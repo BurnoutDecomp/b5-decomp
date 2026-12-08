@@ -62,6 +62,11 @@ namespace CgsGraphics  { struct Im3d; }
 namespace CgsMemory    { class  HeapMalloc; }
 namespace renderengine { class  Texture; class VertexBuffer; }
 
+// The header's assert path as ARTIST's header-inline GetFrame loads it (0x82101460).
+#ifndef CGS_ARTIST_BRNSPARKRENDERER_H_FILE
+#define CGS_ARTIST_BRNSPARKRENDERER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\effects\\particles\\native\\BrnSparkRenderer.h"
+#endif
+
 namespace BrnParticle
 {
 namespace Native
@@ -138,9 +143,17 @@ namespace Native
                     rw::math::vpu::Matrix44::InParam       lProjectionMatrix,
                     f32                                    lfDeltaTime);
 
-        // X360 @ 0x8291FA40 (called from SparkArray::RenderBank). Bounds-asserts the frame
-        // id then returns &maFrames[luFrameId] (this + 208*luFrameId).
-        const SparkFrameData& GetFrame(u32 luFrameId) const;
+        // DWARF BrnSparkRenderer.h:125: declared in the class with no .cpp entry in the dumps, so it is
+        // header-inline. ARTIST's assert names this header (0x82101460, the lowercased absolute path) at line
+        // 134 (0x8291FA60 `li r5,0x86`); its standalone copy 0x8291FA40 is called from SparkArray::RenderBank
+        // while ParticleModule::HandleSpawnSparksFromPointEvent 0x82299840 reads `maFrames[0].mfTimeStamp`
+        // directly (0x822998C0 `lfsx f26,r24,r9`, r9 = 0x250B0): the constant index folds the assert away.
+        const SparkFrameData& GetFrame(u32 luFrameId) const
+        {
+            CGS_ASSERT_AT(luFrameId < knSparksMaxBlurFrames, "luFrameId < knSparksMaxBlurFrames",
+                          CGS_ARTIST_BRNSPARKRENDERER_H_FILE, 134);
+            return maFrames[luFrameId];
+        }
     };
 
     // BrnSparkRenderer.h:149 (DWARF). 16-byte aligned so sizeof rounds 36 up to 48,

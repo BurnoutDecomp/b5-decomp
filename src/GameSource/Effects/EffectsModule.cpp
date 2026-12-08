@@ -3096,15 +3096,12 @@ namespace
     const f32 KF_BURST_AREA_SPEED_MAX_PER_MPS   = 0.15f;   // flt_82004E58 /
     const f32 KF_BURST_AREA_INHERIT_MIN         = 0.4f;    // flt_82011C18 -- the share of the inherited velocity
     const f32 KF_BURST_AREA_INHERIT_MAX         = 0.6f;    // flt_82004D00
-    const f32 KF_BURST_AREA_RADIAL_MIN          = 3.0f;    // flt_8200DD24 -- the speed away from the pane's centre
     const f32 KF_BURST_AREA_RADIAL_MAX          = 8.0f;    // flt_82004C88
 
     // ---- HandleGlassSmashEventsForAllCars' literals ----
     const f32 KF_GLASS_DEBRIS_SIZE_MIN      = 1.0f;     // flt_82001C98 (f2 at 0x82297888)
     const f32 KF_GLASS_DEBRIS_SIZE_MAX      = 1.75f;    // flt_82004F68 (f3 at 0x82297884)
     const f32 KF_GLASS_DEBRIS_DENSITY       = 320.0f;   // flt_820137D4 (f4 at 0x82297880)
-    const f32 KF_GLASS_SHATTER_PER_AREA     = 3.0f;     // flt_8200DD24 (`stfs f25, 0x90(r1)`)
-    const f32 KF_GLASS_SHATTER_MAX          = 3.0f;     // flt_8200DD24 (`stfs f25, 0x94(r1)`)
     const f32 KF_GLASS_SHATTER_ANGLE_RANGE  = 6.28f;    // flt_820137D8
     const f32 KF_GLASS_SHATTER_ANGLE_OFFSET = 3.14f;    // flt_820137DC
 
@@ -3220,7 +3217,7 @@ void EffectsModule::BurstAreaEmitParticles(Vector3* lpCorners,
     Utils::Vector3Randomiser lRandomiserA;
     lRandomiserA.Prepare(
         MakeVector3(((lfInheritedVelocityMagnitudeClamped) * (KF_BURST_AREA_SPEED_MIN_PER_MPS) + (KF_BURST_AREA_SPEED_MIN_BASE)),
-                    KF_BURST_AREA_INHERIT_MIN, KF_BURST_AREA_RADIAL_MIN, 0.0f),
+                    KF_BURST_AREA_INHERIT_MIN, 3.0f, 0.0f),   // 3.0f 0x8200DD24: the speed away from the pane's centre
         MakeVector3(((lfInheritedVelocityMagnitudeClamped) * (KF_BURST_AREA_SPEED_MAX_PER_MPS) + (KF_BURST_AREA_SPEED_MAX_BASE)),
                     KF_BURST_AREA_INHERIT_MAX, KF_BURST_AREA_RADIAL_MAX, 0.0f));
     // Vector3(x, y, z) is built with the vperm mask unk_82CDA350 {x, y', x, x} and a vrlimi of z, so its w lane
@@ -3325,8 +3322,9 @@ void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffe
         // (`vminfp` keeps a NaN: the comparison is false for it), + 0.5, floor.
         const f32 lfArea = (GuardedLength3(Cross(lBminusA, lCminusA))
                           + GuardedLength3(Cross(lCminusA, lDminusA))) * 0.5f;
-        const f32 lfScaled = lfArea * KF_GLASS_SHATTER_PER_AREA;
-        const f32 lfCapped = (lfScaled > KF_GLASS_SHATTER_MAX) ? KF_GLASS_SHATTER_MAX : lfScaled;
+        // 3.0f per unit of area, capped at 3.0f (`stfs f25, 0x90(r1)` / `0x94(r1)`).
+        const f32 lfScaled = lfArea * 3.0f;                                        // 0x8200DD24
+        const f32 lfCapped = (lfScaled > 3.0f) ? 3.0f : lfScaled;                  // 0x8200DD24
         f32 lfNumEffects = std::floor(lfCapped + 0.5f);                           // vrfim128
         if (!(lfNumEffects >= 1.0f))                                              // vcmpgefp128.
             continue;

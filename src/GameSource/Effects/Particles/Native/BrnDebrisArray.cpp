@@ -127,22 +127,7 @@ namespace Native
         }
     }
 
-    // ------------------------------------------------------------------------
-    // BrnDebrisArray::ClearAllBuckets @ 0x8227E3D0
-    //
-    // Drain the entire used list back onto the pool free list, then zero the live count.
-    // ------------------------------------------------------------------------
-    void BrnDebrisArray::ClearAllBuckets()
-    {
-        while ( mpBuckets )
-        {
-            DebrisBucket* lpBucket = mpBuckets;
-            mpBuckets = static_cast<DebrisBucket*>(lpBucket->mpNextBucket);
-            mpBucketManager->FreeBucket(lpBucket);
-        }
-
-        muNumBuckets = 0;
-    }
+    // BrnDebrisArray::ClearAllBuckets @ 0x8227E3D0 is header-inline now (BrnDebrisArray.h, DWARF h:126).
 
     // ------------------------------------------------------------------------
     // BrnDebrisArray::GetNewDebris @ 0x82294C50 (DWARF BrnDebrisRenderer.cpp:253, local lpCurrentBucket)

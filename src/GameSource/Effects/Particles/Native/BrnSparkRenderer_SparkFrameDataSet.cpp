@@ -16,11 +16,7 @@
 
 namespace BrnParticle { namespace Native {
 
-// X360 @ 0x8291FA40. Called from SparkArray::RenderBank.
-const SparkFrameData& SparkFrameDataSet::GetFrame(u32 luFrameId) const
-{
-    CGS_ASSERT( luFrameId < knSparksMaxBlurFrames, "luFrameId < knSparksMaxBlurFrames" );
-    return maFrames[luFrameId];
-}
+// GetFrame is header-inline now (BrnSparkRenderer.h, DWARF h:125, ARTIST's assert names the header at
+// line 134): the X360 @ 0x8291FA40 copy is the inline body emitted for SparkArray::RenderBank's call.
 
 } } // namespace BrnParticle::Native

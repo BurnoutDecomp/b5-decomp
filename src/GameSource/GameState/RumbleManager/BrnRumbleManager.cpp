@@ -356,11 +356,8 @@ namespace BrnGameState
             }
             Attrib::Gen::surface lSampleSurface(
                 const_cast<Attrib::Collection*>(static_cast<Attrib::RefSpec*>(lpSampleSurfaceRef)->GetCollection()), 0);
-            const f32 (&lSampleColour)[4] = lSampleSurface.DebugRenderColor();
-            const bool lbSampleColourIsZero = !(rw::math::fpu::Abs(lSampleColour[0]) > FLT_EPSILON)
-                                           && !(rw::math::fpu::Abs(lSampleColour[1]) > FLT_EPSILON)
-                                           && !(rw::math::fpu::Abs(lSampleColour[2]) > FLT_EPSILON)
-                                           && !(rw::math::fpu::Abs(lSampleColour[3]) > FLT_EPSILON);
+            const Vector4 lSampleColour = lSampleSurface.DebugRenderColor();
+            const bool lbSampleColourIsZero = rw::math::vpu::IsZero(lSampleColour);
             CGS_ASSERT(!lbSampleColourIsZero, "Surface list appears to be corrupt");   // :376
         }
 

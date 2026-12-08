@@ -45,12 +45,9 @@ void WorldModule::BridgePhysicsSceneUpdateToScene(
 
     // The console's evaluation order: source (read-locked) first, destination (write-locked)
     // second, then the whole-interface merge.
-    const CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* const lpSource =
-        lpPhysicsModuleOutputBuffer->GetSceneInputInterface();                     // @0x8279F838
-    CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* const lpDestination =
-        lpSceneInputBuffer_Update->GetInSceneUpdateInterface();                    // @0x825BD8C0
-
-    lpDestination->Append(*lpSource);                                              // @0x827A9340
+    // GetSceneInputInterface @0x8279F838, GetInSceneUpdateInterface @0x825BD8C0, Append @0x827A9340.
+    lpSceneInputBuffer_Update->GetInSceneUpdateInterface()->Append(
+        *lpPhysicsModuleOutputBuffer->GetSceneInputInterface());
 }
 // =============================================================================================
 // @ 0x827A8D20 -- BridgePhysicsSceneQueriesToScene (90 insns). Scene-query wave 1, 2026-09-02.

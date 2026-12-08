@@ -114,8 +114,23 @@ namespace Native
         void FreeExpiredBuckets(f32 lfCurrentTime, bool lbIsRunningAt30Hz);
 
         // BrnParticle::Native::BrnDebrisArray::ClearAllBuckets @ 0x8227E3D0. Drain every live
-        // bucket back onto the pool free list. Caller: ParticleModule::ProcessEventQueue.
-        void ClearAllBuckets();
+        // bucket back onto the pool free list, then zero the live count. Caller:
+        // ParticleModule::ProcessEventQueue.
+        // DWARF BrnDebrisRenderer.h:126 declares it in the class with no .cpp entry in the dumps (its only
+        // dump is the unity's own, _compile/BrnEffectsUnity.cpp:11562), so it is header-inline: a callee the
+        // XDK has no usable register footprint for, which is why ProcessEventQueue's clear loop (0x8229C4B0)
+        // keeps its counter and pointer in the saved r31 / r30 across the call.
+        void ClearAllBuckets()
+        {
+            while (mpBuckets)
+            {
+                DebrisBucket* lpBucket = mpBuckets;
+                mpBuckets = static_cast<DebrisBucket*>(lpBucket->mpNextBucket);
+                mpBucketManager->FreeBucket(lpBucket);
+            }
+
+            muNumBuckets = 0;
+        }
 
         // BrnParticle::Native::BrnDebrisArray::SpawnDebris @ 0x82294DC8. Claim a fresh debris
         // particle (GetNewDebris) and fill it in: position + rotational velocity, rotation axis +

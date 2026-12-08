@@ -62,6 +62,32 @@ extern const VecFloat K_VECFLOAT_255;                 // BrnEffectsUtils.h:43   
 extern const Vector4  K_VECTOR4_511_511_511_255;      // BrnEffectsUtils.h:44
 extern const VecFloat K_VECFLOAT_ONEOVER255;          // BrnEffectsUtils.h:45   splat4(1/255)
 
+// DWARF BrnEffectsUtils.h:62: the one-float randomiser (members :88 / :89, Prepare :69, RandomInterpolate
+// :78, locals lrT :80 / lrRandomVal :81). No .cpp home in the dumps and no out-of-line copy in ARTIST:
+// ParticleModule::HandleSpawnSparksFromPointEvent 0x82299840 expands both (Prepare keeps the low bound and
+// the range in f29 / f28, 0x82299AC8..0x82299AD0; the draw is `RandomFloat * range + low`, fmadds at
+// 0x82299B54), so both are header-inline. Prepare stores the same base + range pair as the vector randomisers.
+struct ScalarRandomiser
+{
+private:
+    f32 lrValA;   // DWARF :88
+    f32 lrValB;   // DWARF :89
+
+public:
+    void Prepare(f32 lrMin, f32 lrMax)
+    {
+        lrValA = lrMin;
+        lrValB = lrMax - lrMin;
+    }
+
+    f32 RandomInterpolate(CgsNumeric::Random &lRandom)
+    {
+        f32 lrT         = lRandom.RandomFloat();
+        f32 lrRandomVal = lrValA + lrValB * lrT;
+        return lrRandomVal;
+    }
+};
+
 struct Vector3Randomiser
 {
 private:
@@ -70,8 +96,16 @@ private:
     Vector3 mVecB;
 
 public:
-    // DWARF BrnEffectsUtils.h:100 / :109. Other-TU bodies.
-    void    Prepare(Vector3 lvA, Vector3 lvB);
+    // DWARF BrnEffectsUtils.h:100: no .cpp definition in the dumps, so header-inline. The base and the
+    // range (high - low) are stored as two vector stores, `stvx128 / vsubfp / stvx128`, which ARTIST
+    // expands inside ParticleModule::HandleSpawnSparksFromPointEvent (0x82299AD8..0x82299AE4) and
+    // HandleSpawnSparksAlongLineEvent.
+    void Prepare(Vector3 lvA, Vector3 lvB)
+    {
+        mVecA = lvA;
+        mVecB = lvB - lvA;
+    }
+    // DWARF BrnEffectsUtils.h:109. Other-TU body.
     Vector3 RandomInterpolate(CgsNumeric::Random &lrRandom);
 
     // The bare one-slot ring draw RandomInterpolate is built on, exposed because the console

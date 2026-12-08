@@ -191,12 +191,12 @@ void WorldModule::BridgeActionsToRaceCarModule(
 #define KAC_ARTIST_ACTIONS_TO_WORLD_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeToEntityModules.cpp"
 
 void WorldModule::BridgeActionsToWorldModule(
-    BrnWorld::WorldEntityIO::InputBuffer_PostPhysics* lpWorldEntityInputBuffer_PostPhysics,
-    const BrnWorldIO::UpdateInputBuffer* lpWorldInput)
+    BrnWorld::WorldEntityIO::InputBuffer_PostPhysics* lpWorldInputBuffer_PostPhysics,
+    const BrnWorldIO::UpdateInputBuffer* lpInputBuffer)
 {
-    const BrnWorldIO::GameActionQueue* lpInQueue = lpWorldInput->GetGameActionQueue();
+    const BrnWorldIO::GameActionQueue* lpInQueue = lpInputBuffer->GetGameActionQueue();
     BrnWorld::WorldEntityIO::InputBuffer_PostPhysics::GameActionQueue* lpOutQueue =
-        lpWorldEntityInputBuffer_PostPhysics->GetGameActionQueue();
+        lpWorldInputBuffer_PostPhysics->GetGameActionQueue();
 
     CGS_ASSERT_AT(lpInQueue != 0, "lpInQueue", KAC_ARTIST_ACTIONS_TO_WORLD_FILE, 178);     // :178 (non-gating)
     CGS_ASSERT_AT(lpOutQueue != 0, "lpOutQueue", KAC_ARTIST_ACTIONS_TO_WORLD_FILE, 179);   // :179 (non-gating)
@@ -204,16 +204,16 @@ void WorldModule::BridgeActionsToWorldModule(
     lpOutQueue->Clear();
 
     // GetFirstEvent writes both outputs, including on an empty queue (ARTIST 0x821FC16C).
-    const CgsModule::Event* lpEvent;
-    s32 liSize;
-    s32 liType = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-    while (lpEvent)
+    const CgsModule::Event* lpAction;
+    s32 liActionSize;
+    s32 liActionType = lpInQueue->GetFirstEvent(&lpAction, &liActionSize);
+    while (lpAction)
     {
-        if (liType == BrnGameState::GameStateModuleIO::E_ACTION_WAIT_FOR_STREAMING)
+        if (liActionType == BrnGameState::GameStateModuleIO::E_ACTION_WAIT_FOR_STREAMING)
         {
-            lpOutQueue->AddEvent(lpEvent, BrnGameState::GameStateModuleIO::E_ACTION_WAIT_FOR_STREAMING, liSize);
+            lpOutQueue->AddEvent(lpAction, BrnGameState::GameStateModuleIO::E_ACTION_WAIT_FOR_STREAMING, liActionSize);
         }
-        liType = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+        liActionType = lpInQueue->GetNextEvent(lpAction, &lpAction, &liActionSize);
     }
 }
 
@@ -285,17 +285,6 @@ void WorldModule::BridgeWorldModuleToEntityModules_Render(
     lpPropEntityInputBuffer->SetShadowMap(&mShadowMap);
     lpPropEntityInputBuffer->SetCoronaSubmissionInterface(
         lpWorldInputBuffer->GetCoronaSubmissionInterface());
-
-    // [DIAG] NOT IN THE X360 BINARY. Opt-in one-shot (set BRN_PROP_DIAG): the first frame the
-    // prop dispatch input is actually seeded by the console producer. Its absence from a
-    // BRN_PROP_DIAG run means this bridge never ran -- which is the state of the tree at the
-    // time of writing, because the live frame producer is the PC-local
-    // WorldModule::GenerateDispatchListsBringUp (BrnWorldModule.cpp:5167), not the console's
-    // WorldModule::GenerateDispatchLists @0x827D1CE8 (BrnWorldModule.cpp:3748, no callers).
-    // The getenv latch is evaluated once; a per-frame getenv would be a syscall.
-    {
-        static bool       sbLoggedSeeded = false;
-    }
 
     // ---- the race-car module (@0x827ABEEC..@0x827ABF34) --------------------
     lpRaceCarInputBuffer->SetDispatchFrame(lpDispatchFrame);

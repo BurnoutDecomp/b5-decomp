@@ -43,7 +43,21 @@ namespace detail
 
 inline bool operator == (Vector4::InParam a, Vector4::InParam b) { return _asmIsEqualV4(a.mV, b.mV); }
 inline bool operator != (Vector4::InParam a, Vector4::InParam b) { return !_asmIsEqualV4(a.mV, b.mV); }
-bool IsZero(Vector4::InParam v, VecFloat::InParam tolerance);              // FLAGGED: _asmIsZeroV4
+// IsZero(Vector4, VecFloat): |lane| <= tolerance in all four lanes (DWARF vector4_operation_inline.h; the SDK calls
+// _asmIsZeroV4, which is not in the tree's vector_intrinsic_operation.h yet: sdk holds that header's claim, so the
+// predicate is spelled out here with the same primitives as _asmIsSimilarV4). The sign bit is cleared with the
+// all-ones << all-ones mask (vspltisw -1, vslw, vandc), `vcmpgtfp.` compares |v| with the tolerance and CR6's "all
+// false" bit is read back, so a NaN lane counts as zero. ARTIST WorldEntityModule::PrepareSurfaceList 0x822F9CA8..0x822F9CDC
+// (vspltisw -1 / vslw / vandc / vcmpgtfp. / mfocrf / rlwinm 27,31,31) and RumbleManager::UpdateSurfaceRumble 0x82378B98.
+__forceinline bool IsZero(Vector4::InParam v, VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::EPSILON))
+{
+    const VectorIntrinsic mask = __vspltisw(-1);
+    const VectorIntrinsic signBitMask = __vslw(mask, mask);
+    const VectorIntrinsic comparisonValue = __vandc(v.mV, signBitMask);
+    unsigned int cr = 0;
+    __vcmpgtfpR(comparisonValue, tolerance.mV, &cr);
+    return ((cr & 0x20) == 0x20);
+}
 // rwmath vector4_operation_inline.h: IsSimilar is the four-lane predicate _asmIsSimilarV4 (always_inline in the SDK; the
 // platform macro's Xenon body is attested by ARTIST's Quaternion compare, vector_intrinsic_operation.h).
 __forceinline bool IsSimilar(Vector4::InParam a, Vector4::InParam b, VecFloat::InParam tolerance)

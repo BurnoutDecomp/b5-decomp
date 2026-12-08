@@ -127,4 +127,26 @@ namespace CgsDev
         static bool mbIgnoreZeroCallsInAverage;
         static s32 miLibPerfMode;
     };
+
+    // DWARF CgsPerfMonCpu.h:250 (constructor :252, destructor :253, member :256): a scope guard over one
+    // monitor. It has no .cpp home in the dumps and ARTIST holds no out-of-line copy of either member:
+    // ParticleModule::HandleSpawnSparksFromPointEvent 0x82299840 starts the monitor with the constructor's
+    // `bl PerfMonCpu::StartMonitor` (0x82299C10) and stops it with the destructor's `bl StopMonitor`
+    // (0x82299C9C) around the spawn.
+    struct PerfMonCpuHelper
+    {
+    private:
+        s32 miMonitorID;
+
+    public:
+        PerfMonCpuHelper(s32 liMonitorID)
+            : miMonitorID(liMonitorID)
+        {
+            PerfMonCpu::StartMonitor(miMonitorID);
+        }
+        ~PerfMonCpuHelper()
+        {
+            PerfMonCpu::StopMonitor(miMonitorID);
+        }
+    };
 }

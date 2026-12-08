@@ -57,29 +57,10 @@ namespace BrnParticle
     // tools/re/x360rd.py. Nothing here is tuned; the names describe the role the asm gives them.
     // ---------------------------------------------------------------------------------------------
 
-    // flt_820138DC / flt_82005574 -- above this speed the spread is used at full width; below it,
-    // it is scaled linearly down to nothing. 0.02 is exactly 1/50, so the pair is one ramp.
-    static const f32 KF_SPARK_SPREAD_FULL_SPEED   = 50.0f;                  // flt_820138DC
-    static const f32 KF_SPARK_SPREAD_SPEED_RECIP  = 0.019999999552965164f;  // flt_82005574
+    // The spread bounds, speed ramp and size of HandleSpawnSparksAlongLineEvent are plain literals at their use
+    // (each cited there): ARTIST pools them, and a named file-static of the same value makes the XDK load
+    // the unity's other literals relative to it.
 
-    // The spread bounds, per spark type. The ordinary (world/car grinding) set throws sparks up
-    // and out; the body-part set is narrower laterally, much taller, and throws them BACKWARDS
-    // (both z bounds negative).
-    //   flt_820139E8 -3.0   flt_82001DA0 0.5    flt_8200DD24 3.0   flt_820139EC 13.0
-    static const f32 KF_GRIND_SPREAD_MIN_X = -3.0f,  KF_GRIND_SPREAD_MIN_Y =  0.5f,  KF_GRIND_SPREAD_MIN_Z = -3.0f;
-    static const f32 KF_GRIND_SPREAD_MAX_X =  3.0f,  KF_GRIND_SPREAD_MAX_Y = 13.0f,  KF_GRIND_SPREAD_MAX_Z =  3.0f;
-    //   flt_8200D588 -1.7   flt_82013A88 5.9    flt_82013A84 -4.6
-    //   flt_82013A80  1.8   flt_82004A20 10.0   flt_82013A7C -10.0
-    static const f32 KF_BODYPART_SPREAD_MIN_X = -1.7000000476837158f,
-                     KF_BODYPART_SPREAD_MIN_Y =  5.900000095367432f,
-                     KF_BODYPART_SPREAD_MIN_Z = -4.599999904632568f;
-    static const f32 KF_BODYPART_SPREAD_MAX_X =  1.7999999523162842f,
-                     KF_BODYPART_SPREAD_MAX_Y = 10.0f,
-                     KF_BODYPART_SPREAD_MAX_Z = -10.0f;
-
-    // flt_82013A78 / flt_82013A74 -- every spark's size multiplier is drawn in [0.85, 1.0).
-    static const f32 KF_SPARK_SIZE_MIN = 0.8500000238418579f;   // flt_82013A78
-    static const f32 KF_SPARK_SIZE_MAX = 1.0f;                  // == KF_SPARK_SIZE_MIN + flt_82013A74 (0.15)
 
     // ⚠️ unk_82FAB950 -- the SPAWN-POSITION JITTER half-extent, used as Prepare(-K, +K) for every
     // spark type EXCEPT eSparkArray_BodyPart_Contact (which spawns exactly on the line).
@@ -219,18 +200,21 @@ namespace BrnParticle
     // ---------------------------------------------------------------------------------------------
     void ParticleModule::ProcessEventQueue(
              const CgsModule::VariableEventQueue<
-                       KI_PARTICLE_MODULE_INTERTHREAD_COMMAND_QUEUE_MEMSIZE, 16>* lpQueue,
-             const ParticleRenderData& lrRenderData)
+                       KI_PARTICLE_MODULE_INTERTHREAD_COMMAND_QUEUE_MEMSIZE, 16>* lpEventQueue,
+             const ParticleRenderData& lRenderData)
     {
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
+        // DWARF's locals (ParticleModule.cpp:897..:899), uninitialised: ARTIST stores no zero words ahead of
+        // the GetFirstEvent call.
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        s32 liEventId;
 
-        s32 liType = lpQueue->GetFirstEvent(&lpEvent, &liSize);
+        liEventId = lpEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
         while (lpEvent != 0)
         {
 
-            switch (liType)
+            switch (liEventId)
             {
             case eParticleEvent_ClearAllDebrisBuckets:
             {
@@ -238,26 +222,26 @@ namespace BrnParticle
                 // i.e. maDebris[0..4].ClearAllBuckets().
                 // Reached once per crash: EffectsModule::HandlePlayerTriangleCache posts exactly
                 // one type-0 record on the frame a crash ENDS.
-                for (u32 luArray = 0; luArray < KU_NUM_DEBRIS_ARRAYS; ++luArray)
+                for (int lnCount = 0; lnCount < KU_NUM_DEBRIS_ARRAYS; ++lnCount)
                 {
-                    maDebris[luArray].ClearAllBuckets();
+                    maDebris[lnCount].ClearAllBuckets();
                 }
                 break;
             }
 
             case eParticleEvent_SpawnSparksFromPoint:
                 HandleSpawnSparksFromPointEvent(
-                    static_cast<const SpawnSparksFromPointEvent*>(lpEvent), lrRenderData);
+                    static_cast<const SpawnSparksFromPointEvent*>(lpEvent), lRenderData);
                 break;
 
             case eParticleEvent_SpawnSparkShowerFromPoint:
                 HandleSpawnSparkShowerFromPointEvent(
-                    static_cast<const SpawnSparkShowerFromPointEvent*>(lpEvent), lrRenderData);
+                    static_cast<const SpawnSparkShowerFromPointEvent*>(lpEvent), lRenderData);
                 break;
 
             case eParticleEvent_SpawnSparksAlongLine:
                 HandleSpawnSparksAlongLineEvent(
-                    static_cast<const SpawnSparksAlongLineEvent*>(lpEvent), lrRenderData);
+                    static_cast<const SpawnSparksAlongLineEvent*>(lpEvent), lRenderData);
                 break;
 
             case eParticleEvent_DebrisBatchSpawn:
@@ -274,24 +258,28 @@ namespace BrnParticle
                 // The count is re-read every iteration, so the walk is written against the
                 // event's own header word rather than a cached copy.
                 {
-                    const DebrisBatchSpawnEvent* const lpBatch =
-                        static_cast<const DebrisBatchSpawnEvent*>(lpEvent);
-                    for (u32 luRecord = 0; luRecord < lpBatch->mu16DebrisCount; ++luRecord)
+                    // DWARF's locals lpSpawnEvent / lpRawBuffer / lpSpawnBuffer (ParticleModule.cpp:968..:972):
+                    // the records follow the 16-byte event header (ARTIST 0x8229C514 `addi r26,r28,0x10`), and the
+                    // DWARF event type carries the count only, so the buffer is reached through the raw byte pointer.
+                    const DebrisBatchSpawnEvent* lpSpawnEvent = static_cast<const DebrisBatchSpawnEvent*>(lpEvent);
+                    const u8* lpRawBuffer = reinterpret_cast<const u8*>(lpSpawnEvent) + offsetof(DebrisBatchSpawnEvent, maDebris);
+                    const DebrisBatchSpawnEvent::DebrisSpawnData* lpSpawnBuffer =
+                        reinterpret_cast<const DebrisBatchSpawnEvent::DebrisSpawnData*>(lpRawBuffer);
+                    for (u16 luDebris = 0; luDebris < lpSpawnEvent->mu16DebrisCount; ++luDebris)
                     {
-                        const DebrisBatchSpawnEvent::DebrisSpawnData& lrData =
-                            lpBatch->maDebris[luRecord];
+                        const DebrisBatchSpawnEvent::DebrisSpawnData& lDebrisData = lpSpawnBuffer[luDebris];
 
-                        CGS_ASSERT_AT(lrData.meType < Native::eDebrisArray_Max,
+                        CGS_ASSERT_AT(lDebrisData.meType < Native::eDebrisArray_Max,
                                    "lDebrisData.meType < BrnParticle::Native::eDebrisArray_Max", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 917);
 
-                        maDebris[lrData.meType].SpawnDebris(
-                            lrData.mvPositionPlusSize.GetVector3(),
-                            lrData.mvVelocityPlusSpawnTime.GetVector3(),
-                            lrData.mvRotationAxisPlusRotationAmount.GetVector3(),
-                            lrData.mvColour,
-                            lrData.mvRotationAxisPlusRotationAmount.mV.w,
-                            lrData.mvPositionPlusSize.mV.w,
-                            lrData.mvVelocityPlusSpawnTime.mV.w);
+                        maDebris[lDebrisData.meType].SpawnDebris(
+                            lDebrisData.mvPositionPlusSize.GetVector3(),
+                            lDebrisData.mvVelocityPlusSpawnTime.GetVector3(),
+                            lDebrisData.mvRotationAxisPlusRotationAmount.GetVector3(),
+                            lDebrisData.mvColour,
+                            lDebrisData.mvRotationAxisPlusRotationAmount.mV.w,
+                            lDebrisData.mvPositionPlusSize.mV.w,
+                            lDebrisData.mvVelocityPlusSpawnTime.mV.w);
                     }
                 }
                 break;
@@ -306,7 +294,7 @@ namespace BrnParticle
                 break;
             }
 
-            liType = lpQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+            liEventId = lpEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
 
@@ -362,9 +350,9 @@ namespace BrnParticle
         const f32 lfSpeed = sqrtf(lrEventVelocity.mV.x * lrEventVelocity.mV.x
                                 + lrEventVelocity.mV.y * lrEventVelocity.mV.y
                                 + lrEventVelocity.mV.z * lrEventVelocity.mV.z);
-        const f32 lfSpreadScale = (lfSpeed > KF_SPARK_SPREAD_FULL_SPEED)
+        const f32 lfSpreadScale = (lfSpeed > 50.0f)   // 0x820138DC
                                 ? 1.0f
-                                : lfSpeed * KF_SPARK_SPREAD_SPEED_RECIP;
+                                : lfSpeed * 0.02f;   // 0x82005574
 
         const bool lbIsBodyPartContact =
             (lpEvent->meSparkType == Native::eSparkArray_BodyPart_Contact);
@@ -373,17 +361,17 @@ namespace BrnParticle
         Vector3 lvSpreadMax;
         if (lbIsBodyPartContact)
         {
-            lvSpreadMin.mV.x = KF_BODYPART_SPREAD_MIN_X; lvSpreadMin.mV.y = KF_BODYPART_SPREAD_MIN_Y;
-            lvSpreadMin.mV.z = KF_BODYPART_SPREAD_MIN_Z; lvSpreadMin.mV.w = 0.0f;
-            lvSpreadMax.mV.x = KF_BODYPART_SPREAD_MAX_X; lvSpreadMax.mV.y = KF_BODYPART_SPREAD_MAX_Y;
-            lvSpreadMax.mV.z = KF_BODYPART_SPREAD_MAX_Z; lvSpreadMax.mV.w = 0.0f;
+            lvSpreadMin.mV.x = -1.7f; lvSpreadMin.mV.y = 5.9f;   // 0x8200D588 / 0x82013A88
+            lvSpreadMin.mV.z = -4.6f; lvSpreadMin.mV.w = 0.0f;   // 0x82013A84
+            lvSpreadMax.mV.x = 1.8f; lvSpreadMax.mV.y = 10.0f;   // 0x82013A80 / 0x82004A20
+            lvSpreadMax.mV.z = -10.0f; lvSpreadMax.mV.w = 0.0f;   // 0x82013A7C
         }
         else
         {
-            lvSpreadMin.mV.x = KF_GRIND_SPREAD_MIN_X;    lvSpreadMin.mV.y = KF_GRIND_SPREAD_MIN_Y;
-            lvSpreadMin.mV.z = KF_GRIND_SPREAD_MIN_Z;    lvSpreadMin.mV.w = 0.0f;
-            lvSpreadMax.mV.x = KF_GRIND_SPREAD_MAX_X;    lvSpreadMax.mV.y = KF_GRIND_SPREAD_MAX_Y;
-            lvSpreadMax.mV.z = KF_GRIND_SPREAD_MAX_Z;    lvSpreadMax.mV.w = 0.0f;
+            lvSpreadMin.mV.x = -3.0f;    lvSpreadMin.mV.y = 0.5f;   // 0x820139E8 / 0x82001DA0
+            lvSpreadMin.mV.z = -3.0f;    lvSpreadMin.mV.w = 0.0f;   // 0x820139E8
+            lvSpreadMax.mV.x = 3.0f;    lvSpreadMax.mV.y = 13.0f;   // 0x8200DD24 / 0x820139EC
+            lvSpreadMax.mV.z = 3.0f;    lvSpreadMax.mV.w = 0.0f;   // 0x8200DD24
         }
 
         Vector3 lvScaledMin, lvScaledMax;
@@ -477,7 +465,7 @@ namespace BrnParticle
 
                     CgsDev::PerfMonCpu::StartMonitor(liMonitor);
 
-                    const f32 lfSize = mRandom.RandomFloat(KF_SPARK_SIZE_MIN, KF_SPARK_SIZE_MAX);
+                    const f32 lfSize = mRandom.RandomFloat(0.85f, 1.0f);   // 0x82013A78 / 0x82001C98
 
                     lrArray.SpawnSpark(lvSpawnPosition,
                                        lvVelocity,
@@ -504,17 +492,120 @@ namespace BrnParticle
     }
 
     // ---------------------------------------------------------------------------------------------
-    // The two remaining sibling handlers. NOT RECONSTRUCTED; each says so in the log the first time
-    // a record of its type reaches it, so a dropped record is visible rather than invisible:
-    //   * type 1 comes only from EffectsModule::HandleRaceCarRaceCarSparks @0x82290A48, which is
-    //     CONSOLE-DEAD (byte_82CDB40D, its lbDisableThisEffect, is initialised TRUE): no type-1
-    //     record is ever posted on the console or here, so this handler can never be reached;
-    //   * type 5 comes from ParticleModule::FireDebrisBurst (the crashing / takedown debris bursts
-    //     ProcessRaceCarContacts posts) -- the next piece of this file.
+    // HandleSpawnSparksFromPointEvent @0x82299840 (1,160 B, DWARF ParticleModule.h:585), written from ARTIST's
+    // assembly and DWARF's _compile entry (BrnEffectsUnity.cpp:7169). Type 1 comes only from
+    // EffectsModule::HandleRaceCarRaceCarSparks @0x82290A48, which is CONSOLE-DEAD (byte_82CDB40D, its
+    // lbDisableThisEffect, is initialised TRUE): no type-1 record is posted on the console, so this
+    // handler is reached only through ProcessEventQueue's case 1.
+    //
+    // Per event: the carried fractional spark count (mrSparkAccumulator, +0x23138) gives a regular count
+    // and, for a crash, ten times that count again; every spark draws its velocity inheritance share
+    // (ScalarRandomiser), a randomised velocity inside a speed-scaled box (Vector3Randomiser) and a size,
+    // removes the part of the velocity heading into the surface (dot with the normal scaled by 1.2f,
+    // 0x820139F4), and spawns into maSparks[type] inside a PerfMonCpuHelper scope.
     // ---------------------------------------------------------------------------------------------
-    void ParticleModule::HandleSpawnSparksFromPointEvent(const SpawnSparksFromPointEvent* /*lpEvent*/,
-                                                         const ParticleRenderData& /*lrRenderData*/)
+    void ParticleModule::HandleSpawnSparksFromPointEvent(const SpawnSparksFromPointEvent* lpEvent,
+                                                         const ParticleRenderData& lRenderData)
     {
+        CGS_ASSERT_AT(lpEvent != 0, "lpEvent != NULL", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1086);
+
+        // PROVISIONAL NAME (lfRingTime, and lfRenderTime below): X360-only temporaries, no DWARF name. DWARF's
+        // PS3 SparkArray::SpawnSpark takes one spawn time; ARTIST's takes the event time (f2), the render
+        // time (f3) and the ring's newest timestamp (f4) as separate arguments (0x82299C2C / 0x82299C30,
+        // the same call in the sibling handlers), and ARTIST reads both before the spark counts and keeps them
+        // in f26 / f25 across the whole loop (0x822998C0 `lfsx f26,r24,r9` with r9 = 0x250B0 =
+        // mParticleRenderJobDataSparks.mSparkFrameDataSet.maFrames[0].mfTimeStamp; 0x822998F4 `lfs f25,8(r21)`
+        // after the accumulator store, which a reference parameter may alias). Evaluated in the call, the
+        // XDK reloads them every iteration (86.5 without the two locals, exact with them).
+        const f32 lfRingTime   = mParticleRenderJobDataSparks.mSparkFrameDataSet.GetFrame(0).mfTimeStamp;
+
+        BrnEffects::Utils::Vector3Randomiser lVelRandomiser;
+        BrnEffects::Utils::ScalarRandomiser  lVelInheritanceScaleRandomiser;
+        Vector3  lRandomisedVelocity;
+        Vector3  lNormalScaled;
+        VecFloat lvVelocityRandomness;
+        f32      lrDot;
+        f32      lrMagnitude;
+        s32      lnNumRegularSparks = 0;
+        s32      lnNumCrashSparks = 0;
+        s32      lnNumSparks = 0;
+        Vector3  lMinVelocity;
+        Vector3  lMaxVelocity;
+
+        // The fractional spark count is carried between events in mrSparkAccumulator: the regular count
+        // is the whole part of (count + carry), and a crash adds ten times the count for the crash bank
+        // (10.0f 0x82004A20, ARTIST 0x822998BC..0x82299938).
+        mrSparkAccumulator += lpEvent->mfNumSparks;
+        lnNumRegularSparks = static_cast<s32>(mrSparkAccumulator);
+        mrSparkAccumulator -= static_cast<f32>(lnNumRegularSparks);
+        const f32 lfRenderTime = lRenderData.mfCurrentTime;   // PROVISIONAL NAME, see lfRingTime above
+        if (lpEvent->mbIsCrashRelated)
+        {
+            mrSparkAccumulator += lpEvent->mfNumSparks * 10.0f;   // 0x82004A20
+            lnNumCrashSparks = static_cast<s32>(mrSparkAccumulator);
+            mrSparkAccumulator -= static_cast<f32>(lnNumCrashSparks);
+        }
+        // The spread scales with the contact's speed: full width above 50.0f (0x820138DC), linear below
+        // it (0.02f = 1/50, 0x82005574).
+        lrMagnitude = rw::math::vpu::Magnitude(lpEvent->mvVelocity);
+        if (lrMagnitude > 50.0f)   // 0x820138DC
+        {
+            lvVelocityRandomness = rw::math::vpu::GetVecFloat_One();
+        }
+        else
+        {
+            lvVelocityRandomness = VecFloat(lrMagnitude) * VecFloat(0.02f);   // 0x82005574
+        }
+
+        lNormalScaled = lpEvent->mvNormal * VecFloat(1.2f);   // 0x820139F4
+
+        if (lpEvent->meSparkType == Native::eSparkArray_GrindingWorld)
+        {
+            lMinVelocity.Set(-1.0f, 4.5f, -1.0f);   // 0x820037C8 / 0x820139F0
+            lMaxVelocity.Set(1.0f, 13.0f, 1.0f);    // 0x82001C98 / 0x820139EC
+        }
+        else
+        {
+            lMinVelocity.Set(-3.0f, 1.5f, -3.0f);   // 0x820139E8 / 0x82004D04
+            lMaxVelocity.Set(3.0f, 13.0f, 3.0f);    // 0x8200DD24 / 0x820139EC
+        }
+        lMinVelocity *= lvVelocityRandomness;
+        lMaxVelocity *= lvVelocityRandomness;
+
+        lnNumSparks = lnNumCrashSparks + lnNumRegularSparks;
+
+        lVelInheritanceScaleRandomiser.Prepare(lpEvent->mfVelocityInheritMin, lpEvent->mfVelocityInheritMax);
+        lVelRandomiser.Prepare(lMinVelocity, lMaxVelocity);
+
+        while (lnNumSparks != 0)
+        {
+            --lnNumSparks;
+
+            lRandomisedVelocity = lpEvent->mvVelocity;
+            lRandomisedVelocity *= lVelInheritanceScaleRandomiser.RandomInterpolate(mRandom);
+            lRandomisedVelocity += lVelRandomiser.RandomiseXYZ(mRandom);
+
+            lrDot = rw::math::vpu::Dot(lNormalScaled, lRandomisedVelocity);
+            if (lrDot < 0.0f)   // 0x82001CC0
+            {
+                lRandomisedVelocity -= lNormalScaled * lrDot;
+            }
+
+            const ParticleCpuMonitors& lCpuMonitors =
+                ((lRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate) != 0)
+                    ? gaCpuMonitors[1] : gaCpuMonitors[0];
+            CgsDev::PerfMonCpuHelper lMonitor(lCpuMonitors.miSpawnSpark);
+
+            // size in [0.5f, 1.0f): (RandomFloat + 1.0f) * 0.5f, 0x82001C98 / 0x82001DA0.
+            maSparks[lpEvent->meSparkType].SpawnSpark(lpEvent->mvWorldSpacePoint,
+                                                      lRandomisedVelocity,
+                                                      (mRandom.RandomFloat() + 1.0f) * 0.5f,
+                                                      lpEvent->mfCurrentTime,
+                                                      lfRenderTime,
+                                                      lfRingTime,
+                                                      lpEvent->mfHeightAboveGround,
+                                                      lpEvent->mbIsCrashRelated);
+        }
     }
 
     // ---------------------------------------------------------------------------------------------

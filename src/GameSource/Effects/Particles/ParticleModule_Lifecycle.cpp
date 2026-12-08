@@ -129,10 +129,8 @@ namespace
 
 }
 
-// DWARF ParticleModule.cpp:220 -- the process-wide particle CPU-monitor sets Construct registers
-// and the render paths select between ([0] "Race" 0x82FAB598, [1] "Crash" 0x82FAB5D8; the
-// reduced-frame-rate render-data flag picks the "Crash" set).
-ParticleCpuMonitors gaCpuMonitors[2];
+// gaCpuMonitors (DWARF ParticleModule.cpp:220: the "Race" set 0x82FAB598 and the "Crash" set 0x82FAB5D8
+// the reduced-frame-rate render-data flag picks) is defined in ParticleCpuMonitors.h as a static.
 
 // The Lion runtime's process-wide current-time cell (`dword_82FAD274`). Construct
 // zeroes it once behind a guard byte and hands the module its address.

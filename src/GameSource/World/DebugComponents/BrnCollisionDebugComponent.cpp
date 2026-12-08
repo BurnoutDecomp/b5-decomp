@@ -104,18 +104,18 @@ rw::RGBA CollisionDebugComponent::GetSurfaceRenderColour(u8 luSurfaceId)
 {
     Attrib::Gen::surface lSurface;
     spWorldEntityModule->GetSurface(luSurfaceId, &lSurface);
-    const f32 (&laColour)[4] = lSurface.DebugRenderColor();
+    const Vector4& lColour = lSurface.DebugRenderColor();
 
-    CGS_ASSERT_AT(laColour[0] >= 0.0f && laColour[0] <= 1.0f,
+    CGS_ASSERT_AT(lColour.GetX() >= 0.0f && lColour.GetX() <= 1.0f,
                "lColour.GetX() >= 0.0f && lColour.GetX() <= 1.0f", CGS_ARTIST_UNITY_BRNCOLLISIONDEBUGCOMPONENT_CPP_FILE, 529);
-    CGS_ASSERT_AT(laColour[1] >= 0.0f && laColour[1] <= 1.0f,
+    CGS_ASSERT_AT(lColour.GetY() >= 0.0f && lColour.GetY() <= 1.0f,
                "lColour.GetY() >= 0.0f && lColour.GetY() <= 1.0f", CGS_ARTIST_UNITY_BRNCOLLISIONDEBUGCOMPONENT_CPP_FILE, 530);
-    CGS_ASSERT_AT(laColour[2] >= 0.0f && laColour[2] <= 1.0f,
+    CGS_ASSERT_AT(lColour.GetZ() >= 0.0f && lColour.GetZ() <= 1.0f,
                "lColour.GetZ() >= 0.0f && lColour.GetZ() <= 1.0f", CGS_ARTIST_UNITY_BRNCOLLISIONDEBUGCOMPONENT_CPP_FILE, 531);
 
-    const u32 luRed = static_cast<u8>(laColour[0] * 255.0f);
-    const u32 luGreen = static_cast<u8>(laColour[1] * 255.0f);
-    const u32 luBlue = static_cast<u8>(laColour[2] * 255.0f);
+    const u32 luRed = static_cast<u8>(lColour.GetX() * 255.0f);
+    const u32 luGreen = static_cast<u8>(lColour.GetY() * 255.0f);
+    const u32 luBlue = static_cast<u8>(lColour.GetZ() * 255.0f);
     rw::RGBA lSurfaceColour;
     lSurfaceColour.m_rgba = (static_cast<u32>(siSurfaceAlpha) << 24) |
                             (luBlue << 16) | (luGreen << 8) | luRed;

@@ -59,10 +59,9 @@ void WorldModule::BridgePropModuleToPhysicsModule_Prepare(
     // latent only because no prop is physically registered yet. The member now holds the real
     // type, so the destination is same-type. (The SOURCE stays a documented cross-home cast:
     // PropEntityIO::OutputBuffer_Prepare still exposes its interface as opaque *Storage.)
-    const BrnPhysics::Props::PropInputInterface* lpPropSource =
+    lpPhysicsModuleInputBuffer->GetPropManagerInputInterface()->Append(
         reinterpret_cast<const BrnPhysics::Props::PropInputInterface*>(
-            lpPropOutputBuffer_Prepare->GetPropInputInterface());
-    lpPhysicsModuleInputBuffer->GetPropManagerInputInterface()->Append(lpPropSource);
+            lpPropOutputBuffer_Prepare->GetPropInputInterface()));
 }
 
 // @ 0x827AB388
@@ -365,9 +364,8 @@ void WorldModule::BridgeRaceCarModuleToSceneModule_PostScene(
     CGS_ASSERT_AT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL", CGS_ARTIST_FILE, 123);                    // :123
     CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene != 0, "lpRaceCarOutputBuffer_PostScene != NULL", CGS_ARTIST_FILE, 124); // :124
 
-    const CgsModule::VariableEventQueue<16384, 16>& lrCoarseSource =
-        *lpRaceCarOutputBuffer_PostScene->GetSceneCoarseQueryQueue();
-    lpSceneQueryInput->GetCoarseQueryQueue()->Append(lrCoarseSource);
+    lpSceneQueryInput->GetCoarseQueryQueue()->Append(
+        *lpRaceCarOutputBuffer_PostScene->GetSceneCoarseQueryQueue());
 
     lpSceneQueryInput->GetFineLineTestQueue()->Append(
         *lpRaceCarOutputBuffer_PostScene->GetSceneFineLineTestQueue());

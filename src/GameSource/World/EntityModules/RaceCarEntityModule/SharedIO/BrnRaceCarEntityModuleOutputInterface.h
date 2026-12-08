@@ -244,7 +244,17 @@ namespace RaceCarEntityModuleIO
             CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
             return (maxRaceCarFlags[leActiveRaceCarIndex] & E_RACE_CAR_OUTPUT_FLAG_LOADED) != 0;
         }
-        bool IsRaceCarRival(EActiveRaceCarIndex) const;                                      // :252 (own TU)
+        // :252 -- header-inline in the original: ARTIST's asserts name this header (lines 876 / 877) and
+        // WorldModule::BridgeRaceCarModuleToWorldModule_PreScene 0x827A52B0 inlines it besides the out-of-line
+        // copy 0x82705690. Bit 2 of the per-car flag halfword.
+        bool IsRaceCarRival(EActiveRaceCarIndex leActiveRaceCarIndex) const
+        {
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", BRN_RCEMOI_H_ASSERT_FILE, 876);
+            CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", BRN_RCEMOI_H_ASSERT_FILE, 877);
+            return ((maxRaceCarFlags[leActiveRaceCarIndex] >> 2) & 1) != 0;
+        }
         bool IsRaceCarPlayer(EActiveRaceCarIndex) const;                                     // :256 (own TU)
         // :260 -- header-inline in the original: its asserts name this header (lines 898 / 899) and ARTIST inlines it
         // (StuntModeScoringOnline::UpdateCarLeapStunts 0x8232D5C0..0x8232D610) besides emitting the out-of-line

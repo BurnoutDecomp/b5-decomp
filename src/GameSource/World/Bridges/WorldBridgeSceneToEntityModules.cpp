@@ -105,20 +105,8 @@ void WorldModule::BridgeSceneContactsToRaceCarModule_PrePhysics(
     // order, and its own register dance (bl getter ; mr r4,r3 ; mr r3,r30 ; bl setter).
     // Both getters are lock tripwires, so the order is behaviour, not style. Exactly ONE
     // getter call, as on the console.
-    const CgsSceneManager::SceneManagerIO::OutputBuffer::OutPotentialContactQueue* lpSceneQueue =
-        lpSceneModuleOutputBuffer->GetPotentialContactQueue();      // @0x8279C098
-
-    lpRaceCarInputBuffer_PrePhysics->SetPotentialContactQueue(lpSceneQueue);   // @0x827A9840
-
-    // ---- [DIAG] NOT IN THE X360 BINARY -------------------------------------------------
-    // One-shot, behind BRN_PROP_DIAG. The race-car pre-physics potential-contact queue has
-    // been empty every frame since the module was mounted (this bridge was an inert stub),
-    // so "did anything actually cross?" has never been answerable. Reads the SOURCE queue
-    // through the pointer already fetched above -- no second getter, no second lock
-    // tripwire, and no read of the destination (whose const getter has no body in the tree).
-    {
-        static bool sbLoggedFirst = false;
-    }
+    // GetPotentialContactQueue @0x8279C098, SetPotentialContactQueue @0x827A9840.
+    lpRaceCarInputBuffer_PrePhysics->SetPotentialContactQueue(lpSceneModuleOutputBuffer->GetPotentialContactQueue());
 }
 
 // =================================================================================================
@@ -182,10 +170,7 @@ void WorldModule::BridgeSceneQueryResultsToTriggerModule_PrePhysics(
     BrnWorld::TriggerEntityModuleIO::InputBuffer_PrePhysics* lpTriggerInputBuffer_PrePhysics,
     const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneQueryOutput)
 {
-    const CgsSceneManager::SceneManagerIO::OutputBuffer::SceneQueryResultsQueue* lpResults =
-        lpSceneQueryOutput->GetSceneQueryResultsQueue();
-
-    lpTriggerInputBuffer_PrePhysics->GetSceneResultQueue()->Append(*lpResults);
+    lpTriggerInputBuffer_PrePhysics->GetSceneResultQueue()->Append(*lpSceneQueryOutput->GetSceneQueryResultsQueue());
 }
 
 // ---------------------------------------------------------------------------

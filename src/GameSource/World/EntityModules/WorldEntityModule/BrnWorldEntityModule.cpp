@@ -86,10 +86,6 @@ static const u32 KU_ENTITY_OWNER_WORLD = 5;
 // as a full 64-bit collection key and loaded by PrepareSurfaceList @0x822F9C58.
 static const u64 gs_uSurfaceListKey = Attrib::StringToKey("340654");
 
-// X360 rodata flt_82014460 == FLT_EPSILON. PrepareSurfaceList splats this scalar
-// across the four lanes of the sample-colour comparison.
-static const f32 KF_SURFACE_SANITY_EPSILON = 1.1920928955078125e-07f;
-
 // ARTIST822D6588/65B0 first take the componentwise maximum of the
 // three basis vectors, then its magnitude (two rsqrt refinements and zero select).
 static f32 GetMaximumScale( const Matrix44Affine& lrTransform )
@@ -1048,7 +1044,7 @@ WorldEntityModule::UnloadBackdropForZone( s32 liZone )
 bool
 WorldEntityModule::PrepareSurfaceList( WorldEntityIO::OutputBuffer_Prepare* lpOutputBuffer )
 {
-    CGS_ASSERT( lpOutputBuffer != 0, "lpOutputBuffer != 0" );
+    CGS_ASSERT_AT( lpOutputBuffer != 0, "lpOutputBuffer != NULL", CGS_ARTIST_FILE, 2029);
 
     switch ( meSurfaceListPrepareStage )
     {
@@ -1068,11 +1064,13 @@ WorldEntityModule::PrepareSurfaceList( WorldEntityIO::OutputBuffer_Prepare* lpOu
             }
 
             {
-                const CgsModule::Event* lpEventData = 0;
-                s32 liSize = 0;
-                const s32 liEventId = mReceiverQueue.GetFirstEvent( &lpEventData, &liSize );
+                // DWARF's locals (BrnWorldEntityModule.cpp:2055..:2057), uninitialised.
+                const CgsModule::Event* lpEvent;
+                s32 liEventSize;
+                s32 liEventId;
+                liEventId = mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize );
                 CGS_ASSERT_AT( liEventId == BrnResource::GameDataIO::EVENT_GET_SURFACE_LIST,
-                                "liEventId == BrnResource::GameDataIO::EVENT_GET_SURFACE_LIST" , CGS_ARTIST_FILE_BRNWORLDENTITYMODULE_H, 708);
+                                "liEventId == BrnResource::GameDataIO::EVENT_GET_SURFACE_LIST" , CGS_ARTIST_FILE, 2063);
             }
 
             // A STALE SURFACELIST.BIN makes this rebind die in Attrib::Collection::GetData
@@ -1081,6 +1079,7 @@ WorldEntityModule::PrepareSurfaceList( WorldEntityIO::OutputBuffer_Prepare* lpOu
             // "SURFACELIST.BIN" --force). Data from the pre-built drop predates it.
             mSurfaceList.ChangeWithDefault( gs_uSurfaceListKey );
 
+            {
             // Breaker loads the first four floats of surface element 1 as a genuine
             // Vector4 sample colour. The comparison threshold is the scalar epsilon
             // splatted by vspltw; CR6.EQ is set only when no lane exceeds it.
@@ -1091,13 +1090,11 @@ WorldEntityModule::PrepareSurfaceList( WorldEntityIO::OutputBuffer_Prepare* lpOu
             Attrib::RefSpec* lpSampleRef = static_cast<Attrib::RefSpec*>( lpSampleRefData );
             Attrib::Gen::surface lSampleSurface(
                 const_cast<Attrib::Collection*>( lpSampleRef->GetCollection() ), 0 );
-            const f32* lpfSampleColour =
-                static_cast<const f32*>( lSampleSurface.GetAttributeData() );
-            CGS_ASSERT_AT( std::fabs( lpfSampleColour[0] ) > KF_SURFACE_SANITY_EPSILON ||
-                            std::fabs( lpfSampleColour[1] ) > KF_SURFACE_SANITY_EPSILON ||
-                            std::fabs( lpfSampleColour[2] ) > KF_SURFACE_SANITY_EPSILON ||
-                            std::fabs( lpfSampleColour[3] ) > KF_SURFACE_SANITY_EPSILON,
+            Vector4 lSampleColour = lSampleSurface.DebugRenderColor();
+            // IsZero's default tolerance, VecFloat(EPSILON) = 0x82014460.
+            CGS_ASSERT_STREAM_AT( !rw::math::vpu::IsZero( lSampleColour ),
                         "Surface list appears to be corrupt" , CGS_ARTIST_FILE, 2074);
+            }
 
             meSurfaceListPrepareStage = E_SURFACELIST_PREPARESTAGE_DONE;
             return false;

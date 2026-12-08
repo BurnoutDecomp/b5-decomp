@@ -261,20 +261,8 @@ void WorldModule::BridgeSceneContactsToPropModule_PrePhysics(
     CGS_ASSERT_AT(lpPropInputBuffer_PrePhysics != 0, "lpPropInputBuffer_PrePhysics != NULL", CGS_ARTIST_FILE_SCENETOENTITYMODULES, 209);  // :209
     CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", CGS_ARTIST_FILE_SCENETOENTITYMODULES, 210);        // :210
 
-    const CgsSceneManager::SceneManagerIO::OutputBuffer::OutPotentialContactQueue* const
-        lpPotentialContacts = lpSceneModuleOutputBuffer->GetPotentialContactQueue();  // @0x8279C098
-
-    // [DIAG] NOT IN THE X360 BINARY. Opt-in one-shot: set BRN_PROP_DIAG to see whether the
-    // scene middle ever produced a car-vs-prop broad-phase pair at all. It fires on the FIRST
-    // frame the source queue is non-empty and never again, so a silent log means the producer
-    // (SceneManagerModule::BridgeOverlapCullerToOutputBuffer @0x828BA8C8, round 4 cluster F1)
-    // is still inert -- which is a different failure from "the bridge dropped the data".
-    // The latch is evaluated ONCE: getenv per frame would be a per-frame syscall.
-    {
-        static bool       sbLoggedFirstContacts = false;
-    }
-
-    lpPropInputBuffer_PrePhysics->AppendPotentialContactQueue(lpPotentialContacts); // @0x827AA170
+    // GetPotentialContactQueue @0x8279C098, AppendPotentialContactQueue @0x827AA170.
+    lpPropInputBuffer_PrePhysics->AppendPotentialContactQueue(lpSceneModuleOutputBuffer->GetPotentialContactQueue());
 }
 
 // =================================================================================================
@@ -414,13 +402,6 @@ void WorldModule::BridgePropModuleToTrafficModule_PrePhysics(
             *lpDestination->GetTrafficLightRestoreQueue());
     lrRestore.Clear();
     lrRestore.Append(*lpSource->GetTrafficLightRestoreQueue());
-
-    // [DIAG] NOT IN THE X360 BINARY. Opt-in one-shot behind BRN_PROP_DIAG: fires the first
-    // frame a smashed traffic light actually raises a request, so a silent log separates "the
-    // bridge dropped it" from "PropZoneManager never posted one". Rate: once, ever.
-    {
-        static bool       sbLoggedFirstLights = false;
-    }
 }
 
 // =================================================================================================

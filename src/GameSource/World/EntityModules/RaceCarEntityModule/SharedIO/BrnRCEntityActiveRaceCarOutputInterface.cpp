@@ -233,17 +233,8 @@ bool RCEntityActiveRaceCarOutputInterface::IsCarInShowtime(EActiveRaceCarIndex l
     return (maxRaceCarFlags[leActiveRaceCarIndex] & E_RACE_CAR_OUTPUT_FLAG_IN_SHOWTIME) != 0;
 }
 
-// X360 0x82705690 -- IsRaceCarRival: bit 2 of the per-car flags word (maxRaceCarFlags[idx]).
-bool RCEntityActiveRaceCarOutputInterface::IsRaceCarRival(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-        "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", BRN_RCEMOI_H_ASSERT_FILE, 876 /* ARTIST 0x827056BC */);
-
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
-        "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", BRN_RCEMOI_H_ASSERT_FILE, 877 /* ARTIST 0x827056E0 */);
-
-    return ((maxRaceCarFlags[leActiveRaceCarIndex] >> 2) & 1) != 0;
-}
+// IsRaceCarRival (X360 0x82705690, bit 2 of the per-car flags word) is header-inline now (the output
+// interface's header, DWARF h:252; its asserts name the header at lines 876 / 877).
 
 // X360 0x82681DF0 -- IsRaceCarPlayer: bit 1 of the per-car flags word (maxRaceCarFlags[idx]),
 // E_RACE_CAR_OUTPUT_FLAG_PLAYER -- the bit RaceCarEntityModule::UpdateOutputInterfaces raises for the

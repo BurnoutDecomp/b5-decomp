@@ -64,7 +64,9 @@ namespace BrnParticle
     // flag. ARTIST addresses both off the one array base (e.g. WaitOnParticleRenderJob
     // @0x8227A344: `lis/addi gaCpuMonitors ; addi r31, r11, 0x40` for the crash set).
     // Defined in ParticleModule_Lifecycle.cpp (folded from ParticleModule.cpp).
-    extern ParticleCpuMonitors gaCpuMonitors[2];
+    // DWARF prints the variable without `extern` (ParticleModule.cpp:16 of the dump): internal linkage,
+    // so it is a file-scope static of the ParticleModule unity.
+    static ParticleCpuMonitors gaCpuMonitors[2];
 }
 
 #endif // GAMESOURCE_EFFECTS_PARTICLES_PARTICLECPUMONITORS_H

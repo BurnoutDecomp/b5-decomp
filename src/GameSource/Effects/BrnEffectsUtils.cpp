@@ -111,14 +111,7 @@ Vector3 Vector3Randomiser::RandomiseXYZ(CgsNumeric::Random &lrRandom)
 // (the vspltw is spelled as an lvsl(0)+vperm128 pair, which is the same splat.) The accumulate is
 // again raw field order D,A,B,C: v13 = v122 * (r - 1.0) + v123 == RANGE * r + BASE.
 // =============================================================================================
-void Vector3Randomiser::Prepare(Vector3 lvA, Vector3 lvB)
-{
-    mVecA = lvA;
-    mVecB.mV.x = lvB.mV.x - lvA.mV.x;
-    mVecB.mV.y = lvB.mV.y - lvA.mV.y;
-    mVecB.mV.z = lvB.mV.z - lvA.mV.z;
-    mVecB.mV.w = lvB.mV.w - lvA.mV.w;
-}
+// Vector3Randomiser::Prepare is header-inline now (BrnEffectsUtils.h, DWARF h:100).
 
 // The Vector-slot draw on its own: one float, refilled in place, index bumped past it.
 f32 Vector3Randomiser::DrawInterpolant(CgsNumeric::Random &lrRandom)

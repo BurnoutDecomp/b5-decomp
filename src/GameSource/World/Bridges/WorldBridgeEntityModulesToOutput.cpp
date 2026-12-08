@@ -41,10 +41,8 @@ void WorldModule::BridgeRaceCarResourceRequestsToOutput_Prepare(
     CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput != NULL", CGS_ARTIST_FILE, 169);                                   // :169
     CGS_ASSERT_AT(lpRaceCarOutputBuffer_Prepare != 0, "lpRaceCarOutputBuffer_Prepare != NULL", CGS_ARTIST_FILE, 170);   // :170
 
-    const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_Prepare::ResourceRequestInterface* lpSourceInterface = lpRaceCarOutputBuffer_Prepare->GetResourceRequestInterface();
-
     lpWorldOutput->GetResourceRequestResourceInterface()->mRequestQueue.Append<8192, 16>(
-        lpSourceInterface->mRequestQueue);
+        lpRaceCarOutputBuffer_Prepare->GetResourceRequestInterface()->mRequestQueue);
 }
 
 // BridgeRaceCarResourceRequestsToOutput (asserts at). The PostPhysics race-car
@@ -77,10 +75,8 @@ void WorldModule::BridgePropResourceRequestsToOutput_Prepare(
     CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput != NULL", CGS_ARTIST_FILE, 247);                                 // :247
     CGS_ASSERT_AT(lpPropOutputBuffer_Prepare != 0, "lpPropOutputBuffer_Prepare != NULL", CGS_ARTIST_FILE, 248);       // :248
 
-    const BrnWorld::PropEntityIO::OutputBuffer_Prepare::ResourceRequestInterfaceStorage* lpSourceInterface = lpPropOutputBuffer_Prepare->GetResourceRequestInterface();
-
     lpWorldOutput->GetResourceRequestResourceInterface()->mRequestQueue.Append<1024, 16>(
-        lpSourceInterface->mRequestQueue);
+        lpPropOutputBuffer_Prepare->GetResourceRequestInterface()->mRequestQueue);
 }
 
 // @ 0x827AEDE0

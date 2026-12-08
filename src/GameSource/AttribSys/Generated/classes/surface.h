@@ -11,6 +11,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 
 #include <cstddef>   // offsetof (the layout pins after the class)
+#include "rw/math/vpu/types.h"   // rw::math::vpu::Vector4 (DebugRenderColor)
 
 namespace Attrib
 {
@@ -33,7 +34,7 @@ namespace Gen
         // they do not widen on the x64 host (RefSpec is 0x18 bytes on both).
         struct _LayoutStruct
         {
-            f32     mafDebugRenderColor[4];   // +0x00  DebugRenderColor (DWARF Vector4, 16 bytes)
+            rw::math::vpu::Vector4 mDebugRenderColor;   // +0x00  DebugRenderColor (DWARF surface.h:82, a Vector4)
             RefSpec mVisualFXSurface;         // +0x10
             RefSpec mRumbleSurface;           // +0x28
             RefSpec mPhysicsSurface;          // +0x40
@@ -86,9 +87,9 @@ namespace Gen
         }
         // DecFIGS surface.h:82 -- the 16-byte debug colour at layout +0x00, the one lane block
         // the surface-list sanity checks test (IsZero -> "Surface list appears to be corrupt").
-        const f32 (&DebugRenderColor() const)[4]
+        const rw::math::vpu::Vector4& DebugRenderColor() const
         {
-            return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mafDebugRenderColor;
+            return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mDebugRenderColor;
         }
     };
 
