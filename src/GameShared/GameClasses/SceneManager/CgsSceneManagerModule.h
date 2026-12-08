@@ -208,13 +208,13 @@ namespace CgsSceneManager
                                          FineIntersectionTestIO::OutputBuffer* lpFineTestOutputBuffer,
                                          SceneManagerIO::OutputBuffer* lpSceneOutputBuffer );
         void ProcessLineTestFine( CgsCollision::BaseCollisionGenerator*, SceneManagerIO::TriCacheQueryBuffer*,
-                                  SpatialPartitionIO::OutputBuffer*, const SceneManagerIO::InEventLineTestFine*,
+                                  SpatialPartitionIO::OutputBuffer*, const SceneManagerIO::InEventLineTestFine&,
                                   SceneManagerIO::OutputBuffer*, FineIntersectionTestIO::OutputBuffer* );
         // @ 0x828D38C0 -- the nearest line test (world-only short-cut / octree + fine module / world race).
         void ProcessLineTestNearest( CgsCollision::BaseCollisionGenerator* lpCollisionGenerator,
                                      SceneManagerIO::TriCacheQueryBuffer* lpTriCacheQueryBuffer,
                                      SpatialPartitionIO::OutputBuffer* lpSpatialPartitionOutputBuffer,
-                                     const SceneManagerIO::InEventLineTestNearest* lpQuery,
+                                     const SceneManagerIO::InEventLineTestNearest& lCommand,
                                      SceneManagerIO::OutputBuffer* lpSceneOutputBuffer );
         void ProcessLineTestFastDoubleSided( CgsCollision::BaseCollisionGenerator*, SceneManagerIO::TriCacheQueryBuffer*,
                                              SpatialPartitionIO::OutputBuffer*, const SceneManagerIO::InEventLineTestFastDoubleSided&,

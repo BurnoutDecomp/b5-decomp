@@ -565,12 +565,8 @@ namespace CgsCollision
         // 0x82813278..0x82813290: the list's single record, its +0x50 lane seeded to 2.0. The rest
         // of the record is whatever the allocator held until the first strictly-nearer copy.
         CollisionResultList* lpList = mapCollisionResultLists[lu16ResultListIndex];
-        CgsGeometric::PolySoupLineNearestResult* lpBest =
-            reinterpret_cast<CgsGeometric::PolySoupLineNearestResult*>(lpList->mpResults);
-        lpBest->mLineParam.mV.x = KF_LINE_PARAM_NO_HIT;
-        lpBest->mLineParam.mV.y = KF_LINE_PARAM_NO_HIT;
-        lpBest->mLineParam.mV.z = KF_LINE_PARAM_NO_HIT;
-        lpBest->mLineParam.mV.w = KF_LINE_PARAM_NO_HIT;
+        CgsGeometric::IntersectLinePolygonSoupResult* lpBest = static_cast<CgsGeometric::IntersectLinePolygonSoupResult*>(lpList->mpResults);
+        lpBest->SetNoIntersection();
 
         // v127 / v123: the two 16-byte lanes of the line, w included (the soup test's +0x40
         // position lane multiplies all four).
@@ -602,7 +598,7 @@ namespace CgsCollision
                 const u16*                             lpau16Leaves = lpPolySoupListSpacialMap->GetOutputQueryBuffer();
                 const CgsGeometric::PolygonSoupLeafNode* lpaLeafNodes = lpPolySoupListSpacialMap->GetLeafNodes();
 
-                CgsGeometric::PolySoupLineNearestResult lTemp;   // sp+0x120, 112 bytes
+                CgsGeometric::IntersectLinePolygonSoupResult lTemp;   // sp+0x120, 112 bytes
 
                 for (s32 liLeaf = 0; liLeaf < liNumLeaves; ++liLeaf)
                 {
@@ -621,9 +617,9 @@ namespace CgsCollision
 
                     // 0x828133E8..0x828133F4: `vcmpgtfp. best+0x50, tmp+0x50` -- STRICTLY nearer
                     // replaces (all four lanes carry the same splatted value).
-                    if (lpBest->mLineParam.mV.x > lTemp.mLineParam.mV.x)
+                    if (lpBest->mParam > lTemp.mParam)
                     {
-                        std::memcpy(lpBest, &lTemp, sizeof(CgsGeometric::PolySoupLineNearestResult));   // 14 qwords
+                        std::memcpy(lpBest, &lTemp, sizeof(CgsGeometric::IntersectLinePolygonSoupResult));   // 14 qwords
                     }
                 }
             }
@@ -646,7 +642,7 @@ namespace CgsCollision
                 const u16*                               lpau16Leaves = lpPolySoupListSpacialMap->GetOutputQueryBuffer();
                 const CgsGeometric::PolygonSoupLeafNode* lpaLeafNodes = lpPolySoupListSpacialMap->GetLeafNodes();
 
-                CgsGeometric::PolySoupLineNearestResult lTemp;   // sp+0x120, 112 bytes (the short arm's slot)
+                CgsGeometric::IntersectLinePolygonSoupResult lTemp;   // sp+0x120, 112 bytes (the short arm's slot)
 
                 for (s32 liLeaf = 0; liLeaf < liNumLeaves; ++liLeaf)
                 {
@@ -664,16 +660,16 @@ namespace CgsCollision
                     }
 
                     // 0x828138B4..0x828138D4: `vcmpgtfp. best+0x50, tmp+0x50` -- STRICTLY nearer replaces.
-                    if (lpBest->mLineParam.mV.x > lTemp.mLineParam.mV.x)
+                    if (lpBest->mParam > lTemp.mParam)
                     {
-                        std::memcpy(lpBest, &lTemp, sizeof(CgsGeometric::PolySoupLineNearestResult));   // 14 qwords
+                        std::memcpy(lpBest, &lTemp, sizeof(CgsGeometric::IntersectLinePolygonSoupResult));   // 14 qwords
                     }
                 }
             }
         }
 
         // 0x82813930..0x82813960: mu16NumResults = (1.0 >= best t). The one write of the count.
-        lpList->mu16NumResults = (1.0f >= lpBest->mLineParam.mV.x) ? 1 : 0;
+        lpList->mu16NumResults = lpBest->DidIntersect() ? 1 : 0;
 
         return lu16ResultListIndex;
     }
@@ -703,12 +699,8 @@ namespace CgsCollision
         const u16 lu16ResultListIndex = PrepareNewPrimitiveTestResultsList(1, lu32UserTagA, lu16UserTagB);
 
         CollisionResultList* lpList = mapCollisionResultLists[lu16ResultListIndex];
-        CgsGeometric::PolySoupLineNearestResult* lpRecord =
-            reinterpret_cast<CgsGeometric::PolySoupLineNearestResult*>(lpList->mpResults);
-        lpRecord->mLineParam.mV.x = KF_LINE_PARAM_NO_HIT;
-        lpRecord->mLineParam.mV.y = KF_LINE_PARAM_NO_HIT;
-        lpRecord->mLineParam.mV.z = KF_LINE_PARAM_NO_HIT;
-        lpRecord->mLineParam.mV.w = KF_LINE_PARAM_NO_HIT;
+        CgsGeometric::IntersectLinePolygonSoupResult* lpRecord = static_cast<CgsGeometric::IntersectLinePolygonSoupResult*>(lpList->mpResults);
+        lpRecord->SetNoIntersection();
 
         const Vector3& lrStart = lrLine.GetStart();
         const Vector3& lrEnd   = lrLine.GetEnd();
@@ -840,9 +832,8 @@ namespace CgsCollision
         const Vector3& lrEnd   = lrLine.GetEnd();
 
         // r28 / r15: the list's 112-byte record array (the kernel writes IntersectLinePolygonSoupResult
-        // records; the tree names that record PolySoupLineNearestResult -- see CgsPolygonSoupTests.h).
-        CgsGeometric::PolySoupLineNearestResult* lpaResults =
-            reinterpret_cast<CgsGeometric::PolySoupLineNearestResult*>(lpList->mpResults);
+        // records: IntersectLinePolygonSoupResult, see CgsPolygonSoupTests.h).
+        CgsGeometric::IntersectLinePolygonSoupResult* lpaResults = static_cast<CgsGeometric::IntersectLinePolygonSoupResult*>(lpList->mpResults);
 
         const f32 lfDx = lrEnd.mV.x - lrStart.mV.x;
         const f32 lfDy = lrEnd.mV.y - lrStart.mV.y;

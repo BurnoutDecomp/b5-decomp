@@ -42,12 +42,12 @@ namespace CgsCollision
     // live count. The assert message + source path are verbatim X360 rodata
     // (CgsCollisionResultList.h:143; file/line dropped by CGS_ASSERT).
     // -------------------------------------------------------------------------
-    CollisionResult* CollisionResultList::GetLineTestResult(u16 lu16Index)
+    const LineTestResult& CollisionResultList::GetLineTestResult(u16 lu16Index) const
     {
         // ARTIST 0x828A9F20..0x828A9F38 loads the header's own path (0x8208FC70) with line 143 (0x8F).
         CGS_ASSERT_AT(lu16Index < mu16NumResults, "lu16Index < mu16NumResults",
                       "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\collision\\contactgenerator\\CgsCollisionResultList.h", 143);
-        return &mpResults[lu16Index];
+        return static_cast<const LineTestResult*>(mpResults)[lu16Index];
     }
 
     // -------------------------------------------------------------------------

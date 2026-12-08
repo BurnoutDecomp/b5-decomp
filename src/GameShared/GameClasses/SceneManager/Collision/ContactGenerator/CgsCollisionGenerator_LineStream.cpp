@@ -30,7 +30,7 @@
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/JobDescription/CgsFillTriangleCacheStreamJobDesc.h" // the descriptor RunFillTriangleCacheStream prepares
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/JobDescription/CgsLineWithTriangleListStreamJobDesc.h" // the descriptor RunLineWithTriangleListStream prepares
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/JobDescription/CgsLineWithPolySoupListJobDesc.h"
-#include "GameShared/GameClasses/Geometric/Intersection/CgsPolygonSoupTests.h"   // PolySoupLineNearestResult (the stream's 112-byte record)
+#include "GameShared/GameClasses/Geometric/Intersection/CgsPolygonSoupTests.h"   // IntersectLinePolygonSoupResult (the stream's 112-byte record)
 
 // ARTIST's __FILE__ of CgsCollisionGenerator.cpp (0x820DAE68): the asserts of this file's Create* functions read it.
 #define CGS_ARTIST_LINESTREAM_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\collision\\ContactGenerator/CgsCollisionGenerator.cpp"
@@ -57,7 +57,7 @@ namespace CgsCollision
     static const s32 KI_LINE_STREAM_RESULT_SIZE  = 192;
 
     // The line-vs-soup stream's 32-byte command (`li r4,0x20` at 0x828110C4) and the 16-byte header of each result block
-    // (`addi r24,r11,0x10` at 0x828110B4); the 112-byte record is PolySoupLineNearestResult.
+    // (`addi r24,r11,0x10` at 0x828110B4); the 112-byte record is IntersectLinePolygonSoupResult.
     static const s32 KI_LINE_POLYSOUP_COMMAND_SIZE       = 32;
     static const s32 KI_LINE_POLYSOUP_RESULT_HEADER_SIZE = 16;
 
@@ -111,7 +111,7 @@ namespace CgsCollision
 
         s32 liCommandBufferSize;
         s32 liResultBufferSize;
-        const s32 liResultSize = liMaxResultsPerLine * static_cast<s32>(sizeof(CgsGeometric::PolySoupLineNearestResult))
+        const s32 liResultSize = liMaxResultsPerLine * static_cast<s32>(sizeof(CgsGeometric::IntersectLinePolygonSoupResult))
                                + KI_LINE_POLYSOUP_RESULT_HEADER_SIZE;
         CgsMemory::SimpleDataStreamProducer::GetRequiredBufferSizes(
             liNumLines, KI_LINE_POLYSOUP_COMMAND_SIZE, liNumLines, liResultSize,

@@ -6,7 +6,8 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                // CgsModule::VariableEventQueue<BUFSIZE,ALIGN> + AddEvent<EventT>
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerModuleIO.h"        // OutEventLineTestNearestResult (layout-pinned)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_LineTestFineResult.hpp" // OutEventLineTestFineResult + LineTestIntersection (type-1 records)
-#include "GameShared/GameClasses/Geometric/Intersection/CgsPolygonSoupTests.h"   // CgsGeometric::PolySoupLineNearestResult (DWARF LineTestResult, read by name)
+#include "GameShared/GameClasses/Geometric/Intersection/CgsPolygonSoupTests.h"   // CgsGeometric::IntersectLinePolygonSoupResult (DWARF LineTestResult, read by name)
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"   // CgsCollision::LineTestResult
 
 // -------- CgsSceneManager::SceneManagerIO::OutSceneQueryResultsQueue<SizeBytes> --------
 //
@@ -77,11 +78,11 @@ namespace SceneManagerIO
 
         // @ X360 0x828D1E90 (SizeBytes == 32768). a2/a3 are accepted (the X360 signature
         // spills them) but have no observable effect in this function body.
-        bool AddTriangleCollisionLineTestNearestResult(SceneQueryId     lQueryId,
-                                                       EntityId         lEntityId,
-                                                       VolumeInstanceId lVolumeInstanceId,
-                                                       const void*      lpIntersection,
-                                                       bool             lbHasIntersection);
+        bool AddTriangleCollisionLineTestNearestResult(SceneQueryId                         lQueryId,
+                                                       EntityId                             lEntityId,
+                                                       VolumeInstanceId                     lVolumeInstanceId,
+                                                       const CgsCollision::LineTestResult*  lpIntersection,
+                                                       bool                                 lbHasIntersection);
 
         // @ X360 0x828C4A08 (SizeBytes == 32768). DWARF CgsSceneManagerModuleIO.h:434
         //     LineTestIntersection * AddLineTestFineResult(SceneQueryId, int);
@@ -95,14 +96,14 @@ namespace SceneManagerIO
         //     LineTestIntersection * AddTriangleCollisionLineTestResult(SceneQueryId, EntityId,
         //                             VolumeInstanceId, const LineTestResult *, int);
         // LineTestResult is `typedef IntersectLinePolygonSoupResult` (CgsCollisionResult.h:35) --
-        // the 112-byte record this tree names CgsGeometric::PolySoupLineNearestResult. One type-1
+        // the 112-byte record CgsGeometric::IntersectLinePolygonSoupResult. One type-1
         // event, one 64-byte record per line-test result, every record stamped with the SAME two
         // caller ids. Its one caller is ProcessTriangleCollisionLineTests @0x828C6FB0 (ids 0, 0).
-        LineTestIntersection* AddTriangleCollisionLineTestResult(SceneQueryId                                   lQueryId,
-                                                                 EntityId                                       lEntityId,
-                                                                 VolumeInstanceId                               lVolumeInstanceId,
-                                                                 const CgsGeometric::PolySoupLineNearestResult* lpaResults,
-                                                                 s32                                            liNumResults);
+        LineTestIntersection* AddTriangleCollisionLineTestResult(SceneQueryId                         lQueryId,
+                                                                 EntityId                             lEntityId,
+                                                                 VolumeInstanceId                     lVolumeInstanceId,
+                                                                 const CgsCollision::LineTestResult*  lpaResults,
+                                                                 s32                                  liNumResults);
 
         // DWARF CgsSceneManagerModuleIO.h:90, header-inline: ARTIST has no function of this name and
         // ProcessLineTestFastDoubleSided 0x828D3DB0 inlines the body (the event on the stack, query id then flag,
@@ -114,6 +115,14 @@ namespace SceneManagerIO
             lEvent.mbIntersection = lbIntersection;
             this->template AddEvent<OutEventLineTestFastDoubleSidedResult>(lEvent, 3);
         }
+
+        // DWARF CgsSceneManagerModuleIO.h:84, header-inline: ARTIST has no function of this name; ProcessLineTestNearest 0x828D38C0
+        // expands it at its two sites (the empty answer 0x828D3CA8.. and the fine hit 0x828D3D14..: the event on the stack, `li r5,2`
+        // and the out-of-line typed AddEvent 0x828D06C8). The PS3 line table (CgsSceneManagerModuleIO.h:798..:806) stores the
+        // query id, entity id, volume instance id, position, normal, line parameter, the two tags, then the flag.
+        void AddLineTestNearestResult(SceneQueryId lQueryId, EntityId lEntityId, VolumeInstanceId lVolumeInstanceId,
+                                      Vector3 lPosition, Vector3 lNormal, f32 lfLineParam,
+                                      u16 lu16MaterialTag, u16 lu16GroupTag, bool lbIntersection);
 
         // DWARF CgsSceneManagerModuleIO.h:831..:833 (PS3 line table), header-inline: ARTIST has no function of this name;
         // ProcessSphereTestFast 0x828D4090 expands it at its four sites (the event on the stack, query id then flag,
@@ -167,12 +176,31 @@ namespace SceneManagerIO
     }
 
     template <s32 SizeBytes>
+    void OutSceneQueryResultsQueue<SizeBytes>::AddLineTestNearestResult(
+        SceneQueryId lQueryId, EntityId lEntityId, VolumeInstanceId lVolumeInstanceId,
+        Vector3 lPosition, Vector3 lNormal, f32 lfLineParam,
+        u16 lu16MaterialTag, u16 lu16GroupTag, bool lbIntersection)
+    {
+        OutEventLineTestNearestResult lEvent;
+        lEvent.mQueryId          = lQueryId;            // :798
+        lEvent.mEntityId         = lEntityId;           // :799
+        lEvent.mVolumeInstanceId = lVolumeInstanceId;   // :800
+        lEvent.mPosition         = lPosition;           // :801
+        lEvent.mNormal           = lNormal;             // :802
+        lEvent.mfLineParam       = lfLineParam;         // :803
+        lEvent.mu16MaterialTag   = lu16MaterialTag;     // :804
+        lEvent.mu16GroupTag      = lu16GroupTag;        // :805
+        lEvent.mbIntersection    = lbIntersection;      // :806
+        this->template AddEvent<OutEventLineTestNearestResult>(lEvent, 2);
+    }
+
+    template <s32 SizeBytes>
     bool OutSceneQueryResultsQueue<SizeBytes>::AddTriangleCollisionLineTestNearestResult(
-        SceneQueryId     lQueryId,
-        EntityId         lEntityId,
-        VolumeInstanceId lVolumeInstanceId,
-        const void*      lpIntersection,
-        bool             lbHasIntersection)
+        SceneQueryId                         lQueryId,
+        EntityId                             lEntityId,
+        VolumeInstanceId                     lVolumeInstanceId,
+        const CgsCollision::LineTestResult*  lpIntersection,
+        bool                                 lbHasIntersection)
     {
         // The asm builds the record on an UNINITIALISED stack image -- no memset.
         OutEventLineTestNearestResult lEvent;
@@ -190,19 +218,12 @@ namespace SceneManagerIO
         {
             CGS_ASSERT(lpIntersection != 0, "Expected intersection result\n");
 
-            const u8* lpSrc = reinterpret_cast<const u8*>(lpIntersection);
-
-            // rec+0x00 <- src+0x40 ; rec+0x10 <- src+0x30 (the two 16-byte SIMD lanes)
-            lEvent.mPosition = *reinterpret_cast<const Vector3*>(lpSrc + 0x40);
-            lEvent.mNormal   = *reinterpret_cast<const Vector3*>(lpSrc + 0x30);
-
-            // rec+0x30 <- src+0x50
-            lEvent.mfLineParam = *reinterpret_cast<const f32*>(lpSrc + 0x50);
-
-            // rec+0x34/0x36 <- split of the packed u32 at src+0x60
-            const u32 lxPacked     = *reinterpret_cast<const u32*>(lpSrc + 0x60);
-            lEvent.mu16GroupTag    = static_cast<u16>(lxPacked);        // low 16  -> rec+0x36
-            lEvent.mu16MaterialTag = static_cast<u16>(lxPacked >> 16);  // high 16 -> rec+0x34
+            // The PS3 line table (CgsSceneManagerModuleIO.h:888 / :889 / :890 / :891 / :892): position, normal, line parameter, tags.
+            lEvent.mPosition       = lpIntersection->mPosition;                              // rec+0x00 <- src+0x40
+            lEvent.mNormal         = lpIntersection->mTriangleNormal;                        // rec+0x10 <- src+0x30
+            lEvent.mfLineParam     = lpIntersection->mParam;                                 // rec+0x30 <- src+0x50
+            lEvent.mu16MaterialTag = static_cast<u16>(lpIntersection->muSurfaceTag >> 16);   // high 16 -> rec+0x34
+            lEvent.mu16GroupTag    = static_cast<u16>(lpIntersection->muSurfaceTag);         // low 16  -> rec+0x36
         }
 
         // Typed convenience overload: liSize == sizeof(OutEventLineTestNearestResult),
@@ -246,7 +267,7 @@ namespace SceneManagerIO
         SceneQueryId                                   lQueryId,
         EntityId                                       lEntityId,
         VolumeInstanceId                               lVolumeInstanceId,
-        const CgsGeometric::PolySoupLineNearestResult* lpaResults,
+        const CgsCollision::LineTestResult*            lpaResults,
         s32                                            liNumResults)
     {
         OutEventLineTestFineResult* lpEvent = static_cast<OutEventLineTestFineResult*>(
@@ -257,16 +278,16 @@ namespace SceneManagerIO
         LineTestIntersection* lpaIntersections = lpEvent->GetIntersections();
         for (s32 liResult = 0; liResult < liNumResults; ++liResult)
         {
-            const CgsGeometric::PolySoupLineNearestResult& lrSource = lpaResults[liResult];
-            LineTestIntersection&                          lrRecord = lpaIntersections[liResult];
+            const CgsCollision::LineTestResult& lrSource = lpaResults[liResult];
+            LineTestIntersection&               lrRecord = lpaIntersections[liResult];
 
             lrRecord.mEntityId         = lEntityId;
             lrRecord.mVolumeInstanceId = lVolumeInstanceId;
             lrRecord.mPosition         = lrSource.mPosition;
-            lrRecord.mNormal           = lrSource.mNormal;
-            lrRecord.mfLineParam       = lrSource.mLineParam.mV.x;
-            lrRecord.mu16MaterialTag   = static_cast<u16>(lrSource.mau32Tag[0] >> 16);
-            lrRecord.mu16GroupTag      = static_cast<u16>(lrSource.mau32Tag[0]);
+            lrRecord.mNormal           = lrSource.mTriangleNormal;
+            lrRecord.mfLineParam       = lrSource.mParam;
+            lrRecord.mu16MaterialTag   = static_cast<u16>(lrSource.muSurfaceTag >> 16);
+            lrRecord.mu16GroupTag      = static_cast<u16>(lrSource.muSurfaceTag);
         }
         return lpaIntersections;
     }

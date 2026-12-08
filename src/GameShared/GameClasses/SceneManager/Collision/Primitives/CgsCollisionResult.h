@@ -16,27 +16,14 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3 / Vector3Plus / Vector4 (rw::math::vpu, 16-byte lanes)
+#include "GameShared/GameClasses/Geometric/Intersection/CgsPolygonSoupTests.h"   // CgsGeometric::IntersectLinePolygonSoupResult
 
 namespace CgsSceneManager
 {
 namespace CgsCollision
 {
-    // -------------------------------------------------------------------------
-    // CollisionResult
-    //
-    // One entry of a CollisionResultList: the per-hit collision-query record a
-    // broad-phase tester job produces (line/sphere/volume test outcome). The X360
-    // asm pins the ELEMENT STRIDE only — CollisionResultList::GetResult indexes the
-    // results buffer with `112 * index` (mulli rN, index, 0x70) — so the record is
-    // 0x70 = 112 bytes. Its individual fields are not observed by any recovered
-    // function here, so the body is modelled as a size-only reserved span (the
-    // stride is asm-authoritative; the field breakdown lands when a consumer that
-    // reads them is worked). This is the singular type the header file is named for.
-    // -------------------------------------------------------------------------
-    struct CollisionResult
-    {
-        u8 maReserved[0x70];  // 112-byte record (stride from GetResult: mulli x0x70)
-    };
+    // DWARF CgsCollisionResult.h:35: the line-test record is the polygon-soup kernel's result.
+    typedef CgsGeometric::IntersectLinePolygonSoupResult LineTestResult;
 
     // -------------------------------------------------------------------------
     // CollisionResultList
@@ -68,7 +55,7 @@ namespace CgsCollision
     // -------------------------------------------------------------------------
     struct CollisionResultList
     {
-        CollisionResult* mpResults;         // +0x00  results-buffer base (GetResult base; DWARF mpaResults)
+        void*            mpResults;         // +0x00  results-buffer base (DWARF CgsCollisionResultList.h:163 `void * mpaResults`)
         u32              mu32UserTagA;       // +0x04  caller tag A (custom-queue index on the vehicle paths)
         u16              mu16UserTagB;       // +0x08  caller tag B (the drivers pass 1)
         u16              mu16MaxNumResults;  // +0x0A  capacity the results buffer was sized for
@@ -80,7 +67,7 @@ namespace CgsCollision
 
         // GetLineTestResult @ 0x828A9EF8 (DWARF CgsCollisionResultList.h:142; the export is cut at `CollisionResu`) — the lu16Index'th
         // 112-byte line-test result record (asserts in range, :143).
-        CollisionResult* GetLineTestResult(u16 lu16Index);
+        const LineTestResult& GetLineTestResult(u16 lu16Index) const;
     };
 
     // -------------------------------------------------------------------------

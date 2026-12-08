@@ -23,7 +23,7 @@
 
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/JobDescription/CgsCollisionJobDescription.h" // CollisionJobDescription (base)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsLine.h"                 // Line (StreamCommand, by value)
-#include "GameShared/GameClasses/Geometric/Intersection/CgsPolygonSoupTests.h"   // PolySoupLineNearestResult (StreamResult, by value)
+#include "GameShared/GameClasses/Geometric/Intersection/CgsPolygonSoupTests.h"   // IntersectLinePolygonSoupResult (StreamResult, by value)
 
 // Pointer use only. Full homes:
 //   PolygonSoupListSpatialMap -- Geometric/Primitives/PolygonSoup/CgsPolygonSoupListSpatialMap.h
@@ -41,7 +41,7 @@ namespace CgsCollision
         // The stream's records (declared with the class): one line per command; per line a 16-byte
         // header (the hit count) and the 112-byte hit records PolygonSoupTesterJob writes.
         struct StreamCommand { CgsGeometric::Line mLine; };
-        struct StreamResult { u32 muNumResults; u32 muPad[3]; CgsGeometric::PolySoupLineNearestResult maResults[1]; };
+        struct StreamResult { u32 muNumResults; u32 muPad[3]; CgsGeometric::IntersectLinePolygonSoupResult maResults[1]; };
 
         const CgsGeometric::PolygonSoupListSpatialMap* GetSpatialMapPointer() const { return GetData()->mpSpatialMap; }
         CgsMemory::SimpleDataStreamProducer* GetStream() const { return GetData()->mpStream; }

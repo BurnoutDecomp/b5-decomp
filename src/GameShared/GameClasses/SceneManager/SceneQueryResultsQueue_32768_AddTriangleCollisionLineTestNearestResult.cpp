@@ -9,4 +9,4 @@
 template bool
 CgsSceneManager::SceneManagerIO::OutSceneQueryResultsQueue<32768>::AddTriangleCollisionLineTestNearestResult(
     CgsSceneManager::SceneQueryId, CgsSceneManager::EntityId, CgsSceneManager::VolumeInstanceId,
-    const void*, bool);
+    const CgsSceneManager::CgsCollision::LineTestResult*, bool);

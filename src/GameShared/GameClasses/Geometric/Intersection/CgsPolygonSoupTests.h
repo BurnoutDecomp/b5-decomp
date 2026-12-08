@@ -10,6 +10,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/constants_operation_inline.h"   // GetVecFloat_One / GetVecFloat_Two
 
 namespace CgsGeometric
 {
@@ -62,33 +63,34 @@ namespace CgsGeometric
     // @0x828131C0 (every race car's above-ground ray). Bodies in CgsPolygonSoupTests_LineNearest.cpp.
     // ------------------------------------------------------------------------------------------
 
-    // The 112-byte record IntersectLinePolygonSoupNearestSingleSided writes through its r4 (seven
-    // `stvx128` at +0x00/+0x10/+0x20/+0x30/+0x40/+0x50 and one `stvlx128` at +0x60, read off
-    // 0x8283C4E0..0x8283C598). It is what CollideLineAgainstPolySoupListNearest copies (14 qwords)
-    // into the CollisionResultList's single CollisionResult, and what the SceneManagerModule's
-    // type-2 poster reads back at +0x40 / +0x30 / +0x50 / +0x60. HOST NAME: the PS3 DWARF name
-    // for this struct was not recovered this wave; the layout is the asm's.
-    // ⭐ DWARF NAME RECOVERED 2026-09-24 (FX-GEOMETRIC): CgsPolygonSoupTests.h:40
-    //   struct CgsGeometric::IntersectLinePolygonSoupResult { Vector3 mTriangleVertices[3]; Vector3
-    //   mTriangleNormal; Vector3 mPosition; VecFloat mParam; uint32_t muSurfaceTag; uint32_t
-    //   mu16BytePadding[3]; }  (member-for-member the layout below; the all-hits kernel
-    //   IntersectLinePolygonSoupSingleSided writes the tag splat over muSurfaceTag + the padding).
-    //   CollisionResultList::Prepare's PS3 mangle and AddTriangleCollisionLineTestResult's DWARF
-    //   (`const LineTestResult *`, a typedef of it) use that name. RENAME-WHEN the SceneManager
-    //   readers (CgsSceneManagerModule.cpp, CgsSceneManagerIO_SceneQueryResultsQueue.h -- not this
-    //   lane's files) move with it; the host member names are kept until then.
-    struct CGS_ALIGN(16) PolySoupLineNearestResult
+    // IntersectLinePolygonSoupResult, DWARF CgsPolygonSoupTests.h:40: the 112-byte, 16-aligned record the nearest-hit kernel fills
+    // through its r4 (`stvx128` +0x00 / +0x10 / +0x20 / +0x30 / +0x40 / +0x50 and `stvlx128` +0x60, ARTIST 0x8283C4E0..0x8283C598),
+    // and what the scene manager's world handlers read back (+0x40 position, +0x30 normal, +0x50 line parameter, +0x60 tag).
+    // DWARF's CollisionResultList::GetLineTestResult returns it through the typedef `LineTestResult` (CgsCollisionResult.h:35).
+    // SetNoIntersection (:54) seeds the parameter with the splat {2,2,2,2} (ARTIST's `vspltisw 2 ; vcfsx 0 ; stvx128 +0x50` in
+    // BaseCollisionGenerator::CollideLineAgainstPolySoupListNearest 0x82813268..0x82813290); DidIntersect (:50) is the `1.0 >= t`
+    // test (`vcfsx 1 ; vcmpgefp.` at 0x82813930).
+    struct CGS_ALIGN(16) IntersectLinePolygonSoupResult
     {
-        Vector3 mVertex0;        // +0x00  winning triangle, in the kernel's (V0,V1,V2) order
-        Vector3 mVertex1;        // +0x10
-        Vector3 mVertex2;        // +0x20
-        Vector3 mNormal;         // +0x30  normalize((V1-V0) x (V2-V1)) -- faces the line's start
-        Vector3 mPosition;       // +0x40  start + (end - start) * t
-        Vector4 mLineParam;      // +0x50  t, splatted to all four lanes (2.0 == no hit)
-        u32     mau32Tag[4];     // +0x60  the poly's surface tag, splatted (material hi16 / group lo16)
+        Vector3  mTriangleVertices[3];  // :42  +0x00  winning triangle, in the kernel's (V0,V1,V2) order
+        Vector3  mTriangleNormal;       // :43  +0x30  normalize((V1-V0) x (V2-V1)) -- faces the line's start
+        Vector3  mPosition;             // :44  +0x40  start + (end - start) * t
+        VecFloat mParam;                // :45  +0x50  t, splatted to all four lanes (2.0 == no hit)
+        u32      muSurfaceTag;          // :46  +0x60  the poly's surface tag (material hi16 / group lo16)
+        u32      mu16BytePadding[3];    // :47  +0x64  the tag's splat words
+
+        bool DidIntersect() const                                                 // :50
+        {
+            return rw::math::vpu::GetVecFloat_One() >= mParam;
+        }
+
+        void SetNoIntersection()                                                  // :54
+        {
+            mParam = rw::math::vpu::GetVecFloat_Two();
+        }
     };
-    CGS_STATIC_ASSERT((sizeof(PolySoupLineNearestResult) == 112),
-                  "PolySoupLineNearestResult is the 112-byte nearest-hit record (14 qwords copied)");
+    CGS_STATIC_ASSERT((sizeof(IntersectLinePolygonSoupResult) == 112),
+                  "IntersectLinePolygonSoupResult is the 112-byte nearest-hit record (14 qwords copied)");
 
     // IntersectLinePolySoupTriangleSingleSided4 @0x8283B520 (152)
     //
@@ -111,8 +113,8 @@ namespace CgsGeometric
     // t (seeded 2.0; ties go to the LATER triangle -- `vcmpgefp best, t`), then fill lpOutResult.
     // Returns true iff 1.0 >= best t (the console returns that compare splatted in v1). The line
     // arrives in v1 (start) / v2 (end) on the console.
-    bool IntersectLinePolygonSoupNearestSingleSided(const PolygonSoup&          lPolygonSoup,
-                                                    PolySoupLineNearestResult*  lpOutResult,
+    bool IntersectLinePolygonSoupNearestSingleSided(const PolygonSoup&                lPolygonSoup,
+                                                    IntersectLinePolygonSoupResult*   lpOutResult,
                                                     const Vector3&              lStart,
                                                     const Vector3&              lEnd);
 
@@ -130,11 +132,11 @@ namespace CgsGeometric
     // Signature and names from the PS3 DWARF (CgsPolygonSoupTests.cpp:2238, mangle @0xB6C1AC):
     //   int32_t IntersectLinePolygonSoupSingleSided(PolygonSoupArg lPolygonSoup, Vector3 lLineStart,
     //           Vector3 lLineEnd, IntersectLinePolygonSoupResult* lpResultBuffer, int32_t liMaxResults)
-    s32 IntersectLinePolygonSoupSingleSided(const PolygonSoup&         lPolygonSoup,
-                                            const Vector3&             lLineStart,
-                                            const Vector3&             lLineEnd,
-                                            PolySoupLineNearestResult* lpResultBuffer,
-                                            s32                        liMaxResults);
+    s32 IntersectLinePolygonSoupSingleSided(const PolygonSoup&              lPolygonSoup,
+                                            const Vector3&                  lLineStart,
+                                            const Vector3&                  lLineEnd,
+                                            IntersectLinePolygonSoupResult* lpResultBuffer,
+                                            s32                             liMaxResults);
 
     // ------------------------------------------------------------------------------------------
     // The DOUBLE-SIDED yes/no line-vs-soup family under BaseCollisionGenerator::

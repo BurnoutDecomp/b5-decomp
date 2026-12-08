@@ -2417,7 +2417,7 @@ namespace CgsSceneManager
         {
             u32                                  muNumResults;    // +0x00
             u32                                  mauPad[3];       // +0x04
-            CgsGeometric::PolySoupLineNearestResult maFirstResult; // +0x10
+            CgsGeometric::IntersectLinePolygonSoupResult maFirstResult; // +0x10
         };
         CGS_STATIC_ASSERT((offsetof(LineStreamResultBlock, maFirstResult) == 0x10), "the hit record follows a 16-byte header");
         CGS_STATIC_ASSERT((sizeof(CgsGeometric::Line) == 32), "a line command is the stream's 32-byte record");
@@ -2740,7 +2740,7 @@ namespace CgsSceneManager
             const SceneManagerIO::InEventLineTestFine& lCommand = lpSceneInputBuffer->GetFineLineTestQueue()->GetEvent(liId);
             ProcessLineTestFine(lpCollisionGenerator, lpTriCacheQueryBuffer,
                                     lpSpatialPartitionOutputBuffer,
-                                    &lCommand,
+                                    lCommand,
                                     lpSceneOutputBuffer, lpFineTestOutputBuffer);
         }
         StopPassMonitor(siProcessFineQueriesLineFinePerfMon);
@@ -2754,7 +2754,7 @@ namespace CgsSceneManager
             const SceneManagerIO::InEventLineTestNearest& lCommand = lpSceneInputBuffer->GetFineLineTestNearestQueue()->GetEvent(liId);
             ProcessLineTestNearest(lpCollisionGenerator, lpTriCacheQueryBuffer,
                                        lpSpatialPartitionOutputBuffer,
-                                       &lCommand,
+                                       lCommand,
                                        lpSceneOutputBuffer);
         }
         StopPassMonitor(siProcessFineQueriesLineNearPerfMon);
@@ -2841,198 +2841,162 @@ namespace CgsSceneManager
     }
 
     // =========================================================================================
-    // ProcessLineTestNearest @ 0x828D38C0  (CgsSceneManagerBridgeFunctions.cpp:1198..)
+    // ProcessLineTestNearest @ 0x828D38C0  (CgsSceneManagerBridgeFunctions.cpp:1149..:1312; its asserts bake the lines)
     //
-    // r3 = this, r4 = lpCollisionGenerator, r5 = lpTriCacheQueryBuffer, r6 = lpSpatialPartitionOut,
-    // r7 = lpQuery (InEventLineTestNearest, 64 bytes), r8 = lpSceneOutputBuffer.
-    //
-    // 1. WORLD-ONLY SHORT-CUT (0x828D38F4): if mx32EntityTypeFlags == 2 (exactly the world bit)
-    //    build an InEventTriangleCollisionLineTestNearest {start, end, queryId} and AddEvent it on
-    //    the TriCacheQueryBuffer's nearest queue (write-locked getter @0x828AFC48); return. The
-    //    race car's above-ground rays take this arm every frame.
-    // 2. Otherwise run the COARSE octree line query into the spatial-partition output's coarse
-    //    result buffer: BeginResultsBatch; mpSpatialPartition->LineTest(flags, start, end, buf)
-    //    (vtbl+24); read written / attempted / batch pointer; EndResultsBatch.
-    // 3. Resolve the exclude entity: if mExcludeEntityId != KU_INVALID_ENTITY_ID look it up
-    //    (EntityManager id->index, `short_5(this+2661568, id)` is the table probe); a missing
-    //    entity streams "Entity not found (LineTestNearest): <id>" (:1198). Then the two
-    //    consistency tripwires (:1201 query-id echo, :1203 attempted == written).
-    // 4. If the coarse pass produced candidates -- and they are not ONLY the excluded entity --
-    //    build the fine-module query {start, end, queryId, candidate indices, count,
-    //    excludeIndex, volumeTypeFlags, excludeParts = (meExclusionMode == 1)} and run
-    //    FineIntersectionTestModule::ComputeLineTestNearest (this+0x148C40); keep the result
-    //    when it reports an intersection.
-    // 5. If the world bit is NOT set (0x828D3B34..): publish the fine result if any (record type 2
-    //    via the typed AddEvent, VolumeInstanceId/EntityId resolved through the EntityManager's
-    //    index->id lookups), else the EMPTY result (zero position/normal, invalid ids, param 0.0,
-    //    mbIntersection 0).
-    // 6. If the world bit IS set: with no fine result, park the test on the TriCacheQueryBuffer
-    //    exactly as in step 1. With a fine result, ALSO test the line against the static world
-    //    synchronously (CollideLineAgainstPolySoupListNearest on &mTriangleCollisionManager --
-    //    this+0x3A82C0 IS the TriangleCollisionManager, whose first member is the
-    //    PolygonSoupListSpatialMap -- then Finish); if the world produced a result AND the fine
-    //    hit's line parameter is greater than the world hit's (vcmpgtfp on the +0x50 lane, ALL
-    //    lanes), publish the world hit through AddTriangleCollisionLineTestNearestResult with
-    //    the invalid entity / volume-instance ids; otherwise publish the fine result (step 5).
+    // The nearest line test of the fine pass: the entities through the coarse octree and the fine module, the static world
+    // through the polygon-soup generator, the nearer hit published. The body is DWARF's _compile entry (CgsSceneManagerUnity.cpp
+    // :18445: lpWorldTestResult :1152, lpSceneTestResult :1153, luResultIndex :1154, lOutEvent :1179, lpCoarseResult :1189,
+    // lpInputQuery :1190, lbExcludeParts :1191, lExcludeEntityId :1192, lu16ExcludeEntityIndex :1193, lFineResult :1206,
+    // lFineTest :1210, lEvent :1234, lLine :1245, lbTakeWorldResult :1268, lVolID / lEntID :1285 / :1286 and :1297 / :1298)
+    // and the PS3 line table, read through the dispatcher's reference `lCommand` (ProcessFineQueriesDirectly :600..).
+    //   1. a world-ONLY query (flags == 2, :1157) is parked on the triangle-collision nearest queue (lEvent :1160) and returns.
+    //   2. the coarse octree pass into lOutEvent (:1169..:1187), the exclude entity and its three tripwires (:1195..:1203).
+    //   3. candidates (and not only the excluded one): the fine module's nearest test (lFineTest :1210, ComputeLineTestNearest
+    //      :1219); lpSceneTestResult is its record when it reports an intersection (:1222).
+    //   4. the world bit (:1229): with no entity hit the test is parked as in 1 (lEvent :1234); otherwise the line runs through the
+    //      poly-soup generator now (lLine :1245, CollideLineAgainstPolySoupListNearest :1247, Finish :1248) and its first
+    //      result is kept (:1251 / :1253).
+    //   5. publication (:1259): no entity hit answers the EMPTY record (AddLineTestNearestResult :1263); otherwise the world hit
+    //      is published when its line parameter is nearer (lbTakeWorldResult :1268 = VecFloat `operator<` of the world's mParam
+    //      against the fine hit's float, ids both K_INVALID_*, AddTriangleCollisionLineTestNearestResult :1293), else the fine hit
+    //      with its pool indices resolved to ids (:1297..:1309).
     // =========================================================================================
     void SceneManagerModule::ProcessLineTestNearest(
-        CgsCollision::BaseCollisionGenerator*          lpCollisionGenerator,
-        SceneManagerIO::TriCacheQueryBuffer*           lpTriCacheQueryBuffer,
-        SpatialPartitionIO::OutputBuffer*              lpSpatialPartitionOutputBuffer,
-        const SceneManagerIO::InEventLineTestNearest*  lpQuery,
-        SceneManagerIO::OutputBuffer*                  lpSceneOutputBuffer)
+        CgsCollision::BaseCollisionGenerator*                 lpCollisionGenerator,
+        SceneManagerIO::TriCacheQueryBuffer*                  lpTriCacheQueryBuffer,
+        SpatialPartitionIO::OutputBuffer*                     lpSpatialPartitionOutputBuffer,
+        const SceneManagerIO::InEventLineTestNearest&         lCommand,
+        SceneManagerIO::OutputBuffer*                         lpSceneOutputBuffer)
     {
-        // The world bit of the entity-type flags (the `rlwinm r11, r11, 0,30,30` mask @0x828D3B38
-        // and the `cmplwi r11, 2` equality @0x828D38F4).
-        static const u32 KU_ENTITY_TYPE_FLAG_WORLD = 2u;
+        const CgsCollision::LineTestResult*                                lpWorldTestResult = 0;   // :1152
+        const FineIntersectionTestIO::OutEventLineTestNearestResult*       lpSceneTestResult = 0;   // :1153
+        u16                                                                luResultIndex;           // :1154
 
-        // ---- 1. world-only: hand the test straight to the triangle-collision pass ------------
-        if (lpQuery->mx32EntityTypeFlags == KU_ENTITY_TYPE_FLAG_WORLD)
+        // ---- 1. world-only: hand the test straight to the triangle-collision pass ---------------------
+        // The world bit of the entity-type flags: `cmplwi r11, 2` @0x828D38F4.
+        if (lCommand.mx32EntityTypeFlags == KU_FINE_LINE_TEST_WORLD_TYPE_FLAG)                      // :1157
         {
-            SceneManagerIO::InEventTriangleCollisionLineTestNearest lTriangleTest;
-            lTriangleTest.mLineStart = lpQuery->mLineStart;   // stvx128 +0x00
-            lTriangleTest.mLineEnd   = lpQuery->mLineEnd;     // stvx128 +0x10
-            lTriangleTest.mQueryId   = lpQuery->mQueryId;     // stw     +0x20
-            lpTriCacheQueryBuffer->GetTriangleCollisionLineTestNearestQueue()->AddEvent(lTriangleTest);
-
+            SceneManagerIO::InEventTriangleCollisionLineTestNearest lEvent;                          // :1160
+            lEvent.mLineStart = lCommand.mLineStart;
+            lEvent.mLineEnd   = lCommand.mLineEnd;
+            lEvent.mQueryId   = lCommand.mQueryId;
+            lpTriCacheQueryBuffer->GetTriangleCollisionLineTestNearestQueue()->AddEvent(lEvent);
             return;
         }
 
-        // ---- 2. the coarse octree pass -------------------------------------------------------
-        CoarseQueryResultBuffer<16384>* lpCoarseResults = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer();
-        lpCoarseResults->BeginResultsBatch();
-        mSpatialPartitionManager.LineTest(lpQuery->mx32EntityTypeFlags,
-                                                                 lpQuery->mLineStart, lpQuery->mLineEnd,
-                                                                 lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
-        const SceneQueryId lCoarseQueryId    = lpQuery->mQueryId;   // `lwz r24, 0x20(r31)` after the call
-        const s32  liNumResultsWritten       = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
-        const s32  liNumResultsAttempted     = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
-        const u16* lpau16ResultsBatch        = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
-        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();
+        // ---- 2. the coarse octree pass ----------------------------------------------------------------
+        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();               // :1169
+        mSpatialPartitionManager.LineTest(lCommand.mx32EntityTypeFlags,
+                                          lCommand.mLineStart, lCommand.mLineEnd,
+                                          lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());  // :1176
 
-        // ---- 3. the exclude entity ------------------------------------------------------------
-        const bool lbExcludeParts = (lpQuery->meExclusionMode == SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);
-        u16 lu16ExcludeEntityIndex = 0xFFFF;
-        if (lpQuery->mExcludeEntityId != InvalidEntityId())
+        SpatialPartitionIO::OutEventCoarseTestResult lOutEvent;                                     // :1179
+        lOutEvent.mQueryId           = lCommand.mQueryId;                                           // :1180
+        lOutEvent.miNumResultsStored = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();     // :1182
+        lOutEvent.miActualNumResults = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();   // :1183
+        lOutEvent.mpau16Results      = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();          // :1184
+        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();                 // :1187
+
+        const SpatialPartitionIO::OutEventCoarseTestResult* lpCoarseResult = &lOutEvent;            // :1189
+        const SceneManagerIO::InEventLineTestNearest*       lpInputQuery   = &lCommand;             // :1190
+        const bool lbExcludeParts = (lpInputQuery->meExclusionMode == SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);   // :1191
+        EntityId   lExcludeEntityId = lpInputQuery->mExcludeEntityId;                               // :1192
+        u16        lu16ExcludeEntityIndex = 0xFFFF;                                                 // :1193
+        if (lExcludeEntityId != K_INVALID_ENTITY_ID)                                                // :1195 (ARTIST reads the global dword_82F33F64)
         {
-            lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lpQuery->mExcludeEntityId);
-            // :1198 -- "Entity not found (LineTestNearest): <id>" (the console streams the id).
+            lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lExcludeEntityId);
             CGS_ASSERT_STREAM_AT(lu16ExcludeEntityIndex != 0xFFFF,
-                                 "Entity not found (LineTestNearest): " << CgsDev::E_PRINTMODE_HEX << lpQuery->mExcludeEntityId,
-                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1198);
+                                 "Entity not found (LineTestNearest): " << CgsDev::E_PRINTMODE_HEX << lExcludeEntityId,
+                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1198);                // :1198
         }
-        CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
-                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1201);                        // :1201
-        CGS_ASSERT_AT(liNumResultsAttempted == liNumResultsWritten,
-                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1203);   // :1203
+        CGS_ASSERT_AT(lpInputQuery->mQueryId.mId == lpCoarseResult->mQueryId.mId,
+                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1201);
+        CGS_ASSERT_AT(lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored,
+                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1203);
 
-        // ---- 4. the fine module over the candidates -------------------------------------------
-        FineIntersectionTestIO::OutEventLineTestNearestResult  lFineResult;
-        const FineIntersectionTestIO::OutEventLineTestNearestResult* lpFineResult = 0;   // r22
-        if (liNumResultsWritten != 0 &&
-            !(liNumResultsWritten == 1 && lu16ExcludeEntityIndex == lpau16ResultsBatch[0]))
+        // ---- 3. the fine module over the candidates ---------------------------------------------------
+        FineIntersectionTestIO::OutEventLineTestNearestResult lFineResult;                          // :1206
+        if (lpCoarseResult->miNumResultsStored != 0 &&
+            !(lpCoarseResult->miNumResultsStored == 1 && lu16ExcludeEntityIndex == lpCoarseResult->mpau16Results[0]))   // :1207
         {
-            FineIntersectionTestIO::InEventLineTestNearest lFineQuery;
-            lFineQuery.mLineStart              = lpQuery->mLineStart;                  // +0x00
-            lFineQuery.mLineEnd                = lpQuery->mLineEnd;                    // +0x10
-            lFineQuery.mQueryId                = lpQuery->mQueryId;                    // +0x20
-            lFineQuery.mpau16EntityIndices     = lpau16ResultsBatch;                   // +0x24
-            lFineQuery.mu16NumEntities         = static_cast<u16>(liNumResultsWritten);// +0x28
-            lFineQuery.mu16ExcludeEntityIndex  = lu16ExcludeEntityIndex;               // +0x2A
-            lFineQuery.mxVolumeTypeFlags       = lpQuery->mxVolumeTypeFlags;           // +0x2C
-            lFineQuery.mbExcludeParts          = lbExcludeParts;                       // +0x2D
+            // The statement order is the PS3 line table's (:1211 .. :1218).
+            FineIntersectionTestIO::InEventLineTestNearest lFineTest;                               // :1210
+            lFineTest.mQueryId                = lpInputQuery->mQueryId;                              // :1211 +0x20
+            lFineTest.mxVolumeTypeFlags       = lpInputQuery->mxVolumeTypeFlags;                     // :1212 +0x2C
+            lFineTest.mpau16EntityIndices     = lpCoarseResult->mpau16Results;                       // :1213 +0x24
+            lFineTest.mu16NumEntities         = static_cast<u16>(lpCoarseResult->miNumResultsStored);// :1214 +0x28
+            lFineTest.mLineStart              = lpInputQuery->mLineStart;                            // :1215 +0x00
+            lFineTest.mLineEnd                = lpInputQuery->mLineEnd;                              // :1216 +0x10
+            lFineTest.mu16ExcludeEntityIndex  = lu16ExcludeEntityIndex;                              // :1217 +0x2A
+            lFineTest.mbExcludeParts          = lbExcludeParts;                                      // :1218 +0x2D
 
-            mFineIntersectionTestModule.ComputeLineTestNearest(&lFineQuery, &lFineResult);
-            if (lFineResult.mbIntersection)
+            mFineIntersectionTestModule.ComputeLineTestNearest(&lFineTest, &lFineResult);           // :1219
+            if (lFineResult.mbIntersection)                                                          // :1222
             {
-                lpFineResult = &lFineResult;
+                lpSceneTestResult = &lFineResult;
             }
         }
 
-        SceneManagerIO::OutSceneQueryResultsQueue<32768>* lpResultsQueue = lpSceneOutputBuffer->GetResultsQueue();
-
-        // ---- 6. the world bit is set: the static world competes with the fine hit ------------
-        if ((lpQuery->mx32EntityTypeFlags & KU_ENTITY_TYPE_FLAG_WORLD) != 0)
+        // ---- 4. the world bit: the static world competes with the fine hit ---------------------------
+        if ((lpInputQuery->mx32EntityTypeFlags & KU_FINE_LINE_TEST_WORLD_TYPE_FLAG) != 0)           // :1229
         {
-            if (lpFineResult == 0)
+            if (lpSceneTestResult == 0)                                                              // :1231
             {
-                SceneManagerIO::InEventTriangleCollisionLineTestNearest lTriangleTest;   // 0x828D3B54..
-                lTriangleTest.mLineStart = lpQuery->mLineStart;
-                lTriangleTest.mLineEnd   = lpQuery->mLineEnd;
-                lTriangleTest.mQueryId   = lpQuery->mQueryId;
-                lpTriCacheQueryBuffer->GetTriangleCollisionLineTestNearestQueue()->AddEvent(lTriangleTest);
+                SceneManagerIO::InEventTriangleCollisionLineTestNearest lEvent;                      // :1234
+                lEvent.mLineStart = lpInputQuery->mLineStart;
+                lEvent.mLineEnd   = lpInputQuery->mLineEnd;
+                lEvent.mQueryId   = lpInputQuery->mQueryId;
+                lpTriCacheQueryBuffer->GetTriangleCollisionLineTestNearestQueue()->AddEvent(lEvent);
                 return;
             }
 
-            CgsGeometric::Line lLine;                                     // the two lanes at sp+0xC0/0xD0
-            lLine.Set(lpQuery->mLineStart, lpQuery->mLineEnd);
-            const u16 lu16ResultList = lpCollisionGenerator->CollideLineAgainstPolySoupListNearest(
-                lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);   // 0x828D3BB0
-            lpCollisionGenerator->Finish();                                             // 0x828D3BBC
+            CgsGeometric::Line lLine;                                                                // :1245
+            lLine.Set(lpInputQuery->mLineStart, lpInputQuery->mLineEnd);                             // :1246 / :1247
+            luResultIndex = lpCollisionGenerator->CollideLineAgainstPolySoupListNearest(
+                lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);                 // :1247
+            lpCollisionGenerator->Finish();                                                          // :1248
 
-            CgsCollision::CollisionResultList lResultList = lpCollisionGenerator->GetResultList(lu16ResultList);
-            if (lResultList.mu16NumResults != 0)                                        // lhz 0xC
+            if (lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults != 0)              // :1251
             {
-                const CgsCollision::CollisionResult* lpWorldResult = lResultList.GetLineTestResult(0);
-                if (lpWorldResult != 0)
-                {
-                    // 0x828D3C00..0x828D3C3C: splat the fine hit's mfLineParam and vcmpgtfp it
-                    // against the world result's +0x50 lane; the CR6 "all lanes true" bit decides.
-                    // +0x50 is the line-parameter lane of the CollisionResult record (the same
-                    // offset AddTriangleCollisionLineTestNearestResult reads as mfLineParam); the
-                    // record has no field-level DWARF in the corpus, so this is the documented
-                    // raw read the tree already uses for it.
-                    const Vector4& lrWorldParamLane =
-                        *reinterpret_cast<const Vector4*>(reinterpret_cast<const u8*>(lpWorldResult) + 0x50);
-                    const f32 lfFineParam = lpFineResult->mfLineParam;
-                    const bool lbWorldIsNearer = (lfFineParam > lrWorldParamLane.mV.x) &&
-                                                 (lfFineParam > lrWorldParamLane.mV.y) &&
-                                                 (lfFineParam > lrWorldParamLane.mV.z) &&
-                                                 (lfFineParam > lrWorldParamLane.mV.w);
-                    if (lbWorldIsNearer)
-                    {
-                        // 0x828D3C44..0x828D3C90: the world hit wins.
-                        CgsCollision::CollisionResultList lWinningList = lpCollisionGenerator->GetResultList(lu16ResultList);
-                        lpResultsQueue->AddTriangleCollisionLineTestNearestResult(
-                            lpQuery->mQueryId, InvalidEntityId(), InvalidVolumeInstanceId(),
-                            lWinningList.GetLineTestResult(0), true);
-                        return;
-                    }
-                }
+                lpWorldTestResult = &lpCollisionGenerator->GetResultList(luResultIndex).GetLineTestResult(0);   // :1253
             }
-            // fall through: the fine hit stands (LABEL_27 with lpFineResult != 0)
         }
 
-        // ---- 5. publish: the fine hit, or the empty result ------------------------------------
-        SceneManagerIO::OutEventLineTestNearestResult lResult;
-        if (lpFineResult == 0)
+        // ---- 5. publish -------------------------------------------------------------------------------
+        // The PS3 line table puts both the world result's null test (0xC9A9E4) and the scene result's (0xC9ABA0) on :1259, the
+        // empty answer on :1263 and lbTakeWorldResult's declaration on :1268 in the else; ARTIST's w == NULL branch (0x828D3BF8)
+        // reaches the scene test (0x828D3CA0) and a w == NULL / scene != NULL arrival is the zero that flows into the world test
+        // (0x828D3D0C), which is this shape: 89.6 here against 80.5 for the scene test alone, 71..82 for the other orders tried.
+        if (lpWorldTestResult == 0 && lpSceneTestResult == 0)                                        // :1259
         {
-            // 0x828D3CA8..0x828D3D00: the EMPTY record.
-            lResult.mPosition         = ZeroLane();                  // vspltisw v0, 0
-            lResult.mNormal           = ZeroLane();
-            lResult.mVolumeInstanceId = InvalidVolumeInstanceId();   // qword_82F33F70
-            lResult.mQueryId          = lpQuery->mQueryId;
-            lResult.mEntityId         = InvalidEntityId();           // dword_82F33F64
-            lResult.mfLineParam       = KF_NO_HIT_LINE_PARAM;        // flt_82001CC0
-            lResult.mu16MaterialTag   = 0;
-            lResult.mu16GroupTag      = 0;
-            lResult.mbIntersection    = false;
+            // The empty answer: zero position and normal, invalid ids, line parameter 0.0f (ARTIST 0x82001CC0), no tags, no hit.
+            lpSceneOutputBuffer->GetResultsQueue()->AddLineTestNearestResult(
+                lpInputQuery->mQueryId, K_INVALID_ENTITY_ID, K_INVALID_VOLUME_INSTANCE_ID,
+                rw::math::vpu::GetVector3_Zero(), rw::math::vpu::GetVector3_Zero(), 0.0f, 0, 0, false);   // :1263
         }
         else
         {
-            // 0x828D3D14..0x828D3DA0: the fine hit, its pool indices resolved back to ids.
-            lResult.mVolumeInstanceId = mEntityManager.GetVolumeInstanceIdByIndex(
-                                            static_cast<s32>(lpFineResult->muVolumeInstanceIndex));
-            lResult.mEntityId         = mEntityManager.GetEntityIdByIndex(lpFineResult->mu16EntityIndex);
-            lResult.mQueryId          = lpQuery->mQueryId;
-            lResult.mPosition         = lpFineResult->mPosition;
-            lResult.mNormal           = lpFineResult->mNormal;
-            lResult.mfLineParam       = lpFineResult->mfLineParam;
-            lResult.mu16MaterialTag   = lpFineResult->mu16MaterialTag;
-            lResult.mu16GroupTag      = lpFineResult->mu16GroupTag;
-            lResult.mbIntersection    = true;
+            const bool lbTakeWorldResult =
+                lpWorldTestResult != 0 && lpWorldTestResult->mParam < lpSceneTestResult->mfLineParam;     // :1268 / :1279
+            if (lbTakeWorldResult)                                                                   // :1283
+            {
+                VolumeInstanceId lVolID = K_INVALID_VOLUME_INSTANCE_ID;                              // :1285 (qword_82F33F70)
+                EntityId         lEntID = K_INVALID_ENTITY_ID;                                       // :1286 (dword_82F33F64)
+                lpSceneOutputBuffer->GetResultsQueue()->AddTriangleCollisionLineTestNearestResult(
+                    lpInputQuery->mQueryId, lEntID, lVolID,
+                    &lpCollisionGenerator->GetResultList(luResultIndex).GetLineTestResult(0), true);  // :1293
+            }
+            else
+            {
+                VolumeInstanceId lVolID = mEntityManager.GetVolumeInstanceIdByIndex(
+                                              static_cast<s32>(lpSceneTestResult->muVolumeInstanceIndex));   // :1297
+                EntityId         lEntID = mEntityManager.GetEntityIdByIndex(lpSceneTestResult->mu16EntityIndex);   // :1298
+                lpSceneOutputBuffer->GetResultsQueue()->AddLineTestNearestResult(
+                    lpInputQuery->mQueryId, lEntID, lVolID,
+                    lpSceneTestResult->mPosition, lpSceneTestResult->mNormal, lpSceneTestResult->mfLineParam,
+                    lpSceneTestResult->mu16MaterialTag, lpSceneTestResult->mu16GroupTag, true);       // :1309
+            }
         }
-        lpResultsQueue->AddEvent<SceneManagerIO::OutEventLineTestNearestResult>(lResult, 2);
     }
 
     // =========================================================================================
@@ -3117,8 +3081,7 @@ namespace CgsSceneManager
                 const LineStreamResultBlock* lpBlock =
                     static_cast<const LineStreamResultBlock*>(lResultIterator.GetCurrent());
                 const bool lbHit = (lpBlock->muNumResults != 0);
-                const CgsCollision::CollisionResult* lpHit =
-                    lbHit ? reinterpret_cast<const CgsCollision::CollisionResult*>(&lpBlock->maFirstResult) : 0;
+                const CgsCollision::LineTestResult* lpHit = lbHit ? &lpBlock->maFirstResult : 0;
 
                 lpSceneOutputBuffer->GetResultsQueue()->AddTriangleCollisionLineTestNearestResult(
                     lrTest.mQueryId, EntityId(0u), ZeroVolumeInstanceId(), lpHit, lbHit);
@@ -3144,7 +3107,7 @@ namespace CgsSceneManager
                 if (lResultList.mu16NumResults != 0)
                 {
                     CgsCollision::CollisionResultList lHitList = lpCollisionGenerator->GetResultList(lu16ResultList);
-                    const CgsCollision::CollisionResult* lpHit = lHitList.GetLineTestResult(0);
+                    const CgsCollision::LineTestResult* lpHit = &lHitList.GetLineTestResult(0);
                     lpResultsQueue->AddTriangleCollisionLineTestNearestResult(
                         lrTest.mQueryId, EntityId(0u), ZeroVolumeInstanceId(), lpHit, true);
                 }
@@ -3460,186 +3423,162 @@ namespace CgsSceneManager
     }
 
     // =========================================================================================
-    // ProcessLineTestFine @ 0x828CDCD0  (CgsSceneManagerBridgeFunctions.cpp:1048..:1134)
-    // The PS3 twin (DecFIGS 0xC99344) supplied the names and the assert texts.
+    // ProcessLineTestFine @ 0x828CDCD0  (CgsSceneManagerBridgeFunctions.cpp:996..:1134; its asserts bake the lines)
     //
-    // r3 = this, r4 = lpCollisionGenerator, r5 = lpTriCacheQueryBuffer, r6 = lpSpatialPartitionOut,
-    // r7 = lpQuery (the DWARF passes `const InEventLineTestFine&`; the pointer is the same
-    // register), r8 = lpSceneOutputBuffer, r9 = lpFineTestOutputBuffer.
-    //
-    // 1. WORLD-ONLY SHORT-CUT (0x828CDCF0..0x828CDD50): mx32EntityTypeFlags == 2 -> an
-    //    InEventTriangleCollisionLineTest {start, end, queryId} on the TriCacheQueryBuffer's line
-    //    queue (write-locked getter 0x828AFBA0, AddEvent 0x828B7C38); return. The place-on-track
-    //    drop test (PlaceOnTrackManager::PostSceneUpdate, flags 2) takes this arm.
-    // 2. the coarse octree pass (0x828CDD54..0x828CDDD0): BeginResultsBatch ; the partition's
-    //    LineTest (vtbl+0x18 on this+0x280) with flags / start / end ; `lwz r24, 0x20` (the query
-    //    id again) ; written / attempted / batch pointer ; EndResultsBatch.
-    // 3. the exclude entity (0x828CDDD4..0x828CDED0): lbExcludeParts = (meExclusionMode == 1)
-    //    (`addi -1 ; cntlzw ; rlwinm 27,31,31`) ; index 0xFFFF unless mExcludeEntityId !=
-    //    K_INVALID_ENTITY_ID (dword_82F33F64), then the id->index probe (0x828CBC58 on this+0x289CC0)
-    //    and "Entity not found (LineTestFine): " << id (:1048, li r5 0x418) on a miss ; the two
-    //    consistency tripwires :1052 (0x41C) and :1054 (0x41E).
-    // 4. candidates that are not ONLY the excluded entity (0x828CDED4..0x828CDF54): the fine module's
-    //    record {start, end, queryId, candidate indices, (u16)count, exclude index, volume flags
-    //    (lbz +0x30), excludeParts} ; ComputeLineTestFine(this+0x148C40, &rec, &out,
-    //    GetLineTestIntersectionArray() (0x828B09E0)) ; keep out.miNumResults / out.mpaResults.
-    // 5. the WORLD bit (flags & 2, 0x828CDF58..0x828CE024): with no entity result, park the test on
-    //    the TriCacheQueryBuffer exactly as in 1 and return ; otherwise run the line against the
-    //    static world NOW -- CollideLineAgainstPolySoupList(gen, &line, this+0x3A82C0, 0x20, 0, 0),
-    //    Finish, n = GetResultList(idx).mu16NumResults (`lhz 0xC`), and when n > 0 the records =
-    //    GetResultList(idx).GetLineTestResult(0) (0x828A9EF8).
-    // 6. publish (0x828CE028..0x828CE31C): no hit at all -> AddLineTestFineResult(id, 0)
-    //    (0x828C4A08) ; otherwise ONE type-1 event of world + entity records (the same four
-    //    instructions inlined): the WORLD hits first (112-byte source stride: +0x40 position, +0x30
-    //    normal, +0x50 t, the +0x60 tag's halves; ids K_INVALID_VOLUME_INSTANCE_ID (qword_82F33F70)
-    //    and K_INVALID_ENTITY_ID; the console unrolls this by four), then the ENTITY hits (the whole
-    //    64-byte record copied, 8 x ld/std, then mEntityId REPLACED by the public id of the pool
-    //    index the fine module left in its low half -- `clrlwi 16` -- ObjectPool bound :301 and
-    //    "lID != K_INVALID_ENTITY_ID" :1134 (0x46E)).
-    //
-    // Below this body, each in its own TU: the partition's LineTest
-    // (LooseOctree::LineTestOptimized), FineIntersectionTestModule::ComputeLineTestFine, and the two
-    // Geometric kernels under CollideLineAgainstPolySoupList. Arm 1 reaches none of them here.
+    // The fine line test: every hit along the line, the entities through the coarse octree and the fine module, the static world
+    // through the polygon-soup generator, one type-1 result event of both. The body is DWARF's _compile entry (lpWorldTestResults
+    // :999, lpSceneTestResults :1000, liWorldTestResultCount :1001, liSceneTestResultCount :1002, lEvent :1008 / :1083,
+    // lOutEvent :1027, lpCoarseResult :1038, lpInputQuery :1039, lExcludeEntityId :1040, lu16ExcludeEntityIndex :1041,
+    // lbExcludeParts :1042, lFineTest :1060, lResult :1061, lLine :1094, luResultIndex :1096, lpaOutResults :1117,
+    // liTotalResultIndex / liCurrentResultIndex :1120, lID :1133) and the PS3 line table, read through the dispatcher's reference
+    // `lCommand`. The structure is ProcessLineTestNearest's:
+    //   1. a world-ONLY query is parked on the triangle-collision line queue and returns (:1005..:1015).
+    //   2. the coarse octree pass into lOutEvent, the exclude entity and its three tripwires (:1017..:1054).
+    //   3. candidates (and not only the excluded one): the fine module's line test (lFineTest :1060, ComputeLineTestFine :1070);
+    //      its record count and array are the scene results (:1073 / :1074).
+    //   4. the world bit (:1078): with no entity hit the test is parked as in 1 (lEvent :1083); otherwise the line runs through
+    //      the poly-soup generator now (lLine :1094, CollideLineAgainstPolySoupList :1096) and its list is the world results.
+    //   5. publication (:1109..): one type-1 event of the world records, then the entity records, each of the latter with its pool
+    //      index resolved to the public id ("lID != K_INVALID_ENTITY_ID" :1134).
     // =========================================================================================
     void SceneManagerModule::ProcessLineTestFine(
         CgsCollision::BaseCollisionGenerator*      lpCollisionGenerator,
         SceneManagerIO::TriCacheQueryBuffer*       lpTriCacheQueryBuffer,
         SpatialPartitionIO::OutputBuffer*          lpSpatialPartitionOutputBuffer,
-        const SceneManagerIO::InEventLineTestFine* lpQuery,
+        const SceneManagerIO::InEventLineTestFine& lCommand,
         SceneManagerIO::OutputBuffer*              lpSceneOutputBuffer,
         FineIntersectionTestIO::OutputBuffer*      lpFineTestOutputBuffer)
     {
-        // ---- 1. world-only: hand the test straight to the triangle-collision pass ------------
-        if (lpQuery->mx32EntityTypeFlags == KU_FINE_LINE_TEST_WORLD_TYPE_FLAG)
+        const CgsCollision::LineTestResult* lpWorldTestResults     = 0;   // :999
+        const LineTestIntersection*         lpSceneTestResults     = 0;   // :1000
+        s32                                 liWorldTestResultCount = 0;   // :1001
+        s32                                 liSceneTestResultCount = 0;   // :1002
+
+        // ---- 1. world-only: hand the test straight to the triangle-collision pass ---------------------
+        if (lCommand.mx32EntityTypeFlags == KU_FINE_LINE_TEST_WORLD_TYPE_FLAG)                      // :1005
         {
-            SceneManagerIO::InEventTriangleCollisionLineTest lTriangleTest;
-            lTriangleTest.mLineStart = lpQuery->mLineStart;   // stvx128 +0x00
-            lTriangleTest.mLineEnd   = lpQuery->mLineEnd;     // stvx128 +0x10
-            lTriangleTest.mQueryId   = lpQuery->mQueryId;     // stw     +0x20
-            lpTriCacheQueryBuffer->GetTriangleCollisionLineTestQueue()->AddEvent(lTriangleTest);
+            SceneManagerIO::InEventTriangleCollisionLineTest lEvent;                                 // :1008
+            lEvent.mLineStart = lCommand.mLineStart;
+            lEvent.mLineEnd   = lCommand.mLineEnd;
+            lEvent.mQueryId   = lCommand.mQueryId;
+            lpTriCacheQueryBuffer->GetTriangleCollisionLineTestQueue()->AddEvent(lEvent);
             return;
         }
 
-        // ---- 2. the coarse octree pass -------------------------------------------------------
-        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
-        mSpatialPartitionManager.LineTest(lpQuery->mx32EntityTypeFlags,
-                                                                 lpQuery->mLineStart, lpQuery->mLineEnd,
-                                                                 lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
-        const SceneQueryId lCoarseQueryId    = lpQuery->mQueryId;   // `lwz r24, 0x20(r31)` after the call
-        const s32  liNumResultsWritten       = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
-        const s32  liNumResultsAttempted     = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
-        const u16* lpau16ResultsBatch        = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
-        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();
+        // ---- 2. the coarse octree pass ----------------------------------------------------------------
+        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();               // :1017
+        mSpatialPartitionManager.LineTest(lCommand.mx32EntityTypeFlags,
+                                          lCommand.mLineStart, lCommand.mLineEnd,
+                                          lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());  // :1024
 
-        // ---- 3. the exclude entity ------------------------------------------------------------
-        const bool lbExcludeParts = (lpQuery->meExclusionMode == SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);
-        u16 lu16ExcludeEntityIndex = 0xFFFF;
-        if (lpQuery->mExcludeEntityId != InvalidEntityId())
+        SpatialPartitionIO::OutEventCoarseTestResult lOutEvent;                                     // :1027
+        lOutEvent.mQueryId           = lCommand.mQueryId;                                           // :1028
+        lOutEvent.miNumResultsStored = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();     // :1030
+        lOutEvent.miActualNumResults = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();   // :1031
+        lOutEvent.mpau16Results      = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();          // :1032
+        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();                 // :1035
+
+        const SpatialPartitionIO::OutEventCoarseTestResult* lpCoarseResult = &lOutEvent;            // :1038
+        const SceneManagerIO::InEventLineTestFine*          lpInputQuery   = &lCommand;             // :1039
+        EntityId   lExcludeEntityId = lpInputQuery->mExcludeEntityId;                               // :1040
+        u16        lu16ExcludeEntityIndex = 0xFFFF;                                                 // :1041
+        const bool lbExcludeParts = (lpInputQuery->meExclusionMode == SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);   // :1042
+        if (lExcludeEntityId != K_INVALID_ENTITY_ID)                                                // :1045 (ARTIST reads the global dword_82F33F64)
         {
-            lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lpQuery->mExcludeEntityId);
-            // :1048 -- "Entity not found (LineTestFine): <id>" (the console streams the id in hex).
+            lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lExcludeEntityId);
             CGS_ASSERT_STREAM_AT(lu16ExcludeEntityIndex != 0xFFFF,
-                                 "Entity not found (LineTestFine): " << CgsDev::E_PRINTMODE_HEX << lpQuery->mExcludeEntityId,
-                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1048);
+                                 "Entity not found (LineTestFine): " << CgsDev::E_PRINTMODE_HEX << lExcludeEntityId,
+                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1048);                // :1048
         }
-        CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
-                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1052);                        // :1052
-        CGS_ASSERT_AT(liNumResultsAttempted == liNumResultsWritten,
-                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1054);   // :1054
+        CGS_ASSERT_AT(lpInputQuery->mQueryId.mId == lpCoarseResult->mQueryId.mId,
+                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1052);
+        CGS_ASSERT_AT(lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored,
+                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1054);
 
-        // ---- 4. the fine module over the candidates -------------------------------------------
-        s32                         liNumEntityResults = 0;   // r14
-        const LineTestIntersection* lpaEntityResults   = 0;   // sp+0x58
-        if (liNumResultsWritten != 0 &&
-            !(liNumResultsWritten == 1 && lu16ExcludeEntityIndex == lpau16ResultsBatch[0]))
+        // ---- 3. the fine module over the candidates ---------------------------------------------------
+        if (lpCoarseResult->miNumResultsStored != 0 &&
+            !(lpCoarseResult->miNumResultsStored == 1 && lu16ExcludeEntityIndex == lpCoarseResult->mpau16Results[0]))   // :1057
         {
-            FineIntersectionTestIO::InEventLineTestFine lFineQuery;
-            lFineQuery.mLineStart              = lpQuery->mLineStart;                   // +0x00
-            lFineQuery.mLineEnd                = lpQuery->mLineEnd;                     // +0x10
-            lFineQuery.mQueryId                = lpQuery->mQueryId;                     // +0x20
-            lFineQuery.mpau16EntityIndices     = lpau16ResultsBatch;                    // +0x24
-            lFineQuery.mu16NumEntities         = static_cast<u16>(liNumResultsWritten); // +0x28
-            lFineQuery.mu16ExcludeEntityIndex  = lu16ExcludeEntityIndex;                // +0x2A
-            lFineQuery.mxVolumeTypeFlags       = lpQuery->mxVolumeTypeFlags;            // +0x2C (lbz +0x30)
-            lFineQuery.mbExcludeParts          = lbExcludeParts;                        // +0x2D
+            // The statement order is the PS3 line table's (:1062 .. :1069).
+            FineIntersectionTestIO::InEventLineTestFine lFineTest;                                  // :1060
+            lFineTest.mQueryId                = lpInputQuery->mQueryId;                              // :1062 +0x20
+            lFineTest.mxVolumeTypeFlags       = lpInputQuery->mxVolumeTypeFlags;                     // :1063 +0x2C
+            lFineTest.mpau16EntityIndices     = lpCoarseResult->mpau16Results;                       // :1064 +0x24
+            lFineTest.mu16NumEntities         = static_cast<u16>(lpCoarseResult->miNumResultsStored);// :1065 +0x28
+            lFineTest.mLineStart              = lpInputQuery->mLineStart;                            // :1066 +0x00
+            lFineTest.mLineEnd                = lpInputQuery->mLineEnd;                              // :1067 +0x10
+            lFineTest.mu16ExcludeEntityIndex  = lu16ExcludeEntityIndex;                              // :1068 +0x2A
+            lFineTest.mbExcludeParts          = lbExcludeParts;                                      // :1069 +0x2D
 
-            FineIntersectionTestIO::OutEventLineTestFineResult lFineResult;
-            mFineIntersectionTestModule.ComputeLineTestFine(&lFineQuery, &lFineResult,
-                                                            lpFineTestOutputBuffer->GetLineTestIntersectionArray());
-            liNumEntityResults = lFineResult.miNumResults;   // lwz 0x64(r1)
-            lpaEntityResults   = lFineResult.mpaResults;     // lwz 0x68(r1)
+            FineIntersectionTestIO::OutEventLineTestFineResult lResult;                              // :1061
+            mFineIntersectionTestModule.ComputeLineTestFine(&lFineTest, &lResult,
+                                                            lpFineTestOutputBuffer->GetLineTestIntersectionArray());   // :1070
+            liSceneTestResultCount = lResult.miNumResults;                                           // :1073
+            lpSceneTestResults     = lResult.mpaResults;                                             // :1074
         }
 
-        // ---- 5. the world bit: the static world answers too ------------------------------------
-        s32                                            liNumWorldResults = 0;   // r17
-        const CgsGeometric::PolySoupLineNearestResult* lpaWorldResults   = 0;   // sp+0x50
-        if ((lpQuery->mx32EntityTypeFlags & KU_FINE_LINE_TEST_WORLD_TYPE_FLAG) != 0)
+        // ---- 4. the world bit: the static world answers too -------------------------------------------
+        if ((lpInputQuery->mx32EntityTypeFlags & KU_FINE_LINE_TEST_WORLD_TYPE_FLAG) != 0)           // :1078
         {
-            if (liNumEntityResults == 0)
+            if (liSceneTestResultCount == 0)                                                         // :1080
             {
-                SceneManagerIO::InEventTriangleCollisionLineTest lTriangleTest;   // 0x828CDF78..
-                lTriangleTest.mLineStart = lpQuery->mLineStart;
-                lTriangleTest.mLineEnd   = lpQuery->mLineEnd;
-                lTriangleTest.mQueryId   = lpQuery->mQueryId;
-                lpTriCacheQueryBuffer->GetTriangleCollisionLineTestQueue()->AddEvent(lTriangleTest);
+                SceneManagerIO::InEventTriangleCollisionLineTest lEvent;                             // :1083
+                lEvent.mLineStart = lpInputQuery->mLineStart;
+                lEvent.mLineEnd   = lpInputQuery->mLineEnd;
+                lEvent.mQueryId   = lpInputQuery->mQueryId;
+                lpTriCacheQueryBuffer->GetTriangleCollisionLineTestQueue()->AddEvent(lEvent);
                 return;
             }
 
-            CgsGeometric::Line lLine;                                     // sp+0x70 / sp+0x80
-            lLine.Set(lpQuery->mLineStart, lpQuery->mLineEnd);
-            const u16 lu16ResultList = lpCollisionGenerator->CollideLineAgainstPolySoupList(
+            CgsGeometric::Line lLine;                                                                // :1094
+            lLine.Set(lpInputQuery->mLineStart, lpInputQuery->mLineEnd);
+            const u16 luResultIndex = lpCollisionGenerator->CollideLineAgainstPolySoupList(
                 lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(),
-                KU16_MAX_WORLD_LINE_TEST_RESULTS, 0, 0);                  // 0x828CDFD8
-            lpCollisionGenerator->Finish();                               // 0x828CDFE4
+                KU16_MAX_WORLD_LINE_TEST_RESULTS, 0, 0);                                             // :1096
+            lpCollisionGenerator->Finish();
 
-            liNumWorldResults = lpCollisionGenerator->GetResultList(lu16ResultList).mu16NumResults;   // lhz 0xC
-            if (liNumWorldResults > 0)
+            liWorldTestResultCount = lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults;
+            if (liWorldTestResultCount > 0)
             {
-                // The list holds the kernel's 112-byte LineTestResult records (DWARF typedef of
-                // IntersectLinePolygonSoupResult); GetResult(0) is the array base.
-                CgsCollision::CollisionResultList lWorldList = lpCollisionGenerator->GetResultList(lu16ResultList);
-                lpaWorldResults = reinterpret_cast<const CgsGeometric::PolySoupLineNearestResult*>(lWorldList.GetLineTestResult(0));
+                lpWorldTestResults = &lpCollisionGenerator->GetResultList(luResultIndex).GetLineTestResult(0);
             }
         }
 
-        // ---- 6. publish ----------------------------------------------------------------------
-        SceneManagerIO::OutSceneQueryResultsQueue<32768>* lpResultsQueue = lpSceneOutputBuffer->GetResultsQueue();
-        if (liNumWorldResults == 0 && liNumEntityResults == 0)
+        // ---- 5. publish -------------------------------------------------------------------------------
+        if (liWorldTestResultCount == 0 && liSceneTestResultCount == 0)                              // :1109
         {
-            lpResultsQueue->AddLineTestFineResult(lpQuery->mQueryId, 0);   // 0x828CE048
+            lpSceneOutputBuffer->GetResultsQueue()->AddLineTestFineResult(lpInputQuery->mQueryId, 0);
             return;
         }
 
-        LineTestIntersection* lpaIntersections =
-            lpResultsQueue->AddLineTestFineResult(lpQuery->mQueryId, liNumWorldResults + liNumEntityResults);
+        LineTestIntersection* lpaOutResults = lpSceneOutputBuffer->GetResultsQueue()->AddLineTestFineResult(
+            lpInputQuery->mQueryId, liWorldTestResultCount + liSceneTestResultCount);                // :1117
 
-        for (s32 liWorld = 0; liWorld < liNumWorldResults; ++liWorld)
+        s32 liTotalResultIndex   = 0;                                                                // :1120
+        s32 liCurrentResultIndex = 0;                                                                // :1120
+        for (liCurrentResultIndex = 0; liCurrentResultIndex < liWorldTestResultCount; ++liCurrentResultIndex)
         {
-            const CgsGeometric::PolySoupLineNearestResult& lrSource = lpaWorldResults[liWorld];
-            LineTestIntersection&                          lrRecord = lpaIntersections[liWorld];
-
-            lrRecord.mPosition         = lrSource.mPosition;                           // src+0x40 -> +0x00
-            lrRecord.mNormal           = lrSource.mNormal;                             // src+0x30 -> +0x10
-            lrRecord.mVolumeInstanceId = InvalidVolumeInstanceId();                    // qword_82F33F70 -> +0x20
-            lrRecord.mEntityId         = InvalidEntityId();                            // dword_82F33F64 -> +0x28
-            lrRecord.mfLineParam       = lrSource.mLineParam.mV.x;                        // src+0x50 -> +0x2C
-            lrRecord.mu16MaterialTag   = static_cast<u16>(lrSource.mau32Tag[0] >> 16); // lhz src+0x60 -> +0x30
-            lrRecord.mu16GroupTag      = static_cast<u16>(lrSource.mau32Tag[0]);       // lwz src+0x60 -> sth +0x32
+            lpaOutResults[liTotalResultIndex].mPosition         = lpWorldTestResults[liCurrentResultIndex].mPosition;          // src+0x40 -> +0x00
+            lpaOutResults[liTotalResultIndex].mNormal           = lpWorldTestResults[liCurrentResultIndex].mTriangleNormal;    // src+0x30 -> +0x10
+            lpaOutResults[liTotalResultIndex].mVolumeInstanceId = K_INVALID_VOLUME_INSTANCE_ID;                                // qword_82F33F70
+            lpaOutResults[liTotalResultIndex].mEntityId         = K_INVALID_ENTITY_ID;                                         // dword_82F33F64
+            lpaOutResults[liTotalResultIndex].mfLineParam       = lpWorldTestResults[liCurrentResultIndex].mParam;             // src+0x50
+            lpaOutResults[liTotalResultIndex].mu16MaterialTag   = static_cast<u16>(lpWorldTestResults[liCurrentResultIndex].muSurfaceTag >> 16);
+            lpaOutResults[liTotalResultIndex].mu16GroupTag      = static_cast<u16>(lpWorldTestResults[liCurrentResultIndex].muSurfaceTag);
+            ++liTotalResultIndex;
         }
 
-        for (s32 liEntity = 0; liEntity < liNumEntityResults; ++liEntity)
+        for (liCurrentResultIndex = 0; liCurrentResultIndex < liSceneTestResultCount; ++liCurrentResultIndex)
         {
-            const LineTestIntersection& lrSource = lpaEntityResults[liEntity];
+            // `lwz r11, 0x28(r29) ; clrlwi r31, r11, 16` -- the fine module leaves the POOL INDEX in the id word's low half; it is
+            // resolved back to the public id on the way out.
+            const EntityId lID = mEntityManager.GetEntityIdByIndex(
+                static_cast<u16>(static_cast<u32>(lpSceneTestResults[liCurrentResultIndex].mEntityId)));   // :1133
+            CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1134);   // :1134
 
-            // `lwz r11, 0x28(r29) ; clrlwi r31, r11, 16` -- the fine module leaves the POOL INDEX
-            // in the id word's low half; it is resolved back to the public id on the way out.
-            const u16      lu16EntityIndex = static_cast<u16>(static_cast<u32>(lrSource.mEntityId));
-            const EntityId lId             = mEntityManager.GetEntityIdByIndex(lu16EntityIndex);
-            CGS_ASSERT_AT(lId != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1134);   // :1134
-
-            LineTestIntersection& lrRecord = lpaIntersections[liNumWorldResults + liEntity];
-            lrRecord           = lrSource;   // 8 x ld/std -- the whole 64-byte record
-            lrRecord.mEntityId = lId;        // stw r31, 0x28(r28)
+            lpaOutResults[liTotalResultIndex]           = lpSceneTestResults[liCurrentResultIndex];   // 8 x ld/std -- the whole 64-byte record
+            lpaOutResults[liTotalResultIndex].mEntityId = lID;                                         // stw r31, 0x28(r28)
+            ++liTotalResultIndex;
         }
     }
     // =========================================================================================
@@ -4008,15 +3947,15 @@ namespace CgsSceneManager
                 KU16_MAX_WORLD_LINE_TEST_RESULTS, 0, 0);
             lpCollisionGenerator->Finish();
 
-            s32                                            liNumResults = 0;   // r31
-            const CgsGeometric::PolySoupLineNearestResult* lpaResults   = 0;   // r30
+            s32                                 liNumResults = 0;   // r31
+            const CgsCollision::LineTestResult* lpaResults   = 0;   // r30
             if (lpCollisionGenerator->GetResultList(lu16ResultList).mu16NumResults != 0)
             {
                 liNumResults = lpCollisionGenerator->GetResultList(lu16ResultList).mu16NumResults;
                 // The list holds the kernel's 112-byte LineTestResult records (DWARF typedef of
                 // IntersectLinePolygonSoupResult); GetResult(0) is the array base.
                 CgsCollision::CollisionResultList lHitList = lpCollisionGenerator->GetResultList(lu16ResultList);
-                lpaResults = reinterpret_cast<const CgsGeometric::PolySoupLineNearestResult*>(lHitList.GetLineTestResult(0));
+                lpaResults = &lHitList.GetLineTestResult(0);
             }
 
             lpSceneOutputBuffer->GetResultsQueue()->AddTriangleCollisionLineTestResult(

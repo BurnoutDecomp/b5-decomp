@@ -239,10 +239,10 @@ namespace CgsGeometric
     }
 
     // @ 0x8283BC98 (575)
-    bool IntersectLinePolygonSoupNearestSingleSided(const PolygonSoup&         lPolygonSoup,
-                                                    PolySoupLineNearestResult* lpOutResult,
-                                                    const Vector3&             lStart,
-                                                    const Vector3&             lEnd)
+    bool IntersectLinePolygonSoupNearestSingleSided(const PolygonSoup&              lPolygonSoup,
+                                                    IntersectLinePolygonSoupResult* lpOutResult,
+                                                    const Vector3&                  lStart,
+                                                    const Vector3&                  lEnd)
     {
         // 0x8283BCB4..0x8283BD10: state seeded -- best t 2.0, vertices/tag zero (v127).
         NearestState lState;
@@ -381,12 +381,12 @@ namespace CgsGeometric
         }
 
         // ---- the record (0x8283C4E0..0x8283C598) ---------------------------------------------
-        lpOutResult->mVertex0 = lState.mV0;                                  // stvx128 v123, +0x00
-        lpOutResult->mVertex1 = lState.mV1;                                  // stvx128 v124, +0x10
-        lpOutResult->mVertex2 = lState.mV2;                                  // stvx128 v122, +0x20
+        lpOutResult->mTriangleVertices[0] = lState.mV0;                      // stvx128 v123, +0x00
+        lpOutResult->mTriangleVertices[1] = lState.mV1;                      // stvx128 v124, +0x10
+        lpOutResult->mTriangleVertices[2] = lState.mV2;                      // stvx128 v122, +0x20
 
         const VectorIntrinsic lvBestT = VecFloat(lState.mfBestT).GetVector();
-        lpOutResult->mLineParam = Vector4(lvBestT);                           // stvx128 v125, +0x50
+        lpOutResult->mParam = VecFloat(lvBestT);                              // stvx128 v125, +0x50
 
         // `vmaddfp128 v108, v13(E-S), v125(t), v108(S)` -> +0x40.
         lpOutResult->mPosition = Vector4(__vmaddfp(
@@ -400,14 +400,14 @@ namespace CgsGeometric
             const Vector3 lvA = rw::math::vpu::Subtract(lState.mV2, lState.mV1);
             const Vector3 lvB = rw::math::vpu::Subtract(lState.mV1, lState.mV0);
             const Vector3 lvNormal = rw::math::vpu::Cross(lvB, lvA);
-            lpOutResult->mNormal = Vector4(rw::math::vpu::Normalize(lvNormal).GetVector());
+            lpOutResult->mTriangleNormal = Vector4(rw::math::vpu::Normalize(lvNormal).GetVector());
         }
 
         // `stvlx128 v121, +0x60` -- the tag, splatted.
-        lpOutResult->mau32Tag[0] = lState.mu32Tag;
-        lpOutResult->mau32Tag[1] = lState.mu32Tag;
-        lpOutResult->mau32Tag[2] = lState.mu32Tag;
-        lpOutResult->mau32Tag[3] = lState.mu32Tag;
+        lpOutResult->muSurfaceTag       = lState.mu32Tag;
+        lpOutResult->mu16BytePadding[0] = lState.mu32Tag;
+        lpOutResult->mu16BytePadding[1] = lState.mu32Tag;
+        lpOutResult->mu16BytePadding[2] = lState.mu32Tag;
 
         // `vcfsx v13, 1, 0 ; vcmpgefp128 v0, v13, v125 ; vspltw v1, v0, 0` -- 1.0 >= best t.
         return (1.0f >= lState.mfBestT);
@@ -448,21 +448,21 @@ namespace CgsGeometric
     namespace
     {
         // One hit record, the block the console repeats per lane.
-        void WriteSingleSidedHit(PolySoupLineNearestResult& lrResult,
-                                 const Vector3&             lrV0,
-                                 const Vector3&             lrV1,
-                                 const Vector3&             lrV2,
-                                 f32                        lfT,
-                                 const Vector3&             lrLineStart,
-                                 const Vector3&             lrLineEnd,
-                                 u32                        lu32SurfaceTag)
+        void WriteSingleSidedHit(IntersectLinePolygonSoupResult& lrResult,
+                                 const Vector3&                  lrV0,
+                                 const Vector3&                  lrV1,
+                                 const Vector3&                  lrV2,
+                                 f32                             lfT,
+                                 const Vector3&                  lrLineStart,
+                                 const Vector3&                  lrLineEnd,
+                                 u32                             lu32SurfaceTag)
         {
-            lrResult.mVertex0 = lrV0;                                   // stvx128 +0x00
-            lrResult.mVertex1 = lrV1;                                   // stvx128 +0x10
-            lrResult.mVertex2 = lrV2;                                   // stvx128 +0x20
+            lrResult.mTriangleVertices[0] = lrV0;                       // stvx128 +0x00
+            lrResult.mTriangleVertices[1] = lrV1;                       // stvx128 +0x10
+            lrResult.mTriangleVertices[2] = lrV2;                       // stvx128 +0x20
 
             const VectorIntrinsic lvT = VecFloat(lfT).GetVector();
-            lrResult.mLineParam = Vector4(lvT);                           // stvx128 +0x50 (the t slot)
+            lrResult.mParam = VecFloat(lvT);                              // stvx128 +0x50 (the t slot)
 
             // `vmaddfp128 P, (E - S), t, S` -> +0x40.
             lrResult.mPosition = Vector4(__vmaddfp(
@@ -474,21 +474,21 @@ namespace CgsGeometric
             const Vector3 lvA = rw::math::vpu::Subtract(lrV1, lrV0);
             const Vector3 lvB = rw::math::vpu::Subtract(lrV2, lrV1);
             const Vector3 lvNormal = rw::math::vpu::Cross(lvA, lvB);
-            lrResult.mNormal = Vector4(rw::math::vpu::Normalize(lvNormal).GetVector());
+            lrResult.mTriangleNormal = Vector4(rw::math::vpu::Normalize(lvNormal).GetVector());
 
-            lrResult.mau32Tag[0] = lu32SurfaceTag;                      // stvlx128 +0x60 (the splat)
-            lrResult.mau32Tag[1] = lu32SurfaceTag;
-            lrResult.mau32Tag[2] = lu32SurfaceTag;
-            lrResult.mau32Tag[3] = lu32SurfaceTag;
+            lrResult.muSurfaceTag       = lu32SurfaceTag;               // stvlx128 +0x60 (the splat)
+            lrResult.mu16BytePadding[0] = lu32SurfaceTag;
+            lrResult.mu16BytePadding[1] = lu32SurfaceTag;
+            lrResult.mu16BytePadding[2] = lu32SurfaceTag;
         }
     }
 
     // @ 0x8283C598 (849)
-    s32 IntersectLinePolygonSoupSingleSided(const PolygonSoup&         lPolygonSoup,
-                                            const Vector3&             lLineStart,
-                                            const Vector3&             lLineEnd,
-                                            PolySoupLineNearestResult* lpResultBuffer,
-                                            s32                        liMaxResults)
+    s32 IntersectLinePolygonSoupSingleSided(const PolygonSoup&              lPolygonSoup,
+                                            const Vector3&                  lLineStart,
+                                            const Vector3&                  lLineEnd,
+                                            IntersectLinePolygonSoupResult* lpResultBuffer,
+                                            s32                             liMaxResults)
     {
         // 0x8283C5CC..0x8283C61C: quads come first; the triangle count is the u8 difference.
         const u8  lu8NumQuads         = lPolygonSoup.GetNumQuads();
@@ -505,8 +505,8 @@ namespace CgsGeometric
         // 0x8283C62C GetPolygon(0); every batch advances the byte cursor by 12 per poly.
         const u8* lpPoly = lPolygonSoup.GetPolygon(0);
 
-        s32                        liNumResults = 0;                // r30
-        PolySoupLineNearestResult* lpResult     = lpResultBuffer;   // r31
+        s32                             liNumResults = 0;                // r30
+        IntersectLinePolygonSoupResult* lpResult     = lpResultBuffer;   // r31
 
         Vector3 laV0[4], laV1[4], laV2[4];
         f32     lafT[4];

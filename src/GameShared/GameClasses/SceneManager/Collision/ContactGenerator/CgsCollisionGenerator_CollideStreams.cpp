@@ -127,7 +127,7 @@ namespace CgsCollision
                              CGS_ARTIST_COLLIDESTREAMS_FILE, 257);                           // :257
 
         CollisionResultList* lpList = mapCollisionResultLists[lu16Index];                    // lwzx after the asserts
-        lpList->mpResults         = static_cast<CollisionResult*>(lpResults);                // stw  +0x00
+        lpList->mpResults         = lpResults;                                               // stw  +0x00
         lpList->mu32UserTagA      = lu32UserTagA;                                            // stw  +0x04
         lpList->mu16UserTagB      = lu16UserTagB;                                            // sth  +0x08
         lpList->mu16MaxNumResults = lu16MaxResults;                                          // sth  +0x0A

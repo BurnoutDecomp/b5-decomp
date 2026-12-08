@@ -526,7 +526,7 @@ void PolygonSoupTesterJob::LineTestNearestDS(CgsMemory::SimpleDataStreamConsumer
 //   start = line +0x00, end = line +0x10
 //   RunLineQuery(map, line, &leafIndices, &numLeafIndices)
 //   result  = AllocateMemory(128, 128)  -> StreamResult (16-byte header + one record)
-//   scratch = AllocateMemory(112, 128)  -> one PolySoupLineNearestResult
+//   scratch = AllocateMemory(112, 128)  -> one IntersectLinePolygonSoupResult
 //   result.muNumResults = 0; result.maResults[0] line param = {2,2,2,2}
 //   if (numLeafIndices > 0 && map->GetPolygonSoup(0)) {
 //       leafCache.Construct(map->GetPolygonSoup(0), map->GetNumLeafNodes(), 0, 1)
@@ -570,17 +570,14 @@ void PolygonSoupTesterJob::LineTestNearestSS(CgsMemory::SimpleDataStreamConsumer
     LineWithPolySoupStreamJobDesc::StreamResult* lpResult =
         static_cast<LineWithPolySoupStreamJobDesc::StreamResult*>(
             AllocateMemory(static_cast<s32>(sizeof(LineWithPolySoupStreamJobDesc::StreamResult)), 128));
-    CgsGeometric::PolySoupLineNearestResult* lpScratch =
-        static_cast<CgsGeometric::PolySoupLineNearestResult*>(
-            AllocateMemory(static_cast<s32>(sizeof(CgsGeometric::PolySoupLineNearestResult)), 128));
+    CgsGeometric::IntersectLinePolygonSoupResult* lpScratch =
+        static_cast<CgsGeometric::IntersectLinePolygonSoupResult*>(
+            AllocateMemory(static_cast<s32>(sizeof(CgsGeometric::IntersectLinePolygonSoupResult)), 128));
 
     lpResult->muNumResults = 0;
 
-    CgsGeometric::PolySoupLineNearestResult* lpBest = &lpResult->maResults[0];
-    lpBest->mLineParam.mV.x = KF_LINE_PARAM_NO_HIT;
-    lpBest->mLineParam.mV.y = KF_LINE_PARAM_NO_HIT;
-    lpBest->mLineParam.mV.z = KF_LINE_PARAM_NO_HIT;
-    lpBest->mLineParam.mV.w = KF_LINE_PARAM_NO_HIT;
+    CgsGeometric::IntersectLinePolygonSoupResult* lpBest = &lpResult->maResults[0];
+    lpBest->SetNoIntersection();
 
     if (liNumLeafIndices > 0 && lpSpatialMap->GetPolygonSoup(0) != NULL)
     {
@@ -594,10 +591,10 @@ void PolygonSoupTesterJob::LineTestNearestSS(CgsMemory::SimpleDataStreamConsumer
             if (CgsGeometric::TestLineStartEndAxisAlignedBox(lpLeaf->mBox, lLineStart3, lLineEnd3).GetBool()
                 && CgsGeometric::IntersectLinePolygonSoupNearestSingleSided(*lpLeaf->mpPolygonSoup, lpScratch,
                                                                             lLineStart3, lLineEnd3)
-                && lpBest->mLineParam.mV.x > lpScratch->mLineParam.mV.x)
+                && lpBest->mParam > lpScratch->mParam)
             {
                 lpResult->muNumResults = 1;
-                std::memcpy(lpBest, lpScratch, sizeof(CgsGeometric::PolySoupLineNearestResult));   // 14 qwords
+                std::memcpy(lpBest, lpScratch, sizeof(CgsGeometric::IntersectLinePolygonSoupResult));   // 14 qwords
             }
 
             lpLeafCache->Release(lpLeaf);
