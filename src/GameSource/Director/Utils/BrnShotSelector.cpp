@@ -30,49 +30,44 @@
 
 namespace BrnDirector
 {
-namespace
+// The bit -> name tables (XEX .data @0x82CDA4F8 / @0x82CDA518): arrays of non-const pointers that ARTIST reloads
+// from .data on every use (entry [0], "None", is the zero-mask name; bit 0 is entry [1]).
+// PROVISIONAL NAME: no DWARF / PS3 / SDK name found for the two tables; ARTIST 0x82CDA4F8 / 0x82CDA518.
+static const char* KAPC_SHOT_PROPERTY_NAMES[] =
 {
-    // The bit -> name tables (XEX .data @0x82CDA4FC / @0x82CDA51C, i.e. entry [1] of
-    // each block -- see the file banner). Sized to the named bits; the X360 walk
-    // trusts the flag width and never leaves the named span for real flag values.
-    const char* const KAPC_SHOT_PROPERTY_NAMES[] =
-    {
-        "LeftOfActionLine", "RightOfActionLine", "TopDown", "Stationary",
-        "SlowMo", "SlowMoOut", "SlowMoIn",
-    };
-    const char* const KAPC_SHOT_EVENT_FLAG_NAMES[] =
-    {
-        "HardStop", "LeftImpact", "RightImpact", "WorldImpact",
-        "CarImpact", "CrashStart", "FrontImpact", "RearImpact",
-    };
+    "None", "LeftOfActionLine", "RightOfActionLine", "TopDown", "Stationary",
+    "SlowMo", "SlowMoOut", "SlowMoIn",
+};
+static const char* KAPC_SHOT_EVENT_FLAG_NAMES[] =
+{
+    "None", "HardStop", "LeftImpact", "RightImpact", "WorldImpact",
+    "CarImpact", "CrashStart", "FrontImpact", "RearImpact",
+};
 
-    // Shared body of the two Print helpers (they differ only in the table; each is
-    // its own X360 symbol, so both stay real functions below).
-    void PrintFlagNames(u32 lxFlags, const char* const* lppcNames)
+// @ 0x821F6EA0 (DWARF BrnShotSelector.cpp:349, local `liIndex` at :351)
+void PrintShotEventFlags(u32 lxEventFlags)
+{
+    using namespace CgsDev::Message;
+    for (int liIndex = 1; lxEventFlags != 0; lxEventFlags >>= 1, ++liIndex)
     {
-        for (u32 lxBits = lxFlags; lxBits != 0; lxBits >>= 1, ++lppcNames)
+        if ((lxEventFlags & 1) == 1 && (gxMessageFilterFlags & 1) != 0)
         {
-            if ((lxBits & 1) != 0 && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                const char* lpcName = *lppcNames;
-                if (lpcName == NULL)
-                    lpcName = "<NULLSTRING>";
-                *CgsDev::Log::gpDebugPrint << lpcName << " ";
-            }
+            *CgsDev::Log::gpDebugPrint << KAPC_SHOT_EVENT_FLAG_NAMES[liIndex] << " ";
         }
     }
 }
 
-// @ 0x821F6EA0
-void PrintShotEventFlags(u32 lxShotEventFlags)
+// @ 0x821F6DF0 (DWARF BrnShotSelector.cpp:333, local `liIndex` at :335)
+void PrintShotProperties(u32 lxProperties)
 {
-    PrintFlagNames(lxShotEventFlags, KAPC_SHOT_EVENT_FLAG_NAMES);
-}
-
-// @ 0x821F6DF0
-void PrintShotProperties(u32 lxShotProperties)
-{
-    PrintFlagNames(lxShotProperties, KAPC_SHOT_PROPERTY_NAMES);
+    using namespace CgsDev::Message;
+    for (int liIndex = 1; lxProperties != 0; lxProperties >>= 1, ++liIndex)
+    {
+        if ((lxProperties & 1) == 1 && (gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << KAPC_SHOT_PROPERTY_NAMES[liIndex] << " ";
+        }
+    }
 }
 
 // ----------------------------------------------------------------------------
