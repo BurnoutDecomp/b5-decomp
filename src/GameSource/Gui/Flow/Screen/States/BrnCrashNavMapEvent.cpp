@@ -455,14 +455,15 @@ namespace BrnGui
                 GuiEventUpdateSatNav::SatNavIconInfo lSatNavInfo;
                 mpGuiCache->GetLandmarkInfoFromIndex(laLandmarkIndices[liIndex], &lSatNavInfo);
 
-                GuiTracker::TrackerInformation& lrItem = lSetTrackerEvent.mTrackedDataInfo[liIndex];
-                lrItem.meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
-                // The WHOLE 16-byte lane, w included, not a three-component narrow -- the
-                // console moves it as one quadword.
-                const Vector4& lrv4Lane = lSatNavInfo.GetPositionLane();
-                lrItem.mv3Position.SetVector(lrv4Lane.GetVector());
-                lrItem.mTargetLandmarkIndex =
+                // DWARF names no item reference (its locals are lSatNavInfo, lSetTrackerEvent, liIndex, ...), so the item
+                // is indexed per field; type, index, position is the order that compiles to ARTIST's stores (the other
+                // five orders measure 72.7 .. 95.3), the same one GuiCache::UpdateTrackerInfo takes.
+                lSetTrackerEvent.mTrackedDataInfo[liIndex].meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
+                lSetTrackerEvent.mTrackedDataInfo[liIndex].mTargetLandmarkIndex =
                     BrnGameState::LandmarkIndex(lSatNavInfo.GetLandmarkIndexHalf());
+                // The WHOLE 16-byte lane, w included, not a three-component narrow -- the console
+                // moves it as one quadword.
+                lSetTrackerEvent.mTrackedDataInfo[liIndex].mv3Position.mV = lSatNavInfo.GetPositionLane().mV;
             }
 
             // Stored AFTER the fill loop on the console.
