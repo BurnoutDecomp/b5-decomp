@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                                  // Vector4, CgsID
 #include "GameShared/GameClasses/Gui/View/CustomRenderer/CgsCustomRenderer.h" // CgsGui::CustomRenderComponentInterface (real base)
+#include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                           // CgsGui::GuiEvent<N> (GuiEventRenderProgressBar's base)
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm3d.h"            // CgsGraphics::Im3dRenderBufferUntex
 #include "SDKs/EATech/include/cmn/renderengine/types.h"                       // renderengine::RGBA32 / RGBA8
 
@@ -33,22 +34,21 @@ namespace rw        { struct IResourceAllocator; }    // Prepare's cached alloca
 
 namespace BrnGui
 {
-    // The cached "render progress bar" GUI event payload. The X360 ARTIST DWARF
-    // (BrnGuiEventTypeDefs.h:2566) attests `GuiEventRenderProgressBar : GuiEvent<223>` with a
-    // single `float32_t mProgressPercent`, and in the ARTIST build the GuiEvent<N> base carries
-    // NO leading data words (DWARF: `struct GuiEvent<N> : Event {}` -- empty), so the payload's
-    // mProgressPercent sits at offset 0 of the event. This is provable from the ARTIST asm:
+    // The "render progress bar" GUI event, which the renderer also caches. DWARF
+    // (BrnGuiEventTypeDefs.h:2566) has `struct GuiEventRenderProgressBar : public GuiEvent<223>` with
+    // one member, `float32_t mProgressPercent` (h:2568). 223 is the PS3 id; ARTIST's RecvEvent
+    // (0x82446E38 `cmpwi r26,0xE1`) and the posting sites in GameModule::DoUpdate_GUI use 225, the
+    // X360 id, so the base is GuiEvent<225> (the same PS3 -> X360 shift as GuiAudioEvent, 451 -> 456,
+    // and GuiEventRenderSatNav, 210 -> 212). CgsGui::GuiEvent<N> is an empty class (CgsGuiEvent.h:28):
+    // the event is the payload alone, so mProgressPercent sits at offset 0 and the record is 4 bytes,
+    // as ARTIST's asm has it:
     //   - Construct stores -1.0f directly at the member base (the cached "no value yet" sentinel);
     //   - RecvEvent copies the incoming event's FIRST dword into the member's leading float.
-    // FLAG: build-version layout. The committed shared CgsGui::GuiEvent<N> (CgsGuiEvent.h) models
-    // a 12-byte {muHeader0/muEventType/muHeader2} header from a different interpretation; that
-    // would place mProgressPercent at +0x0C and contradict the ARTIST asm's offset-0 copy. To
-    // stay faithful to the ARTIST build without disturbing that shared type, the in-scope cached
-    // event is modelled here as the single float the asm actually touches.
-    struct GuiEventRenderProgressBar
+    struct GuiEventRenderProgressBar : public CgsGui::GuiEvent<225>
     {
-        f32 mfProgressPercent;  // DWARF BrnGuiEventTypeDefs.h:2568 (ARTIST: at event offset 0)
+        f32 mProgressPercent;   // DWARF BrnGuiEventTypeDefs.h:2568 (ARTIST: at event offset 0)
     };
+    CGS_STATIC_ASSERT((sizeof(GuiEventRenderProgressBar) == 4), "ARTIST posts the progress bar event as a 4-byte record (id 225)");
 
     class ProgressBarRenderer : public CgsGui::CustomRenderComponentInterface
     {

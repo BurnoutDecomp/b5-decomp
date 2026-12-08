@@ -31,8 +31,8 @@ namespace
 
     // RecvEvent dispatch id: the ARTIST build compares the runtime event-type argument against
     // 225 (asm: `cmpwi r26, 0xE1`). FLAG: this is the ARTIST runtime id for the render-progress-bar
-    // event; the DWARF/LegacySrc GuiEventRenderProgressBar template tag is 223 (the enum value
-    // E_GUI_RENDER_PROGRESS_BAR drifted between builds). The asm value is authoritative here.
+    // event; the DWARF GuiEventRenderProgressBar template tag is 223 (the PS3 id), and the header
+    // derives the event from GuiEvent<225>, the X360 id. The asm value is authoritative here.
     const s32 KI_EVENT_RENDER_PROGRESS_BAR = 225;
 
     // RenderQuadUntex colour scale: clamp each float channel to [0,1] then map to 0..255
@@ -56,7 +56,7 @@ void ProgressBarRenderer::Construct()
 {
     CgsGui::CustomRenderComponentInterface::Construct();
 
-    mRenderProgressBarEvent.mfProgressPercent = (-1.0f);  // guest *(this+0x14) = -1.0f
+    mRenderProgressBarEvent.mProgressPercent = (-1.0f);  // guest *(this+0x14) = -1.0f
     mePrepareStage  = E_PREPARESTAGE_START;                      // guest *(this+0x08) = 0
     meReleaseStage  = E_RELEASESTAGE_START;                      // guest *(this+0x0C) = 0
     mpHeapAllocator = 0;                                   // guest *(this+0x10) = 0
@@ -128,7 +128,7 @@ void ProgressBarRenderer::RecvEvent(const void* lpEvent, s32 liEventType)
 
     if (liEventType == KI_EVENT_RENDER_PROGRESS_BAR)
     {
-        // asm: this->mRenderProgressBarEvent.mfProgressPercent = *(const float*)event
+        // asm: this->mRenderProgressBarEvent.mProgressPercent = *(const float*)event
         // (the incoming GuiEventRenderProgressBar's leading mProgressPercent, at event offset 0).
         // DWARF lists no local for the cast: the whole event record is copied (ARTIST 0x82446E40 lwz / stw,
         // an integer copy of the leading word, not an lfs / stfs of the float member).
@@ -146,7 +146,7 @@ void ProgressBarRenderer::RecvEvent(const void* lpEvent, s32 liEventType)
 // (flt_8205743C 0.7, flt_82005450 0.9, flt_82004FDC 0.95, 0.95), the colours (0,0,0,1) and (1,0,0,1).
 void ProgressBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
 {
-    if ( mRenderProgressBarEvent.mfProgressPercent >= 0.0f )
+    if ( mRenderProgressBarEvent.mProgressPercent >= 0.0f )
     {
         CgsGraphics::Im3dRenderBufferUntex* lpIm3dRenderBuffer = lpImRenderers->mpIm3dRenderBufferUntex;
         lpIm3dRenderBuffer->BeginRendering();
@@ -160,7 +160,7 @@ void ProgressBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
 
         Vector4 lv4BarRect = sv4BarRect;
         f32 lfBarWidth = (lv4BarRect[2] - lv4BarRect[0])
-                       * rw::math::vpu::Clamp(mRenderProgressBarEvent.mfProgressPercent, 0.0f, 100.0f) / 100.0f;
+                       * rw::math::vpu::Clamp(mRenderProgressBarEvent.mProgressPercent, 0.0f, 100.0f) / 100.0f;   // 100.0f at 0x820049E0
         lv4BarRect[2] = lv4BarRect[0] + lfBarWidth;
 
         RenderQuadUntex(lpIm3dRenderBuffer, sv4BarRect, sv4BackgroundColour);
