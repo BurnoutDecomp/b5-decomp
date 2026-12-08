@@ -398,30 +398,16 @@ void DispatchBin::HandleMemoryOverflow(u32 luRequestedQuadWords)
 
     if (!lbHandled)
     {
-        // The console builds ONE message in the shared assert buffer through a
-        // stack StrStream and fires it in CgsDispatcher.cpp. Built on the
-        // stack here, the same shape CgsBox.h / CgsID.cpp already use (the +1 is
-        // the documented one-past-the-end guard byte StrStream::Append needs).
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE + 1];
-        CgsDev::StrStream lStrStream(lacMessageBuffer,
-                                     CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-
-        lStrStream << "CgsGraphics::DispatchBin::HandleMemoryOverflow() failed";
-        lStrStream << (lbSharedMemoryExhausted ? "; shared memory exhausted.\n" : ".\n");
-        lStrStream << "this=";
-        lStrStream << static_cast<void*>(this);
-        lStrStream << " bin=";
-        lStrStream << static_cast<void*>(m_pBin);
-        lStrStream << " capacity=";
-        lStrStream << m_uSize;
-        lStrStream << " request=";
-        lStrStream << luRequestedQuadWords;
-        lStrStream << " available=";
-        lStrStream << (m_uSize - GetUsedQwords());
-
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lacMessageBuffer, __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
+        // ARTIST 0x827F74BC-0x827F7500 takes the assert lock before opening
+        // the stream on the shared message buffer at 0x82F32260.
+        CGS_FAIL_STREAM_AT("CgsGraphics::DispatchBin::HandleMemoryOverflow() failed"
+                           << (lbSharedMemoryExhausted ? "; shared memory exhausted.\n" : ".\n")
+                           << "this=" << static_cast<void*>(this)
+                           << " bin=" << static_cast<void*>(m_pBin)
+                           << " capacity=" << m_uSize
+                           << " request=" << luRequestedQuadWords
+                           << " available=" << (m_uSize - GetUsedQwords()),
+                           CGS_ARTIST_CGSDISPATCHER_CPP, 472);
     }
 }
 
