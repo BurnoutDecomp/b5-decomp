@@ -288,17 +288,17 @@ const Attrib::Gen::shotgroup& DirectorResourceManager::GetEventIntroShots(
 //     group rather than returning early.
 // ----------------------------------------------------------------------------
 const Attrib::Gen::shotgroup& DirectorResourceManager::GetEventCompletionShots(
-    s32 liEventMode, s64 liFinishLineID) const
+    s32 liEventMode, CgsID lFinishLineCgsID) const
 {
     // The eight compass finish-line ids, in the order the ladder tests them.
-    const s64 KI_FINISH_LINE_NORTH      = 557289;
-    const s64 KI_FINISH_LINE_NORTH_EAST = 557288;
-    const s64 KI_FINISH_LINE_EAST       = 557321;
-    const s64 KI_FINISH_LINE_SOUTH_EAST = 557287;
-    const s64 KI_FINISH_LINE_SOUTH      = 557285;
-    const s64 KI_FINISH_LINE_SOUTH_WEST = 557284;
-    const s64 KI_FINISH_LINE_WEST       = 557286;
-    const s64 KI_FINISH_LINE_NORTH_WEST = 557290;
+    const CgsID KI_FINISH_LINE_NORTH      = 557289;
+    const CgsID KI_FINISH_LINE_NORTH_EAST = 557288;
+    const CgsID KI_FINISH_LINE_EAST       = 557321;
+    const CgsID KI_FINISH_LINE_SOUTH_EAST = 557287;
+    const CgsID KI_FINISH_LINE_SOUTH      = 557285;
+    const CgsID KI_FINISH_LINE_SOUTH_WEST = 557284;
+    const CgsID KI_FINISH_LINE_WEST       = 557286;
+    const CgsID KI_FINISH_LINE_NORTH_WEST = 557290;
 
     switch (liEventMode)
     {
@@ -308,23 +308,27 @@ const Attrib::Gen::shotgroup& DirectorResourceManager::GetEventCompletionShots(
     case 5:     // E_MODE_BURNING_ROUTE
         return mBurningRouteFinishGroup;              // +760  (0x2F8)
 
+    case 8:     // E_MODE_MARKED_MAN (the arms lie in the order 3, 5, 8, 7 at 0x821F6C14 / 0x821F6C2C / 0x821F6C44 / 0x821F6C5C)
+        return mMarkedManFinishGroup;                 // +776  (0x308)
+
     case 7:     // E_MODE_STUNT_ATTACK
         return mStuntFinishGroup;                     // +824  (0x338)
 
-    case 8:     // E_MODE_MARKED_MAN
-        return mMarkedManFinishGroup;                 // +776  (0x308)
-
     case 0:     // E_MODE_OFFLINE_RACE -- the compass ladder
-        if (liFinishLineID == KI_FINISH_LINE_NORTH)      return mRaceFinishNorth;      // +840
-        if (liFinishLineID == KI_FINISH_LINE_NORTH_EAST) return mRaceFinishNorthEast;  // +856
-        if (liFinishLineID == KI_FINISH_LINE_EAST)       return mRaceFinishEast;       // +872
-        if (liFinishLineID == KI_FINISH_LINE_SOUTH_EAST) return mRaceFinishSouthEast;  // +888
-        if (liFinishLineID == KI_FINISH_LINE_SOUTH)      return mRaceFinishSouth;      // +904
-        if (liFinishLineID == KI_FINISH_LINE_SOUTH_WEST) return mRaceFinishSouthWest;  // +920
-        if (liFinishLineID == KI_FINISH_LINE_WEST)       return mRaceFinishWest;       // +936
-        if (liFinishLineID == KI_FINISH_LINE_NORTH_WEST) return mRaceFinishNorthWest;  // +952
+        if (lFinishLineCgsID == KI_FINISH_LINE_NORTH)      return mRaceFinishNorth;      // +840
+        if (lFinishLineCgsID == KI_FINISH_LINE_NORTH_EAST) return mRaceFinishNorthEast;  // +856
+        if (lFinishLineCgsID == KI_FINISH_LINE_EAST)       return mRaceFinishEast;       // +872
+        if (lFinishLineCgsID == KI_FINISH_LINE_SOUTH_EAST) return mRaceFinishSouthEast;  // +888
+        if (lFinishLineCgsID == KI_FINISH_LINE_SOUTH)      return mRaceFinishSouth;      // +904
+        if (lFinishLineCgsID == KI_FINISH_LINE_SOUTH_WEST) return mRaceFinishSouthWest;  // +920
+        if (lFinishLineCgsID == KI_FINISH_LINE_WEST)       return mRaceFinishWest;       // +936
+        if (lFinishLineCgsID == KI_FINISH_LINE_NORTH_WEST) return mRaceFinishNorthWest;  // +952
         CGS_FAIL_AT("Unknown finish line", CGS_ARTIST_FILE, 704);
         break;
+
+    case 9:     // E_MODE_TRAFFIC_ATTACK: ARTIST's jump table has ten entries (0x821F6BEC..0x821F6C10, `cmplwi 9`), the
+                // last one the default's own target (the same `addi r3,r31,0x318` at 0x821F6DD4): the label returns the plain group
+        return mRaceFinishGroup;                      // +792  (0x318)
 
     default:    // every other mode -- no assert here, see the note above
         break;

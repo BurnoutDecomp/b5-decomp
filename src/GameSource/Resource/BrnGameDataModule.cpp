@@ -3184,7 +3184,10 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
             CgsResource::ResourceIO::InputBuffer* lpResourceInput,
             const CgsResource::Events::UnloadBundleResponse* lpResponse)
     {
-        GameDataEventSlot* lpSlot = mGameDataEventSlotPool.GetObject(static_cast<s16>(lpResponse->miEventId));
+        // DWARF lists liSlotIndex (the response's event id) and lpSlot at function scope, and the request block's
+        // local as lInvalidPoolRequest.
+        const s32 liSlotIndex = lpResponse->miEventId;
+        GameDataEventSlot* lpSlot = mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex));
 
         if (lpSlot->miResponseEventId == 67)
         {
@@ -3192,13 +3195,13 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                 *CgsDev::Log::gpDebugPrint << "Unload of world collision succesful - invalidating pool\n";
             lpSlot->meStage = GameDataEventSlot::E_DONE;
 
-            InvalidatePoolRequest lRequest;
-            lRequest.mpUser    = &mReceiverQueue;
-            lRequest.miEventId = mGameDataEventSlotPool.GetObjectIndex(lpSlot);
-            lRequest.miPoolId  = 2;   // the collision pool (X360 immediate)
+            InvalidatePoolRequest lInvalidPoolRequest;
+            lInvalidPoolRequest.mpUser    = &mReceiverQueue;
+            lInvalidPoolRequest.miEventId = mGameDataEventSlotPool.GetObjectIndex(lpSlot);
+            lInvalidPoolRequest.miPoolId  = 2;   // the collision pool (X360 immediate)
             lpResourceInput->GetResourceQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lRequest),
-                7 /*InvalidatePool*/, static_cast<s32>(sizeof(lRequest)));
+                reinterpret_cast<const CgsModule::Event*>(&lInvalidPoolRequest),
+                7 /*InvalidatePool*/, static_cast<s32>(sizeof(lInvalidPoolRequest)));
             return;
         }
 

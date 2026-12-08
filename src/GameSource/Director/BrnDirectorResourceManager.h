@@ -555,10 +555,11 @@ public:
     const Attrib::Gen::shotgroup& GetEventIntroShots(s32 liEventMode, bool lbCarInFront) const;
 
     // @0x821F6BB8 -- the post-event completion group, selected by mode + finish line.
-    // DECLARATION-ONLY (body lands with this manager's TU). liFinishLineID is the
-    // GameState mFinishLineID (an 8-byte CgsID), taken as s64 for the same reason.
+    // DWARF BrnDirectorResourceManager.h:192: (EGameModeType leEventType, CgsID lFinishLineCgsID); the mode is
+    // taken as s32 so this header stays free of the game-state cone, the finish line is DWARF's CgsID (an
+    // unsigned 64-bit id: ARTIST's ladder compares with `cmpld`).
     const Attrib::Gen::shotgroup& GetEventCompletionShots(s32 liEventMode,
-                                                          s64 liFinishLineID) const;
+                                                          CgsID lFinishLineCgsID) const;
 
     // @0x82239620 -- the vehicle-info RefSpec for a car id, resolved through mpVehicleList.
     // Returned BY VALUE with DWARF's own signature (BrnDirectorResourceManager.h:390,
