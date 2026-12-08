@@ -1859,15 +1859,8 @@ static const f32 KF_NORMAL_TIMESTEP_MULTIPLIER = 1.0f;
 // of every target-based mode (road rage, marked man, stunt run, showtime, the team modes); 11 is
 // only reachable from the "Unknown or unsupported game mode type" default. The DWARF names of
 // 8..11 (BrnGuiEventTypeDefs.h:893, now the enum in BrnGameStateToGuiEvents.h) are TIMED_OUT, WON,
-// LOST and COUNT -- the same reading. The file-local names stay (every arm below uses them) and are
-// bound to the enumerators, cast at the single AddFinishedRaceEvent call site.
+// LOST and COUNT -- the same reading. FinishCurrentMode uses the enumerators directly.
 // ---------------------------------------------------------------------------
-static const s32 KI_FINISH_TYPE_1ST      = BrnGui::E_FINISH_TYPE_1ST;        // 0
-static const s32 KI_FINISH_TYPE_8TH      = BrnGui::E_FINISH_TYPE_8TH;        // 7
-static const s32 KI_FINISH_TYPE_ABORTED  = BrnGui::E_FINISH_TYPE_TIMED_OUT;  // 8: the mbHasTimedOut (+0x94FD) arm of every mode
-static const s32 KI_FINISH_TYPE_PASSED   = BrnGui::E_FINISH_TYPE_WON;        // 9: target met  (road rage / marked man / stunt run / showtime)
-static const s32 KI_FINISH_TYPE_FAILED   = BrnGui::E_FINISH_TYPE_LOST;       // 10: target missed
-static const s32 KI_FINISH_TYPE_UNKNOWN  = BrnGui::E_FINISH_TYPE_COUNT;      // 11: the default arm's value
 
 // The finish positions the non-race modes answer through GetPlayersFinishPosition. The console
 // open-codes them as `(passed ? 1 : 4)` via a cntlzw/subfe/rlwinm sequence; the two literals are
@@ -2077,25 +2070,24 @@ void ModeManager::SendFinishedModeAction(GameStateModuleIO::GameActionQueue* lpG
 // FinishCurrentMode as may-slice for the team/winner legs, but ScoringSystem::GetPlayerTeam /
 // IsBlueTeamEliminated / OnlineStuntRunModeScoring::GetWinnerTeam are all DECLARED, so slicing
 // would have cost more than it saved).
-void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
-                                    const CgsSystem::Time&           lrTime)
+void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutput,
+                                    const CgsSystem::Time&           lCurrentTime)
 {
-    const ::EActiveRaceCarIndex lePlayerRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
-
-    // r29 == "this attempt counts as a success" (it drives the unsuccessful-attempt tally below);
-    // r30 == the BrnGui::EFinishType. Both seeded before the switch: r28(=1) into r29, and r30
-    // written by every arm.
-    bool lbAttemptSucceeded = true;
-    s32  liFinishType       = KI_FINISH_TYPE_UNKNOWN;
+    // DWARF BrnModeManager.cpp:1235 / :1236 / :1238. ARTIST 0x8234B9A0..0x8234B9B4: r28 holds 1 (the two latches
+    // and lbPlayerWonEvent start true), r24 holds 0; leFinishType has no initialiser (the default arm writes 0xB).
+    BrnGui::EFinishType leFinishType;
+    EActiveRaceCarIndex lePlayerCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
+    bool                lbPlayerWonEvent = true;
 
     // Two byte latches the console raises here, BEFORE the switch (`stbx r28, r31, 0x9501` and
     // `stbx r28, r31, 0x950B`).
     mbHasPlayerFinished = true;    // X360 +0x9501 = 1
     mbEventJustFinished = true;    // X360 +0x950B = 1
 
-    // Cases 7 / 12 / 14 / 17 share the console's LABEL_39 tail (the stunt-run pass/fail test).
-    bool lbEvaluateStuntRunOutcome = false;
-
+    // ARTIST lays the case groups out in this order (jump table 0x8234B9EC: race 0x8234BA34, burning route
+    // 0x8234BB10, showtime 0x8234BB38, road rage 0x8234BB90, marked man 0x8234BBEC, online road rage 0x8234BC14,
+    // burning home run 0x8234BCDC, the online stunt-run family 0x8234BD1C falling into stunt attack 0x8234BD4C,
+    // default 0x8234BDA4).
     switch (meCurrentGameModeType)
     {
         // ---- jumptable cases 0,10,15: the race bucket ------------------------------------
@@ -2105,30 +2097,43 @@ void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuf
         {
             if (mbHasTimedOut)                                   // X360 `lbzx r11, r31, 0x94FD`
             {
-                lbAttemptSucceeded = false;
-                liFinishType       = KI_FINISH_TYPE_ABORTED;
+                lbPlayerWonEvent = false;
+                leFinishType     = BrnGui::E_FINISH_TYPE_TIMED_OUT;
                 break;
             }
 
-            s32 liFinishPosition;
+            uint32_t luFinishPosition;                           // DWARF BrnModeManager.cpp:1252
             if (mbFinishCurrentModeNextUpdate && (miDebugFinishPosition > 0))
             {
-                liFinishPosition = miDebugFinishPosition;
+                luFinishPosition = miDebugFinishPosition;
             }
             else
             {
-                liFinishPosition = static_cast<s32>(mScoringSystem.GetCarRacePosition(lePlayerRaceCarIndex));
+                luFinishPosition = mScoringSystem.GetCarRacePosition(lePlayerCarIndex);
             }
 
-            CGS_ASSERT_AT(liFinishPosition != 0, "luFinishPosition > 0", CGS_ARTIST_FILE, 1437);                     // :1437
-            liFinishType = liFinishPosition - 1;
-            CGS_ASSERT_AT(liFinishType >= KI_FINISH_TYPE_1ST, "leFinishType >= BrnGui::E_FINISH_TYPE_1ST", CGS_ARTIST_FILE, 1439); // :1439
-            CGS_ASSERT_AT(liFinishType <= KI_FINISH_TYPE_8TH, "leFinishType <= BrnGui::E_FINISH_TYPE_8TH", CGS_ARTIST_FILE, 1440); // :1440
+            CGS_ASSERT_AT(luFinishPosition > 0, "luFinishPosition > 0", CGS_ARTIST_FILE, 1437);                     // :1437
+            leFinishType = static_cast<BrnGui::EFinishType>(luFinishPosition - 1);
+            CGS_ASSERT_AT(leFinishType >= BrnGui::E_FINISH_TYPE_1ST, "leFinishType >= BrnGui::E_FINISH_TYPE_1ST", CGS_ARTIST_FILE, 1439); // :1439
+            CGS_ASSERT_AT(leFinishType <= BrnGui::E_FINISH_TYPE_8TH, "leFinishType <= BrnGui::E_FINISH_TYPE_8TH", CGS_ARTIST_FILE, 1440); // :1440
 
             // Only a 1st place counts as a successful attempt (`cntlzw` + `extrwi 1,26` == "== 0").
-            lbAttemptSucceeded = (liFinishType == KI_FINISH_TYPE_1ST);
+            lbPlayerWonEvent = (leFinishType == BrnGui::E_FINISH_TYPE_1ST);
             break;
         }
+
+        // ---- jumptable case 5: burning route ----------------------------------------------
+        case GameStateModuleIO::E_MODE_BURNING_ROUTE:
+            if (mbHasTimedOut)
+            {
+                lbPlayerWonEvent = false;
+                leFinishType     = BrnGui::E_FINISH_TYPE_TIMED_OUT;
+            }
+            else
+            {
+                leFinishType = BrnGui::E_FINISH_TYPE_1ST;    // console `mr r30, r24` (the zero register)
+            }
+            break;
 
         // ---- jumptable cases 2,16: showtime ----------------------------------------------
         case GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME:
@@ -2136,13 +2141,12 @@ void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuf
         {
             // `(mbHasTimedOut == 0) + 8` -- aborted -> 8, otherwise 9. Note the attempt is left
             // SUCCESSFUL either way (the console never touches r29 in this arm).
-            liFinishType = mbHasTimedOut ? KI_FINISH_TYPE_ABORTED : KI_FINISH_TYPE_PASSED;
+            leFinishType = mbHasTimedOut ? BrnGui::E_FINISH_TYPE_TIMED_OUT : BrnGui::E_FINISH_TYPE_WON;
 
-            // One uninitialised byte, action 43 / size 1 (E_ACTION_IMPACT_TIME_END).
-            u8 lacImpactTimeEnd[1] = { 0 };
-            lpOutputBuffer->GetGameActionQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(lacImpactTimeEnd),
-                GameStateModuleIO::E_ACTION_IMPACT_TIME_END, 1);
+            // DWARF BrnModeManager.cpp:1314 lAction: an empty action posted from the uninitialised 1-byte local
+            // (ARTIST 0x8234BB5C: li r5,0x2B / li r6,1 / addi r4,r1,0x50 with no store to the slot).
+            GameStateModuleIO::ImpactTimeEndAction lAction;
+            lpOutput->GetGameActionQueue()->AddGameAction(lAction);
 
             if (meCurrentGameModeType == GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME)
             {
@@ -2156,7 +2160,7 @@ void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuf
                 // the placeholder as a typedef of the real interface; the cast goes away when it lands.
                 CgsSystem::TimerRequestInterface* lpTimerRequestInterface =
                     reinterpret_cast<CgsSystem::TimerRequestInterface*>(
-                        lpOutputBuffer->GetTimerRequestInterface());
+                        lpOutput->GetTimerRequestInterface());
                 lpTimerRequestInterface->GetSimTimerRequests()->SetTimestepMultiplier(
                     KF_NORMAL_TIMESTEP_MULTIPLIER);                     // flt_82001C98 == 1.0f
             }
@@ -2166,20 +2170,12 @@ void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuf
         // ---- jumptable case 3: road rage --------------------------------------------------
         case GameStateModuleIO::E_MODE_ROAD_RAGE:
         {
-            // ⭐ [road-rage wave, agent C] UN-PARKED (was "PARKED LEG (one store), header_request
-            // filed"). Console @0x8234BB90..0x8234BBB0:
-            //     lwz r11, 0x58F0(r31)                       // ss+0x4B40, the FIRST of two reads
-            //     r10 = mpProgressionManager(+0x6D5C) + 0x170 + 0x20000 - 0x32FC == Profile+118020
-            //     lwz r9, 0(r10) / cmpw / ble / stw r11, 0(r10)
-            // i.e. BrnProfile.h's `s32 miHighestNumberOfTakeDownsInRoadRage`, and
-            //     if (liTakedowns > that) that = liTakedowns;
-            // The Profile side is the accessor pair at BrnProfile.h:646/647, and ss+0x4B40 is
-            // reached through the scorer that OWNS it -- ScoringSystem embeds
-            // mRoadRageModeScoring at ss+0x4B40 and its +0 member is miNumTakedownsAchieved
-            // (BrnRoadRageModeScoring.h:112), so GetRoadRageScoring()->GetNumTakedownsAchieved()
-            // (bodied in BrnRoadRageModeScoring.cpp) IS the console's load.
-            // The console's SECOND read of ss+0x4B40, at 0x8234BBB4, is the HasBeatenRoadRageTarget
-            // predicate below; this leg owns the first.
+            // Console @0x8234BB90..0x8234BBB0 (DWARF: GetProfile, GetRoadRageScoring, GetNumTakedownsAchieved,
+            // SetHighestNumberOfTakeDownsInRoadRage): the profile's best road-rage takedown count is raised to this
+            // run's count (BrnProfile.h's `s32 miHighestNumberOfTakeDownsInRoadRage`, accessor pair at BrnProfile.h:646/647).
+            // ScoringSystem embeds mRoadRageModeScoring at ss+0x4B40 and its +0 member is miNumTakedownsAchieved
+            // (BrnRoadRageModeScoring.h:112), so GetRoadRageScoring()->GetNumTakedownsAchieved() IS the console's load.
+            // The console's SECOND read of ss+0x4B40, at 0x8234BBB4, is the HasBeatenRoadRageTarget predicate below.
             {
                 BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
                 const s32 liTakedowns = mScoringSystem.GetRoadRageScoring()->GetNumTakedownsAchieved();
@@ -2192,33 +2188,15 @@ void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuf
             if (mScoringSystem.HasBeatenRoadRageTarget())    // console 0x8234BBB4-0x8234BBC4:
                                                              // ss+0x4B40 >= ss+0x4B4C, inlined
             {
-                liFinishType = KI_FINISH_TYPE_PASSED;
+                leFinishType = BrnGui::E_FINISH_TYPE_WON;
             }
             else
             {
-                liFinishType       = KI_FINISH_TYPE_FAILED;
-                lbAttemptSucceeded = false;
+                leFinishType     = BrnGui::E_FINISH_TYPE_LOST;
+                lbPlayerWonEvent = false;
             }
             break;
         }
-
-        // ---- jumptable case 5: burning route ----------------------------------------------
-        case GameStateModuleIO::E_MODE_BURNING_ROUTE:
-            if (mbHasTimedOut)
-            {
-                lbAttemptSucceeded = false;
-                liFinishType       = KI_FINISH_TYPE_ABORTED;
-            }
-            else
-            {
-                liFinishType = KI_FINISH_TYPE_1ST;    // console `mr r30, r24` (the zero register)
-            }
-            break;
-
-        // ---- jumptable case 7: stunt attack -- falls into the shared LABEL_39 tail ---------
-        case GameStateModuleIO::E_MODE_STUNT_ATTACK:
-            lbEvaluateStuntRunOutcome = true;
-            break;
 
         // ---- jumptable case 8: marked man --------------------------------------------------
         case GameStateModuleIO::E_MODE_MARKED_MAN:
@@ -2228,12 +2206,12 @@ void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuf
             // miCurrentPlayerCrashedNumber @+0x4B5C pair).
             if (mbHasTimedOut || mScoringSystem.IsPlayerTotalled())
             {
-                liFinishType       = KI_FINISH_TYPE_FAILED;
-                lbAttemptSucceeded = false;
+                leFinishType     = BrnGui::E_FINISH_TYPE_LOST;
+                lbPlayerWonEvent = false;
             }
             else
             {
-                liFinishType = KI_FINISH_TYPE_PASSED;
+                leFinishType = BrnGui::E_FINISH_TYPE_WON;
             }
             break;
 
@@ -2243,56 +2221,31 @@ void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuf
             if (mbHasTimedOut)
             {
                 // NOTE: the console does NOT clear r29 on this arm (unlike the offline race bucket).
-                liFinishType = KI_FINISH_TYPE_ABORTED;
+                leFinishType = BrnGui::E_FINISH_TYPE_TIMED_OUT;
                 break;
             }
 
-            const GameStateModuleIO::EPlayerTeam lePlayerTeam =
-                mScoringSystem.GetPlayerTeam(lePlayerRaceCarIndex);
-
-            if (lePlayerTeam == GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
+            if (mScoringSystem.GetPlayerTeam(lePlayerCarIndex) == GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
             {
                 // Blue: eliminated -> failed, still standing -> passed.
-                liFinishType = mScoringSystem.IsBlueTeamEliminated() ? KI_FINISH_TYPE_FAILED
-                                                                     : KI_FINISH_TYPE_PASSED;
+                leFinishType = mScoringSystem.IsBlueTeamEliminated() ? BrnGui::E_FINISH_TYPE_LOST
+                                                                     : BrnGui::E_FINISH_TYPE_WON;
             }
-            else if (mScoringSystem.GetPlayerTeam(lePlayerRaceCarIndex) ==
+            else if (mScoringSystem.GetPlayerTeam(lePlayerCarIndex) ==
                      GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
             {
                 // Red: blue eliminated -> passed (red won), else failed. (The console really does
                 // call GetPlayerTeam a SECOND time here rather than reusing r3.)
-                liFinishType = mScoringSystem.IsBlueTeamEliminated() ? KI_FINISH_TYPE_PASSED
-                                                                     : KI_FINISH_TYPE_FAILED;
+                leFinishType = mScoringSystem.IsBlueTeamEliminated() ? BrnGui::E_FINISH_TYPE_WON
+                                                                     : BrnGui::E_FINISH_TYPE_LOST;
             }
             else
             {
-                // The console builds this message through a CgsDev::StrStream into
-                // Assert::gpcMessageBuffer; the text (trailing newline included) is verbatim.
-                CGS_FAIL("Finished online road rage when not on a team\n");   // :1564
-                liFinishType = KI_FINISH_TYPE_FAILED;
+                // ARTIST 0x8234BC94: a streamed assert (StrStream built, one operator<<(const char*)), cpp line 1564
+                // (li r5,0x61C); the text is the DWARF-era string verbatim, trailing newline included.
+                CGS_FAIL_STREAM_AT("Finished online road rage when not on a team\n", CGS_ARTIST_FILE, 1564);
+                leFinishType = BrnGui::E_FINISH_TYPE_LOST;
             }
-            break;
-        }
-
-        // ---- jumptable cases 12,14,17: the online stunt-run family -------------------------
-        case GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
-        case GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
-        case GameStateModuleIO::E_MODE_ONLINE_MODE_END:
-        {
-            // Console: `addi r3, ss, 0x4D44` (the embedded OnlineStuntRunModeScoring),
-            //          `mr r4, ss`, `lwz r5, 0x4EE8(ss)` @0x8234BD20..0x8234BD28.
-            // The scorer's second argument is the active-car count (ss+0x4EE8, muCarsInCurrentMode):
-            // GetWinnerTeam @0x8232F950 never reads r5 (it forwards its own r4 to GetTeamScore), but each
-            // of its three callers (this one, UpdatePlayerPoints 0x82338BA8 through its own count
-            // argument, OnlineStuntRunMode::ShouldFinish 0x8233A44C) passes it, so the source
-            // signature carries the unused second parameter.
-            const s32 liWinnerTeam =
-                mScoringSystem.GetOnlineStuntRunScorer()->GetWinnerTeam(&mScoringSystem, mScoringSystem.GetNumberOfActiveCars());
-
-            lbAttemptSucceeded =
-                (static_cast<s32>(mScoringSystem.GetPlayerTeam(lePlayerRaceCarIndex)) == liWinnerTeam);
-
-            lbEvaluateStuntRunOutcome = true;   // falls into LABEL_39
             break;
         }
 
@@ -2300,76 +2253,63 @@ void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuf
         case GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
             if (mbHasTimedOut)
             {
-                liFinishType = KI_FINISH_TYPE_ABORTED;
+                leFinishType = BrnGui::E_FINISH_TYPE_TIMED_OUT;
             }
             else
             {
                 // `GetPlayerTeam(...) - 2` -> zero means BLUE; blue passes, anyone else fails.
-                liFinishType = (mScoringSystem.GetPlayerTeam(lePlayerRaceCarIndex) ==
+                leFinishType = (mScoringSystem.GetPlayerTeam(lePlayerCarIndex) ==
                                 GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
-                                   ? KI_FINISH_TYPE_PASSED
-                                   : KI_FINISH_TYPE_FAILED;
+                                   ? BrnGui::E_FINISH_TYPE_WON
+                                   : BrnGui::E_FINISH_TYPE_LOST;
+            }
+            break;
+
+        // ---- jumptable cases 12,14,17 fall into case 7: the online stunt-run family and stunt attack ----------
+        case GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
+        case GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
+        case GameStateModuleIO::E_MODE_ONLINE_MODE_END:
+            // Console: `addi r3, ss, 0x4D44` (the embedded OnlineStuntRunModeScoring),
+            //          `mr r4, ss`, `lwz r5, 0x4EE8(ss)` @0x8234BD20..0x8234BD28.
+            // The scorer's second argument is the active-car count (ss+0x4EE8, muCarsInCurrentMode):
+            // GetWinnerTeam @0x8232F950 never reads r5 (it forwards its own r4 to GetTeamScore), but each
+            // of its three callers (this one, UpdatePlayerPoints 0x82338BA8 through its own count
+            // argument, OnlineStuntRunMode::ShouldFinish 0x8233A44C) passes it, so the source
+            // signature carries the unused second parameter.
+            lbPlayerWonEvent =
+                (static_cast<s32>(mScoringSystem.GetPlayerTeam(lePlayerCarIndex)) ==
+                 mScoringSystem.GetOnlineStuntRunScorer()->GetWinnerTeam(&mScoringSystem, mScoringSystem.GetNumberOfActiveCars()));
+            // fall through
+
+        // ---- jumptable case 7: stunt attack (also the tail of 12 / 14 / 17: ARTIST 0x8234BD4C) ----
+        case GameStateModuleIO::E_MODE_STUNT_ATTACK:
+            // DWARF's call list names ScoringSystem::HasTargetScoreBeenExceeded here: the OFFLINE stunt scorer's
+            // miCurrentScore (+0x10) against miTargetScore (+0x14) even on the online arms (the console's own
+            // behaviour, ARTIST 0x8234BD4C..0x8234BD64).
+            if (mScoringSystem.HasTargetScoreBeenExceeded() || (mbFinishCurrentModeNextUpdate && (miDebugFinishPosition == 1)))
+            {
+                leFinishType = BrnGui::E_FINISH_TYPE_WON;
+            }
+            else
+            {
+                lbPlayerWonEvent = false;
+                leFinishType     = BrnGui::E_FINISH_TYPE_LOST;
             }
             break;
 
         // ---- jumptable default, cases 1,4,6,9 -----------------------------------------------
         default:
-            liFinishType = KI_FINISH_TYPE_UNKNOWN;                        // console sets 0xB FIRST
+            leFinishType = BrnGui::E_FINISH_TYPE_COUNT;                        // console sets 0xB FIRST
             CGS_FAIL_AT("Unknown or unsupported game mode type", CGS_ARTIST_FILE, 1646);   // :1646
             break;
     }
 
-    // ---- LABEL_39: the shared stunt-run pass/fail test (modes 7, 12, 14, 17) ----------------
-    if (lbEvaluateStuntRunOutcome)
-    {
-        // Console: `lwz r11, 0x1110(r31)` vs `lwz r10, 0x1114(r31)` == the OFFLINE stunt scorer's
-        // miCurrentScore (+0x10) vs miTargetScore (+0x14). It reads the OFFLINE scorer even on the
-        // online arms -- that is the console's own behaviour, reproduced verbatim.
-        const StuntModeScoring* lpStuntScorer = mScoringSystem.GetStuntScorer();
-        const bool lbTargetMet = (lpStuntScorer->GetCurrentScore() >= lpStuntScorer->GetTargetScore());
-
-        if (lbTargetMet || (mbFinishCurrentModeNextUpdate && (miDebugFinishPosition == 1)))
-        {
-            liFinishType = KI_FINISH_TYPE_PASSED;
-        }
-        else
-        {
-            lbAttemptSucceeded = false;
-            liFinishType       = KI_FINISH_TYPE_FAILED;
-        }
-    }
-
-    // ==============================================================================================
-    // [DIAG] NOT IN THE X360 BINARY -- the `[evt-finish]` rung, RUNG 1 of 2 (added 2026-08-29,
-    // event-finish round). Gated on BRN_MODEMGR_DIAG, the env this file's sibling already stands
-    // behind and which flow_run.ps1 clears every run.
-    // ==============================================================================================
-    // WHY IT EARNS ITS PLACE. Before this round the whole finish path was UNINSTRUMENTED: the only
-    // proof an offline event had finished at all was a PARK line from ten frames further down
-    // (OnEventFinishUpdateProfile's ComputeCompletionPercentage), which fires on the win path AND
-    // the loss path and so cannot tell them apart. The question the campaign actually asks --
-    // "did the event finish, and was it a WIN?" -- was therefore not answerable from a log.
-    //
-    // ⚠️ IT IS DELIBERATELY NOT A SAMPLER. It prints once per call of FinishCurrentMode, which is
-    // once per event, so there is no sample period to miss the event through -- the trap the
-    // 1-in-60 traffic sampler fell into. It also prints the two SCORE words the verdict is computed
-    // from, not merely the verdict, so a wrong answer is separable from a wrong input.
-    //
-    // ⛔ NO SIDE EFFECTS. Every value below is either a local already computed above or a const
-    // accessor. In particular it does NOT call GetPlayersFinishPosition() -- that reader is
-    // CONSUME-ONCE on miDebugFinishPosition (see its banner at :252), so a diagnostic call would
-    // silently eat the debug override and change the result it claims to be observing.
-    // DELETE-WHEN the event-finish bring-up is done.
-    {
-    }
-
     // ---- the consecutive-unsuccessful-attempts tally ----------------------------------------
-    const GameStateModuleIO::EGameModeType leFinishedMode = meCurrentGameModeType;
-    if (meLastAttemptedGameModeType != leFinishedMode)
+    if (meLastAttemptedGameModeType != meCurrentGameModeType)
     {
         miNumUnsucessfulGameModeAttempts = 0;      // a different mode -- start a fresh streak
     }
-    if (lbAttemptSucceeded)
+    if (lbPlayerWonEvent)
     {
         miNumUnsucessfulGameModeAttempts = 0;
     }
@@ -2377,11 +2317,10 @@ void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuf
     {
         ++miNumUnsucessfulGameModeAttempts;
     }
-    meLastAttemptedGameModeType = leFinishedMode;
+    meLastAttemptedGameModeType = meCurrentGameModeType;
 
     // ---- tell the GUI ------------------------------------------------------------------------
-    lpOutputBuffer->GetGameStateToGuiInterface()->AddFinishedRaceEvent(
-        static_cast<BrnGui::EFinishType>(liFinishType), lePlayerRaceCarIndex);
+    lpOutput->GetGameStateToGuiInterface()->AddFinishedRaceEvent(leFinishType, lePlayerCarIndex);
 
     // ---- advance the mode's own state machine -------------------------------------------------
     // Console `(*(**(this+3480) + 48))(mode, 1)`. The wave's vtable micro-check pins vtbl+48 as
@@ -2392,12 +2331,12 @@ void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuf
 
     // ---- stop the mode timer -------------------------------------------------------------------
     // Console: `if (mpCurrentGameMode) v22 = *(mode + 0xAC); else v22 = 0;` == GameMode::IsOnline().
-    const bool lbIsOnline = (mpCurrentGameMode != 0) ? mpCurrentGameMode->IsOnline() : false;
-    mScoringSystem.StopModeTimer(lrTime, mpGameStateModule->GetPlayerActiveRaceCarIndex(), lbIsOnline);
+    mScoringSystem.StopModeTimer(lCurrentTime, mpGameStateModule->GetPlayerActiveRaceCarIndex(),
+                                 (mpCurrentGameMode != 0) ? mpCurrentGameMode->IsOnline() : false);
 
     // ---- ship the results (both committed bodies -- hazards H2, CALLED not re-implemented) ------
-    SendModeResults(lpOutputBuffer->GetGameActionQueue());        // BrnModeManager.cpp:347
-    SendFinishedModeAction(lpOutputBuffer->GetGameActionQueue()); // this file
+    SendModeResults(lpOutput->GetGameActionQueue());        // BrnModeManager.cpp:347
+    SendFinishedModeAction(lpOutput->GetGameActionQueue()); // this file
 
     CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 1670);   // :1670
 
@@ -2405,7 +2344,7 @@ void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutputBuf
     // OnModeFinish(mpGameStateModule, lpOutputBuffer)` @0x82390EE0 -- the module-level end-of-mode
     // hook (takedown camera off, takedowns cleared, drive-thrus reopen); body in
     // GameStateModule_gTD_00.cpp. The LAST statement of the console body.
-    mpGameStateModule->OnModeFinish(lpOutputBuffer);
+    mpGameStateModule->OnModeFinish(lpOutput);
 }
 
 // ============================================================================

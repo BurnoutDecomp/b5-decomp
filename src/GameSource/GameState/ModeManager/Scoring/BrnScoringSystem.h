@@ -413,7 +413,9 @@ namespace BrnGameState
         void IncreaseTimeLimit(f32 lfSeconds);                                      // :458 / 0x823109E8
         // :462. Inlined the same way (ClearData 0x8232A4C4, stw r27,8(ss)); no ARTIST symbol.
         void ClearTimeLimit() { mEndTime.SetSeconds(-1); }
-        const CgsSystem::Time GetElapsedTime(const CgsSystem::Time& lTime) const;   // :468
+        // :468, header-inline (ARTIST holds no ScoringSystem::GetElapsedTime; SaveNetworkRoundData 0x8232BD8C calls
+        // Time::operator-(lTime, mStartTime) itself).
+        const CgsSystem::Time GetElapsedTime(const CgsSystem::Time& lTime) const { return lTime - mStartTime; }
         const CgsSystem::Time GetModeTimeRemaining(const CgsSystem::Time& lTime);   // :474 / 0x82310A80
         bool HasModeTimeExpired(const CgsSystem::Time& lTime);                      // :480 / 0x82310B20
         void UpdateTimerForEliminator(const CgsSystem::Time& lTime);                // :485
@@ -873,7 +875,9 @@ namespace BrnGameState
         s32  GetOnlineFinishPosition(EActiveRaceCarIndex leRaceCarIndex);                     // :1176 / 0x823112A8
         // :1180, header-inline (no ARTIST copy).
         bool HasBeatenRoadRageTarget() { return GetRoadRageScoring()->HasBeatenRoadRageTarget(); }
-        bool HasTargetScoreBeenExceeded() const;                                              // :1183
+        // :1183, header-inline (neither ScoringSystem nor StuntModeScoring has an ARTIST copy of the name; FinishCurrentMode
+        // 0x8234BD4C and GetPlayersFinishPosition inline the stunt scorer's +0x10 >= +0x14 test).
+        bool HasTargetScoreBeenExceeded() const { return mStuntModeScoring.HasTargetScoreBeenExceeded(); }
         void ResetOnlineCheckpointsVisited(EActiveRaceCarIndex leRaceCarIndex);               // :1188
         void ReducePlayerDurability();                                                        // :1192
 

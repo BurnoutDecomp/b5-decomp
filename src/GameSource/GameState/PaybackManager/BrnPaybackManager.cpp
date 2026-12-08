@@ -1000,8 +1000,8 @@ namespace BrnGameState
                 HandleTriggeringPayback(lpOutput);
                 break;
             default:
-                // X360 default arm: FireAssert("Unknown payback aggressor state: " + state, line 286).
-                CGS_FAIL("Unknown payback aggressor state");
+                // ARTIST 0x8239AC9C: a streamed assert, "Unknown payback aggressor state: " << state, cpp line 286.
+                CGS_FAIL_STREAM_AT("Unknown payback aggressor state: " << mePaybackAggressorState, CGS_ARTIST_FILE, 286);
                 break;
         }
 
@@ -1023,7 +1023,8 @@ namespace BrnGameState
                 HandleSurvivingPayback(lpOutput);     // jump table [4] 0x8239AD6C, r4 = lpOutput
                 break;
             default:
-                CGS_FAIL("Unknown payback victim state");
+                // ARTIST 0x8239AD7C: a streamed assert, "Unknown payback victim state: " << state, cpp line 327.
+                CGS_FAIL_STREAM_AT("Unknown payback victim state: " << mePaybackVictimState, CGS_ARTIST_FILE, 327);
                 break;
         }
 

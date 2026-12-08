@@ -256,7 +256,7 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviou
         case 2:  leShotGroup = ShotSelector::EGroup(1); break;
         case 3:  leShotGroup = ShotSelector::EGroup(2); break;
         default:
-            CGS_FAIL("Unhandled crash type");   //  (non-gating)
+            CGS_FAIL_AT("Unhandled crash type", CGS_ARTIST_FILE, 146);   // ARTIST 0x822719F0: plain assert, cpp line 146
             leShotGroup = ShotSelector::EGroup(1);
             break;
         }

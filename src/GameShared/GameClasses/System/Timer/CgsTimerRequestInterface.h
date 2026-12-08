@@ -72,15 +72,13 @@ namespace CgsSystem
             mSimTimer.Clear();
         }
 
-        // DWARF h:100-111. [x] BODIED 2026-08-26 (stuntrace waveB CLOSURE round) in this TU's
-        // .cpp -- all four, from the `addi r3, r3, 8` the X360 emits where it inlines the sim
-        // accessor (ModeManager::FinishCurrentMode @0x8234BB80). GetSimTimerRequests was one of
-        // the wave's unresolved externals (BrnModeManager_Finish.cpp:460); the game-timer twin is
-        // bodied alongside it so the symmetric set cannot go half-linked.
-        const TimerRequests* GetGameTimerRequests() const;
-        TimerRequests*       GetGameTimerRequests();
-        const TimerRequests* GetSimTimerRequests() const;
-        TimerRequests*       GetSimTimerRequests();
+        // DWARF h:100-111, header-inline: the X360 emits `addi r3, r3, 8` where it inlines the sim
+        // accessor (ModeManager::FinishCurrentMode @0x8234BB80) and holds no out-of-line copy of any
+        // of the four, so each body is `&mGameTimer` / `&mSimTimer` (mSimTimer at +0x08, DWARF h:121).
+        const TimerRequests* GetGameTimerRequests() const { return &mGameTimer; }
+        TimerRequests*       GetGameTimerRequests()       { return &mGameTimer; }
+        const TimerRequests* GetSimTimerRequests() const  { return &mSimTimer; }
+        TimerRequests*       GetSimTimerRequests()        { return &mSimTimer; }
 
         // @0x828D7468 (this TU) -- fold the queued requests onto the two timers.
         void ApplyToTimers(Timer* lpGameTimer, Timer* lpSimTimer) const;   // const per DWARF

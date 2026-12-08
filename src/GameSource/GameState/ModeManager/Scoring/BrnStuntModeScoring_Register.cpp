@@ -403,22 +403,23 @@ void StuntModeScoring::DealWithInProgressStunt(const GameStateModuleIO::OnStuntE
     }
 
     // Locate this player's slot in the convoy member-id table.
-    s32 liMemberIndex = 0;
-    while (lpAction->maConvoyMemberIds[liMemberIndex] != liPlayerActiveRaceCarIndex)
+    // ARTIST 0x82321790..0x823217B0 loops over the member ids and branches out of the loop to the award
+    // (0x82321838); the loop's exit falls into the streamed assert.
+    for (s32 liMemberIndex = 0; liMemberIndex < 8; ++liMemberIndex)
     {
-        ++liMemberIndex;
-        if (liMemberIndex >= 8)
+        if (lpAction->maConvoyMemberIds[liMemberIndex] == liPlayerActiveRaceCarIndex)
         {
-            // X360 assert at BrnStuntModeScoring.cpp:1666 (the player must be in this convoy).
-            CGS_FAIL("Player not in this convoy!");
+            // Award a score scaled by the player's convoy slot index and the frame delta. Stunt type 17 ==
+            // E_STUNT_TYPE_RATING_GOOD (li r5,0x11), awesome == true (li r6,1).
+            const f32 lfScore = (static_cast<f32>(liMemberIndex) * KF_CONVOY_SLOT_SCORE_MULTIPLIER) * lfDelta;
+            UpdateScore(lfScore, E_STUNT_TYPE_RATING_GOOD, true);
             return;
         }
     }
 
-    // Award a score scaled by the player's convoy slot index and the frame delta. Stunt type 17 ==
-    // E_STUNT_TYPE_RATING_GOOD (li r5,0x11), awesome == true (li r6,1).
-    const f32 lfScore = (static_cast<f32>(liMemberIndex) * KF_CONVOY_SLOT_SCORE_MULTIPLIER) * lfDelta;
-    UpdateScore(lfScore, E_STUNT_TYPE_RATING_GOOD, true);
+    // ARTIST 0x823217B4: a streamed assert (StrStream, one operator<<(const char*)) at BrnStuntModeScoring.cpp:1666
+    // (li r5,0x682): the player must be in this convoy.
+    CGS_FAIL_STREAM_AT("Player not in this convoy!\n", CGS_ARTIST_FILE, 1666);
 }
 
 }   // namespace BrnGameState

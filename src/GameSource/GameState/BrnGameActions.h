@@ -3395,6 +3395,11 @@ CGS_STATIC_ASSERT((sizeof(GameTrainingPauseAction) == 1), "empty training pause 
 struct GameTrainingUnpauseAction : public GameAction<E_ACTION_GAME_TRAINING_UNPAUSE> {};
 CGS_STATIC_ASSERT((sizeof(GameTrainingUnpauseAction) == 1), "empty training unpause action");
 
+// DWARF BrnGameActions.h:1679: an empty action (struct ImpactTimeEndAction : GameAction<E_ACTION_IMPACT_TIME_END>).
+// Producer ModeManager::FinishCurrentMode 0x8234B978 posts it with size 1 from an uninitialised local.
+struct ImpactTimeEndAction : public GameAction<E_ACTION_IMPACT_TIME_END> {};
+CGS_STATIC_ASSERT((sizeof(ImpactTimeEndAction) == 1), "X360 FinishCurrentMode posts action 43 with size 1");
+
 struct ShowSatNavAction : public GameAction<E_ACTION_SHOW_SATNAV>
 {
     bool mbShow;   // +0x00  DWARF h:2933

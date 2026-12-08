@@ -2652,33 +2652,29 @@ void ChallengeManager::UpdateActionSuccess(const BrnResource::ChallengeListEntry
             if (leChallengeStatus == E_CHALLENGE_STATUS_SUCCESS)   // X360 loc_823465B4: cmpwi r26,1 (fall-through)
             {
                 CGS_ASSERT_AT(mpCurrentChallenge != 0, "mpCurrentChallenge", CGS_ARTIST_FILE, 1197);   // :1197
-                const BrnResource::ChallengeListEntryAction* lpCurrentAction =
+                // DWARF BrnChallengeManager.cpp:1122 names this block's local `lpAction` (it shadows the parameter).
+                const BrnResource::ChallengeListEntryAction* lpAction =
                     mpCurrentChallenge->GetAction(liActionIndex);
 
-                // Arm the convoy timer from the current action's convoy time on first success.
-                if (lpCurrentAction->GetConvoyTime() > 0.0f && !mbConvoyTimerRunning)
+                // Arm the convoy timer from the current action's convoy time on first success
+                // (DWARF calls HasConvoyTime here; ARTIST 0x82346608 tests +0x44 > 0 inline, then calls GetConvoyTime).
+                if (lpAction->HasConvoyTime() && !mbConvoyTimerRunning)
                 {
-                    mfConvoyTimer        = lpCurrentAction->GetConvoyTime();
+                    mfConvoyTimer        = lpAction->GetConvoyTime();
                     mbConvoyTimerRunning = true;
                 }
 
                 // ARTIST tests the current action's coop byte with an if chain (cmplwi 4, then 1, 2, 6), one load.
-                if (lpCurrentAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_CUMULATIVE) // 4
+                if (lpAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_CUMULATIVE) // 4
                 {
                         // Draw down the shared remaining target by this player's action score
                         // (clamped at 0), accumulate the scaled contribution, mark CONTRIBUTING.
                         maiRemainingTarget[liActionIndex] -=
                             static_cast<s32>(maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex]);
-                        if (maiRemainingTarget[liActionIndex] < 0)
-                        {
-                            maiRemainingTarget[liActionIndex] = 0;
-                        }
-                        {
-                            const f32 lfScale = GetScaleFactor();
-                            maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex] =
-                                lfScale * maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex] +
-                                maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex];
-                        }
+                        // DWARF's call list names rw::core::stdc::Max for this clamp (ARTIST 0x8234667C: subf, store, cmpwi, bge).
+                        maiRemainingTarget[liActionIndex] = rw::core::stdc::Max(0, maiRemainingTarget[liActionIndex]);
+                        maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex] +=
+                            GetScaleFactor() * maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
                         if (maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] !=
                             GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE)
                         {
@@ -2686,17 +2682,17 @@ void ChallengeManager::UpdateActionSuccess(const BrnResource::ChallengeListEntry
                                 GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_CONTRIBUTING;   // 2
                         }
                 }
-                else if (lpCurrentAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL ||              // 1
-                         lpCurrentAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION) // 2
+                else if (lpAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL ||              // 1
+                         lpAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION) // 2
                 {
-                        maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
-                            GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE;   // 3
                         // DWARF's rw::math::fpu::Max<float> (the fsel): keep the larger of the accumulated / this-frame contribution.
                         maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex] =
                             rw::math::fpu::Max<float>(maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex],
                                                       maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex]);
+                        maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
+                            GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE;   // 3
                 }
-                else if (lpCurrentAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_COUNT) // 6
+                else if (lpAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_COUNT) // 6
                 {
                         maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex] =
                             maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
@@ -2725,10 +2721,16 @@ void ChallengeManager::UpdateActionSuccess(const BrnResource::ChallengeListEntry
                     {
                         break;
                     }
-                    maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
-                        (mafActiveSkillValue[liSkill] > 0.0f)
-                            ? GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_CONTRIBUTING   // 2
-                            : GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_NONE;          // 0
+                    if (mafActiveSkillValue[liSkill] > 0.0f)
+                    {
+                        maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
+                            GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_CONTRIBUTING;   // 2
+                    }
+                    else
+                    {
+                        maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
+                            GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_NONE;           // 0
+                    }
                 }
                 else if (lpAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION) // 2
                 {
@@ -2742,11 +2744,7 @@ void ChallengeManager::UpdateActionSuccess(const BrnResource::ChallengeListEntry
                         maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
                             GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_CONTRIBUTING;   // 2
                     }
-                    else if (mafBankedActionScores[liSkill] != 0.0f)
-                    {
-                        break;   // banked value present -> leave status untouched
-                    }
-                    else
+                    else if (mafBankedActionScores[liSkill] == 0.0f)
                     {
                         maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
                             GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_NONE;   // 0
@@ -2758,7 +2756,8 @@ void ChallengeManager::UpdateActionSuccess(const BrnResource::ChallengeListEntry
         }
 
         default:
-            CGS_FAIL("Unknown action coop type to deal with\n");   // X360 @ :1300
+            // ARTIST 0x8234689C: a streamed assert (StrStream built, one operator<<(const char*)), cpp line 1300 (li r5,0x514).
+            CGS_FAIL_STREAM_AT("Unknown action coop type to deal with\n", CGS_ARTIST_FILE, 1300);
             break;
     }
 }

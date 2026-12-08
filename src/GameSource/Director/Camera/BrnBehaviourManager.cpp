@@ -363,83 +363,116 @@ namespace Camera
     // console (execution falls through EndAssert), so they are modelled as CGS_ASSERT rather
     // than early-outs, matching the asm's control flow.
     // ------------------------------------------------------------------------
-    void BehaviourManager::LockBehaviourForInterpolation(BehaviourHelperIndex lFrom,
-                                                         BehaviourHelperIndex lTo)
+    void BehaviourManager::LockBehaviourForInterpolation(BehaviourHelperIndex lOriginator,
+                                                         BehaviourHelperIndex lBehaviourToLock)
     {
-        CGS_ASSERT(mBehaviourHelperPool.IsObjectAllocated(lFrom),
-                   "mBehaviourHelperPool.IsObjectAllocated(lFromBehaviourHelperIndex)");   // h:961
-        CGS_ASSERT(mBehaviourHelperPool.IsObjectAllocated(lTo),
-                   "mBehaviourHelperPool.IsObjectAllocated(lToBehaviourHelperIndex)");     // h:962
+        // DWARF BrnBehaviourManager.h:954 / :955. ARTIST streams each name through GetDebugFullName into these.
+        char lOriginatorName[64];
+        char lBehaviourToLockName[64];
 
-        const u32 luTo = static_cast<u32>(static_cast<s32>(lTo));
+        CGS_ASSERT_AT(mBehaviourHelperPool.IsObjectAllocated(lOriginator),
+                      "mBehaviourHelperPool.IsObjectAllocated(lOriginator)", CGS_ARTIST_FILE, 961);   // h:961
+        CGS_ASSERT_AT(mBehaviourHelperPool.IsObjectAllocated(lBehaviourToLock),
+                      "mBehaviourHelperPool.IsObjectAllocated(lBehaviourToLock)", CGS_ARTIST_FILE, 962); // h:962
 
-        // Already in lTo's audit log -> lFrom is double-locking it.
-        if (mDebugBehaviourRefCountIndexLog[luTo].Contains(lFrom))
+        // Already in lBehaviourToLock's audit log -> lOriginator is double-locking it (ARTIST 0x82233D40: the dump,
+        // then a streamed assert at h:979 whose message names both behaviours).
+        if (mDebugBehaviourRefCountIndexLog[lBehaviourToLock].Contains(lOriginator))
         {
-            RefCountLogDump(lTo);
-            CGS_FAIL(
-                       "<locker> is trying to lock <locked> when it has already locked it"); // h:979
+            RefCountLogDump(lBehaviourToLock);
+            CGS_FAIL_STREAM_AT(mBehaviourHelperPool[lOriginator].GetDebugFullName(lOriginatorName)
+                                   << " is trying to lock "
+                                   << mBehaviourHelperPool[lBehaviourToLock].GetDebugFullName(lBehaviourToLockName)
+                                   << " when it has already locked it",
+                               CGS_ARTIST_FILE, 979);
         }
 
-        // The per-behaviour lock budget NewBehaviour<> was given (mDebugBehaviourRefCountLimits).
-        if (mBehaviourRefCounts[luTo] >= mDebugBehaviourRefCountLimits[luTo])
+        // The per-behaviour lock budget NewBehaviour<> was given (mDebugBehaviourRefCountLimits); ARTIST 0x82233E70:
+        // the dump, then a streamed assert at h:990 that also prints the limit.
+        if (mBehaviourRefCounts[lBehaviourToLock] >= mDebugBehaviourRefCountLimits[lBehaviourToLock])
         {
-            RefCountLogDump(lTo);
-            CGS_FAIL(
-                       "<locker> is trying to lock <locked> and the set limit (N) has been reached"); // h:990
+            RefCountLogDump(lBehaviourToLock);
+            CGS_FAIL_STREAM_AT(mBehaviourHelperPool[lOriginator].GetDebugFullName(lOriginatorName)
+                                   << " is trying to lock "
+                                   << mBehaviourHelperPool[lBehaviourToLock].GetDebugFullName(lBehaviourToLockName)
+                                   << " and the set limit ("
+                                   << mDebugBehaviourRefCountLimits[lBehaviourToLock]
+                                   << ") has been reached",
+                               CGS_ARTIST_FILE, 990);
         }
 
         // 27 == the console's own `cmpwi r11, 0x1B`: one audit-log slot per OTHER helper, so no
         // behaviour can ever be locked more times than there are behaviours to lock it. This arm
-        // does NOT dump the log (the console jumps straight to BeginAssert).
-        CGS_ASSERT(mBehaviourRefCounts[luTo] < 27,
-                   "<locker> is trying to lock <locked> and the logical limit for locks has been reached"); // h:1000
-
-        mBehaviourRefCounts[luTo] = mBehaviourRefCounts[luTo] + 1;
-
-        // Locked -> it is no longer garbage, whatever the release queue thought.
-        mBehaviourNeedsReleasingFlags.UnSetBit(luTo);
-
-        mDebugBehaviourRefCountIndexLog[luTo].Append(lFrom);
-    }
-
-    void BehaviourManager::UnlockBehaviourForInterpolation(BehaviourHelperIndex lFrom,
-                                                           BehaviourHelperIndex lTo)
-    {
-        CGS_ASSERT(mBehaviourHelperPool.IsObjectAllocated(lFrom),
-                   "mBehaviourHelperPool.IsObjectAllocated(lFromBehaviourHelperIndex)");   // h:1029
-        CGS_ASSERT(mBehaviourHelperPool.IsObjectAllocated(lTo),
-                   "mBehaviourHelperPool.IsObjectAllocated(lToBehaviourHelperIndex)");     // h:1030
-
-        const u32 luTo = static_cast<u32>(static_cast<s32>(lTo));
-
-        if (!mDebugBehaviourRefCountIndexLog[luTo].Contains(lFrom))
+        // does NOT dump the log (the console jumps straight to BeginAssert, 0x82233FA8).
+        if (mBehaviourRefCounts[lBehaviourToLock] >= 27)
         {
-            RefCountLogDump(lTo);
-            CGS_FAIL(
-                       "<locker> is trying to unlock <locked> and it hasn't locked it");   // h:1047
+            CGS_FAIL_STREAM_AT(mBehaviourHelperPool[lOriginator].GetDebugFullName(lOriginatorName)
+                                   << " is trying to lock "
+                                   << mBehaviourHelperPool[lBehaviourToLock].GetDebugFullName(lBehaviourToLockName)
+                                   << " and the logical limit for locks has been reached (which is bad)",
+                               CGS_ARTIST_FILE, 1000);
         }
 
-        if (mDebugBehaviourRefCountIndexLog[luTo].CountInstancesOf(lFrom) > 1)
+        ++mBehaviourRefCounts[lBehaviourToLock];
+
+        // Locked -> it is no longer garbage, whatever the release queue thought.
+        mBehaviourNeedsReleasingFlags.UnSetBit(lBehaviourToLock);
+
+        mDebugBehaviourRefCountIndexLog[lBehaviourToLock].Append(lOriginator);
+    }
+
+    void BehaviourManager::UnlockBehaviourForInterpolation(BehaviourHelperIndex lOriginator,
+                                                           BehaviourHelperIndex lBehaviourToUnlock)
+    {
+        // DWARF BrnBehaviourManager.h:1022 / :1023 (the second keeps the name `lBehaviourToLockName`).
+        char lOriginatorName[64];
+        char lBehaviourToLockName[64];
+
+        CGS_ASSERT_AT(mBehaviourHelperPool.IsObjectAllocated(lOriginator),
+                      "mBehaviourHelperPool.IsObjectAllocated(lOriginator)", CGS_ARTIST_FILE, 1029);   // h:1029
+        CGS_ASSERT_AT(mBehaviourHelperPool.IsObjectAllocated(lBehaviourToUnlock),
+                      "mBehaviourHelperPool.IsObjectAllocated(lBehaviourToUnlock)", CGS_ARTIST_FILE, 1030); // h:1030
+
+        if (!mDebugBehaviourRefCountIndexLog[lBehaviourToUnlock].Contains(lOriginator))
         {
-            RefCountLogDump(lTo);
-            CGS_FAIL(
-                       "<locker> is trying to unlock <locked> and somehow has it locked more than once"); // h:1057
+            RefCountLogDump(lBehaviourToUnlock);
+            CGS_FAIL_STREAM_AT(mBehaviourHelperPool[lOriginator].GetDebugFullName(lOriginatorName)
+                                   << " is trying to unlock "
+                                   << mBehaviourHelperPool[lBehaviourToUnlock].GetDebugFullName(lBehaviourToLockName)
+                                   << " and it hasn't locked it",
+                               CGS_ARTIST_FILE, 1047);
+        }
+
+        if (mDebugBehaviourRefCountIndexLog[lBehaviourToUnlock].CountInstancesOf(lOriginator) > 1)
+        {
+            RefCountLogDump(lBehaviourToUnlock);
+            CGS_FAIL_STREAM_AT(mBehaviourHelperPool[lOriginator].GetDebugFullName(lOriginatorName)
+                                   << " is trying to unlock "
+                                   << mBehaviourHelperPool[lBehaviourToUnlock].GetDebugFullName(lBehaviourToLockName)
+                                   << " and somehow has it locked more than once",
+                               CGS_ARTIST_FILE, 1057);
         }
 
         // This arm does NOT dump the log either.
-        CGS_ASSERT(mBehaviourRefCounts[luTo] > 0,
-                   "<locker> is trying to unlock <locked> when nothing has locked it");    // h:1067
-
-        mBehaviourRefCounts[luTo] = mBehaviourRefCounts[luTo] - 1;
-
-        // ⭐ Last interpolation lock gone AND no handle holding it -> queue it for release.
-        if (mBehaviourRefCounts[luTo] == 0 && !mBehaviourUsedByHandleFlags.IsBitSet(luTo))
+        if (!(mBehaviourRefCounts[lBehaviourToUnlock] > 0))
         {
-            mBehaviourNeedsReleasingFlags.SetBit(luTo);
+            CGS_FAIL_STREAM_AT(mBehaviourHelperPool[lOriginator].GetDebugFullName(lOriginatorName)
+                                   << " is trying to unlock "
+                                   << mBehaviourHelperPool[lBehaviourToUnlock].GetDebugFullName(lBehaviourToLockName)
+                                   << " when nothing has locked it",
+                               CGS_ARTIST_FILE, 1067);
         }
 
-        mDebugBehaviourRefCountIndexLog[luTo].EraseInstancesOf(lFrom);
+        --mBehaviourRefCounts[lBehaviourToUnlock];
+
+        // Last interpolation lock gone AND no handle holding it -> queue it for release.
+        if (mBehaviourRefCounts[lBehaviourToUnlock] == 0 &&
+            !mBehaviourUsedByHandleFlags.IsBitSet(lBehaviourToUnlock))
+        {
+            mBehaviourNeedsReleasingFlags.SetBit(lBehaviourToUnlock);
+        }
+
+        mDebugBehaviourRefCountIndexLog[lBehaviourToUnlock].EraseInstancesOf(lOriginator);
     }
 
     // ------------------------------------------------------------------------

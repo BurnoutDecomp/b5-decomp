@@ -182,12 +182,6 @@ void ScoringSystem::StartModeTimer(const CgsSystem::Time& lTime)
 // elapsed / remaining / expired computations.
 // ----------------------------------------------------------------------------
 
-// Time elapsed since the mode timer started.
-const CgsSystem::Time ScoringSystem::GetElapsedTime(const CgsSystem::Time& lTime) const
-{
-    return lTime - mStartTime;
-}
-
 // X360 0x82310A80. Remaining time until the deadline (mEndTime - lTime); also caches the result
 // in mTimeRemaining and returns it by value.
 const CgsSystem::Time ScoringSystem::GetModeTimeRemaining(const CgsSystem::Time& lTime)

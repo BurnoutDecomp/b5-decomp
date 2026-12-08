@@ -411,30 +411,34 @@ void ScoringSystem::SaveNetworkRoundData(BrnNetwork::NetworkPlayerID lID, CgsSys
                                          EActiveRaceCarIndex leRaceCarIndex,
                                          GameStateModuleIO::EGameModeType leGameMode)
 {
-    CarData* lpCarData = (lID == CgsNetwork::K_INVALID_PLAYER_ID) ? GetCarData(leRaceCarIndex) : GetCarData(lID);
-    CGS_ASSERT(lpCarData != NULL, "lpCarData");
+    CarData* lpCarData = (lID != CgsNetwork::K_INVALID_PLAYER_ID) ? GetCarData(lID) : GetCarData(leRaceCarIndex);
+    CGS_ASSERT_AT(lpCarData != NULL, "lpCarData", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 2226);   // ARTIST 0x8232BCC8 (li r5,0x8B2)
 
     if (lpCarData != NULL)
     {
         const GameStateModuleIO::CarScoreData* lpScoreData = lpCarData->GetScoreData();
 
-        // ---- car id + cumulative-stat header ----
-        mOnlineGameResults.mCarUsed = lpCarData->GetCarID();
+        // ---- cumulative-stat header, in the order ARTIST stores it (0x4DE0, 0x4DF4, 0x4DE4, 0x4DE8, 0x4DEC, 0x4DF0,
+        //      then the car id at 0x4DD0) ----
         mOnlineGameResults.mfMetersDriven += lpScoreData->GetDistanceAccumulator();
+        mOnlineGameResults.miMarkedManTakedownsFor += lpScoreData->GetMarkedManTakedownsFor();
         mOnlineGameResults.miTakedownsFor += lpScoreData->GetTakedowns();
         mOnlineGameResults.miTakedownsAgainst += lpScoreData->GetTakedownsAgainst();
         mOnlineGameResults.miTraitorousTakedownsFor += lpScoreData->GetTraitorousTakedownsFor();
         mOnlineGameResults.miTraitorousTakedownsAgainst += lpScoreData->GetTraitorousTakedownsAgainst();
-        mOnlineGameResults.miMarkedManTakedownsFor += lpScoreData->GetMarkedManTakedownsFor();
+        mOnlineGameResults.mCarUsed = lpCarData->GetCarID();
 
         // ---- accumulate this round's time: the car's recorded finish time if it has one,
-        //      else the time elapsed since the mode timer started. ----
-        const CgsSystem::Time lFinishTime = lpScoreData->GetFinishTime();
-        const f32 lfFinishTimeAsScalar = static_cast<f32>(lFinishTime.GetSeconds()) + lFinishTime.GetFraction();
-        const CgsSystem::Time lRoundTime = (lfFinishTimeAsScalar == 0.0f) ? GetElapsedTime(lTime) : lFinishTime;
-        mOnlineGameResults.mSecondsInEvent += lRoundTime;
-
-        const s32 liRoundIndex = mOnlineGameResults.miNumberOfRoundsPlayed;
+        //      else the time elapsed since the mode timer started (ARTIST 0x8232BD74: one Time::operator+= call
+        //      after either operand). ----
+        if (lpScoreData->GetFinishTime().GetFloatVal() != 0.0f)
+        {
+            mOnlineGameResults.mSecondsInEvent += lpScoreData->GetFinishTime();
+        }
+        else
+        {
+            mOnlineGameResults.mSecondsInEvent += GetElapsedTime(lTime);
+        }
 
         // ARTIST 0x8232BC98 preserves the caller's mode in r26, then switches on it.
         switch (leGameMode)
@@ -444,15 +448,14 @@ void ScoringSystem::SaveNetworkRoundData(BrnNetwork::NetworkPlayerID lID, CgsSys
                 if (lpScoreData->GetTimedOut())
                 {
                     // Timed out: zero finish time, real distance-to-finish.
-                    const f32 lfDistanceToFinish = GetRaceCarDistanceToFinish(leRaceCarIndex);
-                    const CgsSystem::Time lZeroTime(0.0f);
-                    mOnlineGameResults.SetRaceResults(liRoundIndex, lZeroTime, lfDistanceToFinish);
+                    mOnlineGameResults.SetRaceResults(mOnlineGameResults.miNumberOfRoundsPlayed, CgsSystem::Time(0.0f),
+                                                      GetRaceCarDistanceToFinish(leRaceCarIndex));
                 }
                 else
                 {
                     // Finished: real finish time, zero distance.
-                    const CgsSystem::Time lFinish = GetFinishTime(leRaceCarIndex);
-                    mOnlineGameResults.SetRaceResults(liRoundIndex, lFinish, 0.0f);
+                    mOnlineGameResults.SetRaceResults(mOnlineGameResults.miNumberOfRoundsPlayed,
+                                                      GetFinishTime(leRaceCarIndex), 0.0f);
                 }
                 break;
             }
@@ -462,7 +465,8 @@ void ScoringSystem::SaveNetworkRoundData(BrnNetwork::NetworkPlayerID lID, CgsSys
             case GameStateModuleIO::E_MODE_ONLINE_MODE_END:
             {
                 const s32 liTeamStuntScore = GetTeamStuntScore(lpCarData->GetTeam());
-                mOnlineGameResults.SetStuntResults(liRoundIndex, lpScoreData->GetOnlineStuntScore(), liTeamStuntScore);
+                mOnlineGameResults.SetStuntResults(mOnlineGameResults.miNumberOfRoundsPlayed,
+                                                   lpScoreData->GetOnlineStuntScore(), liTeamStuntScore);
                 break;
             }
 
@@ -471,7 +475,8 @@ void ScoringSystem::SaveNetworkRoundData(BrnNetwork::NetworkPlayerID lID, CgsSys
                 break;
 
             default:
-                CGS_FAIL("No results for this game mode");
+                // ARTIST 0x8232BE6C: a streamed assert (one operator<<(const char*)), BrnScoringSystem.cpp line 2287.
+                CGS_FAIL_STREAM_AT("No results for this game mode", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 2287);
                 break;
         }
     }
