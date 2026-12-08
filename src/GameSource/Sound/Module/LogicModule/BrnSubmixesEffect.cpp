@@ -1,4 +1,5 @@
 #include "GameSource/Sound/Module/LogicModule/BrnSubmixesEffect.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"
 #include "GameShared/GameClasses/Sound/IO/CgsMessage.h"   // CgsSound::Io::MessageHeader
 #include "GameShared/GameClasses/Sound/Logic/CgsState.h"                 // State::GetStateManager()
 #include "GameShared/GameClasses/Sound/Logic/CgsVoice.h"                 // CgsSound::Logic::Voice
@@ -150,9 +151,8 @@ static const f32 KF_COLLISION_FILTER_BYPASS_CUTOFF = 96000.0f;     // .rdata 0x8
 // literals at static-init time, so this tree hashes the SAME literals the same way. The
 // literals are the CRT initialisers' own string operands, recovered with
 // tools/re/findinit.py; the array cardinalities match the initialisers store-for-store.
-// Reproduced as the tree's established file-local KU_ table idiom (cf. BrnScrapeEffect.cpp
-// KU_SCRAPE_PARAMETERS, BrnGlobalStateManager.cpp luSend01/luReverbSend) because the
-// BrnAutoGen*Indexes headers are not in this tree yet -- see the [FLAG] below.
+// The master voice's names are the autogen array gaMasterVoiceSpecParameterNames (BrnAutoGen
+// DefaultEntitesParameterIndexes.h); the three file-local tables below still await theirs.
 //
 // [FLAG] THE SYMBOLIC INDEX NAMES ARE NOT RECOVERED. The console writes
 // `using namespace ParameterIndexes;` (BrnSubmixesEffect.cpp:102) and indexes each array
@@ -161,21 +161,6 @@ static const f32 KF_COLLISION_FILTER_BYPASS_CUTOFF = 96000.0f;     // .rdata 0x8
 // The NUMBERS below are exact and proven (the literal index equals the array index at all
 // 14 call sites); only the symbolic spelling is missing.
 // =============================================================================
-static const u32 KU_MASTER_VOICE_PARAMETERS[12] =                  // @0x83005F50
-{
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("LowShelfFreq")),       // [0]
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("LowShelfGain")),       // [1]
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("Gain0")),              // [2]
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("Gain1")),              // [3]
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("Gain2")),              // [4]
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("Gain3")),              // [5]
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("Gain4")),              // [6]
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("Gain5")),              // [7]
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("Gain")),               // [8]
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("LimiterThreshold")),   // [9]
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("LimiterReleaseTime")), // [10]
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("LimiterChannelMode")), // [11]
-};
 static const u32 KU_COLLISION_SUBMIX_PARAMETERS[1] =               // @0x83008158
 {
     static_cast<u32>(CgsSound::Playback::Name::MakeHash("CutoffFreq")),         // [0]
@@ -322,7 +307,7 @@ void SubmixesEffect::ProcessUpdate()
         // 826D3070  lwz r11, 0x20(0x83005F50) == gaMasterVoiceSpecParameterNames[8]
         // 826D3058  li r4, 8 ; 826D3078  bl 0x826AD8C0
         lrMasterVoice.SetParameter(8, KF_GLOBAL_GAIN * lfMasterGain,
-                                   &KU_MASTER_VOICE_PARAMETERS[8]);
+                                   BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[8]);
     }
 
     // 826D3080  addi r3, r30, -4 ; 826D3084  bl 0x826BC6B0
@@ -361,48 +346,48 @@ void SubmixesEffect::UpdateStaticPluginParameters(CgsSound::Logic::Voice& arMast
     if (mbIsSurround)                                        // 826BC6D4  lbz r11, 0x3C(r28)
     {
         arMasterVoice.SetParameter(0, KF_GLOBAL_LOW_SHELF_FREQ_SURROUND,
-                                   &KU_MASTER_VOICE_PARAMETERS[0]);   // 826BC70C/720
+                                   BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[0]);   // 826BC70C/720
         arMasterVoice.SetParameter(1, KF_GLOBAL_LOW_SHELF_GAIN_SURROUND,
-                                   &KU_MASTER_VOICE_PARAMETERS[1]);   // 826BC728/740
+                                   BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[1]);   // 826BC728/740
     }
     else
     {
         arMasterVoice.SetParameter(0, KF_GLOBAL_LOW_SHELF_FREQ,
-                                   &KU_MASTER_VOICE_PARAMETERS[0]);   // 826BC6E4/6F8
+                                   BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[0]);   // 826BC6E4/6F8
         arMasterVoice.SetParameter(1, KF_GLOBAL_LOW_SHELF_GAIN,
-                                   &KU_MASTER_VOICE_PARAMETERS[1]);   // 826BC700/740
+                                   BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[1]);   // 826BC700/740
     }
 
     arMasterVoice.SetParameter(9,  KF_GLOBAL_LIMITER_THRESHOLD,
-                               &KU_MASTER_VOICE_PARAMETERS[9]);       // 826BC754/7CC
+                               BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[9]);       // 826BC754/7CC
     arMasterVoice.SetParameter(10, KF_GLOBAL_LIMITER_RELEASE,
-                               &KU_MASTER_VOICE_PARAMETERS[10]);      // 826BC7E0/838
+                               BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[10]);      // 826BC7E0/838
     arMasterVoice.SetParameter(11, KF_GLOBAL_LIMITER_GROUPTYPE,
-                               &KU_MASTER_VOICE_PARAMETERS[11]);      // 826BC84C/8A4
+                               BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[11]);      // 826BC84C/8A4
 
     if (mbIsSurround)                                        // 826BC8A8  lbz r11, 0x3C(r28)
     {
         arMasterVoice.SetParameter(3, KF_GLOBAL_GAIN_ARRAY_CENTRE_SURROUND,
-                                   &KU_MASTER_VOICE_PARAMETERS[3]);   // 826BC8D0/8DC
+                                   BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[3]);   // 826BC8D0/8DC
     }
     else
     {
         arMasterVoice.SetParameter(3, KF_GLOBAL_GAIN_ARRAY_CENTRE,
-                                   &KU_MASTER_VOICE_PARAMETERS[3]);   // 826BC8C4/8DC
+                                   BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[3]);   // 826BC8C4/8DC
     }
 
     // 826BC8F0 / 826BC954 -- the SAME .rdata slot twice (flt_82F2CEB4)
     arMasterVoice.SetParameter(2, KF_GLOBAL_GAIN_ARRAY_FRONT,
-                               &KU_MASTER_VOICE_PARAMETERS[2]);       // 826BC948  li r4, 2
+                               BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[2]);       // 826BC948  li r4, 2
     arMasterVoice.SetParameter(4, KF_GLOBAL_GAIN_ARRAY_FRONT,
-                               &KU_MASTER_VOICE_PARAMETERS[4]);       // 826BC9B0  li r4, 4
+                               BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[4]);       // 826BC9B0  li r4, 4
     // 826BC9C4 / 826BCA28 -- the SAME .rdata slot twice (flt_82F2CEB8)
     arMasterVoice.SetParameter(5, KF_GLOBAL_GAIN_ARRAY_REAR,
-                               &KU_MASTER_VOICE_PARAMETERS[5]);       // 826BCA1C  li r4, 5
+                               BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[5]);       // 826BCA1C  li r4, 5
     arMasterVoice.SetParameter(6, KF_GLOBAL_GAIN_ARRAY_REAR,
-                               &KU_MASTER_VOICE_PARAMETERS[6]);       // 826BCA84  li r4, 6
+                               BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[6]);       // 826BCA84  li r4, 6
     arMasterVoice.SetParameter(7, KF_GLOBAL_GAIN_ARRAY_SUB,
-                               &KU_MASTER_VOICE_PARAMETERS[7]);       // 826BCA98/AF0
+                               BrnSound::ParameterIndexes::MasterVoiceSpec::gaMasterVoiceSpecParameterNames[7]);       // 826BCA98/AF0
 }
 
 } // namespace Logic

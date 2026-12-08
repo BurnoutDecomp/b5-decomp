@@ -70,8 +70,10 @@ namespace BrnTrafficIO
         bool           mbIsPhysical;     // :98  +0x4E
         u8             muAlarmType;      // :99  +0x4F  (TrafficSoundEntity::AlarmType, 1-byte)
 
-        // BrnTrafficSoundInterfaces.h:87 -- bodied by its own TU (declared-only here).
-        AlarmType GetAlarmType() const;
+        // BrnTrafficSoundInterfaces.h:87 -- header-inline: ARTIST's TrafficHorn::ProcessUpdate
+        // 0x826F04A0 reads the 0x4F byte in place (lbz 0x4f; cmplwi 1 / 2), no call and no copy.
+        AlarmType GetAlarmType() const { return static_cast<AlarmType>( muAlarmType ); }
+
     };
 
     // BrnTrafficSoundInterfaces.h:111 -- the per-frame traffic->sound output buffer.

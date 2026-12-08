@@ -1,4 +1,6 @@
 #include "GameSource/Sound/Collision/BrnScrapeEffect.h"
+#include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenAemsSendIndexes.h"
 #include "GameSource/Sound/BrnDebugComponent.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"
@@ -55,20 +57,6 @@ u32 KI_DRAW_SCRAPES = 0;    // 0x82FFB8EC
 
 namespace
 {
-const u32 KU_SCRAPE_PARAMETERS[9] = {
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_pitch")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_volume")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_friction_stress")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_normal_stress")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_time_scraping")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_material_a")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_material_b")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_is_Crashing")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_azimuth")),
-};
-const u32 KU_SEND01 = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("Send01"));
-
 const u8  KI_MATERIAL_AI = 1;                     // DWARF cpp:35 const uint8_t (MapScrapeToMaterial's buckets)
 const u8  KI_MATERIAL_TRAFFIC = 2;                // cpp:36
 }
@@ -318,7 +306,7 @@ void ScrapeEffect::UpdateParams(f32 /*afDeltaTime*/)
             lParams.mpContent = &lpManager->GetScrapeAemsBank();
             lParams.mSlotName = static_cast<u32>(
                 CgsSound::Playback::Name::MakeHash("AEMS_Slot"));
-            lParams.mSendName = KU_SEND01;
+            lParams.mSendName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
             lParams.mSubMixVoiceID = 1;
             lParams.miSendIndex = 0;
             mScrapeVoice.Create(lParams);
@@ -390,24 +378,26 @@ void ScrapeEffect::UpdateParams(f32 /*afDeltaTime*/)
 // ---------------------------------------------------------------------------
 void ScrapeEffect::ProcessUpdate()
 {
+    using namespace BrnSound::ParameterIndexes::AEMS_ScrapeGranulator;
+    using namespace BrnSound::SendIndexes::AEMS_ScrapeGranulator;
     if (mScrapeVoice.HasLiveVoice())
     {
-        mScrapeVoice.SetParameter(0, mfParam_AEMS_pitch, &KU_SCRAPE_PARAMETERS[0]);
-        mScrapeVoice.SetParameter(1, mfParam_AEMS_volume, &KU_SCRAPE_PARAMETERS[1]);
-        mScrapeVoice.SetParameter(2, mfParam_AEMS_friction_stress, &KU_SCRAPE_PARAMETERS[2]);
-        mScrapeVoice.SetParameter(3, mfParam_AEMS_normal_stress, &KU_SCRAPE_PARAMETERS[3]);
-        mScrapeVoice.SetParameter(4, mfParam_AEMS_time_scraping, &KU_SCRAPE_PARAMETERS[4]);
-        mScrapeVoice.SetParameter(5, mfParam_AEMS_material_a, &KU_SCRAPE_PARAMETERS[5]);
+        mScrapeVoice.SetParameter(0, mfParam_AEMS_pitch, gaAEMS_ScrapeGranulatorParameterNames[0]);
+        mScrapeVoice.SetParameter(1, mfParam_AEMS_volume, gaAEMS_ScrapeGranulatorParameterNames[1]);
+        mScrapeVoice.SetParameter(2, mfParam_AEMS_friction_stress, gaAEMS_ScrapeGranulatorParameterNames[2]);
+        mScrapeVoice.SetParameter(3, mfParam_AEMS_normal_stress, gaAEMS_ScrapeGranulatorParameterNames[3]);
+        mScrapeVoice.SetParameter(4, mfParam_AEMS_time_scraping, gaAEMS_ScrapeGranulatorParameterNames[4]);
+        mScrapeVoice.SetParameter(5, mfParam_AEMS_material_a, gaAEMS_ScrapeGranulatorParameterNames[5]);
     }
     const f32 lfAzimuth = GetMixerOutputValue(0, Nicotine::DMixIO::DMX_AZIM);
     if (mScrapeVoice.HasLiveVoice())
     {
-        mScrapeVoice.SetParameter(8, lfAzimuth, &KU_SCRAPE_PARAMETERS[8]);
+        mScrapeVoice.SetParameter(8, lfAzimuth, gaAEMS_ScrapeGranulatorParameterNames[8]);
         mScrapeVoice.SetParameter(6,
             miParam_AEMS_material_b == 2 ? 1.0f : static_cast<f32>(miParam_AEMS_material_b),
-            &KU_SCRAPE_PARAMETERS[6]);
-        mScrapeVoice.SetParameter(7, mfParam_AEMS_is_Crashing, &KU_SCRAPE_PARAMETERS[7]);
-        mScrapeVoice.SetGain(0, 1.0f, &KU_SEND01);
+            gaAEMS_ScrapeGranulatorParameterNames[6]);
+        mScrapeVoice.SetParameter(7, mfParam_AEMS_is_Crashing, gaAEMS_ScrapeGranulatorParameterNames[7]);
+        mScrapeVoice.SetGain(0, 1.0f, gaAEMS_ScrapeGranulatorSendNames[0]);
     }
     SetMixerInputValue(0, static_cast<s32>(mfParam_AEMS_friction_stress));
 }

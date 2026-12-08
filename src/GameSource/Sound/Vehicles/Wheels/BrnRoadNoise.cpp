@@ -1,5 +1,7 @@
 #include "GameSource/Sound/Module/LogicModule/BrnLogicConstants.h"  // K_ReverbSendName
 #include "GameSource/Sound/Vehicles/Wheels/BrnRoadNoise.h"
+#include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenAemsSendIndexes.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
@@ -39,26 +41,6 @@ bool KB_SURFACE_TYPE_DRAW = false; // byte_82FFB8BD
 
 namespace
 {
-const u32 KAU_ROADNOISE_PARAMETERS[9] =
-{
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_pitch")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_volume")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_volume_railtrack")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_car_speed")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_surface_type_front")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_surface_type_back")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_azimuth")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_surface_type_previous")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_volume_transition")),
-};
-
-// PROVISIONAL NAME: no DWARF/PS3/SDK name found; the road-noise voices' send names {Send01, ReverbSend}
-// (ARTIST reads them as one pair, 0x830083F4 / 0x830083F8, in ProcessUpdate 0x826B8F98 / 0x826B8F70).
-const u32 KAU_ROADNOISE_SENDS[2] =
-{
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("ReverbSend")),
-};
 const u64 KU_SURFACE_LIST_COLLECTION = Attrib::StringToKey("340654");
 
 Attrib::Gen::audiosurface GetAudioSurface(const Attrib::Gen::surfacelist& arSurfaceList,
@@ -237,7 +219,7 @@ bool RoadnoiseEffect::Attach()
     lParams.mpContent = lpSurfaceContent;
     lParams.mSlotName =
         static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_Slot"));
-    lParams.mSendName = KAU_ROADNOISE_SENDS[0];
+    lParams.mSendName = static_cast<u32>(BrnSound::SendIndexes::AEMS_surface_class::gaAEMS_surface_classSendNames[0].GetValue());
     lParams.mSubMixVoiceID = 1;
     lParams.mReverbSendName = static_cast<u32>(BrnSound::Logic::K_ReverbSendName.GetValue());  // 0x83008170
     lParams.mReverbSubMixVoiceID = 2;
@@ -350,17 +332,19 @@ void RoadnoiseEffect::ProcessUpdate()
         const f32 lfPreviousSurface =
             static_cast<f32>(muRoadnoiseLoop[liSide].GetPrevious());
 
+        using namespace BrnSound::ParameterIndexes::AEMS_surface_class;
+        using namespace BrnSound::SendIndexes::AEMS_surface_class;
         CgsSound::Logic::VoiceWrapper& lrVoice = mRoadNoiseVoice[liSide];
-        lrVoice.SetParameter(6, lfAzimuth, &KAU_ROADNOISE_PARAMETERS[6]);
-        lrVoice.SetParameter(1, lfLoopVolume, &KAU_ROADNOISE_PARAMETERS[1]);
-        lrVoice.SetParameter(8, lfTransitionVolume, &KAU_ROADNOISE_PARAMETERS[8]);
-        lrVoice.SetParameter(0, lfPitch, &KAU_ROADNOISE_PARAMETERS[0]);
-        lrVoice.SetParameter(3, lfSpeed, &KAU_ROADNOISE_PARAMETERS[3]);
-        lrVoice.SetParameter(4, lfSurface, &KAU_ROADNOISE_PARAMETERS[4]);
-        lrVoice.SetParameter(5, lfSurface, &KAU_ROADNOISE_PARAMETERS[5]);
-        lrVoice.SetParameter(7, lfPreviousSurface, &KAU_ROADNOISE_PARAMETERS[7]);
-        lrVoice.SetGain(1, lfReverbSend, &KAU_ROADNOISE_SENDS[1]);
-        lrVoice.SetGain(0, 2.0f, &KAU_ROADNOISE_SENDS[0]);
+        lrVoice.SetParameter(6, lfAzimuth, gaAEMS_surface_classParameterNames[6]);
+        lrVoice.SetParameter(1, lfLoopVolume, gaAEMS_surface_classParameterNames[1]);
+        lrVoice.SetParameter(8, lfTransitionVolume, gaAEMS_surface_classParameterNames[8]);
+        lrVoice.SetParameter(0, lfPitch, gaAEMS_surface_classParameterNames[0]);
+        lrVoice.SetParameter(3, lfSpeed, gaAEMS_surface_classParameterNames[3]);
+        lrVoice.SetParameter(4, lfSurface, gaAEMS_surface_classParameterNames[4]);
+        lrVoice.SetParameter(5, lfSurface, gaAEMS_surface_classParameterNames[5]);
+        lrVoice.SetParameter(7, lfPreviousSurface, gaAEMS_surface_classParameterNames[7]);
+        lrVoice.SetGain(1, lfReverbSend, gaAEMS_surface_classSendNames[1]);
+        lrVoice.SetGain(0, 2.0f, gaAEMS_surface_classSendNames[0]);
     }
 }
 

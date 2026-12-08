@@ -190,6 +190,17 @@ namespace Props
         // DWARF BrnPhysicsPropTypeData.h:107, bodied @0x822A1A00 in the sibling .cpp.
         bool IsLamppost() const;
 
+        // DWARF BrnPhysicsPropTypeData.h:118 / :122, header-inline (no ARTIST copy). PropManager::
+        // CreateContactEvent 0x825A53A0 reads the scene id (+0x58, muSceneUriId) once per test:
+        // 0x60B2B (396075) is the smash gate; 0x68894 (428180) and 0x68878 (428152) are the billboards
+        // (`ori r11,r11,0xb2b` / `0x8894` / `0x8878` after `lis 6`).
+        bool IsSmashGate() const        { return muSceneUriId == 396075u; }
+        bool IsBillboard() const
+        {
+            return ( muSceneUriId == 428180u )
+                || ( muSceneUriId == 428152u );
+        }
+
         // ⭐ NEW 2026-08-18 (wave Q round 2). DWARF BrnPhysicsPropTypeData.h:110 --
         //     `bool HACKShouldMoveComOffset() const;`   (no parameters)
         // The X360 emits NO out-of-line symbol; it inlines the helper, and the DWARF records

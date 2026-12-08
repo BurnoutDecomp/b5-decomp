@@ -512,100 +512,49 @@ void PropManager::ConstructPreScenePerfMonitors()
 
 // =========================================================================================
 // BrnPhysics::Props::PropManager::CreateContactEvent @ 0x825A53A0  (DWARF BrnPropManager.h:172)
-// ADDED 2026-08-06 (bridge de-facade wave). Sole caller: PhysicsModule::StoreContact
-// @0x825A5DB0 (the E_ENTITYTYPE_PROP arm). The console body was header-inline (its FireAsserts
-// bake BrnPropManager.h:529/530/533/534/550/563); the 0x825A53A0 emission is its out-of-line
-// copy, reconstructed branch-for-branch.
-//
-// Shape (X360 asm):
-//   * null tripwires on the out record (:529) and the in spy (:530);
-//   * owner tripwires: spy mIDA's high-dword owner byte (:533) and the potential contact's
-//     muVolumeInstanceIdA owner byte (:534) must both be E_ENTITYTYPE_PROP (3);
-//   * BaseContact::Construct(out, spy rows, potential contact) -- the shared stamp;
-//   * out->mEntityIdA = mIDA's HIGH dword (overwriting the Construct seed -- the prop side
-//     keys the event by its PropEntityID word; `stw` at out+0); muFlags = 0; the PropEntityID
-//     owner tripwire ("mEntityId.GetOwner() == E_ENTITYTYPE_PROP", BrnPropEntityID.h:278);
-//     muBeganMoving = 0;
-//   * PART id (the id word's low-10-bit part field != 0 -- PropEntityID::GetPartIndex()):
-//       muType = mpaPartInstances[low 16 bits of mIDA's LOW dword].muTypeId
-//       (asm `(low << 6) & 0x3FFFC0` == (low & 0xFFFF) * sizeof(PropPartInstance)==64; the
-//       type word is the part instance's +0x34), tripwired < 1000 (:550); muState = 1;
-//   * WHOLE-PROP id: the instance is mpaPropInstances[LOW 16 BITS of mIDA's low dword]
-//       (112-byte stride; asm `clrlwi r11,r11,16 ; mulli r11,r11,0x70` @0x825A5530 -- the index
-//       is the handle's USER-ID-B, NOT the whole low dword: corrected 2026-08-18, see the body);
-//       muType = instance.muTypeId (+0x64) masked to 16 bits, tripwired < 1000 (:563); if the
-//       muMovementState < E_PROP_MOVESTATE_MOVING it is promoted to MOVING and
-//       muBeganMoving = 1; muState = 0;
-//   * if muType != KU_UNKNOWN_PROP_TYPE (0xFFFF): look the type up through the physics-data
-//     resource header (mpPhysicsData->GetType; operator-> carries its own null assert) and
-//     set muFlags bit KU_FLAG_SMASH_GATE when the type's graphics id is 396075, bit
-//     KU_FLAG_BILLBOARD when it is 428180 or 428152 (asm-literal graphics ids, read via the
-//     committed PropTypeData::GetGraphicsId over the console +0x58 word).
-// =========================================================================================
+// Sole caller: PhysicsModule::StoreContact 0x825A5DB0 (the E_ENTITYTYPE_PROP arm). DWARF defines the
+// body in BrnPropManager.h (locals :524..:527 / :546 / :561 / :584, asserts :529/:530/:533/:534/
+// :550/:563); 0x825A53A0 is the out-of-line copy. The prop id is the spy's mIDA entity word; both
+// instance tables are indexed by the id's USER-ID-B (rlwinm / clrlwi 16 of the low dword).
+// STUCK 99.0: ARTIST materialises PropEntityID::IsPart as a bool (subfic / subfe / clrlwi 31,
+// 0x825A54D0..0x825A54D8) before the branch; ours branches on the masked part index directly.
+// Tried: an owner tripwire inside IsPart (two tripwires, 78.0).
 void PropManager::CreateContactEvent( ContactSpy::PropContact* lpOutPropContact,
                                       const CgsPhysics::PhysicsSimulationIO::OutContactSpy* lpInContact,
                                       const CgsSceneManager::SceneManagerIO::PotentialContact* lpInPotentialContact )
 {
     CGS_ASSERT_AT(lpOutPropContact != 0, "lpOutPropContact != NULL", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 529);   // :529
     CGS_ASSERT_AT(lpInContact != 0, "lpInContact != NULL", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 530);             // :530
-
-    const u32 luSpyIdAHigh = static_cast<u32>(lpInContact->mIDA >> 32);
-    CGS_ASSERT_AT((luSpyIdAHigh >> 24) == 3u,
+    CGS_ASSERT_AT(lpInContact->mIDA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_PROP,
                "lpInContact->mIDA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_PROP", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 533);   // :533
-    CGS_ASSERT_AT(static_cast<u32>(lpInPotentialContact->muVolumeInstanceIdA.muId >> 56) == 3u,
+    CGS_ASSERT_AT(lpInPotentialContact->muVolumeInstanceIdA.GetEntityId().GetOwner() == BrnWorld::E_ENTITYTYPE_PROP,
                "lpInPotentialContact->muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_PROP", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 534);   // :534
 
-    // Shared BaseContact stamp (entity words from the potential contact, the five spy rows,
-    // the poly-tag swap/sentinel) -- then the prop-specific overrides below.
     lpOutPropContact->Construct(lpInContact, lpInPotentialContact);
 
-    // The prop side keys the event by the spy's own PropEntityID word (mIDA's high dword),
-    // overwriting the Construct seed (the asm's `stw` at out+0).
-    lpOutPropContact->mEntityIdA = luSpyIdAHigh;
+    lpOutPropContact->mEntityIdA = lpInContact->mIDA.GetEntityId();
     lpOutPropContact->muFlags = 0;
-    CGS_ASSERT_AT((luSpyIdAHigh >> 24) == 3u,
-               "mEntityId.GetOwner() == E_ENTITYTYPE_PROP", CGS_ARTIST_BRNPROPENTITYID_H_FILE, 278);   // BrnPropEntityID.h:278 (inlined PropEntityID tripwire)
+    const BrnWorld::PropEntityID lPropId( lpInContact->mIDA.GetEntityId() );
     lpOutPropContact->muBeganMoving = 0;
 
-    const u32 luSpyIdALow = static_cast<u32>(lpInContact->mIDA & 0xFFFFFFFFu);
-
-    if ((luSpyIdAHigh & 0x3FFu) != 0u)
+    if ( lPropId.IsPart() )
     {
-        // PART id: the part-instance table, 64-byte stride, index = the id's USER-ID-B, i.e.
-        // the handle's low 16 bits (asm `clrlslwi r11,r11,16,6` == (low & 0xFFFF) << 6).
-        const u16 luTypeId =
-            static_cast<u16>(mpaPartInstances[luSpyIdALow & 0xFFFFu].GetType());  // asm masks the
-        CGS_ASSERT_AT(luTypeId < 1000u, "luTypeId < 1000", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 550);   // :550          //  type word to 16 bits
-        lpOutPropContact->muType  = luTypeId;                               //  BEFORE the compare
+        const s32 liPartIndex = lpInContact->mIDA.GetUserIDB();
+        const u16 luTypeId = static_cast<u16>(mpaPartInstances[liPartIndex].GetType());
+        CGS_ASSERT_AT(luTypeId < 1000u, "luTypeId < 1000", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 550);   // :550
+        lpOutPropContact->muType  = luTypeId;
         lpOutPropContact->muState = 1;
     }
     else
     {
-        // Whole-prop id: the prop-instance table, 112-byte stride.
-        // ⚠️⚠️ FIXED 2026-08-18 (wave Q4 re-verification). This line read
-        //     `mpaPropInstances[luSpyIdALow]`
-        // and its comment said "index = the id's low dword". BOTH WERE WRONG. The console masks
-        // first -- 0x825A5530 `clrlwi r11, r11, 16` then `mulli r11, r11, 0x70` -- because the
-        // index lives in the handle's USER-ID-B, the low 16 bits, exactly like the part branch
-        // directly above and exactly where SetupAndValidatePropContact's four
-        // RigidBodyId::SetUserIDB stamps put it. The handle's other 16-bit user field sits in
-        // bits 16..31 of the same dword, so an id carrying a user-id-A indexed this table at
-        // >= 65536 * 112 bytes -- an out-of-bounds READ of muTypeId and, three lines below, an
-        // out-of-bounds WRITE of muMovementState.
-        // ⚠️ HOW BAD IS IT, STATED HONESTLY RATHER THAN DRAMATICALLY: on today's pipeline the
-        // difference is not observable, because the one producer of a prop-side id --
-        // BrnPhysicsModuleBridgeFunctions.cpp:704 -- builds it as `(id >> 32) << 32`, i.e. with
-        // the whole low dword cleared, so user-id-A is 0 and the mask is a no-op. This is
-        // therefore a FAITHFULNESS fix with a latent-safety dividend, not a live corruption:
-        // the console masks, so the reconstruction masks, and the day some other producer stamps
-        // a user-id-A the two builds still agree instead of one of them indexing off the end.
-        PropInstance& lrInstance = mpaPropInstances[luSpyIdALow & 0xFFFFu];
-        const u16 luTypeId = static_cast<u16>(lrInstance.muTypeId);   // asm `clrlwi r30,r11,16`
+        const s32 liPropIndex = lpInContact->mIDA.GetUserIDB();
+        PropInstance* lpPropInstance = &mpaPropInstances[liPropIndex];
+        const u16 luTypeId = static_cast<u16>(lpPropInstance->muTypeId);
         CGS_ASSERT_AT(luTypeId < 1000u, "luTypeId < 1000", CGS_ARTIST_BRNPROPMANAGER_H_FILE, 563);   // :563
         lpOutPropContact->muType = luTypeId;
-        if (lrInstance.muMovementState < static_cast<u8>(E_PROP_MOVESTATE_MOVING))
+        if (lpPropInstance->muMovementState < static_cast<u8>(E_PROP_MOVESTATE_MOVING))
         {
-            lrInstance.muMovementState      = static_cast<u8>(E_PROP_MOVESTATE_MOVING);
+            lpPropInstance->SetMovementState(E_PROP_MOVESTATE_MOVING);
             lpOutPropContact->muBeganMoving = 1;
         }
         lpOutPropContact->muState = 0;
@@ -614,11 +563,11 @@ void PropManager::CreateContactEvent( ContactSpy::PropContact* lpOutPropContact,
     if (lpOutPropContact->muType != ContactSpy::PropContact::KU_UNKNOWN_PROP_TYPE)
     {
         const PropTypeData* lpType = mpPhysicsData->GetType(lpOutPropContact->muType);
-        if (lpType->GetGraphicsId() == 396075u)
+        if (lpType->IsSmashGate())
         {
             lpOutPropContact->muFlags |= ContactSpy::PropContact::KU_FLAG_SMASH_GATE;
         }
-        if (lpType->GetGraphicsId() == 428180u || lpType->GetGraphicsId() == 428152u)
+        if (lpType->IsBillboard())
         {
             lpOutPropContact->muFlags |= ContactSpy::PropContact::KU_FLAG_BILLBOARD;
         }

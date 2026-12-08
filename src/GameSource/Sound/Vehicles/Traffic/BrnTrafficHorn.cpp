@@ -30,15 +30,18 @@ namespace Logic
 namespace Traffic
 {
 
-// ARTIST OnActivate: byte_82FFB848 / byte_82FFB849. The UI stores these exact bytes.
-bool KB_HORN_DRAW_CAR_SIZES = false;
-bool KB_HORN_DRAW_CAR_HOOTING = false;
+// DWARF BrnTrafficHorn.cpp:36 / :42 (no xtern in the dump: internal linkage). ARTIST 0x82FFB848 /
+// 0x82FFB849; BrnDebugComponent registers them from the same unity.
+static bool KB_HORN_DRAW_CAR_SIZES = false;
+static bool KB_HORN_DRAW_CAR_HOOTING = false;
 
-namespace
-{
-// The AEMS patch mode an alarm plays with; a horn plays with mode 0.
-const f32 KF_ALARM_PATCH_MODE = 3.0f;
-} // namespace
+// DWARF BrnTrafficHorn.cpp:37 / :39 / :46 (file-scope, no `extern` in the dump: internal linkage).
+// KF_HORN_TEXT_DRAW_SIZE: ARTIST 0x820AA53C holds 25.0f; K_HORN_TEXT_DRAW_COLOUR: the packed
+// ABGR word at 0x82F2E8CC is 0xFFFFA000 (red 0, green 160, blue 255, alpha 255); gapcSizeNames:
+// the non-const pointer table at 0x82F2CBF0 ("Small", "Medium", "Large", "Unknown").
+static const f32 KF_HORN_TEXT_DRAW_SIZE = 25.0f;
+static const CgsDev::RGBA K_HORN_TEXT_DRAW_COLOUR = rw::RGBA(0, 160, 255, 255);
+static const char* gapcSizeNames[4] = { "Small", "Medium", "Large", "Unknown" };
 
 // The console constructor inlines the BrnEffectObject base zero-inits and both leaf
 // vtables, constructs mHornVoice and installs the functor's vtable.
@@ -111,89 +114,82 @@ void TrafficHorn::UpdateParams( f32 /*lfTimeStep*/ )
 // advances and takes the mixer outputs, the beep flag and the two sends.
 void TrafficHorn::ProcessUpdate()
 {
-    const BrnTraffic::BrnTrafficIO::TrafficSoundEntity* lpEntity = mpTrafficControl->GetTrafficEntity();
-    const bool lbIsHooting = lpEntity->mbIsHooting;
+    using namespace BrnSound::ParameterIndexes::AEMS_class_horns;
+    using namespace BrnSound::SendIndexes::AEMS_class_horns;
+
+    const BrnTraffic::BrnTrafficIO::TrafficSoundEntity* lpTrafficEntity = mpTrafficControl->GetTrafficEntity();
+    const bool lbCurHornState = lpTrafficEntity->mbIsHooting;
 
     if ( mHornVoice.GetUpdateStage() != CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_PLAYING )
     {
-        bool lbPlay = false;
-        if ( lpEntity->muAlarmType == BrnTraffic::BrnTrafficIO::TrafficSoundEntity::E_ALARM_CLASSIC
-             || lpEntity->muAlarmType == BrnTraffic::BrnTrafficIO::TrafficSoundEntity::E_ALARM_HORN )
+        if ( lpTrafficEntity->GetAlarmType() == BrnTraffic::BrnTrafficIO::TrafficSoundEntity::E_ALARM_CLASSIC
+             || lpTrafficEntity->GetAlarmType() == BrnTraffic::BrnTrafficIO::TrafficSoundEntity::E_ALARM_HORN )
         {
-            mfAemsPatchMode = KF_ALARM_PATCH_MODE;
-            lbPlay = true;
-        }
-        else if ( lbIsHooting != mbPrevHornState && lbIsHooting )
-        {
-            mfAemsPatchMode = 0.0f;
-            lbPlay = true;
-        }
-
-        if ( lbPlay )
-        {
+            // 3.0f: ARTIST 0x82004270 (loaded once at entry into f24, also the Up scale below)
+            mfAemsPatchMode = 3.0f;
             SetAemsTypeParameter();
             mHornVoice.Play( 0 );
-
+        }
+        else if ( lbCurHornState != mbPrevHornState && lbCurHornState )
+        {
+            mfAemsPatchMode = 0.0f;
+            SetAemsTypeParameter();
+            mHornVoice.Play( 0 );
         }
     }
 
-    mbPrevHornState = lbIsHooting;
+    mbPrevHornState = lbCurHornState;
     mHornVoice.Update();
 
-    const f32 lfBeepOnOff   = lbIsHooting ? 1.0f : 0.0f;
-    const f32 lfHornPitch   = GetMixerOutputValue( 1, Nicotine::DMixIO::DMX_PITCH );
-    const f32 lfHornVolume  = GetMixerOutputValue( 0, Nicotine::DMixIO::DMX_VOL );
-    const f32 lfAlarmVolume = GetMixerOutputValue( 5, Nicotine::DMixIO::DMX_VOL );
-    const f32 lfHornAzimuth = GetMixerOutputValue( 2, Nicotine::DMixIO::DMX_AZIM );
-    GetMixerOutputValue( 3, Nicotine::DMixIO::DMX_FREQ );   // read and not used, as on the console
-    const f32 lfReverbSend  = GetMixerOutputValue( 4, Nicotine::DMixIO::DMX_VOL ) * KF_Q15_TO_UNIT;
-
-    using namespace BrnSound::ParameterIndexes::AEMS_class_horns;
-    using namespace BrnSound::SendIndexes::AEMS_class_horns;
-    mHornVoice.SetParameter( 1, lfHornPitch,   gaAEMS_class_hornsParameterNames[1] );
-    mHornVoice.SetParameter( 2, lfHornVolume,  gaAEMS_class_hornsParameterNames[2] );
-    mHornVoice.SetParameter( 4, lfAlarmVolume, gaAEMS_class_hornsParameterNames[4] );
-    mHornVoice.SetParameter( 3, lfHornAzimuth, gaAEMS_class_hornsParameterNames[3] );
-    mHornVoice.SetParameter( 5, lfBeepOnOff,   gaAEMS_class_hornsParameterNames[5] );
+    const f32 lfAemsHornOnOff   = lbCurHornState ? 1.0f : 0.0f;
+    const f32 lfAemsHornPitch   = GetMixerOutputValue( 1, Nicotine::DMixIO::DMX_PITCH );
+    const f32 lfAemsHornVolume  = GetMixerOutputValue( 0, Nicotine::DMixIO::DMX_VOL );
+    const f32 lfAemsAlarmVolume = GetMixerOutputValue( 5, Nicotine::DMixIO::DMX_VOL );
+    const f32 lfAemsHornAzimuth = GetMixerOutputValue( 2, Nicotine::DMixIO::DMX_AZIM );
+    const f32 lfAemsHornCutoff  = GetMixerOutputValue( 3, Nicotine::DMixIO::DMX_FREQ );
+    const f32 lfReverbSend      = GetRWACMixerOutputValue( 4, Nicotine::DMixIO::DMX_VOL );
+    mHornVoice.SetParameter( 1, lfAemsHornPitch,   gaAEMS_class_hornsParameterNames[1] );
+    mHornVoice.SetParameter( 2, lfAemsHornVolume,  gaAEMS_class_hornsParameterNames[2] );
+    mHornVoice.SetParameter( 4, lfAemsAlarmVolume, gaAEMS_class_hornsParameterNames[4] );
+    mHornVoice.SetParameter( 3, lfAemsHornAzimuth, gaAEMS_class_hornsParameterNames[3] );
+    mHornVoice.SetParameter( 5, lfAemsHornOnOff,   gaAEMS_class_hornsParameterNames[5] );
     mHornVoice.SetGain( 1, lfReverbSend, gaAEMS_class_hornsSendNames[1] );
     mHornVoice.SetGain( 0, 1.0f,         gaAEMS_class_hornsSendNames[0] );
 
-    // ARTIST 0x826F07AC: Draw Sizes reads byte_82FFB848, then uses the traffic-size
-    // string table Small/Medium/Large/Unknown at the entity position (scale 25, color
-    // 0xFFFFA000). The adjacent Hooting flag is read separately at 0x826F0828; only a
-    // playing voice draws that alarm-kind label, three units along the entity's Up axis.
-    const CgsDev::RGBA lDebugColour = rw::RGBA(0, 160, 255, 255); // ARTIST literal at rw::RGBA(204, 232, 242, 130)
+    // ARTIST 0x826F07AC..0x826F0824: the size label of the Horn debug page (flag byte
+    // 0x82FFB848), drawn at the entity position with gapcSizeNames (.data 0x82F2CBF0).
     if ( KB_HORN_DRAW_CAR_SIZES )
     {
-        static const char* const KAC_TRAFFIC_SIZE_NAMES[] =
-        {
-            "Small", "Medium", "Large", "Unknown"
-        };
-        const s32 liSize = static_cast<s32>( meTrafficSize );
-        const char* lpcSize = KAC_TRAFFIC_SIZE_NAMES[
-            liSize < 3 ? liSize : 3];
+        const char* lpcString = ( meTrafficSize < 3 ) ? gapcSizeNames[meTrafficSize] : gapcSizeNames[3];
         CgsDev::DebugInterface lDebugInterface;
-        lDebugInterface.GetRender().DrawText(
-            lpEntity->mLocalTransform.Pos(), lpcSize, 25.0f, lDebugColour );
+        CgsDev::DebugRender& lDebugRender = lDebugInterface.GetRender();
+        lDebugRender.DrawText( mpTrafficControl->GetTrafficEntity()->mLocalTransform.Pos(), lpcString,
+                               KF_HORN_TEXT_DRAW_SIZE, K_HORN_TEXT_DRAW_COLOUR );
     }
 
+    // ARTIST 0x826F0828..0x826F08D4: the alarm-kind label (flag byte 0x82FFB849) of a playing
+    // voice, three units along the entity's Up axis.
     if ( KB_HORN_DRAW_CAR_HOOTING &&
          mHornVoice.GetUpdateStage() == CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_PLAYING )
     {
-        const char* lpcAlarmKind = "Horn";
-        if ( lpEntity->muAlarmType == BrnTraffic::BrnTrafficIO::TrafficSoundEntity::E_ALARM_CLASSIC )
-            lpcAlarmKind = "Classic";
-        else if ( lpEntity->muAlarmType == BrnTraffic::BrnTrafficIO::TrafficSoundEntity::E_ALARM_HORN )
-            lpcAlarmKind = "Beeper";
-
-        rw::math::vpu::Vector3 lPosition = lpEntity->mLocalTransform.Pos();
-        const rw::math::vpu::Vector3& lrUp = lpEntity->mLocalTransform.Up();
-        lPosition.SetX( lPosition.GetX().GetFloat() + lrUp.GetX().GetFloat() * 3.0f );
-        lPosition.SetY( lPosition.GetY().GetFloat() + lrUp.GetY().GetFloat() * 3.0f );
-        lPosition.SetZ( lPosition.GetZ().GetFloat() + lrUp.GetZ().GetFloat() * 3.0f );
         CgsDev::DebugInterface lDebugInterface;
-        lDebugInterface.GetRender().DrawText(
-            lPosition, lpcAlarmKind, 25.0f, lDebugColour );
+        CgsDev::DebugRender& lDebugRender = lDebugInterface.GetRender();
+        // Up scale 3.0f: ARTIST 0x82004270 (the f24 loaded at entry, splatted for vmaddfp).
+        rw::math::vpu::Vector3 lPositionToDraw = lpTrafficEntity->mLocalTransform.Pos() + lpTrafficEntity->mLocalTransform.Up() * 3.0f;
+        const char* lpcString;
+        switch ( lpTrafficEntity->GetAlarmType() )
+        {
+        case BrnTraffic::BrnTrafficIO::TrafficSoundEntity::E_ALARM_CLASSIC:
+            lpcString = "Classic";
+            break;
+        case BrnTraffic::BrnTrafficIO::TrafficSoundEntity::E_ALARM_HORN:
+            lpcString = "Beeper";
+            break;
+        default:
+            lpcString = "Horn";
+            break;
+        }
+        lDebugRender.DrawText( lPositionToDraw, lpcString, KF_HORN_TEXT_DRAW_SIZE, K_HORN_TEXT_DRAW_COLOUR );
     }
 }
 
