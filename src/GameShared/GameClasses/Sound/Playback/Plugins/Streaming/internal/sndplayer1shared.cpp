@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/Sound/Playback/Plugins/Streaming/internal/sndplayer1shared.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"  // CgsCore::MemCpy (DWARF MemCpy; ARTIST calls XMemCpy)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameShared/GameClasses/Sound/Playback/Plugins/Streaming/CgsStreamingPlugin.h"
 #include "rw/audio/core/Decoder.h"
@@ -607,65 +608,73 @@ void SndPlayer1_CgsStreamMod::EventEvent(int aiEventId, void* apParameter)
     }
 }
 
-s32 SndPlayer1_CgsStreamMod::PlayHandler(Command * apCommand)
+s32 SndPlayer1_CgsStreamMod::PlayHandler(Command * pCommand)
 {
-    JStrPlayCommand* command = static_cast<JStrPlayCommand*>(apCommand);
-    SndPlayer1_CgsStreamMod* self = static_cast<SndPlayer1_CgsStreamMod*>(command->pObject);
-    const u32 index = self->mNextFreeRequest;
-    self->mLastRequestHandleProcessed = command->requestHandle;
-    RequestInternal& request = *self->GetRequestInternal(index);
-    if (request.state != E_REQUESTSTATE_FREE)
-        return command->recordBytes;
+    // DWARF _compile/BrnSoundUnity.cpp:11051 (sndplayer1.cpp:1485..:1785): locals pThis :1487, pPlayCommand :1488,
+    // pSystem :1491, pRequestInternal :1493, pRequestExternal :1494, pFileName :1622, lSpec :1627, stringLength :1645.
+    // ARTIST 0x826A43A0 reads the system (+4 of the plug-in) before the request-state test (`lwz r26,4(r30)`).
+    JStrPlayCommand* pPlayCommand = static_cast<JStrPlayCommand*>(pCommand);
+    SndPlayer1_CgsStreamMod* pThis = static_cast<SndPlayer1_CgsStreamMod*>(pPlayCommand->pObject);
+    pThis->mLastRequestHandleProcessed = pPlayCommand->requestHandle;
+    RequestInternal* pRequestInternal = pThis->GetRequestInternal(pThis->mNextFreeRequest);
+    System* pSystem = pThis->mpSystemUseGetSystemAccessor;
+    if (pRequestInternal->state != E_REQUESTSTATE_FREE)
+        return pPlayCommand->recordBytes;
 
-    RequestExternal& external = self->mpRequestExternal[index];
-    request.requestHandle = command->requestHandle;
-    request.pDecoder = 0;
-    request.startTime = command->startTime;
-    external.streamFileOffset = command->streamFileOffset;
-    external.expelMode = command->expelMode;
-    request.state = E_REQUESTSTATE_QUEUED;
-    external.numSamplesFed = 0;
-    external.numBytesFed = 0;
-    external.gigaSamplesInRam = 0;
-    external.pStreamLoopFileName = 0;
-    self->mLastRequestHandleSuccessfullyProcessed = command->requestHandle;
-    self->UnpackHeader(index, command->pRamData);
-    if (external.playType == 1 || external.playType == 2)
+    RequestExternal* pRequestExternal = &pThis->mpRequestExternal[pThis->mNextFreeRequest];
+    pRequestInternal->requestHandle = pPlayCommand->requestHandle;
+    pRequestInternal->pDecoder = 0;
+    pRequestInternal->startTime = pPlayCommand->startTime;
+    pRequestExternal->streamFileOffset = pPlayCommand->streamFileOffset;
+    pRequestExternal->expelMode = pPlayCommand->expelMode;
+    pRequestInternal->state = E_REQUESTSTATE_QUEUED;
+    pRequestExternal->numSamplesFed = 0;
+    pRequestExternal->numBytesFed = 0;
+    pRequestExternal->gigaSamplesInRam = 0;
+    pRequestExternal->pStreamLoopFileName = 0;
+    pThis->mLastRequestHandleSuccessfullyProcessed = pPlayCommand->requestHandle;
+    pThis->UnpackHeader(pThis->mNextFreeRequest, pPlayCommand->pRamData);
+    if (pRequestExternal->playType == 1 || pRequestExternal->playType == 2)
     {
-        CgsSound::Playback::IStreamProvider::StreamSpec spec;
-        spec.mpFilename =
-            reinterpret_cast<const char*>(command) + sizeof(JStrPlayCommand);
-        spec.mppvBuffer = reinterpret_cast<void**>(&external.pStreamBuffer);
-        spec.mpPlugin = self;
-        spec.mi32PriorityLow = 0;
-        spec.mi32PriorityHigh = 50;
-        external.pReadStream = spStreamProvider->DoOpenStream(spec);
-        if (!external.pReadStream)
+        // Cast: the file name is the variable-length tail Play appends to the command record (ARTIST 0x826A4460
+        // ddi r25,r29,0x28, sizeof(JStrPlayCommand) on X360); the record is an opaque Command to the dispatcher.
+        const char* pFileName =
+            reinterpret_cast<const char*>(pPlayCommand) + sizeof(JStrPlayCommand);
+        CgsSound::Playback::IStreamProvider::StreamSpec lSpec;
+        lSpec.mpFilename = pFileName;
+        // Cast: StreamSpec's buffer slot is void** and the request holds a typed buffer pointer; ARTIST stores the address of the
+        // request's pStreamBuffer member in the spec (0x826A4458 ddi r11,r31,0x28, 0x826A446C).
+        lSpec.mppvBuffer = reinterpret_cast<void**>(&pRequestExternal->pStreamBuffer);
+        lSpec.mpPlugin = pThis;
+        lSpec.mi32PriorityLow = 0;
+        lSpec.mi32PriorityHigh = 50;
+        pRequestExternal->pReadStream = spStreamProvider->DoOpenStream(lSpec);
+        if (!pRequestExternal->pReadStream)
         {
-            request.state = E_REQUESTSTATE_FREE;
-            return command->recordBytes;
+            pRequestInternal->state = E_REQUESTSTATE_FREE;
+            return pPlayCommand->recordBytes;
         }
-        if (request.loopStart >= 0)
+        if (pRequestInternal->loopStart >= 0)
         {
-            const u32 bytes = static_cast<u32>(std::strlen(spec.mpFilename) + 1);
-            external.pStreamLoopFileName = static_cast<char*>(
-                self->mpSystemUseGetSystemAccessor->Alloc(bytes,
-                              "SndPlayer1_CgsStreamMod StreamLoopFileName",
-                              16, 0));
-            if (!external.pStreamLoopFileName)
+            const size_t stringLength = std::strlen(pFileName) + 1;
+            pRequestExternal->pStreamLoopFileName = static_cast<char*>(
+                pSystem->Alloc(static_cast<u32>(stringLength),
+                               "SndPlayer1_CgsStreamMod StreamLoopFileName",
+                               16, 0));
+            if (!pRequestExternal->pStreamLoopFileName)
             {
-                request.numSamples = 0;
-                request.state = E_REQUESTSTATE_FREE;
-                return command->recordBytes;
+                pRequestInternal->numSamples = 0;
+                pRequestInternal->state = E_REQUESTSTATE_FREE;
+                return pPlayCommand->recordBytes;
             }
-            std::memcpy(external.pStreamLoopFileName, spec.mpFilename, bytes);
+            CgsCore::MemCpy(pRequestExternal->pStreamLoopFileName, pFileName, stringLength);
         }
     }
 
-    request.state = E_REQUESTSTATE_QUEUED;
-    self->mNextFreeRequest =
-        AdvanceRequestEquality(self->mNextFreeRequest, self->mMaxRequests);
-    return command->recordBytes;
+    pRequestInternal->state = E_REQUESTSTATE_QUEUED;
+    pThis->mNextFreeRequest =
+        AdvanceRequestEquality(pThis->mNextFreeRequest, pThis->mMaxRequests);
+    return pPlayCommand->recordBytes;
 }
 
 s32 SndPlayer1_CgsStreamMod::ModifyStartTimeHandler(Command * apCommand)

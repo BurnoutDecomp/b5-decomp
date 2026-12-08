@@ -352,8 +352,9 @@ void AISkidEffect::Notify( const CgsSound::Io::MessageHeader* apkMessage )
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
     const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrVehicles =
         lpModule->GetBrnInputStructure()->GetVehicleInterface();
+    // No explicit assert here: the Player car index hasn't been set assert (line 980) is the header-inline
+    // GetPlayerActiveRaceCarIndex's own (BrnRaceCarEntityModuleOutputInterface.h:980, 0x826D0988); ARTIST makes it once.
     const s32 liPlayer = static_cast<s32>( lrVehicles.GetPlayerActiveRaceCarIndex() );
-    CGS_ASSERT_AT( liPlayer != -1, "Player car index hasn't been set" , CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 980);
 
     if ( liPlayer == lpMessage->mData.miRaceCarA )
     {

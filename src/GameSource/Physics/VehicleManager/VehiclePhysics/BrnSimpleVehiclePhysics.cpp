@@ -312,14 +312,9 @@ namespace Vehicle
     // -------------------------------------------------------------------------------------------
     void AboveGroundTestResult::Reset()
     {
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            mIntersectionPosition = lAggregateValue;
-        }   // stvx128 v127(0), +0x00
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            mIntersectionNormal = lAggregateValue;
-        }   // stvx128 v127(0), +0x10
+        // DWARF _compile/BrnPhysicsUnity2.cpp:32102..:32104 lists Vector3::SetZero for both vectors (ARTIST 0x8262FE9C..: vspltisw 0 + stvx128).
+        mIntersectionPosition.SetZero();   // stvx128 0, +0x00
+        mIntersectionNormal.SetZero();     // stvx128 0, +0x10
         mfVerticalDistance    = 0.0f;                                // stfs f31(0), +0x20
         // Big-endian halfword pair {hi=0xFFFF, lo=0x8000} packs to the invalid-surface tag word
         // (same packing SetAboveGroundTestResult documents).
@@ -1313,10 +1308,14 @@ namespace Vehicle
         CGS_ASSERT_AT(lpAttribs != 0,                    "lpAttribs != NULL", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 103);                         // :103
         CGS_ASSERT_AT(lpWheelPositions != 0,             "lpaWheelPositions != NULL", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 104);                 // :104
         CGS_ASSERT_AT(lpafWheelRadii != 0,               "lpafWheelRadii != NULL", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 105);                    // :105
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
+        // DWARF BrnSimpleVehiclePhysics.cpp:107 lu8Wheel (uint8_t). ARTIST 0x8262FAB8..0x8262FB60 asserts the position (:110) and then
+        // the radius (:111, 0x8209B7C4) of each wheel.
+        for (uint8_t lu8Wheel = 0; lu8Wheel < eNumDrivenWheels; ++lu8Wheel)
         {
-            CGS_ASSERT_AT(vpu::IsValid(lpWheelPositions[liWheel]),
+            CGS_ASSERT_AT(vpu::IsValid(lpWheelPositions[lu8Wheel]),
                        "RwMathVPU::IsValid( lpaWheelPositions[lu8Wheel] )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 110);                        // :110
+            CGS_ASSERT_AT(rw::math::fpu::IsValid(lpafWheelRadii[lu8Wheel]),
+                       "RwMathFPU::IsValid( lpafWheelRadii[lu8Wheel] )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 111);                        // :111
         }
 
         ExternalPhysicsBody::Prepare();          // bl @0x8262FB94, r3 = this + 0x10
@@ -1331,12 +1330,7 @@ namespace Vehicle
 
         // +0x6C0: forward speed in mph -- vmsum3fp128(mTransform.zAxis, mLinearVelocity) broadcast,
         // times the lane-0 splat of KF_MPS_TO_MPH.
-        const f32 lfForwardSpeedMPH =
-            vpu::Dot(mTransform.zAxis, mLinearVelocity) * KF_SVP_MPS_TO_MPH;
-        {
-            const VecFloat lAggregateValue(lfForwardSpeedMPH);
-            mfSpeedMPH = lAggregateValue;
-        }
+        mfSpeedMPH = vpu::Dot(mTransform.zAxis, mLinearVelocity) * KF_SVP_MPS_TO_MPH;
 
         mDeformableAABB = lrAABB;                // +0x6D0, four ld/std out of lAABB
         mOriginalAABB   = lrAABB;                // +0x6F0, the SAME source
@@ -1349,6 +1343,7 @@ namespace Vehicle
                    vpu::IsValid(mLocalInverseInertia.yAxis) &&
                    vpu::IsValid(mLocalInverseInertia.zAxis),
                    "RwMathVPU::IsValid( mLocalInverseInertia )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 134);                                   // :134
+        CGS_ASSERT_AT(rw::math::fpu::IsValid(mfMass), "RwMathFPU::IsValid( mfMass )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 135);   // :135, ARTIST 0x8262FE40 (lfs mfMass +0xE0, fcmpu)
 
         mbCrashing         = false;              // stb 0, +0x710
         mbStartedDeforming = false;              // stb 0, +0x712

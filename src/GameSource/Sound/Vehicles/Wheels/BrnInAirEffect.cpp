@@ -12,6 +12,8 @@
 #include "GameSource/Sound/Collision/BrnCollisionStateManager.h"
 #include "GameSource/Sound/BrnDebugComponent.h"   // DebugComponent::mLogCombined
 #include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"   // AEMS_PlayInAir::gaAEMS_PlayInAirParameterNames
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"   // SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"   // SplicerVoiceSpec::gaSplicerVoiceSpecSendNames
 #include "GameSource/Sound/Vehicles/BrnVehicleContentNames.h"  // K_IN_AIR_CONTENT_NAME (0x8300A6AC)
 #include "GameSource/Sound/Global/BrnGlobalStateManager.h"
 #include "GameSource/Sound/Module/BrnRootSoundModuleIo.h"
@@ -70,42 +72,11 @@ namespace
 {
 const f32 KF_JUMP_CAMERA_LANDING_WINDOW = 0.5f;
 
-// PROVISIONAL NAME: no DWARF/PS3/SDK name found; the in-air voices' send name.
-const u32 KU_INAIR_SEND = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("Send01"));
-const u32 KU_SPLICE_PITCH = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Pitch~"));
-const u32 KU_SPLICE_AZIMUTH = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Azimuth~"));
-const u32 KU_AEMS_VOLUME = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("AEMS_volume"));
-const u32 KU_AEMS_PITCH = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("AEMS_pitch"));
-const u32 KU_AEMS_AZIMUTH = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("AEMS_azimuth"));
-const u32 KU_AEMS_TIME_IN_AIR = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("AEMS_timeinair"));
-const u32 KU_AEMS_SPEED = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("AEMS_speed"));
-const u32 KU_AEMS_HEIGHT = static_cast<u32>(
-    CgsSound::Playback::Name::MakeHash("AEMS_height"));
-
 u32 guSmallLandingRoundRobin = 0;
 u32 guSuspensionRoundRobin = 0;
 u32 guCrashLandingRoundRobin = 0;
 u32 guJunkyardLandingRoundRobin = 0;
 u32 guJumpCamLandingRoundRobin = 0;
-
-void SetSplicerVoiceParams(CgsSound::Logic::VoiceWrapper& arVoice,
-                           f32 afGain, f32 afPitch, f32 afAzimuth)
-{
-    if (!arVoice.IsPlaying())
-        return;
-
-    arVoice.SetGain(0, afGain, &KU_INAIR_SEND);
-    arVoice.SetParameter(0, afPitch, &KU_SPLICE_PITCH);
-    arVoice.SetParameter(1, afAzimuth, &KU_SPLICE_AZIMUTH);
-}
 }
 
 void InAirEffect::SuspensionStatus::Clear()
@@ -283,50 +254,81 @@ bool InAirEffect::Detach()
     }
 }
 
+// DWARF _compile/BrnSoundUnity.cpp:23010 (BrnInAirEffect.cpp:695..:743): no locals. The PS3 line sequence gives the order: the
+// landing pool's gain and two parameters (:703), then one `if (voice.IsPlaying())` block per splice voice (:707 jump-camera,
+// :714 hard landing, :721 junkyard sweetener), then the in-air voice (:729, time-in-air :736). Every mixer value is the inline
+// GetRWACMixerOutputValue (ARTIST 0x82680778); the names are the autogen arrays' elements by value (SendIndexes /
+// ParameterIndexes::SplicerVoiceSpec 0x8300866C / 0x8300832C, ParameterIndexes::AEMS_PlayInAir 0x8300836C), and the time-in-air
+// scale is 0x82009E10 (1000.0f). The in-air speed parameter is the physics control's mVelocityMagnitude current value (ARTIST
+// 0x826B6BEC lfs f1,0x120(r10) straight off mpPhysicsControl, no GetRawPhysicsData call and no null test; DWARF's call list names
+// DataPoint<f32>::operator f32 for it, CgsSoundUtils.h:486).
 void InAirEffect::ProcessUpdate()
 {
-    const f32 lfLandingGain =
-        GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL) / 32767.0f;
-    const f32 lfPitch =
-        GetMixerOutputValue(1, Nicotine::DMixIO::DMX_PITCH) / 4096.0f;
-    const f32 lfAzimuth =
-        GetMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL) / 32767.0f;
+    mLandingVoices.SetGain(
+        0, GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL),
+        BrnSound::SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
+    mLandingVoices.SetParameter(
+        0, GetRWACMixerOutputValue(1, Nicotine::DMixIO::DMX_PITCH),
+        BrnSound::ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[0]);
+    mLandingVoices.SetParameter(
+        1, GetRWACMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL),
+        BrnSound::ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[1]);
 
-    mLandingVoices.SetGain(0, lfLandingGain, CgsSound::Playback::Name(static_cast<uintptr_t>(KU_INAIR_SEND)));
-    mLandingVoices.SetParameter(0, lfPitch, CgsSound::Playback::Name(static_cast<uintptr_t>(KU_SPLICE_PITCH)));
-    mLandingVoices.SetParameter(1, lfAzimuth, CgsSound::Playback::Name(static_cast<uintptr_t>(KU_SPLICE_AZIMUTH)));
-
-    SetSplicerVoiceParams(
-        mJumpCamLandingVoice,
-        GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL) *
-            mfJumpCamLandingVoiceSecondGain,
-        lfPitch, GetRWACMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL));
-    SetSplicerVoiceParams(
-        mHardLandingVoice,
-        GetRWACMixerOutputValue(12, Nicotine::DMixIO::DMX_VOL) *
-            mfHardLandingVoiceSecondGain,
-        lfPitch, GetRWACMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL));
-    SetSplicerVoiceParams(
-        mJunkyardLandingSweetnerVoice,
-        GetRWACMixerOutputValue(12, Nicotine::DMixIO::DMX_VOL) *
-            mfJunkyardLandingSweetnerVoiceSecondGain,
-        lfPitch, GetRWACMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL));
+    if (mJumpCamLandingVoice.IsPlaying())
+    {
+        mJumpCamLandingVoice.SetGain(
+            0, GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL) * mfJumpCamLandingVoiceSecondGain,
+            BrnSound::SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
+        mJumpCamLandingVoice.SetParameter(
+            0, GetRWACMixerOutputValue(1, Nicotine::DMixIO::DMX_PITCH),
+            BrnSound::ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[0]);
+        mJumpCamLandingVoice.SetParameter(
+            1, GetRWACMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL),
+            BrnSound::ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[1]);
+    }
+    if (mHardLandingVoice.IsPlaying())
+    {
+        mHardLandingVoice.SetGain(
+            0, GetRWACMixerOutputValue(12, Nicotine::DMixIO::DMX_VOL) * mfHardLandingVoiceSecondGain,
+            BrnSound::SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
+        mHardLandingVoice.SetParameter(
+            0, GetRWACMixerOutputValue(1, Nicotine::DMixIO::DMX_PITCH),
+            BrnSound::ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[0]);
+        mHardLandingVoice.SetParameter(
+            1, GetRWACMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL),
+            BrnSound::ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[1]);
+    }
+    if (mJunkyardLandingSweetnerVoice.IsPlaying())
+    {
+        mJunkyardLandingSweetnerVoice.SetGain(
+            0, GetRWACMixerOutputValue(12, Nicotine::DMixIO::DMX_VOL) * mfJunkyardLandingSweetnerVoiceSecondGain,
+            BrnSound::SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
+        mJunkyardLandingSweetnerVoice.SetParameter(
+            0, GetRWACMixerOutputValue(1, Nicotine::DMixIO::DMX_PITCH),
+            BrnSound::ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[0]);
+        mJunkyardLandingSweetnerVoice.SetParameter(
+            1, GetRWACMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL),
+            BrnSound::ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[1]);
+    }
 
     if (mInAirVoice.IsPlaying())
     {
         mInAirVoice.SetParameter(
-            0, GetMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL), &KU_AEMS_VOLUME);
+            0, GetMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL),
+            BrnSound::ParameterIndexes::AEMS_PlayInAir::gaAEMS_PlayInAirParameterNames[0]);
         mInAirVoice.SetParameter(
-            1, GetMixerOutputValue(4, Nicotine::DMixIO::DMX_PITCH), &KU_AEMS_PITCH);
+            1, GetMixerOutputValue(4, Nicotine::DMixIO::DMX_PITCH),
+            BrnSound::ParameterIndexes::AEMS_PlayInAir::gaAEMS_PlayInAirParameterNames[1]);
         mInAirVoice.SetParameter(
-            2, GetMixerOutputValue(5, Nicotine::DMixIO::DMX_VOL), &KU_AEMS_AZIMUTH);
+            2, GetMixerOutputValue(5, Nicotine::DMixIO::DMX_VOL),
+            BrnSound::ParameterIndexes::AEMS_PlayInAir::gaAEMS_PlayInAirParameterNames[2]);
         mInAirVoice.SetParameter(
-            3, mPhysicsData.mfTimeInAir.GetCurrent() * 1000.0f, &KU_AEMS_TIME_IN_AIR);
-        if (mpPhysicsControl && mpPhysicsControl->GetRawPhysicsData())
-        {
-            mInAirVoice.SetParameter(
-                4, mpPhysicsControl->GetRawPhysicsData()->mfSpeedMPH, &KU_AEMS_SPEED);
-        }
+            // seconds to milliseconds: 1000.0f is 0x82009E10
+            3, mPhysicsData.mfTimeInAir.GetCurrent() * 1000.0f,
+            BrnSound::ParameterIndexes::AEMS_PlayInAir::gaAEMS_PlayInAirParameterNames[3]);
+        mInAirVoice.SetParameter(
+            4, mpPhysicsControl->mProcessedPhysicsData.mVelocityMagnitude.GetCurrent(),
+            BrnSound::ParameterIndexes::AEMS_PlayInAir::gaAEMS_PlayInAirParameterNames[4]);
     }
 }
 
