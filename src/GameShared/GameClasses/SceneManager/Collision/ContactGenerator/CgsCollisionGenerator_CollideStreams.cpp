@@ -58,8 +58,12 @@
 
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/CgsCollisionGenerator.h"
 
+// ARTIST's __FILE__ of CgsCollisionGenerator.cpp (0x820DAE68): the asserts of this file's functions read it.
+#define CGS_ARTIST_COLLIDESTREAMS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\collision\\ContactGenerator/CgsCollisionGenerator.cpp"
+
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                 // CGS_ASSERT
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"          // PerfMonCpu::Start/StopMonitor
+#include "GameShared/GameClasses/Development/CgsStrStream.h"                       // CgsDev::StrStream (the streamed asserts)
 #include "GameShared/GameClasses/Memory/DataStream/CgsSimpleDataStreamProducer.h"  // SimpleDataStreamProducer
 #include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h" // CollisionResultList / CollisionResult
 #include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsSphereList.h"
@@ -125,43 +129,47 @@ namespace CgsCollision
     }
 
     // =============================================================================================
-    // PrepareNewPrimitiveTestResultsList @0x82810798 (114) — see the file banner.
-    //   index = mu16NumUsedResultLists++            (lhz/sth @+0x123BC; stored BEFORE the assert)
-    //   assert index+1 <= 200                       "Ran out of result lists"            (:251)
-    //   header  = allocator.Malloc(16-console)  -> mapCollisionResultLists[index]  (stwx BEFORE
-    //             the null assert, exactly as the console stores then tests)
+    // PrepareNewPrimitiveTestResultsList 0x82810798 (the export is cut at ...ResultsLi) -- DWARF
+    // CgsCollisionGenerator.h:163 `uint16_t PrepareNewPrimitiveTestResultsList(uint16_t, uint32_t, uint16_t)`; no DWARF
+    // entry for the body, the shape is ARTIST's:
+    //   index = mu16NumUsedResultLists++              (lhz / sth at +0x123BC; the count is stored before the assert)
+    //   assert count <= 200                           "Ran out of result lists" (plain, :251)
+    //   header = allocator.Malloc(16)  -> mapCollisionResultLists[index]   (stwx before the null test)
+    //   assert header != 0                            streamed "Failed to allocate memory for collision results list" (:254)
     //   results = allocator.Malloc(80 * maxResults)
-    //   fill the six DWARF-named header fields; return index.
+    //   assert results != 0                           streamed "...containing " << maxResults << " collisions" (:257)
+    //   the header's six fields are written through the array slot, reloaded after the asserts (`lwzx`), return index.
+    // The asserts read the CgsCollisionGenerator.cpp path (0x820DAE68) with the lines above.
     // =============================================================================================
     u16 BaseCollisionGenerator::PrepareNewPrimitiveTestResultsList(u16 lu16MaxResults,
                                                                    u32 lu32UserTagA,
                                                                    u16 lu16UserTagB)
     {
-        const s32 liIndex = mu16NumUsedResultLists;
-        mu16NumUsedResultLists = static_cast<u16>(liIndex + 1);
+        const u16 lu16Index = mu16NumUsedResultLists++;
+        CGS_ASSERT_AT(mu16NumUsedResultLists <= KU16_MAX_NUM_RESULT_LISTS, "Ran out of result lists",
+                      CGS_ARTIST_COLLIDESTREAMS_FILE, 251);                                  // :251
 
-        CGS_ASSERT(static_cast<u16>(liIndex + 1) <= KU16_MAX_NUM_RESULT_LISTS,
-                   "Ran out of result lists");                                     // :251
-
-        CollisionResultList* lpList = static_cast<CollisionResultList*>(
-            mCollisionResultsAllocator.Malloc(sizeof(CollisionResultList)));       // li r4, 0x10 (console sizeof)
-        mapCollisionResultLists[liIndex] = lpList;                                 // stwx (before the test)
-        CGS_ASSERT(lpList != 0,
-                   "Failed to allocate memory for collision results list");        // :254 (streamed form joined)
+        mapCollisionResultLists[lu16Index] = static_cast<CollisionResultList*>(
+            mCollisionResultsAllocator.Malloc(sizeof(CollisionResultList)));                 // li r4, 0x10 (console sizeof)
+        CGS_ASSERT_STREAM_AT(mapCollisionResultLists[lu16Index] != 0,
+                             "Failed to allocate memory for collision results list",
+                             CGS_ARTIST_COLLIDESTREAMS_FILE, 254);                           // :254
 
         void* lpResults = mCollisionResultsAllocator.Malloc(
-            KI_PRIMITIVE_TEST_RESULT_MEMORY_SIZE * static_cast<s32>(lu16MaxResults)); // 5*n << 4
-        CGS_ASSERT(lpResults != 0,
-                   "Failed to allocate memory for collision result containing  collisions"); // :257 (count streamed on console)
+            KI_PRIMITIVE_TEST_RESULT_MEMORY_SIZE * static_cast<s32>(lu16MaxResults));        // 5*n << 4
+        CGS_ASSERT_STREAM_AT(lpResults != 0,
+                             "Failed to allocate memory for collision result containing " << lu16MaxResults << " collisions",
+                             CGS_ARTIST_COLLIDESTREAMS_FILE, 257);                           // :257
 
-        lpList->mpResults         = static_cast<CollisionResult*>(lpResults);      // stw  +0x00
-        lpList->mu32UserTagA      = lu32UserTagA;                                  // stw  +0x04
-        lpList->mu16UserTagB      = lu16UserTagB;                                  // sth  +0x08
-        lpList->mu16MaxNumResults = lu16MaxResults;                                // sth  +0x0A
-        lpList->mu16NumResults    = 0;                                             // sth  +0x0C
-        lpList->meResultType      = 0;                                             // stb  +0x0E
+        CollisionResultList* lpList = mapCollisionResultLists[lu16Index];                    // lwzx after the asserts
+        lpList->mpResults         = static_cast<CollisionResult*>(lpResults);                // stw  +0x00
+        lpList->mu32UserTagA      = lu32UserTagA;                                            // stw  +0x04
+        lpList->mu16UserTagB      = lu16UserTagB;                                            // sth  +0x08
+        lpList->mu16MaxNumResults = lu16MaxResults;                                          // sth  +0x0A
+        lpList->mu16NumResults    = 0;                                                       // sth  +0x0C
+        lpList->meResultType      = 0;                                                       // stb  +0x0E
 
-        return static_cast<u16>(liIndex);
+        return lu16Index;
     }
 
     // =============================================================================================
@@ -170,12 +178,12 @@ namespace CgsCollision
     // the host copies the same pair through the named structs. Returns the result-list index
     // (`mr r3, r29`).
     // =============================================================================================
-    s32 BaseCollisionGenerator::AddSphereListWithTriangleListToStream(
+    u16 BaseCollisionGenerator::AddSphereListWithTriangleListToStream(
         const SphereList* lpSphereList, const TriangleList* lpTriangleList,
         u16 lu16MaxResults, f32 lfPadding, u32 lu32UserTagA, u16 lu16UserTagB,
         CgsMemory::SimpleDataStreamProducer* lpProducer)
     {
-        const s32 liResultListIndex =
+        const u16 lu16ResultListIndex =
             PrepareNewPrimitiveTestResultsList(lu16MaxResults, lu32UserTagA, lu16UserTagB);
 
         SphereListWithTriangleListStreamJobDesc::StreamCommand lCommand;
@@ -183,23 +191,23 @@ namespace CgsCollision
         lCommand.mTriList     = *lpTriangleList;                                   // ld r11, 0(r27) / std
         lCommand.mfPadding    = lfPadding;                                         // stfs f31
         lCommand.mpResultList =
-            mapCollisionResultLists[static_cast<u16>(liResultListIndex)];          // clrlwi 16 + mapCollisionResultLists[i]
+            mapCollisionResultLists[lu16ResultListIndex];          // clrlwi 16 + mapCollisionResultLists[i]
 
         lpProducer->AddCommand(&lCommand);   // the inlined producer AddCommand (poster + count store)
 
-        return liResultListIndex;
+        return lu16ResultListIndex;
     }
 
     // =============================================================================================
     // AddSweptSphereListWithTriangleListToStream @0x82811698 (33) — byte-identical to the sphere
     // sibling over a SweptSphereList (diffed; only the list type differs at the call sites).
     // =============================================================================================
-    s32 BaseCollisionGenerator::AddSweptSphereListWithTriangleListToStream(
+    u16 BaseCollisionGenerator::AddSweptSphereListWithTriangleListToStream(
         const SweptSphereList* lpSweptSphereList, const TriangleList* lpTriangleList,
         u16 lu16MaxResults, f32 lfPadding, u32 lu32UserTagA, u16 lu16UserTagB,
         CgsMemory::SimpleDataStreamProducer* lpProducer)
     {
-        const s32 liResultListIndex =
+        const u16 lu16ResultListIndex =
             PrepareNewPrimitiveTestResultsList(lu16MaxResults, lu32UserTagA, lu16UserTagB);
 
         SweptSphereListWithTriangleListStreamJobDesc::StreamCommand lCommand;
@@ -207,11 +215,11 @@ namespace CgsCollision
         lCommand.mTriList     = *lpTriangleList;
         lCommand.mfPadding    = lfPadding;
         lCommand.mpResultList =
-            mapCollisionResultLists[static_cast<u16>(liResultListIndex)];
+            mapCollisionResultLists[lu16ResultListIndex];
 
         lpProducer->AddCommand(&lCommand);
 
-        return liResultListIndex;
+        return lu16ResultListIndex;
     }
 
     // =============================================================================================
@@ -236,12 +244,12 @@ namespace CgsCollision
     //                 SimpleDataStreamProducer::AddCommand on the host, same as the siblings)
     //     return the result-list index (`mr r3, r29`)
     // =============================================================================================
-    s32 BaseCollisionGenerator::AddSphereListWithSphereListToStream(
+    u16 BaseCollisionGenerator::AddSphereListWithSphereListToStream(
         const SphereList* lpSphereListA, const SphereList* lpSphereListB,
         u16 lu16MaxResults, f32 lfPadding, u32 lu32UserTagA, u16 lu16UserTagB,
         CgsMemory::SimpleDataStreamProducer* lpProducer)
     {
-        const s32 liResultListIndex =
+        const u16 lu16ResultListIndex =
             PrepareNewPrimitiveTestResultsList(lu16MaxResults, lu32UserTagA, lu16UserTagB);
 
         SphereListWithSphereListStreamJobDesc::StreamCommand lCommand;
@@ -249,11 +257,11 @@ namespace CgsCollision
         lCommand.mSphereListB = *lpSphereListB;
         lCommand.mfPadding    = lfPadding;
         lCommand.mpResultList =
-            mapCollisionResultLists[static_cast<u16>(liResultListIndex)];
+            mapCollisionResultLists[lu16ResultListIndex];
 
         lpProducer->AddCommand(&lCommand);
 
-        return liResultListIndex;
+        return lu16ResultListIndex;
     }
 
     // =============================================================================================
@@ -445,3 +453,5 @@ namespace CgsCollision
     }
 }
 }
+
+#undef CGS_ARTIST_COLLIDESTREAMS_FILE

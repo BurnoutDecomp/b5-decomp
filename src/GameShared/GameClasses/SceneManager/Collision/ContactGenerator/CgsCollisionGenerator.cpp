@@ -357,7 +357,7 @@ u16 BaseCollisionGenerator::CollidePrimitiveListAgainstTriangleList(
 //               why this tree types the two Add* siblings (and this one) s32 while the DWARF
 //               spells them uint16_t. Every measured call site drops the value.
 // -------------------------------------------------------------------------------------------------
-s32 BaseCollisionGenerator::AddPrimitiveListWithTriangleListToStream(
+u16 BaseCollisionGenerator::AddPrimitiveListWithTriangleListToStream(
     const PrimitivePairList*             lpSPrimList,
     const TriangleList*                  lpTriangleList,
     u16                                  lu16MaxNumCollisions,
@@ -366,7 +366,7 @@ s32 BaseCollisionGenerator::AddPrimitiveListWithTriangleListToStream(
     u16                                  lu16UserTagB,
     CgsMemory::SimpleDataStreamProducer* lpPrimitiveTriangleStream)
 {
-    const s32 liResultListIndex =
+    const u16 lu16ResultListIndex =
         PrepareNewPrimitiveTestResultsList(lu16MaxNumCollisions, luUserTagA, lu16UserTagB); // 0x82811D6C
 
     PrimitiveListWithTriangleListStreamJobDesc::StreamCommand lCommand;
@@ -374,11 +374,11 @@ s32 BaseCollisionGenerator::AddPrimitiveListWithTriangleListToStream(
     lCommand.mPairList              = *lpSPrimList;                            // +0x00..+0x08
     lCommand.mTriangleList          = *lpTriangleList;                         // +0x0C
     lCommand.mpResultsList =
-        mapCollisionResultLists[static_cast<u16>(liResultListIndex)];          // +0x14, by NAME
+        mapCollisionResultLists[lu16ResultListIndex];          // +0x14, by NAME
 
     lpPrimitiveTriangleStream->AddCommand(&lCommand);                          // 0x82811DB4 + 0x82811DC0
 
-    return liResultListIndex;                                                  // 0x82811DBC
+    return lu16ResultListIndex;                                                  // 0x82811DBC
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -595,11 +595,11 @@ namespace CgsCollision
     {
         CGS_ASSERT(lrLine.IsValid(), "Invalid line\n");   // :1023
 
-        const s32 liResultListIndex = PrepareNewPrimitiveTestResultsList(1, lu32UserTagA, lu16UserTagB);
+        const u16 lu16ResultListIndex = PrepareNewPrimitiveTestResultsList(1, lu32UserTagA, lu16UserTagB);
 
         // 0x82813278..0x82813290: the list's single record, its +0x50 lane seeded to 2.0. The rest
         // of the record is whatever the allocator held until the first strictly-nearer copy.
-        CollisionResultList* lpList = mapCollisionResultLists[static_cast<u16>(liResultListIndex)];
+        CollisionResultList* lpList = mapCollisionResultLists[lu16ResultListIndex];
         CgsGeometric::PolySoupLineNearestResult* lpBest =
             reinterpret_cast<CgsGeometric::PolySoupLineNearestResult*>(lpList->mpResults);
         lpBest->mLineParam.mV.x = KF_LINE_PARAM_NO_HIT;
@@ -710,7 +710,7 @@ namespace CgsCollision
         // 0x82813930..0x82813960: mu16NumResults = (1.0 >= best t). The one write of the count.
         lpList->mu16NumResults = (1.0f >= lpBest->mLineParam.mV.x) ? 1 : 0;
 
-        return static_cast<u16>(liResultListIndex);
+        return lu16ResultListIndex;
     }
 
     // =============================================================================================
@@ -735,9 +735,9 @@ namespace CgsCollision
     {
         CGS_ASSERT(lrLine.IsValid(), "Invalid line\n");
 
-        const s32 liResultListIndex = PrepareNewPrimitiveTestResultsList(1, lu32UserTagA, lu16UserTagB);
+        const u16 lu16ResultListIndex = PrepareNewPrimitiveTestResultsList(1, lu32UserTagA, lu16UserTagB);
 
-        CollisionResultList* lpList = mapCollisionResultLists[static_cast<u16>(liResultListIndex)];
+        CollisionResultList* lpList = mapCollisionResultLists[lu16ResultListIndex];
         CgsGeometric::PolySoupLineNearestResult* lpRecord =
             reinterpret_cast<CgsGeometric::PolySoupLineNearestResult*>(lpList->mpResults);
         lpRecord->mLineParam.mV.x = KF_LINE_PARAM_NO_HIT;
@@ -780,7 +780,7 @@ namespace CgsCollision
                 if (CgsGeometric::TestLinePolygonSoupDoubleSided(*lrLeaf.mpPolygonSoup, lrStart, lrEnd).GetBool())
                 {
                     lpList->SetNumResults(1);
-                    return static_cast<u16>(liResultListIndex);
+                    return lu16ResultListIndex;
                 }
             }
         }
@@ -804,13 +804,13 @@ namespace CgsCollision
                 if (CgsGeometric::TestLinePolygonSoupDoubleSided(*lrLeaf.mpPolygonSoup, lrStart, lrEnd).GetBool())
                 {
                     lpList->SetNumResults(1);
-                    return static_cast<u16>(liResultListIndex);
+                    return lu16ResultListIndex;
                 }
             }
         }
 
         lpList->SetNumResults(0);
-        return static_cast<u16>(liResultListIndex);
+        return lu16ResultListIndex;
     }
 
     // =============================================================================================
@@ -867,9 +867,9 @@ namespace CgsCollision
     {
         CGS_ASSERT_STREAM_AT(lrLine.IsValid(), "Invalid line\n", CGS_ARTIST_CGSCOLLISIONGENERATOR_FILE, 880);   // :880
 
-        const s32 liResultListIndex =
+        const u16 lu16ResultListIndex =
             PrepareNewPrimitiveTestResultsList(lu16MaxNumResults, lu32UserTagA, lu16UserTagB);
-        CollisionResultList* lpList = mapCollisionResultLists[static_cast<u16>(liResultListIndex)];
+        CollisionResultList* lpList = mapCollisionResultLists[lu16ResultListIndex];
 
         const Vector3& lrStart = lrLine.mStart.GetVector3();
         const Vector3& lrEnd   = lrLine.mEnd.GetVector3();
@@ -957,7 +957,7 @@ namespace CgsCollision
         lpList->mu16NumResults = static_cast<u16>(liNumFound);
 
 
-        return static_cast<u16>(liResultListIndex);
+        return lu16ResultListIndex;
     }
 
     // =============================================================================================

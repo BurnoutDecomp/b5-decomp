@@ -347,12 +347,12 @@ namespace CgsCollision
         // No DWARF twins (X360-only exports); signatures are register-truth from the two bodies
         // plus their one caller.
         // ==========================================================================================
-        s32 AddSphereListWithTriangleListToStream(const SphereList* lpSphereList,
+        u16 AddSphereListWithTriangleListToStream(const SphereList* lpSphereList,
                                                   const TriangleList* lpTriangleList,
                                                   u16 lu16MaxResults, f32 lfPadding,
                                                   u32 lu32UserTagA, u16 lu16UserTagB,
                                                   CgsMemory::SimpleDataStreamProducer* lpProducer);      // @0x82811340
-        s32 AddSweptSphereListWithTriangleListToStream(const SweptSphereList* lpSweptSphereList,
+        u16 AddSweptSphereListWithTriangleListToStream(const SweptSphereList* lpSweptSphereList,
                                                        const TriangleList* lpTriangleList,
                                                        u16 lu16MaxResults, f32 lfPadding,
                                                        u32 lu32UserTagA, u16 lu16UserTagB,
@@ -380,7 +380,7 @@ namespace CgsCollision
         // argument order the two siblings already carry. Its ONE caller passes userTagB == 0
         // (`li r9, 0` @0x8261BCF8) where the world path passes 1.
         // ==========================================================================================
-        s32 AddSphereListWithSphereListToStream(const SphereList* lpSphereListA,
+        u16 AddSphereListWithSphereListToStream(const SphereList* lpSphereListA,
                                                 const SphereList* lpSphereListB,
                                                 u16 lu16MaxResults, f32 lfPadding,
                                                 u32 lu32UserTagA, u16 lu16UserTagB,
@@ -475,7 +475,7 @@ namespace CgsCollision
         // untruncated (`mr r3, r28`, no clrlwi) exactly like the two committed Add* siblings above,
         // which this tree deliberately types s32 for the same register-truth reason. Kept s32 for
         // family consistency; the DWARF's spelling is recorded here so a later join finds either.
-        s32 AddPrimitiveListWithTriangleListToStream(const PrimitivePairList* lpSPrimList,
+        u16 AddPrimitiveListWithTriangleListToStream(const PrimitivePairList* lpSPrimList,
                                                      const TriangleList* lpTriangleList,
                                                      u16 lu16MaxNumCollisions,
                                                      bool lbUseOptimisedBoxTests,
