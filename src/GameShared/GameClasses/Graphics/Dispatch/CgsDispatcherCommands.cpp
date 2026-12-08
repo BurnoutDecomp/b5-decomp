@@ -46,7 +46,6 @@
 namespace CgsGraphics
 {
 #define CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcherCommands.cpp"
-#define CGS_ARTIST_FILE_CGSDISPATCHER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcher.cpp"
 // DecFIGS CgsDispatcherCommands.cpp:1223-1250, ARTIST 0x827EE478.
 bool FrustumTest(const rw::math::vpu::Matrix44& lBoxToClipSpace);
 
@@ -774,59 +773,18 @@ void DrawRenderable::Interpret(DispatchCommand* command, DispatchFrame* meshFram
     }
 }
 
-// =============================================================================
-// CgsGraphics::DispatchList::DispatchAllObjectToMesh  @ 0x827FD7D0
-// Walk the (unsorted) key-block chain and expand every DRAWRENDERABLE object
-// command into per-mesh commands in lpMeshOnlyFrame via DrawRenderable::Interpret.
-// =============================================================================
-DispatchCommand* DispatchList::DispatchAllObjectToMesh(DispatchPacketInterpreter* /*lpInterpreter*/,
-                                                       DispatchFrame* lpMeshOnlyFrame,
-                                                       DispatchObjectContext* lpContext,
-                                                       s32 liFirst, s32 liCount)
+// ARTIST inlines the interpreter at 0x827FD8D8-0x827FD930.
+// DecFIGS CgsDispatcherCommands.cpp:2802 supplies its home and signature.
+void DispatchPacketInterpreter::InterpretObjectToMesh(DispatchPacket* pPacket,
+                                                       DispatchFrame* lpDispatchFrame,
+                                                       void* lpContext) const
 {
-    s32 liEnd = static_cast<s32>(muCount);
-    if (liCount >= 0)
-    {
-        liEnd = liFirst + liCount;
-        if (liEnd >= static_cast<s32>(muCount))
-            liEnd = static_cast<s32>(muCount);
-    }
-
-    DispatchCommand* lpLast = 0;
-    if (liFirst < liEnd)
-    {
-        CGS_ASSERT_AT(mpBlockListHead != 0, "mpBlockListHead != NULL", CGS_ARTIST_FILE_CGSDISPATCHER_CPP, 563);
-
-        s32 liBlockBase = 0;
-        for (SortKeyBlock* lpBlock = mpBlockListHead; lpBlock != 0; lpBlock = lpBlock->mpNextBlock)
-        {
-            const s32 liRemaining = liEnd - liBlockBase;
-            if (liRemaining <= 0)
-                break;
-
-            s32 liFrom = liFirst - liBlockBase;
-            if (liFrom < static_cast<s32>(lpBlock->muKeyCount))
-            {
-                if (liFrom < 0) liFrom = 0;
-                s32 liTo = liRemaining;
-                if (liTo > static_cast<s32>(lpBlock->muKeyCount))
-                    liTo = static_cast<s32>(lpBlock->muKeyCount);
-
-                for (s32 liKey = liFrom; liKey < liTo; ++liKey)
-                {
-                    u32* lpPacket = PacketFromRecord(m_pBinBase, lpBlock->mpKeyArray[liKey].mu64Whole);
-                    CGS_ASSERT_AT(lpPacket != 0, "pPacket", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2804);
-                    CGS_ASSERT_AT(CommandIdOf(lpPacket[0]) == DispatchCommand::E_DRAWRENDERABLE,
-                               "pCommand->GetCommandID() == DRAWRENDERABLE", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2809);
-                    DrawRenderable::Interpret(reinterpret_cast<DispatchCommand*>(lpPacket),
-                                              lpMeshOnlyFrame, lpContext, 0.0f);
-                    lpLast = reinterpret_cast<DispatchCommand*>(lpPacket);
-                }
-            }
-            liBlockBase += static_cast<s32>(lpBlock->muKeyCount);
-        }
-    }
-    return lpLast;
+    CGS_ASSERT_AT(pPacket, "pPacket", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2804);
+    DispatchCommand* pCommand = pPacket;
+    CGS_ASSERT_AT(pCommand->GetCommandID() == DispatchCommand::E_DRAWRENDERABLE,
+        "pCommand->GetCommandID() == DRAWRENDERABLE", CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2809);
+    // ARTIST 0x827FD870 loads 0.0f from 0x82001CC0.
+    DrawRenderable::Interpret(pCommand, lpDispatchFrame, lpContext, 0.0f);
 }
 
 // =============================================================================
@@ -1118,5 +1076,3 @@ void ObjectToMeshJob::ExecuteImplementation(ObjectToMeshJobInfo* lpData)
     }
     lrOutput.FlushBlockToSharedMemory();
 }
-
-#undef CGS_ARTIST_FILE_CGSDISPATCHER_CPP

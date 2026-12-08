@@ -162,14 +162,11 @@ public:
     }
     void SetDispatchBinMasterStart(DispatchCommand* lpBase) { m_pBinBase = lpBase; }
 
-    // ---- The dispatch walkers (bodied in CgsDispatcherCommands.cpp, matching the
-    // ---- X360 file attribution of their assert strings) ----------------------
     // @ 0x827FD7D0 -- walk the (unsorted) key-block chain and expand every
-    // DRAWRENDERABLE object command into per-mesh commands in lpMeshOnlyFrame.
-    DispatchCommand* DispatchAllObjectToMesh(DispatchPacketInterpreter* lpInterpreter,
-                                             DispatchFrame* lpMeshOnlyFrame,
-                                             DispatchObjectContext* lpContext,
-                                             s32 liFirst, s32 liCount);
+    // DRAWRENDERABLE object command into per-mesh commands in lpDispatchFrame.
+    void DispatchAllObjectToMesh(const DispatchPacketInterpreter* pInterpreter,
+                                 DispatchFrame* lpDispatchFrame, void* lpContext,
+                                 s32 liStartIndex, s32 liNumToDispatch);
     // @ 0x827F2718 -- walk the sorted records and issue the GPU draws for every
     // DRAWRENDERABLEMESH command. Returns the next record index (-1 when done) so
     // the occlusion-query variant can resume in 64-command bursts.

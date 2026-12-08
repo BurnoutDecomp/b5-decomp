@@ -7,6 +7,9 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include <xtl.h>      // native _InterlockedIncrement declaration
 
+#include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcherCommands.h"
+#include "rw/core/stdc/util.h"
+
 // =============================================================================
 // CgsDispatcher.cpp
 //
@@ -426,3 +429,48 @@ void DispatchBin::HandleMemoryOverflow(u32 luRequestedQuadWords)
 
 #undef CGS_ARTIST_CGSDISPATCHER_FILE
 #undef CGS_ARTIST_CGSDISPATCHER_CPP
+
+// ARTIST 0x827FD7D0 and DecFIGS CgsDispatcher.cpp:544-596.
+void CgsGraphics::DispatchList::DispatchAllObjectToMesh(const DispatchPacketInterpreter* pInterpreter,
+                                                       DispatchFrame* lpDispatchFrame,
+                                                       void* lpContext,
+                                                       s32 liStartIndex, s32 liNumToDispatch)
+{
+    // The full count participates in the signed range check at ARTIST 0x827FD804.
+    s32 liEndIndex = static_cast<s32>(muCount);
+    if (liNumToDispatch >= 0)
+        liEndIndex = rw::core::stdc::Min(liEndIndex, liStartIndex + liNumToDispatch);
+
+    if (liStartIndex < liEndIndex)
+    {
+        CGS_ASSERT_AT(mpBlockListHead != NULL, "mpBlockListHead != NULL",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcher.cpp", 563);
+
+        u32 luCurrentBlockBase = 0;
+        SortKeyBlock* lpCurrentBlock = mpBlockListHead;
+        while (lpCurrentBlock)
+        {
+            s32 liStartIndexInBlock = liStartIndex - luCurrentBlockBase;
+            s32 liEndIndexInBlock = liEndIndex - luCurrentBlockBase;
+            if (liEndIndexInBlock <= 0)
+                break;
+
+            const s32 liKeysInThisBlock = lpCurrentBlock->muKeyCount;
+            if (liStartIndexInBlock < liKeysInThisBlock)
+            {
+                liStartIndexInBlock = rw::core::stdc::Max(liStartIndexInBlock, 0);
+                liEndIndexInBlock = rw::core::stdc::Min(liEndIndexInBlock, liKeysInThisBlock);
+                for (s32 liLocalIndex = liStartIndexInBlock; liLocalIndex < liEndIndexInBlock; ++liLocalIndex)
+                {
+                    SortKey luKey = lpCurrentBlock->mpKeyArray[liLocalIndex];
+                    u64 luOffset = luKey.mu64Whole & SortKey::KU_MASK_OFFSET;
+                    DispatchCommand* lpCommand = m_pBinBase + luOffset;
+                    pInterpreter->InterpretObjectToMesh(lpCommand, lpDispatchFrame, lpContext);
+                }
+            }
+
+            luCurrentBlockBase += lpCurrentBlock->muKeyCount;
+            lpCurrentBlock = lpCurrentBlock->mpNextBlock;
+        }
+    }
+}

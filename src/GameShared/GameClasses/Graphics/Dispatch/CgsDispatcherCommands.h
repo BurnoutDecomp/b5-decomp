@@ -232,8 +232,10 @@ struct DispatchPacketInterpreter
 
     void InterpretMeshZOnly(DispatchPacket* pPacket, void* lpContext) const;
     void InterpretMeshOcclusionQuery(DispatchPacket* pPacket) const;
+    void InterpretObjectToMesh(DispatchPacket* pPacket, DispatchFrame* lpDispatchFrame,
+                               void* lpContext) const;
 
-    // PS3-only methods (Interpret/InterpretObjectToMesh/PrefetchMesh/...) are
+    // PS3-only methods (Interpret/PrefetchMesh/...) are
     // folded inline / absent from the X360 ledger -> not declared (X360 gate).
     // The time/frame slots ARE poked inline by the X360 render loop
     // (BrnRendererModule::Render @0x8240BFA8: *(interp+12) = frame,
