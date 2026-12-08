@@ -16,12 +16,13 @@
 // body (chunked or unchunked) back into the request.
 //
 // The X360 renders the vendor logger (`STUB(level, name, fmt, ...)`) as the
-// already-homed MassiveLog(level, GetName(), fmt, ...) -- the +0x18 second
+// already-homed CLog::Log(level, GetName(), fmt, ...) -- the +0x18 second
 // argument is the CMassiveBaseObject name (mpcName), i.e. GetName(). The heap is
 // reached through the MassiveMalloc / MassiveFree hooks; strings are built with
 // the C runtime sprintf and _snprintf.
 // ===========================================================================
 
+#include "SDKs/Packages/MassiveAd/MassiveAdClient3Objects.h"
 namespace MassiveAdClient3
 {
 
@@ -76,7 +77,7 @@ int CTransactionHTTP::AllocateHTTPDataBuffer(int nSize)
 
     m_i32HTTPDataLength = 0;
     m_i32HTTPDataBufferLength = 0;
-    MassiveLog(1, GetName(), "ALLOCATION Failed, could not allocate HTTP buffer.");
+    CLog::Log(1, GetName(), "ALLOCATION Failed, could not allocate HTTP buffer.");
     return -99;
 }
 
@@ -98,7 +99,7 @@ int CTransactionHTTP::ReallocateHTTPDataBuff(int nNewSize)
             return 0;
         }
 
-        MassiveLog(1, GetName(), "ALLOCATION Failed, could not reallocate HTTP buffer.");
+        CLog::Log(1, GetName(), "ALLOCATION Failed, could not reallocate HTTP buffer.");
         return -99;
     }
 
@@ -113,7 +114,7 @@ int CTransactionHTTP::SetRequest(CRequestObject* pRequest)
     if (!pRequest)
     {
         m_pRequest = 0;
-        MassiveLog(1, GetName(), "Can not set null request");
+        CLog::Log(1, GetName(), "Can not set null request");
         return -900;
     }
 
@@ -138,14 +139,14 @@ int CTransactionHTTP::ParseHeaders()
 {
     if (!m_bHeadersComplete || !m_pHTTPData)
     {
-        MassiveLog(1, GetName(), "Can't parse headers if they haven't been fully captured");
+        CLog::Log(1, GetName(), "Can't parse headers if they haven't been fully captured");
         return 0;
     }
 
     char* lpStatusLine = strtok(m_pHTTPData, "\r\n");
     if (!lpStatusLine)
     {
-        MassiveLog(2, GetName(), "Can not read response header");
+        CLog::Log(2, GetName(), "Can not read response header");
         return 0;
     }
 
@@ -157,17 +158,17 @@ int CTransactionHTTP::ParseHeaders()
 
     if (lnResponseCode == 200)
     {
-        MassiveLog(5, GetName(), "HTTP %d %s", 200, lacResponseString);
+        CLog::Log(5, GetName(), "HTTP %d %s", 200, lacResponseString);
         m_bTransactionComplete = 1;
         for (char* lpHeader = strtok(0, "\r\n"); lpHeader; lpHeader = strtok(0, "\r\n"))
         {
-            MassiveLog(5, GetName(), "HTTP HEADER %s", lpHeader);
+            CLog::Log(5, GetName(), "HTTP HEADER %s", lpHeader);
             if (strstr(lpHeader, "Content-Length:"))
                 sscanf(lpHeader, "%*s %d", &m_i32HTTPExpectedContentLength);
             if (strstr(lpHeader, "Transfer-Encoding: chunked"))
             {
                 m_bIsChunked = 1;
-                MassiveLog(4, GetName(), "Response is chunked.", lpHeader);
+                CLog::Log(4, GetName(), "Response is chunked.", lpHeader);
             }
         }
         return 1;
@@ -177,23 +178,23 @@ int CTransactionHTTP::ParseHeaders()
     // entered from the other's failure.
     if (lnResponseCode >= 400 && lnResponseCode < 500)
     {
-        MassiveLog(2, GetName(), "Client Error HTTP %d %s", lnResponseCode, lacResponseString);
+        CLog::Log(2, GetName(), "Client Error HTTP %d %s", lnResponseCode, lacResponseString);
         m_bTransactionComplete = 1;
         for (char* lpHeader = strtok(0, "\r\n"); lpHeader; lpHeader = strtok(0, "\r\n"))
-            MassiveLog(2, GetName(), lpHeader);
+            CLog::Log(2, GetName(), lpHeader);
         return 0;
     }
 
     if (lnResponseCode >= 500 && lnResponseCode < 600)
     {
-        MassiveLog(2, GetName(), "Server Error HTTP %d %s", lnResponseCode, lacResponseString);
+        CLog::Log(2, GetName(), "Server Error HTTP %d %s", lnResponseCode, lacResponseString);
         m_bTransactionComplete = 1;
         for (char* lpHeader = strtok(0, "\r\n"); lpHeader; lpHeader = strtok(0, "\r\n"))
-            MassiveLog(2, GetName(), lpHeader);
+            CLog::Log(2, GetName(), lpHeader);
         return 0;
     }
 
-    MassiveLog(5, GetName(), "Unknown HTTP Status %d %s", lnResponseCode, lacResponseString);
+    CLog::Log(5, GetName(), "Unknown HTTP Status %d %s", lnResponseCode, lacResponseString);
     m_bTransactionComplete = 1;
     return 0;
 }
@@ -220,7 +221,7 @@ int CTransactionHTTP::ForwardChunkedToRequest(char* pData, int nLength)
                 // Start of a new chunk: read its hex length line.
                 if (sscanf(lpData + lnOffset, "%x\r\n", &m_i32HTTPExpectedChunkLength) == -1)
                 {
-                    MassiveLog(1, GetName(), "Could not get chunk length.");
+                    CLog::Log(1, GetName(), "Could not get chunk length.");
                     break;
                 }
 
@@ -231,7 +232,7 @@ int CTransactionHTTP::ForwardChunkedToRequest(char* pData, int nLength)
                     ++lnOffset;
                 if (++lnOffset > nLength)
                 {
-                    MassiveLog(1, GetName(), "Buffer overrun while processing chunked data");
+                    CLog::Log(1, GetName(), "Buffer overrun while processing chunked data");
                     break;
                 }
 
@@ -266,7 +267,7 @@ int CTransactionHTTP::ForwardChunkedToRequest(char* pData, int nLength)
                     lnOffset += 2;
                     if (lnOffset > nLength)
                     {
-                        MassiveLog(1, GetName(), "Buffer overrun while processing chunked data");
+                        CLog::Log(1, GetName(), "Buffer overrun while processing chunked data");
                         break;
                     }
                 }
@@ -395,13 +396,13 @@ int CTransactionHTTP::ProcessRequest()
     CRequestObject* lpRequest = m_pRequest;
     if (!lpRequest)
     {
-        MassiveLog(1, GetName(), "Can not process null request.");
+        CLog::Log(1, GetName(), "Can not process null request.");
         return -900;
     }
 
     if (!lpRequest->IsHTTPWrapped())
     {
-        MassiveLog(5, GetName(), "Processing Request(Wrapping with HTTP Headers)...");
+        CLog::Log(5, GetName(), "Processing Request(Wrapping with HTTP Headers)...");
 
         int lnContentLength = lpRequest->GetDataLength();
 
@@ -433,29 +434,29 @@ int CTransactionHTTP::ProcessRequest()
                       lacHost, lnContentLength,
                       "Adclient Massive Inc./", "3.3.0.22") < 0)
         {
-            MassiveLog(1, GetName(), "HTTP Header Buffer too small");
+            CLog::Log(1, GetName(), "HTTP Header Buffer too small");
         }
 
         m_pRequest->PrependToRequestBuffer(lacHeaders, strlen(lacHeaders));
-        MassiveLog(5, GetName(), "HTTP Request Headers:%s", lacHeaders);
+        CLog::Log(5, GetName(), "HTTP Request Headers:%s", lacHeaders);
 
         const char* lpcURL = m_pRequest->GetRequestURL();
         m_pRequest->PrependToRequestBuffer(lpcURL, strlen(lpcURL));
-        MassiveLog(4, GetName(), "HTTP Request URL:%s", lpcURL);
+        CLog::Log(4, GetName(), "HTTP Request URL:%s", lpcURL);
 
         if (m_pRequest->GetServerType() == 84)  // 'T' -> GET
         {
             m_pRequest->PrependToRequestBuffer("GET ", 4);
-            MassiveLog(5, GetName(), "HTTP Method: GET");
+            CLog::Log(5, GetName(), "HTTP Method: GET");
         }
         else
         {
             m_pRequest->PrependToRequestBuffer("POST ", 5);
-            MassiveLog(5, GetName(), "HTTP Method: POST");
+            CLog::Log(5, GetName(), "HTTP Method: POST");
         }
 
         m_pRequest->SetHTTPWrapped(1);
-        MassiveLog(5, GetName(), "Done Processing Request(Wrapping with HTTP Headers)");
+        CLog::Log(5, GetName(), "Done Processing Request(Wrapping with HTTP Headers)");
     }
 
     return 0;
@@ -473,14 +474,14 @@ int CTransactionHTTP::ProcessResponse(char* pData, int nLength)
     CRequestObject* lpRequest = m_pRequest;
     if (!lpRequest)
     {
-        MassiveLog(1, GetName(), "Can not process response for null request object.");
+        CLog::Log(1, GetName(), "Can not process response for null request object.");
         Reset();
         return 1;
     }
 
     if (lpRequest->GetStatus() != 0x300)
     {
-        MassiveLog(1, GetName(), "Trying to process response, but request is not in the proper state.");
+        CLog::Log(1, GetName(), "Trying to process response, but request is not in the proper state.");
         Reset();
         return 1;
     }
@@ -496,7 +497,7 @@ int CTransactionHTTP::ProcessResponse(char* pData, int nLength)
         }
         else
         {
-            MassiveLog(1, GetName(),
+            CLog::Log(1, GetName(),
                        "Expected Content Length(%d) does not match Actual Content Length(%d)",
                        lnExpected, lnActual);
             m_pRequest->Error(6);

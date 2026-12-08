@@ -92,15 +92,15 @@ char* CRequestLocateService::GetRequestURL()
 int CRequestLocateService::WriteLocateServiceRequest(const char* pcSkuName,
                                                      const char* pcSkuVersion)
 {
-    MassiveLog(5, GetName(), "Writing Request...");
+    CLog::Log(5, GetName(), "Writing Request...");
 
     WriteU8(61, 0);                  // li r4, 0x3D
     WriteString(pcSkuName, 0);
-    MassiveLog(5, GetName(), "Writing SKU Name: %s", pcSkuName);
+    CLog::Log(5, GetName(), "Writing SKU Name: %s", pcSkuName);
 
     WriteU8(62, 0);                  // li r4, 0x3E
     WriteString(pcSkuVersion, 0);
-    MassiveLog(5, GetName(), "Writing SKU Version: %s", pcSkuVersion);
+    CLog::Log(5, GetName(), "Writing SKU Version: %s", pcSkuVersion);
 
     char* pcHardwareAddress = 0;
     CMassiveSystem::Instance()->GetHardwareAddress(&pcHardwareAddress);
@@ -111,12 +111,12 @@ int CRequestLocateService::WriteLocateServiceRequest(const char* pcSkuName,
         char* pcHash = CalculateMD5Hash(pcHardwareAddress, lnLength);
         WriteU8(29, 0);              // li r4, 0x1D
         WriteString(pcHash, 0);
-        MassiveLog(5, GetName(), "Writing Hashed Hardware ID: %s", pcHash);
+        CLog::Log(5, GetName(), "Writing Hashed Hardware ID: %s", pcHash);
         MassiveFree(pcHardwareAddress);   // off_82F91C18
     }
     else
     {
-        MassiveLog(2, GetName(), "Could not get Hardware ID from system.");
+        CLog::Log(2, GetName(), "Could not get Hardware ID from system.");
     }
 
     return FinishBaseBlock(201, 0, 0);   // li r4, 0xC9 ; li r5, 0 ; li r6, 0
@@ -141,7 +141,7 @@ int CRequestLocateService::CreateRequest(CRequestBuilder* pBuilder, const char* 
 
     WriteLocateServiceRequest(pcSkuName, pcSkuVersion);
     SetStatus(2);                    // li r4, 2
-    MassiveLog(5, GetName(), "Created request successfully.");
+    CLog::Log(5, GetName(), "Created request successfully.");
     return 0;
 }
 
@@ -160,22 +160,22 @@ int CRequestLocateService::Parse()
     int lnServerTimeCount = 0;      // v38 -- the required server-time field counter
 
     mnPosition = 0;                 // stw 0, 0x20(this) -- rewind the read cursor
-    MassiveLog(5, GetName(), "Reading Response...");
+    CLog::Log(5, GetName(), "Reading Response...");
 
     if (!ReadRemoveVerifyProtocolVersion())
         return 0;
 
     unsigned char lbBlockId = (unsigned char)ReadU8();
-    MassiveLog(5, GetName(), "Block ID: %d", lbBlockId);
+    CLog::Log(5, GetName(), "Block ID: %d", lbBlockId);
     if (lbBlockId != 202)           // 0xCA
     {
-        MassiveLog(2, GetName(),
+        CLog::Log(2, GetName(),
                    "Block ID of %d is not correct. Assuming its an error block.", lbBlockId);
         return 0;
     }
 
     unsigned int lnBlockLength = ReadU32();
-    MassiveLog(5, GetName(), "Block Length: %d", lnBlockLength);
+    CLog::Log(5, GetName(), "Block Length: %d", lnBlockLength);
 
     int lnStartPosition = mnPosition;   // v39 -- snapshot before the field loop
     if (lnBlockLength)
@@ -190,7 +190,7 @@ int CRequestLocateService::Parse()
                 char* pcAddress = ReadString();
                 if (!pcAddress)
                 {
-                    MassiveLog(2, GetName(),
+                    CLog::Log(2, GetName(),
                                "ALLOCATION Failed, could not allocate memory for Zone Server String");
                     return 0;
                 }
@@ -200,14 +200,14 @@ int CRequestLocateService::Parse()
                     lpPair = ::new (lpMem) CAddressIndexPair(pcAddress, 3);
                 if (!lpPair)
                 {
-                    MassiveLog(2, GetName(),
+                    CLog::Log(2, GetName(),
                                "ALLOCATION Failed, could not allocate memory for CAddressIndexPair for Zone Server");
                     return 0;
                 }
                 void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode));
                 CMassiveListNode* lpNode = lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpPair) : 0;
                 mAddressPairs.Append(lpNode);
-                MassiveLog(5, GetName(), "Reading Zone Server:%s", lpPair->GetAddress());
+                CLog::Log(5, GetName(), "Reading Zone Server:%s", lpPair->GetAddress());
                 MassiveFree(pcAddress);   // LABEL_42 -- off_82F91C18
                 break;
             }
@@ -219,7 +219,7 @@ int CRequestLocateService::Parse()
                 {
                     // The X360 shares the "Zone Server String" rodata here (both
                     // paths branch to the same message); reproduced verbatim.
-                    MassiveLog(2, GetName(),
+                    CLog::Log(2, GetName(),
                                "ALLOCATION Failed, could not allocate memory for Zone Server String");
                     return 0;
                 }
@@ -229,14 +229,14 @@ int CRequestLocateService::Parse()
                     lpPair = ::new (lpMem) CAddressIndexPair(pcAddress, 5);
                 if (!lpPair)
                 {
-                    MassiveLog(2, GetName(),
+                    CLog::Log(2, GetName(),
                                "ALLOCATION Failed, could not allocate memory for CAddressIndexPair for Impression Server");
                     return 0;
                 }
                 void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode));
                 CMassiveListNode* lpNode = lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpPair) : 0;
                 mAddressPairs.Append(lpNode);
-                MassiveLog(5, GetName(), "Reading Impression Server:%s", lpPair->GetAddress());
+                CLog::Log(5, GetName(), "Reading Impression Server:%s", lpPair->GetAddress());
                 MassiveFree(pcAddress);   // LABEL_42
                 break;
             }
@@ -246,7 +246,7 @@ int CRequestLocateService::Parse()
                 char* pcAddress = ReadString();
                 if (!pcAddress)
                 {
-                    MassiveLog(2, GetName(),
+                    CLog::Log(2, GetName(),
                                "ALLOCATION Failed, could not allocate memory for Media Server String");
                     return 0;
                 }
@@ -256,14 +256,14 @@ int CRequestLocateService::Parse()
                     lpPair = ::new (lpMem) CAddressIndexPair(pcAddress, 4);
                 if (!lpPair)
                 {
-                    MassiveLog(2, GetName(),
+                    CLog::Log(2, GetName(),
                                "ALLOCATION Failed, could not allocate memory for CAddressIndexPair for Media Server");
                     return 0;
                 }
                 void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode));
                 CMassiveListNode* lpNode = lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpPair) : 0;
                 mAddressPairs.Append(lpNode);
-                MassiveLog(5, GetName(), "Reading Media Server:%s", lpPair->GetAddress());
+                CLog::Log(5, GetName(), "Reading Media Server:%s", lpPair->GetAddress());
                 MassiveFree(pcAddress);   // LABEL_42
                 break;
             }
@@ -279,14 +279,14 @@ int CRequestLocateService::Parse()
                 }
                 if (!lpPair)
                 {
-                    MassiveLog(2, GetName(),
+                    CLog::Log(2, GetName(),
                                "ALLOCATION Failed, could not allocate memory for CPortIndexPair for Zone Port");
                     return 0;
                 }
                 void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode));
                 CMassiveListNode* lpNode = lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpPair) : 0;
                 mPortPairs.Append(lpNode);
-                MassiveLog(5, GetName(), "Reading Zone Server Port:%u", lpPair->GetPort());
+                CLog::Log(5, GetName(), "Reading Zone Server Port:%u", lpPair->GetPort());
                 break;
             }
 
@@ -301,14 +301,14 @@ int CRequestLocateService::Parse()
                 }
                 if (!lpPair)
                 {
-                    MassiveLog(2, GetName(),
+                    CLog::Log(2, GetName(),
                                "ALLOCATION Failed, could not allocate memory for CPortIndexPair for Media Port");
                     return 0;
                 }
                 void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode));
                 CMassiveListNode* lpNode = lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpPair) : 0;
                 mPortPairs.Append(lpNode);
-                MassiveLog(5, GetName(), "Reading Media Server Port:%u", lpPair->GetPort());
+                CLog::Log(5, GetName(), "Reading Media Server Port:%u", lpPair->GetPort());
                 break;
             }
 
@@ -323,14 +323,14 @@ int CRequestLocateService::Parse()
                 }
                 if (!lpPair)
                 {
-                    MassiveLog(2, GetName(),
+                    CLog::Log(2, GetName(),
                                "ALLOCATION Failed, could not allocate memory for CPortIndexPair for Impression Port");
                     return 0;
                 }
                 void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode));
                 CMassiveListNode* lpNode = lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpPair) : 0;
                 mPortPairs.Append(lpNode);
-                MassiveLog(5, GetName(), "Reading Impression Server Port:%u", lpPair->GetPort());
+                CLog::Log(5, GetName(), "Reading Impression Server Port:%u", lpPair->GetPort());
                 break;
             }
 
@@ -339,7 +339,7 @@ int CRequestLocateService::Parse()
                 unsigned char lbValue = (unsigned char)ReadU8();
                 mbHasAutoReportingTime = 1;         // stw 1, 0x7C
                 mbAutoReportingTime = lbValue;      // stb, 0x7A
-                MassiveLog(5, GetName(), "Reading Auto Reporting Time:%u", lbValue);
+                CLog::Log(5, GetName(), "Reading Auto Reporting Time:%u", lbValue);
                 break;
             }
 
@@ -348,7 +348,7 @@ int CRequestLocateService::Parse()
                 unsigned char lbValue = (unsigned char)ReadU8();
                 mbHasHeartbeatPeriod = 1;           // stw 1, 0x84
                 mbHeartbeatPeriod = lbValue;        // stb, 0x80
-                MassiveLog(5, GetName(), "Reading Heartbeat Period:%u", lbValue);
+                CLog::Log(5, GetName(), "Reading Heartbeat Period:%u", lbValue);
                 break;
             }
 
@@ -356,7 +356,7 @@ int CRequestLocateService::Parse()
             {
                 unsigned short lnOptions = (unsigned short)ReadU16();
                 mnServerConfigOptions = lnOptions;  // sth, 0x78
-                MassiveLog(5, GetName(), "Reading Server Configurable Options:%u", lnOptions);
+                CLog::Log(5, GetName(), "Reading Server Configurable Options:%u", lnOptions);
                 break;
             }
 
@@ -364,7 +364,7 @@ int CRequestLocateService::Parse()
             {
                 unsigned long long lnServerTime = ReadU64();
                 mnServerTime = lnServerTime;        // std, 0x70
-                MassiveLog(5, GetName(), "Reading Server Time:%lu", lnServerTime);
+                CLog::Log(5, GetName(), "Reading Server Time:%lu", lnServerTime);
                 ++lnServerTimeCount;
                 break;
             }
@@ -380,12 +380,12 @@ int CRequestLocateService::Parse()
 
     if (lnServerTimeCount != 1)
     {
-        MassiveLog(2, GetName(), "Response does not contain all of the required fields.");
+        CLog::Log(2, GetName(), "Response does not contain all of the required fields.");
         return 0;
     }
 
-    MassiveLog(5, GetName(), "Response contains all of the required fields.");
-    MassiveLog(5, GetName(), "Response successfully read and parsed.");
+    CLog::Log(5, GetName(), "Response contains all of the required fields.");
+    CLog::Log(5, GetName(), "Response successfully read and parsed.");
     return 1;
 }
 

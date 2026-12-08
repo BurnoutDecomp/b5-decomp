@@ -101,7 +101,7 @@ CMassiveClientCore::CMassiveClientCore(const SMassiveClientInit* pInit)
     mpcSkuVersion = pInit->mpcSkuVersion;
     mnImpressionFlushInterval = pInit->mnImpressionFlushInterval;
     if (pInit->mnImpressionFlushInterval == 0)
-        MassiveLog(4, GetName(), "Automatic Impression Flush Disabled");
+        CLog::Log(4, GetName(), "Automatic Impression Flush Disabled");
 
     CRequestObject::SetThirdPartyID(pInit->mpcThirdPartyID);
     CRequestObject::SetThirdPartyService(pInit->mpcThirdPartyService);
@@ -141,17 +141,17 @@ CMassiveClientCore* CMassiveClientCore::Initialize(const SMassiveClientInit* pIn
 
     if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::Initialize"))
     {
-        MassiveLog(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::Initialize");
+        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::Initialize");
         return spInstance;
     }
 
     if (!spInstance)
     {
-        MassiveLog(2, "CMassiveClientCore", "ALLOCATION Failed for CMassiveClientCore");
+        CLog::Log(2, "CMassiveClientCore", "ALLOCATION Failed for CMassiveClientCore");
     }
     else if (spInstance->GetValid() == 0)
     {
-        MassiveLog(2, spInstance->GetName(), "CMassiveClientCore Failed Initialization");
+        CLog::Log(2, spInstance->GetName(), "CMassiveClientCore Failed Initialization");
     }
     else
     {
@@ -187,7 +187,7 @@ CMassiveClientCore* CMassiveClientCore::Initialize(const SMassiveClientInit* pIn
         if (lpcFailure)
         {
             CMassiveClientCore* lpCore = spInstance;
-            MassiveLog(2, lpCore->GetName(), lpcFailure);
+            CLog::Log(2, lpCore->GetName(), lpcFailure);
             lpCore->SetValid(0);
         }
     }
@@ -258,7 +258,7 @@ int CMassiveClientCore::Shutdown(int bWait, unsigned int nTimeoutMs)
 
     if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::Shutdown"))
     {
-        MassiveLog(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::Shutdown");
+        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::Shutdown");
         return 0;
     }
 
@@ -271,7 +271,7 @@ int CMassiveClientCore::Shutdown(int bWait, unsigned int nTimeoutMs)
 
     CNetworkManager::KillAndWaitForDNS(30);
     const int lbServerShutdown = spInstance->mInternalFlags.mnFlags & 1;
-    MassiveLog(4, spInstance->GetName(), "Shutdown AdClient Library Begin.  Wait: %d Timeout: %d",
+    CLog::Log(4, spInstance->GetName(), "Shutdown AdClient Library Begin.  Wait: %d Timeout: %d",
                bWait, nTimeoutMs);
     spInstance->SetValid(4);
 
@@ -306,7 +306,7 @@ int CMassiveClientCore::Shutdown(int bWait, unsigned int nTimeoutMs)
         if (!spShutdownThread)
         {
             CMassiveClientCore* lpCore = spInstance;
-            MassiveLog(2, lpCore->GetName(), "ALLOCATION Failed for CMassiveThread Shutdown");
+            CLog::Log(2, lpCore->GetName(), "ALLOCATION Failed for CMassiveThread Shutdown");
             lpCore->SetLastError(-99, "");
             spInstance->mCriticalSection.Exit("CMassiveClientCore::Shutdown");
             return 0;
@@ -328,7 +328,7 @@ int CMassiveClientCore::Tick(int bForce)
 
     if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::Tick"))
     {
-        MassiveLog(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::Tick");
+        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::Tick");
         return 0;
     }
 
@@ -355,12 +355,12 @@ int CMassiveClientCore::Tick(int bForce)
     if (luElapsed > 1000)
     {
         spInstance->mInternalFlags.SetFlag(0x400);
-        MassiveLog(3, spInstance->GetName(), "MAX Time between Ticks");
+        CLog::Log(3, spInstance->GetName(), "MAX Time between Ticks");
     }
 
     if (!bForce && luElapsed <= 1)
     {
-        MassiveLog(3, spInstance->GetName(), "Minimum Time between Ticks not reached: %d", luElapsed);
+        CLog::Log(3, spInstance->GetName(), "Minimum Time between Ticks not reached: %d", luElapsed);
         spInstance->mCriticalSection.Exit("CMassiveClientCore::Tick");
         return 0;
     }
@@ -400,7 +400,7 @@ int CMassiveClientCore::Tick(int bForce)
             const int lbFlushed = FlushImpressions();
             CMassiveClientCore* lpCore = spInstance;
             if (!lbFlushed)
-                MassiveLog(7, lpCore->GetName(), "Flush Impressions Failed");
+                CLog::Log(7, lpCore->GetName(), "Flush Impressions Failed");
             spInstance->mnTimeLastFlush = lpCore->mTime.GetTime();
         }
     }
@@ -428,7 +428,7 @@ unsigned long CMassiveClientCore::HandleState()
             {
                 _snprintf(lacMessage, sizeof(lacMessage), "Failed to Locate Service: %d", lnResult);
                 SetLastError(lnResult, "");
-                MassiveLog(2, GetName(), lacMessage);
+                CLog::Log(2, GetName(), lacMessage);
                 SetValid(0);
             }
             break;
@@ -444,7 +444,7 @@ unsigned long CMassiveClientCore::HandleState()
             {
                 _snprintf(lacMessage, sizeof(lacMessage), "Open Session Failed: %d", lnResult);
                 SetLastError(lnResult, "");
-                MassiveLog(2, GetName(), lacMessage);
+                CLog::Log(2, GetName(), lacMessage);
                 SetValid(0);
             }
             break;
@@ -549,7 +549,7 @@ int CMassiveClientCore::EnterZone(const char* pcZoneName)
 
     if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::EnterZone"))
     {
-        MassiveLog(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::EnterZone");
+        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::EnterZone");
         return 0;
     }
 
@@ -597,7 +597,7 @@ int CMassiveClientCore::ExitZone(const char* pcZoneName)
 
     if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::ExitZone"))
     {
-        MassiveLog(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::ExitZone");
+        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::ExitZone");
         return 0;
     }
 
@@ -622,7 +622,7 @@ int CMassiveClientCore::ExitZone(const char* pcZoneName)
     {
         CMassiveClientCore* lpCore = spInstance;
         if (lpZone)
-            MassiveLog(2, lpCore->GetName(), "Exit Zone Failed, Zone is in an Error State");
+            CLog::Log(2, lpCore->GetName(), "Exit Zone Failed, Zone is in an Error State");
         lpCore->SetLastError(-297, "");
     }
 
@@ -637,14 +637,14 @@ int CMassiveClientCore::FlushImpressions()
 
     if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::FlushImpressions"))
     {
-        MassiveLog(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::FlushImpressions");
+        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::FlushImpressions");
         return 0;
     }
 
     CMassiveClientCore* lpCore = spInstance;
     if (lpCore->mInternalFlags.mnFlags & 4)
     {
-        MassiveLog(4, lpCore->GetName(), "Server Configuration: Impressions Disabled");
+        CLog::Log(4, lpCore->GetName(), "Server Configuration: Impressions Disabled");
         lpCore->mCriticalSection.Exit("CMassiveClientCore::FlushImpressions");
         return 0;
     }
@@ -652,14 +652,14 @@ int CMassiveClientCore::FlushImpressions()
     const int lnState = lpCore->GetValid();
     if (lnState != 2 && lnState != 4)
     {
-        MassiveLog(3, lpCore->GetName(), "Failed Impression Flush: Invalid Client State: %d", lnState);
+        CLog::Log(3, lpCore->GetName(), "Failed Impression Flush: Invalid Client State: %d", lnState);
         spInstance->mCriticalSection.Exit("CMassiveClientCore::FlushImpressions");
         return 0;
     }
 
     if (!lpCore->GetCurrentZone())
     {
-        MassiveLog(2, lpCore->GetName(), "Failed Impression Flush: Invalid Zone");
+        CLog::Log(2, lpCore->GetName(), "Failed Impression Flush: Invalid Zone");
         lpCore->mCriticalSection.Exit("CMassiveClientCore::FlushImpressions");
         return 0;
     }
@@ -668,13 +668,13 @@ int CMassiveClientCore::FlushImpressions()
     int lbFlushed;
     if (lpZone->mbIsValid == 2)
     {
-        MassiveLog(4, lpCore->GetName(), "Flushing Impressions");
+        CLog::Log(4, lpCore->GetName(), "Flushing Impressions");
         lpZone->ReportImpressions();
         lbFlushed = 1;
     }
     else
     {
-        MassiveLog(2, lpCore->GetName(), "Failed Impression Flush: Invalid Zone State: %d", lpZone->mbIsValid);
+        CLog::Log(2, lpCore->GetName(), "Failed Impression Flush: Invalid Zone State: %d", lpZone->mbIsValid);
         lbFlushed = 0;
     }
 
@@ -714,7 +714,7 @@ int CMassiveClientCore::ZoneManagerAdd(const char* pcZoneName)
     CMassiveZoneManager* lpZone = lpMemory ? ::new (lpMemory) CMassiveZoneManager(pcZoneName) : 0;
     if (!lpZone)
     {
-        MassiveLog(2, spInstance->GetName(), "ALLOCATION Failed for CMassiveZoneManager.  Zone: %s", pcZoneName);
+        CLog::Log(2, spInstance->GetName(), "ALLOCATION Failed for CMassiveZoneManager.  Zone: %s", pcZoneName);
         spInstance->SetValid(0);
         return -99;
     }
@@ -772,7 +772,7 @@ int CMassiveClientCore::ZoneNameAdd(const char* pcZoneName)
     char* lpcName = static_cast<char*>(MassiveMalloc(luSize));
     if (!lpcName)
     {
-        MassiveLog(2, 0, "ALLOCATION Failed for pName");
+        CLog::Log(2, 0, "ALLOCATION Failed for pName");
         SetLastError(-99, "");
         SetValid(0);
         return 0;
@@ -851,7 +851,7 @@ int CMassiveClientCore::RequestLocateService()
     if (!lpRequest)
     {
         CMassiveClientCore* lpCore = spInstance;
-        MassiveLog(2, lpCore->GetName(), "ALLOCATION Failed for CRequestLocateService");
+        CLog::Log(2, lpCore->GetName(), "ALLOCATION Failed for CRequestLocateService");
         lpCore->SetValid(0);
         return spInstance->SetLastError(-99, "");
     }
@@ -880,7 +880,7 @@ int CMassiveClientCore::RequestSessionOpen()
     int lnSessionType = 1;
     if (CMassiveSystem::Instance()->mpcGuid)
     {
-        MassiveLog(4, spInstance->GetName(), "MP Create Session: %s", CMassiveSystem::Instance()->mpcGuid);
+        CLog::Log(4, spInstance->GetName(), "MP Create Session: %s", CMassiveSystem::Instance()->mpcGuid);
         lnSessionType = 2;
     }
 
@@ -889,7 +889,7 @@ int CMassiveClientCore::RequestSessionOpen()
     if (!lpRequest)
     {
         CMassiveClientCore* lpCore = spInstance;
-        MassiveLog(2, lpCore->GetName(), "ALLOCATION Failed for CRequestOpenSession");
+        CLog::Log(2, lpCore->GetName(), "ALLOCATION Failed for CRequestOpenSession");
         lpCore->SetValid(0);
         return spInstance->SetLastError(-99, "");
     }
@@ -916,7 +916,7 @@ int CMassiveClientCore::RequestSessionClose()
     if (!lpRequest)
     {
         CMassiveClientCore* lpCore = spInstance;
-        MassiveLog(2, lpCore->GetName(), "ALLOCATION Failed for CRequestCloseSession");
+        CLog::Log(2, lpCore->GetName(), "ALLOCATION Failed for CRequestCloseSession");
         lpCore->SetValid(0);
         return spInstance->SetLastError(-99, "");
     }
@@ -983,7 +983,7 @@ int CMassiveClientCore::HandleResponse(CRequestObject* pRequest)
         if (lpcFailure)
         {
             CMassiveClientCore* lpCore = spInstance;
-            MassiveLog(2, lpCore->GetName(), lpcFailure);
+            CLog::Log(2, lpCore->GetName(), lpcFailure);
             lpCore->SetValid(0);
             return spInstance->SetLastError(-99, "");
         }
@@ -999,14 +999,14 @@ int CMassiveClientCore::HandleResponse(CRequestObject* pRequest)
         if (lpLocate->mbHasAutoReportingTime)
         {
             mnImpressionFlushInterval = lpLocate->mbAutoReportingTime * 60000;
-            MassiveLog(4, spInstance->GetName(), "Server Configuration: Impression Flush: %I64d",
+            CLog::Log(4, spInstance->GetName(), "Server Configuration: Impression Flush: %I64d",
                        mnImpressionFlushInterval);
         }
 
         mInternalFlags.mnFlags |= lpLocate->mnServerConfigOptions;
         if (mInternalFlags.mnFlags & 1)
         {
-            MassiveLog(4, GetName(), "Server Configuration: Shutdown Client");
+            CLog::Log(4, GetName(), "Server Configuration: Shutdown Client");
             SetValid(6);
             return 0;
         }
@@ -1020,7 +1020,7 @@ int CMassiveClientCore::HandleResponse(CRequestObject* pRequest)
         CRequestObject::SetMassivePlayerID(lpOpen->mnMassivePlayerID);
         CRequestObject::SetMassiveSessionID(lpOpen->mnMassiveSessionID);
         SetValid(13);
-        MassiveLog(4, GetName(), "Connected to Server %s",
+        CLog::Log(4, GetName(), "Connected to Server %s",
                    CMassiveSystem::Instance()->mpcGuid ? "Multiplayer" : "Singleplayer");
     }
     else if (lnType == 115)
@@ -1041,15 +1041,15 @@ int CMassiveClientCore::HandleError(CRequestObject* pRequest, int /*nErrorCode*/
     switch (pRequest->GetServerType())
     {
         case 17:
-            MassiveLog(2, GetName(), "Failed To Locate Service with Server!");
+            CLog::Log(2, GetName(), "Failed To Locate Service with Server!");
             lnError = -190;
             break;
         case 35:
-            MassiveLog(2, GetName(), "Failed To Open Session with Server!");
+            CLog::Log(2, GetName(), "Failed To Open Session with Server!");
             lnError = -189;
             break;
         case 115:
-            MassiveLog(2, GetName(), "Failed To Close Session with Server!");
+            CLog::Log(2, GetName(), "Failed To Close Session with Server!");
             lnError = -188;
             break;
         default:
@@ -1071,7 +1071,7 @@ char* CMassiveClientCore::MPSessionCreate()
 
     if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::MPSessionCreate"))
     {
-        MassiveLog(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::MPSessionCreate");
+        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::MPSessionCreate");
         return 0;
     }
 
@@ -1111,7 +1111,7 @@ int CMassiveClientCore::MPSessionJoin(const char* pcGuid)
 
     if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::MPSessionJoin"))
     {
-        MassiveLog(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::MPSessionJoin");
+        CLog::Log(5, "CMassiveClientCore", "Can not obtain lock to CMassiveClientCore::MPSessionJoin");
         return 0;
     }
 
@@ -1173,12 +1173,12 @@ unsigned long ShutdownTick(void* pTimeoutMs)
     {
         if (!CMassiveClientCore::Tick(0))
         {
-            MassiveLog(2, lpCore->GetName(), "Shutdown Tick failed. Aborting.");
+            CLog::Log(2, lpCore->GetName(), "Shutdown Tick failed. Aborting.");
             break;
         }
         if (lpCore->GetValid() != 4 || lpCore->IsFlagSetInternal(0x800))
         {
-            MassiveLog(4, lpCore->GetName(), "Shutdown Tick Aborted");
+            CLog::Log(4, lpCore->GetName(), "Shutdown Tick Aborted");
             break;
         }
 

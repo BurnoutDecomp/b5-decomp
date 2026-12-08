@@ -63,33 +63,33 @@ char* CRequestEnterZone::GetRequestURL()
 int CRequestEnterZone::WriteEnterZoneRequest(const char* pcZoneName, int nBandwidthTotalSize,
                                              int nBandwidthTotalTime, unsigned short sBandwidthTotalItems)
 {
-    MassiveLog(5, GetName(), "Writing Request...");
+    CLog::Log(5, GetName(), "Writing Request...");
 
     WriteU8(71, 0);
     WriteString(pcZoneName, 0);
-    MassiveLog(5, GetName(), "Writing Zone Name: %s", pcZoneName);
+    CLog::Log(5, GetName(), "Writing Zone Name: %s", pcZoneName);
 
     WriteU8(42, 0);
     WriteU32(GetMassivePlayerID(), 0);
-    MassiveLog(5, GetName(), "Writing Massive Player ID: %d", GetMassivePlayerID());
+    CLog::Log(5, GetName(), "Writing Massive Player ID: %d", GetMassivePlayerID());
 
     WriteU8(43, 0);
     WriteU32(GetMassiveSessionID(), 0);
-    MassiveLog(5, GetName(), "Writing Massive Session ID: %d", GetMassiveSessionID());
+    CLog::Log(5, GetName(), "Writing Massive Session ID: %d", GetMassiveSessionID());
 
     if (nBandwidthTotalSize && nBandwidthTotalTime && sBandwidthTotalItems)
     {
         WriteU8(16, 0);
         WriteU32(nBandwidthTotalSize, 0);
-        MassiveLog(5, GetName(), "Writing Bandwidth Total Size: %d", nBandwidthTotalSize);
+        CLog::Log(5, GetName(), "Writing Bandwidth Total Size: %d", nBandwidthTotalSize);
 
         WriteU8(17, 0);
         WriteU32(nBandwidthTotalTime, 0);
-        MassiveLog(5, GetName(), "Writing Bandwidth Total Time: %d", nBandwidthTotalTime);
+        CLog::Log(5, GetName(), "Writing Bandwidth Total Time: %d", nBandwidthTotalTime);
 
         WriteU8(18, 0);
         WriteU16(sBandwidthTotalItems, 0);
-        MassiveLog(5, GetName(), "Writing Bandwidth Total Items: %d", sBandwidthTotalItems);
+        CLog::Log(5, GetName(), "Writing Bandwidth Total Items: %d", sBandwidthTotalItems);
     }
 
     FinishBaseBlock(205, 1, 1);
@@ -105,7 +105,7 @@ int CRequestEnterZone::CreateRequest(CRequestBuilder* pBuilder, const char* pcZo
     CRequestObject::CreateRequest(pBuilder, 256, 1024);
     WriteEnterZoneRequest(pcZoneName, nBandwidthTotalSize, nBandwidthTotalTime, sBandwidthTotalItems);
     SetStatus(2);
-    MassiveLog(5, GetName(), "Created Request successfully.");
+    CLog::Log(5, GetName(), "Created Request successfully.");
     return 0;
 }
 
@@ -158,7 +158,7 @@ void CRequestEnterZone::GetMAOs(CMassiveList* pMAOList, CMassiveZoneManager* pZo
 // composite.
 CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
 {
-    MassiveLog(5, GetName(), "Reading Inventory Element Block...");
+    CLog::Log(5, GetName(), "Reading Inventory Element Block...");
 
     unsigned short luSizeThreshold = KU_DEFAULT_SIZE_THRESHOLD;
     unsigned short luRotationType = 0;
@@ -173,7 +173,7 @@ CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
     unsigned int luMediaType = 0;
 
     unsigned int luBlockLength = ReadU32();
-    MassiveLog(5, GetName(), "Block Length: %d", luBlockLength);
+    CLog::Log(5, GetName(), "Block Length: %d", luBlockLength);
     int lnBlockStart = mnPosition;
     while (static_cast<unsigned int>(mnPosition - lnBlockStart) < luBlockLength)
     {
@@ -185,18 +185,18 @@ CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
         {
         case 0x27:
             lpcName = ReadString();
-            MassiveLog(5, GetName(), "IE Name: %s", lpcName);
+            CLog::Log(5, GetName(), "IE Name: %s", lpcName);
             ++lnRequiredFields;
             break;
 
         case 0x26:
             lnIEID = static_cast<int>(ReadU32());
-            MassiveLog(5, GetName(), "IE ID: %d", lnIEID);
+            CLog::Log(5, GetName(), "IE ID: %d", lnIEID);
             ++lnRequiredFields;
             break;
 
         case 0x24:
-            MassiveLog(5, GetName(), "IE Asset Array:");
+            CLog::Log(5, GetName(), "IE Asset Array:");
             ReadU32Array(&lpAssetIDs, &luAssetCount);
             if (!lpAssetIDs && luAssetCount)
                 break;
@@ -207,40 +207,40 @@ CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
         case 0x23:
         {
             float lfAdjustment = ReadFloat();
-            MassiveLog(5, GetName(), "IE Adjustment: %.2f", lfAdjustment);
+            CLog::Log(5, GetName(), "IE Adjustment: %.2f", lfAdjustment);
             break;
         }
 
         case 0x08:
             lfAngleThreshold = ReadFloat();
-            MassiveLog(5, GetName(), "IE Angle Threshold: %.2f", lfAngleThreshold);
+            CLog::Log(5, GetName(), "IE Angle Threshold: %.2f", lfAngleThreshold);
             break;
 
         case 0x09:
             lfDistanceThreshold = ReadFloat();
-            MassiveLog(5, GetName(), "IE Distance Threshold: %.2f", lfDistanceThreshold);
+            CLog::Log(5, GetName(), "IE Distance Threshold: %.2f", lfDistanceThreshold);
             break;
 
         case 0x0A:
             luSizeThreshold = static_cast<unsigned short>(ReadU16());
-            MassiveLog(5, GetName(), "IE Size Threshold: %d", luSizeThreshold);
+            CLog::Log(5, GetName(), "IE Size Threshold: %d", luSizeThreshold);
             break;
 
         case 0x0B:
             luMediaType = ReadU32();
-            MassiveLog(5, GetName(), "IE Media Type: %d", luMediaType);
+            CLog::Log(5, GetName(), "IE Media Type: %d", luMediaType);
             ++lnRequiredFields;
             break;
 
         case 0x28:
             luRotationType = static_cast<unsigned short>(ReadU16());
-            MassiveLog(5, GetName(), "IE Rotation Type: %d", luRotationType);
+            CLog::Log(5, GetName(), "IE Rotation Type: %d", luRotationType);
             ++lnRequiredFields;
             break;
 
         case 0x2E:
             lbPrimaryMatchListSize = static_cast<unsigned char>(ReadU8());
-            MassiveLog(5, GetName(), "IE Primary Match List Size: %d", lbPrimaryMatchListSize);
+            CLog::Log(5, GetName(), "IE Primary Match List Size: %d", lbPrimaryMatchListSize);
             ++lnRequiredFields;
             break;
 
@@ -253,12 +253,12 @@ CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
 
     if (lnRequiredFields != 6)
     {
-        MassiveLog(2, GetName(), "IE Block does not contain all of the required fields.");
+        CLog::Log(2, GetName(), "IE Block does not contain all of the required fields.");
         return 0;
     }
 
-    MassiveLog(5, GetName(), "IE Block contains all of the required fields.");
-    MassiveLog(5, GetName(), "Done Reading Inventory Element Block...");
+    CLog::Log(5, GetName(), "IE Block contains all of the required fields.");
+    CLog::Log(5, GetName(), "Done Reading Inventory Element Block...");
 
     CMassiveAdObject* lpAdObject = 0;
     void* lpMemory = 0;
@@ -331,7 +331,7 @@ CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
     }
     else
     {
-        MassiveLog(2, GetName(), "MAO media type not recognized.  Can not create MAO.");
+        CLog::Log(2, GetName(), "MAO media type not recognized.  Can not create MAO.");
     }
 
     if (lpAdObject)
@@ -343,7 +343,7 @@ CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
     }
     else
     {
-        MassiveLog(2, GetName(), "MAO creation failed.");
+        CLog::Log(2, GetName(), "MAO creation failed.");
     }
 
     if (lpAssetIDs)
@@ -357,7 +357,7 @@ CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
 // time (all required), plus optional size / angle / distance thresholds.
 CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
 {
-    MassiveLog(5, GetName(), "Reading Asset Block...");
+    CLog::Log(5, GetName(), "Reading Asset Block...");
 
     unsigned char lnRequiredFields = 0;
     int lnAssetID = 0;
@@ -374,7 +374,7 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
     unsigned short luHashLength = 0;
 
     unsigned int luBlockLength = ReadU32();
-    MassiveLog(5, GetName(), "Block Length: %d", luBlockLength);
+    CLog::Log(5, GetName(), "Block Length: %d", luBlockLength);
     int lnBlockStart = mnPosition;
     while (static_cast<unsigned int>(mnPosition - lnBlockStart) < luBlockLength)
     {
@@ -386,37 +386,37 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
         {
         case 0x05:
             lnAssetID = static_cast<int>(ReadU32());
-            MassiveLog(5, GetName(), "Asset ID: %d", lnAssetID);
+            CLog::Log(5, GetName(), "Asset ID: %d", lnAssetID);
             ++lnRequiredFields;
             break;
 
         case 0x15:
             lnCrexID = static_cast<int>(ReadU32());
-            MassiveLog(5, GetName(), "Crex ID: %d", lnCrexID);
+            CLog::Log(5, GetName(), "Crex ID: %d", lnCrexID);
             ++lnRequiredFields;
             break;
 
         case 0x0C:
             lpcURL = ReadString();
-            MassiveLog(5, GetName(), "Asset URL: %s", lpcURL);
+            CLog::Log(5, GetName(), "Asset URL: %s", lpcURL);
             ++lnRequiredFields;
             break;
 
         case 0x0B:
             lnMediaType = static_cast<int>(ReadU32());
-            MassiveLog(5, GetName(), "Asset Type: %d", lnMediaType);
+            CLog::Log(5, GetName(), "Asset Type: %d", lnMediaType);
             ++lnRequiredFields;
             break;
 
         case 0x07:
             lnSize = static_cast<int>(ReadU32());
-            MassiveLog(5, GetName(), "Asset Size: %d", lnSize);
+            CLog::Log(5, GetName(), "Asset Size: %d", lnSize);
             ++lnRequiredFields;
             break;
 
         case 0x02:
             lnExpiration = static_cast<long long>(ReadU64());
-            MassiveLog(5, GetName(), "Asset Expiration: %I64d", lnExpiration);
+            CLog::Log(5, GetName(), "Asset Expiration: %I64d", lnExpiration);
             ++lnRequiredFields;
             break;
 
@@ -424,30 +424,30 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
             ReadByteArray(&lpHash, &luHashLength);
             if (!lpHash)
                 break;
-            MassiveLog(5, GetName(), "Asset Hash:");
+            CLog::Log(5, GetName(), "Asset Hash:");
             MassiveLogDump(this, lpHash, luHashLength);
             ++lnRequiredFields;
             break;
 
         case 0x06:
             lnRotationDuration = static_cast<int>(ReadU32());
-            MassiveLog(5, GetName(), "Asset Rotation Duration: %d", lnRotationDuration);
+            CLog::Log(5, GetName(), "Asset Rotation Duration: %d", lnRotationDuration);
             ++lnRequiredFields;
             break;
 
         case 0x08:
             lfAngleThreshold = ReadFloat();
-            MassiveLog(5, GetName(), "Asset Angle Threshold: %f", lfAngleThreshold);
+            CLog::Log(5, GetName(), "Asset Angle Threshold: %f", lfAngleThreshold);
             break;
 
         case 0x09:
             lfDistanceThreshold = ReadFloat();
-            MassiveLog(5, GetName(), "Asset Distance Threshold: %f", lfDistanceThreshold);
+            CLog::Log(5, GetName(), "Asset Distance Threshold: %f", lfDistanceThreshold);
             break;
 
         case 0x0A:
             luSizeThreshold = static_cast<unsigned short>(ReadU16());
-            MassiveLog(5, GetName(), "Asset Size Threshold: %d", luSizeThreshold);
+            CLog::Log(5, GetName(), "Asset Size Threshold: %d", luSizeThreshold);
             break;
 
         default:
@@ -459,10 +459,10 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
 
     if (lnRequiredFields != 8)
     {
-        MassiveLog(2, GetName(), "Asset Block does not contain all of the required fields.");
+        CLog::Log(2, GetName(), "Asset Block does not contain all of the required fields.");
         return 0;
     }
-    MassiveLog(5, GetName(), "Asset Block contains all of the required fields.");
+    CLog::Log(5, GetName(), "Asset Block contains all of the required fields.");
 
     void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAsset));
     CMassiveAsset* lpAsset =
@@ -482,7 +482,7 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
 // blocks; every asset joins this request's asset list and is attached to the order.
 CMassiveOrder* CRequestEnterZone::ReadOrderBlock()
 {
-    MassiveLog(5, GetName(), "Reading Order Block...");
+    CLog::Log(5, GetName(), "Reading Order Block...");
 
     unsigned char lnRequiredFields = 0;
     int lnOrderID = 0;
@@ -492,7 +492,7 @@ CMassiveOrder* CRequestEnterZone::ReadOrderBlock()
     CMassiveList lOrderAssets;
 
     unsigned int luBlockLength = ReadU32();
-    MassiveLog(5, GetName(), "Block Length: %d", luBlockLength);
+    CLog::Log(5, GetName(), "Block Length: %d", luBlockLength);
     int lnBlockStart = mnPosition;
     while (static_cast<unsigned int>(mnPosition - lnBlockStart) < luBlockLength)
     {
@@ -500,18 +500,18 @@ CMassiveOrder* CRequestEnterZone::ReadOrderBlock()
         if (lbTag == 0x01)
         {
             luAssetCount = static_cast<unsigned short>(ReadU16());
-            MassiveLog(5, GetName(), "Asset Count: %d", luAssetCount);
+            CLog::Log(5, GetName(), "Asset Count: %d", luAssetCount);
             ++lnRequiredFields;
         }
         else if (lbTag == 0x03)
         {
             lnFrequencyCap = static_cast<int>(ReadU32());
-            MassiveLog(5, GetName(), "Order Frequency Cap: %d", lnFrequencyCap);
+            CLog::Log(5, GetName(), "Order Frequency Cap: %d", lnFrequencyCap);
         }
         else if (lbTag == 0x13)
         {
             lnOrderID = static_cast<int>(ReadU32());
-            MassiveLog(5, GetName(), "Order ID: %d", lnOrderID);
+            CLog::Log(5, GetName(), "Order ID: %d", lnOrderID);
             ++lnRequiredFields;
         }
         else if (lbTag == 0xDE)
@@ -531,16 +531,16 @@ CMassiveOrder* CRequestEnterZone::ReadOrderBlock()
 
     if (lnRequiredFields != 2 || luAssetCount != luAssetsRead)
     {
-        MassiveLog(2, GetName(), "Order Block does not contain all of the required fields.");
+        CLog::Log(2, GetName(), "Order Block does not contain all of the required fields.");
         return 0;
     }
-    MassiveLog(5, GetName(), "Order Block contains all of the required fields.");
+    CLog::Log(5, GetName(), "Order Block contains all of the required fields.");
 
     void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveOrder));
     CMassiveOrder* lpOrder = lpMemory ? ::new (lpMemory) CMassiveOrder(lnOrderID, lnFrequencyCap) : 0;
     if (!lpOrder)
     {
-        MassiveLog(1, GetName(), "Allocation failed for Order");
+        CLog::Log(1, GetName(), "Allocation failed for Order");
         return 0;
     }
 
@@ -551,7 +551,7 @@ CMassiveOrder* CRequestEnterZone::ReadOrderBlock()
         if (lpAsset)
         {
             lpAsset->mpOrder = lpOrder;
-            MassiveLog(5, GetName(), "Attached Asset(%d) to Order(%d)", lpAsset->mnAssetId, lpOrder->mnNumber);
+            CLog::Log(5, GetName(), "Attached Asset(%d) to Order(%d)", lpAsset->mnAssetId, lpOrder->mnNumber);
         }
         lOrderAssets.GoToNext();
     }
@@ -564,21 +564,21 @@ int CRequestEnterZone::Parse()
 {
     unsigned char lnRequiredFields = 0;
     mnPosition = 0;
-    MassiveLog(5, GetName(), "Reading Response...");
+    CLog::Log(5, GetName(), "Reading Response...");
 
     if (!ReadRemoveVerifyProtocolVersion())
         return 0;
 
     unsigned char lbBlockID = static_cast<unsigned char>(ReadU8());
-    MassiveLog(5, GetName(), "Block ID: %d", lbBlockID);
+    CLog::Log(5, GetName(), "Block ID: %d", lbBlockID);
     if (lbBlockID != 206)
     {
-        MassiveLog(2, GetName(), "Block ID of %d is not correct. Assuming its an error block.", lbBlockID);
+        CLog::Log(2, GetName(), "Block ID of %d is not correct. Assuming its an error block.", lbBlockID);
         return 0;
     }
 
     unsigned int luBlockLength = ReadU32();
-    MassiveLog(5, GetName(), "Block Length: %d", luBlockLength);
+    CLog::Log(5, GetName(), "Block Length: %d", luBlockLength);
     int lnBlockStart = mnPosition;
     unsigned short luIEsRead = 0;
     unsigned short luOrdersRead = 0;
@@ -589,7 +589,7 @@ int CRequestEnterZone::Parse()
         {
         case 0x1E:
             ReadRemoveSignature();
-            MassiveLog(5, GetName(), "Reading HMAC Signature:");
+            CLog::Log(5, GetName(), "Reading HMAC Signature:");
             // (the signature is hex-dumped to the compiled-out logger)
             luBlockLength -= 22;
             ++lnRequiredFields;
@@ -597,13 +597,13 @@ int CRequestEnterZone::Parse()
 
         case 0x25:
             mnIECount = static_cast<unsigned short>(ReadU16());
-            MassiveLog(5, GetName(), "IE Count: %d", mnIECount);
+            CLog::Log(5, GetName(), "IE Count: %d", mnIECount);
             ++lnRequiredFields;
             break;
 
         case 0x55:
             mnOrderCount = static_cast<unsigned short>(ReadU16());
-            MassiveLog(5, GetName(), "Order Count: %d", mnOrderCount);
+            CLog::Log(5, GetName(), "Order Count: %d", mnOrderCount);
             ++lnRequiredFields;
             break;
 
@@ -636,15 +636,15 @@ int CRequestEnterZone::Parse()
 
     if (lnRequiredFields != 3 || mnIECount != luIEsRead || mnOrderCount != luOrdersRead)
     {
-        MassiveLog(2, GetName(), "Response does not contain all of the required fields.");
+        CLog::Log(2, GetName(), "Response does not contain all of the required fields.");
         return 0;
     }
-    MassiveLog(5, GetName(), "Response contains all of the required fields.");
+    CLog::Log(5, GetName(), "Response contains all of the required fields.");
 
     if (!VerifyHMACSignature())
         return 0;
 
-    MassiveLog(5, GetName(), "Response successfully read and parsed.");
+    CLog::Log(5, GetName(), "Response successfully read and parsed.");
     return 1;
 }
 

@@ -35,7 +35,7 @@ CMassiveAdObject* CMassiveAdObjectTextureDynamic::CreateSlaveMAO(XMassiveAdClien
         lpSlaveMemory ? ::new (lpSlaveMemory) CMassiveAdObjectTexture(mpcAdObjectName, mnInvElementID, muMinSize, mfMinAngle, mnRotationType, 0) : 0;
     if (!lpSlave)
     {
-        MassiveLog(2, GetName(), "ALLOCATION Failed for CMassiveAdObjectTexture.  MAO: %s", mpcAdObjectName);
+        CLog::Log(2, GetName(), "ALLOCATION Failed for CMassiveAdObjectTexture.  MAO: %s", mpcAdObjectName);
         SetValid(E_STATE_INVALID);
         return 0;
     }

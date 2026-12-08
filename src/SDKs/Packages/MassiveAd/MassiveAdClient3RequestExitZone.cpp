@@ -27,6 +27,7 @@
 // defined in MassiveAdClient3Request.cpp.
 // ===========================================================================
 
+#include "SDKs/Packages/MassiveAd/MassiveAdClient3Objects.h"
 namespace MassiveAdClient3
 {
 
@@ -67,33 +68,33 @@ int CRequestExitZone::WriteExitZoneRequest(const char* pcZoneName, int nBandwidt
                                            int nBandwidthTotalTime,
                                            unsigned short sBandwidthTotalItems)
 {
-    MassiveLog(5, GetName(), "Writing Request...");
+    CLog::Log(5, GetName(), "Writing Request...");
 
     WriteU8(71, 0);                  // li r4, 0x47
     WriteString(pcZoneName, 0);
-    MassiveLog(5, GetName(), "Writing Zone Name: %s", pcZoneName);
+    CLog::Log(5, GetName(), "Writing Zone Name: %s", pcZoneName);
 
     WriteU8(42, 0);                  // li r4, 0x2A
     WriteU32(GetMassivePlayerID(), 0);  // dword_8327F2D0
-    MassiveLog(5, GetName(), "Writing Massive Player ID: %d", GetMassivePlayerID());
+    CLog::Log(5, GetName(), "Writing Massive Player ID: %d", GetMassivePlayerID());
 
     WriteU8(43, 0);                  // li r4, 0x2B
     WriteU32(GetMassiveSessionID(), 0); // dword_8327F2CC
-    MassiveLog(5, GetName(), "Writing Massive Session ID: %d", GetMassiveSessionID());
+    CLog::Log(5, GetName(), "Writing Massive Session ID: %d", GetMassiveSessionID());
 
     if (nBandwidthTotalSize && nBandwidthTotalTime && sBandwidthTotalItems)
     {
         WriteU8(16, 0);              // li r4, 0x10
         WriteU32(nBandwidthTotalSize, 0);
-        MassiveLog(5, GetName(), "Writing Bandwidth Total Size: %d", nBandwidthTotalSize);
+        CLog::Log(5, GetName(), "Writing Bandwidth Total Size: %d", nBandwidthTotalSize);
 
         WriteU8(17, 0);              // li r4, 0x11
         WriteU32(nBandwidthTotalTime, 0);
-        MassiveLog(5, GetName(), "Writing Bandwidth Total Time: %d", nBandwidthTotalTime);
+        CLog::Log(5, GetName(), "Writing Bandwidth Total Time: %d", nBandwidthTotalTime);
 
         WriteU8(18, 0);              // li r4, 0x12
         WriteU16(sBandwidthTotalItems, 0);
-        MassiveLog(5, GetName(), "Writing Bandwidth Total Items: %d", sBandwidthTotalItems);
+        CLog::Log(5, GetName(), "Writing Bandwidth Total Items: %d", sBandwidthTotalItems);
     }
 
     FinishBaseBlock(207, 1, 1);      // li r4, 0xCF ; li r5, 1 ; li r6, 1
@@ -132,22 +133,22 @@ int CRequestExitZone::Parse()
 {
     unsigned char lnSignatureBlocks = 0;      // r27 = 0
     mnPosition = 0;                           // stw r27, 0x20(r31)
-    MassiveLog(5, GetName(), "Reading ExitZone Response...");
+    CLog::Log(5, GetName(), "Reading ExitZone Response...");
 
     if (!ReadRemoveVerifyProtocolVersion())   // cmpwi r3, 0 ; beq
         return 0;
 
     unsigned char lnBlockID = static_cast<unsigned char>(ReadU8()); // clrlwi r30, r11, 24
-    MassiveLog(5, GetName(), "Block ID: %d", lnBlockID);
+    CLog::Log(5, GetName(), "Block ID: %d", lnBlockID);
     if (lnBlockID != 208)                     // cmplwi cr6, r30, 0xD0 ; beq
     {
-        MassiveLog(2, GetName(), "Block ID of %d is not correct. Assuming its an error block.",
+        CLog::Log(2, GetName(), "Block ID of %d is not correct. Assuming its an error block.",
                    lnBlockID);
         return 0;
     }
 
     unsigned int lnRemaining = ReadU32();     // r30 = remaining-byte total
-    MassiveLog(5, GetName(), "Block Length: %d", lnRemaining);
+    CLog::Log(5, GetName(), "Block Length: %d", lnRemaining);
     int lnBase = mnPosition;                  // r29 = post-header cursor
 
     // Entry test: `subf r11, r29, r29` (consumed = 0) ; `cmplw cr6, r11, r30 ;
@@ -160,7 +161,7 @@ int CRequestExitZone::Parse()
         if (lnTag == 30)                      // cmplwi cr6, r11, 0x1E
         {
             ReadRemoveSignature();
-            MassiveLog(5, GetName(), "Reading HMAC Signature:");
+            CLog::Log(5, GetName(), "Reading HMAC Signature:");
             // bl 0x82AD5078 with (r3 = this, r4 = mpSignature [lwz r4,
             // 0x30(r31)], r5 = 20 [li r5, 0x14, the SHA1-HMAC digest length]).
             // MEASURED (see MassiveAdClient3Request_wL_01.cpp): the callee's
@@ -185,15 +186,15 @@ int CRequestExitZone::Parse()
 
     if (lnSignatureBlocks != 1)               // clrlwi r11, r27, 24 ; cmplwi cr6, r11, 1 ; bne
     {
-        MassiveLog(2, GetName(), "Response does not contain all of the required fields.");
+        CLog::Log(2, GetName(), "Response does not contain all of the required fields.");
         return 0;
     }
-    MassiveLog(5, GetName(), "Response contains all of the required fields.");
+    CLog::Log(5, GetName(), "Response contains all of the required fields.");
 
     if (!VerifyHMACSignature())               // cmpwi r3, 0 ; beq
         return 0;
 
-    MassiveLog(5, GetName(), "Response successfully read and parsed.");
+    CLog::Log(5, GetName(), "Response successfully read and parsed.");
     return 1;                                 // li r3, 1
 }
 
@@ -215,7 +216,7 @@ int CRequestExitZone::CreateRequest(CRequestBuilder* pBuilder, const char* pcZon
     WriteExitZoneRequest(pcZoneName, nBandwidthTotalSize, nBandwidthTotalTime,
                          sBandwidthTotalItems);
     SetStatus(2);                    // li r4, 2
-    MassiveLog(5, GetName(), "Created Request Zone=%s", pcZoneName);
+    CLog::Log(5, GetName(), "Created Request Zone=%s", pcZoneName);
     return 0;
 }
 

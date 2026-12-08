@@ -72,14 +72,14 @@ CMassiveZoneManager::CMassiveZoneManager(const char* pcZoneName)
     mpcZoneName = lpcName;                                            // a1[14] = v6
     if (!lpcName)
     {
-        MassiveLog(2, GetName(), "ALLOCATION Failed for m_pName");
+        CLog::Log(2, GetName(), "ALLOCATION Failed for m_pName");
         SetLastError(-99, ""); // r5 = the empty string 0x820046A7
         SetValid(0);                                          // a1[4] = 0
         return;
     }
 
     std::strncpy(lpcName, pcZoneName, luLength);
-    MassiveLog(5, GetName(), "*ADDED ZONE: %s", pcZoneName);
+    CLog::Log(5, GetName(), "*ADDED ZONE: %s", pcZoneName);
 }
 
 // ---------------------------------------------------------------------------
@@ -96,7 +96,7 @@ CMassiveZoneManager::CMassiveZoneManager(const char* pcZoneName)
 // ---------------------------------------------------------------------------
 CMassiveZoneManager::~CMassiveZoneManager()
 {
-    MassiveLog(5, GetName(), "*REMOVED ZONE: %s", mpcZoneName);
+    CLog::Log(5, GetName(), "*REMOVED ZONE: %s", mpcZoneName);
 
     DeleteElements();  // empties the four lists in place
 
@@ -181,7 +181,7 @@ int CMassiveZoneManager::HandleResponse(CRequestObject* pRequest)
             SetValid(4);  // *(a1 + 16) = 4 -- exit complete
             break;
         case 0x65:  // 'e' -- impression update
-            MassiveLog(5, GetName(), "Impression Update received successfully");
+            CLog::Log(5, GetName(), "Impression Update received successfully");
             break;
         default:
             break;
@@ -449,7 +449,7 @@ int CMassiveZoneManager::SetAssetExpiredByOrderID(unsigned int nOrderId)
             {
                 if (lpAsset->mpOrder->mnNumber == nOrderId)  // *(CurrData[14] + 20) == a2
                 {
-                    MassiveLog(5, GetName(),
+                    CLog::Log(5, GetName(),
                                "Order Expired: %d.  Expiring Asset: %d Crex: %d on All MAOs.",
                                nOrderId, lnAssetId, lpAsset->mnCrex);  // r6/r7/r8
                     SetAssetExpired(lpAsset->mnAssetId);  // v6[15] -- re-read
@@ -537,7 +537,7 @@ int CMassiveZoneManager::CreateImpUpdateReque()
 
     if (CMassiveClientCore::Instance()->mbIsValid == 4)  // lwz r11, 0x10(core)
     {
-        MassiveLog(5, GetName(),
+        CLog::Log(5, GetName(),
                    "Shutting Down Client, no Need to Allocate CRequestImpressionUpdate");
         return -299;
     }
@@ -549,7 +549,7 @@ int CMassiveZoneManager::CreateImpUpdateReque()
 
     if (!lpUpdate)
     {
-        MassiveLog(2, GetName(), "ALLOCATION Failed for CRequestImpressionUpdate");
+        CLog::Log(2, GetName(), "ALLOCATION Failed for CRequestImpressionUpdate");
         SetValid(0);  // stw r30, 0x10(r31) -- BEFORE the SetLastError call
         return SetLastError(-99, ""); // r5 = the empty string 0x820046A7
     }
@@ -643,7 +643,7 @@ int CMassiveZoneManager::Tick()
         CRequestEnterZone* lpEnterZone = lpMem ? ::new (lpMem) CRequestEnterZone() : 0;
         if (!lpEnterZone)
         {
-            MassiveLog(2, GetName(), "ALLOCATION Failed for CRequestEnterZone");
+            CLog::Log(2, GetName(), "ALLOCATION Failed for CRequestEnterZone");
             SetLastError(-99, ""); // r5 = the empty string 0x820046A7
             SetValid(0);
             return 0;
@@ -664,7 +664,7 @@ int CMassiveZoneManager::Tick()
             static_cast<unsigned short>(lpCore->mBenchmark.m_uCount));
         if (lnCreate)
         {
-            MassiveLog(2, GetName(), "Failed to Create Request for Enter Zone: %d", lnCreate);
+            CLog::Log(2, GetName(), "Failed to Create Request for Enter Zone: %d", lnCreate);
             SetValid(0);
             return 0;
         }
@@ -701,7 +701,7 @@ int CMassiveZoneManager::Tick()
         CRequestExitZone* lpExitZone = lpMem ? ::new (lpMem) CRequestExitZone() : 0;
         if (!lpExitZone)
         {
-            MassiveLog(2, GetName(), "ALLOCATION Failed for CRequestExitZone");
+            CLog::Log(2, GetName(), "ALLOCATION Failed for CRequestExitZone");
             SetLastError(-99, ""); // r5 = the empty string 0x820046A7
             SetValid(0);
             return 0;

@@ -83,7 +83,7 @@ bool CLog::Initialize(const SMassiveClientInit* /*pInit*/, const char* /*pcLogNa
 // MassiveAdClient3ClientCore.cpp (the unit that holds those callers) the XDK used the empty
 // body's register footprint instead, and the ClientCore request functions came out unlike ARTIST's.
 // ---------------------------------------------------------------------------
-void MassiveLog(int /*nLevel*/, const char* /*pcName*/, const char* /*pcFormat*/, ...)
+void CLog::Log(int /*nLevel*/, const char* /*pcName*/, const char* /*pcFormat*/, ...)
 {
 }
 

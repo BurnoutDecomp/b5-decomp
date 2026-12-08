@@ -44,7 +44,7 @@ CMassiveAdObject* CMassiveAdObjectAudioDynamic::CreateSlaveMAO(XMassiveAdClientS
         lpSlaveMemory ? ::new (lpSlaveMemory) CMassiveAdObjectAudio(mpcAdObjectName, mnInvElementID, mfMaxDistance, mnRotationType, 0) : 0;
     if (!lpSlave)
     {
-        MassiveLog(2, GetName(), "ALLOCATION Failed for CMassiveAdObjectAudio.  MAO: %s", mpcAdObjectName);
+        CLog::Log(2, GetName(), "ALLOCATION Failed for CMassiveAdObjectAudio.  MAO: %s", mpcAdObjectName);
         SetValid(E_STATE_INVALID);
         return 0;
     }

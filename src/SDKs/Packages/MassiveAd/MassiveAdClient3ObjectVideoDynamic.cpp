@@ -35,7 +35,7 @@ CMassiveAdObject* CMassiveAdObjectVideoDynamic::CreateSlaveMAO(XMassiveAdClientS
         lpSlaveMemory ? ::new (lpSlaveMemory) CMassiveAdObjectVideo(mpcAdObjectName, mnInvElementID, muMinSize, mfMinAngle, mfMaxDistance, mnRotationType, 0) : 0;
     if (!lpSlave)
     {
-        MassiveLog(2, GetName(), "ALLOCATION Failed for CMassiveAdObjectVideo.  MAO: %s", mpcAdObjectName);
+        CLog::Log(2, GetName(), "ALLOCATION Failed for CMassiveAdObjectVideo.  MAO: %s", mpcAdObjectName);
         SetValid(E_STATE_INVALID);
         return 0;
     }

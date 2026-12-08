@@ -19,6 +19,7 @@
 // CMassiveAdObject* slave -- which the composite drives by NAME.
 // ===========================================================================
 
+#include "SDKs/Packages/MassiveAd/MassiveAdClient3Objects.h"
 namespace MassiveAdClient3
 {
 
@@ -396,7 +397,7 @@ CMassiveAdObject* CMassiveAdObjectModelDynamic::CreateSlaveMAO(
         // full stop. r4 is the BASE object name (+0x0C, i.e. GetName()) and r6 the
         // ad-object name (+0x14): two DIFFERENT strings on the X360, not a
         // duplicate.
-        MassiveLog(2, GetName(), "ALLOCATION Failed for CMassiveAdObjectModel.  MAO: %s",
+        CLog::Log(2, GetName(), "ALLOCATION Failed for CMassiveAdObjectModel.  MAO: %s",
                    mpcAdObjectName);
         SetValid(0);  // stw 0, 0x10(this)
         return 0;

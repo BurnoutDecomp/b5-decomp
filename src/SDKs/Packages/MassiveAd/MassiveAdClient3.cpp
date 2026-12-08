@@ -19,6 +19,7 @@
 // per-offset layout map.
 // ===========================================================================
 
+#include "SDKs/Packages/MassiveAd/MassiveAdClient3Objects.h"
 namespace MassiveAdClient3
 {
 
@@ -662,7 +663,7 @@ CMassiveCriticalSection::~CMassiveCriticalSection()
 void CMassiveCriticalSection::Enter(const char* pcWho)
 {
     EnterCriticalSection(&mCriticalSection);
-    MassiveLog(7, GetName(),                          // r3 = 7, r4 = +0x0C (base name)
+    CLog::Log(7, GetName(),                          // r3 = 7, r4 = +0x0C (base name)
                "Try(blocking) succeeded on %s by %s",
                mpcSectionName,                        // r6 = +0x30 (section name)
                pcWho);                                // r7 = a2 (caller tag)
@@ -676,10 +677,10 @@ int CMassiveCriticalSection::TryEnter(const char* pcWho)
 {
     if (!TryEnterCriticalSection(&mCriticalSection))
     {
-        MassiveLog(2, GetName(), "TryEnter failed on %s by %s", mpcSectionName, pcWho);
+        CLog::Log(2, GetName(), "TryEnter failed on %s by %s", mpcSectionName, pcWho);
         return 0;
     }
-    MassiveLog(7, GetName(), "TryEnter succeeded on %s by %s", mpcSectionName, pcWho);
+    CLog::Log(7, GetName(), "TryEnter succeeded on %s by %s", mpcSectionName, pcWho);
     return 1;
 }
 
@@ -693,7 +694,7 @@ int CMassiveCriticalSection::TryEnter(const char* pcWho)
 void CMassiveCriticalSection::Exit(const char* pcWho)
 {
     LeaveCriticalSection(&mCriticalSection);
-    MassiveLog(7, GetName(),                          // r3 = 7, r4 = +0x0C (base name)
+    CLog::Log(7, GetName(),                          // r3 = 7, r4 = +0x0C (base name)
                "Exit succeeded on %s by %s",
                mpcSectionName,                        // r6 = +0x30 (section name)
                pcWho);                                // r7 = a2 (caller tag)

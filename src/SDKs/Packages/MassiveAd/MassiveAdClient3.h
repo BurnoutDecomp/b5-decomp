@@ -127,9 +127,8 @@ extern const char* gpcDefaultBaseObjectName;
 // (defined in MassiveAdClient3Objects.cpp, the unit of the log class). FLAG:
 // this is an external/vendor variadic logging API, not project-owned code, so it
 // keeps a vendor-shaped signature rather than the project mp/lf scheme.
-//   MassiveLog(nLevel, pcName, pcFormat, ...) -> emit a formatted trace line
+//   CLog::Log(nLevel, pcName, pcFormat, ...) -> emit a formatted trace line
 // ---------------------------------------------------------------------------
-void MassiveLog(int nLevel, const char* pcName, const char* pcFormat, ...);
 
 class CMassiveBaseObject;
 

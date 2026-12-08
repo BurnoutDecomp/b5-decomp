@@ -25,6 +25,7 @@
 // shared MassiveAdClient3ClientCore.h. See the header.
 // ===========================================================================
 
+#include "SDKs/Packages/MassiveAd/MassiveAdClient3Objects.h"
 namespace MassiveAdClient3
 {
 
@@ -98,40 +99,40 @@ int CRequestOpenSession::WriteOpenSessionRequest(const char* pcSKUName,
                                                  const char* pcMultiplayerGUID)
 {
     MassivePRNG(gacHMACKey);          // MassivePRNG(byte_8327F2A0) -- fill token
-    MassiveLog(5, GetName(), "Writing Request...");
+    CLog::Log(5, GetName(), "Writing Request...");
 
     WriteU8(61, 0);                  // li r4, 0x3D
     WriteString(pcSKUName, 0);
-    MassiveLog(5, GetName(), "Writing SKU Name: %s", pcSKUName);
+    CLog::Log(5, GetName(), "Writing SKU Name: %s", pcSKUName);
 
     WriteU8(62, 0);                  // li r4, 0x3E
     WriteString(pcSKUVersion, 0);
-    MassiveLog(5, GetName(), "Writing SKU Version: %s", pcSKUVersion);
+    CLog::Log(5, GetName(), "Writing SKU Version: %s", pcSKUVersion);
 
     WriteU8(60, 0);                  // li r4, 0x3C
     WriteU8((char)nSessionType, 0);  // clrlwi r4, r28, 24 -- session type byte
-    MassiveLog(5, GetName(), "Writing Session Type: %d", nSessionType);
+    CLog::Log(5, GetName(), "Writing Session Type: %d", nSessionType);
 
     if (m_szThirdPartyID)            // dword_8327F2C4
     {
         WriteU8(65, 0);              // li r4, 0x41
         WriteString(m_szThirdPartyID, 0);
-        MassiveLog(5, GetName(), "Writing UnHashed Third Party ID: %s", m_szThirdPartyID);
+        CLog::Log(5, GetName(), "Writing UnHashed Third Party ID: %s", m_szThirdPartyID);
     }
     else
     {
-        MassiveLog(5, GetName(), "No Third Party ID Set");
+        CLog::Log(5, GetName(), "No Third Party ID Set");
     }
 
     if (m_szThirdPartyService)       // dword_8327F2C8
     {
         WriteU8(66, 0);              // li r4, 0x42
         WriteString(m_szThirdPartyService, 0);
-        MassiveLog(5, GetName(), "Writing Third Party Service Name: %s", m_szThirdPartyService);
+        CLog::Log(5, GetName(), "Writing Third Party Service Name: %s", m_szThirdPartyService);
     }
     else
     {
-        MassiveLog(5, GetName(), "No Third Party Service Set");
+        CLog::Log(5, GetName(), "No Third Party Service Set");
     }
 
     if (nSessionType == 2)           // cmpwi r28, 2
@@ -140,17 +141,17 @@ int CRequestOpenSession::WriteOpenSessionRequest(const char* pcSKUName,
         {
             WriteU8(28, 0);          // li r4, 0x1C
             WriteString(pcMultiplayerGUID, 0);
-            MassiveLog(5, GetName(), "Writing Multiplayer GUID: %s", pcMultiplayerGUID);
+            CLog::Log(5, GetName(), "Writing Multiplayer GUID: %s", pcMultiplayerGUID);
         }
         else
         {
-            MassiveLog(2, GetName(), "No Multiplayer GUID supplied for Multiplayer Session.");
+            CLog::Log(2, GetName(), "No Multiplayer GUID supplied for Multiplayer Session.");
         }
     }
 
     WriteU8(68, 0);                  // li r4, 0x44
     WriteString(gacHMACKey, 0);      // byte_8327F2A0 -- the freshly-generated token
-    MassiveLog(5, GetName(), "Writing Token: <Not showing for security reasons>");
+    CLog::Log(5, GetName(), "Writing Token: <Not showing for security reasons>");
 
     if (bWriteHardwareID)            // cmpwi r25, 0
     {
@@ -163,12 +164,12 @@ int CRequestOpenSession::WriteOpenSessionRequest(const char* pcSKUName,
             char* pcHash = CalculateMD5Hash(pcHardwareID, lnLength);
             WriteU8(29, 0);          // li r4, 0x1D
             WriteString(pcHash, 0);
-            MassiveLog(5, GetName(), "Writing Hashed Hardware ID: %s", pcHash);
+            CLog::Log(5, GetName(), "Writing Hashed Hardware ID: %s", pcHash);
             MassiveFree(pcHardwareID);   // off_82F91C18
         }
         else
         {
-            MassiveLog(2, GetName(), "Could not get Hardware ID from system.");
+            CLog::Log(2, GetName(), "Could not get Hardware ID from system.");
         }
     }
 
@@ -200,7 +201,7 @@ int CRequestOpenSession::CreateRequest(CRequestBuilder* pBuilder, const char* pc
     WriteOpenSessionRequest(pcSKUName, pcSKUVersion, nSessionType, bWriteHardwareID,
                             pcMultiplayerGUID);
     SetStatus(2);                    // li r4, 2
-    MassiveLog(5, GetName(), "Created Request successfully.");
+    CLog::Log(5, GetName(), "Created Request successfully.");
     return 0;
 }
 
@@ -251,22 +252,22 @@ int CRequestOpenSession::Parse()
     unsigned char lnRequiredFields = 0;   // li r28, 0
     mnPosition = 0;                       // stw r28, 0x20(r31) -- rewind cursor
 
-    MassiveLog(5, GetName(), "Reading Open Session Response...");
+    CLog::Log(5, GetName(), "Reading Open Session Response...");
 
     if (!ReadRemoveVerifyProtocolVersion())   // cmpwi r3, 0 ; beq -> return 0
         return 0;
 
     unsigned char lnBlockID = static_cast<unsigned char>(ReadU8());  // clrlwi r30, r11, 24
-    MassiveLog(5, GetName(), "Block ID: %d", lnBlockID);             // r6 = r30
+    CLog::Log(5, GetName(), "Block ID: %d", lnBlockID);             // r6 = r30
     if (lnBlockID != 204)                     // cmplwi cr6, r30, 0xCC
     {
-        MassiveLog(2, GetName(),
+        CLog::Log(2, GetName(),
                    "Block ID of %d is not correct. Assuming its an error block.", lnBlockID);
         return 0;
     }
 
     unsigned int lnRemaining = ReadU32();     // r29 = block length
-    MassiveLog(5, GetName(), "Block Length: %d", lnRemaining);       // r6 = r29
+    CLog::Log(5, GetName(), "Block Length: %d", lnRemaining);       // r6 = r29
 
     int lnBase = mnPosition;                  // r22 -- post-header cursor
 
@@ -282,7 +283,7 @@ int CRequestOpenSession::Parse()
         if (lnTag == 30)                      // cmpwi cr6, r11, 0x1E -- HMAC signature
         {
             ReadRemoveSignature();            // r3 = this, already loaded
-            MassiveLog(5, GetName(), "Reading HMAC Signature:");
+            CLog::Log(5, GetName(), "Reading HMAC Signature:");
             // bl 0x82AD5078 with (r3 = this, r4 = mpSignature [lwz r4, 0x30(r31)],
             // r5 = 20 [li r5, 0x14, the SHA1-HMAC digest length]). MEASURED: the
             // callee's whole body is a single `blr` (4 bytes, 150 xrefs across
@@ -302,13 +303,13 @@ int CRequestOpenSession::Parse()
             mnMassivePlayerID = ReadU32();    // mr r6, r3 ; stw r6, 0x50(r31)
             // r6 still carries the freshly-read value into the log call (the
             // Hex-Rays pseudocode DROPS this vararg; the asm at 0x82BD4FE4 has it).
-            MassiveLog(5, GetName(), "Reading Massive Player ID: %d", mnMassivePlayerID);
+            CLog::Log(5, GetName(), "Reading Massive Player ID: %d", mnMassivePlayerID);
             ++lnRequiredFields;               // b loc_82BD4FD0 -> loc_82BD501C
         }
         else if (lnTag == 43)                 // cmpwi cr6, r11, 0x2B -- session id
         {
             mnMassiveSessionID = ReadU32();   // mr r6, r3 ; stw r6, 0x54(r31)
-            MassiveLog(5, GetName(), "Reading Massive Session ID: %d", mnMassiveSessionID);
+            CLog::Log(5, GetName(), "Reading Massive Session ID: %d", mnMassiveSessionID);
             ++lnRequiredFields;               // -> loc_82BD501C
         }
         else if (lnTag == 71)                 // cmpwi cr6, r11, 0x47 -- zone name
@@ -321,7 +322,7 @@ int CRequestOpenSession::Parse()
                 // bl Instance ; mr r4, r30 ; bl ZoneNameAdd -- r3 falls straight
                 // through from the singleton getter into the member call.
                 CMassiveClientCore::Instance()->ZoneNameAdd(lpcZoneName);
-                MassiveLog(5, GetName(), "Reading Zone Name: %s", lpcZoneName);
+                CLog::Log(5, GetName(), "Reading Zone Name: %s", lpcZoneName);
                 MassiveFree(lpcZoneName);     // off_82F91C18 indirect, AFTER the log
             }
         }
@@ -336,16 +337,16 @@ int CRequestOpenSession::Parse()
 
     if (lnRequiredFields != 3)                // clrlwi r11, r28, 24 ; cmplwi r11, 3 ; bne
     {
-        MassiveLog(2, GetName(), "Response does not contain all of the required fields.");
+        CLog::Log(2, GetName(), "Response does not contain all of the required fields.");
         return 0;                             // falls into li r3, 0 @loc_82BD5094
     }
 
-    MassiveLog(5, GetName(), "Response contains all of the required fields.");
+    CLog::Log(5, GetName(), "Response contains all of the required fields.");
 
     if (!VerifyHMACSignature())               // cmpwi r3, 0 ; beq loc_82BD5094
         return 0;
 
-    MassiveLog(5, GetName(), "Response successfully read and parsed.");
+    CLog::Log(5, GetName(), "Response successfully read and parsed.");
     return 1;                                 // li r3, 1
 }
 

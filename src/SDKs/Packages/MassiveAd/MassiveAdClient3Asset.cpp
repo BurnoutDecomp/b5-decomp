@@ -130,7 +130,7 @@ CMassiveAsset::CMassiveAsset(unsigned int nAssetId, unsigned int nCrex, unsigned
 // ---------------------------------------------------------------------------
 CMassiveAsset::~CMassiveAsset()
 {
-    MassiveLog(5, GetName(), "*REMOVED ASSET: %d", mnAssetId);
+    CLog::Log(5, GetName(), "*REMOVED ASSET: %d", mnAssetId);
 
     if (mpcUrl)  // v4 = *(this + 0x6C)
     {
@@ -197,7 +197,7 @@ int CMassiveAsset::HandleResponse(CRequestObject* pRequest)
         else
         {
             mpMediaBuffer = pRequest->TakeDataOwnership(); // *(this + 0x74)
-            MassiveLog(5, GetName(), "ASSET SUCCESS: %s", pRequest->GetRequestURL());
+            CLog::Log(5, GetName(), "ASSET SUCCESS: %s", pRequest->GetRequestURL());
             SetValid(20);  // *(this + 0x10) = 20
 
             CMassiveClientCore::Instance()->AddBenchmarkData(luDataLength, pRequest->GetField38());
@@ -376,7 +376,7 @@ int CMassiveAsset::Suspend()
 // ---------------------------------------------------------------------------
 int CMassiveAsset::RequestDownloadBinary()
 {
-    MassiveLog(5, GetName(), "Request Download Binary ID: %d Crex: %d",
+    CLog::Log(5, GetName(), "Request Download Binary ID: %d Crex: %d",
                mnAssetId, mnCrex);
 
     // Already downloading / buffered / referenced -> re-arm and count, don't
@@ -390,7 +390,7 @@ int CMassiveAsset::RequestDownloadBinary()
             pcReason = "Reference Count";
         else
             pcReason = "In Download State";
-        MassiveLog(5, GetName(), "Asset is already downloading: %s", pcReason);
+        CLog::Log(5, GetName(), "Asset is already downloading: %s", pcReason);
 
         // `((cntlzw(mpMediaBuffer) & 0x20) == 0) + 19` == (mpMediaBuffer ? 20 : 19).
         SetValid(mpMediaBuffer ? 20 : 19);
@@ -412,7 +412,7 @@ int CMassiveAsset::RequestDownloadBinary()
         lpReqMem ? ::new (lpReqMem) CRequestDownloadBinary() : 0;
     if (!lpRequest)
     {
-        MassiveLog(2, GetName(),
+        CLog::Log(2, GetName(),
                    "ALLOCATION Failed for CRequestDownloadBinary.  Asset: %d", mnCrex);
         SetValid(0);  // *(this + 0x10) = 0
         return -99;

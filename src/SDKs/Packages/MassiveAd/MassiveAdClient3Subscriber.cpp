@@ -60,7 +60,7 @@ XMassiveAdClientSubscriber::XMassiveAdClientSubscriber(const char* pcName)
     if (!mpcName)
     {
         mnLastError = -99;
-        MassiveLog(2, "XMassiveAdClientSubscriber", "ALLOCATION Failed for Subscriber name.");
+        CLog::Log(2, "XMassiveAdClientSubscriber", "ALLOCATION Failed for Subscriber name.");
         return;
     }
     std::strncpy(mpcName, pcName, luNameSize);
@@ -80,7 +80,7 @@ XMassiveAdClientSubscriber::XMassiveAdClientSubscriber(const char* pcName)
     else
         CMassiveClientCore::Instance()->GetCurrentZone()->PreSubscriberAdd(this);
 
-    MassiveLog(5, "XMassiveAdClientSubscriber", "*ADDED MAO SUB: %s", pcName);
+    CLog::Log(5, "XMassiveAdClientSubscriber", "*ADDED MAO SUB: %s", pcName);
 }
 
 // ---------------------------------------------------------------------------
@@ -91,16 +91,16 @@ XMassiveAdClientSubscriber::XMassiveAdClientSubscriber(const char* pcName)
 // ---------------------------------------------------------------------------
 XMassiveAdClientSubscriber::~XMassiveAdClientSubscriber()
 {
-    MassiveLog(5, "XMassiveAdClientSubscriber", "*REMOVED MAO SUB: %s", mpcName);
+    CLog::Log(5, "XMassiveAdClientSubscriber", "*REMOVED MAO SUB: %s", mpcName);
 
     if (mpAdObject)
     {
-        MassiveLog(5, "XMassiveAdClientSubscriber", "Removing From MAO");
+        CLog::Log(5, "XMassiveAdClientSubscriber", "Removing From MAO");
         mpAdObject->SubscriberRemove(this);
     }
     else if (CMassiveClientCore::Instance() && CMassiveClientCore::Instance()->GetCurrentZone())
     {
-        MassiveLog(5, "XMassiveAdClientSubscriber", "Removing From ZoneManager (presub)");
+        CLog::Log(5, "XMassiveAdClientSubscriber", "Removing From ZoneManager (presub)");
         CMassiveClientCore::Instance()->GetCurrentZone()->PreSubscriberRemove(this);
     }
 

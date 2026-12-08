@@ -107,6 +107,10 @@ public:
     // 0x82BCD524).
     static bool Initialize(const SMassiveClientInit* pInit, const char* pcLogName);
 
+    // The MassiveAd trace sink, the library's CLog::Log(enum __MASSIVE_ENUM_LOG_LEVEL, ...).
+    // Compiled out: every call lands on the one empty body in MassiveAdClient3Objects.cpp.
+    static void Log(int nLevel, const char* pcName, const char* pcFormat, ...);
+
     // @ 0x82BD4A10 (scalar deleting destructor). Rewrites the vftable
     // (compiler-emitted for a virtual dtor) and chains the base dtor; the
     // deleting-destructor thunk then frees the object through the base operator

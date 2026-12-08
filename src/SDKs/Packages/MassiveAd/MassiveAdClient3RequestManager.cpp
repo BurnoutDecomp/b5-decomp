@@ -14,6 +14,7 @@
 // so no vftable store is written by hand.
 // ===========================================================================
 
+#include "SDKs/Packages/MassiveAd/MassiveAdClient3Objects.h"
 namespace MassiveAdClient3
 {
 
@@ -158,7 +159,7 @@ int CRequestManager::RemoveRequest(CRequestObject* pRequest)
     if (!mCriticalSection.TryEnter("CRequestManager::RemoveRequest"))
         return -696;
 
-    MassiveLog(5, GetName(), "Removing Request", pRequest); // STUB(5, mpcName, fmt, req)
+    CLog::Log(5, GetName(), "Removing Request", pRequest); // STUB(5, mpcName, fmt, req)
 
     mRequestQueue.GoToStart();
     int lnResult;
@@ -191,7 +192,7 @@ int CRequestManager::RemoveRequest(CRequestObject* pRequest)
 // ---------------------------------------------------------------------------
 int CRequestManager::SuspendAll()
 {
-    MassiveLog(5, GetName(), "Suspended.");    // STUB(5, mpcName, "Suspended.")
+    CLog::Log(5, GetName(), "Suspended.");    // STUB(5, mpcName, "Suspended.")
     if (!mCriticalSection.TryEnter("CRequestManager::SuspendAll"))
         return -696;
 

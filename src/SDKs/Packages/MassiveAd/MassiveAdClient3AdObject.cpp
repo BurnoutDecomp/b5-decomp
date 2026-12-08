@@ -71,19 +71,19 @@ CMassiveAdObject::CMassiveAdObject(const char* pcName, unsigned int nInvElementI
         std::strncpy(mpcAdObjectName, pcName, luLength);
         if (!pZone)
             mpZone = CMassiveClientCore::Instance()->GetCurrentZone();
-        MassiveLog(5, GetName(), "*ADDED MAO: %s", pcName);
+        CLog::Log(5, GetName(), "*ADDED MAO: %s", pcName);
     }
     else
     {
         // ARTIST 0x82BD59D8 branches over the success arm to this one at the end of the body.
-        MassiveLog(2, GetName(), "ALLOCATION Failed in Asset() for m_pName");
+        CLog::Log(2, GetName(), "ALLOCATION Failed in Asset() for m_pName");
         SetValid(E_STATE_INVALID);
     }
 }
 
 CMassiveAdObject::~CMassiveAdObject()
 {
-    MassiveLog(5, GetName(), "*REMOVED MAO: %s", mpcAdObjectName);
+    CLog::Log(5, GetName(), "*REMOVED MAO: %s", mpcAdObjectName);
     if (mpcAdObjectName)
     {
         MassiveFree(mpcAdObjectName);
@@ -157,7 +157,7 @@ int CMassiveAdObject::AssetIDAdd(unsigned int uAssetID)
     unsigned int* lpAssetID = static_cast<unsigned int*>(MassiveMalloc(sizeof(unsigned int)));
     if (!lpAssetID)
     {
-        MassiveLog(2, GetName(), "ALLOCATION Failed in AssetIDAdd");
+        CLog::Log(2, GetName(), "ALLOCATION Failed in AssetIDAdd");
         return 0;
     }
     *lpAssetID = uAssetID;
@@ -221,7 +221,7 @@ int CMassiveAdObject::GetNextAssetID()
     if (lbTakeCursor)
         lnNextID = *static_cast<unsigned int*>(mAssetIDList.GetCurrData());
 
-    MassiveLog(5, GetName(), "MAO: %s -> Next AssetID: %d", mpcAdObjectName, lnNextID);
+    CLog::Log(5, GetName(), "MAO: %s -> Next AssetID: %d", mpcAdObjectName, lnNextID);
     return lnNextID;
 }
 
@@ -274,7 +274,7 @@ int CMassiveAdObject::StateDownload()
         break;
 
     default:
-        MassiveLog(5, GetName(), "Generic StateDownload Error. State: %d", mpDownloadAsset->mnField48);
+        CLog::Log(5, GetName(), "Generic StateDownload Error. State: %d", mpDownloadAsset->mnField48);
         break;
     }
     return 0;
@@ -320,7 +320,7 @@ int CMassiveAdObject::StateRotate()
         return 0;
     }
 
-    MassiveLog(5, GetName(), "Rotate failed for MAO: %s Type: %d Assets: %d", mpcAdObjectName, mnRotationType,
+    CLog::Log(5, GetName(), "Rotate failed for MAO: %s Type: %d Assets: %d", mpcAdObjectName, mnRotationType,
                mAssetIDList.GetSize());
     SetValid(E_STATE_REPORTING);
     return -395;
@@ -344,7 +344,7 @@ int CMassiveAdObject::CheckRotation()
     if (GetValid() == E_STATE_REPORTING && mAssetIDList.GetSize() > 1 &&
         static_cast<unsigned int>(lpOrder->mnField1C) > static_cast<unsigned int>(mpCurrentAsset->mnField4C))
     {
-        MassiveLog(5, GetName(), "Rotate: Minimum Time Reached for Mao: %s IE: %d Crex: %d", mpcAdObjectName,
+        CLog::Log(5, GetName(), "Rotate: Minimum Time Reached for Mao: %s IE: %d Crex: %d", mpcAdObjectName,
                    mnInvElementID, mpCurrentAsset->mnCrex);
         lbRotate = 1;
     }
@@ -355,11 +355,11 @@ int CMassiveAdObject::CheckRotation()
         (mAssetIDList.GetSize() > 1 || mnRotationType == 16) && lpOrder && lpOrder->mnType &&
         static_cast<unsigned int>(lpOrder->mnField20) > static_cast<unsigned int>(lpOrder->mnType))
     {
-        MassiveLog(6, GetName(), "Rotate: Frequency Cap Reached for Crex: %d", GetCrexID());
+        CLog::Log(6, GetName(), "Rotate: Frequency Cap Reached for Crex: %d", GetCrexID());
         mpZone->SetAssetExpiredByOrderID(lpOrder->mnNumber);
         if (mpMaster && mpMaster->SetAssetExpired(mpCurrentAsset->mnAssetId))
         {
-            MassiveLog(5, GetName(), "Rotate: Frequency Cap Reached for Mao: %s IE: %d Crex: %d", mpcAdObjectName,
+            CLog::Log(5, GetName(), "Rotate: Frequency Cap Reached for Mao: %s IE: %d Crex: %d", mpcAdObjectName,
                        mnInvElementID, GetCrexID());
         }
         if (GetValid() == E_STATE_REPORTING)
@@ -377,7 +377,7 @@ int CMassiveAdObject::SetAssetExpired(unsigned int nAssetID)
 {
     if (mAssetIDList.GetSize() == 1)
     {
-        MassiveLog(6, GetName(), "%s - FAILED: Only Asset for MAO, NOT removing", mpcAdObjectName);
+        CLog::Log(6, GetName(), "%s - FAILED: Only Asset for MAO, NOT removing", mpcAdObjectName);
         return 0;
     }
 
@@ -391,14 +391,14 @@ int CMassiveAdObject::SetAssetExpired(unsigned int nAssetID)
         int lnCurrentID = mpCurrentAsset ? mpCurrentAsset->mnAssetId : 0;
         if (lnCurrentID == nAssetID)
         {
-            MassiveLog(6, GetName(), "Current Asset, Dont remove");
+            CLog::Log(6, GetName(), "Current Asset, Dont remove");
             break;
         }
 
         if (*static_cast<unsigned int*>(mAssetIDList.GetCurrData()) == nAssetID)
         {
             AssetIDRemove(nAssetID);
-            MassiveLog(6, GetName(), "%s - Asset Expired: %d Inv ID: %d", mpcAdObjectName, nAssetID,
+            CLog::Log(6, GetName(), "%s - Asset Expired: %d Inv ID: %d", mpcAdObjectName, nAssetID,
                        mnInvElementID);
             return 1;
         }
@@ -490,7 +490,7 @@ int CMassiveAdObject::SubscriberAdd(XMassiveAdClientSubscriber* pSubscriber)
     if (GetValid() != E_STATE_INVALID && GetValid() != E_STATE_INIT)
     {
         SetValid(E_STATE_REQUEST_MEDIA);
-        MassiveLog(4, GetName(), "New Subscriber Added To MAO, Forcing a Media Download State Change");
+        CLog::Log(4, GetName(), "New Subscriber Added To MAO, Forcing a Media Download State Change");
     }
     return 0;
 }
@@ -582,7 +582,7 @@ void CMassiveAdObject::Resume()
         }
     }
 
-    MassiveLog(5, GetName(), "MAO Resume: %s", mpcAdObjectName);
+    CLog::Log(5, GetName(), "MAO Resume: %s", mpcAdObjectName);
     mbSuspended = 0;
     // The console leaves the logger's scratch in the return register; no caller reads it.
 }
@@ -595,7 +595,7 @@ int CMassiveAdObject::StateRequestMedia()
     {
         SetCurrentRecord(1);
         SetValid(E_STATE_REPORTING);
-        MassiveLog(4, GetName(), "Server Configuration: Media Download Disabled");
+        CLog::Log(4, GetName(), "Server Configuration: Media Download Disabled");
         return 0;
     }
 
@@ -604,7 +604,7 @@ int CMassiveAdObject::StateRequestMedia()
     {
         SetCurrentRecord(1);
         SetValid(E_STATE_REPORTING);
-        MassiveLog(2, GetName(), "No Assets for Mao reporting on Default Crex 0: %s", mpcAdObjectName);
+        CLog::Log(2, GetName(), "No Assets for Mao reporting on Default Crex 0: %s", mpcAdObjectName);
         return SetLastError(-397, "");
     }
 
@@ -623,7 +623,7 @@ int CMassiveAdObject::StateRequestMedia()
     E_State leNextState;
     if (!MediaDownload(mpDownloadAsset->mnAssetId))
     {
-        MassiveLog(5, GetName(), "Asset will not download media %s, subscriber handling: %s", mpDownloadAsset->mpcUrl,
+        CLog::Log(5, GetName(), "Asset will not download media %s, subscriber handling: %s", mpDownloadAsset->mpcUrl,
                    mpcAdObjectName);
         leNextState = E_STATE_DOWNLOAD_COMPLETE;
     }
@@ -665,7 +665,7 @@ int CMassiveAdObject::StateDownloadComplet()
     mpCurrentAsset = mpDownloadAsset;
     mpDownloadAsset = 0;
     if (!mpCurrentAsset || !mpCurrentAsset->mpMediaBuffer)
-        MassiveLog(5, GetName(), "Invalid Reporting Asset for MAO: %s", mpcAdObjectName);
+        CLog::Log(5, GetName(), "Invalid Reporting Asset for MAO: %s", mpcAdObjectName);
 
     if (mpCurrentAsset->mpOrder)
         mpCurrentAsset->mpOrder->mnField1C = 0;
@@ -674,7 +674,7 @@ int CMassiveAdObject::StateDownloadComplet()
                                mpCurrentAsset->mnAssetId))
     {
         SetLastError(-396, "");
-        MassiveLog(5, GetName(), "Subscriber (%s) Failed MediaDownloadComplete(), defaulting to Crex 0 URL: %s",
+        CLog::Log(5, GetName(), "Subscriber (%s) Failed MediaDownloadComplete(), defaulting to Crex 0 URL: %s",
                    mpcAdObjectName, mpCurrentAsset ? mpCurrentAsset->mpcUrl : "NULL");
         mpCurrentAsset = 0;
         mpDownloadAsset = 0;
@@ -690,7 +690,7 @@ int CMassiveAdObject::StateDownloadComplet()
 
     ChangeViewState(3);
     SetValid(CMassiveClientCore::Instance()->IsFlagSet(1) ? E_STATE_REPORTING : E_STATE_CLEAR_BUFFER);
-    MassiveLog(5, GetName(), "Media Downloaded for MAO: %s Asset: %d", mpcAdObjectName, GetCrexID());
+    CLog::Log(5, GetName(), "Media Downloaded for MAO: %s Asset: %d", mpcAdObjectName, GetCrexID());
     return 0;
 }
 
@@ -757,7 +757,7 @@ int CMassiveAdObject::SaveImpressionRecord(MAD_Impression* pImpression)
         }
     }
 
-    MassiveLog(7, GetName(), "Record Duration: %d", lnDuration);
+    CLog::Log(7, GetName(), "Record Duration: %d", lnDuration);
     lpImpression->mnField50 = lnNow;
     lpImpression->mnField48 = lnNow;
 
@@ -767,7 +767,7 @@ int CMassiveAdObject::SaveImpressionRecord(MAD_Impression* pImpression)
     else if (lpImpression->mnParentRecord == 2)
         lpcKind = "VIEW";
 
-    MassiveLog(6, GetName(),
+    CLog::Log(6, GetName(),
                "%s %s ID: %d Crex: %d Ang: %1.2f Size: %d Fall: %1.2f Tran: %d Dur: [C: %d T: %d S: %d] - %I64d\n",
                lpcKind, mpcAdObjectName, mnInvElementID, GetCrexID(),
                lpImpression->mfField20 / static_cast<float>(lpImpression->msField24),
@@ -842,7 +842,7 @@ void CMassiveAdObject::Suspend()
 {
     if (!mbSuspended)
         UpdateImpressions(1);
-    MassiveLog(5, GetName(), "MAO Suspend: %s", mpcAdObjectName);
+    CLog::Log(5, GetName(), "MAO Suspend: %s", mpcAdObjectName);
     mbSuspended = 1;
     // The console leaves the logger's scratch in the return register; no caller reads it.
 }
@@ -918,14 +918,14 @@ int CMassiveAdObjectTexture::GetBestImpression(CMassiveListNode* pSubscriberNode
     XMassiveAdClientSubscriber* lpSubscriber = static_cast<XMassiveAdClientSubscriber*>(pSubscriberNode->GetOwner());
     if (!lpSubscriber)
     {
-        MassiveLog(2, GetName(), "Invalid Subscriber: %d", 0);
+        CLog::Log(2, GetName(), "Invalid Subscriber: %d", 0);
         return 0;
     }
 
     MAD_Impression* lpImpression = lpSubscriber->GetImpression(1);
     if (!lpImpression)
     {
-        MassiveLog(2, GetName(), "Invalid Subscriber Impression Data: %d", lpSubscriber);
+        CLog::Log(2, GetName(), "Invalid Subscriber Impression Data: %d", lpSubscriber);
         return 0;
     }
 
@@ -975,7 +975,7 @@ int CMassiveAdObjectTexture::GetBestImpression(CMassiveListNode* pSubscriberNode
         lpImpression->mfAngle = static_cast<float>(std::cos(static_cast<double>(lpImpression->mfAngle)));
     }
 
-    MassiveLog(7, GetName(), "TYPE: %d : %d  SIZE: %d  ANGLE: %f ", lpImpression->mnSizeType,
+    CLog::Log(7, GetName(), "TYPE: %d : %d  SIZE: %d  ANGLE: %f ", lpImpression->mnSizeType,
                lpImpression->mnAngleType, lpImpression->muSize, lpImpression->mfAngle);
     if (!lpImpression->mbInView)
         return 0;
@@ -986,7 +986,7 @@ int CMassiveAdObjectTexture::GetBestImpression(CMassiveListNode* pSubscriberNode
                                    static_cast<unsigned short>(lpImpression->mnScreenHeight));
     lpImpression->muSize =
         static_cast<unsigned int>(static_cast<long long>(static_cast<float>(lpImpression->muSize) * lfRatio));
-    MassiveLog(7, GetName(), "Valid Impression State for MAO: %s %d", mpcAdObjectName, GetCrexID());
+    CLog::Log(7, GetName(), "Valid Impression State for MAO: %s %d", mpcAdObjectName, GetCrexID());
 
     if (!(lpImpression->mfAngle < lfMinAngle) && lpImpression->muSize >= luMinSize && lpImpression->mfAngle < 1.001f)
     {
@@ -1043,7 +1043,7 @@ int CMassiveAdObjectVideo::GetBestImpression(CMassiveListNode* pSubscriberNode, 
     if (!lpImpression || !lpImpression->mbInView)
         return 0;
 
-    MassiveLog(7, GetName(), "Valid Impression State for MAO: %s %d", mpcAdObjectName, GetCrexID());
+    CLog::Log(7, GetName(), "Valid Impression State for MAO: %s %d", mpcAdObjectName, GetCrexID());
     lpSubscriber->mnField54 = KI_IMPRESSION_SEEN;
 
     float lfScore = static_cast<float>(lpImpression->muSize) * lpImpression->mfAngle;
