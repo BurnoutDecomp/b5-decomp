@@ -46,21 +46,23 @@ namespace rw { namespace core { namespace debug {
         }
     }
 
-    // ARTIST 0x82BBC118.
+    // ARTIST 0x82BBC118. The raw +9 byte survives the name append at 0x82BBC14C-0x82BBC1D0.
+    // The remaining string-address difference is the shared comma anchor at
+    // 0x82BBC160, reused for the line format and newline at 0x82BBC260 and 0x82BBC418.
     bool Formatter::Format(char* lpBuffer, size_t luBufferLength, Channel* lpChannel,
                            const char* lpcFormat, va_list lArgs)
     {
         const PrintOpts lPrintOpts = lpChannel->mPrintOpts;
-        const bool lbHaveInfo = lpChannel->mHaveInfo != 0;
+        const uint8_t luHaveInfo = lpChannel->mHaveInfo;
         lpBuffer[0] = '\0';
 
         if (lPrintOpts.mName)
             AppendField(lpBuffer, reinterpret_cast<const char*>(lpChannel->mName));
 
-        if (lbHaveInfo && lPrintOpts.mFile)
-            AppendField(lpBuffer, static_cast<const char*>(lpChannel->mFileName));
+        if (luHaveInfo && lPrintOpts.mFile)
+            AppendField(lpBuffer, lpChannel->mFileName);
 
-        if (lbHaveInfo && lPrintOpts.mLine)
+        if (luHaveInfo && lPrintOpts.mLine)
         {
             char lacLine[32];
             ::_snprintf(lacLine, sizeof(lacLine), "%d", static_cast<int>(lpChannel->mLine));
@@ -76,7 +78,8 @@ namespace rw { namespace core { namespace debug {
 
         if (lPrintOpts.mTime)
         {
-            char lacTime[96];
+            // 0x82BBC364 uses the 32-byte slot at r1+0xA0 before the saved registers.
+            char lacTime[32];
             ::_strtime(lacTime);
             AppendField(lpBuffer, lacTime);
         }
