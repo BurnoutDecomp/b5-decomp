@@ -93,24 +93,28 @@ template<class V> V* ImRenderBuffer<V>::AllocVertices(u32 count)
     return vertices;
 }
 
-template<class V> void ImRenderBuffer<V>::Render(renderengine::PrimitiveType primitive, const V* source, u32 count)
+template<class V> void ImRenderBuffer<V>::Render(renderengine::PrimitiveType lePrimitiveType, const V* lpVertices, u32 luNumVertices)
 {
-    if (mbBufferIsFull) return;
-    V* vertices = AllocVertices(count);
-    if (!vertices)
+    if (!mbBufferIsFull)
     {
-        if (!mbFailGracefully) NativeAssert("ImRenderBuffer vertex buffer is full", 708);
-        SetBufferFullRewindToLastEndRender();
-        return;
-    }
-    ImCommandRenderPrimitives<V>* command = static_cast<ImCommandRenderPrimitives<V>*>(
-        AllocateCommand(IM_CMD_RENDER_PRIMITIVES, 32));
-    if (command)
-    {
-        command->mePrimitiveType = primitive;
-        command->muNumVertices = count;
-        command->mpVertices = vertices;
-        std::memcpy(vertices, source, sizeof(V) * count);
+        V* lpAllocatedVerts = AllocVertices(luNumVertices);
+        if (lpAllocatedVerts)
+        {
+            ImCommandRenderPrimitives<V>* lpCommand = static_cast<ImCommandRenderPrimitives<V>*>(
+                AllocateCommand(IM_CMD_RENDER_PRIMITIVES, 32));
+            if (lpCommand)
+            {
+                lpCommand->mePrimitiveType = lePrimitiveType;
+                lpCommand->muNumVertices = luNumVertices;
+                lpCommand->mpVertices = lpAllocatedVerts;
+                std::memcpy(lpAllocatedVerts, lpVertices, sizeof(V) * luNumVertices);
+            }
+        }
+        else
+        {
+            CGS_ASSERT_AT(mbFailGracefully, "ImRenderBuffer vertex buffer is full", kFile, 708);
+            SetBufferFullRewindToLastEndRender();
+        }
     }
 }
 
