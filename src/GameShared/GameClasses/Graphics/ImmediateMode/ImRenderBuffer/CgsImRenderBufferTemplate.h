@@ -6,6 +6,7 @@
 
 #include "types.hpp"
 #include <ppcintrinsics.h>
+#include <cstring>
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "rw/rwcore_structs.h"                                       // rw::IResourceAllocator / ResourceDescriptor / Resource
@@ -696,5 +697,51 @@ namespace CgsGraphics
         CGS_ASSERT_AT(mbFailGracefully,
             "ImRenderBuffer command buffer is full", CGS_ARTIST_IM_RENDER_BUFFER_HEADER, 1254);
         return NULL;
+    }
+
+    // DecFIGS CgsImRenderBuffer.h:1326-1335. ARTIST 0x8281B528-0x8281B540
+    // reloads the cursor and forms the vertex address after the dcbzl at 0x8281B524.
+    template<class V>
+    inline V* ImRenderBuffer<V>::AllocVertices(u32 luNumVertices)
+    {
+        const u32 luNewWritePos = mpWriteBuffer->muVertexBufferWritePos + sizeof(V) * luNumVertices;
+        if (luNewWritePos > muVertexBufferSize)
+            return NULL;
+
+        __dcbz128(128, mpWriteBuffer->mpu8VertexBuffer + mpWriteBuffer->muVertexBufferWritePos);
+        // DecFIGS h:1334 gives uintptr_t; ARTIST 0x8281B53C adds the byte offset.
+        const uintptr_t luAddress = reinterpret_cast<uintptr_t>(mpWriteBuffer->mpu8VertexBuffer)
+            + mpWriteBuffer->muVertexBufferWritePos;
+        // ARTIST 0x8281B544 saves that address for the vertex pointer and copy.
+        V* lpVertexPtr = reinterpret_cast<V*>(luAddress);
+        mpWriteBuffer->muVertexBufferWritePos = luNewWritePos;
+        return lpVertexPtr;
+    }
+
+    // DecFIGS CgsImRenderBuffer.h:689-708. ARTIST 0x8281B6C0 loads the line 708 message.
+    template<class V>
+    inline void ImRenderBuffer<V>::Render(renderengine::PrimitiveType lePrimitiveType, const V* lpVertices, u32 luNumVertices)
+    {
+        if (!mbBufferIsFull)
+        {
+            V* lpAllocatedVerts = AllocVertices(luNumVertices);
+            if (lpAllocatedVerts)
+            {
+                ImCommandRenderPrimitives<V>* lpCommand = static_cast<ImCommandRenderPrimitives<V>*>(
+                    AllocateCommand(IM_CMD_RENDER_PRIMITIVES, 32));
+                if (lpCommand)
+                {
+                    lpCommand->mePrimitiveType = lePrimitiveType;
+                    lpCommand->muNumVertices = luNumVertices;
+                    lpCommand->mpVertices = lpAllocatedVerts;
+                    std::memcpy(lpAllocatedVerts, lpVertices, sizeof(V) * luNumVertices);
+                }
+            }
+            else
+            {
+                CGS_ASSERT_AT(mbFailGracefully, "ImRenderBuffer vertex buffer is full", CGS_ARTIST_IM_RENDER_BUFFER_HEADER, 708);
+                SetBufferFullRewindToLastEndRender();
+            }
+        }
     }
 }

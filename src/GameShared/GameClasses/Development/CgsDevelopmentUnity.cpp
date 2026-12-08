@@ -32,6 +32,11 @@
 #include "DebugSystem/Core/UI/CommandWindow/CgsCommandWindow.cpp"
 #include "DebugSystem/Controller/CgsDebugController.cpp"
 #include "DebugSystem/Render/CgsDebugRender.cpp"
+#include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBufferTemplate.h"
+// ARTIST 0x8281B740 calls Graphics' 0x82458988 2D instantiation.
+// Keep that explicit provider while the 3D instantiation is emitted in this unity.
+extern template void CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>::Render(
+    renderengine::PrimitiveType, const CgsGraphics::Basic2dColouredTexturedVertex*, u32);
 #include "DebugSystem/Render/CgsDebug2DImmediateRender.cpp"
 #include "DebugSystem/Render/CgsDebug3DImmediateRender.cpp"
 #include "DebugSystem/Core/UI/Widgets/CgsWidget.cpp"  // Its GetPalette is inlined in WidgetLineGraph::Render (ARTIST 0x828245A4-0x828245C4).

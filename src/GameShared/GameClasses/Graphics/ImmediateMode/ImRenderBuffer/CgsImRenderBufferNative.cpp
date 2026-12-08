@@ -81,43 +81,6 @@ template<class V> void ImRenderBuffer<V>::EndRendering()
     AllocateCommand(IM_CMD_END_RENDERING, 16);
 }
 
-template<class V> V* ImRenderBuffer<V>::AllocVertices(u32 count)
-{
-    const u32 next = mpWriteBuffer->muVertexBufferWritePos + sizeof(V) * count;
-    if (next > muVertexBufferSize)
-        return 0;
-    // ARTIST 824489D8 reloads the write cursor after pre-zeroing the next cache line.
-    __dcbz128(128, mpWriteBuffer->mpu8VertexBuffer + mpWriteBuffer->muVertexBufferWritePos);
-    V* vertices = reinterpret_cast<V*>(mpWriteBuffer->mpu8VertexBuffer + mpWriteBuffer->muVertexBufferWritePos);
-    mpWriteBuffer->muVertexBufferWritePos = next;
-    return vertices;
-}
-
-template<class V> void ImRenderBuffer<V>::Render(renderengine::PrimitiveType lePrimitiveType, const V* lpVertices, u32 luNumVertices)
-{
-    if (!mbBufferIsFull)
-    {
-        V* lpAllocatedVerts = AllocVertices(luNumVertices);
-        if (lpAllocatedVerts)
-        {
-            ImCommandRenderPrimitives<V>* lpCommand = static_cast<ImCommandRenderPrimitives<V>*>(
-                AllocateCommand(IM_CMD_RENDER_PRIMITIVES, 32));
-            if (lpCommand)
-            {
-                lpCommand->mePrimitiveType = lePrimitiveType;
-                lpCommand->muNumVertices = luNumVertices;
-                lpCommand->mpVertices = lpAllocatedVerts;
-                std::memcpy(lpAllocatedVerts, lpVertices, sizeof(V) * luNumVertices);
-            }
-        }
-        else
-        {
-            CGS_ASSERT_AT(mbFailGracefully, "ImRenderBuffer vertex buffer is full", kFile, 708);
-            SetBufferFullRewindToLastEndRender();
-        }
-    }
-}
-
 template<class V> void ImRenderBuffer<V>::RenderFromStaticVertexBuffer(renderengine::PrimitiveType primitive, const V* vertices, u32 count)
 {
     if (!vertices) NativeAssert("lpVertices", 731);
@@ -206,7 +169,6 @@ template void ImRenderBuffer<TYPE>::SetBufferFullRewindToLastEndRender(); \
 template void ImRenderBuffer<TYPE>::BeginRendering(); \
 template void ImRenderBuffer<TYPE>::EndRendering(); \
 template TYPE* ImRenderBuffer<TYPE>::AllocVertices(u32); \
-template void ImRenderBuffer<TYPE>::Render(renderengine::PrimitiveType,const TYPE*,u32); \
 template void ImRenderBuffer<TYPE>::RenderFromStaticVertexBuffer(renderengine::PrimitiveType,const TYPE*,u32); \
 template TYPE* ImRenderBuffer<TYPE>::RenderStart(u32); \
 template void ImRenderBuffer<TYPE>::RenderEnd(renderengine::PrimitiveType,const TYPE*,u32); \
@@ -219,6 +181,9 @@ template void ImRenderBuffer<TYPE>::SetState(const renderengine::TextureState*);
 INSTANTIATE(Basic2dColouredTexturedVertex)
 INSTANTIATE(BasicColouredTexturedVertex)
 INSTANTIATE(BasicColouredVertex)
+// ARTIST 0x8281B4C8 is emitted from the Development unity caller.
+template void ImRenderBuffer<Basic2dColouredTexturedVertex>::Render(renderengine::PrimitiveType, const Basic2dColouredTexturedVertex*, u32);
+template void ImRenderBuffer<BasicColouredVertex>::Render(renderengine::PrimitiveType, const BasicColouredVertex*, u32);
 template void ImRenderBuffer<Basic2dColouredTexturedVertex>::SetTransform(const Im2dTransform&);
 #undef INSTANTIATE
 }
