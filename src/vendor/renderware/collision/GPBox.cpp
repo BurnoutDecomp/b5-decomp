@@ -319,21 +319,21 @@ void GPBox::GetInterval(math::vpu::Vector3 arDir, Interval& arInterval) const
 // ===========================================================================
 void GPBox::GetIntervals(const math::vpu::Vector3* lapDirs, u32 auNumDirs, Interval* lapIntervals) const
 {
-    const __vector4 x = __vmulfp(mFaceNormals[0].mV, __vspltw(mDimensions.mV, 0));
-    const __vector4 y = __vmulfp(mFaceNormals[1].mV, __vspltw(mDimensions.mV, 1));
-    const __vector4 z = __vmulfp(mFaceNormals[2].mV, __vspltw(mDimensions.mV, 2));
-    const __vector4 ones = __vspltisw(-1);
-    const __vector4 sign = __vslw(ones, ones);
+    using namespace math::vpu;
+    // ARTIST 0x82BA9254-0x82BA927C scales the three face axes by their dimension lanes.
+    // DecFIGS has no body for this overload. The dots and sign clears at 0x82BA9294-0x82BA92C4
+    // identify the projection and extent and match the SDK Dot and VecFloat Abs operations.
+    // The aligned load at 0x82BA924C feeds all three lane reads.
+    const Vector3 dimensions = mDimensions;
+    const Vector3 x = Mult(mFaceNormals[0], dimensions.GetX());
+    const Vector3 y = Mult(mFaceNormals[1], dimensions.GetY());
+    const Vector3 z = Mult(mFaceNormals[2], dimensions.GetZ());
     for (u32 i = 0; i < auNumDirs; ++i)
     {
-        const __vector4 direction = lapDirs[i].mV;
-        const __vector4 projection = __vmsum3fp(direction, mPos.mV);
-        const __vector4 px = __vandc(__vmsum3fp(x, direction), sign);
-        const __vector4 py = __vandc(__vmsum3fp(y, direction), sign);
-        const __vector4 pz = __vandc(__vmsum3fp(z, direction), sign);
-        const __vector4 extent = __vaddfp(__vaddfp(px, py), pz);
-        lapIntervals[i].min.mV = __vsubfp(projection, extent);
-        lapIntervals[i].max.mV = __vaddfp(projection, extent);
+        const VecFloat extent = Abs(Dot(x, lapDirs[i])) + Abs(Dot(y, lapDirs[i])) + Abs(Dot(z, lapDirs[i]));
+        const VecFloat projection = Dot(lapDirs[i], mPos);
+        lapIntervals[i].min = projection - extent;
+        lapIntervals[i].max = projection + extent;
     }
 }
 
