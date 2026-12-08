@@ -2,6 +2,9 @@
 #include "GameSource/Sound/Vehicles/Traffic/BrnTrafficSkid.h"
 #include "GameSource/Sound/Vehicles/Traffic/BrnTrafficControl.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
+#include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenAemsSendIndexes.h"
+#include "GameSource/Sound/Vehicles/BrnVehicleContentNames.h"   // K_SKIDS_CONTENT_NAME
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"   // PhysicalTrafficState
 #include "GameShared/GameClasses/Sound/Logic/CgsEnvironment.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsStateManager.h"
@@ -28,10 +31,9 @@
 // SendIndexes::AEMS_Skids_Traffic (Send01, ReverbSend) -- the same tables AISkidEffect
 // reads.
 //
-// FLAG (replay serialiser not in this tree): while the sound serialiser plays back,
-// the console's ProcessUpdate takes mfDriftFactor from the recorded traffic entity, and
-// while it records it writes mfDriftFactor there. This tree's SoundLogicModule holds
-// no SoundSerialiser, so the live drift factor is always used.
+// While the sound serialiser plays back, the console's ProcessUpdate takes mfDriftFactor
+// from the recorded traffic entity, and while it records it writes mfDriftFactor there
+// (the SoundLogicModule's mSoundSerialiser, +0x13600).
 //
 // Not carried: the KB_SKID_PRINT_INFO developer TTY lines in CalculateDriftParameter,
 // gated on a switch that is zero in the image.
@@ -43,28 +45,6 @@ namespace Logic
 {
 namespace Traffic
 {
-
-namespace
-{
-const u32 KAU_TRAFFIC_SKID_PARAMETERS[5] =
-{
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_pitch" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_volume" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_azimuth" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_drift" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_size" ) ),
-};
-
-const u32 KAU_TRAFFIC_SKID_SENDS[2] =
-{
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "Send01" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "ReverbSend" ) ),
-};
-
-u32 guSkidVoiceWitnesses = 0;
-u32 guSkidReleaseWitnesses = 0;
-u32 guSkidFinishedWitnesses = 0;
-} // namespace
 
 // BrnTrafficSkid.cpp:47..53 (DWARF): the drift model's tuning values are plain (non-const)
 // float32_t variables of namespace Traffic, so ARTIST reads them from .data (0x82F2CC00..
@@ -151,8 +131,8 @@ bool TrafficSkid::Attach()
 
     CgsSound::Logic::StateManager* lpPlayerStateMan = GetLogicModule()->GetEnvironment().GetStateManager( 1 );
     CGS_ASSERT_AT( lpPlayerStateMan != 0, "lpPlayerStateMan", KAC_TRAFFIC_SKID_FILE, 166);
-    const CgsSound::Playback::Name lSkidsContentName( "Skids.abi" );
-    CgsSound::Logic::Content* lpSkidsContent = lpPlayerStateMan->GetContent( lSkidsContentName );
+    // ARTIST 0x826F0B8C..0x826F0B9C: the skids content name is the file-scope Name object 0x82FFBF74.
+    CgsSound::Logic::Content* lpSkidsContent = lpPlayerStateMan->GetContent( BrnSound::Vehicles::K_SKIDS_CONTENT_NAME );
     CGS_ASSERT_AT( lpSkidsContent != 0, "lpSkidsContent", KAC_TRAFFIC_SKID_FILE, 169);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
@@ -160,9 +140,8 @@ bool TrafficSkid::Attach()
     lParams.mpOnPostInit         = &mSkidFunctionPointer;
     lParams.mFactoryName         = static_cast<u32>( CgsSound::Playback::AemsFactory::SK_NAME.GetValue() );
     lParams.mVoiceSpecName       = static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_Skids_Traffic" ) );
-    lParams.mpContent            = lpSkidsContent;
-    lParams.mContentSpecName     = 0;
     lParams.mSlotName            = static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_Slot" ) );
+    lParams.mpContent            = lpSkidsContent;
     lParams.mSendName            = static_cast<u32>(
         CgsSound::Playback::K_DefaultSendName.GetValue());
     lParams.mSubMixVoiceID       = 1;
@@ -221,27 +200,50 @@ void TrafficSkid::UpdateParams( f32 lf32TimeStep )
 // azimuth and the drift factor; Send01 at 4.0 and the reverb send from mixer output 4.
 void TrafficSkid::ProcessUpdate()
 {
+    // ARTIST 0x826E32CC..0x826E32D8 forms the serialiser address (module + 0x13600) once, before the entity is read, and keeps it
+    // in a register for both replay tests (X360-only: the PS3 DWARF has no sound serialiser, so lrSerialiser and lpState
+    // have no DWARF entry; the same shape as TrafficInAir::ProcessUpdate).
+    BrnReplays::SoundSerialiser& lrSerialiser =
+        static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() )->GetSoundSerialiser();
     const BrnTraffic::BrnTrafficIO::TrafficSoundEntity* lpTrafficSoundEntity = mpTrafficControl->GetTrafficEntity();
     CGS_ASSERT_AT( lpTrafficSoundEntity != 0, "lpTrafficSoundEntity", KAC_TRAFFIC_SKID_FILE, 277);
 
-    const CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE leStageBefore = mSkidVoice.GetUpdateStage();
+    // ARTIST 0x826E3304..0x826E3398: while the replay sound serialiser plays back (modes 4 / 5 / 6) mfDriftFactor comes from
+    // the recorded entity state, while it records (modes 1 / 2 / 3) the live value is written there.
+    if ( lrSerialiser.IsPlaying() )
+    {
+        BrnReplays::SoundSerialiserTrafficEntityState* lpState = lrSerialiser.GetTrafficEnt( lpTrafficSoundEntity->mEntityId );
+        if ( lpState )
+            mfDriftFactor = lpState->mfDriftFactor;
+    }
+    else if ( lrSerialiser.IsRecording() )
+    {
+        BrnReplays::SoundSerialiserTrafficEntityState* lpState = lrSerialiser.GetTrafficEnt( lpTrafficSoundEntity->mEntityId );
+        if ( lpState )
+            lpState->mfDriftFactor = mfDriftFactor;
+    }
+
     mSkidVoice.Update();
 
     if ( !mSkidVoice.IsAlive() )
         return;
 
-    const f32 lfVolume      = GetMixerOutputValue( 0, Nicotine::DMixIO::DMX_VOL );
-    const f32 lfPitch       = GetMixerOutputValue( 1, Nicotine::DMixIO::DMX_PITCH );
-    const f32 lfAzimuth     = GetMixerOutputValue( 2, Nicotine::DMixIO::DMX_AZIM );
-    const f32 lfReverbSend  = GetRWACMixerOutputValue( 4, Nicotine::DMixIO::DMX_VOL );
-    const f32 lfSizePitch   = ( lpTrafficSoundEntity->muVehicleClass != 0 ) ? KF_SKID_LARGE_PITCH : KF_SKID_SMALL_PITCH;
+    const f32 lfSkidVolume  = GetMixerOutputValue( 0, Nicotine::DMixIO::DMX_VOL );
+    const f32 lfSkidPitch   = GetMixerOutputValue( 1, Nicotine::DMixIO::DMX_PITCH );
+    const f32 lfSkidAzimuth = GetMixerOutputValue( 2, Nicotine::DMixIO::DMX_AZIM );
+    const f32 lfSkidReverb  = GetRWACMixerOutputValue( 4, Nicotine::DMixIO::DMX_VOL );
 
-    mSkidVoice.SetParameter( 0, lfSizePitch * lfPitch, &KAU_TRAFFIC_SKID_PARAMETERS[0] );
-    mSkidVoice.SetParameter( 1, lfVolume,              &KAU_TRAFFIC_SKID_PARAMETERS[1] );
-    mSkidVoice.SetParameter( 2, lfAzimuth,             &KAU_TRAFFIC_SKID_PARAMETERS[2] );
-    mSkidVoice.SetParameter( 3, mfDriftFactor,         &KAU_TRAFFIC_SKID_PARAMETERS[3] );
-    mSkidVoice.SetGain( 0, 4.0f,         &KAU_TRAFFIC_SKID_SENDS[0] );
-    mSkidVoice.SetGain( 1, lfReverbSend, &KAU_TRAFFIC_SKID_SENDS[1] );
+    using namespace BrnSound::ParameterIndexes::AEMS_Skids_Traffic;
+    using namespace BrnSound::SendIndexes::AEMS_Skids_Traffic;
+    // ARTIST 0x826E3488: the entity is read again through the control for the size pitch.
+    mSkidVoice.SetParameter( 0,
+        ( ( mpTrafficControl->GetTrafficEntity()->muVehicleClass != 0 ) ? KF_SKID_LARGE_PITCH : KF_SKID_SMALL_PITCH ) * lfSkidPitch,
+        gaAEMS_Skids_TrafficParameterNames[0] );
+    mSkidVoice.SetParameter( 1, lfSkidVolume,   gaAEMS_Skids_TrafficParameterNames[1] );
+    mSkidVoice.SetParameter( 2, lfSkidAzimuth,  gaAEMS_Skids_TrafficParameterNames[2] );
+    mSkidVoice.SetParameter( 3, mfDriftFactor,  gaAEMS_Skids_TrafficParameterNames[3] );
+    mSkidVoice.SetGain( 0, 4.0f,        gaAEMS_Skids_TrafficSendNames[0] );   // 0x82004EF4 (0x826E3574)
+    mSkidVoice.SetGain( 1, lfSkidReverb, gaAEMS_Skids_TrafficSendNames[1] );
 }
 
 // A staged detach over meDetachState: release the voice, then the BrnEffectObject
