@@ -32,6 +32,28 @@ namespace CgsGraphics
         typedef rw::math::fpu::Vector2Template<float> Vector2U_32;
         Vector2U_32 mv2Tex0UV;  // +0x14 (DWARF :48)
 
+        // DecFIGS _compile/BrnGraphicsUnity.cpp:6617-6622. The GPU stride
+        // at ARTIST 0x82404270 omits the CPU vector's fourth lane and padding.
+        struct VertexIterator : public renderengine::VertexIteratorBaseClass
+        {
+            u32 GetStride() { return 3 * sizeof(f32) + sizeof(RGBA8) + sizeof(Vector2U_32); }
+
+            void Write(const BasicColouredTexturedVertex& lValue)
+            {
+                // ARTIST 0x824042A4-0x824042EC: the vector writes address
+                // the prebiased cursor at +4, +8 and +12, then colour and UV follow.
+                __stvewx(__vspltw(lValue.mv3Pos.mV, 0), m_dest, sizeof(f32));
+                __stvewx(__vspltw(lValue.mv3Pos.mV, 1), m_dest, 2 * sizeof(f32));
+                __stvewx(__vspltw(lValue.mv3Pos.mV, 2), m_dest, 3 * sizeof(f32));
+                m_dest = static_cast<u8*>(m_dest) + 3 * sizeof(f32) + sizeof(RGBA8);
+                *static_cast<RGBA8*>(m_dest) = lValue.mv4Colour;
+                m_dest = static_cast<u8*>(m_dest) + sizeof(f32);
+                *static_cast<f32*>(m_dest) = lValue.mv2Tex0UV.X();
+                m_dest = static_cast<u8*>(m_dest) + sizeof(f32);
+                *static_cast<f32*>(m_dest) = lValue.mv2Tex0UV.Y();
+            }
+        };
+
         // DecFIGS CgsBasicColouredTexturedVertex.h and ARTIST 0x8228D764-0x8228D7F8.
         static void FillVertexDescriptorParameters(renderengine::VertexDescriptor::Parameters& lVertexDescriptorParameters)
         {

@@ -490,20 +490,22 @@ template bool ImRenderer<Basic2dColouredTexturedVertex>::SetProgram(s8);
 
 
 template <>
-void ImRenderer<Basic2dColouredTexturedVertex>::Render(renderengine::PrimitiveType lePrimitiveType, const Basic2dColouredTexturedVertex* lpVertices, u32 luCount)
+void ImRenderer<Basic2dColouredTexturedVertex>::Render(renderengine::PrimitiveType lePrimitiveType, const Basic2dColouredTexturedVertex* lpVertices, u32 lnNumVertices)
 {
-    CGS_ASSERT(mgpActiveRenderer == static_cast<ImRendererBase*>(this), "mgpActiveRenderer == this");
+    // DecFIGS CgsImRenderer.h:667-678. ARTIST 0x823C7074 / 0x823C70AC supplies both assert sites.
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_CGSIMRENDERER_H_FILE, 667);
+    renderengine::Device::DirectDraw::BatchIterator lDirectDrawBatchIterator;
+    Basic2dColouredTexturedVertex::VertexIterator lVertexIterator;
     mDirectDrawParameters.SetPrimitiveType(lePrimitiveType);
     shadow::Device::FlushVertexProgramState();
-    const D3DPRIMITIVETYPE leType = static_cast<D3DPRIMITIVETYPE>(mDirectDrawParameters.GetPrimitiveType());
-    D3DDevice* const lpDevice = gpD3DDevice;
-    CGS_ASSERT(lpVertices != 0, "lpVertices");
-    if (20u * luCount > 0x80000u)
-        D3DDevice_InsertFence(lpDevice);
-    Basic2dColouredTexturedVertex* const lpOutput = static_cast<Basic2dColouredTexturedVertex*>(D3DDevice_BeginVertices(lpDevice, leType, luCount, 20));
-    for (u32 luVertex = 0; luVertex < luCount; ++luVertex)
-        lpOutput[luVertex] = lpVertices[luVertex];
-    D3DDevice_EndVertices(lpDevice);
+    renderengine::Device::BeginDirectDraw(mDirectDrawParameters, lDirectDrawBatchIterator);
+    CGS_ASSERT_AT(lpVertices, "lpVertices", CGS_ARTIST_CGSIMRENDERER_H_FILE, 676);
+    if (lDirectDrawBatchIterator.BeginBatch(lnNumVertices, lVertexIterator))
+    {
+        for (u32 i = 0; i < lnNumVertices; ++i)
+            lVertexIterator.Write(lpVertices[i]);
+        lDirectDrawBatchIterator.EndBatch(lVertexIterator);
+    }
 }
 
 template void ImRenderer<Basic2dColouredTexturedVertex>::BeginRendering();

@@ -276,34 +276,22 @@ namespace CgsGraphics
 
 
 template <>
-void ImRenderer<BasicColouredTexturedVertex>::Render(renderengine::PrimitiveType lePrimitiveType, const BasicColouredTexturedVertex* lpVertices, u32 luCount)
+void ImRenderer<BasicColouredTexturedVertex>::Render(renderengine::PrimitiveType lePrimitiveType, const BasicColouredTexturedVertex* lpVertices, u32 lnNumVertices)
 {
-    CGS_ASSERT(mgpActiveRenderer == static_cast<ImRendererBase*>(this), "mgpActiveRenderer == this");
+    // DecFIGS CgsImRenderer.h:667-678. ARTIST 0x824041FC / 0x82404234 supplies both assert sites.
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_CGSIMRENDERER_H_FILE, 667);
+    renderengine::Device::DirectDraw::BatchIterator lDirectDrawBatchIterator;
+    BasicColouredTexturedVertex::VertexIterator lVertexIterator;
     mDirectDrawParameters.SetPrimitiveType(lePrimitiveType);
     shadow::Device::FlushVertexProgramState();
-    const D3DPRIMITIVETYPE leType = static_cast<D3DPRIMITIVETYPE>(mDirectDrawParameters.GetPrimitiveType());
-    D3DDevice* const lpDevice = gpD3DDevice;
-    CGS_ASSERT(lpVertices != 0, "lpVertices");
-    if (24u * luCount > 0x80000u)
-        D3DDevice_InsertFence(lpDevice);
-    struct PackedVertex
+    renderengine::Device::BeginDirectDraw(mDirectDrawParameters, lDirectDrawBatchIterator);
+    CGS_ASSERT_AT(lpVertices, "lpVertices", CGS_ARTIST_CGSIMRENDERER_H_FILE, 676);
+    if (lDirectDrawBatchIterator.BeginBatch(lnNumVertices, lVertexIterator))
     {
-        Vector3F mPosition;
-        RGBA8 mColour;
-        BasicColouredTexturedVertex::Vector2U_32 mUv;
-    };
-    CGS_STATIC_ASSERT((sizeof(PackedVertex) == 24), "ARTIST GPU vertex stride");
-    PackedVertex* lpOutput = static_cast<PackedVertex*>(D3DDevice_BeginVertices(
-        lpDevice, leType, luCount, sizeof(PackedVertex)));
-        for (u32 luVertex = 0; luVertex < luCount; ++luVertex)
-            {
-                lpOutput[luVertex].mPosition.x = lpVertices[luVertex].mv3Pos.GetX().GetFloat();
-                lpOutput[luVertex].mPosition.y = lpVertices[luVertex].mv3Pos.GetY().GetFloat();
-                lpOutput[luVertex].mPosition.z = lpVertices[luVertex].mv3Pos.GetZ().GetFloat();
-                lpOutput[luVertex].mColour = lpVertices[luVertex].mv4Colour;
-                lpOutput[luVertex].mUv = lpVertices[luVertex].mv2Tex0UV;
-            }
-    D3DDevice_EndVertices(lpDevice);
+        for (u32 i = 0; i < lnNumVertices; ++i)
+            lVertexIterator.Write(lpVertices[i]);
+        lDirectDrawBatchIterator.EndBatch(lVertexIterator);
+    }
 }
 
 template void ImRenderer<BasicColouredTexturedVertex>::Construct(
