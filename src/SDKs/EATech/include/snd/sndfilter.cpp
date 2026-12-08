@@ -11,47 +11,79 @@
 CGS_STATIC_ASSERT((offsetof(Snd::CMTBLKDecf, miMode) == 0xD64), "ARTIST MicroTalk mode");
 CGS_STATIC_ASSERT((sizeof(Snd::CMTBLKDecf) == 0xD68), "ARTIST MicroTalk decoder");
 
-// TEMPORARY, until the registry change filed in msgs/sdk-r35-names.json is applied: the ledger still names three of
-// ARTIST's folded bodies after these provisional template instances (0x82AD5F20 Snd9::Mix::ReadCursor<XaFilter>,
-// 0x82B7F540 RestoreMicroTalk<MicroTalkFilter>, 0x82B7F560 RestoreXa<LoopXaFilter>), so the three filters that store
-// them keep those names. Each shim type is the PDB's state structure under a different name with the same layout;
-// the shims and the namespace go once the registry names the bodies after the audio MAP's SFILTER_unpack*restore /
-// SFILTER_unpackgetframe* functions.
-namespace Snd9
+// The cursor readers and restore callbacks the SFILTER_unpack* init functions install (the audio MAP lists each one
+// as its own global function: ?SFILTER_unpackfgetframe@@YAHPAX@Z, ?SFILTER_unpackmtfrestore@@YAXPAX@Z and so on).
+// ARTIST folds identical bodies: 0x82B7B358 (`lwz r3,0x20(r3) ; blr`) serves the f / lf / mtf / mtlf / xalf cursor
+// readers, 0x82B7F560 the xaf / xalf / mtlf restores; the plain XA filter's cursor (+0x28) has its own body, 0x82AD5F20,
+// and so does the MicroTalk filter's restore, 0x82B7F540 (decoder at +0x28). The X360 audio PDB's UNPACK*STATE
+// structures give each offset (sndtypes.h).
+int SFILTER_unpackfgetframe(void* apState)
 {
-namespace Mix
-{
-    struct XaFilter : UNPACKXAFSTATE {};
-    struct LoopXaFilter : UNPACKXALFSTATE {};
-    struct MicroTalkFilter : UNPACKMTFSTATE {};
-
-    // The PCM and MicroTalk cursor readers fold with AptCIH::GetAnimationInst
-    // at 0x82B7B358. Each reads the filter-specific cursor at +0x20.
-    template <class Filter>
-    static int ReadCursor(void* apState)
-    {
-        return static_cast<int>(static_cast<Filter*>(apState)->curframe);
-    }
-
-    template <class Filter>
-    static void RestoreMicroTalk(void* apState)
-    {
-        Snd::CMTBLKDecf* lpDecoder = static_cast<Filter*>(apState)->pDecoder;
-        if (lpDecoder)
-            Snd::CODADelete(lpDecoder);
-    }
-
-    template <class Filter>
-    static void RestoreXa(void* apState)
-    {
-        Snd::CEAXABLKDecf* lpDecoder = static_cast<Filter*>(apState)->pDecoder;
-        if (lpDecoder)
-            Snd::CODADelete(lpDecoder);
-    }
-}
+    return static_cast<int>(static_cast<UNPACKFSTATE*>(apState)->curframe);
 }
 
-using namespace Snd9::Mix;
+int SFILTER_unpacklfgetframe(void* apState)
+{
+    return static_cast<int>(static_cast<UNPACKLFSTATE*>(apState)->curframe);
+}
+
+int SFILTER_unpackgetframemtf(void* apState)
+{
+    return static_cast<int>(static_cast<UNPACKMTFSTATE*>(apState)->curframe);
+}
+
+int SFILTER_unpackgetframemtlf(void* apState)
+{
+    return static_cast<int>(static_cast<UNPACKMTLFSTATE*>(apState)->curframe);
+}
+
+// ARTIST 0x82AD5F20 (8 B).
+int SFILTER_unpackgetframexaf(void* apState)
+{
+    return static_cast<int>(static_cast<UNPACKXAFSTATE*>(apState)->curframe);
+}
+
+int SFILTER_unpackgetframexalf(void* apState)
+{
+    return static_cast<int>(static_cast<UNPACKXALFSTATE*>(apState)->curframe);
+}
+
+// ARTIST 0x82B7F540 (32 B).
+void SFILTER_unpackmtfrestore(void* apState)
+{
+    Snd::CMTBLKDecf* lpDecoder = static_cast<UNPACKMTFSTATE*>(apState)->pDecoder;
+    if (lpDecoder)
+        Snd::CODADelete(lpDecoder);
+}
+
+void SFILTER_unpackmtlfrestore(void* apState)
+{
+    Snd::CMTBLKDecf* lpDecoder = static_cast<UNPACKMTLFSTATE*>(apState)->pDecoder;
+    if (lpDecoder)
+        Snd::CODADelete(lpDecoder);
+}
+
+void SFILTER_unpackxafrestore(void* apState)
+{
+    Snd::CEAXABLKDecf* lpDecoder = static_cast<UNPACKXAFSTATE*>(apState)->pDecoder;
+    if (lpDecoder)
+        Snd::CODADelete(lpDecoder);
+}
+
+// ARTIST 0x82B7F560 (32 B).
+void SFILTER_unpackxalfrestore(void* apState)
+{
+    Snd::CEAXABLKDecf* lpDecoder = static_cast<UNPACKXALFSTATE*>(apState)->pDecoder;
+    if (lpDecoder)
+        Snd::CODADelete(lpDecoder);
+}
+
+void SFILTER_unpackxapfrestore(void* apState)
+{
+    Snd::CEAXABLKDecf* lpDecoder = static_cast<UNPACKXAPFSTATE*>(apState)->pDecoder;
+    if (lpDecoder)
+        Snd::CODADelete(lpDecoder);
+}
 
 static Snd::CMTBLKDecf* NewMicroTalkDecoder()
 {
@@ -357,7 +389,7 @@ void SFILTER_unpackfinit(void* apState, UNPACKINITPARAMS* apParams)
     lrFilter.psample = static_cast<char*>(apParams->psample);
     lrFilter.curframe = 0;
     lrFilter.totalframes = apParams->totalframes;
-    apParams->unpackgetframe = ReadCursor<UNPACKFSTATE>;
+    apParams->unpackgetframe = SFILTER_unpackfgetframe;
     lrFilter.sfn.restorefn = 0;
 }
 
@@ -370,7 +402,7 @@ void SFILTER_unpacklfinit(void* apState, UNPACKINITPARAMS* apParams)
     lrFilter.psample = static_cast<char*>(apParams->psample);
     lrFilter.sustainstart = apParams->sustainstart;
     lrFilter.sustainend = apParams->sustainend;
-    apParams->unpackgetframe = ReadCursor<UNPACKLFSTATE>;
+    apParams->unpackgetframe = SFILTER_unpacklfgetframe;
 }
 
 // ARTIST 0x82B85500.
@@ -381,8 +413,8 @@ void SFILTER_unpackmtfinit(void* apState, UNPACKINITPARAMS* apParams)
     lrFilter.curframe = 0;
     lrFilter.totalframes = apParams->totalframes;
     lrFilter.platformver = apParams->platformver;
-    apParams->unpackgetframe = ReadCursor<MicroTalkFilter>;
-    lrFilter.sfn.restorefn = RestoreMicroTalk<MicroTalkFilter>;
+    apParams->unpackgetframe = SFILTER_unpackgetframemtf;
+    lrFilter.sfn.restorefn = SFILTER_unpackmtfrestore;
     lrFilter.pDecoder = NewMicroTalkDecoder();
     lrFilter.pDecoder->miInitFlag = 1;
     lrFilter.pDecoder->miMode = 1;
@@ -394,7 +426,7 @@ void SFILTER_unpackmtlfinit(void* apState, UNPACKINITPARAMS* apParams)
 {
     UNPACKMTLFSTATE& lrFilter = *static_cast<UNPACKMTLFSTATE*>(apState);
     lrFilter.sfn.filterfn = SFILTER_unpackmtlf;
-    lrFilter.sfn.restorefn = RestoreMicroTalk<UNPACKMTLFSTATE>;
+    lrFilter.sfn.restorefn = SFILTER_unpackmtlfrestore;
     lrFilter.curframe = 0;
     lrFilter.ploop = apParams->ploopstart;
     lrFilter.loopstart = apParams->sustainstart;
@@ -402,7 +434,7 @@ void SFILTER_unpackmtlfinit(void* apState, UNPACKINITPARAMS* apParams)
     lrFilter.pDecoder = NewMicroTalkDecoder();
     lrFilter.pDecoder->miInitFlag = 1;
     lrFilter.pDecoder->Feed(static_cast<u8*>(apParams->psample), 4 * lrFilter.loopstart, lrFilter.loopstart);
-    apParams->unpackgetframe = ReadCursor<UNPACKMTLFSTATE>;
+    apParams->unpackgetframe = SFILTER_unpackgetframemtlf;
 }
 
 // ARTIST 0x82B81200.
@@ -410,12 +442,12 @@ void SFILTER_unpackxafinit(void* apState, UNPACKINITPARAMS* apParams)
 {
     UNPACKXAFSTATE& lrFilter = *static_cast<UNPACKXAFSTATE*>(apState);
     lrFilter.sfn.filterfn = SFILTER_unpackxaf;
-    lrFilter.sfn.restorefn = RestoreXa<XaFilter>;
+    lrFilter.sfn.restorefn = SFILTER_unpackxafrestore;
     lrFilter.psample = static_cast<unsigned char*>(apParams->psample);
     lrFilter.totalframes = apParams->totalframes;
     lrFilter.curframe = 0;
     lrFilter.pDecoder = new Snd::CEAXABLKDecf;
-    apParams->unpackgetframe = ReadCursor<XaFilter>;  // ARTIST 0x82AD5F20
+    apParams->unpackgetframe = SFILTER_unpackgetframexaf;
     lrFilter.pDecoder->Feed(lrFilter.psample, 4 * lrFilter.totalframes, lrFilter.totalframes);
 }
 
@@ -424,14 +456,14 @@ void SFILTER_unpackxalfinit(void* apState, UNPACKINITPARAMS* apParams)
 {
     UNPACKXALFSTATE& lrFilter = *static_cast<UNPACKXALFSTATE*>(apState);
     lrFilter.sfn.filterfn = SFILTER_unpackxalf;
-    lrFilter.sfn.restorefn = RestoreXa<LoopXaFilter>;
+    lrFilter.sfn.restorefn = SFILTER_unpackxalfrestore;
     lrFilter.ploop = apParams->ploopstart;
     lrFilter.curframe = 0;
     lrFilter.platformver = apParams->platformver;
     lrFilter.loopstart = apParams->sustainstart;
     lrFilter.loopend = apParams->sustainend;
     lrFilter.pDecoder = new Snd::CEAXABLKDecf;
-    apParams->unpackgetframe = ReadCursor<LoopXaFilter>;
+    apParams->unpackgetframe = SFILTER_unpackgetframexalf;
     if (lrFilter.platformver <= 1)
     {
         lrFilter.psample = static_cast<unsigned char*>(apParams->psample);
@@ -465,7 +497,7 @@ void SFILTER_unpackxapfinit(void* apState, UNPACKINITPARAMS* apParams)
 {
     UNPACKXAPFSTATE& lrFilter = *static_cast<UNPACKXAPFSTATE*>(apState);
     lrFilter.sfn.filterfn = SFILTER_unpackxapf;
-    lrFilter.sfn.restorefn = RestoreXa<UNPACKXAPFSTATE>;
+    lrFilter.sfn.restorefn = SFILTER_unpackxapfrestore;
     lrFilter.packetinstancehandle = Snd9::Packet::FindVoiceHandle(apParams->voice);
     lrFilter.samplechan = SNDDRV_getsamplechan(apParams->voice);
     lrFilter.psample = 0;
