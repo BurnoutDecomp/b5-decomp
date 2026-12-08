@@ -48,6 +48,7 @@
 // 0x160 == 352 bytes, exactly the file size, seasons at +0x20 and locations at +0x120.
 // ---------------------------------------------------------------------------
 
+#include <cstring>
 #include <cstddef>   // offsetof (the _AssertLayout pins)
 
 #include "types.hpp"
@@ -106,10 +107,18 @@ namespace EnvironmentSettings
         //     0x827D4CDC  addi  r3, r1, 0x1F0+var_180
         //     0x827D4CE0  bl    ...Dictionary__BuildResourceName
         // Declaring it non-static would give it a phantom `this` and a wrong call shape.
-        static bool BuildResourceName( char* lpacName );
+        static bool BuildResourceName(char* lpcResourceName);
 
         static void _AssertLayout();
     };
+
+    inline bool Dictionary::BuildResourceName(char* lpcResourceName)
+    {
+        // DecFIGS BrnEnvironmentDictionary.h:115 and ARTIST 0x827B03D0.
+        const char kacResourceName[] = "ENV_DICTIONARY";
+        std::strcpy(lpcResourceName, kacResourceName);
+        return true;
+    }
 
     // The on-disk version word DictionaryResourceType::FixUp @0x8267E278 checks
     // (`cmplwi r11, 2`). MEASURED == 2 in the retail
