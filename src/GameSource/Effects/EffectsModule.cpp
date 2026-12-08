@@ -3,6 +3,7 @@
 #include "GameSource/Effects/EffectsModule.h"
 #include "GameSource/Game/BrnGameModule.hpp"
 
+#include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h"             // RequestInterface<N>::AcquireResource (header-inline; ARTIST inlines it into PrepareResources)
 #include "GameSource/Effects/ParticleEffectHelper.h"                               // ParticleEffectHelper / RaceCarParticleEffectHelper
 #include "GameSource/Effects/BrnEffectsUtils.h"
 #include "GameSource/Effects/SharedIO/BrnEffectsModuleIO_InputBuffer.h"            // EffectsIO::InputBuffer
@@ -549,26 +550,8 @@ namespace
         return *reinterpret_cast<const Vector4*>(reinterpret_cast<const u8*>(lpBase) + luOffset);
     }
 
-    // The X360 record for game action 16 (E_ACTION_INPROGRESS_STUNT). The FIGS DWARF's
-    // InProgressStuntAction ends at +0x18 (six words); the ARTIST record HandleGameActions
-    // @0x82296FD8 reads is wider: `lfs f1, 0x18(r28)` (the slip-stream blend passed to
-    // HandleConvoySlipStream) and `lwz r11, 0x1C(r28)` (the car-in-front index, -1 == none).
-    // FLAG: the two tail names are inferred from their consumers; the six head names are the
-    // DWARF's.
-    struct InProgressStuntActionX360
-    {
-        u32 muStuntActionInProgress;        // +0x00 (DWARF :808)
-        f32 mfInProgressBarrelRollAngle;    // +0x04
-        f32 mfInProgressAirSpinAngle;       // +0x08
-        f32 mfInProgressHandbreakTurnAngle; // +0x0C
-        f32 mfInProgressDriftTime;          // +0x10
-        f32 mfInProgressDriftDistance;      // +0x14
-        f32 mfSlipStreamBlend;              // +0x18 (ARTIST-only)
-        s32 miCarInFrontIndex;              // +0x1C (ARTIST-only)
-    };
-    // The bit of muStuntActionInProgress / muStuntActionComplete the convoy arms test
-    // (`cmplwi cr6, r11, 0x80` / `cmplwi cr6, r11, 0x400` after `and`).
-    const u32 KU_STUNT_IN_PROGRESS_SLIPSTREAM = 0x80;
+    // The bit of muStuntActionComplete the convoy arm tests (cmplwi r11, 0x400 after the and, 0x822973C4).
+    const u32 KU_STUNT_IN_PROGRESS_SLIPSTREAM = 0x80;   // the same test on the in-progress record's first word (cmplwi r11, 0x80, 0x822972F8)
     const u32 KU_STUNT_COMPLETE_SLIPSTREAM    = 0x400;
 }
 
@@ -1779,48 +1762,62 @@ void EffectsModule::HandlePlayerTriangleCache(const EffectsIO::InputBuffer* lpIn
 // HandleGameActions  @0x82296FD8  (DWARF :2206)
 // =============================================================================
 void EffectsModule::HandleGameActions(const CgsModule::VariableEventQueue<13312, 16>* lpGameActionQueue,
-                                      const EffectsIO::InputBuffer* lpInputBuffer)
+                                      const EffectsIO::InputBuffer* lpEffectsInputBuffer)
 {
     using namespace BrnGameState::GameStateModuleIO;
 
     CGS_ASSERT_AT(lpGameActionQueue != 0, "lpGameActionQueue != NULL", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2312);   // EffectsModule.cpp:2312
 
-    const CgsModule::Event* lpEvent = 0;
-    s32 liSize = 0;
-    s32 liType = lpGameActionQueue->GetFirstEvent(&lpEvent, &liSize);
-    while (lpEvent != 0)
+    // DWARF's locals in declaration order (EffectsModule.cpp:2210 / :2211 / :2213), none initialised:
+    // ARTIST stores nothing before GetFirstEvent (0x82297020..0x82297028).
+    s32 liActionSize;
+    const CgsModule::Event* lpAction;
+    s32 liType = lpGameActionQueue->GetFirstEvent(&lpAction, &liActionSize);
+    while (lpAction != 0)
     {
+        // The arms follow ARTIST's own layout (0x822972AC..0x822973F4: intro start / stop, prepare, stop mode,
+        // just bounced, then the two slip-stream stunt records), which is the source order, not the id order.
         switch (liType)
         {
-        case E_ACTION_COMPLETED_STUNT:   // 15
+        case E_ACTION_START_MODE_INTRO:  // 29
+            mbEventIntroActive = true;
+            break;
+        case E_ACTION_STOP_MODE_INTRO:   // 30
+            mbEventIntroActive = false;
+            break;
+        case E_ACTION_PREPARE_FOR_MODE:  // 23: the mode type word at record +376
         {
-            const CompletedStuntAction* lpAction = reinterpret_cast<const CompletedStuntAction*>(lpEvent);
-            if ((lpAction->muStuntActionComplete & KU_STUNT_COMPLETE_SLIPSTREAM) == KU_STUNT_COMPLETE_SLIPSTREAM)
-            {
-                if (muSlipStreamEffectHandle != BrnParticle::LionEffect::KU_HANDLE_INVALID)
-                {
-                    BrnParticle::LionEffect* lpEffect = mParticleModule.GetLionEffect(muSlipStreamEffectHandle);
-                    mParticleModule.StopLionEffect(lpEffect);
-                    muSlipStreamEffectHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
-                }
-            }
+            const PrepareForModeAction* lpPfmAction = static_cast<const PrepareForModeAction*>(lpAction);   // :2238
+            const BrnGameState::GameModeParams* lpGameModeParams = lpPfmAction->GetGameModeParams();   // :2239
+            meCurrentGameMode = lpGameModeParams->GetGameModeType();
             break;
         }
+        case E_ACTION_STOP_MODE:         // 39
+            meCurrentGameMode = E_MODE_NONE;
+            mCrashTriangleCache.ResetCounters();
+            break;
+        case E_ACTION_JUST_BOUNCED:      // 144 (`mr r4, r28` -- the record itself, 0x822972E4)
+            HandleShowtimeTrafficBounce(static_cast<const JustBouncedAction*>(lpAction), lpEffectsInputBuffer);
+            break;
         case E_ACTION_INPROGRESS_STUNT:  // 16
         {
-            const InProgressStuntActionX360* lpAction = reinterpret_cast<const InProgressStuntActionX360*>(lpEvent);
-            if ((lpAction->muStuntActionInProgress & KU_STUNT_IN_PROGRESS_SLIPSTREAM) == KU_STUNT_IN_PROGRESS_SLIPSTREAM
-                && lpAction->miCarInFrontIndex != -1)
+            // The record is the tree's InProgressStuntAction (BrnGameActions.h:3091): +0x18 mfConvoyLegDistance is the
+            // slip-stream blend ARTIST loads with lfs (0x822973AC) and +0x1C miCarInFrontIndex the car in front, -1 for none
+            // (0x82297304); both members are console-only (DWARF's struct ends at +0x14).
+            if ((static_cast<const InProgressStuntAction*>(lpAction)->muStuntActionInProgress & KU_STUNT_IN_PROGRESS_SLIPSTREAM) == KU_STUNT_IN_PROGRESS_SLIPSTREAM
+                && static_cast<const InProgressStuntAction*>(lpAction)->miCarInFrontIndex != -1)
             {
-                const RCEntityActiveRaceCarOutputInterface* lpActiveRaceCars = lpInputBuffer->GetActiveRaceCarInterface();
-                CGS_ASSERT(lpActiveRaceCars != 0, "Cannot find the RaceCarInterface");        // :2381
-                CGS_ASSERT(lpAction->miCarInFrontIndex < static_cast<s32>(KU_NUM_ACTIVE_RACE_CARS), "Invalid RaceCarIndex"); // :2383
-                const EActiveRaceCarIndex leInFront = static_cast<EActiveRaceCarIndex>(lpAction->miCarInFrontIndex);
+                const RCEntityActiveRaceCarOutputInterface* lpActiveRaceCars = lpEffectsInputBuffer->GetActiveRaceCarInterface();
+                CGS_ASSERT_AT(lpActiveRaceCars != 0, "Cannot find the RaceCarInterface", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2381);
+                CGS_ASSERT_AT(static_cast<const InProgressStuntAction*>(lpAction)->miCarInFrontIndex < static_cast<s32>(KU_NUM_ACTIVE_RACE_CARS), "Invalid RaceCarIndex",
+                              CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2383);
+                const EActiveRaceCarIndex leInFront = static_cast<EActiveRaceCarIndex>(static_cast<const InProgressStuntAction*>(lpAction)->miCarInFrontIndex);
                 if (lpActiveRaceCars->IsRaceCarActive(leInFront))
                 {
                     const RaceCarState* lpState = lpActiveRaceCars->GetRaceCarState(leInFront);
-                    CGS_ASSERT(lpState != 0, "Cannot find the RaceCarState for the Car in front of the player in the convoy"); // :2388
-                    HandleConvoySlipStream(lpAction->mfSlipStreamBlend, lpState->mTransform);
+                    CGS_ASSERT_AT(lpState != 0, "Cannot find the RaceCarState for the Car in front of the player in the convoy",
+                                  CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2388);
+                    HandleConvoySlipStream(static_cast<const InProgressStuntAction*>(lpAction)->mfConvoyLegDistance, lpState->mTransform);
                 }
                 else if (muSlipStreamEffectHandle != BrnParticle::LionEffect::KU_HANDLE_INVALID)
                 {
@@ -1831,31 +1828,23 @@ void EffectsModule::HandleGameActions(const CgsModule::VariableEventQueue<13312,
             }
             break;
         }
-        case E_ACTION_PREPARE_FOR_MODE:  // 23: the mode type word at record +376
+        case E_ACTION_COMPLETED_STUNT:   // 15
         {
-            const PrepareForModeAction* lpAction = reinterpret_cast<const PrepareForModeAction*>(lpEvent);
-            meCurrentGameMode = lpAction->GetGameModeParams()->GetGameModeType();
+            if ((static_cast<const CompletedStuntAction*>(lpAction)->muStuntActionComplete & KU_STUNT_COMPLETE_SLIPSTREAM) == KU_STUNT_COMPLETE_SLIPSTREAM)
+            {
+                if (muSlipStreamEffectHandle != BrnParticle::LionEffect::KU_HANDLE_INVALID)
+                {
+                    BrnParticle::LionEffect* lpEffect = mParticleModule.GetLionEffect(muSlipStreamEffectHandle);
+                    mParticleModule.StopLionEffect(lpEffect);
+                    muSlipStreamEffectHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
+                }
+            }
             break;
         }
-        case E_ACTION_START_MODE_INTRO:  // 29
-            mbEventIntroActive = true;
-            break;
-        case E_ACTION_STOP_MODE_INTRO:   // 30
-            mbEventIntroActive = false;
-            break;
-        case E_ACTION_STOP_MODE:         // 39
-            meCurrentGameMode = E_MODE_NONE;
-            mCrashTriangleCache.ResetCounters();
-            break;
-        case E_ACTION_JUST_BOUNCED:      // 144 (`mr r4, r28` -- the record itself, 0x822972E4)
-            HandleShowtimeTrafficBounce(reinterpret_cast<const JustBouncedAction*>(lpEvent), lpInputBuffer);
-            break;
         default:
             break;
         }
-        const CgsModule::Event* lpNext = 0;
-        liType = lpGameActionQueue->GetNextEvent(lpEvent, &lpNext, &liSize);
-        lpEvent = lpNext;
+        liType = lpGameActionQueue->GetNextEvent(lpAction, &lpAction, &liActionSize);
     }
 }
 

@@ -30,6 +30,14 @@
 #include "GameSource/BurnoutConstants.h"                              // EActiveRaceCarIndex, E_ACTIVE_RACE_CAR_INDEX_COUNT
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"      // CgsModule::VariableEventQueue<BUFSIZE,ALIGN>
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameShared/GameClasses/Core/CgsAssert.h"                    // CGS_ASSERT_AT (GetTargetAssistParams' header-line assert)
+#include <cstring>                                                    // std::memcpy (the CRT memcpy ARTIST 0x823A7B40 calls)
+
+// The header's own path spelling, as ARTIST's GetTargetAssistParams loads it (0x823A7B40 / 0x827AB074,
+// line 260). The assert string of a header-inline body names the header, not the including .cpp.
+#ifndef CGS_ARTIST_FILE_BRNVEHICLEDRIVERINPUTINTERFACE_H
+#define CGS_ARTIST_FILE_BRNVEHICLEDRIVERINPUTINTERFACE_H "..\\..\\..\\GameSource\\Physics/VehicleManager/SharedIO/BrnVehicleDriverInputInterface.h"
+#endif
 
 namespace BrnPhysics
 {
@@ -65,9 +73,28 @@ namespace Vehicle
 
         // @0x823A7B40  Copy out the target-assist positions/IDs/count (count first, then the
         // packed position+ID arrays when the count is non-zero).
+        //
+        // Header-inline (DWARF h:98 declares it with no .cpp home; ARTIST's assert string names this
+        // header, line 260, at 0x823A7B80 and again where CopyTargetAssistParams inlines it,
+        // 0x827AB088): the unity makes the inline-or-call choice, ARTIST keeps an out-of-line copy too.
         void GetTargetAssistParams(Vector3* lpOutTargetAssistPositions,
                                    CgsSceneManager::EntityId* lpOutTargetAssistIDs,
-                                   s32* lpiOutTargetAssistCount) const;
+                                   s32* lpiOutTargetAssistCount) const
+        {
+            *lpiOutTargetAssistCount = miTargetAssistCount;
+
+            if (miTargetAssistCount > 0)
+            {
+                CGS_ASSERT_AT(miTargetAssistCount <= KI_MAX_TARGET_ASSIST_CARS,
+                    "miTargetAssistCount <= BrnTraffic::KI_MAX_STOMPED_CARS",
+                    CGS_ARTIST_FILE_BRNVEHICLEDRIVERINPUTINTERFACE_H, 260);
+
+                std::memcpy(lpOutTargetAssistPositions, mTargetAssistPositions,
+                            sizeof(Vector3) * miTargetAssistCount);
+                std::memcpy(lpOutTargetAssistIDs, mTargetAssistIDs,
+                            sizeof(CgsSceneManager::EntityId) * miTargetAssistCount);
+            }
+        }
 
         // @0x8279C290  Copy the per-active-race-car base-deformation snapshot (amount + frame
         // arrays) from another interface into this one.
@@ -98,7 +125,26 @@ namespace Vehicle
         // update-driver queue, then adopt its target-assist list when we have none of our own.
         // the callee of
         // WorldModule::BridgeInputToPhysicsModule @0x827AB830.
-        void Append(const VehicleDriverInputInterface* lpInterfaceToAppend);
+        //
+        // Header-inline (DWARF h:61, no .cpp home): ARTIST's assert string names this header, line 164
+        // (0x823DB67C, and inlined into WorldModule::BridgeEntityModulesToPhysicsModule_PrePhysics at
+        // 0x827AB218 with the same line); the out-of-line copy at 0x823DB640 is the unity's own choice.
+        // The queue merge, the "at most one side holds a target-assist list" tripwire, then adoption
+        // of the source's list when we hold none (its GetTargetAssistParams, count first).
+        void Append(const VehicleDriverInputInterface* lpInterfaceToAppend)
+        {
+            mDriverUpdateQueue.Append(*lpInterfaceToAppend->GetUpdateDriverQueue());
+
+            CGS_ASSERT_AT(miTargetAssistCount == 0 || lpInterfaceToAppend->GetTargetAssistCount() == 0,
+                "miTargetAssistCount==0 || lpInterfaceToAppend->GetTargetAssistCount()==0",
+                CGS_ARTIST_FILE_BRNVEHICLEDRIVERINPUTINTERFACE_H, 164);
+
+            if (miTargetAssistCount == 0)
+            {
+                lpInterfaceToAppend->GetTargetAssistParams(mTargetAssistPositions, mTargetAssistIDs,
+                                                           &miTargetAssistCount);
+            }
+        }
 
         // @0x825B3588  Per-active-race-car base-deformation amount accessor.
         f32 GetBaseDeformationAmount(EActiveRaceCarIndex leRaceCarIndex) const;

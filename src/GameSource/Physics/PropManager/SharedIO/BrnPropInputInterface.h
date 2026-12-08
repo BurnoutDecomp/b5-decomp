@@ -138,7 +138,25 @@ namespace Props
         // Driven by the world prop->physics bridges
         // (WorldModule::BridgePropModuleToPhysicsModule_Prepare @0x827AB410,
         //  BridgeEntityModulesToPhysicsModule_PreScene @0x827AADB8 and _PrePhysics @0x827AAEC0).
-        void Append(const PropInputInterface* lpOther);
+        //
+        // Header-inline: DWARF has no .cpp for this class (BrnPropInputInterface.h is its only home), so
+        // the unity sees the body: ARTIST expands it inside
+        // WorldModule::BridgeEntityModulesToPhysicsModule_PrePhysics (0x827AB188..0x827AB1E0) and calls
+        // its standalone copy 0x827A9CA8 from _PreScene. The handle is assigned (the source wins
+        // outright); only the flag merges, and the handle is copied by NAME as a whole ResourceHandle
+        // (two 4-byte words on the console, two 8-byte pointers on the host).
+        void Append(const PropInputInterface* lpOther)
+        {
+            mpPhysicsData = lpOther->mpPhysicsData;
+
+            mAddPropQueue.Append(lpOther->mAddPropQueue);
+            mRemovePropQueue.Append(lpOther->mRemovePropQueue);
+            mRemovePartQueue.Append(lpOther->mRemovePartQueue);
+            mAddPartQueue.Append(lpOther->mAddPartQueue);
+
+            mbRemoveAllPropsAndParts =
+                static_cast<bool>(mbRemoveAllPropsAndParts | lpOther->mbRemoveAllPropsAndParts);
+        }
 
         // ADDITIVE GROW (prop-spawn wave, 2026-08-12) -- DWARF BrnPropInputInterface.h:72
         // `void RemoveAllPropsAndParts()` and :75 `bool ShouldRemoveAllPropsAndParts() const`.

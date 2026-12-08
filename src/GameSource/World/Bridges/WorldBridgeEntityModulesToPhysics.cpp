@@ -168,20 +168,22 @@ void WorldModule::BridgeEntityModulesToPhysicsModule_PrePhysics(
     // (GetFirstEvent/GetNextEvent return the event's TYPE, < 0 == end) and re-adds only the
     // events whose car is currently under player control.
     {
-        const BrnPhysics::Vehicle::VehicleDriverInputInterface* const lpSourceDriver =
-            lpRaceCarOutputBuffer_PrePhysics->GetVehicleDriverInterface();       // 0x8279E070
-        BrnPhysics::Vehicle::VehicleDriverInputInterface* const lpDestDriver =
-            lpPhysicsModuleInputBuffer->GetVehicleDriverInterface();             // 0x8279EDD0
+        // DWARF's locals in declaration order (WorldBridgeEntityModulesToPhysics.cpp:83..:86), none
+        // initialised: ARTIST stores nothing before GetFirstEvent (0x827AAF98..0x827AAF9C).
+        s32 liId, liSize;
+        const CgsModule::Event* lpEvent;
+        const BrnPhysics::Vehicle::VehicleDriverInputInterface::UpdateDriverEventQueue* lpInQueue =
+            lpRaceCarOutputBuffer_PrePhysics->GetVehicleDriverInterface()->GetUpdateDriverQueue();   // 0x8279E070
+        BrnPhysics::Vehicle::VehicleDriverInputInterface::UpdateDriverEventQueue* lpOutQueue =
+            lpPhysicsModuleInputBuffer->GetVehicleDriverInterface()->GetUpdateDriverQueue();         // 0x8279EDD0
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        for (s32 liType = lpSourceDriver->GetUpdateDriverQueue()->GetFirstEvent(&lpEvent, &liSize);
-             liType >= 0;
-             liType = lpSourceDriver->GetUpdateDriverQueue()->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        for (liId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
+             liId >= 0;
+             liId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
         {
             // 0x827AAFC4 `cmpwi r30, 1` -- E_DRIVER_TYPE_AI. AS SHIPPED this is a NON-GATING
             // tripwire: the console fires it and then processes the event anyway.
-            CGS_ASSERT_AT(liType != BrnPhysics::Vehicle::E_DRIVER_TYPE_AI,
+            CGS_ASSERT_AT(liId != BrnPhysics::Vehicle::E_DRIVER_TYPE_AI,
                        "What the hell is the RCEM doing generating AI controls??", CGS_ARTIST_FILE, 94);              // :94
 
             // 0x827AAFE8 `lwz r11, 0(r31)` -- the event's leading word. Every driver-controls
@@ -200,7 +202,7 @@ void WorldModule::BridgeEntityModulesToPhysicsModule_PrePhysics(
             if (maeCarControls[lpControls->miVehicleID] == BrnWorld::E_CAR_CONTROL_ENTITY_MODULE &&
                 !mbDEBUGPlayerCarAlwaysUnderAIControl)
             {
-                lpDestDriver->GetUpdateDriverQueue()->AddEvent(lpEvent, liType, liSize);
+                lpOutQueue->AddEvent(lpEvent, liId, liSize);
             }
         }
     }

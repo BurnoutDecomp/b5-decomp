@@ -23,6 +23,11 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"          // the create/remove/reset/traffic/impact event structs
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
+// The header's own path spelling, as ARTIST's SetRaceCarsAddedForCollision loads it (0x827AB2CC, line 254).
+#ifndef CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H
+#define CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H "..\\..\\..\\GameSource\\Physics/VehicleManager/SharedIO/BrnVehicleInputInterface.h"
+#endif
+
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -382,7 +387,8 @@ namespace Vehicle
         const RaceCarBitArray* GetRaceCarsAddedForCollision() const { return &mRaceCarsAddedForCollision; }
         void SetRaceCarsAddedForCollision(const RaceCarBitArray* lpRaceCarsAddedForCollision)
         {
-            CGS_ASSERT(lpRaceCarsAddedForCollision != 0, "lpRaceCarsAddedForCollision != NULL");
+            CGS_ASSERT_AT(lpRaceCarsAddedForCollision != 0, "lpRaceCarsAddedForCollision != NULL",
+                CGS_ARTIST_FILE_BRNVEHICLEINPUTINTERFACE_H, 254);
             mRaceCarsAddedForCollision = *lpRaceCarsAddedForCollision;
         }
 

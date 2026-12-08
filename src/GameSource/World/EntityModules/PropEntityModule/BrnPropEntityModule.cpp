@@ -82,6 +82,7 @@
 #include "GameSource/Replays/BrnReplayArray.h"                                    // BrnReplayArray<T,N>::operator[](u8)
 #include "GameSource/Replays/BrnReplayBaseSerialiser.h"
 #include "GameSource/Replays/BrnReplayRequestInterface.h"
+#include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h"   // RequestInterface<N>::AcquireResource (header-inline; ARTIST inlines it into Prepare)
 #include "GameSource/World/CrashModule/SharedIO/BrnCrashModuleRaceCarIOInterfaces.h" // CrashIO::RaceCarCrashCompleteEvent
 #include "SharedClasses/Physics/Props/PropRespawnTypesEnum.h"
 #include "GameSource/Physics/ContactSpies/BrnContactSpyData.h"
@@ -387,6 +388,10 @@ namespace BrnWorld
     {
         (void)lpPhysicsAllocator;
 
+        // DWARF BrnPropEntityModule.cpp:236 / :237, function scope and uninitialised (ARTIST stores nothing for them).
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+
         switch (mePrepareStage)
         {
         case E_PREPARESTAGE_START:
@@ -419,15 +424,14 @@ namespace BrnWorld
             {
                 return false;   // reply has not landed yet -- resume next frame
             }
-            // PARK -- the X360 then binds mVFXPropCollection from the reply's resource
-            // handle (`ld r11, 0x18(event); CreateFromHandle(&mVFXPropCollection, &r11)`).
-            // The reply is a pool AcquireResourceResponse, whose struct has NO committed
-            // home (CgsResourceIOEvents.h declares the REQUEST and the *List* response, not
-            // this one), so the handle cannot be read by name and the console's +0x18 is a
-            // 32-bit-target offset that does not survive to x64. Deliberately not poked.
-            // Consequence: the VFX prop-effects collection stays unbound -- particle FX on
-            // prop impacts, not prop spawning/rendering. Restore as
-            // `mVFXPropCollection = lpResponse->mHandle;` when the response type lands.
+
+            // ARTIST 0x82306EC0..0x82306EFC: the first event is the pool's AcquireResourceResponse (DWARF :288);
+            // its handle (+0x18) is copied to a local (:292) and bound to mVFXPropCollection.
+            mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            const CgsResource::Events::AcquireResourceResponse* lpResponse =
+                static_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
+            CgsResource::ResourceHandle lHandle = lpResponse->GetHandle();
+            mVFXPropCollection = lHandle;
             // fall through
         }
 
@@ -445,15 +449,13 @@ namespace BrnWorld
                 return false;   // PROPPHYSICS has not loaded yet -- resume next frame
             }
 
-            const CgsModule::Event* lpEvent = 0;
-            s32 liEventSize = 0;
             mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
 
-            // The reply is a LoadGameDataEvent (GameDataAssetEvent), whose loaded-asset
-            // handle is mHandle -- the X360's `event + 0x20`.
-            const BrnResource::GameDataIO::LoadGameDataEvent* lpLoaded =
-                static_cast<const BrnResource::GameDataIO::LoadGameDataEvent*>(lpEvent);
-            mpPropPhysicsDataHeader = reinterpret_cast<const BrnResource::GameDataIO::GetPropPhysicsResponse*>(lpLoaded)->GetPropPhysicsObjectHandle();
+            // The reply is a GetPropPhysicsResponse (GameDataAssetEvent), whose loaded-asset
+            // handle is the X360's `event + 0x20` (DWARF :327).
+            const BrnResource::GameDataIO::GetPropPhysicsResponse* lpGetPropPhysicsResponse =
+                static_cast<const BrnResource::GameDataIO::GetPropPhysicsResponse*>(lpEvent);
+            mpPropPhysicsDataHeader = lpGetPropPhysicsResponse->GetPropPhysicsObjectHandle();
             // fall through
         }
 

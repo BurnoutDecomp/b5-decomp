@@ -48,6 +48,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h" // AcquireResourceResponse
 #include "GameShared/GameClasses/System/Resource/CgsResourceId.h"       // CgsResource::ID::HashString
 #include "GameSource/Resource/SharedIO/BrnGameDataEvents.h"     // BrnResource::GameDataIO::LoadGameDataEvent (stage 18's reply)
+#include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h" // RequestInterface<N>::AcquireResource / LoadPropPhysics (header-inline; ARTIST inlines them into LoadFXBundle)
 #include "SharedClasses/Graphics/TextureNameMapResourceType.h"  // BrnParticle::TextureNameMap
 #include "SharedClasses/Graphics/BrnVFXMeshCollectionResourceType.h"
 #include "GameSource/Director/Camera/Camera.h"                  // BrnDirector::Camera::Camera

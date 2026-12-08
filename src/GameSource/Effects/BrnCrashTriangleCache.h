@@ -126,9 +126,11 @@ namespace BrnEffects
         // is what distinguishes it from Construct). Additive (2026-09-02).
         void ResetCounters()
         {
-            mnNumberOfPackedTriangles  = 0;
+            // The store order ARTIST emits where this is inlined (EffectsModule::HandleGameActions,
+            // 0x822972D0..0x822972D8): +0x1E04, +0x1E08, then +0x1E00 (the count IsEmpty reads).
             mnNextPackedTriangleToFill = 0;
             mnNextComponentToFill      = 0;
+            mnNumberOfPackedTriangles  = 0;
         }
         // DWARF h:123. lnNum4Triangles counts Triangle4 BATCHES (four triangles each).
         void AddTriangles(const CgsGeometric::Triangle4* lpInTriangles, u32 lnNum4Triangles);

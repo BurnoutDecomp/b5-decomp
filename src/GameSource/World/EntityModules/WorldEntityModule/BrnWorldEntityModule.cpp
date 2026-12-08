@@ -37,6 +37,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"
 #include "GameSource/Resource/SharedIO/BrnGameDataEvents.h"
 #include "GameSource/Resource/SharedIO/BrnAssetIds.h"
+#include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h"   // RequestInterface<N>::AcquireZoneCollision (header-inline; ARTIST inlines it into PrepareZoneCollision)
 #include "GameSource/GameState/BrnGameEvents.h"
 #include "GameSource/World/ShadowMap/BrnShadowMap.h"
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"
@@ -1210,21 +1211,17 @@ WorldEntityModule::PrepareZoneCollision(
         {
             mReceiverQueue.Clear();
 
-            const s32 liFirstZone = miNumCollisonZonesLoaded;
-            s32 liEndZone = miNumZonesInWorld;
-            if ( liFirstZone + KI_NUM_COLLISION_ZONES_LOADED_PER_FRAME < liEndZone )
-            {
-                liEndZone = liFirstZone + KI_NUM_COLLISION_ZONES_LOADED_PER_FRAME;
-            }
-            miCollisionZoneBatchSize = liEndZone - liFirstZone;
+            // DWARF's locals (BrnWorldEntityModule.cpp:2227 / :2228; :2245 / :2248 inside the loop). ARTIST re-reads
+            // miNumCollisonZonesLoaded at each iteration (0x82302CE4), so the offset is taken off the member.
+            s32 liZone = miNumCollisonZonesLoaded;
+            s32 liMaxZone = rw::math::vpu::Min( liZone + KI_NUM_COLLISION_ZONES_LOADED_PER_FRAME, miNumZonesInWorld );
+            miCollisionZoneBatchSize = liMaxZone - liZone;
 
-            for ( s32 liZone = liFirstZone; liZone < liEndZone; liZone++ )
+            for ( ; liZone < liMaxZone; liZone++ )
             {
-                lpRequestInterface->AcquireZoneCollision(
-                    &mReceiverQueue,
-                    liZone,
-                    &maZoneCollisionHandles[ ( liZone - liFirstZone ) * KI_MAX_COLLISION_MESHES_PER_ZONE ],
-                    KI_MAX_COLLISION_MESHES_PER_ZONE );
+                s32 liHandleOffset = liZone - miNumCollisonZonesLoaded;
+                CgsResource::ResourceHandle* lpHandle = &maZoneCollisionHandles[ liHandleOffset * KI_MAX_COLLISION_MESHES_PER_ZONE ];
+                lpRequestInterface->AcquireZoneCollision( &mReceiverQueue, liZone, lpHandle, KI_MAX_COLLISION_MESHES_PER_ZONE );
             }
 
             meZoneColPrepareStage = E_ZONECOL_PREPARESTAGE_ACQUIRING_MESHES;
@@ -1233,23 +1230,22 @@ WorldEntityModule::PrepareZoneCollision(
 
         case E_ZONECOL_PREPARESTAGE_ACQUIRING_MESHES:
         {
-            if ( mReceiverQueue.GetLength() < miCollisionZoneBatchSize )
+            s32 liQueueSize = mReceiverQueue.GetLength();   // :2265
+            if ( liQueueSize < miCollisionZoneBatchSize )
             {
                 return false;
             }
 
-            if ( mReceiverQueue.GetLength() > 0 )
             {
-                const CgsModule::Event* lpEventData = 0;
-                s32 liSize = 0;
-                mReceiverQueue.GetFirstEvent( &lpEventData, &liSize );
+                const CgsModule::Event* lpEvent;   // :2270
+                s32 liEventSize;                   // :2271
+                s32 liEventId = mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize );   // :2272
 
-                while ( lpEventData )
+                while ( lpEvent != 0 )
                 {
-                    // The reply carries the number of handles written into the
-                    // caller-owned array.
+                    // The reply echoes the request with the caller's handle array filled in place.
                     const CgsResource::Events::AcquireResourceListResponse* lpResponse =
-                        reinterpret_cast<const CgsResource::Events::AcquireResourceListResponse*>( lpEventData );
+                        static_cast<const CgsResource::Events::AcquireResourceListResponse*>( lpEvent );   // :2280
 
                     if ( lpResponse->miNumHandles > 0 )
                     {
@@ -1259,7 +1255,7 @@ WorldEntityModule::PrepareZoneCollision(
                         miNumCollisonZonesLoaded++;
                     }
 
-                    mReceiverQueue.GetNextEvent( lpEventData, &lpEventData, &liSize );
+                    liEventId = mReceiverQueue.GetNextEvent( lpEvent, &lpEvent, &liEventSize );
                 }
             }
 

@@ -218,377 +218,101 @@ void WorldModule::BridgePropToOutput_PreScene(
 // :: Construct -- the never-Constructed-queue trap does not apply here), as is the destination
 // (BrnWorldModuleIO_UpdateOutputBuffer.cpp :: Construct, `mGameEventQueue.Construct()`).
 //
-// STILL DROPPED, DELIBERATELY (each now exactly specified above, so landing one is mechanical):
-//   * leg 4 -- the remaining traffic GUI-event transfer. Leg 6 is restored below.
-//     (Leg 3, the resource-request flush, has landed -- see the body. Leg 13's network
-//     transfer has landed too; the sound transfer feeds a live sound-module consumer, so it
-//     lands with its own offline check, and the director transfer with it.)
-//     LANDED 2026-09-25 (crash parity FX-NETCRASH): leg 13's sound and director siblings -- see
-//     the body; the offline check is tests/run_fxnetcrash_traffic_bridges.py.
-//   (⭐ LEG 7, the traffic-type RESPONSE transfer, is LANDED 2026-09-14 (traffic-type wave) --
-//    see the block in the body. It was never "un-homed": BOTH ends were already bodied
-//    (OutputBuffer_PostPhysics::GetTrafficTypeResponseQueue() const @0x827A0CC8 and
-//    UpdateOutputBuffer::AppendTrafficTypeResponseQueue @0x827AA710), and everything downstream
-//    of it -- BrnGameModule.cpp:4298, CacheTakedownTrafficTypeResponses, the takedown cache,
-//    TakedownManager::Update's lpLastTrafficTypeResponseQueue -- was live. Only this one hop
-//    was missing, and it was the reason every traffic-caused takedown classified as
-//    "takedown car" and fired "Missing traffic vehicle check!". [[silent-drop-stubs]])
-//   (legs 8/9 are LANDED 2026-09-06, effects-producer wave -- see the block in the body. The
-//    note above used to read "they are OFF the OnPropHit chain, so the gateui brief says
-//    note-don't-land", which was true of the chain that brief was scoped to and is exactly why
-//    they sat here for three weeks. ⭐ LEG 9 IS THE WHOLE WORLD-SIDE HOP OF THE PROP-STRIKE VFX:
-//    PropEntityModule::ProcessContacts fills the source queue (its `AddEventSafe(lVfxLocatorEvent)`
-//    tail), BrnGameModule::BridgeWorldToEffects @BrnGameModule.cpp:1868 already hands
-//    `lpWorldOutputBuffer->GetPropVFXLocatorQueue()` to the effects input buffer, and
-//    BrnEffects::PropCollisions::UpdateLocatorVfx drains it -- so with this leg dropped every
-//    smashed prop's VFX locators died inside the prop module and the effects side read an
-//    always-empty queue. Leg 8's destination is likewise live downstream: GameBridgeWorldToX.cpp
-//    :626 appends the world copy into the ROOT SOUND input every frame, so its source was
-//    permanently empty too.)
-//   * leg 11 -- the overhead-sign transfer (game event 118). ⚠️ NOT the billboard/smash-gate
-//     feature: it feeds CrashModeScoring::DealWithHitOverheadSign, the Showtime overhead-sign
-//     scorer (gateui scout §0.1).
-//   (leg 12 is LANDED -- see the block at the end of the body; `E_EVENT_REQUEST_PROP_PROGRESSION
-//    = 112` + `struct RequestPropProgression` live in GameSource/GameState/BrnGameEvents.h
-//    :43 / :138.)
-//   * leg 16's prop arm -- AppendReplayRequestInterface(propOut->GetReplayRequestInterface()).
-//   * The console's two CPU monitors (a1+6167720 / +6167724) are not modelled on any leg here;
-//     every sibling bridge in this file takes the same disposition.
+// All sixteen legs are in the body below, in the console's order (ARTIST has no null guard on the
+// optional-looking sources: the :74..:77 tripwires are non-gating and the body dereferences every
+// buffer). The monitors are DWARF-silent plain Start / Stop calls on the world module's CPU monitor
+// indices (this + 0x5E1CAC = miUT_Traffic_Bridge, this + 0x5E1CA8 = miUT_RaceCar_Bridge).
 // ----------------------------------------------------------------------------
 void WorldModule::BridgeEntityModulesToOutput_PostPhysics(
-    BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
-    const BrnTraffic::BrnTrafficIO::OutputBuffer_PostPhysics* lpTrafficOutput_PostPhysics,
-    const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpRaceCarOutput_PostPhysics,
-    const BrnWorld::PropEntityIO::OutputBuffer_PostPhysics* lpPropOutput_PostPhysics,
-    const BrnWorld::WorldEntityIO::OutputBuffer_PostPhysics* lpWorldEntityOutput_PostPhysics)
+    BrnWorldIO::UpdateOutputBuffer* lpWorldOutput,
+    const BrnTraffic::BrnTrafficIO::OutputBuffer_PostPhysics* lpTrafficOutputBuffer_PostPhysics,
+    const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpRaceCarOutputBuffer_PostPhysics,
+    const BrnWorld::PropEntityIO::OutputBuffer_PostPhysics* lpPropOutputBuffer_PostPhysics,
+    const BrnWorld::WorldEntityIO::OutputBuffer_PostPhysics* lpWorldOutputBuffer_PostPhysics)
 {
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpWorldOutput != NULL", CGS_ARTIST_FILE, 74);                                   // :74
-    CGS_ASSERT_AT(lpTrafficOutput_PostPhysics != 0, "lpTrafficOutputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE, 75);  // :75
-    CGS_ASSERT_AT(lpRaceCarOutput_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE, 76);  // :76
-    CGS_ASSERT_AT(lpPropOutput_PostPhysics != 0, "lpPropOutputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE, 77);        // :77
+    CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput != NULL", CGS_ARTIST_FILE, 74);                                       // :74
+    CGS_ASSERT_AT(lpTrafficOutputBuffer_PostPhysics != 0, "lpTrafficOutputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE, 75);  // :75
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE, 76);  // :76
+    CGS_ASSERT_AT(lpPropOutputBuffer_PostPhysics != 0, "lpPropOutputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE, 77);        // :77
 
-    // The world-entity (streamer) resource-request flush.
-    if (lpWorldEntityOutput_PostPhysics != 0)
+    // Legs 1 and 2 (0x827AEF78, 0x827AEF94): the race car and world-entity resource-request flushes.
+    BridgeRaceCarResourceRequestsToOutput(lpWorldOutput, lpRaceCarOutputBuffer_PostPhysics);
+
+    lpWorldOutput->GetResourceRequestResourceInterface()->mRequestQueue.Append(
+        lpWorldOutputBuffer_PostPhysics->GetResourceRequestInterface()->mRequestQueue);
+
+    // Leg 3 (0x827AEFA4..0x827AEFC8): the traffic resource-request flush in its monitor bracket.
+    CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);   // this + 0x5E1CAC
+    lpWorldOutput->GetResourceRequestResourceInterface()->mRequestQueue.Append(
+        lpTrafficOutputBuffer_PostPhysics->GetResourceRequestInterface()->mRequestQueue);
+    CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);
+
+    // Leg 4 (0x827AEFE4): the traffic GUI events, VariableEventQueue<32768,16>::Append.
+    lpWorldOutput->GetGuiEventQueue()->Append(*lpTrafficOutputBuffer_PostPhysics->GetGuiEventQueue());
+
+    // Leg 5 (0x827AEFF4): the race car output interfaces.
+    BridgeRaceCarEntityInfoToOutput_PostPhysics(lpWorldOutput, lpRaceCarOutputBuffer_PostPhysics);
+
+    // Legs 6 and 7 (0x827AF018, 0x827AF02C), bracketed by the traffic monitor: the traffic module's game
+    // replies, then the traffic-type responses.
+    CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);
+    lpWorldOutput->GetGameEventQueue()->Append(*lpTrafficOutputBuffer_PostPhysics->GetGameEventQueue());
+    lpWorldOutput->AppendTrafficTypeResponseQueue(lpTrafficOutputBuffer_PostPhysics->GetTrafficTypeResponseQueue());
+    CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);
+
+    // Legs 8..12 (0x827AF048..0x827AF0C8): the prop module's three queues and its progression request.
+    lpWorldOutput->AppendPropBecamePhysicalEventQueue(lpPropOutputBuffer_PostPhysics->GetPropBecamePhysicalEventQueue());
+    lpWorldOutput->SetPropVFXLocatorQueue(lpPropOutputBuffer_PostPhysics->GetPropVFXLocatorQueue());
+    lpWorldOutput->GetGameEventQueue()->Append(
+        *lpPropOutputBuffer_PostPhysics->GetRecordHitPropQueue(),
+        BrnGameState::GameStateModuleIO::E_EVENT_RECORD_PROP_HIT);
+    lpWorldOutput->GetGameEventQueue()->Append(
+        *lpPropOutputBuffer_PostPhysics->GetHitOverheadSignQueue(),
+        BrnGameState::GameStateModuleIO::E_EVENT_OVERHEAD_SIGN_HIT);
+
+    if (lpPropOutputBuffer_PostPhysics->ShouldRequestPropProgression())
     {
-        lpOutputBuffer->GetResourceRequestResourceInterface()->mRequestQueue.Append(
-            lpWorldEntityOutput_PostPhysics->GetResourceRequestInterface()->mRequestQueue);
+        // DWARF WorldBridgeEntityModulesToOutput.cpp:99; the empty marker record is never written
+        // (ARTIST passes the address of an uninitialised one-byte stack slot, li r6,1).
+        BrnGameState::GameStateModuleIO::RequestPropProgression lRequestPropProgressionEvent;
+        // STUCK 81.7 (log world r31): ARTIST computes `addi r4,r1,0x50` after GetGameEventQueue, our XDK keeps it
+        // in a saved register before the call, which also permutes r24..r27 of the whole function. The
+        // AddEvent<T>(const T&, id) wrapper (header, DWARF's AddEvent<> family) is not inlined by our XDK, so the
+        // three-argument call stays (the wrapper form changes the callee).
+        lpWorldOutput->GetGameEventQueue()->AddEvent(
+            &lRequestPropProgressionEvent,
+            BrnGameState::GameStateModuleIO::E_EVENT_REQUEST_PROP_PROGRESSION,
+            static_cast<s32>(sizeof(lRequestPropProgressionEvent)));
     }
 
-    // Leg 3, the TRAFFIC resource-request flush @0x827AEFC0 --
-    // Append<4096,16>( out->GetResourceRequestResourceInterface(),
-    // trafficOut->GetResourceRequestInterface() ). Without it,
-    // TrafficEntityModule::UpdateStreaming's per-frame carry-over fills the traffic output
-    // buffer and the requests die there. The console's PerfMon bracket (a1+6167724) takes
-    // this file's standing disposition and is not modelled.
-    lpOutputBuffer->GetResourceRequestResourceInterface()->mRequestQueue.Append(
-        lpTrafficOutput_PostPhysics->GetResourceRequestInterface()->mRequestQueue);
+    // Leg 13 (0x827AF0E4, 0x827AF108, 0x827AF12C): the traffic network, sound and director records, each
+    // in its own traffic-monitor bracket.
+    CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);
+    lpWorldOutput->SetTrafficNetworkOutputInterface(lpTrafficOutputBuffer_PostPhysics->GetNetworkInterface());
+    CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);
 
-    // The RACE-CAR (per-car streamer) resource-request flush -- the same transfer, one
-    // buffer over. RaceCarEntityModule::PostPhysicsUpdate -> SendStreamerEvents @0x82304F70
-    // has just drained the five component streamers' rings into this buffer's request
-    // interface; without this append they never reach the GameData module and no VEH_
-    // bundle is ever requested. On the console this is leg 1, its own function
-    // BridgeRaceCarResourceRequestsToOutput (bodied above).
-    if (lpRaceCarOutput_PostPhysics != 0)
-    {
-        BridgeRaceCarResourceRequestsToOutput(lpOutputBuffer, lpRaceCarOutput_PostPhysics);
+    CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);
+    lpWorldOutput->SetTrafficSoundOutputInterface(lpTrafficOutputBuffer_PostPhysics->GetTrafficSoundOutputInterface());
+    CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);
 
-        // ⭐ THE NEW-VEHICLE QUEUE TRANSFER (added 2026-08-02, camera parameter-chain wave).
-        // X360-attested by the xref set: BrnWorldIO::UpdateOutputBuffer::
-        // SetDirectorVehicleInputInterface @0x827AD1A0 has exactly ONE caller in the whole
-        // image, and it is THIS function (@0x827AEEB0). The setter is the inlined
-        // BrnDirectorVehicleInputInterface::Append -- it Clears the destination queue and
-        // merges the source's events, which is why it is safe to run unconditionally every
-        // frame. (POSITION CORRECTED-BY-MEASUREMENT 2026-08-20: the console runs this leg late,
-        // at @0x827AF158 inside the a1+6167720 monitor bracket, AFTER the prop and traffic
-        // transfers -- not here with the other race-car ones, which is where it was placed while
-        // @0x827AEEB0 was still an export hole. It is left in place: SetDirectorVehicleInputInterface
-        // Clears-then-Appends into a destination no other leg in this function touches, so its
-        // position is behaviourally free, and moving it would be churn on a working camera chain.)
-        //
-        // ⭐⭐ WHY IT MATTERS: this is the only way a car's attribute key reaches the
-        // director. Without it BridgeWorldToDirector step 6 has an empty source, so
-        // MainDirector::ProcessNewVehicleEvents never runs, Parameters::Set never runs, and
-        // BOTH shared gameplay cameras stay on mbIsValid == false -- i.e. the chase camera's
-        // whole Update body is skipped. Full map in BrnBehaviourGameplayExternal.h.
-        lpOutputBuffer->SetDirectorVehicleInputInterface(
-            lpRaceCarOutput_PostPhysics->GetDirectorVehicleInputInterface());
+    CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);
+    lpWorldOutput->SetTrafficDirectorOutputInterface(lpTrafficOutputBuffer_PostPhysics->GetTrafficDirectorOutputInterface());
+    CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);
 
-        // ⭐ THE RACE-CAR OUTPUT-INTERFACE TRANSFER. The console runs this as its own
-        // named leg; see the function below.
-        BridgeRaceCarEntityInfoToOutput_PostPhysics(lpOutputBuffer,
-                                                    lpRaceCarOutput_PostPhysics);
-    }
+    // Leg 14 (0x827AF158): the new-vehicle queue transfer in the race car monitor bracket.
+    CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);   // this + 0x5E1CA8
+    lpWorldOutput->SetDirectorVehicleInputInterface(lpRaceCarOutputBuffer_PostPhysics->GetDirectorVehicleInputInterface());
+    CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
 
-    // ARTIST 0x827AF018, leg 6: carry the traffic module's game replies before
-    // its per-frame output is destroyed. This includes streaming-complete module 0.
-    lpOutputBuffer->GetGameEventQueue()->Append(
-        *lpTrafficOutput_PostPhysics->GetGameEventQueue());
+    // Leg 15 (0x827AF174): the world-entity status bytes.
+    lpWorldOutput->SetWorldEntityStatusInterface(lpWorldOutputBuffer_PostPhysics->GetStatusInterface());
 
-    // ================================================================================
-    // ⭐⭐ LEG 7, @0x827AF024..0x827AF02C -- THE TRAFFIC-TYPE RESPONSE TRANSFER.
-    //   0x827AF024  mr r3, <trafficOut>        ; OutputBuffer_PostPhysics::
-    //   0x827AF028  bl …GetTrafficTypeResponseQueue() const   (0x827A0CC8 -> +830144)
-    //   0x827AF02C  bl …AppendTrafficTypeResponseQueue        (0x827AA710 -> +155616)
-    // Destination: UpdateOutputBuffer::mTrafficTypeResponseQueue, whose Append is the committed
-    // BaseEventQueue<TrafficTypeResponse>::Append. Both ends were already bodied in this tree;
-    // only the hop between them was missing.
-    //
-    // ⭐⭐ WHY IT MATTERS -- THE LAST OF THE THREE HOPS OF THE "TAKEDOWN CAR / VAN / BUS" CHAIN.
-    // Downstream of here the whole path is already live:
-    //   BrnGameModule.cpp:4298  lpcWorldOutput->GetTrafficTypeResponseQueue() ->
-    //   GameStateModule::PostWorldUpdate -> CacheTakedownTrafficTypeResponses ->
-    //   mpTakedownCache->mTrafficTypeResponseQueue -> TakedownManager::Update @0x8239FAC0's
-    //   `lpLastTrafficTypeResponseQueue` -> DetectStandardTakedown @0x8237A3C0 ->
-    //   GetTakedownTypeFromTrafficVehicleIndex @0x82366288.
-    // With this leg dropped that queue could never be non-empty, so every traffic-caused
-    // takedown fell through to E_VEHICLECLASS_CAR (always "takedown car") AND fired the
-    // "Missing traffic vehicle check!" assert at BrnTakedownManager.cpp:842 -- an assert that
-    // PAUSES the sim. MEASURED before this change (run td_G, line 32190):
-    //   [td-detect] standard victim=4 aggressor=3 multiple=0 crasherOwner=2 crasherIndex=591
-    //               trafficResponses=0 -> type=10
-    // -- owner 2 is E_ENTITYTYPE_TRAFFIC_VEHICLE, i.e. a real organic traffic takedown, and
-    // `trafficResponses=0` is this leg.
-    //
-    // The traffic output buffer is READ-locked in WorldModule::Update's LockBuffersForIO
-    // bracket (hence the const accessor) and the destination is WRITE-locked, exactly like the
-    // prop legs below. The console runs it unconditionally, between leg 6 and leg 8.
-    // ================================================================================
-    lpOutputBuffer->AppendTrafficTypeResponseQueue(
-        lpTrafficOutput_PostPhysics->GetTrafficTypeResponseQueue());
-
-    // ================================================================================
-    // ⭐⭐ THE RECORD-PROP-HIT TRANSFER -- console leg 10, @0x827AF064..0x827AF07C.
-    //   0x827AF064  mr r3, r28                 ; r28 == lpPropOutput_PostPhysics
-    //   0x827AF068  bl sub_827A1EB0            ; GetRecordHitPropQueue() const  -> +0x160
-    //   0x827AF070  bl …GetGameEventQue        ; UpdateOutputBuffer::GetGameEventQueue()
-    //   0x827AF078  li r5, 0x6F                ; == 111 == E_EVENT_RECORD_PROP_HIT
-    //   0x827AF07C  bl Append<RecordPropHitEvent,50>
-    // and inside that helper (@0x827AEC10, exported): it walks 0..GetLength() and forwards each
-    // element to the three-arg AddEvent with liSize == 32 (`li r6,0x20` @0x827AECCC).
-    //
-    // ⭐⭐ WHY IT MATTERS: this is THE world-side hop of the smash-gate / billboard chain, and
-    // it was the one explicitly dropped (`(void)lpPropOutput_PostPhysics;`). Downstream:
-    // BrnGameModule::BridgeWorldToGameState @0x823E5368 appends this GameEventQueue into the
-    // GameState PostWorldInputBuffer, GameStateModule::PostWorldUpdate @0x8238F358 carries it,
-    // PreWorldUpdate @0x823A5328 merges it, and ProcessGameEvents @0x823A0A18 case 111 calls
-    // StuntManager::OnPropHit @0x8236EE18. With this leg dropped every one of those runs on an
-    // empty queue -- OnPropHit is unreachable no matter what the GameState side lands.
-    //
-    // The prop output buffer is READ-locked here (WorldModule::Update's LockBuffersForIO
-    // bracket), hence the const accessor; the queue's producer is
-    // PropEntityModule_wQ2_03.cpp :: ProcessContacts.
-    //
-    // ⚠️ NOT BrokenPropEvent. PropEntityIO::BrokenPropEvent (+0x820) has an AddEvent producer but
-    // NO Append instantiation anywhere in the image, so it never leaves the world module; the
-    // GameState feed is RecordPropHitEvent. (BrnPropEntityModule.h's "the outbound BrokenPropEvent
-    // … that GameState's StuntManager latches" comment is stale -- filed, not fixed here.)
-    //
-    // [FLAG] The `!= 0` guard is NOT in the console (its :77 assert is a non-gating tripwire and
-    // it dereferences regardless). It is carried for consistency with the two sibling legs above,
-    // which this TU already guards the same way; it can only differ from the console on a path
-    // that would fault there.
-    // ================================================================================
-    if (lpPropOutput_PostPhysics != 0)
-    {
-        // ============================================================================
-        // ⭐⭐ LEG 8, @0x827AF040..0x827AF048 -- the PROP-BECAME-PHYSICAL transfer.
-        //   0x827AF040  mr r3, r28                 ; r28 == lpPropOutput_PostPhysics
-        //   0x827AF044  bl sub_827A1F58            ; GetPropBecamePhysicalEventQueue() const -> +0x10
-        //   0x827AF048  bl …AppendPropBecamePhysicalEventQueue
-        // Destination: UpdateOutputBuffer::mPropBecamePhysicalEventQueue (console +202960), whose
-        // Append is the committed BaseEventQueue<PropBecamePhysicalEvent>::Append.
-        //
-        // ⭐ WHY IT MATTERS: BrnGameModule::BridgeWorldToSound (GameBridgeWorldToX.cpp:626) already
-        // appends this world copy into the ROOT SOUND input buffer every frame. With this leg
-        // dropped that append ran on a queue nothing ever filled, so the sound module's
-        // prop-became-physical feed was empty for the life of the build -- the same shape as
-        // leg 10 before it landed. It is the console instruction immediately ahead of leg 9 and
-        // takes the same read-lock/const accessor, so the two land together.
-        // ============================================================================
-        lpOutputBuffer->AppendPropBecamePhysicalEventQueue(
-            lpPropOutput_PostPhysics->GetPropBecamePhysicalEventQueue());
-
-        // ============================================================================
-        // ⭐⭐ LEG 9, @0x827AF050..0x827AF05C -- the PROP-VFX-LOCATOR transfer. THE
-        // WORLD-SIDE HOP OF THE PROP-STRIKE VFX.
-        //   0x827AF050  mr r3, r28                 ; r28 == lpPropOutput_PostPhysics
-        //   0x827AF054  bl sub_827A1E08            ; GetPropVFXLocatorQueue() const -> +0xCB2C0
-        //   0x827AF05C  bl …SetPropVFXLocatorQueue ; @0x827AA880 == Clear() then Append(source)
-        //
-        // The setter REPLACES (`stw 0, +8` == Clear, then EventQueue<PropVFXLocatorEvent,10>::
-        // Append), not accumulates, which is why the console can call it unconditionally every
-        // frame; the source queue is re-filled from scratch each frame by
-        // PropEntityModule::ProcessContacts (PropEntityModule_wQ2_03.cpp, its LEG 2 tail:
-        // `lpOutput->GetPropVFXLocatorQueue()->AddEventSafe( lVfxLocatorEvent )`).
-        //
-        // ⭐⭐ THE WHOLE CHAIN, and what this leg was breaking:
-        //   producer  PropEntityModule::ProcessContacts            -- BODIED, fills the source
-        //   >> THIS   BridgeEntityModulesToOutput_PostPhysics leg 9 -- WAS DROPPED
-        //   bridge    BrnGameModule (BrnGameModule.cpp:1868)
-        //               lpEffectsInputBuffer->SetPropVFXLocatorQueue(
-        //                   lpWorldOutputBuffer->GetPropVFXLocatorQueue())  -- BODIED
-        //   consumer  BrnEffects::PropCollisions::UpdateLocatorVfx @0x822993A0 -- NO BODY
-        //               (announced once in EffectsModule.cpp; EFFECTS LANE, not this one)
-        // So the effects side has been reading a queue that could not be non-empty. Landing this
-        // does not by itself put a spark on screen -- the consumer is still absent -- but it is
-        // the half that lives in this lane, and it is the half that has to be true before the
-        // effects lane's own measurement of "did anything arrive" can mean anything.
-        // ============================================================================
-        lpOutputBuffer->SetPropVFXLocatorQueue(
-            lpPropOutput_PostPhysics->GetPropVFXLocatorQueue());
-
-        // [DIAG] NOT IN THE X360 BINARY -- the witness for the two legs just landed. Same idiom
-        // and the same BRN_PROP_DIAG guard as the `[UI-gate] bridged prop-hit` rung below.
-        //
-        // ⚠️ IT PRINTS ON EVERY ARMED FRAME FOR THE FIRST N, INCLUDING THE ZERO ONES, and that
-        // is deliberate: a rung that prints only when a count is non-zero cannot distinguish
-        // "no prop was smashed" from "the probe never ran", and this wave's whole job is to
-        // tell a missing PRODUCER from a missing CONSUMER. The first line proves the leg
-        // executes; a later line with vfx=N>0 proves it carries. Both counts are read AFTER
-        // the transfer, from the SOURCE queue, because the destination setter Clear()s first
-        // and a destination read would report the same number by construction.
-        {
-            static s32 siLegDiagLinesLeft = 24;
-            static s32 siVfxCarried       = 0;      // running total across the whole run
-            static s32 siPhysCarried      = 0;
-
-        }
-
-        const BrnWorld::PropEntityIO::OutputBuffer_PostPhysics::RecordHitPropQueue* lpRecordHitPropQueue =
-            lpPropOutput_PostPhysics->GetRecordHitPropQueue();
-
-        lpOutputBuffer->GetGameEventQueue()->Append(
-            *lpRecordHitPropQueue,
-            BrnGameState::GameStateModuleIO::E_EVENT_RECORD_PROP_HIT);
-
-        // ARTIST 827AF080..827AF09C, leg 11: carry the one-byte sign-hit records
-        // to GameState before the prop output queue is cleared for the next frame.
-        lpOutputBuffer->GetGameEventQueue()->Append(
-            *lpPropOutput_PostPhysics->GetHitOverheadSignQueue(),
-            BrnGameState::GameStateModuleIO::E_EVENT_OVERHEAD_SIGN_HIT);
-
-        // [DIAG] NOT IN THE X360 BINARY -- the gateui `[UI-gate]` ladder's world rung. Same
-        // idiom and same env guard as PropEntityModule_wQ_04.cpp's "[prop-diag] BREAK" line
-        // (a once-evaluated static latch + the gpDebugPrint null test), first-N capped so a
-        // pile-up of smashes does not flood the boot log. A line here proves the transport
-        // fired; its absence with a "[prop-diag] BREAK" above it localises the break to
-        // ProcessContacts' lbRecord gate rather than to this bridge.
-        {
-            // ⭐ [gateui] ROUND 8: 8 -> 64. Run 9 produced exactly 8 of these lines across a
-            // 158 s drive, i.e. the budget was spent, so a long boot-drive lost the
-            // bridged/OnPropHit correlation for every smash after the eighth -- which is the
-            // correlation the wave's acceptance criterion is read off. 64 keeps it for a full
-            // 275 s route without flooding the log.
-            // ⚠️ The DOWNSTREAM rungs this one is correlated against are still first-16
-            // (`[UI-gate] prop-hit event` in GameStateModule_gUI_00.cpp and
-            // `[UI-gate] OnPropHit`/stunt-element in the StuntManager TUs, all
-            // KI_UI_GATE_DIAG_FIRST_N == 16). So past the 16th smash a bridged line with no
-            // matching downstream line means "the downstream budget is spent", NOT "the event
-            // was dropped". Raise those three to match before reading a late gap as a break.
-            static s32 siDiagLinesLeft = 64;
-
-            const s32 liQueued = lpRecordHitPropQueue->GetLength();
-        }
-
-        // ================================================================================
-        // ⭐ [gateui] THE PROP-PROGRESSION REQUEST -- console leg 12, @0x827AF0A8..0x827AF0C8.
-        //   0x827AF0A8  lbzx r11, r28, 0xCB61C     ; propOut->mbShouldRequestProgression
-        //   (branch on zero)
-        //   0x827AF0C8  bl AddEvent(v28 /*out->GetGameEventQueue()*/,
-        //                           &v38 /*a stack slot the console never initialises*/,
-        //                           112 /*E_EVENT_REQUEST_PROP_PROGRESSION*/,
-        //                           1 /*sizeof(RequestPropProgression)*/)
-        //
-        // `E_EVENT_REQUEST_PROP_PROGRESSION = 112` + `struct RequestPropProgression` live in
-        // GameSource/GameState/BrnGameEvents.h:43 and :138, so the world side is the console's `if`.
-        //
-        // [FLAG] The console's payload is an UNINITIALISED 1-byte stack slot -- the event is a
-        // pure marker and its consumer never reads the byte. An uninitialised read is not
-        // reproducible across ABIs, so the (empty) record is default-constructed here; every
-        // byte the queue copies is therefore defined. Same disposition this file already takes
-        // on the console's other indeterminate reads.
-        // ⓘ The flag is a LEVEL, not an edge: nothing in the tree clears
-        // mbShouldRequestProgression, and the console does not clear it here either (the only
-        // `stbx 0` at +0xCB61C is in OutputBuffer_PostPhysics::Construct @0x822EFEAC) -- and
-        // that Construct runs every frame, because the buffer is a per-frame
-        // IOBufferStack::CreateIOBuffer<T> allocation. So it is a strict one-frame request, and
-        // this leg posts at most one event per frame. Not a double-post seam.
-        // ================================================================================
-        if (lpPropOutput_PostPhysics->ShouldRequestPropProgression())
-        {
-            const BrnGameState::GameStateModuleIO::RequestPropProgression lRequest =
-                BrnGameState::GameStateModuleIO::RequestPropProgression();
-
-            lpOutputBuffer->GetGameEventQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lRequest),
-                BrnGameState::GameStateModuleIO::E_EVENT_REQUEST_PROP_PROGRESSION,
-                static_cast<s32>(sizeof(lRequest)));
-        }
-    }
-
-    // ================================================================================
-    // LEG 13, the traffic -> network snapshot -- @0x827AF0D4..0x827AF0E4 (crash parity
-    // FX-NETCRASH, 2026-09-25):
-    //   mr r3, r29 ; bl 0x827A08D8   trafficOut->GetNetworkInterface() const   (read-locked)
-    //   mr r4, r3 ; mr r3, r31 ; bl 0x827AD258   out->SetTrafficNetworkOutputInterface(...)
-    // Every frame. GenerateNetworkUpdateEvents fills the source (the active hull per race car,
-    // the hull-sync divergence byte, the online hull broadcast); BrnGameModule_wN1_01.cpp hands
-    // this copy to the network module, whose TrafficManager reads GetActiveHulls to send the
-    // restart-traffic message and relays the ActivateHull queue as hull syncs. Without this leg
-    // the network side read a table nobody filled (the host's mbActiveHullsValid asserts). The
-    // console's PerfMon bracket takes this file's standing disposition. The same console leg
-    // also carries SetTrafficSoundOutputInterface (0x827AF0F8..0x827AF108) and
-    // SetTrafficDirectorOutputInterface (0x827AF11C..0x827AF12C); both follow below.
-    // ================================================================================
-    lpOutputBuffer->SetTrafficNetworkOutputInterface(lpTrafficOutput_PostPhysics->GetNetworkInterface());
-
-    // ================================================================================
-    // LEG 13, the traffic -> SOUND and traffic -> DIRECTOR records (crash parity FX-NETCRASH,
-    // 2026-09-25), each in its own PerfMon bracket on the console (this file's disposition):
-    //   0x827AF0F8  mr r3, r29 ; bl 0x827A0980   trafficOut->GetTrafficSoundOutputInterface() const
-    //                                            (read-locked, trafficOut + 0xE30)
-    //   0x827AF100  mr r4, r3 ; mr r3, r31 ; bl 0x827A4A78   out->SetTrafficSoundOutputInterface(...)
-    //                                            (write-locked; TrafficSoundOutputInterface::operator=
-    //                                            @0x823A7F18 into out + 0x255D0)
-    //   0x827AF11C  mr r3, r29 ; bl 0x827A0A28   trafficOut->GetTrafficDirectorOutputInterface() const
-    //                                            (read-locked, trafficOut + 0x1840)
-    //   0x827AF124  mr r4, r3 ; mr r3, r31 ; bl 0x827A8AB0   out->SetTrafficDirectorOutputInterface(...)
-    //                                            (write-locked; the u16 head, then the
-    //                                            Array<TrafficDirectorEntity,32> copy 0x823B2368,
-    //                                            into out + 0x22EC0)
-    // Every frame, straight after the network snapshot. The records are THIS frame's nearby traffic:
-    // TrafficEntityModule::ProcessNearbyTrafficSceneQueryResults (PostPhysicsUpdate, after the pause
-    // test) writes one TrafficSoundEntity (transform, speed, class, engine / horn / alarm, mbIsCrashed,
-    // mbIsPhysical) and one TrafficDirectorEntity (box-centre transform, velocity, half extents,
-    // vehicle id) per live traffic car the player's sphere query swept up. The traffic IO buffer is
-    // Constructed afresh every frame (0x82761938 / 0x8276193C zero both counts).
-    // Who reads the world copies:
-    //   SOUND    BrnGameModule::BridgeWorldToSound @0x823CD580 (0x823CD5D0..0x823CD5E0) copies it into
-    //            the sound root input (+0x6AB0). CollisionStateManager::FindEntity @0x826A0398 and
-    //            MapEntityIdToMaterial @0x826A0CF8 look traffic cars up in it by entity index: a car
-    //            that is not there gets no scrape / glass / hinge sound and the small-car impact
-    //            material. TrafficStateManager::UpdateParams @0x82702ED8 (the traffic engine / horn /
-    //            skid voices) reads it too; it has no body on this build.
-    //   DIRECTOR BrnGameModule::BridgeWorldToDirector 0x823E3F5C..0x823E3F78 copies it into the
-    //            director input (+0x6AC0 head, +0x6AD0 array), and MainDirector::PreSceneQueryUpdate
-    //            hands +0x6AD0 to AllVehicleData::Update @0x8221D938 (0x8225BC30..0x8225BC70) as the
-    //            traffic the director's cameras track. That hop and its readers are not on this
-    //            build yet (the director input keeps the span opaque), so this copy has no reader.
-    // ================================================================================
-    lpOutputBuffer->SetTrafficSoundOutputInterface(lpTrafficOutput_PostPhysics->GetTrafficSoundOutputInterface());
-    lpOutputBuffer->SetTrafficDirectorOutputInterface(lpTrafficOutput_PostPhysics->GetTrafficDirectorOutputInterface());
-
-    // X360 leg 15 @0x827AF174. The caller holds the destination for writing and this
-    // per-frame WorldEntity output for reading; use its const/read-lock accessor. The
-    // public setter copies all five status bytes by value before the source buffer is
-    // destroyed, preserving the producer's computed ImmediateStreamed and AllStreamed.
-    lpOutputBuffer->SetWorldEntityStatusInterface(
-        lpWorldEntityOutput_PostPhysics->GetStatusInterface());
-
-    // ARTIST 0x827AF1A8..B8 forwards traffic's registered replay serialiser.
-    lpOutputBuffer->AppendReplayRequestInterface(
-        lpTrafficOutput_PostPhysics->GetReplayRequestInterface());
+    // Leg 16 (0x827AF190, 0x827AF1A4, 0x827AF1B8): the three replay request interfaces, race car first.
+    CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
+    lpWorldOutput->AppendReplayRequestInterface(lpRaceCarOutputBuffer_PostPhysics->GetReplayRequestInterface());
+    lpWorldOutput->AppendReplayRequestInterface(lpPropOutputBuffer_PostPhysics->GetReplayRequestInterface());
+    lpWorldOutput->AppendReplayRequestInterface(lpTrafficOutputBuffer_PostPhysics->GetReplayRequestInterface());
+    CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
 }
 
 // ----------------------------------------------------------------------------
