@@ -10,6 +10,9 @@
 #include "SharedClasses/DataLists/VehicleListEntry.h"
 #include "SDKs/EATech/include/Nicotine/DMixIO.hpp"
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h" // GenericRwacFactory::SK_NAME (ARTIST reads the static, 0x83008650)
+#include "GameSource/Sound/Vehicles/Environment/BrnEnvironmentNames.h"   // K_DefaultSendName (0x8300A6E8)
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"
 
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_CARSTEREOEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Environment/BrnCarStereoEffect.cpp"
@@ -123,13 +126,13 @@ bool CarStereoEffect::Attach()
     mbHasStereo = true;
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
+    // The CreateParams constructor zeroes mpOnPostInit, mpContent, mReverbSendName and mReverbSubMixVoiceID (ARTIST stores them
+    // first, 0x826F54C4..0x826F54E0); the body never assigns them.
     lParams.mpLogicModule = CgsSound::Logic::EffectBase::mpLogicModule;
-    lParams.mpOnPostInit = 0;
     lParams.mFactoryName = static_cast<u32>(
         CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
     lParams.mVoiceSpecName = static_cast<u32>(
         CgsSound::Playback::Name::MakeHash("PositionalVoiceSpec"));
-    lParams.mpContent = 0;
     lParams.mSlotName = static_cast<u32>(
         CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
     lParams.mContentSpecName = static_cast<const BrnResource::VehicleListEntry*>(
@@ -138,27 +141,21 @@ bool CarStereoEffect::Attach()
                   "lParams.mContentSpecName != 0x7FFFFFFF", BRN_CARSTEREOEFFECT_CPP_FILE, 113);
     lParams.miSendIndex = 0;
     lParams.mSubMixVoiceID = 1;
-    lParams.mSendName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
-    lParams.mReverbSendName = 0;
-    lParams.mReverbSubMixVoiceID = 0;
+    // ARTIST 0x826F5578 reads the interned "Send01" word at 0x8300A6E8, the Environment unit's K_DefaultSendName
+    // (DWARF BrnReverbEffect.cpp:40; shared through BrnEnvironmentNames.h).
+    lParams.mSendName = static_cast<u32>(K_DefaultSendName.GetValue());
 
     mVoice.Create(lParams);
     mVoice.Play(0);
 
-    const u32 luRadius = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("SimplePanningRadius"));
-    const u32 luCentreLevel = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("SimplePanningCentreLevel"));
-    const u32 luMainLevel = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("SimplePanningMainLevel"));
-    const u32 luLfeLevel = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("SimplePanningLfeLevel"));
-    mVoice.SetParameter(2, 0.85f, &luRadius);
-    mVoice.SetParameter(3, 1.0f, &luCentreLevel);
-    mVoice.SetParameter(4, 1.0f, &luMainLevel);
-    mVoice.SetParameter(5, 0.0f, &luLfeLevel);
+    // The simple-panning names are elements 2..5 of PositionalVoiceSpec's parameter-name array (0x83008314, ARTIST 0x826F559C).
+    // 0.85f: ARTIST 0x82013A78 (loaded at 0x826F55B4).
+    using namespace ParameterIndexes::PositionalVoiceSpec;
+    mVoice.SetParameter(2, 0.85f, gaPositionalVoiceSpecParameterNames[2]);
+    mVoice.SetParameter(3, 1.0f, gaPositionalVoiceSpecParameterNames[3]);
+    mVoice.SetParameter(4, 1.0f, gaPositionalVoiceSpecParameterNames[4]);
+    mVoice.SetParameter(5, 0.0f, gaPositionalVoiceSpecParameterNames[5]);
 
-    static s32 siDiagAttach = 0;
     return true;
 }
 
@@ -175,8 +172,6 @@ void CarStereoEffect::UpdateParams(f32 /*afTimeStep*/)
         mVoice.Stop();
         --siNumStereos;
         mbHasStereo = false;
-
-        static s32 siDiagStop = 0;
     }
 }
 
@@ -188,18 +183,17 @@ void CarStereoEffect::UpdateParams(f32 /*afTimeStep*/)
 // ---------------------------------------------------------------------------
 void CarStereoEffect::ProcessUpdate()
 {
-    const f32 lfGain    = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
-    const f32 lfPitch   = GetRWACMixerOutputValue(2, Nicotine::DMixIO::DMX_PITCH);
-    const f32 lfAzimuth = GetRWACMixerOutputValue(1, Nicotine::DMixIO::DMX_AZIM);
+    const f32 lfVolume = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
+    const f32 lfPitch = GetRWACMixerOutputValue(2, Nicotine::DMixIO::DMX_PITCH);
+    const f32 lfPan = GetRWACMixerOutputValue(1, Nicotine::DMixIO::DMX_AZIM);
 
-    const u32 luAzimuth = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("SimplePanningAzimuth"));
-    const u32 luPitch = static_cast<u32>(CgsSound::Playback::Name::MakeHash(
-        "~GenericRwacPlayerVoice::SK_PLAYER_PARAMETER_PITCH~"));
-    const u32 luSend = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
-    mVoice.SetParameter(1, lfAzimuth, &luAzimuth);
-    mVoice.SetParameter(0, lfPitch, &luPitch);
-    mVoice.SetGain(0, lfGain * 4.0f, &luSend);
+    // PositionalVoiceSpec's parameter names (0x83008314: pitch, azimuth, ...) and its send names (0x82FFBDA8: Send01).
+    using namespace ParameterIndexes::PositionalVoiceSpec;
+    using namespace SendIndexes::PositionalVoiceSpec;
+    mVoice.SetParameter(1, lfPan, gaPositionalVoiceSpecParameterNames[1]);
+    mVoice.SetParameter(0, lfPitch, gaPositionalVoiceSpecParameterNames[0]);
+    // 4.0f: ARTIST 0x82004EF4 (loaded at 0x826BA988).
+    mVoice.SetGain(0, lfVolume * 4.0f, gaPositionalVoiceSpecSendNames[0]);
 }
 
 // ---------------------------------------------------------------------------

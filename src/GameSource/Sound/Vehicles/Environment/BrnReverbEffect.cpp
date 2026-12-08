@@ -3,11 +3,16 @@
 #include "GameSource/AttribSys/Generated/classes/reverbparams.h"
 #include "GameSource/Sound/Vehicles/Environment/BrnReverbEffect.h"
 #include "GameSource/Sound/Vehicles/Environment/BrnEnclosureControl.h"
+#include "GameSource/Sound/Vehicles/Environment/BrnEnvironmentNames.h"   // K_DefaultSendName (DWARF cpp:40, shared with CarStereoEffect)
 #include "GameSource/Sound/Vehicles/Engines/BrnPhysicsControl.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameSource/AttribSys/Enums/eImpactTime.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "SharedClasses/Trigger/BrnGenericRegion.h"
+#include "GameSource/Sound/BrnDebugComponent.h"   // DebugComponent::mLogCombined (ARTIST 0x82F2F9BC)
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::SPrintf (the debug read-out)
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"
 
 // ARTIST's assert path for this unity member (__FILE__ inside BrnSoundUnity).
 #define BRN_REVERBEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Environment/BrnReverbEffect.cpp"
@@ -19,6 +24,17 @@
 //   ReverbEffect()                 @ 0x826BA458  (MSVC inlined full-object ctor)
 //   `vector deleting destructor'   @ 0x826BA4E8  (-> ~ReverbEffect anchor)
 // =============================================================================
+
+// DWARF AttribSys/Enums/eReverbTypes.cpp:9 `extern const char *[12] gaNames`: the preset names, an initialised table in
+// ARTIST's data at 0x82F2CF90 (strings 0x820A95B8..0x820A94D0). Its one reader is ReverbEffect::UpdateParams's debug read-out.
+namespace AttribSys { namespace Enums { namespace eReverbTypes {
+const char* gaNames[KI_NUM_ENUMS] =
+{
+    "ReverbTypeNone", "ReverbTypeTunnel", "ReverbTypeOverpass", "ReverbTypeBridge", "ReverbTypeWarehouse",
+    "ReverbTypeLargeOverheadObject", "ReverbTypeNarrowAlley", "ReverbTypeUrban", "ReverbTypeRural",
+    "ReverbTypeImpactTime", "ReverbTypeSuperSloMo", "ReverbTypeCount"
+};
+} } }
 
 namespace BrnSound
 {
@@ -105,8 +121,6 @@ bool ReverbEffect::Attach()
     mInterpolateReverb.Initialize(1.0f, 1.0f, 0.0f, CgsSound::Utils::Curve::E_LINEAR);
     meReverbState = E_REVERB_STATE_NONE;
     mReverbType.Flush(AttribSys::Enums::eReverbTypes::ReverbTypeCount);
-
-    static s32 siDiagAttach = 0;
     return true;
 }
 
@@ -182,78 +196,64 @@ f32 KF_REVERB_INTERP_TIME_MAX = 500.0f;
 f32 KF_REVERB_INTERP_TIME_MIN = 100.0f;
 bool KB_DEBUG_REVERB_ZONE = false;
 
-// 82C63E00 hashes the three parameter names; 82C636E8 hashes Send01.
-static const u32 K_ParamReverbTime = static_cast<u32>(CgsSound::Playback::Name::MakeHash("ParamReverbTime"));
-static const u32 K_ParamReverbSpaceSize = static_cast<u32>(CgsSound::Playback::Name::MakeHash("ParamReverbSpaceSize"));
-static const u32 K_ParamReverbBrightness = static_cast<u32>(CgsSound::Playback::Name::MakeHash("ParamReverbBrightness"));
-static const u32 K_DefaultSendName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
+// DWARF BrnReverbEffect.cpp:36..:38: interned names built by sub_82C62BD8 / sub_82C62C38 / sub_82C62C68 (0x83008668, 0x83008600,
+// 0x830082DC); K_DefaultSendName (:40, 0x8300A6E8, sub_82C62C98) follows them in BrnEnvironmentNames.h. ReverbEffect never reads
+// them (ARTIST 0x826BA590 reads GlobalReverbVoiceSpec's name arrays instead); CarStereoEffect::Attach reads K_DefaultSendName.
+static const CgsSound::Playback::Name K_ParamReverbTime("ParamReverbTime");
+static const CgsSound::Playback::Name K_ParamReverbSpaceSize("ParamReverbSpaceSize");
+static const CgsSound::Playback::Name K_ParamReverbBrightness("ParamReverbBrightness");
 
 // ARTIST 826D1498. The physics pointer is the full PhysicsControl; +0x128
 // is mSpeedMPH.current (its UpdateParams stores it at adjusted-this+0x124).
-void ReverbEffect::UpdateParams(f32 afTimeStep)
+void ReverbEffect::UpdateParams(f32 lf32TimeStep)
 {
     using namespace CgsSound::Utils;
-    const AttribSys::Enums::eReverbTypes::eReverbTypes leReverb = GetActiveReverb();
-    mReverbType.Update(leReverb);
+    const AttribSys::Enums::eReverbTypes::eReverbTypes leActiveReverb = GetActiveReverb();
+    mReverbType.Update(leActiveReverb);
     if (mReverbType.HasChanged())
     {
         meReverbState = E_REVERB_STATE_INTERPOLATING;
-        const Slope lSlope(SlopeParams(0.0f, 60.0f,
-            KF_REVERB_INTERP_TIME_MAX, KF_REVERB_INTERP_TIME_MIN));
-        const f32 lfMillis = lSlope.GetValue(
-            mpPhysicsControl->GetPhysicsData().mSpeedMPH.GetCurrent(), Curve::E_LINEAR);
-        const f32 lfCurrent = mInterpolateReverb.GetValueFloat();
-        const f32 lfScaledMillis = lfMillis * lfCurrent;
-        f32 lfDuration = lfScaledMillis * 0.001f;
-        // 826D1590 bgt ->1598 keeps it; <=0 OR unordered ->1594 stores .01.
-        if (!(lfDuration > 0.0f))
-            lfDuration = 0.01f;
-
-        // This copy of Initialize is inlined in ARTIST. Keep the stores here:
-        // the duration is already in seconds, and NaN takes the floor above.
-        mInterpolateReverb.mfElapsedTime = 0.0f;
-        mInterpolateReverb.mfLength = lfDuration;
-        mInterpolateReverb.mfStart = lfCurrent;
-        mInterpolateReverb.mfFinish = 0.0f;
-        mInterpolateReverb.meCurveTypes = Curve::E_POWER;
-        mInterpolateReverb.mfCurrentValue = lfCurrent;
-        mInterpolateReverb.mbComplete = false;
+        // 60.0f: ARTIST 0x82004C6C (loaded at 0x826D150C); 0.0f: 0x82001CC0.
+        SlopeParams lParams(0.0f, 60.0f, KF_REVERB_INTERP_TIME_MAX, KF_REVERB_INTERP_TIME_MIN);
+        Slope lSlope(lParams);
+        const f32 lfInterpTime = lSlope.GetValue(mpPhysicsControl->GetPhysicsData().mSpeedMPH.GetCurrent())
+                                 * mInterpolateReverb.GetValueFloat();
+        mInterpolateReverb.Initialize(mInterpolateReverb.GetValueFloat(), 0.0f, lfInterpTime, Curve::E_POWER);
     }
 
-    mInterpolateReverb.Update(afTimeStep);
+    mInterpolateReverb.Update(lf32TimeStep);
     if (meReverbState == E_REVERB_STATE_INTERPOLATING && mInterpolateReverb.IsFinished())
     {
         BrnSound::Module::SoundLogicModule* lpLogicModule = static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
         CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_REVERBEFFECT_CPP_FILE, 226);
-        const Attrib::Gen::reverbparams lParams(lpLogicModule->GetGlobalData().ReverbSettings(leReverb));
-        mfTime = lParams.Time();
-        mfSpaceSize = lParams.SpaceSize();
-        mfBrightness = lParams.Brightness();
-        mfGain = lParams.Gain();
+        const Attrib::RefSpec& lReverbParamsRefSpec = lpLogicModule->GetGlobalData().ReverbSettings(leActiveReverb);
+        Attrib::Gen::reverbparams lReverbParams(lReverbParamsRefSpec);
+        mfTime = lReverbParams.Time();
+        mfSpaceSize = lReverbParams.SpaceSize();
+        mfBrightness = lReverbParams.Brightness();
+        mfGain = lReverbParams.Gain();
         mInterpolateReverb.Initialize(1.0f, 1.0f, 0.0f, Curve::E_LINEAR);
         meReverbState = E_REVERB_STATE_NONE;
-
-        static s32 siDiagPreset = 0;
     }
 
     if (KB_DEBUG_REVERB_ZONE)
     {
         BrnSound::Module::SoundLogicModule* lpLogicModule = static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
         CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_REVERBEFFECT_CPP_FILE, 253);
-        const Attrib::Gen::reverbparams lParams(lpLogicModule->GetGlobalData().ReverbSettings(mReverbType.GetCurrent()));
-        mfTime = lParams.Time();
-        mfSpaceSize = lParams.SpaceSize();
-        mfBrightness = lParams.Brightness();
-        mfGain = lParams.Gain();
-        *CgsDev::Log::gpDebugPrint << "[Time]: " << mfTime << "[Space]: " << mfSpaceSize
+        const Attrib::RefSpec& lReverbParamsRefSpec = lpLogicModule->GetGlobalData().ReverbSettings(mReverbType.GetCurrent());
+        Attrib::Gen::reverbparams lReverbParams(lReverbParamsRefSpec);
+        mfTime = lReverbParams.Time();
+        mfSpaceSize = lReverbParams.SpaceSize();
+        mfBrightness = lReverbParams.Brightness();
+        mfGain = lReverbParams.Gain();
+        BrnSound::Debug::DebugComponent::mLogCombined << "[Time]: " << mfTime << "[Space]: " << mfSpaceSize
             << "[Bright]: " << mfBrightness << "[Gain]: " << mfGain << "\n";
-        static const char* const kaNames[] = {
-            "ReverbTypeNone", "ReverbTypeTunnel", "ReverbTypeOverpass", "ReverbTypeBridge",
-            "ReverbTypeWarehouse", "ReverbTypeLargeOverheadObject", "ReverbTypeNarrowAlley",
-            "ReverbTypeUrban", "ReverbTypeRural", "ReverbTypeImpactTime", "ReverbTypeSuperSloMo", "ReverbTypeCount"
-        };
-        CgsDev::DebugInterface lDebug;
-        lDebug.Get2dRender().Draw2DText(kaNames[mReverbType.GetCurrent()], 900.0f, 50.0f, 40.0f, rw::RGBA(160, 255, 0, 255));
+        char lacBuffer[32];
+        CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%s", AttribSys::Enums::eReverbTypes::gaNames[mReverbType.GetCurrent()]);
+        CgsDev::DebugInterface lDebugInterface;
+        CgsDev::DebugRender& lDebugRender = lDebugInterface.Get2dRender();
+        // 900.0f / 50.0f / 40.0f: ARTIST 0x8200D5F8 / 0x820AA504 / 0x82004D0C (loaded at 0x826D17EC / 0x826D1804 / 0x826D1818).
+        lDebugRender.Draw2DText(lacBuffer, rw::math::vpu::Vector2(900.0f, 50.0f), 40.0f, rw::RGBA(160, 255, 0, 255));
     }
 }
 
@@ -261,16 +261,15 @@ void ReverbEffect::UpdateParams(f32 afTimeStep)
 // interpolated wet gain to the live global reverb voice (id 2).
 void ReverbEffect::ProcessUpdate()
 {
-    CgsSound::Logic::Voice& lrVoice = static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)->GetGlobalReverbVoice();
-    lrVoice.SetParameter(0, mfTime, &K_ParamReverbTime);
-    lrVoice.SetParameter(1, mfSpaceSize, &K_ParamReverbSpaceSize);
-    lrVoice.SetParameter(2, mfBrightness, &K_ParamReverbBrightness);
-    const f32 lfMixGain = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
-    const f32 lfPresetGain = mInterpolateReverb.GetValueFloat() * mfGain;
-    const f32 lfGain = lfPresetGain * lfMixGain;
-    lrVoice.SetGain(0, lfGain, &K_DefaultSendName);
-
-    static s32 siDiagProcess = 0;
+    CgsSound::Logic::Voice& lReverbVoice =
+        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)->GetGlobalReverbVoice();
+    // The names are GlobalReverbVoiceSpec's parameter array (0x82FFBEC0) and send array (0x83008450).
+    lReverbVoice.SetParameter(0, mfTime, ParameterIndexes::GlobalReverbVoiceSpec::gaGlobalReverbVoiceSpecParameterNames[0]);
+    lReverbVoice.SetParameter(1, mfSpaceSize, ParameterIndexes::GlobalReverbVoiceSpec::gaGlobalReverbVoiceSpecParameterNames[1]);
+    lReverbVoice.SetParameter(2, mfBrightness, ParameterIndexes::GlobalReverbVoiceSpec::gaGlobalReverbVoiceSpecParameterNames[2]);
+    const f32 lfVolume = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
+    lReverbVoice.SetGain(0, mInterpolateReverb.GetValueFloat() * mfGain * lfVolume,
+                         SendIndexes::GlobalReverbVoiceSpec::gaGlobalReverbVoiceSpecSendNames[0]);
 }
 
 // ---------------------------------------------------------------------------

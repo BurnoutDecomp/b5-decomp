@@ -1,6 +1,7 @@
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnDualGinsuEffect.h"
 #include <cstdlib>
+#include <cstring>
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnHybridExhaustControl.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnPhysicsControl.h"
@@ -14,6 +15,9 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"
 #include "GameSource/Sound/BrnDebugComponent.h"
 #include "GameSource/Sound/Module/LogicModule/Brn3DEffectControl.h"
+#include "GameSource/Sound/Vehicles/Engines/BrnEnginesNames.h"            // K_DefaultSendName (DWARF cpp:70)
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"         // SubmixVoiceSpec send names
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"    // AICarSubmixVoiceSpec parameter names
 
 #include <algorithm>
 #include <cmath>
@@ -48,6 +52,10 @@ s32 KI_DEBUG_PITCH_BELOW_IDLE_DECEL_GINSU = 0; // dword_82FFB884
 s32 KI_DEBUG_PRINT_RPM_OUTPUT = 0;             // dword_82FFB888
 s32 KI_DEBUG_PRINT_LOOP_OUTPUT = 0;            // dword_82FFB88C
 s32 KI_DEBUG_DUMP_LOOP_DATA = 0;               // dword_82FFB890
+f32 KF_MIN_PITCH = 0.0f;                       // 0x82FFB894 (DWARF cpp:41)
+f32 KF_MAX_PITCH = 4.0f;                       // 0x82F2CCCC (DWARF cpp:42)
+f32 KF_VOLUME_TOLERANE = 0.01f;                // 0x82F2CCD0 (DWARF cpp:44; the name's spelling is DWARF's)
+bool KB_GINSU_PAUSE_ENABLED = false;           // 0x82FFB86D (DWARF cpp:46)
 bool KF_PANNING_ON = true;                      // byte_82F2CCD4
 f32 KF_PANNING_DISTANCE = 0.75f;               // flt_82F2CCD8
 f32 KF_PANNING_SIZE = 1.0f;                     // flt_82F2CCDC
@@ -79,15 +87,36 @@ static const u32 guGinsuSetShuffleWidthName = static_cast<u32>(
 static const u32 guGinsuPauseName = static_cast<u32>(
     CgsSound::Playback::Name::MakeHash("GinsuPause"));
 
-// DWARF BrnDualGinsuEffect.cpp:73..:79 (no `extern`: internal linkage): `const Name K_PanningDistance` .. `K_PanningLfeLevel`,
-// built by the TU's dynamic initialisers; ARTIST reads each from its .bss slot (UpdateParams 0x826B3808: `lis r11, -0x7d00;
-// lwz r11, -0x4228(r11)`). The strings are the ones the named parameters carry.
-static const CgsSound::Playback::Name K_PanningDistance("PanningDistance");
-static const CgsSound::Playback::Name K_PanningSize("PanningSize");
-static const CgsSound::Playback::Name K_PanningTwist("PanningTwist");
-static const CgsSound::Playback::Name K_PanningCentreLevel("PanningCentreLevel");
-static const CgsSound::Playback::Name K_PanningMainLevel("PanningMainLevel");
-static const CgsSound::Playback::Name K_PanningLfeLevel("PanningLfeLevel");
+// DWARF BrnDualGinsuEffect.cpp:71..:107 (no `extern`: internal linkage): the file's `const Name` objects, built by the TU's
+// dynamic initialisers in this order (ARTIST 0x82C61F78..0x82C62398); each is read from its .bss slot (UpdateParams
+// 0x826B3808: `lis r11, -0x7d00; lwz r11, -0x4228(r11)`). K_DefaultSendName (:70) is BrnEnginesNames.h's shared object. The
+// strings are the image's own (0x82C6xxxx initialisers' MakeHash arguments); addresses are the objects' ARTIST slots.
+static const CgsSound::Playback::Name K_GinsuSlotName("GinsuSlot");                 // 0x830060C4
+static const CgsSound::Playback::Name K_PanningAngle("PanningAngle");               // 0x8300A6F0
+static const CgsSound::Playback::Name K_PanningDistance("PanningDistance");         // 0x82FFBDD8
+static const CgsSound::Playback::Name K_PanningSize("PanningSize");                 // 0x83006020
+static const CgsSound::Playback::Name K_PanningTwist("PanningTwist");               // 0x830083FC
+static const CgsSound::Playback::Name K_PanningCentreLevel("PanningCentreLevel");   // 0x83008384
+static const CgsSound::Playback::Name K_PanningMainLevel("PanningMainLevel");       // 0x83005F20
+static const CgsSound::Playback::Name K_PanningLfeLevel("PanningLfeLevel");         // 0x83005FB8
+static const CgsSound::Playback::Name K_SimplePanningAzimuth("SimplePanningAzimuth");         // 0x83008188
+static const CgsSound::Playback::Name K_SimplePanningRadius("SimplePanningRadius");           // 0x83005F2C
+static const CgsSound::Playback::Name K_SimplePanningCentreLevel("SimplePanningCentreLevel"); // 0x8300602C
+static const CgsSound::Playback::Name K_SimplePanningMainLevel("SimplePanningMainLevel");     // 0x82FFDF18
+static const CgsSound::Playback::Name K_SimplePanningLfeLevel("SimplePanningLfeLevel");       // 0x83008338
+static const CgsSound::Playback::Name K_REVERSE_WHINE_NAME(
+    "gamedb://burnout5/Burnout/Sound/GlobalWaves/ReverseWhine.wav.WaveFile?ID=584565");       // 0x830083F0
+static const CgsSound::Playback::Name K_CutoffFreq("CutoffFreq");                   // 0x8300815C
+static const CgsSound::Playback::Name K_LoopSendName("Send01");                     // 0x83005FD0
+static const CgsSound::Playback::Name K_ReverbSendName("ReverbSend");               // 0x83008174
+static const CgsSound::Playback::Name K_VoiceSpecName("LoopVoiceSpec");             // 0x83008078
+static const CgsSound::Playback::Name K_LowShelfFreq("LowShelfFreq");               // 0x830060A0
+static const CgsSound::Playback::Name K_LowShelfGain("LowShelfGain");               // 0x83008350
+static const CgsSound::Playback::Name K_HighShelfFreq("HighShelfFreq");             // 0x830060C8
+static const CgsSound::Playback::Name K_HighShelfGain("HighShelfGain");             // 0x83008310
+static const CgsSound::Playback::Name K_PeakingFreq("PeakingFreq");                 // 0x830082F0
+static const CgsSound::Playback::Name K_PeakingGain("PeakingGain");                 // 0x82FFBDDC
+static const CgsSound::Playback::Name K_PeakingQ("PeakingQ");                       // 0x82FFBDD4
 
 static const u32 guPanningAngleName = static_cast<u32>(
     CgsSound::Playback::Name::MakeHash("PanningAngle"));
@@ -229,11 +258,11 @@ bool DualGinsuEffect::LoopOutputs::UpdateGainGraph( f32 lfInput,
 
     CGS_ASSERT_AT(lGraph.mi8YAxis == E_GAIN, "lGraph.mi8YAxis == E_GAIN", BRN_DUALGINSUEFFECT_CPP_FILE, 1101);
 
-    // Multiply the GAIN output in place (mafOutputs[+4] == mafOutputs[E_GAIN]).
-    mafOutputs[E_GAIN] = lfResult * mafOutputs[E_GAIN];
+    // Multiply the GAIN output in place (mafData[+4] == mafData[E_GAIN]).
+    mafData[E_GAIN] = lfResult * mafData[E_GAIN];
 
     // Range-check the just-written output (indexed by the graph's output axis).
-    CGS_ASSERT_AT(mafOutputs[lGraph.mi8YAxis] >= KF_ZERO && mafOutputs[lGraph.mi8YAxis] <= KF_ONE,
+    CGS_ASSERT_AT(mafData[lGraph.mi8YAxis] >= KF_ZERO && mafData[lGraph.mi8YAxis] <= KF_ONE,
         "Volume out of range?! You got your data right?!", BRN_DUALGINSUEFFECT_CPP_FILE, 1108);
 
     return !IsZero(lfResult);
@@ -259,19 +288,19 @@ void DualGinsuEffect::LoopOutputs::UpdatePitchGraph(
 
     CGS_ASSERT_AT(lGraph.mi8YAxis == E_PITCH, "lGraph.mi8YAxis == E_PITCH", BRN_DUALGINSUEFFECT_CPP_FILE, 1143);
 
-    mafOutputs[E_PITCH] = lfResult;
+    mafData[E_PITCH] = lfResult;
 }
 
 // ---------------------------------------------------------------------------
 // DualGinsuEffect::LoopOutputs::Update  @ 0x826B3DD8
 // ---------------------------------------------------------------------------
-s32 DualGinsuEffect::LoopOutputs::Update( f32 lfRpm, f32 lfAccelerator,
+bool DualGinsuEffect::LoopOutputs::Update( f32 lfRpm, f32 lfAccelerator,
                                           const BrnSound::Vehicles::Engines::Partial& lPartial )
 {
     // Reset all three outputs to 1.0 (stfs flt_82001C98 at +0/+4/+8).
-    mafOutputs[E_UNKNOWN] = KF_ONE;
-    mafOutputs[E_GAIN]    = KF_ONE;
-    mafOutputs[E_PITCH]   = KF_ONE;
+    mafData[E_UNKNOWN] = KF_ONE;
+    mafData[E_GAIN]    = KF_ONE;
+    mafData[E_PITCH]   = KF_ONE;
 
     // The asserts and the calls read lPartial.mpaGraphs afresh each time (ARTIST reloads `lwz 4(r30)` before
     // every use: the assert texts name `lPartial.mpaGraphs[n]`), never through a hoisted local.
@@ -293,10 +322,10 @@ s32 DualGinsuEffect::LoopOutputs::Update( f32 lfRpm, f32 lfAccelerator,
         CGS_ASSERT_AT(lPartial.mpaGraphs[0].mi8YAxis == E_PITCH, "lPartial.mpaGraphs[0].mi8YAxis == LoopOutputs::E_PITCH", BRN_DUALGINSUEFFECT_CPP_FILE, 1046);
         UpdatePitchGraph(lfRpm, lPartial.mpaGraphs[0]);
 
-        return 1;
+        return true;
     }
 
-    return 0;
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -346,9 +375,9 @@ s32 DualGinsuEffect::GetFreeLoopModelVoice(f32 lfGain)
         if (maiVoiceToPartial[liVoiceIndex] == -1)
             return liVoiceIndex;
 
-        if (mLoopModelOutput[maiVoiceToPartial[liVoiceIndex]].mafOutputs[LoopOutputs::E_GAIN] < lfLeastGainOnVoice)
+        if (mLoopModelOutput[maiVoiceToPartial[liVoiceIndex]].GetOutput(LoopOutputs::E_GAIN) < lfLeastGainOnVoice)
         {
-            lfLeastGainOnVoice   = mLoopModelOutput[maiVoiceToPartial[liVoiceIndex]].mafOutputs[LoopOutputs::E_GAIN];
+            lfLeastGainOnVoice   = mLoopModelOutput[maiVoiceToPartial[liVoiceIndex]].GetOutput(LoopOutputs::E_GAIN);
             liVoiceWithLeastGain = liVoiceIndex;
         }
     }
@@ -412,83 +441,55 @@ void DualGinsuEffect::AttachController(CgsSound::Logic::EffectBase* apController
     }
 }
 
+// ARTIST 0x826E41D8 (356 B). Only the player engine (state 1) loads data: the loop model name comes from the hybrid control's
+// engine attributes, re-read at every use (0x826E4208 / 0x826E428C / 0x826E4318), and is asserted set (DWARF lStrStream :430) and
+// non-empty (:431, the inline strcmp against "" at 0x820046A7) before LoadAsset(name, 6, 0) (0x826E4320). Any other state just
+// moves to the PREPARING attach state (0x826E432C). No null guards of ours.
 void DualGinsuEffect::SetupLoadData()
 {
-    if (GetStateId() != 1)
+    if (GetStateId() == 1)
+    {
+        CGS_ASSERT_STREAM_AT(mpHybridControl->GetVehicleEngineAttributes().LoopModel() != 0, "Bad Engine Data",
+                             BRN_DUALGINSUEFFECT_CPP_FILE, 430);
+        CGS_ASSERT_STREAM_AT(std::strcmp(mpHybridControl->GetVehicleEngineAttributes().LoopModel(), "") != 0, "Bad Engine Data",
+                             BRN_DUALGINSUEFFECT_CPP_FILE, 431);
+        LoadAsset(mpHybridControl->GetVehicleEngineAttributes().LoopModel(), E_SOUND_DATA_POOL,
+                  BrnSound::Logic::ResourceRegistrar::E_DATA);
+    }
+    else
     {
         SetAttachState(CgsSound::Logic::EffectBase::E_ATTACH_STATE_PREPARING);
-        return;
     }
-
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
-    CGS_ASSERT(mpHybridControl != 0, "mpHybridControl");
-    if (!mpPhysicsControl || !mpHybridControl)
-        return;
-
-    // ARTIST @ 0x826E41D8 reads the LoopModel through mpHybridControl (+0x34),
-    // whose attribute instance is +0x4C. PhysicsControl owns the exhaust
-    // collection and therefore cannot be used for the engine effect here.
-    const Attrib::Gen::vehicleengine& lrAttribs =
-        mpHybridControl->GetVehicleEngineAttributes();
-    const char* lpcLoopModel = lrAttribs.LoopModel();
-    CGS_ASSERT(lpcLoopModel != 0 && *lpcLoopModel != '\0', "Bad Engine Data");
-    if (!lpcLoopModel || !*lpcLoopModel)
-        return;
-
-    LoadAsset(lpcLoopModel, E_SOUND_DATA_POOL,
-              BrnSound::Logic::ResourceRegistrar::E_DATA);
 }
 
-// [DIAG] NOT IN THE X360 BINARY -- one env read for the prepare narration below.
-
+// ARTIST 0x826F14C0 (2,620 B). The prepare state machine: every case stores its own state and falls into the next, and
+// no guard or assert of ours is left (DWARF locals lRwacFactory :471, lacPath :594, lpAIVehicleStateManager :608 / :667,
+// lpVehicleState :612, lLoopModelData :622, liVoiceIndex :634, luPartialIndex :644, i :653 / :665, lCreateAccelParams :679,
+// lVoiceSpecName :682, lContentSpecName :684, lCreateDecelParams :718, liLoop :757, liIndex :787).
+//   NONE / INITIALIZE_SUBMIX: EffectBase::Attach's counter and detach-state stores, then the submix voices: the player's
+//     PlayerCarSubmixVoiceSpec, or the AI reverb submix and AICarSubmixVoiceSpec (its identifier is the AI reverb submix's), with
+//     the parameter / send indices of each spec.
+//   WAIT_FOR_CREATE: straight on to CREATE_VOICES.
+//   CREATE_VOICES: connect the submix sends, set the panning from the KF_PANNING_* tunables, copy the engine attributes,
+//     load the loop model asset (the AI engine's bundle path for state 2), create the three loop voices and the content
+//     specs, then the accel and decel Ginsu voices (each plays at once).
+//   VOICES_ARE_PLAYING: wait for every loop content spec (player engines) and both Ginsu voices, then connect the loop
+//     voices to the submix.
 bool DualGinsuEffect::Attach()
 {
-    CgsSound::Logic::Module* lpModule = GetLogicModule();
-    CGS_ASSERT(lpModule != 0, "mpLogicModule");
-    if (!lpModule)
-        return false;
-
     switch (meDualGinsuPrepareState)
     {
     case E_GINSU_PREPARE_STATE_NONE:
-        if (!CgsSound::Logic::EffectBase::Attach())
-            return false;
-        meDualGinsuPrepareState = E_GINSU_PREPARE_STATE_INITIALIZE_SUBMIX;
-        // ARTIST falls through and creates the submix in the same tick.
+        CgsSound::Logic::EffectBase::Attach();
+        // fall through
     case E_GINSU_PREPARE_STATE_INITIALIZE_SUBMIX:
-        // ARTIST @ 0x826F14C0: AI sources feed the reverb submix first,
-        // then its dry send feeds the spatial car submix.
-        if (GetStateId() == 2)
+    {
+        meDualGinsuPrepareState = E_GINSU_PREPARE_STATE_INITIALIZE_SUBMIX;
+        CgsSound::Logic::Command::QueueElement lRwacFactory = static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
+        if (GetStateId() == 1)
         {
-            mAICarReverbSubmix.Construct(lpModule, lpModule->GetUniqueId(),
-                static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue()),
-                static_cast<u32>(CgsSound::Playback::Name::MakeHash(
-                    "AIReverbSubmixvoiceSpec")));
-            mSubmixIdent = static_cast<u32>(mAICarReverbSubmix.GetIdent());
-            mCarSubmix.Construct(lpModule, lpModule->GetUniqueId(),
-                static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue()),
-                static_cast<u32>(CgsSound::Playback::Name::MakeHash(
-                    "AICarSubmixVoiceSpec")));
-            miCarSubmixSend01Index = 0;
-            miCarSubmixReverbIndex = -1;
-            miCarSubmixPanningAngleIndex = 3;
-            miCarSubmixPanningDistanceIndex = 4;
-            miCarSubmixPanningSizeIndex = 5;
-            miCarSubmixPanningTwistIndex = 6;
-            miCarSubmixPanningCentreLevelIndex = 7;
-            miCarSubmixPanningMainLevelIndex = 8;
-            miCarSubmixPanningLfeLevelIndex = 9;
-            miCarSubmixCutoffFreq = 0;
-            miCarSubmixLowShelfFreq = miCarSubmixLowShelfGain = -1;
-            miCarSubmixHighShelfFreq = miCarSubmixHighShelfGain = -1;
-            miCarSubmixPeakingFreq = miCarSubmixPeakingGain = miCarSubmixPeakingQ = -1;
-        }
-        else if (GetStateId() == 1)
-        {
-            mCarSubmix.Construct(lpModule, lpModule->GetUniqueId(),
-                static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue()),
-                static_cast<u32>(CgsSound::Playback::Name::MakeHash(
-                    "PlayerCarSubmixVoiceSpec")));
+            mCarSubmix.Construct(GetLogicModule(), lRwacFactory,
+                                 static_cast<u32>(CgsSound::Playback::Name("PlayerCarSubmixVoiceSpec").GetValue()));
             miCarSubmixSend01Index = 0;
             miCarSubmixReverbIndex = 1;
             miCarSubmixPanningAngleIndex = 8;
@@ -507,151 +508,173 @@ bool DualGinsuEffect::Attach()
             miCarSubmixPeakingGain = 1;
             miCarSubmixPeakingQ = 2;
             mSubmixIdent = static_cast<u32>(mCarSubmix.GetIdent());
+            meDualGinsuPrepareState = E_GINSU_PREPARE_STATE_CREATE_VOICES;
+            return false;
         }
-        meDualGinsuPrepareState = E_GINSU_PREPARE_STATE_CREATE_VOICES;
-        return false;
-
+        else if (GetStateId() == 2)
+        {
+            mAICarReverbSubmix.Construct(GetLogicModule(), lRwacFactory,
+                                         static_cast<u32>(CgsSound::Playback::Name("AIReverbSubmixvoiceSpec").GetValue()));
+            mSubmixIdent = static_cast<u32>(mAICarReverbSubmix.GetIdent());
+            mCarSubmix.Construct(GetLogicModule(), lRwacFactory,
+                                 static_cast<u32>(CgsSound::Playback::Name("AICarSubmixVoiceSpec").GetValue()));
+            miCarSubmixSend01Index = 0;
+            miCarSubmixReverbIndex = -1;
+            miCarSubmixPanningAngleIndex = 3;
+            miCarSubmixPanningDistanceIndex = 4;
+            miCarSubmixPanningSizeIndex = 5;
+            miCarSubmixPanningTwistIndex = 6;
+            miCarSubmixPanningCentreLevelIndex = 7;
+            miCarSubmixPanningMainLevelIndex = 8;
+            miCarSubmixPanningLfeLevelIndex = 9;
+            miCarSubmixCutoffFreq = 0;
+            miCarSubmixLowShelfFreq = -1;
+            miCarSubmixLowShelfGain = -1;
+            miCarSubmixHighShelfFreq = -1;
+            miCarSubmixHighShelfGain = -1;
+            miCarSubmixPeakingFreq = -1;
+            miCarSubmixPeakingGain = -1;
+            miCarSubmixPeakingQ = -1;
+        }
+    }
+    // fall through
     case E_GINSU_PREPARE_STATE_WAIT_FOR_CREATE:
         meDualGinsuPrepareState = E_GINSU_PREPARE_STATE_CREATE_VOICES;
         return false;
 
     case E_GINSU_PREPARE_STATE_CREATE_VOICES:
     {
-        mCarSubmix.Connect(guSend01Name, 1);
+        meDualGinsuPrepareState = E_GINSU_PREPARE_STATE_CREATE_VOICES;
         if (GetStateId() == 1)
-            mCarSubmix.Connect(guReverbSendName, 2);
+        {
+            mCarSubmix.Connect(static_cast<u32>(CgsSound::Playback::Name("Send01").GetValue()), 1);
+            mCarSubmix.Connect(static_cast<u32>(CgsSound::Playback::Name("ReverbSend").GetValue()), 2);
+        }
         else
         {
-            mAICarReverbSubmix.Connect(guReverbSendName, 2);
-            mAICarReverbSubmix.Connect(guSend01Name,
-                static_cast<u32>(mCarSubmix.GetIdent()));
+            mCarSubmix.Connect(static_cast<u32>(CgsSound::Playback::Name("Send01").GetValue()), 1);
+            mAICarReverbSubmix.Connect(static_cast<u32>(CgsSound::Playback::Name("ReverbSend").GetValue()), 2);
+            mAICarReverbSubmix.Connect(static_cast<u32>(CgsSound::Playback::Name("Send01").GetValue()),
+                                       static_cast<u32>(mCarSubmix.GetIdent()));
         }
 
-        mCarSubmix.SetParameter(miCarSubmixPanningDistanceIndex, 0.75f,
-                                &guPanningDistanceName);
-        mCarSubmix.SetParameter(miCarSubmixPanningSizeIndex, 1.0f,
-                                &guPanningSizeName);
-        mCarSubmix.SetParameter(miCarSubmixPanningTwistIndex, 0.0f,
-                                &guPanningTwistName);
-        mCarSubmix.SetParameter(miCarSubmixPanningCentreLevelIndex, 1.0f,
-                                &guPanningCentreLevelName);
-        mCarSubmix.SetParameter(miCarSubmixPanningMainLevelIndex, 1.0f,
-                                &guPanningMainLevelName);
-        mCarSubmix.SetParameter(miCarSubmixPanningLfeLevelIndex, 1.0f,
-                                &guPanningLfeLevelName);
+        mCarSubmix.SetParameter(miCarSubmixPanningDistanceIndex, KF_PANNING_DISTANCE, K_PanningDistance);
+        mCarSubmix.SetParameter(miCarSubmixPanningSizeIndex, KF_PANNING_SIZE, K_PanningSize);
+        mCarSubmix.SetParameter(miCarSubmixPanningTwistIndex, KF_PANNING_TWIST, K_PanningTwist);
+        mCarSubmix.SetParameter(miCarSubmixPanningCentreLevelIndex, KF_PANNING_CENTRELEVEL, K_PanningCentreLevel);
+        mCarSubmix.SetParameter(miCarSubmixPanningMainLevelIndex, KF_PANNING_MAINLEVEL, K_PanningMainLevel);
+        mCarSubmix.SetParameter(miCarSubmixPanningLfeLevelIndex, KF_PANNING_LFELEVEL, K_PanningLfeLevel);
 
-        CGS_ASSERT(mpHybridControl != 0, "mpHybridControl");
-        if (!mpHybridControl)
-            return false;
-        const Attrib::Gen::vehicleengine& lrAttribs =
-            mpHybridControl->GetVehicleEngineAttributes();
-        mfLowShelfFreq = lrAttribs.EQ_LowShelf_Freq();
-        mfLowShelfGain = lrAttribs.EQ_LowShelf_Gain();
-        mfHighShelfFreq = lrAttribs.EQ_HighShelf_Freq();
-        mfHighShelfGain = lrAttribs.EQ_HighShelf_Gain();
-        mfPeakingFreq = lrAttribs.EQ_Peaking_Freq();
-        mfPeakingGain = lrAttribs.EQ_Peaking_Gain();
-        mfPeakingQ = lrAttribs.EQ_Peaking_Q();
-        mfMinRpm = lrAttribs.MinRpm();
-        mfDecelMinRpm = lrAttribs.DecelMinRpm();
+        mfLowShelfFreq = mpHybridControl->GetVehicleEngineAttributes().EQ_LowShelf_Freq();
+        mfLowShelfGain = mpHybridControl->GetVehicleEngineAttributes().EQ_LowShelf_Gain();
+        mfHighShelfFreq = mpHybridControl->GetVehicleEngineAttributes().EQ_HighShelf_Freq();
+        mfHighShelfGain = mpHybridControl->GetVehicleEngineAttributes().EQ_HighShelf_Gain();
+        mfMinRpm = mpHybridControl->GetVehicleEngineAttributes().MinRpm();
+        mfDecelMinRpm = mpHybridControl->GetVehicleEngineAttributes().DecelMinRpm();
+        mfPeakingFreq = mpHybridControl->GetVehicleEngineAttributes().EQ_Peaking_Freq();
+        mfPeakingGain = mpHybridControl->GetVehicleEngineAttributes().EQ_Peaking_Gain();
+        mfPeakingQ = mpHybridControl->GetVehicleEngineAttributes().EQ_Peaking_Q();
 
-        AIVehicleStateManager* lpAIManager = 0;
-        char lacBundleName[64];
-        const char* lpcBundleName = 0;
+        char lacPath[64];
         if (GetStateId() == 2)
         {
-            const char* lpcComponent = mpPhysicsControl->GetEngineComponentName(
-                VehicleState::E_EXHAUST);
-            CgsCore::SPrintf(lacBundleName, sizeof(lacBundleName), "Engines\\%08x.bundle",
-                         CgsResource::ID::HashString(
-                             reinterpret_cast<const u8*>(lpcComponent)));
-            lpcBundleName = lacBundleName;
-            lpAIManager = static_cast<AIVehicleStateManager*>(
-                lpModule->GetEnvironment().GetStateManager(2));
-            CGS_ASSERT(lpAIManager != 0, "lpAIStateManager");
-            miAIEngineIndex = (std::max)(0, (std::min)(
-                AIVehicleStateManager::KI_NUMBER_OF_AUDIO_AI_ENGINES - 1,
-                static_cast<s32>(VehicleStateManager::GetAIEngineAssignment(
-                    mpPhysicsControl->GetAttachInfo().miVehicleIndex)) - 1));
+            EngineControl::GenerateEngineBundlePath(mpPhysicsControl->GetEngineComponentName(VehicleState::E_EXHAUST), lacPath);
+            mLoopModelResource = GetAsset(lacPath, mpHybridControl->GetVehicleEngineAttributes().LoopModel());
         }
-        mLoopModelResource = GetAsset(lpcBundleName, lrAttribs.LoopModel());
-
-        CgsResource::ResourcePtr<LoopModelData> lLoopModel(mLoopModelResource);
-        if (!lLoopModel.HasMemoryResource())
-            return false;
-        const LoopModelData* lpLoopModel = lLoopModel.GetMemoryResource();
-        miNumberOfLoops = lpLoopModel->muNumOfPartials;
-        CGS_ASSERT_AT(miNumberOfLoops > 0 && miNumberOfLoops <= KI_MAX_LOOPS,
-                   "miNumberOfLoops <= KI_MAX_LOOPS && miNumberOfLoops > 0", BRN_DUALGINSUEFFECT_CPP_FILE, 629);
-        if (!miNumberOfLoops || miNumberOfLoops > KI_MAX_LOOPS)
-            return false;
-
-        const u32 luLoopVoiceSpec = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("LoopVoiceSpec"));
-        for (s32 liVoice = 0; liVoice < KI_LOOP_VOICE_COUNT; ++liVoice)
+        else
         {
-            mLoopModelVoice[liVoice].Construct(lpModule, lpModule->GetUniqueId(),
-                                               static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue()),
-                                               luLoopVoiceSpec);
-            maiVoiceToPartial[liVoice] = -1;
+            mLoopModelResource = GetAsset(0, mpHybridControl->GetVehicleEngineAttributes().LoopModel());
         }
-        for (s32 liPartial = 0; liPartial < KI_MAX_LOOPS; ++liPartial)
-            maiPartialToVoice[liPartial] = -1;
 
-        for (u32 liPartial = 0; liPartial < miNumberOfLoops; ++liPartial)
+        AIVehicleStateManager* lpAIVehicleStateManager = 0;
+        if (GetStateId() == 2)
         {
-            if (lpAIManager)
-                mapLoopContentSpecs[liPartial] =
-                    lpAIManager->GetLoopModelContent(miAIEngineIndex, liPartial);
+            const VehicleState* lpVehicleState = static_cast<const VehicleState*>(GetStateBase());
+            lpAIVehicleStateManager = static_cast<AIVehicleStateManager*>(GetLogicModule()->GetEnvironment().GetStateManager(2));
+            miAIEngineIndex = static_cast<s32>(VehicleStateManager::GetAIEngineAssignment(lpVehicleState->GetAttachInfo().miVehicleIndex)) - 1;
+            miAIEngineIndex = CgsSound::Utils::IntClamp(miAIEngineIndex, 0, AIVehicleStateManager::KI_NUMBER_OF_AUDIO_AI_ENGINES - 1);
+        }
+
+        {
+            CgsResource::ResourcePtr<LoopModelData> lLoopModelData(mLoopModelResource);
+            miNumberOfLoops = lLoopModelData->muNumOfPartials;
+            CGS_ASSERT_AT(miNumberOfLoops <= KI_MAX_LOOPS && miNumberOfLoops > 0,
+                          "miNumberOfLoops <= KI_MAX_LOOPS && miNumberOfLoops > 0", BRN_DUALGINSUEFFECT_CPP_FILE, 629);
+            for (s32 liVoiceIndex = 0; liVoiceIndex < KI_LOOP_VOICE_COUNT; ++liVoiceIndex)
+            {
+                mLoopModelVoice[liVoiceIndex].Construct(GetLogicModule(),
+                                                        static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue()),
+                                                        static_cast<u32>(K_VoiceSpecName.GetValue()));
+                maiVoiceToPartial[liVoiceIndex] = -1;
+            }
+            for (u32 luPartialIndex = 0; luPartialIndex < KI_MAX_LOOPS; ++luPartialIndex)
+                maiPartialToVoice[luPartialIndex] = -1;
+            if (GetStateId() != 2)
+            {
+                for (u32 i = 0; i < miNumberOfLoops; ++i)
+                {
+                    maLoopContentSpecs[i].Construct(GetLogicModule(),
+                                                    static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue()),
+                                                    lLoopModelData->mpaPartials[i].mWaveName.GetValue());
+                    mapLoopContentSpecs[i] = &maLoopContentSpecs[i];
+                }
+            }
             else
             {
-                maLoopContentSpecs[liPartial].Construct(
-                    lpModule, static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue()),
-                    lpLoopModel->mpaPartials[liPartial].mWaveName.GetValue());
-                mapLoopContentSpecs[liPartial] = &maLoopContentSpecs[liPartial];
+                for (u32 i = 0; i < miNumberOfLoops; ++i)
+                {
+                    AIVehicleStateManager* lpAIVehicleStateManager = static_cast<AIVehicleStateManager*>(GetLogicModule()->GetEnvironment().GetStateManager(2));
+                    mapLoopContentSpecs[i] = lpAIVehicleStateManager->GetLoopModelContent(miAIEngineIndex, i);
+                }
             }
         }
 
-        CgsSound::Logic::VoiceWrapper::CreateParams lParams;
-        lParams.mpLogicModule = lpModule;
-        lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
-        lParams.mVoiceSpecName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("GinsuVoiceSpec"));
-        lParams.mSlotName = guGinsuSlotName;
-        lParams.mSendName = guSend01Name;
-        lParams.mSubMixVoiceID = mSubmixIdent;
-        lParams.miSendIndex = 0;
-        // [DIAG] NOT IN THE X360 BINARY -- BRN_GINSU_DIAG=1.
-
-        if (lpAIManager)
-            lParams.mpContent = lpAIManager->GetAccelGinsuContent(miAIEngineIndex);
-        else
-            lParams.mContentSpecName = static_cast<u32>(
-                CgsSound::Playback::Name::MakeHash(lrAttribs.GinsuFileAccel()));
-        mAccelGinsuVoice.Create(lParams);
-        mAccelGinsuVoice.Play(0);
-
-        if (lpAIManager)
-            lParams.mpContent = lpAIManager->GetDecelGinsuContent(miAIEngineIndex);
-        else
-            lParams.mContentSpecName = static_cast<u32>(
-                CgsSound::Playback::Name::MakeHash(lrAttribs.GinsuFileDecel()));
-        mDecelGinsuVoice.Create(lParams);
-        mDecelGinsuVoice.Play(0);
-
-        meDualGinsuPrepareState = E_GINSU_PREPARE_STATE_VOICES_ARE_PLAYING;
-        return false;
-    }
-
-    case E_GINSU_PREPARE_STATE_VOICES_ARE_PLAYING:
-        for (u32 liPartial = 0; GetStateId() != 2 && liPartial < miNumberOfLoops; ++liPartial)
         {
-            if (!mapLoopContentSpecs[liPartial] ||
-                !mapLoopContentSpecs[liPartial]->IsLoaded())
+            CgsSound::Logic::VoiceWrapper::CreateParams lCreateAccelParams;
+            CgsSound::Playback::Name lVoiceSpecName("GinsuVoiceSpec");
+            CgsSound::Playback::Name lContentSpecName(mpHybridControl->GetVehicleEngineAttributes().GinsuFileAccel());
+            lCreateAccelParams.mpLogicModule = GetLogicModule();
+            lCreateAccelParams.mFactoryName = static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
+            lCreateAccelParams.mVoiceSpecName = static_cast<u32>(lVoiceSpecName.GetValue());
+            if (GetStateId() == 2)
+                lCreateAccelParams.mpContent = lpAIVehicleStateManager->GetAccelGinsuContent(miAIEngineIndex);
+            else
+                lCreateAccelParams.mContentSpecName = static_cast<u32>(lContentSpecName.GetValue());
+            lCreateAccelParams.mSubMixVoiceID = mSubmixIdent;
+            lCreateAccelParams.mSlotName = static_cast<u32>(K_GinsuSlotName.GetValue());
+            lCreateAccelParams.mSendName = static_cast<u32>(K_DefaultSendName.GetValue());
+            lCreateAccelParams.miSendIndex = 0;
+            mAccelGinsuVoice.Create(lCreateAccelParams);
+            mAccelGinsuVoice.Play(0);
+        }
+        {
+            CgsSound::Logic::VoiceWrapper::CreateParams lCreateDecelParams;
+            CgsSound::Playback::Name lVoiceSpecName("GinsuVoiceSpec");
+            CgsSound::Playback::Name lContentSpecName(mpHybridControl->GetVehicleEngineAttributes().GinsuFileDecel());
+            lCreateDecelParams.mpLogicModule = GetLogicModule();
+            lCreateDecelParams.mFactoryName = static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
+            lCreateDecelParams.mVoiceSpecName = static_cast<u32>(lVoiceSpecName.GetValue());
+            if (GetStateId() == 2)
+                lCreateDecelParams.mpContent = lpAIVehicleStateManager->GetDecelGinsuContent(miAIEngineIndex);
+            else
+                lCreateDecelParams.mContentSpecName = static_cast<u32>(lContentSpecName.GetValue());
+            lCreateDecelParams.mSubMixVoiceID = mSubmixIdent;
+            lCreateDecelParams.mSlotName = static_cast<u32>(K_GinsuSlotName.GetValue());
+            lCreateDecelParams.mSendName = static_cast<u32>(K_DefaultSendName.GetValue());
+            lCreateDecelParams.miSendIndex = 0;
+            mDecelGinsuVoice.Create(lCreateDecelParams);
+            mDecelGinsuVoice.Play(0);
+        }
+    }
+    // fall through
+    case E_GINSU_PREPARE_STATE_VOICES_ARE_PLAYING:
+        meDualGinsuPrepareState = E_GINSU_PREPARE_STATE_VOICES_ARE_PLAYING;
+        if (GetStateId() != 2)
+        {
+            for (u32 liLoop = 0; liLoop < KI_MAX_LOOPS; ++liLoop)
             {
-                // [DIAG] NOT IN THE X360 BINARY -- BRN_GINSU_DIAG=1: a partial that never
-                // loads parks the whole engine effect here for ever (no Ginsu note at all).
-                return false;
+                if (!maLoopContentSpecs[liLoop].IsLoaded())
+                    return false;
             }
         }
         mDecelGinsuVoice.Update();
@@ -661,16 +684,18 @@ bool DualGinsuEffect::Attach()
             (mAccelGinsuVoice.GetUpdateStage() != CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_PLAYING &&
              mAccelGinsuVoice.GetUpdateStage() != CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_FINISHED))
             return false;
-
-        for (s32 liVoice = 0; liVoice < KI_LOOP_VOICE_COUNT; ++liVoice)
-            mLoopModelVoice[liVoice].Connect(guSend01Name, mSubmixIdent);
+        for (s32 liIndex = 0; liIndex < KI_LOOP_VOICE_COUNT; ++liIndex)
+            mLoopModelVoice[liIndex].Connect(static_cast<u32>(K_LoopSendName.GetValue()), mSubmixIdent);
         meDualGinsuPrepareState = E_GINSU_PREPARE_STATE_FINISHED;
         return true;
 
     case E_GINSU_PREPARE_STATE_FINISHED:
+        meDualGinsuPrepareState = E_GINSU_PREPARE_STATE_FINISHED;
+        return true;
+
+    default:
         return true;
     }
-    return true;
 }
 
 // ARTIST 0x826B3770 (404 B) has no guard and no assert: it refreshes the authored EQ and RPM thresholds from the hybrid
@@ -697,79 +722,72 @@ void DualGinsuEffect::UpdateParams(f32 lf32TimeStep)
     mCarSubmix.SetParameter(miCarSubmixPanningLfeLevelIndex, KF_PANNING_LFELEVEL, K_PanningLfeLevel);
 }
 
+// ARTIST 0x826FC7C8 (1,492 B). No guard: the body starts with the dynamic mixer reads (DWARF locals lfCutoffFrequency :282,
+// lfPanningAngle :287, lfReverbSend :305, lEntitiyIndex :340, lMessage :348) and sets the submix parameters through the
+// file-scope `const Name` objects, each copied by value into a stack slot (0x826FC8B4 .. 0x826FCA74). The player submix
+// (state 1) takes the EQ set and the ReverbSend gain, the AI submix only the reverb send from SubmixVoiceSpec's send names;
+// the two arms end in the same cutoff call, which the compiler merges (0x826FCA64). The debug draw posts a
+// Message<DrawSphere> whose payload fields are stored one by one (0x826FCB1C..0x826FCB50).
 void DualGinsuEffect::ProcessUpdate()
 {
-    if (meDualGinsuPrepareState != E_GINSU_PREPARE_STATE_FINISHED ||
-        !mCarSubmix.GetVoiceObject())
-        return;
+    f32 lfCutoffFrequency = GetRWACMixerOutputValue(4, Nicotine::DMixIO::DMX_FREQ);
+    f32 lfPanningAngle = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_AZIM);
+    // PS3 :290 / :292 / :296: one SetParameter per arm, the second with the constant 0.0f; the XDK merges the two calls'
+    // tail (0x826FC8A8).
+    if (KF_PANNING_ON)
+        mCarSubmix.SetParameter(miCarSubmixPanningAngleIndex, lfPanningAngle, K_PanningAngle);
+    else
+        mCarSubmix.SetParameter(miCarSubmixPanningAngleIndex, 0.0f, K_PanningAngle);
 
-    const f32 lfCutoff = GetRWACMixerOutputValue(4, Nicotine::DMixIO::DMX_FREQ);
-    f32 lfPanningAngle =
-        GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_AZIM);
-    if (!KF_PANNING_ON)
-        lfPanningAngle = 0.0f;
-    const f32 lfSubmixGain =
-        GetRWACMixerOutputValue(5, Nicotine::DMixIO::DMX_VOL);
-
-    mCarSubmix.SetParameter(miCarSubmixPanningAngleIndex, lfPanningAngle,
-                            &guPanningAngleName);
+    f32 lfReverbSend = GetRWACMixerOutputValue(5, Nicotine::DMixIO::DMX_VOL);
     if (GetStateId() == 1)
     {
-        mCarSubmix.SetParameter(miCarSubmixLowShelfFreq, mfLowShelfFreq,
-                                &guLowShelfFreqName);
-        mCarSubmix.SetParameter(miCarSubmixLowShelfGain, mfLowShelfGain,
-                                &guLowShelfGainName);
-        mCarSubmix.SetParameter(miCarSubmixHighShelfFreq, mfHighShelfFreq,
-                                &guHighShelfFreqName);
-        mCarSubmix.SetParameter(miCarSubmixHighShelfGain, mfHighShelfGain,
-                                &guHighShelfGainName);
-        mCarSubmix.SetParameter(miCarSubmixPeakingFreq, mfPeakingFreq,
-                                &guPeakingFreqName);
-        mCarSubmix.SetParameter(miCarSubmixPeakingGain, mfPeakingGain,
-                                &guPeakingGainName);
-        mCarSubmix.SetParameter(miCarSubmixPeakingQ, mfPeakingQ,
-                                &guPeakingQName);
-        mCarSubmix.SetGain(miCarSubmixReverbIndex, lfSubmixGain,
-                           &guReverbSendName);
+        mCarSubmix.SetParameter(miCarSubmixLowShelfFreq, mfLowShelfFreq, K_LowShelfFreq);
+        mCarSubmix.SetParameter(miCarSubmixLowShelfGain, mfLowShelfGain, K_LowShelfGain);
+        mCarSubmix.SetParameter(miCarSubmixHighShelfFreq, mfHighShelfFreq, K_HighShelfFreq);
+        mCarSubmix.SetParameter(miCarSubmixHighShelfGain, mfHighShelfGain, K_HighShelfGain);
+        mCarSubmix.SetParameter(miCarSubmixPeakingFreq, mfPeakingFreq, K_PeakingFreq);
+        mCarSubmix.SetParameter(miCarSubmixPeakingGain, mfPeakingGain, K_PeakingGain);
+        mCarSubmix.SetParameter(miCarSubmixPeakingQ, mfPeakingQ, K_PeakingQ);
+        mCarSubmix.SetGain(miCarSubmixReverbIndex, lfReverbSend, K_ReverbSendName);
+        mCarSubmix.SetParameter(miCarSubmixCutoffFreq, lfCutoffFrequency, K_CutoffFreq);
     }
     else
     {
-        mAICarReverbSubmix.SetGain(1, lfSubmixGain, &guReverbSendName);
-    }
-    mCarSubmix.SetParameter(miCarSubmixCutoffFreq, lfCutoff,
-                            GetStateId() == 1 ? &guCutoffFreqName :
-                                                &guAILowPassFrequencyName);
-
-    // ARTIST @0x826FC7C8: the engine index comes from EntityId bits 10..23.
-    // KI_DEBUG_PRINT_RPM_OUTPUT enables the detailed line for the player; otherwise
-    // KI_DEBUG_SPEW_AI_ENGINE_INFO selects the matching AI engine slot. The selected
-    // slot also posts the queued green DrawSphere control message.
-    const u32 luEntityId = static_cast<u32>(mpPhysicsControl->GetRawPhysicsData()->mEntityId);
-    const s32 liEngineIndex = static_cast<s32>((luEntityId >> 10) & 0x3FFFu);
-    if (liEngineIndex == KI_DEBUG_SPEW_AI_ENGINE_INFO)
-    {
-        BrnSound::Logic::Brn3DEffectControl::DrawSphere lSphere;
-        lSphere.mfHeightOffset = 2.0f;
-        lSphere.mfRadius = 2.0f;
-        lSphere.mfDurationVisible = 1.0f;
-        lSphere.mpDebugString = 0;
-
-        CgsSound::Io::Message<BrnSound::Logic::Brn3DEffectControl::DrawSphere> lMessage;
-        lMessage.Construct(1,
-            static_cast<u16>((GetId() >> 16) & 0xFF),
-            static_cast<u16>((GetId() >> 11) & 0x1F),
-            7, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL);
-        lMessage.mData = lSphere;
-        GetLogicModule()->PostMessage(lMessage);
+        mAICarReverbSubmix.SetGain(1, lfReverbSend, BrnSound::SendIndexes::SubmixVoiceSpec::gaSubmixVoiceSpecSendNames[1]);
+        mCarSubmix.SetParameter(miCarSubmixCutoffFreq, lfCutoffFrequency,
+                                BrnSound::ParameterIndexes::AICarSubmixVoiceSpec::gaAICarSubmixVoiceSpecParameterNames[0]);
     }
 
+    // ARTIST @0x826FCA78: the engine index comes from EntityId bits 10..23 of the physics control's raw data (the header
+    // accessor's own assert, BrnPhysicsControl.h:475, 0x826FCA88). KI_DEBUG_SPEW_AI_ENGINE_INFO selects the matching AI
+    // engine slot, which also posts the queued green DrawSphere control message (0x826FCAF8).
+    s32 lEntitiyIndex = static_cast<s32>((static_cast<u32>(mpPhysicsControl->GetRawPhysicsData()->mEntityId) >> 10) & 0x3FFFu);
+    // PS3 :342: one test guards both the sphere post (:346) and the print (:367).
     if ((KI_DEBUG_PRINT_RPM_OUTPUT != 0 && GetStateId() == 1) ||
-        liEngineIndex == KI_DEBUG_SPEW_AI_ENGINE_INFO)
+        lEntitiyIndex == KI_DEBUG_SPEW_AI_ENGINE_INFO)
     {
-        CgsDev::Log::LogCombined& lrLog =
-            BrnSound::Debug::DebugComponent::mLogCombined;
-        lrLog << ((GetId() & 0x7F0) == 0 ? "[Eng " : "[Exh ")
-              << mfRunningTime << "]"
+        if (lEntitiyIndex == KI_DEBUG_SPEW_AI_ENGINE_INFO)
+        {
+            CgsSound::Io::Message<BrnSound::Logic::Brn3DEffectControl::DrawSphere> lMessage;
+            lMessage.Construct(1);                                                    // PS3 :350 MessageHeader::Construct(int16)
+            lMessage.SetDestination(static_cast<u16>((GetId() >> 16) & 0xFF),         // PS3 :355 SetDestination
+                                    static_cast<u16>((GetId() >> 11) & 0x1F),
+                                    7, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL);
+            lMessage.mData.mfHeightOffset = 2.0f;
+            lMessage.mData.mfRadius = 2.0f;
+            lMessage.mData.mfDurationVisible = 1.0f;
+            lMessage.mData.mpDebugString = 0;
+            GetLogicModule()->PostMessage(lMessage);
+        }
+
+        // PS3 :367 / :370: the engine / exhaust tag is chosen by an if / else of two stream statements, so each inlined
+        // operator<<(const char*) keeps its literal non-null (no `<NULLSTRING>` test, 0x826FCB94 / 0x826FCBA0).
+        if ((GetId() & 0x7F0) == 0)
+            BrnSound::Debug::DebugComponent::mLogCombined << "[Eng ";
+        else
+            BrnSound::Debug::DebugComponent::mLogCombined << "[Exh ";
+        BrnSound::Debug::DebugComponent::mLogCombined << mfRunningTime << "]"
               << " [HybGinsuRPM] " << mpHybridControl->GetGinsuRPM()
               << " [CBGinsuRPMA] " << mfAccelGinsuRPM.GetCurrent()
               << " [CBGinsuRPMD] " << mfDecelGinsuRPM.GetCurrent()
@@ -786,235 +804,174 @@ void DualGinsuEffect::ProcessUpdate()
     UpdateLoopModelParams();
 }
 
-void DualGinsuEffect::DetachPartialFromVoice(s32 aiVoice)
-{
-    CGS_ASSERT(aiVoice >= 0 && aiVoice < KI_LOOP_VOICE_COUNT,
-               "liVoice >= 0 && liVoice < KI_LOOP_VOICE_COUNT");
-    if (aiVoice < 0 || aiVoice >= KI_LOOP_VOICE_COUNT)
-        return;
-
-    const s32 liPartial = maiVoiceToPartial[aiVoice];
-    if (liPartial == -1)
-        return;
-
-    mLoopModelVoice[aiVoice].Stop();
-    mLoopModelVoice[aiVoice].Detach(static_cast<s32>(CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue()));
-    maiPartialToVoice[liPartial] = -1;
-    maiVoiceToPartial[aiVoice] = -1;
-}
-
+// ARTIST 0x826F1F00 (1,564 B). DWARF locals lfEnginePitch :808, lfEngineVolume :811, lLoopModelData :816, lfAccelerator :819, lfRpm
+// :820, liPartialIndex :848, liFreeVoice :859, lfGain :868, lfPitch :869; no guard and no assert but the loop-count one (:846).
+// The engine's audio pitch and the hybrid control's loop volume are read before the mixer outputs they multiply (0x826F1F24 /
+// 0x826F1F78), the RPM history takes the hybrid control's Ginsu RPM (0x826F1FC8..0x826F1FE0) and the loop RPM is its new
+// current value. All ten loop outputs are evaluated against the model's partials; a sounding one gets a voice, its gain and
+// its clamped pitch, a silent one gives its voice back (DetachPartialFromVoice, expanded at 0x826F2328).
 void DualGinsuEffect::UpdateLoopModelParams()
 {
-    CGS_ASSERT(mpHybridControl != 0, "mpHybridControl");
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
-    if (!mpHybridControl || !mpPhysicsControl ||
-        mLoopModelResource == CgsResource::NULLResourceHandle)
-        return;
-
-    CgsResource::ResourcePtr<LoopModelData> lLoopModel(mLoopModelResource);
-    if (!lLoopModel.HasMemoryResource())
-        return;
-    const LoopModelData* lpLoopModel = lLoopModel.GetMemoryResource();
+    f32 lfEnginePitch = mpEngineControl->GetAudioPitch() * GetRWACMixerOutputValue(3, Nicotine::DMixIO::DMX_PITCH);
+    f32 lfEngineVolume = mpHybridControl->GetFinalEngineVolume().Loop * GetRWACMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL);
+    mfLoopModelRPM.Update(mpHybridControl->GetGinsuRPM());
+    CgsResource::ResourcePtr<LoopModelData> lLoopModelData(mLoopModelResource);
+    f32 lfAccelerator = mpEngineControl->GetAudioThrottle().GetCurrent();
+    f32 lfRpm = mfLoopModelRPM.GetCurrent();
+    if (KF_HARDCODE_RPM != 0.0f)
+        lfRpm = KF_HARDCODE_RPM;
 
     if (KI_DEBUG_DUMP_LOOP_DATA != 0)
     {
-        CgsDev::Log::LogCombined& lrLog =
-            BrnSound::Debug::DebugComponent::mLogCombined;
-        lrLog << "---------- ["
-              << ((GetId() & 0x7F0) == 0 ? "Eng]" : "Exh]")
-              << "----------\n";
-        lpLoopModel->DebugDumpContentsToTty();
+        BrnSound::Debug::DebugComponent::mLogCombined << "---------- [" << ((GetId() & 0x7F0) == 0 ? "Eng]" : "Exh]")
+                                                      << "----------\n";
+        lLoopModelData->DebugDumpContentsToTty();
     }
+    if (KI_DEBUG_PRINT_LOOP_OUTPUT != 0)
+        BrnSound::Debug::DebugComponent::mLogCombined << "[" << ((GetId() & 0x7F0) == 0 ? "Eng]" : "Exh]");
 
-    const bool lbPrintLoopOutput = KI_DEBUG_PRINT_LOOP_OUTPUT != 0;
-    CgsDev::Log::LogCombined* lpLog = lbPrintLoopOutput
-        ? &BrnSound::Debug::DebugComponent::mLogCombined : 0;
-    if (lpLog != 0)
-        *lpLog << "[" << ((GetId() & 0x7F0) == 0 ? "Eng]" : "Exh]");
-
-    f32 lfRpm = mpHybridControl->GetGinsuRPM();
-    mfLoopModelRPM.Update(lfRpm); // ARTIST stores raw history before the local override.
-    if (KF_HARDCODE_RPM != 0.0f)
-        lfRpm = KF_HARDCODE_RPM;
-    CGS_ASSERT(mpEngineControl != 0, "mpEngineControl");
-    if (!mpEngineControl)
-        return;
-    const f32 lfAccelerator =
-        mpEngineControl->GetAudioThrottle().GetCurrent();
-    const f32 lfPitchScale =
-        GetRWACMixerOutputValue(3, Nicotine::DMixIO::DMX_PITCH) *
-        mpEngineControl->GetAudioPitch();
-    const f32 lfGainScale =
-        GetRWACMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL) *
-        mpHybridControl->GetFinalEngineVolume().Loop;
-
-    CGS_ASSERT_AT(miNumberOfLoops == KI_MAX_LOOPS,
-               "miNumberOfLoops == KI_MAX_LOOPS", BRN_DUALGINSUEFFECT_CPP_FILE, 846);
-    const u32 luLoopCount = miNumberOfLoops < KI_MAX_LOOPS
-        ? miNumberOfLoops : static_cast<u32>(KI_MAX_LOOPS);
-    for (u32 liPartial = 0; liPartial < luLoopCount; ++liPartial)
+    CGS_ASSERT_AT(miNumberOfLoops == KI_MAX_LOOPS, "miNumberOfLoops == KI_MAX_LOOPS", BRN_DUALGINSUEFFECT_CPP_FILE, 846);
+    for (s32 liPartialIndex = 0; liPartialIndex < KI_MAX_LOOPS; ++liPartialIndex)
     {
-        LoopOutputs& lrOutput = mLoopModelOutput[liPartial];
-        if (lrOutput.Update(lfRpm, lfAccelerator,
-                            lpLoopModel->mpaPartials[liPartial]))
+        if (mLoopModelOutput[liPartialIndex].Update(lfRpm, lfAccelerator, lLoopModelData->mpaPartials[liPartialIndex]))
         {
-            if (maiPartialToVoice[liPartial] == -1)
+            if (maiPartialToVoice[liPartialIndex] == -1)
             {
-                const s32 liVoice = GetFreeLoopModelVoice(
-                    lrOutput.mafOutputs[LoopOutputs::E_GAIN]);
-                if (liVoice != -1)
-                    AttachPartialToVoice(static_cast<s32>(liPartial), liVoice);
+                s32 liFreeVoice = GetFreeLoopModelVoice(mLoopModelOutput[liPartialIndex].GetOutput(LoopOutputs::E_GAIN));
+                if (liFreeVoice != -1)
+                    AttachPartialToVoice(liPartialIndex, liFreeVoice);
             }
-
-            const s32 liVoice = maiPartialToVoice[liPartial];
-            if (liVoice != -1)
+            if (maiPartialToVoice[liPartialIndex] != -1)
             {
-                const f32 lfGain =
-                    lrOutput.mafOutputs[LoopOutputs::E_GAIN] * lfGainScale;
-                const f32 lfPitch = (std::max)(0.0f, (std::min)(4.0f,
-                    lrOutput.mafOutputs[LoopOutputs::E_PITCH] * lfPitchScale));
-                mLoopModelVoice[liVoice].SetGain(0, lfGain, &guSend01Name);
-                mLoopModelVoice[liVoice].SetParameter(
-                    0, lfPitch, &guLoopPitchParameterName);
+                f32 lfGain = mLoopModelOutput[liPartialIndex].GetOutput(LoopOutputs::E_GAIN) * lfEngineVolume;
+                f32 lfPitch = rw::math::fpu::Clamp(mLoopModelOutput[liPartialIndex].GetOutput(LoopOutputs::E_PITCH) * lfEnginePitch,
+                                                   KF_MIN_PITCH, KF_MAX_PITCH);
+                mLoopModelVoice[maiPartialToVoice[liPartialIndex]].SetGain(
+                    0, lfGain, BrnSound::SendIndexes::LoopVoiceSpec::gaLoopVoiceSpecSendNames[0]);
+                mLoopModelVoice[maiPartialToVoice[liPartialIndex]].SetParameter(
+                    0, lfPitch, BrnSound::ParameterIndexes::LoopVoiceSpec::gaLoopVoiceSpecParameterNames[0]);
             }
         }
-        else if (maiPartialToVoice[liPartial] != -1)
+        else if (maiPartialToVoice[liPartialIndex] != -1)
         {
-            DetachPartialFromVoice(maiPartialToVoice[liPartial]);
+            DetachPartialFromVoice(maiPartialToVoice[liPartialIndex]);
         }
 
-        if (lpLog != 0)
+        if (KI_DEBUG_PRINT_LOOP_OUTPUT != 0)
         {
-            *lpLog << "(" << lrOutput.mafOutputs[LoopOutputs::E_PITCH]
-                   << "),(" << lrOutput.mafOutputs[LoopOutputs::E_GAIN]
-                   << ")\t";
+            BrnSound::Debug::DebugComponent::mLogCombined << "(" << mLoopModelOutput[liPartialIndex].GetOutput(LoopOutputs::E_PITCH)
+                                                          << ")," << "(" << mLoopModelOutput[liPartialIndex].GetOutput(LoopOutputs::E_GAIN)
+                                                          << ")\t";
         }
     }
-    if (lpLog != 0)
-        *lpLog << "]\n";
+    if (KI_DEBUG_PRINT_LOOP_OUTPUT != 0)
+        BrnSound::Debug::DebugComponent::mLogCombined << "]\n";
 }
 
+// ARTIST 0x826B3908 (608 B). DWARF locals lRpmToUse :919, lfPitchToUse :928, lfVolumeToUse :942; no guard, no assert and no
+// history update (the DataPoint members are only read, by ProcessUpdate's debug line). The hybrid control gives the Ginsu
+// RPM (0x826B393C), KF_HARDCODE_RPM replaces it when set (0x826B392C), the pitch is the dynamic mixer's pitch output times the
+// engine's audio pitch, and an RPM below mfMinRpm (0x826B3994) scales the pitch down and holds the frequency at the floor
+// (rw::math::fpu::Max, DWARF call list: fsubs + fsel at 0x826B39B0). A silent voice is paused when KB_GINSU_PAUSE_ENABLED
+// (rw::math::fpu::IsSimilar against the 0.01 tolerance, 0x826B3A08). The voice parameters go through the GinsuVoiceSpec name
+// arrays (0x83008300 parameters, 0x83008100 send), each name copied by value into a stack slot.
 void DualGinsuEffect::UpdateAccelGinsu()
 {
-    if (!mpHybridControl)
-        return;
-
-    f32 lfRpm = mpHybridControl->GetGinsuRPM();
+    f32 lRpmToUse = mpHybridControl->GetGinsuRPM();
     if (KF_HARDCODE_RPM != 0.0f)
-        lfRpm = KF_HARDCODE_RPM;
-    CGS_ASSERT(mpEngineControl != 0, "mpEngineControl");
-    if (!mpEngineControl)
-        return;
-    f32 lfPitch = GetRWACMixerOutputValue(3, Nicotine::DMixIO::DMX_PITCH) *
-        mpEngineControl->GetAudioPitch();
-    if (lfRpm < mfMinRpm)
+        lRpmToUse = KF_HARDCODE_RPM;
+    f32 lfPitchToUse = mpEngineControl->GetAudioPitch() * GetRWACMixerOutputValue(3, Nicotine::DMixIO::DMX_PITCH);
+    if (lRpmToUse < mfMinRpm)
     {
-        lfPitch = (lfPitch / mfMinRpm) * lfRpm;
-        // ARTIST 0x826B39AC..B4 reloads the minimum into f0, then fsel
-        // holds the synth at that minimum. Only the external pitch falls below
-        // it; lowering both frequency and pitch scales the engine note twice.
-        lfRpm = mfMinRpm;
+        lfPitchToUse = (lfPitchToUse / mfMinRpm) * lRpmToUse;
+        lRpmToUse = rw::math::fpu::Max(lRpmToUse, mfMinRpm);
     }
-    mfAccelGinsuRPM.Update(lfRpm);
-
-    const f32 lfGain =
-        GetRWACMixerOutputValue(1, Nicotine::DMixIO::DMX_VOL) *
-        mpHybridControl->GetFinalEngineVolume().AccelGinsu;
-    // [DIAG] NOT IN THE X360 BINARY (BRN_ENGINE_GAIN_DIAG=1). "No engine sound" has two
-    // independent causes at this one line and they look identical from outside: a wrong RPM
-    // (the synth plays the wrong note) or a zero GAIN (the synth plays nothing at all).
-    // lfGain is the PRODUCT of the dynamic mixer's engine VOL output and the hybrid
-    // control's own AccelGinsu volume -- either being 0 silences the engine while the rest
-    // of the mix carries on, which is exactly the reported symptom. Print both factors
-    // separately, plus the RPM actually handed to the Ginsu. One line per ~1 s.
-
-    mAccelGinsuVoice.SetParameter(3, 0.0f, &guGinsuPauseName);
-    mAccelGinsuVoice.SetGain(0, lfGain, &guSend01Name);
-    mAccelGinsuVoice.SetParameter(0, lfRpm, &guGinsuFrequencyName);
-    mAccelGinsuVoice.SetParameter(1, lfPitch, &guGinsuSetPitchName);
-    mAccelGinsuVoice.SetParameter(2, KF_DEBUG_SHUFFLE_PITCH,
-                                  &guGinsuSetShuffleWidthName);
+    f32 lfVolumeToUse = GetRWACMixerOutputValue(1, Nicotine::DMixIO::DMX_VOL) * mpHybridControl->GetFinalEngineVolume().AccelGinsu;
+    if (rw::math::fpu::IsSimilar(lfVolumeToUse, 0.0f, KF_VOLUME_TOLERANE) && KB_GINSU_PAUSE_ENABLED)
+    {
+        mAccelGinsuVoice.SetParameter(3, 1.0f, BrnSound::ParameterIndexes::GinsuVoiceSpec::gaGinsuVoiceSpecParameterNames[3]);
+        return;
+    }
+    mAccelGinsuVoice.SetParameter(3, 0.0f, BrnSound::ParameterIndexes::GinsuVoiceSpec::gaGinsuVoiceSpecParameterNames[3]);
+    mAccelGinsuVoice.SetGain(0, lfVolumeToUse, BrnSound::SendIndexes::GinsuVoiceSpec::gaGinsuVoiceSpecSendNames[0]);
+    mAccelGinsuVoice.SetParameter(0, lRpmToUse, BrnSound::ParameterIndexes::GinsuVoiceSpec::gaGinsuVoiceSpecParameterNames[0]);
+    mAccelGinsuVoice.SetParameter(1, lfPitchToUse, BrnSound::ParameterIndexes::GinsuVoiceSpec::gaGinsuVoiceSpecParameterNames[1]);
+    mAccelGinsuVoice.SetParameter(2, KF_DEBUG_SHUFFLE_PITCH, BrnSound::ParameterIndexes::GinsuVoiceSpec::gaGinsuVoiceSpecParameterNames[2]);
 }
 
+// ARTIST 0x826B3B68 (624 B): UpdateAccelGinsu's body for the decel voice (members +0x20C, volume +0x120 of the hybrid
+// control's final engine volume). The frequency floor applies only with the debug option KI_DEBUG_PITCH_BELOW_IDLE_DECEL_GINSU
+// (0x826B3BFC) and uses mfDecelMinRpm (+0x2C8).
 void DualGinsuEffect::UpdateDecelGinsu()
 {
-    if (!mpHybridControl)
-        return;
-
-    f32 lfRpm = mpHybridControl->GetGinsuRPM();
+    f32 lRpmToUse = mpHybridControl->GetGinsuRPM();
     if (KF_HARDCODE_RPM != 0.0f)
-        lfRpm = KF_HARDCODE_RPM;
-    CGS_ASSERT(mpEngineControl != 0, "mpEngineControl");
-    if (!mpEngineControl)
-        return;
-    f32 lfPitch =
-        GetRWACMixerOutputValue(3, Nicotine::DMixIO::DMX_PITCH) *
-        mpEngineControl->GetAudioPitch();
-    if (KI_DEBUG_PITCH_BELOW_IDLE_DECEL_GINSU != 0 &&
-        lfRpm < mfDecelMinRpm)
+        lRpmToUse = KF_HARDCODE_RPM;
+    f32 lfPitchToUse = mpEngineControl->GetAudioPitch() * GetRWACMixerOutputValue(3, Nicotine::DMixIO::DMX_PITCH);
+    if (KI_DEBUG_PITCH_BELOW_IDLE_DECEL_GINSU != 0 && lRpmToUse < mfDecelMinRpm)
     {
-        // ARTIST 0x826B3C14..24 applies the same frequency floor to decel
-        // when the original debug option is enabled. It scales pitch, not gain.
-        lfPitch = (lfPitch / mfDecelMinRpm) * lfRpm;
-        lfRpm = mfDecelMinRpm;
+        lfPitchToUse = (lfPitchToUse / mfDecelMinRpm) * lRpmToUse;
+        lRpmToUse = rw::math::fpu::Max(lRpmToUse, mfDecelMinRpm);
     }
-    mfDecelGinsuRPM.Update(lfRpm);
-
-    const f32 lfGain =
-        GetRWACMixerOutputValue(1, Nicotine::DMixIO::DMX_VOL) *
-        mpHybridControl->GetFinalEngineVolume().DecelGinsu;
-    mDecelGinsuVoice.SetParameter(3, 0.0f, &guGinsuPauseName);
-    mDecelGinsuVoice.SetGain(0, lfGain, &guSend01Name);
-    mDecelGinsuVoice.SetParameter(0, lfRpm, &guGinsuFrequencyName);
-    mDecelGinsuVoice.SetParameter(1, lfPitch, &guGinsuSetPitchName);
-    mDecelGinsuVoice.SetParameter(2, KF_DEBUG_SHUFFLE_PITCH,
-                                  &guGinsuSetShuffleWidthName);
+    f32 lfVolumeToUse = GetRWACMixerOutputValue(1, Nicotine::DMixIO::DMX_VOL) * mpHybridControl->GetFinalEngineVolume().DecelGinsu;
+    if (rw::math::fpu::IsSimilar(lfVolumeToUse, 0.0f, KF_VOLUME_TOLERANE) && KB_GINSU_PAUSE_ENABLED)
+    {
+        mDecelGinsuVoice.SetParameter(3, 1.0f, BrnSound::ParameterIndexes::GinsuVoiceSpec::gaGinsuVoiceSpecParameterNames[3]);
+        return;
+    }
+    mDecelGinsuVoice.SetParameter(3, 0.0f, BrnSound::ParameterIndexes::GinsuVoiceSpec::gaGinsuVoiceSpecParameterNames[3]);
+    mDecelGinsuVoice.SetGain(0, lfVolumeToUse, BrnSound::SendIndexes::GinsuVoiceSpec::gaGinsuVoiceSpecSendNames[0]);
+    mDecelGinsuVoice.SetParameter(0, lRpmToUse, BrnSound::ParameterIndexes::GinsuVoiceSpec::gaGinsuVoiceSpecParameterNames[0]);
+    mDecelGinsuVoice.SetParameter(1, lfPitchToUse, BrnSound::ParameterIndexes::GinsuVoiceSpec::gaGinsuVoiceSpecParameterNames[1]);
+    mDecelGinsuVoice.SetParameter(2, KF_DEBUG_SHUFFLE_PITCH, BrnSound::ParameterIndexes::GinsuVoiceSpec::gaGinsuVoiceSpecParameterNames[2]);
 }
 
+// ARTIST 0x826F2520 (368 B; DWARF locals liVoiceIndex :1172, luLoopIndex :1187). A four-state detach: each case stores its
+// own state and falls into the next. BEGIN gives back the three loop voices (stop when playing, detach the player slot by
+// PlayerVoice::SK_PLAYER_SLOT_NAME, destruct), the content specs of a player engine, both Ginsu wrappers and the submixes;
+// UPDATING has nothing of its own, FINISHED resets the prepare state and runs BrnEffectObject::Detach (inlined: the
+// registrar's RemoveRequests for loaded data, then EffectBase::Detach's three stores). No resource handle or map is
+// cleared here.
 bool DualGinsuEffect::Detach()
 {
-    mAccelGinsuVoice.Release();
-    mDecelGinsuVoice.Release();
-
-    for (s32 liVoice = 0; liVoice < KI_LOOP_VOICE_COUNT; ++liVoice)
+    switch (meDetachState)
     {
-        if (maiVoiceToPartial[liVoice] != -1)
-            DetachPartialFromVoice(liVoice);
-        if (mLoopModelVoice[liVoice].GetVoiceObject())
+    case E_DETACH_STATE_NONE:
+        meDetachState = E_DETACH_STATE_NONE;
+        // fall through
+    case E_DETACH_STATE_BEGIN:
+        meDetachState = E_DETACH_STATE_BEGIN;
+        for (s32 liVoiceIndex = 0; liVoiceIndex < KI_LOOP_VOICE_COUNT; ++liVoiceIndex)
         {
-            if (mLoopModelVoice[liVoice].IsPlaying())
-                mLoopModelVoice[liVoice].Stop();
-            mLoopModelVoice[liVoice].Destruct();
+            if (mLoopModelVoice[liVoiceIndex].IsCreated())
+            {
+                if (mLoopModelVoice[liVoiceIndex].IsPlaying())
+                    mLoopModelVoice[liVoiceIndex].Stop();
+                mLoopModelVoice[liVoiceIndex].Detach(static_cast<s32>(CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue()));
+                mLoopModelVoice[liVoiceIndex].Destruct();
+            }
         }
-    }
-    for (s32 liPartial = 0; liPartial < KI_MAX_LOOPS; ++liPartial)
-    {
-        if (maLoopContentSpecs[liPartial].IsCreated())
-            maLoopContentSpecs[liPartial].Destruct();
-        mapLoopContentSpecs[liPartial] = 0;
-        maiPartialToVoice[liPartial] = -1;
-    }
-
-    if (mCarSubmix.GetVoiceObject())
-    {
-        if (mCarSubmix.IsPlaying())
-            mCarSubmix.Stop();
+        if (GetStateId() != 2)
+        {
+            for (u32 luLoopIndex = 0; luLoopIndex < KI_MAX_LOOPS; ++luLoopIndex)
+                maLoopContentSpecs[luLoopIndex].Destruct();
+        }
+        mAccelGinsuVoice.Release();
+        mDecelGinsuVoice.Release();
         mCarSubmix.Destruct();
+        if (GetStateId() == 2)
+            mAICarReverbSubmix.Destruct();
+        // fall through
+    case E_DETACH_STATE_UPDATING:
+        meDetachState = E_DETACH_STATE_UPDATING;
+        // fall through
+    case E_DETACH_STATE_FINISHED:
+        meDetachState = E_DETACH_STATE_FINISHED;
+        meDualGinsuPrepareState = E_GINSU_PREPARE_STATE_NONE;
+        return BrnSound::Logic::BrnEffectObject::Detach();
+    default:
+        return false;
     }
-    if (mAICarReverbSubmix.GetVoiceObject())
-    {
-        if (mAICarReverbSubmix.IsPlaying())
-            mAICarReverbSubmix.Stop();
-        mAICarReverbSubmix.Destruct();
-    }
-
-    mLoopModelResource.Clear();
-    mAccGinsuResource.Clear();
-    mDecGinsuResource.Clear();
-    mAttribs.Clear();
-    miNumberOfLoops = 0;
-    meDualGinsuPrepareState = E_GINSU_PREPARE_STATE_NONE;
-    return BrnSound::Logic::BrnEffectObject::Detach();
 }
 
 } // namespace Engines

@@ -6,6 +6,7 @@
 #include "GameSource/Sound/Module/LogicModule/BrnEffectObject.h"        // committed BrnEffectObject dual base (BY NAME)
 #include "GameShared/GameClasses/Sound/Logic/CgsVoice.h"                // CgsSound::Logic::Voice member (BY NAME)
 #include "GameShared/GameClasses/Sound/Logic/CgsVoiceWrapper.h"         // CgsSound::Logic::VoiceWrapper member (BY NAME)
+#include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"             // PlayerVoice::SK_PLAYER_SLOT_NAME (DetachPartialFromVoice)
 #include "GameShared/GameClasses/Sound/Logic/CgsContent.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"
 #include "GameShared/GameClasses/Sound/CgsSoundUtils.h"
@@ -62,34 +63,36 @@ struct DualGinsuEffect : public BrnSound::Logic::BrnEffectObject
         };
     };
 
-    // The per-update output accumulator: one f32 per output axis.
+    // The per-update output accumulator: one f32 per output axis (DWARF h:120: EOutput :123, mafData :160 private).
     struct LoopOutputs
     {
-        // The Y-axis (output) selector; also the index into mafOutputs.
-        enum EAxis
+        // The Y-axis (output) selector; also the index into mafData.
+        enum EOutput
         {
             E_UNKNOWN = 0,
-            E_GAIN    = 1, // mafOutputs[+4]
-            E_PITCH   = 2, // mafOutputs[+8]
-            E_COUNT   = 3,
+            E_GAIN    = 1, // mafData[+4]
+            E_PITCH   = 2, // mafData[+8]
+            E_MAX_OUTPUTS = 3,
         };
 
         // DWARF h:121. ARTIST's DualGinsuEffect constructor stores 1.0f to all thirty words of the ten
         // outputs (0x826C8A34..0x826C8AB0), i.e. each element's constructor sets its three outputs to unity.
         LoopOutputs()
         {
-            mafOutputs[E_UNKNOWN] = 1.0f;
-            mafOutputs[E_GAIN]    = 1.0f;
-            mafOutputs[E_PITCH]   = 1.0f;
+            mafData[E_UNKNOWN] = 1.0f;
+            mafData[E_GAIN]    = 1.0f;
+            mafData[E_PITCH]   = 1.0f;
         }
 
-        f32 mafOutputs[E_COUNT]; // stfs at +0/+4/+8
+        // DWARF h:140. UpdateLoopModelParams reads the gain at +4 and the pitch at +8 of the output block
+        // (0x826F2258 / 0x826F2264, `lfs f1,0(r27)` with r27 = &mafData[1]).
+        f32 GetOutput(EOutput leOutput) const { return mafData[leOutput]; }
 
         // @ 0x826B3DD8 -- reset outputs to 1.0, validate the Partial's three graphs,
         // then evaluate the gain graphs + the pitch graph. Returns 1 if the first gain
         // graph produced a non-zero gain.
         // DWARF BrnDualGinsuEffect.cpp:1030 `Update(float32_t lfRpm, float32_t lfAccelerator, const Partial& lPartial)`.
-        s32  Update( f32 lfRpm, f32 lfAccelerator,
+        bool Update( f32 lfRpm, f32 lfAccelerator,
                      const BrnSound::Vehicles::Engines::Partial& lPartial );
         // @ 0x82699F90 -- evaluate one gain Graph and multiply the GAIN output in place.
         bool UpdateGainGraph( f32 afInput,
@@ -97,6 +100,9 @@ struct DualGinsuEffect : public BrnSound::Logic::BrnEffectObject
         // (external TU) -- evaluate the pitch graph and drive the PITCH output.
         void UpdatePitchGraph( f32 afInput,
                                const BrnSound::Vehicles::Engines::Graph& lGraph );   // DWARF h:157
+
+    private:
+        f32 mafData[E_MAX_OUTPUTS]; // stfs at +0/+4/+8
     };
 
     // DWARF BrnDualGinsuEffect.h:52. The prepare sub-state.
@@ -130,7 +136,15 @@ struct DualGinsuEffect : public BrnSound::Logic::BrnEffectObject
     void AttachPartialToVoice( s32 liPartial, s32 liVoice );
     // @ 0x826E0F78 -- evict the quietest loop voice under a gain threshold; returns its slot.
     s32  GetFreeLoopModelVoice( f32 afThreshold );
-    void DetachPartialFromVoice(s32 aiVoice);
+    // DWARF h:439, defined in the header: ARTIST holds no symbol for it and UpdateLoopModelParams (its only caller) expands the
+    // body at 0x826F2328: Stop, Detach by the slot name, then both map entries back to -1, with no range test of ours.
+    void DetachPartialFromVoice(s32 aiVoice)
+    {
+        mLoopModelVoice[aiVoice].Stop();
+        mLoopModelVoice[aiVoice].Detach(static_cast<s32>(CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue()));
+        maiPartialToVoice[maiVoiceToPartial[aiVoice]] = -1;
+        maiVoiceToPartial[aiVoice] = -1;
+    }
     void UpdateLoopModelParams();
     void UpdateAccelGinsu();
     void UpdateDecelGinsu();

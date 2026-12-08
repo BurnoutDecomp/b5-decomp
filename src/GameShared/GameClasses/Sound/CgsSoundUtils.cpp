@@ -176,15 +176,17 @@ f32 Curve::GetOutput(f32 lfFraction, ECurveType leCurve)
 void InterpolateLine::Initialize(f32 lfStart, f32 lfFinish, f32 lfLength,
                                  Curve::ECurveType leCurve)
 {
-    mfElapsedTime = 0.0f;
+    // Statement order as the PS3 line table runs it (CgsSoundUtils.cpp:469 length, :473 floor, :476 finish, :477 start,
+    // :478 curve, :479 complete, :480 current, :481 elapsed).
     mfLength = lfLength * 0.001f;
     if (mfLength <= 0.0f)
         mfLength = 0.01f;
-    mfStart = lfStart;
     mfFinish = lfFinish;
+    mfStart = lfStart;
     meCurveTypes = leCurve;
-    mfCurrentValue = lfStart;
     mbComplete = false;
+    mfCurrentValue = lfStart;
+    mfElapsedTime = 0.0f;
 }
 
 // InterpolateLine::Reset (DWARF CgsSoundUtils.cpp:501); inlined in BrnSoundUnity like Initialize.
