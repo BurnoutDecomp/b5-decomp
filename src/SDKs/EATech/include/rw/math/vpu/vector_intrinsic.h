@@ -41,6 +41,13 @@ namespace vpu
         // at 0x8327F140 (.bss, filled by the rwmath dynamic initialiser 0x82C74120) and every
         // VecFloatRefIndex store indexes it (InterpedParam3::Construct 0x8259CD30).
         extern const VectorIntrinsic gSwizzleStoreConstants[16];
+
+        // DecFIGS vector_intrinsic.h:22 / :23 (extern const VectorIntrinsic, .bss on the console): the vperm
+        // controls that gather each lane's most significant byte into the low word, read by CompAnyTrue /
+        // CompAllTrue. ARTIST holds them at 0x8327F0E0 (V3, splat 0x00040808, written by the dynamic
+        // initialiser 0x82C740F0) and 0x8327F110 (V4, splat 0x0004080C, written by 0x82C740C0).
+        extern const VectorIntrinsic gGatherMostSignificantBytesV3;
+        extern const VectorIntrinsic gGatherMostSignificantBytesV4;
     }
 }
 }

@@ -26,6 +26,22 @@ namespace rw { namespace math { namespace vpu { namespace detail {
         }
     }
 
+    namespace
+    {
+        // One word replicated into the four lanes: the splat both gather controls store (a stack vector
+        // loaded and stored: lis / ori / four stw / lvx128 / stvx128 in ARTIST 0x82C740C0 and 0x82C740F0).
+        VectorIntrinsic CreateGatherMask(unsigned word)
+        {
+            const VectorIntrinsicUnion mask = {{ word, word, word, word }};
+            return mask.vector;
+        }
+    }
+
+    // ARTIST's dynamic initialisers run V4 (0x82C740C0, table 0x8327F110) before V3 (0x82C740F0, table
+    // 0x8327F0E0), so the definitions sit in that order.
+    const VectorIntrinsic gGatherMostSignificantBytesV4 = CreateGatherMask(0x0004080Cu);
+    const VectorIntrinsic gGatherMostSignificantBytesV3 = CreateGatherMask(0x00040808u);
+
     // ARTIST 0x82C74120 fills the table at 0x8327F140 in destination-major
     // order. The runtime setters index it as 4 * destination + source.
     const VectorIntrinsic gSwizzleStoreConstants[16] = {
