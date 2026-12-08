@@ -108,6 +108,15 @@ Result aiffGetStatus(void* apState, Status* apStatus)
     return RESULT_OK;
 }
 
+// The audio MAP lists waveGetStatus as its own function (?waveGetStatus@Snd9@@YA?AW4Result@1@PAXPAW4Status@1@@Z).
+// ARTIST's wave driver table slot 0x82F88054 holds 0x82B734C0, aiffGetStatus's address: the linker folded the two
+// identical bodies (status word at +0xC in WAVESTATE as in AIFFSTATE). The fold is filed in msgs/sdk-r37-folds.json.
+Result waveGetStatus(void* apState, Status* apStatus)
+{
+    *apStatus = static_cast<WAVESTATE*>(apState)->status;
+    return RESULT_OK;
+}
+
 // ARTIST 0x82B7FC68. The pitch is scaled by 4096.0f (0x821478DC) into SNDpitchmult's 4.12 fixed point.
 Result mp3SetPitch(PlayerState* apPlayer, void* apState)
 {

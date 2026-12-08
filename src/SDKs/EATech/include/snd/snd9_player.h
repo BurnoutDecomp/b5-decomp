@@ -235,6 +235,7 @@ Result aiffSetVolume(PlayerState* apPlayer, void* apState);
 Result aiffSetLowPass(PlayerState* apPlayer, void* apState);
 Result aiffSetHighPass(PlayerState* apPlayer, void* apState);
 Result aiffGetStatus(void* apState, Status* apStatus);
+Result waveGetStatus(void* apState, Status* apStatus);
 
 Result mp3SetPitch(PlayerState* apPlayer, void* apState);
 Result mp3SetDry(PlayerState* apPlayer, void* apState);

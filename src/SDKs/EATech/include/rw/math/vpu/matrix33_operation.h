@@ -81,6 +81,14 @@ __forceinline Matrix33 Transpose(Matrix33::InParam m)
     return Matrix33(x, y, z);
 }
 
+// IsValid(Matrix33): DecFIGS detail/matrix33_operation_inline.h:32 (no locals; the _compile entry
+// BrnPhysicsUnity2.cpp:14828 lists it with none). The reference header's body tests the three rows through
+// IsValid(Vector3) and is always_inline in the SDK; ARTIST keeps no out-of-line copy.
+__forceinline bool IsValid(Matrix33::InParam a)
+{
+    return IsValid(a.xAxis) && IsValid(a.yAxis) && IsValid(a.zAxis);
+}
+
 // Subtract / SelfSubtract: DecFIGS detail/matrix33_operation_inline.h:145 / :159 (always_inline in the SDK; each row
 // goes through Subtract(Vector3, Vector3)).
 __forceinline Matrix33 Subtract(Matrix33::InParam a, Matrix33::InParam b)
