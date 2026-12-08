@@ -1559,29 +1559,13 @@ void GameStateModule::RequestPause(EPauseFlags lePauseModule,
 // --------------------------------------------------------------------------------------------
 bool GameStateModule::ShouldAllowTimedTutorialTips()
 {
-    if (!mLastActiveRaceCarInterface.IsPlayerCarActive())
-    {
-        return false;
-    }
-
+    // One expression, as ARTIST builds it: the result is held in a register and narrowed
+    // (0x82356DB0: `li r11,1` / `li r11,0` / `clrlwi r3,r11,24`), not an if-chain of exits.
     // (read 2 -- the un-homed always-zero byte -- see the banner FLAG.)
-
-    if (miSimPauseFlags != 0)
-    {
-        return false;
-    }
-
-    if ((static_cast<u64>(mCarSelectManager.GetJunkyardId()) & 0xFFFFFFFFull) != 0)
-    {
-        return false;
-    }
-
-    if (mModeManager.GetCurrentGameMode() != 0)
-    {
-        return false;
-    }
-
-    return true;
+    return mLastActiveRaceCarInterface.IsPlayerCarActive()
+        && miSimPauseFlags == 0
+        && (static_cast<u64>(mCarSelectManager.GetJunkyardId()) & 0xFFFFFFFFull) == 0
+        && mModeManager.GetCurrentGameMode() == 0;
 }
 
 // [tut-ticker] the declare-only ModeManager accessor, bodied (the X360 inlines the embedded
