@@ -212,56 +212,43 @@ void WorldModule::BridgeAIToEntityModules_PostPhysics(
 // driver events forwarded to physics, and only while the local player has an active race car.
 // ---------------------------------------------------------------------------------------------
 void WorldModule::BridgeAIModuleToPhysicsModule(
-        BrnPhysics::PhysicsModuleIO::InputBuffer* lpPhysicsModuleInputBuffer,
+        BrnPhysics::PhysicsModuleIO::InputBuffer* lpInput,
         const BrnAI::AIModuleIO::OutputBuffer* lpAIOutputBuffer)
 {
-    const char* const lpSourceFile = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeAIToPhysics.cpp";
-    if (!lpAIOutputBuffer)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpAIOutputBuffer != NULL", CGS_ASSERT_LOCATION(lpSourceFile, 40));
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_AT(lpAIOutputBuffer != 0, "lpAIOutputBuffer != NULL", CGS_ARTIST_FILE_WORLDBRIDGEAITOPHYSICS_CPP, 40);   // :40
 
-    const BrnPhysics::Vehicle::VehicleDriverInputInterface* const lpSourceDriver =
-        lpAIOutputBuffer->GetVehicleDriverInterface();                              // 0x8279CA00 (R)
-    BrnPhysics::Vehicle::VehicleDriverInputInterface* const lpDestDriver =
-        lpPhysicsModuleInputBuffer->GetVehicleDriverInterface();                    // 0x8279EDD0 (W)
+    // DWARF's locals (WorldBridgeAIToPhysics.cpp:44..:55): liId and liSize, lpEvent, the two driver queues, and lpControls
+    // inside the loop; the assert's own StrStream is lStrStream (:49). No initialiser: ARTIST stores nothing before
+    // GetFirstEvent fills lpEvent / liSize (0x827AAAC0).
+    s32 liId, liSize;
+    const CgsModule::Event* lpEvent;
+    const BrnPhysics::Vehicle::VehicleDriverInputInterface::UpdateDriverEventQueue* lpInQueue =
+        lpAIOutputBuffer->GetVehicleDriverInterface()->GetUpdateDriverQueue();       // 0x827AAAF0 (R, 0x8279CA00)
+    BrnPhysics::Vehicle::VehicleDriverInputInterface::UpdateDriverEventQueue* lpOutQueue =
+        lpInput->GetVehicleDriverInterface()->GetUpdateDriverQueue();                // 0x827AAAFC (W, 0x8279EDD0)
 
-    const BrnPhysics::Vehicle::VehicleDriverInputInterface::UpdateDriverEventQueue* const lpSourceQueue =
-        lpSourceDriver->GetUpdateDriverQueue();
+    // :49 -- the length streams into the assert buffer (ARTIST calls GetLength twice: the compare and the stream).
+    // 8 == BrnWorld::KI_MAX_ACTIVE_RACE_CARS.
+    CGS_ASSERT_STREAM_AT(lpInQueue->GetLength() <= 8,
+                         "AI Driver Queue is too long. " << lpInQueue->GetLength() << " entries!\n",
+                         CGS_ARTIST_FILE_WORLDBRIDGEAITOPHYSICS_CPP, 49);
 
-    // :49 -- the console streams the length into the assert buffer (it calls GetLength twice:
-    // once for the compare, once for the stream). 8 == BrnWorld::KI_MAX_ACTIVE_RACE_CARS.
-    if (lpSourceQueue->GetLength() > 8)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer,
-                                  CgsDev::Assert::giMessageBufferSize);
-        lStream.Reset();
-        lStream << "AI Driver Queue is too long. " << lpSourceQueue->GetLength() << " entries!\n";
-        CgsDev::Assert::FireAssert(lStream.GetBuffer(), CGS_ASSERT_LOCATION(lpSourceFile, 49));
-        CgsDev::Assert::EndAssert();
-    }
-
-    const CgsModule::Event* lpEvent = 0;
-    s32 liSize = 0;
-    for (s32 liType = lpSourceQueue->GetFirstEvent(&lpEvent, &liSize);
-         liType >= 0;
-         liType = lpSourceQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+    for (liId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
+         liId >= 0;
+         liId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
     {
         // 0x827AABE8 `cmpwi r30, 1` -- NON-gating tripwire: the console fires and still processes.
-        CGS_ASSERT_AT(liType == BrnPhysics::Vehicle::E_DRIVER_TYPE_AI,
+        CGS_ASSERT_AT(liId == BrnPhysics::Vehicle::E_DRIVER_TYPE_AI,
                    "What the hell is the AI doing generating non-AI controls??", CGS_ARTIST_FILE_WORLDBRIDGEAITOPHYSICS_CPP, 57);                 // :57
 
         if (meLocalPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)   // 0x827AAC08..0x827AAC14
         {
-            const BrnPhysics::Vehicle::BrnPlayerDriverControls* const lpControls =
+            const BrnPhysics::Vehicle::BrnPlayerDriverControls* lpControls =
                 static_cast<const BrnPhysics::Vehicle::BrnPlayerDriverControls*>(lpEvent);       // 0x827AAC18 lwz r11, 0(r31)
 
             if (maeCarControls[lpControls->miVehicleID] == BrnWorld::E_CAR_CONTROL_AI_MODULE)   // 0x827AAC1C..0x827AAC2C
             {
-                lpDestDriver->GetUpdateDriverQueue()->AddEvent(lpEvent, liType, liSize);         // 0x827AAC40
+                lpOutQueue->AddEvent(lpEvent, liId, liSize);                                     // 0x827AAC40
             }
         }
     }

@@ -136,44 +136,27 @@ void WorldModule::BridgeEntityModulesToOutput_PrePhysics(
 // a constructed event so the GUI never retains its pre-Construct array sentinel.
 // ----------------------------------------------------------------------------
 void WorldModule::BridgePropToOutput_PreScene(
-    BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
-    const BrnWorld::PropEntityIO::OutputBuffer_PreScene* lpPropOutput_PreScene)
+    BrnWorldIO::UpdateOutputBuffer* lpWorldOutput,
+    const BrnWorld::PropEntityIO::OutputBuffer_PreScene* lpPropOutputBuffer_PreScene)
 {
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpWorldOutput != NULL", CGS_ARTIST_FILE, 268);                            // :268
-    CGS_ASSERT_AT(lpPropOutput_PreScene != 0, "lpPropOutputBuffer_PreScene != NULL", CGS_ARTIST_FILE, 269);       // :269
+    CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput != NULL", CGS_ARTIST_FILE, 268);                            // :268
+    CGS_ASSERT_AT(lpPropOutputBuffer_PreScene != 0, "lpPropOutputBuffer_PreScene != NULL", CGS_ARTIST_FILE, 269);       // :269
 
-    // Append the actual prop resource request queue, as in ARTIST 0x827AF258.
-    const BrnWorld::PropEntityIO::OutputBuffer_PreScene::ResourceRequestInterfaceStorage* lpSourceInterface = lpPropOutput_PreScene->GetResourceRequestInterface();
-
-    lpOutputBuffer->GetResourceRequestResourceInterface()->mRequestQueue.Append<1024, 16>(
-        lpSourceInterface->mRequestQueue);
+    // DWARF's one local is lGuiInfo (:273); the prop module's resource requests append straight from its getter (the
+    // call list names UpdateOutputBuffer's getter first, then the prop buffer's).
+    lpWorldOutput->GetResourceRequestResourceInterface()->mRequestQueue.Append<1024, 16>(
+        lpPropOutputBuffer_PreScene->GetResourceRequestInterface()->mRequestQueue);
 
     // ARTIST827AF2D8..308: publish a constructed array even when no sign is visible.
-    BrnGui::GuiOverheadSignInfoEvent lSigns;
-    lSigns.mVisibleOverheadSignArray.Construct();
-    lSigns.mVisibleOverheadSignArray.AppendArray(*lpPropOutput_PreScene->GetVisibleOverheadSignArray());
-    lpOutputBuffer->GetGuiEventQueue()->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&lSigns),
-        lSigns.GetEventType(), static_cast<s32>(sizeof(lSigns)));
-
-    // DIAGNOSTIC (prop-spawn wave 2026-08-12) -- NOT in the X360 binary, and NOT gated on
-    // gxMessageFilterFlags, so a boot log always answers "did a prop resource request ever
-    // leave the prop module?". Boot-log grep: "PROPS-BOOT prop->output requests".
-    {
-        static bool sbLoggedFirstRequests = false;
-        if ( !sbLoggedFirstRequests && CgsDev::Log::gpDebugPrint != 0 )
-        {
-            const s32 liQueued = reinterpret_cast<const CgsModule::VariableEventQueue<1024, 16>&>(
-                                     *lpSourceInterface ).GetLength();
-            if ( liQueued != 0 )
-            {
-                sbLoggedFirstRequests = true;
-                *CgsDev::Log::gpDebugPrint
-                    << "PROPS-BOOT prop->output requests first transfer: events "
-                    << liQueued << "\n";
-            }
-        }
-    }
+    BrnGui::GuiOverheadSignInfoEvent lGuiInfo;
+    lGuiInfo.mVisibleOverheadSignArray.Construct();
+    lGuiInfo.mVisibleOverheadSignArray.AppendArray(*lpPropOutputBuffer_PreScene->GetVisibleOverheadSignArray());
+    lpWorldOutput->GetGuiEventQueue()->AddEvent(
+        // ARTIST 0x827AF2F4..0x827AF308 (`addi r4,r1,0x50 ; li r5,210 ; li r6,0x410`) hands the queue the address of the
+        // local event record: the queue stores a record as bytes, so the event reaches AddEvent as a CgsModule::Event
+        // pointer (DWARF: BrnWorldIO::UpdateOutputBuffer::GetGuiEventQueue, a VariableEventQueue<32768,16>).
+        reinterpret_cast<const CgsModule::Event*>(&lGuiInfo),
+        lGuiInfo.GetEventType(), static_cast<s32>(sizeof(lGuiInfo)));
 }
 
 // ----------------------------------------------------------------------------
