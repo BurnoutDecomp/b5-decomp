@@ -3,6 +3,10 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                                     // Vector3
 #include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT
+#ifndef CGS_ARTIST_CGSSCENEMANAGERMODULEIO_H_FILE   // ARTIST's spelling of the header the results queue lives in (string 0x820F2878)
+#define CGS_ARTIST_CGSSCENEMANAGERMODULEIO_H_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModuleIO.h"
+#endif
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                // CgsModule::VariableEventQueue<BUFSIZE,ALIGN> + AddEvent<EventT>
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerModuleIO.h"        // OutEventLineTestNearestResult (layout-pinned)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_LineTestFineResult.hpp" // OutEventLineTestFineResult + LineTestIntersection (type-1 records)
@@ -216,7 +220,8 @@ namespace SceneManagerIO
 
         if (lbHasIntersection)
         {
-            CGS_ASSERT(lpIntersection != 0, "Expected intersection result\n");
+            CGS_ASSERT_STREAM_AT(lpIntersection != 0, "Expected intersection result",
+                                 CGS_ARTIST_CGSSCENEMANAGERMODULEIO_H_FILE, 887);
 
             // The PS3 line table (CgsSceneManagerModuleIO.h:888 / :889 / :890 / :891 / :892): position, normal, line parameter, tags.
             lEvent.mPosition       = lpIntersection->mPosition;                              // rec+0x00 <- src+0x40
