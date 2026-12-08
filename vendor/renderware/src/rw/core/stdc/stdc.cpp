@@ -55,20 +55,21 @@ s32 ConvertAToI(const char* lpcString)
 void MemFill32(void* lpDst, u32 luValue, u32 luSize)
 {
     u8* lpByte = static_cast<u8*>(lpDst);
-    u32 luVal = luValue;
-
     // Head: byte-fill until the cursor is 4-byte aligned.
     while ((reinterpret_cast<usize>(lpByte) & 3) != 0 && luSize != 0)
     {
         --luSize;
-        *lpByte++ = static_cast<u8>(luVal >> 24);
-        luVal = (luVal << 8) | (luVal >> 24);
+        // ARTIST 0x82BC70BC-0x82BC70CC rotates with an addition of the two disjoint parts.
+        const u32 luHighByte = luValue >> 24;
+        luValue = (luValue << 8) + luHighByte;
+        *lpByte++ = static_cast<u8>(luHighByte);
     }
 
     // One extra 4-byte store to reach 8-byte alignment, if there is room.
     if (luSize >= 4 && (reinterpret_cast<usize>(lpByte) & 4) != 0)
     {
-        *reinterpret_cast<u32*>(lpByte) = luVal;
+        // ARTIST 0x82BC70EC stores a word after the head's four-byte alignment check.
+        *reinterpret_cast<u32*>(lpByte) = luValue;
         luSize -= 4;
         lpByte += 4;
     }
@@ -77,7 +78,8 @@ void MemFill32(void* lpDst, u32 luValue, u32 luSize)
     // both halves of each doubleword).
     if (luSize >= 0x40)
     {
-        u64 luQword = (static_cast<u64>(luVal) << 32) | luVal;
+        // ARTIST 0x82BC7100-0x82BC710C widens the pattern with a doubleword multiply.
+        const u64 luQword = static_cast<u64>(luValue) * 0x100000001ull;
         do
         {
             luSize -= 64;
@@ -99,28 +101,30 @@ void MemFill32(void* lpDst, u32 luValue, u32 luSize)
     while (luSize >= 0x10)
     {
         u32* lpWord = reinterpret_cast<u32*>(lpByte);
-        lpWord[0] = luVal;
+        lpWord[0] = luValue;
         luSize -= 16;
-        lpWord[1] = luVal;
-        lpWord[2] = luVal;
-        lpWord[3] = luVal;
+        lpWord[1] = luValue;
+        lpWord[2] = luValue;
+        lpWord[3] = luValue;
         lpByte += 16;
     }
 
     // 4-byte block.
     while (luSize >= 4)
     {
-        *reinterpret_cast<u32*>(lpByte) = luVal;
+        // ARTIST 0x82BC7168 stores a word at the still-aligned cursor.
+        *reinterpret_cast<u32*>(lpByte) = luValue;
         luSize -= 4;
         lpByte += 4;
     }
 
-    // Byte tail (same MSB-of-rotating-word emit as the head).
+    // At most three bytes remain. ARTIST 0x82BC7184-0x82BC7198 shifts out
+    // each byte without rotating it back into the low end.
     for (; luSize != 0; ++lpByte)
     {
         --luSize;
-        *lpByte = static_cast<u8>(luVal >> 24);
-        luVal = (luVal << 8) | (luVal >> 24);
+        *lpByte = static_cast<u8>(luValue >> 24);
+        luValue <<= 8;
     }
 }
 
