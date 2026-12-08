@@ -29,8 +29,50 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"  // BrnPhysics::Vehicle::RaceCarState (wheels + transform)
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnVehicleLocatorData.h"  // VehicleLocatorData / Output / ETagPointType
 #include "GameShared/GameClasses/Core/CgsAssert.h"            // CGS_ASSERT
+#include "rw/math/fpu/scalar_operation.h"                     // rw::math::fpu::Max (OnChangeState's lfBlend, DWARF :346)
 
 #include "GameSource/Effects/Particles/Native/BrnParticleMath.h"
+
+// File-scope variables of DWARF BoostStateMachine.cpp. DWARF prints them in the global namespace (its `namespace ::`
+// block) and without `extern`: internal linkage, which `static` spells here. The pointers are plain non-const
+// `const char *` slots, as DWARF declares them, so ARTIST reads each from .data: EXHAUST_EFFECT (:27) at 0x82CDAE48,
+// BOOST_EFFECTS (:29) in the three words that follow (0x82CDAE4C), both addressed from one anchor in OnChangeState
+// (`lwz r5,-0x51b8(r11)` @0x8229E538; `addi r11,r11,-0x51b8 ; addi r11,r11,4` @0x8229E508 / 0x8229E510). In an anonymous
+// namespace inside BrnEffects the XDK anchors each variable on its own symbol (92.4 instead of exact).
+//
+// EXHAUST_EFFECT is the exhaust-smoke LION effect started while in ExhaustSmokeOn.
+static const char* EXHAUST_EFFECT =
+    "gamedb://burnout5/Burnout/Effects/ExhaustSmoke.lef.BurnoutFXLionEffectFile?ID=323059";
+
+// BOOST_EFFECTS[3], indexed by CarState::meBoostType (BrnWorld::EBoostType: 0=Danger, 1=Aggression, 2=Stunt).
+// The count is the number of boost TYPES (3), distinct from KU_MAX_BOOST_EFFECTS (the 4 effect SLOTS).
+//
+// The three strings that stood here were invented placeholders ("BoostDanger" / "BoostAggression" / "BoostStunt").
+// The pointer array is at 0x82CDAE4C (OnChangeState 0x8229E3D8 indexes it by meBoostType); its three words and the
+// strings they point at, read with tools/re/x360rd.py:
+//     0x82CDAE4C -> 0x8200D818  "...BoostYellow.lef...?ID=560104"
+//     0x82CDAE50 -> 0x8200D7C0  "...BoostRed.lef...?ID=559640"
+//     0x82CDAE54 -> 0x8200D768  "...BoostGreen.lef...?ID=560102"
+// (the three words after them, 0x82CDAE58 / 5C / 60, are the Cam_* effects of a neighbouring table, so the array is
+// exactly 3 long).
+//
+// The name is the lookup key, so a wrong name is a silent total failure. StartEffects hashes the string with
+// ParticleDescription::HashString (FNV-1a, case-folded) and ParticleModule::StartLionEffect 0x82289F50 matches that
+// hash against the ParticleDescriptionCollection; a miss takes the console's "Couldn't locate lion effect
+// description" exit and returns KU_HANDLE_INVALID. Measured both ways against the shipped X360 PARTICLES.BUNDLE:
+//     BoostYellow  0x82B1D830  present
+//     BoostRed     0xD07A9AFA  present
+//     BoostGreen   0x658A7FD9  present
+//     "BoostDanger" 0x7DAC27A0 ABSENT FROM BOTH BUNDLES
+static const char* BOOST_EFFECTS[3] =
+{
+    // EBoostType 0 == E_BOOST_TYPE_DANGER      (rodata 0x8200D818)
+    "gamedb://burnout5/Burnout/Effects/BoostYellow.lef.BurnoutFXLionEffectFile?ID=560104",
+    // EBoostType 1 == E_BOOST_TYPE_AGGRESSION  (rodata 0x8200D7C0)
+    "gamedb://burnout5/Burnout/Effects/BoostRed.lef.BurnoutFXLionEffectFile?ID=559640",
+    // EBoostType 2 == E_BOOST_TYPE_STUNT       (rodata 0x8200D768)
+    "gamedb://burnout5/Burnout/Effects/BoostGreen.lef.BurnoutFXLionEffectFile?ID=560102",
+};
 
 namespace BrnEffects
 {
@@ -54,55 +96,9 @@ namespace
     // surface speeds) in the ExhaustSmokeOn state (rodata flt_820119C8).
     const f32 KF_EXHAUST_SMOKE_SPEED_SCALE = 0.074564546f;
 
-    // EXHAUST_EFFECT (DWARF BoostStateMachine.cpp:27, rodata off_82CDAE48). The
-    // exhaust-smoke LION effect started while in ExhaustSmokeOn.
-    const char* const KAC_EXHAUST_EFFECT =
-        "gamedb://burnout5/Burnout/Effects/ExhaustSmoke.lef.BurnoutFXLionEffectFile?ID=323059";
-
-    // BOOST_EFFECTS[3] (DWARF BoostStateMachine.cpp:29, rodata off_82CDAE4C), indexed
-    // by CarState::meBoostType (BrnWorld::EBoostType: 0=Danger, 1=Aggression, 2=Stunt).
-    // The count is the number of boost TYPES (3), distinct from KU_MAX_BOOST_EFFECTS
-    // (the 4 effect SLOTS).
-    //
-    // ⭐ CORRECTED 2026-09-03 (boost-exhaust wave). The three strings that stood here
-    // ("BoostDanger" / "BoostAggression" / "BoostStunt") were INVENTED placeholders whose
-    // own banner said the suffixes "could not be recovered from the binary". They CAN be
-    // read out of the image, and they are none of those three names. The pointer array is
-    // at rodata 0x82CDAE4C (OnChangeState @0x8229E3D8 indexes `off_82CDAE4C[meBoostType]`);
-    // its three words and the strings they point at, read with tools/re/x360rd.py:
-    //     0x82CDAE4C -> 0x8200D818  "...BoostYellow.lef...?ID=560104"
-    //     0x82CDAE50 -> 0x8200D7C0  "...BoostRed.lef...?ID=559640"
-    //     0x82CDAE54 -> 0x8200D768  "...BoostGreen.lef...?ID=560102"
-    // (0x82CDAE48 -> 0x8200D870 is the ExhaustSmoke string above, so the array base is
-    // right; the three that follow at 0x82CDAE58/5C/60 are the Cam_* effects of a
-    // neighbouring table, so the array is exactly 3 long.)
-    //
-    // ⭐⭐ THE NAME IS THE LOOKUP KEY, SO A WRONG NAME IS A SILENT TOTAL FAILURE.
-    // StartEffects hashes the string with ParticleDescription::HashString (FNV-1a,
-    // case-folded) and ParticleModule::StartLionEffect @0x82289F50 matches that hash
-    // against the ParticleDescriptionCollection; a miss takes the console's
-    // "Couldn't locate lion effect description ... Does the Particles Bundle need
-    // rebuilding ?" exit and returns KU_HANDLE_INVALID. MEASURED both ways against the
-    // shipped X360 PARTICLES.BUNDLE and our ported copy:
-    //     BoostYellow  0x82B1D830  present (X360 BE @2868, ported LE @2864)
-    //     BoostRed     0xD07A9AFA  present (X360 BE @4916, ported LE @4912)
-    //     BoostGreen   0x658A7FD9  present (X360 BE @2420, ported LE @2416)
-    //     "BoostDanger" 0x7DAC27A0 ABSENT FROM BOTH BUNDLES
-    // so the placeholders could never have started a boost effect on any build.
-    const u32 KU_NUM_BOOST_TYPES = 3;
-    const char* const KAC_BOOST_EFFECTS[KU_NUM_BOOST_TYPES] =
-    {
-        // EBoostType 0 == E_BOOST_TYPE_DANGER      (rodata 0x8200D818)
-        "gamedb://burnout5/Burnout/Effects/BoostYellow.lef.BurnoutFXLionEffectFile?ID=560104",
-        // EBoostType 1 == E_BOOST_TYPE_AGGRESSION  (rodata 0x8200D7C0)
-        "gamedb://burnout5/Burnout/Effects/BoostRed.lef.BurnoutFXLionEffectFile?ID=559640",
-        // EBoostType 2 == E_BOOST_TYPE_STUNT       (rodata 0x8200D768)
-        "gamedb://burnout5/Burnout/Effects/BoostGreen.lef.BurnoutFXLionEffectFile?ID=560102",
-    };
-
-    // The boost-recharge effect started on entry to ExhaustPopRestart (rodata,
-    // full string recovered from the binary).
-    const char* const KAC_BOOST_RECHARGE_EFFECT =
+    // DWARF BoostStateMachine.cpp:36 `const char *const KAC_EXHAUST_POP_EFFECT`: the effect started on entry to
+    // ExhaustPopRestart (.rdata 0x8200D710, loaded directly by ARTIST at 0x8229E554).
+    const char* const KAC_EXHAUST_POP_EFFECT =
         "gamedb://burnout5/Burnout/Effects/BoostRecharge.lef.BurnoutFXLionEffectFile?ID=321336";
 
     // The number of boost nozzle locators (E_TAGPOINT_FXBOOSTPOINT1..4).
@@ -302,6 +298,10 @@ void BoostStateMachine::OnChangeState(EffectsState leNewState,
                                       RaceCarParticleEffectHelper& lHelper,
                                       CarState& lCarState)
 {
+    // The case groups follow the original source order (ARTIST's jump table 0x8229E410 lands at 0x8229E42C AllOff,
+    // 0x8229E44C BoostStopping, 0x8229E470 Boosting, 0x8229E528 ExhaustSmokeOn, 0x8229E548 ExhaustPopRestart,
+    // 0x8229E594 ExhaustPop, default 0x8229E5A8; the PS3 line table puts them at BoostStateMachine.cpp:299, :306,
+    // :318, :331, :345, :354 and the default at :360).
     switch (leNewState)
     {
         case EffectsStateAllOff:                 // 0
@@ -309,34 +309,33 @@ void BoostStateMachine::OnChangeState(EffectsState leNewState,
             StopEffects(lHelper);
             break;
 
+        case EffectsStateBoostStopping:          // 4
+            mTime = 0.75f;                       // +0x08 (flt_82004018)
+            SetEnabled(lHelper, false);
+            break;
+
         case EffectsStateBoosting:               // 1
             CGS_ASSERT_AT(lCarState.meBoostType >= 0, "lCarState.meBoostType >= 0", CGS_ARTIST_UNITY_BOOSTSTATEMACHINE_CPP_FILE, 318);
-            CGS_ASSERT_AT(lCarState.meBoostType < 3, "Boost type out of range: ", CGS_ARTIST_UNITY_BOOSTSTATEMACHINE_CPP_FILE, 319);
-            StartEffects(lHelper, KAC_BOOST_EFFECTS[lCarState.meBoostType], lHelper.WorldIndex());
+            // DWARF lists the local `lStrStream` (BoostStateMachine.cpp:319): the assert is a streamed one, the value
+            // goes out through operator<<(s32) 0x821F0E50 (ARTIST 0x8229E4AC..0x8229E4E0).
+            CGS_ASSERT_STREAM_AT(lCarState.meBoostType < 3, "Boost type out of range: " << lCarState.meBoostType, CGS_ARTIST_UNITY_BOOSTSTATEMACHINE_CPP_FILE, 319);
+            StartEffects(lHelper, BOOST_EFFECTS[lCarState.meBoostType], lHelper.WorldIndex());
             break;
 
         case EffectsStateExhaustSmokeOn:         // 2
-            StartEffects(lHelper, KAC_EXHAUST_EFFECT, lHelper.WorldIndex());
+            StartEffects(lHelper, EXHAUST_EFFECT, lHelper.WorldIndex());
             break;
 
         case EffectsStateExhaustSmokeStopping:   // 3
             // No entry action.
             break;
 
-        case EffectsStateBoostStopping:          // 4
-            mTime = 0.75f;                       // +0x08 (flt_82004018)
-            SetEnabled(lHelper, false);
-            break;
-
         case EffectsStateExhaustPopRestart:      // 5
         {
-            StartEffects(lHelper, KAC_BOOST_RECHARGE_EFFECT, lHelper.WorldIndex());
-            // blend = max(0, 1 - rechargeBlend)  (fsel f1, -(1-x), 0.0, 1-x)
-            f32 lfBlend = 1.0f - lCarState.mfExhaustPopIntensity;   // CarState +0x48 (`*(a4 + 72)`)
-            if (lfBlend <= 0.0f)
-            {
-                lfBlend = 0.0f;
-            }
+            StartEffects(lHelper, KAC_EXHAUST_POP_EFFECT, lHelper.WorldIndex());
+            // DWARF BoostStateMachine.cpp:346 `const float32_t lfBlend`, call list rw::math::fpu::Max<float>: the
+            // fsel on the negated difference at 0x8229E578..0x8229E584 is Max(0.0f, 1.0f - intensity).
+            const f32 lfBlend = rw::math::fpu::Max(0.0f, 1.0f - lCarState.mfExhaustPopIntensity);   // CarState +0x48 (`*(a4 + 72)`)
             SetBlendValue(lHelper, lfBlend);
             break;
         }

@@ -50,6 +50,26 @@
 #include <cmath>
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Jump/JumpStateMachine.cpp"
 
+// The three LION effect paths, read out of the ARTIST image at the pointer table 0x82CDAE58 / 0x82CDAE5C /
+// 0x82CDAE60 (.data, consecutive words in this order).
+//
+//   VAPOUR         -- 0x82CDAE58, started on entry to Jumping.
+//   LANDING_DUST   -- 0x82CDAE5C, the junkyard-VFX landing burst.
+//   LANDING_DUST_L -- 0x82CDAE60, the ordinary in-world landing burst.
+// The selector between the last two is ParticleModule::mbIsInJunkyard.
+// DWARF JumpStateMachine.cpp:21 / :22 / :23 print them in the global namespace (the `namespace ::` block) as
+// EFFECT_JUMP_VAPOUR / EFFECT_LANDING_IN_JUNKYARD / EFFECT_JUMP_WHEEL_LANDING, `const char *` (the pointer is not const),
+// with no `extern`: internal linkage, spelled `static` here. ARTIST reloads each from its .data slot at every use
+// (OnChangeState 0x822995CC `lwz r30,-0x51a8(r10)`) and reaches two of them from one anchor in OnDetermineNextState
+// (`addi r16,r11,-0x51a0` then `lwz r29,-4(r16)` / `lwz r29,0(r16)`, 0x8229BB98..0x8229BBD0). In an anonymous
+// namespace inside BrnEffects the XDK anchors each pointer on its own symbol.
+static const char* EFFECT_JUMP_VAPOUR =
+    "gamedb://burnout5/Burnout/Effects/Cam_VaportrailF.lef.BurnoutFXLionEffectFile?ID=376725";
+static const char* EFFECT_LANDING_IN_JUNKYARD =
+    "gamedb://burnout5/Burnout/Effects/Cam_DustImpact.lef.BurnoutFXLionEffectFile?ID=382185";
+static const char* EFFECT_JUMP_WHEEL_LANDING =
+    "gamedb://burnout5/Burnout/Effects/Cam_DustImpactL.lef.BurnoutFXLionEffectFile?ID=614063";
+
 namespace BrnEffects
 {
 
@@ -105,23 +125,6 @@ namespace
     // The colour argument (a 1.0 splat). Ignored by SpawnDebris for every type but
     // eDebrisArray_Coloured, and this burst is Dark.
     const Vector4 KV_DEBRIS_WHITE(1.0f, 1.0f, 1.0f, 1.0f);
-
-    // The three LION effect paths, read out of the ARTIST image at the pointer table
-    // off_82CDAE58 / off_82CDAE5C / off_82CDAE60.
-    //
-    //   VAPOUR         -- off_82CDAE58, started on entry to Jumping.
-    //   LANDING_DUST   -- off_82CDAE5C, the junkyard-VFX landing burst.
-    //   LANDING_DUST_L -- off_82CDAE60, the ordinary in-world landing burst.
-    // The selector between the last two is ParticleModule::mbIsInJunkyard.
-    // DWARF JumpStateMachine.cpp:21 / :22 / :23 name them EFFECT_JUMP_VAPOUR / EFFECT_LANDING_IN_JUNKYARD /
-    // EFFECT_JUMP_WHEEL_LANDING and declare them `const char *` (the pointer is not const, no `extern`): ARTIST
-    // reloads each one from its .data slot at every use (OnChangeState 0x822995CC `lwz r30,-0x51a8(r10)`).
-    const char* EFFECT_JUMP_VAPOUR =
-        "gamedb://burnout5/Burnout/Effects/Cam_VaportrailF.lef.BurnoutFXLionEffectFile?ID=376725";
-    const char* EFFECT_LANDING_IN_JUNKYARD =
-        "gamedb://burnout5/Burnout/Effects/Cam_DustImpact.lef.BurnoutFXLionEffectFile?ID=382185";
-    const char* EFFECT_JUMP_WHEEL_LANDING =
-        "gamedb://burnout5/Burnout/Effects/Cam_DustImpactL.lef.BurnoutFXLionEffectFile?ID=614063";
 
     __vector4 ReciprocalSqrt2(__vector4 squared)
     {
@@ -386,155 +389,137 @@ void JumpStateMachine::FireWheelDebris(CarState& lCarState,
 //   `leNextState != mState` test then does nothing).
 // =============================================================================
 EffectsState JumpStateMachine::OnDetermineNextState(CarState& lCarState,
-                                                    bool lbStateTimerExpired,
-                                                    EffectsState leCurrentState,
-                                                    RaceCarParticleEffectHelper& lHelper)
+                                                    bool lTimeSignal,
+                                                    EffectsState lCurrentState,
+                                                    RaceCarParticleEffectHelper& lEffectHelper)
 {
     // 0x8229BA18 / 0x8229BA24 -- the two unconditional kills, before the switch.
     // A crashing car (CarState +0x4D) or a hidden car (RaceCarState +0x452) drops the
     // whole machine straight to AllOff, whose entry action stops every jump effect.
-    if (lCarState.mbCrashing || lHelper.RaceCarState()->mbIsHidden)
+    EffectsState lNextState = lCurrentState;   // DWARF :49, ahead of the test at :52 (ARTIST 0x8229BA08 `stw r6,0x50(r1)`)
+
+    if (lCarState.mbCrashing || lEffectHelper.RaceCarState()->mbIsHidden)
     {
         return EffectsStateAllOff;
     }
 
-    EffectsState leNextState = leCurrentState;
-
-    switch (leCurrentState)
+    switch (lCurrentState)
     {
         case EffectsStateAllOff:                 // 0
             // Arm on the physics jump flag; clear the per-wheel landing latches first.
             if (lCarState.mbJumping)             // CarState +0x4E
             {
-                for (u32 luWheel = 0; luWheel < ActiveRaceCarData::KU_NUM_WHEELS; ++luWheel)
-                {
-                    mbWheelsOnGround[luWheel] = false;   // this +0x10..+0x13
-                }
-                leNextState = EffectsStateJumping;
+                mbWheelsOnGround[0] = false;   // this +0x10 (PS3 line table :67 .. :70, one statement per wheel)
+                mbWheelsOnGround[1] = false;
+                mbWheelsOnGround[2] = false;
+                mbWheelsOnGround[3] = false;
+                lNextState = EffectsStateJumping;
             }
             break;
 
         case EffectsStateJumping:                // 7
             // A pure entry state: the vapour effect is started by OnChangeState, and the
             // machine falls through to the "moving down" state on the very next tick.
-            leNextState = EffectsStateJumpingMovingDown;
+            lNextState = EffectsStateJumpingMovingDown;
             break;
 
         case EffectsStateJumpingMovingDown:      // 9
             // Accumulate airborne time and drive the vapour trail's state blend from it.
             mFadeTime += lCarState.GetDt();      // this +0x0C += CarState +0x10 (mDt)
-            SetVapourBlend(mFadeTime, lHelper);
+            SetVapourBlend(mFadeTime, lEffectHelper);
             if (!lCarState.mbJumping)
             {
-                leNextState = EffectsStateLanded;
+                lNextState = EffectsStateLanded;
             }
             break;
 
         case EffectsStateLanded:                 // 10
         {
-            ActiveRaceCarData* const lpActiveRaceCar = lHelper.ActiveRaceCar();
+            // DWARF JumpStateMachine.cpp:94 / :99 / :102 (locals in this order).
+            bool lbAtLeastOneWheelLanded = false;
 
-            // The vapour trail ends the moment the car is back on the deck.
-            lHelper.StopEffect(lpActiveRaceCar->mJumpEffectHandle);
-
-            const BrnPhysics::Vehicle::RaceCarState* const lpCar = lCarState.mpCarState;
-
-            // Landing speed gate, kept in the squared domain exactly as the console
-            // (vmsum3fp128 self-dot of mLinearVelocity vs 196.0).
-            const Vector3& lvVel = lpCar->mLinearVelocity;
-            const f32 lfSpeedSq = __vmsum3fp(lvVel.mV, lvVel.mV).x;
-            const bool lbFastLanding = (lfSpeedSq > KF_LANDING_MIN_SPEED_SQ);
+            // The vapour trail ends the moment the car is back on the deck (:96).
+            lEffectHelper.StopEffect(lEffectHelper.ActiveRaceCar()->mJumpEffectHandle);
 
             // ParticleModule +0x23136. In the junkyard the landing burst uses the full
             // dust effect and the car's own orientation; in the world it uses the lite
             // effect and a basis built from the wheel's contact.
-            const bool lbInJunkyard = lHelper.ParticleModule().mbIsInJunkyard;
+            bool lbIsInJunkyard = lEffectHelper.ParticleModule().mbIsInJunkyard;
 
-            bool lbStartedAnyWheel = false;
+            // Landing speed gate, kept in the squared domain exactly as the console
+            // (vmsum3fp128 self-dot of mLinearVelocity vs 196.0): DWARF's call list names
+            // rw::math::vpu::MagnitudeSquared (:102).
+            bool lbMovingFastEnough = (static_cast<f32>(MagnitudeSquared(lCarState.mpCarState->mLinearVelocity)) > KF_LANDING_MIN_SPEED_SQ);
 
-            if (lbFastLanding || lbInJunkyard)
+            if (lbMovingFastEnough || lbIsInJunkyard)
             {
-                for (u32 luWheel = 0; luWheel < ActiveRaceCarData::KU_NUM_WHEELS; ++luWheel)
+                for (int liWheel = 0; liWheel < static_cast<int>(ActiveRaceCarData::KU_NUM_WHEELS); ++liWheel)
                 {
-                    const BrnPhysics::Vehicle::WheelLite& lWheel = lpCar->maWheels[luWheel];
-                    if (!lWheel.mRoadContact.mbIsOnGround)   // wheel +0x28
+                    const BrnPhysics::Vehicle::WheelLite& lWheel = lCarState.mpCarState->maWheels[liWheel];
+                    if (lWheel.mRoadContact.mbIsOnGround)   // wheel +0x28
                     {
-                        continue;
-                    }
-
-                    const char* const lpcEffectName =
-                        lbInJunkyard ? EFFECT_LANDING_IN_JUNKYARD : EFFECT_JUMP_WHEEL_LANDING;
-
-                    u32& lruHandle = lpActiveRaceCar->maJumpLandingWheelEffectHandles[luWheel];
-                    const u32 luWorldIndex = lHelper.WorldIndex();
-
-                    lHelper.StopEffect(lruHandle);
-                    lruHandle = lHelper.ParticleModule().StartLionEffect(
-                                    BrnParticle::ParticleDescription::HashString(lpcEffectName),
-                                    lpcEffectName,
-                                    luWorldIndex);
-
-                    // The console resolves the freshly-stored handle through the EFFECTS
-                    // MODULE's own particle module (helper +0x08, member +0xA80), not
-                    // through the helper's module reference -- transcribed as written.
-                    BrnParticle::LionEffect* const lpEffect =
-                        lHelper.GetEffectsModule()->ParticleModule().GetLionEffect(lruHandle);
-
-                    if (lpEffect != 0)
-                    {
-                        if (lbInJunkyard)
+                        const char* lpcEffectToUse;
+                        if (lbIsInJunkyard)
                         {
-                            // Junkyard arm: the effect wears the car's orientation, planted
-                            // at the wheel's contact point.
-                            const Matrix44Affine& lCarTransform = lpCar->mTransform;
-                            lpEffect->mTransform.xAxis = lCarTransform.xAxis;
-                            lpEffect->mTransform.yAxis = lCarTransform.yAxis;
-                            lpEffect->mTransform.zAxis = lCarTransform.zAxis;
-                            lpEffect->mTransform.wAxis = lWheel.mRoadContact.mPosition;
+                            lpcEffectToUse = EFFECT_LANDING_IN_JUNKYARD;
                         }
                         else
                         {
-                            // World arm: build a contact basis out of the road normal and
-                            // the wheel velocity projected onto the contact plane, and hand
-                            // the effect that projected velocity as an override.
-                            const Vector3& lvNormal = lWheel.mRoadContact.mNormal;   // wheel +0x10
-                            const Vector3& lvWheelVel = lWheel.mVelocity;            // wheel +0x30
-
-                            // dot3 broadcast: the X360 subtracts in all four lanes, so the
-                            // unused w lane rides along exactly as it does on the console.
-                            const __vector4 alongNormal = __vmsum3fp(lvNormal.mV, lvWheelVel.mV);
-                            const Vector3 lvTangent(__vsubfp(lvWheelVel.mV, __vmulfp(lvNormal.mV, alongNormal)));
-                            lpEffect->mVelocity.X() = lvTangent.mV.x;
-                            lpEffect->mVelocity.Y() = lvTangent.mV.y;
-                            lpEffect->mVelocity.Z() = lvTangent.mV.z;
-                            lpEffect->muFlags |= (BrnParticle::LionEffect::EPPE_FLAG_OVERRIDE_VELOCITY
-                                                | BrnParticle::LionEffect::EPPE_FLAG_CHANGED);
-                            const Vector3 lvForward(__vmulfp(lvTangent.mV, ReciprocalSqrt2(__vmsum3fp(lvTangent.mV, lvTangent.mV))));
-                            const Vector3 lvRight = CrossNative(lvNormal, lvForward);
-
-                            lpEffect->mTransform.xAxis = lvRight;
-                            lpEffect->mTransform.yAxis = lvNormal;
-                            lpEffect->mTransform.zAxis = lvForward;
-                            lpEffect->mTransform.wAxis = lWheel.mRoadContact.mPosition;
+                            lpcEffectToUse = EFFECT_JUMP_WHEEL_LANDING;
                         }
 
-                        lpEffect->muFlags |= BrnParticle::LionEffect::EPPE_FLAG_CHANGED;
-                    }
+                        lEffectHelper.StartEffect(lpcEffectToUse, lEffectHelper.ActiveRaceCar()->maJumpLandingWheelEffectHandles[liWheel],
+                                            lEffectHelper.WorldIndex());
 
-                    mbWheelsOnGround[luWheel] = true;
-                    lbStartedAnyWheel = true;
+                        // The console resolves the freshly-stored handle through the EFFECTS
+                        // MODULE's own particle module (helper +0x08, member +0xA80), not
+                        // through the helper's module reference -- transcribed as written.
+                        BrnParticle::LionEffect* const lpLionEffect = lEffectHelper.GetEffectsModule()->ParticleModule().GetLionEffect(
+                            lEffectHelper.ActiveRaceCar()->maJumpLandingWheelEffectHandles[liWheel]);
+
+                        if (lpLionEffect != 0)
+                        {
+                            // DWARF :140 .. :160. The world arm (:143..:154) comes first in the source and the junkyard arm
+                            // (:160) after it: ARTIST falls through into the world arm's vector code (0x8229BC30 `bne` to
+                            // the junkyard code at 0x8229BCE4).
+                            if (!lbIsInJunkyard)
+                            {
+                                // The effect gets the wheel's velocity projected onto the contact plane as an
+                                // override, and a basis built from the road normal and that velocity.
+                                const Vector3 lWheelVelocity = lWheel.mVelocity;              // wheel +0x30
+                                const Vector3 lSurfaceNormal = lWheel.mRoadContact.mNormal;   // wheel +0x10
+                                const Vector3 lConstrainedVelocity = lWheelVelocity - lSurfaceNormal * Dot(lSurfaceNormal, lWheelVelocity);
+                                lpLionEffect->SetVelocity(lConstrainedVelocity);
+                                const Vector3 lYAxis = lSurfaceNormal;
+                                const Vector3 lZAxis = Normalize(lConstrainedVelocity);
+                                const Vector3 lXAxis = Cross(lYAxis, lZAxis);
+                                const Matrix44Affine lTransform(lXAxis, lYAxis, lZAxis, lWheel.mRoadContact.mPosition);
+                                lpLionEffect->SetTransform(lTransform);
+                            }
+                            else
+                            {
+                                // Junkyard arm: the effect wears the car's orientation, planted at the wheel's contact point.
+                                Matrix44Affine lTransform = lCarState.mpCarState->mTransform;
+                                lTransform.wAxis = lWheel.mRoadContact.mPosition;   // Matrix44Affine::SetW (not in our rwmath header)
+                                lpLionEffect->SetTransform(lTransform);
+                            }
+                        }
+
+                        mbWheelsOnGround[liWheel] = true;
+                        lbAtLeastOneWheelLanded = true;
+                    }
                 }
 
-                if (lbStartedAnyWheel)
+                if (lbAtLeastOneWheelLanded)
                 {
-                    FireWheelSparks(lCarState, lHelper);
+                    FireWheelSparks(lCarState, lEffectHelper);
                 }
             }
 
             // A long fall earns a debris burst, once, then the fall clock is reset.
             if (mFadeTime > KF_DEBRIS_FADE_TIME)
             {
-                FireWheelDebris(lCarState, lHelper);
+                FireWheelDebris(lCarState, lEffectHelper);
                 mFadeTime = 0.0f;
             }
 
@@ -543,9 +528,9 @@ EffectsState JumpStateMachine::OnDetermineNextState(CarState& lCarState,
             // ever be set (this is the junkyard-only path out of Landed).
             if ((mbWheelsOnGround[0] && mbWheelsOnGround[1]
                  && mbWheelsOnGround[2] && mbWheelsOnGround[3])
-                || !lbFastLanding)
+                || !lbMovingFastEnough)
             {
-                leNextState = EffectsStateFiringSparks;
+                lNextState = EffectsStateFiringSparks;
             }
             break;
         }
@@ -553,30 +538,31 @@ EffectsState JumpStateMachine::OnDetermineNextState(CarState& lCarState,
         case EffectsStateFiringSparks:           // 11
             // Keep spraying sparks for as long as the debug "Landing Sparks Time" timer
             // (seeded by OnChangeState) runs.
-            FireWheelSparks(lCarState, lHelper);
-            if (lbStateTimerExpired)
+            FireWheelSparks(lCarState, lEffectHelper);
+            if (lTimeSignal)
             {
-                leNextState = EffectsStateLandedWaiting;
+                lNextState = EffectsStateLandedWaiting;
             }
             break;
 
         case EffectsStateLandedWaiting:          // 12
             // A new jump inside the dwell re-arms the machine immediately (the console
-            // compares the CarState +0x4E byte against 1); otherwise the 3 s dwell ends
-            // the jump.
-            if (lCarState.mbJumping)
+            // compares the CarState +0x4E byte against 1, ARTIST 0x8229BE0C `cmplwi cr6,r11,1` and the PS3 body's
+            // `cmpwi cr7,r0,1` at 0x10D2F0, where the other two tests of the byte, :60 and :85, compare with 0);
+            // otherwise the 3 s dwell ends the jump.
+            if (lCarState.mbJumping == true)
             {
                 mTime = 0.0f;                    // base +0x08 (SetStateTimer, inlined)
-                leNextState = EffectsStateJumping;
+                lNextState = EffectsStateJumping;
             }
-            else if (lbStateTimerExpired)
+            else if (lTimeSignal)
             {
-                leNextState = EffectsStateJumpingFinishing;
+                lNextState = EffectsStateJumpingFinishing;
             }
             break;
 
         case EffectsStateJumpingFinishing:       // 13
-            leNextState = EffectsStateAllOff;
+            lNextState = EffectsStateAllOff;
             break;
 
         default:
@@ -584,7 +570,7 @@ EffectsState JumpStateMachine::OnDetermineNextState(CarState& lCarState,
             break;
     }
 
-    return leNextState;
+    return lNextState;
 }
 
 // =============================================================================

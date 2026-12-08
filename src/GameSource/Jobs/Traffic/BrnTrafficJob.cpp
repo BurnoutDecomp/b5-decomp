@@ -46,13 +46,15 @@ CGS_STATIC_ASSERT((sizeof(TrafficJob) == 0x500), "ARTIST traffic worker stride")
 CGS_STATIC_ASSERT((offsetof(TrafficJob, mUpdateVehiclesJob) == 0x80), "ARTIST update worker offset");
 CGS_STATIC_ASSERT((offsetof(TrafficJob, mau8Workspace) == 0x300), "ARTIST worker workspace offset");
 
-// ARTIST 0x829172E0.
+} // namespace BrnTraffic
+
+// ARTIST 0x829172E0. Global scope: the export name carries no namespace (see BrnTrafficJob.h).
 void TrafficJobEntry(EA::Jobs::Param, EA::Jobs::Param lJobData,
                      EA::Jobs::Param, EA::Jobs::Param)
 {
     const u64 luThreadId = static_cast<u64>(reinterpret_cast<uintptr_t>(EA::Thread::GetThreadId()));
     const u64 luWorkerIndex = (luThreadId - 0xF8000088ull) >> 2;
-    if (luWorkerIndex >= KU_MAX_TRAFFIC_JOB_WORKERS)
+    if (luWorkerIndex >= BrnTraffic::KU_MAX_TRAFFIC_JOB_WORKERS)
     {
         CgsDev::StrStream lMessage(CgsCore::gacDebugPrintStringBuffer, sizeof(CgsCore::gacDebugPrintStringBuffer));
         const u64 luReportedThreadId = static_cast<u64>(
@@ -65,9 +67,12 @@ void TrafficJobEntry(EA::Jobs::Param, EA::Jobs::Param lJobData,
         CgsDev::Assert::PrintStringed(lpcSource, 0, 57, lMessage.GetBuffer());
         CGS_JOB_ASSERT_BREAK();
     }
-    gaTrafficJobs[static_cast<u32>(luWorkerIndex)].Execute(
-        static_cast<JobParams*>(lJobData.mpValue));
+    BrnTraffic::gaTrafficJobs[static_cast<u32>(luWorkerIndex)].Execute(
+        static_cast<BrnTraffic::JobParams*>(lJobData.mpValue));
 }
+
+namespace BrnTraffic
+{
 
 // BrnTrafficJob.cpp:39 / DWARF BrnTrafficJob.h:55.
 void TrafficJobStub::Construct()

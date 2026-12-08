@@ -729,16 +729,12 @@ bool ResetOnTrackManager::ConvertNodesToPositionAndDirection(const RouteNode* lp
 void ResetOnTrackManager::EnsureAIIsDrivingSameDirectionAsPlayer(const AICar* lpPlayerAICar,
                                                                  ResetOnTrackCoords* lpResetData)
 {
-    const f32 lfDot = Dot3D(lpPlayerAICar->GetDirection(), lpResetData->mDirection);
-
-    if (0.0f > lfDot)
+    // No DWARF entry covers this function (ARTIST 0x82778088): the Dot stays a VecFloat and the test is the VMX record
+    // compare against a splatted zero (`vcmpgtfp. v0,v0,v13` 0x827780E8), the sign flip the SDK's unary minus
+    // (`vspltisw -1 ; vslw ; vxor`, 0x827780FC..0x82778108).
+    if (rw::math::vpu::Dot(lpPlayerAICar->GetDirection(), lpResetData->mDirection) < 0.0f)
     {
-        {
-            const Vector3 lAggregateValue(Vector4(-lpResetData->mDirection.mV.x,
-                                           -lpResetData->mDirection.mV.y,
-                                           -lpResetData->mDirection.mV.z, 0.0f).mV);
-            lpResetData->mDirection = lAggregateValue;
-        }
+        lpResetData->mDirection = -lpResetData->mDirection;
     }
 }
 
@@ -997,6 +993,11 @@ bool ResetOnTrackManager::ResetFixedDistanceBehindPlayer(ResetOnTrackCoords* lpR
 {
     const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
 
+    // Both node slots are cleared ahead of the section test (ARTIST 0x8279065C `li r11,0`, the stw pair 0x82790664 /
+    // 0x82790668, before the first `lhz`).
+    const RouteNode* lpPrevNode = 0;
+    const RouteNode* lpNextNode = 0;
+
     u16 luSection = lpPlayerAICar->muBestSectionIndex;
     if (luSection == BrnWorld::KI_INVALID_SECTION_INDEX)
     {
@@ -1006,9 +1007,6 @@ bool ResetOnTrackManager::ResetFixedDistanceBehindPlayer(ResetOnTrackCoords* lpR
     {
         return false;
     }
-
-    const RouteNode* lpPrevNode = 0;
-    const RouteNode* lpNextNode = 0;
 
     if (!ScanBackwardsAlongExtrapolatedRoute(lpPrevNode, lpNextNode, lfResetDistance,
                                              eExtrapolateType_RoadRage))
@@ -1025,7 +1023,22 @@ bool ResetOnTrackManager::ResetFixedDistanceBehindPlayer(ResetOnTrackCoords* lpR
     lpResetData->mpAISection =
         mpAISectionData.operator->()->GetAISection(lpNextNode->muSectionIndex);
 
+    // The two dev-log lines, each gated on bit 0 of gxMessageFilterFlags (`ld ; clrldi 63 ; cmpldi ; beq`,
+    // 0x82790714..0x82790728 and 0x82790760..0x8279076C): the direction before and the pose after
+    // Ensure*. Strings 0x820C7F80 "<AI> Inital direction " (sic), 0x820C7F60 "<AI> Car trying to start at ",
+    // 0x820C7F54 " facing ", 0x82001CC4 "\n"; the vectors go out through operator<<(Vector3) 0x82203F70.
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "<AI> Inital direction " << lpResetData->mDirection << "\n";
+    }
+
     EnsureAIIsDrivingSameDirectionAsPlayer(lpPlayerAICar, lpResetData);
+
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "<AI> Car trying to start at " << lpResetData->mPosition << " facing "
+                                   << lpResetData->mDirection << "\n";
+    }
     return true;
 }
 
@@ -1044,6 +1057,11 @@ bool ResetOnTrackManager::ResetFixedDistanceAheadOfPlayer(ResetOnTrackCoords* lp
 {
     const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
 
+    // Both node slots are cleared ahead of the section test (ARTIST 0x827907FC `li r11,0` and the two stw at
+    // 0x82790804 / 0x82790808 sit before the first `lhz`).
+    const RouteNode* lpPrevNode = 0;
+    const RouteNode* lpNextNode = 0;
+
     u16 luSection = lpPlayerAICar->muBestSectionIndex;
     if (luSection == BrnWorld::KI_INVALID_SECTION_INDEX)
     {
@@ -1053,9 +1071,6 @@ bool ResetOnTrackManager::ResetFixedDistanceAheadOfPlayer(ResetOnTrackCoords* lp
     {
         return false;
     }
-
-    const RouteNode* lpPrevNode = 0;
-    const RouteNode* lpNextNode = 0;
 
     if (!ScanForwardsAlongExtrapolatedRoute(lpPrevNode, lpNextNode, lfResetDistance))
     {
@@ -1073,12 +1088,9 @@ bool ResetOnTrackManager::ResetFixedDistanceAheadOfPlayer(ResetOnTrackCoords* lp
 
     EnsureAIIsDrivingSameDirectionAsPlayer(lpPlayerAICar, lpResetData);
 
-    {
-        const Vector3 lAggregateValue(Vector4(-lpResetData->mDirection.mV.x,
-                                       -lpResetData->mDirection.mV.y,
-                                       -lpResetData->mDirection.mV.z, 0.0f).mV);
-        lpResetData->mDirection = lAggregateValue;
-    }
+    // The direction is reversed with the SDK's unary minus: `vspltisw -1 ; vslw` builds the sign mask and a vxor flips
+    // all four lanes (ARTIST 0x827908C8..0x827908DC).
+    lpResetData->mDirection = -lpResetData->mDirection;
     return true;
 }
 
@@ -1527,9 +1539,11 @@ bool ResetOnTrackManager::ResetAheadFromSideTurnings(ResetOnTrackCoords* lpReset
 bool ResetOnTrackManager::PlayerIsLookingBackwards()
 {
     const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
-    const Vector3 lCameraDirection = mCamera.GetTransform().At();
 
-    return Dot3D(lpPlayerAICar->GetDirection(), lCameraDirection) < KF_ZERO;
+    // No DWARF entry covers this function. ARTIST evaluates the camera's At row first (it stays in v127 across the
+    // AICar::GetDirection call, 0x82778030), takes the VMX Dot (vmsum3fp128 0x82778040) and compares one lane as a
+    // float (`lfs f13,0x50(r1) ; fcmpu cr6,f13,f0` 0x8277804C / 0x82778058), so the VecFloat is read out as a float.
+    return rw::math::vpu::Dot(lpPlayerAICar->GetDirection(), mCamera.GetTransform().At()).GetFloat() < 0.0f;
 }
 
 }   // namespace BrnAI
