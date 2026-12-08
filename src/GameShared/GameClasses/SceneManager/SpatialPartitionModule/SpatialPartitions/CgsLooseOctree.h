@@ -30,7 +30,7 @@
 // host). The X360 byte offsets every reader used are recorded per member.
 //
 // X360 MAP (attested):
-//   +0x00080  maEntityLinks[10000]            (SpatialPartition, 8B stride)
+//   +0x00080  maEntities[10000]               (SpatialPartition, 8B stride, SpatialPartitionEntityNode)
 //   +0x13900  maEntityBoundingSpheres[10000]  (SpatialPartition, 16B stride)
 //   +0x3AA00  maEntityInfo[10000]             (SpatialPartition, 4B: the owning node)
 //   +0x44680  muDepth      +0x44684 miNumStaticNodes
@@ -42,7 +42,7 @@
 //   +0x8D7C0  macSphereVolumeBuffer[256]  +0x8D8C0 mpEntityVolume  +0x8D8C4 mpNodeVolume
 //   +0x8D8C8  mpVolumeVolumeQuery   +0x8D8D0 mNodeTransform   +0x8D910 mEntityTransform
 //   +0x8D950  muAdaptiveNodeSplitThreshold   +0x8D954 muAdaptiveMaxDepth
-//   +0x8D958  mpEntityListNodes (== &maEntityLinks[0])
+//   +0x8D958  mpEntityListNodes (== GetBaseNode(), &maEntities[0])
 //   +0x8D960  maFrustumTestJobs[4]     (EA::Jobs::Job, stride 0x350)
 //   +0x8E700  maFrustumTestJobData[4]  (stride 0x800)
 //   +0x90700  maJobResultBuffers[4]    (JobCoarseResultBuffer, stride 0x100)
@@ -53,6 +53,10 @@
 
 namespace rw { struct IResourceAllocator; }
 namespace rw { namespace collision { struct BoxVolume; struct SphereVolume; } }   // CollisionVolume.hpp
+
+#ifndef CGS_ARTIST_FILE_CGSLOOSEOCTREE_H   // ARTIST's spelling of this header (the string SetEntityRadius 0x828BCA00.. loads)
+#define CGS_ARTIST_FILE_CGSLOOSEOCTREE_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\spatialpartitionmodule\\SpatialPartitions/CgsLooseOctree.h"
+#endif
 
 namespace CgsSceneManager
 {
@@ -105,19 +109,6 @@ namespace CgsSceneManager
     // The packing is authoritative; both constants are modelled under their own names.
     static const u32 KU_MAX_QUERIES_PER_JOB = 10;
 
-    // The empty-node Y sentinels PrepareRecursive / UpdateRecursive seed the loose band
-    // with: MinY starts at +1e6 and is Min'd down, MaxY at -1e6 and Max'd up, so the band
-    // is empty until an entity widens it. UpdateRecursive also uses MaxY == -1e6 as the
-    // EMPTY-SUBTREE test (vcmpeqfp. @0x828B1630), so the value is load-bearing.
-    // (X360 unk_820F271C / flt_820F27C0.)
-    static const f32 KF_LOOSE_OCTREE_MAX_Y =  1000000.0f;
-    static const f32 KF_LOOSE_OCTREE_MIN_Y = -1000000.0f;
-
-    // X360 flt_820F2718 -- the slack UpdateRecursive adds to the loose Y band. Applied
-    // INSIDE the per-entity loop against the already-padded field, so a node's band grows
-    // by 5 * (number of entities filed on it); reproduced literally.
-    static const f32 KF_NODE_HEIGHT_OFFSET = 5.0f;
-
     // ------------------------------------------------------------------
     // LooseOctreeNode -- one cell (0x60, proven by FlagBranchForUpdate's
     // `nodeAddr = mpNodes + 96 * parentIndex`).
@@ -134,37 +125,40 @@ namespace CgsSceneManager
         u16 muParentIndex;          // +0x40
         u16 muFirstChildIndex;      // +0x42 (KU_INVALID_NODE == leaf)
 
-        // +0x44 IndexedLinkedList<SpatialPartitionEntity,u16> mEntityList
-        u32 muNumElements;          // +0x44
-        SpatialPartitionEntityLink* mpListElements; // +0x48: entity-link pool base
-        u16 muHeadIndex;            // +0x4C
-        u16 muTailIndex;            // +0x4E
+        // DWARF CgsLooseOctreeNode.h:141: IndexedLinkedList<SpatialPartitionEntity,u16> mEntityList, +0x44 miCount,
+        // +0x48 mpBase (the entity pool base), +0x4C miFirst, +0x4E miLast.
+        SpatialPartitionEntityList mEntityList;     // +0x44
 
         u32 muFlags;                // +0x50
         u32 mxNodeEntityFlags;      // +0x54 : OR of THIS node's own entity type masks
         u32 muSubTreeEntityCount;   // +0x58
-        u32 muPad5C;                // +0x5C
 
-        Vector3 GetPosition()      const { return mPosition; }
-        f32 GetMaxEntityRadius()   const { return mParams0.mV.x; }
-        f32 GetHalfBaseSize()      const { return mParams0.mV.y; }
-        f32 GetMaxRadiusThreshold()const { return mParams0.mV.z; }
-        f32 GetHalfSize()          const { return mParams0.mV.w; }
-        f32 GetMinY()              const { return mParams1.mV.x; }
-        f32 GetMaxY()              const { return mParams1.mV.y; }
-        f32 GetHalfHeight()        const { return mParams1.mV.z; }
-        void SetMaxEntityRadius(f32 lf) { mParams0.mV.x = lf; }
+        // DWARF CgsLooseOctreeNode.h:44..:118 -- the accessors, in DWARF's types (the lane accessors of the two parameter
+        // vectors return a splat VecFloat: ARTIST AddEntityInternal 0x828BB76C `vspltw v13,v13,2` reads the threshold).
+        void     SetPosition(Vector3 lPosition)                   { mPosition = lPosition; }                  // :44
+        void     SetHalfDimensions(Vector3 lHalfDimensions)       { mHalfDimensions = lHalfDimensions; }      // :47
+        Vector3  GetPosition() const                              { return mPosition; }                       // :50
+        Vector3  GetHalfDimensions() const                        { return mHalfDimensions; }                 // :53
+        void     SetMaxEntityRadius(VecFloat lfMaxEntityRadius)   { mParams0.SetX(lfMaxEntityRadius); }       // :56
+        VecFloat GetMaxEntityRadius() const                       { return mParams0.GetX(); }                 // :59
         // DWARF CgsLooseOctreeNode.h:62. ARTIST LooseOctree::Prepare 0x828CA340 inserts the splatted VecFloat into the
         // y lane of mParams0 (vrlimi128 mask 4).
-        void SetHalfBaseSize(rw::math::vpu::VecFloat lvHalfBaseSize) { mParams0.SetY(lvHalfBaseSize); }
-        void SetMinY(f32 lf)            { mParams1.mV.x = lf; }
-        void SetMaxY(f32 lf)            { mParams1.mV.y = lf; }
-        void SetHalfHeight(f32 lf)      { mParams1.mV.z = lf; }
+        void     SetHalfBaseSize(VecFloat lfHalfBaseSize)         { mParams0.SetY(lfHalfBaseSize); }          // :62
+        VecFloat GetHalfBaseSize() const                          { return mParams0.GetY(); }                 // :65
+        void     SetMaxRadiusThreshold(VecFloat lfMaxRadiusThreshold) { mParams0.SetZ(lfMaxRadiusThreshold); }// :68
+        VecFloat GetMaxRadiusThreshold() const                    { return mParams0.GetZ(); }                 // :71
+        void     SetHalfSize(VecFloat lfHalfSize)                 { mParams0.SetW(lfHalfSize); }              // :74
+        VecFloat GetHalfSize() const                              { return mParams0.GetW(); }                 // :77
+        void     SetMinY(VecFloat lfMinY)                         { mParams1.SetX(lfMinY); }                  // :81
+        VecFloat GetMinY() const                                  { return mParams1.GetX(); }                 // :84
+        void     SetMaxY(VecFloat lfMaxY)                         { mParams1.SetY(lfMaxY); }                  // :87
+        VecFloat GetMaxY() const                                  { return mParams1.GetY(); }                 // :90
+        void     SetHalfHeight(VecFloat lfHalfHeight)             { mParams1.SetZ(lfHalfHeight); }            // :93
+        VecFloat GetHalfHeight() const                            { return mParams1.GetZ(); }                 // :96
 
         u16  GetParentIndex()     const { return muParentIndex; }
         bool HasParent()          const { return muParentIndex != KU_INVALID_NODE; }
         bool IsLeaf()             const { return muFirstChildIndex == KU_INVALID_NODE; }
-        u32  CountElements()      const { return muNumElements; }
 
         // DWARF CgsLooseOctreeNode.h:103 / :106 / :109 / :112 -- the topology accessors the adaptive-depth
         // split / merge and the static AllocRecursive use (`sth +0x40`, `lhz` / `sth +0x42`).
@@ -248,10 +242,10 @@ namespace CgsSceneManager
         virtual void SetEntityPosition(u16 lu16Id, Vector3 lPosition); // @ 0x828C9820
         virtual void SetEntityRadius(u16 lu16Id, f32 lfRadius);        // @ 0x828BC740
         // Slot 13 -- the narrowing frustum query over an explicit entity run.
-        virtual void FrustumTestEntities(const CgsGeometric::Frustum& lrFrustum,
-                                         u32 lx32EntityTypeMask,
-                                         const u16* lpu16Entities, s32 liNumEntities,
-                                         CoarseQueryResultBuffer<16384>* lpResultBuffer);
+        virtual void FrustumTestEntities(const CgsGeometric::Frustum& lFrustum,
+                                         u32 lx32EntityTypeFlags,
+                                         u16* lpEntitiesIn, u32 luNumEntitiesIn,
+                                         CoarseQueryResultBuffer<16384>* lpResultBufferOut);
         virtual void AddEntityToGraph(u16 lu16Id);                     // @ 0x828BB648
         virtual void RemoveEntityFromGraph(u16 lu16Id);                // @ 0x828C9818
 
@@ -367,7 +361,8 @@ namespace CgsSceneManager
         };
 
         void FrustumTestVpRecursive(u16 lu16NodeIndex, FrustumTestParams* lpParams);   // @0x828BDC38
-        void TrivialAcceptRecursive(u16 lu16NodeIndex, FrustumTestParams* lpParams);   // @0x828B1B50
+        void TrivialAcceptRecursive(u16 lu16NodeIndex, u32 lxEntityTypeFlags,
+                                    CoarseQueryResultBuffer<16384>* lpResultBufferOut) const;   // @0x828B1B50 (DWARF cpp:2340)
         // The leaf accept loop over one node's entity chain. The console inlines it into
         // every walker that needs it; it is factored out here so the walkers read as one.
         void TestNodeEntities(u16 lu16FirstEntity, FrustumTestParams* lpParams);
@@ -380,12 +375,10 @@ namespace CgsSceneManager
         // The allocator is only threaded through (the console passes r4 down and never reads it).
         void AllocRecursive(rw::IResourceAllocator* lpAllocator, u32 luDepth, u16 lu16NodeIndex,
                             u16 lu16ParentIndex);
-        void PrepareRecursive(u16 lu16NodeIndex, Vector3 lPosition, f32 lfSize);       // @0x828BB1E8
+        void PrepareRecursive(u16 luNode, Vector3 lCentrePos, f32 lfBaseSize);         // @0x828BB1E8
         void AddEntityInternal(u16 lu16EntityIndex);                                   // @0x828BB648
         void RemoveEntityInternal(u16 lu16EntityIndex);                                // @0x828BB948
         void UpdateRecursive(u16 lu16NodeIndex);                                       // @0x828B12A0
-        void LinkEntityToNode(LooseOctreeNode* lpNode, u16 lu16EntityIndex);
-        void UnlinkEntityFromNode(LooseOctreeNode* lpNode, u16 lu16EntityIndex);
 
         // ---- the ADAPTIVE DEPTH refinement Update runs before UpdateRecursive (DWARF CgsLooseOctree.cpp) ----
         // @0x828CA360 (:781) -- walk the flagged branches whose sub-tree holds more than
@@ -415,6 +408,10 @@ namespace CgsSceneManager
         }
         u32 GetSpatialPartitionIdByNode(LooseOctreeNode* lpNode) const
         {
+            // DWARF CgsLooseOctree.h:718, assert on :721 (ARTIST SetEntityRadius, SplitAndPropogateRecursive and
+            // MergeSubTreeRecursive carry it with this header's path).
+            CGS_ASSERT_AT(lpNode != 0, "lpNode", CGS_ARTIST_FILE_CGSLOOSEOCTREE_H, 721);
+
             // The id is the node's address, see above (ARTIST 0x828BB930).
             return reinterpret_cast<u32>(lpNode);
         }
@@ -447,7 +444,7 @@ namespace CgsSceneManager
 
         u32 muAdaptiveNodeSplitThreshold; // +0x8D950
         u32 muAdaptiveMaxDepth;           // +0x8D954
-        SpatialPartitionEntityLink* mpEntityListNodes; // +0x8D958
+        SpatialPartitionEntityNode* mpEntityListNodes; // +0x8D958 (DWARF h:602)
 
         EA::Jobs::Job         maFrustumTestJobs[KU_NUM_FRUSTUM_TEST_JOBS];
         CGS_ALIGN(128) FrustumTestJobData maFrustumTestJobData[KU_NUM_FRUSTUM_TEST_JOBS];  // +0x8E700

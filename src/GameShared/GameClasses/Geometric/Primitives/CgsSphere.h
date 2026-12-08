@@ -28,6 +28,10 @@ namespace CgsGeometric
     {
         Vector3Plus mData;   // +0x00  xyz = centre position, w = radius
 
+        // DWARF CgsSphere.h:34: position and radius together (ARTIST SpatialPartition::AllocEntity 0x828B116C..0x828B1184: the position
+        // vector takes the old w lane (vrlimi128), then the splatted radius goes into w (vrlimi128), one store).
+        void Set(Vector3 lPosition, VecFloat lfRadius) { mData.SetVector3(lPosition); mData.SetPlus(lfRadius); }
+
         // GetPosition @ 0x825B27F8 -- return the whole packed vector (the asm
         // copies all four lanes verbatim; xyz is the centre, w trails along).
         // The X360 ABI returns the 16-byte value via a hidden sret pointer (r3).

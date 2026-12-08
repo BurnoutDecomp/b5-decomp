@@ -18,12 +18,12 @@
 #include "BrnCommonTypes.h"  // Matrix44 (64-byte / 16-aligned)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsFrustum.h"  // CgsGeometric::Frustum (128 bytes)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"   // CgsGeometric::Sphere (bounding-sphere narrow test)
+#include "GameShared/GameClasses/SceneManager/SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.h"   // SpatialPartitionEntityNode (DWARF h:107)
 
 namespace CgsSceneManager
 {
     struct LooseOctreeNode;
     struct LooseOctreeNodeEntityInfo;
-    struct SpatialPartitionEntityLink;
     struct JobCoarseResultBuffer;
     // FrustumTest.h:46 (DWARF).
     const u32 KU_FRUSTUM_JOB_MAX_NUM_QUERIES = 10;
@@ -43,7 +43,7 @@ namespace CgsSceneManager
     {
         LooseOctreeNode* mpRootNode;
         LooseOctreeNodeEntityInfo* mpRootNodeInfo;
-        SpatialPartitionEntityLink* mpEntityArray;
+        SpatialPartitionEntityNode* mpEntityArray;
         CgsGeometric::Sphere* mpEntityBoundingSphereArray;
         u32 muNumNodes;
         u32 muNumEntities;
@@ -80,7 +80,7 @@ namespace CgsSceneManager
     private:
         int  NodeInsideFrustumVp(const LooseOctreeNode* lpNode, const Matrix44* lpViewProjection);
         void PushEntityForTesting(u16 lu16Entity);
-        SpatialPartitionEntityLink& GetEntityNode(u16 lu16Entity);
+        SpatialPartitionEntityNode& GetEntityNode(u16 lu16Entity);
         bool SphereInsideCurrentFrustum(const CgsGeometric::Sphere* lpSphere) const;
 
         // ---- attested layout (byte offsets pinned by the four job methods) ------------------
@@ -88,7 +88,7 @@ namespace CgsSceneManager
         u32                muNumEntitiesToTest;                 // +0x4E20  scratch-list count / loop bound
         CGS_ALIGN(128) FrustumTestJobData mJobData;                            // +0x4E80  (sizeof 0x800)
         LooseOctreeNodeEntityInfo* mpNodeEntityInfoArray;               // +0x5680  cache of mJobData header[1]
-        SpatialPartitionEntityLink* mpEntityArray;                       // +0x5684  cache of mJobData header[2]
+        SpatialPartitionEntityNode* mpEntityArray;                       // +0x5684  cache of mJobData header[2]
         Matrix44           mCurrentViewProjection;              // +0x5690  (0x40) working VP for active query
         CgsGeometric::Frustum mCurrentFrustum;             // +0x56D0  working swizzled frustum
         u32                mxCurrentEntityTypeFlags;            // +0x5750  active query entity-type mask

@@ -85,10 +85,12 @@ namespace CgsResource
 
         // The tree's branch table becomes an offset from the tree, then the mesh's two pointers offsets from the
         // mesh; both are read back from the mesh after the store through the tree (ARTIST 0x828A9188 / 0x828A918C).
-        KdTree* kdtree = clusteredMesh->mpKDTree;
-        kdtree->mpBranchNodes = reinterpret_cast<KdTree::BranchNode*>(
+        KDTree* kdtree = clusteredMesh->mpKDTree;
+        kdtree->mpBranchNodes = reinterpret_cast<KDTree::BranchNode*>(
             reinterpret_cast<uintptr_t>(kdtree->mpBranchNodes) - reinterpret_cast<uintptr_t>(kdtree));
-        clusteredMesh->mpKDTree = reinterpret_cast<KdTree*>(
+        // The pointer field turns back into an offset from the mesh base (the FixDown direction; DWARF's own locals for this
+        // function list `kdtree`), exactly as the line above does for the branch array: a uintptr_t subtraction.
+        clusteredMesh->mpKDTree = reinterpret_cast<KDTree*>(
             reinterpret_cast<uintptr_t>(clusteredMesh->mpKDTree) - reinterpret_cast<uintptr_t>(clusteredMesh));
         clusteredMesh->mpCluster = reinterpret_cast<u32*>(
             reinterpret_cast<uintptr_t>(clusteredMesh->mpCluster) - reinterpret_cast<uintptr_t>(clusteredMesh));

@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "BrnCommonTypes.h"                                          // Vector3
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"  // CgsGeometric::Sphere
+#include "GameShared/GameClasses/Containers/CgsIndexedLinkList.h"     // IndexedLinkedList / IndexedLinkedListNode (DWARF h:106 / :107)
 
 #include <cstddef>   // offsetof (the LineTestRecursiveFuncParams layout asserts below)
 
@@ -18,7 +19,7 @@
 //
 // X360 LAYOUT (byte offsets, all asm-attested):
 //   +0x00000  vtable; the entity-link array begins at +0x80
-//   +0x00080  SpatialPartitionEntityLink maEntityLinks[KI_MAX_NUM_ENTITIES]  (8-byte stride)
+//   +0x00080  SpatialPartitionEntityNode maEntities[KI_MAX_NUM_ENTITIES]  (8-byte stride; DWARF h:354)
 //   +0x13900  CgsGeometric::Sphere maEntityBoundingSpheres[KI_MAX_NUM_ENTITIES] (16-byte)
 //   +0x3AA00  SpatialPartitionEntityInfo maEntityInfo[10000] (4-byte stride)
 // The first array's 128-byte effective alignment is recorded by DecFIGS IDA;
@@ -28,7 +29,7 @@
 // preserving the X360 byte offsets (pointers widen on the host). Every X360 site that
 // reached them by displacement is reproduced through the named member:
 //   * LooseOctree::FrustumTestEntities @0x828B1CA0 reads `*(u32*)(this + 8*(i+16))`
-//     == maEntityLinks[i].mx32TypeFlags  (the FIRST word of the 8-byte link) and
+//     == maEntities[i]'s mxTypeFlags  (the FIRST word of the 8-byte node) and
 //     `*(Vector4*)(this + 16*(i+5008))` == maEntityBoundingSpheres[i];
 //   * LooseOctree::FrustumTestRecursive @0x828CA9D0 walks a node's entity chain
 //     through the SAME array, taking `(link - this - 0x80) / 8` as the entity index;
@@ -61,18 +62,20 @@ namespace CgsSceneManager
 {
     typedef f32 float32_t;   // packet signatures spell the radius float32_t (== f32)
 
-    // The 8-byte per-entity broad-phase link (X360 `this + 0x80 + 8*index`) -- DWARF
-    // SpatialPartitionEntity, the element type of the node's
-    // IndexedLinkList<SpatialPartitionEntity,u16>. The type mask is the FIRST word:
-    // FrustumTestEntities @0x828B1CA0 masks the query's entity-type flags against it
-    // before it will even look at the sphere. The two u16 links are indices into this
-    // same pool (KU_INVALID_ENTITY_LINK == 0xFFFF terminates).
-    struct SpatialPartitionEntityLink
+    // DWARF CgsSpatialPartition.h:51 (the 0xFFFF terminator of the node and entity links).
+    const u16 KU_SPATIAL_PARTITION_INVALID_ID = 65535;
+
+    // DWARF CgsSpatialPartition.h:102 -- the payload of a node's entity list. The type mask is the word
+    // FrustumTestEntities @0x828B1CA0 masks the query's entity-type flags against before it looks at the sphere.
+    struct SpatialPartitionEntity
     {
-        u32 mx32TypeFlags;      // +0x00  (AllocEntity writes ONLY this word)
-        u16 mu16NextEntity;     // +0x04
-        u16 mu16PrevEntity;     // +0x06
+        u32 mxTypeFlags;        // :104  (AllocEntity writes ONLY this word)
     };
+
+    // DWARF CgsSpatialPartition.h:106 / :107: the node's list and its 8-byte element (X360 `this + 0x80 + 8*index`:
+    // the payload word, then the u16 next / previous indices into this same pool).
+    typedef CgsContainers::IndexedLinkedList<SpatialPartitionEntity, u16>     SpatialPartitionEntityList;   // :106
+    typedef CgsContainers::IndexedLinkedListNode<SpatialPartitionEntity, u16> SpatialPartitionEntityNode;   // :107
 
     // DecFIGS CgsSpatialPartition.h:110; ARTIST stores the owning node address here.
     struct SpatialPartitionEntityInfo
@@ -84,13 +87,6 @@ namespace CgsSceneManager
     {
         // The fixed-pool sizing (DWARF/asm-attested constants).
         static const s32 KI_MAX_NUM_ENTITIES = 10000;   // pool capacity
-        // Terminator of a node's intrusive entity chain (the same 0xFFFF sentinel the
-        // node child index uses; FrustumTestRecursive breaks on it).
-        static const u16 KU_INVALID_ENTITY_LINK = 0xFFFF;
-
-        // Kept as a named alias so the committed call sites that spell the old name
-        // still resolve; the record IS the 8-byte link above.
-        typedef SpatialPartitionEntityLink SpatialPartitionEntityNode;
 
         // The recursive line walk's per-query parameter block -- DWARF CgsSpatialPartition.h:131-139.
         // LooseOctree::LineTestOptimized @0x828CA5F8 builds it on its stack (sp+0x70) and hands it
@@ -199,9 +195,9 @@ namespace CgsSceneManager
         //   them, pushing the survivors into the caller's result buffer. No traversal, no node
         //   classification: the answer is always a subset of the run it was handed.
         //   Dispatched by SceneManagerModule::ProcessCoarseFrustumTestVp's subset arm.
-        virtual void FrustumTestEntities(const CgsGeometric::Frustum& lrFrustum,
+        virtual void FrustumTestEntities(const CgsGeometric::Frustum& lFrustum,
                                          u32 lx32EntityTypeFlags,
-                                         const u16* lpu16Entities, s32 liNumEntities,
+                                         u16* lpEntitiesIn, u32 luNumEntitiesIn,
                                          CoarseQueryResultBuffer<16384>* lpResultBufferOut) = 0;
         virtual void AddEntityToGraph(u16 lu16Id) = 0;
         virtual void RemoveEntityFromGraph(u16 lu16Id) = 0;
@@ -224,16 +220,40 @@ namespace CgsSceneManager
         //
         // @ 0x828AA038 -- recover a link's pool index from its address: the byte distance from the pool base over the 8-byte
         // stride; the unsigned index is checked before it narrows.
-        u16 CalcEntityIndex(const SpatialPartitionEntityLink& lrEntity) const
+        u16 CalcEntityIndex(const SpatialPartitionEntityNode& lpEntity) const
         {
-            const uintptr_t luDistance = reinterpret_cast<uintptr_t>(&lrEntity) -
-                                         reinterpret_cast<uintptr_t>(maEntityLinks);
-            const u32 luIndex = static_cast<u32>(luDistance / sizeof(SpatialPartitionEntityLink));
+            // DWARF local :417 luIndex only (ARTIST 0x828AA038: `subf` from the pool base, `srawi 3`): the node's byte distance from
+            // the pool base over its 8-byte stride, so the two addresses are compared as integers (uintptr_t).
+            const u32 luIndex = static_cast<u32>((reinterpret_cast<uintptr_t>(&lpEntity) - reinterpret_cast<uintptr_t>(maEntities)) /
+                                                 sizeof(SpatialPartitionEntityNode));
 
             CGS_ASSERT_AT(luIndex < static_cast<u32>(KI_MAX_NUM_ENTITIES),
                           "luIndex < (uint32_t)KI_MAX_NUM_ENTITIES", CGS_ARTIST_CGSSPATIALPARTITION_H_FILE, 417);
 
             return static_cast<u16>(luIndex);
+        }
+
+        // DWARF CgsSpatialPartition.h:368 / :375: the entity's list node (the pool slot of its index) and the pool base.
+        // Every LooseOctree function that touches an entity carries the assert on :370 (ARTIST 0x828BB680).
+        SpatialPartitionEntityNode& GetEntity(u16 lu16Index)
+        {
+            CGS_ASSERT_AT(lu16Index < KI_MAX_NUM_ENTITIES,
+                          "lu16Index < KI_MAX_NUM_ENTITIES", CGS_ARTIST_CGSSPATIALPARTITION_H_FILE, 370);
+
+            return maEntities[lu16Index];
+        }
+
+        SpatialPartitionEntityNode* GetBaseNode()
+        {
+            return &maEntities[0];
+        }
+
+        // DWARF CgsSpatialPartition.h:423: the info record of an entity node (locals :425 lu16Index, :426 lpEntityInfo).
+        SpatialPartitionEntityInfo* GetEntityInfoFromEntity(SpatialPartitionEntityNode& lpEntity)
+        {
+            u16 lu16Index = CalcEntityIndex(lpEntity);
+            SpatialPartitionEntityInfo* lpEntityInfo = GetEntityInfo(lu16Index);
+            return lpEntityInfo;
         }
 
         // DWARF CgsSpatialPartition.h:382: the per-entity info record (the owning node's id); ARTIST has no out-of-line copy
@@ -265,15 +285,12 @@ namespace CgsSceneManager
 
         // @ 0x828B1078 -- fill the entity's pool record (type mask + bounding sphere) and
         // return it; null when the id is out of range.
-        SpatialPartitionEntityLink* AllocEntity(u16 lu16Id, u32 lxTypeFlags,
+        SpatialPartitionEntityNode* AllocEntity(u16 lu16Index, u32 lx32EntityTypeFlags,
                                                 Vector3 lPosition, float32_t lfRadius);
 
-        SpatialPartitionEntityLink&       GetEntityLink(u16 lu16Index)       { return maEntityLinks[lu16Index]; }
-        const SpatialPartitionEntityLink& GetEntityLink(u16 lu16Index) const { return maEntityLinks[lu16Index]; }
-
     protected:
-        // DecFIGS member effective alignment 128; ARTIST addresses maEntityLinks at +0x80.
-        CGS_ALIGN(128) SpatialPartitionEntityLink maEntityLinks[KI_MAX_NUM_ENTITIES];             // X360 +0x00080
+        // DecFIGS member effective alignment 128; ARTIST addresses maEntities at +0x80.
+        CGS_ALIGN(128) SpatialPartitionEntityNode maEntities[KI_MAX_NUM_ENTITIES];                // X360 +0x00080 (DWARF h:354)
         CgsGeometric::Sphere       maEntityBoundingSpheres[KI_MAX_NUM_ENTITIES];   // X360 +0x13900
         SpatialPartitionEntityInfo  maEntityInfo[KI_MAX_NUM_ENTITIES];               // X360 +0x3AA00
     };

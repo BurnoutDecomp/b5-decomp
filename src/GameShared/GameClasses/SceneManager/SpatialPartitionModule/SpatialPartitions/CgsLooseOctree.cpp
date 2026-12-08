@@ -79,7 +79,6 @@
 // ARTIST's __FILE__ for this source (string @0x820F32E8).
 #define CGS_ARTIST_LOOSE_OCTREE_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\SpatialPartitionModule/SpatialPartitions/CgsLooseOctree.cpp"
-#define CGS_ARTIST_FILE_CGSLOOSEOCTREE_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\spatialpartitionmodule\\SpatialPartitions/CgsLooseOctree.h"
 
 // includes folded in from the CgsLooseOctree_w*.cpp partfiles (2026-09-15)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT
@@ -95,37 +94,29 @@ namespace CgsSceneManager
     // PerfMonCpu::Start/StopMonitor no-op on the invalid handle.
     s32 LooseOctree::_miSphereTestPerfMon = -1;
 
-    namespace
-    {
-        // X360 unk_83085A70 (CgsLooseOctree.cpp:62, `Vector3 KA_LOOSE_OCTREE_CHILD_OFFSETS[4]`) -- a CRT-initialised
-        // .data table: the thunk at 0x82C6F7B8 stores {-0.25, 0, -0.25, 0}, {0.25, 0, -0.25, 0}, {-0.25, 0, 0.25, 0},
-        // {0.25, 0, 0.25, 0} (flt_8200D56C = -0.25, flt_82003F40 = 0.25, flt_82001CC0 = 0.0, w a zero word).
-        // Scaled by the parent's FULL size, each child sits a quarter of the parent extent off centre in X / Z and
-        // not at all in Y (the tree does not split in Y -- it tracks a loose [minY, maxY] band per node). The
-        // order is the one CalcNextSubNode resolves: child 1 is +X, child 2 is +Z. It is observable: every walk
-        // visits the four children in this order.
-        CGS_ALIGN(16) const f32 KAF_LOOSE_OCTREE_CHILD_OFFSETS[KU_NUM_SUBNODES][4] =
-        {
-            { -0.25f, 0.0f, -0.25f, 0.0f },
-            {  0.25f, 0.0f, -0.25f, 0.0f },
-            { -0.25f, 0.0f,  0.25f, 0.0f },
-            {  0.25f, 0.0f,  0.25f, 0.0f },
-        };
+    // File-scope variables, DWARF's names and internal linkage (CgsLooseOctree.cpp:53 / :56 / :57 / :62: the dump prints no `extern`).
+    // The empty-node Y sentinels PrepareRecursive / UpdateRecursive seed the loose band with: MinY starts at KF_MAX_Y and is
+    // Min'd down, MaxY at KF_MIN_Y and Max'd up, so the band is empty until an entity widens it. UpdateRecursive also uses
+    // MaxY == KF_MIN_Y as the EMPTY-SUBTREE test (vcmpeqfp. @0x828B1630), so the value is load-bearing.
+    // KF_NODE_HEIGHT_OFFSET is the slack UpdateRecursive adds to the loose Y band: applied INSIDE the per-entity loop against
+    // the already-padded field, so a node's band grows by 5 * (number of entities filed on it); reproduced literally.
+    // Values and addresses from the image: 0x820F2718 = 5.0f, 0x820F271C = 1000000.0f, 0x820F27C0 = -1000000.0f.
+    const float32_t KF_NODE_HEIGHT_OFFSET = 5.0f;            // :53
+    const float32_t KF_MAX_Y = 1000000.0f;                   // :56
+    const float32_t KF_MIN_Y = -1000000.0f;                  // :57
 
-        // A child's centre: offset * the parent's FULL size + the parent's centre, in every lane, rounded ONCE --
-        // both console sites are fused multiply-adds (PrepareRecursive `vmaddcfp128 v1, v0, v1, v127` @0x828BB468,
-        // vD = vA * vD + vB; SplitAndPropogateRecursive `vmaddfp v1, v12, v11, v0` @0x828BBE04, IDA field order
-        // D,A,B,C => A * C + B). ROUNDING_RULE rule 3. (offset * size is exact for +-0.25 and 0 away from the f32
-        // denormal range, so x and z carry the same bits as the two-step form; a -0.0 y or w comes out +0.0.)
-        inline Vector3 LooseOctreeChildPosition(const Vector3& lrCentre, u32 luChild, f32 lfSize)
-        {
-            Vector3 lPosition;
-            const __vector4 lvOffset = __lvx(KAF_LOOSE_OCTREE_CHILD_OFFSETS[luChild], 0);
-            const __vector4 lvSize = { lfSize, lfSize, lfSize, lfSize };
-            __stvx(__vmaddfp(lvOffset, lvSize, __lvx(&lrCentre, 0)), &lPosition, 0);
-            return lPosition;
-        }
-    }
+    // CgsLooseOctree.cpp:62 (`Vector3 KA_LOOSE_OCTREE_CHILD_OFFSETS[4]`, a non-const array: ARTIST's CRT initialiser thunk 0x82C6F7B8 fills
+    // 0x83085A70 with {-0.25, 0, -0.25}, {0.25, 0, -0.25}, {-0.25, 0, 0.25}, {0.25, 0, 0.25} (0x8200D56C holds -0.25f, 0x82003F40 holds
+    // 0.25f, 0x82001CC0 holds 0.0f, the w word is zero). Scaled by the parent's FULL size, each child sits a quarter of the parent extent off centre in
+    // X / Z and not at all in Y (the tree does not split in Y -- it tracks a loose [minY, maxY] band per node). The order is the one
+    // CalcNextSubNode resolves: child 1 is +X, child 2 is +Z. It is observable: every walk visits the four children in this order.
+    static Vector3 KA_LOOSE_OCTREE_CHILD_OFFSETS[KU_NUM_SUBNODES] =
+    {
+        Vector3(-0.25f, 0.0f, -0.25f),   // -0.25f is 0x8200D56C, 0.0f is 0x82001CC0
+        Vector3( 0.25f, 0.0f, -0.25f),   // 0.25f is 0x82003F40 (0x8200D56C holds -0.25f)
+        Vector3(-0.25f, 0.0f,  0.25f),   // 0x8200D56C, 0x82003F40
+        Vector3( 0.25f, 0.0f,  0.25f),   // 0x82003F40
+    };
 
     // ARTIST 0x828C9718 installs the vtable and constructs the four Job members.
     LooseOctree::LooseOctree()
@@ -168,7 +159,7 @@ namespace CgsSceneManager
         mCentrePos                   = lpParams->mCentrePos;
         mfBaseSize                   = lpParams->mfBaseSize;
         mfLooseness                  = lpParams->mfLooseness;
-        mpEntityListNodes = &maEntityLinks[0];
+        mpEntityListNodes = GetBaseNode();
         muAdaptiveNodeSplitThreshold = static_cast<u32>(lpParams->muAdaptiveNodeSplitThreshold);
         muAdaptiveMaxDepth           = static_cast<u32>(lpParams->muAdaptiveMaxDepth);
 
@@ -336,53 +327,36 @@ namespace CgsSceneManager
     // The topology (parent / first child) is NOT touched here -- it belongs to
     // AllocRecursive and the adaptive split/merge.
     // ===========================================================================
-    void LooseOctree::PrepareRecursive(u16 lu16NodeIndex, Vector3 lPosition, f32 lfSize)
+    void LooseOctree::PrepareRecursive(u16 luNode, Vector3 lCentrePos, float32_t lfBaseSize)
     {
-        CGS_ASSERT_STREAM_AT(lu16NodeIndex != KU_INVALID_NODE, "Can't prepare invalid node\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 330);
-        if (lu16NodeIndex == KU_INVALID_NODE)
+        CGS_ASSERT_STREAM_AT(luNode != KU_INVALID_NODE, "Can't prepare invalid node\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 330);
+
+        LooseOctreeNode* lpNode = &mpNodes[luNode];                                        // :332
+        LooseOctreeNodeEntityInfo* lpNodeEntityInfo = &mpNodesEntityInfo[luNode];          // :335
+
+        lpNodeEntityInfo->mxSubTreeEntityFlags = 0;
+        lpNode->muSubTreeEntityCount = 0;
+        lpNode->mxNodeEntityFlags = 0;
+        lpNode->mEntityList.Init(mpEntityListNodes);
+        lpNode->muFlags = 0;
+
+        lpNode->SetHalfBaseSize(VecFloat(lfBaseSize * 0.5f));
+        lpNode->SetHalfSize(lpNode->GetHalfBaseSize());
+        lpNode->SetMaxRadiusThreshold(VecFloat(mfLooseness * lfBaseSize));
+        lpNode->SetPosition(lCentrePos);
+        lpNode->SetMaxEntityRadius(VecFloat(0.0f));
+        lpNode->SetMinY(KF_MAX_Y);
+        lpNode->SetMaxY(KF_MIN_Y);
+        lpNode->SetHalfHeight(VecFloat(0.0f));
+        lpNode->SetHalfDimensions(Vector3(lpNode->GetHalfSize(), lpNode->GetHalfHeight(), lpNode->GetHalfSize()));
+
+        if (lpNode->HasChildren())
         {
-            return;
-        }
-
-        LooseOctreeNode& lrNode = mpNodes[lu16NodeIndex];
-        const f32 lfHalfSize = lfSize * 0.5f;
-
-        mpNodesEntityInfo[lu16NodeIndex].mxSubTreeEntityFlags = 0;
-
-        lrNode.muSubTreeEntityCount = 0;
-        lrNode.mxNodeEntityFlags    = 0;
-        lrNode.muNumElements        = 0;
-        lrNode.mpListElements       = mpEntityListNodes;
-        lrNode.muHeadIndex          = KU_INVALID_NODE;
-        lrNode.muTailIndex          = KU_INVALID_NODE;
-        lrNode.muFlags              = 0;
-
-        lrNode.mParams0.mV.y = lfHalfSize;                 // HalfBaseSize
-        lrNode.mParams0.mV.w = lrNode.mParams0.mV.y;          // HalfSize
-        lrNode.mParams0.mV.z = mfLooseness * lfSize;       // MaxRadiusThreshold
-        lrNode.mParams0.mV.x = 0.0f;                       // MaxEntityRadius
-
-        lrNode.mPosition  = lPosition;
-
-        lrNode.mParams1.mV.x = KF_LOOSE_OCTREE_MAX_Y;      // MinY  (empty band)
-        lrNode.mParams1.mV.y = KF_LOOSE_OCTREE_MIN_Y;      // MaxY
-        lrNode.mParams1.mV.z = 0.0f;                       // HalfHeight
-
-        lrNode.mHalfDimensions.mV.x = lrNode.mParams0.mV.w;
-        lrNode.mHalfDimensions.mV.y = lrNode.mParams1.mV.z;
-        lrNode.mHalfDimensions.mV.z = lrNode.mParams0.mV.w;
-        lrNode.mHalfDimensions.mV.w = 0.0f;
-
-        if (lrNode.muFirstChildIndex == KU_INVALID_NODE)
-        {
-            return;
-        }
-
-        for (u32 luChild = 0; luChild < KU_NUM_SUBNODES; ++luChild)
-        {
-            // vmaddcfp128 @0x828BB468: offset * lfSize + lPosition, every lane, one rounding.
-            PrepareRecursive(static_cast<u16>(lrNode.muFirstChildIndex + luChild),
-                             LooseOctreeChildPosition(lPosition, luChild, lfSize), lfHalfSize);
+            for (u16 luI = 0; luI < KU_NUM_SUBNODES; ++luI)                                // :359
+            {
+                Vector3 lNodeCentrePos = KA_LOOSE_OCTREE_CHILD_OFFSETS[luI] * lfBaseSize + lCentrePos;   // :362
+                PrepareRecursive(static_cast<u16>(lpNode->GetFirstChildIndex() + luI), lNodeCentrePos, lfBaseSize * 0.5f);
+            }
         }
     }
 
@@ -505,7 +479,7 @@ namespace CgsSceneManager
 
         while (lpNode->HasParent())
         {
-            lpNode = &mpNodes[lpNode->GetParentIndex()];
+            lpNode = mpNodes + lpNode->GetParentIndex();
             lpNode->muFlags |= KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
         }
     }
@@ -585,8 +559,8 @@ namespace CgsSceneManager
         LooseOctreeNode& lrNode = mpNodes[lu16NodeIndex];
 
         lrNode.SetMaxEntityRadius(0.0f);
-        lrNode.SetMinY(KF_LOOSE_OCTREE_MAX_Y);
-        lrNode.SetMaxY(KF_LOOSE_OCTREE_MIN_Y);
+        lrNode.SetMinY(KF_MAX_Y);
+        lrNode.SetMaxY(KF_MIN_Y);
         mpNodesEntityInfo[lu16NodeIndex].mxSubTreeEntityFlags = 0;
         lrNode.mxNodeEntityFlags = 0;
 
@@ -594,23 +568,22 @@ namespace CgsSceneManager
         // the loop, against the already-padded field, so the band grows by the pad once
         // per entity -- that is literally what the X360 emits (@0x828B149C / 0x828B14D8)
         // and it only ever widens the (conservative) loose box.
-        u16 lu16Entity = lrNode.muHeadIndex;
-        while (lu16Entity != KU_INVALID_NODE)
+        SpatialPartitionEntityNode* lpListNode = lrNode.mEntityList.GetHead();
+        while (lpListNode != 0)
         {
-            const SpatialPartitionEntityLink& lrLink = GetEntityLink(lu16Entity);
-            const CgsGeometric::Sphere& lrSphere = GetEntityBoundingSphereConst(lu16Entity);
+            const CgsGeometric::Sphere& lrSphere = GetEntityBoundingSphereConst(CalcEntityIndex(*lpListNode));
             const f32 lfY = lrSphere.mData.mV.y;
             const f32 lfR = lrSphere.mData.mV.w;
 
-            if (lfR > lrNode.GetMaxEntityRadius()) { lrNode.SetMaxEntityRadius(lfR); }
+            if (lfR > lrNode.GetMaxEntityRadius().GetFloat()) { lrNode.SetMaxEntityRadius(lfR); }
 
-            const f32 lfTop = (lfY + lfR > lrNode.GetMaxY()) ? (lfY + lfR) : lrNode.GetMaxY();
+            const f32 lfTop = (lfY + lfR > lrNode.GetMaxY().GetFloat()) ? (lfY + lfR) : lrNode.GetMaxY().GetFloat();
             lrNode.SetMaxY(lfTop + KF_NODE_HEIGHT_OFFSET);
-            const f32 lfBot = (lfY - lfR < lrNode.GetMinY()) ? (lfY - lfR) : lrNode.GetMinY();
+            const f32 lfBot = (lfY - lfR < lrNode.GetMinY().GetFloat()) ? (lfY - lfR) : lrNode.GetMinY().GetFloat();
             lrNode.SetMinY(lfBot - KF_NODE_HEIGHT_OFFSET);
 
-            lrNode.mxNodeEntityFlags |= lrLink.mx32TypeFlags;
-            lu16Entity = lrLink.mu16NextEntity;
+            lrNode.mxNodeEntityFlags |= (*lpListNode)->mxTypeFlags;
+            lpListNode = lrNode.mEntityList.GetNext(lpListNode);
         }
 
         mpNodesEntityInfo[lu16NodeIndex].mxSubTreeEntityFlags = lrNode.mxNodeEntityFlags;
@@ -628,12 +601,12 @@ namespace CgsSceneManager
                     UpdateRecursive(lu16ChildIndex);
                 }
 
-                if (lrChild.GetMaxEntityRadius() > lrNode.GetMaxEntityRadius())
+                if (lrChild.GetMaxEntityRadius().GetFloat() > lrNode.GetMaxEntityRadius().GetFloat())
                 {
                     lrNode.SetMaxEntityRadius(lrChild.GetMaxEntityRadius());
                 }
-                if (lrChild.GetMinY() < lrNode.GetMinY()) { lrNode.SetMinY(lrChild.GetMinY()); }
-                if (lrChild.GetMaxY() > lrNode.GetMaxY()) { lrNode.SetMaxY(lrChild.GetMaxY()); }
+                if (lrChild.GetMinY().GetFloat() < lrNode.GetMinY().GetFloat()) { lrNode.SetMinY(lrChild.GetMinY()); }
+                if (lrChild.GetMaxY().GetFloat() > lrNode.GetMaxY().GetFloat()) { lrNode.SetMaxY(lrChild.GetMaxY()); }
 
                 mpNodesEntityInfo[lu16NodeIndex].mxSubTreeEntityFlags |=
                     mpNodesEntityInfo[lu16ChildIndex].mxSubTreeEntityFlags;
@@ -642,20 +615,20 @@ namespace CgsSceneManager
 
         // MaxY still at the seed == the whole sub-tree is empty (the X360's vcmpeqfp.
         // against flt_820F27C0 @0x828B1630).
-        if (lrNode.GetMaxY() == KF_LOOSE_OCTREE_MIN_Y)
+        if (lrNode.GetMaxY().GetFloat() == KF_MIN_Y)
         {
             lrNode.SetHalfHeight(0.0f);
         }
         else
         {
-            lrNode.SetHalfHeight((lrNode.GetMaxY() - lrNode.GetMinY()) * 0.5f);
-            lrNode.mPosition.mV.y = (lrNode.GetMaxY() + lrNode.GetMinY()) * 0.5f;
+            lrNode.SetHalfHeight((lrNode.GetMaxY().GetFloat() - lrNode.GetMinY().GetFloat()) * 0.5f);
+            lrNode.mPosition.mV.y = (lrNode.GetMaxY().GetFloat() + lrNode.GetMinY().GetFloat()) * 0.5f;
         }
 
         // The LOOSE horizontal half-extent: an entity is filed by its CENTRE (the XZ
         // containment test uses the strict half base size), so the box has to grow by the
         // largest radius the sub-tree holds for it to contain every sphere.
-        lrNode.mParams0.mV.w = lrNode.GetHalfBaseSize() + lrNode.GetMaxEntityRadius();
+        lrNode.mParams0.mV.w = lrNode.GetHalfBaseSize().GetFloat() + lrNode.GetMaxEntityRadius().GetFloat();
 
         lrNode.mHalfDimensions.mV.x = lrNode.mParams0.mV.w;
         lrNode.mHalfDimensions.mV.y = lrNode.mParams1.mV.z;
@@ -665,78 +638,24 @@ namespace CgsSceneManager
         lrNode.muFlags &= ~KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
     }
 
-    // ---------------------------------------------------------------------------
-    // IndexedLinkList<SpatialPartitionEntity,u16> AddTail / Remove, hoisted out of the
-    // three X360 sites that inline them (AddEntityInternal @0x828BB828 / @0x828BBA00,
-    // SetEntityRadius @0x828BCD3C / @0x828BCBF8, and the split/merge redistribution).
-    // ---------------------------------------------------------------------------
-    void LooseOctree::LinkEntityToNode(LooseOctreeNode* lpNode, u16 lu16EntityIndex)
-    {
-        SpatialPartitionEntityLink& lrLink = GetEntityLink(lu16EntityIndex);
-        lrLink.mu16NextEntity = KU_INVALID_NODE;
-
-        if (lpNode->muNumElements == 0)
-        {
-            lrLink.mu16PrevEntity = KU_INVALID_NODE;
-            lpNode->muHeadIndex   = lu16EntityIndex;
-            lpNode->muTailIndex   = lu16EntityIndex;
-        }
-        else
-        {
-            CGS_ASSERT(lpNode->muNumElements > 0,
-                       "To add node to a zero length list call InternalAddFirstNode\n");
-            lrLink.mu16PrevEntity = lpNode->muTailIndex;
-            GetEntityLink(lpNode->muTailIndex).mu16NextEntity = lu16EntityIndex;
-            lpNode->muTailIndex = lu16EntityIndex;
-        }
-        ++lpNode->muNumElements;
-    }
-
-    void LooseOctree::UnlinkEntityFromNode(LooseOctreeNode* lpNode, u16 lu16EntityIndex)
-    {
-        SpatialPartitionEntityLink& lrLink = GetEntityLink(lu16EntityIndex);
-
-        if (lpNode->muNumElements > 1)
-        {
-            if (lu16EntityIndex == lpNode->muHeadIndex)
-            {
-                const u16 lu16Next = lrLink.mu16NextEntity;
-                lpNode->muHeadIndex = lu16Next;
-                GetEntityLink(lu16Next).mu16PrevEntity = KU_INVALID_NODE;
-            }
-            else if (lu16EntityIndex == lpNode->muTailIndex)
-            {
-                const u16 lu16Prev = lrLink.mu16PrevEntity;
-                lpNode->muTailIndex = lu16Prev;
-                GetEntityLink(lu16Prev).mu16NextEntity = KU_INVALID_NODE;
-            }
-            else
-            {
-                GetEntityLink(lrLink.mu16PrevEntity).mu16NextEntity = lrLink.mu16NextEntity;
-                GetEntityLink(lrLink.mu16NextEntity).mu16PrevEntity = lrLink.mu16PrevEntity;
-            }
-            --lpNode->muNumElements;
-        }
-        else
-        {
-            CGS_ASSERT(lpNode->muNumElements == 1,
-                       "This should only be called to add a node to list when it is zero length\n");
-            lpNode->muNumElements = 0;
-            lpNode->muHeadIndex   = KU_INVALID_NODE;
-            lpNode->muTailIndex   = KU_INVALID_NODE;
-        }
-        // (The removed element's own next/prev are deliberately left alone, as on the console.)
-    }
-
     // ===========================================================================
-    // AddEntityToGraph / AddEntityInternal @ 0x828BB648
+    // AddEntityToGraph / AddEntityInternal @ 0x828BB648 (DWARF CgsLooseOctree.cpp:433)
     //
     // Descend from the root while the entity's sphere still fits the child it falls in
-    // (CalcNextSubNode picks the child; EntityInsideNodeBounds gates the step, and the
-    // descent also stops once the entity's DIAMETER exceeds the child's
-    // MaxRadiusThreshold -- a large object is filed higher up so the loose bounds of the
-    // small cells stay tight), then link it onto that node's intrusive entity list and
-    // flag the branch for the bounds update.
+    // (CalcNextSubNode picks the child; the descent also stops once the entity's DIAMETER exceeds the
+    // node's MaxRadiusThreshold -- a large object is filed higher up so the loose bounds of the
+    // small cells stay tight), then link it onto that node's entity list.
+    // DWARF locals :435 lpEntity, :436 lpEntityInfo, :437 lEntityBoundingSphere, :439 lpNode, :441 position,
+    // :443 radius; the three header asserts run first (ARTIST 0x828BB680 / 0x828BB6AC / 0x828BB6D8: :370, :384, :392).
+    // The descent is the update-then-test loop ARTIST lays out: the node's flags and sub-tree count are updated BEFORE
+    // the stop test (0x828BB75C..0x828BB764 for the root, 0x828BB7E0..0x828BB808 for each child entered), the test
+    // being `radius > threshold` first, `HasChildren()` second (0x828BB798, 0x828BB7AC). The `while (!(radius > ..) &&
+    // HasChildren())` spelling gave 86.7 and a different schedule; this form 91.9.
+    // OPEN (91.9): ARTIST loads the sphere vector twice (0x828BB730 for the radius splat, 0x828BB734 for `position`,
+    // which stays in v127 across the CalcNextSubNode call), where the XDK folds the two loads into one and splats the radius
+    // out of the position register (vspltw128). Tried without effect: `position` as a value or a reference, declared before or
+    // after `radius`, GetPosition() called at the use site (two loads, but v127 is then not kept across the call), the
+    // reference formed from GetData().GetVector3(). No source fact found for the second load.
     // ===========================================================================
     void LooseOctree::AddEntityToGraph(u16 lu16Id)
     {
@@ -745,39 +664,42 @@ namespace CgsSceneManager
 
     void LooseOctree::AddEntityInternal(u16 lu16EntityIndex)
     {
-        CGS_ASSERT(lu16EntityIndex < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES");
-        if (mpNodes == 0 || lu16EntityIndex >= KI_MAX_NUM_ENTITIES)
+        SpatialPartitionEntityNode& lpEntity = GetEntity(lu16EntityIndex);                                       // :435
+        SpatialPartitionEntityInfo* lpEntityInfo = GetEntityInfo(lu16EntityIndex);                               // :436
+        const CgsGeometric::Sphere& lEntityBoundingSphere = GetEntityBoundingSphere(lu16EntityIndex);            // :437
+
+        LooseOctreeNode* lpNode = mpRootNode;                                                                    // :439
+
+        const Vector3& position = lEntityBoundingSphere.GetPosition();                                           // :441
+        float32_t radius = lEntityBoundingSphere.GetRadius() * 2.0f;                                             // :443
+
+        for (;;)
         {
-            return;
+            lpNode->muFlags |= KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
+            ++lpNode->muSubTreeEntityCount;
+
+            if (radius > lpNode->GetMaxRadiusThreshold() || !lpNode->HasChildren())
+            {
+                break;
+            }
+            lpNode = CalcNextSubNode(position, lpNode);
         }
 
-        const CgsGeometric::Sphere& lrSphere = GetEntityBoundingSphere(lu16EntityIndex);
-        const f32 lfDiameter = lrSphere.mData.mV.w * 2.0f;
-
-        // Descend from the root. Every node on the path takes the NEEDS_UPDATE flag and a
-        // sub-tree count bump ON THE WAY DOWN (which is why this never needs
-        // FlagBranchForUpdate); the descent stops as soon as the entity's DIAMETER
-        // outgrows the node's admissible-size threshold (mParams0.z), or at a leaf.
-        u16 lu16NodeIndex = 0;
-        mpNodes[0].muFlags |= KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
-        ++mpNodes[0].muSubTreeEntityCount;
-
-        while (!(lfDiameter > mpNodes[lu16NodeIndex].GetMaxRadiusThreshold()) &&
-               mpNodes[lu16NodeIndex].muFirstChildIndex != KU_INVALID_NODE)
-        {
-            const LooseOctreeNode& lrNode = mpNodes[lu16NodeIndex];
-            lu16NodeIndex = GetNodeIndex(CalcNextSubNode(Vector3(lrSphere.mData.mV), &lrNode));
-
-            mpNodes[lu16NodeIndex].muFlags |= KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
-            ++mpNodes[lu16NodeIndex].muSubTreeEntityCount;
-        }
-
-        LinkEntityToNode(&mpNodes[lu16NodeIndex], lu16EntityIndex);
-        maEntityInfo[lu16EntityIndex].muSpatialPartitionNodeID = reinterpret_cast<u32>(&mpNodes[lu16NodeIndex]);
+        lpNode->mEntityList.AddTail(&lpEntity);
+        lpEntityInfo->muSpatialPartitionNodeID = GetSpatialPartitionIdByNode(lpNode);
     }
 
     // ===========================================================================
-    // RemoveEntityFromGraph / RemoveEntityInternal @ 0x828C9818 / 0x828BB948
+    // RemoveEntityFromGraph / RemoveEntityInternal @ 0x828C9818 / 0x828BB948 (DWARF CgsLooseOctree.cpp:477)
+    // DWARF locals :479 lpEntity, :480 lpEntityInfo, :481 luNodeIndex, :482 lpNode; the first two header asserts
+    // (:370, :384) run first (0x828BB974 / 0x828BB9A0), the node is addressed from the info record's id
+    // (0x828BB9D4..0x828BB9F4) and RemoveNode is inlined with its streamed :1137 assert (0x828BBAD4).
+    // OPEN (85.4): the walk up. ARTIST forms the address of the node's parent-index field (`addi r10,r27,0x40`, 0x828BBB60)
+    // before the flags store, tests HasParent through the displacement (`lhz r8,0x40(r27)`) and reads GetParentIndex through
+    // that pointer at the loop top (`lhz r11,0(r10)`, 0x828BBB88), re-forming the pointer for the next node (0x828BBBA8); the
+    // XDK reuses the one load (`slwi` where ARTIST has `rotlwi`). The same pointer shape is in FlagBranchForUpdate
+    // 0x828AA800 (60.5). Tried without effect: HasParent written through GetParentIndex(), GetParentIndex returning a
+    // reference, `mpNodes + index` for `&mpNodes[index]`.
     // ===========================================================================
     void LooseOctree::RemoveEntityFromGraph(u16 lu16Id)
     {
@@ -786,38 +708,22 @@ namespace CgsSceneManager
 
     void LooseOctree::RemoveEntityInternal(u16 lu16EntityIndex)
     {
-        CGS_ASSERT(lu16EntityIndex < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES");
-        if (mpNodes == 0 || lu16EntityIndex >= KI_MAX_NUM_ENTITIES)
-        {
-            return;
-        }
+        SpatialPartitionEntityNode& lpEntity = GetEntity(lu16EntityIndex);                                       // :479
+        SpatialPartitionEntityInfo* lpEntityInfo = GetEntityInfo(lu16EntityIndex);                               // :480
+        u16 luNodeIndex = GetNodeBySpatialPartitionId(lpEntityInfo->muSpatialPartitionNodeID);                   // :481
+        LooseOctreeNode* lpNode = &mpNodes[luNodeIndex];                                                         // :482
 
-        LooseOctreeNode* lpOwner = reinterpret_cast<LooseOctreeNode*>(maEntityInfo[lu16EntityIndex].muSpatialPartitionNodeID);
-        if (lpOwner == 0)
-        {
-            return;   // not in the graph (already removed, or never added)
-        }
+        lpNode->mEntityList.RemoveNode(&lpEntity);
+        lpEntityInfo->muSpatialPartitionNodeID = 0;
 
-        const u16 lu16NodeIndex = GetNodeIndex(lpOwner);
-        UnlinkEntityFromNode(lpOwner, lu16EntityIndex);
-        maEntityInfo[lu16EntityIndex].muSpatialPartitionNodeID = 0;
-
-        // Walk UP flagging + decrementing (the mirror of the add descent; this is
-        // FlagBranchForUpdate with the extra sub-tree count step).
-        u16 lu16Walk = lu16NodeIndex;
-        for (;;)
+        // Walk UP flagging + decrementing (the mirror of the add descent).
+        lpNode->muFlags |= KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
+        --lpNode->muSubTreeEntityCount;
+        while (lpNode->HasParent())
         {
-            LooseOctreeNode& lrWalk = mpNodes[lu16Walk];
-            lrWalk.muFlags |= KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
-            if (lrWalk.muSubTreeEntityCount > 0)
-            {
-                --lrWalk.muSubTreeEntityCount;
-            }
-            if (lrWalk.muParentIndex == KU_INVALID_NODE)
-            {
-                break;
-            }
-            lu16Walk = lrWalk.muParentIndex;
+            lpNode = &mpNodes[lpNode->GetParentIndex()];
+            lpNode->muFlags |= KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
+            --lpNode->muSubTreeEntityCount;
         }
     }
 
@@ -879,11 +785,11 @@ namespace CgsSceneManager
         const f32 lfOldRadius = lrSphere.mData.mV.w;
 
         // Still inside this node's admissible band -> stay put.
-        if (!(lfRadius > lpOldNode->GetMaxRadiusThreshold()) &&
-            !(lpOldNode->GetMaxRadiusThreshold() * 0.5f >= lfRadius))
+        if (!(lfRadius > lpOldNode->GetMaxRadiusThreshold().GetFloat()) &&
+            !(lpOldNode->GetMaxRadiusThreshold().GetFloat() * 0.5f >= lfRadius))
         {
             lrSphere.mData.mV.w = lfRadius;
-            if (lfRadius > lpOldNode->GetMaxEntityRadius())
+            if (lfRadius > lpOldNode->GetMaxEntityRadius().GetFloat())
             {
                 FlagBranchForUpdate(lpOldNode);
             }
@@ -899,7 +805,7 @@ namespace CgsSceneManager
         {
             // GROW: climb until the node admits it, dropping the sub-tree count of every
             // node LEFT behind.
-            while (lfRadius > lpNewNode->GetMaxRadiusThreshold())
+            while (lfRadius > lpNewNode->GetMaxRadiusThreshold().GetFloat())
             {
                 if (lpNewNode == mpRootNode)
                 {
@@ -916,7 +822,7 @@ namespace CgsSceneManager
         {
             // SHRINK: descend while the child band still fits, bumping the count of every
             // node ENTERED.
-            while (lpNewNode->GetMaxRadiusThreshold() * 0.5f >= lfRadius)
+            while (lpNewNode->GetMaxRadiusThreshold().GetFloat() * 0.5f >= lfRadius)
             {
                 if (lpNewNode->muFirstChildIndex == KU_INVALID_NODE)
                 {
@@ -930,10 +836,10 @@ namespace CgsSceneManager
 
         if (lpNewNode != lpOldNode)
         {
-            UnlinkEntityFromNode(lpOldNode, lu16Id);
-            LinkEntityToNode(lpNewNode, lu16Id);
-            CGS_ASSERT_AT(lpNewNode != 0, "lpNode", CGS_ARTIST_FILE_CGSLOOSEOCTREE_H, 721);
-            maEntityInfo[lu16Id].muSpatialPartitionNodeID = reinterpret_cast<u32>(lpNewNode);
+            lpOldNode->mEntityList.RemoveNode(&GetEntity(lu16Id));
+            lpNewNode->mEntityList.AddTail(&GetEntity(lu16Id));
+            // The "lpNode" assert of header line :721 (the one this site carried inline) is GetSpatialPartitionIdByNode's own now.
+            maEntityInfo[lu16Id].muSpatialPartitionNodeID = GetSpatialPartitionIdByNode(lpNewNode);
         }
 
         lrSphere.mData.mV.w = lfRadius;
@@ -1031,7 +937,7 @@ namespace CgsSceneManager
             return;
         }
 
-        CGS_ASSERT_AT(lpNode->CountElements() > muAdaptiveNodeSplitThreshold,
+        CGS_ASSERT_AT(static_cast<u32>(lpNode->mEntityList.CountElements()) > muAdaptiveNodeSplitThreshold,
                    "(uint32_t)lpNode->mEntityList.CountElements() > muAdaptiveNodeSplitThreshold", CGS_ARTIST_LOOSE_OCTREE_FILE, 814);
         CGS_ASSERT_AT(mFreeNodeGroupPool.GetNumFree() > 0, "mFreeNodeGroupPool.GetNumFree() > 0", CGS_ARTIST_LOOSE_OCTREE_FILE, 815);
         CGS_ASSERT_AT(luDepth >= muDepth - 1, "luDepth >= muDepth-1", CGS_ARTIST_LOOSE_OCTREE_FILE, 816);
@@ -1065,63 +971,59 @@ namespace CgsSceneManager
     //                           turn while the pool has a free group (0x828BC30C)
     // This node's own sub-tree count does not change: its entities only move down its sub-tree.
     // ===========================================================================
-    void LooseOctree::SplitAndPropogateRecursive(u16 lu16NodeIndex, u32 luDepth)
+    void LooseOctree::SplitAndPropogateRecursive(u16 luNodeIndex, u32 luDepth)
     {
-        LooseOctreeNode* lpNode = &mpNodes[lu16NodeIndex];
+        LooseOctreeNode* lpNode = &mpNodes[luNodeIndex];                                   // :838
 
-        LooseOctreeNodeAllocation* lpAllocation = mFreeNodeGroupPool.Pop();
+        LooseOctreeNodeAllocation* lpAllocation = mFreeNodeGroupPool.Pop();                // :843
         CGS_ASSERT_STREAM_AT(lpAllocation != 0, "Failed to allocate child nodes\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 844);
         lpNode->SetFirstChildIndex(lpAllocation->muFirstChildIndex);
 
-        const u16 lu16FirstChild = lpAllocation->muFirstChildIndex;
-        const f32 lfSize         = lpNode->GetHalfBaseSize() * 2.0f;
-        for (u32 luChild = 0; luChild < KU_NUM_SUBNODES; ++luChild)
+        u16 luFirstChildIndex = lpAllocation->muFirstChildIndex;                           // :848
+        LooseOctreeNode* lpChildren = &mpNodes[luFirstChildIndex];                         // :849
+
+        f32 lfNodeBaseSize = lpNode->GetHalfBaseSize() * 2.0f;                             // :851
+        for (u16 luI = 0; luI < KU_NUM_SUBNODES; ++luI)                                    // :852
         {
-            LooseOctreeNode* lpChild = &mpNodes[lu16FirstChild + luChild];
+            LooseOctreeNode* lpChild = &lpChildren[luI];                                   // :856
+            Vector3 lNodePosition = lpNode->GetPosition();                                 // :863
+            Vector3 lChildNodeCentrePos = KA_LOOSE_OCTREE_CHILD_OFFSETS[luI] * lfNodeBaseSize + lNodePosition;   // :864
             lpChild->SetFirstChildIndex(KU_INVALID_NODE);
-            lpChild->SetParentIndex(GetNodeIndex(lpNode));
-            PrepareRecursive(static_cast<u16>(lpNode->GetFirstChildIndex() + luChild),
-                             LooseOctreeChildPosition(lpNode->mPosition, luChild, lfSize), lpNode->GetHalfBaseSize());
+            lpChild->SetParentIndex(luNodeIndex);
+            PrepareRecursive(static_cast<u16>(luFirstChildIndex + luI), lChildNodeCentrePos, lpNode->GetHalfBaseSize());
         }
 
-        const f32 lfChildMaxRadius = lpNode->GetMaxRadiusThreshold() * 0.5f;
-        if (static_cast<s32>(lpNode->CountElements()) > 0)
+        f32 lfNodeMinRadius = lpNode->GetMaxRadiusThreshold() * 0.5f;                      // :869
+        SpatialPartitionEntityNode* lpListNode = lpNode->mEntityList.GetHead();            // :870
+        while (lpListNode != 0)
         {
-            u16 lu16Entity = lpNode->muHeadIndex;
-            for (;;)
+            SpatialPartitionEntityNode* lpNextListNode = lpNode->mEntityList.GetNext(lpListNode);   // :874
+            SpatialPartitionEntityInfo* lpEntityInfo = GetEntityInfoFromEntity(*lpListNode);        // :875
+            CgsGeometric::Sphere& lEntityBoundingSphere = GetEntityBoundingSphere(CalcEntityIndex(*lpListNode));   // :876
+
+            if (lEntityBoundingSphere.GetRadius() <= lfNodeMinRadius)
             {
-                const SpatialPartitionEntityLink& lrLink = GetEntityLink(lu16Entity);
-                const u16 lu16Next = lrLink.mu16NextEntity;
+                LooseOctreeNode* lpChild = CalcNextSubNode(lEntityBoundingSphere.GetPosition(), lpNode);   // :881
 
-                const u16 lu16EntityIndex = CalcEntityIndex(lrLink);
-                const CgsGeometric::Sphere& lrSphere = GetEntityBoundingSphere(lu16EntityIndex);
-                if (lfChildMaxRadius >= lrSphere.mData.mV.w)
-                {
-                    LooseOctreeNode* lpChild = CalcNextSubNode(Vector3(lrSphere.mData.mV), lpNode);
-                    UnlinkEntityFromNode(lpNode, lu16EntityIndex);
-                    LinkEntityToNode(lpChild, lu16EntityIndex);
-                    CGS_ASSERT(lpChild != 0, "lpNode");
-                    maEntityInfo[lu16EntityIndex].muSpatialPartitionNodeID = reinterpret_cast<u32>(lpChild);
-                    ++lpChild->muSubTreeEntityCount;
-                    FlagBranchForUpdate(lpChild);
-                }
-
-                if (lu16Next == KU_INVALID_ENTITY_LINK)
-                {
-                    break;
-                }
-                lu16Entity = lu16Next;
+                lpNode->mEntityList.RemoveNode(lpListNode);
+                lpChild->mEntityList.AddTail(lpListNode);
+                lpEntityInfo->muSpatialPartitionNodeID = GetSpatialPartitionIdByNode(lpChild);
+                ++lpChild->muSubTreeEntityCount;
+                FlagBranchForUpdate(lpChild);
             }
+
+            lpListNode = lpNextListNode;
         }
 
         if (luDepth < muAdaptiveMaxDepth - 1)
         {
-            for (u32 luChild = 0; luChild < KU_NUM_SUBNODES; ++luChild)
+            for (u16 luI = 0; luI < KU_NUM_SUBNODES; ++luI)
             {
-                if (mpNodes[lu16FirstChild + luChild].muSubTreeEntityCount > muAdaptiveNodeSplitThreshold &&
+                LooseOctreeNode* lpChild = &lpChildren[luI];                               // :901
+                if (lpChild->muSubTreeEntityCount > muAdaptiveNodeSplitThreshold &&
                     mFreeNodeGroupPool.GetNumFree() != 0)
                 {
-                    SplitAndPropogateRecursive(static_cast<u16>(lu16FirstChild + luChild), luDepth + 1);
+                    SplitAndPropogateRecursive(static_cast<u16>(luFirstChildIndex + luI), luDepth + 1);
                 }
             }
         }
@@ -1141,41 +1043,35 @@ namespace CgsSceneManager
     //                           `srawi 2 ; addze` a signed divide -- and make this node a leaf
     // The target's sub-tree count does not change: the entities never leave its sub-tree.
     // ===========================================================================
-    void LooseOctree::MergeSubTreeRecursive(u16 lu16NodeIndex, LooseOctreeNode* lpTargetNode, u32 luDepth)
+    void LooseOctree::MergeSubTreeRecursive(u16 luNodeIndex, LooseOctreeNode* lpMergeRoot, u32 luDepth)
     {
-        LooseOctreeNode* lpNode = &mpNodes[lu16NodeIndex];
+        LooseOctreeNode* lpNode = &mpNodes[luNodeIndex];                                   // :973
 
-        if (lpNode != lpTargetNode && static_cast<s32>(lpNode->CountElements()) > 0)
+        if (lpNode != lpMergeRoot)
         {
-            u16 lu16Entity = lpNode->muHeadIndex;
-            for (;;)
+            SpatialPartitionEntityNode* lpListNode = lpNode->mEntityList.GetHead();        // :980
+            while (lpListNode != 0)
             {
-                const SpatialPartitionEntityLink& lrLink = GetEntityLink(lu16Entity);
-                const u16 lu16Next = lrLink.mu16NextEntity;
+                SpatialPartitionEntityNode* lpNextNode = lpNode->mEntityList.GetNext(lpListNode);   // :983
+                SpatialPartitionEntityInfo* lpEntityInfo = GetEntityInfoFromEntity(*lpListNode);    // :984
 
-                const u16 lu16EntityIndex = CalcEntityIndex(lrLink);
-                CGS_ASSERT_AT(lpTargetNode != 0, "lpNode", CGS_ARTIST_FILE_CGSLOOSEOCTREE_H, 721);
-                maEntityInfo[lu16EntityIndex].muSpatialPartitionNodeID = reinterpret_cast<u32>(lpTargetNode);
-                UnlinkEntityFromNode(lpNode, lu16EntityIndex);
-                LinkEntityToNode(lpTargetNode, lu16EntityIndex);
+                // The "lpNode" assert of header line :721 (inline here before) is GetSpatialPartitionIdByNode's own now.
+                lpEntityInfo->muSpatialPartitionNodeID = GetSpatialPartitionIdByNode(lpMergeRoot);
+                lpNode->mEntityList.RemoveNode(lpListNode);
+                lpMergeRoot->mEntityList.AddTail(lpListNode);
 
-                if (lu16Next == KU_INVALID_ENTITY_LINK)
-                {
-                    break;
-                }
-                lu16Entity = lu16Next;
+                lpListNode = lpNextNode;
             }
         }
 
         if (lpNode->HasChildren())
         {
-            for (u32 luChild = 0; luChild < KU_NUM_SUBNODES; ++luChild)
+            u16 luFirstChildIndex = lpNode->GetFirstChildIndex();                          // :997
+            for (u32 luI = 0; luI < KU_NUM_SUBNODES; ++luI)                                // :1000
             {
-                MergeSubTreeRecursive(static_cast<u16>(lpNode->GetFirstChildIndex() + luChild), lpTargetNode,
-                                      luDepth + 1);
+                MergeSubTreeRecursive(static_cast<u16>(luFirstChildIndex + luI), lpMergeRoot, luDepth + 1);
             }
-            mFreeNodeGroupPool.PushIndex(
-                static_cast<u16>((static_cast<s32>(lpNode->GetFirstChildIndex()) - 1) / static_cast<s32>(KU_NUM_SUBNODES)));
+            mFreeNodeGroupPool.PushIndex(static_cast<u16>((static_cast<s32>(lpNode->GetFirstChildIndex()) - 1) / static_cast<s32>(KU_NUM_SUBNODES)));
             lpNode->SetFirstChildIndex(KU_INVALID_NODE);
         }
     }
@@ -1222,7 +1118,7 @@ namespace CgsSceneManager
 
             maFrustumTestJobData[luI].mpRootNode = mpRootNode;
             maFrustumTestJobData[luI].mpRootNodeInfo = mpNodesEntityInfo;
-            maFrustumTestJobData[luI].mpEntityArray = &maEntityLinks[0];
+            maFrustumTestJobData[luI].mpEntityArray = GetBaseNode();
             maFrustumTestJobData[luI].mpEntityBoundingSphereArray = &maEntityBoundingSpheres[0];
             maFrustumTestJobData[luI].muNumNodes = static_cast<u32>(mFreeNodeGroupPool.GetPoolSize()) << 2;
             maFrustumTestJobData[luI].muNumEntities = KI_MAX_NUM_ENTITIES;
@@ -1332,72 +1228,33 @@ namespace CgsSceneManager
     }
 
     // ===========================================================================
-    // FrustumTestEntities -- the NARROWING frustum query.
+    // FrustumTestEntities @ 0x828B1CA0 (DWARF CgsLooseOctree.cpp:2523) -- the NARROWING frustum query.
     //
-    // Handed an explicit run of entity indices (an earlier query's published results)
-    // rather than a tree root, it re-runs only the per-entity accept test on them:
-    // no node classification, no traversal, no recursion. Every survivor was already
-    // in the run it was given, so the answer is always a subset of that run.
-    //
-    // Store for store this is the leaf of the tree walk with the chain link replaced
-    // by an array index -- the same type-flag gate on the entity's link, the same
-    // eight-lane SoA plane batch against the entity's bounding sphere, the same
-    // PushResult on accept. The tree walk's node counter is NOT touched: nothing here
-    // visits a node.
+    // Handed an explicit run of entity indices (an earlier query's published results) rather than a tree root, it
+    // re-runs only the per-entity accept test on them: no node classification, no traversal, no recursion. Every
+    // survivor was already in the run it was given, so the answer is always a subset of that run.
+    // DWARF locals: lCgsFrustum :2526 (the 128-byte copy of the query frustum, ARTIST 0x828B1CC4..0x828B1CE0), luI :2529,
+    // lpEntity :2531, lu16EntityIndex :2534, lEntityBoundingSphere :2535. The index is read from the run twice
+    // (0x828B1D48 for GetEntity, 0x828B1D84 for the entity index): the asserts between them are calls.
     // ===========================================================================
-    void LooseOctree::FrustumTestEntities(const CgsGeometric::Frustum& lrFrustum,
-                                          u32 lx32EntityTypeMask,
-                                          const u16* lpu16Entities, s32 liNumEntities,
-                                          CoarseQueryResultBuffer<16384>* lpResultBuffer)
+    void LooseOctree::FrustumTestEntities(const CgsGeometric::Frustum& lFrustum,
+                                          u32 lx32EntityTypeFlags,
+                                          u16* lpEntitiesIn, u32 luNumEntitiesIn,
+                                          CoarseQueryResultBuffer<16384>* lpResultBufferOut)
     {
-        if (liNumEntities == 0)
+        CgsGeometric::Frustum lCgsFrustum = lFrustum;                                      // :2526
+
+        for (u32 luI = 0; luI < luNumEntitiesIn; ++luI)                                    // :2529
         {
-            return;
-        }
-
-        // The console copies the eight swizzled planes into its frame once, before the
-        // loop, and keeps them in registers for its whole length.
-        FrustumTestParams lParams;
-        lParams.mpFrustum          = &lrFrustum;
-        lParams.mx32EntityTypeMask = lx32EntityTypeMask;
-        lParams.mpResultBuffer     = lpResultBuffer;
-        lParams.mpJobResultBuffer  = 0;
-        lParams.muNumNodesVisited  = 0;
-        lParams.CachePlanes();
-
-        for (s32 liEntity = 0; liEntity < liNumEntities; ++liEntity)
-        {
-            const u16 lu16Entity = lpu16Entities[liEntity];
-
-            CGS_ASSERT(lu16Entity < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES");
-
-            const SpatialPartitionEntityLink& lrLink = GetEntityLink(lu16Entity);
-            if ((lrLink.mx32TypeFlags & lx32EntityTypeMask) == 0)
+            const SpatialPartitionEntity* lpEntity = GetEntity(lpEntitiesIn[luI]).GetData();   // :2531
+            if ((lpEntity->mxTypeFlags & lx32EntityTypeFlags) != 0)
             {
-                continue;
-            }
-
-            CGS_ASSERT(lu16Entity < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES");
-
-            const Vector3Plus& lrSphere =
-                GetEntityBoundingSphereConst(lu16Entity).mData;
-            const f32 lfCx = lrSphere.mV.x, lfCy = lrSphere.mV.y;
-            const f32 lfCz = lrSphere.mV.z, lfR  = lrSphere.mV.w;
-
-            bool lbInside = true;
-            for (u32 luPlane = 0; luPlane < 8; ++luPlane)
-            {
-                if (lParams.maNx[luPlane] * lfCx + lParams.maNy[luPlane] * lfCy
-                    + lParams.maNz[luPlane] * lfCz - lParams.maD[luPlane] > lfR)
+                u16 lu16EntityIndex = lpEntitiesIn[luI];                                   // :2534
+                const CgsGeometric::Sphere& lEntityBoundingSphere = GetEntityBoundingSphere(lu16EntityIndex);   // :2535
+                if (lCgsFrustum.IsSphereInFrustum(lEntityBoundingSphere))
                 {
-                    lbInside = false;
-                    break;
+                    lpResultBufferOut->PushResult(lu16EntityIndex);
                 }
-            }
-
-            if (lbInside)
-            {
-                lpResultBuffer->PushResult(lu16Entity);
             }
         }
     }
@@ -1427,7 +1284,7 @@ namespace CgsSceneManager
             const IntersectionResult leResult = NodeInsideFrustum(&lrNode, lpParams->mpFrustum);
             if (leResult == E_INTERSECTIONRESULT_INSIDE)
             {
-                TrivialAcceptRecursive(lu16NodeIndex, lpParams);
+                TrivialAcceptRecursive(lu16NodeIndex, lpParams->mx32EntityTypeMask, lpParams->mpResultBuffer);
                 return;
             }
             if (leResult == E_INTERSECTIONRESULT_OUTSIDE)
@@ -1436,9 +1293,9 @@ namespace CgsSceneManager
             }
         }
 
-        if (lrNode.muNumElements > 0)
+        if (lrNode.mEntityList.CountElements() > 0)
         {
-            TestNodeEntities(lrNode.muHeadIndex, lpParams);
+            TestNodeEntities(lrNode.mEntityList.GetHeadIndex(), lpParams);
         }
 
         if (lrNode.muFirstChildIndex != KU_INVALID_NODE)
@@ -1456,34 +1313,40 @@ namespace CgsSceneManager
     }
 
     // ===========================================================================
-    // TrivialAcceptRecursive @ 0x828B1B50 -- the same walk with no frustum test: the
-    // node's loose bounds are entirely inside the frustum, so every entity it holds is
-    // too. Gated per child on the sub-tree type mask exactly as the tested walk is.
+    // TrivialAcceptRecursive @ 0x828B1B50 (DWARF CgsLooseOctree.cpp:2340) -- the same walk with no frustum test: the
+    // node's loose bounds are entirely inside the frustum, so every entity it holds is too. Gated per child on the
+    // sub-tree type mask exactly as the tested walk is. DWARF locals: lpNode :2342, lpListNode :2351, lpEntity :2354,
+    // lu16EntityIndex :2357, luFirstChildIndex :2370, lpChildren :2372, luI :2376.
     // ===========================================================================
-    void LooseOctree::TrivialAcceptRecursive(u16 lu16NodeIndex, FrustumTestParams* lpParams)
+    void LooseOctree::TrivialAcceptRecursive(u16 lu16NodeIndex, u32 lxEntityTypeFlags,
+                                             CoarseQueryResultBuffer<16384>* lpResultBufferOut) const
     {
-        LooseOctreeNode& lrNode = mpNodes[lu16NodeIndex];
+        LooseOctreeNode* lpNode = &mpNodes[lu16NodeIndex];                                 // :2342
 
-        u16 lu16Entity = lrNode.muHeadIndex;
-        while (lu16Entity != KU_INVALID_NODE)
+        if ((lpNode->mxNodeEntityFlags & lxEntityTypeFlags) != 0)                          // ARTIST 0x828B1B88
         {
-            const SpatialPartitionEntityLink& lrLink = GetEntityLink(lu16Entity);
-            if ((lrLink.mx32TypeFlags & lpParams->mx32EntityTypeMask) != 0)
+            SpatialPartitionEntityNode* lpListNode = lpNode->mEntityList.GetHead();        // :2351
+            while (lpListNode != 0)
             {
-                PushCoarseResult(lpParams, lu16Entity);
+                SpatialPartitionEntity* lpEntity = lpListNode->GetData();                  // :2354
+                if ((lpEntity->mxTypeFlags & lxEntityTypeFlags) != 0)
+                {
+                    u16 lu16EntityIndex = CalcEntityIndex(*lpListNode);                    // :2357
+                    lpResultBufferOut->PushResult(lu16EntityIndex);
+                }
+                lpListNode = lpNode->mEntityList.GetNext(lpListNode);
             }
-            lu16Entity = lrLink.mu16NextEntity;
         }
 
-        if (lrNode.muFirstChildIndex != KU_INVALID_NODE)
+        if (lpNode->HasChildren())
         {
-            for (u32 luChild = 0; luChild < KU_NUM_SUBNODES; ++luChild)
+            u16 luFirstChildIndex = lpNode->GetFirstChildIndex();                          // :2370
+            LooseOctreeNodeEntityInfo* lpChildren = &mpNodesEntityInfo[luFirstChildIndex]; // :2372
+            for (u32 luI = 0; luI < KU_NUM_SUBNODES; ++luI)                                // :2376
             {
-                const u16 lu16ChildIndex = static_cast<u16>(lrNode.muFirstChildIndex + luChild);
-                if ((lpParams->mx32EntityTypeMask &
-                     mpNodesEntityInfo[lu16ChildIndex].mxSubTreeEntityFlags) != 0)
+                if ((lpChildren[luI].mxSubTreeEntityFlags & lxEntityTypeFlags) != 0)
                 {
-                    TrivialAcceptRecursive(lu16ChildIndex, lpParams);
+                    TrivialAcceptRecursive(static_cast<u16>(luFirstChildIndex + luI), lxEntityTypeFlags, lpResultBufferOut);
                 }
             }
         }
@@ -1493,7 +1356,7 @@ namespace CgsSceneManager
     // TestNodeEntities -- the leaf accept loop the walkers share.
     //
     // Per entity in the node's chain:
-    //   * skip unless (maEntityLinks[i].mx32TypeFlags & queryMask) -- the FIRST word of
+    //   * skip unless (maEntities[i]'s mxTypeFlags & queryMask) -- the FIRST word of
     //     the 8-byte link, read at `this + 8*(i+16)`;
     //   * load the bounding sphere at `this + 16*(i+5008)` and run the SoA plane batch
     //         dA = P0*cx + P1*cy + P2*cz - P3      (lanes = frustum planes 0..3)
@@ -1511,8 +1374,8 @@ namespace CgsSceneManager
         {
             CGS_ASSERT(lu16Entity < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES");
 
-            const SpatialPartitionEntityLink& lrLink = GetEntityLink(lu16Entity);
-            if ((lrLink.mx32TypeFlags & lpParams->mx32EntityTypeMask) != 0)
+            const SpatialPartitionEntityNode& lrLink = GetEntity(lu16Entity);
+            if ((lrLink->mxTypeFlags & lpParams->mx32EntityTypeMask) != 0)
             {
                 const Vector3Plus& lrSphere =
                     GetEntityBoundingSphereConst(lu16Entity).mData;
@@ -1536,7 +1399,7 @@ namespace CgsSceneManager
                 }
             }
 
-            lu16Entity = lrLink.mu16NextEntity;
+            lu16Entity = lrLink.GetNextIndex();
         }
     }
 
@@ -1670,13 +1533,13 @@ namespace CgsSceneManager
             std::abs(static_cast<f32>(lDiff.GetY())) <= lDimensionsPlusRadius.GetY() &&
             std::abs(static_cast<f32>(lDiff.GetZ())) <= lDimensionsPlusRadius.GetZ())
         {
-            if ((lrNode.mxNodeEntityFlags & lpParams->mx32EntityTypeFlags) != 0 &&
-                static_cast<s32>(lrNode.muNumElements) > 0)
+            if ((lrNode.mxNodeEntityFlags & lpParams->mx32EntityTypeFlags) != 0)
             {
-                const SpatialPartitionEntityLink* lpListNode = lrNode.mpListElements + lrNode.muHeadIndex;
+                // DWARF :1522 lpListNode = GetHead(): the head accessor carries the count test (ARTIST has the one `cmpwi ; ble`).
+                const SpatialPartitionEntityNode* lpListNode = lrNode.mEntityList.GetHead();
                 while (lpListNode)
                 {
-                    if ((lpListNode->mx32TypeFlags & lpParams->mx32EntityTypeFlags) != 0)
+                    if (((*lpListNode)->mxTypeFlags & lpParams->mx32EntityTypeFlags) != 0)
                     {
                         const u16 lu16EntityIndex = CalcEntityIndex(*lpListNode);
                         const CgsGeometric::Sphere& lrEntityBoundingSphere =
@@ -1687,10 +1550,7 @@ namespace CgsSceneManager
                         if (MagnitudeSquared(lEntityDiff) <= lfTotalRadius * lfTotalRadius)
                             lpResultBufferOut->PushResult(lu16EntityIndex);
                     }
-                    const u16 lu16Next = lpListNode->mu16NextEntity;
-                    if (lu16Next == KU_INVALID_ENTITY_LINK)
-                        break;
-                    lpListNode = lrNode.mpListElements + lu16Next;
+                    lpListNode = lrNode.mEntityList.GetNext(lpListNode);
                 }
             }
 
@@ -1883,7 +1743,7 @@ namespace CgsSceneManager
     // @ 0x828BCF50 -- LineTestRecursive (DWARF CgsLooseOctree.cpp:1654, const, 731 insns).
     //
     // ONE NODE'S OWN ENTITIES (0x828BCF7C..0x828BD4F0), when the node's type mask meets the query's:
-    //   the chain is walked muNumElements times from muHeadIndex (0x828BCFEC..0x828BD328); an entity
+    //   the chain is walked CountElements() times from the list head (0x828BCFEC..0x828BD328); an entity
     //   whose link mask meets the query's is filed into a four-slot batch -- its index recovered from
     //   the link address (CalcEntityIndex, "luIndex < (uint32_t)KI_MAX_NUM_ENTITIES",
     //   CgsSpatialPartition.h:417) and its bounding sphere copied in (GetEntityBoundingSphere,
@@ -1906,15 +1766,15 @@ namespace CgsSceneManager
 
         if ((lrNode.mxNodeEntityFlags & lpParams->mx32EntityTypeFlags) != 0)
         {
-            const s32 liNumElements = static_cast<s32>(lrNode.muNumElements);           // cmpwi (signed)
+            const s32 liNumElements = lrNode.mEntityList.CountElements();               // cmpwi (signed)
             if (liNumElements > 0)
             {
                 CGS_ALIGN(16) CgsGeometric::Sphere laBatch[4] = {};                           // sp+0xD0
                 u16 lau16BatchEntities[4] = { 0, 0, 0, 0 };                                // sp+0x60
                 s32 liBatchCount = 0;
 
-                u16 lu16Link = lrNode.muHeadIndex;
-                // The count is trusted, as on the console: the chain is walked muNumElements times, and its
+                const SpatialPartitionEntityNode* lpListNode = lrNode.mEntityList.GetHead();
+                // The count is trusted, as on the console: the chain is walked CountElements() times, and its
                 // next-link step (0x828BD300..0x828BD31C) turns an end-of-chain 0xFFFF into a null link that the
                 // next pass would dereference. REMOVED 2026-09-25 (REVIEW-J on 335639ce): an invented NOT-X360
                 // guard stood here (stop + assert on a 0xFFFF link). MEASURED never taken with a default-off
@@ -1924,10 +1784,9 @@ namespace CgsSceneManager
                 // 0 guard hits.
                 for (u32 luRemaining = static_cast<u32>(liNumElements); luRemaining != 0; --luRemaining)
                 {
-                    const SpatialPartitionEntityLink& lrLink = GetEntityLink(lu16Link);
-                    if ((lpParams->mx32EntityTypeFlags & lrLink.mx32TypeFlags) != 0)
+                    if ((lpParams->mx32EntityTypeFlags & (*lpListNode)->mxTypeFlags) != 0)
                     {
-                        const u16 lu16Entity = CalcEntityIndex(lrLink);
+                        const u16 lu16Entity = CalcEntityIndex(*lpListNode);
                         lau16BatchEntities[liBatchCount] = lu16Entity;
                         laBatch[liBatchCount]            = GetEntityBoundingSphereConst(lu16Entity);
                         ++liBatchCount;
@@ -1947,7 +1806,7 @@ namespace CgsSceneManager
                             liBatchCount = 0;
                         }
                     }
-                    lu16Link = lrLink.mu16NextEntity;
+                    lpListNode = lrNode.mEntityList.GetNext(lpListNode);
                 }
 
                 if (liBatchCount > 0)
@@ -1986,8 +1845,8 @@ namespace CgsSceneManager
             if ((mpNodesEntityInfo[lu16Child].mxSubTreeEntityFlags & lpParams->mx32EntityTypeFlags) != 0)
             {
                 const LooseOctreeNode& lrChild = mpNodes[lu16Child];
-                const f32 lfHalfSize   = lrChild.GetHalfSize();
-                const f32 lfHalfHeight = lrChild.GetHalfHeight();
+                const f32 lfHalfSize   = lrChild.GetHalfSize().GetFloat();
+                const f32 lfHalfHeight = lrChild.GetHalfHeight().GetFloat();
                 lrBox.mMin.mV.x = lrChild.mPosition.mV.x - lfHalfSize;
                 lrBox.mMin.mV.y = lrChild.mPosition.mV.y - lfHalfHeight;
                 lrBox.mMin.mV.z = lrChild.mPosition.mV.z - lfHalfSize;
@@ -2083,8 +1942,8 @@ namespace CgsSceneManager
     //   mNodeTransform's translation row +0x8D900). If the caller's volume intersects none of it
     //   (GetPrimitiveIntersections == 0) the whole sub-tree is pruned. There is NO node type-mask gate here,
     //   unlike the line walk.
-    // THE ENTITIES (0x828BDF34..0x828BE08C), when muNumElements > 0: the node's link list is walked from
-    //   muHeadIndex through mu16NextEntity until the 0xFFFF sentinel (the count only gates the entry; the
+    // THE ENTITIES (0x828BDF34..0x828BE08C), when CountElements() > 0: the node's link list is walked from
+    //   the head index through GetNextIndex() until the 0xFFFF sentinel (the count only gates the entry; the
     //   console also tests each link POINTER for null, `cmplwi r20, 0`, which a host array element never is).
     //   A link whose type mask meets the query's recovers its entity index (CalcEntityIndex, :417) and bounding
     //   sphere (GetEntityBoundingSphere, :392), which becomes the query SphereVolume -- the radius (w) into
@@ -2097,9 +1956,9 @@ namespace CgsSceneManager
         const LooseOctreeNode&          lrNode         = mpNodes[lu16NodeIndex];
         CoarseQueryResultBuffer<16384>* lpResultBuffer = lpParams->mpResultBufferOut;   // lwz r15, 8(r28)
 
-        mpNodeVolume->mBoxData.mfHx = lrNode.GetHalfSize();                               // stfs +0x44
-        mpNodeVolume->mBoxData.mfHy = lrNode.GetHalfHeight();                             // stfs +0x48
-        mpNodeVolume->mBoxData.mfHz = lrNode.GetHalfSize();                               // stfs +0x4C
+        mpNodeVolume->mBoxData.mfHx = lrNode.GetHalfSize().GetFloat();                    // stfs +0x44
+        mpNodeVolume->mBoxData.mfHy = lrNode.GetHalfHeight().GetFloat();                  // stfs +0x48
+        mpNodeVolume->mBoxData.mfHz = lrNode.GetHalfSize().GetFloat();                    // stfs +0x4C
         mNodeTransform.wAxis.mV.x = lrNode.mPosition.mV.x;                                      // stvx128 +0x8D900
         mNodeTransform.wAxis.mV.y = lrNode.mPosition.mV.y;
         mNodeTransform.wAxis.mV.z = lrNode.mPosition.mV.z;
@@ -2111,13 +1970,13 @@ namespace CgsSceneManager
             return;
         }
 
-        if (static_cast<s32>(lrNode.muNumElements) > 0)                                   // cmpwi / ble
+        if (lrNode.mEntityList.CountElements() > 0)                                       // cmpwi / ble
         {
-            u16 lu16Link = lrNode.muHeadIndex;                                            // lhz 0x4C(r26)
+            u16 lu16Link = lrNode.mEntityList.GetHeadIndex();                             // lhz 0x4C(r26)
             for (;;)
             {
-                const SpatialPartitionEntityLink& lrLink = GetEntityLink(lu16Link);
-                if ((lpParams->mx32EntityTypeFlags & lrLink.mx32TypeFlags) != 0)
+                const SpatialPartitionEntityNode& lrLink = GetEntity(lu16Link);
+                if ((lpParams->mx32EntityTypeFlags & lrLink->mxTypeFlags) != 0)
                 {
                     const u16 lu16Entity = CalcEntityIndex(lrLink);
                     const CgsGeometric::Sphere& lrSphere = GetEntityBoundingSphere(lu16Entity);
@@ -2135,8 +1994,8 @@ namespace CgsSceneManager
                     }
                 }
 
-                lu16Link = lrLink.mu16NextEntity;                                         // lhz 4(r20)
-                if (lu16Link == KU_INVALID_ENTITY_LINK)                                   // cmplwi 0xFFFF ; beq
+                lu16Link = lrLink.GetNextIndex();                                         // lhz 4(r20)
+                if (lu16Link == KU_SPATIAL_PARTITION_INVALID_ID)                          // cmplwi 0xFFFF ; beq
                 {
                     break;
                 }
@@ -2159,4 +2018,3 @@ namespace CgsSceneManager
     }
 }
 
-#undef CGS_ARTIST_FILE_CGSLOOSEOCTREE_H

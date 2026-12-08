@@ -904,7 +904,7 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
                 continue;
             }
 
-            SpatialPartitionEntityLink* lpNewEntity =
+            SpatialPartitionEntityNode* lpNewEntity =
                 lpPartition->AllocEntity(lu16Index,
                                          static_cast<u32>(lrEvent.miField14),
                                          lrEvent.mTransformLane,

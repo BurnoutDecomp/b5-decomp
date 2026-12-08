@@ -154,7 +154,7 @@ namespace CgsSceneManager
                                  CoarseQueryResultBuffer<16384>* lpResultBuffer)
         {
             mpSpatialPartition->FrustumTestEntities(lFrustum, lx32EntityTypeFlags, lpu16Entities,
-                                                    static_cast<s32>(luNumEntities), lpResultBuffer);
+                                                    luNumEntities, lpResultBuffer);
         }
 
         // The active partition (SceneManagerModule's frustum-test entry points call it

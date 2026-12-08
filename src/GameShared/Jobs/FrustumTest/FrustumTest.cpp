@@ -41,7 +41,7 @@ namespace CgsSceneManager
     }
 
     // 0x82BDF7B8 and 0x82BDF848: resolve and enqueue entity indices.
-    SpatialPartitionEntityLink& FrustumTestJob::GetEntityNode(u16 lu16Entity)
+    SpatialPartitionEntityNode& FrustumTestJob::GetEntityNode(u16 lu16Entity)
     {
         if (lu16Entity >= SpatialPartition::KI_MAX_NUM_ENTITIES)
             FrustumJobAssert(CGS_ASSERT_LOCATION(CGS_ARTIST_FRUSTUM_JOB_FILE,
@@ -167,16 +167,16 @@ namespace CgsSceneManager
                 return liResult;
 
             const u32 lxNodeEntityFlags = lpNode->mxNodeEntityFlags;
-            const int liEntityCount     = static_cast<s32>(lpNode->muNumElements);
+            const int liEntityCount     = lpNode->mEntityList.CountElements();
             if ((lxNodeEntityFlags & mxCurrentEntityTypeFlags) != 0 && liEntityCount > 0)
             {
-                for (u16 lu16Entity = lpNode->muHeadIndex;
+                for (u16 lu16Entity = lpNode->mEntityList.GetHeadIndex();
                      lu16Entity != 0xFFFF;)
                 {
-                    SpatialPartitionEntityLink& lrEntityNode = GetEntityNode(lu16Entity);
-                    if ((lrEntityNode.mx32TypeFlags & mxCurrentEntityTypeFlags) != 0)
+                    SpatialPartitionEntityNode& lrEntityNode = GetEntityNode(lu16Entity);
+                    if ((lrEntityNode->mxTypeFlags & mxCurrentEntityTypeFlags) != 0)
                         PushEntityForTesting(lu16Entity);
-                    lu16Entity = lrEntityNode.mu16NextEntity;
+                    lu16Entity = lrEntityNode.GetNextIndex();
                 }
             }
 
@@ -274,22 +274,22 @@ namespace CgsSceneManager
         for (;;)
         {
             const u32 lxNodeEntityFlags = lpNode->mxNodeEntityFlags;
-            const int liEntityCount     = static_cast<s32>(lpNode->muNumElements);
+            const int liEntityCount     = lpNode->mEntityList.CountElements();
             if ((lxNodeEntityFlags & mxCurrentEntityTypeFlags) != 0 && liEntityCount > 0)
             {
-                for (u16 lu16Entity = lpNode->muHeadIndex;
+                for (u16 lu16Entity = lpNode->mEntityList.GetHeadIndex();
                      lu16Entity != 0xFFFF;)
                 {
-                    SpatialPartitionEntityLink& lrEntityNode = GetEntityNode(lu16Entity);
+                    SpatialPartitionEntityNode& lrEntityNode = GetEntityNode(lu16Entity);
                     lpResult = &lrEntityNode;
-                    if ((lrEntityNode.mx32TypeFlags & mxCurrentEntityTypeFlags) != 0)
+                    if ((lrEntityNode->mxTypeFlags & mxCurrentEntityTypeFlags) != 0)
                     {
                         JobCoarseResultBuffer* lpBuf = mJobData.mpResultBuffer;
                         lpBuf->mpu16Buffer[lpBuf->muCurrentWriteOffset] = lu16Entity;
                         ++lpBuf->maQueryNumResults[lpBuf->muNumQueries];
                         ++lpBuf->muCurrentWriteOffset;
                     }
-                    lu16Entity = lrEntityNode.mu16NextEntity;
+                    lu16Entity = lrEntityNode.GetNextIndex();
                 }
             }
 

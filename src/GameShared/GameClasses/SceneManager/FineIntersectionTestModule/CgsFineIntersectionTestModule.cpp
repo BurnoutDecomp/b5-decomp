@@ -399,9 +399,9 @@ namespace
     void ProcessBranchNode(rw::collision::KdTreeLineQuery& lrQuery,
                            const rw::collision::KdTreeLineQuery::StackElement& lrEntry)
     {
-        const rw::collision::KdTree::BranchNode* lpaBranchNodes =
+        const rw::collision::KDTree::BranchNode* lpaBranchNodes =
             lrQuery.m_kdtree->mpBranchNodes;
-        const rw::collision::KdTree::BranchNode& lrNode = lpaBranchNodes[lrEntry.m_nodeRef.muIndex];
+        const rw::collision::KDTree::BranchNode& lrNode = lpaBranchNodes[lrEntry.m_nodeRef.muIndex];
 
         const u32 luAxis    = lrNode.muAxis;
         const f32 lfPad     = (&lrQuery.m_lineClipper.m_padding.mV.x)[luAxis];

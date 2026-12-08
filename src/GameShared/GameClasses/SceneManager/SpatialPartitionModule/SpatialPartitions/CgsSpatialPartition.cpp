@@ -19,7 +19,7 @@ namespace CgsSceneManager
 // AddEntityToGraph (vtable slot +0x38) with the same id. A null return trips the assert.
 void SpatialPartition::AddEntity(u16 lu16Id, u32 lxTypeFlags, Vector3 lPosition, float32_t lfRadius)
 {
-    SpatialPartitionEntityLink* lpNewEntity =
+    SpatialPartitionEntityNode* lpNewEntity =
         AllocEntity(lu16Id, lxTypeFlags, lPosition, lfRadius);
 
     if (lpNewEntity == 0)
@@ -40,30 +40,21 @@ void SpatialPartition::AddEntity(u16 lu16Id, u32 lxTypeFlags, Vector3 lPosition,
 // query flags against), park the intrusive chain link as unlinked, and write the
 // bounding sphere into the parallel pool. Returns the record, or null when the index
 // is out of range.
-SpatialPartitionEntityLink*
-SpatialPartition::AllocEntity(u16 lu16Id, u32 lxTypeFlags, Vector3 lPosition, float32_t lfRadius)
+SpatialPartitionEntityNode*
+SpatialPartition::AllocEntity(u16 lu16Index, u32 lx32EntityTypeFlags, Vector3 lPosition, float32_t lfRadius)
 {
-    CGS_ASSERT_AT(lu16Id < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES", CGS_ARTIST_CGSSPATIALPARTITION_FILE, 121);
-    if (lu16Id >= KI_MAX_NUM_ENTITIES)
-    {
-        return 0;
-    }
+    // DWARF cpp:119 (local :123 lEntity). ARTIST 0x828B10A0..0x828B1150: ONE streamed assert (line 121: the id, " at ", the
+    // position through operator<<(Vector3) 0x82203F70) and NO early return -- the body runs on after a failed check, addressing
+    // the node by plain index (no header assert of GetEntity), one vector store for the sphere (Sphere::Set) and ONE word store
+    // for the type mask (0x828B1188 `stw r26, 0(r3)`); the node address stays in r3 as the return value.
+    CGS_ASSERT_STREAM_AT(lu16Index < KI_MAX_NUM_ENTITIES, "Out of bounds entity id: " << lu16Index << " at " << lPosition, CGS_ARTIST_CGSSPATIALPARTITION_FILE, 121);
 
-    // The X360 body writes ONLY the type-flags word here (@0x828B1188 `stw r26, 0(r3)`);
-    // the two list links are set by the node the entity is filed on. They are parked as
-    // unlinked so a stale chain can never be walked before the insert runs.
-    SpatialPartitionEntityLink& lrLink = maEntityLinks[lu16Id];
-    lrLink.mx32TypeFlags  = lxTypeFlags;
-    lrLink.mu16NextEntity = KU_INVALID_ENTITY_LINK;
-    lrLink.mu16PrevEntity = KU_INVALID_ENTITY_LINK;
+    SpatialPartitionEntityNode& lEntity = maEntities[lu16Index];                                   // :123
 
-    CgsGeometric::Sphere& lrSphere = maEntityBoundingSpheres[lu16Id];
-    lrSphere.mData.mV.x = lPosition.mV.x;
-    lrSphere.mData.mV.y = lPosition.mV.y;
-    lrSphere.mData.mV.z = lPosition.mV.z;
-    lrSphere.mData.mV.w = lfRadius;
+    maEntityBoundingSpheres[lu16Index].Set(lPosition, VecFloat(lfRadius));
+    lEntity->mxTypeFlags = lx32EntityTypeFlags;
 
-    return &lrLink;
+    return &lEntity;
 }
 
 } // namespace CgsSceneManager

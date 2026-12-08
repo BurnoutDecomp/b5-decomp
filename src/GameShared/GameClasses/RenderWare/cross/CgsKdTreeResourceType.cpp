@@ -45,13 +45,17 @@ namespace CgsResource
         lpVolume->mpVTable = reinterpret_cast<Volume::VTable*>(vType);   // the serialised word occupies the slot, as FixableVolume::FixDown
 
         // The tree's branch table and the procedural's four member pointers become offsets from their owners.
-        KdTree* kdtree = triKDTree->GetKDTree();
-        kdtree->mpBranchNodes = reinterpret_cast<KdTree::BranchNode*>(
+        KDTree* kdtree = triKDTree->GetKDTree();
+        // FixDown stores the tree's pointer fields as offsets from the triangle tree (DWARF CgsKdTreeResourceType.cpp locals
+        // `kdtree` :238, `KdTreeDelta` :239): a uintptr_t subtraction on each field.
+        kdtree->mpBranchNodes = reinterpret_cast<KDTree::BranchNode*>(
             reinterpret_cast<uintptr_t>(kdtree->mpBranchNodes) - reinterpret_cast<uintptr_t>(kdtree));
         const uintptr_t luDelta = reinterpret_cast<uintptr_t>(triKDTree);
         triKDTree->m_tris  = reinterpret_cast<TriangleKDTreeProcedural::Triangle*>(reinterpret_cast<uintptr_t>(triKDTree->m_tris) - luDelta);
         triKDTree->m_verts = reinterpret_cast<rw::math::vpu::Vector3*>(reinterpret_cast<uintptr_t>(triKDTree->m_verts) - luDelta);
-        triKDTree->m_map   = reinterpret_cast<KdTree*>(reinterpret_cast<uintptr_t>(triKDTree->m_map) - luDelta);
+        // DWARF CgsKdTreeResourceType.cpp:231 triKDTree; ARTIST FixDown 0x828A9020 converts the map pointer the way it does
+        // m_tris / m_verts / m_flags in the lines around it: a uintptr_t subtraction of the tree's own address.
+        triKDTree->m_map   = reinterpret_cast<KDTree*>(reinterpret_cast<uintptr_t>(triKDTree->m_map) - luDelta);
         triKDTree->m_flags = reinterpret_cast<u32*>(reinterpret_cast<uintptr_t>(triKDTree->m_flags) - luDelta);
     }
 
