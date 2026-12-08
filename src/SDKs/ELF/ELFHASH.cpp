@@ -1,30 +1,31 @@
 #include "SDKs/Packages/Lion/Final/eauk_common/Common/ElfHash.h"
 
-s32 ELFHASH::BuildHash(const char* lpcText, char lcTerminator)
+s32 ELFHASH::BuildHash(const char* apString, char aSep)
 {
-    u32 luHash = 0;
+    u32 lHash = 0;
+    u32 lIndex = 0;
+    u32 lTemp;
 
-    for (; *lpcText != 0; ++lpcText)
+    while (apString[lIndex] != '\0' && aSep != apString[lIndex])
     {
-        char lcChar = *lpcText;
-        if (lcTerminator == lcChar)
-            break;
+        char lChr = apString[lIndex];
 
-        if (lcChar >= 'A' && lcChar <= 'Z')
+        if (lChr >= 'A' && lChr <= 'Z')
         {
-            lcChar = static_cast<char>(lcChar + ('a' - 'A'));
+            lChr = static_cast<char>(lChr + ('a' - 'A'));
         }
 
         // ARTIST 0x8290816C sign-extends the byte before adding it to the hash.
-        luHash = (luHash << 4) + lcChar;
-        const u32 luHighNibble = luHash & 0xf0000000;
-        if (luHighNibble != 0)
+        lHash = (lHash << 4) + lChr;
+        lTemp = lHash & 0xf0000000;
+        if (lTemp != 0)
         {
-            luHash ^= luHighNibble >> 24;
+            lHash ^= lTemp >> 24;
         }
 
-        luHash &= ~luHighNibble;
+        lHash &= ~lTemp;
+        ++lIndex;
     }
 
-    return static_cast<s32>(luHash);
+    return static_cast<s32>(lHash);
 }

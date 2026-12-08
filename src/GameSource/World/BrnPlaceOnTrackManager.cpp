@@ -18,6 +18,7 @@
 #include <cfloat>   // FLT_MAX
 #include <cstring>  // [sweep] strchr
 #include <cmath>    // sinf / cosf / std::sqrt
+#include <xboxmath.h> // XMMatrixRotationAxis (GetValuesForCarSelect @0x822D35B0)
 #define CGS_ARTIST_FILE_BRNPLACEONTRACKMANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/PlaceOnTrack/BrnPlaceOnTrackManager.cpp"
 
 // =============================================================================
@@ -83,30 +84,9 @@ static const Vector3 KA_CAR_SELECT_NORMAL_RANDOMISE[3] =
 static const Vector3 K_CAR_SELECT_DROP_WORLD_RIGHT(1.0f, 0.0f, 0.0f);
 
 // ---------------------------------------------------------------------------
-// XMMatrixRotationAxis @0x82203610 (== XMMatrixRotationNormal(Normalize(axis), angle)) followed
-// by the console's row-vector transform of a vector by that matrix (asm 0x822D35D0..0x822D3608:
-// vspltw x/y/z ; row0*x ; vmaddfp row1*y ; vmaddfp row2*z). Rows of XMMatrixRotationNormal with
-// s = sin, c = cos, t = 1 - c and n the unit axis:
-//   r0 = ( t.nx.nx + c,     t.nx.ny + s.nz,  t.nx.nz - s.ny )
-//   r1 = ( t.nx.ny - s.nz,  t.ny.ny + c,     t.ny.nz + s.nx )
-//   r2 = ( t.nx.nz + s.ny,  t.ny.nz - s.nx,  t.nz.nz + c    )
+// XMMatrixRotationAxis @0x82203610 is called directly in GetValuesForCarSelect
+// (ARTIST 0x822D35B0), followed by transforming the normal by rows 0..2.
 // ---------------------------------------------------------------------------
-static Vector3 RotateAboutAxis( const Vector3& lrV, const Vector3& lrAxis, f32 lfAngle )
-{
-    const Vector3 lN = rw::math::vpu::Normalize( lrAxis );
-    const f32 lfS = sinf( lfAngle );
-    const f32 lfC = cosf( lfAngle );
-    const f32 lfT = 1.0f - lfC;
-    const f32 lfX = lN.mV.x, lfY = lN.mV.y, lfZ = lN.mV.z;
-
-    const rw::math::vpu::VectorIntrinsic lRow0Intrinsic = { lfT * lfX * lfX + lfC,       lfT * lfX * lfY + lfS * lfZ, lfT * lfX * lfZ - lfS * lfY, 0.0f }; const Vector3 lRow0(lRow0Intrinsic);
-    const rw::math::vpu::VectorIntrinsic lRow1Intrinsic = { lfT * lfX * lfY - lfS * lfZ, lfT * lfY * lfY + lfC,       lfT * lfY * lfZ + lfS * lfX, 0.0f }; const Vector3 lRow1(lRow1Intrinsic);
-    const rw::math::vpu::VectorIntrinsic lRow2Intrinsic = { lfT * lfX * lfZ + lfS * lfY, lfT * lfY * lfZ - lfS * lfX, lfT * lfZ * lfZ + lfC,       0.0f }; const Vector3 lRow2(lRow2Intrinsic);
-
-    { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { lRow0.mV.x * lrV.mV.x + lRow1.mV.x * lrV.mV.y + lRow2.mV.x * lrV.mV.z,
-                    lRow0.mV.y * lrV.mV.x + lRow1.mV.y * lrV.mV.y + lRow2.mV.y * lrV.mV.z,
-                    lRow0.mV.z * lrV.mV.x + lRow1.mV.z * lrV.mV.y + lRow2.mV.z * lrV.mV.z, 0.0f }; const Vector3 lResult(lResultIntrinsic); return lResult; }
-}
 
 // ---------------------------------------------------------------------------
 // ComputeBestPlaceOnT  @ 0x822BE238
@@ -678,11 +658,12 @@ void PlaceOnTrackManager::GetValuesForCarSelect(
     {
         const f32 lfAngle = mRandom.RandomVecFloat().GetFloat() * KVF_TWO_PI;
 
-        const Vector3 lAxis = *lResetNormal;                       // `lvx128 v1, r0, r30` before the call
-        const rw::math::vpu::VectorIntrinsic lNormalIntrinsic = { lResetNormal->mV.x + KA_CAR_SELECT_NORMAL_ADD[liType].mV.x,
-                                   lResetNormal->mV.y + KA_CAR_SELECT_NORMAL_ADD[liType].mV.y,
-                                   lResetNormal->mV.z + KA_CAR_SELECT_NORMAL_ADD[liType].mV.z, 0.0f }; Vector3 lNormal(lNormalIntrinsic);
-        lNormal = RotateAboutAxis( lNormal, lAxis, lfAngle );
+        const Vector3 lAxis = *lResetNormal;
+        const XMMATRIX lmRot = XMMatrixRotationAxis( lAxis.mV, lfAngle );
+        const __vector4 lvAdded = __vaddfp( lResetNormal->mV, KA_CAR_SELECT_NORMAL_ADD[liType].mV );
+        Vector3 lNormal( __vmaddfp( lmRot.r[2], __vspltw( lvAdded, 2 ),
+            __vmaddfp( lmRot.r[1], __vspltw( lvAdded, 1 ),
+                __vmulfp( lmRot.r[0], __vspltw( lvAdded, 0 ) ) ) ) );
 
         GetRandomVector( mRandom, lNormal, lNormal, KA_CAR_SELECT_NORMAL_RANDOMISE[liType] );
         *lResetNormal = rw::math::vpu::Normalize( lNormal );

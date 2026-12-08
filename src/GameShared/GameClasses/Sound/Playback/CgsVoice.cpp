@@ -142,15 +142,10 @@ bool Slot::Attach(Voice& arVoice, Handle<Content> ahContent)
         // content.mContentSpec -> ContentType -> ContentClass (the class the incoming
         // content belongs to).
         const ContentType&  lkrType  = lrContent.GetContentSpec().GetContentType();
-        const ContentClass& lkrClass = lkrType.GetContentClass();
+        const ContentClass& lkrClass = *mpContentClass; // binds before GetContentClass (ARTIST lwz r30, 4(r31) @ 0x826C7824)
 
-        // Inlined ContentClass::operator== : Entity mName + mTypeName match against
-        // the class this slot was authored to accept.
-        const u32* lpuThis  = reinterpret_cast<const u32*>(mpContentClass);
-        const u32* lpuOther = reinterpret_cast<const u32*>(&lkrClass);
-        bool lbMatch = (lpuThis[0] == lpuOther[0]) && (lpuThis[1] == lpuOther[1]);
-
-        if (lbMatch)
+        // Check Entity mName + mTypeName match against the class this slot was authored to accept.
+        if (lkrClass == lkrType.GetContentClass())
         {
             Detach(arVoice);          // drop any content currently bound
 

@@ -441,7 +441,7 @@ namespace CgsGui
     bool GuiResourceModule::HasPendingResourceRequests(OutputBuffer* lpOutput)
     {
         lpOutput->GetResourceRequestQueue()->Clear();
-        return mNumWaitingResourceAllocations != mReceiverQueue.GetLength();
+        return mReceiverQueue.GetLength() != mNumWaitingResourceAllocations;
     }
 
     // X360 0x8285F708. Every pending LOAD record that did not acquire directly gets its

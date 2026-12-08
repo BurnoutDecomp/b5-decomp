@@ -19,11 +19,6 @@
 // it moved to the header for the same reason. Nothing about the values changes.
 renderengine::DepthStencilState* CgsDepthStencilStateFactory::saDepthStencilStates[E_FACTORY_DEPTH_STENCIL_STATE_COUNT] = {};
 
-CgsDepthStencilStateFactory::CgsDepthStencilStateFactory()
-{
-    // Not console-attested for this TU (declaration-only); no ledger body to reconstruct from.
-}
-
 // Build the 5 depth/stencil states into saDepthStencilStates, asserting
 // each slot came back non-null. Every state shares the same fixed parameter block; only
 // the comparison function (muFunction) and the depth test/write enable flags differ.

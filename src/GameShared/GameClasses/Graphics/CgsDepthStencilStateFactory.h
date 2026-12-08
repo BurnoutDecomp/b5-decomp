@@ -85,7 +85,7 @@ enum EFactoryDepthStencilState
 class CgsDepthStencilStateFactory
 {
 public:
-    CgsDepthStencilStateFactory();   // declared in the original header; no console body attested here
+    CgsDepthStencilStateFactory() {} // inline empty ctor matches CgsBlendStateFactory / CgsRasterizerStateFactory
 
     // Build the 5 depth/stencil states into saDepthStencilStates.
     virtual void Construct(rw::IResourceAllocator* lpAllocator);

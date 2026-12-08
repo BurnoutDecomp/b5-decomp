@@ -425,7 +425,7 @@ void CgsGraphics::DispatchList::DispatchAllObjectToMesh(const DispatchPacketInte
     // The full count participates in the signed range check at ARTIST 0x827FD804.
     s32 liEndIndex = static_cast<s32>(muCount);
     if (liNumToDispatch >= 0)
-        liEndIndex = rw::core::stdc::Min(liEndIndex, liStartIndex + liNumToDispatch);
+        liEndIndex = rw::core::stdc::Min(liStartIndex + liNumToDispatch, static_cast<s32>(muCount));
 
     if (liStartIndex < liEndIndex)
     {

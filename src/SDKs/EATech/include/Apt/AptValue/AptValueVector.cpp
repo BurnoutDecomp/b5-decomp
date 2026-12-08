@@ -162,6 +162,14 @@ void AptValueVector::SetAt(int32_t nIndex, AptValue* pValue)
 }
 
 // ---------------------------------------------------------------------------
+// AptValueVector::IsVectorFull  @0x82ADC130
+// ---------------------------------------------------------------------------
+int AptValueVector::IsVectorFull() const
+{
+    return (mnCapacity >= mnTop) ? 1 : 0;
+}
+
+// ---------------------------------------------------------------------------
 // ReleaseValues @0x82ADCF60 uses the deferred-release count at +4. A live
 // reference clears the release marker; an unreferenced value is force-deleted.
 // ---------------------------------------------------------------------------

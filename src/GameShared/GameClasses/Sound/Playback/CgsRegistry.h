@@ -40,6 +40,11 @@ struct Entity
     Entity(Name lTypeName) : mTypeName(lTypeName) {}
     Entity(Name lName, Name lTypeName) : mName(lName), mTypeName(lTypeName) {}
 
+    bool operator==(const Entity& lrOther) const
+    {
+        return (lrOther.mName == mName) && (lrOther.mTypeName == mTypeName);
+    }
+
     // CgsDataStructures.h (DWARF, part of the deferred Entity surface above). The
     // interned entry name accessor. FLAG (additive home-grow): the SpliceBankStatistics
     // TTY dump reads a ContentSpec's name via GetName() (X360 SpliceBankStatistics::

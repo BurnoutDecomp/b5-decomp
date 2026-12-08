@@ -151,8 +151,9 @@ extern "C" void CryptRSAInitMaster(CryptRSAT* state, const u8* master, s32 lengt
     }
     state->EncryptBlock[0] = 0;
     state->EncryptBlock[1] = 2;
-    state->EncryptBlock[state->iKeyModSize - length - 1] = 0;
-    std::memcpy(state->EncryptBlock + state->iKeyModSize - length, master, length);
+    s32 offset = state->iKeyModSize - length;
+    state->EncryptBlock[offset - 1] = 0;
+    std::memcpy(state->EncryptBlock + offset, master, length);
 }
 
 extern "C" void CryptRSAInitSignature(CryptRSAT* state, const u8* signature, s32 length)

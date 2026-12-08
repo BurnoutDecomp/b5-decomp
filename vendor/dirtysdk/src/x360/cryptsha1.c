@@ -10,8 +10,7 @@ CGS_STATIC_ASSERT(offsetof(CryptSha1T, strData) == 0x1C, "ARTIST SHA-1 input blo
 
 #define SHA1_ROTL(bits, word) (((word) << (bits)) | ((word) >> (32 - (bits))))
 
-// cryptsha1.c:72. Remaining difference of CryptSha1Final (nonmatching 96.6): the copy loop ends with bne in ARTIST (0x82B41C1C),
-// blt here; the clamp-then-for form, a ternary clamp and a combined i < uLength && i < 20 test all give blt or a worse score.
+// cryptsha1.c:72. ARTIST @ 0x82B41C1C uses bne (i != uLength) after clamping uLength <= 20.
 static void _CryptSha1CopyHash(CryptSha1T* pSha1, void* pBuffer, u32 uLength)
 {
     u8* pOutput;
@@ -19,7 +18,7 @@ static void _CryptSha1CopyHash(CryptSha1T* pSha1, void* pBuffer, u32 uLength)
 
     pOutput = (u8*)pBuffer;
     uLength = (uLength > 20) ? 20 : uLength;
-    for (i = 0; i < uLength; i++)
+    for (i = 0; i != uLength; i++)
         pOutput[i] = (u8)(pSha1->H[i >> 2] >> ((3 - (i & 3)) * 8));
 }
 

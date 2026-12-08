@@ -140,7 +140,7 @@ public:
     // IsVectorFull @0x82ADC130 -- full when live-count(+4) >= capacity(+0); i.e.
     // mnCapacity (the +4 top) >= mnTop (the +0 capacity). x64 signature parity:
     // returns int (the export's i32 result), not bool.
-    int     IsVectorFull() const { return (mnCapacity >= mnTop) ? 1 : 0; }
+    int     IsVectorFull() const;
 
     void PushValue(AptValue* pValue)
     {
