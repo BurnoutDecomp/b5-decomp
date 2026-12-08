@@ -14,15 +14,15 @@ struct KdTreeLineQueryBase
     // ARTIST 82BB0430-82BB0444 copies each element as two aligned words.
     struct CGS_ALIGN(8) StackElement
     {
-        KdTree::NodeRef m_nodeRef;
+        KDTree::NodeRef m_nodeRef;
         f32 m_pa;
         f32 m_pb;
     };
 
-    KdTreeLineQueryBase(const KdTree* lpKdTree, math::vpu::Vector3 lStart,
+    KdTreeLineQueryBase(const KDTree* lpKdTree, math::vpu::Vector3 lStart,
                        math::vpu::Vector3 lEnd, f32 lfFatness);
 
-    const KdTree* m_kdtree;
+    const KDTree* m_kdtree;
     AALineClipper m_lineClipper;
     StackElement m_stack[32];
     u32 m_top;
@@ -32,7 +32,7 @@ struct KdTreeLineQueryBase
 
 struct KdTreeLineQuery : public KdTreeLineQueryBase
 {
-    KdTreeLineQuery(const KdTree* lpKdTree, math::vpu::Vector3 lStart,
+    KdTreeLineQuery(const KDTree* lpKdTree, math::vpu::Vector3 lStart,
                    math::vpu::Vector3 lEnd, f32 lfFatness);
     void ClipEnd(f32 lfFarParam);
 };

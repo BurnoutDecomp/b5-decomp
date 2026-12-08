@@ -5,7 +5,7 @@ namespace rw
 namespace collision
 {
 
-inline KdTreeBBoxQueryBase::KdTreeBBoxQueryBase(const KdTree* lpKdTree, const AABBox& lrBox)
+inline KdTreeBBoxQueryBase::KdTreeBBoxQueryBase(const KDTree* lpKdTree, const AABBox& lrBox)
     : m_kdtree(lpKdTree), m_bbox(lrBox)
 {
     m_resultCount = 0;
@@ -23,7 +23,7 @@ inline KdTreeBBoxQueryBase::KdTreeBBoxQueryBase(const KdTree* lpKdTree, const AA
     }
 }
 
-KdTreeBBoxQuery::KdTreeBBoxQuery(const KdTree* lpKdTree, const AABBox& lrBox)
+KdTreeBBoxQuery::KdTreeBBoxQuery(const KDTree* lpKdTree, const AABBox& lrBox)
     : KdTreeBBoxQueryBase(lpKdTree, lrBox)
 {
 }

@@ -11,7 +11,7 @@ namespace collision
 {
 
 // DecFIGS kdtree.h:174-177. ARTIST reads the two counts and the in-place bounds.
-struct KdTree
+struct KDTree
 {
     struct NodeRef
     {
@@ -37,18 +37,21 @@ struct KdTree
     static ResourceDescriptor GetResourceDescriptor(u32 luNumBranchNodes, u32 luNumEntries, const AABBox& lrBBox);
 };
 
-CGS_STATIC_ASSERT((offsetof(KdTree,mpBranchNodes)==0x00), "KDTree branches");
-CGS_STATIC_ASSERT((offsetof(KdTree,muNumBranchNodes)==0x04), "KDTree branch count");
-CGS_STATIC_ASSERT((offsetof(KdTree,muNumEntries)==0x08), "KDTree entries");
-CGS_STATIC_ASSERT((offsetof(KdTree,mBBox)==0x10), "KDTree box");
-CGS_STATIC_ASSERT((sizeof(KdTree)==0x30), "KDTree size");
+CGS_STATIC_ASSERT((offsetof(KDTree,mpBranchNodes)==0x00), "KDTree branches");
+CGS_STATIC_ASSERT((offsetof(KDTree,muNumBranchNodes)==0x04), "KDTree branch count");
+CGS_STATIC_ASSERT((offsetof(KDTree,muNumEntries)==0x08), "KDTree entries");
+CGS_STATIC_ASSERT((offsetof(KDTree,mBBox)==0x10), "KDTree box");
+CGS_STATIC_ASSERT((sizeof(KDTree)==0x30), "KDTree size");
+
+// Keep the old spelling for the resource and scene-query callers during migration.
+typedef KDTree KdTree;
 
 // DecFIGS kdtreebboxquerybase.h:29-44 and kdtreebboxquery.h:47-55.
 struct KdTreeBBoxQueryBase
 {
-    KdTreeBBoxQueryBase(const KdTree* lpKdTree, const AABBox& lrBox);
+    KdTreeBBoxQueryBase(const KDTree* lpKdTree, const AABBox& lrBox);
 
-    const KdTree* m_kdtree;
+    const KDTree* m_kdtree;
     AABBox m_bbox;
     u32 m_stack[32];
     u32 m_top;
@@ -58,7 +61,7 @@ struct KdTreeBBoxQueryBase
 
 struct KdTreeBBoxQuery : public KdTreeBBoxQueryBase
 {
-    KdTreeBBoxQuery(const KdTree* lpKdTree, const AABBox& lrBox);
+    KdTreeBBoxQuery(const KDTree* lpKdTree, const AABBox& lrBox);
 };
 
 CGS_STATIC_ASSERT((sizeof(KdTreeBBoxQuery) == 0xC0), "KDTree box query size");

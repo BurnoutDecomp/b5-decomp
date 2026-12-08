@@ -38,7 +38,7 @@ ResourceDescriptor TriangleKDTreeProcedural::GetResourceDescriptor(u32 luNumVert
 {
     u32 luSize = sizeof(TriangleKDTreeProcedural) + luNumVerts * sizeof(math::vpu::Vector3)
                + luNumTris * sizeof(Triangle) + ((luNumTris + 7) >> 3) * sizeof(u32);
-    const ResourceDescriptor lKdTreeDescriptor = KdTree::GetResourceDescriptor(luNumBranchNodes, luNumTris, lrBBox);
+    const ResourceDescriptor lKdTreeDescriptor = KDTree::GetResourceDescriptor(luNumBranchNodes, luNumTris, lrBBox);
     luSize = BaseResourceDescriptor::SizeAlign(luSize, 16) + lKdTreeDescriptor.GetSize();
     return ResourceDescriptor(luSize, 16);
 }

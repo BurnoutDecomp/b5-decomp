@@ -34,7 +34,7 @@ struct TriangleKDTreeProcedural : public Procedural
     u32                 m_numVerts;   // :317
     Triangle*           m_tris;       // :321
     math::vpu::Vector3* m_verts;      // :326
-    KdTree*             m_map;        // :331  (DWARF KDTree)
+    KDTree*             m_map;        // :331  (DWARF KDTree)
     u32*                m_flags;      // :336
 
     // :56. No out-of-line copy in ARTIST (Initialize is not in the image either).
@@ -65,8 +65,8 @@ struct TriangleKDTreeProcedural : public Procedural
     void SetTriangleFlags(u32 luIndex, u32 luMask, u32 luValue);
 
     // :211 / :226
-    const KdTree* GetKDTree() const { return m_map; }
-    KdTree*       GetKDTree()       { return m_map; }
+    const KDTree* GetKDTree() const { return m_map; }
+    KDTree*       GetKDTree()       { return m_map; }
 
     // :234 .. :256
     u32  IsValid();
@@ -99,9 +99,9 @@ CGS_STATIC_ASSERT((sizeof(TriangleKDTreeProcedural::Triangle) == 0x10), "triangl
 // DWARF kdtree.h:192, header-inline (ARTIST has no KDTree function of its own): the block is the tree header plus one
 // 32-byte branch node each, 16-aligned; TriangleKDTreeProcedural::GetResourceDescriptor adds it to its own size
 // (PS3 0xDCD37C `32 * a4 + 48`, ARTIST 0x82BB10AC / 0x82BB10B4).
-inline ResourceDescriptor KdTree::GetResourceDescriptor(u32 luNumBranchNodes, u32 /*luNumEntries*/, const AABBox& /*lrBBox*/)
+inline ResourceDescriptor KDTree::GetResourceDescriptor(u32 luNumBranchNodes, u32 /*luNumEntries*/, const AABBox& /*lrBBox*/)
 {
-    const u32 luSize = sizeof(KdTree) + luNumBranchNodes * sizeof(BranchNode);
+    const u32 luSize = sizeof(KDTree) + luNumBranchNodes * sizeof(BranchNode);
     return ResourceDescriptor(luSize, 16);
 }
 

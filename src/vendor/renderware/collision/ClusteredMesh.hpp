@@ -32,7 +32,7 @@ namespace collision
 // Aggregate +28 and the mesh tail are still unrecovered.
 struct ClusteredMesh : public Procedural
 {
-    KdTree* mpKDTree;
+    KDTree* mpKDTree;
     u32* mpCluster;
     ClusterParams mClusterParams;
 
@@ -44,7 +44,7 @@ struct ClusteredMesh : public Procedural
     u32 GetUnitSize(u32 index, u32 offset) const;
     u32 NumVolumesInUnit(u32 index, u32 offset) const;
 
-    KdTree* GetKDTree() const { return mpKDTree; }
+    KDTree* GetKDTree() const { return mpKDTree; }
     const u32* GetClusterOffsets() const { return mpCluster; }
 
     // DecFIGS clusteredmeshbase.h: GetCluster(uint32_t) const returns a mutable cluster reference.

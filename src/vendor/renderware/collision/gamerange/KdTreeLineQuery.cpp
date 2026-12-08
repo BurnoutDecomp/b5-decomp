@@ -6,7 +6,7 @@ namespace collision
 {
 
 // The original outer constructor inlines the SDK traversal base.
-__forceinline KdTreeLineQueryBase::KdTreeLineQueryBase(const KdTree* lpKdTree, math::vpu::Vector3 lStart,
+__forceinline KdTreeLineQueryBase::KdTreeLineQueryBase(const KDTree* lpKdTree, math::vpu::Vector3 lStart,
                                                math::vpu::Vector3 lEnd, f32 lfFatness)
     : m_kdtree(lpKdTree)
     , m_lineClipper(lStart, lEnd, math::vpu::Vector3(lfFatness, lfFatness, lfFatness), lpKdTree->mBBox)
@@ -33,7 +33,7 @@ __forceinline KdTreeLineQueryBase::KdTreeLineQueryBase(const KdTree* lpKdTree, m
     }
 }
 
-KdTreeLineQuery::KdTreeLineQuery(const KdTree* lpKdTree, math::vpu::Vector3 lStart,
+KdTreeLineQuery::KdTreeLineQuery(const KDTree* lpKdTree, math::vpu::Vector3 lStart,
                                math::vpu::Vector3 lEnd, f32 lfFatness)
     : KdTreeLineQueryBase(lpKdTree, lStart, lEnd, lfFatness)
 {
