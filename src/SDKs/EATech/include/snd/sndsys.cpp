@@ -152,6 +152,29 @@ extern "C" s32 SND_attrsetdef(SNDSAMPLEATTR* apAttr)
     return 0;
 }
 
+// ARTIST 0x8214B360 (36 bytes; the audio MAP's Snd9::gAzimuthSpacingsLut, a const array of six rows of six bytes). Row n is
+// the layout of an (n + 1)-leg sample: mono 0, stereo 315 and 45 degrees, quad, and 5.1 (left, centre, right, the two
+// surrounds, LFE); the rows the library never uses hold ones.
+const u8 Snd9::gAzimuthSpacingsLut[6][6] =
+{
+    { 0x00, 0x01, 0x01, 0x01, 0x01, 0x01 },
+    { 0xE0, 0x20, 0x01, 0x01, 0x01, 0x01 },
+    { 0x01, 0x01, 0x01, 0x01, 0x01, 0x01 },
+    { 0xE0, 0x20, 0xA0, 0x60, 0x01, 0x01 },
+    { 0x01, 0x01, 0x01, 0x01, 0x01, 0x01 },
+    { 0xE0, 0x00, 0x20, 0xA0, 0x60, 0x00 }
+};
+
+// ARTIST 0x82B732C8 (the audio MAP: ?SetDefaultAzimuths@Util@Snd9@@SAXPAUCHANPUB@@@Z). The azimuth is the table byte
+// shifted into the high byte (rotlwi 8, 0x82B73308, then sth, 0x82B73318). The row of the table is addressed once,
+// before the loop's guard (0x82B732CC..0x82B732E4), and the leg count is read again after every store.
+void Snd9::Util::SetDefaultAzimuths(CHANPUB* apChannel)
+{
+    const u8* lpRow = gAzimuthSpacingsLut[apChannel->numchan - 1];
+    for (s32 i = 0; i < apChannel->numchan; ++i)
+        sndgs.chan[apChannel->voices[i]].azimuth = static_cast<u16>(lpRow[i] << 8);
+}
+
 // ARTIST 0x82B733E0.
 extern "C" s32 SNDDRV_getsamplechan(s32 aiVoice)
 {

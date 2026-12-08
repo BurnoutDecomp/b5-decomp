@@ -27,6 +27,18 @@ extern s32 gMaxFxBuses;             // ARTIST 0x82F883D0 (initially 1)
 extern u8 gTotalOutputChannels;     // ARTIST 0x83277660
 extern f32 gMasterVol;              // ARTIST 0x82F883CC (initially 1.0f)
 
+// The default azimuth of each leg, one row per channel count (the audio MAP's Snd9::gAzimuthSpacingsLut: ARTIST
+// 0x8214B360, 36 bytes), in 1/256 of the 16-bit azimuth range.
+extern const u8 gAzimuthSpacingsLut[6][6];
+
+// The PDB's Snd9::Util (static members only; only the members a body here defines are declared).
+class Util
+{
+public:
+    // @ 0x82B732C8. Give every leg of the channel its default azimuth for the channel's leg count.
+    static void SetDefaultAzimuths(CHANPUB* apChannel);
+};
+
 class Hal
 {
 public:
