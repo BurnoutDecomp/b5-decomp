@@ -941,8 +941,11 @@ bool InGameMessageRenderer::RequestNewRoadRulesScore()
     CGS_ASSERT_AT(liRoadIndex < BrnGameState::KI_MAX_CHALLENGES,
                "liRoadIndex < BrnGameState::KI_MAX_CHALLENGES", CGS_ARTIST_FILE, 1777);
 
-    // GuiEventRoadRuleTickerScoreRequest: one Road::ChallengeIndex word.
-    mpOutputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liRoadIndex), 329, 4);
+    // DWARF lScoreRequest (cpp:1781): the request record is filled AFTER the asserts (ARTIST
+    // 0x82469020 stores the index into the stack record just before AddEvent, 0x82469028).
+    GuiEventRoadRuleTickerScoreRequest lScoreRequest;
+    lScoreRequest.mRoadChallengeIndex = liRoadIndex;
+    mpOutputEventQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lScoreRequest), 329, 4);
     return true;
 }
 

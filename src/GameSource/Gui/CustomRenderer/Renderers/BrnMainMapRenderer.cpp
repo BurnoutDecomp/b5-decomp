@@ -201,8 +201,9 @@ void MainMapRenderer::Construct()
 {
     CgsGui::CustomRenderComponentInterface::Construct();
 
-    meReleaseStage = E_RELEASESTAGE_DONE;    // stw r9(1), 0xC
+    // Statement order follows the reference line table (cpp:63 / :64 / :68-:74 / :84-:90).
     mePrepareStage = E_PREPARESTAGE_START;   // stw r11(0), 8
+    meReleaseStage = E_RELEASESTAGE_DONE;    // stw r9(1), 0xC
 
     // `stw r11, 0x30` -- the one word of the 48-byte mRenderMainMapEvent the console seeds.
     // guest +0x30 == the record's +0x20 == mpActiveTextures, which is the first thing
@@ -222,10 +223,10 @@ void MainMapRenderer::Construct()
     for (s32 i = 0; i < KI_MAX_PULSES; ++i)
         mfLastProp[i] = 0.0f;           // stw r11, 0(r10)..0xC(r10)  (r10 == this+0x8770)
 
-    mfFadeStartTime = 0.0f;             // stfs f0(flt_82001CC0 == 0.0f), 0xDC
     mbDrawRoute     = false;            // stbx r11, r31, r9(0x8780)
-    mfFadeDuration  = 0.0f;             // stfs f0, 0xE0
     meFadeState     = E_FADESTATE_NONE; // stw r11, 0xD8
+    mfFadeStartTime = 0.0f;             // stfs f0(flt_82001CC0 == 0.0f), 0xDC
+    mfFadeDuration  = 0.0f;             // stfs f0, 0xE0
     mu8Alpha        = 0;                // stb r11, 0xE4
 }
 

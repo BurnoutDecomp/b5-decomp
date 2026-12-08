@@ -1031,6 +1031,14 @@ struct GuiEventEnableSatNavIcons : public CgsGui::GuiEvent<204>
     bool             mbIconsEnabled;      // h:1913
 };
 
+// BrnGuiEventTypeDefs.h:1312 `struct GuiEventRoadRuleTickerScoreRequest : public GuiEvent<327>` (X360 id 329, size 4:
+// InGameMessageRenderer::RequestNewRoadRulesScore posts it, ARTIST 0x82469020..0x82469028); the one member is the road's
+// challenge index (h:1314, Road::ChallengeIndex == int32).
+struct GuiEventRoadRuleTickerScoreRequest : public CgsGui::GuiEvent<329>
+{
+    s32 mRoadChallengeIndex;   // h:1314
+};
+
 // ===================================================================================
 // BrnGui::GuiHudMessage -- one HUD message on its way to the message director: the
 // hashed message id plus up to 4 formatted parameters per display string (3 strings).

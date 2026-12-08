@@ -80,33 +80,42 @@ namespace BrnGui
     // staging + buffer-index + frame-count state.
     void NetworkPlayerImageRenderer::Construct()
     {
+        // DWARF declares liTextureIndex / liIndex at function scope (cpp:67 / :68); the statements
+        // follow the reference line table (cpp:73-109) and the loops clear the lock records'
+        // pixel pointers too (ARTIST 0x82445A98-0x82445AAC / 0x82445AD0-0x82445AD4).
+        s32 liTextureIndex;
+        s32 liIndex;
+
         CustomRenderComponentInterface::Construct();
 
-        mpGuiCache       = 0;
-        mpFlaptRenderer  = 0;
-        mpHeapAllocator  = 0;
+        mePrepareStage     = E_PREPARESTAGE_START;
+        meReleaseStage     = E_RELEASESTAGE_START;
+        mpHeapAllocator    = 0;
         mpTextureAllocator = 0;
-        mePrepareStage   = E_PREPARESTAGE_START;
-        meReleaseStage   = E_RELEASESTAGE_START;
-        mpDefaultTexture = 0;
 
-        for (s32 liDisplay = 0; liDisplay < KI_MAX_NUM_TEXTURES_TO_DISPLAY; ++liDisplay)
+        for (liTextureIndex = 0; liTextureIndex < KI_MAX_NUM_TEXTURES_TO_DISPLAY; ++liTextureIndex)
         {
-            for (s32 liBuffer = 0; liBuffer < KI_NUM_TEXTURES_TO_BUFFER; ++liBuffer)
+            for (liIndex = 0; liIndex < KI_NUM_TEXTURES_TO_BUFFER; ++liIndex)
             {
-                maapTextureBuffer[liDisplay][liBuffer]     = 0;
-                maapYUY2TextureBuffer[liDisplay][liBuffer] = 0;
-                maabRenderTexture[liDisplay][liBuffer]           = false;
-                maabRenderCompressedTexture[liDisplay][liBuffer] = false;
-                maabRenderYUY2Texture[liDisplay][liBuffer]       = false;
+                maapTextureBuffer[liTextureIndex][liIndex] = 0;
+                maaLockedTextures[liTextureIndex][liIndex].mpPixelData = 0;
+                maapYUY2TextureBuffer[liTextureIndex][liIndex] = 0;
+                maaLockedYUY2Textures[liTextureIndex][liIndex].mpPixelData = 0;
+                maabRenderTexture[liTextureIndex][liIndex]           = false;
+                maabRenderCompressedTexture[liTextureIndex][liIndex] = false;
+                maabRenderYUY2Texture[liTextureIndex][liIndex]       = false;
             }
-            mapCompressedTextureBuffer[liDisplay] = 0;
+            mapCompressedTextureBuffer[liTextureIndex] = 0;
+            maLockedCompressedTextures[liTextureIndex].mpPixelData = 0;
         }
 
         miCurrentRenderTexture    = KI_INITIAL_RENDER_FROM_TEXTURE;   // 1
         miCurrentCopyToTexture    = KI_INITIAL_COPY_TO_TEXTURE;       // 2
-        miClearTexturesFrameCount = KI_CLEAR_TEXTURES_NOT_SET;        // -1
         mbRenderTexture           = false;
+        miClearTexturesFrameCount = KI_CLEAR_TEXTURES_NOT_SET;        // -1
+        mpFlaptRenderer           = 0;
+        mpGuiCache                = 0;
+        mpDefaultTexture          = 0;
         mbUseDefaultTexture       = false;
     }
 
@@ -209,12 +218,11 @@ namespace BrnGui
             miCurrentCopyToTexture = KI_INITIAL_COPY_TO_TEXTURE;       // 2
             mbRenderTexture        = false;
             {
-                s32 liShaderProgram = 0;
-                renderengine::Texture* lpOutput =
-                    GetRenderOutput(0, &liShaderProgram, 0);
-                // The render-output slot returns the component's Flapt movie; bind the live
-                // frame into its special-texture slot (X360 passes r3 straight to SetSpecialTexture).
-                BrnFlapt::FlaptFile::SetSpecialTexture(lpOutput,
+                // DWARF liShaderProgram (cpp:246) is the one local; the render-output slot
+                // returns the component's Flapt movie and the X360 passes r3 straight to
+                // SetSpecialTexture (no local for the texture, no initialiser: see SwapBuffers).
+                s32 liShaderProgram;
+                BrnFlapt::FlaptFile::SetSpecialTexture(GetRenderOutput(0, &liShaderProgram, 0),
                                                        "CustomComponentTexture.tif");
             }
             miClearTexturesFrameCount = KI_CLEAR_TEXTURES_NOT_SET;     // -1
@@ -314,50 +322,53 @@ namespace BrnGui
 
     // ---- RecvEvent @ 0x82449CA0 --------------------------------------------------
     // Dispatch a GUI module event.
-    void NetworkPlayerImageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType)
+    void NetworkPlayerImageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType)
     {
         CGS_ASSERT_STREAM_AT(lpEvent, " null event passed ", CGS_ARTIST_FILE, 434);
 
-        switch (liEventType)
+        switch (lEventType)
         {
         case 64:   // E_GUI_CACHE: latch the GuiCache pointer (event's leading field).
         {
-            CGS_ASSERT_AT(lpEvent, "NULL != lpGuiCacheEvent", CGS_ARTIST_FILE, 483);
-            BrnGui::GuiCache* const* lppCache =
-                reinterpret_cast<BrnGui::GuiCache* const*>(lpEvent);
-            mpGuiCache = *lppCache;
+            // DWARF lpGuiCacheEvent (cpp:480): the payload is a GuiEventCache. The payload
+            // pointer is the event record itself (ARTIST reads word 0 directly).
+            const GuiEventCache* lpGuiCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
+            CGS_ASSERT_AT(lpGuiCacheEvent, "NULL != lpGuiCacheEvent", CGS_ARTIST_FILE, 483);
+            mpGuiCache = lpGuiCacheEvent->mpCachePointer;
             break;
         }
 
         case 258:  // E_NETWORK_PLAYER_IMAGE: copy a new image, or arm a clear.
         {
-            const GuiEventNetworkPlayerImage* lpImageEvent =
+            // DWARF lpNetworkPlayerImageEvent (cpp:440), same payload-pointer view.
+            const GuiEventNetworkPlayerImage* lpNetworkPlayerImageEvent =
                 reinterpret_cast<const GuiEventNetworkPlayerImage*>(lpEvent);
 
             // Render is on while either a texture is supplied or the index is a real slot.
-            mbRenderTexture = (lpImageEvent->mpTexture != 0) || (lpImageEvent->miTextureIndex != -1);
+            mbRenderTexture = (lpNetworkPlayerImageEvent->mpTexture != 0) ||
+                              (lpNetworkPlayerImageEvent->miTextureIndex != -1);
 
             if (mbRenderTexture)
             {
-                CGS_ASSERT_AT((lpImageEvent->miTextureIndex >= 0) &&
-                               (lpImageEvent->miTextureIndex < KI_MAX_NUM_TEXTURES_TO_DISPLAY),
+                CGS_ASSERT_AT((lpNetworkPlayerImageEvent->miTextureIndex >= 0) &&
+                               (lpNetworkPlayerImageEvent->miTextureIndex < KI_MAX_NUM_TEXTURES_TO_DISPLAY),
                            "(lpNetworkPlayerImageEvent->miTextureIndex >= 0) && "
                            "(lpNetworkPlayerImageEvent->miTextureIndex < KI_MAX_NUM_TEXTURES_TO_DISPLAY)", CGS_ARTIST_FILE, 446);
                 miClearTexturesFrameCount = KI_CLEAR_TEXTURES_NOT_SET;   // -1
 
-                if (lpImageEvent->mpTexture)
+                if (lpNetworkPlayerImageEvent->mpTexture)
                 {
-                    CopyTexture(lpImageEvent, miCurrentCopyToTexture);
+                    CopyTexture(lpNetworkPlayerImageEvent, miCurrentCopyToTexture);
                     mbUseDefaultTexture = false;
                 }
                 else
                 {
-                    // No image for this index: disarm all three render flags for this slot.
-                    const s32 liDisplay = lpImageEvent->miTextureIndex;
-                    const s32 liBuffer  = miCurrentCopyToTexture;
-                    maabRenderTexture[liDisplay][liBuffer]           = false;
-                    maabRenderCompressedTexture[liDisplay][liBuffer] = false;
-                    maabRenderYUY2Texture[liDisplay][liBuffer]       = false;
+                    // No image for this index: disarm all three render flags for this slot
+                    // (the index and the copy-to slot are re-read for each store, ARTIST
+                    // 0x82449DF4 / 0x82449E10 / 0x82449E2C).
+                    maabRenderTexture[lpNetworkPlayerImageEvent->miTextureIndex][miCurrentCopyToTexture]           = false;
+                    maabRenderCompressedTexture[lpNetworkPlayerImageEvent->miTextureIndex][miCurrentCopyToTexture] = false;
+                    maabRenderYUY2Texture[lpNetworkPlayerImageEvent->miTextureIndex][miCurrentCopyToTexture]       = false;
                 }
             }
             else
@@ -401,37 +412,44 @@ namespace BrnGui
     renderengine::Texture* NetworkPlayerImageRenderer::GetRenderOutput(
         s32 liTextureIndex, s32* lpiShaderProgram, CgsGui::ImRendererSet* /*lpRendererSet*/)
     {
-        if (mbUseDefaultTexture)
+        // ARTIST 0x82445CE0 branches to the default-texture block placed after the main path
+        // (the `bne` at the head), so the default texture is the else arm; the render slot is read
+        // from the member each time (DWARF lists no local for it).
+        if (!mbUseDefaultTexture)
+        {
+            CGS_ASSERT_AT((liTextureIndex >= 0) && (liTextureIndex < KI_MAX_NUM_TEXTURES_TO_DISPLAY),
+                       "(liTextureIndex >= 0) && (liTextureIndex < KI_MAX_NUM_TEXTURES_TO_DISPLAY)", CGS_ARTIST_FILE, 547);
+            CGS_ASSERT_AT(lpiShaderProgram != 0, "lpiShaderProgram != NULL", CGS_ARTIST_FILE, 548);
+
+            *lpiShaderProgram = 0;
+
+            // ARTIST 0x82445D4C: the `return 0` right after the mbRenderTexture test is the block the
+            // last failed test (0x82445DE4) branches back to.
+            if (!mbRenderTexture)
+            {
+                return 0;
+            }
+            if (maabRenderTexture[liTextureIndex][miCurrentRenderTexture])
+            {
+                return maapTextureBuffer[liTextureIndex][miCurrentRenderTexture];
+            }
+            if (maabRenderCompressedTexture[liTextureIndex][miCurrentRenderTexture])
+            {
+                return mapCompressedTextureBuffer[liTextureIndex];
+            }
+            if (maabRenderYUY2Texture[liTextureIndex][miCurrentRenderTexture])
+            {
+                *lpiShaderProgram = 1;
+                return maapYUY2TextureBuffer[liTextureIndex][miCurrentRenderTexture];
+            }
+            return 0;
+        }
+        else
         {
             CGS_ASSERT_AT(mpDefaultTexture != 0, "NULL != mpDefaultTexture", CGS_ARTIST_FILE, 582);
             *lpiShaderProgram = 0;
             return mpDefaultTexture;
         }
-
-        CGS_ASSERT_AT((liTextureIndex >= 0) && (liTextureIndex < KI_MAX_NUM_TEXTURES_TO_DISPLAY),
-                   "(liTextureIndex >= 0) && (liTextureIndex < KI_MAX_NUM_TEXTURES_TO_DISPLAY)", CGS_ARTIST_FILE, 547);
-        CGS_ASSERT_AT(lpiShaderProgram != 0, "lpiShaderProgram != NULL", CGS_ARTIST_FILE, 548);
-
-        *lpiShaderProgram = 0;
-
-        if (mbRenderTexture)
-        {
-            const s32 liRender = miCurrentRenderTexture;
-            if (maabRenderTexture[liTextureIndex][liRender])
-            {
-                return maapTextureBuffer[liTextureIndex][liRender];
-            }
-            if (maabRenderCompressedTexture[liTextureIndex][liRender])
-            {
-                return mapCompressedTextureBuffer[liTextureIndex];
-            }
-            if (maabRenderYUY2Texture[liTextureIndex][liRender])
-            {
-                *lpiShaderProgram = 1;
-                return maapYUY2TextureBuffer[liTextureIndex][miCurrentRenderTexture];
-            }
-        }
-        return 0;
     }
 
     // ---- SwapBuffers @ 0x82445E58 ------------------------------------------------
@@ -442,9 +460,10 @@ namespace BrnGui
         miCurrentRenderTexture = (miCurrentRenderTexture + 1) % 3;
         miCurrentCopyToTexture = (miCurrentCopyToTexture + 1) % 3;
 
-        s32 liShaderProgram = 0;
-        renderengine::Texture* lpOutput = GetRenderOutput(0, &liShaderProgram, 0);
-        BrnFlapt::FlaptFile::SetSpecialTexture(lpOutput,
+        // ARTIST 0x82445E58 has no store to liShaderProgram (GetRenderOutput fills it through the
+        // pointer) and no local for the returned texture: DWARF lists liShaderProgram only.
+        s32 liShaderProgram;
+        BrnFlapt::FlaptFile::SetSpecialTexture(GetRenderOutput(0, &liShaderProgram, 0),
                                                "CustomComponentTexture.tif");
 
         CGS_ASSERT_AT(mpFlaptRenderer, "mpFlaptRenderer", CGS_ARTIST_FILE, 607);
@@ -468,43 +487,43 @@ namespace BrnGui
     // Unpack lpEvent's NetworkTexture into the liCopyToTexture buffer slot, routing by the
     // source pixel format and arming the matching render flag.
     void NetworkPlayerImageRenderer::CopyTexture(const GuiEventNetworkPlayerImage* lpEvent,
-                                                 s32 liCopyToTexture)
+                                                 s32 liDestTexture)
     {
         CGS_ASSERT_AT((lpEvent->miTextureIndex >= 0) &&
                        (lpEvent->miTextureIndex < KI_MAX_NUM_TEXTURES_TO_DISPLAY),
                    "(lpEvent->miTextureIndex >= 0) && (lpEvent->miTextureIndex < KI_MAX_NUM_TEXTURES_TO_DISPLAY)", CGS_ARTIST_FILE, 627);
         CGS_ASSERT_AT(lpEvent->mpTexture, "lpEvent->mpTexture", CGS_ARTIST_FILE, 628);
 
-        const s32 liDisplay = lpEvent->miTextureIndex;
-
+        // DWARF lists lpEvent and liDestTexture only: the event's texture index is re-read at
+        // each use (ARTIST 0x82445FA8 / 0x82445FCC / 0x82445FE4 reload it), the format is read
+        // through the texture's virtual GetFormat in the comparisons, and the converter's
+        // UnpackFromNetworkTexture is the static member DWARF declares (no object, r3 is the
+        // texture pointer).
         // Start with all three flags for this slot disarmed.
-        maabRenderTexture[liDisplay][liCopyToTexture]           = false;
-        maabRenderCompressedTexture[liDisplay][liCopyToTexture] = false;
-        maabRenderYUY2Texture[liDisplay][liCopyToTexture]       = false;
+        maabRenderTexture[lpEvent->miTextureIndex][liDestTexture]           = false;
+        maabRenderCompressedTexture[lpEvent->miTextureIndex][liDestTexture] = false;
+        maabRenderYUY2Texture[lpEvent->miTextureIndex][liDestTexture]       = false;
 
-        const renderengine::PixelFormat leFormat = lpEvent->mpTexture->GetFormat();
-        CgsNetwork::NetworkImageConverter lConverter;
-
-        if (leFormat == renderengine::PIXELFORMAT_DXT1)
+        if (lpEvent->mpTexture->GetFormat() == renderengine::PIXELFORMAT_DXT1)
         {
             // Block-compressed: unpack into the single-buffered compressed surface.
-            maabRenderCompressedTexture[liDisplay][liCopyToTexture] = true;
-            lConverter.UnpackFromNetworkTexture(lpEvent->mpTexture,
-                                                &maLockedCompressedTextures[liDisplay]);
+            maabRenderCompressedTexture[lpEvent->miTextureIndex][liDestTexture] = true;
+            CgsNetwork::NetworkImageConverter::UnpackFromNetworkTexture(lpEvent->mpTexture,
+                &maLockedCompressedTextures[lpEvent->miTextureIndex]);
         }
-        else if (leFormat == renderengine::PIXELFORMAT_G8B8)
+        else if (lpEvent->mpTexture->GetFormat() == renderengine::PIXELFORMAT_G8B8)
         {
             // YUY2 path.
-            maabRenderYUY2Texture[liDisplay][liCopyToTexture] = true;
-            lConverter.UnpackFromNetworkTexture(lpEvent->mpTexture,
-                                                &maaLockedYUY2Textures[liDisplay][liCopyToTexture]);
+            maabRenderYUY2Texture[lpEvent->miTextureIndex][liDestTexture] = true;
+            CgsNetwork::NetworkImageConverter::UnpackFromNetworkTexture(lpEvent->mpTexture,
+                &maaLockedYUY2Textures[lpEvent->miTextureIndex][liDestTexture]);
         }
         else
         {
             // Normal (A1R5G5B5) path.
-            maabRenderTexture[liDisplay][liCopyToTexture] = true;
-            lConverter.UnpackFromNetworkTexture(lpEvent->mpTexture,
-                                                &maaLockedTextures[liDisplay][liCopyToTexture]);
+            maabRenderTexture[lpEvent->miTextureIndex][liDestTexture] = true;
+            CgsNetwork::NetworkImageConverter::UnpackFromNetworkTexture(lpEvent->mpTexture,
+                &maaLockedTextures[lpEvent->miTextureIndex][liDestTexture]);
         }
     }
 

@@ -130,6 +130,10 @@ void CustomRendererManager::Construct()
 {
     CgsGui::CustomRendererManager::Construct();
 
+    // The reference line table stores the rendering-enable byte first (cpp:52), then the slots
+    // in index order with the credits slot (9) before the in-game message slot (8) (cpp:62 / :65).
+    mbRenderingEnable = false;
+
     // Component-pointer array setup. The guest stores, in this exact order:
     //   +4124 (slot 0 NetPlayerImg) = this+112192   +4128 (slot 1 SatNav)     = this+4176
     //   +4132 (slot 2 MainMap)      = this+10448    +4136 (slot 3 CrashNav)   = this+45152
@@ -188,19 +192,18 @@ void CustomRendererManager::Construct()
     mapCustomRenderComponents[E_ABOVECAR]             = &mAboveCarRenderer;
     mapCustomRenderComponents[E_PROGRESSBAR]          = &mProgressBarRenderer;
     mapCustomRenderComponents[E_BLACKBAR]             = &mBlackBarRenderer;
+    mapCustomRenderComponents[E_CREDITS_TEXT]         = &mCreditsTextRenderer;
     // ⭐ [tut-ticker] slot 8 is LIVE (2026-08-24): the reconstructed InGameMessageRenderer
     // subobject (guest this+0x1E0F0), the bottom-of-screen ticker.
     mapCustomRenderComponents[E_INGAME_MESSAGE]       = &mInGameMessageRenderer;
-    mapCustomRenderComponents[E_CREDITS_TEXT]         = &mCreditsTextRenderer;
 
-    // guest `stbx 0 -> +0x1F498`
-    mbRenderingEnable = false;
+    // (guest `stbx 0 -> +0x1F498` is the mbRenderingEnable store at the top.)
 
     // guest `do { (***v2)(*v2); } while` -- component vtable[+0x00].
-    for (s32 liIndex = 0; liIndex < E_CUSTOM_RENDER_TYPES_COUNT; ++liIndex)
+    // DWARF's index is `i` (cpp:68) and ARTIST calls each slot without a null test (0x824440DC).
+    for (s32 i = 0; i < E_CUSTOM_RENDER_TYPES_COUNT; ++i)
     {
-        if (mapCustomRenderComponents[liIndex] != 0)
-            mapCustomRenderComponents[liIndex]->Construct();
+        mapCustomRenderComponents[i]->Construct();
     }
 
     // ARTIST constructs the embedded debug component after all renderer subobjects.
@@ -674,29 +677,27 @@ void CustomRendererManager::SetAllRenderingState(bool lbRenderable)
 // and a null return makes ControlRender skip the draw entirely, which is exactly the
 // state the licence card is in today.
 renderengine::Texture* CustomRendererManager::GetComponentTexture(
-    CgsID lComponentID, s32 liTextureIndex, s32* lpiShaderProgram,
-    CgsGui::ImRendererSet* lpRendererSet)
+    CgsID lComponent, s32 liTextureIndex, s32* lpiShaderProgram,
+    CgsGui::ImRendererSet* lpImRenderers)
 {
     CGS_ASSERT_AT(lpiShaderProgram != 0, "lpiShaderProgram != NULL", CGS_ARTIST_FILE, 628);
-    if (lpiShaderProgram == 0)
-        return 0;
 
-    for (s32 liIndex = 0; liIndex < E_CUSTOM_RENDER_TYPES_COUNT; ++liIndex)
+    // DWARF liComponent (cpp:625), the slot index; no pointer local (ARTIST re-reads the slot
+    // after the match, 0x82445338-0x82445350) and no null test: every slot is constructed.
+    s32 liComponent;
+    for (liComponent = 0; liComponent < E_CUSTOM_RENDER_TYPES_COUNT; ++liComponent)
     {
-        CgsGui::CustomRenderComponentInterface* lpComponent = mapCustomRenderComponents[liIndex];
-        if (lpComponent == 0)
-            continue;
+        // component vtable +0x24 == GetID.
+        if (mapCustomRenderComponents[liComponent]->GetID() == lComponent)
+        {
+            // mbRenderEnabled (+4).
+            if (!mapCustomRenderComponents[liComponent]->GetRenderEnabled())
+                return 0;
 
-        // guest `while ((*(**v11 + 36))(*v11) != a2)` -- component vtable +0x24 == GetID.
-        if (lpComponent->GetID() != lComponentID)
-            continue;
-
-        // guest `if (!*(*(v13 + a1) + 4)) return 0;` -- mbRenderEnabled.
-        if (!lpComponent->GetRenderEnabled())
-            return 0;
-
-        // guest `(*(**(v13 + a1) + 16))(*(v13 + a1), a3, a4, a5)` -- +0x10 GetRenderOutput.
-        return lpComponent->GetRenderOutput(liTextureIndex, lpiShaderProgram, lpRendererSet);
+            // component vtable +0x10 == GetRenderOutput.
+            return mapCustomRenderComponents[liComponent]->GetRenderOutput(
+                liTextureIndex, lpiShaderProgram, lpImRenderers);
+        }
     }
     return 0;
 }

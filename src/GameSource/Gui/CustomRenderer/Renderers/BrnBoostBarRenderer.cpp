@@ -434,8 +434,16 @@ void BoostBarRenderer::HandleFirstEvent(const GuiEventBoostInfo* lpBoostBarInfo)
 {
     CGS_ASSERT_AT(lpBoostBarInfo != 0, "lpBoostBarInfo", CGS_ARTIST_FILE, 2316);
 
-    meVisibilityFadeState = lpBoostBarInfo->mbAllowedToBoost ? E_VISIBILITY_FULL
-                                                             : E_VISIBILITY_NONE;
+    // ARTIST 0x82446924-0x82446930 keeps this a branch (`li 3 ; bne ; li 0`); the ternary form
+    // compiles to the branchless subfic / subfe mask.
+    if (lpBoostBarInfo->mbAllowedToBoost)
+    {
+        meVisibilityFadeState = E_VISIBILITY_FULL;
+    }
+    else
+    {
+        meVisibilityFadeState = E_VISIBILITY_NONE;
+    }
     mPreviousGuiEventBoostInfo = *lpBoostBarInfo;
 }
 

@@ -178,20 +178,28 @@ void AboveCarRenderer::Construct()
     maBankingScores.Clear(); // stw0,+4A0; Array<BankingScore,6> count
     mRecentCrashSet.UnSetAll();
     mTextObject.Construct(0, 0);
-    mpScoreFont.Clear();
+    // ARTIST 0x824543E0-0x82454400: the NULL handle's two words are copied through
+    // ResourceHandle::Construct (DWARF call list; SafeResourceHandle h:368 assignment), the
+    // member is not zeroed.
+    mpScoreFont = CgsResource::NULLResourceHandle;
     mpTextRenderer = 0;
     mpLanguageManager = 0;
     mpGuiCache = 0;
     mpGuiModuleSerialiser = 0;
-    for (s32 liIndex = 0; liIndex < 8; ++liIndex)
+    // DWARF leActiveRaceCarIndex (cpp:163): the loop index is the enum, stepped with the
+    // postfix operator++ whose range assert ARTIST expands at 0x82454454 (BurnoutConstants.h:39).
+    EActiveRaceCarIndex leActiveRaceCarIndex;
+    for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leActiveRaceCarIndex++)
     {
-        PlayerGamerTagAboveCarInfo& lrInfo = maCachedPlayerGameTagInfos[liIndex];
-        lrInfo.mbUsed = false;
-        lrInfo.macRivalName[0] = 0;
-        lrInfo.mpRivalName = 0;
-        lrInfo.macPositionText[0] = 0;
-        lrInfo.mpPositionText = 0;
-        maAboveCarObjectLayouts[liIndex].Clear();
+        // No reference local (DWARF lists leActiveRaceCarIndex only): each store indexes the array.
+        maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mbUsed = false;
+        maCachedPlayerGameTagInfos[leActiveRaceCarIndex].macRivalName[0] = 0;
+        maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpRivalName = 0;
+        maCachedPlayerGameTagInfos[leActiveRaceCarIndex].macPositionText[0] = 0;
+        maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpPositionText = 0;
+        maAboveCarObjectLayouts[leActiveRaceCarIndex].Clear();
     }
     mbTimeExtensionPending = false;
     miAboveCarRendererPM = -1;

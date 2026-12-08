@@ -304,20 +304,22 @@ namespace BrnGui
     // SetCarPoolValid (ARTIST @0x824EAF78): the GUI car-pool-validation flow hands back the re-validated
     // car-pool resource + descriptor and sets meCarPoolState to VALID(0) when lbValid, else INVALID(3).
     // asm: stw (0 if a2 else 3) -> +0xC ; copy 3 dwords from a3 -> +0xDB0 ; copy 6 dwords from a4 -> +0xDBC.
-    void MovieManager::SetCarPoolValid(bool lbValid, const CgsResource::SmallResource& lrResource,
-                                       const CgsResource::Entry::ResourceDescriptor& lrDescriptor)
+    void MovieManager::SetCarPoolValid(bool lbValid, const CgsResource::SmallResource& lResource,
+                                       const CgsResource::Entry::ResourceDescriptor& lResourceDescriptor)
     {
-        meCarPoolState = lbValid ? E_CARPOOLSTATE_VALID : E_CARPOOLSTATE_INVALID;
-
-        for (u32 li = 0; li < CgsResource::E_MEMTYPE_NUMTYPES; ++li)
-            mCarPoolResource.m_baseResources[li] = lrResource.m_baseResources[li];
-        for (u32 li = 0; li < CgsResource::E_MEMTYPE_NUMTYPES; ++li)
+        // ARTIST 0x824EAF84-0x824EAF90 keeps the state a branch (`li 0 ; bne ; li 3`); the ternary
+        // compiles to a branchless mask. The two copies are struct assignments (a three-word
+        // unrolled copy and a six-word loop, 0x824EAF98-0x824EAFCC).
+        if (lbValid)
         {
-            mCarPoolResourceDescriptor.m_baseResourceDescriptors[li].m_size =
-                lrDescriptor.m_baseResourceDescriptors[li].m_size;
-            mCarPoolResourceDescriptor.m_baseResourceDescriptors[li].m_alignment =
-                lrDescriptor.m_baseResourceDescriptors[li].m_alignment;
+            meCarPoolState = E_CARPOOLSTATE_VALID;
         }
+        else
+        {
+            meCarPoolState = E_CARPOOLSTATE_INVALID;
+        }
+        mCarPoolResource = lResource;
+        mCarPoolResourceDescriptor = lResourceDescriptor;
     }
 
     bool MovieManager::PrepareMovieAllocator()
