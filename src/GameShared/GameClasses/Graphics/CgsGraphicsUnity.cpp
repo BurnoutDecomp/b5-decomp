@@ -18,6 +18,8 @@
 #include "ImmediateMode/CgsImRenderer.cpp"
 #include "ImmediateMode/CgsImRendererBlendState.cpp"
 #include "Dispatch/shadowingdevice.cpp"
+// ARTIST 0x827E8950 shares the 0x83010730 state-block anchor with shadowingdevice.cpp.
+#include "Dispatch/CgsShadowSamplerX360.cpp"
 #include "CgsShaderConstants.cpp"
 #include "CgsShaderConstantTable.cpp"
 #include "Dispatch/CgsOcclusionCullManager.cpp"
