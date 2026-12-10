@@ -1,6 +1,7 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnArticulatedJoint.h"
 
 #include "rw/math/vpu/vector3_operation.h"               // rw::math::vpu::IsValid(Vector3)
+#include "rw/math/vpu/matrix44affine_operation.h"       // rw::math::vpu::IsValid(Matrix44Affine) (Set)
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT
 
 #include "GameSource/World/BrnEntityTypes.h"
@@ -114,16 +115,13 @@ namespace Vehicle
         mJointId.Construct();
     }
 
-    void ArticulatedJoint::Set(const rw::math::vpu::Matrix44Affine& lrParentToJointTransform,
+    void ArticulatedJoint::Set(const rw::math::vpu::Matrix44Affine& lParentToJointTransform,
                                ArticulatedJointId lJointId)
     {
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lrParentToJointTransform.xAxis)
-                   && rw::math::vpu::IsValid(lrParentToJointTransform.yAxis)
-                   && rw::math::vpu::IsValid(lrParentToJointTransform.zAxis)
-                   && rw::math::vpu::IsValid(lrParentToJointTransform.wAxis),
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lParentToJointTransform),
                    "RwMathVPU::IsValid( lParentToJointTransform )", CGS_ARTIST_BRNARTICULATEDJOINT_FILE, 70);
 
-        mParentToJointTransform = lrParentToJointTransform;  // 4x 16B row copy (lvx128/stvx128)
+        mParentToJointTransform = lParentToJointTransform;  // 4x 16B row copy (lvx128/stvx128)
         mJointId = lJointId;                                 // std r26, 0x40(r28) -- full u64
     }
 

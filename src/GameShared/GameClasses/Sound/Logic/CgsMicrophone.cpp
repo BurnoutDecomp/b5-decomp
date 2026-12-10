@@ -16,6 +16,8 @@
 
 #include "GameShared/GameClasses/Sound/Logic/CgsMicrophone.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT (GetMicrophone)
+#include "rw/math/vpu/matrix44affine_operation.h"             // rw::math::vpu::IsValid(Matrix44Affine) (SetMicrophoneMatrix)
 #define CGS_ARTIST_CGSMICROPHONE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsMicrophone.h"
 namespace CgsSound
 {
@@ -51,13 +53,15 @@ void MicrophoneSystem::UpdateMicrophones(f32 lfTimeStep)
 //   The X360 asserts cite CgsMicrophone.h:237 (position) / :238 (player); the
 //   asserted bound is E_MIC_MAX_NUM_POSITIONS == E_MAX_NUM_PLAYERS == 2.
 // ---------------------------------------------------------------------------
-MicrophoneSystem::Microphone* MicrophoneSystem::GetMicrophone(EMicPositions aePosition,
-                                                              EPlayer aePlayer)
+// DWARF CgsMicrophone.h:191 takes (EMicPositions leMicpos, int32_t liPlayerID) and has two streamed asserts, h:237 / h:238
+// (ARTIST 0x82680524 / 0x82680574: the argument streamed through operator<<, FireAssert lines 0xed / 0xee). DWARF returns a
+// Microphone&; the pointer return compiles to the same `addi r3,r11,0x10`, and its callers still dereference it.
+MicrophoneSystem::Microphone* MicrophoneSystem::GetMicrophone(EMicPositions leMicpos, s32 liPlayerID)
 {
-    CGS_ASSERT(aePosition < E_MIC_MAX_NUM_POSITIONS, "ePosition < E_MIC_MAX_NUM_POSITIONS");
-    CGS_ASSERT(aePlayer < E_MAX_NUM_PLAYERS, "ePlayer < E_MAX_NUM_PLAYERS");
+    CGS_ASSERT_STREAM_AT(leMicpos < E_MIC_MAX_NUM_POSITIONS, leMicpos, CGS_ARTIST_CGSMICROPHONE_H_FILE, 237);
+    CGS_ASSERT_STREAM_AT(liPlayerID < E_MAX_NUM_PLAYERS, liPlayerID, CGS_ARTIST_CGSMICROPHONE_H_FILE, 238);
 
-    return &maMicrophones[aePosition][aePlayer];
+    return &maMicrophones[leMicpos][liPlayerID];
 }
 
 // ---------------------------------------------------------------------------
@@ -70,18 +74,16 @@ MicrophoneSystem::Microphone* MicrophoneSystem::GetMicrophone(EMicPositions aePo
 //   then writes the source into the current half -- i.e. mMicrophoneMatrix.Update(lrMatrix)
 //   (previous <- old current, current <- source), NOT Flush (which seeds both halves).
 // ---------------------------------------------------------------------------
-void MicrophoneSystem::Microphone::SetMicrophoneMatrix(const rw::math::vpu::Matrix44Affine& lrMatrix)
+void MicrophoneSystem::Microphone::SetMicrophoneMatrix(const rw::math::vpu::Matrix44Affine& lMicrophoneMatrix)
 {
-    const bool lbValid = rw::math::vpu::IsValid(lrMatrix.xAxis)
-                      && rw::math::vpu::IsValid(lrMatrix.yAxis)
-                      && rw::math::vpu::IsValid(lrMatrix.zAxis)
-                      && rw::math::vpu::IsValid(lrMatrix.wAxis);
-    CGS_ASSERT_AT(lbValid, "rw::math::IsValid( lMicrophoneMatrix )", CGS_ARTIST_CGSMICROPHONE_H_FILE, 146);
+    // rw::math::vpu::IsValid(Matrix44Affine) is the SDK's own four-row test (matrix44affine_operation.h), which ARTIST
+    // expands here (0x826AB8C0..0x826ABA60: lvx128 per row, vspltw + vcmpeqfp. per lane).
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lMicrophoneMatrix), "rw::math::IsValid( lMicrophoneMatrix )", CGS_ARTIST_CGSMICROPHONE_H_FILE, 146);
 
     // Double-buffer push, NOT Reset: the asm stores the OLD current rows into the
     // previous half (this+0x40..0x7F) before overwriting the current half with the
     // source (this+0x00..0x3F).
-    mMicrophoneMatrix.Update(lrMatrix);   // shift current->previous, store new current (canonical DataPoint::Update)
+    mMicrophoneMatrix.Update(lMicrophoneMatrix);   // shift current->previous, store new current (canonical DataPoint::Update)
 }
 
 // ---------------------------------------------------------------------------

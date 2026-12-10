@@ -315,10 +315,12 @@ namespace Vehicle
         // DWARF _compile/BrnPhysicsUnity2.cpp:32102..:32104 lists Vector3::SetZero for both vectors (ARTIST 0x8262FE9C..: vspltisw 0 + stvx128).
         mIntersectionPosition.SetZero();   // stvx128 0, +0x00
         mIntersectionNormal.SetZero();     // stvx128 0, +0x10
-        mfVerticalDistance    = 0.0f;                                // stfs f31(0), +0x20
         // Big-endian halfword pair {hi=0xFFFF, lo=0x8000} packs to the invalid-surface tag word
         // (same packing SetAboveGroundTestResult documents).
         mCollisionTag.Construct(0x8000, 0xFFFF);                   // sth 0xFFFF/+0x24, 0x8000/+0x26
+        // The distance is stored after the tag (ARTIST 0x8262FEA8..0x8262FEB0: both sth, then stfs +0x20, then stb), the
+        // order SetValidResult above writes its fields in; DWARF has no .cpp definition for Reset.
+        mfVerticalDistance    = 0.0f;                                // stfs f0(0), +0x20
         mbValid               = false;                               // stb 0, +0x28
     }
 
@@ -1328,9 +1330,10 @@ namespace Vehicle
         mTransform          = lTransform;          // +0x10..+0x40, four stvx128
         mHalfExtent         = lHalfExtent;         // +0x6A0
 
-        // +0x6C0: forward speed in mph -- vmsum3fp128(mTransform.zAxis, mLinearVelocity) broadcast,
+        // +0x6C0: forward speed in mph -- vmsum3fp128(mLinearVelocity, mTransform.zAxis) broadcast (ARTIST 0x8262FC28: vA is the velocity,
+        // loaded second), the argument order of the forward-speed read earlier in this file (Dot(mLinearVelocity, zAxis)),
         // times the lane-0 splat of KF_MPS_TO_MPH.
-        mfSpeedMPH = vpu::Dot(mTransform.zAxis, mLinearVelocity) * KF_SVP_MPS_TO_MPH;
+        mfSpeedMPH = vpu::Dot(mLinearVelocity, mTransform.zAxis) * KF_SVP_MPS_TO_MPH;
 
         mDeformableAABB = lrAABB;                // +0x6D0, four ld/std out of lAABB
         mOriginalAABB   = lrAABB;                // +0x6F0, the SAME source
@@ -1341,7 +1344,7 @@ namespace Vehicle
 
         CGS_ASSERT_AT(vpu::IsValid(mLocalInverseInertia),
                    "RwMathVPU::IsValid( mLocalInverseInertia )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 134);                                   // :134, DWARF's IsValid(const Matrix33&)
-        CGS_ASSERT_AT(rw::math::fpu::IsValid(mfMass), "RwMathFPU::IsValid( mfMass )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 135);   // :135, ARTIST 0x8262FE40 (lfs mfMass +0xE0, fcmpu)
+        CGS_ASSERT_AT(rw::math::fpu::IsValid(mfMass.GetFloat()), "RwMathFPU::IsValid( mfMass )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 135);   // :135, ARTIST 0x8262FE40 (lfs mfMass +0xE0, fcmpu)
 
         mbCrashing         = false;              // stb 0, +0x710
         mbStartedDeforming = false;              // stb 0, +0x712

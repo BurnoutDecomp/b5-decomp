@@ -206,31 +206,36 @@ bool WheelControl::Attach()
     return true;
 }
 
-void WheelControl::UpdateWheelStatus(f32)
+// DWARF BrnWheelControl.cpp:599 (locals lWheels :603, luTotalWheelsOnGround :605, luTotalAttachedWheels :606, lCnt :608,
+// liWheelIndex :611; calls GetRawPhysicsData, rw::math::fpu::IsSimilar, DataPoint<bool>::Update). The only assert is the
+// inline GetRawPhysicsData's (BrnPhysicsControl.h:475, ARTIST 0x826B7610). The wheel is judged on the ground when its
+// road contact says so and its suspension height is not within 0x820047C8 (0.05) of 0x820037C8 (-1.0).
+void WheelControl::UpdateWheelStatus(f32 lf32TimeStep)
 {
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
-    const BrnSound::Vehicles::VehicleData* lpRaw = mpPhysicsControl->GetRawPhysicsData();
-    CGS_ASSERT_AT(lpRaw != 0, "mpVehiclePhysicsData", CGS_ARTIST_BRNPHYSICSCONTROL_H_FILE, 475);
-
-    s32 liGroundedWheels = 0;
-    s32 liAttachedWheels = 0;
-    for (s32 liStatus = 0; liStatus < 4; ++liStatus)
+    const BrnPhysics::Vehicle::WheelLite* lWheels = mpPhysicsControl->GetRawPhysicsData()->maWheels;   // :603
+    u32 luTotalWheelsOnGround = 0;      // :605
+    u32 luTotalAttachedWheels = 0;      // :606
+    for (int lCnt = 0; lCnt < 4; ++lCnt)    // :608
     {
-        const s32 liWheel = KAE_FLIPPED_WHEELS_LOOKUP[liStatus];
-        const BrnPhysics::Vehicle::WheelLite& lrWheel = lpRaw->maWheels[liWheel];
-        const bool lbOnGround = lrWheel.mRoadContact.mbIsOnGround &&
-            std::fabs(lrWheel.mfSuspensionHeight - -1.0f) >= 0.05f;
-        mWheelStatus[liStatus].mIsOnGround.Update(lbOnGround);
-        mWheelStatus[liStatus].mSurfaceType.Update(lrWheel.mRoadContact.mCollisionTag.GetSurfaceId());
-        if (lbOnGround)
-            ++liGroundedWheels;
-        if (lrWheel.mbAttached)
-            ++liAttachedWheels;
+        int32_t liWheelIndex = KAE_FLIPPED_WHEELS_LOOKUP[lCnt];     // :611
+        // -1.0f is 0x820037C8 and 0.05f is 0x820047C8 (ARTIST 0x826B764C / 0x826B7658 load them).
+        if (lWheels[liWheelIndex].mRoadContact.mbIsOnGround &&
+            !rw::math::fpu::IsSimilar(lWheels[liWheelIndex].mfSuspensionHeight, -1.0f, 0.05f))   // :613
+        {
+            ++luTotalWheelsOnGround;                                // :620
+            mWheelStatus[lCnt].mIsOnGround.Update(true);            // :621
+        }
+        else
+        {
+            mWheelStatus[lCnt].mIsOnGround.Update(false);
+        }
+        if (lWheels[lCnt].mbAttached)                               // :624
+            ++luTotalAttachedWheels;                                // :626
+        mWheelStatus[lCnt].mSurfaceType.Update(lWheels[liWheelIndex].mRoadContact.mCollisionTag.GetSurfaceId());   // :635
     }
-
-    SetMixerInputValue(2, liGroundedWheels == 0 ? 0x7FFF : 0);
-    SetMixerInputValue(5, liAttachedWheels == 4 ? 0x7FFF : 0);
-    mIsOnGround.Update(liGroundedWheels != 0);
+    SetMixerInputValue(2, luTotalWheelsOnGround == 0 ? 0x7FFF : 0);      // :639
+    SetMixerInputValue(5, luTotalAttachedWheels == 4 ? 0x7FFF : 0);      // :640
+    mIsOnGround.Update(luTotalWheelsOnGround > 0);                   // :642
 }
 
 f32 WheelControl::LerpedNormalise(const rw::math::fpu::Vector2Template<f32>& arSlow,

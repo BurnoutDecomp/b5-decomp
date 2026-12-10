@@ -135,7 +135,7 @@ public:
     s32 GetNumberOfPlayers() const { return miNumPlayers; }
 
     // @ 0x826804E0. Address-of accessor into the 2x2 microphone grid.
-    Microphone* GetMicrophone(EMicPositions aePosition, EPlayer aePlayer);
+    Microphone* GetMicrophone(EMicPositions leMicpos, s32 liPlayerID);
 
 private:
     s32        miNumPlayers;

@@ -13,8 +13,11 @@ namespace vpu
     class Matrix33
     {
     public:
-        typedef const Matrix33 InParam;
-        typedef Matrix33& OutParam;
+        // A reference on Xenon: the reference header is the PS3 text (`typedef const Matrix33 InParam`, DWARF's
+        // `IsValid(Matrix33)`), but ARTIST's Xenon build loads the rows of an InParam matrix at their use (SimpleVehiclePhysics::
+        // Prepare 0x8262FD38 / 0x8262FDA4: one lvx128 per row inside each row's IsValid test, not three up front), which the by-value
+        // copy never gives. bmcheck --header over all 2,378 dependents: no function lost.
+        typedef const Matrix33& InParam;        typedef Matrix33& OutParam;
         typedef Matrix33& InOutParam;
 
         Matrix33() {}
