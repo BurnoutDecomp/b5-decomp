@@ -338,26 +338,22 @@ namespace BrnGui
     // ------------------------------------------------------------ SetState
     void GuiNetworkRouteInfo::SetState(EState leState)
     {
-        const char* lpacState;
-
         switch (leState)
         {
         case E_STATE_VISIBLE:
             meState  = E_STATE_VISIBLE;
-            lpacState = KPAC_STATE_ID[E_STATE_VISIBLE];
+            AddOutputAptViewState(KAC_APT_STATE, KPAC_STATE_ID[E_STATE_VISIBLE], false);
             break;
 
         case E_STATE_INVISIBLE:
             meState  = E_STATE_INVISIBLE;
-            lpacState = KPAC_STATE_ID[E_STATE_INVISIBLE];
+            AddOutputAptViewState(KAC_APT_STATE, KPAC_STATE_ID[E_STATE_INVISIBLE], false);
             break;
 
         default:
             CGS_FAIL_AT("Invalid state", CGS_ARTIST_FILE, 455);
             return;
         }
-
-        AddOutputAptViewState(KAC_APT_STATE, lpacState, false);
     }
 
     // ------------------------------------------------------------ SetInfo

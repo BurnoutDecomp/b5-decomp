@@ -79,13 +79,17 @@ namespace BrnNetwork
                 return false;
             }
 
+            u32 liRelationshipIndex;   // DWARF h:489
+            // PS3 line table: a GetLength() (its CgsArray.h:328 assert included) runs at h:492, ahead of h:493's own; the
+            // value is unused (ARTIST 0x824FCF30..0x824FCF4C reads the count once, compares only against -1).
+            maRelationshipTable.GetLength();
             // ARTIST 0x824FCF98: the assert names this header, line 493 (li r5,0x1ed).
             CGS_ASSERT_AT(maRelationshipTable.GetLength() < static_cast<u32>(KI_MAX_REVENGE_HISTORY),
                           "maRelationshipTable.GetLength() < static_cast<uint32_t>( KI_MAX_REVENGE_HISTORY )",
                           "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkLiveRevengeManager.h", 493);
-            for (u32 luIndex = 0; luIndex < maRelationshipTable.GetLength(); ++luIndex)
+            for (liRelationshipIndex = 0; liRelationshipIndex < maRelationshipTable.GetLength(); ++liRelationshipIndex)
             {
-                maRelationshipTable[luIndex].Validate();
+                maRelationshipTable[liRelationshipIndex].Validate();
             }
             return true;
         }

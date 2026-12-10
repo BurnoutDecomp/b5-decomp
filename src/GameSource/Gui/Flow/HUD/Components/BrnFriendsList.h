@@ -214,6 +214,7 @@ namespace BrnGui
         bool MoveHighlightDueToBranchOpen();                                            // 0x82414868
         void SaveCurrentState();                                                        // 0x824149E8
         void UpdateAptVariables();                                                      // 0x82423558
+        void SetCanSendInvites(bool lbCanSendInvites) { mbCanSendInvites = lbCanSendInvites; }   // DWARF h:258, inline: FBurnMainHudState::UpdatePermenant 0x82481288 stores the byte in place
         void WithdrawBranches();                                                        // 0x824234B8
         void ShowFriendsListBranch();                                                   // 0x82422E18
         void ShowShortcutsBranch();                                                     // 0x82423120

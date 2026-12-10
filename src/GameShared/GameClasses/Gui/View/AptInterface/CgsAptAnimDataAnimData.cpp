@@ -22,9 +22,6 @@ namespace CgsGui
     // the "Array used before Construct/Clear was called" assert. DWARF declares no AnimData constructor: the
     // two stores are the Array<> members' own default constructors (the same two words, in member order), so the
     // body is empty; an explicit MarkUnconstructed() on each repeated the store (`stw 0xAC` twice, 20 B).
-    AnimData::AnimData()
-    {
-    }
 
     // @ 0x8284D940 - checked indexed access into the meChannels list. The X360 inlines
     // Array<AnimatorChannel,6>::operator[](luIndex) directly here: it asserts the array

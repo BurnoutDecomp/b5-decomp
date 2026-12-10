@@ -211,39 +211,23 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(lpIconName != 0, "lpIconName", CGS_ARTIST_FILE, 314);
 
-        s32 liIndex = 0;
-        while (liIndex < E_ROADICON_COUNT)
+        s32 liIcon;   // DWARF cpp:317
+        for (liIcon = 0; liIcon < E_ROADICON_COUNT; ++liIcon)
         {
-            const char* lpcCandidate = KAPC_ROADICON_FRAME_NAMES[liIndex];
-
-            // Inline string compare the X360 folded in: equal up to and including the
-            // shared NUL terminator.
-            const char* lpcLhs = lpIconName;
-            const char* lpcRhs = lpcCandidate;
-            s32 liDelta = 0;
-            do
-            {
-                liDelta = static_cast<u8>(*lpcLhs) - static_cast<u8>(*lpcRhs);
-                if (*lpcLhs == '\0')
-                {
-                    break;
-                }
-                ++lpcLhs;
-                ++lpcRhs;
-            }
-            while (liDelta == 0);
-
-            if (liDelta == 0)
+            // The XDK expands strcmp to ARTIST's inline byte walk (0x8241CD5C..0x8241CD7C).
+            if (strcmp(lpIconName, KAPC_ROADICON_FRAME_NAMES[liIcon]) == 0)
             {
                 break;
             }
-            ++liIndex;
         }
 
-        CGS_ASSERT(liIndex < E_ROADICON_COUNT,
-                   "Unable to find a valid icon name ( looking for )");
+        // ARTIST 0x8241CD9C..0x8241CE64: `cmpwi 0 ; blt`, `cmpwi 0x40 ; blt`, then the streamed message
+        // "Unable to find a valid icon name ( looking for " (0x82050CCC) << lpIconName << ")" (0x8201DCC4) at cpp:326
+        // (DWARF's `lStrStream`, cpp:326).
+        CGS_ASSERT_STREAM_AT(liIcon >= 0 && liIcon < E_ROADICON_COUNT,
+                             "Unable to find a valid icon name ( looking for " << lpIconName << ")", CGS_ARTIST_FILE, 326);
 
-        return static_cast<ERoadIcon>(liIndex);
+        return static_cast<ERoadIcon>(liIcon);
     }
 }
 

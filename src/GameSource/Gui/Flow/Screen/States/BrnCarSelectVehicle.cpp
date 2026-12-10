@@ -689,57 +689,48 @@ namespace BrnGui
     // the ids and the row texts are pushed row by row in the loop below.
     void CarSelectVehicle::SetCarSelectorComponent()
     {
+        const BrnResource::VehicleListEntry* lpVehicleData;   // DWARF cpp:427
+
         // cpp:441 -- the console's assert, RESTORED 2026-08-02 (LIST guard retired).
         CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 441);   // cpp:441
 
-        const s32 liNumCars = gsiNumCarouselCars;
+        s32 lmNumCars = gsiNumCarouselCars;   // DWARF cpp:431
+        CgsID* lpaCars = maSelectedCars;      // DWARF cpp:432
 
         mCarSelector.Clear();                                          // component slot 6
-        mCarSelector.SetupTextSelection(liNumCars, liNumCars >= 3, 0, 0);
+        mCarSelector.SetupTextSelection(lmNumCars, lmNumCars >= 3, 0, 0);
 
-        for (s32 liCar = 0; liCar < liNumCars; ++liCar)
+        s32 liIndex;   // DWARF cpp:440
+        for (liIndex = 0; liIndex < lmNumCars; ++liIndex)
         {
-            Selectable* lpSelectable = mCarSelector.GetSelectable(liCar);
+            Selectable* lpSelectable = mCarSelector.GetSelectable(liIndex);   // DWARF cpp:443
             CGS_ASSERT_AT(lpSelectable != 0, "lpSelectable", CGS_ARTIST_FILE, 457);             // cpp:457
 
-            const BrnResource::VehicleListEntry* lpVehicleData =
-                mpVehicleList->GetVehicleData(maSelectedCars[liCar]);
+            CgsID lId = lpaCars[liIndex];   // DWARF cpp:448
+            lpVehicleData = mpVehicleList->GetVehicleData(lId);
 
-            // ⚠️ ENTRY guard (shape (b) in BrnCarSelectVehicle.h) -- the console dereferences
-            // the lookup result unchecked. STAYS until the real 406/565 producers land: the
-            // ids in maSelectedCars come from a stand-in publisher.
-            if (lpVehicleData == 0)
-                continue;
-
+            // ARTIST 0x824C10E4..0x824C1114 dereferences the lookup result unchecked (GetVehicleData of an unknown id
+            // is a null pointer there too): no guard.
             lpSelectable->SetId(lpVehicleData->GetId());
             lpSelectable->SetDirty();
             lpSelectable->SetActive(true);                             // row slot 0
             lpSelectable->SetSelectable(true);                         // row slot 2
 
-            mCarSelector.SetItemText(liCar, lpVehicleData->GetVehicleName());
+            mCarSelector.SetItemText(liIndex, lpVehicleData->GetVehicleName());
         }
 
         // A livery variant is highlighted under its PARENT car's row.
-        CgsID lHighlightId = mCurrentSetupInfo.mCarId;
-        const BrnResource::VehicleListEntry* lpCurrentData =
-            mpVehicleList->GetVehicleData(mCurrentSetupInfo.mCarId);
+        CgsID lParentCarId = mCurrentSetupInfo.mCarId;   // DWARF cpp:461
+        lpVehicleData = mpVehicleList->GetVehicleData(lParentCarId);
+        if (lpVehicleData->IsLiveryColour())
+            lParentCarId = lpVehicleData->GetParentId();
 
-        // ⚠️ ENTRY guard (shape (b) in BrnCarSelectVehicle.h). The console dereferences
-        // lpCurrentData unconditionally on the next line.
-        if (lpCurrentData != 0)
-        {
-            const u8 luLiveryType = lpCurrentData->GetLiveryType();
-            if (luLiveryType == 1 || luLiveryType == 3 || luLiveryType == 4)
-                lHighlightId = lpCurrentData->GetParentId();
-        }
-
-        const s32 liHighlightIndex = mCarSelector.GetIndexFromId(lHighlightId);
-        if (liHighlightIndex < 0 || liHighlightIndex >= liNumCars)
+        int liHighlightIndex = mCarSelector.GetIndexFromId(lParentCarId);   // DWARF cpp:468
+        if (liHighlightIndex < 0 || liHighlightIndex >= lmNumCars)
             mCarSelector.HighlightIndex(0);                            // component slot 12
         else
-            mCarSelector.HighlightId(lHighlightId);
+            mCarSelector.HighlightId(lParentCarId);
     }
-
     // ---- SetupStatsComponent @ 0x824C1200 ------------------------------------------
     // Push the three gauges and the car-type caption for lpSetupInfo's car. Every lookup
     // goes through the CACHE's vehicle list (the X360 re-fetches it once and re-resolves

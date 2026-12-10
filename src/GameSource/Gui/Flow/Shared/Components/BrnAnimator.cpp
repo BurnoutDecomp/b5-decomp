@@ -41,35 +41,39 @@ void Animator::Construct(CgsGui::GuiComponent* lpTarget)
     CgsGui::Animator::Construct(lpTarget, CgsGui::Animator::maDefaultChannelTypeNames,
                                 CgsGui::AnimData::ANIMATOR_CHANNEL_MAX);
 
+    CgsGui::AnimData        lAnimIn;         // DWARF cpp:43; the implicit constructor seeds the -1 unconstructed sentinels
+    CgsGui::AnimChannelData lChannelData;    // DWARF cpp:44
+
+    // ARTIST 0x824EA3E0 / 0x824EA3E8 construct the two locals first; the library count-word stores (0x824EA3F4 /
+    // 0x824EA3FC) follow them.
+    lAnimIn.Construct();
+    lChannelData.Construct();
+
     // Reset the two prebuilt-animation libraries (X360: the two count-word zero stores).
     mAnimationLibrary.Construct();
     mChannelAnimationLibrary.Construct();
 
-    CgsGui::AnimData        lAnimData;       // ctor seeds the -1 unconstructed sentinels
-    CgsGui::AnimChannelData lChannelData;
-    lChannelData.Construct();
-
     // ---- ANIM_IN: slide on-screen, 0 -> 640 over 5s on the X and Y channels. ----
-    lAnimData.Construct();
-    lChannelData.SetData(KF_SLIDE_START_TIME, KF_SLIDE_END_TIME,
+    // The times and values are ARTIST's pooled literals: 0.0f 0x82001CC0, 5.0f 0x8200426C, 640.0f 0x82057930.
+    lChannelData.SetData(0.0f, 5.0f,
                          0.0f, 640.0f,
                          CgsGui::AnimChannelData::E_INTERPOLATE_LINEAR,
                          CgsGui::AnimChannelData::E_ANIMATION_SCREEN_TO_SCREEN_SPACE);
-    lAnimData.AddAnimationChannel(CgsGui::AnimData::ANIMATOR_CHANNEL_X, lChannelData);
-    lAnimData.AddAnimationChannel(CgsGui::AnimData::ANIMATOR_CHANNEL_Y, lChannelData);
+    lAnimIn.AddAnimationChannel(CgsGui::AnimData::ANIMATOR_CHANNEL_X, lChannelData);
+    lAnimIn.AddAnimationChannel(CgsGui::AnimData::ANIMATOR_CHANNEL_Y, lChannelData);
     AddAnimationChannelToLibrary(&lChannelData);
-    AddAnimationToLibrary(&lAnimData);
+    AddAnimationToLibrary(&lAnimIn);
 
-    // ---- ANIM_OUT: slide off-screen, 640 -> 0 with the same timing. ----
-    lChannelData.SetData(KF_SLIDE_START_TIME, KF_SLIDE_END_TIME,
+    // ---- ANIM_OUT: slide off-screen, 640 -> 0 with the same timing (5.0f 0x8200426C, 640.0f 0x82057930). ----
+    lChannelData.SetData(0.0f, 5.0f,
                          640.0f, 0.0f,
                          CgsGui::AnimChannelData::E_INTERPOLATE_LINEAR,
                          CgsGui::AnimChannelData::E_ANIMATION_SCREEN_TO_SCREEN_SPACE);
-    lAnimData.Construct();
-    lAnimData.AddAnimationChannel(CgsGui::AnimData::ANIMATOR_CHANNEL_X, lChannelData);
-    lAnimData.AddAnimationChannel(CgsGui::AnimData::ANIMATOR_CHANNEL_Y, lChannelData);
+    lAnimIn.Construct();
+    lAnimIn.AddAnimationChannel(CgsGui::AnimData::ANIMATOR_CHANNEL_X, lChannelData);
+    lAnimIn.AddAnimationChannel(CgsGui::AnimData::ANIMATOR_CHANNEL_Y, lChannelData);
     AddAnimationChannelToLibrary(&lChannelData);
-    AddAnimationToLibrary(&lAnimData);
+    AddAnimationToLibrary(&lAnimIn);
 }
 }
 

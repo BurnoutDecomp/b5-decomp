@@ -238,14 +238,40 @@ void GuiOverlaysDirector::HandleShowFreeBurnIntroRequest(const GuiEventNetworkSh
     }
     else if (mbInOverlay)
     {
-        GuiOverlayWaitFinishRequest lOverlayFinishRequest;
+        GuiOverlayWaitFinishRequest lOverlayFinishRequest;   // DWARF cpp:506
         lOverlayFinishRequest.mOverlayId = mCurrentOverlay.mNameId;
+        // Inlined AddGuiEvent<GuiOverlayWaitFinishRequest>: the queue takes the record as the CgsModule::Event byte cursor
+        // (ARTIST 0x82516718 calls AddEvent(queue, &record, 0xbc, 8)).
         mOutputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lOverlayFinishRequest),
                               lOverlayFinishRequest.GetEventType(),
                               static_cast<s32>(sizeof(lOverlayFinishRequest)));
 
-        for (s32 li = 0; li < 4; ++li)
-            PostWaitFinish(mOutputQueue, KPC_ONLINE_OVERLAYS[li]);
+        // ARTIST 0x825166D4..0x82516760 reuses the one local for the four online transition overlays, written out
+        // (Construct + AddEvent each, names 0x8206313C / 0x82063130 / 0x82063124 / 0x82063118), not a table walk.
+        lOverlayFinishRequest.Construct("OnHReturnOn");
+        // Inlined AddGuiEvent<GuiOverlayWaitFinishRequest>: the queue takes the record as the CgsModule::Event byte cursor
+        // (ARTIST 0x82516718 calls AddEvent(queue, &record, 0xbc, 8)).
+        mOutputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lOverlayFinishRequest),
+                              lOverlayFinishRequest.GetEventType(),
+                              static_cast<s32>(sizeof(lOverlayFinishRequest)));
+        lOverlayFinishRequest.Construct("OnCReturnOn");
+        // Inlined AddGuiEvent<GuiOverlayWaitFinishRequest>: the queue takes the record as the CgsModule::Event byte cursor
+        // (ARTIST 0x82516718 calls AddEvent(queue, &record, 0xbc, 8)).
+        mOutputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lOverlayFinishRequest),
+                              lOverlayFinishRequest.GetEventType(),
+                              static_cast<s32>(sizeof(lOverlayFinishRequest)));
+        lOverlayFinishRequest.Construct("OnHEnterOn");
+        // Inlined AddGuiEvent<GuiOverlayWaitFinishRequest>: the queue takes the record as the CgsModule::Event byte cursor
+        // (ARTIST 0x82516718 calls AddEvent(queue, &record, 0xbc, 8)).
+        mOutputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lOverlayFinishRequest),
+                              lOverlayFinishRequest.GetEventType(),
+                              static_cast<s32>(sizeof(lOverlayFinishRequest)));
+        lOverlayFinishRequest.Construct("OnCEnterOn");
+        // Inlined AddGuiEvent<GuiOverlayWaitFinishRequest>: the queue takes the record as the CgsModule::Event byte cursor
+        // (ARTIST 0x82516718 calls AddEvent(queue, &record, 0xbc, 8)).
+        mOutputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lOverlayFinishRequest),
+                              lOverlayFinishRequest.GetEventType(),
+                              static_cast<s32>(sizeof(lOverlayFinishRequest)));
     }
 }
 

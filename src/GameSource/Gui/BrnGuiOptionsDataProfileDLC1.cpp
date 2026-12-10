@@ -13,10 +13,14 @@ void OptionsDataProfileDLC1::Construct()
 {
     miVersion  = KI_VERSION_CURRENT;
     miReserved = 0;
-    for (s32 liIndex = 0; liIndex < 8; ++liIndex)
-    {
-        maFlags[liIndex] = 0;
-    }
+    maFlags[0] = 0;
+    maFlags[1] = 0;
+    maFlags[2] = 0;
+    maFlags[3] = 0;
+    maFlags[4] = 0;
+    maFlags[5] = 0;
+    maFlags[6] = 0;
+    maFlags[7] = 0;
 }
 
 // 0x824F0C38  BrnGui::OptionsDataProfileDLC1::ValidateProfile
@@ -35,9 +39,7 @@ bool OptionsDataProfileDLC1::ValidateProfile()
 {
     using namespace CgsDev;
 
-    const s32 liVersion = miVersion;
-
-    if (liVersion == KI_VERSION_UNINITIALISED)
+    if (miVersion == KI_VERSION_UNINITIALISED)
     {
         if ((Message::gxMessageFilterFlags & 1) != 0)
         {
@@ -47,28 +49,33 @@ bool OptionsDataProfileDLC1::ValidateProfile()
 
         miReserved = 0;
         miVersion  = KI_VERSION_CURRENT;
-        for (s32 liIndex = 0; liIndex < 8; ++liIndex)
+        // ARTIST 0x824F0C94..0x824F0CB0: eight separate byte stores (a loop of this length stays a loop under the XDK,
+        // `std::memset` becomes two word stores).
+        maFlags[0] = 0;
+        maFlags[1] = 0;
+        maFlags[2] = 0;
+        maFlags[3] = 0;
+        maFlags[4] = 0;
+        maFlags[5] = 0;
+        maFlags[6] = 0;
+        maFlags[7] = 0;
+    }
+    else if (miVersion != KI_VERSION_CURRENT)
+    {
+        if ((Message::gxMessageFilterFlags & 1) != 0)
         {
-            maFlags[liIndex] = 0;
+            *Log::gpDebugPrint
+                << "Options Data Profile version mismatch, expected "
+                << KI_VERSION_CURRENT
+                << ", got "
+                << miVersion
+                << "\n";
         }
-        return true;
+
+        return false;
     }
 
-    if (liVersion == KI_VERSION_CURRENT)
-    {
-        return true;
-    }
-
-    if ((Message::gxMessageFilterFlags & 1) != 0)
-    {
-        *Log::gpDebugPrint
-            << "Options Data Profile version mismatch, expected "
-            << KI_VERSION_CURRENT
-            << ", got "
-            << liVersion
-            << "\n";
-    }
-
-    return false;
+    // ARTIST 0x824F0CB4: the uninitialised arm and the current-version case share this one exit.
+    return true;
 }
 }

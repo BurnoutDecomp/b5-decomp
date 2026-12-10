@@ -324,7 +324,14 @@ void CrashNavDriverDetails::HideTickerMessage()
 void CrashNavDriverDetails::OnLeave()
 {
     if (meAchievementsTickerState == E_ACHIEVEMENTS_TICKER_SHOWING)
-        HideTickerMessage();
+    {
+        // HideTickerMessage, inlined (DWARF cpp:1205/:256): the shared ticker clear, both flags 0
+        // (ARTIST 0x824CEF54..0x824CEF68: two `stb 0` into the scratch pair, then one `sth` at wrapper +0xC).
+        GuiEventTickerClearMessages lClearTicker;
+        lClearTicker.mbForceFadeOut = false;
+        lClearTicker.mbDeleteChallengeMessages = false;
+        mpStateInterface->OutputGuiEvent(lClearTicker);
+    }
 
     mMenuComponent.Clear();                       // component vtable slot 6 (+0x18)
     mLicenseComponent.ReleaseResources();

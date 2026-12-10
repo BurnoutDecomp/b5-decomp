@@ -1134,13 +1134,6 @@ namespace
         }
     }
 
-    // RenderDriveThrough's per-state atlas rect (guarded statics flt_82FB37EC..flt_82FB3828
-    // behind dword_82FB3834). All four are RECOVERED image values.
-    const Basic4dVector4 KAV4_DRIVETHROUGH_UV_JUNKYARD( 0.59375f,  0.26171875f, 0.890625f, 0.625f );   // flt_82FB37FC 0x820580BC 0x820580AC 0x820580B0 0x820580B8
-    const Basic4dVector4 KAV4_DRIVETHROUGH_UV_BODYSHOP( 0.296875f, 0.625f,      0.59375f,  0.98828125f );   // flt_82FB381C 0x820580B4 0x820580B8 0x820580BC 0x820580C0
-    const Basic4dVector4 KAV4_DRIVETHROUGH_UV_GASSTATION( 0.59375f,  0.625f,      0.890625f, 0.98828125f );   // flt_82FB380C 0x820580BC 0x820580B8 0x820580B0 0x820580C0
-    const Basic4dVector4 KAV4_DRIVETHROUGH_UV_PAINTSHOP( 0.0f,      0.625f,      0.296875f, 0.98828125f );   // flt_82FB37EC 0x820580B8 0x820580B4 0x820580C0
-
     // RenderStartFinish's two atlas rects (flt at sp; literals in the body).
     const Basic4dVector4 KAV4_STARTFINISH_UV_START( 0.25f, 0.5f, 0.5f,  0.75f );   // IconState 51 0x82054E9C 0x82004018
     const Basic4dVector4 KAV4_STARTFINISH_UV_FINISH( 0.5f,  0.5f, 0.75f, 0.75f );   // IconState 52 0x82004018
@@ -1743,95 +1736,117 @@ void CrashNavIconRenderer::RenderDriveThroughs(Im2dCommandBuffer* lpRenderBuffer
 // ---------------------------------------------------------------------------
 // @0x824639F8 -- RenderDriveThrough. One drive-through icon, atlas rect picked by its
 // IconState, with the shared hover grow/shrink animation when it is the hovered one.
+//
+// Rebuilt on DWARF's `_compile/BrnGuiCustomRendererUnity.cpp:13553` entry (r38): the normaliser, the four atlas
+// rects and the screen offset are FUNCTION-LOCAL statics with ARTIST's first-use guard word 0x82FB3834 (bit n = the
+// n-th guarded declaration), the three tuning floats are plain .data statics (0x82F25C70..0x82F25C78, no guard).
 // ---------------------------------------------------------------------------
 void CrashNavIconRenderer::RenderDriveThrough(Im2dCommandBuffer* lpRenderBuffer,
-                                              s32 liIndex, f32 lfScale)
+                                              s32 liIconIndex, f32 lfZoomFactor)
 {
-    CrashNavMapIcon& lrIcon = mGuiEventMapIconStatus.lpSatNavIcons[liIndex];   // bank + 496*i
+    // DWARF cpp:1696 -- guard bit 0x1, .data 0x82FB382C.
+    static Basic2dVector2 KV_DEVICE_SPACE_NORMALISER(0.00078125f, 0.0013888889f);   // 0x8203A46C 0x82057DD0
 
-    Basic4dVector4 lv4Uv;
-    switch (lrIcon.GetState())
+    // DWARF cpp:1698..:1701 -- guard bits 0x2..0x10, .data 0x82FB381C / 0x82FB380C / 0x82FB37FC / 0x82FB37EC.
+    static Basic4dVector4 KV_BODYSHOP_UV_RECT(0.296875f, 0.625f, 0.59375f, 0.98828125f);   // 0x820580B4 0x820580B8 0x820580BC 0x820580C0
+    static Basic4dVector4 KV_GAS_STATION_UV_RECT(0.59375f, 0.625f, 0.890625f, 0.98828125f);   // 0x820580BC 0x820580B8 0x820580B0 0x820580C0
+    static Basic4dVector4 KV_JUNKYARD_UV_RECT(0.59375f, 0.26171875f, 0.890625f, 0.625f);   // 0x820580BC 0x820580AC 0x820580B0 0x820580B8
+    static Basic4dVector4 KV_PAINT_SHOP_UV_RECT(0.0f, 0.625f, 0.296875f, 0.98828125f);   // 0x820580B8 0x820580B4 0x820580C0
+
+    // DWARF cpp:1703 / :1704 -- non-const statics, so ARTIST keeps them in .data (0x82F25C78 / 0x82F25C74: 0.0125f / 0.03f).
+    static f32 KF_DRIVETHROUGH_HALFWIDTH_UNSELECTED = 0.0125f;
+    static f32 KF_DRIVETHROUGH_HALFHEIGHT_UNSELECTED = 0.03f;
+
+    // DWARF cpp:1706 -- guard bit 0x20, .data 0x82FB37E4: the half width times 0x82004C78 (-0.5f).
+    static Basic2dVector2 KV_DRIVETHROUGH_OFFSET(KF_DRIVETHROUGH_HALFWIDTH_UNSELECTED * -0.5f, 0.0f);
+
+    Basic4dVector4 lv4UVRect;   // DWARF cpp:1708
+    switch (mGuiEventMapIconStatus.lpSatNavIcons[liIconIndex].GetState())
     {
-    case MapIconBrnBase::E_ICONSTATE_CRASHNAV_JUNKYARD:    lv4Uv = KAV4_DRIVETHROUGH_UV_JUNKYARD;   break;
-    case MapIconBrnBase::E_ICONSTATE_CRASHNAV_BODYSHOP:    lv4Uv = KAV4_DRIVETHROUGH_UV_BODYSHOP;   break;
-    case MapIconBrnBase::E_ICONSTATE_CRASHNAV_GAS_STATION: lv4Uv = KAV4_DRIVETHROUGH_UV_GASSTATION; break;
-    case MapIconBrnBase::E_ICONSTATE_CRASHNAV_PAINT_SHOP:  lv4Uv = KAV4_DRIVETHROUGH_UV_PAINTSHOP;  break;
+    case MapIconBrnBase::E_ICONSTATE_CRASHNAV_BODYSHOP:    lv4UVRect = KV_BODYSHOP_UV_RECT;   break;
+    case MapIconBrnBase::E_ICONSTATE_CRASHNAV_GAS_STATION: lv4UVRect = KV_GAS_STATION_UV_RECT; break;
+    case MapIconBrnBase::E_ICONSTATE_CRASHNAV_JUNKYARD:    lv4UVRect = KV_JUNKYARD_UV_RECT;   break;
+    case MapIconBrnBase::E_ICONSTATE_CRASHNAV_PAINT_SHOP:  lv4UVRect = KV_PAINT_SHOP_UV_RECT;  break;
     default:
         return;   // the console's `default: goto <epilogue>` -- draw nothing
     }
 
-    // flt_82FB37E4 == 0.0125f * -0.5, flt_82FB37E8 == 0.
-    const Vector2 lv2Position = lrIcon.GetPosition();   // device pixels
-    f32 lfCentreX = lv2Position.mV.v[0] * 0.00078125001f + (0.0125f * -0.5f);
-    f32 lfCentreY = lv2Position.mV.v[1] * 0.0013888889f + 0.0f;
+    Vector2 lv2PositionVpu = mGuiEventMapIconStatus.lpSatNavIcons[liIconIndex].GetPosition();   // DWARF cpp:1746, device pixels
+    Basic2dVector2 lv2Position(lv2PositionVpu.GetX(), lv2PositionVpu.GetY());                  // DWARF cpp:1747
+    lv2Position *= KV_DEVICE_SPACE_NORMALISER;
+    lv2Position += KV_DRIVETHROUGH_OFFSET;
 
-    f32 lfHalfWidth;
-    f32 lfHalfHeight;
+    f32 lfIconHalfWidth;    // DWARF cpp:1751
+    f32 lfIconHalfHeight;   // DWARF cpp:1752
 
-    if (lrIcon.muId != static_cast<u32>(mHoveredEventIcon.mHoveredDriveThroughID))
+    if (mGuiEventMapIconStatus.lpSatNavIcons[liIconIndex].muId != mHoveredEventIcon.mHoveredDriveThroughID)
     {
-        lfHalfWidth  = 0.0125f  * lfScale;
-        lfHalfHeight = 0.03f * lfScale;
+        lfIconHalfWidth = KF_DRIVETHROUGH_HALFWIDTH_UNSELECTED * lfZoomFactor;
+        lfIconHalfHeight = KF_DRIVETHROUGH_HALFHEIGHT_UNSELECTED * lfZoomFactor;
     }
     else
     {
-        const f32 lfNow = mpGuiCache->GetTime();
+        lfIconHalfWidth = KF_DRIVETHROUGH_HALFWIDTH_UNSELECTED;
+        lfIconHalfHeight = KF_DRIVETHROUGH_HALFHEIGHT_UNSELECTED;
+
+        f32 lfTimeNow = mpGuiCache->GetTime();   // DWARF cpp:1764
+
+        // DWARF cpp:1766 -- 0x82F25C70, -0.02f.
+        static f32 KF_DRIVETHROUGH_SCALE_OFFSET = -0.02f;
 
         // A NEW hover restarts the grow leg.
-        if (static_cast<u32>(mHoveredEventIconLastFrame.mHoveredDriveThroughID) !=
-            static_cast<u32>(mHoveredEventIcon.mHoveredDriveThroughID))
+        if (mHoveredEventIconLastFrame.mHoveredDriveThroughID != mHoveredEventIcon.mHoveredDriveThroughID)
         {
-            mfHoveredIconScaleFactor  = 1.0f;
-            mfHoveredIconGrowing      = true;
-            mfHoveredIconScaleEndTime = lfNow + KF_SELECTED_GROW_TIME;
+            mfHoveredIconScaleFactor = 1.0f;
+            mfHoveredIconScaleEndTime = lfTimeNow + KF_SELECTED_GROW_TIME;
+            mfHoveredIconGrowing = true;
         }
 
-        f32 lfLift;
-        if (mfHoveredIconScaleEndTime <= lfNow)
+        if (mfHoveredIconScaleEndTime > lfTimeNow)
         {
-            // Settled: full lift, and the grow leg hands over to the shrink leg once.
-            lfLift = (-0.02f) * lfScale;
             if (mfHoveredIconGrowing)
             {
-                mfHoveredIconGrowing      = false;
-                mfHoveredIconScaleEndTime = lfNow + KF_SELECTED_SHRINK_TIME;
+                // Growing: the icon lifts off the map as it swells 1.0 -> 2.2.
+                f32 lfProp = rw::math::fpu::Clamp((mfHoveredIconScaleEndTime - lfTimeNow) / KF_SELECTED_GROW_TIME, 0.0f, 1.0f);   // DWARF cpp:1782
+                mfHoveredIconScaleFactor = 2.2f - lfProp * (2.2f - 1.0f);   // 0x8200C6C0 (2.2f), 0x82009B84 (2.2f - 1.0f)
+                lv2Position += Basic2dVector2(0.0f, KF_DRIVETHROUGH_SCALE_OFFSET + (0.0f - KF_DRIVETHROUGH_SCALE_OFFSET) * lfProp) * lfZoomFactor;
             }
-            lfCentreY += lfLift;
-        }
-        else if (mfHoveredIconGrowing)
-        {
-            // Growing: the icon lifts off the map as it swells 2.2 -> 1.0.
-            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f - (mfHoveredIconScaleEndTime - lfNow) * 4.0f);
-            lfLift = ((-0.02f) - (-0.02f) * lfT) * lfScale;
-            mfHoveredIconScaleFactor = 2.2f - lfT * 1.2f;
-            lfCentreY += lfLift;
+            else
+            {
+                // Settling: already lifted, easing 2.2 -> 2.0.
+                f32 lfProp = rw::math::fpu::Clamp((mfHoveredIconScaleEndTime - lfTimeNow) / KF_SELECTED_SHRINK_TIME, 0.0f, 1.0f);   // DWARF cpp:1790
+                mfHoveredIconScaleFactor = 2.0f + lfProp * (2.2f - 2.0f);   // 0x8200C6C0 (2.2f); 0x820580A8 holds 2.2f - 2.0f (0.20000005), not 0.2f
+                lv2Position += Basic2dVector2(0.0f, KF_DRIVETHROUGH_SCALE_OFFSET) * lfZoomFactor;
+            }
         }
         else
         {
-            // Settling: already lifted, easing 2.2 -> 2.0.
-            lfCentreY += (-0.02f) * lfScale;
-            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f - (mfHoveredIconScaleEndTime - lfNow) * 10.0f);
-            mfHoveredIconScaleFactor = 2.0f + lfT * 0.20000005f;
+            // Settled: full lift, and the grow leg hands over to the shrink leg once.
+            if (mfHoveredIconGrowing)
+            {
+                mfHoveredIconGrowing = false;
+                mfHoveredIconScaleEndTime = lfTimeNow + KF_SELECTED_SHRINK_TIME;
+            }
+            lv2Position += Basic2dVector2(0.0f, lfZoomFactor * KF_DRIVETHROUGH_SCALE_OFFSET);
         }
 
-        lfHalfWidth  = mfHoveredIconScaleFactor * 0.0125f  * lfScale;
-        lfHalfHeight = mfHoveredIconScaleFactor * 0.03f * lfScale;
+        lfIconHalfWidth *= mfHoveredIconScaleFactor;
+        lfIconHalfHeight *= mfHoveredIconScaleFactor;
+        lfIconHalfWidth *= lfZoomFactor;
+        lfIconHalfHeight *= lfZoomFactor;
     }
 
-    const f32 lfLeft   = lfCentreX - lfHalfWidth;
-    const f32 lfRight  = lfCentreX + lfHalfWidth;
-    const f32 lfTop    = lfCentreY - lfHalfHeight;
-    const f32 lfBottom = lfCentreY + lfHalfHeight;
-
+    Basic4dVector4 lv4DrawRect(lv2Position.x - lfIconHalfWidth, lv2Position.y - lfIconHalfHeight,
+                               lv2Position.x + lfIconHalfWidth, lv2Position.y + lfIconHalfHeight);   // DWARF cpp:1817
     RenderQuad(lpRenderBuffer,
-               MakeV2_CrashNavIconRenderer(lfLeft,  lfTop),      // TL
-               MakeV2_CrashNavIconRenderer(lfLeft,  lfBottom),   // BL
-               MakeV2_CrashNavIconRenderer(lfRight, lfTop),      // TR
-               MakeV2_CrashNavIconRenderer(lfRight, lfBottom),   // BR
-               OpaqueWhite(),
+               Basic2dVector2(lv4DrawRect.X(), lv4DrawRect.Y()),   // TL
+               Basic2dVector2(lv4DrawRect.X(), lv4DrawRect.W()),   // BL
+               Basic2dVector2(lv4DrawRect.Z(), lv4DrawRect.Y()),   // TR
+               Basic2dVector2(lv4DrawRect.Z(), lv4DrawRect.W()),   // BR
+               rw::math::vpu::GetVector4_One(),
                mpIconsTextureState,
                CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,   // X360 dword_83010F20
-               lv4Uv);
+               lv4UVRect);
 }
 
 // ---------------------------------------------------------------------------
@@ -1870,50 +1885,74 @@ void CrashNavIconRenderer::RenderRoadSigns(Im2dCommandBuffer* lpRenderBuffer)
 // RenderDriveThroughs filled this frame. Both quads are a fixed 64x64 device-pixel square
 // nudged up and to the left of the marker's own device position; the atlas rect is picked
 // by which of the two custom-rendered states the icon carries.
+//
+// Rebuilt on DWARF's `_compile/BrnGuiCustomRendererUnity.cpp:13096` entry (r38): the normaliser, the two half
+// extents and the screen offset are function-local statics behind ARTIST's guard word 0x82FB39EC (bit n = the
+// n-th guarded declaration: 0x82FB39E4, 0x82FB39E0, 0x82FB39DC, 0x82FB39D4).
 // ---------------------------------------------------------------------------
 void CrashNavIconRenderer::RenderStartFinish(Im2dCommandBuffer* lpRenderBuffer)
 {
-    for (s32 liIndex = 0; liIndex < miStartFinishIconCount; ++liIndex)
+    // DWARF cpp:2313 -- guard bit 0x1. Non-const: the dump prints `const` for the locals that are (RenderRivals' colours).
+    static Basic2dVector2 KV_DEVICE_SPACE_NORMALISER(0.00078125f, 0.0013888889f);   // 0x8203A46C 0x82057DD0
+
+    Basic2dVector2 lv2TopLeft;       // DWARF cpp:2315
+    Basic2dVector2 lv2BottomLeft;    // DWARF cpp:2316
+    Basic2dVector2 lv2TopRight;      // DWARF cpp:2317
+    Basic2dVector2 lv2BottomRight;   // DWARF cpp:2318
+
+    Basic4dVector4 lv4IconUV;        // DWARF cpp:2320
+
+    // DWARF cpp:2322 / :2323 -- .data 0x82FB39E0 / 0x82FB39DC, both 32.0f (0x82013FA8). ARTIST guards each one (bits 0x2 /
+    // 0x4), so the original initialiser was a non-constant expression whose operands no source here names; the literal
+    // form below is unguarded, which shifts KV_START_FINISH_OFFSET's guard bit from 0x8 to 0x2. UNRESOLVED.
+    static f32 lfThisIconHalfWidth = 32.0f;
+    static f32 lfThisIconHalfHeight = 32.0f;
+
+    // DWARF cpp:2325 -- guard bit 0x8, .data 0x82FB39D4.
+    static Basic2dVector2 KV_START_FINISH_OFFSET(-10.0f, -25.0f);   // 0x82013A7C 0x8201BC80
+
+    s32 liStartFinishIndex;   // DWARF cpp:2327
+    for (liStartFinishIndex = 0; liStartFinishIndex < miStartFinishIconCount; ++liStartFinishIndex)
     {
-        CrashNavMapIcon& lrIcon = mStartFinishIcons[liIndex];
-
-        Basic4dVector4 lv4Uv;
-        const MapIconBrnBase::IconState leState = lrIcon.GetState();
-        if (leState == MapIconBrnBase::E_ICONSTATE_CRASHNAV_CUSTOMRENDERED_START_POINT)
-            lv4Uv = KAV4_STARTFINISH_UV_START;
-        else if (leState == MapIconBrnBase::E_ICONSTATE_CRASHNAV_CUSTOMRENDERED_FINISH_POINT)
-            lv4Uv = KAV4_STARTFINISH_UV_FINISH;
-        else
+        switch (mStartFinishIcons[liStartFinishIndex].GetState())
+        {
+        case MapIconBrnBase::E_ICONSTATE_CRASHNAV_CUSTOMRENDERED_START_POINT:
+            lv4IconUV = Basic4dVector4(0.25f, 0.5f, 0.5f, 0.75f);   // 0x82054E9C 0x82001DA0 0x82004018
+            break;
+        case MapIconBrnBase::E_ICONSTATE_CRASHNAV_CUSTOMRENDERED_FINISH_POINT:
+            lv4IconUV = Basic4dVector4(0.5f, 0.5f, 0.75f, 0.75f);   // 0x82001DA0 0x82004018
+            break;
+        default:
             continue;   // the console's fall-through: neither arm ran, nothing drawn
+        }
 
-        const Vector2 lv2Position = lrIcon.GetPosition();   // device pixels
+        Vector2 lv2PositionVpu = mStartFinishIcons[liStartFinishIndex].GetPosition();   // DWARF cpp:2358, device pixels
+        Basic2dVector2 lv2Position(lv2PositionVpu.GetX(), lv2PositionVpu.GetY());       // DWARF cpp:2359
 
-        const f32 lfLeft = (lv2Position.mV.v[0] - 32.0f + (-10.0f)) *
-                           0.00078125001f;
-        const f32 lfRight = (lv2Position.mV.v[0] + 32.0f + (-10.0f)) *
-                            0.00078125001f;
-        const f32 lfTop = (lv2Position.mV.v[1] - 32.0f + (-25.0f)) *
-                          0.0013888889f;
-        const f32 lfBottom = (lv2Position.mV.v[1] + 32.0f + (-25.0f)) *
-                             0.0013888889f;
+        lv2TopLeft.Set(-lfThisIconHalfWidth, -lfThisIconHalfHeight);
+        lv2TopLeft += lv2Position;
+        lv2TopLeft += KV_START_FINISH_OFFSET;
+        lv2TopLeft *= KV_DEVICE_SPACE_NORMALISER;
+        lv2BottomLeft.Set(-lfThisIconHalfWidth, lfThisIconHalfHeight);
+        lv2BottomLeft += lv2Position;
+        lv2BottomLeft += KV_START_FINISH_OFFSET;
+        lv2BottomLeft *= KV_DEVICE_SPACE_NORMALISER;
+        lv2TopRight.Set(lfThisIconHalfWidth, -lfThisIconHalfHeight);
+        lv2TopRight += lv2Position;
+        lv2TopRight += KV_START_FINISH_OFFSET;
+        lv2TopRight *= KV_DEVICE_SPACE_NORMALISER;
+        lv2BottomRight.Set(lfThisIconHalfWidth, lfThisIconHalfHeight);
+        lv2BottomRight += lv2Position;
+        lv2BottomRight += KV_START_FINISH_OFFSET;
+        lv2BottomRight *= KV_DEVICE_SPACE_NORMALISER;
 
-        RenderQuad(lpRenderBuffer,
-                   MakeV2_CrashNavIconRenderer(lfLeft,  lfTop),      // TL
-                   MakeV2_CrashNavIconRenderer(lfLeft,  lfBottom),   // BL
-                   MakeV2_CrashNavIconRenderer(lfRight, lfTop),      // TR
-                   MakeV2_CrashNavIconRenderer(lfRight, lfBottom),   // BR
-                   OpaqueWhite(),
-                   // ⭐ ATLAS CORRECTED 2026-08-29 (FIX2). This bound mpIconsTextureState
-                   // (member +0x110, GUITEXTURES id 206). The console loads
-                   // `lwz r9, 0xF4(r29)` @0x824653A8 with r29 = r3 = this, and +0xF4 is
-                   // mapIconTextureStates[0] == E_CRASHNAVICON_EVENT_NOTATTEMPTED (id 204).
-                   // Compare RenderCursor (0x8245D8E4/0x8245DB0C) and RenderDriveThrough
-                   // (0x82463E3C), which DO load 0x110 -- so this is a per-call-site bind,
-                   // not a global fold. With the wrong page both start/finish markers
-                   // sampled UVs authored for another atlas.
+        RenderQuad(lpRenderBuffer, lv2TopLeft, lv2BottomLeft, lv2TopRight, lv2BottomRight,
+                   rw::math::vpu::GetVector4_One(),
+                   // The console loads `lwz r9, 0xF4(r29)` @0x824653A8 with r29 = this: +0xF4 is
+                   // mapIconTextureStates[0] == E_CRASHNAVICON_EVENT_NOTATTEMPTED (id 204), not mpIconsTextureState.
                    mapIconTextureStates[E_CRASHNAVICON_EVENT_NOTATTEMPTED],
                    CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,
-                   lv4Uv);
+                   lv4IconUV);
     }
 }
 
@@ -1934,12 +1973,12 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
     // ARTIST @0x824654C8..0x82465518 copies these atlas cells into the
     // two stack rects passed to RenderQuad. Row0 is atlas204; main is
     // top-left+0x28 / bottom-right+0x28 (column5), halo is+0x38 (column7).
-    const Basic4dVector4 lv4PlayerUV(
+    const Basic4dVector4 lv4PlayerIconUV(
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].x,
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].y,
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].x,
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].y);
-    const Basic4dVector4 lv4PlayerOverlayUV(
+    const Basic4dVector4 lv4PlayerIconOverlayUV(
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].x,
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].y,
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].x,
@@ -2030,7 +2069,7 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
                        lv4HaloColour,
                        mapIconTextureStates[E_CRASHNAVICON_EVENT_NOTATTEMPTED],
                        CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,
-                       lv4PlayerOverlayUV);
+                       lv4PlayerIconOverlayUV);
         }
 
         // ---- the icon itself -------------------------------------------------------
@@ -2047,7 +2086,7 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
                    lv4MainColour,
                    mapIconTextureStates[E_CRASHNAVICON_EVENT_NOTATTEMPTED],
                    CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,
-                   lv4PlayerUV);
+                   lv4PlayerIconUV);
     }
 }
 
@@ -2459,38 +2498,38 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     CGS_ASSERT_STREAM_AT(mpTextRenderer != 0, "Text renderer not set!", CGS_ARTIST_FILE, 1884);   // lStrStream, DWARF cpp:1883
 
     // DWARF cpp:1890..:1897 -- the device-space normaliser and the five quad half sizes (ARTIST's guard bits 0x1..0x20).
-    static const Basic2dVector2 KV_DEVICE_SPACE_NORMALISER(0.00078125f, 0.0013888889f);   // 0x8203A46C 0x82057DD0
-    static const Basic2dVector2 KV_LARGE_SIGN_QUAD_HALF_SIZE(109.5f, 24.0f);                  // 0x82058190 0x82025D50
-    static const Basic2dVector2 KV_MID2_SIGN_QUAD_HALF_SIZE(80.5f, 24.0f);                    // 0x8205818C 0x82025D50
-    static const Basic2dVector2 KV_MID1_SIGN_QUAD_HALF_SIZE(68.0f, 24.0f);                    // 0x82058188 0x82025D50
-    static const Basic2dVector2 KV_SMALL_SIGN_QUAD_HALF_SIZE(53.0f, 24.0f);                   // 0x82058184 0x82025D50
-    static const Basic2dVector2 KV_POST_QUAD_HALF_SIZE(24.0f, 50.0f);                         // 0x82025D50 0x820138DC
+    static Basic2dVector2 KV_DEVICE_SPACE_NORMALISER(0.00078125f, 0.0013888889f);   // 0x8203A46C 0x82057DD0
+    static Basic2dVector2 KV_LARGE_SIGN_QUAD_HALF_SIZE(109.5f, 24.0f);                  // 0x82058190 0x82025D50
+    static Basic2dVector2 KV_MID2_SIGN_QUAD_HALF_SIZE(80.5f, 24.0f);                    // 0x8205818C 0x82025D50
+    static Basic2dVector2 KV_MID1_SIGN_QUAD_HALF_SIZE(68.0f, 24.0f);                    // 0x82058188 0x82025D50
+    static Basic2dVector2 KV_SMALL_SIGN_QUAD_HALF_SIZE(53.0f, 24.0f);                   // 0x82058184 0x82025D50
+    static Basic2dVector2 KV_POST_QUAD_HALF_SIZE(24.0f, 50.0f);                         // 0x82025D50 0x820138DC
 
     // DWARF cpp:1899..:1902 -- the text colours (guard bits 0x40..0x200).
-    static const Vector4 KV_GREEN_TEXT_COLOUR(0.90196079f, 0.90196079f, 0.90196079f, 1.0f);   // 0x82058180 0x82001C98
-    static const Vector4 KV_RED_TEXT_COLOUR(0.90196079f, 0.90196079f, 0.90196079f, 1.0f);     // 0x82058180 0x82001C98
-    static const Vector4 KV_SILVER_TEXT_COLOUR(0.0f, 0.0f, 0.0f, 1.0f);                       // 0x82001CC0 0x82001C98
-    static const Vector4 KV_GOLD_TEXT_COLOUR(0.0f, 0.0f, 0.0f, 1.0f);                         // 0x82001CC0 0x82001C98
+    static Vector4 KV_GREEN_TEXT_COLOUR(0.90196079f, 0.90196079f, 0.90196079f, 1.0f);   // 0x82058180 0x82001C98
+    static Vector4 KV_RED_TEXT_COLOUR(0.90196079f, 0.90196079f, 0.90196079f, 1.0f);     // 0x82058180 0x82001C98
+    static Vector4 KV_SILVER_TEXT_COLOUR(0.0f, 0.0f, 0.0f, 1.0f);                       // 0x82001CC0 0x82001C98
+    static Vector4 KV_GOLD_TEXT_COLOUR(0.0f, 0.0f, 0.0f, 1.0f);                         // 0x82001CC0 0x82001C98
 
     // DWARF cpp:1905..:1922 -- the atlas rects (guard bits 0x400..0x8000000). KV_SHEEN_UV is initialised and never read.
-    static const Basic4dVector4 KV_GOLD_LARGE_UV(0.0f, 0.0f, 0.46875f, 0.1015625f);   // 0x8205817C 0x820543CC
-    static const Basic4dVector4 KV_GOLD_MID1_UV(0.35546875f, 0.42578125f, 0.6484375f, 0.52734375f);   // 0x82058174 0x82058170 0x82058178 0x8205816C
-    static const Basic4dVector4 KV_GOLD_MID2_UV(0.4765625f, 0.109375f, 0.82421875f, 0.2109375f);   // 0x82058160 0x82058164 0x8205815C 0x82058168
-    static const Basic4dVector4 KV_GOLD_SMALL_UV(0.0f, 0.875f, 0.2265625f, 0.9765625f);   // 0x82054E64 0x82058158 0x82058154
-    static const Basic4dVector4 KV_RED_LARGE_UV(0.0f, 0.109375f, 0.46875f, 0.2109375f);   // 0x82058164 0x8205817C 0x82058168
-    static const Basic4dVector4 KV_RED_MID1_UV(0.35546875f, 0.53515625f, 0.6484375f, 0.63671875f);   // 0x82058174 0x82058150 0x82058178 0x8205814C
-    static const Basic4dVector4 KV_RED_MID2_UV(0.0f, 0.328125f, 0.34765625f, 0.4296875f);   // 0x82058140 0x82058144 0x82058148
-    static const Basic4dVector4 KV_RED_SMALL_UV(0.4765625f, 0.21875f, 0.703125f, 0.3203125f);   // 0x82058160 0x82058138 0x82058134 0x8205813C
-    static const Basic4dVector4 KV_GREEN_LARGE_UV(0.4765625f, 0.0f, 0.9453125f, 0.1015625f);   // 0x82058160 0x82058130 0x820543CC
-    static const Basic4dVector4 KV_GREEN_MID1_UV(0.0f, 0.65625f, 0.29296875f, 0.7578125f);   // 0x82058128 0x8205812C 0x82058124
-    static const Basic4dVector4 KV_GREEN_MID2_UV(0.0f, 0.4375f, 0.34765625f, 0.5390625f);   // 0x82058120 0x82058144 0x8205811C
-    static const Basic4dVector4 KV_SIGN_POLE_UV(0.30078125f, 0.65625f, 0.39453125f, 0.87109375f);   // 0x82058118 0x82058128 0x82058114 0x82058110
-    static const Basic4dVector4 KV_GREEN_SMALL_UV(0.7109375f, 0.21875f, 0.9375f, 0.3203125f);   // 0x8205810C 0x82058138 0x82058108 0x8205813C
-    static const Basic4dVector4 KV_SILVER_LARGE_UV(0.0f, 0.21875f, 0.46875f, 0.3203125f);   // 0x82058138 0x8205817C 0x8205813C
-    static const Basic4dVector4 KV_SILVER_MID1_UV(0.0f, 0.765625f, 0.29296875f, 0.8671875f);   // 0x82058104 0x8205812C 0x82058100
-    static const Basic4dVector4 KV_SILVER_MID2_UV(0.0f, 0.546875f, 0.34765625f, 0.6484375f);   // 0x820580FC 0x82058144 0x82058178
-    static const Basic4dVector4 KV_SILVER_SMALL_UV(0.67578125f, 0.328125f, 0.90234375f, 0.4296875f);   // 0x820580F8 0x82058140 0x820580F4 0x82058148
-    static const Basic4dVector4 KV_SHEEN_UV(0.35546875f, 0.328125f, 0.66796875f, 0.41796875f);   // 0x82058174 0x82058140 0x820580F0 0x820580EC
+    static Basic4dVector4 KV_GOLD_LARGE_UV(0.0f, 0.0f, 0.46875f, 0.1015625f);   // 0x8205817C 0x820543CC
+    static Basic4dVector4 KV_GOLD_MID1_UV(0.35546875f, 0.42578125f, 0.6484375f, 0.52734375f);   // 0x82058174 0x82058170 0x82058178 0x8205816C
+    static Basic4dVector4 KV_GOLD_MID2_UV(0.4765625f, 0.109375f, 0.82421875f, 0.2109375f);   // 0x82058160 0x82058164 0x8205815C 0x82058168
+    static Basic4dVector4 KV_GOLD_SMALL_UV(0.0f, 0.875f, 0.2265625f, 0.9765625f);   // 0x82054E64 0x82058158 0x82058154
+    static Basic4dVector4 KV_RED_LARGE_UV(0.0f, 0.109375f, 0.46875f, 0.2109375f);   // 0x82058164 0x8205817C 0x82058168
+    static Basic4dVector4 KV_RED_MID1_UV(0.35546875f, 0.53515625f, 0.6484375f, 0.63671875f);   // 0x82058174 0x82058150 0x82058178 0x8205814C
+    static Basic4dVector4 KV_RED_MID2_UV(0.0f, 0.328125f, 0.34765625f, 0.4296875f);   // 0x82058140 0x82058144 0x82058148
+    static Basic4dVector4 KV_RED_SMALL_UV(0.4765625f, 0.21875f, 0.703125f, 0.3203125f);   // 0x82058160 0x82058138 0x82058134 0x8205813C
+    static Basic4dVector4 KV_GREEN_LARGE_UV(0.4765625f, 0.0f, 0.9453125f, 0.1015625f);   // 0x82058160 0x82058130 0x820543CC
+    static Basic4dVector4 KV_GREEN_MID1_UV(0.0f, 0.65625f, 0.29296875f, 0.7578125f);   // 0x82058128 0x8205812C 0x82058124
+    static Basic4dVector4 KV_GREEN_MID2_UV(0.0f, 0.4375f, 0.34765625f, 0.5390625f);   // 0x82058120 0x82058144 0x8205811C
+    static Basic4dVector4 KV_SIGN_POLE_UV(0.30078125f, 0.65625f, 0.39453125f, 0.87109375f);   // 0x82058118 0x82058128 0x82058114 0x82058110
+    static Basic4dVector4 KV_GREEN_SMALL_UV(0.7109375f, 0.21875f, 0.9375f, 0.3203125f);   // 0x8205810C 0x82058138 0x82058108 0x8205813C
+    static Basic4dVector4 KV_SILVER_LARGE_UV(0.0f, 0.21875f, 0.46875f, 0.3203125f);   // 0x82058138 0x8205817C 0x8205813C
+    static Basic4dVector4 KV_SILVER_MID1_UV(0.0f, 0.765625f, 0.29296875f, 0.8671875f);   // 0x82058104 0x8205812C 0x82058100
+    static Basic4dVector4 KV_SILVER_MID2_UV(0.0f, 0.546875f, 0.34765625f, 0.6484375f);   // 0x820580FC 0x82058144 0x82058178
+    static Basic4dVector4 KV_SILVER_SMALL_UV(0.67578125f, 0.328125f, 0.90234375f, 0.4296875f);   // 0x820580F8 0x82058140 0x820580F4 0x82058148
+    static Basic4dVector4 KV_SHEEN_UV(0.35546875f, 0.328125f, 0.66796875f, 0.41796875f);   // 0x82058174 0x82058140 0x820580F0 0x820580EC
 
     RoadSign lRoadSign;                                          // DWARF cpp:1925
     lRoadSign = mRoadSignList.maRoadSigns[liIconIndex];          // RoadSign::operator= 0x8244BBB8

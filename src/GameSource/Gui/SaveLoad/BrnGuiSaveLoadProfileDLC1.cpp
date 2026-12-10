@@ -62,9 +62,7 @@ namespace BrnGuiSaveLoad
     {
         using namespace CgsDev;
 
-        const s32 liVersion = miVersion;
-
-        if (liVersion == KI_VERSION_UNINITIALISED)
+        if (miVersion == KI_VERSION_UNINITIALISED)
         {
             // Uninitialised sentinel: warn and upgrade by resetting to defaults.
             if ((Message::gxMessageFilterFlags & 1) != 0)
@@ -77,7 +75,7 @@ namespace BrnGuiSaveLoad
             return true;
         }
 
-        if (liVersion != KI_VERSION_CURRENT)
+        if (miVersion != KI_VERSION_CURRENT)
         {
             // Unrecognised version: reset to defaults and log the mismatch.
             Construct();
@@ -88,7 +86,7 @@ namespace BrnGuiSaveLoad
                     << "DLC1 Profile is not the same version, resetting.  Expected "
                     << KI_VERSION_CURRENT
                     << ", got "
-                    << liVersion
+                    << miVersion
                     << "\n";
             }
         }

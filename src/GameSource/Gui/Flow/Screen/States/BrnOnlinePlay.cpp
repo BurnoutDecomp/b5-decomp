@@ -362,25 +362,30 @@ void OnlinePlay::SelectOnlineMenuOption(EMainMenuOptions leOption)
     {
         CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 898);
 
-        if (leOption != E_MAIN_MENU_OPTIONS_FREEBURN)
+        // The cache's ranked / freeburn join intent (DWARF BrnGuiCache.h:967 / :980; +0x4B51 / +0x4B52): ARTIST
+        // 0x8249C100..0x8249C148 tests the options one by one and shares the freeburn reset of the last two.
+        if (leOption == E_MAIN_MENU_OPTIONS_FREEBURN)
         {
-            mpGuiCache->SetOnlineMatchRanked(leOption != E_MAIN_MENU_OPTIONS_UNRANKED);   // +0x4B51
-            mpGuiCache->SetOnlineMatchUnranked(false);                                    // +0x4B52
+            mpGuiCache->SetDoJoinOnlineRankedGame(false);
+            mpGuiCache->SetDoJoinOnlineFreeburnGame(true);
         }
-        else
+        else if (leOption == E_MAIN_MENU_OPTIONS_UNRANKED)
         {
-            mpGuiCache->SetOnlineMatchRanked(false);
-            mpGuiCache->SetOnlineMatchUnranked(true);
+            mpGuiCache->SetDoJoinOnlineRankedGame(false);
+            mpGuiCache->SetDoJoinOnlineFreeburnGame(false);
+        }
+        else if (leOption == E_MAIN_MENU_OPTIONS_RANKED)
+        {
+            mpGuiCache->SetDoJoinOnlineRankedGame(true);
+            mpGuiCache->SetDoJoinOnlineFreeburnGame(false);
         }
 
-        // GuiEvent<268> { 1, 268, 12, payload=0 } -- channel 40, 16 bytes.
-        CgsGui::GuiStackEventQueue::GuiEventQueueLarge* lpOutQueue =
-            mpStateInterface->GetOutputEventQueue();
-        u32 lauRecord[4] = { 1u, 268u, 12u, 0u };
-        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lauRecord), 40, 16);
+        // GuiEvent<268> { 1, 268, 12 } -- channel 40, 16 bytes (ARTIST 0x8249C14C..0x8249C174).
+        GuiNetworkPrepareGameEvent lEvent;   // DWARF cpp:912
+        mpStateInterface->OutputGuiEvent(lEvent);
     }
 
-    mpGuiCache->SetOnlineStartPending(false);   // +0x4B53 (cleared for every option)
+    mpGuiCache->SetEnteredOnlineViaEasyDrive(false);   // +0x4B53 (cleared for every option)
 }
 
 // ------------------------------------------------ ShowMainMenuOptions @ 0x8249BF58

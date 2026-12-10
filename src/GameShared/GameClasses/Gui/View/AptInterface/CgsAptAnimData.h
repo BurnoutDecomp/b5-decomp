@@ -77,11 +77,10 @@ namespace CgsGui
 
         // ----- methods homed by class:CgsGui::AnimData (CgsAptAnimDataAnimData.cpp) -----
 
-        // Default ctor (X360 0x824E8FC8): leaves both embedded Array<> members in the
-        // pre-Construct state -- the X360 body stores the KI_UNCONSTRUCTED(-1) sentinel
-        // into mChannelData.miCount (@+0x90) and meChannels.miCount (@+0xAC). It does
-        // NOT zero/Construct them; a later Construct/Clear flips the sentinels.
-        AnimData();
+        // No declared constructor, as in DWARF (CgsAptAnimData.h:101 lists none): the implicit one runs both embedded
+        // Array<> members' default constructors, which store the KI_UNCONSTRUCTED(-1) sentinel into mChannelData.miCount
+        // (@+0x90) and meChannels.miCount (@+0xAC) (X360 0x824E8FC8; Animator::Construct 0x824EA318 inlines the stores).
+        // It does NOT zero/Construct them; a later Construct/Clear flips the sentinels.
 
         // X360 0x8284D940 (AnimData::AnimatorChan): checked indexed access into the
         // meChannels list -- returns a reference to the AnimatorChannel at luIndex

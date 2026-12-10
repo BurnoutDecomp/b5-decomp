@@ -35,6 +35,11 @@ namespace
     const s32 KI_OPTION_ON          = 0;
     const s32 KI_OPTION_PSP_QUALITY = 1;
 
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found (ReplayOptions has no PS3 counterpart); ARTIST .data 0x82F27358 holds
+    // the five toggle titles as non-const pointers, indexed by EOptionToggle, and UpdateWFInit loads each one from it
+    // (0x824C00C0 / 0x824C00D0 / 0x824C00F4 / 0x824C011C / 0x824C013C).
+    const char* KAPC_TOGGLE_TITLES[5] = { "$CAMERA", "$DISPLAY_REPLAY_HUD", "$EXPORT_QUALITY", "$SHOW_PLAYER_NAMES", "$SHOW_CREDITS" };
+
     const char* KAPC_CAMERA_OPTIONS[KI_NUM_TOGGLE_OPTIONS]  = { "$CHASE_CAMERA", "$BUMPER_CAMERA" };
     const char* KAPC_QUALITY_OPTIONS[KI_NUM_TOGGLE_OPTIONS] = { "$MAXIMUM_QUALITY", "$PSP_QUALITY" };
     const char* KAPC_ON_OFF_OPTIONS[KI_NUM_TOGGLE_OPTIONS]  = { "$BUTTON_ON", "$BUTTON_OFF" };
@@ -201,15 +206,15 @@ bool ReplayOptions::UpdateWFInit()
     mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
 
     mOptionToggles.SetupToggle(E_OPTION_TOGGLE_CAMERA, KI_NUM_TOGGLE_OPTIONS, true,
-                               "$CAMERA", KAPC_CAMERA_OPTIONS, 0);
+                               KAPC_TOGGLE_TITLES[E_OPTION_TOGGLE_CAMERA], KAPC_CAMERA_OPTIONS, 0);
     mOptionToggles.SetupToggle(E_OPTION_TOGGLE_EXPORT_QUALITY, KI_NUM_TOGGLE_OPTIONS, true,
-                               "$EXPORT_QUALITY", KAPC_QUALITY_OPTIONS, 0);
+                               KAPC_TOGGLE_TITLES[E_OPTION_TOGGLE_EXPORT_QUALITY], KAPC_QUALITY_OPTIONS, 0);
     mOptionToggles.SetupToggle(E_OPTION_TOGGLE_DISPLAY_HUD, KI_NUM_TOGGLE_OPTIONS, true,
-                               "$DISPLAY_REPLAY_HUD", KAPC_ON_OFF_OPTIONS, 0);
+                               KAPC_TOGGLE_TITLES[E_OPTION_TOGGLE_DISPLAY_HUD], KAPC_ON_OFF_OPTIONS, 0);
     mOptionToggles.SetupToggle(E_OPTION_TOGGLE_SHOW_CREDITS, KI_NUM_TOGGLE_OPTIONS, true,
-                               "$SHOW_CREDITS", KAPC_ON_OFF_OPTIONS, 0);
+                               KAPC_TOGGLE_TITLES[E_OPTION_TOGGLE_SHOW_CREDITS], KAPC_ON_OFF_OPTIONS, 0);
     mOptionToggles.SetupToggle(E_OPTION_TOGGLE_SHOW_PLAYER_NAMES, KI_NUM_TOGGLE_OPTIONS, true,
-                               "$SHOW_PLAYER_NAMES", KAPC_ON_OFF_OPTIONS, 0);
+                               KAPC_TOGGLE_TITLES[E_OPTION_TOGGLE_SHOW_PLAYER_NAMES], KAPC_ON_OFF_OPTIONS, 0);
 
     mOptionToggles.HighlightItem(E_OPTION_TOGGLE_CAMERA, mpGuiCache->miReplayCamera);
     mOptionToggles.HighlightItem(E_OPTION_TOGGLE_DISPLAY_HUD, !mpGuiCache->mbReplayDisplayHud);

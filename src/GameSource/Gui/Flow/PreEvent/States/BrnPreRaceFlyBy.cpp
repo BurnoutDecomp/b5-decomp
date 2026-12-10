@@ -1066,10 +1066,13 @@ namespace BrnGui
     // -------------------------------------------------------------------------------
     void PreRaceFlyByState::SetupComponents()
     {
-        // GuiCache far word +0x9E58 == GetGameMode(); reached by accessor, not by offset.
-        s32 liGameMode = mpGuiCache->GetGameMode();
+        const s32 TEMP_STRING_LENGTH = 32;        // DWARF cpp:640
+        char lacTempString[TEMP_STRING_LENGTH];   // DWARF cpp:641: 31 chars + the manual terminator
 
-        switch (liGameMode)
+        // GuiCache far word +0x9E58 == GetGameMode(); reached by accessor, not by offset.
+        s32 leGameMode = mpGuiCache->GetGameMode();   // DWARF cpp:643
+
+        switch (leGameMode)
         {
             case GSM::E_MODE_OFFLINE_RACE:
                 SetRaceDescription();
@@ -1084,10 +1087,8 @@ namespace BrnGui
                 SetRoadRageDescription();
                 break;
 
-            case GSM::E_MODE_BURNING_ROUTE:
-                SetBurningRouteDescription();
-                break;
-
+            // The arms follow ARTIST's layout order (jump table 0x824D626C: 0x824D62A8 freestyle, 0x824D62B4 marked
+            // man, 0x824D62C0 burning route).
             case GSM::E_MODE_STUNT_ATTACK:
                 SetFreestyleDescription();
                 break;
@@ -1096,46 +1097,48 @@ namespace BrnGui
                 SetMarkedManDescription();
                 break;
 
+            case GSM::E_MODE_BURNING_ROUTE:
+                SetBurningRouteDescription();
+                break;
+
             default:
                 // cpp:689 -- streamed as "Unknown game mode (" << mode << ")\n". Non-fatal, and the console then
                 // executes `mr r29, r26` with r26 == 0 (0x824D6364), i.e. it CLAMPS the
                 // mode to E_MODE_OFFLINE_RACE for the rest of the body. The switch bound
                 // is the UNSIGNED `cmplwi cr6, r29, 8` / `bgt` at 0x824D624C, and the
                 // jumptable sends cases 1, 4 and 6 here as well.
-                CGS_FAIL_STREAM_AT("Unknown game mode (" << liGameMode << ")\n", CGS_ARTIST_FILE, 689);
-                liGameMode = GSM::E_MODE_OFFLINE_RACE;
+                CGS_FAIL_STREAM_AT("Unknown game mode (" << leGameMode << ")\n", CGS_ARTIST_FILE, 689);
+                leGameMode = GSM::E_MODE_OFFLINE_RACE;
                 break;
         }
 
         mLargeEventIcon.SetState("transIn");
 
-        // The localisation id the screen's title field shows, and the format it resolves
-        // under. 31 chars + the manual terminator == the console's 32-byte stack buffer.
-        char lacEventTextId[32];
+        // The localisation id the screen's title field shows, and the format it resolves under.
         CgsLanguage::LanguageManager::ParameterFormatType leEventTextFormat;
 
-        if (liGameMode == GSM::E_MODE_PURSUIT)
+        if (leGameMode == GSM::E_MODE_PURSUIT)
         {
             // Pursuit labels the screen with the hunted car's name rather than an event
             // id -- but this arm is UNREACHABLE on this build, and deliberately kept
             // because the binary has it: mode 4 takes the switch's default arm above,
             // which clamps the mode to 0 before this `cmpwi cr6, r29, 4` at 0x824D6378
             // ever runs.
-            char lacPursuitCarId[16];
-            CgsIDConvertToString(mpGuiCache->GetPursuitCarID(), lacPursuitCarId);
-            CgsCore::SPrintf(lacEventTextId, 31, "CAR_CAPS_%s", lacPursuitCarId);
+            char lacPursuitCarID[13];   // DWARF cpp:697
+            CgsIDConvertToString(mpGuiCache->GetPursuitCarID(), lacPursuitCarID);
+            CgsCore::SPrintf(lacTempString, TEMP_STRING_LENGTH - 1, "CAR_CAPS_%s", lacPursuitCarID);
             leEventTextFormat = CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP;
         }
         else
         {
             // GuiCache far word +0x9E5C == GetEventID() (the declaration this body waits on).
-            CgsCore::SPrintf(lacEventTextId, 31, "EV_%06u", mpGuiCache->GetEventID());
+            CgsCore::SPrintf(lacTempString, TEMP_STRING_LENGTH - 1, "EV_%06u", mpGuiCache->GetEventID());
             leEventTextFormat = CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP_TOUPPER;
         }
-        lacEventTextId[31] = 0;
+        lacTempString[TEMP_STRING_LENGTH - 1] = 0;
 
-        mEventName.SetLocalisedText(lacEventTextId, leEventTextFormat);
-        mModeType.SetLocalisedText(KAPC_GAMEMODE_STRINGIDS[liGameMode],
+        mEventName.SetLocalisedText(lacTempString, leEventTextFormat);
+        mModeType.SetLocalisedText(KAPC_GAMEMODE_STRINGIDS[leGameMode],
                                    CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
     }
 }

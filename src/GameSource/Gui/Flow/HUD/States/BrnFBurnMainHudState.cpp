@@ -1185,60 +1185,52 @@ namespace BrnGui
     // =======================================================================
     void FBurnMainHudState::UpdatePermenant()
     {
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-        if (lpInQueue == 0)
-            return;
-
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
+        const CgsModule::Event* lpEvent;   // DWARF cpp:1945
+        s32 liEventSize;                   // DWARF cpp:1946
+        s32 liEventId;                     // DWARF cpp:1947
+        // ARTIST 0x82481100..0x8248110C and 0x82481210..0x82481220 reload the queue pointer (this + 0x18) at each call
+        // and test nothing before the first GetFirstEvent: no null guard.
+        for (liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
-            const s32* lpiPayload = reinterpret_cast<const s32*>(lpEvent);
-            // ⚠️ THE PAYLOAD WIDTH IS PER-ARM, AND IT IS TAKEN FROM THE ASM.
-            // UpdatePermenant @0x824810F0 reads each record with the load its record
-            // size demands, and two of the three are BYTE loads:
-            //   case 0x135 (309) @0x824811B4/@0x824811C0: `lbz r11,0(r30)` cmplwi 1 +
-            //                    `lbz r11,1(r30)` cmplwi 0   -- TWO u8s
-            //   case 0x94  (148) @0x82481154:             `lbz r11,0(r30)`  -- ONE u8
-            //   case 0x179 (377) @0x824811DC:             `lwz r11,0(r30)`  -- an s32
-            // and the record sizes agree at the producer: GuiEventGameCompleted is
-            // `u8 maData[2]` (id 309 size 2) and GuiEventShowHideHud is `u8 maData[1]`
-            // (id 148 size 1) -- BrnGuiDemangledEventTypes.h:159/246. Reading either as
-            // an s32 pair walked 8 bytes off a 2-byte record and 4 off a 1-byte one, so
-            // the tests could only pass on whatever the queue happened to hold next.
-            const u8* lpu8Payload = reinterpret_cast<const u8*>(lpEvent);
+            // The records are the payload (CgsModule::Event is the byte cursor): GuiEventShowHideHud is `u8 maData[1]`,
+            // GuiEventGameCompleted `u8 maData[2]` (id 309, size 2: ARTIST 0x824811B4 / 0x824811C0 test byte 0 == 1 and
+            // byte 1 == 0), GuiPlayerCrashingStateChangeEvent one s32 (0x824811DC `lwz r11,0(r30)`).
             switch (liEventId)
             {
-            case 309:
-                if (lpu8Payload[0] == 1u && lpu8Payload[1] == 0u)
-                    SendStateEvent("PAUSE");
-                break;
             case 21:
-                ProcessAptEvents(lpiPayload);
+                // ARTIST 0x824811A4..0x824811AC passes the event cursor (r30) unchanged; ProcessAptEvents (0x82475048)
+                // reads it as the s32 record it is declared to take.
+                ProcessAptEvents(reinterpret_cast<const s32*>(lpEvent));
                 break;
             case 148:
-                if (lpu8Payload[0] != 0u)
+            {
+                const GuiEventShowHideHud* lpHideHudMsg = reinterpret_cast<const GuiEventShowHideHud*>(lpEvent);   // DWARF cpp:1963
+                if (!lpHideHudMsg->mbShow)
                 {
-                    // [H3b] the sat-nav events-filter re-arm (X360: pick by the
-                    // mirrored enable byte).
-                    if (mbEventFilterEnabled)
-                        EnableSatNavEventsFilter();
-                    else
-                        DisableSatNavEventsFilter();
+                    // ARTIST 0x82481160..0x82481178: the audio cue {2, 0, -1} (no HUD message), then PAUSE.
+                    GuiAudioEvent lAudioTrigger;   // DWARF cpp:1967
+                    lAudioTrigger.Construct(2, 0, -1);
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                    SendStateEvent("PAUSE");
                 }
                 else
                 {
-                    // ARTIST 0x82481160..0x82481178: the audio cue {2, 0, -1} (no HUD message), then PAUSE.
-                    GuiAudioEvent lAudioEvent;
-                    lAudioEvent.Construct(2, 0, -1);
-                    mpStateInterface->OutputGuiEvent(lAudioEvent);
-                    SendStateEvent("PAUSE");
+                    // [H3b] the sat-nav events-filter re-arm (X360: pick by the mirrored enable byte).
+                    if (!mbEventFilterEnabled)
+                        DisableSatNavEventsFilter();
+                    else
+                        EnableSatNavEventsFilter();
                 }
                 break;
+            }
             case 377:
-                if (lpiPayload[0] == 0 || lpiPayload[0] == 2)
+            {
+                const GuiPlayerCrashingStateChangeEvent* lpPlayerCrashingStateChangeEvent =
+                    reinterpret_cast<const GuiPlayerCrashingStateChangeEvent*>(lpEvent);   // DWARF cpp:1982
+                if (lpPlayerCrashingStateChangeEvent->meCurrentState == GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_CRASHED ||
+                    lpPlayerCrashingStateChangeEvent->meCurrentState == GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_TAKEDOWN)
                 {
                     if (mbFriendsList)
                         mFriendsList.SaveCurrentState();
@@ -1246,6 +1238,14 @@ namespace BrnGui
                     SendStateEvent("START_CRASH");
                 }
                 break;
+            }
+            case 309:
+            {
+                const GuiEventGameCompleted* lpCompleteEvent = reinterpret_cast<const GuiEventGameCompleted*>(lpEvent);   // DWARF cpp:1998
+                if (lpCompleteEvent->mbComplete == true && lpCompleteEvent->mbCompletionSequenceShown == false)
+                    SendStateEvent("PAUSE");
+                break;
+            }
             default:
                 break;
             }
@@ -1256,13 +1256,13 @@ namespace BrnGui
             // [H2] X360 @0x82481248: `lvx128 v1, cache, 0x4AE0` -- the world-camera
             // vector (the operand Hex-Rays drops; taken from the asm) into
             // UpdateRoadSignDistances.
-            const Vector3& lv4Camera = mpCache->GetPlayerInfo()->mv3PlayerCarPosition;
-            Vector3 lv3Camera(lv4Camera.GetVector());
-            mRoadRuleComponent.UpdateRoadSignDistances(lv3Camera);
+            mRoadRuleComponent.UpdateRoadSignDistances(mpCache->GetPlayerInfo()->mv3PlayerCarPosition);
         }
-        if (mbFriendsList && mpCache != 0)
+        // ARTIST 0x82481258..0x82481294: the invite flag is stored only with a cache, UpdateAptVariables runs either way.
+        if (mbFriendsList)
         {
-            mFriendsList.mbCanSendInvites = GuiCache_GetGameModeType(mpCache) == -1;
+            if (mpCache != 0)
+                mFriendsList.SetCanSendInvites(GuiCache_GetGameModeType(mpCache) == -1);
             mFriendsList.UpdateAptVariables();
         }
     }
