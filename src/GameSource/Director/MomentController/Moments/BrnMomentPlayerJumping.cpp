@@ -1,5 +1,6 @@
 #include "GameSource/Director/MomentController/Moments/BrnMomentPlayerJumping.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/MomentController/Moments/BrnMomentPlayerJumping.cpp"
+#include "rw/math/fpu/scalar_operation.h"                              // rw::math::fpu::Min<u32> (DWARF call of Prepare)
 #include <math.h>                                                     // fabsf (the grounded test's sign clear)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                    // CGS_ASSERT
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourIceAnim.h"
@@ -203,38 +204,36 @@ void MomentPlayerJumping::Construct()
 //     mbPrepared = 1.
 //   Returns mbPrepared, re-read.
 // ============================================================================
-bool MomentPlayerJumping::Prepare(Camera::BehaviourManager& lrBehaviourController)
+bool MomentPlayerJumping::Prepare(Camera::BehaviourManager& lBehaviourManager)
 {
-    Camera::BehaviourManager& lrBehaviourManager = lrBehaviourController;
-
+    // DWARF BrnMomentPlayerJumping.cpp locals: lNamedParams :215, lShotGroup :237, luNumIceAnims :238, luLoop :239
+    // (no bank alias, no resource-manager alias). ARTIST reaches every shot block through one base register, the
+    // named-parameter record itself (0x12540 off the manager, fields from +0x1270: 0x82251078 / 0x82251080), which is
+    // the reference `lNamedParams` binds.
     SetState(E_STATE_INVALID_SEARCHING);
     if (!mbPrepared)
     {
-        const Camera::BehaviourParameterBank& lrBank = lrBehaviourManager.GetBehaviourParameterBank();
+        const NamedParameters& lNamedParams = lBehaviourManager.GetBehaviourParameterBank().GetNamedParameters();
 
-        mRigCollection.AddShot(&lrBank.GetNamedParameters().mRigRearQFwd);    // mRigRearQFwd
-        mRigCollection.AddShot(&lrBank.GetNamedParameters().mRigFrontQCuFwd);    // mRigFrontQCuFwd
-        mRigCollection.AddShot(&lrBank.GetNamedParameters().mRigRoofFwd);    // mRigRoofFwd
-        mRigCollection.AddShot(&lrBank.GetNamedParameters().mRigUnderbelly);   // mRigUnderbelly
-        mRigCollection.AddShot(&lrBank.GetNamedParameters().mRigFrontQCuFwd2);    // mRigFrontQCuFwd2
-        mRigCollection.AddShot(&lrBank.GetNamedParameters().mRigBootViewFwd);    // mRigBootViewFwd
+        mRigCollection.AddShot(&lNamedParams.mRigRearQFwd);    // mRigRearQFwd
+        mRigCollection.AddShot(&lNamedParams.mRigFrontQCuFwd);    // mRigFrontQCuFwd
+        mRigCollection.AddShot(&lNamedParams.mRigRoofFwd);    // mRigRoofFwd
+        mRigCollection.AddShot(&lNamedParams.mRigUnderbelly);   // mRigUnderbelly
+        mRigCollection.AddShot(&lNamedParams.mRigFrontQCuFwd2);    // mRigFrontQCuFwd2
+        mRigCollection.AddShot(&lNamedParams.mRigBootViewFwd);    // mRigBootViewFwd
 
-        mBystanderCollection.AddShot(&lrBank.GetNamedParameters().mBystanderJumpLeftParameters);   // mBystanderJumpLeftParameters
-        mBystanderCollection.AddShot(&lrBank.GetNamedParameters().mBystanderJumpFromBehindParameters);   // mBystanderJumpFromBehindParameters
+        mBystanderCollection.AddShot(&lNamedParams.mBystanderJumpLeftParameters);   // mBystanderJumpLeftParameters
+        mBystanderCollection.AddShot(&lNamedParams.mBystanderJumpFromBehindParameters);   // mBystanderJumpFromBehindParameters
 
-        mDroppedRigCollection.AddShot(&lrBank.GetNamedParameters().mRigDropUnderbelly);   // mRigDropUnderbelly
-        mDroppedRigCollection.AddShot(&lrBank.GetNamedParameters().mRigDropFrontQCuFwd);   // mRigDropFrontQCuFwd
-        mDroppedRigCollection.AddShot(&lrBank.GetNamedParameters().mRigDropBootViewFwd);   // mRigDropBootViewFwd
+        mDroppedRigCollection.AddShot(&lNamedParams.mRigDropUnderbelly);   // mRigDropUnderbelly
+        mDroppedRigCollection.AddShot(&lNamedParams.mRigDropFrontQCuFwd);   // mRigDropFrontQCuFwd
+        mDroppedRigCollection.AddShot(&lNamedParams.mRigDropBootViewFwd);   // mRigDropBootViewFwd
 
-        const Attrib::Gen::shotgroup& lrJumpShots = lrBehaviourManager.GetDirectorResourceManager()->GetJumpRig();
-        u32 luNumShots = lrJumpShots.Num_ShotList();
-        if (luNumShots > 5u)
+        const Attrib::Gen::shotgroup& lShotGroup = lBehaviourManager.GetDirectorResourceManager()->GetJumpRig();
+        u32 luNumIceAnims = rw::math::fpu::Min<u32>(5u, lShotGroup.Num_ShotList());   // DWARF call fpu::Min<uint32_t>; ARTIST 0x82251148..0x82251154 keeps the 5 and takes the count only when it is <= 5: Min(5, count)
+        for (u32 luLoop = 0; luLoop < luNumIceAnims; ++luLoop)
         {
-            luNumShots = 5u;
-        }
-        for (u32 luShot = 0; luShot < luNumShots; ++luShot)
-        {
-            mIceCollection.AddShot(&lrJumpShots.ShotList(luShot));
+            mIceCollection.AddShot(&lShotGroup.ShotList(luLoop));
         }
 
         mbPrepared = true;

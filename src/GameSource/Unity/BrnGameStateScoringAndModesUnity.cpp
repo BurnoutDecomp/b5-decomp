@@ -73,4 +73,3 @@
 #include "../GameState/StreetData/BrnGameStateStreetManager.cpp"
 #include "../GameState/StreetData/BrnStreetManagerDebugComponent.cpp"
 #include "../GameState/StreetData/BrnChallengeHighScoreEntry.cpp"
-#include "../GameState/ModeManager/Scoring/BrnCrashModeScoring_Update.cpp"  // holds Update of BrnCrashModeScoring.cpp (x360 tree split; ARTIST 0x82320808 follows the GameMode bodies, 0x82315A88..0x823162B8)

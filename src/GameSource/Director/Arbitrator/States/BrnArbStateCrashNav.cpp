@@ -37,48 +37,28 @@
 // members.
 // ============================================================================
 
+// File-scope variables, DWARF BrnArbStateCrashNav.cpp:21..:23: global namespace, printed without `extern` (internal
+// linkage), so global `static`s with DWARF's names and types. Non-const: ARTIST loads SF_CRASHNAV_BLURRINESS from .data
+// (0x82CDA4E0, value 1.0f, read from the image) and the two gates from .bss (0x82FAAAF0 / 0x82FAA990), which CRT
+// dynamic initialisers fill (see the findinit notes below); a const f32 would have been folded.
+static f32 SF_CRASHNAV_BLURRINESS = 1.0f;                                                       // :21, 0x82CDA4E0
+
+// The two squared-distance gates the fly-by turnabout / re-entry tests the player's distance from the crash-nav camera
+// against (ARTIST: vmsum3fp128 squared length compared by vcmpgtfp against these splats). DWARF types them VecFloat.
+//   OUTER (case 3, unk_82FAAAF0 @0x8226DE5C): squaredDist > OUTER -> fade and turn about (-> 4).
+//   INNER (case 4, unk_82FAA990 @0x8226E038): INNER > squaredDist -> come back in (-> 3).
+// Both are .bss dynamic-init objects: the image reads 0 at both addresses by definition. tools/re/findinit.py names
+// their CRT-init thunks, which splat one .rdata float into all four lanes (lfs / lvlx / vspltw / stvx128):
+//   0x82C48488..0x82C484AC: lfs flt_8200D518 (481C4000 == 160000.0 == 400 m squared) -> stvx128 unk_82FAAAF0
+//   0x82C484B0..0x82C484D4: lfs flt_8200D51C (47EF4200 == 122500.0 == 350 m squared) -> stvx128 unk_82FAA990
+static ::VecFloat KF_MAX_CRASH_NAV_PIC_PARADISE_OUTER_DISTANCE_SQ = ::VecFloat(160000.0f);     // :22, 0x82FAAAF0
+static ::VecFloat KF_MAX_CRASH_NAV_PIC_PARADISE_INNER_DISTANCE_SQ = ::VecFloat(122500.0f);     // :23, 0x82FAA990
+
 namespace BrnDirector
 {
-    namespace
-    {
         // ---- shared .rdata literals the X360 loads (IEEE-754 patterns the asm references) ----
         // KF_UNIT: the pooled literal 1.0f at its uses (ARTIST __real 0x82001C98; one name could not be defined in several unity members)
         // KF_ZERO: the pooled literal 0.0f at its uses (ARTIST __real 0x82001CC0; one name could not be defined in several unity members)
-
-        // The crash-nav per-frame depth-of-field "blurriness" the fly-by camera requests
-        // (SF_CRASHNAV_BLURRINESS, loaded as flt_82CDA4E0 into the camera's running-blur lane each
-        // ACTIVE/TURNABOUT/WAITING frame: lfs @0x8226DDB0 / 0x8226DF54 / 0x8226E150, stfs camera
-        // +0x134). VALUE READ FROM THE IMAGE (tools/re/x360rd.py 0x82CDA4E0): 3F800000 == 1.0.
-        f32 SF_CRASHNAV_BLURRINESS = 1.0f;  // flt_82CDA4E0 == 3F800000
-
-        // The two squared-distance gates the fly-by turnabout / re-entry tests the player's distance
-        // from the crash-nav camera position against (the X360 vmsum3fp128 squared length compared by
-        // vcmpgtfp against these constants). DWARF names them VecFloat; here the scalar single-lane
-        // value is read (the project's de-modelled-VecFloat rule).
-        //   OUTER (case 3, unk_82FAAAF0 @0x8226DE5C): squaredDist > OUTER -> fade and turn about (-> 4).
-        //   INNER (case 4, unk_82FAA990 @0x8226E038): INNER > squaredDist -> come back in (-> 3).
-        // ⭐ BOTH ARE .bss DYNAMIC-INIT CONSTANTS -- the image reads 0 at both addresses BY
-        // DEFINITION, which is why the old body carried a 1.0 "undumped" placeholder for each
-        // (OWNERLIST 2026-09-27, lane L5). tools/re/findinit.py names their CRT-init thunks, which
-        // splat one .rdata float into all four lanes (lfs / lvlx / vspltw / stvx128):
-        //   0x82C48488..0x82C484AC: lfs flt_8200D518 (481C4000 == 160000.0 == 400 m squared)
-        //                           -> stvx128 unk_82FAAAF0
-        //   0x82C484B0..0x82C484D4: lfs flt_8200D51C (47EF4200 == 122500.0 == 350 m squared)
-        //                           -> stvx128 unk_82FAA990
-        // With the 1.0 placeholders any fly-by frame 1 m from the car turned about after 2 s and
-        // could never come back (no camera is ever inside 1 m of the car's centre).
-        const f32 KF_MAX_CRASH_NAV_PIC_PARADISE_OUTER_DISTANCE_SQ = 160000.0f;  // unk_82FAAAF0 = splat(flt_8200D518)
-        const f32 KF_MAX_CRASH_NAV_PIC_PARADISE_INNER_DISTANCE_SQ = 122500.0f;  // unk_82FAA990 = splat(flt_8200D51C)
-
-        // The time-in-state thresholds the fly-by waits before testing the distance gates / the
-        // turnabout completion (lfs flt_82001D9C == 2.0 for the distance gate; flt_82001CC0/C98
-        // shared above). flt_82001CC0 == 0.0 (the running-blur reset is f30 == 0.0 in the asm).
-        const f32 KF_DISTANCE_GATE_MIN_TIME_IN_STATE = 2.0f;  // flt_82001D9C (asm: time > 2.0)
-        const f32 KF_TURNABOUT_MIN_TIME_IN_STATE     = 1.0f;  // flt_82001C98 (asm case 4: time > 1.0)
-
-        // X360 dirty-flag bit Update OR-pokes into the camera state's flag word every Update exit
-        // (the "small near clip" bit; oris +0x150 by 1 -> bit 16).
-        const s32 KU_CAMERA_DIRTY_SMALL_NEAR_CLIP = 0x10000;
 
         // ---- Prepare @0x822660A8's blend timings ------------------------------------------
         // ⭐ VALUES READ OUT OF THE IMAGE, not off the pseudocode (tools/re/x360rd.py):
@@ -95,60 +75,6 @@ namespace BrnDirector
         // KPC_NEW_BEHAVIOUR_OWNER: NewBehaviour's DWARF lpDebugMomentOwner argument (BrnBehaviourManager.h:185), NULL at its uses
         // KI_NEW_BEHAVIOUR_REFLIMIT: NewBehaviour's DWARF liRefLimit argument (BrnBehaviourManager.h:185) at its uses
 
-        // Squared distance between the player car position and the crash-nav camera position. The
-        // X360 loads the player position from the shared-info player-car (the lvx128 at player-car
-        // +0x220, i.e. VehicleInfo::GetWorldPosition), the camera EYE position from this state's
-        // camera +0x30 (mTransform's translation row, asm `lvx128 v13, this, 0x40` with mCamera
-        // embedded at this+0x10 -> camera+0x30) -- NOT mSubject (+0x40, the look-at target) --
-        // subtracts them (`vsubfp v0, v13, v0` == camera - player, @0x8226DE44 / 0x8226E020), and
-        // squares-and-sums the xyz lanes (`vmsum3fp128 v0, v0, v0` @0x8226DE50 / 0x8226E02C).
-        // Rounding (ROUNDING_RULE.md): the vsubfp lanes are rounded each (rule 4, the vpu
-        // operator-); the vmsum3fp128 is ONE rounding of the f64 sum (rule 1, ConsoleVpu::Dot3).
-        // FLAG (model): vmsum = one rounding of the f64 sum (xenia DOT_PRODUCT_3). Rule 6: a
-        // denormal lane or sum needs the eye within ~1e-19 m of the car's origin -- not reachable.
-        inline f32 PlayerToCameraDistanceSquared(const ArbStateSharedInfo& lrSharedInfo,
-                                                  const Camera::Camera& lrCamera)
-        {
-            // ✅ THE OFFSET HACK IS GONE (2026-08-29, crash-camera wave). The lvx128 at
-            // player-car +0x220 is mRaceCarState.mTransform (@496 == 0x1F0) + 0x30 -- the
-            // transform's position row. The reason it WAS an offset read ("mpPlayerCar's type
-            // BrnDirector::VehicleInfo is forward-declared only") was the namespace fork, now
-            // retired: the member is a `const Camera::VehicleInfo*`.
-            const rw::math::vpu::Vector3& lrPlayerPos =
-                lrSharedInfo.mpPlayerCar->mRaceCarState.mTransform.Pos();
-            const rw::math::vpu::Vector3& lrCameraPos =
-                reinterpret_cast<const rw::math::vpu::Vector3&>(lrCamera.GetTransform().wAxis);
-
-            const rw::math::vpu::Vector3 lDelta = lrCameraPos - lrPlayerPos;          // vsubfp
-            return Camera::Utils::ConsoleVpu::Dot3(lDelta, lDelta);                   // vmsum3fp128
-        }
-
-        // The player-car "keep crash-nav running" gate byte.
-        // ⭐ THE NAME IS RECOVERED (2026-08-29, crash-camera wave) and the offset hack with it:
-        // +0x44D == 1101 == RaceCarState::mbStartedDeforming (BrnVehicleEvents.h:88 maps the
-        // serialised @1098/@1099/@1101 triple back to physics +0x710/+0x711/+0x712 ->
-        // mbCrashing / mbIsFatalyCrashing / mbStartedDeforming). The old FLAG here said the
-        // byte's DWARF name was "not recovered"; it was only unREACHABLE, because mpPlayerCar
-        // was typed as the BrnDirector::VehicleInfo namespace fork. That fork is retired.
-        // ⚠️ The ROLE reading is unchanged and still asm-only: this byte is OR'd with
-        // mbDoing100PercentSequence to keep the fly-by driving.
-        inline bool PlayerCarWantsCrashNav(const ArbStateSharedInfo& lrSharedInfo)
-        {
-            return lrSharedInfo.mpPlayerCar->mRaceCarState.mbStartedDeforming;
-        }
-
-        // Whether the road-runner fly-by should keep driving the state camera this frame: the take
-        // has NOT finished AND the game still wants crash-nav (the player car wants it, or the 100%
-        // sequence is running). The X360 condition (case 3/6): !roadRunner.HasFinished() &&
-        // (mpPlayerCar[+0x44D] || mpGameState->mbDoing100PercentSequence).
-        bool ShouldFlyByCameraDrive(const ArbStateSharedInfo& lrSharedInfo,
-                                    Camera::BehaviourRoadRunner& lrFlyBy)
-        {
-            return !lrFlyBy.HasFinished() &&
-                   (PlayerCarWantsCrashNav(lrSharedInfo) ||
-                    lrSharedInfo.mpGameState->mbDoing100PercentSequence);
-        }
-    }
 
     // ------------------------------------------------------------------------
     // Construct @0x82266010 -- build the camera + ICE movie player, clear the base camera flags, and
@@ -355,15 +281,16 @@ namespace BrnDirector
     }
 
     // ------------------------------------------------------------------------
-    // Update @0x8226DC98 -- the crash-nav per-frame tick. Dispatches on meState. Only the X360
-    // jump-table cases 0/1/3/4/6 are walked here (cases 2/5/7 hit the default "unhandled state"
-    // assert -- they are driven by the other crash-nav TUs). After the switch, the time-in-state is
-    // accumulated and the camera's "small near clip" dirty bit is raised.
+    // Update @0x8226DC98 -- the crash-nav per-frame tick. Dispatches on meState. Only the X360 jump-table cases
+    // 0/1/3/4/6 are walked here (cases 2/5/7 hit the default "unhandled state" assert -- they are driven by the other
+    // crash-nav TUs). After the switch, the time-in-state is accumulated and the camera's "small near clip" bit is
+    // raised.
+    // Shape: DWARF lists two locals only, lbUsePicParadise (:124 ACTIVE, :242 WAITING_TO_STOP) and lfDistToPlayerSq
+    // (:152 ACTIVE, :213 TURNABOUT); the original has no camera alias, no fade-hook local and no helper functions
+    // (the PS3 line table runs :98..:284 with the gate tests inline), so every camera access is GetNonConstCamera().
     // ------------------------------------------------------------------------
     void ArbStateCrashNav::Update(ArbStateSharedInfo& lrSharedInfo)
     {
-        Camera::Camera& lrCamera = GetNonConstCamera();
-
         switch (meState)
         {
         case E_STATE_INACTIVE:
@@ -374,7 +301,7 @@ namespace BrnDirector
             // time-in-state, enter ACTIVE, and run the ACTIVE body this same frame.
             if (Prepare(lrSharedInfo))
             {
-                mfTimeInState = 0.0f;          // +0x880 = 0.0
+                mfTimeInState = 0.0f;          // +0x880 = 0.0  (0x82001CC0)
                 meState       = E_STATE_ACTIVE; // +0x878 = 3
                 // falls into the ACTIVE body on the frame Prepare succeeds
             }
@@ -386,50 +313,49 @@ namespace BrnDirector
 
         case E_STATE_ACTIVE:
         {
-            // Whether the road-runner fly-by should keep driving the state camera this frame.
-            const bool lbDriveFlyByCamera =
-                ShouldFlyByCameraDrive(lrSharedInfo, *mRoadRunnerCam.Get());
+            // The take has NOT finished AND the game still wants crash-nav: the player car's mbStartedDeforming byte
+            // (+0x44D) or the 100% sequence (ARTIST 0x8226DD34..0x8226DD6C, behaviour +9 == mbHasFinished).
+            bool lbUsePicParadise = !mRoadRunnerCam.Get()->HasFinished() &&
+                                    (lrSharedInfo.mpPlayerCar->mRaceCarState.mbStartedDeforming ||
+                                     lrSharedInfo.mpGameState->mbDoing100PercentSequence);
 
             mICEMoviePlayer.Update(*lrSharedInfo.mpBehaviourManager);
 
-            if (lbDriveFlyByCamera)
+            if (lbUsePicParadise)
             {
                 // Drive the state camera from the road-runner behaviour and request the crash-nav
                 // depth-of-field blurriness (DOF blurriness lane + border post-FX cleared).
-                lrCamera = mRoadRunnerCam.GetCamera();
-                lrCamera.GetDepthOfField().SetBlurriness(SF_CRASHNAV_BLURRINESS);  // camera +0x134
-                lrCamera.SetRequestedBorderPostFX(0.0f);                        // camera +0x110
+                GetNonConstCamera() = mRoadRunnerCam.GetCamera();
+                GetNonConstCamera().GetDepthOfField().SetBlurriness(SF_CRASHNAV_BLURRINESS);  // camera +0x134
+                GetNonConstCamera().SetRequestedBorderPostFX(0.0f);                        // camera +0x110
             }
             else
             {
                 // The fly-by is not driving: take the ICE movie player's camera instead.
-                lrCamera = mICEMoviePlayer.GetCamera();
-            }
-
-            // [diag] BRN_CRASHCAM_DIAG -- NOT IN THE X360 BINARY. Every 30th ACTIVE frame: which source
-            // drives the pause camera, the ICE take's playback position, and where the ICE camera is.
-            {
-                static s32 siPauseCamDiagFrame = 0;
+                GetNonConstCamera() = mICEMoviePlayer.GetCamera();
             }
 
             // Fade IN of black while the take wants it, OUT otherwise.
-            const char* lpcFadeHook = mRoadRunnerCam.Get()->ShouldFadeBlackIn()
-                                          ? "Black_In_BW" : "Black_Out_BW";
-            Camera::EnsureEffectIsPlaying(lrCamera, *lrSharedInfo.mpEffectInterface,
-                                          lpcFadeHook, 1.0f);
+            Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface,
+                                          mRoadRunnerCam.Get()->ShouldFadeBlackIn() ? "Black_In_BW" : "Black_Out_BW",
+                                          1.0f);
 
-            // Once the fly-by has spent long enough AND the player has flown past the OUTER
+            // Once the fly-by has spent long enough (2.0, 0x82001D9C) AND the player has flown past the OUTER
             // distance gate, fade to black and turn the take about (-> ACTIVE_TURNABOUT).
-            if (lbDriveFlyByCamera &&
-                mfTimeInState > KF_DISTANCE_GATE_MIN_TIME_IN_STATE &&
-                PlayerToCameraDistanceSquared(lrSharedInfo, lrCamera) >
-                    KF_MAX_CRASH_NAV_PIC_PARADISE_OUTER_DISTANCE_SQ)
+            if (lbUsePicParadise)
             {
-                Camera::EnsureEffectIsPlaying(lrCamera, *lrSharedInfo.mpEffectInterface,
-                                              "Black_In_BW", 1.0f);
-                mfTimeInState = 0.0f;          // +0x880 = 0.0
-                mbHasReversed = false;         // +0x884 = 0
-                meState       = E_STATE_ACTIVE_TURNABOUT;  // +0x878 = 4
+                // camera - player, then vmsum3fp128: ARTIST lvx128 player +0x220 and camera +0x30 (this +0x40).
+                const ::VecFloat lfDistToPlayerSq = rw::math::vpu::MagnitudeSquared(
+                    GetNonConstCamera().GetTransform().Pos() -
+                    lrSharedInfo.mpPlayerCar->mRaceCarState.mTransform.Pos());
+                if (mfTimeInState > 2.0f && lfDistToPlayerSq > KF_MAX_CRASH_NAV_PIC_PARADISE_OUTER_DISTANCE_SQ)
+                {
+                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface,
+                                                  "Black_In_BW", 1.0f);
+                    mfTimeInState = 0.0f;          // +0x880 = 0.0
+                    mbHasReversed = false;         // +0x884 = 0
+                    meState       = E_STATE_ACTIVE_TURNABOUT;  // +0x878 = 4
+                }
             }
 
             // If the game has stopped requesting crash-nav, hand off to the gameplay camera.
@@ -438,10 +364,10 @@ namespace BrnDirector
             {
                 meState = E_STATE_WAITING_TO_STOP;   // +0x878 = 6
                 mICEMoviePlayer.CutToInterpolateOut();
-                lrCamera.ClearCrashNavEffectGate();  // stb 0, camera +0x11F (effects gate byte)
-                Camera::StopCurrentEffect(lrCamera, *lrSharedInfo.mpEffectInterface);
+                GetNonConstCamera().ClearCrashNavEffectGate();  // stb 0, camera +0x11F (effects gate byte)
+                Camera::StopCurrentEffect(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface);
 
-                if (lbDriveFlyByCamera)
+                if (lbUsePicParadise)
                 {
                     if (mICEPlayingMovie.mbIsValid)
                     {
@@ -462,34 +388,34 @@ namespace BrnDirector
 
             // While turning about, the road-runner fly-by always drives the camera (with the
             // crash-nav blurriness).
-            lrCamera = mRoadRunnerCam.GetCamera();
-            lrCamera.GetDepthOfField().SetBlurriness(SF_CRASHNAV_BLURRINESS);  // camera +0x134
-            lrCamera.SetRequestedBorderPostFX(0.0f);                        // camera +0x110
+            GetNonConstCamera() = mRoadRunnerCam.GetCamera();
+            GetNonConstCamera().GetDepthOfField().SetBlurriness(SF_CRASHNAV_BLURRINESS);  // camera +0x134
+            GetNonConstCamera().SetRequestedBorderPostFX(0.0f);                        // camera +0x110
 
-            // Once past the turnabout time threshold: flip the take's travel direction (one shot,
+            // Once past the turnabout time threshold (1.0, 0x82001C98): flip the take's travel direction (one shot,
             // latched by mbHasReversed) and, unless the take wants the IN fade, start the OUT fade.
-            if (mfTimeInState > KF_TURNABOUT_MIN_TIME_IN_STATE)
+            if (mfTimeInState > 1.0f)
             {
                 if (!mbHasReversed)
                 {
-                    Camera::BehaviourRoadRunner* lpFlyBy = mRoadRunnerCam.Get();
-                    lpFlyBy->ClearSmoothingForNextSample();   // stb 0, behaviour +0x08
-                    lpFlyBy->ReverseTravelDirection();        // negate behaviour +0x29C/+0x294/+0xA0
+                    mRoadRunnerCam.Get()->ClearSmoothingForNextSample();   // stb 0, behaviour +0x08
+                    mRoadRunnerCam.Get()->ReverseTravelDirection();        // negate behaviour +0x29C/+0x294/+0xA0
                 }
                 mbHasReversed = true;   // +0x884 = 1
 
                 if (!mRoadRunnerCam.Get()->ShouldFadeBlackIn())
                 {
-                    Camera::EnsureEffectIsPlaying(lrCamera, *lrSharedInfo.mpEffectInterface,
+                    Camera::EnsureEffectIsPlaying(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface,
                                                   "Black_Out_BW", 1.0f);
                 }
             }
 
             // Once the player has come back inside the INNER distance gate (and enough time has
             // passed), drop back into the forward fly-by (-> ACTIVE).
-            if (mfTimeInState > KF_DISTANCE_GATE_MIN_TIME_IN_STATE &&
-                KF_MAX_CRASH_NAV_PIC_PARADISE_INNER_DISTANCE_SQ >
-                    PlayerToCameraDistanceSquared(lrSharedInfo, lrCamera))
+            const ::VecFloat lfDistToPlayerSq = rw::math::vpu::MagnitudeSquared(
+                GetNonConstCamera().GetTransform().Pos() -
+                lrSharedInfo.mpPlayerCar->mRaceCarState.mTransform.Pos());
+            if (mfTimeInState > 2.0f && KF_MAX_CRASH_NAV_PIC_PARADISE_INNER_DISTANCE_SQ > lfDistToPlayerSq)
             {
                 mfTimeInState = 0.0f;          // +0x880 = 0.0
                 meState       = E_STATE_ACTIVE; // +0x878 = 3
@@ -501,7 +427,7 @@ namespace BrnDirector
             {
                 meState = E_STATE_WAITING_TO_STOP;   // +0x878 = 6
                 mICEMoviePlayer.CutToInterpolateOut();
-                Camera::StopCurrentEffect(lrCamera, *lrSharedInfo.mpEffectInterface);
+                Camera::StopCurrentEffect(GetNonConstCamera(), *lrSharedInfo.mpEffectInterface);
                 if (mICEPlayingMovie.mbIsValid)
                 {
                     lrSharedInfo.mpICEWrapper->PlayMovie(
@@ -519,20 +445,21 @@ namespace BrnDirector
             // Keep driving the camera while the ICE movie interpolates out, then -- once the movie
             // has reached its end or the fly-by has finished -- replay the snapshot movie and hand
             // off to the gameplay camera.
-            const bool lbDriveFlyByCamera =
-                ShouldFlyByCameraDrive(lrSharedInfo, *mRoadRunnerCam.Get());
+            bool lbUsePicParadise = !mRoadRunnerCam.Get()->HasFinished() &&
+                                    (lrSharedInfo.mpPlayerCar->mRaceCarState.mbStartedDeforming ||
+                                     lrSharedInfo.mpGameState->mbDoing100PercentSequence);
 
             mICEMoviePlayer.Update(*lrSharedInfo.mpBehaviourManager);
 
-            if (lbDriveFlyByCamera)
+            if (lbUsePicParadise)
             {
-                lrCamera = mRoadRunnerCam.GetCamera();
-                lrCamera.GetDepthOfField().SetBlurriness(SF_CRASHNAV_BLURRINESS);  // camera +0x134
-                lrCamera.SetRequestedBorderPostFX(0.0f);                        // camera +0x110
+                GetNonConstCamera() = mRoadRunnerCam.GetCamera();
+                GetNonConstCamera().GetDepthOfField().SetBlurriness(SF_CRASHNAV_BLURRINESS);  // camera +0x134
+                GetNonConstCamera().SetRequestedBorderPostFX(0.0f);                        // camera +0x110
             }
             else
             {
-                lrCamera = mICEMoviePlayer.GetCamera();
+                GetNonConstCamera() = mICEMoviePlayer.GetCamera();
             }
 
             // X360 case-6 exit condition: the ICE movie has reached its end, OR the fly-by has
@@ -560,13 +487,6 @@ namespace BrnDirector
         // Shared exit (X360 LABEL after the switch): accumulate the time-in-state by the frame
         // timestep, then raise the camera's "small near clip" dirty bit.
         mfTimeInState += lrSharedInfo.mfTimestep;                       // +0x880 += *(a2+0x5C)
-        GetNonConstCamera().mState_uFlags |= KU_CAMERA_DIRTY_SMALL_NEAR_CLIP;  // oris +0x150, 1
-
-        // [diag] BRN_CRASHCAM_DIAG -- NOT IN THE X360 BINARY. One line per meState edge, with the
-        // fly-by / movie-player camera choice and the fade hook the camera now carries.
-        {
-            static EState seLastState = E_STATE_INACTIVE;
-            seLastState = meState;
-        }
+        GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_SMALL_NEAR_CLIP, true);  // oris +0x150, 1
     }
 }

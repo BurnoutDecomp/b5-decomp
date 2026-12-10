@@ -368,10 +368,10 @@ void MomentNewCarJoined::Construct()
     // method/mapping LABELS on +0x08/+0x0C are unproven -- which of the two is
     // "method" and which is "mapping" is not attested. Only the VALUES 1 and 3
     // and their offsets 0x1C8/0x1CC are measured.
-    mInterpolateParams.meInterpolationMethod =
-        Camera::BehaviourInterpolate::E_METHOD_ROTATE_ABOUT_PLAYER_CAR;   // 0x1C8 = 1
     mInterpolateParams.meInterpolationMapping =
-        Camera::BehaviourInterpolate::E_MAPPING_EXPONENTIAL_OUT_X_CUBED;  // 0x1CC = 3
+        Camera::BehaviourInterpolate::E_MAPPING_EXPONENTIAL_OUT_X_CUBED;  // 0x1CC = 3 (stored first: 0x8225F4B4)
+    mInterpolateParams.meInterpolationMethod =
+        Camera::BehaviourInterpolate::E_METHOD_ROTATE_ABOUT_PLAYER_CAR;   // 0x1C8 = 1 (0x8225F4B8)
 
     // The console emits the loose-attachment handle clear a SECOND time
     // (byte-for-byte the same five stores as above).
