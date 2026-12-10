@@ -7,6 +7,7 @@
 #include "SharedClasses/Progression/BrnRaceEventData.h"   // EventRacerPersonality (complete: GetPersonality indexes the 16-byte table)
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT (GetPersonality's :497 guard)
 #include "SharedClasses/Progression/BrnTrophyUnlockData.h" // TrophyUnlockData complete: GetTrophyUnlock indexes the 16-byte table
+#include "SharedClasses/Progression/BrnProgressionRankData.h" // ProgressionRankData complete: GetProgressionRankData indexes the 112-byte table
 
 // ARTIST's spelling of this header's path in the assert strings (0x82022A48).
 #ifndef BRN_PROGRESSION_ARTIST_HEADER
@@ -74,8 +75,16 @@ struct ProgressionData
     friend struct ProgressionDebugComponent;   // the progression debug HUD walks the car opponent sets
     // ---- Accessors reconstructed by this TU (X360 standalone symbols) ----------------------
 
-    // X360 0x82311790. Returns &mpaProgressionRanks[luIndex] (asserts the bound).
-    const ProgressionRankData* GetProgressionRankData(u32 luIndex) const;
+    // X360 0x82311790 (ARTIST's out-of-line copy). Returns &mpaProgressionRanks[luIndex] (asserts the
+    // bound). Header-inline: its assert line is this header's (:330) and the BrnProgressionData.cpp dump
+    // has no entry for it; ARTIST expands it at ProgressionManager::GetTotalWinsForNextRank
+    // 0x82370570..0x823705A4 (the :330 assert, `mulli 0x70`).
+    const ProgressionRankData* GetProgressionRankData(u32 luIndex) const
+    {
+        CGS_ASSERT_AT(luIndex < muProgressionRankCount, "luIndex < muProgressionRankCount",
+                      BRN_PROGRESSION_ARTIST_HEADER, 330);
+        return &GetProgressionRanks()[luIndex];
+    }
 
     // ADDITIVE GROW: the rank-table length at +0x14. The X360 reads it inline --
     // ProgressionManager::GetProgressionRank @0x823701D8 clamps the player's cached rank with

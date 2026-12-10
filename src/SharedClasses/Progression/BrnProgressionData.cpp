@@ -18,13 +18,8 @@
 namespace BrnProgression
 {
 
-// X360 0x82311790. Bounds-checked accessor into the progression-rank table (112-byte stride).
-const ProgressionRankData* ProgressionData::GetProgressionRankData(u32 luIndex) const
-{
-    CGS_ASSERT_AT(luIndex < muProgressionRankCount, "luIndex < muProgressionRankCount",
-                  BRN_PROGRESSION_ARTIST_HEADER, 330);
-    return &GetProgressionRanks()[luIndex];
-}
+// ProgressionData::GetProgressionRankData (0x82311790) is a header-inline member now (BrnProgressionData.h, its bound
+// assert is that header's line 330, and DWARF's BrnProgressionData.cpp has no entry for it).
 
 // The event-junction accessors BrnProgressionData.h:113-114 declares and delegates to this TU
 // ("declare-only here; bodies land with the ProgressionData TU"). Semantics are the ones the

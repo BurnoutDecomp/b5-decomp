@@ -817,10 +817,12 @@ s32 ProgressionManager::GetRankThresholdForEvent(s32 liProgressionRank,
     {
         case BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE:   // case 0 -> rank+0x60
             return lpRankData->GetNumWinsToRankUpRace();
-        case BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK:   // case 7 -> rank+0x61
-            return lpRankData->GetNumWinsToRankUpStunt();
+        // The arms follow ARTIST's layout (0x82370300 case 0, 0x8237030C case 3, 0x82370318 case 7,
+        // 0x82370324 case 8), not the enum order.
         case BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE:      // case 3 -> rank+0x62
             return lpRankData->GetNumWinsToRankUpRoadRage();
+        case BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK:   // case 7 -> rank+0x61
+            return lpRankData->GetNumWinsToRankUpStunt();
         case BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN:     // case 8 -> rank+0x63
             return lpRankData->GetNumWinsToRankUpMarkedMan();
         default:                                                     // cases 1,2,4,5,6 + out of range
@@ -3029,22 +3031,11 @@ u32 ProgressionManager::GetTotalWinsForNextRank()
     // signed byte is not negative".
     CGS_ASSERT_AT(mi8ProgressionRank >= 0, "mi8CurrentProgressionRank >= 0", CGS_ARTIST_FILE, 4156);   // cpp:4156
 
-    const ProgressionData* lpProgressionData = GetProgressionData();
-    if (lpProgressionData == 0)
-    {
-    }
-
-    const s32 liRank = static_cast<s32>(mi8ProgressionRank);
-    CGS_ASSERT_AT(static_cast<u32>(liRank) < lpProgressionData->GetProgressionRankCount(),
-               "luIndex < muProgressionRankCount", "..\\..\\..\\SharedClasses\\Progression/BrnProgressionData.h", 330);                         // BrnProgressionData.h:330
-
-    const ProgressionRankData* lpProgressionRank =
-        lpProgressionData->GetProgressionRankData(static_cast<u32>(liRank));
+    // DWARF (BrnProgressionManager.cpp:4050) lists one local, lpProgressionRank, and the calls
+    // ResourcePtr<ProgressionData>::operator-> and ProgressionData::GetProgressionRankData (whose own
+    // header-inline assert is BrnProgressionData.h:330, "luIndex < muProgressionRankCount").
+    const ProgressionRankData* lpProgressionRank = mpProgressionData->GetProgressionRankData(static_cast<u32>(mi8ProgressionRank));
     CGS_ASSERT_AT(lpProgressionRank != 0, "lpProgressionRank", CGS_ARTIST_FILE, 4159);                // cpp:4159
-    if (lpProgressionRank == 0)
-    {
-        return 0;
-    }
 
     // `lhz` with no `extsh` -- zero-extended, and the DWARF return type is uint32_t.
     // (GetPercentageOfEventsCompleted reads the SAME field with `extsh`; this caller does not.)
@@ -3495,19 +3486,6 @@ namespace GsmIO = BrnGameState::GameStateModuleIO;
 
 namespace
 {
-    // The console's own baked assert location. BeginAssert/FireAssert/EndAssert is called
-    // directly rather than through CGS_ASSERT so the file/line stay the BINARY's, exactly as the
-    // sibling _EventFinish / _GameStats / _PreWorldUpdate partfiles do it.
-
-
-
-    void FireConsoleAssert(const char* lpcExpression, s32 liLine)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lpcExpression, CGS_ASSERT_LOCATION(KAC_PROGRESSION_MANAGER_CPP, liLine));
-        CgsDev::Assert::EndAssert();
-    }
-
     // ---- Construct's two PerfMonCpu monitors ------------------------------------------------
     // 0x8237A8C8 / 0x8237A8F4: `r3 = name ; r4 = 5 ; r5 = 0 ; f1 = flt_82001C98 ; r7 = 1`.
     // r6 is NEVER written -- that is the PPC float-argument GPR skip this project's PerfMonCpu
@@ -3891,37 +3869,29 @@ void ProgressionManager::ApplyVehicleList(const BrnResource::VehicleList* lpVehi
 // --------------------------------------------------------------------------------------------
 void ProgressionManager::ComputeLandmarkAISectionIndices()
 {
-    u8* const lpArena = new u8[KN_AI_POINT_MAP_ARENA_BYTES];
-    CgsMemory::LinearMalloc lArena;
-    lArena.Construct();
-    lArena.Create(lpArena, KN_AI_POINT_MAP_ARENA_BYTES);
+    // DWARF BrnProgressionManager.cpp:3113: liLandmarkIndex (:3115), lMalloc (:3117), lpcTempBuffer (:3118),
+    // lpMap (:3121), lpLandmark (:3125), lpEntry (:3126); no other local.
+    CgsMemory::LinearMalloc lMalloc;
+    u8* const lpcTempBuffer = new u8[KN_AI_POINT_MAP_ARENA_BYTES];
+    lMalloc.Construct();
+    lMalloc.Create(lpcTempBuffer, KN_AI_POINT_MAP_ARENA_BYTES);
 
-    const BrnAI::AISectionsData* const lpAISectionsData = mpAISectionData.operator->();
-    BrnAI::AISectionPointMap* const    lpAISectionPointMap =
-        lpAISectionsData->BuildAISectionPointMap(&lArena);
+    BrnAI::AISectionPointMap* const lpMap = mpAISectionData->BuildAISectionPointMap(&lMalloc);
 
-    const BrnTrigger::TriggerData* const lpTriggerData =
-        mpTriggerData;
-    const s32 liLandmarkCount = lpTriggerData->GetNumLandmarks();
-
-    for (s32 liLandmarkIndex = 0; liLandmarkIndex < liLandmarkCount; ++liLandmarkIndex)
+    for (s32 liLandmarkIndex = 0; liLandmarkIndex < mpTriggerData->GetNumLandmarks(); ++liLandmarkIndex)
     {
-        const BrnTrigger::Landmark* const lpLandmark = lpTriggerData->GetLandmark(liLandmarkIndex);
+        const BrnTrigger::Landmark* const lpLandmark = mpTriggerData->GetLandmark(liLandmarkIndex);
         LandmarkAISectionIndexPair* const lpEntry    = &maLandmarkAISectionIndices[liLandmarkIndex];
 
         lpEntry->mId = static_cast<u32>(lpLandmark->GetId());
-
-        const Vector3 lPosition = lpLandmark->GetBoxRegion()->GetPosition();   // w == 0.0f
         lpEntry->muAISectionIndex =
-            lpAISectionsData->FindNearestAISection(lPosition, lpAISectionPointMap);
+            mpAISectionData->FindNearestAISection(lpLandmark->GetBoxRegion()->GetPosition(), lpMap);
 
-        if (lpEntry->mId == BrnWorld::KI_INVALID_SECTION_INDEX)
-        {
-            FireConsoleAssert("lpEntry->mId != BrnWorld::KI_INVALID_SECTION_INDEX", 3227);
-        }
+        CGS_ASSERT_AT(lpEntry->mId != BrnWorld::KI_INVALID_SECTION_INDEX,
+                      "lpEntry->mId != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_FILE, 3227);
     }
 
-    delete[] lpArena;
+    delete[] lpcTempBuffer;
 }
 
 // --------------------------------------------------------------------------------------------
@@ -4029,47 +3999,36 @@ void ProgressionManager::ProcessLoadedPresetRaces()
 // --------------------------------------------------------------------------------------------
 void ProgressionManager::SetupRoamingSections()
 {
-    u8* const lpArena = new u8[KN_AI_POINT_MAP_ARENA_BYTES];
-    CgsMemory::LinearMalloc lArena;
-    lArena.Construct();
-    lArena.Create(lpArena, KN_AI_POINT_MAP_ARENA_BYTES);
+    // DWARF BrnProgressionManager.cpp:2868: lpcTempBuffer, lMalloc, lpMap, liDistrictIndex (:2870),
+    // liRoamingLocationIndex (:2871) and lpRoamingLocation; no other local.
+    u8* const lpcTempBuffer = new u8[KN_AI_POINT_MAP_ARENA_BYTES];
+    CgsMemory::LinearMalloc lMalloc;
+    lMalloc.Construct();
+    lMalloc.Create(lpcTempBuffer, KN_AI_POINT_MAP_ARENA_BYTES);
 
-    const BrnAI::AISectionsData* const lpAISectionsData = mpAISectionData.operator->();
-    BrnAI::AISectionPointMap* const    lpAISectionPointMap =
-        lpAISectionsData->BuildAISectionPointMap(&lArena);
+    BrnAI::AISectionPointMap* const lpMap = mpAISectionData->BuildAISectionPointMap(&lMalloc);
 
-    const BrnTrigger::TriggerData* const lpTriggerData =
-        mpTriggerData;
-
-    for (s32 liDistrict = 0; liDistrict < KI_DISTRICT_COUNT; ++liDistrict)
+    for (s32 liDistrictIndex = 0; liDistrictIndex < KI_DISTRICT_COUNT; ++liDistrictIndex)
     {
-        RoamingSections& lrDistrictSections = maRoamingSections[liDistrict];
-        lrDistrictSections.Clear();
+        maRoamingSections[liDistrictIndex].Clear();
 
-        const s32 liRoamingLocationCount = lpTriggerData->GetRoamingLocationCount();
-        for (s32 liLocation = 0; liLocation < liRoamingLocationCount; ++liLocation)
+        for (s32 liRoamingLocationIndex = 0; liRoamingLocationIndex < mpTriggerData->GetRoamingLocationCount(); ++liRoamingLocationIndex)
         {
-            const BrnTrigger::RoamingLocation* const lpLocation =
-                lpTriggerData->GetRoamingLocation(liLocation);
+            const BrnTrigger::RoamingLocation* const lpRoamingLocation =
+                mpTriggerData->GetRoamingLocation(liRoamingLocationIndex);
 
-            if (static_cast<s32>(lpLocation->GetDistrict()) != liDistrict)
+            if (static_cast<s32>(lpRoamingLocation->GetDistrict()) == liDistrictIndex)
             {
-                continue;
+                // GetLength is the checked count (CgsArray.h:336 assert, ARTIST 0x8236FF58..0x8236FF74; cmplwi 8).
+                CGS_ASSERT_AT(maRoamingSections[liDistrictIndex].GetLength() < KI_MAX_ROAMING_SECTIONS_PER_DISTRICT,
+                              "Too many roaming locations in district", CGS_ARTIST_FILE, 2985);
+                maRoamingSections[liDistrictIndex].Append(
+                    mpAISectionData->FindNearestAISection(lpRoamingLocation->GetPosition(), lpMap));
             }
-
-            if (lrDistrictSections.GetCount() >= KI_MAX_ROAMING_SECTIONS_PER_DISTRICT)
-            {
-                FireConsoleAssert("Too many roaming locations in district", 2985);
-                continue;   // the console's Append would overrun; its assert halts the build
-            }
-
-            const u16 luAISectionIndex = lpAISectionsData->FindNearestAISection(
-                lpLocation->GetPosition(), lpAISectionPointMap);
-            lrDistrictSections.Append(luAISectionIndex);
         }
     }
 
-    delete[] lpArena;
+    delete[] lpcTempBuffer;
 }
 
 // --------------------------------------------------------------------------------------------
@@ -4089,29 +4048,28 @@ void ProgressionManager::SetupRoamingSections()
 // DWARF :297) is r7, never read by this optimized ARTIST body. Preserve its declaration
 // shape and the callers' argument; it adds no filtering. memcpy retains every original120 byte.
 // --------------------------------------------------------------------------------------------
-u32 ProgressionManager::GetRacesAtLandmark(Race* lpaRacesOut, u32 luMaxRaces,
+u32 ProgressionManager::GetRacesAtLandmark(Race* lpRaces, u32 luMaxRaces,
                                            BrnGameState::LandmarkIndex lLandmarkIndex,
-                                           bool /*lbIncludeCustomRaces*/) const
+                                           bool /*lbCustomRaces*/) const
 {
+    // DWARF BrnProgressionManager.cpp:1140: locals luRaceCount (:1142), luPresetRaceIndex (:1143) and
+    // lpPresetRace (:1148, a pointer); the parameter names are lpRaces / lbCustomRaces.
     u32 luRaceCount = 0;
 
-    for (u32 luRace = 0; luRace < muNumPresetRaces; ++luRace)
+    for (u32 luPresetRaceIndex = 0; luPresetRaceIndex < muNumPresetRaces; ++luPresetRaceIndex)
     {
-        const Race& lrRace = maPresetRaces[luRace];
+        const Race* lpPresetRace = &maPresetRaces[luPresetRaceIndex];
 
         // Race::GetStartLandmarkIndex carries the console's own ":144" assert and reads
         // maLandmarkIndices[0] -- exactly the `lbz +0x70 ; lhz +0x30` pair.
-        if (static_cast<s32>(lrRace.GetStartLandmarkIndex()) != static_cast<s32>(lLandmarkIndex))
+        if (static_cast<s32>(lpPresetRace->GetStartLandmarkIndex()) != static_cast<s32>(lLandmarkIndex))
         {
             continue;
         }
 
-        if (luRaceCount >= luMaxRaces)
-        {
-            FireConsoleAssert("luRaceCount < luMaxRaces", 1173);
-        }
+        CGS_ASSERT_AT(luRaceCount < luMaxRaces, "luRaceCount < luMaxRaces", CGS_ARTIST_FILE, 1173);   // ARTIST 0x8236F8D8
 
-        std::memcpy(&lpaRacesOut[luRaceCount], &lrRace, sizeof(Race));
+        std::memcpy(&lpRaces[luRaceCount], lpPresetRace, sizeof(Race));
         ++luRaceCount;
     }
 

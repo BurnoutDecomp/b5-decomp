@@ -34,26 +34,7 @@ void Race::Construct()
     muNumLandmarks = 0;
 }
 
-// X360 0x823545F0. Returns the first landmark on the route (maLandmarkIndices[0]). The X360
-// build asserts the race has at least two landmarks before reading (BrnRace.h:144) -- the asm
-// loads the half-word at +0x30 (maLandmarkIndices[0]) and writes it through the return buffer.
-LandmarkIndex Race::GetStartLandmarkIndex() const
-{
-    CGS_ASSERT_AT(muNumLandmarks >= 2,
-        "Need at least two landmarks for a race", CGS_ARTIST_BRNRACE_H_FILE, 144 /* ARTIST 0x82354620 */);
-
-    return maLandmarkIndices[0];
-}
-
-// X360 0x824EA988. Returns the last landmark on the route (maLandmarkIndices[muNumLandmarks-1]).
-// The X360 build asserts at least two landmarks (BrnRace.h:152) then loads the half-word at byte
-// (muNumLandmarks + 0x17) * 2 == 0x30 + (muNumLandmarks - 1)*2 == &maLandmarkIndices[num-1].
-LandmarkIndex Race::GetFinishLandmarkIndex() const
-{
-    CGS_ASSERT_AT(muNumLandmarks >= 2,
-        "Need at least two landmarks for a race", CGS_ARTIST_BRNRACE_H_FILE, 152 /* ARTIST 0x824EA9B8 */);
-
-    return maLandmarkIndices[muNumLandmarks - 1];
-}
+// Race::GetStartLandmarkIndex (0x823545F0) and GetFinishLandmarkIndex (0x824EA988) are header-inline
+// (DWARF BrnRace.h:144 / :152, no .cpp entry): their bodies live in BrnRace.h.
 
 }

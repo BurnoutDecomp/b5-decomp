@@ -71,6 +71,26 @@ inline void Race::AddLandmark(LandmarkIndex lId, u16 luAiSectionIndex)
     ++muNumLandmarks;
 }
 
+// DWARF BrnRace.h:72 / :73 declare the two route-end getters and the dump has no BrnRace.cpp entry for
+// either: they are header-inline, their assert lines (:144 / :152) are this header's. ARTIST keeps
+// an out-of-line copy of each (0x823545F0 / 0x824EA988) and expands the body at its callers
+// (ProgressionManager::GetRacesAtLandmark 0x8236F8A4..0x8236F8BC: lbz 0x70, cmplwi 2, the :144 assert).
+inline LandmarkIndex Race::GetStartLandmarkIndex() const
+{
+    CGS_ASSERT_AT(muNumLandmarks >= 2,
+        "Need at least two landmarks for a race", CGS_ARTIST_BRNRACE_H_FILE, 144 /* ARTIST 0x82354620 */);
+
+    return maLandmarkIndices[0];
+}
+
+inline LandmarkIndex Race::GetFinishLandmarkIndex() const
+{
+    CGS_ASSERT_AT(muNumLandmarks >= 2,
+        "Need at least two landmarks for a race", CGS_ARTIST_BRNRACE_H_FILE, 152 /* ARTIST 0x824EA9B8 */);
+
+    return maLandmarkIndices[muNumLandmarks - 1];
+}
+
 // ---- [p0 map-event wave, 2026-09-08] ADDITIVE: three bodies, NO layout change -----------------
 // The three route readers have no standalone symbol -- they exist only inlined, so the owning
 // header is their only possible home. Their first reconstructed callers are

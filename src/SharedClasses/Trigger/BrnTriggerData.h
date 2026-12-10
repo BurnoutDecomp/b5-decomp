@@ -231,6 +231,27 @@ inline const GenericRegion* TriggerData::GetGenericRegion(int liIndex) const
                   CGS_TRIGGER_DATA_ARTIST_FILE, 495);
     return &mpGenericRegions[liIndex];
 }
+
+// BrnTriggerData.h:569, as inlined at ARTIST 0x8236FF1C..0x8236FF3C (ProgressionManager::
+// SetupRoamingSections). DWARF declares it (h:156) and its dump has no BrnTriggerData.cpp entry, so
+// like GetGenericRegion it is header-inline. The assert text is the one the X360 streams there.
+inline const RoamingLocation* TriggerData::GetRoamingLocation(int liIndex) const
+{
+    CGS_ASSERT_AT(liIndex < miRoamingLocationCount, "liRoamingLocationIndex < miRoamingLocationCount",
+                  CGS_TRIGGER_DATA_ARTIST_FILE, 569);
+    return &mpRoamingLocations[liIndex];
+}
+
+// BrnTriggerData.h:390, as inlined at ARTIST 0x823700BC..0x823700D0 (ProgressionManager::
+// ComputeLandmarkAISectionIndices; message and path read from 0x82021410 / 0x820027D8). DWARF
+// declares the const form (h:99) with no BrnTriggerData.cpp entry. The non-const overload (h:102)
+// stays in the .cpp: no ARTIST site shows its assert line.
+inline const Landmark* TriggerData::GetLandmark(int liIndex) const
+{
+    CGS_ASSERT_AT(liIndex < miLandmarkCount, "liLandmarkIndex < miLandmarkCount",
+                  CGS_TRIGGER_DATA_ARTIST_FILE, 390);
+    return &mpLandmarks[liIndex];
+}
 #undef CGS_TRIGGER_DATA_ARTIST_FILE
 
 }
