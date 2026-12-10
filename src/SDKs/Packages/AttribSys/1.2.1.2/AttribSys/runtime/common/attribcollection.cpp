@@ -279,7 +279,7 @@ void Attrib::Collection::Clean()
         {
             if ((defs[d].mFlags & 8u) == 0 || (defs[d].mFlags & 0x10u) != 0)
                 continue;
-            ITypeHandler* handler = Database::Get().GetTypeDesc(defs[d].mType).mHandler;
+            ITypeHandler* handler = Database::Get().GetTypeDesc(defs[d].GetType()).mHandler;
             if (handler != NULL)
             {
                 void* dataptr = static_cast<u8*>(mpData) + defs[d].mOffset;
