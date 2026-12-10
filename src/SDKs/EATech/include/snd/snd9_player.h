@@ -259,8 +259,13 @@ Result waveGetCurPosInTime(void* apState, float* apfPosition);
 
 // The MP3 streaming path (ARTIST 0x82B73718, 0x82B73950, 0x82B739F0, 0x82B73AE0, 0x82B73B30).
 inline int ValidateChunkHeader(int aiHeader);
+Result SndErrToResult(int aiError);
+int parseLayer3(const unsigned char* apData, MP3STATE* apState);
+extern unsigned short layer3bitRate[2][15];
+extern unsigned short layer3samplerate[4];
 const unsigned char* FindSyncHeader(const unsigned char* apData, unsigned int auSize);
 void mp3FilePacketRelease(void* apBuffer, void* apState);
+void mp3MemPacketRelease(void* apBuffer, void* apState);
 Result mp3GetCurPosInTime(void* apState, float* apfPosition);
 Result mp3GetLengthInTime(void* apState, float* apfLength);
 

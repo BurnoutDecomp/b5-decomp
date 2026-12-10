@@ -580,6 +580,105 @@ Result waveStop(void* apState)
     return RESULT_OK;
 }
 
+// The MPEG audio layer III tables the header parser reads (the audio MAP's Snd9::layer3bitRate and
+// Snd9::layer3samplerate), read from the image: the bitrates in kbit/s for MPEG 2 / 2.5 (row 0, 0x82F87FA8) and MPEG 1
+// (row 1, 0x82F87FC6), indexed by the header's bitrate index, and the MPEG 1 sampling rates (0x82F87FE4).
+unsigned short layer3bitRate[2][15] = {
+    {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160},
+    {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320}};
+unsigned short layer3samplerate[4] = {44100, 48000, 32000, 0};
+
+// ARTIST 0x82B73798 (68.5: ARTIST tests the result with two compares and shares the numframes / bitRate stores of its
+// arms, and allocates the bitrate index and the padding to other registers). Parse one MPEG audio frame header (four bytes, big-endian) into the state: the negative tag codes
+// and 0 of ValidateChunkHeader are returned as they are; a valid layer III header fills in the version, the channel
+// count, the sampling rate, the bitrate, the samples per frame and the frame size in bytes (the padding bit included),
+// which is the result; a reserved layer, bitrate index 0 or 15, version 1 or sampling-rate index 3 gives 0.
+int parseLayer3(const unsigned char* apData, MP3STATE* apState)
+{
+    int liResult = ValidateChunkHeader((((((apData[0] << 8) | apData[1]) << 8) | apData[2]) << 8) | apData[3]);
+    if (liResult >= -3 && liResult <= 0)
+        return liResult;
+    unsigned int luBitrateIndex = (liResult >> 12) & 0xF;
+    unsigned int luPadding = (liResult >> 9) & 1;
+    int liVersion = (liResult >> 19) & 3;
+    unsigned int luRateIndex = (liResult >> 10) & 3;
+    unsigned int luLayer = 4 - ((liResult >> 17) & 3);
+    apState->version = liVersion;
+    if (luLayer == 4)
+        return 0;
+    if (luBitrateIndex == 0xF)
+        return 0;
+    if (liVersion == 1)
+        return 0;
+    if (luRateIndex == 3)
+        return 0;
+    if (luBitrateIndex == 0)
+        return 0;
+    apState->ssf.channels = ((liResult & 0xC0) != 0xC0) + 1;
+    apState->ssf.samplerate = layer3samplerate[luRateIndex];
+    int liBitRate;
+    int liNumFrames;
+    switch (liVersion)
+    {
+    case 3:
+        liBitRate = layer3bitRate[1][luBitrateIndex];
+        apState->frameBytes = liBitRate * 144000 / apState->ssf.samplerate;
+        liNumFrames = 1152;
+        apState->numframes = liNumFrames;
+        apState->bitRate = liBitRate;
+        break;
+    case 2:
+        apState->ssf.samplerate = apState->ssf.samplerate >> 1;
+        liBitRate = layer3bitRate[0][luBitrateIndex];
+        apState->frameBytes = liBitRate * 144000 / apState->ssf.samplerate >> 1;
+        liNumFrames = 576;
+        apState->numframes = liNumFrames;
+        apState->bitRate = liBitRate;
+        break;
+    case 0:
+        apState->ssf.samplerate = apState->ssf.samplerate >> 2;
+        liBitRate = layer3bitRate[0][luBitrateIndex];
+        apState->frameBytes = liBitRate * 144000 / apState->ssf.samplerate >> 1;
+        liNumFrames = 576;
+        apState->numframes = liNumFrames;
+        apState->bitRate = liBitRate;
+        break;
+    }
+    apState->frameBytes += luPadding;
+    return apState->frameBytes;
+}
+
+// ARTIST 0x82B746F8. Translate the SND API's negative error codes into the player's Result: a jump table of ten arms
+// (byte table 0x821563C8 over -19 .. 0; every code it does not list is RESULT_ERR_GENERAL). The SND API's own codes have
+// no names in the audio PDB's types, so they stay numbers.
+Result SndErrToResult(int aiError)
+{
+    switch (aiError)
+    {
+    case 0:
+        return RESULT_OK;
+    case -19:
+        return RESULT_ERR_FILEERROR;
+    case -18:
+        return RESULT_ERR_ALREADYINUSE;
+    case -15:
+        return RESULT_ERR_UNSUPPORTEDOPT;
+    case -14:
+        return RESULT_ERR_NOTINIT;
+    case -10:
+        return RESULT_ERR_DRIVER;
+    case -9:
+    case -6:
+        return RESULT_ERR_MEMERROR;
+    case -8:
+        return RESULT_ERR_INVPARAM;
+    case -7:
+        return RESULT_ERR_INVDATAFORMAT;
+    default:
+        return RESULT_ERR_GENERAL;
+    }
+}
+
 // ARTIST 0x82B73718 (the audio MAP lists it as an inline function, `f i`: ARTIST links one COMDAT copy and its callers
 // call it). Classify a 32-bit big-endian header word: -1 for an ID3v1 "TAG" tag, -2 for an ID3v2 "ID3" tag, -3
 // for a RIFF file, the word itself when it is an MPEG audio frame header (11 sync bits, the bitrate index not 15, the
@@ -622,6 +721,41 @@ const unsigned char* FindSyncHeader(const unsigned char* apData, unsigned int au
         }
     }
     return lbFound ? apData : 0;
+}
+
+// ARTIST 0x82B7DB70 (98.4: the only difference is the operand order of the `add` that forms lpData, D18). The packet
+// player is done with one packet of a memory-backed MP3: count the frame it played (its
+// header gives the samples per frame), find the next frame header in the file image (resynchronising with
+// FindSyncHeader when the bytes at the position are not one), submit that frame, and end the playback when no frame
+// could be submitted.
+void mp3MemPacketRelease(void* apBuffer, void* apState)
+{
+    MP3STATE* lpState = static_cast<MP3STATE*>(apState);
+    bool lbSubmitted = false;
+    SNDPACKET lPacket = {};
+
+    parseLayer3(static_cast<const unsigned char*>(apBuffer), lpState);
+    lpState->playSamples += lpState->numframes;
+    if (lpState->submitPosition < lpState->memSize)
+    {
+        const unsigned char* lpData = lpState->pMem + lpState->submitPosition;
+        int liFrameBytes = parseLayer3(lpData, lpState);
+        lPacket.numframes = lpState->numframes;
+        if (liFrameBytes > 0
+            || (liFrameBytes == 0 && (lpData = FindSyncHeader(lpData, lpState->pMem + lpState->memSize - lpData)) != 0
+                && (liFrameBytes = parseLayer3(lpData, lpState)) > 0))
+        {
+            lPacket.continuation = 1;
+            // Cast: the X360 audio PDB declares SNDPACKET::psamples as `void *[6]` and MP3STATE::pMem as `const uchar *`;
+            // ARTIST stores the frame's address unchanged (0x82B7DC34).
+            lPacket.psamples[0] = const_cast<unsigned char*>(lpData);
+            SNDPKTPLAY_submit(lpState->packetHandle, &lPacket);
+            lpState->submitPosition += liFrameBytes;
+            lbSubmitted = true;
+        }
+    }
+    if (!lbSubmitted)
+        lpState->status = STATUS_OVER;
 }
 
 // ARTIST 0x82B739F0. The packet player is done with one buffer: give back the chunk whose data it was, and finish the
