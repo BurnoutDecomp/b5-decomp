@@ -1365,34 +1365,37 @@ f32 kfBias[E_BIAS_MODE_COUNT][E_FAN_CONTRIBUTORS_COUNT] =
 // ========================================================================================
 SteeringFan* SteeringFan::AccumulateWeightings()
 {
-    f32 lafAccumulated[KI_FAN_STEPS];
-    for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
-        lafAccumulated[liStep] = 0.0f;
+    // DecFIGS BrnAISteeringFan.cpp:393-398 declares the two indices and the weight array.
+    s32 liWeightIndex;
+    s32 liContributor;
+    f32 lfNewWeights[KI_FAN_STEPS];
+    for (liWeightIndex = 0; liWeightIndex < KI_FAN_STEPS; ++liWeightIndex)
+        lfNewWeights[liWeightIndex] = 0.0f; // ARTIST 0x8277908C
 
     // ROUNDING_RULE rule 3 (L6 AIDRIVE, owner list 2026-09-27): every fold is ONE rounding --
     // `fmadds acc, weight, bias, acc` at 0x827790FC, 0x82779100, 0x82779114, 0x82779118, 0x8277912C,
     // 0x82779130, 0x82779144, 0x82779148 (the 8-wide block, run twice) and 0x82779194 (the 17th);
     // two of them spell the product bias * weight, which fmaf's exact product does not tell apart.
-    // The PC spelling rounded each product before the add, so near-equal rays could swap places in
-    // GetBestIndex's max. The DWARF scope (BrnAISteeringFan.cpp:393-398) has no bias local: the
-    // row's bias is read straight from kfBias in both the test and the fold, which gives ARTIST's
-    // operand order. Remaining difference: ARTIST bumps the bias pointer (`addi r5,r5,4` at
-    // 0x827791AC) before the row pointer; the XDK schedules it one slot later.
-    for (s32 liContributor = 0; liContributor < E_FAN_CONTRIBUTORS_COUNT; ++liContributor)
+    // DecFIGS BrnAISteeringFan.cpp:409 loads lfMax from kfBias (PS3 0x9B782C).
+    // ARTIST 0x827790CC loads that weight once for the zero test and the inner loop.
+    for (liContributor = 0; liContributor < E_FAN_CONTRIBUTORS_COUNT; ++liContributor)
     {
-        if (kfBias[meBiasMode][liContributor] != 0.0f)
+        const f32 lfMax = kfBias[meBiasMode][liContributor];
+        if (lfMax != 0.0f) // ARTIST 0x82001CC0
         {
-            for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
-                lafAccumulated[liStep] += mfWeighting[liContributor][liStep] * kfBias[meBiasMode][liContributor];
+            for (liWeightIndex = 0; liWeightIndex < KI_FAN_STEPS; ++liWeightIndex)
+                lfNewWeights[liWeightIndex] += mfWeighting[liContributor][liWeightIndex] * lfMax;
         }
     }
 
     // `fsubs f12, acc, cum ; fmadds f12, f12, f0 (0.5), cum` at 0x82779208 .. 0x82779278 (x2) and
     // 0x827792AC -- one rounding too (value-neutral here: the halving is exact above the subnormals).
-    for (s32 liStep = 0; liStep < KI_FAN_STEPS; ++liStep)
+    for (liWeightIndex = 0; liWeightIndex < KI_FAN_STEPS; ++liWeightIndex)
     {
-        const f32 lfCumulative = mfCumulativeWeighting[liStep];
-        mfCumulativeWeighting[liStep] = (lafAccumulated[liStep] - lfCumulative) * 0.5f + lfCumulative;
+        // ARTIST 0x827791D0 loads 0.5f from 0x820C4168.
+        mfCumulativeWeighting[liWeightIndex] =
+            (lfNewWeights[liWeightIndex] - mfCumulativeWeighting[liWeightIndex]) * 0.5f
+            + mfCumulativeWeighting[liWeightIndex];
     }
 
     return this;
@@ -2086,7 +2089,8 @@ void SteeringFan::GenerateFanVectors(AICar* lpCar)
         volatile f32 lfCubed = lfSquared * lfInterp;
         const f32 lfAngle = lfCubed * mfFanAngle + lfBaseAngle;
 
-        CGS_ASSERT(liStep < KI_FAN_STEPS, "Fan index out of range at ");
+        CGS_ASSERT_STREAM_AT(liStep < KI_FAN_STEPS, "Fan index out of range at " << liStep << "\n",
+                             CGS_ARTIST_UNITY_BRNAISTEERINGFAN_CPP_FILE, 505);
 
         // 0x8277955C..0x827796BC: the XDK's XMVectorSinCos, inlined (tables 0x82000BD0..0x82000C6F; sine in v13,
         // cosine in v0 at 0x827796C0). It is XboxMath::XMVectorSinCos bit for bit: the real words run on emu64
