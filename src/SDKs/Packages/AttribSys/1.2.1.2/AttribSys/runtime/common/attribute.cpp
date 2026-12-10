@@ -22,35 +22,7 @@
 
 namespace Attrib
 {
-    // ========================================================================
-    // Attrib::Node::GetPointer @ 0x828045B0
-    // ========================================================================
-    // Where this node's value actually lives, in the order the X360 tests:
-    //   0x40 -> stored INLINE in the node, at `this + 8` (the muValue word onwards);
-    //   0x10 -> laid out, at lpLayout + muValue;
-    //   0x20 -> inherited, in the owning class's static data area + muValue;
-    //   else -> muValue is itself the pointer (the X360 32-bit pointer image).
-    void* Node::GetPointer(void* lpLayout, const Collection* lpCollection) const
-    {
-        if ((muFlags & 0x40u) != 0)
-            return const_cast<u32*>(&muValue);
-
-        if ((muFlags & 0x10u) != 0)
-            return static_cast<u8*>(lpLayout) + muValue;
-
-        if ((muFlags & 0x20u) != 0)
-        {
-            // X360 `lwz r11,0x18(r5); lwz r11,8(r11); lwz r11,0x34(r11)` ==
-            // collection->mpClass->mpPrivates->mStaticData -- by name here.
-            const ClassPrivate* lpPrivate =
-                lpCollection->mpClass->GetPrivates();
-            return static_cast<u8*>(lpPrivate->mStaticData) + muValue;
-        }
-
-        // Plain-pointer case: the payload slot IS the pointer. Console 4 bytes, host 8 --
-        // read the FULL-WIDTH member (muValue would truncate a host pointer to its low half).
-        return mpValue;
-    }
+    // Attrib::Node::GetPointer @ 0x828045B0 is header-inline: its body is in attribute.h.
 
     // ========================================================================
     // Attrib::Node::GetCount @ 0x82804610

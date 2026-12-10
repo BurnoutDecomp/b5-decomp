@@ -211,15 +211,17 @@ Attrib::Vault::Vault(ExportManager& lExportMgr, AssetID lAssetId, void* lpData,
                "Attrib::Vault could not find required chunk.", CGS_ARTIST_FILE, 249);
 
     mTransientData = static_cast<u8*>(lpData);
+    // PS3 line table (attribloadandgo.cpp:253 / :254 / :255): the two counts are read and the allocation counter is
+    // cleared before exportTable is formed (:258).
     mNumDependencies = static_cast<unsigned int>(mDependencies->mCount);
+    mNumLoadedExports = static_cast<unsigned int>(mExports->mCount);
+    mNumAllocExports = 0;
     const ExportEntry* exportTable = mExports->GetEntries();
 
     // Export-slot count: the serialised seed, plus one per entry whose type has
     // a registered policy that answers IsExported (the Database entry does; the
     // Class/Collection policies' IsExported is the folded `return false`).
     // DWARF attribloadandgo.cpp:258 / :259 / :261: exportTable, the loop index and the policy.
-    mNumAllocExports = 0;
-    mNumLoadedExports = static_cast<unsigned int>(mExports->mCount);
     for (unsigned int i = 0; i < mNumLoadedExports; ++i)
     {
         IExportPolicy* policy = mExportMgr.GetExportPolicy(exportTable[i].muTypeId);

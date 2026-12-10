@@ -874,8 +874,8 @@ void ICEElementDescription::Prepare()
             CGS_ASSERT_AT(lfDefault == ICEMath::Clamp(lfDefault, lfMin, lfMax),
                        "lfDefault == ICEMath::Clamp( lfDefault, lfMin, lfMax)", CGS_ARTIST_FILE_ICEDATA_CPP, 145);
 
-            // Remaining difference (STUCK 96.9): ARTIST keeps lfSlotsTotal in f31 across the ICEMath::Round call (frsp f31,f12 at
-            // 0x8252F114); the XDK keeps it in f10 here because it knows Round's register footprint (Round is exact at 0x8252AAD0).
+            // ARTIST keeps lfSlotsTotal in f31 across the ICEMath::Round call (frsp f31,f12 at 0x8252F114): Round is
+            // header-defined (ICEMath.hpp:273), so the call has no usable register footprint.
             f32 lfSlotsTotal = ICEMath::IntToFloat(((s32)1 << miDataBits) - 1); // DWARF ICEData.cpp:150
 
 

@@ -72,27 +72,7 @@ Angle::Angle(f32 lfRadians)
 
 namespace ICEMath
 {
-// ===========================================================================
-// Round  @0x8252AAD0
-//
-// Round-half-up built on a truncate-then-floor:
-//   lfTrunc = (f32)(s32)lfValue                 (fctiwz/fcfid/frsp: trunc toward 0)
-//   if (lfTrunc > lfValue) lfTrunc -= 1.0       (floor: fix negatives)
-//   return (lfValue - lfTrunc) >= 0.5 ? lfTrunc + 1.0 : lfTrunc
-// i.e. floor(x), then add 1 when the fractional remainder reaches 0.5.
-// (flt_82001C98 = 1.0, flt_82001DA0 = 0.5)
-// ===========================================================================
-f32 Round(f32 lfValue)
-{
-    f32 lfFloor = (f32)(s32)lfValue;   // truncate toward zero
-    if (lfFloor > lfValue)
-    {
-        lfFloor -= 1.0f;               // convert truncation into a true floor
-    }
-    if ((lfValue - lfFloor) < 0.5f)
-        return lfFloor;
-    return lfFloor + 1.0f;
-}
+// Round @0x8252AAD0 is header-inline in ICEMath.hpp (DWARF ICEMath.hpp:273); its out-of-line copy is emitted from there.
 
 // ===========================================================================
 // Max  @0x8252D658  -- integer max: (a > b) ? a : b.

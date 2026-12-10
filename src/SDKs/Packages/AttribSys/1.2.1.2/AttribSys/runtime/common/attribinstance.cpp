@@ -209,9 +209,9 @@ namespace Attrib
     // beside it was Hex-Rays' view of this same body and is retired.
     void* Instance::GetAttributePointer(u64 luAttributeKey, u32 luIndex) const
     {
-        if (!mpCollection)
-            return 0;
-        return mpCollection->GetData(luAttributeKey, luIndex);
+        if (mpCollection)
+            return mpCollection->GetData(luAttributeKey, luIndex);
+        return 0;
     }
 
     u64 Instance::GetClass() const

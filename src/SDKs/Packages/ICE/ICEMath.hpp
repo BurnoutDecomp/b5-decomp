@@ -119,11 +119,23 @@ namespace ICEMath
 {
     // === Scalar conversion / rounding =======================================
 
-    // Round-to-nearest. DECLARATION-ONLY: the exact half-way rule is owned in the
-    // TU (truncate-toward-zero baseline, bias down for already-larger results,
-    // then +1 when the fractional part is >= 0.5). Keystone call site:
-    // ICEElementDescription::Prepare.
-    f32 Round(f32 lfValue);
+    // Round-to-nearest: truncate toward zero, bias down for an already-larger result (a true floor), then +1 when the
+    // fractional part is >= 0.5. Keystone call site: ICEElementDescription::Prepare (0x8252F120, the only caller).
+    // Header-defined: DWARF lists Round's local `floor` under ICEMath.hpp:273 (_compile/BrnICEUnity.cpp:1418), i.e. the
+    // body lives in the header. ARTIST still keeps one out-of-line copy (0x8252AAD0); the XDK emits it from this
+    // inline definition. A callee defined in a header has no usable register footprint for its caller, which is why
+    // ARTIST's Prepare keeps lfSlotsTotal in the saved f31 across the call (0x8252F114).
+    inline f32 Round(f32 a)
+    {
+        f32 floor = (f32)(s32)a;   // truncate toward zero (fctiwz / fcfid / frsp, 0x8252AAD4..0x8252AAF8)
+        if (floor > a)
+        {
+            floor -= 1.0f;         // convert truncation into a true floor
+        }
+        if ((a - floor) < 0.5f)
+            return floor;
+        return floor + 1.0f;
+    }
 
     // Truncate toward zero / floor / round-to-int. DECLARATION-ONLY (TU bodies).
     f32 Truncate(f32 lfValue);

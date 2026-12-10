@@ -93,31 +93,12 @@ void Free(void* lpBlock, size_t lnSize, const char* lpcTag)
 // Attrib::Instance ctor takes the reference. Do not add one here.
 Collection* FindCollection(u64 luClassKey, u64 luCollectionKey)
 {
-    // ⚠️ PC BOOT-ORDER GUARD -- a deliberate, narrow divergence from the X360 body, NOT a
-    // stub. The console open-codes `if (!sThis) assert("Attribute database not
-    // initialized.")` and then dereferences sThis regardless, because on console nothing
-    // reaches this resolve before the database exists. On PC something does:
+    // ARTIST 0x82808390..0x828083BC open-codes the database's own check (Database::Get's header-inline body:
+    // `if (!sThis) assert("Attribute database not initialized."), reload sThis`, attribsys.h:649) and then reaches the
+    // registry through it; GetDatabasePrivate() below is that body, so no separate null test exists here. (A PC-only
+    // boot-order guard that returned 0 for an uninitialised database stood here; ARTIST has none, and the native tree
+    // carries no host adapters.)
     //
-    //     GameSource/Main/BrnMain.cpp:43   `static BrnGame::BrnGameModule gGameModule;`
-    //
-    // is a file-scope global, so its DYNAMIC INITIALIZER runs before main(). That builds
-    // the whole module tree, including the director arbitrator's state container, which
-    // default-constructs all ten states BY VALUE -- and ArbStateRaceIntro embeds an
-    // Attrib::Gen::shotgroup (BrnArbStateRaceIntro.h:128), whose ctor lands here. At that
-    // point Attrib::Database has not been constructed, CgsDev::Assert::Manager has no
-    // renderer installed, and the console's assert path takes
-    // CgsDev::Assert::Manager::HandleAssert+0x129 (`call qword ptr [rax+8]` with rax == 0)
-    // straight into an access violation -- before the log file is even open.
-    // (Measured 2026-07-31: exit 0xC0000005 at ~3.5 s, zero log lines, vs 417 lines and
-    // still running for the same build with this guard.)
-    //
-    // Returning "no such collection" is the resolver's own honest answer for a database
-    // that holds nothing yet, and it is what every caller already handles (Attrib::Instance
-    // treats a null collection as "unresolved handle").
-    // DELETE-WHEN: the module tree stops being constructed by a pre-main global.
-    if (!Database::IsInitialized())
-        return 0;
-
     // ⚠️ FIXED 2026-08-01 (Prepare wave): this used to be
     //     reinterpret_cast<VecHashMap...*>(reinterpret_cast<u8*>(GetDatabasePrivate()) + 8)
     // -- the CONSOLE byte offset of DatabasePrivate::mClasses. On x64 the Database base is
@@ -129,24 +110,19 @@ Collection* FindCollection(u64 luClassKey, u64 luCollectionKey)
     // nothing did until Prepare landed. Read the member by NAME (the x64-gate rule); the
     // sibling Class::GetCollectionTable already did.
     const Class* lpClass = GetDatabasePrivate()->mClasses.Find(luClassKey);
-    if (!lpClass)
-        return 0;
-
-    return lpClass->GetCollection(luCollectionKey);
+    if (lpClass)
+        return lpClass->GetCollection(luCollectionKey);
+    return 0;
 }
 
 // @0x82808400 -- identical two-stage resolve to FindCollection, except the
 // class collection lookup falls back to that class's default collection.
 Collection* FindCollectionWithDefault(u64 luClassKey, u64 luCollectionKey)
 {
-    if (!Database::IsInitialized())
-        return 0;
-
     const Class* lpClass = GetDatabasePrivate()->mClasses.Find(luClassKey);
-    if (!lpClass)
-        return 0;
-
-    return lpClass->GetCollectionWithDefault(luCollectionKey);
+    if (lpClass)
+        return lpClass->GetCollectionWithDefault(luCollectionKey);
+    return 0;
 }
 
 // ===========================================================================
@@ -199,12 +175,11 @@ const Class* RefSpec::GetClass() const
     if (mpCollectionPtr)
         return reinterpret_cast<const Class*>(mpCollectionPtr->mpClass);
 
-    if (mClassKey == 0)
-        return 0;
-
-    // Same x64-gate correction as FindCollection above: `privates + 8` is the CONSOLE
-    // offset of mClasses and lands 8 bytes short on the host. Read it by name.
-    return GetDatabasePrivate()->mClasses.Find(mClassKey);
+    // ARTIST 0x828084E4..0x82808500: the key test falls through to `bl Database::Get` (a call here, the body ARTIST
+    // keeps out of line at 0x828021A0) and the registry lookup through its privates; `li r3,0` closes the function.
+    if (mClassKey != 0)
+        return Database::Get().GetClass(mClassKey);
+    return 0;
 }
 
 // ===========================================================================

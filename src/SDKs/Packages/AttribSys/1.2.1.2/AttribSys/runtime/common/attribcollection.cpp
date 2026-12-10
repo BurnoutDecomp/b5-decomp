@@ -71,32 +71,15 @@ Attrib::Collection::~Collection()
                "Destroying Attrib::Collection that is still referenced.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 145);
 
     // 0x8280C438 `mr r4,r31 ; lwz r3,0x18(r31) ; bl Attrib::Class::RemoveCollection`
-    // -- r3 = mpClass, r4 = this.
-    // [GUARD] mpClass == NULL: a collection built from an empty key (Attrib::Gen::* temporaries with key 0,
-    // e.g. AICar::SetDriver on a car whose asset key is unset) has no class; the console never garbage-
-    // collects such a collection, this build did (run2: AV in Class::RemoveCollection reading class+8).
-    // [GUARD] a CLASS-LESS collection (mpClass == NULL: an Attrib::Gen::* temporary built from key 0,
-    // e.g. AICar::SetDriver on a car whose asset key is unset) owns nothing the console's body would
-    // hand back -- no class registration, no layout, no attributes (Clear @0x8280C464 reads
-    // mpClass->mpPrivates) -- and the console never garbage-collects one (run2/run3: AVs in
-    // Class::RemoveCollection and Collection::Clear reading class+8). Only its own buckets go.
-    if (mpClass == NULL)
-    {
-        ReleaseBucketsForTeardown();
-        return;
-    }
+    // -- r3 = mpClass, r4 = this. ARTIST makes no null test on the class here (no compare between 0x8280C434 and
+    // 0x8280C440), and DWARF lists no local in this destructor (calls: Release only), so the class is reached through
+    // the member at each use.
+    mpClass->RemoveCollection(this);
 
-    ClassPrivate* lpClassPrivate = NULL;
-    if (mpClass != NULL)
-    {
-        mpClass->RemoveCollection(this);
-
-        // 0x8280C444 `lwz r11,0x18(r31) ; lwz r3,8(r11) ; bl Attrib::ClassPrivate::Release`
-        // -- class+8 is the ClassPrivate; Release drops the layout table's shared refcount
-        // and queues the class for deferred deletion on the final drop.
-        lpClassPrivate = mpClass->GetPrivates();
-        lpClassPrivate->Release();
-    }
+    // 0x8280C444 `lwz r11,0x18(r31) ; lwz r3,8(r11) ; bl Attrib::ClassPrivate::Release`
+    // -- class+8 is the ClassPrivate; Release drops the layout table's shared refcount
+    // and queues the class for deferred deletion on the final drop.
+    mpClass->GetPrivates()->Release();
 
     // ARTIST 0x8280C45C passes the child's key when releasing the parent.
     if (mpParent != NULL)
@@ -114,12 +97,12 @@ Attrib::Collection::~Collection()
         // final drop. Same shape as ~ClassPrivate's source-vault release.
         mpSource->Release(0);
     }
-    else if (mpData != NULL && lpClassPrivate != NULL)   // ([GUARD] no class -> no layout size to hand back)
+    else if (mpData != NULL)
     {
         // 0x8280C494 -- no source vault, so the layout block belongs to this collection:
         // hand it back sized by the owning class's layout size (`lwz r10,0x18(r31) ;
         // lwz r11,8(r10) ; lhz r4,0x28(r11)` == ClassPrivate::mLayoutSize).
-        Attrib::Free(mpData, lpClassPrivate->mLayoutSize, "Attrib::layout");
+        Attrib::Free(mpData, mpClass->GetPrivates()->mLayoutSize, "Attrib::layout");
     }
 
     // ---- ~HashMap, inlined by the X360 at 0x8280C4B8..0x8280C4F8 ------------------

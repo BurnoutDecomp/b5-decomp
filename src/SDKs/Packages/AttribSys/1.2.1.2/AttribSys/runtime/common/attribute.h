@@ -13,6 +13,7 @@
 // committed Attrib::Instance / Attrib::Collection layouts (attribinstance.h).
 #include "types.hpp"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribclassprivate.h" // ClassPrivate::mStaticData, Class::GetPrivates (Node::GetPointer's body)
 
 namespace Attrib
 {
@@ -137,4 +138,39 @@ namespace Attrib
     };
 
     CGS_STATIC_ASSERT((sizeof(Attribute) == 0x10), "ARTIST Attribute cursor size");
+
+    // ========================================================================
+    // Attrib::Node::GetPointer @ 0x828045B0, header-inline
+    // ========================================================================
+    // DWARF declares it in attribhashmap.h:289 and no .cpp dump defines it (the compile unit's own entry,
+    // _compile/CgsAttribSysUnity.cpp:1206, carries it with its parameter names), so the body lives in the header. ARTIST
+    // expands it into HashMap::Remove and keeps one out-of-line copy (0x828045B0) that Collection::GetData (0x828050A8),
+    // Attribute::Attribute (0x82805B38) and Attribute::GetInternalPointer (0x82805C14) call. A callee defined in a
+    // header has no usable register footprint for its caller, which is why ARTIST's Attribute::Attribute keeps `this` in
+    // the saved r31 across the call (0x82805B00) where a known out-of-line callee leaves it in a volatile register.
+    //
+    // Where this node's value actually lives, in the order the X360 tests:
+    //   0x40 -> stored INLINE in the node, at `this + 8` (the muValue word onwards);
+    //   0x10 -> laid out, at lpLayout + muValue;
+    //   0x20 -> inherited, in the owning class's static data area + muValue
+    //           (X360 `lwz r11,0x18(r5); lwz r11,8(r11); lwz r11,0x34(r11)` ==
+    //           collection->mpClass->mpPrivates->mStaticData, by name here);
+    //   else -> muValue is itself the pointer (the X360 32-bit pointer image; read the FULL-WIDTH member on the host).
+    inline void* Node::GetPointer(void* lpLayout, const Collection* lpCollection) const
+    {
+        if ((muFlags & 0x40u) != 0)
+            return const_cast<u32*>(&muValue);
+
+        if ((muFlags & 0x10u) != 0)
+            return static_cast<u8*>(lpLayout) + muValue;
+
+        if ((muFlags & 0x20u) != 0)
+        {
+            const ClassPrivate* lpPrivate =
+                lpCollection->mpClass->GetPrivates();
+            return static_cast<u8*>(lpPrivate->mStaticData) + muValue;
+        }
+
+        return mpValue;
+    }
 }
