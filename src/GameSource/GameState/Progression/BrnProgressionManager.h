@@ -6,6 +6,7 @@
 #include "GameSource/GameState/Progression/BrnProgressionDebugComponent.h" // actual by-value Prepare2 debug component
 #include "SharedClasses/Trigger/BrnGenericRegion.h"  // BrnTrigger::GenericRegion::Type (OnDriveThru param)
 #include "BrnProfile.h"                              // BrnProgression::Profile (embedded sub-object, mProfile)
+#include "SharedClasses/DataLists/VehicleListEntry.h"     // BrnResource::VehicleListEntry::ELiveryType (UnlockSpecialCars)
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h" // CgsResource::ResourcePtr (mpProgressionData / mpAISectionData)
 #include "GameShared/GameClasses/Containers/CgsArray.h"       // Array<T,N> (mQueueOfTrophyCarUnLocks)
 #include "GameSource/GameState/BrnGameActions.h"                  // BrnGameState::GameStateModuleIO::TrophyUnlockAction (that array's element, by value)
@@ -324,7 +325,7 @@ public:
     // X360 0x8237AF38. Award every vehicle-list entry whose LIVERY TYPE (VehicleListEntry+0xE9,
     // GetLiveryType) equals lu8LiveryType and whose PARENT car the profile already owns.
     // CheckForSpecialCarUnlocks calls it with 4 (the rank-gated set) and 3 (the 100%-gated set).
-    void UnlockSpecialCars(u8 lu8LiveryType);
+    void UnlockSpecialCars(BrnResource::VehicleListEntry::ELiveryType leLiveryType);   // DWARF cpp:2027
 
     // ⭐⭐ X360 0x8238A198 (321 instructions) -- THE GAME-COMPLETION PERCENTAGE. The weighted sum
     // both special-car unlocks and the game-completion results record test against 100.0f.
@@ -606,7 +607,7 @@ public:
     // wheel onto the profile, make sure the car is owned, and cache the car's chosen-livery record.
     // When lbUpdateProfile is false it only clears the cached current-car record.
     // ARG SHAPE FROM ASM: r3=this, r4=carId, r5=wheelId, r6=the bool.
-    void OnPlayerCarChange(CgsID lCarId, CgsID lWheelId, bool lbUpdateProfile);
+    void OnPlayerCarChange(CgsID lCarId, CgsID lWheelId, bool lbSetAsSpawnCar);   // DWARF cpp:1215
 
     // ⭐⭐ [L4 boot order 2026-09-28] X360 0x823893A8 -- OnLoadProfile. DWARF BrnProgressionManager.h
     // `void OnLoadProfile();` (PS3 0x27D63C). The progression layer's half of a profile load; its sole
@@ -1425,11 +1426,11 @@ private:
     // X360 0x82366968. Builds the five hard-coded "Hack 01".."Hack 05" preset races into the
     // caller's 64-entry scratch buffer and returns 5. A shipped debug leftover, not dead code:
     // it is what makes LandmarkHasAvailableRaces answer anything at all on retail data.
-    s32 HACK_SetupRaces(Race* lpaRaceScratch);
+    u32 HACK_SetupRaces(Race* lpRaceArray);   // DWARF h:510
 
     // X360 0x82359B78. Adds luCount landmarks (by authored CgsID) to one race, translating each
     // through TriggerData::FindLandmark and FindLandmarkAISectionIndex.
-    void HACK_SetupRaceWithLandMarks(Race* lpRace, const CgsID* lpaLandmarkIds, u32 luCount) const;
+    void HACK_SetupRaceWithLandMarks(Race& lRace, CgsID* laLandMarkCgsIDs, u32 luCount);   // DWARF h:513
 
     // NOT A CONSOLE FUNCTION -- this file's name for the five trailing calls Prepare2 @0x8239DC98
     // makes at 0x8239DD94.., kept together in BrnProgressionManager_Lifecycle.cpp so Prepare2

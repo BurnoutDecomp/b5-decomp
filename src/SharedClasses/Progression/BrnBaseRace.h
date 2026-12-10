@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // CgsID
+#include <string.h>           // strncpy (SetName)
 
 // =============================================================================
 // BrnBaseRace.h  (OWNING HEADER for BrnProgression::BaseRace)
@@ -78,19 +79,7 @@ protected:
 inline void
 BaseRace::SetName(const char* lpcName)
 {
-    for (s32 liChar = 0; liChar < KI_NAME_LENGTH; ++liChar)          // strncpy(dst, src, 32)
-    {
-        macName[liChar] = lpcName[liChar];
-        if (lpcName[liChar] == '\0')
-        {
-            // strncpy zero-pads the remainder of the 32-byte field.
-            for (s32 liPad = liChar; liPad < KI_NAME_LENGTH; ++liPad)
-            {
-                macName[liPad] = '\0';
-            }
-            break;
-        }
-    }
+    strncpy(macName, lpcName, KI_NAME_LENGTH);                       // ARTIST 0x823669F0 `bl strncpy`, r5 = 0x20 (the CRT's)
     macName[KI_NAME_LENGTH - 1] = '\0';                              // `stb 0, 0x1F(race)`
 }
 

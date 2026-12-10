@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT (GetPersonality's :497 guard)
 #include "SharedClasses/Progression/BrnTrophyUnlockData.h" // TrophyUnlockData complete: GetTrophyUnlock indexes the 16-byte table
 #include "SharedClasses/Progression/BrnProgressionRankData.h" // ProgressionRankData complete: GetProgressionRankData indexes the 112-byte table
+#include "SharedClasses/Progression/BrnRival.h"               // Rival complete: GetRival indexes the 56-byte table
 
 // ARTIST's spelling of this header's path in the assert strings (0x82022A48).
 #ifndef BRN_PROGRESSION_ARTIST_HEADER
@@ -146,12 +147,21 @@ struct ProgressionData
     // By-index rival iteration for StreetManager::FindRivalsByDistrict / SetupParRivals
     // (X360 0x82336360 / 0x8233F560 read mpaRivals/miRivalCount through these header-inlines).
     // GetRival owns the bounds assert the X360 bakes as BrnProgressionData.h:460
-    // ("liIndex < miRivalCount") -- callers do NOT duplicate it. GetRival bodies are
-    // declare-only here (Rival is forward-declared; bodies land with the ProgressionData TU,
-    // same convention as FindRival above).
+    // ("liIndex < miRivalCount") -- callers do NOT duplicate it. Header-inline: DWARF declares both overloads
+    // (BrnProgressionData.h:111/:114) and the BrnProgressionData.cpp dump has no entry for them; ARTIST expands the
+    // :460 assert at every caller (StreetManager::FindRivalsByDistrict 0x82336360, SetupParRivals 0x8233F560,
+    // ProgressionManager::GetTrueNumberOfRivals 0x8236FB6C `li r5,0x1CC`) and keeps no out-of-line copy.
     s32 GetRivalCount() const { return miRivalCount; }
-    const Rival* GetRival(s32 liIndex) const;
-    Rival*       GetRival(s32 liIndex);
+    const Rival* GetRival(s32 liIndex) const
+    {
+        CGS_ASSERT_AT(liIndex < miRivalCount, "liIndex < miRivalCount", BRN_PROGRESSION_ARTIST_HEADER, 460);
+        return &GetRivals()[liIndex];
+    }
+    Rival* GetRival(s32 liIndex)
+    {
+        CGS_ASSERT_AT(liIndex < miRivalCount, "liIndex < miRivalCount", BRN_PROGRESSION_ARTIST_HEADER, 460);
+        return &GetRivals()[liIndex];
+    }
 
     // ADDITIVE GROW (declare-only; bodies in the ProgressionData TU).
     // DriveThruManager::UnlockCarChallengeForCar walks the event-junction table.
@@ -195,12 +205,13 @@ struct ProgressionData
     }
     const RaceEventData* FindOfflineEvent(u32 luEventID) const
     {
-        const EventJunction* lpcJunctions = GetEventJunctions();
+        // DWARF BrnProgressionData.h:427/:429: the loop index luIndex and a lpEventJunction local inside the loop.
         for (u32 luIndex = 0; luIndex < muEventJunctionCount; ++luIndex)
         {
-            if (lpcJunctions[luIndex].GetID() == luEventID)
+            const EventJunction* lpEventJunction = &GetEventJunctions()[luIndex];
+            if (lpEventJunction->GetID() == luEventID)
             {
-                return lpcJunctions[luIndex].GetOfflineEvent();
+                return lpEventJunction->GetOfflineEvent();
             }
         }
         return 0;

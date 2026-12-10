@@ -539,7 +539,8 @@ namespace BrnGameState
         // DWARF (BrnCrashModeScoring.cpp:775) lists rw::math::fpu::IsZero for the boost test.
         if (rw::math::fpu::IsZero(mfPlayerBoostPercentage))
         {
-            if ((mfTimeSincePlayerCarMoved + lfPadding) > 3.0f && (mfTimeSinceLastEvent + lfPadding) > 3.0f)
+            if ((mfTimeSincePlayerCarMoved + lfPadding) > KF_PLAYER_INACTIVE_TIME_FOR_MODE_END
+                && (mfTimeSinceLastEvent + lfPadding) > KF_TIME_SINCE_LAST_EVENT_FOR_MODE_END)
             {
                 return true;
             }

@@ -413,14 +413,10 @@ void ProgressionManager::AddEventTypeToEventTotals(const EventJunction* lpEventJ
         static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(
             GetEvent(static_cast<s32>(lpEventJunction->GetOfflineEvent()->GetMode())));
 
-    if (lEGameModeType == BrnGameState::GameStateModuleIO::E_MODE_NONE)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lEGameModeType != GsmIO::E_MODE_NONE", CGS_ASSERT_LOCATION(KAC_PROGMGR_FILE, 797));
-        CgsDev::Assert::EndAssert();
-        return;   // the X360 falls through into maGameModeTypeAmount[-1]; bail instead of
-                  // corrupting the tally array (the OnPlayerCarChange precedent in this TU).
-    }
+    // ARTIST 0x82366658: the plain assert, then the inlined Profile::AddGameModeTypeToTotals (its own BrnProfile.h:2047
+    // assert); a failing assert falls through exactly as on the console.
+    CGS_ASSERT_AT(lEGameModeType != BrnGameState::GameStateModuleIO::E_MODE_NONE,
+                  "lEGameModeType != GsmIO::E_MODE_NONE", CGS_ARTIST_FILE, 797);
 
     mProfile.AddGameModeTypeToTotals(lEGameModeType);
 }
@@ -499,20 +495,10 @@ s32 ProgressionManager::GetOnlineEventModeTypeFromRaceEventData(u32 luGameType)
 // ------------------------------------------------------------------------------------
 bool ProgressionManager::IsCarUnlocked(CgsID lCarId) const
 {
-    const s32 liCarCount = mProfile.GetCarCount();
-    if (liCarCount <= 0)
-    {
-        return false;
-    }
-
-    for (s32 liIndex = 0; liIndex < liCarCount; ++liIndex)
-    {
-        if (mProfile.GetCarData(liIndex)->GetId() == lCarId)
-        {
-            return true;
-        }
-    }
-    return false;
+    // DWARF (BrnGameStateUnity.cpp compile unit) lists only lCarId: the car scan is Profile::FindCar,
+    // which ARTIST inlines here (0x823635C0..0x82363628: count at Profile+0x26C, records from +0x280, stride 0x18,
+    // no assert) and returns `found != NULL`.
+    return mProfile.FindCar(lCarId) != 0;
 }
 
 // ------------------------------------------------------------------------------------
@@ -863,26 +849,19 @@ f32 ProgressionManager::GetProgressionRankNormalised(f32 lfRank) const
     const s32 liRankCount = static_cast<s32>(mpProgressionData->GetProgressionRankCount());
     const f32 lfMaxRank   = static_cast<f32>(static_cast<s8>(liRankCount - 1));
 
-    // The console's own assert text streams the value; CGS_ASSERT takes a literal, so the number
-    // is dropped and the condition + the message stem are kept verbatim.
-    CGS_ASSERT(lfMaxRank > 0.0f, "Max Rank set to ");                 // :3995
+    // ARTIST 0x82370394..0x8237042C: the assert streams "Max Rank set to " << value << "\n" (strings 0x8202ED1C /
+    // 0x82001CC4, operator<<(f32) at 0x821F0F40), BrnProgressionManager.cpp:3995.
+    CGS_ASSERT_STREAM_AT(lfMaxRank > 0.0f, "Max Rank set to " << lfMaxRank << "\n", CGS_ARTIST_FILE, 3995);
 
-    f32 lfNormalised = lfRank / lfMaxRank;
-    if (lfNormalised < 0.0f)                                          // fsel @0x8237044C
-    {
-        lfNormalised = 0.0f;
-    }
-    if (lfNormalised > 1.0f)                                          // fsel @0x82370458
-    {
-        lfNormalised = 1.0f;
-    }
+    // 0x82370444..0x82370458: fneg / fsel (Max(0, x)) then fsub / fsel (Min(1, x)) = rwmath's Clamp(value, min, max).
+    const f32 lfNormalisedRank = rw::math::vpu::Clamp(lfRank / lfMaxRank, 0.0f, 1.0f);
 
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
-        *CgsDev::Log::gpDebugPrint << "Normalised rank is " << lfNormalised
+        *CgsDev::Log::gpDebugPrint << "Normalised rank is " << lfNormalisedRank
                                    << " (" << lfRank << " of " << lfMaxRank << ")\n";
     }
-    return lfNormalised;
+    return lfNormalisedRank;
 }
 
 // --------------------------------------------------------------------------------------------
@@ -1243,46 +1222,43 @@ CarData* ProgressionManager::AddCar(CgsID lCarId, s32 leUnlockType)
 //     when it is not), then cache the chosen-livery record for the car's BASE id (a livery
 //     variant, entry+0xE9 in {1,3,4}, resolves through GetParentId()).
 // --------------------------------------------------------------------------------------------
-void ProgressionManager::OnPlayerCarChange(CgsID lCarId, CgsID lWheelId, bool lbUpdateProfile)
+void ProgressionManager::OnPlayerCarChange(CgsID lCarId, CgsID lWheelId, bool lbSetAsSpawnCar)
 {
-    if (!lbUpdateProfile)
+    // DWARF BrnProgressionManager.cpp:1215: lBaseCarID (:1219) and lpVehicleListEntry (:1236); the calls are
+    // Profile::SetSpawnWheelId / SetSpawnCarId, VehicleList::GetVehicleData(CgsID) (header-inline: GetVehicleIndex,
+    // then the out-of-line int overload), VehicleListEntry::IsLiveryColour and GetParentId. ARTIST falls through
+    // a null entry into the read (no early exit after the assert).
+    if (lbSetAsSpawnCar)
+    {
+        // X360 `std r29, 0x1C0(this)` / `std r5, 0x1C8(this)` == mProfile.mSpawnCarId / mSpawnWheelId
+        // (mProfile is embedded at this+0x170, so +0x1C0/+0x1C8 are Profile+80/+88).
+        mProfile.SetSpawnCarId(lCarId);
+        mProfile.SetSpawnWheelId(lWheelId);
+
+        mpCurrentCarData = mProfile.FindCar(lCarId);
+        if (mpCurrentCarData == 0)
+        {
+            mpCurrentCarData = AddCar(lCarId, CarData::E_UNLOCK_TYPE_UNLOCK);
+            mProfile.SetCarUnlockAlreadyShown(lCarId);
+        }
+
+        CgsID lBaseCarID;
+        const BrnResource::VehicleListEntry* lpVehicleListEntry = mpVehicleList->GetVehicleData(lCarId);
+        CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 1258);   // ARTIST 0x8237ACD8
+        if (lpVehicleListEntry->IsLiveryColour())
+        {
+            lBaseCarID = lpVehicleListEntry->GetParentId();
+        }
+        else
+        {
+            lBaseCarID = lCarId;
+        }
+        mpCurrentLiveryData = mProfile.GetChosenLiveryDataForBaseCar(lBaseCarID);
+    }
+    else
     {
         mpCurrentCarData = 0;   // X360 `stwx r10(0), this, 0x208D0`
-        return;
     }
-
-    // X360 `std r29, 0x1C0(this)` / `std r5, 0x1C8(this)` == mProfile.mSpawnCarId / mSpawnWheelId
-    // (mProfile is embedded at this+0x170, so +0x1C0/+0x1C8 are Profile+80/+88).
-    mProfile.SetSpawnCarId(lCarId);
-    mProfile.SetSpawnWheelId(lWheelId);
-
-    mpCurrentCarData = mProfile.FindCar(lCarId);
-    if (mpCurrentCarData == 0)
-    {
-        mpCurrentCarData = AddCar(lCarId, CarData::E_UNLOCK_TYPE_UNLOCK);
-        mProfile.SetCarUnlockAlreadyShown(lCarId);
-    }
-
-    const BrnResource::VehicleList* lpVehicleList = mpVehicleList;
-    const s32 liVehicleIndex = (lpVehicleList != 0) ? lpVehicleList->GetVehicleIndex(lCarId) : -1;
-    const BrnResource::VehicleListEntry* lpVehicleListEntry =
-        (liVehicleIndex < 0) ? 0 : lpVehicleList->GetVehicleData(liVehicleIndex);
-
-    if (lpVehicleListEntry == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpVehicleListEntry", CGS_ASSERT_LOCATION(KAC_PROGMGR_FILE, 1258));
-        CgsDev::Assert::EndAssert();
-        return;   // the X360 falls through into a null deref; bail instead of faulting
-    }
-
-    const u8 luLiveryType = lpVehicleListEntry->GetLiveryType();
-    const CgsID lBaseCarId =
-        (luLiveryType == 1 || luLiveryType == 3 || luLiveryType == 4)
-            ? lpVehicleListEntry->GetParentId()
-            : lCarId;
-
-    mpCurrentLiveryData = mProfile.GetChosenLiveryDataForBaseCar(lBaseCarId);
 }
 
 // --------------------------------------------------------------------------------------------
@@ -1486,29 +1462,27 @@ namespace BrnProgression
 
 namespace GsmIO = BrnGameState::GameStateModuleIO;
 
-// ---- the .rdata constants, all read from the unpacked ARTIST image -------------------
-static const f32 KF_WEIGHT_TIME_ROAD_RULES  =   9.0f;   // flt_82CDB948
-static const f32 KF_WEIGHT_CRASH_ROAD_RULES =   9.0f;   // flt_82CDB94C
-static const f32 KF_WEIGHT_RIVALS_BEATEN    =  11.0f;   // flt_82CDB950
-static const f32 KF_WEIGHT_STUNT_ELEMENTS   =  11.0f;   // flt_82CDB954
-static const f32 KF_WEIGHT_EVENTS_FOUND     =   2.5f;   // flt_82CDB958
-static const f32 KF_WEIGHT_DRIVE_THRUS      =   2.5f;   // flt_82CDB95C
-static const f32 KF_EVENTS_COMPLETED_SCALE  =  55.0f;   // flt_82CDB960
-static const f32 KF_PERCENT_SCALE           =   0.01f;  // flt_82029F24
-static const f32 KF_ONE_DRIVE_THRU          =   0.02857142873108387f;  // flt_820317A0 == 1/35
-static const f32 KF_COMPLETE                = 100.0f;   // flt_820049E0
-static const f32 KF_COMPLETE_EPSILON        =   1.52587890625e-05f;    // flt_82029B74 == 2^-16
-static const f32 KF_ONE_HUNDRED_AND_ONE     = 101.0f;   // flt_8203179C -- yes, really; see the tail
-// KF_ZERO: the pooled literal 0.0f at its uses (ARTIST __real 0x82001CC0)
-
-// The authored per-rank contribution to the completion percentage, flt_82CDB964[]. Six entries,
-// one per progression rank, and they sum to exactly 100 -- which is the internal cross-check on
-// the table's LENGTH: BrnProgressionRankData.h already records the six authored medal thresholds
-// (2, 7, 15, 26, 40, 120) for the same six ranks, and the next .rdata word after this table is
-// 540.0f, plainly a different constant.
-static const f32 KAF_RANK_COMPLETION_CONTRIBUTION[] = { 2.5f, 7.5f, 10.0f, 17.5f, 27.5f, 35.0f };
-static const s32 KI_RANK_COMPLETION_COUNT =
-    static_cast<s32>(sizeof(KAF_RANK_COMPLETION_CONTRIBUTION) / sizeof(f32));
+// ---- DWARF BrnProgressionManager.cpp:54..:79: the file-scope weights, non-const floats with internal linkage
+// (the dump prints no `extern`), emitted in .data in declaration order at ARTIST 0x82CDB948..0x82CDB97C:
+// 9, 9, 11, 11, 2.5, 2.5, 55 then the six-entry rank table. DWARF also declares KF_ALL_PS3_ACHIEVEMENTS
+// (:54), which ARTIST's .data does not hold (a PS3-only weight, left out). The names are DWARF's; the
+// values are read from the image.
+static f32 KF_TIMETRAIL_ROAD_RULES   =   9.0f;   // 0x82CDB948
+static f32 KF_SHOWTIME_ROAD_RULES    =   9.0f;   // 0x82CDB94C
+static f32 KF_SHUT_DOWN_RIVALS       =  11.0f;   // 0x82CDB950
+static f32 KF_JUMPS_SMASHES_BILLS    =  11.0f;   // 0x82CDB954
+static f32 KF_FIND_ALL_EVENTS        =   2.5f;   // 0x82CDB958
+static f32 KF_FIND_ALL_DRIVE_THRUS   =   2.5f;   // 0x82CDB95C
+static f32 KF_COMPLETE_ALL_EVENTS    =  55.0f;   // 0x82CDB960
+static f32 KFA_RANK_PERCENTAGES[6]   =
+{
+    2.5f,    // 0x82CDB964
+    7.5f,    // 0x82CDB968
+    10.0f,   // 0x82CDB96C
+    17.5f,   // 0x82CDB970
+    27.5f,   // 0x82CDB974
+    35.0f    // 0x82CDB978
+};
 
 // ===================================================================================
 // ProgressionManager::GetTrueNumberOfRivals  @ 0x8236FB10
@@ -1520,24 +1494,18 @@ static const s32 KI_RANK_COMPLETION_COUNT =
 // ===================================================================================
 s32 ProgressionManager::GetTrueNumberOfRivals()
 {
-    const ProgressionData* lpProgressionData = GetProgressionData();
-    if (lpProgressionData == 0)
+    // ARTIST 0x8236FB10..0x8236FBC0 reaches the table through ResourcePtr::operator-> on every evaluation
+    // (0x8236FB30, 0x8236FB58, 0x8236FBA8) and re-fires GetRival's :460 assert each iteration; there is no
+    // null guard on the resource. Locals: DWARF liRivalCount / liRivalIndex.
+    s32 liRivalCount = 0;
+    for (s32 liRivalIndex = 0; liRivalIndex < mpProgressionData->GetRivalCount(); ++liRivalIndex)
     {
-        return 0;   // PC bring-up guard; the console reaches the table through operator->
-    }
-
-    s32 liTrueRivals = 0;
-    for (s32 liIndex = 0; liIndex < lpProgressionData->GetRivalCount(); ++liIndex)
-    {
-        // GetRival owns the "liIndex < miRivalCount" assert the console bakes as
-        // BrnProgressionData.h:460 and re-fires every iteration.
-        const Rival* lpRival = lpProgressionData->GetRival(liIndex);
-        if (!lpRival->GetIsUsedForRankUpGiftCar())
+        if (!mpProgressionData->GetRival(liRivalIndex)->GetIsUsedForRankUpGiftCar())
         {
-            ++liTrueRivals;
+            ++liRivalCount;
         }
     }
-    return liTrueRivals;
+    return liRivalCount;
 }
 
 // ===================================================================================
@@ -1546,50 +1514,44 @@ s32 ProgressionManager::GetTrueNumberOfRivals()
 // The numerator: of those same real rivals, how many the profile has BEATEN
 // (RivalData::meState @+0x10 == E_STATE_BEATEN == 3).
 //
-// ⚠️ The console looks the profile record up TWICE with the same key (0x8236FCA0 and
+// The console looks the profile record up TWICE with the same key (0x8236FCA0 and
 // 0x8236FD20) -- once to test "is it there at all", once to read the state. Both scans
-// are Profile::FindRival open-coded (Profile+0x6280, stride 0x38, `ld`/`cmpld` at +0).
-// ⛔ AND THE SECOND LOOKUP'S MISS PATH DEREFERENCES NULL: at 0x8236FD40 the console does
-// `li r11, 0` then `lwz r11, 0x10(r11)`, i.e. it reads absolute address 0x10. It cannot
-// be reached -- the first lookup already proved the record exists and nothing between
-// them mutates the list -- and on the console's low-memory map it would read a mapped
-// word rather than fault. Reproducing an unreachable wild read would be the only way to
-// turn a console non-event into a PC access violation, so the miss path is guarded here
-// and the divergence is named rather than hidden.
+// are Profile::FindRival inlined (Profile+0x6280, stride 0x38, `ld`/`cmpld` at +0). The
+// second lookup's miss path is unreachable (the first lookup proved the record exists); it
+// is reproduced as the console has it.
 // ===================================================================================
 s32 ProgressionManager::GetNumberOfBeatenRivals()
 {
-    const ProgressionData* lpProgressionData = GetProgressionData();
-    if (lpProgressionData == 0)
+    // ARTIST 0x8236FBC8..0x8236FD88: for every real rival the profile record is looked up TWICE with the same
+    // key, each time through a fresh GetRival (its :460 assert at 0x8236FC28 / 0x8236FC6C / 0x8236FCF0) and the
+    // inlined Profile::FindRival scan (0x8236FCA0 and 0x8236FD20): the null test and the state read are on
+    // separate lookups, so the second lookup's miss path reads through a null pointer (`li r11,0 ;
+    // lwz r11,0x10(r11)` at 0x8236FD40) exactly as the console does. Locals: DWARF liBeatenRivalCount /
+    // liRivalIndex / lpRivalData.
+    s32 liBeatenRivalCount = 0;
+    for (s32 liRivalIndex = 0; liRivalIndex < mpProgressionData->GetRivalCount(); ++liRivalIndex)
     {
-        return 0;
-    }
-
-    s32 liBeatenRivals = 0;
-    for (s32 liIndex = 0; liIndex < lpProgressionData->GetRivalCount(); ++liIndex)
-    {
-        const Rival* lpRival = lpProgressionData->GetRival(liIndex);
-        if (lpRival->GetIsUsedForRankUpGiftCar())
+        if (!mpProgressionData->GetRival(liRivalIndex)->GetIsUsedForRankUpGiftCar())
         {
-            continue;
-        }
-
-        // `ldx r8, r10, r29` -- the authored rival's own 64-bit id is the profile key.
-        const RivalData* lpRivalData = mProfile.FindRival(lpRival->GetId());
-        if (lpRivalData != 0 && lpRivalData->meState == RivalData::E_STATE_BEATEN)
-        {
-            ++liBeatenRivals;
+            if (mProfile.FindRival(mpProgressionData->GetRival(liRivalIndex)->GetId()) != 0)
+            {
+                const RivalData* lpRivalData = mProfile.FindRival(mpProgressionData->GetRival(liRivalIndex)->GetId());
+                if (lpRivalData->meState == RivalData::E_STATE_BEATEN)
+                {
+                    ++liBeatenRivalCount;
+                }
+            }
         }
     }
-    return liBeatenRivals;
+    return liBeatenRivalCount;
 }
 
 // ===================================================================================
 // ProgressionManager::GetPercentageOfEventsCompleted  @ 0x8237B390
 //
-//   sum   = SUM over the ranks already earned of KAF_RANK_COMPLETION_CONTRIBUTION[i]
+//   sum   = SUM over the ranks already earned of KFA_RANK_PERCENTAGES[i]
 //   frac  = totalWins / thisRank.mu16MedalThresholdToNextRank      (0 when no wins yet)
-//   return (KAF_RANK_COMPLETION_CONTRIBUTION[rank] * frac + sum) * 0.01f * 55.0f
+//   return (sum + KFA_RANK_PERCENTAGES[rank] * frac) * 0.01f * KF_COMPLETE_ALL_EVENTS (55.0)
 //
 // ⚠️ THE WIN TOTAL IS THE FIRST AND THIRD OUT-PARAM ONLY. `lwz r10, var_60` +
 // `lwz r11, var_58` + `add r28, r11, r10` -- rank wins plus special-event wins. The
@@ -1601,61 +1563,36 @@ s32 ProgressionManager::GetNumberOfBeatenRivals()
 // ===================================================================================
 f32 ProgressionManager::GetPercentageOfEventsCompleted()
 {
-    f32 lfRankSum = 0.0f;
-
-    // `extsb r31, r3` -- the rank is a signed byte.
-    const s32 liRank = GetProgressionRank();
-    s32       liNextRankIndex = 0;
-    if (liRank > 0)
+    // DWARF BrnProgressionManager.cpp:3056..:3081 (locals in declaration order); the loop walks the rank table
+    // unbounded, the rank and the loop variable are signed bytes (ARTIST 0x8237B3BC / 0x8237B3E0 `extsb`), and the
+    // final table read uses the loop variable left by the loop (0x8237B4AC `extsb r11,r29`).
+    f32 lfPercentageSoFar = 0.0f;
+    s8  liCurrentProgressionRank = static_cast<s8>(GetProgressionRank());
+    s8  liCurrentLoopRank;
+    for (liCurrentLoopRank = 0; liCurrentLoopRank < liCurrentProgressionRank; ++liCurrentLoopRank)
     {
-        for (s32 liIndex = 0; liIndex < liRank; ++liIndex)
-        {
-            // FLAG (host guard, not the console's): the console indexes flt_82CDB964[]
-            // unbounded. The table has six entries and the rank is clamped to the authored
-            // rank count by GetProgressionRank, so this cannot trip -- but a table read
-            // driven by save data is not something to leave unbounded on the host.
-            if (liIndex < KI_RANK_COMPLETION_COUNT)
-            {
-                lfRankSum += KAF_RANK_COMPLETION_CONTRIBUTION[liIndex];
-            }
-        }
-        liNextRankIndex = liRank;
+        lfPercentageSoFar += KFA_RANK_PERCENTAGES[liCurrentLoopRank];
     }
 
-    u32 luRankWins         = 0;
-    u32 luNonRankWins      = 0;
-    u32 luSpecialEventWins = 0;
-    mProfile.GetTotalWinCount(luRankWins, luNonRankWins, luSpecialEventWins);
-    const u32 luTotalWins = luRankWins + luSpecialEventWins;
+    u32 luTotalWinsForCurrentRank;
+    u32 luEventCount;
+    u32 luRankWin                = 0;
+    u32 luNonRankWin             = 0;
+    u32 luSpecialEventsWonBefore = 0;
+    mProfile.GetTotalWinCount(luRankWin, luNonRankWin, luSpecialEventsWonBefore);
+    luTotalWinsForCurrentRank = luRankWin + luSpecialEventsWonBefore;
 
-    const ProgressionData* lpProgressionData = GetProgressionData();
-    if (lpProgressionData == 0)
+    // ARTIST 0x8237B430..0x8237B460 runs GetProgressionRankData's :330 assert before the win test.
+    luEventCount = mpProgressionData->GetProgressionRankData(liCurrentProgressionRank)->GetMedalThresholdToNextRank();
+    f32 lfTotalEvents = 0.0f;
+    if (luTotalWinsForCurrentRank != 0)
     {
-        return 0.0f;
+        lfTotalEvents = static_cast<f32>(luTotalWinsForCurrentRank) / static_cast<f32>(static_cast<s32>(luEventCount));
     }
 
-    f32 lfFractionOfNextRank = 0.0f;
-    if (luTotalWins != 0)
-    {
-        // GetProgressionRankData owns the "luIndex < muProgressionRankCount" assert the
-        // console bakes as BrnProgressionData.h:330; the 112-byte stride is its `mulli 0x70`.
-        const ProgressionRankData* lpRankData =
-            lpProgressionData->GetProgressionRankData(static_cast<u32>(liRank));
-        // `lhz r11, 0x4C(r11)` + `extsh` -- mu16MedalThresholdToNextRank.
-        const s32 liMedalThreshold =
-            static_cast<s32>(lpRankData->GetMedalThresholdToNextRank());
-        lfFractionOfNextRank = static_cast<f32>(luTotalWins) / static_cast<f32>(liMedalThreshold);
-    }
-
-    f32 lfNextRankContribution = 0.0f;
-    if (liNextRankIndex < KI_RANK_COMPLETION_COUNT)
-    {
-        lfNextRankContribution = KAF_RANK_COMPLETION_CONTRIBUTION[liNextRankIndex];
-    }
-
-    // `fmadds f13, f13, f0, f31` then the two `fmuls`.
-    return (lfNextRankContribution * lfFractionOfNextRank + lfRankSum)
-           * KF_PERCENT_SCALE * KF_EVENTS_COMPLETED_SCALE;
+    lfPercentageSoFar += KFA_RANK_PERCENTAGES[liCurrentLoopRank] * lfTotalEvents;
+    lfPercentageSoFar *= 0.01f;   // 0.01f: 0x82029F24
+    return lfPercentageSoFar * KF_COMPLETE_ALL_EVENTS;
 }
 
 // ===================================================================================
@@ -1682,138 +1619,88 @@ f32 ProgressionManager::GetPercentageOfEventsCompleted()
 // ===================================================================================
 f32 ProgressionManager::ComputeCompletionPercentage()
 {
-    // ---- terms 1 + 2: the two road-rule tallies over the world's road count ----------
-    // Numerators are the manager's own +133460/+133456; the shared denominator is
-    // `StreetData_::oper(mpStreetManager + 7368)` then `lwz r11, 0x20(r3)` -- the CONSOLE's
-    // +0x20 is StreetData::miRoadCount (the host record widens its four pointers, so the
-    // same member sits at +0x30 there; read by name, so the widening is irrelevant).
-    // ⚠️ Each term is guarded on its own NUMERATOR being non-zero, and only then is the
-    // StreetData fetched -- so a zero tally never touches the resource. Faithful.
-    f32 lfTimeRoadRulesFraction  = 0.0f;
-    f32 lfCrashRoadRulesFraction = 0.0f;
-
-    const BrnStreetData::StreetData* lpStreetData =
-        (mpStreetManager != 0) ? mpStreetManager->GetStreetData() : 0;
-    if (lpStreetData != 0)
+    // DWARF BrnProgressionManager.cpp:2941..:3035: lfFinalPercentage (:2943) and one fraction per term. ARTIST
+    // reaches the weights through one anchor on the .data block 0x82CDB948.. (the DWARF statics above) and the
+    // street / stunt tables with no null guard on mpStreetManager / mpStuntManager.
+    // ---- terms 1 + 2: the two road-rule tallies over the world's road count (ARTIST 0x8238A1CC..0x8238A26C) ----
+    f32 lfTimeRoadsDone = 0.0f;
+    if (miNumberOfParTimeRoadRulesRuledByPlayer != 0)
     {
-        if (miNumberOfParTimeRoadRulesRuledByPlayer != 0)
-        {
-            lfTimeRoadRulesFraction =
-                static_cast<f32>(miNumberOfParTimeRoadRulesRuledByPlayer) /
-                static_cast<f32>(lpStreetData->GetRoadCount());
-        }
-        if (miNumberOfParCrashRoadRulesRuledByPlayer != 0)
-        {
-            lfCrashRoadRulesFraction =
-                static_cast<f32>(miNumberOfParCrashRoadRulesRuledByPlayer) /
-                static_cast<f32>(lpStreetData->GetRoadCount());
-        }
+        lfTimeRoadsDone = static_cast<f32>(miNumberOfParTimeRoadRulesRuledByPlayer) /
+                          static_cast<f32>(mpStreetManager->GetRoadCount());
     }
-
-    f32 lfTotal = KF_WEIGHT_TIME_ROAD_RULES  * lfTimeRoadRulesFraction
-                + KF_WEIGHT_CRASH_ROAD_RULES * lfCrashRoadRulesFraction;
-
-    // ---- term 3: rivals beaten -------------------------------------------------------
-    // ⚠️ The guard is `fcmpu f30, f31` on the BEATEN count (the numerator), not on the
-    // rival total -- zero beaten short-circuits, and a zero denominator is not checked.
-    f32       lfRivalsFraction = 0.0f;
-    const f32 lfBeatenRivals   = static_cast<f32>(GetNumberOfBeatenRivals());
-    const f32 lfTrueRivals     = static_cast<f32>(GetTrueNumberOfRivals());
-    if (lfBeatenRivals != 0.0f)
+    f32 lfCrashRoadsDone = 0.0f;
+    if (miNumberOfParCrashRoadRulesRuledByPlayer != 0)
     {
-        lfRivalsFraction = lfBeatenRivals / lfTrueRivals;
+        lfCrashRoadsDone = static_cast<f32>(miNumberOfParCrashRoadRulesRuledByPlayer) /
+                           static_cast<f32>(mpStreetManager->GetRoadCount());
     }
-    lfTotal += KF_WEIGHT_RIVALS_BEATEN * lfRivalsFraction;
+    f32 lfFinalPercentage = KF_TIMETRAIL_ROAD_RULES * lfTimeRoadsDone;
+    lfFinalPercentage += KF_SHOWTIME_ROAD_RULES * lfCrashRoadsDone;
 
-    // ---- term 4: the three stunt-element sets, MULTIPLIED -----------------------------
-    // Numerators are the profile's per-type completed-element Set lengths (the console
-    // reads the raw count word behind the CgsSet.h:227 "Set used before Construct/Clear"
-    // assert, which is exactly Profile::GetStuntElementCount); denominators are the world
-    // totals on the StuntManager (+0x5C4/+0x5C6/+0x5C8, s16). The console evaluates them
-    // in the order JUMP, BILLBOARD, SMASH -- the same index feeds both sides of each
-    // fraction, so the ordering is presentation only.
-    f32 lfJumpFraction      = 0.0f;
-    f32 lfSmashFraction     = 0.0f;
-    f32 lfBillboardFraction = 0.0f;
-    if (mpStuntManager != 0)
+    // ---- term 3: rivals beaten; the guard is on the BEATEN count (0x8238A2B8) ----
+    f32 lfRivalsBattered       = 0.0f;
+    f32 lfNumberOfBeatenRivals = static_cast<f32>(GetNumberOfBeatenRivals());
+    f32 lfTrueNumberOfRivals   = static_cast<f32>(GetTrueNumberOfRivals());
+    if (lfNumberOfBeatenRivals != 0.0f)
     {
-        const s32 liJumpsDone = mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP);
-        if (liJumpsDone != 0)
-        {
-            lfJumpFraction = static_cast<f32>(liJumpsDone) / static_cast<f32>(
-                mpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP));
-        }
-        const s32 liBillboardsDone = mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD);
-        if (liBillboardsDone != 0)
-        {
-            lfBillboardFraction = static_cast<f32>(liBillboardsDone) / static_cast<f32>(
-                mpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD));
-        }
-        const s32 liSmashesDone = mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH);
-        if (liSmashesDone != 0)
-        {
-            lfSmashFraction = static_cast<f32>(liSmashesDone) / static_cast<f32>(
-                mpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH));
-        }
+        lfRivalsBattered = lfNumberOfBeatenRivals / lfTrueNumberOfRivals;
     }
-    lfTotal += KF_WEIGHT_STUNT_ELEMENTS
-               * (lfSmashFraction * lfBillboardFraction * lfJumpFraction);
+    lfFinalPercentage += KF_SHUT_DOWN_RIVALS * lfRivalsBattered;
 
-    // ---- term 5: drive-thrus found ---------------------------------------------------
-    // `GetDriveThrusFound()` is called TWICE -- once as the guard, once for the value.
-    // The scale is 1/35, i.e. the authored total number of drive-thrus.
-    f32 lfDriveThruTerm = 0.0f;
+    // ---- term 4: the three stunt-element sets, MULTIPLIED (0x8238A4B8..0x8238A4D0) ----
+    // Each fraction tests Profile::GetStuntElementCount once and divides by a second call of it (the two
+    // CgsSet.h:227 asserts per set at 0x8238A300/0x8238A338 ...); the world totals are the StuntManager's.
+    f32 lfJumps = 0.0f;
+    if (mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP) != 0)
+    {
+        lfJumps = static_cast<f32>(mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP)) /
+                  static_cast<f32>(mpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP));
+    }
+    f32 lfBills = 0.0f;
+    if (mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD) != 0)
+    {
+        lfBills = static_cast<f32>(mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD)) /
+                  static_cast<f32>(mpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD));
+    }
+    f32 lfSmashes = 0.0f;
+    if (mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH) != 0)
+    {
+        lfSmashes = static_cast<f32>(mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH)) /
+                    static_cast<f32>(mpStuntManager->GetTotalStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH));
+    }
+    lfFinalPercentage += KF_JUMPS_SMASHES_BILLS * (lfSmashes * lfBills * lfJumps);
+
+    // ---- term 5: drive-thrus found; 1/35 is flt_820317A0 (ARTIST 0x8238A500) ----
+    f32 lfDriveThrus = 0.0f;
     if (mProfile.GetDriveThrusFound() != 0)
     {
-        lfDriveThruTerm = static_cast<f32>(mProfile.GetDriveThrusFound()) * KF_ONE_DRIVE_THRU;
+        lfDriveThrus = static_cast<f32>(mProfile.GetDriveThrusFound()) * 0.02857142873108387f;   // 0x820317A0
     }
-    lfTotal += KF_WEIGHT_DRIVE_THRUS * lfDriveThruTerm;
+    lfFinalPercentage += KF_FIND_ALL_DRIVE_THRUS * lfDriveThrus;
 
-    // ---- term 6: events discovered ---------------------------------------------------
-    // The console counts ProfileEvent flag bit 0 (E_FLAG_DISCOVERED) over miEventCount,
-    // then -- if the count is non-zero -- COUNTS THE WHOLE LIST A SECOND TIME to produce
-    // the numerator it actually divides. Reproduced as one count plus the same guard: the
-    // second walk is byte-identical to the first and cannot produce a different answer.
-    f32       lfEventsFoundFraction = 0.0f;
-    const u32 luEventCount          = mProfile.GetEventCount();
-    u32       luEventsFound         = 0;
-    for (u32 luEvent = 0; luEvent < luEventCount; ++luEvent)
+    // ---- term 6: events discovered; the walk is Profile::GetDiscoveredEventsCount, expanded for the guard and for
+    // the numerator (0x8238A528 / 0x8238A568), over the event count (`lwz 0x3E8(this)`). ----
+    f32 lfEventsFound = 0.0f;
+    if (mProfile.GetDiscoveredEventsCount() != 0)
     {
-        if (mProfile.GetEvent(luEvent)->IsFlagSet(ProfileEvent::E_FLAG_DISCOVERED))
-        {
-            ++luEventsFound;
-        }
+        lfEventsFound = static_cast<f32>(mProfile.GetDiscoveredEventsCount()) /
+                        static_cast<f32>(mProfile.GetEventCount());
     }
-    if (luEventsFound != 0)
-    {
-        lfEventsFoundFraction = static_cast<f32>(luEventsFound) / static_cast<f32>(luEventCount);
-    }
-    lfTotal += KF_WEIGHT_EVENTS_FOUND * lfEventsFoundFraction;
+    lfFinalPercentage += KF_FIND_ALL_EVENTS * lfEventsFound;
 
-    // ---- term 7 + the clamp ----------------------------------------------------------
-    lfTotal += GetPercentageOfEventsCompleted();
+    // ---- term 7 + the clamp: rw::math::fpu::Clamp<float> (the fneg / fsel pair, 0x8238A5D8..0x8238A5E8) ----
+    lfFinalPercentage += GetPercentageOfEventsCompleted();
+    lfFinalPercentage = rw::math::fpu::Clamp<float>(lfFinalPercentage, 0.0f, 100.0f);   // 100.0f: 0x820049E0
 
-    // `fneg f13, f0 / fsel f0, f13, f31, f0` == "(-total >= 0) ? 0 : total", the low clamp;
-    // `fsubs f13, f31, f0 / fsel f30, f13, f0, f31` == "(100 - total >= 0) ? total : 100".
-    if (lfTotal <= 0.0f)
+    // ---- the 101% award: "CARBEAGT" owned and the total within 2^-16 of 100 (rw::math::fpu::IsSimilar,
+    // epsilon 0x82029B74). ARTIST looks the car up before the test (0x8238A5EC..0x8238A620). 101.0f: 0x8203179C ----
+    const CarData* lpCarData = mProfile.FindCar(CgsIDCompress("CARBEAGT"));
+    if (rw::math::fpu::IsSimilar(lfFinalPercentage, 100.0f) && lpCarData != 0)
     {
-        lfTotal = 0.0f;
+        return 101.0f;   // 0x8203179C
     }
-    if (lfTotal > KF_COMPLETE)
-    {
-        lfTotal = KF_COMPLETE;
-    }
-
-    // ⭐ The 101% award. `CgsIDCompress("CARBEAGT")` then the profile's owned-car scan; the
-    // "is it 100" test is |total - 100| < 2^-16, not an equality.
-    const bool lbIsComplete =
-        (lfTotal - KF_COMPLETE < KF_COMPLETE_EPSILON) &&
-        (KF_COMPLETE - lfTotal < KF_COMPLETE_EPSILON);
-    if (lbIsComplete && mProfile.FindCar(CgsIDCompress("CARBEAGT")) != 0)
-    {
-        return KF_ONE_HUNDRED_AND_ONE;
-    }
-    return lfTotal;
+    return lfFinalPercentage;
 }
 
 // ===================================================================================
@@ -1833,41 +1720,50 @@ f32 ProgressionManager::ComputeCompletionPercentage()
 // ===================================================================================
 void ProgressionManager::CheckForSpecialCarUnlocks()
 {
+    // DWARF BrnProgressionManager.cpp:1930 lists no locals: ResourcePtr::operator->, the two setters, nine streamed
+    // operator<< calls (three print blocks) and the nine-call tail. The three `gxMessageFilterFlags & 1` blocks print
+    // with no null guard on gpDebugPrint (ARTIST 0x8239607C.., 0x82396114.., 0x82396180.., 0x8239620C..); the bool
+    // streams as StrStreamBase::operator<<(bool) ("true" / "false", 0x82F31958 / 0x82F3195C).
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "mProfile.AreSilverCarsUnlocked(): " << mProfile.GetSilverCarsUnlocked() << "\n";
+    }
     if (!mProfile.GetSilverCarsUnlocked())
     {
-        // `lbz r19, 0x1E0(r31)` + `extsb` == Profile+112, mi8CurrentProgressionRank, compared
-        // SIGNED against ProgressionData+0x14 (the authored rank count).
-        // ⚠️ BOTH SIDES ARE SIGN-EXTENDED FROM A BYTE, and the right-hand one is the odd
-        // part: the console loads the rank count with `lwz r10, 0x14(r3)` -- a full WORD -- and
-        // then narrows it with `extsb r10, r10` before `cmpw` (0x8239615C..0x82396168). So the
-        // comparand is the low byte of muProgressionRankCount sign-extended, not the word. With
-        // the shipped table's six ranks the two are identical; reproduced as written because a
-        // "tidy" widening would change the comparison for any authored count above 127.
-        const ProgressionData* lpProgressionData = GetProgressionData();
-        if (lpProgressionData != 0 &&
-            static_cast<s32>(mProfile.GetCurrentProgressionRank())
-                >= static_cast<s32>(static_cast<s8>(
-                       static_cast<u8>(lpProgressionData->GetProgressionRankCount()))))
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
-            UnlockSpecialCars(4);
+            *CgsDev::Log::gpDebugPrint << "mProfile.GetCurrentProgressionRank(): "
+                                       << static_cast<s32>(mProfile.GetCurrentProgressionRank()) << "\n";
+        }
+        // `lbz r30, 0x1E0(r31)` + `extsb` == Profile+112, mi8CurrentProgressionRank, compared SIGNED against
+        // ProgressionData+0x14 (the authored rank count), which the console loads as a word and narrows with `extsb`
+        // before `cmpw` (0x8239615C..0x82396168).
+        if (static_cast<s32>(mProfile.GetCurrentProgressionRank())
+                >= static_cast<s32>(static_cast<s8>(mpProgressionData->GetProgressionRankCount())))
+        {
+            UnlockSpecialCars(BrnResource::VehicleListEntry::E_LIVERY_TYPE_SILVER);
             mProfile.SetSilverCarsUnlocked(true);
         }
     }
 
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "mProfile.AreGoldCarsUnlocked() : " << mProfile.GetGoldCarsUnlocked() << "\n";
+    }
     if (!mProfile.GetGoldCarsUnlocked())
     {
-        if (ComputeCompletionPercentage() >= KF_COMPLETE)
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
-            UnlockSpecialCars(3);
+            *CgsDev::Log::gpDebugPrint << "ComputeCompletionPercentage : " << ComputeCompletionPercentage() << "\n";
+        }
+        if (ComputeCompletionPercentage() >= 100.0f)   // 100.0f: 0x820049E0
+        {
+            UnlockSpecialCars(BrnResource::VehicleListEntry::E_LIVERY_TYPE_COLOUR_ALT);
             mProfile.SetGoldCarsUnlocked(true);
 
-            // `OnGameCompletion(*(a1 + 133432))` -- the achievement manager, then the
+            // `OnGameCompletion(*(a1 + 133432))` -- the achievement manager (no null guard, 0x8239627C), then the
             // manager's own one-byte "game complete" latch at +133487.
-            BrnGameState::AchievementManagerBase* lpAchievementManager = GetAchievementManager();
-            if (lpAchievementManager != 0)
-            {
-                lpAchievementManager->OnGameCompletion();
-            }
+            GetAchievementManager()->OnGameCompletion();
             mbAutosaveRequested = true;   // `stbx r22, r31, 0x2096F` -- PreWorldUpdate drains it
         }
     }
@@ -1897,7 +1793,7 @@ void ProgressionManager::SendGameCompletionResults(CgsModule::VariableEventQueue
     // committed as an untyped `void* mpGameStateModule` until this wave. See the header.)
     lRecord.meGameMode = mpModeManager->GetCurrentGameModeType();
 
-    if (!(ComputeCompletionPercentage() < KF_COMPLETE))
+    if (!(ComputeCompletionPercentage() < 100.0f))   // 100.0f: 0x820049E0
     {
         lRecord.mbGameComplete = true;
         // `lbzx r10, r31, 0x1CE80` == manager+118400 == Profile+118032.
@@ -1990,33 +1886,18 @@ namespace
 // ===================================================================================
 u32 ProgressionManager::GetEventCountForType(RaceEventData::EModeType leModeType) const
 {
+    // DWARF BrnProgressionManager.cpp:1530: luIndex / luEventCount / luEventTypeCount, lpProfileEvent /
+    // lpEventData inside the loop. ARTIST runs on after a failed assert (no `continue`, no resource guard).
     const u32 luEventCount = mProfile.GetEventCount();
     u32       luEventTypeCount = 0;
 
     for (u32 luIndex = 0; luIndex < luEventCount; ++luIndex)
     {
         const ProfileEvent* lpProfileEvent = mProfile.GetEvent(luIndex);
-        if (lpProfileEvent == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpProfileEvent", CGS_ASSERT_LOCATION(KAC_COMPLETION_FILE, 1627));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(lpProfileEvent != 0, "lpProfileEvent", CGS_ARTIST_FILE, 1627);
 
-        const ProgressionData* lpProgressionData = GetProgressionData();
-        const RaceEventData*   lpEventData =
-            (lpProgressionData != 0) ? lpProgressionData->FindOfflineEvent(lpProfileEvent->GetID()) : 0;
-        if (lpEventData == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpEventData", CGS_ASSERT_LOCATION(KAC_COMPLETION_FILE, 1630));
-            CgsDev::Assert::EndAssert();
-            // [PC GUARD] the console then does `lbz r11, 0xEC(r31)` with r31 == 0 -- a read of
-            // absolute address 0xEC, which its low-memory map tolerates and the host does not.
-            // Skipping the entry is the only behaviour that is not an invented answer: on the
-            // console the byte read there is not this event's mode either.
-            continue;
-        }
+        const RaceEventData* lpEventData = mpProgressionData->FindOfflineEvent(lpProfileEvent->GetID());
+        CGS_ASSERT_AT(lpEventData != 0, "lpEventData", CGS_ARTIST_FILE, 1630);
 
         // `lbz r11, 0xEC(r31) / cmpw r11, r19` -- RaceEventData::mu8Mode against the argument.
         if (static_cast<RaceEventData::EModeType>(lpEventData->GetMode()) == leModeType)
@@ -2040,29 +1921,19 @@ u32 ProgressionManager::GetEventCountForType(RaceEventData::EModeType leModeType
 // ===================================================================================
 u32 ProgressionManager::GetEventTypeUniqueWinCount(RaceEventData::EModeType leModeType, ProfileEvent::Flags leWinType) const
 {
+    // DWARF BrnProgressionManager.cpp:4283: luIndex / luEventCount / luWinCount and lpProfileEvent / lpEventData
+    // (:4293/:4294); the calls are Profile::GetEvent, ResourcePtr::operator->, ProfileEvent::GetID and
+    // ProgressionData::FindOfflineEvent. ARTIST runs on after a failed assert (no `continue`, no resource guard).
     const u32 luEventCount = mProfile.GetEventCount();
     u32       luWinCount   = 0;
 
     for (u32 luIndex = 0; luIndex < luEventCount; ++luIndex)
     {
         const ProfileEvent* lpProfileEvent = mProfile.GetEvent(luIndex);
-        if (lpProfileEvent == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpProfileEvent", CGS_ASSERT_LOCATION(KAC_COMPLETION_FILE, 4401));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(lpProfileEvent != 0, "lpProfileEvent", CGS_ARTIST_FILE, 4401);   // ARTIST 0x823707E8
 
-        const ProgressionData* lpProgressionData = GetProgressionData();
-        const RaceEventData*   lpEventData =
-            (lpProgressionData != 0) ? lpProgressionData->FindOfflineEvent(lpProfileEvent->GetID()) : 0;
-        if (lpEventData == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpEventData", CGS_ASSERT_LOCATION(KAC_COMPLETION_FILE, 4404));
-            CgsDev::Assert::EndAssert();
-            continue;   // [PC GUARD] -- see GetEventCountForType's note on the same tail
-        }
+        const RaceEventData* lpEventData = mpProgressionData->FindOfflineEvent(lpProfileEvent->GetID());
+        CGS_ASSERT_AT(lpEventData != 0, "lpEventData", CGS_ARTIST_FILE, 4404);          // ARTIST 0x82370850
 
         if (static_cast<RaceEventData::EModeType>(lpEventData->GetMode()) == leModeType &&
             (lpProfileEvent->GetFlags() & leWinType) != 0)
@@ -3538,25 +3409,6 @@ namespace
     // on a miss -- the committed body and the console's both -- so the null test in
     // HACK_SetupRaceWithLandMarks never trips and each of the five races is built from landmark
     // [0] twice. Reproduced exactly rather than "fixed": the console does this too, on this data.
-    const s32   KI_HACK_RACE_COUNT         = 5;
-    const u32   KU_HACK_LANDMARKS_PER_RACE = 2;
-    const CgsID KA_HACK_RACE_IDS[KI_HACK_RACE_COUNT] =
-    {
-        0x6E5D8, 0x6E5D9, 0x6E5DA, 0x6E5DB, 0x6E5DC
-    };
-    const char* const KAPC_HACK_RACE_NAMES[KI_HACK_RACE_COUNT] =
-    {
-        "Hack 01", "Hack 02", "Hack 03", "Hack 04", "Hack 05"
-    };
-    const CgsID KAA_HACK_RACE_LANDMARKS[KI_HACK_RACE_COUNT][KU_HACK_LANDMARKS_PER_RACE] =
-    {
-        { 0x751AD, 0x751B5 },   // sp+0x50 / +0x58
-        { 0x7550F, 0x751AD },   // sp+0x60 / +0x68
-        { 0x75517, 0x7550F },   // sp+0x70 / +0x78
-        { 0x7550E, 0x75517 },   // sp+0x80 / +0x88
-        { 0x751B5, 0x7550E }    // sp+0x90 / +0x98
-    };
-
     // ---- one-shot park reporters (campaign house rule: a park is visible, never silent) ------
     void ParkOnce(bool& lrbAlreadySaid, const char* lpcMessage)
     {
@@ -3905,24 +3757,18 @@ void ProgressionManager::ComputeLandmarkAISectionIndices()
 // The two landmark reads are `lhz r31, 0x28(r11)` (the region index, a halfword) and
 // `lwz r10, 0x24(r11)` + `extsw r4, r10` (the id, widened to the 64-bit CgsID parameter).
 // --------------------------------------------------------------------------------------------
-void ProgressionManager::HACK_SetupRaceWithLandMarks(Race* lpRace, const CgsID* lpaLandmarkIds,
-                                                     u32 luCount) const
+void ProgressionManager::HACK_SetupRaceWithLandMarks(Race& lRace, CgsID* laLandMarkCgsIDs, u32 luCount)
 {
-    const BrnTrigger::TriggerData* const lpTriggerData =
-        mpTriggerData;
-
+    // DWARF BrnProgressionManager.cpp:4224: luIndex (:4226), lpLandmark (:4229); a non-const member, so the trigger
+    // data pointer is re-read every pass (ARTIST 0x82359BA8 `lwz r3, 0(r27)` inside the loop).
     for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
     {
-        const BrnTrigger::Landmark* const lpLandmark =
-            lpTriggerData->FindLandmark(lpaLandmarkIds[luIndex]);
-        if (lpLandmark == 0)
+        const BrnTrigger::Landmark* lpLandmark = mpTriggerData->FindLandmark(laLandMarkCgsIDs[luIndex]);
+        if (lpLandmark != 0)
         {
-            continue;
+            lRace.AddLandmark(BrnGameState::LandmarkIndex(lpLandmark->GetRegionIndex()),
+                              FindLandmarkAISectionIndex(lpLandmark->GetId()));
         }
-
-        const BrnGameState::LandmarkIndex lLandmarkIndex(lpLandmark->GetRegionIndex());
-        const u16 luAISectionIndex = FindLandmarkAISectionIndex(lpLandmark->GetId());
-        lpRace->AddLandmark(lLandmarkIndex, luAISectionIndex);
     }
 }
 
@@ -3935,19 +3781,49 @@ void ProgressionManager::HACK_SetupRaceWithLandMarks(Race* lpRace, const CgsID* 
 // See the KA_HACK_* tables above for the ids, the names and the measured fact that none of the
 // ten landmark ids exists in the shipped trigger data.
 // --------------------------------------------------------------------------------------------
-s32 ProgressionManager::HACK_SetupRaces(Race* lpaRaceScratch)
+u32 ProgressionManager::HACK_SetupRaces(Race* lpRaceArray)
 {
-    for (s32 liRace = 0; liRace < KI_HACK_RACE_COUNT; ++liRace)
-    {
-        Race* const lpRace = &lpaRaceScratch[liRace];
+    // DWARF BrnProgressionManager.cpp:4099: five CgsID[2] landmark arrays (:4102..:4106, ARTIST 0x82366990..0x823669CC
+    // stores them first: the ids are read from the image) and one Race* (:4120); each race is built the same way
+    // (Race::Construct, SetId = a 64-bit `std` at +0x20, SetName = strncpy + the 0x1F terminator, then
+    // HACK_SetupRaceWithLandMarks with `li r6, 2`), unrolled five times. Returns 5.
+    CgsID laEvent01[2] = { 0x751AD, 0x751B5 };   // sp+0x50 / +0x58
+    CgsID laEvent02[2] = { 0x7550F, 0x751AD };   // sp+0x60 / +0x68
+    CgsID laEvent03[2] = { 0x75517, 0x7550F };   // sp+0x70 / +0x78
+    CgsID laEvent04[2] = { 0x7550E, 0x75517 };   // sp+0x80 / +0x88
+    CgsID laEvent05[2] = { 0x751B5, 0x7550E };   // sp+0x90 / +0x98
 
-        lpRace->Construct();
-        lpRace->SetId(KA_HACK_RACE_IDS[liRace]);
-        lpRace->SetName(KAPC_HACK_RACE_NAMES[liRace]);
-        HACK_SetupRaceWithLandMarks(lpRace, KAA_HACK_RACE_LANDMARKS[liRace],
-                                    KU_HACK_LANDMARKS_PER_RACE);
-    }
-    return KI_HACK_RACE_COUNT;
+    Race* lpRace = &lpRaceArray[0];
+    lpRace->Construct();
+    lpRace->SetId(0x6E5D8);
+    lpRace->SetName("Hack 01");
+    HACK_SetupRaceWithLandMarks(*lpRace, laEvent01, 2);
+
+    lpRace = &lpRaceArray[1];
+    lpRace->Construct();
+    lpRace->SetId(0x6E5D9);
+    lpRace->SetName("Hack 02");
+    HACK_SetupRaceWithLandMarks(*lpRace, laEvent02, 2);
+
+    lpRace = &lpRaceArray[2];
+    lpRace->Construct();
+    lpRace->SetId(0x6E5DA);
+    lpRace->SetName("Hack 03");
+    HACK_SetupRaceWithLandMarks(*lpRace, laEvent03, 2);
+
+    lpRace = &lpRaceArray[3];
+    lpRace->Construct();
+    lpRace->SetId(0x6E5DB);
+    lpRace->SetName("Hack 04");
+    HACK_SetupRaceWithLandMarks(*lpRace, laEvent04, 2);
+
+    lpRace = &lpRaceArray[4];
+    lpRace->Construct();
+    lpRace->SetId(0x6E5DC);
+    lpRace->SetName("Hack 05");
+    HACK_SetupRaceWithLandMarks(*lpRace, laEvent05, 2);
+
+    return 5;
 }
 
 // --------------------------------------------------------------------------------------------
@@ -3963,16 +3839,14 @@ s32 ProgressionManager::HACK_SetupRaces(Race* lpaRaceScratch)
 // --------------------------------------------------------------------------------------------
 void ProgressionManager::ProcessLoadedPresetRaces()
 {
-    const s32 KI_PRESET_RACE_SCRATCH_CAPACITY = 17;
-    CGS_STATIC_ASSERT((KI_HACK_RACE_COUNT <= KI_PRESET_RACE_SCRATCH_CAPACITY),
-        "preset race scratch capacity");
-    Race laRaceScratch[KI_PRESET_RACE_SCRATCH_CAPACITY];
+    // DWARF BrnProgressionManager.cpp:2589: `Race[17] laRaces` (:2610) and the loop index luIndex (:2613).
+    Race laRaces[17];
 
-    muNumPresetRaces = static_cast<u32>(HACK_SetupRaces(laRaceScratch));
+    muNumPresetRaces = HACK_SetupRaces(laRaces);
 
-    for (u32 luRace = 0; luRace < muNumPresetRaces; ++luRace)
+    for (u32 luIndex = 0; luIndex < muNumPresetRaces; ++luIndex)
     {
-        maPresetRaces.Append(laRaceScratch[luRace]);
+        maPresetRaces.Append(laRaces[luIndex]);
     }
 }
 
@@ -4353,18 +4227,17 @@ void ProgressionManager::ClearMedalsOnRankUp()
 // --------------------------------------------------------------------------------------------
 void ProgressionManager::UnlockDefaultPlayerCars()
 {
-    for (u32 luFreeCarIndex = 0;
-         luFreeCarIndex < GetProgressionData()->GetPlayerCarIdCount();
-         ++luFreeCarIndex)
+    // DWARF BrnProgressionManager.cpp:4322: one local, luFreeCarIndex (:4324); the calls are GetPlayerCarId and
+    // ResourcePtr::operator-> (ARTIST 0x8237BFB8 / 0x8237C0C0: no null guard on the resource, the bound re-read
+    // every pass).
+    for (u32 luFreeCarIndex = 0; luFreeCarIndex < mpProgressionData->GetPlayerCarIdCount(); ++luFreeCarIndex)
     {
-        const CgsID lCarId = GetProgressionData()->GetPlayerCarId(luFreeCarIndex);
-
-        if (mProfile.FindCar(lCarId) == 0)
+        if (mProfile.FindCar(mpProgressionData->GetPlayerCarId(luFreeCarIndex)) == 0)
         {
-            AddCar(lCarId, CarData::E_UNLOCK_TYPE_UNLOCK);              // `li r5, 0`
+            AddCar(mpProgressionData->GetPlayerCarId(luFreeCarIndex), CarData::E_UNLOCK_TYPE_UNLOCK);   // `li r5, 0`
         }
 
-        mProfile.SetCarUnlockAlreadyShown(GetProgressionData()->GetPlayerCarId(luFreeCarIndex));
+        mProfile.SetCarUnlockAlreadyShown(mpProgressionData->GetPlayerCarId(luFreeCarIndex));
     }
 }
 
@@ -5848,58 +5721,36 @@ bool ProgressionManager::UnlockCarFromTrophy(CgsID lCarId, s32 liTrophyType)
 // 0x8237AFEC/0x8237B000 means an entry whose parent is NOT in the profile is skipped
 // entirely -- no AddCar, no livery choice.
 // ===================================================================================
-void ProgressionManager::UnlockSpecialCars(u8 lu8LiveryType)
+void ProgressionManager::UnlockSpecialCars(BrnResource::VehicleListEntry::ELiveryType leLiveryType)
 {
-    // `lwz r3, 0(r22)` / `lwz r11, 0x3400(r3)` -- the bound is re-read from the list every
-    // iteration (0x8237B0C4), not cached.
-    for (s32 liIndex = 0; liIndex < mpVehicleList->GetVehicleCount(); ++liIndex)
+    // DWARF BrnProgressionManager.cpp:2027: liCurrentVehicle (:2029), lpVehicleListEntry (:2032), lpCarData (:2039);
+    // the calls are VehicleList::GetVehicleData / GetVehicleCount through ResourcePtr::operator->, AddCar,
+    // CarData::SetUnlockSequenceAlreadyShown and Profile::GetPlayerBaseDeformAmount (the second parent scan, ARTIST
+    // 0x8237B058..0x8237B0A8; 0.0f is f31, hoisted before the loop). The bound is re-read every iteration
+    // (0x8237B0C4), the ids are read from the entry at each use (`ld 8(r29)` / `ld 0(r29)`).
+    for (s32 liCurrentVehicle = 0; liCurrentVehicle < mpVehicleList->GetVehicleCount(); ++liCurrentVehicle)
     {
-        const BrnResource::VehicleListEntry* lpVehicleListEntry =
-            mpVehicleList->GetVehicleData(liIndex);
-        if (lpVehicleListEntry == 0)
+        const BrnResource::VehicleListEntry* lpVehicleListEntry = mpVehicleList->GetVehicleData(liCurrentVehicle);
+        CGS_ASSERT_AT(lpVehicleListEntry != NULL, "lpVehicleListEntry != NULL", CGS_ARTIST_FILE, 2117);   // ARTIST 0x8237AFA4
+
+        if (lpVehicleListEntry->GetLiveryType() == leLiveryType)
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpVehicleListEntry != NULL", CGS_ASSERT_LOCATION(KAC_UNLOCKS_FILE, 2117));
-            CgsDev::Assert::EndAssert();
-        }
+            // The parent car must already be owned (0x8237AFE0..0x8237B01C): a variant whose parent is not in
+            // the profile is skipped entirely.
+            if (mProfile.FindCar(lpVehicleListEntry->GetParentId()) != 0)
+            {
+                // `li r5, 4` == CarData::E_UNLOCK_TYPE_GOLD_SILVER, for BOTH livery types.
+                CarData* lpCarData = AddCar(lpVehicleListEntry->GetId(), CarData::E_UNLOCK_TYPE_GOLD_SILVER);
+                CGS_ASSERT_AT(lpCarData != NULL, "lpCarData != NULL", CGS_ARTIST_FILE, 2124);              // ARTIST 0x8237B03C
 
-        if (lpVehicleListEntry->GetLiveryType() != lu8LiveryType)
-        {
-            continue;
-        }
+                // `stb r26, 0xA(r31)` -- special cars skip the unlock cinematic.
+                lpCarData->SetUnlockSequenceAlreadyShown();
 
-        // `ld r8, 8(r29)` -- the PARENT car's id, scanned for in the profile.
-        const CgsID lParentCarId  = lpVehicleListEntry->GetParentId();
-        const CgsID lDerivedCarId = lpVehicleListEntry->GetId();
-
-        if (mProfile.FindCar(lParentCarId) == 0)
-        {
-            continue;   // parent not owned -> this variant is not awarded
-        }
-
-        // `li r5, 4` == CarData::E_UNLOCK_TYPE_GOLD_SILVER, for BOTH livery types --
-        // the console passes the unlock KIND, not the livery type, to AddCar.
-        CarData* lpCarData = AddCar(lDerivedCarId, CarData::E_UNLOCK_TYPE_GOLD_SILVER);
-        if (lpCarData == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpCarData != NULL", CGS_ASSERT_LOCATION(KAC_UNLOCKS_FILE, 2124));
-            CgsDev::Assert::EndAssert();
-        }
-
-        // `stb r26, 0xA(r31)` with r26 == 1 -- special cars skip the unlock cinematic.
-        lpCarData->SetUnlockSequenceAlreadyShown();
-
-        // The console re-runs the parent scan (0x8237B058..0x8237B0A8) rather than reusing
-        // the first result, then makes the new variant the chosen livery for the base car
-        // UNLESS the parent still carries an unlock deformation. `lfs f0, 0xC(r11)` /
-        // `fcmpu f0, f31` with f31 == flt_82001CC0 == 0.0f: a parent that is still sitting
-        // in its own unlock sequence keeps its livery until that finishes.
-        const CarData* lpParentCarData = mProfile.FindCar(lParentCarId);
-        if (lpParentCarData == 0 ||
-            lpParentCarData->GetUnlockDeformationAmount() == KF_NO_UNLOCK_DEFORMATION)
-        {
-            mProfile.SetChosenLiveryIdForBaseCar(lParentCarId, lDerivedCarId);
+                if (mProfile.GetPlayerBaseDeformAmount(lpVehicleListEntry->GetParentId()) == 0.0f)
+                {
+                    mProfile.SetChosenLiveryIdForBaseCar(lpVehicleListEntry->GetParentId(), lpVehicleListEntry->GetId());
+                }
+            }
         }
     }
 }

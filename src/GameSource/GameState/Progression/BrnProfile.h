@@ -517,6 +517,7 @@ public:
     TrophyUnlockData::UnlockType AddDriveThru(CgsID lId, BrnTrigger::GenericRegion::Type leType);           // 0x82374DB8
     bool AreAllDriveThrusCompleted();                                               // 0x82361870 (DWARF: non-const)
     s32  GetDriveThrusFound() const;                                                // 0x82361778 (car parks excluded!)
+    s32  GetDiscoveredEventsCount() const;                                          // DWARF h:1108; inlined (no ARTIST copy)
 
     // Game-mode tallies (indexed by GsmIO::EGameModeType; the X360 [18] arrays below).
     // ⭐ [D1 profile-event-list wave, 2026-08-27] AddGameModeTypeToTotals is DWARF-attested
@@ -526,7 +527,14 @@ public:
     // the range assert whose baked location is BrnProfile.h:2047 (the same "lEGameModeType >
     // GsmIO::E_MODE_NONE" string its three siblings below carry). It is the "how many events of
     // this type exist at all" tally -- the denominator of the HUD's "Races 3/12".
-    void AddGameModeTypeToTotals(BrnGameState::GameStateModuleIO::EGameModeType lEGameModeType);  // inlined @0x82366628
+    // Header-inline: the BrnProfile.cpp dump has no entry for it and the range assert is this header's line 2047
+    // (ARTIST expands it in ProgressionManager::AddEventTypeToEventTotals, 0x82366684..0x823666B4).
+    void AddGameModeTypeToTotals(BrnGameState::GameStateModuleIO::EGameModeType lEGameModeType)
+    {
+        CGS_ASSERT_AT(lEGameModeType > BrnGameState::GameStateModuleIO::E_MODE_NONE,
+                      "lEGameModeType > GsmIO::E_MODE_NONE", CGS_ARTIST_FILE_BRNPROFILE, 2047);
+        ++maGameModeTypeAmount[lEGameModeType];
+    }
     void AddGameModeTypeCompleted(BrnGameState::GameStateModuleIO::EGameModeType lEGameModeType);    // 0x82354B10
     void AddGameModeTypeToDiscovered(BrnGameState::GameStateModuleIO::EGameModeType lEGameModeType); // 0x82354AA0
     s32  GetGameModeTypeAmount(BrnGameState::GameStateModuleIO::EGameModeType lEGameModeType) const;     // 0x82354A38

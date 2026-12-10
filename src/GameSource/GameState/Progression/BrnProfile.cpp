@@ -1088,6 +1088,27 @@ bool Profile::AreAllDriveThrusCompleted()
 }
 
 // ====================================================================================
+// Profile::GetDiscoveredEventsCount  (DWARF BrnProfile.cpp:1006, h:1108)
+// How many profile events carry E_FLAG_DISCOVERED. ARTIST keeps no out-of-line copy: ComputeCompletionPercentage
+// expands the walk twice (0x8238A528..0x8238A548 and 0x8238A568..0x8238A588: record flags `lhz 0x7084`, stride 8,
+// `clrlwi 31`), the record read without GetEvent's range assert. Locals: DWARF liIndex / liDiscoveredCount and
+// lpEvent inside the loop.
+// ====================================================================================
+s32 Profile::GetDiscoveredEventsCount() const
+{
+    s32 liDiscoveredCount = 0;
+    for (s32 liIndex = 0; liIndex < miEventCount; ++liIndex)
+    {
+        const ProfileEvent* lpEvent = &maEvents[liIndex];
+        if (lpEvent->IsFlagSet(ProfileEvent::E_FLAG_DISCOVERED))
+        {
+            ++liDiscoveredCount;
+        }
+    }
+    return liDiscoveredCount;
+}
+
+// ====================================================================================
 // Profile::GetDriveThrusFound  @ 0x82361778
 // Total discovered drive-thrus across the four TROPHY categories -- the X360 sums junk
 // yards + body shops + paint shops + gas stations and deliberately EXCLUDES car parks.
@@ -1100,19 +1121,7 @@ s32 Profile::GetDriveThrusFound() const
                             mGasStationsDriveThruSet.GetLength());
 }
 
-// ====================================================================================
-// Profile::AddGameModeTypeToTotals  -- DWARF BrnProfile.h:751; inlined @0x82366628
-// Bump the "this many events of this type exist" tally for one game-mode type. The console
-// body is the two instructions ProgressionManager::AddEventTypeToEventTotals ends with,
-// `++*(4*(mode+30) + profile)` == ++maGameModeTypeAmount[mode], behind the range assert whose
-// baked location is BrnProfile.h:2047 (identical string to the three siblings below).
-// ====================================================================================
-void Profile::AddGameModeTypeToTotals(GsmIO::EGameModeType lEGameModeType)
-{
-    CGS_ASSERT(lEGameModeType > GsmIO::E_MODE_NONE, "lEGameModeType > GsmIO::E_MODE_NONE");
-
-    ++maGameModeTypeAmount[lEGameModeType];
-}
+// Profile::AddGameModeTypeToTotals (DWARF BrnProfile.h:751, inlined @0x82366628) is header-inline now: BrnProfile.h.
 
 // ====================================================================================
 // Profile::AddGameModeTypeCompleted  @ 0x82354B10
