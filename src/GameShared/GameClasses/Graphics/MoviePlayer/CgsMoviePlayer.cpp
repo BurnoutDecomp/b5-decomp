@@ -200,10 +200,14 @@ namespace CgsGraphics
 
         default:
             CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                      CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lMessage << "Unhandled state " << static_cast<s32>(mePlayerState) << "\n";
-            CgsDev::Assert::FireAssert(lMessage.GetBuffer(), __FILE__, __LINE__);
+            {
+                // DecFIGS CgsMoviePlayer.cpp:244 and ARTIST 0x827FF064-0x827FF0CC.
+                CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer,
+                                            CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
+                lStrStream << "Unhandled state " << static_cast<s32>(mePlayerState) << "\n";
+                CgsDev::Assert::FireAssert(lStrStream.GetBuffer(),
+                    CGS_ASSERT_LOCATION(CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 247));
+            }
             CgsDev::Assert::EndAssert();
             return false;
         }
