@@ -73,7 +73,49 @@ namespace Vehicle
                                        const Vector3 lCatchupLinearVelocity,
                                        const Vector3 lCatchupAngularVelocity,
                                        bool lbSnap);
-        void ClearControls();
+        // DWARF BrnVehicleDriver.h:75, no .cpp entry (_compile BrnPhysicsUnity2 lists it): header-inline, and ARTIST
+        // keeps no standalone copy; the same 28-store run appears inline at ProcessCreateEvents 0x82617404..0x82617490,
+        // ProcessRemoveEvents 0x826163B0..0x82616444 and ProcessNetworkCarDisconnect 0x825C5464..0x825C54D0. It writes
+        // 28 of BrnAIDriverControls' 30 scalars and skips exactly mbToggle (+0x3A) and meDriverType (+0x44), so it is
+        // a semantic clear, not a memset. mfBoostMaxSpeedScale (+0x34) is the one non-zero float (1.0f, flt_82001C98);
+        // the zeros are flt_82001CC0.
+        void ClearControls()
+        {
+            mControls.miVehicleID         = -1;     // +0x00  (`li r10,-1 ; stw r10,0x40(r11)`)
+            mControls.mfGas               = 0.0f;   // +0x04
+            mControls.mfBrake             = 0.0f;   // +0x08
+            mControls.mfHandBrake         = 0.0f;   // +0x0C
+            mControls.mfSteering          = 0.0f;   // +0x10
+            mControls.mfForwardSteering   = 0.0f;   // +0x14
+            mControls.mfAftertouchLevel   = 0.0f;   // +0x20  (stored after +0x14 at 0x825C548C, ahead of +0x18)
+            mControls.mfSpin              = 0.0f;   // +0x18
+            mControls.mfRequestedGas      = 0.0f;   // +0x1C
+            mControls.mfXSensor           = 0.0f;   // +0x24
+            mControls.mfYSensor           = 0.0f;   // +0x28
+            mControls.mfZSensor           = 0.0f;   // +0x2C
+            mControls.mfGSensor           = 0.0f;   // +0x30
+            mControls.mfBoostMaxSpeedScale = 1.0f;  // +0x34  (`stfs f13, 0x74(r11)` -- flt_82001C98)
+
+            // The byte stores run in this order in ProcessNetworkCarDisconnect (0x825C5470..0x825C54B8): the horn
+            // (+0x42) precedes the start-line / steering-wheel flags and the merge id (-1, +0x38) comes last.
+            mControls.mbReset             = false;  // +0x39
+            // +0x3A mbToggle: NOT WRITTEN by the console copies.
+            mControls.mbBoost                    = false;  // +0x3B
+            mControls.mbIsInvulnerableToVehicles = false;  // +0x3C
+            mControls.mbIsInvulnerableToWorld    = false;  // +0x3D
+            mControls.mbForceDrift               = false;  // +0x3E
+            mControls.mbBoostBounce              = false;  // +0x3F
+            mControls.mbHorn                     = false;  // +0x42
+            mControls.mbIsOnStartLine            = false;  // +0x40
+            mControls.mbIsSteeringWheel          = false;  // +0x41
+            mControls.miVehicleIDToMerge  = -1;     // +0x38  (`stb r9, 0x78(r11)`, 0x825C54B8)
+            // +0x44 meDriverType: NOT WRITTEN by the console copies.
+
+            mControls.mfSpeedMatchSpeed      = 0.0f;   // +0x48
+            mControls.mbDoSpeedMatch         = false;  // +0x4C
+            mControls.mbForceComeOutOfDrift  = false;  // +0x4D
+            mControls.mbSlamPlayer           = false;  // +0x4E
+        }
 
         const BrnPlayerDriverControls* GetControls() const { return &mControls; }
         E_DRIVER_TYPE  GetDriverType() const               { return meDriverType; }

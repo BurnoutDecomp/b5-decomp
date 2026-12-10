@@ -50,8 +50,7 @@
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h" // PerfMonCpu::Start/StopMonitor
 #include <cstddef>                                                 // offsetof (the layout gates)
 #define CGS_ARTIST_BRNVEHICLEMANAGER_TRACTIONLINETESTS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
-static const char KAC_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp";
+#define CGS_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 
 namespace BrnPhysics
 {
@@ -107,15 +106,15 @@ namespace
     {
         CGS_ASSERT_AT(lpInputBufferStack != 0,
             "lpInputBufferStack != NULL",
-                KAC_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE, 1949 /* ARTIST 0x825B50C4 */);        // :1949
+                CGS_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE, 1949 /* ARTIST 0x825B50C4 */);        // :1949
 
         CGS_ASSERT_AT(lpTractionContactGen != 0,
             "lpTractionContactGen != NULL",
-                KAC_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE, 1950 /* ARTIST 0x825B50E8 */);    // :1950
+                CGS_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE, 1950 /* ARTIST 0x825B50E8 */);    // :1950
 
         CGS_ASSERT_AT(mpTractionLineStreamProducer == 0,
             "mpTractionLineStreamProducer == NULL",
-                KAC_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE, 1951 /* ARTIST 0x825B5118 */);                             // :1951
+                CGS_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE, 1951 /* ARTIST 0x825B5118 */);                             // :1951
 
 
         mpTractionLineStreamProducer =
@@ -124,7 +123,7 @@ namespace
 
         CGS_ASSERT_AT(mpTractionLineStreamProducer != 0,
             "mpTractionLineStreamProducer != NULL",
-                KAC_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE, 1961 /* ARTIST 0x825B514C */);                             // :1961
+                CGS_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE, 1961 /* ARTIST 0x825B514C */);                             // :1961
 
     }
 
@@ -169,11 +168,11 @@ namespace
     {
         CGS_ASSERT_AT(lpInputBufferStack != 0,
             "lpInputBufferStack != NULL",
-                KAC_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE, 2296 /* ARTIST 0x825B5298 */);        // :2296
+                CGS_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE, 2296 /* ARTIST 0x825B5298 */);        // :2296
 
         CGS_ASSERT_AT(mpTractionLineStreamProducer != 0,
             "mpTractionLineStreamProducer != NULL",
-                KAC_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE, 2297 /* ARTIST 0x825B52C8 */);                             // :2297
+                CGS_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE, 2297 /* ARTIST 0x825B52C8 */);                             // :2297
 
 
         mpTractionLineStreamProducer = 0;
@@ -369,7 +368,7 @@ namespace
         // ARTIST 0x82629D1C resets the counter before the contact-generator check.
         miNumSPUTractionLineTests = 0;
         CGS_ASSERT_AT(mpContactGenerator != 0, "mpContactGenerator != NULL",
-                      KAC_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE, 2346);
+                      CGS_ARTIST_BRNVEHICLEMANAGERTRACTIONLINETESTS_FILE, 2346);
 
         const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* const lpCacheInterface =
             lpInputInterface->GetTriangleCacheInterface();

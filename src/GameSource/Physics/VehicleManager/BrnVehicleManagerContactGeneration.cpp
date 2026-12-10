@@ -27,6 +27,7 @@
 #include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsSphereList.h"       // SphereList (DoRaceCarWorld's sphere pass)
 #include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsSweptSphereList.h"  // SweptSphereList (the swept pass)
 #include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsTriangleList.h"     // TriangleList (CheckAlignment/ValidateTriangles)
+#include "GameSource/World/BrnEntityTypes.h"                                              // BrnWorld::E_ENTITYTYPE_* (the owner ids EntityId::Set takes)
 #include "GameSource/Physics/BrnContactGenerationList.h"                                  // ContactGenList
 #include "GameSource/Physics/DeformationManager/BrnDeformationManager.h"                  // DeformationManager (Add*Pair, FindModelIndexByEntityID, GetDeformableObject)
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h" // DeformableObject (GetVehiclePhysics)
@@ -728,41 +729,35 @@ namespace Vehicle
     // line in the log is the honest witness that the plumbing carried a real command.
     // ==============================================================================================
     void VehicleManager::DoRaceCarWorldContactGeneration(
-        s32 liRaceCarIndex, BrnPhysics::Deformation::DeformationManager* lpDeformationManager,
-        const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpTriangleCacheInterface,
+        s32 liRaceCarIndex, BrnPhysics::Deformation::DeformationManager* lpDefMan,
+        const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpTriCache,
         BrnPhysics::ContactGenList* lpContactGenList,
         CgsSceneManager::CgsCollision::CollisionGenerator* lpContactGenerator,
         CgsMemory::SimpleDataStreamProducer* lpSphereTriangleStream,
         CgsMemory::SimpleDataStreamProducer* lpSweptSphereTriangleStream,
-        u32 luQueueIndex)
+        u32 luResultListTag)
     {
         typedef CgsSceneManager::CgsCollision::TriangleList    TriangleList;
         typedef CgsSceneManager::CgsCollision::SphereList      SphereList;
         typedef CgsSceneManager::CgsCollision::SweptSphereList SweptSphereList;
 
-        // The inlined EntityId build's own bound tripwire (0x825EB168).
-        CGS_ASSERT_AT(static_cast<u32>(liRaceCarIndex) < (1u << 14),
-                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);           // CgsEntityId.h:116
-        const u32 luEntityWord = (static_cast<u32>(liRaceCarIndex) << 10) | 0x01000000u;
+        // DWARF's locals, in source order (BrnVehicleManagerContactGeneration.cpp:934..1000).
+        s32 liNumSpheres;                                                                    // :934
+        CgsSceneManager::EntityId lCarId;                                                    // :935
+        // EntityId::Set's own index tripwire (CgsEntityId.h:116, 0x825EB168).
+        lCarId.Set(BrnWorld::E_ENTITYTYPE_RACECAR, liRaceCarIndex, 0);
 
-        // The car's window into the shared triangle cache (GetCache inlines the
-        // "mpTriangleCacheManager != NULL" tripwire the asm carries at 0x825EB1A4).
-        const CgsGeometric::Triangle4* lpCachedTriangles =
-            lpTriangleCacheInterface->GetCache(liRaceCarIndex);
-        const s32 liNumTriangleBatches =
-            lpTriangleCacheInterface->GetNumCachedTriangleBatches(liRaceCarIndex);
+        // The car's window into the shared triangle cache (the interface's GetCache is DWARF's
+        // GetCachedTriangles; it inlines the "mpTriangleCacheManager != NULL" tripwire the asm carries at 0x825EB1A4).
+        const CgsGeometric::Triangle4* lpCachedTriangles = lpTriCache->GetCache(liRaceCarIndex);   // :940
+        s32 liNumCached4TriangleStructs = lpTriCache->GetNumCachedTriangleBatches(liRaceCarIndex); // :941
         CGS_ASSERT_AT(lpCachedTriangles != 0, "lpCachedTriangles", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 943);              // :943
 
-        const bool lbUseSweptSpheres =
-            lpDeformationManager->IsUsingSweptSpheres(MakeEntityId( luEntityWord ));
-
-
-        if (!lbUseSweptSpheres)
+        if (!lpDefMan->IsUsingSweptSpheres(lCarId))
         {
             // ---- the in-place sphere pass (0x825EB23C..0x825EB2B0) --------------------------
             const CgsGeometric::Sphere* lpSpheres = 0;    // 0x825EB234 stw 0 (the callee may not write it)
-            const s32 liNumSpheres =
-                lpDeformationManager->GetSpheresForCar(MakeEntityId( luEntityWord ), &lpSpheres);
+            liNumSpheres = lpDefMan->GetSpheresForCar(lCarId, &lpSpheres);
             CGS_ASSERT_AT(lpSpheres != 0, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 952);                          // :952
 
             SphereList lSphereList;
@@ -770,52 +765,53 @@ namespace Vehicle
                 const_cast<CgsGeometric::Sphere*>(lpSpheres));
             lSphereList.miNumSpheres = liNumSpheres;
 
-            TriangleList lTriangleList;
-            lTriangleList.mpTriangles    = const_cast<CgsGeometric::Triangle4*>(lpCachedTriangles);
-            lTriangleList.miNumTriangles = liNumTriangleBatches;
-            lTriangleList.CheckAlignment();
-            lTriangleList.ValidateTriangles();
+            TriangleList lTriList;
+            lTriList.SetTriangleBuffer(lpCachedTriangles, liNumCached4TriangleStructs);          // DWARF CgsTriangleList.h:78
+            lTriList.CheckAlignment();
+            lTriList.ValidateTriangles();
 
             lpContactGenerator->AddSphereListWithTriangleListToStream(
-                &lSphereList, &lTriangleList,
+                &lSphereList, &lTriList,
                 KU16_COLLIDE_MAX_RESULTS,                    // li r6, 0xC8
                 KF_SPHERE_TRIANGLE_CONTACT_PADDING,          // lfs f1, flt_82001D9C (2.0f)
-                luQueueIndex,                                // lwz r8, arg_54 (the baked `li 5`)
+                luResultListTag,                             // lwz r8, arg_54 (the baked `li 5`)
                 1,                                           // li r9, 1
                 lpSphereTriangleStream);                     // mr r10, r24
         }
         else
         {
             // ---- the swept (continuous) pass (0x825EB2B8..0x825EB32C) -----------------------
-            const CgsGeometric::SweptSphere* lpSweptSpheres = 0;
-            const s32 liNumSweptSpheres =
-                lpDeformationManager->GetSweptSpheresForCar(MakeEntityId( luEntityWord ),
-                                                            &lpSweptSpheres);
-            CGS_ASSERT_AT(lpSweptSpheres != 0, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 979);                     // :979
+            const CgsGeometric::SweptSphere* lpSpheres = 0;
+            liNumSpheres = lpDefMan->GetSweptSpheresForCar(lCarId, &lpSpheres);
+            CGS_ASSERT_AT(lpSpheres != 0, "lpSpheres", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 979);                     // :979
 
-            SweptSphereList lSweptSphereList;
-            lSweptSphereList.mpaSweptSpheres = reinterpret_cast<u8*>(
-                const_cast<CgsGeometric::SweptSphere*>(lpSweptSpheres));
-            lSweptSphereList.miNumSpheres    = liNumSweptSpheres;
+            SweptSphereList lSphereList;
+            // DWARF CgsSweptSphereList.h:48 types the member `SweptSphere* mpaSweptSpheres` (non-const) while this
+            // function's lpSpheres (:974) is `const SweptSphere*`; the tree's list still keeps a `u8*` base, hence the
+            // two casts (the in-place pass above is the same).
+            lSphereList.mpaSweptSpheres = reinterpret_cast<u8*>(
+                const_cast<CgsGeometric::SweptSphere*>(lpSpheres));
+            lSphereList.miNumSpheres    = liNumSpheres;
 
-            TriangleList lTriangleList;
-            lTriangleList.mpTriangles    = const_cast<CgsGeometric::Triangle4*>(lpCachedTriangles);
-            lTriangleList.miNumTriangles = liNumTriangleBatches;
-            lTriangleList.CheckAlignment();
-            lTriangleList.ValidateTriangles();
+            TriangleList lTriList;
+            lTriList.SetTriangleBuffer(lpCachedTriangles, liNumCached4TriangleStructs);
+            lTriList.CheckAlignment();
+            lTriList.ValidateTriangles();
 
             lpContactGenerator->AddSweptSphereListWithTriangleListToStream(
-                &lSweptSphereList, &lTriangleList,
+                &lSphereList, &lTriList,
                 KU16_COLLIDE_MAX_RESULTS,
                 KF_SWEPT_SPHERE_TRIANGLE_CONTACT_PADDING,    // lfs f1, flt_82001DA0 (0.5f)
-                luQueueIndex,
+                luResultListTag,
                 1,
                 lpSweptSphereTriangleStream);                // mr r10, r23
         }
 
-        // 0x825EB330..0x825EB344: the world marker entry — side A owner 0 (E_ENTITYTYPE_WORLD),
+        // 0x825EB330..0x825EB344: the world marker entry -- side A owner 0 (E_ENTITYTYPE_WORLD),
         // side B this car, flags (0, 1).
-        lpContactGenList->AddEntry(MakeEntityId( 0u ), MakeEntityId( luEntityWord ), 0, 1);
+        CgsSceneManager::EntityId lWorldId;                                                  // :1000
+        lWorldId.Set(BrnWorld::E_ENTITYTYPE_WORLD, 0, 0);
+        lpContactGenList->AddEntry(lWorldId, lCarId, 0, 1);
     }
 
     // ==============================================================================================

@@ -109,47 +109,51 @@ void VehicleManagerOutputInterface::AddRemappedEntityIdEvent(u32 luRemappedActiv
 }
 
 // ==============================================================================================
-// AddRaceCarCrashEvent -- the full ten-argument surface (completed 2026-09-11; the earlier
-// five-argument one modelled away the crasher id, the contact point, the takedown type and the
-// two car-kind flags). What it does:
-//   * two range tripwires on the id's entity index (message-buffer streaming lowered to the
-//     static prefix per the standing rule),
-//   * build one RaceCarCrashEvent and AddEvent it onto mRaceCarCrashEventQueue at +0x3A0,
-//   * the console RETURNS miLength-1 (the event's slot); the modelled surface is void and no
-//     PC call site consumes it -- recorded, not invented.
+// AddRaceCarCrashEvent @0x825E6F60 -- DWARF BrnVehicleOutputInterface.h:115 (`int32_t AddRaceCarCrashEvent(VolumeInstanceId,
+// EntityId, Vector3, Vector3, float32_t, bool, bool, bool, bool, ETakedownType)`), locals lEvent / leActiveRaceCarIndex
+// (h:511 / :512) and lStrStream (:517). It range-checks the victim's entity index with two streamed asserts
+// (h:516 / :517, "Invalid race car index in AddRaceCarCrashEvent, volume inst. ID = " << HEXONCE id << ", race car
+// index = " << index), builds one RaceCarCrashEvent, appends it to mRaceCarCrashEventQueue at +0x3A0 and returns
+// the slot (miLength - 1, `lwz 0x3A8 ; addi -1`). The 64-bit VolumeInstanceId arrives in r4, the float takes r6's slot,
+// the four bools r7..r10 and the takedown type the stack (0x1EC).
 // ==============================================================================================
-void VehicleManagerOutputInterface::AddRaceCarCrashEvent(CgsSceneManager::EntityId lVictimEntityId,
-                                                         CgsSceneManager::EntityId lCrasherEntityId,
-                                                         Vector3 lvCrashNormal,
-                                                         Vector3 lvContactPoint,
-                                                         bool lbIsPrimaryCrash,
-                                                         bool lbRemoveHandlingVolumeFromScene,
-                                                         bool lbCarIsAI,
-                                                         bool lbCarIsNetwork,
-                                                         f32 lfCrashSpeedMPH,
-                                                         BrnGameState::ETakedownType leInstantTakedownType)
+s32 VehicleManagerOutputInterface::AddRaceCarCrashEvent(VolumeInstanceId lRaceCarID,
+                                                        CgsSceneManager::EntityId lCrasherID,
+                                                        Vector3 lCollisionNormal,
+                                                        Vector3 lContactPoint,
+                                                        f32 lfSpeedMPH,
+                                                        bool lbIsPrimaryCrash,
+                                                        bool lbRemoveHandlingVolumeFromScene,
+                                                        bool lbCarIsAI,
+                                                        bool lbCarIsNetwork,
+                                                        BrnGameState::ETakedownType leInstantTakedownType)
 {
-    const u32 luEntityIndex = (static_cast<u32>(lVictimEntityId) >> 10) & 0x3FFFu;
-    CGS_ASSERT_AT(static_cast<s32>(luEntityIndex) >= 0,
-               "Invalid race car index in AddRaceCarCrashEvent", CGS_ARTIST_FILE, 516);   // :0x204
-    CGS_ASSERT_AT(luEntityIndex < 8u,
-               "Invalid race car index in AddRaceCarCrashEvent", CGS_ARTIST_FILE, 517);   // :0x205
+    RaceCarCrashEvent lEvent;                                                                  // :511
+    EActiveRaceCarIndex leActiveRaceCarIndex =
+        static_cast<EActiveRaceCarIndex>(lRaceCarID.GetEntityIDEntityIndex());                // :512
+    CGS_ASSERT_STREAM_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                         "Invalid race car index in AddRaceCarCrashEvent, volume inst. ID = " << CgsDev::E_PRINTMODE_HEXONCE << lRaceCarID.muId << ", race car index = " << leActiveRaceCarIndex,
+                         CGS_ARTIST_FILE, 516);                                                // :516
+    CGS_ASSERT_STREAM_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                         "Invalid race car index in AddRaceCarCrashEvent, volume inst. ID = " << CgsDev::E_PRINTMODE_HEXONCE << lRaceCarID.muId << ", race car index = " << leActiveRaceCarIndex,
+                         CGS_ARTIST_FILE, 517);                                                // :517
 
-    RaceCarCrashEvent lEvent;
-    lEvent.mRaceCarVolumeInstanceID.muId = static_cast<u64>(static_cast<u32>(lVictimEntityId)) << 32;  // the 64-bit id word, entity in the high dword
-    lEvent.mCrasherEntityID              = lCrasherEntityId;
-    lEvent.mCollisionNormal              = lvCrashNormal;
-    lEvent.mContactPoint                 = lvContactPoint;
-    lEvent.meInstantTakedownType         = leInstantTakedownType;
-    lEvent.mfSpeedMPH                    = lfCrashSpeedMPH;
+    lEvent.mRaceCarVolumeInstanceID      = lRaceCarID;
+    lEvent.mCrasherEntityID              = lCrasherID;
+    lEvent.mCollisionNormal              = lCollisionNormal;
+    lEvent.mContactPoint                 = lContactPoint;
+    lEvent.mfSpeedMPH                    = lfSpeedMPH;
     lEvent.mbIsPrimaryCrash              = lbIsPrimaryCrash;
     lEvent.mbRemoveHandlingVolumeFromScene = lbRemoveHandlingVolumeFromScene;
-    lEvent.mbCarIsAI                     = lbCarIsAI;
     lEvent.mbCarIsNetwork                = lbCarIsNetwork;
+    lEvent.mbCarIsAI                     = lbCarIsAI;
+    lEvent.meInstantTakedownType         = leInstantTakedownType;
 
     mRaceCarCrashEventQueue.AddEvent(lEvent);
-}
-}
+
+    // return miLength - 1 (the just-added slot), as AddCrashedTrafficEvent does.
+    return mRaceCarCrashEventQueue.GetLength() - 1;
+}}
 }
 
 #undef CGS_ARTIST_FILE

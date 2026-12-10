@@ -246,16 +246,17 @@ namespace Vehicle
             // RE-SEATED 2026-09-11: the first seat is the VICTIM and the second is the crasher.
             // The old FLAG here guessed the crasher belonged in the leading seat because the
             // modelled surface had no crasher parameter at all; it has one now.
+            // The victim's 64-bit VolumeInstanceId (ARTIST r4), rebuilt from the entity word until the victim id is retyped.
             lpManagerOutputInterface->AddRaceCarCrashEvent(
-                lRemappedVictimId,
+                CgsSceneManager::VolumeInstanceId(static_cast<u64>(static_cast<u32>(lRemappedVictimId)) << 32),
                 lRemappedCrasherId,
                 rw::math::vpu::GetVector3_XAxis(),
                 rw::math::vpu::GetVector3_XAxis(),
+                lrVictimRecord.mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.mV.x,
                 /*lbIsPrimaryCrash=*/true,
                 lbCrashingAfterLatch,
                 /*lbCarIsAI=*/false,
                 /*lbCarIsNetwork=*/true,
-                lrVictimRecord.mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.mV.x,
                 BrnGameState::E_TAKEDOWN_NONE);
 
             RaceCarCrashIoEventRecord lEventRecord;

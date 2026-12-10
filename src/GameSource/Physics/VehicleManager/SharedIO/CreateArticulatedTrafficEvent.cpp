@@ -6,7 +6,7 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-    static const char KAC_ARTIST_EVENT_FILE[] = "..\\..\\..\\GameSource\\Physics/VehicleManager/SharedIO/BrnVehicleEvents.h";
+#define CGS_ARTIST_EVENT_FILE "..\\..\\..\\GameSource\\Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
 
     CreateArticulatedTrafficEvent&
     CreateArticulatedTrafficEvent::operator=(const CreateArticulatedTrafficEvent& lrOther)
@@ -37,7 +37,7 @@ namespace Vehicle
     // the cab CgsID. mCrasherID (out+0x8) is deliberately NOT written -- left as the caller supplied it.
     void CreateArticulatedTrafficEvent::GetCreateCabEvent( CreatePhysicalTrafficEvent* lpCreateCabEvent ) const
     {
-        CGS_ASSERT_AT( lpCreateCabEvent != 0, "lpCreateCabEvent != NULL", KAC_ARTIST_EVENT_FILE, 477 );
+        CGS_ASSERT_AT( lpCreateCabEvent != 0, "lpCreateCabEvent != NULL", CGS_ARTIST_EVENT_FILE, 477 );
 
         lpCreateCabEvent->mVolumeInstanceID  = mVolumeInstanceID_Cab;
         lpCreateCabEvent->mInitialTransform  = mInitialTransform_Cab;
@@ -56,7 +56,7 @@ namespace Vehicle
     // mCrasherID (out+0x8) is again left unwritten.
     void CreateArticulatedTrafficEvent::GetCreateTrailerEvent( CreatePhysicalTrafficEvent* lpCreateTrailerEvent ) const
     {
-        CGS_ASSERT_AT( lpCreateTrailerEvent != 0, "lpCreateTrailerEvent != NULL", KAC_ARTIST_EVENT_FILE, 496 );
+        CGS_ASSERT_AT( lpCreateTrailerEvent != 0, "lpCreateTrailerEvent != NULL", CGS_ARTIST_EVENT_FILE, 496 );
 
         lpCreateTrailerEvent->mVolumeInstanceID  = mVolumeInstanceID_Trailer;
         lpCreateTrailerEvent->mInitialTransform  = mInitialTransform_Trailer;

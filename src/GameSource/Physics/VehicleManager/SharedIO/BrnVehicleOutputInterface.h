@@ -339,16 +339,19 @@ namespace Vehicle
         // type is NONE -- so no car-vs-car crash committed by the physics sink could ever be
         // scored as a takedown. Every argument below now maps one-to-one onto a RaceCarCrashEvent
         // field, so nothing is modelled away any more.
-        void AddRaceCarCrashEvent(CgsSceneManager::EntityId lVictimEntityId,
-                                  CgsSceneManager::EntityId lCrasherEntityId,
-                                  Vector3 lvCrashNormal,
-                                  Vector3 lvContactPoint,
-                                  bool lbIsPrimaryCrash,
-                                  bool lbRemoveHandlingVolumeFromScene,
-                                  bool lbCarIsAI,
-                                  bool lbCarIsNetwork,
-                                  f32 lfCrashSpeedMPH,
-                                  BrnGameState::ETakedownType leInstantTakedownType);
+        // DWARF BrnVehicleOutputInterface.h:115, X360 0x825E6F60: the victim is the 64-bit VolumeInstanceId (r4), the
+        // speed (f32) takes r6's slot, then the four bools, then the takedown type; it returns the new slot
+        // (miLength - 1).
+        s32 AddRaceCarCrashEvent(VolumeInstanceId lRaceCarID,
+                                 CgsSceneManager::EntityId lCrasherID,
+                                 Vector3 lCollisionNormal,
+                                 Vector3 lContactPoint,
+                                 f32 lfSpeedMPH,
+                                 bool lbIsPrimaryCrash,
+                                 bool lbRemoveHandlingVolumeFromScene,
+                                 bool lbCarIsAI,
+                                 bool lbCarIsNetwork,
+                                 BrnGameState::ETakedownType leInstantTakedownType);
 
         // sink+1872: the secondary "remapped entity id" sub-event the type-2-id path fires. Declare-only.
         // IN BOUNDS AND ON THE RIGHT CLASS: 1872 == 0x750 == mTrafficTypeRequestQueue below.

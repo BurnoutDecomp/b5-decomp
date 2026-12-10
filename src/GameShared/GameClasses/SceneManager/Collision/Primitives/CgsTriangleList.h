@@ -44,8 +44,19 @@ namespace CgsCollision
 
     struct TriangleList
     {
-        CgsGeometric::Triangle4* mpTriangles;  // +0x00  base of the contiguous Triangle4 array
+        const CgsGeometric::Triangle4* mpTriangles;  // +0x00  base of the contiguous Triangle4 array
         s32                      miNumTriangles;  // +0x04  number of Triangle4 records
+
+        // DWARF CgsTriangleList.h:78 `void SetTriangleBuffer(const Triangle4*, int32_t)`, header-inline (no .cpp
+        // entry; DWARF's call list of VehicleManager::DoRaceCarWorldContactGeneration names it, and ARTIST holds no
+        // standalone copy). It seats mpaTriangleBatches then miNumTriangleBatches (stores 0x58 / 0x5c at
+        // 0x825EB278..0x825EB27C). The tree keeps its two fields public under its own names (DWARF has them private);
+        // the base pointer is const as in DWARF.
+        void SetTriangleBuffer(const CgsGeometric::Triangle4* lpaTriangleBatches, s32 liNumTriangleBatches)
+        {
+            mpTriangles = lpaTriangleBatches;
+            miNumTriangles = liNumTriangleBatches;
+        }
 
         // CheckAlignment @ 0x825B3858 — assert the triangle base pointer is 16-byte
         // aligned (fires "Triangles not aligned to 16 bytes: <ptr>").

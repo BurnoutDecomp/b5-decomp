@@ -72,8 +72,7 @@
 #include <cmath>     // sqrtf / fabsf
 #include <cstddef>   // std::ptrdiff_t (the memo identity)
 #define CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
-static const char KAC_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp";
+#define CGS_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 
 namespace BrnPhysics
 {
@@ -826,16 +825,16 @@ void VehicleManager::HandleCrashPredictionForRaceCarAndTrafficVehicle(
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
     CGS_ASSERT_AT(lpContactPairAverager != 0,
-        "lpContactPairAverager", KAC_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9523 /* ARTIST 0x82640AF4 */);
+        "lpContactPairAverager", CGS_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9523 /* ARTIST 0x82640AF4 */);
     CGS_ASSERT_AT(lpVehicleOutputInterface != 0,
-        "lpVehicleOutputInterface", KAC_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9524 /* ARTIST 0x82640B18 */);
+        "lpVehicleOutputInterface", CGS_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9524 /* ARTIST 0x82640B18 */);
     CGS_ASSERT_AT(lpManagerOutputInterface != 0,
-        "lpVehicleManagerOutputInterface", KAC_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9525 /* ARTIST 0x82640B3C */);
+        "lpVehicleManagerOutputInterface", CGS_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9525 /* ARTIST 0x82640B3C */);
 
     CGS_ASSERT_AT(lpRequestOutputInterface != 0,
-        "lpRequestOutputInterface", KAC_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9526 /* ARTIST 0x82640B60 */);
+        "lpRequestOutputInterface", CGS_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9526 /* ARTIST 0x82640B60 */);
     CGS_ASSERT_AT(lpDeformationInterface != 0,
-        "lpDeformationInterface", KAC_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9527 /* ARTIST 0x82640B84 */);
+        "lpDeformationInterface", CGS_ARTIST_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT_FILE, 9527 /* ARTIST 0x82640B84 */);
 
     for (u32 luPair = 0; luPair < lpContactPairAverager->muContactPairCount; ++luPair)
     {

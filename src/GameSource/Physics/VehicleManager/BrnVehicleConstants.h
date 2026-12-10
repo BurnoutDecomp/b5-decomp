@@ -53,7 +53,7 @@ namespace Vehicle
     // 9.81000042f. No use site contains the literal, so "a scan of the export set for 9.81 finds
     // nothing in the vehicle chain" was a TRUE statement about the export set and a FALSE
     // conclusion about the game. (Console storage is a splatted VecFloat; the datum is the scalar.)
-    const f32 KF_GRAVITY = 9.81000042f;   // X360 flt_8208F83C -> unk_82FB9160 (splat)
+    // KF_GRAVITY / KVF_GRAVITY now live at their DWARF home, VehiclePhysics/VehiclePhysics.h:48 / :49.
 
     // How long the handbrake has to have been RELEASED before a car may enter a drift.
     // [V] 2026-08-03. Read by VehiclePhysics::CheckForEnteringDrift @0x825FA4E4 against the

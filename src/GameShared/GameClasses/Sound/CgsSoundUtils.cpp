@@ -119,8 +119,7 @@ static const f32 KF_LAST_ELEMENT_IN_ARRAY = 511.0f;
 // lfs 0(r11)` (0x8268975C..0x82689764, 0x826897A4..0x826897AC) -- table - (lnIndex << 2) in
 // 32-bit address arithmetic, i.e. entry -lnIndex. A NaN converts to 0x80000000 (fctiwz, and
 // x64's cvttss2si alike), whose byte offset wraps to 0: the console reads entry 0.
-static const char KAC_SOUND_UTILS_ASSERT_FILE[] =
-    "..\\..\\..\\GameShared\\GameClasses\\Sound/CgsSoundUtils.cpp";
+#define CGS_ARTIST_SOUND_UTILS_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/CgsSoundUtils.cpp"
 
 static f32 ReadSinTable(s32 lnIndex)
 {
@@ -211,7 +210,7 @@ void InterpolateLine::Update(f32 lfDeltaTime)
     if (mbComplete)
         return;
 
-    CGS_ASSERT_AT(mfLength != 0.0f, "mfLength", KAC_SOUND_UTILS_ASSERT_FILE, 525);   // ARTIST 0x826A1E90's message string is "mfLength"
+    CGS_ASSERT_AT(mfLength != 0.0f, "mfLength", CGS_ARTIST_SOUND_UTILS_ASSERT_FILE, 525);   // ARTIST 0x826A1E90's message string is "mfLength"
     mfElapsedTime += lfDeltaTime;
     if (mfElapsedTime > mfLength)
     {
@@ -316,7 +315,7 @@ template <>
 s32 PathLine<2>::AddStage(f32 lfStart, f32 lfFinish, f32 lfLength, Curve::ECurveType leCurve)
 {
     CGS_ASSERT_AT(mnNumStages != 2,
-        "mnNumStages != TNumPoints", KAC_SOUND_UTILS_ASSERT_FILE, 334);  // 0x82690B88
+        "mnNumStages != TNumPoints", CGS_ARTIST_SOUND_UTILS_ASSERT_FILE, 334);  // 0x82690B88
 
     // Length is supplied in milliseconds; store it in seconds and clamp to a floor
     // so Update never divides by (near) zero.
@@ -381,7 +380,7 @@ void PathLine<2>::Update(f32 lfDeltaTime)
     }
 
     const s32 lnStage = mnCurrentStage;
-    CGS_ASSERT_AT(maLength[lnStage] != 0.0f, "maLength[mnCurrentStage]", KAC_SOUND_UTILS_ASSERT_FILE, 404);
+    CGS_ASSERT_AT(maLength[lnStage] != 0.0f, "maLength[mnCurrentStage]", CGS_ARTIST_SOUND_UTILS_ASSERT_FILE, 404);
 
     mfElapsedTime += lfDeltaTime;
 
@@ -435,7 +434,7 @@ s32 PathLine<tuNumStages>::AddStage(f32 lfStart, f32 lfFinish, f32 lfLength,
                                     Curve::ECurveType leCurve)
 {
     CGS_ASSERT_AT(mnNumStages != static_cast<s32>(tuNumStages),
-        "mnNumStages != TNumPoints", KAC_SOUND_UTILS_ASSERT_FILE, 334);  // 0x8268EF40
+        "mnNumStages != TNumPoints", CGS_ARTIST_SOUND_UTILS_ASSERT_FILE, 334);  // 0x8268EF40
 
     maLength[mnNumStages] = lfLength * KF_STAGE_LENGTH_SCALE;
     if (maLength[mnNumStages] <= 0.0f)

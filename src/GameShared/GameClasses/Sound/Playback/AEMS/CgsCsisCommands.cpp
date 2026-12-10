@@ -27,8 +27,7 @@
 #include "GameShared/GameClasses/Sound/Playback/AEMS/CgsAemsFactory.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Aems/CgsAemsFactory.h";
+#define CGS_ARTIST_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Aems/CgsAemsFactory.h"
 
 namespace CgsSound
 {
@@ -50,11 +49,11 @@ CsisSetClassHandleCommand::CsisSetClassHandleCommand(uintptr_t luCommandCount,
 
     CGS_ASSERT_AT(luCommandCount == 5u,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
-            KAC_ARTIST_ASSERT_FILE, 137 /* ARTIST 0x82681A38 */);
+            CGS_ARTIST_ASSERT_FILE, 137 /* ARTIST 0x82681A38 */);
 
     CGS_ASSERT_AT(GetCommandType() == E_CSIS_COMMAND_SET_CLASS_HANDLE,
         "E_CSIS_COMMAND_SET_CLASS_HANDLE == GetCommandType()",
-            KAC_ARTIST_ASSERT_FILE, 138 /* ARTIST 0x82681A60 */);
+            CGS_ARTIST_ASSERT_FILE, 138 /* ARTIST 0x82681A60 */);
 
 }
 
@@ -72,11 +71,11 @@ CsisCreateCommand::CsisCreateCommand(uintptr_t luCommandCount,
 
     CGS_ASSERT_AT(luCommandCount == 4u,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
-            KAC_ARTIST_ASSERT_FILE, 169 /* ARTIST 0x82681AE0 */);
+            CGS_ARTIST_ASSERT_FILE, 169 /* ARTIST 0x82681AE0 */);
 
     CGS_ASSERT_AT(GetCommandType() == E_CSIS_COMMAND_CREATE,
         "E_CSIS_COMMAND_CREATE == GetCommandType()",
-            KAC_ARTIST_ASSERT_FILE, 170 /* ARTIST 0x82681B08 */);
+            CGS_ARTIST_ASSERT_FILE, 170 /* ARTIST 0x82681B08 */);
 
 }
 
@@ -92,11 +91,11 @@ CsisReleaseCommand::CsisReleaseCommand(uintptr_t luCommandCount,
 
     CGS_ASSERT_AT(luCommandCount == 2u,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
-            KAC_ARTIST_ASSERT_FILE, 195 /* ARTIST 0x82681B78 */);
+            CGS_ARTIST_ASSERT_FILE, 195 /* ARTIST 0x82681B78 */);
 
     CGS_ASSERT_AT(GetCommandType() == E_CSIS_COMMAND_RELEASE,
         "E_CSIS_COMMAND_RELEASE == GetCommandType()",
-            KAC_ARTIST_ASSERT_FILE, 196 /* ARTIST 0x82681BA0 */);
+            CGS_ARTIST_ASSERT_FILE, 196 /* ARTIST 0x82681BA0 */);
 
 }
 
@@ -113,11 +112,11 @@ CsisUpdateCommand::CsisUpdateCommand(uintptr_t luCommandCount,
 
     CGS_ASSERT_AT(luCommandCount == 3u,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
-            KAC_ARTIST_ASSERT_FILE, 220 /* ARTIST 0x82681C18 */);
+            CGS_ARTIST_ASSERT_FILE, 220 /* ARTIST 0x82681C18 */);
 
     CGS_ASSERT_AT(GetCommandType() == E_CSIS_COMMAND_UPDATE,
         "E_CSIS_COMMAND_UPDATE == GetCommandType()",
-            KAC_ARTIST_ASSERT_FILE, 221 /* ARTIST 0x82681C40 */);
+            CGS_ARTIST_ASSERT_FILE, 221 /* ARTIST 0x82681C40 */);
 
 }
 

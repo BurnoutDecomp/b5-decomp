@@ -41,8 +41,7 @@
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacContent.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Rwac/CgsGenericRwacFactory.h";
+#define CGS_ARTIST_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Rwac/CgsGenericRwacFactory.h"
 
 namespace CgsSound
 {
@@ -77,11 +76,11 @@ RwacCommandPluginGetAttribute::RwacCommandPluginGetAttribute(
 
     CGS_ASSERT_AT(luCommandCount == 4u,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
-            KAC_ARTIST_ASSERT_FILE, 408 /* ARTIST 0x82681518 */);
+            CGS_ARTIST_ASSERT_FILE, 408 /* ARTIST 0x82681518 */);
 
     CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_PLUGIN_GET_ATTRIBUTE,
         "E_RWAC_COMMAND_PLUGIN_GET_ATTRIBUTE == GetCommandType()",
-            KAC_ARTIST_ASSERT_FILE, 409 /* ARTIST 0x82681540 */);
+            CGS_ARTIST_ASSERT_FILE, 409 /* ARTIST 0x82681540 */);
 
 }
 
@@ -133,11 +132,11 @@ RwacCommandPlayerPlayParameters::RwacCommandPlayerPlayParameters(
 
     CGS_ASSERT_AT(luCommandCount == 3u,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
-            KAC_ARTIST_ASSERT_FILE, 458 /* ARTIST 0x826AD5D4 */);
+            CGS_ARTIST_ASSERT_FILE, 458 /* ARTIST 0x826AD5D4 */);
 
     CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_PLAYER_PLAY_PARAMETERS,
         "E_RWAC_COMMAND_PLAYER_PLAY_PARAMETERS == GetCommandType()",
-            KAC_ARTIST_ASSERT_FILE, 459 /* ARTIST 0x826AD5FC */);
+            CGS_ARTIST_ASSERT_FILE, 459 /* ARTIST 0x826AD5FC */);
 
 }
 
@@ -159,11 +158,11 @@ RwacCommandPlayerIsRequestDoneParameters::RwacCommandPlayerIsRequestDoneParamete
 
     CGS_ASSERT_AT(luCommandCount == 2u,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
-            KAC_ARTIST_ASSERT_FILE, 499 /* ARTIST 0x826815B0 */);
+            CGS_ARTIST_ASSERT_FILE, 499 /* ARTIST 0x826815B0 */);
 
     CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_PLAYER_IS_REQUEST_DONE_PARAMETERS,
         "E_RWAC_COMMAND_PLAYER_IS_REQUEST_DONE_PARAMETERS == GetCommandType()",
-            KAC_ARTIST_ASSERT_FILE, 500 /* ARTIST 0x826815D8 */);
+            CGS_ARTIST_ASSERT_FILE, 500 /* ARTIST 0x826815D8 */);
 
 }
 
@@ -179,11 +178,11 @@ RwacCommandApplyReverbIRFile::RwacCommandApplyReverbIRFile(
 
     CGS_ASSERT_AT(luCommandCount == 2u,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
-            KAC_ARTIST_ASSERT_FILE, 565 /* ARTIST 0x826816E0 */);
+            CGS_ARTIST_ASSERT_FILE, 565 /* ARTIST 0x826816E0 */);
 
     CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_REVERBIR_APPLY_IR_DATA,
         "E_RWAC_COMMAND_REVERBIR_APPLY_IR_DATA == GetCommandType()",
-            KAC_ARTIST_ASSERT_FILE, 566 /* ARTIST 0x82681708 */);
+            CGS_ARTIST_ASSERT_FILE, 566 /* ARTIST 0x82681708 */);
 
 }
 
@@ -207,11 +206,11 @@ RwacCommandGinsuAttachDataParameters::RwacCommandGinsuAttachDataParameters(
 
     CGS_ASSERT_AT(luCommandCount == 2u,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
-            KAC_ARTIST_ASSERT_FILE, 599 /* ARTIST 0x82681778 */);
+            CGS_ARTIST_ASSERT_FILE, 599 /* ARTIST 0x82681778 */);
 
     CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_GINSU_ATTACH_DATA_PARAMETERS,
         "E_RWAC_COMMAND_GINSU_ATTACH_DATA_PARAMETERS == GetCommandType()",
-            KAC_ARTIST_ASSERT_FILE, 600 /* ARTIST 0x826817A0 */);
+            CGS_ARTIST_ASSERT_FILE, 600 /* ARTIST 0x826817A0 */);
 
 }
 
@@ -240,13 +239,13 @@ RwacCommandVoiceCreateInstance::RwacCommandVoiceCreateInstance(
     mppSubmix       = lppSubmix;                         // stw r8,0x14(this)
 
     CGS_ASSERT_AT(mpPlaybackVoice != 0,
-        "mpPlaybackVoice", KAC_ARTIST_ASSERT_FILE, 173 /* ARTIST 0x826811BC */);
+        "mpPlaybackVoice", CGS_ARTIST_ASSERT_FILE, 173 /* ARTIST 0x826811BC */);
     CGS_ASSERT_AT(mppVoice != 0,
-        "mppVoice", KAC_ARTIST_ASSERT_FILE, 174 /* ARTIST 0x826811E4 */);
+        "mppVoice", CGS_ARTIST_ASSERT_FILE, 174 /* ARTIST 0x826811E4 */);
     CGS_ASSERT_AT(mpppPlugin != 0,
-        "mpppPlugin", KAC_ARTIST_ASSERT_FILE, 175 /* ARTIST 0x8268120C */);
+        "mpppPlugin", CGS_ARTIST_ASSERT_FILE, 175 /* ARTIST 0x8268120C */);
     CGS_ASSERT_AT(mpConfig != 0,
-        "mpConfig", KAC_ARTIST_ASSERT_FILE, 176 /* ARTIST 0x82681234 */);
+        "mpConfig", CGS_ARTIST_ASSERT_FILE, 176 /* ARTIST 0x82681234 */);
 }
 
 // ---------------------------------------------------------------------------
@@ -261,11 +260,11 @@ RwacCommandVoiceRelease::RwacCommandVoiceRelease(
 
     CGS_ASSERT_AT(luCommandCount == 2u,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
-            KAC_ARTIST_ASSERT_FILE, 252 /* ARTIST 0x82681360 */);
+            CGS_ARTIST_ASSERT_FILE, 252 /* ARTIST 0x82681360 */);
 
     CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_VOICE_RELEASE,
         "E_RWAC_COMMAND_VOICE_RELEASE == GetCommandType()",
-            KAC_ARTIST_ASSERT_FILE, 253 /* ARTIST 0x82681388 */);
+            CGS_ARTIST_ASSERT_FILE, 253 /* ARTIST 0x82681388 */);
 
 }
 
@@ -281,11 +280,11 @@ RwacCommandSendConnectParameters::RwacCommandSendConnectParameters(
 
     CGS_ASSERT_AT(luCommandCount == 2u,
         "sizeof(*this) / sizeof(uintptr_t) == luCommandCount",
-            KAC_ARTIST_ASSERT_FILE, 532 /* ARTIST 0x82681648 */);
+            CGS_ARTIST_ASSERT_FILE, 532 /* ARTIST 0x82681648 */);
 
     CGS_ASSERT_AT(GetCommandType() == E_RWAC_COMMAND_SEND_CONNECT_PARAMETERS,
         "E_RWAC_COMMAND_SEND_CONNECT_PARAMETERS == GetCommandType()",
-            KAC_ARTIST_ASSERT_FILE, 533 /* ARTIST 0x82681670 */);
+            CGS_ARTIST_ASSERT_FILE, 533 /* ARTIST 0x82681670 */);
 
 }
 

@@ -29,7 +29,7 @@
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
 #include "GameSource/Physics/VehicleManager/BrnPhysicalTrafficManager.h"
-#include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"      // KF_GRAVITY
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"    // KVF_GRAVITY
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                      // CGS_ASSERT
@@ -72,7 +72,7 @@ void VehicleManager::ReadUpdatedBodies(
         if (!lpRaceCar->IsFrozen())
         {
             Vector3 lLinVel = lpRaceCar->GetLinearVelocity();
-            lLinVel.SetY(lLinVel.Y() - KF_GRAVITY * lvfSimTimeStep);
+            lLinVel.SetY(lLinVel.Y() - KVF_GRAVITY * lvfSimTimeStep);
             lpRaceCar->SetLinearVelocity(lLinVel);
             lpRaceCar->IntegrateTransform(lvfSimTimeStep);
         }
@@ -135,7 +135,7 @@ void PhysicalTrafficManager::ReadUpdatedBodies(
             if (!lpTrafficPhysics->IsFrozen())
             {
                 Vector3 lLinVel = lpTrafficPhysics->GetLinearVelocity();
-                lLinVel.SetY(lLinVel.Y() - KF_GRAVITY * lvfSimTimeStep);
+                lLinVel.SetY(lLinVel.Y() - KVF_GRAVITY * lvfSimTimeStep);
                 lpTrafficPhysics->SetLinearVelocity(lLinVel);
                 lpTrafficPhysics->IntegrateTransform(lvfSimTimeStep);
             }

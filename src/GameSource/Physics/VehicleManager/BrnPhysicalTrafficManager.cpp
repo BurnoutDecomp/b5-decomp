@@ -40,8 +40,7 @@
 #define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficVehicle.cpp"
 #define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
 #define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
-static const char KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h";
+#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
 
 namespace BrnPhysics
 {
@@ -72,46 +71,8 @@ bool KB_DO_NOT_FAIL_IF_RIGID_BODY_NOT_FOUND = false;
 // ---------------------------------------------------------------------------------------
 // GetTrafficVehicle (both overloads) is header-inline now (BrnPhysicalTrafficManager.h, DWARF h:260 / :265).
 
-// ---------------------------------------------------------------------------------------
-// GetTrafficDriver   @ 0x825B4900
-// X360: result = *(this+103600) + 224 * liVehicle    (mpaTrafficDrivers[liVehicle])
-// ---------------------------------------------------------------------------------------
-VehicleDriver* PhysicalTrafficManager::GetTrafficDriver(s32 liVehicle)
-{
-    CGS_ASSERT_AT(liVehicle >= 0, "liVehicle >= 0", KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 751 /* ARTIST 0x825B492C */);
-    CGS_ASSERT_AT(liVehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC, "liVehicle < ku8TotalMaxNumPhysicalTraffic",
-                  KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 752 /* ARTIST 0x825B4950 */);
-    return &mpaTrafficDrivers[liVehicle];
-}
-
-// ---------------------------------------------------------------------------------------
-// GetVehiclePhysics   @ 0x825B4A28
-// X360: assert lPhysicsVehicleId.GetOwner() == E_ENTITYTYPE_TRAFFIC_VEHICLE (HIBYTE == 2),
-//       then return GetTrafficVehicle( (id >> 10) & 0x3FFF )->mpVehicleBody  (the +0x1C read).
-// The (id >> 10) & 0x3FFF is EntityId::GetEntityIndex() (14-bit field above the 10-bit tag).
-// ---------------------------------------------------------------------------------------
-SimpleVehiclePhysics* PhysicalTrafficManager::GetVehiclePhysics(CgsSceneManager::EntityId lPhysicsVehicleId)
-{
-    CGS_ASSERT_AT(lPhysicsVehicleId.GetOwner() == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
-                  "lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
-                  KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 893 /* ARTIST 0x825B4A58 */);
-
-    // X360 +0x1C of the PhysicalTrafficVehicle == mpVehicleBody.
-    return GetTrafficVehicle(lPhysicsVehicleId.GetEntityIndex())->mpVehicleBody;
-}
-
-// ---------------------------------------------------------------------------------------
-// IsTrafficVehicleSimple   @ 0x825B4A98
-// X360: leType = GetTrafficVehicle( (id >> 10) & 0x3FFF )->mu8PhysicalType  (the +0x32 byte);
-//       assert leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT; return leType == E_..._SIMPLE.
-// (The X360 return is the `cntlzw(leType-1)>>5` idiom == (leType == 1).)
-// ---------------------------------------------------------------------------------------
-bool PhysicalTrafficManager::IsTrafficVehicleSimple(CgsSceneManager::EntityId lPhysicsVehicleId) const
-{
-    // ARTIST inlines PhysicalTrafficVehicle::IsSimple here (its h:382 assert at 0x825B4AC4).
-    const s32 liIndex = static_cast<s32>((static_cast<u32>(lPhysicsVehicleId) >> 10) & 0x3FFFu);
-    return GetTrafficVehicle(liIndex)->IsSimple();
-}
+// GetTrafficDriver (0x825B4900), GetVehiclePhysics (0x825B4A28) and IsTrafficVehicleSimple (0x825B4A98) are header-inline now
+// (BrnPhysicalTrafficManager.h, DWARF :221 / :893 / const member; ARTIST's asserts name the header).
 
 // ---------------------------------------------------------------------------------------
 // GetPhysicsEntityId   @ 0x825B4980
@@ -150,7 +111,7 @@ CgsSceneManager::EntityId PhysicalTrafficManager::GetGlobalTrafficEntityId(u16 l
 
     // Header-inline in the original: ARTIST asserts on BrnPhysicalTrafficManager.h:796 (0x825C2D48).
     CGS_ASSERT_AT(mUsedTrafficVehicles.IsBitSet(lu16TrafficCarIndex),
-                  "mUsedTrafficVehicles.IsBitSet( lu16TrafficCarIndex )", KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 796);
+                  "mUsedTrafficVehicles.IsBitSet( lu16TrafficCarIndex )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 796);
 
     return maTrafficEntityIDs[lu16TrafficCarIndex];
 }
@@ -167,17 +128,17 @@ void PhysicalTrafficManager::AllocateInternalBuffers(CgsModule::IOBufferStack* l
 {
     // The original body is a header inline: its asserts name BrnPhysicalTrafficManager.h:849..856.
     CGS_ASSERT_AT(lpInputBufferStack != 0, "lpInputBufferStack != NULL",
-        KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 849 /* ARTIST 0x82615988 */);
+        CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 849 /* ARTIST 0x82615988 */);
     CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL",
-        KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 850 /* ARTIST 0x826159AC */);
+        CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 850 /* ARTIST 0x826159AC */);
     CGS_ASSERT_AT(mpArticulatedJointCreateBuffer == 0, "mpArticulatedJointCreateBuffer == NULL",
-        KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 851 /* ARTIST 0x826159DC */);
+        CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 851 /* ARTIST 0x826159DC */);
 
     lpInputBufferStack->CreateIOBuffer<ArticulatedJointCreateBuffer>(
         &mpArticulatedJointCreateBuffer, "ArticulatedJointBuffer");
 
     CGS_ASSERT_AT(mpArticulatedJointCreateBuffer != 0, "mpArticulatedJointCreateBuffer != NULL",
-        KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 856 /* ARTIST 0x82615A18 */);
+        CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 856 /* ARTIST 0x82615A18 */);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -192,10 +153,10 @@ void PhysicalTrafficManager::BridgeArticulatedJointRequestsToSim(
         VehicleOutputRequestInterface* lpOutputRequestInterface)
 {
     CGS_ASSERT_AT(lpOutputRequestInterface != 0,
-        "lpOutputRequestInterface != NULL", KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 880 /* ARTIST 0x82615B3C */);
+        "lpOutputRequestInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 880 /* ARTIST 0x82615B3C */);
 
     CGS_ASSERT_AT(mpArticulatedJointCreateBuffer != 0,
-        "mpArticulatedJointCreateBuffer != NULL", KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 881 /* ARTIST 0x82615B6C */);
+        "mpArticulatedJointCreateBuffer != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 881 /* ARTIST 0x82615B6C */);
 
 
     mArticulatedJointPool.SendCreateRemoveJointEvents(lpOutputRequestInterface,

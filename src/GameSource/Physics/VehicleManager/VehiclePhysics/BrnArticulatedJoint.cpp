@@ -28,7 +28,7 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-    static const char KAC_ARTIST_JOINT_FILE[] = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\vehiclephysics\\BrnArticulatedJoint.h";
+#define CGS_ARTIST_JOINT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\vehiclephysics\\BrnArticulatedJoint.h"
 
     // ---------------------------------------------------------------------------------------
     // _AssertLayout -- never called; the gate that keeps this class on its console seats.
@@ -165,7 +165,7 @@ namespace Vehicle
         const CgsSceneManager::EntityId lSceneCabEntityId(static_cast<u32>(lCabEntityId));
         CGS_ASSERT_AT(lSceneCabEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                       "lCabEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
-                      KAC_ARTIST_JOINT_FILE, 183);
+                      CGS_ARTIST_JOINT_FILE, 183);
         return lCabEntityId;
     }
 }

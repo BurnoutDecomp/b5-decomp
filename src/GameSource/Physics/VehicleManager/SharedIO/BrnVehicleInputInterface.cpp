@@ -17,7 +17,7 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-    static const char KAC_ARTIST_INPUT_FILE[] = "..\\..\\..\\GameSource\\Physics/VehicleManager/SharedIO/BrnVehicleInputInterface.h";
+#define CGS_ARTIST_INPUT_FILE "..\\..\\..\\GameSource\\Physics/VehicleManager/SharedIO/BrnVehicleInputInterface.h"
 
     // ========================================================================
     // @0x822E66A0  VehicleInputInterface::Construct
@@ -285,7 +285,7 @@ namespace Vehicle
         const CgsSceneManager::EntityId lSceneEntityId(static_cast<u32>(lEntityId));
         CGS_ASSERT_AT(lSceneEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                       "lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
-                      KAC_ARTIST_INPUT_FILE, 565);
+                      CGS_ARTIST_INPUT_FILE, 565);
 
         SetTrafficCrashingEvent lEvent;
         lEvent.mEntityId  = lEntityId;
@@ -300,7 +300,7 @@ namespace Vehicle
         const CgsSceneManager::EntityId lSceneEntityId(static_cast<u32>(lEntityId));
         CGS_ASSERT_AT(lSceneEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                       "lEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
-                      KAC_ARTIST_INPUT_FILE, 579);
+                      CGS_ARTIST_INPUT_FILE, 579);
 
         SetTrafficCrashingEvent lEvent;
         lEvent.mEntityId  = lEntityId;
@@ -365,7 +365,7 @@ namespace Vehicle
         const InTriangleCacheInterface* lpTriangleCacheInterface)
     {
         CGS_ASSERT_AT(lpTriangleCacheInterface != 0, "lpTriangleCacheInterface != NULL",
-                      KAC_ARTIST_INPUT_FILE, 627);   // inline in the header on the original: li r5,0x273
+                      CGS_ARTIST_INPUT_FILE, 627);   // inline in the header on the original: li r5,0x273
         mTriangleCacheInterface.Append(lpTriangleCacheInterface);
     }
 

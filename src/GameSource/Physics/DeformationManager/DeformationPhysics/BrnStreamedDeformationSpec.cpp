@@ -46,8 +46,7 @@
 //
 // The asserts are non-gating tripwires: execution continues past a failed assert exactly as the asm
 // does (BeginAssert/FireAssert/EndAssert with no early-out).
-static const char KAC_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE[] =
-    "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h";
+#define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
 
 namespace BrnPhysics
 {
@@ -196,7 +195,7 @@ namespace Deformation
     ETagPointType LocatorPointSpecList::GetLocatorTy(u32 luTag) const
     {
         CGS_ASSERT_AT(luTag < muNumLocators,
-            "luTag < muNumLocators", KAC_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 94 /* ARTIST 0x82704960 */);   // BrnStreamedDeformationSpec.h:94
+            "luTag < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 94 /* ARTIST 0x82704960 */);   // BrnStreamedDeformationSpec.h:94
         return mpaLocatorPoints[luTag].meTagPointType;
     }
 
@@ -206,7 +205,7 @@ namespace Deformation
     const Matrix44Affine* LocatorPointSpecList::GetLocatorXf(u32 luTag) const
     {
         CGS_ASSERT_AT(luTag < muNumLocators,
-            "luTag < muNumLocators", KAC_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 98 /* ARTIST 0x825B3210 */);   // BrnStreamedDeformationSpec.h:98
+            "luTag < muNumLocators", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 98 /* ARTIST 0x825B3210 */);   // BrnStreamedDeformationSpec.h:98
         return &mpaLocatorPoints[luTag].mLocatorMatrix;
     }
 

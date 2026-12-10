@@ -38,8 +38,11 @@ namespace CgsSceneManager
 namespace SceneManagerIO
 {
     // The inline event setters and scene producers shared this ARTIST header.
-    static const char KAC_SCENE_UPDATE_ARTIST_FILE[] =
-        "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerIO_SceneUpdate.h";
+    // The path is a string literal at each assert, as the original's __FILE__ is: a file-scope array makes
+    // the XDK hoist the file address ahead of the message literals, where ARTIST hoists the messages first
+    // (AddVolumeInstance 0x822CB650 reads exact only in the literal form once a TU carries a start-up initialiser,
+    // e.g. VehiclePhysics.h's KVF_GRAVITY).
+#define KAC_SCENE_UPDATE_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerIO_SceneUpdate.h"
 
     // Cache-placement option for a queued add-for-collision request
     // (DWARF CgsSceneManagerIO_SceneUpdate.h:43). Stored as a single byte

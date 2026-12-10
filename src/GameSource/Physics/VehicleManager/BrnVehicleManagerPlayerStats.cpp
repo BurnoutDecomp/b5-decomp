@@ -28,10 +28,8 @@
 // All member access is BY NAME against the §7 layout in BrnVehicleManager.h (offsets there are
 // asm-proven). Every literal/constant below is taken from the X360 asm (a stored immediate / cmp
 // operand) -- no fabricated constants.
-static const char KAC_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp";
-static const char KAC_ARTIST_ASSERT_HEADER[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnVehicleManager.h";
+#define CGS_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
+#define CGS_ARTIST_ASSERT_HEADER "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnVehicleManager.h"
 #define CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnVehicleManager.h"
 namespace BrnPhysics
 {
@@ -148,10 +146,10 @@ namespace Vehicle
     bool VehicleManager::HasRaceCarHadRecentImpact(s32 liActiveRaceCarIndex)
     {
         CGS_ASSERT_AT(liActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-            "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_HEADER, 1840 /* ARTIST 0x825B4EE4 */);
+            "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_ASSERT_HEADER, 1840 /* ARTIST 0x825B4EE4 */);
 
         CGS_ASSERT_AT(liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-            "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_HEADER, 1841 /* ARTIST 0x825B4F08 */);
+            "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_ASSERT_HEADER, 1841 /* ARTIST 0x825B4F08 */);
 
 
         return mafNoImpactTimeSeconds[liActiveRaceCarIndex] > 0.0f;
@@ -423,10 +421,10 @@ namespace Vehicle
             const BrnGameState::GameStateModuleIO::PrepareForModeAction* lpPrepareModeAction)
     {
         CGS_ASSERT_AT(lpPrepareModeAction != NULL,
-            "lpPrepareModeAction != NULL", KAC_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE, 10009 /* ARTIST 0x825B579C */);
+            "lpPrepareModeAction != NULL", CGS_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE, 10009 /* ARTIST 0x825B579C */);
 
         CGS_ASSERT_AT(lpPrepareModeAction->GetGameModeParams() != NULL,
-            "lpPrepareModeAction->GetGameModeParams() != NULL", KAC_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE,
+            "lpPrepareModeAction->GetGameModeParams() != NULL", CGS_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE,
                 10010 /* ARTIST 0x825B57C0 */);
 
 
@@ -459,7 +457,7 @@ namespace Vehicle
             const BrnGameState::GameStateModuleIO::StartPlayingModeAction* lpStartModeAction)
     {
         CGS_ASSERT_AT(lpStartModeAction != NULL,
-            "lpStartModeAction != NULL", KAC_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE, 10038 /* ARTIST 0x825B5864 */);                // :10038
+            "lpStartModeAction != NULL", CGS_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE, 10038 /* ARTIST 0x825B5864 */);                // :10038
 
 
         const BrnGameState::GameStateModuleIO::EGameModeType leGameModeType =
@@ -493,7 +491,7 @@ namespace Vehicle
             const BrnGameState::GameStateModuleIO::DriveThruJunkYardAction* lpJunkYardAction)
     {
         CGS_ASSERT_AT(lpJunkYardAction != NULL,
-            "lpJunkYardAction != NULL", KAC_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE, 10066 /* ARTIST 0x825EB07C */);                  // :10066
+            "lpJunkYardAction != NULL", CGS_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE, 10066 /* ARTIST 0x825EB07C */);                  // :10066
 
 
         if (lpJunkYardAction->mbIsInJunkYard)                                              // lbz 0(r31)

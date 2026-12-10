@@ -665,16 +665,18 @@ namespace Vehicle
                 // handed the pile-on event the PREVIOUS wreck's normal.
                 // The event's scalar float is the crash SPEED IN MPH -- the .x lane of the victim's
                 // packed speed/time vector, not a position.
+                // ARTIST passes the victim's 64-bit VolumeInstanceId (r4, 0x826354A0); this body still holds the
+                // entity word, so the id is rebuilt with the entity in the high dword until the victim parameter is retyped.
                 lpManagerOutputInterface->AddRaceCarCrashEvent(
-                    lValidatedVictimId,
+                    CgsSceneManager::VolumeInstanceId(static_cast<u64>(static_cast<u32>(lValidatedVictimId)) << 32),
                     lRemappedAggressorId,
                     lCollisionNormal,
                     lContactPoint,
+                    lrVictimRecord.mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetX(),
                     /*lbIsPrimaryCrash=*/false,
                     /*lbRemoveHandlingVolumeFromScene=*/false,
                     lbVictimIsAI,
                     /*lbCarIsNetwork=*/false,
-                    lrVictimRecord.mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetX(),
                     // A pile-on carries no classification of its own.
                     BrnGameState::E_TAKEDOWN_NONE);
             }
@@ -780,16 +782,17 @@ namespace Vehicle
             // Fire the FULL crash event.
             if (lpManagerOutputInterface)
             {
+                // The victim's 64-bit VolumeInstanceId (r4, 0x826347C4), rebuilt from the entity word as above.
                 lpManagerOutputInterface->AddRaceCarCrashEvent(
-                    lValidatedVictimId,
+                    CgsSceneManager::VolumeInstanceId(static_cast<u64>(static_cast<u32>(lValidatedVictimId)) << 32),
                     lRemappedAggressorId,
                     lCollisionNormal,
                     lContactPoint,
+                    lrVictimRecord.mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetX(),
                     /*lbIsPrimaryCrash=*/true,
                     lbCrashingAfterLatch,
                     lbVictimIsAI,
                     /*lbCarIsNetwork=*/false,
-                    lrVictimRecord.mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetX(),
                     leTakedownType);
 
                 // Push the 32-byte crash record onto the game-side event queue at the vehicle
@@ -2499,8 +2502,9 @@ namespace
     }
 }
 
-static const char KAC_ARTIST_BRNVEHICLEMANAGER_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp";
+#define CGS_ARTIST_BRNVEHICLEMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
+// ProcessTrafficMaintenanceEvents (0x82649768) is DWARF-homed in BrnPhysicalTrafficManager.cpp: ARTIST loads that file's path at its asserts (:3690..:3703).
+#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
 
 namespace BrnPhysics
 {
@@ -2537,25 +2541,25 @@ namespace Vehicle
         Deformation::DeformationInputInterface* lpDeformationInterface)
     {
         CGS_ASSERT_AT(lpInputBufferStack        != 0,
-            "lpInputBufferStack != NULL", KAC_ARTIST_BRNVEHICLEMANAGER_FILE, 1141 /* ARTIST 0x8264AB7C */);        // :1141
+            "lpInputBufferStack != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1141 /* ARTIST 0x8264AB7C */);        // :1141
 
         CGS_ASSERT_AT(lpOutputBufferStack       != 0,
-            "lpOutputBufferStack != NULL", KAC_ARTIST_BRNVEHICLEMANAGER_FILE, 1142 /* ARTIST 0x8264ABA0 */);       // :1142
+            "lpOutputBufferStack != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1142 /* ARTIST 0x8264ABA0 */);       // :1142
 
         CGS_ASSERT_AT(lpInputInterface          != 0,
-            "lpInputInterface != NULL", KAC_ARTIST_BRNVEHICLEMANAGER_FILE, 1143 /* ARTIST 0x8264ABC4 */);          // :1143
+            "lpInputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1143 /* ARTIST 0x8264ABC4 */);          // :1143
 
         CGS_ASSERT_AT(lpOutputInterface         != 0,
-            "lpOutputInterface != NULL", KAC_ARTIST_BRNVEHICLEMANAGER_FILE, 1144 /* ARTIST 0x8264ABE8 */);         // :1144
+            "lpOutputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1144 /* ARTIST 0x8264ABE8 */);         // :1144
 
         CGS_ASSERT_AT(lpManagerOutputInterface  != 0,
-            "lpManagerOutputInterface != NULL", KAC_ARTIST_BRNVEHICLEMANAGER_FILE, 1145 /* ARTIST 0x8264AC0C */);  // :1145
+            "lpManagerOutputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1145 /* ARTIST 0x8264AC0C */);  // :1145
 
         CGS_ASSERT_AT(lpVehicleOutputInterface  != 0,
-            "lpVehicleOutputInterface != NULL", KAC_ARTIST_BRNVEHICLEMANAGER_FILE, 1146 /* ARTIST 0x8264AC30 */);  // :1146
+            "lpVehicleOutputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1146 /* ARTIST 0x8264AC30 */);  // :1146
 
         CGS_ASSERT_AT(lpDeformationInterface    != 0,
-            "lpDeformationInterface != NULL", KAC_ARTIST_BRNVEHICLEMANAGER_FILE, 1147 /* ARTIST 0x8264AC54 */);    // :1147
+            "lpDeformationInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 1147 /* ARTIST 0x8264AC54 */);    // :1147
 
 
         RecordNetworkRaceCarsAddedForCollision(lpInputInterface);
@@ -3062,26 +3066,26 @@ namespace Vehicle
         VehicleDriver* lpaRaceCarDrivers,
         CgsContainers::BitArray<8u>* lpUsedRaceCars)
     {
-        CGS_ASSERT_AT(lpInputBufferStack       != 0, "lpInputBufferStack != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3690);        // :3690
-        CGS_ASSERT_AT(lpOutputBufferStack      != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3691);       // :3691
-        CGS_ASSERT_AT(lpInputInterface         != 0, "lpInputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3692);          // :3692
-        CGS_ASSERT_AT(lpOutputInterface        != 0, "lpOutputRequestInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3693);  // :3693
-        CGS_ASSERT_AT(lpManagerOutputInterface != 0, "lpManagerOutputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3694);  // :3694
-        CGS_ASSERT_AT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3695);  // :3695
-        CGS_ASSERT_AT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3696);    // :3696
-        CGS_ASSERT_AT(lpaRaceCarVehicles       != 0, "lpaRaceCarVehicles != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3697);        // :3697
-        CGS_ASSERT_AT(lpaRaceCarDrivers        != 0, "lpaRaceCarDrivers != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3698);         // :3698
-        CGS_ASSERT_AT(lpUsedRaceCars           != 0, "lpUsedRaceCars != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3699);            // :3699
+        CGS_ASSERT_AT(lpInputBufferStack       != 0, "lpInputBufferStack != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3690);        // :3690
+        CGS_ASSERT_AT(lpOutputBufferStack      != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3691);       // :3691
+        CGS_ASSERT_AT(lpInputInterface         != 0, "lpInputInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3692);          // :3692
+        CGS_ASSERT_AT(lpOutputInterface        != 0, "lpOutputRequestInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3693);  // :3693
+        CGS_ASSERT_AT(lpManagerOutputInterface != 0, "lpManagerOutputInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3694);  // :3694
+        CGS_ASSERT_AT(lpVehicleOutputInterface != 0, "lpVehicleOutputInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3695);  // :3695
+        CGS_ASSERT_AT(lpDeformationInterface   != 0, "lpDeformationInterface != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3696);    // :3696
+        CGS_ASSERT_AT(lpaRaceCarVehicles       != 0, "lpaRaceCarVehicles != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3697);        // :3697
+        CGS_ASSERT_AT(lpaRaceCarDrivers        != 0, "lpaRaceCarDrivers != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3698);         // :3698
+        CGS_ASSERT_AT(lpUsedRaceCars           != 0, "lpUsedRaceCars != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3699);            // :3699
 
         CGS_ASSERT_AT(mAddedTrafficVehicles.GetFirstNonZeroBit()
                        == TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX,
-                   "mAddedTrafficVehicles.GetFirstNonZeroBit() == -1", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3701);                 // :3701
+                   "mAddedTrafficVehicles.GetFirstNonZeroBit() == -1", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3701);                 // :3701
         CGS_ASSERT_AT(mRemovedTrafficVehicles.GetFirstNonZeroBit()
                        == TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX,
-                   "mRemovedTrafficVehicles.GetFirstNonZeroBit() == -1", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3702);               // :3702
+                   "mRemovedTrafficVehicles.GetFirstNonZeroBit() == -1", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3702);               // :3702
         CGS_ASSERT_AT(mMadeSimpleTrafficVehicles.GetFirstNonZeroBit()
                        == TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX,
-                   "mMadeSimpleTrafficVehicles.GetFirstNonZeroBit() == -1", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 3703);            // :3703
+                   "mMadeSimpleTrafficVehicles.GetFirstNonZeroBit() == -1", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 3703);            // :3703
 
         AllocateInternalBuffers(lpInputBufferStack, lpOutputBufferStack);
 
@@ -3568,7 +3572,7 @@ namespace Vehicle
     {
         CGS_ASSERT_AT(lpSceneInputBuffer_Update != NULL,
             "lpSceneInputBuffer_Update != NULL",
-                KAC_ARTIST_BRNVEHICLEMANAGER_FILE, 891 /* ARTIST 0x82615BC4 */);  // :891
+                CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 891 /* ARTIST 0x82615BC4 */);  // :891
 
 
         CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneUpdate =
@@ -3685,11 +3689,11 @@ namespace Vehicle
     {
         CGS_ASSERT_AT(lpPhysicsAllocator != NULL,
             "lpPhysicsAllocator != NULL",
-                KAC_ARTIST_BRNVEHICLEMANAGER_FILE, 815 /* ARTIST 0x8263C6B8 */);                 // :815
+                CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 815 /* ARTIST 0x8263C6B8 */);                 // :815
 
         CGS_ASSERT_AT(lpSceneInputBuffer != NULL,
             "lpSceneInputBuffer_Update != NULL",
-                KAC_ARTIST_BRNVEHICLEMANAGER_FILE, 816 /* ARTIST 0x8263C6DC */);          // :816
+                CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 816 /* ARTIST 0x8263C6DC */);          // :816
 
 
         switch (mePrepareStage)
@@ -3697,7 +3701,7 @@ namespace Vehicle
         default:
             CGS_FAIL_AT(
                 "Invalid prepare stage\n",
-                    KAC_ARTIST_BRNVEHICLEMANAGER_FILE, 867 /* ARTIST 0x8263C7A0 */);                                     // :867
+                    CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 867 /* ARTIST 0x8263C7A0 */);                                     // :867
 
             return false;
 
@@ -4936,9 +4940,9 @@ namespace Vehicle
     bool VehicleManager::IsRaceCarCrashing(s32 liRaceCarIndex)
     {
         CGS_ASSERT_AT(liRaceCarIndex >= 0,
-            "liRaceCarIndex >= 0", KAC_ARTIST_BRNVEHICLEMANAGER_FILE, 8272 /* ARTIST 0x825B56BC */);                    // :8272
+            "liRaceCarIndex >= 0", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 8272 /* ARTIST 0x825B56BC */);                    // :8272
         CGS_ASSERT_AT(liRaceCarIndex < 8,
-            "liRaceCarIndex < ku8MaxNumRaceCars", KAC_ARTIST_BRNVEHICLEMANAGER_FILE, 8273 /* ARTIST 0x825B56E0 */);      // :8273
+            "liRaceCarIndex < ku8MaxNumRaceCars", CGS_ARTIST_BRNVEHICLEMANAGER_FILE, 8273 /* ARTIST 0x825B56E0 */);      // :8273
 
         return maRaceCarVehicles[liRaceCarIndex].IsCrashing();                     // lbz 0xE50(rec)
     }

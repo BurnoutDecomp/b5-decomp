@@ -127,6 +127,14 @@ namespace Deformation { struct StreamedDeformationSpec; }
 
 namespace Vehicle
 {
+    // DWARF VehiclePhysics.h:48 / :49 (namespace BrnPhysics::Vehicle): the gravity scalar and its VecFloat. The
+    // vector is a dynamically initialised file-scope const: ARTIST's start-up initialiser 0x82C5B128 loads the
+    // .rdata scalar flt_8208F83C (9.81000042f = 0x411CF5C3), splats it (stfs / vspltw) and stores it at
+    // unk_82FB9160, which ReadUpdatedBodies (0x82619A10, 0x825EF608) and UpdateSuspensionSprings multiply as a
+    // 16-byte global. KF_GRAVITY keeps the f32 users (the wheel-load and spring-stiffness products).
+    const f32      KF_GRAVITY = 9.81000042f;          // VehiclePhysics.h:48
+    const VecFloat KVF_GRAVITY(KF_GRAVITY);           // VehiclePhysics.h:49
+
     // X360 debug-menu variables from VehicleManagerDebugComponent::OnActivate. Values read by
     // simulation code stay in one shared typed storage location; the three menu-only values have
     // no other original export references and remain storage without an invented consumer.

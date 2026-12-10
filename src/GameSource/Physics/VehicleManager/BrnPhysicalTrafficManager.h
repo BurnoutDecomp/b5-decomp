@@ -615,7 +615,15 @@ public:
                       CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 730);
         return &mpaTrafficVehicles[liVehicle];
     }
-    // DWARF BrnPhysicalTrafficManager.h:275, defined in the class (ARTIST inlines it through the const
+    // DWARF BrnPhysicalTrafficManager.h:221 (_compile entry, no .cpp definition): header-inline. ARTIST's asserts
+    // name this header (0x8208C828) at lines 751 / 752 (0x825B492C / 0x825B4950); the out-of-line copy is 0x825B4900.
+    VehicleDriver* GetTrafficDriver(s32 liVehicle)
+    {
+        CGS_ASSERT_AT(liVehicle >= 0, "liVehicle >= 0", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 751);
+        CGS_ASSERT_AT(liVehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC, "liVehicle < ku8TotalMaxNumPhysicalTraffic",
+                      CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 752);
+        return &mpaTrafficDrivers[liVehicle];
+    }    // DWARF BrnPhysicalTrafficManager.h:275, defined in the class (ARTIST inlines it through the const
     // GetTrafficVehicle 0x825B4800, e.g. SetTrafficVehicleNotCrashing 0x825CAB68..0x825CAB70).
     bool IsTrafficVehicleCrashed(u16 lu16TrafficIndex) const
     {
@@ -797,9 +805,6 @@ public:
                                      VehicleOutputRequestInterface* lpOutputRequestInterface,
                                      BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface);
 
-    // X360 0x825B4900: &mpaTrafficDrivers[idx] (stride 224).
-    VehicleDriver* GetTrafficDriver(s32 liVehicle);
-
     // DWARF BrnPhysicalTrafficManager.h:634, header-inline (range assert at h:904); ARTIST keeps no copy
     // (GetFreeTrafficVehicleWithPhysics 0x82637608 inlines it: `mulli 0x1430`). Body after the class.
     TrafficPhysics* GetFullTrafficPhysics(s32 liIndex);
@@ -811,12 +816,23 @@ public:
     // bodied in this manager's own TU.
     void ProcessAddAirRamEvent(const CreateAirRamEvent* lpEvent);
 
-    // X360 0x825B4A28: mpaTrafficVehicles[ lPhysicsVehicleId.GetEntityIndex() ].mpVehicleBody
-    SimpleVehiclePhysics* GetVehiclePhysics(CgsSceneManager::EntityId lPhysicsVehicleId);
-
-    // X360 0x825B4A98: true iff mpaTrafficVehicles[idx].mu8PhysicalType == E_..._SIMPLE
-    bool IsTrafficVehicleSimple(CgsSceneManager::EntityId lPhysicsVehicleId) const;
-
+    // DWARF BrnPhysicalTrafficManager.h:893 (GetVehiclePhysics, local lu16TrafficIndex :895) and the const
+    // IsTrafficVehicleSimple (_compile param lTrafficPhysicsId), no .cpp entries: header-inline. ARTIST's assert
+    // names this header (0x8208C828, line 893 at 0x825B4A50) and keeps out-of-line copies at 0x825B4A28 / 0x825B4A98
+    // that call GetTrafficVehicle 0x825B4880 / 0x825B4800; IsTrafficVehicleSimple's own assert is
+    // PhysicalTrafficVehicle::IsSimple's (BrnPhysicalTrafficVehicle.h:382, 0x825B4ABC).
+    SimpleVehiclePhysics* GetVehiclePhysics(CgsSceneManager::EntityId lPhysicsVehicleId)
+    {
+        CGS_ASSERT_AT(lPhysicsVehicleId.GetOwner() == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
+                      "lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
+                      CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 893);
+        const u16 lu16TrafficIndex = lPhysicsVehicleId.GetEntityIndex();
+        return GetTrafficVehicle(lu16TrafficIndex)->mpVehicleBody;
+    }
+    bool IsTrafficVehicleSimple(CgsSceneManager::EntityId lTrafficPhysicsId) const
+    {
+        return GetTrafficVehicle(lTrafficPhysicsId.GetEntityIndex())->IsSimple();
+    }
     // X360 0x825B4980: pack a physics-traffic EntityId from a traffic index.
     CgsSceneManager::EntityId GetPhysicsEntityId(s32 liTrafficIndex) const;
 
