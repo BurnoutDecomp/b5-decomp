@@ -450,15 +450,14 @@ namespace Native
     {
         CGS_ASSERT_AT(liSkidMarkTypeID < KI_MAX_NUM_TRAIL_TYPES, "liSkidMarkTypeID < KI_MAX_NUM_TRAIL_TYPES", CGS_ARTIST_UNITY_BRNTRAILSYSTEM_CPP_FILE, 308);
 
-        TrailParams& lrParams = mgaDefaultParams[liSkidMarkTypeID];
-        lrParams.mStartColour.red   = lSkidMarkStartColour.GetX().GetFloat();
-        lrParams.mStartColour.green = lSkidMarkStartColour.GetY().GetFloat();
-        lrParams.mStartColour.blue  = lSkidMarkStartColour.GetZ().GetFloat();
-        lrParams.mStartColour.alpha = lSkidMarkStartColour.GetW().GetFloat();
-        lrParams.mEndColour.red     = lSkidMarkEndColour.GetX().GetFloat();
-        lrParams.mEndColour.green   = lSkidMarkEndColour.GetY().GetFloat();
-        lrParams.mEndColour.blue    = lSkidMarkEndColour.GetZ().GetFloat();
-        lrParams.mEndColour.alpha   = lSkidMarkEndColour.GetW().GetFloat();
+        mgaDefaultParams[liSkidMarkTypeID].mStartColour.red   = lSkidMarkStartColour.GetX();
+        mgaDefaultParams[liSkidMarkTypeID].mStartColour.green = lSkidMarkStartColour.GetY();
+        mgaDefaultParams[liSkidMarkTypeID].mStartColour.blue  = lSkidMarkStartColour.GetZ();
+        mgaDefaultParams[liSkidMarkTypeID].mStartColour.alpha = lSkidMarkStartColour.GetW();
+        mgaDefaultParams[liSkidMarkTypeID].mEndColour.red     = lSkidMarkEndColour.GetX();
+        mgaDefaultParams[liSkidMarkTypeID].mEndColour.green   = lSkidMarkEndColour.GetY();
+        mgaDefaultParams[liSkidMarkTypeID].mEndColour.blue    = lSkidMarkEndColour.GetZ();
+        mgaDefaultParams[liSkidMarkTypeID].mEndColour.alpha   = lSkidMarkEndColour.GetW();
     }
 
     // =========================================================================================
