@@ -24,7 +24,7 @@ s32 ProtoFilterRequest(ProtoFilterRefT* pFilter, const char* pText, s32* pReques
 
 // Cancel one slot, or all slots with -1. Result polls a slot: -1 pending, -3
 // invalid/inactive, 0 clear, or 1 flagged.
-s32 ProtoFilterRequestCancel(ProtoFilterRefT* pFilter, s32 iRequest);
+void ProtoFilterRequestCancel(ProtoFilterRefT* pFilter, s32 iRequest);
 s32 ProtoFilterResult(ProtoFilterRefT* pFilter, u32 uRequest);
 
 // Apply the Lobby text policy to pText: action 1 masks non-space characters;

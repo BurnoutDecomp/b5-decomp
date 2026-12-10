@@ -118,6 +118,9 @@ namespace BrnNetwork
     public:
         // Header-inline (DWARF BrnServerInterface.h:102 defines it in the header): ARTIST's scalar deleting
         // destructor 0x827E4090 restores every base component's vtable in place.
+        // UNRESOLVED BUILD-STRUCTURE DIFFERENCE (net r55, measured at 51.7: 104 B ours vs 128 B ARTIST): same
+        // family as BrnServerInterfaceBase's destructor, whose inline body ARTIST expands here (BrnMain unity,
+        // not modelled; see BrnServerInterfaceBase.h).
         virtual ~BrnServerInterface() {}
 
         // Typed views of the facade's component table (slot = CgsNetwork::EComponents).

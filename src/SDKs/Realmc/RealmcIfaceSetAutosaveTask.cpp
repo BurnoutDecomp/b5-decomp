@@ -35,7 +35,7 @@ void SetAutosaveTask::Execute()
     s32 liCheckResult = 0;
     s32 liEnabled = miEnabled;
 
-    mpMemcardState->SetAutosaveState(liEnabled == 1);
+    mpMemcardState->SetAutosaveState(miEnabled == 1);
 
     if (miEnabled == 1)
     {

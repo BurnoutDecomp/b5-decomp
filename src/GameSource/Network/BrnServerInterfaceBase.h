@@ -96,6 +96,11 @@ public:
 
     // Header-inline (DWARF BrnServerInterfaceBase.h:77, defined in the header's dump): ARTIST's scalar deleting
     // destructor 0x827E1710 restores every component's vtable pointer in place.
+    // UNRESOLVED BUILD-STRUCTURE DIFFERENCE (net r55, measured at 43.1: 80 B ours vs 124 B ARTIST): ours keeps
+    // the call to ~BrnServerInterfaceBase's inline body where ARTIST stores the eleven component vptrs in place
+    // (0x827E173C..0x827E1768). DWARF _compile/BrnMain.cpp lists the component destructors, so ARTIST compiled
+    // them in a BrnMain unity our unity list does not model (UNITY_MAP.md); no member list of that unit is
+    // evidenced yet, so none is created. Nothing here is imitated.
     virtual ~BrnServerInterfaceBase() {}
 
     virtual void Construct();

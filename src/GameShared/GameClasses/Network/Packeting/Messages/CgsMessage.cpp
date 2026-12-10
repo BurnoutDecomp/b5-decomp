@@ -152,34 +152,37 @@ namespace CgsNetwork
     }
 
     // ---- SetMatrixFromEulerAngles ---------------------------------------------------
-    // Rotation rows from the negated roll / pitch / yaw (cos and sin in double, rounded to
-    // single). Only the x, y and z lanes of the three rotation rows are written; the
-    // translation row and the w lanes keep their values. The console fuses the four
-    // multiply-adds into fmadds/fmsubs (ARTIST 0x82870C64..0x82870C98).
+    // Rotation rows from the negated roll / pitch / yaw. DWARF CgsMessage.cpp:840..:845 lists the six locals
+    // (cos / sin of roll, pitch and yaw) and the calls rw::math::fpu::Cos / Sin and Matrix44Affine::Right / Up / At
+    // with Vector3::SetX / SetY / SetZ: every component goes through its own setter (ARTIST 0x82870C3C..0x82870D54
+    // is the setters' lvx128 / stfs / stvx128 round trip). The translation row and the w lanes keep their values.
     void Message::SetMatrixFromEulerAngles(rw::math::vpu::Matrix44Affine* lpMatrix,
                                            f32 lfRoll, f32 lfPitch, f32 lfYaw)
     {
-        const f32 lfCosRoll  = static_cast<f32>(cos(static_cast<double>(-lfRoll)));
-        const f32 lfSinRoll  = static_cast<f32>(sin(static_cast<double>(-lfRoll)));
-        const f32 lfCosPitch = static_cast<f32>(cos(static_cast<double>(-lfPitch)));
-        const f32 lfSinPitch = static_cast<f32>(sin(static_cast<double>(-lfPitch)));
-        const f32 lfCosYaw   = static_cast<f32>(cos(static_cast<double>(-lfYaw)));
-        const f32 lfSinYaw   = static_cast<f32>(sin(static_cast<double>(-lfYaw)));
+        // ARTIST negates all three angles on entry (fneg f31 / f29 / f28 at 0x82870BD0..0x82870BDC) and every cos / sin
+        // call reads the negated value: the parameters are negated in place (DWARF lists no local for them).
+        lfRoll = -lfRoll;
+        lfPitch = -lfPitch;
+        lfYaw = -lfYaw;
 
-        const f32 lfCosYawSinPitch = lfCosYaw * lfSinPitch;
-        const f32 lfSinYawSinPitch = lfSinYaw * lfSinPitch;
+        f32 lfCR = rw::math::fpu::Cos(lfRoll);
+        f32 lfSR = rw::math::fpu::Sin(lfRoll);
+        f32 lfCP = rw::math::fpu::Cos(lfPitch);
+        f32 lfSP = rw::math::fpu::Sin(lfPitch);
+        f32 lfCY = rw::math::fpu::Cos(lfYaw);
+        f32 lfSY = rw::math::fpu::Sin(lfYaw);
 
-        lpMatrix->xAxis.mV.x = lfSinYawSinPitch * lfSinRoll + lfCosYaw * lfCosRoll;
-        lpMatrix->xAxis.mV.y = lfCosPitch * lfSinRoll;
-        lpMatrix->xAxis.mV.z = lfCosYawSinPitch * lfSinRoll - lfSinYaw * lfCosRoll;
+        lpMatrix->Right().SetX(lfSY * lfSP * lfSR + lfCY * lfCR);
+        lpMatrix->Right().SetY(lfCP * lfSR);
+        lpMatrix->Right().SetZ(lfCY * lfSP * lfSR - lfSY * lfCR);
 
-        lpMatrix->yAxis.mV.x = lfSinYawSinPitch * lfCosRoll - lfCosYaw * lfSinRoll;
-        lpMatrix->yAxis.mV.y = lfCosPitch * lfCosRoll;
-        lpMatrix->yAxis.mV.z = lfCosYawSinPitch * lfCosRoll + lfSinYaw * lfSinRoll;
+        lpMatrix->Up().SetX(lfSY * lfSP * lfCR - lfCY * lfSR);
+        lpMatrix->Up().SetY(lfCP * lfCR);
+        lpMatrix->Up().SetZ(lfCY * lfSP * lfCR + lfSY * lfSR);
 
-        lpMatrix->zAxis.mV.x = lfSinYaw * lfCosPitch;
-        lpMatrix->zAxis.mV.y = -lfSinPitch;
-        lpMatrix->zAxis.mV.z = lfCosYaw * lfCosPitch;
+        lpMatrix->At().SetX(lfSY * lfCP);
+        lpMatrix->At().SetY(-lfSP);
+        lpMatrix->At().SetZ(lfCY * lfCP);
     }
 
     // ---- quantised-integer field primitives --------------------------------------

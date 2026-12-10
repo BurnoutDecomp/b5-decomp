@@ -124,9 +124,10 @@ extern "C" s32 ProtoFilterRequest(ProtoFilterRefT* pFilter, const char* pText,
     return -2;
 }
 
-extern "C" s32 ProtoFilterRequestCancel(ProtoFilterRefT* pFilter, s32 iRequest)
+// ARTIST 0x82B40678 leaves no result (r3 is the NetPrintfCode / XCancelOverlapped scratch on every exit; the caller
+// ProtoFilterDestroy / lobbyapixenon ignore it): the function is void.
+extern "C" void ProtoFilterRequestCancel(ProtoFilterRefT* pFilter, s32 iRequest)
 {
-    s32 iResult = (s32)pFilter;
     if (iRequest == -1)
     {
         for (s32 iIndex = 0; iIndex < KI_PROTOFILTER_REQUEST_COUNT; ++iIndex)
@@ -134,11 +135,9 @@ extern "C" s32 ProtoFilterRequestCancel(ProtoFilterRefT* pFilter, s32 iRequest)
             ProtoFilterSlotT* pSlot = &pFilter->aRequests[iIndex];
             if (pSlot->bPending != 0)
             {
-                iResult = (s32)XCancelOverlapped(&pSlot->Overlapped);
-                if (iResult != 0)
+                if (XCancelOverlapped(&pSlot->Overlapped) != 0)
                 {
-                    iResult = NetPrintfCode(
-                        "protofilter: error cancelling overlapped operatation\n");
+                    NetPrintfCode("protofilter: error cancelling overlapped operatation\n");
                 }
                 pSlot->bPending = 0;
             }
@@ -149,16 +148,13 @@ extern "C" s32 ProtoFilterRequestCancel(ProtoFilterRefT* pFilter, s32 iRequest)
         ProtoFilterSlotT* pSlot = &pFilter->aRequests[iRequest];
         if (pSlot->bPending != 0)
         {
-            iResult = (s32)XCancelOverlapped(&pSlot->Overlapped);
-            if (iResult != 0)
+            if (XCancelOverlapped(&pSlot->Overlapped) != 0)
             {
-                iResult = NetPrintfCode(
-                    "protofilter: error cancelling overlapped operatation\n");
+                NetPrintfCode("protofilter: error cancelling overlapped operatation\n");
             }
             pSlot->bPending = 0;
         }
     }
-    return iResult;
 }
 
 extern "C" s32 ProtoFilterResult(ProtoFilterRefT* pFilter, u32 uRequest)
@@ -173,13 +169,12 @@ extern "C" s32 ProtoFilterResult(ProtoFilterRefT* pFilter, u32 uRequest)
     {
         return -3;
     }
-    if (XGetOverlappedExtendedError(&pSlot->Overlapped) == ERROR_IO_INCOMPLETE)
+    if (XGetOverlappedExtendedError(&pSlot->Overlapped) != ERROR_IO_INCOMPLETE)
     {
-        return -1;
+        pSlot->bPending = 0;
+        return (pSlot->iStringResult != 0) ? 1 : 0;
     }
-
-    pSlot->bPending = 0;
-    return (pSlot->iStringResult != 0) ? 1 : 0;
+    return -1;
 }
 
 // ARTIST 0x82B407B0 returns nothing (the exits are a bare blr / bnelr / tail calls to ds_strnzcpy): action 1 stars every

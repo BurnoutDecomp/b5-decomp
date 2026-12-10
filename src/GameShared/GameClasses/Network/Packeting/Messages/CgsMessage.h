@@ -42,6 +42,10 @@ namespace CgsNetwork
     // against the float reference; ARTIST 0x828806F0.. compares the frame distance with 0x5555.
     const u16 KU16_DEFAULT_TOLERANCE = 21845;
 
+    // DWARF CgsMessage.h:37: the last valid frame number (0xFFFE; 0xFFFF is KU16_INVALID_FRAME). The float
+    // frame translations compare 0xFFFE - frame with the tolerance (ARTIST 0x82870430).
+    const u16 KU16_MAX_FRAMES = 65534;
+
     // Flag bits (CgsNetworkConstants.h / CgsMessage.h:40-43).
     const u8 KX8_FLAGS_VALID    = 1;
     const u8 KX8_FLAGS_RELIABLE = 2;

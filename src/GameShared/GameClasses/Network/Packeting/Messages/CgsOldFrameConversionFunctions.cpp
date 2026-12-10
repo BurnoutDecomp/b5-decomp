@@ -1,7 +1,7 @@
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessage.h"
 
 #include <cmath>   // native fabsf
-#include <float.h> // exact native FLT_MAX
+#include "rw/math/fpu/constants.h"   // rw::math::fpu::MAX_FLOAT (ARTIST 0x820E8A48, read by OLDGetTimeDiffWrapped16)
 
 // CgsNetwork::OLDTranslateFrame50HzTo60Hz / OLDTranslateFrame60HzTo50Hz: the float
 // versions of the frame-rate translation. TranslateFrame50HzTo60Hz / 60HzTo50Hz run them
@@ -14,96 +14,115 @@
 // into a frame at the other rate (rounded half up for 60 Hz, truncated for 50 Hz). The
 // console evaluates every multiply-add as one fused single-precision operation, so
 // they are written with the native fused multiply-add expression.
+//
+// Locals, order and the nesting of the two time differences are DWARF's (_compile/CgsNetworkUnity.cpp
+// :4694..:4932, CgsOldFrameConversionFunctions.cpp :48..:76 and :132..:160). The thresholds are the
+// CgsMessage.h constants KU16_DEFAULT_TOLERANCE (0x5555, ARTIST 0x828703BC) and KU16_MAX_FRAMES (0xFFFE,
+// ARTIST 0x82870430).
 
 namespace CgsNetwork
 {
-    namespace
+    // DWARF CgsOldFrameConversionFunctions.cpp:28..:31 (the file's only constants; no `extern`, so internal
+    // linkage). ARTIST's .rdata holds them in this order at 0x820E8C10 (0.02), 0x820E8C14 (1/60), 0x820E8C18
+    // (1310.7) and 0x820E8C1C (1092.25). The reciprocals the console multiplies by (0x820EA08C = 1/1092.25,
+    // 0x820EA088 = 1/KF_OLD_TIME_STEP_60HZ) are the compiler's own division by these constants.
+    const f32 KF_OLD_TIME_STEP_50HZ = 0.02f;
+    const f32 KF_OLD_TIME_STEP_60HZ = 1.0f / 60.0f;
+    const f32 KF_OLD_WRAP_TIME_50HZ = 1310.7f;     // 65535 frames at 50 Hz
+    const f32 KF_OLD_WRAP_TIME_60HZ = 1092.25f;    // 65535 frames at 60 Hz
+
+    u16 OLDTranslateFrame50HzTo60Hz(u16 lu16Frame50Hz, u16 lu16CurrentFrame50Hz, u16 lu16CurrentNumFrameWraps50Hz)
     {
-        // The native compiler contracts this expression to scalar fmadds.
-        inline f32 MultiplyAdd(f32 lfA, f32 lfB, f32 lfAddend)
+        f32 lfCurrentTotalTime = lu16CurrentFrame50Hz * KF_OLD_TIME_STEP_50HZ
+                               + lu16CurrentNumFrameWraps50Hz * KF_OLD_WRAP_TIME_50HZ;
+        f32 lfEstimatedTotalTime = lu16Frame50Hz * KF_OLD_TIME_STEP_50HZ
+                                 + lu16CurrentNumFrameWraps50Hz * KF_OLD_WRAP_TIME_50HZ;
+        f32 lfAlternativeEstimatedTotalTime = -1.0f;
+        s32 liFinalNumWraps60;
+        f32 lfNonWrapPartOfTotal60;
+        u16 lu16Frame60Hz;
+
+        if (lu16Frame50Hz < KU16_DEFAULT_TOLERANCE)
         {
-            return lfA * lfB + lfAddend;
+            lfAlternativeEstimatedTotalTime = (lu16CurrentNumFrameWraps50Hz + 1) * KF_OLD_WRAP_TIME_50HZ
+                                            + lu16Frame50Hz * KF_OLD_TIME_STEP_50HZ;
+        }
+        if (KU16_MAX_FRAMES - lu16Frame50Hz < KU16_DEFAULT_TOLERANCE)
+        {
+            lfAlternativeEstimatedTotalTime = (lu16CurrentNumFrameWraps50Hz - 1) * KF_OLD_WRAP_TIME_50HZ
+                                            + lu16Frame50Hz * KF_OLD_TIME_STEP_50HZ;
         }
 
-        const f32 KF_OLD_TIME_STEP_50HZ = 0.02f;
-        const f32 KF_OLD_TIME_STEP_60HZ = 1.0f / 60.0f;
-        const f32 KF_OLD_WRAP_TIME_50HZ = 1310.7f;     // 65535 frames at 50 Hz
-        const f32 KF_OLD_WRAP_TIME_60HZ = 1092.25f;    // 65535 frames at 60 Hz
+        if (lfAlternativeEstimatedTotalTime != -1.0f)
+        {
+            f32 lfEstimatedTimeDiff = fabsf(lfCurrentTotalTime - lfEstimatedTotalTime);
+            f32 lfAlternativeEstimatedTimeDiff = fabsf(lfCurrentTotalTime - lfAlternativeEstimatedTotalTime);
+            if (lfEstimatedTimeDiff < lfAlternativeEstimatedTimeDiff)
+            {
+                liFinalNumWraps60 = static_cast<s32>(lfEstimatedTotalTime / KF_OLD_WRAP_TIME_60HZ);
+                lfNonWrapPartOfTotal60 = lfEstimatedTotalTime - liFinalNumWraps60 * KF_OLD_WRAP_TIME_60HZ;
+            }
+            else
+            {
+                liFinalNumWraps60 = static_cast<s32>(lfAlternativeEstimatedTotalTime / KF_OLD_WRAP_TIME_60HZ);
+                lfNonWrapPartOfTotal60 = lfAlternativeEstimatedTotalTime - liFinalNumWraps60 * KF_OLD_WRAP_TIME_60HZ;
+            }
+        }
+        else
+        {
+            liFinalNumWraps60 = static_cast<s32>(lfEstimatedTotalTime / KF_OLD_WRAP_TIME_60HZ);
+            lfNonWrapPartOfTotal60 = lfEstimatedTotalTime - liFinalNumWraps60 * KF_OLD_WRAP_TIME_60HZ;
+        }
 
-        // The reciprocals the console multiplies by (image values, bit-exact).
-        const f32 KF_OLD_INV_WRAP_TIME_50HZ     = 0.00076295109465718269f;   // 1 / 1310.7
-        const f32 KF_OLD_INV_WRAP_TIME_60HZ     = 0.00091554131358861923f;   // 1 / 1092.25
-        const f32 KF_OLD_FRAMES_PER_SECOND_60HZ = 59.999996185302734f;    // 1 / KF_OLD_TIME_STEP_60HZ
-        const f32 KF_OLD_FRAMES_PER_SECOND_50HZ = 50.0f;
-
-        const f32 KF_NO_ALTERNATIVE   = -1.0f;
-        const u32 KU_NEAR_WRAP_FRAMES = 0x5555;   // a third of the 16-bit range
-        const s32 KI_LAST_FRAME       = 0xFFFE;
-
-        // The time difference marks "no alternative wrap" with the largest float.
-        const f32 KF_NO_ALTERNATIVE_TIME = FLT_MAX;
+        lu16Frame60Hz = static_cast<u16>(lfNonWrapPartOfTotal60 / KF_OLD_TIME_STEP_60HZ + 0.5f);
+        return lu16Frame60Hz;
     }
 
-    u16 OLDTranslateFrame50HzTo60Hz(u16 lu16Frame50Hz, u16 lu16CurrentFrame50Hz, u16 lu16NumWraps)
+    u16 OLDTranslateFrame60HzTo50Hz(u16 lu16Frame60Hz, u16 lu16CurrentFrame60Hz, u16 lu16CurrentNumFrameWraps60Hz)
     {
-        const f32 lfFrameTime   = static_cast<f32>(static_cast<s32>(lu16Frame50Hz)) * KF_OLD_TIME_STEP_50HZ;
-        const f32 lfWrapsTime   = static_cast<f32>(static_cast<s32>(lu16NumWraps)) * KF_OLD_WRAP_TIME_50HZ;
-        const f32 lfCurrentTime = MultiplyAdd(static_cast<f32>(lu16CurrentFrame50Hz), KF_OLD_TIME_STEP_50HZ, lfWrapsTime);
-        const f32 lfTime        = lfFrameTime + lfWrapsTime;
+        f32 lfCurrentTotalTime = lu16CurrentFrame60Hz * KF_OLD_TIME_STEP_60HZ
+                               + lu16CurrentNumFrameWraps60Hz * KF_OLD_WRAP_TIME_60HZ;
+        f32 lfEstimatedTotalTime = lu16Frame60Hz * KF_OLD_TIME_STEP_60HZ
+                                 + lu16CurrentNumFrameWraps60Hz * KF_OLD_WRAP_TIME_60HZ;
+        f32 lfAlternativeEstimatedTotalTime = -1.0f;
+        s32 liFinalNumWraps50;
+        f32 lfNonWrapPartOfTotal50;
+        u16 lu16Frame50Hz;
 
-        f32 lfAlternativeTime = KF_NO_ALTERNATIVE;
-        if (lu16Frame50Hz < KU_NEAR_WRAP_FRAMES)
+        if (lu16Frame60Hz < KU16_DEFAULT_TOLERANCE)
         {
-            lfAlternativeTime = MultiplyAdd(static_cast<f32>(static_cast<s32>(lu16NumWraps) + 1),
-                                     KF_OLD_WRAP_TIME_50HZ, lfFrameTime);
+            lfAlternativeEstimatedTotalTime = (lu16CurrentNumFrameWraps60Hz + 1) * KF_OLD_WRAP_TIME_60HZ
+                                            + lu16Frame60Hz * KF_OLD_TIME_STEP_60HZ;
         }
-        if (KI_LAST_FRAME - static_cast<s32>(lu16Frame50Hz) < static_cast<s32>(KU_NEAR_WRAP_FRAMES))
+        if (KU16_MAX_FRAMES - lu16Frame60Hz < KU16_DEFAULT_TOLERANCE)
         {
-            lfAlternativeTime = MultiplyAdd(static_cast<f32>(static_cast<s32>(lu16NumWraps) - 1),
-                                     KF_OLD_WRAP_TIME_50HZ, lfFrameTime);
-        }
-
-        f32 lfChosenTime = lfAlternativeTime;
-        if (lfAlternativeTime == KF_NO_ALTERNATIVE
-            || fabsf(lfCurrentTime - lfTime) < fabsf(lfCurrentTime - lfAlternativeTime))
-        {
-            lfChosenTime = lfTime;
+            lfAlternativeEstimatedTotalTime = (lu16CurrentNumFrameWraps60Hz - 1) * KF_OLD_WRAP_TIME_60HZ
+                                            + lu16Frame60Hz * KF_OLD_TIME_STEP_60HZ;
         }
 
-        const f32 lfWholeWraps = static_cast<f32>(static_cast<s32>(lfChosenTime * KF_OLD_INV_WRAP_TIME_60HZ));
-        const f32 lfTime60Hz   = MultiplyAdd(-lfWholeWraps, KF_OLD_WRAP_TIME_60HZ, lfChosenTime);
-        return static_cast<u16>(static_cast<s64>(MultiplyAdd(lfTime60Hz, KF_OLD_FRAMES_PER_SECOND_60HZ, 0.5f)));
-    }
-
-    u16 OLDTranslateFrame60HzTo50Hz(u16 lu16Frame60Hz, u16 lu16CurrentFrame60Hz, u16 lu16NumWraps)
-    {
-        const f32 lfFrameTime   = static_cast<f32>(static_cast<s32>(lu16Frame60Hz)) * KF_OLD_TIME_STEP_60HZ;
-        const f32 lfWrapsTime   = static_cast<f32>(static_cast<s32>(lu16NumWraps)) * KF_OLD_WRAP_TIME_60HZ;
-        const f32 lfCurrentTime = MultiplyAdd(static_cast<f32>(lu16CurrentFrame60Hz), KF_OLD_TIME_STEP_60HZ, lfWrapsTime);
-        const f32 lfTime        = lfFrameTime + lfWrapsTime;
-
-        f32 lfAlternativeTime = KF_NO_ALTERNATIVE;
-        if (lu16Frame60Hz < KU_NEAR_WRAP_FRAMES)
+        if (lfAlternativeEstimatedTotalTime != -1.0f)
         {
-            lfAlternativeTime = MultiplyAdd(static_cast<f32>(static_cast<s32>(lu16NumWraps) + 1),
-                                     KF_OLD_WRAP_TIME_60HZ, lfFrameTime);
+            f32 lfEstimatedTimeDiff = fabsf(lfCurrentTotalTime - lfEstimatedTotalTime);
+            f32 lfAlternativeEstimatedTimeDiff = fabsf(lfCurrentTotalTime - lfAlternativeEstimatedTotalTime);
+            if (lfEstimatedTimeDiff < lfAlternativeEstimatedTimeDiff)
+            {
+                liFinalNumWraps50 = static_cast<s32>(lfEstimatedTotalTime / KF_OLD_WRAP_TIME_50HZ);
+                lfNonWrapPartOfTotal50 = lfEstimatedTotalTime - liFinalNumWraps50 * KF_OLD_WRAP_TIME_50HZ;
+            }
+            else
+            {
+                liFinalNumWraps50 = static_cast<s32>(lfAlternativeEstimatedTotalTime / KF_OLD_WRAP_TIME_50HZ);
+                lfNonWrapPartOfTotal50 = lfAlternativeEstimatedTotalTime - liFinalNumWraps50 * KF_OLD_WRAP_TIME_50HZ;
+            }
         }
-        if (KI_LAST_FRAME - static_cast<s32>(lu16Frame60Hz) < static_cast<s32>(KU_NEAR_WRAP_FRAMES))
+        else
         {
-            lfAlternativeTime = MultiplyAdd(static_cast<f32>(static_cast<s32>(lu16NumWraps) - 1),
-                                     KF_OLD_WRAP_TIME_60HZ, lfFrameTime);
+            liFinalNumWraps50 = static_cast<s32>(lfEstimatedTotalTime / KF_OLD_WRAP_TIME_50HZ);
+            lfNonWrapPartOfTotal50 = lfEstimatedTotalTime - liFinalNumWraps50 * KF_OLD_WRAP_TIME_50HZ;
         }
 
-        f32 lfChosenTime = lfAlternativeTime;
-        if (lfAlternativeTime == KF_NO_ALTERNATIVE
-            || fabsf(lfCurrentTime - lfTime) < fabsf(lfCurrentTime - lfAlternativeTime))
-        {
-            lfChosenTime = lfTime;
-        }
-
-        const f32 lfWholeWraps = static_cast<f32>(static_cast<s32>(lfChosenTime * KF_OLD_INV_WRAP_TIME_50HZ));
-        const f32 lfTime50Hz   = MultiplyAdd(-lfWholeWraps, KF_OLD_WRAP_TIME_50HZ, lfChosenTime);
-        return static_cast<u16>(static_cast<s64>(lfTime50Hz * KF_OLD_FRAMES_PER_SECOND_50HZ));
+        lu16Frame50Hz = static_cast<u16>(lfNonWrapPartOfTotal50 / KF_OLD_TIME_STEP_50HZ);
+        return lu16Frame50Hz;
     }
 
     // The float version of GetTimeDiffWrapped16, which runs it only to cross-check its own
@@ -111,39 +130,62 @@ namespace CgsNetwork
     // time); frame B is placed in the wrap of B's clock that time falls in and, for a frame
     // near either end of the 16-bit range, also in the next or the previous wrap. The
     // smaller of the two differences wins.
-    f32 OLDGetTimeDiffWrapped16(u16 lu16FramesA, u16 lu16FramesB, s32 liNumWraps,
-                                bool lbFramesAAre50Hz, bool lbFramesBAre50Hz)
+    f32 OLDGetTimeDiffWrapped16(u16 lu16FramesA, u16 lu16FramesB, s32 liNumWrapsA,
+                                bool lb50HzA, bool lb50HzB)
     {
-        const f32 lfWrapTimeA = lbFramesAAre50Hz ? KF_OLD_WRAP_TIME_50HZ : KF_OLD_WRAP_TIME_60HZ;
-        const f32 lfTimeStepA = lbFramesAAre50Hz ? KF_OLD_TIME_STEP_50HZ : KF_OLD_TIME_STEP_60HZ;
-        const f32 lfWrapTimeB = lbFramesBAre50Hz ? KF_OLD_WRAP_TIME_50HZ : KF_OLD_WRAP_TIME_60HZ;
-        const f32 lfTimeStepB = lbFramesBAre50Hz ? KF_OLD_TIME_STEP_50HZ : KF_OLD_TIME_STEP_60HZ;
+        f32 lfTotalTimeA;
+        f32 lfWrapTimeA;
+        f32 lfTimeStepA;
+        f32 lfWrapTimeB;
+        f32 lfTimeStepB;
+        s32 liEstimatedNumWrapsB;
+        f32 lfEstimatedTimeDiff;
+        f32 lfAlternativeEstimatedTimeDiff = rw::math::fpu::MAX_FLOAT;
+        f32 lfEstimatedTotalTimeB;
+        f32 lfAlternativeEstimatedTimeB = rw::math::fpu::MAX_FLOAT;
 
-        const f32 lfTimeA = MultiplyAdd(static_cast<f32>(lu16FramesA), lfTimeStepA,
-                                 static_cast<f32>(liNumWraps) * lfWrapTimeA);
-        const f32 lfFrameTimeB = static_cast<f32>(lu16FramesB) * lfTimeStepB;
-
-        const s32 liNumWrapsB = static_cast<s32>(lfTimeA / lfWrapTimeB);
-        const f32 lfTimeDiff  = lfTimeA - MultiplyAdd(static_cast<f32>(liNumWrapsB), lfWrapTimeB, lfFrameTimeB);
-
-        f32 lfAlternativeTimeB    = KF_NO_ALTERNATIVE_TIME;
-        f32 lfAlternativeTimeDiff = KF_NO_ALTERNATIVE_TIME;
-        if (lu16FramesB < KU_NEAR_WRAP_FRAMES)
+        if (lb50HzA)
         {
-            lfAlternativeTimeB    = MultiplyAdd(static_cast<f32>(liNumWrapsB + 1), lfWrapTimeB, lfFrameTimeB);
-            lfAlternativeTimeDiff = lfTimeA - lfAlternativeTimeB;
+            lfWrapTimeA = KF_OLD_WRAP_TIME_50HZ;
+            lfTimeStepA = KF_OLD_TIME_STEP_50HZ;
         }
-        if (KI_LAST_FRAME - static_cast<s32>(lu16FramesB) < static_cast<s32>(KU_NEAR_WRAP_FRAMES))
+        else
         {
-            lfAlternativeTimeB    = MultiplyAdd(static_cast<f32>(liNumWrapsB - 1), lfWrapTimeB, lfFrameTimeB);
-            lfAlternativeTimeDiff = lfTimeA - lfAlternativeTimeB;
+            lfWrapTimeA = KF_OLD_WRAP_TIME_60HZ;
+            lfTimeStepA = KF_OLD_TIME_STEP_60HZ;
+        }
+        if (lb50HzB)
+        {
+            lfWrapTimeB = KF_OLD_WRAP_TIME_50HZ;
+            lfTimeStepB = KF_OLD_TIME_STEP_50HZ;
+        }
+        else
+        {
+            lfWrapTimeB = KF_OLD_WRAP_TIME_60HZ;
+            lfTimeStepB = KF_OLD_TIME_STEP_60HZ;
         }
 
-        if (lfAlternativeTimeB == KF_NO_ALTERNATIVE_TIME
-            || fabsf(lfTimeDiff) < fabsf(lfAlternativeTimeDiff))
+        lfTotalTimeA = lu16FramesA * lfTimeStepA + liNumWrapsA * lfWrapTimeA;
+        liEstimatedNumWrapsB = static_cast<s32>(lfTotalTimeA / lfWrapTimeB);
+        lfEstimatedTotalTimeB = liEstimatedNumWrapsB * lfWrapTimeB + lu16FramesB * lfTimeStepB;
+        lfEstimatedTimeDiff = lfTotalTimeA - lfEstimatedTotalTimeB;
+
+        if (lu16FramesB < KU16_DEFAULT_TOLERANCE)
         {
-            return lfTimeDiff;
+            lfAlternativeEstimatedTimeB = (liEstimatedNumWrapsB + 1) * lfWrapTimeB + lu16FramesB * lfTimeStepB;
+            lfAlternativeEstimatedTimeDiff = lfTotalTimeA - lfAlternativeEstimatedTimeB;
         }
-        return lfAlternativeTimeDiff;
+        if (KU16_MAX_FRAMES - lu16FramesB < KU16_DEFAULT_TOLERANCE)
+        {
+            lfAlternativeEstimatedTimeB = (liEstimatedNumWrapsB - 1) * lfWrapTimeB + lu16FramesB * lfTimeStepB;
+            lfAlternativeEstimatedTimeDiff = lfTotalTimeA - lfAlternativeEstimatedTimeB;
+        }
+
+        if (lfAlternativeEstimatedTimeB != rw::math::fpu::MAX_FLOAT
+            && fabsf(lfEstimatedTimeDiff) >= fabsf(lfAlternativeEstimatedTimeDiff))
+        {
+            lfEstimatedTimeDiff = lfAlternativeEstimatedTimeDiff;
+        }
+        return lfEstimatedTimeDiff;
     }
 }

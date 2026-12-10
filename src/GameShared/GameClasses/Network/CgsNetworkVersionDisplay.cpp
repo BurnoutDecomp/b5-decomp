@@ -140,7 +140,16 @@ namespace CgsNetwork
         lfXPos += lpDisplay->CalcTextWidth(KAC_SERVER_HEADING, KF_TEXT_SIZE);
         lfXPos += lpDisplay->CalcTextWidth(KAPC_SERVER_TYPES[meServerType], KF_TEXT_SIZE);
         lfXPos += lpDisplay->CalcTextWidth(KAC_VERSION_HEADING, KF_TEXT_SIZE);
-        lfXPos += lpDisplay->CalcTextWidth(mpcVersion ? mpcVersion : KAC_NO_VERSION, KF_TEXT_SIZE);
+        // The version is measured by an if / else of two calls, as DWARF's source lines show (PS3 :181 tests it,
+        // :183 / :187 add each width); ARTIST 0x8286FB0C loads it straight into r4 and one merged call follows.
+        if (mpcVersion)
+        {
+            lfXPos += lpDisplay->CalcTextWidth(mpcVersion, KF_TEXT_SIZE);
+        }
+        else
+        {
+            lfXPos += lpDisplay->CalcTextWidth(KAC_NO_VERSION, KF_TEXT_SIZE);
+        }
         lfXPos += lpDisplay->CalcTextWidth(acNumber, KF_TEXT_SIZE);
 
         lfXPos = GetUI().GetMetrics().mfScreenWidth - lfXPos;
