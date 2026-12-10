@@ -364,16 +364,12 @@ inline ChallengeListEntryAction* ChallengeListEntry::GetAction( int32_t liAction
 // via the named accessor maAction[0].GetActionType() rather than a raw byte read. The range
 // guard is the project CGS_ASSERT (non-fatal; binary continues even on out-of-range type).
 //
-// Use the same ARTIST action range as GetActionType.
+// ARTIST 0x823542BC..0x823542DC checks the action range once through GetActionType.
 inline ChallengeListEntry::EFreeburnChallengeStyle
 ChallengeListEntry::GetChallengeStyle() const
 {
     const ChallengeListEntryAction::EChallengeActionType leActionType =
         maAction[ 0 ].GetActionType();
-
-    CGS_ASSERT(
-        leActionType < ChallengeListEntryAction::E_ACTION_COUNT,
-        "(ChallengeListEntryAction::EChallengeActionType)muActionType < ChallengeListEntryAction::E_ACTION_COUNT" );
 
     if ( leActionType == ChallengeListEntryAction::E_CHALLENGE_ACTION_ROAD_RULE_TIME )
     {

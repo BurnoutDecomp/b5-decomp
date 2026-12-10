@@ -38,6 +38,11 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"      // CGS_ASSERT
 #include "GameSource/Graphics/BrnCoronaManager.h"       // BrnCoronaManager::BrnSubmissionInterface, BrnCoronaType, eCoronaTypeTrafficLight*
 #include "SharedClasses/Traffic/BrnTrafficSharedConstants.h" // BrnTraffic::ETrafficLightState (DWARF BrnTrafficSharedConstants.h:86)
+// ARTIST 0x8221A4B0 loads this spelling for GetInstancePos.
+#ifndef CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_H_FILE
+#define CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\Junctions/BrnTrafficLightCollection.h"
+#endif
+
 #include <cstddef>                                      // offsetof (the host-layout pins in _AssertLayout)
 
 namespace BrnTraffic
@@ -100,8 +105,8 @@ namespace BrnTraffic
         // the whole 16-byte lane, the Y rotation riding in w.
         const Vector3 GetInstancePos(u32 luInstance) const
         {
-            CGS_ASSERT(luInstance < muNumTrafficLights, "luInstance < muNumTrafficLights");
-            CGS_ASSERT(mpaPosAndYRotations, "mpaPosAndYRotations");
+            CGS_ASSERT_AT(luInstance < muNumTrafficLights, "luInstance < muNumTrafficLights", CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_H_FILE, 266);
+            CGS_ASSERT_AT(mpaPosAndYRotations, "mpaPosAndYRotations", CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_H_FILE, 267);
 
             const Vector3Plus& lrPosAndYRotation = mpaPosAndYRotations[luInstance];
             const Vector3 lInstancePos(__lvx(&lrPosAndYRotation, 0));

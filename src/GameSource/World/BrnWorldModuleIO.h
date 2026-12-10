@@ -39,6 +39,11 @@
 #include "types.hpp"                                              // s8/s16/s32/u8/u16/u32/f32
 #include "GameShared/GameClasses/Core/CgsAssert.h"                // CGS_ASSERT (per-race-car inline getters)
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
+
+// ARTIST WorldModule::BridgeInputToEntityModules at 0x827ADF88 uses this header path.
+#ifndef CGS_ARTIST_WORLD_MODULE_IO_H_FILE
+#define CGS_ARTIST_WORLD_MODULE_IO_H_FILE "..\\..\\..\\GameSource\\World/BrnWorldModuleIO.h"
+#endif
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"            // CgsModule::IOBuffer base
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"  // CgsModule::VariableEventQueue<N,16>
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"          // CgsModule::EventQueue<T,N>
@@ -345,50 +350,50 @@ namespace BrnWorldIO
         //     lines, folded to static text below per the project assert convention).
         u16 GetRaceCarColourIndex(EActiveRaceCarIndex leActiveRaceCarIndex) const            // X360 h:696/:697
         {
-            CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 696);
+            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 697);
             return mau16RaceCarColourIndex[leActiveRaceCarIndex];
         }
         bool IsRaceCarColourIndexValid(EActiveRaceCarIndex leActiveRaceCarIndex) const       // X360 h:715/:716
         {
-            CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 715);
+            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 716);
             return mabRaceCarColourIndexValid[leActiveRaceCarIndex];
         }
         u16 GetRaceCarPaintFinishIndex(EActiveRaceCarIndex leActiveRaceCarIndex) const       // X360 h:752/:753
         {
-            CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 752);
+            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 753);
             return mau16RaceCarPaintFinishIndex[leActiveRaceCarIndex];
         }
         bool IsRaceCarPaintFinishValid(EActiveRaceCarIndex leActiveRaceCarIndex) const       // X360 h:771/:772 (PS3 DWARF name)
         {
-            CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 771);
+            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 772);
             return mabRaceCarPaintFinishIndexValid[leActiveRaceCarIndex];
         }
         bool GetLostContact(EActiveRaceCarIndex leActiveRaceCarIndex) const                  // X360 h:791 (combined form)
         {
-            CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT && leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID,
-                       "( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) && ( leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )");
+            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT && leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                       "( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) && ( leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 791);
             return mabLostContactThisFrame[leActiveRaceCarIndex];
         }
         bool GetRegainedContact(EActiveRaceCarIndex leActiveRaceCarIndex) const              // X360 h:809 (combined form)
         {
-            CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT && leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID,
-                       "( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) && ( leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )");
+            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT && leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                       "( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) && ( leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 809);
             return mabRegainedContactThisFrame[leActiveRaceCarIndex];
         }
         bool GetCarSelectStatus(EActiveRaceCarIndex leActiveRaceCarIndex) const              // X360 h:829/:830
         {
-            CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 829);
+            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 830);
             return mabCarSelectStatus[leActiveRaceCarIndex];
         }
         bool IsCarSelectStatusValid(EActiveRaceCarIndex leActiveRaceCarIndex) const          // X360 h:839/:840
         {
-            CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 839);
+            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 840);
             return mabCarSelectStatusValid[leActiveRaceCarIndex];
         }
 
