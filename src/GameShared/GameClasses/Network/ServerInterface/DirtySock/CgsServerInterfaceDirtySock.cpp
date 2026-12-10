@@ -50,21 +50,15 @@
 // it reinstalls the vtable pointer (off_820CDBD0) as the dtor chain unwinds to this
 // sub-object, then conditionally frees on the delete-expression path. That thunk
 // half is compiler codegen, not source, and is regenerated automatically from the
-// out-of-line virtual destructor declared below -- so only the (empty) destructor
-// body is hand-written, matching the established deleting-destructor convention
-// (see CgsServerInterfaceStructureInterface.cpp). Defining the destructor here also
-// anchors the vtable emission to this TU, mirroring where the X360 build placed
-// off_820CDBD0.
+// virtual destructor (header-inline, {}: ARTIST's BrnServerInterfaceBase / BrnServerInterface
+// deleting destructors 0x827E1710 / 0x827E4090 store this class's vptr in place), matching the
+// established deleting-destructor convention (see CgsServerInterfaceStructureInterface.cpp).
 // ---------------------------------------------------------------------------
 
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameShared\\GameClasses\\Network\\ServerInterface\\DirtySock\\CgsServerInterfaceDirtySock.cpp".
 
 namespace CgsNetwork
 {
-    ServerInterfaceDirtySock::~ServerInterfaceDirtySock()
-    {
-    }
-
     // GetMessageBuffer is header inline (CgsServerInterfaceDirtySock.h:717); its copy is
     // emitted wherever a caller does not inline it.
 }

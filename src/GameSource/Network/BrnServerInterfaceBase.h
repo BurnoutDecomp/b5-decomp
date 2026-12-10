@@ -94,8 +94,9 @@ public:
 
     BrnServerInterfaceBase();
 
-    // Scalar deleting destructor (bodied in BrnServerInterfaceBase.cpp).
-    virtual ~BrnServerInterfaceBase();
+    // Header-inline (DWARF BrnServerInterfaceBase.h:77, defined in the header's dump): ARTIST's scalar deleting
+    // destructor 0x827E1710 restores every component's vtable pointer in place.
+    virtual ~BrnServerInterfaceBase() {}
 
     virtual void Construct();
     virtual bool Prepare( CgsNetwork::ServerInterfacePrepareParams * lpPrepareParams );

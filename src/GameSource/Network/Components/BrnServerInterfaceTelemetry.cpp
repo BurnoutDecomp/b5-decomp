@@ -91,15 +91,6 @@ CgsNetwork::EventDataKeys BrnServerInterfaceTelemetry::maEventDataKeys[KI_NUM_EV
     { 0x4453434Bu, 0x47434F4Eu, "" },   // DSCK GCON
 };
 
-BrnServerInterfaceTelemetry::BrnServerInterfaceTelemetry()
-{
-}
-
-// The deleting destructor only restores the component vtable and conditionally frees.
-BrnServerInterfaceTelemetry::~BrnServerInterfaceTelemetry()
-{
-}
-
 // Run the base Prepare with the country-block list and buffer caps; on success latch the
 // mapping table.
 bool BrnServerInterfaceTelemetry::Prepare(CgsNetwork::ServerInterfaceDirtySock* lpServerInterface,

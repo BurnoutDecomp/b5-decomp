@@ -40,14 +40,6 @@ ServerInterfaceConnection::ELoginStatus ServerInterfaceConnection::GetLoginStatu
     return E_LOGIN_STATUS_NUM;
 }
 
-// Out-of-line destructor: the X360 vector-deleting destructor restores the
-// component vtable at this+0 then conditionally frees (the `operator delete`
-// branch lives in the compiler-synthesised deleting thunk). Defining the dtor
-// here forces the vtable emission for this leaf component.
-ServerInterfaceConnection::~ServerInterfaceConnection()
-{
-}
-
 // ---------------------------------------------------------------------------
 // The login state machine. ConnectToServer and LogInToServer open with their
 // "DirtySock: ..." progress line on the network log channel

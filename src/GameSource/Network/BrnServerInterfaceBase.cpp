@@ -66,10 +66,6 @@ namespace BrnNetwork
         mServerInterfaceDebugComponent.SetServerType(lpNetworkManager->GetNetworkServers()->GetServerType());
     }
 
-    BrnServerInterfaceBase::~BrnServerInterfaceBase()
-    {
-    }
-
     // Construct the facade, arm the two stage machines (nothing prepared, release
     // finished), construct every component, bind the debug component, then register the
     // eleven update perf monitors.

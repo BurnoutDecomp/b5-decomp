@@ -45,9 +45,13 @@ namespace CgsNetwork
         // CgsServerInterfaceHttp.h:73
         static const s32 KI_SERVER_INTERFACE_HTTP_DOWNLOAD_TIMEOUT = 2100;
 
-        ServerInterfaceHttp();
+        // Header-inline (DWARF CgsServerInterfaceHttp.h:69): ARTIST keeps no out-of-line copy and
+        // BrnServerInterfaceBase's constructor stores the vtable pointer in place (0x827E1668).
+        // The console object is laid out by Construct; the constructor only installs the vtable.
+        ServerInterfaceHttp() {}
 
-        virtual ~ServerInterfaceHttp();
+        // Header-inline (DWARF CgsServerInterfaceHttp.h dump: the destructor is defined in the header).
+        virtual ~ServerInterfaceHttp() {}
 
         // ---- ADDITIVE GROW (BrnNetworkLoginManagerBase TU) --------------------------------
         // The login state machine downloads the terms-of-service over HTTPS through this

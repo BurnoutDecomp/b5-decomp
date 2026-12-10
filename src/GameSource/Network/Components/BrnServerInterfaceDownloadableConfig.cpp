@@ -34,10 +34,6 @@ namespace BrnNetwork
         const s32  KI_FEVER_LIST_DELIMITER  = ',';
     }
 
-    BrnServerInterfaceDownloadableConfig::BrnServerInterfaceDownloadableConfig()
-    {
-    }
-
     // Base Construct, then clear the field table and load the built-in defaults every
     // tunable keeps until a config record overrides it.
     void BrnServerInterfaceDownloadableConfig::Construct()

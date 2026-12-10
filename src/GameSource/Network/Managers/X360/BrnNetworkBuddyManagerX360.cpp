@@ -166,6 +166,10 @@ namespace BrnNetwork
     // =======================================================================
     bool BuddyManagerX360::IsUserInGameSession(const char* lpcSessionID)
     {
+        // Declared first: ARTIST stores the eight GameParams vtable pointers before the first assert
+        // (0x8256C724..), and runs the inlined destructor loop on both exits (0x8256C89C, 0x8256C8C8).
+        GameParams lGameParams;
+
         CGS_ASSERT_AT(lpcSessionID,
             "lpcSessionID",
             CGS_ARTIST_FILE, 342 /* ARTIST 0x8256C780 */);
@@ -185,16 +189,16 @@ namespace BrnNetwork
             "lpServerInterface->GetGameComponent()",
             CGS_ARTIST_FILE, 349 /* ARTIST 0x8256C834 */);
 
-        if (!lpServerInterface->GetGameComponent()->IsLocalPlayerInGame())
+        if (lpServerInterface->GetGameComponent()->IsLocalPlayerInGame())
         {
-            return false;
+            lGameParams.Prepare();
+            lpServerInterface->GetGameComponent()->GetGameParameters(&lGameParams);
+
+            // ARTIST 0x8256C870 calls _strnicmp; addi r9,r3,0 before cntlzw = the constant first.
+            return 0 == _strnicmp(lGameParams.GetSession(), lpcSessionID, KU_SESSION_ID_LENGTH);
         }
 
-        GameParams lGameParams;
-        lGameParams.Prepare();
-        lpServerInterface->GetGameComponent()->GetGameParameters(&lGameParams);
-
-        return strnicmp(lGameParams.GetSession(), lpcSessionID, KU_SESSION_ID_LENGTH) == 0;
+        return false;
     }
 
     // =======================================================================

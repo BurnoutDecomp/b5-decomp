@@ -28,7 +28,9 @@ namespace CgsNetwork
     struct ServerInterfaceDirtySockX360 : public ServerInterfaceDirtySock
     {
     public:
-        ServerInterfaceDirtySockX360();
+        // ARTIST keeps no out-of-line copy: BrnServerInterfaceBase's constructor stores the vtable
+        // pointer in place (0x827E1668), so the constructor is header-inline.
+        ServerInterfaceDirtySockX360() {}
 
         virtual void Construct();
         virtual void Destruct();

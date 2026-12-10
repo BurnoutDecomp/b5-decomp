@@ -123,15 +123,6 @@ namespace CgsNetwork
         "Updating Userset",
     };
 
-    // The console object is laid out by Construct; the constructor only installs the vtable.
-    ServerInterfaceUsersets::ServerInterfaceUsersets()
-    {
-    }
-
-    ServerInterfaceUsersets::~ServerInterfaceUsersets()
-    {
-    }
-
     void ServerInterfaceUsersets::Construct()
     {
         meStatus             = 2;

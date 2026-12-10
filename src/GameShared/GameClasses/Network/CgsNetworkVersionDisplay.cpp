@@ -37,9 +37,21 @@ namespace CgsNetwork
         "Demo Server 1",
     };
 
-    // The banner text colour (an initialised data word, 0xE0FFFFFF) and the text size (12).
+    // The banner's text, in DWARF's order (CgsNetworkVersionDisplay.cpp:44..:47, const char[N] arrays), the
+    // text size (12, :49) and the banner text colour (an initialised data word, 0xE0FFFFFF, :52).
+    // DWARF also lists KF_TEXT_X_POS (:50) and KF_TEXT_Y_OFFSET (:51): ARTIST's code reads neither, so
+    // they are not defined here.
+    const char KAC_SERVER_HEADING[]    = "Server:";
+    const char KAC_VERSION_HEADING[]   = "    Version:";
+    const char KAC_NO_VERSION[]        = "Not Available";
+    const char KAC_GAME_SERVER_GAME[]  = "    Rebroadcast server available";
+    // The "/%d" format of the count sits in the same .rdata run (ARTIST 0x820E8C08, between the arrays and the 12.0f at
+    // 0x820E8C0C) and is reached through the arrays' anchor (0x8286FA94: addi r5,r31,0x24), so it is an array of this
+    // run, not a pooled literal. DWARF lists no such variable; the name is provisional.
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x820E8C08
+    const char KAC_COUNT_FORMAT[]      = "/%d";
+    const f32  KF_TEXT_SIZE            = 12.0f;
     static const RGBA KU_TEXT_COLOUR(255, 255, 255, 224);
-    static const f32  KF_TEXT_SIZE   = 12.0f;
 
     // Two-phase init, inlined into NetworkManager::Construct: the base first, then no version
     // string, no count, an out-of-range server type and no rebroadcast note.
@@ -112,67 +124,63 @@ namespace CgsNetwork
     // right-aligned to (mfScreenWidth - total-run-width), baseline at mfScreenHeight - mfScreenBorderBottom.
     // Below it, if this is a game-server game, a second right-aligned line
     // "    Rebroadcast server available". Layout is measured with CalcTextWidth first (to right-align),
-    // then each segment is drawn left-to-right, advancing x by its measured width.
+    // then each segment is drawn left-to-right, advancing x by its measured width. The locals are
+    // DWARF's (lfXPos / lfYOffset, CgsNetworkVersionDisplay.cpp:172 / :173); ARTIST asks for the debug
+    // UI at every use (CgsDev::Internal::DebugInternal::GetUI called 13 times, 0x8286FAA8..0x8286FCE0).
     void VersionDisplay::RenderHUD(Debug2DImmediateRender* lpDisplay)
     {
         // The trailing "/N" count printed after the version (X360: SnPrintf(buf, 5, "/%d", muField_04)).
         char acNumber[16];
-        CgsCore::SnPrintf(acNumber, 5, "/%d", muField_04);
+        CgsCore::SnPrintf(acNumber, 5, KAC_COUNT_FORMAT, muField_04);
 
-        const DebugUI::Metrics& lrMetrics = GetUI().GetMetrics();
-        const f32 lfBottom = lrMetrics.mfScreenBorderBottom;
+        f32 lfYOffset = GetUI().GetMetrics().mfScreenBorderBottom;
+        f32 lfXPos    = GetUI().GetMetrics().mfScreenBorderRight;
 
-        const char* lpcServerType = KAPC_SERVER_TYPES[meServerType];
-        const char* lpcVersion    = mpcVersion ? mpcVersion : "Not Available";
+        // Total width of the run (seeded with the right-border inset), used to right-align the start.
+        lfXPos += lpDisplay->CalcTextWidth(KAC_SERVER_HEADING, KF_TEXT_SIZE);
+        lfXPos += lpDisplay->CalcTextWidth(KAPC_SERVER_TYPES[meServerType], KF_TEXT_SIZE);
+        lfXPos += lpDisplay->CalcTextWidth(KAC_VERSION_HEADING, KF_TEXT_SIZE);
+        lfXPos += lpDisplay->CalcTextWidth(mpcVersion ? mpcVersion : KAC_NO_VERSION, KF_TEXT_SIZE);
+        lfXPos += lpDisplay->CalcTextWidth(acNumber, KF_TEXT_SIZE);
 
-        // Total width of the run (seeded with the right-border inset), used to right-align x0.
-        f32 lfWidth = lrMetrics.mfScreenBorderRight;
-        lfWidth += lpDisplay->CalcTextWidth("Server:", KF_TEXT_SIZE);
-        lfWidth += lpDisplay->CalcTextWidth(lpcServerType, KF_TEXT_SIZE);
-        lfWidth += lpDisplay->CalcTextWidth("    Version:", KF_TEXT_SIZE);
-        lfWidth += lpDisplay->CalcTextWidth(lpcVersion, KF_TEXT_SIZE);
-        lfWidth += lpDisplay->CalcTextWidth(acNumber, KF_TEXT_SIZE);
+        lfXPos = GetUI().GetMetrics().mfScreenWidth - lfXPos;
 
-        f32       lfX = lrMetrics.mfScreenWidth - lfWidth;
-        const f32 lfY = lrMetrics.mfScreenHeight - lfBottom;
+        lpDisplay->DrawText(KAC_SERVER_HEADING, lfXPos, GetUI().GetMetrics().mfScreenHeight - lfYOffset,
+                            KF_TEXT_SIZE, KU_TEXT_COLOUR);
+        lfXPos += lpDisplay->CalcTextWidth(KAC_SERVER_HEADING, KF_TEXT_SIZE);
 
-        lpDisplay->DrawText("Server:", lfX, lfY, KF_TEXT_SIZE, KU_TEXT_COLOUR);
-        lfX += lpDisplay->CalcTextWidth("Server:", KF_TEXT_SIZE);
+        lpDisplay->DrawText(KAPC_SERVER_TYPES[meServerType], lfXPos, GetUI().GetMetrics().mfScreenHeight - lfYOffset,
+                            KF_TEXT_SIZE, KU_TEXT_COLOUR);
+        lfXPos += lpDisplay->CalcTextWidth(KAPC_SERVER_TYPES[meServerType], KF_TEXT_SIZE);
 
-        lpDisplay->DrawText(KAPC_SERVER_TYPES[meServerType], lfX, lfY, KF_TEXT_SIZE, KU_TEXT_COLOUR);
-        lfX += lpDisplay->CalcTextWidth(KAPC_SERVER_TYPES[meServerType], KF_TEXT_SIZE);
+        lpDisplay->DrawText(KAC_VERSION_HEADING, lfXPos, GetUI().GetMetrics().mfScreenHeight - lfYOffset,
+                            KF_TEXT_SIZE, KU_TEXT_COLOUR);
+        lfXPos += lpDisplay->CalcTextWidth(KAC_VERSION_HEADING, KF_TEXT_SIZE);
 
-        lpDisplay->DrawText("    Version:", lfX, lfY, KF_TEXT_SIZE, KU_TEXT_COLOUR);
-        lfX += lpDisplay->CalcTextWidth("    Version:", KF_TEXT_SIZE);
-
-        const char* lpcDrawnVersion;
         if (mpcVersion)
         {
-            lpDisplay->DrawText(mpcVersion, lfX, lfY, KF_TEXT_SIZE, KU_TEXT_COLOUR);
-            lpcDrawnVersion = mpcVersion;
+            lpDisplay->DrawText(mpcVersion, lfXPos, GetUI().GetMetrics().mfScreenHeight - lfYOffset,
+                                KF_TEXT_SIZE, KU_TEXT_COLOUR);
+            lfXPos += lpDisplay->CalcTextWidth(mpcVersion, KF_TEXT_SIZE);
         }
         else
         {
-            lpDisplay->DrawText("Not Available", lfX, lfY, KF_TEXT_SIZE, KU_TEXT_COLOUR);
-            lpcDrawnVersion = "Not Available";
+            lpDisplay->DrawText(KAC_NO_VERSION, lfXPos, GetUI().GetMetrics().mfScreenHeight - lfYOffset,
+                                KF_TEXT_SIZE, KU_TEXT_COLOUR);
+            lfXPos += lpDisplay->CalcTextWidth(KAC_NO_VERSION, KF_TEXT_SIZE);
         }
-        lfX += lpDisplay->CalcTextWidth(lpcDrawnVersion, KF_TEXT_SIZE);
 
-        lpDisplay->DrawText(acNumber, lfX, lfY, KF_TEXT_SIZE, KU_TEXT_COLOUR);
+        lpDisplay->DrawText(acNumber, lfXPos, GetUI().GetMetrics().mfScreenHeight - lfYOffset,
+                            KF_TEXT_SIZE, KU_TEXT_COLOUR);
 
         // Second line: the rebroadcast note, only when this is a game-server game.
-        const f32 lfRightEdge    = GetUI().GetMetrics().mfScreenWidth - GetUI().GetMetrics().mfScreenBorderRight;
-        const f32 lfRebroadcastY = GetUI().GetMetrics().mfScreenHeight
-                                 - (GetUI().GetMetrics().mfScreenBorderBottom + KF_TEXT_SIZE);
+        lfXPos = GetUI().GetMetrics().mfScreenWidth - GetUI().GetMetrics().mfScreenBorderRight;
+        lfYOffset = GetUI().GetMetrics().mfScreenBorderBottom + KF_TEXT_SIZE;
+        lfYOffset = GetUI().GetMetrics().mfScreenHeight - lfYOffset;
         if (mbGameServerGame)
         {
-            const f32 lfNoteWidth = lpDisplay->CalcTextWidth("    Rebroadcast server available", KF_TEXT_SIZE);
-            lpDisplay->DrawText(
-                "    Rebroadcast server available",
-                lfRightEdge - lfNoteWidth,
-                lfRebroadcastY,
-                KF_TEXT_SIZE,
-                KU_TEXT_COLOUR);
+            lfXPos -= lpDisplay->CalcTextWidth(KAC_GAME_SERVER_GAME, KF_TEXT_SIZE);
+            lpDisplay->DrawText(KAC_GAME_SERVER_GAME, lfXPos, lfYOffset, KF_TEXT_SIZE, KU_TEXT_COLOUR);
         }
     }
 }

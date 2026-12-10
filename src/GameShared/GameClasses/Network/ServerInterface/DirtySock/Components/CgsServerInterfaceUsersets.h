@@ -47,9 +47,13 @@ namespace CgsNetwork
             E_ACTION_COUNT  = 5,
         };
 
-        ServerInterfaceUsersets();
+        // Header-inline (DWARF CgsServerInterfaceUsersets.h:69): ARTIST keeps no out-of-line copy and
+        // BrnServerInterfaceBase's constructor stores the vtable pointer in place (0x827E1668).
+        // The console object is laid out by Construct; the constructor only installs the vtable.
+        ServerInterfaceUsersets() {}
 
-        virtual ~ServerInterfaceUsersets();
+        // Header-inline (DWARF CgsServerInterfaceUsersets.h dump: the destructor is defined in the header).
+        virtual ~ServerInterfaceUsersets() {}
 
         // Userset membership queries and kicks. The by-name and by-id forms find the
         // member's display-list index and kick through KickPlayer(index).

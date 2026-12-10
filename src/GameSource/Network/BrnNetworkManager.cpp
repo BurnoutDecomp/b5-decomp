@@ -6,6 +6,7 @@
 #include "GameSource/Network/BrnServerInterface.h"                                          // GetTelemetryComponent
 #include "GameSource/Network/Components/BrnServerInterfaceTelemetry.h"                      // BrnServerInterfaceTelemetry
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                          // CGS_ASSERT
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"                                       // rw::math::vpu::Max (GetMaxMessageSize)
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                                     // CgsCore::SPrintf
 #include "GameShared/GameClasses/Network/CgsNetworkConstants.h"                             // KI_MAX_TELEMETRY_DATA_SIZE
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceTelemetry.h"
@@ -1277,7 +1278,7 @@ namespace BrnNetwork
             if (!lbReliableOnly || laMessageDefs[liMsgType].mbReliable)
             {
                 const s32 liMessageSize = laMessageDefs[liMsgType].miMessageSize;
-                liMaxMsgSize = (liMaxMsgSize > liMessageSize) ? liMaxMsgSize : liMessageSize;
+                liMaxMsgSize = rw::math::vpu::Max<s32>(liMaxMsgSize, liMessageSize);   // DWARF call list: vpu::Max<int32_t>
             }
         }
         return liMaxMsgSize;

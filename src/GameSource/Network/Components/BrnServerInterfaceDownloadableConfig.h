@@ -44,7 +44,9 @@ namespace BrnNetwork
     class BrnServerInterfaceDownloadableConfig : public CgsNetwork::ServerInterfaceDownloadableConfig
     {
     public:
-        BrnServerInterfaceDownloadableConfig();
+        // Header-inline (DWARF BrnServerInterfaceDownloadableConfig.h:232 declares it, the dump defines it in the header): ARTIST keeps no
+        // out-of-line copy; BrnServerInterfaceBase's constructor stores the vtable pointer in place.
+        BrnServerInterfaceDownloadableConfig() {}
 
         // The destructor is implicit (DWARF BrnServerInterfaceDownloadableConfig.h:56, the class line);
         // ARTIST's deleting destructor 0x827DE378 is the 72-byte trivial one, with no out-of-line body.

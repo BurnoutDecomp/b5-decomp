@@ -1,5 +1,6 @@
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceDownloadableConfig.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT at ARTIST locations
+#include <string.h>                                           // strlen / strcmp (ParseConfigFile)
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySock.h"
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySockErrorHelpers.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
@@ -90,11 +91,6 @@ namespace CgsNetwork
     // ===========================================================================
     // Lifecycle
     // ===========================================================================
-
-    // The object is laid out by Construct; the constructor only installs the vtable.
-    ServerInterfaceDownloadableConfig::ServerInterfaceDownloadableConfig()
-    {
-    }
 
     // @ 0x8287ACC0 -- initialise the base component error slots and our own state.
     void ServerInterfaceDownloadableConfig::Construct()
@@ -280,10 +276,18 @@ namespace CgsNetwork
     }
 
     // @ 0x8287AE78 -- walk the registered field table, pulling each named field out of the
-    // downloaded record and writing it into its destination memory address.
+    // downloaded record and writing it into its destination memory address. Locals are DWARF's
+    // (CgsServerInterfaceDownloadableConfig.cpp:395..:401); the string length and the "TRUE" test are
+    // the compiler's inline strlen / strcmp expansions (ARTIST 0x8287AF28.. and 0x8287AFE0..).
     void ServerInterfaceDownloadableConfig::ParseConfigFile(const char* lpacConfigData)
     {
-        char lacBool[6] = { 0, 0, 0, 0, 0, 0 };
+        int32_t     liIndex;
+        int32_t*    lpnValue;
+        char*       lpcValue;
+        f32*  lpfValue;
+        bool*       lpbValue;
+        char        lacBoolValue[6] = { 0 };
+        const char* lpacStringValue;
 
         CGS_ASSERT_AT(lpacConfigData != 0,
             "NULL != lpacConfigData",
@@ -292,72 +296,57 @@ namespace CgsNetwork
             "mpaDataIDToMemAddrs != NULL",
             CGS_ARTIST_FILE, 417 /* ARTIST 0x8287AEFC */);
 
-        char* lpacBase = reinterpret_cast<char*>(this);
-
-        for (int32_t liIndex = 0; liIndex < miMemAddrTableSize; ++liIndex)
+        for (liIndex = 0; liIndex < miMemAddrTableSize; ++liIndex)
         {
-            const DataIDToMemoryAddr& lrEntry = mpaDataIDToMemAddrs[liIndex];
-
             // Skip fields that are absent from the record.
-            if (!TagFieldFind(lpacConfigData, lrEntry.mpacName))
-                continue;
-
-            char* lpacDest = lpacBase + lrEntry.miOffset;
-
-            switch (lrEntry.meDataType)
+            if (TagFieldFind(lpacConfigData, mpaDataIDToMemAddrs[liIndex].mpacName))
             {
-                case E_TYPE_INTEGER:
+                switch (mpaDataIDToMemAddrs[liIndex].meDataType)
                 {
-                    *reinterpret_cast<int*>(lpacDest) =
-                        TagFieldGetNumber(TagFieldFind(lpacConfigData, lrEntry.mpacName), 0);
-                    break;
-                }
-
-                case E_TYPE_STRING:
-                {
-                    // Copy the field text into the destination buffer; its capacity is the
-                    // field's own length (the X360 measures strlen of the located value).
-                    const char* lpacValue = TagFieldFind(lpacConfigData, lrEntry.mpacName);
-                    const char* lpacScan  = lpacValue;
-                    while (*lpacScan)
-                        ++lpacScan;
-                    const s32 liLength = static_cast<s32>(lpacScan - lpacValue);
-                    TagFieldGetString(lpacValue, lpacDest, liLength, "");
-                    break;
-                }
-
-                case E_TYPE_FLOAT:
-                {
-                    *reinterpret_cast<float*>(lpacDest) =
-                        TagFieldGetFloat(TagFieldFind(lpacConfigData, lrEntry.mpacName), 0.0f);
-                    break;
-                }
-
-                case E_TYPE_BOOL:
-                {
-                    TagFieldGetString(TagFieldFind(lpacConfigData, lrEntry.mpacName),
-                                      lacBool, 6, "");
-                    // True iff the value equals "TRUE" (byte-wise compare, stopping at the
-                    // first mismatch or the terminating NUL of either string).
-                    const char* lpacValue = lacBool;
-                    const char* lpacTrue  = "TRUE";
-                    int liDiff = *lpacValue - *lpacTrue;
-                    while (*lpacValue != 0 && liDiff == 0)
+                    case E_TYPE_INTEGER:
                     {
-                        ++lpacValue;
-                        ++lpacTrue;
-                        liDiff = *lpacValue - *lpacTrue;
+                        // The table stores byte offsets into this object (DataIDToMemoryAddr::miOffset): the cast only types the field address ARTIST forms as this + offset (0x8287AF68).
+                        lpnValue = reinterpret_cast<int32_t*>(reinterpret_cast<char*>(this) + mpaDataIDToMemAddrs[liIndex].miOffset);
+                        *lpnValue = TagFieldGetNumber(
+                            TagFieldFind(lpacConfigData, mpaDataIDToMemAddrs[liIndex].mpacName), 0);
+                        break;
                     }
-                    *lpacDest = (liDiff == 0) ? 1 : 0;
-                    break;
-                }
 
-                default:
-                {
-                    CGS_FAIL_AT(
-                        "Invalid Data Type",
-                        CGS_ARTIST_FILE, 478 /* ARTIST 0x8287B0A4 */);
-                    break;
+                    case E_TYPE_STRING:
+                    {
+                        // The table stores byte offsets into this object (DataIDToMemoryAddr::miOffset): the cast only types the field address ARTIST forms as this + offset (0x8287AF68).
+                        lpcValue = reinterpret_cast<char*>(this) + mpaDataIDToMemAddrs[liIndex].miOffset;
+                        lpacStringValue = TagFieldFind(lpacConfigData, mpaDataIDToMemAddrs[liIndex].mpacName);
+                        TagFieldGetString(lpacStringValue, lpcValue, strlen(lpacStringValue), "");
+                        break;
+                    }
+
+                    case E_TYPE_FLOAT:
+                    {
+                        // The table stores byte offsets into this object (DataIDToMemoryAddr::miOffset): the cast only types the field address ARTIST forms as this + offset (0x8287AF68).
+                        lpfValue = reinterpret_cast<f32*>(reinterpret_cast<char*>(this) + mpaDataIDToMemAddrs[liIndex].miOffset);
+                        *lpfValue = TagFieldGetFloat(
+                            TagFieldFind(lpacConfigData, mpaDataIDToMemAddrs[liIndex].mpacName), 0.0f);
+                        break;
+                    }
+
+                    case E_TYPE_BOOL:
+                    {
+                        TagFieldGetString(TagFieldFind(lpacConfigData, mpaDataIDToMemAddrs[liIndex].mpacName),
+                                          lacBoolValue, 6, "");
+                        // The table stores byte offsets into this object (DataIDToMemoryAddr::miOffset): the cast only types the field address ARTIST forms as this + offset (0x8287AF68).
+                        lpbValue = reinterpret_cast<bool*>(reinterpret_cast<char*>(this) + mpaDataIDToMemAddrs[liIndex].miOffset);
+                        *lpbValue = (strcmp(lacBoolValue, "TRUE") == 0);
+                        break;
+                    }
+
+                    default:
+                    {
+                        CGS_FAIL_AT(
+                            "Invalid Data Type",
+                            CGS_ARTIST_FILE, 478 /* ARTIST 0x8287B0A4 */);
+                        break;
+                    }
                 }
             }
         }

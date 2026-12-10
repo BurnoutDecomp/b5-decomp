@@ -17,10 +17,6 @@
 
 namespace CgsNetwork
 {
-    ServerInterfaceDirtySockX360::ServerInterfaceDirtySockX360()
-    {
-    }
-
     void ServerInterfaceDirtySockX360::Construct()
     {
         ServerInterfaceDirtySock::Construct();

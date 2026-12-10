@@ -55,7 +55,4 @@ namespace BrnNetwork
     // No constructor is declared: DWARF (BrnServerInterface.h:49) gives the class no members and no constructor, and
     // ARTIST holds no BrnServerInterface::BrnServerInterface (BrnNetworkManager::BrnNetworkManager 0x827E5530 calls the
     // base constructor and stores the vftables itself, 0x827E5550..0x827E5584), so it is the implicit, inline one.
-    BrnServerInterface::~BrnServerInterface()
-    {
-    }
 }

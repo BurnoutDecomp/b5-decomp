@@ -60,15 +60,6 @@ namespace CgsNetwork
         "Download Http",
     };
 
-    // The console object is laid out by Construct; the constructor only installs the vtable.
-    ServerInterfaceHttp::ServerInterfaceHttp()
-    {
-    }
-
-    ServerInterfaceHttp::~ServerInterfaceHttp()
-    {
-    }
-
     void ServerInterfaceHttp::Construct()
     {
         meStatus               = 2;

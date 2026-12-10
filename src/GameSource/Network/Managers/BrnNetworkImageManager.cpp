@@ -554,27 +554,24 @@ namespace BrnNetwork
         if ( !mbOutputMugshotData )
             return;
 
-        BrnNetworkModuleIO::GameStateToNetworkInterface* lpGameStateToNetworkInterface =
-            mpNetworkModule->GetGameStateToNetworkInterface();
-
-        BrnNetworkModuleIO::NetworkOutPostEventScalps lScalpsEvent;
-        lScalpsEvent.miNumScalpsWon = 0;
+        // Locals are DWARF's (lMugshotDataEvent, liIndex); the player ids go through the module's header-inline
+        // GetActiveRaceCarIndex (DWARF BrnNetworkModule.h:545, which ARTIST inlines here and which calls the
+        // out-of-line GameStateToNetworkInterface::GetActiveRaceCarIndex 0x82542190).
+        BrnNetworkModuleIO::NetworkOutPostEventScalps lMugshotDataEvent;
+        lMugshotDataEvent.miNumScalpsWon = 0;
         for ( s32 liIndex = 0; liIndex < KI_MAX_MUGSHOT_PLAYERS; ++liIndex )
         {
-            const MugshotData& lrMugshotData = maMugshotData[liIndex];
-            if ( lrMugshotData.mTakedownVictimPlayerID != -1 )
+            if ( maMugshotData[liIndex].mTakedownVictimPlayerID != -1 )
             {
-                BrnNetworkModuleIO::NetworkOutPostEventScalps::OnlineScalp& lrScalp =
-                    lScalpsEvent.maOnlineScalps[lScalpsEvent.miNumScalpsWon];
-                lrScalp.miAggressorIndex =
-                    lpGameStateToNetworkInterface->GetActiveRaceCarIndex(lrMugshotData.mTakedownAggressorPlayerID);
-                lrScalp.miVictimIndex =
-                    lpGameStateToNetworkInterface->GetActiveRaceCarIndex(lrMugshotData.mTakedownVictimPlayerID);
-                ++lScalpsEvent.miNumScalpsWon;
+                lMugshotDataEvent.maOnlineScalps[lMugshotDataEvent.miNumScalpsWon].miAggressorIndex =
+                    mpNetworkModule->GetActiveRaceCarIndex(maMugshotData[liIndex].mTakedownAggressorPlayerID);
+                lMugshotDataEvent.maOnlineScalps[lMugshotDataEvent.miNumScalpsWon].miVictimIndex =
+                    mpNetworkModule->GetActiveRaceCarIndex(maMugshotData[liIndex].mTakedownVictimPlayerID);
+                ++lMugshotDataEvent.miNumScalpsWon;
             }
         }
 
-        lpOutput->GetNetworkEventQueue()->AddEvent(lScalpsEvent);
+        lpOutput->GetNetworkEventQueue()->AddEvent(lMugshotDataEvent);
     }
 
     // ----------------------------------------------------------------------------------

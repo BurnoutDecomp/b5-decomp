@@ -190,7 +190,7 @@ namespace CgsNetwork
         ServerInterfaceDirtySock() {}
 
         // CgsServerInterfaceDirtySock.h:229
-        virtual ~ServerInterfaceDirtySock();
+        virtual ~ServerInterfaceDirtySock() {}
 
         // The network log stream the DirtySock components and the network managers print
         // their progress lines to (one process-wide object, unchannelled until set).

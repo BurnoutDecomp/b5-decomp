@@ -30,11 +30,14 @@ namespace BrnNetwork
     class BrnServerInterfaceTelemetry : public CgsNetwork::ServerInterfaceTelemetry
     {
     public:
-        BrnServerInterfaceTelemetry();
+        // Header-inline (DWARF BrnServerInterfaceTelemetry.h:27): ARTIST keeps no out-of-line copy;
+        // BrnServerInterfaceBase's constructor stores the vtable pointer in place (0x827E1668).
+        BrnServerInterfaceTelemetry() {}
 
         // Polymorphic teardown slot (the X360 deleting destructor restores the shared
         // component vtable at this+0 and conditionally frees).
-        virtual ~BrnServerInterfaceTelemetry();
+        // Header-inline (DWARF BrnServerInterfaceTelemetry.h:22: the destructor is defined in the header).
+        virtual ~BrnServerInterfaceTelemetry() {}
 
         // Prepare @ 0x82583650 -- run the base telemetry Prepare with the Burnout country-block
         // list + buffer caps, then latch the game's event-id -> keys mapping table.

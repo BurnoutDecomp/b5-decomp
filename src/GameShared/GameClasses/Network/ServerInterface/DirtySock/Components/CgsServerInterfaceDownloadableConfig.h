@@ -85,7 +85,10 @@ namespace CgsNetwork
             E_ACTION_COUNT                 = 1,
         };
 
-        ServerInterfaceDownloadableConfig();
+        // Header-inline (DWARF CgsServerInterfaceDownloadableConfig.h:89..): ARTIST keeps no out-of-line
+        // copy; BrnServerInterfaceBase's constructor stores the vtable pointer in place (0x827E1668).
+        // The object is laid out by Construct; the constructor only installs the vtable.
+        ServerInterfaceDownloadableConfig() {}
 
         // DWARF defines it in the header (CgsServerInterfaceDownloadableConfig.h:89) with an empty body.
         virtual ~ServerInterfaceDownloadableConfig() {}

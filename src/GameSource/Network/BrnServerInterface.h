@@ -116,8 +116,9 @@ namespace BrnNetwork
     class BrnServerInterface : public BrnServerInterfaceX360
     {
     public:
-        // Scalar deleting destructor (bodied in BrnServerInterface.cpp).
-        virtual ~BrnServerInterface();
+        // Header-inline (DWARF BrnServerInterface.h:102 defines it in the header): ARTIST's scalar deleting
+        // destructor 0x827E4090 restores every base component's vtable in place.
+        virtual ~BrnServerInterface() {}
 
         // Typed views of the facade's component table (slot = CgsNetwork::EComponents).
         // Inline on the console: each caller loads the slot's component pointer directly.
