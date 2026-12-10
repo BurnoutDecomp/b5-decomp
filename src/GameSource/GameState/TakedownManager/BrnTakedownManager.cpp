@@ -197,12 +197,23 @@ namespace BrnGameState
     // X360 0x82388FA8 (callers GameStateModule::OnModeFinish @0x82390EE0, ProcessGameEvents @0x823A0A18).
     // If a takedown camera is running, switch it off and hand the car back to the player (the two
     // posts @0x82389008 / 0x82389028), then reset every piece of state Prepare seeds.
-    void TakedownManager::ClearAllTakedowns(GameStateModuleIO::GameActionQueue* lpGameActionQueue)
+    void TakedownManager::ClearAllTakedowns(GameStateModuleIO::GameActionQueue* lpOutActionQueue)
     {
         if (IsInTakedownCamera())
         {
-            PostTakedownCameraState(lpGameActionQueue, E_ACTIVE_RACE_CAR_INDEX_INVALID, false, false);
-            PostPlayerCarDriver(lpGameActionQueue, BrnWorld::E_CAR_CONTROL_ENTITY_MODULE);
+            GameStateModuleIO::SetTakedownCameraAction lSetTakedownCameraAction;      // DWARF cpp:1005
+            GameStateModuleIO::SetPlayerCarDriverAction lSetPlayerCarDriverAction;    // DWARF cpp:1006
+
+            // DWARF's member order (BrnGameActions.h:1630..1633): the two flags, then the focus index. ARTIST writes only
+            // +0x04 / +0x05 / +0x00 (0x82388FF0, 0x82388FF8, 0x82389000): mbIsRevengeTakedown is left unset.
+            lSetTakedownCameraAction.mbActive              = false;
+            lSetTakedownCameraAction.mbIsSignature         = false;
+            lSetTakedownCameraAction.meFocusOnRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+            lpOutActionQueue->AddGameAction(lSetTakedownCameraAction);
+
+            lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
+            lSetPlayerCarDriverAction.mbIsDriveThru = false;
+            lpOutActionQueue->AddGameAction(lSetPlayerCarDriverAction);
         }
 
         ClearRaceCarData();

@@ -95,6 +95,7 @@ namespace BrnStreetData
     ChallengeHighScoreEntry::ClearScore( ScoreType leScoreType )
     {
         maPlayerNames[ leScoreType ].Construct( "" );
+        maPlayerNames[ leScoreType ].Clear();   // ARTIST 0x8231C750: a separate `stb 0, 0(name)` after Construct's call (DWARF CgsPlayerName.h:49)
         ChallengeData::SetScore( leScoreType, 0 );
         mDirty.UnSetBit( leScoreType );
         mValidScores.UnSetBit( leScoreType );

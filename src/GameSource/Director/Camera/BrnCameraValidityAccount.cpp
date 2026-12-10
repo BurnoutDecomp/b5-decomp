@@ -132,8 +132,10 @@ void ValidityAccount::Print(DebugPrinter& lrDebugPrinter) const
 // IsDebugDisplayActive() test that retail never raises.
 void ValidityAccount::Print(DebugLog& lrDebugLog) const
 {
+    // The loop tests the signed index against zero (ARTIST 0x8223E6E0 `cmpwi 0 ; blt` at 0x8223E750 and
+    // `cmpwi 0 ; bge` at 0x8223E980), as the DebugPrinter overload does, not against KI_INVALID_BITINDEX.
     for (s32 liFlag = mFlags.GetFirstNonZeroBit();
-         liFlag != CgsContainers::BitArray<32u>::KI_INVALID_BITINDEX;
+         liFlag >= 0;
          liFlag = mFlags.GetNextNonZeroBit(liFlag))
     {
         lrDebugLog.Append(KAAC_FLAG_NAMES[liFlag], rw::RGBA(255, 255, 255, 255));

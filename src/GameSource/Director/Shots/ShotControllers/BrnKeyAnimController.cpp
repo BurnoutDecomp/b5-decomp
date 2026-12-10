@@ -545,10 +545,18 @@ void KeyAnimController::SetParametricTime0To1(f32 lfParametricTime0To1)
 // ============================================================================
 f32 KeyAnimController::GetParametricTime0To1() const
 {
+    f32 lfParametricTime0To1;   // DWARF cpp:359 (the only local: no separate played-fraction temporary)
     CGS_ASSERT_AT(GetLength() > 0.0f, "GetLength() > 0.0f", CGS_ARTIST_FILE, 361);                                // cpp:361
 
-    const f32 lfPlayed = mfPlaybackTimer / GetLength();
-    const f32 lfParametricTime0To1 = mbReversed ? (1.0f - lfPlayed) : lfPlayed;
+    // ARTIST 0x8220ADBC..0x8220AE04 evaluates GetLength() in each arm.
+    if (!mbReversed)
+    {
+        lfParametricTime0To1 = mfPlaybackTimer / GetLength();
+    }
+    else
+    {
+        lfParametricTime0To1 = 1.0f - (mfPlaybackTimer / GetLength());
+    }
 
     return rw::math::fpu::Clamp(lfParametricTime0To1, 0.0f, 1.0f);
 }

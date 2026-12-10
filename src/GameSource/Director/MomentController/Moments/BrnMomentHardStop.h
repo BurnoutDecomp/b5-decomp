@@ -44,8 +44,8 @@ namespace BrnDirector
 
         // the per-frame hard-stop state
         // machine (see the .cpp).
-        virtual void Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviourController,
-                            const MomentSharedInfo& lrSharedInfo);
+        virtual void Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviourManager,
+                            const MomentSharedInfo& lSharedInfo);
 
         // adopt the tuning record.
         virtual void SetParameters(const Moment::Parameters* lpParameters);
@@ -62,9 +62,8 @@ namespace BrnDirector
         virtual EType GetInstanceType();
 
     private:
-        //  Declaration-only (its own ledger function).
-        void SetupShot(Camera::BehaviourHandle<Camera::Behaviour>* lpHandle,
-                       const void* lpShotRefSpec);
+        // DWARF BrnMomentHardStop.h / cpp:440. ARTIST keeps no copy (inlined into Update twice).
+        void SetupShot(Camera::BehaviourHandle<Camera::Behaviour>* lpShot, const Attrib::RefSpec* lpShotRef);
 
         //  (console offsets in comments; access BY NAME).
         Camera::BehaviourHandle<Camera::Behaviour> mRigCameraHandleA;   // +0x180
@@ -83,5 +82,12 @@ namespace BrnDirector
         bool              mbUsingA;                                      // +0x1D0
         u32               muNextShotIndex;                               // +0x1D4
         CrashAnalysis     mCrashAnalysisUsedAtSelection;                       // +0x1D8 (8 bytes)
+
+        // DWARF BrnMomentHardStop.h (declared between meCrashType :86 and mfUltraSloMoTimestepScale :92,
+        // defined in BrnMomentHardStop.cpp:29 / :31 / :30): static data, the PS3 symbols read
+        // BrnDirector::MomentHardStop::KU_CRASHES_BEFORE_FORCE_ULTRA_SLOMO etc. Static members: no layout.
+        static u32 KU_CRASHES_BEFORE_FORCE_ULTRA_SLOMO;
+        static f32 KF_ULTRA_SLOMO_TIMESTEP_MIN_SCALE;
+        static f32 KF_ULTRA_SLOMO_TIMESTEP_MAX_SCALE;
     };
 }

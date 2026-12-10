@@ -356,8 +356,8 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     void CrashModeScoring::DealWithHitProp(u16 luPropIndex, u8 luPropFlags)
     {
-        const s32 liLength = mRecentlyHitPropSet.GetLength();
-        for (s32 liPropSetIndex = 0; liPropSetIndex < liLength; ++liPropSetIndex)
+        // DWARF lists only liPropSetIndex (cpp:621): the length is re-read per pass (ARTIST 0x82320E5C lwz r11, 0x68(r29)).
+        for (s32 liPropSetIndex = 0; liPropSetIndex < mRecentlyHitPropSet.GetLength(); ++liPropSetIndex)
         {
             if (mRecentlyHitPropSet[static_cast<u32>(liPropSetIndex)] == luPropIndex)
             {
@@ -366,8 +366,8 @@ namespace BrnGameState
             }
         }
 
-        u16 luEntry = luPropIndex;
-        mRecentlyHitPropSet.Push(&luEntry);
+        // Push takes the parameter's own address (ARTIST 0x82320DD8 spills r4 to its home slot, 0x82320E6C passes it).
+        mRecentlyHitPropSet.Push(&luPropIndex);
         ++miNumPropsDestroyed;
 
         if ((luPropFlags & 0x2) != 0)

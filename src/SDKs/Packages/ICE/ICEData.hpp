@@ -273,7 +273,7 @@ public:
     bool IsNewSubTakeThisFrame() const     { return mbNewSubTakeThisFrame; }
     // The reference header guards the take pointer (0 == mpTakeData ? 0.0f : ...); ARTIST inlines the guard
     // into GetSubAssemRatio (0x8252B1AC..0x8252B1B8, 0x8252B1E0..0x8252B1EC).
-    f32  GetLength() const                 { return mpTakeData ? mpTakeData->GetLength() : 0.0f; }
+    f32  GetLength() const                 { return (0 == mpTakeData) ? 0.0f : mpTakeData->GetLength(); }
 
     // --- DECLARE-ONLY (data binding / parameter & sub-take setup; bodies elsewhere) ---
     void SetData(ICETakeData* lpTakeData, f32 lfParameter);

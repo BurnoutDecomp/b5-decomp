@@ -242,6 +242,11 @@ namespace BrnDirector
             const Behaviour* GetDebugInfoBehaviour() const { return mpDebugInfoBehaviour; }
             void SetTransform(const rw::math::vpu::Matrix44Affine& lrTransform) { mTransform = lrTransform; }
 
+            // DWARF Camera.h:170 / :198 (header-inline: ARTIST holds no function of either name; MomentHardStop::Update
+            // 0x82271438 expands both: the 8-byte ShotSelectionInfo copy to +0x154, the pointer store to +0x64).
+            void SetAnalysis(const CrashAnalysis* lpCrashAnalysis) { mpCrashAnalysis = lpCrashAnalysis; }
+            void SetShotSelectionInfo(const ShotSelectionInfo& lShotSelectionInfo) { mShotSelectionInfo = lShotSelectionInfo; }
+
             // ADDITIVE (the Behaviour base + BehaviourHelper::Update): the per-camera flag
             // state and the validity account that overlays its head set (see the union
             // below). The X360 reaches both with `addi rN, camera, 0x138`; named accessors so

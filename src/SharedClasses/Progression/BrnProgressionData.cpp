@@ -10,7 +10,7 @@
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnProgression::ProgressionData::GetProgressionRankData      @ 0x82311790
-//   BrnProgression::ProgressionData::GetTrophyUnlock             @ 0x823569F0
+//   (GetTrophyUnlock @ 0x823569F0 is header-inline now: BrnProgressionData.h)
 //   BrnProgression::ProgressionData::GetInterpolatedAIBalanceGraph @ 0x82676820
 
 #define BRN_PROGRESSION_ARTIST_HEADER "..\\..\\..\\SharedClasses\\Progression/BrnProgressionData.h"
@@ -39,16 +39,6 @@ const EventJunction* ProgressionData::GetEventJunction(u32 luIndex) const
 {
     CGS_ASSERT(luIndex < muEventJunctionCount, "luIndex < muEventJunctionCount");
     return &GetEventJunctions()[luIndex];
-}
-
-// X360 0x823569F0. Bounds-checked accessor into the trophy-unlock table (16-byte stride).
-TrophyUnlockData* ProgressionData::GetTrophyUnlock(u32 luIndex) const
-{
-    CGS_ASSERT_AT(luIndex < muTrophyUnlockCount,
-        "luIndex < muTrophyUnlockCount",
-            BRN_PROGRESSION_ARTIST_HEADER, 302 /* ARTIST 0x82356A20 */);
-
-    return &GetTrophyUnlocks()[luIndex];
 }
 
 // DecFIGS BrnProgressionData.cpp:100–122. ARTIST 0x82676974–0x8267697C and

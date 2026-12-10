@@ -251,45 +251,28 @@ void StartGameModeParams::Construct(GameStateModuleIO::EGameModeType leGameModeT
 {
     CGS_ASSERT_AT(static_cast<u32>(leStartMechanism) < E_GAMEMODESTARTMECHANISM_COUNT, "(uint32_t)leStartMechanism < E_GAMEMODESTARTMECHANISM_COUNT", CGS_ARTIST_FILE, 700);
 
-    meGameModeType   = leGameModeType;        // [180] +720
-    meStartMechanism = leStartMechanism;      // [196] +784
-    mPlayerPosition  = lPlayerPosition;       // [184] +736 (vmr128 v127,v1)
-    mStartDirection.SetZero();                // [188] +752 (vspltisw v0,0)
-
-    // Four all-FF / NaN invalid sentinels ([192],[193],[197],[200]).
-    miTakedownTarget        = -1;                                        // [192] +768
-    mePursuedCarGlobalIndex = static_cast<EGlobalRaceCarIndex_Stub>(-1); // [193] +772 (invalid index)
-    mTrafficLightTriggerId.SetInvalid();                                 // [197] +788 (IsValid()==false)
-    miShotGroup             = -1;                                        // [200] +800
-
-    // The single 1.0 store is the boost-earning default; traffic density defaults to 0.0.
-    mfBoostEarning           = 1.0f;          // [199] +796
-    mfTrafficDensity         = 0.0f;          // [198] +792
-    mfPlayerBaseDeformation  = 0.0f;          // [201] +804
-    mfProgressionRankAsRatio = 0.0f;          // [206] +824
-
-    // [x] CORRECTED 2026-08-26 (mount-closure round, re-dumped from the image). The banner above
-    // used to claim miRaceId and mPursuedCarID were "NOT written here". They ARE -- the console
-    // emits two 8-byte zero stores that the earlier reconstruction read past because they are
-    // `std` (not `stw`) and sit apart from the scalar cluster:
-    //     0x8231C24C  li  r11, 0
-    //     0x8231C274  std r11, 0x2C8(r31)      <- miRaceId      (+712, 8-byte CgsID)
-    //     0x8231C280  std r11, 0x308(r31)      <- mPursuedCarID (+776, 8-byte CgsID)
-    // This matters to THIS TU's new GetRaceId()/GetPursuedCarID() bodies: without the stores a
-    // freshly-Constructed params block hands ModeManager::Start (BrnModeManager_Start.cpp,
-    // `mRaceId = lpStartGameModeParams->GetRaceId()`) whatever was on the caller's stack.
-    // The two genuinely-unwritten members are muEventJunctionId (+0x328) and
-    // mpPlayerCarVehicleListEntry (+0x33C) -- neither offset appears in the store cluster.
-    miRaceId      = 0;                        // [177] +712 (`std r11, 0x2C8`)
-    mPursuedCarID = 0;                        // [194] +776 (`std r11, 0x308`)
-
-    // Per-event handles / ids cleared.
-    mpEventData           = NULL;             // [203] +812
-    muJunctionID          = 0;                // [204] +816
-    mpProgressionRankData = NULL;             // [205] +820
-
-    // Empty-but-usable checkpoint list (X360: trailing count word -> 0, off the -1 sentinel).
+    // The members in DWARF's declaration order (BrnGameModeParams.h:303..327). ARTIST's store cluster starts with
+    // the checkpoint array's count word (0x8231C270) and the 8-byte miRaceId (0x8231C274, `std`), and sets
+    // mPursuedCarID with the other `std` (0x8231C280). muEventJunctionId (+0x328) and mpPlayerCarVehicleListEntry
+    // (+0x33C) are not written here.
     maCheckpointDataArray.Construct();        // count @ +704
+    miRaceId                 = 0;             // +712 (`std r11, 0x2C8`)
+    meGameModeType           = leGameModeType;   // +720
+    mPlayerPosition          = lPlayerPosition;  // +736 (vmr128 v127,v1)
+    mStartDirection.SetZero();                   // +752 (vspltisw v0,0)
+    miTakedownTarget         = -1;            // +768
+    mePursuedCarGlobalIndex  = static_cast<EGlobalRaceCarIndex_Stub>(-1);   // +772
+    mPursuedCarID            = 0;             // +776 (`std r11, 0x308`)
+    meStartMechanism         = leStartMechanism; // +784
+    mTrafficLightTriggerId.SetInvalid();      // +788
+    mfTrafficDensity         = 0.0f;          // +792
+    mfBoostEarning           = 1.0f;          // +796 (the binary's one 1.0 store)
+    miShotGroup              = -1;            // +800
+    mfPlayerBaseDeformation  = 0.0f;          // +804
+    mpEventData              = NULL;          // +812
+    muJunctionID             = 0;             // +816
+    mpProgressionRankData    = NULL;          // +820
+    mfProgressionRankAsRatio = 0.0f;          // +824
 }
 
 // -----------------------------------------------------------------------------

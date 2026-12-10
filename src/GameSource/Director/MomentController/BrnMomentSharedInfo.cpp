@@ -35,17 +35,6 @@ namespace detail
         return lpTakeData->GetGuid();
     }
 
-    // Is this selected shot an iceanim block. The console compares the reference's leading
-    // 8 bytes against the generated iceanim class key and, only then, turns the allocated
-    // behaviour's collision policy on -- so the tag test is what proves the behaviour the
-    // shot-taking NewBehaviour handed back is an ICE-anim one. Both halves of that comparison
-    // are already published by name (RefSpec::GetClassKey / iceanim::ClassKey); nothing here
-    // reads a raw offset.
-    bool ShotReference_IsIceAnimClassKeyTagged(const Attrib::RefSpec* lpShot)
-    {
-        return lpShot->GetClassKey() == static_cast<u64>(Attrib::Gen::iceanim::ClassKey());
-    }
-
     // A ShotList element is a RefSpec; the take guid is read by building the generated
     // iceanim over it, which is what the behaviour that consumes the same element does.
     s32 IceAnimShotData_GetAnimGuid(const void* lpShotData)

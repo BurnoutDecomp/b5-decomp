@@ -6021,230 +6021,166 @@ void ProgressionManager::UnlockSpecialCars(u8 lu8LiveryType)
     }
 }
 
-// ===================================================================================
-// ProgressionManager::OnTrophyUnlock  @ 0x82389740
+// ProgressionManager::OnTrophyUnlock  @ 0x82389740 (DWARF BrnProgressionManager.cpp:2060)
 //
-// THE TROPHY-CONDITION MACHINE. Walk PROGRESSION.DAT's trophy-unlock table; for every
-// record whose type equals liTrophyType, test that type's own tally against the record's
-// threshold, and on the first record that both matches and passes, award its car and stop.
+// Walk PROGRESSION.DAT's trophy-unlock table; for every record whose type equals the argument, test that
+// type's own tally against the record's threshold, and on the first record that both matches and passes,
+// award its car and stop (UnlockCarFromTrophy).
 //
-// SHAPE OF THE WALK (asm 0x8238982C..0x82389F34):
-//   * the bound is muTrophyUnlockCount, cached once at 0x823897A0 into var_188 and reloaded
-//     at the tail (0x82389F14); the record pointer is `table_base + 16 * index` with the
-//     byte offset carried in var_1A0 and advanced by 16;
-//   * every iteration re-fetches the ProgressionData through the resource pointer and
-//     re-fires the bound assert -- that is GetTrophyUnlock @0x823569F0 inlined, which is
-//     why the assert's baked location is BrnProgressionData.h:302 and not this file;
-//   * a record whose type does not match is skipped WITHOUT touching the unlocked flag
-//     (`bne cr6, loc_82389F18` at 0x8238989C jumps past the test).
+// A ZERO THRESHOLD MEANS "ALREADY EARNED": `cmplwi r25, 0 ; bne 0x82389CD8` (0x823898A8) sends only a non-zero
+// number to the tally switch; a zero one runs the data-authoring asserts and falls to `li r22, 1` (0x82389CD0).
+// Types 1..21 carry no number (their condition was decided by the caller).
 //
-// ⭐ A ZERO THRESHOLD MEANS "ALREADY EARNED", NOT "NEVER". `cmplwi cr6, r25, 0` /
-// `bne loc_82389CD8` at 0x823898A8: only a NON-zero muNumberTrophyUnlock reaches the
-// tally switch. A zero one falls through the per-type "we need a number" assert chain to
-// LABEL_37, which sets the flag TRUE. That is how types 1..21 (the "complete/find all X"
-// trophies, whose condition the CALLER has already decided -- e.g. OnDriveThru's
-// AreAllDriveThrusCompleted) get awarded: they carry no number, and the asserts exist only
-// to catch a data author leaving a 0 in one of the 22..34 "reach N of these" rows.
-// ⚠️ This is the [[placeholder-identity-element]] shape inverted -- here 0 is not inert and
-// not "immediately never"; it is "immediately YES". Do not "guard" it.
-// ===================================================================================
-void ProgressionManager::OnTrophyUnlock(s32 liTrophyType)
+// ARTIST's locals are DWARF's (BrnProgressionManager.cpp:2062..:2085): GetTotalWinCount's three out values, the
+// table count, the index, the unlocked flag, the record and its three fields. The resource pointer's operator->
+// is called out of line once before the loop (the count, 0x8238979C) and once per record (0x82389834: GetTrophyUnlock
+// is inlined, its bound assert is the header's line 302). The 13 data-authoring asserts form an if-chain in the
+// order 22, 25, 23, 24, 26..34 (the compare chain at 0x823898B4..0x82389C74) and merge their FireAssert tail.
+void ProgressionManager::OnTrophyUnlock(s32 leUnlockType)
 {
-    // `GetTotalWinCount(&var_1A0, &var_198, &var_19C)` then `add r11, r11, r10` over the
-    // FIRST and THIRD out-params only -- rank wins + special-event wins. The middle
-    // (non-rank) count is deliberately not in the medal total.
-    u32 luRankWins         = 0;
-    u32 luNonRankWins      = 0;
-    u32 luSpecialEventWins = 0;
-    mProfile.GetTotalWinCount(luRankWins, luNonRankWins, luSpecialEventWins);
-    const u32 luTotalMedals = luRankWins + luSpecialEventWins;
+    u32 luTotalWinsForCurrentRank;      // DWARF cpp:2062
+    u32 luRankWin = 0;                  // DWARF cpp:2063
+    u32 luNonRankWin = 0;               // DWARF cpp:2064
+    u32 luSpecialEventsWonBefore = 0;   // DWARF cpp:2065
+    mProfile.GetTotalWinCount(luRankWin, luNonRankWin, luSpecialEventsWonBefore);
+    // `add r11, r11, r10` over the first and third out values (0x8238978C): rank wins plus special-event wins.
+    luTotalWinsForCurrentRank = luRankWin + luSpecialEventsWonBefore;
 
-    const ProgressionData* lpProgressionData = GetProgressionData();
-    if (lpProgressionData == 0)
+    const u32 luTrophyUnlockCount = mpProgressionData->GetTrophyUnlockCount();   // DWARF cpp:2070
+    u32 lCurrentTrophyUnlockNo;     // DWARF cpp:2071
+    bool lbCarUnlocked = false;     // DWARF cpp:2073
+
+    for (lCurrentTrophyUnlockNo = 0; lCurrentTrophyUnlockNo < luTrophyUnlockCount; ++lCurrentTrophyUnlockNo)
     {
-        // The console reaches the table through ResourcePtr<ProgressionData>::operator->,
-        // which asserts internally; there is no null test in this body. Guarding here rather
-        // than dereferencing null is a PC bring-up difference and nothing else -- everything
-        // below is a pure read of a resource that Prepare2's loader binds.
-        return;
-    }
+        TrophyUnlockData* lpCurrentTrophyUnlockData = mpProgressionData->GetTrophyUnlock(lCurrentTrophyUnlockNo);   // DWARF cpp:2077
+        CGS_ASSERT_AT(lpCurrentTrophyUnlockData != NULL, "lpCurrentTrophyUnlockData != NULL", CGS_ARTIST_FILE, 2162);
 
-    const u32 luTrophyUnlockCount = lpProgressionData->GetTrophyUnlockCount();
-    bool      lbConditionMet      = false;
-
-    for (u32 luIndex = 0; luIndex < luTrophyUnlockCount; ++luIndex)
-    {
-        // GetTrophyUnlock inlined: the bound assert is BrnProgressionData.h:302, the
-        // console's own baked location for it.
-        const TrophyUnlockData* lpCurrentTrophyUnlockData = lpProgressionData->GetTrophyUnlock(luIndex);
-        if (lpCurrentTrophyUnlockData == 0)
+        // `lhz r23, 4(r24)` then `cmpw` against the argument (0x82389890): the record's halfword type.
+        const TrophyUnlockData::UnlockType leDataUnlockType = lpCurrentTrophyUnlockData->GetUnlockType();   // DWARF cpp:2080
+        if (leDataUnlockType == leUnlockType)
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpCurrentTrophyUnlockData != NULL", CGS_ASSERT_LOCATION(KAC_UNLOCKS_FILE, 2162));
-            CgsDev::Assert::EndAssert();
-        }
+            const u32 luNumberForTrophyUnlock = lpCurrentTrophyUnlockData->GetNumberForTrophyUnlock();   // DWARF cpp:2084
+            const CgsID lCarToUnlock = lpCurrentTrophyUnlockData->GetCarUnlockID();                       // DWARF cpp:2085
 
-        // `lhz r23, 4(r24)` then `cmpw` against the argument -- a halfword field widened for
-        // the compare, which is why the record's type is a u16 and not the enum's int.
-        const s32 liRecordType = static_cast<s32>(lpCurrentTrophyUnlockData->GetUnlockType());
-        if (liRecordType != liTrophyType)
-        {
-            continue;
-        }
-
-        const u32   luNumberRequired = lpCurrentTrophyUnlockData->GetNumberForTrophyUnlock();
-        const CgsID lCarUnlockId     = lpCurrentTrophyUnlockData->GetCarUnlockID();
-
-        if (luNumberRequired == 0)
-        {
-            // The data-authoring guard chain. Each arm is the console's own line number; all
-            // of them fall through to "condition met", asserts or not.
-            switch (liTrophyType)
+            if (luNumberForTrophyUnlock == 0)
             {
-                case TrophyUnlockData::E_UNLOCKTYPE_NUM_MEDELS:
-                    CGS_FAIL("We need a number of medals for this\n");                  // :2174
-                    break;
-                case TrophyUnlockData::E_UNLOCKTYPE_NUM_CRASH_ROADRULES:
-                    CGS_FAIL("We need a number of Road rules for this\n");              // :2175
-                    break;
-                case TrophyUnlockData::E_UNLOCKTYPE_NUM_ROADRULES:
-                    CGS_FAIL("We need a number of Road rules for this\n");              // :2176
-                    break;
-                case TrophyUnlockData::E_UNLOCKTYPE_NUM_TIME_ROADRULES:
-                    CGS_FAIL("We need a number of Road rules for this\n");              // :2177
-                    break;
-                case TrophyUnlockData::E_UNLOCKTYPE_NUM_NORMALTAKEDOWNS:
-                    CGS_FAIL("We need a number that is not 0\n");                       // :2178
-                    break;
-                case TrophyUnlockData::E_UNLOCKTYPE_NUM_SIGNATURETAKEDOWNS:
-                    CGS_FAIL("We need a number that is not 0\n");                       // :2179
-                    break;
-                case TrophyUnlockData::E_UNLOCKTYPE_NUM_JUMPS:
-                    CGS_FAIL("We need a number that is not 0\n");                       // :2180
-                    break;
-                case TrophyUnlockData::E_UNLOCKTYPE_NUM_SMASHES:
-                    CGS_FAIL("We need a number that is not 0\n");                       // :2181
-                    break;
-                case TrophyUnlockData::E_UNLOCKTYPE_NUM_STUNTS:
-                    CGS_FAIL("We need a number that is not 0\n");                       // :2184
-                    break;
-                case TrophyUnlockData::E_UNLOCKTYPE_NUM_ONLINE_VERTICLE_TAKEDOWNS:
-                    CGS_FAIL("We need a number that is not 0\n");                       // :2185
-                    break;
-                case TrophyUnlockData::E_UNLOCKTYPE_NUM_PERCENTAGE_PARALLELPARK_ONLINE:
-                    CGS_FAIL("We need a number that is not 0\n");                       // :2186
-                    break;
-                case TrophyUnlockData::E_UNLOCKTYPE_NUM_OF_EACH_ONLINE_EVENT_COMPLETE:
-                    CGS_FAIL("We need a number that is not 0\n");                       // :2187
-                    break;
-                default:
-                    // Types 1..21 (and 34) reach here with no assert: they carry no number by
-                    // design. The console's switch has no default arm and simply falls through.
-                    break;
+                if (leUnlockType == TrophyUnlockData::E_UNLOCKTYPE_NUM_MEDELS)
+                {
+                    CGS_FAIL_STREAM_AT("We need a number of medals for this\n", CGS_ARTIST_FILE, 2174);
+                }
+                if (leUnlockType == TrophyUnlockData::E_UNLOCKTYPE_NUM_CRASH_ROADRULES)
+                {
+                    CGS_FAIL_STREAM_AT("We need a number of Road rules for this\n", CGS_ARTIST_FILE, 2175);
+                }
+                if (leUnlockType == TrophyUnlockData::E_UNLOCKTYPE_NUM_ROADRULES)
+                {
+                    CGS_FAIL_STREAM_AT("We need a number of Road rules for this\n", CGS_ARTIST_FILE, 2176);
+                }
+                if (leUnlockType == TrophyUnlockData::E_UNLOCKTYPE_NUM_TIME_ROADRULES)
+                {
+                    CGS_FAIL_STREAM_AT("We need a number of Road rules for this\n", CGS_ARTIST_FILE, 2177);
+                }
+                if (leUnlockType == TrophyUnlockData::E_UNLOCKTYPE_NUM_NORMALTAKEDOWNS)
+                {
+                    CGS_FAIL_STREAM_AT("We need a number that is not 0\n", CGS_ARTIST_FILE, 2178);
+                }
+                if (leUnlockType == TrophyUnlockData::E_UNLOCKTYPE_NUM_SIGNATURETAKEDOWNS)
+                {
+                    CGS_FAIL_STREAM_AT("We need a number that is not 0\n", CGS_ARTIST_FILE, 2179);
+                }
+                if (leUnlockType == TrophyUnlockData::E_UNLOCKTYPE_NUM_JUMPS)
+                {
+                    CGS_FAIL_STREAM_AT("We need a number that is not 0\n", CGS_ARTIST_FILE, 2180);
+                }
+                if (leUnlockType == TrophyUnlockData::E_UNLOCKTYPE_NUM_SMASHES)
+                {
+                    CGS_FAIL_STREAM_AT("We need a number that is not 0\n", CGS_ARTIST_FILE, 2181);
+                }
+                if (leUnlockType == TrophyUnlockData::E_UNLOCKTYPE_NUM_STUNTS)
+                {
+                    CGS_FAIL_STREAM_AT("We need a number that is not 0\n", CGS_ARTIST_FILE, 2182);
+                }
+                if (leUnlockType == TrophyUnlockData::E_UNLOCKTYPE_NUM_ONLINE_VERTICLE_TAKEDOWNS)
+                {
+                    CGS_FAIL_STREAM_AT("We need a number that is not 0\n", CGS_ARTIST_FILE, 2184);
+                }
+                if (leUnlockType == TrophyUnlockData::E_UNLOCKTYPE_NUM_PERCENTAGE_PARALLELPARK_ONLINE)
+                {
+                    CGS_FAIL_STREAM_AT("We need a number that is not 0\n", CGS_ARTIST_FILE, 2185);
+                }
+                if (leUnlockType == TrophyUnlockData::E_UNLOCKTYPE_NUM_OF_EACH_ONLINE_EVENT_COMPLETE)
+                {
+                    CGS_FAIL_STREAM_AT("We need a number that is not 0\n", CGS_ARTIST_FILE, 2186);
+                }
+                if (leUnlockType == TrophyUnlockData::E_UNLOCKTYPE_NUM_MUG_SHOTS_COLLECTED)
+                {
+                    CGS_FAIL_STREAM_AT("We need a number that is not 0\n", CGS_ARTIST_FILE, 2187);
+                }
+                lbCarUnlocked = true;
             }
-            lbConditionMet = true;
-        }
-        else
-        {
-            // The `addi r11, r23, -0x16 / cmplwi r11, 0xC` jump table @0x82389CD8 -- exactly
-            // types 22..34, with 27 falling to the default (unknown) arm. Every comparison is
-            // the compiler's unsigned `>=` idiom (`subfc/subfe/addi r22, r11, 1`) except where
-            // noted.
-            switch (liTrophyType)
+            else
             {
+                // `addi r11, r23, -0x16 ; cmplwi r11, 0xC` jump table (0x82389CD8): types 22..34, with 27 falling to
+                // the default arm. The arms are laid out in this order in ARTIST (0x82389D30..0x82389E78).
+                // Each comparison is the compiler's unsigned `>=` idiom (`subfc / subfe / addi 1`).
+                switch (leDataUnlockType)
+                {
                 case TrophyUnlockData::E_UNLOCKTYPE_NUM_MEDELS:
-                    lbConditionMet = (luTotalMedals >= luNumberRequired);
+                    lbCarUnlocked = luTotalWinsForCurrentRank >= luNumberForTrophyUnlock;
                     break;
-
-                // The three road-rule tallies are the MANAGER's, not the profile's
-                // (manager+133464/+133460/+133456).
+                // The three road-rule tallies are the manager's own (manager +0x20958 / +0x20954 / +0x20950).
                 case TrophyUnlockData::E_UNLOCKTYPE_NUM_ROADRULES:
-                    lbConditionMet = (static_cast<u32>(miNumberOfNumberOfCompleteRoadRulesRuledByPlayer)
-                                          >= luNumberRequired);
+                    lbCarUnlocked = static_cast<u32>(miNumberOfNumberOfCompleteRoadRulesRuledByPlayer) >= luNumberForTrophyUnlock;
                     break;
                 case TrophyUnlockData::E_UNLOCKTYPE_NUM_TIME_ROADRULES:
-                    lbConditionMet = (static_cast<u32>(miNumberOfParTimeRoadRulesRuledByPlayer)
-                                          >= luNumberRequired);
+                    lbCarUnlocked = static_cast<u32>(miNumberOfParTimeRoadRulesRuledByPlayer) >= luNumberForTrophyUnlock;
                     break;
                 case TrophyUnlockData::E_UNLOCKTYPE_NUM_CRASH_ROADRULES:
-                    lbConditionMet = (static_cast<u32>(miNumberOfParCrashRoadRulesRuledByPlayer)
-                                          >= luNumberRequired);
+                    lbCarUnlocked = static_cast<u32>(miNumberOfParCrashRoadRulesRuledByPlayer) >= luNumberForTrophyUnlock;
                     break;
-
                 case TrophyUnlockData::E_UNLOCKTYPE_NUM_NORMALTAKEDOWNS:
-                    lbConditionMet = (static_cast<u32>(mProfile.GetTotalTakedownCount())
-                                          >= luNumberRequired);
+                    lbCarUnlocked = static_cast<u32>(mProfile.GetTotalTakedownCount()) >= luNumberForTrophyUnlock;
                     break;
-
-                // ⛔⛔ THE COMPARISON IS THE OTHER WAY ROUND, AND THAT IS THE BINARY, NOT A
-                // TYPO. Case 31 is the ONLY arm whose `subfc` operands are swapped:
-                //     0x82389E4C  lwz   r11, 0x30C(r19)      ; miTotalOnlineVerticleTakedownCount
-                //     0x82389E50  subfc r11, r11, r25        ; r25 - r11   <-- reversed
-                //     0x82389E54  subfe r11, r11, r11
-                //     0x82389E58  addi  r22, r11, 1          ; r22 = (threshold >= tally)
-                // Every other arm is `subfc r11, r25, r11` == (tally >= threshold). So this
-                // trophy is awarded while the player has FEWER vertical takedowns than the
-                // requirement and stops being awarded once they pass it -- i.e. it is
-                // effectively always true at 0 takedowns. Reproduced verbatim; it looks like an
-                // original-source slip and is exactly the kind of thing a "tidy-up" would
-                // silently correct. Do not flip it without new evidence.
-                case TrophyUnlockData::E_UNLOCKTYPE_NUM_ONLINE_VERTICLE_TAKEDOWNS:
-                    lbConditionMet = (luNumberRequired
-                                          >= static_cast<u32>(mProfile.GetTotalOnlineVerticleTakedownCount()));
-                    break;
-
                 case TrophyUnlockData::E_UNLOCKTYPE_NUM_JUMPS:
-                    lbConditionMet = (static_cast<u32>(mProfile.GetStuntElementCount(
-                                          BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP)) >= luNumberRequired);
+                    lbCarUnlocked = static_cast<u32>(mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_JUMP)) >= luNumberForTrophyUnlock;
                     break;
                 case TrophyUnlockData::E_UNLOCKTYPE_NUM_SMASHES:
-                    lbConditionMet = (static_cast<u32>(mProfile.GetStuntElementCount(
-                                          BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH)) >= luNumberRequired);
+                    lbCarUnlocked = static_cast<u32>(mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_SMASH)) >= luNumberForTrophyUnlock;
                     break;
                 case TrophyUnlockData::E_UNLOCKTYPE_NUM_STUNTS:
-                    lbConditionMet = (static_cast<u32>(mProfile.GetStuntElementCount(
-                                          BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD)) >= luNumberRequired);
+                    lbCarUnlocked = static_cast<u32>(mProfile.GetStuntElementCount(BrnGameState::E_STUNT_ELEMENT_TYPE_BILLBOARD)) >= luNumberForTrophyUnlock;
                     break;
-
-                // `lbz r11, 0x1E2(r19)` + `extsb` -- a SIGNED byte, compared through the same
-                // unsigned idiom, so a negative rating wraps huge and passes. Reproduced as the
-                // sign-extended value re-read as unsigned rather than "cleaned up".
-                case TrophyUnlockData::E_UNLOCKTYPE_NUM_PERCENTAGE_PARALLELPARK_ONLINE:
-                    lbConditionMet = (static_cast<u32>(static_cast<s32>(
-                                          mProfile.GetPowerParkingBetweenOtherPlayersBestRating()))
-                                      >= luNumberRequired);
-                    break;
-
-                // ⭐ THIS ARM IGNORES THE THRESHOLD ENTIRELY. `lwz 0x130/0x134/0x13C(r16)`
-                // against the literal 5 (`cmpwi cr6, r11, 5`), on the PROFILE not the manager:
-                // Profile+304/+308/+316 == maGameModeTypeAmountCompleted[10]/[11]/[13], the
-                // three online modes E_MODE_ONLINE_RACE, E_MODE_ONLINE_ROAD_RAGE and
-                // E_MODE_ONLINE_BURNING_HOME_RUN. Index 12 (E_MODE_ONLINE_FUGITIVE) is NOT
-                // tested -- the console reads +0x134 then jumps to +0x13C.
-                case TrophyUnlockData::E_UNLOCKTYPE_NUM_OF_EACH_ONLINE_EVENT_COMPLETE:
-                    lbConditionMet =
-                        mProfile.GetGameModeTypeCompleted(GsmIO::E_MODE_ONLINE_RACE)             >= 5 &&
-                        mProfile.GetGameModeTypeCompleted(GsmIO::E_MODE_ONLINE_ROAD_RAGE)        >= 5 &&
-                        mProfile.GetGameModeTypeCompleted(GsmIO::E_MODE_ONLINE_BURNING_HOME_RUN) >= 5;
-                    break;
-
                 case TrophyUnlockData::E_UNLOCKTYPE_NUM_MUG_SHOTS_COLLECTED:
-                    lbConditionMet = (static_cast<u32>(mProfile.GetNumAllMugshots()) >= luNumberRequired);
+                    lbCarUnlocked = static_cast<u32>(mProfile.GetNumAllMugshots()) >= luNumberForTrophyUnlock;
                     break;
-
+                // This arm ignores the threshold: the profile's completed counts of the online race, road rage and
+                // burning home run modes (+0x130 / +0x134 / +0x13C of the profile, 0x82389E18) against the literal 5.
+                case TrophyUnlockData::E_UNLOCKTYPE_NUM_OF_EACH_ONLINE_EVENT_COMPLETE:
+                    lbCarUnlocked = mProfile.GetGameModeTypeCompleted(GsmIO::E_MODE_ONLINE_RACE) >= 5
+                                 && mProfile.GetGameModeTypeCompleted(GsmIO::E_MODE_ONLINE_ROAD_RAGE) >= 5
+                                 && mProfile.GetGameModeTypeCompleted(GsmIO::E_MODE_ONLINE_BURNING_HOME_RUN) >= 5;
+                    break;
+                // The comparison is the other way round in this arm (`subfc r11, r11, r25`, 0x82389E50): the number
+                // against the tally.
+                case TrophyUnlockData::E_UNLOCKTYPE_NUM_ONLINE_VERTICLE_TAKEDOWNS:
+                    lbCarUnlocked = luNumberForTrophyUnlock >= static_cast<u32>(mProfile.GetTotalOnlineVerticleTakedownCount());
+                    break;
+                // `lbz r11, 0x1E2(r19) ; extsb`: a signed byte through the same unsigned idiom.
+                case TrophyUnlockData::E_UNLOCKTYPE_NUM_PERCENTAGE_PARALLELPARK_ONLINE:
+                    lbCarUnlocked = static_cast<u32>(static_cast<s32>(mProfile.GetPowerParkingBetweenOtherPlayersBestRating())) >= luNumberForTrophyUnlock;
+                    break;
                 default:
-                    // Includes E_UNLOCKTYPE_NUM_SIGNATURETAKEDOWNS (27), which the jump table
-                    // routes to the default arm -- it has no tally in this build.
-                    CGS_FAIL("Unknown trophy unlock");                                  // :2270
+                    CGS_FAIL_STREAM_AT("Unknown trophy unlock = " << leDataUnlockType << "\n", CGS_ARTIST_FILE, 2270);
                     break;
+                }
             }
-        }
 
-        if (lbConditionMet)
-        {
-            if (UnlockCarFromTrophy(lCarUnlockId, liTrophyType))
+            if (lbCarUnlocked)
             {
-                return;   // `bne cr6, loc_82389F38` -- the walk stops at the first award
+                if (UnlockCarFromTrophy(lCarToUnlock, leUnlockType))
+                {
+                    break;   // `bne cr6, loc_82389F38`: the walk stops at the first award
+                }
             }
         }
     }

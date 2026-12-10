@@ -303,21 +303,20 @@ namespace BrnGameState
     void
     PaybackManager::UpdateCountdown()
     {
-        const f32 lfTimeStep =
-            mTimerStatusInterface.GetGameTimerStatus()->GetCurrentTimeStep();
+        // DWARF lists only lCountdown (cpp:926): the time step is read in place.
+        mfCountdownTimer -= mTimerStatusInterface.GetGameTimerStatus()->GetCurrentTimeStep();
 
-        mfCountdownTimer -= lfTimeStep;
-
-        if (mfCountdownTimer > 0.0f)
+        // ARTIST 0x82391964 `bgt` over the -1.0 store (0x8239196C, the 0x820037C8 literal): the out-of-time arm
+        // is the fall-through, the HUD update follows it.
+        if (mfCountdownTimer <= 0.0f)
+        {
+            mfCountdownTimer = -1.0f;
+        }
+        else
         {
             BrnGui::GuiEventUpdateDirtyTrickCountdown lCountdown;   // DWARF cpp:926
             lCountdown.mrSecsRemaining = mfCountdownTimer;
             mpGameStateModule->GetOutputGuiEventQueue()->AddGuiEvent(lCountdown);
-
-        }
-        else
-        {
-            mfCountdownTimer = -1.0f;
         }
     }
 

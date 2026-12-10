@@ -6,6 +6,12 @@
 #include "SharedClasses/Progression/BrnRaceBalance.h"
 #include "SharedClasses/Progression/BrnRaceEventData.h"   // EventRacerPersonality (complete: GetPersonality indexes the 16-byte table)
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT (GetPersonality's :497 guard)
+#include "SharedClasses/Progression/BrnTrophyUnlockData.h" // TrophyUnlockData complete: GetTrophyUnlock indexes the 16-byte table
+
+// ARTIST's spelling of this header's path in the assert strings (0x82022A48).
+#ifndef BRN_PROGRESSION_ARTIST_HEADER
+#define BRN_PROGRESSION_ARTIST_HEADER "..\\..\\..\\SharedClasses\\Progression/BrnProgressionData.h"
+#endif
 
 #include "types.hpp"            // uintptr_t (the serialised 32-bit array-base slots below)
 
@@ -77,8 +83,16 @@ struct ProgressionData
     // GetRivalCount below); no layout change.
     u32 GetProgressionRankCount() const { return muProgressionRankCount; }
 
-    // X360 0x823569F0. Returns &mpaTrophyUnlocks[luIndex] (asserts the bound).
-    TrophyUnlockData* GetTrophyUnlock(u32 luIndex) const;
+    // DWARF BrnProgressionData.h:150 (declaration), defined inline in the header: the bound assert's file is this
+    // header and its line 302 (ARTIST 0x82389850 `li r5, 0x12E` in the OnTrophyUnlock expansion, 0x82356A20 in the
+    // standalone copy 0x823569F0), and the _compile entries list it as a unity member with no .cpp home.
+    // Returns &mpaTrophyUnlocks[luIndex].
+    TrophyUnlockData* GetTrophyUnlock(u32 luIndex) const
+    {
+        CGS_ASSERT_AT(luIndex < muTrophyUnlockCount, "luIndex < muTrophyUnlockCount",
+                      BRN_PROGRESSION_ARTIST_HEADER, 302);
+        return &GetTrophyUnlocks()[luIndex];
+    }
 
     // The trophy table's length. The X360 has no standalone symbol -- ProgressionManager::
     // OnTrophyUnlock @0x82389740 inlines the read as `lwz r14, 0x44(r3)` right after the

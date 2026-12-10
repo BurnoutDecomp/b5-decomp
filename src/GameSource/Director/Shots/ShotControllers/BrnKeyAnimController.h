@@ -94,8 +94,8 @@ public:
     // in the original (h:69) -- every caller has it folded in.
     f32 GetLength() const
     {
-        const ICE::ICETakeData* lpTakeData = mPlaybackTake.GetData();
-        return lpTakeData ? lpTakeData->GetLength() : 0.0f;
+        // DWARF's call list: ICETake::GetLength (ICEData.hpp:276 on x360), which reads the take data.
+        return mPlaybackTake.GetLength();
     }
 
     // Seek to lfParametricTime0To1 (0..1) of the take. @0x821F80F8 (cpp:331).

@@ -5,7 +5,6 @@
 #include "GameSource/Director/Utils/BrnDirectorVehicleTracker.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/MomentController/Moments/BrnMomentHardStop.cpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                    // CGS_ASSERT
-#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Director/Camera/Behaviours/BehaviourRig.h"        // Camera::Behaviour (the candidates' base accessors)
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourIceAnim.h"  // Camera::BehaviourIceAnim::SetUseCollisionPolicy
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"               // CgsCore::SPrintf
@@ -13,9 +12,8 @@
 #include "GameSource/Director/DirectorModule/BrnDirectorModuleDebugPrinter.h"   // DebugLog
 #include "GameSource/Director/Utils/BrnShotSelector.h"                // ShotSelector::GetCrashShot
 #include "GameSource/AttribSys/Enums/CrashEvents.h"                  // AttribSys::Enums::CrashEvents (the analysis bits)
+#include "GameSource/AttribSys/Generated/classes/iceanim.h"           // Attrib::Gen::iceanim::ClassKey (SetupShot's tag test)
 #include <cmath>                                                      // std::cos (KF_MAX_DOT_PRODUCT_FOR_HARD_STOP's dyn-init)
-#include <cstdlib>                                                    // [diag] / [harness pin] getenv, atof
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"            // [diag] gpDebugPrint
 
 // BrnDirector::MomentHardStop -- reconstructed from the console executable
 // (home file BrnMomentHardStop.cpp; member/parameter names verbatim
@@ -25,112 +23,31 @@
 //   Construct   Prepare   Update
 //   SetParameters                     GetName
 
+// File-scope constants, DWARF BrnMomentHardStop.cpp:25 / :26 / :27: `const float32_t`, printed without
+// `extern` in the dump (internal linkage), in the global namespace.
+//   KF_MAX_ANGLE_FOR_HARD_STOP: 55 degrees. The only image evidence is the double the dynamic initializer
+//     of KF_MAX_DOT_PRODUCT_FOR_HARD_STOP loads, 0x8200D520 = 0x3FEEB7C163000000 = 55 * (f64)0.017453292f.
+//   KF_MAX_DOT_PRODUCT_FOR_HARD_STOP lives in .bss (0x82FAA848, which reads 0 in the image BY DEFINITION):
+//     its CRT initializer 0x82C484E0 does `lfd f1, 0x8200D520; bl cos (0x82C096A0); frsp; stfs 0x82FAA848`
+//     and the value is 0x3F12D5E8 (0.57357645f, cos 55 degrees). Update compares the car's up axis
+//     against it (`vcmpgtfp.` @0x82271944).
+//   KF_MIN_HEIGHT_FOR_HARD_STOP: the 4.0f literal 0x82004EF4 (`lfs` @0x8227196C) the above-ground distance
+//     is compared against.
+static const f32 KF_MAX_ANGLE_FOR_HARD_STOP = 55.0f;
+static const f32 KF_MAX_DOT_PRODUCT_FOR_HARD_STOP = static_cast<f32>(std::cos(0.959931081160903));
+static const f32 KF_MIN_HEIGHT_FOR_HARD_STOP = 4.0f;
+
 namespace BrnDirector
 {
 
-namespace
-{
-    // Read-only-data constants (values read from the console image):
-    //   3        every 3rd high-energy world crash forces ultra slo-mo
-    //   0.005f   ultra slo-mo timestep scale range MIN
-    //   0.01f    ultra slo-mo timestep scale range MAX
-    const u32 KU_CRASHES_BEFORE_FORCE_ULTRA_SLOMO = 3;
-    const f32 KF_ULTRA_SLOMO_TIMESTEP_MIN_SCALE   = 0.005f;
-    const f32 KF_ULTRA_SLOMO_TIMESTEP_MAX_SCALE   = 0.01f;
-
-    // Camera-state head bits the moment raises (the moment family's shared per-bit
-    // vocabulary -- BrnCameraState.h; bit roles not yet recovered):
-    // KU_HEAD_FLAG_SEARCHING: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    // KU_HEAD_FLAG_ALLOCATED: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    // KU_HEAD_FLAG_PREPARING: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    // KU_HEAD_FLAG_INHIBITED: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    // KU_HEAD_FLAG_VALID: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-
-    // The camera-state CURRENT flags the VALID body touches (roles not recovered):
-    // SetFlag(8) is raised each valid frame; IsFlagSet(1) gates staying valid.
-
-    // The debug-log colours (packed RGBA words the console build passes literally).
-    // KU_LOG_COLOUR_RED retired (no DWARF name): its 2 use(s) spell rw::RGBA(0, 0, 255, 255), the immediate the u32 constant gave
-    // KU_LOG_COLOUR_ORANGE retired (no DWARF name): its 5 use(s) spell rw::RGBA(0, 255, 128, 255), the immediate the u32 constant gave
-
-    // ⭐ CORRECTED 2026-09-25 (FX-DIRECTOR2): KF_MAX_DOT_PRODUCT_FOR_HARD_STOP (the PS3 build names it,
-    // Update @0x7EF80) -- the "still upright" gate SEARCHING tests the player car's up vector against
-    // (`vcmpgtfp.` of transform yAxis.y vs this, splatted, @0x82271918..0x82271938: the car's up axis
-    // within 55 degrees of world up). It lives in .bss (0x82FAA848, which reads 0 in the image BY
-    // DEFINITION) and is written by a CRT dyn-init thunk, 0x82C484E0:
-    //     lfd  f1, 0x8200D520      0x3FEEB7C163000000 == 0.959931081160903 == 55 * (f64)0.017453292f
-    //     bl   0x82C096A0          cos (the CRT double cos -- CrashAnalyser::Update's call target too)
-    //     frsp ; stfs 0x82FAA848   -> 0x3F12D5E8 (0.57357645f; the f32 rounding margin is ~2e-8, far
-    //                                 beyond any last-ulp difference between the two CRTs)
-    // This body used to model it as a 0.0f "speed-diff threshold" read out of the image -- the .bss
-    // zero -- which let a car tilted anywhere short of 90 degrees pass. The accessor it is compared
-    // with (MomentSharedInfo_GetCrashSpeedDiff) does read the up vector's y; only its name is off.
-    const f32 KF_MAX_DOT_PRODUCT_FOR_HARD_STOP = static_cast<f32>(std::cos(0.959931081160903));
-
-    // [diag] BRN_CRASHCAM_DIAG -- NOT IN THE X360 BINARY. The hard-stop moment's own trace: the frame it
-    // allocates its two shots (band, analysis, the ultra slo-mo roll), every change of the two candidates'
-    // gates while it waits in FOUND_PREPARING (frames since the allocation), the frame it goes VALID, and
-    // how long it stays and why it lets go. Default off, hard-capped at KI_HARDSTOP_DIAG_LINES lines.
-    const s32 KI_HARDSTOP_DIAG_LINES = 200;
-    s32 siHardStopDiagFrames = 0;     // [diag] frames since the shots were allocated / since VALID
-    s32 siHardStopDiagLastKey = -1;   // [diag] the last printed candidate-gate tuple
-
-    s32 HardStopDiagKey(Camera::Behaviour* lpA, Camera::Behaviour* lpB)
-    {
-        return (lpA->CanSwitchFromMeNow() ? 1 : 0) | (lpA->HasFailed() ? 2 : 0) | (lpA->CanSwitchToMeNow() ? 4 : 0)
-             | (lpB->CanSwitchFromMeNow() ? 8 : 0) | (lpB->HasFailed() ? 16 : 0) | (lpB->CanSwitchToMeNow() ? 32 : 0);
-    }
-}
-
-namespace detail
-{
-    // ---- MomentSharedInfo reaches (the record is un-homed; the Moment base
-    // type-erases it to const void*). DECLARATION-ONLY named helpers per the
-    // moment-family precedent (BrnMomentHitTraffic.cpp's detail reach); console
-    // shared-info offsets in comments; role names FLAG-inferred from the uses.
-    // Replace with the real accessors when the MomentSharedInfo home lands. ----
-
-    // The live crash analysis (+1348, a pointer to the CrashAnalysis record).
-
-    // Player-state block (+1284) fields:
-
-    // Vehicle-dynamics block (+1292) fields:
-
-
-
-    // Block +1356 (a byte pair; at least one set for eligibility, the first also
-    // biases the A-shot pick):
-
-    // ⛔ THE TWO BEHAVIOUR-HANDLE RESOLVER SHIMS ARE GONE. They stood here declared and never
-    // defined -- the same defect BrnArbStateDriveThru.cpp retired, and for the same reason: they
-    // are the de-inlined per-instantiation copies of two accessors this tree already owns, and
-    // this class's handles are ALREADY the canonical Camera::BehaviourHandle<Camera::Behaviour>,
-    // so the accessors were reachable by name the whole time. Read against that precedent, the
-    // live-behaviour resolver is BehaviourHandle::GetBehaviour() and the produced-camera resolver
-    // is BehaviourHandle::GetCamera(); the mounted sibling states (ArbStateDriveThru /
-    // ArbStateCrashing / ArbStateTakedown) already call both by name. Every call site below now
-    // does the same, which cost the link nothing and closed two unresolved externals.
-
-    // ⛔ THE DEBUG-LOG DUMP SHIM IS GONE. It stood declared and never defined because the
-    // reason-name table the dump walks had not been recovered. It has been, so the operation is
-    // the account's own ValidityAccount::Print(DebugLog&), bodied in BrnCameraValidityAccount.cpp
-    // -- and the thing the console hands it is the produced camera's validity account, which the
-    // camera publishes by name as GetValidityAccount().
-
-    // The iceanim class-key tag check the console makes on each selected shot, before
-    // raising the behaviour's collision-policy flag. Bodied in BrnMomentSharedInfo.cpp
-    // beside the family's other ICE reaches; DECLARATION-ONLY here.
-    //
-    // ⛔ ITS PARTNER SHIM Behaviour_SetUseCollisionPolicy IS GONE. It stood declared and never
-    // defined because this TU was believed unable to see BrnBehaviourIceAnim.h alongside
-    // BehaviourRig.h's Behaviour slice. MEASURED 2026-09-11: the two headers compile together
-    // cleanly, so the flag is reachable by name. The tag check above is exactly what licenses
-    // the downcast -- it proves the shot the behaviour was built from IS an iceanim block --
-    // and every mounted arbitrator state that raises the same flag calls
-    // BehaviourIceAnim::SetUseCollisionPolicy(true) by name too.
-    bool ShotReference_IsIceAnimClassKeyTagged(const Camera::Camera::ShotReference* lpShot);
-}
-using namespace detail;
+// DWARF BrnMomentHardStop.cpp:29 / :30 / :31: MomentHardStop's static data (non-const, external linkage),
+// the three words ARTIST holds in .data in this order: 0x82CDA53C = 3 (every 3rd high-energy world crash
+// forces ultra slo-mo), 0x82CDA540 = 0.01f (the ultra slo-mo timestep scale range MAX), 0x82CDA544 =
+// 0.005f (its MIN). Update reloads each of them from memory (`lwz` @0x82271BE0, `lfs` @0x82271C0C /
+// @0x82271C2C).
+u32 MomentHardStop::KU_CRASHES_BEFORE_FORCE_ULTRA_SLOMO = 3;
+f32 MomentHardStop::KF_ULTRA_SLOMO_TIMESTEP_MAX_SCALE = 0.01f;
+f32 MomentHardStop::KF_ULTRA_SLOMO_TIMESTEP_MIN_SCALE = 0.005f;
 
 // The inlined base Moment::Construct, both handle clears,
 // both shot infos invalidated ({-1,-1}), and the counter/parameters/ready resets.
@@ -202,180 +119,163 @@ bool MomentHardStop::Release()
 //                    SEARCHING when the keep conditions lapse.
 // The epilogue always clears the first-frame latch and re-latches
 // mbCrashingLastFrame from the shared info.
-void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviourController,
-                            const MomentSharedInfo& lrSharedInfo)
+// Locals are DWARF's (_compile/BrnDirectorUnity.cpp, BrnMomentHardStop.cpp:98..:384): the two
+// lBehaviourIceAnim blocks (:270 / :278), the three lacMessage buffers (:241 / :298 / :313), lbCameraFinished
+// (:355), lbSlowCrashFinished (:361), lbFirstFrameOfCrashing (:99), lbCrashConditionsMet (:101), leGroup (:122),
+// lpShotRefA / lpShotRefB (:160 / :161). ARTIST 0x82271438 keeps the three buffers in separate frame slots
+// (0xF0 / 0x70 / 0xB0) and reloads the shared-info members at every use.
+void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviourManager,
+                            const MomentSharedInfo& lSharedInfo)
 {
-    Camera::BehaviourManager* lpBehaviourManager =
-        &lrBehaviourController;
-    DebugLog* lpDebugLog = lrSharedInfo.mpDebugLog;
-    char lacLine[64];   // the console build's three 64-byte stack print buffers
-
-    CGS_ASSERT_AT(mpParameters != 0, "mpParameters != NULL", CGS_ARTIST_FILE, 92);   //  (non-gating)
+    CGS_ASSERT_AT(mpParameters != 0, "mpParameters != NULL", CGS_ARTIST_FILE, 92);
 
     switch (GetState())
     {
     case E_STATE_INVALID_SEARCHING:
     {
-        // ---- eligibility (every gate must hold, unless the force flag is up) ----
-        const CrashAnalysis* lpLiveAnalysis = lrSharedInfo.mpCrashAnalysis;
-        bool lbEligible = false;
-        if ((lpLiveAnalysis->mxEventFlags & AttribSys::Enums::CrashEvents::CrashStart) != 0
-            && !lrSharedInfo.mpGameState->mbRoadRageTotalled
-            && lrSharedInfo.mpGameState->mbCanUseSlomo
-            && lrSharedInfo.mbAllowHardStopMoment
-            && (lrSharedInfo.mpPlayerCrashInfo->mbHardstopVsWall
-                || lrSharedInfo.mpPlayerCrashInfo->mbHardStopVsAI)
-            && lrSharedInfo.mpPlayerCar->mRaceCarState.mTransform.yAxis.mV.y > KF_MAX_DOT_PRODUCT_FOR_HARD_STOP
-            && lrSharedInfo.mpPlayerCar->mRaceCarState.mAboveGroundTestResult.mbValid
-            && lrSharedInfo.mpPlayerCar->mRaceCarState.mAboveGroundTestResult.mfVerticalDistance < 4.0f
-            && !lrSharedInfo.mpGameState->mbGoToCrashModeAfterIntro)
-        {
-            lbEligible = true;
-        }
+        using namespace AttribSys::Enums;   // DWARF cpp:98
 
-        if (!lbEligible && !lrSharedInfo.mbForceCollisionPolicysToStart)
+        // The crash-start bit of the live analysis (0x20, `rlwinm 27,31,31` @0x822718B8), then the gates.
+        const bool lbFirstFrameOfCrashing = (lSharedInfo.mpCrashAnalysis->mxEventFlags & CrashEvents::CrashStart) != 0;
+        bool lbCrashConditionsMet =
+            lbFirstFrameOfCrashing
+            && !lSharedInfo.mpGameState->mbRoadRageTotalled
+            && lSharedInfo.mpGameState->mbCanUseSlomo
+            && lSharedInfo.mbAllowHardStopMoment
+            && (lSharedInfo.mpPlayerCrashInfo->mbHardstopVsWall || lSharedInfo.mpPlayerCrashInfo->mbHardStopVsAI)
+            && lSharedInfo.mpPlayerCar->mRaceCarState.mTransform.yAxis.GetY() > KF_MAX_DOT_PRODUCT_FOR_HARD_STOP
+            && lSharedInfo.mpPlayerCar->mRaceCarState.mAboveGroundTestResult.mbValid
+            && lSharedInfo.mpPlayerCar->mRaceCarState.mAboveGroundTestResult.mfVerticalDistance < KF_MIN_HEIGHT_FOR_HARD_STOP
+            && !lSharedInfo.mpGameState->mbGoToCrashModeAfterIntro;
+
+        // ARTIST materialises both bools: the chain's value (0x82271988 / 0x8227198C clrlwi) and then this
+        // || (0x82271998..0x822719B0: the force byte normalised to 0/1, clrlwi, cmplwi, eq to the not-met
+        // block at 0x82271D5C), and lays the inhibited / not-met blocks out last.
+        lbCrashConditionsMet = lbCrashConditionsMet || lSharedInfo.mbForceCollisionPolicysToStart;
+        if (lbCrashConditionsMet)
+        {
+            if (!IsInhibited())
+            {
+                meCrashType = lSharedInfo.mpPlayerTracker->GetCrashType();
+
+                ShotSelector::EGroup leGroup;   // DWARF cpp:122
+                switch (lSharedInfo.mpPlayerTracker->GetCrashType())
+                {
+                case 1:  leGroup = ShotSelector::E_GROUP_LOW_ENERGY_CRASH;  break;
+                case 2:  leGroup = ShotSelector::E_GROUP_NORMAL_CRASH;      break;
+                case 3:  leGroup = ShotSelector::E_GROUP_HIGH_ENERGY_CRASH; break;
+                default:
+                    CGS_FAIL_AT("Unhandled crash type", CGS_ARTIST_FILE, 146);   // ARTIST 0x822719F0: plain assert, cpp line 146
+                    leGroup = ShotSelector::E_GROUP_NORMAL_CRASH;
+                    break;
+                }
+                if ((lSharedInfo.mpGameState->meEventType == 3 || lSharedInfo.mpGameState->meEventType == 0)
+                    && lSharedInfo.mpPlayerTracker->GetCrashType() == 3)
+                {
+                    leGroup = ShotSelector::E_GROUP_NORMAL_CRASH;
+                }
+                mCrashAnalysisUsedAtSelection = *lSharedInfo.mpCrashAnalysis;
+
+                // Shot A: the aftertouch set when the forced top-down world crash holds, else the
+                // side the analysis suggests; shot B: the generic property-4 fallback. Three call statements:
+                // the PS3 line table puts the forced-path call on cpp:174, the left-side test on :179 and the
+                // two side calls on :187 / :197 (preferred shot properties 1 / 2); the XDK then merges the
+                // call tail as ARTIST's 0x82271A7C..0x82271AB8 does, where a ? 1u : 2u argument becomes
+                // cntlzw arithmetic.
+                const Attrib::RefSpec* lpShotRefA;   // DWARF cpp:160
+                const Attrib::RefSpec* lpShotRefB;   // DWARF cpp:161
+                if (lSharedInfo.mbForceNextWorldCrashToBeFastTopDown && lSharedInfo.mpPlayerCrashInfo->mbHardstopVsWall)
+                {
+                    lpShotRefA = lSharedInfo.mpShotSelector->GetCrashShot(
+                        lSharedInfo.mpCrashAnalysis->mxEventFlags, &mShotASelectionInfo, 0, 0, 4, leGroup);
+                }
+                else if (mCrashAnalysisUsedAtSelection.mbSuggestLeftOfLineOfAction)
+                {
+                    lpShotRefA = lSharedInfo.mpShotSelector->GetCrashShot(
+                        lSharedInfo.mpCrashAnalysis->mxEventFlags, &mShotASelectionInfo, 1, 0, 0, leGroup);
+                }
+                else
+                {
+                    lpShotRefA = lSharedInfo.mpShotSelector->GetCrashShot(
+                        lSharedInfo.mpCrashAnalysis->mxEventFlags, &mShotASelectionInfo, 2, 0, 0, leGroup);
+                }
+                lpShotRefB = lSharedInfo.mpShotSelector->GetCrashShot(
+                    lSharedInfo.mpCrashAnalysis->mxEventFlags, &mShotBSelectionInfo, 0, 0, 4, leGroup);
+
+                lBehaviourManager.NewBehaviour(*lpShotRefA, &mRigCameraHandleA, 0, this, 1);
+                lBehaviourManager.NewBehaviour(*lpShotRefB, &mRigCameraHandleB, 0, this, 1);
+                SetupShot(&mRigCameraHandleA, lpShotRefA);
+                SetupShot(&mRigCameraHandleB, lpShotRefB);
+
+                mbUsingA = false;
+                SetCanSwitchToMeNow(false);
+                mfRunningTime = 0.0f;
+                SetState(E_STATE_INVALID_FOUND_PREPARING);
+                GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+
+                // Every KU_CRASHES_BEFORE_FORCE_ULTRA_SLOMOth high-energy world crash
+                // (type 3, mode -1, analysis bit 3) rolls a random ultra-slo-mo scale.
+                mbForceUltraSloMo = false;
+                if (meCrashType == 3
+                    && lSharedInfo.mpGameState->meEventType == -1
+                    && (mCrashAnalysisUsedAtSelection.mxEventFlags & CrashEvents::WorldImpact) != 0)
+                {
+                    if (muHighEnergyWorldCrashCount % KU_CRASHES_BEFORE_FORCE_ULTRA_SLOMO == 0)
+                    {
+                        // The console inlines Random's LCG draw (the seed@+0x20 / ring@+0x28
+                        // AddRandomFloatToBuffer step + the [1,2)->range map) == the
+                        // committed RandomFloat(min, max).
+                        mfUltraSloMoTimestepScale = lSharedInfo.mpRandom->RandomFloat(
+                            KF_ULTRA_SLOMO_TIMESTEP_MIN_SCALE, KF_ULTRA_SLOMO_TIMESTEP_MAX_SCALE);
+                        mbForceUltraSloMo = true;
+                    }
+                    ++muHighEnergyWorldCrashCount;
+                }
+
+                // The selection log line: "Hardstop: Front Rear Left Right  Use L/R".
+                char lacMessage[64];   // DWARF cpp:241
+                CgsCore::SPrintf(lacMessage, 64, "Hardstop: %s%s%s%s %s",
+                                 (mCrashAnalysisUsedAtSelection.mxEventFlags & CrashEvents::FrontImpact) ? "Front " : "",
+                                 (mCrashAnalysisUsedAtSelection.mxEventFlags & CrashEvents::RearImpact)  ? "Rear "  : "",
+                                 (mCrashAnalysisUsedAtSelection.mxEventFlags & CrashEvents::LeftImpact)  ? "Left "  : "",
+                                 (mCrashAnalysisUsedAtSelection.mxEventFlags & CrashEvents::RightImpact) ? "Right " : "",
+                                 mCrashAnalysisUsedAtSelection.mbSuggestLeftOfLineOfAction ? "Use L" : "Use R");
+                lSharedInfo.mpDebugLog->Append(lacMessage, rw::RGBA(0, 255, 128, 255));
+            }
+            else
+            {
+                SetCanSwitchToMeNow(false);
+                GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+            }
+        }
+        else
         {
             SetConditionsNotMet();
             SetCanSwitchToMeNow(false);
             GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
-            break;
-        }
-        if (IsInhibited())
-        {
-            SetCanSwitchToMeNow(false);
-            GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
-            break;
-        }
-
-        // ---- snapshot the crash + map it onto a shot group ----
-        meCrashType = lrSharedInfo.mpPlayerTracker->GetCrashType();
-        ShotSelector::EGroup leShotGroup;
-        switch (meCrashType)
-        {
-        case 1:  leShotGroup = ShotSelector::EGroup(0); break;
-        case 2:  leShotGroup = ShotSelector::EGroup(1); break;
-        case 3:  leShotGroup = ShotSelector::EGroup(2); break;
-        default:
-            CGS_FAIL_AT("Unhandled crash type", CGS_ARTIST_FILE, 146);   // ARTIST 0x822719F0: plain assert, cpp line 146
-            leShotGroup = ShotSelector::EGroup(1);
-            break;
-        }
-        {
-            const s32 liCrashModeWord = lrSharedInfo.mpGameState->meEventType;
-            if ((liCrashModeWord == 3 || liCrashModeWord == 0)
-                && lrSharedInfo.mpPlayerTracker->GetCrashType() == 3)
-            {
-                leShotGroup = ShotSelector::EGroup(1);
-            }
-        }
-        mCrashAnalysisUsedAtSelection = *lpLiveAnalysis;
-
-        // ---- pick the two candidate shots (A biased -- the aftertouch set when
-        //      the 1319/36 pair holds, else the crash side; B the generic
-        //      property-4 fallback) ----
-        u32 luPreferredA, luRequiredA;
-        if (lrSharedInfo.mbForceNextWorldCrashToBeFastTopDown
-            && lrSharedInfo.mpPlayerCrashInfo->mbHardstopVsWall)
-        {
-            luPreferredA = 0;
-            luRequiredA  = 4;
-        }
-        else
-        {
-            luPreferredA = mCrashAnalysisUsedAtSelection.mbSuggestLeftOfLineOfAction ? 1u : 2u;
-            luRequiredA  = 0;
-        }
-
-        const ShotSelector* lpShotSelector = lrSharedInfo.mpShotSelector;   // DWARF: const record member, const GetCrashShot
-        const u32 luCrashEventFlags = mCrashAnalysisUsedAtSelection.mxEventFlags;
-        Camera::Camera::ShotReference* lpShotA = lpShotSelector->GetCrashShot(
-            luCrashEventFlags, &mShotASelectionInfo, luPreferredA, 0, luRequiredA, leShotGroup);
-        Camera::Camera::ShotReference* lpShotB = lpShotSelector->GetCrashShot(
-            luCrashEventFlags, &mShotBSelectionInfo, 0, 0, 4, leShotGroup);
-
-        lpBehaviourManager->NewBehaviour(*lpShotA, &mRigCameraHandleA, 0, this, 1);
-        lpBehaviourManager->NewBehaviour(*lpShotB, &mRigCameraHandleB, 0, this, 1);
-
-        if (ShotReference_IsIceAnimClassKeyTagged(lpShotA))
-            static_cast<Camera::BehaviourIceAnim*>(mRigCameraHandleA.Get())
-                ->SetUseCollisionPolicy(true);
-        if (ShotReference_IsIceAnimClassKeyTagged(lpShotB))
-            static_cast<Camera::BehaviourIceAnim*>(mRigCameraHandleB.Get())
-                ->SetUseCollisionPolicy(true);
-
-        mbUsingA = false;
-        SetCanSwitchToMeNow(false);
-        mfRunningTime = 0.0f;
-        SetState(E_STATE_INVALID_FOUND_PREPARING);
-        GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
-
-        // ---- every KU_CRASHES_BEFORE_FORCE_ULTRA_SLOMOth high-energy world crash
-        //      (type 3, mode -1, analysis bit 3) rolls a random ultra-slo-mo scale ----
-        mbForceUltraSloMo = false;
-        if (meCrashType == 3
-            && lrSharedInfo.mpGameState->meEventType == -1
-            && (mCrashAnalysisUsedAtSelection.mxEventFlags & AttribSys::Enums::CrashEvents::WorldImpact) != 0)
-        {
-            if (muHighEnergyWorldCrashCount % KU_CRASHES_BEFORE_FORCE_ULTRA_SLOMO == 0)
-            {
-                // The console inlines Random's LCG draw (the seed@+0x20 / ring@+0x28
-                // AddRandomFloatToBuffer step + the [1,2)->range map) == the
-                // committed RandomFloat(min, max).
-                mfUltraSloMoTimestepScale = lrSharedInfo.mpRandom->RandomFloat(
-                    KF_ULTRA_SLOMO_TIMESTEP_MIN_SCALE, KF_ULTRA_SLOMO_TIMESTEP_MAX_SCALE);
-                // [HARNESS PIN -- NOT X360] BRN_ULTRA_SLOMO_SCALE=<scale> replaces the drawn scale so that
-                // same-exe crash sweep cells compare (the director Random's cursor at the crash depends on
-                // host timing, so the console-faithful draw varies boot to boot). The draw above still
-                // happens, so the random stream stays the console's. Unset (the default): the draw stands.
-                {
-                }
-                mbForceUltraSloMo = true;
-            }
-            ++muHighEnergyWorldCrashCount;
-        }
-
-        siHardStopDiagFrames  = 0;
-        siHardStopDiagLastKey = -1;
-
-        // ---- the selection log line: "Hardstop: Front Rear Left Right  Use A/B side" ----
-        {
-            const u32 luFlags = mCrashAnalysisUsedAtSelection.mxEventFlags;
-            CgsCore::SPrintf(lacLine, 64, "Hardstop: %s%s%s%s %s",
-                             (luFlags & AttribSys::Enums::CrashEvents::FrontImpact) ? "Front " : "",
-                             (luFlags & AttribSys::Enums::CrashEvents::RearImpact)  ? "Rear "  : "",
-                             (luFlags & AttribSys::Enums::CrashEvents::LeftImpact)  ? "Left "  : "",
-                             (luFlags & AttribSys::Enums::CrashEvents::RightImpact) ? "Right " : "",
-                             mCrashAnalysisUsedAtSelection.mbSuggestLeftOfLineOfAction ? "Use L" : "Use R");
-            lpDebugLog->Append(lacLine, rw::RGBA(0, 255, 128, 255));
         }
         break;
     }
 
     case E_STATE_INVALID_FOUND_PREPARING:
     {
-        ++siHardStopDiagFrames;
-        {
-            const s32 liKey = HardStopDiagKey(mRigCameraHandleA.Get(), mRigCameraHandleB.Get());
-            siHardStopDiagLastKey = liKey;
-        }
-        // ---- per-candidate failure logging (name + validity dump) ----
+        // Per-candidate failure logging (name + validity dump).
         if (mRigCameraHandleA.Get()->HasFailed())
         {
-            Camera::Behaviour* lpBehaviourA = mRigCameraHandleA.Get();
-            lpDebugLog->Append("Hardstop: Camera A failed", rw::RGBA(0, 0, 255, 255));
-            lpDebugLog->Append(lpBehaviourA->GetDebugParametersName(), rw::RGBA(255, 255, 255, 255));
-            mRigCameraHandleA.GetCamera().GetValidityAccount().Print(*lpDebugLog);
+            const Camera::BehaviourIceAnim& lBehaviourIceAnim = *static_cast<Camera::BehaviourIceAnim*>(mRigCameraHandleA.Get());   // DWARF cpp:270
+            lSharedInfo.mpDebugLog->Append("Hardstop: Camera A failed", rw::RGBA(0, 0, 255, 255));
+            lSharedInfo.mpDebugLog->Append(lBehaviourIceAnim.GetDebugParametersName(), rw::RGBA(255, 255, 255, 255));
+            mRigCameraHandleA.GetCamera().GetValidityAccount().Print(*lSharedInfo.mpDebugLog);
         }
         if (mRigCameraHandleB.Get()->HasFailed())
         {
-            Camera::Behaviour* lpBehaviourB = mRigCameraHandleB.Get();
-            lpDebugLog->Append("Hardstop: Camera B failed", rw::RGBA(0, 0, 255, 255));
-            lpDebugLog->Append(lpBehaviourB->GetDebugParametersName(), rw::RGBA(255, 255, 255, 255));
-            mRigCameraHandleB.GetCamera().GetValidityAccount().Print(*lpDebugLog);
+            const Camera::BehaviourIceAnim& lBehaviourIceAnim = *static_cast<Camera::BehaviourIceAnim*>(mRigCameraHandleB.Get());   // DWARF cpp:278
+            lSharedInfo.mpDebugLog->Append("Hardstop: Camera B failed", rw::RGBA(0, 0, 255, 255));
+            lSharedInfo.mpDebugLog->Append(lBehaviourIceAnim.GetDebugParametersName(), rw::RGBA(255, 255, 255, 255));
+            mRigCameraHandleB.GetCamera().GetValidityAccount().Print(*lSharedInfo.mpDebugLog);
         }
 
-        if (mRigCameraHandleA.Get()->HasFailed()
-            && mRigCameraHandleB.Get()->HasFailed())
+        if (mRigCameraHandleA.Get()->HasFailed() && mRigCameraHandleB.Get()->HasFailed())
         {
             Release();   // the live-vtable call (slot 4)
             SetState(E_STATE_INVALID_SEARCHING);
@@ -384,26 +284,24 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviou
 
         if (mRigCameraHandleA.Get()->CanSwitchToMeNow())
         {
+            char lacMessage[64];   // DWARF cpp:298
             mbUsingA = true;
             SetState(E_STATE_VALID);
-            CgsCore::SPrintf(lacLine, 64, "HardstopA: %s",
-                             mRigCameraHandleA.Get()->GetDebugParametersName());
-            lpDebugLog->Append(lacLine, rw::RGBA(0, 255, 128, 255));
-            CgsCore::SPrintf(lacLine, 64, "HardstopB: %s",
-                             mRigCameraHandleB.Get()->GetDebugParametersName());
-            lpDebugLog->Append(lacLine, rw::RGBA(0, 255, 128, 255));
+            CgsCore::SPrintf(lacMessage, 64, "HardstopA: %s", mRigCameraHandleA.Get()->GetDebugParametersName());
+            lSharedInfo.mpDebugLog->Append(lacMessage, rw::RGBA(0, 255, 128, 255));
+            CgsCore::SPrintf(lacMessage, 64, "HardstopB: %s", mRigCameraHandleB.Get()->GetDebugParametersName());
+            lSharedInfo.mpDebugLog->Append(lacMessage, rw::RGBA(0, 255, 128, 255));
             mRigCameraHandleB.Release();
         }
         else if (mRigCameraHandleB.Get()->CanSwitchToMeNow())
         {
+            char lacMessage[64];   // DWARF cpp:313
             mbUsingA = false;
             SetState(E_STATE_VALID);
-            CgsCore::SPrintf(lacLine, 64, "HardstopA: %s",
-                             mRigCameraHandleA.Get()->GetDebugParametersName());
-            lpDebugLog->Append(lacLine, rw::RGBA(0, 255, 128, 255));
-            CgsCore::SPrintf(lacLine, 64, "HardstopB: %s",
-                             mRigCameraHandleB.Get()->GetDebugParametersName());
-            lpDebugLog->Append(lacLine, rw::RGBA(0, 255, 128, 255));
+            CgsCore::SPrintf(lacMessage, 64, "HardstopA: %s", mRigCameraHandleA.Get()->GetDebugParametersName());
+            lSharedInfo.mpDebugLog->Append(lacMessage, rw::RGBA(0, 255, 128, 255));
+            CgsCore::SPrintf(lacMessage, 64, "HardstopB: %s", mRigCameraHandleB.Get()->GetDebugParametersName());
+            lSharedInfo.mpDebugLog->Append(lacMessage, rw::RGBA(0, 255, 128, 255));
             mRigCameraHandleA.Release();
         }
         else
@@ -413,7 +311,6 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviou
             break;
         }
     }
-        siHardStopDiagFrames = 0;
         // fall through -- the console build runs the VALID body the same frame it picks a winner
 
     case E_STATE_VALID:
@@ -427,38 +324,37 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviou
         if (mbUsingA)
         {
             SetCamera(mRigCameraHandleA.GetCamera());
-            GetNonConstCamera().mShotSelectionInfo = mShotASelectionInfo;
+            GetNonConstCamera().SetShotSelectionInfo(mShotASelectionInfo);
         }
         else
         {
             SetCamera(mRigCameraHandleB.GetCamera());
-            GetNonConstCamera().mShotSelectionInfo = mShotBSelectionInfo;
+            GetNonConstCamera().SetShotSelectionInfo(mShotBSelectionInfo);
         }
-        GetNonConstCamera().mState.SetFlag(Camera::CameraState::E_FLAG_HARD_STOP_CAMERA, true);
-        GetNonConstCamera().mpCrashAnalysis = &mCrashAnalysisUsedAtSelection;
+        GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_HARD_STOP_CAMERA, true);
+        GetNonConstCamera().SetAnalysis(&mCrashAnalysisUsedAtSelection);
         if (mbForceUltraSloMo)
-            GetNonConstCamera().GetEffects().mfSimTimeScale = mfUltraSloMoTimestepScale;
+            GetNonConstCamera().GetEffects().SetSimTimeScale(mfUltraSloMoTimestepScale);
 
         // The active candidate's own switch-from gate.
-        const bool lbActiveCanSwitchFrom =
-            mbUsingA ? mRigCameraHandleA.Get()->CanSwitchFromMeNow()
-                     : mRigCameraHandleB.Get()->CanSwitchFromMeNow();
+        bool lbCameraFinished =   // DWARF cpp:355
+            (mbUsingA && mRigCameraHandleA.Get()->CanSwitchFromMeNow())
+            || (!mbUsingA && mRigCameraHandleB.Get()->CanSwitchFromMeNow());
 
         mfRunningTime += lfTimeStep;
 
-        // A "clean early out": not crashing last frame, the active candidate
-        // releasable, no crash in progress now, and the selected crash was type 1.
-        const bool lbCleanEarlyOut =
+        // Not crashing last frame, the active candidate releasable, no crash in progress now, and the
+        // selected crash was type 1.
+        bool lbSlowCrashFinished =   // DWARF cpp:361
             !mbCrashingLastFrame
-            && lbActiveCanSwitchFrom
-            && lrSharedInfo.mpPlayerTracker->GetCrashType() == 0
+            && lbCameraFinished
+            && lSharedInfo.mpPlayerTracker->GetCrashType() == 0
             && meCrashType == 1;
 
-        ++siHardStopDiagFrames;
-        if (!GetNonConstCamera().mState.IsFlagSet(Camera::CameraState::E_FLAG_VALID)
-            || !lrSharedInfo.mpGameState->mbCanUseSlomo
-            || (lbActiveCanSwitchFrom && meCrashType != 1)
-            || lbCleanEarlyOut)
+        if (!GetNonConstCamera().GetState().IsFlagSet(Camera::CameraState::E_FLAG_VALID)
+            || !lSharedInfo.mpGameState->mbCanUseSlomo
+            || (lbCameraFinished && meCrashType != 1)
+            || lbSlowCrashFinished)
         {
             Release();   // the live-vtable call (slot 4)
             SetState(E_STATE_INVALID_SEARCHING);
@@ -467,12 +363,25 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviou
     }
 
     default:
-        CGS_FAIL_AT("unhandled case in switch", CGS_ARTIST_FILE, 384);   //  (non-gating)
+        CGS_FAIL_AT("unhandled case in switch", CGS_ARTIST_FILE, 384);
         break;
     }
 
     mbFirstFrame        = false;
-    mbCrashingLastFrame = lrSharedInfo.mpGameState->mbCrashActive;
+    mbCrashingLastFrame = lSharedInfo.mpGameState->mbCrashActive;
+}
+
+// DWARF BrnMomentHardStop.cpp:440. ARTIST keeps no copy of it (no function of the name) and expands it twice
+// in Update (0x82271B28..0x82271B50 / 0x82271B54..0x82271B7C): a shot whose reference carries the iceanim
+// class key (the 8-byte compare against 0x4643E379A996C1EE) turns on the allocated behaviour's collision
+// policy.
+void MomentHardStop::SetupShot(Camera::BehaviourHandle<Camera::Behaviour>* lpShot, const Attrib::RefSpec* lpShotRef)
+{
+    if (lpShotRef->GetClassKey() == static_cast<u64>(Attrib::Gen::iceanim::ClassKey()))
+    {
+        Camera::BehaviourIceAnim* lpBehaviour = static_cast<Camera::BehaviourIceAnim*>(lpShot->Get());   // DWARF cpp:444
+        lpBehaviour->SetUseCollisionPolicy(true);
+    }
 }
 
 }
