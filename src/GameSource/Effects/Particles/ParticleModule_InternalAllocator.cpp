@@ -92,7 +92,9 @@ void* IInternalAllocator::Alloc(size_t anSize, const char* /*apName*/, u32 /*auF
 void* IInternalAllocator::Alloc(size_t anSize, const char* /*apName*/, u32 /*auFlags*/,
                                 u32 auAlign, u32 auAlignOffset)
 {
-    CGS_ASSERT(auAlignOffset == 0, "alignOffset == 0");   // ParticleModule.cpp:124
+    // ARTIST 0x82289840 uses ParticleModule.cpp:124 and the path at 0x82010A70.
+    CGS_ASSERT_AT(auAlignOffset == 0, "alignOffset == 0",
+                  "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/ParticleModule.cpp", 124);
     return mpHeapMalloc->Malloc(static_cast<s32>(anSize), static_cast<s32>(auAlign));
 }
 
