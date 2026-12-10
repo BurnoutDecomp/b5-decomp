@@ -107,7 +107,7 @@ namespace AIModuleIO
     // BridgeAIToEntityModules_PostPhysics @0x827A4F58 (0x827A4F80).
     const AIRaceCarInterface* OutputBuffer::GetAIRaceCarInterface() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 451);
         return &mAIRaceCarInterface;
     }
 
