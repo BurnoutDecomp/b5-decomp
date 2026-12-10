@@ -20,7 +20,7 @@ namespace CgsResource
         void Update(f32 lfTimeStep, CgsDev::DebugUI::InputEvent leEvent) ;
 
     private:
-        void AddToCount(s32 liSize);
+        void AddToCount(s32 liRefCountValue);
         void DrawBar(CgsDev::Debug2DImmediateRender* lpRender, char* lpcText,
                      s32 liCount, f32 lfY);
 

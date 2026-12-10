@@ -14,6 +14,7 @@
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupList.h"
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupSpacialNode.h"
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupPoly.h"
+#include "GameShared/GameClasses/Geometric/Intersection/CgsIntersectionPerfMon.h"
 #include "GameShared/GameClasses/Geometric/Intersection/CgsPolygonSoupTests.h"
 #include "GameShared/GameClasses/Geometric/Intersection/CgsTriangleBox.h"
 #include "GameShared/GameClasses/Geometric/Intersection/CgsTriangleSphere.h"
@@ -205,37 +206,46 @@ namespace CgsSceneManager
         return false;
     }
 
-    // ARTIST 0x828B3340. Seed the query controls, collision-test state, map defaults and
-    // six CPU monitors exactly as stored by the X360 constructor body.
+    // ARTIST 0x828B3340. The statements follow the PS3 line table's source order
+    // (CgsTriangleCollisionDebugComponent.cpp:95..:139 for the stores, :141..:146 for the six CPU monitors,
+    // :148 the empty registration call); the PS3 body's offsets equal the X360's. The X360 does not store
+    // mbDrawPolyNormals in this body (no store to +0x72 in either build).
     void TriangleCollisionDebugComponent::Construct(
         const TriangleCollisionManager* lpTriCollisionManager)
     {
         CGS_ASSERT_AT(lpTriCollisionManager != 0, "lpTriCollisionManager != NULL", CGS_ARTIST_CGSTRIANGLECOLLISIONDEBUGCOMPONENT_FILE, 90);
+        CgsDev::DebugComponent::Construct();   // ARTIST 0x828B338C: the base's empty body, folded at 0x8284CB38
         mpTriCollisionManager = lpTriCollisionManager;
 
-        mfSoupDrawDistance = 27.5f;
-        mbUpdateViewFrustum = true;
         mbDrawPolySoups = false;
         mbDrawSoupAabbs = false;
-        // The X360 does not store mbDrawPolyNormals in this body.
+        mbUpdateViewFrustum = true;
+        mbTestSphere = false;
+        mbNeedToInitSpherePos = true;
         mbDrawEdgeCosines = false;
 
-        mbTestSphere = false;
+        mbTestLine = false;
+        mbNeedToInitLinePosition = false;
+        mpcSpacialBuffer = 0;
+
+        mfSoupDrawDistance = 27.5f;   // 0x820F4754
         mSpherePos.SetZero();
-        mfSphereRad = 0.5f;
-        mbNeedToInitSpherePos = true;
+        mfSphereRad = 0.5f;           // 0x820F2708
+
         muSphereTestCycles = 0;
         mfSphereTestTimeSecs = 0.0f;
         mfSphereTestTimePercentFrame = 0.0f;
         miSphereTestResultCount = 0;
-
-        mbTestLine = false;
-        mbNeedToInitLinePosition = false;
+        miMaxLevelToDraw = KI_MAX_NUM_LEVELS;
+        miMinLevelToDraw = 0;
+        miNumLevels = 1;
+        miMemUse = 0;
+        miLastNumLevels = 0;
 
         mbTestBox = false;
         mbNeedToInitBoxPos = true;
         mBoxPos.SetZero();
-        mBoxSize.Set(1.0f, 1.0f, 1.0f);
+        mBoxSize.Set(1.0f, 1.0f, 1.0f);   // 0x82001C98
         mBoxOrientation.SetZero();
         muBoxTestCycles = 0;
         miNumBoxTests = 0;
@@ -246,29 +256,23 @@ namespace CgsSceneManager
         mbTestSweptSphere = false;
         mbNeedToInitSweptSpherePos = true;
         mSweptSpherePos.SetZero();
-        mSweptSphereSize = 1.0f;
+        mSweptSphereSize = 1.0f;          // 0x82001C98
         mSweptSphereVelocity.SetZero();
 
-        miMaxLevelToDraw = KI_MAX_NUM_LEVELS;
-        miMinLevelToDraw = 0;
-        mpcSpacialBuffer = 0;
-        miNumLevels = 1;
-        miLastNumLevels = 0;
-        miMemUse = 0;
-
-        const CgsDev::PerfMonCpuPage lePage = CgsDev::E_PMP_4;
+        // The 10.0f budget of every monitor is the literal at 0x82004A20 (loaded once, 0x828B348C).
         miSphereTestPerfMon = CgsDev::PerfMonCpu::AddMonitor(
-            "Sphere test perf mon", lePage, false, 10.0f, true);
+            "Sphere test perf mon", CgsDev::E_PMP_4, false, 10.0f /* 0x82004A20 */, true);
         miSphereTestGetListsPerfMon = CgsDev::PerfMonCpu::AddMonitor(
-            "  ST: Get lists", lePage, false, 10.0f, true);
+            "  ST: Get lists", CgsDev::E_PMP_4, false, 10.0f /* 0x82004A20 */, true);
         miSphereTestProcessSoupsPerfMon = CgsDev::PerfMonCpu::AddMonitor(
-            "  ST: Process soups", lePage, false, 10.0f, true);
+            "  ST: Process soups", CgsDev::E_PMP_4, false, 10.0f /* 0x82004A20 */, true);
         miLineTestPerfMon = CgsDev::PerfMonCpu::AddMonitor(
-            "Line test perf mon", lePage, false, 10.0f, true);
+            "Line test perf mon", CgsDev::E_PMP_4, false, 10.0f /* 0x82004A20 */, true);
         miLineTestGetListsPerfMon = CgsDev::PerfMonCpu::AddMonitor(
-            "  LT: Get lists", lePage, false, 10.0f, true);
+            "  LT: Get lists", CgsDev::E_PMP_4, false, 10.0f /* 0x82004A20 */, true);
         miLineTestProcessSoupsPerfMon = CgsDev::PerfMonCpu::AddMonitor(
-            "  LT: Process soups", lePage, false, 10.0f, true);
+            "  LT: Process soups", CgsDev::E_PMP_4, false, 10.0f /* 0x82004A20 */, true);
+        CgsGeometric::PolygonSoupTestPerformance::RegisterPerformanceMonitors();   // ARTIST 0x828B355C (empty, folded 0x8284CB38)
     }
 
     // ARTIST 0x828CAE88. Preserve the per-frame order: update the current frustum,

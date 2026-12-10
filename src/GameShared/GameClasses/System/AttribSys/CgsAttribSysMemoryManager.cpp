@@ -21,8 +21,10 @@ AttribSysPackageAllocator AttribSysMemoryManager::sEaStlAllocator;
 // the X360 inlines the two stores -- no standalone symbol).
 void AttribSysMemoryManager::Construct()
 {
-    spLinearAllocator    = NULL;
+    // Store order from ARTIST's expansion in AttribSysModule::Construct: the flag (0x83011BB0, stb at
+    // 0x8280AD80) before the pointer (0x83011BAC, stw at 0x8280AD88).
     sbHasLinearAllocator = false;
+    spLinearAllocator    = NULL;
 }
 
 // @ 0x828043B8 -- adopt the engine's linear allocator + the three package heaps: pin the

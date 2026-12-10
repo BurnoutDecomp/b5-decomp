@@ -91,19 +91,18 @@ namespace CgsSceneManager
         return "Scene manager";
     }
 
-    // @ X360 0x828B6658. BaseCollisionGenerator::Destruct @0x8284CB38 is called here by the
-    // console, but that target is an empty `blr`; its call has no state effect and the source
-    // type is not a base of this component. The following named stores match its component fields.
+    // @ X360 0x828B6658. The first call is the base CgsDev::DebugComponent::Construct (CgsDebugComponent.cpp:51,
+    // an empty body ARTIST folds into 0x8284CB38; ARTIST 0x828B666C); the offset's zero is DWARF's
+    // Vector3Template<float>::SetZero (the three stfs at 0x828B66B8..0x828B66C0).
     void SceneManagerDebugComponent::Construct(const SceneManagerModule* lpSceneManagerModule)
     {
+        CgsDev::DebugComponent::Construct();
         mpSceneManagerModule = lpSceneManagerModule;
         mfPadding = 0.3f;
         mbDrawTriangleTest = false;
         mbDrawPadding = false;
         mfTriangleScale = 1.0f;
-        mTriangleOffset.SetX(0.0f);
-        mTriangleOffset.SetY(0.0f);
-        mTriangleOffset.SetZ(0.0f);
+        mTriangleOffset.SetZero();
 
         siTriangleTestPerfMon = CgsDev::PerfMonCpu::AddMonitor(
             "Triangle-Sphere test", CgsDev::E_PMP_17, false, 80.0f, true);

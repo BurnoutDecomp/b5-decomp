@@ -36,8 +36,9 @@ namespace CgsResource
     // windows; the texture browser allocates its entries from the debug allocator.
     void DebugComponent::Construct(ResourceModule* lpResourceModule, const DebugComponentParams* lpParams)
     {
-        // ARTIST 828F6E40 calls the positively empty folded helper 8284CB38.
-        // Preserve its lack of active/link stores in this two-phase operation.
+        // ARTIST 0x828F6E40: the base CgsDev::DebugComponent::Construct (CgsDebugComponent.cpp:51), whose empty
+        // body is folded into 0x8284CB38; PS3 source line :56.
+        CgsDev::DebugComponent::Construct();
 
         mpResourceModule = lpResourceModule;
         mParams = *lpParams;
@@ -55,23 +56,28 @@ namespace CgsResource
         maTypeStringList[2].miValue = E_POOLTYPELISTMODE_RAW;
         maTypeStringList[2].mpcName = KAPC_POOLTYPELISTMODENAMES[E_POOLTYPELISTMODE_RAW];
 
+        // Statement order from the PS3 line table (CgsResourceDebugComponent.cpp:83..:99): each loop and its
+        // terminator entry come before the mode assignment. DWARF declares liSortIndex (:80) and liRenderIndex
+        // (:91) at function scope (depth 1), so the terminator entry is indexed by the finished loop counter.
+        s32 liSortIndex;
+        for (liSortIndex = 0; liSortIndex < E_DEBUGSORTMODE_COUNT; ++liSortIndex)
+        {
+            maSortModeStringList[liSortIndex].miValue = liSortIndex;
+            maSortModeStringList[liSortIndex].mpcName = KAPC_DEBUGSORTMODENAMES[liSortIndex];
+        }
+        maSortModeStringList[liSortIndex].miValue = 0;
+        maSortModeStringList[liSortIndex].mpcName = 0;
         miSortMode = E_DEBUGSORTMODE_NONE;
-        for (s32 liMode = 0; liMode < E_DEBUGSORTMODE_COUNT; ++liMode)
-        {
-            maSortModeStringList[liMode].miValue = liMode;
-            maSortModeStringList[liMode].mpcName = KAPC_DEBUGSORTMODENAMES[liMode];
-        }
-        maSortModeStringList[E_DEBUGSORTMODE_COUNT].miValue = 0;
-        maSortModeStringList[E_DEBUGSORTMODE_COUNT].mpcName = 0;
 
-        miRenderMode = E_DEBUGTEXTURERENDERMODE_STRETCH;
-        for (s32 liMode = 0; liMode < E_DEBUGTEXTURERENDERMODE_COUNT; ++liMode)
+        s32 liRenderIndex;
+        for (liRenderIndex = 0; liRenderIndex < E_DEBUGTEXTURERENDERMODE_COUNT; ++liRenderIndex)
         {
-            maRenderModeStringList[liMode].miValue = liMode;
-            maRenderModeStringList[liMode].mpcName = KAPC_DEBUGTEXTURERENDERMODE[liMode];
+            maRenderModeStringList[liRenderIndex].miValue = liRenderIndex;
+            maRenderModeStringList[liRenderIndex].mpcName = KAPC_DEBUGTEXTURERENDERMODE[liRenderIndex];
         }
-        maRenderModeStringList[E_DEBUGTEXTURERENDERMODE_COUNT].miValue = 0;
-        maRenderModeStringList[E_DEBUGTEXTURERENDERMODE_COUNT].mpcName = 0;
+        maRenderModeStringList[liRenderIndex].miValue = 0;
+        maRenderModeStringList[liRenderIndex].mpcName = 0;
+        miRenderMode = E_DEBUGTEXTURERENDERMODE_STRETCH;
 
         mbTriggerStatsDump      = false;
         miStatsDumpCount        = 0;

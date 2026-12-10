@@ -7,6 +7,7 @@
 // it. Only the angle conversions are carried here; Sin/Cos/Tan live in scalar_operation.h.
 
 #include "rw/math/fpu/constants.h"
+#include "rw/math/fpu/scalar_operation.h"   // Sin / Cos (SinCos below)
 
 namespace rw
 {
@@ -22,6 +23,15 @@ namespace fpu
     template <class T> inline T RadToDeg(T angle_radians)
     {
         return angle_radians * RADIANS_TO_DEGREES;
+    }
+
+    // DWARF trig.h:131 `SinCos<float>(float, float &, float &)`: the scalar build computes the two in turn
+    // (ARTIST's expansion in CgsResource::DebugPoolWindow::CalculateColour calls sin then cos on one angle,
+    // 0x828E3B28 / 0x828E3B38).
+    template <class T> inline void SinCos(T lAngle, T& lrSin, T& lrCos)
+    {
+        lrSin = Sin(lAngle);
+        lrCos = Cos(lAngle);
     }
 }
 }

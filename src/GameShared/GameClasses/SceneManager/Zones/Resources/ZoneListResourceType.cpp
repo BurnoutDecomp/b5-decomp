@@ -51,38 +51,43 @@ namespace CgsResource
 
     ResourceDescriptor ZoneListResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        // ARTIST 0x828C34E0 reads muTotalZones @+0x10 and the counts-table pointer mpiZonePointCounts @+0xC:
-        // the size is the end of the s16-per-zone counts table (2 * zones + table pointer) less the resource
-        // base. DWARF (CgsSceneManagerUnity, ZoneListResourceType.cpp:70 / :72) names a `luSize` and a
+        // DWARF (CgsSceneManagerUnity, ZoneListResourceType.cpp:70 / :72) names a `luSize` and a
         // ResourceDescriptor local built with the (size, alignment) constructor.
-        const CgsSceneManager::ZoneList* lpList = static_cast<const CgsSceneManager::ZoneList*>(lpResource);
-        const u32 luSize = 2 * lpList->GetTotalZones() + reinterpret_cast<uintptr_t>(lpList->GetZonePointCounts())
-                         - reinterpret_cast<uintptr_t>(lpResource);
+        uint32_t luSize = CalculateSizeOfResource(lpResource);
 
         ResourceDescriptor lResourceDescriptor(luSize, 16);
         return lResourceDescriptor;
     }
 
-    void* ZoneListResourceType::Serialise(const void* lpResource, const rw::Resource& lrDest) const
+    // DWARF ZoneListResourceType.cpp:41 (locals :43 lpZoneListIn, :44 lpZoneListOut, :46 luSize). ARTIST
+    // 0x828D1E08: the source is rebased by its own address (FixDown(in, in)), copied to the serialised
+    // resource's base, the copy is relocated with that base, which ARTIST re-reads from the resource
+    // argument at each use (0x828D1E4C, 0x828D1E60), and the source is relocated by its own address again.
+    void* ZoneListResourceType::Serialise(const void* lpResource, const rw::Resource& lSerialisedResource,
+                                          const ResourceDescriptor& lSerialisedResourceDescriptor) const
     {
-        // SEAM: the count/blockEnd reads and the FixDown/FixUp calls go through the real
-        // widened CgsSceneManager::ZoneList (named members / committed member bodies),
-        // replacing the X360 +16/+12 offset reads and the local trap stubs.
-        CgsSceneManager::ZoneList* lpSrcList =
-            static_cast<CgsSceneManager::ZoneList*>(const_cast<void*>(lpResource));
-        uintptr_t lSrc  = reinterpret_cast<uintptr_t>(lpResource);
-        void*     lpDst = lrDest.m_baseResources[0];
-        usize     luSize = (2 * static_cast<usize>(lpSrcList->GetTotalZones())
-                            + reinterpret_cast<uintptr_t>(lpSrcList->GetZonePointCounts())) - lSrc;
+        // Evidence for the cast: DWARF ZoneListResourceType.cpp:43 types lpZoneListIn as a non-const ZoneList*
+        // while the parameter is `const void*`; ARTIST rebases the source in place (0x828D1E34 FixDown(in, in)).
+        CgsSceneManager::ZoneList* lpZoneListIn = static_cast<CgsSceneManager::ZoneList*>(const_cast<void*>(lpResource));
+        CgsSceneManager::ZoneList* lpZoneListOut = static_cast<CgsSceneManager::ZoneList*>(lSerialisedResource.GetBaseResource(0));
+        uint32_t luSize = CalculateSizeOfResource(lpResource);
 
-        // FLAG (ARTIST 0x828D1E08): the serialise-out FixDown rebases the SOURCE by its
-        // own address (delta == src), NOT by 0. ARTIST asm calls ZoneList::FixDown(r3=src,
-        // r4=src) -- r4 is never reloaded after entry so it still holds lpResource; DecFIGS
-        // confirms `ZoneList::FixDown(v5, v5)`. (Was erroneously passing 0.)
-        lpSrcList->FixDown(reinterpret_cast<void*>(lSrc));
-        std::memcpy(lpDst, lpResource, luSize);
-        static_cast<CgsSceneManager::ZoneList*>(lpDst)->FixUp(lpDst);
-        lpSrcList->FixUp(reinterpret_cast<void*>(lSrc));
-        return lpDst;
+        lpZoneListIn->FixDown(lpZoneListIn);
+        std::memcpy(lpZoneListOut, lpZoneListIn, luSize);
+        lpZoneListOut->FixUp(lSerialisedResource.GetBaseResource(0));
+        lpZoneListIn->FixUp(lpZoneListIn);
+        return lSerialisedResource.GetBaseResource(0);
+    }
+
+    // DWARF ZoneListResourceType.cpp:140: the end of the s16-per-zone counts table (2 * zones + the table
+    // pointer, ARTIST 0x828C34E4 / 0x828C34E8: muTotalZones @+0x10, mpiZonePointCounts @+0xC) less the
+    // resource base.
+    uint32_t ZoneListResourceType::CalculateSizeOfResource(const void* lpResource) const
+    {
+        // Evidence for the pointer-to-byte cast: the counts table is s16 per zone and the size is a byte
+        // distance from the resource base (ARTIST 0x828C34E4..0x828C3518: slwi 1, add, subf).
+        const CgsSceneManager::ZoneList* lpZoneList = static_cast<const CgsSceneManager::ZoneList*>(lpResource);
+        return static_cast<uint32_t>(reinterpret_cast<const char*>(lpZoneList->GetZonePointCounts() + lpZoneList->GetTotalZones())
+                                     - static_cast<const char*>(lpResource));
     }
 }

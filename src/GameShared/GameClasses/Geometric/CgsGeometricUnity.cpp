@@ -6,6 +6,7 @@
 // level in definition order: 12/16 transitions forward);
 // first member: the one PS3's static constructor names (_GLOBAL__I_ of CgsGeometric::CubicSpline::BuildCatmullRom).
 
+#include "Intersection/CgsIntersectionPerfMon.cpp"  // PS3 B54E08 (RegisterPerformanceMonitors), ahead of the first anchor B54E0C
 #include "Primitives/CgsFrustum.cpp"
 #include "Primitives/PolygonSoup/CgsPolygonSoupList.cpp"
 #include "Primitives/PolygonSoup/CgsPolygonSoupListSpatialMap.cpp"

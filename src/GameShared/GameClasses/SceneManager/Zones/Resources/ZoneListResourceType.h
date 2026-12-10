@@ -16,7 +16,13 @@ public:
     void               FixDown(void* lpResource, const rw::Resource& lrResource) const ;
     void               FixUp(void* lpResource, const rw::Resource& lrResource) const ;
     ResourceDescriptor GetSerialisedResourceDescriptor(const void* lpResource) const ;
-    virtual void*      Serialise(const void* lpResource, const rw::Resource& lrDest) const;
+    virtual void*      Serialise(const void* lpResource, const rw::Resource& lSerialisedResource,
+                                 const ResourceDescriptor& lSerialisedResourceDescriptor) const;
+
+private:
+    // DWARF ZoneListResourceType.cpp:140 (private; no out-of-line copy in ARTIST: Serialise and
+    // GetSerialisedResourceDescriptor expand it).
+    uint32_t           CalculateSizeOfResource(const void* lpResource) const;
 };
 }
 

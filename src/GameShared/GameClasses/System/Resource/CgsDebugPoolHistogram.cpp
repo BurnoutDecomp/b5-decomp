@@ -43,7 +43,10 @@ namespace CgsResource
         }
     }
 
-    // ARTIST828E3D00. Its base Update is the empty folded body8284CB38.
+    // ARTIST 0x828E3D00. DWARF CgsDebugPoolHistogram.cpp:75 (_compile/CgsSystemUnity.cpp:1897: liIndex and
+    // liMemType at :89, luCurrentSize / luResourceSize at :105 / :106). The base Update is the empty body folded at
+    // 0x8284CB38. ARTIST reloads the pool, the entry and the reference count for each lane of the descriptor loop
+    // (0x828E3DF4..0x828E3E84), so none is cached in a local.
     void DebugPoolHistogram::Update(f32 lfTimeStep, CgsDev::DebugUI::InputEvent leEvent)
     {
         CgsDev::DebugUI::Window::Update(lfTimeStep, leEvent);
@@ -54,21 +57,22 @@ namespace CgsResource
             std::memset(&mSaved, 0, sizeof(mSaved));
             miLoadedResources = 0;
             miMaxResources = static_cast<s32>(mpPool->GetMaxResources());
-            for (s32 liIndex = 0; liIndex < miMaxResources; ++liIndex)
+            s32 liIndex;
+            s32 liMemType;
+            for (liIndex = 0; liIndex < miMaxResources; ++liIndex)
             {
                 if ((mpPool->GetEntryStatusDirect(liIndex) & 2u) != 0)
                 {
                     ++miLoadedResources;
-                    const s32 liReferences = mpPool->GetEntryRefCount(liIndex);
-                    AddToCount(liReferences);
-                    if (liReferences > 1)
+                    AddToCount(mpPool->GetEntryRefCount(liIndex));
+                    if (mpPool->GetEntryRefCount(liIndex) > 1)
                     {
-                        const Entry* lpEntry = mpPool->GetEntryDirect(liIndex);
-                        for (u32 luType = 0; luType < BasePool::KI_NUM_TYPES; ++luType)
+                        for (liMemType = 0; liMemType < BasePool::KI_NUM_TYPES; ++liMemType)
                         {
-                            mSaved.m_baseResourceDescriptors[luType].m_size +=
-                                lpEntry->mResourceDescriptor.m_baseResourceDescriptors[luType].m_size *
-                                static_cast<u32>(liReferences - 1);
+                            uint32_t luCurrentSize = mSaved.GetBaseResourceDescriptor(liMemType).GetSize();
+                            uint32_t luResourceSize = mpPool->GetEntryDirect(liIndex)->mResourceDescriptor.GetBaseResourceDescriptor(liMemType).GetSize();
+                            mSaved.GetBaseResourceDescriptor(liMemType).SetSize(
+                                luCurrentSize + luResourceSize * static_cast<u32>(mpPool->GetEntryRefCount(liIndex) - 1));
                         }
                     }
                 }
@@ -76,34 +80,40 @@ namespace CgsResource
         }
     }
 
-    // Inlined at ARTIST828E3DBC..828E3DF0; DecFIGS names this helper.
-    void DebugPoolHistogram::AddToCount(s32 liSize)
+    // DWARF CgsDebugPoolHistogram.cpp:116 (parameter liRefCountValue, local liIndex :118); ARTIST expands it
+    // at its one call site (0x828E3DC0..0x828E3DF0) and keeps no out-of-line copy. The PS3 body walks the
+    // thresholds from the table's start and counts into the 16th bucket when no threshold fits.
+    void DebugPoolHistogram::AddToCount(s32 liRefCountValue)
     {
-        s32 liIndex = 0;
-        while (liIndex < KI_NUMHISTOGRAMCOUNTS && liSize < KAI_HISTOGRAMCOUNTS[liIndex])
+        s32 liIndex;
+        for (liIndex = 0; liIndex < KI_NUMHISTOGRAMCOUNTS; ++liIndex)
         {
-            ++liIndex;
+            if (liRefCountValue >= KAI_HISTOGRAMCOUNTS[liIndex])
+            {
+                break;
+            }
         }
         ++mauValues[liIndex];
     }
 
-    // ARTIST828D9F28. liCount is the bucket index; the denominator is the
-    // number of loaded resources, not the number of slots or peak bucket count.
-    void DebugPoolHistogram::DrawBar(CgsDev::Debug2DImmediateRender* lpRender, char* lpcText,
-                                     s32 liCount, f32 lfY)
+    // ARTIST 0x828D9F28. DWARF CgsDebugPoolHistogram.cpp:133 lfOffset, :139 lfWidth, :140 lacValue. ARTIST reads
+    // the 60.0f offset from the .data word 0x82F34724 at each of its three uses (0x828D9FBC, 0x828DA004,
+    // 0x828DA03C), so lfOffset is a function-scope static, not a literal.
+    void DebugPoolHistogram::DrawBar(CgsDev::Debug2DImmediateRender* lp2dRender, char* lpcText,
+                                     s32 liIndex, f32 lfY)
     {
-        lpRender->DrawText(lpcText, GetX() + 5.0f, lfY + GetY(), 10.0f, rw::RGBA(0, 0, 0, 255));
+        static f32 lfOffset = 60.0f;   // the .data word 0x82F34724 holds 60.0f
+        lp2dRender->DrawText(lpcText, GetX() + 5.0f /* 0x8200426C */, lfY + GetY(), 10.0f /* 0x82004A20 */, rw::RGBA(0, 0, 0, 255));
         if (miLoadedResources > 0)
         {
-            const s32 liValue = mauValues[liCount];
-            const f32 lfWidth = (static_cast<f32>(liValue) / static_cast<f32>(miLoadedResources)) *
-                                ((GetWidth() - 60.0f) - 5.0f);
-            char lacText[32];
-            CgsCore::SPrintf(lacText, sizeof(lacText), "%d", liValue);
-            lpRender->DrawBox(GetX() + 60.0f, GetY() + lfY,
-                              (GetX() + 60.0f) + lfWidth, (GetY() + lfY) + 11.0f, rw::RGBA(255, 0, 0, 255));
-            lpRender->DrawText(lacText, (GetX() + 60.0f) + 2.0f,
-                               (lfY + GetY()) + 0.5f, 10.0f, rw::RGBA(0, 0, 0, 136));
+            f32 lfWidth = static_cast<f32>(mauValues[liIndex]) / static_cast<f32>(miLoadedResources);
+            lfWidth *= (GetWidth() - lfOffset) - 5.0f /* 0x8200426C */;
+            char lacValue[32];
+            CgsCore::SPrintf(lacValue, sizeof(lacValue), "%d", mauValues[liIndex]);
+            lp2dRender->DrawBox(GetX() + lfOffset, GetY() + lfY,
+                                (GetX() + lfOffset) + lfWidth, (GetY() + lfY) + 11.0f /* 0x8207B96C */, rw::RGBA(255, 0, 0, 255));
+            lp2dRender->DrawText(lacValue, (GetX() + lfOffset) + 2.0f,
+                                 (lfY + GetY()) + 0.5f, 10.0f, rw::RGBA(0, 0, 0, 136));
         }
     }
 }

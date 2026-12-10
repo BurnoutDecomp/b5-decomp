@@ -110,6 +110,9 @@ namespace CgsResource
         ID GetSelectedTextureId();
 
     private:
+        // DWARF CgsDebugPoolTextures.h (private): whether the pool entry holds a texture. ARTIST expands it
+        // inside Update (the materialised `== 0` at 0x828EEBC0) and keeps no out-of-line copy.
+        bool IsPartOfFilter(u16 luResourceIndex);
         // @0x828E5C68  Count instances (in the pool) whose model uses lpTexture.
         s32  CountInstancesThatUseTexture(renderengine::Texture* lpTexture);
         // @0x828E5D78  Count models (in the pool) that use lpTexture.

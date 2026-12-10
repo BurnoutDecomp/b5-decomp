@@ -64,43 +64,38 @@ namespace CgsResource
     // ARTIST828DAC68 (raw body): preserve the untouched entry byte-size
     // and padding, and leave miTotalTextures for the original Update producer.
     void DebugPoolTextures::Reset(const Pool* lpPool, DebugTextureRenderCallback lpCallback,
-                                  void* lpUserData, EDebugSortMode leSortMode,
+                                  void* lpCallbackUserData, EDebugSortMode leSortMode,
                                   EDebugTextureRenderMode leRenderMode)
     {
         CgsDev::DebugUI::Window::Prepare(612.0f, 512.0f, lpPool->GetName(), KX_FLAGNORMAL);
+        // Statement order from the PS3 line table (CgsDebugPoolTextures.cpp:80..:98); the loop's four stores
+        // each reload mpTextureEntries in ARTIST (0x828DACEC..0x828DAD1C), so there is no entry reference.
         mpPool = lpPool;
-        mpRenderTextureCallback = lpCallback;
-        mpCallbackUserData = lpUserData;
-        meSortMode = leSortMode;
-        meRenderMode = leRenderMode;
-        mbDoFullAnalysisNextFrame = true;
         miTextureIndex = 0;
         muTextureEntryIndex = 0xFFFFu;
+        mpRenderTextureCallback = lpCallback;
+        mpCallbackUserData = lpCallbackUserData;
         miNumModelsThatUseCurrentTexture = 0;
         miNumInstancesThatUseCurrentTexture = 0;
-        for (s32 liIndex = 0; liIndex < KI_MAX_TEXTURE_ENTRIES; ++liIndex)
+        mbDoFullAnalysisNextFrame = true;
+        meSortMode = leSortMode;
+        meRenderMode = leRenderMode;
+        s32 liIndex;
+        for (liIndex = 0; liIndex < KI_MAX_TEXTURE_ENTRIES; ++liIndex)
         {
-            TextureEntry& lrEntry = mpTextureEntries[liIndex];
-            lrEntry.mpTexture = 0;
-            lrEntry.muEntryIndex = 0xFFFFu;
-            lrEntry.muInstancesThatUseTexture = 0xFFFFu;
-            lrEntry.muModelsThatUseTexture = 0xFFFFu;
+            mpTextureEntries[liIndex].mpTexture = 0;
+            mpTextureEntries[liIndex].muEntryIndex = 0xFFFFu;
+            mpTextureEntries[liIndex].muInstancesThatUseTexture = 0xFFFFu;
+            mpTextureEntries[liIndex].muModelsThatUseTexture = 0xFFFFu;
         }
     }
 
-    void DebugPoolTextures::AllocateDebugMemory(rw::IResourceAllocator* lpAllocator)
+    void DebugPoolTextures::AllocateDebugMemory(rw::IResourceAllocator* lpDebugAllocator)
     {
-        rw::ResourceDescriptor lDescriptor;
-        for (u32 li = 0; li < rw::KU_RESOURCE_LANE_COUNT; ++li)
-        {
-            lDescriptor.m_baseResourceDescriptors[li].m_size      = 0;
-            lDescriptor.m_baseResourceDescriptors[li].m_alignment = 1;
-        }
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = KI_MAX_TEXTURE_ENTRIES * sizeof(TextureEntry); // 0x8000
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-
-        rw::Resource lResource = lpAllocator->DoAllocate(lDescriptor, 0);
-        mpTextureEntries = static_cast<TextureEntry*>(lResource.m_baseResources[0]);
+        // DWARF call list: rw::IResourceAllocator::AllocateMemoryResource, which builds the (size, alignment)
+        // ResourceDescriptor and allocates (ARTIST 0x828EED60..0x828EEDC0 expands it, size 0x8000, alignment 0x10).
+        mpTextureEntries = static_cast<TextureEntry*>(
+            lpDebugAllocator->AllocateMemoryResource(KI_MAX_TEXTURE_ENTRIES * sizeof(TextureEntry), 16, 0));
 
         CGSDPT_FIRE_ASSERT(mpTextureEntries != 0, "Could not allocate memory for texture entries\n",
                            KPC_SOURCE_FILE, 515);
@@ -568,70 +563,103 @@ namespace CgsResource
         // body shared with BaseCollisionGenerator::Destruct -- reproduced as the base Update call).
         Window::Update(lfTimeStep, leEvent);
 
-        if (mpPool == 0)
-            return;
-
-        // Re-snapshot: register every in-use texture entry (type id 0) into a fresh, packed slot list.
-        s32 liSlot = -1;
-        const u32 luMaxResources = mpPool->GetMaxResources();
-        for (u32 luEntry = 0; luEntry < luMaxResources; ++luEntry)
+        // DWARF CgsDebugPoolTextures.cpp:219 luIndex (uint16_t) and :220 liTextureIndex (int32_t), both at
+        // function scope. The pool test encloses the whole body (ARTIST 0x828EEB74 branches to the epilogue).
+        if (mpPool != 0)
         {
-            if ((mpPool->GetEntryStatusDirect(luEntry) & KU8_ENTRY_STATUS_INUSE) != 0
-                && mpPool->GetEntryDirect(luEntry)->mpResourceType->GetCachedId() == KU_TYPEID_TEXTURE)
+            u16 luIndex;
+            s32 liTextureIndex = -1;
+
+            // Re-snapshot: register every in-use texture entry (type id 0) into a fresh, packed slot list.
+            // ARTIST reloads the pool's resource count for each test of the u16 index (0x828EEBF4).
+            for (luIndex = 0; luIndex < mpPool->GetMaxResources(); ++luIndex)
             {
-                ++liSlot;
-                RegisterTexture(liSlot, static_cast<u16>(luEntry), mbDoFullAnalysisNextFrame);
+                if ((mpPool->GetEntryStatusDirect(luIndex) & KU8_ENTRY_STATUS_INUSE) != 0)
+                {
+                    if (IsPartOfFilter(luIndex))
+                    {
+                        ++liTextureIndex;
+                        RegisterTexture(liTextureIndex, luIndex, mbDoFullAnalysisNextFrame);
+                    }
+                }
             }
-        }
 
-        // If the live texture count changed since last frame, request a full (usage-counting) analysis.
-        mbDoFullAnalysisNextFrame = (miTotalTextures != liSlot);
-        miTotalTextures = liSlot;
-
-        // (Re)sort the populated slots by the active mode (NONE leaves them in pool order).
-        if (liSlot > 0)
-        {
-            int (*lpfnCompare)(const void*, const void*) = 0;
-            switch (meSortMode)
+            // If the live texture count changed since last frame, request a full (usage-counting) analysis.
+            if (miTotalTextures != liTextureIndex)
             {
-            case E_DEBUGSORTMODE_AREA:          lpfnCompare = &SortByAreaCallback;          break;
-            case E_DEBUGSORTMODE_WIDTH:         lpfnCompare = &SortByWidthCallback;         break;
-            case E_DEBUGSORTMODE_HEIGHT:        lpfnCompare = &SortByHeightCallback;        break;
-            case E_DEBUGSORTMODE_DATASIZE:      lpfnCompare = &SortByDataSizeCallback;      break;
-            case E_DEBUGSORTMODE_MODELUSAGE:    lpfnCompare = &SortByModelUsageCallback;    break;
-            case E_DEBUGSORTMODE_INSTANCEUSAGE: lpfnCompare = &SortByInstanceUsageCallback; break;
-            default:                            lpfnCompare = 0;                            break;
+                mbDoFullAnalysisNextFrame = true;
             }
-            if (lpfnCompare != 0)
-                qsort(mpTextureEntries, static_cast<size_t>(liSlot), sizeof(TextureEntry), lpfnCompare);
-        }
+            else
+            {
+                mbDoFullAnalysisNextFrame = false;
+            }
+            miTotalTextures = liTextureIndex;
 
-        // Clamp the selected index and refresh the selected pool-entry index from it.
-        if (miTextureIndex < 0 || miTextureIndex >= miTotalTextures)
-        {
-            if (miTotalTextures <= 0)
+            // (Re)sort the populated slots by the active mode (NONE leaves them in pool order).
+            // PS3 lines :270..:300 call qsort in each case; ARTIST merges the six calls (0x828EEC68..0x828EECB8).
+            if (liTextureIndex > 0)
+            {
+                switch (meSortMode)
+                {
+                case E_DEBUGSORTMODE_AREA:
+                    qsort(mpTextureEntries, static_cast<size_t>(liTextureIndex), sizeof(TextureEntry), &SortByAreaCallback);
+                    break;
+                case E_DEBUGSORTMODE_WIDTH:
+                    qsort(mpTextureEntries, static_cast<size_t>(liTextureIndex), sizeof(TextureEntry), &SortByWidthCallback);
+                    break;
+                case E_DEBUGSORTMODE_HEIGHT:
+                    qsort(mpTextureEntries, static_cast<size_t>(liTextureIndex), sizeof(TextureEntry), &SortByHeightCallback);
+                    break;
+                case E_DEBUGSORTMODE_DATASIZE:
+                    qsort(mpTextureEntries, static_cast<size_t>(liTextureIndex), sizeof(TextureEntry), &SortByDataSizeCallback);
+                    break;
+                case E_DEBUGSORTMODE_MODELUSAGE:
+                    qsort(mpTextureEntries, static_cast<size_t>(liTextureIndex), sizeof(TextureEntry), &SortByModelUsageCallback);
+                    break;
+                case E_DEBUGSORTMODE_INSTANCEUSAGE:
+                    qsort(mpTextureEntries, static_cast<size_t>(liTextureIndex), sizeof(TextureEntry), &SortByInstanceUsageCallback);
+                    break;
+                default:
+                    break;
+                }
+            }
+
+            // Clamp the selected index and refresh the selected pool-entry index from it (ARTIST lays the
+            // in-range arm first, then the reset-to-first arm, then the empty arm).
+            if (miTextureIndex >= 0 && miTextureIndex < miTotalTextures)
+            {
+                muTextureEntryIndex = mpTextureEntries[miTextureIndex].muEntryIndex;
+            }
+            else if (miTotalTextures > 0)
+            {
+                muTextureEntryIndex = mpTextureEntries[0].muEntryIndex;
+                miTextureIndex      = 0;
+            }
+            else
             {
                 muTextureEntryIndex = 0xFFFF;
                 miTextureIndex      = -1;
             }
-            else
+
+            // Cache the selected entry's model/instance usage for Render.
+            if (miTextureIndex >= 0)
             {
-                miTextureIndex      = 0;
-                muTextureEntryIndex = mpTextureEntries[0].muEntryIndex;
+                const TextureEntry& lrSelected = mpTextureEntries[miTextureIndex];
+                miNumModelsThatUseCurrentTexture    = lrSelected.muModelsThatUseTexture;
+                miNumInstancesThatUseCurrentTexture = lrSelected.muInstancesThatUseTexture;
             }
         }
-        else
-        {
-            muTextureEntryIndex = mpTextureEntries[miTextureIndex].muEntryIndex;
-        }
+    }
 
-        // Cache the selected entry's model/instance usage for Render.
-        if (miTextureIndex >= 0)
+    // DWARF CgsDebugPoolTextures.h (private IsPartOfFilter(uint16_t luResourceIndex)); PS3 0xCBA684: the entry's
+    // resource type has cached id 0 (a texture).
+    bool DebugPoolTextures::IsPartOfFilter(u16 luResourceIndex)
+    {
+        if (mpPool->GetEntryDirect(luResourceIndex)->mpResourceType->GetCachedId() == KU_TYPEID_TEXTURE)
         {
-            const TextureEntry& lrSelected = mpTextureEntries[miTextureIndex];
-            miNumModelsThatUseCurrentTexture    = lrSelected.muModelsThatUseTexture;
-            miNumInstancesThatUseCurrentTexture = lrSelected.muInstancesThatUseTexture;
+            return true;
         }
+        return false;
     }
 
     // ================================================================================================

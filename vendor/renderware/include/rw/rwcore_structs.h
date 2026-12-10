@@ -71,6 +71,12 @@ struct BaseResourceDescriptor {  // sizeof = 8
         m_size += lrRhs.m_size;
     }
 
+    // DWARF baseresource.h (SDKs/EATech/include/cmn/rw/core/resource): the accessors of the two words.
+    uint32_t GetSize() const { return m_size; }
+    void SetSize(uint32_t luSize) { m_size = luSize; }
+    uint32_t GetAlignment() const { return m_alignment; }
+    void SetAlignment(uint32_t luAlignment) { m_alignment = luAlignment; }
+
     // DWARF ostypes.h:401 `rw::SizeAlign(uint32_t size, uint32_t align)` with a local `alignMask`.
     static uint32_t SizeAlign(uint32_t luSize, uint32_t luAlign)
     {

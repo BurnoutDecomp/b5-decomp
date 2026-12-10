@@ -4,6 +4,8 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"
+#include "rw/core/stdc/util.h"   // rw::core::stdc::Min / Max (DWARF's call list of Update)
+#include "rw/math/fpu/trig.h"     // rw::math::fpu::SinCos (CalculateColour)
 
 #include <ppcintrinsics.h>
 #include <cstring>
@@ -30,25 +32,6 @@ namespace CgsResource
             std::strcpy(destination, source);
         }
 
-        // ARTIST828E3B88..828E3BB8: round in f32, truncate to s64, take its
-        // low byte. Preserve wrapping rather than clamping colour components.
-        u32 ColourByte(f32 value)
-        {
-            const f32 rounded = value * 255.0f + 0.5f;
-            u32 luWord;
-            __stfiwx(__fctidz(rounded), 0, &luWord);
-            return luWord & 0xFFu;
-        }
-
-        // The scroll path uses fctidz then stfiwx: keep the low32 bits of
-        // the64-bit result rather than converting directly to a signed word.
-        u32 ScrollSegments(f32 width)
-        {
-            const f32 segments = width * 0.125f;
-            u32 luWord;
-            __stfiwx(__fctidz(segments), 0, &luWord);
-            return luWord;
-        }
     }
 
     void DebugPoolWindow::Reset(const Pool* lpPool)
@@ -82,73 +65,82 @@ namespace CgsResource
         CopyHeapName(lrInfo.macShortName, lpcShortName);
     }
 
-    // ARTIST828D9D10. Its base call is the empty ICF body8284CB38.
-    void DebugPoolWindow::Update(f32 /*lfTimeStep*/, CgsDev::DebugUI::InputEvent leEvent)
+    // ARTIST 0x828D9D10. DWARF CgsDebugPoolWindow.cpp:151 (_compile/CgsSystemUnity.cpp:2886: the call list
+    // Min, Max, { :186 luToScroll, Max }, { :171 luToScroll, Max }, Max, Min). The base call is
+    // Window::Update, an empty body folded at 0x8284CB38 (0x828D9D2C). The case groups follow ARTIST's code
+    // order (cursor down, up, left, right, select, back); LEFT and RIGHT each carry their own luToScroll.
+    void DebugPoolWindow::Update(f32 lfTimeStep, CgsDev::DebugUI::InputEvent leEvent)
     {
         using namespace CgsDev::DebugUI;
+        CgsDev::DebugUI::Window::Update(lfTimeStep, leEvent);
         switch (leEvent)
         {
-        case E_INPUTEVENT_SELECT:
-        {
-            u32& luSegment = maHeaps[miSelectedHeap].muBytesPerSegment;
-            luSegment >>= 1;
-            if (luSegment <= 1u) luSegment = 1u;
-            break;
-        }
-        case E_INPUTEVENT_BACK:
-        {
-            u32& luSegment = maHeaps[miSelectedHeap].muBytesPerSegment;
-            luSegment *= 2u;
-            if (luSegment >= 0x20000000u) luSegment = 0x20000000u;
-            break;
-        }
-        case E_INPUTEVENT_CURSORUP:
-            --miSelectedHeap;
-            if (miSelectedHeap <= 0) miSelectedHeap = 0;
-            break;
         case E_INPUTEVENT_CURSORDOWN:
+            miSelectedHeap = rw::core::stdc::Min(miSelectedHeap + 1, miNumHeaps - 1);
+            break;
+        case E_INPUTEVENT_CURSORUP:
+            miSelectedHeap = rw::core::stdc::Max(miSelectedHeap - 1, 0);
+            break;
+        case E_INPUTEVENT_CURSORLEFT:
         {
-            s32 liNext = miNumHeaps - 1;
-            if (miSelectedHeap + 1 < liNext) liNext = miSelectedHeap + 1;
-            miSelectedHeap = liNext;
+            // The page is the window width in 0.125f units (0x82004010), times the bytes per segment.
+            uint32_t luToScroll = rw::core::stdc::Max(static_cast<uint32_t>(GetWidth() * 0.125f /* 0x82004010 */) * maHeaps[miSelectedHeap].muBytesPerSegment,
+                                                      maHeaps[miSelectedHeap].muBytesPerSegment);
+            if (maHeaps[miSelectedHeap].muScroll >= luToScroll)
+            {
+                maHeaps[miSelectedHeap].muScroll -= luToScroll;
+            }
+            else
+            {
+                maHeaps[miSelectedHeap].muScroll = 0;
+            }
             break;
         }
-        case E_INPUTEVENT_CURSORLEFT:
         case E_INPUTEVENT_CURSORRIGHT:
         {
-            HeapDisplayInfo& lrInfo = maHeaps[miSelectedHeap];
-            const u32 luPage = ScrollSegments(GetWidth()) * lrInfo.muBytesPerSegment;
-            const u32 luStep = luPage > lrInfo.muBytesPerSegment ? luPage : lrInfo.muBytesPerSegment;
-            if (leEvent == E_INPUTEVENT_CURSORLEFT)
-                lrInfo.muScroll = lrInfo.muScroll < luStep ? 0 : lrInfo.muScroll - luStep;
-            else
-                lrInfo.muScroll += luStep;
+            uint32_t luToScroll = rw::core::stdc::Max(static_cast<uint32_t>(GetWidth() * 0.125f /* 0x82004010 */) * maHeaps[miSelectedHeap].muBytesPerSegment,
+                                                      maHeaps[miSelectedHeap].muBytesPerSegment);
+            maHeaps[miSelectedHeap].muScroll += luToScroll;
             break;
         }
+        case E_INPUTEVENT_SELECT:
+            maHeaps[miSelectedHeap].muBytesPerSegment = rw::core::stdc::Max(maHeaps[miSelectedHeap].muBytesPerSegment >> 1, 1u);
+            break;
+        case E_INPUTEVENT_BACK:
+            maHeaps[miSelectedHeap].muBytesPerSegment = rw::core::stdc::Min(maHeaps[miSelectedHeap].muBytesPerSegment * 2, 0x20000000u);
+            break;
         default:
             break;
         }
     }
 
-    CgsDev::RGBA DebugPoolWindow::CalculateColour(f32 lfRatio)
+    // ARTIST 0x828E3AE8. DWARF CgsDebugPoolWindow.cpp:365 lfRed / lfBlue / lfGreen and :366 luRed / luBlue /
+    // luGreen. Gradient <= 0.5 is the first arm (ARTIST falls through into it, 0x828E3B20: red = sin, blue = cos,
+    // green 0), above it the second arm (0x828E3B4C: green = sin, red = cos, blue 0), the angle in [0, pi / 2]
+    // either way. The colour bytes are float -> uint8_t casts of `v * 255.0f + 0.5f` (fctidz, stfd, lbz of the
+    // low byte, 0x828E3B94..0x828E3BB8); the word is RGBA(red, green, blue, 255) (0xFF alpha in the top byte).
+    CgsDev::RGBA DebugPoolWindow::CalculateColour(f32 lfGradient)
     {
-        f32 lfFirst, lfSecond, lfThird;
-        if (lfRatio > 0.5f)
+        f32 lfRed;
+        f32 lfBlue;
+        f32 lfGreen;
+        u8 luRed;
+        u8 luBlue;
+        u8 luGreen;
+        if (lfGradient <= 0.5f)
         {
-            const f32 lfAngle = (lfRatio - 0.5f) * 3.1415927410125732421875f;
-            lfSecond = static_cast<f32>(std::sin(static_cast<f64>(lfAngle)));
-            lfThird = static_cast<f32>(std::cos(static_cast<f64>(lfAngle)));
-            lfFirst = 0.0f;
+            rw::math::fpu::SinCos<f32>(lfGradient * 3.1415927410125732421875f /* 0x820F6FF0 */, lfRed, lfBlue);
+            lfGreen = 0.0f;
         }
         else
         {
-            const f32 lfAngle = lfRatio * 3.1415927410125732421875f;
-            lfThird = static_cast<f32>(std::sin(static_cast<f64>(lfAngle)));
-            lfFirst = static_cast<f32>(std::cos(static_cast<f64>(lfAngle)));
-            lfSecond = 0.0f;
+            rw::math::fpu::SinCos<f32>((lfGradient - 0.5f) * 3.1415927410125732421875f /* 0x820F6FF0 */, lfGreen, lfRed);
+            lfBlue = 0.0f;
         }
-        return CgsDev::RGBA(static_cast<u8>(ColourByte(lfThird)), static_cast<u8>(ColourByte(lfSecond)),
-                            static_cast<u8>(ColourByte(lfFirst)), 255);   // 0xFF | First | Second | Third
+        luRed = static_cast<u8>(lfRed * 255.0f /* 0x82010C20 */ + 0.5f);
+        luGreen = static_cast<u8>(lfGreen * 255.0f /* 0x82010C20 */ + 0.5f);
+        luBlue = static_cast<u8>(lfBlue * 255.0f /* 0x82010C20 */ + 0.5f);
+        return CgsDev::RGBA(luRed, luGreen, luBlue, 255);
     }
 
     // DecFIGS CgsDebugPoolWindow.cpp:387; inlined throughout ARTIST828F7250.
