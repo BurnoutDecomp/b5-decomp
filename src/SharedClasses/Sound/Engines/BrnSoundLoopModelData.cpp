@@ -117,19 +117,16 @@ void LoopModelData::FixDown(void* lpBaseData)
 // log stream (unfiltered -- the stream's installed children decide where it goes).
 void LoopModelData::DebugDumpContentsToTty() const
 {
-    CgsDev::StrStreamBase& lrTty = BrnSound::Debug::DebugComponent::mLogCombined;
-
     for (u32 i = 0; i < muNumOfPartials; ++i)
     {
-        const Partial& lrPartial = mpaPartials[i];
-        for (u32 j = 0; j < lrPartial.mu8NumOfGraphs; ++j)
+        for (u32 j = 0; j < mpaPartials[i].mu8NumOfGraphs; ++j)
         {
-            const Graph& lrGraph = lrPartial.mpaGraphs[j];
-            for (u32 k = 0; k < lrGraph.mu8NumOfPoints; ++k)
+            for (u32 k = 0; k < mpaPartials[i].mpaGraphs[j].mu8NumOfPoints; ++k)
             {
-                const Point& lrPoint = lrGraph.mpaPoints[k];
-                lrTty << "[" << i << "][" << j << "][" << k << "] \t(" << lrPoint.mfXpos << ", \t"
-                      << lrPoint.mfYpos << " )\n";
+                BrnSound::Debug::DebugComponent::mLogCombined
+                    << "[" << i << "][" << j << "][" << k << "] \t("
+                    << mpaPartials[i].mpaGraphs[j].mpaPoints[k].mfXpos << ", \t"
+                    << mpaPartials[i].mpaGraphs[j].mpaPoints[k].mfYpos << " )\n";
             }
         }
     }
