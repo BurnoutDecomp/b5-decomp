@@ -431,7 +431,13 @@ bool InternalBaseStreamer::UpdateLoading()
                                   "Incorrect event type received\n",
                                   CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 712 );
 
-            if ( lpGameDataEvent->GetFailureFlag() )
+            // DecFIGS :718-719 precedes the failure arm at :724-731.
+            if ( !lpGameDataEvent->GetFailureFlag() )
+            {
+                mpCurrentEntryList[miCurrentEntryIndex].meStatus = StreamerCurrentEntry::E_STATUS_READY;
+                OnLoadComplete( lpGameDataEvent, miCurrentEntryIndex );
+            }
+            else
             {
                 mpCurrentEntryList[miCurrentEntryIndex].mbSafe      = false;
                 mpCurrentEntryList[miCurrentEntryIndex].mResourceId = 0;
@@ -439,11 +445,6 @@ bool InternalBaseStreamer::UpdateLoading()
                 mpCurrentEntryList[miCurrentEntryIndex].muUserId    = 0;
                 OnLoadFail( lpGameDataEvent, miCurrentEntryIndex );
                 mbLoadHasFailed = true;
-            }
-            else
-            {
-                mpCurrentEntryList[miCurrentEntryIndex].meStatus = StreamerCurrentEntry::E_STATUS_READY;
-                OnLoadComplete( lpGameDataEvent, miCurrentEntryIndex );
             }
 
             mGDReceiverQueue.Clear();
@@ -453,30 +454,29 @@ bool InternalBaseStreamer::UpdateLoading()
 
     case E_LOADSTREAM_DONE:
         {
-            if ( mPendingEntryQueue.GetLength() <= 0 )
+            if ( mPendingEntryQueue.GetLength() > 0 )
             {
-                return true;
-            }
+                mPendingEntryQueue.Pop( &miCurrentEntryIndex );
+                OnLoadBegin( miCurrentEntryIndex );
 
-            mPendingEntryQueue.Pop( &miCurrentEntryIndex );
-            OnLoadBegin( miCurrentEntryIndex );
-
-            // ARTIST 0x827D42BC..0x827D42EC moves to WAIT after each of these exits.
-            if ( !mbLoadHasFailed && CalculatePotentialUnloadList() == 0 )
-            {
-                s32 liNewPendingEntry = AttemptLoad();  // DWARF BrnBaseStreamer.cpp:754.
-                if ( liNewPendingEntry >= 0 )
+                // ARTIST 0x827D42BC..0x827D42EC moves to WAIT after each of these exits.
+                if ( !mbLoadHasFailed && CalculatePotentialUnloadList() == 0 )
                 {
-                    s32 liPoolToUse = miPoolId + ( mbSlotPoolSystem ? liNewPendingEntry : 0 );
-                    mGDRequestInterface.LoadGameData( &mGDReceiverQueue, liNewPendingEntry, liPoolToUse,
-                                                      mpCurrentEntryList[liNewPendingEntry].mResourceId,
-                                                      meAssetSet, mbAllowFailure );
-                    mPendingEntryQueue.Push( &liNewPendingEntry );
+                    s32 liNewPendingEntry = AttemptLoad();  // DWARF BrnBaseStreamer.cpp:754.
+                    if ( liNewPendingEntry >= 0 )
+                    {
+                        s32 liPoolToUse = miPoolId + ( mbSlotPoolSystem ? liNewPendingEntry : 0 );
+                        mGDRequestInterface.LoadGameData( &mGDReceiverQueue, liNewPendingEntry, liPoolToUse,
+                                                          mpCurrentEntryList[liNewPendingEntry].mResourceId,
+                                                          meAssetSet, mbAllowFailure );
+                        mPendingEntryQueue.Push( &liNewPendingEntry );
+                    }
                 }
-            }
 
-            meLoadStreamStage = E_LOADSTREAM_WAIT;
-            return false;
+                meLoadStreamStage = E_LOADSTREAM_WAIT;
+                return false;
+            }
+            return true;
         }
 
     default:
