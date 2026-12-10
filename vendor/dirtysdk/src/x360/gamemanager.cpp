@@ -121,6 +121,19 @@ CGS_STATIC_ASSERT(sizeof(GameManagerRefT) == 0x1110, "GameManagerRefT");
 
 extern "C" char* ds_strnzcpy(char* pDst, const char* pSrc, s32 iSize);
 
+// The request handlers follow GameManagerRequestCb in the original (DecFIGS lobbygamemanager.c:1184 then
+// :1229..:1393), so its dispatcher sees prototypes only.
+extern "C" s32 GameManagerHostCb(GameManagerRefT* pGameManager, const char* pParams, LobbyApiCallbackT* pCallback,
+                              void* pUserData);
+extern "C" s32 GameManagerJoinCb(GameManagerRefT* pGameManager, const char* pParams, LobbyApiCallbackT* pCallback,
+                              void* pUserData);
+extern "C" s32 GameManagerQuickJoinCb(GameManagerRefT* pGameManager, const char* pParams, LobbyApiCallbackT* pCallback,
+                              void* pUserData);
+extern "C" s32 GameManagerStartCb(GameManagerRefT* pGameManager, const char* pParams, LobbyApiCallbackT* pCallback,
+                              void* pUserData);
+extern "C" s32 GameManagerLeaveCb(GameManagerRefT* pGameManager, const char* pParams, LobbyApiCallbackT* pCallback,
+                              void* pUserData);
+
 // ---- internal helpers --------------------------------------------------------------------
 
 static void _GameManagerExecCallback(GameManagerRefT* pGameManager, GameManagerCBTypeE eType, s32 iData,
@@ -554,6 +567,82 @@ static void _GameManagerInitGame(GameManagerRefT* pGameManager)
     pGameManager->bStarted = 0;
 }
 
+extern "C" GameManagerRefT* GameManagerCreate(LobbyApiRefT* pLobbyApi, ConnApiRefT* pConnApi)
+{
+    const s32 iMemGroup = DirtyMemGroupQuery();
+    GameManagerRefT* pGameManager = (GameManagerRefT*)DirtyMemAlloc(sizeof(GameManagerRefT), KI_MEMID, iMemGroup);
+    if (pGameManager == NULL)
+    {
+        NetPrintf(("gamemanager: could not allocate module state\n"));
+        return NULL;
+    }
+    // ARTIST 0x82B1F718 (string 0x82F7DB2C).
+    NetPrintf(("gamemanager: creating with Lobby=0x%08x and ConnApi=0x%08x\n", pLobbyApi, pConnApi));
+    memset(pGameManager, 0, sizeof(*pGameManager));
+    pGameManager->iMemGroup     = iMemGroup;
+    pGameManager->pLobbyApi     = pLobbyApi;
+    pGameManager->pConnApi      = pConnApi;
+    pGameManager->iLobbyEventCb = LobbyApiSetCallback(pLobbyApi, LOBBYAPI_CBTYPE_EVNT, &_GameManagerLobbyEventCallback,
+                                                      pGameManager);
+    pGameManager->iDiscEventCb  = LobbyApiSetCallback(pLobbyApi, LOBBYAPI_CBTYPE_CONN, &_GameManagerLobbyDisconnectCb,
+                                                      pGameManager);
+    ConnApiStatus(pConnApi, FourCC('c', 'b', 'f', 'p'), &pGameManager->pConnApiCallback,
+                  sizeof(pGameManager->pConnApiCallback));
+    ConnApiStatus(pConnApi, FourCC('c', 'b', 'u', 'p'), &pGameManager->pConnApiUserData,
+                  sizeof(pGameManager->pConnApiUserData));
+    ConnApiControl(pConnApi, FourCC('c', 'b', 'f', 'p'), 0, 0, (const void*)&_GameManagerConnApiCallback);
+    ConnApiControl(pConnApi, FourCC('c', 'b', 'u', 'p'), 0, 0, pGameManager);
+    pGameManager->uGameServFallback = 0;
+    pGameManager->bAutoUpdate       = 1;
+    pGameManager->uGameServConnMode = 3;
+    pGameManager->uOldGamePort      = 0;
+    pGameManager->uOldVoipPort      = 0;
+    NetConnIdleAdd(&_GameManagerIdle, pGameManager);
+    return pGameManager;
+}
+
+extern "C" void GameManagerOnline(GameManagerRefT* pGameManager, const char* pSelfName)
+{
+    ds_strnzcpy(pGameManager->strSelfName, pSelfName, sizeof(pGameManager->strSelfName));
+}
+
+extern "C" void GameManagerDestroy(GameManagerRefT* pGameManager)
+{
+    NetPrintf(("gamemanager: destroy\n"));
+    NetConnIdleDel(&_GameManagerIdle, pGameManager);
+    ConnApiControl(pGameManager->pConnApi, FourCC('c', 'b', 'f', 'p'), 0, 0, (const void*)pGameManager->pConnApiCallback);
+    ConnApiControl(pGameManager->pConnApi, FourCC('c', 'b', 'u', 'p'), 0, 0, pGameManager->pConnApiUserData);
+    LobbyApiClearCallback(pGameManager->pLobbyApi, pGameManager->iLobbyEventCb);
+    LobbyApiClearCallback(pGameManager->pLobbyApi, pGameManager->iDiscEventCb);
+    DirtyMemFree(pGameManager, KI_MEMID, pGameManager->iMemGroup);
+}
+
+extern "C" s32 GameManagerRequestCb(GameManagerRefT* pGameManager, s32 iKind, const char* pParams,
+                                    LobbyApiCallbackT* pCallback, void* pUserData)
+{
+    if (iKind == FourCC('g', 'c', 'r', 'e'))
+    {
+        return GameManagerHostCb(pGameManager, pParams, pCallback, pUserData);
+    }
+    if (iKind == FourCC('g', 'j', 'o', 'i'))
+    {
+        return GameManagerJoinCb(pGameManager, pParams, pCallback, pUserData);
+    }
+    if (iKind == FourCC('g', 'q', 'w', 'k'))
+    {
+        return GameManagerQuickJoinCb(pGameManager, pParams, pCallback, pUserData);
+    }
+    if (iKind == FourCC('g', 's', 't', 'a'))
+    {
+        return GameManagerStartCb(pGameManager, pParams, pCallback, pUserData);
+    }
+    if (iKind == FourCC('g', 'l', 'e', 'a'))
+    {
+        return GameManagerLeaveCb(pGameManager, pParams, pCallback, pUserData);
+    }
+    return LobbyApiRequestCB(pGameManager->pLobbyApi, iKind, pParams, pCallback, pUserData);
+}
+
 extern "C" s32 GameManagerHostCb(GameManagerRefT* pGameManager, const char* pParams, LobbyApiCallbackT* pCallback,
                               void* pUserData)
 {
@@ -655,88 +744,6 @@ extern "C" s32 GameManagerLeaveCb(GameManagerRefT* pGameManager, const char* pPa
 
 // ---- public API --------------------------------------------------------------------------
 
-extern "C" GameManagerRefT* GameManagerCreate(LobbyApiRefT* pLobbyApi, ConnApiRefT* pConnApi)
-{
-    const s32 iMemGroup = DirtyMemGroupQuery();
-    GameManagerRefT* pGameManager = (GameManagerRefT*)DirtyMemAlloc(sizeof(GameManagerRefT), KI_MEMID, iMemGroup);
-    if (pGameManager == NULL)
-    {
-        NetPrintf(("gamemanager: could not allocate module state\n"));
-        return NULL;
-    }
-    // ARTIST 0x82B1F718 (string 0x82F7DB2C).
-    NetPrintf(("gamemanager: creating with Lobby=0x%08x and ConnApi=0x%08x\n", pLobbyApi, pConnApi));
-    memset(pGameManager, 0, sizeof(*pGameManager));
-    pGameManager->iMemGroup     = iMemGroup;
-    pGameManager->pLobbyApi     = pLobbyApi;
-    pGameManager->pConnApi      = pConnApi;
-    pGameManager->iLobbyEventCb = LobbyApiSetCallback(pLobbyApi, LOBBYAPI_CBTYPE_EVNT, &_GameManagerLobbyEventCallback,
-                                                      pGameManager);
-    pGameManager->iDiscEventCb  = LobbyApiSetCallback(pLobbyApi, LOBBYAPI_CBTYPE_CONN, &_GameManagerLobbyDisconnectCb,
-                                                      pGameManager);
-    ConnApiStatus(pConnApi, FourCC('c', 'b', 'f', 'p'), &pGameManager->pConnApiCallback,
-                  sizeof(pGameManager->pConnApiCallback));
-    ConnApiStatus(pConnApi, FourCC('c', 'b', 'u', 'p'), &pGameManager->pConnApiUserData,
-                  sizeof(pGameManager->pConnApiUserData));
-    ConnApiControl(pConnApi, FourCC('c', 'b', 'f', 'p'), 0, 0, (const void*)&_GameManagerConnApiCallback);
-    ConnApiControl(pConnApi, FourCC('c', 'b', 'u', 'p'), 0, 0, pGameManager);
-    pGameManager->uGameServFallback = 0;
-    pGameManager->bAutoUpdate       = 1;
-    pGameManager->uGameServConnMode = 3;
-    pGameManager->uOldGamePort      = 0;
-    pGameManager->uOldVoipPort      = 0;
-    NetConnIdleAdd(&_GameManagerIdle, pGameManager);
-    return pGameManager;
-}
-
-extern "C" void GameManagerDestroy(GameManagerRefT* pGameManager)
-{
-    NetPrintf(("gamemanager: destroy\n"));
-    NetConnIdleDel(&_GameManagerIdle, pGameManager);
-    ConnApiControl(pGameManager->pConnApi, FourCC('c', 'b', 'f', 'p'), 0, 0, (const void*)pGameManager->pConnApiCallback);
-    ConnApiControl(pGameManager->pConnApi, FourCC('c', 'b', 'u', 'p'), 0, 0, pGameManager->pConnApiUserData);
-    LobbyApiClearCallback(pGameManager->pLobbyApi, pGameManager->iLobbyEventCb);
-    LobbyApiClearCallback(pGameManager->pLobbyApi, pGameManager->iDiscEventCb);
-    DirtyMemFree(pGameManager, KI_MEMID, pGameManager->iMemGroup);
-}
-
-extern "C" void GameManagerOnline(GameManagerRefT* pGameManager, const char* pSelfName)
-{
-    ds_strnzcpy(pGameManager->strSelfName, pSelfName, sizeof(pGameManager->strSelfName));
-}
-
-extern "C" void GameManagerSetCallback(GameManagerRefT* pGameManager, GameManagerCallbackT* pCB, void* pUserData)
-{
-    pGameManager->pCBFunction = pCB;
-    pGameManager->pCBUserData = pUserData;
-}
-
-extern "C" s32 GameManagerRequestCb(GameManagerRefT* pGameManager, s32 iKind, const char* pParams,
-                                    LobbyApiCallbackT* pCallback, void* pUserData)
-{
-    if (iKind == FourCC('g', 'c', 'r', 'e'))
-    {
-        return GameManagerHostCb(pGameManager, pParams, pCallback, pUserData);
-    }
-    if (iKind == FourCC('g', 'j', 'o', 'i'))
-    {
-        return GameManagerJoinCb(pGameManager, pParams, pCallback, pUserData);
-    }
-    if (iKind == FourCC('g', 'q', 'w', 'k'))
-    {
-        return GameManagerQuickJoinCb(pGameManager, pParams, pCallback, pUserData);
-    }
-    if (iKind == FourCC('g', 's', 't', 'a'))
-    {
-        return GameManagerStartCb(pGameManager, pParams, pCallback, pUserData);
-    }
-    if (iKind == FourCC('g', 'l', 'e', 'a'))
-    {
-        return GameManagerLeaveCb(pGameManager, pParams, pCallback, pUserData);
-    }
-    return LobbyApiRequestCB(pGameManager->pLobbyApi, iKind, pParams, pCallback, pUserData);
-}
-
 extern "C" s32 GameManagerStatus(GameManagerRefT* pGameManager, s32 iSelect, void* pBuf, s32 iBufSize)
 {
     if (iSelect == FourCC('g', 'n', 'f', 'o'))
@@ -823,6 +830,12 @@ extern "C" s32 GameManagerControl(GameManagerRefT* pGameManager, s32 iControl, s
         return 0;
     }
     return -1;
+}
+
+extern "C" void GameManagerSetCallback(GameManagerRefT* pGameManager, GameManagerCallbackT* pCB, void* pUserData)
+{
+    pGameManager->pCBFunction = pCB;
+    pGameManager->pCBUserData = pUserData;
 }
 
 extern "C" void GameManagerUpdate(GameManagerRefT* pGameManager)
