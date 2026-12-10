@@ -540,7 +540,7 @@ bool InternalBaseStreamer::UpdateLoading()
         }
 
     default:
-        CGS_FAIL( "Invalid load stream stage" );
+        CGS_FAIL_STREAM_AT( "Invalid load stage\n", CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 784 );
         return false;
     }
 }
@@ -598,8 +598,9 @@ bool InternalBaseStreamer::UpdateUnloading()
             {
                 return false;
             }
-            CGS_ASSERT( mGDReceiverQueue.GetLength() == mPendingEntryQueue.GetLength(),
-                        "mGDReceiverQueue.GetLength() == mPendingEntryQueue.GetLength()" );
+            CGS_ASSERT_STREAM_AT( mGDReceiverQueue.GetLength() == mPendingEntryQueue.GetLength(),
+                                  "Expected " << mPendingEntryQueue.GetLength() << " events from game data module\n",
+                                  CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 858 );
 
             const CgsModule::Event* lpEventData = 0;
             s32 liEventSize = 0;
@@ -628,7 +629,7 @@ bool InternalBaseStreamer::UpdateUnloading()
         return true;
 
     default:
-        CGS_FAIL( "Invalid unload stream stage" );
+        CGS_FAIL_STREAM_AT( "Invalid unload stage\n", CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 901 );
         return false;
     }
 }

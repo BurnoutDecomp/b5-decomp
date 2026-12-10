@@ -1715,17 +1715,17 @@ namespace BrnAI
     // Slow to 75 % of the input speed as the car drifts onto the hard shoulder: t = clamp(
     // (roadPercentage - 0.85) * 10.000004, 0, 1); return lerp(inputSpeed, inputSpeed * 0.75, t).
     // ================================================================================
-    f32 AIDriver::HardShoulderSpeed(f32 lfInputSpeed)
+    f32 AIDriver::HardShoulderSpeed(f32 lfTopSpeed)
     {
-        // fmsubs f12, f31, 0.75, f31 -- the lerp's (target - source) term, computed before the call.
-        const f32 lfDelta = lfInputSpeed * KF_AI_HARD_SHOULDER_PROPORTION - lfInputSpeed;
-
-        const f32 lfRoadPercentage =
+        f32 lfPosition =
             mRacingLineGenerator.GetRoadPositionAsPercentage(&GetRacingLine(), mpCar);
 
-        const f32 lfRamp = SaturateU((lfRoadPercentage - K_MIN_HARD_SHOULDER)   // 0.85 (0x820C7EC8)
-                                     / (K_MAX_HARD_SHOULDER - K_MIN_HARD_SHOULDER));   // folded: * 10.000004 (0x820C822C)
-        return lfRamp * lfDelta + lfInputSpeed;                                    // fmadds
+        // ARTIST 0x827930E0 and 0x827930EC read the proportion and threshold.
+        // 0x82793104 and 0x82793114 read the clamp bounds.
+        return (lfTopSpeed * KF_AI_HARD_SHOULDER_PROPORTION - lfTopSpeed)
+            * rw::math::fpu::Clamp((lfPosition - K_MIN_HARD_SHOULDER)
+                                   / (K_MAX_HARD_SHOULDER - K_MIN_HARD_SHOULDER), 0.0f, 1.0f)
+            + lfTopSpeed;
     }
 
     // ================================================================================
@@ -1784,9 +1784,8 @@ namespace BrnAI
                 if (!mpCar->mbIsDrifting)
                     SetDriftState(E_DRIFT_STATE_NORMAL_DRIVING);
 
-                const f32 lfDriftAngle =
-                    DetermineDriftSteeringAngle(E_DRIFT_DIRECTION_SELECTION_CAR_MOVING);   // r4 = 0
-                if (std::fabs(lfDriftAngle) < KF_MAX_DRIFT_UNNECESSARY_ANGLE)              // flt_8300D7AC
+                if (std::fabs(DetermineDriftSteeringAngle(E_DRIFT_DIRECTION_SELECTION_CAR_MOVING))
+                    < KF_MAX_DRIFT_UNNECESSARY_ANGLE)                                    // 0x8300D7AC
                     SetDriftState(E_DRIFT_STATE_EXIT_DRIFTING);
                 break;
             }
@@ -1806,7 +1805,8 @@ namespace BrnAI
                 break;
 
             default:
-                CGS_FAIL("AI Driver in bad Drift state");   // :1817
+                CGS_FAIL_STREAM_AT("AI Driver in bad Drift state",
+                                   CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 1817);
                 break;
         }
     }
@@ -2103,8 +2103,8 @@ namespace BrnAI
         if (!(lfDot > KF_SLOW_TURN_DROP_OUT))                          // flt_8300D710 == cos(20 deg)
             return;
 
-        CGS_ASSERT(lpCar->mePreviousBehaviour != static_cast<EAIBehaviour>(6),
-                   "Nested slow turns!\n");                            // :1866
+        CGS_ASSERT_STREAM_AT(mpCar->mePreviousBehaviour != E_AI_BEHAVIOUR_SLOW_TURN,
+                             "Nested slow turns!\n", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 1866);
 
         const s32 liOldBehaviour = static_cast<s32>(lpCar->meBehaviour);
         lpCar->mePreviousBehaviour = lpCar->meBehaviour;               // stw 0x14B8
