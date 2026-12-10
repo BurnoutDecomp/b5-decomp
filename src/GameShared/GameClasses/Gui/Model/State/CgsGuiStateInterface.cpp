@@ -21,14 +21,17 @@ namespace CgsGui
         return GetAccessPointers()->mpLanguageManager->IsUsingMetricUnits();
     }
 
-    // Stand up the interface: zero the channel pointers + construct the output event queue. (Cast to the
-    // VariableEventQueue base so the inline Construct is used, not the GuiEventQueueBase template decl.)
+    // Stand up the interface: construct the output event queue, then zero the channel pointers in ARTIST's order
+    // (mpObserver +0, mpAllocator +8, mpAccessPointers +4: EventObserver::Construct 0x8285B7D0 inlines this body,
+    // 0x8285B7F0 queue Construct, then 0x8285B800 / 0x8285B804 / 0x8285B808 the three stores). DWARF homes it in the header
+    // (CgsGuiStateInterface.h:236) and ARTIST keeps no out-of-line copy. (Cast to the VariableEventQueue base so the inline
+    // Construct is used, not the GuiEventQueueBase template decl.)
     void StateInterface::Construct()
     {
-        mpObserver = 0;
-        mpAccessPointers = 0;
-        mpAllocator = 0;
         static_cast<CgsModule::VariableEventQueue<65536, 16>&>(mOutEventQueue).Construct();
+        mpObserver = 0;
+        mpAllocator = 0;
+        mpAccessPointers = 0;
     }
 
     // Install the shared allocator + access-pointer bundle the interface hands its
