@@ -41,13 +41,24 @@ namespace PoolIO
     // its response posts (1 create, 6 acquire, 7 acquire-list, 9 unacquire, 13 invalidate, 14 validate, 17
     // allocate, 19 fix-up, 21 unload). ARTIST keeps no out-of-line copy: DoInvalidatePoolRequest 0x828FD448
     // builds the three arguments after GetPoolOutputQueue returns, which only this inline wrapper explains.
-    // DWARF also lists AddEvent(const GetLoadedResourceListRequest&) (h:112) and AddEvent(const
-    // DeletePoolResponse&) (h:166); neither record type exists in the tree yet.
+    // The two record types DWARF adds (AddEvent(const GetLoadedResourceListRequest&) h:112 and
+    // AddEvent(const DeletePoolResponse&) h:166) take the two tags the list leaves free: 10, which ARTIST's
+    // PoolModule::ProcessInputBuffer switch holds as a case that only advances to the next event (the request
+    // no handler runs), and 3, the one id of 0..9 no other record uses (create 0 / 1, delete 2 / 3, acquire
+    // 4 / 6, acquire-list 5 / 7, unacquire 8 / 9).
     template <s32 N> struct PoolQueueTemplate : public CgsModule::VariableEventQueue<N, 16>
     {
         typedef CgsModule::VariableEventQueue<N, 16> Base;
         using Base::AddEvent;
 
+        bool AddEvent(const Events::GetLoadedResourceListRequest& lEvent)   // h:112, tag 10
+        {
+            return Base::AddEvent(&lEvent, 10, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::DeletePoolResponse& lEvent)   // h:166, tag 3
+        {
+            return Base::AddEvent(&lEvent, 3, sizeof(lEvent));
+        }
         bool AddEvent(const Events::AllocateResourceListRequest& lEvent)   // h:82, tag 16
         {
             return Base::AddEvent(&lEvent, 16, sizeof(lEvent));

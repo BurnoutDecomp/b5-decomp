@@ -17,27 +17,12 @@ namespace CgsResource
         "Raw", "Detailed", "Summary",
     };
 
-    // ARTIST827DF8E8. Real BaseResourceDescriptor constructors initialize
-    // every descriptor to {0,1} (821F05C8). Retain the additional first-pair
-    // stores and the pool descriptor stores. Counts, names, mode and owner
-    // pointers are not initialized by this original constructor.
+    // ARTIST 0x827DF8E8: the constructor has no statements of its own. Every store it makes (the {0, 1} first
+    // pairs of the 512 type sizes, the pool descriptor and the seven category sizes) is the members' own
+    // construction (`vector constructor iterator` of the three BaseResourceDescriptors, then the first pair); the
+    // explicit loops that followed them in the PC reconstruction have no counterpart in ARTIST.
     DebugPoolTypeList::DebugPoolTypeList()
     {
-        for (s32 liIndex = 0; liIndex < KI_NUMTYPES; ++liIndex)
-        {
-            maTypes[liIndex].mSize.m_baseResourceDescriptors[0].m_size = 0;
-            maTypes[liIndex].mSize.m_baseResourceDescriptors[0].m_alignment = 1;
-        }
-        for (s32 liType = 0; liType < 3; ++liType)
-        {
-            mPoolDescriptor.m_baseResourceDescriptors[liType].m_size = 0;
-            mPoolDescriptor.m_baseResourceDescriptors[liType].m_alignment = 1;
-        }
-        for (s32 liIndex = 0; liIndex <= E_DEBUGRESOURCECATEGORY_COUNT; ++liIndex)
-        {
-            maCategories[liIndex].mSize.m_baseResourceDescriptors[0].m_size = 0;
-            maCategories[liIndex].mSize.m_baseResourceDescriptors[0].m_alignment = 1;
-        }
     }
 
     // ARTIST828DABC8: title is the pool's name; seven category entries,

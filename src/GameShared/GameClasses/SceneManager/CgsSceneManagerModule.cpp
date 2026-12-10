@@ -44,6 +44,7 @@
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"                                  // rw::collision::Volume::GetBBox (through the per-type descriptor)
 #include "rw/math/fpu/scalar_operation.h"                                                 // rw::math::fpu::IsZero (the box tripwires' epsilon)
 #include "rw/math/vpu/vector3_operation.h"                                                // rw::math::vpu::Clamp (the transform leg's padding clamp)
+#include "rw/math/vpu/matrix44affine_operation.h"                                         // rw::math::vpu::IsValid(Matrix44Affine)
 #define CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerBridgeFunctions.cpp"
 #define CGS_ARTIST_FILE_CGSSPATIALPARTITION_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.h"
 #define CGS_ARTIST_FILE_CGSSPATIALPARTITION_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.cpp"
@@ -1632,13 +1633,9 @@ void SceneManagerModule::ProcessAddForCollisionEvent(
         &lpVolumeInstance->mWorldSpaceTransform, 1,
         *reinterpret_cast<rw::collision::AABBox*>(&lBox));
 
-    // rw::math::vpu::IsValid(Vector3) IS the console's per-row test: lanes X/Y/Z, each a
-    // `vcmpeqfp.` self-equality (a NaN never equals itself). Four rows, ANDed.
-    const Matrix44Affine& lrTransform = lpVolumeInstance->mWorldSpaceTransform;
-    const bool lbTransformValid =
-        rw::math::vpu::IsValid(lrTransform.xAxis) && rw::math::vpu::IsValid(lrTransform.yAxis) &&
-        rw::math::vpu::IsValid(lrTransform.zAxis) && rw::math::vpu::IsValid(lrTransform.wAxis);
-    CGS_ASSERT_AT(lbTransformValid, "Invalid transform for volume instance id ", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 956);               // :955
+    // The SDK's rw::math::vpu::IsValid(Matrix44Affine) (matrix44affine_operation.h): four row tests, each a
+    // `vcmpeqfp.` self-equality (a NaN never equals itself).
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lpVolumeInstance->mWorldSpaceTransform), "Invalid transform for volume instance id ", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 956);               // :955
 
     CGS_ASSERT_AT(!rw::math::fpu::IsZero(lBox.mMax.mV.x - lBox.mMin.mV.x),
                "Bounding box with zero width for volume instance id ", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 957);                      // :956
@@ -1705,11 +1702,7 @@ void SceneManagerModule::ProcessAddVolumeInstanceForCachingEvent(
     CGS_ASSERT(lpVolumeInstance->IsCollidable(),
                "Trying to add volume instance ");
 
-    const Matrix44Affine& lrTransform = lpVolumeInstance->mWorldSpaceTransform;
-    const bool lbTransformValid =
-        rw::math::vpu::IsValid(lrTransform.xAxis) && rw::math::vpu::IsValid(lrTransform.yAxis) &&
-        rw::math::vpu::IsValid(lrTransform.zAxis) && rw::math::vpu::IsValid(lrTransform.wAxis);
-    CGS_ASSERT(lbTransformValid, "Invalid transform for volume instance id ");
+    CGS_ASSERT(rw::math::vpu::IsValid(lpVolumeInstance->mWorldSpaceTransform), "Invalid transform for volume instance id ");
 
     CGS_ASSERT(!rw::math::fpu::IsZero(lBox.mMax.mV.x - lBox.mMin.mV.x),
                "Bounding box with zero width for volume instance id ");

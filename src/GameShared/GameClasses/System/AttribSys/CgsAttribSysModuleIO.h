@@ -248,7 +248,7 @@ namespace AttribSysIO
     template <s32 N>
     bool InputBuffer::AppendRequestInterface(const AttribSysRequestInterface<N>* lpSourceInterface)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE_CGSATTRIBSYSMODULEIO_H, 116);
         CGS_ASSERT_AT(lpSourceInterface != NULL, "lpSourceInterface != NULL", CGS_ARTIST_FILE_CGSATTRIBSYSMODULEIO_H, 117);
         return mVaultRequestInterface.mRequestQueue.Append(lpSourceInterface->mRequestQueue);
     }

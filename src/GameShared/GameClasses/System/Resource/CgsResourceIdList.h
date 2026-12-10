@@ -14,6 +14,11 @@
 // Layout recovered from the DecFIGS DWARF (CgsResourceIdList.h:43): mpaIds @ +0, muNumIds @ +4,
 // muPad[2] @ +8. The X360 spine for DoAcquireResourceListRequest confirms it (it reads the
 // id-array pointer at +0 and the count at +4 via the ResourcePtr accessor).
+// ARTIST's __FILE__ for GetId's assert (string 0x820F8280, loaded at 0x828FD044 in DoAcquireResourceListRequest).
+#ifndef CGS_ARTIST_RESOURCE_ID_LIST_H_FILE
+#define CGS_ARTIST_RESOURCE_ID_LIST_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsResourceIdList.h"
+#endif
+
 namespace CgsResource
 {
     struct ResourceIdList
@@ -37,7 +42,7 @@ namespace CgsResource
         // -- with the running offset advanced by `addi r26, r26, 8`, i.e. an 8-byte stride.
         ID GetId(u32 luIndex) const
         {
-            CGS_ASSERT(luIndex < muNumIds, "Index out of range");   // X360 CgsResourceIdList.h:145
+            CGS_ASSERT_AT(luIndex < muNumIds, "Index out of range", CGS_ARTIST_RESOURCE_ID_LIST_H_FILE, 145);   // ARTIST 0x828FD074
             return mpaIds[luIndex];
         }
         // CgsResourceIdList.h:89 -- the number of ids in the list.

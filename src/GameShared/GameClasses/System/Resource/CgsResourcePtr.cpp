@@ -20,16 +20,12 @@ namespace CgsResource
     // ARTIST828D93A0 reads the source value unconditionally, then relinks aliases.
     void BaseResourcePtr::CreateFromHandle(const ResourceHandle* lpSrcHandle)
     {
+        // DWARF CgsResourcePtr.cpp:40 calls RemoveFromCurrentList and AddToNewList; ARTIST 0x828D93A0 re-reads the
+        // stored handle's resource pointer for the three-word copy, then unlinks (next first) and relinks.
         mHandle = *lpSrcHandle;
-        const SmallResource* lpResource = static_cast<const SmallResource*>(mHandle.mpResourceMemory);
-        mResourceMemory = *lpResource;
-        if (mpNext != 0) mpNext->mpPrev = mpPrev;
-        if (mpPrev != 0) mpPrev->mpNext = mpNext;
-        mpNext = this;
-        mpPrev = this;
-
-        Entry* lpEntry = mHandle.mpSourceEntry;
-        if (lpEntry != 0)
-            AddToNewList(&lpEntry->mPtr);
+        mResourceMemory = *mHandle.GetResource();
+        RemoveFromCurrentList();
+        if (mHandle.mpSourceEntry != 0)
+            AddToNewList(&mHandle.mpSourceEntry->mPtr);
     }
 }

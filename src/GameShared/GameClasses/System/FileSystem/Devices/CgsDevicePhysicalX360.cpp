@@ -113,7 +113,7 @@ namespace CgsFileSystem
             const s8 lsSlot = mHandlePool.PopIndex();
             CGS_ASSERT(lsSlot != -1, "Out of handles\n");
 
-            FileHandleRecord& lRecord = mHandlePool[lsSlot];
+            FileHandleRecord& lRecord = *mHandlePool.GetObject(lsSlot);
             lRecord.mu64Position = 0;
             lRecord.mpHandle     = lhFile;
             lRecord.miFlags      = static_cast<s32>(luMode);
@@ -305,7 +305,7 @@ namespace CgsFileSystem
         const s8 lsSlot = mHandlePool.PopIndex();
         CGS_ASSERT(lsSlot != -1, "Out of handles\n");
 
-        FileHandleRecord& lRecord = mHandlePool[lsSlot];
+        FileHandleRecord& lRecord = *mHandlePool.GetObject(lsSlot);
         {
             size_t li = 0;
             for (; lacFullPath[li]; ++li) lRecord.macPath[li] = lacFullPath[li];

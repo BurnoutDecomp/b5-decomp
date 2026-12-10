@@ -454,59 +454,40 @@ namespace CgsResource
     void PoolModule::DoAcquireResourceListRequest(const Events::AcquireResourceListRequest* lpRequest,
                                                   PoolIO::OutputBuffer* lpOutput)
     {
-        CGS_ASSERT_AT(lpOutput != 0, "lpOutputBuffer", CGS_ARTIST_POOL_MODULE_FILE, 1371);   // X360 CgsPoolModule.cpp:1371
-        if (lpOutput == 0)
-            return;
+        // DWARF CgsPoolModule.cpp:1369..:1394 (locals lpOutputBuffer, lResponse, lpListEntry, lpList, lpOutList,
+        // luCount, luIndex, lpEntry; the StrStreams are the streamed asserts' own), each declared at its own line:
+        // ARTIST builds lpList (0x828FCF68) after the list-entry assert.
+        PoolIO::OutputBuffer* lpOutputBuffer;                                     // :1369
+        lpOutputBuffer = lpOutput;
+        CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_POOL_MODULE_FILE, 1371);
 
-        // -- resolve the LIST resource itself -------------------------------------------------
-        const s32 liListPoolIndex = GetPoolIndex(lpRequest->miPoolId);
-        Entry* lpListEntry = (liListPoolIndex >= 0)
-            ? maPools[liListPoolIndex].FindResource(lpRequest->mListResourceId, false, 2, 0)
-            : 0;
-        // X360 line 1377, message "Failed to find list resouce " << id [sic -- the console's own
-        // spelling; the streamed id is dropped from the stringized condition per house convention].
-        CGS_ASSERT(lpListEntry != 0, "Failed to find list resouce ");
-        if (lpListEntry == 0)
-            return;
+        Events::AcquireResourceListResponse lResponse;                            // :1373
+        Entry* lpListEntry;                                                       // :1376
+        lpListEntry = maPools[GetPoolIndex(lpRequest->GetPoolId())].FindResource(lpRequest->GetListResourceId(), false, 2, 0);
+        CGS_ASSERT_STREAM_AT(lpListEntry != 0, "Failed to find list resouce " << lpRequest->GetListResourceId() << "\n",
+                             CGS_ARTIST_POOL_MODULE_FILE, 1377);   // [sic] the console's own spelling
 
-        ResourceHandle lListHandle;
-        lListHandle.mpResourceMemory = &lpListEntry->GetResourceMemory().m_baseResources[E_MEMTYPE_MAINMEMORY];
-        lListHandle.mpSourceEntry    = lpListEntry;
-        ResourcePtr<ResourceIdList> lList(lListHandle);
+        ResourcePtr<ResourceIdList> lpList;                                       // :1380
+        lpList = lpListEntry->mPtr;
+        ResourceHandle* lpOutList;                                                // :1384
+        lpOutList = lpRequest->GetHandles();
+        u32 luCount;                                                              // :1387
+        luCount = lpList->GetNumIds();
+        CGS_ASSERT_STREAM_AT(luCount <= lpRequest->GetMaxHandles(), "Too many handles in list\n",
+                             CGS_ARTIST_POOL_MODULE_FILE, 1388);
 
-        ResourceHandle* const lpaHandles = lpRequest->mpHandles;
-        const u32 luNumIds = lList->GetNumIds();
-        CGS_ASSERT(static_cast<s32>(luNumIds) <= lpRequest->miMaxHandles,
-                   "Too many handles in list\n");      // X360 line 1388
-
-        // -- resolve every listed resource into the caller's array ----------------------------
-        for (u32 lu = 0; lu < luNumIds; ++lu)
+        u32 luIndex;                                                              // :1391
+        for (luIndex = 0; luIndex < luCount; ++luIndex)
         {
-            const ID lId = lList->GetId(lu);           // bounds assert CgsResourceIdList.h:145
-
-            const s32 liPoolIndex = GetPoolIndex(lpRequest->miPoolId);
-            Entry* lpEntry = (liPoolIndex >= 0)
-                ? maPools[liPoolIndex].FindResource(lId, false, 2, 0)
-                : 0;
-            // X360 line 1395, "Failed to find resouce <16 hex digits> from list\n" [sic].
-            CGS_ASSERT(lpEntry != 0, "Failed to find resouce  from list\n");
-
-            if (lpaHandles != 0 && lpEntry != 0)
-            {
-                lpaHandles[lu].mpResourceMemory = &lpEntry->GetResourceMemory().m_baseResources[E_MEMTYPE_MAINMEMORY];
-                lpaHandles[lu].mpSourceEntry    = lpEntry;
-            }
+            Entry* lpEntry = maPools[GetPoolIndex(lpRequest->GetPoolId())].FindResource(lpList->GetId(luIndex), false, 2, 0);   // :1394
+            CGS_ASSERT_STREAM_AT(lpEntry != 0, "Failed to find resouce " << lpList->GetId(luIndex) << " from list\n",
+                                 CGS_ARTIST_POOL_MODULE_FILE, 1395);   // [sic]
+            lpOutList[luIndex] = lpEntry->mPtr.GetResourceHandle();
         }
 
-        // -- echo the request back, with the count it filled ----------------------------------
-        Events::AcquireResourceListResponse lResponse;
-        static_cast<Events::PoolEvent&>(lResponse) = static_cast<const Events::PoolEvent&>(*lpRequest);
-        lResponse.mListResourceId = lpRequest->mListResourceId;
-        lResponse.mpHandles       = lpaHandles;
-        lResponse.miNumHandles    = static_cast<s32>(luNumIds);
-
-        lpOutput->GetPoolOutputQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResponse), 7,
-                                                 static_cast<s32>(sizeof(lResponse)));
+        lResponse.Construct(lpRequest->GetUser(), lpRequest->GetEventId(), lpRequest->GetPoolId(),
+                            lpRequest->GetListResourceId(), lpRequest->GetHandles(), luCount);
+        lpOutputBuffer->GetPoolOutputQueue()->AddEvent(lResponse);
     }
 
     // ARTIST 0x82906FD0. Dispatch each response with the output buffer that the completion

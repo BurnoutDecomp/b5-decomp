@@ -121,7 +121,8 @@ void PostWorldInputBuffer::PostMappingRequest(const ActionMapping* lpMapping, s3
     CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_CGSINPUTMODULEIO_FILE, 384);
     PadMapping lMapping;
     std::memcpy(lMapping.maMapping, lpMapping, sizeof(lMapping.maMapping));
-    lMapping.miPortId = liPortId;
+    // ARTIST 0x828EFABC: `li r11,-1` is stored as the port word; liPortId (DWARF h:807's second parameter) is never read.
+    lMapping.miPortId = -1;
     mPadMappingQueue.AddEvent(lMapping);
 }
 

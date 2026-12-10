@@ -332,6 +332,16 @@ namespace Events
     // CgsResourceIOEvents.h -- the pool-lifecycle requests that carry nothing past the
     // PoolEvent header (requester, event id, pool id), and the validate reply that echoes it.
     struct DeletePoolRequest : public PoolEvent {};
+    // DWARF CgsResourceIOEvents.h:1612 (no members): the reply to a DeletePoolRequest.
+    struct DeletePoolResponse : public PoolEvent {};
+    // DWARF CgsResourceIOEvents.h:1523: a pool event whose only member is Construct (h:358).
+    struct GetLoadedResourceListRequest : public PoolEvent
+    {
+        void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId, s32 liPoolId)
+        {
+            PoolEvent::Construct(lpUser, liEventId, liPoolId);
+        }
+    };
     struct InvalidatePoolRequest : public PoolEvent {};
     struct ValidatePoolRequest : public PoolEvent {};
     struct ValidatePoolResponse : public PoolEvent {};
@@ -557,6 +567,23 @@ namespace Events
     // record echoed with the handle array filled.
     struct AcquireResourceListRequest : public PoolEvent
     {
+        // DWARF CgsResourceIOEvents.h:420 / :429 / :432..:447.
+        void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId, s32 liPoolId, ID lListResourceId,
+                       ResourceHandle* lpHandles, s32 liMaxHandles)
+        {
+            PoolEvent::Construct(lpUser, liEventId, liPoolId);
+            SetListResourceId(lListResourceId);
+            SetHandles(lpHandles);
+            SetMaxHandles(liMaxHandles);
+        }
+        // (The name overload, DWARF :429, is not modelled: no ARTIST body calls it and its DWARF entry lists no local to build the ID in.)
+        ID GetListResourceId() const { return mListResourceId; }              // h:432
+        void SetListResourceId(ID lId) { mListResourceId = lId; }             // h:435
+        ResourceHandle* GetHandles() const { return mpHandles; }              // h:438
+        void SetHandles(ResourceHandle* lpHandles) { mpHandles = lpHandles; }   // h:441
+        s32 GetMaxHandles() const { return miMaxHandles; }                    // h:444
+        void SetMaxHandles(s32 liMaxHandles) { miMaxHandles = liMaxHandles; }   // h:447
+
         ID              mListResourceId;   // :451 (X360 +0x10)
         ResourceHandle* mpHandles;         // :452 (X360 +0x18)
         s32             miMaxHandles;      // :453 (X360 +0x1C)
@@ -578,6 +605,22 @@ namespace Events
     // DWARF then matched them exactly, so this layout is attested twice over.
     struct AcquireResourceListResponse : public PoolEvent
     {
+        // DWARF CgsResourceIOEvents.h:661..:679.
+        void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId, s32 liPoolId, ID lListResourceId,
+                       ResourceHandle* lpHandles, s32 liNumHandles)
+        {
+            PoolEvent::Construct(lpUser, liEventId, liPoolId);
+            SetListResourceId(lListResourceId);
+            SetHandles(lpHandles);
+            SetNumHandles(liNumHandles);
+        }
+        ID GetListResourceId() const { return mListResourceId; }              // h:664
+        void SetListResourceId(ID lId) { mListResourceId = lId; }             // h:667
+        ResourceHandle* GetHandles() const { return mpHandles; }              // h:670
+        void SetHandles(ResourceHandle* lpHandles) { mpHandles = lpHandles; }   // h:673
+        s32 GetNumHandles() const { return miNumHandles; }                    // h:676
+        void SetNumHandles(s32 liNumHandles) { miNumHandles = liNumHandles; }   // h:679
+
         ID              mListResourceId;   // :683 (X360 +0x10) echoed
         ResourceHandle* mpHandles;         // :684 (X360 +0x18) echoed -- the caller's array, now filled
         s32             miNumHandles;      // :685 (X360 +0x1C) how many entries were resolved

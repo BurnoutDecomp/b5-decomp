@@ -34,8 +34,8 @@ namespace CgsResource
 
     void BaseResourcePtr::RemoveFromCurrentList()
     {
-        if (mpPrev != 0) mpPrev->mpNext = mpNext;
         if (mpNext != 0) mpNext->mpPrev = mpPrev;
+        if (mpPrev != 0) mpPrev->mpNext = mpNext;
         mpNext = this;
         mpPrev = this;
     }

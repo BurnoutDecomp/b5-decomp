@@ -1050,7 +1050,7 @@ template<class DataType, class IndexType>
 __forceinline void
 IndexedLinkedList<DataType,IndexType>::InternalAddFirstNode( IndexedLinkedListNode<DataType,IndexType>* lpNewNode )
 {
-    CGS_ASSERT_STREAM(miCount == 0, "This should only be called to add a node to list when it is zero length\n");
+    // No assert on this line: the PS3 line table has no instruction at 1053 in any inlined copy (the neighbouring AddTail / RemoveLastNode asserts at 1109 / 1137 do).
 
     IndexType liIndex = GetNodeOffset( lpNewNode );
 
@@ -1078,7 +1078,7 @@ template<class DataType, class IndexType>
 inline void
 IndexedLinkedList<DataType,IndexType>::InternalAddHead( IndexedLinkedListNode<DataType,IndexType>* lpNewNode )
 {
-    CGS_ASSERT_STREAM(miCount > 0, "To add node to a zero length list call InternalAddFirstNode\n");
+    CGS_ASSERT_STREAM_AT(miCount > 0, "To add node to a zero length list call InternalAddFirstNode\n", CGS_ARTIST_INDEXED_LIST_FILE, 1081);
 
     IndexType liIndex = GetNodeOffset( lpNewNode );
 
@@ -1158,7 +1158,7 @@ template<class DataType, class IndexType>
 __forceinline IndexedLinkedListNode<DataType,IndexType>*
 IndexedLinkedList<DataType,IndexType>::InternalRemoveHead( )
 {
-    CGS_ASSERT_STREAM(miCount > 1, "This should only be called if there is more than 1 node in the list\n");
+    // No assert on this line: the PS3 line table has no instruction at 1161 in any inlined copy (the neighbouring AddTail / RemoveLastNode asserts at 1109 / 1137 do).
 
     IndexedLinkedListNode<DataType,IndexType>* lpNode = &mpBase[miFirst];
 
@@ -1183,7 +1183,7 @@ template<class DataType, class IndexType>
 __forceinline IndexedLinkedListNode<DataType,IndexType>*
 IndexedLinkedList<DataType,IndexType>::InternalRemoveTail( )
 {
-    CGS_ASSERT_STREAM(miCount > 1, "This should only be called if there is more than 1 node in the list\n");
+    // No assert on this line: the PS3 line table has no instruction at 1186 in any inlined copy (the neighbouring AddTail / RemoveLastNode asserts at 1109 / 1137 do).
 
     IndexedLinkedListNode<DataType,IndexType>* lpNode = &mpBase[miLast];
 

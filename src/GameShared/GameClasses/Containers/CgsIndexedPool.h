@@ -17,40 +17,6 @@ template <typename T, typename IndexType>
 class IndexedPool
 {
 public:
-    // Resolve a handle to its element. X360 operator[](s16): range-guard the index
-    // against the capacity ("Object not in pool"), then verify the slot is NOT on the
-    // free list ("Object is free"), then return &maElements[luIndex]. Both guards are
-    // non-fatal (the binary returns the element pointer regardless). The element stride
-    // is sizeof(T) (== 0x30 for the GameDataEventSlot instantiation).
-    T& operator[](IndexType lsIndex)
-    {
-        CGS_ASSERT(lsIndex >= 0 && lsIndex < msCapacity, "Object not in pool\n");
-
-        // Walk the free-index list; lsScanned counts the entries inspected before a
-        // match (it stays one short of msNumFree iff lsIndex was found on the list).
-        IndexType lsScanned = 0;
-        const IndexType lsNumFree = msNumFree;
-        if (lsNumFree > 0)
-        {
-            for (IndexType lsFree = 0; lsFree < lsNumFree; ++lsFree)
-            {
-                if (mpFreeIndices[lsFree] == lsIndex)
-                {
-                    break;
-                }
-                lsScanned = static_cast<IndexType>(lsFree + 1);
-            }
-        }
-        CGS_ASSERT(lsScanned == lsNumFree, "Object is free\n");
-
-        return maElements[lsIndex];
-    }
-
-    const T& operator[](IndexType lsIndex) const
-    {
-        return const_cast<IndexedPool*>(this)->operator[](lsIndex);
-    }
-
     // ADDITIVE (attested by @0x82671B90): bind the pool to its backing element / free-index
     // arrays and reset it. BrnResource::GameDataModule::Construct wires its event-slot pool
     // inline with exactly these stores -- capacity (96) at +0x0C, the element array base
