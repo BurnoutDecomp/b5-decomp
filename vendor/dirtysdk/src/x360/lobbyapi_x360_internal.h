@@ -80,6 +80,19 @@ struct LobbyCBQueueRefT
     void*               pUserData;
 };
 
+// DecFIGS lobbyapicore.h:77. LobbyApiPing allocates one per outstanding ping request; only
+// _LobbyApiPingCallback reads it back, and ARTIST holds neither (see lobbyapi.c).
+typedef struct PingManagerCBRefT PingManagerCBRefT;   // DirtySDK is C
+struct PingManagerCBRefT
+{
+    DirtyAddrT          Addr;
+    s32                 iData[4];
+    char                strDataBuf[32];
+    LobbyApiRefT*       pLobbyApi;
+    LobbyApiCallbackT*  pCallback;
+    void*               pUserData;
+};
+
 typedef struct LobbyApiServerStatT LobbyApiServerStatT;   // DirtySDK is C
 struct LobbyApiServerStatT
 {
