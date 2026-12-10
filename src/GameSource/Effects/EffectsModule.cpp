@@ -45,7 +45,6 @@
 #include <cmath>    // std::fabs
 #include <cstring>  // std::memcpy / memset (the replayed contact, the recorded table)
 #include <cstdio>
-#include <cstdlib>   // getenv (the [skid] probe gate)   // std::snprintf
 
 // ============================================================================
 // GameSource/Effects/EffectsModule.cpp
@@ -480,53 +479,6 @@ namespace
     // recovered is the offset and the role.
     const u32 KU_VFX_SPARKS_ENABLED         = 0x4F;   // bool  (`lbz r10, 0x4F(r11)`)
     const u32 KU_VFX_SPARK_SCALE            = 0x54;   // f32   (`lfs f5, 0x54(r11)`)
-
-    // The surface layout's visualfxsurface reference: `surfaceInstance.mpAttributeData + 16`
-    // read as the Attrib::RefSpec it is. One spelling for all four call sites.
-    // =========================================================================================
-    // [skid] THE HANDLE-WHEELS GATE PROBE  (BRN_SKID_PROBE=1)
-    //
-    // Prints BOTH SIDES of every compare HandleWheels makes, per wheel, and -- the part that
-    // matters -- an EDGE line the frame a mark starts and the frame it stops. Off unless the
-    // env var is set, so it costs a single cached read otherwise.
-    //
-    // Fields, in the order the gate tests them:
-    //   grnd/trac/att   the three WheelLite bits (+40 mbIsOnGround, +97 mbHasTraction, +96 mbAttached)
-    //   drift           dot(contactPos - prevPos, contactNormal) vs the 0.02 m limit -- the wheel
-    //                   leaving its own contact plane ends the trail
-    //   surf            (mCollisionTag.muValue >> KU_SURFACE_ID_SHIFT) & 0x3F, the raw operand
-    //   en/thr/skid     visualfxsurface SkidMarksEnabled, SkidMarkThreshold, and WheelLite::
-    //                   mfSkidFactor (+80) -- `skid > thr` is THE gate
-    //   ready           TrailSystem::mbIsReady, which LoadFXBundle raises on the "fxskid" reply;
-    //                   Render early-outs while it is false, so a mark can be LAID and not drawn
-    //   t               ParticleModule::mRenderData.mfCurrentTime (+0x8E08), AddTrailSegment's
-    //                   lrCurrentTime argument
-    // =========================================================================================
-
-    // [skid-gate] WHICH EXIT OF EffectsModule::Update FIRED -- one line per DISTINCT reason,
-    // once each. Run 7 measured zero [skid] lines with the flow in DRIVING and the trail
-    // system READY, which says only that the wheel loop was never reached; it does not say
-    // WHERE. Every early return in Update now names itself, so one run turns a guess into a
-    // measurement. DELETE with the tyre-mark bring-up.
-
-
-    u32 gauSkidProbeFrame = 0;
-
-    // ⛔⛔ THE [skid] PROBE COULD NOT PRINT A "START", AND THAT IS WHY THIS ARRAY EXISTS
-    // (measured 2026-09-06, effects-path 1:1 audit). The edge test read
-    //     lbWasLaying = (lrEmitter.mrLastTrailTime >= 0.0f)
-    // but TrailSystem::AddTrailSegment sets mrLastTrailTime = lrCurrentTime
-    // (BrnTrailSystem.cpp:394) BEFORE the probe runs, and the `-1.0f` reset is the line AFTER
-    // it. So on a laying frame both sides of the test are true and the edge never fires; the
-    // instrument was structurally incapable of saying START. One 210 s run printed
-    // FIFTY-TWO "STOP" and ZERO "START" while 625 of 1,579 sample lines carried the gate's own
-    // `skid > thr` -- i.e. marks were being laid the whole time and every "the mark begins here"
-    // line was missing. A wave reading "0 STARTs" as "no mark ever begins" is the next
-    // diagnostics-that-lie entry, so the state is latched here instead: this is the PREVIOUS
-    // frame's laying answer, written at the bottom of the wheel loop where lbTrailEnded is final.
-    // ⚠️ Per WHEEL, not per (car, wheel) -- the same limitation sauLastSurface below already has,
-    // and for the same reason (this is a bring-up instrument, and one player car is the subject).
-    bool gabSkidProbeWasLaying[4] = { false, false, false, false };
 
     inline f32 ReadF32(const void* lpBase, u32 luOffset)
     {
@@ -1585,38 +1537,23 @@ void EffectsModule::HandleWheels(CarState& lrCarState, RaceCarParticleEffectHelp
         if (lpState->mbResetCarTransform)                          // +1102
         {
             lrEmitter.mrLastTrailTime = -1.0f;
-
-            // [DIAG] NOT IN THE X360 BINARY -- the RESET WITNESS, gated on BRN_SKID_PROBE.
-            // DELETE-WHEN-STABLE.
-            // The sentinel above is the ONLY thing that can end a wheel's strip across a
-            // place-on-track / event-start grid placement, and it only bites through
-            // TrailSystem::AddTrailSegment's `now > 1.5*step + lastTrailTime` gate. A run that
-            // sees an 18 m segment bridge a placement cannot tell "the flag never arrived"
-            // from "the flag arrived and the gate swallowed it" without this line, and those
-            // two have completely different fixes. One line per (wheel, frame) the flag is up.
         }
 
         bool lbTrailEnded = true;
-        f32  lfNormalDrift = 0.0f;   // [skid probe] hoisted so the OFFGATE arm can print it
         u32  luSurfaceId   = 0;      // [skid probe] ditto
-        bool lbSurfaceResolved = false;  // [skid probe] did mSurfaceList.Surfaces() return a ref?
         if (lrWheel.mRoadContact.mbIsOnGround                       // +40
             && lrWheel.mbHasTraction                                // +97
             && lrWheel.mbAttached)                                  // +96
         {
             // |dot(pos - prevPos, normal)| > 0.02 -> the wheel left its contact plane.
-            const Vector3 lvDelta = lrWheel.mRoadContact.mPosition - lrMachine.GetPreviousPosition();
-            lfNormalDrift = rw::math::vpu::Dot(lvDelta, lrWheel.mRoadContact.mNormal);
-            if (!(std::fabs(lfNormalDrift) > KF_TRAIL_NORMAL_DRIFT_MAX))
+            const rw::math::vpu::VecFloat lvfDotProduct = rw::math::vpu::Dot(
+                lrWheel.mRoadContact.mPosition - lrMachine.GetPreviousPosition(),
+                lrWheel.mRoadContact.mNormal);
+            // ARTIST 0x82296CEC and 0x82296D50..0x82296D90 splat the threshold and compare vectors.
+            if (!(rw::math::vpu::Abs(lvfDotProduct) > rw::math::vpu::VecFloat(KF_TRAIL_NORMAL_DRIFT_MAX)))
             {
                 luSurfaceId = lrWheel.mRoadContact.mCollisionTag.GetSurfaceId();
                 void* lpSurfaceRef = mSurfaceList.Surfaces(luSurfaceId);
-                // [skid probe] the ONE thing the gate line could not tell apart: whether the
-                // surface resolved at all. The console's own fallback is
-                // Attrib::DefaultDataArea(24) -- a ZEROED area -- so a failed lookup reads back
-                // as en=0, thr=0.0, type=0, which is indistinguishable from a surface that
-                // genuinely has skid marks turned off. Record which it was.
-                lbSurfaceResolved = (lpSurfaceRef != 0);
                 if (!lpSurfaceRef)
                     lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
                 // sub_8227FB58 -- the surface ctor's RefSpec overload, then the
@@ -1639,43 +1576,11 @@ void EffectsModule::HandleWheels(CarState& lrCarState, RaceCarParticleEffectHelp
                         lfSkidFactor,
                         mParticleModule.mRenderData.mfCurrentTime);                   // module +0x8E08
                     lbTrailEnded = false;
-
-                    // [DIAG] NOT IN THE X360 BINARY -- the tyre-mark film latch + telemetry
-                    // (BrnDiagFilmLatch.h). This is the ONE place a mark is laid, so it is the
-                    // one place that can arm a capture on it and the one place that knows where
-                    // the segment went. Five stores; read only by the back-buffer writer under
-                    // BRN_FRAME_DUMP_ARM=skid and by frames.csv. DELETE-WHEN-STABLE.
-
-                    // [DIAG] NOT IN THE X360 BINARY -- BRN_TRAIL_HEIGHT_DIAG, issue #21's ONE
-                    // NUMBER: how far above the road the mark this call lays actually sits.
-                    // `dy` is (mark y) - (road y) in metres, where the mark y is the contact
-                    // point this call hands the trail system PLUS the 0.03 m
-                    // kTrailHeightAdjustment the trail system adds to it (BrnTrailSystem.cpp,
-                    // vaddfp @0x8227AA28), and the road y is the traction line test's own hit
-                    // for THIS wheel THIS step, latched before anything re-expressed it
-                    // (BrnDiagTrailHeight.h). `dxz` is the horizontal distance between the two
-                    // -- it is the honest check on the pairing itself: a large dxz means the
-                    // carried contact point and the raw hit are not the same place at all, and
-                    // then dy is not a height above "the road under the mark".
-                    // DELETE-WHEN-STABLE.
                 }
-
-                // [skid] SURFACE-CHANGE EDGE. The periodic sample below can drive across a
-                // whole material and never land on it, and a run that has to FIND a surface
-                // with SkidMarksEnabled needs every distinct surface the wheels touch, with
-                // the place it was touched -- so a later run can be teleported there. One
-                // line per (wheel, new surface id), not per frame.
-
-                // [skid] both sides of the gate, on the frames it matters.
             }
         }
         if (lbTrailEnded)
             lrEmitter.mrLastTrailTime = -1.0f;
-
-        // [skid probe] the edge latch, at the ONE point where lbTrailEnded is final for this
-        // wheel this frame (every arm above has run, including the two that never look a
-        // surface up). See gabSkidProbeWasLaying's banner. Costs one byte-store when unarmed.
-
 
         lrMachine.SetPreviousPosition(lrWheel.mRoadContact.mPosition);
     }

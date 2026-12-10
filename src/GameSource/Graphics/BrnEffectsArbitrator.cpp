@@ -1,11 +1,11 @@
 #include "GameSource/Graphics/BrnEffectsArbitrator.h"
-#include <cstdlib>                                             // [diag] getenv
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"   // [diag] CgsDev::Log::gpDebugPrint (BRN_PFX_DIAG)
 #include "SharedClasses/Graphics/BrnEffectsData.h"        // BrnEffectsFrame
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT machinery
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::SPrintf
 #include "rw/rwcore_structs.h"                            // rw::IResourceAllocator / rw::Resource / rw::ResourceDescriptor
 #include "types.hpp"
+
+#define CGS_ARTIST_UNITY_BRNEFFECTSARBITRATOR_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnEffectsArbitrator.cpp"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnGraphics::EffectsArbitrator::Construct        @ 0x824008C0
@@ -282,7 +282,7 @@ namespace
 
             default:
                 // ../Graphics/BrnEffectsArbitrator.cpp:522 on the console (`li r5, 0x20A`).
-                CGS_FAIL(kacInvalidSlotCount);
+                CGS_FAIL_AT(kacInvalidSlotCount, CGS_ARTIST_UNITY_BRNEFFECTSARBITRATOR_CPP_FILE, 522);
                 lAltData.Construct();
                 lrAltWeight = KF_ZERO_LAYER_WEIGHT;
                 break;
@@ -294,17 +294,12 @@ namespace
                 char lacError[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
                 CgsCore::SPrintf(lacError, CgsDev::Assert::KI_MESSAGEBUFFERSIZE,
                                  kacInvalidLayerWeights, lrAltWeight, lu8Layer);
-                CGS_FAIL(lacError);
+                CGS_FAIL_AT(lacError, CGS_ARTIST_UNITY_BRNEFFECTSARBITRATOR_CPP_FILE, 540);
             }
 
             // Fold this layer in: the accumulated result keeps (1 - layerWeight) of itself.
             // Self-blend is safe (and is what the console does -- r3 == r4 at 0x823FA034):
             // every output member is written only after its own inputs are read.
-            // [diag] BRN_PFX_DIAG: the FX-events layer's weight as it reaches the blend.
-            if (lu8Layer == E_EFLAYER_FXEVENTS && lrAltWeight > 0.0f)
-            {
-                static u32 suPfxDiagCalls = 0;
-            }
             lRes.SetToBlend(lRes, KF_MAX_LAYER_WEIGHT_SUM - lrAltWeight, lAltData, lrAltWeight);
         }
     }
