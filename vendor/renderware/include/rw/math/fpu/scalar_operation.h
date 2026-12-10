@@ -91,6 +91,13 @@ namespace fpu
         return static_cast<T>(ldRounded - __fsel(ldValue - ldRounded, 0.0, 1.0));
     }
 
+    // DecFIGS fpu/scalar.h:75 -- Ceil(float a), named by OnlineYouWin::UpdateTaking's DWARF call list;
+    // ARTIST 0x82487D68 reaches the CRT's ceil (0x82C0B878) with the float argument.
+    template <typename T> inline T Ceil(T lValue)
+    {
+        return static_cast<T>(ceil(lValue));
+    }
+
     template <typename T> inline int IntFloor(T lValue)
     {
         return static_cast<int>(Floor(lValue));

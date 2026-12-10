@@ -646,53 +646,55 @@ namespace BrnGui
     // being scrubbed -- the value is not committed to the profile until ACCEPT.
     void CrashNavOptions::HandleOptionChanged()
     {
-        const s32 liRow = mMenuToggleGroup.GetHighlightedIndex();
-        MenuToggle* lpRow = mMenuToggleGroup.GetSelectable(liRow);
-        CGS_ASSERT(lpRow != 0, "GetHighlighted()");   // BrnSelectableGroup.h:218
+        // DWARF liOptionIndex (cpp:719) and lCurrentOption (cpp:721, the header-inline
+        // MenuToggleGroup::GetHighlightedItemId, BrnMenuToggleGroup.h:222). ARTIST has no
+        // null test on the row (no assert between GetSelectable and the +0xA8 group).
+        const s32 liOptionIndex = mMenuToggleGroup.GetHighlightedIndex();
+        const u64 lCurrentOption = mMenuToggleGroup.GetHighlightedItemId(liOptionIndex);
 
-        // The row's own inner group holds the option cursor; GetHighlightedId asserts one
-        // is highlighted and returns its id (X360 `GetSelectable(group, row) + 168` then
-        // SelectableGroup::GetHighlighted, id at +8).
-        const u64 luSelectedId = lpRow->GetHighlightedId();
-
-        switch (liRow)
+        switch (liOptionIndex)
         {
         case E_OPTIONROW_CAMERA:
-            mOptionsData.SetCameraUserOptions(static_cast<s32>(luSelectedId));
+            mOptionsData.SetCameraUserOptions(static_cast<s32>(lCurrentOption));
             mbSettingsChanged = true;
             break;
 
         case E_OPTIONROW_MUSIC_VOLUME:
             mOptionsData.SetMusicVolume(
-                static_cast<CrashNavOptionsData::EOptionsSoundVolumes>(luSelectedId));
+                static_cast<CrashNavOptionsData::EOptionsSoundVolumes>(lCurrentOption));
             UpdateSoundSettings();
             mbSettingsChanged = true;
             break;
 
         case E_OPTIONROW_SFX_VOLUME:
             mOptionsData.SetSFXVolume(
-                static_cast<CrashNavOptionsData::EOptionsSoundVolumes>(luSelectedId));
+                static_cast<CrashNavOptionsData::EOptionsSoundVolumes>(lCurrentOption));
             UpdateSoundSettings();
             mbSettingsChanged = true;
             break;
 
         case E_OPTIONROW_TIPS:
-        {
             // The row's options are { $GENERAL_OPTION_ON, $GENERAL_OPTION_OFF }, so id 0
-            // means tips ON. The console asserts any other id and still stores false.
-            bool lbTips = true;
-            if (luSelectedId != 0)
-            {
-                CGS_ASSERT(luSelectedId == 1, "Invalid ID for selected option ");   // cpp:830
-                lbTips = false;
-            }
-            mOptionsData.SetTips(lbTips);
+            // means tips ON, id 1 OFF; any other id is the failing stream assert at cpp:830 (ARTIST
+            // 0x824D94F8..0x824D9510 branch to the assert arm, which stores no tips value; "\n" is
+            // 0x82001CC4).
             mbSettingsChanged = true;
+            if (lCurrentOption == 0)
+            {
+                mOptionsData.SetTips(true);
+            }
+            else if (lCurrentOption == 1)
+            {
+                mOptionsData.SetTips(false);
+            }
+            else
+            {
+                CGS_FAIL_STREAM_AT("Invalid ID for selected option " << lCurrentOption << "\n", CGS_ARTIST_FILE, 830);   // cpp:830
+            }
             break;
-        }
 
         default:
-            CGS_FAIL_STREAM_AT("Unknown option " << liRow, CGS_ARTIST_FILE, 837);   // cpp:837
+            CGS_FAIL_STREAM_AT("Unknown option " << liOptionIndex, CGS_ARTIST_FILE, 837);   // cpp:837
             break;
         }
 

@@ -3,6 +3,10 @@
 
 #include <cstddef>  // offsetof (Profile::_AssertLayout)
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT (GetNumLossesForGameMode)
+#ifndef CGS_ARTIST_FILE_BRNPROFILE
+#define CGS_ARTIST_FILE_BRNPROFILE "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h"
+#endif
 #include <cfloat>
 #include "BrnCommonTypes.h"                               // CgsID, Vector3 (rw::math::vpu::Vector3)
 #include "SharedClasses/Progression/BrnRaceEventData.h"    // RaceEventData::EModeType
@@ -582,7 +586,20 @@ public:
     void AddWinForGameMode(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType);   // 0x82354C80
     void AddLossForGameMode(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType);  // 0x8230FB20
     s32  GetNumRankWinsForGameMode(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType) const; // 0x8230FA40
-    s32  GetNumLossesForGameMode(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType) const;   // 0x8230FAB0
+    // Header-inline: the DWARF dump holds only the declaration (BrnProfile.h:587) and the unity's own
+    // definition, no .cpp entry; the assert's file is this header (ARTIST 0x8230FAE4, line 2212). The
+    // PreRaceFlyBy Set*Description functions load the tally straight from the profile
+    // (`lwz r8,0x244(r9)` at 0x824C7620, the constant-mode assert folded away); 0x8230FAB0 is the
+    // out-of-line copy the other callers use.
+    s32  GetNumLossesForGameMode(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType) const
+    {
+        CGS_ASSERT_AT((leGameModeType < BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT) &&
+                          (leGameModeType > BrnGameState::GameStateModuleIO::E_MODE_NONE),
+            "( leGameModeType < GsmIO::E_MODE_OFFLINE_COUNT ) && ( leGameModeType > GsmIO::E_MODE_NONE )",
+                CGS_ARTIST_FILE_BRNPROFILE, 2212 /* ARTIST 0x8230FAE4 */);
+
+        return maiLossesPerOfflineGameMode[leGameModeType];
+    }
 
     // ADDITIVE GROW (BrnGui::PreRaceFlyByState::Set*Description). The PLAIN offline win
     // tally -- maiWinsPerOfflineGameMode @+468 (0x1D4), NOT the rank-only array at +508.
@@ -640,6 +657,26 @@ public:
     // count into an s32 before comparing. The DWARF return type is kept (it is the declaration
     // authority); reconstructed callers cast back to s32 at the comparison to match the asm.
     u32  GetEventCount() const                        { return static_cast<u32>(miEventCount); }
+
+    // DWARF BrnProfile.h:841 (`const ProfileEvent* GetEventWithID(int32_t liEventID) const`; the dump has
+    // no .cpp entry, so the body is header-inline). ARTIST holds no standalone copy: the PreRaceFlyBy
+    // Set*Description functions open-code it (0x824C763C..0x824C7668 in SetMarkedManDescription: a
+    // zero-trip test on miEventCount @+0x278 as a signed word, then `cmplw` of each record's id
+    // against the argument over maEvents @+0x7080 with stride 8, `mr r10,<null>` when none matches).
+    // The PS3 line table puts the loop at BrnProfile.h:2918..2921.
+    const ProfileEvent* GetEventWithID(s32 liEventID) const
+    {
+        // DWARF locals: liIndex (BrnProfile.h:2917) and, in the loop block, lpEvent (:2920).
+        for (s32 liIndex = 0; liIndex < miEventCount; ++liIndex)
+        {
+            const ProfileEvent* lpEvent = &maEvents[liIndex];
+            if (lpEvent->GetID() == static_cast<u32>(liEventID))
+            {
+                return lpEvent;
+            }
+        }
+        return 0;
+    }
 
     s32  GetMedalAchievedForEventWithID(s32 liEventID) const;                       // 0x82354EB0 (0 gold / 1 silver / 2 bronze / -1 none)
     u32  GetTotalWinCount(u32& lruRankWins, u32& lruNonRankWins,

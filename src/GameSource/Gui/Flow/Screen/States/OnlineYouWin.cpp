@@ -280,15 +280,16 @@ bool OnlineYouWin::UpdateTaking()
         mfCurrentTime = lfCurrentTime;
         if (mbUseCamera)
         {
-            // FAKEMATCH (D20): DWARF lists only lfCurrentTime (the clock above). ARTIST keeps the ceil result in f31 across
-            // the call and reads it three times (0x82487D74 compare, 0x82487D80 store, 0x82487DA0 fctiwz), so a second
-            // temporary exists; with the member added in place and the ceil result as the only local it scores 93.7.
-            const f32 lfSecondsLeft = static_cast<f32>(ceil(KF_POSING_DURATION - lfCurrentTime));
-            if (mfTickTime != lfSecondsLeft)
+            // DWARF lists no local for the ceil (lfCurrentTime is the only one) and the PS3 line table gives it no
+            // statement of its own (OnlineYouWin.cpp:366 -> :369 -> :371 -> :373, the call sits at fpu/scalar.h:75).
+            // ARTIST calls ceil once (0x82487D68) and reads the result three times (0x82487D74 compare, 0x82487D80
+            // store, 0x82487DA0 fctiwz); the XDK calls it at each of the three uses, so the remaining difference
+            // is recorded here (75.2), not imitated with a temporary.
+            if (mfTickTime != rw::math::fpu::Ceil(KF_POSING_DURATION - lfCurrentTime))
             {
-                mfTickTime = lfSecondsLeft;
+                mfTickTime = rw::math::fpu::Ceil(KF_POSING_DURATION - lfCurrentTime);
                 mTickAnimator.AddOutputAptViewState("apt_Transition", "tick", false);
-                mTimeUntillClickTextfield.SetLocalisedText(static_cast<s32>(lfSecondsLeft),
+                mTimeUntillClickTextfield.SetLocalisedText(static_cast<s32>(rw::math::fpu::Ceil(KF_POSING_DURATION - lfCurrentTime)),
                                                            CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             }
         }

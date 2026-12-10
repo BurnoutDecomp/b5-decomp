@@ -1876,9 +1876,10 @@ void PreRaceFlyByState::SetBurningRouteDescription()
                                                KAPC_COMPASS_POINT_STRINGIDS[ConsoleWordIndex(leEventDirection)],
                                                LM::E_FORMAT_ID_LOOKUP);
 
+    // DWARF lEndIndex: the destination index is a local (ARTIST reloads it from its stack slot).
+    BrnGameState::LandmarkIndex lEndIndex = mpGuiCache->GetEventDestinationLandmarkIndex();
     GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-    mpGuiCache->GetLandmarkInfoFromIndex(mpGuiCache->GetEventDestinationLandmarkIndex(),
-                                         &lLandmarkInfo);
+    mpGuiCache->GetLandmarkInfoFromIndex(lEndIndex, &lLandmarkInfo);
 
     char lacBuffer[KU_DESCRIPTION_BUFFER_LEN];
     CgsCore::SnPrintf(lacBuffer, KU_DESCRIPTION_BUFFER_LEN, "LM_%llu", lLandmarkInfo.GetCgsId());
@@ -1942,29 +1943,14 @@ void PreRaceFlyByState::SetBurningRouteDescription()
                                                lacBuffer, LM::E_FORMAT_ID_LOOKUP);
 
     // ---- the id-464 medals-panel record ----
-    const BrnProgression::Profile* lpProfile = mpGuiCache->GetProfile();
-
     GuiEventPreRaceDescription lDescription;
-    lDescription.mLandmarkId        = lLandmarkInfo.GetCgsId();
     lDescription.miDirection        = leEventDirection;
     lDescription.miGameMode         = GSM::E_MODE_BURNING_ROUTE;
-    lDescription.miTimesPlayed      = lpProfile->GetNumWinsForGameMode(GSM::E_MODE_BURNING_ROUTE)
-                                    + lpProfile->GetNumLossesForGameMode(GSM::E_MODE_BURNING_ROUTE);
-    lDescription.mu8ProgressionRank = static_cast<u8>(lpProfile->GetCurrentProgressionRank());
+    lDescription.mLandmarkId        = lLandmarkInfo.GetCgsId();
+    lDescription.mu8ProgressionRank = static_cast<u8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
+    lDescription.miTimesPlayed      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_BURNING_ROUTE)
+                                    + mpGuiCache->GetProfile()->GetNumLossesForGameMode(GSM::E_MODE_BURNING_ROUTE);
 
-    const u32 luEventId = mpGuiCache->GetEventID();
-    const BrnProgression::ProfileEvent* lpProfileEvent = 0;
-    // Profile::GetEventCount() is u32; hoist it into an s32 so the walk keeps the
-    // console's SIGNED cmpwi/ble pre-guard and cmpw/blt bound (see the banner).
-    const s32 liEventCount = static_cast<s32>(lpProfile->GetEventCount());
-    for (s32 liEvent = 0; liEvent < liEventCount; ++liEvent)
-    {
-        if (lpProfile->GetEvent(liEvent)->GetID() == luEventId)
-        {
-            lpProfileEvent = lpProfile->GetEvent(liEvent);
-            break;
-        }
-    }
     // [PC GUARD RETIRED 2026-08-27, D1 profile-event-list wave] -- its own DELETE-WHEN ("the
     // profile event list is populated on this build") came due. The guard existed because
     // Profile::AddEvent @0x82359EB8 had no caller on this build, so the profile's event table was
@@ -1976,7 +1962,7 @@ void PreRaceFlyByState::SetBurningRouteDescription()
     // in each record. Console read (unconditional, no null test) restored.
     // This worker takes the SPECIAL-EVENT bit, not the rank-win bit.
     lDescription.mbEventFlag =
-        (lpProfileEvent->GetFlags()
+        (mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags()
          & BrnProgression::ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE) != 0;
 
     mpStateInterface->OutputGuiEvent(lDescription);
@@ -1996,9 +1982,11 @@ void PreRaceFlyByState::SetMarkedManDescription()
                                                KAPC_COMPASS_POINT_STRINGIDS[ConsoleWordIndex(leEventDirection)],
                                                LM::E_FORMAT_ID_LOOKUP);
 
+    // DWARF lEndIndex (cpp:1366) and lDestinationIconInfo (cpp:1367): the destination index is a local
+    // (ARTIST 0x824C74F4 reloads it from its stack slot, `lhz r4,0x50(r1)`).
+    BrnGameState::LandmarkIndex lEndIndex = mpGuiCache->GetEventDestinationLandmarkIndex();
     GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-    mpGuiCache->GetLandmarkInfoFromIndex(mpGuiCache->GetEventDestinationLandmarkIndex(),
-                                         &lLandmarkInfo);
+    mpGuiCache->GetLandmarkInfoFromIndex(lEndIndex, &lLandmarkInfo);
 
     char lacBuffer[KU_DESCRIPTION_BUFFER_LEN];
     CgsCore::SnPrintf(lacBuffer, KU_DESCRIPTION_BUFFER_LEN, "LM_%llu", lLandmarkInfo.GetCgsId());
@@ -2018,34 +2006,21 @@ void PreRaceFlyByState::SetMarkedManDescription()
     maEventDescriptionText[4].SetText("");
 
     // ---- the id-464 medals-panel record ----
-    const BrnProgression::Profile* lpProfile = mpGuiCache->GetProfile();
-
+    // DWARF lists no profile local: ARTIST reloads GuiCache::GetProfile() (`lwz rX,0x405c(cache)`) at each use
+    // (0x824C7610, 0x824C7614, 0x824C7624), and the PS3 line table (cpp:1420..1436) gives the statement order.
     GuiEventPreRaceDescription lDescription;
-    lDescription.mLandmarkId        = lLandmarkInfo.GetCgsId();
     lDescription.miDirection        = leEventDirection;
     lDescription.miGameMode         = GSM::E_MODE_MARKED_MAN;
-    lDescription.miTimesPlayed      = lpProfile->GetNumWinsForGameMode(GSM::E_MODE_MARKED_MAN)
-                                    + lpProfile->GetNumLossesForGameMode(GSM::E_MODE_MARKED_MAN);
-    lDescription.mu8ProgressionRank = static_cast<u8>(lpProfile->GetCurrentProgressionRank());
+    lDescription.mLandmarkId        = lLandmarkInfo.GetCgsId();
+    lDescription.mu8ProgressionRank = static_cast<u8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
+    lDescription.miTimesPlayed      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_MARKED_MAN)
+                                    + mpGuiCache->GetProfile()->GetNumLossesForGameMode(GSM::E_MODE_MARKED_MAN);
 
-    const u32 luEventId = mpGuiCache->GetEventID();
-    const BrnProgression::ProfileEvent* lpProfileEvent = 0;
-    // Profile::GetEventCount() is u32; hoist it into an s32 so the walk keeps the
-    // console's SIGNED cmpwi/ble pre-guard and cmpw/blt bound (see the banner).
-    const s32 liEventCount = static_cast<s32>(lpProfile->GetEventCount());
-    for (s32 liEvent = 0; liEvent < liEventCount; ++liEvent)
-    {
-        if (lpProfile->GetEvent(liEvent)->GetID() == luEventId)
-        {
-            lpProfileEvent = lpProfile->GetEvent(liEvent);
-            break;
-        }
-    }
-    // [PC GUARD RETIRED 2026-08-27, D1 profile-event-list wave] -- twin of the guard retired in
-    // SetBurningRouteDescription above; same DELETE-WHEN, same producer
-    // (ProgressionManager::UnlockToProgressionRank @0x8239DDE8), same key. Console read restored.
+    // DWARF calls Profile::GetEventWithID (BrnProfile.h:841, header-inline: ARTIST open-codes the walk,
+    // 0x824C763C..0x824C7668). The null result is read unguarded, as the console does.
     lDescription.mbEventFlag =
-        (lpProfileEvent->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0;
+        (mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags() &
+         BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0;
 
     mpStateInterface->OutputGuiEvent(lDescription);
 }
@@ -2073,9 +2048,10 @@ void PreRaceFlyByState::SetRaceDescription()
                                                KAPC_COMPASS_POINT_STRINGIDS[ConsoleWordIndex(leEventDirection)],
                                                LM::E_FORMAT_ID_LOOKUP);
 
+    // DWARF lEndIndex: the destination index is a local (ARTIST reloads it from its stack slot).
+    BrnGameState::LandmarkIndex lEndIndex = mpGuiCache->GetEventDestinationLandmarkIndex();
     GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-    mpGuiCache->GetLandmarkInfoFromIndex(mpGuiCache->GetEventDestinationLandmarkIndex(),
-                                         &lLandmarkInfo);
+    mpGuiCache->GetLandmarkInfoFromIndex(lEndIndex, &lLandmarkInfo);
 
     char lacBuffer[KU_DESCRIPTION_BUFFER_LEN];
     CgsCore::SnPrintf(lacBuffer, KU_DESCRIPTION_BUFFER_LEN, "LM_%llu", lLandmarkInfo.GetCgsId());
@@ -2088,29 +2064,14 @@ void PreRaceFlyByState::SetRaceDescription()
         maEventDescriptionText[liLine].SetText("");
 
     // ---- the id-464 medals-panel record ----
-    const BrnProgression::Profile* lpProfile = mpGuiCache->GetProfile();
-
     GuiEventPreRaceDescription lDescription;
-    lDescription.mLandmarkId        = lLandmarkInfo.GetCgsId();
     lDescription.miDirection        = leEventDirection;
     lDescription.miGameMode         = GSM::E_MODE_OFFLINE_RACE;
-    lDescription.miTimesPlayed      = lpProfile->GetNumWinsForGameMode(GSM::E_MODE_OFFLINE_RACE)
-                                    + lpProfile->GetNumLossesForGameMode(GSM::E_MODE_OFFLINE_RACE);
-    lDescription.mu8ProgressionRank = static_cast<u8>(lpProfile->GetCurrentProgressionRank());
+    lDescription.mLandmarkId        = lLandmarkInfo.GetCgsId();
+    lDescription.mu8ProgressionRank = static_cast<u8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
+    lDescription.miTimesPlayed      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_OFFLINE_RACE)
+                                    + mpGuiCache->GetProfile()->GetNumLossesForGameMode(GSM::E_MODE_OFFLINE_RACE);
 
-    const u32 luEventId = mpGuiCache->GetEventID();
-    const BrnProgression::ProfileEvent* lpProfileEvent = 0;
-    // Profile::GetEventCount() is u32; hoist it into an s32 so the walk keeps the
-    // console's SIGNED cmpwi/ble pre-guard and cmpw/blt bound (see the banner).
-    const s32 liEventCount = static_cast<s32>(lpProfile->GetEventCount());
-    for (s32 liEvent = 0; liEvent < liEventCount; ++liEvent)
-    {
-        if (lpProfile->GetEvent(liEvent)->GetID() == luEventId)
-        {
-            lpProfileEvent = lpProfile->GetEvent(liEvent);
-            break;
-        }
-    }
     // NOTE: the X360 leaves the record pointer NULL when the walk finds no match and reads its
     // flags half-word regardless -- a genuine console null-dereference, reproduced.
     // [PC GUARD RETIRED 2026-08-27, D1 profile-event-list wave] the guard that stood here was
@@ -2118,7 +2079,7 @@ void PreRaceFlyByState::SetRaceDescription()
     // due (ProgressionManager::UnlockToProgressionRank @0x8239DDE8 populates the table at boot --
     // see the retirement banner in SetBurningRouteDescription above). Console read restored.
     lDescription.mbEventFlag =
-        (lpProfileEvent->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0;
+        (mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0;
 
     mpStateInterface->OutputGuiEvent(lDescription);
 }
@@ -2254,29 +2215,14 @@ void PreRaceFlyByState::SetFreestyleDescription()
         maEventDescriptionText[liLine].SetText("");
     }
 
-    const BrnProgression::Profile* lpProfile = mpGuiCache->GetProfile();
-
     GuiEventPreRaceDescription lDescription;
-    lDescription.mLandmarkId        = 0;                          // no destination landmark
     lDescription.miDirection        = KI_COMPASS_DIRECTION_NONE;
     lDescription.miGameMode         = GSM::E_MODE_STUNT_ATTACK;
-    lDescription.miTimesPlayed      = lpProfile->GetNumWinsForGameMode(GSM::E_MODE_STUNT_ATTACK)
-                                    + lpProfile->GetNumLossesForGameMode(GSM::E_MODE_STUNT_ATTACK);
-    lDescription.mu8ProgressionRank = static_cast<u8>(lpProfile->GetCurrentProgressionRank());
+    lDescription.mLandmarkId        = 0;                          // no destination landmark
+    lDescription.mu8ProgressionRank = static_cast<u8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
+    lDescription.miTimesPlayed      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_STUNT_ATTACK)
+                                    + mpGuiCache->GetProfile()->GetNumLossesForGameMode(GSM::E_MODE_STUNT_ATTACK);
 
-    const u32 luEventId = mpGuiCache->GetEventID();
-    const BrnProgression::ProfileEvent* lpProfileEvent = 0;
-    // Profile::GetEventCount() is u32; hoist it into an s32 so the walk keeps the
-    // console's SIGNED cmpwi/ble pre-guard and cmpw/blt bound (see the banner).
-    const s32 liEventCount = static_cast<s32>(lpProfile->GetEventCount());
-    for (s32 liEvent = 0; liEvent < liEventCount; ++liEvent)
-    {
-        if (lpProfile->GetEvent(liEvent)->GetID() == luEventId)
-        {
-            lpProfileEvent = lpProfile->GetEvent(liEvent);
-            break;
-        }
-    }
     // The console dereferences this unconditionally.
     // [PC GUARD RETIRED 2026-08-27, D1 profile-event-list wave] -- this was THE guard that took
     // the AV (run 20260827_133948, callstack SetupComponents -> SetFreestyleDescription ->
@@ -2288,7 +2234,7 @@ void PreRaceFlyByState::SetFreestyleDescription()
     // junction id (GuiCache::RecEvent case 93, `muEventID = lpPrepare->muEventJunctionID`), so a
     // running event always has a record and the walk above always hits. Console read restored.
     lDescription.mbEventFlag = static_cast<u8>(
-        (lpProfileEvent->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0);
+        (mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0);
 
     mpStateInterface->OutputGuiEvent(lDescription);
 }
@@ -2350,35 +2296,20 @@ void PreRaceFlyByState::SetRoadRageDescription()
         maEventDescriptionText[liLine].SetText("");
     }
 
-    const BrnProgression::Profile* lpProfile = mpGuiCache->GetProfile();
-
     GuiEventPreRaceDescription lDescription;
-    lDescription.mLandmarkId        = 0;                          // no destination landmark
     lDescription.miDirection        = KI_COMPASS_DIRECTION_NONE;
     lDescription.miGameMode         = GSM::E_MODE_ROAD_RAGE;
-    lDescription.miTimesPlayed      = lpProfile->GetNumWinsForGameMode(GSM::E_MODE_ROAD_RAGE)
-                                    + lpProfile->GetNumLossesForGameMode(GSM::E_MODE_ROAD_RAGE);
-    lDescription.mu8ProgressionRank = static_cast<u8>(lpProfile->GetCurrentProgressionRank());
+    lDescription.mLandmarkId        = 0;                          // no destination landmark
+    lDescription.mu8ProgressionRank = static_cast<u8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
+    lDescription.miTimesPlayed      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_ROAD_RAGE)
+                                    + mpGuiCache->GetProfile()->GetNumLossesForGameMode(GSM::E_MODE_ROAD_RAGE);
 
-    const u32 luEventId = mpGuiCache->GetEventID();
-    const BrnProgression::ProfileEvent* lpProfileEvent = 0;
-    // Profile::GetEventCount() is u32; hoist it into an s32 so the walk keeps the
-    // console's SIGNED cmpwi/ble pre-guard and cmpw/blt bound (see the banner).
-    const s32 liEventCount = static_cast<s32>(lpProfile->GetEventCount());
-    for (s32 liEvent = 0; liEvent < liEventCount; ++liEvent)
-    {
-        if (lpProfile->GetEvent(liEvent)->GetID() == luEventId)
-        {
-            lpProfileEvent = lpProfile->GetEvent(liEvent);
-            break;
-        }
-    }
     // The console dereferences this unconditionally.
     // [PC GUARD RETIRED 2026-08-27, D1 profile-event-list wave] -- twin of the guard retired in
     // SetFreestyleDescription above; same DELETE-WHEN, same producer, same key. Console read
     // restored.
     lDescription.mbEventFlag = static_cast<u8>(
-        (lpProfileEvent->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0);
+        (mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0);
 
     mpStateInterface->OutputGuiEvent(lDescription);
 }

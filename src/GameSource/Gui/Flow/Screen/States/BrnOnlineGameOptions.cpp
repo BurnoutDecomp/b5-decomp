@@ -174,23 +174,24 @@ namespace BrnGui
     // the terminator and the second -1 steps off the group's title row.
     s32 OnlineGameOptions::GetOptionIndex(CreateMatchOptions::EOption leOption)
     {
-        s32 liIndex = 0;
-        while (maOptions.GetItem(static_cast<u32>(liIndex)).meOption != leOption)
+        // DWARF locals liCurrentOption (cpp:1898) and liOptionIndex (cpp:1899).
+        s32 liCurrentOption = 0;
+        while (maOptions.GetItem(static_cast<u32>(liCurrentOption)).meOption != leOption)
         {
-            ++liIndex;
+            ++liCurrentOption;
         }
 
-        const s32 liOptionRow = liIndex;
-        for (; liIndex >= 0; --liIndex)
+        s32 liOptionIndex = liCurrentOption;
+        for (; liCurrentOption >= 0; --liCurrentOption)
         {
-            if (maOptions.GetItem(static_cast<u32>(liIndex)).meOption
+            if (maOptions.GetItem(static_cast<u32>(liCurrentOption)).meOption
                     == CreateMatchOptions::E_OPTION_TERMINATOR)
             {
                 break;
             }
         }
 
-        return liOptionRow - liIndex - 2;
+        return liOptionIndex - liCurrentOption - 2;
     }
 
 //

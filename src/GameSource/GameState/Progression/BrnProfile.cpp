@@ -15,7 +15,6 @@
 #include "GameShared/GameClasses/Network/Texture/CgsNetworkTexture.h"
 #include "GameShared/GameClasses/Network/Utilities/CgsNetworkImageConverter.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // CgsDev::Log::gpDebugPrint ([profile] selftest witness)
-#define CGS_ARTIST_FILE_BRNPROFILE "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h"
 #include <string.h>   // memset / memcpy
 #include <stdlib.h>   // getenv (the [profile] selftest gate)
 
@@ -1211,18 +1210,7 @@ s32 Profile::GetNumRankWinsForGameMode(GsmIO::EGameModeType leGameModeType) cons
     return maiRankWinsPerOfflineGameMode[leGameModeType];
 }
 
-// ====================================================================================
-// Profile::GetNumLossesForGameMode  @ 0x8230FAB0
-// ====================================================================================
-s32 Profile::GetNumLossesForGameMode(GsmIO::EGameModeType leGameModeType) const
-{
-    CGS_ASSERT_AT((leGameModeType < GsmIO::E_MODE_OFFLINE_COUNT) && (leGameModeType > GsmIO::E_MODE_NONE),
-        "( leGameModeType < GsmIO::E_MODE_OFFLINE_COUNT ) && ( leGameModeType > GsmIO::E_MODE_NONE )",
-            CGS_ARTIST_FILE_BRNPROFILE, 2212 /* ARTIST 0x8230FAE4 */);
-
-
-    return maiLossesPerOfflineGameMode[leGameModeType];
-}
+// Profile::GetNumLossesForGameMode (ARTIST 0x8230FAB0) is header-inline in BrnProfile.h.
 
 // ====================================================================================
 // Profile::AddTakedown  @ 0x82354C00

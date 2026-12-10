@@ -120,6 +120,14 @@ namespace BrnGui
             return static_cast<MenuToggle*>(SelectableGroup::GetSelectable(liIndex));
         }
 
+        // DWARF BrnMenuToggleGroup.h:222 (header-inline, no .cpp definition): the id the row at
+        // liIndex has highlighted. CrashNavOptions::HandleOptionChanged (ARTIST 0x824D9408) keeps
+        // GetSelectable out of line and reads the row's embedded group at +0xA8 for the id.
+        u64 GetHighlightedItemId(s32 liIndex)
+        {
+            return GetSelectable(liIndex)->GetHighlightedId();
+        }
+
         // ----- recovered layout -----
         static const s32 KI_ITEMS_OFFSET   = 0x238;   // maItems @ +0x238
         static const s32 KI_ITEM_STRIDE    = 0xE98;   // sizeof(MenuToggle) == 3736
