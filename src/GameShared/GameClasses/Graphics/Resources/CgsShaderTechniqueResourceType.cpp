@@ -1,5 +1,6 @@
 #include "GameShared/GameClasses/Graphics/Resources/CgsShaderTechniqueResourceType.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Graphics/CgsShaderTechnique.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsTextureScopeTable.h"
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"          // ShaderConstantsInternal/External::FixUp
@@ -19,6 +20,26 @@
 // resource loader's import-pointer table. FixUp re-runs every nested constant block's
 // relocation FixUp and rebases the technique's sampler table, all by the rw::Resource's
 // load base.
+
+// DecFIGS CgsShaderTechniqueResourceType.cpp:44-49. ARTIST PostFixUp
+// 0x827EEC50 indexes this table. Each address is an image {pointer, code} record.
+struct ShaderTechniqueSortHint
+{
+    const char* lpacShaderName;
+    u32 luPriority;
+};
+
+ShaderTechniqueSortHint gaShaderTechniqueSortHintArray[8] =
+{
+    { "Vehicle_Opaque_PaintGloss_Textured", 0u },         // 0x82F30F78
+    { "Vehicle_Opaque_PaintGloss_Textured_Traffic", 0u }, // 0x82F30F80
+    { "Vehicle_Opaque_Chrome_Damaged", 0u },             // 0x82F30F88
+    { "Vehicle_Opaque", 1u },                            // 0x82F30F90
+    { "Vehicle_Livery_Alpha_CarGuts", 2u },               // 0x82F30F98
+    { "Vehicle_Greyscale_Window", 4u },                  // 0x82F30FA0
+    { "Water_", 5u },                                    // 0x82F30FA8
+    { "*", 3u },                                         // 0x82F30FB0
+};
 
 namespace CgsResource
 {
@@ -82,123 +103,66 @@ namespace CgsResource
         lpShaderTechnique->mpacName = rw::RwPtrAddBasePtr(lpShaderTechnique->mpacName, lpBaseData);
     }
 
-    // --- the shader-PROFILE classification table (X360 off_82F30F78) ------------------
-    // Eight {const char* substring, u32 profileCode} records, 8-byte stride, scanned by
-    // PostFixUp with strstr against the technique NAME; the matching record's code (the
-    // parallel word, X360 dword_82F30F7C) is stamped as an ASCII digit into the name's first
-    // byte, and record 7's code (dword_82F30FB4) is also the no-match DEFAULT.
-    //
-    // UN-ATTESTED CONTENTS (same situation, and the same remedy, as
-    // CgsMaterialResourceType.cpp's KapcMaterialSamplerTypeNames): these are .rodata, and the
-    // repo's IDA exports carry no data section. A full-corpus sweep of the 30084 exported
-    // functions finds exactly ONE reference to the table -- this function -- so no other
-    // disassembly recovers the strings either. IDA's own operand comment on the table head
-    // attests record 0's string ("Vehicle_Opaque_PaintGloss_Textured"); records 1..7 and every
-    // code word are unrecovered and are left as the neutral {no-match, code 0} identity.
-    //
-    // BEHAVIOURAL IMPACT of the placeholder: the profile digit's only consumer is
-    // MaterialTechniqueResourceType::PostFixUp, which stores it as the technique's
-    // mu16ShaderProfile (+0x10) -- one of the four u16 SORT-KEY fields
-    // (CgsDispatcherCommands.h MaterialTechniqueView). A constant profile makes profile
-    // ordering a no-op inside a dispatch list; it cannot change what is drawn or how it is
-    // shaded. DELETE the placeholder when the ARTIST .rodata is recovered.
-    struct ShaderProfileClassification
+    // ARTIST 0x827EECB8-0x827EECE8 materializes both validation predicates
+    // as bytes. The XDK elides those conversions in this form.
+    void ShaderTechniqueResourceType::PostFixUp(void* lpResource, const rw::Resource& /*lBaseResource*/) const
     {
-        const char* mpcNameSubstring;
-        uint32_t    muProfileCode;
-    };
-    static const uint32_t KU_SHADER_PROFILE_COUNT = 8;
-    static const ShaderProfileClassification KaShaderProfiles[KU_SHADER_PROFILE_COUNT] =
-    {
-        { "Vehicle_Opaque_PaintGloss_Textured", 0u },   // record 0: string attested, code not
-        { 0, 0u }, { 0, 0u }, { 0, 0u }, { 0, 0u }, { 0, 0u }, { 0, 0u },
-        { 0, 0u },                                     // record 7: its code is also the default
-    };
+        CgsGraphics::ShaderTechnique* lpShaderTechnique =
+            static_cast<CgsGraphics::ShaderTechnique*>(lpResource);
 
-    // --- PostFixUp @ 0x827EEBF0 -------------------------------------------------------
-    // Second-stage fix-up of a streamed shader technique, run once per technique after FixUp
-    // has relocated it and after the resource loader has resolved its two program imports.
-    //
-    //  1. Bind each of the four EXTERNAL constant blocks to the program that consumes it --
-    //     the object/global VERTEX pair (blob +0x1C / +0x2C) against the vertex program at
-    //     blob word 0, the object/global PIXEL pair (+0x50 / +0x60) against the pixel program
-    //     at blob word 1 -- through ShaderConstantsExternal::FixUp(const ProgramBuffer*)
-    //     (X360 sub_827ED8D0). Each stage is skipped when its program pointer is null.
-    //  2. Classify the technique by name against the profile table above and stamp the code as
-    //     an ASCII digit ('0' + code) into the first byte of the technique name (blob word 37 /
-    //     byte offset 148). Yes, the console really does overwrite the name's first character:
-    //     MaterialTechniqueResourceType::PostFixUp reads it straight back as
-    //     `*(u8*)name - '0'`.
-    //  3. Validate the vertex OBJECT block's leading constant. After step 1's hoist pass the
-    //     first entry must be the WORLD matrix (table slot 0) or INSTANCING_MATRIX_ARRAY (slot
-    //     6); WORLD_VIEW_PROJECTION (slot 4) anywhere in the block is unsupported. Both are
-    //     warnings on the console (FireAssert with a streamed message), reproduced as
-    //     CGS_ASSERTs with the console's wording.
-    //
-    // Raw-offset access on lpResource is the DOCUMENTED serialised-blob exception; every slot
-    // is a console u32 (see the FixUp banner above). The rw::Resource argument is unused by the
-    // X360 body.
-    void ShaderTechniqueResourceType::PostFixUp(void* lpResource, const rw::Resource& /*lrResource*/) const
-    {
-        u8* const lpBlob = static_cast<u8*>(lpResource);
-
-        // The two program imports (slot 0 = vertex, slot 1 = pixel), as resolved by the loader.
-        const renderengine::ProgramBuffer* const lpVertexProgram =
-            reinterpret_cast<const renderengine::ProgramBuffer*>(
-                static_cast<uintptr_t>(*reinterpret_cast<u32*>(lpBlob + 0)));
-        const renderengine::ProgramBuffer* const lpPixelProgram =
-            reinterpret_cast<const renderengine::ProgramBuffer*>(
-                static_cast<uintptr_t>(*reinterpret_cast<u32*>(lpBlob + 4)));
-
-        if (lpVertexProgram != 0)
+        const renderengine::ProgramBuffer* lpVertexProgramBuffer = lpShaderTechnique->GetVertexProgramBuffer();
+        const renderengine::ProgramBuffer* lpPixelProgramBuffer = lpShaderTechnique->GetPixelProgramBuffer();
+        if (lpVertexProgramBuffer != 0)
         {
-            reinterpret_cast<ShaderConstantsExternal*>(lpBlob + 0x1C)->FixUp(lpVertexProgram);
-            reinterpret_cast<ShaderConstantsExternal*>(lpBlob + 0x2C)->FixUp(lpVertexProgram);
+            lpShaderTechnique->mExternalObjectVertexShaderConstants.FixUp(lpVertexProgramBuffer);
+            lpShaderTechnique->mExternalGlobalVertexShaderConstants.FixUp(lpVertexProgramBuffer);
         }
-        if (lpPixelProgram != 0)
+        if (lpPixelProgramBuffer != 0)
         {
-            reinterpret_cast<ShaderConstantsExternal*>(lpBlob + 0x50)->FixUp(lpPixelProgram);
-            reinterpret_cast<ShaderConstantsExternal*>(lpBlob + 0x60)->FixUp(lpPixelProgram);
+            lpShaderTechnique->mExternalObjectPixelShaderConstants.FixUp(lpPixelProgramBuffer);
+            lpShaderTechnique->mExternalGlobalPixelShaderConstants.FixUp(lpPixelProgramBuffer);
         }
 
-        // ---- shader-profile classification + name-head stamp --------------------------
-        char* const lpcName = reinterpret_cast<char*>(
-            static_cast<uintptr_t>(*reinterpret_cast<u32*>(lpBlob + 148)));
-
-        uint32_t luProfileCode = KaShaderProfiles[KU_SHADER_PROFILE_COUNT - 1].muProfileCode;
-        for (uint32_t luProfile = 0; luProfile < KU_SHADER_PROFILE_COUNT; ++luProfile)
+        const u32 luHintCount = sizeof(gaShaderTechniqueSortHintArray) / sizeof(gaShaderTechniqueSortHintArray[0]);
+        u32 luShaderPriority = gaShaderTechniqueSortHintArray[luHintCount - 1].luPriority;
+        for (u32 luShaderPriorityHint = 0; luShaderPriorityHint < luHintCount; ++luShaderPriorityHint)
         {
-            const char* const lpcSubstring = KaShaderProfiles[luProfile].mpcNameSubstring;
-            if (lpcSubstring != 0 && std::strstr(lpcName, lpcSubstring) != 0)
+            if (std::strstr(lpShaderTechnique->mpacName, gaShaderTechniqueSortHintArray[luShaderPriorityHint].lpacShaderName))
             {
-                luProfileCode = KaShaderProfiles[luProfile].muProfileCode;
+                luShaderPriority = gaShaderTechniqueSortHintArray[luShaderPriorityHint].luPriority;
                 break;
             }
         }
-        *lpcName = static_cast<char>(luProfileCode + '0');
+        lpShaderTechnique->mpacName[0] = static_cast<char>(luShaderPriority + '0');
 
-        // ---- first-constant validation on the vertex OBJECT block (+0x1C) -------------
-        const u32  luNumObjectConstants = *reinterpret_cast<u32*>(lpBlob + 0x1C);
-        const u32* lpaObjectIndices     = reinterpret_cast<const u32*>(
-            static_cast<uintptr_t>(*reinterpret_cast<u32*>(lpBlob + 0x20)));
+        // ARTIST compares the vertex object constant indices at 0x827EECB4,
+        // 0x827EECD8 and 0x827EED00 (instancing, world, world-view-projection).
+        const bool lbIsValidInstanceShader =
+            lpShaderTechnique->mExternalObjectVertexShaderConstants.GetNumConstantInstances() >= 1u &&
+            lpShaderTechnique->mExternalObjectVertexShaderConstants.mppaConstantsInstanceData[0] == 6u;
+        const bool lbIsValidNonInstancedShader =
+            lpShaderTechnique->mExternalObjectVertexShaderConstants.GetNumConstantInstances() >= 1u &&
+            lpShaderTechnique->mExternalObjectVertexShaderConstants.mppaConstantsInstanceData[0] == 0u;
 
-        const bool lbFirstIsInstancing = (luNumObjectConstants >= 1u && lpaObjectIndices[0] == 6u);
-        const bool lbFirstIsWorld      = (luNumObjectConstants >= 1u && lpaObjectIndices[0] == 0u);
-
-        bool lbHasWorldViewProjection = false;
-        for (u32 luConstant = 0; luConstant < luNumObjectConstants; ++luConstant)
+        bool lbHasWorldViewProjectionMatrix = false;
+        for (u32 luIndex = 0;
+             luIndex < lpShaderTechnique->mExternalObjectVertexShaderConstants.GetNumConstantInstances();
+             ++luIndex)
         {
-            if (lpaObjectIndices[luConstant] == 4u)
+            if (lpShaderTechnique->mExternalObjectVertexShaderConstants.mppaConstantsInstanceData[luIndex] == 4u)
             {
-                lbHasWorldViewProjection = true;
+                lbHasWorldViewProjectionMatrix = true;
             }
         }
 
-        CGS_ASSERT_AT(lbFirstIsInstancing || lbFirstIsWorld,
-                   "Warning: shader technique does not have WORLD or INSTANCING_MATRIX_ARRAY"
-                   " (required) as first constant", CGS_ARTIST_CGSSHADERTECHNIQUERESOURCETYPE_FILE, 695);
-        CGS_ASSERT_AT(!lbHasWorldViewProjection,
-                   "Warning: shader technique has WORLD_VIEW_PROJECTION (unsupported) as first constant", CGS_ARTIST_CGSSHADERTECHNIQUERESOURCETYPE_FILE, 700);
+        CGS_ASSERT_STREAM_AT(lbIsValidInstanceShader || lbIsValidNonInstancedShader,
+            "Warning: shader technique does not have WORLD or INSTANCING_MATRIX_ARRAY (required) as first constant: "
+                << lpShaderTechnique->GetName(),
+            CGS_ARTIST_CGSSHADERTECHNIQUERESOURCETYPE_FILE, 695);
+        CGS_ASSERT_STREAM_AT(!lbHasWorldViewProjectionMatrix,
+            "Warning: shader technique has WORLD_VIEW_PROJECTION (unsupported) as first constant: \n"
+                << lpShaderTechnique->GetName(),
+            CGS_ARTIST_CGSSHADERTECHNIQUERESOURCETYPE_FILE, 700);
     }
 
     // --- GetConstantHashTableSerialisedResourceDescriptorSize @ 0x827E9D38 ------------

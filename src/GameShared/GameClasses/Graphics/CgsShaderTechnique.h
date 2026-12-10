@@ -11,6 +11,12 @@ namespace CgsGraphics
     // 32-bit image in place, including the six embedded constant blocks.
     struct ShaderTechnique
     {
+        // DecFIGS CgsShaderTechnique.h:51, :54, :87 and the inlined reads
+        // in ARTIST PostFixUp at 0x827EEC00, 0x827EEC04 and 0x827EED94.
+        const renderengine::ProgramBuffer* GetVertexProgramBuffer() const { return mpVertexProgramBuffer; }
+        const renderengine::ProgramBuffer* GetPixelProgramBuffer() const { return mpPixelProgramBuffer; }
+        const char* GetName() const { return mpacName; }
+
         renderengine::ProgramBuffer* mpVertexProgramBuffer;
         renderengine::ProgramBuffer* mpPixelProgramBuffer;
         ShaderConstantsInternal mInternalVertexShaderConstants;
