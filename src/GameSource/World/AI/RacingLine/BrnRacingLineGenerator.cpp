@@ -1125,41 +1125,42 @@ void RacingLineGenerator::GenerateInOutVectors(RacingLine* lpRacingLine, s32 liS
 //   0x82780604  HardNoGoMap::SetCorners(current left, current right, previous left, previous right)
 //   0x82780608  HardNoGoMap::ClearMap() (inlined: eight rows of 0x80000001, then `stb 1, 0x48`)
 // =================================================================================================
-void RacingLineGenerator::SetUpHardNoGoMap(RacingLine* lpRacingLine, s32 liSectionIndex)
+void RacingLineGenerator::SetUpHardNoGoMap(RacingLine* lpRacingLine, s32 liNodeIndex)
 {
-    if (!CacheUpToDate(lpRacingLine, liSectionIndex))
+    if (!CacheUpToDate(lpRacingLine, liNodeIndex))
     {
         return;
     }
 
-    SectionData* lpSectionData = GetSectionPointer(lpRacingLine, liSectionIndex);
-    if (lpSectionData->mHardNoGoMap.GetSectionIndex() == liSectionIndex)
+    SectionData* lpCurrentSectionData = GetSectionPointer(lpRacingLine, liNodeIndex);
+    if (lpCurrentSectionData->mHardNoGoMap.GetSectionIndex() == liNodeIndex)
     {
         return;
     }
 
-    lpSectionData->mHardNoGoMap.Prepare(liSectionIndex);
+    lpCurrentSectionData->mHardNoGoMap.Prepare(liNodeIndex);
 
-    Vector2 lCurrentLeft;
     Vector2 lCurrentRight;
-    GetSectionPortal(lpSectionData, lCurrentLeft, lCurrentRight);
-
-    Vector2 lPreviousLeft;
+    Vector2 lCurrentLeft;
     Vector2 lPreviousRight;
-    if (CacheUpToDate(lpRacingLine, liSectionIndex - 1))
+    Vector2 lPreviousLeft;
+    GetSectionPortal(lpCurrentSectionData, lCurrentLeft, lCurrentRight);
+
+    s32 liPreviousIndex = liNodeIndex - 1;
+    if (!CacheUpToDate(lpRacingLine, liPreviousIndex))
     {
-        SectionData* lpPrevious = GetSectionPointer(lpRacingLine, liSectionIndex - 1);
-        GetSectionPortal(lpPrevious, lPreviousLeft, lPreviousRight);
+        SectionData* lpPreviousSectionData = GetSectionPointer(lpRacingLine, liNodeIndex);
+        GuessInwardsSectionPortal(lpPreviousSectionData, lPreviousLeft, lPreviousRight);
     }
     else
     {
-        SectionData* lpThisSection = GetSectionPointer(lpRacingLine, liSectionIndex);
-        GuessInwardsSectionPortal(lpThisSection, lPreviousLeft, lPreviousRight);
+        SectionData* lpPreviousSectionData = GetSectionPointer(lpRacingLine, liPreviousIndex);
+        GetSectionPortal(lpPreviousSectionData, lPreviousLeft, lPreviousRight);
     }
 
-    lpSectionData->mHardNoGoMap.SetCorners(lCurrentLeft, lCurrentRight,
-                                           lPreviousLeft, lPreviousRight);
-    lpSectionData->mHardNoGoMap.ClearMap();
+    lpCurrentSectionData->mHardNoGoMap.SetCorners(lCurrentLeft, lCurrentRight,
+                                                 lPreviousLeft, lPreviousRight);
+    lpCurrentSectionData->mHardNoGoMap.ClearMap();
 }
 
 // =================================================================================================

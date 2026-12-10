@@ -1329,14 +1329,14 @@ void AIModule::HandleGameActions(const AIModuleIO::InputBuffer* lpInputBuffer,
 // =================================================================================================
 void AIModule::OnRollingStart()
 {
-    for (EGlobalRaceCarIndex leIndex = E_GLOBAL_RACE_CAR_INDEX_0;
-         leIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT;
-         leIndex++)
+    for (EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
+         leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT;
+         leGlobalRaceCarIndex++)
     {
-        AICar* const lpCar = GetAICar(leIndex);
-        if (lpCar->mbIsInGameMode)                                                          // car+0x154B
+        AICar* lpAICar = GetAICar(leGlobalRaceCarIndex);
+        if (lpAICar->mbIsInGameMode)
         {
-            SetBehaviourInline(lpCar, E_AI_BEHAVIOUR_ROLLING_START);
+            lpAICar->SetBehaviour(E_AI_BEHAVIOUR_ROLLING_START);
         }
     }
 }
