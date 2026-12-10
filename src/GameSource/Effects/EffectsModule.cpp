@@ -1,3 +1,4 @@
+#define CGS_ARTIST_EFFECTS_DEFORMATION_OUTPUT_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h"
 #define CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/EffectsModule.cpp"
 #define CGS_ARTIST_CGSMODULEIOHELPER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleIOHelper.h"
 #include "GameSource/Effects/EffectsModule.h"
@@ -1417,7 +1418,9 @@ void EffectsModule::UpdateActiveRaceCars(EActiveRaceCarIndex lePlayerIndex,
         {
             if (static_cast<u32>(lpDeformation->maLocatorData[liLocator].mEntityId) == static_cast<u32>(lEntityId))
             {
-                CGS_ASSERT(liLocator < lpDeformation->miNumLocatorOutputs, "liIndex < miNumLocatorOutputs");
+                // ARTIST 0x8229DF44 uses GetLocatorData's header location.
+                CGS_ASSERT_AT(liLocator < lpDeformation->miNumLocatorOutputs,
+                              "liIndex < miNumLocatorOutputs", CGS_ARTIST_EFFECTS_DEFORMATION_OUTPUT_FILE, 204);
                 lpLocators = &lpDeformation->maLocatorData[liLocator];
                 break;
             }

@@ -282,10 +282,10 @@ void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
                    "lapPixelProgramBinary[ li8ProgramIndex ] != NULL", CGS_ARTIST_FILE_CGSIMRENDERER_H, 452);
         if (lauVertexProgramSize[liProgram] == 0)
         {
-            CGS_ASSERT(lauVertexProgramSize[liProgram] > 0,
-                       "lauVertexProgramSize[ li8ProgramIndex ] > 0");
-            CGS_ASSERT(lauVertexProgramSize[liProgram] > 0,
-                       "lauVertexProgramSize[ li8ProgramIndex ] > 0");
+            CGS_ASSERT_AT(lauVertexProgramSize[liProgram] > 0,
+                          "lauVertexProgramSize[ li8ProgramIndex ] > 0", CGS_ARTIST_FILE_CGSIMRENDERER_H, 453);
+            CGS_ASSERT_AT(lauVertexProgramSize[liProgram] > 0,
+                          "lauVertexProgramSize[ li8ProgramIndex ] > 0", CGS_ARTIST_FILE_CGSIMRENDERER_H, 454);
         }
 
         AddProgram(lpAllocator,
