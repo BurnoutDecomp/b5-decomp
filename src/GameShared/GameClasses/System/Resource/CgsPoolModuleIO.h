@@ -46,6 +46,12 @@ namespace PoolIO
     // PoolModule::ProcessInputBuffer switch holds as a case that only advances to the next event (the request
     // no handler runs), and 3, the one id of 0..9 no other record uses (create 0 / 1, delete 2 / 3, acquire
     // 4 / 6, acquire-list 5 / 7, unacquire 8 / 9).
+    // INFERRED: no DWARF enumerator list or ARTIST site names the id of DeletePoolResponse (the DecFIGS dump
+    // declares no event-id enum, and no ARTIST function builds the record: DoDeletePoolRequest 0x828D81D0 only
+    // asserts). The only corroboration is the receiver table ResourceModule's output pass indexes by pool event
+    // id (0x820F7194, 15 words): entry 3 is 1, a delivered receiver tag as entry 1 (create response) is 0,
+    // where the request ids 2 / 4 / 5 / 8 hold 26 (no receiver). Nothing in the tree posts this record, so no
+    // code depends on the value.
     template <s32 N> struct PoolQueueTemplate : public CgsModule::VariableEventQueue<N, 16>
     {
         typedef CgsModule::VariableEventQueue<N, 16> Base;

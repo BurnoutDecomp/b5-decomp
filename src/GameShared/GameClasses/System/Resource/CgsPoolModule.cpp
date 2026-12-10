@@ -317,39 +317,32 @@ namespace CgsResource
     //       INTELLIFRAG.
     //   default:   assert "Allocation state returned invalid result code <n>".
     // ----------------------------------------------------------------------------------------------
-    void PoolModule::UpdateAllocating(void* lpOutputBuffer)
+    void PoolModule::UpdateAllocating(PoolIO::OutputBuffer* lpOutput)
     {
-        const u32 luResult = mAllocateState.Update();
-        switch (luResult)
+        // DWARF CgsPoolModule.cpp:520 (leResult), :532 (lpOutputBuffer), :536 (lResponse), :551 / :589 (the two
+        // streamed asserts) and :564 (lParams); the response is filled by GenerateResponse, which ARTIST
+        // inlines at 0x829048FC..0x8290494C (the callee's own .cpp is in this unity).
+        AllocatePoolModuleState::EAllocateResult leResult = mAllocateState.Update();
+        switch (leResult)
         {
         case AllocatePoolModuleState::E_RESULT_SUCCESS:
         case AllocatePoolModuleState::E_RESULT_FAILED_SAFELY:
         {
-            CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_CGSPOOLMODULE_FILE, 534);   // CgsPoolModule.cpp:534 (asm li r5,0x216)
+            PoolIO::OutputBuffer* lpOutputBuffer = lpOutput;
+            CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_CGSPOOLMODULE_FILE, 534);   // asm li r5,0x216
 
-            // Build the native allocate-response event (console size 48; queue event id 17).
-            // The X360 marshals the body
-            // from the allocate state's working set (the lwz/ld off r31=&mAllocateState across
-            // 0x829048E4..0x8290494C: the owner field *(state+4)+0x10C, the 8-byte id at +8, and the
-            // +0x10/0x14/0x1C/0x20/0x24 counters) -- delegate that copy to GenerateResponse (the state
-            // owns its layout), then stamp the three DRIVER-controlled fields the asm writes directly:
-            //   [+0x00] = 0                          (stw r29, r29=0)
-            //   [+0x04] = miAllocateRequestEventId   (lwzx *(this+0x19B34))
-            //   [+0x2C] = (result==SUCCESS) ? 0 : 1  (mbFailed; asm cntlzw/result/extrwi/xori)
-            Events::AllocateResourceListResponse lEvent = Events::AllocateResourceListResponse();
-            mAllocateState.GenerateResponse(&lEvent);
-            lEvent.miEventId = miAllocateRequestEventId;
-            lEvent.mbFailed = luResult != AllocatePoolModuleState::E_RESULT_SUCCESS;
-
-            PoolIO::OutputBuffer* lpOut = static_cast<PoolIO::OutputBuffer*>(lpOutputBuffer);
-            lpOut->GetPoolOutputQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lEvent), 17, sizeof(lEvent));
+            Events::AllocateResourceListResponse lResponse;
+            mAllocateState.GenerateResponse(&lResponse);
+            lResponse.SetEventId(miAllocateRequestEventId);   // [+0x04] = *(this+0x19B34)
+            lResponse.mbFailed = leResult != AllocatePoolModuleState::E_RESULT_SUCCESS;   // [+0x2C]: cntlzw / xori
+            lpOutputBuffer->GetPoolOutputQueue()->AddEvent(lResponse);
 
             mProcessState = E_UPDATESTATE_IDLE;   // X360 *(this+0x19B30) = 0
             break;
         }
         case AllocatePoolModuleState::E_RESULT_ERROR:
-            CGS_FAIL("Allocation state returned error during load - out of memory loading bundle!\n");   // :551
+            CGS_FAIL_STREAM_AT("Allocation state returned error during load - out of memory loading bundle!\n",
+                               CGS_ARTIST_CGSPOOLMODULE_FILE, 551);
             break;
         case AllocatePoolModuleState::E_RESULT_PEND:
             break;
@@ -377,7 +370,8 @@ namespace CgsResource
             break;
         }
         default:
-            CGS_FAIL("Allocation state returned invalid result code \n");   // :589
+            CGS_FAIL_STREAM_AT("Allocation state returned invalid result code " << leResult << "\n",
+                               CGS_ARTIST_CGSPOOLMODULE_FILE, 589);
             break;
         }
     }

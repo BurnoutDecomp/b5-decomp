@@ -64,7 +64,7 @@ namespace CgsResource
                              SmallResource* lpOutResources, bool lbAllowFailiure);
 
         // @ 0x82902640 -- run one allocation step; returns the EAllocateResult above.
-        u32 Update();
+        EAllocateResult Update();
 
         // Fill the native resource-list response from the allocation working set.
         void GenerateResponse(Events::AllocateResourceListResponse* lpOutResponse);

@@ -53,7 +53,7 @@ namespace CgsResource
     {
         lpResponse->mpUser = 0;
         lpResponse->miEventId = 0;
-        lpResponse->miPoolId = mpPool ? mpPool->GetId() : -1;
+        lpResponse->miPoolId = mpPool->GetId();   // ARTIST 0x82904918..0x82904924 reads the id with no null test
         lpResponse->mListId = mListId;
         lpResponse->mpEntries = mpEntries;
         lpResponse->miNumEntries = miNumEntries;
@@ -64,7 +64,7 @@ namespace CgsResource
 
     // 82902640. Creation and successful allocation/merge fall through within one
     // update. Pending purgatory and defragmentation retain the working set across frames.
-    u32 AllocatePoolModuleState::Update()
+    AllocatePoolModuleState::EAllocateResult AllocatePoolModuleState::Update()
     {
         switch (meState)
         {

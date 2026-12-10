@@ -37,23 +37,6 @@ namespace CgsResource
             lDescriptor.m_baseResourceDescriptors[0].m_alignment = luAlignment;
             return lpAllocator->DoAllocate(lDescriptor, 0).m_baseResources[0];
         }
-
-        void FirePoolCreateAssert(const char* lpcMessage, int liLine)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lpcMessage, CGS_ASSERT_LOCATION(CGS_ARTIST_POOL_MODULE_FILE, liLine));
-            CgsDev::Assert::EndAssert();
-        }
-
-        void FireMissingDependencyAssert(s32 liDependencyId)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStream << "Failed to find dependency pool with id " << liDependencyId << "\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                                       CGS_ASSERT_LOCATION(CGS_ARTIST_POOL_MODULE_FILE, 1281));
-            CgsDev::Assert::EndAssert();
-        }
     }
 
     // @ 0x828D80E8 - linear search of the 128 pools for the one with this id; -1 if absent.
@@ -217,7 +200,6 @@ namespace CgsResource
             maPools[li].Construct();
 
         rw::IResourceAllocator* lpResourceAllocator = static_cast<rw::IResourceAllocator*>(lpAllocator);
-        CGS_ASSERT(lpResourceAllocator != 0, "lpAllocator");
 
         // Register the original built-in ID-list handler before game-specific
         // types. Its cache is initialized through the same virtuals as the game types.
@@ -226,7 +208,6 @@ namespace CgsResource
         lIdListDescriptor.m_baseResourceDescriptors[0].m_size = sizeof(IdListResourceType);
         lIdListDescriptor.m_baseResourceDescriptors[0].m_alignment = __alignof(IdListResourceType);
         void* lpIdListMemory = lpResourceAllocator->DoAllocate(lIdListDescriptor, 0).m_baseResources[0];
-        CGS_ASSERT(lpIdListMemory != 0, "Out of memory\n");
         IdListResourceType* lpIdListType = ::new (lpIdListMemory) IdListResourceType;
         lpIdListType->InitCachedValues();
         maTypes[mNumTypes].mpType = lpIdListType;
@@ -269,7 +250,6 @@ namespace CgsResource
         // ARTIST 828FC0B8 allocates 4096 request/result records for each memory
         // type. Native records contain 64-bit pointers, so retain the count and
         // use their host sizeof/alignment when carving the parent allocator.
-        CGS_ASSERT(lpOptions != 0, "lpInitOptions");
         ScratchPool::InitOptions lScratchOptions = ScratchPool::InitOptions();
         lScratchOptions.muMaxEntries = static_cast<u32>(lpOptions->miMaxResourceToDefrag);
         lScratchOptions.miBankId = 999;
@@ -280,7 +260,6 @@ namespace CgsResource
         lScratchDescriptor.m_baseResourceDescriptors[0].m_size = lScratchOptions.muOverheadMemorySize;
         lScratchDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
         lScratchOptions.mpOverhead = lpResourceAllocator->DoAllocate(lScratchDescriptor, 0).m_baseResources[0];
-        CGS_ASSERT(lScratchOptions.mpOverhead != 0, "Out of memory\n");
         mScratchPool.Prepare();
         mScratchPool.InitPool(&lScratchOptions);
         for (s32 t = 0; t < 3; ++t)
@@ -294,8 +273,6 @@ namespace CgsResource
             lDescriptor.m_baseResourceDescriptors[0].m_alignment = __alignof(AllocResult);
             mAllocListSet.mapAllocResults[t] = static_cast<AllocResult*>(
                 lpResourceAllocator->DoAllocate(lDescriptor, 0).m_baseResources[0]);
-            CGS_ASSERT(mAllocListSet.mapAllocRequests[t] != 0, "Out of memory\n");
-            CGS_ASSERT(mAllocListSet.mapAllocResults[t] != 0, "Out of memory\n");
         }
         mAllocListSet.ClearCountsAndResults();
 
@@ -596,52 +573,56 @@ namespace CgsResource
         lpPoolOutput->GetPoolResourceRequestQueue()->CreateResource(lRequest);
     }
 
-    // ARTIST 0x82905000. The original conversion has no bank-id store. The current
-    // host InitPool consumes an explicit bank owner, supplied below from the same
-    // raw request whose memory allocation is completing; this is a PC adaptation.
-    void PoolModule::DoCreatePoolRequest(const CgsMemory::MemoryIO::CreateResourceResponse* lpResponse,
-                                         PoolIO::OutputBuffer* lpPoolOutput)
+    // ARTIST 0x82905000. Locals follow DWARF CgsPoolModule.cpp:1251..:1259 (lInitOptions, liDependency,
+    // liPoolIndex, lRwResource, lRwResourceDescriptor, lResource, lResourceDescriptor, lCreatePoolRequest,
+    // lbReturnFromPop) and :1293 / :1294 (lpOutputBuffer, lResponse); the three streamed asserts are at
+    // :1270 / :1280 / :1281 and the output-buffer assert at :1297 (decoded from 0x829051D0, 0x82905288,
+    // 0x82905340 and 0x829053D8). The original conversion has no bank-id store.
+    void PoolModule::DoCreatePoolRequest(const CgsMemory::MemoryIO::CreateResourceResponse* lpCreateResourceResponse,
+                                         PoolIO::OutputBuffer* lpOutput)
     {
-        SmallResource lResource = SmallResource();
-        lResource.CreateFromRWResource(lpResponse->GetResource());
+        Pool::InitOptions lInitOptions;
+        s32 liDependency;
+        s32 liPoolIndex;
+        rw::Resource lRwResource;
+        rw::ResourceDescriptor lRwResourceDescriptor;
+        SmallResource lResource;
+        SmallResourceDescriptor lResourceDescriptor;
+        Events::CreatePoolRequest lCreatePoolRequest;
+        bool lbReturnFromPop;
 
-        SmallResourceDescriptor lDescriptor = SmallResourceDescriptor();
-        for (s32 li = 0; li < 3; ++li)
+        lpCreateResourceResponse->GetResource(&lRwResource, &lRwResourceDescriptor);
+        lResource.CreateFromRWResource(lRwResource);
+        lResourceDescriptor.CreateFromRWDescriptor(lRwResourceDescriptor);
+
+        lbReturnFromPop = mPendingCreateRequests.Pop(&lCreatePoolRequest);
+        CGS_ASSERT_STREAM_AT(lbReturnFromPop, "Failed to pop from pending create request queue\n",
+                             CGS_ARTIST_POOL_MODULE_FILE, 1270);
+
+        ConvertPoolRequestOptions(&lCreatePoolRequest, &lInitOptions);
+        for (liDependency = 0; liDependency < lInitOptions.miNumDependencies; ++liDependency)
         {
-            lDescriptor.m_baseResourceDescriptors[li].m_size = 0;
-            lDescriptor.m_baseResourceDescriptors[li].m_alignment = 1;
+            liPoolIndex = GetPoolIndex(lCreatePoolRequest.maiDependencyIds[liDependency]);
+            CGS_ASSERT_STREAM_AT(lCreatePoolRequest.maiDependencyIds[liDependency] != lCreatePoolRequest.miPoolId,
+                                 "Pool can not be dependent on itself!\n", CGS_ARTIST_POOL_MODULE_FILE, 1280);
+            CGS_ASSERT_STREAM_AT(liPoolIndex >= 0,
+                                 "Failed to find dependency pool with id "
+                                     << lCreatePoolRequest.maiDependencyIds[liDependency] << "\n",
+                                 CGS_ARTIST_POOL_MODULE_FILE, 1281);
+            lInitOptions.mapDependencies[liDependency] = &maPools[liPoolIndex];
         }
-        lDescriptor.CreateFromRWDescriptor(lpResponse->GetDescriptor());
+        lInitOptions.mResource = lResource;
+        lInitOptions.mDescriptor = lResourceDescriptor;
 
-        Events::CreatePoolRequest lPendingRequest;
-        if (!mPendingCreateRequests.Pop(&lPendingRequest))
-            FirePoolCreateAssert("Failed to pop from pending create request queue\n", 1270);
+        CreatePool(&lInitOptions);
 
-        Pool::InitOptions lOptions;
-        ConvertPoolRequestOptions(&lPendingRequest, &lOptions);
-        for (s32 li = 0; li < lOptions.miNumDependencies; ++li)
-        {
-            const s32 liDependencyId = lPendingRequest.maiDependencyIds[li];
-            const s32 liPoolIndex = GetPoolIndex(liDependencyId);
-            if (liDependencyId == lPendingRequest.miPoolId)
-                FirePoolCreateAssert("Pool can not be dependent on itself!\n", 1280);
-            if (liPoolIndex < 0)
-                FireMissingDependencyAssert(liDependencyId);
-            lOptions.mapDependencies[li] = &maPools[liPoolIndex];
-        }
-        lOptions.mResource = lResource;
-        lOptions.mDescriptor = lDescriptor;
-
-        CreatePool(&lOptions);
-        if (lpPoolOutput == 0)
-            FirePoolCreateAssert("lpOutputBuffer", 1297);
+        PoolIO::OutputBuffer* lpOutputBuffer = lpOutput;
+        CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_POOL_MODULE_FILE, 1297);
 
         Events::CreatePoolResponse lResponse;
-        static_cast<Events::PoolEvent&>(lResponse) =
-            static_cast<const Events::PoolEvent&>(lPendingRequest);
-        lpPoolOutput->GetPoolOutputQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lResponse), 1,
-            static_cast<s32>(sizeof(lResponse)));
+        lResponse.Construct(lCreatePoolRequest.GetUser(), lCreatePoolRequest.GetEventId(),
+                            lCreatePoolRequest.GetPoolId());
+        lpOutputBuffer->GetPoolOutputQueue()->AddEvent(lResponse);
     }
 
 }
