@@ -2,7 +2,9 @@
 
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "rw/core/debug/DebugCriticalSection.h"
+#include "rw/math/fpu/scalar_operation.h"
 #include "rw/math/vpu/matrix44affine_operation.h"
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsIm3dRenderBuffer.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/blendstate.h"
 #include "rw/rwcore_structs.h"
@@ -653,25 +655,30 @@ namespace CgsDev
         }
     }
 
-    // ARTIST 82817018: four eight-vertex rings, poles first. The latitude
-    // and longitude steps are the binary's single-precision constants.
+    // ARTIST 0x82817018 emits four eight-vertex rings after the poles.
     void Debug3DImmediateRender::GetSphereVertices(Vector3* lpVertexArray,
                                                    Vector3 lPosition, f32 lfRadius)
     {
-        lpVertexArray[0] = Make3(lPosition.mV.x, lPosition.mV.y + lfRadius, lPosition.mV.z, lPosition.mV.w);
-        lpVertexArray[1] = Make3(lPosition.mV.x, lPosition.mV.y - lfRadius, lPosition.mV.z, lPosition.mV.w);
-        for (s32 liRing = 0; liRing < 4; ++liRing)
+        const f32 lfDj = 0.78539819f; // ARTIST 0x82008064
+        const f32 lfDi = 0.62831855f; // ARTIST 0x820DC334
+        // ARTIST 0x82817054 loads the zero used in both pole vectors.
+        lpVertexArray[0] = Vector3(0.0f, lfRadius, 0.0f) + lPosition;
+        lpVertexArray[1] = Vector3(0.0f, -lfRadius, 0.0f) + lPosition;
+        lpVertexArray += 2;
+        s32 liIndex;
+        s32 liIndex2;
+        for (liIndex = 0; liIndex < 4; ++liIndex)
         {
-            const f32 lfLatitude = static_cast<f32>(liRing + 1) * 0.62831855f;
-            const f32 lfSinLatitude = std::sin(lfLatitude);
-            for (s32 liIndex = 0; liIndex < 8; ++liIndex)
+            for (liIndex2 = 0; liIndex2 < 8; ++liIndex2)
             {
-                const f32 lfLongitude = static_cast<f32>(liIndex) * 0.78539819f;
-                const f32 lfX = (std::sin(lfLongitude) * lfSinLatitude) * lfRadius;
-                const f32 lfY = std::cos(lfLatitude) * lfRadius;
-                const f32 lfZ = (lfSinLatitude * std::cos(lfLongitude)) * lfRadius;
-                lpVertexArray[2 + 8 * liRing + liIndex] = Make3(
-                    lPosition.mV.x + lfX, lPosition.mV.y + lfY, lPosition.mV.z + lfZ, lPosition.mV.w);
+                // DecFIGS :1825-1826 and ARTIST 0x828170D0-0x82817170:
+                // vector sine for latitude, scalar trig for the three coordinates.
+                const f32 lfSin2 = rw::math::vpu::Sin(rw::math::vpu::VecFloat((liIndex + 1) * lfDi));
+                const Vector3 lVertex(
+                    (rw::math::fpu::Sin(liIndex2 * lfDj) * lfSin2) * lfRadius,
+                    rw::math::fpu::Cos((liIndex + 1) * lfDi) * lfRadius,
+                    (lfSin2 * rw::math::fpu::Cos(liIndex2 * lfDj)) * lfRadius);
+                *lpVertexArray++ = lVertex + lPosition;
             }
         }
     }

@@ -12,6 +12,7 @@
 #include "vendor/renderware/collision/AABBox.hpp"
 #include "vendor/renderware/collision/Aggregate.hpp"
 #include "rw/math/vpu/matrix44affine_operation.h"   // Mult (the composed transform)
+#include "rw/math/vpu/vector3_operation.h"
 
 namespace rw
 {
@@ -86,7 +87,8 @@ math::vpu::Vector3 AggregateVolume::GetBBoxDiag() const
     // own transform (no caller matrix on this path).
     const AABBox lBox = lAggBox.Transform(&mTransform);
 
-    return math::vpu::Vector3(__vsubfp(lBox.mMax.mV, lBox.mMin.mV));
+    // ARTIST 0x82BBBBB0-0x82BBBBB8 subtracts the two Vector3 corners.
+    return lBox.mMax - lBox.mMin;
 }
 
 } // namespace collision
