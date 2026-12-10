@@ -5,6 +5,9 @@
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+
+#define CGS_VEHICLE_GRAPHICS_SPEC_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/World/BrnVehicleGraphicsSpecResourceType.cpp"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnVehicle::GraphicsSpecResourceType::GetTypeID @ 0x82676480
@@ -113,59 +116,50 @@ namespace BrnVehicle
     // load-relative pointer field and to every entry of the +32 array.
     // The X360 `result` is the EndAssert() artifact (return value of the assert
     // path); the function is void by contract.
-    void GraphicsSpecResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    void GraphicsSpecResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        GraphicsSpec* lpSpec = static_cast<GraphicsSpec*>(lpResource);
+        GraphicsSpec* lpData = static_cast<GraphicsSpec*>(lpResource);
+        CGS_ASSERT_STREAM_AT(lpData->muVersion == KU_VEHICLE_GRAPHICS_SPEC_VERSION,
+            "Incorrect version for Vehicle Graphics Spec; get latest code/tools and rebuild data \n",
+            CGS_VEHICLE_GRAPHICS_SPEC_ARTIST_FILE, 374);
 
-        CGS_ASSERT(lpSpec->muVersion == KU_VEHICLE_GRAPHICS_SPEC_VERSION,
-                   "Incorrect version for Vehicle Graphics Spec; get latest code/tools and rebuild data \n");
+        // ARTIST 0x8267E480-0x8267E4D8 and 0x8267E510-0x8267E51C read the base for each field.
+        lpData->mppPartModels += CgsResource::GetLoadBase(lBaseResource);
+        lpData->mpShatteredGlassParts += CgsResource::GetLoadBase(lBaseResource);
+        lpData->mpPartLocators += CgsResource::GetLoadBase(lBaseResource);
+        lpData->mpNumRigidBodiesForPart += CgsResource::GetLoadBase(lBaseResource);
+        lpData->mppRigidBodyToSkinMatrixTransforms += CgsResource::GetLoadBase(lBaseResource);
 
-        const u32 luDelta = CgsResource::GetLoadBase(lrResource);
+        // ARTIST 0x8267E4E4 and 0x8267E4EC reload the table and base per part.
+        for (u32 luPartIdx = 0; luPartIdx < lpData->muPartsCount; ++luPartIdx)
+            PointerFromU32<u32>(lpData->mppRigidBodyToSkinMatrixTransforms)[luPartIdx] +=
+                CgsResource::GetLoadBase(lBaseResource);
 
-        lpSpec->mppPartModels += luDelta;   // a2[2] (+8)
-        lpSpec->mpShatteredGlassParts += luDelta;   // a2[4] (+16)
-        lpSpec->mpPartLocators += luDelta;   // a2[5] (+20)
-        lpSpec->mpNumRigidBodiesForPart += luDelta;   // a2[7] (+28)
-        lpSpec->mppRigidBodyToSkinMatrixTransforms  += luDelta;   // a2[8] (+32)
-
-        if (lpSpec->muPartsCount)           // if (v13 = a2[1])
-        {
-            u32* lpArray = PointerFromU32<u32>(lpSpec->mppRigidBodyToSkinMatrixTransforms);
-            for (u32 luEntry = 0; luEntry < static_cast<u32>(lpSpec->muPartsCount); ++luEntry)
-                lpArray[luEntry] += luDelta;
-        }
-
-        lpSpec->mpPartVolumeIDs += luDelta;   // a2[6] (+24)
+        lpData->mpPartVolumeIDs += CgsResource::GetLoadBase(lBaseResource);
     }
 
     // FixDown @ 0x8267E338. The inverse of FixUp: subtract the load-base delta
     // from the array entries (guarded as in the asm) then from each pointer field.
     // void by contract.
-    void GraphicsSpecResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
+    void GraphicsSpecResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        GraphicsSpec* lpSpec = static_cast<GraphicsSpec*>(lpResource);
+        GraphicsSpec* lpData = static_cast<GraphicsSpec*>(lpResource);
+        lpData->mpPartVolumeIDs -= CgsResource::GetLoadBase(lBaseResource);
 
-        const u32 luDelta = CgsResource::GetLoadBase(lrResource);
-
-        lpSpec->mpPartVolumeIDs -= luDelta;   // *(result + 24) -= *a2
-
-        if (lpSpec->muPartsCount)           // if (v3 = *(result + 4))
+        // ARTIST 0x8267E35C-0x8267E38C checks the rigid-body count pointer,
+        // reloads the transform table and reads the load base per part.
+        for (u32 luPartIdx = 0; luPartIdx < lpData->muPartsCount; ++luPartIdx)
         {
-            // FLAG: the asm guards each array-entry write on *(result + 28)
-            //       (mpField7), NOT on the array base *(result + 32). The array
-            //       base it dereferences is mpArray (+32). Reproduced verbatim.
-            u32* lpArray = PointerFromU32<u32>(lpSpec->mppRigidBodyToSkinMatrixTransforms);
-            for (u32 luEntry = 0; luEntry < static_cast<u32>(lpSpec->muPartsCount); ++luEntry)
-            {
-                if (lpSpec->mpNumRigidBodiesForPart)
-                    lpArray[luEntry] -= luDelta;
-            }
+            if (lpData->mpNumRigidBodiesForPart)
+                PointerFromU32<u32>(lpData->mppRigidBodyToSkinMatrixTransforms)[luPartIdx] -=
+                    CgsResource::GetLoadBase(lBaseResource);
         }
 
-        lpSpec->mppRigidBodyToSkinMatrixTransforms  -= luDelta;   // *(result + 32) -= *a2
-        lpSpec->mpNumRigidBodiesForPart -= luDelta;   // *(result + 28) -= *a2
-        lpSpec->mpPartLocators -= luDelta;   // *(result + 20) -= *a2
-        lpSpec->mppPartModels -= luDelta;   // *(result + 8)  -= *a2
-        lpSpec->mpShatteredGlassParts -= luDelta;   // *(result + 16) -= *a2
+        // ARTIST 0x8267E390-0x8267E3DC reads the resource base for each field.
+        lpData->mppRigidBodyToSkinMatrixTransforms -= CgsResource::GetLoadBase(lBaseResource);
+        lpData->mpNumRigidBodiesForPart -= CgsResource::GetLoadBase(lBaseResource);
+        lpData->mpPartLocators -= CgsResource::GetLoadBase(lBaseResource);
+        lpData->mppPartModels -= CgsResource::GetLoadBase(lBaseResource);
+        lpData->mpShatteredGlassParts -= CgsResource::GetLoadBase(lBaseResource);
     }
 }

@@ -77,22 +77,24 @@ namespace BrnParticle
         *lpuOffset = 4 * (luIndex + 2);
     }
 
-    void* ParticleDescriptionCollectionResourceType::Serialise(const void* lpResource, const rw::Resource& lrDest) const
+    void* ParticleDescriptionCollectionResourceType::Serialise(const void* lpResource, const rw::Resource& lSerialisedResource) const
     {
-        u32*       lpDst = reinterpret_cast<u32*>(lrDest.m_baseResources[0]);
-        const u32* lpSrc = reinterpret_cast<const u32*>(lpResource);
+        // DecFIGS ParticleDescriptionResourceType.cpp:46 uses the mutable collection accessor.
+        // ARTIST 0x826782C0 and 0x826782E0 only read the input collection.
+        ParticleDescriptionCollection* lpParticleDescriptionCollectionIn =
+            static_cast<ParticleDescriptionCollection*>(const_cast<void*>(lpResource));
+        ParticleDescriptionCollection* lpParticleDescriptionCollectionOut =
+            static_cast<ParticleDescriptionCollection*>(lSerialisedResource.GetMemoryResource());
 
-        u32 luCount = lpSrc[1];
-        lpDst[1] = luCount;
-        lpDst[0] = reinterpret_cast<u32>(lpDst + 2);
-        if (luCount)
-        {
-            u32*       lpEntries    = reinterpret_cast<u32*>(lpDst[0]);
-            const u32* lpSrcEntries = reinterpret_cast<const u32*>(lpSrc[0]);
-            for (u32 lu = 0; lu < luCount; ++lu)
-                lpEntries[lu] = lpSrcEntries[lu];
-        }
-        return lpDst;
+        lpParticleDescriptionCollectionOut->SetTableSize(lpParticleDescriptionCollectionIn->GetTableSize());
+        // ARTIST 0x826782C4 places the pointer array immediately after the collection.
+        lpParticleDescriptionCollectionOut->SetTable(
+            reinterpret_cast<ParticleDescription**>(lpParticleDescriptionCollectionOut + 1));
+        for (u32 luIndex = 0; luIndex < lpParticleDescriptionCollectionOut->GetTableSize(); ++luIndex)
+            lpParticleDescriptionCollectionOut->GetTable()[luIndex] = lpParticleDescriptionCollectionIn->GetTable()[luIndex];
+
+        // ARTIST 0x82678304 reads the resource again for the return value.
+        return lSerialisedResource.GetMemoryResource();
     }
 
     // ARTIST 0x8267C288. The sizing pass uses the Lion definition helper

@@ -3,8 +3,11 @@
 #include "types.hpp"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
 #include "SharedClasses/World/BrnEnvironmentDictionary.h"   // BrnWorld::EnvironmentSettings::Dictionary (owning header)
-#include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "rw/core/base/rwptr/ptrnative.h"
+
+#define CGS_ENV_DICTIONARY_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/World/BrnEnvironmentDictionaryResourceType.cpp"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnWorld::EnvironmentSettings::DictionaryResourceType::GetTypeID @ 0x826763A0
@@ -82,28 +85,17 @@ namespace EnvironmentSettings
     // FixUp @ 0x8267E278. Validate version, then rebase the two array pointers. The
     // X360 `result` is the EndAssert() artifact (return value of the assert path);
     // the function is void by contract.
-    //
-    // x64 delta: GetLoadBase64 -- both slots are HOST pointers in the relaid-out image
-    // (env_transcode.py::_relayout_dictionary); the 32-bit form truncates the x64 heap
-    // base. Same treatment as BrnStreetDataResourceType / CgsLanguageResourceType.
-    void DictionaryResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    void DictionaryResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        Dictionary* lpDictionary = static_cast<Dictionary*>(lpResource);
+        Dictionary* lpData = static_cast<Dictionary*>(lpResource);
+        CGS_ASSERT_STREAM_AT(lpData->muVersion == KU_ENVIRONMENT_DICTIONARY_VERSION,
+            "Incorrect version for Environment Settings Dictionary; get latest code/tools and rebuild data \n",
+            CGS_ENV_DICTIONARY_ARTIST_FILE, 212);
 
-        // X360: if (*a2 != 2) { Begin/Fire/EndAssert("...","...cpp",212); }
-        // The baked file/line 212 is NOT reproduced (CGS_ASSERT injects __FILE__/__LINE__).
-        CGS_ASSERT(lpDictionary->muVersion == KU_ENVIRONMENT_DICTIONARY_VERSION,
-                   "Incorrect version for Environment Settings Dictionary; get latest code/tools and rebuild data \n");
-
-        const uintptr_t luDelta = CgsResource::GetLoadBase64(lrResource);
-
-        // v8 = a2[4] (read before) ; a2[2] += *a3 ; a2[4] = v8 + *a3
-        Dictionary::LocationData* lpLocationDatii = lpDictionary->mpLocationDatii;
-
-        lpDictionary->mpSeasonDatii = reinterpret_cast<Dictionary::SeasonData*>(
-            reinterpret_cast<uintptr_t>(lpDictionary->mpSeasonDatii) + luDelta);
-        lpDictionary->mpLocationDatii = reinterpret_cast<Dictionary::LocationData*>(
-            reinterpret_cast<uintptr_t>(lpLocationDatii) + luDelta);
+        // ARTIST 0x8267E310 and 0x8267E324 read the base for each pointer.
+        // DecFIGS _compile/BrnSharedClassesUnity.cpp:2177 and :2193 name both RwPtrAddBasePtr instantiations.
+        lpData->mpSeasonDatii = rw::RwPtrAddBasePtr(lpData->mpSeasonDatii, lBaseResource.GetMemoryResource());
+        lpData->mpLocationDatii = rw::RwPtrAddBasePtr(lpData->mpLocationDatii, lBaseResource.GetMemoryResource());
     }
 
     // FixDown @ 0x8267E250. The inverse rebase: un-rebase the two pointers (+0x10 then
