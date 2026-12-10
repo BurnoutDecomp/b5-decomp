@@ -28,7 +28,10 @@
 #undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"  // CgsResource::ResourceHandle (used by value below)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                     // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include <string.h>                                                    // _stricmp
+
+#define CGS_ARTIST_WHEEL_LIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/DataLists/WheelList.cpp"
 
 namespace BrnResource
 {
@@ -72,22 +75,24 @@ void WheelList::Destruct()
 // the resource in the next list slot, register each of its wheels into the slot
 // table (entry index = wheel ordinal, list index = this list), and advance the
 // counts.
-void WheelList::AddListResource(CgsResource::ResourcePtr<WheelListResource>& lrResource)
+// ARTIST calls the mutable ResourcePtr::operator-> at 0x8267C060 and 0x8267C140.
+void WheelList::AddListResource(CgsResource::ResourcePtr<WheelListResource>& lResource)
 {
     // X360 @0x8267BFE0: if (miListCount >= 32) fire assert (line 63).
-    CGS_ASSERT(miListCount < KI_MAX_WHEEL_LISTS, "No space for more wheel lists\n");
+    CGS_ASSERT_STREAM_AT(miListCount < KI_MAX_WHEEL_LISTS, "No space for more wheel lists\n",
+                        CGS_ARTIST_WHEEL_LIST_FILE, 63);
 
     // X360 @0x8267C064: numWheels = *WheelListResource_(a2); if (numWheels + miCount > 256)
     // fire assert (line 64).
-    const u32 luNumWheels = lrResource->GetNumWheels();
-    CGS_ASSERT(static_cast<s32>(luNumWheels) + miCount <= KI_MAX_WHEELS,
-               "Not enough space for that many more wheels\n");
+    // ARTIST 0x8267C068-0x8267C074 compares the sum as signed.
+    CGS_ASSERT_STREAM_AT(static_cast<s32>(lResource->GetNumWheels()) + miCount <= KI_MAX_WHEELS,
+                        "Not enough space for that many more wheels\n", CGS_ARTIST_WHEEL_LIST_FILE, 64);
 
     // X360 @0x8267C0D4: CreateFromHandle(&maStaticDataLists[miListCount], a2 + 0x14) --
     // the inlined form of the public ResourcePtr assignment (a2+0x14 is the handle
     // inside the passed ResourcePtr). Restored as operator= (DWARF shows
     // ResourcePtr::operator=), the faithful source-level write.
-    maStaticDataLists[ miListCount ] = lrResource;
+    maStaticDataLists[ miListCount ] = lResource;
 
     // X360 @0x8267C0F8..0x8267C14C: register each wheel of the resource into the next
     // free slots. Per the asm offsets the WHEEL ORDINAL goes into miEntryIndex
@@ -95,9 +100,9 @@ void WheelList::AddListResource(CgsResource::ResourcePtr<WheelListResource>& lrR
     // 12*(miCount+86) = 0x400 + 12*miCount + 8) and the LIST INDEX goes into
     // miListIndex (*(12*miCount + a1 + 0x404) == &maSlots[miCount].miListIndex, since
     // 0x404 = 0x400 + 4). mbBought is left untouched here (only Construct zeroes it).
-    for ( u32 luWheel = 0; luWheel < luNumWheels; ++luWheel )
+    for ( u32 liIndex = 0; liIndex < lResource->GetNumWheels(); ++liIndex )
     {
-        maSlots[ miCount ].miEntryIndex = static_cast<s32>(luWheel);
+        maSlots[ miCount ].miEntryIndex = liIndex;
         maSlots[ miCount ].miListIndex  = miListCount;
         ++miCount;
     }
@@ -142,3 +147,5 @@ s32 WheelList::FindWheelIndexFromName(const char* lpcName) const
 }
 
 } // namespace BrnResource
+
+#undef CGS_ARTIST_WHEEL_LIST_FILE

@@ -18,13 +18,6 @@ namespace BrnParticle
     static u32 AddressFromPointer(const void* lpPointer) { return static_cast<u32>(reinterpret_cast<uintptr_t>(lpPointer)); }
     static uintptr_t Align16(uintptr_t luValue) { return (luValue + 15) & ~static_cast<uintptr_t>(15); }
 
-    // The serialised layout IS BrnParticle::TextureNameMap (corrected 2026-09-02): this TU
-    // had it right -- u32 entry-table slot at +0, u32 count at +4, Entry stride 8 -- while the
-    // header declared an x64 shape over the same bytes, so every CONSUMER read a plausible
-    // zero out of it. One struct now, in the header, and this name kept as an alias so the
-    // bodies below still read as the console's own serialisation code.
-    typedef TextureNameMap SerialisedTextureNameMap;
-
     static const uint32_t KU_TEXTURE_NAME_MAP_RESOURCE_TYPE_ID = 65547;
 
     uint32_t TextureNameMapResourceType::GetTypeID() const
@@ -59,26 +52,26 @@ namespace BrnParticle
         return lResourceDescriptor;
     }
 
-    void TextureNameMapResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    void TextureNameMapResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        const u32 luDelta = static_cast<u32>(reinterpret_cast<uintptr_t>(lrResource.m_baseResources[0]));
-        SerialisedTextureNameMap* lpMap = static_cast<SerialisedTextureNameMap*>(lpResource);
+        const u32 luBaseValue = AddressFromPointer(lBaseResource.GetMemoryResource());
+        TextureNameMap* lpTextureNameMap = static_cast<TextureNameMap*>(lpResource);
 
-        lpMap->mpEntries += luDelta;
-        SerialisedTextureNameMap::Entry* lpEntries = lpMap->GetEntries();
-        for (u32 luEntry = 0; luEntry < lpMap->muEntryCount; ++luEntry)
-            lpEntries[luEntry].mpGDBTextureName += luDelta;
+        lpTextureNameMap->mpEntries += luBaseValue;
+        // ARTIST 0x82678414 reloads the rebased table for each entry.
+        for (u32 luIndex = 0; luIndex < lpTextureNameMap->GetEntryCount(); ++luIndex)
+            lpTextureNameMap->GetEntries()[luIndex].mpGDBTextureName += luBaseValue;
     }
 
-    void TextureNameMapResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
+    void TextureNameMapResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        const u32 luDelta = static_cast<u32>(reinterpret_cast<uintptr_t>(lrResource.m_baseResources[0]));
-        SerialisedTextureNameMap* lpMap = static_cast<SerialisedTextureNameMap*>(lpResource);
+        const u32 luBaseValue = AddressFromPointer(lBaseResource.GetMemoryResource());
+        TextureNameMap* lpTextureNameMap = static_cast<TextureNameMap*>(lpResource);
 
-        SerialisedTextureNameMap::Entry* lpEntries = lpMap->GetEntries();
-        for (u32 luEntry = 0; luEntry < lpMap->muEntryCount; ++luEntry)
-            lpEntries[luEntry].mpGDBTextureName -= luDelta;
-        lpMap->mpEntries -= luDelta;
+        // ARTIST 0x82678458 reloads the table in the loop before rebasing each name.
+        for (u32 luIndex = 0; luIndex < lpTextureNameMap->GetEntryCount(); ++luIndex)
+            lpTextureNameMap->GetEntries()[luIndex].mpGDBTextureName -= luBaseValue;
+        lpTextureNameMap->mpEntries -= luBaseValue;
     }
 
     void* TextureNameMapResourceType::Serialise(const void* lpResource, const rw::Resource& lSerialisedResource) const
