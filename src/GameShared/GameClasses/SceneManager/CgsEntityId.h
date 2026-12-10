@@ -32,8 +32,7 @@ namespace CgsSceneManager
     // path into their asserts, inlines them into callers (SetOwner into
     // VolumeInstanceId::SetEntityIDOwner 0x822B0E00, SetEntityIndex into
     // PropEntityID::SetEntityIndex 0x822B79D0) and keeps out-of-line copies where a caller
-    // declined to inline (0x8229FEF0, 0x8229FF58). SetEntityIndex is still out of line here;
-    // see CgsEntityId.cpp.
+    // declined to inline (0x8229FEF0, 0x8229FF58).
     //
     // SetOwner's bound is `luOwner <= 12` on the console (cmplwi r31,0xC + ble at 0x8229FF0C);
     // the LegacySrc header still had `luOwner < 8`.
@@ -68,7 +67,7 @@ namespace CgsSceneManager
         inline void
         SetOwner( u8 luOwner );
 
-        void
+        inline void
         SetEntityIndex( u32 luEntityIndex );
 
         inline void
@@ -154,12 +153,15 @@ namespace CgsSceneManager
         mId = ( (u32)luOwner << KU_OWNER_BASE ) | ( mId & ~KU_OWNER_MASK );
     }
 
-    // EntityId::SetEntityIndex sat here in the original (assert h:160). It is defined out of line
-    // in CgsEntityId.cpp for now: the x360 tree's versions of the two callers that make ARTIST
-    // emit its copy 0x8229FF58 (VehicleManager::ProcessShowtimeShunts and
-    // ::HandleRaceCarTrafficCarPotentialContact) do not call it yet, so an inline definition here
-    // would leave no object with the verified copy. See CgsEntityId.cpp.
-    //
+    inline void
+    EntityId::SetEntityIndex( u32 luEntityIndex )
+    {
+        CGS_ASSERT_AT( luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM),
+            "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)",
+            CGS_ARTIST_CGSENTITYID_H_FILE, 160 ); // ARTIST 0x8229FF84 / 0x822B7A24
+
+        mId = ( mId & ~KU_ENTITY_INDEX_MASK ) | ( luEntityIndex << KU_ENTITY_INDEX_BASE );
+    }
 
     inline void
     EntityId::SetPartIndex( u32 luPartIndex )
