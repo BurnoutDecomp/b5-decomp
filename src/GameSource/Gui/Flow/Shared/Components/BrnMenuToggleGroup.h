@@ -78,7 +78,7 @@ namespace BrnGui
 
         // @ 0x8241DA08 (<3>) -- activate the first liItemCount rows and deactivate the
         // rest, set the wrap flag, mark dirty.
-        void SetupGroup(s32 liItemCount, u8 lbWrapped);
+        void SetupGroup(s32 liItemCount, bool lbWrapped);
 
         // @ 0x82428288 (<3>) / 0x824BD520 (<2>) -- (re)configure the toggle at liIndex:
         // enable/disable it and forward the option payload to MenuToggle::SetupMenuToggle.
@@ -216,9 +216,10 @@ namespace BrnGui
         const char* lpacName, CgsGui::StateInterface* lpStateInterface,
         s32 liItemCount, const char* lpacParentName, u64 luAptId)
     {
-        CGS_ASSERT_AT(lpStateInterface != 0, "Invalid stat interface passed", CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H, 197);
-        CGS_ASSERT_AT(lpacName != 0, "Invalid name passed in", CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H, 198);
-        CGS_ASSERT_AT(liItemCount <= TI_SIZE,
+        // Streamed asserts (ARTIST 0x8241D778 / 0x8241D7D8 / 0x8241D838: each message literal reaches operator<<).
+        CGS_ASSERT_STREAM_AT(lpStateInterface != 0, "Invalid stat interface passed", CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H, 197);
+        CGS_ASSERT_STREAM_AT(lpacName != 0, "Invalid name passed in", CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H, 198);
+        CGS_ASSERT_STREAM_AT(liItemCount <= TI_SIZE,
                    "Too many items in menu for current setting in SelectableGroup", CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H, 200);
 
         SelectableGroup::Construct(lpacName, lpStateInterface, lpacParentName, luAptId);
@@ -246,7 +247,7 @@ namespace BrnGui
         char lacName[0x80];
         for (s32 liIndex = 0; liIndex < miMaxItems; ++liIndex)
         {
-            CGS_ASSERT_AT(std::strlen(GetName()) + 3 < 0x80, "Name too long.", CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H, 219);
+            CGS_ASSERT_STREAM_AT(std::strlen(GetName()) + 3 < 0x80, "Name too long.", CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H, 219);
             CgsCore::SPrintf(lacName, 0x80, "%s_%d", lpacName, liIndex);
             maItems[liIndex].Construct(lacName, lpStateInterface, lpacParentName,
                                        static_cast<u64>(0xFFFFFFFFu));
@@ -299,26 +300,28 @@ namespace BrnGui
     // mark dirty. Group virtual +0x18 begins the setup; +0x1C is the per-activated-row callback;
     // +0x30 selects the first row when any were activated.
     template <s32 TI_SIZE>
-    void MenuToggleGroupVarSize<TI_SIZE>::SetupGroup(s32 liItemCount, u8 lbWrapped)
+    void MenuToggleGroupVarSize<TI_SIZE>::SetupGroup(s32 liItemCount, bool lbWrapped)
     {
-        CGS_ASSERT_AT(liItemCount >= 0 && liItemCount <= miMaxItems,
-                   "MenuToggleGroupVarSize::SetupGroup() item countspecified", CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H, 352);
+        // The assert is streamed (ARTIST 0x8241DA34: the message literal reaches operator<<(const char*) and
+        // the header path is the file); the source's adjacent literals run together as "item countspecified".
+        CGS_ASSERT_STREAM_AT(liItemCount >= 0 && liItemCount <= miMaxItems,
+                   "MenuToggleGroupVarSize::SetupGroup() item count" "specified", CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H, 352);
 
         Clear();
 
         for (s32 liIndex = 0; liIndex < miMaxItems; ++liIndex)
         {
             MenuToggle* lpItem = &maItems[liIndex];
-            if (liIndex >= liItemCount)
-            {
-                lpItem->SetActive(false);               // row slot 0
-            }
-            else
+            if (liIndex < liItemCount)
             {
                 lpItem->SetActive(true);                // row slot 0
                 lpItem->SetHighlightable(true);         // row slot 1 (+0x04)
                 lpItem->SetSelectable(true);            // row slot 2 (+0x08)
                 Add(lpItem);                            // group slot 7 (+0x1C)
+            }
+            else
+            {
+                lpItem->SetActive(false);               // row slot 0
             }
         }
 
@@ -327,9 +330,9 @@ namespace BrnGui
             HighlightIndex(0);                          // group slot 12 (+0x30)
         }
 
-        if ((lbWrapped != 0) != mbWrapped)
+        if (lbWrapped != mbWrapped)
         {
-            mbWrapped = (lbWrapped != 0);
+            mbWrapped = lbWrapped;
             SetDirty();
         }
         SetDirty();                        // always dirty

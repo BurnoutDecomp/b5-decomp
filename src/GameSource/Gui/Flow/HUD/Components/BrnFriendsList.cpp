@@ -210,13 +210,15 @@ void FriendsListComponent::TransitionCompleteCallback(void* lpUserData)
 void FriendsListComponent::RemoveUnneededFriends()
 {
     // 0xB78 + count*132 is record[count-1].mbIsFullBuddy, not a parallel array.
-    while (miTotalOptions > 0)
+    // DWARF lbIsUnneeded (cpp:3176): ARTIST evaluates it for the last record before the first count test
+    // (0x824146DC..0x82414708, even when the count is 0) and again at the end of every pass (0x82414750..0x82414780).
+    bool lbIsUnneeded = !(maFullBuddyList[miTotalOptions - 1].mbIsFullBuddy && maFullBuddyList[miTotalOptions - 1].mbIsOnline);
+    while (miTotalOptions > 0 && lbIsUnneeded == true)
     {
-        SFriendRecord& last = maFullBuddyList[miTotalOptions - 1];
-        if (last.mbIsFullBuddy && last.mbIsOnline) break;
         maeFullBuddyEntryState[miTotalOptions - 1] = FriendsListEntry::E_FRIENDLISTENTRYSTATE_INVISIBLE;
-        memset(&last, 0, sizeof(last));
+        memset(&maFullBuddyList[miTotalOptions - 1], 0, sizeof(SFriendRecord));
         --miTotalOptions;
+        lbIsUnneeded = !(maFullBuddyList[miTotalOptions - 1].mbIsFullBuddy && maFullBuddyList[miTotalOptions - 1].mbIsOnline);
     }
 }
 

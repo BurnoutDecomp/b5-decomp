@@ -53,7 +53,7 @@ namespace BrnGui
     template bool        MenuToggleGroupVarSize<N>::HighlightItem(s32, s32);                       \
     template bool        MenuToggleGroupVarSize<N>::HighlightNextItem();                           \
     template bool        MenuToggleGroupVarSize<N>::HighlightPreviousItem();                       \
-    template void        MenuToggleGroupVarSize<N>::SetupGroup(s32, u8);                           \
+    template void        MenuToggleGroupVarSize<N>::SetupGroup(s32, bool);                         \
     template void        MenuToggleGroupVarSize<N>::SetupToggle(s32, s32, bool, const char*,       \
                                                                const char**, u64*);                \
     template void        MenuToggleGroupVarSize<N>::Unloaded();

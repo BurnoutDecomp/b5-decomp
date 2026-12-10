@@ -51,10 +51,6 @@ namespace BrnGui
 
 namespace
 {
-    // ClearEventSpecificData's landmark sentinel. The X360 loads the 16-bit constant
-    // word_82F25440, which the image holds as 0xFFFF -- the invalid LandmarkIndex.
-    const s32 KI_INVALID_LANDMARK = -1;                              // word_82F25440 == 0xFFFF
-
     // ClearEventSpecificData seeds the medal target with 3 == BrnGameState::
     // E_CURRENT_MEDAL_TARGET_TIME_NONE (BrnScoringSystem.h:150). The enum is only
     // forward-declared (opaque, `: s32`) in this component's include set -- pulling
@@ -186,7 +182,7 @@ void EventInfoComponent::ClearEventSpecificData()
     mbTimeRemainingFlashing              = false;                             // stb 0,  0x3E4
     miCurrentPosition                    = 0;                                 // stw 0,  0x3E8
     miTotalRacers                        = 0;                                 // stw 0,  0x3EC
-    mCurrentLandmark = BrnGameState::LandmarkIndex(KI_INVALID_LANDMARK);      // sth     0x3F0
+    mCurrentLandmark = BrnGameState::K_INVALID_LANDMARK;                      // lhz 0x82F25440 / sth 0x3F0 (the unit's copy, BrnGameStateTypes.h:78)
     mfDistToCheckpoint                   = -1.0f;                             // stfs    0x3F4
     mbNearFinish                         = false;                             // stb 0,  0x3F8
     mfTimeLeft                           = -1.0f;                             // stfs    0x3FC
@@ -207,22 +203,23 @@ void EventInfoComponent::ClearEventSpecificData()
     miMultiplierInEvent                  = 1;                                 // stw 1,  0x43C
     miAddScoreDisplayed                  = -1;                                // stw -1, 0x440
     mbComboWarningActive                 = false;                             // stb 0,  0x444
-    maDisplayedStunt[0].meStuntType      = BrnGameState::E_STUNT_TYPE_INVALID; // stw -1, 0x448
+    mfTotupStartTime                     = 0.0f;                              // stfs    0x460
     mfTotupStartScore                    = 0.0f;                              // stfs    0x450
     mfTotupFinishScore                   = 0.0f;                              // stfs    0x454
     mfTotupStartMultiplier               = 0.0f;                              // stfs    0x458
     mfTotupFinishMultiplier              = 0.0f;                              // stfs    0x45C
-    mfTotupStartTime                     = 0.0f;                              // stfs    0x460
     mbTottingUp                          = false;                             // stb 0,  0x464
     miCurrentEventStateIndex             = 0;                                 // stw 0,  0x468
     miField_46C                          = 0;                                 // stw 0,  0x46C
-    mbFreeBurnBasicInfoShowing           = false;                             // stb 0,  0x470
     mbFreeBurnInfoShowing                = false;                             // stb 0,  0x471
+    mbFreeBurnBasicInfoShowing           = false;                             // stb 0,  0x470
     meNextGameMode = BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY; // stw 15, 0x474
     meSecurity                           = KI_BRN_GAME_SECURITY_INVALID;      // stw 3,  0x478
     miNumRounds                          = 0;                                 // stw 0,  0x47C
     mFreeburnChallengeID                 = 0;                                 // std r11(0), 0x480 (8 bytes)
     miFreeburnChallengeDataCount         = 0;                                 // stw 0,  0x490
+    // ARTIST 0x82412D80 stores the displayed-stunt type last (after 0x490).
+    maDisplayedStunt[0].meStuntType      = BrnGameState::E_STUNT_TYPE_INVALID; // stw -1, 0x448
 }
 
 // ---------------------------------------------------------------------------

@@ -337,8 +337,11 @@ void OnlineInviteMessageComponent::ShowMessage(s32 liCount,
         mfTimeToRemoveCurrentMessage = mpGuiCache->GetTime() + KF_MESSAGE_DURATION;
         if (meShowingType != E_ONLINENOTIFICATIONCHYRONTYPE_NUM_BUDDIES_ONLINE)
         {
-            mAptRef.GotoAndPlayLabel(KAE_TYPE_SIZE_CONVERSION[leType] == E_ONLINE_NOTIFICATION_CHYRON_SIZE_SMALL
-                ? "smallTransin" : "largeTransin");
+            // One call per arm, as ShowMessage(const char*) (ARTIST 0x82416030 forms &mAptRef before the table load).
+            if (KAE_TYPE_SIZE_CONVERSION[leType] == E_ONLINE_NOTIFICATION_CHYRON_SIZE_SMALL)
+                mAptRef.GotoAndPlayLabel("smallTransin");
+            else
+                mAptRef.GotoAndPlayLabel("largeTransin");
             maTextFields[0].SetLocalisedText(KAPC_TEXT_FIELDS_STINGS_0[leType], 9);
         }
         maTextFields[1].SetLocalisedText(KAPC_TEXT_FIELDS_STINGS_1[leType], 9, liCount, 11);

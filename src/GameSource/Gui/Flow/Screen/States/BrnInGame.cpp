@@ -364,18 +364,20 @@ namespace BrnGui
 
         const s32 liAction = *reinterpret_cast<const s32*>(
             reinterpret_cast<const u8*>(lpEvent) + 4);
+        // The case groups follow ARTIST's code order (jump table 0x824E04B0; arms 0x824E04E8 event details,
+        // 0x824E04EC left shoulder, 0x824E04FC back, 0x824E0508 right shoulder, 0x824E052C start).
         switch (liAction)
         {
-        case E_GAMEINPUTACTIONS_GUI_START:
-            PauseGame(true, true);
-            break;
-
-        case E_GAMEINPUTACTIONS_GUI_BACK:
-            PauseGame(true, false);
+        case E_GAMEINPUTACTIONS_GUI_EVENT_DETAILS:
+            OpenEventMap();
             break;
 
         case E_GAMEINPUTACTIONS_GUI_LSHOULDER:
             mfTimeToDisableNextEATrack = KF_EA_TRAX_DEBOUNCE;
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_BACK:
+            PauseGame(true, false);
             break;
 
         case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
@@ -383,8 +385,8 @@ namespace BrnGui
                 mfTimeUntilNextEATrack = KF_EA_TRAX_DEBOUNCE;
             break;
 
-        case E_GAMEINPUTACTIONS_GUI_EVENT_DETAILS:
-            OpenEventMap();
+        case E_GAMEINPUTACTIONS_GUI_START:
+            PauseGame(true, true);
             break;
 
         default:

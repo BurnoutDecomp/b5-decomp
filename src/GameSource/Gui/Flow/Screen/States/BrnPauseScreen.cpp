@@ -241,20 +241,23 @@ void PauseScreen::HandleControllerInput(const CgsModule::Event* lpEvent)
     const s32 liAction =
         *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(lpEvent) + 4);
 
+    // The case groups follow ARTIST's code order (jump table 0x824CFEBC: the activate arm at 0x824CFEF0,
+    // then TO_COLOUR at 0x824CFF94).
     switch (liAction)
     {
-    case E_GAMEINPUTACTIONS_GUI_DPAD_DOWN:
-        SendStateEvent("TO_COLOUR");
-        break;
-
     case E_GAMEINPUTACTIONS_GUI_START:
     case E_GAMEINPUTACTIONS_GUI_SELECT:
     case E_GAMEINPUTACTIONS_GUI_CANCEL:
     {
         // The pause menu carries exactly one option (KAPC_PAUSE_OPTION_STRING_IDS), so any
         // non-zero highlighted index is invalid (X360 cpp:277) -- fire the assert and do
-        // NOT run the resume path (the X360 returns straight out of the assert branch).
-        if (mPauseOptions.miHighlightedIndex == 0)
+        // NOT run the resume path. ARTIST tests the byte with the assert as the fall-through
+        // arm (0x824CFEF0 beq to the resume path at 0x824CFF24).
+        if (mPauseOptions.miHighlightedIndex != 0)
+        {
+            CGS_FAIL_AT("Invalid pause option selected", CGS_ARTIST_BRNPAUSESCREEN_FILE, 277);
+        }
+        else
         {
             // Wake the CrashNav (front-end map) flow, lift the network suspension, post
             // the pause-closed command record, and back out of this screen.
@@ -263,21 +266,21 @@ void PauseScreen::HandleControllerInput(const CgsModule::Event* lpEvent)
             lActivateCrashNav.muParam = 0;
             mpStateInterface->OutputGuiEvent(lActivateCrashNav);
 
-            CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
-            lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-            mpStateInterface->OutputGuiEvent(lNetworkSuspension);
+            CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+            lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+            mpStateInterface->OutputGuiEvent(lSuspensionEvent);
 
             GuiEventPauseScreenClosed lPauseClosed;
             mpStateInterface->OutputGuiEvent(lPauseClosed);
 
             SendStateEvent("GO_BACK");
         }
-        else
-        {
-            CGS_FAIL_AT("Invalid pause option selected", CGS_ARTIST_BRNPAUSESCREEN_FILE, 277);
-        }
         break;
     }
+
+    case E_GAMEINPUTACTIONS_GUI_DPAD_DOWN:
+        SendStateEvent("TO_COLOUR");
+        break;
 
     default:
         break;

@@ -202,6 +202,13 @@ namespace BrnGui
         (void)lpEv;
         switch (meState)
         {
+        // ARTIST's arms (jump table 0x824F17F8): 0x824F1830 sets the STOP state for ids 5..7 and FALLS INTO
+        // 0x824F1838, the Prepare arm shared with id 4 and ids 8..13; ids 14..17 set the straight-away flag.
+        case E_MOVIEMANAGERSTATE_REQUESTING_AUDIO:
+        case E_MOVIEMANAGERSTATE_WAITING_FOR_AUDIO:
+        case E_MOVIEMANAGERSTATE_PLAYING_MOVIE:
+            meState = E_MOVIEMANAGERSTATE_STOP_MOVIE;
+            // fall through
         case E_MOVIEMANAGERSTATE_STOP_MOVIE:
         case E_MOVIEMANAGERSTATE_RELEASING_MOVIE_PLAYER:
         case E_MOVIEMANAGERSTATE_DELAYING_RETURN_OF_MEMORY:
@@ -209,12 +216,6 @@ namespace BrnGui
         case E_MOVIEMANAGERSTATE_RETURNING_MEMORY:
         case E_MOVIEMANAGERSTATE_REPORTING_FINISHED:
         case E_MOVIEMANAGERSTATE_IDLE:
-            mQueuedMovie.Prepare();
-            break;
-        case E_MOVIEMANAGERSTATE_REQUESTING_AUDIO:
-        case E_MOVIEMANAGERSTATE_WAITING_FOR_AUDIO:
-        case E_MOVIEMANAGERSTATE_PLAYING_MOVIE:
-            meState = E_MOVIEMANAGERSTATE_STOP_MOVIE;
             mQueuedMovie.Prepare();
             break;
         case E_MOVIEMANAGERSTATE_REQUESTING_MOVIEDATARESOURCE:
