@@ -132,6 +132,17 @@ namespace BrnGui
                               f32 lfValue,
                               CgsLanguage::LanguageManager::ParameterFormatType leValueFormat);
 
+        // @0x824E7F78 (BrnTextField.cpp:416, asserts :418/:419; ledger-unnamed sub_824E7F78) -- the TWO-INTEGER-PARAMETER
+        // variant: both values go through LanguageManager::FormatTextFromInt's two-value overload (0x828659E8).
+        // Same arguments in registers as the one-integer form plus (value2, format2): r3 this, r4 text, r5 format,
+        // r6 value1, r7 format1, r8 value2, r9 format2. Always reports success (the X360 returns 1).
+        bool SetLocalisedText(const char* lpacText,
+                              CgsLanguage::LanguageManager::ParameterFormatType leFormat,
+                              s32 liValue1,
+                              CgsLanguage::LanguageManager::ParameterFormatType leValueFormat1,
+                              s32 liValue2,
+                              CgsLanguage::LanguageManager::ParameterFormatType leValueFormat2);
+
         // @0x824E7800 (BrnTextField.cpp:264/:265/:266) -- the POSITIONAL-PARAMETER variant
         // (ledger-unnamed sub_824E7800). liNumParams (1..3) `(const char* text, u32 format)`
         // pairs follow in the varargs; the source id and every parameter are resolved through

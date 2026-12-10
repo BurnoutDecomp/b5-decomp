@@ -197,6 +197,14 @@ namespace CgsLanguage
                                ParameterFormatType leType, s32 liValue,
                                ParameterFormatType leValueType);
 
+        // DWARF CgsLanguageManager.h:285 -- the two-value overload (X360 0x828659E8, unnamed in the export):
+        // each integer is rendered under its own format into a 64-byte slot and both are printed into the
+        // resolved source text (%1 / %2). Caller: TextField::SetLocalisedText (two integers) @0x824E7F78.
+        bool FormatTextFromInt(char* lpacBuffer, u32 luBufferSize, const char* lpcSourceText,
+                               ParameterFormatType leType, s32 liValue1,
+                               ParameterFormatType leValueType1, s32 liValue2,
+                               ParameterFormatType leValueType2);
+
         // X360 0x82865878 (HUD H1 wave, 2026-08-25) -- FormatTextFromInt's float sibling:
         // resolve lpcSourceText through leType, render lfValue through the FLOAT dispatcher
         // (a 64-byte value slot), print into %1. Caller: TextFieldRef::SetLocalisedText

@@ -4,6 +4,13 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                         // Vector2 (GetPos)
 #include "SDKs/EATech/include/Apt/AptExtObject.h"   // AptExtObject base (and AptValue)
+#include "GameShared/GameClasses/Core/CgsAssert.h"  // CGS_ASSERT_STREAM_AT (SetControlledObject inline)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream (the streamed assert message)
+
+// The header's own assert path, as ARTIST spells it at 0x8206BC78 (0x824ED640 / 0x824ED6A4).
+#ifndef CGS_ARTIST_CGSAPTOBJECTCONTROLLER_H_FILE
+#define CGS_ARTIST_CGSAPTOBJECTCONTROLLER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptObjectController.h"
+#endif
 
 // Pointer-only collaborator (only a pointer is stored / passed through; including the
 // full GuiComponent header is not required to compile this surface, and forward-
@@ -94,13 +101,11 @@ namespace CgsGui
         // on-stage display-object reference.
         void AttachController(AptValue* lpComponentReference);
 
-        // CgsAptObjectController.h:233 (DWARF) - set the controlled GuiComponent. The
-        // X360 declares it header-inline; it is the trivial store the apt control bridge
-        // uses when the controlled component is bound at Construct time.
-        void SetControlledObject(GuiComponent* lpControlledObject)
-        {
-            mpControlledObject = lpControlledObject;
-        }
+        // CgsAptObjectController.h:233 (DWARF; defined below the class, h:233..238) - set the
+        // controlled GuiComponent. Header-inline: ARTIST holds a standalone copy at 0x824ED5B8
+        // (264 B) that RoadSignIconManager::Prepare (0x824F5680) and the other callers call, and its
+        // two streamed asserts name this header at lines 235 and 236 (0x824ED648 / 0x824ED6AC).
+        void SetControlledObject(GuiComponent* lpControlledObject);
 
         // CgsAptObjectController.h:269 (DWARF) - read the named ActionScript float
         // variable from the bound reference. Bodied by its own ledger TU; declared here
@@ -135,6 +140,17 @@ namespace CgsGui
         GuiComponent* mpControlledObject;    // [+0x14] CgsAptObjectController.h:202
         AptValue*     mpComponentReference;  // [+0x18] CgsAptObjectController.h:203
     };
+
+    // CgsAptObjectController.h:233 (DWARF). The streamed asserts' file string is this header's relative
+    // spelling (ARTIST 0x8206BC78, loaded at 0x824ED640 / 0x824ED6A4); their lines are 235 / 236.
+    inline void ObjectController::SetControlledObject(GuiComponent* lpControlledObject)
+    {
+        CGS_ASSERT_STREAM_AT(lpControlledObject != 0, "Invalid GuiComponent",
+            CGS_ARTIST_CGSAPTOBJECTCONTROLLER_H_FILE, 235);
+        CGS_ASSERT_STREAM_AT(mpControlledObject == 0, "Controlled object already present. Call UnRegister first!",
+            CGS_ARTIST_CGSAPTOBJECTCONTROLLER_H_FILE, 236);
+        mpControlledObject = lpControlledObject;
+    }
 }
 
 #endif // CGS_APT_OBJECT_CONTROLLER_H

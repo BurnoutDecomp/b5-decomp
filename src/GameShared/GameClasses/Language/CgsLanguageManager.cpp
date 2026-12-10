@@ -841,6 +841,39 @@ namespace CgsLanguage
         return true;
     }
 
+    // DWARF h:285, ARTIST 0x828659E8 (streamed asserts at cpp:1259 / 1260 -- 0x82865A8C / 0x82865AEC): the two-value
+    // sibling of the overload above. The source text is resolved into a 1024-byte slot (0x82865B18), each value into
+    // its own 64-byte slot (0x82865B30 / 0x82865B48), and `_Print` receives the two slot addresses (0x82865B60).
+    bool LanguageManager::FormatTextFromInt(char* lpcTarget, u32 liTargetLength,
+                                            const char* lpcText, ParameterFormatType leFormat,
+                                            s32 liValue1, ParameterFormatType leValueFormat1,
+                                            s32 liValue2, ParameterFormatType leValueFormat2)
+    {
+        CGS_ASSERT_STREAM_AT(lpcTarget != 0, "Target field is invalid in LanguageManager::FormatText",
+            CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1259);
+        CGS_ASSERT_STREAM_AT(lpcText != 0, "Text field is invalid in TextField::SetLocalisedText",
+            CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1260);
+        (void)liTargetLength;
+
+        // DWARF cpp:1253 / :1254: the source slot and the two value slots (one [2][64] array).
+        char lacMainBuffer[1024];
+        char lacParamBuffers[2][64];
+        // DWARF cpp:1256 / :1257 / :1258: _Print takes UTF-8 views (lpcUTFTarget, lpcUTFMainBuffer, lParams[4]) of the
+        // char buffers; CgsUtf8 is the unsigned byte type of the unicode layer, hence the pointer casts.
+        CgsUnicode::CgsUtf8* lpcUTFTarget = reinterpret_cast<CgsUnicode::CgsUtf8*>(lpcTarget);
+        // DWARF cpp:1257, same view of lacMainBuffer (ARTIST passes its address at 0x82865B54).
+        const CgsUnicode::CgsUtf8* lpcUTFMainBuffer = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacMainBuffer);
+        const CgsUnicode::CgsUtf8* lParams[4];
+        // DWARF cpp:1258: lParams[0] / [1] are the two value slots (ARTIST stores 0x80 / 0xC0 into 0x70 / 0x74(r1)).
+        lParams[0] = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacParamBuffers[0]);
+        lParams[1] = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacParamBuffers[1]);
+        FormatText(lacMainBuffer, sizeof(lacMainBuffer), lpcText, leFormat);
+        FormatText(lacParamBuffers[0], sizeof(lacParamBuffers[0]), liValue1, leValueFormat1);
+        FormatText(lacParamBuffers[1], sizeof(lacParamBuffers[1]), liValue2, leValueFormat2);
+        CgsUnicode::_Print(lpcUTFTarget, lpcUTFMainBuffer, sizeof(lacMainBuffer), lParams, 2);
+        return true;
+    }
+
     bool LanguageManager::FormatTextFromFloat(char* lpacBuffer, u32 luBufferSize,
                                               const char* lpcSourceText, ParameterFormatType leType,
                                               f32 lfValue, ParameterFormatType leValueType)

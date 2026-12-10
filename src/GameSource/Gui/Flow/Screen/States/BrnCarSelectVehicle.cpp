@@ -554,7 +554,10 @@ namespace BrnGui
     // ---- SetupComponents @ 0x824C9978 ----------------------------------------------
     void CarSelectVehicle::SetupComponents()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 371);   // cpp:371
+        // DWARF cpp:357 local lpGuiCache = GetGuiCache(): ARTIST keeps it in r27 (0x824C9988); the transition-flag
+        // byte test at the end of the function reads through it (0x824C9B48).
+        GuiCache* lpGuiCache = GetGuiCache();
+        CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 371);   // cpp:371
 
         // Blank both help prompts (invisible glyphs) until UpdateComponents decides what
         // the continue prompt should say. Back first, exactly as the console does.
@@ -571,7 +574,7 @@ namespace BrnGui
         // mpGuiCache->GetWorldDataController()->GetVehicleList() (its inlined
         // mpWorldDataController assert is BrnGuiCache.h:2324), which is the same pointer
         // CarSelectMain::UpdateGuiCache latches into mpVehicleList.
-        mManufacturerLogo.Set(mpGuiCache->GetWorldDataController()->GetVehicleList(),
+        mManufacturerLogo.Set(GetGuiCache()->GetWorldDataController()->GetVehicleList(),
                               mCurrentSetupInfo.mCarId);
 
         SetupCarsUnlockedTextComponent();
@@ -581,58 +584,35 @@ namespace BrnGui
         // The stats gauges follow the HIGHLIGHTED car, not the committed one: the X360
         // copies mCurrentSetupInfo (both qwords) into a stack CarSetupInfo and then
         // overwrites only its car id with the highlighted row's.
-        CarSetupInfo lHighlightedSetupInfo = mCurrentSetupInfo;
+        CarSetupInfo lCarSetupInfo = mCurrentSetupInfo;
 
-        // ⚠️ PC-BUILD GUARD -- see "PC-BUILD GUARDS" in BrnCarSelectVehicle.h.
-        // ROOT-CAUSED 2026-08-02 from the WER fault offset (0xFAE23 == SetupComponents+0x1A3,
-        // `mov r15, qword ptr [rax+0x18]`), the same offset in two independent crashes:
-        //
-        //   SetCarSelectorComponent (called five lines up) bails on the absent VehicleList, so
-        //   mCarSelector is EMPTY and miHighlightedIndex is still Construct's -1.
-        //   SelectableGroup::GetHighlighted (@0x8240FD60) has NO LOWER BOUND: the X360 asm's
-        //   `lbz r11,0xA5(r28) / extsb / cmpwi r11,0 / blt` only SKIPS the ">= 100" assert when
-        //   the index is negative -- it still performs `*(4 * (index + 42) + a1)`. So an empty
-        //   group returns the bytes that PRECEDE the array, i.e.
-        //   {miSelectableCount, miHighlightedIndex, mbWrapped, pad} == 0x0000FF00 in this state.
-        //   That value is NON-NULL, so the console's own `!= 0` assert on the next line passes
-        //   (which is exactly why no [ASSERT] line ever appeared before the crash) and the
-        //   ->GetId() load at +0x18 access-violates on 0xFF18.
-        //
-        // The console never reaches that state because event 412 always fills the selector
-        // first. Guard with the console's OWN "nothing is highlighted" idiom -- the signed
-        // `miHighlightedIndex > -1` test that TextSelection::Update @0x824E83A0 uses (X360
-        // `extsb / cmpwi -1`) -- and keep the committed car as the highlighted one. Delete the
-        // guard and restore the bare assert + deref once the event-412 producer lands.
-        CgsID lHighlightedId = mCurrentSetupInfo.mCarId;
-        if (mCarSelector.miHighlightedIndex > -1)
-        {
-            lHighlightedId = mCarSelector.GetHighlightedId();
-        }
-        lHighlightedSetupInfo.mCarId = lHighlightedId;
+        // The highlighted row's id goes in through the header-inline GetHighlightedId (its GetHighlighted() assert is
+        // BrnSelectableGroup.h:218, ARTIST 0x824C9AB0); the PC-build guard that stood here has no counterpart in ARTIST.
+        lCarSetupInfo.mCarId = mCarSelector.GetHighlightedId();
 
-        SetupStatsComponent(&lHighlightedSetupInfo);
+        SetupStatsComponent(&lCarSetupInfo);
 
-        for (s32 liIcon = 0; liIcon < KI_NUMBER_VISIBLE_VEHICLE_ICONS; ++liIcon)
-            mCarouselOverviewSelectableGroup.Enable(liIcon);        // group slot 8
+        for (s32 liIndex = 0; liIndex < KI_NUMBER_VISIBLE_VEHICLE_ICONS; ++liIndex)
+            mCarouselOverviewSelectableGroup.Enable(liIndex);        // group slot 8
 
         mCarouselOverviewSelectableGroup.HighlightIndex(2);         // group slot 12 (centre icon)
 
-        SetCarouselComponent(lHighlightedId);
+        SetCarouselComponent(lCarSetupInfo.mCarId);
 
         // X360: `lis r11,1 / ori r11,r11,0x3B5E / lbzx r11, r27, r11` -- a byte in the
         // GuiCache at +0x13B5E (r27 is mpGuiCache, latched at the top of the function).
         // ⚠️ Hex-Rays renders that indexed load as `*(HIDWORD(v6) + 80734)`, a 64-bit-pair
         // artefact; the base is the cache.
-        if (mpGuiCache->GetCarSelectTransitionAlreadyShown())
+        if (!lpGuiCache->GetCarSelectTransitionAlreadyShown())
         {
-            GuiEventTickerClearMessages lTickerFlags;
-            lTickerFlags.mbForceFadeOut = true;
-            lTickerFlags.mbDeleteChallengeMessages = false;
-            mpStateInterface->OutputGuiEvent(lTickerFlags);
+            mMainAnimComponent.AddOutputAptViewState("apt_Transition", "transin", false);
         }
         else
         {
-            mMainAnimComponent.AddOutputAptViewState("apt_Transition", "transin", false);
+            GuiEventTickerClearMessages lClearMessage;
+            lClearMessage.mbForceFadeOut = true;
+            lClearMessage.mbDeleteChallengeMessages = false;
+            mpStateInterface->OutputGuiEvent(lClearMessage);
         }
     }
 
@@ -776,33 +756,15 @@ namespace BrnGui
     }
 
     // ---- SetupCarsUnlockedTextComponent (DWARF cpp:1155) ---------------------------
-    // ⛔ NOT WIRED UP THIS WAVE, and deliberately NOT a silent {}. The X360 body is one
-    // call, inlined at both of its sites (SetupComponents @0x824C9A74 and SetupCar
-    // @0x824D81EC):
-    //
-    //     mCarsUnlocked.SetLocalisedText(KAC_CARS_AVAILABLE_STRINGID,
-    //                                    LanguageManager::E_FORMAT_ID_LOOKUP,          // 9
-    //                                    gsiNumCarouselCars,      E_FORMAT_INTEGER,    // 11
-    //                                    gsiNumCarsUnlockedTotal, E_FORMAT_INTEGER);   // 11
-    //
-    // -- the two-integer-parameter TextField::SetLocalisedText overload (sub_824E7F78,
-    // BrnTextField.cpp:418), which resolves through LanguageManager's two-value
-    // FormatTextFromInt (sub_828659E8, CgsLanguageManager.cpp:1259) and thence through
-    // LanguageManager::FormatText(char*, u32, s32, ParameterFormatType) for each
-    // E_FORMAT_INTEGER parameter.
-    //
-    // That last leaf is `LanguageManager::FormatIntegerString`, and on this build it is an
-    // ARMED __debugbreak() trap-stub (CgsLanguageManager.cpp:686, one of the FLAG trap-stub
-    // block). Making the call would break into the debugger on the very screen this wave is
-    // bringing up, every time a car is highlighted. Neither the TextField overload nor the
-    // LanguageManager overload has a reconstructed body, so wiring it now would ALSO mean
-    // inventing two formatters.
-    //
-    // The only visible consequence is that the "<n> of <m> cars available" caption stays
-    // blank; nothing else on the screen reads mCarsUnlocked. Restore the call above verbatim
-    // when FormatIntegerString lands.
+    // The "<n> of <m> cars available" caption: one call to the two-integer SetLocalisedText (ARTIST 0x824E7F78), inlined at
+    // both of its callers (SetupComponents 0x824C9A74 and SetupCar 0x824D81EC) with the carousel count and the unlocked total
+    // read from the two statics (0x82FB4958 / 0x82FB495C), both under E_FORMAT_INTEGER (11).
     void CarSelectVehicle::SetupCarsUnlockedTextComponent()
     {
+        typedef CgsLanguage::LanguageManager LM;
+        mCarsUnlocked.SetLocalisedText(KAC_CARS_AVAILABLE_STRINGID, LM::E_FORMAT_ID_LOOKUP,
+                                       gsiNumCarouselCars, LM::E_FORMAT_INTEGER,
+                                       gsiNumCarsUnlockedTotal, LM::E_FORMAT_INTEGER);
     }
 
     // ---- SetCarouselComponent @ 0x824BBE90 -----------------------------------------

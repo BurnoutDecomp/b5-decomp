@@ -233,15 +233,18 @@ namespace
         CGS_ASSERT_AT(lpStateInterface != 0, "lpStateInterface", CGS_ARTIST_FILE, 382);   // assert line 382
         CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 383);               // assert line 383
 
-        for (u32 luIcon = 0; luIcon < KU_NUM_SIGN_ICONS; ++luIcon)
+        // The index is a signed int bounded by the ERoadIcon count: ARTIST walks the name table by pointer and ends
+        // on a signed `cmpw` against names + 0x100 (0x824F569C), where a u32 index and bound count down with `cmplwi`.
+        // SetControlledObject is the header-inline member whose out-of-line copy ARTIST calls at 0x824F5680.
+        for (s32 liIcon = 0; liIcon < E_ROADICON_COUNT; ++liIcon)
         {
-            mIcons[luIcon].Construct(KAPC_ROADICON_FRAME_NAMES[luIcon], lpStateInterface, 0, false);
+            mIcons[liIcon].Construct(KAPC_ROADICON_FRAME_NAMES[liIcon], lpStateInterface, 0, false);
 
             CgsGui::ObjectController* lpController = new CgsGui::ObjectController();
             CGS_ASSERT_STREAM_AT(lpController != 0,
     "Unable to allocate space for the ObjectController in the Apt cache", CGS_ARTIST_FILE, 391);   // assert line 391
-            mapObjectController[luIcon] = lpController;
-            lpController->SetControlledObject(&mIcons[luIcon]);
+            mapObjectController[liIcon] = lpController;
+            lpController->SetControlledObject(&mIcons[liIcon]);
             lpController->Register();
         }
 
@@ -428,10 +431,10 @@ namespace
     // artwork with the post shown, and is made visible.
     void RoadSignIconManager::SetupComponent()
     {
-        Vector4 lv4StageRect;
-        lv4StageRect.mV.y = -141.8f;
-        lv4StageRect.mV.z = 2425.3f;
-        lv4StageRect.mV.w = 2115.5f;
+        // The stage rect the apt positions are authored in: ARTIST stores 0.0f (0x82001CC0) into the first two
+        // lanes and 2048.0f (0x8207583C) into the last two (0x8250AEC0..0x8250AEE4), then loads the four as a
+        // vector (0x8250AF04). The tree held other values here and left the first lane unwritten.
+        Vector4 lv4StageRect(0.0f, 0.0f, 2048.0f, 2048.0f);
 
         for (s32 liIndex = 0; liIndex < GetNumIcons(); ++liIndex)
         {

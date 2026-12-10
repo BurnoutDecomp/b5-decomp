@@ -246,6 +246,31 @@ bool TextField::SetLocalisedText(const char* lpacText,
     return true;
 }
 
+// @ 0x824E7F78 -- cpp:418/:419. The TWO-INTEGER-PARAMETER variant (ledger-unnamed sub_824E7F78): the one-integer
+// form with LanguageManager::FormatTextFromInt's two-value overload (0x828659E8, called at 0x824E8100) and the
+// same 1024-capped scratch, SetDatabaseText + OutputAptData tail and constant 1 return.
+bool TextField::SetLocalisedText(const char* lpcText,
+                                 CgsLanguage::LanguageManager::ParameterFormatType leFormat,
+                                 s32 liValue1,
+                                 CgsLanguage::LanguageManager::ParameterFormatType leValueFormat1,
+                                 s32 liValue2,
+                                 CgsLanguage::LanguageManager::ParameterFormatType leValueFormat2)
+{
+    CGS_ASSERT_STREAM_AT(lpcText != 0,
+                         "Text field is invalid in TextField::SetLocalisedText", CGS_ARTIST_FILE, 418);
+    CGS_ASSERT_STREAM_AT(std::strlen(lpcText) < KU_MAX_TEXTFIELD_LEN - 1,
+                         "Text string too long in TextField::SetLocalisedText", CGS_ARTIST_FILE, 419);
+
+    char lacBuffer[KI_MAX_STRING_LENGTH];
+
+    GetLanguageManager()->FormatTextFromInt(lacBuffer, KI_MAX_STRING_LENGTH, lpcText, leFormat,
+                                            liValue1, leValueFormat1, liValue2, leValueFormat2);
+
+    SetDatabaseText(lacBuffer);
+    OutputAptData();
+    return true;
+}
+
 // @ 0x824E7800 -- cpp:264/:265/:266. The POSITIONAL-PARAMETER variant (ledger-unnamed
 // sub_824E7800). The X360 spills its variadic register block and hands the cursor straight
 // to LanguageManager::FormatTextV, which walks liNumParams (const char*, format) pairs;
