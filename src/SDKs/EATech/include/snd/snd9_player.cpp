@@ -1200,4 +1200,65 @@ Result waveSetHighPass(PlayerState* apPlayer, void* apState)
     return RESULT_OK;
 }
 
+// ARTIST 0x82B83D50 (the X360 audio PDB's parameters pChunk, pMp3State and the local `sp`). Submit one chunk of the file
+// to the packet player as a packet of numframes frames (a continuation of the stream); the first chunk starts the
+// packet stream (SNDPKTPLAY_start) with each leg's default azimuth (gAzimuthSpacingsLut, 0x8214B360, shifted into the
+// 16-bit azimuth) and is no continuation. No debug information covers the library.
+void mp3FileSubmitChunk(ChunkInfo* apChunk, MP3STATE* apState)
+{
+    const unsigned int luChunkSize = apChunk->muSize;
+    SNDPACKET lPacket = {};
+    lPacket.continuation = 1;
+    lPacket.numframes = apState->numframes;
+    lPacket.psamples[0] = apChunk->mpData;
+    if (apState->sHandle == -1)
+    {
+        const u8* lpRow = gAzimuthSpacingsLut[apState->ssf.channels - 1];
+        for (s32 i = 0; i < apState->ssf.channels; ++i)
+            apState->ssa.azimuth[i] = lpRow[i] << 8;
+        apState->sHandle = SNDPKTPLAY_start(apState->packetHandle, &apState->ssf, &apState->ssa, &apState->spo);
+        lPacket.continuation = 0;
+    }
+    SNDPKTPLAY_submit(apState->packetHandle, &lPacket);
+    apState->submittedPackets += 1;
+    apState->playSamples += lPacket.numframes;
+    apState->submitPosition += luChunkSize;
+}
+
+// ARTIST 0x82B83E50 (the X360 audio PDB's parameter pMp3State). Keep up to ten chunks in flight: for each free slot take
+// the next chunk from the stream, drop it when its header is one of the error codes ValidateChunkHeader returns
+// (-3 .. 0), otherwise parse the frame header into the state (asking the stream whether it is at its end when the frame
+// does not cover the chunk) and submit it under the system lock. Stops when the stream has nothing more to give or ten
+// packets are submitted.
+void SubmitAllPendingChunks(MP3STATE* apState)
+{
+    for (s32 i = 0; i < 10; ++i)
+    {
+        if (!apState->pStream->Gettable())
+            return;
+        if (apState->submittedPackets >= 10)
+            return;
+        if (apState->chunksBeingProcessed[i] == 0)
+        {
+            ChunkInfo* lpChunk = apState->pStream->GetChunk();
+            const unsigned char* lpData = static_cast<const unsigned char*>(lpChunk->mpData);
+            const int liResult = ValidateChunkHeader((((((lpData[0] << 8) + lpData[1]) << 8) + lpData[2]) << 8) + lpData[3]);
+            if (liResult >= -3 && liResult <= 0)
+            {
+                apState->pStream->ReleaseChunk(lpChunk);
+                lpChunk = 0;
+            }
+            if (lpChunk)
+            {
+                if (parseLayer3(static_cast<const unsigned char*>(lpChunk->mpData), apState) != static_cast<int>(lpChunk->muSize))
+                    apState->pStream->IsEndOfStream();
+                apState->chunksBeingProcessed[i] = lpChunk;
+                rw::audio::core::System::GetInstance()->Lock();
+                mp3FileSubmitChunk(apState->chunksBeingProcessed[i], apState);
+                rw::audio::core::System::GetInstance()->Unlock();
+            }
+        }
+    }
+}
+
 } // namespace Snd9

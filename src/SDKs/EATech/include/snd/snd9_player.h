@@ -240,6 +240,8 @@ void mp3FilePacketRelease(void* apBuffer, void* apState);
 rw::core::filesys::Stream::ParseReturnValue mp3ParseStreamerChunk(void* apBuffer, unsigned int auSize, int aiRequestId,
                                                                   void* apState, unsigned int* apuConsumed);
 void mp3MemPacketRelease(void* apBuffer, void* apState);
+void mp3FileSubmitChunk(ChunkInfo* apChunk, MP3STATE* apState);
+void SubmitAllPendingChunks(MP3STATE* apState);
 Result mp3GetCurPosInTime(void* apState, float* apfPosition);
 Result mp3GetLengthInTime(void* apState, float* apfLength);
 Result mp3Stop(void* apState);
