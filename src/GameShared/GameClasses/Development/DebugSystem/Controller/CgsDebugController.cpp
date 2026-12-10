@@ -209,11 +209,11 @@ namespace CgsDev
 
     DebugUI::InputEvent DebugController::TranslateControllerInputEvent() const
     {
-        const DebugUI::InputEvent leAxisEvent = GetAxisEvent();
+        DebugUI::InputEvent leInputEvent = GetAxisEvent();
         for (s32 liIndex = 0; liIndex < KI_MAX_BUTTONS; ++liIndex)
-            if (mabButtons[liIndex])
+            if (IsButtonPressed(liIndex))
                 return KAE_BUTTON_MAP_TABLE[liIndex];
-        return leAxisEvent;
+        return leInputEvent;
     }
 
     DebugUI::InputEvent DebugController::GetInputEvent(f32 lfTimeStep)
@@ -229,15 +229,15 @@ namespace CgsDev
         {
             // ARTIST 0x8282A468 tests the decremented delay against zero.
             mfEventRepeatDelay -= lfTimeStep;
-            if (mfEventRepeatDelay <= 0.0f)
+            if (mfEventRepeatDelay > 0.0f)
+                leInputEvent = DebugUI::E_INPUTEVENT_NONE;
+            else
             {
                 mfEventRepeatDelay = mfEventRepeatDelayMax;
                 mfEventRepeatDelayMax -= mpMetrics->mfAutoRepeatAcceleration * lfTimeStep;
                 if (mfEventRepeatDelayMax < 0.0f)
                     mfEventRepeatDelayMax = 0.0f;
             }
-            else
-                return DebugUI::E_INPUTEVENT_NONE;
         }
         return leInputEvent;
     }

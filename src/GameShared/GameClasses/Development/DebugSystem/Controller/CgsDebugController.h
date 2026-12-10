@@ -1,8 +1,14 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsTypes.h"  // DebugUI::Metrics / InputEvent
 #include "GameShared/GameClasses/System/Input/Devices/X360/CgsInputDeviceX360Pad.h"
+
+// ARTIST 0x82823D54 loads this header spelling for the inlined IsButtonPressed.
+#ifndef CGS_ARTIST_CGSDEBUGCONTROLLER_H_FILE
+#define CGS_ARTIST_CGSDEBUGCONTROLLER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Controller/CgsDebugController.h"
+#endif
 
 // CgsDev::DebugController - the debug-UI input layer. It reads the host pad + keyboard each frame and
 // translates raw input into the DebugUI::InputEvent the menu/console consume (cursor moves, select,
@@ -58,7 +64,12 @@ namespace CgsDev
         f32  GetY() const  { return mfY; }
         f32  GetX2() const { return mfX2; }
         f32  GetY2() const { return mfY2; }
-        bool IsButtonPressed(s32 liButton) const { return mabButtons[liButton]; }
+        bool IsButtonPressed(s32 liButton) const
+        {
+            CGS_ASSERT_AT(liButton >= 0 && liButton < KI_MAX_BUTTONS, "liButton >= 0 && liButton < KI_MAX_BUTTONS",
+                CGS_ARTIST_CGSDEBUGCONTROLLER_H_FILE, 248);
+            return mabButtons[liButton];
+        }
 
         char       GetKeyPress() const        { return mcKeyPress; }
         SpecialKey GetSpecialKeyPress() const { return meSpecialKeyPress; }
