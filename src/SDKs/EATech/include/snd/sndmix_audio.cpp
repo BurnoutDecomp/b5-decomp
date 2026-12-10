@@ -131,12 +131,7 @@ void MIX_setlowpass(s32 aiVoice, f32 afFrequency)
         // 0x820AA808: 48000.0f; the rounding is the library's `x < 0 ? x - 0.5 : x + 0.5` (0x82001DA0 = 0.5).
         s32 laiParams[3];
         laiParams[1] = 0xBB8000;
-        f32 lfCutoff = afFrequency * 48000.0f;
-        if (lfCutoff >= 0.0f)
-            lfCutoff += 0.5f;
-        else
-            lfCutoff -= 0.5f;
-        laiParams[0] = static_cast<s32>(lfCutoff) << 7;
+        laiParams[0] = SNDI_ftoiround(afFrequency * 48000.0f) << 7;
         laiParams[2] = 0x100;
         SFILTER_modifyLPFRC(lrVoice.plps, laiParams);
     }

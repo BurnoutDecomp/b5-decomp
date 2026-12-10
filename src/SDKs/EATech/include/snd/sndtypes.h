@@ -192,6 +192,8 @@ CGS_STATIC_ASSERT((offsetof(SNDSAMPLEATTR, ptsdata) == 0x14), "PDB SNDSAMPLEATTR
 CGS_STATIC_ASSERT((offsetof(SNDSAMPLEATTR, puserdata) == 0x44), "PDB SNDSAMPLEATTR::puserdata");
 CGS_STATIC_ASSERT((offsetof(SNDSAMPLEATTR, userdatasize) == 0x54), "PDB SNDSAMPLEATTR::userdatasize");
 
+extern "C" s32 SND_attrsetdef(SNDSAMPLEATTR* apAttr); // ARTIST 0x82B73130 (sndsys.cpp)
+
 // ---- the packet player's structures (the audio MAP's public `sndpps`, SNDPACKETSTATE) ----------------------------
 //   sndpps  SNDPACKETSTATE  0x83277910..0x83277C94 (callbackindex 0x83277910, spcb 0x83277914, ppc 0x83277C14)
 struct SNDSAMPLEFORMAT
@@ -288,6 +290,40 @@ struct SNDPLAYOPTS
 };
 
 CGS_STATIC_ASSERT((sizeof(SNDPLAYOPTS) == 0x10), "PDB SNDPLAYOPTS");
+
+// The audio PDB's SNDI_ftoiround (a file-local function marked inline, int (float), with the local `result`): round half
+// away from zero (0x82001CC0 is 0.0f, 0x82001DA0 is 0.5f), then truncate. Each arm converts its own sum into `result`;
+// with one `val += ..` and a single cast the frame address of `result` is computed below the branch, where ARTIST
+// computes it above. ARTIST expands it in every player setter (aiffSetPitch 0x82B7FB18 ... waveSetHighPass 0x82B821A8),
+// in mp3PlayFile (0x82B84124..0x82B8425C) and in the mixer's low-pass setter.
+static inline s32 SNDI_ftoiround(f32 val)
+{
+    s32 result;
+    if (val >= 0.0f)
+        result = static_cast<s32>(val + 0.5f);
+    else
+        result = static_cast<s32>(val - 0.5f);
+    return result;
+}
+
+// The audio PDB's SNDplaysetdef (a global function of the SND library flagged `inlined`, int (SNDPLAYOPTS* pspo); ARTIST keeps
+// no copy: mp3PlayFile 0x82B840CC..0x82B84108 holds its stores). The default play options: full volume, middle C, full
+// velocity and dry level, no effect send, centred, unity pitch and time multipliers, the low-pass wide open (0xFFFF), the
+// high-pass closed (0).
+inline int SNDplaysetdef(SNDPLAYOPTS* pspo)
+{
+    pspo->pitchmult = 4096;
+    pspo->keynum = 60;
+    pspo->timemult = 4096;
+    pspo->lowpasscutoff = 0xFFFF;
+    pspo->highpasscutoff = 0;
+    pspo->velocity = 127;
+    pspo->vol = 127;
+    pspo->drylevel = 127;
+    pspo->fxlevel0 = 0;
+    pspo->azimuth = 0;
+    return 0;
+}
 CGS_STATIC_ASSERT((sizeof(SNDSAMPLEFORMAT) == 4), "PDB SNDSAMPLEFORMAT");
 CGS_STATIC_ASSERT((sizeof(SNDPACKETENTRY) == 0x20), "PDB SNDPACKETENTRY");
 CGS_STATIC_ASSERT((sizeof(SNDPACKET) == 0x24), "PDB SNDPACKET");

@@ -18,37 +18,21 @@ Result aiffSetPitch(PlayerState* apPlayer, void* apState)
 {
     AIFFSTATE* lpState = static_cast<AIFFSTATE*>(apState);
     // 0x821478DC: 4096.0f.
-    f32 lfPitch = apPlayer->pitch * 4096.0f;
-    if (lfPitch >= 0.0f)
-        lfPitch += 0.5f;
-    else
-        lfPitch -= 0.5f;
-    const s32 liPitch = static_cast<s32>(lfPitch);
-    SNDpitchmult(lpState->sHandle, liPitch);
+    SNDpitchmult(lpState->sHandle, SNDI_ftoiround(apPlayer->pitch * 4096.0f));
     return RESULT_OK;
 }
 
 // ARTIST 0x82B819A8. The dry level is scaled by 127.0f (0x820D6E84) into SNDCTRL_drylevel's integer.
 Result aiffSetDry(PlayerState* apPlayer, void* apState)
 {
-    f32 lfDry = apPlayer->dry * 127.0f;
-    if (lfDry >= 0.0f)
-        lfDry += 0.5f;
-    else
-        lfDry -= 0.5f;
-    SNDCTRL_drylevel(static_cast<AIFFSTATE*>(apState)->sHandle, static_cast<s32>(lfDry));
+    SNDCTRL_drylevel(static_cast<AIFFSTATE*>(apState)->sHandle, SNDI_ftoiround(apPlayer->dry * 127.0f));
     return RESULT_OK;
 }
 
 // ARTIST 0x82B7DAF8. The bus's wet level is scaled by 127.0f into SNDfxlevel's integer.
 Result aiffSetWet(PlayerState* apPlayer, int aiBus, void* apState)
 {
-    f32 lfWet = apPlayer->wet[aiBus] * 127.0f;
-    if (lfWet >= 0.0f)
-        lfWet += 0.5f;
-    else
-        lfWet -= 0.5f;
-    SNDfxlevel(static_cast<AIFFSTATE*>(apState)->sHandle, aiBus, static_cast<s32>(lfWet));
+    SNDfxlevel(static_cast<AIFFSTATE*>(apState)->sHandle, aiBus, SNDI_ftoiround(apPlayer->wet[aiBus] * 127.0f));
     return RESULT_OK;
 }
 
@@ -71,36 +55,21 @@ Result aiffResume(PlayerState* apPlayer, void* apState)
 // ARTIST 0x82B81A18. The volume is scaled by 127.0f into SNDvol's integer.
 Result aiffSetVolume(PlayerState* apPlayer, void* apState)
 {
-    f32 lfVolume = apPlayer->volume * 127.0f;
-    if (lfVolume >= 0.0f)
-        lfVolume += 0.5f;
-    else
-        lfVolume -= 0.5f;
-    SNDvol(static_cast<AIFFSTATE*>(apState)->sHandle, static_cast<s32>(lfVolume));
+    SNDvol(static_cast<AIFFSTATE*>(apState)->sHandle, SNDI_ftoiround(apPlayer->volume * 127.0f));
     return RESULT_OK;
 }
 
 // ARTIST 0x82B7FC00. The low-pass setting goes to SNDCTRL_lowpass rounded, unscaled.
 Result aiffSetLowPass(PlayerState* apPlayer, void* apState)
 {
-    f32 lfLowPass = apPlayer->lowpass;
-    if (lfLowPass >= 0.0f)
-        lfLowPass += 0.5f;
-    else
-        lfLowPass -= 0.5f;
-    SNDCTRL_lowpass(static_cast<AIFFSTATE*>(apState)->sHandle, static_cast<s32>(lfLowPass));
+    SNDCTRL_lowpass(static_cast<AIFFSTATE*>(apState)->sHandle, SNDI_ftoiround(apPlayer->lowpass));
     return RESULT_OK;
 }
 
 // ARTIST 0x82B81A88. The high-pass setting goes to SNDCTRL_highpass rounded, unscaled.
 Result aiffSetHighPass(PlayerState* apPlayer, void* apState)
 {
-    f32 lfHighPass = apPlayer->highpass;
-    if (lfHighPass >= 0.0f)
-        lfHighPass += 0.5f;
-    else
-        lfHighPass -= 0.5f;
-    SNDCTRL_highpass(static_cast<AIFFSTATE*>(apState)->sHandle, static_cast<s32>(lfHighPass));
+    SNDCTRL_highpass(static_cast<AIFFSTATE*>(apState)->sHandle, SNDI_ftoiround(apPlayer->highpass));
     return RESULT_OK;
 }
 
@@ -1018,37 +987,21 @@ Result mp3GetLengthInTime(void* apState, float* apfLength)
 // ARTIST 0x82B7FC68. The pitch is scaled by 4096.0f (0x821478DC) into SNDpitchmult's 4.12 fixed point.
 Result mp3SetPitch(PlayerState* apPlayer, void* apState)
 {
-    // 0x821478DC: 4096.0f.
-    f32 lfPitch = apPlayer->pitch * 4096.0f;
-    if (lfPitch >= 0.0f)
-        lfPitch += 0.5f;
-    else
-        lfPitch -= 0.5f;
-    SNDpitchmult(static_cast<MP3STATE*>(apState)->sHandle, static_cast<s32>(lfPitch));
+    SNDpitchmult(static_cast<MP3STATE*>(apState)->sHandle, SNDI_ftoiround(apPlayer->pitch * 4096.0f));
     return RESULT_OK;
 }
 
 // ARTIST 0x82B81D68. The dry level is scaled by 127.0f (0x820D6E84) into SNDCTRL_drylevel's integer.
 Result mp3SetDry(PlayerState* apPlayer, void* apState)
 {
-    f32 lfDry = apPlayer->dry * 127.0f;
-    if (lfDry >= 0.0f)
-        lfDry += 0.5f;
-    else
-        lfDry -= 0.5f;
-    SNDCTRL_drylevel(static_cast<MP3STATE*>(apState)->sHandle, static_cast<s32>(lfDry));
+    SNDCTRL_drylevel(static_cast<MP3STATE*>(apState)->sHandle, SNDI_ftoiround(apPlayer->dry * 127.0f));
     return RESULT_OK;
 }
 
 // ARTIST 0x82B7DC68. The bus's wet level is scaled by 127.0f into SNDfxlevel's integer.
 Result mp3SetWet(PlayerState* apPlayer, int aiBus, void* apState)
 {
-    f32 lfWet = apPlayer->wet[aiBus] * 127.0f;
-    if (lfWet >= 0.0f)
-        lfWet += 0.5f;
-    else
-        lfWet -= 0.5f;
-    SNDfxlevel(static_cast<MP3STATE*>(apState)->sHandle, aiBus, static_cast<s32>(lfWet));
+    SNDfxlevel(static_cast<MP3STATE*>(apState)->sHandle, aiBus, SNDI_ftoiround(apPlayer->wet[aiBus] * 127.0f));
     return RESULT_OK;
 }
 
@@ -1071,36 +1024,21 @@ Result mp3Resume(PlayerState* apPlayer, void* apState)
 // ARTIST 0x82B81EE0. The volume is scaled by 127.0f into SNDvol's integer.
 Result mp3SetVolume(PlayerState* apPlayer, void* apState)
 {
-    f32 lfVolume = apPlayer->volume * 127.0f;
-    if (lfVolume >= 0.0f)
-        lfVolume += 0.5f;
-    else
-        lfVolume -= 0.5f;
-    SNDvol(static_cast<MP3STATE*>(apState)->sHandle, static_cast<s32>(lfVolume));
+    SNDvol(static_cast<MP3STATE*>(apState)->sHandle, SNDI_ftoiround(apPlayer->volume * 127.0f));
     return RESULT_OK;
 }
 
 // ARTIST 0x82B7FD50. The low-pass setting goes to SNDCTRL_lowpass rounded, unscaled.
 Result mp3SetLowPass(PlayerState* apPlayer, void* apState)
 {
-    f32 lfLowPass = apPlayer->lowpass;
-    if (lfLowPass >= 0.0f)
-        lfLowPass += 0.5f;
-    else
-        lfLowPass -= 0.5f;
-    SNDCTRL_lowpass(static_cast<MP3STATE*>(apState)->sHandle, static_cast<s32>(lfLowPass));
+    SNDCTRL_lowpass(static_cast<MP3STATE*>(apState)->sHandle, SNDI_ftoiround(apPlayer->lowpass));
     return RESULT_OK;
 }
 
 // ARTIST 0x82B81F50. The high-pass setting goes to SNDCTRL_highpass rounded, unscaled.
 Result mp3SetHighPass(PlayerState* apPlayer, void* apState)
 {
-    f32 lfHighPass = apPlayer->highpass;
-    if (lfHighPass >= 0.0f)
-        lfHighPass += 0.5f;
-    else
-        lfHighPass -= 0.5f;
-    SNDCTRL_highpass(static_cast<MP3STATE*>(apState)->sHandle, static_cast<s32>(lfHighPass));
+    SNDCTRL_highpass(static_cast<MP3STATE*>(apState)->sHandle, SNDI_ftoiround(apPlayer->highpass));
     return RESULT_OK;
 }
 
@@ -1114,37 +1052,21 @@ Result mp3GetStatus(void* apState, Status* apStatus)
 // ARTIST 0x82B7FE50. The pitch is scaled by 4096.0f (0x821478DC) into SNDpitchmult's 4.12 fixed point.
 Result waveSetPitch(PlayerState* apPlayer, void* apState)
 {
-    // 0x821478DC: 4096.0f.
-    f32 lfPitch = apPlayer->pitch * 4096.0f;
-    if (lfPitch >= 0.0f)
-        lfPitch += 0.5f;
-    else
-        lfPitch -= 0.5f;
-    SNDpitchmult(static_cast<WAVESTATE*>(apState)->sHandle, static_cast<s32>(lfPitch));
+    SNDpitchmult(static_cast<WAVESTATE*>(apState)->sHandle, SNDI_ftoiround(apPlayer->pitch * 4096.0f));
     return RESULT_OK;
 }
 
 // ARTIST 0x82B81FB8. The dry level is scaled by 127.0f (0x820D6E84) into SNDCTRL_drylevel's integer.
 Result waveSetDry(PlayerState* apPlayer, void* apState)
 {
-    f32 lfDry = apPlayer->dry * 127.0f;
-    if (lfDry >= 0.0f)
-        lfDry += 0.5f;
-    else
-        lfDry -= 0.5f;
-    SNDCTRL_drylevel(static_cast<WAVESTATE*>(apState)->sHandle, static_cast<s32>(lfDry));
+    SNDCTRL_drylevel(static_cast<WAVESTATE*>(apState)->sHandle, SNDI_ftoiround(apPlayer->dry * 127.0f));
     return RESULT_OK;
 }
 
 // ARTIST 0x82B7E110. The bus's wet level is scaled by 127.0f into SNDfxlevel's integer.
 Result waveSetWet(PlayerState* apPlayer, int aiBus, void* apState)
 {
-    f32 lfWet = apPlayer->wet[aiBus] * 127.0f;
-    if (lfWet >= 0.0f)
-        lfWet += 0.5f;
-    else
-        lfWet -= 0.5f;
-    SNDfxlevel(static_cast<WAVESTATE*>(apState)->sHandle, aiBus, static_cast<s32>(lfWet));
+    SNDfxlevel(static_cast<WAVESTATE*>(apState)->sHandle, aiBus, SNDI_ftoiround(apPlayer->wet[aiBus] * 127.0f));
     return RESULT_OK;
 }
 
@@ -1167,36 +1089,21 @@ Result waveResume(PlayerState* apPlayer, void* apState)
 // ARTIST 0x82B82138. The volume is scaled by 127.0f into SNDvol's integer.
 Result waveSetVolume(PlayerState* apPlayer, void* apState)
 {
-    f32 lfVolume = apPlayer->volume * 127.0f;
-    if (lfVolume >= 0.0f)
-        lfVolume += 0.5f;
-    else
-        lfVolume -= 0.5f;
-    SNDvol(static_cast<WAVESTATE*>(apState)->sHandle, static_cast<s32>(lfVolume));
+    SNDvol(static_cast<WAVESTATE*>(apState)->sHandle, SNDI_ftoiround(apPlayer->volume * 127.0f));
     return RESULT_OK;
 }
 
 // ARTIST 0x82B7FF38. The low-pass setting goes to SNDCTRL_lowpass rounded, unscaled.
 Result waveSetLowPass(PlayerState* apPlayer, void* apState)
 {
-    f32 lfLowPass = apPlayer->lowpass;
-    if (lfLowPass >= 0.0f)
-        lfLowPass += 0.5f;
-    else
-        lfLowPass -= 0.5f;
-    SNDCTRL_lowpass(static_cast<WAVESTATE*>(apState)->sHandle, static_cast<s32>(lfLowPass));
+    SNDCTRL_lowpass(static_cast<WAVESTATE*>(apState)->sHandle, SNDI_ftoiround(apPlayer->lowpass));
     return RESULT_OK;
 }
 
 // ARTIST 0x82B821A8. The high-pass setting goes to SNDCTRL_highpass rounded, unscaled.
 Result waveSetHighPass(PlayerState* apPlayer, void* apState)
 {
-    f32 lfHighPass = apPlayer->highpass;
-    if (lfHighPass >= 0.0f)
-        lfHighPass += 0.5f;
-    else
-        lfHighPass -= 0.5f;
-    SNDCTRL_highpass(static_cast<WAVESTATE*>(apState)->sHandle, static_cast<s32>(lfHighPass));
+    SNDCTRL_highpass(static_cast<WAVESTATE*>(apState)->sHandle, SNDI_ftoiround(apPlayer->highpass));
     return RESULT_OK;
 }
 
@@ -1259,6 +1166,74 @@ void SubmitAllPendingChunks(MP3STATE* apState)
             }
         }
     }
+}
+
+// ARTIST 0x82B83F50, the variable-timer client of an MP3 player (mp3PlayFile registers it, 0x82B8405C): while the stream
+// can give a chunk and fewer than ten packets are in flight, top the player up. No debug information covers the library.
+// PROVISIONAL NAME: no audio PDB / MAP / DWARF name found for this callback; ARTIST 0x82B83F50.
+void mp3VariableTimerCallback(void* apUser)
+{
+    MP3STATE* lpState = static_cast<MP3STATE*>(apUser);
+    if (lpState != 0)
+    {
+        if (lpState->pStream->Gettable() && lpState->submittedPackets < 10)
+            SubmitAllPendingChunks(lpState);
+    }
+}
+
+// ARTIST 0x82B83FA8 (the X360 audio PDB's parameters pPlayerState, pMem, memSize, pStream, pSizeParsed, fileSize; the
+// fourth argument, a `char*`, is unused). Create the player of an MP3 file: the state (0x2FC bytes allocated under the
+// system lock, the state itself is 0x104), the packet channel (a 0x1F8-byte ring behind the state), the variable-timer
+// client that keeps the chunks coming, and the play options and sample attributes from the player's settings. The size
+// the caller passes is -1 when unknown: the stream is asked. Returns the state.
+void* mp3PlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize, char*, StreamHandle* apStream,
+                  unsigned int* apSizeParsed, int aiFileSize)
+{
+    rw::audio::core::System::GetInstance()->Lock();
+    MP3STATE* lpState = static_cast<MP3STATE*>(
+        rw::audio::core::System::GetInstance()->Alloc(0x2FC, "MP3 Player Instance", 16, 0)); // 0x8214B44C
+    rw::audio::core::System::GetInstance()->Unlock();
+    lpState->pPlayerState = apPlayerState;
+    lpState->pMem = apMem;
+    lpState->memSize = aiMemSize;
+    lpState->fileSize = aiFileSize;
+    lpState->pStream = apStream;
+    lpState->submitPosition = 0;
+    lpState->submittedPackets = 0;
+    lpState->numPrebuffered = 0;
+    lpState->pPreBufferChunk = 0;
+    lpState->playSamples = 0;
+    lpState->status = STATUS_PLAYING;
+    lpState->resyncAttempts = 0;
+    for (int liIndex = 0; liIndex < 10; ++liIndex)
+        lpState->chunksBeingProcessed[liIndex] = 0;
+    lpState->variableTimerClient.pClientData = lpState;
+    lpState->variableTimerClient.pClientFunc = mp3VariableTimerCallback;
+    Util::AddVariableTimerClient(&lpState->variableTimerClient);
+    lpState->packetHandle = SNDPKTPLAY_create(mp3FilePacketRelease, 0, lpState, lpState + 1, 0x1F8);
+    lpState->playMode = 1;
+    if (lpState->fileSize == -1)
+        lpState->fileSize = static_cast<int>(apStream->GetFileSize());
+    lpState->fileSizeRemaining = lpState->fileSize;
+    SNDplaysetdef(&lpState->spo);
+    SND_attrsetdef(&lpState->ssa);
+    lpState->ssa.fxlevel0 = 0x7F;
+    lpState->ssf.samplerep = 16;
+    // 0x820D6E84: 127.0f (loaded at 0x82B84128).
+    lpState->spo.vol = SNDI_ftoiround(lpState->pPlayerState->volume * 127.0f);
+    // 0x821478DC: 4096.0f (loaded at 0x82B84174).
+    lpState->spo.pitchmult = SNDI_ftoiround(lpState->pPlayerState->pitch * 4096.0f);
+    // 0x820D6E84: 127.0f.
+    lpState->spo.drylevel = SNDI_ftoiround(lpState->pPlayerState->dry * 127.0f);
+    lpState->spo.lowpasscutoff = SNDI_ftoiround(lpState->pPlayerState->lowpass);
+    lpState->spo.highpasscutoff = SNDI_ftoiround(lpState->pPlayerState->highpass);
+    // 0x820D6E84: 127.0f.
+    lpState->spo.fxlevel0 = SNDI_ftoiround(lpState->pPlayerState->wet[0] * 127.0f);
+    lpState->sHandle = -1;
+    lpState->fileOffset = lpState->submitPosition;
+    lpState->fileSizeRemaining = lpState->fileSize - lpState->submitPosition;
+    *apSizeParsed = lpState->submitPosition;
+    return lpState;
 }
 
 } // namespace Snd9

@@ -42,6 +42,13 @@ public:
     // @ 0x82B74570. Grow a buffer (first size: the request; then doubling) and move its contents over.
     static void ReallocBuf(void** appBuffer, s32* apCurSize, s32 aiNewMinSize, s32 aiSizeofDataType);
 
+    // The audio PDB lists AddVariableTimerClient as inline too (one parameter, pClient; 44 bytes in the PDB's build):
+    // the client goes at the head of the services list (mp3PlayFile 0x82B84064..0x82B84088).
+    static void AddVariableTimerClient(VariableTimerClient* apClient)
+    {
+        gVariableTimerList.Push(&apClient->ln);
+    }
+
     // The audio MAP lists RemoveVariableTimerClient as an inline function (`f i`); ARTIST keeps no copy and expands it in
     // its callers (mp3Stop 0x82B81E58..0x82B81EB8). A registered client (its callback set) leaves the list and is cleared.
     static void RemoveVariableTimerClient(VariableTimerClient* apClient)

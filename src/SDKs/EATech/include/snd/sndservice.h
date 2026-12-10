@@ -26,6 +26,16 @@ struct CListDStack
 {
     CListDNode* GetHead() { return phead; }
 
+    // Put a node at the head of the list (ARTIST inlines it in mp3PlayFile 0x82B84064..0x82B84088).
+    void Push(CListDNode* apNode)
+    {
+        apNode->SetNext(phead);
+        apNode->SetPrev(0);
+        if (phead)
+            phead->SetPrev(apNode);
+        phead = apNode;
+    }
+
     // Take a node off the list: the head moves on when the node is the head, the neighbours are joined, the node's links
     // are cleared. ARTIST inlines it (mp3Stop 0x82B81E70..0x82B81EB0: compare with the head, cmpwi on the neighbours).
     void Remove(CListDNode* apNode)
