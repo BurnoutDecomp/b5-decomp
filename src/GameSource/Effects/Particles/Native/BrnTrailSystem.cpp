@@ -41,11 +41,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                       // CGS_ASSERT
 #include "rw/math/vpu/vector3_operation.h"                               // rw::math::vpu::{operator+,operator-,MagnitudeSquared,Normalize,Cross,Dot}
 
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"                // [diag] CgsDev::Log::WriteToLog
 #include <cstring>   // memset / memcpy (the X360 calls both by name)
-#include <cstdio>    // [diag] snprintf (the [trailpass] render probe)
-#include <cstdlib>   // [diag] getenv  (BRN_SKID_PROBE gates the render probe too)
-#include <cmath>     // [diag] sqrt    ([trailseg] prints metres beside the console's squared test)
 
 namespace BrnParticle
 {
@@ -92,32 +88,6 @@ namespace Native
         // rw::math::vpu::detail::gIVector (.rdata 0x82181500 == {1,0,0,0}): the tangent a strip's
         // very first segment is laid with, before any direction exists.
         const ::Vector3 K_I_VECTOR(1.0f, 0.0f, 0.0f);
-
-        // [diag] the [trailpass] render probe's gate -- the same BRN_SKID_PROBE the
-        // HandleWheels gate probe reads, so one run carries both halves of the claim.
-
-        // [DIAG] NOT IN THE X360 BINARY. Inert unless BRN_TRAIL_CADENCE names a value.
-        // DELETE-WHEN-STABLE.
-        //
-        // WHY A SECOND PROBE. GitHub issue #17 says the marks "appear in chunks" -- a claim
-        // about the SPACING BETWEEN CONSECUTIVE SEGMENTS, i.e. about the emitter's cadence.
-        // Neither existing probe can make that measurement:
-        //   * the [skid] gate probe in HandleWheels counts the frames on which the gate PASSED;
-        //     it never learns whether TrailEmitter::AddTrailSegment then laid anything, because
-        //     that function's return value is discarded by the console's own call site;
-        //   * the [trailpass] render probe counts segments ALIVE, a running total, which rises
-        //     identically whether the segments are 0.3 m apart or 8 m apart.
-        // A chunked trail and a continuous one are indistinguishable in both. What separates
-        // them is (a) the distance from the previous segment on every call, including the calls
-        // that lay NOTHING, and (b) every point at which the strip is BROKEN -- a new emitter
-        // taken WITHOUT the continuance seed, which is the only construct in this system that
-        // can put a real gap in a mark. Both are recorded below, per call, with the arithmetic
-        // that decided them, so the spacing histogram and the break census come out of the same
-        // run.
-
-        // [diag] one ordinal per TrailSystem::AddTrailSegment call, so a log line can be tied to
-        // the [trailseg] line it produced without trusting a float time to be unique.
-        u32 guTrailCadenceCall = 0;
     }
 
     // X360 .data flt_82CDAE78 (8 floats per type: start RGBA, end RGBA). Read out of the image:
@@ -365,8 +335,6 @@ namespace Native
     {
         CGS_ASSERT_AT(lpTrailEmitterData != 0, "lpTrailEmitterData != NULL", CGS_ARTIST_UNITY_BRNTRAILSYSTEM_CPP_FILE, 376);
 
-        ++guTrailCadenceCall;
-
         TrailEmitter* const lpExisting          = lpTrailEmitterData->mpTrailEmitter;
         const bool          lbAlreadyHasEmitter = lpExisting != 0;
         bool                lbChangedTrailType  = true;
@@ -389,16 +357,6 @@ namespace Native
         if (lbNeedANewEmitter)
         {
             TrailEmitter* const lpTrailEmitter = AttachTrailEmitter(lu8TrailTypeID);
-
-            // [trailseg] THE BREAK CENSUS -- the whole point of this probe. A new emitter taken
-            // for ANY reason but "ran out of segments" gets NO continuance seed, so the strip
-            // it starts is disconnected from the one it replaces: that is the only construct in
-            // this system that can put a real gap in a mark. The timeout arithmetic is printed
-            // term by term because its `dt` is ParticleRenderData::mfCurrentTimeStep: the update
-            // frame's sum of sub-steps (ParticleModule::StartOfFrame clears it every update frame,
-            // inlined into BrnGameModule::OnStartOfUpdateFrame @0x823A8BB0).
-            // `seed=1` means the break was bridged; `seed=0 prev=1` is a REAL GAP.
-            // DELETE-WHEN-STABLE.
 
             if (lpTrailEmitter != 0 && lbAlreadyHasEmitter
                 && lbRunOutOfSegments && !lbChangedTrailType && !lbTooMuchTimePassedSinceLastTrail)
@@ -464,9 +422,6 @@ namespace Native
                     TrailEmitter* const lpEmitter = lrActive[lnIndex];
                     CGS_ASSERT_AT(lpEmitter != 0, "lpEmitter != NULL", CGS_ARTIST_UNITY_BRNTRAILSYSTEM_CPP_FILE, 282);
 
-                    // [diag] read before the reset below clears it; used only by the probe.
-                    const f32 lfIdle = mfCurrentTime - lpEmitter->mrTimeLastSegmentAdded;
-
                     if (lpEmitter->mpOwner != 0)
                     {
                         lpEmitter->mpOwner->Detatch();
@@ -480,12 +435,6 @@ namespace Native
                     lrActive.RemoveEntry(lnIndex);
                     mFreeEmitters.Push(lpEmitter);
                     --lnIndex;   // re-examine the entry swapped into this slot
-
-                    // [trailseg] THE RELEASE, witnessed. This loop had never executed on PC --
-                    // ParticleModule::EndOfFrame was declared and never defined, and nothing
-                    // called it -- so the free pool only ever went DOWN. The `free=` number
-                    // rising across a run is the falsifiable half of that claim.
-                    // DELETE-WHEN-STABLE.
                 }
             }
         }
@@ -522,20 +471,11 @@ namespace Native
     {
         if (!mbIsReady)
         {
-            // [trailpass] the ONE early-out, said once. DELETE-WHEN-STABLE.
-            static bool sbLoggedNotReady = false;
             return;
         }
 
         renderengine::Texture* const lpTexture = mTrailTexture;
         mRenderer.BeginRender(lpTexture);
-
-        // [DIAG] WHICH SURFACE IS THIS PASS ABOUT TO DRAW INTO? Eight waves measured everything
-        // upstream of the raster -- geometry, matrix, colours, constants, texture, every render
-        // state, hr == S_OK -- and no wave ever compared the trail pass's colour target against
-        // the WORLD pass's. A correct draw into a surface nobody resolves is exactly "everything
-        // succeeds, nothing appears". Paired with the "world-begin" and "resolve-in" call sites
-        // in BrnRendererModule.cpp; see BrnDiagBoundSurfaces.h. DELETE-WHEN-STABLE.
 
         for (s32 lnTrailType = 0; lnTrailType < KI_MAX_NUM_TRAIL_TYPES; ++lnTrailType)
         {
@@ -549,15 +489,6 @@ namespace Native
         }
 
         mRenderer.EndRender();
-
-        // [trailpass] BOTH SIDES OF THE RENDER, periodically. A mark that is LAID and a mark
-        // that is DRAWN are two different claims, and the gate probe in HandleWheels can only
-        // make the first: it counts AddTrailSegment calls. This counts what the render pass
-        // actually submits -- the per-type active-emitter counts, the emitter's segment total,
-        // and the vertices TrailRenderer::Render handed to ImRenderer::Render. Zero emitters
-        // with a rising segment count means the segments never reach an ACTIVE emitter; live
-        // emitters with zero vertices means the strip build rejected them; vertices with no
-        // picture means the fault is below the immediate-mode renderer. DELETE-WHEN-STABLE.
     }
 }
 }

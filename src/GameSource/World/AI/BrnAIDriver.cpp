@@ -2195,7 +2195,7 @@ namespace BrnAI
             mActiveRouteTimeStamp = lpCar->miRouteTimeStamp;
         }
 
-        CGS_ASSERT_AT(lpCar != 0, "AI car doesn't have a route", __FILE__, 905);   // :905
+        CGS_ASSERT_AT(lpCar != 0, "AI car doesn't have a route", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 905);   // :905
 
         if (lpRoute->GetStatus() == Route::E_STATUS_UNINITIALISED)
             return;
