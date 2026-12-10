@@ -104,7 +104,7 @@ namespace CgsSceneManager
 namespace CgsPhysics
 {
     // ⚠ CLASS-KEYS FIXED 2026-08-06 (big-five #2): `struct` per CgsPhysicsSimulationModuleIO.h.
-    namespace PhysicsSimulationIO { struct InputBuffer; struct OutputBuffer; }  // sim IO buffers
+    namespace PhysicsSimulationIO { struct InputBuffer; struct OutputBuffer; class OutUpdateRigidBody; }  // sim IO buffers
 }
 // NOTE: the DWARF game-mode arg type BrnGameState::GameStateModuleIO::EGameModeType is a PLAIN
 // (unscoped, no fixed underlying type) enum in BrnGameStateSharedIO.h -- it is therefore NOT
@@ -159,7 +159,6 @@ namespace Deformation
     class  PhysicalBodyPart;
     struct PenetrationSolver;
     struct CarState;
-    class OutUpdateRigidBody;       // per-frame rigid-body update event (UpdateHandlingBody). FLAG: forward-declared.
     // ⭐⭐ 2026-08-27 (detach-3 wave): was `struct InTriangleCacheInterface;` -- a declare-only fork
     // with no definition anywhere in the tree. ALIASED to the real homed type, which is the SAME
     // spelling BrnVehicleInputInterface.h:33 already uses for the DWARF's nested name:
@@ -349,10 +348,8 @@ namespace Deformation
                          DeformationOutputInterfaceForEntityModules* lpOutEM);                   // :332
         void UpdatePostPhysics(CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpScene); // :336
 
-        // :341. FLAG: DWARF arg type is OutUpdateRigidBody (a per-frame rigid-body update event,
-        // passed BY VALUE in the DWARF). Forward-declared in this namespace below; passed by const
-        // ref here to avoid requiring its (not-yet-homed) full layout for a declare-only method.
-        void UpdateHandlingBody(const OutUpdateRigidBody& lrUpdate);                            // :341
+        // :341. DWARF's argument is the sim's OutUpdateRigidBody BY VALUE (declare-only here; no body in this tree).
+        void UpdateHandlingBody(CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody lUpdate);                                          // :341
         RigidBodyId GetHandlingBodyID();                                                        // :344
 
         // The OWNER byte of the entity word packed in the handling-body id (console +26384). The

@@ -433,10 +433,7 @@ namespace Deformation
                               "mUsedWheels.IsBitSet(lBodyId.GetPartPoolIndex())",
                               KAC_DETACHED_WHEEL_MANAGER_FILE, 150);
 
-                // PhysicalWheel::Update is declared on the Deformation-namespace forward declaration
-                // of OutUpdateRigidBody (BrnPhysicalWheel.h:57); the queue element IS that event.
-                maWheels[lBodyId.GetPartPoolIndex()].Update(
-                    reinterpret_cast<const OutUpdateRigidBody*>(lpUpdatedBodyEvent), lpSceneInterface);
+                maWheels[lBodyId.GetPartPoolIndex()].Update(lpUpdatedBodyEvent, lpSceneInterface);
             }
         }
     }

@@ -88,7 +88,7 @@ namespace PhysicsSimulationIO
 //     -- and AddEvent posts the canonical InUpdateExternalBody record directly).
 namespace CgsSceneManager { namespace SceneManagerIO { struct InSceneUpdateInterface; } }
 // ⚠ CLASS-KEYS FIXED 2026-08-06 (big-five #2): `struct` per CgsPhysicsSimulationModuleIO.h.
-namespace CgsPhysics { namespace PhysicsSimulationIO { struct InputBuffer; struct OutputBuffer; } }
+namespace CgsPhysics { namespace PhysicsSimulationIO { struct InputBuffer; struct OutputBuffer; class OutUpdateRigidBody; } }
 // ⭐ 2026-08-27 (detach wave): TestJointForBreaking's second parameter is the PHYSICS-MODULE output
 // buffer, not the sim one. Proof is the PS3 mangle at 0x75528C:
 //   _ZN10BrnPhysics11Deformation16PhysicalBodyPart20TestJointForBreaking
@@ -128,11 +128,6 @@ namespace Deformation
     // const back-pointer to it (GetTransformDelta, sensor lookups, ...). Owned by
     // BrnDeformableObject.h.
     class DeformableObject;
-
-    // Per-frame physics solver event the part pool feeds to Update (the post-physics rigid-body
-    // transform/velocity update). Owned by the sim-output TU; referenced by pointer only. FLAG:
-    // forward-declared (definition not homed in this family).
-    class OutUpdateRigidBody;
 
     // A single potential contact handed to AddContact. ⭐ 2026-09-05 (hinge-geometry wave): this
     // is THE scene-manager record, not a deformation-local type -- an ALIAS, homed at
@@ -230,7 +225,7 @@ namespace Deformation
         // BrnPhysicalBodyPart.h:150. Apply a post-physics rigid-body update event, pushing the
         // new transform out to the scene via the scene-input interface.
         // (DWARF arg2 type: OutputBuffer::SceneInputInterface* == InSceneUpdateInterface*.)
-        void Update(const OutUpdateRigidBody* lpUpdateEvent,
+        void Update(const CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody* lpUpdateEvent,
                     CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface);
 
         // BrnPhysicalBodyPart.h:155. Force the rigid-body transform and republish it to the scene.

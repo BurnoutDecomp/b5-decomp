@@ -70,23 +70,7 @@ bool KB_DO_NOT_FAIL_IF_RIGID_BODY_NOT_FOUND = false;
 // Both return &mpaTrafficVehicles[idx] (stride 0x40, X360 *(this+103604) + (liVehicle << 6)).
 // Assert lines: const h:729/730, non-const h:740/741 (ARTIST li r5).
 // ---------------------------------------------------------------------------------------
-PhysicalTrafficVehicle* PhysicalTrafficManager::GetTrafficVehicle(s32 liVehicle)
-{
-    CGS_ASSERT_AT(liVehicle >= 0,
-        "liVehicle >= 0", KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 740 /* ARTIST 0x825B48AC */);
-    CGS_ASSERT_AT(liVehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-        "liVehicle < ku8TotalMaxNumPhysicalTraffic", KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 741 /* ARTIST 0x825B48D0 */);
-    return &mpaTrafficVehicles[liVehicle];
-}
-
-const PhysicalTrafficVehicle* PhysicalTrafficManager::GetTrafficVehicle(s32 liVehicle) const
-{
-    CGS_ASSERT_AT(liVehicle >= 0,
-        "liVehicle >= 0", KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 729 /* ARTIST 0x825B482C */);
-    CGS_ASSERT_AT(liVehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-        "liVehicle < ku8TotalMaxNumPhysicalTraffic", KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 730 /* ARTIST 0x825B4850 */);
-    return &mpaTrafficVehicles[liVehicle];
-}
+// GetTrafficVehicle (both overloads) is header-inline now (BrnPhysicalTrafficManager.h, DWARF h:260 / :265).
 
 // ---------------------------------------------------------------------------------------
 // GetTrafficDriver   @ 0x825B4900

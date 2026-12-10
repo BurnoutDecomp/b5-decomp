@@ -49,12 +49,24 @@ namespace physics
     struct RigidBody
     {
         // Read the world transform: orientation basis (mRi/mUp/mAt) as the upper 3x3 plus the
-        // centre-of-mass position as the translation row. ExternallySimulatedBody::
-        // ReadFromRenderware calls these BY NAME; bodied in the SDK reconstruction
-        // (src/vendor/renderware/physics/RigidBody.cpp).
-        rw::math::vpu::Matrix44Affine GetTransform() const;
-        rw::math::vpu::Vector3        GetLinearVelocity() const;   // mVel
-        rw::math::vpu::Vector3        GetAngularVelocity() const;  // mOmega
+        // centre-of-mass position as the translation row. Header-inline (DWARF rigidbody.h:222; the
+        // dump has no rigidbody.cpp entry and ARTIST holds no standalone copy: its callers, e.g.
+        // PhysicalBodyPart::Update 0x825E78C8, expand four lvx128 at event+0x50/+0x60/+0x70/+0x20).
+        // GetLinearVelocity / GetAngularVelocity are the same kind of inline read (mVel / mOmega).
+        rw::math::vpu::Matrix44Affine GetTransform() const
+        {
+            rw::math::vpu::Matrix44Affine lResult;
+            // Each aligned native row comprises the packed triple and its adjacent word.
+            lResult.xAxis = __lvx(&mRi, 0);
+            lResult.yAxis = __lvx(&mUp, 0);
+            lResult.zAxis = __lvx(&mAt, 0);
+            lResult.wAxis = __lvx(&mCom, 0);
+            return lResult;
+        }
+        rw::math::vpu::Vector3        GetLinearVelocity() const    // mVel
+        { return rw::math::vpu::Vector3(__lvx(&mVel, 0)); }
+        rw::math::vpu::Vector3        GetAngularVelocity() const   // mOmega
+        { return rw::math::vpu::Vector3(__lvx(&mOmega, 0)); }
 
         //   operator=      @ 0x825E3410 -- full field copy. BODIED.
         //   DynamicUpdate  @ 0x82BC2B78 -- the per-body integrator. BODIED 2026-08-04; the

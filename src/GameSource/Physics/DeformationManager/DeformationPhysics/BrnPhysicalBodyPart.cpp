@@ -778,17 +778,13 @@ namespace Deformation
     // No gate could see it: the read is well-formed, in-bounds, and produces a plausible bool.
     // The transform rows happened to survive (the eleven Vector4s still lead the record at the same
     // offsets) but they are spelled through GetTransform() now for the same reason.
-    void PhysicalBodyPart::Update(const OutUpdateRigidBody* lpUpdateEvent,
+    void PhysicalBodyPart::Update(const CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody* lpUpdateEvent,
                                   CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface)
     {
-        // The event carries a whole rw::physics::RigidBody by value at +0x10.
-        const rw::physics::RigidBody& lrRigidBody =
-            reinterpret_cast<const CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody*>(lpUpdateEvent)
-                ->mRigidBody;
-
+        // The event carries a whole rw::physics::RigidBody by value at +0x10 (DWARF lists no local for it).
         // *(this+486) = (mState & 2) != 0 -- the asm's `lwz 0x9C(event)` + `extrwi r11,r11,1,30`,
         // i.e. bit 1 of the body state == rw::physics::FROZEN_BODY.
-        mbFrozen = (lrRigidBody.GetState() & rw::physics::FROZEN_BODY) != 0;
+        mbFrozen = (lpUpdateEvent->mRigidBody.GetState() & rw::physics::FROZEN_BODY) != 0;
 
         // Tripwire: !IsJoinedToVehicle().
         CGS_ASSERT_AT(!mbJoinedToVehicle, "!IsJoinedToVehicle()", KAC_BRNPHYSICALBODYPART_H, 621);
@@ -798,12 +794,12 @@ namespace Deformation
             // The asm's four lvx128 from event+0x50/+0x60/+0x70/+0x20 into the by-value matrix it
             // hands SetRigidBodyTransform. Those are mRi / mUp / mAt / mCom -- i.e. exactly
             // RigidBody::GetTransform(), whose committed body reads the same four registers.
-            SetRigidBodyTransform(lrRigidBody.GetTransform(), lpSceneInterface);
+            SetRigidBodyTransform(lpUpdateEvent->mRigidBody.GetTransform(), lpSceneInterface);
 
             // Read the body's pose + physical properties back out of the RW rigid body (r4 = the
             // event's embedded RigidBody in both calls).
-            mRwBody.ReadFromRenderware(&lrRigidBody);
-            mRwBody.ReadPropertiesFromRenderware(&lrRigidBody);
+            mRwBody.ReadFromRenderware(&lpUpdateEvent->mRigidBody);
+            mRwBody.ReadPropertiesFromRenderware(&lpUpdateEvent->mRigidBody);
         }
     }
 

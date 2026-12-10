@@ -503,17 +503,15 @@ namespace Deformation
     // accessor's own banner) and both this reading and UpdatePostPhysics' owner-byte reading are
     // spelled against it.
     // ------------------------------------------------------------------------------------------
-    void PhysicalBodyPartPool::UpdatePart(const OutUpdateRigidBody* lpUpdateEvent,
+    void PhysicalBodyPartPool::UpdatePart(const CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody* lpUpdateEvent,
                                           CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface)
     {
-        const CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody* lpEvent =
-            reinterpret_cast<const CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody*>(lpUpdateEvent);
         BurnoutBodyPartID lPartId;                                  // DWARF cpp:166
-        lPartId = lpEvent->mID; const u16 lu16PartIndex = lPartId.GetPartPoolIndex();   // cpp:167
+        lPartId = lpUpdateEvent->mID; const u16 lu16PartIndex = lPartId.GetPartPoolIndex();   // cpp:167
         // :172 / :173 -- both non-gating; the second re-reads the event's id (ARTIST 0x8260CC40).
         CGS_ASSERT_AT(mUsedParts.IsBitSet(lu16PartIndex), "mUsedParts.IsBitSet( lu16PartIndex )",
                       KAC_BRNPHYSICALBODYPARTPOOL_CPP, 172);
-        CGS_ASSERT_AT(maParts[lu16PartIndex].GetRigidBodyId().GetBaseRigidBodyID() == lpEvent->mID,
+        CGS_ASSERT_AT(maParts[lu16PartIndex].GetRigidBodyId().GetBaseRigidBodyID() == lpUpdateEvent->mID,
                       "maParts[ lu16PartIndex ].GetRigidBodyId().GetBaseRigidBodyID() == lpUpdateEvent->mID",
                       KAC_BRNPHYSICALBODYPARTPOOL_CPP, 173);
 

@@ -65,9 +65,8 @@ namespace PhysicsSimulationIO
     // == miLength*192). The earlier local placeholder (a best-effort 176-byte span, stride NOT
     // attested) is removed in favour of that homed type. ⛔ The rest of this sentence USED TO SAY
     // "this TU's only observed read off the event is the EntityId owner byte at +4"; that offset was
-    // wrong and is retired (see the call site). The one read is `mID >> 56`, and the forwarded pointer is
-    // re-spelled to the deformation-side BrnPhysics::Deformation::OutUpdateRigidBody the pool's
-    // UpdatePart is declared over (the cast at the forward point bridges the two spellings).
+    // wrong and is retired (see the call site). The one read is `mID >> 56`, and the pointer is forwarded
+    // as it is: the pool's UpdatePart is declared over this same type.
 
     // ⭐ walls leg 4: the LOCAL OutputBuffer model that stood here is RETIRED -- the REAL
     // CgsPhysicsSimulationModuleIO.h OutputBuffer is homed and mounted (GetTimeStepUsed +
@@ -255,9 +254,8 @@ namespace Deformation
     //         a1, a3); its result is the function's return value -- the C++ return is void.)
     //
     //   FLAG: the X360 sim OutputBuffer / OutUpdateRigidBody event are not homed (declared above);
-    //   the owner-byte read uses the asm's attested event byte offset (+4). The forwarded event is
-    //   re-spelled to the deformation-side OutUpdateRigidBody the pool's UpdatePart is declared
-    //   over (the same underlying event).
+    //   the owner-byte read uses the asm's attested event byte offset (+4). The event is forwarded
+    //   to UpdatePart as it is (the same type).
     // ------------------------------------------------------------------------------------------
     void DetachedPartManager::UpdatePostPhysics(
         const CgsPhysics::PhysicsSimulationIO::OutputBuffer* lpSimModuleOutputBuffer,
@@ -291,16 +289,8 @@ namespace Deformation
             if (lpUpdatedBodyEvent->mID.GetEntityIDOwner() == KU_OWNER_RACECAR_DEFORMABLE_PART_BRNDETACHEDPARTMANAGER
                 || lpUpdatedBodyEvent->mID.GetEntityIDOwner() == KU_OWNER_TRAFFIC_DEFORMABLE_PART_BRNDETACHEDPARTMANAGER)
             {
-                // Forward to the pool. EVIDENCE for the cast: UpdatePart's parameter (DWARF
-                // BrnPhysicalBodyPartPool.h `UpdatePart(const OutUpdateRigidBody *, ...)`, the same type as
-                // lpUpdatedBodyEvent) is declared in this tree over a forward-declared class of the
-                // Deformation namespace (BrnPhysicalBodyPartPool.h:139, BrnPhysicalBodyPart.h:135,
-                // BrnPhysicalWheel.h:58, BrnDeformableObject.h:162), a local fork of
-                // CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody; the cast re-spells the one event
-                // until those four declarations are unified with the real class (open item).
-                mPartPool.UpdatePart(
-                    reinterpret_cast<const OutUpdateRigidBody*>(lpUpdatedBodyEvent),
-                    lpSceneInterface);
+                // Forward to the pool (DWARF BrnPhysicalBodyPartPool.h `UpdatePart(const OutUpdateRigidBody *, ...)`).
+                mPartPool.UpdatePart(lpUpdatedBodyEvent, lpSceneInterface);
             }
         }
 

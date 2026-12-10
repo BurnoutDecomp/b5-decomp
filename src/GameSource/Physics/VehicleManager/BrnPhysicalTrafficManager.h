@@ -597,8 +597,24 @@ public:
 
     // Accessors into the per-vehicle arrays (X360 0x825B4880 / 0x825B4800 share a body):
     // both the const and non-const GetTrafficVehicle return &mpaTrafficVehicles[idx].
-    PhysicalTrafficVehicle*       GetTrafficVehicle(s32 liVehicle);
-    const PhysicalTrafficVehicle* GetTrafficVehicle(s32 liVehicle) const;
+    // DWARF BrnPhysicalTrafficManager.h:260 (const) / :265, no .cpp entry: header-inline. ARTIST's asserts
+    // name this header (0x8208C828) at lines 729 / 730 (const, 0x825B482C / 0x825B4850) and 740 / 741
+    // (non-const, 0x825B48AC / 0x825B48D0); it keeps out-of-line copies at 0x825B4800 / 0x825B4880 and
+    // inlines the 741 assert into its callers (PhysicalTrafficManager::ReadUpdatedBodies 0x825EF86C).
+    PhysicalTrafficVehicle*       GetTrafficVehicle(s32 liVehicle)
+    {
+        CGS_ASSERT_AT(liVehicle >= 0, "liVehicle >= 0", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 740);
+        CGS_ASSERT_AT(liVehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC, "liVehicle < ku8TotalMaxNumPhysicalTraffic",
+                      CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 741);
+        return &mpaTrafficVehicles[liVehicle];
+    }
+    const PhysicalTrafficVehicle* GetTrafficVehicle(s32 liVehicle) const
+    {
+        CGS_ASSERT_AT(liVehicle >= 0, "liVehicle >= 0", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 729);
+        CGS_ASSERT_AT(liVehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC, "liVehicle < ku8TotalMaxNumPhysicalTraffic",
+                      CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 730);
+        return &mpaTrafficVehicles[liVehicle];
+    }
     // DWARF BrnPhysicalTrafficManager.h:275, defined in the class (ARTIST inlines it through the const
     // GetTrafficVehicle 0x825B4800, e.g. SetTrafficVehicleNotCrashing 0x825CAB68..0x825CAB70).
     bool IsTrafficVehicleCrashed(u16 lu16TrafficIndex) const

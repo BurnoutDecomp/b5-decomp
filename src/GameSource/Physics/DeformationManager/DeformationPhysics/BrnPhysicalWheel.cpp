@@ -183,45 +183,34 @@ namespace Deformation
     // PhysicsSimulationModule::ProcessAddContactQueue's "Rigid Body A: " both-asleep tripwire
     // (CgsPhysicsSimulationModule.cpp:1302) fired 839,983 times in one run and starved the
     // harness. Same shape as PhysicalBodyPart::Update, which already reads the state BY NAME.
-    // Every field is read by name now; the event IS the CgsPhysics OutUpdateRigidBody (the
-    // Deformation-namespace forward declaration on the header is the same type plumbing the
-    // body-part twin carries).
-    void PhysicalWheel::Update(const OutUpdateRigidBody* lpUpdateEvent,
+    // Every field is read by name now; the event is the CgsPhysics OutUpdateRigidBody the header declares.
+    void PhysicalWheel::Update(const CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody* lpUpdateEvent,
                                CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface)
     {
-        const rw::physics::RigidBody& lrRigidBody =
-            reinterpret_cast<const CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody*>(lpUpdateEvent)
-                ->mRigidBody;
-
         // 0x826156B4  lwz 0x9C(event) ; extrwi 1,30 ; stb 0x80(this)  -- FROZEN_BODY (bit 1) of mState.
-        const bool lbFrozen = (lrRigidBody.GetState() & rw::physics::FROZEN_BODY) != 0;
-        mbFrozen = lbFrozen;
+        mbFrozen = (lpUpdateEvent->mRigidBody.GetState() & rw::physics::FROZEN_BODY) != 0;
 
         // 0x826156D4  lvx128 v0, event, 0x30 ; stvx128 this+0x60  -- the body's linear velocity (mVel).
-        mLinearVelocity = lrRigidBody.GetLinearVelocity();
+        mLinearVelocity = lpUpdateEvent->mRigidBody.GetLinearVelocity();
 
-        if ( lbFrozen )
-        {
-            // Just settled: drop it out of the scene if it is currently in it.
-            if ( mbAddedToScene )
-            {
-                RemoveFromScene(lpSceneInterface);
-                return;
-            }
-        }
-        else
+        if ( !mbFrozen )
         {
             // 0x826156F8..0x82615724: the basis rows (event+0x50/+0x60/+0x70 == mRi/mUp/mAt) and
             // the translation (event+0x20 == mCom) staged on the stack -- RigidBody::GetTransform.
-            const Matrix44Affine lRigidBodyTransform = lrRigidBody.GetTransform();
-
-            SetRigidBodyTransform(lRigidBodyTransform, lpSceneInterface);
+            SetRigidBodyTransform(lpUpdateEvent->mRigidBody.GetTransform(), lpSceneInterface);
 
             // if ( !mbAddedToScene ) add the wheel's volume instance to the scene.
             if ( !mbAddedToScene )
             {
                 AddToScene(lpSceneInterface);
-                return;
+            }
+        }
+        else
+        {
+            // Just settled: drop it out of the scene if it is currently in it.
+            if ( mbAddedToScene )
+            {
+                RemoveFromScene(lpSceneInterface);
             }
         }
     }

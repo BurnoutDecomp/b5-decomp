@@ -45,6 +45,7 @@ namespace CgsPhysics
 {
 namespace PhysicsSimulationIO
 {
+    class OutUpdateRigidBody;   // the per-frame rigid-body update event Update consumes (CgsPhysicsSimulationModuleIO.h:356; `class` on X360, see CgsPhysicsSimulationIO_Events.h)
     struct InputBuffer;   // ⚠ class-key fixed 2026-08-06 (struct per CgsPhysicsSimulationModuleIO.h:43)               // sim-input event buffer (Release/AddToSim)
 }
 }
@@ -53,10 +54,6 @@ namespace BrnPhysics
 {
 namespace Deformation
 {
-    // Per-frame physics solver event Update consumes (the post-physics rigid-body update). Owned
-    // by the sim-output TU; referenced by pointer only. FLAG: forward-declared.
-    class OutUpdateRigidBody;
-
     class PhysicalWheel
     {
     public:
@@ -89,7 +86,7 @@ namespace Deformation
         // BrnPhysicalWheel.h:147. Apply a post-physics rigid-body update event, republishing the
         // transform to the scene (and adding/removing from the scene as the frozen flag flips).
         // (DWARF arg2 type: OutputBuffer::SceneInputInterface* == InSceneUpdateInterface*.)
-        void Update(const OutUpdateRigidBody* lpUpdateEvent,
+        void Update(const CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody* lpUpdateEvent,
                     CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface);
 
         // BrnPhysicalWheel.h:151. Force the rigid-body transform and republish to the scene.

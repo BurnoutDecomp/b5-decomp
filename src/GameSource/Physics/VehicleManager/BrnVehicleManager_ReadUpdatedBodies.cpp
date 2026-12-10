@@ -5,33 +5,23 @@
 //   VehicleManager::ReadUpdatedBodies          @0x82619A10 (198 insns)
 //   PhysicalTrafficManager::ReadUpdatedBodies  @0x825EF608 (334 insns)
 //
-// Both were conductor gates / absent; both are real here, and the gate for the first was deleted
-// in the same commit (LNK2005 is the intended tripwire if it comes back).
+// THE NAME IS A LIE. "ReadUpdatedBodies" reads NOTHING back from the simulation in either body. The
+// X360 VehicleManager body takes the OutUpdateRigidBody queue in r4, stashes it at var_1C and NEVER
+// DEREFERENCES IT -- it only forwards it, unread, to the traffic manager's twin, where it is
+// consumed by a DEBUG DUPLICATE CHECK and nothing else (the PS3 DWARF of VehicleManager's body, which
+// does walk the queue, is the older build: the X360 asm decides).
 //
-// THE NAME IS A LIE AND THE COMMITTED HEADER COMMENT WAS WRONG. "ReadUpdatedBodies" reads
-// NOTHING back from the simulation. The X360 body takes the OutUpdateRigidBody queue in r4,
-// stashes it at var_1C, and NEVER DEREFERENCES IT -- it only forwards it, unread, to the traffic
-// manager's twin, where it is consumed by a DEBUG DUPLICATE CHECK and nothing else. The header's
-// old claim ("then drain the sim's OutUpdateRigidBody queue into the owning cars") describes code
-// that does not exist in either body, and its other clause ("live cars NOT owned by the sim this
-// frame") describes an ownership test the asm does not make -- the only guard is mbFrozen. Both
-// are corrected at the declaration.
+// What these two functions ACTUALLY are: a Burnout race car is a BrnPhysics::ExternalPhysicsBody --
+// the game integrates it ITSELF and only publishes the pose to rw::physics. rw::physics'
+// SimulationParams::mGravity never touches it, and ExternalPhysicsBody::CalculateNewVelocity loads
+// no constants at all. So THIS is the only place gravity enters a car, and the only place a car's
+// pose advances. (The identification of the constant is banked at BrnVehicleConstants.h:10-46.)
 //
-// What these two functions ACTUALLY are, and why that matters more than the name: a Burnout race
-// car is a BrnPhysics::ExternalPhysicsBody -- the game integrates it ITSELF and only publishes the
-// pose to rw::physics. rw::physics' own SimulationParams::mGravity never touches it, and
-// ExternalPhysicsBody::CalculateNewVelocity loads no constants at all. So THIS is the only place
-// gravity enters a car, and the only place a car's pose advances. With this gated, a body added to
-// the simulation would have sat perfectly still forever. (The identification of the constant is
-// banked at BrnVehicleConstants.h:10-46, [V] 2026-08-03; this wave re-derived the same reading
-// independently from the asm before writing a line.)
-//
-// AS-SHIPPED, NAMED HONESTLY: the y-lane subtraction below is a raw Euler velocity step with no
-// ground reaction of any kind, because the traction-line family that produces the road contact
-// (StartVehicleTractionLineTests / EndVehicleTractionLineTests / ReadRaceCarTractionLineTest-
-// Results) is still gated. That is the console's own arithmetic, not a simplification -- but it
-// means a body in the sim TODAY would accelerate downward unopposed. The create path is
-// deliberately NOT enabled in this commit for exactly that reason.
+// The shared leg of both bodies is the DWARF local `Vector3 lLinVel` (VehicleManager
+// BrnVehicleManager.cpp:4232, PhysicalTrafficManager BrnPhysicalTrafficManager.cpp:2015) with the call
+// list operator*, operator-<VectorAxisY>, Vector3::SetY:
+//     lLinVel.SetY(lLinVel.Y() - KF_GRAVITY * dt)
+// then the body's linear velocity is stored and IntegrateTransform(dt) advances the pose.
 // =================================================================================================
 
 // ARTIST compiled this unit through the nested CgsBitArray.h include (its BitArray asserts name
@@ -43,136 +33,22 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                      // CGS_ASSERT
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"              // gpDebugPrint ([ortho] witness only)
-#include "rw/math/vpu/vector3_operation.h"                              // Dot / Cross / MagnitudeSquared
-#include <cmath>                                                        // std::sqrt, std::fabs
-#include <cstdlib>                                                      // getenv ([ortho] witness only)
 #define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
 namespace BrnPhysics
 {
 namespace Vehicle
 {
-namespace
-{
-    // ==========================================================================================
-    // [ortho] -- NOT IN THE X360 BINARY. OPT-IN (BRN_ORTHO_PROBE=1). Read-only: it reads the
-    // car's own transform after the console's integrate step and prints. It changes nothing.
-    //
-    // ⭐ WHAT IT MEASURES AND WHY. ExternalPhysicsBody::IntegrateTransform @0x825A7930 advances
-    // each basis row by the FIRST-ORDER step `row += (omega*dt) x row` and then repairs the basis
-    // with rw::math::vpu::OrthoNormalize3x3 @0x82203B28. The first-order step leaves the rows
-    // longer AND no longer mutually perpendicular: for rows a,b the new dot is exactly
-    // (omega x a).(omega x b) dt^2, whose x/y term is -omega.x*omega.y*dt^2. So the SHEAR a step
-    // introduces is proportional to the PRODUCT OF TWO DIFFERENT ANGULAR-VELOCITY COMPONENTS --
-    // it is identically zero for the single-axis yaw of ordinary driving and largest for a car
-    // tumbling about a general axis, i.e. IN THE AIR.
-    //
-    // The two numbers, both scale-free so a row length cannot disguise them:
-    //   maxdot = max over the three row pairs of |a.b| / (|a||b|)   -- 0 when perpendicular.
-    //   det    = a.(b x c) / (|a||b||c|)                            -- 1 when right-handed
-    //            orthonormal, 0 when the basis has COLLAPSED ONTO A PLANE (the flattened car).
-    //
-    // PRE-REGISTERED, before any run: the console re-orthonormalises every step, so on a faithful
-    // build maxdot must stay in the first histogram band (< 1e-3) on EVERY frame, airborne or not,
-    // and det must stay above 0.999. Anything that leaves those bands is an accumulation the
-    // console does not have.
-    //
-    // ⛔ THE CONTROL BITES OR THE PROBE IS WORTHLESS. On arming it prints the same two metrics for
-    // a matrix that IS orthonormal (identity) and for one whose shear is known in closed form
-    // (x=(1,0,0), y=normalized(0.2,1,0), z=(0,0,1) -> maxdot 0.196116, det 0.980581). If the
-    // control line does not read 0/1 then 0.196116/0.980581, every number below is void.
-    // DELETE-WHEN issue #15 is closed and banked.
-    // ==========================================================================================
-    struct OrthoMetric { f32 mfMaxDot; f32 mfDet; f32 mfLenX; f32 mfLenY; f32 mfLenZ; };
-#define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
-#define CGS_ARTIST_FILE_CGSBITARRAY_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\containers\\./CgsBitArray.h"
-#define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h"
-    inline OrthoMetric MeasureOrtho(const Vector3& lrX, const Vector3& lrY, const Vector3& lrZ)
-    {
-        namespace vpu = rw::math::vpu;
-        OrthoMetric lM;
-        lM.mfLenX = std::sqrt(vpu::MagnitudeSquared(lrX));
-        lM.mfLenY = std::sqrt(vpu::MagnitudeSquared(lrY));
-        lM.mfLenZ = std::sqrt(vpu::MagnitudeSquared(lrZ));
-
-        const f32 lfDenXY = lM.mfLenX * lM.mfLenY;
-        const f32 lfDenYZ = lM.mfLenY * lM.mfLenZ;
-        const f32 lfDenZX = lM.mfLenZ * lM.mfLenX;
-        const f32 lfXY = (lfDenXY > 0.0f) ? std::fabs(vpu::Dot(lrX, lrY)) / lfDenXY : 0.0f;
-        const f32 lfYZ = (lfDenYZ > 0.0f) ? std::fabs(vpu::Dot(lrY, lrZ)) / lfDenYZ : 0.0f;
-        const f32 lfZX = (lfDenZX > 0.0f) ? std::fabs(vpu::Dot(lrZ, lrX)) / lfDenZX : 0.0f;
-        lM.mfMaxDot = (lfXY > lfYZ) ? lfXY : lfYZ;
-        if (lfZX > lM.mfMaxDot) { lM.mfMaxDot = lfZX; }
-
-        const f32 lfDen3 = lM.mfLenX * lM.mfLenY * lM.mfLenZ;
-        lM.mfDet = (lfDen3 > 0.0f) ? (vpu::Dot(lrX, vpu::Cross(lrY, lrZ)) / lfDen3) : 0.0f;
-        return lM;
-    }
-
-    // maxdot bands: [0,1e-4) [1e-4,1e-3) [1e-3,1e-2) [1e-2,0.1) [0.1,0.3) [0.3,0.6) [0.6,1]
-    inline s32 OrthoDotBand(f32 lfV)
-    {
-        if (lfV < 1.0e-4f) { return 0; }
-        if (lfV < 1.0e-3f) { return 1; }
-        if (lfV < 1.0e-2f) { return 2; }
-        if (lfV < 0.1f)    { return 3; }
-        if (lfV < 0.3f)    { return 4; }
-        if (lfV < 0.6f)    { return 5; }
-        return 6;
-    }
-
-    // det bands: (0.999,inf) (0.99,0.999] (0.9,0.99] (0.5,0.9] (0.1,0.5] (0.01,0.1] [-inf,0.01]
-    inline s32 OrthoDetBand(f32 lfV)
-    {
-        if (lfV > 0.999f) { return 0; }
-        if (lfV > 0.99f)  { return 1; }
-        if (lfV > 0.9f)   { return 2; }
-        if (lfV > 0.5f)   { return 3; }
-        if (lfV > 0.1f)   { return 4; }
-        if (lfV > 0.01f)  { return 5; }
-        return 6;
-    }
-
-    // The one shared leg of both bodies, byte-for-byte the same instruction group in each
-    // (X360 0x82619AF8..0x82619B30 and 0x825EF914..0x825EF94C):
-    //     v13 = <splatted KF_GRAVITY> * <splatted dt>
-    //     v0  = vspltw(mLinearVelocity, 1)          ; lane 1 == .y
-    //     v0  = v0 - v13
-    //     v12 = vrlimi128(mLinearVelocity, v0, 4, 0); mask 4 == insert lane 1 only
-    //     store v12 back over mLinearVelocity
-    //     IntegrateTransform(dt)                    ; dt still live in v1
-    // i.e. mLinearVelocity.y -= KF_GRAVITY * dt, then advance the pose. The console writes the
-    // whole 16-byte register back with x/z/w carried through unchanged, which is what assigning
-    // the single named lane expresses.
-    inline void ApplyGravityAndIntegrate(ExternalPhysicsBody& lrBody, VecFloat lvfDeltaTime)
-    {
-        Vector3 lvLinearVelocity = lrBody.GetLinearVelocity();
-        const __vector4 lGravityScale = { KF_GRAVITY, KF_GRAVITY, KF_GRAVITY, KF_GRAVITY };
-        const __vector4 lGravity = __vmulfp(__vspltw(lvfDeltaTime.mV, 0), lGravityScale);
-        const __vector4 lUpdated = __vsubfp(__vspltw(lvLinearVelocity.mV, 1), lGravity);
-        lvLinearVelocity.mV = __vrlimi(lvLinearVelocity.mV, lUpdated, 4, 0);
-        lrBody.SetLinearVelocity(lvLinearVelocity);
-
-        lrBody.IntegrateTransform(lvfDeltaTime);
-    }
-}
 
 // -------------------------------------------------------------------------------------------
-// VehicleManager::ReadUpdatedBodies   @0x82619A10   (DWARF :366)
+// VehicleManager::ReadUpdatedBodies   @0x82619A10   (DWARF :366; the X360 body, not the PS3 one)
 //
-// Body, read from the asm:
 //   r19 = this + 44224 == &mUsedRaceCars  (`addis r19,r14,1 ; addi r19,r19,-0x5340`)
-//   the two inlined BitArray<8u> scans (first-set-bit: field scan + isolate-lowest +
-//   `word*64 + 63 - cntlzd`; next-set-bit: linear within the field then re-scan), with the
-//   container's own bounds assert baked at CgsBitArray.h:203 -- expressed here through the
-//   committed GetFirstNonZeroBit()/GetNextNonZeroBit() pair, whose bit math is that same
-//   arithmetic, and with the assert hoisted to the call site (the committed BitArray header is
-//   deliberately assert-free; the CrashingRaceCarInterface::SetFromVehicleOutputInterface
-//   precedent in BrnVehicleOutputInterface.cpp does exactly this).
+//   the two inlined BitArray<8u> scans (first-set-bit, next-set-bit), whose bounds assert
+//   (CgsBitArray.h:203) ARTIST bakes only into the NEXT-bit scan (0x82619B5C): there is no assert
+//   ahead of the first car.
 //   per set slot:  `mulli r11, r31, 0x1460 ; add r11,r11,r14 ; addi r11,r11,0x740`
 //                  == &maRaceCarVehicles[slot]  (console stride 5216, base +1856)
 //                  `lbz r10, 0x70(r11)` == mbFrozen -> skip when set
-//                  the shared gravity+integrate leg above, on the +0x10 base sub-object
 //   tail:          r3 = this + 44768, r4 = the (still unread) queue, v1 = dt
 //                  -> PhysicalTrafficManager::ReadUpdatedBodies
 //
@@ -182,118 +58,90 @@ namespace
 // slot 1 onward while still compiling, linking and running.
 // -------------------------------------------------------------------------------------------
 void VehicleManager::ReadUpdatedBodies(
-    const CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody, 200>* lpUpdatedBodyQueue,
-    VecFloat lvfTimeStep)
+    const CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody, 200>* lpUpdatedBodies,
+    VecFloat lvfSimTimeStep)
 {
+    // The one CgsBitArray.h:203 assert ARTIST makes here (0x82619B5C) belongs to the inlined GetNextNonZeroBit; the
+    // copy this body used to place ahead of each car has no counterpart in the asm (0x82619AE0 reads the car at once).
     for (s32 liRaceCar = mUsedRaceCars.GetFirstNonZeroBit();
          liRaceCar >= 0;
          liRaceCar = mUsedRaceCars.GetNextNonZeroBit(liRaceCar))
     {
-        CGS_ASSERT_AT(static_cast<u32>(liRaceCar) < 8u, "invalid index : < 8", CGS_ARTIST_FILE_CGSBITARRAY_H, 203);   // CgsBitArray.h:203
+        RaceCarPhysics* lpRaceCar = &maRaceCarVehicles[liRaceCar];
 
-        RaceCarPhysics& lrRaceCar = maRaceCarVehicles[liRaceCar];
-
-        if (lrRaceCar.IsFrozen())
+        if (!lpRaceCar->IsFrozen())
         {
-            continue;
+            Vector3 lLinVel = lpRaceCar->GetLinearVelocity();
+            lLinVel.SetY(lLinVel.Y() - KF_GRAVITY * lvfSimTimeStep);
+            lpRaceCar->SetLinearVelocity(lLinVel);
+            lpRaceCar->IntegrateTransform(lvfSimTimeStep);
         }
-
-        ApplyGravityAndIntegrate(lrRaceCar, lvfTimeStep);
-
-   // [ortho] witness -- opt-in, read-only
     }
 
     // The queue is handed on exactly as received -- this function never looked inside it.
-    mPhysicalTrafficManager.ReadUpdatedBodies(lpUpdatedBodyQueue, lvfTimeStep);
+    mPhysicalTrafficManager.ReadUpdatedBodies(lpUpdatedBodies, lvfSimTimeStep);
 }
 
 // -------------------------------------------------------------------------------------------
-// PhysicalTrafficManager::ReadUpdatedBodies   @0x825EF608
+// PhysicalTrafficManager::ReadUpdatedBodies   @0x825EF608   (DWARF BrnPhysicalTrafficManager.cpp:1932..2017)
 //
 // Two halves, and the FIRST is the only consumer of the queue anywhere in this pair:
 //
-//  1. A DEV DUPLICATE-DETECTION SWEEP. The O(n^2) double loop compares every event's leading
-//     8-byte mID against every other's and fires "Recieved two update events for rigid body
-//     0x%08X%08X" (the console's own spelling, typo included) at :1945 on a match. It reads
-//     nothing else and changes nothing. `i == j` is skipped by the console's own `cmpw r22,r24 ;
-//     beq` -- so the guard is index equality, not id equality.
+//  1. A DEV DUPLICATE-DETECTION SWEEP (DWARF locals liIndexA / liIndexB :1936/:1937, lBodyIdA :1941,
+//     lStrStream :1945). The O(n^2) double loop compares every event's leading 8-byte mID against every
+//     other's and fires the streamed assert "Recieved two update events for rigid bodies with the same
+//     ID: " << lBodyIdA at :1945 on a match (the stream's two AppendFormat calls "0x%08X" and "%08X" are
+//     operator<<(u64), 0x825EF720..0x825EF744). `i == j` is skipped by the console's own
+//     `cmpw r22,r24 ; beq`, so the guard is index equality, not id equality.
 //
 //  2. The same gravity + IntegrateTransform leg as the race-car half, over the used-traffic
 //     bitset (`addis r22,r20,2 ; addi r22,r22,-0x6798` == this + 104552 == mUsedTrafficVehicles,
-//     capacity 20), through mpaTrafficVehicles[i].mpVehicleBody (`lwz 0x1C`), guarded by that
-//     vehicle's mu8PhysicalType (`lbz 0x32`) being E_PHYSICAL_TRAFFIC_TYPE_FULL and by the body's
-//     own mbFrozen (`lbz 0x70`).
-//
-// THE TYPE TEST IS EMITTED TWICE and both copies are kept. The console reads mu8PhysicalType,
-// range-asserts it (BrnPhysicalTrafficVehicle.h:382) and branches on it; then RE-READS it,
-// range-asserts it AGAIN and asserts "IsFullyPhysical()" (:391) before dereferencing
-// mpVehicleBody. That is `if (!IsFullyPhysical()) continue;` followed by an inlined
-// GetVehiclePhysics() which re-checks the same predicate -- an inlining artifact of the shipped
-// source, reproduced rather than folded: folding it away would remove a shipped assert, and a
-// shipped assert is behaviour.
+//     capacity 20): DWARF locals liUsedVehicle (:1999), lpTrafficVehicle (:2003), lpTrafficPhysics
+//     (:2011) and lLinVel (:2015); its call list names GetTrafficVehicle, IsFullyPhysical and
+//     GetFullTrafficPhysics. The body's own mbFrozen (`lbz 0x70`) skips it.
 // -------------------------------------------------------------------------------------------
 void PhysicalTrafficManager::ReadUpdatedBodies(
     const CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody, 200>* lpUpdatedBodies,
-    VecFloat lvfTimeStep)
+    VecFloat lvfSimTimeStep)
 {
     CGS_ASSERT_AT(lpUpdatedBodies != 0, "lpUpdatedBodies != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1932);     // :1932
 
     // ---- 1. the dev duplicate sweep (the queue's ONLY reader) --------------------------------
-    for (s32 liEvent = 0; liEvent < lpUpdatedBodies->GetLength(); ++liEvent)
+    for (s32 liIndexA = 0; liIndexA < lpUpdatedBodies->GetLength(); ++liIndexA)
     {
-        const u64 lu64Id = lpUpdatedBodies->GetEvent(liEvent).mID;
+        CgsPhysics::RigidBodyId lBodyIdA = lpUpdatedBodies->GetEvent(liIndexA).mID;
 
-        for (s32 liOther = 0; liOther < lpUpdatedBodies->GetLength(); ++liOther)
+        for (s32 liIndexB = 0; liIndexB < lpUpdatedBodies->GetLength(); ++liIndexB)
         {
-            if (liEvent == liOther)
+            if (liIndexA != liIndexB && lBodyIdA == lpUpdatedBodies->GetEvent(liIndexB).mID)
             {
-                continue;
+                CGS_FAIL_STREAM_AT("Recieved two update events for rigid bodies with the same ID: " << CgsDev::E_PRINTMODE_HEXONCE << lBodyIdA,
+                                   CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1945);   // :1945
             }
-
-            CGS_ASSERT_AT(lpUpdatedBodies->GetEvent(liOther).mID != lu64Id,
-                       "Recieved two update events for rigid body 0x%08X%08X", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1945);   // :1945
         }
     }
 
     // ---- 2. gravity + integrate, per fully-physical traffic vehicle --------------------------
-    for (s32 liVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
-         liVehicle >= 0;
-         liVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liVehicle))
+    for (s32 liUsedVehicle = mUsedTrafficVehicles.GetFirstNonZeroBit();
+         liUsedVehicle >= 0;
+         liUsedVehicle = mUsedTrafficVehicles.GetNextNonZeroBit(liUsedVehicle))
     {
-        // (the console's assert text names the source-level constant ku8TotalMaxNumPhysical-
-        //  Traffic; this tree spells that same 20 as KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC, and the
-        //  message is kept verbatim as the repo convention requires)
-        CGS_ASSERT_AT(static_cast<u32>(liVehicle) < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                   "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 741);                  // :741
+        PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(liUsedVehicle);
 
-        PhysicalTrafficVehicle& lrVehicle = mpaTrafficVehicles[liVehicle];
-
-        // the first inlined copy of the predicate
-        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);                     // :382
-        if (lrVehicle.mu8PhysicalType != PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL)
+        if (lpTrafficVehicle->IsFullyPhysical())
         {
-            continue;
+            TrafficPhysics* lpTrafficPhysics = lpTrafficVehicle->GetFullTrafficPhysics();
+
+            if (!lpTrafficPhysics->IsFrozen())
+            {
+                Vector3 lLinVel = lpTrafficPhysics->GetLinearVelocity();
+                lLinVel.SetY(lLinVel.Y() - KF_GRAVITY * lvfSimTimeStep);
+                lpTrafficPhysics->SetLinearVelocity(lLinVel);
+                lpTrafficPhysics->IntegrateTransform(lvfSimTimeStep);
+            }
         }
-
-        // the second copy, inlined from GetVehiclePhysics() -- kept as shipped
-        CGS_ASSERT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");                     // :382
-        CGS_ASSERT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,
-                   "IsFullyPhysical()");                                          // :391
-
-        SimpleVehiclePhysics* const lpBody = lrVehicle.mpVehicleBody;
-
-        if (lpBody->IsFrozen())
-        {
-            continue;
-        }
-
-        ApplyGravityAndIntegrate(*lpBody, lvfTimeStep);
     }
 }
 }
 }
 
-#undef CGS_ARTIST_FILE_CGSBITARRAY_H
-#undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H

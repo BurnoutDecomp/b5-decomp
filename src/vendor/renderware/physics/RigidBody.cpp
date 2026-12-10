@@ -96,26 +96,8 @@ RigidBody& RigidBody::operator=(const RigidBody& rOther)
 // the console's lvx/stvx register copies do. The w lanes are reproduced verbatim
 // rather than zeroed, because the console copy is a whole-register move.
 // ---------------------------------------------------------------------------
-rw::math::vpu::Matrix44Affine RigidBody::GetTransform() const
-{
-    rw::math::vpu::Matrix44Affine lResult;
-    // Each aligned native row comprises the packed triple and its adjacent word.
-    lResult.xAxis = __lvx(&mRi, 0);
-    lResult.yAxis = __lvx(&mUp, 0);
-    lResult.zAxis = __lvx(&mAt, 0);
-    lResult.wAxis = __lvx(&mCom, 0);
-    return lResult;
-}
-
-rw::math::vpu::Vector3 RigidBody::GetLinearVelocity() const
-{
-    return rw::math::vpu::Vector3(__lvx(&mVel, 0));
-}
-
-rw::math::vpu::Vector3 RigidBody::GetAngularVelocity() const
-{
-    return rw::math::vpu::Vector3(__lvx(&mOmega, 0));
-}
+// GetTransform / GetLinearVelocity / GetAngularVelocity are header-inline now (rigidbody.h; DWARF rigidbody.h:222,
+// no .cpp entry, no standalone ARTIST copy).
 
 // ---------------------------------------------------------------------------
 // RigidBody::GetLocalInvInertiaDiagonal -- now an inline member read in

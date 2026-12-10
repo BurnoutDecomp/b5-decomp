@@ -46,6 +46,7 @@ namespace CgsPhysics
 {
 namespace PhysicsSimulationIO
 {
+    class OutUpdateRigidBody;   // the per-frame rigid-body update event UpdatePart takes (CgsPhysicsSimulationModuleIO.h:356; `class` on X360, see CgsPhysicsSimulationIO_Events.h)
     struct InputBuffer;   // ⚠ class-key fixed 2026-08-06 (struct per CgsPhysicsSimulationModuleIO.h:43)               // sim-input buffer (CreatePart/RemovePart/UpdateRWBodies)
 }
 }
@@ -136,7 +137,6 @@ namespace Deformation
     // Already forward-declared by BrnPhysicalBodyPart.h (re-stated here for local clarity):
     struct IKBodyPart;                // static IK rig spec (CreatePart arg). Owned by BrnIKBodyPart.h.
     class DeformableObject;          // owning deformable model (CreatePart arg). Owned by BrnDeformableObject.h.
-    class OutUpdateRigidBody;       // per-frame rigid-body update event (UpdatePart). FLAG: forward-declared.
 
     // ⭐ THE FORK IS RETIRED 2026-09-06 (contact-spy wave). This was a PHANTOM
     // Deformation::ContactSpyData sharing only a name with the real
@@ -202,7 +202,7 @@ namespace Deformation
         // BrnPhysicalBodyPartPool.h:98. Apply one post-physics rigid-body update event to the
         // matching part, republishing its transform to the scene.
         // (DWARF arg2 type: OutputBuffer::SceneInputInterface* == InSceneUpdateInterface*.)
-        void UpdatePart(const OutUpdateRigidBody* lpUpdateEvent,
+        void UpdatePart(const CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody* lpUpdateEvent,
                         CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface);
 
         // BrnPhysicalBodyPartPool.h:102. Recompute ONE used part's bounding box this frame,

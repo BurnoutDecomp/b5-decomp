@@ -729,6 +729,8 @@ namespace PhysicsSimulationIO
     // a serialized record; the queue machinery is sizeof-driven end to end). The pin below is the
     // ADJACENCY form: 16 (id slot) + sizeof(RigidBody) == the attested 192 on the console's 4-byte
     // ABI, and it tracks the widened body on the host.
+    // `class` on X360: ARTIST's BaseEventQueue<class ...OutUpdateRigidBody>::AddEvent (0x828A66F8) carries the class key in its __FUNCTION__ text ("BaseEventQueue<class CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody>::AddEvent", the string its
+    // index assert loads, compared by the data check); the older PS3 DWARF (CgsPhysicsSimulationModuleIO.h:356) says `struct`. ARTIST decides.
     class CGS_ALIGN(16) OutUpdateRigidBody : public Event
     {
     public:
