@@ -139,8 +139,14 @@ namespace Deformation
 
         // BrnDetachedPartManager.h:86. Emit the detached-part render + current-position events
         // for every live part into the two deformation output interfaces. const.
+        // Header-inline: DWARF's BrnDetachedPartManager.cpp dump has no OutputEvents entry and ARTIST keeps no
+        // copy (`work match show` finds no function of this name); DeformationManager::OutputData 0x826225D8
+        // calls PhysicalBodyPartPool::OutputEvents 0x8260DBE8 directly with the manager as `this`.
         void OutputEvents(DeformationOutputInterfaceForEntityModules* lpOutputForEntityModules,
-                          DeformationOutputInterface* lpOutput) const;
+                          DeformationOutputInterface* lpOutput) const
+        {
+            mPartPool.OutputEvents(lpOutputForEntityModules, lpOutput);
+        }
 
         // ----- per-frame drivers ---------------------------------------------------------
 
@@ -167,7 +173,12 @@ namespace Deformation
 
         // BrnDetachedPartManager.h:106. Add any parts pending scene insertion to the scene.
         // (DWARF arg type: OutputBuffer::SceneInputInterface* == InSceneUpdateInterface*.)
-        void AddPartsToScene(CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface);
+        // Header-inline: no entry in DWARF's BrnDetachedPartManager.cpp dump, and ARTIST keeps no copy
+        // (UpdatePostPhysics 0x82630420 calls PhysicalBodyPartPool::AddPartsToScene 0x8260CF38 directly).
+        void AddPartsToScene(CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface)
+        {
+            mPartPool.AddPartsToScene(lpSceneInterface);
+        }
 
         // ----- queries / accessors -------------------------------------------------------
 

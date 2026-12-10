@@ -199,19 +199,9 @@ public:
         }
 
         // h:387 -- reset to the at-rest record (the Module::Construct seed:
-        // {0, E_FREE_BUFFER, 0, 0, 0, 0.0}).
-        void Construct()
-        {
-            // The statement order the PS3 line table gives the definition (CgsSoundPlaybackModule.cpp:1291..1296:
-            // ReadStream, status, buffer, grace time, voice id, close flag); ARTIST's three inlined copies in
-            // Module::Construct 0x826C0EC0 store in that order.
-            mReadStream      = static_cast<CgsFileSystem::StreamDeviceDiskRead*>(0);
-            mBufferStatus    = E_FREE_BUFFER;
-            mpBuffer         = 0;
-            mfGraceWaitTime  = 0.0f;
-            mVoiceId         = 0;
-            mbQueuedForClose = false;
-        }
+        // {0, E_FREE_BUFFER, 0, 0, 0, 0.0}). Declared here, defined in CgsSoundPlaybackModule.cpp as the PS3
+        // line table places its body (cpp:1291..1296); ARTIST inlines it into Module::Construct 0x826C0EC0.
+        void Construct();
 
         // h:391 / h:394 / h:414 / h:417 -- their own ledger surface (the buffer
         // adopt/release slices); declared for the DWARF method set.

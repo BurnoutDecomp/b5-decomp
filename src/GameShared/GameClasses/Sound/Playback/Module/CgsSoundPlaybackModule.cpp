@@ -1007,6 +1007,19 @@ void Module::DoCloseStream(const CgsFileSystem::ReadStream* lpReadStream)
     mStreamMutex.Unlock();
 }
 
+// StreamBuffer::Construct: the statement order the PS3 line table gives the definition
+// (CgsSoundPlaybackModule.cpp:1291..1296: ReadStream, status, buffer, grace time, voice id, close flag);
+// ARTIST's three inlined copies in Module::Construct 0x826C0EC0 store in that order.
+void Module::StreamBuffer::Construct()
+{
+    mReadStream      = static_cast<CgsFileSystem::StreamDeviceDiskRead*>(0);
+    mBufferStatus    = E_FREE_BUFFER;
+    mpBuffer         = 0;
+    mfGraceWaitTime  = 0.0f;
+    mVoiceId         = 0;
+    mbQueuedForClose = false;
+}
+
 // ---------------------------------------------------------------------------
 // operator++(Module::EPrepareStage&, int)  @ 0x82681C70
 //   old=*a1; new=old+1; *a1=new (stored UNCONDITIONALLY, before the guard);

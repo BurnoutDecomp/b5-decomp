@@ -457,19 +457,8 @@ namespace CgsPhysics
         maRWDrives[liIndex] = lpRWDrive;
     }
 
-    // DWARF h:237. ⭐ ADDED 2026-08-06 (the spy wave). No out-of-line symbol -- the console
-    // inlines it into AddDriveSpiesToOutputQueue @0x828A5D84..0x828A5E08 as the checked
-    // maGameIDs[liIndex] read behind asserts h:648 (`cmpwi r30,1` == liIndex < knSize) /
-    // h:649 (`lbz 0x90(this+liIndex)` == mabUsedSlot), closing with the 8-byte
-    // `ldx (liIndex+0x11)<<3` off maGameIDs. The JointData::GetGameID shape exactly.
-    DriveId DriveData::GetGameID(s32 liIndex)
-    {
-        CGS_ASSERT_AT(liIndex < KI_SIZE,
-            "liIndex < knSize", KAC_ARTIST_ASSERT_FILE, 648 /* ARTIST 0x828A5D98 */);       // h:648 tripwire (blt skips)
-        CGS_ASSERT_AT(mabUsedSlot[liIndex],
-            "mabUsedSlot[liIndex]", KAC_ARTIST_ASSERT_FILE, 649 /* ARTIST 0x828A5DC0 */);   // h:649 tripwire (bne skips)
-        return maGameIDs[liIndex];
-    }
+    // DriveData::GetGameID (DWARF h:237, asserts h:648 / h:649) is header-inline: its body is in
+    // CgsPhysicsSimulationModule.h.
 
     // ===================== RigidBodyData ===================================
 

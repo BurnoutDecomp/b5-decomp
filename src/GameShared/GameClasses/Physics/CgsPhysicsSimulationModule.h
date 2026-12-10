@@ -447,6 +447,22 @@ namespace CgsPhysics
         bool               mabUsedSlot[1];       // X360 @+0x90            -> 144
     };
 
+    // DWARF h:237 declares DriveData::GetGameID, defined inline in this header (its asserts are h:648 /
+    // h:649); ARTIST's AddDriveSpiesToOutputQueue 0x828A5D84..0x828A5E08 loads the d:\p4 spelling of this
+    // header's path for both (0x820F1280) and keeps no out-of-line copy.
+    #ifndef CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE
+    #define CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE \
+        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\physics\\CgsPhysicsSimulationModule.h"
+    #endif
+    inline DriveId DriveData::GetGameID(s32 liIndex)
+    {
+        CGS_ASSERT_AT(liIndex < KI_SIZE,
+            "liIndex < knSize", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 648 /* ARTIST 0x828A5D98 */);
+        CGS_ASSERT_AT(mabUsedSlot[liIndex],
+            "mabUsedSlot[liIndex]", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 649 /* ARTIST 0x828A5DC0 */);
+        return maGameIDs[liIndex];
+    }
+
     // ---- RigidBodyData (DWARF CgsPhysicsSimulationModule.h:64) --------------
     // knSize == 200. Struct-of-arrays slot table indexed by slot. Unlike
     // JointData/DriveData there is NO mabUsedSlot[] array: the "slot in use"

@@ -665,8 +665,11 @@ namespace Deformation
     // ==========================================================================================
     DeformableObject* DeformationManager::GetPlayerCarModel()
     {
-        CGS_ASSERT(miPlayerModelIndex >= 0,
-                   "Trying to access deformable object for player when it isn't active");
+        // ARTIST 0x825B4514..0x825B4588 streams the message and names this header with line 677 (assert_kind:
+        // stream, "..\\..\\..\\GameSource\\Physics/DeformationManager/BrnDeformationManager.h").
+        CGS_ASSERT_STREAM_AT(miPlayerModelIndex >= 0,
+                             "Trying to access deformable object for player when it isn't active",
+                             CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 677);
         return &mpaModels[miPlayerModelIndex];
     }
 
@@ -877,6 +880,10 @@ namespace Deformation
     {
         CgsDev::PerfMonCpu::StartMonitor(miTotalDeformationPerfMon);
         CgsDev::PerfMonCpu::StartMonitor(miUpdatePostPhysicsPerfMon);
+
+        // DWARF BrnDeformationManager.cpp:844 lists lpOutputInterface and its call; ARTIST makes the call
+        // (0x82630478, GetDeformationOutputInterface 0x825A0128) and never reads the result.
+        DeformationOutputInterface* lpOutputInterface = lpOutputBuffer->GetDeformationOutputInterface();
 
         // The module-output scene interface, through the same reinterpret seam the mounted
         // PhysicsModule::Update read-backs use (the storage member is opaque on the host).
