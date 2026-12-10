@@ -76,6 +76,12 @@ namespace Vehicle
         // Reset(0). Returns true.
         bool Prepare(const EngineAttribs* lpAttribs);                    // h:67
 
+        // DWARF Engine.h:74 (header-inline: no Engine.cpp entry, and ARTIST keeps no copy). The PS3 body
+        // (._ZN10BrnPhysics7Vehicle6Engine13SwitchAttribsEPKNS0_14VehicleAttribs13EngineAttribsE @0x6B40E4)
+        // is the 0xA0-byte copy over the leading mAttribs, the `bl memcpy` ARTIST inlines into
+        // VehiclePhysics::SwitchAttribs (0x8261E4B4..0x8261E4C8) with the source address computed first.
+        void SwitchAttribs(const EngineAttribs* lpAttribs) { mAttribs = *lpAttribs; }
+
         // The live engine drive (lane x of +0xA0) and crank speed (lane y of +0xB0): ARTIST reads
         // them with `lvx128 ; vspltw` in VehicleOutputInterface::UpdateRaceCarState @0x825ECB14.
         VecFloat GetEngineTorque() const { return GetEngineDrive(); }    // h:87

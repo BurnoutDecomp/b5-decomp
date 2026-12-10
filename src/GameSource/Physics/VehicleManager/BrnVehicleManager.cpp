@@ -4,6 +4,7 @@
 #include "GameSource/Physics/VehicleManager/BrnVehicleManager.h"
 #include "GameSource/GameState/BrnGameStateSharedIO.h"   // GameStateModuleIO::IsShowtimeGameMode (ProcessDeformationStates)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.h"  // RaceCarPhysics::SetCrashing (declare-only callee)
+#include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationInputInterface.h"  // DeactivateDeformationModel (PhysicallyUncrashRaceCar)
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"                    // CgsContainers::BitArray<N> (crash-data free-list + taken-down bitset)
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"     // CgsDev::PerfMonCpu::AddMonitor -- Construct's thirty monitors
 #include "GameShared/GameClasses/Core/CgsAssert.h"                            // CGS_ASSERT -- the two asserts Construct fires
@@ -610,6 +611,12 @@ namespace Vehicle
             lValidatedVictimId = mPhysicalTrafficManager.maTrafficEntityIDs[liVictimIndex];
         }
 
+        // DWARF's local `VolumeInstanceId lRaceCarVolumeInstanceID` (BrnVehicleManager.cpp:6910): the 64-bit id
+        // AddRaceCarCrashEvent takes in r4, its entity word in the high dword (SetEntityId, CgsVolumeInstanceId.h:80).
+        // Cleared first, as SetNetworkCarCrashing does (ARTIST's `sldi`, no load of the slot).
+        CgsSceneManager::VolumeInstanceId lRaceCarVolumeInstanceID(0);
+        lRaceCarVolumeInstanceID.SetEntityId(lValidatedVictimId);
+
         // ---- Step 2b: the same remap for the AGGRESSOR, by its OWN index ----
         // A traffic-owned aggressor id is republished as the traffic slot's global entity id; a
         // race-car-owned one passes through unchanged. This is the id the victim's record and the
@@ -665,10 +672,10 @@ namespace Vehicle
                 // handed the pile-on event the PREVIOUS wreck's normal.
                 // The event's scalar float is the crash SPEED IN MPH -- the .x lane of the victim's
                 // packed speed/time vector, not a position.
-                // ARTIST passes the victim's 64-bit VolumeInstanceId (r4, 0x826354A0); this body still holds the
-                // entity word, so the id is rebuilt with the entity in the high dword until the victim parameter is retyped.
+                // ARTIST passes the victim's 64-bit VolumeInstanceId (r4, 0x826354A0): DWARF's local
+                // lRaceCarVolumeInstanceID (h:6910), set from the validated entity id above.
                 lpManagerOutputInterface->AddRaceCarCrashEvent(
-                    CgsSceneManager::VolumeInstanceId(static_cast<u64>(static_cast<u32>(lValidatedVictimId)) << 32),
+                    lRaceCarVolumeInstanceID,
                     lRemappedAggressorId,
                     lCollisionNormal,
                     lContactPoint,
@@ -782,9 +789,9 @@ namespace Vehicle
             // Fire the FULL crash event.
             if (lpManagerOutputInterface)
             {
-                // The victim's 64-bit VolumeInstanceId (r4, 0x826347C4), rebuilt from the entity word as above.
+                // The victim's VolumeInstanceId (r4, 0x826347C4): lRaceCarVolumeInstanceID, as above.
                 lpManagerOutputInterface->AddRaceCarCrashEvent(
-                    CgsSceneManager::VolumeInstanceId(static_cast<u64>(static_cast<u32>(lValidatedVictimId)) << 32),
+                    lRaceCarVolumeInstanceID,
                     lRemappedAggressorId,
                     lCollisionNormal,
                     lContactPoint,
@@ -797,14 +804,13 @@ namespace Vehicle
 
                 // Push the 32-byte crash record onto the game-side event queue at the vehicle
                 // output interface's +0x65F0 -- the same sink as the takedown/grind pushes.
-                RaceCarCrashIoEventRecord lEventRecord;
-                lEventRecord.mVictimEntityId  = lValidatedVictimId;
-                lEventRecord.mCrasherEntityId = lRemappedAggressorId;
-                lEventRecord.mbFlag           = 0;
-                lEventRecord.mfReserved       = 0.0f;
-                lEventRecord.muVictimIndex    = static_cast<u32>(liVictimIndex);
-                lpVehicleOutputInterface->GetGameEventQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lEventRecord), 63, 32);
+                BrnGameState::GameStateModuleIO::VehicleCrashedEvent lVehicleCrashedEvent;   // DWARF :7032
+                lVehicleCrashedEvent.mCrashedEntityID         = lValidatedVictimId;
+                lVehicleCrashedEvent.mCrashedIntoEntityID     = lRemappedAggressorId;
+                lVehicleCrashedEvent.mbIsTraffic              = false;
+                lVehicleCrashedEvent.mfTrafficVehicleMass     = 0.0f;
+                lVehicleCrashedEvent.meActiveRaceCarIndex     = static_cast<EActiveRaceCarIndex>(liVictimIndex);
+                lpVehicleOutputInterface->GetGameEventQueue()->AddGameEvent(lVehicleCrashedEvent);
             }
         }
 
@@ -855,6 +861,48 @@ namespace Vehicle
         {
             const u32 luRemappedIndex = (static_cast<u32>(lRemappedAggressorId) >> 10) & 0x3FFF;
             lpManagerOutputInterface->AddRemappedEntityIdEvent(luRemappedIndex);
+        }
+    }
+
+    // ===========================================================================================
+    // PhysicallyCrashRaceCar -- DWARF BrnVehicleManager.cpp:7132 (bool result, h:1227). A car whose
+    // physics is crashing has its deformation model switched on and its deformable box reset onto
+    // the original box; the result says whether that happened. The PS3 body reads the same
+    // flag and returns the same bool; neither request interface is read.
+    // ===========================================================================================
+    bool VehicleManager::PhysicallyCrashRaceCar(u16 leActiveRaceCarIndex,
+                                                BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
+                                                BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
+    {
+        (void)lpRequestOutputInterface;
+        (void)lpDeformationInterface;
+        if (maRaceCarVehicles[leActiveRaceCarIndex].mbCrashing)
+        {
+            maRaceCarVehicles[leActiveRaceCarIndex].SetDeformationModelIsActive(true);
+            maRaceCarVehicles[leActiveRaceCarIndex].ResetDeformableAABB();
+            return true;
+        }
+        return false;
+    }
+
+    // ===========================================================================================
+    // PhysicallyUncrashRaceCar -- DWARF BrnVehicleManager.cpp:7183. The PS3 body is one guarded post
+    // of the handling body's DeactivateDeformationModel event (its other calls are that member and the
+    // queue's AddEvent). The request interface is not read.
+    // ===========================================================================================
+    void VehicleManager::PhysicallyUncrashRaceCar(u16 leActiveRaceCarIndex,
+                                                  BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
+                                                  BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
+                                                  f32 lfInitialDamageAmount,
+                                                  bool lbResetDeformation,
+                                                  BrnPhysics::Deformation::DeformationResetType leDeformationResetType)
+    {
+        (void)lpRequestOutputInterface;
+        if (lbResetDeformation)
+        {
+            lpDeformationInterface->DeactivateDeformationModel(maRaceCarHandlingBodyIDs[leActiveRaceCarIndex],
+                                                               lfInitialDamageAmount,
+                                                               leDeformationResetType);
         }
     }
 

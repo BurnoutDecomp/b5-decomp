@@ -1444,6 +1444,15 @@ namespace Vehicle
         mEngine.Reset(MakeVehicleVecFloat( lfAverage, lfAverage, lfAverage, lfAverage ));
     }
 
+    // VehiclePhysics::Reset() -- DWARF VehiclePhysics.cpp:6421. The PS3 body is the base wrapper
+    // (SimpleVehiclePhysics::Reset(), which also clears the frozen flag) followed by Reset(Vector3)
+    // at a zero velocity built on the stack. ARTIST inlines it at every caller (see the declaration).
+    void VehiclePhysics::Reset()
+    {
+        SimpleVehiclePhysics::Reset();
+        Reset(Vector3(0.0f, 0.0f, 0.0f));
+    }
+
     // ==============================================================================================
     //  @0x825FDD78  BrnPhysics::Vehicle::VehiclePhysics::Reset(Vector3)   (232 X360 instrs)
     // ==============================================================================================
@@ -6543,7 +6552,7 @@ namespace Vehicle
     {
         SimpleVehiclePhysics::SwitchAttribs(lpAttribs);
         mpAttribs = lpAttribs;
-        std::memcpy(&mEngine, &lpAttribs->mEngineAttribs, sizeof(VehicleAttribs::EngineAttribs));
+        mEngine.SwitchAttribs(&lpAttribs->mEngineAttribs);   // Engine.h:74, the 0xA0 copy (0x8261E4B4..0x8261E4C8)
         SetupSuspension();
     }
 

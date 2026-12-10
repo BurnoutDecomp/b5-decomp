@@ -1210,6 +1210,23 @@ struct VehicleLeaptEvent : public GameEvent<E_EVENT_VEHICLE_LEAPT>
     s32 miVehicleLeaptCount;   // +0x00
 };
 
+// A race car or traffic vehicle crashed (id 63, 32 bytes). DWARF BrnGameEvents.h:1468..1476 names the six
+// members and their order. VehicleManager::SetNetworkCarCrashing writes the first two, the flag, the
+// float and the index at 0x82634800..0x82634818 and leaves the CgsID untouched.
+struct VehicleCrashedEvent : public GameEvent<E_EVENT_VEHICLE_CRASHED>
+{
+    CgsSceneManager::EntityId mCrashedEntityID;       // +0x00 (:1471)
+    CgsSceneManager::EntityId mCrashedIntoEntityID;   // +0x04 (:1472)
+    CgsID                     mCrashedEntityCgsId;    // +0x08 (:1473)
+    bool                      mbIsTraffic;            // +0x10 (:1474)
+    f32                       mfTrafficVehicleMass;   // +0x14 (:1475)
+    EActiveRaceCarIndex       meActiveRaceCarIndex;   // +0x18 (:1476)
+};
+CGS_STATIC_ASSERT((offsetof(VehicleCrashedEvent, mbIsTraffic)           == 0x10), "event 63 flag byte at +0x10 (stb 0x140)");
+CGS_STATIC_ASSERT((offsetof(VehicleCrashedEvent, mfTrafficVehicleMass)  == 0x14), "event 63 float at +0x14 (stfs 0x144)");
+CGS_STATIC_ASSERT((offsetof(VehicleCrashedEvent, meActiveRaceCarIndex)  == 0x18), "event 63 index at +0x18 (stw 0x148)");
+CGS_STATIC_ASSERT((sizeof(VehicleCrashedEvent) == 32), "event 63 is posted with size 32 (li r6,0x20)");
+
 // The crashing car reached a new road (id 48, 1 byte). The arm copies the flag into action 141.
 struct EnterNewRoadEvent : public GameEvent<E_EVENT_ENTER_NEW_ROAD>
 {

@@ -663,6 +663,19 @@ namespace Vehicle
         // ==========================================================================================
         void Reset(Vector3 lvVelocity);
 
+        // DWARF VehiclePhysics.cpp:6421 (the PS3 body is ._ZN10BrnPhysics7Vehicle14VehiclePhysics5ResetEv
+        // @0x6EAEC4). ARTIST keeps no standalone copy: it is inlined into VehicleManager::
+        // ProcessCrashingNetworkCars (0x8263CBC8..0x8263CBFC), VehiclePhysics::Construct (0x8262DD14..)
+        // and TrafficPhysics::Construct (0x8262E9A8..). Bodied in VehiclePhysics.cpp.
+        void Reset();
+
+        // DWARF VehiclePhysics.h:2015 (header-inline; _compile BrnPhysicsUnity2.cpp:7283).
+        void SetDeformationModelIsActive(bool lbDeformationModelIsActive) { mbDeformationModelIsActive = lbDeformationModelIsActive; }
+
+        // DWARF VehiclePhysics.h:697. ARTIST reads the +0xEF0 register's lane x and splats it
+        // (`lvx128 ; vspltw v0,v0,0`, VehicleManager::SetNetworkCarCrashing 0x82634800).
+        VecFloat GetSpeedOnLastCrashMPH() const { return mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.X(); }
+
         // @0x8262DBD0: the console constructor -- clear the four wheels + springs, build the engine
         // and both embedded attribute sets, clear the above-ground test / half-extent / air-ram +
         // spin allocators, then base-Reset, unfreeze and Reset(0). Bodied in VehiclePhysics.cpp.

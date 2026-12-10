@@ -37,6 +37,7 @@
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"                               // BitArray<8> / BitArray<32>
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                         // GetFirstEvent / GetNextEvent
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                       // CGS_ASSERT
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"                               // gpDebugPrint / gxMessageFilterFlags (SetNetworkCarCrashing's trace)
 #include "rw/math/vpu/vector3_operation.h"                                               // GetVector3_XAxis
 #define CGS_ARTIST_BRNVEHICLEMANAGER_PROCESSCRASHINGNETWORKCARS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManager.cpp"
 namespace BrnPhysics
@@ -57,257 +58,232 @@ namespace Vehicle
     // ProcessCrashingNetworkCars
     // =============================================================================================
     void VehicleManager::ProcessCrashingNetworkCars(
-            const VehicleDriverInputInterface* lpDriverInputInterface,
+            const VehicleDriverInputInterface* lpInputInterface,
             BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
             VehicleManagerOutputInterface* lpManagerOutputInterface,
             BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
             VehicleOutputInterface* lpVehicleOutputInterface)
     {
-        const VehicleDriverInputInterface::UpdateDriverEventQueue* const lpQueue =
-            lpDriverInputInterface->GetUpdateDriverQueue();
+        // The locals and their order are DWARF's (BrnVehicleManager.cpp:3841..3877): lpDriverQueue,
+        // liId / liSize, lpEvent, then leDriverActiveRaceCarIndex / lpControls, and the two EntityIds
+        // built by EntityId::Set (ARTIST inlines its CgsEntityId.h:116 assert at 0x8263CA98 / 0x8263CAC0).
+        const VehicleDriverInputInterface::UpdateDriverEventQueue* lpDriverQueue =
+            lpInputInterface->GetUpdateDriverQueue();
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liEventSize = 0;
-        s32 liEventType = lpQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        s32 liId;
+        s32 liSize;
+        const CgsModule::Event* lpEvent;
+        liId = lpDriverQueue->GetFirstEvent(&lpEvent, &liSize);
 
-        while (liEventType >= 0)
+        while (liId >= 0)
         {
-            const CgsModule::Event* const lpThisEvent = lpEvent;
-
-            if (liEventType == E_DRIVER_TYPE_NETWORK)
+            if (liId == E_DRIVER_TYPE_NETWORK)
             {
-                const BrnNetworkDriverControls* const lpControls =
-                    static_cast<const BrnNetworkDriverControls*>(lpThisEvent);
-                const s32 liDriverActiveRaceCarIndex = lpControls->miVehicleID;
+                const BrnNetworkDriverControls* lpControls =
+                    static_cast<const BrnNetworkDriverControls*>(lpEvent);
+                const EActiveRaceCarIndex leDriverActiveRaceCarIndex =
+                    static_cast<EActiveRaceCarIndex>(lpControls->miVehicleID);
 
-                CGS_ASSERT(maeRaceCarTypes[liDriverActiveRaceCarIndex]
-                               != BrnWorld::E_RACE_CAR_TYPE_PLAYER,
-                           "maeRaceCarTypes[leDriverActiveRaceCarIndex] != "
-                           "BrnWorld::E_RACE_CAR_TYPE_PLAYER");
-
-                // A record for a car that is no longer a network car ENDS the drain -- the console
-                // leaves the function here rather than skipping the record.
-                if (maeRaceCarTypes[liDriverActiveRaceCarIndex] != BrnWorld::E_RACE_CAR_TYPE_NETWORK)
+                // A record for a car that is no longer a network car ENDS the drain: ARTIST leaves
+                // the function from this arm (0x8263CC28 .. 0x8263CC60), asserting first that the
+                // car is not the player's (PS3 BrnVehicleManager.cpp:3866 holds the same arm).
+                if (maeRaceCarTypes[leDriverActiveRaceCarIndex] != BrnWorld::E_RACE_CAR_TYPE_NETWORK)
                 {
-                    break;
+                    CGS_ASSERT_AT(maeRaceCarTypes[leDriverActiveRaceCarIndex] != BrnWorld::E_RACE_CAR_TYPE_PLAYER,
+                               "maeRaceCarTypes[leDriverActiveRaceCarIndex] != "
+                               "BrnWorld::E_RACE_CAR_TYPE_PLAYER", CGS_ARTIST_BRNVEHICLEMANAGER_PROCESSCRASHINGNETWORKCARS_FILE, 3870);
+                    return;
                 }
 
-                CGS_ASSERT_AT(liDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                CGS_ASSERT_AT(leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                            "leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNVEHICLEMANAGER_PROCESSCRASHINGNETWORKCARS_FILE, 3874);
-                CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(static_cast<u32>(liDriverActiveRaceCarIndex)),
+                CGS_ASSERT_AT(mUsedRaceCars.IsBitSet(static_cast<u32>(leDriverActiveRaceCarIndex)),
                            "mUsedRaceCars.IsBitSet( leDriverActiveRaceCarIndex )", CGS_ARTIST_BRNVEHICLEMANAGER_PROCESSCRASHINGNETWORKCARS_FILE, 3875);
 
-                RaceCarPhysics& lrCar = maRaceCarVehicles[liDriverActiveRaceCarIndex];
-
-                if (lpControls->mbCrash)
+                // ARTIST tests mbCrash and mbCrashing as one condition per arm: after the commit arm's
+                // mbCrashing test fails (0x8263CA7C), it re-tests mbCrash (0x8263CB04, r10 from
+                // 0x8263CA60) before the un-crash arm's mbCrashing test (0x8263CB14), and the first
+                // mbCrash test branches straight past that re-test (0x8263CA68 -> 0x8263CB0C).
+                if (lpControls->mbCrash && !maRaceCarVehicles[leDriverActiveRaceCarIndex].mbCrashing)
                 {
                     // The remote peer says this car is wrecked. Commit it once.
-                    if (!lrCar.mbCrashing)
+                    CgsSceneManager::EntityId lCrashedIntoEntityID = 0;
+                    if (lpControls->meCrasherRaceCarIndex != -1)
                     {
-                        CgsSceneManager::EntityId lCrasherEntityId = 0u;
-                        if (lpControls->meCrasherRaceCarIndex != -1)
-                        {
-                            CGS_ASSERT_AT(static_cast<u32>(lpControls->meCrasherRaceCarIndex) < (1u << 14),
-                                       "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);
-                            lCrasherEntityId = PackRaceCarEntityId(
-                                static_cast<u32>(lpControls->meCrasherRaceCarIndex));
-                        }
-
-                        CGS_ASSERT_AT(static_cast<u32>(liDriverActiveRaceCarIndex) < (1u << 14),
-                                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);
-                        SetNetworkCarCrashing(
-                            PackRaceCarEntityId(static_cast<u32>(liDriverActiveRaceCarIndex)),
-                            lCrasherEntityId,
-                            0.0f,
-                            lpRequestOutputInterface,
-                            lpManagerOutputInterface,
-                            lpVehicleOutputInterface,
-                            lpDeformationInterface);
+                        lCrashedIntoEntityID.Set(BrnWorld::E_ENTITYTYPE_RACECAR,
+                                                 static_cast<u32>(lpControls->meCrasherRaceCarIndex), 0);
                     }
+
+                    CgsSceneManager::EntityId lRaceCarEntityID;
+                    lRaceCarEntityID.Set(BrnWorld::E_ENTITYTYPE_RACECAR,
+                                         static_cast<u32>(leDriverActiveRaceCarIndex), 0);
+                    SetNetworkCarCrashing(
+                        lRaceCarEntityID,
+                        lCrashedIntoEntityID,
+                        0.0f,
+                        lpRequestOutputInterface,
+                        lpManagerOutputInterface,
+                        lpVehicleOutputInterface,
+                        lpDeformationInterface);
                 }
-                else if (lrCar.mbCrashing)
+                else if (!lpControls->mbCrash && maRaceCarVehicles[leDriverActiveRaceCarIndex].mbCrashing)
                 {
                     // The remote peer says this car is driving again: snap it onto the record's
                     // pose, drop the deformation model and reset the vehicle physics.
-                    lrCar.SetTransform(lpControls->mTransform);
-                    lrCar.SetLinearVelocity(lpControls->mLinearVelocity);
-                    const Vector3 lvZero(__vspltisw(0));
-                    lrCar.SetAngularVelocity(lvZero);
-                    lrCar.SetMass(VecFloat(__vspltw(lrCar.GetAttribs()
-                                      ->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV, 0)));
+                    maRaceCarVehicles[leDriverActiveRaceCarIndex].SetTransform(lpControls->mTransform);
+                    maRaceCarVehicles[leDriverActiveRaceCarIndex].SetLinearVelocity(lpControls->mLinearVelocity);
+                    maRaceCarVehicles[leDriverActiveRaceCarIndex].SetAngularVelocity(Vector3(0.0f, 0.0f, 0.0f));
+                    maRaceCarVehicles[leDriverActiveRaceCarIndex].SetMass(
+                        maRaceCarVehicles[leDriverActiveRaceCarIndex].GetAttribs()->mBaseAttribs.GetMass());
 
-                    const EActiveRaceCarIndex leRaceCarIndex =
-                        static_cast<EActiveRaceCarIndex>(liDriverActiveRaceCarIndex);
-                    lpDeformationInterface->DeactivateDeformationModel(
-                        maRaceCarHandlingBodyIDs[liDriverActiveRaceCarIndex],
-                        lpDriverInputInterface->GetBaseDeformationAmount(leRaceCarIndex),
+                    // The X360 unity inlines VehicleManager::PhysicallyUncrashRaceCar (DWARF
+                    // BrnVehicleManager.cpp:7183; PS3 calls it here with lbResetDeformation = true).
+                    PhysicallyUncrashRaceCar(
+                        leDriverActiveRaceCarIndex,
+                        lpRequestOutputInterface,
+                        lpDeformationInterface,
+                        lpInputInterface->GetBaseDeformationAmount(leDriverActiveRaceCarIndex),
+                        true,
                         static_cast<BrnPhysics::Deformation::DeformationResetType>(
-                            lpDriverInputInterface->Ge(leRaceCarIndex)));
+                            lpInputInterface->Ge(leDriverActiveRaceCarIndex)));
 
-                    // Both resets run, base first, with the frozen flag cleared between them.
-                    // Explicitly qualified: RaceCarPhysics declares its own no-argument Reset, which
-                    // would otherwise hide both velocity overloads.
-                    lrCar.SimpleVehiclePhysics::Reset(lvZero);
-                    lrCar.SetFrozen(false);
-                    lrCar.VehiclePhysics::Reset(lvZero);
+                    // VehiclePhysics::Reset() (DWARF VehiclePhysics.cpp:6421): ARTIST inlines it here
+                    // (0x8263CBC8..0x8263CBFC: SimpleVehiclePhysics::Reset(0), the frozen flag cleared,
+                    // Reset(Vector3(0)), all on the VehiclePhysics base pointer) and keeps no copy. The XDK
+                    // keeps this call out of line (D12): 77.3, where the three members written out by hand
+                    // scored 91.9, a hand expansion of the helper that the brief refuses.
+                    maRaceCarVehicles[leDriverActiveRaceCarIndex].Reset();
                 }
             }
 
-            liEventType = lpQueue->GetNextEvent(lpThisEvent, &lpEvent, &liEventSize);
+            liId = lpDriverQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
         }
     }
 
     // =============================================================================================
-    // SetNetworkCarCrashing
+    // SetNetworkCarCrashing -- ARTIST 0x82633F00, DWARF BrnVehicleManager.cpp:3932 (PS3 line numbers;
+    // ARTIST's asserts sit 9 lines later: 3946 / 3947 / 3958 / 3965 / 3966).
     //
-    // lfCrashTime, the request interface and the deformation interface are passed through by the
-    // conductor but are not read on this path -- the remote crash carries no contact geometry and
-    // queues no deformation work of its own.
+    // The remote-crash twin of SetRaceCarCrashing: no suppression gate, no takedown classification
+    // and no contact geometry -- the remote peer already decided. The locals and their order are
+    // DWARF's; lfNormalStressSquared and the request / deformation interfaces are not read here
+    // (PhysicallyCrashRaceCar receives them and does not read them either).
     // =============================================================================================
     void VehicleManager::SetNetworkCarCrashing(
-            CgsSceneManager::EntityId lVictimEntityId,
-            CgsSceneManager::EntityId lCrasherEntityId,
-            f32 lfCrashTime,
+            CgsSceneManager::EntityId lRaceCarEntityID,
+            CgsSceneManager::EntityId lCrashedIntoEntityID,
+            f32 lfNormalStressSquared,
             BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
             VehicleManagerOutputInterface* lpManagerOutputInterface,
             VehicleOutputInterface* lpVehicleOutputInterface,
             BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        (void)lfCrashTime;
-        (void)lpRequestOutputInterface;
-        (void)lpDeformationInterface;
+        // Cleared first: ARTIST builds the id as `sldi r27,r24,32` (0x8263442C), with no load of a stack slot
+        // or low-half mask in front of SetEntityId. VolumeInstanceId's default constructor leaves the word alone: a
+        // clearing constructor in the header cost 40 Director camera functions their inlined constructors (bmcheck
+        // 2026-12-10), so the clear is written here.
+        CgsSceneManager::VolumeInstanceId lRaceCarVolumeInstanceID(0);
 
-        CGS_ASSERT(((static_cast<u32>(lVictimEntityId) >> 24) & 0xFF) == 1, "Bad Entity id");
-
-        const s32 liVictimIndex = static_cast<s32>((static_cast<u32>(lVictimEntityId) >> 10) & 0x3FFF);
-        CGS_ASSERT(liVictimIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "Bad Entity id");
+        CGS_ASSERT_STREAM_AT(lRaceCarEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
+                             "Bad Entity id: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lRaceCarEntityID) << "\n",
+                             CGS_ARTIST_BRNVEHICLEMANAGER_PROCESSCRASHINGNETWORKCARS_FILE, 3946);
+        CGS_ASSERT_STREAM_AT(lRaceCarEntityID.GetEntityIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                             "Bad Entity id: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lRaceCarEntityID) << "\n",
+                             CGS_ARTIST_BRNVEHICLEMANAGER_PROCESSCRASHINGNETWORKCARS_FILE, 3947);
+        EActiveRaceCarIndex leActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(lRaceCarEntityID.GetEntityIndex());
 
         // A crash for a slot that is not live is dropped outright.
-        if (!mUsedRaceCars.IsBitSet(static_cast<u32>(liVictimIndex)))
+        if (mUsedRaceCars.IsBitSet(static_cast<u32>(leActiveRaceCarIndex)))
         {
-            return;
-        }
+            CGS_ASSERT_AT(maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
+                          "maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK",
+                          CGS_ARTIST_BRNVEHICLEMANAGER_PROCESSCRASHINGNETWORKCARS_FILE, 3958);
 
-        CGS_ASSERT_AT(maeRaceCarTypes[liVictimIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
-                   "maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK", CGS_ARTIST_BRNVEHICLEMANAGER_PROCESSCRASHINGNETWORKCARS_FILE, 3958);
+            // Both ids are remapped through the header-inline lookup (DWARF h:1022).
+            CgsSceneManager::EntityId lRemappedRaceCarEntityID = GetGlobalEntityIDFromPhysicsEntityID(lRaceCarEntityID);
+            CgsSceneManager::EntityId lRemappedCrashedIntoEntityID = GetGlobalEntityIDFromPhysicsEntityID(lCrashedIntoEntityID);
 
-        // A traffic-owned id is republished as the traffic slot's GLOBAL entity id; a race-car-owned
-        // one passes through unchanged. BOTH ids are remapped, each by its OWN index.
-        CgsSceneManager::EntityId lRemappedVictimId = lVictimEntityId;
-        if (((static_cast<u32>(lVictimEntityId) >> 24) & 0xFF) == 2)
-        {
-            lRemappedVictimId = mPhysicalTrafficManager.maTrafficEntityIDs[liVictimIndex];
-        }
+            CGS_ASSERT_STREAM_AT(lRemappedRaceCarEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
+                                 "Bad Remapped Entity id: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lRemappedRaceCarEntityID) << "\n",
+                                 CGS_ARTIST_BRNVEHICLEMANAGER_PROCESSCRASHINGNETWORKCARS_FILE, 3965);
+            CGS_ASSERT_STREAM_AT(lRemappedRaceCarEntityID.GetEntityIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                                 "Bad Remapped Entity id: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lRemappedRaceCarEntityID) << "\n",
+                                 CGS_ARTIST_BRNVEHICLEMANAGER_PROCESSCRASHINGNETWORKCARS_FILE, 3966);
+            lRaceCarVolumeInstanceID.SetEntityId(lRemappedRaceCarEntityID);
 
-        CgsSceneManager::EntityId lRemappedCrasherId = lCrasherEntityId;
-        if (((static_cast<u32>(lCrasherEntityId) >> 24) & 0xFF) == 2)
-        {
-            const s32 liCrasherIndex = static_cast<s32>((static_cast<u32>(lCrasherEntityId) >> 10) & 0x3FFF);
-            lRemappedCrasherId = mPhysicalTrafficManager.maTrafficEntityIDs[liCrasherIndex];
-        }
-
-        CGS_ASSERT(((static_cast<u32>(lRemappedVictimId) >> 24) & 0xFF) == 1, "Bad Remapped Entity id");
-        CGS_ASSERT(static_cast<s32>((static_cast<u32>(lRemappedVictimId) >> 10) & 0x3FFF)
-                       < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "Bad Remapped Entity id");
-
-        // Already recorded? The same victim/crasher pair is committed once: a repeated network
-        // record must not re-fire the event or burn a second crash-data slot.
-        for (s32 liUsed = mUsedRaceCarCrashesList.GetFirstNonZeroBit();
-             liUsed >= 0;
-             liUsed = mUsedRaceCarCrashesList.GetNextNonZeroBit(liUsed))
-        {
-            if (static_cast<u32>(maRaceCarCrashes[liUsed].mRaceCarEntityID) == static_cast<u32>(lVictimEntityId)
-                && static_cast<u32>(maRaceCarCrashes[liUsed].mOtherEntityID) == static_cast<u32>(lCrasherEntityId))
+            // The same (victim, crasher) pair commits once, keyed on the ids as passed in.
+            for (s32 liCrash = mUsedRaceCarCrashesList.GetFirstNonZeroBit();
+                 liCrash >= 0;
+                 liCrash = mUsedRaceCarCrashesList.GetNextNonZeroBit(liCrash))
             {
-                return;
-            }
-        }
-
-        RaceCarPhysics& lrVictimRecord = maRaceCarVehicles[liVictimIndex];
-
-        // The event + physics latch run only on the first commit; the slot allocation below is a
-        // common tail that runs either way.
-        if (!lrVictimRecord.mbCrashing)
-        {
-            lrVictimRecord.SetCrashing();
-
-            // Re-read after the latch: the setter stores the flag unconditionally, so the taken arm
-            // is the one that always runs. Kept as the console spells it, not constant-folded.
-            const bool lbCrashingAfterLatch = lrVictimRecord.mbCrashing;
-            if (lbCrashingAfterLatch)
-            {
-                lrVictimRecord.mbDeformationModelIsActive = 1;
-                lrVictimRecord.ResetDeformableAABB();
-            }
-
-            // Both contact vectors are the basis x-axis constant -- a remote crash has no
-            // measured contact geometry to publish.
-            // RE-SEATED 2026-09-11: the first seat is the VICTIM and the second is the crasher.
-            // The old FLAG here guessed the crasher belonged in the leading seat because the
-            // modelled surface had no crasher parameter at all; it has one now.
-            // The victim's 64-bit VolumeInstanceId (ARTIST r4), rebuilt from the entity word until the victim id is retyped.
-            lpManagerOutputInterface->AddRaceCarCrashEvent(
-                CgsSceneManager::VolumeInstanceId(static_cast<u64>(static_cast<u32>(lRemappedVictimId)) << 32),
-                lRemappedCrasherId,
-                rw::math::vpu::GetVector3_XAxis(),
-                rw::math::vpu::GetVector3_XAxis(),
-                lrVictimRecord.mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.mV.x,
-                /*lbIsPrimaryCrash=*/true,
-                lbCrashingAfterLatch,
-                /*lbCarIsAI=*/false,
-                /*lbCarIsNetwork=*/true,
-                BrnGameState::E_TAKEDOWN_NONE);
-
-            RaceCarCrashIoEventRecord lEventRecord;
-            lEventRecord.mVictimEntityId  = lRemappedVictimId;
-            lEventRecord.mCrasherEntityId = lRemappedCrasherId;
-            lEventRecord.mbFlag           = 0;
-            lEventRecord.mfReserved       = 0.0f;
-            lEventRecord.muVictimIndex    = static_cast<u32>(liVictimIndex);
-            lpVehicleOutputInterface->GetGameEventQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lEventRecord), 63, 32);
-        }
-
-        // ---- allocate (or overwrite) a RaceCarCrashData slot ----------------------------------
-        // The free slot is the first CLEAR bit of the allocation bitset.
-        s32 liSlot = -1;
-        for (s32 liScan = 0; liScan < KI_RACE_CAR_CRASH_DATA_COUNT; ++liScan)
-        {
-            if (!mUsedRaceCarCrashesList.IsBitSet(static_cast<u32>(liScan)))
-            {
-                liSlot = liScan;
-                break;
-            }
-        }
-        if (liSlot < 0)
-        {
-            // Pool full: reuse the OLDEST occupied slot -- the largest mfTimeSinceImpact, the timer
-            // UpdateCrashes ages every frame. Only occupied slots are candidates.
-            f32 lfOldestTime = 0.0f;
-            for (s32 liUsed = mUsedRaceCarCrashesList.GetFirstNonZeroBit();
-                 liUsed >= 0;
-                 liUsed = mUsedRaceCarCrashesList.GetNextNonZeroBit(liUsed))
-            {
-                if (maRaceCarCrashes[liUsed].mfTimeSinceImpact > lfOldestTime)
+                if (maRaceCarCrashes[liCrash].mRaceCarEntityID == lRaceCarEntityID
+                    && maRaceCarCrashes[liCrash].mOtherEntityID == lCrashedIntoEntityID)
                 {
-                    lfOldestTime = maRaceCarCrashes[liUsed].mfTimeSinceImpact;
-                    liSlot = liUsed;
+                    return;
                 }
             }
-            // FLAG: the console carries the -1 sentinel straight into the stores below, so a full
-            // pool whose every timer is still exactly zero indexes one slot short of the array.
-            // Clamped here rather than reproduced -- the write is out of bounds, not merely odd.
-            if (liSlot < 0)
-            {
-                liSlot = 0;
-            }
-        }
 
-        maRaceCarCrashes[liSlot].mfTimeSinceImpact = 0.0f;
-        maRaceCarCrashes[liSlot].mOtherEntityID   = lCrasherEntityId;
-        maRaceCarCrashes[liSlot].mRaceCarEntityID  = lVictimEntityId;
-        mUsedRaceCarCrashesList.SetBit(static_cast<u32>(liSlot));
+            // The event and the physics latch run only on the first commit; the slot allocation
+            // below is a common tail.
+            if (!maRaceCarVehicles[leActiveRaceCarIndex].mbCrashing)
+            {
+                maRaceCarVehicles[leActiveRaceCarIndex].SetCrashing();
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint << " Physically crashing network car " << leActiveRaceCarIndex << "\n";
+                }
+                bool lbDeformationWasActivated =
+                    PhysicallyCrashRaceCar(leActiveRaceCarIndex, lpRequestOutputInterface, lpDeformationInterface);
+
+                // A remote crash has no measured contact geometry: both vectors are the x axis.
+                lpManagerOutputInterface->AddRaceCarCrashEvent(
+                    lRaceCarVolumeInstanceID,
+                    lRemappedCrashedIntoEntityID,
+                    rw::math::vpu::GetVector3_XAxis(),
+                    rw::math::vpu::GetVector3_XAxis(),
+                    maRaceCarVehicles[leActiveRaceCarIndex].GetSpeedOnLastCrashMPH(),
+                    /*lbIsPrimaryCrash=*/true,
+                    lbDeformationWasActivated,
+                    /*lbCarIsAI=*/false,
+                    /*lbCarIsNetwork=*/true,
+                    BrnGameState::E_TAKEDOWN_NONE);
+
+                BrnGameState::GameStateModuleIO::VehicleCrashedEvent lVehicleCrashedEvent;
+                lVehicleCrashedEvent.mCrashedEntityID = lRemappedRaceCarEntityID;
+                lVehicleCrashedEvent.mCrashedIntoEntityID = lRemappedCrashedIntoEntityID;
+                lVehicleCrashedEvent.mbIsTraffic = false;
+                lVehicleCrashedEvent.mfTrafficVehicleMass = 0.0f;
+                lVehicleCrashedEvent.meActiveRaceCarIndex = leActiveRaceCarIndex;
+                lpVehicleOutputInterface->GetGameEventQueue()->AddGameEvent(lVehicleCrashedEvent);
+            }
+
+            // Allocate (or overwrite) a RaceCarCrashData slot: the first clear bit of the allocation
+            // bitset, else the occupied slot with the largest time since impact.
+            s32 liCrash = mUsedRaceCarCrashesList.GetFirstZeroBit();
+            if (liCrash == -1)
+            {
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint << "WARNING: Overwriting a RaceCarCrashData class\n";
+                }
+                f32 lfLongestTimeSinceImpact = 0.0f;
+                for (s32 liIndex = mUsedRaceCarCrashesList.GetFirstNonZeroBit();
+                     liIndex >= 0;
+                     liIndex = mUsedRaceCarCrashesList.GetNextNonZeroBit(liIndex))
+                {
+                    if (maRaceCarCrashes[liIndex].mfTimeSinceImpact > lfLongestTimeSinceImpact)
+                    {
+                        lfLongestTimeSinceImpact = maRaceCarCrashes[liIndex].mfTimeSinceImpact;
+                        liCrash = liIndex;
+                    }
+                }
+            }
+
+            maRaceCarCrashes[liCrash].mfTimeSinceImpact = 0.0f;
+            maRaceCarCrashes[liCrash].mOtherEntityID = lCrashedIntoEntityID;
+            maRaceCarCrashes[liCrash].mRaceCarEntityID = lRaceCarEntityID;
+            mUsedRaceCarCrashesList.SetBit(static_cast<u32>(liCrash));
+        }
     }
 }
 }

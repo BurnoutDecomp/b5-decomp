@@ -1354,6 +1354,22 @@ namespace Vehicle
                                 BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
                                 BrnGameState::ETakedownType leTakedownType);
 
+        // DWARF h:1227 / BrnVehicleManager.cpp:7132. ARTIST keeps no copy of it either: the unity
+        // inlines it into SetNetworkCarCrashing (0x82634744..0x82634798) and SetRaceCarCrashing.
+        bool PhysicallyCrashRaceCar(u16 leActiveRaceCarIndex,
+                                    BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
+                                    BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface);
+
+        // DWARF h:1230 / BrnVehicleManager.cpp:7183. ARTIST keeps no copy of it (`work match show
+        // PhysicallyUncrashRaceCar` finds no ARTIST function): the unity inlines it, its `uint16_t`
+        // index parameter showing as the `clrlwi r11,r30,16` at 0x8263CBA0 in ProcessCrashingNetworkCars.
+        void PhysicallyUncrashRaceCar(u16 leActiveRaceCarIndex,
+                                      BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
+                                      BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
+                                      f32 lfInitialDamageAmount,
+                                      bool lbResetDeformation,
+                                      BrnPhysics::Deformation::DeformationResetType leDeformationResetType);
+
         // The shunt/slam force-physics appliers (X360 ApplyShunt @0x8261A5B0, ApplySlam @0x8261A738).
         // DWARF/asm shape is (VehicleManager* this, RaceCarResponseInfo* lpInfo).
         // BODIED 2026-08-24 (physics mount wave B3b) in BrnVehicleManager_ImpactHelpers.cpp,
@@ -2271,22 +2287,7 @@ namespace Vehicle
             f32      mfTimeSinceImpact;  // +0x8  UpdateCrashes' age timer
         };
 
-        // The 32-byte crash record both commit sinks push onto the game-side event queue at the
-        // vehicle output interface's +0x65F0. FLAG: only the byte size and the five written seats
-        // are attested; the gaps are not modelled. The seats are the REMAPPED victim and crasher
-        // ids at +0x00/+0x04, a zero flag byte at +0x10, a zero float at +0x14 and the victim's
-        // active-race-car index at +0x18. Shared by both sinks so the seats cannot drift apart.
-        struct RaceCarCrashIoEventRecord : public CgsModule::Event
-        {
-            CgsSceneManager::EntityId mVictimEntityId;    // +0x00
-            CgsSceneManager::EntityId mCrasherEntityId;   // +0x04
-            u32      muPad08;            // +0x08 (not written)
-            u32      muPad0C;            // +0x0C (not written)
-            u32      mbFlag;             // +0x10 (byte seat; zero)
-            f32      mfReserved;         // +0x14 (zero)
-            u32      muVictimIndex;      // +0x18
-            u32      muPad1C;            // +0x1C (not written)
-        };
+
 
         // ==========================================================================================
         // THE CLASS HEAD -- re-derived 2026-08-03 from VehicleManager::Construct @0x8263B7C8 and
