@@ -357,7 +357,9 @@ PostWorldInputBuffer::GetActiveRaceCarOutputInterface() const
 // Write-lock twin, assert line 211.
 PostWorldInputBuffer::RCEntityActiveRaceCarOutputInterface* PostWorldInputBuffer::GetActiveRaceCarOutputInterface()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+    // ARTIST 0x823B94F8 (an unnamed export; called by BridgeWorldToGameState at 0x823E5400): the
+    // streamed write-lock assert on line 211 (`li r5,0xd3`), file string 0x8202D918.
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 211);
     return &mActiveRaceCarOutputInterface;
 }
 
@@ -445,7 +447,9 @@ const PostWorldInputBuffer::RCEntityGlobalRaceCarOutputInterface* PostWorldInput
 // Write lock, assert line 214.
 PostWorldInputBuffer::RCEntityGlobalRaceCarOutputInterface* PostWorldInputBuffer::GetGlobalRaceCarOutputInterface()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+    // ARTIST 0x823B95A0 (unnamed; called at 0x823E5420): streamed write-lock assert, line 214
+    // (`li r5,0xd6`), file string 0x8202D918.
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 214);
     return &mGlobalRaceCarOutputInterface;
 }
 

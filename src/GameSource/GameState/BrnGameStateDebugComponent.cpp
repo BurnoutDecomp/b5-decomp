@@ -417,15 +417,18 @@ namespace
         }
 
         CgsDev::DebugInterface lDebugInterface;
-        CgsDev::DebugRender& lrRender = lDebugInterface.Get2dRender();
-        const CgsDev::DebugUI::Metrics& lrMetrics = lDebugInterface.GetUI().GetMetrics();
+        // DWARF BrnGameStateDebugComponent.cpp:545..547: lDebugInterface, the const DebugRender
+        // reference lDebugRender and a by-value Metrics lMetrics (ARTIST copies the 0x48-byte
+        // metrics out of the UI with a memcpy call, 0x8236C8E8, and passes the copy at 0x60(r1)).
+        CgsDev::DebugRender& lDebugRender = lDebugInterface.Get2dRender();
+        CgsDev::DebugUI::Metrics lMetrics =lDebugInterface.GetUI().GetMetrics();
         if (mbDebugThisLandmark)
         {
-            RenderCurrentLandmarkInfo(lrRender, lrMetrics);
+            RenderCurrentLandmarkInfo(lDebugRender, lMetrics);
         }
         if (mbDebugNextLandmark)
         {
-            RenderNextLandmarkInfo(lrRender, lrMetrics);
+            RenderNextLandmarkInfo(lDebugRender, lMetrics);
         }
     }
 

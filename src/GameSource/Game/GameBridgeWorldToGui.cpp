@@ -837,8 +837,8 @@ void BrnGameModule::BridgeWorldTrafficAndPropDataToGui(
     CGS_ASSERT_AT(lpGuiInput != 0, "lpGuiInput", CGS_ARTIST_FILE, 126);         // cpp:126 (`li r5, 0x7E` @0x823E5590)
     CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput", CGS_ARTIST_FILE, 127);   // cpp:127 (`li r5, 0x7F` @0x823E55B4)
 
-    const CgsModule::Event* lpEvent     = 0;   // DWARF :129
-    s32                     liEventSize = 0;   // DWARF :130
+    const CgsModule::Event* lpEvent;   // DWARF :129
+    s32                     liEventSize;   // DWARF :130
     s32                     liEventId   =      // DWARF :131
         lpWorldOutput->GetGuiEventQueue()->GetFirstEvent(&lpEvent, &liEventSize);
 
@@ -947,7 +947,7 @@ void BrnGameModule::BridgeWorldImpactInformationToGui(
     const BrnWorldIO::UpdateOutputBuffer::GameEventQueue* lpGameEventQueue =
         lpWorldOutputBuffer->GetGameEventQueue();
 
-    const CgsModule::Event* lpEvent = 0;
+    const CgsModule::Event* lpEvent;
     s32                     liSize  = 0;
     s32                     liType  = lpGameEventQueue->GetFirstEvent(&lpEvent, &liSize);
 

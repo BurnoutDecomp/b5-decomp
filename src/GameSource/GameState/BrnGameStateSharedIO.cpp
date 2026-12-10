@@ -180,12 +180,15 @@ s32 CarCheckpointData::GetAllRemainingCheckpointIndexes(s32* lpaiCheckpointIndex
 {
     s32 liCount = 0;
 
+    // ARTIST 0x823C4D50 steps the count and the output pointer at the loop's merge point, after the
+    // inlined next-bit scan (0x823C4FAC `addi r14,r14,1`, `addi r15,r15,4`): the count is the loop
+    // statement's increment, the next bit is read in the body.
     for (s32 liIndex = mCheckpointsRemaining.GetFirstNonZeroBit();
          liIndex >= 0;
-         liIndex = mCheckpointsRemaining.GetNextNonZeroBit(liIndex))
+         ++liCount)
     {
         lpaiCheckpointIndexes[liCount] = liIndex;
-        ++liCount;
+        liIndex = mCheckpointsRemaining.GetNextNonZeroBit(liIndex);
     }
 
     return liCount;

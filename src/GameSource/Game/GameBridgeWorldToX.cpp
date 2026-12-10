@@ -579,17 +579,22 @@ namespace BrnGame
         const BrnAI::RouteMapModuleIO::RouteResponseQueue* lpRouteResponseOutput = lpWorldOutput->GetRouteResponseQueue();
         CGS_ASSERT_AT(lpRouteResponseOutput != 0, "lpRouteResponseOutput", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeWorldToX.cpp", 505);
 
-        const s32 liNumResponses = lpRouteResponseOutput->GetLength();
-        for (s32 liResponse = 0; liResponse < liNumResponses; ++liResponse)
+        // DWARF GameBridgeWorldToX.cpp:482..514 names liIndex, liLength, lRouteReponse (sic),
+        // lpRoute and lRouteInfoEvent. ARTIST stores the distance (0x823E5528) before the event
+        // id (0x823E552C).
+        s32 liIndex;
+        const s32 liLength = lpRouteResponseOutput->GetLength();
+        for (liIndex = 0; liIndex < liLength; ++liIndex)
         {
-            const BrnAI::RouteMapModuleIO::RouteResponse lRouteResponse = lpRouteResponseOutput->GetEvent(liResponse);
-            if (lRouteResponse.GetOwnerId() == BrnAI::RouteMapModuleIO::E_OWNER_MODE_MANAGER)
+            const BrnAI::RouteMapModuleIO::RouteResponse lRouteReponse = lpRouteResponseOutput->GetEvent(liIndex);
+            if (lRouteReponse.GetOwnerId() == BrnAI::RouteMapModuleIO::E_OWNER_MODE_MANAGER)
             {
+                const BrnAI::Route* lpRoute = lRouteReponse.GetRoute();
                 BrnGameState::GameStateModuleIO::ModeManagerRouteInfoEvent lRouteInfoEvent;
-                lRouteInfoEvent.miEventId       = static_cast<s32>(lRouteResponse.GetEventId());
-                lRouteInfoEvent.mfRouteDistance = (lRouteResponse.GetRoute()->GetNodeCount() > 0)
-                                                      ? lRouteResponse.GetRoute()->GetDistance()
+                lRouteInfoEvent.mfRouteDistance = (lpRoute->GetNodeCount() > 0)
+                                                      ? lpRoute->GetDistance()
                                                       : 0.0f;
+                lRouteInfoEvent.miEventId       = static_cast<s32>(lRouteReponse.GetEventId());
                 lpGameStateInput->GetGameEventQueue()->AddEvent(
                     reinterpret_cast<const CgsModule::Event*>(&lRouteInfoEvent),
                     static_cast<s32>(BrnGameState::GameStateModuleIO::E_EVENT_MODE_MANAGER_ROUTE_INFO),

@@ -340,14 +340,19 @@ namespace BrnProgression
     // X360 0x82396420. The rank-fix pass follows every individual Profile win update.
     void ProgressionDebugComponent::AddRaceWins()
     {
-        Profile* lpProfile = &mpProgressionManager->mProfile;
+        // DWARF _compile/BrnGameStateUnity.cpp:13980 lists lpProfile and liNumWins, then
+        // GetProfile, AddToMedalCountFromTheStart, RequestMedalUpdate, and a second GetProfile
+        // before AddWinForGameMode: the loop re-reads the profile through the manager (ARTIST
+        // reloads 0x10(this) each pass, 0x823964A0).
+        Profile* lpProfile = mpProgressionManager->GetProfile();
+        s32 liNumWins;
         CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 752);
-        ++lpProfile->muMedalCountFromTheStart;
-        mpProgressionManager->mbPlayerMedalsUpdateRequired = true;
+        lpProfile->AddToMedalCountFromTheStart();
+        mpProgressionManager->RequestMedalUpdate();
 
-        for (s32 liWin = 0; liWin < miNumberOfRaceWinsToAdd; ++liWin)
+        for (liNumWins = 0; liNumWins < miNumberOfRaceWinsToAdd; ++liNumWins)
         {
-            lpProfile->AddWinForGameMode(BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE);
+            mpProgressionManager->GetProfile()->AddWinForGameMode(BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE);
             mpProgressionManager->FixGameModeRanks();
         }
 
@@ -357,14 +362,16 @@ namespace BrnProgression
     // X360 0x82396500.
     void ProgressionDebugComponent::AddRoadRageWins()
     {
-        Profile* lpProfile = &mpProgressionManager->mProfile;
+        // Same DWARF shape as AddRaceWins (_compile/BrnGameStateUnity.cpp:13959).
+        Profile* lpProfile = mpProgressionManager->GetProfile();
+        s32 liNumWins;
         CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 780);
-        ++lpProfile->muMedalCountFromTheStart;
-        mpProgressionManager->mbPlayerMedalsUpdateRequired = true;
+        lpProfile->AddToMedalCountFromTheStart();
+        mpProgressionManager->RequestMedalUpdate();
 
-        for (s32 liWin = 0; liWin < miNumberOfRoadRageWinsToAdd; ++liWin)
+        for (liNumWins = 0; liNumWins < miNumberOfRoadRageWinsToAdd; ++liNumWins)
         {
-            lpProfile->AddWinForGameMode(BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE);
+            mpProgressionManager->GetProfile()->AddWinForGameMode(BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE);
             mpProgressionManager->FixGameModeRanks();
         }
 
@@ -374,14 +381,16 @@ namespace BrnProgression
     // X360 0x823965E0.
     void ProgressionDebugComponent::AddMarkedManWins()
     {
-        Profile* lpProfile = &mpProgressionManager->mProfile;
+        // Same DWARF shape as AddRaceWins (_compile/BrnGameStateUnity.cpp:13938).
+        Profile* lpProfile = mpProgressionManager->GetProfile();
+        s32 liNumWins;
         CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 807);
-        ++lpProfile->muMedalCountFromTheStart;
-        mpProgressionManager->mbPlayerMedalsUpdateRequired = true;
+        lpProfile->AddToMedalCountFromTheStart();
+        mpProgressionManager->RequestMedalUpdate();
 
-        for (s32 liWin = 0; liWin < miNumberOfMarkedManWinsToAdd; ++liWin)
+        for (liNumWins = 0; liNumWins < miNumberOfMarkedManWinsToAdd; ++liNumWins)
         {
-            lpProfile->AddWinForGameMode(BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN);
+            mpProgressionManager->GetProfile()->AddWinForGameMode(BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN);
             mpProgressionManager->FixGameModeRanks();
         }
 
@@ -391,14 +400,16 @@ namespace BrnProgression
     // X360 0x823966C0.
     void ProgressionDebugComponent::AddStuntWins()
     {
-        Profile* lpProfile = &mpProgressionManager->mProfile;
+        // Same DWARF shape as AddRaceWins (_compile/BrnGameStateUnity.cpp:13917).
+        Profile* lpProfile = mpProgressionManager->GetProfile();
+        s32 liNumWins;
         CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 833);
-        ++lpProfile->muMedalCountFromTheStart;
-        mpProgressionManager->mbPlayerMedalsUpdateRequired = true;
+        lpProfile->AddToMedalCountFromTheStart();
+        mpProgressionManager->RequestMedalUpdate();
 
-        for (s32 liWin = 0; liWin < miNumberOfStuntWinsToAdd; ++liWin)
+        for (liNumWins = 0; liNumWins < miNumberOfStuntWinsToAdd; ++liNumWins)
         {
-            lpProfile->AddWinForGameMode(BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK);
+            mpProgressionManager->GetProfile()->AddWinForGameMode(BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK);
             mpProgressionManager->FixGameModeRanks();
         }
 

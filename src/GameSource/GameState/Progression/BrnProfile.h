@@ -758,6 +758,10 @@ public:
     // so this is defined inline here, exactly as the GetIsNewProfile / GetNumWinsForGameMode
     // pairs above.
     void SetMedalCountFromTheStart(u32 luCount) { muMedalCountFromTheStart = luCount; }
+    // DWARF BrnProfile.h:844 `void AddToMedalCountFromTheStart();` with no .cpp definition in the
+    // dumps: header-inline. ARTIST has no symbol for it and ProgressionDebugComponent::AddRaceWins
+    // 0x82396420 expands it as `lwz / addi 1 / stw` on Profile+42512 (0x8239647C..0x82396488).
+    void AddToMedalCountFromTheStart() { ++muMedalCountFromTheStart; }
 
     // ===========================================================================================
     // [stuntrace waveB fix round, 2026-08-26] THE TWO POST-EVENT HIGH-WATER MARKS. Both members

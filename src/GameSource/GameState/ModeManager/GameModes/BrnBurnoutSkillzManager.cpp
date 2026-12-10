@@ -396,8 +396,8 @@ void BurnoutSkillzManager::ProcessGameEventInputQueuePostWorld(
     const GameEventQueueImpl* lpQueueImpl = reinterpret_cast<const GameEventQueueImpl*>(lpQueue);
 
     bool lbInAirReceived = false;
-    const CgsModule::Event* lpEvent = 0;
-    s32 liEventSize = 0;
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
     s32 liEventType = lpQueueImpl->GetFirstEvent(&lpEvent, &liEventSize);
     while (lpEvent)
     {
@@ -719,8 +719,8 @@ void BurnoutSkillzManager::ProcessGameEventInputQueuePreWorld(
     const GameEventQueueImpl* lpEventQueueImpl = reinterpret_cast<const GameEventQueueImpl*>(lpEventQueue);
     GameActionQueueImpl*      lpActionQueueImpl = reinterpret_cast<GameActionQueueImpl*>(lpActionQueue);
 
-    const CgsModule::Event* lpEvent = 0;
-    s32 liEventSize = 0;
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
     s32 liEventType = lpEventQueueImpl->GetFirstEvent(&lpEvent, &liEventSize);
     while (lpEvent)
     {

@@ -25,9 +25,15 @@ namespace BrnReplays
     // comparisons, base Prepare/Register order, allocator bank, and allocation order.
     bool ReplayModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAllocatorList)
     {
-        const u32 luStage = static_cast<u32>(mePrepareStage);
-        if (luStage < static_cast<u32>(E_PREPARE_STAGE_DONE))
+        // ARTIST 0x82652784..0x82652794 tests the stage as `< 1`, `== 1`, `< 3` (a switch over
+        // START / MANAGER / DONE), with the "Invalid Stage" block laid out first (0x82652798).
+        switch (mePrepareStage)
         {
+        default:
+            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 218);
+            return false;
+        case E_PREPARE_STAGE_START:
+        case E_PREPARE_STAGE_MANAGER:
             mePrepareStage = E_PREPARE_STAGE_MANAGER;
             if (!CgsModule::ModuleSingleBuffered::Prepare())
                 return false;
@@ -43,11 +49,9 @@ namespace BrnReplays
                 BrnResource::GetDebugAllocator()->AllocateMemoryResource(0x80048, 16, 0));
             mpcHeaderBuffer =
                 static_cast<char*>(mpLinearMalloc->Malloc(0x20000));
-        }
-        else if (luStage >= 3)
-        {
-            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 218);
-            return false;
+            break;
+        case E_PREPARE_STAGE_DONE:
+            break;
         }
 
         mePrepareStage = E_PREPARE_STAGE_MANAGER;

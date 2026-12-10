@@ -3179,7 +3179,7 @@ namespace BrnGame
         miPlayer0ControllerPort = lrResult.miPort;
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             *CgsDev::Log::gpDebugPrint << "Active controller is port: "
-                                       << lrResult.miPort << "\n";
+                                       << miPlayer0ControllerPort << "\n";
 
         miSecondaryControllerPort = (miPlayer0ControllerPort == 0) ? 1 : 0;
         mDebugManager.SetGamePad(

@@ -127,15 +127,17 @@ void EffectInterface::RegisterStartingEffectWithName(const HookNameStringWrapper
 // Array<HookNameStringWrapper,100>::Contains.
 bool EffectInterface::HookExists(const char* lpcName) const
 {
-    if (!mbGotHooks)
+    // DWARF BrnDirectorEffectTrigger.cpp:82..87 lists the one local lHookName. ARTIST lays the
+    // work out first and the `return false` block last (0x8221E284 `beq` to 0x8221E2B0).
+    if (mbGotHooks)
     {
-        return false;
+        HookNameStringWrapper lHookName;
+        lHookName.Set(lpcName);
+
+        return maHookNames.Contains(lHookName);
     }
 
-    HookNameStringWrapper lHookNameStringWrapper;
-    lHookNameStringWrapper.Set(lpcName);
-
-    return maHookNames.Contains(lHookNameStringWrapper);
+    return false;
 }
 
 // The background counterpart of RegisterStartingEffectWithName. NO STANDALONE CONSOLE

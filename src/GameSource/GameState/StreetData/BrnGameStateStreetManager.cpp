@@ -357,8 +357,8 @@ bool StreetManager::LoadAIData( GameStateModuleIO::OutputBuffer* lpOutput,
                 return false;   // still waiting for the AI-data response
             }
 
-            const CgsModule::Event* lpEvent = NULL;
-            s32 liEventSize = 0;
+            const CgsModule::Event* lpEvent;
+            s32 liEventSize;
             lpReceiverQueue->GetFirstEvent( &lpEvent, &liEventSize );
             CGS_ASSERT_AT( lpEvent != NULL, "lpEvent != NULL", CGS_ARTIST_FILE, 3464 );
 
@@ -471,7 +471,7 @@ bool StreetManager::LoadDistrictMap( GameStateModuleIO::OutputBuffer* lpOutput,
             // +0x18/+0x1C, because the host handle is 16 bytes where the console's is 8 and
             // every literal past it shifts. Same idiom as LoadStreetData above and
             // TriggerQueryManager::Prepare's acquire leg.
-            const CgsModule::Event* lpEvent = NULL;
+            const CgsModule::Event* lpEvent;
             s32                     liSize  = 0;
             lpReceiverQueue->GetFirstEvent( &lpEvent, &liSize );
 

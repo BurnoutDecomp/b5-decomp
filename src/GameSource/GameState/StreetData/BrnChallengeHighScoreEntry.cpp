@@ -70,24 +70,22 @@ void ChallengeHighScoreEntry::Copy(const ChallengeHighScoreEntry* lpData)
 //
 bool ChallengeHighScoreEntry::IsWholeChallengeOwnedBySamePlayer()
 {
-    s32 liScoreType = 0;
+    ScoreType leScoreType;
 
-    // Walk the score-type owner names while the current one is non-empty and matches the next;
-    // the console returns true as soon as the first pair matches (E_SCORE_TYPE_COUNT == 2).
-    while (maPlayerNames[liScoreType].macName[0] != '\0' &&
-           ::LobbyNameCmp(maPlayerNames[liScoreType].macName,
-                          maPlayerNames[liScoreType + 1].macName) == 0)
+    // DWARF (BrnChallengeHighScoreEntry.cpp:244) lists leScoreType and the calls operator++ and
+    // PlayerName::IsEqualTo; ARTIST 0x82317758 steps the index through the header's
+    // operator++ (assert leEnumIndex <= E_SCORE_TYPE_COUNT, BrnChallengeData.h:56, 0x823177AC)
+    // and returns true once every neighbouring pair of owner names has matched.
+    for (leScoreType = E_SCORE_TYPE_START; leScoreType < E_SCORE_TYPE_COUNT - 1; leScoreType++)
     {
-        ++liScoreType;
-        CGS_ASSERT_AT(liScoreType <= E_SCORE_TYPE_COUNT, "leEnumIndex <= E_SCORE_TYPE_COUNT", CGS_ARTIST_BRNCHALLENGEDATA_FILE, 56);
-
-        if (liScoreType >= 1)
+        if (maPlayerNames[leScoreType].IsEmpty() ||
+            !maPlayerNames[leScoreType].IsEqualTo(maPlayerNames[leScoreType + 1]))
         {
-            return true;
+            return false;
         }
     }
 
-    return false;
+    return true;
 }
 
 // The score-import Construct: reset to an empty entry, then copy every score the source

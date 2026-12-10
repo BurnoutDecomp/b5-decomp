@@ -39,7 +39,7 @@ namespace BrnGame
             GetGuiOutEventQueue(lpGuiOutputBuffer);
         CGS_ASSERT_AT(lpGuiEventQueue != 0, "lpGuiEventQueue", CGS_ARTIST_FILE, 1726);
 
-        const CgsModule::Event* lpEvent = 0;
+        const CgsModule::Event* lpEvent;
         s32 liSize = 0;
         s32 liType = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
         while (lpEvent)
@@ -89,8 +89,8 @@ namespace BrnGame
     {
         namespace IO = BrnNetwork::BrnNetworkModuleIO;
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liEventSize = 0;
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
         s32 liEventId = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
         while (lpEvent)
@@ -438,8 +438,8 @@ namespace BrnGame
             lpGameStateInput->GetGameEventQueue();
         BrnGameState::TrainingManager* const lpTrainingManager = mGameStateModule.GetTrainingManager();
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liEventSize = 0;
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
         int liResult = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
         while (lpEvent)
@@ -887,8 +887,8 @@ namespace BrnGame
 
         const CgsGui::CgsGuiModuleIO::OutputBuffer::GuiEventQueue* lpGuiEventQueue = lpGuiOutput->GetOutEventQueue();
         BrnResource::GameDataIO::RequestInterface<256> lRequestInterface;
-        const CgsModule::Event* lpEvent = 0;
-        s32 liEventSize = 0;
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
         s32 liEventType = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
         lRequestInterface.Construct();
 
@@ -923,8 +923,8 @@ namespace BrnGame
         typedef BrnGui::GuiEventRequestCollisionWorldEvent CollisionWorldEvent;
 
         const CgsGui::CgsGuiModuleIO::OutputBuffer::GuiEventQueue* lpGuiEventQueue = lpGuiOutputBuffer->GetOutEventQueue();
-        const CgsModule::Event* lpEvent = 0;
-        s32 liEventSize = 0;
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
         s32 liEventType = lpGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
         while (lpEvent != 0)
@@ -932,13 +932,20 @@ namespace BrnGame
             if (liEventType == 493)
             {
                 const CollisionWorldEvent* lpCollisionWorldEvent = reinterpret_cast<const CollisionWorldEvent*>(lpEvent);
-                const u32 luRequest = static_cast<u32>(lpCollisionWorldEvent->meEventType);
-                if (luRequest == CollisionWorldEvent::E_COLLISON_WORLD_INVALIDATE)
-                    lpWorldInput->GetWorldEntityRequestInterface()->InvalidateCollisionWorld();
-                else if (luRequest == CollisionWorldEvent::E_COLLISON_WORLD_VALIDATE)
-                    lpWorldInput->GetWorldEntityRequestInterface()->ValidateCollisionWorld();
-                else
+                // ARTIST 0x823CBEE4..0x823CBF24 lays the arms out default, validate, invalidate
+                // (the assert block falls through first): a switch in that source order.
+                switch (lpCollisionWorldEvent->meEventType)
+                {
+                default:
                     CGS_FAIL_AT("Invalid collsion world request event type", CGS_ARTIST_FILE, 1409);
+                    break;
+                case CollisionWorldEvent::E_COLLISON_WORLD_VALIDATE:
+                    lpWorldInput->GetWorldEntityRequestInterface()->ValidateCollisionWorld();
+                    break;
+                case CollisionWorldEvent::E_COLLISON_WORLD_INVALIDATE:
+                    lpWorldInput->GetWorldEntityRequestInterface()->InvalidateCollisionWorld();
+                    break;
+                }
             }
             liEventType = lpGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
