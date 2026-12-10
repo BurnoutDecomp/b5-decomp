@@ -98,27 +98,33 @@ void CompressionAndEncryptionUtils::UpdateBandwidthHistory()
 // range assert.
 void CompressionAndEncryptionUtils::UpdateMaxBandwidth()
 {
-    for (ESendRecvBandwidth leSendRecv = E_SEND_RECV_START; leSendRecv < E_SEND_RECV_COUNT; leSendRecv++)
+    // DWARF CgsCompressionAndEncryptionUtils.cpp:689..691 declare the three loop variables once for both passes.
+    ESendRecvBandwidth leSendRecv;
+    s32 liPlayerIndex;
+    s32 liMessageType;
+
+    for (leSendRecv = E_SEND_RECV_START; leSendRecv < E_SEND_RECV_COUNT; leSendRecv++)
     {
-        for (s32 liPlayerIndex = 0; liPlayerIndex < KI_ALL_PLAYERS + 1; ++liPlayerIndex)
+        for (liPlayerIndex = 0; liPlayerIndex < KI_ALL_PLAYERS + 1; ++liPlayerIndex)
         {
-            for (s32 liMessageType = 0; liMessageType < KE_ALL_MESSAGE_TYPES + 1; ++liMessageType)
+            for (liMessageType = 0; liMessageType < KE_ALL_MESSAGE_TYPES + 1; ++liMessageType)
             {
-                const s32 liBits = maaaiBitsTransmitted[leSendRecv][liPlayerIndex][liMessageType];
-                s32& lriMax = maaaaiAvgBitsTransmitted[E_MAX_OVER_SECOND][leSendRecv][liPlayerIndex][liMessageType];
-                if (lriMax < liBits)
+                // DWARF (.cpp:689..691) lists no max / count locals: the arrays are indexed at each use.
+                if (maaaaiAvgBitsTransmitted[E_MAX_OVER_SECOND][leSendRecv][liPlayerIndex][liMessageType]
+                    < maaaiBitsTransmitted[leSendRecv][liPlayerIndex][liMessageType])
                 {
-                    lriMax = liBits;
+                    maaaaiAvgBitsTransmitted[E_MAX_OVER_SECOND][leSendRecv][liPlayerIndex][liMessageType]
+                        = maaaiBitsTransmitted[leSendRecv][liPlayerIndex][liMessageType];
                 }
             }
         }
     }
 
-    for (ESendRecvBandwidth leSendRecv = E_SEND_RECV_START; leSendRecv < E_SEND_RECV_COUNT; leSendRecv++)
+    for (leSendRecv = E_SEND_RECV_START; leSendRecv < E_SEND_RECV_COUNT; leSendRecv++)
     {
-        for (s32 liPlayerIndex = 0; liPlayerIndex < KI_ALL_PLAYERS + 1; ++liPlayerIndex)
+        for (liPlayerIndex = 0; liPlayerIndex < KI_ALL_PLAYERS + 1; ++liPlayerIndex)
         {
-            for (s32 liMessageType = KE_HEADER; liMessageType <= KE_ALL_MESSAGE_TYPES; ++liMessageType)
+            for (liMessageType = KE_HEADER; liMessageType <= KE_ALL_MESSAGE_TYPES; ++liMessageType)
             {
                 CGS_ASSERT_AT(GetBandwidthUsedInBits(E_MAX_OVER_SECOND, leSendRecv, liPlayerIndex,
                                                      liMessageType) >= maaaiBitsTransmitted[leSendRecv][liPlayerIndex][liMessageType],

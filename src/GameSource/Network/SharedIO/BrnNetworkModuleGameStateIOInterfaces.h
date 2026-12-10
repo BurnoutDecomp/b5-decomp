@@ -83,7 +83,20 @@ namespace BrnNetwork
             void                Append(const GameStateToNetworkInterface* lpOther); // @ 0x823C9360
             const EActiveRaceCarIndex GetActiveRaceCarIndex(NetworkPlayerID lNetworkPlayerID) const; // @ 0x82542190
             const NetworkPlayerID     GetNetworkPlayerID(EActiveRaceCarIndex leActiveRaceCarIndex) const; // @ 0x82542228
-            const bool          GetPlayerInFreeburnChallenge(EActiveRaceCarIndex leActiveRaceCarIndex) const; // @ 0x825422D0
+            // @ 0x825422D0. Header-inline (DWARF h:155): the asserts name this header's lines 588 / 589 and
+            // ARTIST expands the body at LiveRevengeManager::ProcessTakedownQueue 0x82568E20..0x82568E60
+            // (keeping a standalone copy for the callers it does not expand).
+            const bool          GetPlayerInFreeburnChallenge(EActiveRaceCarIndex leActiveRaceCarIndex) const
+            {
+                CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                    "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
+                        CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 588 /* ARTIST 0x825422FC */);
+                CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                    "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                        CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 589 /* ARTIST 0x82542320 */);
+
+                return mabPlayersInFreeburnChallenge[leActiveRaceCarIndex];
+            }
             void                SetActiveRaceCarIndex(NetworkPlayerID lNetworkPlayerID,
                                                       EActiveRaceCarIndex leActiveRaceCarIndex);   // @ 0x823558A0
 

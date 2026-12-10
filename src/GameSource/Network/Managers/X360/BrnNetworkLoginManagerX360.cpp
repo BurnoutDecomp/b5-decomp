@@ -102,19 +102,21 @@ namespace BrnNetwork
     // X360 0x8255E7C0 -- dispatch the platform sub-state.
     void LoginManagerX360::PlatformSpecificUpdate(const BrnNetworkModuleIO::PostSimulationInputBuffer* /*lpInput*/)
     {
-        if (mePlatformSpecificSubState == E_PLATFORM_SPECIFIC_SUBSTATE_SIGN_IN_TO_LIVE)
+        // ARTIST 0x8255E7D0 dispatches with one unsigned compare (`cmplwi r11,1 ; blt ; beq`) and lays the failure
+        // arm out before the two calls: a switch with the assert as its default, not an if chain.
+        switch (mePlatformSpecificSubState)
         {
+        case E_PLATFORM_SPECIFIC_SUBSTATE_SIGN_IN_TO_LIVE:
             UpdateSignInToLive();
-        }
-        else if (mePlatformSpecificSubState == E_PLATFORM_SPECIFIC_SUBSTATE_GAMERTAG_SELECTION)
-        {
+            break;
+        case E_PLATFORM_SPECIFIC_SUBSTATE_GAMERTAG_SELECTION:
             UpdateGamerTagSelection();
-        }
-        else
-        {
+            break;
+        default:
             CGS_FAIL_AT(
                 "Unknown platform specific update state",
                 CGS_ARTIST_FILE, 144 /* ARTIST 0x8255E7F4 */);
+            break;
         }
     }
 

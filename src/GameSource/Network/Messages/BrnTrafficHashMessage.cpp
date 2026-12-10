@@ -71,7 +71,13 @@ namespace BrnNetwork
             *lpu16SyncedFrameSinceStart = mu16SyncedFrameSinceStart;
             *lpu16Update10HzFrame       = mu16Update10HzFrame;
             *lpu16TrafficHash           = mu16TrafficHash;
-            mx8Flags &= ~CgsNetwork::KX8_FLAGS_VALID;
+            // DWARF calls Message::Release (CgsMessage.h:607), which clears the valid bit (ARTIST 0x8257DF84..0x8257DF94);
+            // the assert that follows is this file's line 131 (ARTIST 0x8257DF9C), the same tail as
+            // HeadsetStatusMessage::Retrieve.
+            SetMessageInvalid();
+            CGS_ASSERT_AT(!CgsNetwork::Message::IsMessageValid(),
+                "!CgsNetwork::Message::IsMessageValid()",
+                    "..\\..\\..\\GameSource\\Network/Messages/BrnTrafficHashMessage.cpp", 131 /* ARTIST 0x8257DF9C */);
             return true;
         }
         return false;

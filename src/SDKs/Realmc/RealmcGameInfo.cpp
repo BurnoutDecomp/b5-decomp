@@ -39,13 +39,14 @@ GameInfo::GameInfo(const void* pSource)
     muField40 = 0;
 }
 
-// GameInfo copy helper @0x82B51990 (unlabelled in ARTIST): copy the thumbnail
-// pair and content-area word, copy the 66-byte head, then clear muField40.
-GameInfo::GameInfo(const GameInfo& rOther)
+// GameInfo helper @0x82B51990 (unlabelled in ARTIST): store the thumbnail pair (*pThumbnail) and the
+// content-area word, copy the 66-byte head, then clear muField40.
+GameInfo::GameInfo(const void* pHead, const ThumbnailData* pThumbnail, uint32_t luField4C)
 {
-    mThumbnail = rOther.mThumbnail;
-    muField4C = rOther.muField4C;
-    std::memcpy(maName, rOther.maName, sizeof(maName) + sizeof(muField40));
+    mThumbnail.mpbData = pThumbnail->mpbData;
+    mThumbnail.mcbData = pThumbnail->mcbData;
+    muField4C = luField4C;
+    std::memcpy(maName, pHead, sizeof(maName) + sizeof(muField40));
     muField40 = 0;
 }
 

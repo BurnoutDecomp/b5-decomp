@@ -40,7 +40,7 @@ MemcardInterfaceImpl::MemcardInterfaceImpl(EA::Thread::ThreadParameters* pThread
                                            IGameInterface* pGameInterface,
                                            const GameInfo& rGameInfo)
     : MemcardInterface()
-    , mGameInfo(rGameInfo)
+    , mGameInfo(rGameInfo.maName, &rGameInfo.mThumbnail, rGameInfo.muField4C)
     , mMutex(0, false)
     , mpWorkerThread(0)
     , mMessageQueue()

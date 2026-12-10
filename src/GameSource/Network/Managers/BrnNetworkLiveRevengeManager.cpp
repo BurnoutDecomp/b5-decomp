@@ -245,8 +245,8 @@ namespace BrnNetwork
             lpGameStateToNetworkInterface->GetCurrentGameMode();
         const s32 liOldNumberOfRivals = GetNumberOfRivals();
 
-        if ((leCurrentGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
-             leCurrentGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME) ||
+        // ARTIST 0x82568D64..0x82568D8C materialises modes 15 / 16 as a bool, the header-inline helper's result.
+        if (BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(leCurrentGameModeType) ||
             leCurrentGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE)
         {
             for (s32 liEventCounter = 0; liEventCounter < mTakedownEventQueue.GetLength(); ++liEventCounter)

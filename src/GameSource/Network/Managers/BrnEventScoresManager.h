@@ -13,7 +13,7 @@
 // container's live-count word lands at +0x310 == 49 * 0x10; the Array::Append copy is two
 // 64-bit `std` over the whole record):
 //   +0x00 (8)  mu64EventID    the event's id
-//   +0x08 (4)  muScore        the player's score for the event
+//   +0x08 (4)  miScore        the player's score for the event
 //   +0x0C (4)  meGameMode     game mode (BrnGameState::GameStateModuleIO::EGameModeType;
 //                             a committed s32 enum -- modelled here as its s32 underlying
 //                             type so this stays a plain aggregate with no operator==, which
@@ -50,7 +50,7 @@ namespace BrnNetwork
         // s64: _UploadEventScoreCallback (0x82565544) hands this member's address straight to
         // Array<__int64,15>::Append (const __int64&): a u64 here would bind a stack temporary.
         s64 mu64EventID;   // +0x00
-        u32 muScore;       // +0x08
+        s32 miScore;       // +0x08
         s32 meGameMode;    // +0x0C  (EGameModeType underlying s32)
     };
 
@@ -126,7 +126,7 @@ namespace BrnNetwork
         // X360 @ 0x8255DFB0: merge one (eventID, score, gameMode) score into the pending list,
         // updating an existing record's best score (game mode 5 keeps the min, 7 the max) or
         // appending a new record. (Register order from the ASM: r4 eventID, r5 score, r6 gameMode.)
-        void StoreEventScoreForUpload( u64 lu64EventID, u32 luScore, s32 leGameMode );
+        void StoreEventScoreForUpload( u64 lu64EventID, s32 liScore, s32 leGameMode );
 
         // X360 @ 0x82556BB8: when there are pending uploads, arm the retry timer and move to the
         // uploading state; otherwise tell the network manager the auto-login flow is complete.
@@ -139,7 +139,7 @@ namespace BrnNetwork
 
         // X360 @ 0x8254B4B0: map an (eventID, gameMode) onto its scoreboard slot using the
         // per-mode scoreboard tables. Static helper (no `this` in the ASM).
-        static s32 GetScoreboardIndexForEvent( u64 lu64EventID, s32 leGameMode );
+        s32 GetScoreboardIndexForEvent( u64 lu64EventID, s32 leGameMode );   // ARTIST 0x8254B4B0 takes `this` in r3 (id in r4, mode in r5)
 
         CgsContainers::Array<LocalEventScoreUploadData, 49> maPendingUploads;   // +0x000 (count word @ +0x310)
         CgsSystem::Time       mUploadRetryTimer;                  // +0x318

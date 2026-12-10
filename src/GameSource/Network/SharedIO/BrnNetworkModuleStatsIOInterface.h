@@ -11,16 +11,9 @@
 //
 // The console has no out-of-line body for any of these methods (header inlines folded into
 // the buffer Construct and the NetworkPlayerStatsManager paths). Declared with the reference
-// shapes; GetStatsOutputQueue is a pure member read and is defined here. The buffers'
-// Construct runs each interface's Construct then its Clear: StatsOutputInterface's pair is
-// inline below, StatsInputInterface's lives in BrnNetworkModuleStatsIOInterface.cpp.
-//
-// StatsInputInterface keeps its queue as storage: BrnNetwork::StatsRequestEvent is only
-// forward-declared here (real home Managers/BrnStatsRequestEvent.h, char[16] name + s32 id), and the
-// queue is held as storage of the host queue's size (the 20-byte element is the same on both
-// targets; the header carries a pointer). The manager's own ring is CgsContainers::FifoQueue
-// (BrnNetworkPlayerStatsManager.h), no longer a local copy. Typing this member as StatsInputQueue
-// and defining the methods inline on it is still open.
+// shapes (DWARF BrnNetworkModuleStatsIOInterface.h:53 / :84: each interface holds its queue by
+// value, mStatsEventQueue at :71 / :102). The buffers' Construct runs each interface's Construct
+// then its Clear: both pairs are header inlines below.
 // ===================================================================================
 #pragma once
 
@@ -28,19 +21,16 @@
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"         // CgsModule::EventQueue<T,N>
 #include "GameShared/GameClasses/Core/CgsAssert.h"               // CGS_ASSERT (AppendStatsEvent)
 #include "GameSource/Network/Managers/BrnNetworkPlayerStats.h"   // BrnNetwork::NetworkPlayerStats (132 bytes)
+#include "GameSource/Network/Managers/BrnStatsRequestEvent.h"    // BrnNetwork::StatsRequestEvent (20 bytes)
 
 namespace BrnNetwork
 {
-    struct StatsRequestEvent;   // real home: Managers/BrnStatsRequestEvent.h (see the fork note above)
-
     namespace BrnNetworkModuleIO
     {
         const s32 KI_STATS_EVENT_QUEUE_SIZE   = 16;
         const s32 KI_STATS_OUTPUT_BUFFER_SIZE = 16;
 
-        // sizeof(StatsRequestEvent): 20 bytes on both targets (checked against the real type in
-        // BrnNetworkModuleStatsIOInterface.cpp).
-        const s32 KI_STATS_REQUEST_EVENT_SIZE = 20;
+
 
         struct StatsInputInterface
         {
@@ -49,22 +39,18 @@ namespace BrnNetwork
             void AppendStatsEvent(StatsRequestEvent* lpEvent);
             // Header inline (DWARF h:61; ARTIST NetworkPlayerStatsManager::ProcessAfterSimulation
             // 0x8255F630..34 uses the interface address as the queue): the read twin of
-            // StatsOutputInterface::GetStatsOutputQueue. A pointer cast needs no complete element.
-            const StatsInputQueue* GetStatsInputQueue() const
-            {
-                return reinterpret_cast<const StatsInputQueue*>(&maStatsEventQueueStorage[0]);
-            }
-            void Construct();   // body in BrnNetworkModuleStatsIOInterface.cpp
-            void Clear();       // body in BrnNetworkModuleStatsIOInterface.cpp
+            // StatsOutputInterface::GetStatsOutputQueue.
+            const StatsInputQueue* GetStatsInputQueue() const { return &mStatsEventQueue; }
+            // Header inlines (DWARF h:64 / h:67): PostSimulationInputBuffer::Construct 0x82593318 calls
+            // the queue's Construct (0x82592438) and stores 0 to its length word (+8) in place.
+            void Construct() { mStatsEventQueue.Construct(); }
+            void Clear()     { mStatsEventQueue.Clear(); }
 
         private:
-            // EventQueue<StatsRequestEvent,16>: console 332 bytes (12-byte header + 16 x 20).
-            // Storage of the host queue's size (see the fork note); the .cpp reaches it as the
-            // real queue type. Aligned as the console queue (32-bit header words): at 8 the
-            // interface rounds to 336 and PostSimulationInputBuffer::mNetworkEventQueue lands at
-            // +73288, where ARTIST's GetNetworkEventQueue reads +73284 (0x8254EE0C, 0x11E44).
-            CGS_ALIGN(4) u8 maStatsEventQueueStorage[sizeof(CgsModule::BaseEventQueue<StatsRequestEvent>)
-                                                   + KI_STATS_EVENT_QUEUE_SIZE * KI_STATS_REQUEST_EVENT_SIZE];
+            // DWARF h:71. EventQueue<StatsRequestEvent,16>: console 332 bytes (12-byte header + 16 x 20),
+            // 4-byte aligned: PostSimulationInputBuffer::mNetworkEventQueue sits at +73284, where
+            // ARTIST's GetNetworkEventQueue reads (0x8254EE0C, 0x11E44).
+            StatsInputQueue mStatsEventQueue;
         };
 
         struct StatsOutputInterface

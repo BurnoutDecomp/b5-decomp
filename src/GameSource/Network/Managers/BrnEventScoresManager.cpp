@@ -76,7 +76,7 @@ namespace BrnNetwork
         {
             u64 mu64EventID;   // +0x00
             s32 meGameMode;    // +0x08
-            u32 muScore;       // +0x0C
+            s32 miScore;       // +0x0C
         };
 
         // The persisted "non-uploaded scores" snapshot (type 0x39). The X360 @ 0x825615D0 loads a
@@ -165,20 +165,9 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------------------
     s32 EventScoresManager::GetScoreboardIndexForEvent( u64 lu64EventID, s32 leGameMode )
     {
-        if ( leGameMode == KI_GAME_MODE_KEEP_MIN )
+        switch ( leGameMode )
         {
-            for ( s32 liScoreboard = 0; liScoreboard < KI_NUM_BURN_ROUTE_EVENT_SCOREBOARDS; ++liScoreboard )
-            {
-                if ( lu64EventID == KAU64_BURN_ROUTE_SCOREBOARD_EVENT_IDS[liScoreboard] )
-                {
-                    return liScoreboard;
-                }
-            }
-            return -1;
-        }
-
-        if ( leGameMode == KI_GAME_MODE_KEEP_MAX )
-        {
+        case KI_GAME_MODE_KEEP_MAX:
             for ( s32 liScoreboard = 0; liScoreboard < KI_NUM_STUNT_RUN_EVENT_SCOREBOARDS; ++liScoreboard )
             {
                 if ( lu64EventID == KAU64_STUNT_RUN_SCOREBOARD_EVENT_IDS[liScoreboard] )
@@ -187,10 +176,20 @@ namespace BrnNetwork
                 }
             }
             return -1;
+        case KI_GAME_MODE_KEEP_MIN:
+            for ( s32 liScoreboard = 0; liScoreboard < KI_NUM_BURN_ROUTE_EVENT_SCOREBOARDS; ++liScoreboard )
+            {
+                if ( lu64EventID == KAU64_BURN_ROUTE_SCOREBOARD_EVENT_IDS[liScoreboard] )
+                {
+                    return liScoreboard;
+                }
+            }
+            return -1;
+        default:
+            // Any other game mode means no scoreboard was set up for this event.
+            CGS_FAIL_STREAM_AT("Trying to upload scores for event with no scoreboard set up\n", CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 408);
+            break;
         }
-
-        // Any other game mode means no scoreboard was set up for this event.
-        CGS_FAIL_STREAM_AT("Trying to upload scores for event with no scoreboard set up\n", CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 408);
         return -1;
     }
 
@@ -280,7 +279,7 @@ namespace BrnNetwork
                         reinterpret_cast<const ScoreLeaderboardEvent*>( lpEvent );
                     CGS_ASSERT_AT( lpScoreLeaderboardEvent != 0, "lpScoreLeaderboardEvent" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 323);
                     StoreEventScoreForUpload( lpScoreLeaderboardEvent->mu64EventID,
-                                              lpScoreLeaderboardEvent->muScore,
+                                              lpScoreLeaderboardEvent->miScore,
                                               lpScoreLeaderboardEvent->meGameMode );
                 }
                 break;
@@ -311,33 +310,32 @@ namespace BrnNetwork
     // StoreEventScoreForUpload  @ 0x8255DFB0
     // Merge one (eventID, score, gameMode) score into the pending list: update an existing record's
     // best score (game mode 5 keeps the min, 7 keeps the max) or append a new record.
-    // (ASM register order: r4 lu64EventID, r5 luScore, r6 leGameMode.)
+    // (ASM register order: r4 lu64EventID, r5 liScore, r6 leGameMode.)
     // ---------------------------------------------------------------------------------------------
-    void EventScoresManager::StoreEventScoreForUpload( u64 lu64EventID, u32 luScore, s32 leGameMode )
+    void EventScoresManager::StoreEventScoreForUpload( u64 lu64EventID, s32 liScore, s32 leGameMode )
     {
-        const u32 luCount = maPendingUploads.GetLength();
-        for ( u32 luIndex = 0; luIndex < luCount; ++luIndex )
+        for ( u32 luIndex = 0; luIndex < maPendingUploads.GetLength(); ++luIndex )
         {
-            if ( maPendingUploads[luIndex].mu64EventID == lu64EventID )
+            if ( lu64EventID == maPendingUploads[luIndex].mu64EventID )
             {
                 // Existing record for this event: keep the better score for the mode.
-                if ( leGameMode == KI_GAME_MODE_KEEP_MIN )
+                switch ( leGameMode )
                 {
-                    if ( static_cast<s32>( luScore ) < maPendingUploads[luIndex].muScore )
+                case KI_GAME_MODE_KEEP_MIN:
+                    if ( liScore < maPendingUploads[luIndex].miScore )
                     {
-                        maPendingUploads[luIndex].muScore = luScore;
+                        maPendingUploads[luIndex].miScore = liScore;
                     }
-                }
-                else if ( leGameMode == KI_GAME_MODE_KEEP_MAX )
-                {
-                    if ( static_cast<s32>( luScore ) > maPendingUploads[luIndex].muScore )
+                    break;
+                case KI_GAME_MODE_KEEP_MAX:
+                    if ( liScore > maPendingUploads[luIndex].miScore )
                     {
-                        maPendingUploads[luIndex].muScore = luScore;
+                        maPendingUploads[luIndex].miScore = liScore;
                     }
-                }
-                else
-                {
+                    break;
+                default:
                     CGS_FAIL_STREAM_AT("Trying to upload scores for event with no scoreboard set up\n", CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 464);
+                    break;
                 }
                 return;
             }
@@ -347,7 +345,7 @@ namespace BrnNetwork
         LocalEventScoreUploadData* lpNewRecord = maPendingUploads.AddNew();
         lpNewRecord->mu64EventID = lu64EventID;
         lpNewRecord->meGameMode  = leGameMode;
-        lpNewRecord->muScore     = luScore;
+        lpNewRecord->miScore     = liScore;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -416,7 +414,7 @@ namespace BrnNetwork
                                                                           maPendingUploads[luIndex].meGameMode );
                 // SetScoreData(scoreboardIndex, score, gameMode); stops once the batch is full.
                 if ( lEventScoreUploadData.SetScoreData( liScoreboardIndex,
-                                                         static_cast<s32>( maPendingUploads[luIndex].muScore ),
+                                                         maPendingUploads[luIndex].miScore,
                                                          maPendingUploads[luIndex].meGameMode ) )
                 {
                     break;

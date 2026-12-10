@@ -42,6 +42,7 @@
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/X360/CgsServerInterfaceGamesX360.h" // GetPlayerXUIDByID
 #include "GameShared/GameClasses/Network/Players/X360/CgsUniquePlayerIDX360.h" // NetworkOutMugshotToSaveEvent::mUniquePlayerID
 #include "GameSource/Network/Parameters/BrnNetworkPlayerParamsClass.h"           // PlayerParams (GetUniqueIDByPlayerID)
+#include "rw/core/stdc/util.h"                                                    // rw::core::stdc::Min
 
 // XMemCpy (xapilibi, ARTIST 0x82926BA0) is declared by <xtl.h> above; every copy in
 // this file calls it, not the CRT memcpy (SendNextSegment, ReceiveImageMessage and both
@@ -1157,10 +1158,11 @@ namespace BrnNetwork
             return;
 
         char lacBuffer[ImageMessage::KI_PHOTO_SEGMENT_SIZE];
-        const s32 liBytesSent      = lpRemoteMugshotData->miLastPacketSent * ImageMessage::KI_PHOTO_SEGMENT_SIZE;
-        const s32 liBytesRemaining = lpAggressorMugshotData->mPicture.GetTextureSize() - liBytesSent;
-        const s32 liBytesToWrite   = ( liBytesRemaining < ImageMessage::KI_PHOTO_SEGMENT_SIZE )
-                                         ? liBytesRemaining : ImageMessage::KI_PHOTO_SEGMENT_SIZE;
+        const s32 liBytesSent    = lpRemoteMugshotData->miLastPacketSent * ImageMessage::KI_PHOTO_SEGMENT_SIZE;
+        // DWARF's call list names rw::core::stdc::Min and lists no remaining-bytes local (:906-:912). ARTIST
+        // 0x82555830..0x8255583C keeps the remaining count when it is <= 500 and loads 500 otherwise: Min(500, n).
+        const s32 liBytesToWrite = rw::core::stdc::Min(ImageMessage::KI_PHOTO_SEGMENT_SIZE,
+                                                       lpAggressorMugshotData->mPicture.GetTextureSize() - liBytesSent);
         CGS_ASSERT_AT(liBytesToWrite > 0,
             "liBytesToWrite > 0",
             CGS_ARTIST_FILE, 949 /* ARTIST 0x8255585C */);
@@ -1459,7 +1461,15 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lpNetworkManager, "lpNetworkManager", CGS_ARTIST_FILE, 1616);
 
         NetworkPlayerID lMugshotDataPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-        if ( !lbShowMyMugshot )
+        // ARTIST 0x82555BBC lays the lbShowMyMugshot arm out first and the local-player arm after the work
+        // (0x82555C40), so the original's `if` tests the flag directly.
+        if ( lbShowMyMugshot )
+        {
+            lMugshotDataPlayerID = mTakedownAggressorPlayerID;
+            CGS_ASSERT_AT(lMugshotDataPlayerID != -1,
+                       "lMugshotDataPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1645);
+        }
+        else
         {
             CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 1629);
             if ( !mpPlayerManager->GetNextLocalPlayerID(&lMugshotDataPlayerID) )
@@ -1467,12 +1477,6 @@ namespace BrnNetwork
                 mbAbortCaptureThisFrame = true;
                 return;
             }
-        }
-        else
-        {
-            lMugshotDataPlayerID = mTakedownAggressorPlayerID;
-            CGS_ASSERT_AT(lMugshotDataPlayerID != -1,
-                       "lMugshotDataPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1645);
         }
 
         MugshotData* lpMugshotData = GetMugshotDataEntry(lMugshotDataPlayerID);

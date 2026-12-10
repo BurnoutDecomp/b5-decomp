@@ -47,7 +47,9 @@ public:
     //                 then zero muField40 and the three trailing u32 fields.
     //                 pSource points at a 66-byte source blob.
     explicit GameInfo(const void* pSource);
-    GameInfo(const GameInfo& rOther);
+    // @ 0x82B51990 (unnamed in ARTIST; its only caller is MemcardInterfaceImpl's constructor, 0x82B5230C, which passes
+    // the source GameInfo's head, its thumbnail address and its content-area word). No DWARF covers the library.
+    GameInfo(const void* pHead, const ThumbnailData* pThumbnail, uint32_t luField4C);
 
     uint8_t  maName[64];  // +0x00  64-byte name buffer
     uint16_t muField40;   // +0x40  re-zeroed after the copy

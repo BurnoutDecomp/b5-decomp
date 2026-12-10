@@ -192,29 +192,7 @@ namespace BrnNetwork
             return -1;
         }
 
-        // @ 0x825422D0 -- is the car in the given active-race-car slot currently in a free-burn
-        // challenge? Asserts the index is in [0, COUNT) (both non-gating tripwires), then returns
-        // the indexed mabPlayersInFreeburnChallenge flag.
-        const bool GameStateToNetworkInterface::GetPlayerInFreeburnChallenge(
-                EActiveRaceCarIndex leActiveRaceCarIndex) const
-        {
-            if (leActiveRaceCarIndex < 0)
-            {
-                CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                    "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                        CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 588 /* ARTIST 0x825422FC */);
-
-            }
-            if (leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_COUNT)
-            {
-                CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                    "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                        CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 589 /* ARTIST 0x82542320 */);
-
-            }
-
-            return mabPlayersInFreeburnChallenge[leActiveRaceCarIndex];
-        }
+        // GetPlayerInFreeburnChallenge (@ 0x825422D0) is header-inline: BrnNetworkModuleGameStateIOInterfaces.h.
 
         // @ 0x823558A0 -- bind a network-player id to an active-race-car-index in the mapping table.
         // Asserts the ARCI is neither the invalid sentinel nor COUNT (non-gating). Then linearly

@@ -1636,14 +1636,14 @@ void Profile::SetEventScoreToUpload(CgsID lEventId, s32 liScore, GsmIO::EGameMod
                 break;
 
             case GsmIO::E_MODE_STUNT_ATTACK:
-                if (liScore <= static_cast<s32>(lpEventScoreToUpload->muScore))
+                if (liScore <= lpEventScoreToUpload->miScore)
                 {
                     return;
                 }
                 break;
 
             case GsmIO::E_MODE_BURNING_ROUTE:
-                if (liScore >= static_cast<s32>(lpEventScoreToUpload->muScore))
+                if (liScore >= lpEventScoreToUpload->miScore)
                 {
                     return;
                 }
@@ -1660,7 +1660,7 @@ void Profile::SetEventScoreToUpload(CgsID lEventId, s32 liScore, GsmIO::EGameMod
     }
 
     lpEventScoreToUpload->mu64EventID = lEventId;
-    lpEventScoreToUpload->muScore     = static_cast<u32>(liScore);
+    lpEventScoreToUpload->miScore     = liScore;
     lpEventScoreToUpload->meGameMode  = static_cast<s32>(leGameMode);
 }
 

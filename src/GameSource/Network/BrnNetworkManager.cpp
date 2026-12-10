@@ -1329,11 +1329,11 @@ namespace BrnNetwork
 
         mExportPlayerName = lpDxtDecodeRequestEvent->mPlayerName;
 
-        const CgsNetwork::NetworkTexture* lpTexture = lpDxtDecodeRequestEvent->mpTextureToDecode;
-        GetTextureCompressor()->SetNewTextureToDecompress(lpTexture->GetTexture(),
-                                                          lpTexture->GetTextureSize(),
-                                                          lpTexture->GetWidth(),
-                                                          lpTexture->GetHeight(),
+        // DWARF BrnNetworkManager.cpp:3075 lists no local besides the parameter.
+        GetTextureCompressor()->SetNewTextureToDecompress(lpDxtDecodeRequestEvent->mpTextureToDecode->GetTexture(),
+                                                          lpDxtDecodeRequestEvent->mpTextureToDecode->GetTextureSize(),
+                                                          lpDxtDecodeRequestEvent->mpTextureToDecode->GetWidth(),
+                                                          lpDxtDecodeRequestEvent->mpTextureToDecode->GetHeight(),
                                                           DxtDecodeCallback,
                                                           this);
     }

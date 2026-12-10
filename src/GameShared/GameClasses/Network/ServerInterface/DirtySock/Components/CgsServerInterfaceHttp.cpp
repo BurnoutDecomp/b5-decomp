@@ -136,7 +136,15 @@ namespace CgsNetwork
             return;
         }
 
-        if (miHttpBufferSize > 0)
+        if (miHttpBufferSize <= 0)
+        {
+            miHttpBufferSize = ProtoHttpStatus(mpHttp, KI_HTTP_STATUS_BODY, 0, 0);
+            if (miHttpBufferSize < 0 && miHttpBufferSize != KI_HTTP_BODY_PENDING)
+            {
+                EndAction(KI_HTTP_RESULT_INVALID_DATA);
+            }
+        }
+        else
         {
             if (mpcDownloadBuffer == 0)
             {
@@ -144,18 +152,20 @@ namespace CgsNetwork
                     ServerInterfaceDirtySock::MemAlloc(miHttpBufferSize + 1, 0, 0));
             }
 
-            const s32 liReceived = ProtoHttpRecvAll(mpHttp, mpcDownloadBuffer, miHttpBufferSize);
-            if (liReceived > 0)
+            const char* lpcTestString  = "<!DOCTYPE";
+            const char* lpcTestString2 = "<html>";
+            const s32 liRecvResult = ProtoHttpRecvAll(mpHttp, mpcDownloadBuffer, miHttpBufferSize);
+            if (liRecvResult > 0)
             {
-                miAmountHttpDownloaded = liReceived;
+                miAmountHttpDownloaded = liRecvResult;
 
                 // A server error page instead of the requested document.
-                if (strnicmp(mpcDownloadBuffer, "<!DOCTYPE", strlen("<!DOCTYPE")) == 0)
+                if (strnicmp(mpcDownloadBuffer, lpcTestString, strlen(lpcTestString)) == 0)
                 {
                     EndAction(KI_HTTP_RESULT_FAILURE);
                     return;
                 }
-                if (strnicmp(mpcDownloadBuffer, "<html>", strlen("<html>")) == 0)
+                if (strnicmp(mpcDownloadBuffer, lpcTestString2, strlen(lpcTestString2)) == 0)
                 {
                     EndAction(KI_HTTP_RESULT_FAILURE);
                     return;
@@ -164,17 +174,10 @@ namespace CgsNetwork
                 mpcDownloadBuffer[miAmountHttpDownloaded] = 0;
                 EndAction(KI_HTTP_RESULT_OK);
             }
-            else if (liReceived < 0)
+            else if (liRecvResult < 0)
             {
                 EndAction(KI_HTTP_RESULT_INVALID_DATA);
             }
-            return;
-        }
-
-        miHttpBufferSize = ProtoHttpStatus(mpHttp, KI_HTTP_STATUS_BODY, 0, 0);
-        if (miHttpBufferSize < 0 && miHttpBufferSize != KI_HTTP_BODY_PENDING)
-        {
-            EndAction(KI_HTTP_RESULT_INVALID_DATA);
         }
     }
 

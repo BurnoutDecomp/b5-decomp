@@ -136,7 +136,33 @@ namespace BrnNetwork
         // X360 0x8254C370 -- return the decoded gamer-picture NetworkTexture for a player (the
         // local player's when liPlayerID == -1), or null if the slot is missing / not yet ready.
         // Called by BrnNetwork::StateManager::OutputPlayerTexture / NetworkImageManager.
-        CgsNetwork::NetworkTexture* GetGamerPictureTexture(s32 liPlayerID);
+        // Header-inline: the PS3 sibling's DWARF declares it inside the class body (BrnNetworkGamerPictureManagerPS3.h:102,
+        // before the .h:158 data-entry lookups), ARTIST keeps a standalone copy (0x8254C370) yet expands it at
+        // NetworkImageManager::HandleShowingMugshot 0x82555CF4..0x82555D28 (the -1 arm takes the local slot, +0x150 of
+        // the manager). The locals are the sibling's DWARF names (lpEntry :568, lpTexture :569).
+        CgsNetwork::NetworkTexture* GetGamerPictureTexture(s32 liPlayerID)
+        {
+            GamerPictureData* lpEntry;
+            CgsNetwork::NetworkTexture* lpTexture;
+            if (liPlayerID == KI_INVALID_PLAYER_ID)
+            {
+                lpEntry = &mLocalPlayerGamerPictureData;
+            }
+            else
+            {
+                lpEntry = GetGamerPictureData(liPlayerID);
+            }
+
+            if (lpEntry && lpEntry->mbReady)
+            {
+                lpTexture = &lpEntry->mTexture;
+            }
+            else
+            {
+                lpTexture = NULL;
+            }
+            return lpTexture;
+        }
 
         // X360 0x8254C3C0 -- queue the player's ready gamer picture for DXT re-compression through
         // the texture compressor (for transmission). liPlayerID selects the source slot (passed

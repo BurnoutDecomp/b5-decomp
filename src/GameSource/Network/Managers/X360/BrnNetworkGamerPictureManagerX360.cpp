@@ -227,36 +227,7 @@ namespace BrnNetwork
         return lpEntry;
     }
 
-    // =======================================================================
-    // GetGamerPictureTexture @ 0x8254C370
-    //
-    // Return the decoded gamer-picture texture for a player (the local player when
-    // liPlayerID == -1), or null if the slot is missing / its picture is not yet ready. The locals are the
-    // PS3 sibling's DWARF names (lpEntry :568, lpTexture :569); ARTIST assigns null on the failing paths.
-    // =======================================================================
-    CgsNetwork::NetworkTexture* GamerPictureManagerX360::GetGamerPictureTexture(s32 liPlayerID)
-    {
-        GamerPictureData* lpEntry;
-        CgsNetwork::NetworkTexture* lpTexture;
-        if (liPlayerID == KI_INVALID_PLAYER_ID)
-        {
-            lpEntry = &mLocalPlayerGamerPictureData;
-        }
-        else
-        {
-            lpEntry = GetGamerPictureData(liPlayerID);
-        }
-
-        if (lpEntry && lpEntry->mbReady)
-        {
-            lpTexture = &lpEntry->mTexture;
-        }
-        else
-        {
-            lpTexture = NULL;
-        }
-        return lpTexture;
-    }
+    // GetGamerPictureTexture (0x8254C370) is header-inline: BrnNetworkGamerPictureManagerX360.h.
 
     // =======================================================================
     // CopyTexture @ 0x8254C238

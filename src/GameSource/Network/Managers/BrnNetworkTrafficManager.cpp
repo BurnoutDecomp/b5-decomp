@@ -54,20 +54,38 @@ namespace BrnNetwork
         // Frames after a traffic reset during which messages are still compared against it.
         const u16 KU16_RESET_FRAME_LIFETIME         = 2000;
 
-        // The debug overlay: text size, the three lines' screen positions and colours, and the
-        // print buffer. The lag is reported (in seconds, one traffic update per tenth of a
-        // second) only once it exceeds two updates.
-        const f32          KF_TRAFFIC_DEBUG_TEXT_SIZE           = 22.0f;
-        const s32          KI_TRAFFIC_DEBUG_TEXT_LENGTH         = 1024;
-        const s32          KI_IN_THE_PAST_REPORT_THRESHOLD      = 2;
-        const f32          KF_TRAFFIC_UPDATE_PERIOD             = 0.1f;
-        // KU_TRAFFIC_DIVERGENCE_TEXT_COLOUR retired (no DWARF name): its 1 use(s) spell rw::RGBA(230, 0, 0, 255), the immediate the u32 constant gave
-        // KU_IN_THE_PAST_TEXT_COLOUR retired (no DWARF name): its 1 use(s) spell rw::RGBA(200, 100, 0, 255), the immediate the u32 constant gave
-        // KU_RESTART_PENDING_TEXT_COLOUR retired (no DWARF name): its 1 use(s) spell rw::RGBA(0, 100, 200, 255), the immediate the u32 constant gave
-        const Vector2      KV2_TRAFFIC_DIVERGENCE_TEXT_POSITION(251.3f, 158.0f);
-        const Vector2      KV2_IN_THE_PAST_TEXT_POSITION(586.9f, 158.0f);
-        const Vector2      KV2_RESTART_PENDING_TEXT_POSITION(536.85f, 133.0f);
     }
+
+    // The debug overlay's file-scope constants, under DWARF's names (BrnNetworkTrafficManager.cpp:45..64; the
+    // dump prints them without `extern`, so they have internal linkage). ARTIST keeps each text size and string in
+    // .rdata in this order (0x8207C62C size, 0x8207C630 "Traffic Divergence", 0x8207C644 size, 0x8207C648
+    // "Traffic running %.01fs in the past", 0x8207C66C size, 0x8207C670 "Network Traffic restart pending, frame %u"),
+    // the colours as .data words (0x82F2998C / 0x82F29998 / 0x82F299A4) and the positions as .bss vectors
+    // (0x82FB6D00 / 0x82FB6C00 / 0x82FB6C10) built at start-up (0x82C58800.., 0x82C588..) from the X / Y words ARTIST
+    // holds in .data (0x82F29990.. : 251.3, 158.0, 586.9, 158.0, 536.85, 133.0). The original's initialisers for
+    // those six words are not recovered (the XDK emits a .data word for a const float only when its initialiser
+    // names another constant; a literal folds to .rdata), so the values are written as literals. Remaining
+    // difference: the X / Y reads of the start-up vector initialisers.
+    static const rw::RGBA KU_TRAFFIC_DIVERGED_TEXT_COLOUR(230, 0, 0, 255);   // ARTIST 0x82F2998C
+    static const f32      KF_TRAFFIC_DIVERGED_TEXT_SIZE = 22.0f;             // ARTIST 0x8207C62C
+    static const char     KAC_TRAFFIC_DIVERGED_TEXT[19] = "Traffic Divergence";   // ARTIST 0x8207C630
+    static const f32      KF_TRAFFIC_DIVERGED_TEXT_POS_X = 251.3f;           // ARTIST 0x82F29990
+    static const f32      KF_TRAFFIC_DIVERGED_TEXT_POS_Y = 158.0f;           // ARTIST 0x82F29994
+    static const Vector2  K_TRAFFIC_DIVERGED_TEXT_POS(KF_TRAFFIC_DIVERGED_TEXT_POS_X, KF_TRAFFIC_DIVERGED_TEXT_POS_Y);
+
+    static const rw::RGBA KU_TRAFFIC_IN_PAST_TEXT_COLOUR(200, 100, 0, 255);  // ARTIST 0x82F29998
+    static const f32      KF_TRAFFIC_IN_PAST_TEXT_SIZE = 22.0f;              // ARTIST 0x8207C644
+    static const char     KAC_TRAFFIC_IN_PAST_TEXT[35] = "Traffic running %.01fs in the past";   // ARTIST 0x8207C648
+    static const f32      KF_TRAFFIC_IN_PAST_TEXT_POS_X = 586.9f;            // ARTIST 0x82F2999C
+    static const f32      KF_TRAFFIC_IN_PAST_TEXT_POS_Y = 158.0f;            // ARTIST 0x82F299A0
+    static const Vector2  K_TRAFFIC_IN_PAST_TEXT_POS(KF_TRAFFIC_IN_PAST_TEXT_POS_X, KF_TRAFFIC_IN_PAST_TEXT_POS_Y);
+
+    static const rw::RGBA KU_TRAFFIC_RESTART_PENDING_TEXT_COLOUR(0, 100, 200, 255);   // ARTIST 0x82F299A4
+    static const f32      KF_TRAFFIC_RESTART_PENDING_TEXT_SIZE = 22.0f;      // ARTIST 0x8207C66C
+    static const char     KAC_TRAFFIC_RESTART_PENDING_TEXT[42] = "Network Traffic restart pending, frame %u";   // ARTIST 0x8207C670
+    static const f32      KF_TRAFFIC_RESTART_PENDING_TEXT_POS_X = 536.85004f;   // ARTIST 0x82F299A8 (word 0x44063667)
+    static const f32      KF_TRAFFIC_RESTART_PENDING_TEXT_POS_Y = 133.0f;    // ARTIST 0x82F299AC
+    static const Vector2  K_TRAFFIC_RESTART_PENDING_TEXT_POS(KF_TRAFFIC_RESTART_PENDING_TEXT_POS_X, KF_TRAFFIC_RESTART_PENDING_TEXT_POS_Y);
 
     // =========================================================================
     // BufferedMessage::operator=
@@ -1377,7 +1395,7 @@ namespace BrnNetwork
     // syncs, crashing traffic and traffic hashes are exchanged. The debug overlay then
     // reports divergence, a lagging simulation and a pending restart.
     // =========================================================================
-    void TrafficManager::Update(bool lbInGame)
+    void TrafficManager::Update(bool lbAreWePlaying)
     {
         mbSyncingTime = mpNetworkModule->GetNetworkManager()->GetStartTimeManager()->AreWeSyncingTime();
         UpdateRestartTraffic();
@@ -1397,43 +1415,45 @@ namespace BrnNetwork
             UpdateHullSync();
             if (mbHasRoundStarted)
             {
-                SendCrashingTrafficMessages(lbInGame);
+                SendCrashingTrafficMessages(lbAreWePlaying);
                 ReceiveCrashingTrafficMessages();
             }
-            UpdateTrafficHashing(lbInGame);
+            UpdateTrafficHashing(lbAreWePlaying);
         }
+
+        char lacBuf[1024];   // DWARF BrnNetworkTrafficManager.cpp:311
 
         if (mbShowTrafficDivergence && !IsTrafficSystemResetPending() && !mbSuppressingHullSyncsUntilReset)
         {
             if (mbHasTrafficDiverged)
             {
-                CgsDev::DebugInterface lDebugInterface;
-                lDebugInterface.Get2dRender().Draw2DText("Traffic Divergence", KV2_TRAFFIC_DIVERGENCE_TEXT_POSITION,
-                                                         KF_TRAFFIC_DEBUG_TEXT_SIZE, rw::RGBA(230, 0, 0, 255));
+                CgsDev::DebugInterface lDebugInterface;   // DWARF :317
+                lDebugInterface.Get2dRender().Draw2DText(KAC_TRAFFIC_DIVERGED_TEXT, K_TRAFFIC_DIVERGED_TEXT_POS,
+                                                         KF_TRAFFIC_DIVERGED_TEXT_SIZE, KU_TRAFFIC_DIVERGED_TEXT_COLOUR);
             }
 
-            if (mbIsThisMachineInThePast && miInThePastAmount > KI_IN_THE_PAST_REPORT_THRESHOLD)
+            // ARTIST 0x8256D730 compares the amount with the literal 2.
+            if (mbIsThisMachineInThePast && miInThePastAmount > 2)
             {
-                char lacText[KI_TRAFFIC_DEBUG_TEXT_LENGTH];
-                CgsCore::SnPrintf(lacText, KI_TRAFFIC_DEBUG_TEXT_LENGTH, "Traffic running %.01fs in the past",
-                                  static_cast<f32>(miInThePastAmount) * KF_TRAFFIC_UPDATE_PERIOD);
+                // ARTIST 0x8256D75C multiplies by the shared literal 0x82004014 (0.1f).
+                const f32 lfTimeInPast = static_cast<f32>(miInThePastAmount) * 0.1f;   // DWARF :323
+                CgsCore::SnPrintf(lacBuf, 1024, KAC_TRAFFIC_IN_PAST_TEXT, lfTimeInPast);
 
-                CgsDev::DebugInterface lDebugInterface;
-                lDebugInterface.Get2dRender().Draw2DText(lacText, KV2_IN_THE_PAST_TEXT_POSITION,
-                                                         KF_TRAFFIC_DEBUG_TEXT_SIZE, rw::RGBA(200, 100, 0, 255));
+                CgsDev::DebugInterface lDebugInterface;   // DWARF :326
+                lDebugInterface.Get2dRender().Draw2DText(lacBuf, K_TRAFFIC_IN_PAST_TEXT_POS,
+                                                         KF_TRAFFIC_IN_PAST_TEXT_SIZE, KU_TRAFFIC_IN_PAST_TEXT_COLOUR);
             }
         }
 
         if (IsTrafficSystemResetPending())
         {
-            CgsDev::DebugInterface lDebugInterface;
+            CgsDev::DebugInterface lDebugInterface;   // DWARF :335
 
-            char lacText[KI_TRAFFIC_DEBUG_TEXT_LENGTH];
-            CgsCore::SnPrintf(lacText, KI_TRAFFIC_DEBUG_TEXT_LENGTH, "Network Traffic restart pending, frame %u",
+            CgsCore::SnPrintf(lacBuf, 1024, KAC_TRAFFIC_RESTART_PENDING_TEXT,
                               static_cast<u32>(mBufferedRestartTrafficMessage.mu16RestartFrame));
 
-            lDebugInterface.Get2dRender().Draw2DText(lacText, KV2_RESTART_PENDING_TEXT_POSITION,
-                                                     KF_TRAFFIC_DEBUG_TEXT_SIZE, rw::RGBA(0, 100, 200, 255));
+            lDebugInterface.Get2dRender().Draw2DText(lacBuf, K_TRAFFIC_RESTART_PENDING_TEXT_POS,
+                                                     KF_TRAFFIC_RESTART_PENDING_TEXT_SIZE, KU_TRAFFIC_RESTART_PENDING_TEXT_COLOUR);
         }
     }
 
