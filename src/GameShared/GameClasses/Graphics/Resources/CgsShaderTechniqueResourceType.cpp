@@ -103,8 +103,9 @@ namespace CgsResource
         lpShaderTechnique->mpacName = rw::RwPtrAddBasePtr(lpShaderTechnique->mpacName, lpBaseData);
     }
 
-    // ARTIST 0x827EECB8-0x827EECE8 materializes both validation predicates
-    // as bytes. The XDK elides those conversions in this form.
+    // ARTIST 0x827EECB8-0x827EECE8 materializes both validation predicates as bytes (`clrlwi`). DWARF declares
+    // lbIsValidInstanceShader / lbIsValidNonInstancedShader as plain `bool` (CgsShaderTechniqueResourceType.cpp:675 / :679,
+    // no const), and a `const bool` lets the XDK elide that conversion.
     void ShaderTechniqueResourceType::PostFixUp(void* lpResource, const rw::Resource& /*lBaseResource*/) const
     {
         CgsGraphics::ShaderTechnique* lpShaderTechnique =
@@ -137,10 +138,10 @@ namespace CgsResource
 
         // ARTIST compares the vertex object constant indices at 0x827EECB4,
         // 0x827EECD8 and 0x827EED00 (instancing, world, world-view-projection).
-        const bool lbIsValidInstanceShader =
+        bool lbIsValidInstanceShader =
             lpShaderTechnique->mExternalObjectVertexShaderConstants.GetNumConstantInstances() >= 1u &&
             lpShaderTechnique->mExternalObjectVertexShaderConstants.mppaConstantsInstanceData[0] == 6u;
-        const bool lbIsValidNonInstancedShader =
+        bool lbIsValidNonInstancedShader =
             lpShaderTechnique->mExternalObjectVertexShaderConstants.GetNumConstantInstances() >= 1u &&
             lpShaderTechnique->mExternalObjectVertexShaderConstants.mppaConstantsInstanceData[0] == 0u;
 

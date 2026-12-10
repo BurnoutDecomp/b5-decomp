@@ -1,6 +1,12 @@
 // ARTIST link unit 35 (0x827E6790-0x828020C8), DWARF CgsGraphicsUnity.cpp.
 // Order follows Appendix A of the unity map. Split providers occupy their original member slots.
 
+// ARTIST holds the <exception> header's static `_bad_alloc_Message` (0x82000B1C; XDK include/xbox/exception:348)
+// in .data at 0x82F30F44 and 0x82F30F48, directly before MATERIAL_ANIMATION_LENGTH (0x82F30F4C), so that header
+// was parsed before CgsMaterialAnimation.h in this unit. A symbol emitted first in the plain .data makes the XDK
+// anchor the three animation pointers on the first one; with something before them it anchors on the highest
+// (ARTIST `addi r30,r11,0xf50` in SteppedLoopAnimation::OnCalculateOffset 0x827F0290, loads at -4 / 0).
+#include <exception>
 #include "CgsMaterialAssembly.cpp"
 #include "CgsModel.cpp"
 #include "Instances/CgsInstanceListResourceType.cpp"
