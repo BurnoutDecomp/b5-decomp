@@ -674,20 +674,6 @@ namespace
 
 
 
-    // The console's streamed assert form (StrStream over CgsDev::Assert::gpcMessageBuffer). Used
-    // by the two arms whose message embeds a number: HandleManagementEvents' "AI car in unknown
-    // state <n>" (BrnAIModule.cpp:1862) and its default arm's "Unknown RaceCar->AI management
-    // event: <n>" (:1983).
-    void FireStreamedAssert(const char* lpcPrefix, s32 liValue, const char* lpcSuffix)
-    {
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << lpcPrefix << liValue << lpcSuffix;
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
-    }
-
     // The console inlines AICar::SetBehaviour's body (WITHOUT its range assert -- there is no
     // `bl AICar::SetBehaviour` at any of these sites) in nine places across this file:
     //   mfBehaviourTimer = 0; mePreviousBehaviour = meBehaviour; meBehaviour = new.
@@ -835,8 +821,9 @@ void AIModule::HandleManagementEvents(const AIModuleIO::InputBuffer* lpInputBuff
 
             if (lpCar->meCarState != E_AI_CAR_STATE_IN_RANGE)                             // 0x82798A60
             {
-                FireStreamedAssert("AI car in unknown state ",
-                                   static_cast<s32>(lpCar->meCarState), "\n");            // :1862
+                // ARTIST 0x82798A90 calls the signed StrStream overload.
+                CGS_FAIL_STREAM_AT("AI car in unknown state " << static_cast<s32>(lpCar->meCarState) << "\n",
+                                   CGS_ARTIST_FILE, 1862);
             }
 
             // asm 0x82798AB0..0x82798B28: lpDriver is the car's driver ONLY while IN_RANGE;
@@ -1041,7 +1028,7 @@ void AIModule::HandleManagementEvents(const AIModuleIO::InputBuffer* lpInputBuff
 
         // ---- default  (asm 0x82798E90) -----------------------------------------------------
         default:
-            FireStreamedAssert("Unknown RaceCar->AI management event: ", liType, "");       // :1983
+            CGS_FAIL_STREAM_AT("Unknown RaceCar->AI management event: " << liType, CGS_ARTIST_FILE, 1983);
             break;
         }
 
