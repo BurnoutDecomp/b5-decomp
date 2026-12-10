@@ -7,9 +7,10 @@
 #include "GameShared/GameClasses/Graphics/CgsCamera.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (GetViewProjectionMatrixModified devs)
 #include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"
 #include "rw/math/vpu/matrix44_operation.h"            // native affine view-projection multiply
 
-#include <cmath>    // tanf/atanf (SetFovHorizontal -- the XMVectorTan/ATan lowering), sqrt (LookAt / frustum normalizes)
+#include <cmath>    // sqrt (LookAt / frustum normalizes)
 #include <cstring>  // memcpy (Clone)
 #define CGS_ARTIST_CGSCAMERA_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\CgsCamera.cpp"
 // ----------------------------------------------------------------------------
@@ -513,39 +514,22 @@ namespace CgsGraphics
         return GetFrustumPerspective();
     }
 
-    // ------------------------------------------------------------------------
-    // CgsGraphics::Camera::SetFovHorizontal @0x821F13B0 (destub wave 2026-07-26)
-    //
-    // Recompute the cached projection scalars from a horizontal fov (radians):
-    //   m_fovHorizontal              = fov
-    //   m_tanHalfFovHorizontal       = tan(fov * 0.5)            (XMVectorTan)
-    //   m_oneOverTanHalfFovHorizontal= 1 / tanHalfH              (vrefp + NR)
-    //   m_fovVertical                = 2 * atan(tanHalfH / m_aspectRatio)  (XMVectorATan)
-    //   m_tanHalfFovVertical         = tan(m_fovVertical * 0.5)  (XMVectorTan)
-    //   m_oneOverTanHalfFovVertical  = 1 / tanHalfV
-    // then rebuild the projection (tail-call UpdatePerspectiveProjectionMatrix).
-    // Every store is pinned by the DWARF scalar names + the a1[20]/a1[21] lane
-    // indices in the asm. FLAG (transcendental lowering): the X360 computes
-    // tan/atan with the XMVectorTan/XMVectorATan minimax polynomials whose
-    // coefficient rodata is not dumped; lowered to tanf/atanf per the committed
-    // ICEMath.cpp precedent ("poly table un-recovered; libm is the equivalent").
-    // ------------------------------------------------------------------------
-    void Camera::SetFovHorizontal(f32 fovHorizontal)
+    // ARTIST 0x821F13F4, 0x821F1470 and 0x821F14B0 use the VecFloat Tan
+    // path. The vertical conversion passes the second result to ATan at 0x821F1484.
+    void Camera::SetFovHorizontal(f32 lFovHorizontal)
     {
-        maProjectionScalars[0] = fovHorizontal;                       // m_fovHorizontal
+        maProjectionScalars[0] = lFovHorizontal;
 
-        const f32 lfTanHalfH = tanf(fovHorizontal * 0.5f);            // flt_82001DA0 == 0.5
-        maProjectionScalars[2] = lfTanHalfH;                          // m_tanHalfFovHorizontal
-        maProjectionScalars[1] = 1.0f / lfTanHalfH;                   // m_oneOverTanHalfFovHorizontal
+        // ARTIST 0x82001DA0 is the half-angle scale; 0x82001C98 is the reciprocal numerator.
+        maProjectionScalars[2] = rw::math::vpu::Tan(VecFloat(lFovHorizontal * 0.5f));
+        maProjectionScalars[1] = 1.0f / maProjectionScalars[2];
 
-        // fovV = 2 * atan(tanHalfH / aspect) -- the asm forms (1/aspect) * tanHalfH
-        // (vrefp reciprocal), atan, then the 2.0 (flt_82001D9C) broadcast multiply.
-        const f32 lfFovVertical = 2.0f * atanf((1.0f / maProjectionScalars[6]) * lfTanHalfH);
-        maProjectionScalars[3] = lfFovVertical;                       // m_fovVertical
-
-        const f32 lfTanHalfV = tanf(lfFovVertical * 0.5f);
-        maProjectionScalars[5] = lfTanHalfV;                          // m_tanHalfFovVertical
-        maProjectionScalars[4] = 1.0f / lfTanHalfV;                   // m_oneOverTanHalfFovVertical
+        // ARTIST 0x82001D9C is the full-angle scale.
+        maProjectionScalars[3] = 2.0f * rw::math::vpu::ATan(
+            rw::math::vpu::Tan(VecFloat(lFovHorizontal * 0.5f)) / maProjectionScalars[6]);
+        // ARTIST 0x82001DA0 and 0x82001C98.
+        maProjectionScalars[5] = rw::math::vpu::Tan(VecFloat(maProjectionScalars[3] * 0.5f));
+        maProjectionScalars[4] = 1.0f / maProjectionScalars[5];
 
         UpdatePerspectiveProjectionMatrix();
     }

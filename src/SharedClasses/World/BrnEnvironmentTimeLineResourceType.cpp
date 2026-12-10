@@ -5,6 +5,8 @@
 #include "SharedClasses/World/BrnEnvironmentTimeLine.h"   // BrnWorld::EnvironmentSettings::TimeLine (owning header)
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+#define CGS_ARTIST_ENVIRONMENT_TIMELINE_RESOURCE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/World/BrnEnvironmentTimeLineResourceType.cpp"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnWorld::EnvironmentSettings::TimeLineResourceType::GetTypeID @ 0x82676390
@@ -37,52 +39,29 @@ namespace EnvironmentSettings
         return KU_ENVIRONMENT_TIMELINE_RESOURCE_TYPE_ID;
     }
 
-    // FixUp @ 0x8267E128. Validate version, rebase the location array, then for each
-    // location rebase its two array pointers and NULL its keyframe pointer array.
-    // The X360 `result` is the EndAssert() artifact (return value of the assert path);
-    // the function is void by contract.
-    //
-    // x64 delta: GetLoadBase64. Every slot this touches is a HOST pointer in the
-    // relaid-out image (env_transcode.py::_relayout_timeline), and the x64 resource
-    // load base does not fit in the console's 32-bit int -- truncating it would send
-    // mpLocationDatii to a wild address on the very first store. Same treatment as
-    // BrnStreetDataResourceType / CgsLanguageResourceType.
-    void TimeLineResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    void TimeLineResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        TimeLine* lpTimeLine = static_cast<TimeLine*>(lpResource);
+        TimeLine* lpData = static_cast<TimeLine*>(lpResource);
+        CGS_ASSERT_STREAM_AT(lpData->muVersion == KU_ENVIRONMENT_TIMELINE_VERSION,
+            "Incorrect version for Environment Settings TimeLine; get latest code/tools and rebuild data \n",
+            CGS_ARTIST_ENVIRONMENT_TIMELINE_RESOURCE_FILE, 307);
 
-        // X360: if (*a2 != 1) { Begin/Fire/EndAssert("...","...cpp",307); }
-        // The baked file/line 307 is NOT reproduced (CGS_ASSERT injects __FILE__/__LINE__).
-        CGS_ASSERT(lpTimeLine->muVersion == KU_ENVIRONMENT_TIMELINE_VERSION,
-                   "Incorrect version for Environment Settings TimeLine; get latest code/tools and rebuild data \n");
+        // ARTIST 0x8267E1C0-0x8267E1D4 rebases the serialized pointer by lane zero.
+        lpData->mpLocationDatii = reinterpret_cast<TimeLine::LocationData*>(
+            reinterpret_cast<uintptr_t>(lpData->mpLocationDatii) + reinterpret_cast<uintptr_t>(lBaseResource.GetMemoryResource()));
 
-        const uintptr_t luDelta = CgsResource::GetLoadBase64(lrResource);
-
-        const u32 luLocationCnt = lpTimeLine->muLocationCnt;   // v8 = a2[1] (read once, before)
-
-        // a2[2] += *a3 -- BEFORE the loop.
-        lpTimeLine->mpLocationDatii = reinterpret_cast<TimeLine::LocationData*>(
-            reinterpret_cast<uintptr_t>(lpTimeLine->mpLocationDatii) + luDelta);
-
-        for (u32 luLocation = 0; luLocation < luLocationCnt; ++luLocation)   // do/while v10, v9 stride 12 (host 24)
+        for (u32 luLocation = 0, luLocationCnt = lpData->muLocationCnt; luLocation < luLocationCnt; ++luLocation)
         {
-            TimeLine::LocationData& lrLocation = lpTimeLine->mpLocationDatii[luLocation];   // v11 = a2[2] + v9
+            TimeLine::LocationData& lLocationData = lpData->mpLocationDatii[luLocation];
+            // ARTIST 0x8267E1E8 and 0x8267E208 reload the base for the two serialized pointers.
+            lLocationData.mppKeyframes = reinterpret_cast<Keyframe**>(
+                reinterpret_cast<uintptr_t>(lLocationData.mppKeyframes) + reinterpret_cast<uintptr_t>(lBaseResource.GetMemoryResource()));
+            // ARTIST 0x8267E208-0x8267E210 loads lane zero and adds it to the times pointer.
+            lLocationData.mpfKeyframeTimes = reinterpret_cast<f32*>(
+                reinterpret_cast<uintptr_t>(lLocationData.mpfKeyframeTimes) + reinterpret_cast<uintptr_t>(lBaseResource.GetMemoryResource()));
 
-            const u32 luKeyframeCnt = lrLocation.muKeyframeCnt;   // v13 = *v11 (read BEFORE the stores)
-
-            // v11[2] += *a3 ; v11[1] = v12 + *a3   (the X360 stores +8 first, then +4)
-            lrLocation.mppKeyframes = reinterpret_cast<Keyframe**>(
-                reinterpret_cast<uintptr_t>(lrLocation.mppKeyframes) + luDelta);
-            lrLocation.mpfKeyframeTimes = reinterpret_cast<f32*>(
-                reinterpret_cast<uintptr_t>(lrLocation.mpfKeyframeTimes) + luDelta);
-
-            // The X360 inner loop stores muKeyframeCnt zero WORDS over mppKeyframes
-            // (`stwx r27, r8, r9`, r9 += 4) -- i.e. it NULLs one pointer slot per
-            // keyframe. On x64 a slot is 8 bytes, so the faithful form is a null per
-            // ELEMENT, never `count` 4-byte stores. CgsResource::Pool::
-            // ResolveImportsForEntry then fills them from the bundle's import table.
-            for (u32 luKeyframe = 0; luKeyframe < luKeyframeCnt; ++luKeyframe)   // if (!v14) do/while --v13
-                lrLocation.mppKeyframes[luKeyframe] = 0;
+            for (u32 luKeyframe = 0, luKeyframeCnt = lLocationData.muKeyframeCnt; luKeyframe < luKeyframeCnt; ++luKeyframe)
+                lLocationData.mppKeyframes[luKeyframe] = 0;
         }
     }
 

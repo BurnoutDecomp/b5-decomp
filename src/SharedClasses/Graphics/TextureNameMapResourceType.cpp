@@ -15,8 +15,6 @@
 
 namespace BrnParticle
 {
-    template <typename T>
-    static T* PointerFromU32(u32 luAddress) { return reinterpret_cast<T*>(static_cast<uintptr_t>(luAddress)); }
     static u32 AddressFromPointer(const void* lpPointer) { return static_cast<u32>(reinterpret_cast<uintptr_t>(lpPointer)); }
     static uintptr_t Align16(uintptr_t luValue) { return (luValue + 15) & ~static_cast<uintptr_t>(15); }
 
@@ -83,30 +81,28 @@ namespace BrnParticle
         lpMap->mpEntries -= luDelta;
     }
 
-    void* TextureNameMapResourceType::Serialise(const void* lpResource, const rw::Resource& lrDest) const
+    void* TextureNameMapResourceType::Serialise(const void* lpResource, const rw::Resource& lSerialisedResource) const
     {
-        const SerialisedTextureNameMap* lpMap = static_cast<const SerialisedTextureNameMap*>(lpResource);
-        SerialisedTextureNameMap* lpSerialisedMap = static_cast<SerialisedTextureNameMap*>(lrDest.m_baseResources[0]);
-        u8* lpEntryWrite = reinterpret_cast<u8*>(lpSerialisedMap + 1);
+        const TextureNameMap* lpTextureNameMapIn = static_cast<const TextureNameMap*>(lpResource);
+        TextureNameMap* lpTextureNameMapOut = static_cast<TextureNameMap*>(lSerialisedResource.GetMemoryResource());
 
-        lpSerialisedMap->muEntryCount = lpMap->muEntryCount;
-        lpSerialisedMap->mpEntries = AddressFromPointer(lpEntryWrite);
+        // ARTIST 0x8267832C places the entry array 16 bytes past the resource base.
+        u8* pDestinationData = reinterpret_cast<u8*>(lpTextureNameMapOut) + 16;
+        lpTextureNameMapOut->Setup(reinterpret_cast<TextureNameMap::Entry*>(pDestinationData),
+                                  lpTextureNameMapIn->GetEntryCount());
+        std::memcpy(pDestinationData, lpTextureNameMapIn->GetEntries(),
+                    sizeof(TextureNameMap::Entry) * lpTextureNameMapIn->GetEntryCount());
 
-        const u32 luEntryBytes = sizeof(SerialisedTextureNameMap::Entry) * lpMap->muEntryCount;
-        SerialisedTextureNameMap::Entry* lpSourceEntries = lpMap->GetEntries();
-        SerialisedTextureNameMap::Entry* lpSerialisedEntries = lpSerialisedMap->GetEntries();
-        std::memcpy(lpSerialisedEntries, lpSourceEntries, luEntryBytes);
-
-        u8* lpStringWrite = reinterpret_cast<u8*>(Align16(reinterpret_cast<uintptr_t>(lpEntryWrite + luEntryBytes)));
-        for (u32 luEntry = 0; luEntry < lpSerialisedMap->muEntryCount; ++luEntry)
+        // ARTIST 0x8267835C-0x82678368 and 0x826783B8-0x826783D0 round each span to 16 bytes.
+        pDestinationData += Align16(sizeof(TextureNameMap::Entry) * lpTextureNameMapIn->GetEntryCount());
+        for (u32 uEntry = 0; uEntry < lpTextureNameMapOut->GetEntryCount(); ++uEntry)
         {
-            const char* lpcTextureName = PointerFromU32<char>(lpSourceEntries[luEntry].mpGDBTextureName);
-            const u32 luStringBytes = static_cast<u32>(std::strlen(lpcTextureName) + 1);
-            std::memcpy(lpStringWrite, lpcTextureName, luStringBytes);
-            lpSerialisedEntries[luEntry].mpGDBTextureName = AddressFromPointer(lpStringWrite);
-            lpStringWrite = reinterpret_cast<u8*>(Align16(reinterpret_cast<uintptr_t>(lpStringWrite + luStringBytes)));
+            const u32 uMemToCopySize = std::strlen(lpTextureNameMapOut->GetEntries()[uEntry].GDBTextureName()) + 1;
+            std::memcpy(pDestinationData, lpTextureNameMapOut->GetEntries()[uEntry].GDBTextureName(), uMemToCopySize);
+            lpTextureNameMapOut->GetEntries()[uEntry].mpGDBTextureName = AddressFromPointer(pDestinationData);
+            pDestinationData += Align16(uMemToCopySize);
         }
 
-        return lpSerialisedMap;
+        return lSerialisedResource.GetMemoryResource();
     }
 }
