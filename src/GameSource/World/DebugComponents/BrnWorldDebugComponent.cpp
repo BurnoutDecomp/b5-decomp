@@ -231,9 +231,12 @@ void WorldDebugComponent::DrawActiveMessage(CgsDev::Debug2DImmediateRender* lpDi
 void WorldDebugComponent::PrimeGun()
 {
     mbVehicleGunIsPrimed = true;
-    const BrnDirector::Camera::Camera* lpCamera = &mpWorldModule->mLastCameraInput;
-    mVehiclePosition = lpCamera->GetTransform().Pos();
-    mVehicleDirection = lpCamera->GetTransform().At();
+    // DecFIGS :412 records the transform copy. ARTIST 0x827B1DA4-0x827B1DB0
+    // loads both rows before updating the two vehicle vectors.
+    rw::math::vpu::Matrix44Affine lCameraToWorldTransform;
+    lCameraToWorldTransform = mpWorldModule->mLastCameraInput.GetTransform();
+    mVehiclePosition = lCameraToWorldTransform.Pos();
+    mVehicleDirection = lCameraToWorldTransform.At();
 }
 
 void WorldDebugComponent::UnPrimeGun()
@@ -270,9 +273,9 @@ void WorldDebugComponent::UnPrimeGunCallback(void* lpThis)
 
 void WorldDebugComponent::PrimeGunCallback(void* lpThis)
 {
-    CGS_ASSERT(lpThis != 0, "Invalid data in the callback");
-    if (lpThis != 0)
-        static_cast<WorldDebugComponent*>(lpThis)->PrimeGun();
+    CGS_ASSERT_STREAM_AT(lpThis != 0, "Invalid data in the callback",
+                         CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 493);
+    static_cast<WorldDebugComponent*>(lpThis)->PrimeGun();
 }
 
 void WorldDebugComponent::FireGunCallback(void* lpThis)

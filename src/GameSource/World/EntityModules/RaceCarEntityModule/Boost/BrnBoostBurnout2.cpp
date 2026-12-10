@@ -1567,10 +1567,12 @@ BoostBurnout2::Prepare()
         return false;
     }
 
-    char lacBoostKey[KU_BOOST_KEY_TEXT_SIZE];
-    rw::core::stdc::ConvertI64ToA(KI_DEFAULT_DANGER_BOOST_PARAMS_GUID, lacBoostKey, 10);
+    char lBoostKey[KU_BOOST_KEY_TEXT_SIZE];
+    rw::core::stdc::ConvertI64ToA(KI_DEFAULT_DANGER_BOOST_PARAMS_GUID, lBoostKey, 10);
 
-    Attrib::Gen::boostparamsasset lBoostParams(Attrib::StringToKey(lacBoostKey));
+    // DecFIGS :71 names the key. ARTIST 0x822C0F8C-0x822C0F9C forwards the full u64.
+    const u64 lBoostVaultKey = Attrib::StringToKey(lBoostKey);
+    Attrib::Gen::boostparamsasset lBoostParams(lBoostVaultKey);
 
     // ---- the 34 tuning params, in member order (== asm store order) ---------
     mfNearMissBoostEarning    = lBoostParams.NearMissBoostEarning();     // +0x10 <- rec+0x3C
