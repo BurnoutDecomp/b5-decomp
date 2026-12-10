@@ -1322,8 +1322,12 @@ namespace BrnResource
     }
 
     // @ 0x826664A0 -- fetch (liSlotIndex >= 0) or allocate (liSlotIndex < 0, the dispatch
-    // path) an event slot, then capture the request event into it (the X360 copies
-    // miEventId / the receiver queue / miPoolId / mId / meType and clears the fail flag).
+    // path) an event slot, then capture the request event into it. DWARF's call list names the
+    // header accessors the capture goes through (GetEventId, GetPoolId, GetGameDataId,
+    // GetGameDataType, then GameDataAssetEvent::Construct): the original read the request through
+    // them and built the slot's event with Construct (queue, id, pool, asset id, type, fail
+    // flag false). ARTIST therefore loads all five request fields before its first store, which a
+    // field-by-field copy in store order does not reproduce.
     GameDataEventSlot* GameDataModule::GetGameDataEventSlot(
             const GameDataIO::GameDataAssetEvent* lpEvent, s32 liSlotIndex)
     {
@@ -1340,14 +1344,8 @@ namespace BrnResource
             lpSlot = mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex));
         }
 
-        // X360 store order: fail flag(+36)=0, meType(+32), mId(+24), miPoolId(+16),
-        // queue(+12), miEventId(+8).
-        lpSlot->mEvent.mbFailFlag      = false;
-        lpSlot->mEvent.meType          = lpEvent->meType;
-        lpSlot->mEvent.mId             = lpEvent->mId;
-        lpSlot->mEvent.miPoolId        = lpEvent->miPoolId;
-        lpSlot->mEvent.mpReceiverQueue = lpEvent->mpReceiverQueue;
-        lpSlot->mEvent.miEventId       = lpEvent->miEventId;
+        lpSlot->mEvent.Construct(lpEvent->GetReceiverQueue(), lpEvent->GetEventId(), lpEvent->GetPoolId(),
+                                 lpEvent->GetGameDataId(), lpEvent->GetGameDataType(), false);
         return lpSlot;
     }
 
@@ -1594,21 +1592,17 @@ void GameDataModule::ProcessSwapOutCollisionWorldRequest(
     GameDataEventSlot* lpSlot = mGameDataEventSlotPool.Pop();
     CGS_ASSERT_STREAM_AT(lpSlot != 0,
         "No space for new requests - extend size of game data event pool\n", CGS_ARTIST_FILE, 5424);
-    lpSlot->mEvent.mId = 0;
-    lpSlot->mEvent.mbFailFlag = false;
-    lpSlot->mEvent.miEventId = lpRequest->miEventId;
-    lpSlot->mEvent.mpReceiverQueue = lpRequest->mpReceiverQueue;
-    lpSlot->mEvent.meType = static_cast<EAssetSet>(1);
-    lpSlot->mEvent.miPoolId = 2;
+    // DWARF's call list: GetEventId, GameDataAssetEvent::Construct (whose inlined body is the Set* run).
+    lpSlot->mEvent.Construct(lpRequest->GetReceiverQueue(), lpRequest->GetEventId(), 2, 0, static_cast<EAssetSet>(1), false);
     lpSlot->miResponseEventId = 67;
     mbCollisionWorldInvalidated = true;
 
     if (miCollisionWorldRefCount > 0)
     {
+        CgsResource::Events::UnloadBundleRequest lUnloadBundleRequest;
         CGS_ASSERT_STREAM_AT(miCollisionWorldRefCount == 1,
             "Currently only support swapping out collision world when it's ref count is 1\n", CGS_ARTIST_FILE, 5443);
         lpSlot->meStage = GameDataEventSlot::E_UNLOADING;
-        CgsResource::Events::UnloadBundleRequest lUnloadBundleRequest;
         lUnloadBundleRequest.Construct(&mReceiverQueue, mGameDataEventSlotPool.GetObjectIndex(lpSlot),
                                        KPC_WORLD_COLLISION_FILENAME, 2, false);
         // The three-argument AddEvent with sizeof, as ARTIST's caller makes it (see ProcessSwapInCollisionWorldRequest).
@@ -1633,12 +1627,8 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
     GameDataEventSlot* lpSlot = mGameDataEventSlotPool.Pop();
     CGS_ASSERT_STREAM_AT(lpSlot != 0,
         "No space for new requests - extend size of game data event pool\n", CGS_ARTIST_FILE, 5478);
-    lpSlot->mEvent.mId = 0;
-    lpSlot->mEvent.mbFailFlag = false;
-    lpSlot->mEvent.miEventId = lpRequest->miEventId;
-    lpSlot->mEvent.mpReceiverQueue = lpRequest->mpReceiverQueue;
-    lpSlot->mEvent.meType = static_cast<EAssetSet>(1);
-    lpSlot->mEvent.miPoolId = 2;
+    // DWARF's call list: GetEventId, GameDataAssetEvent::Construct (whose inlined body is the Set* run).
+    lpSlot->mEvent.Construct(lpRequest->GetReceiverQueue(), lpRequest->GetEventId(), 2, 0, static_cast<EAssetSet>(1), false);
     lpSlot->miResponseEventId = 68;
     lpSlot->meStage = GameDataEventSlot::E_DONE;
 

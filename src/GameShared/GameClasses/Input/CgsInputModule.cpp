@@ -278,27 +278,25 @@ void InputModule::ProcessUnbindRequestQueue(const InputIO::PostWorldInputBuffer*
 // action-mapping payload into the addressed pad (port == -1 broadcasts to all pads).
 void InputModule::ProcessMappingQueue(const InputIO::PostWorldInputBuffer* lpPostWorldBuffer)
 {
-    const s32 liNumEvents = lpPostWorldBuffer->GetPadMappingQueue()->GetLength();
+    s32 liLength = lpPostWorldBuffer->GetPadMappingQueue()->GetLength();
 
-    for (s32 liEvent = 0; liEvent < liNumEvents; ++liEvent)
+    for (s32 liIndex = 0; liIndex < liLength; ++liIndex)
     {
         const InputIO::PadMapping& lMapping =
-            lpPostWorldBuffer->GetPadMappingQueue()->GetEvent(liEvent);
+            lpPostWorldBuffer->GetPadMappingQueue()->GetEvent(liIndex);
 
-        const s32 liPortId = lMapping.miPortId;
-
-        if (liPortId == -1)
+        if (lMapping.miPortId == -1)
         {
-            for (u32 luPort = 0; luPort < CgsInput::KU_NUMBER_OF_PADS; ++luPort)
+            for (u32 luIter = 0; luIter < CgsInput::KU_NUMBER_OF_PADS; ++luIter)
             {
-                mControllers.SetActionMapping(static_cast<s32>(luPort), lMapping.maMapping);
+                mControllers.UpdateMapping(lMapping.maMapping, static_cast<s32>(luIter));
             }
         }
         else
         {
-            CGS_ASSERT_STREAM_AT(liPortId < static_cast<s32>(CgsInput::KU_NUMBER_OF_PADS), "Invalid pad ID", CGS_ARTIST_CGSINPUTMODULE_FILE, 406);
-            CGS_ASSERT_STREAM_AT(liPortId > -1, "Pad Id must be either positive or -1 for all pads", CGS_ARTIST_CGSINPUTMODULE_FILE, 407);
-            mControllers.SetActionMapping(liPortId, lMapping.maMapping);
+            CGS_ASSERT_STREAM_AT(lMapping.miPortId < static_cast<s32>(CgsInput::KU_NUMBER_OF_PADS), "Invalid pad ID", CGS_ARTIST_CGSINPUTMODULE_FILE, 406);
+            CGS_ASSERT_STREAM_AT(lMapping.miPortId > -1, "Pad Id must be either positive or -1 for all pads", CGS_ARTIST_CGSINPUTMODULE_FILE, 407);
+            mControllers.UpdateMapping(lMapping.maMapping, lMapping.miPortId);
         }
     }
 }

@@ -42,40 +42,36 @@ char gacFormatBuffer[1024];
 namespace Attrib
 {
 
-void AllocationAccounting(size_t lnBytes, bool lbAdd)
+// DWARF attribsupport.cpp:9 / :10: the two census counters, file-scope in namespace Attrib. The dump prints them
+// without `extern`, so their linkage is internal. ARTIST keeps both at 0x83011BF8 (peak) and 0x83011BFC (current),
+// read from one base by HashMapTablePolicy::Free (0x82804690), Attrib::Free (0x82804270) and every inlined copy:
+// peak at +0 and current at +4 (lwz 4(r11) / 0(r11) at 0x828034A0 / 0x828034B4). The XDK gives that layout to
+// statics written with an explicit zero initialiser (toy compiles, scratch c52); a bare `static unsigned int x;`
+// puts the pair in the opposite order and reaches current at -4. The initialiser records the layout, not a value.
+static unsigned int gPeakMemory = 0;
+static unsigned int gCurrMemory = 0;
+
+// DWARF attribsupport.cpp:12 lists no local: the counters are read and written in place.
+void AllocationAccounting(size_t bytes, bool add)
 {
-    const u32 luCurrent = lbAdd
-        ? HashMapTablePolicy::smCensus.muCurrentMemory + lnBytes
-        : HashMapTablePolicy::smCensus.muCurrentMemory - lnBytes;
-    const u32 luPeak = HashMapTablePolicy::smCensus.muPeakMemory;
-    if (luCurrent > luPeak)
-    {
-        HashMapTablePolicy::smCensus.muCurrentMemory = luCurrent;
-        HashMapTablePolicy::smCensus.muPeakMemory = luCurrent;
-    }
+    if (add)
+        gCurrMemory += bytes;
     else
-        HashMapTablePolicy::smCensus.muCurrentMemory = luCurrent;
+        gCurrMemory -= bytes;
+    if (gCurrMemory > gPeakMemory)
+        gPeakMemory = gCurrMemory;
 }
 
 // Attrib::Free @ 0x82804270 -- the AttribSys library's generic deallocation hook (declared in attribsysallochooks.h):
 // the census update, then the package allocator's Free when both block and size are non-zero. It shares this
 // unity member with AllocationAccounting (0x82803490), so Array::Destroy 0x828093A0 and the other free sites
 // inline it (the census block with one stw ahead of the branch, 0x828093E0..0x82809400).
-void Free(void* lpBlock, size_t lnSize, const char* lpcTag)
+void Free(void* ptr, size_t bytes, const char* name)
 {
-    const u32 luPreviousCurrent = HashMapTablePolicy::smCensus.muCurrentMemory;
-    const u32 luPreviousPeak = HashMapTablePolicy::smCensus.muPeakMemory;
-    const u32 luNewCurrent = luPreviousCurrent - static_cast<u32>(lnSize);
-    if (luNewCurrent > luPreviousPeak)
-    {
-        HashMapTablePolicy::smCensus.muCurrentMemory = luNewCurrent;
-        HashMapTablePolicy::smCensus.muPeakMemory = luNewCurrent;
-    }
-    else
-        HashMapTablePolicy::smCensus.muCurrentMemory = luNewCurrent;
+    AllocationAccounting(bytes, false);
 
-    if (lpBlock != NULL && lnSize != 0)
-        CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Free(lpBlock, static_cast<s32>(lnSize), lpcTag);
+    if (ptr != NULL && bytes != 0)
+        CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Free(ptr, static_cast<s32>(bytes), name);
 }
 
 // ===========================================================================

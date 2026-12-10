@@ -126,15 +126,11 @@ namespace CgsInput
         // Returns the address of the liPortIndex-th physical pad record.
         DeviceX360Pad* GetDebugGamePad(s32 liPortIndex);
 
-        // ---- WAVE54 accessors used by CgsInput::InputModule::ProcessMappingQueue / Release ----
-        // The InputModule drains the post-world pad-mapping queue and copies each 112-byte
-        // action-mapping payload into the addressed pad's private mapping storage; it also reads/
-        // sets the prepared flag during Release. These accessors reproduce the exact stores the
-        // X360 inlines (InputModule reaches maaMapping @+0x7B8 and mbPrepared @+0xCFC
-        // directly) while keeping the storage/flag private.
-
-        // Copy all 28 control mappings for the specified port.
-        void SetActionMapping(s32 liPort, const InputIO::ActionMapping* lpMapping)
+        // DWARF CgsInputPads.h:122 `void UpdateMapping(const ActionMapping*, int32_t)`: header-inline (the
+        // DWARF has no .cpp entry for it). InputModule::ProcessMappingQueue 0x828E7098 inlines it as a
+        // 112-byte memcpy into the addressed pad's mapping row (maaMapping @+0x7B8), once per pad for the
+        // broadcast port -1 (four `li r5,0x70 ; bl memcpy` at 0x828E7124..0x828E7140) and once for a single port.
+        void UpdateMapping(const InputIO::ActionMapping* lpMapping, s32 liPort)
         {
             std::memcpy(maaMapping[liPort], lpMapping, sizeof(maaMapping[liPort]));
         }

@@ -94,15 +94,5 @@ namespace Attrib
             return luIndex % luTableSize;
         }
 
-    private:
-        // ARTIST code addresses the two counters through a single base at 0x83011BF8.
-        struct Census
-        {
-            u32 muPeakMemory;
-            u32 muCurrentMemory;
-        };
-        static Census smCensus;
-        friend void Free(void* lpBlock, size_t lnSize, const char* lpcTag);
-        friend void AllocationAccounting(size_t lnBytes, bool lbAdd);
     };
 }
