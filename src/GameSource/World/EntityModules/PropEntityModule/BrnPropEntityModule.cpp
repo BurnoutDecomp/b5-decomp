@@ -2421,22 +2421,26 @@ namespace BrnWorld
     // that boundary is a conductor action.
     void PropZoneManager::UpdateAnimation( f32 lfTimeStep )
     {
-        for ( s32 liAnimationIndex = mUsedRotationParams.GetFirstNonZeroBit();
-              liAnimationIndex != CgsContainers::BitArray<KU_MAX_ROTATION_PARAMS>::KI_INVALID_BITINDEX
-                  && static_cast<u32>( liAnimationIndex ) < KU_MAX_ROTATION_PARAMS;
+        s32 liAnimationIndex = mUsedRotationParams.GetFirstNonZeroBit();
+        // ARTIST 0x822DF418 compares the signed initial index before the loop.
+        if ( liAnimationIndex >= static_cast<s32>( KU_MAX_ROTATION_PARAMS ) )
+        {
+            return;
+        }
+
+        for ( ; liAnimationIndex != CgsContainers::BitArray<KU_MAX_ROTATION_PARAMS>::KI_INVALID_BITINDEX;
               liAnimationIndex = mUsedRotationParams.GetNextNonZeroBit( liAnimationIndex ) )
         {
-            const PropEntityRotationParams& lrRotationParams =
-                maRotationParams[liAnimationIndex];
-
-            PropEntityInstance* lpPropToUpdate = &maProps[lrRotationParams.miPropIndex];
+            PropEntityRotationParams* lpRotationParams = &maRotationParams[liAnimationIndex];
+            s32 liPropIndex = lpRotationParams->miPropIndex;
+            PropEntityInstance* lpPropToUpdate = &maProps[liPropIndex];
 
             // BrnPropZoneManager.cpp:693, verbatim rodata text. The console reads the byte at
             // prop+0x4B (mi8RotationParamsIndex) and sign-extends it before the compare.
             CGS_ASSERT_AT( lpPropToUpdate->mi8RotationParamsIndex == liAnimationIndex,
                         "lpPropToUpdate->GetRotationParamsIndex() == liAnimationIndex" , CGS_ARTIST_FILE_BRNPROPZONEMANAGER_CPP, 693);
 
-            lpPropToUpdate->Update( lfTimeStep, &lrRotationParams );
+            lpPropToUpdate->Update( lfTimeStep, lpRotationParams );
         }
     }
 
