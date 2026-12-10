@@ -139,9 +139,9 @@ namespace CgsInput
             std::memcpy(maaMapping[liPort], lpMapping, sizeof(maaMapping[liPort]));
         }
 
-        // Read / set mbPrepared (@+0xCFC).
-        bool IsPrepared() const   { return mbPrepared; }
-        void SetPrepared(bool lbSet) { mbPrepared = lbSet; }
+        // DWARF CgsInputPads.h:71. Release the manager when prepared, then each pad; returns mbPrepared (@+0xCFC).
+        // ARTIST has no out-of-line copy: InputModule::Release 0x828EF100 inlines it (0x828EF150..0x828EF178).
+        bool Release();
 
     private:
         // X360 0x828E7238. Reset the embedded manager and construct the four pads.

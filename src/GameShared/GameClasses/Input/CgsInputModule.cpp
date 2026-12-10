@@ -182,11 +182,7 @@ bool InputModule::Release()
             // fall through
         case E_INPUTRELEASESTAGE_INPUTPADS:
             meReleaseStage = E_INPUTRELEASESTAGE_INPUTPADS;
-            if (mControllers.IsPrepared())
-            {
-                mControllers.SetPrepared(true);
-            }
-            if (!mControllers.IsPrepared())
+            if (!mControllers.Release())
             {
                 return false;
             }
@@ -219,44 +215,45 @@ void InputModule::Destruct()
     CgsModule::ModuleSingleBuffered::Destruct();
 }
 
-// Bind every queued {player, port} request. A request naming port -1 takes the first free
-// port, scanning from where the previous auto-bind in this pass left off (a failed scan leaves
-// port -1 with the last bind result). Each request publishes a BindResult {player, port, code}.
-void InputModule::ProcessBindRequestQueue(const InputIO::PostWorldInputBuffer* lpPostWorldBuffer)
+// DWARF CgsInputModule.cpp:302..:314: lBindResult, liStaticPort, liLength, then per request lBindRequest, liPort and
+// leBindResult. A request naming port -1 takes the first free port, scanning from where the previous auto-bind in this
+// pass left off (a failed scan leaves port -1 with the last bind result). Each request publishes a BindResult
+// {player, port, code}.
+void InputModule::ProcessBindRequestQueue(const InputIO::PostWorldInputBuffer* lpInput)
 {
-    s32 liNextAutoPort = 0;
-    const s32 liNumRequests = lpPostWorldBuffer->GetBindRequestQueue()->GetLength();
+    InputIO::BindResult lBindResult;
+    s32 liStaticPort = 0;
+    s32 liLength = lpInput->GetBindRequestQueue()->GetLength();
 
-    for (s32 liRequest = 0; liRequest < liNumRequests; ++liRequest)
+    for (s32 liIndex = 0; liIndex < liLength; ++liIndex)
     {
-        const InputIO::BaseInputEvent& lrRequest = lpPostWorldBuffer->GetBindRequestQueue()->GetEvent(liRequest);
-        EBindResult leResult = E_BINDRESULTOK;
-        s32 liPort = lrRequest.miPort;
+        const InputIO::BaseInputEvent& lBindRequest = lpInput->GetBindRequestQueue()->GetEvent(liIndex);
+        EBindResult leBindResult = E_BINDRESULTOK;
+        s32 liPort = lBindRequest.miPort;
 
         if (liPort != -1)
         {
-            leResult = mControllers.BindPlayerToPort(lrRequest.miPlayer, liPort);
+            leBindResult = mControllers.BindPlayerToPort(lBindRequest.miPlayer, liPort);
         }
         else
         {
-            while (liNextAutoPort < static_cast<s32>(CgsInput::KU_NUMBER_OF_PADS))
+            while (liStaticPort < static_cast<s32>(CgsInput::KU_NUMBER_OF_PADS))
             {
-                leResult = mControllers.BindPlayerToPort(lrRequest.miPlayer, liNextAutoPort);
-                if (leResult == E_BINDRESULTOK)
+                leBindResult = mControllers.BindPlayerToPort(lBindRequest.miPlayer, liStaticPort);
+                if (leBindResult == E_BINDRESULTOK)
                 {
-                    liPort = liNextAutoPort;
-                    ++liNextAutoPort;
+                    liPort = liStaticPort;
+                    ++liStaticPort;
                     break;
                 }
-                ++liNextAutoPort;
+                ++liStaticPort;
             }
         }
 
-        InputIO::BindResult lResult;
-        lResult.miPlayer     = lrRequest.miPlayer;
-        lResult.miPort       = liPort;
-        lResult.meResultCode = leResult;
-        mOutputBindResultQueue.AddEvent(lResult);
+        lBindResult.miPlayer     = lBindRequest.miPlayer;
+        lBindResult.miPort       = liPort;
+        lBindResult.meResultCode = leBindResult;
+        mOutputBindResultQueue.AddEvent(lBindResult);
     }
 }
 

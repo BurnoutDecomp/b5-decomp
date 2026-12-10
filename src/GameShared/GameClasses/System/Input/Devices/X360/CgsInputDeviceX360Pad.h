@@ -101,6 +101,10 @@ namespace CgsInput
         // overlapped events. (a2..a5 in the asm are the CreateEventA name args, all 0.)
         void Construct();
 
+        // DWARF CgsInputDevice.h:59 `void Release()` (the PS3 pad ends cellPad here). An X360 pad owns nothing
+        // to release: ARTIST's InputPads::Release holds no per-pad code.
+        inline void Release() {}
+
         // X360 0x828DC800. Returns the live state byte of button lcControl (asserts lcControl <= 0x1B).
         bool IsButtonPressed(u32 luControl) const;
 

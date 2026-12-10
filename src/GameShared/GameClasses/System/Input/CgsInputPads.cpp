@@ -162,17 +162,37 @@ namespace CgsInput
         return mbPrepared;
     }
 
+    // DWARF CgsInputPads.cpp (`bool Release()`, local `luPadIndex` :172; PS3 body 0xCFD594: if mbPrepared it
+    // takes the manager's Release result, releases every pad, and returns mbPrepared). X360: the manager's
+    // Release is the constant true and the pads release nothing, which leaves ARTIST's two loads and the one
+    // conditional byte store (InputModule::Release 0x828EF160..0x828EF174).
+    bool InputPads::Release()
+    {
+        if (mbPrepared)
+        {
+            mbPrepared = mInputManager.Release();
+        }
+        for (u32 luPadIndex = 0; luPadIndex < KU_NUMBER_OF_PADS; ++luPadIndex)
+        {
+            maPads[luPadIndex].Release();
+        }
+        return mbPrepared;
+    }
+
     // ------------------------------------------------------------------------------------------------
     // X360 0x828EFBF0 -- Destruct.
     // Reset player bindings and the manager's connection records.
     // ------------------------------------------------------------------------------------------------
     void InputPads::Destruct()
     {
-        for (u32 luPadIndex = 0; luPadIndex < KU_NUMBER_OF_PADS; ++luPadIndex)
+        // DWARF CgsInputPads.cpp:192 int32_t i. ARTIST 0x828EFBF0..0x828EFC2C stores the four entries unrolled, last entry first (0x7b4 / 0x7a0 / 0x7a4, then
+        // 0x7b0 ..., then 0x7ac ..., then 0x7a8 / 0x788 / 0x78c): a downward signed count over the three arrays, with
+        // maiPortToPlayer written first in each pass. The tree's former upward loop stayed rolled.
+        for (s32 i = KU_NUMBER_OF_PADS - 1; i >= 0; --i)
         {
-            maPlayers[luPadIndex].mbBound = false;
-            maPlayers[luPadIndex].miPort  = -1;
-            maiPortToPlayer[luPadIndex]   = -1;
+            maiPortToPlayer[i]   = -1;
+            maPlayers[i].mbBound = false;
+            maPlayers[i].miPort  = -1;
         }
 
         mInputManager.Destruct();

@@ -79,8 +79,23 @@ namespace CgsInput
 
         // Stores performed inline by InputPads::Destruct after the player/port records:
         // zero each record's type/connected fields, count and +0x74 byte. The bound table is
-        // deliberately left untouched, matching the original destructor.
-        void Destruct();
+        // deliberately left untouched, matching the original destructor. Header-inline like Construct:
+        // ARTIST has no ManagerX360::Destruct (InputPads::Destruct 0x828EFBF0 holds the 0x18-stride
+        // record loop at 0x828EFC30..0x828EFC44 and the count / byte stores at 0x828EFC48 / 0x828EFC4C).
+        inline void Destruct()
+        {
+            for (u32 luPort = 0; luPort < KU_NUMBER_OF_INPUT_PORTS; ++luPort)
+            {
+                maDevices[luPort].meDeviceType = 0;
+                maDevices[luPort].mbConnected = 0;
+            }
+            miNumBoundPads = 0;
+            mu8Unknown74 = 0;
+        }
+
+        // DWARF CgsInputManager.h:33 `bool Release()`. The X360 manager holds nothing to release: ARTIST's
+        // InputPads::Release (inlined at 0x828EF150..0x828EF174) stores the constant true into mbPrepared.
+        inline bool Release() { return true; }
 
         // X360 0x828DC480. Poll each of the four XInput slots: on a successful XInputGetState,
         // resolve/refresh the device sub-type via XInputGetCapabilities and (re)latch the raw

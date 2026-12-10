@@ -39,18 +39,7 @@ namespace CgsInput
 
     // The lifecycle stores are inlined in InputPads::InitializePads @0x828E7238
     // and InputPads::Destruct @0x828EFBF0; ARTIST has no separate ManagerX360 constructor or
-    // destructor call. Construct is inline in the header to preserve that call shape.
-    void ManagerX360::Destruct()
-    {
-        for (u32 luPort = 0; luPort < KU_NUMBER_OF_INPUT_PORTS; ++luPort)
-        {
-            maDevices[luPort].meDeviceType = 0;
-            maDevices[luPort].mbConnected = 0;
-        }
-        miNumBoundPads = 0;
-        mu8Unknown74 = 0;
-        // InputPads::Destruct does not clear mapBoundPads.
-    }
+    // destructor call, so Construct and Destruct are both inline in the header.
 
     CgsInput::Device::EType ManagerX360::GetConnectedDeviceType(s32 liPort)
     {
