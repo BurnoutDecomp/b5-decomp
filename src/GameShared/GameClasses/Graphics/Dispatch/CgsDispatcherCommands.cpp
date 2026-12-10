@@ -109,12 +109,6 @@ namespace
         return (luWord0 >> DispatchCommand::KU_SIZE_BITS) & 0x7Fu;
     }
 
-    // Sorted/unsorted record decode (asm @0x827F7700): packet = binBase + offset*16.
-    inline u32* PacketFromRecord(DispatchCommand* lpBinBase, u64 luRecord)
-    {
-        return reinterpret_cast<u32*>(
-            reinterpret_cast<u8*>(lpBinBase) + (static_cast<u32>(luRecord) & 0xFFFFFu) * 16u);
-    }
 }
 
 // AddShaderTechniqueConstantsToDispatchBin @ 0x827F9FB8 (CgsDispatcherCommands.cpp:709).
@@ -819,14 +813,13 @@ s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* lpInterpret
     if (luFirst >= luEnd)
         return -1;
 
-    CGS_ASSERT(mpaSortedKeyArray != 0, "mpaSortedKeyArray != NULL (PrepareSortJobInfo/SortForDispatch must run first)");
-
     for (u32 luIndex = luFirst; luIndex < luEnd; ++luIndex)
     {
-        CGS_ASSERT(luIndex < muCount, "luIndex < muTotalKeyCount");
-        u32* lpPacket = PacketFromRecord(m_pBinBase, mpaSortedKeyArray[luIndex].mu64Whole);
-        CGS_ASSERT(CommandIdOf(lpPacket[0]) == DispatchCommand::E_DRAWRENDERABLEMESH,
-                   "lpCommand->GetCommandID() == DRAWRENDERABLEMESH");
+        // ARTIST 0x827F2A90..0x827F2AD4 uses the checked sorted accessor (CgsDispatcher.h:622).
+        u32* lpPacket = reinterpret_cast<u32*>(GetCommandFromIndex_Sorted(luIndex));
+        CGS_ASSERT_AT(CommandIdOf(lpPacket[0]) == DispatchCommand::E_DRAWRENDERABLEMESH,
+            "lpCommand->GetCommandID() == DRAWRENDERABLEMESH",
+            CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2184);
 
         RenderableMesh* lpMesh =
             reinterpret_cast<RenderableMesh*>(lpPacket[2]);
@@ -834,13 +827,16 @@ s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* lpInterpret
         const u8  lu8Technique   = static_cast<u8>(luWord1 & 0xFFu);
 
         const MaterialAssembly* lpAssembly = lpMesh->mpMaterialAssembly;
-        CGS_ASSERT(lpMesh->mu8NumVertexDescriptors == lpAssembly->GetLength(),
-                   "lpMesh->GetNumVertexDescriptors() == lpMaterialAssembly->GetLength()");
+        CGS_ASSERT_STREAM_AT(lpMesh->mu8NumVertexDescriptors == lpAssembly->GetLength(),
+            "lpMesh->GetNumVertexDescriptors() == lpMaterialAssembly->GetLength()\n  lpMesh=" << lpMesh
+                << "  GetNumVertexDescriptors()=" << lpMesh->mu8NumVertexDescriptors
+                << "  GetLength()=" << lpAssembly->GetLength()
+                << "\nTHIS ASSERT IS WANTED DEAD OR ALIVE. Please keep in debugger and report to graphics programmers.\n",
+            CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2200);
 
         u32 luTechnique = lu8Technique;
         const u32 luLen = lpAssembly->GetLength();
         if (luLen - 1u < luTechnique) luTechnique = luLen - 1u;
-        CGS_ASSERT(luTechnique < luLen, "Material technique index out of range.");
 
         const MaterialTechniqueView* lpTechnique =
             reinterpret_cast<const MaterialTechniqueView*>(lpAssembly->GetMaterial(luTechnique));
@@ -988,13 +984,16 @@ void DrawRenderableMeshZOnly::Interpret(DispatchCommand* lpCommand, DispatchFram
 
     const MaterialAssembly* lpAssembly = lpMesh->mpMaterialAssembly;
 
-    CGS_ASSERT(lpMesh->mu8NumVertexDescriptors == lpAssembly->GetLength(),
-               "lpMesh->GetNumVertexDescriptors() == lpMesh->mpMaterialAssembly->GetLength()");
+    CGS_ASSERT_STREAM_AT(lpMesh->mu8NumVertexDescriptors == lpAssembly->GetLength(),
+        "lpMesh->GetNumVertexDescriptors() == lpMesh->mpMaterialAssembly->GetLength()\n  lpMesh=" << lpMesh
+            << "  GetNumVertexDescriptors()=" << lpMesh->mu8NumVertexDescriptors
+            << "  GetLength()=" << lpAssembly->GetLength()
+            << "\nTHIS ASSERT IS WANTED DEAD OR ALIVE. Please keep in debugger and report to graphics programmers.\n",
+        CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE, 2548);
 
     u32 luTechnique = lu8Technique;
     const u32 luLen = lpAssembly->GetLength();
     if (luLen - 1u < luTechnique) luTechnique = luLen - 1u;
-    CGS_ASSERT(luTechnique < luLen, "Material technique index out of range.");
 
     const MaterialTechniqueView* lpTechnique =
         reinterpret_cast<const MaterialTechniqueView*>(lpAssembly->GetMaterial(luTechnique));
