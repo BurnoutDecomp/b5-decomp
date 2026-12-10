@@ -567,7 +567,14 @@ static s32 _LobbyApiUpdateRdir(LobbyApiRefT* pLobbyApi, s32 iLen, s32 iKind, s32
         pLobbyApi->sess = TagFieldGetNumber(TagFieldFind(pData, "SESS"), 0);
         TagFieldGetString(TagFieldFind(pData, "MASK"), pLobbyApi->mask, sizeof(pLobbyApi->mask), "");
         ProtoAriesUnconnect(pLobbyApi->net);
-        if (pLobbyApi->lobbyaddr != 0)
+        // ARTIST lays the DOWN arm first (0x82B1C4F4..0x82B1C52C, its `return 0` threaded from there since
+        // iKind is '@dir') and the connect arm after it (0x82B1C534): the original tested the address for zero.
+        if (pLobbyApi->lobbyaddr == 0)
+        {
+            TagFieldGetString(TagFieldFind(pData, "DOWN"), strBuf, sizeof(strBuf), "");
+            _LobbyApiDisconnect(pLobbyApi, 0x646f776e, strBuf); // down
+        }
+        else
         {
             pLobbyApi->state = 0x636f6e6e; // conn
             _LobbyApiPingServer(pLobbyApi);
@@ -576,8 +583,6 @@ static s32 _LobbyApiUpdateRdir(LobbyApiRefT* pLobbyApi, s32 iLen, s32 iKind, s32
             ProtoAriesConnect(pLobbyApi->net, NULL, pLobbyApi->lobbyaddr, pLobbyApi->lobbyport);
             return -1;
         }
-        TagFieldGetString(TagFieldFind(pData, "DOWN"), strBuf, sizeof(strBuf), "");
-        _LobbyApiDisconnect(pLobbyApi, 0x646f776e, strBuf); // down
     }
     if ((iKind != -1) || (iCode != -16843010)) // 0xfefefefe
     {
@@ -1065,11 +1070,9 @@ s32 LobbyApiStatus(LobbyApiRefT* pLobbyApi, s32 iSelect, void* pBuf, s32 iBufLen
     }
     if (iSelect == 0x686f7374) // host
     {
-        if (pLobbyApi->net != NULL)
-        {
-            return ProtoAriesStatus(pLobbyApi->net, 0x61646472, NULL, 0);
-        }
-        return 0;
+        // ARTIST keeps ONE `bl ProtoAriesStatus` (0x82B1ACC0, in the sock arm) that the host and secu arms
+        // jump to after their `li r5/r6,0`: the original wrote these two arms as the conditional expression.
+        return (pLobbyApi->net != NULL) ? ProtoAriesStatus(pLobbyApi->net, 0x61646472, NULL, 0) : 0;
     }
     if (iSelect == 0x696e6174) // inat
     {
@@ -1109,11 +1112,7 @@ s32 LobbyApiStatus(LobbyApiRefT* pLobbyApi, s32 iSelect, void* pBuf, s32 iBufLen
     }
     if (iSelect == 0x73656375) // secu
     {
-        if (pLobbyApi->net != NULL)
-        {
-            return ProtoAriesStatus(pLobbyApi->net, 0x73656375, NULL, 0);
-        }
-        return 0;
+        return (pLobbyApi->net != NULL) ? ProtoAriesStatus(pLobbyApi->net, 0x73656375, NULL, 0) : 0;
     }
     if (iSelect == 0x736c6f74) // slot
     {
@@ -1162,12 +1161,14 @@ s32 LobbyApiStatus(LobbyApiRefT* pLobbyApi, s32 iSelect, void* pBuf, s32 iBufLen
         }
         if ((iSelect == 0x73656c66) && (iBufLen == sizeof(pLobbyApi->user))) // self
         {
-            memcpy(pBuf, &pLobbyApi->user, sizeof(pLobbyApi->user));
+            // The size is iBufLen: ARTIST loads `li r5,0x234` (0x82B1ADC0) ahead of the source address, the
+            // constant the equality test above propagates into the argument.
+            memcpy(pBuf, &pLobbyApi->user, iBufLen);
             return 0;
         }
         if ((iSelect == 0x73657276) && (iBufLen == sizeof(pLobbyApi->serverStats))) // serv
         {
-            memcpy(pBuf, &pLobbyApi->serverStats, sizeof(pLobbyApi->serverStats));
+            memcpy(pBuf, &pLobbyApi->serverStats, iBufLen);
             return 0;
         }
         if (iSelect == 0x736c7573) // slus
@@ -1260,9 +1261,10 @@ void LobbyApiPrintfCode(LobbyApiRefT* pLobbyApi, const char* pFormat, ...)
 
 // DecFIGS lobbyapi.c:459 (extern LobbyApiDebug). ARTIST holds no copy (nothing calls it, so the link drops
 // it) but its "recv" literal stays in the unit's pool, between "VERS" of LobbyApiStatus and "TIME" of
-// LobbyApiUpdate (0x82F7D36C), which is what places every later literal. Kept static so this unit emits
-// no body ARTIST lacks; the literal is created when the unit is parsed either way.
-static void LobbyApiDebug(LobbyApiRefT* pLobbyApi, LobbyApiMsgT* pMsg)
+// LobbyApiUpdate (0x82F7D36C), which is what places every later literal. External as DWARF has it
+// (the dump prints `extern` at lobbyapi.c:459, no static); the extra body in our object is only an
+// unpaired row, and the XEX link drops it as it did ARTIST's.
+void LobbyApiDebug(LobbyApiRefT* pLobbyApi, LobbyApiMsgT* pMsg)
 {
     _LobbyApiDebug(pLobbyApi, pMsg->kind, pMsg->code, pMsg->pData, "recv");
 }

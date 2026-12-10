@@ -262,9 +262,15 @@ static __inline s32 _TagFieldSetupTerm(char* pRecord, char* pAppend, const char*
 }
 
 
-// Parse up to iDigits decimal digits into *pValue (accumulating onto its current value).
+// DecFIGS lobbytagfield.c:167. Parse up to iDigits decimal digits (0 = 256) into *pValue, which it clears first
+// (ARTIST's inlined copies store the zero ahead of the loop: 0x82B19904).
 static const char* _ParseNumber(const char* pData, u32* pValue, s32 iDigits)
 {
+    if (iDigits <= 0)
+    {
+        iDigits = 256;
+    }
+    *pValue = 0;
     while (((signed char)*pData >= '0') && ((signed char)*pData <= '9') && (iDigits > 0))
     {
         *pValue = (*pValue * 10) + (*pData & 15);
@@ -1463,66 +1469,63 @@ s32 TagFieldSetEpoch(char* pRecord, s32 iReclen, const char* pName, u32 uEpoch)
     return _TagFieldSetupTerm((char*)pRecord, (char*)pAppend, pName);
 }
 
+// DecFIGS lobbytagfield.c:2535 (locals tm / uHex / uDecimal / uEpoch). PS3 body order: the decimal test
+// parses once and tests the character after it, the date arm re-tests the digit range.
 u32 TagFieldGetEpoch(const char* pData, u32 uDefval)
 {
     struct tm tm;
     unsigned char uHex;
     u32 uDecimal;
-    u32 uEpoch = 0;
-    const char* pParse;
+    u32 uEpoch;
 
+    uEpoch = 0;
     if (pData != NULL)
     {
         if (*pData == '$')
         {
-            // hex epoch (hex_decode[*pParse]: ARTIST sign-extends the character, extsb 0x82B19830)
-            for (pParse = pData + 1; (uHex = hex_decode[*pParse]) < 16; ++pParse)
+            // hex epoch (hex_decode[*pData]: ARTIST sign-extends the character, extsb 0x82B19830)
+            for (pData = pData + 1; (uHex = hex_decode[*pData]) < 16; ++pData)
             {
                 uEpoch = (uEpoch << 4) | uHex;
             }
         }
-        else if (((signed char)*pData >= '0') && ((signed char)*pData <= '9'))
+        else if (((signed char)*pData < '0') || ((signed char)*pData > '9') ||
+                 ((signed char)*_ParseNumber(pData, &uDecimal, 0) > ' '))
         {
-            // plain decimal epoch ...
-            uDecimal = 0;
-            pParse = _ParseNumber(pData, &uDecimal, 256);
-            if ((signed char)*pParse <= ' ')
+            // "Y.M.D-h:m:s", one separator character between the fields
+            if (((signed char)*pData >= '0') && ((signed char)*pData <= '9'))
             {
-                uEpoch = uDecimal;
-            }
-            else
-            {
-                // ... or "Y.M.D-h:m:s", one separator character between the fields
                 memset(&tm, 0, sizeof(tm));
                 tm.tm_isdst = -1;
-                pParse = _ParseNumber(pData, (u32*)(&tm.tm_year), 4);
-                if ((((signed char)*pParse < '0') || ((signed char)*pParse > '9')) && (*pParse != 0))
+                pData = _ParseNumber(pData, (u32*)(&tm.tm_year), 4);
+                if ((((signed char)*pData < '0') || ((signed char)*pData > '9')) && (*pData != 0))
                 {
-                    ++pParse;
+                    ++pData;
                 }
-                pParse = _ParseNumber(pParse, (u32*)(&tm.tm_mon), 2);
-                if ((((signed char)*pParse < '0') || ((signed char)*pParse > '9')) && (*pParse != 0))
+                pData = _ParseNumber(pData, (u32*)(&tm.tm_mon), 2);
+                if ((((signed char)*pData < '0') || ((signed char)*pData > '9')) && (*pData != 0))
                 {
-                    ++pParse;
+                    ++pData;
                 }
-                pParse = _ParseNumber(pParse, (u32*)(&tm.tm_mday), 2);
-                if ((((signed char)*pParse < '0') || ((signed char)*pParse > '9')) && (*pParse != 0))
+                pData = _ParseNumber(pData, (u32*)(&tm.tm_mday), 2);
+                if ((((signed char)*pData < '0') || ((signed char)*pData > '9')) && (*pData != 0))
                 {
-                    ++pParse;
+                    ++pData;
                 }
-                pParse = _ParseNumber(pParse, (u32*)(&tm.tm_hour), 2);
-                if ((((signed char)*pParse < '0') || ((signed char)*pParse > '9')) && (*pParse != 0))
+                pData = _ParseNumber(pData, (u32*)(&tm.tm_hour), 2);
+                if ((((signed char)*pData < '0') || ((signed char)*pData > '9')) && (*pData != 0))
                 {
-                    ++pParse;
+                    ++pData;
                 }
-                pParse = _ParseNumber(pParse, (u32*)(&tm.tm_min), 2);
-                if ((((signed char)*pParse < '0') || ((signed char)*pParse > '9')) && (*pParse != 0))
+                pData = _ParseNumber(pData, (u32*)(&tm.tm_min), 2);
+                if ((((signed char)*pData < '0') || ((signed char)*pData > '9')) && (*pData != 0))
                 {
-                    ++pParse;
+                    ++pData;
                 }
-                _ParseNumber(pParse, (u32*)(&tm.tm_sec), 2);
+                _ParseNumber(pData, (u32*)(&tm.tm_sec), 2);
 
-                if (((u32)(tm.tm_year - 1970) > 137) || ((u32)(tm.tm_mon - 1) > 11) || (tm.tm_mday < 1) || (tm.tm_mday > 31))
+                if ((tm.tm_year < 1970) || (tm.tm_year > 2107) || (tm.tm_mon <= 0) || (tm.tm_mon > 12) ||
+                    (tm.tm_mday < 1) || (tm.tm_mday > 31))
                 {
                     tm.tm_year = 0;
                 }
@@ -1538,11 +1541,21 @@ u32 TagFieldGetEpoch(const char* pData, u32 uDefval)
                 }
             }
         }
+        else
+        {
+            // plain decimal epoch
+            uEpoch = uDecimal;
+        }
     }
 
     if (uEpoch == 0)
     {
-        uEpoch = (uDefval != 0) ? uDefval : ds_timeinsecs();
+        // ARTIST 0x82B19BD4 lays the ds_timeinsecs call arm first, ahead of the uDefval return.
+        if (uDefval == 0)
+        {
+            return ds_timeinsecs();
+        }
+        return uDefval;
     }
     return uEpoch;
 }
