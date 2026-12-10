@@ -80,8 +80,6 @@ bool RaceCarEntityModule::IsPlayerCarTailgatingOtherRaceCars(
 
     const Vector3 lPlayerPosition = lpPlayerCar->GetPosition();
 
-    CGS_ASSERT( lpPlayerCar->IsAttached(), "IsAttached()" );
-
     const Vector3 lPlayerVelocity = lpPlayerCar->GetPhysicsState()->mLinearVelocity;
 
     for( EActiveRaceCarIndex leIndex = E_ACTIVE_RACE_CAR_INDEX_0;
@@ -200,8 +198,6 @@ void RaceCarEntityModule::UpdateNearMisses(
 
     ActiveRaceCar* lpPlayerCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
 
-    CGS_ASSERT( lpPlayerCar->IsAttached(), "IsAttached()" );
-
     mNearMissManager.SetSpeed(
             lpPlayerCar->GetPhysicsState()->mfSpeedMPH * KF_MPH_TO_METRES_PER_SECOND_NEARMISSTAILGATE );
 
@@ -227,9 +223,7 @@ void RaceCarEntityModule::UpdateNearMisses(
             continue;
         }
 
-        CGS_ASSERT( lpOtherCar->IsAttached(), "IsAttached()" );
-
-        if( lpOtherCar->GetPhysicsState()->mbCrashing )
+        if( lpOtherCar->IsCrashing() )
         {
             mNearMissManager.GetRaceCarNearMissData().AddCrashed(
                     static_cast<u32>( leIndex ) );
