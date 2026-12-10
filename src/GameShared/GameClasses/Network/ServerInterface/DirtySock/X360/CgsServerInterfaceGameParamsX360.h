@@ -50,7 +50,7 @@ namespace CgsNetwork
     // Set (or overwrite) the ranked context entry (id 0x800A) in lpaContexts,
     // appending a fresh slot when absent. Returns lbRanked. Bodied in
     // CgsNetworkRankedContexts.cpp @ 0x828778F0.
-    char AmendRankedContexts(char lbRanked, s32* lpiCount, RankedContext* lpaContexts);
+    bool AmendRankedContexts(bool lbRanked, s32* lpiCount, RankedContext* lpaContexts);
 
     // Capacity of the LIVE context array cleared by Prepare (80 bytes / 8).
     const s32 KI_GAMEPARAMS_MAX_CONTEXTS = 10;
@@ -84,7 +84,7 @@ namespace CgsNetwork
             {
                 muGameFlags &= ~KU_GAMEPARAMS_RANKED_FLAG;
             }
-            AmendRankedContexts(static_cast<char>(lbRanked), &miContextCount, maRankedContexts);
+            AmendRankedContexts(lbRanked, &miContextCount, maRankedContexts);
         }
 
         // Member-wise copy (asm @ 0x82558DB0): chain to the base operator= then

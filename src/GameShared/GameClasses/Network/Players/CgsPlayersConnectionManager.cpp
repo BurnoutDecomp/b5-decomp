@@ -730,24 +730,23 @@ static const s32 KI_LOBBY_STATUS_SELF = 0x73656C66;   // 'self'
 // A registered player's name; the local player's comes from the player-info component.
 const char* PlayersConnectionManager::GetPlayerName(NetworkPlayerID lPlayerID) const
 {
-    const NetworkPlayer* lpPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
-    if (lpPlayer != 0)
+    // Locals are DWARF's (CgsPlayersConnectionManager.cpp:826 / :827). The local player's name is returned as the
+    // address inside the function's own stack copy of the record, as ARTIST does (0x828905A0: addi r3,r1,0x54).
+    DefaultPlayerInfoData lLocalPlayerInfo;
+    NetworkPlayer* lpNetPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
+    if (lpNetPlayer != 0)
     {
-        return lpPlayer->GetName();
+        return lpNetPlayer->GetName();
     }
-
-    // The console returned the address of its stack copy of the record; the PC keeps the copy
-    // in static storage so the name outlives the call.
-    static DefaultPlayerInfoData sLocalPlayerInfo;
 
     CGS_ASSERT_AT(mpServerInterface,
         "mpServerInterface",
         CGS_ARTIST_FILE, 836 /* ARTIST 0x8289057C */);
     static_cast<ServerInterfacePlayerInfo*>(mpServerInterface->GetComponent(E_COMPONENTS_PLAYER_INFO))
-        ->GetLocalPlayerInfo(&sLocalPlayerInfo);
-    if (sLocalPlayerInfo.GetID() == lPlayerID)
+        ->GetLocalPlayerInfo(&lLocalPlayerInfo);
+    if (lLocalPlayerInfo.GetID() == lPlayerID)
     {
-        return sLocalPlayerInfo.GetName();
+        return lLocalPlayerInfo.GetName();
     }
 
     CGS_FAIL_AT(

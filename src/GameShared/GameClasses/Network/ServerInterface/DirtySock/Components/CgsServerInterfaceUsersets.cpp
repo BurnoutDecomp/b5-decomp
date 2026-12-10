@@ -391,7 +391,8 @@ namespace CgsNetwork
 
     void ServerInterfaceUsersets::KickPlayer(const char* lpcPlayerName, EKickReason leReason)
     {
-        CGS_ASSERT(mpUsersInUsersetList != 0, "Trying to kick a player without a user list");
+        CGS_ASSERT_AT(mpUsersInUsersetList != 0, "Trying to kick a player without a user list",
+                      CGS_ARTIST_FILE, 780 /* ARTIST 0x82891AB0 */);
 
         for (s32 liMember = 0; liMember < DispListCount(mpUsersInUsersetList); ++liMember)
         {
@@ -403,8 +404,7 @@ namespace CgsNetwork
             }
         }
 
-        const bool lbFoundPlayer = false;
-        CGS_ASSERT(lbFoundPlayer, "Failed to find player to kick");
+        CGS_FAIL_AT("Failed to find player to kick", CGS_ARTIST_FILE, 793 /* ARTIST 0x82891B18 */);
     }
 
     void ServerInterfaceUsersets::KickPlayer(s32 liMemberIndex, EKickReason leReason)

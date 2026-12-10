@@ -490,7 +490,7 @@ void CompressionAndEncryptionUtils::UnPack(NetworkPlayerID liPlayerID,
         }
 
         lpMessageToUnpackInto->Construct();
-        CGS_ASSERT_AT(lu8GameID != KU8_INVALID_GAME_ID, "lu8GameID != KU8_INVALID_GAME_ID", CGS_ARTIST_CGSMESSAGE_H_FILE, 748);
+        // SetGameID carries its own assert (CgsMessage.h:748), as ARTIST 0x8288D880 expands it.
         lpMessageToUnpackInto->SetGameID(lu8GameID);
         lpMessageToUnpackInto->SetType(static_cast<::EMessageType>(leMessageType));
         if (lpMessageToUnpackInto->IsReliable())

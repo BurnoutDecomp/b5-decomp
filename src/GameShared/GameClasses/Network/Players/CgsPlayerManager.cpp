@@ -1140,12 +1140,12 @@ void PlayerManager::ThrowAwayMessage(Message* lpMessage)
 // A received nack frees the buffered reliable message it answers.
 bool PlayerManager::CheckForNack(Message* lpMessage)
 {
-    if ((lpMessage->mx8Flags & KX8_FLAGS_NACK) == 0)
+    if (!lpMessage->IsNack())
     {
         return false;
     }
 
-    *CgsDev::Log::gpDebugPrint << "Received a nack for msg type " << static_cast<s32>(lpMessage->GetType())
+    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Received a nack for msg type " << static_cast<s32>(lpMessage->GetType())
                                << " frame " << lpMessage->GetU16Frame() << "\n";
     mReliableMessageManager.RemoveBufferedReliableMessage(static_cast<SignalMessage*>(lpMessage));
     return true;

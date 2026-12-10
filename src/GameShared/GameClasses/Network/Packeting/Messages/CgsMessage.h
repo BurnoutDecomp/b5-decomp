@@ -129,12 +129,27 @@ namespace CgsNetwork
         // queued for (re)send and not yet consumed. The pump reads it to decide which slots to
         // pack, clears it once an unreliable message is sent, and re-sets it when re-queuing a
         // reliable message for resend.
-        void SetGameID(u8 lu8GameID)        { mu8GameID = lu8GameID; }
+        // DWARF CgsMessage.h:739; header-inline with its assert at h:748 (ARTIST 0x82899EB4 loads
+        // "lu8GameID != KU8_INVALID_GAME_ID" with line 748 and this header's path).
+        void SetGameID(u8 lu8GameID)
+        {
+            CGS_ASSERT_AT(lu8GameID != KU8_INVALID_GAME_ID, "lu8GameID != KU8_INVALID_GAME_ID",
+                          "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/Messages/CgsMessage.h", 748);
+            mu8GameID = lu8GameID;
+        }
         // DecFIGS CgsMessage.h:663. ARTIST stores this field at +0x1C.
         void SetU16Frame(u16 lu16Frame)     { mu16Frame = lu16Frame; }
         ::EMessageType GetType() const       { return static_cast<::EMessageType>(mi8Type); }
         u16  GetU16Frame() const            { return mu16Frame; }
         bool IsMessageValid() const         { return (mx8Flags & KX8_FLAGS_VALID) != 0; }
+        // DWARF CgsMessage.h:696 / :717 (header-inline, no ARTIST copy). NetworkPlayer::ReceiveAckOrNack 0x82872480
+        // extracts each flag as a 0/1 value (rlwinm r10,r11,30,31,31 / 29,31,31) where the mask form below tests it
+        // in place (rlwinm 0,29,29); the shift forms ((f & 4) >> 2, (f >> 2) & 1) compile to the same in-place test, so
+        // the original body is not recovered (STUCK 77.5).
+        bool IsAck() const                  { return (mx8Flags & KX8_FLAGS_ACK) != 0; }
+        bool IsNack() const                 { return (mx8Flags & KX8_FLAGS_NACK) != 0; }
+        // DWARF CgsMessage.h:838 (header-inline, no ARTIST copy); defined after UInt16IsLargerWrapped below.
+        bool IsNewerThan(u16 lu16Frame) const;
         void SetMessageValid()              { mx8Flags |=  KX8_FLAGS_VALID; }
         void SetMessageInvalid()            { mx8Flags &= ~KX8_FLAGS_VALID; }
         // DecFIGS CgsMessage.h:585, assert h:594: header inline (ARTIST keeps a copy, 0x8257D5F8,
@@ -298,6 +313,13 @@ namespace CgsNetwork
             return false;
         }
         return UInt16IsLargerOrEqualWrapped(lu16A, lu16B);
+    }
+
+    // DWARF CgsMessage.h:838; ARTIST expands it in NetworkPlayer::OnMessageUnpackedCallback 0x82883E18 (0x82884078..0x828840A8):
+    // an invalid remembered frame (0xFFFF) counts as older, else UInt16IsLargerWrapped (the out-of-line call at 0x82540FB8).
+    inline bool Message::IsNewerThan(u16 lu16Frame) const
+    {
+        return lu16Frame == KU16_INVALID_FRAME || UInt16IsLargerWrapped(mu16Frame, lu16Frame);
     }
 
     // Seconds from frame B to frame A (positive when A is later), each a 16-bit frame

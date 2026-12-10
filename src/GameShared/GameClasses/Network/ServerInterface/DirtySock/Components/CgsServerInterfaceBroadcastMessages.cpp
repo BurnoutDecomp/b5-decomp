@@ -170,7 +170,8 @@ namespace CgsNetwork
         ServerInterfaceBroadcastMessages* lpThis =
             static_cast<ServerInterfaceBroadcastMessages*>(lpData);
 
-        CGS_ASSERT_AT(lpThis->mpServerInterface->GetMessageBuffer() != 0, "mpacMessageBuffer", CGS_ARTIST_CGSSERVERINTERFACEDIRTYSOCK_H_FILE, 719);
+        // GetMessageBuffer carries its own assert (CgsServerInterfaceDirtySock.h:719, "mpacMessageBuffer"), fired once as
+        // ARTIST 0x82876878 does (0x82876898..0x828768B8); no copy at the call site.
 
         // Copy the incoming message's "T" field value (a nested broadcast record) into the
         // shared 2 KB message buffer, then parse the broadcast record's sub-fields from it.

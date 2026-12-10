@@ -3,6 +3,8 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/pixelformat.h"
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT (ClearPixels)
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"     // CgsCore::MemSet (ClearPixels)
 // CgsNetwork::NetworkTexture - a network-transmissible texture: a pixel buffer plus its
 // dimensions and pixel format. The image-manager debug component holds two of these by value
 // (the encoded / DXT-compressed mugshot buffers), and the network image converter / unpacker
@@ -42,7 +44,15 @@ namespace CgsNetwork
         char* GetTexture()                          { return mpcTexture; }
         char* GetTexture() const                    { return mpcTexture; }
         s32 GetTextureSize() const                  { return (miWidth * miHeight * miBitsPerPixel + 7) / 8; }
-        void ClearPixels();
+        // DWARF CgsNetworkTexture.h:109, header-inline: ARTIST expands it in GameStateImageManagerBase::Prepare
+        // 0x8236D858 with its assert on this header ("mpcTexture", line 227, 0x8236D8BC) and the XDK memset
+        // (CgsCore::MemSet, DWARF call list of the BrnGameStateUnity entry) over GetTextureSize() bytes.
+        void ClearPixels()
+        {
+            CGS_ASSERT_AT(mpcTexture, "mpcTexture",
+                          "..\\..\\..\\GameShared\\GameClasses\\Network/CgsNetworkTexture.h", 227);
+            CgsCore::MemSet(mpcTexture, 0, static_cast<size_t>(GetTextureSize()));
+        }
         void SetIsUncompressedYUV(bool lbIsUncompressedYUV) { mbIsUncompressedYUV = lbIsUncompressedYUV; }
         bool IsUncompressedYUV() const              { return mbIsUncompressedYUV; }
         s32 GetWidthInBlocks() const;

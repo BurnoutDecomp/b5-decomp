@@ -14,10 +14,12 @@ namespace CgsNetwork
 {
     // Both times travel as whole seconds in [KI_MIN_SYNC_TIME, KI_MAX_SYNC_TIME) (three days)
     // plus a fraction at KF_MAX_SYNC_TIME_ERROR resolution (1/600 s); the two player ids as
-    // ints in [-1, INT_MAX]. The minimum second is a zero-initialised data word that nothing
-    // writes.
-    const s32 KI_MIN_SYNC_TIME           = 0;
-    const s32 KI_MAX_SYNC_TIME           = 259200;
+    // ints in [-1, INT_MAX]. DWARF CgsSyncTimeMessage.cpp:29 / :30 gives the two seconds no literal initialiser (the
+    // maximum shows 259200 only as the folded value): ARTIST reads KI_MIN_SYNC_TIME from the .bss word 0x8307A318
+    // (a dynamic initialiser, 0 in the image) and KI_MAX_SYNC_TIME from the .data word 0x82F335FC (259200), the same
+    // copy-by-conversion of the CgsMessage.h default range that the ping and start-time messages make (D18).
+    const s32 KI_MIN_SYNC_TIME           = static_cast<s32>(KF_DEFAULT_MIN_TIME);
+    const s32 KI_MAX_SYNC_TIME           = static_cast<s32>(KF_DEFAULT_MAX_TIME);
     const f32 KF_MAX_SYNC_TIME_ERROR     = 0.0016666667f;
     const s32 KI_MIN_SYNC_TIME_PLAYER_ID = -1;
     const s32 KI_MAX_SYNC_TIME_PLAYER_ID = 0x7FFFFFFF;

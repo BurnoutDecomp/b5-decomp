@@ -8,7 +8,7 @@
 // username comparison, and CgsID encode/decode. SHAPE from the DecFIGS DWARF
 //   (references/DecFIGS/dwarfdump/.../CgsNetworkUtils.h):
 //       const char KC_CGS_ID_REPLACE_CHAR = 63;
-//       int32_t IPAddressStringToInt(const char*);
+
 //       void    IPAddressIntToString(char*, int32_t);
 //       int32_t UsernameCompare(const char*, const char*);
 //       void    NetworkEncodeUncompressedCgsID(char*);
@@ -36,9 +36,7 @@ namespace CgsNetwork
     // A dotted-quad IP string ("255.255.255.255\0") needs 16 bytes.
     const s32 KI_IPADDRESS_STRING_LENGTH = 16;
 
-    // Parse a dotted-quad "a.b.c.d" into a packed big-endian 32-bit address
-    // (a<<24 | b<<16 | c<<8 | d).
-    s32  IPAddressStringToInt(const char* lpacIPAddress);
+
 
     // Format a packed 32-bit address back into "a.b.c.d" in lacIPAddress (16 bytes).
     // Header-inline, as DWARF homes it (CgsNetworkUtils.h:125, local laiIPAddress at :127);

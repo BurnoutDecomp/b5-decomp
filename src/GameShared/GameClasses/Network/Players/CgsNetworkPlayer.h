@@ -177,9 +177,9 @@ namespace CgsNetwork
         // --- message-table management ---
         void     RegisterMessageType(s32 leType, s32 liLength, Message* lpSendMsg,
                                      Message* lpRecvMsg,
-                                     ReliableMessageArrivedCallback lpfArrived,
-                                     ReliableMessageDeliveredCallback lpfDelivered,
-                                     void* lpUserData);
+                                     ReliableMessageArrivedCallback lpfMsgArrivedCallback,
+                                     ReliableMessageDeliveredCallback lpfMsgDeliveredCallback,
+                                     void* lpCallbackUserData);
         void     UnRegisterMessageType(s32 leType);
         bool     IsMessageTypeRegistered(s32 leType);
         Message* GetRegisteredSendMessage(s32 leType);
@@ -191,9 +191,9 @@ namespace CgsNetwork
 
         // --- receive path ---
         // Unpack one received packet from lSendingPlayerID into the registered messages.
-        void ReceiveMessage(u8* lpBuffer, s32 liLength, NetworkPlayerID lSendingPlayerID);
+        void ReceiveMessage(u8* lpacMessageData, s32 liLength, NetworkPlayerID lSendingPlayerIDFromMessageHeader);
         // Deliver an ack (lbAck) or nack for one of our reliable messages to its callback.
-        void ReceiveAckOrNack(SignalMessage* lpMessage, bool lbAck);
+        void ReceiveAckOrNack(SignalMessage* lpMessage, bool lbFakeNack);
 
         // --- connection / identity accessors (inlined at every console call site) ---
         NetworkPlayerID GetPlayerID() const                    { return mPlayerID; }

@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessage.h"
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessageWithPlayerIDs.h"
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsSignalMessage.h"
+#include "GameShared/GameClasses/Network/Packeting/Messages/CgsReliableMessage.h"     // ReliableMessage (DWARF lpMsgWithIDs, CgsNetworkPlayer.cpp:405)
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #define CGS_ARTIST_CGSMESSAGEWITHPLAYERIDS_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/Messages/CgsMessageWithPlayerIDs.h"
@@ -213,10 +214,11 @@ Message* NetworkPlayer::GetRegisteredRecvMessage(s32 leType)
 // internal frame-state sentinels.
 void NetworkPlayer::RegisterMessageType(s32 leType, s32 liLength, Message* lpSendMsg,
                                         Message* lpRecvMsg,
-                                        ReliableMessageArrivedCallback lpfArrived,
-                                        ReliableMessageDeliveredCallback lpfDelivered,
-                                        void* lpUserData)
+                                        ReliableMessageArrivedCallback lpfMsgArrivedCallback,
+                                        ReliableMessageDeliveredCallback lpfMsgDeliveredCallback,
+                                        void* lpCallbackUserData)
 {
+    s32 i;   // DWARF CgsNetworkPlayer.cpp:752
     CGS_ASSERT_AT(liLength > 0,
         "liLength > 0",
         CGS_ARTIST_FILE, 742 /* ARTIST 0x82872610 */);
@@ -227,30 +229,27 @@ void NetworkPlayer::RegisterMessageType(s32 leType, s32 liLength, Message* lpSen
         "miNumberMessagesRegistered < KI_MAX_MESSAGE_TYPES",
         CGS_ARTIST_FILE, 746 /* ARTIST 0x8287265C */);
 
-    CGS_ASSERT_AT(!lpSendMsg->IsReliable() || lpfArrived,
+    CGS_ASSERT_AT(!lpSendMsg->IsReliable() || lpfMsgArrivedCallback,
         "!lpSendMsg->IsReliable() || lpfMsgArrivedCallback",
         CGS_ARTIST_FILE, 749 /* ARTIST 0x828726A0 */);
     CGS_ASSERT_AT(lpRecvMsg,
         "lpRecvMsg",
         CGS_ARTIST_FILE, 752 /* ARTIST 0x828726C4 */);
 
-    for (s32 liIndex = 0; liIndex < miNumberMessagesRegistered; ++liIndex)
+    for (i = 0; i < miNumberMessagesRegistered; ++i)
     {
-        CGS_ASSERT_AT(maSendMessageData[liIndex].meType != leType,
+        CGS_ASSERT_AT(maSendMessageData[i].meType != leType,
             "maSendMessageData[i].meType != leType",
             CGS_ARTIST_FILE, 760 /* ARTIST 0x82872708 */);
     }
 
-    const s32 liSlot = miNumberMessagesRegistered;
+    // DWARF lists no slot local: the count is read at each use (ARTIST 0x82872760.. reloads 0xB90 per store).
+    maSendMessageData[miNumberMessagesRegistered].Prepare(leType, liLength, lpSendMsg);
 
-    NetMessageData& lSend = maSendMessageData[liSlot];
-    lSend.Prepare(leType, liLength, lpSendMsg);
-
-    NetMessageData& lRecv = maRecvMessageData[liSlot];
-    lRecv.Prepare(leType, liLength, lpRecvMsg);
-    lRecv.mpfMsgArrivedCallback   = lpfArrived;     // recv slot owns the arrived callback
-    lRecv.mpfMsgDeliveredCallback = lpfDelivered;
-    lRecv.mpCallbackUserData      = lpUserData;
+    maRecvMessageData[miNumberMessagesRegistered].Prepare(leType, liLength, lpRecvMsg);
+    maRecvMessageData[miNumberMessagesRegistered].mpfMsgArrivedCallback   = lpfMsgArrivedCallback;     // recv slot owns the arrived callback
+    maRecvMessageData[miNumberMessagesRegistered].mpfMsgDeliveredCallback = lpfMsgDeliveredCallback;
+    maRecvMessageData[miNumberMessagesRegistered].mpCallbackUserData      = lpCallbackUserData;
 
     // Reset the message objects' own frame-state sentinels (mu8GameID=0xFF, flags=0,
     // type=-1, frame=0xFFFF -- the Message::Construct sentinel set).
@@ -472,84 +471,88 @@ void NetworkPlayer::Update(const CgsSystem::TimerStatus* lpTimerStatus,
 // The per-frame send pump. Gathers the new (valid) messages this frame, the reliable
 // messages due for (re)send, and the pending acks/nacks, then hands them to the packer in
 // up-to-KI_PACK_BUFFER_SIZE-byte packets and ships each through the network adapter.
+// Locals are DWARF's (the _compile/CgsNetworkUnity.cpp entry for SendMessages, CgsNetworkPlayer.cpp:346..561).
 void NetworkPlayer::SendMessages()
 {
+    Message*        lapMessages[KI_MAX_MESSAGE_TYPES];   // DWARF :346 says [41]; ARTIST's array is 44 entries (0x120..0x1D0, assert at 0x82899F4C bound 44)
+    s32             liMsgArrayIndex = 0;
+    SignalMessage*  lapSignalMessages[20];
+    s32             liNumSignalMessages = 0;
+    NetworkPlayerID lPlayerID;
+    u8              lu8GameID;
+    s32             i;
+    u8              lacMsgBuffer[1000];                  // DWARF :353; ARTIST's buffer runs 0x1D0..0x5B8 (the frame is 0x650, the register save area sits above it)
+    s32             liBufferUsed;
+    bool            lbIsOurTurnToSend;
+
     CgsDev::PerfMonCpu::StartMonitor(s_iNetworkPlayerSendMessagesTotalPM);
     CGS_ASSERT_AT(mu16CurrentFrame != 0xFFFF, "mu16CurrentFrame != KU16_INVALID_FRAME", CGS_ARTIST_FILE, 362);
 
-    PlayerManager*        lpPlayerManager = mpPlayerManager;
-    const NetworkPlayerID liPlayerID      = mPlayerID;
+    lPlayerID = GetPlayerID();
 
-    // We are "in our send window" if it is our round-robin turn OR the connection is up.
-    bool lbCanSendToPlayer = false;
-    if (lpPlayerManager->IsPlayerTurnToSendRoundRobinMessage(liPlayerID, true, 0) ||
-        lpPlayerManager->mConnectionManager.GetConnectionStatus(liPlayerID) != KI_CONNECTION_STATUS_CONNECTED)
-    {
-        lbCanSendToPlayer = true;
-    }
+    // We are "in our send window" if it is our round-robin turn OR the player is not yet finalised
+    // (PS3 0xC28... calls IsPlayerFinalised out of line; ARTIST expands its GetConnectionStatus == 3).
+    lbIsOurTurnToSend = mpPlayerManager->IsPlayerTurnToSendRoundRobinMessage(lPlayerID, true, 0) ||
+                        !mpPlayerManager->IsPlayerFinalised(lPlayerID);
 
-    const NetworkPlayerID liLocalPlayerID = lpPlayerManager->GetLocalPlayerID();
-    const u8              lu8GameID        = lpPlayerManager->GetGameID();
-
-    // The send list the packer consumes this frame (new + reliable messages), and the
-    // ack/nack signal-message list, plus the per-packet scratch buffer.
-    Message*       lapSendMessages[KI_MAX_MESSAGE_TYPES];
-    SignalMessage* lapSignalMessages[20];
-    u8             lacPackBuffer[1152];        // v107 (the packer fills up to KI_PACK_BUFFER_SIZE)
-    s32            liNumSendMessages   = 0;   // new this frame (v98)
-    s32            liNumSignalMessages = 0;   // acks + nacks (v103 / v51)
+    // DWARF CgsNetworkPlayer.cpp:376 and the call list: the walk over the local players (PlayerManager::GetNextLocalPlayerID,
+    // header-inline); ARTIST keeps lLocalPlayerID in a stack slot (0xA8) and reloads it, which an address-taken local does.
+    NetworkPlayerID lLocalPlayerID = K_INVALID_PLAYER_ID;
+    mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
+    lu8GameID = mpPlayerManager->GetGameID();
 
     // ---- pass 1: gather the NEW valid messages this frame ----------------------------
     CgsDev::PerfMonCpu::StartMonitor(s_iNetworkPlayerSendNewMessagesPM);
-    for (s32 liIndex = 0; liIndex < miNumberMessagesRegistered; ++liIndex)
+    for (i = 0; i < miNumberMessagesRegistered; ++i)
     {
-        Message* lpMsg = maSendMessageData[liIndex].mpMsg;
-        if (!lpMsg->IsMessageValid())
-            continue;
-
-        CGS_ASSERT_AT(liLocalPlayerID >= 0, "lLocalPlayerID >= 0", CGS_ARTIST_FILE, 401);
-        CGS_ASSERT_AT(liPlayerID >= 0,      "lPlayerID >= 0", CGS_ARTIST_FILE, 402);
-        CGS_ASSERT_AT(lu8GameID != 255,     "lu8GameID != 255", CGS_ARTIST_FILE, 403);
-
-        // Reliable messages record who sent/receives them.
-        if (lpMsg->IsReliable())
+        if (maSendMessageData[i].mpMsg->IsMessageValid())
         {
-            MessageWithPlayerIDs* lpMsgWithIDs = static_cast<MessageWithPlayerIDs*>(lpMsg);
-            CGS_ASSERT_AT(liLocalPlayerID >= 0, "lSendingPlayerID>=0", CGS_ARTIST_CGSMESSAGEWITHPLAYERIDS_H_FILE, 123);
-            lpMsgWithIDs->SetSendingPlayerID(liLocalPlayerID);
-            CGS_ASSERT_AT(liPlayerID >= 0, "lRecvingPlayerID>=0", CGS_ARTIST_CGSMESSAGEWITHPLAYERIDS_H_FILE, 185);
-            lpMsgWithIDs->SetRecvingPlayerID(liPlayerID);
-        }
+            s32 liLength;
 
-        CGS_ASSERT_AT(lu8GameID != 255, "lu8GameID != KU8_INVALID_GAME_ID", CGS_ARTIST_CGSMESSAGE_H_FILE, 748);
-        lpMsg->SetGameID(lu8GameID);
+            CGS_ASSERT_AT(lLocalPlayerID >= 0, "lLocalPlayerID >= 0", CGS_ARTIST_FILE, 401);
+            CGS_ASSERT_AT(lPlayerID >= 0,      "lPlayerID >= 0", CGS_ARTIST_FILE, 402);
+            CGS_ASSERT_AT(lu8GameID != 255,    "lu8GameID != 255", CGS_ARTIST_FILE, 403);
 
-        CGS_ASSERT_AT(lpMsg->IsMessageValid(), "maSendMessageData[i].mpMsg->IsMessageValid()", CGS_ARTIST_FILE, 417);
-
-        if (lpMsg->IsReliable())
-        {
-            // Buffer it for resend (unless we are paused / have no live connection), then
-            // clear its valid flag -- the reliable copy lives in the resend buffer now.
-            // The "have a connection" test reads the connection-handle word at the head of
-            // the serialised connection blob (mConnectionData[0] != 0).
-            if (!mbHasConnectionFailed && mConnectionData.IsValid())
+            // Reliable messages record who sent/receives them. SetSendingPlayerID / SetRecvingPlayerID carry
+            // their own range asserts (CgsMessageWithPlayerIDs.h:123 / :185), as ARTIST fires them.
+            if (maSendMessageData[i].mpMsg->IsReliable())
             {
-                lpPlayerManager->mReliableMessageManager.AddBufferedReliableMessage(
-                    mPlayerID, lpMsg, maSendMessageData[liIndex].miLength);
+                ReliableMessage* lpMsgWithIDs = static_cast<ReliableMessage*>(maSendMessageData[i].mpMsg);
+                lpMsgWithIDs->SetSendingPlayerID(lLocalPlayerID);
+                lpMsgWithIDs->SetRecvingPlayerID(lPlayerID);
             }
-            lpMsg->SetMessageInvalid();
-        }
-        else
-        {
-            // Unreliable: ship it new this frame. Warn if we are sending it out of turn.
-            if (!lbCanSendToPlayer)
+
+            // SetGameID carries its own assert (CgsMessage.h:748, ARTIST 0x82899EB4).
+            maSendMessageData[i].mpMsg->SetGameID(lu8GameID);
+
+            CGS_ASSERT_AT(maSendMessageData[i].mpMsg->IsMessageValid(), "maSendMessageData[i].mpMsg->IsMessageValid()", CGS_ARTIST_FILE, 417);
+
+            if (maSendMessageData[i].mpMsg->IsReliable())
             {
-                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
-                    << "NETWORK PERFORMANCE WARNING: Unreliable message "
-                    << static_cast<s32>(lpMsg->GetType())
-                    << " sent to player " << liPlayerID << " out of turn\n";
+                // Buffer it for resend (unless we are paused / have no live connection), then
+                // clear its valid flag -- the reliable copy lives in the resend buffer now.
+                // The "have a connection" test reads the connection-handle word at the head of
+                // the serialised connection blob (mConnectionData[0] != 0).
+                if (!mbHasConnectionFailed && mConnectionData.IsValid())
+                {
+                    liLength = maSendMessageData[i].miLength;
+                    mpPlayerManager->mReliableMessageManager.AddBufferedReliableMessage(
+                        mPlayerID, maSendMessageData[i].mpMsg, liLength);
+                }
+                maSendMessageData[i].mpMsg->SetMessageInvalid();
             }
-            lapSendMessages[liNumSendMessages++] = lpMsg;
+            else
+            {
+                // Unreliable: ship it new this frame. Warn if we are sending it out of turn.
+                if (!lbIsOurTurnToSend)
+                {
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                        << "NETWORK PERFORMANCE WARNING: Unreliable message "
+                        << static_cast<s32>(maSendMessageData[i].mpMsg->GetType())
+                        << " sent to player " << lPlayerID << " out of turn\n";
+                }
+                lapMessages[liMsgArrayIndex++] = maSendMessageData[i].mpMsg;
+            }
         }
     }
     CgsDev::PerfMonCpu::StopMonitor(s_iNetworkPlayerSendNewMessagesPM);
@@ -558,112 +561,106 @@ void NetworkPlayer::SendMessages()
     CgsDev::PerfMonCpu::StartMonitor(s_iNetworkPlayerResendReliablePM);
     CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 462);
 
-    ReliableMessageManager& lReliableManager = mpPlayerManager->mReliableMessageManager;
-    s32 liResendIndex = lReliableManager.GetNextReliableMessageToResend(
+    s32 liMessageIndex = mpPlayerManager->mReliableMessageManager.GetNextReliableMessageToResend(
         mPlayerID, mu16CurrentFrame, -1);
-    while (liResendIndex != -1)
+    while (liMessageIndex != -1)
     {
-        CGS_ASSERT_AT(liResendIndex >= 0,
+        CGS_ASSERT_AT(liMessageIndex >= 0,
                    "liMessageIndex >= 0", CGS_ARTIST_FILE, 471);
-        CGS_ASSERT_AT(liResendIndex < ReliableMessageManager::KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER,
+        CGS_ASSERT_AT(liMessageIndex < ReliableMessageManager::KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER,
                    "liMessageIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER", CGS_ARTIST_FILE, 472);
+
         // GetBufferedReliableMessage carries its own range asserts (CgsReliableMessageManager.h:313 / :314),
         // as ARTIST's SendMessages 0x82899C50 shows: one pair, no copy at the call site.
+        ReliableMessageManager::BufferedSendMessageData* lpMsgToResend =
+            mpPlayerManager->mReliableMessageManager.GetBufferedReliableMessage(liMessageIndex);
+        CGS_ASSERT_AT(lpMsgToResend, "lpMsgToResend", CGS_ARTIST_FILE, 476);
 
-        ReliableMessageManager::BufferedSendMessageData* lpEntry =
-            lReliableManager.GetBufferedReliableMessage(liResendIndex);
-        CGS_ASSERT_AT(lpEntry, "lpMsgToResend", CGS_ARTIST_FILE, 476);
-
-        const bool lbFirstSend = (lpEntry->mu16FrameFirstSent == 0xFFFF);
-        if (lbFirstSend || lbCanSendToPlayer)
+        const bool lbFirstSend = (lpMsgToResend->mu16FrameFirstSent == 0xFFFF);
+        if (lbFirstSend || lbIsOurTurnToSend)
         {
-            CGS_ASSERT_AT(lpEntry->mpMsg, "lpMsgToResend->mpMsg", CGS_ARTIST_FILE, 484);
+            CGS_ASSERT_AT(lpMsgToResend->mpMsg, "lpMsgToResend->mpMsg", CGS_ARTIST_FILE, 484);
 
-            if (!lbCanSendToPlayer)
+            if (!lbIsOurTurnToSend)
             {
-                const char* lpcAction = lbFirstSend ? " sent" : " resent";
+
                 CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
                     << "NETWORK PERFORMANCE WARNING: Reliable message "
-                    << static_cast<s32>(lpEntry->mpMsg->GetType())
-                    << lpcAction << " to player " << liPlayerID << " out of turn\n";
+                    << static_cast<s32>(lpMsgToResend->mpMsg->GetType())
+                    << (lbFirstSend ? " sent" : " resent") << " to player " << lPlayerID << " out of turn\n";
             }
 
-            CGS_ASSERT_AT(lpEntry->mpMsg->IsReliable(), "lpMsgToResend->mpMsg->IsReliable()", CGS_ARTIST_FILE, 493);
+            CGS_ASSERT_AT(lpMsgToResend->mpMsg->IsReliable(), "lpMsgToResend->mpMsg->IsReliable()", CGS_ARTIST_FILE, 493);
 
-            lpEntry->mpMsg->SetMessageValid();
-            CGS_ASSERT_AT(liNumSendMessages < KI_MAX_MESSAGE_TYPES,
+            lpMsgToResend->mpMsg->SetMessageValid();
+            CGS_ASSERT_AT(liMsgArrayIndex < KI_MAX_MESSAGE_TYPES,
                        "liMsgArrayIndex < KI_MAX_MESSAGE_TYPES", CGS_ARTIST_FILE, 497);
-            lapSendMessages[liNumSendMessages++] = lpEntry->mpMsg;
+            lapMessages[liMsgArrayIndex++] = lpMsgToResend->mpMsg;
 
             if (lbFirstSend)
-                lpEntry->mu16FrameFirstSent = mu16CurrentFrame;
-            lpEntry->mu16FrameLastSent = mu16CurrentFrame;
+                lpMsgToResend->mu16FrameFirstSent = mu16CurrentFrame;
+            lpMsgToResend->mu16FrameLastSent = mu16CurrentFrame;
         }
 
-        liResendIndex = lReliableManager.GetNextReliableMessageToResend(
-            mPlayerID, mu16CurrentFrame, liResendIndex);
+        liMessageIndex = mpPlayerManager->mReliableMessageManager.GetNextReliableMessageToResend(
+            mPlayerID, mu16CurrentFrame, liMessageIndex);
     }
     CgsDev::PerfMonCpu::StopMonitor(s_iNetworkPlayerResendReliablePM);
 
     // ---- pass 3: gather pending acks + nacks (only when in our send window) ----------
-    if (lbCanSendToPlayer)
+    if (lbIsOurTurnToSend)
     {
         CgsDev::PerfMonCpu::StartMonitor(s_iNetworkPlayerSendAcksAndNacksPM);
 
-        for (s32 liAck = 0; liAck < PlayerManager::KI_MAX_ACKS_TO_BUFFER; ++liAck)
+        for (i = 0; i < PlayerManager::KI_MAX_ACKS_TO_BUFFER; ++i)
         {
-            if (!mpPlayerManager->AckNeedsSending(mPlayerID, liAck))
-                continue;
+            if (mpPlayerManager->AckNeedsSending(mPlayerID, i))
+            {
+                // GetAck / GetNack carry their own range asserts (CgsPlayerManager.h:541-542 / :561-562): ARTIST fires one
+                // pair per accessor (0x82899C50), so no copy here.
+                lapSignalMessages[liNumSignalMessages] = mpPlayerManager->GetAck(i);
 
-            // GetAck / GetNack carry their own range asserts (CgsPlayerManager.h:541-542 / :561-562): ARTIST fires one
-            // pair per accessor (0x82899C50), so no copy here.
-
-            SignalMessage* lpAck = mpPlayerManager->GetAck(liAck);
-            lapSignalMessages[liNumSignalMessages++] = lpAck;
-
-            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
-                << " Sending Ack for message type " << static_cast<s32>(lpAck->GetType())
-                << " for player " << liPlayerID
-                << " on frame " << static_cast<s32>(mu16CurrentFrame) << "\n";
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << " Sending Ack for message type " << static_cast<s32>(lapSignalMessages[liNumSignalMessages]->GetType())
+                    << " for player " << mPlayerID
+                    << " on frame " << static_cast<s32>(mu16CurrentFrame) << "\n";
+                liNumSignalMessages++;
+            }
         }
 
-        for (s32 liNack = 0; liNack < PlayerManager::KI_MAX_NACKS_TO_BUFFER; ++liNack)
+        for (i = 0; i < PlayerManager::KI_MAX_NACKS_TO_BUFFER; ++i)
         {
-            if (!mpPlayerManager->NackNeedsSending(mPlayerID, liNack))
-                continue;
-
-            // GetAck / GetNack carry their own range asserts (CgsPlayerManager.h:541-542 / :561-562): ARTIST fires one
-            // pair per accessor (0x82899C50), so no copy here.
-
-            lapSignalMessages[liNumSignalMessages++] = mpPlayerManager->GetNack(liNack);
+            if (mpPlayerManager->NackNeedsSending(mPlayerID, i))
+            {
+                lapSignalMessages[liNumSignalMessages++] = mpPlayerManager->GetNack(i);
+            }
         }
 
         CgsDev::PerfMonCpu::StopMonitor(s_iNetworkPlayerSendAcksAndNacksPM);
     }
 
     // ---- pass 4: pack + ship, looping until the packer has emitted everything --------
-    bool lbPackDone;
+    bool lbMessagesAllPacked;
     do
     {
         CgsDev::PerfMonCpu::StartMonitor(s_iNetworkPlayerPackMessagesPM);
-        s32 liBytesPacked = 0;
-        lbPackDone = mPacketPacker.Pack(
+        lbMessagesAllPacked = mPacketPacker.Pack(
             mPlayerID,
-            lapSendMessages,   liNumSendMessages,
+            lapMessages,       liMsgArrayIndex,
             lapSignalMessages, liNumSignalMessages,
-            lacPackBuffer, KI_PACK_BUFFER_SIZE, &liBytesPacked);
+            lacMsgBuffer, KI_PACK_BUFFER_SIZE, &liBufferUsed);
         CgsDev::PerfMonCpu::StopMonitor(s_iNetworkPlayerPackMessagesPM);
 
         CgsDev::PerfMonCpu::StartMonitor(s_iNetworkPlayerSendToPM);
-        if (liBytesPacked > 0 && !mbHasConnectionFailed && mConnectionData.IsValid())
+        if (liBufferUsed > 0 && !mbHasConnectionFailed && mConnectionData.IsValid())
         {
             ConnectionData lConnectionData = mConnectionData;   // sent by value
-            if (!mpNetworkAdapter->SendTo(lacPackBuffer, liBytesPacked, lConnectionData))
+            if (!mpNetworkAdapter->SendTo(lacMsgBuffer, liBufferUsed, lConnectionData))
                 mbHasConnectionFailed = true;   // first send failure pauses the player
         }
         CgsDev::PerfMonCpu::StopMonitor(s_iNetworkPlayerSendToPM);
     }
-    while (!lbPackDone);
+    while (!lbMessagesAllPacked);
 
     CgsDev::PerfMonCpu::StopMonitor(s_iNetworkPlayerSendMessagesTotalPM);
 }
@@ -787,35 +784,35 @@ void NetworkPlayer::UpdatePing(const CgsSystem::TimerStatus* lpTimerStatus, u16 
 // ---- ReceiveAckOrNack ----------------------------------------------------------------
 // Route an ack or nack to the delivery callback registered for its message type (true for
 // an ack), with the id of the player it was addressed to.
-void NetworkPlayer::ReceiveAckOrNack(SignalMessage* lpMessage, bool lbAck)
+void NetworkPlayer::ReceiveAckOrNack(SignalMessage* lpMessage, bool lbFakeNack)
 {
-    CGS_ASSERT_AT((lpMessage->mx8Flags & KX8_FLAGS_ACK) != 0 || (lpMessage->mx8Flags & KX8_FLAGS_NACK) != 0,
+    s32 i;   // DWARF CgsNetworkPlayer.cpp:669
+
+    CGS_ASSERT_AT(lpMessage->IsAck() || lpMessage->IsNack(),
                "lpMessage->IsAck() || lpMessage->IsNack()", CGS_ARTIST_FILE, 674);
 
-    for (s32 liIndex = 0; liIndex < miNumberMessagesRegistered; ++liIndex)
+    for (i = 0; i < miNumberMessagesRegistered; ++i)
     {
-        NetMessageData& lData = maRecvMessageData[liIndex];
-        if (lpMessage->GetType() != lData.meType)
+        if (lpMessage->GetType() == maRecvMessageData[i].meType)
         {
-            continue;
-        }
-
-        if (lData.mpfMsgDeliveredCallback != 0)
-        {
-            void* lpUserData = lData.mpCallbackUserData;
-            if ((lpMessage->mx8Flags & KX8_FLAGS_ACK) != 0)
+            if (maRecvMessageData[i].mpfMsgDeliveredCallback != 0)
             {
-                lData.mpfMsgDeliveredCallback(true, lbAck, lpMessage,
-                                              lpMessage->GetRecvingPlayerID(), lpUserData);
+                if (lpMessage->IsAck())
+                {
+                    maRecvMessageData[i].mpfMsgDeliveredCallback(true, lbFakeNack, lpMessage,
+                                                                 lpMessage->GetRecvingPlayerID(),
+                                                                 maRecvMessageData[i].mpCallbackUserData);
+                }
+                else
+                {
+                    CGS_ASSERT_AT(lpMessage->IsNack(), "lpMessage->IsNack()", CGS_ARTIST_FILE, 705);
+                    maRecvMessageData[i].mpfMsgDeliveredCallback(false, lbFakeNack, lpMessage,
+                                                                 lpMessage->GetRecvingPlayerID(),
+                                                                 maRecvMessageData[i].mpCallbackUserData);
+                }
             }
-            else
-            {
-                CGS_ASSERT_AT((lpMessage->mx8Flags & KX8_FLAGS_NACK) != 0, "lpMessage->IsNack()", CGS_ARTIST_FILE, 705);
-                lData.mpfMsgDeliveredCallback(false, lbAck, lpMessage,
-                                              lpMessage->GetRecvingPlayerID(), lpUserData);
-            }
+            return;
         }
-        return;
     }
 }
 
@@ -824,49 +821,47 @@ void NetworkPlayer::ReceiveAckOrNack(SignalMessage* lpMessage, bool lbAck)
 // (stamped with its registered type, delivered through OnMessageUnpackedCallback), the
 // packet's acks and nacks land in a local signal array, and each ack / nack our own
 // reliable messages were waiting for is passed to the delivery callback.
-void NetworkPlayer::ReceiveMessage(u8* lpacMessageData, s32 liMessageSize,
-                                   NetworkPlayerID lSendingPlayerID)
+void NetworkPlayer::ReceiveMessage(u8* lpacMessageData, s32 liLength,
+                                   NetworkPlayerID lSendingPlayerIDFromMessageHeader)
 {
-    (void)lSendingPlayerID;
+    (void)lSendingPlayerIDFromMessageHeader;
 
+    // Locals are DWARF's (CgsNetworkPlayer.cpp:613-617); one counter walks the registered messages and is the count
+    // handed to UnPack (ARTIST 0x8289B7F8: the same register).
+    CompressionAndEncryptionUtils::RecvMessageData laMessageData[KI_MAX_MESSAGE_TYPES];
     SignalMessage laSignalMessages[KI_MAX_SIGNAL_MESSAGES_TO_RECEIVE];
     SignalMessage* lapSignalMessages[KI_MAX_SIGNAL_MESSAGES_TO_RECEIVE];
-    CompressionAndEncryptionUtils::RecvMessageData laRecvMessageData[KI_MAX_MESSAGE_TYPES];
-    s32 liNumRecvMessageData = 0;
+    s32 liMsgArrayIndex = 0;
+    s32 i;
 
     CGS_ASSERT_AT(lpacMessageData, "lpacMessageData", CGS_ARTIST_FILE, 622);
 
-    for (s32 liIndex = 0; liIndex < miNumberMessagesRegistered; ++liIndex)
+    for (liMsgArrayIndex = 0; liMsgArrayIndex < miNumberMessagesRegistered; ++liMsgArrayIndex)
     {
-        Message* lpMsg = maRecvMessageData[liIndex].mpMsg;
-        laRecvMessageData[liIndex].mpMessage = lpMsg;
-        lpMsg->SetType(static_cast<::EMessageType>(maRecvMessageData[liIndex].meType));
-        laRecvMessageData[liIndex].mpMsgUnpackedCallback = OnMessageUnpackedCallback;
-        laRecvMessageData[liIndex].mpCallbackUserData    = this;
-        ++liNumRecvMessageData;
+        laMessageData[liMsgArrayIndex].mpMessage = maRecvMessageData[liMsgArrayIndex].mpMsg;
+        maRecvMessageData[liMsgArrayIndex].mpMsg->SetType(static_cast<::EMessageType>(maRecvMessageData[liMsgArrayIndex].meType));
+        laMessageData[liMsgArrayIndex].mpMsgUnpackedCallback = OnMessageUnpackedCallback;
+        laMessageData[liMsgArrayIndex].mpCallbackUserData    = this;
     }
 
-    for (s32 liIndex = 0; liIndex < KI_MAX_SIGNAL_MESSAGES_TO_RECEIVE; ++liIndex)
+    for (i = 0; i < KI_MAX_SIGNAL_MESSAGES_TO_RECEIVE; ++i)
     {
-        laSignalMessages[liIndex].Construct();
-        lapSignalMessages[liIndex] = &laSignalMessages[liIndex];
+        laSignalMessages[i].Construct();
+        lapSignalMessages[i] = &laSignalMessages[i];
     }
 
-    mPacketPacker.UnPack(mPlayerID, laRecvMessageData, liNumRecvMessageData, lapSignalMessages,
-                         KI_MAX_SIGNAL_MESSAGES_TO_RECEIVE, lpacMessageData, liMessageSize);
+    mPacketPacker.UnPack(mPlayerID, laMessageData, liMsgArrayIndex, lapSignalMessages,
+                         KI_MAX_SIGNAL_MESSAGES_TO_RECEIVE, lpacMessageData, liLength);
 
-    for (s32 liIndex = 0; liIndex < KI_MAX_SIGNAL_MESSAGES_TO_RECEIVE; ++liIndex)
+    for (i = 0; i < KI_MAX_SIGNAL_MESSAGES_TO_RECEIVE; ++i)
     {
-        SignalMessage* lpSignalMessage = &laSignalMessages[liIndex];
-        if (!lpSignalMessage->IsMessageValid())
+        if (laSignalMessages[i].IsMessageValid())
         {
-            continue;
-        }
-
-        if (mpPlayerManager->CheckForAck(lpSignalMessage)
-            || mpPlayerManager->CheckForNack(lpSignalMessage))
-        {
-            ReceiveAckOrNack(lpSignalMessage, false);
+            if (mpPlayerManager->CheckForAck(&laSignalMessages[i])
+                || mpPlayerManager->CheckForNack(&laSignalMessages[i]))
+            {
+                ReceiveAckOrNack(&laSignalMessages[i], false);
+            }
         }
     }
 }
@@ -878,22 +873,24 @@ void NetworkPlayer::ReceiveMessage(u8* lpacMessageData, s32 liMessageSize,
 // its type, which restarts the slot's remembered-frame window.
 void NetworkPlayer::OnMessageUnpackedCallback(Message* lpMsg, void* lpUserData)
 {
+    // Locals are DWARF's (CgsNetworkPlayer.cpp:1135-1137, :1178, :1187).
     NetworkPlayer* lpNetPlayer = static_cast<NetworkPlayer*>(lpUserData);
+    s32 i;
+    u8 lu8GameID;
 
     CGS_ASSERT_AT(lpMsg->IsMessageValid(),
         "lpMsg->IsMessageValid()",
         CGS_ARTIST_FILE, 1142 /* ARTIST 0x82883E58 */);
-    const u8 lu8GameID = lpMsg->GetGameID();
+    lu8GameID = lpMsg->GetGameID();
     CGS_ASSERT_AT(lu8GameID != KU8_INVALID_GAME_ID,
         "lu8GameID != KU8_INVALID_GAME_ID",
         CGS_ARTIST_FILE, 1148 /* ARTIST 0x82883E88 */);
 
-    const u8 lu8MyGameID = lpNetPlayer->mpPlayerManager->GetGameID();
-    if (lu8GameID != lu8MyGameID)
+    if (lu8GameID != lpNetPlayer->mpPlayerManager->GetGameID())
     {
-        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "My game ID " << static_cast<s32>(lu8MyGameID)
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "My game ID " << static_cast<s32>(lpNetPlayer->mpPlayerManager->GetGameID())
                                    << ", msg game ID " << static_cast<s32>(lu8GameID)
-                                   << ", player ID " << lpNetPlayer->mPlayerID << "\n";
+                                   << ", player ID " << lpNetPlayer->GetPlayerID() << "\n";
         lpNetPlayer->mpPlayerManager->ThrowAwayMessage(lpMsg);
         lpMsg->SetMessageInvalid();
         return;
@@ -906,8 +903,7 @@ void NetworkPlayer::OnMessageUnpackedCallback(Message* lpMsg, void* lpUserData)
         return;
     }
 
-    s32 i = 0;
-    for (; i < lpNetPlayer->miNumberMessagesRegistered; ++i)
+    for (i = 0; i < lpNetPlayer->miNumberMessagesRegistered; ++i)
     {
         if (lpMsg == lpNetPlayer->maRecvMessageData[i].mpMsg)
         {
@@ -918,30 +914,31 @@ void NetworkPlayer::OnMessageUnpackedCallback(Message* lpMsg, void* lpUserData)
         "i < lpNetPlayer->miNumberMessagesRegistered",
         CGS_ARTIST_FILE, 1177 /* ARTIST 0x82883FD0 */);
 
-    NetMessageData& lData = lpNetPlayer->maRecvMessageData[i];
     if (lpMsg->IsReliable())
     {
-        CGS_ASSERT_AT(lData.mpfMsgArrivedCallback,
+        CGS_ASSERT_AT(lpNetPlayer->maRecvMessageData[i].mpfMsgArrivedCallback,
             "lpNetPlayer->maRecvMessageData[i].mpfMsgArrivedCallback",
             CGS_ARTIST_FILE, 1184 /* ARTIST 0x82884020 */);
-        void* lpCallbackUserData = lData.mpCallbackUserData;
         ReliableMessage* lpReliableMsg = static_cast<ReliableMessage*>(lpMsg);
-        lData.mpfMsgArrivedCallback(lpReliableMsg, lpReliableMsg->GetSendingPlayerID(),
-                                    lpCallbackUserData);
-        return;
+        lpNetPlayer->maRecvMessageData[i].mpfMsgArrivedCallback(lpReliableMsg, lpReliableMsg->GetSendingPlayerID(),
+                                    lpNetPlayer->maRecvMessageData[i].mpCallbackUserData);
     }
-
-    CGS_ASSERT_AT(!lData.mpfMsgArrivedCallback,
-        "!lpNetPlayer->maRecvMessageData[i].mpfMsgArrivedCallback",
-        CGS_ARTIST_FILE, 1193 /* ARTIST 0x82884070 */);
-    if (lData.mu16Frame == KU16_INVALID_FRAME || UInt16IsLargerWrapped(lpMsg->mu16Frame, lData.mu16Frame))
+    else
     {
-        lData.mu16Frame        = lpMsg->mu16Frame;
-        lData.miValidCountdown = KI_FRAMES_TO_DISCARD_MESSAGE_RECEIVED_DATA;
-        return;
+        CGS_ASSERT_AT(!lpNetPlayer->maRecvMessageData[i].mpfMsgArrivedCallback,
+            "!lpNetPlayer->maRecvMessageData[i].mpfMsgArrivedCallback",
+            CGS_ARTIST_FILE, 1193 /* ARTIST 0x82884070 */);
+        const bool lbMessageIsNew = lpMsg->IsNewerThan(lpNetPlayer->maRecvMessageData[i].mu16Frame);
+        if (lbMessageIsNew)
+        {
+            lpNetPlayer->maRecvMessageData[i].mu16Frame        = lpMsg->mu16Frame;
+            lpNetPlayer->maRecvMessageData[i].miValidCountdown = KI_FRAMES_TO_DISCARD_MESSAGE_RECEIVED_DATA;
+        }
+        else
+        {
+            lpMsg->SetMessageInvalid();
+        }
     }
-
-    lpMsg->SetMessageInvalid();
 }
 
 }

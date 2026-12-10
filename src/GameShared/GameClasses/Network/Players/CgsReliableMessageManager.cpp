@@ -337,19 +337,20 @@ void ReliableMessageManager::RemoveBufferedReliableMessage(s32 liIndex)
 // for the player the ack / nack came back to us from.
 void ReliableMessageManager::RemoveBufferedReliableMessage(SignalMessage* lpAckOrNackMsg)
 {
-    CGS_ASSERT(lpAckOrNackMsg, "lpAckOrNackMsg");
-
+    // DWARF CgsReliableMessageManager.cpp:370 lists the iterator alone: no slot reference, GetIndex() at each use.
     ValidSendBits::Iterator lIt;
+    CGS_ASSERT_AT(lpAckOrNackMsg, "lpAckOrNackMsg", CGS_ARTIST_FILE, 372 /* ARTIST 0x82896A58 */);
+
     for (lIt = mabValidSendData.Begin();
          lIt != mabValidSendData.End();
          ++lIt)
     {
-        BufferedSendMessageData& lData = maReliableMessageSendData[lIt.GetIndex()];
-        CGS_ASSERT(lData.mpMsg, "maReliableMessageSendData[lIt.GetIndex()].mpMsg");
+        CGS_ASSERT_AT(maReliableMessageSendData[lIt.GetIndex()].mpMsg,
+                      "maReliableMessageSendData[lIt.GetIndex()].mpMsg", CGS_ARTIST_FILE, 376 /* ARTIST 0x82896ABC */);
 
-        if (lData.mpMsg->mu16Frame == lpAckOrNackMsg->mu16Frame
-            && lData.mpMsg->mi8Type == lpAckOrNackMsg->mi8Type
-            && lData.mPlayerID == lpAckOrNackMsg->GetRecvingPlayerID())
+        if (maReliableMessageSendData[lIt.GetIndex()].mpMsg->mu16Frame == lpAckOrNackMsg->mu16Frame
+            && maReliableMessageSendData[lIt.GetIndex()].mpMsg->mi8Type == lpAckOrNackMsg->mi8Type
+            && maReliableMessageSendData[lIt.GetIndex()].mPlayerID == lpAckOrNackMsg->GetRecvingPlayerID())
         {
             RemoveBufferedReliableMessage(lIt.GetIndex());
             return;

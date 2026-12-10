@@ -21,7 +21,7 @@ namespace CgsNetwork
     // appends a fresh slot (incrementing the count). Writes the ranked context id
     // and a value of (lbRanked == 0). Returns lbRanked unchanged (the asm threads
     // r3 straight through).
-    char AmendRankedContexts(char lbRanked, s32* lpiCount, RankedContext* lpaContexts)
+    bool AmendRankedContexts(bool lbRanked, s32* lpiCount, RankedContext* lpaContexts)
     {
         const s32 liOldCount = *lpiCount;
         s32       liSlot      = -1;

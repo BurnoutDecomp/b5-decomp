@@ -214,25 +214,29 @@ namespace CgsNetwork
     }
 
     // -------------------------------------------------------------------------------
-    // Deterministic election comparator over maHostMigrationPlayerIDs. The current host
-    // (gQuickSortHostPlayerID) always sorts first; otherwise lower id sorts first.
+    // Deterministic election comparator over maHostMigrationPlayerIDs, from ARTIST 0x82871CF0: the current host
+    // (gQuickSortHostPlayerID) sorts first; then every id above the host's sorts before every id below it (a wrapped
+    // order starting after the host); otherwise the lower id sorts first. Locals are DWARF's (:1006 / :1007).
     s32 HostMigrationManager::QSortCallback(const void* lpData1, const void* lpData2)
     {
-        const NetworkPlayerID liHostID = gQuickSortHostPlayerID;
+        const s32* lpResultsData1 = static_cast<const s32*>(lpData1);
+        const s32* lpResultsData2 = static_cast<const s32*>(lpData2);
+
         CGS_ASSERT_AT(gQuickSortHostPlayerID >= 0,
             "gQuickSortHostPlayerID >= 0",
             CGS_ARTIST_FILE, 1009 /* ARTIST 0x82871D2C */);
 
-        const NetworkPlayerID liA = *static_cast<const NetworkPlayerID*>(lpData1);
-        const NetworkPlayerID liB = *static_cast<const NetworkPlayerID*>(lpData2);
-
-        if (liA == liHostID)
+        if (*lpResultsData1 == gQuickSortHostPlayerID)
             return -1;
-        if (liB == liHostID)
+        if (*lpResultsData2 == gQuickSortHostPlayerID)
             return 1;
-        if (liA < liB)
+        if (*lpResultsData1 > gQuickSortHostPlayerID && *lpResultsData2 < gQuickSortHostPlayerID)
             return -1;
-        return (liA > liB) ? 1 : 0;
+        if (*lpResultsData1 < gQuickSortHostPlayerID && *lpResultsData2 > gQuickSortHostPlayerID)
+            return 1;
+        if (*lpResultsData1 < *lpResultsData2)
+            return -1;
+        return (*lpResultsData1 > *lpResultsData2) ? 1 : 0;
     }
 
     // -------------------------------------------------------------------------------

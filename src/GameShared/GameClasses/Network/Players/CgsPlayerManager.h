@@ -261,7 +261,7 @@ namespace CgsNetwork
         // reliable message it answers.
         bool CheckForAck(Message* lpMessage)
         {
-            if ((lpMessage->mx8Flags & KX8_FLAGS_ACK) != 0)
+            if (lpMessage->IsAck())
             {
                 mReliableMessageManager.RemoveBufferedReliableMessage(
                     static_cast<SignalMessage*>(lpMessage));
