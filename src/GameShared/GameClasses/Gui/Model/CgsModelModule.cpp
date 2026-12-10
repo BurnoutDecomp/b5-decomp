@@ -140,43 +140,41 @@ namespace CgsGui
     {
         CgsDev::PerfMonCpu::StartMonitor(miUpdateInputPM);
         lpInput->LockForRead();
-        GuiResourceModuleIO::InputBuffer* lpResourceInput = 0;
-        GuiResourceModuleIO::OutputBuffer* lpResourceOutput = 0;
-        EventInterpreterModuleIO::InputBuffer* lpInterpreterInput = 0;
-        EventInterpreterModuleIO::OutputBuffer* lpInterpreterOutput = 0;
-        lpInputBufferStack->CreateIOBuffer(&lpResourceInput, "Gui Resource");
-        lpOutputBufferStack->CreateIOBuffer(&lpResourceOutput, "Gui Resource");
-        lpInputBufferStack->CreateIOBuffer(&lpInterpreterInput, "Gui EventInterpreter");
-        lpOutputBufferStack->CreateIOBuffer(&lpInterpreterOutput, "Gui EventInterpreter");
+        GuiResourceModuleIO::InputBuffer* lpResourceInputBuffer = 0;
+        GuiResourceModuleIO::OutputBuffer* lpResourceOutputBuffer = 0;
+        EventInterpreterModuleIO::InputBuffer* lpEventInterpreterInputBuffer = 0;
+        EventInterpreterModuleIO::OutputBuffer* lpEventInterpreterOutputBuffer = 0;
+        lpInputBufferStack->CreateIOBuffer(&lpResourceInputBuffer, "Gui Resource");
+        lpOutputBufferStack->CreateIOBuffer(&lpResourceOutputBuffer, "Gui Resource");
+        lpInputBufferStack->CreateIOBuffer(&lpEventInterpreterInputBuffer, "Gui EventInterpreter");
+        lpOutputBufferStack->CreateIOBuffer(&lpEventInterpreterOutputBuffer, "Gui EventInterpreter");
 
-        CgsModule::LockBuffersForIO(lpInterpreterInput);
-        BridgeInEventInterpreter(lpInterpreterInput, lpInput);
-        CgsModule::UnlockBuffersForIO(lpInterpreterInput);
-        CgsModule::LockBuffersForIO(lpResourceInput);
-        BridgeInGuiResource(lpResourceInput, lpInput);
-        CgsModule::UnlockBuffersForIO(lpResourceInput);
+        CgsModule::LockBuffersForIO(lpEventInterpreterInputBuffer);
+        BridgeInEventInterpreter(lpEventInterpreterInputBuffer, lpInput);
+        CgsModule::UnlockBuffersForIO(lpEventInterpreterInputBuffer);
+        CgsModule::LockBuffersForIO(lpResourceInputBuffer);
+        BridgeInGuiResource(lpResourceInputBuffer, lpInput);
+        CgsModule::UnlockBuffersForIO(lpResourceInputBuffer);
         lpInput->UnlockForRead();
         CgsDev::PerfMonCpu::StopMonitor(miUpdateInputPM);
 
         CgsDev::PerfMonCpu::StartMonitor(miUpdateMainPM);
-        mEventInterpreter.Update(lpInterpreterInput, lpInterpreterOutput);
-        const EventInterpreterModuleIO::OutputBuffer* lpInterpreterRead = lpInterpreterOutput;
-        CgsModule::LockBuffersForIO(lpResourceInput, lpInterpreterRead);
-        BridgeEventInterpreterToGuiResource(lpResourceInput, lpInterpreterRead);
-        CgsModule::UnlockBuffersForIO(lpResourceInput, lpInterpreterRead);
-        mGuiResource.Update(lpResourceInput, lpResourceOutput);
+        mEventInterpreter.Update(lpEventInterpreterInputBuffer, lpEventInterpreterOutputBuffer);
+        CgsModule::LockBuffersForIO(lpResourceInputBuffer, lpEventInterpreterOutputBuffer);
+        BridgeEventInterpreterToGuiResource(lpResourceInputBuffer, lpEventInterpreterOutputBuffer);
+        CgsModule::UnlockBuffersForIO(lpResourceInputBuffer, lpEventInterpreterOutputBuffer);
+        mGuiResource.Update(lpResourceInputBuffer, lpResourceOutputBuffer);
         CgsDev::PerfMonCpu::StopMonitor(miUpdateMainPM);
 
         CgsDev::PerfMonCpu::StartMonitor(miUpdateOutputPM);
-        const GuiResourceModuleIO::OutputBuffer* lpResourceRead = lpResourceOutput;
-        CgsModule::LockBuffersForIO(lpOutput, lpInterpreterRead, lpResourceRead);
-        BridgeOutEventInterpreter(lpOutput, lpInterpreterRead);
-        BridgeOutGuiResource(lpOutput, lpResourceRead);
-        CgsModule::UnlockBuffersForIO(lpOutput, lpInterpreterRead, lpResourceRead);
-        lpOutputBufferStack->DestroyIOBuffer(&lpInterpreterOutput);
-        lpInputBufferStack->DestroyIOBuffer(&lpInterpreterInput);
-        lpOutputBufferStack->DestroyIOBuffer(&lpResourceOutput);
-        lpInputBufferStack->DestroyIOBuffer(&lpResourceInput);
+        CgsModule::LockBuffersForIO(lpOutput, lpEventInterpreterOutputBuffer, lpResourceOutputBuffer);
+        BridgeOutEventInterpreter(lpOutput, lpEventInterpreterOutputBuffer);
+        BridgeOutGuiResource(lpOutput, lpResourceOutputBuffer);
+        CgsModule::UnlockBuffersForIO(lpOutput, lpEventInterpreterOutputBuffer, lpResourceOutputBuffer);
+        lpOutputBufferStack->DestroyIOBuffer(&lpEventInterpreterOutputBuffer);
+        lpInputBufferStack->DestroyIOBuffer(&lpEventInterpreterInputBuffer);
+        lpOutputBufferStack->DestroyIOBuffer(&lpResourceOutputBuffer);
+        lpInputBufferStack->DestroyIOBuffer(&lpResourceInputBuffer);
         CgsDev::PerfMonCpu::StopMonitor(miUpdateOutputPM);
     }
 

@@ -81,15 +81,7 @@ void* AptExtObject::operator new(size_t size)
     return lpMem;
 }
 
-// ---------------------------------------------------------------------------
-// operator delete @0x824ED540 -- return the block to the GC pool via the named
-// AptValueGC_PoolManager helper (DeallocateAptValueGC = DOGMA free + clear the
-// AptValueGC_MemItem allocated flag). off_8324D834 == gpGCPoolManager.
-// ---------------------------------------------------------------------------
-void AptExtObject::operator delete(void* p, size_t size)
-{
-    gpGCPoolManager->DeallocateAptValueGC(p, size);
-}
+// operator delete @0x824ED540 is defined in AptExtObject.h (header-inline; ARTIST emits it in the Gui unit).
 
 // ---------------------------------------------------------------------------
 // ctor @0x82AE8338

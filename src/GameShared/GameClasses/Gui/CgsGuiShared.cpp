@@ -79,19 +79,19 @@ namespace CgsGui
     }
 
     // ---- the GUI camera selector -------------------------------------------------------
-    // X360 dword_8305A6C4. Zero in the shipped image (E_GUICAMERA_FULLSCREENMAP), which is
-    // also the C++ zero-init value, so no explicit seeding is needed.
-    EGuiCameraType gCurrentGuiCamera = E_GUICAMERA_FULLSCREENMAP;
+    // X360 dword_8305A6C4 (0x8305A6C4). DWARF CgsGuiShared.cpp:177 prints it without `extern`: internal
+    // linkage, so `static`. Zero in the shipped image (E_GUICAMERA_ORTHO), which is also the C++
+    // zero-init value, so no explicit seeding is needed.
+    static eGuiCameraType mCurrentGuiCamera = E_GUICAMERA_ORTHO;
 
     // @0x82847658 (recovered from the image -- the export set has no entry for it; see the
     // instruction listing in CgsGuiShared.h). Assert the type is in range, then store it.
     // ⚠️ The store is UNCONDITIONAL on the console: the `blt` only skips the assert block,
     // it does not skip the write, so an out-of-range value is asserted AND stored. Kept.
-    int SetGuiCamera(s32 liCameraType)
+    void SetGuiCamera(eGuiCameraType lCameraType)
     {
-        CGS_ASSERT_AT(liCameraType < E_GUICAMERA_COUNT, "lCameraType<E_GUICAMERA_COUNT", CGS_ARTIST_FILE_CGSGUISHARED_CPP, 182);
-        gCurrentGuiCamera = static_cast<EGuiCameraType>(liCameraType);
-        return liCameraType;
+        CGS_ASSERT_AT(lCameraType < E_GUICAMERA_COUNT, "lCameraType<E_GUICAMERA_COUNT", CGS_ARTIST_FILE_CGSGUISHARED_CPP, 182);
+        mCurrentGuiCamera = lCameraType;
     }
 
     // ARTIST 0x82857468..0x82857740, recovered from raw image instructions.
@@ -105,9 +105,9 @@ namespace CgsGui
         static const f32 KF_GUI_FAR_CLIP = 1000.0f;  // 820E07DC -> 8305F260
         CgsGraphics::Camera lCamera;
 
-        switch (gCurrentGuiCamera)
+        switch (mCurrentGuiCamera)
         {
-        case E_GUICAMERA_NORMAL:
+        case E_GUICAMERA_PERSPECTIVE:
         {
             lCamera.Construct(0.9f, KF_GUI_ASPECT_RATIO, KF_GUI_NEAR_CLIP, KF_GUI_FAR_CLIP); // 820E3E70
             static const Vector3 sEye(-0.4f, 0.0f, 2.0f);       // 8305F250; 82012EF8/82001D9C
@@ -116,7 +116,7 @@ namespace CgsGui
             lCamera.LookAt(sEye, sUp, sTarget);
             break;
         }
-        case E_GUICAMERA_FULLSCREENMAP:
+        case E_GUICAMERA_ORTHO:
         {
             // DecFIGS names selector 0 ORTHO, but ARTIST calls the same perspective
             // constructor with the narrow 0.02-radian FOV. No orthogonal setter runs.

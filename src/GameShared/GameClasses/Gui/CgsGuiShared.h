@@ -106,20 +106,19 @@ namespace CgsGui
     //
     // The global it writes (0x8305A6C4) sits immediately before
     // AptAuxPointer::mpAptAuxInst (0x8305A6C8).
-    enum EGuiCameraType
+    // DWARF CgsGuiShared.h:258 eGuiCameraType (the selector's values are named ORTHO / PERSPECTIVE);
+    // RecvEvent 213 passes ORTHO when the full map turns ON and PERSPECTIVE when it turns off.
+    enum eGuiCameraType
     {
-        E_GUICAMERA_FULLSCREENMAP = 0,   // RecvEvent 213 passes 0 when the full map turns ON
-        E_GUICAMERA_NORMAL        = 1,   // ...and 1 when it turns off
-
-        E_GUICAMERA_COUNT         = 2    // from the assert string
+        E_GUICAMERA_ORTHO       = 0,
+        E_GUICAMERA_PERSPECTIVE = 1,
+        E_GUICAMERA_COUNT       = 2     // from the assert string
     };
 
-    // The selected camera (X360 dword_8305A6C4). Read by the GUI render path when it picks
-    // which camera to draw the custom-renderer layer through.
-    extern EGuiCameraType gCurrentGuiCamera;
-
-    // Returns the guest r3, which the body never rewrites -- i.e. the argument itself.
-    int SetGuiCamera(s32 liCameraType);
+    // DWARF CgsGuiShared.cpp:180: extern void SetGuiCamera(eGuiCameraType); the console body returns nothing
+    // (r3 is only left holding the argument). The selected camera it stores into is the file-scope
+    // `static mCurrentGuiCamera` (DWARF CgsGuiShared.cpp:177, no `extern`), defined in CgsGuiShared.cpp.
+    void SetGuiCamera(eGuiCameraType lCameraType);
 
     // ARTIST 0x82857468 (export hole), DecFIGS CgsGuiShared.cpp:189. Returns
     // the complete camera by value; the console caller supplies hidden result

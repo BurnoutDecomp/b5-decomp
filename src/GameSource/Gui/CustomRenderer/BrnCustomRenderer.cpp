@@ -56,8 +56,8 @@
 #include <cstdlib>   // std::getenv -- the BRN_HUD_VIS witness gate (see HudVisEnabled below)
 #include <cstdio>    // std::snprintf -- the [hud-vis] witness reason string
 
-// CgsGui::SetGuiCamera @0x82847658 -- selects the active GUI camera (0 = full-screen-map,
-// 1 = normal HUD). It used to be re-declared locally here as an "uncommitted, out of scope"
+// CgsGui::SetGuiCamera @0x82847658 -- selects the active GUI camera (ORTHO = full-screen-map,
+// PERSPECTIVE = normal HUD). It used to be re-declared locally here as an "uncommitted, out of scope"
 // extern; that is precisely the shadowing-redeclaration shape that only a LINK finds, and
 // the link found it. It has a real home -- GameShared/GameClasses/Gui/CgsGuiShared.cpp,
 // named by its own baked assert string -- and it is included from there now.
@@ -506,7 +506,7 @@ void CustomRendererManager::RecvEvent_Event213(const CgsModule::Event* lpEvent)
             SetEnabled(lpSatNav, lbEnableFlag);
             mDebugComponent.SetSatNavDisplayActive(
                 (lpSatNav != 0) && lpSatNav->GetRenderEnabled());
-            CgsGui::SetGuiCamera(lbEnableFlag ? 0 : 1);
+            CgsGui::SetGuiCamera(lbEnableFlag ? CgsGui::E_GUICAMERA_ORTHO : CgsGui::E_GUICAMERA_PERSPECTIVE);
         }
     }
     else

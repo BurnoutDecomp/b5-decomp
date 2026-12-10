@@ -51,20 +51,9 @@ namespace CgsGui
     void GuiModule::BridgeFromModelToOutput(CgsGuiModuleIO::OutputBuffer* lpOutput,
         const ModelIO::OutputBuffer* lpModelOutput)
     {
-        if (!lpOutput)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpOutput != NULL",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 94));
-            CgsDev::Assert::EndAssert();
-        }
-        if (!lpModelOutput->GetGuiResourceRequestQueue())
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpModelOutput->GetGuiResourceRequestQueue()",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 96));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 94);
+        CGS_ASSERT_AT(lpModelOutput->GetGuiResourceRequestQueue() != 0,
+            "lpModelOutput->GetGuiResourceRequestQueue()", CGS_ARTIST_FILE, 96);
         if (lpModelOutput->GetGuiResourceRequestQueue()->GetLength() > 0)
             lpOutput->SetGuiResourceRequestQueue(lpModelOutput->GetGuiResourceRequestQueue());
         lpOutput->AddGuiOutEvents(lpModelOutput->GetGuiOutEvents());

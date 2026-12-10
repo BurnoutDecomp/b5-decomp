@@ -61,10 +61,14 @@ namespace GuiResourceModuleIO
         mLoadNotifications.Clear();
     }
 
-    // The transient-buffer teardown counterpart (IOBufferStack DestroyIOBuffer
-    // @0x8285A590): the queues hold no external state -- the base status drop is the body.
+    // DWARF CgsGuiResourceModuleIO.cpp:97: the two queues are destructed (request queue, then the
+    // load-notification queue), then the IOBuffer base. ARTIST's DestroyIOBuffer 0x8285A590 expands it
+    // as calls to VariableEventQueue<2048,16>::Destruct 0x82807098 (this+4), <18432,16>::Destruct
+    // 0x824FBFB8 (this+0x814) and IOBuffer::Destruct 0x82216E60 (0x8285A638..0x8285A648).
     void OutputBuffer::Destruct()
     {
+        mRequestQueue.Destruct();
+        mLoadNotifications.Destruct();
         CgsModule::IOBuffer::Destruct();
     }
 

@@ -17,6 +17,7 @@
 #include "GameShared/GameClasses/Gui/CgsGuiKeyboard.h"     // CgsGui::GuiKeyboardListener, CgsUtf16
 #include "GameSource/Gui/Flow/Screen/States/BrnCrashNavSettings.h"   // BrnGui::CrashNavProductCodeKeyboardListener (its real home)
 #include "GameShared/GameClasses/Core/CgsAssert.h"         // CGS_ASSERT
+#include <algorithm>                                       // std::find (KeyboardClosed's terminator scan)
 #include "GameSource/Gui/Flow/Screen/States/BrnCrashNavMapEvent.h"   // BrnGui::CrashNavMapEventKeyboardListener (its real home)
 
 namespace CgsGui
@@ -106,18 +107,20 @@ namespace BrnGui
     // copy it (up to 32 chars) into macKeyboardString. With no result, just clear mbNewData.
     void CrashNavMapEventKeyboardListener::KeyboardClosed(const CgsGui::CgsUtf16* lpResultText)
     {
+        // ARTIST 0x824C1830 branches to the non-null arm (bne); the null arm falls through, as in the
+        // product-code listener above.
         mbKeyboardClosed = true;                       // stb 1, 0x24
-        if (lpResultText != 0)
+        if (lpResultText == 0)
+        {
+            mbNewData = false;                         // stb 0, 0x25
+        }
+        else
         {
             mbNewData = true;                          // stb 1, 0x25
             CgsGui::ConvertWideCharToAsciiSafe(
                 macKeyboardString,
                 reinterpret_cast<const wchar_t*>(lpResultText),
                 32);
-        }
-        else
-        {
-            mbNewData = false;                         // stb 0, 0x25
         }
     }
 
@@ -134,34 +137,34 @@ namespace BrnGui
     // UTF-16 code units for a terminator. Only when a terminator is found within those 20
     // units (the code fits) is new data flagged and converted (20 chars) into
     // macKeyboardString; otherwise mbNewData stays clear and no conversion happens.
-    void CrashNavProductCodeKeyboardListener::KeyboardClosed(const CgsGui::CgsUtf16* lpResultText)
+    // DWARF BrnCrashNavSettings.cpp:1154 lists lpwcEnterText (the std::find<const wchar_t*, wchar_t> result) as the
+    // only local; ARTIST 0x824C1860 branches to the non-null arm (the null arm falls through).
+    void CrashNavProductCodeKeyboardListener::KeyboardClosed(const CgsGui::CgsUtf16* lpEnteredText)
     {
         mbKeyboardClosed = true;                       // stb 1, 0x18
-        if (lpResultText != 0)
+        if (lpEnteredText == 0)
         {
-            mbNewData = false;                         // stb 0, 0x19 (cleared before the scan)
-
-            const CgsGui::CgsUtf16* lpCursor = lpResultText;
-            const CgsGui::CgsUtf16* lpEnd     = lpResultText + KI_PRODUCT_CODE_LENGTH;
-            while (lpCursor != lpEnd)
-            {
-                if (*lpCursor == 0)
-                    break;
-                ++lpCursor;
-            }
-
-            if (lpCursor != lpEnd)
-            {
-                mbNewData = true;                      // stb 1, 0x19
-                CgsGui::ConvertWideCharToAsciiSafe(
-                    macKeyboardString,
-                    reinterpret_cast<const wchar_t*>(lpResultText),
-                    KI_PRODUCT_CODE_LENGTH);
-            }
+            mbNewData = false;                         // stb 0, 0x19
         }
         else
         {
-            mbNewData = false;                         // stb 0, 0x19
+            mbNewData = false;                         // stb 0, 0x19 (cleared before the scan)
+
+            // Evidence for the CgsUtf16 -> wchar_t conversions below: DWARF's std::find<const wchar_t*, wchar_t> and
+            // ConvertWideCharToAsciiSafe(const wchar_t*, ...) take the keyboard's UTF-16 text as wchar_t (the
+            // X360 wchar_t is the same 16-bit unit; ARTIST 0x824C1888 lhz scan, 0x824C18B4 tail call).
+            const wchar_t* lpwcEnterText = std::find(reinterpret_cast<const wchar_t*>(lpEnteredText), // ARTIST 0x824C1874..0x824C189C
+                reinterpret_cast<const wchar_t*>(lpEnteredText) + KI_PRODUCT_CODE_LENGTH, L'\0'); // ARTIST 0x824C1874 addi r10,r4,0x28
+            // The same conversion for the end-of-text compare (ARTIST 0x824C18A0 cmplw r11,r10).
+            if (lpwcEnterText != reinterpret_cast<const wchar_t*>(lpEnteredText) + KI_PRODUCT_CODE_LENGTH)
+            {
+                mbNewData = true;                      // stb 1, 0x19
+                // Same conversion for the callee's wchar_t parameter (ARTIST 0x824C18B4 b ConvertWideCharToAsciiSafe).
+                CgsGui::ConvertWideCharToAsciiSafe(
+                    macKeyboardString,
+                    reinterpret_cast<const wchar_t*>(lpEnteredText),
+                    KI_PRODUCT_CODE_LENGTH);
+            }
         }
     }
 }

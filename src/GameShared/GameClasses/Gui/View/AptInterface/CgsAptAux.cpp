@@ -811,96 +811,79 @@ namespace CgsGui
     // 4-byte pointer table, and using the host reading here keeps this callback consistent
     // with the path that actually draws the result.
     // =====================================================================================
-    void AptCallbackCustom::ControlRender(char* lpcType, char* /*lpcTarget*/,
+    void AptCallbackCustom::ControlRender(char* lpcType, char* lpcTarget,
                                           AptAssetRenderingUnit lpRenderingUnit,
-                                          const char* lpcProperties,
-                                          AptMaskRenderOperation /*leMaskOperation*/,
-                                          int /*liLevel*/)
+                                          const char* lpcCustomProperties,
+                                          AptMaskRenderOperation leMaskOperation,
+                                          int liLevel)
     {
-        AptAux* lpAptAux = AptAuxPointer::mpAptAuxInst;
-        CGS_ASSERT_AT(lpAptAux != 0, "Invalid pointer to AptAux in AptCallbackCustom::ControlRender", CGS_ARTIST_FILE, 990);
-        if (lpAptAux == 0)
-            return;
+        // DWARF CgsAptAux.cpp:985..1039 (the _compile/CgsGuiUnity.cpp entry): liShaderProgram and liTextureIndex
+        // start at 0 (ARTIST 0x8285BFE0 stw 0x50(r1), 0x8285BFE4 mr r19,r31 with r31 = 0), and no asserted
+        // pointer ends the function early: the four streamed asserts (lines 990 / 992 / 995 / 1030) and the
+        // two plain ones (1002 / 1039) all fall through, as ARTIST's blocks do.
+        int32_t liShaderProgram = 0;
+        int32_t liTextureIndex = 0;
+        const char* lpcTextureIndex;
+        CgsID lControlID;
 
-        AptRenderHandler* lpRenderHandler = &lpAptAux->mRenderHandler;
-        CGS_ASSERT_AT(lpRenderHandler != 0, "Invalid render handler in AptCallbackCustom::ControlRender", CGS_ARTIST_FILE, 1002);
+        CGS_ASSERT_STREAM_AT(AptAuxPointer::mpAptAuxInst != 0, "Invalid pointer to AptAux in AptCallbackCustom::ControlRender", CGS_ARTIST_FILE, 990);
+        AptRenderHandler* lpRenderHandler = &AptAuxPointer::mpAptAuxInst->mRenderHandler;
+        CGS_ASSERT_STREAM_AT(lpRenderHandler != 0, "Invalid render handler in AptCallbackCustom::ControlRender", CGS_ARTIST_FILE, 992);
 
-        CGS_ASSERT_AT(lpRenderingUnit != 0, "Invalid geometry in AptCallbackCustom::ControlRender", CGS_ARTIST_FILE, 992);
-        if (lpRenderingUnit == 0)
-            return;
+        // DWARF CgsAptAux.cpp:994 lpGuiGeometry is a GuiGeometryFile*; the apt engine hands the callback the
+        // geometry file as its opaque AptAssetRenderingUnit (ARTIST 0x8285BFD8 keeps the argument in r30 and uses
+        // it as the file: +4 mesh count, +8 mesh table), so the one conversion is this cast.
+        CgsResource::GuiGeometryFile* lpGuiGeometry = reinterpret_cast<CgsResource::GuiGeometryFile*>(lpRenderingUnit);
+        CGS_ASSERT_STREAM_AT(lpGuiGeometry != 0, "Invalid geometry in AptCallbackCustom::ControlRender", CGS_ARTIST_FILE, 995);
 
-        CustomRendererManager* lpManager = lpRenderHandler->GetCustomRendererManager();
-        CGS_ASSERT_AT(lpManager != 0,
-                   "Rendering a custom component when no custom render manager set up", CGS_ARTIST_FILE, 995);
-        if (lpManager == 0)
-            return;
+        // ARTIST 0x8285C11C reads the manager slot (+0xB4) for the assert (an unsigned cmplwi of the field, which
+        // DWARF CgsAptRender.h:259 declares in the public part of the struct) and again at 0x8285C178 for the call.
+        CGS_ASSERT_AT(lpRenderHandler->mpCustomRendererManager != 0, "Rendering a custom component when no custom render manager set up", CGS_ARTIST_FILE, 1002);
 
         // The control's authored `_type` string IS the component's CgsID.
         // (Control: CgsIDCompress("PlayerImage") == 0xA6864CCE2CE23B68, and
-        // BrnGui::NetworkPlayerImageRenderer::GetID @0x82445CA8 returns that same constant
-        // -- IDA prints its low half, 753023848.)
-        const CgsID lComponentID = CgsIDCompress(lpcType);
+        // BrnGui::NetworkPlayerImageRenderer::GetID @0x82445CA8 returns that same constant.)
+        lControlID = CgsIDCompress(lpcType);
 
-        // `_index=<n>` inside the property string selects which of the component's textures
-        // to display. Absent => 0. ("_index" is 6 chars; the guest skips 7, i.e. past the '='.)
-        s32 liTextureIndex = 0;
-        if (lpcProperties != 0)
+        // `_index=<n>` inside the property string selects which of the component's textures to display;
+        // absent => 0 ("_index" is 6 chars; ARTIST skips 7, past the '='). No null test of the property
+        // string: ARTIST passes r20 straight to strstr (0x8285C158).
+        lpcTextureIndex = std::strstr(lpcCustomProperties, "_index");
+        if (lpcTextureIndex != 0)
+            liTextureIndex = static_cast<s32>(std::atoi(lpcTextureIndex + 7));
+
+        AptRenderHandler::ImRendererSetType* lpRendererSet = lpRenderHandler->GetImRendererSet();
+        renderengine::Texture* lpTexture = lpRenderHandler->mpCustomRendererManager->GetComponentTexture(
+            lControlID, liTextureIndex, &liShaderProgram, lpRendererSet);
+
+        // No component, or the component is not renderable -> draw nothing at all (ARTIST 0x8285C1A8 beq).
+        if (lpTexture != 0)
         {
-            const char* lpcIndex = std::strstr(lpcProperties, "_index");
-            if (lpcIndex != 0)
-                liTextureIndex = static_cast<s32>(std::atoi(lpcIndex + 7));
-        }
-
-        // The component picks the shader program through this out-parameter; the guest
-        // leaves the slot UNINITIALISED and relies on the callee writing it (every
-        // GetRenderOutput override, including the base's refusal, stores through it), but a
-        // null return must not leave a garbage shader index reachable, so seed it.
-        s32 liShaderProgram = 0;
-
-        renderengine::Texture* lpTexture = lpManager->GetComponentTexture(
-            lComponentID, liTextureIndex, &liShaderProgram,
-            lpRenderHandler->GetImRendererSet());
-
-        // No component, or the component is not renderable -> draw nothing at all. This is
-        // the console behaviour AND the current state of the licence-card photo slot.
-        if (lpTexture == 0)
-            return;
-
-        CgsResource::GuiGeometryFile* lpFile =
-            reinterpret_cast<CgsResource::GuiGeometryFile*>(lpRenderingUnit);
-
-        // Pass 1: bind the substituted texture into every mesh (guest `*(v23 + 12) = v20`).
-        for (u32 luMesh = 0; luMesh < lpFile->muNumberOfMeshes; ++luMesh)
-        {
-            CgsResource::GuiGeometryMesh* lpMesh =
-                lpFile->mppGeometryMeshes[luMesh];
-            CGS_ASSERT_AT(lpMesh != 0, "Invalid gui Mesh in AptCallbackCustom::ControlRender", CGS_ARTIST_FILE, 1030);
-            lpMesh->mMeshHeader.mpTexture = lpTexture;
-        }
-
-        // Pass 2: stamp the standard full-quad UVs. The guest writes exactly these six
-        // (u,v) pairs, in this order, and asserts a 6-vertex mesh first.
-        static const f32 KAF_QUAD_UV[6][2] =
-        {
-            { 0.0f, 1.0f }, { 0.0f, 0.0f }, { 1.0f, 0.0f },
-            { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f }
-        };
-
-        for (u32 luMesh = 0; luMesh < lpFile->muNumberOfMeshes; ++luMesh)
-        {
-            CgsResource::GuiGeometryMesh* lpMesh =
-                lpFile->mppGeometryMeshes[luMesh];
-            CGS_ASSERT_AT(lpMesh->muNumberOfVerticies == 6,
-                       "Flash custom component geometry without exactly 6 vertices", CGS_ARTIST_FILE, 1039);
-            for (s32 liVert = 0; liVert < 6; ++liVert)
+            // Pass 1: bind the substituted texture into every mesh (ARTIST 0x8285C22C stw r18,0xC(r19)).
+            for (u32 luMeshIndex = 0; luMeshIndex < lpGuiGeometry->muNumberOfMeshes; ++luMeshIndex)
             {
-                lpMesh->mppVerticies[liVert]->mv2Tex0UV.x = KAF_QUAD_UV[liVert][0];
-                lpMesh->mppVerticies[liVert]->mv2Tex0UV.y = KAF_QUAD_UV[liVert][1];
+                CgsResource::GuiGeometryMesh* lpGuiMesh = lpGuiGeometry->mppGeometryMeshes[luMeshIndex];
+                CGS_ASSERT_STREAM_AT(lpGuiMesh != 0, "Invalid gui Mesh in AptCallbackCustom::ControlRender", CGS_ARTIST_FILE, 1030);
+                lpGuiMesh->mMeshHeader.mpTexture = lpTexture;
             }
-        }
 
-        // Draw the control through the ordinary shape path with the component's shader.
-        lpRenderHandler->Render(lpFile, liShaderProgram);
+            // Pass 2: stamp the standard full-quad UVs, six Vector2 Set calls on the mesh's vertex table, each
+            // reloading the mesh through the geometry (ARTIST 0x8285C26C..0x8285C330; 0.0f is 0x82001CC0 and
+            // 1.0f is 0x82001C98). The vertex count is asserted to be exactly 6 first (plain, line 1039).
+            for (u32 luMeshIndex = 0; luMeshIndex < lpGuiGeometry->muNumberOfMeshes; ++luMeshIndex)
+            {
+                CGS_ASSERT_AT(lpGuiGeometry->mppGeometryMeshes[luMeshIndex]->muNumberOfVerticies == 6, "Flash custom component geometry without exactly 6 vertices", CGS_ARTIST_FILE, 1039);
+                lpGuiGeometry->mppGeometryMeshes[luMeshIndex]->mppVerticies[0]->mv2Tex0UV.Set(0.0f, 1.0f);
+                lpGuiGeometry->mppGeometryMeshes[luMeshIndex]->mppVerticies[1]->mv2Tex0UV.Set(0.0f, 0.0f);
+                lpGuiGeometry->mppGeometryMeshes[luMeshIndex]->mppVerticies[2]->mv2Tex0UV.Set(1.0f, 0.0f);
+                lpGuiGeometry->mppGeometryMeshes[luMeshIndex]->mppVerticies[3]->mv2Tex0UV.Set(1.0f, 0.0f);
+                lpGuiGeometry->mppGeometryMeshes[luMeshIndex]->mppVerticies[4]->mv2Tex0UV.Set(1.0f, 1.0f);
+                lpGuiGeometry->mppGeometryMeshes[luMeshIndex]->mppVerticies[5]->mv2Tex0UV.Set(0.0f, 1.0f);
+            }
+
+            // Draw the control through the ordinary shape path with the component's shader.
+            lpRenderHandler->Render(lpGuiGeometry, liShaderProgram);
+        }
     }
 
     // PS3 0xB73218 (CgsAptAux.cpp:1073), gAptFuncs pfnCustomControlUpdate: `return true`, folded by ARTIST

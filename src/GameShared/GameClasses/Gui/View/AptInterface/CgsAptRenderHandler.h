@@ -64,6 +64,9 @@ namespace CgsGui
         friend class AptAux;
         friend class AptCallbackRender;
     public:
+        // DWARF CgsAptRender.h:57: typedef ImRendererSet ImRendererSetType;
+        typedef ImRendererSet ImRendererSetType;
+
         static s32 miCgsAptFlashRender;
         static s32 miCgsAptStringRender;
         static s32 miCgsAptDrawRenderingUnit;

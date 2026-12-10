@@ -71,8 +71,8 @@ namespace CgsGui
         GuiKeyboardListener* lpListener = mpListener;
         mpListener = 0;
 
-        const u32 luFinal = XGetOverlappedResult(reinterpret_cast<PXOVERLAPPED>(&mOverlapped), 0, 0);
-        const CgsUtf16* lpResultText = (luFinal != 0) ? 0 : maResultBuffer;
-        lpListener->KeyboardClosed(lpResultText);
+        // Evidence for the cast: CgsXOverlapped is the XDK wrapper whose one member is the native XOVERLAPPED at
+        // offset 0 (the static assert above); ARTIST 0x8284D124 passes this+0x400 straight to XGetOverlappedResult.
+        lpListener->KeyboardClosed(XGetOverlappedResult(reinterpret_cast<PXOVERLAPPED>(&mOverlapped), 0, 0) == 0 ? maResultBuffer : 0);
     }
 }

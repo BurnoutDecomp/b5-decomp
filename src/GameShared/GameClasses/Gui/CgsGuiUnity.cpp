@@ -19,6 +19,7 @@
 #include "Model/CgsEventObserver.cpp"
 #include "Model/Resources/CgsGuiResourceModule.cpp"
 #include "Model/Resources/CgsGuiResourceModuleIO.cpp"
+#include "Model/Resources/CgsGuiResourceModuleIO_InputBuffer.cpp"  // holds functions of CgsGuiResourceModuleIO.cpp (x360 tree split; DWARF cpp:39/:57 precede OutputBuffer's :74/:97): ARTIST expands IOBufferStack::CreateIOBuffer/DestroyIOBuffer<InputBuffer> 0x8285A3D8 / 0x8285A678 with its Construct / Destruct bodies inline
 #include "Model/Resources/CgsGuiResourceModuleIO_OutputBuffer.cpp"  // holds functions of CgsGuiResourceModuleIO.cpp (x360 tree split)
 #include "Model/Resources/CgsGuiGeometryObjects.cpp"
 #include "View/CgsGuiFontCollection.cpp"

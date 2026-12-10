@@ -628,9 +628,9 @@ namespace CgsGui
     {
         (void)liArg3;   // guest r5: never read by the X360 body (GuiModule passes 10)
 
+        // ARTIST 0x824EBC10..0x824EBC38: the failed assert falls through to the stores (the epilogue is
+        // shared; there is no early return after EndAssert 0x824EBC34).
         CGS_ASSERT_AT(lpCustomRendererManager != 0, "lpCustomRendererManager", CGS_ARTIST_FILE, 376);
-        if (lpCustomRendererManager == 0)
-            return;
 
         mpCustomRendererManager = lpCustomRendererManager;
 

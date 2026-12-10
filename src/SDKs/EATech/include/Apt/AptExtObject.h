@@ -32,6 +32,8 @@
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"   // AptValueGC base, AptValue, AptNativeString
+#include "SDKs/EATech/include/Apt/AptDefine.h"           // gpGCPoolManager (operator delete below)
+#include "SDKs/EATech/Apt/AptValueGCPoolManager.h"       // AptValueGC_PoolManager::DeallocateAptValueGC
 
 struct AptNativeHash;      // SDKs/EATech/include/Apt/AptNativeHash.h (held by pointer only)
 class  AptNativeFunction;  // SDKs/EATech/include/Apt/AptNativeFunction.h
@@ -46,7 +48,14 @@ class AptExtObject : public AptValueGC
 {
 public:
     static void* operator new(size_t size);
-    static void  operator delete(void* p, size_t size);
+    // ARTIST emits this 20-byte body once, at 0x824ED540, inside the Gui unit's range (beside
+    // ObjectController's code at 0x824ED558), and ObjectController's deleting destructor (0x824ED558)
+    // expands it in place (pool global, `li r5,0x1c`, DeallocateAptValueGC 0x82AE57D8): a function
+    // that is defined in the header, unlike operator new (0x82AE82D8, in the Apt library's range).
+    static void operator delete(void* p, size_t size)
+    {
+        gpGCPoolManager->DeallocateAptValueGC(p, size);   // off_8324D834 == gpGCPoolManager
+    }
 
     // Construct an extension object reserving room for iNumMembers native members.
     explicit AptExtObject(const int32_t iNumMembers);

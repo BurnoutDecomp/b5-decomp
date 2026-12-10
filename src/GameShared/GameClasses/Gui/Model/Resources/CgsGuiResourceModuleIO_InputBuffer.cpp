@@ -88,8 +88,12 @@ namespace GuiResourceModuleIO
         mLoadRequests.Clear();
     }
 
+    // DWARF CgsGuiResourceModuleIO.cpp:57: the load-request queue is destructed, then the IOBuffer base.
+    // ARTIST's DestroyIOBuffer 0x8285A678 expands it as VariableEventQueue<18432,16>::Destruct 0x824FBFB8
+    // (this+4) and IOBuffer::Destruct 0x82216E60 (0x8285A720..0x8285A728).
     void InputBuffer::Destruct()
     {
+        mLoadRequests.Destruct();
         CgsModule::IOBuffer::Destruct();
     }
 }

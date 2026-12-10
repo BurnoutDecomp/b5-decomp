@@ -59,10 +59,15 @@ namespace ModelIO
         CGS_ASSERT_AT(lpResourceRequestQueue != 0, "lpResourceRequestQueue != NULL", CGS_ARTIST_FILE, 219);
         mResourceRequestQueue.Append(*lpResourceRequestQueue);
     }
-    // ARTIST8284E0A0, inlined/named by Model.Update's resource bridge.
+    // ARTIST 0x8284E0A0 (an unnamed export; Model.Update's resource bridge calls it at 0x8285F49C): the read-lock
+    // check is a streamed assert on the header's line 198 (0x8284E130, file string ...Gui/Model/CgsModelModuleIO.h),
+    // not a plain CGS_ASSERT. With the plain form this body is small enough for the XDK to inline into Update, where
+    // ARTIST calls it out of line.
     const InputBuffer::GuiEventQueueSmall* InputBuffer::GetLoadRequests() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/CgsModelModuleIO.h", 198);
         return &mLoadRequests;
     }
 
