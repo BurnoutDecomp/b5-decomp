@@ -13,8 +13,8 @@
 // both, Reorder / AntiAlias / the kernels byte for byte alike apart from member offsets and table
 // addresses). Every table is dumped from the image (big-endian), never retyped from the ISO tables: the
 // image's scale-factor-band rows, IMDCT windows and alias coefficients are its own variants.
-// Imdct36X1 and Imdct12X1 are still the earlier straight-line butterfly networks (nonmatching; ARTIST's
-// 0x82B78B18 / 0x82B78748 are not reconstructed from the assembly yet).
+// Imdct36X1 and Imdct12X1 follow ARTIST's structure (0x82B78B18 / 0x82B78748): unrolled prefix sums, the windowed
+// network, the three-window loop with its three output arms; both are still nonmatching (see their comments).
 // ============================================================================
 
 #include "SDKs/EATech/include/snd/CMpegLayer3Base.h"
@@ -102,8 +102,9 @@ const f32 kafIsLsf[2][32] =
     },
 };
 
-// IMDCT window per block type (0 normal, 1 start, 2 short, 3 stop).
-const f32 kafImdctWindow[4][36] =
+// IMDCT window per block type (0 normal, 1 start, 2 short, 3 stop): the PDB names it `win` (static float [4][36]);
+// the values are ARTIST 0x82155EF8..0x82156137, dumped from the image.
+const f32 win[4][36] =
 {
     {
         0.016141215f, 0.05360318f, 0.100707136f, 0.16280818f, 0.5f, 0.38388735f,
@@ -197,64 +198,210 @@ static void ScaleSamples(f32 *pSamples, f32 scale, s32 numSamples)
     }
 }
 
-// 36-point IMDCT of one sub-band (18 lines, stride 4 in the four-sub-band
-// interleave), windowed by apWin, written to apOut (36 outputs, stride 4). The
-// input is first prefix-summed in place (in[k] += in[k-1], then odd in[k] +=
-// in[k-2]), as the butterfly network expects.
-static void Imdct36X1(f32* apIn, f32* apOut, const f32* apWin)
-{
-    for (s32 li = 17; li >= 1; --li)
-        apIn[li * 4] = apIn[(li - 1) * 4] + apIn[li * 4];
-    for (s32 li = 17; li >= 3; li -= 2)
-        apIn[li * 4] = apIn[(li - 2) * 4] + apIn[li * 4];
+// The decoders' static const floats cos8_0, cos8_1 and cos4_0 (PDB module locals, consecutive in .rdata: 0x8214BFB0,
+// 0x8214BFB4, 0x8214BFB8). Imdct12X1 reads them through one anchor register (0x82B78794 addi r11,r11,-0x404c; lfs
+// 4(r11) / -4(r11) / 0(r11)): its 0.7071, 0.5412 and 1.3066 products.
+static const f32 cos8_0 = 0.5411961f;
+static const f32 cos8_1 = 1.306563f;
+static const f32 cos4_0 = 0.70710677f;
 
-    const f32 lfT1 = apIn[0 * 4] * 2.0f;
-    const f32 lfT2 = apIn[12 * 4] + lfT1;
-    const f32 lfT3 = apIn[6 * 4] * 1.7320508f;
-    const f32 lfT4 = apIn[1 * 4] * 2.0f;
-    const f32 lfT5 = ((apIn[2 * 4] - apIn[10 * 4]) - apIn[14 * 4]) * 1.7320508f;
-    const f32 lfT6 = (((apIn[0 * 4] - apIn[4 * 4]) + apIn[8 * 4]) - apIn[12 * 4]) + apIn[16 * 4];
-    const f32 lfT7 = apIn[14 * 4] * 0.6840403f + (apIn[10 * 4] * 1.2855753f + (apIn[2 * 4] * 1.9696155f + lfT3));
-    const f32 lfT8 = apIn[14 * 4] * 1.9696155f + ((apIn[2 * 4] * 1.2855753f - lfT3) - apIn[10 * 4] * 0.6840403f);
-    const f32 lfT9 = (apIn[10 * 4] * 1.9696155f + (apIn[2 * 4] * 0.6840403f - lfT3)) - apIn[14 * 4] * 1.2855753f;
-    const f32 lfT10 = (apIn[16 * 4] * 0.34729636f + (apIn[4 * 4] * 1.8793852f + (apIn[8 * 4] * 1.5320889f))) + lfT2;
-    const f32 lfT11 = ((((apIn[4 * 4] + lfT1) - apIn[8 * 4]) - apIn[12 * 4]) - apIn[12 * 4]) - apIn[16 * 4];
-    const f32 lfT12 = apIn[16 * 4] * 1.5320889f + ((lfT2 - apIn[4 * 4] * 0.34729636f) - apIn[8 * 4] * 1.8793852f);
-    const f32 lfT13 = (apIn[8 * 4] * 0.34729636f + (lfT2 - apIn[4 * 4] * 1.5320889f)) - apIn[16 * 4] * 1.8793852f;
-    const f32 lfT14 = apIn[7 * 4] * 1.7320508f;
-    const f32 lfT15 = apIn[13 * 4] + lfT4;
-    const f32 lfT16 = apIn[15 * 4] * 0.6840403f + (apIn[11 * 4] * 1.2855753f + (apIn[3 * 4] * 1.9696155f + lfT14));
-    const f32 lfT17 = ((apIn[3 * 4] - apIn[11 * 4]) - apIn[15 * 4]) * 1.7320508f;
-    const f32 lfT18 = apIn[15 * 4] * 1.9696155f + ((apIn[3 * 4] * 1.2855753f - lfT14) - apIn[11 * 4] * 0.6840403f);
-    const f32 lfT19 = ((((apIn[5 * 4] + lfT4) - apIn[9 * 4]) - apIn[13 * 4]) - apIn[13 * 4]) - apIn[17 * 4];
-    const f32 lfT20 = ((((apIn[1 * 4] - apIn[5 * 4]) + apIn[9 * 4]) - apIn[13 * 4]) + apIn[17 * 4]) * 0.70710677f;
-    const f32 lfT21 = (apIn[17 * 4] * 0.34729636f + (apIn[5 * 4] * 1.8793852f + (apIn[9 * 4] * 1.5320889f))) + lfT15;
-    const f32 lfT22 = apIn[17 * 4] * 1.5320889f + ((lfT15 - apIn[5 * 4] * 0.34729636f) - apIn[9 * 4] * 1.8793852f);
-    const f32 lfT23 = (apIn[9 * 4] * 0.34729636f + (lfT15 - apIn[5 * 4] * 1.5320889f)) - apIn[17 * 4] * 1.8793852f;
+// Three 12-point IMDCTs of one short-block sub-band (PDB Snd::Imdct12X1(input, output) and rw::audio::core::Imdct12X1;
+// ARTIST 0x82B78748 and its twin 0x82B8D470, 972 B each: the addresses below are the Snd copy's, the twin is the same
+// code at +0x14D28): six lines per window, the windows interleaved line by line (stride 4), each windowed and
+// overlap-added into output at row 6 + 6 * window (36 rows, stride 4, cleared first). Structure from ARTIST: the clear
+// is a counted loop of four stores (0x82B78768..0x82B78778, nine passes); the window loop runs three times with a
+// pointer step of four floats and an offset step of six (0x82B78B00 / 0x82B78AFC), and the add-out has one arm per
+// window selected by the offset (cmpwi 0 at 0x82B78838, 6 at 0x82B789CC), each with fixed row addresses. The PDB lists
+// parameters only, so the intermediate values below are the network's nodes, written in the order that gives
+// ARTIST's literal pool (0x821564CC..0x82156508: 0.866, 1.93, 0.5176, 0.5043, 0.6302, 0.8213, 3.83, then the window
+// products negative-first) and the same hoisted constant loads (0x82B787A0..0x82B7882C).
+// Remaining difference (STUCK 45.9): the prefix sums' first add reads (x4, x5) where ARTIST reads (x5, x4), and ARTIST
+// keeps the updated x5 / x3 in registers where this reloads x5 (0x82B78850).
+static void Imdct12X1(f32* input, f32* output)
+{
+    f32* lpClear = output;
+    for (s32 li = 0; li < 9; ++li)
+    {
+        lpClear[3 * 4] = 0.0f;
+        lpClear[2 * 4] = 0.0f;
+        lpClear[1 * 4] = 0.0f;
+        lpClear[0 * 4] = 0.0f;
+        lpClear += 4 * 4;
+    }
+
+    for (s32 liWin = 0, liOffset = 0; liWin < 3; ++liWin, liOffset += 6)
+    {
+        f32* lpIn = &input[liWin * 4];
+
+        // In-place prefix sums over this window's six lines (lpIn[3k * 4]).
+        lpIn[5 * 12] = lpIn[4 * 12] + lpIn[5 * 12];
+        lpIn[4 * 12] = lpIn[3 * 12] + lpIn[4 * 12];
+        lpIn[3 * 12] = lpIn[2 * 12] + lpIn[3 * 12];
+        lpIn[2 * 12] = lpIn[1 * 12] + lpIn[2 * 12];
+        lpIn[1 * 12] = lpIn[0 * 12] + lpIn[1 * 12];
+        lpIn[5 * 12] = lpIn[3 * 12] + lpIn[5 * 12];
+        lpIn[3 * 12] = lpIn[1 * 12] + lpIn[3 * 12];
+
+        const f32 lfT1 = lpIn[2 * 12] * 0.8660254f; // 0x821564CC
+        const f32 lfT2 = lpIn[0 * 12] - lpIn[4 * 12];
+        const f32 lfT3 = lpIn[4 * 12] * 0.5f + lpIn[0 * 12]; // 0x82001DA0
+        const f32 lfT4 = lfT3 + lfT1;
+        const f32 lfT5 = lfT3 - lfT1;
+        const f32 lfT6 = lpIn[5 * 12] * 0.5f + lpIn[1 * 12]; // 0x82001DA0
+        const f32 lfT7 = lpIn[3 * 12] * 0.8660254f; // 0x821564CC
+        const f32 lfT8 = (lpIn[1 * 12] - lpIn[5 * 12]) * cos4_0;
+        const f32 lfT10 = (lfT6 - lfT7) * 1.9318516f; // 0x821564D0
+        const f32 lfT9 = (lfT6 + lfT7) * 0.5176381f; // 0x821564D4
+        const f32 lfT11 = (lfT9 + lfT4) * 0.5043145f; // 0x821564D8
+        const f32 lfT12 = (lfT8 + lfT2) * cos8_0;
+        const f32 lfT15 = (lfT10 + lfT5) * 0.6302362f; // 0x821564DC
+        const f32 lfT14 = (lfT2 - lfT8) * cos8_1;
+        const f32 lfT16 = (lfT5 - lfT10) * 0.8213398f; // 0x821564E0
+        const f32 lfT13 = (lfT4 - lfT9) * 3.830649f; // 0x821564E4
+        const f32 lfO8 = lfT11 * -0.7933533f; // 0x821564E8
+        const f32 lfO9 = lfT11 * -0.6087614f; // 0x821564EC
+        const f32 lfO7 = lfT12 * -0.9238795f; // 0x821564F0
+        const f32 lfO10 = lfT12 * -0.38268343f; // 0x821564F4
+        const f32 lfO6 = lfT15 * -0.9914449f; // 0x821564F8
+        const f32 lfO11 = lfT15 * -0.13052619f; // 0x821564FC
+        const f32 lfO1 = lfT14 * 0.38268343f; // 0x82156500
+        const f32 lfO4 = lfT14 * -0.9238795f; // 0x821564F0
+        const f32 lfO2 = lfT13 * 0.6087614f; // 0x82156508
+        const f32 lfO3 = lfT13 * -0.7933533f; // 0x821564E8
+        const f32 lfO0 = lfT16 * 0.13052619f; // 0x82156504
+        const f32 lfO5 = lfT16 * -0.9914449f; // 0x821564F8
+        if (liOffset == 0)
+        {
+            output[6 * 4] = output[6 * 4] + lfO0;
+            output[7 * 4] = output[7 * 4] + lfO1;
+            output[8 * 4] = output[8 * 4] + lfO2;
+            output[9 * 4] = output[9 * 4] + lfO3;
+            output[10 * 4] = output[10 * 4] + lfO4;
+            output[11 * 4] = output[11 * 4] + lfO5;
+            output[12 * 4] = output[12 * 4] + lfO6;
+            output[13 * 4] = output[13 * 4] + lfO7;
+            output[14 * 4] = output[14 * 4] + lfO8;
+            output[15 * 4] = output[15 * 4] + lfO9;
+            output[16 * 4] = output[16 * 4] + lfO10;
+            output[17 * 4] = output[17 * 4] + lfO11;
+        }
+        else if (liOffset == 6)
+        {
+            output[12 * 4] = output[12 * 4] + lfO0;
+            output[13 * 4] = output[13 * 4] + lfO1;
+            output[14 * 4] = output[14 * 4] + lfO2;
+            output[15 * 4] = output[15 * 4] + lfO3;
+            output[16 * 4] = output[16 * 4] + lfO4;
+            output[17 * 4] = output[17 * 4] + lfO5;
+            output[18 * 4] = output[18 * 4] + lfO6;
+            output[19 * 4] = output[19 * 4] + lfO7;
+            output[20 * 4] = output[20 * 4] + lfO8;
+            output[21 * 4] = output[21 * 4] + lfO9;
+            output[22 * 4] = output[22 * 4] + lfO10;
+            output[23 * 4] = output[23 * 4] + lfO11;
+        }
+        else
+        {
+            output[18 * 4] = output[18 * 4] + lfO0;
+            output[19 * 4] = output[19 * 4] + lfO1;
+            output[20 * 4] = output[20 * 4] + lfO2;
+            output[21 * 4] = output[21 * 4] + lfO3;
+            output[22 * 4] = output[22 * 4] + lfO4;
+            output[23 * 4] = output[23 * 4] + lfO5;
+            output[24 * 4] = output[24 * 4] + lfO6;
+            output[25 * 4] = output[25 * 4] + lfO7;
+            output[26 * 4] = output[26 * 4] + lfO8;
+            output[27 * 4] = output[27 * 4] + lfO9;
+            output[28 * 4] = output[28 * 4] + lfO10;
+            output[29 * 4] = output[29 * 4] + lfO11;
+        }
+    }
+}
+
+// 36-point IMDCT of one sub-band (PDB Snd::Imdct36X1(input, output, window) and rw::audio::core::Imdct36X1; ARTIST
+// 0x82B78B18 and its twin 0x82B8D840, 1408 B each; addresses below are the Snd copy's): 18 lines,
+// stride 4 in the four-sub-band interleave, windowed by `window`, written to output (36 rows, stride 4). The input is
+// first prefix-summed in place, written out line by line as ARTIST has it (0x82B78B28..: 17 adds, then eight more
+// on the odd lines), as the butterfly network expects.
+// Remaining difference (STUCK 17.8): the network is the earlier recovered DAG. ARTIST's literal pool for it starts with
+// the stage-three products (5.7369, 1.1831, 0.8717, 0.6104, 0.5517, 0.5019 at 0x8215650C..0x82156520) and ends with the
+// stage-one constants, 2.0 created last (loaded first, 0x82B78B80); the statement order here creates them the other way
+// round, so the hoisted loads and the registers after them differ.
+static void Imdct36X1(f32* input, f32* output, const f32* window)
+{
+    input[17 * 4] = input[16 * 4] + input[17 * 4];
+    input[16 * 4] = input[15 * 4] + input[16 * 4];
+    input[15 * 4] = input[14 * 4] + input[15 * 4];
+    input[14 * 4] = input[13 * 4] + input[14 * 4];
+    input[13 * 4] = input[12 * 4] + input[13 * 4];
+    input[12 * 4] = input[11 * 4] + input[12 * 4];
+    input[11 * 4] = input[10 * 4] + input[11 * 4];
+    input[10 * 4] = input[9 * 4] + input[10 * 4];
+    input[9 * 4] = input[8 * 4] + input[9 * 4];
+    input[8 * 4] = input[7 * 4] + input[8 * 4];
+    input[7 * 4] = input[6 * 4] + input[7 * 4];
+    input[6 * 4] = input[5 * 4] + input[6 * 4];
+    input[5 * 4] = input[4 * 4] + input[5 * 4];
+    input[4 * 4] = input[3 * 4] + input[4 * 4];
+    input[3 * 4] = input[2 * 4] + input[3 * 4];
+    input[2 * 4] = input[1 * 4] + input[2 * 4];
+    input[1 * 4] = input[0 * 4] + input[1 * 4];
+    input[17 * 4] = input[15 * 4] + input[17 * 4];
+    input[15 * 4] = input[13 * 4] + input[15 * 4];
+    input[13 * 4] = input[11 * 4] + input[13 * 4];
+    input[11 * 4] = input[9 * 4] + input[11 * 4];
+    input[9 * 4] = input[7 * 4] + input[9 * 4];
+    input[7 * 4] = input[5 * 4] + input[7 * 4];
+    input[5 * 4] = input[3 * 4] + input[5 * 4];
+    input[3 * 4] = input[1 * 4] + input[3 * 4];
+
+    const f32 lfT1 = input[0 * 4] * 2.0f; // 0x82001D9C
+    const f32 lfT2 = input[12 * 4] + lfT1;
+    const f32 lfT3 = input[6 * 4] * 1.7320508f; // 0x82156528
+    const f32 lfT4 = input[1 * 4] * 2.0f; // 0x82001D9C
+    const f32 lfT5 = ((input[2 * 4] - input[10 * 4]) - input[14 * 4]) * 1.7320508f; // 0x82156528
+    const f32 lfT6 = (((input[0 * 4] - input[4 * 4]) + input[8 * 4]) - input[12 * 4]) + input[16 * 4];
+    const f32 lfT7 = input[14 * 4] * 0.6840403f + (input[10 * 4] * 1.2855753f + (input[2 * 4] * 1.9696155f + lfT3)); // 0x82156524, 0x8215652C, 0x82156530
+    const f32 lfT8 = input[14 * 4] * 1.9696155f + ((input[2 * 4] * 1.2855753f - lfT3) - input[10 * 4] * 0.6840403f); // 0x82156530, 0x8215652C, 0x82156524
+    const f32 lfT9 = (input[10 * 4] * 1.9696155f + (input[2 * 4] * 0.6840403f - lfT3)) - input[14 * 4] * 1.2855753f; // 0x82156530, 0x82156524, 0x8215652C
+    const f32 lfT10 = (input[16 * 4] * 0.34729636f + (input[4 * 4] * 1.8793852f + (input[8 * 4] * 1.5320889f))) + lfT2; // 0x82156538, 0x8215653C, 0x82156534
+    const f32 lfT11 = ((((input[4 * 4] + lfT1) - input[8 * 4]) - input[12 * 4]) - input[12 * 4]) - input[16 * 4];
+    const f32 lfT12 = input[16 * 4] * 1.5320889f + ((lfT2 - input[4 * 4] * 0.34729636f) - input[8 * 4] * 1.8793852f); // 0x82156534, 0x82156538, 0x8215653C
+    const f32 lfT13 = (input[8 * 4] * 0.34729636f + (lfT2 - input[4 * 4] * 1.5320889f)) - input[16 * 4] * 1.8793852f; // 0x82156538, 0x82156534, 0x8215653C
+    const f32 lfT14 = input[7 * 4] * 1.7320508f; // 0x82156528
+    const f32 lfT15 = input[13 * 4] + lfT4;
+    const f32 lfT16 = input[15 * 4] * 0.6840403f + (input[11 * 4] * 1.2855753f + (input[3 * 4] * 1.9696155f + lfT14)); // 0x82156524, 0x8215652C, 0x82156530
+    const f32 lfT17 = ((input[3 * 4] - input[11 * 4]) - input[15 * 4]) * 1.7320508f; // 0x82156528
+    const f32 lfT18 = input[15 * 4] * 1.9696155f + ((input[3 * 4] * 1.2855753f - lfT14) - input[11 * 4] * 0.6840403f); // 0x82156530, 0x8215652C, 0x82156524
+    const f32 lfT19 = ((((input[5 * 4] + lfT4) - input[9 * 4]) - input[13 * 4]) - input[13 * 4]) - input[17 * 4];
+    const f32 lfT20 = ((((input[1 * 4] - input[5 * 4]) + input[9 * 4]) - input[13 * 4]) + input[17 * 4]) * cos4_0;
+    const f32 lfT21 = (input[17 * 4] * 0.34729636f + (input[5 * 4] * 1.8793852f + (input[9 * 4] * 1.5320889f))) + lfT15; // 0x82156538, 0x8215653C, 0x82156534
+    const f32 lfT22 = input[17 * 4] * 1.5320889f + ((lfT15 - input[5 * 4] * 0.34729636f) - input[9 * 4] * 1.8793852f); // 0x82156534, 0x82156538, 0x8215653C
+    const f32 lfT23 = (input[9 * 4] * 0.34729636f + (lfT15 - input[5 * 4] * 1.5320889f)) - input[17 * 4] * 1.8793852f; // 0x82156538, 0x82156534, 0x8215653C
     const f32 lfT24 = lfT7 + lfT10;
     const f32 lfT25 = lfT6 - lfT20;
     const f32 lfT26 = lfT20 + lfT6;
-    const f32 lfT27 = (lfT16 + lfT21) * 0.5019099f;
-    const f32 lfT28 = (apIn[11 * 4] * 1.9696155f + (apIn[3 * 4] * 0.6840403f - lfT14)) - apIn[15 * 4] * 1.2855753f;
-    const f32 lfT29 = (lfT17 + lfT19) * 0.5176381f;
+    const f32 lfT27 = (lfT16 + lfT21) * 0.5019099f; // 0x82156520
+    const f32 lfT28 = (input[11 * 4] * 1.9696155f + (input[3 * 4] * 0.6840403f - lfT14)) - input[15 * 4] * 1.2855753f; // 0x82156530, 0x82156524, 0x8215652C
+    const f32 lfT29 = (lfT17 + lfT19) * 0.5176381f; // 0x821564D4
     const f32 lfT30 = lfT24 - lfT27;
     const f32 lfT31 = lfT27 + lfT24;
     const f32 lfT32 = lfT5 + lfT11;
     const f32 lfT33 = lfT8 + lfT12;
     const f32 lfT34 = lfT32 - lfT29;
     const f32 lfT35 = lfT29 + lfT32;
-    const f32 lfT36 = (lfT18 + lfT22) * 0.55168897f;
-    const f32 lfT37 = (lfT28 + lfT23) * 0.61038727f;
+    const f32 lfT36 = (lfT18 + lfT22) * 0.55168897f; // 0x8215651C
+    const f32 lfT37 = (lfT28 + lfT23) * 0.61038727f; // 0x82156518
     const f32 lfT38 = lfT33 - lfT36;
     const f32 lfT39 = lfT36 + lfT33;
     const f32 lfT40 = lfT9 + lfT13;
-    const f32 lfT41 = (lfT23 - lfT28) * 0.8717234f;
-    const f32 lfT42 = (lfT22 - lfT18) * 1.1831008f;
+    const f32 lfT41 = (lfT23 - lfT28) * 0.8717234f; // 0x82156514
+    const f32 lfT42 = (lfT22 - lfT18) * 1.1831008f; // 0x82156510
     const f32 lfT43 = lfT40 - lfT37;
     const f32 lfT44 = lfT37 + lfT40;
     const f32 lfT45 = lfT13 - lfT9;
-    const f32 lfT46 = (lfT19 - lfT17) * 1.9318516f;
-    const f32 lfT47 = (lfT21 - lfT16) * 5.7368565f;
+    const f32 lfT46 = (lfT19 - lfT17) * 1.9318516f; // 0x821564D0
+    const f32 lfT47 = (lfT21 - lfT16) * 5.7368565f; // 0x8215650C
     const f32 lfT48 = lfT45 - lfT41;
     const f32 lfT49 = lfT41 + lfT45;
     const f32 lfT50 = lfT12 - lfT8;
@@ -266,96 +413,42 @@ static void Imdct36X1(f32* apIn, f32* apOut, const f32* apWin)
     const f32 lfT56 = lfT10 - lfT7;
     const f32 lfT57 = lfT56 - lfT47;
     const f32 lfT58 = lfT47 + lfT56;
-    apOut[0 * 4] = lfT57 * apWin[0];
-    apOut[1 * 4] = apWin[1] * lfT54;
-    apOut[2 * 4] = apWin[2] * lfT51;
-    apOut[3 * 4] = apWin[3] * lfT48;
-    apOut[4 * 4] = apWin[4] * lfT25;
-    apOut[5 * 4] = apWin[5] * lfT43;
-    apOut[6 * 4] = apWin[6] * lfT38;
-    apOut[7 * 4] = apWin[7] * lfT34;
-    apOut[8 * 4] = apWin[8] * lfT30;
-    apOut[9 * 4] = apWin[9] * lfT30;
-    apOut[10 * 4] = apWin[10] * lfT34;
-    apOut[11 * 4] = apWin[11] * lfT38;
-    apOut[12 * 4] = apWin[12] * lfT43;
-    apOut[13 * 4] = apWin[13] * lfT25;
-    apOut[14 * 4] = apWin[14] * lfT48;
-    apOut[15 * 4] = apWin[15] * lfT51;
-    apOut[16 * 4] = apWin[16] * lfT54;
-    apOut[17 * 4] = apWin[17] * lfT57;
-    apOut[18 * 4] = apWin[18] * lfT58;
-    apOut[19 * 4] = apWin[19] * lfT55;
-    apOut[20 * 4] = apWin[20] * lfT52;
-    apOut[21 * 4] = apWin[21] * lfT49;
-    apOut[22 * 4] = apWin[22] * lfT26;
-    apOut[23 * 4] = apWin[23] * lfT44;
-    apOut[24 * 4] = apWin[24] * lfT39;
-    apOut[25 * 4] = apWin[25] * lfT35;
-    apOut[26 * 4] = apWin[26] * lfT31;
-    apOut[27 * 4] = apWin[27] * lfT31;
-    apOut[28 * 4] = apWin[28] * lfT35;
-    apOut[29 * 4] = apWin[29] * lfT39;
-    apOut[30 * 4] = apWin[30] * lfT44;
-    apOut[31 * 4] = apWin[31] * lfT26;
-    apOut[32 * 4] = apWin[32] * lfT49;
-    apOut[33 * 4] = apWin[33] * lfT52;
-    apOut[34 * 4] = apWin[34] * lfT55;
-    apOut[35 * 4] = apWin[35] * lfT58;
-}
-
-// Three 12-point IMDCTs of one short-block sub-band (6 lines per window, the
-// windows interleaved line by line, stride 4), each windowed and overlap-added
-// into apOut at 6 + 6 * window (36 outputs, stride 4, cleared first).
-static void Imdct12X1(f32* apIn, f32* apOut)
-{
-    for (s32 li = 0; li < 36; ++li)
-        apOut[li * 4] = 0.0f;
-
-    for (s32 liWin = 0; liWin < 3; ++liWin)
-    {
-        f32* lpIn = &apIn[liWin * 4];
-
-        // In-place prefix sums over this window's six lines (lpIn[3k * 4]).
-        for (s32 li = 5; li >= 1; --li)
-            lpIn[li * 12] = lpIn[(li - 1) * 12] + lpIn[li * 12];
-        lpIn[15 * 4] = lpIn[9 * 4] + lpIn[15 * 4];
-        lpIn[9 * 4]  = lpIn[3 * 4] + lpIn[9 * 4];
-
-        f32 lafOut[12];
-        const f32 lfT1 = lpIn[6 * 4] * 0.8660254f;
-        const f32 lfT2 = lpIn[0 * 4] - lpIn[12 * 4];
-        const f32 lfT3 = lpIn[12 * 4] * 0.5f + lpIn[0 * 4];
-        const f32 lfT4 = lfT3 + lfT1;
-        const f32 lfT5 = lfT3 - lfT1;
-        const f32 lfT6 = lpIn[15 * 4] * 0.5f + lpIn[3 * 4];
-        const f32 lfT7 = lpIn[9 * 4] * 0.8660254f;
-        const f32 lfT8 = (lpIn[3 * 4] - lpIn[15 * 4]) * 0.70710677f;
-        const f32 lfT9 = (lfT6 + lfT7) * 0.5176381f;
-        const f32 lfT10 = (lfT6 - lfT7) * 1.9318516f;
-        const f32 lfT11 = (lfT9 + lfT4) * 0.5043145f;
-        const f32 lfT12 = (lfT8 + lfT2) * 0.5411961f;
-        const f32 lfT13 = (lfT4 - lfT9) * 3.830649f;
-        const f32 lfT14 = (lfT2 - lfT8) * 1.306563f;
-        const f32 lfT15 = (lfT10 + lfT5) * 0.6302362f;
-        const f32 lfT16 = (lfT5 - lfT10) * 0.8213398f;
-        lafOut[0] = lfT16 * 0.13052619f;
-        lafOut[1] = lfT14 * 0.38268343f;
-        lafOut[2] = lfT13 * 0.6087614f;
-        lafOut[3] = lfT13 * -0.7933533f;
-        lafOut[4] = lfT14 * -0.9238795f;
-        lafOut[5] = lfT16 * -0.9914449f;
-        lafOut[6] = lfT15 * -0.9914449f;
-        lafOut[7] = lfT12 * -0.9238795f;
-        lafOut[8] = lfT11 * -0.7933533f;
-        lafOut[9] = lfT11 * -0.6087614f;
-        lafOut[10] = lfT12 * -0.38268343f;
-        lafOut[11] = lfT15 * -0.13052619f;
-
-        f32* lpOut = &apOut[(6 + 6 * liWin) * 4];
-        for (s32 li = 0; li < 12; ++li)
-            lpOut[li * 4] = lpOut[li * 4] + lafOut[li];
-    }
+    output[0 * 4] = lfT57 * window[0];
+    output[1 * 4] = window[1] * lfT54;
+    output[2 * 4] = window[2] * lfT51;
+    output[3 * 4] = window[3] * lfT48;
+    output[4 * 4] = window[4] * lfT25;
+    output[5 * 4] = window[5] * lfT43;
+    output[6 * 4] = window[6] * lfT38;
+    output[7 * 4] = window[7] * lfT34;
+    output[8 * 4] = window[8] * lfT30;
+    output[9 * 4] = window[9] * lfT30;
+    output[10 * 4] = window[10] * lfT34;
+    output[11 * 4] = window[11] * lfT38;
+    output[12 * 4] = window[12] * lfT43;
+    output[13 * 4] = window[13] * lfT25;
+    output[14 * 4] = window[14] * lfT48;
+    output[15 * 4] = window[15] * lfT51;
+    output[16 * 4] = window[16] * lfT54;
+    output[17 * 4] = window[17] * lfT57;
+    output[18 * 4] = window[18] * lfT58;
+    output[19 * 4] = window[19] * lfT55;
+    output[20 * 4] = window[20] * lfT52;
+    output[21 * 4] = window[21] * lfT49;
+    output[22 * 4] = window[22] * lfT26;
+    output[23 * 4] = window[23] * lfT44;
+    output[24 * 4] = window[24] * lfT39;
+    output[25 * 4] = window[25] * lfT35;
+    output[26 * 4] = window[26] * lfT31;
+    output[27 * 4] = window[27] * lfT31;
+    output[28 * 4] = window[28] * lfT35;
+    output[29 * 4] = window[29] * lfT39;
+    output[30 * 4] = window[30] * lfT44;
+    output[31 * 4] = window[31] * lfT26;
+    output[32 * 4] = window[32] * lfT49;
+    output[33 * 4] = window[33] * lfT52;
+    output[34 * 4] = window[34] * lfT55;
+    output[35 * 4] = window[35] * lfT58;
 }
 
 // Overlap-add four interleaved sub-bands (PDB Snd::OverlapAddX4; ARTIST 0x82B79098, 492 B): the first 18 IMDCT
@@ -1014,12 +1107,12 @@ void CMpegLayer3Base::Hybrid(s32 ch, s32 gr, f32 (*outputSamples)[18][4])
 {
     if (mpPrevBlockX4 == 0)
     {
-        const u32 luBytes = static_cast<u32>(mucChannelCount) * KI_GRANULE_LINES * sizeof(f32);
         // CODANew returns raw memory; the PDB declares mpPrevBlockX4 (+0x1B0) as float (*)[8][18][4], one [8][18][4]
         // block (0x900 bytes) per channel, which Hybrid indexes by channel (ARTIST 0x82B792B8 sizes the block as channels * 0x900, 0x82B792C8 stores it at 0x1B0).
-        mpPrevBlockX4 = reinterpret_cast<f32 (*)[8][18][4]>(CODANew(luBytes));
+        // ARTIST reads the channel count again for the clear (0x82B792D4: lbz 0x48(r31), mulli 0x900), so the size is two expressions.
+        mpPrevBlockX4 = reinterpret_cast<f32 (*)[8][18][4]>(CODANew(static_cast<u32>(mucChannelCount) * KI_GRANULE_LINES * sizeof(f32)));
         if (mpPrevBlockX4 != 0)
-            std::memset(mpPrevBlockX4, 0, luBytes);
+            std::memset(mpPrevBlockX4, 0, static_cast<u32>(mucChannelCount) * KI_GRANULE_LINES * sizeof(f32));
         else
             outputSamples[0][0][0] = 0.0f;
     }
@@ -1028,23 +1121,33 @@ void CMpegLayer3Base::Hybrid(s32 ch, s32 gr, f32 (*outputSamples)[18][4])
     const GranuleInfo *gr_info = &mGranuleInfo[ch][gr];
 
     f32 imdctOutputX4[36][4];
-    s32 band = 0;
+    s32 band;
     if (gr_info->windowSwitchingFlag && gr_info->mixedBlockFlag)
     {
-        Imdct36X1(&outputSamples[0][0][0], &imdctOutputX4[0][0], kafImdctWindow[0]);
-        Imdct36X1(&outputSamples[0][0][1], &imdctOutputX4[0][1], kafImdctWindow[0]);
+        Imdct36X1(&outputSamples[0][0][0], &imdctOutputX4[0][0], win[0]);
+        Imdct36X1(&outputSamples[0][0][1], &imdctOutputX4[0][1], win[0]);
         Imdct12X1(&outputSamples[0][0][2], &imdctOutputX4[0][2]);
         Imdct12X1(&outputSamples[0][0][3], &imdctOutputX4[0][3]);
         OverlapAddX4(outputSamples[0], imdctOutputX4, lpPrev[0]);
         band = 1;
+    }
+    else
+    {
+        // The start band is set on both paths (ARTIST 0x82B79374 / 0x82B7937C: li 1 after the mixed-block calls, li 0 on the
+        // other path), not initialised before the test.
+        band = 0;
     }
 
     if (gr_info->blockType == 2)
     {
         for (; band < 8; ++band)
         {
-            for (s32 lane = 0; lane < 4; ++lane)
-                Imdct12X1(&outputSamples[band][0][lane], &imdctOutputX4[0][lane]);
+            // The four lanes are written out here (ARTIST 0x82B793B4..0x82B793D8: four calls, no counter), while the
+            // long-window arm below keeps a counted loop (0x82B79430).
+            Imdct12X1(&outputSamples[band][0][0], &imdctOutputX4[0][0]);
+            Imdct12X1(&outputSamples[band][0][1], &imdctOutputX4[0][1]);
+            Imdct12X1(&outputSamples[band][0][2], &imdctOutputX4[0][2]);
+            Imdct12X1(&outputSamples[band][0][3], &imdctOutputX4[0][3]);
             OverlapAddX4(outputSamples[band], imdctOutputX4, lpPrev[band]);
         }
     }
@@ -1052,8 +1155,11 @@ void CMpegLayer3Base::Hybrid(s32 ch, s32 gr, f32 (*outputSamples)[18][4])
     {
         for (; band < 8; ++band)
         {
+            // The window row is picked once per band, outside the lane loop (ARTIST 0x82B79418..0x82B7942C: lbz blockType, mulli 0x90, add
+            // the table base, all before the four calls); read in the loop it would reload blockType after every call.
+            const f32 *lpWindow = win[gr_info->blockType];
             for (s32 lane = 0; lane < 4; ++lane)
-                Imdct36X1(&outputSamples[band][0][lane], &imdctOutputX4[0][lane], kafImdctWindow[gr_info->blockType]);
+                Imdct36X1(&outputSamples[band][0][lane], &imdctOutputX4[0][lane], lpWindow);
             OverlapAddX4(outputSamples[band], imdctOutputX4, lpPrev[band]);
         }
     }

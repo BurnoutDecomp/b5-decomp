@@ -92,10 +92,9 @@ public:
     void Stereo(s32 gr, f32 *samples);
     void Reorder(u32 ch, u32 gr, f32 *inputSamples, f32 *outputSamples);
     void AntiAlias(u32 ch, u32 gr, f32 *samples);
-    // Declared from the PDB and ARTIST 0x82B8DFB0 (368 bytes). NOT DEFINED YET: it calls three file-static kernels ARTIST
-    // keeps unnamed (the PDB names them rw::audio::core::Imdct12X1 0x82B8D470 972 B, Imdct36X1 0x82B8D840 1408 B and
-    // OverlapAddX4Implementation 0x82B8DDC0 492 B). Only the overlap-add has a body in the tree (EaLayer3Dec.cpp, exact);
-    // the two IMDCTs are reconstructed in the Snd twin (src/SDKs/EATech/include/snd/CMpegLayer3Base.cpp) and not yet exact.
+    // ARTIST 0x82B8DFB0 (368 bytes). Calls three file-static kernels the PDB names rw::audio::core::Imdct12X1 0x82B8D470
+    // (972 B), Imdct36X1 0x82B8D840 (1408 B) and the global OverlapAddX4Implementation 0x82B8DDC0 (492 B); all three are
+    // defined beside it in EaLayer3Dec.cpp.
     void Hybrid(s32 ch, s32 gr, f32 (*outputSamples)[18][4]);
 
 private:
