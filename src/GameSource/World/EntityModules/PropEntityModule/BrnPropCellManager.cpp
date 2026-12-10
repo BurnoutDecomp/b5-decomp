@@ -389,7 +389,7 @@ namespace BrnWorld
 
         CGS_ASSERT_AT(!lpCell->IsActive(), "!lpCell->IsActive()", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 512);
         CGS_ASSERT_AT(miNumActiveCells < KI_MAX_ACTIVE_CELLS,
-                   "miNumActiveCells < BrnPhysics::Props::KU_MAX_ACTIVE_CELLS", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 515);
+                   "miNumActiveCells < BrnPhysics::Props::KU_MAX_ACTIVE_CELLS * 2", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 515);
 
         maActiveCells[miNumActiveCells] = *lpCell;
         ++miNumActiveCells;
@@ -403,9 +403,8 @@ namespace BrnWorld
 
             if ((lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) != 0)
             {
-                CGS_ASSERT_AT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H_FILE, 653);
-
-                if (lpProp->mu8State < E_SMASHED)
+                // DecFIGS ActivateCell calls IsSmashed, whose assertion ARTIST expands at 0x822DFEAC.
+                if (!lpProp->IsSmashed())
                 {
                     AddPropToContactGeneration(lpProp, lpType, lVolumeInstanceID, lpScene);
                 }

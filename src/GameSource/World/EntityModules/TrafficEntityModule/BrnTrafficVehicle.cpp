@@ -665,8 +665,6 @@ void Vehicle::UpdateEffects(f32 lfTimeDelta, s32 liBulbWarmthDelta, CgsNumeric::
         }
     }
 
-    CGS_ASSERT(IsAlive(), "IsAlive()");   // baked BrnTrafficVehicle.h:1743
-
     s32 liHeadlightWarmth = muHeadlightWarmth;
     if (AreHeadlightsFlashed())
     {

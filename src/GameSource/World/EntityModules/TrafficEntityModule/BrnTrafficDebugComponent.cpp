@@ -1399,16 +1399,17 @@ void DebugComponent::DrawParams(CgsDev::Debug3DImmediateRender* lpDisplay) const
 void DebugComponent::DrawLerpedParams(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
     CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1635);
-    const Vector3 lMin(-0.25f, -0.25f, -0.25f);
-    const Vector3 lMax(0.25f, 0.25f, 0.25f);
-    const rw::RGBA lColour(70, 130, 180, 255); // 0xFFB48246
+    const Vector3 lInf(-0.25f, -0.25f, -0.25f); // ARTIST 0x8200D56C
+    const Vector3 lSup(0.25f, 0.25f, 0.25f); // ARTIST 0x82003F40
     for (u32 luParam = 0; luParam < KU_MAX_PARAMS; ++luParam)
     {
-        if (!mpModule->GetParam(luParam)->IsAlive())
-            continue;
-        const Vector3 lPosition = mpModule->GetParamTransform(luParam)->GetLerpedPos();
-        if (!ShouldObjectBeCulled(lPosition, lpDisplay))
-            lpDisplay->DrawSolidBox(lPosition + lMin, lPosition + lMax, lColour);
+        const Param* lpParam = mpModule->GetParam(luParam);
+        if (lpParam->IsAlive())
+        {
+            const Vector3 lPos = mpModule->GetParamTransform(luParam)->GetLerpedPos();
+            if (!ShouldObjectBeCulled(lPos, lpDisplay))
+                lpDisplay->DrawSolidBox(lInf + lPos, lSup + lPos, rw::RGBA(70, 130, 180, 255)); // ARTIST 0x827546B0/0x827546C0
+        }
     }
 }
 
