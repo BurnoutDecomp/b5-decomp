@@ -77,11 +77,9 @@ namespace BrnWorld
 // against RwMath::Magnitude(lpContact->mNormalStress).
 static const f32 KF_MIN_CRASH_MAGNITUDE_REACTION = 0.08f;
 
-// :32 -- Activate seeds mfTimeSinceLastVehicleImpact with flt_82CDB648 == 1.2f, and LegacySrc spells
-// this constant out as (KF_AIR_RAM_OPPORTUNITY_TIME - KF_AIR_RAM_DELAY_TIME) + 0.5f == (0.8 - 0.1)
-// + 0.5 == 1.2 exactly. Seeding a debounce timer WITH its own threshold is the idiom this file uses
-// three times (see the two below), so the first event of each kind fires immediately.
-static const f32 KF_MIN_TIME_BETWEEN_AIR_RAMS = 1.2f;
+// DecFIGS BrnCrashPlayManager.cpp:32 names the interval and declares it const on PS3.
+// ARTIST Activate loads it at 0x822C3224 from writable data at 0x82CDB648 (0x3F99999A).
+static f32 KF_MIN_TIME_BETWEEN_AIR_RAMS = 1.2f;
 
 // :33 / :34 -- both 1.0f (flt_82001C98). HandlePlayerToVehicleImpact gates the stomp on
 // `mfTimeSinceLastTrafficStomp >= 1.0` and OnHitOverheadSign gates on
