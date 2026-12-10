@@ -22,6 +22,7 @@
 #include "GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptRoadSignIconComponent.h" // FlaptRoadSignIconComponent
 #include "SharedClasses/StreetData/BrnStreetData.h"                    // KI_INVALID_ROAD_INDEX (dword_820A766C)
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"                  // GetVecFloat_One / GetVecFloat_NegativeOne
 
 // ============================================================================
 #define CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnRoadRuleComponent.h"
@@ -532,9 +533,9 @@ void RoadRuleComponent::UpdateCurrentTime(f32 lfTime)
 void RoadRuleComponent::UpdateRoadSignDistances(Vector3 lv3CameraPosition)
 {
     UpdateRoadSignDistance(lv3CameraPosition, GuiEventRoadRuleUpcomingRoads::E_ROAD_RIGHT,
-                           MakeVecFloatSplat(1.0f), &mRoadSignRighty);
+                           rw::math::vpu::GetVecFloat_One(), &mRoadSignRighty);
     UpdateRoadSignDistance(lv3CameraPosition, GuiEventRoadRuleUpcomingRoads::E_ROAD_LEFT,
-                           MakeVecFloatSplat(-1.0f), &mRoadSignLefty);
+                           rw::math::vpu::GetVecFloat_NegativeOne(), &mRoadSignLefty);
 }
 
 // @ 0x8242AFF8 -- slide one upcoming sign by the camera's horizontal distance to the

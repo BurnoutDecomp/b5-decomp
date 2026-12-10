@@ -18,6 +18,7 @@ namespace vpu
     inline VecFloat GetVecFloat_Half();
     inline VecFloat GetVecFloat_One();
     inline VecFloat GetVecFloat_Two();
+    inline VecFloat GetVecFloat_NegativeOne();
     inline Vector4 GetVector4_Zero();
     __forceinline Matrix44 GetMatrix44_Identity();
 }

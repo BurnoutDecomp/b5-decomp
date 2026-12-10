@@ -40,6 +40,15 @@ namespace vpu
         return VecFloat(__vcfsx(__vspltisw(2), 0));
     }
 
+    // DecFIGS constants_operation_inline.h:38 declares GetVecFloat_NegativeOne beside GetVecFloat_One; the minus one is
+    // built the same way from the other immediate splat: vcfsx(vspltisw(-1), 0). ARTIST
+    // BrnGui::RoadRuleComponent::UpdateRoadSignDistances 0x8242FFE0 passes it as the left sign's offset (0x82430014:
+    // vspltisw v0,-1; 0x82430028: vcfsx v2,v0,0), the right sign's +1 being GetVecFloat_One (0x82430000 / 0x8243000C).
+    inline VecFloat GetVecFloat_NegativeOne()
+    {
+        return VecFloat(__vcfsx(__vspltisw(-1), 0));
+    }
+
     // DecFIGS constants_operation_inline.h:184 (the SDK text, rwmath constants_operation_inline.h: `Vector4(vspltisw(0))`),
     // the zero register as GetVecFloat_Zero builds it. ARTIST BrnWorldModule::GenerateDispatchLists passes two of them
     // (0x827C9CF8, one vspltisw 0).
