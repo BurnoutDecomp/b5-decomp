@@ -41,27 +41,28 @@ namespace CgsDev
         void    MenuItem::GetItemString(char* lpcBuffer, s32 liBufferLen) const  { if (liBufferLen > 0) lpcBuffer[0] = '\0'; }
         Window* MenuItem::OpenAsWindow() { return 0; }
 
-        // X360 0x828294C0. Selected rows get a one-border highlight spanning the window's full
-        // content width; text then uses the selected or ordinary palette colour.
-        void MenuItem::RenderMenuItemText(Debug2DImmediateRender* lpRender, const char* lpcText,
+        // ARTIST 0x82829504-0x82829560 passes a box from opposite corners.
+        // At 0x82829564-0x82829594 it reloads the metrics for the caption.
+        void MenuItem::RenderMenuItemText(Debug2DImmediateRender* lp2dRender, const char* lpcCaption,
                                           f32 lfX, f32 lfY, f32 /*lfWidth*/, f32 lfHeight,
-                                          bool lbSelected, f32 lfItemWidth)
+                                          bool lbHighlight, f32 lfMenuWidth)
         {
-            const Metrics& lrMetrics = GetMetrics();
-            const Palette& lrPalette = GetPalette();
-            RGBA lTextColour = lrPalette.mColourText;
+            const Palette& lPalette = GetPalette();
+            const Metrics& lMetrics = GetMetrics();
+            const f32 lfBorder = lMetrics.mfWindowBorderSize;
+            RGBA lColourText;
 
-            if (lbSelected)
+            if (lbHighlight)
             {
-                const f32 lfBorder = lrMetrics.mfWindowBorderSize;
-                const Vector2 lv2Position(lfX - lfBorder, lfY - lfBorder);
-                const Vector2 lv2Size(lfItemWidth + lfBorder * 2.0f,
-                                         lfHeight + lfBorder * 2.0f);
-                lpRender->DrawBox(lv2Position, lv2Size, lrPalette.mColourHighlight);
-                lTextColour = lrPalette.mColourHighlightText;
+                lColourText = lPalette.mColourHighlightText;
+                lp2dRender->DrawBox(lfX - lfBorder, lfY - lfBorder,
+                                    lfX + lfBorder + lfMenuWidth, lfY + lfBorder + lfHeight,
+                                    lPalette.mColourHighlight);
             }
+            else
+                lColourText = lPalette.mColourText;
 
-            lpRender->DrawText(lpcText, lfX, lfY, lrMetrics.mfTextSize, lTextColour);
+            lp2dRender->DrawText(lpcCaption, lfX, lfY, GetMetrics().mfTextSize, lColourText);
         }
 
         void MenuItem::RenderMenuItemBackground(Debug2DImmediateRender* lpRender,

@@ -1,9 +1,22 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Controller/CgsDebugController.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include <math.h>
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"
 #define CGS_ARTIST_CGSDEBUGCONTROLLER_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Controller/CgsDebugController.cpp"
 namespace CgsDev
 {
+    // DecFIGS CgsDebugController.cpp:120-151. ARTIST loads the writable maps
+    // independently at 0x82816E1C and 0x82816E3C.
+    enum AxisDirections
+    {
+        E_AXIS_UP,
+        E_AXIS_DOWN,
+        E_AXIS_LEFT,
+        E_AXIS_RIGHT,
+        E_AXIS_COUNT
+    };
+
     namespace
     {
         const DebugUI::InputEvent KAE_BUTTON_MAP_TABLE[DebugController::KI_MAX_BUTTONS] =
@@ -19,24 +32,25 @@ namespace CgsDev
         };
 
         const u32 KA_BUTTON_MAP[DebugController::KI_MAX_BUTTONS] = { 8, 9, 10, 11, 12, 13, 4, 5 };
-        const DebugUI::InputEvent KAE_AXIS_MAP_TABLE[4] =
-        {
-            DebugUI::E_INPUTEVENT_CURSORUP,
-            DebugUI::E_INPUTEVENT_CURSORDOWN,
-            DebugUI::E_INPUTEVENT_CURSORLEFT,
-            DebugUI::E_INPUTEVENT_CURSORRIGHT,
-        };
-        const DebugUI::InputEvent KAE_AXIS_MAP_TABLE_CTRL[4] =
-        {
-            DebugUI::E_INPUTEVENT_DOCKTOP,
-            DebugUI::E_INPUTEVENT_DOCKBOTTOM,
-            DebugUI::E_INPUTEVENT_DOCKLEFT,
-            DebugUI::E_INPUTEVENT_DOCKRIGHT,
-        };
-
-        const f32 KF_CONTROLLER_DEAD_ZONE = 0.001f;
-
     }
+
+    DebugUI::InputEvent KAE_AXIS_MAP_TABLE[E_AXIS_COUNT] =
+    {
+        DebugUI::E_INPUTEVENT_CURSORUP,
+        DebugUI::E_INPUTEVENT_CURSORDOWN,
+        DebugUI::E_INPUTEVENT_CURSORLEFT,
+        DebugUI::E_INPUTEVENT_CURSORRIGHT,
+    };
+    DebugUI::InputEvent KAE_AXIS_MAP_TABLE_CTRL[E_AXIS_COUNT] =
+    {
+        DebugUI::E_INPUTEVENT_DOCKTOP,
+        DebugUI::E_INPUTEVENT_DOCKBOTTOM,
+        DebugUI::E_INPUTEVENT_DOCKLEFT,
+        DebugUI::E_INPUTEVENT_DOCKRIGHT,
+    };
+
+    // ARTIST 0x820DBFE8 and its negation at 0x820BBDD0.
+    static const f32 KF_CONTROLLER_DEAD_ZONE = 0.001f;
 
     const f32 DebugController::KF_KEY_REPEAT_TIME = 1.0f;
 
@@ -172,24 +186,24 @@ namespace CgsDev
 
     DebugUI::InputEvent DebugController::GetAxisEvent() const
     {
-        s32 liAxis;
-        if ((mfX < 0.0f ? -mfX : mfX) > (mfY < 0.0f ? -mfY : mfY))
+        AxisDirections leAxis;
+        if (rw::math::vpu::Abs(mfX) > rw::math::vpu::Abs(mfY))
         {
-            if (mfX < -KF_CONTROLLER_DEAD_ZONE) liAxis = 2;
-            else if (mfX > KF_CONTROLLER_DEAD_ZONE) liAxis = 3;
+            if (mfX < -KF_CONTROLLER_DEAD_ZONE) leAxis = E_AXIS_LEFT;
+            else if (mfX > KF_CONTROLLER_DEAD_ZONE) leAxis = E_AXIS_RIGHT;
             else return DebugUI::E_INPUTEVENT_NONE;
         }
         else
         {
-            if (mfY < -KF_CONTROLLER_DEAD_ZONE) liAxis = 0;
-            else if (mfY > KF_CONTROLLER_DEAD_ZONE) liAxis = 1;
+            if (mfY < -KF_CONTROLLER_DEAD_ZONE) leAxis = E_AXIS_UP;
+            else if (mfY > KF_CONTROLLER_DEAD_ZONE) leAxis = E_AXIS_DOWN;
             else return DebugUI::E_INPUTEVENT_NONE;
         }
 
         if (mbCtrlPressed)
-            return KAE_AXIS_MAP_TABLE_CTRL[liAxis];
+            return KAE_AXIS_MAP_TABLE_CTRL[leAxis];
         if (!mbShiftPressed)
-            return KAE_AXIS_MAP_TABLE[liAxis];
+            return KAE_AXIS_MAP_TABLE[leAxis];
         return DebugUI::E_INPUTEVENT_NONE;
     }
 
@@ -213,15 +227,17 @@ namespace CgsDev
         }
         else
         {
-            if (!(lfTimeStep > 0.0f))
-                return DebugUI::E_INPUTEVENT_NONE;
+            // ARTIST 0x8282A468 tests the decremented delay against zero.
             mfEventRepeatDelay -= lfTimeStep;
-            if (mfEventRepeatDelay > 0.0f)
-                return DebugUI::E_INPUTEVENT_NONE;
-            mfEventRepeatDelay += mfEventRepeatDelayMax;
-            // Do not queue a burst of navigation events after a stalled frame.
-            if (mfEventRepeatDelay < 0.0f)
+            if (mfEventRepeatDelay <= 0.0f)
+            {
                 mfEventRepeatDelay = mfEventRepeatDelayMax;
+                mfEventRepeatDelayMax -= mpMetrics->mfAutoRepeatAcceleration * lfTimeStep;
+                if (mfEventRepeatDelayMax < 0.0f)
+                    mfEventRepeatDelayMax = 0.0f;
+            }
+            else
+                return DebugUI::E_INPUTEVENT_NONE;
         }
         return leInputEvent;
     }
