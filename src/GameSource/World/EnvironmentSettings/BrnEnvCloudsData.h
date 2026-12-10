@@ -2,6 +2,7 @@
 #define BRN_ENV_CLOUDS_DATA_H
 
 #include "types.hpp"
+#include "rw/math/vpu/types.h"
 
 namespace BrnWorld
 {
@@ -16,6 +17,16 @@ namespace EnvironmentSettings
 class CloudsData
 {
 public:
+    // DecFIGS BrnEnvironmentData.h:178-185.
+    static rw::math::vpu::Vector3 kav3DefLayerLiteColour[2];
+    static rw::math::vpu::Vector3 kav3DefLayerDarkColour[2];
+    static const float kafDefLayerDensity[2]; // ARTIST 0x820A4664
+    static const float kafDefLayerFeathering[2]; // ARTIST 0x820A466C
+    static const float kafDefLayerOpacity[2]; // ARTIST 0x820A4674
+    static const float kafDefLayerSpeed[2]; // ARTIST 0x820A467C
+    static const float kafDefLayerScale[2]; // ARTIST 0x820A4684
+    static const float kfDefDirectionAngle; // ARTIST 0x82001CC0
+
     void Construct();
 
     // ---- the two reads EnvironmentManager::Update @0x827D6060 makes -----------------
