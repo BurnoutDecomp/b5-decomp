@@ -799,8 +799,9 @@ public:
     // ------------------------------------------------------------------------
 
     // X360: ProgressionManager::AreRoadRulesAvailable reads this medal-progress count (Profile +42512,
-    // the X360 a1[10720] read) and compares it >= 4. Trivial named-member getter; body in the Profile TU.
-    u32 GetMedalCountFromTheStart() const;
+    // the X360 a1[10720] read) and compares it >= 4. DWARF BrnProfile.h:1021 declares it; no BrnProfile.cpp entry and ARTIST has
+    // no function of that name (every reader inlines the load), so it is header-inline.
+    u32 GetMedalCountFromTheStart() const { return muMedalCountFromTheStart; }
 
     // ADDITIVE GROW [stuntrace waveB / agent 10] -- the SETTER half of the pair above.
     // ProgressionManager::OnEventFinishUpdateProfile @0x823A0040 open-codes the increment

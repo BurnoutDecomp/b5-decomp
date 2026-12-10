@@ -20,6 +20,7 @@
 #include "GameSource/GameState/BrnGameStateSharedIO.h" // BrnGameState::GameStateModuleIO::GameActionQueue (real typedef)
 #include "SharedClasses/BrnSharedConstants.h"           // BrnUpdateSet (PreWorldUpdate's update-set argument)
 #include "GameSource/GameState/AchievementManager/BrnGameStateAchievementManagerBase.h" // CompleteFreeburnChallengeBlock calls into it
+#include "BrnDerivedCars.h"                                       // DerivedCarArray (GetDerivedPatternVehicleCollection's body)
 
 namespace BrnAI { struct AISectionsData; }   // ResourcePtr<T> tag only (never dereferenced here)
 namespace CgsModule { template <s32 BUFSIZE, s32 ALIGN> class VariableEventQueue; }   // SendGameCompletionResults param (pointer-only)
@@ -111,6 +112,9 @@ class ProgressionManager
     friend class BrnGameState::GameStateModule;
 public:
     friend struct ProgressionDebugComponent;   // the progression debug HUD reads the manager directly
+    // DWARF BrnProgressionManager.h:125 `extern const float32_t KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT;` (public).
+    // The deformation a newly unlocked car starts with; ARTIST's word is 0x82029BB8 (0.85f).
+    static const f32 KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT;
     // X360 0x82359AE0 (identity.json-attested; has_pseudocode). DecFIGS DWARF
     // BrnProgressionManager.h:385 / mangled _ZNK14BrnProgression18ProgressionManager26
     // FindLandmarkAISectionIndexEy -> const member, single param `y` (u64 == CgsID),
@@ -779,7 +783,17 @@ public:
 
     // X360 0x82311520. True when road rules are available: the player has reached medal-progress >= 4
     // OR either road-rules-availability flag is set. (Read off the embedded Profile + two tail flags.)
-    bool AreRoadRulesAvailable() const;
+    // DWARF BrnProgressionManager.h:597 `bool AreRoadRulesAvailable() const;`; no BrnProgressionManager.cpp entry, only the
+    // _compile entries of BrnGameStateUnity and BrnGameStateScoringAndModesUnity (header-inline, emitted per unit: ARTIST's
+    // out-of-line copy 0x82311520 opens the ScoringAndModes unity). The body, with its callee's calls (DWARF _compile
+    // BrnGameStateUnity.cpp:3322..3336): GetMedalCountFromTheStart, then the two u32 header-inline getters; ARTIST tests each
+    // with an unsigned `> 0` (cmplwi / bgt).
+    bool AreRoadRulesAvailable() const
+    {
+        return mProfile.GetMedalCountFromTheStart() >= 4u ||
+               GetNumberOfParCrashRoadRulesRuledByPlayer() > 0 ||
+               GetNumberOfParTimeRoadRulesRuledByPlayer() > 0;
+    }
 
     // X360 0x82359850. Map an offline game-mode index (0..5) to its E_RACE_EVENT_TYPE event id. Asserts
     // (and returns -1) for an unknown mode. Pure index->constant map, no member access.
@@ -882,6 +896,11 @@ public:
     //   (a `class` here would mangle differently and lose the definition at link time).
     void UnlockDerivedCarCollection(const struct DerivedCarArray& lrDerivedCarArray);
 
+    // DWARF BrnProgressionManager.h:264 `void GetDerivedPatternVehicleCollection(CgsID, DerivedCarArray &);`, header-inline
+    // (PS3 line table: body at BrnProgressionManager.h:1327; parameter names lParentOrSiblingCarId / laDerivedCarArray;
+    // no .cpp entry). Defined after the class. OnEventFinishUpdateProfile is its caller (DWARF call list).
+    void GetDerivedPatternVehicleCollection(CgsID lParentOrSiblingCarId, struct DerivedCarArray& laDerivedCarArray);
+
     // X360 0x8238AF78. GameStateModule::ProcessGameEvents' power-park arm: record the rating on
     // the profile, award the online parallel-park trophy, and request the POWER_PARK training
     // tip. DWARF :3502.
@@ -925,14 +944,6 @@ public:
             s8 li8Rank, BrnGameState::GameStateModuleIO::GameActionQueue* lpGameActionQueue);
 
 private:
-    // [stuntrace waveB / agent 10] The "player is on the LAST authored rank" arm the console
-    // emits TWICE inside OnEventFinishUpdateProfile (loc_823A02C4 and loc_823A034C, byte
-    // identical): compare (s8)(rankCount - 1) against the cached rank byte and, on a match,
-    // arm the deferred all-win-types check with the finished event's mode. Factored to one
-    // private helper rather than duplicated; no console symbol of its own (it is inlined at
-    // both sites). Body in BrnProgressionManager_EventFinish.cpp.
-    void ArmAllWinTypesCheckIfAtLastRank(const RaceEventData* lpcRaceEventData);
-
     // ========================================================================
     // MINIMAL MEMBER LAYOUT (field ORDER X360-attested; exact byte offsets are X360-only -- the
     // PC build is 64-bit so the embedded Profile / pointer members are naturally wider, and every
@@ -1492,4 +1503,11 @@ private:
     s32 miPostWorldUpdate;                                        //20990
 
 };
+
+// DWARF BrnProgressionManager.h:264; PS3 line table BrnProgressionManager.h:1327 (header-inline): the ConstructPatternLiveryList
+// call ARTIST makes with the manager's vehicle list (OnEventFinishUpdateProfile 0x823A0254, r4 = this+0x20948).
+inline void ProgressionManager::GetDerivedPatternVehicleCollection(CgsID lParentOrSiblingCarId, DerivedCarArray& laDerivedCarArray)
+{
+    laDerivedCarArray.ConstructPatternLiveryList(mpVehicleList, lParentOrSiblingCarId);
+}
 }

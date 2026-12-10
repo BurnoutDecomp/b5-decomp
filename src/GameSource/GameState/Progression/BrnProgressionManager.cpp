@@ -416,20 +416,7 @@ void ProgressionManager::AddEventTypeToEventTotals(const EventJunction* lpEventJ
     mProfile.AddGameModeTypeToTotals(lEGameModeType);
 }
 
-// ------------------------------------------------------------------------------------
-// ProgressionManager::AreRoadRulesAvailable  @ 0x82311520
-//
-// X360: returns 1 if the player's medal-progress count (mProfile.muMedalCountFromTheStart,
-// the X360 a1[10720] read) is >= 4, OR if either tail availability flag is non-zero.
-// ------------------------------------------------------------------------------------
-bool ProgressionManager::AreRoadRulesAvailable() const
-{
-    // DWARF's _compile call list (BrnGameStateUnity.cpp:3322..3336): GetMedalCountFromTheStart, then the two
-    // u32 header-inline getters; ARTIST 0x82311520 tests each with an unsigned `> 0` (cmplwi / bgt).
-    return mProfile.GetMedalCountFromTheStart() >= 4u ||
-           GetNumberOfParCrashRoadRulesRuledByPlayer() > 0 ||
-           GetNumberOfParTimeRoadRulesRuledByPlayer() > 0;
-}
+// ProgressionManager::AreRoadRulesAvailable @ 0x82311520 is header-inline (BrnProgressionManager.h).
 
 // ------------------------------------------------------------------------------------
 // ProgressionManager::GetEvent  @ 0x82359850
@@ -2314,13 +2301,6 @@ namespace
 // DriveThruManager::UnlockCarChallengeForCar, StreetManager::ProcessNewRoadScore -- all id 55
 // size 1), and 28 gained GameStateModule::OnProfileLoaded posting the same id/size.
 
-// IMAGE-CITED CONSTANTS (big-endian dump of image.bin, offset == VA - 0x82000000):
-//   flt_82029BB8 = 0x3F59999A == 0.85f  -- the unlock deformation amount stamped onto every
-//                                          car this function adds (`stfs f0, 0xC(carData)`).
-//   flt_82001C98 = 0x3F800000 == 1.0f   -- the action-28 traffic-scale payload.
-const f32 KF_UNLOCK_DEFORM_AMOUNT   = 0.85f;   // flt_82029BB8
-const f32 KF_TRAFFIC_SCALE_AT_RANK  = 1.0f;    // flt_82001C98
-
 s32       giWitnessLines         = 0;
 
 }
@@ -2329,6 +2309,9 @@ namespace BrnProgression
 {
 
 namespace GsmIO = BrnGameState::GameStateModuleIO;
+
+// DWARF BrnProgressionManager.h:125. 0.85f is the word at 0x82029BB8.
+const f32 ProgressionManager::KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT = 0.85f;
 
 // ------------------------------------------------------------------------------------
 // ProgressionManager::HasEventBeenWonPreviously  @ 0x82366B30
@@ -2426,385 +2409,174 @@ void ProgressionManager::SetTrainingManager(BrnGameState::TrainingManager* lpTra
 //      and stamp the completion percentage into the results action.
 // ------------------------------------------------------------------------------------
 void ProgressionManager::OnEventFinishUpdateProfile(GsmIO::GameActionQueue* lpGameActionQueue,
-                                                    u32 luEventId,
-                                                    GsmIO::ShowModeResultsAction* lpAction,
-                                                    GsmIO::EGameModeType leGameModeType)
+                                                    u32 luEventID,
+                                                    GsmIO::ShowModeResultsAction* lpShowModeResultsAction,
+                                                    GsmIO::EGameModeType leModeType)
 {
-    // ---- 1. the finish-position gate ---------------------------------------------------
-    if (lpAction->miFinishPosition < 1)
+    if (lpShowModeResultsAction->miFinishPosition >= 1)
     {
-        return;
-    }
+        // DWARF BrnProgressionManager.cpp:1583. Profile::FindEvent (DWARF BrnProfile.cpp:378/:403) is
+        // the open-coded scan ARTIST runs here (0x823A007C..0x823A00B8).
+        ProfileEvent* lpEvent = mProfile.FindEvent(luEventID);
+        CGS_ASSERT_AT(lpEvent, "lpEvent", KAC_PROGMGR_FILE, 1669);
+        CGS_ASSERT_AT(lpEvent->IsFlagSet(ProfileEvent::E_FLAG_DISCOVERED),
+                      "lpEvent->IsFlagSet( ProfileEvent::E_FLAG_DISCOVERED )", KAC_PROGMGR_FILE, 1672);
 
-    // ---- 2. the profile's record for this event ----------------------------------------
-    // X360: the scan is open-coded over Profile+0x7080 with an 8-byte stride and Profile+0x278
-    // as the bound. Routed through the named Profile accessors here; the const_cast is the
-    // precedent Profile::GetPlayerBaseDeformAmount already sets in this class (the console's
-    // inlined scan walks the mutable array, and only the const getter is bodied).
-    ProfileEvent* lpEvent = 0;
-    {
-        const s32 liEventCount = static_cast<s32>(mProfile.GetEventCount());
-        for (s32 liIndex = 0; liIndex < liEventCount; ++liIndex)
+        // DWARF :1593 / :1594: the flags after EnableFlags (0x823A0110..0x823A011C), then the
+        // win flag the event already carried, tested rank / non-rank / special in this order.
+        lpEvent->EnableFlags(ProfileEvent::E_FLAG_FINISHED);
+        u32 luCurrentFlags = lpEvent->GetFlags();
+        u32 lCurrentMedal = 0;
+        if ((luCurrentFlags & ProfileEvent::E_FLAG_RANK_WIN) != 0)
         {
-            const ProfileEvent* lpcCandidate = mProfile.GetEvent(static_cast<u32>(liIndex));
-            if (lpcCandidate->GetID() == luEventId)
+            lCurrentMedal = ProfileEvent::E_FLAG_RANK_WIN;
+        }
+        else if ((luCurrentFlags & ProfileEvent::E_FLAG_NON_RANK_WIN) != 0)
+        {
+            lCurrentMedal = ProfileEvent::E_FLAG_NON_RANK_WIN;
+        }
+        else if ((luCurrentFlags & ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE) != 0)
+        {
+            lCurrentMedal = ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE;
+        }
+
+        // ARTIST `stb r23, 0xDF(r19)` then `stw r23, 0x98(r19)`: the derived-car list inside
+        // maBlock58 (+0x58 + 0x40) is emptied (DWARF Array<CgsID,8>::Construct).
+        lpShowModeResultsAction->mbHasBlock58 = 0;
+        reinterpret_cast<DerivedCarArray*>(lpShowModeResultsAction->maBlock58)->Clear();
+
+        if (lpShowModeResultsAction->miFinishPosition == 1)
+        {
+            // DWARF :1618..:1620; ProgressionData::FindOfflineEvent (BrnProgressionData.h:427..430).
+            u32 luEventID = lpEvent->GetID();
+            const RaceEventData* lpRaceEventData = mpProgressionData->FindOfflineEvent(luEventID);
+            bool lbSpecialEventWonBefore = false;
+            CGS_ASSERT_AT(lpRaceEventData != 0, "lpRaceEventData != NULL", KAC_PROGMGR_FILE, 1705);
+
+            if (lpRaceEventData->IsSpecialEvent() == true)
             {
-                lpEvent = const_cast<ProfileEvent*>(lpcCandidate);
-                break;
-            }
-        }
-    }
-
-    if (lpEvent == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpEvent", CGS_ASSERT_LOCATION(KAC_PROGMGR_FILE, 1669));
-        CgsDev::Assert::EndAssert();
-        return;   // the X360 falls through into a null deref; bail instead of faulting
-                  // (the OnPlayerCarChange / GetCarColourAndPalette precedent in this TU)
-    }
-
-    if (!lpEvent->IsFlagSet(ProfileEvent::E_FLAG_DISCOVERED))
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpEvent->IsFlagSet( ProfileEvent::E_FLAG_DISCOVERED )",
-                                   CGS_ASSERT_LOCATION(KAC_PROGMGR_FILE, 1672));
-        CgsDev::Assert::EndAssert();
-    }
-
-    // ---- 3. mark it finished, and classify the win it ALREADY had ----------------------
-    // X360 0x8235010C: `lhz / ori 2 / sth`, then three `rlwinm` bit tests in this order.
-    lpEvent->SetFlags(static_cast<u16>(lpEvent->GetFlags() | ProfileEvent::E_FLAG_FINISHED));
-
-    s32 lePreviousWinFlag = 0;
-    {
-        const u16 lu16Flags = lpEvent->GetFlags();
-        if ((lu16Flags & ProfileEvent::E_FLAG_RANK_WIN) != 0)
-        {
-            lePreviousWinFlag = ProfileEvent::E_FLAG_RANK_WIN;
-        }
-        else if ((lu16Flags & ProfileEvent::E_FLAG_NON_RANK_WIN) != 0)
-        {
-            lePreviousWinFlag = ProfileEvent::E_FLAG_NON_RANK_WIN;
-        }
-        else if ((lu16Flags & ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE) != 0)
-        {
-            lePreviousWinFlag = ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE;
-        }
-    }
-
-    // ---- 4. reset the results action's derived-car block --------------------------------
-    // X360 `stb r23, 0xDF(r19)` then `stw r23, 0x98(r19)`.
-    // +0x98 is NOT a free field: it is +0x58 + 0x40, i.e. the COUNT WORD of the
-    // Array<CgsID,8> base sub-object of the DerivedCarArray image that lives in maBlock58
-    // (BrnDerivedCars.h pins the layout: CgsID elements @+0x00, count @+0x40, livery types
-    // @+0x48, their count @+0x68 -- 0x70 bytes, exactly this block's size). So the console is
-    // emptying the list it is about to (maybe) fill.
-    lpAction->mbHasBlock58 = 0;
-    reinterpret_cast<DerivedCarArray*>(lpAction->maBlock58)->Clear();
-
-    // ---- 5. the WIN path ----------------------------------------------------------------
-    if (lpAction->miFinishPosition == 1)
-    {
-        // Resolve the event's RaceEventData through the event-JUNCTION table (X360 reads
-        // ProgressionData +0x1C count / +0x18 base with a 16-byte stride and takes the
-        // junction's OFFLINE event slot at +0x04).
-        const RaceEventData* lpcRaceEventData = 0;
-        {
-            const u32 luProfileEventId = lpEvent->GetID();
-            const ProgressionData* lpcProgressionData = mpProgressionData.operator->();
-            const u32 luJunctionCount = lpcProgressionData->GetEventJunctionCount();
-            for (u32 luIndex = 0; luIndex < luJunctionCount; ++luIndex)
-            {
-                const EventJunction* lpcJunction = lpcProgressionData->GetEventJunction(luIndex);
-                if (lpcJunction->GetID() == luProfileEventId)
+                // Measured 97.1 (BrnGameStateUnity). Remaining difference: ARTIST tests this flag as a mask on the shared
+                // flags load (rlwinm 0,27,27 at 0x823A0210) and reloads it for EnableFlags (0x823A021C); ours extracts the
+                // bit (srwi / clrlwi) and keeps the load. `(GetFlags() & X) == 0` gives the mask but swaps the
+                // lpEvent / lpRaceEventData registers (91.7), so IsFlagSet, the DWARF accessor, stays.
+                if (!lpEvent->IsFlagSet(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE))
                 {
-                    lpcRaceEventData = lpcJunction->GetOfflineEvent();
-                    break;
-                }
-            }
-        }
+                    lpEvent->EnableFlags(ProfileEvent::E_FLAG_RANK_WIN | ProfileEvent::E_FLAG_WON_EVENT_BEFORE);
 
-        if (lpcRaceEventData == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpRaceEventData != NULL", CGS_ASSERT_LOCATION(KAC_PROGMGR_FILE, 1705));
-            CgsDev::Assert::EndAssert();
-            return;   // the X360 falls through into a null deref; bail instead of faulting
-        }
+                    // DWARF :1629 / :1639; ARTIST 0x823A0234..0x823A02C0.
+                    DerivedCarArray lDerivedCarArray;
+                    lpShowModeResultsAction->mbHasBlock58 = 1;
+                    GetDerivedPatternVehicleCollection(lpRaceEventData->GetSpecialEventCarId(), lDerivedCarArray);
+                    // DWARF BrnGameActions.h:1419 `DerivedCarArray laCarsToUnlockFromSpecialEvent` is the 0x70-byte member at +0x58
+                    // of the results action (ARTIST 0x823A0258: memcpy of 0x70 bytes to r19+0x58). The tree's ShowModeResultsAction
+                    // still declares that span as the raw maBlock58 (retyping it is a BrnGameActions.h change), so the copy goes
+                    // through the member's real type.
+                    *reinterpret_cast<DerivedCarArray*>(lpShowModeResultsAction->maBlock58) = lDerivedCarArray;
+                    CarData* lpCarData = AddCar(lDerivedCarArray.GetItem(1), CarData::E_UNLOCK_TYPE_GIFT);
+                    CGS_ASSERT_AT(lpCarData != 0, "lpCarData != NULL", KAC_PROGMGR_FILE, 1723);
+                    lpCarData->SetUnlockDeformationAmount(KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT);
+                    UnlockDerivedCarCollection(lDerivedCarArray);
 
-        // The event's unlock car id: the 8-byte doubleword at RaceEventData +0x10 that the
-        // console loads with a single `ld` and tests against 0.
-        const CgsID lUnlockCarId = lpcRaceEventData->GetSpecialEventCarId();
+                    if (static_cast<s8>(mpProgressionData->GetProgressionRankCount() - 1) == static_cast<s8>(mi8ProgressionRank))
+                    {
+                        mbCheckAllWinTypesPending = false;
+                        mbCheckAllWinTypesArmed = true;
+                        meModeToCheckForAllWinTypes = static_cast<RaceEventData::EModeType>(lpRaceEventData->GetMode());
+                    }
 
-        bool lbAlreadyWonSpecialEventBefore = false;
-
-        if (lUnlockCarId == 0)
-        {
-            // ---- 5(a) no unlock car: rewrite the win flags -------------------------------
-            // X360 `andi. r11, r11, 0xFFD3 / ori r11, r11, 0x24 / sth`:
-            // clear {RANK_WIN, NON_RANK_WIN, WON_EVENT_BEFORE} then set
-            // {RANK_WIN, WON_EVENT_BEFORE} -- i.e. promote any non-rank win to a rank win.
-            const u16 lu16Mask = static_cast<u16>(~static_cast<u16>(ProfileEvent::E_FLAG_RANK_WIN |
-                                                                    ProfileEvent::E_FLAG_NON_RANK_WIN |
-                                                                    ProfileEvent::E_FLAG_WON_EVENT_BEFORE));
-            lpEvent->SetFlags(static_cast<u16>((lpEvent->GetFlags() & lu16Mask) |
-                                               static_cast<u16>(ProfileEvent::E_FLAG_RANK_WIN |
-                                                                ProfileEvent::E_FLAG_WON_EVENT_BEFORE)));
-
-            ArmAllWinTypesCheckIfAtLastRank(lpcRaceEventData);
-        }
-        else if (lpEvent->IsFlagSet(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE))
-        {
-            // ---- 5(b) already special-won: nothing to unlock ----------------------------
-            lbAlreadyWonSpecialEventBefore = true;
-            lpEvent->SetFlags(static_cast<u16>(lpEvent->GetFlags() |
-                                               ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE));
-        }
-        else
-        {
-            // ---- 5(c) FIRST special win: unlock the event's car family ------------------
-            // X360 `ori r11, r11, 0x24 / sth` == set {RANK_WIN, WON_EVENT_BEFORE}.
-            lpEvent->SetFlags(static_cast<u16>(lpEvent->GetFlags() |
-                                               static_cast<u16>(ProfileEvent::E_FLAG_RANK_WIN |
-                                                                ProfileEvent::E_FLAG_WON_EVENT_BEFORE)));
-
-            // ⭐ UN-PARKED P1 [progression wave 2026-09-06, lane completion] -- THE WON-EVENT
-            // CAR UNLOCK. Both halves of the old park have bodies now: DerivedCarArray::
-            // ConstructPatternLiveryList @0x823751C0 landed with the map arm (2026-08-27) and
-            // ProgressionManager::UnlockDerivedCarCollection @0x8237AD70 is bodied in
-            // BrnProgressionManager_Completion.cpp. The console, asm 0x823A0234..0x823A02C0:
-            //     DerivedCarArray lCarVariants;                       // stw -1 into BOTH counts
-            //     lCarVariants.ConstructPatternLiveryList(mpVehicleList, lUnlockCarId);
-            //     memcpy(&lpAction->maBlock58, &lCarVariants, 0x70);
-            //     lpAction->mbHasBlock58 = true;                      // stb r27(1), 0xDF(r19)
-            //     CarData* lpCarData = AddCar(lCarVariants.GetItem(1), 1);   // E_UNLOCK_TYPE_GIFT
-            //     CGS_ASSERT(lpCarData != NULL, ...);                 // :1723
-            //     lpCarData->SetUnlockDeformationAmount(0.85f);       // flt_82029BB8
-            //     UnlockDerivedCarCollection(lCarVariants);
-            //
-            // ⚠️ GetItem(1) IS UNGUARDED ON THE CONSOLE and stays so here: index 1 is the first
-            // SIBLING of the parent, and a family with no siblings makes the checked operator[]
-            // fire "Array index out of bounds" -- an assert, not a guard, so the console reads
-            // the slot anyway. Adding a length test would be inventing a decision the binary
-            // does not make; the authored data is what guarantees a special event's car has a
-            // pattern-livery sibling.
-            // ⓘ The 0x70-byte memcpy is written as the whole-object assignment it is: the type
-            // is pointer-free (CgsID elements + a count word + the livery kinds + their count),
-            // so the copy is byte-for-byte the console's and needs no <cstring>.
-            {
-                DerivedCarArray lCarVariants;
-                lCarVariants.ConstructPatternLiveryList(mpVehicleList, lUnlockCarId);
-
-                *reinterpret_cast<DerivedCarArray*>(lpAction->maBlock58) = lCarVariants;
-                lpAction->mbHasBlock58 = 1;
-
-                CarData* lpCarData = AddCar(lCarVariants.GetItem(1), CarData::E_UNLOCK_TYPE_GIFT);
-                if (lpCarData == 0)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert("lpCarData != NULL", CGS_ASSERT_LOCATION(KAC_PROGMGR_FILE, 1723));
-                    CgsDev::Assert::EndAssert();
+                    lpEvent->EnableFlags(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE);
                 }
                 else
                 {
-                    // [PC GUARD] the console stores the deform amount through the record whether
-                    // or not the assert above fired. AddCar cannot return null in this tree --
-                    // Profile::AddCar asserts and returns a real record -- so the `else` costs no
-                    // behaviour and only removes a host access violation on a null record.
-                    lpCarData->SetUnlockDeformationAmount(KF_UNLOCK_DEFORM_AMOUNT);
+                    lbSpecialEventWonBefore = true;
+                    lpEvent->EnableFlags(ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE);
                 }
-
-                UnlockDerivedCarCollection(lCarVariants);
             }
-
-            ArmAllWinTypesCheckIfAtLastRank(lpcRaceEventData);
-
-            // X360 loc_823A0310 / loc_823A032C: BOTH sub-paths of 5(c) end by setting this.
-            lpEvent->SetFlags(static_cast<u16>(lpEvent->GetFlags() |
-                                               ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE));
-        }
-
-        // ---- the trophy gate ------------------------------------------------------------
-        // X360: `r31 = *(this + 0x3E8)` == Profile+0x278 == miEventCount -- the console calls
-        // that value "luMedalCount" in its own assert text.
-        const u32 luMedalCount = mProfile.GetEventCount();
-        u32 luRankWins = 0;
-        u32 luNonRankWins = 0;
-        u32 luSpecialEventWins = 0;
-        const u32 luTotalWinCount =
-            mProfile.GetTotalWinCount(luRankWins, luNonRankWins, luSpecialEventWins);
-
-        if (luRankWins > luMedalCount)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("luRankWin <= luMedalCount", CGS_ASSERT_LOCATION(KAC_PROGMGR_FILE, 1771));
-            CgsDev::Assert::EndAssert();
-        }
-
-        // `li r4, 9` -- the every-event-won trophy.
-        if (luTotalWinCount >= luMedalCount)
-        {
-            OnTrophyUnlock(TrophyUnlockData::E_UNLOCKTYPE_COMPLETE_ALL_JUNCTIONEVENTS);
-        }
-        CheckForSpecialCarUnlocks();
-
-        // ---- the per-mode completion tally ----------------------------------------------
-        mProfile.AddGameModeTypeCompleted(leGameModeType);
-
-        // ---- the "every event of this mode is completed" check ---------------------------
-        // Console (asm 0x823A0414..0x823A0438):
-        //     if (GetGameModeTypeAmount(mode) == GetGameModeTypeCompletedAmountSinceTheStart(mode))
-        //         UnlockTrophyForEventTypeAllCompleted(mode);
-        // ⭐ [progression wave 2026-09-06, lane profile] the CONDITION is no longer parked:
-        // Profile::GetGameModeTypeCompletedAmountSinceTheStart @0x82354B98 now has a body
-        // (BrnProfile.cpp), so both sides of the comparison are the console's own reads.
-        if (mProfile.GetGameModeTypeAmount(leGameModeType)
-            == mProfile.GetGameModeTypeCompletedAmountSinceTheStart(leGameModeType))
-        {
-            // ⭐ UN-PARKED P4 [progression wave 2026-09-06, lane completion]: console
-            // `UnlockTrophyForEventTypeAllCompleted(leGameModeType);` @0x82395FE8 (DWARF
-            // BrnProgressionManager.cpp:351), bodied in BrnProgressionManager_Completion.cpp --
-            // a 9-case map from the game mode onto the TrophyUnlockData::UnlockType that rewards
-            // completing every event of it (RACE->11, ROAD_RAGE->12, BURNING_ROUTE->13,
-            // STUNT_ATTACK->16, MARKED_MAN->15; the other four modes award nothing).
-            UnlockTrophyForEventTypeAllCompleted(leGameModeType);
-        }
-
-        // ---- the medal + win tallies (THE payoff writes) --------------------------------
-        // X360 `cmplwi r21, 4 / beq` -- skipped entirely when the event had ALREADY been
-        // rank-won, so a re-win never double-counts.
-        if (lePreviousWinFlag != ProfileEvent::E_FLAG_RANK_WIN)
-        {
-            if (!lbAlreadyWonSpecialEventBefore)
+            else
             {
-                // X360 `addis r11, r20, 1 / addi r11, r11, -0x59F0` == Profile + 0xA610
-                // == Profile+42512 == muMedalCountFromTheStart; `lwz / addi 1 / stw`.
-                mProfile.AddToMedalCountFromTheStart();
+                lpEvent->ClearFlags(ProfileEvent::E_FLAG_RANK_WIN | ProfileEvent::E_FLAG_NON_RANK_WIN |
+                                    ProfileEvent::E_FLAG_WON_EVENT_BEFORE);
+                lpEvent->EnableFlags(ProfileEvent::E_FLAG_RANK_WIN | ProfileEvent::E_FLAG_WON_EVENT_BEFORE);
+
+                if (static_cast<s8>(mpProgressionData->GetProgressionRankCount() - 1) == static_cast<s8>(mi8ProgressionRank))
+                {
+                    mbCheckAllWinTypesPending = false;
+                    mbCheckAllWinTypesArmed = true;
+                    meModeToCheckForAllWinTypes = static_cast<RaceEventData::EModeType>(lpRaceEventData->GetMode());
+                }
             }
 
-            mProfile.AddWinForGameMode(leGameModeType);
+            // DWARF :1679..:1684. luMedalCount is the profile's event count (ARTIST `lwz r31, 0x3e8(r30)`).
+            u32 luMedalCount = mProfile.GetEventCount();
+            u32 luRankWin = 0;
+            u32 luNonRankWin = 0;
+            u32 luSpecialEventsWonBefore = 0;
+            u32 luTotalWinsForCurrentRank = mProfile.GetTotalWinCount(luRankWin, luNonRankWin, luSpecialEventsWonBefore);
+            CGS_ASSERT_AT(luRankWin <= luMedalCount, "luRankWin <= luMedalCount", KAC_PROGMGR_FILE, 1771);
 
-            // ✅ [progression wave: medals, 2026-09-06] PARK P5 IS PAID. FixGameModeRanks
-            // @0x82395CD8 (DWARF :579) is bodied in BrnProgressionManager_Medals.cpp, so the win
-            // this arm just tallied is followed by the console's own per-mode rank fix-up.
-            FixGameModeRanks();
-        }
-
-        // ✅ [progression wave: medals, 2026-09-06] PARK P6 IS PAID. UpdatePlayerMedals
-        // @0x8239FE50 -- the producer of game action 200 (E_ACTION_UPDATE_PLAYER_MEDALS ->
-        // GuiEventMedalUpdate 307, the record BrnGameActions.h models as
-        // UpdatePlayerMedalsAction) and the only console caller of UnlockToProgressionRank -- is
-        // bodied in BrnProgressionManager_Medals.cpp. Winning an event now re-counts the medals,
-        // ranks the licence up when the total crosses the next threshold, and refreshes the
-        // medal HUD, exactly here.
-        UpdatePlayerMedals(lpGameActionQueue);
-
-        // ---- the WON_EVENT training tip -------------------------------------------------
-        // X360 open-codes TrainingManager::RequestTraining(E_TRAINING_TYPE_WON_EVENT) here --
-        // the state==INACTIVE / !mbInPictureParadise / IsTipAllowedInGameMode /
-        // !HasPlayerSeenTrainingType gauntlet with the "lpProfile" assert
-        // (BrnTrainingManager.cpp:382) in the middle -- and the tail store pair
-        // `*(tm+0)=1; *(tm+4)=0x11`. That IS RequestTraining specialised for type 17 (the
-        // type-8 free-burn-clock arm and the type-50 boost gauntlet both fold away), so the
-        // inlining is reversed into the real call, which is bodied at
-        // BrnTrainingManager.cpp:507.
-        mpTrainingManager->RequestTraining(E_TRAINING_TYPE_WON_EVENT);
-
-        // ⭐ UN-PARKED P7 [progression wave 2026-09-06, lane rivals]: console
-        // `lpAction->mu64FieldC8 = UnlockRivals(lpGameActionQueue);` (DWARF :661,
-        // `CgsID UnlockRivals(GameActionQueue*)`), bodied in BrnProgressionManager_Rivals.cpp
-        // @0x8236F658. It answers 0 -- the "no rival unlocked" value the memset already left --
-        // until the profile's medal count reaches the next rival's GetNumMedalsToUnlock(), and
-        // the CgsID it answers is the unlocked rival's CAR id (`ld r3, 8(rival)`), even though
-        // the DWARF names this field mNewlyUnlockedRivalID. See the body banner.
-        lpAction->mu64FieldC8 = static_cast<u64>(UnlockRivals(lpGameActionQueue));
-
-        // X360 `std r23, 0x40(r19)` / `stb r23, 0xDE(r19)` -- clear the next-rank car slot
-        // and its gate before the next-rank leg below can set them.
-        lpAction->mu64Field40 = 0;
-        lpAction->mbHasField40 = 0;
-
-        // ---- the next-rank car ----------------------------------------------------------
-        // X360 reads the cached rank byte UNSIGNED here (`lbz / cmplwi 0`), so the -2
-        // "not started" seed counts as non-zero.
-        if (static_cast<u8>(mi8ProgressionRank) != 0 && !PlayerHasFinishedLastRank())
-        {
-            // ARTIST 0x823A0544..05A4: one 64-bit CgsID, not the decompiler's
-            // spurious pair of arguments. The authored rank record owns this award.
-            const ProgressionRankData* lpRank =
-                GetProgressionData()->GetProgressionRankData(static_cast<s8>(mi8ProgressionRank));
-            const CgsID lCarId = lpRank->GetFreeCarForRankUpID();
-            if (!mProfile.FindCar(lCarId))
+            if (luTotalWinsForCurrentRank >= luMedalCount)
             {
-                lpAction->mu64Field40 = lCarId;
-                lpAction->mbHasField40 = true;
-                AddCar(lCarId, 1)->SetUnlockDeformationAmount(KF_UNLOCK_DEFORM_AMOUNT);
+                OnTrophyUnlock(TrophyUnlockData::E_UNLOCKTYPE_COMPLETE_ALL_JUNCTIONEVENTS);
             }
+            CheckForSpecialCarUnlocks();
+
+            mProfile.AddGameModeTypeCompleted(leModeType);
+            if (mProfile.GetGameModeTypeAmount(leModeType) == mProfile.GetGameModeTypeCompletedAmountSinceTheStart(leModeType))
+            {
+                UnlockTrophyForEventTypeAllCompleted(leModeType);
+            }
+
+            if (lCurrentMedal != ProfileEvent::E_FLAG_RANK_WIN)
+            {
+                if (!lbSpecialEventWonBefore)
+                {
+                    mProfile.AddToMedalCountFromTheStart();
+                }
+                mProfile.AddWinForGameMode(leModeType);
+                FixGameModeRanks();
+            }
+
+            UpdatePlayerMedals(lpGameActionQueue);
+
+            // ARTIST 0x823A0494..0x823A0510: RequestTraining(E_TRAINING_TYPE_WON_EVENT) with the constant id.
+            mpTrainingManager->RequestTraining(E_TRAINING_TYPE_WON_EVENT);
+
+            lpShowModeResultsAction->mu64FieldC8 = static_cast<u64>(UnlockRivals(lpGameActionQueue));
+            lpShowModeResultsAction->mu64Field40 = 0;
+            lpShowModeResultsAction->mbHasField40 = 0;
+
+            // DWARF :1733 / :1734.
+            if (static_cast<u8>(mi8ProgressionRank) != 0 && !PlayerHasFinishedLastRank())
+            {
+                CgsID lCarUnlockID = mpProgressionData->GetProgressionRankData(static_cast<s8>(mi8ProgressionRank))->GetFreeCarForRankUpID();
+                if (!mProfile.FindCar(lCarUnlockID))
+                {
+                    lpShowModeResultsAction->mu64Field40 = lCarUnlockID;
+                    lpShowModeResultsAction->mbHasField40 = true;
+                    CarData* lpCarData = AddCar(lCarUnlockID, 1);
+                    lpCarData->SetUnlockDeformationAmount(KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT);
+                }
+            }
+
+            CGS_ASSERT_AT(mpAchievementManager, "mpAchievementManager", KAC_PROGMGR_FILE, 1831);
+            mpAchievementManager->OnEventWin(leModeType);
+
+            // DWARF :1751.
+            GsmIO::RequestAutoSaveAction lRequestAutosaveAction;
+            lRequestAutosaveAction.mbForceAutosave = true;
+            lpGameActionQueue->AddGameAction(lRequestAutosaveAction);
         }
 
-        // ---- the achievement hook -------------------------------------------------------
-        if (mpAchievementManager == 0)
+        // DWARF :1767; the payload is 1.0f (0x82001C98).
+        if (static_cast<s32>(mi8ProgressionRank) >= 1)
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("mpAchievementManager", CGS_ASSERT_LOCATION(KAC_PROGMGR_FILE, 1831));
-            CgsDev::Assert::EndAssert();
+            GsmIO::SetTrafficScaleBasedOnRankAction lSetTrafficScaleBasedOnRankAction;
+            lSetTrafficScaleBasedOnRankAction.mfTrafficScale = 1.0f;
+            lpGameActionQueue->AddGameAction(lSetTrafficScaleBasedOnRankAction);
         }
-        mpAchievementManager->OnEventWin(leGameModeType);
 
-        // ---- the autosave request -------------------------------------------------------
-        // X360 0x823A05D8: `li r6,1 / li r5,0x37`, payload one byte == 1.
-        {
-            u8 lu8Autosave = 1;
-            lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lu8Autosave),
-                                        GsmIO::E_ACTION_REQUEST_AUTOSAVE, 1);
-        }
+        lpShowModeResultsAction->mfCurrentGameCompletePercentage = ComputeCompletionPercentage();
     }
-
-    // ---- 6. the tail, reached from BOTH paths (X360 loc_823A05F0) ----------------------
-    // `lbzx / extsb / cmpwi 1 / blt` -- SIGN-extended here (unlike the unsigned read above),
-    // so the -2 "not started" seed does NOT post.
-    if (static_cast<s32>(mi8ProgressionRank) >= 1)
-    {
-        f32 lfTrafficScale = KF_TRAFFIC_SCALE_AT_RANK;   // flt_82001C98 == 1.0f
-        lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lfTrafficScale),
-                                    GsmIO::E_ACTION_SET_TRAFFIC_SCALE_BASED_ON_RANK, 4);
-    }
-
-    // `stfs f1, 0xD0(r19)` -- the results record's f32 at +0xD0.
-    const f32 lfCompletionPercentage = ComputeCompletionPercentage();
-    lpAction->mfCurrentGameCompletePercentage = lfCompletionPercentage;
-
-}
-
-// ------------------------------------------------------------------------------------
-// The "player is sitting on the LAST authored rank" arm, which the console emits TWICE
-// (loc_823A02C4 for the special-win path and loc_823A034C for the no-unlock-car path) with
-// byte-identical code. Both copies do:
-//     if ((s8)(mpProgressionData->muProgressionRankCount - 1) == (s8)mi8ProgressionRank)
-//     {
-//         mbCheckAllWinTypesPending    = false;   // stbx r23(0), this, 0x20975
-//         mbCheckAllWinTypesArmed      = true;    // stbx r27(1), this, 0x20976
-//         meModeToCheckForAllWinTypes  = lpcRaceEventData->GetMode();   // lbz 0xEC / stwx
-//     }
-// ⚠️ FAITHFUL DETAIL: the X360 `extsb`s BOTH sides, so the comparison is between the LOW
-// BYTES of (rankCount - 1) and the rank -- reproduced with the explicit s8 casts rather
-// than widened to s32, because a rankCount of 0 makes the two differ (-1 vs 0xFF-as-s8).
-// The reader is ProgressionManager::PreWorldUpdate @0x823A4F68, whose assert string
-// ("meModeToCheckForAllWinTypes != RaceEventData::E_MODE_INVALID",
-// BrnProgressionManager.cpp:382) is what PINS the third member's name.
-// ------------------------------------------------------------------------------------
-void ProgressionManager::ArmAllWinTypesCheckIfAtLastRank(const RaceEventData* lpcRaceEventData)
-{
-    const s32 liRankCount = static_cast<s32>(mpProgressionData->GetProgressionRankCount());
-    if (static_cast<s8>(liRankCount - 1) != static_cast<s8>(mi8ProgressionRank))
-    {
-        return;
-    }
-
-    mbCheckAllWinTypesPending   = false;
-    mbCheckAllWinTypesArmed     = true;
-    meModeToCheckForAllWinTypes = static_cast<RaceEventData::EModeType>(lpcRaceEventData->GetMode());
 }
 
 } // namespace BrnProgression

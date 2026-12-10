@@ -2721,6 +2721,14 @@ struct RequestAutoSaveAction : public GameAction<E_ACTION_REQUEST_AUTOSAVE>
 };
 CGS_STATIC_ASSERT((sizeof(RequestAutoSaveAction) == 1), "action 55 is posted with size 1");
 
+// DWARF BrnGameActions.h:1288: `struct SetTrafficScaleBasedOnRankAction : public GameAction<E_ACTION_SET_TRAFFIC_SCALE_BASED_ON_RANK>`
+// with one member, `float32_t mfTrafficScale` (:1290). ARTIST posts it as id 28 / size 4 (OnEventFinishUpdateProfile 0x823A0608..0x823A061C).
+struct SetTrafficScaleBasedOnRankAction : public GameAction<E_ACTION_SET_TRAFFIC_SCALE_BASED_ON_RANK>
+{
+    f32 mfTrafficScale;   // +0x00
+};
+CGS_STATIC_ASSERT((sizeof(SetTrafficScaleBasedOnRankAction) == 4), "action 28 is posted with size 4");
+
 // An invite arrived while a mode is running (or the user has to change): ask the player first.
 struct PromptDoInviteAction : public GameAction<E_ACTION_PROMPT_DO_INVITE> {};
 CGS_STATIC_ASSERT((sizeof(PromptDoInviteAction) == 1), "action 91 is posted with size 1");

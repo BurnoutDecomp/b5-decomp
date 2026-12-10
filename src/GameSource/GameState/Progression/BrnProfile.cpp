@@ -516,18 +516,7 @@ void Profile::SetBestStuntStats(s32 liCompletedBarrelRolls, f32 lfCompletedAirSp
         mfCompletedDriftDistance = lfCompletedDriftDistance;
 }
 
-// ====================================================================================
-// Profile::GetMedalCountFromTheStart
-// Trivial named-member getter for the medal-progress count the X360 reads inline
-// (Profile +42512): ProgressionManager::AreRoadRulesAvailable tests it >= 4, and so does
-// GameStateModule::PreWorldUpdate when it builds the game-action-193 flag byte. The X360
-// emits no out-of-line body (every reader inlines the load); the declaration was already
-// in the header, this is its definition.
-// ====================================================================================
-u32 Profile::GetMedalCountFromTheStart() const
-{
-    return muMedalCountFromTheStart;
-}
+// Profile::GetMedalCountFromTheStart is header-inline (BrnProfile.h; DWARF BrnProfile.h:1021, no .cpp entry).
 
 // [tut-ticker] Profile::ClearTrainingFlags is header-inline (BrnProfile.h): the X360 inlines it into
 // TrainingManager::DEBUG_ClearTrainingFlags @0x82366050 as four zero `std`s over

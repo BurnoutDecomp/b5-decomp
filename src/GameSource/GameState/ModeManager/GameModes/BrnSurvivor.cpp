@@ -90,44 +90,46 @@ void SurvivorMode::Start(const StartGameModeParams* lpStartGameModeParams,
 // ARTIST 0x8234D188. Update the threat ramp before publishing it to the HUD.
 void SurvivorMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
     const GameStateModuleIO::PreWorldInputBuffer* lpInput,
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalRaceCars,
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCars,
-    bool lbPaused, const ScoringSystem* lpScoringSystem)
+    const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalCarInterface,
+    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface,
+    bool lbTakedownCamActive, const ScoringSystem* lpScoringSystem)
 {
-    const GameStateModuleIO::TimerStatusInterface* lpTimer = lpInput->GetTimerStatusInterface();
-    const f32 lfTimeStep = lpTimer->GetSimTimerStatus()->GetCurrentTimeStep();
+    const f32 lfTimeStep = lpInput->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
     // The ramp test is `bge` past the add: an unordered compare skips it, as `<` does.
     if (GetCurrentState() == GameStateModuleIO::E_GMS_IN_PROGRESS && mfRampTimer < mfMaxRampTimer)
         mfRampTimer += lfTimeStep;
-    GameMode::PreWorldUpdate(lpOutput, lpInput, lpGlobalRaceCars, lpActiveRaceCars, lbPaused, lpScoringSystem);
-    if (lpActiveRaceCars->GetPlayerRaceCarState()->mbCrashing)
+    GameMode::PreWorldUpdate(lpOutput, lpInput, lpGlobalCarInterface, lpActiveCarInterface, lbTakedownCamActive, lpScoringSystem);
+    if (lpActiveCarInterface->GetPlayerRaceCarState()->mbCrashing)
         mfRampTimer = 0.0f;
 
-    s32 liOpponentCount = 0;
+    // DWARF _compile BrnGameStateScoringAndModesUnity.cpp:10778: liAllowedOpponentCount (cpp:184), the block's
+    // lfTimeOpponentRatio (:188) / lfPlayerDistanceToFinish (:189), lfDistanceToFinishOpponentRatio (:197) and
+    // rw::math::vpu::Min<int>, which takes its operands by reference (ARTIST reloads the member, 0x8234D318).
+    s32 liAllowedOpponentCount = 0;
     if (!mbInShortcut)
     {
-        const f32 lfRamp = mfRampTimer / mfMaxRampTimer;
-        const f32 lfDistance = lpScoringSystem->GetRaceCarDistanceToFinish(lpActiveRaceCars->GetPlayerActiveRaceCarIndex());
-        liOpponentCount = static_cast<s32>(static_cast<f32>(miMaxOpponentCount) * lfRamp);
+        const f32 lfTimeOpponentRatio = mfRampTimer / mfMaxRampTimer;
+        const f32 lfPlayerDistanceToFinish = lpScoringSystem->GetRaceCarDistanceToFinish(lpActiveCarInterface->GetPlayerActiveRaceCarIndex());
+        liAllowedOpponentCount = static_cast<s32>(static_cast<f32>(miMaxOpponentCount) * lfTimeOpponentRatio);
         // `bge` past the near-finish term: an unordered distance adds nothing, as `<` does.
-        if (lfDistance < 2000.0f)
+        if (lfPlayerDistanceToFinish < 2000.0f)   // 0x82004D08
         {
             // The two fctiwz conversions happen BEFORE their integer sum.
-            liOpponentCount += static_cast<s32>((1.0f - lfDistance * 0.0005f)
-                                                  * static_cast<f32>(miMaxOpponentCount + 1));
+            const f32 lfDistanceToFinishOpponentRatio = 1.0f - lfPlayerDistanceToFinish * 0.0005f;   // 0x82029250
+            liAllowedOpponentCount += static_cast<s32>(lfDistanceToFinishOpponentRatio
+                                                         * static_cast<f32>(miMaxOpponentCount + 1));
         }
-        if (liOpponentCount > miMaxOpponentCount)
-            liOpponentCount = miMaxOpponentCount;
+        liAllowedOpponentCount = rw::math::vpu::Min(miMaxOpponentCount, liAllowedOpponentCount);
     }
     mbInShortcut = false;
-    if (miBroadcastOpponentCount != liOpponentCount)
+    if (miBroadcastOpponentCount != liAllowedOpponentCount)
     {
-        UpdateOpponents(lpOutput, liOpponentCount);
-        miBroadcastOpponentCount = liOpponentCount;
+        UpdateOpponents(lpOutput, liAllowedOpponentCount);
+        miBroadcastOpponentCount = liAllowedOpponentCount;
     }
-    if (lpActiveRaceCars->IsPlayerCarActive() && !lpActiveRaceCars->IsPlayerCarCrashing()
-        && lpActiveRaceCars->GetPlayerRaceCarState()->mi8Gear == 0)
-        mfTimeInReverse += lfTimeStep;
+    if (lpActiveCarInterface->IsPlayerCarActive() && !lpActiveCarInterface->IsPlayerCarCrashing()
+        && lpActiveCarInterface->GetPlayerRaceCarState()->mi8Gear == 0)
+        mfTimeInReverse += lfTimeStep;   // 99.4: ARTIST's fadds takes (member, step) (0x8234D3D8), ours (step, member): D18, respelling gives the same
     else
         mfTimeInReverse = 0.0f;
 }

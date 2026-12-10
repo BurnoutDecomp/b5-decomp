@@ -439,6 +439,9 @@ struct RaceEventData
     f32   GetTrafficDensity() const   { return mfTrafficDensity; }
     f32   GetBoostEarning() const     { return mfBoostEarning; }
     CgsID GetSpecialEventCarId() const { return mSpecialEventCarId; }
+    // DWARF BrnRaceEventData.h:399 `bool IsSpecialEvent() const;`, no .cpp entry (header-inline). ARTIST's
+    // OnEventFinishUpdateProfile 0x823A01E4..0x823A0204 tests the +0x10 doubleword against 0 inline.
+    bool  IsSpecialEvent() const { return mSpecialEventCarId != 0; }
 
 private:
     // The checkpoint-table base is a SERIALISED 32-BIT SLOT -- see the banner above EventJunction.
