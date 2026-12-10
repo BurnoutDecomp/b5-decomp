@@ -213,7 +213,9 @@ void UpdateInputBuffer::SetCarSelectStatus(EActiveRaceCarIndex leActiveRaceCarIn
 // (:259 R) const vehicle-input accessor (inlined on X360; provided for completeness).
 const VehicleInputInterface* UpdateInputBuffer::GetVehicleInputInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    // The bridge calls 0x827A35B8 at 0x827AB868. Its FireAssert at 0x827A3648 uses line 259.
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n",
+                        CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 259);
     return &mVehicleInputInterface;
 }
 
@@ -592,10 +594,11 @@ const TriggerQueryInputInterface* UpdateInputBuffer::GetTriggerQueryInputInterfa
 //   * BridgeInputToEntityModules feeds its result straight into
 //     RaceCarEntityModuleIO::InputBuffer_PrePhysics::SetOnlineScoringInterface
 //     @0x8279DCF8, whose body memcpys 164 bytes -- exactly this member's size.
-// Modelled with the family's read-lock shape; no offset is hardcoded (returns &member).
+// ARTIST 0x827A3DB8-0x827A3E2C streams the read-lock diagnostic from the header.
 const OnlineScoringInterface* UpdateInputBuffer::GetOnlineScoringInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n",
+                        CGS_ARTIST_WORLD_MODULE_IO_H_FILE, 300);
     return &mOnlineScoringInterface;
 }
 
