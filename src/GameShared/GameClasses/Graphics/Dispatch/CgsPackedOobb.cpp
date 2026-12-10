@@ -1,4 +1,5 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsPackedOobb.h"
+#include "SDKs/EATech/include/rw/math/vpu/matrix44.h"
 
 // ===========================================================================
 // CgsGraphics::PackedOobb::ToMatrix @ 0x827EE300 -- reconstructed from
@@ -171,46 +172,14 @@ void PackedOobb::ToMatrix(rw::math::vpu::Matrix44& roMatrix) const
     roMatrix.zAxis.SetZ(rw::math::vpu::VecFloat(lvZ22, 0));
 }
 
-// ===========================================================================
-// CgsGraphics::PackedOobb::MultiplyByMatrix @ 0x827F0438
-//
-// roOut = ToMatrix(this) * roIn  (row-vector convention: output row i is the
-// linear combination of roIn's four rows weighted by oobb-matrix row i).
-//
-    // The X360 body first calls ToMatrix(this, &stackMatrix), then multiplies each
-    // OOBB row against all four input rows with native VMX multiply/add chains.
-//
-// The asm returns r3 (this); the recovered class declares this `void` (the
-// chained-call return is incidental), so the meaningful effect -- writing roOut
-// -- is what is reproduced.
-// ===========================================================================
-void PackedOobb::MultiplyByMatrix(const rw::math::vpu::Matrix44& roIn,
-                                  rw::math::vpu::Matrix44& roOut) const
+// DecFIGS CgsPackedOobb.h:107 names the decoded matrix lBoxMatrix.
+// ARTIST 0x827F044C decodes it before multiplying the two full matrices.
+void PackedOobb::MultiplyByMatrix(const rw::math::vpu::Matrix44& lMatrixIn,
+                                  rw::math::vpu::Matrix44& lMatrixOut) const
 {
-    rw::math::vpu::Matrix44 lOobb;
-    ToMatrix(lOobb);
-
-    // ARTIST loads all four input rows before its first output store. Preserve
-    // that snapshot on the native path too: roIn and roOut may be the same matrix.
-    const rw::math::vpu::Matrix44 lInput = roIn;
-
-    const rw::math::vpu::Vector4* lapOobbRows[4] =
-        { &lOobb.xAxis, &lOobb.yAxis, &lOobb.zAxis, &lOobb.wAxis };
-    const rw::math::vpu::Vector4* lapInRows[4] =
-        { &lInput.xAxis, &lInput.yAxis, &lInput.zAxis, &lInput.wAxis };
-    rw::math::vpu::Vector4* lapOutRows[4] =
-        { &roOut.xAxis, &roOut.yAxis, &roOut.zAxis, &roOut.wAxis };
-
-    for (int liRow = 0; liRow < 4; ++liRow)
-    {
-        const rw::math::vpu::VectorIntrinsic& lrWeights = lapOobbRows[liRow]->GetVector();
-        rw::math::vpu::VectorIntrinsic lvResult = __vmulfp(
-            __vspltw(lrWeights, 0), lapInRows[0]->GetVector());
-        lvResult = __vmaddfp(__vspltw(lrWeights, 1), lapInRows[1]->GetVector(), lvResult);
-        lvResult = __vmaddfp(__vspltw(lrWeights, 2), lapInRows[2]->GetVector(), lvResult);
-        lvResult = __vmaddfp(__vspltw(lrWeights, 3), lapInRows[3]->GetVector(), lvResult);
-        lapOutRows[liRow]->SetVector(lvResult);
-    }
+    rw::math::vpu::Matrix44 lBoxMatrix;
+    ToMatrix(lBoxMatrix);
+    lMatrixOut = lBoxMatrix * lMatrixIn;
 }
 
 } // namespace CgsGraphics
