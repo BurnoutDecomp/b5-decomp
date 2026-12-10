@@ -467,16 +467,18 @@ s32 BaseOnlineModeScoring::GetAwardParameter(const NetworkAwardData* lpAwardData
 
     switch (leAwardID)
     {
-    case E_ONLINE_AWARD_RACE_WINNER:
-        return lpAwardData->miOverallStandingsPosition;
-    case E_ONLINE_AWARD_TAKEDOWNS_FOR:
-        return lpAwardData->miTakedownsFor;
-    case E_ONLINE_AWARD_TAKEDOWNS_AGAINST:
-        return lpAwardData->miTakedownsAgainst;
-    case E_ONLINE_AWARD_MOST_CRASHES:
-        return lpAwardData->miNumberOfCrashes;
+    // Case groups in ARTIST's source order (the code blocks sit at 0x82313828 drift, 0x82313840 against, 0x82313848 for,
+    // 0x82313850 crashes, 0x82313858 winner; the jump table at 0x823137FC maps the ids to them).
     case E_ONLINE_AWARD_LONGEST_DRIFT:
         return static_cast<s32>(lpAwardData->mfLongestDrift);
+    case E_ONLINE_AWARD_TAKEDOWNS_AGAINST:
+        return lpAwardData->miTakedownsAgainst;
+    case E_ONLINE_AWARD_TAKEDOWNS_FOR:
+        return lpAwardData->miTakedownsFor;
+    case E_ONLINE_AWARD_MOST_CRASHES:
+        return lpAwardData->miNumberOfCrashes;
+    case E_ONLINE_AWARD_RACE_WINNER:
+        return lpAwardData->miOverallStandingsPosition;
     default:
         return 0;
     }

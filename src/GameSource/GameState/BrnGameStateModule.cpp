@@ -59,6 +59,11 @@ namespace BrnGameState
 // OnProfileLoaded @0x823974C4..0x823974DC: `lfs f0, flt_82005450` -- the image word is 0x3F666666
 // (tools/re/x360rd.py 82005450), i.e. 0.9f: the traffic scale posted (action 28) for a rank-0 player.
 static const f32 KF_ONPROFILELOADED_RANK_ZERO_TRAFFIC_SCALE = 0.9f;   // flt_82005450 == 0x3F666666
+// DWARF BrnGameStateModule.cpp:144 / :148 file-scope tunables (printed without `extern`: internal linkage). ShouldStartSnapRaceMode
+// reaches both from one anchor register, 0x82029F30 and 0x82029F20 (x360rd: 30.0 / 0.35), which is how ARTIST addresses a
+// TU's own data.
+static const f32 KF_TIME_FOR_START_RACE_ACTION   = 0.35f;   // 0x82029F20
+static const f32 KF_MAX_SPEED_FOR_START_RACE_MPH = 30.0f;   // 0x82029F30
 #define CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 // ----------------------------------------------------------------------------
 // X360-attested game-action event-type ids + payload sizes (the `li r5,<type>` / `li r6,<size>`
@@ -1561,66 +1566,45 @@ bool GameStateModule::ShouldAllowTimedTutorialTips()
 {
     // One expression, as ARTIST builds it: the result is held in a register and narrowed
     // (0x82356DB0: `li r11,1` / `li r11,0` / `clrlwi r3,r11,24`), not an if-chain of exits.
-    // (read 2 -- the un-homed always-zero byte -- see the banner FLAG.)
+    // ARTIST reads, in order: the player car active (inline), the interface's mbPlayerWrecked byte (+0x28E0 of
+    // mLastActiveRaceCarInterface, 0x82356E1C..0x82356E2C `lbzx 0x3C0C0`), the pause word (IsAnythingPaused), the
+    // junkyard flag (IsInJunkyard, a materialised bool) and the mode pointer (IsInGameMode, cmplwi).
     return mLastActiveRaceCarInterface.IsPlayerCarActive()
-        && miSimPauseFlags == 0
-        && (static_cast<u64>(mCarSelectManager.GetJunkyardId()) & 0xFFFFFFFFull) == 0
-        && mModeManager.GetCurrentGameMode() == 0;
+        && !mLastActiveRaceCarInterface.IsPlayerWrecked()
+        && !IsAnythingPaused()
+        && !mCarSelectManager.IsInJunkyard()
+        && !mModeManager.IsInGameMode();
 }
 
 // [tut-ticker] the declare-only ModeManager accessor, bodied (the X360 inlines the embedded
 // member's address; MugshotManager/TrainingManager reach it by name here).
 // --------------------------------------------------------------------------------------------
-// ApplyCarStats (X360 0x82381188).
+// ApplyCarStats (X360 0x82381188, DWARF BrnGameStateModule.cpp:4425..4432).
 // Publish the newly-selected car's gameplay stats out of its VehicleListEntry as the 24-byte
-// action 198. The six payload words and their sources are read straight off the asm:
-//   [+0]  = entry byte @0xE8 + 1  -> no; see the store map below (byte offsets, not indices).
-// X360 store map (`li r6, 0x18` == 24 bytes, `li r5, 0xC6` == 198):
-//   payload +0x00 <- lbz entry+0x99      payload +0x0C <- lbz entry+0x98
-//   payload +0x04 <- lbz entry+0x9B      payload +0x10 <- lfs entry+0x90 (f32)
-//   payload +0x08 <- lbz entry+0x9A      payload +0x14 <- lbz entry+0xE8
-// ⚠️ FLAG: entry+0x90..+0x9B is inside VehicleListEntry's leading opaque header (maPad0), whose
-// individual gameplay fields are not named yet -- CanAutoRepair()/IsTrophyCar()/GetUnlockRank()
-// are the three bits of it that have been recovered so far. The five reads here are therefore
-// taken as raw bytes/word from that region rather than through named accessors; entry+0xE8 IS
-// named (GetCarType()). DELETE-WHEN the VehicleListEntry gameplay-data sub-object is homed.
+// SendCarStatsAction (action 198, `li r5,0xC6` / `li r6,0x18`): the four stat levels through
+// VehicleListEntryGamePlayData::GetCarStats (header-inline, DWARF VehicleListEntry.h:306; ARTIST reads
+// the bytes entry+0x99 / +0x9B / +0x9A / +0x98 in line), the damage limit (entry+0x90) and the car type
+// (entry+0xE8). Like ARTIST, a null entry fires the assert and falls through (no bail-out return).
 // --------------------------------------------------------------------------------------------
-void GameStateModule::ApplyCarStats(CgsID lCarId, GameStateModuleIO::GameActionQueue* lpQueue)
+void GameStateModule::ApplyCarStats(CgsID lCarModelId, GameStateModuleIO::GameActionQueue* lpActionQueue)
 {
-    const BrnResource::VehicleList* lpVehicleList = mpVehicleList;
-    const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(lCarId);
-    const BrnResource::VehicleListEntry* lpVehicleListEntry =
-        (liVehicleIndex < 0) ? 0 : lpVehicleList->GetVehicleData(liVehicleIndex);
+    // The CgsID overload (VehicleList.h:109, header-inline: GetVehicleIndex, then GetVehicleData, null below 0).
+    const BrnResource::VehicleListEntry* lpVehicleListEntry = mpVehicleList->GetVehicleData(lCarModelId);
 
-    if (lpVehicleListEntry == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpVehicleListEntry", CGS_ASSERT_LOCATION(KAC_GSM_FILE, 4720));
-        CgsDev::Assert::EndAssert();
-        return;   // the X360 falls through into a null deref; bail instead of faulting
-    }
+    CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", KAC_GSM_FILE, 4720);
 
-    const u8* lpcEntryBytes = reinterpret_cast<const u8*>(lpVehicleListEntry);
+    BrnResource::CarStatsCollection lCarStatsCollection;
+    lpVehicleListEntry->GetGamePlayData()->GetCarStats(&lCarStatsCollection);
 
-    struct ApplyCarStatsAction
-    {
-        s32 miStatA;        // entry +0x99
-        s32 miStatB;        // entry +0x9B
-        s32 miStatC;        // entry +0x9A
-        s32 miStatD;        // entry +0x98
-        f32 mfStatE;        // entry +0x90
-        s32 miCarType;      // entry +0xE8 == GetCarType()
-    };
-    ApplyCarStatsAction lAction;
-    lAction.miStatA   = lpcEntryBytes[0x99];
-    lAction.miStatB   = lpcEntryBytes[0x9B];
-    lAction.miStatC   = lpcEntryBytes[0x9A];
-    lAction.miStatD   = lpcEntryBytes[0x98];
-    std::memcpy(&lAction.mfStatE, lpcEntryBytes + 0x90, sizeof(f32));
-    lAction.miCarType = lpVehicleListEntry->GetCarType();
-
-    lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                      KI_ACTION_APPLY_CAR_STATS, sizeof(ApplyCarStatsAction));
+    GameStateModuleIO::SendCarStatsAction lSendCarStatsAction;
+    // Assignment order follows ARTIST's stores: control (+8, 0x82381224), speed (+0), strength (+4), boost (+0xC).
+    lSendCarStatsAction.miCarControl  = lCarStatsCollection.miControlLevel;
+    lSendCarStatsAction.miCarSpeed    = lCarStatsCollection.miSpeedLevel;
+    lSendCarStatsAction.miCarStrength = lCarStatsCollection.miStrengthLevel;
+    lSendCarStatsAction.miCarBoost    = lCarStatsCollection.miBoostLevel;
+    lSendCarStatsAction.mfDamageLimit = lpVehicleListEntry->GetGamePlayData()->GetDamageLimit();
+    lSendCarStatsAction.meCarType     = static_cast<BrnResource::ECarType>(lpVehicleListEntry->GetCarType());
+    lpActionQueue->AddGameAction(lSendCarStatsAction);
 }
 
 // --------------------------------------------------------------------------------------------
@@ -3488,37 +3472,9 @@ const BrnProgression::EventJunction* FindEventJunctionById(
     return 0;
 }
 
-// --------------------------------------------------------------------------------------------
-// "A BLOCKING training tip is on screen right now."
-// The console open-codes this at THREE sites in this wave's chain, always identically
-// (@0x8236382C-5C / @0x82390900-24 / @0x82390D68-8C, r11 = gsm+46640, the EMBEDDED
-// TrainingManager):
-//     lwz r10, 0(r11); cmpwi 0;    beq -> false     <- meTrainingState (+0x00) != INACTIVE
-//     lwz r11, 4(r11); cmpwi 0x4D; blt -> true      <- meCurrentTrainingType (+0x04) < 77
-// BOTH loads are TrainingManager MEMBERS -- `*(gsm+46640)` is meTrainingState, NOT a pointer
-// null test (the 2026-08-26 verify caught that misread: the type idles at -1, signed, so the
-// state term is load-bearing -- without it this returned TRUE on every idle frame and killed
-// the gesture hold + forced canEnter=0 at every junction).
-// 77 is BrnProgression::E_TRAINING_TYPE_NOT_TIMED_COUNT (below = MODAL tip; at/above = ambient
-// timed). Sites:
-//     ShouldStartSnapRaceMode              @0x82363700 (the pre-gate)
-//     CheckIfPlayerIsAtJunctionWithAnEvent @0x82390418 twice (mbCanEnterEventAtJunction, and the
-//                                                     action's own mbCanEnterEvent at LABEL_118)
-// De-inlined over the named accessors: IsTipPending() is bodied as exactly
-// `meTrainingState != E_TRAINING_STATE_INACTIVE` (BrnTrainingManager.cpp:808). The manager is a
-// POINTER on this build (documented include-cycle deviation) -- the null guard is a HOST guard,
-// not the console's first term.
-// --------------------------------------------------------------------------------------------
-bool IsBlockingTrainingTipActive(const TrainingManager* lpTrainingManager)
-{
-    if (lpTrainingManager == 0)
-    {
-        return false;
-    }
-    return lpTrainingManager->IsTipPending() &&
-           lpTrainingManager->GetCurrentTrainingType() <
-               BrnProgression::E_TRAINING_TYPE_NOT_TIMED_COUNT;
-}
+// A blocking training tip is on screen: ARTIST open-codes `meTrainingState != INACTIVE && meCurrentTrainingType < 77`
+// (E_TRAINING_TYPE_NOT_TIMED_COUNT) at ShouldStartSnapRaceMode 0x8236382C and CheckIfPlayerIsAtJunctionWithAnEvent
+// 0x82390900 / 0x82390D68, through the embedded TrainingManager at +0xB630; the three sites write it in line.
 
 // ---- the showtime arm's three console literals, all image-read out of the ARTIST .rdata -----
 // flt_82CDB8CC == 0x41200000 == 10.0f. The arm squares it (`fmuls f30, f0, f0` @0x8239A60C) and
@@ -3773,7 +3729,7 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
         bool lbCanEnterEvent = false;
         if (mModeManager.GetCurrentGameMode() == 0)
         {
-            lbCanEnterEvent = !IsBlockingTrainingTipActive(&mTrainingManager) &&
+            lbCanEnterEvent = !mTrainingManager.IsVoiceoverPlaying() &&
                               !(lpState->mfSpeedMPH > 30.0f);
         }
 
@@ -3879,7 +3835,7 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
             bool lbActionCanEnterEvent = false;
             if (mbCanEnterEventAtJunction && lbEventUnlocked)
             {
-                lbActionCanEnterEvent = !IsBlockingTrainingTipActive(&mTrainingManager);
+                lbActionCanEnterEvent = !mTrainingManager.IsVoiceoverPlaying();
             }
             lAction.mbCanEnterEvent = lbActionCanEnterEvent;
         }
@@ -3963,89 +3919,47 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
 // anything but 2, so the branch is load-bearing documentation of the discriminant. The Hex-Rays
 // form of that store is `*a5 = ((_cntlzw(v19) & 0x20) == 0) + 1`, i.e. (v19 != 0) + 1.
 // ============================================================================================
-bool GameStateModule::ShouldStartSnapRaceMode(bool                     lbRaceModePressed,
-                                              f32                      lfGameTimestep,
+bool GameStateModule::ShouldStartSnapRaceMode(bool                     lbPlayerRequestedRaceStart,
+                                              f32                      lfTimeStep,
                                               EGameModeStartMechanism* lpOutStartMechanism)
 {
     CGS_ASSERT_AT(lpOutStartMechanism != 0, "lpOutStartMechanism", CGS_ARTIST_FILE, 5161);                   // :5161
-    if (lpOutStartMechanism == 0)
+
+    // ARTIST 0x82363780..0x82363860: every failed precondition branches to the one block that re-arms the hold timer
+    // (0x82363950) and returns false, so they are one condition chain: the player car active (header-inline, with its
+    // :967 assert), not crashing, engine running, not inside a mode other than the online lobby / showtime, standing
+    // at the lights, and no blocking training tip.
+    if (!mLastActiveRaceCarInterface.IsPlayerCarActive() ||
+        mLastActiveRaceCarInterface.IsPlayerCarCrashing() ||
+        mLastActiveRaceCarInterface.GetPlayerEngineState() != BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING ||
+        (mModeManager.IsInGameMode() && !mModeManager.IsOnlineFreeBurnLobby()) ||
+        !mTriggerQueryManager.IsPlayerInTrafficLightRegion() ||
+        mTrainingManager.IsVoiceoverPlaying())
     {
-        return false;   // [GUARD]
-    }
-
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface& lrInterface =
-        mLastActiveRaceCarInterface;
-
-    CGS_ASSERT_AT(lrInterface.GetPlayerActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE, 967);      // interface :967
-
-    const ::EActiveRaceCarIndex lePlayerIndex = lrInterface.GetPlayerActiveRaceCarIndex();
-
-    const bool lbPlayerCarActive = (lePlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                                   lrInterface.IsPlayerCarActive();
-    if (!lbPlayerCarActive)
-    {
-        mfSnapRaceStartHoldSeconds = 0.35f;
-        return false;
-    }
-
-    if (lrInterface.IsPlayerCarCrashing() ||
-        lePlayerIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID ||
-        lrInterface.GetPlayerEngineState() !=
-            BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING)
-    {
-        mfSnapRaceStartHoldSeconds = 0.35f;
-        return false;
-    }
-
-    if (mModeManager.GetCurrentGameMode() != 0)
-    {
-        const GameStateModuleIO::EGameModeType leType = mModeManager.GetCurrentGameModeType();
-        if (leType != GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY &&
-            leType != GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
-        {
-            mfSnapRaceStartHoldSeconds = 0.35f;
-            return false;
-        }
-    }
-
-    if (!mTriggerQueryManager.IsPlayerInTrafficLightRegion())
-    {
-        mfSnapRaceStartHoldSeconds = 0.35f;
-        return false;
-    }
-
-    if (IsBlockingTrainingTipActive(&mTrainingManager))
-    {
-        mfSnapRaceStartHoldSeconds = 0.35f;
+        mfSnapRaceStartHoldSeconds = KF_TIME_FOR_START_RACE_ACTION;
         return false;
     }
 
     const BrnPhysics::Vehicle::RaceCarState* lpPlayerRaceCarState =
-        lrInterface.GetRaceCarState(lrInterface.GetPlayerActiveRaceCarIndex());
+        mLastActiveRaceCarInterface.GetRaceCarState(mLastActiveRaceCarInterface.GetPlayerActiveRaceCarIndex());
     CGS_ASSERT_AT(lpPlayerRaceCarState != 0, "lpPlayerRaceCarState", CGS_ARTIST_FILE, 5196);                 // :5196
-    if (lpPlayerRaceCarState == 0)
-    {
-        return false;   // [GUARD]
-    }
 
-    if (!lbRaceModePressed || lpPlayerRaceCarState->mfSpeedMPH > 30.0f)
+    if (!lbPlayerRequestedRaceStart || lpPlayerRaceCarState->mfSpeedMPH > KF_MAX_SPEED_FOR_START_RACE_MPH)
     {
-        mfSnapRaceStartHoldSeconds = 0.35f;
+        mfSnapRaceStartHoldSeconds = KF_TIME_FOR_START_RACE_ACTION;
         return false;
     }
 
-    // The hold. `v18 = timer - dt; timer = v18; if (v18 > 0.0 || IsSimPaused(1,0)) return 0;`
-    mfSnapRaceStartHoldSeconds -= lfGameTimestep;
+    // The hold: ARTIST stores the decremented timer, and leaves it as is while it is above zero or the sim is paused.
+    mfSnapRaceStartHoldSeconds -= lfTimeStep;
     if (mfSnapRaceStartHoldSeconds > 0.0f || IsSimPaused(true, false))
     {
         return false;
     }
 
-    const bool lbAtLights = mTriggerQueryManager.IsPlayerInTrafficLightRegion();
-    mfSnapRaceStartHoldSeconds = 0.35f;
-    *lpOutStartMechanism = lbAtLights ? E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS
-                                      : E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_ANYWHERE;
+    mfSnapRaceStartHoldSeconds = KF_TIME_FOR_START_RACE_ACTION;
+    *lpOutStartMechanism = mTriggerQueryManager.IsPlayerInTrafficLightRegion() ? E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS
+                                                                                : E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_ANYWHERE;
 
     return true;
 }

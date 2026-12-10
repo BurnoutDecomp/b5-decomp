@@ -1674,8 +1674,7 @@ namespace BrnGame
         BrnWorldIO::UpdateInputBuffer* lpWorldInput,
         const BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutput)
     {
-        CGS_ASSERT(lpWorldInput != 0, "lpWorldInput");
-        CGS_ASSERT(lpGameStateOutput != 0, "lpGameStateOutput");
+        // ARTIST 0x823E1890..0x823E1980 holds no assert: the PC-era null checks of both parameters are gone.
 
         // 1. the GAME-ACTION queue (sub_823B96F0 -> AppendGameActionQueue 0x823C8B80). Both
         //    sides are the same CgsModule::VariableEventQueue<13312,16> instantiation.
@@ -3470,9 +3469,9 @@ namespace BrnGame
         case E_GAMEUPDATESTAGE_PREPARE:
             if (!GamePrepare())
                 break;
-            meGameUpdateStage = E_GAMEUPDATESTAGE_MAIN;
-            GameMain();
-            break;
+            // A finished prepare falls into the main stage: ARTIST 0x823F0AC4 branches past, and 0x823F0AC8..0x823F0AD4
+            // (store MAIN, GameMain) is the one block both the PREPARE and MAIN arms reach.
+            // fall through
 
         case E_GAMEUPDATESTAGE_MAIN:
             meGameUpdateStage = E_GAMEUPDATESTAGE_MAIN;

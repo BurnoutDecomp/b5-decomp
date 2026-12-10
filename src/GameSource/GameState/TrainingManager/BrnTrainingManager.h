@@ -124,7 +124,17 @@ public:
     // ------------------------------------------------------------------------
 
     // True when a training tip is already pending (X360 reads *(this+0) == the FSM state slot).
-    bool IsTipPending() const;
+    // Header-inline: ARTIST holds no copy and reads `*(this+0)` in line at ShouldStartSnapRaceMode (0x82363834) and
+    // CheckIfPlayerIsAtJunctionWithAnEvent (0x82390900, 0x82390D68).
+    bool IsTipPending() const { return meTrainingState != E_TRAINING_STATE_INACTIVE; }
+
+    // DWARF h:101 (public, const; no .cpp definition and no ARTIST copy): the member the three sites above call. Its body is
+    // read from ARTIST's expansions: the state word (+0) non-zero and the type (+4) below E_TRAINING_TYPE_NOT_TIMED_COUNT.
+    bool IsVoiceoverPlaying() const
+    {
+        return meTrainingState != E_TRAINING_STATE_INACTIVE &&
+               meCurrentTrainingType < BrnProgression::E_TRAINING_TYPE_NOT_TIMED_COUNT;
+    }
 
     // The player Profile (X360 forwards mpProgressionManager->GetProfile(); the *(this+8) the asm
     // reads). Used to skip a tip the player has already seen.

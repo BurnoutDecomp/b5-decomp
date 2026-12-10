@@ -223,9 +223,19 @@ const Attrib::Gen::shotgroup& DirectorResourceManager::GetEventIntroShots(
 {
     switch (liEventMode)
     {
-    case 2:     // E_MODE_OFFLINE_SHOWTIME
-    case 16:    // E_MODE_ONLINE_SHOWTIME
-        return mRaceStartGroup;                       // +568  (0x238)
+    // Arm order follows ARTIST's code blocks (0x821F6B3C online, 0x821F6B44 lobby, 0x821F6B4C road rage, 0x821F6B54
+    // burning route, 0x821F6B5C stunt, 0x821F6B64 marked man); the two showtime ids resolve to the final
+    // `addi r3,r31,0x238` at 0x821F6B9C.
+    case 10:    // E_MODE_ONLINE_RACE
+    case 11:    // E_MODE_ONLINE_ROAD_RAGE
+    case 12:    // E_MODE_ONLINE_FUGITIVE
+    case 13:    // E_MODE_ONLINE_BURNING_HOME_RUN
+    case 14:    // E_MODE_ONLINE_FREE_BURN
+    case 17:    // E_MODE_ONLINE_MODE_END / E_MODE_COUNT
+        return mOnlineRaceStart;                      // +616  (0x268)
+
+    case 15:    // E_MODE_ONLINE_FREE_BURN_LOBBY
+        return mOnlineLobbyStartGroup;                // +696  (0x2B8)
 
     case 3:     // E_MODE_ROAD_RAGE
         return mRoadRageStartGroup;                   // +584  (0x248)
@@ -239,16 +249,9 @@ const Attrib::Gen::shotgroup& DirectorResourceManager::GetEventIntroShots(
     case 8:     // E_MODE_MARKED_MAN
         return mMarkedManStartGroup;                  // +744  (0x2E8)
 
-    case 10:    // E_MODE_ONLINE_RACE
-    case 11:    // E_MODE_ONLINE_ROAD_RAGE
-    case 12:    // E_MODE_ONLINE_FUGITIVE
-    case 13:    // E_MODE_ONLINE_BURNING_HOME_RUN
-    case 14:    // E_MODE_ONLINE_FREE_BURN
-    case 17:    // E_MODE_ONLINE_MODE_END / E_MODE_COUNT
-        return mOnlineRaceStart;                      // +616  (0x268)
-
-    case 15:    // E_MODE_ONLINE_FREE_BURN_LOBBY
-        return mOnlineLobbyStartGroup;                // +696  (0x2B8)
+    case 2:     // E_MODE_OFFLINE_SHOWTIME
+    case 16:    // E_MODE_ONLINE_SHOWTIME
+        return mRaceStartGroup;                       // +568  (0x238)
 
     case 0:     // E_MODE_OFFLINE_RACE
     case 1:     // E_MODE_FACE_OFF

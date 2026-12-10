@@ -563,15 +563,9 @@ LightTriggerId TriggerQueryManager::GetPlayerCurrentTrafficLightId() const
     return mPlayerCurrentTrafficLightId;
 }
 
-// [gateui] BODIED 2026-08-20. The X360 emits no symbol -- it inlines the single byte read at
-// this+1809 at every call site, including inside GetPlayerCurrentTrafficLightId's own assert just
-// above (which is why it showed up as an UNDEF external the moment this TU was measured for the
-// gateui mount: the assert names it, the header declared it "body elsewhere in the full TU", and
-// nowhere in the tree was that body).
-bool TriggerQueryManager::IsPlayerInTrafficLightRegion() const
-{
-    return mbPlayerInTrafficLightRegion;
-}
+// IsPlayerInTrafficLightRegion is header-inline (BrnTriggerQueryManager.h; DWARF's _compile entry has an empty body for
+// it): the X360 emits no symbol and reads the single byte at this+1809 at every call site, including inside
+// GetPlayerCurrentTrafficLightId's own assert just above.
 
 // ----------------------------------------------------------------------------
 // [gateui] The two active-trigger-set read accessors -- BODIED 2026-08-20.

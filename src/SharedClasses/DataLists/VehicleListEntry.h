@@ -43,6 +43,15 @@ enum ECarType : int
     E_CARTYPE_INVALID    = E_CARTYPE_COUNT
 };
 
+// DWARF VehicleListEntry.h:61..:69: the four stat levels GetCarStats copies out (member order from the dump).
+struct CarStatsCollection
+{
+    s32 miSpeedLevel;      // DWARF h:65
+    s32 miStrengthLevel;   // DWARF h:66
+    s32 miControlLevel;    // DWARF h:67
+    s32 miBoostLevel;      // DWARF h:68
+};
+
 // DWARF VehicleListEntry.h:207: the 12-byte gameplay block at entry +0x90 (mfDamageLimit h:309, mxFlags h:310, muStats h:311,
 // private there; the entry's own header-inline readers below are its friend). ARTIST has no out-of-line member of it or of
 // VehicleListEntry: every reader loads the words in line. The flag bits are the ones the console's own text names:
@@ -62,10 +71,24 @@ struct VehicleListEntryGamePlayData
         E_PLAYERSTATS_FORCE_DWORD = 0xFFFFFFFFu,
     };
 
+    f32  GetDamageLimit() const { return mfDamageLimit; }                      // DWARF h:272
     u8   GetStat(EPlayerStats leStat) const { return muStats[leStat]; }        // DWARF h:275
     bool IsRaceVehicle() const { return (mxFlags & KU_FLAG_RACE_VEHICLE) != 0; }   // DWARF h:278
     bool CanBePainted() const { return (mxFlags & KU_FLAG_CAN_BE_PAINTED) != 0; }  // DWARF h:290
     bool IsTrailer() const { return (mxFlags & KU_FLAG_TRAILER) != 0; }        // DWARF h:293
+
+    // DWARF h:306, header-inline (no .cpp entry in the dumps). ARTIST has no out-of-line copy: ApplyCarStats 0x82381188
+    // reads the four stat bytes in line (+0x99 speed, +0x9B strength, +0x9A control, +0x98 boost of the entry).
+    void GetCarStats(CarStatsCollection* lpCarStats) const
+    {
+        // Statement order (boost, then control / speed / strength): the PS3 line table loads control (+0xA), speed (+9)
+        // and strength (+0xB) from the inlined body at VehicleListEntry.h:615 / :618 / :621, three lines apart, so boost
+        // (+8) is the statement before them; ApplyCarStats compiles to ARTIST's bytes with this order only.
+        lpCarStats->miBoostLevel    = GetStat(E_PLAYERSTATS_BOOST);
+        lpCarStats->miControlLevel  = GetStat(E_PLAYERSTATS_CONTROL);
+        lpCarStats->miSpeedLevel    = GetStat(E_PLAYERSTATS_SPEED);
+        lpCarStats->miStrengthLevel = GetStat(E_PLAYERSTATS_STRENGTH);
+    }
 
 private:
     friend struct VehicleListEntry;

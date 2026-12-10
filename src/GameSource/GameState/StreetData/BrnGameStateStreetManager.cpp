@@ -3062,35 +3062,26 @@ namespace BrnGameState
     // early-outs without writing). Once resolved, a bounds-checked slot in
     // maChallengeData receives the entry via ChallengePlayerScoreEntry::Copy.
     // -----------------------------------------------------------------------
-    void StreetManager::SetChallengeUserScore( BrnStreetData::ChallengeIndex liRoadIndex,
-                                               const BrnStreetData::ChallengePlayerScoreEntry* lpEntry,
-                                               bool lbUpdateHighScore )
+    void StreetManager::SetChallengeUserScore( BrnStreetData::ChallengeIndex liIndex,
+                                               const BrnStreetData::ChallengePlayerScoreEntry* lpData,
+                                               bool lbIndexNeedsMappingToSaveGameIndex )
     {
-        CGS_ASSERT_AT( lpEntry, "lpData", CGS_ARTIST_FILE, 3654 );
+        // DWARF BrnGameStateStreetManager.cpp:3627 lists one local, liChallengeIndex. ARTIST 0x823360C4..0x82336110
+        // inlines the save-game slot scan (GetSaveGameChallengeIndexByRoadID, as GetChallengeUserScore does).
+        BrnStreetData::ChallengeIndex liChallengeIndex = liIndex;
 
-        if ( lbUpdateHighScore )
+        CGS_ASSERT_AT( lpData, "lpData", CGS_ARTIST_FILE, 3654 );
+
+        if ( lbIndexNeedsMappingToSaveGameIndex )
         {
-            const BrnStreetData::Road* lpRoad = GetStreetData()->GetRoad( liRoadIndex );
-
-            BrnStreetData::ChallengeIndex liChallengeIndex = 0;
-            const ::CgsID* lpTableEntry = KAA_SAVE_GAME_CHALLENGE_ROAD_IDS;
-            while ( *lpTableEntry != lpRoad->GetId() )
-            {
-                ++lpTableEntry;
-                ++liChallengeIndex;
-                if ( lpTableEntry >= &KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[KI_MAX_CHALLENGES] )
-                {
-                    return;
-                }
-            }
-            liRoadIndex = liChallengeIndex;
+            liChallengeIndex = GetSaveGameChallengeIndexByRoadID( mpStreetData->GetRoad( liIndex )->GetId() );
         }
 
-        if ( liRoadIndex >= 0 )
+        if ( liChallengeIndex >= 0 )
         {
-            CGS_ASSERT_AT( liRoadIndex < KI_MAX_CHALLENGES,
+            CGS_ASSERT_AT( liChallengeIndex < KI_MAX_CHALLENGES,
                         "liChallengeIndex < BrnGameState::KI_MAX_CHALLENGES", CGS_ARTIST_FILE, 3665 );
-            maChallengeData[liRoadIndex].Copy( lpEntry );
+            maChallengeData[liChallengeIndex].Copy( lpData );
         }
     }
 

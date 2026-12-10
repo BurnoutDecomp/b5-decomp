@@ -109,51 +109,6 @@ namespace BrnGameState
         static const f32 KF_TAKEDOWN_CAMERA_EARLY_OUT_TIME     = 0.2f;    // 0x8202AC1C
         static const f32 KR_MIN_TAKEDOWN_CAMERA_EARLY_OUT_SPEED = 1.0f;   // 0x82001C98 (m/s, |mLinearVelocity|)
 
-    namespace
-    {
-
-        // The block StartTakedownCamera and UpdateTakedownCamera both inline (asm cited above).
-        f32 TimeInTakedownCamera(const ModeManager* lpModeManager)
-        {
-            if (lpModeManager->GetCurrentGameMode() == 0)
-            {
-                return KF_PURSUIT_TIME_IN_TAKEDOWN_CAM;
-            }
-            if (lpModeManager->GetCurrentGameModeType() == GameStateModuleIO::E_MODE_ROAD_RAGE)
-            {
-                return KF_ROAD_RAGE_TIME_IN_TAKEDOWN_CAM;
-            }
-            return KF_NORMAL_TIME_IN_TAKEDOWN_CAM;
-        }
-
-        // The console's SetTakedownCameraAction / SetPlayerCarDriverAction builders. The X360 leaves
-        // the unwritten bytes of both records as stack residue; they are zeroed here so the payload
-        // is deterministic (no consumer reads them).
-        void PostTakedownCameraState(GameStateModuleIO::GameActionQueue* lpGameActionQueue,
-                                     EActiveRaceCarIndex leFocusOnRaceCarIndex, bool lbActive, bool lbIsRevengeTakedown)
-        {
-            GameStateModuleIO::SetTakedownCameraAction lAction;
-            lAction.meFocusOnRaceCarIndex = leFocusOnRaceCarIndex;
-            lAction.mbActive              = lbActive;
-            lAction.mbIsSignature         = false;
-            lAction.mbIsRevengeTakedown   = lbIsRevengeTakedown;
-            lAction.muPad07               = 0;
-            lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                                        GameStateModuleIO::E_ACTION_SET_TAKEDOWN_CAMERA_STATE,
-                                        static_cast<s32>(sizeof(lAction)));
-        }
-
-        void PostPlayerCarDriver(GameStateModuleIO::GameActionQueue* lpGameActionQueue, BrnWorld::CarControl leCarControl)
-        {
-            GameStateModuleIO::SetPlayerCarDriverAction lAction = GameStateModuleIO::SetPlayerCarDriverAction();
-            lAction.meCarControl  = leCarControl;
-            lAction.mbIsDriveThru = false;
-            lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                                        GameStateModuleIO::E_ACTION_SET_PLAYER_CAR_DRIVER,
-                                        static_cast<s32>(sizeof(lAction)));
-        }
-    }
-
     // =========================================================================================
     // Construct -- no out-of-line X360 symbol: inlined into GameStateModule::Construct @0x82380388
     // (r23 = gsm+0x238 == this):
@@ -372,84 +327,53 @@ namespace BrnGameState
             return;
         }
 
-        // sub_82310240 == GetPlayerRaceCarState (asserts IsPlayerCarActive(), header line 1266)
-        const RaceCarState* lpPlayerState = lpActiveCarInterface->GetPlayerRaceCarState();
-
-        // 0x82388B5C..0x82388C10: the car's up axis (mTransform row 1, +512) crossed with world up
-        // (0,1,0), the cross product's magnitude signed by its Y lane (+1 / 0 / -1 via the two vsel),
-        // through XMVectorASin -- the same two-permute cross + signed-magnitude + asin idiom
-        // StuntAttackMode uses for its start-direction angle. NOTE (console behaviour, reproduced):
-        // for up x (0,1,0) the Y lane is identically zero, so the sign -- and the angle -- is always
-        // 0 here; the tilt arm can only fire if the up axis carries a non-zero product, which it
-        // never does. Kept as the console computes it.
-        const Vector3 lWorldUp(0.0f, 1.0f, 0.0f);
-        const Vector3 lCrossProduct = rw::math::vpu::Cross(lpPlayerState->mTransform.yAxis, lWorldUp);
-
-        f32 lfSign = 0.0f;
-        if (lCrossProduct.mV.y > 0.0f)
-        {
-            lfSign = 1.0f;
-        }
-        else if (lCrossProduct.mV.y < 0.0f)
-        {
-            lfSign = -1.0f;
-        }
-        const f32 lfTiltAngle = static_cast<f32>(std::asin(static_cast<double>(lfSign * rw::math::vpu::Magnitude(lCrossProduct))));
-
-        // 0x82388B64/0x82388B9C: mfSpeedMPH (+972) in m/s
-        const f32 lfPlayerSpeed = lpPlayerState->mfSpeedMPH * CgsCore::KF_MPH_TO_MPS;
+        // DWARF BrnTakedownManager.cpp:320..:327 locals (lpRaceCarState, lfPlayerSpeed, lPlayerUp, lUpCrossProd,
+        // lfPlayerAngleFromUp, ...). ARTIST 0x82388B10..0x82388C00: the car's up axis (mTransform row 1, +0x200) crossed
+        // with a (0, 1, 0) temporary, the cross product's magnitude signed by its Y lane (Sgn), through ASin (the XDK's
+        // XMVectorASin at 0x82388C00); the speed is mfSpeedMPH (+0x3CC) in m/s.
+        const RaceCarState* lpRaceCarState = lpActiveCarInterface->GetPlayerRaceCarState();
+        s32 liNumWheelsOffGround = 0;
+        bool lbBadSpeedValue = false;
+        const f32 lfPlayerSpeed = lpRaceCarState->mfSpeedMPH * CgsCore::KF_MPH_TO_MPS;
+        const Vector3 lPlayerUp = lpRaceCarState->mTransform.yAxis;
+        const Vector3 lUpCrossProd = rw::math::vpu::Cross(lPlayerUp, Vector3(0.0f, 1.0f, 0.0f));
+        const f32 lfPlayerAngleFromUp = rw::math::vpu::ASin(rw::math::vpu::Magnitude(lUpCrossProd) * rw::math::vpu::Sgn(lUpCrossProd.GetY()));
 
         // 0x82388C04..0x82388C64: count the wheels off the ground (WheelLite+40 == mRoadContact.mbIsOnGround)
-        s32 liWheelsOffGround = 0;
-        for (s32 liWheel = 0; liWheel < 4; ++liWheel)
+        for (s32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)
         {
-            if (!lpPlayerState->maWheels[liWheel].mRoadContact.mbIsOnGround)
+            if (!lpRaceCarState->maWheels[liWheelIndex].mRoadContact.mbIsOnGround)
             {
-                ++liWheelsOffGround;
+                ++liNumWheelsOffGround;
             }
         }
-        if (liWheelsOffGround < KI_WHEELS_OFF_GROUND_FOR_PLAYER_RESET)
-        {
-            mfTimeWithWheelsOffGround = 0.0f;
-        }
-        else
+        if (liNumWheelsOffGround >= KI_WHEELS_OFF_GROUND_FOR_PLAYER_RESET)
         {
             mfTimeWithWheelsOffGround += lfDeltaTime;
         }
-
-        // 0x82388C68..0x82388CA8: the speed tests only apply inside a game mode
-        bool lbSpeedDropped = false;
-        if (mpModeManager->GetCurrentGameMode() != 0)
+        else
         {
-            lbSpeedDropped = (lfPlayerSpeed < KF_MIN_SPEED_FOR_PLAYER_RESET) ||
-                             (lfPlayerSpeed < mfPlayerSpeedAtTakedown - KF_SPEED_DROP_FOR_PLAYER_RESET);
+            mfTimeWithWheelsOffGround = 0.0f;
+        }
+
+        // 0x82388C68..0x82388CA8: the speed tests only apply inside a game mode (IsInGameMode is header-inline, DWARF
+        // BrnModeManager.h:179; ARTIST tests the pointer with cmplwi)
+        if (mpModeManager->IsInGameMode())
+        {
+            lbBadSpeedValue = (lfPlayerSpeed < KF_MIN_SPEED_FOR_PLAYER_RESET) ||
+                              (lfPlayerSpeed < mfPlayerSpeedAtTakedown - KF_SPEED_DROP_FOR_PLAYER_RESET);
         }
 
         // 0x82388CB0..0x82388D6C: the four-way OR, in the console's order
-        const bool lbNeedsReset =
-            lbSpeedDropped ||
+        if (lbBadSpeedValue ||
             (mfTimeWithWheelsOffGround >= KF_MIN_TIME_IN_AIR_FOR_PLAYER_RESET) ||
-            (lfTiltAngle > KF_MIN_ANGLE_FOR_PLAYER_RESET) ||
-            (rw::math::vpu::Magnitude(lpPlayerState->mAngularVelocity) > KF_MAX_ANGULAR_VELOCITY_FOR_PLAYER_RESET);
-
-        if (lbNeedsReset)
+            (lfPlayerAngleFromUp > KF_MIN_ANGLE_FOR_PLAYER_RESET) ||
+            (rw::math::vpu::Magnitude(lpRaceCarState->mAngularVelocity) > KF_MAX_ANGULAR_VELOCITY_FOR_PLAYER_RESET))
         {
-            // 0x82388D70..0x82388D9C: the two fsel = clamp(mfPlayerSpeedAtTakedown, MIN, MAX)
-            f32 lfResetSpeed = mfPlayerSpeedAtTakedown;
-            if (lfResetSpeed < KF_MIN_SPEED_FOR_PLAYER_RESET)
-            {
-                lfResetSpeed = KF_MIN_SPEED_FOR_PLAYER_RESET;
-            }
-            if (lfResetSpeed > KF_MAX_SPEED_FOR_PLAYER_RESET)
-            {
-                lfResetSpeed = KF_MAX_SPEED_FOR_PLAYER_RESET;
-            }
-
-            GameStateModuleIO::ResetPlayerCarOnTrackAction lAction;
-            lAction.mfSpeed = lfResetSpeed;
-            lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                                        GameStateModuleIO::E_ACTION_RESET_PLAYER_CAR_ON_TRACK,
-                                        static_cast<s32>(sizeof(lAction)));
+            // 0x82388D70..0x82388D9C: the two fsel = Clamp(mfPlayerSpeedAtTakedown, MIN, MAX)
+            GameStateModuleIO::ResetPlayerCarOnTrackAction lResetPlayerCarOnTrack;
+            lResetPlayerCarOnTrack.mfSpeed = rw::math::vpu::Clamp(mfPlayerSpeedAtTakedown, KF_MIN_SPEED_FOR_PLAYER_RESET, KF_MAX_SPEED_FOR_PLAYER_RESET);
+            lpGameActionQueue->AddGameAction(lResetPlayerCarOnTrack);
 
             mbDoneResetThisTakedown = true;
         }
@@ -705,10 +629,9 @@ namespace BrnGameState
 
         UpdateTakedownTimes(lpActiveCarInterface, lfDeltaTime);
 
-        // Showtime never runs the takedown camera / reset: kill a live camera, else tick the reset logic.
-        const GameStateModuleIO::EGameModeType leGameModeType = mpModeManager->GetCurrentGameModeType();
-        if (leGameModeType == GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME ||
-            leGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
+        // Showtime never runs the takedown camera / reset: kill a live camera, else tick the reset logic
+        // (ARTIST 0x8239FBE0..0x8239FC78; IsShowtimeGameMode is header-inline, DWARF BrnModeManager.h:441).
+        if (mpModeManager->IsShowtimeGameMode())
         {
             if (IsInTakedownCamera())
             {
@@ -720,47 +643,24 @@ namespace BrnGameState
             UpdatePlayerResetStatus(lpActiveCarInterface, lpOutput->GetGameActionQueue(), lfDeltaTime);
         }
 
-        // Local crash classification runs only for an active player car whose engine is running
-        // (offline; online skips the engine test) in a mode that has not disabled takedowns
-        // (`rlwinm r11,r11,0,9,9` @0x8239FD38 == muFlags bit 22 == KU_FLAG_DISABLE_ALL_TDS).
-        bool lbDetectTakedowns = lpActiveCarInterface->IsPlayerCarActive();
-        if (lbDetectTakedowns && !mpModeManager->IsOnlineGameMode())
+        // Local crash classification runs only for an active player car whose engine is running (offline; online
+        // skips the engine test) in a mode that allows takedowns (DWARF local lbTakedownsAllowed, cpp:204;
+        // ARTIST 0x8239FCA8..0x8239FD68, the mode's DISABLE_ALL_TDS bit through CurrentGameModeAllowsTakedowns).
+        bool lbTakedownsAllowed = lpActiveCarInterface->IsPlayerCarActive();
+        if (lbTakedownsAllowed && !mpModeManager->IsOnlineGameMode())
         {
-            lbDetectTakedowns = lpActiveCarInterface->GetPlayerEngineState() == E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
+            lbTakedownsAllowed &= (lpActiveCarInterface->GetPlayerEngineState() == E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING);
         }
-        if (lbDetectTakedowns && mpModeManager->GetCurrentGameMode() != 0)
+        if (lbTakedownsAllowed)
         {
-            lbDetectTakedowns = !mpModeManager->GetCurrentGameModeParams()->GetFlag(GameModeParams::KU_FLAG_DISABLE_ALL_TDS);
+            lbTakedownsAllowed &= mpModeManager->CurrentGameModeAllowsTakedowns();
         }
-        if (lbDetectTakedowns)
+        if (lbTakedownsAllowed)
         {
             DetectTakedowns(lpInput, lpOutput, lpRaceCarCrashEventQueue, lpActiveCarInterface, lpLastTrafficTypeResponseQueue);
         }
 
         DetectNetworkTakedowns(lpInput, lpActiveCarInterface, lpOutput);
-
-        // =====================================================================================
-        // [PC HARNESS, NOT X360] BRN_TD_LADDER=<firstSeconds>[:<periodSeconds>] -- the TAKEDOWN
-        // TYPE DISPLAY LADDER.
-        //
-        // ⭐ WHY. The takedown HUD banner is only ever produced INSIDE A GAME MODE: the console's
-        // ProcessTakedownEvent pushes the TakedownEvent onto the output queue only in its
-        // `mpCurrentGameMode != 0` arm (@0x82393E9C; the free-burn else-arm posts the rival
-        // SHUTDOWN instead and queues nothing). So "does a VERTICAL show as TDGdVert" cannot be
-        // answered by driving around free burn at all, and a scripted drive cannot be made to
-        // produce a vertical, a T-bone AND a traffic check inside one event on demand.
-        // THIS INVENTS NOTHING. It arms exactly the record the console's OWN debug callback
-        // "Force takedown" arms (TakedownManagerDebugComponent::ForceTakedownCallback
-        // @0x823597F8 -- Clear, mbWaitingOnTakedown, aggressor 0, victim 1) and changes ONE field:
-        // the takedown TYPE, walked through the enum. Everything downstream -- ProcessQueuedTakedowns,
-        // ProcessTakedownEvent, the output queue, TranslateTakedownsToGuiEvents, HandleTakedown,
-        // KAPC_TAKEDOWN_TYPES -- is the console's own code, unmodified.
-        // ⛔ A CAPABILITY, not an instrument: it awards takedowns nobody earned. Off unless set,
-        // and it must be in the harness wipe list.
-        // DELETE-WHEN every type is proven on film from organic play.
-        // =====================================================================================
-        {
-        }
 
         ProcessQueuedTakedowns(lpInput, lpActiveCarInterface, lpOutput, lfDeltaTime);
 
@@ -769,23 +669,18 @@ namespace BrnGameState
             UpdateTakedownCamera(lfDeltaTime, lpOutput, lpActiveCarInterface);
         }
 
-        // Hand the car back to the player KF_PLAYER_CONTROL_RETURN_DELAY_TIME after the camera released
-        // it: action 7 with only the driver word (1 == entity module) and the drive-thru flag (0)
-        // written (@0x8239FE1C..0x8239FE3C); the rest of the record is stack residue on the console,
-        // zeroed here for reproducibility.
+        // Hand the car back to the player KF_PLAYER_CONTROL_RETURN_DELAY_TIME after the camera released it
+        // (DWARF local lSetPlayerCarDriverAction, cpp:243, posted with AddGameAction<T>). ARTIST writes only the driver
+        // word (1 == entity module) and the drive-thru flag (0) (0x8239FE1C..0x8239FE28); the rest stays unwritten.
         if (mbPlayerWaitingForControl)
         {
             mfPlayerControlTimer += lfDeltaTime;
             if (mfPlayerControlTimer > KF_PLAYER_CONTROL_RETURN_DELAY_TIME)
             {
                 GameStateModuleIO::SetPlayerCarDriverAction lSetPlayerCarDriverAction;
-                std::memset(&lSetPlayerCarDriverAction, 0, sizeof(lSetPlayerCarDriverAction));
                 lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
                 lSetPlayerCarDriverAction.mbIsDriveThru = false;
-                lpOutput->GetGameActionQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lSetPlayerCarDriverAction),
-                    GameStateModuleIO::E_ACTION_SET_PLAYER_CAR_DRIVER,
-                    static_cast<s32>(sizeof(lSetPlayerCarDriverAction)));
+                lpOutput->GetGameActionQueue()->AddGameAction(lSetPlayerCarDriverAction);
                 mbPlayerWaitingForControl = false;
             }
         }
@@ -1092,13 +987,16 @@ namespace BrnGameState
                    "leAggressorActiveRaceCarIndex != leVictimActiveRaceCarIndex", CGS_ARTIST_FILE, 728);                     // :728
 
         // Was the victim the aggressor's marked man? (Not in the online lobby / online showtime.)
+        // The marked-man call pair exists on X360 only (DWARF's call list for this function has no MarkedManInterface).
+        // LEFT 91.8: ARTIST's frame is 0x100 because the later ShutdownAction reuses the interface's slot at 0x60
+        // (0x823940B4 `std r11,0x60(r1)`); ours keeps the two slots apart (0x80 / 0x60, frame 0x120).
         BrnNetwork::BrnNetworkModuleIO::MarkedManInterface lMarkedManInterface;
         lMarkedManInterface.Construct();
         lMarkedManInterface.SetFromPlayerStatusInterface(*lpInput->GetPlayerStatusInterface());
 
-        const GameStateModuleIO::EGameModeType leGameModeType = mpModeManager->GetCurrentGameModeType();
-        if (leGameModeType != GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY &&
-            leGameModeType != GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
+        // IsOnlineFreeBurnLobby is header-inline (DWARF BrnModeManager.h:435): ARTIST materialises `mode == 15 || mode == 16`
+        // (0x82393E1C..0x82393E34) and tests it.
+        if (!mpModeManager->IsOnlineFreeBurnLobby())
         {
             if (lMarkedManInterface.CheckForMarkedManTakedown(static_cast<::EActiveRaceCarIndex>(leAggressorActiveRaceCarIndex),
                                                               static_cast<::EActiveRaceCarIndex>(leVictimActiveRaceCarIndex)))
@@ -1107,14 +1005,13 @@ namespace BrnGameState
             }
         }
 
-        CGS_ASSERT(mpModeManager != 0, "mpModeManager != NULL");                                   // :745
+        CGS_ASSERT_AT(mpModeManager != 0, "mpModeManager != NULL", CGS_ARTIST_FILE, 745);          // ARTIST 0x82393E78 (li r5,0x2e9)
 
         // The takedown camera: player aggressor, offline, and the mode is not enforcing soft takedowns
         // (`extldi r12,r12,64,33` @0x82393EB8 == muFlags bit 33 == KU_FLAG_ENFORCE_SOFT_TAKEDOWNS).
-        const bool lbEnforceSoftTakedowns =
-            mpModeManager->GetCurrentGameMode() != 0 &&
-            mpModeManager->GetCurrentGameModeParams()->GetFlag(GameModeParams::KU_FLAG_ENFORCE_SOFT_TAKEDOWNS);
-        if (!lbEnforceSoftTakedowns && !mpModeManager->IsOnlineGameMode())
+        if (!(mpModeManager->IsInGameMode() &&
+              mpModeManager->GetCurrentGameModeParams()->GetFlag(GameModeParams::KU_FLAG_ENFORCE_SOFT_TAKEDOWNS)) &&
+            !mpModeManager->IsOnlineGameMode())
         {
             if (leAggressorActiveRaceCarIndex == LocalIndex(lpActiveCarInterface->GetPlayerActiveRaceCarIndex()))
             {
@@ -1125,12 +1022,11 @@ namespace BrnGameState
 
         if (leAggressorActiveRaceCarIndex == LocalIndex(lpActiveCarInterface->GetPlayerActiveRaceCarIndex()))
         {
+            // DWARF cpp:766 / :767 locals; the victim index is read from the event again (ARTIST 0x82393FA4 `lwz r4,4(r31)`).
             GameStateModuleIO::OnPlayerTakedownAction lPlayerTakedownAction;
-            lPlayerTakedownAction.meVictimGlobalRaceCarIndex = lpActiveCarInterface->GetGlobalRaceCarIndex(GlobalIndex(leVictimActiveRaceCarIndex));
-            lpOutput->GetGameActionQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lPlayerTakedownAction),
-                GameStateModuleIO::E_ACTION_ON_PLAYER_TAKEDOWN,
-                static_cast<s32>(sizeof(lPlayerTakedownAction)));
+            const EActiveRaceCarIndex leVistimActiveRaceCarIndex = lpTakedownEvent->meVictimIndex;
+            lPlayerTakedownAction.meVictimGlobalRaceCarIndex = lpActiveCarInterface->GetGlobalRaceCarIndex(GlobalIndex(leVistimActiveRaceCarIndex));
+            lpOutput->GetGameActionQueue()->AddGameAction(lPlayerTakedownAction);
         }
 
         // The aggressor's chain / multiple counters, mirrored into the event.
@@ -1140,9 +1036,9 @@ namespace BrnGameState
         lpTakedownEvent->miTakedownChainCount    = lpAggressorRaceCarData->miTakedownChainLength;
         lpTakedownEvent->miMultipleTakedownCount = lpAggressorRaceCarData->miMultipleTakedownLength;
 
-        CGS_ASSERT(mpModeManager != 0, "mpModeManager != NULL");                                   // :780
+        CGS_ASSERT_AT(mpModeManager != 0, "mpModeManager != NULL", CGS_ARTIST_FILE, 780);          // ARTIST 0x82394008 (li r5,0x30c)
 
-        if (mpModeManager->GetCurrentGameMode() != 0)
+        if (mpModeManager->IsInGameMode())
         {
             // Inside a mode: a second takedown inside the multiple window is a DOUBLE; the event goes
             // to the scoring side through the output buffer's takedown queue.
@@ -1159,22 +1055,18 @@ namespace BrnGameState
         }
         else
         {
-            // Free burn: the player taking down a rival shuts that rival down (and wins the pursuit).
-            if (leVictimActiveRaceCarIndex != LocalIndex(lpActiveCarInterface->GetPlayerActiveRaceCarIndex()) &&
-                leAggressorActiveRaceCarIndex == LocalIndex(lpActiveCarInterface->GetPlayerActiveRaceCarIndex()))
+            // Free burn: the player taking down a rival shuts that rival down (and wins the pursuit). The event's
+            // own fields are read again for each test (ARTIST 0x82394088 / 0x823940A0).
+            if (lpTakedownEvent->meVictimIndex != LocalIndex(lpActiveCarInterface->GetPlayerActiveRaceCarIndex()) &&
+                lpTakedownEvent->meAggressorIndex == LocalIndex(lpActiveCarInterface->GetPlayerActiveRaceCarIndex()))
             {
-                // The console writes only the victim car id and index (mRivalID is stack residue on the
-                // wire); zeroed here for reproducibility.
+                // DWARF cpp:795 / :796 locals lShutdown / lRivalId; ARTIST writes only the victim car id and index.
                 GameStateModuleIO::ShutdownAction lShutdown;
-                std::memset(&lShutdown, 0, sizeof(lShutdown));
                 lShutdown.mVictimCarID  = lpTakedownEvent->mVictimCarID;
-                lShutdown.meVictimIndex = leVictimActiveRaceCarIndex;
-                lpOutput->GetGameActionQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lShutdown),
-                    GameStateModuleIO::E_ACTION_SHUTDOWN,
-                    static_cast<s32>(sizeof(lShutdown)));
+                lShutdown.meVictimIndex = lpTakedownEvent->meVictimIndex;
+                lpOutput->GetGameActionQueue()->AddGameAction(lShutdown);
 
-                const CgsID lRivalId = lpActiveCarInterface->GetRivalId(GlobalIndex(leVictimActiveRaceCarIndex));
+                const CgsID lRivalId = lpActiveCarInterface->GetRivalId(GlobalIndex(lpTakedownEvent->meVictimIndex));
                 // 0x823940E4..0x823940F8: r5 = lpOutput->GetGameActionQueue() (the write-locked queue
                 // accessor), r4 = the rival id just read, r3 = `lwz 0x290(r30)` == mpProgressionManager,
                 // bl ProgressionManager::OnPursuitWon @0x82389F40 -- the pursuit win: FindRivalIndexFromId

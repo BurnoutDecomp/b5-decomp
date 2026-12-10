@@ -1801,7 +1801,7 @@ namespace BrnGameState
 // [!] Entries 3 and 8 are 0x40533333 == 3.2999999523f; they are authored 3.3f.
 // STUNT_ATTACK (7) == 2.5 s -- the value the stunt-race campaign's boot oracle expects.
 // ---------------------------------------------------------------------------
-static const f32 KAF_COUNTDOWN_TIME_FOR_MODE[ModeManager::KI_GAME_MODE_SLOTS] =
+static const f32 KAF_MODE_COUNTDOWN_TIME_SECONDS[ModeManager::KI_GAME_MODE_SLOTS] =   // DWARF cpp:70 (`[17]` there)
 {
     2.5f,  // 0  E_MODE_OFFLINE_RACE
     6.0f,  // 1  E_MODE_FACE_OFF
@@ -1826,8 +1826,10 @@ static const f32 KAF_COUNTDOWN_TIME_FOR_MODE[ModeManager::KI_GAME_MODE_SLOTS] =
 // The two team-1 (RED) countdown bonuses GetCountdownTimeForMode adds. Image-dumped this session:
 //   flt_82020F98 == 0x40A00000 == 5.0f  -- mode 11 (E_MODE_ONLINE_ROAD_RAGE)
 //   flt_82020F90 == 0x40400000 == 3.0f  -- mode 13 (E_MODE_ONLINE_BURNING_HOME_RUN)
-static const f32 KF_TEAM_RED_COUNTDOWN_BONUS_ONLINE_ROAD_RAGE = 5.0f;   // flt_82020F98
-static const f32 KF_TEAM_RED_COUNTDOWN_BONUS_ONLINE_HOME_RUN  = 3.0f;   // flt_82020F90
+// DWARF BrnModeManager.cpp:93 / :94 name them KF_ONLINE_ROAD_RAGE_BLUE_TEAM_HEADSTART and
+// KF_ONLINE_BURNING_HOME_RUN_BLUE_TEAM_HEADSTART (file-scope, no `extern`: internal linkage).
+static const f32 KF_ONLINE_ROAD_RAGE_BLUE_TEAM_HEADSTART        = 5.0f;   // 0x82020F98
+static const f32 KF_ONLINE_BURNING_HOME_RUN_BLUE_TEAM_HEADSTART = 3.0f;   // 0x82020F90
 
 // ShowModeResults' showtime score conversion: metres -> yards.
 // Image-dumped: flt_820DB5A8 == 0x3F8BFB85 == 1.0936132669448853f.
@@ -1911,37 +1913,28 @@ f32 ModeManager::GetCountdownTimeForMode() const
     //  compares against 18, which is exactly the 17-vs-18 split the header's KI_GAME_MODE_SLOTS
     //  banner resolves.)
 
-    // [!] NAMED HOST GUARD (one instruction of divergence, deliberate): the console keeps going
-    // after a fired assert and indexes flt_82020E98[meCurrentGameModeType] anyway -- with
-    // E_MODE_NONE (-1) that is a read one float BEFORE the table. On the host that is UB, so the
-    // out-of-range answer is pinned at 0.0f instead of reading off the end of a real array.
-    // Behaviour inside the attested range is identical.
-    if ((meCurrentGameModeType <= GameStateModuleIO::E_MODE_NONE) ||
-        (static_cast<s32>(meCurrentGameModeType) >= KI_GAME_MODE_SLOTS))
-    {
-        return 0.0f;
-    }
+    // ARTIST 0x82327D60..0x82327D78 indexes the table whether or not the assert fired (no guard, as the console does).
+    const f32 lfCountdownTimeForMode = KAF_MODE_COUNTDOWN_TIME_SECONDS[meCurrentGameModeType];
 
-    const f32 lfCountdownTime = KAF_COUNTDOWN_TIME_FOR_MODE[meCurrentGameModeType];
-
-    if (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)          // console `cmpwi r11, 0xB`
+    // The two modes' blocks sit in the order home run (0x82327D88), road rage (0x82327DB0) with the tests in value
+    // order (`cmpwi 0xB` beq, `cmpwi 0xD`): the layout of a two-case switch, home-run case written first.
+    switch (meCurrentGameModeType)
     {
-        const ::EActiveRaceCarIndex lePlayerRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
-        if (mScoringSystem.GetPlayerTeam(lePlayerRaceCarIndex) == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
+    case GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
+        if (mScoringSystem.GetPlayerTeam(mpGameStateModule->GetPlayerActiveRaceCarIndex()) == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
         {
-            return lfCountdownTime + KF_TEAM_RED_COUNTDOWN_BONUS_ONLINE_ROAD_RAGE;    // flt_82020F98 == 5.0f
+            return lfCountdownTimeForMode + KF_ONLINE_BURNING_HOME_RUN_BLUE_TEAM_HEADSTART;     // 0x82020F90 == 3.0f
         }
-    }
-    else if (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN)  // console `cmpwi r11, 0xD`
-    {
-        const ::EActiveRaceCarIndex lePlayerRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
-        if (mScoringSystem.GetPlayerTeam(lePlayerRaceCarIndex) == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
+        break;
+    case GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
+        if (mScoringSystem.GetPlayerTeam(mpGameStateModule->GetPlayerActiveRaceCarIndex()) == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
         {
-            return lfCountdownTime + KF_TEAM_RED_COUNTDOWN_BONUS_ONLINE_HOME_RUN;     // flt_82020F90 == 3.0f
+            return lfCountdownTimeForMode + KF_ONLINE_ROAD_RAGE_BLUE_TEAM_HEADSTART;            // 0x82020F98 == 5.0f
         }
+        break;
     }
 
-    return lfCountdownTime;
+    return lfCountdownTimeForMode;
 }
 
 // ============================================================================
@@ -8488,8 +8481,10 @@ void ModeManager::UserCancelCurrentMode()
         return;
     }
 
-    mbHasAborted   = true;
-    mbAbortedDuringIntro = (mpCurrentGameMode->GetCurrentState() == GameStateModuleIO::E_GMS_INTRO);
+    // SetAborted (BrnModeManager.h:342) first: ARTIST stores 1 at +0x94FB (0x82311838) before the intro flag at +0x94FC and
+    // reuses the register holding that 1 as the `== E_GMS_INTRO` compare operand (`subf r9,r10,r9` at 0x8231181C).
+    SetAborted(true);
+    SetAbortedDuringIntro(mpCurrentGameMode->GetCurrentState() == GameStateModuleIO::E_GMS_INTRO);
     mpCurrentGameMode->SendEvent(E_GME_ABORT);
 }
 

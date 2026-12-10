@@ -788,10 +788,7 @@ void TrainingManager::UpdateOnlinePossible(const GameStateModuleIO::PreWorldInpu
 // "bodies land with this TU" -- this is the TU landing). Each is the X360-inlined raw read
 // its comment in the header names.
 // ---------------------------------------------------------------------------
-bool TrainingManager::IsTipPending() const
-{
-    return meTrainingState != E_TRAINING_STATE_INACTIVE;   // `*(this+0)` non-zero
-}
+// IsTipPending is header-inline (BrnTrainingManager.h): ARTIST open-codes it at every site.
 
 BrnProgression::Profile* TrainingManager::GetProfile()
 {

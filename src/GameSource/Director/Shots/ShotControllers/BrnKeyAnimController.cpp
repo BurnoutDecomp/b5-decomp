@@ -600,10 +600,11 @@ bool KeyAnimController::HasFinished() const
 {
     CGS_ASSERT_AT(mbPrepared, "mbPrepared", CGS_ARTIST_BRNKEYANIMCONTROLLER_FILE, 157);
 
-    if (mbReversed)
-        return mfPlaybackTimer <= 0.0f;
+    // Forward playback is the fall-through arm (ARTIST 0x821F42A0 `bne` jumps to the reversed test, laid out last).
+    if (!mbReversed)
+        return mfPlaybackTimer >= GetLength();
 
-    return mfPlaybackTimer >= GetLength();
+    return mfPlaybackTimer <= 0.0f;
 }
 
 } // namespace BrnDirector

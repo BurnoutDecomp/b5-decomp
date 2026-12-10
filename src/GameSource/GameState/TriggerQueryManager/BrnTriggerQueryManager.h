@@ -142,8 +142,9 @@ public:
     // X360 0x82355D78. Return the trigger id of the traffic-light region the player is currently in.
     LightTriggerId GetPlayerCurrentTrafficLightId() const;
 
-    // Declared-only here (body elsewhere in the full TU). Reads mbPlayerInTrafficLightRegion.
-    bool IsPlayerInTrafficLightRegion() const;
+    // Header-inline (DWARF h:182 declares it with no .cpp definition; ARTIST holds no copy). Reads mbPlayerInTrafficLightRegion;
+    // the member is declared below, which an in-class body may use.
+    bool IsPlayerInTrafficLightRegion() const { return mbPlayerInTrafficLightRegion; }
 
     // ---- ADDITIVE GROW (declare-only; bodies in the TriggerQueryManager TU) ----
     // Read accessors the StuntManager TU calls on mpTriggerQueryManager to read the track TriggerData

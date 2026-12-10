@@ -591,6 +591,9 @@ public:
                              CgsID lRoadID,
                              BrnStreetData::ChallengeIndex lChallengeIndex);
     void UserCancelCurrentMode();
+    // Header-inline (DWARF BrnModeManager.h:342 / :351; no ARTIST copy): UserCancelCurrentMode 0x82311800 stores both flags in line.
+    void SetAborted(bool lbAborted) { mbHasAborted = lbAborted; }
+    void SetAbortedDuringIntro(bool lbAbortedDuringIntro) { mbAbortedDuringIntro = lbAbortedDuringIntro; }
     // Header inline in the original. ProcessGameEvents case 123 sets it before cancelling the mode.
     void SetAbortedDueToDisconnect() { mbHasAbortedDueToDisconnect = true; }
     void HandleNewHostEvent(const GameStateModuleIO::OnlineNewHostEvent* lpEvent,

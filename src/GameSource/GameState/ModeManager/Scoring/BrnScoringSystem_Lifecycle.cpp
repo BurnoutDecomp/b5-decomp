@@ -340,6 +340,21 @@ void ScoringSystem::OnModeStart(GameStateModuleIO::EGameModeType leGameMode,
 
     switch (leGameMode)
     {
+        // Arm order follows ARTIST's code blocks: offline stunt (0x823382A4), online stunt (0x823382C4), then the
+        // wreck-count copy (0x823382E4); ARTIST keeps one `bl Activate` per arm (no shared call).
+        case GameStateModuleIO::E_MODE_STUNT_ATTACK:
+            // X360 case 4: Activate(this+0x350, (s32)*(params+0x68)). Offline stunt scorer.
+            // +0x68 == mfNeedForGold (the medal-run pin in the banner above).
+            mStuntModeScoring.Activate(static_cast<s32>(lpParams->mfNeedForGold));
+            break;
+
+        case GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
+        case GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
+        case GameStateModuleIO::E_MODE_ONLINE_MODE_END:
+            // X360 cases 9,11,14: Activate(this+0x2620, (s32)*(params+0x68)). Online stunt scorer.
+            mOnlineStuntModeScoring.Activate(static_cast<s32>(lpParams->mfNeedForGold));
+            break;
+
         case GameStateModuleIO::E_MODE_ROAD_RAGE:
         case GameStateModuleIO::E_MODE_MARKED_MAN:
             // X360 jumptable cases 0,5: lwz r11,0x858(params) / stw r11,0x4B58(this). Verbatim copy.
@@ -352,19 +367,6 @@ void ScoringSystem::OnModeStart(GameStateModuleIO::EGameModeType leGameMode,
             // @0x823512FC under the "GetOnlineTimeLimit() > 0.0f" assert). The full evidence block
             // is at the accessor in BrnGameModeParams.h; GetAStarDistanceFunctionRaw is retired.
             miMaximumPlayerCrashedNumber = lpParams->GetPlayerWreckCount();
-            break;
-
-        case GameStateModuleIO::E_MODE_STUNT_ATTACK:
-            // X360 case 4: Activate(this+0x350, (s32)*(params+0x68)). Offline stunt scorer.
-            // +0x68 == mfNeedForGold (the medal-run pin in the banner above).
-            mStuntModeScoring.Activate(static_cast<s32>(lpParams->mfNeedForGold));
-            break;
-
-        case GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
-        case GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
-        case GameStateModuleIO::E_MODE_ONLINE_MODE_END:
-            // X360 cases 9,11,14: Activate(this+0x2620, (s32)*(params+0x68)). Online stunt scorer.
-            mOnlineStuntModeScoring.Activate(static_cast<s32>(lpParams->mfNeedForGold));
             break;
 
         default:

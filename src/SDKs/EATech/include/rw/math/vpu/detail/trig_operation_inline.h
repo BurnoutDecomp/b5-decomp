@@ -18,6 +18,7 @@ __vector4 XMVectorCos(__vector4 V);   // xboxmath.h, `XMVECTOR XMVectorCos(XMVEC
 __vector4 XMVectorSin(__vector4 V);   // xboxmath.h, `XMVECTOR XMVectorSin(XMVECTOR V)`
 __vector4 XMVectorTan(__vector4 V);   // xboxmath.h, `XMVECTOR XMVectorTan(XMVECTOR V)` (ARTIST 0x821F0788)
 __vector4 XMVectorATan(__vector4 V);  // xboxmath.h, `XMVECTOR XMVectorATan(XMVECTOR V)` (ARTIST 0x821F0A70)
+__vector4 XMVectorASin(__vector4 V);  // xboxmath.h, `XMVECTOR XMVectorASin(XMVECTOR V)` (ARTIST 0x821F08B0)
 
 namespace rw
 {
@@ -28,6 +29,14 @@ namespace vpu
     __forceinline VecFloat ACos(VecFloat::InParam a)
     {
         return VecFloat(::XMVectorACos(a.mV));
+    }
+
+    // DWARF rw::math::vpu::ASin(VecFloat) (TakedownManager::UpdatePlayerResetStatus's call list), a header-inline wrapper
+    // like ACos: ARTIST reaches XMVectorASin (0x821F08B0, the XDK's own function) at 0x82388C00 straight from the vector
+    // register and keeps no out-of-line ASin.
+    __forceinline VecFloat ASin(VecFloat::InParam a)
+    {
+        return VecFloat(::XMVectorASin(a.mV));
     }
 
     __forceinline VecFloat Cos(VecFloat::InParam a)
