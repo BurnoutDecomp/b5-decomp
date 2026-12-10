@@ -7,6 +7,10 @@
 #include "GameShared/GameClasses/System/Timer/CgsFrameRate.h"  // CgsSystem::EFrameRate
 #include "GameSource/GameState/BrnGameStateSharedIO.h"         // BrnGameState::GameStateModuleIO::EPlayerTeam
 #include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"    // BrnNetwork::NetworkPlayerID
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"    // CGS_ASSERT_AT
+#ifndef CGS_ARTIST_PLAYERPARAMS_H_FILE
+#define CGS_ARTIST_PLAYERPARAMS_H_FILE "..\\..\\..\\GameSource\\Network/Parameters/BrnNetworkPlayerParams.h"
+#endif
 
 // ===========================================================================
 // BrnNetwork::PlayerParamsBase
@@ -91,7 +95,22 @@ namespace BrnNetwork
 
         // --- replicated-payload accessors with recovered bodies (.cpp) --------------
         void                                         GetFreeBurnCarID(CgsID* lpCarId);   // @ 0x82541D50 (h:348) VOID
-        BrnGameState::GameStateModuleIO::EPlayerTeam GetPlayerTeam() const;              // @ 0x82541BA0 (h:194)
+        // GetPlayerTeam: header-inline (DWARF h:194, and the BrnNetworkPlayerParams.cpp dump is empty). ARTIST's
+        // assert strings name this header at lines 204 / 205 (0x82541BD4 / 0x82541C00), ARTIST keeps one
+        // out-of-line copy (0x82541BA0) and expands the body in StateManager::StartGameMode (0x8256F3A0..0x8256F40C).
+        // The upper bound is the compiled literal 9 (the rodata text names E_PLAYER_TEAM_COUNT).
+        BrnGameState::GameStateModuleIO::EPlayerTeam GetPlayerTeam() const
+        {
+            CGS_ASSERT_AT(mData.mi8PlayerTeam >= 0,
+                "mData.mi8PlayerTeam >= GsmIO::E_PLAYER_TEAM_NONE",
+                    CGS_ARTIST_PLAYERPARAMS_H_FILE, 204);
+
+            CGS_ASSERT_AT(mData.mi8PlayerTeam < 9,
+                "mData.mi8PlayerTeam < GsmIO::E_PLAYER_TEAM_COUNT",
+                    CGS_ARTIST_PLAYERPARAMS_H_FILE, 205);
+
+            return static_cast<BrnGameState::GameStateModuleIO::EPlayerTeam>(mData.mi8PlayerTeam);
+        }
         void                                         SetConsoleFrameRate(CgsSystem::EFrameRate leFrameRate); // @ 0x82541C38 (h:286)
         void                                         SetFreeBurnCarID(CgsID liId);       // @ 0x82541CF0 (h:339)
 

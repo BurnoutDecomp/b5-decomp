@@ -1997,17 +1997,9 @@ namespace BrnNetwork
                                                 CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS);
         lEvent.mbRefreshOnly              = lbRefreshOnly;
         lEvent.mbForceStartFreeburnLobby  = lbForceStartFreeburnLobby;
-        lEvent.mbIsRanked                 = false;
-        lEvent.mfTimeLimit                = 0.0f;
         lEvent.miNumRounds                = 1;
-        lEvent.mbIsTrafficOn              = true;
-        lEvent.mbIsTrafficCheckingOn      = true;
-        lEvent.mbRedTeamHaveInfiniteBoost = false;
-        lEvent.meBoostType                = 0;
-        lEvent.miNumRunnerCrashes         = 3;
+        lEvent.SetGameData(false, true, false, true, 0, 3, 0.0f);
 
-        // The reference's inline StartNetworkGameEvent::SetLocalNetworkPlayerID (assert, then
-        // store); BrnGameEvents.h does not declare it yet.
         NetworkPlayerID lLocalNetworkPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
         if (!mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalNetworkPlayerID))
         {
@@ -2043,9 +2035,7 @@ namespace BrnNetwork
                 }
             }
         }
-        CGS_ASSERT_AT(lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
-                   "lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE_BRNGAMEEVENTS_H, 3522);
-        lEvent.mLocalNetworkPlayerID = lLocalNetworkPlayerID;
+        lEvent.SetLocalNetworkPlayerID(lLocalNetworkPlayerID);
 
         s32             liGridPosition = 0;
         NetworkPlayerID lPlayerID      = CgsNetwork::K_INVALID_PLAYER_ID;
@@ -3670,14 +3660,11 @@ namespace BrnNetwork
         const s32 KI_SESSION_FLAGS_OPEN_GAME   = 0x400;
         const s32 KI_SESSION_FLAGS_CLOSED_GAME = 0x600;
 
-        // StartGameMode: the packed time limit counts in steps of ten; the event carries it
-        // times sixty. FLAG: the two names are ours.
-        const s32 KI_TIME_LIMIT_STEP    = 10;
-        const f32 KF_SECONDS_PER_MINUTE = 60.0f;
-
-        // The time limit the start-game event accepts (reference KF_TIME_MIN / KF_TIME_MAX).
-        const f32 KF_TIME_MIN = 10.0f;
-        const f32 KF_TIME_MAX = 30.0f;
+        // StartGameMode: the packed time limit counts in steps of ten (DWARF's file-scope
+        // KI_TIME_INCREMENTS, KF_TIME_MAX, KF_TIME_MIN in that order, BrnNetworkStateManager.cpp:4 / :7 / :10).
+        const s32 KI_TIME_INCREMENTS = 10;
+        const f32 KF_TIME_MAX        = 30.0f;
+        const f32 KF_TIME_MIN        = 10.0f;
 
         // ProcessGuiEvents: a launch needs at least two players (a literal 2: the DWARF lists only
         // KI_TIME_INCREMENTS, KF_TIME_MAX and KF_TIME_MIN here); the values GuiEventNetworkLaunched
@@ -4324,8 +4311,7 @@ namespace BrnNetwork
         f32                          lfTimeLimit;
         u16                          lu16FirstCarColourIndex      = PlayerMenuData::KU_INVALID_COLOUR_INDEX;
         u16                          lu16FirstCarPaintFinishIndex = PlayerMenuData::KU_INVALID_PAINT_FINISH_INDEX;
-        NetworkPlayerID              lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
-        NetworkPlayerID              lPlayerID                    = CgsNetwork::K_INVALID_PLAYER_ID;
+        u64                          lu64XUID;
 
         for (s32 liSlot = 0; liSlot < CurrentPlayerXUIDs::KI_NUM_SLOTS; ++liSlot)
         {
@@ -4343,24 +4329,22 @@ namespace BrnNetwork
             CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED);
         lEvent.miNumRounds         = lGameParams.NumberRounds();
 
-        lfTimeLimit = static_cast<f32>((lGameParams.TimeLimit() + 1) * KI_TIME_LIMIT_STEP);
+        lfTimeLimit = static_cast<f32>((lGameParams.TimeLimit() + 1) * KI_TIME_INCREMENTS);
         CGS_ASSERT_AT(lfTimeLimit >= KF_TIME_MIN, "lfTimeLimit >= KF_TIME_MIN", CGS_ARTIST_FILE, 4298);
         CGS_ASSERT_AT(lfTimeLimit <= KF_TIME_MAX, "lfTimeLimit <= KF_TIME_MAX", CGS_ARTIST_FILE, 4299);
 
-        // FLAG: the reference fills these through the event's inline SetGameData / SetTimeLimit /
-        // SetLocalNetworkPlayerID, which have no home yet; their stores are written by name.
-        lEvent.miNumRunnerCrashes         = lGameParams.NumRunnerCrashes();
-        lEvent.meBoostType                = lGameParams.BoostType();
-        lEvent.mbIsTrafficCheckingOn      = lGameParams.IsTrafficCheckingOn();
-        lEvent.mbRedTeamHaveInfiniteBoost = lGameParams.InfiniteBoost();
-        lEvent.mbIsTrafficOn              = lGameParams.IsTrafficOn();
-        lEvent.mbIsRanked                 = lGameParams.IsRankedGame();
-        lEvent.mfTimeLimit                = lfTimeLimit * KF_SECONDS_PER_MINUTE;
+        // PS3 line 4148: the minutes become seconds in lfTimeLimit itself (fmuls into its own register);
+        // the factor is the pooled literal 60.0f (ARTIST 0x82004C6C, lfs at 0x8256F020).
+        lfTimeLimit *= 60.0f;
+        lEvent.SetGameData(lGameParams.IsRankedGame(), lGameParams.IsTrafficOn(), lGameParams.InfiniteBoost(),
+                           lGameParams.IsTrafficCheckingOn(), lGameParams.BoostType(), lGameParams.NumRunnerCrashes(),
+                           lfTimeLimit);
 
+        // DWARF declares these two here (BrnNetworkStateManager.cpp:4159 / :4160), after SetGameData.
+        NetworkPlayerID lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+        NetworkPlayerID lPlayerID      = CgsNetwork::K_INVALID_PLAYER_ID;
         mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalPlayerID);
-        CGS_ASSERT_AT(lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
-                   "lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE_BRNGAMEEVENTS_H, 3522);
-        lEvent.mLocalNetworkPlayerID = lLocalPlayerID;
+        lEvent.SetLocalNetworkPlayerID(lLocalPlayerID);
 
         lPlayerID      = mpNetworkManager->GetPlayerManager()->GetHostPlayerID();
         lpHostMenuData = static_cast<PlayerMenuData*>(mpNetworkManager->GetPlayerManager()->GetMenuDataByID(lPlayerID));
@@ -4372,8 +4356,6 @@ namespace BrnNetwork
         while (mpNetworkManager->GetPlayerManager()->GetNextPlayerID(
                    &lPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED))
         {
-            u64 lu64XUID;
-
             lPlayerParams.Prepare();
             mpNetworkManager->GetServerInterface()->GetGameComponent()->GetPlayerParametersByPlayerID(lPlayerID,
                                                                                                     &lPlayerParams);

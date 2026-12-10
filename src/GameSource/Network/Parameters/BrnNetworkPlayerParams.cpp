@@ -8,7 +8,6 @@
 #include "GameSource/GameState/BrnGameStateSharedIO.h"         // BrnGameState::GameStateModuleIO::EPlayerTeam
 
 #include <string.h>   // strncpy, strlen
-#define CGS_ARTIST_PLAYERPARAMS_H_FILE "..\\..\\..\\GameSource\\Network/Parameters/BrnNetworkPlayerParams.h"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnNetwork::PlayerParamsBase::GetData        @ 0x825841D0
@@ -132,21 +131,7 @@ namespace BrnNetwork
         *lpCarId = CgsIDCompress(laCarId);
     }
 
-    // GetPlayerTeam @ 0x82541BA0 -- return the signed player-team enum, bracketed by
-    // the [E_PLAYER_TEAM_NONE, 9) range asserts (the upper bound is the compiled
-    // literal 9, even though the rodata names E_PLAYER_TEAM_COUNT).
-    BrnGameState::GameStateModuleIO::EPlayerTeam PlayerParamsBase::GetPlayerTeam() const
-    {
-        CGS_ASSERT_AT(mData.mi8PlayerTeam >= 0,
-            "mData.mi8PlayerTeam >= GsmIO::E_PLAYER_TEAM_NONE",
-                CGS_ARTIST_PLAYERPARAMS_H_FILE, 204 /* ARTIST 0x82541BD4 */);
-
-        CGS_ASSERT_AT(mData.mi8PlayerTeam < 9,
-            "mData.mi8PlayerTeam < GsmIO::E_PLAYER_TEAM_COUNT",
-                CGS_ARTIST_PLAYERPARAMS_H_FILE, 205 /* ARTIST 0x82541C00 */);
-
-        return static_cast<BrnGameState::GameStateModuleIO::EPlayerTeam>(mData.mi8PlayerTeam);
-    }
+    // GetPlayerTeam @ 0x82541BA0 is header-inline now (BrnNetworkPlayerParams.h).
 
     // SetConsoleFrameRate @ 0x82541C38 -- record the 50Hz flag from the requested
     // console frame rate. UNKNOWN(-1) leaves the flag cleared; 50 sets it; 60 clears

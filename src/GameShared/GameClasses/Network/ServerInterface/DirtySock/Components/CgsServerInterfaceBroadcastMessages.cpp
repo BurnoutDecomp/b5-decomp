@@ -167,43 +167,49 @@ namespace CgsNetwork
     void ServerInterfaceBroadcastMessages::ChatCallback(LobbyApiRefT* /*lpApiRef*/,
                                                         LobbyApiMsgT* lpMsg, void* lpData)
     {
-        ServerInterfaceBroadcastMessages* lpThis =
-            static_cast<ServerInterfaceBroadcastMessages*>(lpData);
+        // DWARF's locals (CgsServerInterfaceBroadcastMessages.cpp:291..:294).
+        char*                                 lpcMessageBuffer;
+        bool                                  lbMessageIsFromOurselves;
+        ServerInterfaceBroadcastMessages*     lpBroadcastMessagesComponent;
+        ServerInterfaceBroadcastDataPacket*   lpDataPacket;
+
+        lpBroadcastMessagesComponent = static_cast<ServerInterfaceBroadcastMessages*>(lpData);
 
         // GetMessageBuffer carries its own assert (CgsServerInterfaceDirtySock.h:719, "mpacMessageBuffer"), fired once as
         // ARTIST 0x82876878 does (0x82876898..0x828768B8); no copy at the call site.
 
         // Copy the incoming message's "T" field value (a nested broadcast record) into the
         // shared 2 KB message buffer, then parse the broadcast record's sub-fields from it.
-        char* lpacMessageBuffer = lpThis->mpServerInterface->GetMessageBuffer();
+        lpcMessageBuffer = lpBroadcastMessagesComponent->mpServerInterface->GetMessageBuffer();
         TagFieldGetString(TagFieldFind(lpMsg->pData, "T"),
-                          lpacMessageBuffer, KI_MESSAGE_BUFFER_SIZE, "");
+                          lpcMessageBuffer, KI_MESSAGE_BUFFER_SIZE, "");
 
-        // Only buffer 'cast' messages, and skip our own echoed broadcast.
-        if (lpMsg->kind == KI_KIND_CAST &&
-            ((lpMsg->code >> KI_CODE_SELF_ECHO_SHIFT) & 1) == 0)
+        // Only buffer 'cast' messages, and skip our own echoed broadcast. The echo bit goes into DWARF's bool
+        // local lbMessageIsFromOurselves (ARTIST extracts it: rlwinm 11,31,31 / cmplwi at 0x82876904).
+        lbMessageIsFromOurselves = (lpMsg->code & (1 << KI_CODE_SELF_ECHO_SHIFT)) != 0;
+        if (lpMsg->kind == KI_KIND_CAST && !lbMessageIsFromOurselves)
         {
-            const s32 liSlot = lpThis->miNumArbPacketsBuffered;
+            const s32 liSlot = lpBroadcastMessagesComponent->miNumArbPacketsBuffered;
             if (liSlot < KI_NUM_BROADCAST_MESSAGES_TO_BUFFER)
             {
-                ServerInterfaceBroadcastDataPacket& lrPacket = lpThis->maMessagePacket[liSlot];
+                lpDataPacket = &lpBroadcastMessagesComponent->maMessagePacket[liSlot];
 
-                lrPacket.meType = static_cast<EBroadcastMessageTypes>(
-                    TagFieldGetNumber(TagFieldFind(lpacMessageBuffer, "T"),
+                lpDataPacket->meType = static_cast<EBroadcastMessageTypes>(
+                    TagFieldGetNumber(TagFieldFind(lpcMessageBuffer, "T"),
                                       E_BROADCAST_MESSAGE_TYPES_COUNT));
-                lrPacket.miSize =
-                    TagFieldGetNumber(TagFieldFind(lpacMessageBuffer, "S"), 0);
+                lpDataPacket->miSize =
+                    TagFieldGetNumber(TagFieldFind(lpcMessageBuffer, "S"), 0);
 
-                CGS_ASSERT_AT(static_cast<s32>(lrPacket.meType) >= 0 &&
-                           static_cast<s32>(lrPacket.meType) < E_BROADCAST_MESSAGE_TYPES_COUNT,
+                CGS_ASSERT_AT(static_cast<s32>(lpDataPacket->meType) >= 0 &&
+                           static_cast<s32>(lpDataPacket->meType) < E_BROADCAST_MESSAGE_TYPES_COUNT,
                            "Invalid message type received", CGS_ARTIST_FILE, 319);
-                CGS_ASSERT_AT(lrPacket.miSize > 0, "Broadcast message too small!", CGS_ARTIST_FILE, 321);
-                CGS_ASSERT_AT(lrPacket.miSize <= KI_BROADCAST_MESSAGE_SIZE, "Broadcast message too big!", CGS_ARTIST_FILE, 322);
+                CGS_ASSERT_AT(lpDataPacket->miSize > 0, "Broadcast message too small!", CGS_ARTIST_FILE, 321);
+                CGS_ASSERT_AT(lpDataPacket->miSize <= KI_BROADCAST_MESSAGE_SIZE, "Broadcast message too big!", CGS_ARTIST_FILE, 322);
 
-                TagFieldGetBinary(TagFieldFind(lpacMessageBuffer, "D"),
-                                  lrPacket.macData, lrPacket.miSize);
+                TagFieldGetBinary(TagFieldFind(lpcMessageBuffer, "D"),
+                                  lpDataPacket->macData, lpDataPacket->miSize);
 
-                ++lpThis->miNumArbPacketsBuffered;
+                ++lpBroadcastMessagesComponent->miNumArbPacketsBuffered;
             }
         }
     }

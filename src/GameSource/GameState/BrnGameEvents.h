@@ -14,6 +14,10 @@
 #include "GameSource/GameState/SharedIO/BrnTargetEventScore.h" // GameStateModuleIO::TargetEventScore (TargetEventScoreEvent)
 #include "GameShared/GameClasses/Containers/CgsArray.h"      // Array<s64,15> (UploadedModeScoresEvent)
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h" // CgsModule::Event, VariableEventQueue<1536,16> (GameEventQueue)
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"     // CGS_ASSERT_AT (StartNetworkGameEvent::SetLocalNetworkPlayerID)
+#ifndef CGS_ARTIST_FILE_BRNGAMEEVENTS_H
+#define CGS_ARTIST_FILE_BRNGAMEEVENTS_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\BrnGameEvents.h"
+#endif
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // Owning header for the BrnGameState::GameStateModuleIO GameEvent<> family slices reconstructed
@@ -798,6 +802,36 @@ struct StartNetworkGameEvent : public GameEvent<E_EVENT_START_NETWORK_GAME>
     s32  GetBoostType() const                          { return meBoostType; }   // BrnNetwork::EBoostType, s32 here
     s32  GetNumRunnerCrashes() const                   { return miNumRunnerCrashes; }
     f32  GetTimeLimit() const                          { return mfTimeLimit; }
+
+    // DWARF BrnGameEvents.h:937 (SetTimeLimit), :857 (SetGameData), :888 (SetLocalNetworkPlayerID): header-inline,
+    // defined further down the header on the PS3 build (inline-expanded rows 3447 / 3353..3358 / 3333..3334 in
+    // StateManager::StartGameMode). ARTIST has no standalone copy of any of the three and expands them in
+    // StateManager::StartGameMode (0x8256EFC0..0x8256F044), so StartGameMode calls them.
+    void SetTimeLimit(f32 lfTimeLimit)
+    {
+        mfTimeLimit = lfTimeLimit;
+    }
+    // The stores follow the PS3 line order: ranked, traffic, traffic checking, infinite boost, boost type, runner
+    // crashes, then SetTimeLimit. DWARF's parameter list is (bool, bool, bool, bool, EBoostType, int32_t, float32_t).
+    void SetGameData(bool lbIsRanked, bool lbIsTrafficOn, bool lbRedTeamHaveInfiniteBoost, bool lbIsTrafficCheckingOn,
+                     s32 leBoostType, s32 liNumRunnerCrashes, f32 lfTimeLimit)
+    {
+        mbIsRanked                 = lbIsRanked;
+        mbIsTrafficOn              = lbIsTrafficOn;
+        mbIsTrafficCheckingOn      = lbIsTrafficCheckingOn;
+        mbRedTeamHaveInfiniteBoost = lbRedTeamHaveInfiniteBoost;
+        meBoostType                = leBoostType;
+        miNumRunnerCrashes         = liNumRunnerCrashes;
+        SetTimeLimit(lfTimeLimit);
+    }
+    // ARTIST's assert string carries this header's path at line 3522 (0x8256F04C).
+    void SetLocalNetworkPlayerID(BrnNetwork::NetworkPlayerID lLocalNetworkPlayerID)
+    {
+        CGS_ASSERT_AT(lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
+            "lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE_BRNGAMEEVENTS_H, 3522);
+        mLocalNetworkPlayerID = lLocalNetworkPlayerID;
+    }
+
     // Reference shape plus the console's f32 after the paint-finish index (it lands in
     // mafPlayerData). The wheel id is taken and not stored. lbIsHost makes this slot the
     // host's grid position.

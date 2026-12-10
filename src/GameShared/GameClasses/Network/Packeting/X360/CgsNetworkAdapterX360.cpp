@@ -81,33 +81,43 @@ void NetworkAdapterX360::Construct()
 // ----------------------------------------------------------------------------------------
 NetworkAdapterBase::ENetworkStatus NetworkAdapterX360::Prepare(NetworkAdapterPrepareParams* lpParams)
 {
-    if (mePrepareState == E_PREPARE_INIT || mePrepareState == E_PREPARING_NETADAPTER)
+    // ARTIST dispatches on the state with the XDK's switch lowering (cmplwi 1 / blt / beq / cmplwi 3 / blt at
+    // 0x8288BDA8..0x8288BDB8): INIT falls into PREPARING, PREPARING falls into the shared tail, and a state
+    // outside 0..2 asserts and reports ready.
+    switch (mePrepareState)
     {
-        mePrepareState = E_PREPARING_NETADAPTER;
+        case E_PREPARE_INIT:
+            // ARTIST's INIT arm has its own store of the state value 0 (`stw r31,0x2c(r26)` with r31 = 0 at
+            // 0x8288BE60) before it joins PREPARING's store at 0x8288BE64; the compare chain keeps the two
+            // cases apart (cmplwi 1 / blt / beq). The X360 adapter has no DWARF entry of its own.
+            mePrepareState = E_PREPARE_INIT;
+            // fall through
 
-        // Run the base prepare first; while it is still busy, stay in PREPARING and report busy.
-        if (NetworkAdapterBase::Prepare(lpParams) == E_NET_STATUS_BUSY)
-        {
-            return E_NET_STATUS_BUSY;
-        }
+        case E_PREPARING_NETADAPTER:
+            mePrepareState = E_PREPARING_NETADAPTER;
 
-        // Base is up: bring the X360 network stack up, then fall into the shared tail.
-        StartupNetworking();
+            // Run the base prepare first; while it is still busy, stay in PREPARING and report busy.
+            if (NetworkAdapterBase::Prepare(lpParams) == E_NET_STATUS_BUSY)
+            {
+                return E_NET_STATUS_BUSY;
+            }
+
+            // Base is up: bring the X360 network stack up, then fall into the shared tail.
+            StartupNetworking();
+            // fall through
+
+        case E_FULLY_PREPARED:
+            // Shared tail (asm 0x8288BE8C, reached from PREPARING after StartupNetworking AND for
+            // FULLY_PREPARED): re-arm the connect timeout, clear the connecting flag, settle as prepared.
+            NetConnControl(KI_NETCONN_CTRL_FRRT, KI_CONNECT_TIMEOUT_MS, 0, 0, 0);
+            mbConnecting   = false;
+            mePrepareState = E_FULLY_PREPARED;
+            return E_NET_STATUS_READY;
+
+        default:
+            CGS_FAIL_STREAM_AT(__FUNCTION__ << ": Unknown prepare state " << mePrepareState << "\n", CGS_ARTIST_FILE, 128);
+            return E_NET_STATUS_READY;
     }
-    else if (mePrepareState != E_FULLY_PREPARED)
-    {
-        // state >= 3 (asm cmplwi 3 / bge): unexpected -> assert + report ready, no re-arm.
-        CGS_FAIL_STREAM_AT(__FUNCTION__ << ": Unknown prepare state " << mePrepareState << "\n", CGS_ARTIST_FILE, 128);
-        return E_NET_STATUS_READY;
-    }
-
-    // Shared tail (asm loc_8288BE8C, reached for states INIT/PREPARING after StartupNetworking AND
-    // for FULLY_PREPARED): re-arm the connect timeout, clear the connecting flag, settle as prepared.
-    // Calling Prepare again while already FULLY_PREPARED re-arms 'frrt' and clears mbConnecting.
-    NetConnControl(KI_NETCONN_CTRL_FRRT, KI_CONNECT_TIMEOUT_MS, 0, 0, 0);
-    mbConnecting   = false;
-    mePrepareState = E_FULLY_PREPARED;
-    return E_NET_STATUS_READY;
 }
 
 // ----------------------------------------------------------------------------------------
