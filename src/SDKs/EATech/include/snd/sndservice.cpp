@@ -10,20 +10,23 @@ extern "C" s32 SNDstop(s32 aiVoiceHandle);
 
 namespace Snd9
 {
-    VariableTimerNode* gpVariableTimerHead;
+    CListDStack gVariableTimerList;
 }
-CGS_STATIC_ASSERT((sizeof(Snd9::VariableTimerNode) == 16), "ARTIST variable timer node");
-CGS_STATIC_ASSERT((offsetof(Snd9::VariableTimerNode, mpCallback) == 8), "ARTIST timer callback");
-CGS_STATIC_ASSERT((offsetof(Snd9::VariableTimerNode, mpUser) == 12), "ARTIST timer user");
+CGS_STATIC_ASSERT((sizeof(Snd9::VariableTimerClient) == 16), "ARTIST variable timer node");
+CGS_STATIC_ASSERT((offsetof(Snd9::VariableTimerClient, pClientFunc) == 8), "ARTIST timer callback");
+CGS_STATIC_ASSERT((offsetof(Snd9::VariableTimerClient, pClientData) == 12), "ARTIST timer user");
 
 // ARTIST82B74610: cache next before calling; a callback may unlink its own node.
 extern "C" void SNDSYSI_variabletimerservice()
 {
-    Snd9::VariableTimerNode* lpNode = Snd9::gpVariableTimerHead;
+    CListDNode* lpNode = Snd9::gVariableTimerList.GetHead();
     while (lpNode)
     {
-        Snd9::VariableTimerNode* lpNext = lpNode->mpNext;
-        lpNode->mpCallback(lpNode->mpUser);
+        CListDNode* lpNext = lpNode->GetNext();
+        // Cast: the list links the clients' first member (the X360 audio PDB's VariableTimerClient::ln at +0); ARTIST
+        // 0x82B74610 reads the argument at +0xC (0x82B74634) and the callback at +8 (0x82B74638) of each node.
+        Snd9::VariableTimerClient* lpClient = reinterpret_cast<Snd9::VariableTimerClient*>(lpNode);
+        lpClient->pClientFunc(lpClient->pClientData);
         lpNode = lpNext;
     }
 }

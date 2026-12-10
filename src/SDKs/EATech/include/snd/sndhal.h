@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "SDKs/EATech/include/snd/sndtypes.h"
+#include "SDKs/EATech/include/snd/sndservice.h"
 #include <cstddef>
 
 // ============================================================================
@@ -37,6 +38,18 @@ class Util
 public:
     // @ 0x82B732C8. Give every leg of the channel its default azimuth for the channel's leg count.
     static void SetDefaultAzimuths(CHANPUB* apChannel);
+
+    // The audio MAP lists RemoveVariableTimerClient as an inline function (`f i`); ARTIST keeps no copy and expands it in
+    // its callers (mp3Stop 0x82B81E58..0x82B81EB8). A registered client (its callback set) leaves the list and is cleared.
+    static void RemoveVariableTimerClient(VariableTimerClient* apClient)
+    {
+        if (apClient->pClientFunc != 0)
+        {
+            gVariableTimerList.Remove(&apClient->ln);
+            apClient->pClientFunc = 0;
+            apClient->pClientData = 0;
+        }
+    }
 };
 
 class Hal

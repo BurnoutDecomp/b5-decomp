@@ -1,6 +1,7 @@
 #include "SDKs/EATech/include/snd/snd9_player.h"
 
 #include "SDKs/EATech/include/snd/sndcontrol.h"
+#include "SDKs/EATech/include/snd/sndhal.h"
 #include "SDKs/EATech/include/snd/sndpacket.h"
 #include "rw/audio/core/PlugIn.h"
 
@@ -777,6 +778,196 @@ void mp3FilePacketRelease(void* apBuffer, void* apState)
         lpState->status = STATUS_OVER;
     if (lpState->submittedPackets == 0 && lpState->fileSizeRemaining <= 0 && lpState->pStream->IsEndOfStream())
         lpState->status = STATUS_OVER;
+}
+
+// ARTIST 0x82B81AF0. The streamer's chunk parser for an MP3 file: classify the bytes at the front of the buffer
+// (parseLayer3) and report how many of them the stream may hand on. A frame header consumes the frame; an ID3v2 tag
+// (-2: the 28-bit synchsafe size of bytes 6..9 plus its ten-byte header) and a RIFF file (-3: the bytes up to the
+// "data" chunk of a WAVE whose "fmt " tag is 0x55) are skipped; an ID3v1 tag (-1) ends the file; anything else (0)
+// is searched for the next header (FindSyncHeader), advancing three bytes of the remaining count when there is none.
+// A request that cannot be satisfied from this buffer answers PARSE_RETURN_MORE_DATA_NEEDED.
+// Not exact (79.6): ARTIST keeps the three four-byte temporaries of the RIFF walk at 0x58 / 0x60 (the form id at 0x50,
+// shared with the tag read) where the tree packs them at 0x54 / 0x58, and loads the "WAVE" constant ahead of the first
+// byte store; the bodies are otherwise the same instruction for instruction. No source form that explains the spacing was found.
+rw::core::filesys::Stream::ParseReturnValue mp3ParseStreamerChunk(void* apBuffer, unsigned int auSize, int aiRequestId,
+                                                                  void* apState, unsigned int* apuConsumed)
+{
+    MP3STATE* lpState = static_cast<MP3STATE*>(apState);
+    const unsigned char* lpData = static_cast<const unsigned char*>(apBuffer);
+
+    if (auSize < 4)
+    {
+        *apuConsumed = 0;
+        return rw::core::filesys::Stream::PARSE_RETURN_MORE_DATA_NEEDED;
+    }
+    int liResult = parseLayer3(lpData, lpState);
+    // ARTIST compares the frame size to auSize with the signed cmpw (0x82B81B3C); every other size test is unsigned.
+    if (liResult > 0 && liResult <= static_cast<int>(auSize))
+    {
+        lpState->fileSizeRemaining -= liResult;
+        *apuConsumed = liResult;
+        if (lpState->fileSizeRemaining <= 0)
+        {
+            if (lpState->fileSizeRemaining < 0)
+            {
+                *apuConsumed = 0;
+                lpState->fileSizeRemaining = 0;
+            }
+            return rw::core::filesys::Stream::PARSE_RETURN_CHUNK_END_REQ;
+        }
+        return rw::core::filesys::Stream::PARSE_RETURN_CHUNK;
+    }
+    if (liResult == -2)
+    {
+        unsigned int luSkip = (((((((lpData[6] & 0x7F) << 7) | (lpData[7] & 0x7F)) << 7) | (lpData[8] & 0x7F)) << 7) | (lpData[9] & 0x7F)) + 10;
+        if (luSkip < auSize)
+        {
+            lpState->fileSizeRemaining -= luSkip;
+            *apuConsumed = luSkip;
+            return rw::core::filesys::Stream::PARSE_RETURN_CHUNK;
+        }
+    }
+    else if (liResult == -3)
+    {
+        // A RIFF file: the "WAVE" form, then its chunks up to "data".
+        if (auSize < 20)
+            return rw::core::filesys::Stream::PARSE_RETURN_MORE_DATA_NEEDED;
+        union
+        {
+            unsigned char lacBytes[4];
+            int liValue;
+        } lId;
+        lId.lacBytes[0] = lpData[8];
+        lId.lacBytes[1] = lpData[9];
+        lId.lacBytes[2] = lpData[10];
+        lId.lacBytes[3] = lpData[11];
+        if (0x57415645 != lId.liValue) // "WAVE"
+        {
+            *apuConsumed = 0;
+            lpState->fileSizeRemaining = 0;
+            return rw::core::filesys::Stream::PARSE_RETURN_CHUNK_END_REQ;
+        }
+        const unsigned char* lpChunk = lpData + 12;
+        const unsigned char* lpEnd = lpData + auSize;
+        if (lpChunk < lpEnd)
+        {
+            do
+            {
+                union
+                {
+                    unsigned char lacBytes[4];
+                    int liValue;
+                } lChunkId;
+                lChunkId.lacBytes[0] = lpChunk[0];
+                lChunkId.lacBytes[1] = lpChunk[1];
+                lChunkId.lacBytes[2] = lpChunk[2];
+                lChunkId.lacBytes[3] = lpChunk[3];
+                union
+                {
+                    unsigned char lacBytes[4];
+                    unsigned int luValue;
+                } lChunkSize;
+                lChunkSize.lacBytes[0] = lpChunk[7];
+                lChunkSize.lacBytes[1] = lpChunk[6];
+                lChunkSize.lacBytes[2] = lpChunk[5];
+                lChunkSize.lacBytes[3] = lpChunk[4];
+                if (lChunkId.liValue == 0x666D7420) // "fmt "
+                {
+                    if (lChunkSize.luValue < 16)
+                        break;
+                    union
+                    {
+                        unsigned char lacBytes[2];
+                        unsigned short lusValue;
+                    } lFormat;
+                    lFormat.lacBytes[0] = lpChunk[9];
+                    lFormat.lacBytes[1] = lpChunk[8];
+                    if (lFormat.lusValue != 0x55)
+                    {
+                        *apuConsumed = 0;
+                        lpState->fileSizeRemaining = 0;
+                        return rw::core::filesys::Stream::PARSE_RETURN_CHUNK_END_REQ;
+                    }
+                }
+                else if (lChunkId.liValue == 0x64617461) // "data"
+                {
+                    lpChunk += 8;
+                    break;
+                }
+                lpChunk += lChunkSize.luValue + 8;
+            } while (lpChunk < lpEnd);
+            if (lpChunk < lpEnd)
+            {
+                *apuConsumed = lpChunk - lpData;
+                return rw::core::filesys::Stream::PARSE_RETURN_CHUNK;
+            }
+        }
+    }
+    else if (liResult == -1)
+    {
+        lpState->fileSizeRemaining = 0;
+        *apuConsumed = 0;
+        return rw::core::filesys::Stream::PARSE_RETURN_CHUNK_END_REQ;
+    }
+    else if (liResult == 0)
+    {
+        const unsigned char* lpSync = FindSyncHeader(lpData, auSize);
+        if (lpSync != 0)
+        {
+            unsigned int luSkip = lpSync - lpData;
+            if (luSkip < auSize)
+            {
+                lpState->resyncAttempts = 0;
+                lpState->fileSizeRemaining -= luSkip;
+                *apuConsumed = luSkip;
+                return rw::core::filesys::Stream::PARSE_RETURN_CHUNK;
+            }
+        }
+        else
+        {
+            lpState->fileSizeRemaining += 3;
+            *apuConsumed = 0;
+            return rw::core::filesys::Stream::PARSE_RETURN_CHUNK;
+        }
+    }
+    *apuConsumed = 0;
+    return rw::core::filesys::Stream::PARSE_RETURN_MORE_DATA_NEEDED;
+}
+
+// ARTIST 0x82B81DD8. Stop the voice, give back the stream's chunks (the pre-buffered one and the ten in flight), take the
+// state's variable-timer client off the services list (the list's Remove, inlined: 0x82B81E68..0x82B81EB8) and free the
+// state. A state that is already stopped is only freed.
+// Not exact (68.5, D12): ARTIST expands Util::RemoveVariableTimerClient (the audio MAP: `f i`, no out-of-line copy) in
+// this function, the XDK keeps the call. A forced expansion gives ARTIST's instructions in a different register order
+// (61.5), so the call stands.
+Result mp3Stop(void* apState)
+{
+    MP3STATE* lpState = static_cast<MP3STATE*>(apState);
+    if (lpState != 0)
+    {
+        if (lpState->status != STATUS_STOPPED)
+        {
+            SNDPKTPLAY_stop(lpState->packetHandle);
+            SNDPKTPLAY_destroy(lpState->packetHandle);
+            if (lpState->pPreBufferChunk != 0)
+            {
+                lpState->pStream->ReleaseChunk(lpState->pPreBufferChunk);
+                lpState->pPreBufferChunk = 0;
+            }
+            for (int liIndex = 0; liIndex < 10; ++liIndex)
+            {
+                if (lpState->chunksBeingProcessed[liIndex] != 0)
+                {
+                    lpState->pStream->ReleaseChunk(lpState->chunksBeingProcessed[liIndex]);
+                    lpState->chunksBeingProcessed[liIndex] = 0;
+                }
+            }
+            lpState->status = STATUS_STOPPED;
+            Util::RemoveVariableTimerClient(&lpState->variableTimerClient);
+        }
+        rw::audio::core::System::GetInstance()->Free(lpState, 0);
+    }
+    return RESULT_OK;
 }
 
 // ARTIST 0x82B73AE0. The position in seconds: the samples played over the sample format's rate (0.0f, 0x82001CC0,

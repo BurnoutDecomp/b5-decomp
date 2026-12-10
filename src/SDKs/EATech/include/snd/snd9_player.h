@@ -3,6 +3,7 @@
 #include "types.hpp"
 #include "SDKs/EATech/include/snd/sndtypes.h"
 #include "SDKs/EATech/include/snd/SampleDecoder.h"
+#include "SDKs/EATech/include/snd/sndservice.h"
 #include "SDKs/EATech/rwcore/filesys/stream.h"
 #include <cstddef>
 
@@ -87,18 +88,6 @@ struct SNDPLAYOPTS
 typedef rw::core::filesys::Chunk ChunkInfo;
 typedef rw::core::filesys::Stream StreamHandle;
 
-struct CListDNode
-{
-    CListDNode* pnext;
-    CListDNode* pprev;
-};
-
-struct VariableTimerClient
-{
-    CListDNode ln;
-    void (*pClientFunc)(void*);
-    void* pClientData;
-};
 
 // PDB AIFFSTATE (0xFC bytes).
 struct AIFFSTATE
@@ -265,9 +254,12 @@ extern unsigned short layer3bitRate[2][15];
 extern unsigned short layer3samplerate[4];
 const unsigned char* FindSyncHeader(const unsigned char* apData, unsigned int auSize);
 void mp3FilePacketRelease(void* apBuffer, void* apState);
+rw::core::filesys::Stream::ParseReturnValue mp3ParseStreamerChunk(void* apBuffer, unsigned int auSize, int aiRequestId,
+                                                                  void* apState, unsigned int* apuConsumed);
 void mp3MemPacketRelease(void* apBuffer, void* apState);
 Result mp3GetCurPosInTime(void* apState, float* apfPosition);
 Result mp3GetLengthInTime(void* apState, float* apfLength);
+Result mp3Stop(void* apState);
 
 Result mp3SetPitch(PlayerState* apPlayer, void* apState);
 Result mp3SetDry(PlayerState* apPlayer, void* apState);
