@@ -38,7 +38,7 @@ namespace BrnWorld
     // Inlined ClearupCrashes827CE4E4..827CE518: postpone requested cleanup while visible/near.
     void TrafficCrash::MarkVehicleAsOnscreen()
     {
-        CGS_ASSERT(WantsToBeClearedUp(), "WantsToBeClearedUp()");
+        CGS_ASSERT_AT(WantsToBeClearedUp(), "WantsToBeClearedUp()", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 264);
         mfTimeTillClearup = 1.0f;
     }
 
@@ -52,7 +52,7 @@ namespace BrnWorld
     //                                  then set "confirmed" -- bit 0 (cleanup) is kept
     void TrafficCrash::ConfirmNetworkOwner(EActiveRaceCarIndex leConfirmedOwner)
     {
-        CGS_ASSERT(IsUnconfirmedNetwork(), "IsUnconfirmedNetwork()");   // :280
+        CGS_ASSERT_AT(IsUnconfirmedNetwork(), "IsUnconfirmedNetwork()", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 280);
         miOwner = static_cast<s8>(leConfirmedOwner);
         mxFlags = static_cast<u8>((mxFlags & 0xF9u) | 4u);
     }
@@ -67,15 +67,16 @@ namespace BrnWorld
     // Same two stores as OnOwnerDisconnected below, behind the confirmed-only tripwire.
     void TrafficCrash::SetNetworkVehicleClearedUp()
     {
-        CGS_ASSERT(IsConfirmedNetwork(), "IsConfirmedNetwork()");   // :312
+        CGS_ASSERT_AT(IsConfirmedNetwork(), "IsConfirmedNetwork()", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 312);
         mfTimeTillClearup = -1.0f;                                   // flt_820037C8
         mxFlags |= 1;
     }
 
     void TrafficCrash::OnOwnerDisconnected()
     {
-        CGS_ASSERT((mxFlags & 4) != 0 || (mxFlags & 2) != 0,
-                   "IsConfirmedNetwork() || IsUnconfirmedNetwork()");
+        // ARTIST 0x827CD05C..0x827CD070 expands this diagnostic at line 328.
+        CGS_ASSERT_AT((mxFlags & 4) != 0 || (mxFlags & 2) != 0,
+                      "IsConfirmedNetwork() || IsUnconfirmedNetwork()", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 328);
         mfTimeTillClearup = -1.0f;
         mxFlags |= 1;
     }
