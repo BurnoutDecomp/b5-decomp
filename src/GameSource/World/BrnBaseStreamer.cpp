@@ -2,7 +2,6 @@
 #include "GameSource/World/BrnBaseStreamer.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Resource/SharedIO/BrnGameDataEvents.h"   // Load/UnloadGameDataEvent
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"    // [stream] multi-reply trace
 #include <cstdlib>                                              // std::getenv ([car-audio] witness)
 
 // =============================================================================
@@ -419,93 +418,42 @@ bool InternalBaseStreamer::UpdateLoading()
 
     case E_LOADSTREAM_WAIT:
         {
-            mGDRequestInterface.mRequestQueue.Clear();
+            mGDRequestInterface.Clear();
 
-            const s32 liNumReplies = mGDReceiverQueue.GetLength();
-            if ( liNumReplies == 0 )
+            if ( mGDReceiverQueue.GetLength() == 0 )
             {
                 return false;
             }
 
-            // The X360 asserts exactly one reply per visit ("Expected only 1 event from
-            // game data module", BrnBaseStreamer.cpp:704 in UpdateLoading @0x827D41E8),
-            // then consumes only the FIRST event and Clear()s -- any extra reply is
-            // discarded. The invariant holds on the console because its async bundle
-            // pipeline delivers at most one completion between streamer updates; on PC
-            // the module pump can run more than once between streamer visits, so BOTH
-            // pipelined loads' replies can be queued here. Dropping the second de-syncs
-            // the FIFO pairing (every later slot binds the PREVIOUS unit's resources).
-            // PC divergence: log instead of asserting, and consume every queued reply in
-            // arrival order, running the console's E_LOADSTREAM_DONE leg between replies
-            // -- the same work N consecutive console updates would do.
-            if ( liNumReplies != 1 )
+            // ARTIST 0x827D43AC and 0x827D441C diagnose the queue count and the first event.
+            CGS_ASSERT_STREAM_AT( mGDReceiverQueue.GetLength() == 1,
+                                  "Expected only 1 event from game data module\n",
+                                  CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 704 );
+
+            const CgsModule::Event* lpEvent;
+            s32 liEventSize;
+            const s32 liEventId = mGDReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize );
+            const BrnResource::GameDataIO::GameDataAssetEvent* lpGameDataEvent =
+                static_cast<const BrnResource::GameDataIO::GameDataAssetEvent*>( lpEvent );
+
+            // The event range is the pair of immediates at 0x827D440C and 0x827D4414.
+            CGS_ASSERT_STREAM_AT( liEventId >= 26 && liEventId < 69,
+                                  "Incorrect event type received\n",
+                                  CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 712 );
+
+            if ( lpGameDataEvent->GetFailureFlag() )
             {
-                *CgsDev::Log::gpDebugPrint << "[stream] " << liNumReplies
-                    << " GameData replies in one streamer update (X360 invariant is 1,"
-                       " asserts @BrnBaseStreamer.cpp:704 and drops extras); consuming"
-                       " all in order\n";
+                mpCurrentEntryList[miCurrentEntryIndex].mbSafe      = false;
+                mpCurrentEntryList[miCurrentEntryIndex].mResourceId = 0;
+                mpCurrentEntryList[miCurrentEntryIndex].meStatus    = StreamerCurrentEntry::E_STATUS_EMPTY;
+                mpCurrentEntryList[miCurrentEntryIndex].muUserId    = 0;
+                OnLoadFail( lpGameDataEvent, miCurrentEntryIndex );
+                mbLoadHasFailed = true;
             }
-
-            const CgsModule::Event* lpEventData = 0;
-            s32 liEventSize = 0;
-            s32 liEventType = mGDReceiverQueue.GetFirstEvent( &lpEventData, &liEventSize );
-
-            while ( lpEventData != 0 )
+            else
             {
-                CGS_ASSERT( liEventType >= 26 && liEventType < 69, "Unexpected GameData reply type" );
-
-                const BrnResource::GameDataIO::GameDataAssetEvent* lpReply =
-                    static_cast<const BrnResource::GameDataIO::GameDataAssetEvent*>( lpEventData );
-
-                // Replies arrive FIFO in request order, so each must be for the machine's
-                // current entry (the reply echoes the request's list index in miEventId --
-                // PostLoadRequest stages it, GameDataModule::PostGameDataResponse echoes it).
-                CGS_ASSERT( lpReply == 0 || lpReply->miEventId == miCurrentEntryIndex,
-                            "GameData reply out of order" );
-
-                if ( lpReply != 0 && lpReply->mbFailFlag )
-                {
-                    StreamerCurrentEntry& lrEntry = mpCurrentEntryList[miCurrentEntryIndex];
-                    lrEntry.mbSafe      = false;
-                    lrEntry.mResourceId = 0;
-                    lrEntry.meStatus    = StreamerCurrentEntry::E_STATUS_EMPTY;
-                    lrEntry.muUserId    = 0;
-                    OnLoadFail( lpReply, miCurrentEntryIndex );
-                    mbLoadHasFailed = true;
-                }
-                else
-                {
-                    mpCurrentEntryList[miCurrentEntryIndex].meStatus = StreamerCurrentEntry::E_STATUS_READY;
-                    OnLoadComplete( lpReply, miCurrentEntryIndex );
-                }
-
-                liEventType = mGDReceiverQueue.GetNextEvent( lpEventData, &lpEventData, &liEventSize );
-                if ( lpEventData == 0 )
-                {
-                    break;
-                }
-
-                // Another reply is queued: it belongs to the pipelined pending load. Run
-                // the console E_LOADSTREAM_DONE leg (@0x827D41E8 stage 2) now so it is
-                // consumed against the right entry.
-                CGS_ASSERT( mPendingEntryQueue.GetLength() > 0, "GameData reply with no pending load" );
-                if ( mPendingEntryQueue.GetLength() <= 0 )
-                {
-                    break;   // orphan reply -- dropped, as the console's Clear() would
-                }
-
-                mPendingEntryQueue.Pop( &miCurrentEntryIndex );
-                OnLoadBegin( miCurrentEntryIndex );
-
-                if ( !mbLoadHasFailed && CalculatePotentialUnloadList() == 0 )
-                {
-                    const s32 liNext = AttemptLoad();
-                    if ( liNext >= 0 )
-                    {
-                        PostLoadRequest( liNext );
-                        mPendingEntryQueue.Push( &liNext );
-                    }
-                }
+                mpCurrentEntryList[miCurrentEntryIndex].meStatus = StreamerCurrentEntry::E_STATUS_READY;
+                OnLoadComplete( lpGameDataEvent, miCurrentEntryIndex );
             }
 
             mGDReceiverQueue.Clear();
@@ -523,15 +471,14 @@ bool InternalBaseStreamer::UpdateLoading()
             mPendingEntryQueue.Pop( &miCurrentEntryIndex );
             OnLoadBegin( miCurrentEntryIndex );
 
-            // A failed load, or anything now wanting to unload, ends the pipelining --
-            // the already-queued request just runs to its WAIT stage.
+            // ARTIST 0x827D42BC..0x827D42EC moves to WAIT after each of these exits.
             if ( !mbLoadHasFailed && CalculatePotentialUnloadList() == 0 )
             {
-                const s32 liNext = AttemptLoad();
-                if ( liNext >= 0 )
+                s32 liNewPendingEntry = AttemptLoad();  // DWARF BrnBaseStreamer.cpp:754.
+                if ( liNewPendingEntry >= 0 )
                 {
-                    PostLoadRequest( liNext );
-                    mPendingEntryQueue.Push( &liNext );
+                    PostLoadRequest( liNewPendingEntry );
+                    mPendingEntryQueue.Push( &liNewPendingEntry );
                 }
             }
 

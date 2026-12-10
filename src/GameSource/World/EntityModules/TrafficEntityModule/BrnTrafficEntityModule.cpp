@@ -6655,33 +6655,28 @@ void TrafficEntityModule::RebuildGeneratorList()
 {
     CGS_ASSERT_AT(IsDecisionFrame(), "IsDecisionFrame()", CGS_ARTIST_FILE, 7702);
 
+    muNumGenerators = 0;                // 0x82742E2C
+    u32 luActiveHull = 0;               // DWARF BrnTrafficEntityModule.cpp:7597, before lfPhase at :7598.
     f32 lfPhase = 0.0f;                 // 0x82742E30 flt_82001CC0 == 0.0f
 
-    muNumGenerators = 0;                // 0x82742E2C
-
-    for (u32 luActiveHull = 0; luActiveHull < mActiveHulls.GetLength(); ++luActiveHull)
+    for (; luActiveHull < mActiveHulls.GetLength(); ++luActiveHull)
     {
         const u32   luHull = mActiveHulls[luActiveHull];
         const Hull* lpHull = GetHull(luHull);
 
         for (u32 luSection = 0; luSection < lpHull->muNumSections; ++luSection)
         {
-            // Hull::GetFlowData (DWARF BrnTrafficHull.h:106, assert h:264), console-inlined here as
-            // `lwz r11, 0x28(hull)` + the 4-byte stride.
             const SectionFlow* lpFlow = lpHull->GetFlowData(luSection);
-
-            if (lpFlow->muVehiclesPerMinute == 0)
+            if (lpFlow->muVehiclesPerMinute != 0)
             {
-                continue;
-            }
+                const Section* lpSection = lpHull->GetSection(luSection);
 
-            const Section* lpSection = lpHull->GetSection(luSection);
-
-            // 0x82742FDC / 0x82742FE8. The console fuses the reference's two arms into one test.
-            if (!mActiveHulls.Contains(lpSection->mauBackwardHulls[E_DIR_STRAIGHT_ON])
-                || lpSection->mauBackwardSections[E_DIR_STRAIGHT_ON] == KU_INVALID_SECTION)
-            {
-                AddGenerator(luHull, luSection, &lfPhase);
+                // 0x82742FDC / 0x82742FE8. The console fuses the reference's two arms into one test.
+                if (!mActiveHulls.Contains(lpSection->mauBackwardHulls[E_DIR_STRAIGHT_ON])
+                    || lpSection->mauBackwardSections[E_DIR_STRAIGHT_ON] == KU_INVALID_SECTION)
+                {
+                    AddGenerator(luHull, luSection, &lfPhase);
+                }
             }
         }
     }

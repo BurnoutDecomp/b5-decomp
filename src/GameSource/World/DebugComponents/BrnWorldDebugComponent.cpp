@@ -127,15 +127,8 @@ void WorldDebugComponent::OnRegister()
 }
 
 // @0x827BF818.
-void WorldDebugComponent::Update(const BrnWorldIO::DebugController* lpDebugController)
+void WorldDebugComponent::Update(const BrnWorldIO::DebugController* lpDebugControls)
 {
-    CGS_ASSERT(lpDebugController != 0, "lpDebugControls != NULL");
-    if (lpDebugController == 0)
-    {
-        mbHaveDebugController = false;
-        return;
-    }
-
     if (mbAIDrivesPlayer)
     {
         const EActiveRaceCarIndex lePlayerARCIndex = mpWorldModule->meLocalPlayerActiveRaceCarIndex;
@@ -143,35 +136,31 @@ void WorldDebugComponent::Update(const BrnWorldIO::DebugController* lpDebugContr
                    "lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 166);
         CGS_ASSERT_AT(lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                    "lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 167);
-        if (lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_0 &&
-            lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)
-        {
-            mpWorldModule->maeCarControls[lePlayerARCIndex] = BrnWorld::E_CAR_CONTROL_AI_MODULE;
-        }
+        // ARTIST 0x827BF894..0x827BF8AC performs the store after the asserts.
+        mpWorldModule->maeCarControls[lePlayerARCIndex] = BrnWorld::E_CAR_CONTROL_AI_MODULE;
     }
 
-    const CameraDebugController* lpControls = AsCameraDebugController(lpDebugController);
-    mbHaveDebugController = lpControls->GetIsPressed(CameraDebugController::E_CONTROL_RIGHT_BUTTON);
+    mbHaveDebugController = AsCameraDebugController(lpDebugControls)->GetIsPressed(CameraDebugController::E_CONTROL_RIGHT_BUTTON);
     if (!mbHaveDebugController)
         return;
 
-    if (lpControls->GetJustPressed(CameraDebugController::E_CONTROL_LOWER_TRIGGER_LEFT))
+    if (AsCameraDebugController(lpDebugControls)->GetJustPressed(CameraDebugController::E_CONTROL_LOWER_TRIGGER_LEFT))
     {
         mfVehicleVelocity += KF_VELOCITY_STEP;
         if (mfVehicleVelocity > KF_VELOCITY_MAX)
             mfVehicleVelocity = KF_VELOCITY_MAX;
     }
-    if (lpControls->GetJustPressed(CameraDebugController::E_CONTROL_UPPER_TRIGGER_LEFT))
+    if (AsCameraDebugController(lpDebugControls)->GetJustPressed(CameraDebugController::E_CONTROL_UPPER_TRIGGER_LEFT))
     {
         mfVehicleVelocity -= KF_VELOCITY_STEP;
         if (mfVehicleVelocity < KF_VELOCITY_MIN)
             mfVehicleVelocity = KF_VELOCITY_MIN;
     }
-    if (lpControls->GetJustPressed(CameraDebugController::E_CONTROL_UPPER_TRIGGER_RIGHT))
+    if (AsCameraDebugController(lpDebugControls)->GetJustPressed(CameraDebugController::E_CONTROL_UPPER_TRIGGER_RIGHT))
         PrimeGun();
-    if (lpControls->GetJustPressed(CameraDebugController::E_CONTROL_LOWER_TRIGGER_RIGHT))
+    if (AsCameraDebugController(lpDebugControls)->GetJustPressed(CameraDebugController::E_CONTROL_LOWER_TRIGGER_RIGHT))
         FireGun();
-    if (lpControls->GetJustPressed(CameraDebugController::E_CONTROL_DOWN_DPAD))
+    if (AsCameraDebugController(lpDebugControls)->GetJustPressed(CameraDebugController::E_CONTROL_DOWN_DPAD))
         UnPrimeGun();
 }
 
@@ -316,30 +305,25 @@ void WorldDebugComponent::TriggerCollWorldInvalidate(void* lpThis)
 // @0x827B1FC0.
 void WorldDebugComponent::AIDrivesPlayerChanged(void*, void* lpThis)
 {
-    CGS_ASSERT(lpThis != 0, "Invalid data in the callback");
-    if (lpThis == 0)
-        return;
+    CGS_ASSERT_STREAM_AT(lpThis != 0, "Invalid data in the callback",
+                         CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 562);
 
-    WorldDebugComponent* lpComponent = static_cast<WorldDebugComponent*>(lpThis);
-    WorldModule* lpWorldModule = lpComponent->mpWorldModule;
-    const EActiveRaceCarIndex lePlayerARCIndex = lpWorldModule->meLocalPlayerActiveRaceCarIndex;
+    WorldDebugComponent* lpWorldDebugComponent = static_cast<WorldDebugComponent*>(lpThis);
+    const EActiveRaceCarIndex lePlayerARCIndex = lpWorldDebugComponent->mpWorldModule->meLocalPlayerActiveRaceCarIndex;
     CGS_ASSERT_AT(lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                "lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 567);
     CGS_ASSERT_AT(lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 568);
-    if (lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_0 ||
-        lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_COUNT)
-        return;
-
-    if (lpComponent->mbAIDrivesPlayer)
+    // ARTIST 0x827B20AC branches on mbAIDrivesPlayer after the index assertions.
+    if (lpWorldDebugComponent->mbAIDrivesPlayer)
     {
-        lpWorldModule->maeCarControls[lePlayerARCIndex] = BrnWorld::E_CAR_CONTROL_AI_MODULE;
-        lpWorldModule->mAIModule.mbAIPlayerInvulnerable = false;
+        lpWorldDebugComponent->mpWorldModule->maeCarControls[lePlayerARCIndex] = BrnWorld::E_CAR_CONTROL_AI_MODULE;
+        lpWorldDebugComponent->mpWorldModule->mAIModule.mbAIPlayerInvulnerable = false;
     }
     else
     {
-        lpWorldModule->maeCarControls[lePlayerARCIndex] = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
-        lpWorldModule->mAIModule.mbAIPlayerInvulnerable = true;
+        lpWorldDebugComponent->mpWorldModule->maeCarControls[lePlayerARCIndex] = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
+        lpWorldDebugComponent->mpWorldModule->mAIModule.mbAIPlayerInvulnerable = true;
     }
 }
 
