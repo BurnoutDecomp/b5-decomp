@@ -466,8 +466,7 @@ namespace Native
             return;
         }
 
-        renderengine::Texture* const lpTexture = mTrailTexture;
-        mRenderer.BeginRender(lpTexture);
+        mRenderer.BeginRender(mTrailTexture);
 
         for (s32 lnTrailType = 0; lnTrailType < KI_MAX_NUM_TRAIL_TYPES; ++lnTrailType)
         {
