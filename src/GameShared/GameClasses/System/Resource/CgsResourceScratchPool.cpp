@@ -23,40 +23,50 @@ namespace CgsResource
         }
     }
 
-    // Inlined in PoolModule::Construct, ARTIST 828FC0B8.
+    // Inlined in PoolModule::Construct, ARTIST 828FC0B8 (0x828FC4D8..0x828FC530). PS3 DecFIGS statement order
+    // (CgsResourceScratchPool.cpp:36..:60): the four entry fields :38..:41, the prepare / release stages :43 / :44,
+    // the bank id :46, the allocator :48, the two streams :50 / :51 (their SetMaxToMove expansions,
+    // CgsDistributionStream.h:120, store 0xA00000 at ARTIST 0x828FC514 / 0x828FC518) and the per-type allocators
+    // :56..:58 (DWARF local liIndex :55). ARTIST's inlined body stores nothing else: meUpdateStage, miCurrentMemType,
+    // mpDistributionEntries and mImportHashTable are never written here.
     void ScratchPool::Construct()
     {
-        mAllocator.Construct();
-        for (s32 li = 0; li < KI_NUM_TYPES; ++li)
-            maResourceAllocators[li].Construct();
-        mGatherStream.Construct();
-        mScatterStream.Construct();
-        mGatherStream.SetBytesPerUpdate(10485760);
-        mScatterStream.SetBytesPerUpdate(10485760);
-        mePrepareStage = E_PREPARESTAGE_START;
-        meReleaseStage = E_RELEASESTAGE_DONE;
-        meUpdateStage = E_UPDATESTAGE_IDLE;
-        miBankId = -1;
-        mpEntries = 0;
-        mpEntryIds = 0;
-        muNumEntries = 0;
-        muMaxEntries = 0;
-        miCurrentMemType = 0;
-        mpDistributionEntries = 0;
-        mImportHashTable = ImportHashTable();
+        s32 liIndex;                                       // :55
+
+        mpEntries = 0;                                     // :38
+        mpEntryIds = 0;                                    // :39
+        muNumEntries = 0;                                  // :40
+        muMaxEntries = 0;                                  // :41
+        mePrepareStage = E_PREPARESTAGE_START;             // :43
+        meReleaseStage = E_RELEASESTAGE_DONE;              // :44
+        miBankId = -1;                                     // :46
+        mAllocator.Construct();                            // :48
+        mGatherStream.Construct();                         // :50
+        mScatterStream.Construct();                        // :51
+        mGatherStream.SetMaxToMove(10485760);
+        mScatterStream.SetMaxToMove(10485760);
+        for (liIndex = 0; liIndex < KI_NUM_TYPES; ++liIndex)   // :56
+            maResourceAllocators[liIndex].Construct();     // :58
     }
 
-    // Inlined in ARTIST PoolModule::Construct before ScratchPool::InitPool.
+    // Inlined in ARTIST PoolModule::Construct before ScratchPool::InitPool: 0x828FC534..0x828FC570 is a switch on the
+    // prepare stage whose START case stores its own value and falls into DONE (the PoolModule::Prepare pattern); the
+    // default arm is the plain "Should never get here!" assert at CgsResourceScratchPool.cpp:92 (ARTIST 0x828FC544).
     bool ScratchPool::Prepare()
     {
-        if (mePrepareStage == E_PREPARESTAGE_START || mePrepareStage == E_PREPARESTAGE_DONE)
+        switch (mePrepareStage)
         {
+        case E_PREPARESTAGE_START:
+            mePrepareStage = E_PREPARESTAGE_START;
+            // fall through
+        case E_PREPARESTAGE_DONE:
             mePrepareStage = E_PREPARESTAGE_DONE;
             meReleaseStage = E_RELEASESTAGE_START;
             return true;
+        default:
+            CGS_FAIL_AT("Should never get here!\n", CGS_ARTIST_SCRATCH_POOL_FILE, 92);
+            return false;
         }
-        CGS_FAIL_AT("Should never get here!\n", CGS_ARTIST_SCRATCH_POOL_FILE, 92);
-        return false;
     }
 
     // DWARF CgsResourceScratchPool.h:222 / :228 names `luTotal` and `lLinearAllocatorHeaderDesc`. ARTIST computes the

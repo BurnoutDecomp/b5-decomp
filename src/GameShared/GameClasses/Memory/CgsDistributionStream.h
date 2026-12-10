@@ -42,7 +42,7 @@ namespace CgsMemory
         // muBytesToStream is set separately by the defrag driver.)
         void Execute(const DistributionStreamEntry* lpList, u32 luCount, u8* lpBaseAddress, u32 luField4 = 0);
 
-        void SetBytesPerUpdate(u32 luBytes) { muBytesToStream = luBytes; }
+        void SetMaxToMove(u32 luBytes) { muBytesToStream = luBytes; }   // DWARF CgsDistributionStream.h:64
         bool IsActive() const { return (mu32Flags & 1u) != 0; }
 
     protected:

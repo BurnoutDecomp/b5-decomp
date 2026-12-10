@@ -2,6 +2,7 @@
 #define CGS_RESOURCE_TYPE_H
 
 #include "types.hpp"
+#include "rw/rwcore_structs.h"   // rw::IResourceAllocator::AllocateMemoryResource, for the header-inline operator new
 
 // Forward declarations: the resource-type virtuals take rw::Resource by reference
 // and return the serialised descriptor by value, but a *declaration* only needs the
@@ -82,12 +83,15 @@ namespace CgsResource
         template<class PointerType> PointerType* FixDownPointer(const PointerType* lpPointer, const void* lpBase) const;
 
         // Placement-new override that carves a Type out of a RenderWare resource allocator.
-        // X360 0x82666180: builds a five-entry resource descriptor whose first entry is
-        // {m_size = luSize, m_alignment = 4} (the remaining four entries are {0,1}) and
-        // allocates through the allocator's resource-allocation virtual, returning the
-        // main-memory base pointer of the carved resource. Modelled here via the engine's
-        // rw::IResourceAllocator::DoAllocate (semantic parity, not byte-match).
-        static void* operator new(size_t luSize, rw::IResourceAllocator* lpAllocator);
+        // DWARF declares it in this header (CgsResourceType.h:314, no .cpp definition), so the body is
+        // header-inline: ARTIST expands it inside PoolModule::Construct (0x828FC190..0x828FC1C4) and keeps one
+        // out-of-line copy (0x82666180) for the callers whose unit the XDK declines to inline it into.
+        // It builds a five-entry resource descriptor whose first entry is {m_size = luSize, m_alignment = 4}
+        // and returns the main-memory base pointer of the carved resource.
+        static void* operator new(size_t luSize, rw::IResourceAllocator* lpAllocator)
+        {
+            return lpAllocator->AllocateMemoryResource(static_cast<uint32_t>(luSize), 4, 0);
+        }
 
     protected:
         void ReBaseTechniqueFixupWithOffset(void* lpResource, rw::Resource& lrSource, rw::Resource& lrDest, ResourceDescriptor& lrSize, s32 liMemType) const;

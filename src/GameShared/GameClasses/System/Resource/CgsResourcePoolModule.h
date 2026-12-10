@@ -109,7 +109,7 @@ namespace CgsResource
             // A game-specific resource type to register into maTypes (X360 a2 type list / count).
             struct GSResourceType
             {
-                const Type* mpType;    // CgsPoolModule.h:127
+                Type*       mpType;    // CgsPoolModule.h:127 (non-const, as DWARF has it)
                 const char* mpcName;   // CgsPoolModule.h:128
             };
 

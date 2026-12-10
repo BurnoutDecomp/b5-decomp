@@ -31,17 +31,20 @@ namespace CgsResource
 {
     // Inlined into ARTIST PoolModule::Construct 828FC0B8. The generated list type
     // caches its virtual type ID and defragmentation policy just like registered types.
+    // PS3 DecFIGS line order (CgsAllocatePoolModuleState.cpp:50..:66): the list id first (its
+    // HashString call is the only call before the stores), then mpPoolModule :53, mpPool :54,
+    // the working set :55..:59, meState :60 and the three flags :61..:63.
     void AllocatePoolModuleState::Construct(PoolModule* lpPoolModule)
     {
-        meState = E_STATE_IDLE;
+        mListId.Construct("");
+        mpPoolModule = lpPoolModule;
         mpPool = 0;
-        mListId.SetHash(static_cast<u32>(ID::HashString(reinterpret_cast<const u8*>(""))));
         mpEntries = 0;
         miNumEntries = 0;
         mpAllocListSet = 0;
         mpOutNeeds = 0;
         mpOutResources = 0;
-        mpPoolModule = lpPoolModule;
+        meState = E_STATE_IDLE;
         mbAllowFailiure = false;
         mbCreateEntryListResource = false;
         mbWaitingForPurgatory = false;

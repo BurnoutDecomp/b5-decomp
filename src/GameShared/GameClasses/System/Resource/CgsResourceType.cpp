@@ -59,10 +59,4 @@ namespace CgsResource
         // call to avoid redispatching to an override that selected this helper.
         Type::ReBase(lpResource, lrSource, lrDest, lrSize, liMemType);
     }
-
-    // ARTIST 0x82666180 requests main memory with four-byte alignment.
-    void* Type::operator new(size_t luSize, rw::IResourceAllocator* lpAllocator)
-    {
-        return lpAllocator->AllocateMemoryResource(luSize, 4, 0);
-    }
 }

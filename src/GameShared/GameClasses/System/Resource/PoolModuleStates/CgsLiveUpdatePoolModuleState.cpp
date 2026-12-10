@@ -32,16 +32,18 @@ namespace CgsResource
 {
     // Inlined ARTIST PoolModule::Construct 828FC0B8. The remaining working
     // fields are set by BeginAllocation and the creation step before use.
+    // PS3 DecFIGS line order (CgsLiveUpdatePoolModuleState.cpp:45..:55): the list id, mpPoolModule :48,
+    // mpPool :49, mpEntries :50, miNumEntries :51, mpOutNeeds :52, mpOutResources :53, meState :54.
     void LiveUpdatePoolModuleState::Construct(PoolModule* lpPoolModule)
     {
-        meState = E_STATE_IDLE;
+        mListId.Construct("");
+        mpPoolModule = lpPoolModule;
         mpPool = 0;
-        mListId.SetHash(static_cast<u32>(ID::HashString(reinterpret_cast<const u8*>(""))));
         mpEntries = 0;
         miNumEntries = 0;
         mpOutNeeds = 0;
         mpOutResources = 0;
-        mpPoolModule = lpPoolModule;
+        meState = E_STATE_IDLE;
     }
 
 namespace

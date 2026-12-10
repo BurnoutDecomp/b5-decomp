@@ -26,18 +26,6 @@ namespace CgsResource
     s32 PoolModule::_miAllocateStateTraceId = -1;
     s32 PoolModule::_miIntellifragStateTraceId = -1;
 
-    namespace
-    {
-        // ARTIST828FC0B8 uses the caller's five-lane allocator for each work array.
-        void* AllocateWorkingMemory(rw::IResourceAllocator* lpAllocator,
-                                    size_t luSize, u32 luAlignment)
-        {
-            rw::ResourceDescriptor lDescriptor;
-            lDescriptor.m_baseResourceDescriptors[0].m_size = static_cast<u32>(luSize);
-            lDescriptor.m_baseResourceDescriptors[0].m_alignment = luAlignment;
-            return lpAllocator->DoAllocate(lDescriptor, 0).m_baseResources[0];
-        }
-    }
 
     // @ 0x828D80E8 - linear search of the 128 pools for the one with this id; -1 if absent.
     s32 PoolModule::GetPoolIndex(s32 liPoolId)
@@ -188,123 +176,103 @@ namespace CgsResource
         CgsModule::ModuleSingleBuffered::Destruct();
     }
 
-    // ARTIST 828FC0B8: construct the pool bank, type registry, scratch staging,
-    // allocation/relocation storage and the five request-processing states.
+    // ARTIST 0x828FC0B8 (3,216 B). DWARF CgsPoolModule.cpp:53..:184 declares luType :55, liIndex :56, lpIDListType :94,
+    // liGameSpecificType :102, lScratchInit :112 and lpDistributionMem :141; the eight StrStreams are the streamed
+    // "Out of memory" asserts' own (:119, :130, :131, :164..:168: ARTIST loads each at 0x828FC474, 0x828FC654, 0x828FC6B4
+    // and 0x828FC990..0x828FCB10 with the message at 0x820FBA54). The statement order is the PS3 line table's.
     void PoolModule::Construct(const InitOptions* lpInitOptions, rw::IResourceAllocator* lpAllocator,
-                               rw::IResourceAllocator*)
+                               rw::IResourceAllocator* lpDebugAllocator)
     {
-        CgsModule::ModuleSingleBuffered::Construct();          // X360: ModuleSingleBuffered::Construct(a1)
-        mePoolPrepareStage = E_POOLPREPARE_START;              // X360 *(a1+6700)=0
-        mePoolReleaseStage = E_POOLRELEASE_DONE;               // X360 *(a1+6704)=3
-        for (s32 li = 0; li < KI_MAX_POOLS; ++li)              // X360: Pool::Construct loop (stride 464)
-            maPools[li].Construct();
+        u32 luType;                                                                 // :55
+        s32 liIndex;                                                                // :56
 
-        rw::IResourceAllocator* lpResourceAllocator = static_cast<rw::IResourceAllocator*>(lpAllocator);
+        CgsModule::ModuleSingleBuffered::Construct();                               // :59
+        mePoolPrepareStage = E_POOLPREPARE_START;                                   // :62
+        mePoolReleaseStage = E_POOLRELEASE_DONE;                                    // :63
+        for (liIndex = 0; liIndex < KI_MAX_POOLS; ++liIndex)                        // :78
+            maPools[liIndex].Construct();                                           // :80
+        mReceiverQueue.Construct();                                                 // :88
 
-        // Register the original built-in ID-list handler before game-specific
-        // types. Its cache is initialized through the same virtuals as the game types.
-        mNumTypes = 0;
-        rw::ResourceDescriptor lIdListDescriptor;
-        lIdListDescriptor.m_baseResourceDescriptors[0].m_size = sizeof(IdListResourceType);
-        lIdListDescriptor.m_baseResourceDescriptors[0].m_alignment = __alignof(IdListResourceType);
-        void* lpIdListMemory = lpResourceAllocator->DoAllocate(lIdListDescriptor, 0).m_baseResources[0];
-        IdListResourceType* lpIdListType = ::new (lpIdListMemory) IdListResourceType;
-        lpIdListType->InitCachedValues();
-        maTypes[mNumTypes].mpType = lpIdListType;
-        maTypes[mNumTypes].muTypeId = lpIdListType->GetCachedId();
-        maTypes[mNumTypes].mpcName = "IDList";
-        ++mNumTypes;
-        const InitOptions* lpOptions = static_cast<const InitOptions*>(lpInitOptions);
-        if (lpOptions != 0 && lpOptions->mpGameSpecificTypes != 0)
+        // Register the built-in ID-list handler before the game-specific types.
+        mNumTypes = 0;                                                              // :91
+        Type* lpIDListType;                                                         // :94
+        lpIDListType = new (lpAllocator) IdListResourceType;                        // :94
+        lpIDListType->InitCachedValues();                                           // :95
+        maTypes[mNumTypes].mpcName = "IDList";                                      // :96
+        maTypes[mNumTypes].mpType = lpIDListType;                                   // :97
+        maTypes[mNumTypes].muTypeId = lpIDListType->GetCachedId();                  // :98
+        ++mNumTypes;                                                                // :99
+
+        s32 liGameSpecificType;                                                     // :102
+        for (liGameSpecificType = 0; liGameSpecificType < lpInitOptions->miNumGameSpecificTypes; ++liGameSpecificType)   // :103
         {
-            for (s32 li = 0; li < lpOptions->miNumGameSpecificTypes && mNumTypes < KI_MAX_TYPES; ++li)
-            {
-                const Type* lpType = lpOptions->mpGameSpecificTypes[li].mpType;
-                if (lpType == 0)
-                    continue;
-                maTypes[mNumTypes].mpType   = lpType;
-                // X360 keys on the cached id (*(type+8) == GetCachedId()); TypeRegistry::Register
-                // runs InitCachedValues on every handler, so the cached id is live here.
-                maTypes[mNumTypes].muTypeId = lpType->GetCachedId();
-                maTypes[mNumTypes].mpcName  = lpOptions->mpGameSpecificTypes[li].mpcName;
-                ++mNumTypes;
-            }
+            maTypes[mNumTypes].mpcName = lpInitOptions->mpGameSpecificTypes[liGameSpecificType].mpcName;   // :105
+            maTypes[mNumTypes].mpType = lpInitOptions->mpGameSpecificTypes[liGameSpecificType].mpType;     // :106
+            maTypes[mNumTypes].muTypeId = maTypes[mNumTypes].mpType->GetCachedId();                        // :107
+            ++mNumTypes;                                                                                   // :108
         }
 
-        // The original staging pool borrows the caller's resource buffers and
-        // owns tables carved from its separately allocated overhead block below.
-        mScratchPool.Construct();
+        // The staging pool borrows the caller's defrag buffer and owns tables carved from a separately
+        // allocated overhead block.
+        ScratchPool::InitOptions lScratchInit;                                      // :112
+        lScratchInit.miBankId = 999;                                                // :113
+        lScratchInit.muMaxEntries = lpInitOptions->miMaxResourceToDefrag;           // :114
+        lScratchInit.mDescriptor = lpInitOptions->mDefragBufferDescriptor;          // :115
+        lScratchInit.mResource = lpInitOptions->mDefragBufferResource;              // :116
+        lScratchInit.muOverheadMemorySize = ScratchPool::GetOverheadMemoryRequired(&lScratchInit);   // :117
+        lScratchInit.mpOverhead = lpAllocator->AllocateMemoryResource(lScratchInit.muOverheadMemorySize, 16, 0);   // :118
+        CGS_ASSERT_STREAM_AT(lScratchInit.mpOverhead != 0, "Out of memory\n", CGS_ARTIST_POOL_MODULE_FILE, 119);
+        mScratchPool.Construct();                                                   // :120
+        mScratchPool.Prepare();                                                     // :121
+        mScratchPool.InitPool(&lScratchInit);                                       // :122
 
-        // Bind the receiver queue's backing buffer (create/delete-pool events land here via
-        // ProcessMemoryResponse, drained by ProcessReceiverQueue).
-        mPendingCreateRequests.Construct();
-        mReceiverQueue.Construct();
-
-        // Clear the copy engine's busy latches before binding its operation
-        // storage and bounce buffer below.
-        mRelocator.Construct();
-
-        // (The real pool set is created by GameDataModule::CreatePools, which drives CreatePool over the
-        // extracted memory-map table -- not here. The earlier single [5b TEST] pool was retired once that
-        // data-driven loader landed.)
-        // ARTIST 828FC0B8 allocates 4096 request/result records for each memory
-        // type. Native records contain 64-bit pointers, so retain the count and
-        // use their host sizeof/alignment when carving the parent allocator.
-        ScratchPool::InitOptions lScratchOptions = ScratchPool::InitOptions();
-        lScratchOptions.muMaxEntries = static_cast<u32>(lpOptions->miMaxResourceToDefrag);
-        lScratchOptions.miBankId = 999;
-        lScratchOptions.mDescriptor = lpOptions->mDefragBufferDescriptor;
-        lScratchOptions.mResource = lpOptions->mDefragBufferResource;
-        lScratchOptions.muOverheadMemorySize = ScratchPool::GetOverheadMemoryRequired(&lScratchOptions);
-        rw::ResourceDescriptor lScratchDescriptor;
-        lScratchDescriptor.m_baseResourceDescriptors[0].m_size = lScratchOptions.muOverheadMemorySize;
-        lScratchDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-        lScratchOptions.mpOverhead = lpResourceAllocator->DoAllocate(lScratchDescriptor, 0).m_baseResources[0];
-        mScratchPool.Prepare();
-        mScratchPool.InitPool(&lScratchOptions);
-        for (s32 t = 0; t < 3; ++t)
+        // One request array and one result array for each of the three memory types.
+        for (luType = 0; luType < 3; ++luType)                                      // :125
         {
-            rw::ResourceDescriptor lDescriptor = rw::ResourceDescriptor();
-            lDescriptor.m_baseResourceDescriptors[0].m_size = sizeof(AllocRequest) * KI_MAX_ALLOCATION_REQUESTS;
-            lDescriptor.m_baseResourceDescriptors[0].m_alignment = __alignof(AllocRequest);
-            mAllocListSet.mapAllocRequests[t] = static_cast<AllocRequest*>(
-                lpResourceAllocator->DoAllocate(lDescriptor, 0).m_baseResources[0]);
-            lDescriptor.m_baseResourceDescriptors[0].m_size = sizeof(AllocResult) * KI_MAX_ALLOCATION_REQUESTS;
-            lDescriptor.m_baseResourceDescriptors[0].m_alignment = __alignof(AllocResult);
-            mAllocListSet.mapAllocResults[t] = static_cast<AllocResult*>(
-                lpResourceAllocator->DoAllocate(lDescriptor, 0).m_baseResources[0]);
+            mAllocListSet.manAllocRequestCounts[luType] = 0;                        // :127
+            mAllocListSet.mapAllocRequests[luType] = static_cast<AllocRequest*>(lpAllocator->AllocateMemoryResource(
+                sizeof(AllocRequest) * KI_MAX_ALLOCATION_REQUESTS, 4, 0));          // :128
+            mAllocListSet.mapAllocResults[luType] = static_cast<AllocResult*>(lpAllocator->AllocateMemoryResource(
+                sizeof(AllocResult) * KI_MAX_ALLOCATION_REQUESTS, 4, 0));           // :129
+            CGS_ASSERT_STREAM_AT(mAllocListSet.mapAllocRequests[luType] != 0, "Out of memory\n", CGS_ARTIST_POOL_MODULE_FILE, 130);
+            CGS_ASSERT_STREAM_AT(mAllocListSet.mapAllocResults[luType] != 0, "Out of memory\n", CGS_ARTIST_POOL_MODULE_FILE, 131);
         }
-        mAllocListSet.ClearCountsAndResults();
 
-        mpAddressedAllocRequests = static_cast<AllocRequestAddressed*>(AllocateWorkingMemory(lpResourceAllocator,
-            sizeof(AllocRequestAddressed) * KI_MAX_ALLOCATION_REQUESTS, __alignof(AllocRequestAddressed)));
-        mpRelocateRequests = static_cast<RelocateRequest*>(AllocateWorkingMemory(lpResourceAllocator,
-            sizeof(RelocateRequest) * KU_MAX_POOL_ENTRIES, 128));
-        const size_t luLinearHeapAlignment = 128;
-        const size_t luLinearHeapBytes = sizeof(LinearHeapNode) * (KU_MAX_LINEAR_HEAP_LENGTH + 8u);
-        // GenerateLinearHeap zeroes a complete cache line 128 bytes ahead of each batch.
-        const size_t luLinearHeapStorage = (luLinearHeapBytes + luLinearHeapAlignment - 1u) & ~(luLinearHeapAlignment - 1u);
-        mpLinearHeapNodes = static_cast<LinearHeapNode*>(AllocateWorkingMemory(lpResourceAllocator,
-            luLinearHeapStorage, static_cast<u32>(luLinearHeapAlignment)));
-        const size_t luSharedStride = sizeof(DistributionEntry) > sizeof(RelocationEntry)
-            ? sizeof(DistributionEntry) : sizeof(RelocationEntry);
-        mpDistributionEntries = static_cast<DistributionEntry*>(AllocateWorkingMemory(lpResourceAllocator,
-            luSharedStride * KU_MAX_POOL_ENTRIES, 128));
-        mpRelocationEntries = reinterpret_cast<RelocationEntry*>(mpDistributionEntries);
-        mpRelocateSources = static_cast<RelocateSource*>(AllocateWorkingMemory(lpResourceAllocator,
-            sizeof(RelocateSource) * KU_MAX_POOL_ENTRIES, 128));
-        mRelocationParams.mpOps = mpRelocationEntries;
-        mRelocationParams.miNumOps = 0;
-        mRelocationParams.mpBounceBuffer = lScratchOptions.mResource.m_baseResources[0];
-        mRelocationParams.miBounceBufferSize = lScratchOptions.mDescriptor.m_baseResourceDescriptors[0].m_size;
-        mProcessState = E_UPDATESTATE_IDLE;
-        mAllocateState.Construct(this);
-        mDeAllocateState.Construct(this);
-        mIntelliFragState.Construct(this);
-        mLiveUpdateState.Construct(this);
-        mEmergencyFragState.Construct(this);
-        mPendingAllocationRequests.Construct();
-        mbIsNewModule = true; // ARTIST828FC0B8 stores this after all subobjects.
+        mpAddressedAllocRequests = static_cast<AllocRequestAddressed*>(lpAllocator->AllocateMemoryResource(
+            sizeof(AllocRequestAddressed) * KI_MAX_ALLOCATION_REQUESTS, 4, 0));     // :138
+        mpRelocateRequests = static_cast<RelocateRequest*>(lpAllocator->AllocateMemoryResource(
+            sizeof(RelocateRequest) * KU_MAX_POOL_ENTRIES, 128, 0));                // :139
+        mpLinearHeapNodes = static_cast<LinearHeapNode*>(lpAllocator->AllocateMemoryResource(
+            sizeof(LinearHeapNode) * (KU_MAX_LINEAR_HEAP_LENGTH + 8), 128, 0));     // :140
+        void* lpDistributionMem;                                                    // :141
+        lpDistributionMem = lpAllocator->AllocateMemoryResource(
+            sizeof(DistributionEntry) * KU_MAX_POOL_ENTRIES, 128, 0);               // :141
+        mpDistributionEntries = static_cast<DistributionEntry*>(lpDistributionMem); // :142
+        mpRelocationEntries = static_cast<RelocationEntry*>(lpDistributionMem);     // :143
+        mpRelocateSources = static_cast<RelocateSource*>(lpAllocator->AllocateMemoryResource(
+            sizeof(RelocateSource) * KU_MAX_POOL_ENTRIES, 128, 0));                 // :144
+
+        mRelocator.Construct();                                                     // :147
+        mRelocationParams.mpOps = mpRelocationEntries;                              // :150
+        mRelocationParams.miNumOps = 0;                                             // :151
+        mRelocationParams.mpBounceBuffer = lScratchInit.mResource.m_baseResources[0];   // :155
+        mRelocationParams.miBounceBufferSize = lScratchInit.mDescriptor.m_baseResourceDescriptors[0].m_size;   // :156
+
+        CGS_ASSERT_STREAM_AT(mpAddressedAllocRequests != 0, "Out of memory\n", CGS_ARTIST_POOL_MODULE_FILE, 164);
+        CGS_ASSERT_STREAM_AT(mpRelocateRequests != 0, "Out of memory\n", CGS_ARTIST_POOL_MODULE_FILE, 165);
+        CGS_ASSERT_STREAM_AT(mpLinearHeapNodes != 0, "Out of memory\n", CGS_ARTIST_POOL_MODULE_FILE, 166);
+        CGS_ASSERT_STREAM_AT(mpDistributionEntries != 0, "Out of memory\n", CGS_ARTIST_POOL_MODULE_FILE, 167);
+        CGS_ASSERT_STREAM_AT(mpRelocateSources != 0, "Out of memory\n", CGS_ARTIST_POOL_MODULE_FILE, 168);
+
+        mProcessState = E_UPDATESTATE_IDLE;                                         // :171
+        mAllocateState.Construct(this);                                             // :172
+        mDeAllocateState.Construct(this);                                           // :173
+        mIntelliFragState.Construct(this);                                          // :174
+        mLiveUpdateState.Construct(this);                                           // :175
+        mEmergencyFragState.Construct(this);                                        // :176
+        mPendingCreateRequests.Construct();                                         // :179
+        mPendingAllocationRequests.Construct();                                     // :180
+        mbIsNewModule = true;                                                       // :182
     }
     // The existing host update transport now drives the original typed request and
     // receiver processors, then the same state machines and owned maPools sweep.
