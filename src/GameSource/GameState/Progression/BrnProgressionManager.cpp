@@ -3683,22 +3683,10 @@ void ProgressionManager::Construct(BrnGameState::CarSelectManager* lpCarSelectMa
                                    BrnGameState::TrainingManager*  lpTrainingManager,
                                    BrnGameState::StuntManager*     lpStuntManager)
 {
-    if (lpCarSelectManager == 0)
-    {
-        FireConsoleAssert("lpCarSelectManager != NULL", 124);
-    }
-    if (lpStreetManager == 0)
-    {
-        FireConsoleAssert("lpStreetManager != NULL", 125);
-    }
-    if (lpTrainingManager == 0)
-    {
-        FireConsoleAssert("lpTrainingManager != NULL", 126);
-    }
-    if (lpStuntManager == 0)
-    {
-        FireConsoleAssert("lpStuntManager != NULL", 127);
-    }
+    CGS_ASSERT_AT(lpCarSelectManager != NULL, "lpCarSelectManager != NULL", CGS_ARTIST_FILE, 124);
+    CGS_ASSERT_AT(lpStreetManager != NULL, "lpStreetManager != NULL", CGS_ARTIST_FILE, 125);
+    CGS_ASSERT_AT(lpTrainingManager != NULL, "lpTrainingManager != NULL", CGS_ARTIST_FILE, 126);
+    CGS_ASSERT_AT(lpStuntManager != NULL, "lpStuntManager != NULL", CGS_ARTIST_FILE, 127);
 
     // The four owning back-pointers (0x8237A6D8..0x8237A6F0).
     mpCarSelectManager = lpCarSelectManager;      // +0x20934
@@ -3756,14 +3744,8 @@ void ProgressionManager::Construct(BrnGameState::CarSelectManager* lpCarSelectMa
         CgsDev::E_PMP_5,
         /*lbMinimum*/ false, 1.0f, /*lbLibPerfTagged*/ true);  // pooled literal flt_82001C98, held in f31
 
-    if (miPreWorldUpdate < 0)
-    {
-        FireConsoleAssert("miPreWorldUpdate >= 0", 197);
-    }
-    if (miPostWorldUpdate < 0)
-    {
-        FireConsoleAssert("miPostWorldUpdate >= 0", 198);
-    }
+    CGS_ASSERT_AT(miPreWorldUpdate >= 0, "miPreWorldUpdate >= 0", CGS_ARTIST_FILE, 197);
+    CGS_ASSERT_AT(miPostWorldUpdate >= 0, "miPostWorldUpdate >= 0", CGS_ARTIST_FILE, 198);
 
     mbSendAchievementAwardedEvent_DEBUG = false;          // +0x20800
     miAchievementToAward_DEBUG = 0;                       // +0x20804
@@ -3843,15 +3825,13 @@ bool ProgressionManager::LoadAIData(GsmIO::OutputBuffer* lpOutput,
             return false;
         }
 
-        const CgsModule::Event* lpEvent = 0;
-        s32                     liSize  = 0;
-        lpReceiverQueue->GetFirstEvent(&lpEvent, &liSize);
+        const CgsModule::Event* lpEvent = 0;                     // DWARF :2757
+        s32                     liEventSize = 0;                 // DWARF :2759
+        lpReceiverQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
-        if (lpEvent == 0)
-        {
-            FireConsoleAssert("lpEvent != NULL", 2859);
-            return false;                       // the console falls into the same not-done arm
-        }
+        // ARTIST 0x8239A1C0: plain assert (BeginAssert / FireAssert / EndAssert), then straight on into the
+        // GetEventId() read: there is no early return after it.
+        CGS_ASSERT_AT(lpEvent != NULL, "lpEvent != NULL", CGS_ARTIST_FILE, 2859);
 
         // reinterpret_cast, not static_cast: CgsModule::Event and the GameData reply record are
         // unrelated roots and the receiver queue hands out the module one (the idiom
@@ -3859,14 +3839,12 @@ bool ProgressionManager::LoadAIData(GsmIO::OutputBuffer* lpOutput,
         const BrnResource::GameDataIO::GameDataAssetEvent* lpAIDataResponse =
             reinterpret_cast<const BrnResource::GameDataIO::GameDataAssetEvent*>(lpEvent);
 
-        if (lpAIDataResponse->miEventId != KI_AI_LANES_GET_EVENT_ID)
-        {
-            FireConsoleAssert("lpAIDataResponse->GetEventId() == 1", 2863);
-        }
+        CGS_ASSERT_AT(lpAIDataResponse->miEventId == KI_AI_LANES_GET_EVENT_ID,
+                      "lpAIDataResponse->GetEventId() == 1", CGS_ARTIST_FILE, 2863);
 
         mpAISectionData = reinterpret_cast<const BrnResource::GameDataIO::GetAIDataResponse*>(lpAIDataResponse)->GetAIDataHandle();   // CreateFromHandle(&mpAISectionData, ...)
         meAILoadStage   = E_AI_DATA_LOAD_COMPLETE;
-        return true;
+        // falls through into the finished state's `return true` (ARTIST 0x8239A214..0x8239A21C shares its `li r3, 1`).
     }
 
     case E_AI_DATA_LOAD_COMPLETE:
