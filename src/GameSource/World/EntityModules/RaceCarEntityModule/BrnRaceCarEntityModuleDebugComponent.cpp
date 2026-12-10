@@ -663,14 +663,14 @@ void RaceCarEntityModuleDebugComponent::RenderTrafficRelated(CgsDev::Debug2DImme
 
     lText << "Player Direction: " << lfPlayerAngle * KF_RADIANS_TO_DEGREES << "\n";
 
-    f32 lfTrafficAngle = 0.0f;
+    f32 lfTrafficAngle;
     const TrafficDirection leTrafficDirection = lCollisionTag.GetTrafficInfo(&lfTrafficAngle);
-    const f32 lfQuadrant = lfTrafficAngle * KF_RADIANS_TO_QUADRANTS;
 
     if (leTrafficDirection == E_TRAFFIC_DIRECTION_VALID)
     {
+        const f32 lfTrafficAngleQuadrant = lfTrafficAngle * KF_RADIANS_TO_QUADRANTS;
         lText << "Traffic Direction: " << lfTrafficAngle * KF_RADIANS_TO_DEGREES
-              << " [Quadrant: " << lfQuadrant << " ]\n";
+              << " [Quadrant: " << lfTrafficAngleQuadrant << " ]\n";
     }
     else if (leTrafficDirection == E_TRAFFIC_DIRECTION_NO_LANES)
     {
