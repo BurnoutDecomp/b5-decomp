@@ -121,67 +121,63 @@ namespace CgsDev
     // ReportMonitors updates the callback parameter's total. ARTIST reloads
     // that same stack field after the callbacks and raises the stored maximum,
     // capped at200, for the next frame's translucent reference bar.
-    void DebugComponentPerfMonGpu::RenderPerformanceGraph( Debug2DImmediateRender* lpDebug2DRender )
+    void DebugComponentPerfMonGpu::RenderPerformanceGraph( Debug2DImmediateRender* lp2dRender )
     {
         // The user-data threaded through the per-monitor callback.
-        RenderCallbackParameter lParam;
-        lParam.mpThis     = this;
-        lParam.mpRender   = lpDebug2DRender;
-        lParam.mfDrawX    = KF_GRAPHORIGINX;    // flt_82013FA8
-        lParam.mfDrawY    = KF_GRAPHORIGINY;    // flt_820DDC58
-        lParam.mfTotalGpu = KF_GRAPHSCALEMIN;   // flt_82001CC0, initial callback total
+        RenderCallbackParameter lCallbackParam;
+        lCallbackParam.mpThis     = this;
+        lCallbackParam.mpRender   = lp2dRender;
+        lCallbackParam.mfDrawX    = KF_GRAPHORIGINX;
+        lCallbackParam.mfDrawY    = KF_GRAPHORIGINY;
+        lCallbackParam.mfTotalGpu = KF_GRAPHSCALEMIN;
 
         // sub_8281C960 is DrawFrame(x0,y0,x1,y1,colour,border); r8 carries packed color 0x80000000.
-        lpDebug2DRender->DrawFrame( KF_GRAPHORIGINX, KF_GRAPHORIGINY,
-                                    KF_GRAPHFRAMERIGHT, KF_GRAPHFRAMEBOTTOM,
-                                    rw::RGBA(0, 0, 0, 128), KF_GRAPHFRAMEBORDER );
+        lp2dRender->DrawFrame( lCallbackParam.mfDrawX, lCallbackParam.mfDrawY,
+                               KF_GRAPHFRAMERIGHT, KF_GRAPHFRAMEBOTTOM,
+                               rw::RGBA(0, 0, 0, 128), KF_GRAPHFRAMEBORDER );
 
-        // Five 10-pixel-wide grid bars. Their y span is (originY+4) through (originY+7).
-        for ( u32 luLine = 0; luLine < 5u; ++luLine )
+        // ARTIST 0x8282CF38-0x8282CFB8 inlines the corner-based DrawBox.
+        // DecFIGS :234-241 gives the spacing, index and scoped X coordinate.
+        f32 lfWidth = KF_GRAPHCOLUMNPITCH;
+        for ( u32 liIndex = 0; liIndex < 5u; ++liIndex )
         {
-            const f32 lfGridX = static_cast<f32>( luLine ) * KF_GRAPHCOLUMNPITCH + KF_GRAPHORIGINX;
-            const f32 lfGridY = KF_GRAPHORIGINY + KF_GRAPHBARHEIGHT;
-            const f32 lfGridLeft = lfGridX - KF_GRAPHGRIDHALF;
-            const Vector2 lv2Min(lfGridLeft, lfGridY);
-            const Vector2 lv2Size((lfGridX + KF_GRAPHGRIDHALF) - lfGridLeft,
-                                  (KF_GRAPHORIGINY + KF_GRAPHGRIDEND) - lfGridY);
-            lpDebug2DRender->DrawBox( lv2Min, lv2Size, rw::RGBA(255, 255, 255, 255) );
+            f32 lfPosX = lCallbackParam.mfDrawX + liIndex * lfWidth;
+            lp2dRender->DrawBox( lfPosX - KF_GRAPHGRIDHALF, lCallbackParam.mfDrawY + KF_GRAPHBARHEIGHT,
+                                 lfPosX + KF_GRAPHGRIDHALF, lCallbackParam.mfDrawY + KF_GRAPHGRIDEND,
+                                 rw::RGBA(255, 255, 255, 255) );
         }
 
-        // The first two raw strings are "0%" (unk_820DDC54) and "50%" (unk_820DDC50).
-        static const char* const KAPCLABELS[5] = { "0%", "50%", "100%", "150%", "200%" };
-        const f32 KAF_LABELX[5] = {
-            KF_GRAPHORIGINX,
-            (KF_GRAPHORIGINX + KF_GRAPHCOLUMNPITCH) - KF_GRAPHLABEL50INSET,
-            (KF_GRAPHORIGINX + KF_GRAPHLABEL100X) - KF_GRAPHLABELINSET,
-            (KF_GRAPHORIGINX + KF_GRAPHLABEL150X) - KF_GRAPHLABELINSET,
-            (KF_GRAPHORIGINX + KF_GRAPHLABEL200X) - KF_GRAPHLABELINSET
-        };
-        for ( u32 luLabel = 0; luLabel < 5u; ++luLabel )
-        {
-            const f32 lfLabelX = KAF_LABELX[luLabel];
-            const Vector2 lv2Pos(lfLabelX, KF_GRAPHORIGINY + KF_GRAPHLABELDROP);
-            lpDebug2DRender->DrawText( KAPCLABELS[luLabel], lv2Pos, KF_GRAPHLABELSIZE, rw::RGBA(255, 102, 102, 255), false );
-        }
+        // Five DrawText calls at 0x8282D010, 0x8282D058, 0x8282D0B0, 0x8282D100 and 0x8282D150.
+        lp2dRender->DrawText( "0%", lCallbackParam.mfDrawX,
+                              lCallbackParam.mfDrawY + KF_GRAPHLABELDROP, KF_GRAPHLABELSIZE,
+                              rw::RGBA(255, 102, 102, 255) );
+        lp2dRender->DrawText( "50%", lCallbackParam.mfDrawX + lfWidth - KF_GRAPHLABEL50INSET,
+                              lCallbackParam.mfDrawY + KF_GRAPHLABELDROP, KF_GRAPHLABELSIZE,
+                              rw::RGBA(255, 102, 102, 255) );
+        lp2dRender->DrawText( "100%", lCallbackParam.mfDrawX + KF_GRAPHLABEL100X - KF_GRAPHLABELINSET,
+                              lCallbackParam.mfDrawY + KF_GRAPHLABELDROP, KF_GRAPHLABELSIZE,
+                              rw::RGBA(255, 102, 102, 255) );
+        lp2dRender->DrawText( "150%", lCallbackParam.mfDrawX + KF_GRAPHLABEL150X - KF_GRAPHLABELINSET,
+                              lCallbackParam.mfDrawY + KF_GRAPHLABELDROP, KF_GRAPHLABELSIZE,
+                              rw::RGBA(255, 102, 102, 255) );
+        lp2dRender->DrawText( "200%", lCallbackParam.mfDrawX + KF_GRAPHLABEL200X - KF_GRAPHLABELINSET,
+                              lCallbackParam.mfDrawY + KF_GRAPHLABELDROP, KF_GRAPHLABELSIZE,
+                              rw::RGBA(255, 102, 102, 255) );
 
         // The translucent reference bar showing the current vertical scale (mfMaxGpu).
-        {
-            const f32 lfBarRight = mfMaxGpu * KF_GRAPHREFERENCEBARSCALE + KF_GRAPHORIGINX; // fmadds, flt_820DD6F4
-            const Vector2 lv2Min(KF_GRAPHORIGINX, KF_GRAPHORIGINY);
-            const Vector2 lv2Size(lfBarRight - KF_GRAPHORIGINX,
-                                  (KF_GRAPHORIGINY + KF_GRAPHBARHEIGHT) - KF_GRAPHORIGINY);
-            lpDebug2DRender->DrawBox( lv2Min, lv2Size, rw::RGBA(37, 37, 37, 128) );
-        }
+        lp2dRender->DrawBox( lCallbackParam.mfDrawX, lCallbackParam.mfDrawY,
+                             lCallbackParam.mfDrawX + mfMaxGpu * KF_GRAPHREFERENCEBARSCALE,
+                             lCallbackParam.mfDrawY + KF_GRAPHBARHEIGHT, rw::RGBA(37, 37, 37, 128) );
 
         // Draw every monitor's segment (report-total suppressed: last arg false).
-        PerfMonGpu::ReportMonitors( &DebugComponentPerfMonGpu::RenderGraphCallback, &lParam, false );
+        PerfMonGpu::ReportMonitors( &DebugComponentPerfMonGpu::RenderGraphCallback, &lCallbackParam, false );
 
         // ARTIST8282D1D4 reloads var60: &var70+0x10, the total written by
         // RenderGraphCallback. Compare after drawing, as the original does.
-        if ( mfMaxGpu < lParam.mfTotalGpu )
+        if ( mfMaxGpu < lCallbackParam.mfTotalGpu )
         {
-            mfMaxGpu = lParam.mfTotalGpu;
-            if ( lParam.mfTotalGpu > KF_GRAPHSCALEMAX )
+            mfMaxGpu = lCallbackParam.mfTotalGpu;
+            if ( lCallbackParam.mfTotalGpu > KF_GRAPHSCALEMAX )
                 mfMaxGpu = KF_GRAPHSCALEMAX;
         }
     }
