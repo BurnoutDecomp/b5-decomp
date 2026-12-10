@@ -7,6 +7,11 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameSource/World/BrnWorldSharedConstants.h"     // BrnWorld::KI_MAX_RIVALS_IN_MODE
 
+// SetupOpponentData references this spelling at ARTIST 0x82329490 (string 0x82021BB4).
+#ifndef BRN_RACE_EVENT_DATA_ASSERT_FILE
+#define BRN_RACE_EVENT_DATA_ASSERT_FILE "..\\..\\..\\SharedClasses\\Progression/BrnRaceEventData.h"
+#endif
+
 #include "types.hpp"            // uintptr_t (the serialised 32-bit pointer slots below)
 
 // =============================================================================
@@ -423,9 +428,11 @@ struct RaceEventData
     u32 GetStartGridCount() const { return muStartGridCount; }
     const EventStartGridSlot* GetStartGridSlot(u32 luIndex) const
     {
-        CGS_ASSERT(muStartGridCount <= static_cast<u32>(BrnWorld::KI_MAX_RIVALS_IN_MODE),
-                   "muStartGridCount <= (uint32_t)KI_MAX_RIVALS_IN_MODE");    // BrnRaceEventData.h:1166
-        CGS_ASSERT(luIndex < muStartGridCount, "luIndex < muStartGridCount");  // BrnRaceEventData.h:1167
+        CGS_ASSERT_AT(muStartGridCount <= static_cast<u32>(BrnWorld::KI_MAX_RIVALS_IN_MODE),
+                      "muStartGridCount <= (uint32_t)KI_MAX_RIVALS_IN_MODE",
+                      BRN_RACE_EVENT_DATA_ASSERT_FILE, 1166);
+        CGS_ASSERT_AT(luIndex < muStartGridCount, "luIndex < muStartGridCount",
+                      BRN_RACE_EVENT_DATA_ASSERT_FILE, 1167);
         return &maStartGridSlots[luIndex];
     }
 
@@ -519,7 +526,6 @@ private:
 CGS_STATIC_ASSERT((sizeof(RaceEventData) == 248), "BrnProgression::RaceEventData is a 248-byte (0xF8) record");
 
 // DecFIGS BrnRaceEventData.h:561/:570 and ARTIST 0x82354470/0x8230F7E8.
-#define BRN_RACE_EVENT_DATA_ASSERT_FILE "..\\..\\..\\SharedClasses\\Progression/BrnRaceEventData.h"
 
 inline s32 RaceEventData::GetRankScore(s32 liRank) const
 {

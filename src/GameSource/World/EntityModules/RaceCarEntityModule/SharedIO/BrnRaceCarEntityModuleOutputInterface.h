@@ -20,8 +20,10 @@
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 
 // The original header's __FILE__ as ARTIST bakes it into its inline accessors (0x82003360).
+#ifndef BRN_RCEMOI_H_ASSERT_FILE
 #define BRN_RCEMOI_H_ASSERT_FILE \
     "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
+#endif
 #include "GameShared/GameClasses/Containers/CgsArray.h"             // Array<T,N>
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"          // CgsContainers::BitArray<N>
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h" // CgsResource::ResourceHandle
@@ -240,8 +242,10 @@ namespace RaceCarEntityModuleIO
         // UpdateActiveRaceCars @0x8229DB30, twice). Inline here (additive, 2026-09-02).
         bool IsRaceCarLoaded(EActiveRaceCarIndex leActiveRaceCarIndex) const
         {
-            CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", BRN_RCEMOI_H_ASSERT_FILE, 865);
+            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", BRN_RCEMOI_H_ASSERT_FILE, 866);
             return (maxRaceCarFlags[leActiveRaceCarIndex] & E_RACE_CAR_OUTPUT_FLAG_LOADED) != 0;
         }
         // :252 -- header-inline in the original: ARTIST's asserts name this header (lines 876 / 877) and

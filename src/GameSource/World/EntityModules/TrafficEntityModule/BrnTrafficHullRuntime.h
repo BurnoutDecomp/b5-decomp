@@ -28,9 +28,12 @@
 // ============================================================================
 
 #include "types.hpp"
+#include <string.h>
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed accessor asserts
+#ifndef CGS_ARTIST_FILE_BRNTRAFFICHULLRUNTIME_H
 #define CGS_ARTIST_FILE_BRNTRAFFICHULLRUNTIME_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficHullRuntime.h"
+#endif
 
 // The original header's __FILE__ as ARTIST bakes it into the accessors below (ARTIST 0x82706408 .. 0x827068A0 name it).
 #define BRN_TRAFFICHULLRUNTIME_H_ASSERT_FILE \
@@ -68,16 +71,16 @@ namespace BrnTraffic
         bool IsStoplineRed(u32 luStopline) const;
 
         // DWARF :79 / :80 / :81. Not in the ARTIST ledger; the console inlines each at its
-        // call site (the junction update reads HullRuntime+0x00 and +0x40 directly). The
-        // mbPrepared asserts follow LegacySrc.
+        // call site. UpdateJunctions uses the header path at 0x820BAEF0 and
+        // asserts at 0x827240DC and 0x82724100 before reading +0x00 and +0x40.
         f32* GetJunctionStateChangeTimes()
         {
-            CGS_ASSERT(mbPrepared, "mbPrepared");
+            CGS_ASSERT_AT(mbPrepared, "mbPrepared", CGS_ARTIST_FILE_BRNTRAFFICHULLRUNTIME_H, 170);
             return mafJunctionStateChangeTimes;
         }
         u8* GetJunctionCurrentStates()
         {
-            CGS_ASSERT(mbPrepared, "mbPrepared");
+            CGS_ASSERT_AT(mbPrepared, "mbPrepared", CGS_ARTIST_FILE_BRNTRAFFICHULLRUNTIME_H, 178);
             return mauJunctionCurrentStates;
         }
         const u8* GetJunctionCurrentStates() const
@@ -91,25 +94,23 @@ namespace BrnTraffic
         // 1176-byte record size and by the 0x290 base the traffic logger hashes.
         void ResetSectionSpanVehicleCounts()
         {
-            CGS_ASSERT(mbPrepared, "mbPrepared");
-            for (u32 luSpan = 0; luSpan < KU_MAX_SECTION_SPANS_PER_HULL; ++luSpan)
-            {
-                mauSectionSpanVehicleCount[luSpan] = 0;
-            }
+            // DWARF _compile/BrnTrafficUnity.cpp lists no locals for this helper.
+            // ARTIST 0x8272BC44..0x8272BC50 clears the array directly with memset.
+            memset(mauSectionSpanVehicleCount, 0, sizeof(mauSectionSpanVehicleCount));
         }
-        void IncrementSectionSpanVehicleCount(u32 luSpan)
+        void IncrementSectionSpanVehicleCount(u32 luSpanIndex)
         {
-            CGS_ASSERT(mbPrepared, "mbPrepared");
-            CGS_ASSERT(luSpan < KU_MAX_SECTION_SPANS_PER_HULL,
-                       "luSpan < KU_MAX_SECTION_SPANS_PER_HULL");
-            ++mauSectionSpanVehicleCount[luSpan];
+            // ARTIST 0x827398C8..0x827398E4 checks only the span index before the increment.
+            CGS_ASSERT_AT(luSpanIndex < KU_MAX_SECTIONS_PER_HULL, "luSpanIndex < KU_MAX_SECTIONS_PER_HULL",
+                          CGS_ARTIST_FILE_BRNTRAFFICHULLRUNTIME_H, 200);
+            ++mauSectionSpanVehicleCount[luSpanIndex];
         }
-        u16 GetSectionSpanVehicleCount(u32 luSpan) const
+        u16 GetSectionSpanVehicleCount(u32 luSpanIndex) const
         {
-            CGS_ASSERT(mbPrepared, "mbPrepared");
-            CGS_ASSERT(luSpan < KU_MAX_SECTION_SPANS_PER_HULL,
-                       "luSpan < KU_MAX_SECTION_SPANS_PER_HULL");
-            return mauSectionSpanVehicleCount[luSpan];
+            // DrawPressure checks only the span index at ARTIST 0x8275C7E8..0x8275C804.
+            CGS_ASSERT_AT(luSpanIndex < KU_MAX_SECTIONS_PER_HULL, "luSpanIndex < KU_MAX_SECTIONS_PER_HULL",
+                          CGS_ARTIST_FILE_BRNTRAFFICHULLRUNTIME_H, 209);
+            return mauSectionSpanVehicleCount[luSpanIndex];
         }
 
         static void _AssertLayout();   // never called; body in the .cpp

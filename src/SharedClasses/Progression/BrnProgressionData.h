@@ -112,7 +112,8 @@ struct ProgressionData
     // pointer-only readers that predate it).
     const EventRacerPersonality* GetPersonality(u32 luIndex) const
     {
-        CGS_ASSERT(luIndex < muPersonalityCount, "luIndex < muPersonalityCount");   // BrnProgressionData.h:497
+        CGS_ASSERT_AT(luIndex < muPersonalityCount, "luIndex < muPersonalityCount",
+                      BRN_PROGRESSION_ARTIST_HEADER, 497);
         return &GetPersonalities()[luIndex];
     }
 
@@ -179,7 +180,8 @@ struct ProgressionData
     u32 GetPlayerCarIdCount() const { return muPlayerCarIdCount; }
     CgsID GetPlayerCarId(u32 luIndex) const
     {
-        CGS_ASSERT(luIndex < muPlayerCarIdCount, "luIndex < muPlayerCarIdCount");   // BrnProgressionData.h:310
+        CGS_ASSERT_AT(luIndex < muPlayerCarIdCount, "luIndex < muPlayerCarIdCount",
+                      BRN_PROGRESSION_ARTIST_HEADER, 310);
         return TableFromSlot<CgsID>(muaPlayerCarIds)[luIndex];
     }
     const RaceEventData* FindOfflineEvent(u32 luEventID) const
