@@ -195,7 +195,25 @@ namespace Attrib
 
         u64          GetKeyAtIndex(u32 luIndex) const;                     // 0x82802660
         unsigned int PreFlightAdd(u64 luKey, unsigned int luStartIndex, unsigned int& luSearchLen); // 0x828027A8 (DWARF :697)
-        bool         Release() const;                                       // 0x82802718 (mutates mRefCount)
+        // Release @ 0x82802718. DWARF defines it in this header (attribhashmap.h:623: its local `isReleased` is declared on
+        // the member's own line, and the _compile dump lists it as a HashMap member with no .cpp home), so it is header-inline;
+        // ARTIST keeps one out-of-line copy too. A count above one is just decremented; at most one is the final release:
+        // assert it was not already zero (0x82802768 loads line 0x26f = 623), zero the count and report whether it was 1.
+        bool Release() const
+        {
+            bool isReleased;
+            if (GetRefs() > 1)
+            {
+                --muRefCount;
+                return false;
+            }
+            isReleased = (GetRefs() == 1);
+            CGS_ASSERT_AT(GetRefs() != 0, "Too many releases of object!\n",
+                "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\attribsys/runtime/common/attribhashmap.h",
+                623 /* ARTIST 0x82802768 */);
+            muRefCount = 0;
+            return isReleased;
+        }
         void*        Remove(Node* lpNode, void* lpBase, const Collection* lpCollection, bool lbRestore); // 0x82807A78
         void         Transfer(Node& lrNode);                                // 0x828049D8
         unsigned int UpdateSearchLength(unsigned int luIndex, unsigned int luFreedIndex); // 0x82804B50

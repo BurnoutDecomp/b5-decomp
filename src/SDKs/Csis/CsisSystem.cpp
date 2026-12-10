@@ -6,19 +6,20 @@
 #include <xtl.h>
 #include <cstring>
 
+// ARTIST reads ghCsisMutex, gbCsisInited and the system list through a `lis` of their own each (Init 0x82B0F214 / 0x82B0F218 /
+// 0x82B0F22C, Subscribe 0x82B0F3F4), the form of a variable the XDK does not anchor with its neighbours (an anonymous-namespace
+// variable here); gwCsisSerial is the one ARTIST reaches from an anchor and keeps in a register across Subscribe's loops
+// (0x82B0F2D4 loads it once, 0x82B0F330 / 0x82B0F390 / 0x82B0F3F0 store it after each loop), which a global `static`
+// compiles to and an anonymous-namespace variable does not (it is reloaded and stored on every iteration).
 namespace
 {
     HANDLE ghCsisMutex = 0;                         // 8324E8FC
     unsigned char gbCsisAllocatorSet = 0;            // 8324E900
     unsigned char gbCsisInited = 0;                  // 8324E901
-    short gwCsisSerial = 0;                         // 8324E908
     // PROVISIONAL NAME: no DWARF name for the subscribed-system list (csis.cpp's statics are not in the dumps); ARTIST 0x8324E90C.
     CListDStack gSystemList;                        // 8324E90C
-    void NextSerial()
-    {
-        if (++gwCsisSerial < 0) gwCsisSerial = 1;
-    }
 }
+static short gwCsisSerial = 0;                      // 8324E908
 EA::Allocator::ICoreAllocator* gpCoreAllocator = 0; // csisi.h:33, 0x8324E904
 namespace Csis
 {
@@ -49,24 +50,24 @@ int System::Subscribe(SystemContent* content)
         content->pClassDesc + content->numClasses);
     for (int i = 0; i < content->numFunctions; ++i)
     {
-        CsisDef::FunctionDesc& desc = content->pFunctionDesc[i];
-        desc.pStringId = reinterpret_cast<const char*>(reinterpret_cast<uintptr_t>(content) + reinterpret_cast<uintptr_t>(desc.pStringId));
-        NextSerial();
-        desc.u.crcAndKey.key = gwCsisSerial;
+        // The stored string id is an offset from the record until subscription: ARTIST 0x82B0F2F4..0x82B0F2FC adds the record's address.
+        content->pFunctionDesc[i].pStringId += reinterpret_cast<uintptr_t>(content);
+        if (++gwCsisSerial < 0) gwCsisSerial = 1;
+        content->pFunctionDesc[i].u.crcAndKey.key = gwCsisSerial;
     }
     for (int i = 0; i < content->numClasses; ++i)
     {
-        CsisDef::ClassDesc& desc = content->pClassDesc[i];
-        desc.pStringId = reinterpret_cast<const char*>(reinterpret_cast<uintptr_t>(content) + reinterpret_cast<uintptr_t>(desc.pStringId));
-        NextSerial();
-        desc.u.crcAndKey.key = gwCsisSerial;
+        // Same relocation of the class ids, ARTIST 0x82B0F354..0x82B0F35C.
+        content->pClassDesc[i].pStringId += reinterpret_cast<uintptr_t>(content);
+        if (++gwCsisSerial < 0) gwCsisSerial = 1;
+        content->pClassDesc[i].u.crcAndKey.key = gwCsisSerial;
     }
     for (int i = 0; i < content->numGlobalVariables; ++i)
     {
-        CsisDef::GlobalVariableDesc& desc = content->pGlobalVariableDesc[i];
-        desc.pStringId = reinterpret_cast<const char*>(reinterpret_cast<uintptr_t>(content) + reinterpret_cast<uintptr_t>(desc.pStringId));
-        NextSerial();
-        desc.u.crcAndKey.key = gwCsisSerial;
+        // Same relocation of the global variable ids, ARTIST 0x82B0F3B4..0x82B0F3BC.
+        content->pGlobalVariableDesc[i].pStringId += reinterpret_cast<uintptr_t>(content);
+        if (++gwCsisSerial < 0) gwCsisSerial = 1;
+        content->pGlobalVariableDesc[i].u.crcAndKey.key = gwCsisSerial;
     }    gSystemList.Push(&content->linkNode);
     return 0;
 }
@@ -79,54 +80,48 @@ int System::Unsubscribe(SystemContent* content)
     return 0;
 }
 
-// ARTIST 82B0F7A0/F890/F9D0: two passes, first restricted to the system CRC.
-// The caller supplies original SystemDesc member offsets (20/10,24/12,28/14).
-// Recover the corresponding typed members instead of byte-offset field access.
-template <class TDesc> struct DescriptorArray;
-template <> struct DescriptorArray<CsisDef::FunctionDesc>
-{
-    static CsisDef::FunctionDesc* Get(SystemContent* content, int offset)
-    { return offset == 24 ? content->pClassDesc : content->pFunctionDesc; }
-    static u16 Count(SystemContent* content, int offset)
-    { return offset == 12 ? content->numClasses : content->numFunctions; }
-};
-template <> struct DescriptorArray<CsisDef::GlobalVariableDesc>
-{
-    static CsisDef::GlobalVariableDesc* Get(SystemContent* content, int)
-    { return content->pGlobalVariableDesc; }
-    static u16 Count(SystemContent* content, int)
-    { return content->numGlobalVariables; }
-};
+// ARTIST 0x82B0F7A0 / 0x82B0F890 / 0x82B0F9D0: two passes over the subscribed systems, the first restricted to the
+// interface's system CRC (`clrlwi.` on the pass flag, 0x82B0F7E0), the second over all of them. The descriptor array
+// and its count are chosen by the caller (0x82B0FB10: li r6,0x14 / li r7,0xa for functions, 0x18 / 0xc for classes,
+// 0x1c / 0xe for global variables, which are SystemContent's member offsets) and read from the system record with
+// `lwzx r30,r3,r6` / `lhzx r29,r3,r7` (0x82B0F7CC / 0x82B0F7D0), so they are member pointers. The third argument
+// (`li r5,0`) is a descriptor-typed tag, as in ValidHandle. No DWARF dump covers these templates (csis.cpp is not in
+// the dumps); the loop shape is ARTIST's: the next system is read from the record's own link (`lwz r11,0x20(r3)`,
+// 0x82B0F84C), and the match returns the descriptor by index (`mulli r11,r31,0xc ; add`, 0x82B0F868).
 template <class THandle, class TId, class TDesc>
-Result SetHandle(THandle* handle, const TId* id, int, int arrayOffset, int countOffset)
+Result SetHandle(THandle* handle, const TId* id, TDesc*, TDesc* SystemContent::* pmDescriptors, u16 SystemContent::* pmCount)
 {
-    for (int pass = 0; pass < 2; ++pass)
+    bool lbAnySystem = false;
+    for (;;)
     {
-        for (CListDNode* node = gSystemList.GetHead(); node; node = node->GetNext())
+        SystemContent* content;
+        for (CListDNode* node = gSystemList.GetHead(); node; node = content->linkNode.GetNext())
         {
-            SystemContent* content = reinterpret_cast<SystemContent*>(
+            // The list node is SystemContent's linkNode (+0x20, csisdef.h:261 SystemDesc::linkNode); ARTIST subtracts it
+            // (`addi r3,r11,-0x20`, 0x82B0F7C8).
+            content = reinterpret_cast<SystemContent*>(
                 reinterpret_cast<char*>(node) - offsetof(SystemContent, linkNode));
-            TDesc* descriptors = DescriptorArray<TDesc>::Get(content, arrayOffset);
-            u16 count = DescriptorArray<TDesc>::Count(content, countOffset);
-            if (content->crc == id->muSystemId || pass)
+            TDesc* descriptors = content->*pmDescriptors;
+            int count = content->*pmCount;
+            if (content->crc == id->muSystemId || lbAnySystem)
             {
-                for (u32 i = 0; i < count; ++i)
+                for (int i = 0; i < count; ++i)
                 {
-                    TDesc& desc = descriptors[i];
-                    if (desc.u.crcAndKey.crc == id->muInterfaceId &&
-                        std::strcmp(id->mpName, desc.pStringId) == 0)
+                    if (id->muInterfaceId == descriptors[i].u.crcAndKey.crc &&
+                        std::strcmp(id->mpName, descriptors[i].pStringId) == 0)
                     {
-                        handle->mpDescriptor = &desc;
-                        handle->miIndex = desc.u.key;
+                        handle->mpDescriptor = &descriptors[i];
+                        handle->miIndex = descriptors[i].u.key;
                         return RESULT_OK;
                     }
                 }
             }
         }
+        if (lbAnySystem) return RESULT_ERR_NOTFOUND;
+        lbAnySystem = true;
     }
-    return RESULT_ERR_NOTFOUND;
 }
-template Result SetHandle<ClassHandle, const InterfaceId, CsisDef::FunctionDesc>(ClassHandle*, const InterfaceId*, int, int, int);
-template Result SetHandle<FunctionHandle, const InterfaceId, CsisDef::FunctionDesc>(FunctionHandle*, const InterfaceId*, int, int, int);
-template Result SetHandle<GlobalVariableHandle, const InterfaceId, CsisDef::GlobalVariableDesc>(GlobalVariableHandle*, const InterfaceId*, int, int, int);
+template Result SetHandle<ClassHandle, const InterfaceId, CsisDef::FunctionDesc>(ClassHandle*, const InterfaceId*, CsisDef::FunctionDesc*, CsisDef::FunctionDesc* SystemContent::*, u16 SystemContent::*);
+template Result SetHandle<FunctionHandle, const InterfaceId, CsisDef::FunctionDesc>(FunctionHandle*, const InterfaceId*, CsisDef::FunctionDesc*, CsisDef::FunctionDesc* SystemContent::*, u16 SystemContent::*);
+template Result SetHandle<GlobalVariableHandle, const InterfaceId, CsisDef::GlobalVariableDesc>(GlobalVariableHandle*, const InterfaceId*, CsisDef::GlobalVariableDesc*, CsisDef::GlobalVariableDesc* SystemContent::*, u16 SystemContent::*);
 }

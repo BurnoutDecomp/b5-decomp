@@ -14,18 +14,20 @@ namespace Csis
 // ---------------------------------------------------------------------------
 // GlobalVariable::SetFast @ 0x82B0FEB0
 // ---------------------------------------------------------------------------
-Result GlobalVariable::SetFast(GlobalVariableHandle* pHandle, const Parameter* pValue)
+// The PS3 symbol is Csis::GlobalVariable::SetFast(GlobalVariableHandle*, void*) (_ZN4Csis14GlobalVariable7SetFastEPNS_20GlobalVariableHandleEPv),
+// so the value arrives untyped; ARTIST compares it as an unsigned word (cmplw cr6,r10,r9, 0x82B0FEE4).
+Result GlobalVariable::SetFast(GlobalVariableHandle* pHandle, void* pValue)
 {
     Result status = ValidHandle<GlobalVariableHandle, CsisDef::GlobalVariableDesc>(pHandle, 0);
     if (static_cast<int>(status) < 0)
         return status;
 
     CsisDef::GlobalVariableDesc* pDesc = ResolveDesc(pHandle);
-    if (pValue->iVal == pDesc->curVal.iVal)
+    if (*static_cast<unsigned*>(pValue) == static_cast<unsigned>(pDesc->curVal.iVal))
         return static_cast<Result>(0);
 
     GlobalVariableSubscriber* pNode = FromListNode<GlobalVariableSubscriber>(pDesc->clients.GetHead());
-    pDesc->curVal.iVal = pValue->iVal;
+    pDesc->curVal.iVal = *static_cast<int*>(pValue);
     while (pNode != 0)
     {
         pNode->pfnCallback(&pDesc->curVal, pNode->pUserData);

@@ -20,7 +20,7 @@
 //   HashMap::FindIndex          @ 0x82804700
 //   HashMap::GetKeyAtIndex      @ 0x82802660
 //   HashMap::PreFlightAdd       @ 0x828027A8
-//   HashMap::Release            @ 0x82802718
+//   HashMap::Release            @ 0x82802718 (header-inline, attribhashmap.h:623)
 //   HashMap::Remove             @ 0x82807A78
 //   HashMap::Transfer           @ 0x828049D8
 //   HashMap::UpdateSearchLength @ 0x82804B50
@@ -275,39 +275,6 @@ u64 Attrib::HashMap::GetKeyAtIndex(u32 luIndex) const
         CGS_ARTIST_FILE,
         418 /* ARTIST 0x828026C0 */);
     return mpBuckets[luIndex].GetKey();
-}
-
-// ============================================================================
-// Attrib::HashMap::Release @ 0x82802718
-// ============================================================================
-// Drop one shared reference on the hash-map. When the live refcount is already at
-// most one this is the final release: assert it was not already zero, zero the
-// refcount, and return whether it had been exactly 1 (the "was actually held"
-// result the callers thread back as an int). While more than one reference is
-// held, decrement the mutable count and report "not released" (0).
-bool Attrib::HashMap::Release() const
-{
-    // ⚠️ FIXED 2026-08-01 (Prepare wave): this used to reach the refcount as
-    // `*(u16*)((u8*)this + 8)` -- the CONSOLE offset. mpBuckets is a POINTER, so on x64
-    // muCapacity sits at +8 and muRefCount at +12: every Release was decrementing the
-    // BUCKET COUNT of the table it was supposed to be releasing, while every AddRef
-    // (Collection::AddRef / Instance::Instance / RefSpec::RefSpec, all of which already
-    // used the named member) bumped the real muRefCount. Symptom: "Too many releases of
-    // object!" on the first Instance destructor that ever ran against a real collection --
-    // i.e. the moment DirectorResourceManager::Prepare landed. Read it BY NAME.
-    const u16 lu16Refs = muRefCount;
-    if (lu16Refs > 1)
-    {
-        muRefCount = static_cast<u16>(lu16Refs - 1);
-        return false;
-    }
-
-    const bool lbReleased = (lu16Refs == 1);
-    CGS_ASSERT_AT(lu16Refs != 0, "Too many releases of object!\n",
-        CGS_ARTIST_FILE,
-        623 /* ARTIST 0x82802768 */);
-    muRefCount = 0;
-    return lbReleased;
 }
 
 // ============================================================================

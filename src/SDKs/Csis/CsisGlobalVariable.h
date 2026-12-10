@@ -31,7 +31,7 @@ inline CsisDef::GlobalVariableDesc* ResolveDesc(GlobalVariableHandle* pHandle)
 class GlobalVariable
 {
 public:
-    static Result SetFast(GlobalVariableHandle* pHandle, const Parameter* pValue);
+    static Result SetFast(GlobalVariableHandle* pHandle, void* pValue);
 
     static Result SubscribeFast(GlobalVariableHandle* pHandle, GlobalVariableSubscriber* pNode);
 

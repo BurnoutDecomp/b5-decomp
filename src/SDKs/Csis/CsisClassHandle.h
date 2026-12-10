@@ -24,8 +24,9 @@ union Parameter { int iVal; float fVal; };
 namespace CsisDef { struct FunctionDesc; }
 namespace Csis
 {
+struct SystemContent;
 template <class THandle, class TId, class TFunctionDesc>
-Result SetHandle(THandle*, const TId*, int, int, int);
+Result SetHandle(THandle*, const TId*, TFunctionDesc*, TFunctionDesc* SystemContent::*, u16 SystemContent::*);
 
 class ClassHandle
 {
