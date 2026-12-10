@@ -305,27 +305,6 @@ namespace Vehicle
         }
     }
     // -------------------------------------------------------------------------------------------
-    // AboveGroundTestResult::Reset  (declared "owned by this TU" at the struct; the byte source is
-    // the whole-block inline inside VehicleManager::UpdateVehiclePhysics @0x82645430..0x82645444:
-    // stvx128 zero at +0x00 (position) and +0x10 (normal), stfs 0 at +0x20 (distance), the two
-    // CollisionTag halfwords 0xFFFF/0x8000 at +0x24/+0x26 -- the same "invalid surface" default
-    // CollisionTag::Construct stamps -- and the valid byte cleared at +0x28.)
-    // -------------------------------------------------------------------------------------------
-    void AboveGroundTestResult::Reset()
-    {
-        // DWARF _compile/BrnPhysicsUnity2.cpp:32102..:32104 lists Vector3::SetZero for both vectors (ARTIST 0x8262FE9C..: vspltisw 0 + stvx128).
-        mIntersectionPosition.SetZero();   // stvx128 0, +0x00
-        mIntersectionNormal.SetZero();     // stvx128 0, +0x10
-        // Big-endian halfword pair {hi=0xFFFF, lo=0x8000} packs to the invalid-surface tag word
-        // (same packing SetAboveGroundTestResult documents).
-        mCollisionTag.Construct(0x8000, 0xFFFF);                   // sth 0xFFFF/+0x24, 0x8000/+0x26
-        // The distance is stored after the tag (ARTIST 0x8262FEA8..0x8262FEB0: both sth, then stfs +0x20, then stb), the
-        // order SetValidResult above writes its fields in; DWARF has no .cpp definition for Reset.
-        mfVerticalDistance    = 0.0f;                                // stfs f0(0), +0x20
-        mbValid               = false;                               // stb 0, +0x28
-    }
-
-    // -------------------------------------------------------------------------------------------
     // SimpleVehiclePhysics::ResetAboveGroundTestResult  (DWARF h:193)
     // Byte source: the inlined copy in VehicleManager::UpdateVehiclePhysics' live-car loop
     // (asm 0x826453B0..0x82645444; the identical stores appear per wheel at +0x130/+0x210/

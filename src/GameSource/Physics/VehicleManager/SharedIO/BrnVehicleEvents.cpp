@@ -35,15 +35,6 @@
 
 #include <cstring>   // memset
 
-namespace
-{
-// AboveGroundTestResult::Reset() (inlined into Clear) leaves mCollisionTag at the value the
-// X360 builds with `sth -1 @+484` then `sth 0x8000 @+486` (big-endian u32 => 0xFFFF8000),
-// i.e. the "invalid surface" tag. Confirm against the real Reset() when the
-// BrnSimpleVehiclePhysics TU lands.
-const u32 KU_CLEAR_COLLISION_TAG = 0xFFFF8000u;
-}
-
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -52,28 +43,37 @@ namespace Vehicle
 // @0x8229FFC8
 void RaceCarState::Clear()
 {
+    u32 luWheel;   // DWARF BrnVehicleEvents.h:654
+
     // X360: memset(this, 0, 1120). sizeof(RaceCarState) == 1120 by construction.
     memset(this, 0, sizeof(*this));
 
     // +496: the body transform is reset to the identity affine.
     mTransform.SetIdentity();
 
+    // +968 (0x822A0098..0x822A00A0, before the wheel loop): the entity id is the invalid id
+    // (dword_82CDB5A0 == 0xFFFFFFFF == K_INVALID_ENTITY_ID). mfSpeedMPH (@972) keeps the memset's 0.
+    mEntityId = CgsSceneManager::K_INVALID_ENTITY_ID;
+
     // +560: each of the four wheel transforms is reset to identity (the do-while loop).
-    for (s32 li = 0; li < 4; ++li)
+    for (luWheel = 0; luWheel < 4; ++luWheel)
     {
-        maWheelTransforms[li].SetIdentity();
+        maWheelTransforms[luWheel].SetIdentity();
     }
 
-    // +480/+484/+486/+488: AboveGroundTestResult::Reset() inlined. The intersection
-    // vectors are already zero from the memset; restate the non-zero fields.
-    mAboveGroundTestResult.mfVerticalDistance    = 0.0f;
-    mAboveGroundTestResult.mCollisionTag.Construct(static_cast<u16>(KU_CLEAR_COLLISION_TAG),
-                                                    static_cast<u16>(KU_CLEAR_COLLISION_TAG >> 16));
-    mAboveGroundTestResult.mbValid               = false;
+    // +448: DWARF's header-inline AboveGroundTestResult::Reset (0x822A0134..0x822A0158: vspltisw 0, two
+    // stvx128, the tag halfwords, the distance, the valid byte).
+    mAboveGroundTestResult.Reset();
 
-    // +968 (0x822A0098..0x822A00A0): the entity id is the invalid id (dword_82CDB5A0 ==
-    // 0xFFFFFFFF == K_INVALID_ENTITY_ID). mfSpeedMPH (@972) keeps the memset's 0.
-    mEntityId = CgsSceneManager::K_INVALID_ENTITY_ID;
+    // 0x822A015C..0x822A0170: the trailing flag bytes and the driver type are stored explicitly after the
+    // memset too (r11 == 0): mbIsDriveable +0x44C, mbIsWedgedInWorld +0x451, mbIsFrontRayOccluded +0x450,
+    // mbIsHidden +0x452, mbContactingWall +0x453, meDriverType +0x458.
+    mbIsDriveable        = false;
+    mbIsWedgedInWorld    = false;
+    mbIsFrontRayOccluded = false;
+    mbIsHidden           = false;
+    mbContactingWall     = false;
+    meDriverType         = E_DRIVER_TYPE_PLAYER;
 }
 
 }

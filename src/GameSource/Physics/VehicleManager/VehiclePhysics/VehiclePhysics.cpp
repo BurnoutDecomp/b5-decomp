@@ -5400,46 +5400,43 @@ namespace Vehicle
 // [clean] ApplyCrashedContactImpulse  @
     // @0x825D4D50  BrnPhysics::Vehicle::VehiclePhysics::ApplyCrashedContactImpulse
     //   ++miNumCollisions ; GetImpulsesFromLocalImpulse(localImpulse, contactPos) -> (J, rxJ).
-    //   if ( lbZeroResponse ): ++mi8NumWorldCollisions ; zero the +0x1070 CarCarResponse lane .x
-    //                          (vrlimi128 v13, 0, 1, 0 -> insert 0 into lane 0).
+    //   if ( lbIsWorldCollision ): RecordWorldCollision() (++mi8NumWorldCollisions ; zero the +0x1070 lane .w:
+    //                          vrlimi128 mask 1 -> insert 0 into lane 3).
     //   else:                  rxJ *= mpAttribs->mCollisionAttribs.mvCrashSpeedMPS_CarAngularImpulseScale_Spare_Spare.y  (lvx128 mpAttribs+0x280 ;
     //                          vspltw v13,v13,1 ; vmulfp J,J,scale) -- scales the ANGULAR impulse.
     //   AddWorldSpaceImpulse(J) ; AddWorldSpaceAngularImpulse(rxJ).
-    void VehiclePhysics::ApplyCrashedContactImpulse(Vector3 lvLocalImpulse,
+    void VehiclePhysics::ApplyCrashedContactImpulse(Vector3 lImpulse,
                                                     rw::physics::InputSpace leImpulseSpace,
-                                                    Vector3 lvContactPosition,
-                                                    rw::physics::InputSpace lePositionSpace,
-                                                    bool lbZeroResponse)
+                                                    Vector3 lContactPosition,
+                                                    rw::physics::InputSpace leContactPositionSpace,
+                                                    bool lbIsWorldCollision)
     {
     ++miNumCollisions;   // +0x1354
 
-    Vector3 lvJ;
-    Vector3 lvAngularJ;
-    // r4/r5 untouched before the `bl` at 0x825D4D80 (`mr r30,r6` proves lbZeroResponse is the
+    // DWARF VehiclePhysics.cpp:6970 / :6971.
+    Vector3 lLinearImpulse;
+    Vector3 lAngularImpulse;
+    // r4/r5 untouched before the `bl` at 0x825D4D80 (`mr r30,r6` proves lbIsWorldCollision is the
     // THIRD integer argument) -> both tags are passed through.
-    GetImpulsesFromLocalImpulse(lvLocalImpulse, leImpulseSpace,
-                                lvContactPosition, lePositionSpace, &lvJ, &lvAngularJ);
+    GetImpulsesFromLocalImpulse(lImpulse, leImpulseSpace,
+                                lContactPosition, leContactPositionSpace, &lLinearImpulse, &lAngularImpulse);
 
-    if (lbZeroResponse)
+    if (lbIsWorldCollision)
     {
-        ++mi8NumWorldCollisions;   // +0x1353 (crashed-contact count)
-        // 0x825D4DA4-AC: `lvx128 v13,(this+0x1070) ; vrlimi128 v13,0,1,0 ; stvx128` -- mask 1 inserts
-        // into lane 3 (.w = SecondsSinceLastWallContact), not lane .y.
-        mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.mV.w = 0.0f;
+        // 0x825D4D90..0x825D4DAC: the world-collision count and the .w lane (SecondsSinceLastWallContact,
+        // `vrlimi128 mask 1`) zeroed: DWARF's header-inline RecordWorldCollision.
+        RecordWorldCollision();
     }
     else
     {
-        // scale the angular impulse by the per-car crashed-contact scale (mpAttribs+0x280 lane .y)
-        const f32 lfScale = mpAttribs->mCollisionAttribs.mvCrashSpeedMPS_CarAngularImpulseScale_Spare_Spare.mV.y;
-        lvAngularJ.mV.x *= lfScale;
-        lvAngularJ.mV.y *= lfScale;
-        lvAngularJ.mV.z *= lfScale;
+        // scale the angular impulse by the per-car crashed-contact scale (mpAttribs+0x280 lane .y;
+        // 0x825D4DBC..0x825D4DD0: lvx128 ; vspltw 1 ; vmulfp128), DWARF's GetCarAngularImpulseScale.
+        lAngularImpulse = lAngularImpulse * mpAttribs->mCollisionAttribs.GetCarAngularImpulseScale();
     }
 
-    AddWorldSpaceImpulse(lvJ);
-    AddWorldSpaceAngularImpulse(lvAngularJ);
+    AddWorldSpaceImpulse(lLinearImpulse);
+    AddWorldSpaceAngularImpulse(lAngularImpulse);
     }
-
 // [clean] ApplyWallContactImpulse  @ FLAGS: none -- both floats are IMAGE-READ (flt_82097F40 == 0.65 is the
 // gate, flt_82004C68 == 0.70 the scale) and the whole 0x825FEA18..0x825FEBA4 span is transcribed
 // instruction for instruction; see the 2026-09-05 re-audit note below.
@@ -5495,11 +5492,10 @@ namespace Vehicle
                                                  Vector3 lvContactPosition,
                                                  rw::physics::InputSpace lePositionSpace)
     {
-    ++mi8NumWorldCollisions;   // +0x1353
-    ++miNumCollisions;         // +0x1354
-    // mask 1 -> lane .w (SecondsSinceLastWallContact), matching ApplyCrashedContactImpulse
-    // (0x825FEA6C-74) and the mask convention cross-validated across this TU.
-    mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.mV.w = 0.0f;
+    // 0x825FEA5C..0x825FEA7C: the world-collision count and the .w lane (vrlimi128 mask 1) zeroed =
+    // DWARF's header-inline RecordWorldCollision (BrnPhysicsUnity2.cpp _compile :18732), then miNumCollisions.
+    RecordWorldCollision();
+    ++miNumCollisions;         // +0x1354 (0x825FEA80..0x825FEA88)
 
     // SPEED-DEPENDENT tangential restitution (inline literals).
     static const f32 KF_WALL_RESTITUTION_LOW  = 0.64999998f;   // 0.65 -- normal closing speed
@@ -5573,8 +5569,7 @@ namespace Vehicle
         ++miNumCollisions;
         if (lbWorldContact)
         {
-            ++mi8NumWorldCollisions;
-            mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.mV.w = 0.0f;
+            RecordWorldCollision();   // DWARF h:1838, header-inline (the count and the .w lane)
         }
 
         Vector3 lvJ;

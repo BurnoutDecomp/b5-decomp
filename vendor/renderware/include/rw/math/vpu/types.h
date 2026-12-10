@@ -259,6 +259,14 @@ namespace vpu
         const Vector3& GetY() const { return yAxis; }
         const Vector3& GetZ() const { return zAxis; }
         const Vector3& GetW() const { return wAxis; }
+        // DWARF matrix44affine.h:103 / :106 GetElem(int, int) and :109 / :112 operator()(int, int): an element as a
+        // runtime lane reference, row then column (the Matrix44 GetElem above). StrStreamBase::operator<<(Matrix44Affine)
+        // reads its twelve floats through it: ARTIST 0x821F0FC0 spills the row for each element (the union copy of
+        // VecFloatRefIndex::operator float) and loads the lane back.
+        VecFloatRefIndex GetElem(int row, int column) { return GetRow(row).GetComponent(column); }
+        const VecFloatRefIndex GetElem(int row, int column) const { return GetRow(row).GetComponent(column); }
+        VecFloatRefIndex operator()(int row, int column) { return GetElem(row, column); }
+        const VecFloatRefIndex operator()(int row, int column) const { return GetElem(row, column); }
         void SetRow(int i, Vector3 lV) { GetRow(i) = lV; }
         void SetX(Vector3 lV) { SetRow(0, lV); }
         void SetY(Vector3 lV) { SetRow(1, lV); }

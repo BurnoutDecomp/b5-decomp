@@ -2,6 +2,7 @@
 #include "rw/math/vpu/vector3_operation.h"           // rw::math::vpu::IsValid(Vector3)
 #include "rw/math/vpu/matrix44affine_operation.h"    // rw::math::vpu::IsValid(Matrix44Affine)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"  // CgsDev::StrStream (the streamed assert)
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\propmanager\\PropPhysics/BrnPropInstance.h"
 // ===========================================================================
 // BrnPhysics::Props::PropInstance out-of-line accessors, reconstructed store-for-
@@ -17,14 +18,13 @@ namespace Props
     // Validates the incoming affine (every one of the four rows must be finite -- the asm
     // runs a per-row, per-lane vcmpeqfp self-equality NaN test over xAxis/yAxis/zAxis/wAxis
     // and ANDs the four results, i.e. IsValid(Matrix44Affine)) then copies all four rows
-    // into mWorldTransform (+0x00). On failure the X360 streams 'Invalid prop transform: '
-    // followed by the transform and a newline into the assert message buffer (the dropped
-    // gpcMessageBuffer / BasePriorityQueue::Clear / StrStream operator<< machinery); that
-    // collapses to one CGS_ASSERT carrying the static prefix.
+    // into mWorldTransform (+0x00). On failure the X360 streams 'Invalid prop transform: ',
+    // the transform (StrStreamBase::operator<<(Matrix44Affine), ARTIST 0x821F0FC0 called at
+    // 0x825DE590) and a newline into the assert message (BrnPropInstance.h:243, li r5,0xF3).
     void PropInstance::SetTransform(Matrix44Affine lTransform)
     {
-        CGS_ASSERT(rw::math::vpu::IsValid(lTransform),
-                   "Invalid prop transform: ");
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lTransform),
+                             "Invalid prop transform: " << lTransform << "\n", CGS_ARTIST_FILE, 243);
         mWorldTransform = lTransform;
     }
 

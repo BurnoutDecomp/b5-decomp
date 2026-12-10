@@ -266,8 +266,11 @@ namespace Deformation
         const PhysicsModuleIO::PotentialContactInterface* lpPotentialContactsInterface)
     {
         // ---- (1) broadcast the consumed time-step into a VecFloat ----
-        const f32 lfTimeStep = lpSimModuleOutputBuffer->GetTimeStepUsed();
-        const VecFloat lvfTimeStep(lfTimeStep);
+        // DWARF BrnDetachedPartManager.cpp:118 declares `VecFloat lvfTimeStep`, and its call list names
+        // VecFloat::operator= after GetTimeStepUsed: the float is assigned (SetFloat), which ARTIST builds
+        // as stfs / three zero stores / lvx128 / vspltw128 (0x8260E148..0x8260E16C).
+        VecFloat lvfTimeStep;
+        lvfTimeStep = lpSimModuleOutputBuffer->GetTimeStepUsed();
 
         // ---- (2) forward each deformable-part rigid-body update event ----
         const CgsPhysics::PhysicsSimulationIO::OutputBuffer::OutUpdateRigidBodyQueue*
@@ -278,38 +281,25 @@ namespace Deformation
              liUpdatedBodyEventIndex < liNumUpdatedBodyEvents;
              ++liUpdatedBodyEventIndex)
         {
-            const CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody& lUpdatedBodyEvent =
-                lpUpdatedBodyQueue->GetEvent(liUpdatedBodyEventIndex);
+            // DWARF BrnDetachedPartManager.cpp:128 `const OutUpdateRigidBody * lpUpdatedBodyEvent`.
+            const CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody* lpUpdatedBodyEvent =
+                &lpUpdatedBodyQueue->GetEvent(liUpdatedBodyEventIndex);
 
-            // ⛔⛔ CORRECTED 2026-08-27 (detach-2 wave) -- THIS WAS THE FIRST OF THREE SILENT BREAKS
-            // ON THE SIM-ECHO PATH, and it is the one that would have made the other two look fine.
-            // The line here read `*((const u8*)&event + KU_EVENT_OWNER_BYTE_OFFSET)` with the offset
-            // at 4, from a banner that said "asm BYTE4(*event) -- event byte +4". THE ASM SAYS
-            // SOMETHING ELSE. @0x8260E194..0x8260E1AC it is:
-            //     ld    r11, 0(r4)      ; the whole 8-byte mID
-            //     srdi  r11, r11, 32    ; -> the entity word
-            //     srwi  r11, r11, 24    ; -> its TOP byte
-            //     cmplwi 6 / cmplwi 7
-            // i.e. the owner is bits 56..63 of the handle, which is the entity word's OWNER field
-            // (BurnoutBodyPartIDLayout::KU_OWNER_BASE == 24). Byte +4 of a little-endian u64 is bits
-            // 32..39 -- the entity word's LOW byte, which carries the part index, and which can never
-            // equal 6 or 7 for any real part. ⇒ the forward below NEVER FIRED, so every echo the sim
-            // produced for a shed panel was discarded here, one frame after it was computed.
-            // [[diagnostics-that-lie]] in its purest form: a byte offset transcribed out of a
-            // big-endian disassembly onto a little-endian host, with a comment that names the wrong
-            // instruction. No gate, no assert and no link could see it -- the read is in bounds and
-            // yields a plausible small integer.
-            // Spelled through the one packing accessor now (BurnoutBodyPartID::GetBaseRigidBodyID's
-            // banner carries the two attested readings of this handle).
-            const u8 lu8Owner = static_cast<u8>(lUpdatedBodyEvent.mID >> 56);
-
-            if (lu8Owner == KU_OWNER_RACECAR_DEFORMABLE_PART_BRNDETACHEDPARTMANAGER
-                || lu8Owner == KU_OWNER_TRAFFIC_DEFORMABLE_PART_BRNDETACHEDPARTMANAGER)
+            // The owner is the entity id inside the 64-bit handle: 0x8260E194..0x8260E1AC `ld r11,0(r4) ;
+            // rldicl r11,r11,32,32 ; srwi r11,r11,24 ; cmplwi 6 / cmplwi 7` = RigidBodyId::GetEntityIDOwner
+            // (the old byte-+4 read of the little-endian handle never matched and dropped every echo).
+            if (lpUpdatedBodyEvent->mID.GetEntityIDOwner() == KU_OWNER_RACECAR_DEFORMABLE_PART_BRNDETACHEDPARTMANAGER
+                || lpUpdatedBodyEvent->mID.GetEntityIDOwner() == KU_OWNER_TRAFFIC_DEFORMABLE_PART_BRNDETACHEDPARTMANAGER)
             {
-                // Forward to the pool (re-spelled to the deformation-side OutUpdateRigidBody the
-                // pool's UpdatePart is declared over -- the same underlying event).
+                // Forward to the pool. EVIDENCE for the cast: UpdatePart's parameter (DWARF
+                // BrnPhysicalBodyPartPool.h `UpdatePart(const OutUpdateRigidBody *, ...)`, the same type as
+                // lpUpdatedBodyEvent) is declared in this tree over a forward-declared class of the
+                // Deformation namespace (BrnPhysicalBodyPartPool.h:139, BrnPhysicalBodyPart.h:135,
+                // BrnPhysicalWheel.h:58, BrnDeformableObject.h:162), a local fork of
+                // CgsPhysics::PhysicsSimulationIO::OutUpdateRigidBody; the cast re-spells the one event
+                // until those four declarations are unified with the real class (open item).
                 mPartPool.UpdatePart(
-                    reinterpret_cast<const OutUpdateRigidBody*>(&lUpdatedBodyEvent),
+                    reinterpret_cast<const OutUpdateRigidBody*>(lpUpdatedBodyEvent),
                     lpSceneInterface);
             }
         }

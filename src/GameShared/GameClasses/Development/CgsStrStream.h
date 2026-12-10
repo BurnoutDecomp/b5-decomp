@@ -3,6 +3,7 @@
 #include "types.hpp"
 #include "rw/core/stdc/stdc.h"
 #include "SDKs/EATech/include/rw/math/vpu/vector4.h"
+#include "rw/math/vpu/types.h"   // rw::math::vpu::Matrix44Affine (operator<<(Matrix44Affine), DWARF CgsStrStream.h:1119)
 
 // CgsDev::StrStreamBase - the engine's formatting text stream. Values are streamed in with
 // operator<<; the scalar/format overloads render the value into a temp buffer (printf-style,
@@ -57,6 +58,36 @@ namespace CgsDev
             const f32 lfY = lVec.Y();
             const f32 lfZ = lVec.Z();
             AppendFormat(KAC_VECTOR3, lfX, lfY, lfZ);
+            return *this;
+        }
+
+        // DWARF CgsStrStream.h:1119 (declared at StrStreamBase, body at h:759..:776 in the _compile dump):
+        // operator<<(const Matrix44Affine& lMat), the _compile entry's parameter (a by-value one makes PropInstance::SetTransform\r\n        // copy the matrix where ARTIST passes its own address, 0x825DE588), with the sixteen float32_t locals lf00..lf33 (h:761-776).
+        // ARTIST keeps one out-of-line copy, 0x821F0FC0 (the matrix by address in r4): it spills each row
+        // to the stack, reads the three lanes of each row, and hands AppendFormat KAC_MATRIX44 (pointer
+        // 0x82F31970) with the sixteen values as doubles; the fourth column is the constants 0.0
+        // (0x82001CA8, rows 0..2) and 1.0 (0x82001CA0, row 3), which is what an affine matrix's
+        // implicit (0, 0, 0, 1) column prints.
+        StrStreamBase& operator<<(rw::math::vpu::Matrix44Affine::InParam lMat)
+        {
+            const f32 lf00 = lMat.GetElem(0, 0);
+            const f32 lf01 = lMat.GetElem(0, 1);
+            const f32 lf02 = lMat.GetElem(0, 2);
+            const f32 lf03 = 0.0f;
+            const f32 lf10 = lMat.GetElem(1, 0);
+            const f32 lf11 = lMat.GetElem(1, 1);
+            const f32 lf12 = lMat.GetElem(1, 2);
+            const f32 lf13 = 0.0f;
+            const f32 lf20 = lMat.GetElem(2, 0);
+            const f32 lf21 = lMat.GetElem(2, 1);
+            const f32 lf22 = lMat.GetElem(2, 2);
+            const f32 lf23 = 0.0f;
+            const f32 lf30 = lMat.GetElem(3, 0);
+            const f32 lf31 = lMat.GetElem(3, 1);
+            const f32 lf32 = lMat.GetElem(3, 2);
+            const f32 lf33 = 1.0f;
+            AppendFormat(KAC_MATRIX44, lf00, lf01, lf02, lf03, lf10, lf11, lf12, lf13,
+                         lf20, lf21, lf22, lf23, lf30, lf31, lf32, lf33);
             return *this;
         }
 

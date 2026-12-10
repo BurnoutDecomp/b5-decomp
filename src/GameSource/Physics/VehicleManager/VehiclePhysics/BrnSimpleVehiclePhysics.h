@@ -57,8 +57,18 @@ namespace Vehicle
         BrnWorld::CollisionTag mCollisionTag;
         bool         mbValid;
 
-        // Owned by the BrnSimpleVehiclePhysics TU -- declare only (no body).
-        void Reset();
+        // DWARF BrnSimpleVehiclePhysics.h:76: header-inline (no .cpp entry in the dump; ARTIST has no out-of-line copy and expands it in
+        // VehicleManager::UpdateVehiclePhysics 0x82645430..0x82645444, RaceCarState::Clear 0x822A0134..0x822A0158 and the vehicle physics
+        // resets). DWARF _compile/BrnPhysicsUnity2.cpp:32102..:32104 lists Vector3::SetZero for both vectors (vspltisw 0 + stvx128);
+        // the two CollisionTag halfwords (0xFFFF at +0x24, 0x8000 at +0x26) come before the distance and the valid byte.
+        void Reset()
+        {
+            mIntersectionPosition.SetZero();   // stvx128 0, +0x00
+            mIntersectionNormal.SetZero();     // stvx128 0, +0x10
+            mCollisionTag.Construct(0x8000, 0xFFFF);   // sth 0xFFFF/+0x24, 0x8000/+0x26 (the invalid-surface tag)
+            mfVerticalDistance    = 0.0f;      // stfs 0, +0x20
+            mbValid               = false;     // stb 0, +0x28
+        }
         void SetFrom(Vector3, const AboveGroundTestResult*);
         // DWARF BrnSimpleVehiclePhysics.h:90: header-inline (ARTIST has no out-of-line copy; SimpleVehiclePhysics::
         // SetAboveGroundTestResult 0x82602880 holds its stores: position, normal, the tag halfwords, the distance,

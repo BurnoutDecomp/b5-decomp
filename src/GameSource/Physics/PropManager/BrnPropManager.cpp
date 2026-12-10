@@ -7380,8 +7380,10 @@ void PropManager::UpdateJointedProps( CgsPhysics::PhysicsSimulationIO::InputBuff
                 //    anywhere in this tree, and this lander may not add one, so the sixteen lanes go
                 //    through StrStreamBase::AppendFormat with the console's OWN format string --
                 //    which is what that callee does internally. Byte-identical output, one call
-                //    frame fewer. Replace with `<< lLerpMatrix` the moment the operator is homed
-                //    (reported as a header request).
+                //    frame fewer. The operator is homed now (CgsStrStream.h, StrStreamBase::operator<<(Matrix44Affine), exact
+                //    against 0x821F0FC0), but spelling both arms `<< lLerpMatrix` (CGS_FAIL_STREAM_AT) makes the XDK inline its
+                //    body at each site where ARTIST calls 0x821F0FC0 (UpdateJointedProps 46.4 -> 30.4, 3912 B vs 3752 B; the D12
+                //    inliner disagreement), so this spelling stays as the better-measured baseline until that is resolved.
                 // The assert macros' sequence by hand (the matrix printer is not an `<<` operand here): BeginAssert,
                 // the StrStream over the shared gpcMessageBuffer, the pieces, FireAssert at ARTIST's file and line.
                 CgsDev::Assert::BeginAssert();

@@ -1266,11 +1266,10 @@ namespace Deformation
 // when the home mounts.
 //
 // CONTENTS:
-//   * ReadPotentialVehicleWorldContact @0x82604590 -- MOVED VERBATIM from
-//     BrnDeformationManager_Contacts.cpp (this TU is mounted; that one is not). One change,
-//     flagged inline: the "Un-normalised" tripwire's old always-pass placeholder was upgraded
-//     to a real predicate at the move (2026-08-06), and that predicate was corrected to the
-//     console's |Magnitude(n) - 1| > 0.01 form on 2026-08-27 -- see IsNormalisedWithinEpsilon.
+//   * ReadPotentialVehicleWorldContact @0x82604590 -- moved from
+//     BrnDeformationManager_Contacts.cpp (this TU is mounted; that one is not); rewritten on
+//     DWARF's locals, with the "Un-normalised" tripwire as the console's streamed
+//     IsZero(Magnitude(n) - 1, 0.01) assert (round 39).
 //   * FindModelIndexByGlobalEntityID @0x825B45B0 -- MOVED VERBATIM (same reason; callee of
 //     the above).
 //   * ReadPotentialContact @0x826053F8 -- reconstructed from the
@@ -1364,10 +1363,6 @@ namespace Deformation
         const f32 KF_WHEEL_VS_CAR_CONTACT_PADDING = 0.5f;   // flt_82001DA0 @0x82605DFC
         const s32 KI_MAX_PARTS_PER_MODEL          = 50;     // `cmpwi r26, 0x32` (maPartStates[50])
 
-        // Per-lane NaN self-compare (the asm's vspltw + vcmpeqfp. over lanes x/y/z) -- the
-        // vendor vpu tree's own IsValid(Vector3).
-        inline bool IsValidVec3Lanes(const Vector3& lrV) { return rw::math::vpu::IsValid(lrV); }
-
         // Both contact bridges resolve the car side of the event the same way: take the
         // contacted model's handling-body word (the 8-byte handle at model +0x6710), keep its
         // 14-bit entity index, and re-stamp the owner as the car's PROP-COLLISION PROXY body --
@@ -1403,29 +1398,6 @@ namespace Deformation
             return static_cast<u64>(static_cast<u32>(lProxyEntityId)) << 32;
         }
 
-        // The consoles' "Un-normalised ..." tripwire predicate.
-        // ⭐⭐ CORRECTED 2026-08-27 (traffic-bus ram wave): this used to RENORMALISE the vector and
-        // compare the per-lane |renormalised - original| against the epsilon. That is not the
-        // console's predicate -- it is looser by up to sqrt(3) (the lane delta of a vector of
-        // length 1+e is e*n_lane, never more than e) and it is a different computation. The X360
-        // body spells the SCALAR magnitude and subtracts ONE, exactly as the assert text says:
-        //   0x826047E4  vmsum3fp128 v13, v12(NORMAL), v12    ; dot = |n|^2
-        //   0x8260480C  vrsqrtefp   v12, v13                 ; 1/sqrt(dot) + two Newton refines
-        //   0x8260483C  vmulfp128   v0,  v13, v0             ; dot * 1/sqrt(dot) == |n|
-        //   0x82604840  vsel        v0,  v0,  v7(zero), v3   ; dot == 0 -> magnitude 0
-        //   0x82604844  vsubfp      v0,  v0,  v11(1.0)       ; |n| - 1   (v11 = vcfsx(1,0))
-        //   0x82604848  vandc       v0,  v0,  v9             ; abs (0x80000000 splat)
-        //   0x8260484C  vcmpgtfp    v0,  v0,  v8(0.0099999998)
-        // which is the SAME predicate the bridge's own tripwires (BrnPhysicsModuleBridgeFunctions
-        // .cpp IsUnitLength) and DeformationSensor::ValidateAndAddContact @0x825E1864 run. One
-        // console idiom, one spelling. rw::math::vpu::Magnitude carries the zero-dot guard that
-        // reproduces the vsel, so a zero normal still fails.
-        inline bool IsNormalisedWithinEpsilon(const Vector3& lrV)
-        {
-            const f32 lfDelta = rw::math::vpu::Magnitude(lrV) - 1.0f;
-            return (lfDelta < 0.0f ? -lfDelta : lfDelta) <= 0.0099999998f;
-        }
-
         // The orthonormal-affine inverse both consoles inline in ReadPotentialContact
         // (@0x826053F8: the vmrglw/vmrghw 3x3 word-interleave transpose of the model's rigid-body
         // transform rows + the `vsubfp 0,T` negated translation folded through the transposed
@@ -1449,78 +1421,66 @@ namespace Deformation
     }
 
     // ==========================================================================================
-    // ReadPotentialVehicleWorldContact @ 0x82604590   (MOVED from BrnDeformationManager_Contacts
-    // .cpp -- see the TU banner. Body verbatim except the flagged tripwire upgrade.)
+    // ReadPotentialVehicleWorldContact @ 0x82604590   (DWARF BrnDeformationManager.cpp:1164; locals
+    // lInverseVehicleTransform :1166, liModelIndexA :1167, lSensor :1193, lStrStream :1196)
     //
     // Route one potential VEHICLE-vs-WORLD contact into the owning car's deformation sensor. The
-    // asm: validity-gate the contact (assert + ignore if any lane is NaN); look up the car's model
-    // slot from muVolumeInstanceIdA's entity; assert the owner tags (A == racecar/traffic, B ==
-    // world); fetch the model's deformation sensor for that volume instance and the model's world
-    // transform; assert the normal is normalised; then DeformationSensor::ValidateAndAddContact
-    // with no other vehicle / other sensor.
+    // asm: validity-gate the contact (assert + ignore if any lane of the normal is NaN); look up
+    // the car's model slot from muVolumeInstanceIdA's entity; assert the owner tags (A == racecar /
+    // traffic, B == world); fetch the model's deformation sensor for that volume instance and the
+    // model's inverse (world -> model) transform; assert the normal is normalised; then
+    // DeformationSensor::ValidateAndAddContact with no other vehicle / other sensor.
     // ==========================================================================================
     void DeformationManager::ReadPotentialVehicleWorldContact(
-        const CgsSceneManager::SceneManagerIO::PotentialContact& lrPotentialContact,
+        const CgsSceneManager::SceneManagerIO::PotentialContact& lPotentialContact,
         BrnPhysics::ContactId lContactId,
         CgsPhysics::PhysicsSimulationIO::InputBuffer* /*lpSimInput*/)
     {
+        Matrix44Affine lInverseVehicleTransform;
+        s32 liModelIndexA;
+
         // Initial validity gate on the contact NORMAL (+0x20): 0x826045AC addi r25,r23,0x20 ;
         // 0x826045BC lvx128 ; lanes 0/1/2 self-compared (vcmpeqfp.) -- any NaN lane asserts and
         // the contact is ignored. The same r25 feeds the |n|^2 tripwire (0x8260473C) and the
         // streamed normal (0x82604888); PS3 0x73A884 `li r0,0x20 ; lvx v1,lPotentialContact,r0`.
-        // (Crash parity G22-D2, 2026-09-23: the tree tested mPointOnA, so a NaN normal reached
-        // the sensor and a NaN point with a valid normal was dropped.)
-        if (!IsValidVec3Lanes(lrPotentialContact.mNormal))
+        if (!rw::math::vpu::IsValid(lPotentialContact.mNormal))
         {
             CGS_FAIL_AT("Invalid contact added to deformation. Ignoring...\n", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1173);
             return;
         }
 
-        // The model lookup keys off muVolumeInstanceIdA's embedded entity word (the high dword of the
-        // packed 64-bit id) -- the asm passes that word to FindModelIndexByGlobalEntityID.
-        const CgsSceneManager::EntityId lEntityA = static_cast<u32>(lrPotentialContact.muVolumeInstanceIdA.muId >> 32);
-        const s32 liModelIndexA = FindModelIndexByGlobalEntityID(lEntityA);
+        // The model lookup keys off muVolumeInstanceIdA's entity id (the high dword of the packed
+        // 64-bit id): 0x82604650 ld r11,0x30(r23) ; rldicl r11,r11,32,32 -> FindModelIndexByGlobalEntityID.
+        liModelIndexA = FindModelIndexByGlobalEntityID(lPotentialContact.muVolumeInstanceIdA.GetEntityId());
         if (liModelIndexA == -1)
         {
             CGS_FAIL_AT("liModelIndexA != -1", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1179);
             return;
         }
 
-        // Owner-tag tripwires (non-gating): A must be a racecar / traffic vehicle, B must be world.
-        const u32 luOwnerA = GetVolumeInstanceOwner(lrPotentialContact.muVolumeInstanceIdA);
-        CGS_ASSERT_AT(luOwnerA == KU_OWNER_RACECAR || luOwnerA == KU_OWNER_TRAFFIC_VEHICLE,
+        // Owner-tag tripwires (non-gating): A must be a racecar / traffic vehicle, B must be world
+        // (0x826046A0 / 0x826046E0: ld ; rldicl 32 ; srwi 24 = the entity id's owner byte).
+        CGS_ASSERT_AT(lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR ||
+                      lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                    "lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
                    "lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1189);
-        CGS_ASSERT_AT(GetVolumeInstanceOwner(lrPotentialContact.muVolumeInstanceIdB) == 0u,
+        CGS_ASSERT_AT(lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD,
                    "lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_WORLD", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1190);
 
-        DeformableObject& lrModel = mpaModels[liModelIndexA];
+        // The car's deformation sensor for the contacted volume instance (0x82604728), then the
+        // model's inverse (world -> model) transform handed to ValidateAndAddContact (the PS3
+        // body's own argument is named lInverseVehicleTransform).
+        DeformationSensor& lSensor =
+            mpaModels[liModelIndexA].GetDeformationSensorFromVolumeInstance(lPotentialContact.muVolumeInstanceIdA);
+        mpaModels[liModelIndexA].GetInverseTransform(lInverseVehicleTransform);
 
-        // The car's deformation sensor for the contacted volume instance, and the car's world
-        // transform (the asm reads the rigid-body transform off the model @ +6476 and packs it into
-        // the Matrix44Affine handed to ValidateAndAddContact).
-        DeformationSensor& lrSensor =
-            lrModel.GetDeformationSensorFromVolumeInstance(lrPotentialContact.muVolumeInstanceIdA);
-
-        // ⭐⭐ FIXED 2026-08-14 (walls leg 4, at-rest probe): the console hands ValidateAndAddContact
-        // the INVERSE (world -> model) transform -- the PS3 body's own argument is NAMED
-        // lInverseVehicleTransform, and the car-car route below already builds exactly this
-        // inverse. The old forward-transform pass made the stored local contact points garbage
-        // (latent while nothing consumed them; the solver's at-rest pop measured it).
-        Matrix44Affine lTransform;
-        lrModel.GetTransform(lTransform);
-        Matrix44Affine lWorldTransform;
-        BuildWorldToModel(lWorldTransform, lTransform);
-
-        // Normalised-normal tripwire (non-gating). ⭐ UPGRADED AT MOVE 2026-08-06 (the old body
-        // carried an honest always-pass placeholder), ⭐⭐ CORRECTED 2026-08-27 to the console's
-        // own scalar |Magnitude(n) - 1| > 0.01 predicate @0x826047E4..0x8260484C -- see
-        // IsNormalisedWithinEpsilon. This site is the SAFE one either way: queues [6]/[9]
-        // renormalise their copy before calling here (BrnPhysicsModuleBridgeFunctions.cpp :821 /
-        // :846), so the normal is unit by construction. The streamed "Car transform: " message
-        // tail is still lowered to the static prefix per the standing project rule.
-        CGS_ASSERT_AT(IsNormalisedWithinEpsilon(lrPotentialContact.mNormal),
-                   "Un-normalised vehicle-world contact: ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1198);   // BrnDeformationManager.cpp:1198
+        // Normalised-normal tripwire (non-gating): ARTIST 0x826047E4..0x82604860 is
+        // IsZero(Magnitude(n) - 1.0, 0.01) (0.01f from 0x82002138); the streamed message is
+        // "Un-normalised vehicle-world contact: " << normal << "\n" << "Car transform: " << the car's
+        // transform (0x82604888..0x82604904, five operator<< calls).
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsZero(rw::math::vpu::Magnitude(lPotentialContact.mNormal) - VecFloat(1.0f), VecFloat(0.01f)),
+                   "Un-normalised vehicle-world contact: " << lPotentialContact.mNormal << "\n" << "Car transform: " <<
+                   mpaModels[liModelIndexA].GetVehiclePhysics()->GetTransform(), CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1198);
 
         // Validate + store the contact in the sensor (no other vehicle / other sensor for a
         // vehicle-vs-world contact).
@@ -1531,9 +1491,9 @@ namespace Deformation
         // They are the SAME on-disk record (only the namespace differs), so the canonical record is
         // passed through a layout-safe reference cast here; the sensor header should retype its arg to
         // the SceneManagerIO:: home at consolidation, after which this cast can be dropped.
-        lrSensor.ValidateAndAddContact(
-            lWorldTransform,
-            lrPotentialContact,
+        lSensor.ValidateAndAddContact(
+            lInverseVehicleTransform,
+            lPotentialContact,
             lContactId, 0, 0);
     }
 

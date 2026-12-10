@@ -161,27 +161,15 @@ void PhysicalTrafficManager::ProcessSetTrafficCrashingEvents(
         const SetTrafficCrashingEvent& lrEvent = lpQueue->GetEvent(liEvent);
 
         // The console seeds the physics id with K_INVALID_ENTITY_ID and only overwrites it on a
-        // map hit (0x82640F6C `lwz r30, dword_82F2A3A4`).
-        // 0xFFFFFFFF == CgsEntityId.h's KU_INVALID_ENTITY_ID (private there; the physics
-        // traffic code carries the plain `struct EntityId { u32 muValue; }`, so the sentinel is
-        // spelled the same way the sibling crash latch spells it).
-        CgsSceneManager::EntityId lPhysicsId;
-        lPhysicsId = 0xFFFFFFFFu;
+        // map hit (0x82640F6C `lwz r30, dword_82F2A3A4`). The global -> physical conversion is
+        // DWARF's header-inline GetPhysicsEntityIDFromGlobalEntityID_Safe (h:303; its :944 assert
+        // at 0x82640F84 and the EntityId::Set assert CgsEntityId.h:116 at 0x82640FB8); a global
+        // traffic entity that owns no physical slot (map value 0x7F) drops the event.
+        CgsSceneManager::EntityId lPhysicsId = CgsSceneManager::K_INVALID_ENTITY_ID;
+        if (!GetPhysicsEntityIDFromGlobalEntityID_Safe(lrEvent.mEntityId, &lPhysicsId))
+            continue;
 
-        const u32 luGlobalIndex = (static_cast<u32>(lrEvent.mEntityId) >> 10) & 0x3FFFu;
-        CGS_ASSERT_AT(luGlobalIndex < sizeof(mu8GlobalToPhysicalEntityIndexMap),
-                   "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);  // h:944
-
-        const u8 lu8PhysicalIndex = mu8GlobalToPhysicalEntityIndexMap[luGlobalIndex];
-        if (lu8PhysicalIndex == KU8_INVALID_MAP)
-            continue;   // this global traffic entity owns no physical slot -- drop the event
-
-        CGS_ASSERT_AT(static_cast<u32>(lu8PhysicalIndex) < (1u << 14),
-                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);   // CgsEntityId.h:116
-        lPhysicsId =
-            (static_cast<u32>(lu8PhysicalIndex) << 10) | (KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
-
-        CGS_ASSERT_AT(static_cast<u32>(lPhysicsId) != 0xFFFFFFFFu, "lPhysicsId.IsValid()", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 474);   // :474
+        CGS_ASSERT_AT(lPhysicsId.IsValid(), "lPhysicsId.IsValid()", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 474);   // :474
 
         if (lrEvent.mbCrashing)
         {
@@ -229,25 +217,13 @@ void PhysicalTrafficManager::ProcessUpdateNetworkTrafficEvents(
     {
         const UpdateNetworkTrafficEvent& lrEvent = lpQueue->GetEvent(liEvent);
 
-        // `ld r11,0(r3) ; srdi` -- the VolumeInstanceId's embedded entity word.
-        const u32 luEntityWord = static_cast<u32>(
-            lrEvent.mVolumeInstanceID.muId
-            >> CgsSceneManager::VolumeInstanceId::KU_ENTITY_ID_START_INDEX);
-
-        const u32 luGlobalIndex = (luEntityWord >> 10) & 0x3FFFu;
-        CGS_ASSERT_AT(luGlobalIndex < sizeof(mu8GlobalToPhysicalEntityIndexMap),
-                   "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 944);  // h:944
-
-        const u8 lu8PhysicalIndex = mu8GlobalToPhysicalEntityIndexMap[luGlobalIndex];
-        if (lu8PhysicalIndex == KU8_INVALID_MAP)
+        // `ld r11,0(r3) ; srdi` -- the VolumeInstanceId's embedded entity id (DWARF
+        // VolumeInstanceId::GetEntityId), converted to the physics id through the header-inline
+        // GetPhysicsEntityIDFromGlobalEntityID_Safe (h:303; asserts h:944 and CgsEntityId.h:116);
+        // a global traffic entity that owns no physical slot drops the event.
+        CgsSceneManager::EntityId lPhysicsId = CgsSceneManager::K_INVALID_ENTITY_ID;
+        if (!GetPhysicsEntityIDFromGlobalEntityID_Safe(lrEvent.mVolumeInstanceID.GetEntityId(), &lPhysicsId))
             continue;
-
-        CGS_ASSERT_AT(static_cast<u32>(lu8PhysicalIndex) < (1u << 14),
-                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);   // CgsEntityId.h:116
-
-        CgsSceneManager::EntityId lPhysicsId;
-        lPhysicsId =
-            (static_cast<u32>(lu8PhysicalIndex) << 10) | (KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
 
         UpdateNetworkTrafficVehicle(&lrEvent, lPhysicsId);
 

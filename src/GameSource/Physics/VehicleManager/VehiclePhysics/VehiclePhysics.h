@@ -93,6 +93,7 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"   // Wheel + Wheel::RoadContact
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehicleAttribs.h"   // VehicleAttribs (canonical home; replaces the by-name slice this file used to carry)
 #include "rw/physics/rigidbody.h"   // rw::physics::InputSpace (AirRamEffect::meImpulseSpace)
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"  // GetVecFloat_Zero (RecordWorldCollision)
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"   // CgsContainers::BitArray<N> (air-ram/spin slot allocators)
 // BrnPhysics::SuspensionSpring at its DWARF home. This file used to carry a MINIMAL OWNING SLICE
 // of the same namespace-scope type (its own comment: "when the real Spring1D.h lands, REPLACE this
@@ -1130,6 +1131,17 @@ namespace Vehicle
         // written only when |v| > FLT_EPSILON (stru_8208F620; `beqlr` at 0x825C00C0) -- below that
         // the xyz lanes stay 0 (G51-D2).
         void UpdateLinearVelocityMagnitude();
+
+        // DWARF VehiclePhysics.h:1838 `void RecordWorldCollision()`: no .cpp entry in the dump, so it is
+        // header-inline, and ARTIST expands it in ApplyCrashedContactImpulse (0x825D4D90..0x825D4DAC: the
+        // world-collision count, then `vspltisw 0 ; lvx128 ; vrlimi128 mask 1 ; stvx128` on +0x1070 = the
+        // .w lane SecondsSinceLastWallContact) and in ApplyWallContactImpulse / ApplyShowtimeContactImpulse
+        // (DWARF _compile BrnPhysicsUnity2.cpp:18732 / :18831 / :18928 list the call, then GetVecFloat_Zero).
+        void RecordWorldCollision()
+        {
+            ++mi8NumWorldCollisions;
+            mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.SetW(rw::math::vpu::GetVecFloat_Zero());
+        }
 
         // ----- Vehicle-physics group: two header-homed methods (bodies inline below) -----
 
