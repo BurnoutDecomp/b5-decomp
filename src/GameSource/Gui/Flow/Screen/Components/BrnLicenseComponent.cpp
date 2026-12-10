@@ -612,11 +612,11 @@ namespace BrnGui
         }
         else
         {
-            s32 liWins = mpGuiCache->GetWorldDataController()->GetRequiredWinsInRank(liRank) - liPointsToNextRank;
-            if (liWins <= 0)
-                liWins = 0;
+            // DWARF cpp:676 liWinsInRank; its call list names rw::math::vpu::Max<int32_t>.
+            const s32 liWinsInRank = rw::math::vpu::Max<s32>(
+                mpGuiCache->GetWorldDataController()->GetRequiredWinsInRank(liRank) - liPointsToNextRank, 0);
 
-            miWinsInCurrentRank         = liWins;
+            miWinsInCurrentRank         = liWinsInRank;
             miCurrentRank               = liRank;
             maLicenseResourcesToLoad[0] = KA_LICENSE_RESOURCES_AVAILABLE[liRank];
             miNumResourcesToLoad        = 1;

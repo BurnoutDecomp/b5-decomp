@@ -1891,19 +1891,20 @@ namespace BrnGui
 
             miOnlinePlayerCount  = lpNetworkPlayerList->miNumPlayers;                            // +0xAC74 <- +0xA0
             miTotalNumberPlayers = lpNetworkPlayerList->miTotalNumberPlayers;                    // +0xAC78 <- +0xA4
-            for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
+            // DWARF cpp:1897 liIndex, shared by both loops; it lists no element pointer or reference (D20), so every
+            // use subscripts the arrays.
+            s32 liIndex;
+            for (liIndex = 0; liIndex < 8; ++liIndex)
             {
-                maPlayerInfo[liPlayer].Clear();
+                maPlayerInfo[liIndex].Clear();
             }
-            for (s32 liPlayer = 0; liPlayer < miOnlinePlayerCount; ++liPlayer)
+            for (liIndex = 0; liIndex < miOnlinePlayerCount; ++liIndex)
             {
-                BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpData =
-                    &maPlayerInfo[liPlayer];
-                const GuiEventNetworkPlayerListPayload::PlayerNameInfo& lrInfo =
-                    lpNetworkPlayerList->maPlayerNameInfo[liPlayer];
-                std::memcpy(&lpData->mPlayerName, &lrInfo.mPlayerName, sizeof(lpData->mPlayerName));
-                lpData->meActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
-                lpData->mNetworkPlayerID     = lrInfo.mPlayerID;
+                std::memcpy(&maPlayerInfo[liIndex].mPlayerName,
+                            &lpNetworkPlayerList->maPlayerNameInfo[liIndex].mPlayerName,
+                            sizeof(maPlayerInfo[liIndex].mPlayerName));
+                maPlayerInfo[liIndex].meActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+                maPlayerInfo[liIndex].mNetworkPlayerID     = lpNetworkPlayerList->maPlayerNameInfo[liIndex].mPlayerID;
             }
             break;
         }

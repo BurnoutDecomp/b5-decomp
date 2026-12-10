@@ -36,27 +36,18 @@ void ReplayHudMessageComponent::Construct(const char* lpacName, CgsGui::StateInt
     mbMessageShowing = 0;   // stb 0, 0x404
 }
 
-// @ 0x8241BF18 -- show the banner. Under the message filter, log the three lines
-// (null lines print "<NULLSTRING>"; each guard tests the COMPUTED line pointer).
+// @ 0x8241BF18 -- show the banner. Under the message filter, log the three lines: the inline
+// StrStreamBase::operator<<(const char*) prints "<NULLSTRING>" for a null pointer (0x8241BF6C), so the
+// computed line pointers (message, +0x80, +0x100) are streamed as they are, with no guard of their own.
 // Then make the apt clip visible and set each field's text (lines at 0/0x80/0x100).
 void ReplayHudMessageComponent::ShowMessage(const char* lpacMessageText)
 {
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
-        const char* lpLine0 = lpacMessageText;
-        if (!lpLine0)
-            lpLine0 = "<NULLSTRING>";
-        const char* lpLine1 = lpacMessageText + 0x80;
-        if (!lpLine1)
-            lpLine1 = "<NULLSTRING>";
-        const char* lpLine2 = lpacMessageText + 0x100;
-        if (!lpLine2)
-            lpLine2 = "<NULLSTRING>";
-
         *CgsDev::Log::gpDebugPrint << "SHOWING HUD MESSAGE :\n"
-                                   << lpLine0 << "\n"
-                                   << lpLine1 << "\n"
-                                   << lpLine2 << "\n\n\n";
+                                   << lpacMessageText << "\n"
+                                   << (lpacMessageText + 0x80) << "\n"
+                                   << (lpacMessageText + 0x100) << "\n\n\n";
     }
 
     AddOutputAptViewState("apt_state", "visible", false);

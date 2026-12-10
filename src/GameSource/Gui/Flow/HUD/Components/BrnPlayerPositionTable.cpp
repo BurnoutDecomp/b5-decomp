@@ -389,10 +389,9 @@ namespace BrnGui
             if (!mbFreeburnChallengeRunning)
             {
                 mbFreeburnChallengeRunning = true;
-                const bool lbTwoTargetTitle =
-                    mpChallengeManager->AreMultipleTargetsAvailable() &&
-                    (static_cast<s32>(mpChallengeManager->mePageState) != KI_CHALLENGE_PAGE_STATE_3);
-                mTitleBarMCR.GotoAndPlayLabel(lbTwoTargetTitle ? "skills" : "basic");
+                mTitleBarMCR.GotoAndPlayLabel(
+                    (mpChallengeManager->AreMultipleTargetsAvailable() &&
+                     (static_cast<s32>(mpChallengeManager->mePageState) != KI_CHALLENGE_PAGE_STATE_3)) ? "skills" : "basic");
                 SetTitleText("$FREEBURN_CHALLENGE");
                 mPageIconMCR.GotoAndPlayLabel("invisible");
                 miFreeburnChallengeCurrentData = -1;

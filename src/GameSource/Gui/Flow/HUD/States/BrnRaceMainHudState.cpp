@@ -1399,9 +1399,10 @@ namespace BrnGui
                 // @0x82480494..0x824804B4: `stb r11, 0x646C(r31)` -- +0x646C is
                 // mRoadRuleComponent (+0x5F60) + 0x50C == RoadRuleComponent::mbInShowTime, with
                 // r11 == 1 only for game modes 2 (offline showtime) and 16 (online showtime).
-                // The console inlined SetIfInShowTime; restored here as the real call.
-                const s32 liGameMode = mpCache->GetGameMode();
-                mRoadRuleComponent.SetIfInShowTime(liGameMode == 2 || liGameMode == 16);
+                // The console inlined SetIfInShowTime; restored here as the real call. DWARF's call list names
+                // GameStateModuleIO::IsShowtimeGameMode (modes 2 and 16) and lists no mode local.
+                mRoadRuleComponent.SetIfInShowTime(
+                    BrnGameState::GameStateModuleIO::IsShowtimeGameMode(mpCache->GetGameMode()));
 
                 // The replay sweep (DWARF cpp:2845 leScoreType, `BrnStreetData::operator++`). The
                 // console runs it as a do/while with the bound assert INSIDE the loop and the

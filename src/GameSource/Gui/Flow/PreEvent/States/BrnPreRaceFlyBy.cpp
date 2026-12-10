@@ -54,6 +54,7 @@
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache + GuiFlow
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                     // BrnGui::GuiEventShowHideHud (id 148)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // BrnGui::GuiAudioTriggerEvent
+#include "GameSource/Gui/Events/BrnGuiEventAudioEventIntros.h"            // BrnGui::GuiEventAudioEventIntros (id 464, DWARF h:4150)
 #include "GameSource/Gui/SatNav/BrnMapIconManager.h"                      // BrnGui::MapIconManager
 #include "GameShared/GameClasses/Development/CgsStrStream.h"              // CgsDev::StrStream (the streamed assert)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                // gpDebugPrint / gxMessageFilterFlags
@@ -1837,29 +1838,6 @@ namespace
 // (fold: an identical definition of KI_GUI_OUT_EVENT_CHANNEL was dropped here -- this TU defines it once, above)
     const u32 KU_DESCRIPTION_BUFFER_LEN = 128;
 
-    struct GuiEventPreRaceDescription : public CgsGui::GuiEvent<464>
-    {
-        CGS_ALIGN(8) CgsID mLandmarkId;   // +16
-        s32 miDirection;                // +24
-        s32 miGameMode;                 // +28
-        s32 miTimesPlayed;              // +32
-        u8  mbEventFlag;                // +36
-        u8  mu8ProgressionRank;         // +37
-
-        // Header words are DERIVED from the host record, not the console immediates:
-        // word0 == the payload byte count (X360 0x18 == 24 == 40 - 16) and word2 == the
-        // payload offset (X360 0x10 == 16). The sizeof pin below is what makes the two
-        // agree with the console record.
-        GuiEventPreRaceDescription()
-            : mLandmarkId(0)
-            , miDirection(0)
-            , miGameMode(0)
-            , miTimesPlayed(0)
-            , mbEventFlag(0)
-            , mu8ProgressionRank(0)
-        {
-        }
-    };
 }
 
 // -------------------------------------------------------------------------------------
@@ -1878,24 +1856,26 @@ void PreRaceFlyByState::SetBurningRouteDescription()
 
     // DWARF lEndIndex: the destination index is a local (ARTIST reloads it from its stack slot).
     BrnGameState::LandmarkIndex lEndIndex = mpGuiCache->GetEventDestinationLandmarkIndex();
-    GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-    mpGuiCache->GetLandmarkInfoFromIndex(lEndIndex, &lLandmarkInfo);
+    GuiEventUpdateSatNav::SatNavIconInfo lDestinationIconInfo;
+    mpGuiCache->GetLandmarkInfoFromIndex(lEndIndex, &lDestinationIconInfo);
 
-    char lacBuffer[KU_DESCRIPTION_BUFFER_LEN];
-    CgsCore::SnPrintf(lacBuffer, KU_DESCRIPTION_BUFFER_LEN, "LM_%llu", lLandmarkInfo.GetCgsId());
-    lacBuffer[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;
+    char lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN];
+    CgsCore::SnPrintf(lacDescriptionString, KU_DESCRIPTION_BUFFER_LEN, "LM_%llu", lDestinationIconInfo.GetCgsId());
+    lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;
     maEventDescriptionText[1].SetLocalisedText("PRE_BURNINGROUTE_PART2", LM::E_FORMAT_ID_LOOKUP, 1,
-                                               lacBuffer, LM::E_FORMAT_ID_LOOKUP);
+                                               lacDescriptionString, LM::E_FORMAT_ID_LOOKUP);
 
     // The route's target time is rendered as a clock by the language manager. PPC float
     // ABI: the time travels in f1 and SKIPS its GPR slot, so the console's r6 (128) is the
     // buffer size, not a fourth argument -- matching the committed
     // LanguageManager::FormatMinutesSecondsStringMediumText(CgsUnicode::CgsUtf8*, f32, s32) const.
+    // DWARF types lacDescriptionString `char[128]` (cpp:1271 / :1456) and LanguageManager::FormatMinutesSecondsStringMediumText
+    // takes the UTF-8 destination; the tree's CgsUtf8 is a distinct pointer type, so the buffer is passed as one.
     mpStateInterface->GetLanguageManager()->FormatMinutesSecondsStringMediumText(
-        reinterpret_cast<CgsUnicode::CgsUtf8*>(lacBuffer), mpGuiCache->GetTargetTimeInEvent(),
+        reinterpret_cast<CgsUnicode::CgsUtf8*>(lacDescriptionString), mpGuiCache->GetTargetTimeInEvent(),
         static_cast<s32>(KU_DESCRIPTION_BUFFER_LEN));
     maEventDescriptionText[2].SetLocalisedText("PRE_BURNINGROUTE_PART3", LM::E_FORMAT_ID_LOOKUP, 1,
-                                               lacBuffer, LM::E_FORMAT_TEXT);
+                                               lacDescriptionString, LM::E_FORMAT_TEXT);
 
     maEventDescriptionText[3].SetLocalisedText("PRE_BURNINGROUTE_PART4", LM::E_FORMAT_ID_LOOKUP);
 
@@ -1937,18 +1917,18 @@ void PreRaceFlyByState::SetBurningRouteDescription()
     char lacCarId[KI_CGSID_STRING_LEN];
     CgsIDConvertToString(lCarVariants.GetItem(liVariant), lacCarId);
     lacCarId[KI_CGSID_STRING_LEN - 1] = 0;
-    CgsCore::SnPrintf(lacBuffer, KU_DESCRIPTION_BUFFER_LEN, "CAR_CAPS_%s", lacCarId);
-    lacBuffer[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;
+    CgsCore::SnPrintf(lacDescriptionString, KU_DESCRIPTION_BUFFER_LEN, "CAR_CAPS_%s", lacCarId);
+    lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;
     maEventDescriptionText[4].SetLocalisedText("PRE_BURNINGROUTE_PART5", LM::E_FORMAT_ID_LOOKUP, 1,
-                                               lacBuffer, LM::E_FORMAT_ID_LOOKUP);
+                                               lacDescriptionString, LM::E_FORMAT_ID_LOOKUP);
 
     // ---- the id-464 medals-panel record ----
-    GuiEventPreRaceDescription lDescription;
-    lDescription.miDirection        = leEventDirection;
-    lDescription.miGameMode         = GSM::E_MODE_BURNING_ROUTE;
-    lDescription.mLandmarkId        = lLandmarkInfo.GetCgsId();
-    lDescription.mu8ProgressionRank = static_cast<u8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
-    lDescription.miTimesPlayed      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_BURNING_ROUTE)
+    GuiEventAudioEventIntros lGuiEventAudioEventIntrosMessage;
+    lGuiEventAudioEventIntrosMessage.meCompassDirection        = leEventDirection;
+    lGuiEventAudioEventIntrosMessage.meGameMode         = GSM::E_MODE_BURNING_ROUTE;
+    lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = lDestinationIconInfo.GetCgsId();
+    lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
+    lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_BURNING_ROUTE)
                                     + mpGuiCache->GetProfile()->GetNumLossesForGameMode(GSM::E_MODE_BURNING_ROUTE);
 
     // [PC GUARD RETIRED 2026-08-27, D1 profile-event-list wave] -- its own DELETE-WHEN ("the
@@ -1961,11 +1941,10 @@ void PreRaceFlyByState::SetBurningRouteDescription()
     // lpPrepare->muEventJunctionID`), and the junction id is exactly what the producer stores
     // in each record. Console read (unconditional, no null test) restored.
     // This worker takes the SPECIAL-EVENT bit, not the rank-win bit.
-    lDescription.mbEventFlag =
-        (mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags()
-         & BrnProgression::ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE) != 0;
+    u32 luCurrentFlags = mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags();   // DWARF h:1248..
+    lGuiEventAudioEventIntrosMessage.mbIsJunctionAlreadyWon = (luCurrentFlags & BrnProgression::ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE) != 0;
 
-    mpStateInterface->OutputGuiEvent(lDescription);
+    mpStateInterface->OutputGuiEvent(lGuiEventAudioEventIntrosMessage);
 }
 
 // -------------------------------------------------------------------------------------
@@ -1985,22 +1964,22 @@ void PreRaceFlyByState::SetMarkedManDescription()
     // DWARF lEndIndex (cpp:1366) and lDestinationIconInfo (cpp:1367): the destination index is a local
     // (ARTIST 0x824C74F4 reloads it from its stack slot, `lhz r4,0x50(r1)`).
     BrnGameState::LandmarkIndex lEndIndex = mpGuiCache->GetEventDestinationLandmarkIndex();
-    GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-    mpGuiCache->GetLandmarkInfoFromIndex(lEndIndex, &lLandmarkInfo);
+    GuiEventUpdateSatNav::SatNavIconInfo lDestinationIconInfo;
+    mpGuiCache->GetLandmarkInfoFromIndex(lEndIndex, &lDestinationIconInfo);
 
-    char lacBuffer[KU_DESCRIPTION_BUFFER_LEN];
-    CgsCore::SnPrintf(lacBuffer, KU_DESCRIPTION_BUFFER_LEN, "LM_%llu", lLandmarkInfo.GetCgsId());
-    lacBuffer[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;
+    char lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN];
+    CgsCore::SnPrintf(lacDescriptionString, KU_DESCRIPTION_BUFFER_LEN, "LM_%llu", lDestinationIconInfo.GetCgsId());
+    lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;
     maEventDescriptionText[1].SetLocalisedText("PRE_SURVIVAL_PART2", LM::E_FORMAT_ID_LOOKUP, 1,
-                                               lacBuffer, LM::E_FORMAT_ID_LOOKUP);
+                                               lacDescriptionString, LM::E_FORMAT_ID_LOOKUP);
 
     // The survival target time goes out as a raw "%f" -- the X360 really does print the
     // float, then hand the resulting text to the field with an INTEGER parameter format.
-    CgsCore::SnPrintf(lacBuffer, KU_DESCRIPTION_BUFFER_LEN, "%f",
+    CgsCore::SnPrintf(lacDescriptionString, KU_DESCRIPTION_BUFFER_LEN, "%f",
                       mpGuiCache->GetTargetTimeInEvent());
-    lacBuffer[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;
+    lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;
     maEventDescriptionText[2].SetLocalisedText("PRE_SURVIVAL_PART3", LM::E_FORMAT_ID_LOOKUP, 1,
-                                               lacBuffer, LM::E_FORMAT_INTEGER);
+                                               lacDescriptionString, LM::E_FORMAT_INTEGER);
 
     maEventDescriptionText[3].SetLocalisedText("PRE_SURVIVAL_PART4", LM::E_FORMAT_ID_LOOKUP);
     maEventDescriptionText[4].SetText("");
@@ -2008,21 +1987,20 @@ void PreRaceFlyByState::SetMarkedManDescription()
     // ---- the id-464 medals-panel record ----
     // DWARF lists no profile local: ARTIST reloads GuiCache::GetProfile() (`lwz rX,0x405c(cache)`) at each use
     // (0x824C7610, 0x824C7614, 0x824C7624), and the PS3 line table (cpp:1420..1436) gives the statement order.
-    GuiEventPreRaceDescription lDescription;
-    lDescription.miDirection        = leEventDirection;
-    lDescription.miGameMode         = GSM::E_MODE_MARKED_MAN;
-    lDescription.mLandmarkId        = lLandmarkInfo.GetCgsId();
-    lDescription.mu8ProgressionRank = static_cast<u8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
-    lDescription.miTimesPlayed      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_MARKED_MAN)
+    GuiEventAudioEventIntros lGuiEventAudioEventIntrosMessage;
+    lGuiEventAudioEventIntrosMessage.meCompassDirection        = leEventDirection;
+    lGuiEventAudioEventIntrosMessage.meGameMode         = GSM::E_MODE_MARKED_MAN;
+    lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = lDestinationIconInfo.GetCgsId();
+    lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
+    lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_MARKED_MAN)
                                     + mpGuiCache->GetProfile()->GetNumLossesForGameMode(GSM::E_MODE_MARKED_MAN);
 
     // DWARF calls Profile::GetEventWithID (BrnProfile.h:841, header-inline: ARTIST open-codes the walk,
     // 0x824C763C..0x824C7668). The null result is read unguarded, as the console does.
-    lDescription.mbEventFlag =
-        (mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags() &
-         BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0;
+    u32 luCurrentFlags = mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags();   // DWARF h:1248..
+    lGuiEventAudioEventIntrosMessage.mbIsJunctionAlreadyWon = (luCurrentFlags & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0;
 
-    mpStateInterface->OutputGuiEvent(lDescription);
+    mpStateInterface->OutputGuiEvent(lGuiEventAudioEventIntrosMessage);
 }
 
 // -------------------------------------------------------------------------------------
@@ -2050,26 +2028,26 @@ void PreRaceFlyByState::SetRaceDescription()
 
     // DWARF lEndIndex: the destination index is a local (ARTIST reloads it from its stack slot).
     BrnGameState::LandmarkIndex lEndIndex = mpGuiCache->GetEventDestinationLandmarkIndex();
-    GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-    mpGuiCache->GetLandmarkInfoFromIndex(lEndIndex, &lLandmarkInfo);
+    GuiEventUpdateSatNav::SatNavIconInfo lDestinationIconInfo;
+    mpGuiCache->GetLandmarkInfoFromIndex(lEndIndex, &lDestinationIconInfo);
 
-    char lacBuffer[KU_DESCRIPTION_BUFFER_LEN];
-    CgsCore::SnPrintf(lacBuffer, KU_DESCRIPTION_BUFFER_LEN, "LM_%llu", lLandmarkInfo.GetCgsId());
-    lacBuffer[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;
+    char lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN];
+    CgsCore::SnPrintf(lacDescriptionString, KU_DESCRIPTION_BUFFER_LEN, "LM_%llu", lDestinationIconInfo.GetCgsId());
+    lacDescriptionString[KU_DESCRIPTION_BUFFER_LEN - 1] = 0;
     maEventDescriptionText[1].SetLocalisedText("PRE_RACE_PART2", LM::E_FORMAT_ID_LOOKUP, 1,
-                                               lacBuffer, LM::E_FORMAT_ID_LOOKUP);
+                                               lacDescriptionString, LM::E_FORMAT_ID_LOOKUP);
 
     // A race uses only the first two lines; blank the rest.
-    for (s32 liLine = 2; liLine < KI_MAX_LINES_DESCRIPTION_TEXT; ++liLine)
-        maEventDescriptionText[liLine].SetText("");
+    for (s32 liDescriptionLine = 2; liDescriptionLine < KI_MAX_LINES_DESCRIPTION_TEXT; ++liDescriptionLine)
+        maEventDescriptionText[liDescriptionLine].SetText("");
 
     // ---- the id-464 medals-panel record ----
-    GuiEventPreRaceDescription lDescription;
-    lDescription.miDirection        = leEventDirection;
-    lDescription.miGameMode         = GSM::E_MODE_OFFLINE_RACE;
-    lDescription.mLandmarkId        = lLandmarkInfo.GetCgsId();
-    lDescription.mu8ProgressionRank = static_cast<u8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
-    lDescription.miTimesPlayed      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_OFFLINE_RACE)
+    GuiEventAudioEventIntros lGuiEventAudioEventIntrosMessage;
+    lGuiEventAudioEventIntrosMessage.meCompassDirection        = leEventDirection;
+    lGuiEventAudioEventIntrosMessage.meGameMode         = GSM::E_MODE_OFFLINE_RACE;
+    lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = lDestinationIconInfo.GetCgsId();
+    lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
+    lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_OFFLINE_RACE)
                                     + mpGuiCache->GetProfile()->GetNumLossesForGameMode(GSM::E_MODE_OFFLINE_RACE);
 
     // NOTE: the X360 leaves the record pointer NULL when the walk finds no match and reads its
@@ -2078,10 +2056,10 @@ void PreRaceFlyByState::SetRaceDescription()
     // there only because the profile held no events at all on this build; its DELETE-WHEN is now
     // due (ProgressionManager::UnlockToProgressionRank @0x8239DDE8 populates the table at boot --
     // see the retirement banner in SetBurningRouteDescription above). Console read restored.
-    lDescription.mbEventFlag =
-        (mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0;
+    u32 luCurrentFlags = mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags();   // DWARF h:1248..
+    lGuiEventAudioEventIntrosMessage.mbIsJunctionAlreadyWon = (luCurrentFlags & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0;
 
-    mpStateInterface->OutputGuiEvent(lDescription);
+    mpStateInterface->OutputGuiEvent(lGuiEventAudioEventIntrosMessage);
 }
 
 }
@@ -2141,9 +2119,8 @@ namespace
     // 8-entry DIRECTION_* table, i.e. "this event has no compass direction" -- so the
     // enumerator is named rather than the measured literal repeated. FLAG: the ROLE name
     // below is this partfile's; the value is the header's.
-    const s32 KI_COMPASS_DIRECTION_NONE = E_COMPASS_POINTS_COUNT;
+    const ECompassPoints KI_COMPASS_DIRECTION_NONE = E_COMPASS_POINTS_COUNT;
 
-// (fold: an identical definition of GuiEventPreRaceDescription was dropped here -- this TU defines it once, above)
 }
 
 // -------------------------------------------------------------------------------
@@ -2186,41 +2163,43 @@ void PreRaceFlyByState::SetFreestyleDescription()
 {
     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1271);   // cpp:1271
 
-    char lacParameterText[128];
-    CgsCore::SPrintf(lacParameterText, sizeof(lacParameterText), "%d",
+    char lacDescriptionString[128];
+    CgsCore::SPrintf(lacDescriptionString, sizeof(lacDescriptionString), "%d",
                      static_cast<s32>(mpGuiCache->GetRequiredScoreForMedal(
                          BrnGameState::E_CURRENT_MEDAL_TARGET_TIME_GOLD)));
-    lacParameterText[sizeof(lacParameterText) - 1] = 0;
+    lacDescriptionString[sizeof(lacDescriptionString) - 1] = 0;
 
     maEventDescriptionText[0].SetLocalisedText(
         "PRE_STUNTRACE_PART1",
         CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
         1,
-        lacParameterText,
+        lacDescriptionString,
         CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
 
+    // DWARF types lacDescriptionString `char[128]` (cpp:1271 / :1456) and LanguageManager::FormatMinutesSecondsStringMediumText
+    // takes the UTF-8 destination; the tree's CgsUtf8 is a distinct pointer type, so the buffer is passed as one.
     mpStateInterface->GetLanguageManager()->FormatMinutesSecondsStringMediumText(
-        reinterpret_cast<CgsUnicode::CgsUtf8*>(lacParameterText), mpGuiCache->GetTargetTimeInEvent(),
-        static_cast<s32>(sizeof(lacParameterText)));
+        reinterpret_cast<CgsUnicode::CgsUtf8*>(lacDescriptionString), mpGuiCache->GetTargetTimeInEvent(),
+        static_cast<s32>(sizeof(lacDescriptionString)));
 
     maEventDescriptionText[1].SetLocalisedText(
         "PRE_STUNTRACE_PART2",
         CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
         1,
-        lacParameterText,
+        lacDescriptionString,
         CgsLanguage::LanguageManager::E_FORMAT_TEXT);
 
-    for (s32 liLine = 2; liLine < KI_MAX_LINES_DESCRIPTION_TEXT; ++liLine)
+    for (s32 liDescriptionLine = 2; liDescriptionLine < KI_MAX_LINES_DESCRIPTION_TEXT; ++liDescriptionLine)
     {
-        maEventDescriptionText[liLine].SetText("");
+        maEventDescriptionText[liDescriptionLine].SetText("");
     }
 
-    GuiEventPreRaceDescription lDescription;
-    lDescription.miDirection        = KI_COMPASS_DIRECTION_NONE;
-    lDescription.miGameMode         = GSM::E_MODE_STUNT_ATTACK;
-    lDescription.mLandmarkId        = 0;                          // no destination landmark
-    lDescription.mu8ProgressionRank = static_cast<u8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
-    lDescription.miTimesPlayed      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_STUNT_ATTACK)
+    GuiEventAudioEventIntros lGuiEventAudioEventIntrosMessage;
+    lGuiEventAudioEventIntrosMessage.meCompassDirection        = KI_COMPASS_DIRECTION_NONE;
+    lGuiEventAudioEventIntrosMessage.meGameMode         = GSM::E_MODE_STUNT_ATTACK;
+    lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = 0;                          // no destination landmark
+    lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
+    lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_STUNT_ATTACK)
                                     + mpGuiCache->GetProfile()->GetNumLossesForGameMode(GSM::E_MODE_STUNT_ATTACK);
 
     // The console dereferences this unconditionally.
@@ -2233,10 +2212,10 @@ void PreRaceFlyByState::SetFreestyleDescription()
     // authored event junction (120 on the retail Progression.dat). GuiCache::muEventID IS that
     // junction id (GuiCache::RecEvent case 93, `muEventID = lpPrepare->muEventJunctionID`), so a
     // running event always has a record and the walk above always hits. Console read restored.
-    lDescription.mbEventFlag = static_cast<u8>(
-        (mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0);
+    u32 luCurrentFlags = mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags();   // DWARF h:1248..
+    lGuiEventAudioEventIntrosMessage.mbIsJunctionAlreadyWon = (luCurrentFlags & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0;
 
-    mpStateInterface->OutputGuiEvent(lDescription);
+    mpStateInterface->OutputGuiEvent(lGuiEventAudioEventIntrosMessage);
 }
 
 // -------------------------------------------------------------------------------
@@ -2278,39 +2257,39 @@ void PreRaceFlyByState::SetRoadRageDescription()
 {
     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1208);   // cpp:1208
 
-    char lacParameterText[128];
-    CgsCore::SPrintf(lacParameterText, sizeof(lacParameterText), "%d",
+    char lacDescriptionString[128];
+    CgsCore::SPrintf(lacDescriptionString, sizeof(lacDescriptionString), "%d",
                      static_cast<s32>(mpGuiCache->GetRequiredScoreForMedal(
                          BrnGameState::E_CURRENT_MEDAL_TARGET_TIME_GOLD)));
-    lacParameterText[sizeof(lacParameterText) - 1] = 0;
+    lacDescriptionString[sizeof(lacDescriptionString) - 1] = 0;
 
     maEventDescriptionText[0].SetLocalisedText(
         "PRE_ROADRAGE_PART1",
         CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
         1,
-        lacParameterText,
+        lacDescriptionString,
         CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
 
-    for (s32 liLine = 1; liLine < KI_MAX_LINES_DESCRIPTION_TEXT; ++liLine)
+    for (s32 liDescriptionLine = 1; liDescriptionLine < KI_MAX_LINES_DESCRIPTION_TEXT; ++liDescriptionLine)
     {
-        maEventDescriptionText[liLine].SetText("");
+        maEventDescriptionText[liDescriptionLine].SetText("");
     }
 
-    GuiEventPreRaceDescription lDescription;
-    lDescription.miDirection        = KI_COMPASS_DIRECTION_NONE;
-    lDescription.miGameMode         = GSM::E_MODE_ROAD_RAGE;
-    lDescription.mLandmarkId        = 0;                          // no destination landmark
-    lDescription.mu8ProgressionRank = static_cast<u8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
-    lDescription.miTimesPlayed      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_ROAD_RAGE)
+    GuiEventAudioEventIntros lGuiEventAudioEventIntrosMessage;
+    lGuiEventAudioEventIntrosMessage.meCompassDirection        = KI_COMPASS_DIRECTION_NONE;
+    lGuiEventAudioEventIntrosMessage.meGameMode         = GSM::E_MODE_ROAD_RAGE;
+    lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = 0;                          // no destination landmark
+    lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
+    lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_ROAD_RAGE)
                                     + mpGuiCache->GetProfile()->GetNumLossesForGameMode(GSM::E_MODE_ROAD_RAGE);
 
     // The console dereferences this unconditionally.
     // [PC GUARD RETIRED 2026-08-27, D1 profile-event-list wave] -- twin of the guard retired in
     // SetFreestyleDescription above; same DELETE-WHEN, same producer, same key. Console read
     // restored.
-    lDescription.mbEventFlag = static_cast<u8>(
-        (mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags() & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0);
+    u32 luCurrentFlags = mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags();   // DWARF h:1248..
+    lGuiEventAudioEventIntrosMessage.mbIsJunctionAlreadyWon = (luCurrentFlags & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0;
 
-    mpStateInterface->OutputGuiEvent(lDescription);
+    mpStateInterface->OutputGuiEvent(lGuiEventAudioEventIntrosMessage);
 }
 }

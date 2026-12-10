@@ -421,8 +421,10 @@ namespace BrnGui
         meCurrentMainMovie = KU_RESULTS_MOVIE_RESOURCE;
         meWinState         = E_RESULTS_COUNT;      // the out-of-range "not decided yet" seed
 
-        for (s32 liSubState = 0; liSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT; ++liSubState)
-            mabSubStateFlags[liSubState] = false;
+        // DWARF cpp:292 liIndex: the one index the function declares, shared by its two loops.
+        s32 liIndex;
+        for (liIndex = 0; liIndex < E_ACTIVE_SUBSTATE_EVENT_COUNT; ++liIndex)
+            mabSubStateFlags[liIndex] = false;
 
         meSubStateState = E_SUBSTATE_INVALID;
 
@@ -464,18 +466,18 @@ namespace BrnGui
         //   {1, 214, 12} + 1 byte on channel 41   -> GuiEventShowHideBoostBar (total 16),
         //        payload byte 0 == hide.
         // i.e. the results screen takes the GPS map and the boost bar off the display first.
-        GuiEventShowHideSatNav lHideSatNav;
-        lHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
-        mpStateInterface->OutputViewState(lHideSatNav);
-        mpStateInterface->OutputInternalState(lHideSatNav);
+        GuiEventShowHideSatNav lShowHideSatNav;   // DWARF cpp:327
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
+        mpStateInterface->OutputViewState(lShowHideSatNav);
+        mpStateInterface->OutputInternalState(lShowHideSatNav);
 
-        GuiEventShowHideBoostBar lHideBoostBar;
-        lHideBoostBar.mbShow = false;
-        mpStateInterface->OutputViewState(lHideBoostBar);
+        GuiEventShowHideBoostBar lHideBoostBarEvent;   // DWARF cpp:335
+        lHideBoostBarEvent.mbShow = false;
+        mpStateInterface->OutputViewState(lHideBoostBarEvent);
 
-        for (s32 liHelpItem = 0; liHelpItem < KI_HELPITEMS; ++liHelpItem)
+        for (liIndex = 0; liIndex < KI_HELPITEMS; ++liIndex)
         {
-            mHelpItems[liHelpItem].Construct(KAC_HELPITEM_NAMES[liHelpItem], mpStateInterface, 0);
+            mHelpItems[liIndex].Construct(KAC_HELPITEM_NAMES[liIndex], mpStateInterface, 0);
         }
 
         // ---- the five icons FIRST: two of them are named parents below --------------------

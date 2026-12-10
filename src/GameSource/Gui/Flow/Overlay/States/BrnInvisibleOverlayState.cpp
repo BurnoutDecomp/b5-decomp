@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                        // CGS_ASSERT (Update's unknown-overlay tripwire)
 #include "GameSource/Gui/Flapt/BrnFlaptManager.h"                         // BrnFlapt::FlaptManager
 #include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"                         // BrnFlapt::FileRef
+#include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // BrnGui::GuiOverlayInternalRequestEvent (Update's request payload)
 
 // BrnGui::InvisibleOverlayState -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
@@ -65,19 +66,19 @@ namespace BrnGui
     // also observed) are skipped. The queue is cleared once drained.
     void InvisibleOverlayState::Update()
     {
-        typedef CgsModule::VariableEventQueue<18432, 16> GuiInEventQueue;
-
+        // DWARF cpp:85..:87 lpEvent / liEventSize / liEventId; the queue is the state's own GUI in-queue.
         const CgsModule::Event* lpEvent;
         s32 liEventSize;
-        s32 liEventType = reinterpret_cast<GuiInEventQueue*>(mpInGuiEventQueue)->GetFirstEvent(&lpEvent, &liEventSize);
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
         while (lpEvent != NULL)
         {
-            if (liEventType == 185)   // the overlay-request event (second observed id)
+            if (liEventId == 185)   // the overlay-request event (second observed id)
             {
-                // The requested overlay kind is the event's first word (ARTIST reads it again
-                // from the event for the streamed default, 0x824B23E4: no local copy).
-                switch (*reinterpret_cast<const s32*>(lpEvent))
+                // DWARF cpp:124 lpRequest: the requested overlay style is the event's first word (ARTIST reads it
+                // again from the event for the streamed default, 0x824B23E4).
+                const GuiOverlayInternalRequestEvent* lpRequest = reinterpret_cast<const GuiOverlayInternalRequestEvent*>(lpEvent);
+                switch (lpRequest->meStyle)
                 {
                 case 0:  SendStateEvent("CN_WAIT");      break;
                 case 1:  SendStateEvent("CN_OK");        break;
@@ -94,15 +95,15 @@ namespace BrnGui
                 case 12: SendStateEvent("IGO_ENTER_ON"); break;
                 default:
                     // cpp:208 -- streamed: the text, the offending kind, "\n" (ARTIST 0x824B23A0).
-                    CGS_FAIL_STREAM_AT("Invalid state requesting an overlay : " << *reinterpret_cast<const s32*>(lpEvent) << "\n", CGS_ARTIST_FILE, 208);
+                    CGS_FAIL_STREAM_AT("Invalid state requesting an overlay : " << lpRequest->meStyle << "\n", CGS_ARTIST_FILE, 208);
                     break;
                 }
             }
 
-            liEventType = reinterpret_cast<GuiInEventQueue*>(mpInGuiEventQueue)->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
-        reinterpret_cast<GuiInEventQueue*>(mpInGuiEventQueue)->Clear();
+        mpInGuiEventQueue->Clear();
     }
 
     // No standalone X360 symbol (ICF-folded with CgsGui::State's empty default --

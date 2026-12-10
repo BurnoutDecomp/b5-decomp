@@ -1292,32 +1292,33 @@ namespace BrnGui
 
         // X360 `lbzx this+39149 ; extsb ; cmpwi -1` -- the group's highlight cursor, with
         // "nothing highlighted" folded to row 0.
-        s32 liHighlightedIndex = mPlayerNameComponent.miHighlightedIndex;
-        if (liHighlightedIndex == -1)
+        // DWARF cpp:3374 liSelectedPlayerIndex (PS3 line 3379: SelectableGroup::GetHighlightedIndex, h:205).
+        s32 liSelectedPlayerIndex = mPlayerNameComponent.GetHighlightedIndex();
+        if (liSelectedPlayerIndex == -1)
         {
-            liHighlightedIndex = 0;
+            liSelectedPlayerIndex = 0;
         }
 
         // r5 == 0 -> lbWrap false.
-        mPlayerNameComponent.SetupMenu(mpGuiCache->miOnlinePlayerCount, false);
+        mPlayerNameComponent.SetupMenu(mpGuiCache->GetOnlinePlayerCount(), false);
 
         // ---- the live rows -----------------------------------------------------------
         // The X360 re-loads miOnlinePlayerCount from the cache on every iteration (the
         // `lwzx r11, r31, 0xAC74` in the loop tail), so the bound is re-read here too.
-        s32 liPlayerIndex = 0;
-        for (; liPlayerIndex < mpGuiCache->miOnlinePlayerCount; ++liPlayerIndex)
+        s32 liPlayerIndex = 0;   // DWARF cpp:3373, shared by the three loops (PS3 `li r31,0` before the search, 3463)
+        for (; liPlayerIndex < mpGuiCache->GetOnlinePlayerCount(); ++liPlayerIndex)
         {
             // GetOnlinePlayerInfo @0x8240F890, inlined by the X360 -- its two bounds
             // asserts survive verbatim (file "..\\GameSource\\Gui/BrnGuiCache.h",
             // lines 3645 / 3646).
-            const InGamePlayerStatusData* lpPlayerInfo =
+            const InGamePlayerStatusData* lpPlayerInfo =   // DWARF cpp:3375
                 mpGuiCache->GetOnlinePlayerInfoByIndex(liPlayerIndex);
 
             // The parallel lobby mirror row (cache +0xB640, 56-byte stride). No accessor
             // exists for it; the screen is a friend of GuiCache and reads the named
             // byte-storage member, exactly as GuiCache::GetOnlinePlayerInfo does for
             // maPlayerInfo.
-            const LobbyPlayerStatusData* lpLobbyPlayerInfo =
+            const LobbyPlayerStatusData* lpLobbyPlayerInfo =   // DWARF cpp:3376
                 &mpGuiCache->GetLobbyPlayerList()->maPlayerLobbyInfo[liPlayerIndex];
 
             Icons& lIcons = maIcons[liPlayerIndex];
@@ -1411,36 +1412,29 @@ namespace BrnGui
         }
 
         // ---- restore the highlight -----------------------------------------------------
-        // Search the lobby mirror for the requested player id. The count is loaded ONCE
-        // for this loop (`lwzx r10` before it, reused as the bound).
-        const s32 liNumActivePlayers = mpGuiCache->miOnlinePlayerCount;
-        s32 liFoundIndex = 0;
-        for (; liFoundIndex < liNumActivePlayers; ++liFoundIndex)
+        // PS3 3463: the search reuses liPlayerIndex from 0 (`li r31,0`); the lobby row's player id is compared with the
+        // requested one and the loop stops on the first hit (3465..3467: HighlightIndex(liPlayerIndex)).
+        for (liPlayerIndex = 0; liPlayerIndex < mpGuiCache->GetOnlinePlayerCount(); ++liPlayerIndex)
         {
-            const LobbyPlayerStatusData* lpLobbyPlayerInfo =
-                &mpGuiCache->GetLobbyPlayerList()->maPlayerLobbyInfo[liFoundIndex];
-
-            if (lpLobbyPlayerInfo->mPlayerID == liSelectedPlayerID)
+            if (mpGuiCache->GetLobbyPlayerList()->maPlayerLobbyInfo[liPlayerIndex].mPlayerID == liSelectedPlayerID)
             {
                 // Component vtable slot 12.
-                mPlayerNameComponent.HighlightIndex(liFoundIndex);
+                mPlayerNameComponent.HighlightIndex(liPlayerIndex);
                 break;
             }
         }
 
-        // The X360 re-reads the count here (it is NOT the cached bound above). The list is
-        // re-highlighted when the requested player was not found (the cursor ran off the
-        // end) or when no "new player" highlight has been published yet.
-        const s32 liNumActivePlayersNow = mpGuiCache->miOnlinePlayerCount;
-        if (liNumActivePlayersNow > 0
-            && (liFoundIndex == liNumActivePlayersNow || !mbHighlightedNewPlayer))
+        // PS3 3473: the count is re-read here. The list is re-highlighted when the requested player was not
+        // found (the cursor ran off the end) or when no "new player" highlight has been published yet.
+        if (mpGuiCache->GetOnlinePlayerCount() > 0
+            && (liPlayerIndex == mpGuiCache->GetOnlinePlayerCount() || !mbHighlightedNewPlayer))
         {
-            if (liHighlightedIndex >= liNumActivePlayersNow)
+            if (liSelectedPlayerIndex >= mpGuiCache->GetOnlinePlayerCount())
             {
-                liHighlightedIndex = liNumActivePlayersNow - 1;
+                liSelectedPlayerIndex = mpGuiCache->GetOnlinePlayerCount() - 1;
             }
 
-            mPlayerNameComponent.HighlightIndex(liHighlightedIndex);
+            mPlayerNameComponent.HighlightIndex(liSelectedPlayerIndex);
             HighlightNewPlayer();
         }
     }

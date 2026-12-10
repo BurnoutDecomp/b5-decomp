@@ -1201,6 +1201,16 @@ public:
 };
 
 // ===================================================================================
+// BrnGui::GuiOverlayInternalRequestEvent -- DWARF BrnGuiEventTypeDefs.h:5805: GuiEvent<183 on PS3> { CgsGui::PopupStyle
+// meStyle (h:5807) }. X360 id 185 (InvisibleOverlayState::Update 0x824B2188 compares the queued id with 0xB9); the
+// requested style is the one word at +0x00, which the state reads through this type.
+struct GuiOverlayInternalRequestEvent : public CgsGui::GuiEvent<185>
+{
+    CgsGui::PopupStyle meStyle;
+};
+CGS_STATIC_ASSERT((sizeof(GuiOverlayInternalRequestEvent) == 4), "GuiOverlayInternalRequestEvent is one word (id 185)");
+
+// ===================================================================================
 // BrnGui::GuiOverlayFullInfoRequest -- "send me the current overlay's full info"
 // (posted by BaseOverlayState::Update's WFINIT phase @0x824B2BD8 through OutputGuiEvent:
 // the record {1, 186, 12} on channel 40, 16 bytes (AddEvent size 0x10 @0x824B2BDC), so the

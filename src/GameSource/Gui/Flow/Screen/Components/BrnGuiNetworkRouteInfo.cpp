@@ -371,15 +371,15 @@ namespace BrnGui
         mEvent = lpCreateMatchEvent->maEvents[liCurrentRound];
 
 
-        s32 liModeIndex = 0;
-        for (; liModeIndex < KI_NUM_GAME_MODES; ++liModeIndex)
+        s32 liGameModeIndex = 0;
+        for (; liGameModeIndex < KI_NUM_GAME_MODES; ++liGameModeIndex)
         {
-            if (KA_GAMEMODE_TO_STRING[liModeIndex].meGameMode == lpCreateMatchEvent->meGameMode)
+            if (KA_GAMEMODE_TO_STRING[liGameModeIndex].meGameMode == lpCreateMatchEvent->meGameMode)
             {
                 break;
             }
         }
-        CGS_ASSERT_AT(liModeIndex < KI_NUM_GAME_MODES, "Can't find game mode string", CGS_ARTIST_FILE, 493);
+        CGS_ASSERT_AT(liGameModeIndex < KI_NUM_GAME_MODES, "Can't find game mode string", CGS_ARTIST_FILE, 493);
 
         const s32* lpiMappingTable;
 
@@ -473,7 +473,7 @@ namespace BrnGui
                           KPAC_TIME_LIMIT_STRING_IDS[lpCreateMatchEvent->miTimeLimit]);
         }
 
-        SetOptionText(E_OPTION_COMPONENT_GAMEMODE, lpiMappingTable, KA_GAMEMODE_TO_STRING[liModeIndex].mpcStringID);
+        SetOptionText(E_OPTION_COMPONENT_GAMEMODE, lpiMappingTable, KA_GAMEMODE_TO_STRING[liGameModeIndex].mpcStringID);
         SetOptionText(E_OPTION_COMPONENT_NUM_ROUNDS, lpiMappingTable, KAC_NUM_ROUNDS_STRING_ID);
 
         mbReceivedInfo = true;

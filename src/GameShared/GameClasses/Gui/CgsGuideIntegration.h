@@ -61,9 +61,14 @@ namespace CgsGui
         };
 
     public:
-        // DecFIGS h:490 declares SetUserIndex(uint32_t); ARTIST 82528AF4 stores the
-        // event word at miUserIndex (+0x00), matching this inline setter's single store.
-        void SetUserIndex(u32 luUserIndex) { miUserIndex = luUserIndex; }
+        // DecFIGS h:490 declares SetUserIndex(uint32_t) (its body is not in the dump). Both ARTIST callers store the
+        // index and then call the private refresh on the register they stored through, with no reload of the
+        // profile pointer: GuiModule::Update event 143 (0x82528AF4 `stw r11,0(r3)`, 0x82528AF8 `bl 0x82852440`) and
+        // ProfileManager::SigninStateChanged (0x827E3078..0x827E3084: `lwz r3,0x2c(r31); li r11,4; stw r11,0(r3); bl`).
+        // The member therefore stores and refreshes in one body (an inline `this`-relative store then call); a separate
+        // refresh call after a store through the member pointer makes the XDK reload that pointer (SigninStateChanged
+        // 93.5 -> exact).
+        void SetUserIndex(u32 luUserIndex) { miUserIndex = luUserIndex; UpdateUserSigninState(); }
 
         // DecFIGS h:492; ARTIST824F5B70 loads this actual user index.
         u32 GetUserIndex() const { return miUserIndex; }

@@ -655,10 +655,10 @@ void ProfileManager::SigninStateChanged(CgsGui::SystemUserProfile::EUserSigninSt
 
         if (mpGuiCache->IsAllowingSignInOutEvents())
         {
-            // GUI event 87: a bare GuiEvent<87> is one unwritten byte (CgsGuiEvent.h), ARTIST queues the
-            // stack slot as it is (0x827E3028 `addi r4,r1,0x50`, size 1; no store to the slot).
-            CgsGui::GuiEvent<87> lSignedInEvent;
-            mEventQueue.AddEvent(&lSignedInEvent, lSignedInEvent.GetEventType(), sizeof(lSignedInEvent));
+            // GUI event 87: a bare GuiEvent<87> is one unwritten byte (CgsGuiEvent.h); the header-inline AddGuiEvent<T>
+            // (DWARF CgsGuiEvent.h:378) queues the unnamed temporary (0x827E3028 `addi r4,r1,0x50`, size 1; no store
+            // to the slot). DWARF lists no local of SigninStateChanged but lState (D20).
+            mEventQueue.AddGuiEvent(CgsGui::GuiEvent<87>());
         }
     }
     else if (SaveLoadSystem_GetSignedInUserIndex(mSaveLoadSystem) >= 0)
@@ -666,12 +666,11 @@ void ProfileManager::SigninStateChanged(CgsGui::SystemUserProfile::EUserSigninSt
         mbAutosaveEnabled = false;
         SaveLoadSystem_SetSignedInUserIndex(mSaveLoadSystem, -1);
         // GUI event 86, the same bare one-byte event (0x827E3068).
-        CgsGui::GuiEvent<86> lSignedOutEvent;
-        mEventQueue.AddEvent(&lSignedOutEvent, lSignedOutEvent.GetEventType(), sizeof(lSignedOutEvent));
-        // ARTIST 0x827E3078: `lwz r3,0x2c(this); li r11,4; stw r11,0(r3)` (the header-inline SetUserIndex with the
-        // "no user" sentinel), then the private refresh (0x827E3084) that re-derives the state and re-notifies.
+        mEventQueue.AddGuiEvent(CgsGui::GuiEvent<86>());
+        // ARTIST 0x827E3078: `lwz r3,0x2c(this); li r11,4; stw r11,0(r3); bl 0x82852440` (the header-inline
+        // SetUserIndex with the "no user" sentinel: it stores the index and runs the private refresh that re-derives
+        // the state and re-notifies, on the one loaded pointer).
         mpSystemUserProfile->SetUserIndex(CgsGui::SystemUserProfile::KU_USERINDEX_NONE);
-        mpSystemUserProfile->UpdateUserSigninState();
     }
 }
 

@@ -1212,7 +1212,6 @@ void GuiModule::Destruct()
             }
             case 143:
                 mSystemUserProfile.SetUserIndex(lpWords[0]);
-                mSystemUserProfile.UpdateUserSigninState();
                 break;
             case 144:
                 mFsmController.RunFsm(reinterpret_cast<const GuiEventRunFsm*>(lpEvent));

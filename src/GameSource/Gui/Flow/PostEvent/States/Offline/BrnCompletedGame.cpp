@@ -273,14 +273,13 @@ void CompletedGame::Update()
             static_cast<u32>(E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_DMV_UPGRADE));
         meCompletedGameState = E_COMPLETEDGAMESTATE_RUNNING;
 
-        // The card always opens on the rank the player came FROM, with the points line on.
-        const s32 liOldRank = lpLastResults->miPlayerOldRank;
-
+        // The card always opens on the rank the player came FROM (miPlayerOldRank, ARTIST +0xA0 of the results),
+        // with the points line on. DWARF lists no local for it: each SetPlayerInfo call reads the field.
         if (lpLastResults->miPlayerNewRank == liBurnoutLicenseRank)
         {
             meCompletionType  = E_COMPLETION_WON_BURNOUT_LICENSE;
             meBurnoutSubstate = E_BURNOUT_PRESENTATION_LOAD_RESOURCES;
-            mLicense.SetPlayerInfo(mpGuiCache->GetPlayerName(), false, false, liOldRank,
+            mLicense.SetPlayerInfo(mpGuiCache->GetPlayerName(), false, false, lpLastResults->miPlayerOldRank,
                                    static_cast<s32>(mpGuiCache->GetLicencePointsToNextRank()),
                                    false, true);
             break;
@@ -290,51 +289,56 @@ void CompletedGame::Update()
         {
             meEliteSubstate  = E_ELITE_CAR_PRESENTATION_LOAD_RESOURCES;
             meCompletionType = E_COMPLETION_WON_ELITE_LICENSE;
-            mLicense.SetPlayerInfo(mpGuiCache->GetPlayerName(), true, false, liOldRank,
+            mLicense.SetPlayerInfo(mpGuiCache->GetPlayerName(), true, false, lpLastResults->miPlayerOldRank,
                                    static_cast<s32>(mpGuiCache->GetLicencePointsToNextRank()),
                                    false, true);
             break;
         }
 
-        // The cache's post-event-presentation-suppressed byte tells the two halves of the
-        // 100% sequence apart. (The console also carries a third arm here -- the byte
-        // being neither 0 nor 1 fires "We're in the completed game state but we don't
-        // know why!!?!  Talk to Ian and Dave." and exits -- but the cache declares this
-        // slot a bool, so that arm is unreachable by construction and is not spelled.)
-        if (mpGuiCache->IsPostEventPresentationSuppressed())
+        // The cache's post-event-presentation-suppressed byte tells the two halves of the 100% sequence apart; ARTIST
+        // tests it against 0, then 1 (0x824DAD54.., cmplwi 1), and a third value fires the plain assert of
+        // cpp:303 and leaves through TriggerExitState (0x824DAFA0 then the exit call).
+        if (mpGuiCache->IsPostEventPresentationSuppressed() == false)
         {
-            CGS_ASSERT(mpProfile->AreGoldCarsUnlocked(),
-                       "We think we've just hit 100% (second half), but the profile is not "
-                       "reporting 100% completed.\n");                        // cpp:283
-            CGS_ASSERT(!mpProfile->GetSeen100PercentCompletionSequence(),
-                       "We think we've just hit 100% (second half), but we've already seen "
-                       "the whole 100% complete sequence.\n");                // cpp:285
+            CGS_ASSERT_STREAM_AT(mpProfile->AreGoldCarsUnlocked() == true,
+                       "We think we've just hit 100%, but the profile is not reporting 100% completed.\n",
+                       CGS_ARTIST_FILE, 254);
+            CGS_ASSERT_STREAM_AT(!mpProfile->GetSeen100PercentCompletionSequence(),
+                       "We think we've just hit 100%, but we've already seen the whole 100% complete sequence.\n",
+                       CGS_ARTIST_FILE, 256);
+
+            GuiEvent100PerCentComplete lCompleteEvent;
+            lCompleteEvent.maData[0] = 1;
+            // ARTIST 0x824C31C8 requires {1,469,12}+1 on channel 40 (16 bytes).
+            mpStateInterface->OutputGuiEvent(lCompleteEvent);
+
+            meFirstFinishedSubstate = E_FINISHED_FIRST_LICENSE_PRESENTATION_LOAD_RESOURCES;
+            meCompletionType        = E_COMPLETION_JUST_HIT_100_PERCENT;
+            mLicense.SetPlayerInfo(mpGuiCache->GetPlayerName(), true, false, lpLastResults->miPlayerOldRank,
+                                   static_cast<s32>(mpGuiCache->GetLicencePointsToNextRank()),
+                                   false, true);
+        }
+        else if (mpGuiCache->IsPostEventPresentationSuppressed() == true)
+        {
+            CGS_ASSERT_STREAM_AT(mpProfile->AreGoldCarsUnlocked() == true,
+                       "We think we've just hit 100% (second half), but the profile is not reporting 100% completed.\n",
+                       CGS_ARTIST_FILE, 283);
+            CGS_ASSERT_STREAM_AT(!mpProfile->GetSeen100PercentCompletionSequence(),
+                       "We think we've just hit 100% (second half), but we've already seen the whole 100% complete sequence.\n",
+                       CGS_ARTIST_FILE, 285);
 
             meSecondFinishedSubstate = E_FINISHED_SECOND_PRESENTATION_LOAD_RESOURCES;
             meCompletionType         = E_COMPLETION_FINISHED_GAME;
-            mLicense.SetPlayerInfo(mpGuiCache->GetPlayerName(), true, true, liOldRank,
+            mLicense.SetPlayerInfo(mpGuiCache->GetPlayerName(), true, true, lpLastResults->miPlayerOldRank,
                                    static_cast<s32>(mpGuiCache->GetLicencePointsToNextRank()),
                                    false, true);
-            break;
         }
-
-        CGS_ASSERT(mpProfile->AreGoldCarsUnlocked(),
-                   "We think we've just hit 100%, but the profile is not reporting 100% "
-                   "completed.\n");                                           // cpp:254
-        CGS_ASSERT(!mpProfile->GetSeen100PercentCompletionSequence(),
-                   "We think we've just hit 100%, but we've already seen the whole 100% "
-                   "complete sequence.\n");                                   // cpp:256
-
-        GuiEvent100PerCentComplete lCompleteEvent;
-        lCompleteEvent.maData[0] = 1;
-        // ARTIST 0x824C31C8 requires {1,469,12}+1 on channel 40 (16 bytes).
-        mpStateInterface->OutputGuiEvent(lCompleteEvent);
-
-        meFirstFinishedSubstate = E_FINISHED_FIRST_LICENSE_PRESENTATION_LOAD_RESOURCES;
-        meCompletionType        = E_COMPLETION_JUST_HIT_100_PERCENT;
-        mLicense.SetPlayerInfo(mpGuiCache->GetPlayerName(), true, false, liOldRank,
-                               static_cast<s32>(mpGuiCache->GetLicencePointsToNextRank()),
-                               false, true);
+        else
+        {
+            CGS_FAIL_AT("We're in the completed game state but we don't know why!!?!  Talk to Ian and Dave.\n",
+                        CGS_ARTIST_FILE, 303);
+            TriggerExitState();
+        }
         break;
     }
 
