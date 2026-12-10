@@ -998,10 +998,10 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         PlaceCursorOnLandmark();
     }
 
-    void OnlineSelectRoute::SelectRound(ESelectRound leDirection)
+    void OnlineSelectRoute::SelectRound(ESelectRound leSelectRound)
     {
         s32 liOffset = 0;   // DWARF cpp:2245
-        switch (leDirection)
+        switch (leSelectRound)
         {
         case E_SELECT_ROUND_FORWARDS:
             liOffset = mpGuiCache->GetOnlineGameMode() ==
@@ -1014,7 +1014,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             break;
 
         default:
-            CGS_FAIL_STREAM_AT("Invalid select round value of " << leDirection << "\n", CGS_ARTIST_FILE, 2342);
+            CGS_FAIL_STREAM_AT("Invalid select round value of " << leSelectRound << "\n", CGS_ARTIST_FILE, 2342);
             break;
         }
 
@@ -1024,9 +1024,8 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
 
         if (mpGuiCache != 0 && meSubState > E_SUBSTATE_LOADING_COMPONENTS)
         {
-            const f32 lfZoomFactor = CalculateZoomFactor();
             mMainMapComponent.SetZoom(MainMapComponent::E_ZOOMFACTOR_CUSTOM,
-                                      lfZoomFactor, false);
+                                      CalculateZoomFactor(), false);
         }
         else
         {

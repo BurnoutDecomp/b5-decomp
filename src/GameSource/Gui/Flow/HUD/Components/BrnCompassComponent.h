@@ -8,6 +8,7 @@
 #include "GameSource/Gui/Flapt/BrnFlaptMovieClipRef.h"                           // BrnFlapt::MovieClipRef (embedded clips)
 #include "GameShared/GameClasses/Language/CgsSku.h"                              // CgsLanguage::ELanguage (FormatDirectionLetters param)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                               // CGS_ASSERT (the inlined SetGuiCachePointer leaf)
+#define CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnCompassComponent.h"
 
 namespace BrnGameState { class LandmarkIndex; }   // ShowLandmarkOnCompass param (by value; complete type pulled in the .cpp)
 
@@ -96,7 +97,7 @@ namespace BrnGui
         // console: the store follows unconditionally.
         void SetGuiCachePointer(GuiCache* lpGuiCache)
         {
-            CGS_ASSERT(lpGuiCache != 0, "lpGuiCache");   // BrnCompassComponent.h:208
+            CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H, 208);   // BrnCompassComponent.h:208
             mpGuiCache = lpGuiCache;
         }
 
@@ -155,3 +156,5 @@ namespace BrnGui
 }
 
 #endif // BRN_COMPASS_COMPONENT_H
+
+#undef CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H

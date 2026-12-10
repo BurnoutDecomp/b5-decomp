@@ -140,7 +140,7 @@ void OnlineViewChallenges::HandleControllerInputSelectParams(const s32* lpContro
     switch (lpControllerEvent[1])
     {
     case 50:
-        if (mpGuiCache->IsOnlineStartPending())
+        if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
         {
             CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
             lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;

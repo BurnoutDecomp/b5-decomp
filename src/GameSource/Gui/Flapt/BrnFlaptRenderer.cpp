@@ -310,7 +310,7 @@ void FlaptRenderer::RenderMask(const Mesh* lpMesh, const FlaptFile* lpFile,
     CGS_ASSERT_AT(!mMaskMeshCounts.IsEmpty(), "!mMaskMeshCounts.IsEmpty()", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 298);
 
     // Mask meshes must be quads (the strip is a single 4-vertex rectangle).
-    CGS_ASSERT(lpMesh->muNumVerts == 4, "Mask meshes need to be quads");
+    CGS_ASSERT_AT(lpMesh->muNumVerts == 4, "Mask meshes need to be quads", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 305);
 
     const FlaptFile::GuiVertex* lpVerts = &lpFile->mpaVerts[lpMesh->muVertOffset];
 

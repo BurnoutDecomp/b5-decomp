@@ -7,6 +7,7 @@
 
 #include <cstddef>   // size_t
 #include <cstring>   // strlen (name length for the hash)
+#define CGS_ARTIST_FILE_CGSAPTDATAHANDLER_CPP "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptDataHandler.cpp"
 
 // CgsGui::AptDataHandler memory methods, reconstructed from BURNOUT_X360_ARTIST.XEX.
 // This TU (class:CgsGui::AptDataHandler) bodies the two X360-emitted methods:
@@ -136,8 +137,8 @@ namespace CgsGui
         if (lpFound)
             return;   // already registered
 
-        CGS_ASSERT(miNumLoadedAptData < KI_MAX_LOADED_APT_HEADERS,
-                   "Trying to add to many AptDataHeaders in AptDataHandler::AddAptData");
+        CGS_ASSERT_AT(miNumLoadedAptData < KI_MAX_LOADED_APT_HEADERS,
+                   "Trying to add to many AptDataHeaders in AptDataHandler::AddAptData", CGS_ARTIST_FILE_CGSAPTDATAHANDLER_CPP, 154);
 
         const u32 luHash =
             CgsContainers::CgsHash::CalculateHash(const_cast<char*>(lpacName),
@@ -206,7 +207,9 @@ namespace CgsGui
 
         // The X360 streams the offending hash into the message ("... RemoveAptData, hash=%u");
         // reduced to the static condition, per this tree's convention for streamed asserts.
-        CGS_ASSERT(lbRemoved,
-                   "Trying to remove non-existent Apt Data in AptDataHandler::RemoveAptData");
+        CGS_ASSERT_AT(lbRemoved,
+                   "Trying to remove non-existent Apt Data in AptDataHandler::RemoveAptData", CGS_ARTIST_FILE_CGSAPTDATAHANDLER_CPP, 202);
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSAPTDATAHANDLER_CPP

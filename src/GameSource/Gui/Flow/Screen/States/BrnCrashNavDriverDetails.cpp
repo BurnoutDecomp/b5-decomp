@@ -184,24 +184,6 @@ namespace
         GuiEventRankProgressRequest() {}
     };
 
-    // { 2, 536, 12, 0 } ch 40 / 16 bytes -- HideTickerMessage's record.
-    // ⭐ WHAT ID 536 IS (recovered 2026-08-29): the shared TICKER CLEAR. The console names it
-    // itself through CgsGui::GuiModule::AddGuiEvent<BrnGui::GuiEventTickerClearMessages>
-    // @0x823D2718, whose single AddEvent is `(queue, ev, 536, 2)`; its sibling
-    // AddGuiEvent<BrnGui::GuiEventTickerCustomMessage> @0x823D1D08 is `(queue, ev, 537, 2072)`
-    // -- the SHOW half, which this screen never posts on X360 (see the ⛔⛔ banner in
-    // UpdateWFInit). ⚠️ The name is DELIBERATELY NOT reused here: BrnGui::GuiEventTickerClearMessages
-    // already has a home in BrnGuiDemangledEventTypes.h:277 as the 2-byte GAME->GUI form, and this
-    // is the 16-byte GUI->GAME (channel 40) form the state actually stack-builds. Two shapes, one
-    // id, opposite directions -- so a file-local record with a distinct name, NOT a second
-    // declaration of a name that has a real header (an ODR fork here would link silently).
-    // DELETE-WHEN: the ticker's out-queue record is recovered into its own home header.
-    struct GuiEventHideTickerMessage : public CgsGui::GuiEvent<536>
-    {
-        u16 mu16Reserved;   // +0x0C (the X360 stores a halfword 0 here)
-        GuiEventHideTickerMessage() : mu16Reserved(0) {}
-    };
-
     // The channel-41 apt-movie record UpdateLoadResources posts. The X360 stack-builds it
     // inline rather than calling StateInterface::PlayAptMovie, but the bytes are
     // byte-identical to that helper's ({ 8, 18, 12, name, level } at 20 bytes on 41), so
@@ -312,12 +294,17 @@ void CrashNavDriverDetails::OnEnter()
 }
 
 // ----------------------------------------------------------- HideTickerMessage (inlined)
-// DWARF cpp:1205. The console folds it into OnLeave's head; the record is
-// { 2, 536, 12, 0 } on channel 40 at 16 bytes.
+// DWARF cpp:1205 (the dump's one local, cpp:1213, is `GuiEventTickerClearMessages
+// lClearTickerMessage`; its calls are OutputGuiEvent<GuiEventTickerClearMessages> and
+// GuiEventWrapper<...,40>::SetRawEvent). ARTIST keeps no out-of-line copy: the body is the head of
+// OnLeave @0x824CEF18 (0x824CEF54..0x824CEF68: two `stb 0` into the scratch pair, then one `sth`
+// at wrapper +0xC), so the unity inlines it.
 void CrashNavDriverDetails::HideTickerMessage()
 {
-    GuiEventHideTickerMessage lHide;
-    mpStateInterface->OutputGuiEvent(lHide);
+    GuiEventTickerClearMessages lClearTickerMessage;
+    lClearTickerMessage.mbForceFadeOut = false;
+    lClearTickerMessage.mbDeleteChallengeMessages = false;
+    mpStateInterface->OutputGuiEvent(lClearTickerMessage);
 }
 
 // ---------------------------------------------------------------- OnLeave @0x824CEF18
@@ -325,8 +312,11 @@ void CrashNavDriverDetails::OnLeave()
 {
     if (meAchievementsTickerState == E_ACHIEVEMENTS_TICKER_SHOWING)
     {
-        // HideTickerMessage, inlined (DWARF cpp:1205/:256): the shared ticker clear, both flags 0
-        // (ARTIST 0x824CEF54..0x824CEF68: two `stb 0` into the scratch pair, then one `sth` at wrapper +0xC).
+        // HideTickerMessage, inlined by the console (DWARF cpp:1205/:1213): the XDK keeps the
+        // member out of line here (OnLeave 75.2 with the call, exact with the DWARF local
+        // `lClearTicker` (OnLeave's own DWARF local) written in the arm; ARTIST has no out-of-line copy), so the
+        // verified baseline stays: the shared ticker clear, both flags 0 (ARTIST 0x824CEF54..0x824CEF68:
+        // two `stb 0` into the scratch pair, then one `sth` at wrapper +0xC).
         GuiEventTickerClearMessages lClearTicker;
         lClearTicker.mbForceFadeOut = false;
         lClearTicker.mbDeleteChallengeMessages = false;

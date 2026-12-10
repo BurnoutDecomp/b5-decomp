@@ -166,8 +166,8 @@ void FlaptManager::RegisterFlaptFile(FlaptFiles leFile,
 {
     FlaptFileInstance* lpFileInst = &maFlaptFileInstances[leFile];
 
-    CGS_ASSERT(!lpFileInst->mbIsActive,
-               "Tried to register FLApt file  more than once");
+    CGS_ASSERT_AT(!lpFileInst->mbIsActive,
+               "Tried to register FLApt file  more than once", CGS_ARTIST_BRNFLAPTMANAGER_FILE, 281);
 
     lpFileInst->SetData(lResourceHandle, &mRenderer);
 }

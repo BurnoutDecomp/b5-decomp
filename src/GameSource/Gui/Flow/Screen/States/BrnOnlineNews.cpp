@@ -198,7 +198,7 @@ namespace BrnGui
             case KI_EVENT_NETWORK_DISCONNECTED:
                 CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 190);
                 mpGuiCache->SetDoDisconnectPopup(lpEvent);
-                if (mpGuiCache->IsOnlineStartPending())
+                if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
                 {
                     // This flow armed the online start: lift the network suspension it put
                     // in place, then back out on the quiet path.
@@ -206,7 +206,7 @@ namespace BrnGui
                     lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
                     mpStateInterface->OutputGuiEvent(lNetworkSuspension);
 
-                    mpGuiCache->SetOnlineStartPending(false);
+                    mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                     SendStateEvent("GO_BACK_EASY");
                 }
                 else
@@ -302,7 +302,7 @@ namespace BrnGui
             return;
         }
 
-        if (mpGuiCache->IsOnlineStartPending())
+        if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
         {
             // This flow armed the online start: lift the network suspension it put in place,
             // then back out on the quiet path.
@@ -310,7 +310,7 @@ namespace BrnGui
             lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
             mpStateInterface->OutputGuiEvent(lNetworkSuspension);
 
-            mpGuiCache->SetOnlineStartPending(false);
+            mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
             SendStateEvent("GO_BACK_EASY");
             return;
         }

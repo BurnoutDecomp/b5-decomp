@@ -26,7 +26,7 @@ namespace CgsGuiModuleIO
     int OutputBuffer::SetGuiResourceRequestQueue(const GuiResourceRequestQueueStorage* lpRequestQueue)
     {
         CGS_ASSERT_AT(lpRequestQueue != 0, "lpRequestQueue != NULL", CGS_ARTIST_FILE, 181);
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_AT(IsBufferLockedForWriting(), "Not locked for writing", CGS_ARTIST_FILE, 182);
         return mResourceRequestQueue.Append(*lpRequestQueue) ? 1 : 0;
     }
 

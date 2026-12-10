@@ -177,7 +177,7 @@ MovieClipRef* FlaptFileInstance::FindComponent(u32 luHash, MovieClipRef* lpOutRe
     }
 
     (void)lpcName; // only decorates ARTIST's streamed assertion text
-    CGS_FAIL("Unable to find FLApt component");
+    CGS_FAIL_AT("Unable to find FLApt component", CGS_ARTIST_FILE, 214);
     return lpOutRef;
 }
 

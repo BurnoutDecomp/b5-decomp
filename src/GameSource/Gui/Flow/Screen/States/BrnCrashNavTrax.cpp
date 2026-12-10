@@ -227,7 +227,7 @@ namespace BrnGui
             {
                 GuiCache* lpCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
                 // cpp:219 -- the console's copy-pasted message, kept verbatim.
-                CGS_ASSERT(lpCache, "Invalid cache in RaceMainHudState::OnEnter");
+                CGS_ASSERT_AT(lpCache, "Invalid cache in RaceMainHudState::OnEnter", CGS_ARTIST_FILE, 219);
 
                 lbSetupDone = true;
                 mpGuiCache  = lpCache;

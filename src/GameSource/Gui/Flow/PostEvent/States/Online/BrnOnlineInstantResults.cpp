@@ -524,7 +524,7 @@ namespace BrnGui
         for (s32 liPlayer = 0; liPlayer < mOnlinePostEvent.miNumPlayersInEvent; ++liPlayer)
             if (static_cast<s32>(mOnlinePostEvent.maRecords[liPlayer].miResultsTablePosition) == liTablePosition)
                 return liPlayer;
-        CGS_FAIL("Could not find results for table position");
+        CGS_FAIL_AT("Could not find results for table position", CGS_ARTIST_FILE, 893);
         return 0;
     }
 
@@ -817,7 +817,7 @@ namespace BrnGui
                 break;
             case 274:
             {
-                CGS_ASSERT(lpEvent, "lpPostGameProcessingFinished");
+                CGS_ASSERT_AT(lpEvent, "lpPostGameProcessingFinished", CGS_ARTIST_FILE, 750);
                 const GuiEventNetworkPostGameProcessingFinished* lpFinished =
                     reinterpret_cast<const GuiEventNetworkPostGameProcessingFinished*>(lpEvent);
                 mbPlayerCanLeave = true;

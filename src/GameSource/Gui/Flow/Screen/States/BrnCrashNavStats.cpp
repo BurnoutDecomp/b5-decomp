@@ -104,8 +104,9 @@ namespace BrnGui
         mpGuiCache     = 0;                             // this+0x3C = 0
         mbDataReceived = false;                         // this+0x29E0 = 0
 
-        for (u32 luField = 0; luField < KU_NUM_STAT_TEXTFIELDS; ++luField)
-            maStatTextfields[luField].Construct(KAPC_STAT_TEXTFIELD_NAMES[luField], mpStateInterface, 0);
+        s32 liCurrentTextfield;   // DWARF cpp:101
+        for (liCurrentTextfield = 0; liCurrentTextfield < static_cast<s32>(KU_NUM_STAT_TEXTFIELDS); ++liCurrentTextfield)
+            maStatTextfields[liCurrentTextfield].Construct(KAPC_STAT_TEXTFIELD_NAMES[liCurrentTextfield], mpStateInterface, 0);
     }
 
     // ---- OnLeave @ 0x824CA8E0 -----------------------------------------------------

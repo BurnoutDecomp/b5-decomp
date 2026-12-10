@@ -317,13 +317,13 @@ namespace BrnGui
 
         if (!CheckPrivileges())
         {
-            if (mpGuiCache->IsOnlineStartPending())
+            if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
             {
                 CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
                 lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
                 mpStateInterface->OutputGuiEvent(lNetworkSuspension);
 
-                mpGuiCache->SetOnlineStartPending(false);
+                mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                 SendStateEvent("GO_BACK_EASY");
             }
             else
@@ -402,13 +402,13 @@ namespace BrnGui
             // fall through
 
         case E_GAMEINPUTACTIONS_GUI_CANCEL:
-            if (mpGuiCache->IsOnlineStartPending())
+            if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
             {
                 CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
                 lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
                 mpStateInterface->OutputGuiEvent(lNetworkSuspension);
 
-                mpGuiCache->SetOnlineStartPending(false);
+                mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                 SendStateEvent("GO_BACK_EASY");
             }
             else
@@ -449,13 +449,13 @@ namespace BrnGui
             // fall through
 
         case E_GAMEINPUTACTIONS_GUI_CANCEL:
-            if (mpGuiCache->IsOnlineStartPending())
+            if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
             {
                 CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
                 lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
                 mpStateInterface->OutputGuiEvent(lNetworkSuspension);
 
-                mpGuiCache->SetOnlineStartPending(false);
+                mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                 SendStateEvent("GO_BACK_EASY");
             }
             else

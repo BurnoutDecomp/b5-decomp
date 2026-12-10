@@ -270,30 +270,38 @@ bool OnlineYouWin::UpdateWFInit()
 // icon goes to "Click".
 bool OnlineYouWin::UpdateTaking()
 {
-    if (!(mfCurrentTime < KF_POSING_DURATION))
+    // DWARF's one local (lfCurrentTime): the clock, read once (ARTIST 0x82487D34) and carried
+    // through the timestep add (`fadds f0,f13,f0` 0x82487D54) into the ceil argument.
+    f32 lfCurrentTime = mfCurrentTime;
+    // ARTIST 0x82487D40: `bge` to the elapsed arm, which sits after the counting arm.
+    if (lfCurrentTime < KF_POSING_DURATION)
     {
-        mfCurrentTime = 0.0f;
+        lfCurrentTime += mpGuiCache->GetTimeStep();
+        mfCurrentTime = lfCurrentTime;
         if (mbUseCamera)
         {
-            mTimeUntillClickTextfield.ClearText();
-            mPhotoComponent.SetState("Click");
+            // FAKEMATCH (D20): DWARF lists only lfCurrentTime (the clock above). ARTIST keeps the ceil result in f31 across
+            // the call and reads it three times (0x82487D74 compare, 0x82487D80 store, 0x82487DA0 fctiwz), so a second
+            // temporary exists; with the member added in place and the ceil result as the only local it scores 93.7.
+            const f32 lfSecondsLeft = static_cast<f32>(ceil(KF_POSING_DURATION - lfCurrentTime));
+            if (mfTickTime != lfSecondsLeft)
+            {
+                mfTickTime = lfSecondsLeft;
+                mTickAnimator.AddOutputAptViewState("apt_Transition", "tick", false);
+                mTimeUntillClickTextfield.SetLocalisedText(static_cast<s32>(lfSecondsLeft),
+                                                           CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+            }
         }
-        return true;
+        return false;
     }
 
-    mfCurrentTime += mpGuiCache->GetTimeStep();
+    mfCurrentTime = 0.0f;
     if (mbUseCamera)
     {
-        const f32 lfSecondsLeft = static_cast<f32>(ceil(KF_POSING_DURATION - mfCurrentTime));
-        if (mfTickTime != lfSecondsLeft)
-        {
-            mfTickTime = lfSecondsLeft;
-            mTickAnimator.AddOutputAptViewState("apt_Transition", "tick", false);
-            mTimeUntillClickTextfield.SetLocalisedText(static_cast<s32>(lfSecondsLeft),
-                                                       CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-        }
+        mTimeUntillClickTextfield.ClearText();
+        mPhotoComponent.SetState("Click");
     }
-    return false;
+    return true;
 }
 
 // ---- UpdateShowing -------------------------------------------------------------

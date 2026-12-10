@@ -422,8 +422,8 @@ namespace CgsGui
             const PlayAptMovieBody* lpBody =
                 reinterpret_cast<const PlayAptMovieBody*>(lpEvent);
 
-            CGS_ASSERT(lpBody->mpacMovieName != 0,
-                       "Invalid movie to play in ViewModule::ProcessIncomingAptEvent");
+            CGS_ASSERT_AT(lpBody->mpacMovieName != 0,
+                       "Invalid movie to play in ViewModule::ProcessIncomingAptEvent", CGS_ARTIST_FILE_CPP, 400);
             CGS_ASSERT_AT(static_cast<u32>(lpBody->miLevelNum) <= 8u,
                        "lpPlayMovieEvent->miLevelNum >= 0 && lpPlayMovieEvent->miLevelNum < KI_NUM_MOVIE_LEVELS", CGS_ARTIST_FILE_CPP, 403);
             CGS_ASSERT_AT(std::strlen(lpBody->mpacMovieName) < 31,
@@ -578,8 +578,8 @@ namespace CgsGui
     // =========================================================================
     void ViewModule::ProcessIncomingUnloadRequestNotification(const void* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event in ViewModule::ProcessIncomingUloadNotification");   // :723 (X360 spelling)
+        CGS_ASSERT_AT(lpEvent != 0,
+                   "Invalid event in ViewModule::ProcessIncomingUloadNotification", CGS_ARTIST_FILE_CPP, 723);   // :723 (X360 spelling)
 
         if (lpEvent == 0)
         {
@@ -589,8 +589,8 @@ namespace CgsGui
         const GuiEventUnloadNotification* lpNotification =
             static_cast<const GuiEventUnloadNotification*>(lpEvent);
 
-        CGS_ASSERT(lpNotification->muFileNameHash != 0,
-                   "Invalid filename sent to ViewModule::ProcessIncomingUnloadRequestNotification");  // :726
+        CGS_ASSERT_AT(lpNotification->muFileNameHash != 0,
+                   "Invalid filename sent to ViewModule::ProcessIncomingUnloadRequestNotification", CGS_ARTIST_FILE_CPP, 726);  // :726
 
         const s32 liRequestType = static_cast<s32>(lpNotification->meRequestType);
         if (liRequestType >= 4 && liRequestType <= 7)
@@ -798,7 +798,7 @@ namespace CgsGui
     // as the raw switch values the asm attests (4..7 / 12 / 16).
     void ViewModule::ProcessIncomingLoadNotification(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0, "Invalid event in ViewModule::ProcessIncomingLoadNotification");
+        CGS_ASSERT_AT(lpEvent != 0, "Invalid event in ViewModule::ProcessIncomingLoadNotification", CGS_ARTIST_FILE_CPP, 760);
 
         const GuiEventLoadNotification* lpNotification =
             reinterpret_cast<const GuiEventLoadNotification*>(lpEvent);
@@ -836,8 +836,8 @@ namespace CgsGui
             // The X360 compares the by-value handle against the module-static default-
             // handle sentinel (dword_8305F174/_8305F178); the x64-native empty handle is
             // the null handle (the FontCollection emptiness convention).
-            CGS_ASSERT(!lHandle.IsNull(),
-                       "Invalid font resource in ViewModule::ProcessIncomingLoadNotification");
+            CGS_ASSERT_AT(!lHandle.IsNull(),
+                       "Invalid font resource in ViewModule::ProcessIncomingLoadNotification", CGS_ARTIST_FILE_CPP, 772);
 
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
@@ -860,8 +860,8 @@ namespace CgsGui
     // ARTIST 0x82858C10: create the font texture state before registration.
     void ViewModule::AddFont(CgsResource::SafeResourceHandle<CgsResource::Font>& lrTypeface)
     {
-        CGS_ASSERT(lrTypeface != CgsResource::NULLResourceHandle,
-                   "Invalid font pointer sent to ViewModule::AddFont");
+        CGS_ASSERT_AT(lrTypeface != CgsResource::NULLResourceHandle,
+                   "Invalid font pointer sent to ViewModule::AddFont", CGS_ARTIST_FILE_CPP, 1101);
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             *CgsDev::Log::gpDebugPrint << "Adding font " << lrTypeface->macTypefaceFamilyName << "\n";
         rw::IResourceAllocator* lpAllocator = rw::ResourceAllocatorRegistry::GetDefaultAllocator();

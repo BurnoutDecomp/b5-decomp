@@ -459,7 +459,7 @@ namespace CgsGui
         const bool lbValid = (lpCommunicator != 0)
             && (lpCommunicator->getVtblIndex() == AptVFT_Object)
             && lpCommunicator->getIsDefined();
-        CGS_ASSERT(lbValid, "Invalid Communicator sent to SetCommunicationObject");
+        CGS_ASSERT_AT(lbValid, "Invalid Communicator sent to SetCommunicationObject", CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 299);
 
         mpAptInternalCommunicator = lpCommunicator;
         return AptInteger::Create(0);
@@ -710,9 +710,9 @@ namespace CgsGui
     // ========================================================================
     void AptCommunicator::UpdateComponentReserved(const char* lpacName, const char* lpacKey, const char* lpacValue)
     {
-        CGS_ASSERT(lpacName  != 0, "Invalid name sent to AptCommunicator::UpdateComponent");
-        CGS_ASSERT(lpacKey   != 0, "Invalid key sent to AptCommunicator::UpdateComponent");
-        CGS_ASSERT(lpacValue != 0, "Invalid value sent to AptCommunicator::UpdateComponent");
+        CGS_ASSERT_AT(lpacName  != 0, "Invalid name sent to AptCommunicator::UpdateComponent", CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 527);
+        CGS_ASSERT_AT(lpacKey   != 0, "Invalid key sent to AptCommunicator::UpdateComponent", CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 528);
+        CGS_ASSERT_AT(lpacValue != 0, "Invalid value sent to AptCommunicator::UpdateComponent", CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 529);
 
         const s32 liComponent = FindAptComponent(lpacName);
         if (liComponent < 0)
@@ -899,17 +899,17 @@ namespace CgsGui
             && ((lpNameVal->getVtblIndex() == AptVFT_StringValue)
                 || (lpNameVal->getVtblIndex() == AptVFT_StringObject))
             && lpNameVal->getIsDefined();
-        CGS_ASSERT(lbEventOk, "Invalid event id sent to AptCommunicator::SendAptEvent");
-        CGS_ASSERT(lbUniqueOk, "Invalid unique id sent to AptCommunicator::SendAptEvent");
-        CGS_ASSERT(lbNameOk, "Invalid component name sent to AptCommunicator::SendAptEvent");
+        CGS_ASSERT_AT(lbEventOk, "Invalid event id sent to AptCommunicator::SendAptEvent", CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 149);
+        CGS_ASSERT_AT(lbUniqueOk, "Invalid unique id sent to AptCommunicator::SendAptEvent", CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 150);
+        CGS_ASSERT_AT(lbNameOk, "Invalid component name sent to AptCommunicator::SendAptEvent", CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 151);
 
         const s32 liEventId  = lpEventId->toInteger();
         const s32 liUniqueId = lpUniqueId->toInteger();
         EAStringC lName;
         lpNameVal->toString(&lName);
 
-        CGS_ASSERT((liEventId > 0) && (liEventId < GuiEventAptTrigger::E_APT_EVENT_NUM),
-                   "Event id sent to AptCommunicator::SendAptEvent is out of range");
+        CGS_ASSERT_AT((liEventId > 0) && (liEventId < GuiEventAptTrigger::E_APT_EVENT_NUM),
+                   "Event id sent to AptCommunicator::SendAptEvent is out of range", CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 160);
 
         AptValue* lpMovieClip = 0;
         bool lbTableFull = false;           if (liEventId == GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
@@ -953,7 +953,7 @@ namespace CgsGui
 
             }
 
-            CGS_ASSERT(lpMovieClip != 0, "Invalid movieclip sent to AptCommunicator::SendAptEvent");
+            CGS_ASSERT_AT(lpMovieClip != 0, "Invalid movieclip sent to AptCommunicator::SendAptEvent", CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 187);
 
             // The trigger record below is still built and posted exactly as the console does
             // -- only the table write is withheld.

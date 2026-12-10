@@ -644,12 +644,12 @@ namespace BrnGui
                 break;
 
             case E_GAMEINPUTACTIONS_GUI_CANCEL:
-                if (mpGuiCache->IsOnlineStartPending())
+                if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
                 {
                     CgsGui::GuiEventNetworkSuspension lSuspension;
                     lSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
                     mpStateInterface->OutputGuiEvent(lSuspension);
-                    mpGuiCache->SetOnlineStartPending(false);
+                    mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                     SendStateEvent("GO_BACK_EASY");
                 }
                 else
@@ -759,7 +759,7 @@ namespace BrnGui
         const ImageInfoPayload* lpInfo = reinterpret_cast<const ImageInfoPayload*>(lpEvent);
 
         // The console streams "Too many responses received... Pending : " << pending.
-        CGS_ASSERT(miRequestsLeftPending >= 0, "Too many responses received... Pending : ");
+        CGS_ASSERT_AT(miRequestsLeftPending >= 0, "Too many responses received... Pending : ", CGS_ARTIST_FILE, 1300);
 
         const s32 liSlot = lpInfo->miSlotIndex;
         if (liSlot < 0 || liSlot >= 3)

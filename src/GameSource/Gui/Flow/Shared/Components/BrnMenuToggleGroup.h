@@ -40,6 +40,7 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"             // CgsDev::Log::gpDebugPrint (AppendExpectedAptComponent)
 #include "GameShared/GameClasses/Development/MessageSystem/CgsMessage.h" // CgsDev::Message::gxMessageFilterFlags / KX_FILTER_GLOBAL
 #include <cstring>   // std::strlen (Construct name-length assert)
+#define CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnMenuToggleGroup.h"
 
 namespace BrnGui
 {
@@ -207,10 +208,10 @@ namespace BrnGui
         const char* lpacName, CgsGui::StateInterface* lpStateInterface,
         s32 liItemCount, const char* lpacParentName, u64 luAptId)
     {
-        CGS_ASSERT(lpStateInterface != 0, "Invalid stat interface passed");
-        CGS_ASSERT(lpacName != 0, "Invalid name passed in");
-        CGS_ASSERT(liItemCount <= TI_SIZE,
-                   "Too many items in menu for current setting in SelectableGroup");
+        CGS_ASSERT_AT(lpStateInterface != 0, "Invalid stat interface passed", CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H, 197);
+        CGS_ASSERT_AT(lpacName != 0, "Invalid name passed in", CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H, 198);
+        CGS_ASSERT_AT(liItemCount <= TI_SIZE,
+                   "Too many items in menu for current setting in SelectableGroup", CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H, 200);
 
         SelectableGroup::Construct(lpacName, lpStateInterface, lpacParentName, luAptId);
 
@@ -237,7 +238,7 @@ namespace BrnGui
         char lacName[0x80];
         for (s32 liIndex = 0; liIndex < miMaxItems; ++liIndex)
         {
-            CGS_ASSERT(std::strlen(GetName()) + 3 < 0x80, "Name too long.");
+            CGS_ASSERT_AT(std::strlen(GetName()) + 3 < 0x80, "Name too long.", CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H, 219);
             CgsCore::SPrintf(lacName, 0x80, "%s_%d", lpacName, liIndex);
             maItems[liIndex].Construct(lacName, lpStateInterface, lpacParentName,
                                        static_cast<u64>(0xFFFFFFFFu));
@@ -292,8 +293,8 @@ namespace BrnGui
     template <s32 TI_SIZE>
     void MenuToggleGroupVarSize<TI_SIZE>::SetupGroup(s32 liItemCount, u8 lbWrapped)
     {
-        CGS_ASSERT(liItemCount >= 0 && liItemCount <= miMaxItems,
-                   "MenuToggleGroupVarSize::SetupGroup() item countspecified");
+        CGS_ASSERT_AT(liItemCount >= 0 && liItemCount <= miMaxItems,
+                   "MenuToggleGroupVarSize::SetupGroup() item countspecified", CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H, 352);
 
         Clear();
 
@@ -383,3 +384,5 @@ namespace BrnGui
         }
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNMENUTOGGLEGROUP_H

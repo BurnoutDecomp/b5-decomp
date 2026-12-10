@@ -1,6 +1,7 @@
 #include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptAnimator.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"   // CGS_ASSERT
+#define CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptAnimator.cpp"
 
 // CgsGui::Animator - apt display-object animation driver.
 // Reconstructed from BURNOUT_X360_ARTIST.XEX (CgsAptAnimator.cpp):
@@ -46,9 +47,9 @@ namespace CgsGui
                              const char (*lpaChannelTypeNames)[KI_MAX_CHANNEL_NAME_LEN],
                              s32 liNumChannels)
     {
-        CGS_ASSERT(lpTarget != 0, "Invalid target");
-        CGS_ASSERT(lpaChannelTypeNames != 0, "Invalid pointer to channel names");
-        CGS_ASSERT(liNumChannels > 0 && liNumChannels <= 6, "Invalid number of channels");
+        CGS_ASSERT_AT(lpTarget != 0, "Invalid target", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 59);
+        CGS_ASSERT_AT(lpaChannelTypeNames != 0, "Invalid pointer to channel names", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 60);
+        CGS_ASSERT_AT(liNumChannels > 0 && liNumChannels <= 6, "Invalid number of channels", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 61);
 
         mpObjectController  = 0;
         mpTarget            = lpTarget;
@@ -87,12 +88,12 @@ namespace CgsGui
     // X360 0x828534E8.
     void Animator::Update(AnimChannelData::Time lTime)
     {
-        CGS_ASSERT(mpTarget != 0, "No valid target set");
+        CGS_ASSERT_AT(mpTarget != 0, "No valid target set", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 159);
 
         for (u32 luChannel = 0; luChannel < maAnimChannels.GetLength(); ++luChannel)
         {
             AnimChannel* lpChannel = &maAnimChannels.GetItem(luChannel);
-            CGS_ASSERT(lpChannel != 0, "Invalid animation channel");
+            CGS_ASSERT_AT(lpChannel != 0, "Invalid animation channel", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 164);
             lpChannel->Update(lTime);
         }
 
@@ -104,10 +105,10 @@ namespace CgsGui
                                        const AnimChannelData* lpChannelData,
                                        AnimChannelData::Time lStartTime)
     {
-        CGS_ASSERT(lpChannelData != 0, "Invalid channel data");
+        CGS_ASSERT_AT(lpChannelData != 0, "Invalid channel data", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 185);
 
         AnimChannel* lpChannel = &maAnimChannels.GetItem(static_cast<u32>(eChannel));
-        CGS_ASSERT(lpChannel != 0, "Invalid channel");
+        CGS_ASSERT_AT(lpChannel != 0, "Invalid channel", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 187);
 
         // Copy the keyframe payload and slide its key times to start at lStartTime.
         AnimChannelData lLocalData = *lpChannelData;
@@ -134,7 +135,7 @@ namespace CgsGui
                 lLocalData.mfEndValue   += lfCurrentValue;
                 break;
             default:
-                CGS_FAIL("Unhandled animation type");
+                CGS_FAIL_AT("Unhandled animation type", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 224);
                 break;
         }
 
@@ -144,7 +145,7 @@ namespace CgsGui
     // X360 0x828538D0.
     void Animator::SetAnimation(AnimData* lpAnimData, AnimChannelData::Time lStartTime)
     {
-        CGS_ASSERT(lpAnimData != 0, "Invalid AnimData pointer");
+        CGS_ASSERT_AT(lpAnimData != 0, "Invalid AnimData pointer", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 244);
 
         for (s32 liChannel = 0; liChannel < AnimData::ANIMATOR_CHANNEL_MAX; ++liChannel)
         {
@@ -170,7 +171,7 @@ namespace CgsGui
         for (u32 luChannel = 0; luChannel < maAnimChannels.GetLength(); ++luChannel)
         {
             AnimChannel* lpChannel = &maAnimChannels.GetItem(luChannel);
-            CGS_ASSERT(lpChannel != 0, "Invalid animation channel");
+            CGS_ASSERT_AT(lpChannel != 0, "Invalid animation channel", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 279);
 
             if (lpChannel->IsActive())
             {
@@ -198,3 +199,5 @@ namespace CgsGui
         mpObjectController->SetObjectVariableFloat(lpacVariable, lfValue);
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP

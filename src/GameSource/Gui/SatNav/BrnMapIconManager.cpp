@@ -396,7 +396,7 @@ const GuiEventUpdateSatNav::SatNavIconInfo* MapIconManager::GetRivalIconAtIndex(
 
     // The X360 builds "Failed to find a rival icon for index <n>." into the assert
     // message buffer, fires it, and returns r3 = 0.
-    CGS_FAIL("Failed to find a rival icon for index");   // :2576 (non-gating)
+    CGS_FAIL_AT("Failed to find a rival icon for index", CGS_ARTIST_FILE, 2576);   // :2576 (non-gating)
     return 0;
 }
 

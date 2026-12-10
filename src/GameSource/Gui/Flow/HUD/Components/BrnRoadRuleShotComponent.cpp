@@ -79,8 +79,8 @@ void RoadRuleShotComponent::SetupComponent(EPlayerState lePlayerState,
 {
     // The X360 streams the offending value into the assert text; folded static
     // (the family precedent).
-    CGS_ASSERT(lePlayerState < E_PLAYER_STATE_COUNT,
-               "Invalid EPlayerState : <lePlayerState>");   // :150 (non-gating, streamed)
+    CGS_ASSERT_AT(lePlayerState < E_PLAYER_STATE_COUNT,
+               "Invalid EPlayerState : <lePlayerState>", CGS_ARTIST_FILE, 150);   // :150 (non-gating, streamed)
 
     char lacRoadIdText[24];
     CgsCore::SPrintf(lacRoadIdText, 12, "%llu", lRoadId);

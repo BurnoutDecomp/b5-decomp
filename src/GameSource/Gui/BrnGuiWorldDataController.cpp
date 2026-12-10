@@ -571,8 +571,8 @@ const BrnTrigger::Landmark* WorldDataController::GetOnlineLandmarkInfoAtPosition
 {
     CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
         "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 528);
-    CGS_ASSERT(liIndex >= 0 && liIndex < mpTriggerData->GetOnlineLandmarkCount(),
-        "Index is outside of valid range");
+    CGS_ASSERT_AT(liIndex >= 0 && liIndex < mpTriggerData->GetOnlineLandmarkCount(),
+        "Index is outside of valid range", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 530);
     return mpTriggerData->GetOnlineLandmark(liIndex);
 }
 }

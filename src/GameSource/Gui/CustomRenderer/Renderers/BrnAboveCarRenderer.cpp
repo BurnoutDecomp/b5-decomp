@@ -96,7 +96,7 @@ void AboveCarRenderer::UpdateCachedInfoForRival(EActiveRaceCarIndex leIndex)
     if (lpPlayer)
     {
         const char* lpcName = lpPlayer->mPlayerName.GetPlayerName();
-        CGS_ASSERT(std::strlen(lpcName) < KI_RIVALNAME_LENGTH, "Name is too long for the64 byte buffer");
+        CGS_ASSERT_AT(std::strlen(lpcName) < KI_RIVALNAME_LENGTH, "Name is too long for the64 byte buffer", CGS_ARTIST_FILE, 854);
         CgsCore::SPrintf(lacName, KI_RIVALNAME_LENGTH, "%s", lpcName);
         lacName[KI_RIVALNAME_LENGTH-1] = 0;
         switch (mpGuiCache->GetGameMode())
@@ -111,7 +111,7 @@ void AboveCarRenderer::UpdateCachedInfoForRival(EActiveRaceCarIndex leIndex)
         default: break;
         }
     }
-    CGS_ASSERT(std::strlen(lacName) < KI_RIVALNAME_LENGTH, "Name is too long for the64 byte buffer");
+    CGS_ASSERT_AT(std::strlen(lacName) < KI_RIVALNAME_LENGTH, "Name is too long for the64 byte buffer", CGS_ARTIST_FILE, 895);
     CgsCore::SPrintf(lrInfo.macRivalName, KI_RIVALNAME_LENGTH, "%s", lacName);
     lrInfo.mpRivalName = reinterpret_cast<const CgsResource::CgsUtf8*>(lrInfo.macRivalName);
     lrInfo.mfNameStringWidth = mTextObject.mpFont->GetStringWidth(lrInfo.mpRivalName);
@@ -126,14 +126,14 @@ void AboveCarRenderer::UpdateCachedInfoForRival(EActiveRaceCarIndex leIndex)
             const CgsResource::CgsUtf8* lpText = mpLanguageManager->FindString(KAP_POSITION_STRINGS[luPosition-1]);
             if (!lpText) lpText = reinterpret_cast<const CgsResource::CgsUtf8*>(KAP_POSITION_FALLBACK[luPosition-1]);
             const char* lpcText = reinterpret_cast<const char*>(lpText);
-            CGS_ASSERT(std::strlen(lpcText) < KI_POSITION_LENGTH, "Position is too long for the16 byte buffer");
+            CGS_ASSERT_AT(std::strlen(lpcText) < KI_POSITION_LENGTH, "Position is too long for the16 byte buffer", CGS_ARTIST_FILE, 924);
             lrInfo.mfPositionStringWidth = mTextObject.mpFont->GetStringWidth(lpText);
             CgsCore::SPrintf(lrInfo.macPositionText, KI_POSITION_LENGTH, "%s", lpcText);
             lrInfo.mpPositionText = reinterpret_cast<const CgsResource::CgsUtf8*>(lrInfo.macPositionText);
         }
         else
         {
-            CGS_FAIL("Invalid rival position for active race car");
+            CGS_FAIL_AT("Invalid rival position for active race car", CGS_ARTIST_FILE, 933);
             lrInfo.mpPositionText = reinterpret_cast<const CgsResource::CgsUtf8*>("???");
         }
     }

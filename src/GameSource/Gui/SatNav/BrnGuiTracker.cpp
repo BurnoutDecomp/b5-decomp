@@ -280,7 +280,7 @@ namespace BrnGui
     void GuiTracker::RecEvent(const CgsModule::Event* lpEvent, s32 liEventId,
                               s32 liEventSizeBytes)
     {
-        CGS_ASSERT(lpEvent != 0, "Invalid event pointer");   // cpp:104
+        CGS_ASSERT_AT(lpEvent != 0, "Invalid event pointer", CGS_ARTIST_FILE, 104);   // cpp:104
 
         (void)liEventSizeBytes;   // the X360 body never reads it (see above)
 

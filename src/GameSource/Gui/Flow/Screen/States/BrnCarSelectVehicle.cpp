@@ -745,7 +745,7 @@ namespace BrnGui
         // populated the substitution that read the latched mpVehicleList is retired.
         const BrnResource::VehicleList* lpVehicleList =
             mpGuiCache->GetWorldDataController()->GetVehicleList();
-        CGS_ASSERT(lpVehicleList != 0, "mpVehicleList");   // cpp:1128 (streamed form)
+        CGS_ASSERT_AT(lpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 1128);   // cpp:1128 (streamed form)
 
         const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(lpSetupInfo->mCarId);
         const BrnResource::VehicleListEntry* lpVehicleData =

@@ -203,8 +203,8 @@ namespace CgsGui
     void GuiResourceModule::ProcessIncomingLoadRequests(InputBuffer* lpInput)
     {
         const InputBuffer::GuiEventQueue* lpLoadRequests = lpInput->GetLoadRequests();
-        CGS_ASSERT(lpLoadRequests != 0,
-                   "Invalid load request queue in GuiResourceModule::ProcessIncomingLoadRequests");
+        CGS_ASSERT_AT(lpLoadRequests != 0,
+                   "Invalid load request queue in GuiResourceModule::ProcessIncomingLoadRequests", CGS_ARTIST_FILE, 694);
 
         const CgsModule::Event* lpEvent = 0;
         s32 liSize = 0;
@@ -229,7 +229,7 @@ namespace CgsGui
     // template table note); the assert messages name the original's AddBundleToQueue.
     void GuiResourceModule::AddToBundleLoadQueue(const GuiEventLoadRequest* lpRequest)
     {
-        CGS_ASSERT(lpRequest != 0, "Invalid load request sent to GuiResourceModule::AddBundleToQueue");
+        CGS_ASSERT_AT(lpRequest != 0, "Invalid load request sent to GuiResourceModule::AddBundleToQueue", CGS_ARTIST_FILE, 761);
 
         GuiBundleToLoad& lrBundle = maBundlesToLoad[miNumBundlesToLoad];
 
@@ -308,8 +308,8 @@ namespace CgsGui
         }
 
         ++miNumBundlesToLoad;
-        CGS_ASSERT(miNumBundlesToLoad <= KI_MAX_BUNDLES_TO_LOAD,
-                   "Trying to load too many bundles at once in GuiResourceModule::AddBundleToQueue");
+        CGS_ASSERT_AT(miNumBundlesToLoad <= KI_MAX_BUNDLES_TO_LOAD,
+                   "Trying to load too many bundles at once in GuiResourceModule::AddBundleToQueue", CGS_ARTIST_FILE, 909);
 
         std::qsort(maBundlesToLoad, static_cast<size_t>(miNumBundlesToLoad),
                    sizeof(GuiBundleToLoad), &GuiResourceModule::SortBundleQueue);
@@ -348,7 +348,7 @@ namespace CgsGui
     // x64) with this module's receiver queue as the reply target, and count it outstanding.
     void GuiResourceModule::LoadBundle(GuiBundleToLoad& lrBundle, OutputBuffer* lpOutput)
     {
-        CGS_ASSERT(lpOutput != 0, "Invalid output buffer in GuiResourceModule::LoadBundle");
+        CGS_ASSERT_AT(lpOutput != 0, "Invalid output buffer in GuiResourceModule::LoadBundle", CGS_ARTIST_FILE, 969);
 
         char lacFileName[128];
         CgsCore::SPrintf(lacFileName, 128, lrBundle.mpcPathToBundle, lrBundle.mpcBundleNameToLoad);
@@ -405,7 +405,7 @@ namespace CgsGui
     // the full ID; the shared request contains no refcount-policy flag.
     void GuiResourceModule::RequestResource(GuiBundleToLoad& lrBundle, OutputBuffer* lpOutput)
     {
-        CGS_ASSERT(lpOutput != 0, "Invalid output buffer in GuiResourceModule::RequestResource");
+        CGS_ASSERT_AT(lpOutput != 0, "Invalid output buffer in GuiResourceModule::RequestResource", CGS_ARTIST_FILE, 1050);
 
         CgsResource::Events::AcquireResourceRequest lRequest;
         lRequest.mpUser         = &mReceiverQueue;
@@ -679,10 +679,10 @@ namespace CgsGui
                     {
                         void* const* lppResourceMemory =
                             static_cast<void* const*>(lrBundle.mResourceHandle.mpResourceMemory);
-                        CGS_ASSERT(lppResourceMemory != 0,
-                                   "Invalid resource in GuiResourceModule::ParseResource");
-                        CGS_ASSERT(*lppResourceMemory != 0,
-                                   "Invalid memory resource in GuiResourceModule::ParseResource");
+                        CGS_ASSERT_AT(lppResourceMemory != 0,
+                                   "Invalid resource in GuiResourceModule::ParseResource", CGS_ARTIST_FILE, 628);
+                        CGS_ASSERT_AT(*lppResourceMemory != 0,
+                                   "Invalid memory resource in GuiResourceModule::ParseResource", CGS_ARTIST_FILE, 629);
 
                         GuiEventLoadNotification lNotification;
                         lNotification.mResourceHandle = lrBundle.mResourceHandle;

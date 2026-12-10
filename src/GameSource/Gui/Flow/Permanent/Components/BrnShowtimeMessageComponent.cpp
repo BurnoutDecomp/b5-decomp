@@ -33,6 +33,7 @@
 
 #include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"            // BrnFlapt::FileRef (Prepare param)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"           // CGS_ASSERT
+#define CGS_ARTIST_FILE_BRNSHOWTIMEMESSAGECOMPONENT_CPP "..\\..\\..\\GameSource\\Gui/Flow/Permanent/Components/BrnShowtimeMessageComponent.cpp"
 
 namespace BrnGui
 {
@@ -135,8 +136,8 @@ namespace BrnGui
                 // The X360 streamed "...in state <meComponentState>\n" into the assert
                 // buffer via StrStream; per the house style it folds into a plain
                 // CGS_ASSERT failure message.
-                CGS_FAIL(
-                           "Should not be received a trans complete in state ");
+                CGS_FAIL_AT(
+                           "Should not be received a trans complete in state ", CGS_ARTIST_FILE_BRNSHOWTIMEMESSAGECOMPONENT_CPP, 171);
                 break;
         }
     }
@@ -153,3 +154,5 @@ namespace BrnGui
         static_cast<BrnShowtimeMessageComponent*>(lpUserData)->HandleTransitionComplete();
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNSHOWTIMEMESSAGECOMPONENT_CPP

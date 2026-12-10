@@ -133,8 +133,8 @@ void GuiOverlaysDirector::HandleWaitFinishRequest(const GuiOverlayWaitFinishRequ
         if (mbIsWaitRequestValid)
         {
             // The console streams both printable ids into the message; folded static.
-            CGS_ASSERT(lpEvent->mOverlayId == mWaitEndRequestId,
-                       "Received a finish wait request when one is already stored");
+            CGS_ASSERT_AT(lpEvent->mOverlayId == mWaitEndRequestId,
+                       "Received a finish wait request when one is already stored", CGS_ARTIST_FILE, 392);
         }
         else
         {

@@ -417,7 +417,7 @@ namespace BrnGui
     void EffectsArbitrator::StartBackgroundHook(const GuiPFXStartBackgroundHookEvent* lpEvent)
     {
         const PFXHook* lpHook = ResolveHook(lpEvent->muGuid, lpEvent->macName, 0);
-        CGS_ASSERT(lpHook != 0, "EffectsArbitrator::EventUpdate: Effect name not found in bundle");   // :392
+        CGS_ASSERT_AT(lpHook != 0, "EffectsArbitrator::EventUpdate: Effect name not found in bundle", CGS_ARTIST_FILE, 392);   // :392
         if (lpHook == 0)
         {
             return;
@@ -453,7 +453,7 @@ namespace BrnGui
     void EffectsArbitrator::StopBackgroundHook(const GuiPFXStopBackgroundHookEvent* lpEvent)
     {
         const PFXHook* lpHook = ResolveHook(lpEvent->muGuid, lpEvent->macName, 0);
-        CGS_ASSERT(lpHook != 0, "EffectsArbitrator::EventUpdate: Effect name not found in bundle");   // :443
+        CGS_ASSERT_AT(lpHook != 0, "EffectsArbitrator::EventUpdate: Effect name not found in bundle", CGS_ARTIST_FILE, 443);   // :443
         if (mpBackgroundCurrent->IsActive() && mpBackgroundCurrent->GetHook() == lpHook)
         {
             mpBackgroundCurrent->StartFadeOut(0.0f);

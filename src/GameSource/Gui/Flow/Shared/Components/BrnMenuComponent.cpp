@@ -59,36 +59,42 @@ namespace BrnGui
 
     // @0x824E2C08 -- activate the first liNumActive rows + register them, disable the rest,
     // highlight row 0, apply the wrap flag.
-    void MenuComponent::SetupMenu(s32 liNumActive, bool lbWrap)
+    void MenuComponent::SetupMenu(s32 liItemCount, bool lbWrapped)
     {
-        CGS_ASSERT_STREAM_AT(liNumActive >= 0 && liNumActive <= miNumMenuItems,
+        char lacText[256];   // DWARF cpp:81
+        s32 liIter;          // DWARF cpp:82
+
+        CGS_ASSERT_STREAM_AT(liItemCount >= 0 && liItemCount <= miNumMenuItems,
     "MenuComponent::GetSelectable() invalid index specified", CGS_ARTIST_BRNMENUCOMPONENT_FILE, 84);
 
         Clear();   // component vtable slot 6
 
-        for (s32 li = 0; li < miNumMenuItems; ++li)
+        for (liIter = 0; liIter < miNumMenuItems; ++liIter)
         {
-            // (The console also SPrintf's "MenuItem_<i>" into a scratch buffer here; its result
-            // is unused -- the rows were named in Construct -- so the dead build is omitted.)
-            if (li >= liNumActive)
+            // ARTIST 0x824E2CE4..0x824E2CF8: the console builds "MenuItem_<i>" into lacText on every
+            // pass (SPrintf(lacText, 0x100, "%s_%d", "MenuItem", i)); nothing reads it afterwards,
+            // but DWARF keeps lacText (cpp:81) and the call is not removable.
+            CgsCore::SPrintf(lacText, 256, "%s_%d", "MenuItem", liIter);
+
+            if (liIter < liItemCount)
             {
-                maItems[li].SetActive(false);   // item slot 0
+                maItems[liIter].SetActive(true);        // item slot 0
+                maItems[liIter].SetHighlightable(true); // item slot 1
+                maItems[liIter].SetSelectable(true);    // item slot 2
+                Add(&maItems[liIter]);                  // group slot 7
             }
             else
             {
-                maItems[li].SetActive(true);        // item slot 0
-                maItems[li].SetHighlightable(true); // item slot 1
-                maItems[li].SetSelectable(true);    // item slot 2
-                Add(&maItems[li]);                  // group slot 7
+                maItems[liIter].SetActive(false);   // item slot 0
             }
         }
 
-        if (liNumActive > 0)
+        if (liItemCount > 0)
             HighlightIndex(0);   // group slot 12
 
-        if (lbWrap != mbWrapped)
+        if (lbWrapped != mbWrapped)
         {
-            mbWrapped = lbWrap;
+            mbWrapped = lbWrapped;
             SetDirty();
         }
         SetDirty();

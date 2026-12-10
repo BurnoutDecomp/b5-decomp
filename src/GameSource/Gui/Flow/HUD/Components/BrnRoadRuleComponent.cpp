@@ -693,7 +693,7 @@ void RoadRuleComponent::HandleRoadRuleTargetUpdate(const GuiEventRoadRuleUpdateT
 // parked in mabRulePending for EnterRoad to replay.
 void RoadRuleComponent::HandleRoadRuleBegin(BrnStreetData::ScoreType leRuleType)
 {
-    CGS_ASSERT(leRuleType < BrnStreetData::E_SCORE_TYPE_COUNT, "Invalid rule type ( )");   // :589 (non-gating)
+    CGS_ASSERT_AT(leRuleType < BrnStreetData::E_SCORE_TYPE_COUNT, "Invalid rule type ( )", CGS_ARTIST_FILE, 589);   // :589 (non-gating)
 
     if (mabRuleActive[leRuleType])
         return;
@@ -753,7 +753,7 @@ void RoadRuleComponent::HandleRoadRuleBegin(BrnStreetData::ScoreType leRuleType)
 void RoadRuleComponent::HandleRoadRuleEnd(const GuiEventRoadRuleEnd* lpEvent)
 {
     CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 670);   // :670 (non-gating)
-    CGS_ASSERT(lpEvent->meRuleType < BrnStreetData::E_SCORE_TYPE_COUNT, "Invalid rule type ( )");   // :671 (non-gating)
+    CGS_ASSERT_AT(lpEvent->meRuleType < BrnStreetData::E_SCORE_TYPE_COUNT, "Invalid rule type ( )", CGS_ARTIST_FILE, 671);   // :671 (non-gating)
 
     const s32 liRuleType = static_cast<s32>(lpEvent->meRuleType);
     if (!mabRuleActive[liRuleType])
@@ -798,8 +798,8 @@ void RoadRuleComponent::HandleRoadRuleEnd(const GuiEventRoadRuleEnd* lpEvent)
 // then (with a running road) transition the incoming row in and re-colour.
 void RoadRuleComponent::SwitchModes(BrnGameState::EActiveRoadRule leRule)
 {
-    CGS_ASSERT(static_cast<s32>(leRule) >= 0 && static_cast<s32>(leRule) < 5,
-               "Invalid rule type - ");   // :810 (non-gating)
+    CGS_ASSERT_AT(static_cast<s32>(leRule) >= 0 && static_cast<s32>(leRule) < 5,
+               "Invalid rule type - ", CGS_ARTIST_FILE, 810);   // :810 (non-gating)
 
     if (mbRoadRulesVisible)
     {
@@ -1182,8 +1182,8 @@ RoadRuleComponent::GetRoadSignColour(const RoadRuleLeaderType* lpLeaderTypes, Cg
                        ? FlaptRoadSignIconComponent::E_SIGN_COLOUR_GOLD
                        : FlaptRoadSignIconComponent::E_SIGN_COLOUR_SILVER;
         }
-        CGS_ASSERT(IsRoadRuleCrash(meCurrentlyActiveRule),
-                   "Active road rule ( ) should be crash if not time or none!");   // :1936 (non-gating)
+        CGS_ASSERT_AT(IsRoadRuleCrash(meCurrentlyActiveRule),
+                   "Active road rule ( ) should be crash if not time or none!", CGS_ARTIST_FILE, 1936);   // :1936 (non-gating)
         return (lpLeaderTypes[BrnStreetData::E_SCORE_TYPE_TIME] == E_ROADRULELEADERTYPE_PLAYER)
                    ? FlaptRoadSignIconComponent::E_SIGN_COLOUR_GOLD
                    : FlaptRoadSignIconComponent::E_SIGN_COLOUR_SILVER;
@@ -1192,8 +1192,8 @@ RoadRuleComponent::GetRoadSignColour(const RoadRuleLeaderType* lpLeaderTypes, Cg
     if (lRoadId == KID_ROAD_EXIT)
         return FlaptRoadSignIconComponent::E_SIGN_COLOUR_GREEN;
 
-    CGS_ASSERT(leLeader == E_ROADRULELEADERTYPE_AI || leLeader == E_ROADRULELEADERTYPE_FRIEND,
-               "If ruler is not player, should be friend or AI (not )");   // :1958 (non-gating)
+    CGS_ASSERT_AT(leLeader == E_ROADRULELEADERTYPE_AI || leLeader == E_ROADRULELEADERTYPE_FRIEND,
+               "If ruler is not player, should be friend or AI (not )", CGS_ARTIST_FILE, 1958);   // :1958 (non-gating)
     return FlaptRoadSignIconComponent::E_SIGN_COLOUR_RED;
 }
 

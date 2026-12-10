@@ -27,6 +27,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                   // CGS_ASSERT (the inlined SetGuiCachePointer leaf)
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"  // CgsGui::GuiComponent base
 #include "GameSource/Gui/BrnGuiTextField.h"                          // BrnGui::TextField (by value)
+#define CGS_ARTIST_FILE_BRNCHALLENGESELECTOR_H "..\\..\\..\\GameSource\\Gui/Flow/hud/Components/BrnChallengeSelector.h"
 
 namespace CgsGui { struct StateInterface; struct GuiEventControllerInputPressed; }
 namespace BrnResource { class ChallengeList; struct ChallengeListEntry; }
@@ -76,7 +77,7 @@ namespace BrnGui
 
         void SetGuiCachePointer(GuiCache* lpGuiCache)
         {
-            CGS_ASSERT(lpGuiCache != 0, "lpGuiCache");   // BrnChallengeSelector.h:277
+            CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE_BRNCHALLENGESELECTOR_H, 277);   // BrnChallengeSelector.h:277
             mpGuiCache = lpGuiCache;
         }
 
@@ -127,3 +128,5 @@ namespace BrnGui
         static const char KAC_TEXT_FIELD_NAME[8];   // "Text_mc"
     };
 }
+
+#undef CGS_ARTIST_FILE_BRNCHALLENGESELECTOR_H

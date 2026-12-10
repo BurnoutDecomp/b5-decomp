@@ -489,12 +489,9 @@ namespace BrnGui
         mBrightnessToggle.SetHighlighted(true);     // slot 3
         mBrightnessToggle.SetSelectable(true);      // slot 2
 
-        // Slot 12 on the row's embedded option selection == SelectableGroup::HighlightIndex.
-        // The setting is 1-based, the row index 0-based.
-        if (mBrightnessToggle.mItemText.HighlightIndex(mBrightnessSetting - 1))
-        {
-            mBrightnessToggle.SetDirty();
-        }
+        // MenuToggle::HighlightIndex (DWARF BrnMenuToggle.h:270, header-inline: slot 12 on the row's
+        // embedded option selection, dirty on success). The setting is 1-based, the row index 0-based.
+        mBrightnessToggle.HighlightIndex(mBrightnessSetting - 1);
         mBrightnessToggle.SetDirty();       // the X360 dirties the row unconditionally too
 
         mBrightnessToggle.SetActive(true);  // slot 0, again -- the body's tail call

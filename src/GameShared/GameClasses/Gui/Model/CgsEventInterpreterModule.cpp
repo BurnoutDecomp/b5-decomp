@@ -310,7 +310,7 @@ void EventInterpreterModule::ProcessInEvents(GuiEventInputQueue* lpCurrentEvents
     for (s32 liObserver = 0; liObserver < liObserverCount; ++liObserver)
     {
         ObjectEventObserver& lrSlot = laObserverSnapshot[liObserver];
-        CGS_ASSERT(lrSlot.mpObserver != 0, "Invalid Observer within an ObjectEventObserver");
+        CGS_ASSERT_AT(lrSlot.mpObserver != 0, "Invalid Observer within an ObjectEventObserver", CGS_ARTIST_FILE, 749);
 
         GuiEventQueue& lrWorkingQueue = mInProcessQueues[liObserver];
         lrWorkingQueue.Clear();

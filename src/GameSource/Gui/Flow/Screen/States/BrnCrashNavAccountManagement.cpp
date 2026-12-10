@@ -532,8 +532,8 @@ namespace BrnGui
     // else leaves it on whatever it was showing.
     void CrashNavAccountManagement::HandleNewsAndTOSEvent(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0,
-                   "Invalid event in CrashNavAccountManagement::HandleNewsAndTOSEvent");   // cpp:722
+        CGS_ASSERT_AT(lpEvent != 0,
+                   "Invalid event in CrashNavAccountManagement::HandleNewsAndTOSEvent", CGS_ARTIST_FILE, 722);   // cpp:722
 
         const GuiEventNetworkNewsAndTOS* lpNews = reinterpret_cast<const GuiEventNetworkNewsAndTOS*>(lpEvent);
 

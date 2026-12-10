@@ -513,7 +513,7 @@ namespace CgsGui
     void AptCallbackMemory::Free(void* lpBlock)
     {
         AptAux* lpAptAux = AptAuxPointer::mpAptAuxInst;
-        CGS_ASSERT(lpAptAux != 0, "Invalid AptDataHandler in AptCallbackMemory::Free");
+        CGS_ASSERT_AT(lpAptAux != 0, "Invalid AptDataHandler in AptCallbackMemory::Free", CGS_ARTIST_FILE, 728);
         lpAptAux->mAptDataHandler.AptFree(lpBlock);
     }
 
@@ -524,7 +524,7 @@ namespace CgsGui
     void* AptCallbackMemory::Alloc(size_t lnSize)
     {
         AptAux* lpAptAux = AptAuxPointer::mpAptAuxInst;
-        CGS_ASSERT(lpAptAux != 0, "Invalid AptDataHandler in AptCallbackMemory::Alloc");
+        CGS_ASSERT_AT(lpAptAux != 0, "Invalid AptDataHandler in AptCallbackMemory::Alloc", CGS_ARTIST_FILE, 708);
         void* lpMemory = lpAptAux->mAptDataHandler.AptAlloc(lnSize);
         CGS_ASSERT_AT(lpMemory != 0, "lpMemory != NULL", CGS_ARTIST_FILE, 712);
         return lpMemory;
@@ -661,15 +661,15 @@ namespace CgsGui
     void AptCallbackFile::LoadAnimation(const char* lpacName, AptFilePtr context)
     {
         AptAux* lpAptAux = AptAuxPointer::mpAptAuxInst;
-        CGS_ASSERT(lpAptAux != 0, "Invalid AptDataHandler in AptCallbackFile::LoadAnimation");
+        CGS_ASSERT_AT(lpAptAux != 0, "Invalid AptDataHandler in AptCallbackFile::LoadAnimation", CGS_ARTIST_FILE, 830);
 
         AptDataHeader* lpAptData = lpAptAux->mAptDataHandler.FindAptData(lpacName);
-        CGS_ASSERT(lpAptData != 0,
-                   "Could not locate AptDataHeader in AptCallbackFile::LoadAnimation Check file has been loaded");
+        CGS_ASSERT_AT(lpAptData != 0,
+                   "Could not locate AptDataHeader in AptCallbackFile::LoadAnimation Check file has been loaded", CGS_ARTIST_FILE, 833);
 
-        CGS_ASSERT(lpAptData->meCurrentState == AptDataHeader::E_APTDATASTATE_LOADED ||
+        CGS_ASSERT_AT(lpAptData->meCurrentState == AptDataHeader::E_APTDATASTATE_LOADED ||
                    lpAptData->meCurrentState == AptDataHeader::E_APTDATASTATE_ACTIVE,
-                   "File not in a state to be loaded in AptCallbackFile::LoadAnimation");
+                   "File not in a state to be loaded in AptCallbackFile::LoadAnimation", CGS_ARTIST_FILE, 838);
 
         // ARTIST passes the resolved data and const chunks directly.
         void* lpBase = reinterpret_cast<void*>(lpAptData->mpAptData);
@@ -818,20 +818,20 @@ namespace CgsGui
                                           int /*liLevel*/)
     {
         AptAux* lpAptAux = AptAuxPointer::mpAptAuxInst;
-        CGS_ASSERT(lpAptAux != 0, "Invalid pointer to AptAux in AptCallbackCustom::ControlRender");
+        CGS_ASSERT_AT(lpAptAux != 0, "Invalid pointer to AptAux in AptCallbackCustom::ControlRender", CGS_ARTIST_FILE, 990);
         if (lpAptAux == 0)
             return;
 
         AptRenderHandler* lpRenderHandler = &lpAptAux->mRenderHandler;
         CGS_ASSERT_AT(lpRenderHandler != 0, "Invalid render handler in AptCallbackCustom::ControlRender", CGS_ARTIST_FILE, 1002);
 
-        CGS_ASSERT(lpRenderingUnit != 0, "Invalid geometry in AptCallbackCustom::ControlRender");
+        CGS_ASSERT_AT(lpRenderingUnit != 0, "Invalid geometry in AptCallbackCustom::ControlRender", CGS_ARTIST_FILE, 992);
         if (lpRenderingUnit == 0)
             return;
 
         CustomRendererManager* lpManager = lpRenderHandler->GetCustomRendererManager();
-        CGS_ASSERT(lpManager != 0,
-                   "Rendering a custom component when no custom render manager set up");
+        CGS_ASSERT_AT(lpManager != 0,
+                   "Rendering a custom component when no custom render manager set up", CGS_ARTIST_FILE, 995);
         if (lpManager == 0)
             return;
 
@@ -874,7 +874,7 @@ namespace CgsGui
         {
             CgsResource::GuiGeometryMesh* lpMesh =
                 lpFile->mppGeometryMeshes[luMesh];
-            CGS_ASSERT(lpMesh != 0, "Invalid gui Mesh in AptCallbackCustom::ControlRender");
+            CGS_ASSERT_AT(lpMesh != 0, "Invalid gui Mesh in AptCallbackCustom::ControlRender", CGS_ARTIST_FILE, 1030);
             lpMesh->mMeshHeader.mpTexture = lpTexture;
         }
 

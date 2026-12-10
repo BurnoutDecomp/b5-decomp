@@ -150,8 +150,8 @@ namespace
                 break;
         }
 
-        CGS_ASSERT(liIcon < E_ROADICON_COUNT,
-                   "Unable to find a valid icon name ( looking for ");   // assert line 346
+        CGS_ASSERT_AT(liIcon < E_ROADICON_COUNT,
+                   "Unable to find a valid icon name ( looking for ", CGS_ARTIST_FILE, 346);   // assert line 346
 
         return static_cast<ERoadIcon>(liIcon);
     }
@@ -172,8 +172,8 @@ namespace
     // The colour is stored even when it trips the range assert.
     void RoadSignIcon::SetColour(ESignColour leColour)
     {
-        CGS_ASSERT(static_cast<u32>(leColour) < static_cast<u32>(E_SIGN_COLOUR_COUNT),
-                   "Invalid colour (");   // assert line 313
+        CGS_ASSERT_AT(static_cast<u32>(leColour) < static_cast<u32>(E_SIGN_COLOUR_COUNT),
+                   "Invalid colour (", CGS_ARTIST_FILE, 313);   // assert line 313
 
         meSignColour = leColour;
         if (mbCommunicateWithApt == true)

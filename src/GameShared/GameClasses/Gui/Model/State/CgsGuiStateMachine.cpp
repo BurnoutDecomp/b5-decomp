@@ -1,6 +1,7 @@
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateMachine.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#define CGS_ARTIST_FILE_CGSGUISTATEMACHINE_CPP "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/State/CgsGuiStateMachine.cpp"
 
 // CgsGui::StateMachine, reconstructed from BURNOUT_X360_ARTIST.XEX. This home bodies
 // the X360-emitted StateMachine functions split across the GUI state-machine TUs:
@@ -53,17 +54,17 @@ namespace CgsGui
     // it to mpStateInterface. The final store sets miNumStates (this+0x14).
     void StateMachine::SetStates(State** lpapStates, s32 liNumStates)
     {
-        CGS_ASSERT(liNumStates <= KI_MAX_NUM_STATES,
-                   "Attempting to add to many states in StateMachine::SetStates");
-        CGS_ASSERT(mpStateInterface != 0,
-                   "You must set a valid state interface before calling StateMachine::SetStates");
+        CGS_ASSERT_AT(liNumStates <= KI_MAX_NUM_STATES,
+                   "Attempting to add to many states in StateMachine::SetStates", CGS_ARTIST_FILE_CGSGUISTATEMACHINE_CPP, 47);
+        CGS_ASSERT_AT(mpStateInterface != 0,
+                   "You must set a valid state interface before calling StateMachine::SetStates", CGS_ARTIST_FILE_CGSGUISTATEMACHINE_CPP, 49);
 
         if (liNumStates > KI_MAX_NUM_STATES)
             liNumStates = KI_MAX_NUM_STATES;
 
         for (s32 li = 0; li < liNumStates; ++li)
         {
-            CGS_ASSERT(lpapStates[li] != 0, "Invalid State pointer in StateMachine::SetStates");
+            CGS_ASSERT_AT(lpapStates[li] != 0, "Invalid State pointer in StateMachine::SetStates", CGS_ARTIST_FILE_CGSGUISTATEMACHINE_CPP, 55);
             mapGuiStates[li] = lpapStates[li];
             mapGuiStates[li]->SetStateInterface(mpStateInterface);
         }
@@ -105,3 +106,5 @@ namespace CgsGui
         }
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSGUISTATEMACHINE_CPP

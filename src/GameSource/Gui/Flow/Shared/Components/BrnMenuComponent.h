@@ -44,7 +44,7 @@ namespace BrnGui
 
         // @0x824E2C08 -- activate the first liNumActive rows (Active/Highlightable/Selectable +
         // register them), disable the rest, highlight row 0, set the wrap flag.
-        void SetupMenu(s32 liNumActive, bool lbWrap);
+        void SetupMenu(s32 liItemCount, bool lbWrapped);
 
         // @0x8241EA88 -- set the localisation-key text of the row at liIndex (-> MenuItem::SetText).
         void SetText(s32 liIndex, const char* lpacText);

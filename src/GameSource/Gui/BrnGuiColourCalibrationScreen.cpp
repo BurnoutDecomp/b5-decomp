@@ -208,7 +208,7 @@ void ColourCalibrationScreen::Update(BrnResource::GameDataIO::InputBuffer* lpGDM
     default:
         // cpp:199 -- the X360 streams "Unhandled state <N> in ColourCalibrationScreen::
         // Prepare"; folded static.
-        CGS_FAIL("Unhandled state in ColourCalibrationScreen::Prepare");
+        CGS_FAIL_AT("Unhandled state in ColourCalibrationScreen::Prepare", CGS_ARTIST_FILE, 199);
         break;
     }
 }

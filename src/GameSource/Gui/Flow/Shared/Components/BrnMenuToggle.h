@@ -131,6 +131,17 @@ namespace BrnGui
             }
             return false;
         }
+        // DWARF BrnMenuToggle.h:270, header-inline like HighlightId above: forward to the option
+        // selection (slot 12 of its group) and mark the row dirty on success.
+        bool HighlightIndex(s32 liIndex)
+        {
+            if (mItemText.HighlightIndex(liIndex))
+            {
+                SetDirty();
+                return true;
+            }
+            return false;
+        }
         // @ 0x82482860 / 0x824828D8 -- step the option highlight; on success mark dirty.
         bool HighlightNext();
         bool HighlightPrevious();

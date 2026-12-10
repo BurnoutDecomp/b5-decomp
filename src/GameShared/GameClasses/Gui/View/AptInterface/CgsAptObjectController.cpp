@@ -81,10 +81,10 @@ namespace CgsGui
     // X360 0x8284A8E0. Bind the apt-side component reference.
     void ObjectController::AttachController(AptValue* lpComponentReference)
     {
-        CGS_ASSERT(lpComponentReference != 0, "Invalid reference");
-        CGS_ASSERT(lpComponentReference != 0 &&
+        CGS_ASSERT_AT(lpComponentReference != 0, "Invalid reference", CGS_ARTIST_FILE, 119);
+        CGS_ASSERT_AT(lpComponentReference != 0 &&
                        (lpComponentReference->mnValueData & KU_APT_ONSTAGE_FLAG_MASK) != 0,
-                   "Invalid AptValue");
+                   "Invalid AptValue", CGS_ARTIST_FILE, 120);
 
         mpComponentReference = lpComponentReference;
     }
@@ -92,7 +92,7 @@ namespace CgsGui
     // X360 0x8284A9F0. Look the named ActionScript variable up on the bound reference.
     AptValue* ObjectController::GetObjectValue(const char* lpacKey)
     {
-        CGS_ASSERT(lpacKey != 0, "Invalid key");
+        CGS_ASSERT_AT(lpacKey != 0, "Invalid key", CGS_ARTIST_FILE, 138);
 
         if (mpComponentReference == 0)
         {
@@ -101,7 +101,7 @@ namespace CgsGui
             lStrStream << "This controller has not been set up yet (Key : "
                        << lpacKey << ")";
             CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
+            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 139));
             CgsDev::Assert::EndAssert();
         }
 
@@ -119,7 +119,7 @@ namespace CgsGui
                 lStrStream << "Component is not on the stage so can't be controlled : Name Unavailable\n";
             }
             CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
+            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 150));
             CgsDev::Assert::EndAssert();
         }
 
@@ -163,11 +163,11 @@ namespace CgsGui
     // X360 0x8284ADD8. Set the named ActionScript boolean variable on the reference.
     void ObjectController::SetObjectVariableBoolean(const char* lpacVariable, bool lbValue)
     {
-        CGS_ASSERT(lpacVariable != 0, "Invalid variable information");
-        CGS_ASSERT(mpComponentReference != 0, "This controller has not been set up yet");
-        CGS_ASSERT(mpComponentReference != 0 &&
+        CGS_ASSERT_AT(lpacVariable != 0, "Invalid variable information", CGS_ARTIST_FILE, 194);
+        CGS_ASSERT_AT(mpComponentReference != 0, "This controller has not been set up yet", CGS_ARTIST_FILE, 195);
+        CGS_ASSERT_AT(mpComponentReference != 0 &&
                        (mpComponentReference->mnValueData & KU_APT_ONSTAGE_FLAG_MASK) != 0,
-                   "Invalid AptValue -- trying to set a reference that isn't defined");
+                   "Invalid AptValue -- trying to set a reference that isn't defined", CGS_ARTIST_FILE, 196);
 
         EAStringC lVariable(lpacVariable);
         AptBoolean* lpBooleanValue = AptBoolean::Create(lbValue);
@@ -194,11 +194,11 @@ namespace CgsGui
     // The float twin of SetObjectVariableBoolean: same three asserts, AptFloat payload.
     void ObjectController::SetObjectVariableFloat(const char* lpacVariable, f32 lfValue)
     {
-        CGS_ASSERT(lpacVariable != 0, "Invalid variable information");
-        CGS_ASSERT(mpComponentReference != 0, "This controller has not been set up yet");
-        CGS_ASSERT(mpComponentReference != 0 &&
+        CGS_ASSERT_AT(lpacVariable != 0, "Invalid variable information", CGS_ARTIST_FILE, 173);
+        CGS_ASSERT_AT(mpComponentReference != 0, "This controller has not been set up yet", CGS_ARTIST_FILE, 174);
+        CGS_ASSERT_AT(mpComponentReference != 0 &&
                        (mpComponentReference->mnValueData & KU_APT_ONSTAGE_FLAG_MASK_FLOAT) != 0,
-                   "Invalid AptValue -- trying to set a reference that isn't defined");
+                   "Invalid AptValue -- trying to set a reference that isn't defined", CGS_ARTIST_FILE, 175);
 
         EAStringC lVariable(lpacVariable);
         AptFloat* lpFloatValue = AptFloat::Create(lfValue);

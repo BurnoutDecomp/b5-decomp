@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h" // output queue
 
 #include <cstring>   // strlen
+#define CGS_ARTIST_FILE_CGSGUISTATE_CPP "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/State/CgsGuiState.cpp"
 
 // CgsGui::State base bodies. The X360 keeps these out-of-line in CgsGuiState.cpp; the GUI virtuals are
 // no-op defaults (derived states override OnEnter/OnLeave/Update/GetResourcesToLoad) and the setters just
@@ -69,8 +70,8 @@ namespace CgsGui
     {
         if (mbStateChangePending)
         {
-            CGS_ASSERT(strlen(macEvent) < sizeof(macEvent),
-                       "Event too long for message. Increase buffer");
+            CGS_ASSERT_AT(strlen(macEvent) < sizeof(macEvent),
+                       "Event too long for message. Increase buffer", CGS_ARTIST_FILE_CGSGUISTATE_CPP, 122);
 
             GuiEventStateChange lStateChangeEvent;
             CgsCore::SPrintf(lStateChangeEvent.macStateChangeEvent,
@@ -112,12 +113,12 @@ namespace CgsGui
     // sets the pending flag.
     void State::SendStateEvent(const char* lpacEvent)
     {
-        CGS_ASSERT(lpacEvent != 0, "Invalid event sent to State::SendStateEvent");
+        CGS_ASSERT_AT(lpacEvent != 0, "Invalid event sent to State::SendStateEvent", CGS_ARTIST_FILE_CGSGUISTATE_CPP, 80);
 
         if (mpFsm->IsLuaResourceValid())
         {
-            CGS_ASSERT(strlen(lpacEvent) < sizeof(macEvent),
-                       "Event too long for message. Increase buffer");
+            CGS_ASSERT_AT(strlen(lpacEvent) < sizeof(macEvent),
+                       "Event too long for message. Increase buffer", CGS_ARTIST_FILE_CGSGUISTATE_CPP, 85);
 
             CgsCore::SPrintf(macEvent, sizeof(macEvent), lpacEvent);
             macEvent[sizeof(macEvent) - 1] = 0;
@@ -125,3 +126,5 @@ namespace CgsGui
         }
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSGUISTATE_CPP

@@ -1091,8 +1091,8 @@ namespace BrnGui
             return;
         }
 
-        CGS_ASSERT(meSubStateState == E_SUBSTATE_RUNNING,
-                   "Should not be updating car unlock when substate is in state");    // cpp:1796
+        CGS_ASSERT_AT(meSubStateState == E_SUBSTATE_RUNNING,
+                   "Should not be updating car unlock when substate is in state", CGS_ARTIST_FILE, 1796);    // cpp:1796
 
         const f32 lfTimeStep = mpGuiCache->GetTimeStep();
         mfTimeToShowLicense  -= lfTimeStep;
@@ -1223,8 +1223,8 @@ namespace BrnGui
             return;
         }
 
-        CGS_ASSERT(meSubStateState == E_SUBSTATE_RUNNING,
-                   "Should not be updating car unlock when substate is in state");     // cpp:1858
+        CGS_ASSERT_AT(meSubStateState == E_SUBSTATE_RUNNING,
+                   "Should not be updating car unlock when substate is in state", CGS_ARTIST_FILE, 1858);     // cpp:1858
 
         if (TickSubstateAndEndIfDone())
             mSecondResultsIcon.SetState(1u);
@@ -1303,8 +1303,8 @@ namespace BrnGui
             return;
         }
 
-        CGS_ASSERT(meSubStateState == E_SUBSTATE_RUNNING,
-                   "Should not be updating car unlock when substate is in state");     // cpp:2061
+        CGS_ASSERT_AT(meSubStateState == E_SUBSTATE_RUNNING,
+                   "Should not be updating car unlock when substate is in state", CGS_ARTIST_FILE, 2061);     // cpp:2061
 
         switch (mePhotoPresentationStage)
         {
@@ -1420,8 +1420,8 @@ namespace BrnGui
             return;
         }
 
-        CGS_ASSERT(meSubStateState == E_SUBSTATE_RUNNING,
-                   "Should not be updating rank up when substate is in state");        // cpp:2600
+        CGS_ASSERT_AT(meSubStateState == E_SUBSTATE_RUNNING,
+                   "Should not be updating rank up when substate is in state", CGS_ARTIST_FILE, 2600);        // cpp:2600
 
         if (TickSubstateAndEndIfDone())
             mRankUpIcon.SetState(1u);
@@ -1445,8 +1445,8 @@ namespace BrnGui
             return;
         }
 
-        CGS_ASSERT(meSubStateState == E_SUBSTATE_RUNNING,
-                   "Should not be waiting to leave when substate is");                 // cpp:3171
+        CGS_ASSERT_AT(meSubStateState == E_SUBSTATE_RUNNING,
+                   "Should not be waiting to leave when substate is", CGS_ARTIST_FILE, 3171);                 // cpp:3171
 
         TickSubstateAndEndIfDone();
     }

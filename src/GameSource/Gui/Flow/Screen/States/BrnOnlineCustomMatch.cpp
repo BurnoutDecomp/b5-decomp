@@ -430,7 +430,7 @@ namespace BrnGui
         // NOTE: unlike the three sibling handlers in this TU, this arm does NOT gate on
         // mbOnlineMatchUnranked -- it goes straight to the pending-start test.
         case E_GAMEINPUTACTIONS_GUI_CANCEL:
-            if (mpGuiCache->IsOnlineStartPending())   // cache +0x4B53
+            if (mpGuiCache->GetEnteredOnlineViaEasyDrive())   // cache +0x4B53
             {
                 // This flow armed the online start: lift the network suspension it put in
                 // place, then back out on the quiet path.
@@ -438,7 +438,7 @@ namespace BrnGui
                 lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
                 mpStateInterface->OutputGuiEvent(lNetworkSuspension);   // X360 record size 16
 
-                mpGuiCache->SetOnlineStartPending(false);
+                mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                 SendStateEvent("GO_BACK_EASY");
             }
             else
@@ -1123,13 +1123,13 @@ namespace BrnGui
             {
                 SendStateEvent("TO_GAME_OPT");
             }
-            else if (mpGuiCache->IsOnlineStartPending())
+            else if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
             {
                 CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
                 lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
                 mpStateInterface->OutputGuiEvent(lNetworkSuspension);         // X360 record size 16
 
-                mpGuiCache->SetOnlineStartPending(false);
+                mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                 SendStateEvent("GO_BACK_EASY");
             }
             else
@@ -1144,13 +1144,13 @@ namespace BrnGui
 
             if (mpGuiCache->mbOnlineMatchUnranked)
             {
-                if (mpGuiCache->IsOnlineStartPending())
+                if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
                 {
                     CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
                     lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
                     mpStateInterface->OutputGuiEvent(lNetworkSuspension);     // X360 record size 16
 
-                    mpGuiCache->SetOnlineStartPending(false);
+                    mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                     SendStateEvent("GO_BACK_EASY");
                 }
                 else
@@ -1234,13 +1234,13 @@ namespace BrnGui
             CGS_ASSERT_AT(mMessageButtons.miHighlightedIndex == KI_MESSAGE_BUTTON_AFFIRMATIVE,
                        "mMessageButtons.GetHighlightedIndex() == E_OK_BUTTON_OK", CGS_ARTIST_FILE, 836);   // cpp:836
 
-            if (mpGuiCache->IsOnlineStartPending())
+            if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
             {
                 CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
                 lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
                 mpStateInterface->OutputGuiEvent(lNetworkSuspension);         // X360 record size 16
 
-                mpGuiCache->SetOnlineStartPending(false);
+                mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                 SendStateEvent("GO_BACK_EASY");
             }
             else
@@ -1255,13 +1255,13 @@ namespace BrnGui
 
             if (mpGuiCache->mbOnlineMatchUnranked)
             {
-                if (mpGuiCache->IsOnlineStartPending())
+                if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
                 {
                     CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
                     lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
                     mpStateInterface->OutputGuiEvent(lNetworkSuspension);     // X360 record size 16
 
-                    mpGuiCache->SetOnlineStartPending(false);
+                    mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                     SendStateEvent("GO_BACK_EASY");
                 }
                 else
@@ -1386,7 +1386,7 @@ namespace BrnGui
             {
                 // The free-burn/unranked entry path owns the whole screen: leave it rather
                 // than falling back to the parameter page.
-                if (mpGuiCache->IsOnlineStartPending())
+                if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
                 {
                     // This flow armed the online start: lift the network suspension it put
                     // in place, then back out on the quiet path.
@@ -1394,7 +1394,7 @@ namespace BrnGui
                     lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
                     mpStateInterface->OutputGuiEvent(lNetworkSuspension);     // X360 record size 16
 
-                    mpGuiCache->SetOnlineStartPending(false);
+                    mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                     SendStateEvent("GO_BACK_EASY");
                 }
                 else
@@ -1796,7 +1796,7 @@ namespace BrnGui
         // ARTIST 0x82497DF0: the privilege test falls into the back-out arm, the registration arm follows it.
         if (!mpGuiCache->IsMultiplayerAllowed())
         {
-            if (mpGuiCache->IsOnlineStartPending())        // GuiCache +0x4B53
+            if (mpGuiCache->GetEnteredOnlineViaEasyDrive())        // GuiCache +0x4B53
             {
                 // No multiplayer privilege, and this screen owns the pending online start:
                 // lift the network suspension it armed, then back out on the quiet path.
@@ -1804,7 +1804,7 @@ namespace BrnGui
                 lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
                 mpStateInterface->OutputGuiEvent(lNetworkSuspension);   // X360 record size 16
 
-                mpGuiCache->SetOnlineStartPending(false);
+                mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                 SendStateEvent("GO_BACK_EASY");
             }
             else

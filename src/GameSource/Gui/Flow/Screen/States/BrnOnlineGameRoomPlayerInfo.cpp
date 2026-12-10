@@ -5278,8 +5278,7 @@ namespace BrnGui
         mChallengeToggle.SetHighlighted(true);
         mChallengeToggle.SetSelectable(true);
 
-        const s32 liNumPlayers = mpGuiCache->GetOnlinePlayerCount();
-        mChallengeToggle.HighlightId((liNumPlayers == 1) ? 2ULL : static_cast<u64>(liNumPlayers));
+        mChallengeToggle.HighlightId((mpGuiCache->GetOnlinePlayerCount() == 1) ? 2ULL : static_cast<u64>(mpGuiCache->GetOnlinePlayerCount()));
 
         mChallengeListComponent.Setup(mpGuiCache,
                                       static_cast<s32>(mChallengeToggle.GetHighlightedId()),

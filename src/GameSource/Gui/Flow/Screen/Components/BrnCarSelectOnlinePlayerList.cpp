@@ -86,8 +86,8 @@ namespace BrnGui
     // own Show(), which sets mbVisible and pushes the visible/final apt view-state).
     void CarSelectOnlinePlayerList::Show(s32 liPlayerIndex)
     {
-        CGS_ASSERT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
-                   "Invalid player index");                                   // cpp:146
+        CGS_ASSERT_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
+                   "Invalid player index", CGS_ARTIST_FILE, 146);                                   // cpp:146
 
         maPlayerRows[liPlayerIndex].Show();
     }
@@ -97,8 +97,8 @@ namespace BrnGui
     // and pushes the "invisible" apt view-state on the ROW component, non-immediate.
     void CarSelectOnlinePlayerList::Hide(s32 liPlayerIndex)
     {
-        CGS_ASSERT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
-                   "Invalid player index");                                   // cpp:164
+        CGS_ASSERT_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
+                   "Invalid player index", CGS_ARTIST_FILE, 164);                                   // cpp:164
 
         CarSelectOnlinePlayerListItem& lrRow = maPlayerRows[liPlayerIndex];
         lrRow.mbVisible = false;
@@ -111,8 +111,8 @@ namespace BrnGui
     // row + 0x8C == mGamertagTextfield directly.
     void CarSelectOnlinePlayerList::SetPlayerName(s32 liPlayerIndex, const char* lpacPlayerName)
     {
-        CGS_ASSERT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
-                   "Invalid player index");                                   // cpp:79
+        CGS_ASSERT_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
+                   "Invalid player index", CGS_ARTIST_FILE, 79);                                   // cpp:79
 
         CarSelectOnlinePlayerListItem& lrRow = maPlayerRows[liPlayerIndex];
         if (lrRow.mbVisible)
@@ -133,8 +133,8 @@ namespace BrnGui
     // stays a literal here too, as it does there.
     void CarSelectOnlinePlayerList::SetPlayerCar(s32 liPlayerIndex, CgsID lCarId)
     {
-        CGS_ASSERT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
-                   "Invalid player index");                                   // cpp:98
+        CGS_ASSERT_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
+                   "Invalid player index", CGS_ARTIST_FILE, 98);                                   // cpp:98
 
         // The console does GetVehicleIndex() then GetVehicleData(index) and routes BOTH the
         // "id not present" arm and the "no entry" arm into the same assert; the committed
@@ -156,8 +156,8 @@ namespace BrnGui
     // re-Shown so it swaps to the "final" apt state.
     void CarSelectOnlinePlayerList::SetFinalSelection(s32 liPlayerIndex, bool lbFinalSelection)
     {
-        CGS_ASSERT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
-                   "Invalid player index");                                   // cpp:128
+        CGS_ASSERT_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
+                   "Invalid player index", CGS_ARTIST_FILE, 128);                                   // cpp:128
 
         CarSelectOnlinePlayerListItem& lrRow = maPlayerRows[liPlayerIndex];
         if (lrRow.mbFinalSelection != lbFinalSelection)

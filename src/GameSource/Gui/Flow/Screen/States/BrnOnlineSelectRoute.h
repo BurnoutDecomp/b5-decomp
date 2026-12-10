@@ -100,7 +100,7 @@ namespace BrnGui
         void HandleInGameFailedEvent(const CgsModule::Event* lpEvent);
 
         void SetupNormalRoute();
-        void SelectRound(ESelectRound leDirection);
+        void SelectRound(ESelectRound leSelectRound);
         void ShowMainMenu();
         void ShowSelectCheckpointMenu();
         void ShowPresetEvents();

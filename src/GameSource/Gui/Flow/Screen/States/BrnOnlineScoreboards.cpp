@@ -1054,7 +1054,7 @@ namespace BrnGui
                     // event rode along).
                     mpGuiCache->SetDoDisconnectPopup(lpEvent);
 
-                    if (mpGuiCache->IsOnlineStartPending())
+                    if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
                     {
                         // A session start was already in flight, so let the network layer run
                         // again on the way out and take the quiet exit.
@@ -1062,7 +1062,7 @@ namespace BrnGui
                         lResumeNetwork.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
                         mpStateInterface->OutputGuiEvent(lResumeNetwork);   // X360 record size 16
 
-                        mpGuiCache->SetOnlineStartPending(false);
+                        mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                         SendStateEvent("GO_BACK_EASY");
                     }
                     else
@@ -1601,12 +1601,12 @@ namespace BrnGui
 
             case E_GAMEINPUTACTIONS_GUI_CANCEL:
                 // Leaving while an online start is pending also suspends the network.
-                if (mpGuiCache->IsOnlineStartPending())
+                if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
                 {
                     CgsGui::GuiEventNetworkSuspension lSuspend;
                     lSuspend.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
                     mpStateInterface->OutputGuiEvent(lSuspend);
-                    mpGuiCache->SetOnlineStartPending(false);
+                    mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                     SendStateEvent("GO_BACK_EASY");
                 }
                 else

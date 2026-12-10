@@ -1707,7 +1707,7 @@ void EventInfoComponent::UpdateFreeBurnLobbyEvent(GuiCache* lpCache, const GuiEv
     if (lpParams->meGameMode != meNextGameMode)
     {
         meNextGameMode = static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(lpParams->meGameMode);
-        CGS_ASSERT(KAPC_ONLINE_GAME_MODE_STRINGS[meNextGameMode] != 0, "Unhandled online game mode : ");
+        CGS_ASSERT_AT(KAPC_ONLINE_GAME_MODE_STRINGS[meNextGameMode] != 0, "Unhandled online game mode : ", CGS_ARTIST_FILE, 1137);
         maTextField[2].SetText(KAPC_ONLINE_GAME_MODE_STRINGS[meNextGameMode], false);
     }
 

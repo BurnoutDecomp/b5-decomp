@@ -1490,7 +1490,7 @@ namespace BrnGui
             {
                 HandleEnteringJunkyard();
             }
-            else if (mpGuiCache->IsOnlineStartPending())
+            else if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
             {
                 // A queued online start is still pending -- park the network side and
                 // take the cheap route back out. The X360 stores one CLEAR payload word
@@ -1502,7 +1502,7 @@ namespace BrnGui
 
                 mpStateInterface->OutputGuiEvent(lSuspension);
 
-                mpGuiCache->SetOnlineStartPending(false);
+                mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                 SendStateEvent("GO_BACK_EASY");
             }
             else
@@ -1601,7 +1601,7 @@ namespace BrnGui
             {
                 HandleEnteringJunkyard();
             }
-            else if (mpGuiCache->IsOnlineStartPending())
+            else if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
             {
                 // One CLEAR payload word (stw r30, with r30 == 0, at 0x824D8BFC) handed to
                 // the out-of-line OutputGuiEvent<GuiEventNetworkSuspension> instantiation,
@@ -1611,7 +1611,7 @@ namespace BrnGui
 
                 mpStateInterface->OutputGuiEvent(lSuspensionEvent);
 
-                mpGuiCache->SetOnlineStartPending(false);
+                mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                 SendStateEvent("GO_BACK_EASY");
             }
             else

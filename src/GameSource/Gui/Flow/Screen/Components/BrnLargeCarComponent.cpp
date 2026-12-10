@@ -143,8 +143,8 @@ namespace BrnGui
             }
             else
             {
-                CGS_FAIL(
-                           "This component should not generate a trans complete in this state (");
+                CGS_FAIL_AT(
+                           "This component should not generate a trans complete in this state (", CGS_ARTIST_FILE, 325);
             }
         }
         return lbHandled;

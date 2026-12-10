@@ -1091,7 +1091,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEve
             mfTextPosY = lfY;
             if (lfY < 0.0f || lfY >= 720.0f)
             {
-                CGS_FAIL("Moving ticker off-screen - is this right?");   // :472
+                CGS_FAIL_AT("Moving ticker off-screen - is this right?", CGS_ARTIST_FILE, 433);   // :472
             }
             break;
         }

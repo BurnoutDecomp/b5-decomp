@@ -252,14 +252,14 @@ namespace BrnGui
 
             if (meCurrentRule == KI_SCORE_TYPE_TIME)
             {
-                CGS_ASSERT(leRule == KI_SCORE_TYPE_CRASH,
-                           "Trying to select unknown type of road rule (");   // cpp:241
+                CGS_ASSERT_AT(leRule == KI_SCORE_TYPE_CRASH,
+                           "Trying to select unknown type of road rule (", CGS_ARTIST_FILE, 275);   // cpp:241
                 lpacState = "TimeToCrash";
             }
             else if (meCurrentRule == KI_SCORE_TYPE_CRASH)
             {
-                CGS_ASSERT(leRule == KI_SCORE_TYPE_TIME,
-                           "Trying to select unknown type of road rule (");   // cpp:250
+                CGS_ASSERT_AT(leRule == KI_SCORE_TYPE_TIME,
+                           "Trying to select unknown type of road rule (", CGS_ARTIST_FILE, 266);   // cpp:250
                 lpacState = "CrashToTime";
             }
             else if (meCurrentRule == KI_SCORE_TYPE_COUNT)
@@ -272,8 +272,8 @@ namespace BrnGui
                 }
                 else
                 {
-                    CGS_ASSERT(leRule == KI_SCORE_TYPE_CRASH,
-                               "Trying to select unknown type of road rule (");   // cpp:266
+                    CGS_ASSERT_AT(leRule == KI_SCORE_TYPE_CRASH,
+                               "Trying to select unknown type of road rule (", CGS_ARTIST_FILE, 250);   // cpp:266
                     lpacState = "Crash";
                 }
             }
@@ -281,8 +281,8 @@ namespace BrnGui
             {
                 // meCurrentRule > COUNT -- the console asserts and then falls straight through
                 // to the latch + repaint WITHOUT pushing any state.
-                CGS_FAIL(
-                           "Unknown type of road rule currently selected: Type ");   // cpp:275
+                CGS_FAIL_AT(
+                           "Unknown type of road rule currently selected: Type ", CGS_ARTIST_FILE, 241);   // cpp:275
             }
 
             if (lpacState != 0)

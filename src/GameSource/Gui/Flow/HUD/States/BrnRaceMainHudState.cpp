@@ -1296,205 +1296,205 @@ namespace BrnGui
     // =======================================================================
     //  UpdateWFInit  @ 0x82480200
     // =======================================================================
+    // Locals follow DWARF's list (BrnRaceMainHudState.cpp:2736..:2889): lbReturnValue is the
+    // `li r23,0` / `mr r30,r23` pair at 0x82480210 / 0x82480218, and the whole body sits inside
+    // the first test (0x8248022C `beq` straight to the return at 0x824806D8).
     bool RaceMainHudState::UpdateWFInit()
     {
+        bool lbReturnValue = false;
+
         // THE gate. One hash in the list ("EventHud_Animator"), so this really does wait.
-        if (!mpCache->AreAllAptComponentsInitialised(E_GUIFLOW_HUD))
-            return false;
-
-        if (mbPaybackComponent)
-            mPaybackComponent.Initialize(mpCache);                       // @0x82480244
-
-        // The sat-nav animator is parked visible/invisible UNCONDITIONALLY -- the flag only
-        // picks which label, it does not gate the call (@0x82480248..0x8248027C).
-        mSatNavAnimationComponent.AddOutputAptViewState(
-            "apt_Transition", mbSatNav ? "visible" : "invisible", false);
-
-        if (mbPlayerPositionTable)
-            mPlayerPositionTable.SetupGameMode();                        // @0x82480290
-
-        if (mbOnlineTimeoutTimer && mpCache->IsOnlineTimeoutPending())   // @0x824802A8 (+0x13B5C)
-            mOnlineTimeoutTimer.Show();
-
-        if (mbFreeburnChallengeButtonStart)
+        if (mpCache->AreAllAptComponentsInitialised(E_GUIFLOW_HUD))
         {
-            // @0x824802D0..0x82480320. Hex-Rays renders GetFreeburnChallengeManager with no
-            // `this`; the asm passes mpCache in r3. The three reads off the returned manager
-            // are `lwz r10, 4(r3)` (meInternalState, tested against the {2,3,4} set) and
-            // `lbz r11, 0x18(r3)` (mbIsLocalHost, tested == 1). The START button shows only
-            // when the manager is active, NOT already running, and this machine is the host.
-            const FreeburnChallengeManager* lpManager = mpCache->GetFreeburnChallengeManager();
-            if (lpManager->IsActive() && !lpManager->IsRunning() && lpManager->IsLocalHost())
-                mChallengeComponent.Show();
-        }
+            if (mbPaybackComponent)
+                mPaybackComponent.Initialize(mpCache);                       // @0x82480244
 
-        if (mbFreeburnChallengeSelector)
-        {
-            // @0x82480338 `stw r3, 0x78FC(r31)` -- +0x78FC is mChallengeSelectorComponent
-            // (+0x67A0) + 0x115C, i.e. ChallengeSelector::mpChallengeList. The console
-            // inlined SetChallengeList; restored here as the real call.
-            mChallengeSelectorComponent.SetChallengeList(mpCache->GetFreeburnChallengeList());
-        }
+            // The sat-nav animator is parked visible/invisible UNCONDITIONALLY -- the flag only
+            // picks which label, it does not gate the call (@0x82480248..0x8248027C).
+            // AnimationComponent::Run is header-inline (BrnAnimationComponent.h:64, DWARF's call list).
+            mSatNavAnimationComponent.Run(mbSatNav ? "visible" : "invisible");
 
-        if (mbFreeburnChallengeTicker)
-        {
-            // @0x8248034C..0x82480398 -- same manager state word, three-way.
-            const FreeburnChallengeManager* lpManager = mpCache->GetFreeburnChallengeManager();
-            if (lpManager->IsActive())
-                StartFreeburnChallengeTicker();
-            else if (lpManager->IsNotActive())
-                StartFreeburnChallengeNotActiveTicker();
-        }
+            if (mbPlayerPositionTable)
+                mPlayerPositionTable.SetupGameMode();                        // @0x82480290
 
-        if (mbEventInfo)
-            SetupEventInfo();                                            // @0x824803AC
+            if (mbOnlineTimeoutTimer && mpCache->IsOnlineTimeoutPending())   // @0x824802A8 (+0x13B5C)
+                mOnlineTimeoutTimer.Show();
 
-        // ---- THE REVEAL LADDER (@0x824803B0..0x82480448) --------------------------------
-        // mpCache+0xA014 == mbEventPreparedForModeStart, read as a byte through the
-        // materialised offset pair `ori r26, r10, 0xA014 ; lbzx r10, r11, r26`.
-        const bool lbInEvent = mpCache->IsEventPreparedForModeStart();
-
-        bool lbRevealNow  = false;
-        bool lbImmediate  = false;
-        if (!lbInEvent)
-        {
-            // Not in an event: the countdown is over before it started.
-            meCurrentEventCountdownState = E_EVENT_COUNTDOWN_STATE_DONE;   // @0x824803D0
-            if (mbPreRaceCountdownRenders)
-                mEventCountdownIcon.SetState("invisible");                 // vslot +0xC @0x824803E8
-            lbRevealNow = true;
-            lbImmediate = true;
-        }
-        else if (!mbPreRaceCountdown)
-        {
-            // In an event with no countdown widget: tell the view the countdown is finished
-            // ({ 1, 236, 12 }, 16 bytes, channel 0x28 @0x82480404..0x82480428) and transition
-            // the HUD in rather than snapping it on.
-            //
-            // FLAG (console-uninitialised byte): the console writes only the three header
-            // words of that record -- its flag byte at +12 is left holding whatever the frame
-            // had. Sent as 0 here; the record's consumer reads the id, not the flag.
-            GuiEventStarted lEventStarted;   // DWARF cpp:2823
-            mpStateInterface->OutputGuiEvent(lEventStarted);
-            lbRevealNow = true;
-            lbImmediate = false;
-        }
-        else if (mpCache->IsOnlineStartInProgress())                       // @0x82480434 (+0x4B4C)
-        {
-            lbRevealNow = true;
-            lbImmediate = true;
-        }
-        // else: in an event, countdown armed, offline start -- NO reveal here. The HUD waits
-        // for UpdateEventCountdown's "GO" arm to call RevealHud(false).
-
-        if (lbRevealNow)
-            RevealHud(lbImmediate);                                        // @0x82480448
-
-        if (mbRoadRuleComponent)
-        {
-            // The road-rule bring-up post, then the show-time latch, then the replay of any
-            // rule the cache already has live (@0x82480460..0x82480518).
-            GuiEvent327 lEvent;
-            mpStateInterface->OutputGuiEvent(lEvent);
-
-            // @0x82480494..0x824804B4: `stb r11, 0x646C(r31)` -- +0x646C is
-            // mRoadRuleComponent (+0x5F60) + 0x50C == RoadRuleComponent::mbInShowTime, with
-            // r11 == 1 only for game modes 2 (offline showtime) and 16 (online showtime).
-            // The console inlined SetIfInShowTime; restored here as the real call.
-            const s32 liGameMode = mpCache->GetGameMode();
-            mRoadRuleComponent.SetIfInShowTime(liGameMode == 2 || liGameMode == 16);
-
-            // The replay sweep. The console runs it as a do/while with the bound assert
-            // INSIDE the loop and the `< 2` re-test after it (@0x824804CC..0x82480518), so
-            // index 2 is reached, asserted on, and then rejected -- an off-by-one the retail
-            // build ships. Reproduced with the assert on the post-increment value, which is
-            // what the console tests (`cmpwi r30, 2 ; ble` -> assert when > 2 is false...
-            // i.e. it fires only if the index ever exceeded 2, which it cannot here).
-            for (s32 leEnumIndex = 0; leEnumIndex < 2; ++leEnumIndex)
+            if (mbFreeburnChallengeButtonStart)
             {
-                if (mpCache->IsRoadRuleActive(leEnumIndex))
-                {
-                    mRoadRuleComponent.HandleRoadRuleBegin(
-                        static_cast<BrnStreetData::ScoreType>(leEnumIndex));
-                }
-                CGS_ASSERT_AT(leEnumIndex + 1 <= 2, "leEnumIndex <= E_SCORE_TYPE_COUNT", CGS_ARTIST_FILE_BRNCHALLENGEDATA_H, 56);   // BrnChallengeData.h:56
+                // @0x824802D0..0x82480320. Hex-Rays renders GetFreeburnChallengeManager with no
+                // `this`; the asm passes mpCache in r3. The three reads off the returned manager
+                // are `lwz r10, 4(r3)` (meInternalState, tested against the {2,3,4} set) and
+                // `lbz r11, 0x18(r3)` (mbIsLocalHost, tested == 1, 0x82480314). The START button
+                // shows only when the manager is active (tested == 1, 0x82480300), NOT already
+                // running, and this machine is the host.
+                const FreeburnChallengeManager* lpChallengeManager = mpCache->GetFreeburnChallengeManager();
+                if (lpChallengeManager->IsActive() == true && !lpChallengeManager->IsRunning()
+                    && lpChallengeManager->IsLocalHost() == true)
+                    mChallengeComponent.Show();
             }
-        }
 
-        // @0x8248051C..0x8248054C: assert the cache, then store the gameplay-HUD gate byte
-        // through it REGARDLESS (the assert is non-gating on console).
-        CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 2819);                               // cpp:2819
-        mpCache->SetGameplayHudActive(true);                               // stb 1 @cache+0x407C
-
-        // @0x82480550..0x82480590: in an event (byte == 1) AND mode 4 (E_MODE_PURSUIT) ->
-        // post { 1, 433, 12 } on channel 0x28. Same console-uninitialised flag byte as the
-        // 236 post above.
-        if (mpCache->IsEventPreparedForModeStart() && mpCache->GetGameMode() == 4)
-        {
-            GuiEventStartPursuitEvent lPursuitIntroMessage;   // DWARF cpp:2863
-            mpStateInterface->OutputGuiEvent(lPursuitIntroMessage);
-        }
-
-        if (mbFriendsList)
-        {
-            mFriendsList.SetGuiCachePointer(mpCache);                      // @0x824805AC
-            if (mpCache->IsFriendsListChangePending())                     // @0x824805BC (+0xB86D, == 1)
-                mFriendsListChangeIcon.ShowNow();
-            mFriendsList.AttemptStateRestore();                            // @0x824805D4
-        }
-
-        if (mbDistrictMarker)
-        {
-            // @0x824805E4..0x824805EC: `lbz r11, 0x4B4C(cache) ; stb r11, 0x1062(r31)` --
-            // +0x1062 is mDistrictMarker (+0xFFC) + 0x66 == DistrictMarkerComponent::mbOnline.
-            // The console inlined SetOnline; restored here as the real call.
-            mDistrictMarker.SetOnline(mpCache->IsOnlineStartInProgress());
-        }
-
-        if (mbPaybackComponent)
-        {
-            // @0x824805FC..0x82480620. Gate byte first, then the two argument words; a type
-            // word of 3 is skipped outright (that arm never calls).
-            if (mpCache->IsPaybackAvailable())
+            if (mbFreeburnChallengeSelector)
             {
-                const s32 liPaybackType = mpCache->GetPaybackAvailableType();
-                if (liPaybackType != 3)
+                // @0x82480338 `stw r3, 0x78FC(r31)` -- +0x78FC is mChallengeSelectorComponent
+                // (+0x67A0) + 0x115C, i.e. ChallengeSelector::mpChallengeList. The console
+                // inlined SetChallengeList; restored here as the real call.
+                mChallengeSelectorComponent.SetChallengeList(mpCache->GetFreeburnChallengeList());
+            }
+
+            if (mbFreeburnChallengeTicker)
+            {
+                // @0x8248034C..0x82480398 -- same manager state word, three-way (IsActive tested
+                // == 1 at 0x82480378).
+                const FreeburnChallengeManager* lpChallengeManager = mpCache->GetFreeburnChallengeManager();
+                if (lpChallengeManager->IsActive() == true)
+                    StartFreeburnChallengeTicker();
+                else if (lpChallengeManager->IsNotActive())
+                    StartFreeburnChallengeNotActiveTicker();
+            }
+
+            if (mbEventInfo)
+                SetupEventInfo();                                            // @0x824803AC
+
+            // ---- THE REVEAL LADDER (@0x824803B0..0x82480448) --------------------------------
+            // mpCache+0xA014 == mbEventPreparedForModeStart, read as a byte through the
+            // materialised offset pair `ori r26, r10, 0xA014 ; lbzx r10, r11, r26`. The three arms
+            // reach one shared RevealHud call (0x82480444) with r4 set by each arm (`li r4,1`
+            // 0x82480440 for the first and third, `li r4,0` 0x8248042C for the second).
+            if (!mpCache->IsEventPreparedForModeStart())
+            {
+                // Not in an event: the countdown is over before it started.
+                meCurrentEventCountdownState = E_EVENT_COUNTDOWN_STATE_DONE;   // @0x824803D0
+                if (mbPreRaceCountdownRenders)
+                    mEventCountdownIcon.SetState("invisible");                 // vslot +0xC @0x824803E8
+                RevealHud(true);
+            }
+            else if (!mbPreRaceCountdown)
+            {
+                // In an event with no countdown widget: tell the view the countdown is finished
+                // ({ 1, 236, 12 }, 16 bytes, channel 0x28 @0x82480404..0x82480428) and transition
+                // the HUD in rather than snapping it on.
+                //
+                // FLAG (console-uninitialised byte): the console writes only the three header
+                // words of that record -- its flag byte at +12 is left holding whatever the frame
+                // had. Sent as 0 here; the record's consumer reads the id, not the flag.
+                GuiEventStarted lEventStarted;   // DWARF cpp:2823
+                mpStateInterface->OutputGuiEvent(lEventStarted);
+                RevealHud(false);
+            }
+            else if (mpCache->IsOnlineStartInProgress())                       // @0x82480434 (+0x4B4C)
+            {
+                RevealHud(true);
+            }
+            // else: in an event, countdown armed, offline start -- NO reveal here. The HUD waits
+            // for UpdateEventCountdown's "GO" arm to call RevealHud(false).
+
+            if (mbRoadRuleComponent)
+            {
+                // The road-rule bring-up post, then the show-time latch, then the replay of any
+                // rule the cache already has live (@0x82480460..0x82480518).
+                GuiEvent327 lRRRequest;   // DWARF cpp:2840 GuiEventRoadRuleDataRequest (record { 8, 327, 16 })
+                mpStateInterface->OutputGuiEvent(lRRRequest);
+
+                // @0x82480494..0x824804B4: `stb r11, 0x646C(r31)` -- +0x646C is
+                // mRoadRuleComponent (+0x5F60) + 0x50C == RoadRuleComponent::mbInShowTime, with
+                // r11 == 1 only for game modes 2 (offline showtime) and 16 (online showtime).
+                // The console inlined SetIfInShowTime; restored here as the real call.
+                const s32 liGameMode = mpCache->GetGameMode();
+                mRoadRuleComponent.SetIfInShowTime(liGameMode == 2 || liGameMode == 16);
+
+                // The replay sweep (DWARF cpp:2845 leScoreType, `BrnStreetData::operator++`). The
+                // console runs it as a do/while with the bound assert INSIDE the loop and the
+                // `< 2` re-test after it (@0x824804CC..0x82480518): the assert is the inlined
+                // operator++(ScoreType&, int) of BrnChallengeData.h:56 (ARTIST 0x8230EBB8).
+                for (BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
+                     leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT;
+                     leScoreType++)
                 {
-                    mPaybackComponent.ShowAvailableInstantly(
-                        static_cast<BrnNetwork::EPaybackType>(liPaybackType),
-                        static_cast<::EActiveRaceCarIndex>(mpCache->GetPaybackVictimRaceCarIndex()));
+                    if (mpCache->IsRoadRuleActive(leScoreType) == true)        // 0x824804DC
+                    {
+                        mRoadRuleComponent.HandleRoadRuleBegin(leScoreType);
+                    }
                 }
             }
+
+            // @0x8248051C..0x8248054C: assert the cache, then store the gameplay-HUD gate byte
+            // through it REGARDLESS (the assert is non-gating on console).
+            CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 2819);                               // cpp:2819
+            mpCache->SetGameplayHudActive(true);                               // stb 1 @cache+0x407C
+
+            // @0x82480550..0x82480590: in an event (byte == 1) AND mode 4 (E_MODE_PURSUIT) ->
+            // post { 1, 433, 12 } on channel 0x28. Same console-uninitialised flag byte as the
+            // 236 post above.
+            if (mpCache->IsEventPreparedForModeStart() == true && mpCache->GetGameMode() == 4)
+            {
+                GuiEventStartPursuitEvent lPursuitIntroMessage;   // DWARF cpp:2863
+                mpStateInterface->OutputGuiEvent(lPursuitIntroMessage);
+            }
+
+            if (mbFriendsList)
+            {
+                mFriendsList.SetGuiCachePointer(mpCache);                      // @0x824805AC
+                if (mpCache->IsFriendsListChangePending() == true)                     // @0x824805BC (+0xB86D, == 1)
+                    mFriendsListChangeIcon.ShowNow();
+                mFriendsList.AttemptStateRestore();                            // @0x824805D4
+            }
+
+            if (mbDistrictMarker)
+            {
+                // @0x824805E4..0x824805EC: `lbz r11, 0x4B4C(cache) ; stb r11, 0x1062(r31)` --
+                // +0x1062 is mDistrictMarker (+0xFFC) + 0x66 == DistrictMarkerComponent::mbOnline.
+                // The console inlined SetOnline; restored here as the real call.
+                mDistrictMarker.SetOnline(mpCache->IsOnlineStartInProgress());
+            }
+
+            if (mbPaybackComponent)
+            {
+                // @0x824805FC..0x82480620. Gate byte first, then the two argument words; a type
+                // word of 3 is skipped outright (that arm never calls).
+                if (mpCache->IsPaybackAvailable())
+                {
+                    const s32 liPaybackType = mpCache->GetPaybackAvailableType();
+                    if (liPaybackType != 3)
+                    {
+                        mPaybackComponent.ShowAvailableInstantly(
+                            static_cast<BrnNetwork::EPaybackType>(liPaybackType),
+                            static_cast<::EActiveRaceCarIndex>(mpCache->GetPaybackVictimRaceCarIndex()));
+                    }
+                }
+            }
+
+            // @0x82480624..0x82480640 -- clear the showtime bounce-boost prompt. unk_820046A7 is
+            // the shared empty string (image read at 0x820046A7 == ""), and both glyph arguments
+            // are 15 == FlaptButtonIconComponent::E_PADBUTTON_INVISIBLE.
+            mbBounceBoostPromptVisible = false;
+            mShowtimeBounceBoostButton.SetItem("",
+                                               FlaptButtonIconComponent::E_PADBUTTON_INVISIBLE,
+                                               FlaptButtonIconComponent::E_PADBUTTON_INVISIBLE,
+                                               false);
+
+            if (mbCompass)
+            {
+                // @0x82480658..0x82480690. The "lpGuiCache" assert at BrnCompassComponent.h:208
+                // belongs to the INLINED CompassComponent::SetGuiCachePointer, not to this
+                // function -- its file/line argument names the compass header. Restored as the
+                // real call (the assert travels with it).
+                mCompass.SetGuiCachePointer(mpCache);
+                mCompass.SetVisibility(true, false);
+            }
+
+            if (mbFreeburnChallengeSelector)
+            {
+                // @0x824806A0..0x824806C8. Same shape: the "lpGuiCache" assert at
+                // BrnChallengeSelector.h:277 is the inlined ChallengeSelector::
+                // SetGuiCachePointer's own, and +0x7900 is that component's mpGuiCache (+0x1160).
+                mChallengeSelectorComponent.SetGuiCachePointer(mpCache);
+            }
+
+            lbReturnValue = true;
         }
 
-        // @0x82480624..0x82480640 -- clear the showtime bounce-boost prompt. unk_820046A7 is
-        // the shared empty string (image read at 0x820046A7 == ""), and both glyph arguments
-        // are 15 == FlaptButtonIconComponent::E_PADBUTTON_INVISIBLE.
-        mbBounceBoostPromptVisible = false;
-        mShowtimeBounceBoostButton.SetItem("",
-                                           FlaptButtonIconComponent::E_PADBUTTON_INVISIBLE,
-                                           FlaptButtonIconComponent::E_PADBUTTON_INVISIBLE,
-                                           false);
-
-        if (mbCompass)
-        {
-            // @0x82480658..0x82480690. The "lpGuiCache" assert at BrnCompassComponent.h:208
-            // belongs to the INLINED CompassComponent::SetGuiCachePointer, not to this
-            // function -- its file/line argument names the compass header. Restored as the
-            // real call (the assert travels with it).
-            mCompass.SetGuiCachePointer(mpCache);
-            mCompass.SetVisibility(true, false);
-        }
-
-        if (mbFreeburnChallengeSelector)
-        {
-            // @0x824806A0..0x824806C8. Same shape: the "lpGuiCache" assert at
-            // BrnChallengeSelector.h:277 is the inlined ChallengeSelector::
-            // SetGuiCachePointer's own, and +0x7900 is that component's mpGuiCache (+0x1160).
-            mChallengeSelectorComponent.SetGuiCachePointer(mpCache);
-        }
-
-        return true;
+        return lbReturnValue;
     }
 
     // =======================================================================

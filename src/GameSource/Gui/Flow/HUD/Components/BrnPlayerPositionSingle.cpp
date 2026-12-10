@@ -406,12 +406,12 @@ namespace BrnGui
     void PlayerPositionSingleComponent::Update(PlayerPositionSingleData* lpData)
     {
         CGS_ASSERT_AT(lpData != 0, "lpPlayerData", CGS_ARTIST_FILE, 276);
-        CGS_ASSERT(lpData->mePlayerType >= 0, "Player Type is invalid : ");
-        CGS_ASSERT(lpData->mePlayerType < E_PLAYERTYPES_COUNT, "Player Type is invalid : ");
-        CGS_ASSERT(lpData->meHeadsetStatus >= 0, "Headset Status is invalid : ");
-        CGS_ASSERT(lpData->meHeadsetStatus < E_HEADSETSTATUS_COUNT, "Headset Status is invalid : ");
-        CGS_ASSERT(lpData->meRevengeStatus >= 0, "Revenge Status is invalid : ");
-        CGS_ASSERT(lpData->meRevengeStatus < E_REVENGESTATUS_COUNT, "Revenge Status is invalid : ");
+        CGS_ASSERT_AT(lpData->mePlayerType >= 0, "Player Type is invalid : ", CGS_ARTIST_FILE, 278);
+        CGS_ASSERT_AT(lpData->mePlayerType < E_PLAYERTYPES_COUNT, "Player Type is invalid : ", CGS_ARTIST_FILE, 279);
+        CGS_ASSERT_AT(lpData->meHeadsetStatus >= 0, "Headset Status is invalid : ", CGS_ARTIST_FILE, 281);
+        CGS_ASSERT_AT(lpData->meHeadsetStatus < E_HEADSETSTATUS_COUNT, "Headset Status is invalid : ", CGS_ARTIST_FILE, 282);
+        CGS_ASSERT_AT(lpData->meRevengeStatus >= 0, "Revenge Status is invalid : ", CGS_ARTIST_FILE, 284);
+        CGS_ASSERT_AT(lpData->meRevengeStatus < E_REVENGESTATUS_COUNT, "Revenge Status is invalid : ", CGS_ARTIST_FILE, 285);
 
         if (lpData->meActiveRaceCarIndex != meActiveRaceCarIndex || lpData->mePlayerType != mePlayerType)
         {

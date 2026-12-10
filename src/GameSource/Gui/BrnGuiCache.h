@@ -887,8 +887,7 @@ namespace BrnGui
         bool IsPerformingInvite() const       { return mbPerformingInvite; }       // +0x4B4F
         void SetOnlineMatchRanked(bool lbRanked)     { mbOnlineMatchRanked = lbRanked; }     // +0x4B51
         void SetOnlineMatchUnranked(bool lbUnranked) { mbOnlineMatchUnranked = lbUnranked; } // +0x4B52
-        void SetOnlineStartPending(bool lbPending)   { mbOnlineStartPending = lbPending; }   // +0x4B53
-        bool IsOnlineStartPending() const     { return mbOnlineStartPending; }      // +0x4B53 (19283) CrashNavEnterOnlineBase Handle{Disconnected,OverlayComplete}Event lbz
+        bool GetEnteredOnlineViaEasyDrive() const { return mbOnlineStartPending; }      // +0x4B53 (19283) CrashNavEnterOnlineBase Handle{Disconnected,OverlayComplete}Event lbz
         void SetImageExportInProgress(bool lbInProgress) { mbImageExportInProgress = lbInProgress; } // +0x4B5B
         // The reference-named accessors of the same +0x4B4C..+0x4B52 bytes (the reference member run is
         // mbIsOnline, mbIsPreparingForInvite, mbIsStartingGameDueToPlayerJoin,

@@ -470,8 +470,8 @@ void FriendsListComponent::BuildChallengeList()
             continue;
         if (!lpList->IsChallengeContentBought(i))                // @0x8242B8D8
             continue;
-        CGS_ASSERT(miTotalOptions < 256,
-                   "KI_MAX_CHALLENGES_FOR_EACH_PLAYER_COUNT");   // cpp:0xBE5
+        CGS_ASSERT_AT(miTotalOptions < 256,
+                   "KI_MAX_CHALLENGES_FOR_EACH_PLAYER_COUNT", CGS_ARTIST_FILE, 3045);   // cpp:0xBE5
         maChallengesAvailable[miTotalOptions++] = lpEntry->GetChallengeID();   // +0xC0 qword @0x8242B910
     }
 }
