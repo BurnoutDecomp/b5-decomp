@@ -74,9 +74,6 @@ namespace
     const f32 KF_AVERAGE_SPEED_TEXT_SIZE = 20.0f;
 
     // The engine-state readout.
-    const f32 KF_ENGINE_STATE_X         = 140.0f;
-    const f32 KF_ENGINE_STATE_Y         = 120.0f;
-    const f32 KF_ENGINE_STATE_TEXT_SIZE = 30.0f;
 
     // DrawTextWithOffsets: the size it draws at and the line advance (one value), and the line
     // length after which a space breaks the line.
@@ -597,32 +594,36 @@ void RaceCarEntityModuleDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender
 
 }
 
-void RaceCarEntityModuleDebugComponent::RenderEngineState(CgsDev::Debug2DImmediateRender* lpRender)
+void RaceCarEntityModuleDebugComponent::RenderEngineState(CgsDev::Debug2DImmediateRender* lpRenderer)
 {
     ActiveRaceCar* lpPlayerCar =
         mpRaceCarEntityModule->GetActiveRaceCar(mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex());
 
-    // A function-local static: constructed on first use, as the console guards it.
-    static const rw::RGBA skEngineStateColour(0x14, 0xB4, 0x14, 0xFF);
+    const f32 KF_TEXT_SIZE = 30.0f; // ARTIST 0x8201499C.
+    // ARTIST 0x822C30B0-0x822C30D8 guards this colour on first use.
+    static const rw::RGBA KU_INFO_TEXT_COLOUR(0x14, 0xB4, 0x14, 0xFF);
 
-    const Vector2 lPosition(KF_ENGINE_STATE_X, KF_ENGINE_STATE_Y);
+    f32 lfTextXPos = 140.0f; // ARTIST 0x82013FBC.
+    f32 lfTextYPos = 120.0f; // ARTIST 0x82014948.
+
+    Vector2 lTextPos(lfTextXPos, lfTextYPos);
 
     switch (lpPlayerCar->GetEngineState())
     {
         case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF:
-            lpRender->DrawText("ENGINE OFF", lPosition, KF_ENGINE_STATE_TEXT_SIZE, skEngineStateColour, false);
+            lpRenderer->DrawText("ENGINE OFF", lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
             break;
 
         case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING:
-            lpRender->DrawText("ENGINE STARTING", lPosition, KF_ENGINE_STATE_TEXT_SIZE, skEngineStateColour, false);
+            lpRenderer->DrawText("ENGINE STARTING", lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
             break;
 
         case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING:
-            lpRender->DrawText("ENGINE RUNNING", lPosition, KF_ENGINE_STATE_TEXT_SIZE, skEngineStateColour, false);
+            lpRenderer->DrawText("ENGINE RUNNING", lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
             break;
 
         case RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STOPPING:
-            lpRender->DrawText("ENGINE STOPPING", lPosition, KF_ENGINE_STATE_TEXT_SIZE, skEngineStateColour, false);
+            lpRenderer->DrawText("ENGINE STOPPING", lTextPos, KF_TEXT_SIZE, KU_INFO_TEXT_COLOUR, false);
             break;
 
         default:
