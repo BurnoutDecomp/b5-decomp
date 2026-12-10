@@ -1743,41 +1743,36 @@ namespace BrnGui
 
         meSubState = E_SUBSTATE_LOAD_OPTIONS;
 
-        // The X360 inlines the cache's profile fetch and reads the two counters straight
-        // out of the far block; restored as the real accessor chain.
-        OptionsDataProfile* lpOptionsData = mpGuiCache->GetMenuOptionsData();
+        // DWARF cpp:2079 liNumOptions. ARTIST reads each counter straight out of the cache block, reloading the cache
+        // pointer at every use (0x8249C790 / 0x8249C7F8 / 0x8249C818: no profile local), and tail-merges the two
+        // SetText calls (0x8249C814), so each arm makes its own call.
+        s32 liNumOptions;
 
-        s32         liNumRoutes;
-        const char* lpacHeaderTextId;
-
-        if (lpOptionsData->GetNumCreatedOnlineGameOptions() > 0)
+        if (mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() > 0)
         {
-            liNumRoutes      = lpOptionsData->GetNumCreatedOnlineGameOptions();
-            lpacHeaderTextId = KAC_CREATED_OPTIONS_STRING_ID;
-            meOptionsToLoad  = E_OPTIONS_TO_LOAD_SAVED;
+            liNumOptions    = mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions();
+            meOptionsToLoad = E_OPTIONS_TO_LOAD_SAVED;
+            mLoadHeaderText.SetText(KAC_CREATED_OPTIONS_STRING_ID);
         }
         else
         {
             // cpp:2078 -- non-fatal; the X360 falls straight through into the recent list.
-            CGS_ASSERT_AT(lpOptionsData->GetNumReceivedOnlineGameOptions() > 0,
+            CGS_ASSERT_AT(mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions() > 0,
                        "mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions() > 0", CGS_ARTIST_FILE, 2078);
 
-            liNumRoutes      = lpOptionsData->GetNumReceivedOnlineGameOptions();
-            lpacHeaderTextId = KAC_RECENT_OPTIONS_STRING_ID;
-            meOptionsToLoad  = E_OPTIONS_TO_LOAD_RECENT;
+            liNumOptions    = mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions();
+            meOptionsToLoad = E_OPTIONS_TO_LOAD_RECENT;
+            mLoadHeaderText.SetText(KAC_RECENT_OPTIONS_STRING_ID);
         }
-
-        mLoadHeaderText.SetText(lpacHeaderTextId);
 
         // The header only offers its "switch list" buttons when BOTH families have
         // entries to switch between.
-        const char* lpacLoadHeaderState =
-            ((lpOptionsData->GetNumCreatedOnlineGameOptions() <= 0) ||
-             (lpOptionsData->GetNumReceivedOnlineGameOptions() <= 0))
+        mLoadHeaderAnimator.AddOutputAptViewState("apt_Transition",
+            ((mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() <= 0) ||
+             (mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions() <= 0))
                 ? KPC_LOAD_HEADER_ANIMATION_STATES[1]    // "withoutbuttons"
-                : KPC_LOAD_HEADER_ANIMATION_STATES[2];   // "withbuttons"
-
-        mLoadHeaderAnimator.AddOutputAptViewState("apt_Transition", lpacLoadHeaderState, false);
+                : KPC_LOAD_HEADER_ANIMATION_STATES[2],   // "withbuttons"
+            false);
         mMapBorderAnimator.AddOutputAptViewState("apt_Transition",
                                                  KPC_MAP_BORDER_ANIMATION_STATES[1], false);   // "visible"
 
@@ -1792,19 +1787,26 @@ namespace BrnGui
         SetupHelpBar(false);
 
         // A single-entry list cannot scroll, so both arrows go away; otherwise both show.
-        // (X360 order: the DOWN animator first, then the UP one.)
-        const char* lpacArrowState = (liNumRoutes <= 1) ? KPC_ARROW_ANIMATION_STATES[0]    // "invisible"
-                                                        : KPC_ARROW_ANIMATION_STATES[1];   // "visible"
-        mDownArrowAnimator.AddOutputAptViewState("apt_Transition", lpacArrowState, false);
-        mUpArrowAnimator.AddOutputAptViewState("apt_Transition", lpacArrowState, false);
+        // (X360 order: the DOWN animator first, then the UP one.) Each arm makes both calls; the X360 compiler merges the
+        // two second calls into one tail that follows each arm's own argument load (0x8249C90C..0x8249C938).
+        if (liNumOptions > 1)
+        {
+            mDownArrowAnimator.AddOutputAptViewState("apt_Transition", KPC_ARROW_ANIMATION_STATES[1], false);   // "visible"
+            mUpArrowAnimator.AddOutputAptViewState("apt_Transition", KPC_ARROW_ANIMATION_STATES[1], false);
+        }
+        else
+        {
+            mDownArrowAnimator.AddOutputAptViewState("apt_Transition", KPC_ARROW_ANIMATION_STATES[0], false);   // "invisible"
+            mUpArrowAnimator.AddOutputAptViewState("apt_Transition", KPC_ARROW_ANIMATION_STATES[0], false);
+        }
 
         // The view-state pair: the same record on the view-state channel and then on the
         // internal one, with the trailing flag set (the load page's form of the record).
-        GuiEventShowHideSatNav lShowHide;
-        lShowHide.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, true, 0.0f);
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, true, 0.0f);
 
-        mpStateInterface->OutputViewState(lShowHide);
-        mpStateInterface->OutputInternalState(lShowHide);
+        mpStateInterface->OutputViewState(lShowHideSatNav);
+        mpStateInterface->OutputInternalState(lShowHideSatNav);
     }
 
     // ---- ShowLoadOptions @ 0x8248C878 ----------------------------------------------
