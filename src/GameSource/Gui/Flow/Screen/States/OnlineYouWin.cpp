@@ -280,16 +280,18 @@ bool OnlineYouWin::UpdateTaking()
         mfCurrentTime = lfCurrentTime;
         if (mbUseCamera)
         {
-            // DWARF lists no local for the ceil (lfCurrentTime is the only one) and the PS3 line table gives it no
-            // statement of its own (OnlineYouWin.cpp:366 -> :369 -> :371 -> :373, the call sits at fpu/scalar.h:75).
-            // ARTIST calls ceil once (0x82487D68) and reads the result three times (0x82487D74 compare, 0x82487D80
-            // store, 0x82487DA0 fctiwz); the XDK calls it at each of the three uses, so the remaining difference
-            // is recorded here (75.2), not imitated with a temporary.
-            if (mfTickTime != rw::math::fpu::Ceil(KF_POSING_DURATION - lfCurrentTime))
+            // FAKEMATCH (D20), kept as the verified baseline (recorded exact from x360 d90012aca). DWARF lists no local
+            // for the ceil (lfCurrentTime is the only one), and the PS3 line table gives it no statement of its own
+            // (OnlineYouWin.cpp:366 -> :369 -> :371 -> :373; the call sits at fpu/scalar.h:75). ARTIST calls ceil once
+            // (0x82487D68) and reads the result three times (0x82487D74 compare, 0x82487D80 store, 0x82487DA0 fctiwz).
+            // Without this temporary the XDK calls Ceil at each of the three uses and the function drops to 75.2.
+            // Replace it only with a supported form that is also exact.
+            const f32 lfSecondsLeft = rw::math::fpu::Ceil(KF_POSING_DURATION - lfCurrentTime);
+            if (mfTickTime != lfSecondsLeft)
             {
-                mfTickTime = rw::math::fpu::Ceil(KF_POSING_DURATION - lfCurrentTime);
+                mfTickTime = lfSecondsLeft;
                 mTickAnimator.AddOutputAptViewState("apt_Transition", "tick", false);
-                mTimeUntillClickTextfield.SetLocalisedText(static_cast<s32>(rw::math::fpu::Ceil(KF_POSING_DURATION - lfCurrentTime)),
+                mTimeUntillClickTextfield.SetLocalisedText(static_cast<s32>(lfSecondsLeft),
                                                            CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             }
         }
