@@ -50,4 +50,30 @@ namespace Snd
         miRemaining -= aiCount;
         return aiCount;
     }
+    // ARTIST holds one body for every decoder's Feed and SetState: all six vtables (0x82156550 .. 0x821565AC) point
+    // slot 0 at 0x82B7A7A0 and slot 2 at 0x82B7A888, and the X360 audio PDB declares both in each class (the
+    // linker folded the identical bodies, ledger name Snd::CSign24IntDecS16::Feed / Snd::CSign8IntDecS16::SetState).
+    // 0x82B7A7A0 (folded with the other decoders' Feed). Hand a source span to the decoder. Fails (-1) when no source
+    // is supplied or a previous span is still pending (miRemaining != 0). On success it records the source cursor,
+    // the capacity and the remaining-sample count, then returns 0.
+    s32 CSign24bIntDecS16::Feed(void* apSource, s32 aiCapacity, s32 aiRemaining)
+    {
+        if (apSource == 0)
+            return -1;
+        if (miRemaining != 0)
+            return -1;
+
+        miRemaining = aiRemaining;
+        miCapacity = aiCapacity;
+        mpSource = static_cast<u8*>(apSource);
+        return 0;
+    }
+
+    // 0x82B7A888 (folded with the other decoders' SetState). Set the output channel count from *apNumChannels:
+    //   lhz +0 source word -> sth +0x14 (miNumChannels).
+    void CSign24bIntDecS16::SetState(const s16* apNumChannels)
+    {
+        miNumChannels = *apNumChannels;
+    }
+
 } // namespace Snd

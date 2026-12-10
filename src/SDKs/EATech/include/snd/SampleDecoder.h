@@ -51,11 +51,15 @@ namespace Snd
         {
         }
 
-        // Polymorphic base destructor. Defined out-of-line in CShortDestDecoder.cpp
-        // so it owns a real definition home; the body is empty (no owned resources),
-        // which is exactly what the X360 vector-deleting thunk @ 0x82B73330 emits
-        // (vtable store + conditional operator delete).
-        virtual ~CShortDestDecoder();
+        // The three pure virtuals, in the X360 audio PDB's declaration order (Feed, Decode, SetState, then
+        // the destructor): ARTIST's base vtable 0x821563F0 holds three `_purecall` words (0x82C08F60) and
+        // the destructor 0x82B73330, and every derived vtable (0x82156550 .. 0x821565AC) holds the
+        // folded Feed 0x82B7A7A0 in slot 0, its Decode in slot 1 and the folded SetState 0x82B7A888 in
+        // slot 2. The generic player (snd9_player.cpp) calls Feed through slot 0 and Decode through slot 1.
+
+        // Prime the decoder with a source span (PDB: int Feed(void*, int, int)). Returns 0 on success,
+        // -1 if apSource is null or a prior span is still pending (miRemaining != 0).
+        virtual s32 Feed(void* apSource, s32 aiCapacity, s32 aiRemaining) = 0;
 
         // Decode aiCount source samples into apDest's per-channel destination
         // buffers. apDest is an array of s16* (one per channel); sample i of channel
@@ -63,6 +67,15 @@ namespace Snd
         // have an attested X360 Decode body; the base's own Decode slot is never
         // emitted as a standalone function, so it is left abstract (not fabricated).
         virtual s32 Decode(s16* const* apDest, s32 aiCount) = 0;
+
+        // Set the output channel count from *apNumChannels (PDB: void SetState(short*)).
+        virtual void SetState(const s16* apNumChannels) = 0;
+
+        // Polymorphic base destructor. Defined out-of-line in CShortDestDecoder.cpp
+        // so it owns a real definition home; the body is empty (no owned resources),
+        // which is exactly what the X360 vector-deleting thunk @ 0x82B73330 emits
+        // (vtable store + conditional operator delete).
+        virtual ~CShortDestDecoder();
 
     protected:
         u8* mpSource;        // +0x04  source read cursor (byte pointer)
@@ -78,6 +91,8 @@ namespace Snd
     {
     public:
         virtual ~CSign16IntDecS16();
+        virtual s32 Feed(void* apSource, s32 aiCapacity, s32 aiRemaining);
+        virtual void SetState(const s16* apNumChannels);
         virtual s32 Decode(s16* const* apDest, s32 aiCount);
     };
 
@@ -87,6 +102,8 @@ namespace Snd
     {
     public:
         virtual ~CSign16BigIntDecS16();
+        virtual s32 Feed(void* apSource, s32 aiCapacity, s32 aiRemaining);
+        virtual void SetState(const s16* apNumChannels);
         virtual s32 Decode(s16* const* apDest, s32 aiCount);
     };
 
@@ -96,6 +113,8 @@ namespace Snd
     {
     public:
         virtual ~CUnSign8IntDecS16();
+        virtual s32 Feed(void* apSource, s32 aiCapacity, s32 aiRemaining);
+        virtual void SetState(const s16* apNumChannels);
         virtual s32 Decode(s16* const* apDest, s32 aiCount);
     };
 
@@ -106,6 +125,8 @@ namespace Snd
     class CSign24bIntDecS16 : public CShortDestDecoder
     {
     public:
+        virtual s32 Feed(void* apSource, s32 aiCapacity, s32 aiRemaining);
+        virtual void SetState(const s16* apNumChannels);
         virtual s32 Decode(s16* const* apDest, s32 aiCount);
     };
 
@@ -118,11 +139,9 @@ namespace Snd
     {
     public:
         virtual ~CSign24IntDecS16();
+        virtual s32 Feed(void* apSource, s32 aiCapacity, s32 aiRemaining);
         virtual s32 Decode(s16* const* apDest, s32 aiCount);
-
-        // Prime the decoder with a source span. Returns 0 on success, -1 if
-        // apSource is null or a prior span is still pending (miRemaining != 0).
-        s32 Feed(u8* apSource, s32 aiCapacity, s32 aiRemaining);
+        virtual void SetState(const s16* apNumChannels);
     };
 
     // Signed 8-bit source: shift the source byte up into the high byte of the s16
@@ -133,8 +152,9 @@ namespace Snd
     {
     public:
         virtual ~CSign8IntDecS16();
+        virtual s32 Feed(void* apSource, s32 aiCapacity, s32 aiRemaining);
         virtual s32 Decode(s16* const* apDest, s32 aiCount);
-        void SetState(const s16* apNumChannels);
+        virtual void SetState(const s16* apNumChannels);
     };
 } // namespace Snd
 

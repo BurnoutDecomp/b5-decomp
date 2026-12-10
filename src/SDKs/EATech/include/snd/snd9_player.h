@@ -2,6 +2,8 @@
 
 #include "types.hpp"
 #include "SDKs/EATech/include/snd/sndtypes.h"
+#include "SDKs/EATech/include/snd/SampleDecoder.h"
+#include "SDKs/EATech/rwcore/filesys/stream.h"
 #include <cstddef>
 
 // ============================================================================
@@ -80,16 +82,10 @@ struct SNDPLAYOPTS
     unsigned short highpasscutoff;
 };
 
-// The streamer's chunk descriptor (the PDB's rw::core::filesys::Stream::ChunkInfo, 12 bytes) and the stream itself
-// are only ever held by pointer here.
-struct ChunkInfo
-{
-    int reqId;
-    unsigned int size;
-    void* pData;
-};
-
-struct StreamHandle;      // rw::core::filesys::Stream
+// The streamer's chunk descriptor (the PDB's and DWARF's rw::core::filesys::Stream::ChunkInfo, reqId / size / pData;
+// the tree's name for it is rw::core::filesys::Chunk) and the stream (a tap handle) are held by pointer.
+typedef rw::core::filesys::Chunk ChunkInfo;
+typedef rw::core::filesys::Stream StreamHandle;
 
 struct CListDNode
 {
@@ -123,7 +119,7 @@ struct AIFFSTATE
     unsigned char* pMem;
     int packetHandle;
     int sHandle;
-    void* pDecoder;                          // Snd::CShortDestDecoder *
+    Snd::CShortDestDecoder* pDecoder;
     unsigned int numSampleFrames;
     float sampleRate;
     short numChannels;
@@ -156,7 +152,7 @@ struct WAVESTATE
     int packetHandle;
     int sHandle;
     unsigned int streamerChunkSize;
-    void* pDecoder;                          // Snd::CShortDestDecoder *
+    Snd::CShortDestDecoder* pDecoder;
     int firstFrame;
     int numPreBuffered;
     ChunkInfo* pPreBufferChunk;
@@ -205,7 +201,6 @@ struct MP3STATE
 
 CGS_STATIC_ASSERT((sizeof(PlayerState) == 0x18), "PDB PlayerState");
 CGS_STATIC_ASSERT((sizeof(SNDPLAYOPTS) == 0x10), "PDB SNDPLAYOPTS");
-CGS_STATIC_ASSERT((sizeof(ChunkInfo) == 0xC), "PDB ChunkInfo");
 CGS_STATIC_ASSERT((sizeof(VariableTimerClient) == 0x10), "PDB VariableTimerClient");
 CGS_STATIC_ASSERT((sizeof(AIFFSTATE) == 0xFC), "PDB AIFFSTATE");
 CGS_STATIC_ASSERT((offsetof(AIFFSTATE, status) == 0xC), "PDB AIFFSTATE::status");
@@ -236,6 +231,38 @@ Result aiffSetLowPass(PlayerState* apPlayer, void* apState);
 Result aiffSetHighPass(PlayerState* apPlayer, void* apState);
 Result aiffGetStatus(void* apState, Status* apStatus);
 Result waveGetStatus(void* apState, Status* apStatus);
+
+// The AIFF streaming path: the stream manager keeps four coda buffers in flight, each one chunk of the file
+// (ARTIST 0x82B7D6C8, 0x82B7D7F8, 0x82B7D8B0, 0x82B7FA80; the audio MAP lists them as global functions of the Snd9
+// namespace).
+void GP_AIFF_submitPacketData(AIFFSTATE* apState, void* apData, unsigned int auSize, int aiIndex, bool abContinuation);
+void GP_AIFF_streamManager(AIFFSTATE* apState);
+void aiffFilePacketRelease(void* apBuffer, void* apState);
+void aiffMemPacketRelease(void* apBuffer, void* apState);
+rw::core::filesys::Stream::ParseReturnValue aiffParseStreamerChunk(void* apBuffer, unsigned int auSize, int aiRequestId,
+                                                                   void* apState, unsigned int* apuConsumed);
+Result aiffStop(void* apState);
+Result aiffGetLengthInTime(void* apState, float* apfLength);
+Result aiffGetCurPosInTime(void* apState, float* apfPosition);
+
+// The same path for WAV files (ARTIST 0x82B7DCE0, 0x82B7DE10, 0x82B7DEC8, 0x82B7FDB8; the stream manager is
+// GP_WAVE_getStreamerChunk in the audio MAP).
+void GP_WAVE_submitPacketData(WAVESTATE* apState, void* apData, unsigned int auSize, int aiIndex, bool abContinuation);
+void GP_WAVE_getStreamerChunk(WAVESTATE* apState);
+void waveFilePacketRelease(void* apBuffer, void* apState);
+void waveMemPacketRelease(void* apBuffer, void* apState);
+rw::core::filesys::Stream::ParseReturnValue waveParseStreamerChunk(void* apBuffer, unsigned int auSize, int aiRequestId,
+                                                                   void* apState, unsigned int* apuConsumed);
+Result waveStop(void* apState);
+Result waveGetLengthInTime(void* apState, float* apfLength);
+Result waveGetCurPosInTime(void* apState, float* apfPosition);
+
+// The MP3 streaming path (ARTIST 0x82B73718, 0x82B73950, 0x82B739F0, 0x82B73AE0, 0x82B73B30).
+inline int ValidateChunkHeader(int aiHeader);
+const unsigned char* FindSyncHeader(const unsigned char* apData, unsigned int auSize);
+void mp3FilePacketRelease(void* apBuffer, void* apState);
+Result mp3GetCurPosInTime(void* apState, float* apfPosition);
+Result mp3GetLengthInTime(void* apState, float* apfLength);
 
 Result mp3SetPitch(PlayerState* apPlayer, void* apState);
 Result mp3SetDry(PlayerState* apPlayer, void* apState);

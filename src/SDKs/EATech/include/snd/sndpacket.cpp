@@ -37,6 +37,17 @@ extern "C" s32 SNDPKTPLAY_create(void (*apPacketReleased)(void*, void*), void (*
     return -9;
 }
 
+// ARTIST 0x82B7E350 (the audio MAP: ?SNDPKTPLAY_destroy@@YAHH@Z, the counterpart of SNDPKTPLAY_create). Drop the
+// channel's slot in the packet table under the system lock; the caller's buffer holds the channel and stays the
+// caller's to free (the players free it with the rest of their state).
+extern "C" s32 SNDPKTPLAY_destroy(s32 aiHandle)
+{
+    System::GetInstance()->Lock();
+    sndpps.ppc[aiHandle] = 0;
+    System::GetInstance()->Unlock();
+    return 0;
+}
+
 // ARTIST 0x82B74068.
 extern "C" s32 SNDPKTPLAY_submit(s32 aiHandle, SNDPACKET* apPacket)
 {

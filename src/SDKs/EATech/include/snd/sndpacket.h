@@ -13,6 +13,7 @@ namespace Packet
 
 extern "C" s32 SNDPKTPLAY_create(void (*apPacketReleased)(void*, void*), void (*apFramesReleased)(s32, s32, void*),
                                  void* apContext, void* apBuffer, s32 aiBufferBytes);
+extern "C" s32 SNDPKTPLAY_destroy(s32 aiHandle);
 extern "C" s32 SNDPKTPLAY_submit(s32 aiHandle, SNDPACKET* apPacket);
 extern "C" s32 SNDPKTPLAY_stop(s32 aiHandle);
 extern "C" s32 SNDPKTPLAYI_voicetopackethandle(s32 aiVoice);

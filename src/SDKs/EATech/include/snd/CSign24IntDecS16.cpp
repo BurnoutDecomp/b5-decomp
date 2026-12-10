@@ -66,15 +66,23 @@ namespace Snd
     //   cmplwi r4 -> return -1 if apSource is null.
     //   lwz +0xC -> return -1 if miRemaining already non-zero.
     //   stw r6 -> +0xC miRemaining; stw r5 -> +0x10 miCapacity; stw r4 -> +4 mpSource.
-    s32 CSign24IntDecS16::Feed(u8* apSource, s32 aiCapacity, s32 aiRemaining)
+    s32 CSign24IntDecS16::Feed(void* apSource, s32 aiCapacity, s32 aiRemaining)
     {
-        if (apSource == 0 || miRemaining != 0)
+        if (apSource == 0)
+            return -1;
+        if (miRemaining != 0)
             return -1;
 
         miRemaining = aiRemaining;
         miCapacity = aiCapacity;
-        mpSource = apSource;
+        mpSource = static_cast<u8*>(apSource);
         return 0;
+    }
+
+    // 0x82B7A888 (folded with the other decoders' SetState): lhz +0 source word -> sth +0x14 (miNumChannels).
+    void CSign24IntDecS16::SetState(const s16* apNumChannels)
+    {
+        miNumChannels = *apNumChannels;
     }
 
     // 0x82B7D188. Scalar-deleting destructor: vtable store + conditional delete.

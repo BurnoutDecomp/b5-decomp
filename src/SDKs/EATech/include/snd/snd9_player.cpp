@@ -1,6 +1,8 @@
 #include "SDKs/EATech/include/snd/snd9_player.h"
 
 #include "SDKs/EATech/include/snd/sndcontrol.h"
+#include "SDKs/EATech/include/snd/sndpacket.h"
+#include "rw/audio/core/PlugIn.h"
 
 // The generic player's per-format drivers, the setters and the pause / resume pair: each takes the player's PlayerState
 // and the format's state, scales one setting to the SND API's integer (rounded half away from zero: the
@@ -114,6 +116,577 @@ Result aiffGetStatus(void* apState, Status* apStatus)
 Result waveGetStatus(void* apState, Status* apStatus)
 {
     *apStatus = static_cast<WAVESTATE*>(apState)->status;
+    return RESULT_OK;
+}
+
+// ARTIST 0x82B7D6C8. Feed one chunk of the file to the decoder and submit the decoded frames to the packet player
+// as coda buffer aiIndex. The X360 audio PDB declares no locals; the packet and the six channel pointers are the
+// two stack arrays ARTIST shows (0x70 and 0x50). The packet's sample format and byte size are left unset, as in
+// ARTIST (no store to 0x70 or 0x78 before the submit).
+void GP_AIFF_submitPacketData(AIFFSTATE* apState, void* apData, unsigned int auSize, int aiIndex, bool abContinuation)
+{
+    SNDPACKET lPacket;
+    s16* lapChannel[6];
+
+    lPacket.continuation = abContinuation;
+    const unsigned int luFrames = auSize / (apState->sampleSize * apState->numChannels);
+    apState->pDecoder->Feed(apData, auSize, luFrames);
+
+    u8* lpBuffer = apState->pCodaBuffer[aiIndex];
+    // 0x4000: the coda buffer's size in bytes; each channel gets an equal share (the `divw` ARTIST traps on zero).
+    for (s32 liChannel = 0; liChannel < apState->numChannels; ++liChannel)
+    {
+        // Cast: the X360 audio PDB declares pCodaBuffer as `uchar *[4]` and Decode as `int (short * *, int)`; ARTIST stores
+        // the one channel address into both arrays (the `stwx` pair at 0x82B7D75C / 0x82B7D760).
+        lapChannel[liChannel] = reinterpret_cast<s16*>(lpBuffer + liChannel * (0x4000 / (apState->numChannels * 4)));
+        lPacket.psamples[liChannel] = lpBuffer + liChannel * (0x4000 / (apState->numChannels * 4));
+    }
+    apState->pDecoder->Decode(lapChannel, luFrames);
+    lPacket.numframes = luFrames;
+
+    rw::audio::core::System::GetInstance()->Lock();
+    SNDPKTPLAY_submit(apState->packetHandle, &lPacket);
+    rw::audio::core::System::GetInstance()->Unlock();
+
+    apState->codaBufferStatus[aiIndex] = AIFF_CODA_BUFFER_PROCESSING;
+    apState->submittedPackets += 1;
+    apState->playSamples += luFrames;
+    apState->submitPosition += auSize;
+}
+
+// ARTIST 0x82B7D7F8. Keep the coda buffers filled from the stream: the first pass drains the pre-buffered chunk once
+// numPreBuffered runs out, then every ready buffer takes the next chunk of the file.
+void GP_AIFF_streamManager(AIFFSTATE* apState)
+{
+    int liIndex = 0;
+    if (apState->bFirstFrame != 0)
+    {
+        if (apState->pPreBufferChunk == 0)
+            apState->pPreBufferChunk = apState->pStream->GetChunk();
+        apState->numPreBuffered -= 1;
+        if (apState->numPreBuffered <= 0)
+        {
+            if (apState->pPreBufferChunk == 0)
+                return;
+            apState->pStream->ReleaseChunk(apState->pPreBufferChunk);
+            apState->pPreBufferChunk = 0;
+            apState->bFirstFrame = 0;
+        }
+    }
+    for (liIndex = 0; liIndex < 4; ++liIndex)
+    {
+        if (apState->codaBufferStatus[liIndex] == AIFF_CODA_BUFFER_READY)
+        {
+            ChunkInfo* lpChunk = apState->pStream->GetChunk();
+            if (lpChunk == 0)
+                return;
+            GP_AIFF_submitPacketData(apState, lpChunk->mpData, lpChunk->muSize, liIndex, true);
+            apState->pChunkBeingProcessed[liIndex] = lpChunk;
+        }
+    }
+}
+
+// ARTIST 0x82B7D8B0. The packet player is done with one coda buffer: find it, hand its chunk back to the stream,
+// mark it ready, and finish the playback when nothing is left in flight or in the file.
+void aiffFilePacketRelease(void* apBuffer, void* apState)
+{
+    AIFFSTATE* lpState = static_cast<AIFFSTATE*>(apState);
+    int liIndex;
+    for (liIndex = 0; liIndex < 4; ++liIndex)
+    {
+        if (apBuffer == lpState->pCodaBuffer[liIndex])
+            break;
+    }
+    lpState->submittedPackets -= 1;
+    if (lpState->pChunkBeingProcessed[liIndex] != 0)
+    {
+        lpState->pStream->ReleaseChunk(lpState->pChunkBeingProcessed[liIndex]);
+        lpState->pChunkBeingProcessed[liIndex] = 0;
+    }
+    lpState->codaBufferStatus[liIndex] = AIFF_CODA_BUFFER_READY;
+    if (lpState->submittedPackets == 0 && lpState->fileSizeRemaining <= 0)
+        lpState->status = STATUS_OVER;
+    GP_AIFF_streamManager(lpState);
+}
+
+// ARTIST 0x82B7FA80. The streamer's chunk parser: one chunk is streamerChunkSize bytes of the file, the last one is
+// whatever remains. It returns 0 (more data needed) until the buffer holds the whole chunk, then reports the bytes it
+// took, and wakes the stream manager once playback has started.
+rw::core::filesys::Stream::ParseReturnValue aiffParseStreamerChunk(void* apBuffer, unsigned int auSize, int aiRequestId,
+                                                                   void* apState, unsigned int* apuConsumed)
+{
+    AIFFSTATE* lpState = static_cast<AIFFSTATE*>(apState);
+    *apuConsumed = 0;
+    if (lpState->fileSizeRemaining > lpState->streamerChunkSize)
+    {
+        if (auSize >= lpState->streamerChunkSize)
+        {
+            *apuConsumed = lpState->streamerChunkSize;
+            lpState->fileSizeRemaining -= lpState->streamerChunkSize;
+            if (lpState->bFirstFrame == 0)
+                GP_AIFF_streamManager(lpState);
+            return rw::core::filesys::Stream::PARSE_RETURN_CHUNK;
+        }
+    }
+    else if (auSize >= lpState->fileSizeRemaining)
+    {
+        *apuConsumed = lpState->fileSizeRemaining;
+        lpState->fileSizeRemaining = 0;
+        if (lpState->bFirstFrame == 0)
+            GP_AIFF_streamManager(lpState);
+        return rw::core::filesys::Stream::PARSE_RETURN_CHUNK_END_REQ;
+    }
+    return rw::core::filesys::Stream::PARSE_RETURN_MORE_DATA_NEEDED;
+}
+
+// ARTIST 0x82B734D0. The length in seconds: the sample-frame count over the rate. -1.0f (0x820037C8) marks "unknown":
+// a one-shot player (playMode 1) that is neither playing nor paused, and an empty file.
+Result aiffGetLengthInTime(void* apState, float* apfLength)
+{
+    AIFFSTATE* lpState = static_cast<AIFFSTATE*>(apState);
+    if ((lpState->playMode != 1 || lpState->status == STATUS_PLAYING || lpState->status == STATUS_PAUSED)
+        && lpState->numSampleFrames != 0)
+        *apfLength = static_cast<float>(lpState->numSampleFrames) / lpState->sampleRate;
+    else
+        *apfLength = -1.0f; // 0x820037C8
+    return RESULT_OK;
+}
+
+// ARTIST 0x82B73C40. The position in seconds: the samples played over the sample format's rate. AIFFSTATE and
+// WAVESTATE keep both words at the same offsets (+8, +0x8C), so the audio MAP's aiffGetCurPosInTime shares this body
+// (the linker folded the two; the registry carries the aiff name as an alias).
+Result waveGetCurPosInTime(void* apState, float* apfPosition)
+{
+    WAVESTATE* lpState = static_cast<WAVESTATE*>(apState);
+    *apfPosition = static_cast<float>(lpState->playSamples) / static_cast<float>(lpState->ssf.samplerate);
+    return RESULT_OK;
+}
+
+Result aiffGetCurPosInTime(void* apState, float* apfPosition)
+{
+    AIFFSTATE* lpState = static_cast<AIFFSTATE*>(apState);
+    *apfPosition = static_cast<float>(lpState->playSamples) / static_cast<float>(lpState->ssf.samplerate);
+    return RESULT_OK;
+}
+
+// ARTIST 0x82B73C80. The length in seconds, whole seconds (the frame count over the rate in integers). -1.0f
+// (0x820037C8) marks "unknown": a one-shot player (playMode 1) that is neither playing nor paused, and an empty file.
+Result waveGetLengthInTime(void* apState, float* apfLength)
+{
+    WAVESTATE* lpState = static_cast<WAVESTATE*>(apState);
+    if ((lpState->playMode != 1 || lpState->status == STATUS_PLAYING || lpState->status == STATUS_PAUSED)
+        && lpState->numSampleFrames != 0)
+        *apfLength = static_cast<float>(lpState->numSampleFrames / lpState->sampleRate);
+    else
+        *apfLength = -1.0f; // 0x820037C8
+    return RESULT_OK;
+}
+
+// ARTIST 0x82B7DCE0: GP_AIFF_submitPacketData for a WAVESTATE (same text, the state's offsets differ).
+void GP_WAVE_submitPacketData(WAVESTATE* apState, void* apData, unsigned int auSize, int aiIndex, bool abContinuation)
+{
+    SNDPACKET lPacket;
+    s16* lapChannel[6];
+
+    lPacket.continuation = abContinuation;
+    const unsigned int luFrames = auSize / (apState->sampleSize * apState->numChannels);
+    apState->pDecoder->Feed(apData, auSize, luFrames);
+
+    u8* lpBuffer = apState->pCodaBuffer[aiIndex];
+    for (s32 liChannel = 0; liChannel < apState->numChannels; ++liChannel)
+    {
+        // Cast: the X360 audio PDB declares pCodaBuffer as `uchar *[4]` and Decode as `int (short * *, int)`; ARTIST stores
+        // the one channel address into both arrays (the `stwx` pair at 0x82B7D75C / 0x82B7D760).
+        lapChannel[liChannel] = reinterpret_cast<s16*>(lpBuffer + liChannel * (0x4000 / (apState->numChannels * 4)));
+        lPacket.psamples[liChannel] = lpBuffer + liChannel * (0x4000 / (apState->numChannels * 4));
+    }
+    apState->pDecoder->Decode(lapChannel, luFrames);
+    lPacket.numframes = luFrames;
+
+    rw::audio::core::System::GetInstance()->Lock();
+    SNDPKTPLAY_submit(apState->packetHandle, &lPacket);
+    rw::audio::core::System::GetInstance()->Unlock();
+
+    apState->codaBufferStatus[aiIndex] = CODA_BUFFER_PROCESSING;
+    apState->submittedPackets += 1;
+    apState->playSamples += luFrames;
+    apState->submitPosition += auSize;
+}
+
+// ARTIST 0x82B7DE10: GP_AIFF_streamManager for a WAVESTATE.
+void GP_WAVE_getStreamerChunk(WAVESTATE* apState)
+{
+    int liIndex = 0;
+    if (apState->firstFrame != 0)
+    {
+        if (apState->pPreBufferChunk == 0)
+            apState->pPreBufferChunk = apState->pStream->GetChunk();
+        apState->numPreBuffered -= 1;
+        if (apState->numPreBuffered <= 0)
+        {
+            if (apState->pPreBufferChunk == 0)
+                return;
+            apState->pStream->ReleaseChunk(apState->pPreBufferChunk);
+            apState->pPreBufferChunk = 0;
+            apState->firstFrame = 0;
+        }
+    }
+    for (liIndex = 0; liIndex < 4; ++liIndex)
+    {
+        if (apState->codaBufferStatus[liIndex] == CODA_BUFFER_READY)
+        {
+            ChunkInfo* lpChunk = apState->pStream->GetChunk();
+            if (lpChunk == 0)
+                return;
+            GP_WAVE_submitPacketData(apState, lpChunk->mpData, lpChunk->muSize, liIndex, true);
+            apState->pChunkBeingProcessed[liIndex] = lpChunk;
+        }
+    }
+}
+
+// ARTIST 0x82B7DEC8: aiffFilePacketRelease for a WAVESTATE.
+void waveFilePacketRelease(void* apBuffer, void* apState)
+{
+    WAVESTATE* lpState = static_cast<WAVESTATE*>(apState);
+    int liIndex;
+    for (liIndex = 0; liIndex < 4; ++liIndex)
+    {
+        if (apBuffer == lpState->pCodaBuffer[liIndex])
+            break;
+    }
+    lpState->submittedPackets -= 1;
+    if (lpState->pChunkBeingProcessed[liIndex] != 0)
+    {
+        lpState->pStream->ReleaseChunk(lpState->pChunkBeingProcessed[liIndex]);
+        lpState->pChunkBeingProcessed[liIndex] = 0;
+    }
+    lpState->codaBufferStatus[liIndex] = CODA_BUFFER_READY;
+    if (lpState->submittedPackets == 0 && lpState->fileSizeRemaining <= 0)
+        lpState->status = STATUS_OVER;
+    GP_WAVE_getStreamerChunk(lpState);
+}
+
+// ARTIST 0x82B7FDB8: aiffParseStreamerChunk for a WAVESTATE (it does not clear *apuConsumed first).
+rw::core::filesys::Stream::ParseReturnValue waveParseStreamerChunk(void* apBuffer, unsigned int auSize, int aiRequestId,
+                                                                   void* apState, unsigned int* apuConsumed)
+{
+    WAVESTATE* lpState = static_cast<WAVESTATE*>(apState);
+    if (lpState->fileSizeRemaining > lpState->streamerChunkSize)
+    {
+        if (auSize >= lpState->streamerChunkSize)
+        {
+            *apuConsumed = lpState->streamerChunkSize;
+            lpState->fileSizeRemaining -= lpState->streamerChunkSize;
+            if (lpState->firstFrame == 0)
+                GP_WAVE_getStreamerChunk(lpState);
+            return rw::core::filesys::Stream::PARSE_RETURN_CHUNK;
+        }
+    }
+    else if (auSize >= lpState->fileSizeRemaining)
+    {
+        *apuConsumed = lpState->fileSizeRemaining;
+        lpState->fileSizeRemaining = 0;
+        if (lpState->firstFrame == 0)
+            GP_WAVE_getStreamerChunk(lpState);
+        return rw::core::filesys::Stream::PARSE_RETURN_CHUNK_END_REQ;
+    }
+    return rw::core::filesys::Stream::PARSE_RETURN_MORE_DATA_NEEDED;
+}
+
+// ARTIST 0x82B7D950 (unnamed in the export; the audio MAP's aiffMemPacketRelease). The packet player is done with one
+// coda buffer of a memory-backed file: feed the decoder the next slice of the file image (half a chunk for 8-bit
+// samples, a chunk otherwise, never past the end), decode it into the same buffer and submit it again. When nothing is
+// left to submit and nothing is in flight the playback is over. Unlike the streamed path this one does not take the
+// system lock (the release callback already runs under it) and does not touch the buffer's status.
+void aiffMemPacketRelease(void* apBuffer, void* apState)
+{
+    AIFFSTATE* lpState = static_cast<AIFFSTATE*>(apState);
+    int liIndex;
+    for (liIndex = 0; liIndex < 4; ++liIndex)
+    {
+        if (apBuffer == lpState->pCodaBuffer[liIndex])
+            break;
+    }
+    lpState->submittedPackets -= 1;
+    if (lpState->submitPosition < lpState->memSize && lpState->fileSizeRemaining != 0)
+    {
+        SNDPACKET lPacket;
+        s16* lapChannel[6];
+
+        unsigned int luBytes = lpState->sampleSize > 1 ? lpState->streamerChunkSize : lpState->streamerChunkSize / 2;
+        if (luBytes > lpState->fileSizeRemaining)
+            luBytes = lpState->fileSizeRemaining;
+        const unsigned int luFrames = luBytes / (lpState->numChannels * lpState->sampleSize);
+        lpState->pDecoder->Feed(lpState->pMem, luBytes, luFrames);
+
+        u8* lpBuffer = lpState->pCodaBuffer[liIndex];
+        for (s32 liChannel = 0; liChannel < lpState->numChannels; ++liChannel)
+        {
+        // Cast: the X360 audio PDB declares pCodaBuffer as `uchar *[4]` and Decode as `int (short * *, int)`; ARTIST stores
+        // the one channel address into both arrays (the `stwx` pair at 0x82B7D75C / 0x82B7D760).
+            lapChannel[liChannel] = reinterpret_cast<s16*>(lpBuffer + liChannel * (0x4000 / (lpState->numChannels * 4)));
+            lPacket.psamples[liChannel] = lpBuffer + liChannel * (0x4000 / (lpState->numChannels * 4));
+        }
+        lpState->pDecoder->Decode(lapChannel, luFrames);
+        lPacket.numframes = luFrames;
+        lPacket.continuation = 1;
+        SNDPKTPLAY_submit(lpState->packetHandle, &lPacket);
+
+        lpState->submittedPackets += 1;
+        lpState->playPosition += luBytes;
+        lpState->playSamples += luFrames;
+        lpState->submitPosition += luBytes;
+        lpState->pMem += luBytes;
+        lpState->fileSizeRemaining -= luBytes;
+    }
+    else if (lpState->submittedPackets == 0 && lpState->fileSizeRemaining <= 0)
+        lpState->status = STATUS_OVER;
+}
+
+// ARTIST 0x82B7DF68: aiffMemPacketRelease for a WAVESTATE.
+void waveMemPacketRelease(void* apBuffer, void* apState)
+{
+    WAVESTATE* lpState = static_cast<WAVESTATE*>(apState);
+    int liIndex;
+    for (liIndex = 0; liIndex < 4; ++liIndex)
+    {
+        if (apBuffer == lpState->pCodaBuffer[liIndex])
+            break;
+    }
+    lpState->submittedPackets -= 1;
+    if (lpState->submitPosition < lpState->memSize && lpState->fileSizeRemaining != 0)
+    {
+        SNDPACKET lPacket;
+        s16* lapChannel[6];
+
+        unsigned int luBytes = lpState->sampleSize > 1 ? lpState->streamerChunkSize : lpState->streamerChunkSize / 2;
+        if (luBytes > lpState->fileSizeRemaining)
+            luBytes = lpState->fileSizeRemaining;
+        const unsigned int luFrames = luBytes / (lpState->numChannels * lpState->sampleSize);
+        lpState->pDecoder->Feed(lpState->pMem, luBytes, luFrames);
+
+        u8* lpBuffer = lpState->pCodaBuffer[liIndex];
+        for (s32 liChannel = 0; liChannel < lpState->numChannels; ++liChannel)
+        {
+        // Cast: the X360 audio PDB declares pCodaBuffer as `uchar *[4]` and Decode as `int (short * *, int)`; ARTIST stores
+        // the one channel address into both arrays (the `stwx` pair at 0x82B7D75C / 0x82B7D760).
+            lapChannel[liChannel] = reinterpret_cast<s16*>(lpBuffer + liChannel * (0x4000 / (lpState->numChannels * 4)));
+            lPacket.psamples[liChannel] = lpBuffer + liChannel * (0x4000 / (lpState->numChannels * 4));
+        }
+        lpState->pDecoder->Decode(lapChannel, luFrames);
+        lPacket.numframes = luFrames;
+        lPacket.continuation = 1;
+        SNDPKTPLAY_submit(lpState->packetHandle, &lPacket);
+
+        lpState->submittedPackets += 1;
+        lpState->playPosition += luBytes;
+        lpState->playSamples += luFrames;
+        lpState->submitPosition += luBytes;
+        lpState->pMem += luBytes;
+        lpState->fileSizeRemaining -= luBytes;
+    }
+    else if (lpState->submittedPackets == 0 && lpState->fileSizeRemaining <= 0)
+        lpState->status = STATUS_OVER;
+}
+
+// ARTIST 0x82B81870 (unnamed in the export; the audio MAP's aiffStop). Stop the voice, give back the stream's chunks
+// and the coda buffers, and free the state. A state that is already stopped is only freed.
+Result aiffStop(void* apState)
+{
+    AIFFSTATE* lpState = static_cast<AIFFSTATE*>(apState);
+    if (lpState != 0)
+    {
+        lpState->bFirstFrame = 0;
+        if (lpState->status != STATUS_STOPPED)
+        {
+            if (lpState->pDecoder != 0)
+            {
+                if (lpState->sampleSize == 1)
+                    delete lpState->pDecoder;
+                if (lpState->sampleSize == 2 || lpState->sampleSize == 3)
+                    delete lpState->pDecoder;
+                lpState->pDecoder = 0;
+            }
+            SNDPKTPLAY_stop(lpState->packetHandle);
+            SNDPKTPLAY_destroy(lpState->packetHandle);
+            if (lpState->pPreBufferChunk != 0)
+            {
+                lpState->pStream->ReleaseChunk(lpState->pPreBufferChunk);
+                lpState->pPreBufferChunk = 0;
+            }
+            for (int liIndex = 0; liIndex < 4; ++liIndex)
+            {
+                if (lpState->codaBufferStatus[liIndex] == AIFF_CODA_BUFFER_PROCESSING)
+                {
+                    aiffFilePacketRelease(lpState->pCodaBuffer[liIndex], lpState);
+                    lpState->codaBufferStatus[liIndex] = AIFF_CODA_BUFFER_READY;
+                }
+            }
+            if (lpState->pCodaBuffer[0] != 0)
+            {
+                rw::audio::core::System::GetInstance()->Free(lpState->pCodaBuffer[0], 0);
+                for (int liClear = 0; liClear < 4; ++liClear)
+                    lpState->pCodaBuffer[liClear] = 0;
+            }
+            lpState->status = STATUS_STOPPED;
+        }
+        rw::audio::core::System::GetInstance()->Free(lpState, 0);
+    }
+    return RESULT_OK;
+}
+
+// ARTIST 0x82B82028: aiffStop for a WAVESTATE (the decoder is released for the 16- and 24-bit formats only).
+Result waveStop(void* apState)
+{
+    WAVESTATE* lpState = static_cast<WAVESTATE*>(apState);
+    if (lpState != 0)
+    {
+        lpState->firstFrame = 0;
+        if (lpState->status != STATUS_STOPPED)
+        {
+            if (lpState->pDecoder != 0)
+            {
+                if (lpState->sampleSize == 2)
+                    delete lpState->pDecoder;
+                else if (lpState->sampleSize == 3)
+                    delete lpState->pDecoder;
+                lpState->pDecoder = 0;
+            }
+            SNDPKTPLAY_stop(lpState->packetHandle);
+            SNDPKTPLAY_destroy(lpState->packetHandle);
+            if (lpState->pPreBufferChunk != 0)
+            {
+                lpState->pStream->ReleaseChunk(lpState->pPreBufferChunk);
+                lpState->pPreBufferChunk = 0;
+            }
+            for (int liIndex = 0; liIndex < 4; ++liIndex)
+            {
+                if (lpState->codaBufferStatus[liIndex] == CODA_BUFFER_PROCESSING)
+                {
+                    waveFilePacketRelease(lpState->pCodaBuffer[liIndex], lpState);
+                    lpState->codaBufferStatus[liIndex] = CODA_BUFFER_READY;
+                }
+            }
+            if (lpState->pCodaBuffer[0] != 0)
+            {
+                rw::audio::core::System::GetInstance()->Free(lpState->pCodaBuffer[0], 0);
+                for (int liClear = 0; liClear < 4; ++liClear)
+                    lpState->pCodaBuffer[liClear] = 0;
+            }
+            lpState->status = STATUS_STOPPED;
+        }
+        rw::audio::core::System::GetInstance()->Free(lpState, 0);
+    }
+    return RESULT_OK;
+}
+
+// ARTIST 0x82B73718 (the audio MAP lists it as an inline function, `f i`: ARTIST links one COMDAT copy and its callers
+// call it). Classify a 32-bit big-endian header word: -1 for an ID3v1 "TAG" tag, -2 for an ID3v2 "ID3" tag, -3
+// for a RIFF file, the word itself when it is an MPEG audio frame header (11 sync bits, the bitrate index not 15, the
+// sampling-rate index not 3), and 0 otherwise.
+inline int ValidateChunkHeader(int aiHeader)
+{
+    if ((aiHeader & ~0xFF) == 0x54414700) // "TAG"
+        return -1;
+    if ((aiHeader & ~0xFF) == 0x49443300) // "ID3"
+        return -2;
+    if (aiHeader == 0x52494646) // "RIFF"
+        return -3;
+    if ((aiHeader & 0xFFE00000) == 0xFFE00000 && (aiHeader & 0xF000) != 0xF000 && (aiHeader & 0xC00) != 0xC00)
+        return aiHeader;
+    return 0;
+}
+
+// ARTIST 0x82B73950. Scan the buffer for the first MPEG frame header, one byte at a time: the pointer to it, or null
+// when the buffer ends first (the scan stops four bytes short of the end, the size of a header).
+const unsigned char* FindSyncHeader(const unsigned char* apData, unsigned int auSize)
+{
+    bool lbFound = false;
+    const unsigned char* lpEnd = apData + auSize - 4;
+    if (apData < lpEnd)
+    {
+        unsigned int luHeader = (((((apData[0] << 8) | apData[1]) << 8) | apData[2]) << 8) | apData[3];
+        apData += 4;
+        for (;;)
+        {
+            if (apData >= lpEnd)
+                break;
+            if (ValidateChunkHeader(luHeader) != 0)
+            {
+                apData -= 4;
+                lbFound = true;
+                break;
+            }
+            luHeader = (luHeader << 8) | *apData;
+            apData += 1;
+        }
+    }
+    return lbFound ? apData : 0;
+}
+
+// ARTIST 0x82B739F0. The packet player is done with one buffer: give back the chunk whose data it was, and finish the
+// playback once nothing is in flight and the stream has ended.
+void mp3FilePacketRelease(void* apBuffer, void* apState)
+{
+    MP3STATE* lpState = static_cast<MP3STATE*>(apState);
+    for (int liIndex = 0; liIndex < 10; ++liIndex)
+    {
+        if (lpState->chunksBeingProcessed[liIndex] != 0 && lpState->chunksBeingProcessed[liIndex]->mpData == apBuffer)
+        {
+            lpState->pStream->ReleaseChunk(lpState->chunksBeingProcessed[liIndex]);
+            lpState->chunksBeingProcessed[liIndex] = 0;
+            break;
+        }
+    }
+    lpState->submittedPackets -= 1;
+    if (lpState->submittedPackets == 0 && lpState->pStream->IsEndOfStream())
+        lpState->status = STATUS_OVER;
+    if (lpState->submittedPackets == 0 && lpState->fileSizeRemaining <= 0 && lpState->pStream->IsEndOfStream())
+        lpState->status = STATUS_OVER;
+}
+
+// ARTIST 0x82B73AE0. The position in seconds: the samples played over the sample format's rate (0.0f, 0x82001CC0,
+// before the rate is known).
+Result mp3GetCurPosInTime(void* apState, float* apfPosition)
+{
+    MP3STATE* lpState = static_cast<MP3STATE*>(apState);
+    if (lpState->ssf.samplerate == 0)
+        *apfPosition = 0.0f; // 0x82001CC0
+    else
+        *apfPosition = static_cast<float>(lpState->playSamples) / static_cast<float>(lpState->ssf.samplerate);
+    return RESULT_OK;
+}
+
+// ARTIST 0x82B73B30. The length in seconds from the file's (or memory image's) size: the frame count, times the
+// samples per frame of the stream's MPEG version (3: 1152.0f 0x8215640C, 2: 576.0f 0x820DDC34, else 384.0f
+// 0x82156408), over the rate. -1.0f (0x820037C8) while a one-shot player (playMode 1) is neither playing nor paused.
+Result mp3GetLengthInTime(void* apState, float* apfLength)
+{
+    MP3STATE* lpState = static_cast<MP3STATE*>(apState);
+    if (lpState->ssf.samplerate == 0)
+    {
+        *apfLength = -1.0f; // 0x820037C8
+        return RESULT_ERR_NOTINIT;
+    }
+    float lfLength;
+    if (lpState->playMode == 1 && lpState->status != STATUS_PLAYING && lpState->status != STATUS_PAUSED)
+        lfLength = -1.0f; // 0x820037C8
+    else
+    {
+        // 0x82001DA0: 0.5f.
+        lfLength = static_cast<float>(lpState->frameBytes) * 0.5f;
+        if (lpState->playMode == 1)
+            lfLength = static_cast<float>(lpState->fileSize) / lfLength;
+        else
+            lfLength = static_cast<float>(lpState->memSize) / lfLength;
+        if (lpState->version == 3)
+            lfLength = lfLength * 1152.0f / static_cast<float>(lpState->ssf.samplerate) * 0.5f; // 0x8215640C
+        else if (lpState->version == 2)
+            lfLength = lfLength * 576.0f / static_cast<float>(lpState->ssf.samplerate) * 0.5f; // 0x820DDC34
+        else
+            lfLength = lfLength * 384.0f / static_cast<float>(lpState->ssf.samplerate) * 0.5f; // 0x82156408
+    }
+    *apfLength = lfLength;
     return RESULT_OK;
 }
 
