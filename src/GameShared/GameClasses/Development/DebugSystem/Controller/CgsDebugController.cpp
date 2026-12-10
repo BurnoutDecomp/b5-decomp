@@ -83,11 +83,12 @@ namespace CgsDev
     {
         for (s32 liIndex = 0; liIndex < KI_MAX_BUTTONS; ++liIndex)
             mabButtons[liIndex] = false;
-        // ARTIST 0x828181D4-0x828181F4 clears buttons before these axes.
+        // The four axes are cleared in declaration order (DWARF CgsDebugController.h:58..:67). The XDK schedules the
+        // stores as ARTIST 0x828181E8-0x828181F4 (UpdatePad's inlined copy) and 0x82823BD4-0x82823BE8 (Construct's).
+        mfX = 0.0f;
         mfY = 0.0f;
         mfX2 = 0.0f;
         mfY2 = 0.0f;
-        mfX = 0.0f;
     }
 
     void DebugController::UpdatePad()
