@@ -134,19 +134,10 @@ namespace BrnGui
     // `bge` -> 1, else 0). The X360 returns the 0/1 in the low byte (clrlwi 24).
     bool GuiTracker::IsRouteInfoAvailable() const
     {
-        if (!mbHasRoute)
-        {
-            return false;
-        }
-
-        // [FIX1] The word at +0x65050 is mRoutePoints' own CgsArray count -- the assert
-        // string here IS CgsArray.h:336's, which is what identified it. GetCount() is the
-        // unchecked reader, so the -1 sentinel test still reads exactly as the console's.
-        CGS_ASSERT_AT(mRoutePoints.GetCount() != -1,
-                   "Array used before Construct/Clear was called", CGS_ARTIST_FILE_CGSARRAY_H, 336);
-
-        return static_cast<u32>(mRoutePoints.GetCount())
-                   >= static_cast<u32>(KI_ROUTE_MIN_POINTS);
+        // [FIX1] The word at +0x65050 is mRoutePoints' own CgsArray count -- the assert string at ARTIST
+        // 0x82488F08 IS CgsArray.h:336's (GetLength). ARTIST has one exit that narrows a bool built by
+        // `li 0` / `cmplwi 2; bge -> 1` (0x82488F2C..0x82488F3C): a single `&&` expression.
+        return mbHasRoute && mRoutePoints.GetLength() >= static_cast<u32>(KI_ROUTE_MIN_POINTS);
     }
 
     // @ 0x824FA0A8 - drop the current route / tracker state. A straight-line, branch-free,
@@ -176,8 +167,9 @@ namespace BrnGui
     //    r3, 0x65050` is likewise mRoutePoints' CgsArray count, so it goes through Clear().
     void GuiTracker::ClearTracker()
     {
-        mfRouteDistance = 0.0f;    // stfsx flt_82001CC0 (0.0f), r3, 0x65068
-        mRoutePoints.Clear();      // stwx  0,  r3, 0x65050  (the Array<> count word)
+        // Statement order: the array count first and the route distance last; ARTIST builds the three big
+        // offsets (0x65050, 0x65060, 0x65068) up front (0x824FA0A8..0x824FA0C0) only in this order.
+        mRoutePoints.Clear();     // stwx  0,  r3, 0x65050  (the Array<> count word)
 
         mbTrackingActive   = false;   // stb 0, 0(r3)
         mbRouteDataPending = false;   // stb 0, 1(r3)
@@ -186,6 +178,7 @@ namespace BrnGui
         miTrackerCount = 0;        // stw   0,  4(r3)
 
         miCurrentlyTrackedIndex = -1;   // stwx -1, r3, 0x65060
+        mfRouteDistance = 0.0f;    // stfsx flt_82001CC0 (0.0f), r3, 0x65068
     }
 
     // =================================================================================
@@ -207,17 +200,21 @@ namespace BrnGui
     // reconstruction choice -- reproduced as-is.
     void GuiTracker::GenerateRouteData()
     {
+        s32 liEndIndex;     // DWARF cpp:240
+        s32 liRouteIndex;   // DWARF cpp:243
+        s32 liNodeIndex;    // DWARF cpp:244
+
         mRoutePoints.Clear();   // stw 0, this+0x65050
 
-        const s32 liRecordsReceived = miNumRouteInfoReceived;
-        for (s32 liRecord = 0; liRecord < liRecordsReceived; ++liRecord)
+        liEndIndex = miNumRouteInfoReceived;
+        for (liRouteIndex = 0; liRouteIndex < liEndIndex; ++liRouteIndex)
         {
-            const RouteInformation& lrRoute = maRouteInformation[liRecord];
+            const RouteInformation* lpRouteInfo = &maRouteInformation[liRouteIndex];   // DWARF cpp:247
 
-            const s32 liNumPoints = lrRoute.miNumPoints;
-            for (s32 liPoint = 0; liPoint < liNumPoints; ++liPoint)
+            // ARTIST 0x824FA070 reloads the record's point count after every Append (`lwz r11,0(r29)`).
+            for (liNodeIndex = 0; liNodeIndex < lpRouteInfo->miNumPoints; ++liNodeIndex)
             {
-                mRoutePoints.Append(lrRoute.mav3Points[liPoint]);
+                mRoutePoints.Append(lpRouteInfo->mav3Points[liNodeIndex]);
             }
         }
 

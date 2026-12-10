@@ -762,11 +762,23 @@ namespace BrnGui
     // ---------------------------------------------------------------------------------------
     s32 ShowtimeInstantResultsState::CalculateMultiplier()
     {
-        if (mResults.miBaseScore <= 0)
-            return 1;
+        s32 liMultiplierToShow;   // DWARF cpp:953
 
-        const s32 liDivisor = miDistanceDollars + mResults.miBaseScore;
-        return (miBankingScoreMultiplier + liDivisor / 2) / liDivisor + 1;
+        if (mResults.miBaseScore > 0)
+        {
+            s32 liScoreToMultiply;         // DWARF cpp:957
+            s32 liTotalAmountToBeAdded;    // DWARF cpp:961
+
+            liTotalAmountToBeAdded = miDistanceDollars + mResults.miBaseScore;
+            liScoreToMultiply = miBankingScoreMultiplier + liTotalAmountToBeAdded / 2;
+            liMultiplierToShow = liScoreToMultiply / liTotalAmountToBeAdded + 1;
+        }
+        else
+        {
+            liMultiplierToShow = 1;
+        }
+
+        return liMultiplierToShow;
     }
 
     // =======================================================================================

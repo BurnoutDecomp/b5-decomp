@@ -301,22 +301,21 @@ namespace BrnGui
     // Decode the 2-bit mode for liTrackIndex. The X360 asserts the index against
     // KI_MAX_TRAX_IN_GAME first (BrnEATraxMenuComponent.h:281), then reads the high bit
     // (the EVENTS set at +0xB0) and the low bit (the FREEBURN set at +0xA0). Both
-    // contribute INVERTED:  result = (high ? 0 : 2) + (low ? 0 : 1)
-    // (the X360's repeated 128-bound checks are FastBitArray's own inlined bounds asserts,
-    // owned by the committed container; not duplicated here).
+    // contribute INVERTED. ARTIST tests the events bit in a branch and repeats the freeburn
+    // test (with its own inlined FastBitArray bounds assert) in each arm: 0x82426B84 /
+    // 0x82426CB4 each read the freeburn bit, the arm results are 0 / 1 and 2 / 3 (bool
+    // compares plus 2); the DWARF enum names are E_TRAX_PLAY_STATE_ENABLED .. DISABLED.
     EATraxMenuComponent::ETraxPlayState
-    EATraxMenuComponent::GetTrackMode(s32 liTrackIndex) const
+    EATraxMenuComponent::GetTrackMode(s32 liTrackIndex)
     {
         CGS_ASSERT_AT(liTrackIndex >= 0 && liTrackIndex < KI_MAX_TRAX_IN_GAME,
                    "(liTrackIndex >= 0) && (liTrackIndex < KI_MAX_TRAX_IN_GAME)", CGS_ARTIST_EATRAXMENUCOMPONENT_H_FILE, 281);
 
-        const u32 luIndex = static_cast<u32>(liTrackIndex);
-        const bool lbHigh = mEATraxEnabledInEventsBitfield.IsBitSet(luIndex);
-        const bool lbLow  = mEATraxEnabledInFreeBurnBitfield.IsBitSet(luIndex);
-
-        const s32 liHighPart = lbHigh ? 0 : 2;
-        const s32 liLowPart  = lbLow  ? 0 : 1;
-        return static_cast<ETraxPlayState>(liHighPart + liLowPart);
+        if (mEATraxEnabledInEventsBitfield.IsBitSet(liTrackIndex))
+        {
+            return mEATraxEnabledInFreeBurnBitfield.IsBitSet(liTrackIndex) ? E_TRAX_PLAY_STATE_ENABLED : E_TRAX_PLAY_STATE_EVENTONLY;
+        }
+        return mEATraxEnabledInFreeBurnBitfield.IsBitSet(liTrackIndex) ? E_TRAX_PLAY_STATE_FREEBURNONLY : E_TRAX_PLAY_STATE_DISABLED;
     }
 
     // ---- SetTrackMode @0x82426DA0 --------------------------------------------------

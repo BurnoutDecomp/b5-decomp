@@ -486,16 +486,18 @@ void OnlineInviteMessageComponent::AllowMessages()
     meMessagesAvailable = E_MESSAGING_AVAILABLE_STATE_AVAILABLE;
     switch (meQueuedType)
     {
-    case E_ONLINENOTIFICATIONCHYRONTYPE_HOST_START_EVENT:
-    case E_ONLINENOTIFICATIONCHYRONTYPE_NEW_NEWS:
-        ShowMessage(gacOnlineInviteArgument820046A7, meQueuedType);
-        break;
+    // The case groups follow ARTIST's code order (jump table 0x824161EC; arms 0x82416200 name, 0x82416208
+    // count, 0x82416218 the "::" literal that falls into the shared ShowMessage call).
     case E_ONLINENOTIFICATIONCHYRONTYPE_BUDDY_ONLINE:
     case E_ONLINENOTIFICATIONCHYRONTYPE_INVITE_RECEIVED:
         ShowMessage(macQueuedName, meQueuedType);
         break;
     case E_ONLINENOTIFICATIONCHYRONTYPE_NUM_BUDDIES_ONLINE:
         ShowMessage(miQueuedCount, meQueuedType);
+        break;
+    case E_ONLINENOTIFICATIONCHYRONTYPE_HOST_START_EVENT:
+    case E_ONLINENOTIFICATIONCHYRONTYPE_NEW_NEWS:
+        ShowMessage(gacOnlineInviteArgument820046A7, meQueuedType);
         break;
     default:
         break;

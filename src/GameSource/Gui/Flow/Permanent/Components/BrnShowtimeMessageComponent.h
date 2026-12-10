@@ -86,7 +86,7 @@ namespace BrnGui
         // Hide @ 0x824164A0 -- if lbImmediate, jump straight to "invisible"
         // (INVISIBLE); otherwise, when currently VISIBLE or ENTERING, play
         // "transOut" and enter HIDING.
-        void Hide(bool lbImmediate);
+        void Hide(bool lbImmediately);
 
     private:
         // HandleTransitionComplete @ 0x82416538 -- advance the state machine when a

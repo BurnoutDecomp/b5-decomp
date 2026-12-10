@@ -88,23 +88,27 @@ namespace BrnGui
     }
 
     // @ 0x824164A0 -- start the hide transition (or jump straight to invisible).
-    void BrnShowtimeMessageComponent::Hide(bool lbImmediate)
+    void BrnShowtimeMessageComponent::Hide(bool lbImmediately)   // DWARF lbImmediately
     {
-        if (lbImmediate)
-        {
-            // Snap to invisible unless already there.
-            if (meComponentState == E_CS_INVISIBLE)
-            {
-                return;
-            }
-            SetState(KAC_INVISIBLE_LABEL);
-            meComponentState = E_CS_INVISIBLE;
-        }
-        else if (meComponentState == E_CS_VISIBLE || meComponentState == E_CS_ENTERING)
+        // ARTIST 0x824164C0 branches to the immediate arm on a TRUE parameter and falls into the
+        // transition arm, so the transition arm is the `if` and the snap the `else`.
+        if (!lbImmediately)
         {
             // Play the hide transition only while shown / showing.
-            SetState(KAC_TRANS_OUT_LABEL);
-            meComponentState = E_CS_HIDING;
+            if (meComponentState == E_CS_VISIBLE || meComponentState == E_CS_ENTERING)
+            {
+                SetState(KAC_TRANS_OUT_LABEL);
+                meComponentState = E_CS_HIDING;
+            }
+        }
+        else
+        {
+            // Snap to invisible unless already there.
+            if (meComponentState != E_CS_INVISIBLE)
+            {
+                SetState(KAC_INVISIBLE_LABEL);
+                meComponentState = E_CS_INVISIBLE;
+            }
         }
     }
 

@@ -171,20 +171,22 @@ namespace BrnGui
         maStatTextfields[23].SetLocalisedText(lacStatBuffer, LM::E_FORMAT_ID_LOOKUP);
 
         // ---- "nem_cpt": the nemesis id (RVL_<u64>), or a dash when there is no rival yet ----
-        const CgsID lRivalId = lpStatsEvent->mGreatestRivalId;
+        // The format reaches one shared SetLocalisedText call (ARTIST 0x824B619C) with r5 set in each arm
+        // (`li r5,0` at 0x824B6170, `li r5,9` at 0x824B6190); DWARF's hints list no variable for it.
         LM::ParameterFormatType leRivalFormat;
-        if (lRivalId != 0)
+        if (lpStatsEvent->mGreatestRivalId == 0)
         {
-            CgsCore::SPrintf(lacStatBuffer, 63, "RVL_%llu", lRivalId);
-            leRivalFormat = LM::E_FORMAT_ID_LOOKUP;
+            leRivalFormat = LM::E_FORMAT_TEXT;
+            // ARTIST 0x824B6168: two byte stores (`li 0x2d; stb 0x60(r1); stb r25(0), 0x61(r1)`) into DWARF's
+            // 64-byte lacStatBuffer. A strcpy of the literal copies a halfword (`lhz`/`sth`, 97.3) and
+            // CgsCore::StrCpy gives a byte loop (96.6), so the dash is written as the two characters.
+            lacStatBuffer[0] = '-';
+            lacStatBuffer[1] = 0;
         }
         else
         {
-            leRivalFormat = LM::E_FORMAT_TEXT;
-            // ARTIST 0x824B6168: two byte stores (`li 0x2d; stb 0x60(r1); stb r25(0), 0x61(r1)`). Our plain strcpy of
-            // the literal copies the halfword (`lhz`/`sth`) and CgsCore::StrCpy gives a byte loop, so neither is
-            // exact (97.3 / 96.6); the buffer is DWARF's 64-byte lacStatBuffer.
-            std::strcpy(lacStatBuffer, "-");
+            CgsCore::SPrintf(lacStatBuffer, 63, "RVL_%llu", lpStatsEvent->mGreatestRivalId);
+            leRivalFormat = LM::E_FORMAT_ID_LOOKUP;
         }
         maStatTextfields[24].SetLocalisedText(lacStatBuffer, leRivalFormat);
 

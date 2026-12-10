@@ -302,8 +302,12 @@ void MugshotSaveBuffer::Construct(const char* lpSourceBuffer, s32 liLength)
 // BrnGuiProfile.h:103 @0x824EF6D0.
 bool MugshotSaveBuffer::IsCorrupt()
 {
-    return muMagicNumber != muCorrectMagicNumber ||
-           muHash != CgsContainers::CgsHash::CalculateHash(macBuffer, static_cast<s32>(sizeof(macBuffer)));
+    if (muMagicNumber != muCorrectMagicNumber)
+    {
+        return true;
+    }
+    u32 luHash = CgsContainers::CgsHash::CalculateHash(macBuffer, static_cast<s32>(sizeof(macBuffer)));   // DWARF cpp:74
+    return luHash != muHash;
 }
 
 // BrnGuiProfile.h:107 / :111.
@@ -1401,24 +1405,16 @@ bool ProfileManager::ValidateProfiles()
     // BrnGuiSaveLoadProfile.h). It was only ever safe because the pointer it received was a
     // zeroed module static; against the real 0x50 serialised record it would have read the
     // 32-bit table slot and the count word as one x64 pointer.
-    const bool lbProgressionValid =
-        reinterpret_cast<const BrnGuiSaveLoad::Profile*>(mStoredData.mProgressionProfile.maData)
-            ->ValidateProfile(mpProgressionData);
-
-    const bool lbProgressionDLC1Valid = mStoredData.mProgressionProfileDLC1.ValidateProfile();
-
-    const bool lbOptionsValid =
-        reinterpret_cast<OptionsDataProfile*>(mStoredData.mOptionsDataProfile.maData)
-            ->ValidateProfile();
-
-    const bool lbOptionsDLC1Valid = mStoredData.mOptionsDataProfileDLC1.ValidateProfile();
-
-    const bool lbLiveRevengeValid =
-        reinterpret_cast<BrnNetwork::LiveRevengeProfile*>(mStoredData.mLiveRevengeProfile.maData)
-            ->ValidateProfile();
-
-    return lbProgressionValid & lbProgressionDLC1Valid & lbOptionsValid &
-           lbOptionsDLC1Valid & lbLiveRevengeValid;
+    // ARTIST 0x825073C8..0x82507420 narrows and ANDs each result as its call returns (one `and` per call,
+    // the running value held in r30): a single `&` expression over the five calls, no result locals.
+    return reinterpret_cast<const BrnGuiSaveLoad::Profile*>(mStoredData.mProgressionProfile.maData)
+               ->ValidateProfile(mpProgressionData) &
+           mStoredData.mProgressionProfileDLC1.ValidateProfile() &
+           reinterpret_cast<OptionsDataProfile*>(mStoredData.mOptionsDataProfile.maData)
+               ->ValidateProfile() &
+           mStoredData.mOptionsDataProfileDLC1.ValidateProfile() &
+           reinterpret_cast<BrnNetwork::LiveRevengeProfile*>(mStoredData.mLiveRevengeProfile.maData)
+               ->ValidateProfile();
 }
 
 // ===========================================================================

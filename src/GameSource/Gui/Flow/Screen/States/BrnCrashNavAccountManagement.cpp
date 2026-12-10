@@ -89,12 +89,6 @@ namespace BrnGui
         };
 
         // ---- the TOS scroll kernel's constants ---------------------------------------
-        // HandleControllerAxis's dead zone (.rdata 0x8200D56C / 0x82066260) and
-        // UpdateTOSScroll's step (0x82020A84 / 0x820662F8 -- the same magnitude, signed).
-        const f32 KF_AXIS_DEAD_ZONE_LOW  = -0.25f;
-        const f32 KF_AXIS_DEAD_ZONE_HIGH =  0.25f;
-        const f32 KF_SCROLL_STEP_LOW     = -0.2f;
-        const f32 KF_SCROLL_STEP_HIGH    =  0.2f;
 
         // The two axis ids the scroll reads; any other axis leaves mfScrollAxis alone
         // (the X360 `bne` jumps PAST the store, it does not zero it).
@@ -108,6 +102,9 @@ namespace BrnGui
     }
     const s32 CrashNavAccountManagement::maiEventToObserve[9] = { 6, 21, 64, 266, 44, 8, 26, 127, 125 };
     const s32 CrashNavAccountManagement::miNumEventsObserved = 9;
+    // DWARF cpp:76 / cpp:77. The scroll step is ARTIST 0x820662F8 (0.2f), the dead zone 0x82066260 (0.25f).
+    const f32 CrashNavAccountManagement::KF_TIME_TO_SCROLL_ONE_LINE = 0.2f;
+    const f32 CrashNavAccountManagement::KF_AXIS_DEAD_ZONE = 0.25f;
 
 
     // ---- the static load table (X360 .rdata @0x82F26FDC / @0x82F26FE4) --------------
@@ -244,27 +241,29 @@ namespace BrnGui
     // Walk this frame's inbound events for the GuiCache publish and latch it.
     bool CrashNavAccountManagement::UpdateInitSetup()
     {
-        bool lbGotCache = false;
+        bool lbReturnValue = false;                 // DWARF cpp:264
+        const CgsModule::Event* lpEvent;            // DWARF cpp:268
+        s32 liEventSize;                            // DWARF cpp:269
+        s32 liEventId;                              // DWARF cpp:270
 
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-        const CgsModule::Event* lpEvent = 0;
-        s32                     liSize  = 0;
-        for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
+        // ARTIST 0x824C1A78 / 0x824C1AFC reload the queue pointer (this + 0x18) at each call and store nothing
+        // into lpEvent / liEventSize first (same shape as CrashNavColourCalibrate::UpdateInitSetup).
+        for (liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             if (liEventId == KI_EVENT_GUI_CACHE)
             {
                 const GuiEventCache* lpCacheEvent =
-                    reinterpret_cast<const GuiEventCache*>(lpEvent);
+                    reinterpret_cast<const GuiEventCache*>(lpEvent);   // DWARF cpp:278
                 CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0,
     "Invalid cache in CrashNavAccountManagement::OnEnter", CGS_ARTIST_FILE, 279);   // cpp:279
-                lbGotCache = true;
+                lbReturnValue = true;
                 mpGuiCache = lpCacheEvent->mpCachePointer;
             }
         }
 
-        return lbGotCache;
+        return lbReturnValue;
     }
 
     // ---- UpdateLoading @0x824CE2D0 -------------------------------------------------
@@ -331,34 +330,72 @@ namespace BrnGui
     // and tick the group.
     void CrashNavAccountManagement::UpdatePermanent()
     {
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-        const CgsModule::Event* lpEvent = 0;
-        s32                     liSize  = 0;
-        for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
+        const CgsModule::Event* lpEvent;   // DWARF cpp:450
+        s32 liEventSize;                   // DWARF cpp:451
+        s32 liEventId;                     // DWARF cpp:452
+
+        // ARTIST 0x824DE838 / 0x824DEA90 reload the queue pointer (this + 0x18) at each call and store nothing
+        // into lpEvent / liEventSize first.
+        for (liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             switch (liEventId)
             {
             case KI_EVENT_CONTROLLER_INPUT_PRESSED:   HandleControllerInput(lpEvent);       break;
-            case KI_EVENT_CONTROLLER_AXIS:    HandleControllerAxis(lpEvent);        break;
             case KI_EVENT_APT_TRIGGER:        HandleTriggers(lpEvent);              break;
-            case KI_EVENT_FRAME_TICK:         UpdateTOSScroll(lpEvent);             break;
+            case KI_EVENT_CONTROLLER_AXIS:    HandleControllerAxis(lpEvent);        break;
+            case KI_EVENT_FRAME_TICK:
+            {
+                // The TOS scroll is this arm's own body (ARTIST 0x824DE948..0x824DE9BC; DWARF lists lpTimeInfo,
+                // cpp:502, among UpdatePermanent's locals and no UpdateTOSScroll member): integrate the latched
+                // axis into an accumulator and step the text field one line each time it crosses +/-0.2,
+                // carrying the remainder.
+                if (mfScrollAxis == 0.0f)
+                {
+                    mfScrollAccumulator = 0.0f;
+                    break;
+                }
+
+                // Event 26 is DWARF CgsGui::GuiEventTimeInfo (CgsGuiEventTypeDefs.h:206): the frame delta is GetTimeStep().
+                const CgsGui::GuiEventTimeInfo* lpTimeInfo = reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent);   // DWARF cpp:502
+
+                // X360 `fmadds f0, dt, axis, accumulator`.
+                mfScrollAccumulator = lpTimeInfo->GetTimeStep() * mfScrollAxis + mfScrollAccumulator;
+
+                // The two arms store +1 and -1 into the field's scroll delta; see the [FLAG] on
+                // TextField::ScrollDown/ScrollUp for why those two names carry those two signs.
+                // DWARF cpp:76 KF_TIME_TO_SCROLL_ONE_LINE: -0.2f is the folded literal 0x82020A84 (ARTIST
+                // 0x824DE868), the positive uses read the object 0x820662F8 (0x824DE984).
+                if (mfScrollAccumulator <= -KF_TIME_TO_SCROLL_ONE_LINE)
+                {
+                    mTOSText.ScrollDown();                       // X360 `stw 1, 0x90(field)`
+                    mfScrollAccumulator = mfScrollAccumulator + KF_TIME_TO_SCROLL_ONE_LINE;
+                }
+                else if (mfScrollAccumulator >= KF_TIME_TO_SCROLL_ONE_LINE)
+                {
+                    mTOSText.ScrollUp();                         // X360 `stw -1, 0x90(field)`
+                    mfScrollAccumulator = mfScrollAccumulator - KF_TIME_TO_SCROLL_ONE_LINE;
+                }
+                break;
+            }
             case KI_EVENT_ACCOUNT_SETTINGS:   HandleAccountSettings(lpEvent);       break;
             case KI_EVENT_ACCOUNT_UPDATE_END: HandleAccountUpdateComplete(lpEvent); break;
             case KI_EVENT_NEWS_AND_TOS:       HandleNewsAndTOSEvent(lpEvent);       break;
 
             case KI_EVENT_DISCONNECTED:
-                // The online session dropped out from under the tab: stop waiting on the
-                // account-management overlay and raise the lobby-disconnect one instead.
+                // The online session dropped out from under the tab (ARTIST 0x824DE9C0..0x824DEA40): stop waiting
+                // on the account-management overlay, raise the lobby-disconnect one, then leave ("GO_BACK").
                 {
-                    GuiOverlayWaitFinishRequest lWait;
-                    lWait.Construct(KAC_OVERLAY_ACCT);
-                    mpStateInterface->OutputGuiEvent(lWait);
+                    GuiOverlayRequest lDisconnnectOverlayRequest;           // DWARF cpp:486
+                    GuiOverlayWaitFinishRequest lUpdatingOverlayFinished;   // DWARF cpp:487
 
-                    GuiOverlayRequest lRequest;
-                    lRequest.Construct(KAC_OVERLAY_DISC);
-                    mpStateInterface->OutputGuiEvent(lRequest);
+                    lUpdatingOverlayFinished.Construct(KAC_OVERLAY_ACCT);
+                    mpStateInterface->OutputGuiEvent(lUpdatingOverlayFinished);
+
+                    lDisconnnectOverlayRequest.Construct(KAC_OVERLAY_DISC);
+                    mpStateInterface->OutputGuiEvent(lDisconnnectOverlayRequest);
+                    SendStateEvent("GO_BACK");
                 }
                 break;
 
@@ -464,40 +501,9 @@ namespace BrnGui
         }
 
         const f32 lfValue = lpAxis->mfYAxis;
-        mfScrollAxis = (lfValue < KF_AXIS_DEAD_ZONE_LOW || lfValue > KF_AXIS_DEAD_ZONE_HIGH)
+        mfScrollAxis = (lfValue < -KF_AXIS_DEAD_ZONE || lfValue > KF_AXIS_DEAD_ZONE)
                            ? lfValue
                            : 0.0f;
-    }
-
-    // ---- UpdateTOSScroll (UpdatePermanent's event-26 arm @0x824DE948) --------------
-    // Integrate the latched axis into an accumulator and step the text field one line
-    // each time it crosses +/-0.2, carrying the remainder.
-    void CrashNavAccountManagement::UpdateTOSScroll(const CgsModule::Event* lpEvent)
-    {
-        if (mfScrollAxis == 0.0f)
-        {
-            mfScrollAccumulator = 0.0f;
-            return;
-        }
-
-        // Event 26 is DWARF CgsGui::GuiEventTimeInfo (CgsGuiEventTypeDefs.h:206): the frame delta is GetTimeStep().
-        const CgsGui::GuiEventTimeInfo* lpTick = reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent);
-
-        // X360 `fmadds f0, dt, axis, accumulator`.
-        mfScrollAccumulator = lpTick->GetTimeStep() * mfScrollAxis + mfScrollAccumulator;
-
-        // The two arms store +1 and -1 into the field's scroll delta; see the [FLAG] on
-        // TextField::ScrollDown/ScrollUp for why those two names carry those two signs.
-        if (mfScrollAccumulator <= KF_SCROLL_STEP_LOW)
-        {
-            mTOSText.ScrollDown();                       // X360 `stw 1, 0x90(field)`
-            mfScrollAccumulator = mfScrollAccumulator + KF_SCROLL_STEP_HIGH;
-        }
-        else if (mfScrollAccumulator >= KF_SCROLL_STEP_HIGH)
-        {
-            mTOSText.ScrollUp();                         // X360 `stw -1, 0x90(field)`
-            mfScrollAccumulator = mfScrollAccumulator - KF_SCROLL_STEP_HIGH;
-        }
     }
 
     // ---- HandleTriggers @0x824B8180 ------------------------------------------------

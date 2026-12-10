@@ -99,7 +99,6 @@ namespace BrnGui
         void HandleAccountSettings(const CgsModule::Event* lpEvent);       // @0x824B8218
         void HandleAccountUpdateComplete(const CgsModule::Event* lpEvent); // @0x824CE3D0
         void HandleNewsAndTOSEvent(const CgsModule::Event* lpEvent);       // @0x824BCFB0
-        void UpdateTOSScroll(const CgsModule::Event* lpEvent);             // UpdatePermanent's event-26 arm
         void ApplyAndSaveSettings();                                       // @0x824CE4C8
         void TriggerSound(EGameInputActions leButton);                     // @0x824CE698 (DWARF cpp:907)
         // Refresh mTOSText from meTOSTextState (the X360 inlines this three-statement
@@ -123,5 +122,7 @@ namespace BrnGui
     private:
         static const s32 maiEventToObserve[9];   // DWARF BrnCrashNavAccountManagement.cpp:30
         static const s32 miNumEventsObserved;   // DWARF BrnCrashNavAccountManagement.cpp:43
+        static const f32 KF_TIME_TO_SCROLL_ONE_LINE;   // DWARF BrnCrashNavAccountManagement.cpp:76 (== 0.2f)
+        static const f32 KF_AXIS_DEAD_ZONE;            // DWARF BrnCrashNavAccountManagement.cpp:77 (== 0.25f)
     };
 }

@@ -2299,18 +2299,21 @@ void MapIconManager::SetUseEventIcons(GuiEventDrawEventIcons::EIconDisplayType l
 
     if (meEventIconDisplayType != leIconDisplayType)
     {
-        if (leIconDisplayType == GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT)
-        {
-            mEventIconManager.ReleaseResources(lpStateInterface, lfValue);
-            meEventIconDisplayType = GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT;
-        }
-        else
+        // ARTIST 0x82523898 `beq` to the release arm on COUNT: the Prepare arm is the fall-through, so it is
+        // the `if` (the release call sits last, 0x825238C8).
+        if (leIconDisplayType != GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT)
         {
             mEventIconManager.Prepare(lpStateInterface, mpGuiCache, lfValue,
                                       static_cast<s32>(leIconDisplayType),
                                       lpuUnknown, liUnknown);
-            meEventIconDisplayType = leIconDisplayType;
         }
+        else
+        {
+            mEventIconManager.ReleaseResources(lpStateInterface, lfValue);
+        }
+        // One store after both arms: ARTIST's two `stw r30` (0x825238B8 / 0x825238CC) write the parameter
+        // register in each arm's tail.
+        meEventIconDisplayType = leIconDisplayType;
     }
 }
 

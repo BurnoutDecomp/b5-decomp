@@ -424,19 +424,28 @@ namespace BrnGui
 
     bool GuiModule::Prepare2(BrnResource::GameDataIO::InputBuffer* lpGameDataInput)
     {
-        if (muPrepare2State < 2)
+        switch (muPrepare2State)
         {
+        case 0:
+        case 1:
             muPrepare2State = 1;
             if (!mWorldDataController.Prepare2(lpGameDataInput))
                 return false;
-        }
-        else if (muPrepare2State >= 3)
-        {
+            muPrepare2State = 2;
+            return true;
+
+        case 2:
+            muPrepare2State = 2;
+            return true;
+
+        default:
+            // ARTIST dispatches `cmplwi 1; blt; beq` (states 0 and 1 to one arm), then `cmplwi 3; blt` for
+            // state 2 (0x825194D4..0x825194E4), and keeps this failure as the fall-through (0x825194E8); the
+            // stacked labels compile to one `cmplwi 2` range test here (91.5), and a separate arm per label
+            // (88.9) matches the dispatch but merges the two `return false` epilogues ARTIST keeps apart.
             CGS_FAIL_AT("Invalid prepare state", CGS_ARTIST_FILE, 658);
             return false;
         }
-        muPrepare2State = 2;
-        return true;
     }
 
     void GuiModule::PrepareNativeSystemNotifications()

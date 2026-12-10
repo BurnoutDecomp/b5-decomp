@@ -1486,9 +1486,16 @@ namespace BrnGui
         if (mbIgnoreDisconnectedPopup)
         {
             // The disconnect was asked for: leave without raising a popup.
+            // All three arms drop the cached record with the same three stores (stb +0x3754, stw +0x3750,
+            // stb +0x37EB) and each leaves through its own epilogue (ARTIST 0x824D8938 / 0x824D8984 /
+            // 0x824D89A8), so the stores are written in each arm.
             if (mbJunkyardEntered)
             {
                 HandleEnteringJunkyard();
+                mCachedHandleDisconnectEvent.macReason[0] = 0;
+                mCachedHandleDisconnectEvent.meLastError  = 0;
+                mbCachedDisconnectEventToHandle           = false;
+                return;
             }
             else if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
             {
@@ -1497,25 +1504,26 @@ namespace BrnGui
                 // (stw r27, with r27 == 0, at 0x824D8964) into the record it hands the
                 // out-of-line OutputGuiEvent<GuiEventNetworkSuspension> instantiation,
                 // which posts { 4, 45, 12, 0 } on channel 40.
-                CgsGui::GuiEventNetworkSuspension lSuspension;
-                lSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                CgsGui::GuiEventNetworkSuspension lSuspensionEvent;   // DWARF cpp:907
+                lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
 
-                mpStateInterface->OutputGuiEvent(lSuspension);
+                mpStateInterface->OutputGuiEvent(lSuspensionEvent);
 
                 mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                 SendStateEvent("GO_BACK_EASY");
+                mCachedHandleDisconnectEvent.macReason[0] = 0;
+                mCachedHandleDisconnectEvent.meLastError  = 0;
+                mbCachedDisconnectEventToHandle           = false;
+                return;
             }
             else
             {
                 SendStateEvent("GO_BACK");
+                mCachedHandleDisconnectEvent.macReason[0] = 0;
+                mCachedHandleDisconnectEvent.meLastError  = 0;
+                mbCachedDisconnectEventToHandle           = false;
+                return;
             }
-
-            // All three arms drop the cached record (the X360 repeats the same three
-            // stores per arm -- stb +0x3754, stw +0x3750, stb +0x37EB).
-            mCachedHandleDisconnectEvent.macReason[0] = 0;
-            mCachedHandleDisconnectEvent.meLastError  = 0;
-            mbCachedDisconnectEventToHandle           = false;
-            return;
         }
 
         if (lpDisconnectedEvent->macReason[0] != 0)

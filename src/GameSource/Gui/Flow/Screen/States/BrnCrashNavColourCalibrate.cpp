@@ -360,31 +360,32 @@ namespace BrnGui
     // arm and keeps walking).
     bool CrashNavColourCalibrate::UpdateInitSetup()
     {
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
+        const CgsModule::Event* lpEvent;            // DWARF cpp:293
+        s32 liEventSize;                            // DWARF cpp:294
+        s32 liEventId;                              // DWARF cpp:295
+        bool lbReturnValue = false;                 // DWARF cpp:289
 
-        bool lbGotCache = false;
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-
-        for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
+        // ARTIST 0x824C1B78 / 0x824C1C2C reload the queue pointer (this + 0x18) at each call and store nothing
+        // into lpEvent / liEventSize first: no queue local, no initialisers.
+        for (liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             if (liEventId != KI_EVENT_GUI_CACHE)
             {
                 continue;
             }
 
-            const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
+            const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);   // DWARF cpp:303
             // X360 cpp:304 -- the streamed form; note the message names OnEnter, not this
             // function (the console's own wording, kept verbatim).
             CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0,
     "Invalid cache in CrashNavColourCalibrate::OnEnter", CGS_ARTIST_FILE, 304);
-            lbGotCache = true;
+            lbReturnValue = true;
             mpGuiCache = lpCacheEvent->mpCachePointer;
         }
 
-        return lbGotCache;
+        return lbReturnValue;
     }
 
     // ---- UpdateLoading @ 0x824CE900 ------------------------------------------------
@@ -436,14 +437,15 @@ namespace BrnGui
     // Update's tail does that.
     void CrashNavColourCalibrate::UpdatePermanent()
     {
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
+        const CgsModule::Event* lpEvent;   // DWARF cpp:470
+        s32 liEventSize;                   // DWARF cpp:471
+        s32 liEventId;                     // DWARF cpp:472
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-
-        for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
+        // ARTIST 0x824DEAEC..0x824DEAF0 and 0x824DEB1C reload the queue pointer (this + 0x18) at each call and
+        // store nothing into lpEvent / liEventSize first: no queue local, no initialisers.
+        for (liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             if (liEventId == KI_EVENT_CONTROLLER_INPUT_PRESSED)
             {

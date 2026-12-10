@@ -478,32 +478,33 @@ namespace BrnGui
     // =======================================================================
     bool FBurnMainHudState::UpdateSetupState()
     {
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-        if (lpInQueue == 0)
-            return false;
+        const CgsModule::Event* lpEvent;   // DWARF cpp:1302
+        s32 liEventSize;                   // DWARF cpp:1303
+        s32 liEventId;                     // DWARF cpp:1304
 
         mpCache = 0;
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
+        // ARTIST 0x82480EBC / 0x82480F70 reload the queue pointer (this + 0x18) at each call and test nothing
+        // before the first GetFirstEvent (no null guard), nor store into lpEvent / liEventSize first.
+        for (liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             if (liEventId == 64)
             {
-                GuiCache* lpCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
-                CGS_ASSERT_STREAM_AT(lpCache != 0, "Invalid cache in FBurnMainHudState::OnEnter", CGS_ARTIST_FILE, 1322);   // cpp:1322
-                mpCache = lpCache;
+                const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);   // DWARF cpp:1314
+                CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in FBurnMainHudState::OnEnter", CGS_ARTIST_FILE, 1322);   // cpp:1322
+                mpCache = lpCacheEvent->mpCachePointer;
             }
         }
 
         if (mpCache == 0)
             return false;
 
-        // The pause gate: no live game mode and no override -> hand the FSM "PAUSE"
-        // (X360 cache words +19256 / +80784).
-        if (mpCache->GetGameMode() == -1 && !mpCache->IsLoadingScreenVisible())
+        // The pause gate: no active controller and no loading screen -> hand the FSM "PAUSE"
+        // (ARTIST 0x82480F98..0x82480FB4 reads cache +0x4B38, the active-controller index, then +0x13B90;
+        // the PC-era text compared the game mode at +0x9E58 here).
+        if (mpCache->GetActiveControllerIndex() == -1 && !mpCache->IsLoadingScreenVisible())
         {
             SendStateEvent("PAUSE");
             return false;
@@ -525,37 +526,28 @@ namespace BrnGui
         mSatNavComponent.SetCachePointer(mpCache);
         meSatNavEventFilter  = mpCache->GetSatNavEventFilter();          // cache+0x8034
         mbEventFilterEnabled = mpCache->GetSatNavEventFilterEnabled();   // cache+0x8038
-        if (mbEventFilterEnabled)
-            EnableSatNavEventsFilter();
-        else
+        if (!mbEventFilterEnabled)
             DisableSatNavEventsFilter();
+        else
+            EnableSatNavEventsFilter();
 
         GuiEventEventStateRequest lRequestEventStates;   // DWARF cpp:1389
         mpStateInterface->OutputGuiEvent(lRequestEventStates);
 
         if (mbHudMessages)
         {
-            // [gateui r3] X360 UpdateSetupState @0x82480EA0, verbatim:
+            // [gateui r3] X360 UpdateSetupState @0x82480EA0 (0x82481084..0x824810BC), verbatim:
             //     SetController (GuiCache::GetHudMessageController(cache));
             //     SetDirector   (GuiCache::GetHudMessageDirector  (cache));
             //     SetGameMode   (*(cache + 40536));
-            // Both cache getters exist now. The controller one is GATED on the pointer
-            // being present because GuiCache::GetHudMessageController asserts non-null and
-            // this runs every frame until the state leaves SETUP -- the same bring-up gate
-            // BrnGuiModule.cpp already uses at its own SetController site. The producer
-            // (GameDataModule::PrepareHudMessages) landed this round; the one hand-off that
-            // fills GuiCache::mpHudMessageController is a conductor edit in the gateui r3
-            // report.
-            if (mpCache->HasHudMessageController())
-                mHudMessageComponent.SetController(mpCache->GetHudMessageController());
+            // ARTIST calls GetHudMessageController unconditionally: it tests no pointer first.
+            mHudMessageComponent.SetController(mpCache->GetHudMessageController());
 
             mHudMessageComponent.SetDirector(mpCache->GetHudMessageDirector());
-            mHudMessageComponent.SetGameMode(
-                static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(
-                    GuiCache_GetGameModeType(mpCache)));
+            mHudMessageComponent.SetGameMode(mpCache->GetGameMode());   // cache + 0x9E58 (ARTIST 0x824810B8)
         }
 
-        if (mbRoadRuleComponent)
+        if (mbRoadRuleComponent == true)   // cmplwi 1 (ARTIST 0x824810C0)
         {
             // [H2] X360 UpdateSetupState @0x82480EA0 tail: adopt the cache, then
             // adopt its active road rule.

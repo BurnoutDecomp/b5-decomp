@@ -34,7 +34,7 @@
 //                                               state-change arms)
 //   +0x00C4  mPlayMode                         (BrnGui::TextField, 0x128 bytes)
 // The two bit sets encode a 2-BIT PER-TRACK MODE, and they encode it INVERTED:
-//   mode 0 -> high=set,   low=set        GetTrackMode = (high ? 0 : 2) + (low ? 0 : 1)
+//   mode 0 -> high=set,   low=set        GetTrackMode = high ? (low ? 0 : 1) : (low ? 2 : 3)
 //   mode 1 -> high=set,   low=clear
 //   mode 2 -> high=clear, low=set
 //   mode 3 -> high=clear, low=clear
@@ -133,7 +133,8 @@ namespace BrnGui
         void SetSendDrawInformationPending(bool lbPending) { mbDrawSendPending = lbPending; }
 
         // @0x82426A60 / @0x82426DA0 -- the inverted 2-bit codec described in the banner.
-        ETraxPlayState GetTrackMode(s32 liTrackIndex) const;
+        // DWARF h:279 declares GetTrackMode non-const.
+        ETraxPlayState GetTrackMode(s32 liTrackIndex);
         void           SetTrackMode(s32 liTrackIndex, ETraxPlayState leMode);
 
         // DWARF :237/:240..:248/:251/:253/:254 -- class statics, see the banner.

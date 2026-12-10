@@ -185,26 +185,27 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(luID != 0, "luID != 0", CGS_ARTIST_FILE, 746);
 
-        uint32_t luIndex = 0;
-        const SatNavTile::sTileCache* lpRequestedTile = &maRequestedTiles[0];
-        while (lpRequestedTile->muID != luID)
+        uint32_t luIndex;   // DWARF cpp:748
+
+        for (luIndex = 0; luIndex < KU_TILE_ARRAY_SIZE; ++luIndex)
         {
-            ++luIndex;
-            ++lpRequestedTile;
-            if (luIndex >= KU_TILE_ARRAY_SIZE)
+            const SatNavTile::sTileCache& lpRequestedTile = maRequestedTiles[luIndex];   // DWARF cpp:753
+            if (lpRequestedTile.muID == luID)
             {
-                uint32_t luFreeIndex = 0;
-                for (lpRequestedTile = &maRequestedTiles[0];
-                     lpRequestedTile->muID != 0 || lpRequestedTile->meState != SatNavTile::E_STATE_UNLOADED;
-                     ++lpRequestedTile)
-                {
-                    if (++luFreeIndex >= KU_TILE_ARRAY_SIZE)
-                        return SatNavTile::E_STATE_FULL;
-                }
-                return lpRequestedTile->meState;
+                return lpRequestedTile.meState;
             }
         }
-        return lpRequestedTile->meState;
+
+        // No slot owns the id: the first free slot (no id, unloaded), else FULL.
+        for (luIndex = 0; luIndex < KU_TILE_ARRAY_SIZE; ++luIndex)
+        {
+            const SatNavTile::sTileCache& lpRequestedTile = maRequestedTiles[luIndex];   // DWARF cpp:763
+            if (lpRequestedTile.muID == 0 && lpRequestedTile.meState == SatNavTile::E_STATE_UNLOADED)
+            {
+                return lpRequestedTile.meState;
+            }
+        }
+        return SatNavTile::E_STATE_FULL;
     }
 
     // @0x82448540 -- rebuild mActiveTextures from the low-res texture plus every LOADED

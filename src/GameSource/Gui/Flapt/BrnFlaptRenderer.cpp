@@ -53,10 +53,11 @@ void FlaptRenderer::StartRenderingFrame()
     mpCurrentTexture = 0;
     mpCurrentBlendState = 0;
 
-    CgsGraphics::Im2dRenderBuffer* lpBuffer = mpImRenderSet->mpIm2dRenderBuffer;
-    lpBuffer->BeginRendering();
-    lpBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
-    lpBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOff);
+    // ARTIST 0x824706B4..0x824706F4 re-reads this->mpImRenderSet->mpIm2dRenderBuffer before each of the three
+    // calls (no buffer local); `this` stays in r31.
+    mpImRenderSet->mpIm2dRenderBuffer->BeginRendering();
+    mpImRenderSet->mpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+    mpImRenderSet->mpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOff);
 }
 
 // ---- SetShader @ 0x82470718 ----------------------------------------------

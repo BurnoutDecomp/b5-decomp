@@ -225,8 +225,7 @@ void FlaptManager::Update(f32 lfTimeStep)
 void FlaptManager::Render()
 {
     CgsDev::PerfMonCpu::StartMonitor(BrnGui::GuiPerfmons::miFlaptRender);
-    const s32 liTotalMonitor = giFlaptRenderMonitorTotal;
-    CgsDev::PerfMonCpu::StartMonitor(liTotalMonitor);
+    CgsDev::PerfMonCpuHelper lCpuAutoPerfMon_miRenderPerfMon(giFlaptRenderMonitorTotal);   // DWARF cpp:251
 
     mRenderer.StartRenderingFrame();
 
@@ -240,7 +239,6 @@ void FlaptManager::Render()
     mRenderer.mpCurrentBlendState = 0;
 
     CgsDev::PerfMonCpu::StopMonitor(BrnGui::GuiPerfmons::miFlaptRender);
-    CgsDev::PerfMonCpu::StopMonitor(liTotalMonitor);
 }
 
 }

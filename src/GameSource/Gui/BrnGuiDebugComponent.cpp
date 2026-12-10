@@ -758,19 +758,25 @@ void GuiDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender)
 }
 
 // ARTIST824ED288. lpUserData is an integer menu index, not a component pointer.
-void GuiDebugComponent::ToggleRaceHudComponentsCallback(void* lpValue, void* lpUserData)
+void GuiDebugComponent::ToggleRaceHudComponentsCallback(void* lpValue, void* lpData)
 {
     (void)lpValue;
-    GuiDebugComponent* lpThis = GetSingletonPtr();
-    RaceMainHudState* lpRaceMainHudState = lpThis->mpGuiModule->mHudFlow.mpRaceMainHudState;
-    const bool lbOverride = lpThis->mbToggleableRaceHUDEnabled;
-    if (reinterpret_cast<uintptr_t>(lpUserData) != 21 && !lbOverride)
-        return;
-    if (lbOverride)
-        lpRaceMainHudState->ForceReenter(true,
-            GetSingletonPtr()->mabTogglableRaceHUDElementsState);
-    else
-        lpRaceMainHudState->ForceReenter(false, 0);
+    // DWARF cpp:1284 / :1285. ARTIST 0x824ED2E0..0x824ED304: the id 21 (the master toggle) tests the flag and
+    // falls to either ForceReenter call; any other id returns unless the flag is set.
+    int32_t liComponentEnum = static_cast<int32_t>(reinterpret_cast<uintptr_t>(lpData));
+    RaceMainHudState* lpRaceMainHUD = GetSingletonPtr()->mpGuiModule->mHudFlow.mpRaceMainHudState;
+
+    if (liComponentEnum == 21)
+    {
+        if (GetSingletonPtr()->mbToggleableRaceHUDEnabled)
+            lpRaceMainHUD->ForceReenter(true, GetSingletonPtr()->mabTogglableRaceHUDElementsState);
+        else
+            lpRaceMainHUD->ForceReenter(false, 0);
+    }
+    else if (GetSingletonPtr()->mbToggleableRaceHUDEnabled)
+    {
+        lpRaceMainHUD->ForceReenter(true, GetSingletonPtr()->mabTogglableRaceHUDElementsState);
+    }
 }
 
 // ARTIST825131E0: zero exactly the two bit words and song index, then set preview.

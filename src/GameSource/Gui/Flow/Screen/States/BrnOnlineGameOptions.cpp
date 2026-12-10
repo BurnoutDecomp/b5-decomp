@@ -243,7 +243,18 @@ namespace BrnGui
             case 17:                     // FLAG: DWARF E_MODE_ONLINE_MODE_END / E_MODE_COUNT
                 return 5;
 
-            default:                     // 10 race, 15 free-burn lobby, 16 showtime, ...
+            // ARTIST's table (0x82485AB8..0x82485AD4) spans 10..17: the unused slots 10, 15 and 16 point at the
+            // default's `li r3,0`, so the original named them as cases of their own.
+            case 10:                     // E_MODE_ONLINE_RACE
+                return 0;
+
+            case 15:                     // free-burn lobby
+                return 0;
+
+            case 16:                     // showtime
+                return 0;
+
+            default:
                 return 0;
         }
     }
@@ -646,6 +657,8 @@ namespace BrnGui
         // Live length of the common list (walked to its terminator). The console peels the
         // first entry's test out of the loop; kept as written so an already-empty list
         // counts zero rather than walking off the front.
+        s32 liOptionIndex = miStartItem;   // DWARF cpp:1338 (ARTIST 0x824905C0 loads it before the count walk)
+        CreateMatchOptions::EOption leOption;   // DWARF cpp:1339
         s32 liNumCommonOptions = 0;
         if (mpCommonOptions[0] != CreateMatchOptions::E_OPTION_TERMINATOR)
         {
@@ -659,16 +672,17 @@ namespace BrnGui
         }
 
         // Nothing of the common list is on screen once the window has scrolled past it.
-        if (miStartItem < liNumCommonOptions)
+        if (liOptionIndex < liNumCommonOptions)
         {
             // Entry i lands on toggle row (i - miStartItem). The console re-reads
             // miStartItem from the object on every iteration (`lwz r11, 0(r27)`); it does
             // not change, so the subtraction is written directly.
-            s32 liOptionIndex = miStartItem;
-            while (mpCommonOptions[liOptionIndex] != CreateMatchOptions::E_OPTION_TERMINATOR)
+            leOption = mpCommonOptions[liOptionIndex];
+            while (leOption != CreateMatchOptions::E_OPTION_TERMINATOR)
             {
-                SetupOptions(liOptionIndex - miStartItem, mpCommonOptions[liOptionIndex]);
+                SetupOptions(liOptionIndex - miStartItem, leOption);
                 ++liOptionIndex;
+                leOption = mpCommonOptions[liOptionIndex];
             }
         }
     }
