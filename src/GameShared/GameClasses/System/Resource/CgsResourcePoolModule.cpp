@@ -411,28 +411,28 @@ namespace CgsResource
     // pool output queue (tag 6). The X360 routes that response back to the requester via the shuttle.
     void PoolModule::DoAcquireResourceRequest(const Events::AcquireResourceRequest* lpRequest, PoolIO::OutputBuffer* lpOutput)
     {
-        CGS_ASSERT_AT(lpOutput != 0, "lpOutputBuffer", CGS_ARTIST_POOL_MODULE_FILE, 1331);
-
+        // DWARF CgsPoolModule.cpp:1329..:1336 (locals lpOutputBuffer, lResponse, lHandle, lpEntry).
+        PoolIO::OutputBuffer* lpOutputBuffer;
         Events::AcquireResourceResponse lResponse;
-        static_cast<Events::PoolEvent&>(lResponse) = static_cast<const Events::PoolEvent&>(*lpRequest);   // echo user/id/pool
-        lResponse.SetResourceId(lpRequest->mResourceId);
-        CgsResource::ResourceHandle lHandle;
-        lHandle.Clear();
+        ResourceHandle lHandle;
+        Entry* lpEntry;
 
-        Pool* lpPool = GetPool(lpRequest->miPoolId);
-        if (lpPool != 0)
+        lpOutputBuffer = lpOutput;
+        CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_POOL_MODULE_FILE, 1331);
+
+        lpEntry = maPools[GetPoolIndex(lpRequest->GetPoolId())].FindResource(lpRequest->GetResourceId(), false, 2, 0);
+        if (lpEntry == 0)
         {
-            // ARTIST828FCD88..C0 passes literal false and null; neither is request data.
-            Entry* lpEntry = lpPool->FindResource(lpRequest->mResourceId, false, 2, 0);
-            if (lpEntry != 0)
-            {
-                lHandle.mpResourceMemory = &lpEntry->GetResourceMemory().m_baseResources[E_MEMTYPE_MAINMEMORY];
-                lHandle.mpSourceEntry    = lpEntry;
-            }
+            lResponse.Construct(lpRequest->GetUser(), lpRequest->GetEventId(), lpRequest->GetPoolId(),
+                                lpRequest->GetResourceId(), NULLResourceHandle);
         }
-        lResponse.SetHandle(lHandle);
-        lpOutput->GetPoolOutputQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResponse), 6,
-                                                 static_cast<s32>(sizeof(lResponse)));
+        else
+        {
+            lResponse.Construct(lpRequest->GetUser(), lpRequest->GetEventId(), lpRequest->GetPoolId(),
+                                lpRequest->GetResourceId(), lpEntry->mPtr.GetResourceHandle());
+        }
+
+        lpOutputBuffer->GetPoolOutputQueue()->AddEvent(lResponse);
     }
 
     // @ 0x828FCE40 - acquire EVERY resource named by a resource-ID-LIST resource into the caller's handle
@@ -612,8 +612,7 @@ namespace CgsResource
         lRequest.SetParentBankId(lpRequest->miParentBankId);
         lRequest.SetBankName(lpRequest->mpcName);
         lRequest.SetDescriptor(&lDescriptor);
-        PoolIO::OutputBuffer::PoolOutputQueue* lpQueue = lpPoolOutput->GetPoolResourceRequestQueue();
-        lpQueue->AddEvent(&lRequest, 10, sizeof(lRequest));
+        lpPoolOutput->GetPoolResourceRequestQueue()->CreateResource(lRequest);
     }
 
     // ARTIST 0x82905000. The original conversion has no bank-id store. The current

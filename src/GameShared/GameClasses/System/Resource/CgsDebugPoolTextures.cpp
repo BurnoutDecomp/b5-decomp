@@ -2,6 +2,7 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/texture.h"
 
 #include <cstdlib>   // qsort (the per-frame entry sort)
+#include <cstdio>    // sprintf (the Render size string)
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                // CgsDev::Assert::Begin/Fire/EndAssert
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                           // CgsCore::SPrintf
@@ -12,6 +13,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsTypes.h"      // CgsDev::DebugUI::Metrics
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h" // Debug2DImmediateRender, RGBA
 #include "rw/rwcore_structs.h"                                                    // rw::IResourceAllocator / Resource / ResourceDescriptor
+#include "rw/math/vpu/vector2_operation.h"                                        // vpu::operator+ / - / * (RenderTextureActualSize)
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. Semantic parity, not byte-match. Source-of-truth is the
 // X360 pseudocode/asm for behaviour + calling convention; the DecFIGS DWARF for declaration shape.
 //
@@ -42,10 +44,6 @@ namespace
     const u32 KU_TYPEID_INSTANCE = 35;    // 0x23: an instance-list entry
     const u32 KU_TYPEID_MODEL    = 42;    // 0x2A: a model entry
 
-    // Render layout constants (X360 .rdata floats).
-    const f32 KF_TEXT_LINE_STEP = 12.0f;   // flt_82013FB0  vertical step between stat lines
-    const f32 KF_TEXT_SCALE     = 10.0f;   // flt_82004A20  stat-line text scale
-    const f32 KF_DISPLAY_INSET  = 100.0f;  // flt_820049E0  texture-display box inset from the window edges
 
     // The X360 packs an opaque-black text colour (li r8, 0xFF000000 == -16777216) for the stat lines.
     // KU_TEXT_COLOUR retired (no DWARF name): its 7 use(s) spell rw::RGBA(0, 0, 0, 255), the immediate the u32 constant gave
@@ -110,35 +108,30 @@ namespace CgsResource
     // ================================================================================================
     s32 DebugPoolTextures::CountInstancesThatUseTexture(renderengine::Texture* lpTexture)
     {
+        // DWARF CgsDebugPoolTextures.cpp:408..:413 (locals luIndex, lInstanceListResource, lpList,
+        // luInstanceIndex, liCount); calls SmallResource's constructor, BaseResourcePtr::GetResource and
+        // InstanceList::GetInstanceModel (both header-inline). ARTIST re-reads the pool's entry count and the
+        // list's instance count at every loop test.
+        u16 luIndex;
+        SmallResource lInstanceListResource;
+        CgsGraphics::InstanceList* lpList;
+        u32 luInstanceIndex;
         s32 liCount = 0;
 
-        const u32 luMaxResources = mpPool->GetMaxResources();
-        for (u32 luEntry = 0; luEntry < luMaxResources; ++luEntry)
+        for (luIndex = 0; luIndex < mpPool->GetMaxResources(); ++luIndex)
         {
-            if ((mpPool->GetEntryStatusDirect(luEntry) & KU8_ENTRY_STATUS_INUSE) == 0)
-                continue;
-
-            const Entry* lpEntry = mpPool->GetEntryDirect(luEntry);
-            if (lpEntry->mpResourceType->GetCachedId() != KU_TYPEID_INSTANCE)
-                continue;
-
-            const CgsGraphics::InstanceList* lpList =
-                static_cast<const CgsGraphics::InstanceList*>(lpEntry->GetResourceMemory().m_baseResources[0]);
-            if (lpList->muNumInstances == 0)
-                continue;
-
-            for (u32 luInstance = 0; luInstance < lpList->muNumInstances; ++luInstance)
+            if ((mpPool->GetEntryStatusDirect(luIndex) & KU8_ENTRY_STATUS_INUSE) != 0)
             {
-                CGSDPT_FIRE_ASSERT(luInstance < lpList->muArraySize, "Instance index out of range",
-                                   "..\\..\\..\\GameShared\\GameClasses\\Graphics/Instances/CgsInstance.h", 288);
-
-                // Keep the inlined accessor's original assertion coordinates above,
-                // resolving both serialized four-byte slots through the shared types.
-                const CgsGraphics::Ptr32<CgsGraphics::Instance> lInstances = { lpList->muaInstances };
-                const CgsGraphics::Instance& lrInstance = lInstances[luInstance];
-                const CgsGraphics::Model* lpModel = lrInstance.mpModel.Get();
-                if (lpModel->UsesTexture(lpTexture))
-                    ++liCount;
+                if (mpPool->GetEntryDirect(luIndex)->mpResourceType->GetCachedId() == KU_TYPEID_INSTANCE)
+                {
+                    mpPool->GetEntryDirect(luIndex)->mPtr.GetResource(&lInstanceListResource);
+                    lpList = static_cast<CgsGraphics::InstanceList*>(lInstanceListResource.m_baseResources[0]);
+                    for (luInstanceIndex = 0; luInstanceIndex < lpList->GetNumInstances(); ++luInstanceIndex)
+                    {
+                        if (lpList->GetInstanceModel(luInstanceIndex)->UsesTexture(lpTexture))
+                            ++liCount;
+                    }
+                }
             }
         }
 
@@ -151,22 +144,26 @@ namespace CgsResource
     // ================================================================================================
     s32 DebugPoolTextures::CountModelsThatUseTexture(renderengine::Texture* lpTexture)
     {
+        // DWARF CgsDebugPoolTextures.cpp:464..:467 (locals luIndex, lModelResource, lpModel, liCount); calls
+        // SmallResource's constructor and the header-inline BaseResourcePtr::GetResource. ARTIST re-reads
+        // the pool's entry count at every loop test.
+        u16 luIndex;
+        SmallResource lModelResource;
+        CgsGraphics::Model* lpModel;
         s32 liCount = 0;
 
-        const u32 luMaxResources = mpPool->GetMaxResources();
-        for (u32 luEntry = 0; luEntry < luMaxResources; ++luEntry)
+        for (luIndex = 0; luIndex < mpPool->GetMaxResources(); ++luIndex)
         {
-            if ((mpPool->GetEntryStatusDirect(luEntry) & KU8_ENTRY_STATUS_INUSE) == 0)
-                continue;
-
-            const Entry* lpEntry = mpPool->GetEntryDirect(luEntry);
-            if (lpEntry->mpResourceType->GetCachedId() != KU_TYPEID_MODEL)
-                continue;
-
-            const CgsGraphics::Model* lpModel =
-                static_cast<const CgsGraphics::Model*>(lpEntry->GetResourceMemory().m_baseResources[0]);
-            if (lpModel->UsesTexture(lpTexture))
-                ++liCount;
+            if ((mpPool->GetEntryStatusDirect(luIndex) & KU8_ENTRY_STATUS_INUSE) != 0)
+            {
+                if (mpPool->GetEntryDirect(luIndex)->mpResourceType->GetCachedId() == KU_TYPEID_MODEL)
+                {
+                    mpPool->GetEntryDirect(luIndex)->mPtr.GetResource(&lModelResource);
+                    lpModel = static_cast<CgsGraphics::Model*>(lModelResource.m_baseResources[0]);
+                    if (lpModel->UsesTexture(lpTexture))
+                        ++liCount;
+                }
+            }
         }
 
         return liCount;
@@ -178,26 +175,28 @@ namespace CgsResource
     // the source pool-entry index, and the graphics-system (video) memory size; when lbDoFullAnalysis
     // is set, also count the models/instances that use it. The X360 asserts the slot is in range.
     // ================================================================================================
-    void DebugPoolTextures::RegisterTexture(s32 liSlot, u16 luPoolEntryIndex, bool lbDoFullAnalysis)
+    void DebugPoolTextures::RegisterTexture(s32 liIndex, u16 luEntryIndex, bool lbFullAnalysis)
     {
-        CGSDPT_FIRE_ASSERT(liSlot < KI_MAX_TEXTURE_ENTRIES, "Index out of range\n", KPC_SOURCE_FILE, 545);
+        // DWARF CgsDebugPoolTextures.cpp:548 / :549 (locals lTextureResource, lpTexture). ARTIST keeps no entry
+        // reference: every store reloads mpTextureEntries and re-fetches the pool entry (0x828E5EA8..0x828E5F04).
+        SmallResource lTextureResource;
+        renderengine::Texture* lpTexture;
 
-        const Entry*           lpEntry = mpPool->GetEntryDirect(luPoolEntryIndex);
-        renderengine::Texture* lpTexture =
-            static_cast<renderengine::Texture*>(lpEntry->GetResourceMemory().m_baseResources[0]);
+        CGSDPT_FIRE_ASSERT(liIndex < KI_MAX_TEXTURE_ENTRIES, "Index out of range\n", KPC_SOURCE_FILE, 545);
 
+        mpPool->GetEntryDirect(luEntryIndex)->mPtr.GetResource(&lTextureResource);
+        lpTexture = static_cast<renderengine::Texture*>(lTextureResource.m_baseResources[0]);
+
+        mpTextureEntries[liIndex].mpTexture = lpTexture;
+        mpTextureEntries[liIndex].muEntryIndex = luEntryIndex;
         // The X360 takes the graphics-system descriptor's m_size (entry+0x10) as the entry's data size.
-        const u32 luDataSize = lpEntry->mResourceDescriptor.m_baseResourceDescriptors[1].m_size;
+        mpTextureEntries[liIndex].muDataSize =
+            mpPool->GetEntryDirect(luEntryIndex)->mResourceDescriptor.m_baseResourceDescriptors[1].m_size;
 
-        TextureEntry& lrEntry = mpTextureEntries[liSlot];
-        lrEntry.mpTexture     = lpTexture;
-        lrEntry.muEntryIndex  = luPoolEntryIndex;
-        lrEntry.muDataSize    = luDataSize;
-
-        if (lbDoFullAnalysis)
+        if (lbFullAnalysis)
         {
-            lrEntry.muModelsThatUseTexture    = static_cast<u16>(CountModelsThatUseTexture(lpTexture));
-            lrEntry.muInstancesThatUseTexture = static_cast<u16>(CountInstancesThatUseTexture(lpTexture));
+            mpTextureEntries[liIndex].muModelsThatUseTexture = static_cast<u16>(CountModelsThatUseTexture(lpTexture));
+            mpTextureEntries[liIndex].muInstancesThatUseTexture = static_cast<u16>(CountInstancesThatUseTexture(lpTexture));
         }
     }
 
@@ -206,59 +205,72 @@ namespace CgsResource
     // Draw the base window chrome, then (if a pool is bound and a texture is selected) print the
     // selected texture's stats line-by-line and draw the texture itself in the display box.
     // ================================================================================================
-    void DebugPoolTextures::Render(CgsDev::Debug2DImmediateRender* lpRender)
+    void DebugPoolTextures::Render(CgsDev::Debug2DImmediateRender* lp2dRender)
     {
-        Window::Render(lpRender);
+        // DWARF CgsDebugPoolTextures.cpp:125..:166 (locals lTextureResource, lpTexture, lfLineY, lacText,
+        // lacSizeString; calls SmallResource's constructor, the header-inline BaseResourcePtr::GetResource,
+        // Window::GetY and Vector2's constructor). ARTIST re-reads the pool entry at every use (0x828FFD14,
+        // 0x828FFD60), so no entry pointer is kept; the literals 10.0f / 12.0f / 100.0f are loaded from
+        // 0x82004A20 / 0x82013FB0 / 0x820049E0.
+        SmallResource lTextureResource;
+        renderengine::Texture* lpTexture;
+        f32 lfLineY;
+        char lacText[512];
+        char lacSizeString[256];
+
+        Window::Render(lp2dRender);
 
         if (mpPool == 0 || muTextureEntryIndex == 0xFFFF)
             return;
 
-        const Entry* lpEntry = mpPool->GetEntryDirect(muTextureEntryIndex);
-        renderengine::Texture* lpTexture =
-            static_cast<renderengine::Texture*>(lpEntry->GetResourceMemory().m_baseResources[0]);
+        mpPool->GetEntryDirect(muTextureEntryIndex)->mPtr.GetResource(&lTextureResource);
+        lpTexture = static_cast<renderengine::Texture*>(lTextureResource.m_baseResources[0]);
 
-        char lacText[512];
-        f32  lfY = GetY();
+        lfLineY = GetY();
 
         CgsCore::SPrintf(lacText, sizeof(lacText), "Texture %d of %d", miTextureIndex, miTotalTextures);
-        lpRender->DrawText(lacText, GetX(), lfY, KF_TEXT_SCALE, rw::RGBA(0, 0, 0, 255));
+        lp2dRender->DrawText(lacText, GetX(), lfLineY, 10.0f, rw::RGBA(0, 0, 0, 255));   // 10.0f 0x82004A20
 
-        lfY += KF_TEXT_LINE_STEP;
+        lfLineY += 12.0f;   // 12.0f 0x82013FB0
         CgsCore::SPrintf(lacText, sizeof(lacText), "Width: %d", lpTexture->GetWidth());
-        lpRender->DrawText(lacText, GetX(), lfY, KF_TEXT_SCALE, rw::RGBA(0, 0, 0, 255));
+        lp2dRender->DrawText(lacText, GetX(), lfLineY, 10.0f, rw::RGBA(0, 0, 0, 255));   // 10.0f 0x82004A20
 
-        lfY += KF_TEXT_LINE_STEP;
+        lfLineY += 12.0f;   // 12.0f 0x82013FB0
         CgsCore::SPrintf(lacText, sizeof(lacText), "Height: %d", lpTexture->GetHeight());
-        lpRender->DrawText(lacText, GetX(), lfY, KF_TEXT_SCALE, rw::RGBA(0, 0, 0, 255));
+        lp2dRender->DrawText(lacText, GetX(), lfLineY, 10.0f, rw::RGBA(0, 0, 0, 255));   // 10.0f 0x82004A20
 
-        lfY += KF_TEXT_LINE_STEP;
+        lfLineY += 12.0f;   // 12.0f 0x82013FB0
         CgsCore::SPrintf(lacText, sizeof(lacText), "Models: %d", miNumModelsThatUseCurrentTexture);
-        lpRender->DrawText(lacText, GetX(), lfY, KF_TEXT_SCALE, rw::RGBA(0, 0, 0, 255));
+        lp2dRender->DrawText(lacText, GetX(), lfLineY, 10.0f, rw::RGBA(0, 0, 0, 255));   // 10.0f 0x82004A20
 
-        lfY += KF_TEXT_LINE_STEP;
+        lfLineY += 12.0f;   // 12.0f 0x82013FB0
         CgsCore::SPrintf(lacText, sizeof(lacText), "Instances: %d", miNumInstancesThatUseCurrentTexture);
-        lpRender->DrawText(lacText, GetX(), lfY, KF_TEXT_SCALE, rw::RGBA(0, 0, 0, 255));
+        lp2dRender->DrawText(lacText, GetX(), lfLineY, 10.0f, rw::RGBA(0, 0, 0, 255));   // 10.0f 0x82004A20
 
-        // "MM" = main-memory size (descriptor[0]); the X360 reads it straight off the selected entry.
-        lfY += KF_TEXT_LINE_STEP;
-        const u32 luMainMemSize = lpEntry->mResourceDescriptor.m_baseResourceDescriptors[0].m_size;
-        CgsCore::SPrintf(lacText, sizeof(lacText), "MM: %u", luMainMemSize);
-        lpRender->DrawText(lacText, GetX(), lfY, KF_TEXT_SCALE, rw::RGBA(0, 0, 0, 255));
+        // "MM" = main-memory size (descriptor[0]), "VM" = graphics-system (video) memory in MB / KB / B.
+        lfLineY += 12.0f;   // 12.0f 0x82013FB0
+        CgsCore::SPrintf(lacText, sizeof(lacText), "MM: %u",
+                         mpPool->GetEntryDirect(muTextureEntryIndex)->mResourceDescriptor.m_baseResourceDescriptors[0].m_size);
+        lp2dRender->DrawText(lacText, GetX(), lfLineY, 10.0f, rw::RGBA(0, 0, 0, 255));   // 10.0f 0x82004A20
 
-        // "VM" = graphics-system (video) memory, formatted MB/KB/B.
-        const u32 luVideoMemSize = lpEntry->mResourceDescriptor.m_baseResourceDescriptors[1].m_size;
-        const u32 luMB = luVideoMemSize >> 20;
-        const u32 luKB = (luVideoMemSize - (luMB << 20)) >> 10;
-        const u32 luB  = luVideoMemSize - (((luMB << 10) + luKB) << 10);
-        char lacVideoMem[256];
-        CgsCore::SPrintf(lacVideoMem, sizeof(lacVideoMem), "%uMB %uKB %uB", luMB, luKB, luB);
-        CgsCore::SPrintf(lacText, sizeof(lacText), "VM: %s", lacVideoMem);
-        lpRender->DrawText(lacText, GetX(), lfY + KF_TEXT_LINE_STEP, KF_TEXT_SCALE, rw::RGBA(0, 0, 0, 255));
+        // The size string has no DWARF locals for its parts: ARTIST (0x828FFD7C..0x828FFDA4) loads the video-memory
+        // size once and evaluates each part from it as written here (multiply / divide by the unit; the shift
+        // spelling is folded by the XDK to a mask where ARTIST keeps slwi / srwi pairs). The macro only spells
+        // the repeated load.
+#define CGS_POOL_TEXTURE_VIDEO_MEMORY_SIZE \
+        (mpPool->GetEntryDirect(muTextureEntryIndex)->mResourceDescriptor.m_baseResourceDescriptors[1].m_size)
+        sprintf(lacSizeString, "%uMB %uKB %uB",
+                (CGS_POOL_TEXTURE_VIDEO_MEMORY_SIZE / 1048576),
+                ((CGS_POOL_TEXTURE_VIDEO_MEMORY_SIZE - (CGS_POOL_TEXTURE_VIDEO_MEMORY_SIZE / 1048576) * 1048576) / 1024),
+                CGS_POOL_TEXTURE_VIDEO_MEMORY_SIZE - ((CGS_POOL_TEXTURE_VIDEO_MEMORY_SIZE / 1048576) * 1024
+                    + ((CGS_POOL_TEXTURE_VIDEO_MEMORY_SIZE - (CGS_POOL_TEXTURE_VIDEO_MEMORY_SIZE / 1048576) * 1048576) / 1024)) * 1024);
+#undef CGS_POOL_TEXTURE_VIDEO_MEMORY_SIZE
+        CgsCore::SPrintf(lacText, sizeof(lacText), "VM: %s", lacSizeString);
+        lp2dRender->DrawText(lacText, GetX(), lfLineY + 12.0f, 10.0f, rw::RGBA(0, 0, 0, 255));   // 10.0f 0x82004A20, 12.0f 0x82013FB0
 
-        // Draw the selected texture into the display box: from (mfX + 100, mfY) to (mfWidth - 100, mfHeight).
-        const Vector2 lv2Position = Vector2(GetX() + KF_DISPLAY_INSET, GetY());
-        const Vector2 lv2Size     = Vector2(GetWidth() - KF_DISPLAY_INSET, GetHeight());
-        RenderTextureDisplay(lpRender, lv2Position, lv2Size);
+        // The display box: (X + 100, Y) and (width - 100, height); ARTIST builds the size first (call
+        // arguments are evaluated right to left).
+        RenderTextureDisplay(lp2dRender, Vector2(GetX() + 100.0f, GetY()), Vector2(GetWidth() - 100.0f, GetHeight()));   // 100.0f 0x820049E0
     }
 
     // ================================================================================================
@@ -266,29 +278,34 @@ namespace CgsResource
     // Dispatch the selected texture to the active render mode. The thumbnail modes pass their grid
     // size (8 / 16 / 32). Out-of-range render modes draw nothing.
     // ================================================================================================
-    void DebugPoolTextures::RenderTextureDisplay(CgsDev::Debug2DImmediateRender* lpRender,
-                                                 Vector2 lv2Position, Vector2 lv2Size)
+    void DebugPoolTextures::RenderTextureDisplay(CgsDev::Debug2DImmediateRender* lp2dRender,
+                                                 Vector2 lDisplayPos, Vector2 lDisplaySize)
     {
-        const Entry*           lpEntry   = mpPool->GetEntryDirect(muTextureEntryIndex);
-        renderengine::Texture* lpTexture =
-            static_cast<renderengine::Texture*>(lpEntry->GetResourceMemory().m_baseResources[0]);
+        // DWARF CgsDebugPoolTextures.cpp:591 / :592 (locals lTextureResource, lpTexture; calls SmallResource's
+        // constructor and the header-inline BaseResourcePtr::GetResource: the copy's two unused words are
+        // stored to the frame, ARTIST 0x828F8314..0x828F8318, so the dispatch below is not a tail call).
+        SmallResource lTextureResource;
+        renderengine::Texture* lpTexture;
+
+        mpPool->GetEntryDirect(muTextureEntryIndex)->mPtr.GetResource(&lTextureResource);
+        lpTexture = static_cast<renderengine::Texture*>(lTextureResource.m_baseResources[0]);
 
         switch (meRenderMode)
         {
         case E_DEBUGTEXTURERENDERMODE_ACTUALSIZE:
-            RenderTextureActualSize(lpTexture, lv2Position, lv2Size);
+            RenderTextureActualSize(lpTexture, lDisplayPos, lDisplaySize);
             break;
         case E_DEBUGTEXTURERENDERMODE_STRETCH:
-            RenderTextureStretched(lpTexture, lv2Position, lv2Size, true, true);
+            RenderTextureStretched(lpTexture, lDisplayPos, lDisplaySize, true, true);
             break;
         case E_DEBUGTEXTURERENDERMODE_THUMBNAILS8x8:
-            RenderThumbnails(lpRender, lv2Position, lv2Size, 8);
+            RenderThumbnails(lp2dRender, lDisplayPos, lDisplaySize, 8);
             break;
         case E_DEBUGTEXTURERENDERMODE_THUMBNAILS16x16:
-            RenderThumbnails(lpRender, lv2Position, lv2Size, 16);
+            RenderThumbnails(lp2dRender, lDisplayPos, lDisplaySize, 16);
             break;
         case E_DEBUGTEXTURERENDERMODE_THUMBNAILS32x32:
-            RenderThumbnails(lpRender, lv2Position, lv2Size, 32);
+            RenderThumbnails(lp2dRender, lDisplayPos, lDisplaySize, 32);
             break;
         default:
             break;
@@ -302,23 +319,22 @@ namespace CgsResource
     // X360 reads the screen size from the window Metrics ({mfScreenWidth, mfScreenHeight}) and divides
     // the box by it (the vrefp/Newton reciprocal sequence == a float divide). No-op if no callback.
     // ================================================================================================
-    void DebugPoolTextures::RenderTexture(renderengine::Texture* lpTexture, Vector2 lv2Position, Vector2 lv2Size,
-                                          bool lbFlag0, bool lbFlag1)
+    void DebugPoolTextures::RenderTexture(renderengine::Texture* lpTexture, Vector2 lPosition, Vector2 lSize,
+                                          bool lbIsFirst, bool lbIsLast)
     {
-        const CgsDev::DebugUI::Metrics& lrMetrics = GetMetrics();
-        const Vector2 lv2ScreenSize = Vector2(lrMetrics.mfScreenWidth, lrMetrics.mfScreenHeight);
+        // DWARF CgsDebugPoolTextures.cpp:379 (local lScreenSize; calls Vector2::Vector2 and Vector2::Set). ARTIST
+        // reads the metrics twice (0x828E5B58 / 0x828E5B68, the height first), stores the screen size, and
+        // divides both vectors lane by lane through the SDK's VecFloat reciprocal (vrefp, 0x828E5BBC..0x828E5C4C).
+        Vector2 lScreenSize;
+        lScreenSize.Set(GetMetrics().mfScreenWidth, GetMetrics().mfScreenHeight);
 
-        if (mpRenderTextureCallback == 0)
-            return;
-
-        // Normalise the box by the virtual screen size (X360 divides position & size by screen size).
-        const Vector2 lv2NormPosition =
-        Vector2(lv2Position.mV.x / lv2ScreenSize.mV.x, lv2Position.mV.y / lv2ScreenSize.mV.y);
-        const Vector2 lv2NormSize =
-        Vector2(lv2Size.mV.x / lv2ScreenSize.mV.x, lv2Size.mV.y / lv2ScreenSize.mV.y);
-
-        mpRenderTextureCallback(lpTexture, lv2NormPosition, lv2NormSize,
-                                mpCallbackUserData, lbFlag0, lbFlag1);
+        if (mpRenderTextureCallback != 0)
+        {
+            mpRenderTextureCallback(lpTexture,
+                                    Vector2(lPosition.GetX() / lScreenSize.GetX(), lPosition.GetY() / lScreenSize.GetY()),
+                                    Vector2(lSize.GetX() / lScreenSize.GetX(), lSize.GetY() / lScreenSize.GetY()),
+                                    mpCallbackUserData, lbIsFirst, lbIsLast);
+        }
     }
 
     // ================================================================================================
@@ -327,23 +343,24 @@ namespace CgsResource
     // limit or taller than its height limit, fall back to the stretched draw instead.
     // ================================================================================================
     void DebugPoolTextures::RenderTextureActualSize(renderengine::Texture* lpTexture,
-                                                    Vector2 lv2Position, Vector2 lv2Size)
+                                                    Vector2 lDisplayPos, Vector2 lDisplaySize)
     {
-        const u32 luWidth  = lpTexture->GetWidth();
-        const u32 luHeight = lpTexture->GetHeight();
+        // DWARF CgsDebugPoolTextures.cpp:655 / :656 (locals lTextureSize, lBoxCentre). A texture larger than the
+        // box falls back to the stretched draw and then continues (ARTIST 0x828EEEA8 returns into the centred draw).
+        Vector2 lTextureSize;
+        Vector2 lBoxCentre;
 
-        // lv2Size carries the box limits: x = max width (a27), y = max height (a28).
-        if (luWidth > static_cast<u32>(lv2Size.mV.x) || luHeight > static_cast<u32>(lv2Size.mV.y))
+        if (lpTexture->GetWidth() > static_cast<u32>(static_cast<float>(lDisplaySize.GetX()))
+            || lpTexture->GetHeight() > static_cast<u32>(static_cast<float>(lDisplaySize.GetY())))
         {
-            RenderTextureStretched(lpTexture, lv2Position, lv2Size, true, true);
+            RenderTextureStretched(lpTexture, lDisplayPos, lDisplaySize, true, true);
         }
 
-        // Centre the actual-size quad inside the box: position + (size - texelSize) * 0.5.
-        const Vector2 lv2TexelSize =
-        Vector2(static_cast<f32>(lpTexture->GetWidth()), static_cast<f32>(lpTexture->GetHeight()));
-        const Vector2 lv2Centre =
-        Vector2(lv2Position.mV.x + (lv2Size.mV.x - lv2TexelSize.mV.x) * 0.5f, lv2Position.mV.y + (lv2Size.mV.y - lv2TexelSize.mV.y) * 0.5f);
-        RenderTexture(lpTexture, lv2Centre, lv2TexelSize, true, true);
+        // 0.5f is ARTIST's 0x82001DA0, splat to both lanes (vmaddfp / vmulfp128 against the splat, 0x828EEF40..0x828EEF64).
+        lTextureSize = Vector2(static_cast<f32>(lpTexture->GetWidth()), static_cast<f32>(lpTexture->GetHeight()));
+        lBoxCentre = lDisplayPos + lDisplaySize * 0.5f;
+        lBoxCentre = lBoxCentre - lTextureSize * 0.5f;
+        RenderTexture(lpTexture, lBoxCentre, lTextureSize, true, true);
     }
 
     // ================================================================================================
@@ -353,37 +370,30 @@ namespace CgsResource
     // the box, then centres the result.
     // ================================================================================================
     void DebugPoolTextures::RenderTextureStretched(renderengine::Texture* lpTexture,
-                                                   Vector2 lv2Position, Vector2 lv2Size,
-                                                   bool lbFlag0, bool lbFlag1)
+                                                   Vector2 lDisplayPos, Vector2 lDisplaySize,
+                                                   bool lbIsFirst, bool lbIsLast)
     {
-        const f32 lfTexWidth  = static_cast<f32>(lpTexture->GetWidth());
-        const f32 lfTexHeight = static_cast<f32>(lpTexture->GetHeight());
+        // DWARF CgsDebugPoolTextures.cpp:679 / :682 / :683 (locals lScaledTextureSize, lTextureSize, lBoxCentre; calls
+        // the lane-reference operator/ and operator> and the Vector2 operators). The texture is scaled uniformly so
+        // its longer side fills the box (ARTIST 0x828E5FE4 vcmpgtfp on the two lanes, then the vrefp divide of the
+        // box's matching lane by the texture's), and the result is centred (0x828E6088 vsubfp).
+        Vector2 lScaledTextureSize;
+        Vector2 lTextureSize;
+        Vector2 lBoxCentre;
 
-        // Centre of the box (position + size*0.5).
-        const Vector2 lv2Centre =
-        Vector2(lv2Position.mV.x + lv2Size.mV.x * 0.5f, lv2Position.mV.y + lv2Size.mV.y * 0.5f);
-
-        // Fit the longer texture axis to the box: scale the box extent by (shorter/longer) on the
-        // minor axis. The X360 branch tests texWidth > texHeight and divides the box's longer side by
-        // the texture aspect (vrefp reciprocal == divide).
-        Vector2 lv2Fitted;
-        if (lfTexWidth > lfTexHeight)
+        lTextureSize = Vector2(static_cast<f32>(lpTexture->GetWidth()), static_cast<f32>(lpTexture->GetHeight()));
+        lBoxCentre = lDisplayPos + lDisplaySize * 0.5f;
+        if (lTextureSize.X() > lTextureSize.Y())
         {
-            lv2Fitted.mV.x = lv2Size.mV.x;
-            lv2Fitted.mV.y = lv2Size.mV.x * (lfTexHeight / lfTexWidth);
+            lScaledTextureSize = lTextureSize * (lDisplaySize.X() / lTextureSize.X());
         }
         else
         {
-            lv2Fitted.mV.x = lv2Size.mV.y * (lfTexWidth / lfTexHeight);
-            lv2Fitted.mV.y = lv2Size.mV.y;
+            lScaledTextureSize = lTextureSize * (lDisplaySize.Y() / lTextureSize.Y());
         }
-        lv2Fitted.mV.z = 0.0f;
-        lv2Fitted.mV.w = 0.0f;
 
-        // Position the fitted quad centred (centre - fitted*0.5).
-        const Vector2 lv2FittedPos =
-        Vector2(lv2Centre.mV.x - lv2Fitted.mV.x * 0.5f, lv2Centre.mV.y - lv2Fitted.mV.y * 0.5f);
-        RenderTexture(lpTexture, lv2FittedPos, lv2Fitted, lbFlag0, lbFlag1);
+        // 0.5f is ARTIST's 0x82001DA0 (vmaddcfp128 / vmulfp128 against the splat).
+        RenderTexture(lpTexture, lBoxCentre - lScaledTextureSize * 0.5f, lScaledTextureSize, lbIsFirst, lbIsLast);
     }
 
     // ================================================================================================

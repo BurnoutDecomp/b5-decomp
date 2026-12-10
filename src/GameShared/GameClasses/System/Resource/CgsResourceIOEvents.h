@@ -473,9 +473,21 @@ namespace Events
 
     struct FixUpAndResolveResourceListResponse : public PoolEvent
     {
+        // DWARF CgsResourceIOEvents.h:705: the base is built with no user queue, as FixUpAndResolveResourceListRequest
+        // does above; mbFinished (DWARF :730) is written by no ARTIST body of this pool path (the reply is 0x20
+        // bytes: ARTIST's AddEvent size at 0x82901850).
+        void Construct(s32 liEventId, s32 liPoolId, const ID* lpIds, s32 liNumEntries, ResourceHandle lListHandle)
+        {
+            PoolEvent::Construct(0, liEventId, liPoolId);
+            SetIds(lpIds);
+            SetNumEntries(liNumEntries);
+            SetListHandle(lListHandle);
+        }
+
         ResourceHandle mListHandle;
         const ID*      mpIds;
         s32            miNumEntries;
+        bool           mbFinished;   // DWARF h:730
 
         ResourceHandle GetListHandle() const { return mListHandle; }
         void SetListHandle(ResourceHandle lHandle) { mListHandle = lHandle; }
@@ -496,6 +508,14 @@ namespace Events
 
     struct UnloadResourceListResponse : public PoolEvent
     {
+        // DWARF CgsResourceIOEvents.h:776: the base is built with no user queue (PoolEvent::Construct(0, ...)),
+        // as FixUpAndResolveResourceListRequest::Construct above does.
+        void Construct(s32 liEventId, s32 liPoolId, ID lListId)
+        {
+            PoolEvent::Construct(0, liEventId, liPoolId);
+            SetListId(lListId);
+        }
+
         ID mListId;
         ID GetListId() const { return mListId; }
         void SetListId(ID lId) { mListId = lId; }

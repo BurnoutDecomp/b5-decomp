@@ -27,10 +27,105 @@
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"            // CgsModule::IOBuffer
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"  // CgsModule::VariableEventQueue
 
+#include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourceRequestQueue.h"   // ResourceRequestQueue<N>
+
 namespace CgsResource
 {
 namespace PoolIO
 {
+    // DWARF CgsPoolModuleIO.h:78 PoolQueueTemplate<N> : VariableEventQueue<N,16>: one typed AddEvent per
+    // pool event (h:82..:202), each posting the record with its event tag and sizeof. The tags are the ones the
+    // pool module's receive switches use (PoolModule::ProcessInputBuffer 0x82904E00: requests 0 create, 2 delete,
+    // 4 acquire, 5 acquire-list, 8 unacquire, 11 invalidate, 12 validate, 16 allocate, 18 fix-up, 20 unload) and
+    // its response posts (1 create, 6 acquire, 7 acquire-list, 9 unacquire, 13 invalidate, 14 validate, 17
+    // allocate, 19 fix-up, 21 unload). ARTIST keeps no out-of-line copy: DoInvalidatePoolRequest 0x828FD448
+    // builds the three arguments after GetPoolOutputQueue returns, which only this inline wrapper explains.
+    // DWARF also lists AddEvent(const GetLoadedResourceListRequest&) (h:112) and AddEvent(const
+    // DeletePoolResponse&) (h:166); neither record type exists in the tree yet.
+    template <s32 N> struct PoolQueueTemplate : public CgsModule::VariableEventQueue<N, 16>
+    {
+        typedef CgsModule::VariableEventQueue<N, 16> Base;
+        using Base::AddEvent;
+
+        bool AddEvent(const Events::AllocateResourceListRequest& lEvent)   // h:82, tag 16
+        {
+            return Base::AddEvent(&lEvent, 16, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::FixUpAndResolveResourceListRequest& lEvent)   // h:88, tag 18
+        {
+            return Base::AddEvent(&lEvent, 18, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::UnloadResourceListRequest& lEvent)   // h:94, tag 20
+        {
+            return Base::AddEvent(&lEvent, 20, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::AcquireResourceRequest& lEvent)   // h:100, tag 4
+        {
+            return Base::AddEvent(&lEvent, 4, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::AcquireResourceListRequest& lEvent)   // h:106, tag 5
+        {
+            return Base::AddEvent(&lEvent, 5, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::UnacquireResourceRequest& lEvent)   // h:118, tag 8
+        {
+            return Base::AddEvent(&lEvent, 8, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::AllocateResourceListResponse& lEvent)   // h:124, tag 17
+        {
+            return Base::AddEvent(&lEvent, 17, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::FixUpAndResolveResourceListResponse& lEvent)   // h:130, tag 19
+        {
+            return Base::AddEvent(&lEvent, 19, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::UnloadResourceListResponse& lEvent)   // h:136, tag 21
+        {
+            return Base::AddEvent(&lEvent, 21, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::AcquireResourceResponse& lEvent)   // h:142, tag 6
+        {
+            return Base::AddEvent(&lEvent, 6, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::AcquireResourceListResponse& lEvent)   // h:148, tag 7
+        {
+            return Base::AddEvent(&lEvent, 7, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::UnacquireResourceResponse& lEvent)   // h:154, tag 9
+        {
+            return Base::AddEvent(&lEvent, 9, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::CreatePoolResponse& lEvent)   // h:160, tag 1
+        {
+            return Base::AddEvent(&lEvent, 1, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::CreatePoolRequest& lEvent)   // h:172, tag 0
+        {
+            return Base::AddEvent(&lEvent, 0, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::DeletePoolRequest& lEvent)   // h:178, tag 2
+        {
+            return Base::AddEvent(&lEvent, 2, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::InvalidatePoolRequest& lEvent)   // h:184, tag 11
+        {
+            return Base::AddEvent(&lEvent, 11, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::ValidatePoolRequest& lEvent)   // h:190, tag 12
+        {
+            return Base::AddEvent(&lEvent, 12, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::InvalidatePoolResponse& lEvent)   // h:196, tag 13
+        {
+            return Base::AddEvent(&lEvent, 13, sizeof(lEvent));
+        }
+        bool AddEvent(const Events::ValidatePoolResponse& lEvent)   // h:202, tag 14
+        {
+            return Base::AddEvent(&lEvent, 14, sizeof(lEvent));
+        }
+    };
+
     // Inbound pool-request buffer: carries the create/destroy/acquire/etc. requests the ResourceModule
     // shuttle (ProcessResourceRequests) routes from the resource input to the pool module. PoolModule::
     // Update read-locks it and ProcessInputBuffer drains it. Single embedded request queue (VEQ<8192,16>).
@@ -38,7 +133,7 @@ namespace PoolIO
     // the wave-side write-only/_AssertLayoutInput variant is unreferenced.]
     struct InputBuffer : public CgsModule::IOBuffer
     {
-        typedef CgsModule::VariableEventQueue<8192, 16> PoolInputQueue;
+        typedef PoolQueueTemplate<8192> PoolInputQueue;
 
         void Construct();
         void Destruct();
@@ -55,12 +150,12 @@ namespace PoolIO
     struct OutputBuffer : public CgsModule::IOBuffer
     {
         // PoolQueueTemplate<8192> : VariableEventQueue<8192,16> (DWARF CgsPoolModuleIO.h:222/128).
-        typedef CgsModule::VariableEventQueue<8192, 16> PoolOutputQueue;
+        typedef PoolQueueTemplate<8192> PoolOutputQueue;
 
         // ResourceRequestQueue<8192> : VariableEventQueue<8192,16> (DWARF CgsPoolModuleIO.h:67/230). The
         // X360 SendCreatePoolMemoryRequest AddEvents to it as VariableEventQueue<8192,16>; sizeof == 8208,
         // identical to the previous opaque byte storage, so the +8212 member offset is preserved.
-        typedef CgsModule::VariableEventQueue<8192, 16> PoolResourceRequestQueue;
+        typedef ResourceIO::ResourceRequestQueue<8192> PoolResourceRequestQueue;   // DWARF h:67
         typedef PoolResourceRequestQueue                PoolResourceRequestQueueStorage;  // back-compat alias
 
         // ---- lifecycle -----------------------------------------------------------------

@@ -172,8 +172,7 @@ namespace CgsResource
 
         Events::UnacquireResourceResponse lResponse;
         lResponse.Construct(lpRequest->GetUser(), lpRequest->GetEventId(), lpRequest->GetPoolId(), lpRequest->mResourceId);
-        PoolIO::OutputBuffer::PoolOutputQueue* lpQueue = lpOutput->GetPoolOutputQueue();
-        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResponse), 9, sizeof(lResponse));
+        lpOutput->GetPoolOutputQueue()->AddEvent(lResponse);
     }
 
     // ARTIST 82901748. The list itself becomes available before fixing up its
@@ -181,26 +180,30 @@ namespace CgsResource
     void PoolModule::DoFixUpAndResolveResourceListRequest(
         const Events::FixUpAndResolveResourceListRequest* lpRequest, PoolIO::OutputBuffer* lpOutput)
     {
-        const s32 liPoolIndex = GetPoolIndex(lpRequest->miPoolId);
-        CGS_ASSERT_AT(liPoolIndex != -1, "liPoolIndex != -1", CGS_ARTIST_CGSPOOLMODULE_FILE, 1494);
-        Pool& lrPool = maPools[liPoolIndex];
-        s32 liListIndex;
-        Entry* lpEntry = lrPool.FindResource(lpRequest->mListId, false, 3, &liListIndex);
-        CGS_ASSERT_AT(lpEntry != 0, "lpResource", CGS_ARTIST_CGSPOOLMODULE_FILE, 1498);
-        lrPool.SetEntryStatus(liListIndex, 2);
-        const EntryListResource* lpList = static_cast<const EntryListResource*>(lpEntry->GetResourceMemory().m_baseResources[0]);
-        lrPool.FixUpAndResolveResourceList(lpList->mIds, lpList->muNumEntries,
-            lpRequest->miFirstIndex, lpRequest->miCount, lpRequest->mbFinalFixup, lpRequest->mbFixUpDependencies);
+        // DWARF CgsPoolModule.cpp:1487..:1520 (locals liPoolIndex, liResourceIndex, lpResource, lpEntryList,
+        // lpOutputBuffer, lResponse, lHandle); the response is built by Construct, whose handle argument ARTIST
+        // copies from the entry's own pointer (0x82901844: the 8-byte handle at the entry's +0x3c).
+        s32 liPoolIndex;
+        s32 liResourceIndex;
+        Entry* lpResource;
+        EntryListResource* lpEntryList;
+        PoolIO::OutputBuffer* lpOutputBuffer;
+        Events::FixUpAndResolveResourceListResponse lResponse;
+        ResourceHandle lHandle;
 
-        Events::FixUpAndResolveResourceListResponse lResponse = Events::FixUpAndResolveResourceListResponse();
-        lResponse.miEventId = lpRequest->miEventId;
-        lResponse.miPoolId = lpRequest->miPoolId;
-        lResponse.mListHandle.mpResourceMemory = &lpEntry->GetResourceMemory().m_baseResources[0];
-        lResponse.mListHandle.mpSourceEntry = lpEntry;
-        lResponse.mpIds = lpList->mIds;
-        lResponse.miNumEntries = lpList->muNumEntries;
-        lpOutput->GetPoolOutputQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lResponse), 19, sizeof(lResponse));
+        liPoolIndex = GetPoolIndex(lpRequest->GetPoolId());
+        CGS_ASSERT_AT(liPoolIndex != -1, "liPoolIndex != -1", CGS_ARTIST_CGSPOOLMODULE_FILE, 1494);
+        lpResource = maPools[liPoolIndex].FindResource(lpRequest->GetListId(), false, 3, &liResourceIndex);
+        CGS_ASSERT_AT(lpResource != 0, "lpResource", CGS_ARTIST_CGSPOOLMODULE_FILE, 1498);
+        maPools[liPoolIndex].SetEntryStatus(liResourceIndex, 2);
+        lpEntryList = static_cast<EntryListResource*>(lpResource->GetResourceMemory().m_baseResources[0]);
+        maPools[liPoolIndex].FixUpAndResolveResourceList(lpEntryList->mIds, lpEntryList->muNumEntries,
+            lpRequest->GetFirstIndex(), lpRequest->GetCount(), lpRequest->IsFinalFixup(), lpRequest->IsFixUpDependenciesSet());
+
+        lpOutputBuffer = lpOutput;
+        lHandle = lpResource->mPtr.GetResourceHandle();
+        lResponse.Construct(lpRequest->GetEventId(), lpRequest->GetPoolId(), lpEntryList->mIds, lpEntryList->muNumEntries, lHandle);
+        lpOutputBuffer->GetPoolOutputQueue()->AddEvent(lResponse);
     }
 
     // ARTIST 828FD310: acknowledge the request after arming deallocation. Pool
@@ -210,17 +213,19 @@ namespace CgsResource
     {
         CGS_ASSERT_STREAM_AT(mProcessState == E_UPDATESTATE_IDLE || mProcessState == E_UPDATESTATE_DEALLOCATING_LIST,
             "Can only unload when idle or already unloading\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 1546);
-        const s32 liPoolIndex = GetPoolIndex(lpRequest->miPoolId);
+        // DWARF CgsPoolModule.cpp:1548..:1550 (locals liPoolIndex, lpOutputBuffer, lResponse).
+        s32 liPoolIndex;
+        PoolIO::OutputBuffer* lpOutputBuffer;
+        Events::UnloadResourceListResponse lResponse;
+
+        liPoolIndex = GetPoolIndex(lpRequest->GetPoolId());
         CGS_ASSERT_AT(liPoolIndex != -1, "liPoolIndex != -1", CGS_ARTIST_CGSPOOLMODULE_FILE, 1554);
-        mDeAllocateState.Begin(&maPools[liPoolIndex], lpRequest->mListId);
+        mDeAllocateState.Begin(&maPools[liPoolIndex], lpRequest->GetListId());
         mProcessState = E_UPDATESTATE_DEALLOCATING_LIST;
 
-        Events::UnloadResourceListResponse lResponse = Events::UnloadResourceListResponse();
-        lResponse.miEventId = lpRequest->miEventId;
-        lResponse.miPoolId = lpRequest->miPoolId;
-        lResponse.mListId = lpRequest->mListId;
-        lpOutput->GetPoolOutputQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lResponse), 21, sizeof(lResponse));
+        lpOutputBuffer = lpOutput;
+        lResponse.Construct(lpRequest->GetEventId(), lpRequest->GetPoolId(), lpRequest->GetListId());
+        lpOutputBuffer->GetPoolOutputQueue()->AddEvent(lResponse);
     }
 
     // ----------------------------------------------------------------------------------------------
@@ -231,23 +236,30 @@ namespace CgsResource
     // ----------------------------------------------------------------------------------------------
     void PoolModule::DoInvalidatePoolRequest(const Events::InvalidatePoolRequest* lpRequest, PoolIO::OutputBuffer* lpOutput)
     {
-        SmallResource lResource;
-        for (s32 liLane = 0; liLane < static_cast<s32>(E_MEMTYPE_NUMTYPES); ++liLane)
-            lResource.m_baseResources[liLane] = 0;
-        SmallResourceDescriptor lDescriptor;
+        // DWARF CgsPoolModule.cpp:1584..:1588 (locals liPoolIndex, lResponse, lPoolResource, lPoolDescriptor,
+        // lbResult); the response is built by whichever arm the invalidate result selects.
+        s32 liPoolIndex;
+        Events::InvalidatePoolResponse lResponse;
+        SmallResource lPoolResource;
+        SmallResourceDescriptor lPoolDescriptor;
+        bool lbResult;
 
-        const s32 liPoolIndex = GetPoolIndex(lpRequest->miPoolId);
+        liPoolIndex = GetPoolIndex(lpRequest->GetPoolId());
         CGS_ASSERT_AT(liPoolIndex != -1, "liPoolIndex != -1", CGS_ARTIST_CGSPOOLMODULE_FILE, 1592);
 
-        const bool lbInvalidated = maPools[liPoolIndex].Invalidate(&lResource, &lDescriptor);
+        lbResult = maPools[liPoolIndex].Invalidate(&lPoolResource, &lPoolDescriptor);
+        if (lbResult)
+        {
+            lResponse.Construct(lpRequest->GetUser(), lpRequest->GetEventId(), lpRequest->GetPoolId(),
+                                Events::InvalidatePoolResponse::E_RESULT_SUCCESS, lPoolResource, lPoolDescriptor);
+        }
+        else
+        {
+            lResponse.Construct(lpRequest->GetUser(), lpRequest->GetEventId(), lpRequest->GetPoolId(),
+                                Events::InvalidatePoolResponse::E_RESULT_IN_USE, lPoolResource, lPoolDescriptor);
+        }
 
-        Events::InvalidatePoolResponse lResponse;
-        lResponse.Construct(lpRequest->mpUser, lpRequest->miEventId, lpRequest->miPoolId,
-                            lbInvalidated ? Events::InvalidatePoolResponse::E_RESULT_SUCCESS
-                                          : Events::InvalidatePoolResponse::E_RESULT_IN_USE,
-                            lResource, lDescriptor);
-        lpOutput->GetPoolOutputQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResponse), 13,
-                                                 static_cast<s32>(sizeof(lResponse)));
+        lpOutput->GetPoolOutputQueue()->AddEvent(lResponse);
     }
 
     // ----------------------------------------------------------------------------------------------
@@ -270,8 +282,7 @@ namespace CgsResource
         lResponse.mpUser    = lpRequest->mpUser;
         lResponse.miEventId = lpRequest->miEventId;
         lResponse.miPoolId  = lpRequest->miPoolId;
-        PoolIO::OutputBuffer::PoolOutputQueue* lpQueue = lpOutput->GetPoolOutputQueue();
-        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResponse), 14, sizeof(lResponse));
+        lpOutput->GetPoolOutputQueue()->AddEvent(lResponse);
     }
 
     // ----------------------------------------------------------------------------------------------
@@ -292,8 +303,7 @@ namespace CgsResource
         maPools[liPoolIndex].ResetPool();
         lRequest.SetBankId(maPools[liPoolIndex].GetBankId());
 
-        PoolIO::OutputBuffer::PoolResourceRequestQueue* lpQueue = lpOutput->GetPoolResourceRequestQueue();
-        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), 13, sizeof(lRequest));
+        lpOutput->GetPoolResourceRequestQueue()->DestroyBank(lRequest);
     }
 
     // ----------------------------------------------------------------------------------------------

@@ -8,10 +8,7 @@ namespace CgsResource
 
     // BaseResourcePtr::~BaseResourcePtr (ARTIST 0x821F1E18) is header-inline: CgsResourcePtr.h.
 
-    void BaseResourcePtr::GetResource(SmallResource* lpResource) const
-    {
-        *lpResource = mResourceMemory;
-    }
+    // BaseResourcePtr::GetResource (DWARF CgsResourcePtr.h:76) is header-inline: CgsResourcePtr.h.
     // BaseResourcePtr::GetResourceHandle (both overloads, DWARF CgsResourcePtr.h:80 / :84) are header-inline: CgsResourcePtr.h.
 
     CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lrStream, const Entry& lrEntry)

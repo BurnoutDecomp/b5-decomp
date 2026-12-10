@@ -168,12 +168,15 @@ namespace CgsResource
     // ARTIST828E38D0..828E3930, including its initial option-table refresh.
     void DebugComponent::UpdatePoolMenuItems()
     {
+        // DWARF CgsResourceDebugComponent.cpp:410 (local i). ARTIST re-reads the resource module's pool module at every
+        // test (0x828E3904: lwz 0x523c(this) per iteration), so no PoolModule reference is kept.
+        s32 i;
+
         GenerateStringList();
-        PoolModule& lrPools = mpResourceModule->GetPoolModule();
-        for (s32 liWindow = 0; liWindow < KI_MAX_VISIBLE_POOLS; ++liWindow)
+        for (i = 0; i < KI_MAX_VISIBLE_POOLS; ++i)
         {
-            if (maiPoolIds[liWindow] != -1 && lrPools.GetPoolIndex(maiPoolIds[liWindow]) < 0)
-                maiPoolIds[liWindow] = -1;
+            if (maiPoolIds[i] != -1 && mpResourceModule->GetPoolModule().GetPoolIndex(maiPoolIds[i]) < 0)
+                maiPoolIds[i] = -1;
         }
     }
 
@@ -205,25 +208,31 @@ namespace CgsResource
     // copy each current selector to its previous slot after handling changes.
     void DebugComponent::UpdateWindows()
     {
+        // DWARF CgsResourceDebugComponent.cpp:456 (local i; calls DebugPoolTextures::SetRenderMode / SetSortMode and
+        // PoolModule::GetPoolIndex). ARTIST re-reads the resource module's pool module at each use (0x828F71EC /
+        // 0x828F71FC) and lays the selected-pool arm out before the removal arm (0x828F721C).
+        s32 i;
+
         mPoolTypeList.SetMode(static_cast<EPoolTypeListMode>(miTypeListMode));
-        mPoolTextures.meSortMode = static_cast<EDebugSortMode>(miSortMode);
-        mPoolTextures.meRenderMode = static_cast<EDebugTextureRenderMode>(miRenderMode);
-        for (s32 liWindow = 0; liWindow < KI_MAX_VISIBLE_POOLS; ++liWindow)
+        mPoolTextures.SetSortMode(static_cast<EDebugSortMode>(miSortMode));
+        mPoolTextures.SetRenderMode(static_cast<EDebugTextureRenderMode>(miRenderMode));
+        for (i = 0; i < KI_MAX_VISIBLE_POOLS; ++i)
         {
-            if (maiPoolIds[liWindow] != maiPrevPoolIds[liWindow])
+            if (maiPoolIds[i] != maiPrevPoolIds[i])
             {
-                if (maiPoolIds[liWindow] == -1)
-                    GetUI().RemoveWindow(mapWindows[liWindow]);
+                if (maiPoolIds[i] != -1)
+                {
+                    if (maiPrevPoolIds[i] == -1)
+                        GetUI().AddWindow(mapWindows[i]);
+                    ResetWindow(i, &mpResourceModule->GetPoolModule().maPools[
+                                       mpResourceModule->GetPoolModule().GetPoolIndex(maiPoolIds[i])]);
+                }
                 else
                 {
-                    if (maiPrevPoolIds[liWindow] == -1)
-                        GetUI().AddWindow(mapWindows[liWindow]);
-                    PoolModule& lrPools = mpResourceModule->GetPoolModule();
-                    const s32 liPoolIndex = lrPools.GetPoolIndex(maiPoolIds[liWindow]);
-                    ResetWindow(liWindow, &lrPools.GetPoolByIndex(liPoolIndex));
+                    GetUI().RemoveWindow(mapWindows[i]);
                 }
             }
-            maiPrevPoolIds[liWindow] = maiPoolIds[liWindow];
+            maiPrevPoolIds[i] = maiPoolIds[i];
         }
     }
 

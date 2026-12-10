@@ -148,20 +148,12 @@ namespace CgsResource
     }
 
     // ARTIST828DAC38 compares unsigned bytes and returns their actual difference.
-    s32 DebugPoolTypeList::SortTypesByName(const void* lpA, const void* lpB)
+    s32 DebugPoolTypeList::SortTypesByName(const void* lpData0, const void* lpData1)
     {
-        const u8* lpNameA = reinterpret_cast<const u8*>(static_cast<const TypeEntry*>(lpA)->mpcTypeName);
-        const u8* lpNameB = reinterpret_cast<const u8*>(static_cast<const TypeEntry*>(lpB)->mpcTypeName);
-        s32 liDifference;
-        do
-        {
-            liDifference = static_cast<s32>(*lpNameA) - static_cast<s32>(*lpNameB);
-            if (*lpNameA == 0)
-                break;
-            ++lpNameA;
-            ++lpNameB;
-        } while (liDifference == 0);
-        return liDifference;
+        // DWARF CgsResourceDebugPoolTypeList.cpp: no locals and no calls; ARTIST expands the CRT's strcmp
+        // inline (0x828DAC38..0x828DAC64).
+        return strcmp(static_cast<const TypeEntry*>(lpData0)->mpcTypeName,
+                      static_cast<const TypeEntry*>(lpData1)->mpcTypeName);
     }
     // ARTIST828EE920. Invalid modes still render the base window only.
     void DebugPoolTypeList::Render(CgsDev::Debug2DImmediateRender* lpRender)

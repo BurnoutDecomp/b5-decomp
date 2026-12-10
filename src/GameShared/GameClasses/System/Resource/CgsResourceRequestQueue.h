@@ -10,6 +10,7 @@
 namespace CgsMemory { namespace MemoryIO {
     struct CreateBankRequest; struct CreateResourceRequest; struct CreateAllocatorRequest;
     struct CreateLinearAllocatorRequest; struct CreateGeneralAllocatorRequest;
+    struct DestroyBankRequest;
 } }
 
 // CgsResource::ResourceIO::ResourceRequestQueue<N>
@@ -144,6 +145,14 @@ namespace CgsResource
             bool CreateResource(const CgsMemory::MemoryIO::CreateResourceRequest& lRequest)
             {
                 return this->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), EVENT_CREATERESOURCE,
+                                      sizeof(lRequest));
+            }
+
+            // DWARF h:253: queue the record under EVENT_DESTROYBANK with its size (PoolModule::
+            // SendDeletePoolMemoryRequest 0x828F3BB0 posts it with tag 13).
+            bool DestroyBank(const CgsMemory::MemoryIO::DestroyBankRequest& lRequest)
+            {
+                return this->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), EVENT_DESTROYBANK,
                                       sizeof(lRequest));
             }
 

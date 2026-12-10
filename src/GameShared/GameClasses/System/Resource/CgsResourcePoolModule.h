@@ -49,6 +49,10 @@ namespace CgsResource
     class PoolModule : public CgsModule::ModuleSingleBuffered
     {
         friend class DebugPoolTypeList; //ARTIST828E4334..4388 reads the registered type names
+        // DWARF's PoolModule declares maPools private (CgsPoolModule.h:193) and no accessor; ARTIST's
+        // DebugComponent::UpdateWindows 0x828F720C..0x828F7210 indexes it from the resource module with the member
+        // offset folded into one constant (0x2ddb8), which only a direct member access produces.
+        friend class DebugComponent;
 
     public:
     // Shared ARTIST profiling handles; registered by ResourceModule::Construct.

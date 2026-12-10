@@ -109,6 +109,11 @@ namespace CgsResource
         // GetSelectedTextureId @0x82969... (DWARF :969) -- header surface, bodied by its own TU.
         ID GetSelectedTextureId();
 
+        // DWARF CgsDebugPoolTextures.h:233 / :239, header-inline (no .cpp definition in any dump; ARTIST keeps no copy
+        // and DebugComponent::UpdateWindows 0x828F7178 stores the two members in place).
+        void SetSortMode(EDebugSortMode leSortMode) { meSortMode = leSortMode; }
+        void SetRenderMode(EDebugTextureRenderMode leRenderMode) { meRenderMode = leRenderMode; }
+
     private:
         // DWARF CgsDebugPoolTextures.h (private): whether the pool entry holds a texture. ARTIST expands it
         // inside Update (the materialised `== 0` at 0x828EEBC0) and keeps no out-of-line copy.

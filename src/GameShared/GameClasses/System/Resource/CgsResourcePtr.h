@@ -71,7 +71,10 @@ namespace CgsResource
         BaseResourcePtr();
         ~BaseResourcePtr();
 
-        void GetResource(SmallResource* lpResource) const;
+        // DWARF h:76, header-inline: no per-file dump defines it and ARTIST has no function of the name (the
+        // universe lists none); CgsDebugPoolTextures' count loops expand the three-word copy in place
+        // (CountInstancesThatUseTexture 0x828E5C68: the first word kept, the other two stored to the stack).
+        void GetResource(SmallResource* lpResource) const { *lpResource = mResourceMemory; }
         // DWARF h:80 / h:84, header-inline: ARTIST has no function of either name (the universe lists none) and its
         // callers read the handle's two words straight out of the pointer (RCEntityActiveRaceCarOutputInterface::
         // SetDeformationModelResourcePtr 0x822A1200: `addi r10, r28, 0x14 ; lwz r9, 0(r10) ; lwz r10, 4(r10)`).

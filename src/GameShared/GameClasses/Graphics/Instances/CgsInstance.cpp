@@ -25,9 +25,10 @@ namespace CgsGraphics
     // versions through StrStream; CGS_ASSERT carries the static lead text).
     InstanceList* InstanceList::FixUp(int delta)
     {
-        if (muaInstances)
+        if (mpaInstances)
         {
-            muaInstances += static_cast<u32>(delta);
+            // The buffer slot is a 4-byte relocation word (header note): the rebase is u32 arithmetic (ARTIST 0x827F9318).
+            mpaInstances = reinterpret_cast<Instance*>(reinterpret_cast<uintptr_t>(mpaInstances) + static_cast<u32>(delta));
         }
         CGS_ASSERT_AT(muVersionNumber == 1, "Instance data version mismatch. Code version = ", CGS_ARTIST_CGSINSTANCE_FILE, 166);
         return this;
@@ -35,11 +36,13 @@ namespace CgsGraphics
 
     InstanceList* InstanceList::FixDown(int delta)
     {
-        if (muaInstances)
+        if (mpaInstances)
         {
             for (u32 i = 0; i < muArraySize; ++i)
-                *reinterpret_cast<u32*>(static_cast<uintptr_t>(muaInstances) + i * kInstanceStride) = 0;
-            muaInstances -= static_cast<u32>(delta);
+                // Each element's leading model word is cleared (ARTIST 0x827F9478): the element address is u32 arithmetic on the slot.
+                *reinterpret_cast<u32*>(reinterpret_cast<uintptr_t>(mpaInstances) + i * kInstanceStride) = 0;
+            // u32 rebase of the 4-byte slot, as FixUp (ARTIST 0x827F9478).
+            mpaInstances = reinterpret_cast<Instance*>(reinterpret_cast<uintptr_t>(mpaInstances) - static_cast<u32>(delta));
         }
         return this;
     }
@@ -54,6 +57,7 @@ namespace CgsGraphics
             "Instance index out of range",
                 "..\\..\\..\\GameShared\\GameClasses\\Graphics/Instances/CgsInstance.h", 268 /* ARTIST 0x822A3DC0 */);
 
-        return reinterpret_cast<Instance*>(static_cast<uintptr_t>(muaInstances) + luIndex * kInstanceStride);
+        // ARTIST 0x822A3DD8..0x822A3DE8: the 80-byte element address as u32 arithmetic on the 4-byte slot.
+        return reinterpret_cast<Instance*>(reinterpret_cast<uintptr_t>(mpaInstances) + luIndex * kInstanceStride);
     }
 }

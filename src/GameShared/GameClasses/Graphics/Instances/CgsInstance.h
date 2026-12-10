@@ -47,6 +47,12 @@
 
 #include <cstddef>
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (GetInstanceModel's bounds check)
+
+// ARTIST's assert string for the header's own bodies (0x828E5CA0: the relative include spelling).
+#ifndef CGS_ARTIST_CGSINSTANCE_H_PATH
+#define CGS_ARTIST_CGSINSTANCE_H_PATH "..\\..\\..\\GameShared\\GameClasses\\Graphics/Instances/CgsInstance.h"
+#endif
 
 namespace CgsGraphics
 {
@@ -59,11 +65,13 @@ namespace CgsGraphics
         u32            muZoneNumber;          // +0x08
         f32            mfMaxDrawDistanceSq;   // +0x0C
         Matrix44Affine mTransform;            // +0x10 (position = .Pos())
+
+        Model* GetModel() const { return mpModel.Get(); }   // DWARF CgsInstance.h:72, header-inline
     };
 
     struct InstanceList
     {
-        u32       muaInstances;    // 0x00 Instance* (base of the instance buffer, 4-byte slot)
+        Instance* mpaInstances;    // 0x00 base of the instance buffer (DWARF CgsInstance.h:178; a 4-byte slot on X360)
         u32       muArraySize;     // 0x04 total Instance entries
         u32       muNumInstances;  // 0x08 complete Instance entries
         u32       muVersionNumber; // 0x0C
@@ -73,7 +81,21 @@ namespace CgsGraphics
         InstanceList* FixUp(int delta);
         InstanceList* FixDown(int delta);
         Instance*     GetInstance(u32 luIndex) const;
+
+        // DWARF CgsInstance.h:139, header-inline (no .cpp definition in any dump).
+        u32 GetNumInstances() const { return muNumInstances; }
+
+        // DWARF CgsInstance.h:159; defined in the header (its bounds check names CgsInstance.h:288 in
+        // ARTIST: CountInstancesThatUseTexture 0x828E5C68 loads "Instance index out of range" with
+        // `li r5,0x120` and keeps no out-of-line copy). Declared after Instance, which it indexes.
+        const Model* const GetInstanceModel(u32 luIndex) const;
     };
+
+    inline const Model* const InstanceList::GetInstanceModel(u32 luIndex) const
+    {
+        CGS_ASSERT_AT(luIndex < muArraySize, "Instance index out of range", CGS_ARTIST_CGSINSTANCE_H_PATH, 288);
+        return mpaInstances[luIndex].mpModel.Get();
+    }
 
     // The console stride/offsets this whole subsystem is walked with.
     CGS_STATIC_ASSERT((sizeof(Instance) == 80), "Instance must be the console's 80-byte on-disc element");
