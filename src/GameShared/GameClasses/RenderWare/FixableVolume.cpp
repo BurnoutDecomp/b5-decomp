@@ -1,10 +1,9 @@
 #include "GameShared/GameClasses/RenderWare/FixableVolume.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
-#include <cstring>
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\renderware\\FixableVolume.cpp"
 // ARTIST FixUp 828A87A0 and FixDown 828A8830 store the converted word
-// before reporting unsupported types. The serialized word occupies mpVTable's
-// representation until FixUp; memcpy preserves those bytes without a typed alias.
+// before reporting unsupported types. The serialized type id occupies mpVTable's
+// slot until FixUp (DWARF's `vType` local carries it).
 
 namespace BrnPhysics
 {
@@ -12,12 +11,18 @@ namespace Props
 {
     void FixableVolume::FixUp()
     {
-        u32 luType;
-        memcpy(&luType, &mpVTable, sizeof(luType));
-        mpVTable = rw::collision::gVolumeVTable[luType];
-        switch (luType)
+        // DWARF FixableVolume.cpp:52 `rw::collision::VolumeType vType`. FixUp runs over the serialised block, where the
+        // vtable slot still holds the type id (the sibling resource types' FixDown stores it the same way).
+        const rw::collision::VolumeType vType = static_cast<rw::collision::VolumeType>(reinterpret_cast<uintptr_t>(mpVTable));
+        mpVTable = rw::collision::gVolumeVTable[vType];
+        // ARTIST 0x828A87CC..0x828A87E4: the same five-entry jump table as FixDown, one break per case label.
+        switch (vType)
         {
-            case 1: case 2: case 3: case 4: case 5: return;
+            case 1: break;
+            case 2: break;
+            case 3: break;
+            case 4: break;
+            case 5: break;
             default:
                 CgsDev::Assert::BeginAssert();
                 CgsDev::Assert::FireAssert("Unsupported type\n", CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 92));
@@ -28,11 +33,19 @@ namespace Props
 
     void FixableVolume::FixDown()
     {
-        const u32 luType = mpVTable->muTypeID;
-        memcpy(&mpVTable, &luType, sizeof(luType));
-        switch (luType)
+        // DWARF FixableVolume.cpp:106 `rw::collision::VolumeType vType`; the serialised block keeps the type id in the
+        // vtable slot (ClusteredMeshResourceType::FixDown stores it the same way).
+        const rw::collision::VolumeType vType = GetType();
+        mpVTable = reinterpret_cast<rw::collision::Volume::VTable*>(vType);
+        // ARTIST 0x828A8850..0x828A8868: a five-entry jump table (`addi r10,r11,-1 ; cmplwi r10,4 ; bctr`),
+        // every entry the common exit 0x828A88A0, so each case label carries its own break.
+        switch (vType)
         {
-            case 1: case 2: case 3: case 4: case 5: return;
+            case 1: break;
+            case 2: break;
+            case 3: break;
+            case 4: break;
+            case 5: break;
             default:
                 CgsDev::Assert::BeginAssert();
                 CgsDev::Assert::FireAssert("Unsupported type\n", CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 156));

@@ -34,6 +34,7 @@
 // loaded slot: ARTIST's `slwi r3, r10, 0` at the call sites, Model::UsesTexture 82.0.)
 
 namespace renderengine { class Texture; }   // Model::UsesTexture param (pointer only)
+namespace CgsResource { class ModelResourceType; }   // reads the protected renderable table (friend, below)
 
 namespace CgsGraphics
 {
@@ -140,6 +141,10 @@ namespace CgsGraphics
         bool UsesTexture(const renderengine::Texture* lpTexture) const;
 
     protected:
+        // DWARF keeps the three tables protected with no by-index accessor, and ModelResourceType::GetImportPointer
+        // (ARTIST 0x828A7D08) reads mppRenderables[i] itself (`lwz 0(r4)` then `lwzx`): the resource type is a friend.
+        friend class CgsResource::ModelResourceType;
+
         // CgsModel.h:268 - table of renderable pointers (mu8NumRenderables long). +0x00
         Renderable** mppRenderables;
         // CgsModel.h:269 - per-state index into mppRenderables (mu8NumStates long);

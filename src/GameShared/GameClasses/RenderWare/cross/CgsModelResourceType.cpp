@@ -142,23 +142,26 @@ namespace CgsResource
         return *reinterpret_cast<const u8*>(reinterpret_cast<uintptr_t>(lpResource) + 16);
     }
 
-    void ModelResourceType::GetImportPointer(const void* lpResource, uint32_t luIndex,
-                                             uint32_t* lpuOffset, const void** lppValue) const
+    // DWARF CgsModelResourceType.cpp:296 (`const Model* lpModel`) and :301 (`luRenderableArrayOffset`, in the
+    // in-range arm). ARTIST 0x828A7D08 lays the in-range arm out first and the null pair last (`bge` to
+    // 0x828A7D34), i.e. the original wrote `if (index < count) { ... } else { null, null }`. The count is the
+    // header-inline GetNumRenderables (`lbz 0x10`, CgsModel.h:182); the table is Model::mppRenderables (protected in
+    // DWARF, read here through the friend declaration in CgsModel.h).
+    void ModelResourceType::GetImportPointer(const void* lpResource, uint32_t luImportIndex,
+                                             uint32_t* lpuOutOffset, const void** lppOutResource) const
     {
-        uintptr_t lBase = reinterpret_cast<uintptr_t>(lpResource);
-        // FLAG: ARTIST 0x828A7D08 `lbz r11,0x10(r4)` -- count at +16 is a BYTE (u8), not u16.
-        u32 luCount = *reinterpret_cast<const u8*>(lBase + 16);
+        const CgsGraphics::Model* lpModel = static_cast<const CgsGraphics::Model*>(lpResource);
 
-        if (luIndex >= luCount)
+        if (luImportIndex < lpModel->GetNumRenderables())
         {
-            *lppValue = 0;
-            *lpuOffset = 0;
+            uint32_t luRenderableArrayOffset = 4 * (luImportIndex + 5);
+            *lppOutResource = lpModel->mppRenderables[luImportIndex];
+            *lpuOutOffset = luRenderableArrayOffset;
         }
         else
         {
-            uintptr_t lTable = *reinterpret_cast<const u32*>(lBase + 0);
-            *lppValue = reinterpret_cast<const void*>(*reinterpret_cast<const u32*>(lTable + 4 * luIndex));
-            *lpuOffset = 4 * (luIndex + 5);
+            *lppOutResource = 0;
+            *lpuOutOffset = 0;
         }
     }
 

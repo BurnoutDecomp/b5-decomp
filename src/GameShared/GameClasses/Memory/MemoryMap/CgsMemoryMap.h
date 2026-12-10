@@ -5,11 +5,6 @@
 #include "GameShared/GameClasses/Memory/CgsMemoryModuleIO.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h"
 
-namespace BrnResource
-{
-    struct MemoryMapImageInitializer;
-}
-
 // Forward declare the rw::Resource passed by reference to FixUp/FixDown. The relocation
 // reads only its load base via CgsResource::GetLoadBase; the .cpp pulls the complete
 // rw header transitively. A declaration here keeps the header dependency-light.
@@ -23,9 +18,8 @@ namespace rw
 // from the DecFIGS DWARF (CgsMemoryMap.h) + the X360 FixUp pseudocode @ 0x8286C8B8.
 //
 // The X360 header stores nine leading counts/ids and seven 32-bit relative table pointers.
-// The generated PC image preserves that producer/reader order in a typed native object: its
-// table pointers begin as offsetof-derived relative pointer values, then FixUp adds the full
-// native resource base once before any table consumer runs.
+// The image (BrnResource::gauMemoryMapImage, ARTIST 0x82F2A788) holds the table pointers as
+// offsets from its start; FixUp adds the load base once before any table consumer runs.
 namespace CgsMemory
 {
     // The map rows use the canonical records they contain. The X360 bank row is its five-lane
@@ -40,7 +34,6 @@ namespace CgsMemory
         const MemoryBank::Params* GetParams() const { return &mBankParams; }
 
     private:
-        friend struct BrnResource::MemoryMapImageInitializer;
         MemoryBank::Params mBankParams;
     };
 
@@ -49,7 +42,6 @@ namespace CgsMemory
         const CgsResource::Events::CreatePoolRequest* GetRequest() const { return &mRequest; }
 
     private:
-        friend struct BrnResource::MemoryMapImageInitializer;
         CgsResource::Events::CreatePoolRequest mRequest;
     };
 
@@ -58,7 +50,6 @@ namespace CgsMemory
         const MemoryIO::CreateResourceRequest* GetRequest() const { return &mRequest; }
 
     private:
-        friend struct BrnResource::MemoryMapImageInitializer;
         MemoryIO::CreateResourceRequest mRequest;
     };
 
@@ -67,7 +58,6 @@ namespace CgsMemory
         const MemoryIO::CreateAllocatorRequest* GetRequest() const { return &mRequest; }
 
     private:
-        friend struct BrnResource::MemoryMapImageInitializer;
         MemoryIO::CreateAllocatorRequest mRequest;
     };
 
@@ -76,7 +66,6 @@ namespace CgsMemory
         const MemoryIO::CreateAllocatorRequest* GetRequest() const { return &mRequest; }
 
     private:
-        friend struct BrnResource::MemoryMapImageInitializer;
         MemoryIO::CreateAllocatorRequest mRequest;
     };
 
@@ -85,7 +74,6 @@ namespace CgsMemory
         const MemoryIO::CreateLinearAllocatorRequest* GetRequest() const { return &mRequest; }
 
     private:
-        friend struct BrnResource::MemoryMapImageInitializer;
         MemoryIO::CreateLinearAllocatorRequest mRequest;
     };
 
@@ -94,7 +82,6 @@ namespace CgsMemory
         const MemoryIO::CreateGeneralAllocatorRequest* GetRequest() const { return &mRequest; }
 
     private:
-        friend struct BrnResource::MemoryMapImageInitializer;
         MemoryIO::CreateGeneralAllocatorRequest mRequest;
     };
 
@@ -137,6 +124,10 @@ namespace CgsMemory
         // the pool count at +0xC in line).
         s32 GetVersion() const { return miVersion; }
         s32 GetPlatform() const { return miPlatform; }
+        // CgsMemoryMap.h:72 - header-inline (the _compile dump has the member with no body): the root bank
+        // is the first row of the bank table; GetBank(i) starts one row later (mpBanks + i + 1).
+        // ARTIST reads the pointer in place (Allocators::Construct 0x8266AF08 lwz 0x24 of the image).
+        const MemoryMapBank* GetRootBank() const { return mpBanks; }
         const MemoryMapBank* GetBank(s32 liIndex) const;
         s32 GetNumBanks() const { return static_cast<s32>(muNumBanks) - 1; }
         const MemoryMapPool* GetPool(s32 liIndex) const;
@@ -156,8 +147,6 @@ namespace CgsMemory
         s32 GetNumRWGeneralAllocators() const { return static_cast<s32>(muNumRWGeneralAllocators); }
 
     private:
-        // The generated typed image helper seeds the serialized header and relative table pointers.
-        friend struct BrnResource::MemoryMapImageInitializer;
 
         // ---- console-faithful member layout (X360 dword index in the comments) ----
 

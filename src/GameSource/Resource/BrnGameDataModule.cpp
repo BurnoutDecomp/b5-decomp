@@ -893,7 +893,9 @@ namespace BrnResource
     // no debug-heap substitution or host-sized memory allowance participates.
     void GameDataModule::ConstructResourceModule()
     {
-        mpMemoryMap = &MemoryMapImageInitializer::GetMemoryMap();
+        // ARTIST 0x82F2A788 is a raw data block that DWARF's `MemoryMap* lpMap` (BrnResourceAllocator.cpp:86) views as the map
+        CgsMemory::MemoryMap* lpMap = reinterpret_cast<CgsMemory::MemoryMap*>(gauMemoryMapImage);  // DWARF local lpMap; ARTIST 0x8266D584
+        mpMemoryMap = lpMap;
         CgsResource::ResourceModule::InitOptions lOptions;
         memset(&lOptions, 0, sizeof(lOptions));
         RegisterResourceTypes(GetGlobalResourceAllocator());
@@ -905,21 +907,20 @@ namespace BrnResource
         lrMemory.muMaxBanks = 128;
         lrMemory.muHighestId = 1024;
         lrMemory.muMaxBlocks = 30000;
-        const CgsMemory::MemoryBank::Params* lpRoot =
-            MemoryMapImageInitializer::GetImage().maBanks[0].GetParams();
+        const CgsMemory::MemoryBank::Params* lpParams = lpMap->GetRootBank()->GetParams();
         rw::ResourceDescriptor lRootDescriptor;
-        lRootDescriptor.m_baseResourceDescriptors[0].m_size = lpRoot->mauBankSize[0];
+        lRootDescriptor.m_baseResourceDescriptors[0].m_size = lpParams->mauBankSize[0];
         lRootDescriptor.m_baseResourceDescriptors[0].m_alignment = 0x10000;
-        lRootDescriptor.m_baseResourceDescriptors[2].m_size = lpRoot->mauBankSize[2];
+        lRootDescriptor.m_baseResourceDescriptors[2].m_size = lpParams->mauBankSize[2];
         lRootDescriptor.m_baseResourceDescriptors[2].m_alignment = 0x10000;
         rw::IResourceAllocator* lpAllocator = GetGlobalResourceAllocator();
         const rw::Resource lRootResource = lpAllocator->DoAllocate(lRootDescriptor, 0);
         lrMemory.maResourceSets[0].mpDataStart = lRootResource.m_baseResources[0];
-        lrMemory.maResourceSets[0].muDataSize = lpRoot->mauBankSize[0];
-        lrMemory.maResourceSets[0].muNumBlocks = static_cast<u16>(lpRoot->mauBankBlocks[0]);
+        lrMemory.maResourceSets[0].muDataSize = lpParams->mauBankSize[0];
+        lrMemory.maResourceSets[0].muNumBlocks = static_cast<u16>(lpParams->mauBankBlocks[0]);
         lrMemory.maResourceSets[2].mpDataStart = lRootResource.m_baseResources[2];
-        lrMemory.maResourceSets[2].muDataSize = lpRoot->mauBankSize[2];
-        lrMemory.maResourceSets[2].muNumBlocks = static_cast<u16>(lpRoot->mauBankBlocks[2]);
+        lrMemory.maResourceSets[2].muDataSize = lpParams->mauBankSize[2];
+        lrMemory.maResourceSets[2].muNumBlocks = static_cast<u16>(lpParams->mauBankBlocks[2]);
 
         CgsResource::BundleLoaderModule::InitOptions& lrLoader = lOptions.mLoaderInitOptions;
         lrLoader.miBundleHeaderBufferSize = 0x80000;
