@@ -25,26 +25,27 @@ void VaultArray::Construct(Attrib::IGarbageCollector* lpGarbageCollector)
 // the allocator; carves 24 bytes per slot (the X360 stride; the x64 slot is wider --
 // semantic parity by sizeof), Constructs each slot free, Prepares the embedded
 // StreamedVaultAllocator, then raises mbPrepared.
-void VaultArray::Prepare(s32 liMaxNumVaults, CgsMemory::LinearMalloc* lpLinearAllocator)
+void VaultArray::Prepare(s32 liNumSlots, CgsMemory::LinearMalloc* lpAllocator)
 {
     CGS_ASSERT_STREAM_AT(!mbPrepared, "Trying to call Prepare() more than once",
         CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 75);
-    CGS_ASSERT_AT(liMaxNumVaults > 0, "liNumSlots > 0", CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 76);
-    CGS_ASSERT_AT(lpLinearAllocator != 0, "lpAllocator != NULL", CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 77);
+    CGS_ASSERT_AT(liNumSlots > 0, "liNumSlots > 0", CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 76);
+    CGS_ASSERT_AT(lpAllocator != 0, "lpAllocator != NULL", CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 77);
 
-    miNumSlots = liMaxNumVaults;
-    mpaSlots   = static_cast<VaultSlot*>(
-        lpLinearAllocator->Malloc(sizeof(VaultSlot) * static_cast<size_t>(liMaxNumVaults)));
+    // DWARF CgsAttribSysVaultArray.cpp:84 (liSlotArraySize) and :95 (liI).
+    s32 liSlotArraySize;
+    miNumSlots = liNumSlots;
+    liSlotArraySize = static_cast<s32>(sizeof(VaultSlot)) * liNumSlots;
+    mpaSlots   = static_cast<VaultSlot*>(lpAllocator->Malloc(static_cast<size_t>(liSlotArraySize)));
     CGS_ASSERT_AT(mpaSlots != 0, "mpaSlots != NULL", CGS_ARTIST_CGSATTRIBSYSVAULTARRAY_FILE, 90);
 
-    for (s32 liSlot = 0; liSlot < miNumSlots; ++liSlot)
+    for (s32 liI = 0; liI < miNumSlots; ++liI)
     {
-        VaultSlot& lrSlot = mpaSlots[liSlot];
-        lrSlot.Construct();
-        lrSlot.Prepare(lpLinearAllocator);
+        mpaSlots[liI].Construct();
+        mpaSlots[liI].Prepare(lpAllocator);
     }
 
-    mVaultAllocator.Prepare(lpLinearAllocator);
+    mVaultAllocator.Prepare(lpAllocator);
     mbPrepared = true;
 }
 

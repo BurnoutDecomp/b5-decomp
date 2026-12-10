@@ -121,9 +121,11 @@ s32 siContactGen_IOBuffersPerfMon             = -1;
 s32 siContactGen_BridgesPerfMon               = -1;
 s32 siTriCache_UpdatePerfMon                  = -1;
 s32 siTriCache_CachedObj_UpdatePerfMon        = -1;
-s32 siTriCache_SetupFillTriangleCachePerfMon  = -1;
-s32 siTriCache_FillTriangleCachePerfMon       = -1;
-s32 siTriCache_ProcessCollisionResultsPerfMon = -1;
+// (siTriCache_{SetupFill,Fill,ProcessCollisionResults}PerfMon were a local fork of the TriangleCacheManager
+// class statics siSetupFillTriangleCachePerfMon / siFillTriangleCachePerfMon / siProcessCollisionResultsPerfMon
+// (DWARF CgsTriangleCacheManager.h:238..:240): Construct registered into the fork while the manager's
+// Start / EndUpdateTriangleCaches read the real statics, so their monitors never ran. Same repair as
+// SceneSweeper's three above.)
 s32 siUpdateScenePerfMon                      = -1;
 s32 siProcessSceneQueriesPerfMon              = -1;
 s32 siProcessCoarseQueriesPerfMon             = -1;   // (file-external since scene-query wave 1: CgsSceneManagerModule_wSQ1.cpp)
@@ -316,11 +318,14 @@ void SceneManagerModule::Construct()
                         "siTriCache_UpdatePerfMon >= 0", 144);
     RegisterPerfMonOnce(siTriCache_CachedObj_UpdatePerfMon, "   UpdateCachedObjects", 16, 5.0f, 0,
                         "siTriCache_CachedObj_UpdatePerfMon >= 0", 145);
-    RegisterPerfMonOnce(siTriCache_SetupFillTriangleCachePerfMon, "      SetupFillTriCache", 16, 3.0f, 0,
+    // 3.0f = 0x82004270 (lfs at 0x828D0ED4).
+    RegisterPerfMonOnce(TriangleCacheManager::siSetupFillTriangleCachePerfMon, "      SetupFillTriCache", 16, 3.0f, 0,
                         "TriangleCacheManager::siSetupFillTriangleCachePerfMon >= 0", 146);
-    RegisterPerfMonOnce(siTriCache_FillTriangleCachePerfMon, "      FillTriCache", 16, 3.0f, 0,
+    // 3.0f = 0x82004270 (lfs at 0x828D0ED4).
+    RegisterPerfMonOnce(TriangleCacheManager::siFillTriangleCachePerfMon, "      FillTriCache", 16, 3.0f, 0,
                         "TriangleCacheManager::siFillTriangleCachePerfMon >= 0", 147);
-    RegisterPerfMonOnce(siTriCache_ProcessCollisionResultsPerfMon, "      ProcessColResults", 16, 3.0f, 0,
+    // 3.0f = 0x82004270 (lfs at 0x828D0ED4).
+    RegisterPerfMonOnce(TriangleCacheManager::siProcessCollisionResultsPerfMon, "      ProcessColResults", 16, 3.0f, 0,
                         "TriangleCacheManager::siProcessCollisionResultsPerfMon >= 0", 148);
     RegisterPerfMonOnce(siUpdateScenePerfMon, "[SM] UpdateScene", 17, 15.0f, 0,
                         "siUpdateScenePerfMon >= 0", 151);
@@ -538,7 +543,7 @@ void SceneManagerModule::EndUpdateTriangleCache(CgsModule::IOBufferStack* /*lpIn
     // X360 tail-call: TriangleCacheManager::EndUpdateTriangleCaches(&mTriangleCacheManager,
     //   mpTriangleCacheCollisionGenerator, &mTriangleCollisionManager's collision scene).
     mTriangleCacheManager.EndUpdateTriangleCaches(mpTriangleCacheCollisionGenerator,
-                                                  &mTriangleCollisionManager);
+                                                  mTriangleCollisionManager.GetPolySoupListSpacialMap());
 }
 
 // ===========================================================================

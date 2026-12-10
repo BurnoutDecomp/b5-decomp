@@ -121,6 +121,17 @@ namespace CgsSceneManager
         // it is a `bl CgsSceneManager__CacheSlot__UpdateCachedObject`, NOT open-coded).
         // Body in CgsTriangleCacheManager_Events.cpp.
         void UpdateCachedObject(const TriangleCacheManagerIO::InEventUpdateCachedPosition& lrEvent);
+
+        // DWARF CgsTriangleCacheManager.h:87 / :91 / :128: header-inline setters. ARTIST's
+        // EndUpdateTriangleCaches (0x828BF150) stores the three fields from the inlined bodies
+        // (stb 0x2e, stw 0x28, sth 0x2c) and calls no out-of-line copy.
+        bool IsDirty() const { return mbIsDirty; }                                   // DWARF :132
+        s32 GetIndexIntoTriangleCache() const { return miIndexIntoTriangleCache; }   // DWARF :105
+        s32 GetOverflow() const { return miOverflow; }                               // DWARF :136
+        const CgsGeometric::Sphere& GetLastCachedSphere() const { return mLastCachedSphere; }  // DWARF :115
+        void SetIsDirty(bool lbIsDirty) { mbIsDirty = lbIsDirty; }
+        void SetOverflow(s32 liOverflow) { miOverflow = static_cast<s16>(liOverflow); }
+        void SetNumTriangleBatches(s32 liNumTriangleBatches) { miNumCachedTriangleBatches = liNumTriangleBatches; }
     };
 
     CGS_STATIC_ASSERT((sizeof(CacheSlot) == 0x30), "CacheSlot native stride");
@@ -162,6 +173,15 @@ namespace CgsSceneManager
         const CgsGeometric::Triangle4* GetCachedTriangle(s32 liIndex) const
         {
             CGS_ASSERT_AT(mpaTriangleCache != NULL, "mpaTriangleCache != NULL", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\cachemanager\\CgsCachedTriangleList.h", 153);
+            return &mpaTriangleCache[liIndex];
+        }
+
+        // DWARF CgsCachedTriangleList.h:121 (non-const overload). StartUpdateTriangleCaches (0x828BECF8)
+        // inlines this one: its assert loads header line 0xA2 (`li r5, 0xa2` at 0x828BEEA8) where the
+        // const overload above asserts on 153 (0x99).
+        CgsGeometric::Triangle4* GetCachedTriangle(s32 liIndex)
+        {
+            CGS_ASSERT_AT(mpaTriangleCache != NULL, "mpaTriangleCache != NULL", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\cachemanager\\CgsCachedTriangleList.h", 162);
             return &mpaTriangleCache[liIndex];
         }
     };
@@ -276,7 +296,21 @@ namespace CgsSceneManager
         // the incoming r4/r5 (the sole `arg_` stack slot is a spill of `this`). The two
         // parameters are kept because the CALL SITE demonstrably materialises them
         // (r4 = the generator StartUpdateTriangleCache stashed at module+0x3A84D0).
-        void EndUpdateTriangleCaches(void* lpCollisionGenerator, void* lpTriangleCollisionScene);
+        void EndUpdateTriangleCaches(CgsCollision::BaseCollisionGenerator* lpCollisionGenerator,
+                                     const CgsGeometric::PolygonSoupListSpatialMap* lpPolySoupListSpacialMap);
+
+        // DWARF CgsTriangleCacheManager.h:238..:240 (class statics, defined in CgsTriangleCacheManager_Update.cpp).
+        // ARTIST keeps them as three consecutive .data words 0x82F33F48 / 0x82F33F4C / 0x82F33F50 (all
+        // -1 in the image), read through separate `lis` + `lwz` (no shared base register) by Start /
+        // EndUpdateTriangleCaches. SceneManagerModule::Construct registers the monitors into them
+        // (its assert text names `TriangleCacheManager::siSetupFillTriangleCachePerfMon >= 0`, :146).
+        static s32 siSetupFillTriangleCachePerfMon;
+        static s32 siFillTriangleCachePerfMon;
+        static s32 siProcessCollisionResultsPerfMon;
+
+        // DWARF CgsTriangleCacheManager.h:261 (private there): both fill functions index the slot
+        // table through it (the DWARF call lists name GetCachedObjectSlot).
+        CacheSlot* GetCachedObjectSlot(s32 liIndex) { return &mpaCachedObjectSlots[liIndex]; }
     };
 }
 

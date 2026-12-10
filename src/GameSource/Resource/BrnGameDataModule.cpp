@@ -1607,19 +1607,18 @@ void GameDataModule::ProcessSwapOutCollisionWorldRequest(
         CGS_ASSERT_STREAM_AT(miCollisionWorldRefCount == 1,
             "Currently only support swapping out collision world when it's ref count is 1\n", CGS_ARTIST_FILE, 5443);
         lpSlot->meStage = GameDataEventSlot::E_UNLOADING;
-        CgsResource::Events::UnloadBundleRequest lRequest;
-        lRequest.Construct(&mReceiverQueue, mGameDataEventSlotPool.GetObjectIndex(lpSlot),
-                           KPC_WORLD_COLLISION_FILENAME, 2, false);
-        lpResourceInput->GetResourceQueue()->AddEvent(lRequest, 3);
+        CgsResource::Events::UnloadBundleRequest lUnloadBundleRequest;
+        lUnloadBundleRequest.Construct(&mReceiverQueue, mGameDataEventSlotPool.GetObjectIndex(lpSlot),
+                                       KPC_WORLD_COLLISION_FILENAME, 2, false);
+        // The three-argument AddEvent with sizeof, as ARTIST's caller makes it (see ProcessSwapInCollisionWorldRequest).
+        lpResourceInput->GetResourceQueue()->AddEvent(&lUnloadBundleRequest, 3, static_cast<s32>(sizeof(lUnloadBundleRequest)));
     }
     else
     {
         lpSlot->meStage = GameDataEventSlot::E_DONE;
-        CgsResource::Events::InvalidatePoolRequest lRequest;
-        lRequest.mpUser = &mReceiverQueue;
-        lRequest.miEventId = mGameDataEventSlotPool.GetObjectIndex(lpSlot);
-        lRequest.miPoolId = 2;
-        lpResourceInput->GetResourceQueue()->AddEvent(lRequest, 7);
+        CgsResource::Events::InvalidatePoolRequest lInvalidPoolRequest;
+        lInvalidPoolRequest.Construct(&mReceiverQueue, mGameDataEventSlotPool.GetObjectIndex(lpSlot), 2);
+        lpResourceInput->GetResourceQueue()->AddEvent(&lInvalidPoolRequest, 7, static_cast<s32>(sizeof(lInvalidPoolRequest)));
     }
 }
 
@@ -1642,11 +1641,12 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
     lpSlot->miResponseEventId = 68;
     lpSlot->meStage = GameDataEventSlot::E_DONE;
 
-    CgsResource::Events::ValidatePoolRequest lRequest;
-    lRequest.mpUser = &mReceiverQueue;
-    lRequest.miEventId = mGameDataEventSlotPool.GetObjectIndex(lpSlot);
-    lRequest.miPoolId = 2;
-    lpResourceInput->GetResourceQueue()->AddEvent(lRequest, 8);
+    CgsResource::Events::ValidatePoolRequest lValidPoolRequest;
+    // DWARF BrnGameDataModule.cpp:5446 (local lValidPoolRequest; PoolEvent::Construct / SetPoolId). ARTIST
+    // 0x82671930..0x8267193C passes the request to the three-argument AddEvent (0x822F2290) with
+    // `li r5, 8 ; li r6, 0xc` and no typed-template assert in the caller.
+    lValidPoolRequest.Construct(&mReceiverQueue, mGameDataEventSlotPool.GetObjectIndex(lpSlot), 2);
+    lpResourceInput->GetResourceQueue()->AddEvent(&lValidPoolRequest, 8, static_cast<s32>(sizeof(lValidPoolRequest)));
 }
 
     // @ 0x8266F5C8 -- service a LOAD world-unit request: post the LoadBundle for the unit's

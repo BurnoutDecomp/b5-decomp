@@ -108,9 +108,9 @@ namespace CgsSceneManager
     // (values read from the image, not assumed); the names are descriptive of the span each one
     // brackets, since no AddMonitor call site names them.
     // ---------------------------------------------------------------------------------------------
-    static s32 s_miBuildCacheCommandsPerfMon = -1;  // dword_82F33F48
-    static s32 s_miDispatchCacheFillPerfMon  = -1;  // dword_82F33F4C
-    static s32 s_miReadCacheResultsPerfMon   = -1;  // dword_82F33F50
+    s32 TriangleCacheManager::siSetupFillTriangleCachePerfMon     = -1;  // 0x82F33F48
+    s32 TriangleCacheManager::siFillTriangleCachePerfMon          = -1;  // 0x82F33F4C
+    s32 TriangleCacheManager::siProcessCollisionResultsPerfMon    = -1;  // 0x82F33F50
 
     // =============================================================================================
     // TriangleCacheManager::StartUpdateTriangleCaches @0x828BECF8 (278 insns)
@@ -131,71 +131,66 @@ namespace CgsSceneManager
             return;
         }
 
-        if (s_miBuildCacheCommandsPerfMon > -1)
+        if (siSetupFillTriangleCachePerfMon > -1)
         {
-            CgsDev::PerfMonCpu::StartMonitor(s_miBuildCacheCommandsPerfMon);
+            CgsDev::PerfMonCpu::StartMonitor(siSetupFillTriangleCachePerfMon);
         }
 
         // 0x828BED8C: one producer per frame, sized for the whole slot pool.
         mpUpdateTriangleCacheStream =
             lpCollisionGenerator->CreateFillTriangleCacheStream(static_cast<s32>(KU_MAX_CACHED_OBJECTS));
 
-        // Walk every USED slot. The console open-codes BitArray<298>'s first/next-set-bit scan
-        // (five 64-bit fields, `w & (w-1)` lowest-bit isolate, `cntlzd`); it is called by name
-        // here -- the committed GetFirstNonZeroBit / GetNextNonZeroBit reproduce that scan
-        // including its ">= tuNumBits -> -1" clamp. (The console also re-asserts
-        // "invalid index : <n> < 298" once per hop; that tripwire cannot fire behind the same
-        // clamp and the bounds asserts are the caller's by this header family's convention.)
-        for (s32 liSlotIndex = mUsedCacheSlots.GetFirstNonZeroBit();
-             liSlotIndex != CgsContainers::BitArray<KU_MAX_CACHED_OBJECTS>::KI_INVALID_BITINDEX;
-             liSlotIndex = mUsedCacheSlots.GetNextNonZeroBit(liSlotIndex))
+        // Walk every USED slot (DWARF CgsTriangleCacheManager.cpp:370..:372 / :396 / :397 locals). The console
+        // open-codes BitArray<298>'s first/next-set-bit scan; it is called by name here -- the
+        // committed GetFirstNonZeroBit / GetNextNonZeroBit reproduce that scan including its
+        // ">= tuNumBits -> -1" clamp, and ARTIST ends the loop on a signed `>= 0` test (0x828BEDF8).
+        s32 liCacheSlot;
+        s32 liIndexIntoTriangleCache;
+        CacheSlot* lpCacheSlot;
+        for (liCacheSlot = mUsedCacheSlots.GetFirstNonZeroBit();
+             liCacheSlot >= 0;
+             liCacheSlot = mUsedCacheSlots.GetNextNonZeroBit(liCacheSlot))
         {
-            CacheSlot& lrSlot = mpaCachedObjectSlots[liSlotIndex];
+            lpCacheSlot = GetCachedObjectSlot(liCacheSlot);
 
             // 0x828BEE48: the DEBUG override re-dirties every slot it visits.
             if (mbDEBUGForceAllDirty)
             {
-                lrSlot.mbIsDirty = true;
+                lpCacheSlot->SetIsDirty(true);
             }
 
-            if (!lrSlot.mbIsDirty)
+            if (lpCacheSlot->IsDirty())
             {
-                continue;
+                // 0x828BEE84: reserve one command record in the stream.
+                void* lpCommandAddress;
+                mpUpdateTriangleCacheStream->AllocateCommand(&lpCommandAddress);
+
+                CgsCollision::FillTriangleCacheStreamJobDesc::StreamCommand* lpCommand =
+                    static_cast<CgsCollision::FillTriangleCacheStreamJobDesc::StreamCommand*>(lpCommandAddress);
+
+                // 0x828BEEBC..0x828BEECC: the destination is this slot's own window into the shared
+                // cache (`mulli r11, r29, 0xE0` == index * sizeof(Triangle4)); the non-const
+                // CachedTriangleList::GetCachedTriangle carries the inlined "mpaTriangleCache != NULL"
+                // tripwire on its header line 0xA2 (0x828BEEA8).
+                liIndexIntoTriangleCache = lpCacheSlot->GetIndexIntoTriangleCache();
+                lpCommand->mpDestinationTriangles = mTrianglesForCachedObjects.GetCachedTriangle(liIndexIntoTriangleCache);
+
+                // 0x828BEED0..0x828BEEE0: the slot's cached sphere is copied (two 8-byte moves of the
+                // same 16 bytes) and becomes the fill query.
+                lpCommand->mCacheSphere = lpCacheSlot->GetLastCachedSphere();
+
+                // 0x828BEEC8/0x828BEEDC: `li r10, 0x2C ; sth r10, 0x14(cmd)`.
+                lpCommand->mu16MaxNumTriangleBatches = KU_TRIANGLE_BATCHES_PER_CACHED_OBJECT;
             }
-
-            // 0x828BEE84: reserve one command record in the stream.
-            void* lpvCommand = NULL;
-            mpUpdateTriangleCacheStream->AllocateCommand(&lpvCommand);
-
-            CgsCollision::FillTriangleCacheStreamJobDesc::StreamCommand* lpCommand =
-                static_cast<CgsCollision::FillTriangleCacheStreamJobDesc::StreamCommand*>(lpvCommand);
-
-            // 0x828BEED0..0x828BEEE0: the slot's cached sphere is copied verbatim (two 8-byte
-            // moves of the same 16 bytes) and becomes the fill query.
-            lpCommand->mCacheSphere.mData.mV.x = lrSlot.mLastCachedSphere.mData.mV.x;
-            lpCommand->mCacheSphere.mData.mV.y = lrSlot.mLastCachedSphere.mData.mV.y;
-            lpCommand->mCacheSphere.mData.mV.z = lrSlot.mLastCachedSphere.mData.mV.z;
-            lpCommand->mCacheSphere.mData.mV.w = lrSlot.mLastCachedSphere.mData.mV.w;
-
-            // 0x828BEEBC..0x828BEECC: the destination is this slot's own window into the shared
-            // cache (`mulli r11, r29, 0xE0` == index * sizeof(Triangle4)), reached through the
-            // CachedTriangleList accessor rather than by raw pointer arithmetic -- that accessor
-            // IS the console's inlined "mpaTriangleCache != NULL" tripwire (baked line 0xA2), so
-            // it is not duplicated here.
-            lpCommand->mpDestinationTriangles = const_cast<CgsGeometric::Triangle4*>(
-                mTrianglesForCachedObjects.GetCachedTriangle(lrSlot.miIndexIntoTriangleCache));
-
-            // 0x828BEEC8/0x828BEEDC: `li r10, 0x2C ; sth r10, 0x14(cmd)`.
-            lpCommand->mu16MaxNumTriangleBatches = KU_TRIANGLE_BATCHES_PER_CACHED_OBJECT;
         }
 
-        if (s_miBuildCacheCommandsPerfMon > -1)
+        if (siSetupFillTriangleCachePerfMon > -1)
         {
-            CgsDev::PerfMonCpu::StopMonitor(s_miBuildCacheCommandsPerfMon);
+            CgsDev::PerfMonCpu::StopMonitor(siSetupFillTriangleCachePerfMon);
         }
-        if (s_miDispatchCacheFillPerfMon > -1)
+        if (siFillTriangleCachePerfMon > -1)
         {
-            CgsDev::PerfMonCpu::StartMonitor(s_miDispatchCacheFillPerfMon);
+            CgsDev::PerfMonCpu::StartMonitor(siFillTriangleCachePerfMon);
         }
 
         // 0x828BF0DC..0x828BF120 (inlined) then 0x828BF130.
@@ -203,125 +198,117 @@ namespace CgsSceneManager
         mpUpdateTriangleCacheJob = lpCollisionGenerator->RunFillTriangleCacheStream(
             lpPolySoupListSpacialMap, mpUpdateTriangleCacheStream);
 
-        if (s_miDispatchCacheFillPerfMon > -1)
+        if (siFillTriangleCachePerfMon > -1)
         {
-            CgsDev::PerfMonCpu::StopMonitor(s_miDispatchCacheFillPerfMon);
+            CgsDev::PerfMonCpu::StopMonitor(siFillTriangleCachePerfMon);
         }
     }
 
     // =============================================================================================
     // TriangleCacheManager::EndUpdateTriangleCaches @0x828BF150 (475 insns)
-    //
-    // ⚠️ AS-SHIPPED: the two parameters are never read (the only `arg_` slot in 475 instructions is
-    // a spill of `this`, reloaded twice). They are kept because the call site materialises them.
+    // DWARF CgsTriangleCacheManager.cpp:433; locals :450 / :451 / :454 / :468 / :483 / :494 / :495 / :496.
     // =============================================================================================
-    void TriangleCacheManager::EndUpdateTriangleCaches(void* /*lpCollisionGenerator*/,
-                                                       void* /*lpTriangleCollisionScene*/)
+    void TriangleCacheManager::EndUpdateTriangleCaches(CgsCollision::BaseCollisionGenerator* lpCollisionGenerator,
+                                                       const CgsGeometric::PolygonSoupListSpatialMap* lpPolySoupListSpacialMap)
     {
         // 0x828BF168: the opening null guard. No stream was created this frame (Start either did
         // not run or took its own spatial-map guard) -> there is nothing to wait on or read back.
-        if (mpUpdateTriangleCacheStream == NULL)
+        if (mpUpdateTriangleCacheStream != NULL)
         {
-            return;
-        }
+            s32 liCacheSlot;
+            CacheSlot* lpCacheSlot;
 
-        if (s_miDispatchCacheFillPerfMon > -1)
-        {
-            CgsDev::PerfMonCpu::StartMonitor(s_miDispatchCacheFillPerfMon);
-        }
-
-        // 0x828BF18C: RunFillTriangleCacheStream returns null when it dispatched nothing, and the
-        // console tests for exactly that before waiting.
-        if (mpUpdateTriangleCacheJob != NULL)
-        {
-            mpUpdateTriangleCacheJob->WaitOn();
-        }
-
-        // 0x828BF1B0..0x828BF1B8: close the command stream and drop the producer's streaming flag
-        // (the console pokes the byte at producer+0x100 directly, which is mbIsStreaming; reached
-        // here through the producer's own End).
-        mpUpdateTriangleCacheStream->End();
-
-        if (s_miDispatchCacheFillPerfMon > -1)
-        {
-            CgsDev::PerfMonCpu::StopMonitor(s_miDispatchCacheFillPerfMon);
-        }
-        if (s_miReadCacheResultsPerfMon > -1)
-        {
-            CgsDev::PerfMonCpu::StartMonitor(s_miReadCacheResultsPerfMon);
-        }
-
-        // 0x828BF1F0: a BY-VALUE copy of the producer's result cursor; the walk below advances the
-        // copy, leaving the producer's own cursor where the stream left it.
-        CgsMemory::SimpleDataStreamResultIterator lResultIterator =
-            mpUpdateTriangleCacheStream->GetResultIterator();
-
-        // Pass 1: fold one result into every slot that was posted, in the same slot order Start
-        // posted them (both walks are the same first/next-set-bit scan over mUsedCacheSlots, and
-        // both test the SAME mbIsDirty flag -- which is why the flag is only cleared here).
-        for (s32 liSlotIndex = mUsedCacheSlots.GetFirstNonZeroBit();
-             liSlotIndex != CgsContainers::BitArray<KU_MAX_CACHED_OBJECTS>::KI_INVALID_BITINDEX;
-             liSlotIndex = mUsedCacheSlots.GetNextNonZeroBit(liSlotIndex))
-        {
-            CacheSlot& lrSlot = mpaCachedObjectSlots[liSlotIndex];
-
-            if (!lrSlot.mbIsDirty)
+            if (siFillTriangleCachePerfMon > -1)
             {
-                continue;
+                CgsDev::PerfMonCpu::StartMonitor(siFillTriangleCachePerfMon);
             }
 
-            const CgsCollision::FillTriangleCacheStreamJobDesc::StreamResult* lpResult =
-                static_cast<const CgsCollision::FillTriangleCacheStreamJobDesc::StreamResult*>(
-                    lResultIterator.GetCurrent());
-
-            lrSlot.mbIsDirty                 = false;
-            lrSlot.miNumCachedTriangleBatches = static_cast<s32>(lpResult->mu16NumCachedTriangleBatches);
-            lrSlot.miOverflow                 = static_cast<s16>(lpResult->miOverflow);
-
-            lResultIterator.GetNext();   // 0x828BF2BC..0x828BF2DC; the answer is dropped
-        }
-
-        // Pass 2 (0x828BF4B8..0x828BF88C): the DEV overflow overlay. One red on-screen line per
-        // slot whose fill did not fit, stacked down the left of the screen. Nothing here changes
-        // game state; it is reconstructed rather than dropped because a dropped diagnostic is how
-        // an overflowing cache would go unnoticed.
-        f32 lfTextY = 100.0f;   // flt_820049E0, also the X of every line
-        for (s32 liSlotIndex = mUsedCacheSlots.GetFirstNonZeroBit();
-             liSlotIndex != CgsContainers::BitArray<KU_MAX_CACHED_OBJECTS>::KI_INVALID_BITINDEX;
-             liSlotIndex = mUsedCacheSlots.GetNextNonZeroBit(liSlotIndex))
-        {
-            const CacheSlot& lrSlot = mpaCachedObjectSlots[liSlotIndex];
-
-            if (lrSlot.miOverflow <= 0)
+            // 0x828BF18C: RunFillTriangleCacheStream returns null when it dispatched nothing, and the
+            // console tests for exactly that before waiting.
+            if (mpUpdateTriangleCacheJob != NULL)
             {
-                continue;
+                mpUpdateTriangleCacheJob->WaitOn();
             }
 
-            // The console's stack-scoped acquire/release pair (its two asserts are
-            // CgsDebugManager.h:343 "mpInstance" and :353 "lpDebugManager == mpInstance", which
-            // this idiom already carries).
-            CgsDev::DebugInterface lDebugInterface;
+            // 0x828BF1B0..0x828BF1B8: close the command stream and drop the producer's streaming flag
+            // (the console pokes the byte at producer+0x100 directly, which is mbIsStreaming; reached
+            // here through the producer's own End).
+            mpUpdateTriangleCacheStream->End();
 
-            // The console uses the native CRT sprintf at 0x82C0CB70. Its register arguments are
-            // this buffer, the format, four promoted doubles from the sphere, then the overflow int.
-            char lacMessage[256];
-            ::sprintf(lacMessage,
-                      "TRI CACHE OVERFLOW WITH SPHERE AT %.2f, %.2f, %.2f, RADIUS %.2f, OVERFLOW %d",
-                      static_cast<double>(lrSlot.mLastCachedSphere.mData.mV.x),
-                      static_cast<double>(lrSlot.mLastCachedSphere.mData.mV.y),
-                      static_cast<double>(lrSlot.mLastCachedSphere.mData.mV.z),
-                      static_cast<double>(lrSlot.mLastCachedSphere.mData.mV.w),
-                      static_cast<int>(lrSlot.miOverflow));
+            if (siFillTriangleCachePerfMon > -1)
+            {
+                CgsDev::PerfMonCpu::StopMonitor(siFillTriangleCachePerfMon);
+            }
+            if (siProcessCollisionResultsPerfMon > -1)
+            {
+                CgsDev::PerfMonCpu::StartMonitor(siProcessCollisionResultsPerfMon);
+            }
 
-            lDebugInterface.Get2dRender().Draw2DText(lacMessage, 100.0f, lfTextY, 20.0f,
-                                                     rw::RGBA(255, 0, 0, 255));
-            lfTextY += 22.0f;   // flt_820F56B8
+            // 0x828BF1F0: a BY-VALUE copy of the producer's result cursor; the walk below advances the
+            // copy, leaving the producer's own cursor where the stream left it.
+            CgsMemory::SimpleDataStreamResultIterator lIterator =
+                mpUpdateTriangleCacheStream->GetResultIterator();
 
-        }
+            // Pass 1: fold one result into every slot that was posted, in the same slot order Start
+            // posted them (both walks are the same first/next-set-bit scan over mUsedCacheSlots, and
+            // both test the SAME dirty flag -- which is why the flag is only cleared here).
+            for (liCacheSlot = mUsedCacheSlots.GetFirstNonZeroBit();
+                 liCacheSlot >= 0;
+                 liCacheSlot = mUsedCacheSlots.GetNextNonZeroBit(liCacheSlot))
+            {
+                lpCacheSlot = GetCachedObjectSlot(liCacheSlot);
 
-        if (s_miReadCacheResultsPerfMon > -1)
-        {
-            CgsDev::PerfMonCpu::StopMonitor(s_miReadCacheResultsPerfMon);
+                if (lpCacheSlot->IsDirty())
+                {
+                    const CgsCollision::FillTriangleCacheStreamJobDesc::StreamResult* lpResult =
+                        static_cast<const CgsCollision::FillTriangleCacheStreamJobDesc::StreamResult*>(
+                            lIterator.GetCurrent());
+
+                    lpCacheSlot->SetIsDirty(false);
+                    lpCacheSlot->SetNumTriangleBatches(lpResult->mu16NumCachedTriangleBatches);
+                    lpCacheSlot->SetOverflow(lpResult->miOverflow);
+                    lIterator.GetNext();   // 0x828BF2BC..0x828BF2DC; the answer is dropped
+                }
+            }
+
+            // Pass 2 (0x828BF4B8..0x828BF88C): the DEV overflow overlay. One red on-screen line per
+            // slot whose fill did not fit, stacked down the left of the screen.
+            f32 lfDebugDrawY = 100.0f;   // 0x820049E0, also the X of every line
+            for (liCacheSlot = mUsedCacheSlots.GetFirstNonZeroBit();
+                 liCacheSlot >= 0;
+                 liCacheSlot = mUsedCacheSlots.GetNextNonZeroBit(liCacheSlot))
+            {
+                lpCacheSlot = GetCachedObjectSlot(liCacheSlot);
+
+                if (lpCacheSlot->GetOverflow() > 0)
+                {
+                    CgsDev::DebugInterface lInterface;
+                    char lacBuffer[256];
+                    CgsGeometric::Sphere lSphere = lpCacheSlot->GetLastCachedSphere();
+
+                    ::sprintf(lacBuffer,
+                              "TRI CACHE OVERFLOW WITH SPHERE AT %.2f, %.2f, %.2f, RADIUS %.2f, OVERFLOW %d",
+                              static_cast<double>(lSphere.GetPosition().GetX()),
+                              static_cast<double>(lSphere.GetPosition().GetY()),
+                              static_cast<double>(lSphere.GetPosition().GetZ()),
+                              static_cast<double>(lSphere.GetRadius().GetFloat()),
+                              lpCacheSlot->GetOverflow());
+
+                    // X = 100.0f = 0x820049E0, size 20.0f = 0x820054CC.
+                    lInterface.Get2dRender().Draw2DText(lacBuffer, 100.0f, lfDebugDrawY, 20.0f,
+                                                        rw::RGBA(255, 0, 0, 255));
+                    lfDebugDrawY += 22.0f;   // 0x820F56B8
+                }
+            }
+
+            // 0x828BF88C: the stream and its job are dropped once the results are read back.
+            mpUpdateTriangleCacheStream = NULL;
+            mpUpdateTriangleCacheJob = NULL;
+
+            if (siProcessCollisionResultsPerfMon > -1)
+            {
+                CgsDev::PerfMonCpu::StopMonitor(siProcessCollisionResultsPerfMon);
+            }
         }
     }
 }
