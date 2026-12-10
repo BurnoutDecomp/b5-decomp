@@ -90,16 +90,19 @@ bool Resample::CreateInstance(PlugIn *plugIn, void *)
 // increment (round-to-nearest), clamp it (and the stored ratio) to 4x, and cache the raw
 // ratio for change detection.
 // ARTIST branches at 0x82B9A884 to subtract rather than add the half-unit
-// rounding adjustment when the scaled ratio is negative.
+// rounding adjustment when the scaled ratio is negative, and converts each arm's own sum:
+// the frame address of the result is formed above the branch (0x82B9A880), which a single
+// `scaled += ..` followed by one cast does not give (sdk r41, the same shape as the audio
+// PDB's inline SNDI_ftoiround).
 // -------------------------------------------------------------------------------------
 void Resample::SetResampleIncrement(f32 ratio)
 {
     f32 scaled = ratio * 65536.0f;                                   // flt_8217F368
+    int increment;
     if (!(scaled < 0.0f))
-        scaled += 0.5f;
+        increment = static_cast<int>(scaled + 0.5f);
     else
-        scaled -= 0.5f;
-    int increment = static_cast<int>(scaled);                        // fctiwz (truncate)
+        increment = static_cast<int>(scaled - 0.5f);
 
     // 0x40000 == RESAMPLE_UNITY * MAX_RESAMPLE_RATIO (4x in 16.16).
     const int maxIncrement = RESAMPLE_UNITY * MAX_RESAMPLE_RATIO;

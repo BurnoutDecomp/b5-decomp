@@ -241,11 +241,11 @@ extern "C" void MIX_setpitch(s32 aiVoice, s32 aiPitch)
     {
         lrChannel.prss = static_cast<RSFSTATE*>(
             System::GetInstance()->Alloc(sizeof(RSFSTATE), "Resample Filter State", 16, 0));
+        if (sndmix.resamplequality >= 50)
+            liCubic = 1;
         lrChannel.prss->sfn.restorefn = 0;
         lrChannel.prss->sfn.priority = 160;
         lrChannel.prss->sfn.requester = 0;
-        if (sndmix.resamplequality >= 50)
-            liCubic = 1;
         SFILTER_rsfinit(lrChannel.prss, sndgs.cputypes, liCubic);
         SFILTER_add(&lrChannel.filterhead, &lrChannel.prss->sfn);
     }

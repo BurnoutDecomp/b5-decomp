@@ -103,9 +103,8 @@ extern "C" s32 iSNDcalcvol(s32 aiVoice)
     if (lrChannel.pvoltable)
     {
         // 127.0f: the word at 0x820D6E84 (lfs at 0x82B73D94).
-        const f32 lfScaled = lrChannel.finalvol * 127.0f;
-        const f32 lfRounded = lfScaled < 0.0f ? lfScaled - 0.5f : lfScaled + 0.5f;
-        lrChannel.finalvol = static_cast<f32>(lrChannel.pvoltable->xlate[static_cast<s32>(lfRounded)]);
+        // The table index is the rounded volume (SNDI_ftoiround, the audio PDB's inline).
+        lrChannel.finalvol = static_cast<f32>(lrChannel.pvoltable->xlate[SNDI_ftoiround(lrChannel.finalvol * 127.0f)]);
     }
     return aiVoice;
 }
