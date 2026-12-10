@@ -568,12 +568,14 @@ namespace CgsDev
         DrawLine(lPosition, Add3(lPosition, lDirection), lColour);
     }
 
-    void Debug3DImmediateRender::DrawAxis(rw::math::vpu::Matrix44Affine::InParam lTransform/*, const rw::RGBA&*/ /*lrColour*/)
+    void Debug3DImmediateRender::DrawAxis(rw::math::vpu::Matrix44Affine::InParam lMatrix)
     {
-        const Vector3 lOrigin = lTransform.Pos();
-        DrawLine(lOrigin, Add3(lOrigin, lTransform.Right()), rw::RGBA(255, 0, 0, 255));
-        DrawLine(lOrigin, Add3(lOrigin, lTransform.Up()), rw::RGBA(0, 255, 0, 255));
-        DrawLine(lOrigin, Add3(lOrigin, lTransform.At()), rw::RGBA(0, 0, 255, 255));
+        // ARTIST 0x8281D898-0x8281D8C4 sets the modes once before the three AddLine calls.
+        SetProjectionMode(E_PROJECTION_3D);
+        SetDrawingMode(E_DRAWING_LINES);
+        AddLine(lMatrix.Pos(), lMatrix.Pos() + lMatrix.Right(), rw::RGBA(255, 0, 0, 255));
+        AddLine(lMatrix.Pos(), lMatrix.Pos() + lMatrix.Up(), rw::RGBA(0, 255, 0, 255));
+        AddLine(lMatrix.Pos(), lMatrix.Pos() + lMatrix.At(), rw::RGBA(0, 0, 255, 255));
     }
 
     void Debug3DImmediateRender::DrawAxis(rw::math::vpu::Matrix44Affine::InParam lTransform,
