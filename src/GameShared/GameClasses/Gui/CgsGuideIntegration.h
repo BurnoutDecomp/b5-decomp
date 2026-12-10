@@ -29,7 +29,7 @@
 
 #include "types.hpp"
 
-namespace BrnGui { class GuiModule; struct GuiDebugComponent; }
+namespace BrnGui { class GuiModule; struct GuiDebugComponent; class ProfileManager; }
 
 namespace CgsGui
 {
@@ -110,6 +110,9 @@ namespace CgsGui
         friend class BrnGui::GuiModule;
         // ARTIST82523970/82523AD0/82527998 and825238E0 read actual miState==1.
         friend struct BrnGui::GuiDebugComponent;
+        // ARTIST ProfileManager::SigninStateChanged 0x827E3078..0x827E3084 stores the "no user" index and runs
+        // this private refresh after a sign-out (the same pair GuiModule::Update runs for event 143).
+        friend class BrnGui::ProfileManager;
 
         u32       miUserIndex;       // +0x00
         s32       miState;           // +0x04 (== EUserSigninState; 1 == signed in). Signed: every reader compares cmpwi (e.g. ARTIST 0x82523A10)

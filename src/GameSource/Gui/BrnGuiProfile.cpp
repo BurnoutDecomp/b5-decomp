@@ -138,12 +138,6 @@ namespace
         lrSystem.RunPendingUIClosed();
     }
 
-    // ---- CgsGui::SystemUserProfile boundary (private members the X360 pokes) -------
-
-    void SystemUserProfile_ClearSignedInUser(CgsGui::SystemUserProfile* /*lpProfile*/)
-    {
-    }
-
     // ---- BrnGui::GuiCache boundary (unnamed far bytes the X360 pokes) --------------
 
     void GuiCache_SetAutosaveIconVisible(GuiCache* /*lpGuiCache*/, bool /*lbVisible*/)
@@ -679,7 +673,10 @@ void ProfileManager::SigninStateChanged(CgsGui::SystemUserProfile::EUserSigninSt
         mbAutosaveEnabled = false;
         SaveLoadSystem_SetSignedInUserIndex(mSaveLoadSystem, -1);
         PostByteEvent(mEventQueue, KI_EVENT_USER_SIGNED_OUT);
-        SystemUserProfile_ClearSignedInUser(mpSystemUserProfile);
+        // ARTIST 0x827E3078: `lwz r3,0x2c(this); li r11,4; stw r11,0(r3)` (the header-inline SetUserIndex with the
+        // "no user" sentinel), then the private refresh (0x827E3084) that re-derives the state and re-notifies.
+        mpSystemUserProfile->SetUserIndex(CgsGui::SystemUserProfile::KU_USERINDEX_NONE);
+        mpSystemUserProfile->UpdateUserSigninState();
     }
 }
 
