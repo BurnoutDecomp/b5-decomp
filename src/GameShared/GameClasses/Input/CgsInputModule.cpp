@@ -229,17 +229,17 @@ void InputModule::ProcessBindRequestQueue(const InputIO::PostWorldInputBuffer* l
     {
         const InputIO::BaseInputEvent& lBindRequest = lpInput->GetBindRequestQueue()->GetEvent(liIndex);
         EBindResult leBindResult = E_BINDRESULTOK;
-        s32 liPort = lBindRequest.miPort;
+        s32 liPort = lBindRequest.GetPort();
 
         if (liPort != -1)
         {
-            leBindResult = mControllers.BindPlayerToPort(lBindRequest.miPlayer, liPort);
+            leBindResult = mControllers.BindPlayerToPort(lBindRequest.GetPlayer(), liPort);
         }
         else
         {
             while (liStaticPort < static_cast<s32>(CgsInput::KU_NUMBER_OF_PADS))
             {
-                leBindResult = mControllers.BindPlayerToPort(lBindRequest.miPlayer, liStaticPort);
+                leBindResult = mControllers.BindPlayerToPort(lBindRequest.GetPlayer(), liStaticPort);
                 if (leBindResult == E_BINDRESULTOK)
                 {
                     liPort = liStaticPort;
@@ -250,7 +250,7 @@ void InputModule::ProcessBindRequestQueue(const InputIO::PostWorldInputBuffer* l
             }
         }
 
-        lBindResult.miPlayer     = lBindRequest.miPlayer;
+        lBindResult.miPlayer     = lBindRequest.GetPlayer();
         lBindResult.miPort       = liPort;
         lBindResult.meResultCode = leBindResult;
         mOutputBindResultQueue.AddEvent(lBindResult);

@@ -891,67 +891,73 @@ namespace BrnResource
 
     // ARTIST8266D570. Every allocation preserves its original resource lane;
     // no debug-heap substitution or host-sized memory allowance participates.
+    // Statement order follows the PS3 line table (BrnGameDataModule.cpp:1965..2142): the loader options
+    // (:1983..:1989), the debug params (:2005..:2007), the memory options (:2011..:2013) and the pool options
+    // (:2016..:2018) are filled in that order, then the root allocation and the pool defrag buffer.
     void GameDataModule::ConstructResourceModule()
     {
         // ARTIST 0x82F2A788 is a raw data block that DWARF's `MemoryMap* lpMap` (BrnResourceAllocator.cpp:86) views as the map
         CgsMemory::MemoryMap* lpMap = reinterpret_cast<CgsMemory::MemoryMap*>(gauMemoryMapImage);  // DWARF local lpMap; ARTIST 0x8266D584
+        rw::Resource lResource;   // DWARF BrnGameDataModule.cpp:1966
         mpMemoryMap = lpMap;
-        CgsResource::ResourceModule::InitOptions lOptions;
-        memset(&lOptions, 0, sizeof(lOptions));
-        RegisterResourceTypes(GetGlobalResourceAllocator());
-        lOptions.mDebugParams.mpTextureRenderCallback = TextureRenderCallback;
-        lOptions.mDebugParams.mpTextureRenderUserData = this;
-        lOptions.mDebugParams.mpDebugAllocator = GetDebugAllocator();
-
-        CgsMemory::MemoryModule::InitOptions& lrMemory = lOptions.mMemoryInitOptions;
-        lrMemory.muMaxBanks = 128;
-        lrMemory.muHighestId = 1024;
-        lrMemory.muMaxBlocks = 30000;
+        CgsResource::ResourceModule::InitOptions lInitOptions;
+        memset(&lInitOptions, 0, sizeof(lInitOptions));
         const CgsMemory::MemoryBank::Params* lpParams = lpMap->GetRootBank()->GetParams();
-        rw::ResourceDescriptor lRootDescriptor;
-        lRootDescriptor.m_baseResourceDescriptors[0].m_size = lpParams->mauBankSize[0];
-        lRootDescriptor.m_baseResourceDescriptors[0].m_alignment = 0x10000;
-        lRootDescriptor.m_baseResourceDescriptors[2].m_size = lpParams->mauBankSize[2];
-        lRootDescriptor.m_baseResourceDescriptors[2].m_alignment = 0x10000;
-        rw::IResourceAllocator* lpAllocator = GetGlobalResourceAllocator();
-        const rw::Resource lRootResource = lpAllocator->DoAllocate(lRootDescriptor, 0);
-        lrMemory.maResourceSets[0].mpDataStart = lRootResource.m_baseResources[0];
-        lrMemory.maResourceSets[0].muDataSize = lpParams->mauBankSize[0];
-        lrMemory.maResourceSets[0].muNumBlocks = static_cast<u16>(lpParams->mauBankBlocks[0]);
-        lrMemory.maResourceSets[2].mpDataStart = lRootResource.m_baseResources[2];
-        lrMemory.maResourceSets[2].muDataSize = lpParams->mauBankSize[2];
-        lrMemory.maResourceSets[2].muNumBlocks = static_cast<u16>(lpParams->mauBankBlocks[2]);
+        RegisterResourceTypes(GetGlobalResourceAllocator());
 
-        CgsResource::BundleLoaderModule::InitOptions& lrLoader = lOptions.mLoaderInitOptions;
-        lrLoader.miBundleHeaderBufferSize = 0x80000;
-        lrLoader.miDebugDataBufferSize = 0x200000;
-        lrLoader.miStreamBufferSize = 0x400000;
-        lrLoader.miMaxBundles = 512;
-        lrLoader.miMaxResourcesPerBundle = 10240;
-        lrLoader.mbForceUpperCaseFileNames = true;
+        lInitOptions.mLoaderInitOptions.miBundleHeaderBufferSize = 0x80000;
+        lInitOptions.mLoaderInitOptions.miMaxBundles = 512;
+        lInitOptions.mLoaderInitOptions.miMaxResourcesPerBundle = 10240;
+        lInitOptions.mLoaderInitOptions.mbForceUpperCaseFileNames = true;
+        lInitOptions.mLoaderInitOptions.miDebugDataBufferSize = 0x200000;
+        lInitOptions.mLoaderInitOptions.miStreamBufferSize = 0x400000;
+        lInitOptions.mPoolInitOptions.muDebugBufferSize = 0x800000;
 
-        CgsResource::PoolModule::InitOptions& lrPool = lOptions.mPoolInitOptions;
-        lrPool.miMaxResourceToDefrag = 768;
-        lrPool.muDebugBufferSize = 0x800000;
-        lrPool.mpGameSpecificTypes = maTypes;
-        lrPool.miNumGameSpecificTypes = miNumTypes;
-        lrPool.mDefragBufferDescriptor.m_baseResourceDescriptors[0].m_size = 0x100000;
-        lrPool.mDefragBufferDescriptor.m_baseResourceDescriptors[0].m_alignment = 128;
-        lrPool.mDefragBufferDescriptor.m_baseResourceDescriptors[2].m_size = 0x200000;
-        lrPool.mDefragBufferDescriptor.m_baseResourceDescriptors[2].m_alignment = 128;
-        lrPool.mDefragBufferResource = lpAllocator->DoAllocate(lrPool.mDefragBufferDescriptor, 0);
+        lInitOptions.mDebugParams.mpTextureRenderCallback = TextureRenderCallback;
+        lInitOptions.mDebugParams.mpTextureRenderUserData = this;
+        lInitOptions.mDebugParams.mpDebugAllocator = GetDebugAllocator();
 
-        const char* lpcPath = CgsSystem::HardwareInit::GetFOPENDirectory();
-        CGS_ASSERT(strlen(lpcPath) < sizeof(lOptions.macFileSearchPath), "File search path is too long");
-        strcpy(lOptions.macFileSearchPath, lpcPath);
-        mResourceModule.Construct(&lOptions, lpAllocator, GetDebugAllocator());
+        lInitOptions.mMemoryInitOptions.muMaxBanks = 128;
+        lInitOptions.mMemoryInitOptions.muMaxBlocks = 30000;
+        lInitOptions.mMemoryInitOptions.muHighestId = 1024;
 
-        rw::ResourceDescriptor lAudioDescriptor;
-        lAudioDescriptor.m_baseResourceDescriptors[0].m_size = 0xC0000;
-        lAudioDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-        const rw::Resource lAudioResource = lpAllocator->DoAllocate(lAudioDescriptor, 0);
-        CGS_ASSERT_STREAM_AT(lAudioResource.m_baseResources[0] != 0, "Failed to allocate audio buffer\n", CGS_ARTIST_FILE, 2210);
-        mAudioStreamAllocator.Create(lAudioResource.m_baseResources[0], 0xC0000);
+        lInitOptions.mPoolInitOptions.miMaxResourceToDefrag = 768;
+        lInitOptions.mPoolInitOptions.mpGameSpecificTypes = maTypes;
+        lInitOptions.mPoolInitOptions.miNumGameSpecificTypes = miNumTypes;
+
+        rw::ResourceDescriptor lResourceDescriptor;
+        // DWARF call list: BaseResourceDescriptor::SetSize / SetAlignment (baseresource.h:124 / :145 in the PS3 line table).
+        lResourceDescriptor.GetBaseResourceDescriptor(0).SetAlignment(0x10000);
+        lResourceDescriptor.GetBaseResourceDescriptor(0).SetSize(lpParams->mauBankSize[0]);
+        lResourceDescriptor.GetBaseResourceDescriptor(2).SetAlignment(0x10000);
+        lResourceDescriptor.GetBaseResourceDescriptor(2).SetSize(lpParams->mauBankSize[2]);
+        const rw::Resource lMemResource = GetGlobalResourceAllocator()->Allocate(lResourceDescriptor, 0);
+        lInitOptions.mMemoryInitOptions.maResourceSets[0].mpDataStart = lMemResource.m_baseResources[0];
+        lInitOptions.mMemoryInitOptions.maResourceSets[0].muDataSize = lpParams->mauBankSize[0];
+        lInitOptions.mMemoryInitOptions.maResourceSets[0].muNumBlocks = static_cast<u16>(lpParams->mauBankBlocks[0]);
+        lInitOptions.mMemoryInitOptions.maResourceSets[2].mpDataStart = lMemResource.m_baseResources[2];
+        lInitOptions.mMemoryInitOptions.maResourceSets[2].muDataSize = lpParams->mauBankSize[2];
+        lInitOptions.mMemoryInitOptions.maResourceSets[2].muNumBlocks = static_cast<u16>(lpParams->mauBankBlocks[2]);
+
+        lInitOptions.mPoolInitOptions.mDefragBufferDescriptor.GetBaseResourceDescriptor(0).SetAlignment(128);
+        lInitOptions.mPoolInitOptions.mDefragBufferDescriptor.GetBaseResourceDescriptor(0).SetSize(0x100000);
+        lInitOptions.mPoolInitOptions.mDefragBufferDescriptor.GetBaseResourceDescriptor(2).SetAlignment(128);
+        lInitOptions.mPoolInitOptions.mDefragBufferDescriptor.GetBaseResourceDescriptor(2).SetSize(0x200000);
+        lResource = GetGlobalResourceAllocator()->Allocate(lInitOptions.mPoolInitOptions.mDefragBufferDescriptor, 0);
+        lInitOptions.mPoolInitOptions.mDefragBufferResource = lResource;
+
+        CgsCore::StrCpy(lInitOptions.macFileSearchPath, sizeof(lInitOptions.macFileSearchPath),
+                        CgsSystem::HardwareInit::GetFOPENDirectory());
+        mResourceModule.Construct(&lInitOptions, GetGlobalResourceAllocator(), GetDebugAllocator());
+
+        // X360-only audio buffer (no PS3 counterpart, so no DWARF local): ARTIST 0x8266D948..0x8266D9A0 builds
+        // a (size, alignment) ResourceDescriptor, calls DoAllocate and keeps lane 0 in r28, which is
+        // IResourceAllocator::AllocateMemoryResource's inlined body (rwcore_structs.h). DWARF is the PS3 build
+        // and has no audio buffer, so no DWARF local names it; ARTIST holds lane 0 in r28 across the assert
+        // (0x8266D9A0) and passes it to LinearMalloc::Create (0x8266DA10), so one local carries it (D20: no DWARF entry).
+        void* lpAudioBuffer = GetGlobalResourceAllocator()->AllocateMemoryResource(0xC0000, 16, 0);
+        CGS_ASSERT_STREAM_AT(lpAudioBuffer != 0, "Failed to allocate audio buffer\n", CGS_ARTIST_FILE, 2210);
+        mAudioStreamAllocator.Create(lpAudioBuffer, 0xC0000);
     }
 
     // Native Release82664380 also releases the embedded GameTalk subsystem;
@@ -1599,9 +1605,9 @@ void GameDataModule::ProcessSwapOutCollisionWorldRequest(
 
     if (miCollisionWorldRefCount > 0)
     {
-        CgsResource::Events::UnloadBundleRequest lUnloadBundleRequest;
         CGS_ASSERT_STREAM_AT(miCollisionWorldRefCount == 1,
             "Currently only support swapping out collision world when it's ref count is 1\n", CGS_ARTIST_FILE, 5443);
+        CgsResource::Events::UnloadBundleRequest lUnloadBundleRequest;   // DWARF BrnGameDataModule.cpp:5382, after the assert's StrStream (:5381)
         lpSlot->meStage = GameDataEventSlot::E_UNLOADING;
         lUnloadBundleRequest.Construct(&mReceiverQueue, mGameDataEventSlotPool.GetObjectIndex(lpSlot),
                                        KPC_WORLD_COLLISION_FILENAME, 2, false);

@@ -159,14 +159,10 @@ void OutputBuffer::Construct()
     mBindResultQueue.Construct();
     mUnBindResultQueue.Construct();
     mPadDisconnectedQueue.Construct();
+    // No DWARF entry covers this function (the PS3 body differs); ARTIST's loop runs the first four records with
+    // PadOutputInformation::Construct (DWARF :350) inlined, so the pad index is the one loop variable.
     for (u32 liPad = 0; liPad < KU_NUMBER_OF_PADS; ++liPad)
-    {
-        PadOutputInformation& lrPad = maPadOutputInformation[liPad];
-        lrPad.mbDisconnected = 1;
-        std::memset(&lrPad.mfStickLX, 0, 6 * sizeof(f32));   // +0x00 .. +0x17
-        // 112 ActionInfo pairs span +0x18..+0x398 on X360.
-        std::memset(reinterpret_cast<char*>(&lrPad) + 0x18, 0, 112 * sizeof(ActionInfo));
-    }
+        maPadOutputInformation[liPad].Construct();
 }
 
 // X360 0x828EFAD8: stw 0 at +0xE4 / +0x78 / +0xC (the pad-disconnected, unbind and bind queues' lengths, in that order),

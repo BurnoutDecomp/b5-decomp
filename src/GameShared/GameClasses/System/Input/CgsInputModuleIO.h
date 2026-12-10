@@ -9,6 +9,7 @@
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"         // CgsModule::EventQueue<T,N>
 #include "GameShared/GameClasses/System/Timer/CgsTimerStatusInterface.h" // CgsSystem::TimerStatusInterface (PreWorld timer snapshot @ +868)
 
+#include <cstring>   // std::memset (PadOutputInformation::Construct)
 #include <cstddef>   // offsetof (the X360-pinned member-offset static_asserts in the .cpp)
 
 namespace CgsInput
@@ -23,6 +24,18 @@ namespace InputIO
     class BaseInputEvent : public CgsModule::Event
     {
     public:
+        // DWARF CgsInputModuleIO.h:94 / :98 / :102 (header-inline). DWARF declares miPlayer / miPort private
+        // (:105 / :106); the tree's writers outside this class still assign them directly, so they stay public
+        // until those writers move to Construct (BrnRumbleManager, BrnGameStateInviteManager, BrnGameModule and
+        // the GameBridge files are other lanes').
+        void Construct(s32 liPlayer, s32 liPort)
+        {
+            miPlayer = liPlayer;
+            miPort = liPort;
+        }
+        s32 GetPlayer() const { return miPlayer; }
+        s32 GetPort() const { return miPort; }
+
         s32 miPlayer;
         s32 miPort;
     };
@@ -164,6 +177,15 @@ namespace InputIO
     // the two analogue stick deflections at its head (the >0.25 / >0.1 magnitude tests).
     struct ActionInfo
     {
+        // DWARF CgsInputModuleIO.h:249 (header-inline): the cleared pair. ARTIST inlines it into
+        // OutputBuffer::Construct 0x828F85E0 as `lfs f0,0x1cc0(r11)` (0x82001CC0 = 0.0f) / `stfs f0,0(r11)` /
+        // `stw r8,4(r11)`, one pair per element (0x828F8650..0x828F8664).
+        void Construct()
+        {
+            mfValue = 0.0f;
+            muStatus = 0;
+        }
+
         // DWARF CgsInputModuleIO.h:281..297. Each reads one status bit as a shifted single-bit
         // field: ARTIST tests the pressed bit as `rlwinm rN, rN, 31, 31, 31` ((x >> 1) & 1), e.g.
         // BrnGameModule::DoUpdate_Effects 0x823DD18C and QueryRequestDoStepFrame 0x823C55D8.
@@ -225,6 +247,17 @@ namespace InputIO
         bool mbDisconnected;    // +0x3A0 == DWARF bool mbPadIdle (h:395): true = no action held or released this frame
                                 //   (InputPads::Update `stb r7, 0x3A0(r25)` @0x828F8CB0; Construct seeds 1)
         u8   maPad0x3A1[0x3A4 - 0x3A1]; // +0x3A1 close the 932-byte (0x3A4) record
+
+        // DWARF CgsInputModuleIO.h:350 (header-inline; ARTIST inlines it into OutputBuffer::Construct, 0x828F8630
+        // `stb r30,0x388(r9)` the idle flag, then the six zeroed axis words 0x828F863C, then the 112-element
+        // ActionInfo::Construct loop 0x828F8650). The record's player id and controller type are not written.
+        void Construct()
+        {
+            mbDisconnected = true;
+            std::memset(&mfStickLX, 0, 6 * sizeof(f32));   // mAxisInfo (six X360 axes, +0x00 .. +0x17)
+            for (u32 i = 0; i < sizeof(maActionInfo) / sizeof(maActionInfo[0]); ++i)
+                maActionInfo[i].Construct();
+        }
     };
 
     // ---- OutputBuffer (DWARF CgsInputModuleIO.h:844) ------------------------

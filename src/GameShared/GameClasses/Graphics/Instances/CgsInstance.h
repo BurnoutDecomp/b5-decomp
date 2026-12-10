@@ -94,7 +94,7 @@ namespace CgsGraphics
     inline const Model* const InstanceList::GetInstanceModel(u32 luIndex) const
     {
         CGS_ASSERT_AT(luIndex < muArraySize, "Instance index out of range", CGS_ARTIST_CGSINSTANCE_H_PATH, 288);
-        return mpaInstances[luIndex].mpModel.Get();
+        return mpaInstances[luIndex].GetModel();   // DWARF CgsInstance.h:72 Instance::GetModel; ties at 98.5 with the raw slot read
     }
 
     // The console stride/offsets this whole subsystem is walked with.
