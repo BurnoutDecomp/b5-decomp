@@ -135,35 +135,24 @@ void ChallengeList::Destruct()
 // ============================================================================================
 void ChallengeList::AddListResource( CgsResource::ResourcePtr<ChallengeListResource>& lrResource )
 {
-    // X360 @0x8267B5B0: if (miListCount >= 32) fire assert (ChallengeList.cpp:797).
-    CGS_ASSERT( miListCount < KI_MAX_CHALLENGE_LISTS, "No space for more challenge lists\n" );
-
-    const u32 luNumChallenges = lrResource->GetNumChallenges();
-
-    // X360 @0x8267B60C: if (numChallenges + miCount > 1000) fire assert (ChallengeList.cpp:798).
-    // This one is STREAMED, so it is built into a local assert buffer and fired directly --
-    // the BrnGuiWorldDataController.cpp precedent for a streamed console message (the X360
-    // streams into the global CgsDev::Assert::gpcMessageBuffer; a stack buffer is
-    // behaviourally identical).
-    if ( static_cast<s32>( luNumChallenges ) + miCount > KI_MAX_FREEBURN_CHALLENGES )
-    {
-        char lacMessageBuffer[ CgsDev::Assert::KI_MESSAGEBUFFERSIZE ];
-        CgsDev::StrStream lStream( lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
-        lStream << "Not enough space for " << static_cast<s32>( luNumChallenges )
-                << " more challenges. Already have " << miCount << "\n";
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert( lacMessageBuffer, CGS_ASSERT_LOCATION(KAC_CHALLENGELIST_FILE, 798) );
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_STREAM_AT(miListCount < KI_MAX_CHALLENGE_LISTS,
+                         "No space for more challenge lists\n", KAC_CHALLENGELIST_FILE, 797);
+    // ARTIST 0x8267B648 compares the sum as signed. 0x8267B6A8 reads the
+    // resource count again, and 0x8267B6B8 calls the signed insertion overload.
+    CGS_ASSERT_STREAM_AT(static_cast<s32>(lrResource->GetNumChallenges()) + miCount
+                             <= KI_MAX_FREEBURN_CHALLENGES,
+                         "Not enough space for " << static_cast<s32>(lrResource->GetNumChallenges())
+                             << " more challenges. Already have " << miCount << "\n",
+                         KAC_CHALLENGELIST_FILE, 798);
 
     // X360 @0x8267B6E0: CreateFromHandle(&maStaticDataLists[miListCount], a2 + 0x14) -- the
     // inlined ResourcePtr copy-assign. Restored as the source-level operator=.
     maStaticDataLists[ miListCount ] = lrResource;
 
     // X360 @0x8267B6F4..0x8267B72C: one slot per challenge in this resource.
-    for ( u32 luChallenge = 0; luChallenge < luNumChallenges; ++luChallenge )
+    for ( u32 liIndex = 0; liIndex < lrResource->GetNumChallenges(); ++liIndex )
     {
-        maSlots[ miCount ].miEntryIndex = static_cast<s32>( luChallenge );
+        maSlots[ miCount ].miEntryIndex = static_cast<s32>( liIndex );
         maSlots[ miCount ].miListIndex  = miListCount;
         ++miCount;
     }
