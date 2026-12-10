@@ -6180,25 +6180,18 @@ void RaceCarEntityModule::UpdateCrashingPlayerContacts(
 // (`std r22, 0(r19)` at loc_822CF194 with r22 == 0, which all four early branches jump to).
 // ============================================================================
 void RaceCarEntityModule::SetPaddingForResetRaceCars(
-        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface )
+        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInput )
 {
-    if( lpSceneInterface != 0 )
+    for( s32 liResetCarIndex = mabResetThisFrame.GetFirstNonZeroBit();
+         liResetCarIndex != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
+         liResetCarIndex = mabResetThisFrame.GetNextNonZeroBit( liResetCarIndex ) )
     {
-        for( s32 liActiveRaceCar = mabResetThisFrame.GetFirstNonZeroBit();
-             liActiveRaceCar != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
-             liActiveRaceCar = mabResetThisFrame.GetNextNonZeroBit( liActiveRaceCar ) )
+        // ARTIST 0x822CEF78-0x822CEF84 indexes the embedded array before IsActive.
+        if( maActiveRaceCars[liResetCarIndex].IsActive() )
         {
-            ActiveRaceCar* lpActiveRaceCar =
-                GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liActiveRaceCar ) );
-
-            if( lpActiveRaceCar->IsActive() )
-            {
-                CgsSceneManager::EntityId lEntityId;
-                lEntityId.Set( static_cast<u32>( E_ENTITYTYPE_RACECAR ),
-                               static_cast<u32>( liActiveRaceCar ),
-                               0 );
-                lpSceneInterface->ClearEntityVolumesPadding( lEntityId );
-            }
+            CgsSceneManager::EntityId lEntId;
+            lEntId.Set( E_ENTITYTYPE_RACECAR, liResetCarIndex, 0 );
+            lpSceneInput->ClearEntityVolumesPadding( lEntId );
         }
     }
 
