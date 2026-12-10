@@ -247,7 +247,7 @@ namespace BrnGui
         //      the first bool is "use the MINI icon", the second is "this icon is filtered
         //      out"; the event ID precedes the icon type, which precedes the event-type
         //      column. (@0x8246A6EC-0x8246A814 pins every register.)
-        typedef CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>
+        typedef CgsGraphics::Im2dRenderBuffer   // DWARF CgsGraphics::Im2dRenderBuffer * on every Render* member
                 Im2dCommandBuffer;
 
         virtual void RenderComponent(CgsGui::ImRendererSet* lpRendererSet);   // @0x8246AE38
@@ -315,7 +315,7 @@ namespace BrnGui
                         Vector4 lv4Colour,
                         const renderengine::TextureState* lpTextureState,
                         const renderengine::BlendState* lpBlendState,
-                        const Vector4& lrv4UvRect);
+                        const rw::math::fpu::Vector4Template<f32>& lrv4UvRect);
         // @0x8245DD28 -- DWARF spelling (sic: "Rotatate"). Rotate a screen rect about its
         // centre into four corner points.
         void RotatateRect(Vector4 lv4Rect, f32 lfRotationInRadians,

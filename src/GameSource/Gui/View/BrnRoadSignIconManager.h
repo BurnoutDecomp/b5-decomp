@@ -3,7 +3,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector2 / Vector4, CgsID
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h"   // CgsGui::GuiComponent (base), CgsGui::StateInterface
-#include "GameSource/Gui/BrnGuiShared.h"   // BrnGui::ERoadIcon (+ gapcRoadIconNames, the 64 icon names)
+#include "GameSource/Gui/BrnGuiShared.h"   // BrnGui::ERoadIcon (+ KAPC_ROADICON_FRAME_NAMES, the 64 icon names)
 
 // BrnGui::RoadSignIcon / BrnGui::RoadSignIconManager -- the 64 road-rule signs on the big
 // map. Every sign is a GuiComponent named after its road's junction id; the manager binds an

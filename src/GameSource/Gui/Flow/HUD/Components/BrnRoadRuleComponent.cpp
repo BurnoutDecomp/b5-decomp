@@ -1344,17 +1344,17 @@ bool RoadRuleComponent::ShouldUseInEventColouring()
 {
     CGS_ASSERT_AT(0 != mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE, 731);   // (non-gating)
 
-    const s32 leGameMode = mpGuiCache->GetGameMode();
-    const bool lbShowtimeFamily =
-        (leGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY) ||
-        (leGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME) ||
-        (leGameMode == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME);
+    // DWARF BrnRoadRuleComponent.h:733 leCurrentMode / :735 lbIsInFreeburn. ARTIST 0x824105B8..0x82410604 builds the free-burn
+    // bool first (lobby or online showtime), then ORs the offline / online showtime modes into the result.
+    const s32 leCurrentMode = mpGuiCache->GetGameMode();
+    const bool lbIsInFreeburn =
+        (leCurrentMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY) ||
+        (leCurrentMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME);
 
-    if (!mpGuiCache->GetInEventColouringGate())
-    {
-        return false;
-    }
-    return lbShowtimeFamily;
+    return (lbIsInFreeburn ||
+            leCurrentMode == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME ||
+            leCurrentMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME) &&
+           mpGuiCache->GetInEventColouringGate();
 }
 
 // SetCurrentSignState @0x82410640 is defined in BrnRoadRuleComponent.h (its asserts name

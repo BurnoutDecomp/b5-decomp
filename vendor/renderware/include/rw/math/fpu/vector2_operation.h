@@ -28,6 +28,15 @@ namespace fpu
         return a;
     }
 
+    // vector2_operation.h:62 (DWARF) -- lane-wise in-place product with another pair. CrashNavIconRenderer::RenderRoadSign
+    // 0x82463E78 scales each corner by KV_DEVICE_SPACE_NORMALISER with it (DWARF call list `operator*=<float>`).
+    template <class T>
+    inline Vector2Template<T>& operator*=(Vector2Template<T>& a, const Vector2Template<T>& b)
+    {
+        a.Set(a.x * b.x, a.y * b.y);
+        return a;
+    }
+
     // vector2_operation.h:118 (DWARF) -- lane-wise sum. TextRenderer::RenderBorder 0x827FE730 / RenderDropShadow
     // 0x827FD968 build each shifted corner with it (DWARF call lists `operator+<float>`).
     template <class T>

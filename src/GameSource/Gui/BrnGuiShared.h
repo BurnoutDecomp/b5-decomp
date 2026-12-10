@@ -15,7 +15,7 @@
 // Only the slice the currently-landed TUs need is declared here (grow additively):
 //   - BrnGui::ERoadIcon            -- the 64 sat-nav road-icon ids (the apt timeline
 //                                     label for each road, named by its numeric code).
-//   - gapcRoadIconNames[]          -- the parallel name table FlaptRoadSignIconComponent
+//   - KAPC_ROADICON_FRAME_NAMES[]          -- the parallel name table FlaptRoadSignIconComponent
 //                                     ::FindRoadFromName (X360 @ 0x8241CD08) walks to map
 //                                     an icon name string back to its ERoadIcon. The
 //                                     names ARE the enum suffixes ("397134", ...); the
@@ -315,7 +315,7 @@ namespace BrnGui
     // and returns the matching index as an ERoadIcon. Owned + defined by BrnGuiShared's
     // own data TU (the 64-string set is serialised data, not in the function export);
     // declared here so FindRoadFromName resolves against the single shared home.
-    extern const char* const gapcRoadIconNames[E_ROADICON_COUNT];
+    extern const char* KAPC_ROADICON_FRAME_NAMES[E_ROADICON_COUNT];   // DWARF BrnGuiShared.cpp:10 `const char *[64]`: non-const pointers, in .data (ARTIST 0x82F27C98)
 }
 
 #endif // BRN_GUI_SHARED_H

@@ -466,11 +466,21 @@ namespace BrnGui
     // @ 0x82418550 -------------------------------------------------------------------
     s32 RoadPanel::GetSignColour() const
     {
-        // The "player has beaten it" flag of each box, for the CURRENT scoring mode.
+        // DWARF cpp:505 / :506 lbPlayerRulesTime / lbPlayerRulesCrash: each box's "player has beaten it" flag for the
+        // CURRENT scoring mode, tested `== true` (ARTIST 0x82418564 / 0x82418574 `cmplwi 1`) into a bool.
         const s32 liMode = meCurrentScoreMode;
+        bool lbPlayerRulesTime = false;
+        bool lbPlayerRulesCrash = false;
+        if (mRoadPanelData.mPanels[0].mabPlayerBestScore[liMode] == true)
+        {
+            lbPlayerRulesTime = true;
+        }
+        if (mRoadPanelData.mPanels[1].mabPlayerBestScore[liMode] == true)
+        {
+            lbPlayerRulesCrash = true;
+        }
 
-        if (mRoadPanelData.mPanels[0].mabPlayerBestScore[liMode] &&
-            mRoadPanelData.mPanels[1].mabPlayerBestScore[liMode])
+        if (lbPlayerRulesTime && lbPlayerRulesCrash)
         {
             return KI_SIGN_COLOUR_BOTH;
         }
@@ -481,7 +491,7 @@ namespace BrnGui
         // SwitchScoreMode) either sets the rule first or is driven by a screen that has, so the
         // COUNT case is unreachable in practice; it is NOT clamped here because clamping would
         // be inventing behaviour the console does not have.
-        return mRoadPanelData.mPanels[meCurrentRule].mabPlayerBestScore[liMode]
+        return (mRoadPanelData.mPanels[meCurrentRule].mabPlayerBestScore[liMode] == true)
                    ? KI_SIGN_COLOUR_ONE : KI_SIGN_COLOUR_NONE;
     }
 

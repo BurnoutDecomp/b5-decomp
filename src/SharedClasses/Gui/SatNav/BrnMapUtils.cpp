@@ -358,12 +358,9 @@ Vector2 MapTransform::WorldToDevice( Vector3 lv3World, bool lbClamp )
 // own body reads .x and .z, so anything but (x, 0, y) would lose the map's second axis.
 Vector3 MapTransform::Unflatten( Vector2 lv2In )
 {
-    Vector3 lv3Out;
-    lv3Out.mV.x = lv2In.mV.x;
-    lv3Out.mV.y = 0.0f;
-    lv3Out.mV.z = lv2In.mV.y;
-    lv3Out.mV.w = 0.0f;
-    return lv3Out;
+    // The SDK's three-float constructor: its aggregate fill stores the w lane as an integer 0 (ARTIST RenderRoadSign 0x82464774 / 0x824647BC
+    // inlines this body: stfs 0.0 for y, stw 0 for w).
+    return Vector3(lv2In.GetX(), 0.0f, lv2In.GetY());
 }
 
 // (X360 inlines the 16-byte store to @0x82FB36A0 -- GuiModule::Construct's HD/SD pick

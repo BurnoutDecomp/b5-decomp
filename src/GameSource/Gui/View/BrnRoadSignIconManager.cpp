@@ -107,7 +107,7 @@ namespace
 
         char lacRoadName[32];
         CgsCore::SPrintf(lacRoadName, sizeof(lacRoadName), "%s%s", mpRoadPrefix,
-                         gapcRoadIconNames[leIcon]);
+                         KAPC_ROADICON_FRAME_NAMES[leIcon]);
         DisplayRoad(lacRoadName, lbShowPost);
     }
 
@@ -135,7 +135,7 @@ namespace
         s32 liIcon = 0;
         for (; liIcon < E_ROADICON_COUNT; ++liIcon)
         {
-            const char* lpcName = gapcRoadIconNames[liIcon];
+            const char* lpcName = KAPC_ROADICON_FRAME_NAMES[liIcon];
             const char* lpcFind = lpIconName;
             s32 liDelta = 0;
             for (;;)
@@ -235,7 +235,7 @@ namespace
 
         for (u32 luIcon = 0; luIcon < KU_NUM_SIGN_ICONS; ++luIcon)
         {
-            mIcons[luIcon].Construct(gapcRoadIconNames[luIcon], lpStateInterface, 0, false);
+            mIcons[luIcon].Construct(KAPC_ROADICON_FRAME_NAMES[luIcon], lpStateInterface, 0, false);
 
             CgsGui::ObjectController* lpController = new CgsGui::ObjectController();
             CGS_ASSERT_STREAM_AT(lpController != 0,

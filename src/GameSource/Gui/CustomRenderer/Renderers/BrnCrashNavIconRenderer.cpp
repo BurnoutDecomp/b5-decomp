@@ -55,6 +55,9 @@
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsIm2dRenderBuffer.h" // Im2dTransformToLogicalPC
 #include "GameShared/GameClasses/Gui/View/ParticleSystem2d/CgsBillboardRenderer.h"  // the shared GUI render states + screen transform
 #include <cmath>   // std::cos / std::sin (RotatateRect)
+#include "GameShared/GameClasses/Gui/View/CgsParticleSystem2d.h"   // CgsGui::ParticleSystem2d::GetRGBA (RenderRoadSign's text colour)
+#include "rw/math/fpu/vector2_operation.h"                          // operator* / += / *= on Vector2Template<float> (RenderRoadSign's corners)
+#include "rw/math/vpu/vector4_operation.h"                          // GetVector4_One
 
 namespace BrnGui
 {
@@ -63,6 +66,11 @@ namespace
     // -----------------------------------------------------------------------
     // File-local data tables (X360 .rdata / cinit).
     // -----------------------------------------------------------------------
+
+    // DWARF spells RenderRoadSign's corner pairs `Basic2dColouredVertex::Vector2` (the SDK's fpu Vector2Template<float>) and
+    // its atlas rects `Vector4` where the call list names rw::math::fpu::Vector4Template<float>.
+    typedef CgsGraphics::Basic2dColouredVertex::Vector2 Basic2dVector2;
+    typedef rw::math::fpu::Vector4Template<f32>         Basic4dVector4;
 
     // maResourcesToLoad / muNumResourcesToLoad (DWARF cpp:151 / cpp:164), X360
     // @0x82F25868 (six 8-byte tuples) with the count word immediately after at
@@ -953,112 +961,6 @@ namespace
     // -----------------------------------------------------------------------
     const u32 KAU_EVENTMODE_TO_MINI_ICON_COLUMN[6] = { 3, 1, 5, 4, 2, 4 };
 
-    // =======================================================================
-    // ⭐ THE ROAD-SIGN DATA, RECOVERED 2026-08-29 (FIX2) -- every value below was READ, not
-    // authored: the string table and the 4-float rects out of the raw image (file offset =
-    // VA - 0x82000000, big-endian), the half-extents and the colour vectors out of the
-    // guarded first-use init arms inside RenderRoadSign's own asm.
-    // =======================================================================
-
-    // off_82F27C98 .. off_82F27D98 -- the 65 road ids RenderRoadSign matches each
-    // RoadSign::mpcRoadId against. The ORDER is load-bearing: a hit's INDEX is the slot into
-    // the published RoadSignIcon bank (`192 * v35 + mpRoadSignIcons`), so this table is the
-    // only thing that maps an authored sign record to a live icon.
-    //
-    // ⚠️ THE PREVIOUS BANNER'S BOUND WAS OFF BY ONE. It named the range
-    // "off_82F27C98..off_82F27D9C"; 0x82F27D9C is already the next pool ("ACH_FIRST_REPAIR",
-    // the achievement-id strings). The table's last entry is 0x82F27D98 -> "invisible", which
-    // is also what the asm's own bail test names (`if (v36 == off_82F27D98) goto end`), and
-    // 0x82F27D98 - 0x82F27C98 == 0x100 == 64 strides, i.e. exactly 65 entries -- matching
-    // RoadSignList::KI_NUM_ROAD_SIGNS and RoadSignIconManager::KU_NUM_SIGN_ICONS + 1.
-    // Sixty-four are junction ids; the sixty-fifth is the literal "invisible" sentinel.
-    const s32 KI_NUM_ROAD_IDS = 65;
-    const char* const KAPC_ROAD_IDS[KI_NUM_ROAD_IDS] =
-    {
-        "397134", "394306", "535195", "505312", "393062",
-        "396133", "394474", "386215", "394965", "385737",
-        "392688", "393166", "397409", "396228", "385860",
-        "392532", "392323", "396706", "393198", "395917",
-        "392997", "393860", "396988", "396188", "397165",
-        "395490", "387153", "393756", "392684", "394853",
-        "506394", "394273", "396114", "395952", "396456",
-        "393760", "397201", "396742", "390723", "397455",
-        "561416", "396460", "383595", "396718", "561415",
-        "387198", "397601", "395656", "386734", "397702",
-        "395197", "506519", "395600", "392589", "393911",
-        "394487", "397348", "393900", "393120", "387078",
-        "393762", "535196", "561121", "561413", "invisible",
-    };
-
-    // flt_82FB39A0 / flt_82FB39A4 -- the POLE quad's device-space half extents, and
-    // flt_82FB3898.. -- its atlas rect (the one rect the earlier pass could already name).
-    const Vector4 KV4_SIGN_POLE_UV( 0.30078125f, 0.65625f, 0.39453125f, 0.87109375f );   // flt_82FB3898 (guard 0x200000)
-
-    // The plate half-extents, one pair per RoadSign::ESignSize, from the four guarded init
-    // arms (bits 0x10 / 0x8 / 0x4 / 0x2 in dword_82FB39D0, in SMALL..LARGE order):
-    //   SMALL flt_82FB39A8/AC   MID_1 flt_82FB39B0/B4
-    //   MID_2 flt_82FB39B8/BC   LARGE flt_82FB39C0/C4
-    // (Every plate is 24 device pixels tall; only the width grows.)
-    const CgsGraphics::Basic2dColouredVertex::Vector2 KAV2_SIGN_HALF_EXTENTS[RoadSign::E_SIGNSIZE_COUNT] =
-    {
-        CgsGraphics::Basic2dColouredVertex::Vector2(  53.0f, 24.0f ),   // E_SIGNSIZE_SMALL
-        CgsGraphics::Basic2dColouredVertex::Vector2(  68.0f, 24.0f ),   // E_SIGNSIZE_MID_1
-        CgsGraphics::Basic2dColouredVertex::Vector2(  80.5f, 24.0f ),   // E_SIGNSIZE_MID_2
-        CgsGraphics::Basic2dColouredVertex::Vector2( 109.5f, 24.0f ),   // E_SIGNSIZE_LARGE
-    };
-
-    // The plate atlas rects, [sign size][sign colour]. THIS IS THE SELECTION the earlier pass
-    // recorded as "a jump table the export's pseudocode folds away" -- true of the pseudocode,
-    // not of the asm: the size switch (jpt_8246491C) picks one of four blocks, and each block
-    // runs its own 4-way colour switch that stores four floats into RenderQuad's UV-rect stack
-    // slot. Every arm's source address is in the comment beside it.
-    const Vector4 KAV4_SIGN_PLATE_UV[RoadSign::E_SIGNSIZE_COUNT][4] =
-    {
-        {   // E_SIGNSIZE_SMALL  (jpt_82464D20)
-            Vector4(0.7109375f,  0.21875f,   0.9375f,     0.3203125f),  // flt_82FB3888
-            Vector4(0.4765625f,  0.21875f,   0.703125f,   0.3203125f),  // flt_82FB38D8
-            Vector4(0.67578125f, 0.328125f,  0.90234375f, 0.4296875f),  // flt_82FB3848
-            Vector4(0.0f,        0.875f,     0.2265625f,  0.9765625f),  // flt_82FB3918
-        },
-        {   // E_SIGNSIZE_MID_1  (jpt_82464AC8)
-            Vector4(0.0f,        0.65625f,   0.29296875f, 0.7578125f),  // flt_82FB38B8
-            Vector4(0.35546875f, 0.53515625f,0.6484375f,  0.63671875f),  // flt_82FB38F8
-            Vector4(0.0f,        0.765625f,  0.29296875f, 0.8671875f),  // flt_82FB3868
-            Vector4(0.35546875f, 0.42578125f,0.6484375f,  0.52734375f),  // flt_82FB3938
-        },
-        {   // E_SIGNSIZE_MID_2  (jpt_82464BF4)
-            Vector4(0.0f,        0.4375f,    0.34765625f, 0.5390625f),  // flt_82FB38A8
-            Vector4(0.0f,        0.328125f,  0.34765625f, 0.4296875f),  // flt_82FB38E8
-            Vector4(0.0f,        0.546875f,  0.34765625f, 0.6484375f),  // flt_82FB3858
-            Vector4(0.4765625f,  0.109375f,  0.82421875f, 0.2109375f),  // flt_82FB3928
-        },
-        {   // E_SIGNSIZE_LARGE  (jpt_8246499C)
-            Vector4(0.4765625f,  0.0f,       0.9453125f,  0.1015625f),  // flt_82FB38C8
-            Vector4(0.0f,        0.109375f,  0.46875f,    0.2109375f),  // flt_82FB3908
-            Vector4(0.0f,        0.21875f,   0.46875f,    0.3203125f),  // flt_82FB3878
-            Vector4(0.0f,        0.0f,       0.46875f,    0.1015625f),  // flt_82FB3948
-        },
-    };
-    // FLAG (recovered but unreferenced): the eighteenth guarded rect, flt_82FB3838 (guard bit
-    // 0x8000000) = { 0.35546875, 0.328125, 0.66796875, 0.41796875 }, is initialised by
-    // RenderRoadSign and read by no arm of either switch. Authored-but-dead atlas data;
-    // recorded here so a later reader does not go looking for a nineteenth combination.
-
-    // The sign COLOUR vectors (unk_82FB3990 / 3980 / 3970 / 3960, guard bits 0x40..0x200).
-    // Despite four slots there are only two distinct colours -- near-white (230/255) for
-    // colours 0 and 1, black for 2 and 3. They drive the TEXT, not the plate quad: both
-    // quads are submitted with the 1.0 splat (`vmr128 v1, v126`), and the colour vector goes
-    // to mTextObject.mTextColour after a [0,1] clamp.
-    const Vector4 KAV4_SIGN_TEXT_COLOUR[4] =
-    {
-        Vector4(0.90196079f, 0.90196079f, 0.90196079f, 1.0f),   // unk_82FB3990
-        Vector4(0.90196079f, 0.90196079f, 0.90196079f, 1.0f),   // unk_82FB3980
-        Vector4(0.0f,        0.0f,        0.0f,        1.0f),   // unk_82FB3970
-        Vector4(0.0f,        0.0f,        0.0f,        1.0f),   // unk_82FB3960
-    };
-
-    // The two loose .rdata text constants the earlier banner also listed as missing.
-
     // The console moves an icon record's position with ONE whole-register `lvx128`/`stvx128`
     // pair, so all four lanes travel; the host types are distinct (Vector4 lane in, Vector3
     // out), and the copy is spelled out rather than cast so every lane travels.
@@ -1170,7 +1072,7 @@ namespace
     // BrnBoostBarRenderer.cpp's ResolveBoostBarBuffer and BrnSatNavRenderer.cpp's inline
     // read: the console's `v4 = *a2` is the AptIm2dRenderBuffer and its `v4 + 4` is that
     // object's mCommandBuffer, so on the host both collapse to this named member.
-    CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>*
+    CgsGraphics::Im2dRenderBuffer*
     ResolveCrashNavBuffer(CgsGui::ImRendererSet* lpRendererSet)
     {
         if (lpRendererSet == 0)
@@ -1234,14 +1136,14 @@ namespace
 
     // RenderDriveThrough's per-state atlas rect (guarded statics flt_82FB37EC..flt_82FB3828
     // behind dword_82FB3834). All four are RECOVERED image values.
-    const Vector4 KAV4_DRIVETHROUGH_UV_JUNKYARD( 0.59375f,  0.26171875f, 0.890625f, 0.625f );      // flt_82FB37FC
-    const Vector4 KAV4_DRIVETHROUGH_UV_BODYSHOP( 0.296875f, 0.625f,      0.59375f,  0.98828125f ); // flt_82FB381C
-    const Vector4 KAV4_DRIVETHROUGH_UV_GASSTATION( 0.59375f,  0.625f,      0.890625f, 0.98828125f ); // flt_82FB380C
-    const Vector4 KAV4_DRIVETHROUGH_UV_PAINTSHOP( 0.0f,      0.625f,      0.296875f, 0.98828125f ); // flt_82FB37EC
+    const Basic4dVector4 KAV4_DRIVETHROUGH_UV_JUNKYARD( 0.59375f,  0.26171875f, 0.890625f, 0.625f );   // flt_82FB37FC 0x820580BC 0x820580AC 0x820580B0 0x820580B8
+    const Basic4dVector4 KAV4_DRIVETHROUGH_UV_BODYSHOP( 0.296875f, 0.625f,      0.59375f,  0.98828125f );   // flt_82FB381C 0x820580B4 0x820580B8 0x820580BC 0x820580C0
+    const Basic4dVector4 KAV4_DRIVETHROUGH_UV_GASSTATION( 0.59375f,  0.625f,      0.890625f, 0.98828125f );   // flt_82FB380C 0x820580BC 0x820580B8 0x820580B0 0x820580C0
+    const Basic4dVector4 KAV4_DRIVETHROUGH_UV_PAINTSHOP( 0.0f,      0.625f,      0.296875f, 0.98828125f );   // flt_82FB37EC 0x820580B8 0x820580B4 0x820580C0
 
     // RenderStartFinish's two atlas rects (flt at sp; literals in the body).
-    const Vector4 KAV4_STARTFINISH_UV_START( 0.25f, 0.5f, 0.5f,  0.75f );   // IconState 51
-    const Vector4 KAV4_STARTFINISH_UV_FINISH( 0.5f,  0.5f, 0.75f, 0.75f );   // IconState 52
+    const Basic4dVector4 KAV4_STARTFINISH_UV_START( 0.25f, 0.5f, 0.5f,  0.75f );   // IconState 51 0x82054E9C 0x82004018
+    const Basic4dVector4 KAV4_STARTFINISH_UV_FINISH( 0.5f,  0.5f, 0.75f, 0.75f );   // IconState 52 0x82004018
 
     // The drive-through icon's static screen nudge: flt_82FB37E4 == 0.0125f
     // * -0.5, flt_82FB37E8 == 0 (the guarded init arm computes the first from the .rdata
@@ -1306,7 +1208,7 @@ void CrashNavIconRenderer::RenderQuad(Im2dCommandBuffer* lpRenderBuffer,
                                       Vector4 lv4Colour,
                                       const renderengine::TextureState* lpTextureState,
                                       const renderengine::BlendState* lpBlendState,
-                                      const Vector4& lrv4UvRect)
+                                      const Basic4dVector4& lrv4UvRect)
 {
     const CgsGraphics::RGBA8 lColour = PackVertexColour(lv4Colour);
 
@@ -1314,19 +1216,19 @@ void CrashNavIconRenderer::RenderQuad(Im2dCommandBuffer* lpRenderBuffer,
 
     laVertices[0].mv2Pos    = lrv2TopLeft;
     laVertices[0].mv4Colour = lColour;
-    laVertices[0].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.GetX().GetFloat(), lrv4UvRect.GetY().GetFloat());
+    laVertices[0].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.X(), lrv4UvRect.Y());
 
     laVertices[1].mv2Pos    = lrv2BottomLeft;
     laVertices[1].mv4Colour = lColour;
-    laVertices[1].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.GetX().GetFloat(), lrv4UvRect.GetW().GetFloat());
+    laVertices[1].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.X(), lrv4UvRect.W());
 
     laVertices[2].mv2Pos    = lrv2TopRight;
     laVertices[2].mv4Colour = lColour;
-    laVertices[2].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.GetZ().GetFloat(), lrv4UvRect.GetY().GetFloat());
+    laVertices[2].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.Z(), lrv4UvRect.Y());
 
     laVertices[3].mv2Pos    = lrv2BottomRight;
     laVertices[3].mv4Colour = lColour;
-    laVertices[3].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.GetZ().GetFloat(), lrv4UvRect.GetW().GetFloat());
+    laVertices[3].mv2Tex0UV = MakeV2_CrashNavIconRenderer(lrv4UvRect.Z(), lrv4UvRect.W());
 
     lpRenderBuffer->SetState(lpTextureState);   // X360 Basic2dColouredTexturedVertex_::SetState
     lpRenderBuffer->SetState(lpBlendState);     // X360 sub_82458EC0
@@ -1847,7 +1749,7 @@ void CrashNavIconRenderer::RenderDriveThrough(Im2dCommandBuffer* lpRenderBuffer,
 {
     CrashNavMapIcon& lrIcon = mGuiEventMapIconStatus.lpSatNavIcons[liIndex];   // bank + 496*i
 
-    Vector4 lv4Uv;
+    Basic4dVector4 lv4Uv;
     switch (lrIcon.GetState())
     {
     case MapIconBrnBase::E_ICONSTATE_CRASHNAV_JUNKYARD:    lv4Uv = KAV4_DRIVETHROUGH_UV_JUNKYARD;   break;
@@ -1975,7 +1877,7 @@ void CrashNavIconRenderer::RenderStartFinish(Im2dCommandBuffer* lpRenderBuffer)
     {
         CrashNavMapIcon& lrIcon = mStartFinishIcons[liIndex];
 
-        Vector4 lv4Uv;
+        Basic4dVector4 lv4Uv;
         const MapIconBrnBase::IconState leState = lrIcon.GetState();
         if (leState == MapIconBrnBase::E_ICONSTATE_CRASHNAV_CUSTOMRENDERED_START_POINT)
             lv4Uv = KAV4_STARTFINISH_UV_START;
@@ -2032,12 +1934,12 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
     // ARTIST @0x824654C8..0x82465518 copies these atlas cells into the
     // two stack rects passed to RenderQuad. Row0 is atlas204; main is
     // top-left+0x28 / bottom-right+0x28 (column5), halo is+0x38 (column7).
-    const Vector4 lv4PlayerUV = MakeV4_CrashNavIconRenderer(
+    const Basic4dVector4 lv4PlayerUV(
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].x,
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].y,
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].x,
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_INDEX].y);
-    const Vector4 lv4PlayerOverlayUV = MakeV4_CrashNavIconRenderer(
+    const Basic4dVector4 lv4PlayerOverlayUV(
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].x,
         mav2IconUvTopLeft[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].y,
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].x,
@@ -2548,259 +2450,324 @@ void CrashNavIconRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
 // @0x82463E78 -- RenderRoadSign. One authored road sign: its pole quad, its coloured plate
 // quad, and its two text lines, all anchored on the live RoadSignIcon's world position.
 //
-// ⭐ UNBLOCKED 2026-08-29 (FIX2). The previous pass parked this as "blocked on data": the
-// 65-entry road-id string table, the eighteen 4-float guarded rect statics and their
-// per-(size, colour) selection, and two loose text constants. Every one of them is in the
-// raw image or in the asm; see KAPC_ROAD_IDS / KAV4_SIGN_PLATE_UV / KAV2_SIGN_HALF_EXTENTS /
-// KAV4_SIGN_TEXT_COLOUR below, and the selection note on KAV4_SIGN_PLATE_UV. The claim that
-// "the selection is a jump table the export's pseudocode folds away" was true of the
-// PSEUDOCODE only -- the asm carries all sixteen arms explicitly (jpt_82464D20 and its three
-// siblings), which is what made them recoverable.
-//
-// SHAPE (asm @0x82463E78-0x82465200):
-//   * assert the text renderer, then find this sign's road id in the 65-entry table. NO
-//     MATCH == RETURN BEFORE DRAWING -- the console's own `if (v36 == off_82F27D98) goto
-//     end`. The matched INDEX is the RoadSignIcon slot (`192 * v35`), which is why the table
-//     order is load-bearing and could not be invented.
-//   * roll the shared hover latch on the hovered ROAD NAME (the same
-//     mfHoveredIconScaleFactor / ...EndTime / ...Growing triple RenderCursor, RenderRivals
-//     and RenderDriveThrough drive, keyed here on a string compare).
-//   * WorldToDevice the icon's cached world lane, then lay both quads out around that device
-//     point in the published mfScaleFactor.
-//   * the two text lines go through mTextObject under the renderer's own mTextTransform,
-//     and the billboard screen transform is restored afterwards.
-//
-// The console copy-assigns the whole 104-byte record onto the stack (RoadSign::operator=
-// @0x8244BBB8) purely to reach its fields; on the host it is read in place by name.
-// ---------------------------------------------------------------------------
-void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32 liIndex)
+// Rebuilt on DWARF's `_compile/BrnGuiCustomRendererUnity.cpp:13182` entry (r37): the 28 `KV_*` constants are FUNCTION-LOCAL
+// statics with ARTIST's first-use guard bits (dword 0x82FB39D0, bit n = the n-th declaration), the record is copy-assigned
+// onto the stack (RoadSign::operator= 0x8244BBB8) and the road id is looked up in KAPC_ROADICON_FRAME_NAMES (DWARF
+// BrnGuiShared.cpp:10, ARTIST .data 0x82F27C98).
+void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32 liIconIndex)
 {
-    CGS_ASSERT_STREAM_AT(mpTextRenderer != 0, "Text renderer not set!", CGS_ARTIST_FILE, 1884);   // console line 1884
+    CGS_ASSERT_STREAM_AT(mpTextRenderer != 0, "Text renderer not set!", CGS_ARTIST_FILE, 1884);   // lStrStream, DWARF cpp:1883
 
-    const RoadSign& lrSign = mRoadSignList.maRoadSigns[liIndex];
+    // DWARF cpp:1890..:1897 -- the device-space normaliser and the five quad half sizes (ARTIST's guard bits 0x1..0x20).
+    static const Basic2dVector2 KV_DEVICE_SPACE_NORMALISER(0.00078125f, 0.0013888889f);   // 0x8203A46C 0x82057DD0
+    static const Basic2dVector2 KV_LARGE_SIGN_QUAD_HALF_SIZE(109.5f, 24.0f);                  // 0x82058190 0x82025D50
+    static const Basic2dVector2 KV_MID2_SIGN_QUAD_HALF_SIZE(80.5f, 24.0f);                    // 0x8205818C 0x82025D50
+    static const Basic2dVector2 KV_MID1_SIGN_QUAD_HALF_SIZE(68.0f, 24.0f);                    // 0x82058188 0x82025D50
+    static const Basic2dVector2 KV_SMALL_SIGN_QUAD_HALF_SIZE(53.0f, 24.0f);                   // 0x82058184 0x82025D50
+    static const Basic2dVector2 KV_POST_QUAD_HALF_SIZE(24.0f, 50.0f);                         // 0x82025D50 0x820138DC
 
-    // ⭐ THE PREMISE OF THIS GUARD IS GONE (2026-08-29, wave G3): BrnGui::RoadSignList::Construct
-    // @0x8244BC90 -- the 65-record authored literal table -- IS now reconstructed, in
-    // CustomRenderer/Renderers/BrnRoadSign.cpp, and the renderer's ctor already calls it
-    // (BrnCrashNavIconRenderer.cpp:288). So mpcRoadId / mapcText are no longer ctor garbage
-    // and the string walk below has real pointers to walk.
-    // ⚠️ THE GUARD ITSELF STAYS until this is boot-verified -- belt and braces, deliberately.
-    // It costs three loads on a 65-iteration loop and it is the difference between a wild
-    // read and a skipped sign if the ctor's Construct call is ever reordered away. There is
-    // no console equivalent (the console's table is a compiled-in initialiser that cannot be
-    // unset), so it is still a PC bring-up guard, not a reconstruction.
-    // DELETE-WHEN a boot run has drawn road signs.
-    if (lrSign.mpcRoadId == 0 || lrSign.mapcText[0] == 0 || lrSign.mapcText[1] == 0)
-        return;
+    // DWARF cpp:1899..:1902 -- the text colours (guard bits 0x40..0x200).
+    static const Vector4 KV_GREEN_TEXT_COLOUR(0.90196079f, 0.90196079f, 0.90196079f, 1.0f);   // 0x82058180 0x82001C98
+    static const Vector4 KV_RED_TEXT_COLOUR(0.90196079f, 0.90196079f, 0.90196079f, 1.0f);     // 0x82058180 0x82001C98
+    static const Vector4 KV_SILVER_TEXT_COLOUR(0.0f, 0.0f, 0.0f, 1.0f);                       // 0x82001CC0 0x82001C98
+    static const Vector4 KV_GOLD_TEXT_COLOUR(0.0f, 0.0f, 0.0f, 1.0f);                         // 0x82001CC0 0x82001C98
 
-    // ⚠️ AUTHORED-DATA NOTE, so a tester does not read this as a defect: exactly ONE of the
-    // 65 records ("392373" / "6th ST", index 26) carries a road id that is NOT among the 64
-    // live ids in KAPC_ROAD_IDS. The scan below therefore falls through to the "invisible"
-    // sentinel, finds no match, and this function returns before drawing -- which is the
-    // console's own behaviour (`if (v36 == off_82F27D98) goto end`). One authored sign in the
-    // city has no icon slot. Do not "repair" the table.
+    // DWARF cpp:1905..:1922 -- the atlas rects (guard bits 0x400..0x8000000). KV_SHEEN_UV is initialised and never read.
+    static const Basic4dVector4 KV_GOLD_LARGE_UV(0.0f, 0.0f, 0.46875f, 0.1015625f);   // 0x8205817C 0x820543CC
+    static const Basic4dVector4 KV_GOLD_MID1_UV(0.35546875f, 0.42578125f, 0.6484375f, 0.52734375f);   // 0x82058174 0x82058170 0x82058178 0x8205816C
+    static const Basic4dVector4 KV_GOLD_MID2_UV(0.4765625f, 0.109375f, 0.82421875f, 0.2109375f);   // 0x82058160 0x82058164 0x8205815C 0x82058168
+    static const Basic4dVector4 KV_GOLD_SMALL_UV(0.0f, 0.875f, 0.2265625f, 0.9765625f);   // 0x82054E64 0x82058158 0x82058154
+    static const Basic4dVector4 KV_RED_LARGE_UV(0.0f, 0.109375f, 0.46875f, 0.2109375f);   // 0x82058164 0x8205817C 0x82058168
+    static const Basic4dVector4 KV_RED_MID1_UV(0.35546875f, 0.53515625f, 0.6484375f, 0.63671875f);   // 0x82058174 0x82058150 0x82058178 0x8205814C
+    static const Basic4dVector4 KV_RED_MID2_UV(0.0f, 0.328125f, 0.34765625f, 0.4296875f);   // 0x82058140 0x82058144 0x82058148
+    static const Basic4dVector4 KV_RED_SMALL_UV(0.4765625f, 0.21875f, 0.703125f, 0.3203125f);   // 0x82058160 0x82058138 0x82058134 0x8205813C
+    static const Basic4dVector4 KV_GREEN_LARGE_UV(0.4765625f, 0.0f, 0.9453125f, 0.1015625f);   // 0x82058160 0x82058130 0x820543CC
+    static const Basic4dVector4 KV_GREEN_MID1_UV(0.0f, 0.65625f, 0.29296875f, 0.7578125f);   // 0x82058128 0x8205812C 0x82058124
+    static const Basic4dVector4 KV_GREEN_MID2_UV(0.0f, 0.4375f, 0.34765625f, 0.5390625f);   // 0x82058120 0x82058144 0x8205811C
+    static const Basic4dVector4 KV_SIGN_POLE_UV(0.30078125f, 0.65625f, 0.39453125f, 0.87109375f);   // 0x82058118 0x82058128 0x82058114 0x82058110
+    static const Basic4dVector4 KV_GREEN_SMALL_UV(0.7109375f, 0.21875f, 0.9375f, 0.3203125f);   // 0x8205810C 0x82058138 0x82058108 0x8205813C
+    static const Basic4dVector4 KV_SILVER_LARGE_UV(0.0f, 0.21875f, 0.46875f, 0.3203125f);   // 0x82058138 0x8205817C 0x8205813C
+    static const Basic4dVector4 KV_SILVER_MID1_UV(0.0f, 0.765625f, 0.29296875f, 0.8671875f);   // 0x82058104 0x8205812C 0x82058100
+    static const Basic4dVector4 KV_SILVER_MID2_UV(0.0f, 0.546875f, 0.34765625f, 0.6484375f);   // 0x820580FC 0x82058144 0x82058178
+    static const Basic4dVector4 KV_SILVER_SMALL_UV(0.67578125f, 0.328125f, 0.90234375f, 0.4296875f);   // 0x820580F8 0x82058140 0x820580F4 0x82058148
+    static const Basic4dVector4 KV_SHEEN_UV(0.35546875f, 0.328125f, 0.66796875f, 0.41796875f);   // 0x82058174 0x82058140 0x820580F0 0x820580EC
 
-    // ---- which RoadSignIcon slot is this sign's? -------------------------------------
-    // Linear scan of the authored id table; the slot IS the table position. The console
-    // open-codes the strcmp (`v39 = *v38 - *v37`), reproduced.
-    s32 liIconSlot = -1;
-    for (s32 liRoad = 0; liRoad < KI_NUM_ROAD_IDS; ++liRoad)
+    RoadSign lRoadSign;                                          // DWARF cpp:1925
+    lRoadSign = mRoadSignList.maRoadSigns[liIconIndex];          // RoadSign::operator= 0x8244BBB8
+    s32 liRoadSignIconIndex;                                     // DWARF cpp:1927
+
+    for (liRoadSignIconIndex = 0; liRoadSignIconIndex < 65; ++liRoadSignIconIndex)
     {
-        const char* lpcTable = KAPC_ROAD_IDS[liRoad];
-        const char* lpcSign  = lrSign.mpcRoadId;
-        s32 liDelta = 0;
-        for (;;)
+        if (strcmp(lRoadSign.mpcRoadId, KAPC_ROADICON_FRAME_NAMES[liRoadSignIconIndex]) == 0)
         {
-            liDelta = static_cast<s32>(*lpcSign) - static_cast<s32>(*lpcTable);
-            if (*lpcSign == 0 || liDelta != 0)
-                break;
-            ++lpcSign;
-            ++lpcTable;
-        }
-        if (liDelta == 0)
-        {
-            liIconSlot = liRoad;
             break;
         }
+        if (liRoadSignIconIndex == E_ROADICON_COUNT)
+        {
+            return;
+        }
     }
-    if (liIconSlot < 0)
-        return;   // the console's "walked past off_82F27D98" bail -- nothing is drawn
 
-    // ---- the shared hover latch, keyed on the hovered ROAD NAME -----------------------
-    // A hover that CHANGED this frame restarts the grow leg; an unchanged hover whose grow
-    // window has expired settles back to 1.0. (asm @0x82464918-... via LABEL_72 / LABEL_75.)
+    // The shared hover latch (PS3 cpp:1945..:1955), keyed on the hovered ROAD NAME.
+    if ((mHoveredEventIconLastFrame.mpcHoveredRoadName == 0 && mHoveredEventIcon.mpcHoveredRoadName != 0) ||
+        (mHoveredEventIcon.mpcHoveredRoadName != 0 &&
+         strcmp(mHoveredEventIconLastFrame.mpcHoveredRoadName, mHoveredEventIcon.mpcHoveredRoadName) != 0))
     {
-        const char* lpcLastFrame = mHoveredEventIconLastFrame.mpcHoveredRoadName;
-        const char* lpcThisFrame = mHoveredEventIcon.mpcHoveredRoadName;
-
-        bool lbHoverChanged;
-        if (lpcLastFrame == 0 && lpcThisFrame != 0)
-        {
-            lbHoverChanged = true;
-        }
-        else if (lpcThisFrame == 0)
-        {
-            lbHoverChanged = false;
-        }
-        else
-        {
-            s32 liDelta = 0;
-            for (;;)
-            {
-                liDelta = static_cast<s32>(*lpcLastFrame) - static_cast<s32>(*lpcThisFrame);
-                if (*lpcLastFrame == 0 || liDelta != 0)
-                    break;
-                ++lpcLastFrame;
-                ++lpcThisFrame;
-            }
-            lbHoverChanged = (liDelta != 0);
-            lpcLastFrame = mHoveredEventIconLastFrame.mpcHoveredRoadName;   // walked above
-        }
-
-        const f32 lfNow = mpGuiCache->GetTime();   // carries the :250 -FLT_MAX assert
-        if (lbHoverChanged)
-        {
-            mfHoveredIconScaleFactor  = 1.0f;
-            mfHoveredIconGrowing      = true;
-            mfHoveredIconScaleEndTime = lfNow + KF_SELECTED_GROW_TIME;
-        }
-        else if (mfHoveredIconScaleEndTime < lfNow && lpcLastFrame != 0)
-        {
-            mfHoveredIconScaleFactor = 1.0f;
-            mfHoveredIconGrowing     = false;
-        }
+        mfHoveredIconScaleFactor = 1.0f;
+        mfHoveredIconScaleEndTime = mpGuiCache->GetTime() + KF_SELECTED_GROW_TIME;
+        mfHoveredIconGrowing = true;
     }
-
-    // ---- the anchor: this sign's icon in device space ---------------------------------
-    const RoadSignIcon& lrIcon = mRoadSignIconStatus.mpRoadSignIcons[liIconSlot];
-    const f32 lfScale = mRoadSignIconStatus.mfScaleFactor;
-
-    // The icon's 2D world lane unflattened to {x, 0, z}, as Update and
-    // GetRoadSignIconPositions do, then WorldToDevice(v, false).
-    const Vector3 lv3World(lrIcon.mv2WorldPos.mV.x, 0.0f,
-                           lrIcon.mv2WorldPos.mV.y);
-    const Vector2 lv2Device = MapTransform::WorldToDevice(lv3World, false);
-
-    // ---- the POLE quad -----------------------------------------------------------------
+    else if (mfHoveredIconScaleEndTime < mpGuiCache->GetTime() && mHoveredEventIconLastFrame.mpcHoveredRoadName != 0)
     {
-        const f32 lfLeft   = lv2Device.mV.v[0] + lfScale * (lrSign.mvPoleOffset.x - 24.0f);
-        const f32 lfRight  = lv2Device.mV.v[0] + lfScale * (lrSign.mvPoleOffset.x + 24.0f);
-        const f32 lfTop    = lv2Device.mV.v[1] + lfScale * (lrSign.mvPoleOffset.y - 50.0f);
-        const f32 lfBottom = lv2Device.mV.v[1] + lfScale * (lrSign.mvPoleOffset.y + 50.0f);
-
-        RenderQuad(lpRenderBuffer,
-                   MakeV2_CrashNavIconRenderer(lfLeft  * 0.00078125001f, lfTop    * 0.0013888889f),
-                   MakeV2_CrashNavIconRenderer(lfLeft  * 0.00078125001f, lfBottom * 0.0013888889f),
-                   MakeV2_CrashNavIconRenderer(lfRight * 0.00078125001f, lfTop    * 0.0013888889f),
-                   MakeV2_CrashNavIconRenderer(lfRight * 0.00078125001f, lfBottom * 0.0013888889f),
-                   OpaqueWhite(),                    // vmr128 v1, v126 (the 1.0 splat)
-                   mpRoadSignsTextureState,          // lwz r9, 0x128(r31)
-                   CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,  // dword_83010F20
-                   KV4_SIGN_POLE_UV);
+        mfHoveredIconGrowing = false;
+        mfHoveredIconScaleFactor = 1.0f;
     }
 
-    // ---- the PLATE quad: size picks the extents, colour picks the atlas rect ------------
-    const s32 liSignSize = static_cast<s32>(lrSign.meSignSize);
-    CGS_ASSERT_AT(liSignSize >= 0 && liSignSize < RoadSign::E_SIGNSIZE_COUNT,
-               "Unknown sign size", CGS_ARTIST_FILE, 2197);                                  // console line 2197
-    const s32 liSignColour = static_cast<s32>(lrIcon.meSignColour);
-    CGS_ASSERT(liSignColour >= 0 &&
-               liSignColour < static_cast<s32>(RoadSignIcon::KU_NUM_SIGN_COLOURS),
-               "Unknown sign colour");                                // console lines 2050/2096/2142/2188
-    if (liSignSize < 0 || liSignSize >= RoadSign::E_SIGNSIZE_COUNT ||
-        liSignColour < 0 ||
-        liSignColour >= static_cast<s32>(RoadSignIcon::KU_NUM_SIGN_COLOURS))
-    {
-    }
 
-    const CgsGraphics::Basic2dColouredVertex::Vector2& lrv2HalfExtents = KAV2_SIGN_HALF_EXTENTS[liSignSize];
-    const Vector4& lrv4PlateUv = KAV4_SIGN_PLATE_UV[liSignSize][liSignColour];
-    const Vector4& lrv4SignColour = KAV4_SIGN_TEXT_COLOUR[liSignColour];
+    Basic4dVector4 lv4SignUVRect;                                // DWARF cpp:1959
+    Basic4dVector4 lv4PostUVRect;                                // DWARF cpp:1960
+    Vector4 lv4TextColour;                                       // DWARF cpp:1961
+    Basic2dVector2 lv2TopLeft;                                   // DWARF cpp:1964
+    Basic2dVector2 lv2BottomLeft;
+    Basic2dVector2 lv2TopRight;
+    Basic2dVector2 lv2BottomRight;
+    Vector2 lv2ScreenPosVpu;                                     // DWARF cpp:1969
+    Basic2dVector2 lv2ScreenPos;                                 // DWARF cpp:1970
 
-    const f32 lfPlateLeft   = lv2Device.mV.v[0] + lfScale * (lrSign.mvSignOffset.x - lrv2HalfExtents.x);
-    const f32 lfPlateRight  = lv2Device.mV.v[0] + lfScale * (lrSign.mvSignOffset.x + lrv2HalfExtents.x);
-    const f32 lfPlateTop    = lv2Device.mV.v[1] + lfScale * (lrSign.mvSignOffset.y - lrv2HalfExtents.y);
-    const f32 lfPlateBottom = lv2Device.mV.v[1] + lfScale * (lrSign.mvSignOffset.y + lrv2HalfExtents.y);
+    lv4PostUVRect = KV_SIGN_POLE_UV;
+    lv2ScreenPosVpu = MapTransform::WorldToDevice(MapTransform::Unflatten(mRoadSignIconStatus.mpRoadSignIcons[liRoadSignIconIndex].mv2WorldPos), false);
+    lv2ScreenPos.Set(lv2ScreenPosVpu.GetX(), lv2ScreenPosVpu.GetY());
 
-    RenderQuad(lpRenderBuffer,
-               MakeV2_CrashNavIconRenderer(lfPlateLeft  * 0.00078125001f, lfPlateTop    * 0.0013888889f),
-               MakeV2_CrashNavIconRenderer(lfPlateLeft  * 0.00078125001f, lfPlateBottom * 0.0013888889f),
-               MakeV2_CrashNavIconRenderer(lfPlateRight * 0.00078125001f, lfPlateTop    * 0.0013888889f),
-               MakeV2_CrashNavIconRenderer(lfPlateRight * 0.00078125001f, lfPlateBottom * 0.0013888889f),
-               OpaqueWhite(),                    // vmr128 v1, v126 again -- the PLATE is white;
-               mpRoadSignsTextureState,          // the sign colour drives the TEXT, not this quad
+    // ---- the POLE quad ---------------------------------------------------------------
+    lv2TopLeft.Set(-KV_POST_QUAD_HALF_SIZE.x, -KV_POST_QUAD_HALF_SIZE.y);
+    lv2TopLeft = lv2TopLeft * mRoadSignIconStatus.mfScaleFactor;
+    lv2BottomLeft.Set(-KV_POST_QUAD_HALF_SIZE.x, KV_POST_QUAD_HALF_SIZE.y);
+    lv2BottomLeft = lv2BottomLeft * mRoadSignIconStatus.mfScaleFactor;
+    lv2TopRight.Set(KV_POST_QUAD_HALF_SIZE.x, -KV_POST_QUAD_HALF_SIZE.y);
+    lv2TopRight = lv2TopRight * mRoadSignIconStatus.mfScaleFactor;
+    lv2BottomRight.Set(KV_POST_QUAD_HALF_SIZE.x, KV_POST_QUAD_HALF_SIZE.y);
+    lv2BottomRight = lv2BottomRight * mRoadSignIconStatus.mfScaleFactor;
+    Basic2dVector2 lv2PoleOffset = lRoadSign.mvPoleOffset * mRoadSignIconStatus.mfScaleFactor;   // DWARF cpp:1984
+    lv2TopLeft += lv2ScreenPos;
+    lv2BottomLeft += lv2ScreenPos;
+    lv2TopRight += lv2ScreenPos;
+    lv2BottomRight += lv2ScreenPos;
+    lv2TopLeft += lv2PoleOffset;
+    lv2BottomLeft += lv2PoleOffset;
+    lv2TopRight += lv2PoleOffset;
+    lv2BottomRight += lv2PoleOffset;
+    lv2TopLeft *= KV_DEVICE_SPACE_NORMALISER;
+    lv2BottomLeft *= KV_DEVICE_SPACE_NORMALISER;
+    lv2TopRight *= KV_DEVICE_SPACE_NORMALISER;
+    lv2BottomRight *= KV_DEVICE_SPACE_NORMALISER;
+
+    RenderQuad(lpRenderBuffer, lv2TopLeft, lv2BottomLeft, lv2TopRight, lv2BottomRight,
+               rw::math::vpu::GetVector4_One(),
+               mpRoadSignsTextureState,
                CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,
-               lrv4PlateUv);
+               lv4PostUVRect);
 
-    // ---- the two text lines -------------------------------------------------------------
-    // Both go through the ONE shared mTextObject under the renderer's own mTextTransform.
-    // The console's clamp-then-scale of the sign colour (`vmaxfp v13,v127,0 / vminfp v127,
-    // v13, 1.0 / vmulfp v0, v127, unk_8305A950`) is exactly PackVertexColour's fold, and
-    // unk_8305A950 is the same all-255 vector that helper already documents.
-    const CgsGraphics::RGBA8 lTextRgba = PackVertexColour(lrv4SignColour);
-    const CgsGraphics::RGBA lTextColour(lTextRgba.GetRed(),
-        lTextRgba.GetGreen(),
-        lTextRgba.GetBlue(), lTextRgba.GetAlpha());
+    // ---- the PLATE quad: the size picks the half extents, the colour picks the atlas rect and the text colour ----
+    switch (lRoadSign.meSignSize)
+    {
+    case RoadSign::E_SIGNSIZE_LARGE:
+        lv2TopLeft.Set(-KV_LARGE_SIGN_QUAD_HALF_SIZE.x, -KV_LARGE_SIGN_QUAD_HALF_SIZE.y);
+        lv2BottomLeft.Set(-KV_LARGE_SIGN_QUAD_HALF_SIZE.x, KV_LARGE_SIGN_QUAD_HALF_SIZE.y);
+        lv2TopRight.Set(KV_LARGE_SIGN_QUAD_HALF_SIZE.x, -KV_LARGE_SIGN_QUAD_HALF_SIZE.y);
+        lv2BottomRight.Set(KV_LARGE_SIGN_QUAD_HALF_SIZE.x, KV_LARGE_SIGN_QUAD_HALF_SIZE.y);
+        lv2TopLeft = lv2TopLeft * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomLeft = lv2BottomLeft * mRoadSignIconStatus.mfScaleFactor;
+        lv2TopRight = lv2TopRight * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomRight = lv2BottomRight * mRoadSignIconStatus.mfScaleFactor;
+        switch (mRoadSignIconStatus.mpRoadSignIcons[liRoadSignIconIndex].meSignColour)
+        {
+        case RoadSignIcon::E_SIGN_COLOUR_GREEN:
+            lv4SignUVRect = KV_GREEN_LARGE_UV;
+            lv4TextColour = KV_GREEN_TEXT_COLOUR;
+            break;
+        case RoadSignIcon::E_SIGN_COLOUR_RED:
+            lv4SignUVRect = KV_RED_LARGE_UV;
+            lv4TextColour = KV_RED_TEXT_COLOUR;
+            break;
+        case RoadSignIcon::E_SIGN_COLOUR_SILVER:
+            lv4SignUVRect = KV_SILVER_LARGE_UV;
+            lv4TextColour = KV_SILVER_TEXT_COLOUR;
+            break;
+        case RoadSignIcon::E_SIGN_COLOUR_GOLD:
+            lv4SignUVRect = KV_GOLD_LARGE_UV;
+            lv4TextColour = KV_GOLD_TEXT_COLOUR;
+            break;
+        default:
+            CGS_FAIL_AT("Unknown sign colour", CGS_ARTIST_FILE, 2050);
+            return;
+        }
+        break;
+    case RoadSign::E_SIGNSIZE_MID_1:
+        lv2TopLeft.Set(-KV_MID1_SIGN_QUAD_HALF_SIZE.x, -KV_MID1_SIGN_QUAD_HALF_SIZE.y);
+        lv2BottomLeft.Set(-KV_MID1_SIGN_QUAD_HALF_SIZE.x, KV_MID1_SIGN_QUAD_HALF_SIZE.y);
+        lv2TopRight.Set(KV_MID1_SIGN_QUAD_HALF_SIZE.x, -KV_MID1_SIGN_QUAD_HALF_SIZE.y);
+        lv2BottomRight.Set(KV_MID1_SIGN_QUAD_HALF_SIZE.x, KV_MID1_SIGN_QUAD_HALF_SIZE.y);
+        lv2TopLeft = lv2TopLeft * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomLeft = lv2BottomLeft * mRoadSignIconStatus.mfScaleFactor;
+        lv2TopRight = lv2TopRight * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomRight = lv2BottomRight * mRoadSignIconStatus.mfScaleFactor;
+        switch (mRoadSignIconStatus.mpRoadSignIcons[liRoadSignIconIndex].meSignColour)
+        {
+        case RoadSignIcon::E_SIGN_COLOUR_GREEN:
+            lv4SignUVRect = KV_GREEN_MID1_UV;
+            lv4TextColour = KV_GREEN_TEXT_COLOUR;
+            break;
+        case RoadSignIcon::E_SIGN_COLOUR_RED:
+            lv4SignUVRect = KV_RED_MID1_UV;
+            lv4TextColour = KV_RED_TEXT_COLOUR;
+            break;
+        case RoadSignIcon::E_SIGN_COLOUR_SILVER:
+            lv4SignUVRect = KV_SILVER_MID1_UV;
+            lv4TextColour = KV_SILVER_TEXT_COLOUR;
+            break;
+        case RoadSignIcon::E_SIGN_COLOUR_GOLD:
+            lv4SignUVRect = KV_GOLD_MID1_UV;
+            lv4TextColour = KV_GOLD_TEXT_COLOUR;
+            break;
+        default:
+            CGS_FAIL_AT("Unknown sign colour", CGS_ARTIST_FILE, 2096);
+            return;
+        }
+        break;
+    case RoadSign::E_SIGNSIZE_MID_2:
+        lv2TopLeft.Set(-KV_MID2_SIGN_QUAD_HALF_SIZE.x, -KV_MID2_SIGN_QUAD_HALF_SIZE.y);
+        lv2BottomLeft.Set(-KV_MID2_SIGN_QUAD_HALF_SIZE.x, KV_MID2_SIGN_QUAD_HALF_SIZE.y);
+        lv2TopRight.Set(KV_MID2_SIGN_QUAD_HALF_SIZE.x, -KV_MID2_SIGN_QUAD_HALF_SIZE.y);
+        lv2BottomRight.Set(KV_MID2_SIGN_QUAD_HALF_SIZE.x, KV_MID2_SIGN_QUAD_HALF_SIZE.y);
+        lv2TopLeft = lv2TopLeft * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomLeft = lv2BottomLeft * mRoadSignIconStatus.mfScaleFactor;
+        lv2TopRight = lv2TopRight * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomRight = lv2BottomRight * mRoadSignIconStatus.mfScaleFactor;
+        switch (mRoadSignIconStatus.mpRoadSignIcons[liRoadSignIconIndex].meSignColour)
+        {
+        case RoadSignIcon::E_SIGN_COLOUR_GREEN:
+            lv4SignUVRect = KV_GREEN_MID2_UV;
+            lv4TextColour = KV_GREEN_TEXT_COLOUR;
+            break;
+        case RoadSignIcon::E_SIGN_COLOUR_RED:
+            lv4SignUVRect = KV_RED_MID2_UV;
+            lv4TextColour = KV_RED_TEXT_COLOUR;
+            break;
+        case RoadSignIcon::E_SIGN_COLOUR_SILVER:
+            lv4SignUVRect = KV_SILVER_MID2_UV;
+            lv4TextColour = KV_SILVER_TEXT_COLOUR;
+            break;
+        case RoadSignIcon::E_SIGN_COLOUR_GOLD:
+            lv4SignUVRect = KV_GOLD_MID2_UV;
+            lv4TextColour = KV_GOLD_TEXT_COLOUR;
+            break;
+        default:
+            CGS_FAIL_AT("Unknown sign colour", CGS_ARTIST_FILE, 2142);
+            return;
+        }
+        break;
+    case RoadSign::E_SIGNSIZE_SMALL:
+        lv2TopLeft.Set(-KV_SMALL_SIGN_QUAD_HALF_SIZE.x, -KV_SMALL_SIGN_QUAD_HALF_SIZE.y);
+        lv2BottomLeft.Set(-KV_SMALL_SIGN_QUAD_HALF_SIZE.x, KV_SMALL_SIGN_QUAD_HALF_SIZE.y);
+        lv2TopRight.Set(KV_SMALL_SIGN_QUAD_HALF_SIZE.x, -KV_SMALL_SIGN_QUAD_HALF_SIZE.y);
+        lv2BottomRight.Set(KV_SMALL_SIGN_QUAD_HALF_SIZE.x, KV_SMALL_SIGN_QUAD_HALF_SIZE.y);
+        lv2TopLeft = lv2TopLeft * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomLeft = lv2BottomLeft * mRoadSignIconStatus.mfScaleFactor;
+        lv2TopRight = lv2TopRight * mRoadSignIconStatus.mfScaleFactor;
+        lv2BottomRight = lv2BottomRight * mRoadSignIconStatus.mfScaleFactor;
+        switch (mRoadSignIconStatus.mpRoadSignIcons[liRoadSignIconIndex].meSignColour)
+        {
+        case RoadSignIcon::E_SIGN_COLOUR_GREEN:
+            lv4SignUVRect = KV_GREEN_SMALL_UV;
+            lv4TextColour = KV_GREEN_TEXT_COLOUR;
+            break;
+        case RoadSignIcon::E_SIGN_COLOUR_RED:
+            lv4SignUVRect = KV_RED_SMALL_UV;
+            lv4TextColour = KV_RED_TEXT_COLOUR;
+            break;
+        case RoadSignIcon::E_SIGN_COLOUR_SILVER:
+            lv4SignUVRect = KV_SILVER_SMALL_UV;
+            lv4TextColour = KV_SILVER_TEXT_COLOUR;
+            break;
+        case RoadSignIcon::E_SIGN_COLOUR_GOLD:
+            lv4SignUVRect = KV_GOLD_SMALL_UV;
+            lv4TextColour = KV_GOLD_TEXT_COLOUR;
+            break;
+        default:
+            CGS_FAIL_AT("Unknown sign colour", CGS_ARTIST_FILE, 2188);
+            return;
+        }
+        break;
+    default:
+        CGS_FAIL_AT("Unknown sign size", CGS_ARTIST_FILE, 2197);
+        return;
+    }
 
-    const f32 lfTextAnchorX = lv2Device.mV.v[0] + lfScale * lrSign.mvTextOffset.x;
-    const f32 lfTextAnchorY = lv2Device.mV.v[1] + lfScale * lrSign.mvTextOffset.y;
+    Basic2dVector2 lv2RoadSignOffset = lRoadSign.mvSignOffset * mRoadSignIconStatus.mfScaleFactor;   // DWARF cpp:2208
+    lv2TopLeft += lv2ScreenPos;
+    lv2BottomLeft += lv2ScreenPos;
+    lv2TopRight += lv2ScreenPos;
+    lv2BottomRight += lv2ScreenPos;
+    lv2TopLeft += lv2RoadSignOffset;
+    lv2BottomLeft += lv2RoadSignOffset;
+    lv2TopRight += lv2RoadSignOffset;
+    lv2BottomRight += lv2RoadSignOffset;
+    lv2TopLeft *= KV_DEVICE_SPACE_NORMALISER;
+    lv2BottomLeft *= KV_DEVICE_SPACE_NORMALISER;
+    lv2TopRight *= KV_DEVICE_SPACE_NORMALISER;
+    lv2BottomRight *= KV_DEVICE_SPACE_NORMALISER;
 
-    // Line 0 -- RIGHT-aligned inside the authored text box, which is offset by the record's
-    // first individual-text offset and sized by mavTextBoxBounds[0].
-    if (mTextObject.mbAutosize)
-        mTextObject.CalculateAutosizing();
+    RenderQuad(lpRenderBuffer, lv2TopLeft, lv2BottomLeft, lv2TopRight, lv2BottomRight,
+               rw::math::vpu::GetVector4_One(),
+               mpRoadSignsTextureState,
+               CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,
+               lv4SignUVRect);
 
-    mTextObject.mfFontHeight = (lrSign.mafFontSize[0] * 1.15f) * lfScale;
-    mTextObject.mTextColour  = lTextColour;
-    mTextObject.mv2TopLeft.x =
-        lfTextAnchorX + lfScale * lrSign.mavIndividualTextOffsets[0].x +
-        lfScale * lrSign.mavTextBoxBounds[0].X();
-    mTextObject.mv2TopLeft.y =
-        lfTextAnchorY + lfScale * lrSign.mavIndividualTextOffsets[0].y +
-        lfScale * lrSign.mavTextBoxBounds[0].Y();
-    mTextObject.mv2BottomRight.x =
-        lfTextAnchorX + lfScale * lrSign.mavIndividualTextOffsets[0].x +
-        lfScale * lrSign.mavTextBoxBounds[0].Z();
-    mTextObject.mv2BottomRight.y =
-        lfTextAnchorY + lfScale * lrSign.mavIndividualTextOffsets[0].y +
-        lfScale * lrSign.mavTextBoxBounds[0].W();
-    mTextObject.mfCharSpacingMultiplier = 0.9f;
-    mTextObject.meAlignment  = CgsGraphics::TextObject::E_ALIGNMENT_RIGHT;   // li r11, 3
-    mTextObject.mpUtf8String =
-        reinterpret_cast<const CgsResource::CgsUtf8*>(lrSign.mapcText[0]);
-    mTextObject.mfStringWidth = mTextObject.mpFont->GetStringWidth(mTextObject.mpUtf8String);
-    if (mTextObject.mbAutosize)
-        mTextObject.CalculateAutosizing();
+    // ---- the two text lines ---------------------------------------------------------------
+    static f32 KF_FONTFACTOR = 1.15f;     // DWARF cpp:2235, ARTIST .data 0x82F25C80
+    static f32 KF_CHAR_SPACING = 0.9f;    // DWARF cpp:2236, ARTIST .data 0x82F25C7C
+    Basic2dVector2 lv2TopLeftBounds;      // DWARF cpp:2247
+    Basic2dVector2 lv2BottomRightBounds;  // DWARF cpp:2248
 
-    mpTextRenderer->RenderString(
-        static_cast<CgsGui::AptIm2dRenderBuffer*>(lpRenderBuffer), mTextObject);
+    // Line 0 -- right-aligned inside the authored text box.
+    lv2TopLeftBounds = lRoadSign.mvTextOffset * mRoadSignIconStatus.mfScaleFactor;
+    lv2TopLeftBounds += lv2ScreenPos;
+    lv2TopLeftBounds += lRoadSign.mavIndividualTextOffsets[0] * mRoadSignIconStatus.mfScaleFactor;
+    lv2TopLeftBounds += Basic2dVector2(lRoadSign.mavTextBoxBounds[0].X(), lRoadSign.mavTextBoxBounds[0].Y()) * mRoadSignIconStatus.mfScaleFactor;
+    lv2BottomRightBounds = lRoadSign.mvTextOffset * mRoadSignIconStatus.mfScaleFactor;
+    lv2BottomRightBounds += lv2ScreenPos;
+    lv2BottomRightBounds += lRoadSign.mavIndividualTextOffsets[0] * mRoadSignIconStatus.mfScaleFactor;
+    lv2BottomRightBounds += Basic2dVector2(lRoadSign.mavTextBoxBounds[0].Z(), lRoadSign.mavTextBoxBounds[0].W()) * mRoadSignIconStatus.mfScaleFactor;
+    // DWARF h:68 declares mapcText as `char *[2]`; TextObject::SetText takes the font's CgsUtf8 text (CgsFontRenderer.h:96).
+    mTextObject.SetText(reinterpret_cast<const CgsResource::CgsUtf8*>(lRoadSign.mapcText[0]));
+    mTextObject.mfFontHeight = (lRoadSign.mafFontSize[0] * KF_FONTFACTOR) * mRoadSignIconStatus.mfScaleFactor;
+    mTextObject.mTextColour = CgsGui::ParticleSystem2d::GetRGBA(lv4TextColour);
+    mTextObject.mv2TopLeft = lv2TopLeftBounds;
+    mTextObject.mv2BottomRight = lv2BottomRightBounds;
+    mTextObject.mfCharSpacingMultiplier = KF_CHAR_SPACING;
+    mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_RIGHT;
+    mTextObject.SetStringWidth(mTextObject.mpFont->GetStringWidth(mTextObject.mpUtf8String));
+    lpRenderBuffer->SetTransform(mTextTransform);
+    mpTextRenderer->RenderString(lpRenderBuffer, mTextObject);
 
-    // Line 1 -- LEFT-aligned at a bare anchor point. The console writes the SAME point into
-    // both corners (v121 == v123, v122 == v124), i.e. a degenerate box; reproduced.
-    if (mTextObject.mbAutosize)
-        mTextObject.CalculateAutosizing();
+    // Line 1 -- left-aligned at a bare anchor point.
+    lv2TopLeftBounds = lRoadSign.mvTextOffset * mRoadSignIconStatus.mfScaleFactor;
+    lv2TopLeftBounds += lv2ScreenPos;
+    lv2TopLeftBounds += lRoadSign.mavIndividualTextOffsets[1] * mRoadSignIconStatus.mfScaleFactor;
+    lv2BottomRightBounds = lRoadSign.mvTextOffset * mRoadSignIconStatus.mfScaleFactor;
+    lv2BottomRightBounds += lv2ScreenPos;
+    lv2BottomRightBounds += lRoadSign.mavIndividualTextOffsets[1] * mRoadSignIconStatus.mfScaleFactor;
+    // DWARF h:68 char *[2] mapcText, CgsFontRenderer.h:96 SetText(const CgsUtf8*): the same cast as line 0.
+    mTextObject.SetText(reinterpret_cast<const CgsResource::CgsUtf8*>(lRoadSign.mapcText[1]));
+    mTextObject.mfFontHeight = (lRoadSign.mafFontSize[1] * KF_FONTFACTOR) * mRoadSignIconStatus.mfScaleFactor;
+    mTextObject.mTextColour = CgsGui::ParticleSystem2d::GetRGBA(lv4TextColour);
+    mTextObject.mv2TopLeft = lv2TopLeftBounds;
+    mTextObject.mv2BottomRight = lv2BottomRightBounds;
+    mTextObject.mfCharSpacingMultiplier = KF_CHAR_SPACING;
+    mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;
+    mTextObject.SetStringWidth(mTextObject.mpFont->GetStringWidth(mTextObject.mpUtf8String));
+    mpTextRenderer->RenderString(lpRenderBuffer, mTextObject);
 
-    mTextObject.mfFontHeight = (lrSign.mafFontSize[1] * 1.15f) * lfScale;
-    mTextObject.mTextColour  = lTextColour;
-    mTextObject.mv2TopLeft.x =
-        lfTextAnchorX + lfScale * lrSign.mavIndividualTextOffsets[1].x;
-    mTextObject.mv2TopLeft.y =
-        lfTextAnchorY + lfScale * lrSign.mavIndividualTextOffsets[1].y;
-    mTextObject.mv2BottomRight.x = mTextObject.mv2TopLeft.x;
-    mTextObject.mv2BottomRight.y = mTextObject.mv2TopLeft.y;
-    mTextObject.mfCharSpacingMultiplier = 0.9f;
-    mTextObject.meAlignment  = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;    // li r11, 1
-    mTextObject.mpUtf8String =
-        reinterpret_cast<const CgsResource::CgsUtf8*>(lrSign.mapcText[1]);
-    mTextObject.mfStringWidth = mTextObject.mpFont->GetStringWidth(mTextObject.mpUtf8String);
-    if (mTextObject.mbAutosize)
-        mTextObject.CalculateAutosizing();
-
-    mpTextRenderer->RenderString(
-        static_cast<CgsGui::AptIm2dRenderBuffer*>(lpRenderBuffer), mTextObject);
-
-    // Put the shared 2D screen transform back for everything that draws after us.
     lpRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetAspectCorrected());   // unk_83011090
 }
-
 } // namespace BrnGui

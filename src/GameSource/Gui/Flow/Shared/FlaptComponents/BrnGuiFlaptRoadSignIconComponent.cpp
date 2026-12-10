@@ -34,7 +34,7 @@ namespace BrnGui
     // (the apt timeline-label code for that road's sign artwork). Defined here, the
     // FindRoadFromName consumer's TU (amends the header's "BrnGuiShared's own data
     // TU" note -- no such TU exists; this is the single definition).
-    const char* const gapcRoadIconNames[E_ROADICON_COUNT] =
+    const char* KAPC_ROADICON_FRAME_NAMES[E_ROADICON_COUNT] =
     {
         "397134", "394306", "535195", "505312", "393062", "396133", "394474", "386215",
         "394965", "385737", "392688", "393166", "397409", "396228", "385860", "392532",
@@ -201,7 +201,7 @@ namespace BrnGui
 
         char lacRoadName[KU_ROAD_NAME_BUFFER_LEN];
         CgsCore::SPrintf(lacRoadName, KU_ROAD_NAME_BUFFER_LEN, "%s%s",
-                         mpRoadPrefix, gapcRoadIconNames[leRoadIcon]);
+                         mpRoadPrefix, KAPC_ROADICON_FRAME_NAMES[leRoadIcon]);
         DisplayRoad(lacRoadName, lbVisible);
     }
 
@@ -214,7 +214,7 @@ namespace BrnGui
         s32 liIndex = 0;
         while (liIndex < E_ROADICON_COUNT)
         {
-            const char* lpcCandidate = gapcRoadIconNames[liIndex];
+            const char* lpcCandidate = KAPC_ROADICON_FRAME_NAMES[liIndex];
 
             // Inline string compare the X360 folded in: equal up to and including the
             // shared NUL terminator.
