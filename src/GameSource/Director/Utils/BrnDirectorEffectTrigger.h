@@ -1,11 +1,14 @@
 #ifndef GAMESOURCE_DIRECTOR_UTILS_BRN_DIRECTOR_EFFECT_TRIGGER_H
 #define GAMESOURCE_DIRECTOR_UTILS_BRN_DIRECTOR_EFFECT_TRIGGER_H
+#ifndef CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE
 #define CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE "..\\..\\..\\GameSource\\Director/Utils/BrnDirectorEffectTrigger.h"
+#endif
 #include "types.hpp"
-#include <cstring>                                        // strcpy / strcmp / strlen (Set + the comparisons)
+#include <cstring>                                        // strcmp / strlen
 #include "GameShared/GameClasses/Containers/CgsArray.h"   // Array<T,N> (the 100-slot hook table)
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT (the current-effect tripwires)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "GameSource/Gui/PFX/BrnGuiPFXHooks.h"            // BrnGui::KI_MAX_PFX_ID_LENGTH (Set's tripwire)
 
 // ============================================================================
@@ -38,16 +41,13 @@ namespace BrnDirector
         // in order:
         //   assert lpcName != NULL
         //   assert strlen(lpcName) <= 0x20
-        //   the bounded-copy helper's own assert (buffer size 32, so it fires at strlen >= 0x20,
-        //     one tighter than the second; its streamed message is collapsed to a plain string)
-        //   a plain strcpy including the NUL.
+        //   StrCpy with size 32 (_compile/BrnDirectorUnity.cpp:94, ARTIST 0x821F1738).
         void Set(const char* lpcName)
         {
             CGS_ASSERT_AT(lpcName != NULL, "lpcName != NULL", CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE, 54);                              // 1st
             CGS_ASSERT_AT(strlen(lpcName) <= BrnGui::KI_MAX_PFX_ID_LENGTH,
                        "strlen(lpcName) <= BrnGui::KI_MAX_PFX_ID_LENGTH", CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE, 55);               // 2nd
-            CGS_ASSERT(strlen(lpcName) < 32, "String is too long. Buffer size = 32");    // 3rd
-            strcpy(mHookNameString, lpcName);
+            CgsCore::StrCpy(mHookNameString, BrnGui::KI_MAX_PFX_ID_LENGTH, lpcName);
         }
 
         // User-defined copy-assign routed through Set (GROWN by the
@@ -268,5 +268,3 @@ namespace BrnDirector
 }
 
 #endif // GAMESOURCE_DIRECTOR_UTILS_BRN_DIRECTOR_EFFECT_TRIGGER_H
-
-#undef CGS_ARTIST_BRNDIRECTOREFFECTTRIGGER_FILE
