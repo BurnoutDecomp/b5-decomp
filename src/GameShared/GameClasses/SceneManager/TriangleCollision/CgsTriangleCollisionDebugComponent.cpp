@@ -830,14 +830,11 @@ namespace CgsSceneManager
         s32 liNumTriangle4s = 0;
         if (liNumSoupLists > 0)
         {
-            const u16* lpaLeafIndices = lpSpatialMap->GetOutputQueryBuffer();
-            const CgsGeometric::PolygonSoupLeafNode* lpaLeafNodes =
-                lpSpatialMap->GetLeafNodes();
-
             for (s32 liSoupList = 0; liSoupList < liNumSoupLists; ++liSoupList)
             {
+                // DWARF CgsPolygonSoupListSpatialMap.h:157, header-inline.
                 const CgsGeometric::PolygonSoupLeafNode& lrLeaf =
-                    lpaLeafNodes[lpaLeafIndices[liSoupList]];
+                    *lpSpatialMap->GetPolygonSoupNodeForResult(liSoupList);
                 const CgsGeometric::AxisAlignedBox& lrLeafBox = lrLeaf.mBox;
 
                 // The X360 SIMD reduction is inclusive on all four vector lanes.
@@ -1080,14 +1077,11 @@ namespace CgsSceneManager
         s32 liNumTriangle4s = 0;
         if (liNumLeaves > 0)
         {
-            const u16* lpaLeafIndices = lpSpatialMap->GetOutputQueryBuffer();
-            const CgsGeometric::PolygonSoupLeafNode* lpaLeafNodes =
-                lpSpatialMap->GetLeafNodes();
-
             for (s32 liQueryResult = 0; liQueryResult < liNumLeaves; ++liQueryResult)
             {
+                // DWARF CgsPolygonSoupListSpatialMap.h:157, header-inline.
                 const CgsGeometric::PolygonSoupLeafNode& lrLeaf =
-                    lpaLeafNodes[lpaLeafIndices[liQueryResult]];
+                    *lpSpatialMap->GetPolygonSoupNodeForResult(liQueryResult);
                 const CgsGeometric::AxisAlignedBox& lrLeafBox = lrLeaf.mBox;
 
                 // The console's VMX reduction is inclusive on all four lanes.

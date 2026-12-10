@@ -21,7 +21,7 @@
 #include "GameShared/GameClasses/Containers/CgsReadOnlyObjectCache.h"
 
 namespace CgsMemory { class LinearMalloc; }   // BuildSpacialPartition allocator (by pointer)
-namespace CgsSceneManager { class TriangleCollisionDebugComponent; }
+namespace CgsSceneManager { class TriangleCollisionDebugComponent; struct TriangleCacheManager; }
 
 namespace CgsGeometric
 {
@@ -35,6 +35,14 @@ namespace CgsGeometric
         // ARTIST TriangleCollisionDebugComponent::OnActivate reads miNumLevels directly
         // through its owning TriangleCollisionManager (+0x5C from the spatial-map base).
         friend class CgsSceneManager::TriangleCollisionDebugComponent;
+
+        // ARTIST TriangleCacheManager::StartUpdateTriangleCaches reads mpLeafNodes (+0x48) directly:
+        // `lwz r11,0x48(r29) ; cmplwi cr6,r11,0` at 0x828BED68..0x828BED6C (the unsigned compare of a
+        // plain field read). DWARF lists no accessor that returns the member (the only leaf-node
+        // members are GetPolygonSoupNode h:154, GetPolygonSoupNodeForResult h:157, GetNumLeafNodes
+        // h:160 and GetSpacialNode h:164) and mpLeafNodes is private (h:172), so the reader is a
+        // friend of the map, the same way TriangleCollisionDebugComponent is above.
+        friend struct CgsSceneManager::TriangleCacheManager;
 
     private:
         CgsResource::ResourceHandle* mpaPolySoupListHandles; // result[0]    handle array (one per soup list)
@@ -86,13 +94,6 @@ namespace CgsGeometric
         // GetNumLeafNodes @0x82917018 — return the leaf-node count (result[19] / +0x4C).
         s32 GetNumLeafNodes() const;
 
-        // The leaf-node array itself (result[18] / +0x48), i.e. "has a spatial partition been
-        // built?". ⚠️ FLAG (header grow, 2026-08-10 cache-fill wave): the console reads the
-        // member DIRECTLY at its one attested consumer -- TriangleCacheManager::
-        // StartUpdateTriangleCaches @0x828BED68 `lwz r11, 0x48(r29) ; beq <epilogue>` -- so no
-        // symbol attests this accessor's name. It is added for the same reason (and by the same
-        // precedent) as GetNumPolySoupLists above: a private member read by another class.
-        const PolygonSoupLeafNode* GetLeafNodes() const { return mpLeafNodes; }
 
         // DWARF CgsPolygonSoupListSpatialMap.h:157: the leaf the last query's liResultIndex'th hit names. Header-inline: the PS3 line table
         // expands it at CgsPolygonSoupListSpatialMap.h:208 inside the three line generators, and ARTIST has no copy of it
@@ -158,9 +159,9 @@ namespace CgsGeometric
         // drop test's 100 m line) and CollideLineAgainstPolySoupListNearest @0x82813440.
         s32 RunQuery(const Line& lrLine);
 
-        // The last RunQuery's leaf-index list (+0x58 / +0x64 on the console; the caller reads both
-        // fields directly at 0x8281328C/0x82813294).
-        const u16* GetOutputQueryBuffer() const { return mpOutputQueryBuffer; }
+        // DWARF CgsPolygonSoupListSpatialMap.h:131 / :128: the last RunQuery's leaf-index list (+0x58 on the
+        // console) and its count (+0x64).
+        const u16* GetQueryResultBuffer() const { return mpOutputQueryBuffer; }
         s32 GetLastQueryResultCount() const { return miLastQueryResultCount; }
 
         s32 RunJobQuery(const AxisAlignedBox&                                      lrQueryBox,

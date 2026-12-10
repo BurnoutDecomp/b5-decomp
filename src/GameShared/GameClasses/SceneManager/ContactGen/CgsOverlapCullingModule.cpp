@@ -283,10 +283,12 @@ bool OverlapCullingModule::Prepare(EntityManager* lpEntityManager, VolumeManager
         mpVolumeManager = lpVolManager;  // +0x230
         mpEntityManager = lpEntityManager;  // +0x234
 
-        // memset(this + 0x62240, 0, 0x278): zero the internal-collision registration BitArray
-        // (632 bytes == BitArray<5048>'s 79 u64 words), the base ProcessAddInternalVolumeQueue /
-        // ProcessInternalCollisions reach with `addis rN,rThis,6 ; addi rN,rN,0x2240`.
-        std::memset(&mabIsUsingInternalCollision, 0, 632);
+        // DWARF's call list for this function (_compile/CgsSceneManagerUnity.cpp:4986) names
+        // CgsContainers::BitArray<5048u>::UnSetAll, whose memset ARTIST inlines (this + 0x62240, 0, 0x278):
+        // the internal-collision registration BitArray (632 bytes == BitArray<5048>'s 79 u64 words), the
+        // base ProcessAddInternalVolumeQueue / ProcessInternalCollisions reach with
+        // `addis rN,rThis,6 ; addi rN,rN,0x2240`.
+        mabIsUsingInternalCollision.UnSetAll();
 
         mePrepareStage++;  // MANAGER -> DONE
 

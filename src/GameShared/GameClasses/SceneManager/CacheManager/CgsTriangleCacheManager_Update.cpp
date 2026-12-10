@@ -101,12 +101,12 @@
 namespace CgsSceneManager
 {
     // ---------------------------------------------------------------------------------------------
-    // The three CPU perfmon handles this pair brackets its work with. On the X360 these are
-    // file-scope statics of this TU (dword_82F33F48 / dword_82F33F4C / dword_82F33F50) and in the
-    // ARTIST image all three READ -1 -- i.e. nothing in this build ever registers them, so every
-    // `if (handle > -1)` guard below is false and no monitor is entered. Reproduced as shipped
-    // (values read from the image, not assumed); the names are descriptive of the span each one
-    // brackets, since no AddMonitor call site names them.
+    // The three CPU perfmon handles this pair brackets its work with: DWARF's class statics
+    // TriangleCacheManager::siSetupFillTriangleCachePerfMon / siFillTriangleCachePerfMon /
+    // siProcessCollisionResultsPerfMon (CgsTriangleCacheManager.h:238..:240; ARTIST 0x82F33F48 /
+    // 0x82F33F4C / 0x82F33F50). The image holds -1 in .data at load; SceneManagerModule::Construct
+    // registers each monitor (CgsSceneManagerModule.cpp), after which the `if (handle > -1)` guards
+    // below enter it.
     // ---------------------------------------------------------------------------------------------
     s32 TriangleCacheManager::siSetupFillTriangleCachePerfMon     = -1;  // 0x82F33F48
     s32 TriangleCacheManager::siFillTriangleCachePerfMon          = -1;  // 0x82F33F4C
@@ -126,7 +126,7 @@ namespace CgsSceneManager
 
         // 0x828BED68: no spatial partition built -> nothing to query against, so no stream is
         // created and no command is posted. The matching End then takes ITS null guard.
-        if (lpPolySoupListSpacialMap->GetLeafNodes() == NULL)
+        if (lpPolySoupListSpacialMap->mpLeafNodes == NULL)
         {
             return;
         }

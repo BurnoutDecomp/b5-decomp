@@ -15,8 +15,7 @@
 
 #include <xtl.h>
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "..\\..\\..\\GameShared\\Jobs\\DXTCompress/CgsNetworkTextureDXTCompress.cpp";
+#define CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE "..\\..\\..\\GameShared\\Jobs\\DXTCompress/CgsNetworkTextureDXTCompress.cpp"
 
 namespace CgsNetwork
 {
@@ -88,7 +87,7 @@ bool NetworkTextureDXTCompress::Prepare(CgsMemory::HeapMalloc* lpHeapMalloc,
                                         s32 liCompressedBufferSize)
 {
     CGS_ASSERT_AT(lpHeapMalloc,
-        "lpHeapMalloc", KAC_ARTIST_ASSERT_FILE, 134 /* ARTIST 0x8287EAAC */);
+        "lpHeapMalloc", CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 134 /* ARTIST 0x8287EAAC */);
 
     mpHeapMalloc = lpHeapMalloc;
 
@@ -96,32 +95,32 @@ bool NetworkTextureDXTCompress::Prepare(CgsMemory::HeapMalloc* lpHeapMalloc,
     {
         CGS_ASSERT_AT(mpHeapMalloc->GetAllocator()->ValidateHeap(EA::Allocator::GeneralAllocator::kHeapValidationLevelFull),
             "mpHeapMalloc->GetAllocator()->ValidateHeap(rw::core::GeneralAllocator::kHeapValidationLevelFull)",
-                KAC_ARTIST_ASSERT_FILE, 142 /* ARTIST 0x8287EB04 */);
+                CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 142 /* ARTIST 0x8287EB04 */);
 
         mapUncompressedBuffers[liBufferIndex] =
             static_cast<char*>(mpHeapMalloc->Malloc(liUncompressedBufferSize, 128));
         CGS_ASSERT_AT(mpHeapMalloc->GetAllocator()->ValidateHeap(EA::Allocator::GeneralAllocator::kHeapValidationLevelFull),
             "mpHeapMalloc->GetAllocator()->ValidateHeap(rw::core::GeneralAllocator::kHeapValidationLevelFull)",
-                KAC_ARTIST_ASSERT_FILE, 144 /* ARTIST 0x8287EB4C */);
+                CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 144 /* ARTIST 0x8287EB4C */);
 
         CGS_ASSERT_AT(mapUncompressedBuffers[liBufferIndex],
             "mapUncompressedBuffers[ liBufferIndex ]",
-                KAC_ARTIST_ASSERT_FILE, 145 /* ARTIST 0x8287EB70 */);
+                CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 145 /* ARTIST 0x8287EB70 */);
 
 
         CGS_ASSERT_AT(mpHeapMalloc->GetAllocator()->ValidateHeap(EA::Allocator::GeneralAllocator::kHeapValidationLevelFull),
             "mpHeapMalloc->GetAllocator()->ValidateHeap(rw::core::GeneralAllocator::kHeapValidationLevelFull)",
-                KAC_ARTIST_ASSERT_FILE, 147 /* ARTIST 0x8287EBA4 */);
+                CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 147 /* ARTIST 0x8287EBA4 */);
 
         mapCompressedBuffers[liBufferIndex] =
             static_cast<char*>(mpHeapMalloc->Malloc(liCompressedBufferSize, 128));
         CGS_ASSERT_AT(mpHeapMalloc->GetAllocator()->ValidateHeap(EA::Allocator::GeneralAllocator::kHeapValidationLevelFull),
             "mpHeapMalloc->GetAllocator()->ValidateHeap(rw::core::GeneralAllocator::kHeapValidationLevelFull)",
-                KAC_ARTIST_ASSERT_FILE, 149 /* ARTIST 0x8287EBEC */);
+                CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 149 /* ARTIST 0x8287EBEC */);
 
         CGS_ASSERT_AT(mapCompressedBuffers[liBufferIndex],
             "mapCompressedBuffers[ liBufferIndex ]",
-                KAC_ARTIST_ASSERT_FILE, 150 /* ARTIST 0x8287EC10 */);
+                CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 150 /* ARTIST 0x8287EC10 */);
 
     }
 
@@ -175,15 +174,15 @@ void NetworkTextureDXTCompress::SetNewTextureToCompress(
     void*            lpCompressionCompleteData)
 {
     CGS_ASSERT_AT(lpNewSourcePixels,
-                  "lpNewSourcePixels", KAC_ARTIST_ASSERT_FILE, 338);
+                  "lpNewSourcePixels", CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 338);
     CGS_ASSERT_AT(miWriteToSource < KI_NUM_IMAGE_BUFFERS,
-                  "miWriteToSource < KI_NUM_IMAGE_BUFFERS", KAC_ARTIST_ASSERT_FILE, 339);
+                  "miWriteToSource < KI_NUM_IMAGE_BUFFERS", CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 339);
     CGS_ASSERT_AT(miWriteToSource >= 0,
-                  "miWriteToSource >= 0", KAC_ARTIST_ASSERT_FILE, 340);
+                  "miWriteToSource >= 0", CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 340);
     CGS_ASSERT_AT(mCompressionCompleteCallback == 0,
-                  "mCompressionCompleteCallback == NULL", KAC_ARTIST_ASSERT_FILE, 349);
+                  "mCompressionCompleteCallback == NULL", CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 349);
     CGS_ASSERT_AT(miUncompressedBufferSize >= liNewSourcePixelsSize,
-                  "miUncompressedBufferSize >= liNewSourcePixelsSize", KAC_ARTIST_ASSERT_FILE, 353);
+                  "miUncompressedBufferSize >= liNewSourcePixelsSize", CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 353);
 
     XMemCpy(mapUncompressedBuffers[miWriteToSource], lpNewSourcePixels,
            static_cast<size_t>(liNewSourcePixelsSize));
@@ -213,20 +212,20 @@ void NetworkTextureDXTCompress::SetNewTextureToDecompress(
     void*            lpDecodeCompleteData)
 {
     CGS_ASSERT_AT(lpCompressedPixels,
-                  "lpCompressedPixels", KAC_ARTIST_ASSERT_FILE, 423);
+                  "lpCompressedPixels", CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 423);
     CGS_ASSERT_AT(miWriteToSource < KI_NUM_IMAGE_BUFFERS,
-                  "miWriteToSource < KI_NUM_IMAGE_BUFFERS", KAC_ARTIST_ASSERT_FILE, 424);
+                  "miWriteToSource < KI_NUM_IMAGE_BUFFERS", CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 424);
     CGS_ASSERT_AT(miWriteToSource >= 0,
-                  "miWriteToSource >= 0", KAC_ARTIST_ASSERT_FILE, 425);
+                  "miWriteToSource >= 0", CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 425);
     CGS_ASSERT_AT(mDecodeCompleteCallback == 0,
-                  "mDecodeCompleteCallback == NULL", KAC_ARTIST_ASSERT_FILE, 434);
+                  "mDecodeCompleteCallback == NULL", CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 434);
     CGS_ASSERT_AT(miCompressedBufferSize >= liCompressedPixelSize,
-                  "miCompressedBufferSize >= liCompressedPixelSize", KAC_ARTIST_ASSERT_FILE, 438);
+                  "miCompressedBufferSize >= liCompressedPixelSize", CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 438);
 
     const s32 liDecodedSize = liCompressedPixelSize << 3;
     CGS_ASSERT_STREAM_AT(miUncompressedBufferSize >= liDecodedSize,
         "Uncompressed buffer is not large enough. DXT1 textures are 8 times smaller than their 32-bit ARGB equivalent\n",
-        KAC_ARTIST_ASSERT_FILE, 441);
+        CGS_ARTIST_CGSNETWORKTEXTUREDXTCOMPRESS_FILE, 441);
 
     XMemCpy(mapCompressedBuffers[miWriteToSource], lpCompressedPixels,
            static_cast<size_t>(liCompressedPixelSize));

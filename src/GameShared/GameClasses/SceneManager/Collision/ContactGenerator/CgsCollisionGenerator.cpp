@@ -776,7 +776,7 @@ namespace CgsCollision
     //   0x828129AC  v13 = vspltw(sphere, 3) = GetRadius()
     //   0x828129B0  min = sphere - v13 (vsubfp), 0x828129B4 max = sphere + v13 (vaddfp), ALL FOUR lanes
     //   0x828129C4  n = lpSpatialData->RunQuery(lSphereBoundingBox)
-    //   per i < n   leaf = GetLeafNodes()[GetOutputQueryBuffer()[i]] (+0x48 / +0x58, re-read per pass):
+    //   per i < n   leaf = GetPolygonSoupNodeForResult(i) (+0x48 / +0x58, re-read per pass):
     //     0x82812A18..0x82812A40  leaf.max >= box.min & box.max >= leaf.min (two vcmpgefp, a vand,
     //                 vpermwi128 0x4B / 0x87, two vand, vspltw 0) -- x/y/z, LeafOverlapsBoxXYZ above;
     //                 all-zero -> next leaf
@@ -807,7 +807,7 @@ namespace CgsCollision
         for (s32 liSoup = 0; liSoup < liNumSoups; ++liSoup)                      // :834
         {
             const CgsGeometric::PolygonSoupLeafNode* lpSpacialNode =             // :843
-                &lpSpatialData->GetLeafNodes()[lpSpatialData->GetOutputQueryBuffer()[liSoup]];
+                lpSpatialData->GetPolygonSoupNodeForResult(liSoup);
 
             if (!LeafOverlapsBoxXYZ(lpSpacialNode->mBox, lSphereBoundingBox))
             {
