@@ -92,7 +92,7 @@ namespace Deformation
         mStateOutput.mxLiveSlots = mModelsAdded;
 
         for (s32 liModelIndex = mModelsAdded.GetFirstNonZeroBit();
-             liModelIndex != -1;
+             liModelIndex >= 0;   // ARTIST tests cmpwi r31,0 ; blt at 0x826056AC / 0x82605908 (not != -1)
              liModelIndex = mModelsAdded.GetNextNonZeroBit(liModelIndex))
         {
             mStateOutput.maCarIds[liModelIndex] = static_cast<u32>(

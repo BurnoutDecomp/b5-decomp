@@ -188,6 +188,8 @@
 #include "GameSource/BurnoutConstants.h"                              // EActiveRaceCarIndex
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #include "GameShared/GameClasses/Core/CgsAssert.h"             // CGS_ASSERT_AT (the header-inline Safe lookup)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream (GetPhysicsEntityIDFromGlobalEntityID's streamed assert)
+#include "GameShared/GameClasses/Physics/CgsRigidBody.h"       // CgsPhysics::RigidBodyId (GetEntityId)
 // The path ARTIST's asserts bake for this header (h:943 / :944 ...): d:\p4\b5_main\...\physics\vehiclemanager\.
 #define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
 // TestForNearMissFreakOut takes a PotentialContact BY
@@ -809,6 +811,15 @@ public:
     bool GetPhysicsEntityIDFromGlobalEntityID_Safe(CgsSceneManager::EntityId lGlobalEntityId,
                                                    CgsSceneManager::EntityId* lpOutPhysicsEntityId) const;
 
+    // DWARF BrnPhysicalTrafficManager.h:203 `EntityId GetPhysicsEntityIDFromGlobalEntityID(EntityId) const`,
+    // defined in this header after the class (h:1022; its streamed assert is h:1030): the lookup
+    // VehicleManager::GetPhysicsEntityIDFromGlobalEntityID inlines for its TRAFFIC arm.
+    CgsSceneManager::EntityId GetPhysicsEntityIDFromGlobalEntityID(CgsSceneManager::EntityId lGlobalEntityID) const;
+
+    // DWARF BrnPhysicalTrafficManager.h:562 `EntityId GetGlobalEntityIDFromPhysicsEntityID(EntityId)`, header-inline:
+    // VehicleManager::GetGlobalEntityIDFromPhysicsEntityID's TRAFFIC arm.
+    CgsSceneManager::EntityId GetGlobalEntityIDFromPhysicsEntityID(CgsSceneManager::EntityId lEntityID);
+
     // ADDITIVE (G45-D1, crash parity FX-NETCRASH 2026-09-24). X360 0x825F37F0 (220 insns); DWARF
     // BrnPhysicalTrafficManager.h:391 `void ClearSnappedNetworkTrafficContacts(DeformationManager*)`
     // (public). The traffic twin of VehicleManager::ClearSnappedNetworkCarContacts, which tail-calls
@@ -1126,6 +1137,34 @@ inline bool PhysicalTrafficManager::GetPhysicsEntityIDFromGlobalEntityID_Safe(
         return true;
     }
     return false;
+}
+
+// DWARF BrnPhysicalTrafficManager.h:203, defined here (h:1022). ARTIST inlines it into
+// VehicleManager::GetPhysicsEntityIDFromGlobalEntityID's traffic arm (FixUpVehicleContacts 0x825A61D4..):
+// the _Safe lookup's asserts (h:944, CgsEntityId.h:116), then this function's streamed assert at h:1030
+// (0x825A6248: the message through the stream's vtable operator<<, the global id through AppendFormat
+// "0x%X"). The result starts as K_INVALID_ENTITY_ID (ARTIST loads 0x82F2A07C into the result register
+// at 0x825A61C4, before the lookup).
+inline CgsSceneManager::EntityId PhysicalTrafficManager::GetPhysicsEntityIDFromGlobalEntityID(
+    CgsSceneManager::EntityId lGlobalEntityID) const
+{
+    CgsSceneManager::EntityId lPhysicsEntityId = CgsSceneManager::K_INVALID_ENTITY_ID;   // :1022
+    bool lbFoundId = GetPhysicsEntityIDFromGlobalEntityID_Safe(lGlobalEntityID, &lPhysicsEntityId);   // :1026
+    if (!lbFoundId)
+    {
+        CGS_FAIL_STREAM_AT("Failed to find local physics ID of traffic vehicle with global entity ID: "
+                           << static_cast<u32>(lGlobalEntityID),
+                           CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 1030);
+    }
+    return lPhysicsEntityId;
+}
+
+// DWARF BrnPhysicalTrafficManager.h:562, header-inline. ARTIST reads the table at this + 148128 + 4 * index
+// inside VehicleManager::GetGlobalEntityIDFromPhysicsEntityID's traffic arm (0x825E9240..0x825E9250).
+inline CgsSceneManager::EntityId PhysicalTrafficManager::GetGlobalEntityIDFromPhysicsEntityID(
+    CgsSceneManager::EntityId lEntityID)
+{
+    return maTrafficEntityIDs[lEntityID.GetEntityIndex()];
 }
 
 // DWARF BrnPhysicalTrafficManager.h:634; the range assert is on h:904 (0x388).

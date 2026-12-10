@@ -465,10 +465,14 @@ namespace Deformation
         // `cmpwi r11, -1` -> restart the sweep at the first used slot, else continue after it. DWARF lists no local for the
         // slot (D20): `stw r11, 0x60E8(r15)` stores it on BOTH arms, including the -1 that ends a sweep (0x8260CCD0), and
         // the compare / index that follow read the stored member back (`slwi r11, r11, 0` after the store, 0x8260CCD4).
-        miLastUpdatedBoundingBox =
-            ( miLastUpdatedBoundingBox == CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX )
-                ? mUsedParts.GetFirstNonZeroBit()
-                : mUsedParts.GetNextNonZeroBit(miLastUpdatedBoundingBox);
+        if ( miLastUpdatedBoundingBox == CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX )
+        {
+            miLastUpdatedBoundingBox = mUsedParts.GetFirstNonZeroBit();
+        }
+        else
+        {
+            miLastUpdatedBoundingBox = mUsedParts.GetNextNonZeroBit(miLastUpdatedBoundingBox);
+        }
 
         if ( miLastUpdatedBoundingBox != CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX )
         {

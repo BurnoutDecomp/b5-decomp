@@ -2,7 +2,10 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                          // VecFloat, Vector3
-#include "GameShared/GameClasses/Core/CgsAssert.h"                   // CGS_ASSERT (TrafficClassToSize)
+#include "GameShared/GameClasses/Core/CgsAssert.h"                   // CGS_ASSERT_AT (TrafficClassToSize)
+#ifndef CGS_ARTIST_BRNTRAFFICSTATEMANAGER_H_FILE   // ARTIST's spelling for this header's assert (0x820ABC20); a unit that loads another defines it first
+#define CGS_ARTIST_BRNTRAFFICSTATEMANAGER_H_FILE "..\\..\\..\\GameSource\\Sound/Vehicles/Traffic/BrnTrafficStateManager.h"
+#endif
 #include "GameShared/GameClasses/Sound/Logic/CgsContent.h"           // CgsSound::Logic::Content (x4 banks)
 #include "SharedClasses/Traffic/BrnTrafficVehicleType.h"             // BrnTraffic::E_VEHICLECLASS_COUNT
 #include "GameSource/Sound/Module/LogicModule/BrnStateManager.h"     // BrnSound::Logic::BrnStateManager (base)
@@ -117,8 +120,11 @@ namespace Traffic
         {
             static const ETrafficSize KAE_VEHICLE_CLASS_TO_SIZE[BrnTraffic::E_VEHICLECLASS_COUNT] =
                 { E_SMALL, E_MEDIUM, E_LARGE, E_LARGE };
-            CGS_ASSERT( lu8VehicleClass < BrnTraffic::E_VEHICLECLASS_COUNT,
-                        "lu8VehicleClass < BrnTraffic::E_VEHICLECLASS_COUNT" );
+            // ARTIST's out-of-line copy (0x82683290, assert at 0x826832AC) loads the `..` spelling of this header
+            // (string 0x820ABC20) and line 191.
+            CGS_ASSERT_AT( lu8VehicleClass < BrnTraffic::E_VEHICLECLASS_COUNT,
+                           "lu8VehicleClass < BrnTraffic::E_VEHICLECLASS_COUNT",
+                           CGS_ARTIST_BRNTRAFFICSTATEMANAGER_H_FILE, 191 );
             return KAE_VEHICLE_CLASS_TO_SIZE[lu8VehicleClass];
         }
 

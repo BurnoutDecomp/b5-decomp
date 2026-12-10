@@ -1060,10 +1060,11 @@ namespace Deformation
         {
             if (mpaModels[liModelIndex].ShouldResetDeformationNextUpdate())
             {
-                const VecFloat lvfZero(__vspltisw(0));
+                // The time argument is VecFloat(0.0f): ARTIST loads 0.0f from 0x82001CC0 (lfs f31,0x1cc0(r10) @0x82641F18),
+                // stores it and splats it (lvewx / spltw @0x82641F7C / 0x82641F84); DWARF lists no local for it.
                 mpaModels[liModelIndex].ResetDeformation(
                     lpSimInput, lpSceneInterface, &mDetachedPartManager, &mDetachedWheelManager,
-                    lvfZero,
+                    VecFloat(0.0f),
                     static_cast<DeformationResetType>(0), false, mRandom);
             }
 

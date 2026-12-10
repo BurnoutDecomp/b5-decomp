@@ -2979,44 +2979,21 @@ namespace Vehicle
         CGS_ASSERT_AT(maRaceCarModelHandles[liVehicleIndex].mpResourceMemory != 0,
             "maRaceCarModelHandles[liVehicleIndex].GetResource()->GetMemoryResource() != NULL", CGS_ARTIST_FILE, 1611); // :1611
 
-        const CgsPhysics::RigidBodyId lHandlingBodyId(maRaceCarHandlingBodyIDs[liVehicleIndex]);
-        const CgsSceneManager::EntityId lGlobalEntityId = GetEntityId(lHandlingBodyId);   // BrnVehicleManager.h:1985 lives inside
-
-        Vector3 lvZero(0.0f, 0.0f, 0.0f);
-
-        // THE MODEL-HANDLE PARK IS RETIRED (2026-08-11, handle-widening wave).
-        // It used to read: "THE MODEL-HANDLE ARGUMENT IS A LOUD PARK ... there is no honest
-        // projection of a pair of 64-bit pointers onto one u32 ... DELETE-WHEN the Deformation
-        // group de-forks its ResourceHandle ... retyping it grows AddDeformationModelEvent past the
-        // X360-attested sizeof == 160 its own mounted BaseEventQueue TU static_asserts, so it needs
-        // the queue stride re-derived with it."
-        // BOTH HALVES OF THAT DELETE-WHEN ARE NOW DONE: BrnDeformationEvents.h types mModelHandle
-        // as the real CgsResource::ResourceHandle, and the stride WAS re-derived (console 160 ->
-        // host 176, member by member, in BaseEventQueue_AddDeformationModelEvent_AddEvent.cpp --
-        // re-derived, never bumped). So the console's own value goes through, verbatim:
-        //     0x825E932C  ldx r4, r20, r29    -- one doubleword out of maRaceCarModelHandles[index]
-        // and the same array element the :1611 assert two lines above already dereferences.
-        Deformation::ResourceHandle lModelHandle = maRaceCarModelHandles[liVehicleIndex];
-
-        if (maRaceCarVehicles[liVehicleIndex].mpAttribs == 0)
-        {
-            return;
-        }
-
-        // THE WHOLE 8-BYTE HANDLE (2026-08-11): `0x825E9324 ldx r8, r23, r29` ; `std r8, var_C8`
-        // ; `0x825E9358 ld r5, 0(r22)` -- the console loads it, spills it and reloads it as one
-        // doubleword into AddDeformationModel's r5. It used to be narrowed to the entity word here
-        // because the event field was a 4-byte stand-in; it is not any more.
-        // (lGlobalEntityId, arg 3, STAYS 32-bit -- `stw r28` / `0x825E9354 lwz r6`.)
+        // DWARF's variable hints for this function list no locals, so the body is the one call. Its
+        // arguments, in the order ARTIST evaluates them (0x825E91CC..0x825E9368): the zero vectors are two
+        // `Vector3` temporaries (0x82001CC0 = 0.0f; DWARF's call list holds `Vector3::Vector3`), the global entity id is
+        // GetGlobalEntityIDFromPhysicsEntityID(handling body's entity id) inlined (assert BrnVehicleManager.h:1985 at
+        // 0x825E9274), and mpAttribs is dereferenced without a null test (`lwz r21,0xe60(r24)` then `lvx128 v1,r21,r9`).
         lpDeformationInterface->AddDeformationModel(
-            lModelHandle,
-            lHandlingBodyId,
-            lGlobalEntityId,
+            maRaceCarModelHandles[liVehicleIndex],
+            CgsPhysics::RigidBodyId(maRaceCarHandlingBodyIDs[liVehicleIndex]),
+            GetGlobalEntityIDFromPhysicsEntityID(
+                CgsPhysics::RigidBodyId(maRaceCarHandlingBodyIDs[liVehicleIndex]).GetEntityId()),
             &maRaceCarVehicles[liVehicleIndex],
             maRaceCarVehicles[liVehicleIndex].mpAttribs->mBaseAttribs.mCOMOffset,
             lInitialWorldSpaceTransform,
-            lvZero,
-            lvZero,
+            Vector3(0.0f, 0.0f, 0.0f),
+            Vector3(0.0f, 0.0f, 0.0f),
             lfInitialDamageAmount,
             leBaseDeformationType,
             true);

@@ -41,6 +41,9 @@
 #include "GameSource/Physics/VehicleManager/BrnPhysicalTrafficManager.h" // BrnPhysics::Vehicle::PhysicalTrafficManager (mPhysicalTrafficManager @+44768 -- embedded BY NAME as of 2026-08-03; see the drift note below)
 #include "GameSource/Physics/VehicleManager/BrnVehicleManagerDebugComponent.h" // BrnPhysics::Vehicle::VehicleManagerDebugComponent (mDebugComponent @+161968 -- embedded BY NAME as of 2026-08-03; that header only forward-declares VehicleManager, so this is not a cycle)
 #include "GameShared/GameClasses/Physics/CgsRigidBody.h"          // CgsPhysics::RigidBodyId (GetRigidBodyId/GetRaceCarPhysics, 2026-08-09)
+#include "GameShared/GameClasses/Core/CgsAssert.h"                // CGS_ASSERT_STREAM_AT (GetEntityId / GetPhysicsEntityIDFromGlobalEntityID)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"      // CgsDev::StrStream (the streamed asserts)
+#include "GameSource/World/BrnEntityTypes.h"                      // BrnWorld::E_ENTITYTYPE_RACECAR / _TRAFFIC_VEHICLE (DWARF BrnEntityTypes.h:36)
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h" // CgsResource::ResourceHandle (maRaceCarModelHandles / maRaceCarGraphicsModelHandles @+43616/+43680 -- split out of mPadAA60, 2026-08-11)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/B5PhysicsHandlingDebugComponent.h" // BrnPhysics::Vehicle::DebugComponent (maRaceCarDebugComponent[8] @+163264 -- embedded BY NAME as of 2026-09-11; that header does not include this one, so this is not a cycle)
 
@@ -936,11 +939,18 @@ namespace Vehicle
         void SetAllNetworkRaceCarsHidden(s32 liFrames);
 
         // DWARF BrnVehicleManager.h:986
-        // `EntityId GetEntityId(RigidBodyId)`. Inline on the console -- its body is what
-        // AddRaceCarDeformationModel @0x825E9210..0x825E931C is, asserts and all
-        // (BrnVehicleManager.h:1985 "Entity id X does not match stored entity id Y").
-        // Defined out-of-line below this class so it can see the private tables.
+        // `EntityId GetEntityId(RigidBodyId)`. Header-inline on the console, and only PhysicsModule::GetEntityId
+        // (a PS3-only switch over the body id's owner) calls it: its PS3 body reads the owner and the index
+        // (`uint8_t luOwner` h:1767, `uint16_t luIndex` h:1768), asserts `luIndex < ku8MaxNumRaceCars` (h:1772)
+        // and returns maRaceCarEntityIDs[luIndex], or defers to PhysicalTrafficManager::GetEntityId (h:1777). Its
+        // other arms are not attested on X360, and no X360 function calls it, so it has no body here.
+        // (The hand-written body this declaration used to carry was GetGlobalEntityIDFromPhysicsEntityID's.)
         CgsSceneManager::EntityId GetEntityId(CgsPhysics::RigidBodyId lRigidBodyId);
+
+        // DWARF BrnVehicleManager.h:1022 `EntityId GetGlobalEntityIDFromPhysicsEntityID(EntityId)`, header-inline
+        // (the streamed assert is h:1984 on PS3, h:1985 on X360). AddRaceCarDeformationModel inlines it. Defined
+        // below this class so it can see the private tables.
+        CgsSceneManager::EntityId GetGlobalEntityIDFromPhysicsEntityID(CgsSceneManager::EntityId lEntityID);
 
         // ==========================================================================================
         // TRACTION-LINE CHAIN, the four members bodied for real 2026-08-10 (ground wave), in
@@ -2921,115 +2931,84 @@ namespace Vehicle
         static void _AssertLayoutTuningBank();
     };
 
+    // The path ARTIST's asserts bake for this header (0x82090FC8: AddRaceCarDeformationModel's :1985 assert,
+    // FixUpVehicleContacts for :2031 at 0x825A6394 and :2039 at 0x825A65C0): the lowercased absolute spelling.
+#ifndef CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE
+#define CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnVehicleManager.h"
+#endif
+
     // ==========================================================================================
-    // GetEntityId(RigidBodyId) -- header-inline definition, ADDED 2026-08-11 (create-drain wave).
-    //
-    // The console has NO out-of-line symbol for this; the body below IS what
-    // VehicleManager::AddRaceCarDeformationModel @0x825E9210..0x825E931C compiles to, read
-    // instruction for instruction. The handle's OWNER byte selects the arm:
-    //   * RACECAR (1): the id is returned UNCHANGED, and the pass is pure VALIDATION -- the console
-    //     asserts the stored maRaceCarEntityIDs[index] equals it (`lwzx r11,r25,r29 ; cmplw r11,r28
-    //     ; beq` -> BrnVehicleManager.h:1985). The message is streamed through gpcMessageBuffer on
-    //     the console ("Entity id %d does not match stored entity id %d\n"); lowered to the static
-    //     prefix per the standing rule.
-    //   * TRAFFIC_VEHICLE (2): remap through the contained manager's own table --
-    //     `extrwi r11,r28,14,8 ; addis r11,r11,1 ; addi r11,r11,-0x6F58 ; slwi r11,r11,2 ; lwzx`
-    //     == this + 148128 + 4*index == &mPhysicalTrafficManager.maTrafficEntityIDs[index], reached
-    //     BY NAME here (the friendship that already exists for exactly this read).
-    //   * anything else: the id is returned unchanged.
-    // The console tests owner==2 TWICE in a row (`cmpwi r11,2 ; bne ... ; cmplwi r11,2 ; bne`);
-    // the duplicate is a compiler artifact of the two-arm if/else and is not reproduced.
+    // GetGlobalEntityIDFromPhysicsEntityID -- header-inline (DWARF BrnVehicleManager.h:1022
+    // declaration; the _compile entry lists one local, `CgsDev::StrStream lStrStream` at h:1984 --
+    // the PS3 body's lines are h:1978 open, :1980 the owner tests, :1984 the streamed assert, :1992
+    // the traffic read, :1997 / :1998 the fall-through return). The X360 inlines it into
+    // VehicleManager::AddRaceCarDeformationModel (0x825E9224..0x825E9320), its streamed assert at
+    // h:1985 (0x825E9274: "Entity id " << id << " does not match stored entity id " << stored << "\n").
+    //   * RACECAR (1): validation only -- the stored maRaceCarEntityIDs[index] must equal the id.
+    //   * TRAFFIC_VEHICLE (2): PhysicalTrafficManager::GetGlobalEntityIDFromPhysicsEntityID reads
+    //     maTrafficEntityIDs[index] (`addis 1 ; addi -0x6F58 ; slwi 2 ; lwzx` @0x825E9244..0x825E9250).
+    //   * anything else: the id itself.
+    // The tree's hand-written `GetEntityId(RigidBodyId)` held exactly this body (a misattribution: that
+    // member is a different function, see its declaration) and was never inlined.
     // ==========================================================================================
-    inline CgsSceneManager::EntityId VehicleManager::GetEntityId(CgsPhysics::RigidBodyId lRigidBodyId)
+    inline CgsSceneManager::EntityId VehicleManager::GetGlobalEntityIDFromPhysicsEntityID(
+        CgsSceneManager::EntityId lEntityID)
     {
-        // The embedded entity word is the handle's HIGH dword (`ld ; srdi r11,r11,32`).
-        const u32 luEntityWord = static_cast<u32>(lRigidBodyId.GetEntityId());
-        const u32 luOwner      = luEntityWord >> 24;                    // EntityId::GetOwner()
-        const u32 luIndex      = (luEntityWord >> 10) & 0x3FFFu;        // GetEntityIndex()
-
-        if (luOwner == 1u)   // BrnWorld::E_ENTITYTYPE_RACECAR -- VALIDATION-ONLY arm
+        if (lEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
         {
-            CGS_ASSERT(static_cast<u32>(maRaceCarEntityIDs[luIndex]) == luEntityWord,
-                       "Entity id does not match stored entity id");   // BrnVehicleManager.h:1985
+            CGS_ASSERT_STREAM_AT(static_cast<u32>(maRaceCarEntityIDs[lEntityID.GetEntityIndex()]) == static_cast<u32>(lEntityID),
+                                 "Entity id " << static_cast<u32>(lEntityID)
+                                 << " does not match stored entity id "
+                                 << static_cast<u32>(maRaceCarEntityIDs[lEntityID.GetEntityIndex()])
+                                 << "\n",
+                                 CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 1985);
         }
-        else if (luOwner == 2u)   // BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE
+        else if (lEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
         {
-            return mPhysicalTrafficManager.maTrafficEntityIDs[luIndex];
+            return mPhysicalTrafficManager.GetGlobalEntityIDFromPhysicsEntityID(lEntityID);
         }
-
-        CgsSceneManager::EntityId lResult;
-        lResult = luEntityWord;
-        return lResult;
+        return lEntityID;
     }
 
     // ==========================================================================================
-    // GetPhysicsEntityIDFromGlobalEntityID -- header-inline definition (see the declaration's
-    // banner). Byte truth: the three X360 inlined instances in PhysicsModule::FixUpVehicleContacts
-    // @0x825A617C/@0x825A6BF4/@0x825A67A8; structural oracle: the PS3 DecFIGS out-of-line body
-    // @0x6AC834 (same asserts, same arms, same returns). All member reads BY NAME -- the console
-    // offsets (map @ this+149456 == mPhysicalTrafficManager+104688, table @ this+43584, bitset
-    // @ this+44224) do not reproduce on the x64 host.
+    // GetPhysicsEntityIDFromGlobalEntityID -- header-inline (DWARF BrnVehicleManager.h:1025
+    // declaration; _compile locals `EntityId lEntityId_Physics` h:2013, `int32_t r` h:2025 and the
+    // assert streams h:2038; calls EntityId::SetOwner, PhysicalTrafficManager::
+    // GetPhysicsEntityIDFromGlobalEntityID, BitArray<8>::GetFirstNonZeroBit / GetNextNonZeroBit,
+    // EntityId::SetEntityIndex). The X360 inlines three copies into PhysicsModule::FixUpVehicleContacts
+    // (0x825A6164.., 0x825A6790.., 0x825A6C04..), each reading: SetOwner's assert (CgsEntityId.h:153),
+    // the traffic manager's lookup (h:944 / CgsEntityId.h:116 / h:1030), the race car loop
+    // (CgsEntityId.h:160, h:2031) and the unsupported-owner stream (h:2039, 0x825A65C0).
     // ==========================================================================================
     inline CgsSceneManager::EntityId VehicleManager::GetPhysicsEntityIDFromGlobalEntityID(
         CgsSceneManager::EntityId lGlobalEntityID)
     {
-        const u32 luGlobalId = static_cast<u32>(lGlobalEntityID);
-        const u32 luOwner    = luGlobalId >> 24;                       // EntityId::GetOwner()
+        CgsSceneManager::EntityId lEntityId_Physics;                     // :2013
+        lEntityId_Physics.SetOwner(lGlobalEntityID.GetOwner());          // :2014
 
-        // EntityId::SetOwner tripwire (CgsEntityId.h:153) -- the X360 keeps the owner splice's
-        // bound check even though the owner is only re-packed verbatim.
-        CGS_ASSERT(luOwner <= 0xCu, "Burnout Specfic: Bad entity type set");
-        u32 luEntityId_Physics = luOwner << 24;
-
-        if (luOwner == 2u)   // BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE
+        if (lGlobalEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
         {
-            const u32 luGlobalIndex = (luGlobalId >> 10) & 0x3FFFu;    // GetEntityIndex()
-            CGS_ASSERT(luGlobalIndex < sizeof(mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap),
-                       "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)");   // BrnPhysicalTrafficManager.h:944
-
-            const u8 lu8Physical =
-                mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap[luGlobalIndex];
-            if (lu8Physical == KU8_INVALID_MAP)
-            {
-                // Console streams "Failed to find local physics ID of traffic vehicle with global
-                // entity ID: 0x%X" through gpcMessageBuffer; lowered to CGS_ASSERT with the static
-                // prefix per the standing rule (BrnPhysicalTrafficManager.h:1030).
-                CGS_FAIL("Failed to find local physics ID of traffic vehicle with global entity ID: ");
-                return CgsSceneManager::K_INVALID_ENTITY_ID;           // dword_82F2A07C
-            }
-            // EntityId ctor bound check (CgsEntityId.h:116) -- dead for a u8 index, emitted on console.
-            CGS_ASSERT(lu8Physical < (1u << 14), "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
-            return CgsSceneManager::EntityId((static_cast<u32>(lu8Physical) << 10) | (2u << 24));
+            return mPhysicalTrafficManager.GetPhysicsEntityIDFromGlobalEntityID(lGlobalEntityID);
         }
-
-        if (luOwner == 1u)   // BrnWorld::E_ENTITYTYPE_RACECAR -- VALIDATION-ONLY arm
+        else if (lGlobalEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
         {
-            // For every live race car whose stored entity id matches, re-pack the physics id from
-            // the slot index and assert it equals the global id. The id returned is UNCHANGED.
-            for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
-                 liCar != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
-                 liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
+            for (s32 r = mUsedRaceCars.GetFirstNonZeroBit();             // :2025
+                 r != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
+                 r = mUsedRaceCars.GetNextNonZeroBit(r))
             {
-                if (static_cast<u32>(maRaceCarEntityIDs[liCar]) == luGlobalId)
+                if (static_cast<u32>(maRaceCarEntityIDs[r]) == static_cast<u32>(lGlobalEntityID))   // :2027
                 {
-                    // EntityId::SetEntityIndex tripwire (CgsEntityId.h:160) -- dead for liCar < 8.
-                    CGS_ASSERT(static_cast<u32>(liCar) < (1u << 14),
-                               "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
-                    // X360 @0x825A6380: keep the owner byte + low 10 bits, splice the entity index
-                    // (rlwinm mask 0xFF0003FF | index << 10).
-                    luEntityId_Physics = (luEntityId_Physics & 0xFF0003FFu)
-                                       | (static_cast<u32>(liCar) << 10);
-                    CGS_ASSERT(luEntityId_Physics == luGlobalId,
-                               "lEntityId_Physics == lGlobalEntityID");   // BrnVehicleManager.h:2031
+                    lEntityId_Physics.SetEntityIndex(r);
+                    CGS_ASSERT_AT(static_cast<u32>(lEntityId_Physics) == static_cast<u32>(lGlobalEntityID),
+                                  "lEntityId_Physics == lGlobalEntityID", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 2031);
                 }
             }
             return lGlobalEntityID;
         }
 
-        // Console streams through gpcMessageBuffer; lowered per the standing rule
-        // (BrnVehicleManager.h:2039).
-        CGS_FAIL("Attempting to get local physics ID of unsupported entity type");
-        return CgsSceneManager::EntityId(0xFFFFFFFFu);
+        CGS_FAIL_STREAM_AT("Attempting to get local physics ID of unsupported entity type",
+                           CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 2039);
+        return CgsSceneManager::EntityId(0xFFFFFFFFu);                   // `li r29,-1` @0x825A661C
     }
 
     // ---------------------------------------------------------------------------------------------
