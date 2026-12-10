@@ -423,8 +423,10 @@ void Attrib::Vault::ClearExport(const ExportID& lrExport)
 // SPrintf'd into the assert buffer at the X360 site before the check.
 Attrib::ExportManager::ExportManager(unsigned int luReserve)
 {
-    CGS_ASSERT(luReserve <= 254,
-               "Attrib::ExportManager does not support reserving or adding more than 254 policies (%d requested).");
+    // The PS3 line table puts the check at attribloadandgo.cpp:35 (0xAF4E70, after the SPrintf of the message into the format
+    // buffer; ARTIST's inlined copy in Database::GetExportPolicies 0x8280DC70 folds the test away for its constant 3).
+    CGS_ASSERT_AT(luReserve <= 254,
+               "Attrib::ExportManager does not support reserving or adding more than 254 policies (%d requested).", CGS_ARTIST_FILE, 35);
     mMaxPolicies = luReserve;
     mNumPolicies = 0;
     mpPolicies = static_cast<ExportPolicyPair*>(

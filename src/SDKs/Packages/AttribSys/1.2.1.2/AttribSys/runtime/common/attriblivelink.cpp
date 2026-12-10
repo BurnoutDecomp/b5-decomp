@@ -282,7 +282,8 @@ namespace Attrib
         CgsCore::SPrintf(sacModifyMemoryMessage, sizeof(sacModifyMemoryMessage),
                          "DecodeEditMessage data content is too short (%d instead of %d)\n",
                          static_cast<int>(strlen(lpcHex) / 2), static_cast<int>(luSize));
-        CGS_ASSERT(strlen(lpcHex) / 2 >= luSize, sacModifyMemoryMessage);
+        // ARTIST sub_82802F70 0x82802FF8: li r5,0x128 with the file string 0x820D8E30 (this file), after the SPrintf at 0x82802FC8.
+        CGS_ASSERT_AT(strlen(lpcHex) / 2 >= luSize, sacModifyMemoryMessage, CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 296);
 
         for (; luSize != 0; --luSize)
         {
@@ -446,7 +447,8 @@ namespace Attrib
             }
             else
             {
-                CGS_ASSERT(luTypeSize == mTypeSize, "Inconsistent type size found during live link edit.\n");
+                // ARTIST 0x8280D65C (li r5,0x3c0) shares the FireAssert at 0x8280D684 with the :963 site below.
+                CGS_ASSERT_AT(luTypeSize == mTypeSize, "Inconsistent type size found during live link edit.\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 960);
             }
         }
         else

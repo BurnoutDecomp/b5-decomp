@@ -80,10 +80,9 @@ void ICEController::JoyHandler()
 
     while (true)
     {
-        // The stack must have been Construct/Clear'd (sentinel == INT_MAX) and must be
-        // non-empty to continue; an empty stack ends the drain.
-        CGS_ASSERT(lpQueue->GetLength() != CgsContainers::KI_STACK_UNCONSTRUCTED,
-                   "Stack used before Construct/Clear was called");
+        // The stack must be non-empty to continue; an empty stack ends the drain. The "Stack used before Construct/Clear
+        // was called" assert is the one inside the stack's own inline accessors (ARTIST 0x8253E2DC, CgsStack.h:177): the
+        // function itself carries none.
         if (lpQueue->IsEmpty())
             break;
 

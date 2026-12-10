@@ -7,11 +7,16 @@
 // `char[N]`) into a T, in memory order (CopyU) or byte-reversed (Reverse), and the number pair names the byte counts of
 // the destination and of the source field (Reverse4_8: the first four of the eight bytes of src, read backwards).
 //
-// The bytes pass through a buffer the size of the source field in CopyU and the numbered forms: ARTIST's callers
-// (Snd9::mp3ParseStreamerChunk 0x82B81AF0) store each field's bytes into a stack slot as large as the field they read from
-// (a 4-byte `char[4]` field and a 2-byte `char[2]` field share one slot at 0x50, the two reads of the 8-byte CHUNK header
-// take the 8-byte slots 0x58 and 0x60), then load the T from the slot. The member bodies here are those readings for the
-// byte counts the callers use.
+// Two readings of the number-less forms show in ARTIST:
+// - mp3ParseStreamerChunk 0x82B81AF0 stores each field's bytes into a stack slot as large as the field it reads from (a
+//   4-byte `char[4]` field and a 2-byte `char[2]` field share one slot at 0x50, the two reads of the 8-byte CHUNK header
+//   take the 8-byte slots 0x58 and 0x60), directly at sp+slot, then loads the T from the slot (CopyU4 and the numbered
+//   forms below).
+// - wavePlayMem 0x82B84868 (and wavePlayFile 0x82B84290) store the bytes of "fmt " fields through a slot's address
+//   register (`addi r11,r1,0x58 ; stb r7,0(r11) ; stb r5,1(r11) ...`, 0x82B84978..0x82B849D0): the shape of a counted
+//   byte-copy loop over sizeof(T) that the XDK unrolls after its store-to-load forwarding pass, so the later byte reads
+//   of the slot (lbz 0x59(r1) ...) are real loads. That is CopyU (and not a straight-line body: the straight-line form
+//   is forwarded through registers, wavePlayMem 78.5 and 1,612 B against ARTIST's 1,728 B; the loop gives 1,728 B).
 //
 // The plain `Reverse` is the other reading ARTIST shows: wavePlayMem 0x82B84868 copies each field of the "fmt " chunk into
 // a local slot, then writes the state's member one byte at a time from that slot, last byte first (0x82B849D8..0x82B84A04:
@@ -19,23 +24,36 @@
 class ENDIAN
 {
 public:
-    // The first sizeof(T) bytes of src, in memory order.
+    // The first sizeof(T) bytes of src, in memory order, as a byte loop (the PDB's out-of-line copy of CopyU<unsigned long,
+    // unsigned long> is four lbz / stb; ARTIST's wavePlayMem 0x82B84978..0x82B849D0 stores through the slot's address register).
     template <class T, class U>
     static inline void CopyU(T& dst, U& src)
     {
         // Only the two- and four-byte destinations the callers need are written out.
         typedef char lacSupportedSize[(sizeof(T) == 2 || sizeof(T) == 4) ? 1 : -1];
+        // Byte access to both fields (ARTIST lbz from the chunk, stb into the slot: 0x82B84974..0x82B84998, 0x82B849A0..0x82B849D0).
+        unsigned char* lpDst = reinterpret_cast<unsigned char*>(&dst);
+        const unsigned char* lpSrc = reinterpret_cast<const unsigned char*>(&src);
+        for (int liIndex = 0; liIndex < static_cast<int>(sizeof(T)); ++liIndex)
+            lpDst[liIndex] = lpSrc[liIndex];
+    }
+
+    // The first four bytes of a four- or eight-byte source (a format tag, a CHUNK) in memory order, through a buffer of the source's size
+    // (mp3ParseStreamerChunk's riff type and chunk id, ARTIST 0x82B81BE8..0x82B81C14 and 0x82B81C40..0x82B81C64: lbz from the header, stb into the slot, lwz back).
+    // PROVISIONAL NAME: the X360 audio PDB lists no `CopyU4`; it is the non-reversing sibling of Reverse4_8 (destination
+    // bytes, source bytes).
+    template <class T, class U>
+    static inline void CopyU4(T& dst, U& src)
+    {
+        typedef char lacSupportedSize[(sizeof(T) == 4 && (sizeof(U) == 4 || sizeof(U) == 8)) ? 1 : -1];
         unsigned char lacBytes[sizeof(U)];
-        // Byte access to the source field (ARTIST loads it with lbz at 0x82B81C40..0x82B81C84, stores to the slot with stb).
+        // Byte access to the source field (ARTIST loads it with lbz at 0x82B81C40..0x82B81C64, stores to the slot with stb).
         const unsigned char* lpSrc = reinterpret_cast<const unsigned char*>(&src);
         lacBytes[0] = lpSrc[0];
         lacBytes[1] = lpSrc[1];
-        if (sizeof(T) == 4)
-        {
-            lacBytes[2] = lpSrc[2];
-            lacBytes[3] = lpSrc[3];
-        }
-        // The T is loaded from the slot (ARTIST lwz / lhz 0x82B81C88, 0x82B81CB0).
+        lacBytes[2] = lpSrc[2];
+        lacBytes[3] = lpSrc[3];
+        // The T is loaded from the slot (ARTIST lwz 0x82B81C88).
         dst = *reinterpret_cast<T*>(lacBytes);
     }
 

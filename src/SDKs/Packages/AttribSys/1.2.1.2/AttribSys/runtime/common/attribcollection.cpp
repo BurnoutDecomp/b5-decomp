@@ -387,7 +387,8 @@ void Attrib::Collection::Clear()
     while (luIndex < luCapacity && mpBuckets[luIndex].IsValid())
     {
         HashMap::Node* lpBucket = &mpBuckets[luIndex];
-        CGS_ASSERT(lpBucket->IsValid(), "Invalid node found at valid index.");
+        // ARTIST 0x8280AF8C (li r5,0x1b0): the assert sits at attribcollection.cpp:432.
+        CGS_ASSERT_AT(lpBucket->IsValid(), "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 432);
 
         const u8 lu8Flags = lpBucket->mFlags;
         const bool lbRequiresRelease = (lu8Flags & 0x1u) != 0;
@@ -442,7 +443,8 @@ void Attrib::Collection::Clear()
 
         if (lbValid && lpNode != NULL)
         {
-            CGS_ASSERT((lpNode->muFlags & 0x80u) != 0, "Invalid node found at valid index.");
+            // ARTIST 0x8280B1B8 (li r5,0x1cd): the assert sits at attribcollection.cpp:461.
+            CGS_ASSERT_AT((lpNode->muFlags & 0x80u) != 0, "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 461);
 
             const u8 lu8Flags = lpNode->muFlags;
             void* lpData;
@@ -584,9 +586,13 @@ Attrib::Collection::Collection(const CollectionLoadData& lrLoad, Vault* lpSource
     if (lrLoad.mParent != 0)
     {
         mpParent = lpClassPrivate->mCollections.Find(lrLoad.mParent);
-        CGS_ASSERT(mpParent != NULL, "Parent collection not found for collection.");
-        CGS_ASSERT(mpParent != NULL && mpParent->mpClass == mpClass,
-                   "Parent's class doesn't match child's class.");
+        // ARTIST 0x82809944 (li r5,0x46) and 0x828099B0 (li r5,0x4b): attribcollection.cpp:70 and :75. ARTIST formats both
+        // messages into the shared format buffer first (0x82809934 "Parent collection %08x%08x not found for collection
+        // %08x%08x (class %08x%08x)", 0x82809998 "Parent's class (%08x%08x) doesn't match child's class (%08x%08x)."); the
+        // formatting is not reconstructed here (the function is still far from exact).
+        CGS_ASSERT_AT(mpParent != NULL, "Parent collection not found for collection.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 70);
+        CGS_ASSERT_AT(mpParent != NULL && mpParent->mpClass == mpClass,
+                   "Parent's class doesn't match child's class.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 75);
         if (mpParent != NULL)
             mpParent->AddRef();
     }
@@ -649,8 +655,8 @@ Attrib::Collection::Collection(const CollectionLoadData& lrLoad, Vault* lpSource
         u32 luTypeIndex = lpNode->mTypeIndex;
         if (luTypeIndex >= lpDb->mNumCompiledTypes)
             luTypeIndex = 0;
-        CGS_ASSERT(luTypeIndex < lpDb->mCompiledTypes.size(),
-                   "vector::operator[] -- out of range");
+        CGS_ASSERT_AT(luTypeIndex < lpDb->mCompiledTypes.size(),
+                   "!\"vector::operator[] -- out of range\"", CGS_ARTIST_FILE_VECTOR_H, 663);
         const TypeDesc* lpDesc = lpDb->mCompiledTypes.data()[luTypeIndex];
 
         // The Array header address, by the node's storage class.

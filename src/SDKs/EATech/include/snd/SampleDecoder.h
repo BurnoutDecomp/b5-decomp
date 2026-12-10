@@ -69,11 +69,11 @@ namespace Snd
     protected:
         CShortDestDecoder() {}
 
-        // Polymorphic base destructor (PDB: protected virtual). Defined out-of-line in CShortDestDecoder.cpp
-        // so it owns a real definition home; the body is empty (no owned resources),
-        // which is exactly what the X360 vector-deleting thunk @ 0x82B73330 emits
-        // (vtable store + conditional operator delete).
-        virtual ~CShortDestDecoder();
+        // Polymorphic base destructor (PDB: protected virtual). The body is empty (no owned resources) and header-inline:
+        // every derived deleting destructor ARTIST keeps (0x82B7D098 CSign8IntDecS16, 0x82B7D0E8 ...) holds only the BASE
+        // vtable store (0x821563F0) and the conditional operator delete, with no call to a base destructor, and the base
+        // deleting destructor 0x82B73330 is the one vtable slot that still exists out of line.
+        virtual ~CShortDestDecoder() {}
     };
 
     // Signed 16-bit source, byte-swapped into the s16 destination.

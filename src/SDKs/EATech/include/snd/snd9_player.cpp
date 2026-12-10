@@ -733,13 +733,21 @@ double ConvertFromIeeeExtended(char* apBytes)
 // signed chars); a hit is returned at once, except that a "data" chunk of size zero (the raw word at +4) is passed over.
 char* findchunk(char* apMem, unsigned int auFindId, int aiMemSize)
 {
-    for (int liIndex = 0; liIndex < aiMemSize; ++liIndex, ++apMem)
+    // The position count is a down-counter beside the pointer, set first (ARTIST 0x82B73530 mtctr r5 ... 0x82B735D8
+    // bdnz): the count-register loop only arises from a counter variable of its own, not from a loop over the parameter.
+    // The PDB lists no register locals (only pMem, findid and memsize), so the counter's name is ours.
+    int liCount = aiMemSize;
+    // The four id characters are masked to a byte before the char conversion (ARTIST 0x82B73534..0x82B7354C: srwi, then
+    // clrlwi of every byte, hoisted out of the loop; the bare char casts compile to srwi / extsb only).
+    char lcId0 = (auFindId >> 24) & 0xFF;
+    char lcId1 = (auFindId >> 16) & 0xFF;
+    char lcId2 = (auFindId >> 8) & 0xFF;
+    char lcId3 = auFindId & 0xFF;
+    for (; liCount > 0; --liCount, ++apMem)
     {
-        if (apMem[0] == static_cast<char>(auFindId >> 24) && apMem[1] == static_cast<char>(auFindId >> 16) &&
-            apMem[2] == static_cast<char>(auFindId >> 8) && apMem[3] == static_cast<char>(auFindId))
+        if (apMem[0] == lcId0 && apMem[1] == lcId1 && apMem[2] == lcId2 && apMem[3] == lcId3)
         {
-            if (static_cast<char>(auFindId >> 24) != 'd' || static_cast<char>(auFindId >> 16) != 'a' ||
-                static_cast<char>(auFindId >> 8) != 't' || static_cast<char>(auFindId) != 'a')
+            if (lcId0 != 'd' || lcId1 != 'a' || lcId2 != 't' || lcId3 != 'a')
                 return apMem;
             // The chunk's size field is tested as the raw word (ARTIST 0x82B735C8: lwz 4(r3); cmplwi 0), not byte-swapped.
             if (*reinterpret_cast<unsigned int*>(reinterpret_cast<CHUNK*>(apMem)->size) > 0)
@@ -890,7 +898,7 @@ rw::core::filesys::Stream::ParseReturnValue mp3ParseStreamerChunk(void* apBuffer
         // The buffer holds the file's raw header: the audio PDB types its fields as byte arrays (Snd9::WAVECCHUNK,
         // Snd9::CHUNK), and ARTIST 0x82B81BE8 reads the form type from bytes 8..11 of it.
         int liRiffType;
-        ENDIAN::CopyU(liRiffType, reinterpret_cast<const WAVECCHUNK*>(lpData)->format);
+        ENDIAN::CopyU4(liRiffType, reinterpret_cast<const WAVECCHUNK*>(lpData)->format);
         if (0x57415645 != liRiffType) // "WAVE"
         {
             *apuConsumed = 0;
@@ -904,7 +912,7 @@ rw::core::filesys::Stream::ParseReturnValue mp3ParseStreamerChunk(void* apBuffer
             // ARTIST 0x82B81C40..0x82B81C84: the chunk header's two fields, the id forwards and the size backwards. The
             // 8-byte CHUNK is the source of both reads, so each takes an 8-byte stack slot (0x58, 0x60).
             int liChunkId;
-            ENDIAN::CopyU(liChunkId, *reinterpret_cast<const CHUNK*>(lpChunk));
+            ENDIAN::CopyU4(liChunkId, *reinterpret_cast<const CHUNK*>(lpChunk));
             unsigned int luChunkSize;
             // The same CHUNK, read backwards (ARTIST 0x82B81C68..0x82B81C84: bytes 7, 6, 5, 4).
             ENDIAN::Reverse4_8(luChunkSize, *reinterpret_cast<const CHUNK*>(lpChunk));
@@ -1367,7 +1375,7 @@ void* mp3PlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize
             // rounding results share 0x50), which an 8-byte source gives: the CHUNK-sized unit that follows the RIFF
             // header's own id and size (bytes 8..15; ARTIST reads bytes 8..11, 0x82B83A00..0x82B83A24).
             int liRiffType;
-            ENDIAN::CopyU(liRiffType, reinterpret_cast<const CHUNK*>(lpData)[1]);
+            ENDIAN::CopyU4(liRiffType, reinterpret_cast<const CHUNK*>(lpData)[1]);
             if (0x57415645 != liRiffType) // "WAVE"
             {
                 lpState->submitPosition = lpState->memSize;
@@ -1380,7 +1388,7 @@ void* mp3PlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize
             {
                 // ARTIST 0x82B83A3C..0x82B83A80: the chunk header's id forwards and size backwards (8-byte CHUNK source).
                 int liChunkId;
-                ENDIAN::CopyU(liChunkId, *reinterpret_cast<const CHUNK*>(lpData));
+                ENDIAN::CopyU4(liChunkId, *reinterpret_cast<const CHUNK*>(lpData));
                 unsigned int luChunkSize;
                 // The same CHUNK, read backwards (ARTIST 0x82B83A64..0x82B83A80: bytes 7, 6, 5, 4).
                 ENDIAN::Reverse4_8(luChunkSize, *reinterpret_cast<const CHUNK*>(lpData));

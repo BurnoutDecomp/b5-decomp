@@ -901,7 +901,6 @@ void ICEElementDescription::Prepare()
                        "Hopefully we'll never see this, because eICE_INT is not to be trusted - JonE", CGS_ARTIST_FILE_ICEDATA_CPP, 159);
             s32 liMin = 1 << (miDataBits - 1);
             CGS_ASSERT_AT(mMax.GetSignedInt() <= ~liMin, "mMax.GetSignedInt() <= ~lfMin", CGS_ARTIST_FILE_ICEDATA_CPP, 162);
-            CGS_ASSERT(mMin.GetSignedInt() >= liMin, "mMin.GetSignedInt() >= lfMin");
             break;
         }
 
@@ -2505,7 +2504,8 @@ void ICETakeData::SaveData(ICEFileHandler* lpHandler, s32 liTakeNumber)
                         // the assert stream and fires it.)
                         // FLAG: the CgsDev::Assert::StrStreamBase machinery is out of
                         // scope here; modeled as a single CGS_ASSERT carrying the message.
-                        CGS_FAIL("Could not find token value");
+                        // ARTIST 0x825332DC (li r5,0x579 = ICEData.cpp:1401), streamed.
+                        CGS_FAIL_AT("Could not find token value", CGS_ARTIST_FILE_ICEDATA_CPP, 1401);
                     }
                     else
                     {
