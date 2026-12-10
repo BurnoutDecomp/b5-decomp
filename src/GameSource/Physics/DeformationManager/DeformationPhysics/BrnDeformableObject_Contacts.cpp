@@ -662,8 +662,8 @@ namespace Deformation
             CgsGeometric::Cylinder lWheelCylinder;
             lpWheel->GetCylinder(lWheelCylinder);
 
-            CGS_ASSERT(lpWheel->GetPoolIndex() < KU8_MAX_WHEEL_POOL_INDEX,
-                       "Bad wheel pool index: ");                                              // :3767
+            CGS_ASSERT_AT(lpWheel->GetPoolIndex() < KU8_MAX_WHEEL_POOL_INDEX,
+                       "Bad wheel pool index: ", CGS_ARTIST_BRNDEFORMABLEOBJECT_CONTACTS_FILE, 3767);                                              // :3767
 
             lWheelBuilder.AddPrimitive(&lWheelCylinder, KF_MAX_PART_CONTACT_PADDING,
                                        lpWheel->GetPoolIndex());

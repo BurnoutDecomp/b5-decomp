@@ -1198,13 +1198,13 @@ void SndPlayer1_CgsStreamMod::RwacTimerClient(
         if (external->streamState == E_STREAMSTATE_READ_CHUNK)
         {
             Chunk& chunk = external->chunks[external->writeBufferSelect];
-            CGS_ASSERT(external->readPointer + external->readSize <= chunk.size,
-                       "JStr chunk read bounds");
+            CGS_ASSERT_AT(external->readPointer + external->readSize <= chunk.size,
+                       "JStr chunk read bounds", CGS_ARTIST_SNDPLAYER1SHARED_FILE, 740);
             const u32 got = external->pReadStream->Read(
                 external->readSize, chunk.buf + external->readPointer);
             if (got == 0)
                 continue;
-            CGS_ASSERT(got <= external->readSize, "JStr read result");
+            CGS_ASSERT_AT(got <= external->readSize, "JStr read result", CGS_ARTIST_SNDPLAYER1SHARED_FILE, 750);
             external->readSize -= got;
             external->readPointer += got;
             if (external->readSize == 0)
@@ -1236,7 +1236,7 @@ void SndPlayer1_CgsStreamMod::RwacTimerClient(
             chunk.buf = static_cast<u8*>(
                 self->mpSystemUseGetSystemAccessor->Alloc(size,
                               "SndPlayer1_CgsStreamMod Chunk", 16, 0));
-            CGS_ASSERT(chunk.buf != 0, "JStr resized chunk");
+            CGS_ASSERT_AT(chunk.buf != 0, "JStr resized chunk", CGS_ARTIST_SNDPLAYER1SHARED_FILE, 721);
             chunk.size = size;
         }
         WriteBe32(chunk.buf, size);

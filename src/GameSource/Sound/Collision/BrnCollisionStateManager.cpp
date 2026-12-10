@@ -33,6 +33,7 @@
 #include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
 #define CGS_ARTIST_CGSSTRINGUTILS_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Collision/BrnCollisionStateManager.cpp"
+#define CGS_ARTIST_FILE_BRNCOLLISIONFRAMEINFORMATION_H "..\\..\\..\\GameSource\\Sound/Collision/BrnCollisionFrameInformation.h"
 // =============================================================================
 // BrnSound::Logic::Collision::CollisionStateManager -- out-of-line bodies.
 //
@@ -593,9 +594,9 @@ void CollisionStateManager::SetCollisionBinList(
         Attrib::Gen::crashbin lBin(
             mCrashBinList.GetCrashBinCollectionKey(luIndex), 0);
         const s32 liBank = SelectBin(0, lBin.mSpliceBankAsset(), 0, 0, 0);
-        CGS_ASSERT(liBank >= E_COLLISION_SPLICE_BANK_COLLISION &&
+        CGS_ASSERT_AT(liBank >= E_COLLISION_SPLICE_BANK_COLLISION &&
                    liBank < E_COLLISION_SPLICE_BANK_MAX,
-                   "leSpliceBankType < E_COLLISION_SPLICE_BANK_MAX");
+                   "leSpliceBankType < E_COLLISION_SPLICE_BANK_MAX", CGS_ARTIST_FILE, 3524);
     }
 
     mPropsCrashBinList.ChangeWithDefault(luPropsCollisionBinListKey);
@@ -606,9 +607,9 @@ void CollisionStateManager::SetCollisionBinList(
         Attrib::Gen::propscrashbin lBin(
             mPropsCrashBinList.GetCrashBinCollectionKey(luIndex), 0);
         const s32 liBank = SelectBin(0, lBin.mSpliceBankAsset(), 0, 0, 0);
-        CGS_ASSERT(liBank >= E_COLLISION_SPLICE_BANK_COLLISION &&
+        CGS_ASSERT_AT(liBank >= E_COLLISION_SPLICE_BANK_COLLISION &&
                    liBank < E_COLLISION_SPLICE_BANK_MAX,
-                   "leSpliceBankType < E_COLLISION_SPLICE_BANK_MAX");
+                   "leSpliceBankType < E_COLLISION_SPLICE_BANK_MAX", CGS_ARTIST_FILE, 3544);
     }
 
     mPropMaterialMappings.ChangeWithDefault(luPropsMappingKey);
@@ -2612,7 +2613,7 @@ bool CollisionStateManager::ProcessCollision(
             lrOutput, mPropsCrashBinList);
         break;
     default:
-        CGS_FAIL("lrInput.mePipeline < InputCollision::E_MAX_PIPELINES");
+        CGS_FAIL_AT("lrInput.mePipeline < InputCollision::E_MAX_PIPELINES", CGS_ARTIST_FILE_BRNCOLLISIONFRAMEINFORMATION_H, 164);
         return false;
     }
     return true;
@@ -2639,7 +2640,7 @@ bool LessThanPriority(const OutputCollision* lpLeft, const OutputCollision* lpRi
 
 CgsSound::Logic::State* CollisionStateManager::GetFreeState(void* apvAttachment)
 {
-    CGS_ASSERT(apvAttachment != 0, "lpCollision");
+    CGS_ASSERT_AT(apvAttachment != 0, "lpCollision", CGS_ARTIST_FILE, 757);
     if (!apvAttachment)
         return 0;
 
@@ -3069,3 +3070,4 @@ template struct CrashBinUtils< Attrib::Gen::propscrashbin >;
 } // namespace BrnSound
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNCOLLISIONFRAMEINFORMATION_H

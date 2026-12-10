@@ -41,6 +41,7 @@
 // lowered to faithful scalar / canonical rw::math::vpu math) whose X360 addresses the ledger lists.
 
 #define CGS_ARTIST_SURFACE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/VehiclePhysics.cpp"
+#define CGS_ARTIST_FILE_WHEEL_H "..\\..\\..\\GameSource\\Physics/VehicleManager/VehiclePhysics/Wheel.h"
 
 namespace BrnPhysics
 {
@@ -1078,9 +1079,9 @@ namespace Vehicle
 
         CGS_ASSERT_AT(lvfLinearForceMultiplier == lvfLinearForceMultiplier,
                    "RwMathVPU::IsValid( lvfLinearForceMultiplier )", CGS_ARTIST_SURFACE_FILE, 5803);
-        CGS_ASSERT(lFriction.mV.x == lFriction.mV.x && lFriction.mV.y == lFriction.mV.y
+        CGS_ASSERT_AT(lFriction.mV.x == lFriction.mV.x && lFriction.mV.y == lFriction.mV.y
                        && lFriction.mV.z == lFriction.mV.z,
-                   "RwMathVPU::IsValid( lFriction )");
+                   "RwMathVPU::IsValid( lFriction )", CGS_ARTIST_SURFACE_FILE, 5807);
 
         const Vector3 lFrictionArm(Vector4( lLocalPosition.mV.x - lBodyPosition.mV.x,
                                     lLocalPosition.mV.y - lBodyPosition.mV.y,
@@ -2262,11 +2263,11 @@ namespace Vehicle
             // operands are noted so the text still reads as the console's.
             CGS_ASSERT_AT(lvfPitchDamping.mV.x >= 0.0f && lvfPitchDamping.mV.x <= 1.0f,
                        "lvfPitchDamping >= 0.0f && lvfPitchDamping <= 1.0f", CGS_ARTIST_SURFACE_FILE, 2497);            // :2497 (0x9C1)
-            CGS_ASSERT(lvfYawDamping.mV.x >= 0.0f && lvfYawDamping.mV.x <= 1.0f,
-                       "Excessive yaw damping on take-off: YawVelocity = ");             // :2498 (0x9C2)
+            CGS_ASSERT_AT(lvfYawDamping.mV.x >= 0.0f && lvfYawDamping.mV.x <= 1.0f,
+                       "Excessive yaw damping on take-off: YawVelocity = ", CGS_ARTIST_SURFACE_FILE, 2498);             // :2498 (0x9C2)
                        // streams: lvfYawVelocity, ", MinYawDamping = " GetYawDampingOnTakeOff(), ", YawDamping = " lvfYawDamping, "\n"
-            CGS_ASSERT(lvfRollDamping.mV.x >= 0.0f && lvfRollDamping.mV.x <= 1.0f,
-                       "Excessive roll damping on take-off: RollVelocity = ");           // :2499 (0x9C3)
+            CGS_ASSERT_AT(lvfRollDamping.mV.x >= 0.0f && lvfRollDamping.mV.x <= 1.0f,
+                       "Excessive roll damping on take-off: RollVelocity = ", CGS_ARTIST_SURFACE_FILE, 2499);           // :2499 (0x9C3)
                        // streams: lvfRollVelocity, ", MinRollDamping = " GetRollDampingOnTakeOff(), ", RollDamping = " lvfRollDamping, "\n"
             (void)lvfYawVelocity;   // read only by the (lowered) assert stream above
 
@@ -5103,8 +5104,8 @@ namespace Vehicle
             if (!lrRoadContact.mbIsOnGround || lrWheel.mu8State == 2)
                 continue;
 
-            CGS_ASSERT(vpu::IsValid(lrWheel.mPosition),
-                       "Invalid wheel position, please tell Graham D.");
+            CGS_ASSERT_AT(vpu::IsValid(lrWheel.mPosition),
+                       "Invalid wheel position, please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);
 
             const Vector3& lrPlaneNormal = lrRoadContact.mNormal;
             const f32 lfPlaneDistance = vpu::Dot(lrPlaneNormal, lrRoadContact.mPosition);
@@ -5116,8 +5117,8 @@ namespace Vehicle
             const Vector3 lWheelContactPoint =
                 vpu::Add(lLineStart, vpu::Mult(lLineDirection, lfLinePlaneDistance));
 
-            CGS_ASSERT(vpu::IsValid(lrWheel.mPosition),
-                       "Invalid wheel position, please tell Graham D.");
+            CGS_ASSERT_AT(vpu::IsValid(lrWheel.mPosition),
+                       "Invalid wheel position, please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);
 
             const f32 lfRadius = lrWheel.mSlipVariables.mV.w;
             const f32 lfMinSuspensionHeight = lrWheel.mSuspensionAndInertiaVariables.mV.x;
@@ -5291,8 +5292,8 @@ namespace Vehicle
 
             const Vector3 lWheelForce(Vector4(
                 0.0f, -lrWheel.mIntegrationVariables.mV.w * KF_GRAVITY, 0.0f, 0.0f ).mV);
-            CGS_ASSERT(vpu::IsValid(lrWheel.mPosition),
-                       "Invalid wheel position, please tell Graham D.");
+            CGS_ASSERT_AT(vpu::IsValid(lrWheel.mPosition),
+                       "Invalid wheel position, please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);
             AddLocalForce(lWheelForce, rw::physics::WORLD_SPACE,
                           lrWheel.mPosition, rw::physics::BODY_SPACE);
         }
@@ -7019,9 +7020,9 @@ namespace Vehicle
 
             const f32 lfForceZ = -lvfBrakeFactor.mV.x * mfMass.mV.x * lfBlend * lfSgn * lfFwdScale;
 
-            CGS_ASSERT(lfForceZ == lfForceZ,
+            CGS_ASSERT_AT(lfForceZ == lfForceZ,
                        "Invalid brake force: lfBrakeFactor, mfMass, lvfSteeringBrakeFactor, "
-                       "lvfSgnSpeedMph");   // the gpcMessageBuffer stream, :1951 -- lowered
+                       "lvfSgnSpeedMph", CGS_ARTIST_SURFACE_FILE, 1951);   // the gpcMessageBuffer stream, :1951 -- lowered
             AddLocalSpaceForce(MakeVehicleVector3( 0.0f, 0.0f, lfForceZ, 0.0f ));   // vrlimi 2 (z) of zero
         }
 
@@ -8778,3 +8779,5 @@ namespace Vehicle
 }
 
 #undef CGS_ARTIST_SURFACE_FILE
+
+#undef CGS_ARTIST_FILE_WHEEL_H

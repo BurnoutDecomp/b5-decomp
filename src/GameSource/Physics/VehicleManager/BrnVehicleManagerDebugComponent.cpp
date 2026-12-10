@@ -31,6 +31,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug3DImmediateRender.h"
 #include "rw/math/vpu/vector3_operation.h"                                           // vpu::Add / Subtract / Mult / Normalize
 #define CGS_ARTIST_BRNVEHICLEMANAGERDEBUGCOMPONENT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnVehicleManagerDebugComponent.cpp"
+#define CGS_ARTIST_FILE_WHEEL_H "..\\..\\..\\GameSource\\Physics/VehicleManager/VehiclePhysics/Wheel.h"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -594,18 +595,18 @@ namespace Vehicle
         const Vector3& lrFrontLeft = lrCar.GetWheel(eFrontLeftWheel).GetPosition();
         const Vector3& lrRearRight = lrCar.GetWheel(eRearRightWheel).GetPosition();
         const Vector3& lrRearLeft = lrCar.GetWheel(eRearLeftWheel).GetPosition();
-        CGS_ASSERT((lrFrontRight.GetVector().x == lrFrontRight.GetVector().x) && (lrFrontRight.GetVector().y == lrFrontRight.GetVector().y)
+        CGS_ASSERT_AT((lrFrontRight.GetVector().x == lrFrontRight.GetVector().x) && (lrFrontRight.GetVector().y == lrFrontRight.GetVector().y)
                        && (lrFrontRight.GetVector().z == lrFrontRight.GetVector().z),
-                   "Invalid wheel position: , please tell Graham D."); // Wheel.h:412
-        CGS_ASSERT((lrFrontLeft.GetVector().x == lrFrontLeft.GetVector().x) && (lrFrontLeft.GetVector().y == lrFrontLeft.GetVector().y)
+                   "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412); // Wheel.h:412
+        CGS_ASSERT_AT((lrFrontLeft.GetVector().x == lrFrontLeft.GetVector().x) && (lrFrontLeft.GetVector().y == lrFrontLeft.GetVector().y)
                        && (lrFrontLeft.GetVector().z == lrFrontLeft.GetVector().z),
-                   "Invalid wheel position: , please tell Graham D."); // Wheel.h:412
-        CGS_ASSERT((lrRearRight.GetVector().x == lrRearRight.GetVector().x) && (lrRearRight.GetVector().y == lrRearRight.GetVector().y)
+                   "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412); // Wheel.h:412
+        CGS_ASSERT_AT((lrRearRight.GetVector().x == lrRearRight.GetVector().x) && (lrRearRight.GetVector().y == lrRearRight.GetVector().y)
                        && (lrRearRight.GetVector().z == lrRearRight.GetVector().z),
-                   "Invalid wheel position: , please tell Graham D."); // Wheel.h:412
-        CGS_ASSERT((lrRearLeft.GetVector().x == lrRearLeft.GetVector().x) && (lrRearLeft.GetVector().y == lrRearLeft.GetVector().y)
+                   "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412); // Wheel.h:412
+        CGS_ASSERT_AT((lrRearLeft.GetVector().x == lrRearLeft.GetVector().x) && (lrRearLeft.GetVector().y == lrRearLeft.GetVector().y)
                        && (lrRearLeft.GetVector().z == lrRearLeft.GetVector().z),
-                   "Invalid wheel position: , please tell Graham D."); // Wheel.h:412
+                   "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412); // Wheel.h:412
 
         const Vector3 lvFrontMidpointCarSpace = MakeVector3FromLanes(
             (lrFrontRight.GetVector().x + lrFrontLeft.GetVector().x) * 0.5f,
@@ -1136,3 +1137,5 @@ namespace Vehicle
     }
 }
 }
+
+#undef CGS_ARTIST_FILE_WHEEL_H

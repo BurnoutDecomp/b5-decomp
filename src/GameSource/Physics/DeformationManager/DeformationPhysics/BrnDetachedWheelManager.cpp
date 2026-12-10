@@ -16,6 +16,7 @@
 #include "GameSource/World/BrnEntityTypes.h"   // BrnWorld::E_ENTITYTYPE_DETACHED_*_WHEEL (UpdatePostPhysics)
 
 #include <cmath>   // std::sqrt (the vrsqrtefp velocity-magnitude refinement converges to this)
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDetachedWheelManager.cpp"
 
 // The unity-path spelling ARTIST's asserts in this file carry (string 0x820991C8).
 #define KAC_DETACHED_WHEEL_MANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDetachedWheelManager.cpp"
@@ -220,10 +221,12 @@ namespace Deformation
                                            Matrix44Affine lRenderTransform, Matrix44Affine lVehicleTransform,
                                            Vector3 lInitialLinearVelocity, Vector3 lInitialAngularVelocity)
     {
-        CGS_ASSERT(rw::math::vpu::IsOrthogonal3x3(lVehicleTransform, 0.01f),
-                   "IsOrthogonal3x3( lVehicleTransform, 0.01f )");   // :95 (message = the matrix)
-        CGS_ASSERT(rw::math::vpu::IsNormal3x3(lVehicleTransform, 0.01f),
-                   "IsNormal3x3( lVehicleTransform, 0.01f )");       // :96 (message = the matrix)
+        // Both tolerances are the literal 0.01f at 0x82002138 (ARTIST 0x8260E4C0 loads it).
+        CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3(lVehicleTransform, 0.01f),
+                   "IsOrthogonal3x3( lVehicleTransform, 0.01f )", CGS_ARTIST_FILE, 95);   // :95 (message = the matrix)
+        // 0.01f: the literal at 0x82002138, as above.
+        CGS_ASSERT_AT(rw::math::vpu::IsNormal3x3(lVehicleTransform, 0.01f),
+                   "IsNormal3x3( lVehicleTransform, 0.01f )", CGS_ARTIST_FILE, 96);       // :96 (message = the matrix)
 
         const s32 liSlot = mUsedWheels.GetFirstZeroBit();   // :99
         if (liSlot < 0 || liSlot >= KI_MAX_DETACHED_WHEELS)
@@ -483,3 +486,5 @@ namespace Deformation
 }
 
 #undef KAC_DETACHED_WHEEL_MANAGER_FILE
+
+#undef CGS_ARTIST_FILE

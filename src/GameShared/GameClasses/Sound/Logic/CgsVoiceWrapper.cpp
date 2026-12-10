@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Sound/Logic/CgsSoundLogicModule.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsContent.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"
+#define CGS_ARTIST_FILE_CGSVOICE_CPP "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsVoice.cpp"
 
 // ARTIST's VoiceWrapper asserts name the voice source file (string 0x820B32C4).
 #define CGS_VOICEWRAPPER_ARTIST_CPP "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsVoice.cpp"
@@ -148,7 +149,7 @@ void VoiceWrapper::Update()
             break;
 
         default:
-            CGS_FAIL("Unhandled case: meUpdateStage");
+            CGS_FAIL_AT("Unhandled case: meUpdateStage", CGS_ARTIST_FILE_CGSVOICE_CPP, 444);
             break;
     }
 }
@@ -183,3 +184,5 @@ VoiceWrapper::~VoiceWrapper()
 } // namespace CgsSound
 
 #undef CGS_VOICEWRAPPER_ARTIST_CPP
+
+#undef CGS_ARTIST_FILE_CGSVOICE_CPP

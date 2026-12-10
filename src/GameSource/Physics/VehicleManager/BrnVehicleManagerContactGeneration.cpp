@@ -673,8 +673,8 @@ namespace Vehicle
             {
                 // The console streams both ids, both indices and both physics ids into the message;
                 // lowered to the static prefix per the standing project rule.
-                CGS_ASSERT(lu16IndexA != lu16IndexB,
-                           "Traffic vehicle overlapped with itself: A) ID ");                 // :857
+                CGS_ASSERT_AT(lu16IndexA != lu16IndexB,
+                           "Traffic vehicle overlapped with itself: A) ID ", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 857);                 // :857
                 lpPairBuilder = &mTrafficSimpleTrafficPrimPairBuilder;
             }
 
@@ -1056,8 +1056,8 @@ namespace Vehicle
                     : lrRecord.mPrimitive1Normal;
                 lContact.mNormal = rw::math::vpu::Negate(lrNormalSrc);
 
-                CGS_ASSERT(!(lResultList.mu32UserTagA == 1u && lrRecord.muPrimitive0Tag >= 50u),
-                           "Bad Part index: ");                                  // :1317
+                CGS_ASSERT_AT(!(lResultList.mu32UserTagA == 1u && lrRecord.muPrimitive0Tag >= 50u),
+                           "Bad Part index: ", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 1317);                                  // :1317
 
                 lContact.muVolumeInstanceIdA.muId = (static_cast<u64>(luEntityWordA) << 32)
                     | static_cast<u32>(lrEntry.mIdAVolInstOffset + lrRecord.muPrimitive0Index);
@@ -1373,10 +1373,10 @@ namespace Vehicle
             const CollisionResultList lResultList =
                 mpContactGenerator->GetResultList(static_cast<u16>(liEntry));
 
-            CGS_ASSERT(lResultList.mu32UserTagA < KU_NUM_CUSTOM_CONTACT_QUEUES,
-                       "Bad queue id: ");                                        // :691
-            CGS_ASSERT(lResultList.mu16NumResults <= lResultList.mu16MaxNumResults,
-                       "Bad num results: ");                                     // :694
+            CGS_ASSERT_AT(lResultList.mu32UserTagA < KU_NUM_CUSTOM_CONTACT_QUEUES,
+                       "Bad queue id: ", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 691);                                        // :691
+            CGS_ASSERT_AT(lResultList.mu16NumResults <= lResultList.mu16MaxNumResults,
+                       "Bad num results: ", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 694);                                     // :694
 
             const u16 lu16NumResults = lResultList.mu16NumResults;
             if (lu16NumResults == 0)

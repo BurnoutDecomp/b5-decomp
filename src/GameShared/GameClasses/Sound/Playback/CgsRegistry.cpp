@@ -84,13 +84,13 @@ bool Registry::AddEntity(const Entity& lEntity)
 
     // The entity must be initialised: its type-name must be set. X360 tests
     // `a2[1]` (mTypeName.mHash) != 0 (CgsRegistry.h:305).
-    CGS_ASSERT(lEntity.mTypeName.GetValue() != 0, "Improperly initialized Entity.");
+    CGS_ASSERT_AT(lEntity.mTypeName.GetValue() != 0, "Improperly initialized Entity.", CGS_ARTIST_CGSREGISTRY_H_FILE, 305);
 
     // Masked hash = (mName.mHash >> 1) & muNameHashMask. X360: `(*a2 >> 1) & a1[6]`.
     uintptr_t luMaskedHash = (lEntity.mName.GetValue() >> 1) & muNameHashMask;
 
     // The masked hash must land inside the slot array (CgsRegistry.h:311).
-    CGS_ASSERT(luMaskedHash < mu32EntityCapacity, "Masked hash has gone out of range\n");
+    CGS_ASSERT_AT(luMaskedHash < mu32EntityCapacity, "Masked hash has gone out of range\n", CGS_ARTIST_CGSREGISTRY_H_FILE, 311);
 
     const Entity** lppSlot = GetFirstEntity();
     u32 luIndex;
@@ -202,16 +202,16 @@ Registry& Registry::operator+=(Registry& arOther)
 
     CGS_ASSERT_AT(mpu8Data != 0, "mpu8Data", CGS_ARTIST_CGSREGISTRY_FILE, 45);
     CGS_ASSERT_AT(arOther.mpu8Data != 0, "lOther.mpu8Data", CGS_ARTIST_CGSREGISTRY_FILE, 46);
-    CGS_ASSERT(arOther.mu32EntityCount <=
+    CGS_ASSERT_AT(arOther.mu32EntityCount <=
                    (mu32EntityCapacity - mu32EntityCount),
-               "The Registry has overgrown it's entity limits");
+               "The Registry has overgrown it's entity limits", CGS_ARTIST_CGSREGISTRY_FILE, 58);
 
     const size_t luOtherDataUsed = static_cast<size_t>(
         arOther.mpu8Data - arOther.GetDataStart());
     const size_t luDataRemaining = static_cast<size_t>(
         GetDataStart() + muDataSize - mpu8Data);
-    CGS_ASSERT(luOtherDataUsed <= luDataRemaining,
-               "The Registry has overgrown it's size");
+    CGS_ASSERT_AT(luOtherDataUsed <= luDataRemaining,
+               "The Registry has overgrown it's size", CGS_ARTIST_CGSREGISTRY_FILE, 62);
 
     u8* lpu8DestinationBase = mpu8Data;
     std::memcpy(lpu8DestinationBase, arOther.GetDataStart(), luOtherDataUsed);

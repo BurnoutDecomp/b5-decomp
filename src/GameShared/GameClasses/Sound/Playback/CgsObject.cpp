@@ -32,6 +32,7 @@ namespace Playback
 #include "GameShared/GameClasses/Sound/Playback/CgsContent.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsFactory.h"
 #include "rw/rwcore_structs.h"
+#define CGS_ARTIST_FILE_CGSCONTENT_H "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsContent.h"
 
 namespace CgsSound
 {
@@ -40,8 +41,8 @@ namespace Playback
 
 void* Content::GetData(EContentState aeExpectedState)
 {
-    CGS_ASSERT(static_cast<u8>(aeExpectedState) == (mu8ContentState & 0x7Fu),
-               "aeExpectedState == GetState()");
+    CGS_ASSERT_AT(static_cast<u8>(aeExpectedState) == (mu8ContentState & 0x7Fu),
+               "aeExpectedState == GetState()", CGS_ARTIST_FILE_CGSCONTENT_H, 530);
     return DoGetData();
 }
 
@@ -79,3 +80,5 @@ void Content::Update(f32 af32DeltaTime)
 
 } // namespace Playback
 } // namespace CgsSound
+
+#undef CGS_ARTIST_FILE_CGSCONTENT_H

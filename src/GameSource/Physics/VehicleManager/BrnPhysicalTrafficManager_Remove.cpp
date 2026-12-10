@@ -518,8 +518,8 @@ namespace Vehicle
                                                               rw::physics::Inertia* lpOutInertia)
     {
         CGS_ASSERT_AT(lpOutInertia != 0, "lpOutInertia != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 3766);                               // :3766
-        CGS_ASSERT(mUsedTrafficVehicles.IsBitSet(static_cast<u32>(liTrafficVehicleIndex)),
-                   "mUsedTrafficVehicles.IsBitSet( liTrafficVehicleIndex )");                // :3767
+        CGS_ASSERT_AT(mUsedTrafficVehicles.IsBitSet(static_cast<u32>(liTrafficVehicleIndex)),
+                   "mUsedTrafficVehicles.IsBitSet( liTrafficVehicleIndex )", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 3767);                // :3767
 
         const SimpleVehiclePhysics* lpBody = GetTrafficVehicle(liTrafficVehicleIndex)->mpVehicleBody;
 
@@ -590,8 +590,8 @@ namespace Vehicle
             CGS_ASSERT_AT(liVehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
                        "liVehicle < ku8TotalMaxNumPhysicalTraffic", BRN_PHYSICALTRAFFICMANAGER_H_FILE, 741);
             const u8 lu8Type = mpaTrafficVehicles[liVehicle].mu8PhysicalType;
-            CGS_ASSERT(lu8Type < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                       "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");
+            CGS_ASSERT_AT(lu8Type < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
+                       "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 3920);
             if (lu8Type != PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_SIMPLE)
             {
                 // THE DEFORMATION ID KEEPS THE TRAFFIC OWNER -- no 0x0C splice here.
@@ -623,8 +623,8 @@ namespace Vehicle
             const u64 lu64PhysicsBodyId =
                 static_cast<u64>(static_cast<u32>(GetPhysicsEntityId(liTrafficIndex))) << 32;
 
-            CGS_ASSERT(mUsedTrafficVehicles.IsBitSet(static_cast<u32>(liTrafficIndex)),
-                       "Vehicle was removed before it had finished being added");            // :3920
+            CGS_ASSERT_AT(mUsedTrafficVehicles.IsBitSet(static_cast<u32>(liTrafficIndex)),
+                       "Vehicle was removed before it had finished being added", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);            // :3920
 
             // A DEFAULT-CONSTRUCTED Inertia is what the console builds on the stack first
             // ({1,1,1,0} / 1 / 1 / FLT_MAX / FLT_MAX / 0 / 0), then overwrites.
@@ -647,8 +647,8 @@ namespace Vehicle
             lpOutputRequestInterface->GetRequiredRigidBodiesQueue()->AddEvent(lAddBody);
 
             const u8 lu8Type = lpVehicle->mu8PhysicalType;
-            CGS_ASSERT(lu8Type < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                       "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");
+            CGS_ASSERT_AT(lu8Type < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
+                       "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);
             if (lu8Type == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL)
             {
                 // The second `lbz +0x32` + "IsFullyPhysical()" assert pair IS the inlined

@@ -27,9 +27,7 @@
 // The packed entity-id convention (shared with BrnPhysicalTrafficManager.cpp): an id word
 // packs  owner = (word >> 24) & 0xFF  and  index = (word >> 10) & 0x3FFF.
 // ============================================================================
-#define CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/BrnDeformationManager.h"
 #include <new>   // placement new (Prepare constructs the 28 models in the allocated pool storage)
-#define CGS_ARTIST_BRNCONTACTID_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\ContactSpies/BrnContactId.h"
 #include "rw/rwcore_structs.h"   // rw::IResourceAllocator / Resource / BaseResourceDescriptors (the pool carve)
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT
@@ -964,8 +962,8 @@ namespace Deformation
 
             // :1039/:1040 -- the console STREAMS the failure and adds the contact anyway
             // (fire-and-continue asserts). Reproduced: tripwire, then add.
-            CGS_ASSERT(liCabModel != -1,     "Failed to find deformation model for cab ");   // :1039
-            CGS_ASSERT(liTrailerModel != -1, "Failed to find deformation model for cab ");   // :1040
+            CGS_ASSERT_AT(liCabModel != -1,     "Failed to find deformation model for cab ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1039);   // :1039
+            CGS_ASSERT_AT(liTrailerModel != -1, "Failed to find deformation model for cab ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1040);   // :1040
 
             const Vector3 lvPointOnA(lrEvent.mPointOnA.mV);
             const Vector3 lvPointOnB(lrEvent.mPointOnB.mV);
@@ -1322,6 +1320,8 @@ namespace Deformation
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"                            // EntityId::Set (the proxy-body id pack)
 
 namespace BrnPhysics
+#define CGS_ARTIST_BRNCONTACTID_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\ContactSpies/BrnContactId.h"
+#define CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/BrnDeformationManager.h"
 {
 namespace Deformation
 {
@@ -1533,8 +1533,8 @@ namespace Deformation
         // renormalise their copy before calling here (BrnPhysicsModuleBridgeFunctions.cpp :821 /
         // :846), so the normal is unit by construction. The streamed "Car transform: " message
         // tail is still lowered to the static prefix per the standing project rule.
-        CGS_ASSERT(IsNormalisedWithinEpsilon(lrPotentialContact.mNormal),
-                   "Un-normalised vehicle-world contact: ");   // BrnDeformationManager.cpp:1198
+        CGS_ASSERT_AT(IsNormalisedWithinEpsilon(lrPotentialContact.mNormal),
+                   "Un-normalised vehicle-world contact: ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1198);   // BrnDeformationManager.cpp:1198
 
         // Validate + store the contact in the sensor (no other vehicle / other sensor for a
         // vehicle-vs-world contact).
@@ -1615,12 +1615,12 @@ namespace Deformation
         const u32 luOwnerA = GetVolumeInstanceOwner(lrPotentialContact.muVolumeInstanceIdA);
         const u32 luOwnerB = GetVolumeInstanceOwner(lrPotentialContact.muVolumeInstanceIdB);
 
-        CGS_ASSERT((luOwnerB == KU_OWNER_RACECAR || luOwnerB == KU_OWNER_TRAFFIC_VEHICLE)
+        CGS_ASSERT_AT((luOwnerB == KU_OWNER_RACECAR || luOwnerB == KU_OWNER_TRAFFIC_VEHICLE)
                        && (luOwnerA == KU_OWNER_RACECAR || luOwnerA == KU_OWNER_TRAFFIC_VEHICLE),
                    "( lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
                    "lPotentialContact.muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE) && "
                    "( lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
-                   "lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )");  // :1872
+                   "lPotentialContact.muVolumeInstanceIdA.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE )", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1872);  // :1872
 
         // PHYSICAL-id model lookups (both entity words are already physics-local here -- the
         // bridge rewrote them upstream).
@@ -1949,7 +1949,7 @@ namespace Deformation
         CGS_ASSERT_AT(lu8PartIndex < PhysicalBodyPartPool::KU_MAX_DETACHED_PARTS,
                    "luPartIndex < (int32_t)KU_MAX_DETACHED_PARTS", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2186);                            // :2186
         // The streamed value tail is lowered to the static prefix per the standing project rule.
-        CGS_ASSERT(mDetachedPartManager.IsPartIndexUsed(lu8PartIndex), "Bad Part index: ");    // :2187
+        CGS_ASSERT_AT(mDetachedPartManager.IsPartIndexUsed(lu8PartIndex), "Bad Part index: ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2187);    // :2187
 
         lpBuilder->AddPrimitivePair(&lPartBox, &lCarBox, KF_PART_VS_CAR_CONTACT_PADDING,
                                     lu8PartIndex, static_cast<u16>(liModelIndex));
@@ -2066,7 +2066,7 @@ namespace Deformation
         mpaModels[liModelIndex].GetAlignedDeformedBoundingBox(&lCarBox);
 
         // The streamed value tail is lowered to the static prefix per the standing project rule.
-        CGS_ASSERT(lpWheel->GetPoolIndex() == static_cast<u8>(lu16WheelSlot), "Bad Pool Index: ");  // :2324
+        CGS_ASSERT_AT(lpWheel->GetPoolIndex() == static_cast<u8>(lu16WheelSlot), "Bad Pool Index: ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2324);  // :2324
 
         lpBuilder->AddPrimitivePair(&lWheelCylinder, &lCarBox, KF_WHEEL_VS_CAR_CONTACT_PADDING,
                                     lpWheel->GetPoolIndex(), static_cast<u16>(liModelIndex));
@@ -2360,7 +2360,7 @@ namespace Deformation
         // Console streams "Bad normal: " + SphereA/SphereB/PointOnSide/lAToB/lAToBDist/lAToBDir/
         // lCosTheta/lTheta/ResultA/lResultB through gpcMessageBuffer; lowered to CGS_ASSERT with
         // the static prefix per the standing rule.
-        CGS_ASSERT(IsValid3(lTangentDir), "Bad normal: ");   // BrnDeformationManager.cpp:1409
+        CGS_ASSERT_AT(IsValid3(lTangentDir), "Bad normal: ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1409);   // BrnDeformationManager.cpp:1409
     }
 
     // ==========================================================================================
@@ -2498,9 +2498,9 @@ namespace Deformation
 
         const u32 luOwnerA = static_cast<u32>(lRaceCarVolInstId.muId >> 56) & 0xFFu;
         const u32 luOwnerB = static_cast<u32>(lTrafficVolInstId.muId >> 56) & 0xFFu;
-        CGS_ASSERT(luOwnerA == 1u && (luOwnerB == 2u || luOwnerB == 1u),
+        CGS_ASSERT_AT(luOwnerA == 1u && (luOwnerB == 2u || luOwnerB == 1u),
                    "(lRaceCarVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)"
-                   " || (lRaceCarVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)");   // :1606
+                   " || (lRaceCarVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR && lTrafficVolInstId.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1606);   // :1606
 
         const Vector3 lNormal = lrContact.mNormal;
 

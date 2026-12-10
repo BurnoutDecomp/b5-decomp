@@ -97,8 +97,9 @@ namespace Deformation
         // IKDrivenPoint) -- expressed here as ordinary C++ indexing so the host recomputes it.
         IKDrivenPoint*       GetDrivenPoint(s32 liIndex)
         {
-            CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-            CGS_ASSERT(liIndex < GetNumberOfDrivenPoints(), "liIndex < GetNumberOfDrivenPoints()");
+            // ARTIST's inlined copies of the non-const accessor (three sites) carry the one upper-bound assert, at this
+            // header's line 236; the `liIndex >= 0` pair belongs to the const overload below (lines 243 / 244).
+            CGS_ASSERT_AT(liIndex < GetNumberOfDrivenPoints(), "liIndex < GetNumberOfDrivenPoints()", BRN_IKBODYPART_H_ASSERT_FILE, 236);
             return &maDrivenPoints[liIndex];
         }
         const IKDrivenPoint* GetDrivenPoint(s32 liIndex) const
@@ -112,8 +113,8 @@ namespace Deformation
         s32                  GetNumberOfDrivenPoints() const { return mpSpec->GetNumberOfDrivenPoints(); }   // console spec+464
         TagPoint*            GetTagPoint(s32 liIndex)   // (inlined walls leg 4; @0x825C1170 is the same indexed read)
         {
-            CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-            CGS_ASSERT_AT(liIndex < GetNumberOfTagPoints(), "liIndex < GetNumberOfTagPoints()", CGS_ARTIST_FILE_BRNIKBODYPART_H, 257);
+            // As above: ARTIST's three inlined copies of the non-const overload assert the upper bound only (line 257).
+            CGS_ASSERT_AT(liIndex < GetNumberOfTagPoints(), "liIndex < GetNumberOfTagPoints()", BRN_IKBODYPART_H_ASSERT_FILE, 257);
             return &maTagPoints[liIndex];
         }
         const TagPoint*      GetTagPoint(s32 liIndex) const   // (inlined walls leg 4)

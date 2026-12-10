@@ -20,6 +20,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsEffectBase.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsStateManager.h"
+#define CGS_ARTIST_FILE_CGSSTATE_CPP "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsState.cpp"
 
 // ARTIST 0x820ADD50: the assert file (__FILE__) of this unit, a literal.
 #define KAC_ARTIST_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsState.cpp"
@@ -170,7 +171,7 @@ EffectBase* State::NewSFXCtrl(s32 liEffectId)
     if (liEffectId == -1)
         return 0;
     EffectBase* lpEffect = mpStateManager->CreateEffectControl(miInstNum, liEffectId);
-    CGS_ASSERT(lpEffect != 0, "SND_ERROR: Could not find EffectControl");
+    CGS_ASSERT_AT(lpEffect != 0, "SND_ERROR: Could not find EffectControl", CGS_ARTIST_FILE_CGSSTATE_CPP, 438);
     if (!lpEffect)
         return 0;
     ++miNumLoadedEffectControls;
@@ -510,3 +511,5 @@ State::~State()
 } // namespace CgsSound
 
 #undef KAC_ARTIST_ASSERT_FILE
+
+#undef CGS_ARTIST_FILE_CGSSTATE_CPP

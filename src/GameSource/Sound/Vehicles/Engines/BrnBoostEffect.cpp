@@ -21,6 +21,7 @@
 #include <cstring>
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h" // PlayerVoice::SK_PLAYER_SLOT_NAME (ARTIST reads the static, 0x830080A8)
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Engines/BrnBoostEffect.cpp"
 
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_BOOSTEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Engines/BrnBoostEffect.cpp"
@@ -315,7 +316,7 @@ void BoostEffect::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& lVoice,
 
 void BoostEffect::UpdateBoostStream()
 {
-    CGS_ASSERT(mpSpeedStreamControl != 0, "mpSpeedStreamControl");
+    CGS_ASSERT_AT(mpSpeedStreamControl != 0, "mpSpeedStreamControl", CGS_ARTIST_FILE, 527);
     if (!mpSpeedStreamControl)
         return;
 
@@ -329,7 +330,7 @@ void BoostEffect::UpdateBoostStream()
     BrnSound::Logic::Streaming::StreamingStateManager* lpStreamingManager =
         lpModule ? static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
             lpModule->GetEnvironment().GetStateManager(6)) : 0;
-    CGS_ASSERT(lpStreamingManager != 0, "lpStreamingStateMan");
+    CGS_ASSERT_AT(lpStreamingManager != 0, "lpStreamingStateMan", CGS_ARTIST_FILE, 537);
     if (!lpStreamingManager)
         return;
 
@@ -379,3 +380,5 @@ bool BoostEffect::Detach()
 } // namespace Engines
 } // namespace Vehicles
 } // namespace BrnSound
+
+#undef CGS_ARTIST_FILE

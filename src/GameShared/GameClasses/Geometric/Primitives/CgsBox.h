@@ -273,7 +273,9 @@ namespace CgsGeometric
 
                 // console: FireAssert(gpcMessageBuffer,
                 //     "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/CgsBox.h", 95)
-                CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, __FILE__, __LINE__);
+                // The path and line are ARTIST's (FireAssert at 0x825E6D34: line 95, the string at 0x82096CA0).
+                CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
+                    CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/CgsBox.h", 95));
                 CgsDev::Assert::EndAssert();
             }
         }

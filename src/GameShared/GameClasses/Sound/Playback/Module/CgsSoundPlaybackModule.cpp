@@ -74,6 +74,7 @@ Module::Module()
     // mpStringTable (+0x26FC, DWARF h:489) is left to Construct (ARTIST 0x827DFA98 never stores it).
 }
 #define CGS_ARTIST_CGSGENERICRWACFACTORY_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Rwac/CgsGenericRwacFactory.h"
+#define CGS_ARTIST_FILE_CGSSOUNDPLAYBACKMODULE_CPP "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Module/CgsSoundPlaybackModule.cpp"
 // ---------------------------------------------------------------------------
 // Module::Construct(int)  @ 0x826C0EC0  (vtable +0x40; RootSoundModule::Construct
 // step [3] calls it with module-id 6)
@@ -855,7 +856,7 @@ void Module::UpdateStreamBuffers(Io::OutputBuffer::FreedBuffersArray& arFreedBuf
                 if (lpBytes[luByte] != 0xF0u)
                     lbStomped = true;
             }
-            CGS_ASSERT(!lbStomped, "STOMP OCCURRED");
+            CGS_ASSERT_AT(!lbStomped, "STOMP OCCURRED", CGS_ARTIST_FILE_CGSSOUNDPLAYBACKMODULE_CPP, 1395);
 
             if (lrBuffer.mfGraceWaitTime > 0.0f)
             {
@@ -1046,3 +1047,5 @@ Module::EReleaseStage operator++(Module::EReleaseStage& leEnumIndex, int)
 } // namespace Module
 } // namespace Playback
 } // namespace CgsSound
+
+#undef CGS_ARTIST_FILE_CGSSOUNDPLAYBACKMODULE_CPP

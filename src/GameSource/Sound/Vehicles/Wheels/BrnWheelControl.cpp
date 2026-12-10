@@ -58,14 +58,6 @@ const s32 KAE_FLIPPED_WHEELS_LOOKUP[4] = { 1, 0, 3, 2 };
 
 using rw::math::fpu::Clamp;
 
-f32 Approach(f32 afCurrent, f32 afTarget, f32 afRise, f32 afFall)
-{
-    if (afTarget - afCurrent > afRise)
-        return afCurrent + afRise;
-    if (afCurrent - afTarget > afFall)
-        return afCurrent - afFall;
-    return afTarget;
-}
 }
 
 // ARTIST 0x82F2F740: {0x10010, "WheelControl", BrnEffectControl, CreateObject}, registered by
@@ -238,126 +230,143 @@ void WheelControl::UpdateWheelStatus(f32 lf32TimeStep)
     mIsOnGround.Update(luTotalWheelsOnGround > 0);                   // :642
 }
 
-f32 WheelControl::LerpedNormalise(const rw::math::fpu::Vector2Template<f32>& arSlow,
-                                  const rw::math::fpu::Vector2Template<f32>& arFast,
-                                  f32 afValue, f32 afFraction) const
+// DWARF BrnWheelControl.cpp:708..905 (locals in _compile/BrnSoundUnity.cpp, calls: GetRawPhysicsData, the DataPoint
+// conversions, fpu IsZero / Abs / Clamp / Min / Max / Sgn / Lerp, StrStreamBase::operator<<, LerpedNormalise x3).
+// ARTIST 0x826B78A0. Every function static below is a non-const float in .data (0x82F2FD10..0x82F2FD28), read where it is used.
+void WheelControl::UpdateSkidValues(f32 lf32timeStep)
 {
-    const f32 lfMinimum = arSlow.X() + (arFast.X() - arSlow.X()) * afFraction;
-    const f32 lfMaximum = arSlow.Y() + (arFast.Y() - arSlow.Y()) * afFraction;
-    if (lfMaximum <= lfMinimum)
-        return 0.0f;
-    return Clamp((std::fabs(afValue) - lfMinimum) / (lfMaximum - lfMinimum), 0.0f, 1.0f);
-}
-
-void WheelControl::UpdateSkidValues(f32)
-{
+    using namespace rw::math::fpu;
+    static f32 KF_VEHICLE_SPEED_ZERO_TOLERANCE = 0.1f;     // :715, 0x82F2FD28
     CGS_ASSERT_AT(mpPhysicsControl != 0, "mpPhysicsControl", BRN_WHEELCONTROL_CPP_FILE, 717);
-    const BrnSound::Vehicles::VehicleData* lpRaw = mpPhysicsControl->GetRawPhysicsData();
-    CGS_ASSERT_AT(lpRaw != 0, "mpVehiclePhysicsData", CGS_ARTIST_BRNPHYSICSCONTROL_H_FILE, 475);
-    const Engines::PhysicsControl::PhysicsData& lrPhysics = mpPhysicsControl->GetPhysicsData();
-
-    f32 lfSpeedMPS = lrPhysics.mSpeedMPS.GetCurrent();
-    if (lfSpeedMPS >= -0.1f && lfSpeedMPS <= 0.1f)
-        lfSpeedMPS = 0.0f;
-    const f32 lfAbsSpeed = std::fabs(lfSpeedMPS);
-    if (KI_WHEEL_SPEW != 0)
-        BrnSound::Debug::DebugComponent::mLogCombined
-            << "[Sp-MPS: " << lfAbsSpeed << "]\t";
-
-    mWheelData.mbReverse = lfAbsSpeed > 0.0f && lrPhysics.mGear.GetCurrent() == 0;
-    const f32 lfSpeedFraction =
-        Clamp(lfAbsSpeed, 0.0f, mWheelAttribs.mfSlowFastThreshold) /
-        mWheelAttribs.mfSlowFastThreshold;
-
-    for (s32 liSide = 0; liSide < E_MAX_SIDES; ++liSide)
+    // The assert at BrnPhysicsControl.h line 475 (ARTIST 0x826B78FC, string 0x820ABA78) is GetRawPhysicsData's own, header-inline.
+    const BrnSound::Vehicles::VehicleData* lpRawPhysics = mpPhysicsControl->GetRawPhysicsData();   // :719
+    bool lbCrashing = mpPhysicsControl->GetPhysicsData().IsCrashing;                  // :722
+    f32 lfVehicleSpeedMPS = mpPhysicsControl->GetPhysicsData().mSpeedMPS.GetCurrent();   // :724
+    if (IsZero(lfVehicleSpeedMPS, KF_VEHICLE_SPEED_ZERO_TOLERANCE))                   // :725
     {
-        f32 lfSidePeel = 0.0f;
-        f32 lfSideBrake = 0.0f;
-        f32 lfSideLateral = 0.0f;
-        s32 liGrounded = 0;
-        for (s32 liWheelSlot = liSide; liWheelSlot < 4; liWheelSlot += 2)
+        lfVehicleSpeedMPS = 0.0f;
+    }
+    lfVehicleSpeedMPS = Abs(lfVehicleSpeedMPS);                                       // one fabs, before the print branch (0x826B7974)
+    if (KI_WHEEL_SPEW != 0)                                                           // :728
+    {
+        BrnSound::Debug::DebugComponent::mLogCombined << "[Sp-MPS: " << lfVehicleSpeedMPS << "]\t";
+    }
+    mWheelData.mbReverse = lfVehicleSpeedMPS > 0.0f &&
+                           mpPhysicsControl->GetPhysicsData().mGear.GetCurrent() == 0;   // :731
+    f32 lfToleranceSpeedMultipler =
+        Clamp(lfVehicleSpeedMPS, 0.0f, mWheelAttribs.mfSlowFastThreshold) /
+        mWheelAttribs.mfSlowFastThreshold;                                            // :733..:735
+    for (u32 i = 0; i < E_MAX_SIDES; ++i)                                             // :737
+    {
+        f32 lfBrakeSide = 0.0f;                                                       // :739
+        f32 lfPeelSide = 0.0f;                                                        // :740
+        f32 lfLateralSide = 0.0f;                                                     // :741
+        u32 luSideWheelsOnGround = 0;                                                 // :742
+        for (u32 luWheelIndex = i; luWheelIndex < 4; luWheelIndex += 2)               // :745
         {
-            const BrnPhysics::Vehicle::WheelLite& lrWheel =
-                lpRaw->maWheels[KAE_FLIPPED_WHEELS_LOOKUP[liWheelSlot]];
-            f32 lfLongSlip = 0.0f;
-            f32 lfLateral = 0.0f;
-            f32 lfWheelBrake = 0.0f;
-            f32 lfWheelPeel = 0.0f;
-            if (lrWheel.mRoadContact.mbIsOnGround)
+            f32 lfLongSlipRatio = 0.0f;                                               // :749
+            f32 lfLateralSlipRatio = 0.0f;                                            // :750
+            f32 lfBrake = 0.0f;                                                       // :751
+            f32 lfPeel = 0.0f;                                                        // :752
+            u32 luRealWheelIndex = KAE_FLIPPED_WHEELS_LOOKUP[luWheelIndex];           // :755
+            const BrnPhysics::Vehicle::WheelLite& lWheel = lpRawPhysics->maWheels[luRealWheelIndex];   // :757
+            if (lWheel.mRoadContact.mbIsOnGround)                                     // :759
             {
-                const f32 lfRoadLong = lrWheel.mfRoadLongSpeed;
-                const f32 lfWheelLong = lrWheel.mfWheelLongSpeed;
-                const f32 lfLongDenominator = (std::max)(std::fabs(lfRoadLong), 1.0f);
-                lfLongSlip = std::fabs((lfWheelLong - lfRoadLong) / lfLongDenominator);
-                if (!lrPhysics.IsCrashing.GetCurrent())
+                static f32 KF_MIN_VELOCITY = 1.0f;                                    // :761, 0x82F2FD24
+                f32 lfLongRoadSpeedMax = Max(Abs(lWheel.mfRoadLongSpeed), KF_MIN_VELOCITY);   // :764
+                lfLongSlipRatio = Abs((lWheel.mfWheelLongSpeed - lWheel.mfRoadLongSpeed) / lfLongRoadSpeedMax);   // :765
+                if (!lbCrashing)                                                      // :768
                 {
-                    const f32* lpMultiplier = lrWheel.mfRoadLatSpeed >= 0.0f
-                        ? mWheelAttribs.mafSideRightLateralMultipler
-                        : mWheelAttribs.mafSideLeftLateralMultipler;
-                    lfLateral = lpMultiplier[liSide] * std::fabs(lrWheel.mfRoadLatSpeed);
+                    lfLateralSlipRatio = (lWheel.mfRoadLatSpeed >= 0.0f ? mWheelAttribs.mafSideRightLateralMultipler[i]
+                                                                        : mWheelAttribs.mafSideLeftLateralMultipler[i]) *
+                                         Abs(lWheel.mfRoadLatSpeed);
                 }
-
-                ++liGrounded;
-                const f32 lfWheelSign = lfWheelLong == 0.0f ? 0.0f : (lfWheelLong > 0.0f ? 1.0f : -1.0f);
-                const f32 lfRoadSign = lfRoadLong == 0.0f ? 0.0f : (lfRoadLong > 0.0f ? 1.0f : -1.0f);
-                if (std::fabs(lfWheelSign - lfRoadSign) <= 0.00000011920929f &&
-                    lfWheelLong < lfRoadLong)
+                ++luSideWheelsOnGround;                                               // :785
+                if (IsZero(Sgn(lWheel.mfWheelLongSpeed) - Sgn(lWheel.mfRoadLongSpeed)) &&
+                    lWheel.mfWheelLongSpeed < lWheel.mfRoadLongSpeed)                 // :788
                 {
-                    lfWheelBrake = lfLongSlip;
-                    lfSideBrake = (std::max)(lfSideBrake, lfLongSlip);
+                    lfBrake = lfLongSlipRatio;                                        // :791
                 }
                 else
                 {
-                    lfWheelPeel = lfLongSlip;
-                    lfSidePeel = (std::max)(lfSidePeel, lfLongSlip);
+                    lfPeel = lfLongSlipRatio;
                 }
-                lfSideLateral = (std::max)(lfSideLateral, lfLateral);
             }
-
-            // ARTIST 0x826B78A0 writes one TTY row for every wheel slot, including
-            // airborne wheels (whose three measurements are zero).
-            if (KI_WHEEL_SPEW != 0)
+            lfLateralSide = Max(lfLateralSide, lfLateralSlipRatio);
+            lfBrakeSide = Max(lfBrakeSide, lfBrake);
+            lfPeelSide = Max(lfPeelSide, lfPeel);
+            if (KI_WHEEL_SPEW != 0)                                                   // :812
             {
-                CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-                lrLog << "Lat(" << KAPC_WHEEL_NAMES[liWheelSlot] << "):" << lfLateral << "\t";
-                lrLog << "Brake(" << KAPC_WHEEL_NAMES[liWheelSlot] << "):" << lfWheelBrake << "\t";
-                lrLog << "Peel(" << KAPC_WHEEL_NAMES[liWheelSlot] << "):" << lfWheelPeel << "\t";
+                BrnSound::Debug::DebugComponent::mLogCombined << "Lat(" << KAPC_WHEEL_NAMES[luWheelIndex] << "):" << lfLateralSlipRatio << "\t";
+                BrnSound::Debug::DebugComponent::mLogCombined << "Brake(" << KAPC_WHEEL_NAMES[luWheelIndex] << "):" << lfBrake << "\t";
+                BrnSound::Debug::DebugComponent::mLogCombined << "Peel(" << KAPC_WHEEL_NAMES[luWheelIndex] << "):" << lfPeel << "\t";
             }
         }
-
-        WheelSide& lrSide = mWheelData.maSide[liSide];
-        lrSide.mbIsOnGround.Update(liGrounded != 0);
-        lrSide.mfBrake = Approach(lrSide.mfBrake, lfSideBrake, 100.0f, 100.0f);
-        lrSide.mfPeel = Approach(lrSide.mfPeel, lfSidePeel, 100.0f, 100.0f);
-        lrSide.mfLateral = lfSideLateral >= 1.0f
-            ? lfSideLateral : Approach(lrSide.mfLateral, lfSideLateral, 100.0f, 100.0f);
-        lrSide.mfBrakeNormalized = LerpedNormalise(
-            mWheelAttribs.mBrakeSlow, mWheelAttribs.mBrakeFast, lrSide.mfBrake, lfSpeedFraction);
-        lrSide.mfPeelNormalized = LerpedNormalise(
-            mWheelAttribs.mPeelSlow, mWheelAttribs.mPeelFast, lrSide.mfPeel, lfSpeedFraction);
-        lrSide.mfLateralNormalized = LerpedNormalise(
-            mWheelAttribs.mLateralSlow, mWheelAttribs.mLateralFast, lrSide.mfLateral, lfSpeedFraction);
-
-        if (KI_WHEELSIDE_SPEW != 0)
+        mWheelData.maSide[i].mbIsOnGround = (luSideWheelsOnGround != 0);
+        static f32 KF_LONG_DOWN_LAG = 100.0f;                                         // :821, 0x82F2FD1C
+        static f32 KF_LONG_UP_LAG = 100.0f;                                           // :822, 0x82F2FD20
+        static f32 KF_LAT_DOWN_LAG = 100.0f;                                          // :823, 0x82F2FD10
+        static f32 KF_LAT_UP_LAG = 100.0f;                                            // :824, 0x82F2FD14
+        static f32 KF_LAT_LAG_MAX_THRESHOLD = 1.0f;                                   // :826, 0x82F2FD18
+        // ARTIST joins the three arms before one store (0x826B7EDC / 0x826B7F10): a conditional expression.
+        mWheelData.maSide[i].mfBrake =
+            (lfBrakeSide - mWheelData.maSide[i].mfBrake > KF_LONG_UP_LAG) ? mWheelData.maSide[i].mfBrake + KF_LONG_UP_LAG :  // :829
+            (mWheelData.maSide[i].mfBrake - lfBrakeSide > KF_LONG_DOWN_LAG) ? mWheelData.maSide[i].mfBrake - KF_LONG_DOWN_LAG :
+            lfBrakeSide;
+        mWheelData.maSide[i].mfPeel =
+            (lfPeelSide - mWheelData.maSide[i].mfPeel > KF_LONG_UP_LAG) ? mWheelData.maSide[i].mfPeel + KF_LONG_UP_LAG :   // :833
+            (mWheelData.maSide[i].mfPeel - lfPeelSide > KF_LONG_DOWN_LAG) ? mWheelData.maSide[i].mfPeel - KF_LONG_DOWN_LAG :
+            lfPeelSide;
+        if (lfLateralSide < KF_LAT_LAG_MAX_THRESHOLD)                                 // :837
         {
-            CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-            lrLog << "SideLat(" << KAPC_SIDE_NAMES[liSide] << "):" << lfSideLateral << "\t";
-            lrLog << "SideBrake(" << KAPC_SIDE_NAMES[liSide] << "):" << lfSideBrake << "\t";
-            lrLog << "SidePeel(" << KAPC_SIDE_NAMES[liSide] << "):" << lfSidePeel << "\t";
-            lrLog << "SideLatNorm(" << KAPC_SIDE_NAMES[liSide] << "):"
-                  << lrSide.mfLateralNormalized << "\t";
-            lrLog << "SideBrakeNorm(" << KAPC_SIDE_NAMES[liSide] << "):"
-                  << lrSide.mfBrakeNormalized << "\t";
-            lrLog << "SidePeelNorm(" << KAPC_SIDE_NAMES[liSide] << "):"
-                  << lrSide.mfPeelNormalized << "\t";
+            mWheelData.maSide[i].mfLateral =
+                (lfLateralSide - mWheelData.maSide[i].mfLateral > KF_LAT_UP_LAG) ? mWheelData.maSide[i].mfLateral + KF_LAT_UP_LAG :   // :840
+                (mWheelData.maSide[i].mfLateral - lfLateralSide > KF_LAT_DOWN_LAG) ? mWheelData.maSide[i].mfLateral - KF_LAT_DOWN_LAG :
+                lfLateralSide;
         }
-        SetMixerInputValue(liSide, liGrounded == 0 ? 0x7FFF : 0);
+        else
+        {
+            mWheelData.maSide[i].mfLateral = lfLateralSide;                           // :845
+        }
+        mWheelData.maSide[i].mfBrakeNormalized = LerpedNormalise(
+            mWheelAttribs.mBrakeSlow, mWheelAttribs.mBrakeFast, mWheelData.maSide[i].mfBrake, lfToleranceSpeedMultipler);   // :856
+        mWheelData.maSide[i].mfPeelNormalized = LerpedNormalise(
+            mWheelAttribs.mPeelSlow, mWheelAttribs.mPeelFast, mWheelData.maSide[i].mfPeel, lfToleranceSpeedMultipler);      // :863
+        mWheelData.maSide[i].mfLateralNormalized = LerpedNormalise(
+            mWheelAttribs.mLateralSlow, mWheelAttribs.mLateralFast, mWheelData.maSide[i].mfLateral, lfToleranceSpeedMultipler);   // :870
+        switch (i)                                                                    // :873
+        {
+        case 0:
+            SetMixerInputValue(0, luSideWheelsOnGround == 0 ? 0x7FFF : 0);            // :877
+            break;
+        case 1:
+            SetMixerInputValue(1, luSideWheelsOnGround == 0 ? 0x7FFF : 0);            // :883
+            break;
+        default:
+            CGS_FAIL_AT("Shouldn't get here", BRN_WHEELCONTROL_CPP_FILE, 889);
+            break;
+        }
+        if (KI_WHEELSIDE_SPEW != 0)                                                   // :894
+        {
+            BrnSound::Debug::DebugComponent::mLogCombined << "SideLat(" << KAPC_SIDE_NAMES[i] << "):" << lfLateralSide << "\t";
+            BrnSound::Debug::DebugComponent::mLogCombined << "SideBrake(" << KAPC_SIDE_NAMES[i] << "):" << lfBrakeSide << "\t";
+            BrnSound::Debug::DebugComponent::mLogCombined << "SidePeel(" << KAPC_SIDE_NAMES[i] << "):" << lfPeelSide << "\t";
+            BrnSound::Debug::DebugComponent::mLogCombined << "SideLatNorm(" << KAPC_SIDE_NAMES[i] << "):"
+                                                          << mWheelData.maSide[i].mfLateralNormalized << "\t";
+            BrnSound::Debug::DebugComponent::mLogCombined << "SideBrakeNorm(" << KAPC_SIDE_NAMES[i] << "):"
+                                                          << mWheelData.maSide[i].mfBrakeNormalized << "\t";
+            BrnSound::Debug::DebugComponent::mLogCombined << "SidePeelNorm(" << KAPC_SIDE_NAMES[i] << "):"
+                                                          << mWheelData.maSide[i].mfPeelNormalized << "\t";
+        }
     }
-
-    if (KI_WHEELSIDE_SPEW != 0)
+    if (KI_WHEELSIDE_SPEW != 0)                                                       // :903
+    {
         BrnSound::Debug::DebugComponent::mLogCombined << "\n";
-    if (KI_WHEEL_SPEW != 0)
+    }
+    if (KI_WHEEL_SPEW != 0)                                                           // :904
+    {
         BrnSound::Debug::DebugComponent::mLogCombined << "\n";
+    }
 }
 
 void WheelControl::UpdateDriftingRPM()

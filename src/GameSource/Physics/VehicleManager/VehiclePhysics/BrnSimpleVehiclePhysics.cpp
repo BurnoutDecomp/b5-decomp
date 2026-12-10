@@ -23,6 +23,7 @@
 // (the vmul + two vmaddfp chain in the asm). Graphics = physics with comWorld SUBTRACTED from
 // the translation; Set = physics with comWorld ADDED back.
 #define CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\vehiclephysics\\BrnSimpleVehiclePhysics.h"
+#define CGS_ARTIST_FILE_WHEEL_H "..\\..\\..\\GameSource\\Physics/VehicleManager/VehiclePhysics/Wheel.h"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -400,10 +401,10 @@ namespace Vehicle
         const u16 lu16TagHi = static_cast<u16>(lu32CollisionTag >> 16);
         const u16 lu16TagLo = static_cast<u16>(lu32CollisionTag & 0xFFFFu);
 
-        CGS_ASSERT(lrWheel.mPosition.mV.v[0] == lrWheel.mPosition.mV.v[0] &&
+        CGS_ASSERT_AT(lrWheel.mPosition.mV.v[0] == lrWheel.mPosition.mV.v[0] &&
                    lrWheel.mPosition.mV.v[1] == lrWheel.mPosition.mV.v[1] &&
                    lrWheel.mPosition.mV.v[2] == lrWheel.mPosition.mV.v[2],
-                   "Invalid wheel position: , please tell Graham D.");   // vcmpeqfp NaN sweep
+                   "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);   // vcmpeqfp NaN sweep
 
         // world position of the wheel: the three rotation rows scaled by the local lanes,
         // seeded with the translation row (exactly the console's vmaddfp cascade).
@@ -492,10 +493,10 @@ namespace Vehicle
 
         // 0x825D8650..0x825D86B8 -- the same three-lane NaN sweep AddTractionPoint runs, with
         // the same console-authored message (Wheel.h:368).
-        CGS_ASSERT(lrWheel.mPosition.mV.v[0] == lrWheel.mPosition.mV.v[0] &&
+        CGS_ASSERT_AT(lrWheel.mPosition.mV.v[0] == lrWheel.mPosition.mV.v[0] &&
                    lrWheel.mPosition.mV.v[1] == lrWheel.mPosition.mV.v[1] &&
                    lrWheel.mPosition.mV.v[2] == lrWheel.mPosition.mV.v[2],
-                   "Invalid wheel position: , please tell Graham D.");
+                   "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);
 
         // 0x825D8774 `lbz r9, 1668(r26)` == mSimpleAttribs (+0x5A0) + mbIsValid (+0xE4).
         CGS_ASSERT_AT(GetSimpleAttribs()->IsValid(), "GetSimpleAttribs()->IsValid()", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 511);  // :511
@@ -682,10 +683,10 @@ namespace Vehicle
 
         // 0x825D88B8..0x825D8924 -- Wheel::GetPosition() inlined: the three-lane NaN
         // self-compare with the console-authored message (Wheel.h:412, `li r5, 0x19C`).
-        CGS_ASSERT(lrWheel.mPosition.mV.v[0] == lrWheel.mPosition.mV.v[0] &&
+        CGS_ASSERT_AT(lrWheel.mPosition.mV.v[0] == lrWheel.mPosition.mV.v[0] &&
                    lrWheel.mPosition.mV.v[1] == lrWheel.mPosition.mV.v[1] &&
                    lrWheel.mPosition.mV.v[2] == lrWheel.mPosition.mV.v[2],
-                   "Invalid wheel position: , please tell Graham D.");
+                   "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);
 
         // 0x825D89C8/0x825D89D8 -- the spin angle: mIntegrationVariables lane .z (the
         // accumulated wheel rotation the drivetrain integrates at 0x8261F494).
@@ -696,10 +697,10 @@ namespace Vehicle
         {
             // 0x825D8A08..0x825D8A70 -- the console runs GetPosition() (and its NaN assert)
             // a SECOND time on this path.
-            CGS_ASSERT(lrWheel.mPosition.mV.v[0] == lrWheel.mPosition.mV.v[0] &&
+            CGS_ASSERT_AT(lrWheel.mPosition.mV.v[0] == lrWheel.mPosition.mV.v[0] &&
                        lrWheel.mPosition.mV.v[1] == lrWheel.mPosition.mV.v[1] &&
                        lrWheel.mPosition.mV.v[2] == lrWheel.mPosition.mV.v[2],
-                       "Invalid wheel position: , please tell Graham D.");
+                       "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);
 
             // Buckle angle (0x825D8B10..0x825D8B9C): (2*|posZ - streamedZ|)^2, clamped.
             // The SQUARE is the angle in radians -- faithful on both platforms (bank §7.3);
@@ -799,8 +800,8 @@ namespace Vehicle
         for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
         {
             const Wheel& lrWheel = maWheels[liWheel];
-            CGS_ASSERT(vpu::IsValid(lrWheel.mPosition),
-                       "Invalid wheel position: , please tell Graham D.");
+            CGS_ASSERT_AT(vpu::IsValid(lrWheel.mPosition),
+                       "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);
 
             // The wheel's lowest point in graphics/model space:
             //     COM offset + wheel centre - (0, radius, 0).
@@ -887,10 +888,10 @@ namespace Vehicle
 
             // close-but-not-touching: how high does this wheel's lowest point sit above its
             // contact, along the body up axis?
-            CGS_ASSERT(lrWheel.mPosition.mV.v[0] == lrWheel.mPosition.mV.v[0] &&
+            CGS_ASSERT_AT(lrWheel.mPosition.mV.v[0] == lrWheel.mPosition.mV.v[0] &&
                        lrWheel.mPosition.mV.v[1] == lrWheel.mPosition.mV.v[1] &&
                        lrWheel.mPosition.mV.v[2] == lrWheel.mPosition.mV.v[2],
-                       "Invalid wheel position: , please tell Graham D.");   // Wheel.h:412
+                       "Invalid wheel position: , please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);   // Wheel.h:412
 
             // localBottom = wheel.mPosition with the y lane dropped by the radius
             // (mSlipVariables.w) -- the vsubfp + vrlimi(mask 4) pair.
@@ -1354,3 +1355,5 @@ namespace Vehicle
     }
 }
 }
+
+#undef CGS_ARTIST_FILE_WHEEL_H

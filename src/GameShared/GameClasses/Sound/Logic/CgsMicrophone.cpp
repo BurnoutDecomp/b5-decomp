@@ -24,12 +24,15 @@ namespace CgsSound
 namespace Logic
 {
 
+// DWARF CgsMicrophone.cpp:45 lists ONE local, `lCnt` (:48), and the calls Microphone::Microphone (the member array's
+// default construction) and Microphone::Reset. ARTIST 0x826C3A60 runs the array construction as a four-pass loop
+// (0x826C3AC0..0x826C3B3C) and the explicit resets as a two-pass loop of two microphones each (0x826C3B70..0x826C3C60).
 MicrophoneSystem::MicrophoneSystem()
 {
-    for (s32 liMicPosition = 0; liMicPosition < E_MIC_MAX_NUM_POSITIONS; ++liMicPosition)
+    for (s32 lCnt = 0; lCnt < E_MAX_NUM_PLAYERS; ++lCnt)
     {
-        for (s32 liPlayer = 0; liPlayer < E_MAX_NUM_PLAYERS; ++liPlayer)
-            maMicrophones[liMicPosition][liPlayer].Reset();
+        maMicrophones[E_MIC_CAMERA][lCnt].Reset();
+        maMicrophones[E_MIC_PLAYER][lCnt].Reset();
     }
 
     miNumPlayers = 0;

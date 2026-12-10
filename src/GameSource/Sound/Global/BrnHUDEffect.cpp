@@ -997,8 +997,8 @@ bool HUDEffect::FindEventMapping(const Attrib::Gen::presentationcomponent& arCom
         return false;
 
     const u32 luNumMappings = arComponent.NumMappings();
-    CGS_ASSERT(luNumMappings < static_cast<u32>(KI_MAX_MAPPINGS),
-               "Component reported too many mappings.");
+    CGS_ASSERT_AT(luNumMappings < static_cast<u32>(KI_MAX_MAPPINGS),
+               "Component reported too many mappings.", CGS_ARTIST_BRNHUDEFFECT_FILE, 424);
 
     if (apAudioEvent->miAction != 0)
         return false;

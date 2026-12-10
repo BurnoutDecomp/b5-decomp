@@ -102,7 +102,7 @@ namespace ContactSpy
         // no state and the assert is CGS_ASSERT-stamped.
         const ContactSpyData::TrafficContactQueue* GetTrafficContacts() const
         {
-            CGS_ASSERT(mpData != 0, "mpData != NULL");
+            CGS_ASSERT_AT(mpData != 0, "mpData != NULL", BRN_CONTACTSPYINTERFACE_H_ASSERT_FILE, 187);
             return mpData->GetTrafficContacts();
         }
 
@@ -173,13 +173,13 @@ namespace ContactSpy
         // in the whole image, was a log-once stub until it was bodied this wave.
         const ContactSpyData::PhysicalCarPartContactQueue* GetPhysicalCarPartContacts() const
         {
-            CGS_ASSERT(mpData != 0, "mpData != NULL");
+            CGS_ASSERT_AT(mpData != 0, "mpData != NULL", BRN_CONTACTSPYINTERFACE_H_ASSERT_FILE, 195);
             return mpData->GetPhysicalCarPartContacts();
         }
 
         const ContactSpyData::HingedCarPartContactQueue* GetHingedPartContacts() const
         {
-            CGS_ASSERT(mpData != 0, "mpData != NULL");
+            CGS_ASSERT_AT(mpData != 0, "mpData != NULL", BRN_CONTACTSPYINTERFACE_H_ASSERT_FILE, 203);
             return mpData->GetHingedPartContacts();
         }
 
@@ -199,7 +199,7 @@ namespace ContactSpy
         // image appends to its source, VehicleManager::mDiscardedContacts (see UpdateResolver).
         const ContactSpyData::DiscardedContactQueue* GetDiscardedContacts() const
         {
-            CGS_ASSERT(mpData != 0, "mpData != NULL");
+            CGS_ASSERT_AT(mpData != 0, "mpData != NULL", BRN_CONTACTSPYINTERFACE_H_ASSERT_FILE, 219);
             return mpData->GetDiscardedContacts();
         }
 

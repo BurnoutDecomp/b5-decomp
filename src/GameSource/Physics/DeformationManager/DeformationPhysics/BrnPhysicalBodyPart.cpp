@@ -1135,7 +1135,7 @@ namespace Deformation
         const __vector4 lCompared = __vrlimi(lDifference, lDifference, 1, 1);
         const rw::math::vpu::MaskScalar lMismatch(
             __vcmpgtfp(lCompared, XMVectorReplicate(KF_SKIN_BLEND_TOLERANCE)));
-        CGS_ASSERT(!lMismatch.GetBool(), "Mismatch Opt/Unopt skinned point");
+        CGS_ASSERT_AT(!lMismatch.GetBool(), "Mismatch Opt/Unopt skinned point", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 257);
 
         // `stvx128 v127, r0, r3` -- the OPTIMISED vector is the one returned.
         return lvOptimised;
@@ -2438,7 +2438,7 @@ namespace Deformation
         const __vector4 vChecked = __vrlimi(vAbs, vAbs, 1, 1);
         unsigned int luInertiaCR = 0;
         __vcmpgtfpR(vChecked, XMVectorReplicate(KF_INERTIA_DEGENERATE_EPSILON), &luInertiaCR);
-        CGS_ASSERT(XMComparisonAnyTrue(luInertiaCR), "Bad inertia: ");
+        CGS_ASSERT_AT(XMComparisonAnyTrue(luInertiaCR), "Bad inertia: ", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 548);
 
         const f32 lfX = 1.0f / lInertia.mV.x;
         const f32 lfY = 1.0f / lInertia.mV.y;

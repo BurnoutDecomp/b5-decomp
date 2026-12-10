@@ -29,6 +29,7 @@
 #include <cstdlib>
 #include <cstring>
 #define CGS_ARTIST_CGSSTRINGUTILS_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h"
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Global/BrnMusicEffect.cpp"
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_MUSICEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Global/BrnMusicEffect.cpp"
 
@@ -501,7 +502,7 @@ u32 MusicEffect::GetStreamFromVideoName(u32 auName) const
         return auName;
     const Module::SoundLogicModule* lpModule =
         static_cast<const Module::SoundLogicModule*>(mpLogicModule);
-    CGS_ASSERT(lpModule != 0, "lpLogicModule");
+    CGS_ASSERT_AT(lpModule != 0, "lpLogicModule", CGS_ARTIST_FILE, 1022);
     if (!lpModule)
         return auName;
     Attrib::RefSpec lConfiguration;
@@ -1317,3 +1318,5 @@ void MusicEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
 
 } // namespace Logic
 } // namespace BrnSound
+
+#undef CGS_ARTIST_FILE

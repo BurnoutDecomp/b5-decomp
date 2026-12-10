@@ -28,7 +28,6 @@
 #include "GameShared/GameClasses/SceneManager/CacheManager/CgsTriangleCacheManagerIO.h" // InEventUpdateCachedPosition (32B)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h"  // GetHalfExtent / GetPosition
 #include <cmath>                                                               // std::sqrt (the rsqrt NR chain's answer)
-#define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
 // includes folded in from the BrnPhysicalTrafficManager_w*.cpp partfiles (2026-09-15)
 #include "GameShared/GameClasses/Physics/CgsPhysicsSimulationModuleIO.h"               // PhysicsSimulationIO::OutputBuffer + OutJointSpyQueue
 #include "GameShared/GameClasses/Physics/CgsPhysicsSimulationIO_Events.h"              // OutJointSpy
@@ -37,7 +36,9 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h" // VehicleManagerOutputInterface + the fine queue
 #include "GameSource/Physics/BrnPhysicsModuleIO_PotentialContactInterface.h"     // PotentialContactInterface::AddEvent + the custom-queue ids (AddArticulatedJointContacts)
 #define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
+#define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
 #define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficVehicle.cpp"
+#define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
 static const char KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h";
 
@@ -1202,8 +1203,8 @@ void PhysicalTrafficManager::ResolveArticulatedJoints()
             continue;
         }
 
-        CGS_ASSERT(rw::math::vpu::IsValid(lpTrafficVehicle->mpVehicleBody->GetTransform()),
-                   "Cab has invalid transform, ID ");                                   // :2570
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lpTrafficVehicle->mpVehicleBody->GetTransform()),
+                   "Cab has invalid transform, ID ", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2570);                                   // :2570
 
         const s32 liJointIndex = lpTrafficVehicle->miJointIndex;
         const s32 liTrailerIndex = mArticulatedJointPool.GetIndexOfOtherHalf(
@@ -1218,8 +1219,8 @@ void PhysicalTrafficManager::ResolveArticulatedJoints()
         PhysicalTrafficVehicle* lpCab     = lpTrafficVehicle;
         PhysicalTrafficVehicle* lpTrailer = GetTrafficVehicle(liTrailerIndex);
 
-        CGS_ASSERT(rw::math::vpu::IsValid(lpTrailer->mpVehicleBody->GetTransform()),
-                   "Trailer has invalid transform, ID ");                                // :2596
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lpTrailer->mpVehicleBody->GetTransform()),
+                   "Trailer has invalid transform, ID ", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2596);                                // :2596
         CGS_ASSERT_AT(lpCab->GetArticulatedVehicleType()
                        == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB,
                    "lpCab->GetArticulatedVehicleType() == PhysicalTrafficVehicle::E_ARTICULATE_VEHICLE_CAB", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 2598);      // :2598
@@ -1831,8 +1832,8 @@ namespace Vehicle
             // The console streams the message ("Tried to add traffic <index> to physics module
             // twice\n"); collapsed to the static text, which is the committed precedent for
             // streamed asserts whose only variable part is the index the caller already has.
-            CGS_ASSERT(static_cast<u32>(maTrafficEntityIDs[liVehicle]) != luGlobalEntityId,
-                       "Tried to add traffic vehicle to physics module twice");          // :1110
+            CGS_ASSERT_AT(static_cast<u32>(maTrafficEntityIDs[liVehicle]) != luGlobalEntityId,
+                       "Tried to add traffic vehicle to physics module twice", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 1110);          // :1110
         }
 
         const s32 liFreeVehicleIndex = GetFreeTrafficVehicleWithPhysics(
@@ -1851,11 +1852,11 @@ namespace Vehicle
         const u32 luEntityIndex =
             lrCreateTrafficEvent.mVolumeInstanceID.GetEntityIDEntityIndex();
 
-        CGS_ASSERT(mu8GlobalToPhysicalEntityIndexMap[luEntityIndex] == KU8_INVALID_MAP,
+        CGS_ASSERT_AT(mu8GlobalToPhysicalEntityIndexMap[luEntityIndex] == KU8_INVALID_MAP,
                    "mu8GlobalToPhysicalEntityIndexMap[lCreateTrafficEvent.mVolumeInstanceID."
-                   "GetEntityId().GetEntityIndex()] == KU8_INVALID_MAP");                // :1139
-        CGS_ASSERT(liFreeVehicleIndex >= 0 && liFreeVehicleIndex < KU8_INVALID_MAP,
-                   "liFreeVehicleIndex >= 0 && liFreeVehicleIndex < KU8_INVALID_MAP");   // :1140
+                   "GetEntityId().GetEntityIndex()] == KU8_INVALID_MAP", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 1139);                // :1139
+        CGS_ASSERT_AT(liFreeVehicleIndex >= 0 && liFreeVehicleIndex < KU8_INVALID_MAP,
+                   "liFreeVehicleIndex >= 0 && liFreeVehicleIndex < KU8_INVALID_MAP", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 1140);   // :1140
 
         mu8GlobalToPhysicalEntityIndexMap[luEntityIndex] = static_cast<u8>(liFreeVehicleIndex);
         mAddedTrafficVehicles.SetBit(static_cast<u32>(liFreeVehicleIndex));
@@ -2242,3 +2243,4 @@ namespace Vehicle
 
 #undef CGS_ARTIST_FILE
 #undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP
+#undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP

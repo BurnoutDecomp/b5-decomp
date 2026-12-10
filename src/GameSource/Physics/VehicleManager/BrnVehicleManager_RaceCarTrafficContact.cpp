@@ -378,8 +378,8 @@ void VehicleManager::DecideOutcomeOfRaceCarTrafficContact(u16 luActiveRaceCarInd
     (void)lPointOnRaceCar;    // accepted, never read by the console body
     (void)lPointOnTraffic;
 
-    CGS_ASSERT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(lContactNormal),
-               "Bad normal in DecideOutcomeOfRaceCarTrafficContact: ");
+    CGS_ASSERT_AT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(lContactNormal),
+               "Bad normal in DecideOutcomeOfRaceCarTrafficContact: ", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 8072);
     CGS_ASSERT_AT(lpxOutResponseFlags != 0, "lpxOutResponseFlags != NULL", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 8079);
 
     *lpxOutResponseFlags = 0;
@@ -874,8 +874,8 @@ void VehicleManager::DoCrashPredictionForRaceCarAndTrafficVehicle(
     CGS_ASSERT_AT(lpDeformationInterface != 0, "lpDeformationInterface", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9483);
 
     const Vector3& lrNormal = lpContact->mNormal;
-    CGS_ASSERT(lrNormal.mV.v[0] == lrNormal.mV.v[0] && lrNormal.mV.v[1] == lrNormal.mV.v[1] && lrNormal.mV.v[2] == lrNormal.mV.v[2],
-               "Invalid contact: ");
+    CGS_ASSERT_AT(lrNormal.mV.v[0] == lrNormal.mV.v[0] && lrNormal.mV.v[1] == lrNormal.mV.v[1] && lrNormal.mV.v[2] == lrNormal.mV.v[2],
+               "Invalid contact: ", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 9486);
 
     if (!lpContactPairAverager->AddContactPair(*lpContact))
     {

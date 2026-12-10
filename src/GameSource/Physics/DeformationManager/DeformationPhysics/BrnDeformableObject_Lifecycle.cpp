@@ -1232,9 +1232,9 @@ namespace Deformation
         // ---- pass 2: consistency sweep (tripwire only; the console composes a diagnostic) -------
         for (s32 liPart = 0; liPart < miNumIKBodyParts; ++liPart)
         {
-            CGS_ASSERT(maPartStates[liPart] != static_cast<u8>(E_PART_STATE_HINGED) &&
+            CGS_ASSERT_AT(maPartStates[liPart] != static_cast<u8>(E_PART_STATE_HINGED) &&
                        maPartStates[liPart] != static_cast<u8>(E_PART_STATE_DETATCHED),
-                       "Part: State: ");   // the ":2609" composed "Part: %d State: %d" dump
+                       "Part: State: ", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 2609);   // the ":2609" composed "Part: %d State: %d" dump
         }
 
         // ---- tail: no physical or hinged parts remain -------------------------------------------

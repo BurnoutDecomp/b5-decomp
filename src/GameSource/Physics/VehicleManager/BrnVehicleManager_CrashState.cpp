@@ -696,8 +696,8 @@ namespace Vehicle
                 const Wheel::RoadContact& lRoadContact =
                     lrCar.GetWheel(static_cast<EVehicleDrivenWheel>(liWheel)).mRoadContact;        // 0x826362FC..24
 
-                CGS_ASSERT(gbReadSurfaceProperties,
-                           "Trying to read surface 'is water' property before surface properties have been loaded");   // :9368
+                CGS_ASSERT_AT(gbReadSurfaceProperties,
+                           "Trying to read surface 'is water' property before surface properties have been loaded", CGS_ARTIST_BRNVEHICLEMANAGER_CRASHSTATE_FILE, 9368);   // :9368
 
                 const u16 lu16Tag      = lRoadContact.mCollisionTag.GetMaterialTag();   // lhz +0x26 (low halfword)
                 const s32 liSurfaceId  = static_cast<s32>((lu16Tag & BrnWorld::KU_COLLISION_MASK_SURFACE_ID) >> 4);   // srwi 4 ; clrlwi 26

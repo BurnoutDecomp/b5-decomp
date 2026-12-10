@@ -611,9 +611,9 @@ namespace Vehicle
             {
                 continue;
             }
-            CGS_ASSERT(maeRaceCarTypes[liRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
+            CGS_ASSERT_AT(maeRaceCarTypes[liRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
                        "Recieved network driver controls for active race car liRaceCarIndex "
-                       "which is of non-network type maeRaceCarTypes[liRaceCarIndex]");         // :4098
+                       "which is of non-network type maeRaceCarTypes[liRaceCarIndex]", CGS_ARTIST_BRNVEHICLEMANAGERPLAYERSTATS_FILE, 4098);         // :4098
 
             RaceCarPhysics* const lpRaceCarPhysics = &maRaceCarVehicles[liRaceCarIndex];        // mulli 0x1460 ; +0x740
             VehicleDriver*  const lpVehicleDriver  = &maRaceCarDrivers[liRaceCarIndex];         // mulli 0xE0 ; +0x40

@@ -244,12 +244,12 @@ void PhysicalTrafficManager::ReadTrafficTractionLineTestResults(
 
         PhysicalTrafficVehicle& lrVehicle = mpaTrafficVehicles[liVehicle];
 
-        CGS_ASSERT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");                          // h:382
+        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
+                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);                          // h:382
         CGS_ASSERT_AT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,
                    "lpTrafficVehicle->IsFullyPhysical()", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1501);                             // .cpp:1501
-        CGS_ASSERT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");                          // h:382
+        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
+                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);                          // h:382
         CGS_ASSERT_AT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,
                    "IsFullyPhysical()", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 391);                                               // h:391
 

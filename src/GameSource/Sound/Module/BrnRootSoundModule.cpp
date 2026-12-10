@@ -242,9 +242,9 @@ namespace Module
         const RegistryBootInfo* lpInfo = 0;
         if (meCurrentRegistry == 0)
         {
-            CGS_ASSERT(mu32CurrentRegistry <
+            CGS_ASSERT_AT(mu32CurrentRegistry <
                            sizeof(skaBaseRegistryInfo) / sizeof(skaBaseRegistryInfo[0]),
-                       "mu32CurrentRegistry < RegistryBootInfo count");
+                       "mu32CurrentRegistry < RegistryBootInfo count", CGS_ARTIST_BRNROOTSOUNDMODULE_FILE, 1240);
             lpInfo = &skaBaseRegistryInfo[mu32CurrentRegistry];
         }
         else if (meCurrentRegistry == 1)

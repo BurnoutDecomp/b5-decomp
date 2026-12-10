@@ -43,6 +43,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h"
+#define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
 
 // ARTIST's __FILE__ for these bodies: they were defined in BrnPhysicalTrafficManager.cpp, compiled
 // through the BrnPhysicsUnity2 unity file (string read at 0x820945F0 by PhysicallyCrashTrafficCar).
@@ -198,8 +199,8 @@ void PhysicalTrafficManager::SetTrafficVehicleCrashing(
         lGlobalCrasherID = maTrafficEntityIDs[EntityIndexOf(lCrasherEntityID)];
 
     // BrnPhysicalTrafficManager.cpp:2101 -- the console streams the id into the message.
-    CGS_ASSERT(static_cast<u32>(lGlobalTrafficID) != static_cast<u32>(lGlobalCrasherID),
-               "Traffic entity  crashed into itself");
+    CGS_ASSERT_AT(static_cast<u32>(lGlobalTrafficID) != static_cast<u32>(lGlobalCrasherID),
+               "Traffic entity  crashed into itself", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2101);
 
     lpVehicle = GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
     SimpleVehiclePhysics* const lpBody = lpVehicle->mpVehicleBody;
@@ -280,8 +281,8 @@ void PhysicalTrafficManager::SetTrafficVehicleChecked(
     BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
     Vector3 lContactPointOnTraffic)
 {
-    CGS_ASSERT(EntityOwnerOf(lTrafficEntityID) == 2u,
-               "EntityOwnerOf(lTrafficEntityID) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
+    CGS_ASSERT_AT(EntityOwnerOf(lTrafficEntityID) == 2u,
+               "EntityOwnerOf(lTrafficEntityID) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2319);
     const u16 lu16TrafficIndex = EntityIndexOf(lTrafficEntityID);
     CGS_ASSERT_AT(lu16TrafficIndex < 20u, "lu16TrafficIndex < ku8TotalMaxNumPhysicalTraffic", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2323);
 
@@ -349,8 +350,8 @@ void PhysicalTrafficManager::SetTrafficVehicleSlammed(
     // The vehicle output / deformation interfaces and the contact point are only forwarded to
     // the articulated other-half recursion below.
 
-    CGS_ASSERT(EntityOwnerOf(lTrafficEntityID) == 2u,
-               "EntityOwnerOf(lTrafficEntityID) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
+    CGS_ASSERT_AT(EntityOwnerOf(lTrafficEntityID) == 2u,
+               "EntityOwnerOf(lTrafficEntityID) == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2227);
     const u16 lu16TrafficIndex = EntityIndexOf(lTrafficEntityID);
     CGS_ASSERT_AT(lu16TrafficIndex < 20u, "lu16TrafficIndex < ku8TotalMaxNumPhysicalTraffic", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2231);
 
@@ -471,3 +472,4 @@ void PhysicalTrafficManager::TestForNearMissFreakOut(
 }   // namespace BrnPhysics
 
 #undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H
+#undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP

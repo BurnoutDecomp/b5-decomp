@@ -342,7 +342,7 @@ State* StateManager::CreateState(s32 liStateType)
             }
         }
     }
-    CGS_ASSERT(lpMatch != 0, "Failed to find State Object");
+    CGS_ASSERT_AT(lpMatch != 0, "Failed to find State Object", CGS_ARTIST_CGSSTATEMANAGER_FILE, 374);
     if (!lpMatch)
         return 0;
     State* lpState = lpMatch->CreateObject(0);
@@ -400,7 +400,7 @@ EffectBase* StateManager::CreateEffectObject(s32 liInstanceId, s32 liEffectId)
             }
         }
     }
-    CGS_ASSERT(lpMatch != 0, "Failed to find Effect Object");
+    CGS_ASSERT_AT(lpMatch != 0, "Failed to find Effect Object", CGS_ARTIST_CGSSTATEMANAGER_FILE, 224);
     if (!lpMatch)
         return 0;
     EffectObject* lpEffect = lpMatch->CreateObject(0);
@@ -442,7 +442,7 @@ EffectBase* StateManager::CreateEffectControl(s32 liInstanceId, s32 liEffectId)
             }
         }
     }
-    CGS_ASSERT(lpMatch != 0, "Failed to find Effect Object");
+    CGS_ASSERT_AT(lpMatch != 0, "Failed to find Effect Object", CGS_ARTIST_CGSSTATEMANAGER_FILE, 306);
     if (!lpMatch)
         return 0;
     EffectControl* lpEffect = lpMatch->CreateObject(0);

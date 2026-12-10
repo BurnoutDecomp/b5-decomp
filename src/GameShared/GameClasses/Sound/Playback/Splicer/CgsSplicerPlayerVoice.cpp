@@ -139,11 +139,16 @@ SplicerPlayerVoice::~SplicerPlayerVoice()
     // destructors, plus the intervening vtable rewrites, are emitted implicitly here.
 }
 
+// DWARF CgsSplicerPlayerVoice.h:126: one local, `luCpuTicks`. ARTIST 0x826E1448 asks the splice first (Splice::GetCpuTicks
+// 0x826A3808, an integer), then adds the inlined GenericRwacVoice::GetCpuTicks to its float conversion.
 f32 SplicerPlayerVoice::GetCpuTicks()
 {
-    const f32 lfSpliceTicks = mpSplice
-        ? static_cast<f32>(mpSplice->GetCpuTicks()) : 0.0f;
-    return lfSpliceTicks + GenericRwacVoice::GetCpuTicks();
+    u32 luCpuTicks = 0;
+    if (mpSplice)
+    {
+        luCpuTicks = mpSplice->GetCpuTicks();
+    }
+    return static_cast<f32>(luCpuTicks) + GenericRwacVoice::GetCpuTicks();
 }
 
 Voice::EProfileVoiceType SplicerPlayerVoice::GetProfileVoiceType()

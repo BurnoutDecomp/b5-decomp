@@ -128,6 +128,7 @@
 #include "../../GameShared/GameClasses/Sound/Playback/AEMS/CgsAemsInterfaceImplementation.cpp"
 #include "../../GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.cpp"
 #include "../../GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerContent.cpp"
+#include "../../GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerPlayerVoice.cpp"  // ARTIST 0x826E1448 sits between the SplicerContent and the SpliceManager members of this range
 #include "../../GameShared/GameClasses/Sound/Playback/Splicer/SpliceManager.cpp"  // ARTIST .../Splicer/internal/SpliceManager.cpp
 #include "../../GameShared/GameClasses/Sound/Playback/Splicer/internal/SpliceObjects.cpp"
 #include "../../GameShared/GameClasses/Sound/Playback/Plugins/Ginsu/GinsuPlayer.cpp"  // also holds CgsGinsuSlot.cpp's function (x360 tree)

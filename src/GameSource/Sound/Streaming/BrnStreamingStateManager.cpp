@@ -4,6 +4,7 @@
 #include "GameSource/Sound/Streaming/BrnIStreamUser.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // gpDebugPrint / gxMessageFilterFlags (UpdateParams re-post spew)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Streaming/BrnStreamingStateManager.cpp"
 // =============================================================================
 // BrnSound::Logic::Streaming::StreamingStateManager -- out-of-line bodies.
 //
@@ -370,7 +371,7 @@ void StreamingStateManager::CheckForDuplicates(u32 auSourceIndex) const
     {
         if (luIndex != auSourceIndex && !maPlayRequests[luIndex].mbDirty &&
             maPlayRequests[luIndex].mpAttachment == maPlayRequests[auSourceIndex].mpAttachment)
-            CGS_FAIL("[Stream] User made multiple requests");
+            CGS_FAIL_AT("[Stream] User made multiple requests", CGS_ARTIST_FILE, 487);
     }
 }
 
@@ -511,3 +512,5 @@ void StreamingStateManager::UpdateParams(f32 lfTimeStep)
 
 #undef KAC_ARTIST_ASSERT_FILE
 #undef KAC_STREAMING_STATE_MANAGER_FILE
+
+#undef CGS_ARTIST_FILE

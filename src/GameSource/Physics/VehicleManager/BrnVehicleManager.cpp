@@ -6527,7 +6527,7 @@ void VehicleManager::HandleRaceCarWorldPotentialContact(
     // 0x8263E460..0x8263E5A0 (:5965). The console streams the offending normal after the prefix;
     // message-buffer streaming is lowered to the static prefix per the standing rule.
     const Vector3 lContactNormal = lContact.mNormal;   // v125 (spilled to var_120 around the asserts)
-    CGS_ASSERT(IsUnitLength(lContactNormal), "Bad normal in HandleRaceCarWorldPotentialContact: ");
+    CGS_ASSERT_AT(IsUnitLength(lContactNormal), "Bad normal in HandleRaceCarWorldPotentialContact: ", CGS_ARTIST_FILE, 5965);
 
     // 0x8263E5AC / 0x8263E5DC -- the same two owner tests again on the extracted words (:5976/:5977).
     CGS_ASSERT_AT((luRaceCarEntityWord >> 24) == static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR),

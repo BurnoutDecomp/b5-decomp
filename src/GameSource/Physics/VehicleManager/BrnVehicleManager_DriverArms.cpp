@@ -166,8 +166,8 @@ namespace Vehicle
 
         // 0x825EA048..0x825EA0F4 -- BrnVehicleManager.cpp:3688 (0xE68). Console streams the id
         // ("Race car " << id << " has had multiple controller updates this frame").
-        CGS_ASSERT(!lrUpdatedCars.IsBitSet(static_cast<u32>(liVehicleID)),
-                   "Race car has had multiple controller updates this frame");
+        CGS_ASSERT_AT(!lrUpdatedCars.IsBitSet(static_cast<u32>(liVehicleID)),
+                   "Race car has had multiple controller updates this frame", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3688);
 
         // 0x825EA190..0x825EA1AC -- claim the bit for this frame.
         lrUpdatedCars.SetBit(static_cast<u32>(liVehicleID));
@@ -287,8 +287,8 @@ namespace Vehicle
             CGS_ASSERT_AT(liVehicleID < static_cast<s32>(E_ACTIVE_RACE_CAR_INDEX_COUNT),
                        "lpControls->miVehicleID < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3803);
             // BrnVehicleManager.cpp:3804 (0xEDC) -- streamed with the car index.
-            CGS_ASSERT(!lrUpdatedCars.IsBitSet(static_cast<u32>(liVehicleID)),
-                       "Race car has had multiple controller updates this frame");
+            CGS_ASSERT_AT(!lrUpdatedCars.IsBitSet(static_cast<u32>(liVehicleID)),
+                       "Race car has had multiple controller updates this frame", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3804);
 
             lrUpdatedCars.SetBit(static_cast<u32>(liVehicleID));
 
@@ -332,23 +332,23 @@ namespace Vehicle
 
         // BrnVehicleManager.cpp:3749 (0xEA5) / :3750 (0xEA6). Both stream "lpControls->miVehicleID="
         // followed by the value; the two bounds are separate asserts on the console.
-        CGS_ASSERT(liVehicleID < static_cast<s32>(E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                   "lpControls->miVehicleID=");
-        CGS_ASSERT(liVehicleID >= 0, "lpControls->miVehicleID=");
+        CGS_ASSERT_AT(liVehicleID < static_cast<s32>(E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                   "lpControls->miVehicleID=", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3749);
+        CGS_ASSERT_AT(liVehicleID >= 0, "lpControls->miVehicleID=", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3750);
 
         const BrnWorld::ERaceCarType leRaceCarType = maeRaceCarTypes[liVehicleID];
 
         // BrnVehicleManager.cpp:3756 (0xEAC) -- streams "VehicleID=" << id << " maeRaceCarTypes[ID]="
         // << type. INACTIVE is tolerated (the record is simply dropped); anything else is a bug.
-        CGS_ASSERT(leRaceCarType == BrnWorld::E_RACE_CAR_TYPE_INACTIVE ||
+        CGS_ASSERT_AT(leRaceCarType == BrnWorld::E_RACE_CAR_TYPE_INACTIVE ||
                    leRaceCarType == BrnWorld::E_RACE_CAR_TYPE_NETWORK,
-                   "VehicleID= maeRaceCarTypes[ID]=");
+                   "VehicleID= maeRaceCarTypes[ID]=", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3756);
 
         if (leRaceCarType == BrnWorld::E_RACE_CAR_TYPE_NETWORK)
         {
             // BrnVehicleManager.cpp:3761 (0xEB1) -- streamed with the car index.
-            CGS_ASSERT(!lrUpdatedCars.IsBitSet(static_cast<u32>(liVehicleID)),
-                       "Race car has had multiple controller updates this frame");
+            CGS_ASSERT_AT(!lrUpdatedCars.IsBitSet(static_cast<u32>(liVehicleID)),
+                       "Race car has had multiple controller updates this frame", CGS_ARTIST_BRNVEHICLEMANAGER_DRIVERARMS_FILE, 3761);
             lrUpdatedCars.SetBit(static_cast<u32>(liVehicleID));
 
             VehicleDriver& lrDriver = maRaceCarDrivers[liVehicleID];

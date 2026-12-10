@@ -8,6 +8,7 @@
 #include "GameSource/Sound/Vehicles/Engines/BrnShiftControl.h"
 #include "BrnCommonTypes.h"
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"
+#include "rw/math/fpu/scalar_operation.h"   // Lerp / Clamp / Abs (LerpedNormalise, DWARF h:306 `using namespace rw::math::fpu`)
 
 // =============================================================================
 // BrnSound::Vehicles::Wheels::WheelControl  (+ leaf AIWheelControl)
@@ -172,9 +173,29 @@ private:
     void UpdateWheelsInAirRPM(f32 afTimeStep);
     void UpdateWheelStatus(f32 afTimeStep);
     void UpdateSkidValues(f32 afTimeStep);
-    f32 LerpedNormalise(const rw::math::fpu::Vector2Template<f32>& arSlow,
-                        const rw::math::fpu::Vector2Template<f32>& arFast,
-                        f32 afValue, f32 afFraction) const;
+    // DWARF BrnWheelControl.h:289 and :304: both LerpedNormalise overloads are header-inline members (no .cpp
+    // definition, no ARTIST out-of-line copy: UpdateSkidValues 0x826B78A0 expands them three times). The
+    // Vector2 form hands X() and Y() of the slow and fast pairs to the six-float form, which interpolates the
+    // range (rw::math::fpu::Lerp), takes its width and clamps |value| - min into it.
+    f32 LerpedNormalise(const rw::math::fpu::Vector2Template<f32>& lSmall,
+                        const rw::math::fpu::Vector2Template<f32>& lLarge,
+                        f32 lfValue, f32 lfT)
+    {
+        return LerpedNormalise(lSmall.X(), lLarge.X(), lSmall.Y(), lLarge.Y(), lfValue, lfT);
+    }
+    f32 LerpedNormalise(f32 lfMinSmall, f32 lfMinLarge, f32 lfMaxSmall, f32 lfMaxLarge, f32 lfValue, f32 lfT)
+    {
+        using namespace rw::math::fpu;
+        f32 lfMin = Lerp(lfMinSmall, lfMinLarge, lfT);     // h:308
+        f32 lfMax = Lerp(lfMaxSmall, lfMaxLarge, lfT);     // h:309
+        f32 lfD = lfMax - lfMin;                           // h:310
+        f32 lfResult = 0.0f;                               // h:312
+        if (lfD > 0.0f)
+        {
+            lfResult = Clamp(Abs(lfValue) - lfMin, 0.0f, lfD) / lfD;
+        }
+        return lfResult;
+    }
 
     WheelAttribs mWheelAttribs;
     WheelData mWheelData;

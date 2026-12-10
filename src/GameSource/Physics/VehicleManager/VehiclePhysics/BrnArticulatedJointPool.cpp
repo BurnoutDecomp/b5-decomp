@@ -19,6 +19,7 @@
 #include <cmath>
 #include <vectorintrinsics.h>
 #define CGS_ARTIST_BRNARTICULATEDJOINTPOOL_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\VehiclePhysics/BrnArticulatedJointPool.h"
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/BrnArticulatedJointPool.cpp"
 // This file's path as ARTIST's asserts spell it (string 0x82094F08).
 #define KAC_ARTICULATED_JOINT_POOL_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/BrnArticulatedJointPool.cpp"
 
@@ -235,7 +236,7 @@ void ArticulatedJointPool::Construct()
 // (the tail slwi/add/slwi computes this + liJointIndex*80). Both asserts are non-gating tripwires.
 ArticulatedJoint* ArticulatedJointPool::GetJoint(s32 liJointIndex)
 {
-    CGS_ASSERT(liJointIndex >= 0 && liJointIndex < KI_NUM_JOINTS, "Invalid joint index: ");
+    CGS_ASSERT_AT(liJointIndex >= 0 && liJointIndex < KI_NUM_JOINTS, "Invalid joint index: ", CGS_ARTIST_BRNARTICULATEDJOINTPOOL_H_FILE, 188);
     CGS_ASSERT_AT(IsJointInUse(liJointIndex), "IsJointInUse( liJointIndex )", CGS_ARTIST_BRNARTICULATEDJOINTPOOL_H_FILE, 189);
     return &maJoints[liJointIndex];
 }
@@ -245,7 +246,7 @@ ArticulatedJoint* ArticulatedJointPool::GetJoint(s32 liJointIndex)
 // inlined CgsBitArray bound 'invalid index : ') -- both non-gating.
 bool ArticulatedJointPool::IsJointInUse(s32 liJointIndex) const
 {
-    CGS_ASSERT(liJointIndex >= 0 && liJointIndex < KI_NUM_JOINTS, "Invalid joint index: ");
+    CGS_ASSERT_AT(liJointIndex >= 0 && liJointIndex < KI_NUM_JOINTS, "Invalid joint index: ", CGS_ARTIST_BRNARTICULATEDJOINTPOOL_H_FILE, 179);
     return mUsedJoints.IsBitSet(static_cast<u32>(liJointIndex));
 }
 
@@ -465,8 +466,8 @@ void ArticulatedJointPool::RemoveJoint(ArticulatedJointCreateBuffer* lpJointWork
     CGS_ASSERT_AT(lpJointWorkingBuffer != 0, "lpJointWorkingBuffer != NULL", KAC_ARTICULATED_JOINT_POOL_FILE, 322);          // :322
     CGS_ASSERT_AT(liJointIndex >= 0 && liJointIndex < KI_NUM_JOINTS,
                "liJointIndex >= 0 && liJointIndex < kiMaxArticulatedTrafficVehicles", KAC_ARTICULATED_JOINT_POOL_FILE, 323);    // :323
-    CGS_ASSERT(mUsedJoints.IsBitSet(static_cast<u32>(liJointIndex)),
-               "Trying to remove articulated joint ");   // :324, streamed "<i> that isn't in use"
+    CGS_ASSERT_AT(mUsedJoints.IsBitSet(static_cast<u32>(liJointIndex)),
+               "Trying to remove articulated joint ", CGS_ARTIST_FILE, 324);   // :324, streamed "<i> that isn't in use"
 
     ArticulatedJointCreateBuffer::InRemoveJoint lRemoveJointEvent;
     lRemoveJointEvent.mu64Id = GetJoint(liJointIndex)->GetJointId().mu64RawId;   // ld 0x40 / std
@@ -586,3 +587,4 @@ namespace Vehicle
 }
 }
 
+#undef CGS_ARTIST_FILE

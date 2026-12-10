@@ -159,10 +159,10 @@ namespace Vehicle
 
         // BrnVehicleManager.cpp:422 -- a per-lane vcmpeqfp(n,n) finite test on the ACCUMULATED
         // normal. Console streams the offending vector; lowered to the static prefix.
-        CGS_ASSERT(lrSlot.mNormal.mV.x == lrSlot.mNormal.mV.x
+        CGS_ASSERT_AT(lrSlot.mNormal.mV.x == lrSlot.mNormal.mV.x
                        && lrSlot.mNormal.mV.y == lrSlot.mNormal.mV.y
                        && lrSlot.mNormal.mV.z == lrSlot.mNormal.mV.z,
-                   "Invalid contact added to averager: ");
+                   "Invalid contact added to averager: ", CGS_ARTIST_BRNPOTENTIALCONTACTAVERAGER_FILE, 422);
 
         mafContactPairsCounts[liSlot] += 1.0f;
         return true;
@@ -201,7 +201,7 @@ namespace Vehicle
             lvNormal = ScaleVector(lvNormal, 1.0f / sqrtf(lfLengthSq));
         lrOutContact.mNormal = lvNormal;
 
-        CGS_ASSERT(IsUnitLength_BRNPOTENTIALCONTACTAVERAGER(lrOutContact.mNormal), "Bad normal in GetAveragedContactPoint: ");
+        CGS_ASSERT_AT(IsUnitLength_BRNPOTENTIALCONTACTAVERAGER(lrOutContact.mNormal), "Bad normal in GetAveragedContactPoint: ", CGS_ARTIST_BRNPOTENTIALCONTACTAVERAGER_FILE, 503);
         if (!IsUnitLength_BRNPOTENTIALCONTACTAVERAGER(lrOutContact.mNormal))
             lrOutContact.mNormal = FallbackContactNormal();
 

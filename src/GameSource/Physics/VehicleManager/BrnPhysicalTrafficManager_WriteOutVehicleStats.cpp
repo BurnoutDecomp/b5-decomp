@@ -53,6 +53,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
+#define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
 namespace BrnPhysics
 {
 namespace Vehicle
@@ -95,8 +96,8 @@ void PhysicalTrafficManager::WriteOutVehicleStats(Vehicle::VehicleOutputInterfac
         const PhysicalTrafficVehicle* lpVehicle = &mpaTrafficVehicles[liVehicle];
         const CgsSceneManager::EntityId                lEntityId = maTrafficEntityIDs[liVehicle];
 
-        CGS_ASSERT(IsTransformFinite(lpVehicle->mpVehicleBody->GetTransform()),
-                   "Traffic has invalid transfrm");                                // :2493
+        CGS_ASSERT_AT(IsTransformFinite(lpVehicle->mpVehicleBody->GetTransform()),
+                   "Traffic has invalid transfrm", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 2493);                                // :2493
 
         lpOutputInterface->AddTrafficState(lEntityId, lpVehicle);
     }
@@ -104,3 +105,5 @@ void PhysicalTrafficManager::WriteOutVehicleStats(Vehicle::VehicleOutputInterfac
 
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP

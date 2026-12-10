@@ -58,6 +58,7 @@
 #include <cstdio>
 #include <cstring>
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
+#define CGS_ARTIST_FILE_WHEEL_H "..\\..\\..\\GameSource\\Physics/VehicleManager/VehiclePhysics/Wheel.h"
 namespace renderengine { extern u32 guPresentCount; }
 
 // ARTIST compiled this file through the GameSource unity (string 0x820924B8).
@@ -787,7 +788,7 @@ namespace Deformation
             // The wheel position must be finite (the X360 vcmpeqfp. self-compare across xyz). Skip NaNs.
             const Vector3& lvWheelPos = lrWheel.mPosition;
             const bool lbFinite = rw::math::vpu::IsValid(lvWheelPos);
-            CGS_ASSERT( lbFinite, "Invalid wheel position: , please tell Graham D." );   // Wheel.h:412
+            CGS_ASSERT_AT( lbFinite, "Invalid wheel position: , please tell Graham D." , CGS_ARTIST_FILE_WHEEL_H, 412);   // Wheel.h:412
 
             const Vector3 lvWorld = TransformPointToWorld( lrXform, lvWheelPos );
             lpRender->DrawHollowSphere( lvWorld, KF_DEBUG_SPHERE_RADIUS, KRGBA_WHITE );
@@ -1265,3 +1266,5 @@ namespace Deformation
 
 }
 }
+
+#undef CGS_ARTIST_FILE_WHEEL_H

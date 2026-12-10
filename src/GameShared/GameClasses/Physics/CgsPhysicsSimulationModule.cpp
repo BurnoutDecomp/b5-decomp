@@ -32,6 +32,7 @@
 #include <cstddef>   // offsetof (layout gate)
 #include <stdlib.h>  // getenv (the opt-in [extbody] miss witness, host only)
 #include <cfloat>    // FLT_MAX  (rw::physics::Inertia's default max velocity/omega)
+#define CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP "..\\..\\..\\GameShared\\GameClasses\\Physics/CgsPhysicsSimulationModule.cpp"
 
 // CgsPhysics::PhysicsSimulationModule and its slot tables RigidBodyData /
 // JointData / DriveData. Reconstructed store-for-store from the X360 asm; the
@@ -699,7 +700,7 @@ namespace CgsPhysics
         // byte of the 64-bit handle; the console only complains for owner 3.
         if (static_cast<u32>(static_cast<u64>(lId) >> 56) == 3u)
         {
-            CGS_ASSERT(liIndex < KI_SIZE, "\nPhysics: Bad search for a Rigid body ID ");   // :2537
+            CGS_ASSERT_AT(liIndex < KI_SIZE, "\nPhysics: Bad search for a Rigid body ID ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 2537);   // :2537
         }
 
         // The same text and id, un-gated by the owner byte, to the log.
@@ -1799,7 +1800,7 @@ namespace CgsPhysics
             const s32 liJointIndex = mJointData.GetIndexFromGameID(lGameId);
             if (liJointIndex == -1)
             {
-                CGS_ASSERT(liJointIndex != -1, "Joint not found: ");   // .cpp:1577
+                CGS_ASSERT_AT(liJointIndex != -1, "Joint not found: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1577);   // .cpp:1577
                 continue;
             }
 
@@ -1832,7 +1833,7 @@ namespace CgsPhysics
             const s32 liJointIndex = mJointData.GetIndexFromGameID(lGameId);
             if (liJointIndex == -1)
             {
-                CGS_ASSERT(liJointIndex != -1, "Joint not found: ");   // .cpp:1611
+                CGS_ASSERT_AT(liJointIndex != -1, "Joint not found: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1611);   // .cpp:1611
                 continue;
             }
 
@@ -2070,8 +2071,8 @@ namespace CgsPhysics
             {
                 if (liA != liB)
                 {
-                    CGS_ASSERT(luIdA != lpQueue->GetEvent(liB).mID,
-                               "Trying to update external bodies with the same ID on the same frame: ");   // .cpp:1450
+                    CGS_ASSERT_AT(luIdA != lpQueue->GetEvent(liB).mID,
+                               "Trying to update external bodies with the same ID on the same frame: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1450);   // .cpp:1450
                 }
             }
         }
@@ -2439,7 +2440,7 @@ namespace CgsPhysics
                 (lpBodyB->GetState() & rw_physics::ACTIVE_BODY) != 0;
             if (!lbEitherActive)
             {
-                CGS_ASSERT(lbEitherActive, "Rigid Body A: ");   // .cpp:1302 -- fire-and-continue
+                CGS_ASSERT_AT(lbEitherActive, "Rigid Body A: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1302);   // .cpp:1302 -- fire-and-continue
             }
             CGS_ASSERT_AT(lpBodyB != NULL, "lpBodyB", KAC_ARTIST_ASSERT_SOURCE, 1307);             // .cpp:1307 -- fire-and-continue
 
@@ -2684,7 +2685,7 @@ namespace CgsPhysics
             mpSimulation->GetActiveJointCount() >= mpSimulation->GetJointSpyCount();   // `lwz 0x50` vs `lwz 0x70`
         if (!lbCountsSane)
         {
-            CGS_ASSERT(lbCountsSane, "Active joints: ");                // .cpp:2180 -- fire-and-continue
+            CGS_ASSERT_AT(lbCountsSane, "Active joints: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 2180);                // .cpp:2180 -- fire-and-continue
         }
 
         const f32 lfScale = mpSimulation->GetTimeStep() * 59.999996f;   // `lfs 0xA0` * flt_820EA088, splat
@@ -2702,7 +2703,7 @@ namespace CgsPhysics
             const bool lbSlotUsed = mJointData.IsSlotUsed(liJointIndex);   // `lbz 0x4700+idx`
             if (!lbSlotUsed)
             {
-                CGS_ASSERT(lbSlotUsed, " Joint ptr: ");                 // .cpp:2226 -- fire-and-continue
+                CGS_ASSERT_AT(lbSlotUsed, " Joint ptr: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 2226);                 // .cpp:2226 -- fire-and-continue
             }
 
             PhysicsSimulationIO::OutJointSpy lEvent;
@@ -3158,3 +3159,5 @@ namespace CgsPhysics
         lpInput->UnlockForRead();
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP

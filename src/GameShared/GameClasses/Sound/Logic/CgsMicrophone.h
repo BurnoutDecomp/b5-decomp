@@ -10,6 +10,7 @@
 // definition of those types (ODR-clean).
 #include "rw/math/vpu/types.h"               // rw::math::vpu::Vector3, Matrix44Affine
 #include "rw/math/vpu/vector3_operation.h"   // rw::math::vpu::operator- / operator/ / Normalize / IsValid
+#include "rw/math/vpu/matrix44affine_operation.h"   // rw::math::vpu::GetMatrix44Affine_Identity (Microphone::Reset)
 
 // =============================================================================
 // CgsSound::Logic::MicrophoneSystem family
@@ -74,13 +75,15 @@ public:
             Reset();
         }
 
+        // DWARF CgsMicrophone.h:69 / _compile/BrnSoundUnity.cpp:10298: the calls are DataPoint<Matrix44Affine>::Flush over
+        // rw::math::vpu::GetMatrix44Affine_Identity() (ARTIST 0x826C3A78 / 0x826C3A84 / 0x826C3A94 load its three axis
+        // rows from 0x82181500 / 0x82181510 / 0x82181520), and the float constructor of Vector3 for both vectors
+        // (ARTIST builds each through three `stfs` of 0.0f and an `lvx128` from the stack, 0x826C3AC4..0x826C3B18).
         void Reset()
         {
-            rw::math::vpu::Matrix44Affine lIdentity;
-            lIdentity.SetIdentity();
-            mMicrophoneMatrix.Flush(lIdentity);   // seed both halves (canonical DataPoint::Flush)
-            mDirection = rw::math::vpu::Vector3(__vspltisw(0));
-            mVelocity = rw::math::vpu::Vector3(__vspltisw(0));
+            mMicrophoneMatrix.Flush(rw::math::vpu::GetMatrix44Affine_Identity());
+            mDirection = rw::math::vpu::Vector3(0.0f, 0.0f, 0.0f);
+            mVelocity = rw::math::vpu::Vector3(0.0f, 0.0f, 0.0f);
         }
 
         // @ 0x826C3C70 (inlined into MicrophoneSystem::UpdateMicrophones). The asm computes

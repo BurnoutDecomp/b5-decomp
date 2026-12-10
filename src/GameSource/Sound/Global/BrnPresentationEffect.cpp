@@ -376,8 +376,8 @@ void PresentationEffect::ProcessUpdate()
             continue;
         }
 
-        CGS_ASSERT(lrVoice.mDataEntry.mu8MixerOutput <= 9,
-                   "lrVoice.mDataEntry.mu8MixerOutput <= 9");
+        CGS_ASSERT_AT(lrVoice.mDataEntry.mu8MixerOutput <= 9,
+                   "lrVoice.mDataEntry.mu8MixerOutput <= 9", CGS_ARTIST_BRNPRESENTATIONEFFECT_FILE, 129);
         const f32 lfGain = GetMixerOutputValue(
             lrVoice.mDataEntry.mu8MixerOutput, Nicotine::DMixIO::DMX_VOL) / 32767.0f;
         ++lrVoice.mu16Age;
