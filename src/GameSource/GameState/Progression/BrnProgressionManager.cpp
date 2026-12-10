@@ -43,6 +43,8 @@
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h"  // CgsModule::EventReceiverQueue<3072,16>
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h" // CgsResource::Events::AcquireResourceResponse
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h" // CgsResource::ResourceHandle
+#include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h" // RequestInterface<N>::AcquireResource (header-inline; ARTIST inlines it into LoadProgressionData)
+#include "GameSource/Resource/BrnDLCManager.h"                        // BrnResource::g_DLCFeatureAvailability (the Beat The Team enabled byte)
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS (ARTIST .data 0x82F31928)
 #include <string.h>   // memcpy (X360 XMemCpy)
 
@@ -74,62 +76,43 @@ ProgressionManager::ProgressionManager()
 // makes ProgressionManager::GetProgressionData() answer non-null: nothing else in the whole
 // image writes mpProgressionData (X360 `a1 + 133348`).
 //
-//   0 NOT_STARTED       : queue.Clear(); LoadBundle(&queue, 1, pool 5,
-//                         byte_82FFA7F1 ? "BttProgression.dat" : "Progression.dat", useHDCache 0);
-//                         stage = 1; FALL THROUGH into case 1 (the console `goto LABEL_6`)
+//   0 NOT_STARTED       : queue.Clear(); LoadBundle(&queue, 1, pool 5, the Beat The Team game's
+//                         enabled flag ? "BttProgression.dat" : "Progression.dat", useHDCache 0);
+//                         stage = 1; FALL THROUGH into case 1
 //   1 BUNDLE_REQUESTED  : reply not in yet -> return false. Otherwise stage = 2 and fall through.
-//   2 BUNDLE_LOADED     : queue.Clear(); AcquireResource(&queue, 1, pool 5, "ProgressionData");
-//                         stage = 3; FALL THROUGH into case 3 (the console `goto LABEL_11`) --
-//                         which then finds the queue empty on this tick and returns false.
+//   2 BUNDLE_LOADED     : queue.Clear(); AcquireResource(&queue, 1, pool 5, "ProgressionData")
+//                         (header-inline: ARTIST 0x82399FB0..0x82399FEC);
+//                         stage = 3; FALL THROUGH into case 3, which then finds the queue empty
+//                         on this tick and returns false.
 //   3 ACQUIRE_REQUESTED : reply not in yet -> return false. Otherwise walk EVERY queued event and
 //                         CreateFromHandle(&mpProgressionData, &response.mHandle); stage = 4;
 //                         return true.
 //   4 DONE              : return true.
 //   default             : assert "ProgressionManager::meLoadStage in a weird state" (line 2799)
-//                         then return TRUE (the console falls into LABEL_17, not into a false).
+//                         then return TRUE (ARTIST 0x8239A0C0 `li r3,1`).
 //
-// ⚠️ The Hex-Rays `HashString("ProgressionData") | 0x500000000LL` is the same known store-fusion
-// artifact TriggerQueryManager::Prepare's note documents: pool id 5 and the zero-extended 32-bit
-// resource id are two INDEPENDENT stores into the acquire record. AcquireResource(...) builds it.
+// DWARF (BrnProgressionManager.cpp:2630, 2671..2673) lists exactly lpEvent / lpAcquire /
+// liEventSize; its three StrStream blocks are PS3 diagnostics ARTIST does not carry (no
+// gxMessageFilterFlags read in 0x82399ED0..0x8239A0CC), so the PC-era LOADED print is gone.
+// The Hex-Rays `HashString("ProgressionData") | 0x500000000LL` is the store-fusion artifact
+// TriggerQueryManager::Prepare's note documents: pool id 5 and the zero-extended 32-bit
+// resource id are two INDEPENDENT stores into the acquire record.
 // ------------------------------------------------------------------------------------
-namespace
-{
-    // The console's bundle/resource names, read off the X360 rodata the switch loads.
-    #define KPC_PROGRESSION_FILE_NAME "Progression.dat"
-    #define KPC_BTT_PROGRESSION_FILE_NAME "BttProgression.dat"
-    #define KPC_PROGRESSION_RESOURCE_NAME "ProgressionData"
-
-    // Both legs use event id 1 (`li r28, 1`); pool 5 == the GameData pool.
-    const s32 KI_PROGRESSION_EVENT_ID = 1;
-    const s32 KI_PROGRESSION_POOL_ID  = 5;
-
-    // X360 byte_82FFA7F1 -- the "Beat the team" mode flag. It is a PROGRAM-WIDE console global,
-    // not a ProgressionManager member: its other three readers are DLCDebugComponent::RenderHUD
-    // @0x826629C8 (which draws the literal "Beat the team mode") and the two
-    // DeveloperChallengeManager entry points @0x8238D698 / @0x823674B8. None of those TUs is
-    // reconstructed, so the flag has no shared home yet and is modelled here at its retail
-    // default (clear -> the retail Progression.dat, not the BTT variant).
-    // FLAG: promote this to the shared home when the DeveloperChallengeManager TU lands.
-    bool gbBeatTheTeamMode = false;
-}
-
 bool ProgressionManager::LoadProgressionData(BrnGameState::GameStateModuleIO::OutputBuffer* lpOutput,
                                              CgsModule::EventReceiverQueue<3072, 16>* lpReceiverQueue)
 {
     switch (meLoadStage)
     {
     case E_LOADSTAGE_NOT_STARTED:
-    {
-        const char* const lpcFileName =
-            gbBeatTheTeamMode ? KPC_BTT_PROGRESSION_FILE_NAME : KPC_PROGRESSION_FILE_NAME;
-
+        // The enabled byte of the file-scope Beat The Team game (ARTIST 0x82399F2C..0x82399F38:
+        // `lbz r11,1(0x82FFA7F0)`, the same byte BrnDLCManager.cpp's RenderHUD tests).
         lpReceiverQueue->Clear();
         lpOutput->GetResourceRequestInterface()->LoadBundle(
-            lpReceiverQueue, KI_PROGRESSION_EVENT_ID, KI_PROGRESSION_POOL_ID,
-            lpcFileName, /*lbUseHDCache*/ false);
+            lpReceiverQueue, 1, 5,
+            BrnResource::g_DLCFeatureAvailability.mBeatTheTeamGame.IsEnabled() ? "BttProgression.dat" : "Progression.dat",
+            false);
         meLoadStage = E_LOADSTAGE_BUNDLE_REQUESTED;
-    }
-        // fall through -- the X360 `goto LABEL_6` drops into the poll on the same tick.
+        // fall through -- ARTIST 0x82399F7C continues into the poll on the same tick.
 
     case E_LOADSTAGE_BUNDLE_REQUESTED:
         if (lpReceiverQueue->GetCount() == 0)
@@ -139,62 +122,40 @@ bool ProgressionManager::LoadProgressionData(BrnGameState::GameStateModuleIO::Ou
 
     case E_LOADSTAGE_BUNDLE_LOADED:
         lpReceiverQueue->Clear();
-        lpOutput->GetResourceRequestInterface()->AcquireResource(
-            lpReceiverQueue, KI_PROGRESSION_EVENT_ID, KI_PROGRESSION_POOL_ID,
-            KPC_PROGRESSION_RESOURCE_NAME);
+        lpOutput->GetResourceRequestInterface()->AcquireResource(lpReceiverQueue, 1, 5, "ProgressionData");
         meLoadStage = E_LOADSTAGE_ACQUIRE_REQUESTED;
-        // fall through -- the console does NOT return here (`goto LABEL_11`); the queue it just
-        // cleared is empty, so the poll below returns false on this tick.
+        // fall through -- ARTIST does NOT return here; the queue it just cleared is empty, so the
+        // poll below returns false on this tick.
 
     case E_LOADSTAGE_ACQUIRE_REQUESTED:
     {
-        if (lpReceiverQueue->GetCount() <= 0)
+        if (lpReceiverQueue->GetCount() == 0)
             return false;
 
-        const CgsModule::Event* lpEvent = 0;
-        s32                     liSize  = 0;
-        lpReceiverQueue->GetFirstEvent(&lpEvent, &liSize);
+        const CgsModule::Event* lpEvent;
+        const CgsResource::Events::AcquireResourceResponse* lpAcquire;
+        s32 liEventSize;
 
+        lpReceiverQueue->GetFirstEvent(&lpEvent, &liEventSize);
         while (lpEvent != 0)
         {
-            // reinterpret_cast, not static_cast: CgsResource::Events::Event and CgsModule::Event
-            // are unrelated roots and the receiver queue hands out the module one (the same idiom
-            // TriggerQueryManager::Prepare uses for its own acquire reply).
-            const CgsResource::Events::AcquireResourceResponse* lpResponse =
-                reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
+            // Cast evidence: DWARF BrnProgressionManager.cpp:2671/:2672 declares lpEvent as
+            // `const CgsModule::Event*` and lpAcquire as `const AcquireResourceResponse*`, and ARTIST
+            // 0x8239A014 / 0x8239A060 uses the one register r30 for both (the null assert and the
+            // +0x18 handle). CgsResource::Events::Event and CgsModule::Event are unrelated roots, so
+            // only a reinterpret_cast reaches it (the idiom TriggerQueryManager::Prepare uses).
+            lpAcquire = reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
+            CGS_ASSERT_AT(lpAcquire != 0, "lpAcquire", CGS_ARTIST_FILE, 2776);   // ARTIST 0x8239A048
 
             // X360 `CreateFromHandle(a1 + 133348, v13 + 24)` -- payload +0x18 is the response's
-            // {mpResourceMemory, mpSourceEntry} pair, i.e. a ResourceHandle. Read BY MEMBER: the
-            // host handle is 16 bytes where the console's is 8, so every literal offset shifts.
-            // DWARF CgsResourceIOEvents.h:816 GetHandle(): the member handed straight to CreateFromHandle.
-            mpProgressionData = lpResponse->GetHandle();   // ResourcePtr::operator=(handle) -> CreateFromHandle
+            // ResourceHandle. DWARF CgsResourceIOEvents.h:816 GetHandle(): the member handed
+            // straight to CreateFromHandle (ResourcePtr::operator=(handle)).
+            mpProgressionData = lpAcquire->GetHandle();
 
-            const CgsModule::Event* lpNext = 0;
-            lpReceiverQueue->GetNextEvent(lpEvent, &lpNext, &liSize);
-            lpEvent = lpNext;
+            lpReceiverQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         meLoadStage = E_LOADSTAGE_DONE;
-
-        // [diagnostic, one-shot] the same shape as TriggerQueryManager's LOADED line. RESIDENT IS
-        // NOT USABLE: the counts are what prove the platform-4 port + FixUp landed (every table
-        // base in the payload is a serialised 32-bit offset only FixUp rebases), and the rank
-        // count in particular is what ProgressionManager::GetProgressionRank clamps against.
-        // Delete with the rest of the bring-up diagnostics.
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) && CgsDev::Log::gpDebugPrint != 0)
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "[ProgressionManager] LOADED -- progressionData="
-                << (mpProgressionData.HasMemoryResource() ? 1 : 0) << "\n";
-            if (mpProgressionData.HasMemoryResource())
-            {
-                const ProgressionData* lpData = mpProgressionData.operator->();
-                *CgsDev::Log::gpDebugPrint
-                    << "[ProgressionManager] ranks="    << lpData->GetProgressionRankCount()
-                    << " junctions=" << lpData->GetEventJunctionCount()
-                    << " rivals="    << lpData->GetRivalCount() << "\n";
-            }
-        }
         return true;
     }
 
@@ -202,11 +163,8 @@ bool ProgressionManager::LoadProgressionData(BrnGameState::GameStateModuleIO::Ou
         return true;
 
     default:
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("ProgressionManager::meLoadStage in a weird state",
-                                   CGS_ASSERT_LOCATION(KAC_PROGMGR_FILE, 2799));
-        CgsDev::Assert::EndAssert();
-        // The console falls into LABEL_17 -- `result = 1` -- so a corrupt stage word reports DONE.
+        CGS_FAIL_AT("ProgressionManager::meLoadStage in a weird state", CGS_ARTIST_FILE, 2799);   // ARTIST 0x8239A0A0
+        // ARTIST 0x8239A0C0: the assert falls into `li r3,1`, so a corrupt stage word reports DONE.
         return true;
     }
 }

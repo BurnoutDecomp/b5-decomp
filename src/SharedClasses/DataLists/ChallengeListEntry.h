@@ -368,18 +368,17 @@ inline ChallengeListEntryAction* ChallengeListEntry::GetAction( int32_t liAction
 inline ChallengeListEntry::EFreeburnChallengeStyle
 ChallengeListEntry::GetChallengeStyle() const
 {
-    const ChallengeListEntryAction::EChallengeActionType leActionType =
-        maAction[ 0 ].GetActionType();
-
-    if ( leActionType == ChallengeListEntryAction::E_CHALLENGE_ACTION_ROAD_RULE_TIME )
+    // DWARF lists no local for this member: the action type is switched on directly, which also
+    // gives ARTIST's one GetActionType assert (0x823542C0) and its two separate return exits.
+    switch ( maAction[ 0 ].GetActionType() )
     {
+    case ChallengeListEntryAction::E_CHALLENGE_ACTION_ROAD_RULE_TIME:
         return E_FREEBURN_STYLE_ROAD_RULES_TIME;
-    }
-    if ( leActionType == ChallengeListEntryAction::E_CHALLENGE_ACTION_ROAD_RULE_CRASH )
-    {
+    case ChallengeListEntryAction::E_CHALLENGE_ACTION_ROAD_RULE_CRASH:
         return E_FREEBURN_STYLE_ROAD_RULES_CRASH;
+    default:
+        return E_FREEBURN_STYLE_NORMAL;
     }
-    return E_FREEBURN_STYLE_NORMAL;
 }
 
 // -----------------------------------------------------------------------------

@@ -1948,33 +1948,43 @@ f32 ModeManager::GetCountdownTimeForMode() const
 // returns the value it read. Losing the zeroing pins every subsequent finish at the debug value.
 s32 ModeManager::GetPlayersFinishPosition()
 {
+    // DWARF BrnModeManager.cpp:3306 liFinshPosition (sic) / :3312 lePlayerActiveRaceCarIndex.
     if (miDebugFinishPosition > 0)
     {
-        const s32 liOverriddenPosition = miDebugFinishPosition;
+        const s32 liFinshPosition = miDebugFinishPosition;
         miDebugFinishPosition = 0;                       // console `li r10,0; stw r10, 0(r11)`
-        return liOverriddenPosition;
+        return liFinshPosition;
     }
 
-    const ::EActiveRaceCarIndex lePlayerRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
+    const ::EActiveRaceCarIndex lePlayerActiveRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
 
+    // The case groups follow ARTIST's arm order (jump-table targets 0x823282AC, 0x823282DC,
+    // 0x823282F8, 0x82328338, 0x82328378, 0x82328390, default 0x823283AC), not the enum order.
     switch (meCurrentGameModeType)
     {
-        // jumptable cases 0,1,11-16,18 == mode -1,0,10,11,12,13,14,15,17: the live scoring position.
-        case GameStateModuleIO::E_MODE_NONE:
-        case GameStateModuleIO::E_MODE_OFFLINE_RACE:
-        case GameStateModuleIO::E_MODE_ONLINE_RACE:
-        case GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
-        case GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
-        case GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
-        case GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
-        case GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY:
-        case GameStateModuleIO::E_MODE_ONLINE_MODE_END:
-            return mScoringSystem.GetCarRaceFinishPosition(lePlayerRaceCarIndex);
+        // jumptable case 9 == mode 8. Console: `lbzx r11, r31, 0x94FE` then `(byte != 0) + 1`.
+        // [x] BOOL-BLOCK FLAG CLEARED (hazards H4, closure round 2026-08-26). This reader was the
+        // evidence that RENAMED the byte: its semantics are "the player did not survive the Marked
+        // Man run" (set -> 2nd == lost, clear -> 1st == won), which fits +38142's writer -- the
+        // PlayerFinishedModeEvent's mbCarDestroyed byte -- and does not fit the old
+        // mbHasAbortedDueToDisconnect (a disconnect has no business deciding an OFFLINE mode's
+        // finish position). Byte and name now agree; see the H4 block in BrnModeManager.h.
+        case GameStateModuleIO::E_MODE_MARKED_MAN:
+            return (mbHasCrashedOut ? 2 : 1);
 
-        // jumptable cases 3,17 == mode 2,16: showtime always "finishes first".
-        case GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME:
-        case GameStateModuleIO::E_MODE_ONLINE_SHOWTIME:
-            return KI_FINISH_POSITION_PASSED;
+        // jumptable case 6 == mode 5. Console: `lwz r11, 0x6ABC(r31)` == ScoringSystem+0x5D0C + 1
+        // (ARTIST 0x823282DC). ScoringSystem+0x5D0C is meCurrentMedalAchieved (BrnScoringSystem.h:1030;
+        // meCurrentMedalTarget is +0x5D08): the finish is the medal the run EARNED, not the target.
+        // Gold(0) -> 1st, silver(1) -> 2nd, ... (DEV BUG fixed here: the body read the target.)
+        case GameStateModuleIO::E_MODE_BURNING_ROUTE:
+            return static_cast<s32>(mScoringSystem.GetCurrentMedalAchieved()) + 1;
+
+        // jumptable case 8 == mode 7. DWARF's call list names ScoringSystem::HasTargetScoreBeenExceeded
+        // (BrnStuntModeScoring.h:177: `lwz 0x1110` miCurrentScore >= `lwz 0x1114` miTargetScore, the
+        // OFFLINE stunt scorer at ScoringSystem+0x350; ARTIST 0x823282F8..0x82328320).
+        case GameStateModuleIO::E_MODE_STUNT_ATTACK:
+            return mScoringSystem.HasTargetScoreBeenExceeded() ? KI_FINISH_POSITION_PASSED
+                                                               : KI_FINISH_POSITION_FAILED;
 
         // jumptable case 4 == mode 3. Console: `lwz 0x58F0` (ScoringSystem+0x4B40, the player's
         // road-rage takedowns) vs `lwz 0x58FC` (ScoringSystem+0x4B4C, the target), both inlined.
@@ -1990,33 +2000,22 @@ s32 ModeManager::GetPlayersFinishPosition()
             return mScoringSystem.HasBeatenRoadRageTarget() ? KI_FINISH_POSITION_PASSED
                                                             : KI_FINISH_POSITION_FAILED;
 
-        // jumptable case 6 == mode 5. Console: `lwz r11, 0x6ABC(r31)` == ScoringSystem+0x5D0C + 1.
-        // ScoringSystem+0x5D0C is meCurrentMedalTarget (anchored off the Lookup.cpp-proven
-        // mbEliminationRequired @ss+0x5D20 / muCarsThatHaventBeenEliminated @ss+0x5D24 pair, back
-        // through mfEliminatorTimeStep/mLastCarRaceCarIndex/mbPlayerElimated/mbEliminationMode/
-        // meCurrentMedalAchieved). Gold(0) -> 1st, silver(1) -> 2nd, ...
-        case GameStateModuleIO::E_MODE_BURNING_ROUTE:
-            return static_cast<s32>(mScoringSystem.GetCurrentMedalTarget()) + 1;
+        // jumptable cases 3,17 == mode 2,16: showtime always "finishes first".
+        case GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME:
+        case GameStateModuleIO::E_MODE_ONLINE_SHOWTIME:
+            return KI_FINISH_POSITION_PASSED;
 
-        // jumptable case 8 == mode 7. Console: `lwz 0x1110` vs `lwz 0x1114` == the OFFLINE stunt
-        // scorer (ScoringSystem+0x350) +0x10 (miCurrentScore) vs +0x14 (miTargetScore).
-        case GameStateModuleIO::E_MODE_STUNT_ATTACK:
-        {
-            const StuntModeScoring* lpStuntScorer = mScoringSystem.GetStuntScorer();
-            return (lpStuntScorer->GetCurrentScore() >= lpStuntScorer->GetTargetScore())
-                       ? KI_FINISH_POSITION_PASSED
-                       : KI_FINISH_POSITION_FAILED;
-        }
-
-        // jumptable case 9 == mode 8. Console: `lbzx r11, r31, 0x94FE` then `(byte != 0) + 1`.
-        // [x] BOOL-BLOCK FLAG CLEARED (hazards H4, closure round 2026-08-26). This reader was the
-        // evidence that RENAMED the byte: its semantics are "the player did not survive the Marked
-        // Man run" (set -> 2nd == lost, clear -> 1st == won), which fits +38142's writer -- the
-        // PlayerFinishedModeEvent's mbCarDestroyed byte -- and does not fit the old
-        // mbHasAbortedDueToDisconnect (a disconnect has no business deciding an OFFLINE mode's
-        // finish position). Byte and name now agree; see the H4 block in BrnModeManager.h.
-        case GameStateModuleIO::E_MODE_MARKED_MAN:
-            return (mbHasCrashedOut ? 2 : 1);
+        // jumptable cases 0,1,11-16,18 == mode -1,0,10,11,12,13,14,15,17: the live scoring position.
+        case GameStateModuleIO::E_MODE_NONE:
+        case GameStateModuleIO::E_MODE_OFFLINE_RACE:
+        case GameStateModuleIO::E_MODE_ONLINE_RACE:
+        case GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
+        case GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
+        case GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
+        case GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
+        case GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY:
+        case GameStateModuleIO::E_MODE_ONLINE_MODE_END:
+            return mScoringSystem.GetCarRaceFinishPosition(lePlayerActiveRaceCarIndex);
 
         // jumptable default, cases 2,5,7,10 == mode 1,4,6,9 (FACE_OFF, PURSUIT and the two
         // authored-NULL slots ELIMINATOR / TRAFFIC_ATTACK).

@@ -807,68 +807,59 @@ namespace BrnGameState
     // UpdateCurrentActionScore @ 0x82316968
     // ------------------------------------------------------------------------
     // Snapshots the freeburn skill's live value into the local player's per-action score grid
-    // (maafCurrentActionsScores[arci][action]) scaled by lfScore. Does nothing while the player
-    // is at the action's location (lbIsLocationOk) -- the grid only tracks off-location running
-    // totals. The banked-vs-active selection mirrors GetCurrentSkillScore: BANK_FOR_SUCCESS
+    // (maafCurrentActionsScores[arci][action]) scaled by lfMultiplier. Does nothing while
+    // lbCumulativeArbitration (DWARF's names for parameters 2 and 5). The banked-vs-active
+    // selection mirrors GetCurrentSkillScore: BANK_FOR_SUCCESS
     // actions read the banked score; other actions read the active value (plus banked, for
     // INDIVIDUAL_ACCUMULATION coop).
-    void ChallengeManager::UpdateCurrentActionScore( s32 liActionIndex, bool lbIsLocationOk,
+    void ChallengeManager::UpdateCurrentActionScore( s32 liActionIndex, bool lbCumulativeArbitration,
                                                      EFreeburnSkill leFreeburnSkill,
                                                      EActiveRaceCarIndex leActiveRaceCarIndex,
-                                                     f32 lfScore )
+                                                     f32 lfMultiplier )
     {
+        // DWARF BrnChallengeManager.cpp:3336 lists no local beyond the five parameters (and two
+        // ChallengeListEntry::GetAction calls), so the selected value is stored where it is chosen.
         CGS_ASSERT_AT( ( leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )
                         && ( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ),
                     "( leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE, 3837 );
 
-        if ( lbIsLocationOk )
+        if ( !lbCumulativeArbitration )
         {
-            return;
-        }
+            CGS_ASSERT_AT( mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 3843 );
+            CGS_ASSERT_AT( liActionIndex < mpCurrentChallenge->GetNumActions(),
+                        "liActionIndex < mpCurrentChallenge->GetNumActions()", CGS_ARTIST_FILE, 3844 );
 
-        CGS_ASSERT_AT( mpCurrentChallenge, "mpCurrentChallenge", CGS_ARTIST_FILE, 3843 );
-        CGS_ASSERT_AT( liActionIndex < mpCurrentChallenge->GetNumActions(),
-                    "liActionIndex < mpCurrentChallenge->GetNumActions()", CGS_ARTIST_FILE, 3844 );
-
-        const BrnResource::ChallengeListEntryAction* lpAction =
-            mpCurrentChallenge->GetAction( liActionIndex );
-
-        f32 lfValue;
-        if ( ( lpAction->GetModifier() & BrnResource::ChallengeListEntryAction::KX_MODIFIER_BANK_FOR_SUCCESS )
-                 == BrnResource::ChallengeListEntryAction::KX_MODIFIER_BANK_FOR_SUCCESS )
-        {
-            if ( !mabBankedSkillThisFrame[ leFreeburnSkill ] )
-            {
-                return;
-            }
-            lfValue = mafBankedActionScores[ leFreeburnSkill ];
-        }
-        else
-        {
-            if ( !mabActiveSkillThisFrame[ leFreeburnSkill ] )
-            {
-                return;
-            }
-
-            lpAction = mpCurrentChallenge->GetAction( liActionIndex );
-            if ( lpAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION )
+            if ( ( mpCurrentChallenge->GetAction( liActionIndex )->GetModifier() & BrnResource::ChallengeListEntryAction::KX_MODIFIER_BANK_FOR_SUCCESS )
+                     == BrnResource::ChallengeListEntryAction::KX_MODIFIER_BANK_FOR_SUCCESS )
             {
                 if ( mabBankedSkillThisFrame[ leFreeburnSkill ] )
                 {
-                    lfValue = mafBankedActionScores[ leFreeburnSkill ];
+                    maafCurrentActionsScores[ leActiveRaceCarIndex ][ liActionIndex ] =
+                        mafBankedActionScores[ leFreeburnSkill ] * lfMultiplier;
+                }
+            }
+            else if ( mabActiveSkillThisFrame[ leFreeburnSkill ] )
+            {
+                if ( mpCurrentChallenge->GetAction( liActionIndex )->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION )
+                {
+                    if ( mabBankedSkillThisFrame[ leFreeburnSkill ] )
+                    {
+                        maafCurrentActionsScores[ leActiveRaceCarIndex ][ liActionIndex ] =
+                            mafBankedActionScores[ leFreeburnSkill ] * lfMultiplier;
+                    }
+                    else
+                    {
+                        maafCurrentActionsScores[ leActiveRaceCarIndex ][ liActionIndex ] =
+                            ( mafActiveSkillValue[ leFreeburnSkill ] + mafBankedActionScores[ leFreeburnSkill ] ) * lfMultiplier;
+                    }
                 }
                 else
                 {
-                    lfValue = mafActiveSkillValue[ leFreeburnSkill ] + mafBankedActionScores[ leFreeburnSkill ];
+                    maafCurrentActionsScores[ leActiveRaceCarIndex ][ liActionIndex ] =
+                        mafActiveSkillValue[ leFreeburnSkill ] * lfMultiplier;
                 }
             }
-            else
-            {
-                lfValue = mafActiveSkillValue[ leFreeburnSkill ];
-            }
         }
-
-        maafCurrentActionsScores[ leActiveRaceCarIndex ][ liActionIndex ] = lfValue * lfScore;
     }
 }
 

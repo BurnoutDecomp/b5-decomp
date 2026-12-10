@@ -395,8 +395,9 @@ void HUDMessageLogic::GenerateLeaderMessages(
     {
         return;
     }
-    if (meCurrentGameModeType >= GameStateModuleIO::E_MODE_ONLINE_MODE_START &&
-        meCurrentGameModeType <= GameStateModuleIO::E_MODE_ONLINE_MODE_END)
+    // ARTIST 0x82394138..0x82394154 materialises `(mode - 10) <= 7` into a bool: the header-inline
+    // IsOnlineEvent (BrnGameStateSharedIO.h:1140; same shape as 0x8256E8A4).
+    if (GameStateModuleIO::IsOnlineEvent(meCurrentGameModeType))
     {
         return;
     }
@@ -446,8 +447,9 @@ void HUDMessageLogic::GenerateLeaderMessages(
     GameStateModuleIO::HUDMessageLeadingAction lLeadingMessageAction;
     lLeadingMessageAction.mLeadingCarID          = lpActiveRaceCarInterface->GetRivalId(leLeaderCarIndex);
     lLeadingMessageAction.mfLeadTime             = lfTimeSeparation;
-    lLeadingMessageAction.meLeadingCarIndex      = leLeaderCarIndex;
+    // Store order = ARTIST's (0x82394228 +0x50, 0x82394230 +0x58, 0x82394238 +0x60, 0x82394240 +0x5C).
     lLeadingMessageAction.mbLocalPlayerIsLeading = lbPlayerIsLeading;
+    lLeadingMessageAction.meLeadingCarIndex      = leLeaderCarIndex;
 
     // The typed overload: liSize == sizeof(HUDMessageLeadingAction) == 24 == `li r6, 0x18`.
     mActionQueue.AddEvent(&lLeadingMessageAction, GameStateModuleIO::E_ACTION_HUD_MESSAGE_LEADING, sizeof(lLeadingMessageAction));
