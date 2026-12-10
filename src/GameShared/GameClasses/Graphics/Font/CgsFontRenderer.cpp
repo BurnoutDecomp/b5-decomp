@@ -183,50 +183,42 @@ namespace CgsGraphics
         if (mbWordWrap == 0 || mbMultiLine == 0)
             return 1;
 
-        const f32 lfWidthInEm =
-            (mv2BottomRight.x - mv2TopLeft.x) / *mpfCurrentFontHeight;
-
-        const CgsUtf8* lpCursor = mpUtf8String;
+        const f32 lfCurrentFontHeight = *mpfCurrentFontHeight;
+        const f32 lrProportionalWidth =
+            (mv2BottomRight.x - mv2TopLeft.x) / lfCurrentFontHeight;
+        const CgsUtf8* lpString = mpUtf8String;
         u32 luNumLines = 1;
+        const CgsUtf8* lpStringEnd;
 
-        CGS_ASSERT_AT(lppLine != 0, "lppLine != NULL", CGS_ARTIST_CGSFONTRENDERER_FILE, 176);
-        *lppLine = lpCursor;
+        CGS_ASSERT_AT(lppLine != NULL, "lppLine != NULL", CGS_ARTIST_CGSFONTRENDERER_FILE, 176);
+        *lppLine = lpString;
 
-        const CgsResource::Font* lpFont = mpFont.operator->();
-
-        while (*lpCursor != 0)
+        while (*lpString != 0)
         {
-            bool lbSawNewline = false;
-            const CgsUtf8* lpLineStart = lpCursor;
-            const CgsUtf8* lpLineEnd   = lpCursor;
-            lpFont->GetStringStartAndEnd(lpCursor, lfWidthInEm, &lpLineStart, &lpLineEnd, true);
-            lpCursor = lpLineEnd;
+            bool lbNewLineFound = false;
+            mpFont->GetStringStartAndEnd(lpString, lrProportionalWidth, &lpString, &lpStringEnd, true);
+            lpString = lpStringEnd;
 
-            // Multiline: consume the run of CR/LF after the measured line, counting a new line
-            // for each LF and recording the requested line's start when it is reached.
             if (mbMultiLine != 0)
             {
-                while (true)
+                while (*lpString == '\r' || *lpString == '\n')
                 {
-                    const CgsUtf8 lcCh = *lpCursor;
-                    if (lcCh != 13 && lcCh != 10)
-                        break;
-                    if (lcCh == 10)
+                    if (*lpString == '\n')
                     {
                         ++luNumLines;
-                        lbSawNewline = true;
+                        lbNewLineFound = true;
                         if (luStartLine == luNumLines)
-                            *lppLine = lpCursor + 1;
+                            *lppLine = lpString + 1;
                     }
-                    ++lpCursor;
+                    ++lpString;
                 }
             }
 
-            // Word-wrap: a wrapped (non-newline-terminated) segment also begins a new line.
-            if (mbWordWrap != 0)
+            if (mbWordWrap != 0 && !lbNewLineFound)
             {
-                if (!lbSawNewline && luStartLine == ++luNumLines)
-                    *lppLine = lpCursor;
+                ++luNumLines;
+                if (luStartLine == luNumLines)
+                    *lppLine = lpString;
             }
         }
 
