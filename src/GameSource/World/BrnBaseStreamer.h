@@ -253,11 +253,6 @@ private:
     s32  FindInCurrentList( CgsID lId ) const;
     s32  FindInCurrentList( CgsID lId, u64 luUserId ) const;
     EStreamMode UpdateIdle();
-    // DE-INLINED HELPER (not a DWARF member): the X360 open-codes this LoadGameDataEvent
-    // build three times inside UpdateLoading @0x827D41E8 (the two request-stage posts and
-    // the pipelined one in the DONE stage). Factored here so the three call sites stay
-    // store-for-store identical.
-    void PostLoadRequest( s32 liListIndex );
     s32  AttemptLoad();
     s32  AttemptUnload();
     bool UpdateLoading();

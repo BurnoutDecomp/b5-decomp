@@ -36,6 +36,16 @@ namespace BrnResource
 {
 namespace GameDataIO
 {
+    template <s32 N>
+    inline void RequestInterface<N>::LoadGameData(
+            CgsModule::BaseEventReceiverQueue* lpReceiverQueue, s32 liEventId,
+            s32 liPoolId, CgsID lAssetId, EAssetSet lAssetType, bool lbAllowFailure)
+    {
+        LoadGameDataEvent lRequest;
+        lRequest.Construct(lpReceiverQueue, liEventId, liPoolId, lAssetId, lAssetType, lbAllowFailure);
+        mRequestQueue.AddEvent(lRequest, 26); // ARTIST 0x827D4308
+    }
+
     // -------- GetSurfaceList @ 0x822F1EF0 (<4096>) --------
     template <s32 N>
     bool RequestInterface<N>::GetSurfaceList(

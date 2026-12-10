@@ -2,6 +2,7 @@
 #include "GameSource/World/BrnBaseStreamer.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Resource/SharedIO/BrnGameDataEvents.h"   // Load/UnloadGameDataEvent
+#include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h"
 #include <cstdlib>                                              // std::getenv ([car-audio] witness)
 
 // =============================================================================
@@ -338,24 +339,6 @@ s32 InternalBaseStreamer::AttemptUnload()
 }
 
 // ---------------------------------------------------------------------------
-// Stage the GameData load request for one current-list slot. The X360 open-codes
-// this event build three times inside UpdateLoading (0x827D41E8); it is the
-// committed LoadGameDataEvent posted with queue type id 26.
-// ---------------------------------------------------------------------------
-void InternalBaseStreamer::PostLoadRequest( s32 liListIndex )
-{
-    BrnResource::GameDataIO::LoadGameDataEvent lEvent;
-    lEvent.miEventId       = liListIndex;
-    lEvent.mpReceiverQueue = &mGDReceiverQueue;
-    // "Slot pool system" streamers give every list slot its own pool id.
-    lEvent.miPoolId        = miPoolId + ( mbSlotPoolSystem ? liListIndex : 0 );
-    lEvent.mId             = mpCurrentEntryList[liListIndex].mResourceId;
-    lEvent.meType          = meAssetSet;
-    lEvent.mbFailFlag      = mbAllowFailure;
-    mGDRequestInterface.mRequestQueue.AddEvent( lEvent, 26 );
-}
-
-// ---------------------------------------------------------------------------
 // UpdateIdle  @ 0x827C4D38 -- nothing in flight: drain every possible unload into
 // the pending queue first, otherwise start one load.
 // ---------------------------------------------------------------------------
@@ -406,10 +389,17 @@ bool InternalBaseStreamer::UpdateLoading()
     {
     case E_LOADSTREAM_REQUEST:
         {
-            PostLoadRequest( miCurrentEntryIndex );
+            s32 liPoolToUse = miPoolId + ( mbSlotPoolSystem ? miCurrentEntryIndex : 0 );
+            mGDRequestInterface.LoadGameData( &mGDReceiverQueue, miCurrentEntryIndex, liPoolToUse,
+                                              mpCurrentEntryList[miCurrentEntryIndex].mResourceId,
+                                              meAssetSet, mbAllowFailure );
             if ( mPendingEntryQueue.GetLength() > 0 )
             {
-                PostLoadRequest( mPendingEntryQueue[0] );
+                s32 liIndex = mPendingEntryQueue[0];
+                liPoolToUse = miPoolId + ( mbSlotPoolSystem ? liIndex : 0 );
+                mGDRequestInterface.LoadGameData( &mGDReceiverQueue, liIndex, liPoolToUse,
+                                                  mpCurrentEntryList[mPendingEntryQueue[0]].mResourceId,
+                                                  meAssetSet, mbAllowFailure );
             }
             mbLoadHasFailed   = false;
             meLoadStreamStage = E_LOADSTREAM_WAIT;
@@ -477,7 +467,10 @@ bool InternalBaseStreamer::UpdateLoading()
                 s32 liNewPendingEntry = AttemptLoad();  // DWARF BrnBaseStreamer.cpp:754.
                 if ( liNewPendingEntry >= 0 )
                 {
-                    PostLoadRequest( liNewPendingEntry );
+                    s32 liPoolToUse = miPoolId + ( mbSlotPoolSystem ? liNewPendingEntry : 0 );
+                    mGDRequestInterface.LoadGameData( &mGDReceiverQueue, liNewPendingEntry, liPoolToUse,
+                                                      mpCurrentEntryList[liNewPendingEntry].mResourceId,
+                                                      meAssetSet, mbAllowFailure );
                     mPendingEntryQueue.Push( &liNewPendingEntry );
                 }
             }

@@ -31,7 +31,7 @@
 // MINIMAL SLICE: only the RequestInterface<N> request-builder methods this TU bodies
 // (RequestInterface<4096>: GetSurfaceList / GetVehicleList / LoadBundle /
 // LoadTrafficLanes / LoadWorldCollision) are declared here. The DWARF lists ~50 more
-// RequestInterface methods (CreatePool/LoadGameData/AcquireResource/...); those are
+// RequestInterface methods (CreatePool/...); those are
 // DEFERRED to their own per-instance TUs. Each method is a thin event-builder, so the
 // generic template body covers every N once declared. GROW this header additively when
 // sibling methods/instances land -- do NOT fork it.
@@ -82,6 +82,12 @@ namespace GameDataIO
         // Defined here so every N gets them; pure addition, no member/layout change.
         void Construct() { mRequestQueue.Construct(); mRequestQueue.Clear(); }
         void Clear()     { mRequestQueue.Clear(); }
+
+        // DecFIGS BrnGameDataRequestQueue.h:1370, expanded at ARTIST 0x827D4350,
+        // 0x827D45BC and 0x827D4650.
+        inline void LoadGameData(CgsModule::BaseEventReceiverQueue* lpReceiverQueue,
+                                 s32 liEventId, s32 liPoolId, CgsID lAssetId,
+                                 EAssetSet lAssetType, bool lbAllowFailure);
 
         // ---- request-builder methods owned/bodied by the RequestInterface<4096> TU ----
         // (declared on the generic so any N inherits them; only <4096> is instantiated
