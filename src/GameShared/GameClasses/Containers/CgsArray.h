@@ -17,8 +17,11 @@
 // LAYOUT (ARTIST): the inline element buffer, then one count word that holds the -1 sentinel
 // until Construct/Clear and the live length afterwards. The DWARF names the pair maElements
 // (h:171) and muLength (h:172, uint32_t; sentinel KU_INVALID = 0xFFFFFFFF, h:49). The tree
-// keeps the names miCount / KI_UNCONSTRUCTED (same width and bit pattern) because explicit
-// specializations in other directories read them.
+// keeps the names miCount / KI_UNCONSTRUCTED because explicit specializations in other
+// directories read them, but the count word has DWARF's type uint32_t: BrnScreenFlow::Prepare
+// 0x82523E50 (inlined ShowtimeInstantResultsState constructor, two DerivedCarArray count words
+// at 0x82524B70..0x82524B98) is exact with it and 99.7 with a signed word; bmcheck --header
+// over 1,082 objects: 32 gained, 0 regressed.
 //
 // SOURCE LINES: ARTIST bakes this header's line numbers into every inlined assert (li r5,
 // <line> before CgsDev::Assert::FireAssert, original source path @0x82005634). The DWARF puts each
@@ -169,7 +172,7 @@ public:
 
 private:
     T   maElements[N];  // DWARF h:171
-    s32 miCount;        // DWARF h:172 muLength (uint32_t); -1 == not yet Constructed/Cleared
+    u32 miCount;        // DWARF h:172 muLength (uint32_t); 0xFFFFFFFF (-1) == not yet Constructed/Cleared
 };
 
 // Construct / Clear: ARTIST does this to each embedded Array<> in its owner's Construct with a
