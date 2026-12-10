@@ -231,11 +231,10 @@ const UpdateOutputBuffer::VehicleManagerOutputInterface* UpdateOutputBuffer::Get
     return &mVehicleManagerOutputInterface;
 }
 
-// [road-rage wave 2026-09-02] the write half, mirroring the other W accessors of this buffer
-// (lock discipline: BridgePhysicsToOutput runs inside LockBuffersForIO(out, phys)).
+// ARTIST 0x827A4590, called by BridgePhysicsToOutput at 0x827AEBB0.
 UpdateOutputBuffer::VehicleManagerOutputInterface* UpdateOutputBuffer::GetVehicleManagerOutputInterface()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 532);
     return &mVehicleManagerOutputInterface;
 }
 

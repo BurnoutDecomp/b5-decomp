@@ -301,10 +301,9 @@ namespace Native
         lpParticle->mVelocityRotation.SetVector3(lSpawnVelocity);
         lpParticle->mVelocityRotation.SetPlus(lrRotationalVelocity * KF_TWO_PI);
 
-        lpParticle->mScaleAlpha.mV.v[0] = KF_ZERO;
-        lpParticle->mScaleAlpha.mV.v[1] = KF_ZERO;
-        lpParticle->mScaleAlpha.mV.v[2] = lrSizeScale;
-        lpParticle->mScaleAlpha.mV.v[3] = lrAlpha;
+        // DecFIGS BrnSimpleParticleRenderer.cpp:1069 calls Vector4::Set.
+        // ARTIST builds the four lanes at 0x8227B08C-0x8227B0B8 and stores them at 0x8227B114.
+        lpParticle->mScaleAlpha.Set(KF_ZERO, KF_ZERO, lrSizeScale, lrAlpha);
 
         // `fsubs f13, last, t ; fsel f0, f13, last, t` -- Max<float>, with fsel's NaN polarity
         // (an unordered difference selects the new time).
