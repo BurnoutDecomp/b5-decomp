@@ -118,9 +118,6 @@ namespace Native
         // [diag] one ordinal per TrailSystem::AddTrailSegment call, so a log line can be tied to
         // the [trailseg] line it produced without trusting a float time to be unique.
         u32 guTrailCadenceCall = 0;
-        // [diag] the distance from the previous segment on the call that laid one, carried the
-        // few lines from the min-length test to the MERGE / APPEND exits so both print it.
-        f32 gfTrailCadenceLastDist = 0.0f;
     }
 
     // X360 .data flt_82CDAE78 (8 floats per type: start RGBA, end RGBA). Read out of the image:
@@ -216,13 +213,8 @@ namespace Native
             // Too close to the previous segment: nothing laid (vcmpgefp 0.09 >= |d|^2, all lanes).
             if (krTrailsMinSegmentLengthSquared >= MagnitudeSquared(lDirectionVec))
             {
-                // [trailseg] THE CALLS THAT LAY NOTHING -- the half no existing probe records.
-                // dist is the plain distance so the histogram is in metres; d2 is what the
-                // console actually compares, printed beside it so the probe cannot silently
-                // disagree with the binary's own test. DELETE-WHEN-STABLE.
                 return false;
             }
-            gfTrailCadenceLastDist = std::sqrt(MagnitudeSquared(lDirectionVec));
 
             // The half-width axis is direction x normal (vrsqrtefp + two Newton steps, then the
             // two-multiply cross @0x8227AAE0-0x8227AAEC).
@@ -248,8 +240,6 @@ namespace Native
                     mpCurrentSegments->WriteSegmentTime(lfCurrentTime, lnPrevIndex);
                     mpCurrentSegments->WriteSegmentStrength(lfSkidStrength, lnPrevIndex);
                     mrTimeLastSegmentAdded = lfCurrentTime;
-                    // [trailseg] a MERGE moves the strip's tip; it does not lengthen the strip.
-                    // DELETE-WHEN-STABLE.
                     return true;
                 }
             }
@@ -274,10 +264,6 @@ namespace Native
         mpCurrentSegments->WriteSegmentStrength(lfSkidStrength, mn8NumSegments);
         ++mn8NumSegments;
         mrTimeLastSegmentAdded = lfCurrentTime;
-        // [trailseg] an APPEND lengthens the strip. `dist` is 0 on the very first segment of an
-        // emitter (no previous point exists); every other APPEND must carry dist >= 0.3 or the
-        // probe itself is wrong -- that is the probe's own falsifiable check.
-        // DELETE-WHEN-STABLE.
         return true;
     }
 
