@@ -108,8 +108,8 @@ bool HudMessageController::GetMessage(const BrnGui::GuiHudMessage* lpInMessage,
         return false;
     }
 
-    CGS_ASSERT(lpInMessage != 0,  "Invalid in message");    // cpp:64
-    CGS_ASSERT(lpOutMessage != 0, "Invalid out message");   // cpp:65
+    CGS_ASSERT_STREAM_AT(lpInMessage != 0, "Invalid in message", CGS_ARTIST_FILE, 64);
+    CGS_ASSERT_STREAM_AT(lpOutMessage != 0, "Invalid out message", CGS_ARTIST_FILE, 65);
 
     s32 liIndex = GetIndexFromMessageHash(lpInMessage->mMessageIdHash);
     if (liIndex == -1)
@@ -159,10 +159,15 @@ bool HudMessageController::GetMessage(const BrnGui::GuiHudMessage* lpInMessage,
 
         // Non-gating: `> 8` is the console's own (deliberately loose) sanity bound, twice the
         // real KI_MAX_PARAMS_PER_STRING.
-        CGS_ASSERT(lpOutMessage->maiStringParamCount[liString] <= 8,
-                   "Invalid parameter count. Was the Gui Message constructed?");   // cpp:113
-        CGS_ASSERT(lpInMessage->GetParamCount(liString) == lpData->maiParamCount[liString],
-                   "Wrong number of parameters passed in for message");            // cpp:114
+        CGS_ASSERT_STREAM_AT(lpOutMessage->maiStringParamCount[liString] <= 8,
+                             "Invalid parameter count. Was the Gui Message constructed ("
+                                 << lacMessageId << ")?",
+                             CGS_ARTIST_FILE, 113);
+        CGS_ASSERT_STREAM_AT(lpInMessage->GetParamCount(liString) == lpData->maiParamCount[liString],
+                             "Wrong number of parameters (" << lpInMessage->GetParamCount(liString)
+                                 << " of " << lpData->maiParamCount[liString]
+                                 << ") passed in for message named " << lacMessageId << "\n",
+                             CGS_ARTIST_FILE, 114);
 
         for (s32 liParam = 0; liParam < lpOutMessage->maiStringParamCount[liString]; ++liParam)
         {
