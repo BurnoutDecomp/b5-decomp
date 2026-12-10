@@ -521,7 +521,7 @@ bool EffectsArbitrator::EvalTint(rw::graphics::postfx::ColourCube** lppColourCub
             char lacError[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
             CgsCore::SPrintf(lacError, CgsDev::Assert::KI_MESSAGEBUFFERSIZE,
                              kacInvalidLayerWeights, lfLayerWeight, lu8Layer);
-            CGS_FAIL(lacError);
+            CGS_FAIL_AT(lacError, CGS_ARTIST_UNITY_BRNEFFECTSARBITRATOR_CPP_FILE, 320);
         }
 
         // Re-weight the colour cubes accumulated by the EARLIER layers by the residual

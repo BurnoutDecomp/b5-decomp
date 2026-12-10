@@ -240,11 +240,6 @@ namespace BrnEffects
         {
             const EActiveRaceCarIndex leCurrentRaceCarIndex =
                 static_cast<EActiveRaceCarIndex>(lnRaceCarLoop);
-            CGS_ASSERT(leCurrentRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                       "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(leCurrentRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
-
             if (lpRaceCarQueue->IsRaceCarActive(leCurrentRaceCarIndex))
             {
                 const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface::RaceCarState* lpRaceCarState =

@@ -20,6 +20,7 @@
 #include "GameSource/Effects/Particles/Native/BrnLionBlendRenderer.h"
 #include "GameSource/Effects/Particles/Native/BrnLionBlendVertex.h"   // LionBlendVertex::GetStride (GetVertexStride)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // the [texreg] witness
 #include "GameShared/GameClasses/Memory/CgsHeapMalloc.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleDescriptor.h"
@@ -34,8 +35,6 @@
 // flags); the 0x80000000 flag requests the "set immediately / no GPU stall" path. Declared
 // here as a free function so the texture-bind side effect is preserved (PC backend body / stub).
 extern IDirect3DDevice9* gpD3DDevice;
-
-// Asserts pass __FILE__; ARTIST's reads "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/LionParticleRender.cpp".
 
 namespace renderengine
 {
@@ -466,7 +465,8 @@ U32 LionParticleRender::CreateInternalMaterial(const cParticleMaterial* apMateri
     // asm 0x82280FB0..0x8228105C -- append under the hash. The console packs the pair into one
     // 64-bit store (`stdx r8, r9, r10` with the hash in the high word and the pointer in the
     // low word); the two named members are that pair.
-    CGS_ASSERT(siMaterialCount < 256, "Out of space for more blend states");
+    CGS_ASSERT_STREAM_AT(siMaterialCount < 256, "Out of space for more blend states",
+                         CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 687);
     if (siMaterialCount < 256)
     {
         saBlendStates[siMaterialCount].muHash       = luMaterialHash;
