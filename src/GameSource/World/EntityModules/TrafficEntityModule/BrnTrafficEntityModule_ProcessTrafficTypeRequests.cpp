@@ -96,28 +96,25 @@ namespace BrnTraffic
     {
         // The console re-reads the source length at the bottom of every iteration
         // (0x8272B9F0 `lwz r11, 8(r26)`), so the loop condition is a live read, not a cached count.
-        for (s32 liRequest = 0; liRequest < lpRequestQueue->GetLength(); ++liRequest)
+        for (s32 liRequestIndex = 0; liRequestIndex < lpRequestQueue->GetLength(); ++liRequestIndex)
         {
-            const u32 luVehicleIndex = lpRequestQueue->GetEvent(liRequest);
-
             BrnTrafficIO::TrafficTypeResponse lResponse;
-            lResponse.muVehicleIndex = static_cast<u16>(luVehicleIndex);
+            lResponse.muVehicleIndex = lpRequestQueue->GetEvent(liRequestIndex);
 
             // Inlines TrafficEntityModule::GetVehicle -- the same
             // "luIndex < KU_MAX_TOTAL_TRAFFIC" tripwire at BrnTrafficEntityModule.h:2459.
-            const Vehicle* const lpVehicle = GetVehicle(luVehicleIndex);
+            Vehicle* lpVehicle = GetVehicle(lResponse.muVehicleIndex);
 
             if (lpVehicle->IsAlive())
             {
                 CGS_ASSERT_AT(lpVehicle->GetVehicleType() < mpData->muNumVehicleTypes,
                            "lpVehicle->GetVehicleType() < mpData->muNumVehicleTypes", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 15763);  // baked .cpp 15763
-                CGS_ASSERT(lpVehicle->IsAlive(), "IsAlive()");                          // BrnTrafficVehicle.h:786
-
-                const VehicleTypeData* const lpVehicleTypeData =
+                // GetVehicleType supplies the sole IsAlive assert at ARTIST 0x8272B980.
+                const VehicleTypeData* lpVehicleType =
                     &mpData->mpaVehicleTypes[lpVehicle->GetVehicleType()];
 
-                lResponse.meType  = static_cast<VehicleClass>(lpVehicleTypeData->muVehicleClass);
-                lResponse.mTypeId = mpData->mpaVehicleAssets[lpVehicleTypeData->muAssetId].GetVehicleId();
+                lResponse.meType  = static_cast<VehicleClass>(lpVehicleType->muVehicleClass);
+                lResponse.mTypeId = mpData->mpaVehicleAssets[lpVehicleType->muAssetId].GetVehicleId();
             }
             else
             {
