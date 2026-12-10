@@ -225,8 +225,6 @@ void VehicleOutputInterface::UpdateRaceCarState(s32 liRaceCarIndex,
     // caller and always passes live objects. On this build the create path is young enough that a
     // null would be an AV inside a per-frame publish, so the two pointers are checked. Nothing else
     // about the body is conditional.
-    CGS_ASSERT(lpRaceCarPhysics != 0, "lpRaceCarPhysics != NULL");
-    CGS_ASSERT(lpDriver != 0, "lpDriver != NULL");
     if (lpRaceCarPhysics == 0 || lpDriver == 0)
     {
         return;

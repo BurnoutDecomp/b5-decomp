@@ -74,8 +74,8 @@ bool PhysicalTrafficManager::Prepare(rw::IResourceAllocator* lpPhysicsAllocator)
     rw::Resource lDriversResource =
         lpPhysicsAllocator->DoAllocate(lDriversDescriptor, "Physics traffic drivers");
     mpaTrafficDrivers = static_cast<VehicleDriver*>(lDriversResource.m_baseResources[0]);
-    CGS_ASSERT(mpaTrafficDrivers != 0,
-               "Failed to allocate array of traffic drivers from physics allocator");   // .cpp:157
+    CGS_ASSERT_AT(mpaTrafficDrivers != 0,
+               "Failed to allocate array of traffic drivers from physics allocator", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_PREPARE_FILE, 157);   // .cpp:157
 
     rw::ResourceDescriptor lVehiclesDescriptor;
     lVehiclesDescriptor.m_baseResourceDescriptors[0].m_size =
@@ -85,8 +85,8 @@ bool PhysicalTrafficManager::Prepare(rw::IResourceAllocator* lpPhysicsAllocator)
         lpPhysicsAllocator->DoAllocate(lVehiclesDescriptor, "Physical traffic vehicles");
     mpaTrafficVehicles =
         static_cast<PhysicalTrafficVehicle*>(lVehiclesResource.m_baseResources[0]);
-    CGS_ASSERT(mpaTrafficVehicles != 0,
-               "Failed to allocate array of traffic vehicles from physics allocator");  // .cpp:168
+    CGS_ASSERT_AT(mpaTrafficVehicles != 0,
+               "Failed to allocate array of traffic vehicles from physics allocator", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_PREPARE_FILE, 168);  // .cpp:168
 
     rw::ResourceDescriptor lSimpleDescriptor;
     lSimpleDescriptor.m_baseResourceDescriptors[0].m_size =
@@ -109,8 +109,8 @@ bool PhysicalTrafficManager::Prepare(rw::IResourceAllocator* lpPhysicsAllocator)
             new (&mpaSimpleVehiclePhysics[luSimple]) SimpleVehiclePhysics();
         }
     }
-    CGS_ASSERT(mpaSimpleVehiclePhysics != 0,
-               "Failed to allocate array of simple traffic physics from physics allocator"); // .cpp:180
+    CGS_ASSERT_AT(mpaSimpleVehiclePhysics != 0,
+               "Failed to allocate array of simple traffic physics from physics allocator", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_PREPARE_FILE, 180); // .cpp:180
 
     // ---- the three seat loops ------------------------------------------------------------
     // 0x8262CDF4..0x8262CE24.

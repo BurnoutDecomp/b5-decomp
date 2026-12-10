@@ -1765,10 +1765,10 @@ namespace Deformation
                 continue;
 
             const TagPoint* lpTagPoint = &maTagPoints[lpWheelSpec->liTagPointIndex];       // :2793
-            CGS_ASSERT(rw::math::vpu::IsValid(lpTagPoint->GetPosition()),
-                       "Invalid wheel tag point position: <tag position>. Please tell Graham D");   // :2795
-            CGS_ASSERT(rw::math::vpu::IsValid(lpWheel->GetPosition()),
-                       "Invalid wheel position: <wheel position>. Please tell Graham D");           // :2796
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpTagPoint->GetPosition()),
+                       "Invalid wheel tag point position: <tag position>. Please tell Graham D", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 2795);   // :2795
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpWheel->GetPosition()),
+                       "Invalid wheel position: <wheel position>. Please tell Graham D", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 2796);           // :2796
 
             // :2798 -- the tag point's xz with the wheel's own y (SetY<VectorAxisY> in the DWARF;
             // vrlimi128 mask 4 on the X360).
@@ -1842,10 +1842,11 @@ namespace Deformation
             lpWheel->Detach();
 
             const Matrix44Affine lVehicleTransform = lpVehiclePhysics->GetTransform();    // :2826
-            CGS_ASSERT(rw::math::vpu::IsOrthogonal3x3(lVehicleTransform, 0.01f),
-                       "IsOrthogonal3x3( lVehicleTransform, 0.01f )");                       // :2832 (message = the matrix)
-            CGS_ASSERT(rw::math::vpu::IsNormal3x3(lVehicleTransform, 0.01f),
-                       "IsNormal3x3( lVehicleTransform, 0.01f )");                           // :2833 (message = the matrix)
+            // 0.01f: ARTIST 0x82002138 (the literal DeformableObject::UpdateWheels loads at 0x82625560).
+            CGS_ASSERT_AT(rw::math::vpu::IsOrthogonal3x3(lVehicleTransform, 0.01f),
+                       "IsOrthogonal3x3( lVehicleTransform, 0.01f )", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 2832);                       // :2832 (message = the matrix)
+            CGS_ASSERT_AT(rw::math::vpu::IsNormal3x3(lVehicleTransform, 0.01f),
+                       "IsNormal3x3( lVehicleTransform, 0.01f )", CGS_ARTIST_BRNDEFORMABLEOBJECT_UPDATE_FILE, 2833);                           // :2833 (message = the matrix)
 
             Matrix44Affine lPartLocalTransform;                                            // :2827
             lPartLocalTransform.SetIdentity();

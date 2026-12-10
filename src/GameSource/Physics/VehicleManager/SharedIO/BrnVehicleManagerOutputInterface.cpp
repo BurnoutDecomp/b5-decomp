@@ -130,10 +130,10 @@ void VehicleManagerOutputInterface::AddRaceCarCrashEvent(CgsSceneManager::Entity
                                                          BrnGameState::ETakedownType leInstantTakedownType)
 {
     const u32 luEntityIndex = (static_cast<u32>(lVictimEntityId) >> 10) & 0x3FFFu;
-    CGS_ASSERT(static_cast<s32>(luEntityIndex) >= 0,
-               "Invalid race car index in AddRaceCarCrashEvent");   // :0x204
-    CGS_ASSERT(luEntityIndex < 8u,
-               "Invalid race car index in AddRaceCarCrashEvent");   // :0x205
+    CGS_ASSERT_AT(static_cast<s32>(luEntityIndex) >= 0,
+               "Invalid race car index in AddRaceCarCrashEvent", CGS_ARTIST_FILE, 516);   // :0x204
+    CGS_ASSERT_AT(luEntityIndex < 8u,
+               "Invalid race car index in AddRaceCarCrashEvent", CGS_ARTIST_FILE, 517);   // :0x205
 
     RaceCarCrashEvent lEvent;
     lEvent.mRaceCarVolumeInstanceID.muId = static_cast<u64>(static_cast<u32>(lVictimEntityId)) << 32;  // the 64-bit id word, entity in the high dword

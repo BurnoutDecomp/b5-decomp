@@ -129,7 +129,6 @@ bool Car3DControl::Attach()
 
 void Car3DControl::UpdateParams(f32 afDeltaTime)
 {
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
     if (!mpPhysicsControl)
         return;
 

@@ -330,7 +330,6 @@ void VehicleOutputInterface::AddTrafficState(CgsSceneManager::EntityId lEntityID
     // DIVERGENCE (named): the console has no null guards -- WriteOutVehicleStats only calls this
     // for a bit set in mUsedTrafficVehicles, whose body pointer is always seated. Kept as a
     // bring-up guard, same as the race-car twin above.
-    CGS_ASSERT(lpPhysicalTrafficVehicle != 0, "lpPhysicalTrafficVehicle != NULL");
     if (lpPhysicalTrafficVehicle == 0 || lpPhysicalTrafficVehicle->mpVehicleBody == 0)
     {
         return;

@@ -209,7 +209,6 @@ f32 ClampTimer(f32 lfElapsed)
 
 void BoostEffect::UpdateParams(f32 afTimeStep)
 {
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
     if (!mpPhysicsControl)
         return;
 

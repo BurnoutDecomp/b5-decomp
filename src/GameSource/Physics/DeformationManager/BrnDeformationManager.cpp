@@ -2720,14 +2720,14 @@ namespace Deformation
             // Console streams mNormal/lNormal/the dots/velocities/lPointOnRaceCarLocal/
             // lRaceCarNormal/lTrafficNormal/lbRaceCarHitSideOfTraffic/lTrafficTransform; lowered
             // per the standing rule.
-            CGS_ASSERT(rw::math::vpu::Dot(lrContact.mNormal, lNormal) > 0.0f,
-                       "lPotentialContact.mNormal: ");   // :1568
+            CGS_ASSERT_AT(rw::math::vpu::Dot(lrContact.mNormal, lNormal) > 0.0f,
+                       "lPotentialContact.mNormal: ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1568);   // :1568
         }
 
         // Common exit gate -- streams the full local set incl. both spheres and
         // "lpTrafficModel->GetHalfExtents(): "; lowered per the standing rule.
-        CGS_ASSERT(rw::math::vpu::Dot(lrContact.mNormal, lNormal) > 0.0f,
-                   "\n lPotentialContact.mNormal: ");   // :1580
+        CGS_ASSERT_AT(rw::math::vpu::Dot(lrContact.mNormal, lNormal) > 0.0f,
+                   "\n lPotentialContact.mNormal: ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1580);   // :1580
     }
 
     // ==========================================================================================
@@ -2791,8 +2791,8 @@ namespace Deformation
 
         // Console streams mNormal/lNormal/the dots/lRelativeVelocity/lVelocityA/lVelocityB/
         // lCarANormal/lCarBNormal/lCarATransform/lCarBTransform; lowered per the standing rule.
-        CGS_ASSERT(rw::math::vpu::Dot(lrContact.mNormal, lNormal) > 0.0f,
-                   "lPotentialContact.mNormal: ");   // :1848
+        CGS_ASSERT_AT(rw::math::vpu::Dot(lrContact.mNormal, lNormal) > 0.0f,
+                   "lPotentialContact.mNormal: ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 1848);   // :1848
     }
 }
 }

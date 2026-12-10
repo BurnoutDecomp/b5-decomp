@@ -140,7 +140,6 @@ RootInputBuffer::GetPhysicalTrafficStates() const
 const RootInputBuffer::InputContactSpyQueueInterface&
 RootInputBuffer::GetContactSpyQueueInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
     return mContactSpyQueueInterface;
 }
 
@@ -279,13 +278,11 @@ const RootInputBuffer::UpdateInfo* RootInputBuffer::GetUpdateInfo() const
 
 const AudioCarLoadedDataQueue* RootInputBuffer::GetAudioCarDataLoadedQueueForRead() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
     return &mAudioCarDataLoadedQueue;
 }
 
 const RootInputBuffer::SoundWorldLoadInterface* RootInputBuffer::GetWorldLoadInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
     return &mWorldLoadInterface;
 }
 

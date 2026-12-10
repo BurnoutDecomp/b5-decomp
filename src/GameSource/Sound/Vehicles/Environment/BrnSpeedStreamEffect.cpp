@@ -136,7 +136,6 @@ bool SpeedStreamControl::Attach()
 
 void SpeedStreamControl::UpdateParams(f32 afTimeStep)
 {
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
     if (!mpPhysicsControl)
         return;
 

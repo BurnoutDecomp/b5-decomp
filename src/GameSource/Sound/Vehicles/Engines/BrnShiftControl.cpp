@@ -114,13 +114,11 @@ bool ShiftControl::Attach()
 {
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
     if (!mpPhysicsControl)
         return false;
 
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    CGS_ASSERT(lpModule != 0, "mpLogicModule");
     if (!lpModule)
         return false;
 

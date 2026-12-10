@@ -8,6 +8,12 @@
 
 // ARTIST's __FILE__ for this header (the unity include form): the EntityFixer<T> hooks assert at its lines.
 #define CGS_ARTIST_CGSDATASTRUCTURES_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsDataStructures.h"
+// ARTIST's __FILE__ for CgsGenericRwacDataStructures.h (DWARF Rwac/CgsGenericRwacDataStructures.h declares
+// GetPluginInfoAddress / GetParameterMapAddress / GetSlotMapAddress): GenericRwacFactory::SetupConfig
+// 0x826D8C98 loads this string for the three accessors' asserts at :371 / :382 / :395.
+#ifndef CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE
+#define CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Rwac/CgsGenericRwacDataStructures.h"
+#endif
 
 namespace rw { namespace audio { namespace core { class PlugInRegistry; } } }
 
@@ -369,16 +375,16 @@ struct GenericRwacFeatureImplementation : public Entity
 private:
     PluginInfo* GetPluginInfoAddress(u32 au32Index) const
     {
-        CGS_ASSERT(au32Index < mu32PluginInfoCount,
-                   "lu32I < mu32PluginInfoCount");
+        CGS_ASSERT_AT(au32Index < mu32PluginInfoCount,
+                      "lu32I < mu32PluginInfoCount", CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 371);
         return const_cast<PluginInfo*>(reinterpret_cast<const PluginInfo*>(this + 1))
              + au32Index;
     }
 
     ParameterMap* GetParameterMapAddress(u32 au32Index) const
     {
-        CGS_ASSERT(au32Index < mu32ParameterMapCount,
-                   "lu32I < mu32ParameterMapCount");
+        CGS_ASSERT_AT(au32Index < mu32ParameterMapCount,
+                      "lu32I < mu32ParameterMapCount", CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 382);
         const u8* lpBase = reinterpret_cast<const u8*>(this + 1)
                          + sizeof(PluginInfo) * mu32PluginInfoCount;
         return const_cast<ParameterMap*>(reinterpret_cast<const ParameterMap*>(lpBase))
@@ -387,8 +393,8 @@ private:
 
     SlotMap* GetSlotMapAddress(u32 au32Index) const
     {
-        CGS_ASSERT(au32Index < mu32SlotMapCount,
-                   "lu32I < mu32SlotMapCount");
+        CGS_ASSERT_AT(au32Index < mu32SlotMapCount,
+                      "lu32I < mu32SlotMapCount", CGS_ARTIST_CGSGENERICRWACDATASTRUCTURES_H_FILE, 395);
         const u8* lpBase = reinterpret_cast<const u8*>(this + 1)
                          + sizeof(PluginInfo) * mu32PluginInfoCount
                          + sizeof(ParameterMap) * mu32ParameterMapCount;

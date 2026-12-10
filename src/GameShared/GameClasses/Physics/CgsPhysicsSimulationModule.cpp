@@ -33,6 +33,7 @@
 #include <stdlib.h>  // getenv (the opt-in [extbody] miss witness, host only)
 #include <cfloat>    // FLT_MAX  (rw::physics::Inertia's default max velocity/omega)
 #define CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP "..\\..\\..\\GameShared\\GameClasses\\Physics/CgsPhysicsSimulationModule.cpp"
+#define CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\physics\\CgsPhysicsSimulationModule.h"
 
 // CgsPhysics::PhysicsSimulationModule and its slot tables RigidBodyData /
 // JointData / DriveData. Reconstructed store-for-store from the X360 asm; the
@@ -1280,8 +1281,8 @@ namespace CgsPhysics
             {
                 if (liA != liB)
                 {
-                    CGS_ASSERT(luIdA != lpQueue->GetEvent(liB).mID,
-                               "Trying to add the same rigid body twice in one frame: ");   // .cpp:1034
+                    CGS_ASSERT_AT(luIdA != lpQueue->GetEvent(liB).mID,
+                               "Trying to add the same rigid body twice in one frame: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1034);   // .cpp:1034
                 }
             }
         }
@@ -1305,13 +1306,13 @@ namespace CgsPhysics
             {
                 if (mBodyData.IsSlotUsed(liSlot))
                 {
-                    CGS_ASSERT(liSlot < RigidBodyData::KI_SIZE, "liIndex < knSize");                      // h:585
-                    CGS_ASSERT(!mBodyData.GetGameID(liSlot).IsInvalid(), "!maGameIDs[liIndex].IsInvalid()"); // h:586
+                    CGS_ASSERT_AT(liSlot < RigidBodyData::KI_SIZE, "liIndex < knSize", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_H, 585);                      // h:585
+                    CGS_ASSERT_AT(!mBodyData.GetGameID(liSlot).IsInvalid(), "!maGameIDs[liIndex].IsInvalid()", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_H, 586); // h:586
                     // `.mId` was a reach into the retired local copy's public member; the real
                     // class keeps it private and exposes it through operator u64 (DWARF
                     // CgsRigidBody.h:117), which is what the console's bare `ld` is.
-                    CGS_ASSERT(lrEvent.mID != static_cast<u64>(mBodyData.GetGameID(liSlot)),
-                               "Trying to add a rigid body with ID that already exists in the simulation: "); // .cpp:1058
+                    CGS_ASSERT_AT(lrEvent.mID != static_cast<u64>(mBodyData.GetGameID(liSlot)),
+                               "Trying to add a rigid body with ID that already exists in the simulation: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1058); // .cpp:1058
                 }
             }
 
@@ -1866,12 +1867,12 @@ namespace CgsPhysics
             const s32 liJointIndex = mJointData.GetIndexFromGameID(lGameId);
             if (liJointIndex == -1)
             {
-                CGS_ASSERT(liJointIndex != -1, "Joint not found: ");   // .cpp:1645
+                CGS_ASSERT_AT(liJointIndex != -1, "Joint not found: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1645);   // .cpp:1645
                 continue;
             }
 
-            CGS_ASSERT(liJointIndex < JointData::KI_SIZE, "liIndex < knSize");        // h:621
-            CGS_ASSERT(mJointData.IsSlotUsed(liJointIndex), "mabUsedSlot[liIndex]");  // h:622
+            CGS_ASSERT_AT(liJointIndex < JointData::KI_SIZE, "liIndex < knSize", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_H, 621);        // h:621
+            CGS_ASSERT_AT(mJointData.IsSlotUsed(liJointIndex), "mabUsedSlot[liIndex]", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_H, 622);  // h:622
 
             mJointData.GetJoint(liJointIndex)->SetSpy(lrEvent.mbSpy);
         }
@@ -1930,8 +1931,8 @@ namespace CgsPhysics
             {
                 if (liA != liB)
                 {
-                    CGS_ASSERT(luIdA != lpQueue->GetEvent(liB).mID,
-                               "Trying to remove rigid bodies with the same ID on the same frame: ");   // .cpp:1145
+                    CGS_ASSERT_AT(luIdA != lpQueue->GetEvent(liB).mID,
+                               "Trying to remove rigid bodies with the same ID on the same frame: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1145);   // .cpp:1145
                 }
             }
         }
@@ -1948,7 +1949,7 @@ namespace CgsPhysics
             }
             if (liBodyIndex == -1)
             {
-                CGS_ASSERT(liBodyIndex != -1, "Couldn't find rigid body with id: ");   // .cpp:1172
+                CGS_ASSERT_AT(liBodyIndex != -1, "Couldn't find rigid body with id: ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1172);   // .cpp:1172
                 // fire-and-continue: the console falls through with -1 -- see the banner.
             }
 
@@ -1983,7 +1984,7 @@ namespace CgsPhysics
                     const RigidBodyId lIdA = mBodyData.GetGameID(static_cast<s32>(lpJoint->GetChild()->GetTag()));    // h:585/h:586
                     const JointId     lJId = mJointData.GetGameID(liJoint);                                           // h:612/h:613
                     (void)lIdB; (void)lIdA; (void)lJId;
-                    CGS_ASSERT(!lbJointed, " Removing jointed body ");   // .cpp:1188 -- fire-and-continue
+                    CGS_ASSERT_AT(!lbJointed, " Removing jointed body ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1188);   // .cpp:1188 -- fire-and-continue
                 }
             }
 
@@ -1995,8 +1996,8 @@ namespace CgsPhysics
                 lpInput->GetUpdateExternalBodyQueue();
             for (s32 liExt = 0; liExt < lpExtQueue->GetLength(); ++liExt)
             {
-                CGS_ASSERT(lpExtQueue->GetEvent(liExt).mID != lrEvent.mID,
-                           "Attempting to remove a body which is going to be updated ");   // .cpp:1197
+                CGS_ASSERT_AT(lpExtQueue->GetEvent(liExt).mID != lrEvent.mID,
+                           "Attempting to remove a body which is going to be updated ", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 1197);   // .cpp:1197
             }
 
             CGS_ASSERT_AT(lpBody != NULL, "lpRwBody", KAC_ARTIST_ASSERT_SOURCE, 1202);   // .cpp:1202
@@ -2634,8 +2635,8 @@ namespace CgsPhysics
                     }
                 }
                 // Streamed on the console; plain-literal per this file's standing convention.
-                CGS_ASSERT(liTag < lpQueue->GetLength(),
-                           "\nInvalid contact pair ID - please tell Andy or Graham and include the debug output above!");   // .cpp:2112
+                CGS_ASSERT_AT(liTag < lpQueue->GetLength(),
+                           "\nInvalid contact pair ID - please tell Andy or Graham and include the debug output above!", CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP, 2112);   // .cpp:2112
                 // fire-and-continue INTO the emit with the bad tag, as shipped.
             }
 
@@ -3161,3 +3162,4 @@ namespace CgsPhysics
 }
 
 #undef CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_CPP
+#undef CGS_ARTIST_FILE_CGSPHYSICSSIMULATIONMODULE_H

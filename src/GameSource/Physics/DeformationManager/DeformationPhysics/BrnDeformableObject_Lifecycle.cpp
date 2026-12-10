@@ -64,6 +64,7 @@
 //     file-static extern-style flag (FLAG: real home not in-tree).
 // =====================================================================================================
 #define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
+#define CGS_ARTIST_FILE_WHEEL_H "..\\..\\..\\GameSource\\Physics/VehicleManager/VehiclePhysics/Wheel.h"
 namespace BrnPhysics
 {
 namespace Deformation
@@ -828,8 +829,8 @@ namespace Deformation
             const WheelSpec* lpWheelSpec = mpDeformationSpec->GetWheelSpec(liWheel);
             const TagPoint* lpTagPoint   = &maTagPoints[lpWheelSpec->liTagPointIndex];
 
-            CGS_ASSERT(rw::math::vpu::IsValid(lpWheel->GetPosition()),
-                       "Invalid wheel position: <wheel position>, please tell Graham D.");   // :412
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lpWheel->GetPosition()),
+                       "Invalid wheel position: <wheel position>, please tell Graham D.", CGS_ARTIST_FILE_WHEEL_H, 412);   // :412
 
             // The tag point's xz with the wheel's own y -- the same vrlimi128 mask-4 splice
             // UpdateWheels @0x82625C7C makes when it seats a wheel every crashing frame.
@@ -1114,8 +1115,8 @@ namespace Deformation
             // diagnostic dump (wheel local pos / index / car transform / NumSensors /
             // lu8MinDistanceSensorIndex) into the assert buffer. The CONDITION is the tripwire;
             // fire-and-continue.
-            CGS_ASSERT(static_cast<s32>(lu8MinIndex) < liNumSensors,
-                       "Failed to find closest sensor to wheel\n");   // BrnDeformableObject.cpp:911
+            CGS_ASSERT_AT(static_cast<s32>(lu8MinIndex) < liNumSensors,
+                       "Failed to find closest sensor to wheel\n", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 911);   // BrnDeformableObject.cpp:911
 
             mau8WheelToSensorMap[liWheel] = lu8MinIndex;   // stbx this+0x66E0+wheel
 
@@ -1421,3 +1422,5 @@ namespace Deformation
 
 }
 }
+
+#undef CGS_ARTIST_FILE_WHEEL_H

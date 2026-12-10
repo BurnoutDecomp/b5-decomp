@@ -237,7 +237,6 @@ void RoadnoiseEffect::UpdateParams(f32 afTimeStep)
 {
     SetMixerInputValue(0, 0);
 
-    CGS_ASSERT(mpWheelControl != 0, "mpWheelControl");
     if (!mpWheelControl)
         return;
 
@@ -306,7 +305,6 @@ void RoadnoiseEffect::DrawDebug() const
 
 void RoadnoiseEffect::ProcessUpdate()
 {
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
     if (!mpPhysicsControl)
         return;
 

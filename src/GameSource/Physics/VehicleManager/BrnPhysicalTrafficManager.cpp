@@ -39,6 +39,7 @@
 #define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
 #define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficVehicle.cpp"
 #define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
+#define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
 static const char KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h";
 
@@ -348,7 +349,6 @@ void PhysicalTrafficManager::ResetAboveGroundTestResults()
         // Create onwards); the null test is a host tripwire on the pool seat, not a branch the
         // console takes.
         SimpleVehiclePhysics* const lpBody = GetTrafficVehicle(liVehicle)->mpVehicleBody;
-        CGS_ASSERT(lpBody != 0, "mpVehicleBody != NULL");
         if (lpBody != 0)
         {
             lpBody->ResetAboveGroundTestResult();
@@ -514,8 +514,8 @@ void PhysicalTrafficManager::ProcessAddAirRamEvent(const CreateAirRamEvent* lpEv
 {
     const u32 luEntityWord = static_cast<u32>(lpEvent->mVolumeId.muId >> 32);
 
-    CGS_ASSERT((luEntityWord >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
-               "Tried to use physical traffic manager to add air ram to non-traffic thing: ");   // :3529
+    CGS_ASSERT_AT((luEntityWord >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
+               "Tried to use physical traffic manager to add air ram to non-traffic thing: ", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 3529);   // :3529
 
     const u32 luGlobalIndex = (luEntityWord >> 10) & 0x3FFFu;
     CGS_ASSERT_AT(luGlobalIndex < sizeof(mu8GlobalToPhysicalEntityIndexMap),
@@ -851,8 +851,6 @@ void PhysicalTrafficVehicle::SetArticulated(const CreatePhysicalTrafficEvent& lr
             ? *reinterpret_cast<Deformation::StreamedDeformationSpec* const*>(
                    lrCreateTrafficEvent.mModelHandle.mpResourceMemory)
             : 0;
-    CGS_ASSERT(lpDeformationSpec != 0,
-               "Can not instance resource pointer - it has no main memory resource\n");   // BrnPhysics::Def
 
     const Matrix44Affine lTagPointSpaceToModelSpace =
         rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(
@@ -869,8 +867,8 @@ void PhysicalTrafficVehicle::SetArticulated(const CreatePhysicalTrafficEvent& lr
     {
         ++luTagPointIndex;
     }
-    CGS_ASSERT(luTagPointIndex < lTagPoints.muNumLocators,
-               "Failed to find articulation tag point");                                 // :463
+    CGS_ASSERT_AT(luTagPointIndex < lTagPoints.muNumLocators,
+               "Failed to find articulation tag point", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP, 463);                                 // :463
 
     mArticulationPointLocal = rw::math::vpu::TransformPoint(
         lTagPointSpaceToModelSpace, lTagPoints.GetLocatorXf(luTagPointIndex)->wAxis);  // +0
@@ -1647,12 +1645,12 @@ namespace Vehicle
                        "mUsedTrafficVehicles.IsBitSet( liCab )", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1002); // :1002
             CGS_ASSERT_AT(mUsedTrafficVehicles.IsBitSet(static_cast<u32>(liTrailer)),
                        "mUsedTrafficVehicles.IsBitSet( liTrailer )", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 1003); // :1003
-            CGS_ASSERT(liCab >= 0, "liVehicle >= 0"); // :740
-            CGS_ASSERT(liCab < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                       "liVehicle < ku8TotalMaxNumPhysicalTraffic"); // :741
-            CGS_ASSERT(liTrailer >= 0, "liVehicle >= 0"); // :740
-            CGS_ASSERT(liTrailer < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
-                       "liVehicle < ku8TotalMaxNumPhysicalTraffic"); // :741
+            CGS_ASSERT_AT(liCab >= 0, "liVehicle >= 0", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 740); // :740
+            CGS_ASSERT_AT(liCab < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
+                       "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 741); // :741
+            CGS_ASSERT_AT(liTrailer >= 0, "liVehicle >= 0", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 740); // :740
+            CGS_ASSERT_AT(liTrailer < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC,
+                       "liVehicle < ku8TotalMaxNumPhysicalTraffic", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 741); // :741
 
             PhysicalTrafficVehicle* const lpCab = GetTrafficVehicle(liCab);
             PhysicalTrafficVehicle* const lpTrailer = GetTrafficVehicle(liTrailer);
@@ -1690,11 +1688,11 @@ namespace Vehicle
                 lCabRigidBodyId, lTrailerRigidBodyId,
                 lpCab->mpVehicleBody->GetTransform(), lpTrailer->mpVehicleBody->GetTransform(),
                 lpCab->GetArticulationPointWorldSpace());
-            CGS_ASSERT(liJoint >= -1 && liJoint < ArticulatedJointPool::KI_NUM_JOINTS,
-                       "liJointIndex >= -1 && liJointIndex < kiMaxArticulatedTrafficVehicles"); // :565
+            CGS_ASSERT_AT(liJoint >= -1 && liJoint < ArticulatedJointPool::KI_NUM_JOINTS,
+                       "liJointIndex >= -1 && liJointIndex < kiMaxArticulatedTrafficVehicles", CGS_ARTIST_FILE, 565); // :565
             lpCab->miJointIndex = liJoint;
-            CGS_ASSERT(liJoint >= -1 && liJoint < ArticulatedJointPool::KI_NUM_JOINTS,
-                       "liJointIndex >= -1 && liJointIndex < kiMaxArticulatedTrafficVehicles"); // :565
+            CGS_ASSERT_AT(liJoint >= -1 && liJoint < ArticulatedJointPool::KI_NUM_JOINTS,
+                       "liJointIndex >= -1 && liJointIndex < kiMaxArticulatedTrafficVehicles", CGS_ARTIST_FILE, 565); // :565
             lpTrailer->miJointIndex = liJoint;
         }
     }
@@ -1977,8 +1975,8 @@ namespace Vehicle
 
         // Streamed on the console ("Failed to recycle fully-physical traffic ... <n> recyclable
         // vehicles"); collapsed to the static text.
-        CGS_ASSERT(liLeastInterestingVehicle >= 0,
-                   "Failed to recycle fully-physical traffic vehicle");                  // :3400
+        CGS_ASSERT_AT(liLeastInterestingVehicle >= 0,
+                   "Failed to recycle fully-physical traffic vehicle", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP, 3400);                  // :3400
 
         return liLeastInterestingVehicle;
     }
@@ -2244,3 +2242,4 @@ namespace Vehicle
 #undef CGS_ARTIST_FILE
 #undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP
 #undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_CPP
+#undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H

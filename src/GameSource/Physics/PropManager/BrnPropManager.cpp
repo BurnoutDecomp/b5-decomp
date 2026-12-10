@@ -984,8 +984,8 @@ PropManager::SetupAndValidatePropContact(
                              ? static_cast<int32_t>( lpInPotentialContact->muPolyTagA )
                              : FindPropIndex( lPropEntityId );
 
-        CGS_ASSERT( liPhysicsIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROPS ),
-                    "liPhysicsIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROPS )" );  // :1384
+        CGS_ASSERT_AT( liPhysicsIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROPS ),
+                    "liPhysicsIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROPS )" , CGS_ARTIST_BRNPROPMANAGER_FILE, 1384);  // :1384
 
         if ( liPhysicsIndex == KI_PROP_INDEX_NOT_FOUND )
         {
@@ -1004,8 +1004,8 @@ PropManager::SetupAndValidatePropContact(
                              ? static_cast<int32_t>( lpInPotentialContact->muPolyTagA )
                              : FindPartIndex( lPropEntityId );
 
-        CGS_ASSERT( liPhysicsIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROP_PARTS ),
-                    "liPhysicsIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROP_PARTS )" );  // :1408
+        CGS_ASSERT_AT( liPhysicsIndex < static_cast<int32_t>( KU_MAX_PHYSICAL_PROP_PARTS ),
+                    "liPhysicsIndex < static_cast< int32_t > ( KU_MAX_PHYSICAL_PROP_PARTS )" , CGS_ARTIST_BRNPROPMANAGER_FILE, 1408);  // :1408
 
         if ( liPhysicsIndex == KI_PROP_INDEX_NOT_FOUND )
         {
@@ -2413,7 +2413,7 @@ const Vector3 K_EPSILON3 = Vector3( 0.001f, 0.001f, 0.001f );
                                      lCarTransform.xAxis,
                                      vpu::NormalizeFast( lRotationAxis ) );
 
-        CGS_ASSERT( vpu::IsValid( lRotationAxis ), "lRotationAxis" );   // .cpp:1851 (`li r5,0x73B`)
+        CGS_ASSERT_AT( vpu::IsValid( lRotationAxis ), "lRotationAxis" , CGS_ARTIST_BRNPROPMANAGER_FILE, 1851);   // .cpp:1851 (`li r5,0x73B`)
 
         const Matrix44Affine lRotationMatrix =
             vpu::Matrix44AffineFromAxisRotationAngle( lRotationAxis, lfAngleToRotate );

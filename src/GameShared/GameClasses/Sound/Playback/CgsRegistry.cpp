@@ -161,7 +161,6 @@ void Registry::FixUp()
             luBase + reinterpret_cast<uintptr_t>(lppEntity[luI]));
         Entity& lrEntity = *const_cast<Entity*>(lppEntity[luI]);
         const IEntityFixer* lpFixer = IEntityFixer::GetFixer(lrEntity.mTypeName);
-        CGS_ASSERT(lpFixer != 0, "lpFixer");
         if (lpFixer != 0)
             lpFixer->FixUp(lrEntity);
     }
@@ -177,7 +176,6 @@ void Registry::Resolve(const Registry& arRegistry)
 
         Entity& lrEntity = *const_cast<Entity*>(lppEntity[luI]);
         const IEntityFixer* lpFixer = IEntityFixer::GetFixer(lrEntity.mTypeName);
-        CGS_ASSERT(lpFixer != 0, "lpFixer");
         if (lpFixer != 0)
             lpFixer->Resolve(lrEntity, arRegistry);
     }

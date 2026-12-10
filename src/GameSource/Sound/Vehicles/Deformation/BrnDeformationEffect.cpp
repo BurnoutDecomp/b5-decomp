@@ -244,10 +244,8 @@ void DeformationEffect::UpdateParams(f32 afTimeStep)
                 f32 lfMaximum = 0.0f;
                 for (u32 i = 0; i < lpCar->mu8NumSensors; ++i)
                 {
-                    // GetSensor's attested accessor is non-const but only reads.
-                    const BrnPhysics::Deformation::CarSensorState& lSensor = const_cast<BrnPhysics::Deformation::CarState*>(lpCar)
-                        ->GetSensor(static_cast<u8>(i));
-                    const f32 lfSquared = DeformationDisplacementSquared(lSensor.mDisplacement);
+                    const f32 lfSquared =
+                        DeformationDisplacementSquared(lpCar->GetSensor(static_cast<u8>(i))->mDisplacement);
                     lfMaximum = (lfMaximum - lfSquared >= 0.0f) ? lfMaximum : lfSquared;
                 }
                 mDeformAmount.Update(lfMaximum);

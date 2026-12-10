@@ -8,6 +8,13 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsEnvironment.h"  // the REAL Environment (GetAllocator)
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"
 
+// ARTIST's __FILE__ for CgsGenericRwacVoice.h (DWARF Rwac/CgsGenericRwacVoice.h declares GetConfig:85 and
+// AddParameterMap:177 inline): GenericRwacFactory::SetupConfig 0x826D8C98 loads this string for their asserts
+// at :225 and :442.
+#ifndef CGS_ARTIST_CGSGENERICRWACVOICE_H_FILE
+#define CGS_ARTIST_CGSGENERICRWACVOICE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Rwac/CgsGenericRwacVoice.h"
+#endif
+
 // ============================================================================
 // GameShared/GameClasses/Sound/Playback/Rwac/CgsGenericRwacVoiceConfig.h
 //
@@ -57,7 +64,7 @@ namespace Playback
 
         rw::audio::core::PlugInConfig& GetConfig(u32 au32Index)
         {
-            CGS_ASSERT(au32Index < 32u, "lu32I < SKU32_CONFIG_COUNT");
+            CGS_ASSERT_AT(au32Index < 32u, "lu32I < SKU32_CONFIG_COUNT", CGS_ARTIST_CGSGENERICRWACVOICE_H_FILE, 225);
             return maConfig[au32Index];
         }
         void SetConfig(u32 au32Index, void* apHandle, u8 au8Channels,

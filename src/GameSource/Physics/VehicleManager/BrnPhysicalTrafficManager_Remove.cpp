@@ -472,14 +472,14 @@ namespace Vehicle
         // static text, the committed precedent for streamed asserts.
         if (lu8Type == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL)
         {
-            CGS_ASSERT(mUsedFullTrafficPhysics.IsBitSet(lu8PoolIndex),
-                       "Trying to remove traffic using TrafficPhysics object which isn't in use"); // :744
+            CGS_ASSERT_AT(mUsedFullTrafficPhysics.IsBitSet(lu8PoolIndex),
+                       "Trying to remove traffic using TrafficPhysics object which isn't in use", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 744); // :744
             mUsedFullTrafficPhysics.UnSetBit(lu8PoolIndex);
         }
         else
         {
-            CGS_ASSERT(mUsedSimpleVehiclePhysics.IsBitSet(lu8PoolIndex),
-                       "Trying to remove traffic using SimpleVehiclePhysics object which isn't in use"); // :749
+            CGS_ASSERT_AT(mUsedSimpleVehiclePhysics.IsBitSet(lu8PoolIndex),
+                       "Trying to remove traffic using SimpleVehiclePhysics object which isn't in use", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE, 749); // :749
             mUsedSimpleVehiclePhysics.UnSetBit(lu8PoolIndex);
         }
 

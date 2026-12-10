@@ -14,6 +14,12 @@
 #define KAC_RACECARPHYSICS_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/RaceCarPhysics.cpp"
 
+// File-scope tunables of the showtime bounce crush factor: DWARF RaceCarPhysics.cpp:45 / :46 print them in the
+// global namespace without `extern` (internal linkage), non-const. ARTIST reads them from .data
+// (0x82F2A2B8 = 0.4f, 0x82F2A2BC = 1.0f; UpdateShowtimeBounceModifiers 0x825D7940 loads both through one base).
+static f32 KF_MIN_SHOWTIME_BOUNCE_MODIFIER = 0.4f;
+static f32 KF_MAX_SHOWTIME_BOUNCE_MODIFIER = 1.0f;
+
 // BrnPhysics::Vehicle::RaceCarPhysics -- the two out-of-line ledger funcs owned by the
 // Vehicle-physics group (IsCrashingNormally @0x827E42B8, GetHeightAboveRoad @0x825B3998), PLUS the
 // C10 showtime / aftertouch / target-assist / bounce-boost group (Update, UpdateShowtimePhysics,
@@ -1747,6 +1753,7 @@ namespace Vehicle
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "rw/math/vpu/vector3_operation.h"           // vpu::MagnitudeSquared
 #include <cmath>                                     // std::sqrt
+#define CGS_ARTIST_FILE_BRNDEFORMATIONSTATE_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\sharedio\\BrnDeformationState.h"
 
 namespace BrnPhysics
 {
@@ -1759,55 +1766,41 @@ namespace Vehicle
 
     // ---------------------------------------------------------------------------------------
     // RaceCarPhysics::UpdateShowtimeBounceModifiers  @0x825D7940
-    //   Publish the live deformation state into the showtime singleton, per sensor
-    //   (asm 0x825D79F8..0x825D7AE0, CarState record stride 80, scratch stride 32):
-    //     maBounceSensors[i].mWorldScalarVector = sensor +0x10 (mWorldScalarVector);
-    //     maBounceSensors[i].mfSpecScalar       = sensor +0x40 (mfSpecScalar);
-    //     maBounceSensors[i].mfCrushFactor      = clamp(1 - 2*|sensor.mDisplacement|^2, 0.4, 1.0)
-    //       -- the fnmsubs(magsq, 2.0, 1.0) + two fsels @0x825D7AB8-D0; the band is
-    //       flt_82F2A2B8 (0.4) / flt_82F2A2BC (1.0), both image-read.
-    //   Then the global scale: mfDeformationScale = sqrt(summedDisplacementSquared) / numSensors
-    //   (fsqrts + s64->f64 fcfid convert of the count @0x825D7AE4-0x825D7B04).
-    //   The per-iteration bounds assert is the console's own (CarState::GetSensor's tripwire,
-    //   BrnDeformationState.h:62, fired three times per record on X360 because the accessor is
-    //   inlined thrice; once per iteration here).
+    //   Publish the live deformation state into the showtime singleton, per sensor (DWARF
+    //   RaceCarPhysics.cpp:1162..1175): luIndex is the loop index (:1162), lfDeformation (:1169) the
+    //   squared displacement of the sensor, lfTotalDeformationSquared (:1174) the summed squared
+    //   displacement the global scale takes the square root of. GetSensor is CarState's header-inline
+    //   accessor (BrnDeformationState.h:62) called three times per iteration -- ARTIST inlines each call
+    //   with its own bounds assert (0x825D7A04 / 0x825D7A48 / 0x825D7A78 all load line 62).
+    //   The crush factor is Clamp(1 - 2*|displacement|^2, KF_MIN_/KF_MAX_SHOWTIME_BOUNCE_MODIFIER): the two
+    //   bounds are the file-scope tunables DWARF lists at RaceCarPhysics.cpp:45/:46 and ARTIST reads them
+    //   from .data at 0x82F2A2B8 / 0x82F2A2BC (0.4f / 1.0f).
     // ---------------------------------------------------------------------------------------
     void RaceCarPhysics::UpdateShowtimeBounceModifiers(const Deformation::CarState* lpDeformationState)
     {
         namespace vpu = rw::math::vpu;
-        static const f32 KF_CRUSH_BAND_LO = 0.4f;   // flt_82F2A2B8
-        static const f32 KF_CRUSH_BAND_HI = 1.0f;   // flt_82F2A2BC
 
         CGS_ASSERT_AT(mbPlayerCarInShowtime, "mbPlayerCarInShowtime", KAC_RACECARPHYSICS_FILE, 1157);   // :1157
         CGS_ASSERT_AT(lpDeformationState != 0, "lpDeformationState", KAC_RACECARPHYSICS_FILE, 1158);   // :1158
 
-        const u8 luNumSensors = lpDeformationState->mu8NumSensors;    // lbz +0x6A4
-        msPlayerParams.mu8NumBounceSensors = luNumSensors;                        // byte_82FB8590
+        msPlayerParams.mu8NumBounceSensors = lpDeformationState->mu8NumSensors;                        // byte_82FB8590
 
-        for (u8 luSensor = 0; luSensor < luNumSensors; ++luSensor)
+        for (uint8_t luIndex = 0; luIndex < msPlayerParams.mu8NumBounceSensors; ++luIndex)
         {
-            CGS_ASSERT(luSensor < lpDeformationState->mu8NumSensors,
-                       "luSensorIndex < mu8NumSensors");              // BrnDeformationState.h:62
-            const Deformation::CarSensorState& lrSensor = lpDeformationState->maSensors[luSensor];
-            PlayerParameters::BounceSensor& lrOut = msPlayerParams.maBounceSensors[luSensor];
-
-            lrOut.mWorldScalarVector = lrSensor.mWorldScalarVector;   // lvx rec+0x10 -> scratch+0
-            lrOut.mfSpecScalar       = lrSensor.mfSpecScalar;         // lfs rec+0x40 -> scratch+0x10
-
-            // crush factor: 1 - 2*|displacement|^2, clamped to [0.4, 1.0].
-            const f32 lfDispSq = vpu::MagnitudeSquared(lrSensor.mDisplacement);   // vmsum3fp rec+0x20
-            f32 lfCrush = 1.0f - 2.0f * lfDispSq;                     // fnmsubs(magsq, 2.0, 1.0)
-            if (lfCrush < KF_CRUSH_BAND_LO) lfCrush = KF_CRUSH_BAND_LO;   // fsel vs flt_82F2A2B8
-            if (lfCrush > KF_CRUSH_BAND_HI) lfCrush = KF_CRUSH_BAND_HI;   // fsel vs flt_82F2A2BC
-            lrOut.mfCrushFactor = lfCrush;                            // stfsx scratch+0x14
+            msPlayerParams.maBounceSensors[luIndex].mWorldScalarVector =
+                lpDeformationState->GetSensor(luIndex)->mWorldScalarVector;
+            msPlayerParams.maBounceSensors[luIndex].mfSpecScalar =
+                lpDeformationState->GetSensor(luIndex)->mfSpecScalar;
+            f32 lfDeformation = vpu::MagnitudeSquared(lpDeformationState->GetSensor(luIndex)->mDisplacement);
+            msPlayerParams.maBounceSensors[luIndex].mfCrushFactor =
+                rw::math::fpu::Clamp(1.0f - 2.0f * lfDeformation, KF_MIN_SHOWTIME_BOUNCE_MODIFIER, KF_MAX_SHOWTIME_BOUNCE_MODIFIER);
         }
 
-        // global deformation scale = sqrt(summed displacement^2) / numSensors. The console does
-        // the integer->double convert unguarded (fcfid @0x825D7AF8); a zero-sensor record yields
-        // the same IEEE 0/0 result on both machines, so no guard is invented.
+        f32 lfTotalDeformationSquared = lpDeformationState->mfSummedDisplacementSquared;
         msPlayerParams.mfDeformationScale =
-            std::sqrt(lpDeformationState->mfSummedDisplacementSquared)
-            / static_cast<f32>(luNumSensors);                         // flt_82FB84B4
+            rw::math::fpu::Sqrt(lfTotalDeformationSquared) / static_cast<f32>(lpDeformationState->mu8NumSensors);   // flt_82FB84B4
     }
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNDEFORMATIONSTATE_H

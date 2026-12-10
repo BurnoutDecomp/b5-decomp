@@ -378,7 +378,6 @@ void VehicleManager::ProcessResetEvents(
         VehicleManagerOutputInterface* lpManagerOutputInterface,
         BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface)
 {
-    CGS_ASSERT(lpInputInterface != 0, "lpInputInterface != NULL");
     if (lpInputInterface == 0)
     {
         return;

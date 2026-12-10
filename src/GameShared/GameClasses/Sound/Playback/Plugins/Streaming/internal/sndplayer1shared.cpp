@@ -403,7 +403,6 @@ bool SndPlayer1_CgsStreamMod::CreateInstance(PlugIn* apBase, void* apContext)
     const s32 count = apContext
         ? PpcFctidzLowS32(*static_cast<const f32*>(apContext))
         : 1;
-    CGS_ASSERT(count > 0 && count <= 255, "JStr request count");
 
     self->mpAttribute = self->mAttribute;
     const HostLayout layout = ComputeHostLayout(self->mOutputChannels, count);
@@ -440,7 +439,6 @@ bool SndPlayer1_CgsStreamMod::CreateInstance(PlugIn* apBase, void* apContext)
                 self->mpSystemUseGetSystemAccessor->Alloc(
                               KU_DEFAULT_CHUNK_BYTES,
                               "SndPlayer1_CgsStreamMod Chunk", 16, 0));
-            CGS_ASSERT(external.chunks[j].buf != 0, "JStr chunk allocation");
         }
     }
 
@@ -942,7 +940,6 @@ bool SndPlayer1_CgsStreamMod::StartRequest(u32 auIndex)
     }
 
     const u32 instanceBytes = request.pDecoder->GetInstanceSize();
-    CGS_ASSERT(instanceBytes <= 0xFFFFu, "JStr decoder instance size");
     request.decoderInstanceSize = static_cast<u16>(instanceBytes);
 
     bool ok = true;

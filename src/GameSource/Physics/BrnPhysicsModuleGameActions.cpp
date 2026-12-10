@@ -157,7 +157,6 @@ namespace BrnPhysics
         const BrnGameState::GameStateModuleIO::GameActionQueue* lpGameActionQueue,
         PhysicsModuleIO::OutputBuffer* lpOutputBuffer)
     {
-        CGS_ASSERT(lpGameActionQueue, "lpGameActionQueue");
 
 
         const CgsModule::Event* lpEventData = 0;
@@ -230,7 +229,6 @@ namespace BrnPhysics
 
                     const BrnGameState::GameModeParams* const lpParams =
                         lpAction->GetGameModeParams();
-                    CGS_ASSERT(lpParams, "lpParams");
 
                     const BrnGameState::GameStateModuleIO::EGameModeType leGameModeType =
                         lpParams->GetGameModeType();                       // `lwz 0x148(r30)`

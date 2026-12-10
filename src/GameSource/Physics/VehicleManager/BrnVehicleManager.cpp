@@ -25,6 +25,7 @@
 #include "GameSource/AttribSys/Generated/classes/physicssurface.h"
 #include "GameSource/AttribSys/Generated/classes/gameplaysurface.h"
 #define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
+#define CGS_ARTIST_FILE_CGSBITARRAY_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\containers\\./CgsBitArray.h"
 // BrnPhysics::Vehicle::VehicleManager -- the car-vs-car takedown chain.
 // This TU bodies the contact entry point HandleRaceCarRaceCarContact (STAGE 1), the classifier
 // entry point CheckForAllTypesOfImpacts (STAGE 2), the commit routine InstantTakedown (STAGE 3a),
@@ -1415,8 +1416,6 @@ namespace Vehicle
         RaceCarPhysics& lrObstacle = lbAIsObstacle ? lrCarA : lrCarB;
         RaceCarPhysics& lrVictim = lbAIsObstacle ? lrCarB : lrCarA;
         const EActiveRaceCarIndex leVictim = lbAIsObstacle ? lpInfo->meActiveRaceCarIndexB : lpInfo->meActiveRaceCarIndexA;
-        CGS_ASSERT(lbAIsObstacle ? !lpInfo->mbRaceCarBIsCrashing : !lpInfo->mbRaceCarAIsCrashing,
-                   "The other race car must not already be crashing");
         if (!ShouldRaceCarCrashOnCarImpact(leVictim, &lrVictim, &lrObstacle,
                 SplatVecFloat_VM(CarCarImpactSpeed(lpInfo->mpContact->mNormal, lrVictim.mTransform.Up(), lpInfo->mClosingVelocityAtoB)),
                 SplatVecFloat_VM(KF_PILEON_CRASH_THRESHOLD_SCALE)))
@@ -4366,7 +4365,7 @@ namespace Vehicle
             // ---- THE BIT ---------------------------------------------------------------
             // The four latches the console emits as one interleaved block (0x826173B8..0x826173E0):
             // the result event, the live-car bit, the entity id and the handling-body id.
-            CGS_ASSERT(luRaceCar < 8u, "Index: liRaceCar, Number of bits: 8");   // CgsBitArray.h:222
+            CGS_ASSERT_AT(luRaceCar < 8u, "Index: liRaceCar, Number of bits: 8", CGS_ARTIST_FILE_CGSBITARRAY_H, 222);   // CgsBitArray.h:222
 
             CreateVehicleResult lResult;
             lResult.mVolumeInstanceID = lEvent.mVolumeInstanceID;
@@ -5063,7 +5062,6 @@ namespace Vehicle
     void VehicleManager::GenerateAboveGroundLineTests(
         VehicleOutputRequestInterface* lpRequestInterface)
     {
-        CGS_ASSERT(lpRequestInterface != 0, "lpRequestInterface != NULL");
         if (lpRequestInterface == 0)
         {
             return;
@@ -6056,7 +6054,7 @@ namespace Vehicle
             lpTriCacheInterface->GetNumCachedTriangleBatches(static_cast<s32>(luRaceCarIndex));
         // Streamed value tail ("Invalid contact with triangle N within batch M, when there are
         // only K batches in total") lowered to the static prefix per the standing project rule.
-        CGS_ASSERT(liBatch < liNumBatches, "Invalid contact with triangle ");      // :7486
+        CGS_ASSERT_AT(liBatch < liNumBatches, "Invalid contact with triangle ", CGS_ARTIST_FILE, 7486);      // :7486
 
         // GetCache carries the "mpTriangleCacheManager != NULL" tripwire the console fires here.
         const Triangle4* lpCache =
@@ -6360,8 +6358,8 @@ namespace Vehicle
 
                 if (luTrafficIndexA < 20u)   // host bounds guard -- see the banner divergence note
                 {
-                    CGS_ASSERT(mPhysicalTrafficManager.mUsedTrafficVehicles.IsBitSet(luTrafficIndexA),
-                               "Simulation contact with traffic vehicle A that isn't alive, vehicle index ");   // :9899
+                    CGS_ASSERT_AT(mPhysicalTrafficManager.mUsedTrafficVehicles.IsBitSet(luTrafficIndexA),
+                               "Simulation contact with traffic vehicle A that isn't alive, vehicle index ", CGS_ARTIST_FILE, 9899);   // :9899
                 }
             }
 
@@ -6373,8 +6371,8 @@ namespace Vehicle
 
                 if (luTrafficIndexB < 20u)
                 {
-                    CGS_ASSERT(mPhysicalTrafficManager.mUsedTrafficVehicles.IsBitSet(luTrafficIndexB),
-                               "Simulation contact with traffic vehicle B that isn't alive, vehicle index ");   // :9908
+                    CGS_ASSERT_AT(mPhysicalTrafficManager.mUsedTrafficVehicles.IsBitSet(luTrafficIndexB),
+                               "Simulation contact with traffic vehicle B that isn't alive, vehicle index ", CGS_ARTIST_FILE, 9908);   // :9908
                 }
             }
         }
@@ -6728,3 +6726,4 @@ VecFloat VehicleManager::PredictCarWorldContactTime(const CgsSceneManager::Scene
 }   // namespace BrnPhysics
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_CGSBITARRAY_H

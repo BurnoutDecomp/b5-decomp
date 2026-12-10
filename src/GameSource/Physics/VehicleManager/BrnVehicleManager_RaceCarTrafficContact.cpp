@@ -288,8 +288,6 @@ u32 VehicleManager::CachedCarIdentity(const SimpleVehiclePhysics* lpBody) const
 {
     const std::ptrdiff_t liOffset =
         reinterpret_cast<const unsigned char*>(lpBody) - reinterpret_cast<const unsigned char*>(this);
-    CGS_ASSERT(liOffset > 0 && static_cast<size_t>(liOffset) < sizeof(VehicleManager),
-               "PredictCarCarIntersection: body outside the VehicleManager (host memo identity)");
     return static_cast<u32>(liOffset);
 }
 
@@ -302,15 +300,15 @@ bool VehicleManager::PredictCarCarIntersection(const SimpleVehiclePhysics* lpBod
 
     if (luBodyA == muCachedCarASlot && luBodyB == muCachedCarBSlot)
     {
-        CGS_ASSERT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(mCachedCarCarPredictionNormal),
-                   "Bad cached normal in PredictCarCarIntersection: ");          // :0x1835
+        CGS_ASSERT_AT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(mCachedCarCarPredictionNormal),
+                   "Bad cached normal in PredictCarCarIntersection: ", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 6197);          // :0x1835
 
         return mbCachedCarCarPredictionResult;
     }
     if (luBodyA == muCachedCarBSlot && luBodyB == muCachedCarASlot)
     {
-        CGS_ASSERT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(mCachedCarCarPredictionNormal),
-                   "Bad cached normal in PredictCarCarIntersection: ");          // :0x183C
+        CGS_ASSERT_AT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(mCachedCarCarPredictionNormal),
+                   "Bad cached normal in PredictCarCarIntersection: ", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 6204);          // :0x183C
 
         return mbCachedCarCarPredictionResult;
     }
@@ -336,8 +334,8 @@ bool VehicleManager::PredictCarCarIntersection(const SimpleVehiclePhysics* lpBod
     }
 
     mCachedCarCarPredictionNormal = lResult.normal;
-    CGS_ASSERT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(mCachedCarCarPredictionNormal),
-               "Bad calculated normal in PredictCarCarIntersection: ");          // :0x18A8
+    CGS_ASSERT_AT(IsUnitLength_BRNVEHICLEMANAGERRACECARTRAFFICCONTACT(mCachedCarCarPredictionNormal),
+               "Bad calculated normal in PredictCarCarIntersection: ", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 6312);          // :0x18A8
     mbCachedCarCarPredictionResult = true;
 
     return true;

@@ -482,7 +482,6 @@ namespace Playback
                     mpSendWet, 0, mWetLevel * mVol);
             break;
         case Snd9::IAemsSamplePlayer::PLAYER_INPUT_AZIMUTH:
-            CGS_FAIL("Azimuth uses SetAzimuth");
             break;
         case Snd9::IAemsSamplePlayer::PLAYER_INPUT_FXWET0:
             mWetLevel = static_cast<f32>(aiValue) * 0.000030518509f;

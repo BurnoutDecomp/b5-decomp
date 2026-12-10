@@ -537,8 +537,6 @@ bool GenericRwacFactory::DoCreateVoice(const VoiceSpec& lVoiceSpec,
 void GenericRwacFactory::HandlePluginEvent(
     u32 au32CommandCount, const uintptr_t* apuCommandWords)
 {
-    CGS_ASSERT(au32CommandCount == 4u,
-               "Plugin-event command word count");
     const RwacCommandPluginEvent& lrEvent =
         *reinterpret_cast<const RwacCommandPluginEvent*>(apuCommandWords);
     rw::audio::core::PlugIn* lpPlugin = lrEvent.mpPlugin;
@@ -549,12 +547,8 @@ void GenericRwacFactory::HandlePluginEvent(
         return;
     }
 
-    CGS_ASSERT(!mCommandQueue.IsEmpty(),
-               "Parameterized plug-in event has no parameter command");
     uintptr_t luParamCount = 0;
     mCommandQueue.GetCommand(luParamCount);
-    CGS_ASSERT(luParamCount > 0u && luParamCount <= 16u,
-               "luCommandCount > 0 && luCommandCount <= 16");
 
     uintptr_t lauParamWords[16] = {};
     for (u32 luWord = 0; luWord < static_cast<u32>(luParamCount); ++luWord)
@@ -570,7 +564,6 @@ void GenericRwacFactory::HandlePluginEvent(
                 lauParamWords));
         CGS_ASSERT_AT(lParameters.mpRequestHandle != 0,
                    "lParameters.GetRequestHandleAddress()", CGS_ARTIST_CGSGENERICRWACFACTORY_FILE, 346);
-        CGS_ASSERT(lParameters.mpWaveContent != 0, "mpObject");
 
         char lacStreamPath[128] = {};
         const char* lpcStreamPath = 0;
@@ -608,8 +601,6 @@ void GenericRwacFactory::HandlePluginEvent(
     {
         // Each source record is a one-pointer parameter struct. The compact
         // command stores that pointer; the engine event receives its address.
-        CGS_ASSERT(luParamCount == 2u,
-                   "Single-pointer parameter command word count");
         void* lpParameter = reinterpret_cast<void*>(lauParamWords[1]);
         lpPlugin->Event(liEvent, &lpParameter);
         break;

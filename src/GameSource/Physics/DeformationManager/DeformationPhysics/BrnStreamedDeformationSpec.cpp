@@ -132,8 +132,8 @@ namespace Deformation
     // stride is its sizeof), so the element address is the plain array subscript.
     const IKBodyPartSpec* StreamedDeformationSpec::GetDrivenPartSpec(s32 liIndex) const
     {
-        CGS_ASSERT(liIndex < miNumberOfIKParts, "liIndex < miNumberOfIKParts");   // BrnStreamedDeformationSpec.h:378
-        CGS_ASSERT(liIndex >= 0, "liIndex >= 0");                                  // BrnStreamedDeformationSpec.h:379
+        CGS_ASSERT_AT(liIndex < miNumberOfIKParts, "liIndex < miNumberOfIKParts", CGS_ARTIST_FILE_BRNSTREAMEDDEFORMATIONSPEC_H, 378);   // BrnStreamedDeformationSpec.h:378
+        CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_FILE_BRNSTREAMEDDEFORMATIONSPEC_H, 379);                                  // BrnStreamedDeformationSpec.h:379
         return &maIKPartData[liIndex];
     }
 

@@ -73,8 +73,8 @@ bool GenericRwacVoice::CreateVoiceInstance(
 void GenericRwacVoice::AddParameterMap(u8 au8ParameterIndex, u8 au8PluginOffset,
                                        u8 au8Attribute, u8 au8Direction)
 {
-    CGS_ASSERT(mu32ParameterMapCount < 16u,
-               "mu32ParameterMapCount < SKU32_PARAMETER_MAP_COUNT");
+    CGS_ASSERT_AT(mu32ParameterMapCount < 16u,
+                  "mu32ParameterMapCount < SKU32_PARAMETER_MAP_COUNT", CGS_ARTIST_CGSGENERICRWACVOICE_H_FILE, 442);
     if (mu32ParameterMapCount >= 16u)
         return;
     ParameterMap& lrMap = maParameterMap[mu32ParameterMapCount++];

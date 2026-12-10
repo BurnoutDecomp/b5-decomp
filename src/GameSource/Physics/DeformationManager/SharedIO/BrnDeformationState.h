@@ -89,9 +89,15 @@ namespace Deformation
         u8      maTailPad[11];            // +0x6A5 .. +0x6B0 (sizeof == 1712 == the
                                           //  DeformationState per-record stride)
 
-        // 0x825B3678 -- checked sensor accessor. Asserts luSensorIndex < mu8NumSensors,
-        // then returns the sensor record at maSensors[luSensorIndex].
-        CarSensorState& GetSensor(u8 luSensorIndex);
+        // 0x825B3678 -- checked sensor accessor, header-inline (DWARF BrnDeformationState.h:
+        // `const SensorState* GetSensor(uint8_t) const`; the assert's file string is this header and its
+        // line is 62: ARTIST's own copy at 0x825B3678 and the three copies inlined into
+        // RaceCarPhysics::UpdateShowtimeBounceModifiers 0x825D7940 all load it).
+        const CarSensorState* GetSensor(u8 luSensorIndex) const
+        {
+            CGS_ASSERT_AT(luSensorIndex < mu8NumSensors, "luSensorIndex < mu8NumSensors", CGS_ARTIST_BRNDEFORMATIONSTATE_H_FILE, 62);
+            return &maSensors[luSensorIndex];
+        }
 
         // Console-inline reader accessors (no standalone X360 emission -- the one reader,
         // ActiveRaceCar::UpdateDeformationState @0x822D4A58, emits bare offset loads; the

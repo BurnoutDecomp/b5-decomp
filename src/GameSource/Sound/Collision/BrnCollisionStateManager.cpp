@@ -537,7 +537,6 @@ CollisionStateManager::FindInScrapeHistory( const BrnSound::Logic::Collision::Sc
 // ---------------------------------------------------------------------------
 int CollisionStateManager::PlayCollision(OutputCollision* lpCollision)
 {
-    CGS_ASSERT(lpCollision != 0, "lpCollision");
     if (!lpCollision || lpCollision->miSampleID == -1)
         return 1;
 
@@ -561,7 +560,6 @@ int CollisionStateManager::PlayCollision(OutputCollision* lpCollision)
         GetRandomSampleID<Attrib::Gen::propscrashbin>(*lpCollision);
         break;
     default:
-        CGS_FAIL("lCollision.mePipeline < InputCollision::E_MAX_PIPELINES");
         return 0;
     }
 
@@ -630,7 +628,6 @@ void CollisionStateManager::BuildPropToMaterialTable()
             BrnPhysics::Props::PropPhysicsDataHeader* const*>(
                 mPropDataResourceHandle.mpResourceMemory);
     }
-    CGS_ASSERT(lpPropPhysics != 0, "lpPropPhysicsData");
     if (!lpPropPhysics)
         return;
 
@@ -679,7 +676,6 @@ bool CollisionStateManager::MapPropTypeToMaterial(
 
     const u16 luMaterialIndex =
         maPropToMaterialMappings[luPropType].muMaterialIndex;
-    CGS_ASSERT(luMaterialIndex < 64u, "luMaterialIndex < 64");
     lruMaterial = 1ull << luMaterialIndex;
     return true;
 }

@@ -8,6 +8,12 @@
 #include "GameSource/AttribSys/Generated/classes/propscrashbinlist.h" // Attrib::Gen::propscrashbinlist (Build List, pipeline 1)
 #include "GameSource/AttribSys/Generated/classes/propscrashbin.h"     // Attrib::Gen::propscrashbin     (Build Bin,  pipeline 1)
 
+// ARTIST's __FILE__ for BrnCollisionStateManager.h (the unity include form), the header whose line 252 the
+// SelectBin-inlined GetEntry bound assert loads (0x826A9A6C..0x826A9A8C, li r5,0xFC).
+#ifndef CGS_ARTIST_BRNCOLLISIONSTATEMANAGER_H_FILE
+#define CGS_ARTIST_BRNCOLLISIONSTATEMANAGER_H_FILE "..\\..\\..\\GameSource\\Sound/Collision/BrnCollisionStateManager.h"
+#endif
+
 // =============================================================================
 // BrnSound::Logic::Collision::BinLookupCache
 //   GameSource/Sound/Collision/BrnBinLookupCache.{h,cpp}
@@ -75,7 +81,7 @@ public:
     // (0x826A9A6C..0x826A9A8C, li r5,0xFC) -- non-gating, the read follows either way.
     const CacheEntry& GetEntry( u32 lu32Index ) const
     {
-        CGS_ASSERT( lu32Index < muEntryCount, "lu32Index < muEntryCount" );
+        CGS_ASSERT_AT( lu32Index < muEntryCount, "lu32Index < muEntryCount", CGS_ARTIST_BRNCOLLISIONSTATEMANAGER_H_FILE, 252 );
         return maCacheEntry[lu32Index];
     }
 

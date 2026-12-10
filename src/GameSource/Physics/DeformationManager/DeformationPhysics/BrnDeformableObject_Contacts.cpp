@@ -435,8 +435,8 @@ namespace Deformation
                 // for the whole car in the hinged block below.
                 CGS_ASSERT_AT(lpCurrentPart->IsJoinedToVehicle(),
                            "lpCurrentPart->IsJoinedToVehicle()", CGS_ARTIST_BRNDEFORMABLEOBJECT_CONTACTS_FILE, 3572);                              // :3572
-                CGS_ASSERT(lpCurrentPart->GetPoolIndex() < KU8_MAX_PART_POOL_INDEX,
-                           "Bad Part pool index: ");                                           // :3573
+                CGS_ASSERT_AT(lpCurrentPart->GetPoolIndex() < KU8_MAX_PART_POOL_INDEX,
+                           "Bad Part pool index: ", CGS_ARTIST_BRNDEFORMABLEOBJECT_CONTACTS_FILE, 3573);                                           // :3573
                 lHingedPartBuilder.AddPrimitive(&lPartBox, KF_HINGED_PART_CONTACT_PADDING_BRNDEFORMABLEOBJECTCONTACTS,
                                                 lpCurrentPart->GetPoolIndex());
                 continue;
@@ -479,8 +479,8 @@ namespace Deformation
             PrimitivePairListBuilder lPartBuilder;
             lPartBuilder.Prepare(lpAlloc, 1u);
 
-            CGS_ASSERT(lpCurrentPart->GetPoolIndex() < KU8_MAX_PART_POOL_INDEX,
-                       "Bad Part pool index: ");                                               // :3612
+            CGS_ASSERT_AT(lpCurrentPart->GetPoolIndex() < KU8_MAX_PART_POOL_INDEX,
+                       "Bad Part pool index: ", CGS_ARTIST_BRNDEFORMABLEOBJECT_CONTACTS_FILE, 3612);                                               // :3612
 
             lPartBuilder.AddPrimitive(&lPartBox, lfContactPadding, lpCurrentPart->GetPoolIndex());
 

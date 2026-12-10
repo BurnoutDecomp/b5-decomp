@@ -131,8 +131,6 @@ bool CollisionControl::Attach()
 {
     CgsSound::Logic::EffectBase::Attach();
     mpCollisionState = static_cast<CollisionState*>(GetStateBase());
-    CGS_ASSERT(mpCollisionState != 0, "mpCollisionState");
-    CGS_ASSERT(mpCollision3DControl != 0, "mpCollision3DControl");
     if (!mpCollisionState || !mpCollision3DControl)
         return false;
 

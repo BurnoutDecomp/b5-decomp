@@ -739,7 +739,6 @@ namespace BrnPhysics
             CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimModuleInputBuffer,
             CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface)
     {
-        CGS_ASSERT(lpGameActionQueue, "lpGameActionQueue");
 
         // The first event and its action id are fetched BEFORE the debug sweep runs; the id is
         // only rewritten by GetNextEvent at the bottom of the loop.

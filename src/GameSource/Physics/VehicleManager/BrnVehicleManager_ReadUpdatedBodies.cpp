@@ -85,6 +85,8 @@ namespace
     // ==========================================================================================
     struct OrthoMetric { f32 mfMaxDot; f32 mfDet; f32 mfLenX; f32 mfLenY; f32 mfLenZ; };
 #define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
+#define CGS_ARTIST_FILE_CGSBITARRAY_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\containers\\./CgsBitArray.h"
+#define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h"
     inline OrthoMetric MeasureOrtho(const Vector3& lrX, const Vector3& lrY, const Vector3& lrZ)
     {
         namespace vpu = rw::math::vpu;
@@ -187,7 +189,7 @@ void VehicleManager::ReadUpdatedBodies(
          liRaceCar >= 0;
          liRaceCar = mUsedRaceCars.GetNextNonZeroBit(liRaceCar))
     {
-        CGS_ASSERT(static_cast<u32>(liRaceCar) < 8u, "invalid index : < 8");   // CgsBitArray.h:203
+        CGS_ASSERT_AT(static_cast<u32>(liRaceCar) < 8u, "invalid index : < 8", CGS_ARTIST_FILE_CGSBITARRAY_H, 203);   // CgsBitArray.h:203
 
         RaceCarPhysics& lrRaceCar = maRaceCarVehicles[liRaceCar];
 
@@ -248,8 +250,8 @@ void PhysicalTrafficManager::ReadUpdatedBodies(
                 continue;
             }
 
-            CGS_ASSERT(lpUpdatedBodies->GetEvent(liOther).mID != lu64Id,
-                       "Recieved two update events for rigid body 0x%08X%08X");   // :1945
+            CGS_ASSERT_AT(lpUpdatedBodies->GetEvent(liOther).mID != lu64Id,
+                       "Recieved two update events for rigid body 0x%08X%08X", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1945);   // :1945
         }
     }
 
@@ -267,8 +269,8 @@ void PhysicalTrafficManager::ReadUpdatedBodies(
         PhysicalTrafficVehicle& lrVehicle = mpaTrafficVehicles[liVehicle];
 
         // the first inlined copy of the predicate
-        CGS_ASSERT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");                     // :382
+        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
+                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);                     // :382
         if (lrVehicle.mu8PhysicalType != PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL)
         {
             continue;
@@ -292,3 +294,6 @@ void PhysicalTrafficManager::ReadUpdatedBodies(
 }
 }
 }
+
+#undef CGS_ARTIST_FILE_CGSBITARRAY_H
+#undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H

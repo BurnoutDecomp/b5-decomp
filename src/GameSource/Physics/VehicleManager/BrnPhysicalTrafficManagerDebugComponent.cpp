@@ -296,7 +296,6 @@ namespace Vehicle
     void PhysicalTrafficManagerDebugComponent::RenderWorld(
         CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        CGS_ASSERT(lpDisplay != 0, "lpDisplay != NULL");
 
         if (mbDrawTrafficAirRams)
         {
@@ -456,7 +455,6 @@ namespace Vehicle
     {
         CGS_ASSERT_AT(mpTrafficManager->mpaTrafficDrivers != 0,
                    "mpTrafficManager->mpaTrafficDrivers", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 668); // :668
-        CGS_ASSERT(lpDisplay != 0, "lpDisplay != NULL"); // :696
 
         for (s32 liTraffic = mpTrafficManager->mUsedTrafficVehicles.GetFirstNonZeroBit();
              liTraffic >= 0;

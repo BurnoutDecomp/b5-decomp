@@ -153,8 +153,6 @@ void MixerControl::RestartMixer()
         lrRegistrar.GetResource(mpcNicotineBundle, mpcNicotineAsset);
     CgsResource::ResourceHandle* lpSnapshotHandle =
         lrRegistrar.GetResource(mpcNicotineBundle, mpcNicotineSnapshotAsset);
-    CGS_ASSERT(lpMapHandle != 0, "lpMixerMapHandle");
-    CGS_ASSERT(lpSnapshotHandle != 0, "lpSnapshotHandle");
     if (!lpMapHandle || !lpSnapshotHandle)
         return;
 
@@ -170,7 +168,6 @@ void MixerControl::RestartMixer()
         lpPlaybackEnvironment->Free(mpMixerData);
     mpMixerData = static_cast<u8*>(
         lpPlaybackEnvironment->Allocate(luMapSize, 16, "MixerMapData"));
-    CGS_ASSERT(mpMixerData != 0, "mpMixerData");
     if (!mpMixerData)
         return;
     std::memcpy(mpMixerData, lMap->GetData(), luMapSize);

@@ -57,6 +57,7 @@ namespace Vehicle
 #define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
 #define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h"
 #define CGS_ARTIST_FILE_CGSCOLLISIONRESULTLIST_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\collision\\contactgenerator\\CgsCollisionResultList.h"
+#define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
         // Owner byte / 14-bit entity index of a packed entity word (the standard
         // CgsEntityId geometry the asm decodes everywhere in this body).
         inline u32 GetWordOwner(u32 luEntityWord) { return luEntityWord >> 24; }
@@ -267,8 +268,8 @@ namespace Vehicle
                 if (luOwnerA == 2u)
                 {
                     const u32 luIndex = GetWordIndex(luWordA);
-                    CGS_ASSERT(luIndex < 600u,
-                               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)");  // BrnPhysicalTrafficManager.h:944
+                    CGS_ASSERT_AT(luIndex < 600u,
+                               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 944);  // BrnPhysicalTrafficManager.h:944
                     const u8 lu8Physical =
                         mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap[luIndex];
                     if (lu8Physical == 127u)
@@ -282,8 +283,8 @@ namespace Vehicle
                 if (luOwnerB == 2u)
                 {
                     const u32 luIndex = GetWordIndex(luWordB);
-                    CGS_ASSERT(luIndex < 600u,
-                               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)");  // :944
+                    CGS_ASSERT_AT(luIndex < 600u,
+                               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 944);  // :944
                     const u8 lu8Physical =
                         mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap[luIndex];
                     if (lu8Physical == 127u)
@@ -382,8 +383,8 @@ namespace Vehicle
                 if (GetWordOwner(luCarWord) == 2u)
                 {
                     const u32 luIndex = GetWordIndex(luCarWord);
-                    CGS_ASSERT(luIndex < 600u,
-                               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)");  // :944
+                    CGS_ASSERT_AT(luIndex < 600u,
+                               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 944);  // :944
                     const u8 lu8Physical =
                         mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap[luIndex];
                     if (lu8Physical == 127u)
@@ -411,8 +412,8 @@ namespace Vehicle
                 if (GetWordOwner(luCarWord) == 2u)
                 {
                     const u32 luIndex = GetWordIndex(luCarWord);
-                    CGS_ASSERT(luIndex < 600u,
-                               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)");  // :944
+                    CGS_ASSERT_AT(luIndex < 600u,
+                               "lGlobalEntityId.GetEntityIndex() < sizeof(mu8GlobalToPhysicalEntityIndexMap)", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H, 944);  // :944
                     const u8 lu8Physical =
                         mPhysicalTrafficManager.mu8GlobalToPhysicalEntityIndexMap[luIndex];
                     if (lu8Physical == 127u)
@@ -457,8 +458,8 @@ namespace Vehicle
              liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
         {
             // The inlined EntityId build's own bound tripwire (CgsEntityId.h:116).
-            CGS_ASSERT(static_cast<u32>(liCar) < (1u << 14),
-                       "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");                    // CgsEntityId.h:116
+            CGS_ASSERT_AT(static_cast<u32>(liCar) < (1u << 14),
+                       "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);                    // CgsEntityId.h:116
 
             const s32 liModelIndex = lpDeformationManager->FindModelIndexByEntityID(
                 MakeEntityId( (static_cast<u32>(liCar) << 10) | 0x01000000u ));
@@ -1587,3 +1588,4 @@ for (s32 liContact = 0; liContact < liNumContacts; ++liContact)
 
 #undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H
 #undef CGS_ARTIST_FILE_CGSCOLLISIONRESULTLIST_H
+#undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICMANAGER_H

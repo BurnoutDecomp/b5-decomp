@@ -391,7 +391,6 @@ bool PhysicsControl::Attach()
 
     BrnSound::Vehicles::VehicleState* lpVehicleState =
         static_cast<BrnSound::Vehicles::VehicleState*>(GetStateBase());
-    CGS_ASSERT(lpVehicleState != 0, "lpVehicleState");
     if (!lpVehicleState)
         return false;
 

@@ -187,7 +187,6 @@ bool HybridExhaustControl::Attach()
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
 
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
     if (!mpPhysicsControl)
         return false;
 
@@ -388,9 +387,6 @@ void HybridExhaustControl::UpdateRotationVolume(f32& arfVolume)
 
 void HybridExhaustControl::UpdateMix(f32 /*afTimeStep*/)
 {
-    CGS_ASSERT(mpEngineControl != 0, "mpEngineControl");
-    CGS_ASSERT(mpShiftControl != 0, "mpShiftControl");
-    CGS_ASSERT(mpClutchControl != 0, "mpClutchControl");
     if (!mpEngineControl || !mpShiftControl || !mpClutchControl)
         return;
 

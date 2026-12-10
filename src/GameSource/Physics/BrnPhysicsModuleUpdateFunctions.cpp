@@ -44,6 +44,7 @@
 #define KAC_PHYSICS_UPDATE_FUNCTIONS_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/BrnPhysicsModuleUpdateFunctions.cpp"
 #define CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/BrnPhysicsModuleUpdateFunctions.cpp"
 namespace BrnPhysics
 {
 
@@ -502,9 +503,9 @@ namespace BrnPhysics
             lpPotentialContacts->LockForRead();
 
             // ---- bridge the vehicle manager's requests into the sim --------------------------
-            CGS_ASSERT(lpSimInputBuffer != 0, "lpInputBuffer");                          // CgsModuleUtils.h:238
+            CGS_ASSERT_AT(lpSimInputBuffer != 0, "lpInputBuffer", CGS_ARTIST_CGSMODULEUTILS_H_FILE, 238);                          // CgsModuleUtils.h:238
             lpSimInputBuffer->LockForWrite();
-            CGS_ASSERT(lpPropRaceCarContacts != 0, "lpInputBuffer");                     // CgsModuleUtils.h:238
+            CGS_ASSERT_AT(lpPropRaceCarContacts != 0, "lpInputBuffer", CGS_ARTIST_CGSMODULEUTILS_H_FILE, 238);                     // CgsModuleUtils.h:238
             lpPropRaceCarContacts->LockForWrite();
             lpVehManagerBuffer->LockForRead();
             // this used to read `lpVehManagerBuffer->
@@ -541,9 +542,9 @@ namespace BrnPhysics
 
             mVehicleManager.ClearSnappedNetworkCarContacts(&mDeformationManager);
 
-            CGS_ASSERT(lpPropRaceCarContacts != 0, "lpInputBuffer");                     // CgsModuleUtils.h:248
+            CGS_ASSERT_AT(lpPropRaceCarContacts != 0, "lpInputBuffer", CGS_ARTIST_CGSMODULEUTILS_H_FILE, 248);                     // CgsModuleUtils.h:248
             lpPropRaceCarContacts->UnlockForWrite();
-            CGS_ASSERT(lpSimInputBuffer != 0, "lpInputBuffer");                          // CgsModuleUtils.h:248
+            CGS_ASSERT_AT(lpSimInputBuffer != 0, "lpInputBuffer", CGS_ARTIST_CGSMODULEUTILS_H_FILE, 248);                          // CgsModuleUtils.h:248
             lpSimInputBuffer->UnlockForWrite();
             lpPotentialContacts->UnlockForRead();
             mVehicleManager.CheckState();
@@ -584,14 +585,14 @@ namespace BrnPhysics
                 for (s32 liSpy = 0; liSpy < lpSpies->GetLength(); ++liSpy)
                 {
                     const OutContactSpy& lrSpy = lpSpies->GetEvent(liSpy);
-                    CGS_ASSERT(IsVectorFinite3(lrSpy.mNormal),
-                               "Contact normal IDA/IDB not finite");                     // :632
-                    CGS_ASSERT(IsVectorFinite3(lrSpy.mPointOnA),
-                               "Contact point on A IDA/IDB not finite");                 // :633
-                    CGS_ASSERT(IsVectorFinite3(lrSpy.mPointOnB),
-                               "Contact point on B IDA/IDB not finite");                 // :634
-                    CGS_ASSERT(IsVectorFinite3(lrSpy.mFrictionStress),
-                               "Contact friction IDA/IDB not finite");                   // :635
+                    CGS_ASSERT_AT(IsVectorFinite3(lrSpy.mNormal),
+                               "Contact normal IDA/IDB not finite", CGS_ARTIST_FILE, 632);                     // :632
+                    CGS_ASSERT_AT(IsVectorFinite3(lrSpy.mPointOnA),
+                               "Contact point on A IDA/IDB not finite", CGS_ARTIST_FILE, 633);                 // :633
+                    CGS_ASSERT_AT(IsVectorFinite3(lrSpy.mPointOnB),
+                               "Contact point on B IDA/IDB not finite", CGS_ARTIST_FILE, 634);                 // :634
+                    CGS_ASSERT_AT(IsVectorFinite3(lrSpy.mFrictionStress),
+                               "Contact friction IDA/IDB not finite", CGS_ARTIST_FILE, 635);                   // :635
                 }
 
                 typedef CgsPhysics::PhysicsSimulationIO::OutDriveSpy OutDriveSpy;
@@ -600,14 +601,14 @@ namespace BrnPhysics
                 for (s32 liDrive = 0; liDrive < lpDrives->GetLength(); ++liDrive)
                 {
                     const OutDriveSpy& lrDrive = lpDrives->GetEvent(liDrive);
-                    CGS_ASSERT(lrDrive.mAngularDistanceToKey == lrDrive.mAngularDistanceToKey,
-                               "Drive ang dist to key IDA not finite");                  // :644
-                    CGS_ASSERT(IsVectorFinite3(lrDrive.mAngularStress),
-                               "Drive ang stress IDA not finite");                       // :645
-                    CGS_ASSERT(IsVectorFinite3(lrDrive.mLinearStress),
-                               "Drive lin stress IDA not finite");                       // :646
-                    CGS_ASSERT(lrDrive.mLinearDistanceToKey == lrDrive.mLinearDistanceToKey,
-                               "Drive lin dist to key IDA not finite");                  // :647
+                    CGS_ASSERT_AT(lrDrive.mAngularDistanceToKey == lrDrive.mAngularDistanceToKey,
+                               "Drive ang dist to key IDA not finite", CGS_ARTIST_FILE, 644);                  // :644
+                    CGS_ASSERT_AT(IsVectorFinite3(lrDrive.mAngularStress),
+                               "Drive ang stress IDA not finite", CGS_ARTIST_FILE, 645);                       // :645
+                    CGS_ASSERT_AT(IsVectorFinite3(lrDrive.mLinearStress),
+                               "Drive lin stress IDA not finite", CGS_ARTIST_FILE, 646);                       // :646
+                    CGS_ASSERT_AT(lrDrive.mLinearDistanceToKey == lrDrive.mLinearDistanceToKey,
+                               "Drive lin dist to key IDA not finite", CGS_ARTIST_FILE, 647);                  // :647
                 }
 
                 typedef CgsPhysics::PhysicsSimulationIO::OutJointSpy OutJointSpy;
@@ -616,10 +617,10 @@ namespace BrnPhysics
                 for (s32 liJoint = 0; liJoint < lpJoints->GetLength(); ++liJoint)
                 {
                     const OutJointSpy& lrJoint = lpJoints->GetEvent(liJoint);
-                    CGS_ASSERT(IsVectorFinite3(lrJoint.mAngularStress),
-                               "Joint ang stress IDA not finite");                       // :657
-                    CGS_ASSERT(IsVectorFinite3(lrJoint.mLinearStress),
-                               "Joint lin stress IDA not finite");                       // :658
+                    CGS_ASSERT_AT(IsVectorFinite3(lrJoint.mAngularStress),
+                               "Joint ang stress IDA not finite", CGS_ARTIST_FILE, 657);                       // :657
+                    CGS_ASSERT_AT(IsVectorFinite3(lrJoint.mLinearStress),
+                               "Joint lin stress IDA not finite", CGS_ARTIST_FILE, 658);                       // :658
                 }
             }
             lpSimOutputBuffer->UnlockForWrite();
@@ -715,7 +716,7 @@ namespace BrnPhysics
         lpVehManagerBuffer->UnlockForWrite();
 
 
-        CGS_ASSERT(lpSimInputBuffer != 0, "lpInputBuffer");                              // CgsModuleUtils.h:238
+        CGS_ASSERT_AT(lpSimInputBuffer != 0, "lpInputBuffer", CGS_ARTIST_CGSMODULEUTILS_H_FILE, 238);                              // CgsModuleUtils.h:238
         lpSimInputBuffer->LockForWrite();
 
         if ( !lbNetworkCatchup )
@@ -746,7 +747,7 @@ namespace BrnPhysics
         BridgeVehicleManagerToSimulation_PostPhysics(lpSimInputBuffer, lpVehManagerBuffer);
         lpVehManagerBuffer->UnlockForRead();
 
-        CGS_ASSERT(lpSimInputBuffer != 0, "lpInputBuffer");                              // CgsModuleUtils.h:248
+        CGS_ASSERT_AT(lpSimInputBuffer != 0, "lpInputBuffer", CGS_ARTIST_CGSMODULEUTILS_H_FILE, 248);                              // CgsModuleUtils.h:248
         lpSimInputBuffer->UnlockForWrite();
 
         // ---- the drain-only sim entry (console vtable slot 18) -------------------------------
@@ -802,8 +803,8 @@ namespace BrnPhysics
         }
 
         // ---- forward the request queues to the module output (the five appends) --------------
-        CGS_ASSERT(lpPhysicsModuleOutputBuffer != 0, "lpInputBuffer");                   // CgsModuleUtils.h:259
-        CGS_ASSERT(lpVehManagerBuffer != 0, "lpOutputBuffer0");                          // CgsModuleUtils.h:260
+        CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpInputBuffer", CGS_ARTIST_CGSMODULEUTILS_H_FILE, 259);                   // CgsModuleUtils.h:259
+        CGS_ASSERT_AT(lpVehManagerBuffer != 0, "lpOutputBuffer0", CGS_ARTIST_CGSMODULEUTILS_H_FILE, 260);                          // CgsModuleUtils.h:260
         BridgeVehicleManagerToOutput(lpPhysicsModuleOutputBuffer, lpVehManagerBuffer);
         mVehicleManager.CheckState();
 
@@ -1115,3 +1116,5 @@ namespace BrnPhysics
         mVehicleManager.ApplyPlayerStats(lpSendCarStatsAction);
     }
 }
+
+#undef CGS_ARTIST_FILE

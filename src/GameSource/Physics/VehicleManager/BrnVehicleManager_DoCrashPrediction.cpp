@@ -327,10 +327,10 @@ void VehicleManager::DoCrashPrediction(
 
             if (lu8OwnerA == 0u)
             {
-                CGS_ASSERT(lu8OwnerB != 1u,
-                           "Found a race car-world potential contact outside of race car-world queue");  // :2911
-                CGS_ASSERT(lu8OwnerB != 2u,
-                           "Found a traffic-world potential contact outside of traffic-world queue");    // :2912
+                CGS_ASSERT_AT(lu8OwnerB != 1u,
+                           "Found a race car-world potential contact outside of race car-world queue", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 2911);  // :2911
+                CGS_ASSERT_AT(lu8OwnerB != 2u,
+                           "Found a traffic-world potential contact outside of traffic-world queue", CGS_ARTIST_BRNVEHICLEMANAGER_CPP_FILE, 2912);    // :2912
             }
 
             // 0x826462FC..0x8264630C: both owners TRAFFIC_VEHICLE -> the traffic-traffic arm, with

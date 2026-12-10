@@ -528,8 +528,8 @@ namespace Deformation
                 const_cast<TagPoint*>(GetTagPoint(liCandidate))->GetSpec();
             CGS_ASSERT_AT(static_cast<u8>(lpCandSpec->GetJointIndex()) != 255u,
                        "liLowestDeformedTagIndex == -1 || GetTagPoint( liLowestDeformedTagIndex )->HasJoint()", CGS_ARTIST_BRNIKBODYPART_H_FILE, 409);   // h:409
-            CGS_ASSERT(lpCandSpec->GetJointIndex() < GetNumberOfJoints(),
-                       "GetTagPoint( liLowestDeformedTagIndex )->GetJointIndex() < GetNumberOfJoints()");          // h:412
+            CGS_ASSERT_AT(lpCandSpec->GetJointIndex() < GetNumberOfJoints(),
+                       "GetTagPoint( liLowestDeformedTagIndex )->GetJointIndex() < GetNumberOfJoints()", CGS_ARTIST_BRNIKBODYPART_H_FILE, 412);          // h:412
         }
         lriDetachJointIndexOut = liCandidate;
 
