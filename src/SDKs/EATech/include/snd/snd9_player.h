@@ -72,6 +72,38 @@ struct PlayerState
 typedef rw::core::filesys::Chunk ChunkInfo;
 typedef rw::core::filesys::Stream StreamHandle;
 
+// The file headers the players walk (X360 audio PDB): every field is raw bytes, which ENDIAN::CopyU / Reverse turn
+// into numbers. CHUNK is a RIFF / IFF chunk header (PDB sizeof 8); WAVECCHUNK is the canonical WAVE header up to
+// BlockAlign (PDB sizeof 34); AIFCCHUNK is the AIFF-C `form` field (PDB sizeof 4).
+struct CHUNK
+{
+    char id[4];
+    char size[4];
+};
+
+struct WAVECCHUNK
+{
+    char chunkID[4];
+    char chunkSize[4];
+    char format[4];
+    char Subchunk1ID[4];
+    char Subchunk1Size[4];
+    char AudioFormat[2];
+    char NumChannels[2];
+    char SampleRate[4];
+    char ByteRate[4];
+    char BlockAlign[2];
+};
+
+struct AIFCCHUNK
+{
+    char form[4];
+};
+
+CGS_STATIC_ASSERT((sizeof(CHUNK) == 8), "PDB Snd9::CHUNK");
+CGS_STATIC_ASSERT((sizeof(WAVECCHUNK) == 34), "PDB Snd9::WAVECCHUNK");
+CGS_STATIC_ASSERT((offsetof(WAVECCHUNK, format) == 8), "PDB Snd9::WAVECCHUNK::format");
+CGS_STATIC_ASSERT((sizeof(AIFCCHUNK) == 4), "PDB Snd9::AIFCCHUNK");
 
 // PDB AIFFSTATE (0xFC bytes).
 struct AIFFSTATE
@@ -236,6 +268,7 @@ int parseLayer3(const unsigned char* apData, MP3STATE* apState);
 extern unsigned short layer3bitRate[2][15];
 extern unsigned short layer3samplerate[4];
 const unsigned char* FindSyncHeader(const unsigned char* apData, unsigned int auSize);
+char* findchunk(char* apMem, unsigned int auFindId, int aiMemSize);
 void mp3FilePacketRelease(void* apBuffer, void* apState);
 rw::core::filesys::Stream::ParseReturnValue mp3ParseStreamerChunk(void* apBuffer, unsigned int auSize, int aiRequestId,
                                                                   void* apState, unsigned int* apuConsumed);
@@ -245,6 +278,7 @@ void SubmitAllPendingChunks(MP3STATE* apState);
 void mp3VariableTimerCallback(void* apUser);
 void* mp3PlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize, char*, StreamHandle* apStream,
                   unsigned int* apSizeParsed, int aiFileSize);
+void* mp3PlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize);
 Result mp3GetCurPosInTime(void* apState, float* apfPosition);
 Result mp3GetLengthInTime(void* apState, float* apfLength);
 Result mp3Stop(void* apState);

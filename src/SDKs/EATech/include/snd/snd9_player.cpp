@@ -2,6 +2,7 @@
 
 #include "SDKs/EATech/include/snd/sndcontrol.h"
 #include "SDKs/EATech/include/snd/sndhal.h"
+#include "SDKs/EATech/include/snd/snd_endian.h"
 #include "SDKs/EATech/include/snd/sndpacket.h"
 #include "rw/audio/core/PlugIn.h"
 
@@ -666,6 +667,27 @@ inline int ValidateChunkHeader(int aiHeader)
     return 0;
 }
 
+// ARTIST 0x82B73530 (the X360 audio PDB's Snd9::findchunk(char* pMem, unsigned findid, int memsize), frameless). Search
+// memsize start positions of the buffer for the four id characters (the id's bytes, most significant first, compared as
+// signed chars); a hit is returned at once, except that a "data" chunk of size zero (the raw word at +4) is passed over.
+char* findchunk(char* apMem, unsigned int auFindId, int aiMemSize)
+{
+    for (int liIndex = 0; liIndex < aiMemSize; ++liIndex, ++apMem)
+    {
+        if (apMem[0] == static_cast<char>(auFindId >> 24) && apMem[1] == static_cast<char>(auFindId >> 16) &&
+            apMem[2] == static_cast<char>(auFindId >> 8) && apMem[3] == static_cast<char>(auFindId))
+        {
+            if (static_cast<char>(auFindId >> 24) != 'd' || static_cast<char>(auFindId >> 16) != 'a' ||
+                static_cast<char>(auFindId >> 8) != 't' || static_cast<char>(auFindId) != 'a')
+                return apMem;
+            // The chunk's size field is tested as the raw word (ARTIST 0x82B735C8: lwz 4(r3); cmplwi 0), not byte-swapped.
+            if (*reinterpret_cast<unsigned int*>(reinterpret_cast<CHUNK*>(apMem)->size) > 0)
+                return apMem;
+        }
+    }
+    return 0;
+}
+
 // ARTIST 0x82B73950. Scan the buffer for the first MPEG frame header, one byte at a time: the pointer to it, or null
 // when the buffer ends first (the scan stops four bytes short of the end, the size of a header).
 const unsigned char* FindSyncHeader(const unsigned char* apData, unsigned int auSize)
@@ -755,9 +777,12 @@ void mp3FilePacketRelease(void* apBuffer, void* apState)
 // "data" chunk of a WAVE whose "fmt " tag is 0x55) are skipped; an ID3v1 tag (-1) ends the file; anything else (0)
 // is searched for the next header (FindSyncHeader), advancing three bytes of the remaining count when there is none.
 // A request that cannot be satisfied from this buffer answers PARSE_RETURN_MORE_DATA_NEEDED.
-// Not exact (79.6): ARTIST keeps the three four-byte temporaries of the RIFF walk at 0x58 / 0x60 (the form id at 0x50,
-// shared with the tag read) where the tree packs them at 0x54 / 0x58, and loads the "WAVE" constant ahead of the first
-// byte store; the bodies are otherwise the same instruction for instruction. No source form that explains the spacing was found.
+// The header fields are read the way the audio PDB's ENDIAN helpers read them (snd_endian.h): the PDB types the RIFF
+// header's fields as byte arrays (Snd9::CHUNK, Snd9::WAVECCHUNK), and the helper keeps the bytes in a buffer the size of
+// the source field, which is what gives ARTIST's stack slots (the 4-byte form type and the 2-byte tag share 0x50, the two
+// reads of the 8-byte CHUNK take 0x58 and 0x60).
+// Not exact (98.7): ARTIST schedules the constant 0x666D7420 ("fmt ") (lis / ori, 0x82B81C50) after the second byte pair
+// of the chunk id, ours after the first; everything else (frame, slots, branches, registers) is the same.
 rw::core::filesys::Stream::ParseReturnValue mp3ParseStreamerChunk(void* apBuffer, unsigned int auSize, int aiRequestId,
                                                                   void* apState, unsigned int* apuConsumed)
 {
@@ -801,16 +826,11 @@ rw::core::filesys::Stream::ParseReturnValue mp3ParseStreamerChunk(void* apBuffer
         // A RIFF file: the "WAVE" form, then its chunks up to "data".
         if (auSize < 20)
             return rw::core::filesys::Stream::PARSE_RETURN_MORE_DATA_NEEDED;
-        union
-        {
-            unsigned char lacBytes[4];
-            int liValue;
-        } lId;
-        lId.lacBytes[0] = lpData[8];
-        lId.lacBytes[1] = lpData[9];
-        lId.lacBytes[2] = lpData[10];
-        lId.lacBytes[3] = lpData[11];
-        if (0x57415645 != lId.liValue) // "WAVE"
+        // The buffer holds the file's raw header: the audio PDB types its fields as byte arrays (Snd9::WAVECCHUNK,
+        // Snd9::CHUNK), and ARTIST 0x82B81BE8 reads the form type from bytes 8..11 of it.
+        int liRiffType;
+        ENDIAN::CopyU(liRiffType, reinterpret_cast<const WAVECCHUNK*>(lpData)->format);
+        if (0x57415645 != liRiffType) // "WAVE"
         {
             *apuConsumed = 0;
             lpState->fileSizeRemaining = 0;
@@ -818,58 +838,43 @@ rw::core::filesys::Stream::ParseReturnValue mp3ParseStreamerChunk(void* apBuffer
         }
         const unsigned char* lpChunk = lpData + 12;
         const unsigned char* lpEnd = lpData + auSize;
+        while (lpChunk < lpEnd)
+        {
+            // ARTIST 0x82B81C40..0x82B81C84: the chunk header's two fields, the id forwards and the size backwards. The
+            // 8-byte CHUNK is the source of both reads, so each takes an 8-byte stack slot (0x58, 0x60).
+            int liChunkId;
+            ENDIAN::CopyU(liChunkId, *reinterpret_cast<const CHUNK*>(lpChunk));
+            unsigned int luChunkSize;
+            // The same CHUNK, read backwards (ARTIST 0x82B81C68..0x82B81C84: bytes 7, 6, 5, 4).
+            ENDIAN::Reverse(luChunkSize, *reinterpret_cast<const CHUNK*>(lpChunk));
+            if (liChunkId == 0x666D7420) // "fmt "
+            {
+                if (luChunkSize < 16)
+                    break;
+                // ARTIST 0x82B81CA0: the fmt chunk's AudioFormat (WAVECCHUNK's tail from Subchunk1ID on).
+                unsigned short lusFormatTag;
+                ENDIAN::Reverse(
+                    lusFormatTag,
+                    // ARTIST reads the tag at the chunk's byte 8 (0x82B81CA0, 0x82B81CA8).
+                    reinterpret_cast<const WAVECCHUNK*>(lpChunk - offsetof(WAVECCHUNK, Subchunk1ID))->AudioFormat);
+                if (lusFormatTag != 0x55)
+                {
+                    *apuConsumed = 0;
+                    lpState->fileSizeRemaining = 0;
+                    return rw::core::filesys::Stream::PARSE_RETURN_CHUNK_END_REQ;
+                }
+            }
+            else if (liChunkId == 0x64617461) // "data"
+            {
+                lpChunk += 8;
+                break;
+            }
+            lpChunk += luChunkSize + 8;
+        }
         if (lpChunk < lpEnd)
         {
-            do
-            {
-                union
-                {
-                    unsigned char lacBytes[4];
-                    int liValue;
-                } lChunkId;
-                lChunkId.lacBytes[0] = lpChunk[0];
-                lChunkId.lacBytes[1] = lpChunk[1];
-                lChunkId.lacBytes[2] = lpChunk[2];
-                lChunkId.lacBytes[3] = lpChunk[3];
-                union
-                {
-                    unsigned char lacBytes[4];
-                    unsigned int luValue;
-                } lChunkSize;
-                lChunkSize.lacBytes[0] = lpChunk[7];
-                lChunkSize.lacBytes[1] = lpChunk[6];
-                lChunkSize.lacBytes[2] = lpChunk[5];
-                lChunkSize.lacBytes[3] = lpChunk[4];
-                if (lChunkId.liValue == 0x666D7420) // "fmt "
-                {
-                    if (lChunkSize.luValue < 16)
-                        break;
-                    union
-                    {
-                        unsigned char lacBytes[2];
-                        unsigned short lusValue;
-                    } lFormat;
-                    lFormat.lacBytes[0] = lpChunk[9];
-                    lFormat.lacBytes[1] = lpChunk[8];
-                    if (lFormat.lusValue != 0x55)
-                    {
-                        *apuConsumed = 0;
-                        lpState->fileSizeRemaining = 0;
-                        return rw::core::filesys::Stream::PARSE_RETURN_CHUNK_END_REQ;
-                    }
-                }
-                else if (lChunkId.liValue == 0x64617461) // "data"
-                {
-                    lpChunk += 8;
-                    break;
-                }
-                lpChunk += lChunkSize.luValue + 8;
-            } while (lpChunk < lpEnd);
-            if (lpChunk < lpEnd)
-            {
-                *apuConsumed = lpChunk - lpData;
-                return rw::core::filesys::Stream::PARSE_RETURN_CHUNK;
-            }
+            *apuConsumed = lpChunk - lpData;
+            return rw::core::filesys::Stream::PARSE_RETURN_CHUNK;
         }
     }
     else if (liResult == -1)
@@ -1233,6 +1238,153 @@ void* mp3PlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSiz
     lpState->fileOffset = lpState->submitPosition;
     lpState->fileSizeRemaining = lpState->fileSize - lpState->submitPosition;
     *apSizeParsed = lpState->submitPosition;
+    return lpState;
+}
+
+// ARTIST 0x82B83860 (the X360 audio PDB's parameters pPlayerState, pMem, memSize and locals sp, riffType, chunkSize,
+// chunkId, formatTag). Play an MP3 held in memory: the state (0x2DC bytes, no timer client), the packet player over the
+// state's tail, then a walk to the first frame (parseLayer3's answer picks the arm: a RIFF wrapper is searched for its
+// "data" chunk, an ID3v2 tag skipped, anything unparseable resynchronised with FindSyncHeader, a failure ends the
+// playback), the player's settings in the SND API's integers and ten packets of one frame each.
+// Not exact (96.8): ARTIST builds the size of the resync search as (pMem - lpData) + memSize with pMem loaded first
+// (0x82B83998..0x82B839A8), ours as (memSize - lpData) + pMem (every spelling of the sum compiles the same: D18), and, as in
+// mp3ParseStreamerChunk, schedules the lis / ori of 0x666D7420 after the second byte pair of the chunk id. Frame, slots,
+// branches and registers are the same.
+void* mp3PlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize)
+{
+    SNDPACKET lPacket = {};
+    MP3STATE* lpState = static_cast<MP3STATE*>(
+        rw::audio::core::System::GetInstance()->Alloc(0x2DC, "MP3 Player Instance", 16, 0)); // 0x8214B438
+    lpState->packetHandle = SNDPKTPLAY_create(mp3MemPacketRelease, 0, lpState, lpState + 1, 0x1D8);
+    SNDplaysetdef(&lpState->spo);
+    SND_attrsetdef(&lpState->ssa);
+    lpState->pPlayerState = apPlayerState;
+    lpState->submitPosition = 0;
+    lpState->playSamples = 0;
+    lpState->pMem = apMem;
+    lpState->memSize = aiMemSize;
+    lpState->status = STATUS_PLAYING;
+    lpState->playMode = 0;
+    lpState->pPreBufferChunk = 0;
+    lpState->numPrebuffered = 0;
+    for (int liIndex = 0; liIndex < 10; ++liIndex)
+        lpState->chunksBeingProcessed[liIndex] = 0;
+    lpState->variableTimerClient.pClientFunc = 0;
+    const unsigned char* lpData = apMem;
+    int liResult = parseLayer3(lpData, lpState);
+    bool lbDone = false;
+    do
+    {
+        switch (liResult)
+        {
+        case 0:
+            lpData = FindSyncHeader(lpData, lpState->memSize + (lpState->pMem - lpData));
+            if (lpData == 0)
+            {
+                lpState->submitPosition = lpState->memSize;
+                lpState->status = STATUS_OVER;
+                return lpState;
+            }
+            lpState->submitPosition = lpData - lpState->pMem;
+            // fall through: a frame was found
+        default:
+            lbDone = true;
+            break;
+        case -2:
+        {
+            // An ID3v2 tag: the 28-bit synchsafe size of bytes 6..9 plus its ten-byte header.
+            unsigned int luSkip = (((((((lpData[6] & 0x7F) << 7) | (lpData[7] & 0x7F)) << 7) | (lpData[8] & 0x7F)) << 7) | (lpData[9] & 0x7F)) + 10;
+            lpState->submitPosition += luSkip;
+            lpData += luSkip;
+            parseLayer3(lpData, lpState);
+            break;
+        }
+        case -3:
+        {
+            // A RIFF file: the "WAVE" form, then its chunks up to "data" (the same walk as mp3ParseStreamerChunk). Here the
+            // form type takes an 8-byte stack slot (0x58, with the chunk reads at 0x60 / 0x68; the format tag and the
+            // rounding results share 0x50), which an 8-byte source gives: the CHUNK-sized unit that follows the RIFF
+            // header's own id and size (bytes 8..15; ARTIST reads bytes 8..11, 0x82B83A00..0x82B83A24).
+            int liRiffType;
+            ENDIAN::CopyU(liRiffType, reinterpret_cast<const CHUNK*>(lpData)[1]);
+            if (0x57415645 != liRiffType) // "WAVE"
+            {
+                lpState->submitPosition = lpState->memSize;
+                lpState->status = STATUS_OVER;
+                return lpState;
+            }
+            lpData += 12;
+            const unsigned char* lpEnd = apMem + aiMemSize;
+            while (lpData < lpEnd)
+            {
+                // ARTIST 0x82B83A3C..0x82B83A80: the chunk header's id forwards and size backwards (8-byte CHUNK source).
+                int liChunkId;
+                ENDIAN::CopyU(liChunkId, *reinterpret_cast<const CHUNK*>(lpData));
+                unsigned int luChunkSize;
+                // The same CHUNK, read backwards (ARTIST 0x82B83A64..0x82B83A80: bytes 7, 6, 5, 4).
+                ENDIAN::Reverse(luChunkSize, *reinterpret_cast<const CHUNK*>(lpData));
+                if (liChunkId == 0x666D7420) // "fmt "
+                {
+                    if (luChunkSize < 16)
+                        break;
+                    unsigned short lusFormatTag;
+                    // ARTIST 0x82B83A9C: the fmt chunk's AudioFormat (WAVECCHUNK's tail from Subchunk1ID on).
+                    ENDIAN::Reverse(
+                        lusFormatTag,
+                        // The tag sits at the chunk's byte 8 (ARTIST 0x82B83A9C, 0x82B83AA4).
+                        reinterpret_cast<const WAVECCHUNK*>(lpData - offsetof(WAVECCHUNK, Subchunk1ID))->AudioFormat);
+                    if (lusFormatTag != 0x55)
+                    {
+                        lpState->submitPosition = lpState->memSize;
+                        lpState->status = STATUS_OVER;
+                        return lpState;
+                    }
+                }
+                else if (liChunkId == 0x64617461) // "data"
+                {
+                    lpData += 8;
+                    break;
+                }
+                lpData += luChunkSize + 8;
+            }
+            lpState->submitPosition += lpData - apMem;
+            parseLayer3(lpData, lpState);
+            break;
+        }
+        case -1:
+            lpState->submitPosition = lpState->memSize;
+            lpState->status = STATUS_OVER;
+            return lpState;
+        }
+        liResult = parseLayer3(lpData, lpState);
+    } while (!lbDone);
+    lpState->ssa.fxlevel0 = 0x7F;
+    lpState->ssf.samplerep = 16;
+    // 0x820D6E84: 127.0f (loaded at 0x82B83B3C).
+    lpState->spo.vol = SNDI_ftoiround(lpState->pPlayerState->volume * 127.0f);
+    // 0x821478DC: 4096.0f (loaded at 0x82B83B88).
+    lpState->spo.pitchmult = SNDI_ftoiround(lpState->pPlayerState->pitch * 4096.0f);
+    // 0x820D6E84: 127.0f.
+    lpState->spo.drylevel = SNDI_ftoiround(lpState->pPlayerState->dry * 127.0f);
+    lpState->spo.lowpasscutoff = SNDI_ftoiround(lpState->pPlayerState->lowpass);
+    lpState->spo.highpasscutoff = SNDI_ftoiround(lpState->pPlayerState->highpass);
+    // 0x820D6E84: 127.0f.
+    lpState->spo.fxlevel0 = SNDI_ftoiround(lpState->pPlayerState->wet[0] * 127.0f);
+    // The default azimuth of each leg (as mp3FileSubmitChunk does for the first chunk of a file).
+    const u8* lpRow = gAzimuthSpacingsLut[lpState->ssf.channels - 1];
+    for (s32 i = 0; i < lpState->ssf.channels; ++i)
+        lpState->ssa.azimuth[i] = lpRow[i] << 8;
+    lpState->sHandle = SNDPKTPLAY_start(lpState->packetHandle, &lpState->ssf, &lpState->ssa, &lpState->spo);
+    for (int liIndex = 0; liIndex < 10; ++liIndex)
+    {
+        unsigned char* lpFrame = apMem + lpState->submitPosition;
+        int liFrameBytes = parseLayer3(lpFrame, lpState);
+        lPacket.numframes = lpState->numframes;
+        lPacket.continuation = liIndex > 0;
+        lPacket.psamples[0] = lpFrame;
+        SNDPKTPLAY_submit(lpState->packetHandle, &lPacket);
+        lpState->submitPosition += liFrameBytes;
+    }
     return lpState;
 }
 
