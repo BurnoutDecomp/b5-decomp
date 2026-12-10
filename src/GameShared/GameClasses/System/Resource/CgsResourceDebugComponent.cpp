@@ -404,34 +404,38 @@ namespace CgsResource
     // graphics-local sizes to the totals.
     void DebugComponent::UpdateShareTest()
     {
-        maiPoolShareTestResults[0] = 0;
-        maiPoolShareTestResults[1] = 0;
-        maiPoolShareTestResults[2] = 0;
+        // DWARF CgsResourceDebugComponent.cpp:372..:394 (locals liMemType, liPoolIndex0 / 1, lpPool0 / 1, luIndex,
+        // lpEntry). ARTIST 0x828F7048 re-reads mpResourceModule before each pool-module call and each pool lookup
+        // (`lwz r11,0x523c(r31)` at 0x828F7080 / 0x828F70A8), so no reference to the pool module is kept.
+        s32 liMemType;
+        for (liMemType = 0; liMemType < 3; ++liMemType)
+            maiPoolShareTestResults[liMemType] = 0;
 
-        PoolModule& lrPoolModule = mpResourceModule->GetPoolModule();
-        const s32 liPoolIndex0 = lrPoolModule.GetPoolIndex(miPoolShareTest0);
-        const s32 liPoolIndex1 = lrPoolModule.GetPoolIndex(miPoolShareTest1);
-        if (liPoolIndex0 < 0 || liPoolIndex1 < 0)
-            return;
-
-        Pool& lrPool0 = lrPoolModule.GetPoolByIndex(liPoolIndex0);
-        Pool& lrPool1 = lrPoolModule.GetPoolByIndex(liPoolIndex1);
-        if (!lrPool0.IsValid() || !lrPool1.IsValid())
-            return;
-
-        for (u16 luIndex = 0; luIndex < lrPool0.GetMaxResources(); ++luIndex)
+        s32 liPoolIndex0 = mpResourceModule->GetPoolModule().GetPoolIndex(miPoolShareTest0);
+        s32 liPoolIndex1 = mpResourceModule->GetPoolModule().GetPoolIndex(miPoolShareTest1);
+        if (liPoolIndex0 >= 0 && liPoolIndex1 >= 0)
         {
-            if (lrPool0.GetEntryStatusDirect(luIndex) != KU8_ENTRY_STATUS_LOADED)
-                continue;
-
-            const Entry* lpEntry = lrPool1.FindResource(lrPool0.GetEntryDirect(luIndex)->mID, false,
-                                                        KU8_ENTRY_STATUS_LOADED, 0);
-            if (lpEntry)
+            Pool* lpPool0 = &mpResourceModule->GetPoolModule().GetPoolByIndex(liPoolIndex0);
+            Pool* lpPool1 = &mpResourceModule->GetPoolModule().GetPoolByIndex(liPoolIndex1);
+            if (lpPool0->IsValid() && lpPool1->IsValid())
             {
-                for (s32 liMemType = 0; liMemType < 3; ++liMemType)
+                u16 luIndex;
+                Entry* lpEntry;
+                for (luIndex = 0; luIndex < lpPool0->GetMaxResources(); ++luIndex)
                 {
-                    maiPoolShareTestResults[liMemType] += static_cast<s32>(
-                        lpEntry->mResourceDescriptor.m_baseResourceDescriptors[liMemType].m_size);
+                    if (lpPool0->GetEntryStatusDirect(luIndex) == KU8_ENTRY_STATUS_LOADED)
+                    {
+                        lpEntry = lpPool1->FindResource(lpPool0->GetEntryDirect(luIndex)->mID, false,
+                                                               KU8_ENTRY_STATUS_LOADED, 0);
+                        if (lpEntry)
+                        {
+                            for (liMemType = 0; liMemType < 3; ++liMemType)
+                            {
+                                maiPoolShareTestResults[liMemType] += static_cast<s32>(
+                                    lpEntry->mResourceDescriptor.m_baseResourceDescriptors[liMemType].m_size);
+                            }
+                        }
+                    }
                 }
             }
         }
