@@ -442,87 +442,65 @@ namespace BrnGraphics
 
 void Im3dBlend::Construct(rw::IResourceAllocator* lpAllocator)
 {
-    // ARTIST stores the identity into the native Im3dBase transform at+0x80.
-    static const f32 KAF_IDENTITY[16] =
-    {
-        1.0f, 0.0f, 0.0f, 0.0f,   // w::math::vpu::detail::gIVector @0x82181500
-        0.0f, 1.0f, 0.0f, 0.0f,   // 0x82181510
-        0.0f, 0.0f, 1.0f, 0.0f,   // 0x82181520
-        0.0f, 0.0f, 0.0f, 1.0f,   // 0x82181530
-    };
-    memcpy(&mCurrentTransform, KAF_IDENTITY, sizeof(mCurrentTransform));
+    mCurrentTransform.SetIdentity();
 
-    // asm words 13..44 -- the two program pairs, in slot order.
-    const void* const lapVertexProgramBinary[2] = { BrnParticlePrograms::gaLionBlendVertex, BrnParticlePrograms::gaLionBlendZFadeVertex };
-    const void* const lapPixelProgramBinary[2] = { BrnParticlePrograms::gaLionBlendPixel, BrnParticlePrograms::gaLionBlendZFadePixel };
-    const u32 lauVertexProgramSize[2] =
+    const void* lapVertexProgramBinary[8] =
     {
-        sizeof(BrnParticlePrograms::gaLionBlendVertex),       // console 0x1A4
-        sizeof(BrnParticlePrograms::gaLionBlendZFadeVertex),  // console 0x220
+        BrnParticlePrograms::gaLionBlendVertex,
+        BrnParticlePrograms::gaLionBlendZFadeVertex,
     };
-    const u32 lauPixelProgramSize[2] =
+    u32 lauVertexProgramSize[8] =
     {
-        sizeof(BrnParticlePrograms::gaLionBlendPixel),        // console 0x10C
-        sizeof(BrnParticlePrograms::gaLionBlendZFadePixel),   // console 0x1F8
+        sizeof(BrnParticlePrograms::gaLionBlendVertex),
+        sizeof(BrnParticlePrograms::gaLionBlendZFadeVertex),
+    };
+    const void* lapPixelProgramBinary[8] =
+    {
+        BrnParticlePrograms::gaLionBlendPixel,
+        BrnParticlePrograms::gaLionBlendZFadePixel,
+    };
+    u32 lauPixelProgramSize[8] =
+    {
+        sizeof(BrnParticlePrograms::gaLionBlendPixel),
+        sizeof(BrnParticlePrograms::gaLionBlendZFadePixel),
     };
 
     CgsGraphics::ImRenderer<LionBlendVertex>::Construct(
-        lpAllocator,
-        lapVertexProgramBinary, lauVertexProgramSize,
-        lapPixelProgramBinary,  lauPixelProgramSize,
-        static_cast<s8>(2));
+        lpAllocator, lapVertexProgramBinary, lauVertexProgramSize,
+        lapPixelProgramBinary, lauPixelProgramSize, 2);
 
-    // ---- asm words 45..112: the eight named constants ------------------------------------------
-    // Program 0's pair is read through mapVertexProgramBuffer[0] (`lwz r11, 0x14(r31)`), program
-    // 1's through mapVertexProgramBuffer[1] (`0x18`) and mapPixelProgramBuffer[1] (`0x38`, the
-    // pixel table base 0x34 plus one slot). Each handle's member is the `a3` out-parameter of its
-    // own call, so name and offset are witnessed by the same instruction pair -- the table at the
-    // head of BrnLionBlendIm3d.h.
-    const renderengine::ProgramBufferData* const lpVertexProgram0 =
-        reinterpret_cast<const renderengine::ProgramBufferData*>(mapVertexProgramBuffer[0]);
-    CGS_ASSERT(lpVertexProgram0 != 0, "mapVertexProgramBuffer[ li8Program ] != NULL");
-    if (lpVertexProgram0 != 0)
-    {
-        renderengine::ProgramBuffer::GetVariableHandleByName(
-            lpVertexProgram0, reinterpret_cast<const u8*>("worldViewProj"),
-            &mViewProjectionMatrixStateHandle_Normal);                        // +0xC0
-        renderengine::ProgramBuffer::GetVariableHandleByName(
-            lpVertexProgram0, reinterpret_cast<const u8*>("colourScale"),
-            &mColourScaleStateHandle_Normal);                                 // +0xC4
-    }
-
-    const renderengine::ProgramBufferData* const lpVertexProgram1 =
-        reinterpret_cast<const renderengine::ProgramBufferData*>(mapVertexProgramBuffer[1]);
-    CGS_ASSERT(lpVertexProgram1 != 0, "mapVertexProgramBuffer[ li8Program ] != NULL");
-    if (lpVertexProgram1 != 0)
-    {
-        renderengine::ProgramBuffer::GetVariableHandleByName(
-            lpVertexProgram1, reinterpret_cast<const u8*>("worldViewProj"),
-            &mViewProjectionMatrixStateHandle_ZFade);                         // +0xC8
-        renderengine::ProgramBuffer::GetVariableHandleByName(
-            lpVertexProgram1, reinterpret_cast<const u8*>("colourScale"),
-            &mColourScaleStateHandle_ZFade);                                  // +0xCC
-        renderengine::ProgramBuffer::GetVariableHandleByName(
-            lpVertexProgram1, reinterpret_cast<const u8*>("gOffset"),
-            &mOffsetStateHandle_ZFade);                                       // +0xD0
-        renderengine::ProgramBuffer::GetVariableHandleByName(
-            lpVertexProgram1, reinterpret_cast<const u8*>("gScale"),
-            &mScaleStateHandle_ZFade);                                        // +0xD4
-    }
-
-    const renderengine::ProgramBufferData* const lpPixelProgram1 =
-        reinterpret_cast<const renderengine::ProgramBufferData*>(mapPixelProgramBuffer[1]);
-    CGS_ASSERT(lpPixelProgram1 != 0, "mapPixelProgramBuffer[ li8Program ] != NULL");
-    if (lpPixelProgram1 != 0)
-    {
-        renderengine::ProgramBuffer::GetVariableHandleByName(
-            lpPixelProgram1, reinterpret_cast<const u8*>("gDepthConversion"),
-            &mDepthConversionStateHandle_ZFade);                              // +0xD8
-        renderengine::ProgramBuffer::GetVariableHandleByName(
-            lpPixelProgram1, reinterpret_cast<const u8*>("gDepthFadeConstants"),
-            &mDepthFadeStateHandle_ZFade);                                    // +0xDC
-    }
-
+    // ARTIST 0x8229B364 passes the checked program and byte string to the SDK lookup.
+    renderengine::ProgramBuffer::GetVariableHandleByName(
+        reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(0)),
+        reinterpret_cast<const u8*>("worldViewProj"), &mViewProjectionMatrixStateHandle_Normal);
+    // ARTIST 0x8229B3A0 passes the checked program and byte string to the SDK lookup.
+    renderengine::ProgramBuffer::GetVariableHandleByName(
+        reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(0)),
+        reinterpret_cast<const u8*>("colourScale"), &mColourScaleStateHandle_Normal);
+    // ARTIST 0x8229B3D4 passes the checked program and byte string to the SDK lookup.
+    renderengine::ProgramBuffer::GetVariableHandleByName(
+        reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(1)),
+        reinterpret_cast<const u8*>("worldViewProj"), &mViewProjectionMatrixStateHandle_ZFade);
+    // ARTIST 0x8229B408 passes the checked program and byte string to the SDK lookup.
+    renderengine::ProgramBuffer::GetVariableHandleByName(
+        reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(1)),
+        reinterpret_cast<const u8*>("colourScale"), &mColourScaleStateHandle_ZFade);
+    // ARTIST 0x8229B440 passes the checked program and byte string to the SDK lookup.
+    renderengine::ProgramBuffer::GetVariableHandleByName(
+        reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(1)),
+        reinterpret_cast<const u8*>("gOffset"), &mOffsetStateHandle_ZFade);
+    // ARTIST 0x8229B478 passes the checked program and byte string to the SDK lookup.
+    renderengine::ProgramBuffer::GetVariableHandleByName(
+        reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(1)),
+        reinterpret_cast<const u8*>("gScale"), &mScaleStateHandle_ZFade);
+    // ARTIST 0x8229B4B8 passes the checked program and byte string to the SDK lookup.
+    renderengine::ProgramBuffer::GetVariableHandleByName(
+        reinterpret_cast<const renderengine::ProgramBufferData*>(GetPixelProgram(1)),
+        reinterpret_cast<const u8*>("gDepthConversion"), &mDepthConversionStateHandle_ZFade);
+    // ARTIST 0x8229B4F0 passes the checked program and byte string to the SDK lookup.
+    renderengine::ProgramBuffer::GetVariableHandleByName(
+        reinterpret_cast<const renderengine::ProgramBufferData*>(GetPixelProgram(1)),
+        reinterpret_cast<const u8*>("gDepthFadeConstants"), &mDepthFadeStateHandle_ZFade);
 }
 
 void Im3dBlend::BeginRendering(const Matrix44& arViewProjection,

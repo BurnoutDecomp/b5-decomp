@@ -718,8 +718,6 @@ bool EffectsModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAllo
                             CgsModule::IOBufferStack* lpUpdateOutputBufferStack,
                             EffectsIO::OutputBuffer* lpOutputBuffer)
 {
-    typedef BrnParticle::ParticleIO::PrepareOutputBuffer ParticlePrepareOutput;
-
     switch (mePrepareStage)
     {
     case E_PREPARESTAGE_START:
@@ -736,28 +734,19 @@ bool EffectsModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAllo
         // The "Particles" prepare output (the CgsModuleIOHelper create/destroy pair): the
         // particle module's Prepare gets it beside the allocator list; if it is still
         // preparing, its staged requests ride out through our output buffer.
-        ParticlePrepareOutput* lpParticleOutput = 0;
-        const bool lbCreated = lpUpdateOutputBufferStack->CreateIOBuffer(&lpParticleOutput, "Particles");
-        CGS_ASSERT(lbCreated, "mpStack->CreateIOBuffer( &mpBuffer, lpcName )");   // CgsModuleIOHelper.h:52
-        (void)lbCreated;
+        CgsModule::IOHelper<BrnParticle::ParticleIO::PrepareOutputBuffer> lpParticleOutputBuffer(
+            lpUpdateOutputBufferStack, "Particles");
 
         // ⚠ TWO arguments (corrected 2026-09-02): the console's own call site is
         // `mr r4,r29; mr r5,r30; lwz r11,0x40(vtbl); bctrl` @0x8229E73C -- r5 IS the
         // "Particles" prepare output buffer, and the FIGS DWARF (:422) declares the pair.
-        const bool lbParticlePrepared = mParticleModule.Prepare(lpAllocatorList, lpParticleOutput);
-        if (!lbParticlePrepared)
+        if (!mParticleModule.Prepare(lpAllocatorList, lpParticleOutputBuffer))
         {
             lpOutputBuffer->LockForWrite();
-            lpOutputBuffer->SetResourceRequestInterface(lpParticleOutput->GetResourceRequestInterface());
+            lpOutputBuffer->SetResourceRequestInterface(lpParticleOutputBuffer->GetResourceRequestInterface());
             lpOutputBuffer->UnlockForWrite();
-            const bool lbDestroyed = lpUpdateOutputBufferStack->DestroyIOBuffer(&lpParticleOutput);
-            CGS_ASSERT(lbDestroyed, "mpStack->DestroyIOBuffer( &mpBuffer )");   // CgsModuleIOHelper.h:57
-            (void)lbDestroyed;
             return false;
         }
-        const bool lbDestroyed = lpUpdateOutputBufferStack->DestroyIOBuffer(&lpParticleOutput);
-        CGS_ASSERT(lbDestroyed, "mpStack->DestroyIOBuffer( &mpBuffer )");
-        (void)lbDestroyed;
     }
         // fall through
     case E_PREPARESTAGE_RESOURCES:
@@ -795,28 +784,20 @@ bool EffectsModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAllo
     {
         mePrepareStage = E_PREPARESTAGE_POST_PREPARE_PREPARE;
 
-        ParticlePrepareOutput* lpParticleOutput = 0;
-        const bool lbCreated = lpUpdateOutputBufferStack->CreateIOBuffer(&lpParticleOutput, "Particles");
-        CGS_ASSERT(lbCreated, "mpStack->CreateIOBuffer( &mpBuffer, lpcName )");
-        (void)lbCreated;
-
-        if (mParticleModule.PostPreparePrepare(lpParticleOutput))
         {
-            const bool lbDestroyed = lpUpdateOutputBufferStack->DestroyIOBuffer(&lpParticleOutput);
-            CGS_ASSERT(lbDestroyed, "mpStack->DestroyIOBuffer( &mpBuffer )");
-            (void)lbDestroyed;
-            meReleaseStage = E_RELEASESTAGE_START;
-            mePrepareStage = E_PREPARESTAGE_DONE;
-            return true;
+            CgsModule::IOHelper<BrnParticle::ParticleIO::PrepareOutputBuffer> lpParticleOutputBuffer(
+                lpUpdateOutputBufferStack, "Particles");
+            if (!mParticleModule.PostPreparePrepare(lpParticleOutputBuffer))
+            {
+                lpOutputBuffer->LockForWrite();
+                lpOutputBuffer->SetResourceRequestInterface(lpParticleOutputBuffer->GetResourceRequestInterface());
+                lpOutputBuffer->UnlockForWrite();
+                return false;
+            }
         }
-
-        lpOutputBuffer->LockForWrite();
-        lpOutputBuffer->SetResourceRequestInterface(lpParticleOutput->GetResourceRequestInterface());
-        lpOutputBuffer->UnlockForWrite();
-        const bool lbDestroyed = lpUpdateOutputBufferStack->DestroyIOBuffer(&lpParticleOutput);
-        CGS_ASSERT(lbDestroyed, "mpStack->DestroyIOBuffer( &mpBuffer )");
-        (void)lbDestroyed;
-        return false;
+        meReleaseStage = E_RELEASESTAGE_START;
+        mePrepareStage = E_PREPARESTAGE_DONE;
+        return true;
     }
     case E_PREPARESTAGE_DONE:
         meReleaseStage = E_RELEASESTAGE_START;
@@ -2037,8 +2018,10 @@ void EffectsModule::HandleSparkContacts(const BrnPhysics::ContactSpy::BaseContac
     const bool lbFrictionIsZero = (frictionCR & 0x20u) != 0;
     const bool lbNormalIsZero = (normalCR & 0x20u) != 0;
 
-    CGS_ASSERT(!lbFrictionIsZero, "RwMathVPU::IsZero( lContact.mFrictionStress ) == false");
-    CGS_ASSERT(!lbNormalIsZero,   "RwMathVPU::IsZero( lContact.mNormalStress ) == false");
+    CGS_ASSERT_AT(!lbFrictionIsZero, "RwMathVPU::IsZero( lContact.mFrictionStress ) == false",
+                  CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 1578);
+    CGS_ASSERT_AT(!lbNormalIsZero, "RwMathVPU::IsZero( lContact.mNormalStress ) == false",
+                  CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 1579);
 
     // The spark type indexes mSparkParams[] (this + 16*type + 0x2D348) and everything below comes
     // out of that sparkeffect's attribute block -- the fields postfxvault.bin publishes.
@@ -3878,13 +3861,13 @@ void EffectsModule::JunkyardVfxStart(Vector3 cameraPosition)
         const f32 x = JunkyardVfxStringToFloat(value);
         if (!JunkyardVfxReadLine("y", value, sizeof(value), &cursor))
         {
-            CGS_FAIL("Missing parameter 'y'.");
+            CGS_FAIL_AT("Missing parameter 'y'.", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2607);
             return;
         }
         const f32 y = JunkyardVfxStringToFloat(value);
         if (!JunkyardVfxReadLine("z", value, sizeof(value), &cursor))
         {
-            CGS_FAIL("Missing parameter 'z'.");
+            CGS_FAIL_AT("Missing parameter 'z'.", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2613);
             return;
         }
         const f32 z = JunkyardVfxStringToFloat(value);
@@ -3895,7 +3878,7 @@ void EffectsModule::JunkyardVfxStart(Vector3 cameraPosition)
             angle = __vmulfp(mRandom.RandomVecFloat().mV, VecFloat(6.28318548f).mV);
         if (!JunkyardVfxReadLine("name", value, sizeof(value), &cursor))
         {
-            CGS_FAIL("Missing parameter 'name'.");
+            CGS_FAIL_AT("Missing parameter 'name'.", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2631);
             return;
         }
         const Vector3 position(x, y, z);
