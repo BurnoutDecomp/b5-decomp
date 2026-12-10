@@ -28,31 +28,31 @@ namespace CgsFileSystem
 
     int Device::Open(const char* /*lpcPath*/, u32 /*luMode*/, Handle::DeviceHandle* /*lppOutHandle*/)
     {
-        CGS_FAIL("Not implemented\n");
+        CGS_FAIL_STREAM_AT("Not implemented\n", CGS_ARTIST_FILE, 42);   // DWARF CgsDevice.cpp:42
         return -2;
     }
 
     int Device::Close(Handle::DeviceHandle /*lpHandle*/)
     {
-        CGS_FAIL("Not implemented\n");
+        CGS_FAIL_STREAM_AT("Not implemented\n", CGS_ARTIST_FILE, 50);   // DWARF CgsDevice.cpp:50
         return -2;
     }
 
     int Device::Read(Handle::DeviceHandle /*lpHandle*/, void* /*lpBuffer*/, u32 /*luSize*/, u32* /*lpuOutResult*/)
     {
-        CGS_FAIL("Not implemented\n");
+        CGS_FAIL_STREAM_AT("Not implemented\n", CGS_ARTIST_FILE, 61);   // DWARF CgsDevice.cpp:61
         return -2;
     }
 
     int Device::Write(Handle::DeviceHandle /*lpHandle*/, const void* /*lpBuffer*/, u32 /*luSize*/, u32* /*lpuOutResult*/)
     {
-        CGS_FAIL("Not implemented\n");
+        CGS_FAIL_STREAM_AT("Not implemented\n", CGS_ARTIST_FILE, 72);   // DWARF CgsDevice.cpp:72
         return -2;
     }
 
     int Device::Seek(Handle::DeviceHandle /*lpHandle*/, u64 /*lu64Offset*/, u64* /*lpu64OutPosition*/)
     {
-        CGS_FAIL("Not implemented\n");
+        CGS_FAIL_STREAM_AT("Not implemented\n", CGS_ARTIST_FILE, 82);   // DWARF CgsDevice.cpp:82
         return -2;
     }
 

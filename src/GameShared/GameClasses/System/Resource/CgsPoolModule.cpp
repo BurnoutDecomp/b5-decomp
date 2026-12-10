@@ -17,7 +17,7 @@
 // single canonical home in the sibling CgsResourcePoolModule.h (which also owns ctor / Construct /
 // Prepare / Release / Destruct / the dispatch + CreatePool slice in CgsResourcePoolModule.cpp). The
 // defrag-state cluster these drivers poll (mAllocateState/.../mEmergencyFragState + the scratch-buffer
-// ptrs + mProcessState) was folded into that canonical header, so this TU compiles against ONE class
+// ptrs + meCurrentState) was folded into that canonical header, so this TU compiles against ONE class
 // definition -- the earlier dual-header ODR is resolved. The functions below DEFINE additional
 // PoolModule methods; they do NOT redeclare the class.
 //
@@ -211,7 +211,7 @@ namespace CgsResource
     void PoolModule::DoUnloadResourceListRequest(
         const Events::UnloadResourceListRequest* lpRequest, PoolIO::OutputBuffer* lpOutput)
     {
-        CGS_ASSERT_STREAM_AT(mProcessState == E_UPDATESTATE_IDLE || mProcessState == E_UPDATESTATE_DEALLOCATING_LIST,
+        CGS_ASSERT_STREAM_AT(meCurrentState == E_UPDATESTATE_IDLE || meCurrentState == E_UPDATESTATE_DEALLOCATING_LIST,
             "Can only unload when idle or already unloading\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 1546);
         // DWARF CgsPoolModule.cpp:1548..:1550 (locals liPoolIndex, lpOutputBuffer, lResponse).
         s32 liPoolIndex;
@@ -221,7 +221,7 @@ namespace CgsResource
         liPoolIndex = GetPoolIndex(lpRequest->GetPoolId());
         CGS_ASSERT_AT(liPoolIndex != -1, "liPoolIndex != -1", CGS_ARTIST_CGSPOOLMODULE_FILE, 1554);
         mDeAllocateState.Begin(&maPools[liPoolIndex], lpRequest->GetListId());
-        mProcessState = E_UPDATESTATE_DEALLOCATING_LIST;
+        meCurrentState = E_UPDATESTATE_DEALLOCATING_LIST;
 
         lpOutputBuffer = lpOutput;
         lResponse.Construct(lpRequest->GetEventId(), lpRequest->GetPoolId(), lpRequest->GetListId());
@@ -269,7 +269,7 @@ namespace CgsResource
     // ----------------------------------------------------------------------------------------------
     void PoolModule::DoValidatePoolRequest(const Events::ValidatePoolRequest* lpRequest, PoolIO::OutputBuffer* lpOutput)
     {
-        CGS_ASSERT_STREAM_AT(mProcessState == E_UPDATESTATE_IDLE, "Can only validate when idle\n",
+        CGS_ASSERT_STREAM_AT(meCurrentState == E_UPDATESTATE_IDLE, "Can only validate when idle\n",
                              CGS_ARTIST_CGSPOOLMODULE_FILE, 1626);
 
         const s32 liPoolIndex = GetPoolIndex(lpRequest->miPoolId);
@@ -337,7 +337,7 @@ namespace CgsResource
             lResponse.mbFailed = leResult != AllocatePoolModuleState::E_RESULT_SUCCESS;   // [+0x2C]: cntlzw / xori
             lpOutputBuffer->GetPoolOutputQueue()->AddEvent(lResponse);
 
-            mProcessState = E_UPDATESTATE_IDLE;   // X360 *(this+0x19B30) = 0
+            meCurrentState = E_UPDATESTATE_IDLE;   // X360 *(this+0x19B30) = 0
             break;
         }
         case AllocatePoolModuleState::E_RESULT_ERROR:
@@ -366,7 +366,7 @@ namespace CgsResource
             lParams.mpScratchPool               = &mScratchPool;
 
             mIntelliFragState.Begin(&lParams);
-            mProcessState = E_UPDATESTATE_INTELLIFRAG;   // X360 a1[26316] = 3
+            meCurrentState = E_UPDATESTATE_INTELLIFRAG;   // X360 a1[26316] = 3
             break;
         }
         default:
@@ -378,7 +378,7 @@ namespace CgsResource
 
     // ----------------------------------------------------------------------------------------------
     // @ 0x828F38E8 -- UpdateDeAllocating: poll the deallocate step and dispatch:
-    //   IDLE(0):    clear mProcessState back to IDLE.
+    //   IDLE(0):    clear meCurrentState back to IDLE.
     //   INVALID(1): assert "Deallocation state returned error during load".
     //   BUSY(2):    nothing.
     //   case 3:     finished -- back to IDLE, then forward the pending allocate request (the deallocate
@@ -394,7 +394,7 @@ namespace CgsResource
         switch (leResult)
         {
         case DeAllocatePoolModuleState::E_RESULT_SUCCESS:
-            mProcessState = E_UPDATESTATE_IDLE;   // X360 *(a1+105264) = 0
+            meCurrentState = E_UPDATESTATE_IDLE;   // X360 *(a1+105264) = 0
             break;
         case DeAllocatePoolModuleState::E_RESULT_ERROR:
             CGS_FAIL_STREAM_AT("Deallocation state returned error during load\n",
@@ -404,7 +404,7 @@ namespace CgsResource
             break;
         case DeAllocatePoolModuleState::E_RESULT_GOTO_ALLOCATE:
         {
-            mProcessState = E_UPDATESTATE_IDLE;   // X360 *(this+0x19B30) = 0
+            meCurrentState = E_UPDATESTATE_IDLE;   // X360 *(this+0x19B30) = 0
             // The deallocate state stashed the originating allocate request; forward it (or null when
             // its have-request flag is clear) to the allocate handler. The X360 makes this call
             // UNCONDITIONALLY -- the null case is reached only defensively. (Asm: lbz +0xC -> r4 =
@@ -436,7 +436,7 @@ namespace CgsResource
         switch (luResult)
         {
         case IntelliFragPoolModuleState::E_RESULT_SUCCESS:
-            mProcessState = E_UPDATESTATE_ALLOCATING_LIST;   // X360 a1[26316] = 1
+            meCurrentState = E_UPDATESTATE_ALLOCATING_LIST;   // X360 a1[26316] = 1
             break;
         case IntelliFragPoolModuleState::E_RESULT_ERROR:
             CGS_FAIL_STREAM_AT("Error during intellifrag\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 676);
@@ -465,7 +465,7 @@ namespace CgsResource
             lParams.muMaxRelocateSources = KU_MAX_POOL_ENTRIES;
 
             mEmergencyFragState.Begin(&lParams);
-            mProcessState = E_UPDATESTATE_EMERGENCYFRAG;   // X360 a1[26316] = 6
+            meCurrentState = E_UPDATESTATE_EMERGENCYFRAG;   // X360 a1[26316] = 6
             break;
         }
         default:
@@ -480,7 +480,7 @@ namespace CgsResource
         switch (mEmergencyFragState.Update())
         {
         case EmergencyFragPoolModuleState::E_RESULT_SUCCESS:
-            mProcessState = E_UPDATESTATE_ALLOCATING_LIST;
+            meCurrentState = E_UPDATESTATE_ALLOCATING_LIST;
             break;
         case EmergencyFragPoolModuleState::E_RESULT_ERROR:
             CGS_FAIL_STREAM_AT("Error during intellifrag\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 821);
@@ -523,7 +523,7 @@ namespace CgsResource
             PoolIO::OutputBuffer::PoolOutputQueue* lpQueue = lpOutputBuffer->GetPoolOutputQueue();
             lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent), 17, sizeof(lEvent));
 
-            mProcessState = E_UPDATESTATE_IDLE;   // X360 *(this+0x19B30) = 0
+            meCurrentState = E_UPDATESTATE_IDLE;   // X360 *(this+0x19B30) = 0
             break;
         }
         case LiveUpdatePoolModuleState::E_RESULT_ERROR:
@@ -548,7 +548,7 @@ namespace CgsResource
                                           s32 liNumEntries, bool* lpNeeds, SmallResource* lpResources,
                                           bool lbLiveUpdateReplace, bool lbAllowFailiure)
     {
-        CGS_ASSERT_STREAM_AT(mProcessState == E_UPDATESTATE_IDLE || mProcessState == E_UPDATESTATE_DEALLOCATING_LIST,
+        CGS_ASSERT_STREAM_AT(meCurrentState == E_UPDATESTATE_IDLE || meCurrentState == E_UPDATESTATE_DEALLOCATING_LIST,
                              "Can only entry allocate list state from idle state\n", CGS_ARTIST_CGSPOOLMODULE_FILE, 1696);
 
         if (!lbLiveUpdateReplace)
@@ -557,8 +557,8 @@ namespace CgsResource
             CGS_ASSERT_STREAM_AT(liPoolIndex >= 0, "Pool " << liPoolId << " not found\n",
                                  CGS_ARTIST_CGSPOOLMODULE_FILE, 1704);
             mAllocateState.BeginAllocation(&maPools[liPoolIndex], lId, lpEntries,
-                                           liNumEntries, &mAllocListSet, lpNeeds, lpResources, lbAllowFailiure);
-            mProcessState = E_UPDATESTATE_ALLOCATING_LIST;
+                                           liNumEntries, &mAllocList, lpNeeds, lpResources, lbAllowFailiure);
+            meCurrentState = E_UPDATESTATE_ALLOCATING_LIST;
             return true;
         }
 
@@ -574,7 +574,7 @@ namespace CgsResource
             lpPool = 0;
 
         mLiveUpdateState.BeginAllocation(lpPool, lId, lpEntries, liNumEntries, lpNeeds, lpResources);
-        mProcessState = E_UPDATESTATE_LIVEUPDATE;
+        meCurrentState = E_UPDATESTATE_LIVEUPDATE;
         return true;
     }
 }

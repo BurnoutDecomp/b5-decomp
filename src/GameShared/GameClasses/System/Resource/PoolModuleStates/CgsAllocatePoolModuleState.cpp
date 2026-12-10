@@ -166,12 +166,29 @@ namespace CgsResource
     {
         static const char* const lapResults[] = { "Success", "Fail - need defrag", "Fail - no room" };
         static const char* const lapTypes[] = { "MAIN", "PHYSICAL", "DUMMY" };
+        // ARTIST 0x828DA6B4..0x828DA820 tests the filter flag before each piece (0x828DA6C4, 0x828DA718,
+        // 0x828DA790, 0x828DA7F0 ...) and reloads gpDebugPrint each time: one guarded print per piece. Remaining
+        // difference (57.9; the single combined guard of the earlier form scored 60.9 but is not ARTIST's shape):
+        // the XDK hoists the gpDebugPrint load above each flag test, where ARTIST loads it inside the branch.
         for (s32 t = 0; t < 3; ++t)
         {
-            if (mpAllocListSet->manAllocRequestCounts[t] && (CgsDev::Message::gxMessageFilterFlags & 1))
-                *CgsDev::Log::gpDebugPrint << "Memory type " << lapTypes[t] << ", attempted allocations: "
-                    << mpAllocListSet->manAllocRequestCounts[t] << ", result: "
-                    << lapResults[mpAllocListSet->maeAllocRequestResults[t]] << "\n";
+            if (mpAllocListSet->manAllocRequestCounts[t] > 0)
+            {
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << "Memory type ";
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << lapTypes[t];
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << ", attempted allocations: ";
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << mpAllocListSet->manAllocRequestCounts[t];
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << ", result: ";
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << lapResults[mpAllocListSet->maeAllocRequestResults[t]];
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << "\n";
+            }
         }
     }
 

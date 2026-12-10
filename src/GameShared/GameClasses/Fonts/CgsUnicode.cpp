@@ -114,15 +114,21 @@ namespace CgsUnicode
             ++lpUtf8TargetString;
         }
 
-        // DecFIGS CgsUnicode.cpp:466-471 and ARTIST 0x828347AC-0x828347C8.
-        u8 luIndex = 0;
-        u8 luArrayIndex = 0;
-        s32 liOldValue = liValue;
+        // DecFIGS CgsUnicode.cpp:466-471 and ARTIST 0x828347AC-0x828347C8. The PS3 line table has no
+        // instructions on the declaration lines :466-:471: every one is assigned in the loop header at :473.
+        // Order of the independent header statements, read from ARTIST: the `li` that clears luThree comes
+        // first (0x82834778, then luIndex 0x82834784 and luArrayIndex 0x82834790), and the loop step narrows
+        // luIndex (0x828347E8..0x82834894), copies liNewValue into liOldValue (0x82834898) and narrows
+        // luArrayIndex last (0x8283489C).
+        u8 luIndex;
+        u8 luArrayIndex;
+        s32 liOldValue;
         s32 liNewValue;
         CgsUtf8 liDigits[32];
-        u8 luThree = 0;
+        u8 luThree;
 
-        for (; luIndex < sizeof(liDigits); ++luIndex, ++luArrayIndex, liOldValue = liNewValue)
+        for (luThree = 0, luIndex = 0, luArrayIndex = 0, liOldValue = liValue; luIndex < sizeof(liDigits);
+             ++luIndex, liOldValue = liNewValue, ++luArrayIndex)
         {
             liNewValue = liOldValue / 10;
             liDigits[luArrayIndex] = liOldValue - liNewValue * 10 + '0';

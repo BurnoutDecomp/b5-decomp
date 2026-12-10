@@ -71,10 +71,10 @@ namespace CgsResource
         static const u16 KU_MAX_DISTRIBUTION_COMMANDS = 65535;   // :64
 
         // PoolModule's own prepare/release stage machine (distinct from the base module's).
-        enum EPoolPrepareStage { E_POOLPREPARE_START = 0, E_POOLPREPARE_BASE = 1, E_POOLPREPARE_POOLS = 2, E_POOLPREPARE_DONE = 3 };
-        enum EPoolReleaseStage { E_POOLRELEASE_START = 0, E_POOLRELEASE_POOLS = 1, E_POOLRELEASE_BASE = 2, E_POOLRELEASE_DONE = 3 };
+        enum EPrepareStage { E_PREPARESTAGE_START = 0, E_PREPARESTAGE_MANAGER = 1, E_PREPARESTAGE_POOLS = 2, E_PREPARESTAGE_DONE = 3 };
+        enum EReleaseStage { E_RELEASESTAGE_START = 0, E_RELEASESTAGE_POOLS = 1, E_RELEASESTAGE_MANAGER = 2, E_RELEASESTAGE_DONE = 3 };
 
-        // The per-frame defrag/dispatch state machine the UpdateXxx drivers set (== mProcessState, the
+        // The per-frame defrag/dispatch state machine the UpdateXxx drivers set (== meCurrentState, the
         // X360 +0x19B30 field). (DWARF CgsPoolModule.h:89.)
         enum EUpdateState
         {
@@ -92,9 +92,9 @@ namespace CgsResource
         typedef void (*FPoolReportCallback)(const PoolStats& lrStats, void* lpUserData);
 
         // A registered resource type: id (the lookup key, = the type's own id) -> handler.
-        struct ResourceTypeEntry
+        struct ResourceTypePair
         {
-            u32         muTypeId;   // [+0x00] (X360 entry +556; = *(Type+8))
+            u32         mID;        // [+0x00] DWARF CgsPoolModule.h:115 (X360 entry +556; = *(Type+8))
             const Type* mpType;     // [+0x04] (X360 entry +560)
             const char* mpcName;    // [+0x08] (X360 entry +564)
         };
@@ -232,34 +232,34 @@ namespace CgsResource
     private:
         static void AssertNativeTypeLayout()
         {
-            CGS_STATIC_ASSERT(offsetof(PoolModule, mePoolPrepareStage) == 6700, "ARTIST type-table extent");
+            CGS_STATIC_ASSERT(offsetof(PoolModule, mePrepareStage) == 6700, "ARTIST type-table extent");
             CGS_STATIC_ASSERT(offsetof(PoolModule, maPools) == 6712, "ARTIST pool table");
             CGS_STATIC_ASSERT(sizeof(Pool) == 464, "ARTIST pool stride");
             CGS_STATIC_ASSERT(offsetof(PoolModule, mReceiverQueue) == 0x15844, "ARTIST pool receiver");
             CGS_STATIC_ASSERT(offsetof(PoolModule, mScratchPool) == 0x19880, "ARTIST scratch owner");
-            CGS_STATIC_ASSERT(offsetof(PoolModule, mAllocListSet) == 0x19b00, "ARTIST allocation list");
-            CGS_STATIC_ASSERT(offsetof(PoolModule, mProcessState) == 0x19b30, "ARTIST pool update state");
+            CGS_STATIC_ASSERT(offsetof(PoolModule, mAllocList) == 0x19b00, "ARTIST allocation list");
+            CGS_STATIC_ASSERT(offsetof(PoolModule, meCurrentState) == 0x19b30, "ARTIST pool update state");
             CGS_STATIC_ASSERT(offsetof(PoolModule, mRelocator) == 0x19d00, "ARTIST relocator owner");
             CGS_STATIC_ASSERT(offsetof(PoolModule, mRelocationParams) == 0x1a100, "ARTIST relocation parameters");
             CGS_STATIC_ASSERT(offsetof(PoolModule, mPendingAllocationRequests) == 0x1a110, "ARTIST pending allocations");
             CGS_STATIC_ASSERT(sizeof(PoolModule) == 0x1a200, "ARTIST pool module span");
         }
         // ---- Layout (faithful order; x64 widths; compiler-laid-out; incremental) ------
-        s32               mNumTypes;                 // +0x228 (a1[138]) registered type count
-        ResourceTypeEntry maTypes[KI_MAX_TYPES];     // +0x22C type registry (12B X360 entries)
-        EPoolPrepareStage mePoolPrepareStage;        // +0x1A2C (a1[1675])
-        EPoolReleaseStage mePoolReleaseStage;        // +0x1A30 (a1[1676])
+        s32               miNumTypes;                // +0x228 (a1[138]) registered type count
+        ResourceTypePair  maTypes[KI_MAX_TYPES];     // +0x22C type registry (12B X360 entries)
+        EPrepareStage     mePrepareStage;            // +0x1A2C (a1[1675])
+        EReleaseStage     meReleaseStage;            // +0x1A30 (a1[1676])
         Pool              maPools[KI_MAX_POOLS];      // +0x1A38 the 128 resource pools (464B X360 stride)
         // ARTIST CgsPoolModule.h:194 -- canonical raw CreatePoolRequest FIFO (128 entries),
         // constructed with the module and driven by the canonical request/response processors.
         CgsContainers::FifoQueue<Events::CreatePoolRequest, 128> mPendingCreateRequests;
         CgsModule::EventReceiverQueue<16384, 16> mReceiverQueue; // +0x15844 (a1[22033]) create/delete-pool events (CgsPoolModule.h)
         ScratchPool       mScratchPool;              // +0x198C0 (a1+104576) defrag staging (Construct'd; InitPool deferred)
-        AllocListSet      mAllocListSet;             // +0x19B00; DWARF CgsPoolModule.h:198
-        s32               mProcessState;             // +0x19B30 defrag/alloc state machine (0..6)
+        AllocListSet      mAllocList;                // +0x19B00; DWARF CgsPoolModule.h:198
+        s32               meCurrentState;            // +0x19B30 defrag/alloc state machine (0..6)
 
         // ---- defrag / allocate state machine (DWARF CgsPoolModule.h:202-219) ----------------------
-        // Added with the UpdateXxx defrag-state driver pass (CgsPoolModule.cpp). mProcessState above is
+        // Added with the UpdateXxx defrag-state driver pass (CgsPoolModule.cpp). meCurrentState above is
         // the X360 +0x19B30 dispatch state the drivers set (the EUpdateState values); the cluster below
         // is the working set the drivers poll/marshal. Semantic parity (named members), NOT byte-match.
         s32               miAllocateRequestEventId;   // [+0x19B34] (a1[26317]) in-flight request's event id, echoed into the response

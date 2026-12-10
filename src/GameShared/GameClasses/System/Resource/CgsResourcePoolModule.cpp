@@ -41,25 +41,15 @@ namespace CgsResource
     }
 
     // @ 0x828D8268 - linear search of the registered types for this id; null if absent.
-    const Type* PoolModule::FindResourceType(u32 luTypeId)
+    const Type* PoolModule::FindResourceType(u32 lId)
     {
-        const s32 liMonitor = Pool::_miPoolFindTypePerfMon;
-        if (liMonitor > -1)
-            CgsDev::PerfMonCpu::StartMonitor(liMonitor);
-
-        for (s32 li = 0; li < mNumTypes; ++li)
+        PoolPerfMonHelper lPerfVar(Pool::_miPoolFindTypePerfMon);   // DWARF CgsPoolModule.cpp:1661
+        s32 liIndex;                                                // :1663
+        for (liIndex = 0; liIndex < miNumTypes; ++liIndex)
         {
-            if (maTypes[li].muTypeId == luTypeId)
-            {
-                const Type* lpType = maTypes[li].mpType;
-                if (liMonitor > -1)
-                    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
-                return lpType;
-            }
+            if (maTypes[liIndex].mID == lId)
+                return maTypes[liIndex].mpType;
         }
-
-        if (liMonitor > -1)
-            CgsDev::PerfMonCpu::StopMonitor(liMonitor);
         return 0;
     }
 
@@ -99,19 +89,19 @@ namespace CgsResource
     // sub-step is not yet ready.
     bool PoolModule::Prepare()
     {
-        switch (mePoolPrepareStage)
+        switch (mePrepareStage)
         {
-        case E_POOLPREPARE_START:
-            mePoolPrepareStage = E_POOLPREPARE_START;
+        case E_PREPARESTAGE_START:
+            mePrepareStage = E_PREPARESTAGE_START;
             // fall through
-        case E_POOLPREPARE_BASE:
-            mePoolPrepareStage = E_POOLPREPARE_BASE;
+        case E_PREPARESTAGE_MANAGER:
+            mePrepareStage = E_PREPARESTAGE_MANAGER;
             if (!CgsModule::ModuleSingleBuffered::Prepare())
                 return false;
             // fall through
-        case E_POOLPREPARE_POOLS:
+        case E_PREPARESTAGE_POOLS:
         {
-            mePoolPrepareStage = E_POOLPREPARE_POOLS;
+            mePrepareStage = E_PREPARESTAGE_POOLS;
             bool lbAllReady = true;
             for (s32 li = 0; li < KI_MAX_POOLS; ++li)
             {
@@ -122,9 +112,9 @@ namespace CgsResource
             mReceiverQueue.Clear();
             // fall through
         }
-        case E_POOLPREPARE_DONE:
-            mePoolReleaseStage = E_POOLRELEASE_START;
-            mePoolPrepareStage = E_POOLPREPARE_DONE;
+        case E_PREPARESTAGE_DONE:
+            meReleaseStage = E_RELEASESTAGE_START;
+            mePrepareStage = E_PREPARESTAGE_DONE;
             return true;
         default:
             CGS_FAIL_AT("Invalid prepare stage\n", CGS_ARTIST_POOL_MODULE_FILE, 247);
@@ -136,14 +126,14 @@ namespace CgsResource
     // receiver queue, then tear down the base module.
     bool PoolModule::Release()
     {
-        switch (mePoolReleaseStage)
+        switch (meReleaseStage)
         {
-        case E_POOLRELEASE_START:
-            mePoolReleaseStage = E_POOLRELEASE_START;
+        case E_RELEASESTAGE_START:
+            meReleaseStage = E_RELEASESTAGE_START;
             // fall through
-        case E_POOLRELEASE_POOLS:
+        case E_RELEASESTAGE_POOLS:
         {
-            mePoolReleaseStage = E_POOLRELEASE_POOLS;
+            meReleaseStage = E_RELEASESTAGE_POOLS;
             bool lbAllReleased = true;
             for (s32 li = 0; li < KI_MAX_POOLS; ++li)
             {
@@ -154,14 +144,14 @@ namespace CgsResource
             mReceiverQueue.Clear();
             // fall through
         }
-        case E_POOLRELEASE_BASE:
-            mePoolReleaseStage = E_POOLRELEASE_BASE;
+        case E_RELEASESTAGE_MANAGER:
+            meReleaseStage = E_RELEASESTAGE_MANAGER;
             if (!CgsModule::ModuleSingleBuffered::Release())
                 return false;
             // fall through
-        case E_POOLRELEASE_DONE:
-            mePoolPrepareStage = E_POOLPREPARE_START;
-            mePoolReleaseStage = E_POOLRELEASE_DONE;
+        case E_RELEASESTAGE_DONE:
+            mePrepareStage = E_PREPARESTAGE_START;
+            meReleaseStage = E_RELEASESTAGE_DONE;
             return true;
         default:
             CGS_FAIL_AT("Invalid release stage\n", CGS_ARTIST_POOL_MODULE_FILE, 315);
@@ -187,29 +177,29 @@ namespace CgsResource
         s32 liIndex;                                                                // :56
 
         CgsModule::ModuleSingleBuffered::Construct();                               // :59
-        mePoolPrepareStage = E_POOLPREPARE_START;                                   // :62
-        mePoolReleaseStage = E_POOLRELEASE_DONE;                                    // :63
+        mePrepareStage = E_PREPARESTAGE_START;                                   // :62
+        meReleaseStage = E_RELEASESTAGE_DONE;                                    // :63
         for (liIndex = 0; liIndex < KI_MAX_POOLS; ++liIndex)                        // :78
             maPools[liIndex].Construct();                                           // :80
         mReceiverQueue.Construct();                                                 // :88
 
         // Register the built-in ID-list handler before the game-specific types.
-        mNumTypes = 0;                                                              // :91
+        miNumTypes = 0;                                                              // :91
         Type* lpIDListType;                                                         // :94
         lpIDListType = new (lpAllocator) IdListResourceType;                        // :94
         lpIDListType->InitCachedValues();                                           // :95
-        maTypes[mNumTypes].mpcName = "IDList";                                      // :96
-        maTypes[mNumTypes].mpType = lpIDListType;                                   // :97
-        maTypes[mNumTypes].muTypeId = lpIDListType->GetCachedId();                  // :98
-        ++mNumTypes;                                                                // :99
+        maTypes[miNumTypes].mpcName = "IDList";                                      // :96
+        maTypes[miNumTypes].mpType = lpIDListType;                                   // :97
+        maTypes[miNumTypes].mID = lpIDListType->GetCachedId();                  // :98
+        ++miNumTypes;                                                                // :99
 
         s32 liGameSpecificType;                                                     // :102
         for (liGameSpecificType = 0; liGameSpecificType < lpInitOptions->miNumGameSpecificTypes; ++liGameSpecificType)   // :103
         {
-            maTypes[mNumTypes].mpcName = lpInitOptions->mpGameSpecificTypes[liGameSpecificType].mpcName;   // :105
-            maTypes[mNumTypes].mpType = lpInitOptions->mpGameSpecificTypes[liGameSpecificType].mpType;     // :106
-            maTypes[mNumTypes].muTypeId = maTypes[mNumTypes].mpType->GetCachedId();                        // :107
-            ++mNumTypes;                                                                                   // :108
+            maTypes[miNumTypes].mpcName = lpInitOptions->mpGameSpecificTypes[liGameSpecificType].mpcName;   // :105
+            maTypes[miNumTypes].mpType = lpInitOptions->mpGameSpecificTypes[liGameSpecificType].mpType;     // :106
+            maTypes[miNumTypes].mID = maTypes[miNumTypes].mpType->GetCachedId();                        // :107
+            ++miNumTypes;                                                                                   // :108
         }
 
         // The staging pool borrows the caller's defrag buffer and owns tables carved from a separately
@@ -229,13 +219,13 @@ namespace CgsResource
         // One request array and one result array for each of the three memory types.
         for (luType = 0; luType < 3; ++luType)                                      // :125
         {
-            mAllocListSet.manAllocRequestCounts[luType] = 0;                        // :127
-            mAllocListSet.mapAllocRequests[luType] = static_cast<AllocRequest*>(lpAllocator->AllocateMemoryResource(
+            mAllocList.manAllocRequestCounts[luType] = 0;                        // :127
+            mAllocList.mapAllocRequests[luType] = static_cast<AllocRequest*>(lpAllocator->AllocateMemoryResource(
                 sizeof(AllocRequest) * KI_MAX_ALLOCATION_REQUESTS, 4, 0));          // :128
-            mAllocListSet.mapAllocResults[luType] = static_cast<AllocResult*>(lpAllocator->AllocateMemoryResource(
+            mAllocList.mapAllocResults[luType] = static_cast<AllocResult*>(lpAllocator->AllocateMemoryResource(
                 sizeof(AllocResult) * KI_MAX_ALLOCATION_REQUESTS, 4, 0));           // :129
-            CGS_ASSERT_STREAM_AT(mAllocListSet.mapAllocRequests[luType] != 0, "Out of memory\n", CGS_ARTIST_POOL_MODULE_FILE, 130);
-            CGS_ASSERT_STREAM_AT(mAllocListSet.mapAllocResults[luType] != 0, "Out of memory\n", CGS_ARTIST_POOL_MODULE_FILE, 131);
+            CGS_ASSERT_STREAM_AT(mAllocList.mapAllocRequests[luType] != 0, "Out of memory\n", CGS_ARTIST_POOL_MODULE_FILE, 130);
+            CGS_ASSERT_STREAM_AT(mAllocList.mapAllocResults[luType] != 0, "Out of memory\n", CGS_ARTIST_POOL_MODULE_FILE, 131);
         }
 
         mpAddressedAllocRequests = static_cast<AllocRequestAddressed*>(lpAllocator->AllocateMemoryResource(
@@ -264,7 +254,7 @@ namespace CgsResource
         CGS_ASSERT_STREAM_AT(mpDistributionEntries != 0, "Out of memory\n", CGS_ARTIST_POOL_MODULE_FILE, 167);
         CGS_ASSERT_STREAM_AT(mpRelocateSources != 0, "Out of memory\n", CGS_ARTIST_POOL_MODULE_FILE, 168);
 
-        mProcessState = E_UPDATESTATE_IDLE;                                         // :171
+        meCurrentState = E_UPDATESTATE_IDLE;                                         // :171
         mAllocateState.Construct(this);                                             // :172
         mDeAllocateState.Construct(this);                                           // :173
         mIntelliFragState.Construct(this);                                          // :174
@@ -287,7 +277,7 @@ namespace CgsResource
         if (Pool::_miPoolModuleStatePerfMon > -1)
             CgsDev::PerfMonCpu::StartMonitor(Pool::_miPoolModuleStatePerfMon);
 
-        if (mProcessState == E_UPDATESTATE_IDLE)
+        if (meCurrentState == E_UPDATESTATE_IDLE)
         {
             PoolPerfMonHelper lHelper(Pool::_miPoolModuleIdle);
             Events::AllocateResourceListRequest lRequest;
@@ -295,7 +285,7 @@ namespace CgsResource
                 DoAllocateResourceListRequest(&lRequest, lpOut);
         }
 
-        switch (mProcessState)
+        switch (meCurrentState)
         {
         case E_UPDATESTATE_ALLOCATING_LIST:
         {
@@ -316,12 +306,12 @@ namespace CgsResource
             break;
         }
         }
-        if (mProcessState == E_UPDATESTATE_INTELLIFRAG)
+        if (meCurrentState == E_UPDATESTATE_INTELLIFRAG)
         {
             PoolPerfMonHelper lHelper(Pool::_miPoolModuleIntellifrag);
             UpdateIntelliFrag(lpOut);
         }
-        if (mProcessState == E_UPDATESTATE_EMERGENCYFRAG)
+        if (meCurrentState == E_UPDATESTATE_EMERGENCYFRAG)
         {
             PoolPerfMonHelper lHelper(Pool::_miPoolModuleEmergencyFrag);
             UpdateEmergencyFrag(lpOut);
@@ -339,7 +329,7 @@ namespace CgsResource
         }
         if (Pool::_miPoolUpdatePerfMon > -1)
             CgsDev::PerfMonCpu::StopMonitor(Pool::_miPoolUpdatePerfMon);
-        return mProcessState == E_UPDATESTATE_EMERGENCYFRAG ? E_RESULT_REQUIRE_STALL : E_RESULT_OK;
+        return meCurrentState == E_UPDATESTATE_EMERGENCYFRAG ? E_RESULT_REQUIRE_STALL : E_RESULT_OK;
     }
 
     // Look up a created pool by id (null if absent).
@@ -554,14 +544,18 @@ namespace CgsResource
         s32 liPoolIndex;
         rw::Resource lRwResource;
         rw::ResourceDescriptor lRwResourceDescriptor;
-        SmallResource lResource;
-        SmallResourceDescriptor lResourceDescriptor;
         Events::CreatePoolRequest lCreatePoolRequest;
         bool lbReturnFromPop;
 
         lpCreateResourceResponse->GetResource(&lRwResource, &lRwResourceDescriptor);
-        lResource.CreateFromRWResource(lRwResource);
-        lResourceDescriptor.CreateFromRWDescriptor(lRwResourceDescriptor);
+        // DWARF's call list (_compile/CgsSystemUnity.cpp:9588..:9594) names the converting constructors
+        // SmallResource(const rw::Resource&) and SmallResourceDescriptor(const rw::ResourceDescriptor&)
+        // (CgsSmallResourcePS3.h:226 / :96); ARTIST zeroes lResource at 0x50 and builds lResourceDescriptor at
+        // 0x90 right before the out-of-line CreateFromRWResource 0x828EB6E8 / CreateFromRWDescriptor 0x826661F8
+        // calls (0x82905114..0x8290514C), reusing lRwResource's slot, so each is constructed from its rw source
+        // here and not built by default first (the default-then-CreateFrom* form scored 63.5; this one 75.5).
+        SmallResource lResource(lRwResource);
+        SmallResourceDescriptor lResourceDescriptor(lRwResourceDescriptor);
 
         lbReturnFromPop = mPendingCreateRequests.Pop(&lCreatePoolRequest);
         CGS_ASSERT_STREAM_AT(lbReturnFromPop, "Failed to pop from pending create request queue\n",

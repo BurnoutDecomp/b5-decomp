@@ -53,7 +53,13 @@ namespace CgsResource
             m_baseResourceDescriptors[E_MEMTYPE_MAINMEMORY] = lrMemoryDescriptor;
         }
         SmallResourceDescriptor(u32 luSize, u32 luAlignment);                      // :90
-        SmallResourceDescriptor(const ResourceDescriptor& lrDescriptor);          // :96
+        // :96. Header-inline (DWARF lists the constructor under CgsSmallResourcePS3.h:96 with no .cpp
+        // home): the base's {0, 1} entries, then the out-of-line CreateFromRWDescriptor 0x826661F8
+        // (DoCreatePoolRequest 0x82905124..0x8290514C).
+        SmallResourceDescriptor(const ResourceDescriptor& lrDescriptor)
+        {
+            CreateFromRWDescriptor(lrDescriptor);
+        }
 
         void CreateFromRWDescriptor(const ResourceDescriptor& lrDescriptor);      // :103
         void ConvertToRWDescriptor(ResourceDescriptor& lrDescriptor) const;       // :127
@@ -88,7 +94,12 @@ namespace CgsResource
         {
             m_baseResources[E_MEMTYPE_MAINMEMORY] = lrMemoryResource;
         }
-        SmallResource(const rw::Resource& lrResource);                       // :226
+        // :226. Header-inline: zeroed lanes, then the out-of-line CreateFromRWResource 0x828EB6E8
+        // (DoCreatePoolRequest 0x82905114..0x82905120).
+        SmallResource(const rw::Resource& lrResource)
+        {
+            CreateFromRWResource(lrResource);
+        }
         // Takes the X360 SERIALISED 5-slot resource form (PC rwcore narrowed rw::Resource to
         // <4>; the X360 build reads slot 4 -- same documented delta as ResourceDescriptor=<5>).
         void CreateFromRWResource(const rw::BaseResources<5>& lrResource);    // :233

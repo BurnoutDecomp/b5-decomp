@@ -13,11 +13,7 @@ namespace Assert
     void PrintStringed(const char* lpcFile, const char* lpcFunction, const int liLine, const char* lpcMessage)
     {
         (void)lpcFunction;
-        StrStreamBase& lrStream = *Log::gpAssertPrint;
-        lrStream << "CGSASSERT : ";
-        lrStream << lpcFile;
-        lrStream << ":";
-        lrStream << static_cast<s32>(liLine) << " " << lpcMessage << "\n";
+        *Log::gpAssertPrint << "CGSASSERT : " << lpcFile << ":" << liLine << " " << lpcMessage << "\n";
     }
 }
 }
