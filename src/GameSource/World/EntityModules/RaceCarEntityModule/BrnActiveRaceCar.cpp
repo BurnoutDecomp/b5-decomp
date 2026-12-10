@@ -567,7 +567,7 @@ void ActiveRaceCar::RemoveFromScene( CgsSceneManager::SceneManagerIO::InSceneUpd
     CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL", CGS_ARTIST_FILE, 1307);   // :1307
 
     lpSceneInterface->RemoveVolumeInstance(mHandlingBodyVolumeId);
-    lpSceneInterface->RemoveVolume(CgsSceneManager::VolumeId(mHandlingBodyVolumeId.muId));
+    lpSceneInterface->RemoveVolume(CgsSceneManager::VolumeId(mHandlingBodyVolumeId));
 
     if ((meOnlineState != E_ONLINE_STATE_CONNECTING && meOnlineState != E_ONLINE_STATE_DISCONNECTED)
         || mbAddedForCollision)

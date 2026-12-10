@@ -2892,16 +2892,20 @@ f32 RacingLineGenerator::GetRoadPositionAsPercentage(RacingLine* lpRacingLine, A
     if (!lpRacingLine->mbIsInitialised)
         return 0.0f;
 
-    const Vector2 lCarPos2D = BrnMath::Flatten(lpCar->GetPosition());
+    const Vector3 lRaceCar3DPosition = lpCar->GetPosition();
+    // ARTIST 0x82790010 and 0x82790024 insert X and Z into the Vector2.
+    Vector2 lRaceCarPosition;
+    lRaceCarPosition.SetX(lRaceCar3DPosition.X());
+    lRaceCarPosition.SetY(lRaceCar3DPosition.Z());
 
-    const f32 lfPerpendicularDistance =
-        GetPerpendicularDistanceToCentreLine(lpRacingLine, lCarPos2D, 0.0f);
+    // ARTIST 0x82790020 loads zero from 0x82001CC0.
+    const f32 lfCurrentCarRoadPosition =
+        GetPerpendicularDistanceToCentreLine(lpRacingLine, lRaceCarPosition, 0.0f);
+    const f32 lfHalfRoadWidth = GetHalfRoadWidthHere(lpRacingLine, lRaceCarPosition);
+    if (lfHalfRoadWidth != 0.0f)
+        return std::fabs(lfCurrentCarRoadPosition / lfHalfRoadWidth);
 
-    const f32 lfHalfRoadWidth = GetHalfRoadWidthHere(lpRacingLine, lCarPos2D);
-    if (lfHalfRoadWidth == 0.0f)
-        return 0.0f;
-
-    return std::fabs(lfPerpendicularDistance / lfHalfRoadWidth);
+    return 0.0f;
 }
 
 // =================================================================================================
