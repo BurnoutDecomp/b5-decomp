@@ -4,15 +4,17 @@
 // Snd::CMpegLayer3Base -- the MPEG Layer III spectral stages (see the header).
 //
 //   ~CMpegLayer3Base, Dequantize, Stereo, Reorder, AntiAlias, Hybrid,
-//   i_stereo_k_values, and the file-static kernels they call:
-//   scalesamples (Dequantize), imdct36 / imdct12 / overlapadd (Hybrid).
+//   i_stereo_k_values, and the file-static kernels they call (PDB names):
+//   ScaleSamples (Dequantize), Imdct36X1 / Imdct12X1 / OverlapAddX4 (Hybrid).
 //
-// Reconstructed from the console assembly. Every table is dumped from the image
-// (big-endian), never retyped from the ISO tables: the image's scale-factor-band
-// rows, IMDCT windows and alias coefficients are its own variants. The IMDCT
-// kernels are straight-line butterfly networks; they are written out in the
-// console's operation order with its literal constants. The console fuses
-// multiply-adds; the host evaluates them as separate products.
+// Reconstructed from the console assembly, with the names, signatures and locals of the X360 audio PDB
+// (Snd::CMpegLayer3Base, its static tables and the five kernels above). The stages are the same code as
+// rw::audio::core::CMpegLayer3Base's (vendor/renderware/src/rw/audio/core/EaLayer3Dec.cpp: ARTIST links
+// both, Reorder / AntiAlias / the kernels byte for byte alike apart from member offsets and table
+// addresses). Every table is dumped from the image (big-endian), never retyped from the ISO tables: the
+// image's scale-factor-band rows, IMDCT windows and alias coefficients are its own variants.
+// Imdct36X1 and Imdct12X1 are still the earlier straight-line butterfly networks (nonmatching; ARTIST's
+// 0x82B78B18 / 0x82B78748 are not reconstructed from the assembly yet).
 // ============================================================================
 
 #include "SDKs/EATech/include/snd/CMpegLayer3Base.h"
@@ -30,51 +32,17 @@ namespace
 const s32 KI_GRANULE_LINES = 576;
 const s32 KI_SUBBAND_LINES = 18;
 
-// Scale-factor band boundaries for the nine sample-rate rows: 23 long-block
-// boundaries (lines) and 14 short-block boundaries (lines per window).
-struct SfBandTable
-{
-    s16 masLong[23];
-    u8  maucShort[14];
-};
 
-const SfBandTable kaSfBands[9] =
-{
-    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 52, 62, 74, 90, 110, 134, 162, 196, 238, 288, 342, 418, 576 }, { 0, 4, 8, 12, 16, 22, 30, 40, 52, 66, 84, 106, 136, 192 } },
-    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 42, 50, 60, 72, 88, 106, 128, 156, 190, 230, 276, 330, 384, 576 }, { 0, 4, 8, 12, 16, 22, 28, 38, 50, 64, 80, 100, 126, 192 } },
-    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 54, 66, 82, 102, 126, 156, 194, 240, 296, 364, 448, 550, 576 }, { 0, 4, 8, 12, 16, 22, 30, 42, 58, 78, 104, 138, 180, 192 } },
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 24, 32, 42, 56, 74, 100, 132, 174, 192 } },
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 114, 136, 162, 194, 232, 278, 330, 394, 464, 540, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 136, 180, 192 } },
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 174, 192 } },
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 580 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 164, 194 } },
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 580 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 164, 194 } },
-    { { 0, 12, 24, 36, 48, 60, 72, 88, 108, 132, 160, 192, 232, 280, 336, 400, 476, 566, 568, 570, 572, 574, 576 }, { 0, 8, 16, 24, 36, 52, 72, 96, 124, 160, 162, 164, 166, 168 } },
-};
-
-// Pure-short-block band widths of short bands 3..12 per sample-rate row (the
-// first three short bands are handled as four lines wide).
-const u8 kauShortWidth[9][10] =
-{
-    { 4, 6, 8, 10, 12, 14, 18, 22, 30, 56 },
-    { 4, 6, 6, 10, 12, 14, 16, 20, 26, 66 },
-    { 4, 6, 8, 12, 16, 20, 26, 34, 42, 12 },
-    { 6, 6, 8, 10, 14, 18, 26, 32, 42, 18 },
-    { 6, 8, 10, 12, 14, 18, 24, 32, 44, 12 },
-    { 6, 8, 10, 12, 14, 18, 24, 30, 40, 18 },
-    { 6, 6, 8, 10, 14, 18, 26, 32, 42, 18 },
-    { 6, 8, 10, 12, 14, 18, 24, 32, 44, 12 },
-    { 6, 8, 10, 12, 14, 18, 24, 30, 40, 18 },
-};
-
-// Pre-emphasis added to the long-block scale factors when preflag is set.
-const s8 kacPretab[22] =
+// Pre-emphasis added to the long-block scale factors when preFlag is set (ARTIST 0x8214D700, 22 bytes).
+const s8 pretab[22] =
 {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 3, 2, 0,
 };
 
-// Dequantisation gains 2^((45 - i) / 4), i = 0..255; Dequantize indexes them
-// through a pointer to the unit entry (i = 45), two entries per scale-factor step.
-const f32 kafGainTable[256] =
+// The PDB's static sTwoToNegativeQuarterPower[256] (ARTIST 0x8214D718): the dequantisation gains
+// 2^((45 - i) / 4), i = 0..255. Dequantize reads them through spTwoToNegativeQuarterPower2, two entries per
+// scale-factor step.
+const f32 sTwoToNegativeQuarterPower[256] =
 {
     2435.496f, 2048.0f, 1722.1559f, 1448.1547f, 1217.748f, 1024.0f, 861.07794f, 724.07733f,
     608.874f, 512.0f, 430.53897f, 362.03867f, 304.437f, 256.0f, 215.26949f, 181.01933f,
@@ -110,8 +78,6 @@ const f32 kafGainTable[256] =
     5.2811403e-16f, 4.440892e-16f, 3.7343303e-16f, 3.1401849e-16f, 2.6405702e-16f, 2.220446e-16f, 1.8671652e-16f, 1.5700924e-16f,
 };
 
-const f32* spGainTable = &kafGainTable[45];
-
 // MPEG-1 intensity-stereo ratios tan(is_pos * pi / 12), as dumped.
 const f32 kafIsRatio[16] =
 {
@@ -134,16 +100,6 @@ const f32 kafIsLsf[2][32] =
         0.00390625f, 0.0027621358f, 0.001953125f, 0.0013810679f, 0.0009765625f, 0.00069053395f, 0.00048828125f, 0.00034526698f,
         0.00024414062f, 0.00017263349f, 0.00012207031f, 8.6316744e-05f, 6.1035156e-05f, 4.3158372e-05f, 3.0517578e-05f, 2.1579186e-05f,
     },
-};
-
-// Alias-reduction butterfly coefficients (cs, ca).
-const f32 kafAliasCs[8] =
-{
-    0.8574929f, 0.881742f, 0.94962865f, 0.9833146f, 0.9955178f, 0.9991606f, 0.9998992f, 0.99999315f,
-};
-const f32 kafAliasCa[8] =
-{
-    -0.51449573f, -0.47173196f, -0.31337744f, -0.1819132f, -0.09457419f, -0.040965583f, -0.014198569f, -0.0036999746f,
 };
 
 // IMDCT window per block type (0 normal, 1 start, 2 short, 3 stop).
@@ -183,18 +139,61 @@ const f32 kafImdctWindow[4][36] =
     },
 };
 
-const f32 KF_SQRT_HALF = 0.70710677f;
+} // namespace
 
-// Multiply aiCount samples by afGain in place. The console peels one leading pair
-// when the buffer is not 16-byte aligned, then runs 16- and 2-sample strides; the
-// bands it is handed are always an even number of lines wide, so every line of
-// the band is scaled.
-void scalesamples(f32* apSamples, f32 afGain, s32 aiCount)
+// Multiply numSamples samples by scale in place (PDB Snd::ScaleSamples; ARTIST 0x82B774B0, 340 B): one
+// leading pair when the buffer is not 16-byte aligned, then strides of 16 samples, then of 2. The bands
+// Dequantize hands it are an even number of lines wide, so every line of the band is scaled.
+// ARTIST shifts the counts logically (srwi at 0x82B774EC and 0x82B775CC) after signed compares (cmpwi at
+// 0x82B774E4 and 0x82B775C4), so the stride counts are taken as unsigned; the sixteen products are written
+// out as ARTIST's straight-line block (a counted loop stays rolled in the XDK). Remaining difference, D18:
+// from the fourth product of the block on, ARTIST's fmuls reads `fmuls fN,fN,f1` where this compiles to
+// `fmuls fN,f1,fN` (a respelling does not move it).
+static void ScaleSamples(f32 *pSamples, f32 scale, s32 numSamples)
 {
-    for (s32 li = 0; li + 1 < aiCount; li += 2)
+    if ((reinterpret_cast<u32>(pSamples) & 0xF) != 0)
     {
-        apSamples[li]     = apSamples[li] * afGain;
-        apSamples[li + 1] = apSamples[li + 1] * afGain;
+        pSamples[0] = pSamples[0] * scale;
+        pSamples[1] = pSamples[1] * scale;
+        pSamples += 2;
+        numSamples -= 2;
+    }
+    if (numSamples >= 16)
+    {
+        u32 blocks = static_cast<u32>(numSamples) >> 4; // srwi, see above
+        numSamples -= blocks << 4;
+        do
+        {
+            pSamples[0] = pSamples[0] * scale;
+            pSamples[1] = pSamples[1] * scale;
+            pSamples[2] = pSamples[2] * scale;
+            pSamples[3] = pSamples[3] * scale;
+            pSamples[4] = pSamples[4] * scale;
+            pSamples[5] = pSamples[5] * scale;
+            pSamples[6] = pSamples[6] * scale;
+            pSamples[7] = pSamples[7] * scale;
+            pSamples[8] = pSamples[8] * scale;
+            pSamples[9] = pSamples[9] * scale;
+            pSamples[10] = pSamples[10] * scale;
+            pSamples[11] = pSamples[11] * scale;
+            pSamples[12] = pSamples[12] * scale;
+            pSamples[13] = pSamples[13] * scale;
+            pSamples[14] = pSamples[14] * scale;
+            pSamples[15] = pSamples[15] * scale;
+            pSamples += 16;
+            --blocks;
+        } while (blocks != 0);
+    }
+    if (numSamples >= 2)
+    {
+        u32 pairs = static_cast<u32>(numSamples) >> 1;
+        do
+        {
+            pSamples[0] = pSamples[0] * scale;
+            pSamples[1] = pSamples[1] * scale;
+            pSamples += 2;
+            --pairs;
+        } while (pairs != 0);
     }
 }
 
@@ -202,7 +201,7 @@ void scalesamples(f32* apSamples, f32 afGain, s32 aiCount)
 // interleave), windowed by apWin, written to apOut (36 outputs, stride 4). The
 // input is first prefix-summed in place (in[k] += in[k-1], then odd in[k] +=
 // in[k-2]), as the butterfly network expects.
-void imdct36(f32* apIn, f32* apOut, const f32* apWin)
+static void Imdct36X1(f32* apIn, f32* apOut, const f32* apWin)
 {
     for (s32 li = 17; li >= 1; --li)
         apIn[li * 4] = apIn[(li - 1) * 4] + apIn[li * 4];
@@ -308,7 +307,7 @@ void imdct36(f32* apIn, f32* apOut, const f32* apWin)
 // Three 12-point IMDCTs of one short-block sub-band (6 lines per window, the
 // windows interleaved line by line, stride 4), each windowed and overlap-added
 // into apOut at 6 + 6 * window (36 outputs, stride 4, cleared first).
-void imdct12(f32* apIn, f32* apOut)
+static void Imdct12X1(f32* apIn, f32* apOut)
 {
     for (s32 li = 0; li < 36; ++li)
         apOut[li * 4] = 0.0f;
@@ -359,25 +358,97 @@ void imdct12(f32* apIn, f32* apOut)
     }
 }
 
-// Overlap-add four interleaved sub-bands: apOut gets the first 18 IMDCT outputs
-// plus the saved overlap, and the overlap is replaced by the last 18 outputs.
-void overlapadd(f32* apOut, const f32* apRaw, f32* apOverlap)
+// Overlap-add four interleaved sub-bands (PDB Snd::OverlapAddX4; ARTIST 0x82B79098, 492 B): the first 18 IMDCT
+// outputs plus the saved overlap are the sub-band's output, then the overlap becomes the last 18 outputs.
+// ARTIST unrolls both 18-line runs inside one counted loop over the four lanes.
+static void OverlapAddX4(f32 (*outputBand)[4], f32 (*imdctOutput)[4], f32 (*prevBand)[4])
 {
-    for (s32 liLane = 0; liLane < 4; ++liLane)
+    for (s32 lane = 0; lane < 4; ++lane)
     {
-        for (s32 li = 0; li < KI_SUBBAND_LINES; ++li)
-            apOut[li * 4 + liLane] = apRaw[li * 4 + liLane] + apOverlap[li * 4 + liLane];
-        for (s32 li = 0; li < KI_SUBBAND_LINES; ++li)
-            apOverlap[li * 4 + liLane] = apRaw[(KI_SUBBAND_LINES + li) * 4 + liLane];
+        outputBand[0][lane] = imdctOutput[0][lane] + prevBand[0][lane];
+        outputBand[1][lane] = imdctOutput[1][lane] + prevBand[1][lane];
+        outputBand[2][lane] = imdctOutput[2][lane] + prevBand[2][lane];
+        outputBand[3][lane] = imdctOutput[3][lane] + prevBand[3][lane];
+        outputBand[4][lane] = imdctOutput[4][lane] + prevBand[4][lane];
+        outputBand[5][lane] = imdctOutput[5][lane] + prevBand[5][lane];
+        outputBand[6][lane] = imdctOutput[6][lane] + prevBand[6][lane];
+        outputBand[7][lane] = imdctOutput[7][lane] + prevBand[7][lane];
+        outputBand[8][lane] = imdctOutput[8][lane] + prevBand[8][lane];
+        outputBand[9][lane] = imdctOutput[9][lane] + prevBand[9][lane];
+        outputBand[10][lane] = imdctOutput[10][lane] + prevBand[10][lane];
+        outputBand[11][lane] = imdctOutput[11][lane] + prevBand[11][lane];
+        outputBand[12][lane] = imdctOutput[12][lane] + prevBand[12][lane];
+        outputBand[13][lane] = imdctOutput[13][lane] + prevBand[13][lane];
+        outputBand[14][lane] = imdctOutput[14][lane] + prevBand[14][lane];
+        outputBand[15][lane] = imdctOutput[15][lane] + prevBand[15][lane];
+        outputBand[16][lane] = imdctOutput[16][lane] + prevBand[16][lane];
+        outputBand[17][lane] = imdctOutput[17][lane] + prevBand[17][lane];
+        prevBand[0][lane] = imdctOutput[18][lane];
+        prevBand[1][lane] = imdctOutput[19][lane];
+        prevBand[2][lane] = imdctOutput[20][lane];
+        prevBand[3][lane] = imdctOutput[21][lane];
+        prevBand[4][lane] = imdctOutput[22][lane];
+        prevBand[5][lane] = imdctOutput[23][lane];
+        prevBand[6][lane] = imdctOutput[24][lane];
+        prevBand[7][lane] = imdctOutput[25][lane];
+        prevBand[8][lane] = imdctOutput[26][lane];
+        prevBand[9][lane] = imdctOutput[27][lane];
+        prevBand[10][lane] = imdctOutput[28][lane];
+        prevBand[11][lane] = imdctOutput[29][lane];
+        prevBand[12][lane] = imdctOutput[30][lane];
+        prevBand[13][lane] = imdctOutput[31][lane];
+        prevBand[14][lane] = imdctOutput[32][lane];
+        prevBand[15][lane] = imdctOutput[33][lane];
+        prevBand[16][lane] = imdctOutput[34][lane];
+        prevBand[17][lane] = imdctOutput[35][lane];
     }
 }
 
-inline bool IsShortBlock(const CMpegLayer3Base::GranuleInfo& arInfo)
+// The scale-factor-band table the PDB names CMpegLayer3Base::sfBandIndex[9] (Snd::SBI, 0x3C each): the nine
+// sample-rate rows, 23 long-block boundaries (lines) and 14 short-block boundaries (lines per window) each.
+// ARTIST's copy is at 0x82155B58, in the order the image holds them.
+const SBI CMpegLayer3Base::sfBandIndex[9] =
 {
-    return arInfo.mucWindowSwitching != 0 && arInfo.mucBlockType == 2;
-}
+    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 52, 62, 74, 90, 110, 134, 162, 196, 238, 288, 342, 418, 576 }, { 0, 4, 8, 12, 16, 22, 30, 40, 52, 66, 84, 106, 136, 192 } },
+    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 42, 50, 60, 72, 88, 106, 128, 156, 190, 230, 276, 330, 384, 576 }, { 0, 4, 8, 12, 16, 22, 28, 38, 50, 64, 80, 100, 126, 192 } },
+    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 54, 66, 82, 102, 126, 156, 194, 240, 296, 364, 448, 550, 576 }, { 0, 4, 8, 12, 16, 22, 30, 42, 58, 78, 104, 138, 180, 192 } },
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 24, 32, 42, 56, 74, 100, 132, 174, 192 } },
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 114, 136, 162, 194, 232, 278, 330, 394, 464, 540, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 136, 180, 192 } },
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 174, 192 } },
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 580 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 164, 194 } },
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 580 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 164, 194 } },
+    { { 0, 12, 24, 36, 48, 60, 72, 88, 108, 132, 160, 192, 232, 280, 336, 400, 476, 566, 568, 570, 572, 574, 576 }, { 0, 8, 16, 24, 36, 52, 72, 96, 124, 160, 162, 164, 166, 168 } },
+};
 
-} // namespace
+// The alias-reduction coefficients (PDB: static AntiAliasCoefficients sAntiAliasCoefficients; ARTIST
+// 0x82155EB8): cs[8] then ca[8].
+AntiAliasCoefficients CMpegLayer3Base::sAntiAliasCoefficients =
+{
+    {
+    0.8574929f, // 0x82155EB8
+    0.881742f, // 0x82155EBC
+    0.94962865f, // 0x82155EC0
+    0.9833146f, // 0x82155EC4
+    0.9955178f, // 0x82155EC8
+    0.9991606f, // 0x82155ECC
+    0.9998992f, // 0x82155ED0
+    0.99999315f, // 0x82155ED4
+    },
+    {
+    -0.51449573f, // 0x82155ED8
+    -0.47173196f, // 0x82155EDC
+    -0.31337744f, // 0x82155EE0
+    -0.1819132f, // 0x82155EE4
+    -0.09457419f, // 0x82155EE8
+    -0.040965583f, // 0x82155EEC
+    -0.014198569f, // 0x82155EF0
+    -0.0036999746f, // 0x82155EF4
+    },
+};
+
+// The gain base Dequantize reads (PDB: static const float *spTwoToNegativeQuarterPower2; ARTIST 0x82F88800
+// holds 0x8214D7CC, the table's entry 45).
+const f32 *CMpegLayer3Base::spTwoToNegativeQuarterPower2 = &sTwoToNegativeQuarterPower[45];
 
 // ----------------------------------------------------------------------------
 // The class vtable store and the base-class destructor call (vtable store +
@@ -385,526 +456,605 @@ inline bool IsShortBlock(const CMpegLayer3Base::GranuleInfo& arInfo)
 // ----------------------------------------------------------------------------
 CMpegLayer3Base::~CMpegLayer3Base()
 {
-    if (mpOverlap != 0)
-        CODADelete(mpOverlap);
+    if (mpPrevBlockX4 != 0)
+        CODADelete(mpPrevBlockX4);
 }
 
-// ----------------------------------------------------------------------------
-// Long bands: all 22 for long blocks, the first 8 (MPEG-1 rows) or 6 (LSF rows)
-// for mixed blocks, none for pure short blocks. Short bands follow from band 3
-// (mixed) or 0 (pure short); long blocks have none. A band whose gain is exactly
-// 1.0 is left alone.
-// ----------------------------------------------------------------------------
-void CMpegLayer3Base::Dequantize(s32 aiChannel, s32 aiGranule, f32* apSamples)
+// ARTIST 0x82B77608. Long blocks scale the 22 long bands, mixed blocks the first 8 (MPEG-1 rows, sfreq below
+// 3) or 6, short blocks none; short and mixed blocks then scale each short band's three windows. A band
+// whose gain is exactly 1.0 is left alone.
+void CMpegLayer3Base::Dequantize(u32 ch, u32 gr, f32 *samples)
 {
-    const GranuleInfo&  lrInfo  = maGranule[aiChannel][aiGranule];
-    const ScaleFactors& lrScale = maScaleFactors[aiChannel];
-    const SfBandTable&  lrBands = kaSfBands[mucSampleRateIndex2];
+    const GranuleInfo *gr_info = &mGranuleInfo[ch][gr];
+    const Layer3ScaleFactors *scalefac = &mScaleFactors[ch];
+    const SBI *sbi = &sfBandIndex[sfreq];
 
-    s32 liLongBands;
-    if (IsShortBlock(lrInfo))
+    s32 longBands;
+    if (gr_info->windowSwitchingFlag && gr_info->blockType == 2)
     {
-        if (lrInfo.mucMixedBlock != 0)
-            liLongBands = (mucSampleRateIndex2 < 3) ? 8 : 6;
+        if (gr_info->mixedBlockFlag)
+            longBands = sfreq < 3 ? 8 : 6;
         else
-            liLongBands = 0;
+            longBands = 0;
     }
     else
     {
-        liLongBands = 22;
+        longBands = 22;
     }
 
-    for (s32 liSfb = 0; liSfb < liLongBands; ++liSfb)
+    for (s32 sfb = 0; sfb < longBands; ++sfb)
     {
-        const s32 liStart = lrBands.masLong[liSfb];
-        const s32 liWidth = lrBands.masLong[liSfb + 1] - liStart;
-
-        s32 liFactor = lrScale.masLong[liSfb];
-        if (lrInfo.mucPreflag != 0)
-            liFactor += kacPretab[liSfb];
-
-        const f32 lfGain = spGainTable[(liFactor << lrInfo.muScalefacScale) * 2];
-        if (lfGain != 1.0f)
-            scalesamples(&apSamples[liStart], lfGain, liWidth);
+        const s32 start = sbi->l[sfb];
+        const s32 width = sbi->l[sfb + 1] - start;
+        s32 scale = scalefac->longBlock[sfb];
+        if (gr_info->preFlag)
+            scale += pretab[sfb];
+        const f32 g = spTwoToNegativeQuarterPower2[(scale << gr_info->scaleFacScale) * 2];
+        if (g != 1.0f)
+            ScaleSamples(samples + start, g, width);
     }
 
-    s32 liFirstShort;
-    if (liLongBands == 22)
-        liFirstShort = 13;
-    else if (liLongBands != 0)
-        liFirstShort = 3;
-    else
-        liFirstShort = 0;
-
-    for (s32 liSfb = liFirstShort; liSfb < 13; ++liSfb)
+    if (longBands == 22)
+        longBands = 13;
+    else if (longBands != 0)
+        longBands = 3;
+    for (s32 sfb = longBands; sfb < 13; ++sfb)
     {
-        const s32 liStart = lrBands.maucShort[liSfb];
-        const s32 liWidth = lrBands.maucShort[liSfb + 1] - liStart;
-
-        s32 liPos = liStart * 3;
-        for (s32 liWin = 0; liWin < 3; ++liWin)
+        s32 pos = sbi->s[sfb] * 3;
+        const s32 width = sbi->s[sfb + 1] - sbi->s[sfb];
+        // The three windows are written out one after another in ARTIST (0x82B77758..0x82B77838: three
+        // gain lookups and three ScaleSamples calls per band); a counted loop over the windows compiles
+        // rolled here (41.1 against 52.6 written out).
         {
-            const s32 liIndex = (lrScale.masShort[liWin][liSfb] << lrInfo.muScalefacScale)
-                              + lrInfo.maucSubblockGain[liWin] * 4;
-            const f32 lfGain = spGainTable[liIndex * 2];
-            if (lfGain != 1.0f)
-                scalesamples(&apSamples[liPos], lfGain, liWidth);
-            liPos += liWidth;
+            const f32 g = spTwoToNegativeQuarterPower2[((scalefac->shortBlock[0][sfb] << gr_info->scaleFacScale)
+                                                         + gr_info->subBlockGain[0] * 4) * 2];
+            if (g != 1.0f)
+                ScaleSamples(samples + pos, g, width);
+            pos += width;
+        }
+        {
+            const f32 g = spTwoToNegativeQuarterPower2[((scalefac->shortBlock[1][sfb] << gr_info->scaleFacScale)
+                                                         + gr_info->subBlockGain[1] * 4) * 2];
+            if (g != 1.0f)
+                ScaleSamples(samples + pos, g, width);
+            pos += width;
+        }
+        {
+            const f32 g = spTwoToNegativeQuarterPower2[((scalefac->shortBlock[2][sfb] << gr_info->scaleFacScale)
+                                                         + gr_info->subBlockGain[2] * 4) * 2];
+            if (g != 1.0f)
+                ScaleSamples(samples + pos, g, width);
+            pos += width;
         }
     }
 }
 
-// ----------------------------------------------------------------------------
-// is_pos 0: both scales 1.0. Odd is_pos: the left channel is attenuated by
+// ARTIST 0x82B77848. is_pos 0: both scales 1.0. Odd is_pos: the left channel is attenuated by
 // row[(is_pos + 1) / 2]. Even is_pos: the right channel by row[is_pos / 2].
-// ----------------------------------------------------------------------------
-void CMpegLayer3Base::i_stereo_k_values(s32 aiIsPos, s32 aiIoType, s32 aiIndex, f32 (*apK)[576])
+void CMpegLayer3Base::i_stereo_k_values(u32 is_pos, u32 io_type, u32 i, f32 (*k)[576])
 {
-    const u32 luIsPos = static_cast<u32>(aiIsPos);
-    if (luIsPos == 0)
+    if (is_pos == 0)
     {
-        apK[1][aiIndex] = 1.0f;
-        apK[0][aiIndex] = 1.0f;
+        k[1][i] = 1.0f;
+        k[0][i] = 1.0f;
     }
-    else if ((luIsPos & 1) != 0)
+    else if (is_pos & 1)
     {
-        apK[0][aiIndex] = kafIsLsf[aiIoType][(luIsPos + 1) >> 1];
-        apK[1][aiIndex] = 1.0f;
+        k[0][i] = kafIsLsf[io_type][(is_pos + 1) >> 1];
+        k[1][i] = 1.0f;
     }
     else
     {
-        apK[0][aiIndex] = 1.0f;
-        apK[1][aiIndex] = kafIsLsf[aiIoType][luIsPos >> 1];
+        k[0][i] = 1.0f;
+        k[1][i] = kafIsLsf[io_type][is_pos >> 1];
     }
 }
 
-// ----------------------------------------------------------------------------
-// Joint stereo for one granule (left = apSamples[0..575], right = [576..1151]).
-//
-// Intensity stereo (mode 1, mode-extension bit 0): every line starts with
-// intensity position 7 ("not intensity coded"). The intensity positions come
-// from the RIGHT channel's scale factors (channel 1) and the block layout from
-// channel 0's side information:
-//   * short blocks, per window: find the highest short band with a non-zero
-//     right line (bands 12..3 for mixed blocks, 12..0 for pure short), give the
-//     bands above it (below 12) their scale factor as position, then copy band
-//     10's position/ratio over band 11. For mixed blocks, when no window had a
-//     non-zero line above band 3, the long bands above the highest non-zero line
-//     of sub-bands 0..2 (below band 8) are intensity coded too.
-//   * long blocks: find the highest non-zero right line, code the long bands
-//     above it (below band 21), and extend band 20's position to the top of the
-//     spectrum.
-// Each coded line records a ratio (MPEG-1, tangent table) or a k-value pair (LSF).
-// Then every line: position 7 -> mid-side when enabled, else untouched; otherwise
-// the left signal is split by the k pair (LSF) or by ratio/(1+ratio) and
-// 1/(1+ratio) (MPEG-1).
-//
-// Mid-side only (bit 1 without bit 0): L = (M+S)/sqrt2, R = (M-S)/sqrt2 over all
-// 576 lines.
-// ----------------------------------------------------------------------------
-void CMpegLayer3Base::Stereo(s32 aiGranule, f32* apSamples)
+// ARTIST 0x82B778D0. Joint stereo of granule gr over the left channel samples[0..575] and the right
+// channel samples[576..1151], in place: intensity stereo (the ISO is_pos / ratio scheme, with the LSF
+// scale pairs from i_stereo_k_values) and then mid-side.
+void CMpegLayer3Base::Stereo(s32 gr, f32 *samples)
 {
-    const bool lbIntensity = (mucMode == 1) && ((mucModeExtension & 1) != 0);
-    const bool lbMidSide   = (mucMode == 1) && ((mucModeExtension & 2) != 0);
+    u32 is_pos[576];
+    f32 is_ratio[576];
+    f32 k[2][576];
+    bool i_stereo = mucMode == 1 && (mucModeExtension & 1);
+    bool ms_stereo = mucMode == 1 && (mucModeExtension & 2);
 
-    f32* lpLeft  = apSamples;
-    f32* lpRight = apSamples + KI_GRANULE_LINES;
-
-    if (!lbIntensity)
+    if (i_stereo)
     {
-        if (lbMidSide)
+        const GranuleInfo *gr_info = &mGranuleInfo[0][gr];
+        const Layer3ScaleFactors *scalefac = &mScaleFactors[1];
+        const u32 io_type = gr_info->scaleFacCompress & 1;
+        s32 i;
+        s32 sfb;
+        s32 sb;
+        s32 ss;
+
+        for (i = 0; i < 576; ++i)
+            is_pos[i] = 7;
+
+        if (gr_info->windowSwitchingFlag && gr_info->blockType == 2)
         {
-            for (s32 li = 0; li < KI_GRANULE_LINES; ++li)
+            if (gr_info->mixedBlockFlag)
             {
-                const f32 lfMid  = lpLeft[li];
-                const f32 lfSide = lpRight[li];
-                lpLeft[li]  = (lfSide + lfMid) * KF_SQRT_HALF;
-                lpRight[li] = (lfMid - lfSide) * KF_SQRT_HALF;
-            }
-        }
-        return;
-    }
-
-    const GranuleInfo&  lrInfo  = maGranule[0][aiGranule];
-    const ScaleFactors& lrScale = maScaleFactors[1];
-    const s32 liIoType = lrInfo.muScalefacCompress & 1;
-
-    s32 laiIsPos[KI_GRANULE_LINES];
-    f32 lafIsRatio[KI_GRANULE_LINES];
-    f32 lafK[2][KI_GRANULE_LINES];
-    for (s32 li = 0; li < KI_GRANULE_LINES; ++li)
-        laiIsPos[li] = 7;
-
-    const SfBandTable& lrBands = kaSfBands[mucSampleRateIndex2];
-
-    if (IsShortBlock(lrInfo))
-    {
-        const s32 liLowestBand = (lrInfo.mucMixedBlock != 0) ? 3 : 0;
-        s32 liMaxSfb = 0;
-
-        const s32 liBand10 = lrBands.maucShort[10];
-        const s32 liBand11 = lrBands.maucShort[11];
-        const s32 liBand12 = lrBands.maucShort[12];
-
-        for (s32 liWin = 0; liWin < 3; ++liWin)
-        {
-            s32 liHighest = liLowestBand - 1;
-            for (s32 liSfb = 12; liSfb >= liLowestBand; --liSfb)
-            {
-                s32 liLines = lrBands.maucShort[liSfb + 1] - lrBands.maucShort[liSfb];
-                s32 liLine = 3 * lrBands.maucShort[liSfb] + (liWin + 1) * liLines - 1;
-                while (liLines > 0)
+                s32 max_sfb = 0;
+                for (u32 j = 0; j < 3; ++j)
                 {
-                    if (lpRight[liLine] != 0.0f)
+                    s32 sfbcnt = 2;
+                    for (sfb = 12; sfb >= 3; --sfb)
                     {
-                        liHighest = liSfb;
-                        liSfb = -10;
-                        liLines = -10;
+                        i = sfBandIndex[sfreq].s[sfb];
+                        s32 lines = sfBandIndex[sfreq].s[sfb + 1] - i;
+                        i = i * 3 + (j + 1) * lines - 1;
+                        while (lines > 0)
+                        {
+                            if (samples[576 + i] != 0.0f)
+                            {
+                                sfbcnt = sfb;
+                                sfb = -10;
+                                lines = -10;
+                            }
+                            --lines;
+                            --i;
+                        }
                     }
-                    --liLines;
-                    --liLine;
-                }
-            }
-
-            s32 liSfb = liHighest + 1;
-            if (lrInfo.mucMixedBlock != 0 && liSfb > liMaxSfb)
-                liMaxSfb = liSfb;
-
-            for (; liSfb < 12; ++liSfb)
-            {
-                const s32 liLines = lrBands.maucShort[liSfb + 1] - lrBands.maucShort[liSfb];
-                s32 liLine = 3 * lrBands.maucShort[liSfb] + liWin * liLines;
-                if (liLines <= 0)
-                    continue;
-
-                const s32 liPos = lrScale.masShort[liWin][liSfb];
-                for (s32 li = 0; li < liLines; ++li)
-                    laiIsPos[liLine + li] = liPos;
-
-                for (s32 li = 0; li < liLines; ++li, ++liLine)
-                {
-                    if (liPos != 7)
+                    sfb = sfbcnt + 1;
+                    if (sfb > max_sfb)
+                        max_sfb = sfb;
+                    while (sfb < 12)
                     {
-                        if (mucIsLsf != 0)
-                            i_stereo_k_values(liPos, liIoType, liLine, lafK);
+                        const s32 temp = sfBandIndex[sfreq].s[sfb];
+                        sb = sfBandIndex[sfreq].s[sfb + 1] - temp;
+                        i = temp * 3 + j * sb;
+                        for (; sb > 0; --sb)
+                        {
+                            is_pos[i] = scalefac->shortBlock[j][sfb];
+                            if (is_pos[i] != 7)
+                            {
+                                if (mucIsLsf)
+                                    i_stereo_k_values(is_pos[i], io_type, i, k);
+                                else
+                                    is_ratio[i] = kafIsRatio[is_pos[i]];
+                            }
+                            ++i;
+                        }
+                        ++sfb;
+                    }
+                    sb = sfBandIndex[sfreq].s[10];
+                    sfb = sfBandIndex[sfreq].s[11] - sb;
+                    sfb = sb * 3 + j * sfb;
+                    sb = sfBandIndex[sfreq].s[12] - sfBandIndex[sfreq].s[11];
+                    i = sfBandIndex[sfreq].s[11] * 3 + j * sb;
+                    for (; sb > 0; --sb)
+                    {
+                        is_pos[i] = is_pos[sfb];
+                        if (mucIsLsf)
+                        {
+                            k[0][i] = k[0][sfb];
+                            k[1][i] = k[1][sfb];
+                        }
                         else
-                            lafIsRatio[liLine] = kafIsRatio[liPos];
+                        {
+                            is_ratio[i] = is_ratio[sfb];
+                        }
+                        ++i;
                     }
                 }
-            }
-
-            const s32 liSrc = 3 * liBand10 + liWin * (liBand11 - liBand10);
-            s32 liCount = liBand12 - liBand11;
-            s32 liDst = 3 * liBand11 + liWin * liCount;
-            for (; liCount > 0; --liCount, ++liDst)
-            {
-                laiIsPos[liDst] = laiIsPos[liSrc];
-                if (mucIsLsf != 0)
+                if (max_sfb <= 3)
                 {
-                    lafK[0][liDst] = lafK[0][liSrc];
-                    lafK[1][liDst] = lafK[1][liSrc];
-                }
-                else
-                {
-                    lafIsRatio[liDst] = lafIsRatio[liSrc];
-                }
-            }
-        }
-
-        if (lrInfo.mucMixedBlock != 0 && liMaxSfb <= 3)
-        {
-            s32 liSub = 2;
-            s32 liSs = 17;
-            s32 liHighestLine = -1;
-            while (liSub >= 0)
-            {
-                if (lpRight[liSub * KI_SUBBAND_LINES + liSs] != 0.0f)
-                {
-                    liHighestLine = liSub * KI_SUBBAND_LINES + liSs;
-                    liSub = -1;
-                }
-                else
-                {
-                    --liSs;
-                    if (liSs < 0)
+                    i = 2;
+                    ss = 17;
+                    sb = -1;
+                    while (i >= 0)
                     {
-                        --liSub;
-                        liSs = 17;
-                    }
-                }
-            }
-
-            s32 liSfb = 0;
-            while (lrBands.masLong[liSfb] <= liHighestLine)
-                ++liSfb;
-
-            s32 liLine = lrBands.masLong[liSfb];
-            for (; liSfb < 8; ++liSfb)
-            {
-                const s32 liLines = lrBands.masLong[liSfb + 1] - lrBands.masLong[liSfb];
-                if (liLines <= 0)
-                    continue;
-
-                const s32 liPos = lrScale.masLong[liSfb];
-                for (s32 li = 0; li < liLines; ++li)
-                    laiIsPos[liLine + li] = liPos;
-
-                for (s32 li = 0; li < liLines; ++li, ++liLine)
-                {
-                    if (liPos != 7)
-                    {
-                        if (mucIsLsf != 0)
-                            i_stereo_k_values(liPos, liIoType, liLine, lafK);
+                        if (samples[576 + i * 18 + ss] != 0.0f)
+                        {
+                            sb = i * 18 + ss;
+                            i = -1;
+                        }
                         else
-                            lafIsRatio[liLine] = kafIsRatio[liPos];
+                        {
+                            --ss;
+                            if (ss < 0)
+                            {
+                                --i;
+                                ss = 17;
+                            }
+                        }
+                    }
+                    i = 0;
+                    while (sfBandIndex[sfreq].l[i] <= sb)
+                        ++i;
+                    sfb = i;
+                    i = sfBandIndex[sfreq].l[i];
+                    for (; sfb < 8; ++sfb)
+                    {
+                        sb = sfBandIndex[sfreq].l[sfb + 1] - sfBandIndex[sfreq].l[sfb];
+                        for (; sb > 0; --sb)
+                        {
+                            is_pos[i] = scalefac->longBlock[sfb];
+                            if (is_pos[i] != 7)
+                            {
+                                if (mucIsLsf)
+                                    i_stereo_k_values(is_pos[i], io_type, i, k);
+                                else
+                                    is_ratio[i] = kafIsRatio[is_pos[i]];
+                            }
+                            ++i;
+                        }
                     }
                 }
-            }
-        }
-    }
-    else
-    {
-        s32 liSub = 31;
-        s32 liSs = 17;
-        s32 liHighestLine = 0;
-        while (liSub >= 0)
-        {
-            if (lpRight[liSub * KI_SUBBAND_LINES + liSs] != 0.0f)
-            {
-                liHighestLine = liSub * KI_SUBBAND_LINES + liSs;
-                liSub = -1;
             }
             else
             {
-                --liSs;
-                if (liSs < 0)
+                for (u32 j = 0; j < 3; ++j)
                 {
-                    --liSub;
-                    liSs = 17;
+                    s32 sfbcnt = -1;
+                    for (sfb = 12; sfb >= 0; --sfb)
+                    {
+                        s32 temp = sfBandIndex[sfreq].s[sfb];
+                        s32 lines = sfBandIndex[sfreq].s[sfb + 1] - temp;
+                        i = temp * 3 + (j + 1) * lines - 1;
+                        while (lines > 0)
+                        {
+                            if (samples[576 + i] != 0.0f)
+                            {
+                                sfbcnt = sfb;
+                                sfb = -10;
+                                lines = -10;
+                            }
+                            --lines;
+                            --i;
+                        }
+                    }
+                    sfb = sfbcnt + 1;
+                    while (sfb < 12)
+                    {
+                        const s32 temp = sfBandIndex[sfreq].s[sfb];
+                        sb = sfBandIndex[sfreq].s[sfb + 1] - temp;
+                        i = temp * 3 + j * sb;
+                        for (; sb > 0; --sb)
+                        {
+                            is_pos[i] = scalefac->shortBlock[j][sfb];
+                            if (is_pos[i] != 7)
+                            {
+                                if (mucIsLsf)
+                                    i_stereo_k_values(is_pos[i], io_type, i, k);
+                                else
+                                    is_ratio[i] = kafIsRatio[is_pos[i]];
+                            }
+                            ++i;
+                        }
+                        ++sfb;
+                    }
+                    sb = sfBandIndex[sfreq].s[10];
+                    sfb = sfBandIndex[sfreq].s[11] - sb;
+                    sfb = sb * 3 + j * sfb;
+                    sb = sfBandIndex[sfreq].s[12] - sfBandIndex[sfreq].s[11];
+                    i = sfBandIndex[sfreq].s[11] * 3 + j * sb;
+                    for (; sb > 0; --sb)
+                    {
+                        is_pos[i] = is_pos[sfb];
+                        if (mucIsLsf)
+                        {
+                            k[0][i] = k[0][sfb];
+                            k[1][i] = k[1][sfb];
+                        }
+                        else
+                        {
+                            is_ratio[i] = is_ratio[sfb];
+                        }
+                        ++i;
+                    }
                 }
             }
         }
-
-        s32 liSfb = 0;
-        while (lrBands.masLong[liSfb] <= liHighestLine)
-            ++liSfb;
-
-        s32 liLine = lrBands.masLong[liSfb];
-        for (; liSfb < 21; ++liSfb)
+        else
         {
-            const s32 liLines = lrBands.masLong[liSfb + 1] - lrBands.masLong[liSfb];
-            if (liLines <= 0)
-                continue;
-
-            const s32 liPos = lrScale.masLong[liSfb];
-            for (s32 li = 0; li < liLines; ++li)
-                laiIsPos[liLine + li] = liPos;
-
-            for (s32 li = 0; li < liLines; ++li, ++liLine)
+            i = 31;
+            ss = 17;
+            sb = 0;
+            while (i >= 0)
             {
-                if (liPos != 7)
+                if (samples[576 + i * 18 + ss] != 0.0f)
                 {
-                    if (mucIsLsf != 0)
-                        i_stereo_k_values(liPos, liIoType, liLine, lafK);
+                    sb = i * 18 + ss;
+                    i = -2;
+                }
+                else
+                {
+                    --ss;
+                    if (ss < 0)
+                    {
+                        --i;
+                        ss = 17;
+                    }
+                }
+            }
+            i = 0;
+            while (sfBandIndex[sfreq].l[i] <= sb)
+                ++i;
+            sfb = i;
+            i = sfBandIndex[sfreq].l[i];
+            for (; sfb < 21; ++sfb)
+            {
+                sb = sfBandIndex[sfreq].l[sfb + 1] - sfBandIndex[sfreq].l[sfb];
+                for (; sb > 0; --sb)
+                {
+                    is_pos[i] = scalefac->longBlock[sfb];
+                    if (is_pos[i] != 7)
+                    {
+                        if (mucIsLsf)
+                            i_stereo_k_values(is_pos[i], io_type, i, k);
+                        else
+                            is_ratio[i] = kafIsRatio[is_pos[i]];
+                    }
+                    ++i;
+                }
+            }
+            sfb = sfBandIndex[sfreq].l[20];
+            for (sb = 576 - sfBandIndex[sfreq].l[21]; sb > 0 && i < 576; --sb)
+            {
+                is_pos[i] = is_pos[sfb];
+                if (mucIsLsf)
+                {
+                    k[0][i] = k[0][sfb];
+                    k[1][i] = k[1][sfb];
+                }
+                else
+                {
+                    is_ratio[i] = is_ratio[sfb];
+                }
+                ++i;
+            }
+        }
+
+        for (sb = 0; sb < 32; ++sb)
+        {
+            for (ss = 0; ss < 18; ++ss)
+            {
+                i = sb * 18 + ss;
+                if (is_pos[i] == 7)
+                {
+                    if (ms_stereo)
+                    {
+                        const f32 left = samples[i];
+                        const f32 right = samples[576 + i];
+                        samples[576 + i] = (left - right) * 0.70710677f; // 0x82157038
+                        samples[i] = (right + left) * 0.70710677f; // 0x82157038
+                    }
+                }
+                else
+                {
+                    if (mucIsLsf)
+                    {
+                        const f32 xr0 = samples[i];
+                        samples[576 + i] = k[1][i] * xr0;
+                        samples[i] = k[0][i] * xr0;
+                    }
                     else
-                        lafIsRatio[liLine] = kafIsRatio[liPos];
+                    {
+                        const f32 xr0 = samples[i];
+                        const f32 scale = xr0 / (is_ratio[i] + 1.0f);
+                        samples[576 + i] = scale;
+                        samples[i] = is_ratio[i] * scale;
+                    }
                 }
             }
         }
-
-        const s32 liSrc = lrBands.masLong[20];
-        for (s32 liCount = KI_GRANULE_LINES - lrBands.masLong[21];
-             liCount > 0 && liLine < KI_GRANULE_LINES;
-             --liCount, ++liLine)
+    }
+    else if (ms_stereo)
+    {
+        for (s32 i = 0; i < 576; ++i)
         {
-            laiIsPos[liLine] = laiIsPos[liSrc];
-            if (mucIsLsf != 0)
-            {
-                lafK[0][liLine] = lafK[0][liSrc];
-                lafK[1][liLine] = lafK[1][liSrc];
-            }
-            else
-            {
-                lafIsRatio[liLine] = lafIsRatio[liSrc];
-            }
+            const f32 left = samples[i];
+            const f32 right = samples[576 + i];
+            samples[i] = (right + left) * 0.70710677f; // 0x82157038
+            samples[576 + i] = (left - right) * 0.70710677f; // 0x82157038
         }
     }
+}
 
-    for (s32 liSb = 0; liSb < KI_GRANULE_LINES; liSb += KI_SUBBAND_LINES)
+// ARTIST 0x82B78270. Reorders the short-block lines of a granule from window-major to frequency-major
+// order; long blocks are left alone. A mixed block copies its 36 long lines and reorders short bands 3 to
+// 12 one line at a time; a pure short block reorders its first three bands (4 lines wide) in one go and
+// the rest, from the reorderMap widths, two lines per pass.
+void CMpegLayer3Base::Reorder(u32 ch, u32 gr, f32 *inputSamples, f32 *outputSamples)
+{
+    // Pure-short-block band widths of short bands 3..12 per sample-rate row (the first three short bands are
+    // four lines wide): the PDB's Reorder local static reorderMap (ARTIST 0x82155D78).
+    static const u8 reorderMap[9][10] =
     {
-        for (s32 liSs = 0; liSs < KI_SUBBAND_LINES; ++liSs)
+        { 4, 6, 8, 10, 12, 14, 18, 22, 30, 56 },
+        { 4, 6, 6, 10, 12, 14, 16, 20, 26, 66 },
+        { 4, 6, 8, 12, 16, 20, 26, 34, 42, 12 },
+        { 6, 6, 8, 10, 14, 18, 26, 32, 42, 18 },
+        { 6, 8, 10, 12, 14, 18, 24, 32, 44, 12 },
+        { 6, 8, 10, 12, 14, 18, 24, 30, 40, 18 },
+        { 6, 6, 8, 10, 14, 18, 26, 32, 42, 18 },
+        { 6, 8, 10, 12, 14, 18, 24, 32, 44, 12 },
+        { 6, 8, 10, 12, 14, 18, 24, 30, 40, 18 },
+    };
+    static const int REORDER_BLOCKS = 10;
+    const GranuleInfo *pGranuleInfo = &mGranuleInfo[ch][gr];
+    if (pGranuleInfo->windowSwitchingFlag && pGranuleInfo->blockType == 2)
+    {
+        if (pGranuleInfo->mixedBlockFlag)
         {
-            const s32 li = liSb + liSs;
-            if (laiIsPos[li] == 7)
+            for (s32 i = 0; i < 36; ++i)
+                outputSamples[i] = inputSamples[i];
+            for (s32 sfb = 3; sfb < 13; ++sfb)
             {
-                if (lbMidSide)
+                const s32 start = sfBandIndex[sfreq].s[sfb] * 3;
+                const s32 width = sfBandIndex[sfreq].s[sfb + 1] - sfBandIndex[sfreq].s[sfb];
+                for (s32 freq = 0; freq < width; ++freq)
                 {
-                    const f32 lfMid  = lpLeft[li];
-                    const f32 lfSide = lpRight[li];
-                    lpRight[li] = (lfMid - lfSide) * KF_SQRT_HALF;
-                    lpLeft[li]  = (lfSide + lfMid) * KF_SQRT_HALF;
+                    outputSamples[start + freq * 3] = inputSamples[start + freq];
+                    outputSamples[start + freq * 3 + 1] = inputSamples[start + width + freq];
+                    outputSamples[start + freq * 3 + 2] = inputSamples[start + width * 2 + freq];
                 }
             }
-            else if (mucIsLsf != 0)
+        }
+        else
+        {
+            for (s32 sfb = 0; sfb < 3; ++sfb)
             {
-                const f32 lfSignal = lpLeft[li];
-                lpLeft[li]  = lafK[0][li] * lfSignal;
-                lpRight[li] = lafK[1][li] * lfSignal;
+                const f32 *in = inputSamples + sfb * 12;
+                f32 *out = outputSamples + sfb * 12;
+                out[0] = in[0];
+                out[1] = in[4];
+                out[2] = in[8];
+                out[3] = in[1];
+                out[4] = in[5];
+                out[5] = in[9];
+                out[6] = in[2];
+                out[7] = in[6];
+                out[8] = in[10];
+                out[9] = in[3];
+                out[10] = in[7];
+                out[11] = in[11];
             }
-            else
+            s32 in = 36;
+            s32 out = 36;
+            for (s32 block = 0; block < REORDER_BLOCKS; ++block)
             {
-                const f32 lfSignal = lpLeft[li];
-                const f32 lfRatio  = lafIsRatio[li];
-                const f32 lfRight  = lfSignal / (lfRatio + 1.0f);
-                lpLeft[li]  = lfRatio * lfRight;
-                lpRight[li] = lfRight;
+                const s32 width = reorderMap[sfreq][block];
+                for (s32 freq = 0; freq < width; freq += 2)
+                {
+                    outputSamples[out] = inputSamples[in];
+                    outputSamples[out + 1] = inputSamples[in + width];
+                    outputSamples[out + 2] = inputSamples[in + 2 * width];
+                    outputSamples[out + 3] = inputSamples[in + 1];
+                    outputSamples[out + 4] = inputSamples[in + width + 1];
+                    outputSamples[out + 5] = inputSamples[in + 2 * width + 1];
+                    in += 2;
+                    out += 6;
+                }
+                in += 2 * width;
             }
         }
     }
 }
 
-// ----------------------------------------------------------------------------
-// Only short and mixed blocks are reordered. Mixed: the two long sub-bands (36
-// lines) are copied, then short bands 3..12 from the band table. Pure short: the
-// first three bands (four lines each) and then bands 3..12 from the width table.
-// Within a band, out[3j + w] = in[w * width + j].
-// ----------------------------------------------------------------------------
-void CMpegLayer3Base::Reorder(s32 aiChannel, s32 aiGranule, const f32* apIn, f32* apOut)
+// ARTIST 0x82B784E0. The alias-reduction butterflies across the sub-band boundaries (31 of them, or
+// the single first one of a mixed block); pure short blocks have none. Each of the eight pairs
+// around a boundary rotates by (cs, ca); the second output uses -ca as a literal (the ARTIST pool
+// words 0x821564AC..0x821564C8 hold the eight values).
+void CMpegLayer3Base::AntiAlias(u32 ch, u32 gr, f32 *samples)
 {
-    const GranuleInfo& lrInfo = maGranule[aiChannel][aiGranule];
-    if (!IsShortBlock(lrInfo))
+    const GranuleInfo *gr_info = &mGranuleInfo[ch][gr];
+    if (gr_info->windowSwitchingFlag && gr_info->blockType == 2 && !gr_info->mixedBlockFlag)
         return;
 
-    if (lrInfo.mucMixedBlock != 0)
-    {
-        for (s32 li = 0; li < 36; ++li)
-            apOut[li] = apIn[li];
-
-        for (s32 liSfb = 3; liSfb < 13; ++liSfb)
-        {
-            const SfBandTable& lrBands = kaSfBands[mucSampleRateIndex2];
-            const s32 liStart = lrBands.maucShort[liSfb];
-            const s32 liWidth = lrBands.maucShort[liSfb + 1] - liStart;
-            const s32 liBase  = liStart * 3;
-            for (s32 lj = 0; lj < liWidth; ++lj)
-            {
-                apOut[liBase + 3 * lj]     = apIn[liBase + lj];
-                apOut[liBase + 3 * lj + 1] = apIn[liBase + liWidth + lj];
-                apOut[liBase + 3 * lj + 2] = apIn[liBase + 2 * liWidth + lj];
-            }
-        }
-        return;
-    }
-
-    for (s32 liSfb = 0; liSfb < 3; ++liSfb)
-    {
-        const s32 liBase = liSfb * 12;
-        for (s32 lj = 0; lj < 4; ++lj)
-        {
-            apOut[liBase + 3 * lj]     = apIn[liBase + lj];
-            apOut[liBase + 3 * lj + 1] = apIn[liBase + 4 + lj];
-            apOut[liBase + 3 * lj + 2] = apIn[liBase + 8 + lj];
-        }
-    }
-
-    const u8* lpWidths = kauShortWidth[mucSampleRateIndex2];
-    s32 liBase = 36;
-    for (s32 liBand = 0; liBand < 10; ++liBand)
-    {
-        const s32 liWidth = lpWidths[liBand];
-        for (s32 lj = 0; lj < liWidth; lj += 2)
-        {
-            apOut[liBase + 3 * lj]     = apIn[liBase + lj];
-            apOut[liBase + 3 * lj + 1] = apIn[liBase + liWidth + lj];
-            apOut[liBase + 3 * lj + 2] = apIn[liBase + 2 * liWidth + lj];
-            apOut[liBase + 3 * lj + 3] = apIn[liBase + lj + 1];
-            apOut[liBase + 3 * lj + 4] = apIn[liBase + liWidth + lj + 1];
-            apOut[liBase + 3 * lj + 5] = apIn[liBase + 2 * liWidth + lj + 1];
-        }
-        liBase += 3 * liWidth;
-    }
-}
-
-// ----------------------------------------------------------------------------
-// Pure short blocks are skipped. Mixed short blocks only get the boundary between
-// sub-bands 0 and 1; everything else gets all 31 boundaries.
-// ----------------------------------------------------------------------------
-void CMpegLayer3Base::AntiAlias(s32 aiChannel, s32 aiGranule, f32* apSamples)
-{
-    const GranuleInfo& lrInfo = maGranule[aiChannel][aiGranule];
-    if (IsShortBlock(lrInfo) && lrInfo.mucMixedBlock == 0)
-        return;
-
-    f32* lpEnd;
-    if (lrInfo.mucWindowSwitching != 0 && lrInfo.mucMixedBlock != 0 && lrInfo.mucBlockType == 2)
-        lpEnd = apSamples + KI_SUBBAND_LINES;
+    f32 *end;
+    if (gr_info->windowSwitchingFlag && gr_info->mixedBlockFlag && gr_info->blockType == 2)
+        end = samples + 18;
     else
-        lpEnd = apSamples + 31 * KI_SUBBAND_LINES;
+        end = samples + 558;
 
-    for (f32* lpBand = apSamples; lpBand < lpEnd; lpBand += KI_SUBBAND_LINES)
+    for (f32 *p = samples; p < end; p += 18)
     {
-        for (s32 li = 0; li < 8; ++li)
         {
-            const f32 lfLow  = lpBand[17 - li];
-            const f32 lfHigh = lpBand[18 + li];
-            lpBand[17 - li] = lfLow * kafAliasCs[li] - lfHigh * kafAliasCa[li];
-            lpBand[18 + li] = lfHigh * kafAliasCs[li] + lfLow * kafAliasCa[li];
+            const f32 lo = p[17];
+            const f32 hi = p[18];
+            p[17] = lo * sAntiAliasCoefficients.cs[0] - hi * sAntiAliasCoefficients.ca[0];
+            p[18] = hi * sAntiAliasCoefficients.cs[0] - lo * 0.51449573f; // 0x821564AC
+        }
+        {
+            const f32 lo = p[16];
+            const f32 hi = p[19];
+            p[16] = lo * sAntiAliasCoefficients.cs[1] - hi * sAntiAliasCoefficients.ca[1];
+            p[19] = hi * sAntiAliasCoefficients.cs[1] - lo * 0.47173196f; // 0x821564B0
+        }
+        {
+            const f32 lo = p[15];
+            const f32 hi = p[20];
+            p[15] = lo * sAntiAliasCoefficients.cs[2] - hi * sAntiAliasCoefficients.ca[2];
+            p[20] = hi * sAntiAliasCoefficients.cs[2] - lo * 0.31337744f; // 0x821564B4
+        }
+        {
+            const f32 lo = p[14];
+            const f32 hi = p[21];
+            p[14] = lo * sAntiAliasCoefficients.cs[3] - hi * sAntiAliasCoefficients.ca[3];
+            p[21] = hi * sAntiAliasCoefficients.cs[3] - lo * 0.1819132f; // 0x821564B8
+        }
+        {
+            const f32 lo = p[13];
+            const f32 hi = p[22];
+            p[13] = lo * sAntiAliasCoefficients.cs[4] - hi * sAntiAliasCoefficients.ca[4];
+            p[22] = hi * sAntiAliasCoefficients.cs[4] - lo * 0.09457419f; // 0x821564BC
+        }
+        {
+            const f32 lo = p[12];
+            const f32 hi = p[23];
+            p[12] = lo * sAntiAliasCoefficients.cs[5] - hi * sAntiAliasCoefficients.ca[5];
+            p[23] = hi * sAntiAliasCoefficients.cs[5] - lo * 0.040965583f; // 0x821564C0
+        }
+        {
+            const f32 lo = p[11];
+            const f32 hi = p[24];
+            p[11] = lo * sAntiAliasCoefficients.cs[6] - hi * sAntiAliasCoefficients.ca[6];
+            p[24] = hi * sAntiAliasCoefficients.cs[6] - lo * 0.014198569f; // 0x821564C4
+        }
+        {
+            const f32 lo = p[10];
+            const f32 hi = p[25];
+            p[10] = lo * sAntiAliasCoefficients.cs[7] - hi * sAntiAliasCoefficients.ca[7];
+            p[25] = hi * sAntiAliasCoefficients.cs[7] - lo * 0.0036999746f; // 0x821564C8
         }
     }
 }
 
-// ----------------------------------------------------------------------------
-// The overlap buffer is allocated (and cleared) on first use for all channels.
-// Mixed blocks: sub-bands 0 and 1 use the normal long window, 2 and 3 the short
-// transform. The remaining groups of four sub-bands use the short transform for
-// block type 2 and the block type's long window otherwise.
-// ----------------------------------------------------------------------------
-void CMpegLayer3Base::Hybrid(s32 aiChannel, s32 aiGranule, f32* apSamples)
+// ARTIST 0x82B79288. IMDCT + windowing + overlap-add of one granule, four sub-bands at a time. The
+// previous-block buffer is allocated (and cleared) on first use for all channels. Mixed blocks: sub-bands
+// 0 and 1 use the normal long window, 2 and 3 the short transform. The remaining groups of four sub-bands
+// use the short transform for block type 2 and the block type's long window otherwise.
+void CMpegLayer3Base::Hybrid(s32 ch, s32 gr, f32 (*outputSamples)[18][4])
 {
-    if (mpOverlap == 0)
+    if (mpPrevBlockX4 == 0)
     {
         const u32 luBytes = static_cast<u32>(mucChannelCount) * KI_GRANULE_LINES * sizeof(f32);
-        mpOverlap = static_cast<f32*>(CODANew(luBytes));
-        if (mpOverlap != 0)
-            std::memset(mpOverlap, 0, luBytes);
+        // CODANew returns raw memory; the PDB declares mpPrevBlockX4 (+0x1B0) as float (*)[8][18][4], one [8][18][4]
+        // block (0x900 bytes) per channel, which Hybrid indexes by channel (ARTIST 0x82B792B8 sizes the block as channels * 0x900, 0x82B792C8 stores it at 0x1B0).
+        mpPrevBlockX4 = reinterpret_cast<f32 (*)[8][18][4]>(CODANew(luBytes));
+        if (mpPrevBlockX4 != 0)
+            std::memset(mpPrevBlockX4, 0, luBytes);
         else
-            apSamples[0] = 0.0f;
+            outputSamples[0][0][0] = 0.0f;
     }
 
-    f32* lpOverlap = &mpOverlap[aiChannel * KI_GRANULE_LINES];
-    const GranuleInfo& lrInfo = maGranule[aiChannel][aiGranule];
+    f32 (*lpPrev)[18][4] = mpPrevBlockX4[ch];
+    const GranuleInfo *gr_info = &mGranuleInfo[ch][gr];
 
-    f32 lafRaw[36 * 4];
-    s32 liGroup = 0;
-    if (lrInfo.mucWindowSwitching != 0 && lrInfo.mucMixedBlock != 0)
+    f32 imdctOutputX4[36][4];
+    s32 band = 0;
+    if (gr_info->windowSwitchingFlag && gr_info->mixedBlockFlag)
     {
-        imdct36(apSamples + 0, lafRaw + 0, kafImdctWindow[0]);
-        imdct36(apSamples + 1, lafRaw + 1, kafImdctWindow[0]);
-        imdct12(apSamples + 2, lafRaw + 2);
-        imdct12(apSamples + 3, lafRaw + 3);
-        overlapadd(apSamples, lafRaw, lpOverlap);
-        liGroup = 1;
+        Imdct36X1(&outputSamples[0][0][0], &imdctOutputX4[0][0], kafImdctWindow[0]);
+        Imdct36X1(&outputSamples[0][0][1], &imdctOutputX4[0][1], kafImdctWindow[0]);
+        Imdct12X1(&outputSamples[0][0][2], &imdctOutputX4[0][2]);
+        Imdct12X1(&outputSamples[0][0][3], &imdctOutputX4[0][3]);
+        OverlapAddX4(outputSamples[0], imdctOutputX4, lpPrev[0]);
+        band = 1;
     }
 
-    if (lrInfo.mucBlockType == 2)
+    if (gr_info->blockType == 2)
     {
-        for (; liGroup < 8; ++liGroup)
+        for (; band < 8; ++band)
         {
-            f32* lpGroup = apSamples + liGroup * 72;
-            for (s32 liLane = 0; liLane < 4; ++liLane)
-                imdct12(lpGroup + liLane, lafRaw + liLane);
-            overlapadd(lpGroup, lafRaw, lpOverlap + liGroup * 72);
+            for (s32 lane = 0; lane < 4; ++lane)
+                Imdct12X1(&outputSamples[band][0][lane], &imdctOutputX4[0][lane]);
+            OverlapAddX4(outputSamples[band], imdctOutputX4, lpPrev[band]);
         }
     }
     else
     {
-        for (; liGroup < 8; ++liGroup)
+        for (; band < 8; ++band)
         {
-            f32* lpGroup = apSamples + liGroup * 72;
-            const f32* lpWin = kafImdctWindow[lrInfo.mucBlockType];
-            for (s32 liLane = 0; liLane < 4; ++liLane)
-                imdct36(lpGroup + liLane, lafRaw + liLane, lpWin);
-            overlapadd(lpGroup, lafRaw, lpOverlap + liGroup * 72);
+            for (s32 lane = 0; lane < 4; ++lane)
+                Imdct36X1(&outputSamples[band][0][lane], &imdctOutputX4[0][lane], kafImdctWindow[gr_info->blockType]);
+            OverlapAddX4(outputSamples[band], imdctOutputX4, lpPrev[band]);
         }
     }
 }

@@ -41,7 +41,7 @@
 //   +0x39  mucSynthPhase1         (rotating poly-synth history phase, channel 1)
 //   +0x3A  mucIsMpeg25           (MPEG 2.5 flag)
 //   +0x3B  mucIsLsf              (low-sampling-frequency: MPEG 2 or 2.5)
-//   +0x3C  mucSampleRateIndex2   (secondary sample-rate table index)
+//   +0x3C  sfreq                 (sample-rate table index; PDB name, indexes sfBandIndex)
 //   +0x3E  mucVersionLowBit      (version-id low bit)
 //   +0x3F  mucProtectionBit      (CRC-protection-absent bit)
 //   +0x40  mucBitRateIndex       (raw 4-bit bitrate index)
@@ -159,8 +159,8 @@ public:
     u8    mucSynthPhase1;           // +0x39
     u8    mucIsMpeg25;              // +0x3A
     u8    mucIsLsf;                 // +0x3B
-    u8    mucSampleRateIndex2;      // +0x3C
-    u8    mPad3D;                   // +0x3D  (opaque)
+    u8    sfreq;                    // +0x3C  PDB Snd::CMpegBase::sfreq
+    u8    max_gr;                   // +0x3D  PDB Snd::CMpegBase::max_gr
     u8    mucVersionLowBit;         // +0x3E
     u8    mucProtectionBit;         // +0x3F
     u8    mucBitRateIndex;          // +0x40

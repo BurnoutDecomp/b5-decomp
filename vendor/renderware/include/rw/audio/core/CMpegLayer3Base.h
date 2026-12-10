@@ -66,11 +66,20 @@ struct AntiAliasCoefficients
     f32 ca[8];
 };
 
+// The scale-factor-band table row (PDB rw::audio::core::SBI, sizeof 0x3C): 23 long-block boundaries and 14
+// short-block boundaries.
+struct SBI
+{
+    s16 l[23];
+    u8 s[14];
+};
+
 struct Layer3Temp;
 
 class CMpegLayer3Base : public CMpegBase
 {
 public:
+    static const SBI sfBandIndex[6];
     static AntiAliasCoefficients sAntiAliasCoefficients;
 
     CMpegLayer3Base();
@@ -84,9 +93,10 @@ public:
     void Reorder(u32 ch, u32 gr, f32 *inputSamples, f32 *outputSamples);
     void AntiAlias(u32 ch, u32 gr, f32 *samples);
     // Declared from the PDB and ARTIST 0x82B8DFB0 (368 bytes). NOT DEFINED YET: it calls three file-static kernels ARTIST
-    // keeps unnamed (0x82B8D470 972 B, 0x82B8D840 1408 B, 0x82B8DDC0 492 B: the 12- and 36-point IMDCTs and the overlap-add),
-    // which have no body in the tree either.
-    void Hybrid(s32 ch, s32 gr, f32 *outputSamples);
+    // keeps unnamed (the PDB names them rw::audio::core::Imdct12X1 0x82B8D470 972 B, Imdct36X1 0x82B8D840 1408 B and
+    // OverlapAddX4Implementation 0x82B8DDC0 492 B). Only the overlap-add has a body in the tree (EaLayer3Dec.cpp, exact);
+    // the two IMDCTs are reconstructed in the Snd twin (src/SDKs/EATech/include/snd/CMpegLayer3Base.cpp) and not yet exact.
+    void Hybrid(s32 ch, s32 gr, f32 (*outputSamples)[18][4]);
 
 private:
     void HuffmanTableSetup();

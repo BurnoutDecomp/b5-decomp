@@ -29,24 +29,6 @@ usize AlignCore(usize address)
     return (address + kCoreAlignment - 1) & ~(kCoreAlignment - 1);
 }
 
-// The scale-factor-band table the PDB names CMpegLayer3Base::sfBandIndex[6] (sizeof 0x3C each: 23
-// long-block boundaries and 14 short-block boundaries). ARTIST's copy is at 0x82159848; the rows
-// are read from the image, in the order the image holds them (sfreq 0..2 are the LSF rates).
-struct SBI
-{
-    s16 l[23];
-    u8 s[14];
-};
-
-const SBI sfBandIndex[6] =
-{
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 24, 32, 42, 56, 74, 100, 132, 174, 192 } },
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 114, 136, 162, 194, 232, 278, 330, 394, 464, 540, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 136, 180, 192 } },
-    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 174, 192 } },
-    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 52, 62, 74, 90, 110, 134, 162, 196, 238, 288, 342, 418, 576 }, { 0, 4, 8, 12, 16, 22, 30, 40, 52, 66, 84, 106, 136, 192 } },
-    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 42, 50, 60, 72, 88, 106, 128, 156, 190, 230, 276, 330, 384, 576 }, { 0, 4, 8, 12, 16, 22, 28, 38, 50, 64, 80, 100, 126, 192 } },
-    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 54, 66, 82, 102, 126, 156, 194, 240, 296, 364, 448, 550, 576 }, { 0, 4, 8, 12, 16, 22, 30, 42, 58, 78, 104, 138, 180, 192 } },
-};
 
 // The pre-emphasis table Dequantize adds to the long-block scale factors when preFlag is set
 // (ARTIST 0x82159768, 22 bytes).
@@ -174,18 +156,20 @@ const f32 kIsLsfScale[2][32] =
     },
 };
 
-// Short-block reorder band widths, bands 3 to 12 for each sfreq row (ARTIST 0x8215A8EC).
-const u8 reorderMap[6][10] =
-{
-        { 6, 6, 8, 10, 14, 18, 26, 32, 42, 18 },
-        { 6, 8, 10, 12, 14, 18, 24, 32, 44, 12 },
-        { 6, 8, 10, 12, 14, 18, 24, 30, 40, 18 },
-        { 4, 6, 8, 10, 12, 14, 18, 22, 30, 56 },
-        { 4, 6, 6, 10, 12, 14, 16, 20, 26, 66 },
-        { 4, 6, 8, 12, 16, 20, 26, 34, 42, 12 },
-};
-
 } // namespace
+
+// The scale-factor-band table the PDB names CMpegLayer3Base::sfBandIndex[6] (sizeof 0x3C each: 23
+// long-block boundaries and 14 short-block boundaries). ARTIST's copy is at 0x82159848; the rows
+// are read from the image, in the order the image holds them (sfreq 0..2 are the LSF rates).
+const SBI CMpegLayer3Base::sfBandIndex[6] =
+{
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 24, 32, 42, 56, 74, 100, 132, 174, 192 } },
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 114, 136, 162, 194, 232, 278, 330, 394, 464, 540, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 136, 180, 192 } },
+    { { 0, 6, 12, 18, 24, 30, 36, 44, 54, 66, 80, 96, 116, 140, 168, 200, 238, 284, 336, 396, 464, 522, 576 }, { 0, 4, 8, 12, 18, 26, 36, 48, 62, 80, 104, 134, 174, 192 } },
+    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 52, 62, 74, 90, 110, 134, 162, 196, 238, 288, 342, 418, 576 }, { 0, 4, 8, 12, 16, 22, 30, 40, 52, 66, 84, 106, 136, 192 } },
+    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 42, 50, 60, 72, 88, 106, 128, 156, 190, 230, 276, 330, 384, 576 }, { 0, 4, 8, 12, 16, 22, 28, 38, 50, 64, 80, 100, 126, 192 } },
+    { { 0, 4, 8, 12, 16, 20, 24, 30, 36, 44, 54, 66, 82, 102, 126, 156, 194, 240, 296, 364, 448, 550, 576 }, { 0, 4, 8, 12, 16, 22, 30, 42, 58, 78, 104, 138, 180, 192 } },
+};
 
 // The alias-reduction coefficients (PDB: static AntiAliasCoefficients sAntiAliasCoefficients; ARTIST
 // 0x82158F20): cs[8] then ca[8].
@@ -405,12 +389,27 @@ void CMpegLayer3Base::Dequantize(u32 ch, u32 gr, f32 *samples)
         longBands = 3;
     for (s32 sfb = longBands; sfb < 13; ++sfb)
     {
-        const s32 width = sbi->s[sfb + 1] - sbi->s[sfb];
         s32 pos = sbi->s[sfb] * 3;
-        for (s32 window = 0; window < 3; ++window)
+        const s32 width = sbi->s[sfb + 1] - sbi->s[sfb];
+        // The three windows are written out one after another in ARTIST (as in its Snd twin, 0x82B77740..
+        // 0x82B77838); a counted loop over the windows compiles rolled.
         {
-            const f32 g = gain[((scalefac->shortBlock[window][sfb] << gr_info->scaleFacScale)
-                                + gr_info->subBlockGain[window] * 4) * 2];
+            const f32 g = gain[((scalefac->shortBlock[0][sfb] << gr_info->scaleFacScale)
+                                + gr_info->subBlockGain[0] * 4) * 2];
+            if (g != 1.0f)
+                ScaleSamples(samples + pos, g, width);
+            pos += width;
+        }
+        {
+            const f32 g = gain[((scalefac->shortBlock[1][sfb] << gr_info->scaleFacScale)
+                                + gr_info->subBlockGain[1] * 4) * 2];
+            if (g != 1.0f)
+                ScaleSamples(samples + pos, g, width);
+            pos += width;
+        }
+        {
+            const f32 g = gain[((scalefac->shortBlock[2][sfb] << gr_info->scaleFacScale)
+                                + gr_info->subBlockGain[2] * 4) * 2];
             if (g != 1.0f)
                 ScaleSamples(samples + pos, g, width);
             pos += width;
@@ -487,12 +486,68 @@ void CMpegLayer3Base::AntiAlias(u32 ch, u32 gr, f32 *samples)
     }
 }
 
+// Overlap-add four interleaved sub-bands (PDB rw::audio::core::OverlapAddX4Implementation; ARTIST 0x82B8DDC0, 492 B): the first 18 IMDCT
+// outputs plus the saved overlap are the sub-band's output, then the overlap becomes the last 18 outputs.
+// ARTIST unrolls both 18-line runs inside one counted loop over the four lanes.
+void OverlapAddX4Implementation(f32 (*outputBand)[4], f32 (*imdctOutput)[4], f32 (*prevBand)[4])
+{
+    for (s32 lane = 0; lane < 4; ++lane)
+    {
+        outputBand[0][lane] = imdctOutput[0][lane] + prevBand[0][lane];
+        outputBand[1][lane] = imdctOutput[1][lane] + prevBand[1][lane];
+        outputBand[2][lane] = imdctOutput[2][lane] + prevBand[2][lane];
+        outputBand[3][lane] = imdctOutput[3][lane] + prevBand[3][lane];
+        outputBand[4][lane] = imdctOutput[4][lane] + prevBand[4][lane];
+        outputBand[5][lane] = imdctOutput[5][lane] + prevBand[5][lane];
+        outputBand[6][lane] = imdctOutput[6][lane] + prevBand[6][lane];
+        outputBand[7][lane] = imdctOutput[7][lane] + prevBand[7][lane];
+        outputBand[8][lane] = imdctOutput[8][lane] + prevBand[8][lane];
+        outputBand[9][lane] = imdctOutput[9][lane] + prevBand[9][lane];
+        outputBand[10][lane] = imdctOutput[10][lane] + prevBand[10][lane];
+        outputBand[11][lane] = imdctOutput[11][lane] + prevBand[11][lane];
+        outputBand[12][lane] = imdctOutput[12][lane] + prevBand[12][lane];
+        outputBand[13][lane] = imdctOutput[13][lane] + prevBand[13][lane];
+        outputBand[14][lane] = imdctOutput[14][lane] + prevBand[14][lane];
+        outputBand[15][lane] = imdctOutput[15][lane] + prevBand[15][lane];
+        outputBand[16][lane] = imdctOutput[16][lane] + prevBand[16][lane];
+        outputBand[17][lane] = imdctOutput[17][lane] + prevBand[17][lane];
+        prevBand[0][lane] = imdctOutput[18][lane];
+        prevBand[1][lane] = imdctOutput[19][lane];
+        prevBand[2][lane] = imdctOutput[20][lane];
+        prevBand[3][lane] = imdctOutput[21][lane];
+        prevBand[4][lane] = imdctOutput[22][lane];
+        prevBand[5][lane] = imdctOutput[23][lane];
+        prevBand[6][lane] = imdctOutput[24][lane];
+        prevBand[7][lane] = imdctOutput[25][lane];
+        prevBand[8][lane] = imdctOutput[26][lane];
+        prevBand[9][lane] = imdctOutput[27][lane];
+        prevBand[10][lane] = imdctOutput[28][lane];
+        prevBand[11][lane] = imdctOutput[29][lane];
+        prevBand[12][lane] = imdctOutput[30][lane];
+        prevBand[13][lane] = imdctOutput[31][lane];
+        prevBand[14][lane] = imdctOutput[32][lane];
+        prevBand[15][lane] = imdctOutput[33][lane];
+        prevBand[16][lane] = imdctOutput[34][lane];
+        prevBand[17][lane] = imdctOutput[35][lane];
+    }
+}
+
 // ARTIST 0x82B8CF98. Reorders the short-block lines of a granule from window-major to frequency-major
 // order; long blocks are left alone. A mixed block copies its 36 long lines and reorders short bands 3 to
 // 12 one line at a time; a pure short block reorders its first three bands (4 lines wide) in one go and
 // the rest, from the reorderMap widths, two lines per pass.
 void CMpegLayer3Base::Reorder(u32 ch, u32 gr, f32 *inputSamples, f32 *outputSamples)
 {
+    // Short-block reorder band widths, bands 3 to 12 for each sfreq row (ARTIST 0x8215A8EC).
+    static const u8 reorderMap[6][10] =
+    {
+            { 6, 6, 8, 10, 14, 18, 26, 32, 42, 18 },
+            { 6, 8, 10, 12, 14, 18, 24, 32, 44, 12 },
+            { 6, 8, 10, 12, 14, 18, 24, 30, 40, 18 },
+            { 4, 6, 8, 10, 12, 14, 18, 22, 30, 56 },
+            { 4, 6, 6, 10, 12, 14, 16, 20, 26, 66 },
+            { 4, 6, 8, 12, 16, 20, 26, 34, 42, 12 },
+    };
     static const int REORDER_BLOCKS = 10;
     const GranuleInfo *pGranuleInfo = &mGranuleInfo[ch][gr];
     if (pGranuleInfo->windowSwitchingFlag && pGranuleInfo->blockType == 2)

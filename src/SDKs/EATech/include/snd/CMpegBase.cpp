@@ -183,13 +183,13 @@ s32 CMpegBase::ProcessHeader(u32 auHeader)
     if (mucIsMpeg25)
     {
         mucSampleRateIndex = static_cast<u8>(lucSampleRateRaw + 6);
-        mucSampleRateIndex2 = static_cast<u8>(lucSampleRateRaw + 6);
+        sfreq = static_cast<u8>(lucSampleRateRaw + 6);
     }
     else
     {
         const u8 lucLsf = mucIsLsf;
         mucSampleRateIndex = static_cast<u8>(3 * lucLsf + lucSampleRateRaw);
-        mucSampleRateIndex2 = static_cast<u8>((lucLsf == 0 ? 0 : 3) + lucSampleRateRaw);
+        sfreq = static_cast<u8>((lucLsf == 0 ? 0 : 3) + lucSampleRateRaw);
     }
 
     // Mono when the channel mode == 3, stereo otherwise.

@@ -17,82 +17,108 @@
 //
 // Bodies and the dumped rodata live in CMpegLayer3Base.cpp.
 //
+// LAYOUT AND NAMES. The X360 audio PDB declares Snd::CMpegLayer3Base (sizeof 0x1B8, base
+// Snd::CMpegBase, 0x54 bytes) with the members and static tables below, and the function
+// names and parameter names used in CMpegLayer3Base.cpp; ARTIST's reads agree with every
+// offset (Dequantize 0x82B77608, Stereo 0x82B778D0, Reorder 0x82B78270, Hybrid 0x82B79288).
+// The PDB is a different build of the library: its code sizes differ from ARTIST's, and
+// where the two disagree on a signature (Reorder, Stereo) ARTIST's assembly decides. The
+// same classes' twin in rw::audio::core (rw/audio/core/CMpegLayer3Base.h) holds the same
+// stages on another layout (ARTIST 0x82B8C278..0x82B8DFB0).
+//
 // VTABLE. The class's own vtable has the same six slots as CMpegBase (dumped from
 // the image): only the scalar deleting destructor is replaced; ProcessHeader,
 // Open, Close, Seek and OpenLayer are inherited. CEALayer3 appends its Decode slot.
-//
-// LAYOUT NOTE (console byte offsets, from the asm of the six methods). The PC
-// target widens the base's pointers and mpOverlap, so the absolute offsets differ;
-// every access is by named member.
-//   +0x00 .. +0x53  Snd::CMpegBase
-//   +0x54           four bytes no Layer III stage touches (opaque)
-//   +0x58           maGranule[2][2]       side information, [channel][granule], 0x18 each
-//   +0xB8           maScaleFactors[2]     scale factors, [channel], 0x7C each
-//   +0x1B0          mpOverlap             IMDCT overlap buffer (576 f32 per channel)
 // ============================================================================
 
 namespace Snd
 {
 
+// Layer III granule side information (PDB Snd::GranuleInfo, sizeof 0x18).
+struct GranuleInfo
+{
+    u16 part2And3Length;       // +0x00
+    u16 bigValues;             // +0x02
+    u16 scaleFacCompress;      // +0x04  bit 0 = LSF intensity-stereo table select
+    u8  globalGain;            // +0x06
+    u8  windowSwitchingFlag;   // +0x07
+    u8  blockType;             // +0x08  2 = short blocks
+    u8  mixedBlockFlag;        // +0x09
+    u8  region0Count;          // +0x0A
+    u8  region1Count;          // +0x0B
+    u8  tableSelect[3];        // +0x0C
+    u8  count1TableSelect;     // +0x0F
+    u8  subBlockGain[3];       // +0x10
+    u8  preFlag;               // +0x13  adds the pre-emphasis table
+    u32 scaleFacScale;         // +0x14  0 or 1, used as a shift
+};
+
+// Scale factors of one channel (PDB Snd::Layer3ScaleFactors, sizeof 0x7C): 23 long-block
+// factors followed by three windows of 13 short-block factors.
+struct Layer3ScaleFactors
+{
+    s16 longBlock[23];         // +0x00
+    s16 shortBlock[3][13];     // +0x2E
+};
+
+// The scale-factor-band table row (PDB Snd::SBI, sizeof 0x3C): 23 long-block boundaries
+// (lines) and 14 short-block boundaries (lines per window).
+struct SBI
+{
+    s16 l[23];                 // +0x00
+    u8  s[14];                 // +0x2E
+};
+
+// The alias-reduction butterfly coefficients (PDB Snd::AntiAliasCoefficients, sizeof 0x40).
+struct AntiAliasCoefficients
+{
+    f32 cs[8];
+    f32 ca[8];
+};
+
+// The side-information scratch block the bitstream readers fill (PDB Snd::Layer3Temp, sizeof 12).
+struct Layer3Temp;
+
 class CMpegLayer3Base : public CMpegBase
 {
 public:
-    // Layer III granule side information (0x18 bytes). Only the fields the six
-    // stages read are named; the rest is opaque to them.
-    struct GranuleInfo
-    {
-        u8  mPad00[4];              // +0x00  (opaque)
-        u16 muScalefacCompress;     // +0x04  bit 0 = LSF intensity-stereo table select
-        u8  mPad06;                 // +0x06  (opaque)
-        u8  mucWindowSwitching;     // +0x07  window_switching_flag
-        u8  mucBlockType;           // +0x08  block_type (2 = short blocks)
-        u8  mucMixedBlock;          // +0x09  mixed_block_flag
-        u8  mPad0A[6];              // +0x0A  (opaque)
-        u8  maucSubblockGain[3];    // +0x10  subblock_gain per short window
-        u8  mucPreflag;             // +0x13  preflag (adds the pre-emphasis table)
-        u32 muScalefacScale;        // +0x14  scalefac_scale (0 or 1), used as a shift
-    };
-
-    // Scale factors of one channel (0x7C bytes): 23 long-block factors followed by
-    // three windows of 13 short-block factors.
-    struct ScaleFactors
-    {
-        s16 masLong[23];            // +0x00
-        s16 masShort[3][13];        // +0x2E
-    };
-
-    // Free mpOverlap through the Snd free hook when it was allocated; the base
+    // Free mpPrevBlockX4 through the Snd free hook when it was allocated; the base
     // destructor then closes an open stream.
     virtual ~CMpegLayer3Base();
 
     // Apply the scale-factor gains (2^(-0.5 * (1 + scalefac_scale) * sf), with the
     // pre-emphasis and sub-block gains) band by band to the dequantised spectrum.
-    void Dequantize(s32 aiChannel, s32 aiGranule, f32* apSamples);
+    void Dequantize(u32 ch, u32 gr, f32 *samples);
 
-    // Joint-stereo processing of both channels of granule aiGranule in place
-    // (apSamples = left[576] followed by right[576]): intensity stereo (MPEG-1
+    // Joint-stereo processing of both channels of granule gr in place
+    // (samples = left[576] followed by right[576]): intensity stereo (MPEG-1
     // tangent ratios or the LSF k-values) and/or mid-side.
-    void Stereo(s32 aiGranule, f32* apSamples);
+    void Stereo(s32 gr, f32 *samples);
 
     // Reorder short-block lines from window-major to the frequency-interleaved
     // order the IMDCT reads (only for short and mixed blocks).
-    void Reorder(s32 aiChannel, s32 aiGranule, const f32* apIn, f32* apOut);
+    void Reorder(u32 ch, u32 gr, f32 *inputSamples, f32 *outputSamples);
 
     // Alias-reduction butterflies across the sub-band boundaries.
-    void AntiAlias(s32 aiChannel, s32 aiGranule, f32* apSamples);
+    void AntiAlias(u32 ch, u32 gr, f32 *samples);
 
     // IMDCT + windowing + overlap-add of the granule, four sub-bands at a time
     // (the spectrum is interleaved in groups of four sub-bands).
-    void Hybrid(s32 aiChannel, s32 aiGranule, f32* apSamples);
+    void Hybrid(s32 ch, s32 gr, f32 (*outputSamples)[18][4]);
 
-    // LSF intensity-stereo scale pair for line aiIndex from intensity position
-    // aiIsPos and table aiIoType, written to apK[0][aiIndex] / apK[1][aiIndex].
-    void i_stereo_k_values(s32 aiIsPos, s32 aiIoType, s32 aiIndex, f32 (*apK)[576]);
+    // LSF intensity-stereo scale pair for line i from intensity position is_pos and
+    // table io_type, written to k[0][i] / k[1][i].
+    void i_stereo_k_values(u32 is_pos, u32 io_type, u32 i, f32 (*k)[576]);
 
-    u8           mPad54[4];             // +0x54  (opaque)
-    GranuleInfo  maGranule[2][2];       // +0x58  [channel][granule]
-    ScaleFactors maScaleFactors[2];     // +0xB8  [channel]
-    f32*         mpOverlap;             // +0x1B0 IMDCT overlap, 576 f32 per channel
+    static const SBI sfBandIndex[9];
+    static AntiAliasCoefficients sAntiAliasCoefficients;
+    static const f32 *spTwoToNegativeQuarterPower2;   // PDB: the gain table's unit entry (&sTwoToNegativeQuarterPower[45])
+
+    Layer3Temp *mpTemp;                  // +0x54
+    GranuleInfo mGranuleInfo[2][2];      // +0x58  [channel][granule]
+    Layer3ScaleFactors mScaleFactors[2]; // +0xB8  [channel]
+    f32 (*mpPrevBlockX4)[8][18][4];      // +0x1B0 IMDCT overlap, 576 f32 per channel
+    s32 mFrameStart;                     // +0x1B4
 };
 
 } // namespace Snd
