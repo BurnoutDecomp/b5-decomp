@@ -40,15 +40,13 @@ s32 PopupController::GetIndexFromPopupHash(CgsID lPopupId) const
 // loaded flag. Called by BrnResource::GameDataModule::PreparePopups.
 void PopupController::AddPopupResource(const CgsResource::Events::AcquireResourceResponse* lpResource)
 {
-    CGS_ASSERT(!mbIsPopupLoaded, "Trying to use a popup resource when one is already being used");   // cpp:122
+    CGS_ASSERT_STREAM_AT(!mbIsPopupLoaded, "Trying to use a popup resource when one is already being used",
+                         CGS_ARTIST_FILE, 122);
 
     // The console binds from the response's handle pair ({mpResourceMemory, mpSourceEntry},
     // CreateFromHandle on response +0x18); spelled by name through the ResourcePtr
     // assign-from-handle, which is the same CreateFromHandle.
-    CgsResource::ResourceHandle lHandle;
-    lHandle = lpResource->GetHandle();
-    // DWARF CgsResourceIOEvents.h:816 GetHandle()
-    mPopupsPtr = lHandle;
+    mPopupsPtr = lpResource->GetHandle();
     mbIsPopupLoaded = true;
 }
 

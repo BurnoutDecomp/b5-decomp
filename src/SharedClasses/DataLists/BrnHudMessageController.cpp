@@ -60,16 +60,17 @@ void HudMessageController::Construct()
 // 300-message cap is checked AFTER, by re-dereferencing the freshly bound pointer.
 void HudMessageController::AddMessages(const CgsResource::Events::AcquireResourceResponse* lpResource)
 {
-    CGS_ASSERT(!mbMessagesUsed,
-               "Trying to add a message resource when one is already loaded");   // cpp:230
+    CGS_ASSERT_STREAM_AT(!mbMessagesUsed,
+                         "Trying to add a message resource when one is already loaded",
+                         CGS_ARTIST_FILE, 230);
 
-    CgsResource::ResourceHandle lHandle;
-    lHandle = lpResource->GetHandle();
-    // DWARF CgsResourceIOEvents.h:816 GetHandle()
-    mMessagesPtr = lHandle;
+    mMessagesPtr = lpResource->GetHandle();
 
-    CGS_ASSERT(static_cast<u32>(mMessagesPtr->miHudMessageCount) <= KU_MAX_NUMBER_OF_MESSAGES,
-               "Too many hud messages loaded : ");                               // cpp:234
+    // ARTIST 0x8267D638 compares the signed count with the unsigned cap as a
+    // signed word. The streamed diagnostic rereads the count at 0x8267D694.
+    CGS_ASSERT_STREAM_AT(mMessagesPtr->miHudMessageCount <= static_cast<s32>(KU_MAX_NUMBER_OF_MESSAGES),
+                         "Too many hud messages loaded : " << mMessagesPtr->miHudMessageCount,
+                         CGS_ARTIST_FILE, 234);
 
     mbMessagesUsed = true;
 }
