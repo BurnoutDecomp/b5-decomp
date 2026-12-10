@@ -564,6 +564,11 @@ namespace Vehicle
     {
         typedef CgsSceneManager::CgsCollision::SphereList SphereList;
 
+        // 0x8261BB64 / 0x8261BB6C `stw 0`: both sphere pointers are cleared before the first test (the callee may
+        // not write these slots), so they live at function scope.
+        const CgsGeometric::Sphere* lpSpheresA = 0;
+        const CgsGeometric::Sphere* lpSpheresB = 0;
+
         // The driver canonicalises every pair so a race car is side A; this is the console's own
         // tripwire that it did (0x8261BB88).
         CGS_ASSERT_AT(!(lCarPhysicsIdA.GetOwner() == 2u && lCarPhysicsIdB.GetOwner() == 1u),
@@ -572,11 +577,13 @@ namespace Vehicle
 
         // A SIMPLE traffic vehicle carries no deformation spheres -- it collides as one oriented
         // box. The owner test short-circuits the manager call exactly as the asm does.
-        const bool lbAIsSimpleTraffic =
+        // Non-const locals: ARTIST narrows each to a byte (0x8261BBE8 / 0x8261BC1C `clrlwi r,r,24`), which a folded
+        // `const bool` does not.
+        bool lbAIsSimpleTraffic =
             (lCarPhysicsIdA.GetOwner() == 2u)                                     // E_ENTITYTYPE_TRAFFIC_VEHICLE
             && mPhysicalTrafficManager.IsTrafficVehicleSimple(
                    MakeEntityId( static_cast<u32>(lCarPhysicsIdA) ));
-        const bool lbBIsSimpleTraffic =
+        bool lbBIsSimpleTraffic =
             (lCarPhysicsIdB.GetOwner() == 2u)
             && mPhysicalTrafficManager.IsTrafficVehicleSimple(
                    MakeEntityId( static_cast<u32>(lCarPhysicsIdB) ));
@@ -601,8 +608,6 @@ namespace Vehicle
         if (!lbAIsSimpleTraffic && !lbBIsSimpleTraffic)
         {
             // ---- the SPHERE-SPHERE arm (0x8261BC68..0x8261BDC4) ---------------------------------
-            const CgsGeometric::Sphere* lpSpheresA = 0;   // 0x8261BB64 stw 0 -- the callee may not
-            const CgsGeometric::Sphere* lpSpheresB = 0;   // 0x8261BB6C stw 0    write these slots
             const s32 liNumSpheresA = lpDefMan->GetSpheresForCar(
                 MakeEntityId( static_cast<u32>(lCarPhysicsIdA) ), &lpSpheresA);
             const s32 liNumSpheresB = lpDefMan->GetSpheresForCar(
@@ -672,10 +677,14 @@ namespace Vehicle
                 &mRaceCarSimpleTrafficPrimPairBuilder;
             if (lCarPhysicsIdA.GetOwner() != 1u)   // not E_ENTITYTYPE_RACECAR -> traffic vs traffic
             {
-                // The console streams both ids, both indices and both physics ids into the message;
-                // lowered to the static prefix per the standing project rule.
-                CGS_ASSERT_AT(lu16IndexA != lu16IndexB,
-                           "Traffic vehicle overlapped with itself: A) ID ", CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 857);                 // :857
+                // ARTIST 0x8261BE20: both ids, both physics ids and both indices are streamed (strings 0x8209A03C,
+                // 0x82094348, 0x8209433C, 0x82094358, 0x82001CC4).
+                CGS_ASSERT_STREAM_AT(lu16IndexA != lu16IndexB,
+                           "Traffic vehicle overlapped with itself: A) ID " << static_cast<u32>(lCarIdA)
+                           << ", physics ID " << static_cast<u32>(lCarPhysicsIdA) << ", index " << lu16IndexA
+                           << ", B) ID " << static_cast<u32>(lCarIdB)
+                           << ", physics ID " << static_cast<u32>(lCarPhysicsIdB) << ", index " << lu16IndexB << "\n",
+                           CGS_ARTIST_BRNVEHICLEMANAGERCONTACTGENERATION_FILE, 857);                 // :857
                 lpPairBuilder = &mTrafficSimpleTrafficPrimPairBuilder;
             }
 

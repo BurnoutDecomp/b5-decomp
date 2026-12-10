@@ -16,9 +16,13 @@
 // ============================================================================
 
 #include "GameSource/Effects/Particles/Native/BrnNativeParticleVertex.h"
-#include "GameShared/GameClasses/Core/CgsAssert.h" // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h" // CGS_ASSERT_AT
+#include "GameShared/Jobs/CgsJobAssertBuffer.h"    // CGS_JOB_ASSERT_LOG / CGS_JOB_ASSERT_BREAK
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/vertexdescriptor.h"   // VertexDescriptor::Parameters / GetResourceDescriptor / Initialize
 #include <cstdlib>   // malloc (ARTIST 0x822811B8..0x8228122C)
+
+// ARTIST 0x82101320: the path both Write asserts load (the header's relative spelling).
+#define CGS_ARTIST_NATIVEPARTICLEVERTEX_H_FILE "..\\..\\..\\GameSource\\Effects/Particles/Native/BrnNativeParticleVertex.h"
 
 namespace BrnParticle {
 
@@ -55,9 +59,23 @@ void NativeParticleVertex::VertexIterator::Write(
         const int* lpColour,
         const float* lpUv)
 {
-    CGS_ASSERT( GetStride() == NativeParticleVertex::GetStride(),
-                "GetStride() == NativeParticleVertex::GetStride()" );
-    CGS_ASSERT( GetVerticesFree() != 0, "GetVerticesFree() != 0" );
+    // Job-side asserts (ARTIST 0x8291E4C8 / 0x8291E4F0 and 0x8291E53C / 0x8291E564: PrintStringed twice, each followed
+    // by the MSR[SE] break, D13). Their file string is the header's relative path (0x82101320) and their lines 88 / 89
+    // are the header's, so the iterator's Write is header-inline in the original (BrnNativeParticleVertex.h).
+    if ( GetStride() != NativeParticleVertex::GetStride() )
+    {
+        CGS_JOB_ASSERT_LOG( CGS_ARTIST_NATIVEPARTICLEVERTEX_H_FILE, 88, "GetStride() == NativeParticleVertex::GetStride()" );
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG( CGS_ARTIST_NATIVEPARTICLEVERTEX_H_FILE, 88, "GetStride() == NativeParticleVertex::GetStride()" );
+        CGS_JOB_ASSERT_BREAK();
+    }
+    if ( GetVerticesFree() == 0 )
+    {
+        CGS_JOB_ASSERT_LOG( CGS_ARTIST_NATIVEPARTICLEVERTEX_H_FILE, 89, "GetVerticesFree() != 0" );
+        CGS_JOB_ASSERT_BREAK();
+        CGS_JOB_ASSERT_LOG( CGS_ARTIST_NATIVEPARTICLEVERTEX_H_FILE, 89, "GetVerticesFree() != 0" );
+        CGS_JOB_ASSERT_BREAK();
+    }
 
     // The destination is a GPU VERTEX STREAM, not a C++ object: its layout is fixed by the
     // vertex declaration (position float3, colour u32, uv float2 -- 24 bytes), which is the

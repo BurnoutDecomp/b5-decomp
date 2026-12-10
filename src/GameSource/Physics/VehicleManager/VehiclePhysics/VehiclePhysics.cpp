@@ -6571,11 +6571,8 @@ namespace Vehicle
         else
         {
             mAIVehicleAttribs.SetupAttribsForAI(&mPlayerVehicleAttribs);
-            SimpleVehiclePhysics::SwitchAttribs(&mPlayerVehicleAttribs);
-            mpAttribs = &mPlayerVehicleAttribs;
-            std::memcpy(&mEngine, &mpAttribs->mEngineAttribs,
-                        sizeof(VehicleAttribs::EngineAttribs));
-            SetupSuspension();
+            // The full switch is VehiclePhysics::SwitchAttribs (0x8261E498), which ARTIST inlines here (0x8261FF1C..0x8261FF3C).
+            SwitchAttribs(&mPlayerVehicleAttribs);
         }
         mbIsUsingAIDonutAttribs = lbDoDonutting;
     }

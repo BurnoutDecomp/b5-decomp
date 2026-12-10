@@ -115,29 +115,21 @@ namespace Vehicle
     // -------------------------------------------------------------------------------------------
     void* VehicleManager::GetVehiclePhysi(CgsSceneManager::EntityId lPhysicsVehicleId)
     {
-        const u32 luOwner = (static_cast<u32>(lPhysicsVehicleId) >> 24) & 0xFFu;   // asm srwi r30, r31, 24
-        if (luOwner != KU_ENTITY_OWNER_RACECAR)
+        // The owner is read through the EntityId each time (ARTIST re-tests it after the assert, 0x825B4F98
+        // `cmplwi r30,1 ; bne`); the owner-1 arm comes first (0x825B4FA0), the traffic arm is the fall-away branch.
+        CGS_ASSERT_AT(lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR ||
+                      lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                      "lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 1888);
+
+        if (lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
         {
-            CGS_ASSERT_AT(luOwner == KU_ENTITY_OWNER_TRAFFIC_VEHICLE,
-                       "lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 1888);
+            // asm: extrwi index ; mulli 0x1460 ; add this ; addi 0x740 == &maRaceCarVehicles[index].
+            return &maRaceCarVehicles[lPhysicsVehicleId.GetEntityIndex()];
         }
 
-        // NON-RACECAR branch. Re-pulled from the asm this wave (@0x825B4F50, 32 instructions):
-        //   0x825B4FB8  addis r3, r29, 1
-        //   0x825B4FC0  addi  r3, r3, -0x5120        ; this + 44768 == &mPhysicalTrafficManager
-        //   0x825B4FBC  mr    r4, r31                ; the packed id, verbatim (NOT the index)
-        //   0x825B4FC4  bl    PhysicalTrafficManager::GetVehiclePhysics
-        // Note the branch order: the assert above does not return, so an id whose owner is neither
-        // 1 nor 2 falls through to HERE, not to the racecar branch. Reproduced exactly.
-        if (luOwner != KU_ENTITY_OWNER_RACECAR)
-        {
-            return mPhysicalTrafficManager.GetVehiclePhysics(lPhysicsVehicleId);
-        }
-
-        // RACECAR branch (asm: extrwi index ; mulli 0x1460 ; add this ; addi 0x740
-        //                     == 5216*index + this + 1856 == &maRaceCarVehicles[index]).
-        const u32 luIndex = (static_cast<u32>(lPhysicsVehicleId) >> KU_ENTITY_INDEX_SHIFT) & KU_ENTITY_INDEX_MASK;
-        return &maRaceCarVehicles[luIndex];
+        // 0x825B4FB8..0x825B4FC4: this + 44768 == &mPhysicalTrafficManager, the packed id verbatim (not the index).
+        // An id whose owner is neither 1 nor 2 falls through to here after the non-returning assert.
+        return mPhysicalTrafficManager.GetVehiclePhysics(lPhysicsVehicleId);
     }
 
     // -------------------------------------------------------------------------------------------

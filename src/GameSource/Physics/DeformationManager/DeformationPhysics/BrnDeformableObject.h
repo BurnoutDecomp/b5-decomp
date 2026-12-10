@@ -389,8 +389,20 @@ namespace Deformation
         CgsSceneManager::EntityId GetGlobalEntityId() { return mGlobalEntityId; }                                // :347 (inlined walls leg 4 -- console-inline member read)
 
         bool IsActive();                                                                        // :351
-        void InvalidateDeformationModel();                                                      // :354
-        void ValidateDeformationModel(ResourceHandle lHandle);                                  // :358 (BrnPhysics::Deformation::ResourceHandle)
+        // :354 / :358, header-inline in the original (no .cpp entry in DWARF; ARTIST keeps no out-of-line copy and
+        // ProcessValidateDeformationModelEvents 0x825DB0E0 expands both). Invalidate stores the null spec (0x825DB174
+        // `stw r26,0x18E0`); Validate takes the handle BY VALUE (0x825DB14C `ld` / `std 0x50(r1)` copy) and stores the
+        // spec it resolves: ONE dereference of the handle's resource memory, `lwz r10,0x50(r1) ; lwz r9,0(r10)`
+        // (0x825DB154..0x825DB158), the same resolve DeformableObject::Prepare 0x826421C0 performs. The raw cast is
+        // that double load: SmallResource::GetMemoryResource is out of line in its own TU and ARTIST reads its first
+        // dword directly (CgsResourceHandle.h, SafeResourceHandle's note).
+        void InvalidateDeformationModel() { mpDeformationSpec = 0; }
+        void ValidateDeformationModel(ResourceHandle lHandle)
+        {
+            // Evidence: ARTIST 0x825DB154 `lwz r10,0x50(r1)` then 0x825DB158 `lwz r9,0(r10)` (one load through the
+            // handle's resource memory), the same resolve as DeformableObject::Prepare 0x826421C0.
+            mpDeformationSpec = *reinterpret_cast<const StreamedDeformationSpec* const*>(lHandle.mpResourceMemory);
+        }
         BrnPhysics::Vehicle::VehiclePhysics*       GetVehiclePhysics();                         // :361
         const BrnPhysics::Vehicle::VehiclePhysics* GetVehiclePhysics() const;                   // :365
         void GetTransform(Matrix44Affine& lrOut) const;                                         // :370
@@ -646,14 +658,6 @@ namespace Deformation
         {
             RenderSensors(lpRender, liSelectedSensor);
         }
-
-        // ⭐ ADDITIVE named seat write (2026-08-14, walls wave). DeformationManager::
-        // ProcessValidateDeformationModelEvents @0x825DB0E0 stores the re-resolved (or NULLed)
-        // spec pointer STRAIGHT into model+0x18E0 == mpDeformationSpec (0x825DB164 `stw r9` /
-        // 0x825DB174 `stw r26,0`) -- a direct cross-object poke on the console. This named setter
-        // is that store's by-name equivalent, same shape as the debug wrappers above (no
-        // friendship, no raw offset).
-        void SetDeformationSpec(const StreamedDeformationSpec* lpSpec) { mpDeformationSpec = lpSpec; }
 
         // (2026-09-23, crash parity G23-D4: the DeformableObject_ClearVariables friend trampoline is
         // retired -- DeformationManager::Prepare @0x82630230 now calls the public Construct() above,

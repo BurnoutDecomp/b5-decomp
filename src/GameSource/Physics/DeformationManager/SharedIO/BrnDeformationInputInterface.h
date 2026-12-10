@@ -77,6 +77,28 @@ namespace BrnPhysics
                 return mDeactivateDeformationModelQueue.GetLength() - 1;
             }
 
+            // DWARF BrnDeformationInputInterface.h:67 `int32_t InvalidateDeformationModel(VolumeInstanceId)` and :70
+            // `int32_t ValidateDeformationModel(VolumeInstanceId, ResourceHandle)`, header-inline: ARTIST has no
+            // standalone symbol for either and VehicleManager::ProcessValidationEvents 0x825E9010 expands both,
+            // building the event on its stack (`stb 1 / 0, 0x50(r1)` mbValidate, `std r10, 0x58(r1)` the volume id,
+            // `std r11, 0x60(r1)` the model handle) and calling BaseEventQueue<ValidateRaceCarEvent>::AddEvent
+            // (0x822C7BD0) on this+0xF10. The graphics handle stays unwritten; the result is AddEvent's success flag.
+            s32 InvalidateDeformationModel(CgsSceneManager::VolumeInstanceId lVolumeInstanceId)
+            {
+                BrnPhysics::Vehicle::ValidateRaceCarEvent lEvent;
+                lEvent.mbValidate = false;
+                lEvent.mVolumeInstanceID = lVolumeInstanceId;
+                return mValidateDeformationModelEventQueue.AddEvent(lEvent) ? 1 : 0;
+            }
+            s32 ValidateDeformationModel(CgsSceneManager::VolumeInstanceId lVolumeInstanceId, ResourceHandle lModelHandle)
+            {
+                BrnPhysics::Vehicle::ValidateRaceCarEvent lEvent;
+                lEvent.mbValidate = true;
+                lEvent.mVolumeInstanceID = lVolumeInstanceId;
+                lEvent.mModelHandle = lModelHandle;
+                return mValidateDeformationModelEventQueue.AddEvent(lEvent) ? 1 : 0;
+            }
+
             // DWARF BrnDeformationInputInterface.h:119 / :125 (locals lEvent at :289 / :301): the typed posts of
             // the two collision queues. ARTIST has no standalone symbol for either; VehicleManager::
             // ProcessCollisionEvents 0x825E8F28 inlines both (the 8-byte event built on the stack, then
@@ -127,6 +149,15 @@ namespace BrnPhysics
             const RemoveDeformationModelEventQueue* GetRemoveDeformationModelEventQueue() const
             {
                 return &mRemoveDeformationModelQueue;
+            }
+
+            // DWARF BrnDeformationInputInterface.h:134: the deactivate queue's typedef and pointer-returning const
+            // accessor, the form ProcessDeactivateDeformationModelEvents' local `lpDeactivateEvents`
+            // (BrnDeformationManager.cpp:455) takes.
+            typedef CgsModule::EventQueue<DeactivateDeformationModelEvent, 28> DeactivateDeformationModelEventQueue;
+            const DeactivateDeformationModelEventQueue* GetDeactivateDeformationModelEventQueue() const
+            {
+                return &mDeactivateDeformationModelQueue;
             }
 
             // ⭐ ADDED 2026-08-11 (create-drain wave) -- NON-CONST overloads of four accessors the

@@ -2850,36 +2850,30 @@ namespace Vehicle
     void VehicleManager::ProcessValidationEvents(const VehicleInputInterface* lpInputInterface,
                                                  Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        const VehicleInputInterface::ValidateRaceCarEventQueue* lpQueue =
+        // DWARF BrnVehicleManager.cpp:1562 locals: lpEventQueue :1564, liIndex :1565, lEvent :1571,
+        // leActiveRaceCarIndex :1573. The forwarding is DeformationInputInterface::ValidateDeformationModel /
+        // InvalidateDeformationModel (header-inline, DWARF calls), which post the partly-initialised stack event.
+        const VehicleInputInterface::ValidateRaceCarEventQueue* lpEventQueue =
             lpInputInterface->GetValidateRaceCarEvents();
 
-        for (s32 liEvent = 0; liEvent < lpQueue->GetLength(); ++liEvent)
+        for (s32 liIndex = 0; liIndex < lpEventQueue->GetLength(); ++liIndex)
         {
-            const ValidateRaceCarEvent& lrEvent = lpQueue->GetEvent(liEvent);
-            const u32 luRaceCar = lrEvent.mVolumeInstanceID.GetEntityIDEntityIndex();
+            const ValidateRaceCarEvent& lEvent = lpEventQueue->GetEvent(liIndex);
+            const EActiveRaceCarIndex leActiveRaceCarIndex =
+                static_cast<EActiveRaceCarIndex>(lEvent.mVolumeInstanceID.GetEntityIDEntityIndex());
 
-            ValidateRaceCarEvent lForwarded;
-            if (lrEvent.mbValidate)
+            if (lEvent.mbValidate)
             {
-                maRaceCarModelHandles[luRaceCar]         = lrEvent.mModelHandle;
-                maRaceCarGraphicsModelHandles[luRaceCar] = lrEvent.mGraphicsHandle;
-
-                lForwarded.mbValidate        = true;
-                lForwarded.mVolumeInstanceID = lrEvent.mVolumeInstanceID;
-                lForwarded.mModelHandle      = lrEvent.mModelHandle;
-                // mGraphicsHandle deliberately NOT written -- see the banner.
+                maRaceCarModelHandles[leActiveRaceCarIndex]         = lEvent.mModelHandle;
+                maRaceCarGraphicsModelHandles[leActiveRaceCarIndex] = lEvent.mGraphicsHandle;
+                lpDeformationInterface->ValidateDeformationModel(lEvent.mVolumeInstanceID, lEvent.mModelHandle);
             }
             else
             {
-                maRaceCarModelHandles[luRaceCar].Clear();
-                maRaceCarGraphicsModelHandles[luRaceCar].Clear();
-
-                lForwarded.mbValidate        = false;
-                lForwarded.mVolumeInstanceID = lrEvent.mVolumeInstanceID;
-                // mModelHandle / mGraphicsHandle deliberately NOT written -- see the banner.
+                maRaceCarModelHandles[leActiveRaceCarIndex].Clear();
+                maRaceCarGraphicsModelHandles[leActiveRaceCarIndex].Clear();
+                lpDeformationInterface->InvalidateDeformationModel(lEvent.mVolumeInstanceID);
             }
-
-            lpDeformationInterface->GetValidateDeformationModelEvents().AddEvent(lForwarded);
         }
     }
 

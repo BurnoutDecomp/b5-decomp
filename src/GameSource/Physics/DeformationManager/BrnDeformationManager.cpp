@@ -567,32 +567,31 @@ namespace Deformation
             const DeformationInputInterface* lpInputInterface,
             CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface)
     {
-        const CgsModule::EventQueue<DeactivateDeformationModelEvent, 28>& lrQueue =
-            lpInputInterface->GetDeactivateDeformationModelQueue();
-
-        const s32 liNumEvents = lrQueue.GetLength();
-        for (s32 liI = 0; liI < liNumEvents; ++liI)
+        // DWARF BrnDeformationManager.cpp:452..:470 locals: lEvent :454 (a copy of the queued event: ARTIST copies its
+        // 16 bytes to the stack, 0x82641CB4..0x82641CC0), lpDeactivateEvents :455, i :457, liModelIndex :458,
+        // lbForceFullIKSolve :470. The queue length is re-read at every iteration (0x82641D38 `lwz r11,8(r25)`).
+        DeactivateDeformationModelEvent lEvent;
+        const DeformationInputInterface::DeactivateDeformationModelEventQueue* lpDeactivateEvents =
+            lpInputInterface->GetDeactivateDeformationModelEventQueue();
+        for (s32 i = 0; i < lpDeactivateEvents->GetLength(); ++i)
         {
-            const DeactivateDeformationModelEvent& lrEvent = lrQueue.GetEvent(liI);
+            lEvent = lpDeactivateEvents->GetEvent(i);
 
-            const CgsSceneManager::EntityId lHandlingId = static_cast<u32>(lrEvent.mHandlingBodyID.GetEntityId());
-            const s32 liModelIndex = FindModelIndexByEntityID(lHandlingId);
-            if (liModelIndex == -1)
-                continue;
+            const s32 liModelIndex = FindModelIndexByEntityID(lEvent.mHandlingBodyID.GetEntityId());
+            if (liModelIndex != -1)
+            {
+                // The reset flag is set only for the player race car: owner byte == RACECAR (1) and the
+                // packed index == 0 (the player slot). Any other case clears it.
+                bool lbForceFullIKSolve = (lEvent.mHandlingBodyID.GetEntityIDOwner() == KU_ENTITYTYPE_RACECAR) &&
+                                          (lEvent.mHandlingBodyID.GetEntityId().GetEntityIndex() == 0u);
 
-            // The reset flag is set only for the player race car: owner byte == RACECAR (1) and the
-            // packed index == 0 (the player slot). Any other case clears it.
-            const u32 luOwner = lrEvent.mHandlingBodyID.GetEntityIDOwner();
-            const u32 luIndex = lrEvent.mHandlingBodyID.GetEntityId().GetEntityIndex();
-            const bool lbIsPlayerRaceCar = (luOwner == KU_ENTITYTYPE_RACECAR) && (luIndex == 0u);
-
-            // Reset the model's deformation in place (keep the slot live). The damage/time + reset
-            // type come from the event; mRandom passes as the last arg.
-            const VecFloat lvfDamage(lrEvent.mfInitialDamageAmount);
-            mpaModels[liModelIndex].ResetDeformation(
-                lpSimInput, lpSceneInterface, &mDetachedPartManager, &mDetachedWheelManager,
-                lvfDamage,
-                lrEvent.meDeformationResetType, lbIsPlayerRaceCar, mRandom);
+                // Reset the model's deformation in place (keep the slot live). The damage/time + reset
+                // type come from the event; mRandom passes as the last arg.
+                mpaModels[liModelIndex].ResetDeformation(
+                    lpSimInput, lpSceneInterface, &mDetachedPartManager, &mDetachedWheelManager,
+                    VecFloat(lEvent.mfInitialDamageAmount),
+                    lEvent.meDeformationResetType, lbForceFullIKSolve, mRandom);
+            }
         }
     }
 
@@ -625,39 +624,27 @@ namespace Deformation
     // `addi r27, r4, 0xF10`): for each event whose HIGH dword of mVolumeInstanceID maps to a live
     // model (`ld r11,8(r31) ; srdi r11,r11,32` -> FindModelIndexByEntityID), REFRESH that model's
     // cached spec pointer:
-    //   * mbValidate != 0 -> model.mpDeformationSpec = *(mModelHandle.mpResourceMemory)
-    //     (0x825DB14C `ld r10,0x10(r31)` the handle, then `lwz r9,0(r10)` ONE deref -- the same
-    //      handle->spec resolve DeformableObject::Prepare @0x826421C0 performs, and the same
-    //      *reinterpret_cast<T* const*>(mpResourceMemory) shape every CgsResourcePtr_* TU uses)
-    //   * mbValidate == 0 -> model.mpDeformationSpec = NULL   (0x825DB174)
-    // (the store target is model+0x18E0 == mpDeformationSpec, stride 0x6780 off mpaModels --
-    // exactly the seat ProcessAdd's Prepare fills; reached via the additive SetDeformationSpec.)
+    //   * mbValidate != 0 -> mpaModels[i].ValidateDeformationModel(lEvent.mModelHandle)  (DWARF call; header-inline,
+    //     0x825DB14C `ld r10,0x10(r31)` copies the handle by value, then `lwz r9,0(r10)`)
+    //   * mbValidate == 0 -> mpaModels[i].InvalidateDeformationModel()  (DWARF call; 0x825DB174 stores NULL)
+    // DWARF BrnDeformationManager.cpp:409 locals: lpEventQueue :411, liIndex :412, lEvent :418, liModelIndex :420.
+    // The loop re-reads the queue length every pass (0x825DB178 `lwz r11,8(r27)`).
     // -----------------------------------------------------------------------------------
     void DeformationManager::ProcessValidateDeformationModelEvents(const DeformationInputInterface* lpInputInterface)
     {
-        const CgsModule::EventQueue<BrnPhysics::Vehicle::ValidateRaceCarEvent, 8>& lrQueue =
-            lpInputInterface->GetValidateDeformationModelEvents();
+        const CgsModule::EventQueue<BrnPhysics::Vehicle::ValidateRaceCarEvent, 8>* lpEventQueue =
+            &lpInputInterface->GetValidateDeformationModelEvents();
 
-        const s32 liNumEvents = lrQueue.GetLength();
-        for (s32 liI = 0; liI < liNumEvents; ++liI)                       // 0x825DB110..0x825DB184
+        for (s32 liIndex = 0; liIndex < lpEventQueue->GetLength(); ++liIndex)   // 0x825DB110..0x825DB184
         {
-            const BrnPhysics::Vehicle::ValidateRaceCarEvent& lrEvent = lrQueue.GetEvent(liI);
-
-            // The entity word is the HIGH dword of the volume-instance id (0x825DB128 srdi 32).
-            const CgsSceneManager::EntityId lEntity = static_cast<u32>(lrEvent.mVolumeInstanceID.muId >> 32);
-            const s32 liModelIndex = FindModelIndexByEntityID(lEntity);
-            if (liModelIndex < 0)
-                continue;                                                  // 0x825DB138
-
-            if (lrEvent.mbValidate)                                        // 0x825DB140
+            const BrnPhysics::Vehicle::ValidateRaceCarEvent& lEvent = lpEventQueue->GetEvent(liIndex);
+            const s32 liModelIndex = FindModelIndexByEntityID(lEvent.mVolumeInstanceID.GetEntityId());
+            if (liModelIndex >= 0)                                             // 0x825DB138
             {
-                // The one-deref handle->spec resolve (see the banner).
-                mpaModels[liModelIndex].SetDeformationSpec(
-                    *reinterpret_cast<StreamedDeformationSpec* const*>(lrEvent.mModelHandle.mpResourceMemory));
-            }
-            else
-            {
-                mpaModels[liModelIndex].SetDeformationSpec(0);       // 0x825DB174
+                if (lEvent.mbValidate)                                         // 0x825DB140
+                    mpaModels[liModelIndex].ValidateDeformationModel(lEvent.mModelHandle);
+                else
+                    mpaModels[liModelIndex].InvalidateDeformationModel();
             }
         }
     }
@@ -1036,15 +1023,14 @@ namespace Deformation
         const s32 liModelIndex = FindModelIndexByEntityID(lEntityId);
 
         CGS_ASSERT_STREAM_AT(liModelIndex != -1, "Failed to find deformation model to deactivate", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 505);
-        if (liModelIndex == -1)
-            return;                 // FLAG: see the banner -- the console has no branch here.
 
-        // Zero time vector, the raw -1 reset type the console passes (the enum names only
+        // No guard after the assert: ARTIST 0x82641D78 falls straight into the reset with the index as found (a PC
+        // `return` on -1 was an invention). Zero time vector: the 0.0f literal at 0x82001CC0 splatted
+        // (0x82641E08 `lfs`, 0x82641E10 `stfs`, `vspltw`), the raw -1 reset type the console passes (the enum names only
         // E_DEFORMATION_RESET_NONE == 0), flag clear, the manager's own generator.
-        const VecFloat lvfZero(__vspltisw(0));
         mpaModels[liModelIndex].ResetDeformation(
             lpSimInput, lpSceneInterface, &mDetachedPartManager, &mDetachedWheelManager,
-            lvfZero,
+            VecFloat(0.0f),
             static_cast<DeformationResetType>(-1), false, mRandom);
     }
 
@@ -1375,7 +1361,6 @@ namespace Deformation
 
         // Pair-builder feeder constants, read off the three bodies' asm.
         const f32 KF_PART_VS_CAR_CONTACT_PADDING  = 0.5f;   // flt_82001DA0 @0x82605A88
-        const f32 KF_HINGED_PART_CONTACT_PADDING  = 1.0f;   // flt_82001C98 @0x82605B20
         const f32 KF_WHEEL_VS_CAR_CONTACT_PADDING = 0.5f;   // flt_82001DA0 @0x82605DFC
         const s32 KI_MAX_PARTS_PER_MODEL          = 50;     // `cmpwi r26, 0x32` (maPartStates[50])
 
@@ -1552,32 +1537,8 @@ namespace Deformation
             lContactId, 0, 0);
     }
 
-    // ==========================================================================================
-    // FindModelIndexByGlobalEntityID @ 0x825B45B0   (MOVED VERBATIM from
-    // BrnDeformationManager_Contacts.cpp -- see the TU banner.)
-    // ==========================================================================================
-    s32 DeformationManager::FindModelIndexByGlobalEntityID(CgsSceneManager::EntityId lGlobalEntityId)
-    {
-        // Owner = high byte of the entity word; index = the 14-bit field at bit 10 (the
-        // VolumeInstanceId entity-word geometry the asm decodes: `(id >> 10) & 0x3FFF`).
-        const u32 luOwner = (static_cast<u32>(lGlobalEntityId) >> 24) & 0xFFu;
-
-        CGS_ASSERT_AT(luOwner == KU_OWNER_RACECAR || luOwner == KU_OWNER_TRAFFIC_VEHICLE,
-                   "lID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
-                   "lID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 730);
-
-        if (luOwner == KU_OWNER_RACECAR)
-        {
-            const u32 lu16RaceCarIndex = (static_cast<u32>(lGlobalEntityId) >> 10) & 0x3FFFu;
-            CGS_ASSERT_AT(lu16RaceCarIndex < KU_MAX_NUM_RACE_CARS, "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars", CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 736);
-            return ma8RaceCarToModelIndex[lu16RaceCarIndex];
-        }
-
-        const u32 lu16TrafficGlobalIndex = (static_cast<u32>(lGlobalEntityId) >> 10) & 0x3FFFu;
-        CGS_ASSERT_AT(lu16TrafficGlobalIndex < KU_MAX_TOTAL_TRAFFIC,
-                   "lu16TrafficGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 745);
-        return ma8GlobalTrafficToModelIndex[lu16TrafficGlobalIndex];
-    }
+    // FindModelIndexByGlobalEntityID @ 0x825B45B0: header-inline now (BrnDeformationManager.h, beside
+    // FindModelIndexByEntityID); its asserts cite that header (:730 / :736 / :745).
 
     // ==========================================================================================
     // ReadPotentialContact @ 0x826053F8   (NEW this wave; PS3 DecFIGS 0x6F048C)
@@ -1946,14 +1907,14 @@ namespace Deformation
         CgsGeometric::Box lCarBox;
         mpaModels[liModelIndex].GetAlignedDeformedBoundingBox(&lCarBox);
 
-        const u8 lu8PartIndex = lpPart->GetPoolIndex();
-        CGS_ASSERT_AT(lu8PartIndex < PhysicalBodyPartPool::KU_MAX_DETACHED_PARTS,
+        const u8 luPartIndex = lpPart->GetPoolIndex();   // DWARF :2185
+        CGS_ASSERT_AT(luPartIndex < PhysicalBodyPartPool::KU_MAX_DETACHED_PARTS,
                    "luPartIndex < (int32_t)KU_MAX_DETACHED_PARTS", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2186);                            // :2186
-        // The streamed value tail is lowered to the static prefix per the standing project rule.
-        CGS_ASSERT_AT(mDetachedPartManager.IsPartIndexUsed(lu8PartIndex), "Bad Part index: ", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2187);    // :2187
+        // ARTIST 0x82605A18..0x82605A58: "Bad Part index: " << luPartIndex << "\n" (strings 0x820972E0 / 0x82001CC4).
+        CGS_ASSERT_STREAM_AT(mDetachedPartManager.IsPartIndexUsed(luPartIndex), "Bad Part index: " << luPartIndex << "\n", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 2187);   // :2187
 
         lpBuilder->AddPrimitivePair(&lPartBox, &lCarBox, KF_PART_VS_CAR_CONTACT_PADDING,
-                                    lu8PartIndex, static_cast<u16>(liModelIndex));
+                                    luPartIndex, static_cast<u16>(liModelIndex));
     }
 
     // -------------------------------------------------------------------------------------------------
@@ -1961,61 +1922,64 @@ namespace Deformation
     // box, and every still-hinged panel of car B vs car A's. Two fixed 50-iteration walks
     // (`cmpwi r26, 0x32`), gated on maPartStates[i] == E_PART_STATE_HINGED (`lbzx` == 3), reading the
     // panel's pool slot out of maIKParts[i].miPartPoolIndex (`lhz` at stride 0x10, then `extsh`).
-    // Padding is flt_82001C98 == 1.0f, not the 0.5f its two siblings use.
+    // Padding is the pooled 1.0f at 0x82001C98 (loaded at 0x82605B20), not the 0.5f its two siblings use.
     //
     // CONSOLE DEFECT, REPRODUCED: BOTH loops pass modelIndex A as the SECOND primitive tag
     // (`clrlwi r8, r28, 16` at 0x82605B50 AND 0x82605BB0; r28 is loaded once at 0x82605AB8 and never
     // re-derived). The second loop's records therefore name car A while carrying car B's box. Kept as
     // issued -- the tag is a debug/attribution field on the pair record, not a lookup key.
     // -------------------------------------------------------------------------------------------------
-    void DeformationManager::AddHingedBodyPartPairs(CgsSceneManager::EntityId lEntityIdA, CgsSceneManager::EntityId lEntityIdB,
-                                                    PrimitivePairListBuilder* lpBuilder)
+    // DWARF BrnDeformationManager.cpp:2209 locals: liModelIndexA/B :2211/:2215, lpModelA/B :2212/:2216, lCarBoxA/B
+    // :2213/:2217, liPartIndex :2240/:2256, liPartPoolIndex :2245/:2261, lpHingedPart :2246/:2262,
+    // lHingedPartBoundingBox :2247/:2263.
+    void DeformationManager::AddHingedBodyPartPairs(CgsSceneManager::EntityId lVehicleA, CgsSceneManager::EntityId lVehicleB,
+                                                    PrimitivePairListBuilder* lpPrimPairList)
     {
-        const s32 liModelIndexA = FindModelIndexByEntityID(lEntityIdA);
-        const s32 liModelIndexB = FindModelIndexByEntityID(lEntityIdB);
+        const s32 liModelIndexA = FindModelIndexByEntityID(lVehicleA);
+        const s32 liModelIndexB = FindModelIndexByEntityID(lVehicleB);
         if (liModelIndexA == -1 || liModelIndexB == -1)
         {
             return;
         }
 
-        DeformableObject& lrModelA = mpaModels[liModelIndexA];
-        DeformableObject& lrModelB = mpaModels[liModelIndexB];
+        DeformableObject* lpModelA = &mpaModels[liModelIndexA];
+        DeformableObject* lpModelB = &mpaModels[liModelIndexB];
 
         CgsGeometric::Box lCarBoxA;
         CgsGeometric::Box lCarBoxB;
-        lrModelA.GetAlignedDeformedBoundingBox(&lCarBoxA);
-        lrModelB.GetAlignedDeformedBoundingBox(&lCarBoxB);
+        lpModelA->GetAlignedDeformedBoundingBox(&lCarBoxA);
+        lpModelB->GetAlignedDeformedBoundingBox(&lCarBoxB);
 
         // car A's hinged panels vs car B's body box (0x82605B28..0x82605B78)
-        for (s32 liPart = 0; liPart < KI_MAX_PARTS_PER_MODEL; ++liPart)
+        for (s32 liPartIndex = 0; liPartIndex < KI_MAX_PARTS_PER_MODEL; ++liPartIndex)
         {
-            if (lrModelA.GetPartState(liPart) != DeformableObject::E_PART_STATE_HINGED)
+            if (lpModelA->GetPartState(liPartIndex) == DeformableObject::E_PART_STATE_HINGED)
             {
-                continue;
+                const s32 liPartPoolIndex = lpModelA->GetIKPartDebug(liPartIndex).GetPartPoolIndex();
+                PhysicalBodyPart* lpHingedPart = mDetachedPartManager.GetPartFromIndex(static_cast<u16>(liPartPoolIndex));
+                CgsGeometric::Box lHingedPartBoundingBox;
+                lpHingedPart->GetBoundingBox(&lHingedPartBoundingBox);
+                // The padding is the pooled 1.0f at 0x82001C98 (loaded at 0x82605B20); its two siblings use 0.5f.
+                lpPrimPairList->AddPrimitivePair(&lHingedPartBoundingBox, &lCarBoxB, 1.0f,
+                                                 static_cast<u16>(liPartPoolIndex),
+                                                 static_cast<u16>(liModelIndexA));
             }
-            const s16 li16PoolSlot = lrModelA.GetIKPartDebug(liPart).GetPartPoolIndex();
-            CgsGeometric::Box lPartBox;
-            mDetachedPartManager.GetPartFromIndex(static_cast<u16>(li16PoolSlot))
-                                ->GetBoundingBox(&lPartBox);
-            lpBuilder->AddPrimitivePair(&lPartBox, &lCarBoxB, KF_HINGED_PART_CONTACT_PADDING,
-                                        static_cast<u16>(li16PoolSlot),
-                                        static_cast<u16>(liModelIndexA));
         }
 
         // car B's hinged panels vs car A's body box (0x82605B88..0x82605BD8)
-        for (s32 liPart = 0; liPart < KI_MAX_PARTS_PER_MODEL; ++liPart)
+        for (s32 liPartIndex = 0; liPartIndex < KI_MAX_PARTS_PER_MODEL; ++liPartIndex)
         {
-            if (lrModelB.GetPartState(liPart) != DeformableObject::E_PART_STATE_HINGED)
+            if (lpModelB->GetPartState(liPartIndex) == DeformableObject::E_PART_STATE_HINGED)
             {
-                continue;
+                const s32 liPartPoolIndex = lpModelB->GetIKPartDebug(liPartIndex).GetPartPoolIndex();
+                PhysicalBodyPart* lpHingedPart = mDetachedPartManager.GetPartFromIndex(static_cast<u16>(liPartPoolIndex));
+                CgsGeometric::Box lHingedPartBoundingBox;
+                lpHingedPart->GetBoundingBox(&lHingedPartBoundingBox);
+                // A, per the defect note: both loops pass model A's index (0x82605B50 and 0x82605BB0).
+                lpPrimPairList->AddPrimitivePair(&lHingedPartBoundingBox, &lCarBoxA, 1.0f,
+                                                 static_cast<u16>(liPartPoolIndex),
+                                                 static_cast<u16>(liModelIndexA));
             }
-            const s16 li16PoolSlot = lrModelB.GetIKPartDebug(liPart).GetPartPoolIndex();
-            CgsGeometric::Box lPartBox;
-            mDetachedPartManager.GetPartFromIndex(static_cast<u16>(li16PoolSlot))
-                                ->GetBoundingBox(&lPartBox);
-            lpBuilder->AddPrimitivePair(&lPartBox, &lCarBoxA, KF_HINGED_PART_CONTACT_PADDING,
-                                        static_cast<u16>(li16PoolSlot),
-                                        static_cast<u16>(liModelIndexA));   // A, per the defect note
         }
     }
 

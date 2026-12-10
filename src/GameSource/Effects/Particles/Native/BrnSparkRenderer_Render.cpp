@@ -36,6 +36,7 @@
 #include "GameSource/Effects/Particles/Native/BrnSparkRenderer.h"
 #include "GameSource/Effects/Particles/Native/BrnNativeParticleVertex.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/Jobs/CgsJobAssertBuffer.h"   // CGS_JOB_ASSERT_LOG / CGS_JOB_ASSERT_BREAK
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include <cmath>
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm3d.h"                 // CgsGraphics::Im3d (Dispatch drives it)
@@ -50,6 +51,25 @@
 // the XDK d3d9 fast-set API and the shadow-device precedent.
 struct IDirect3DDevice9;
 extern IDirect3DDevice9* gpD3DDevice;
+
+// The job-side assertions of SparkArray::RenderBank (ARTIST 0x8291FD50) and
+// SparkVertexBufferBuilder::BuildDispatchData (0x82920D78) run on the particle-render job, so ARTIST
+// expands each as PrintStringed(file, 0, line, message) plus the MSR[SE] trap, twice (D13;
+// CgsJobAssertBuffer.h), the same two-copy sequence as PolygonSoupTesterJob.cpp. Each site loads the
+// file and message literals ARTIST shows, in the spelling it carries:
+//   0x82101460  BrnSparkRenderer.h   (absolute, lowercase)   luFrameId < knSparksMaxBlurFrames   (h:134)
+//   0x82010D58  FXBuckets.h          (relative)               h:116 / :133 luParticle, h:152 bucket count
+//   0x82101508  BrnSparkRenderer.cpp (absolute, uppercase)    :745 RenderBank, :1236 BuildDispatchData
+#define BRNSPARKRENDERER_H_FILE   "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\effects\\particles\\native\\BrnSparkRenderer.h"
+#define FXBUCKETS_H_FILE          "..\\..\\..\\GameSource\\Effects/Particles/Native/FXBuckets.h"
+#define BRNSPARKRENDERER_CPP_FILE "D:\\P4\\B5_MAIN\\Burnout\\MAIN\\Code\\GameSource\\Effects\\Particles\\Native\\BrnSparkRenderer.cpp"
+#define SPARK_JOB_ASSERT_FAIL(file, line, message)  \
+    {                                               \
+        CGS_JOB_ASSERT_LOG(file, line, message);    \
+        CGS_JOB_ASSERT_BREAK();                     \
+        CGS_JOB_ASSERT_LOG(file, line, message);    \
+        CGS_JOB_ASSERT_BREAK();                     \
+    }
 
 
 
@@ -269,7 +289,8 @@ void SparkArray::RenderBank(NativeParticleVertex::VertexIterator& lrIterator,
     f32 lafFrameU[knSparksMaxBlurFrames];
     for (u32 luFrame = 0; luFrame < luFrameCount; ++luFrame)
     {
-        CGS_ASSERT(luFrame < knSparksMaxBlurFrames, "luFrameId < knSparksMaxBlurFrames");
+        if (!(luFrame < knSparksMaxBlurFrames))   // ARTIST 0x8291FE84 / 0x8291FEAC
+            SPARK_JOB_ASSERT_FAIL(BRNSPARKRENDERER_H_FILE, 134, "luFrameId < knSparksMaxBlurFrames");
         lafFrameU[luFrame] =
             (lfNewestTime - lrFrameData.GetFrame(luFrame).mfTimeStamp) * lfInverseWindow;
     }
@@ -302,14 +323,16 @@ void SparkArray::RenderBank(NativeParticleVertex::VertexIterator& lrIterator,
     // The two ages the cull pass evaluates at: the newest frame and frames[luLastFrame - 1].
     // (The console really does use luLastFrame - 1 here and 0..luLastFrame in the vertex pass;
     // reproduced, not tidied.)
-    CGS_ASSERT((luLastFrame - 1) < knSparksMaxBlurFrames, "luFrameId < knSparksMaxBlurFrames");
+    if (!((luLastFrame - 1) < knSparksMaxBlurFrames))   // ARTIST 0x8292003C / 0x82920064
+        SPARK_JOB_ASSERT_FAIL(BRNSPARKRENDERER_H_FILE, 134, "luFrameId < knSparksMaxBlurFrames");
     const f32 lfOldestCullTime = lrFrameData.GetFrame(luLastFrame - 1).mfTimeStamp;
 
     // ---- 4. the two view-projection matrices used for culling -------------------------------
     // A Matrix44Affine's rows carry no w, so the console vrlimi's 0 into rows 0..2 and 1 into
     // row 3 before concatenating with the projection.
     const SparkFrameData& lrNewestFrame = lrFrameData.GetFrame(0);
-    CGS_ASSERT((luLastFrame - 1) < knSparksMaxBlurFrames, "luFrameId < knSparksMaxBlurFrames");
+    if (!((luLastFrame - 1) < knSparksMaxBlurFrames))   // ARTIST 0x829200CC / 0x829200F4
+        SPARK_JOB_ASSERT_FAIL(BRNSPARKRENDERER_H_FILE, 134, "luFrameId < knSparksMaxBlurFrames");
     const SparkFrameData& lrOldestFrame = lrFrameData.GetFrame(luLastFrame - 1);
 
     Vector4 laCullMatrixA[4];
@@ -356,10 +379,11 @@ void SparkArray::RenderBank(NativeParticleVertex::VertexIterator& lrIterator,
              luParticle < lpBucket->mu16NumberOfParticlesInBucket;
              ++luParticle)
         {
-            CGS_ASSERT(lpBucket->mu16NumberOfParticlesInBucket <= SparkBucket::KuMaxNumParticles,
-                       "mu16NumberOfParticlesInBucket <= KuMaxNumParticles");
+            if (!(lpBucket->mu16NumberOfParticlesInBucket <= SparkBucket::KuMaxNumParticles))   // ARTIST 0x82920340 / 0x82920368
+                SPARK_JOB_ASSERT_FAIL(FXBUCKETS_H_FILE, 152, "mu16NumberOfParticlesInBucket <= KuMaxNumParticles");
             const u32 luIndex = luParticle & 0xFFu;
-            CGS_ASSERT(luIndex < SparkBucket::KuMaxNumParticles, "luParticle < KuMaxNumParticles");
+            if (!(luIndex < SparkBucket::KuMaxNumParticles))   // ARTIST 0x829203AC / 0x829203D4
+                SPARK_JOB_ASSERT_FAIL(FXBUCKETS_H_FILE, 116, "luParticle < KuMaxNumParticles");
 
             const f32 lfBirthTime = lpBucket->maParticleBirthTimes[luIndex];
             // Not born yet in this ring's newest frame.
@@ -369,7 +393,8 @@ void SparkArray::RenderBank(NativeParticleVertex::VertexIterator& lrIterator,
             if ((lafLifetimes[luParticle & 3] + lfBirthTime + lfMotionBlurWindow) <= lfNewestTime)
                 continue;
 
-            CGS_ASSERT(luIndex < SparkBucket::KuMaxNumParticles, "luParticle < KuMaxNumParticles");
+            if (!(luIndex < SparkBucket::KuMaxNumParticles))   // ARTIST 0x82920448 / 0x82920470
+                SPARK_JOB_ASSERT_FAIL(FXBUCKETS_H_FILE, 133, "luParticle < KuMaxNumParticles");
             const BrnSpark& lrSpark = lpBucket->maParticleData[luIndex];
 
             const Vector4 lNewest = CalculateSparkPosition(
@@ -399,8 +424,8 @@ void SparkArray::RenderBank(NativeParticleVertex::VertexIterator& lrIterator,
             if (!(lClipA.GetW().GetFloat() >= lClipA.GetY().GetFloat()) && !(lClipB.GetW().GetFloat() >= lClipB.GetY().GetFloat()))
                 continue;
 
-            CGS_ASSERT(luVisibleCount < SparkBucket::KuMaxNumParticles,
-                       "luNumSparksToRender < KU_SPARK_BUCKET_SIZE");
+            if (!(luVisibleCount < SparkBucket::KuMaxNumParticles))   // ARTIST 0x8292069C / 0x829206C4
+                SPARK_JOB_ASSERT_FAIL(BRNSPARKRENDERER_CPP_FILE, 745, "luNumSparksToRender < KU_SPARK_BUCKET_SIZE");
             lauVisible[luVisibleCount] = luParticle;
             ++luVisibleCount;
         }
@@ -424,24 +449,28 @@ void SparkArray::RenderBank(NativeParticleVertex::VertexIterator& lrIterator,
         {
             const u32 luParticle = lauVisible[luVisible];
             const u32 luIndex    = luParticle & 0xFFu;
-            CGS_ASSERT(luIndex < SparkBucket::KuMaxNumParticles, "luParticle < KuMaxNumParticles");
+            if (!(luIndex < SparkBucket::KuMaxNumParticles))   // ARTIST 0x82920750 / 0x82920778
+                SPARK_JOB_ASSERT_FAIL(FXBUCKETS_H_FILE, 116, "luParticle < KuMaxNumParticles");
 
             const f32 lfLifetime  = lafLifetimes[luParticle & 3];
             const f32 lfBirthTime = lpBucket->maParticleBirthTimes[luIndex];
 
-            CGS_ASSERT(luIndex < SparkBucket::KuMaxNumParticles, "luParticle < KuMaxNumParticles");
+            if (!(luIndex < SparkBucket::KuMaxNumParticles))   // ARTIST 0x829207C4 / 0x829207EC
+                SPARK_JOB_ASSERT_FAIL(FXBUCKETS_H_FILE, 133, "luParticle < KuMaxNumParticles");
             const BrnSpark& lrSpark = lpBucket->maParticleData[luIndex];
 
             // (i) one sample per ring frame, in THAT frame's view space.
             SparkRibbonPoint laPoints[knSparksMaxBlurFrames];
             for (u32 luFrame = 0; luFrame < luFrameCount; ++luFrame)
             {
-                CGS_ASSERT(luFrame < knSparksMaxBlurFrames, "luFrameId < knSparksMaxBlurFrames");
+                if (!(luFrame < knSparksMaxBlurFrames))   // ARTIST 0x82920854 / 0x8292087C
+                    SPARK_JOB_ASSERT_FAIL(BRNSPARKRENDERER_H_FILE, 134, "luFrameId < knSparksMaxBlurFrames");
                 const SparkFrameData& lrFrame = lrFrameData.GetFrame(luFrame);
                 const f32 lfAge = lrFrame.mfTimeStamp - lfBirthTime;
                 laPoints[luFrame].mfAge = lfAge;
 
-                CGS_ASSERT(luFrame < knSparksMaxBlurFrames, "luFrameId < knSparksMaxBlurFrames");
+                if (!(luFrame < knSparksMaxBlurFrames))   // ARTIST 0x829208E4 / 0x8292090C
+                    SPARK_JOB_ASSERT_FAIL(BRNSPARKRENDERER_H_FILE, 134, "luFrameId < knSparksMaxBlurFrames");
                 const Vector4 lWorld = CalculateSparkPosition(
                     lrSpark.mPosition, lrSpark.mVelocity, VecSplat(lfAge),
                     lHalfGravityVec, lDragDurationVec, lDragParams);
@@ -578,7 +607,8 @@ void SparkVertexBufferBuilder::BuildDispatchData(EffectsVertexBufferLocked* lpLo
                                                  f32                        lfWhiteLevel,
                                                  bool                       lbRenderCrashBanks)
 {
-    CGS_ASSERT(luNumSparkArrays == eSparkArray_Max, "luNumSparkArrays == eSparkArray_Max");
+    if (!(luNumSparkArrays == eSparkArray_Max))   // ARTIST 0x82920DD8 / 0x82920E00
+        SPARK_JOB_ASSERT_FAIL(BRNSPARKRENDERER_CPP_FILE, 1236, "luNumSparkArrays == eSparkArray_Max");
 
     const f32 lfBlurFraction = (lfMotionBlurScale * 0.875f) + 0.125f;
 

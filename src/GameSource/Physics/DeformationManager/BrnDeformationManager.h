@@ -783,5 +783,33 @@ namespace Deformation
                       CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 710);
         return ma8TrafficToModelIndex[lu16TrafficIndex];
     }
+
+    // ==========================================================================================
+    // FindModelIndexByGlobalEntityID -- header-inline like its sibling above: its asserts cite THIS header
+    // (:730 owner, :736 race-car index, :745 global traffic index; ARTIST 0x825B45B0, strings 0x82090BF0 /
+    // 0x8208C794 / 0x82090BB4) and DWARF lists the member under BrnDeformationManager.h with locals
+    // lu16RaceCarIndex (:734) and lu16TrafficGlobalIndex (:743). The owner is read through the EntityId each
+    // time: ARTIST re-tests it after the assert (0x825B45FC `cmplwi r30,1 ; bne`).
+    // ==========================================================================================
+    inline s32 DeformationManager::FindModelIndexByGlobalEntityID(CgsSceneManager::EntityId lID)
+    {
+        CGS_ASSERT_AT(lID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR ||
+                      lID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
+                      "lID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR || "
+                      "lID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
+                      CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 730);
+        if (lID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
+        {
+            const u16 lu16RaceCarIndex = lID.GetEntityIndex();
+            CGS_ASSERT_AT(lu16RaceCarIndex < 8u, "lu16RaceCarIndex < Vehicle::ku8MaxNumRaceCars",
+                          CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 736);
+            return ma8RaceCarToModelIndex[lu16RaceCarIndex];
+        }
+
+        const u16 lu16TrafficGlobalIndex = lID.GetEntityIndex();
+        CGS_ASSERT_AT(lu16TrafficGlobalIndex < 0x258u, "lu16TrafficGlobalIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC",
+                      CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE, 745);
+        return ma8GlobalTrafficToModelIndex[lu16TrafficGlobalIndex];
+    }
 }
 }
