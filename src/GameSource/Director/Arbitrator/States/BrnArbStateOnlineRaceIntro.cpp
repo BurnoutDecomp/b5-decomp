@@ -50,11 +50,7 @@ namespace BrnDirector
         // KPC_NEW_BEHAVIOUR_OWNER: NewBehaviour's DWARF lpDebugMomentOwner argument (BrnBehaviourManager.h:185), NULL at its uses
         // KI_NEW_BEHAVIOUR_REFLIMIT: NewBehaviour's DWARF liRefLimit argument (BrnBehaviourManager.h:185) at its uses
 
-        // CalculateStateTimes constants (asm-attested rodata: flt_82003F40 / flt_82001CC0 /
-        // flt_82001D9C / flt_82001C98).
-        const f32 KF_FIXED_TIME_DEDUCTION = 0.25f;   // flt_82003F40: subtracted from lfMaxTime
         // KF_ZERO: the pooled literal 0.0f at its uses (ARTIST __real 0x82001CC0; one name could not be defined in several unity members)
-        const f32 KF_MOVE_SEGMENTS_SCALE  = 2.0f;    // flt_82001D9C: per-rival move-segment weight
         const f32 KF_FULL_SHOW_TIME       = 1.0f;    // flt_82001C98: the clamped per-show time cap
 
         // The hook the intro epilogue keeps in force / stops on the state camera.
@@ -144,43 +140,57 @@ namespace BrnDirector
     // remainder. (The console's int->double conversion of numRivals / numRivals+1 is reproduced
     // as plain f32 arithmetic; the four constants are attested.)
     // ------------------------------------------------------------------------
-    void ArbStateOnlineRaceIntro::CalculateStateTimes(u32 luNumRivals, f32 lfMaxTime)
+    // Rewritten on DWARF's locals (BrnDirectorUnity compile unit: BrnArbStateOnlineRaceIntro.cpp:78..:111) and
+    // ARTIST 0x821F6370..0x821F6480. The values are read from the image: 0x82001C98 1.0, 0x82001D9C 2.0 (both
+    // minimum durations), 0x82003F40 0.25, 0x82001CC0 0.0. The u32 splits of luNumInterpolations (:78 / :79) are not
+    // observable apart from their sum (ARTIST converts n and n+1 to float); n + 1 is the split the names suggest.
+    void ArbStateOnlineRaceIntro::CalculateStateTimes(u32 luNumRivalsToShow, f32 lfTotalIntroTime)
     {
-        if (luNumRivals != 0)
+        if (luNumRivalsToShow != 0)
         {
-            const f32 lfBudget = lfMaxTime - KF_FIXED_TIME_DEDUCTION;
-            CGS_ASSERT_AT(lfBudget > 0.0f, "lfMaxTime > 0.0f", CGS_ARTIST_FILE, 89);
+            const u32 luNumRivalToRivalInterpolations  = luNumRivalsToShow;                                  // :78
+            const u32 luNumRivalToPlayerInterpolations = 1;                                                  // :79
+            const u32 luNumInterpolations = luNumRivalToRivalInterpolations + luNumRivalToPlayerInterpolations; // :80
 
-            // Total weighted time: (numRivals+1) shows + 2*(numRivals+1) moves.
-            const f32 lfShowCount      = static_cast<f32>(luNumRivals + 1);
-            const f32 lfMoveWeight     = static_cast<f32>(luNumRivals) * KF_MOVE_SEGMENTS_SCALE
-                                         + KF_MOVE_SEGMENTS_SCALE;
-            const f32 lfTotalWeight    = lfShowCount + lfMoveWeight;
+            const f32 lfPreferredSingleInterpolationDuration = 1.0f;   // :82, 0x82001C98
+            const f32 lfPreferredMinPlayerDuration           = 2.0f;   // :83, 0x82001D9C
+            const f32 lfPreferredMinSingleRivalDuration      = 2.0f;   // :84, 0x82001D9C
+            const f32 lfEndPaddingTime                       = 0.25f;  // :85, 0x82003F40
+            const f32 lfMaxTime                              = lfTotalIntroTime - lfEndPaddingTime;   // :86
 
-            // The console compares the total weighted time against the budget; >= takes the
-            // budget-covers branch.
-            if (lfTotalWeight >= lfBudget)
+            CGS_ASSERT_AT(lfMaxTime > 0.0f, "lfMaxTime > 0.0f", CGS_ARTIST_FILE, 89);
+
+            const f32 lfPreferredMinTotalTimeSpentOnCars =
+                lfPreferredMinSingleRivalDuration * luNumRivalToRivalInterpolations + lfPreferredMinPlayerDuration;   // :91
+            const f32 lfPreferredTotalTimeSpentInterpolating =
+                lfPreferredSingleInterpolationDuration * luNumInterpolations;                                          // :92
+            const f32 lfPreferredTotalTime =
+                lfPreferredTotalTimeSpentInterpolating + lfPreferredMinTotalTimeSpentOnCars;                           // :93
+
+            if (lfPreferredTotalTime < lfMaxTime)
             {
-                // Budget covers the full fly-by: interpolate gets an even slice, each look-segment 2x.
-                mfTimeToSpendInterpolating   = lfBudget / lfTotalWeight;            // +0x208
-                mfTimeToSpendLookingAtRival  = (lfBudget / lfTotalWeight) * KF_MOVE_SEGMENTS_SCALE; // +0x20C
-                mfTimeToSpendLookingAtPlayer = mfTimeToSpendLookingAtRival;         // +0x210
+                const f32 lfTimeLeftOver = lfMaxTime - lfPreferredTotalTime;                                           // :99
+                const f32 lfPlayerShare  = lfPreferredMinPlayerDuration / lfPreferredMinTotalTimeSpentOnCars;          // :100
+                const f32 lfRivalShare   = lfPreferredMinSingleRivalDuration / lfPreferredMinTotalTimeSpentOnCars;      // :101
+
+                mfTimeToSpendInterpolating   = lfPreferredSingleInterpolationDuration;                                 // +0x208
+                mfTimeToSpendLookingAtPlayer = lfPreferredMinPlayerDuration + lfPlayerShare * lfTimeLeftOver;           // +0x210
+                mfTimeToSpendLookingAtRival  = lfPreferredMinSingleRivalDuration + lfRivalShare * lfTimeLeftOver;       // +0x20C
             }
             else
             {
-                // Budget is short: cap interpolation at the full time (1.0), give the look-segments the rest.
-                mfTimeToSpendInterpolating   = KF_FULL_SHOW_TIME;                   // +0x208 = 1.0
-                mfTimeToSpendLookingAtRival  =
-                    (KF_MOVE_SEGMENTS_SCALE / lfMoveWeight) * (lfBudget - lfTotalWeight)
-                    + KF_MOVE_SEGMENTS_SCALE;                                       // +0x20C
-                mfTimeToSpendLookingAtPlayer = mfTimeToSpendLookingAtRival;         // +0x210
+                const f32 lfRequiredScale = lfMaxTime / lfPreferredTotalTime;                                          // :111
+
+                mfTimeToSpendInterpolating   = lfRequiredScale * lfPreferredSingleInterpolationDuration;               // +0x208
+                mfTimeToSpendLookingAtPlayer = lfRequiredScale * lfPreferredMinPlayerDuration;                         // +0x210
+                mfTimeToSpendLookingAtRival  = lfRequiredScale * lfPreferredMinSingleRivalDuration;                    // +0x20C
             }
         }
         else
         {
-            mfTimeToSpendLookingAtPlayer = lfMaxTime;
-            mfTimeToSpendLookingAtRival  = 0.0f;
+            mfTimeToSpendLookingAtPlayer = lfTotalIntroTime;
             mfTimeToSpendInterpolating   = 0.0f;
+            mfTimeToSpendLookingAtRival  = 0.0f;
         }
     }
 

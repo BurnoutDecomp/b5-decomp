@@ -157,7 +157,7 @@ namespace BrnDirector
         // luNumRivals == 0 puts the whole budget in mfTimeToSpendLookingAtPlayer;
         // otherwise it divides lfMaxTime (asserting it is > 0 after a fixed 0.25s deduction)
         // across the (numRivals+1) shows plus the 2*(numRivals+1) moves.
-        void CalculateStateTimes(u32 luNumRivals, f32 lfMaxTime);   // @cpp:74
+        void CalculateStateTimes(u32 luNumRivalsToShow, f32 lfTotalIntroTime);   // @cpp:74
 
         // Allocate + configure the rival "show" ICE-anim behaviour for rival liRivalIndex from
         // the event's online-race-start shot group.

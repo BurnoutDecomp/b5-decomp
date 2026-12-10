@@ -87,7 +87,7 @@ namespace BrnGameState
         const f32 KF_ONE                                   = 1.0f;  // flt_82001C98 (the [0,1] clamp ceiling)
 
         // UpdateBufferedScore flat-spin / barrel-roll banking constants.
-        const f32 KF_SPIN_COUNT_ROUNDING_BIAS              = 0.5f;  // flt_82001DA0 : floor-rounding bias (vmaddfp addend)
+        // (the floor-rounding bias 0.5, flt_82001DA0, is a plain literal at its two uses: DWARF lists no such constant)
         const f32 KF_FLAT_SPIN_DEGREES_PER_SPIN            = 0.0055555557f; // flt_8202616C == 1/180 : spins = degrees/180
         // flt_82004920 is 0x3B360B61 == 1/360, NOT 1/2. A prior draft asserted "== 1/2" and set
         // 0.5f, which would have counted six barrel rolls where the console counts one. The
@@ -357,7 +357,7 @@ namespace BrnGameState
                             {
                                 // muFlatSpins = floor(spinDegrees * (1/180) + bias) (vmaddfp+vrfim).
                                 const f32 lfSpins =
-                                    lfSpinDegrees * KF_FLAT_SPIN_DEGREES_PER_SPIN + KF_SPIN_COUNT_ROUNDING_BIAS;
+                                    lfSpinDegrees * KF_FLAT_SPIN_DEGREES_PER_SPIN + 0.5f;
                                 mRecentStunt.muFlatSpins =
                                     static_cast<u16>(static_cast<s32>(lfSpins));
                                 CGS_ASSERT_AT(mRecentStunt.muFlatSpins >= 1, "mRecentStunt.muFlatSpins >= 1", CGS_ARTIST_FILE, 408);
@@ -375,7 +375,7 @@ namespace BrnGameState
                             if ((mRecentStunt.muAwesomeStuntTypes & 0x02u) != 0)
                             {
                                 const f32 lfRolls =
-                                    lfRollDegrees * KF_BARREL_ROLL_DEGREES_PER_ROLL + KF_SPIN_COUNT_ROUNDING_BIAS;
+                                    lfRollDegrees * KF_BARREL_ROLL_DEGREES_PER_ROLL + 0.5f;
                                 mRecentStunt.muBarrelRolls =
                                     static_cast<u16>(static_cast<s32>(lfRolls));
                                 CGS_ASSERT_AT(mRecentStunt.muBarrelRolls >= 1, "mRecentStunt.muBarrelRolls >= 1", CGS_ARTIST_FILE, 420);

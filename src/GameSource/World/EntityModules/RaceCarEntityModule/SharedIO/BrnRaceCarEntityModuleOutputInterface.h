@@ -344,7 +344,18 @@ namespace RaceCarEntityModuleIO
                 return false;
             return maRaceCarStates[mePlayerActiveRaceCarIndex].mbIsFatalyCrashing;
         }
-        bool IsPlayerInAir() const;                                                          // :308 (own TU)
+        // :308 -- HEADER INLINE: ARTIST has no out-of-line copy and expands it at every caller (CrashModeScoring::Update
+        // 0x823209E4..0x82320A18 `lwz 0x2858 ; cmpwi -1 ; mulli 0x460 ; lfs 0x734 ; fcmpu 0.0`, UpdateAirStunts); DWARF's
+        // BrnGameStateScoringAndModesUnity compile unit lists it among the inlined bodies. Sentinel -1 gives false;
+        // element +1028 (maRaceCarStates 816 + 1028 = 1844 = 0x734) is RaceCarState::mfTimeInAir.
+        bool IsPlayerInAir() const
+        {
+            if (mePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
+            {
+                return false;
+            }
+            return maRaceCarStates[mePlayerActiveRaceCarIndex].mfTimeInAir > 0.0f;
+        }
         f32  TimePlayerInAir() const;                                                        // :311 (own TU)
         bool IsPlayerInReverseGear() const;                                                  // :314 (own TU)
         // [drive-thru wave 2026-08-27] BODIED AS A HEADER INLINE. It was marked "own TU", but there
@@ -402,7 +413,14 @@ namespace RaceCarEntityModuleIO
             return mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
                    mePlayerEngineState == E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING;
         }
-        const BoostOutputInfo& GetBoostOutputInfo() const;                                   // :337 (own TU)
+        // :337 -- HEADER INLINE (DWARF's BrnGameStateScoringAndModesUnity compile unit lists it among the inlined bodies;
+        // the PS3 line table puts its body at this header's :1129..:1137). CrashModeScoring::Update 0x823209A0..0x823209BC
+        // expands it twice (the two reads of the record are two calls of GetBoostOutputInfoN, `lwz r4, 0x2858(r30)` the
+        // player index straight from the member, no index assert of its own).
+        const BoostOutputInfo& GetBoostOutputInfo() const
+        {
+            return *GetBoostOutputInfoN(mePlayerActiveRaceCarIndex);
+        }
         void SetBoostOutputInfoN(EActiveRaceCarIndex, const BoostOutputInfo&);               // :342 (own TU)
         // :346 -- HEADER INLINE (no out-of-line symbol). BridgeWorldToDirector's inlined copy
         // carries this header's OWN assert lines (:1157 / :1158) and then indexes

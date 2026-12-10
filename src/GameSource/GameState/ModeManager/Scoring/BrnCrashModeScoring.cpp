@@ -92,9 +92,23 @@
 #include "GameSource/GameState/BrnGameEvents.h"        // TriggerCrashBreakerEvent / VehicleLeaptEvent (the two payloads read)
 #include "rw/math/vpu/vector3_operation.h"            // rw::math::vpu::Magnitude / Dot / operator-
 #include "rw/math/fpu/scalar_operation.h"            // rw::math::fpu::IsZero (HasCrashModeEnded boost test)
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"  // rw::math::vpu::IsZero(VecFloat, VecFloat) (DealWithCrashbreakerRequest)
 
 namespace BrnGameState
 {
+    // The file-scope floats of DWARF BrnCrashModeScoring.cpp:25..:50 (internal linkage: the dump prints no `extern`).
+    // Values read from ARTIST's .rdata run 0x82020F80..0x82020FA0 in this declaration order; the lookup table
+    // below follows at 0x82020FA8.
+    static const f32 KF_MIN_LINEAR_SPEED                        = 4.0f;    // 0x82020F80
+    static const f32 KF_MIN_ANGULAR_SPEED                       = 6.0f;    // 0x82020F84
+    static const f32 KF_DISTANCE_BETWEEN_POSITION_STORES        = 20.0f;   // 0x82020F88
+    static const f32 KF_MIN_TIME_BETWEEN_HITTING_OVERHEAD_SIGNS = 1.0f;    // 0x82020F8C
+    static const f32 KF_PLAYER_INACTIVE_TIME_FOR_MODE_END       = 3.0f;    // 0x82020F90
+    static const f32 KF_TIME_SINCE_LAST_EVENT_FOR_MODE_END      = 3.0f;    // 0x82020F94
+    static const f32 KF_CRASH_BECOMES_INACTIVE_TIME             = 5.0f;    // 0x82020F98
+    static const f32 KF_RESET_COMBO_COUNTER_LATITUDE_TIME       = 0.3f;    // 0x82020F9C
+    static const f32 KF_RESET_COMBO_GRACE_PERIOD                = 0.5f;    // 0x82020FA0
+
     // VehicleScoreLookup row (DWARF BrnCrashModeScoring.cpp:79-84): midType@+0 (CgsID, 8B),
     // meCategory@+8, miScore@+0xC (s16), miMultiplier@+0xE (s16). 16-byte stride.
     struct VehicleScoreLookup
@@ -318,51 +332,51 @@ namespace BrnGameState
         // zeroed anchor is what makes the FIRST frame of a crash contribute no distance -- the
         // car has no previous position to have travelled from. Same test seeds
         // mPlayerPosLastStored from mPlayerPosLastFrame the frame after.
-        std::memset(&mPlayerPosLastFrame,  0, sizeof(mPlayerPosLastFrame));
-        std::memset(&mPlayerPosLastStored, 0, sizeof(mPlayerPosLastStored));
+        // Statement order = the PS3 line table (BrnCrashModeScoring.cpp:376..415, ps3_lineinfo ClearData): the two
+        // Vector3::SetZero calls (DWARF's call list), the scalar members :378..:401, then RingBuffer<CgsID>::Clear :403,
+        // RingBuffer<u16>::Clear :404, mbPlayerIsCrashing :407, mfPlayerBoostPercentage :408, Array::Clear and the
+        // liIndex loop of DWARF's lexical block (:410) that zeroes the four per-class counters.
+        mPlayerPosLastFrame.SetZero();                 // +0x20
+        mPlayerPosLastStored.SetZero();                // +0x30
 
-        mfTimeSincePlayerCarMoved      = 0.0f;   // +0x40
-        mfTimeSinceLastEvent           = 0.0f;   // +0x44
-        mfTimeSinceModeStart           = 0.0f;   // +0x48
-        mfDistanceUntilStorePosition   = 0.0f;   // +0x4C  (stfs flt_82001C98 == 1.0f below? no -- see +0x50)
-        mfPlayerBoostPercentage        = 1.0f;   // +0x50  (the X360 stores flt_82001C98 == 1.0f here)
-        mbPlayerIsCrashing             = true;   // +0x54  (stb r9==1)
-
-        miNumWheelsLastFrame           = 4;      // +0x2D8 (li r8,4)
-        miBaseScore                    = 0;      // +0x2DC
-        miCurrentComboCount            = 0;      // +0x2E0
-        miScoreMultiplier              = 1;      // +0x2E4 (li r9,1)
-        maiNumCarsCrashed[0]           = 0;      // +0x2E8
-        maiNumCarsCrashed[1]           = 0;      // +0x2EC
-        maiNumCarsCrashed[2]           = 0;      // +0x2F0
-        maiNumCarsCrashed[3]           = 0;      // +0x2F4
-        miNumCarsLeaped                = 0;      // +0x2F8
-        miNumPropsDestroyed            = 0;      // +0x2FC
-        mbAboutToResetCombo            = false;  // +0x300 (stb 0)
+        miBaseScore                    = 0;      // +0x2DC  :378
+        miScoreMultiplier              = 1;      // +0x2E4  :379
+        miCurrentComboCount            = 0;      // +0x2E0  :380
+        miNumCarsLeaped                = 0;      // +0x2F8  :381
+        mfDistanceTravelled            = 0.0f;   // +0x308  :382
+        miNumPropsDestroyed            = 0;      // +0x2FC  :383
+        mfTotalAirTime                 = 0.0f;   // +0x314  :384
+        mfCurrentJumpAirTime           = 0.0f;   // +0x318  :385
+        mfLongestJumpAirTime           = 0.0f;   // +0x31C  :386
+        mfHighestJump                  = 0.0f;   // +0x320  :387
+        miStuntsPerformed              = 0;      // +0x324  :388
+        miCarDestructionBonus          = 0;      // +0x328  :389
+        miNumWheelsLastFrame           = 4;      // +0x2D8  :390
+        mbAboutToResetCombo            = false;  // +0x300  :391
         // (+0x304 mfResetComboGracePeriod: NO store. 0x82320D10..0x82320DC4 never writes +0x304 --
         //  the invented `= 0.0f` that sat here was removed 2026-09-23, crash-parity G10-D10. Update
         //  re-arms it to 0.5 (flt_82001DA0 @0x82320A5C) in the same breath as the only
         //  mbAboutToResetCombo = true store, so nothing reads the value ClearData would have left.)
-        mfDistanceTravelled            = 0.0f;   // +0x308
-        mfTimeSinceLastHitOverheadSign = 1.0f;   // +0x30C (stfs flt_82001C98 == 1.0f)
-        mfTimeContactingWall           = 0.0f;   // +0x310
-        mfTotalAirTime                 = 0.0f;   // +0x314
-        mfCurrentJumpAirTime           = 0.0f;   // +0x318
-        mfLongestJumpAirTime           = 0.0f;   // +0x31C
-        mfHighestJump                  = 0.0f;   // +0x320
-        miStuntsPerformed              = 0;      // +0x324
-        miCarDestructionBonus          = 0;      // +0x328
+        mfTimeContactingWall           = 0.0f;   // +0x310  :396
+        mfTimeSinceModeStart           = 0.0f;   // +0x48   :397
+        mfTimeSinceLastEvent           = 0.0f;   // +0x44   :398
+        mfTimeSincePlayerCarMoved      = 0.0f;   // +0x40   :399
+        mfDistanceUntilStorePosition   = 0.0f;   // +0x4C   :400
+        mfTimeSinceLastHitOverheadSign = 1.0f;   // +0x30C  :401 (0x82001C98)
 
-        // The three container sets are reset to empty, in the console's store order:
-        //   0x82320D90..0x82320D98  stw 0 -> +0x288/+0x28C/+0x290  mRecentStuntSet (+0x280) read/write/length
-        //   0x82320D9C..0x82320DA4  stw 0 -> +0x60/+0x64/+0x68     mRecentlyHitPropSet (+0x58) read/write/length
-        //   0x82320DAC              stw 0 -> +0x27C                maRecentCrashes' count word
-        // (the DWARF ClearData lists both RingBuffer<CgsID>::Clear and RingBuffer<uint16_t>::Clear).
-        // [FX-GS 2026-09-23, crash-parity G10-D10] the CgsID stunt ring's Clear was missing, so the
-        // showtime stunt de-dupe window survived every ScoringSystem::ClearData.
-        mRecentStuntSet.Clear();
-        mRecentlyHitPropSet.Clear();
-        maRecentCrashes.Clear();
+        // The sets are reset to empty: 0x82320D90..0x82320D98 stw 0 -> +0x288/+0x28C/+0x290 (mRecentStuntSet +0x280),
+        // 0x82320D9C..0x82320DA4 -> +0x60/+0x64/+0x68 (mRecentlyHitPropSet +0x58), 0x82320DAC -> +0x27C (maRecentCrashes
+        // count word). DWARF's ClearData lists RingBuffer<CgsID>::Clear, RingBuffer<uint16_t>::Clear and Array::Clear.
+        mRecentStuntSet.Clear();                       // :403
+        mRecentlyHitPropSet.Clear();                   // :404
+        mbPlayerIsCrashing             = true;         // +0x54   :407
+        mfPlayerBoostPercentage        = 1.0f;         // +0x50   :408
+        maRecentCrashes.Clear();                       // +0x27C
+
+        for (s32 liIndex = 0; liIndex < 4; ++liIndex)  // DWARF liIndex :410; ARTIST 0x82320DB4..0x82320DC0 (four stw 0)
+        {
+            maiNumCarsCrashed[liIndex] = 0;            // +0x2E8..+0x2F4
+        }
     }
 
     // ------------------------------------------------------------------------
@@ -463,10 +477,9 @@ namespace BrnGameState
     void CrashModeScoring::DealWithCrashbreakerRequest(const GameStateModuleIO::TriggerCrashBreakerEvent* lpEvent)
     {
         mfTimeSinceLastEvent = 0.0f;
-        const f32 KF_CRASHBREAKER_REQUEST_EPSILON = 1.1920929e-7f; // rw::math::fpu::EPSILON (PS3 0x1CFF24)
-        const f32 lfRequestValue = lpEvent->mfTimeUntilStart;
-        const f32 lfRequestMagnitude = (lfRequestValue < 0.0f) ? -lfRequestValue : lfRequestValue; // vandc sign-mask
-        if (!(lfRequestMagnitude > KF_CRASHBREAKER_REQUEST_EPSILON))
+        // DWARF's call list (BrnCrashModeScoring.cpp:676): VecFloat(value), vpu::IsZero(VecFloat, default VecFloat(EPSILON)).
+        // ARTIST 0x82320EC8..0x82320F24 is that inlined IsZero (vandc |x|, vcmpgtfp against EPSILON 0x82020B30).
+        if (rw::math::vpu::IsZero(VecFloat(lpEvent->mfTimeUntilStart)))
         {
             ++miCarDestructionBonus;   // *(this+0x328)
         }
@@ -876,33 +889,6 @@ namespace BrnGameState
     // A split of this file only to reorder emission (tried in r46, x360 74cbbfec3) was retired as a build-structure
     // change without evidence.
     // ========================================================================
-    namespace
-    {
-        // flt_82020B30 / flt_82002514 -- the +/- epsilon pair. The console splats the POSITIVE
-        // one into a vector for the "has this position ever been written" test at 0x82320AE0
-        // (`vandc` clears the sign bit == fabs, then vcmpgtfp. against the splat) and uses both
-        // scalars for the air-time "is it already zero" test at 0x82320C38/0x82320C4C.
-        const f32 KF_VECTOR_SET_EPSILON = 1.1920929e-07f;   // flt_82020B30
-
-        // The four tuning literals the body reads, all image-verified (see the banner).
-        const f32 KF_WALL_CONTACT_COMBO_BREAK_SECONDS = 0.30000001f;  // flt_82020F9C
-        const f32 KF_COMBO_BREAK_GRACE_SECONDS        = 0.5f;         // flt_82001DA0
-        const f32 KF_MOVED_LINEAR_SPEED               = 4.0f;         // flt_820211D4
-        const f32 KF_MOVED_ANGULAR_SPEED              = 6.0f;         // flt_820211C8
-        const f32 KF_DISTANCE_UNTIL_STORE_POSITION    = 20.0f;        // flt_82022E34
-
-        // 0x82320AB8..0x82320AF0 and 0x82320B10..0x82320B44, both times on a Vector3 member.
-        // The console tests lanes (x, y, z, x) -- the `vrlimi128 v11, v13, 1, 1` duplicates x
-        // into w -- so the fourth lane adds nothing and this is a plain Vector3 test.
-        // Semantically: "has this anchor been written since ClearData zeroed it".
-        bool IsVectorSet(const Vector3& lrVector)
-        {
-            return (std::fabs(lrVector.mV.x) > KF_VECTOR_SET_EPSILON) ||
-                   (std::fabs(lrVector.mV.y) > KF_VECTOR_SET_EPSILON) ||
-                   (std::fabs(lrVector.mV.z) > KF_VECTOR_SET_EPSILON);
-        }
-    }
-
     void CrashModeScoring::Update(
             const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface,
             const VehicleOutputInterface::PhysicalTrafficStateQueue* /*lpTrafficStateQueue*/,
@@ -945,11 +931,10 @@ namespace BrnGameState
         // :1157/:1158 range asserts. +0x10 / +0x14 within the 36-byte record are mfBoostAmount
         // and mfMaxBoost. Called ONCE here: both calls return the same pointer and neither has
         // a side effect.
-        const EActiveRaceCarIndex lePlayerIndex =
-            lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex();
-        const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* const lpBoost =
-            lpActiveRaceCarInterface->GetBoostOutputInfoN(lePlayerIndex);
-        mfPlayerBoostPercentage = lpBoost->mfBoostAmount / lpBoost->mfMaxBoost;   // +0x50
+        // (DWARF's call list: GetBoostOutputInfo, GetBoostOutputInfoN, GetBoostOutputInfo, GetBoostOutputInfoN -- the
+        // header-inline accessor expanded once per operand; no locals.)
+        mfPlayerBoostPercentage = lpActiveRaceCarInterface->GetBoostOutputInfo().mfBoostAmount /
+                                  lpActiveRaceCarInterface->GetBoostOutputInfo().mfMaxBoost;   // +0x50
 
         // ---- 0x823209CC..0x82320A8C: the wall-contact combo-break timer --------------------
         // Accumulate while the car is scraping a wall OR is on the ground; zero it the moment
@@ -961,9 +946,9 @@ namespace BrnGameState
         if (lpPlayerState->mbContactingWall || !lpActiveRaceCarInterface->IsPlayerInAir())
         {
             mfTimeContactingWall += lfSimTimeStep;                          // +0x310
-            if (mfTimeContactingWall > KF_WALL_CONTACT_COMBO_BREAK_SECONDS && !mbAboutToResetCombo)
+            if (mfTimeContactingWall > KF_RESET_COMBO_COUNTER_LATITUDE_TIME && !mbAboutToResetCombo)
             {
-                mfResetComboGracePeriod = KF_COMBO_BREAK_GRACE_SECONDS;     // +0x304
+                mfResetComboGracePeriod = KF_RESET_COMBO_GRACE_PERIOD;     // +0x304
                 mbAboutToResetCombo     = true;                             // +0x300
             }
         }
@@ -986,7 +971,7 @@ namespace BrnGameState
         // Either speed over its threshold restarts the idle clock. Two DIFFERENT constants and
         // two different quantities: 4.0 m/s of linear speed, 6.0 rad/s of spin -- a car being
         // spun on the spot counts as moving.
-        if (lfLinearSpeed > KF_MOVED_LINEAR_SPEED || lfAngularSpeed > KF_MOVED_ANGULAR_SPEED)
+        if (lfLinearSpeed > KF_MIN_LINEAR_SPEED || lfAngularSpeed > KF_MIN_ANGULAR_SPEED)
         {
             mfTimeSincePlayerCarMoved = 0.0f;                               // +0x40
         }
@@ -995,21 +980,23 @@ namespace BrnGameState
         // ⭐ This is the number the showtime HUD's "Distance" field renders.
         // Gated on mPlayerPosLastFrame having been written at least once (ClearData zeroes it),
         // so the first frame of a crash contributes nothing.
-        if (IsVectorSet(mPlayerPosLastFrame))
+        // DWARF's call list: vpu::IsZero + the VecFloat(EPSILON) default tolerance (ARTIST 0x82320AC0..0x82320AEC:
+        // vandc |x|, vcmpgtfp. against the splat of 0x82020B30).
+        if (!rw::math::vpu::IsZero(mPlayerPosLastFrame, VecFloat(rw::math::fpu::EPSILON)))
         {
-            const Vector3 lFrameDelta = mPlayerPosLastFrame - lPlayerPosition;
+            const Vector3 lFrameTravelDirection = mPlayerPosLastFrame - lPlayerPosition;   // DWARF :249
 
             // BrnMath::Magnitude2D @0x822B1DD8 -- the XZ-plane length, so a drop contributes no
             // distance. ⚠️ A teleport/reset must not read as travel: the console zeroes the
             // measured step when the car's transform was reset this frame.
-            f32 lfDistanceMovedThisFrame = BrnMath::Magnitude2D(lFrameDelta);
+            f32 lfDistanceTravelledThisFrame = BrnMath::Magnitude2D(lFrameTravelDirection);   // DWARF :251
             if (lpPlayerState->mbResetCarTransform)                          // playerState +1102
             {
-                lfDistanceMovedThisFrame = 0.0f;
+                lfDistanceTravelledThisFrame = 0.0f;
             }
 
             // 0x82320B10..0x82320B4C -- seed the direction anchor the first time round.
-            if (!IsVectorSet(mPlayerPosLastStored))
+            if (rw::math::vpu::IsZero(mPlayerPosLastStored, VecFloat(rw::math::fpu::EPSILON)))
             {
                 mPlayerPosLastStored = mPlayerPosLastFrame;
             }
@@ -1018,27 +1005,28 @@ namespace BrnGameState
             // whether the car is still travelling AWAY from the anchor. Driving back over your
             // own path UNWINDS the distance rather than adding to it -- that is what stops a car
             // bouncing on the spot from inflating the score.
-            const Vector3 lStoredDelta = mPlayerPosLastStored - lPlayerPosition;
-            if (rw::math::vpu::Dot(lFrameDelta, lStoredDelta) >= 0.0f)
+            const Vector3 lLongTermTravelDirection = mPlayerPosLastStored - lPlayerPosition;   // DWARF :264
+            const bool lbMovingForward =
+                rw::math::vpu::Dot(lFrameTravelDirection, lLongTermTravelDirection) >= 0.0f;   // DWARF :266
+            if (lbMovingForward)
             {
-                mfDistanceTravelled += lfDistanceMovedThisFrame;             // +0x308
+                mfDistanceTravelled += lfDistanceTravelledThisFrame;         // +0x308
 
-                if (lfDistanceMovedThisFrame >= mfDistanceUntilStorePosition)
+                if (lfDistanceTravelledThisFrame < mfDistanceUntilStorePosition)
                 {
-                    // Re-anchor and re-arm the 20 m window.
-                    mPlayerPosLastStored         = lPlayerPosition;
-                    mfDistanceUntilStorePosition = KF_DISTANCE_UNTIL_STORE_POSITION;   // +0x4C
+                    mfDistanceUntilStorePosition -= lfSimTimeStep;
                 }
                 else
                 {
-                    mfDistanceUntilStorePosition -= lfSimTimeStep;
+                    // Re-anchor and re-arm the 20 m window (ARTIST 0x82320BA4: `fcmpu ; bge` over the decrement).
+                    mPlayerPosLastStored         = lPlayerPosition;
+                    mfDistanceUntilStorePosition = KF_DISTANCE_BETWEEN_POSITION_STORES;   // +0x4C
                 }
             }
             else
             {
-                // `fsel f0, f0, f0, f31` -- (x >= 0) ? x : 0.0f, i.e. clamped at zero.
-                const f32 lfUnwound = mfDistanceTravelled - lfDistanceMovedThisFrame;
-                mfDistanceTravelled = (lfUnwound >= 0.0f) ? lfUnwound : 0.0f;
+                // `fsel f0, f0, f0, f31` (ARTIST 0x82320BD4) -- DWARF's rw::math::vpu::Max<float>, clamped at zero.
+                mfDistanceTravelled = rw::math::vpu::Max<float>(mfDistanceTravelled - lfDistanceTravelledThisFrame, 0.0f);
             }
         }
 
@@ -1057,21 +1045,15 @@ namespace BrnGameState
             // is max(highest, vertical).
             if (lpPlayerState->mAboveGroundTestResult.mbValid)                // playerState +488
             {
-                const f32 lfVerticalDistance =
-                    lpPlayerState->mAboveGroundTestResult.mfVerticalDistance; // playerState +480
-                if (lfVerticalDistance > mfHighestJump)
-                {
-                    mfHighestJump = lfVerticalDistance;                       // +0x320
-                }
+                // ARTIST 0x82320C1C..0x82320C2C `fsubs ; fsel` is rw::math::vpu::Max<float>(highest, vertical).
+                mfHighestJump = rw::math::vpu::Max<float>(
+                    mfHighestJump, lpPlayerState->mAboveGroundTestResult.mfVerticalDistance);   // playerState +480, +0x320
             }
         }
         else
         {
-            // 0x82320C34..0x82320C64. On the ground: end the jump -- but only STORE when the
-            // value is not already ~zero, which is the console's own redundant-store elision
-            // (`> +eps` / `>= -eps` against flt_82020B30 / flt_82002514), not a semantic test.
-            if (mfCurrentJumpAirTime >  KF_VECTOR_SET_EPSILON ||
-                mfCurrentJumpAirTime < -KF_VECTOR_SET_EPSILON)
+            // 0x82320C34..0x82320C64: DWARF's rw::math::fpu::IsZero (`> +eps` / `>= -eps` against 0x82020B30 / 0x82002514).
+            if (!rw::math::fpu::IsZero(mfCurrentJumpAirTime))
             {
                 mfCurrentJumpAirTime = 0.0f;
             }
@@ -1082,20 +1064,20 @@ namespace BrnGameState
         // crediting one car-destruction bonus per wheel lost. The console spells it as a
         // do-while because it can lose more than one wheel in a frame.
         // (WheelLite stride 112; +96 within it is mbAttached -- playerState +96/+208/+320/+432.)
-        s32 liWheelsAttached = 0;
-        for (s32 liWheel = 0; liWheel < 4; ++liWheel)
+        s32 liNumAttachedWheels = 0;                                         // DWARF :316
+        for (s32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)         // DWARF :315
         {
-            if (lpPlayerState->maWheels[liWheel].mbAttached)
+            if (lpPlayerState->maWheels[liWheelIndex].mbAttached)
             {
-                ++liWheelsAttached;
+                ++liNumAttachedWheels;
             }
         }
-        while (liWheelsAttached < miNumWheelsLastFrame)                      // +0x2D8
+        while (liNumAttachedWheels < miNumWheelsLastFrame)                   // +0x2D8
         {
-            --miNumWheelsLastFrame;
             ++miCarDestructionBonus;                                         // +0x328
+            --miNumWheelsLastFrame;
         }
-        miNumWheelsLastFrame = liWheelsAttached;
+        miNumWheelsLastFrame = liNumAttachedWheels;
 
         // 0x82320CDC -- the tail store the whole distance block depends on next frame.
         mPlayerPosLastFrame = lPlayerPosition;                               // +0x20

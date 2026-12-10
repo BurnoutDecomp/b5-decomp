@@ -689,14 +689,7 @@ Vector3 RCEntityActiveRaceCarOutputInterface::GetPlayerLinearVelocity() const
 // UpdateAirStunts' `IsPlayerInAir() && lpPlayerRC->mfTimeInAir > 0.0f` reads as a double test:
 // the source really does call the predicate and then look at the timer again.
 // ----------------------------------------------------------------------------
-bool RCEntityActiveRaceCarOutputInterface::IsPlayerInAir() const
-{
-    if (mePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
-    {
-        return false;
-    }
-    return maRaceCarStates[mePlayerActiveRaceCarIndex].mfTimeInAir > 0.0f;   // element +1028
-}
+// (Header-inline since state r48: BrnRaceCarEntityModuleOutputInterface.h holds the body; ARTIST has no out-of-line copy.)
 
 // ----------------------------------------------------------------------------
 // IsPlayerInReverseGear (DWARF :314). X360 (inlined in UpdateDrivingStunts):
