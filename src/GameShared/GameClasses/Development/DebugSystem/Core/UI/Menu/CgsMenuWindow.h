@@ -17,6 +17,8 @@ namespace CgsDev
 
         struct MenuWindow : public Window
         {
+            static const char* KPC_EMPTYMENU;
+
             MenuWindow();
 
             void Prepare(Menu* lpMenu);

@@ -23,6 +23,10 @@ namespace CgsDev
 {
     namespace DebugUI
     {
+        // DecFIGS CgsMenuWindow.cpp:46. ARTIST 0x82829880 loads the pointer
+        // at 0x82F319B0 to the string at 0x820DBD84.
+        const char* MenuWindow::KPC_EMPTYMENU = "(empty)";
+
         // Pool element ctor: a freshly pooled window owns no menu until Prepare pairs it with one.
         MenuWindow::MenuWindow()
             : Window()
@@ -143,30 +147,32 @@ namespace CgsDev
         }
 
         // X360 0x828297F0. Window chrome first, followed by each visible menu row at the client inset.
-        void MenuWindow::Render(Debug2DImmediateRender* lpRender)
+        void MenuWindow::Render(Debug2DImmediateRender* lp2dRender)
         {
-            Window::Render(lpRender);
+            Window::Render(lp2dRender);
 
-            const Metrics& lrMetrics = GetMetrics();
-            const f32 lfBorder = lrMetrics.mfWindowBorderSize;
-            const f32 lfX = GetX() + lfBorder;
-            f32 lfY = GetY() + lfBorder;
+            f32 lfX = GetX() + GetMetrics().mfWindowBorderSize;
+            f32 lfY = GetY() + GetMetrics().mfWindowBorderSize;
 
-            if (mpMenu->mMenuItems.IsEmpty())
+            if (mpMenu->IsEmpty())
             {
-                lpRender->DrawText("(empty)", lfX, lfY, lrMetrics.mfTextSize,
-                                   GetPalette().mColourText);
-                return;
+                // ARTIST 0x82829888 reads DebugUI +0x3C (Palette +0x24).
+                lp2dRender->DrawText(KPC_EMPTYMENU, lfX, lfY, GetMetrics().mfTextSize,
+                                     GetPalette().mColourDisabledText);
             }
-
-            const f32 lfItemWidth = GetWidth() - lfBorder * 2.0f;
-            for (MenuItem* lpItem = mpMenu->mMenuItems.GetFirst(); lpItem;
-                 lpItem = mpMenu->mMenuItems.GetNext(lpItem))
+            else
             {
-                if (!lpItem->IsVisible())
-                    continue;
-                lpItem->Render(lpRender, lfX, lfY, lpItem == mpMenu->mpCurrentMenuItem, lfItemWidth);
-                lfY += lpItem->GetHeight();
+                for (MenuItem* lpMenuItem = mpMenu->mMenuItems.GetFirst(); lpMenuItem;
+                     lpMenuItem = mpMenu->mMenuItems.GetNext(lpMenuItem))
+                {
+                    if (lpMenuItem->IsVisible())
+                    {
+                        // ARTIST 0x82829918 uses the border scale at 0x82001D9C.
+                        lpMenuItem->Render(lp2dRender, lfX, lfY, lpMenuItem == mpMenu->mpCurrentMenuItem,
+                                           GetWidth() - GetMetrics().mfWindowBorderSize * 2.0f);
+                        lfY += lpMenuItem->GetHeight();
+                    }
+                }
             }
         }
 
