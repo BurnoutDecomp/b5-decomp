@@ -1,5 +1,6 @@
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "rw/rwcore_structs.h"
 #include <xtl.h>
@@ -27,7 +28,8 @@ namespace CgsDev
     {
         // ARTIST83018F14, refreshed by StartProfiling's frequency query.
         f32 gfCounterScale = 0.0f;
-        const char* const gpcSource = "..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/Cpu/CgsPerfMonCpu.cpp";
+#define CGS_ARTIST_PERFMON_CPU_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/Cpu/CgsPerfMonCpu.cpp"
+        const char* const gpcSource = CGS_ARTIST_PERFMON_CPU_FILE;
         const char* const gpcX360Source = "..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/Cpu/X360/CgsPerfMonCpuX360.cpp";
 
         void MonitorAssert(const char* lpcExpression, const char* lpcFile, s32 liLine)
@@ -87,36 +89,27 @@ namespace CgsDev
     s32 PerfMonCpu::AddMonitor(const char* lpcString, PerfMonCpuPage lePage,
                                bool lbRecordMinNotMax, f32 lfCpuBudget, bool lbScaled)
     {
-        if (!(miMonitorCount < miMaxMonitorCount))
-            MonitorAssert("miMonitorCount < miMaxMonitorCount", CGS_ASSERT_LOCATION(gpcSource, 264));
-        if (!lpcString)
-            MonitorAssert("lpcString != NULL", CGS_ASSERT_LOCATION(gpcSource, 267));
-        if (!(std::strlen(lpcString) <= KI_PERFMONCPU_MAXSTRINGLENGTH - 1))
-            MonitorAssert("strlen(lpcString) <= (KI_PERFMONCPU_MAXSTRINGLENGTH-1)", CGS_ASSERT_LOCATION(gpcSource, 268));
+        CGS_ASSERT_AT(miMonitorCount < miMaxMonitorCount, "miMonitorCount < miMaxMonitorCount",
+                      CGS_ARTIST_PERFMON_CPU_FILE, 264);
+        CGS_ASSERT_AT(lpcString != NULL, "lpcString != NULL", CGS_ARTIST_PERFMON_CPU_FILE, 267);
+        CGS_ASSERT_AT(strlen(lpcString) <= (KI_PERFMONCPU_MAXSTRINGLENGTH-1),
+                      "strlen(lpcString) <= (KI_PERFMONCPU_MAXSTRINGLENGTH-1)", CGS_ARTIST_PERFMON_CPU_FILE, 268);
         for (s32 liCount = 0; liCount < miMonitorCount; ++liCount)
-            if (std::strcmp(mpMonitorsArray[liCount].macName, lpcString) == 0)
-                MonitorAssert("strcmp(mpMonitorsArray[liCount].macName, lpcString) != 0", CGS_ASSERT_LOCATION(gpcSource, 274));
-        PerfMonCpuInstance& lrInstance = mpMonitorsArray[miMonitorCount];
-        std::memset(&lrInstance, 0, sizeof(lrInstance));
-        if (std::strlen(lpcString) >= KI_PERFMONCPU_MAXSTRINGLENGTH)
-        {
-            Assert::BeginAssert();
-            StrStream lMessage(Assert::gpcMessageBuffer, Assert::giMessageBufferSize);
-            lMessage << "String too long: " << lpcString;
-            Assert::FireAssert(Assert::gpcMessageBuffer,
-                CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 55));
-            Assert::EndAssert();
-        }
-        std::strncpy(lrInstance.macName, lpcString, KI_PERFMONCPU_MAXSTRINGLENGTH);
-        lrInstance.mePage = lePage;
-        lrInstance.mbMinimum = lbRecordMinNotMax;
-        lrInstance.mfCpuBudget = lfCpuBudget;
-        lrInstance.mbScaled = lbScaled;
-        lrInstance.miLibPerfTraceId = -1;
-        lrInstance.miOrigLibPerfTraceId = -1;
-        lrInstance.miLibPerfTraceId = lrInstance.miOrigLibPerfTraceId;
+            CGS_ASSERT_AT(strcmp(mpMonitorsArray[liCount].macName, lpcString) != 0,
+                          "strcmp(mpMonitorsArray[liCount].macName, lpcString) != 0", CGS_ARTIST_PERFMON_CPU_FILE, 274);
+        memset(&mpMonitorsArray[miMonitorCount], 0, sizeof(PerfMonCpuInstance));
+        CgsCore::StrnCpy(mpMonitorsArray[miMonitorCount].macName, lpcString, KI_PERFMONCPU_MAXSTRINGLENGTH);
+        mpMonitorsArray[miMonitorCount].mePage = lePage;
+        mpMonitorsArray[miMonitorCount].mbMinimum = lbRecordMinNotMax;
+        mpMonitorsArray[miMonitorCount].mfCpuBudget = lfCpuBudget;
+        mpMonitorsArray[miMonitorCount].mbScaled = lbScaled;
+        mpMonitorsArray[miMonitorCount].miLibPerfTraceId = -1;
+        mpMonitorsArray[miMonitorCount].miOrigLibPerfTraceId = -1;
+        mpMonitorsArray[miMonitorCount].miLibPerfTraceId = mpMonitorsArray[miMonitorCount].miOrigLibPerfTraceId;
         return miMonitorCount++;
     }
+
+#undef CGS_ARTIST_PERFMON_CPU_FILE
 
     // ARTIST821F1198 checks the allocated capacity, rather than the registered count.
 #define CGS_ARTIST_PERFMON_CPU_X360_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/Cpu/X360/CgsPerfMonCpuX360.h"
