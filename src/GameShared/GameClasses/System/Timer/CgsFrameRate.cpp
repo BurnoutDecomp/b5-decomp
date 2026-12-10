@@ -2,6 +2,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"          // CGS_ASSERT (the console's own assert in this body)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // gpDebugPrint / gxMessageFilterFlags (the console's own trace)
 
+#include "GameShared/GameClasses/System/Timer/CgsTimeUtils.h"   // CgsSystem::GetSystemTimerBaseTime / GetSystemTimerFrequency (the PS3 body calls both, 0xCB2270)
 #include <xtl.h>   // QueryPerformanceCounter / QueryPerformanceFrequency
                        // -- the console calls QueryPerformanceCounter directly at 0x828D778C.
 #define CGS_ARTIST_CGSFRAMERATE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\Timer/CgsFrameRate.cpp"
@@ -26,32 +27,25 @@ namespace CgsSystem
         }
     }
 
-    // The DWARF signature is Construct(float32_t lrSimulationTimeStep,
-    // float32_t lrFramerateToleranceTimeMs) with locals li64Time / li64Frequency
-    // (DecFIGS CgsFrameRate.cpp:49-52), i.e. it reads the platform timer's frequency and
-    // converts both MILLISECOND arguments into counter cycles. The caller
-    // (BrnGameModule::Construct @0x823CAE3C-68) passes
-    //     a2 = simTimer.mfRate * simTimer.mfScaleCurrent * 1000.0f   (one step, in ms)
-    //     a3 = simTimer.mfRate * simTimer.mfScaleCurrent *  100.0f   (a tenth of it)
-    // so at the console's 1/60 s step these are 16.667 ms and 1.667 ms.
+    // ARTIST 0x828D7688. DWARF CgsFrameRate.cpp:49 Construct(float32_t lrSimulationTimeStep, float32_t
+    // lrFramerateToleranceTimeMs) with locals li64Time (:51) and li64Frequency (:52). The counter is read and
+    // dropped (no store of it in ARTIST: the call result is overwritten by the frequency in the same stack slot),
+    // the two millisecond arguments become counter cycles in single precision (frsp of the frequency, fmuls by the
+    // argument, fmuls by 0.001f at 0x82013F90, fctidz), and only the step-count word (-1), the extra-update word and
+    // the real-time flag are written besides (0x2C, 0x30, 0x35). The caller (BrnGameModule::Construct
+    // @0x823CAE3C-68) passes one step and a tenth of it in milliseconds (16.667 ms and 1.667 ms at 1/60 s).
     void FrameRateManager::Construct(f32 lrSimulationTimeStep, f32 lrFramerateToleranceTimeMs)
     {
-        const s64 li64Frequency = PerformanceFrequency();
+        s64 li64Time;
+        s64 li64Frequency;
+        li64Time = CgsSystem::GetSystemTimerBaseTime();
+        li64Frequency = CgsSystem::GetSystemTimerFrequency();
 
-        mi64SimulationTimeStepCycles =
-            static_cast<s64>((static_cast<f64>(li64Frequency) * static_cast<f64>(lrSimulationTimeStep)) / 1000.0);
-        mi64FramerateToleranceCycles =
-            static_cast<s64>((static_cast<f64>(li64Frequency) * static_cast<f64>(lrFramerateToleranceTimeMs)) / 1000.0);
-
-        meFramerateType                      = E_FRAMERATEMANAGER_SINGLE;
-        mi64PrevFrameTime                    = PerformanceCounter();
-        mi64TotalTime                        = 0;
-        miPrevNumSimulationStepsRequired     = 0;
-        miNumSimulationSteps                 = 0;
+        mi64SimulationTimeStepCycles = static_cast<s64>((static_cast<f32>(li64Frequency) * lrSimulationTimeStep) * 0.001f /* 0x82013F90 */);
+        mi64FramerateToleranceCycles = static_cast<s64>((static_cast<f32>(li64Frequency) * lrFramerateToleranceTimeMs) * 0.001f /* 0x82013F90 */);
+        miNumSimulationSteps = -1;
         miNumExtraSimulationUpdatesRequested = 0;
-        mbPaused                             = false;
-        mbIsSimulationRunningInRealTime      = true;
-
+        mbIsSimulationRunningInRealTime = true;
     }
 
     void FrameRateManager::Destruct() {}

@@ -65,37 +65,33 @@ namespace CgsFileSystem
     {
         RtlEnterCriticalSection(&mFutex.mCriticalSection);
 
-        // Sequence-counter exhaustion guard (asm: ld @0x4E60 compared to (u64)-1).
-        CGS_ASSERT_STREAM_AT(muNextOperationNumber != static_cast<u64>(-1),
+        // Sequence-counter exhaustion guard (asm: ld @0x4E60, unsigned `cmpld` against (u64)-1, 0x828E9848).
+        CGS_ASSERT_STREAM_AT(muNextOperationNumber < static_cast<u64>(-1),
             "Out of operations - sounds crazy, means we must have done a million billion ticks...\n", CGS_ARTIST_OPERATION_POOL_FILE, 101);
 
-        // Find the first free slot.
-        s32 liIndex = 0;
-        while (mabUsedOperations[liIndex])
+        // Find the first free slot and store the operation there (ARTIST 0x828E98D0..0x828E992C: the copy sits
+        // behind the free-slot test inside the walk, then the lock is released).
+        s32 liIndex;
+        for (liIndex = 0; liIndex < KI_MAX_OPERATIONS; ++liIndex)
         {
-            if (++liIndex >= KI_MAX_OPERATIONS)
+            if (!mabUsedOperations[liIndex])
             {
+                memcpy(&maOperations[liIndex], lpOperation, sizeof(Operation));
+                mabUsedOperations[liIndex]   = true;
+                mauOperationNumbers[liIndex] = muNextOperationNumber;
+                ++muNextOperationNumber;
                 break;
             }
         }
 
-        if (liIndex < KI_MAX_OPERATIONS)
-        {
-            memcpy(&maOperations[liIndex], lpOperation, sizeof(Operation));
-            mabUsedOperations[liIndex]   = true;
-            mauOperationNumbers[liIndex] = muNextOperationNumber;
-            ++muNextOperationNumber;
-        }
-
         RtlLeaveCriticalSection(&mFutex.mCriticalSection);
 
-        if (liIndex >= KI_MAX_OPERATIONS)
+        if (liIndex < KI_MAX_OPERATIONS)
         {
-            return false;   // pool full
+            mOperationCount.Post(1);
+            return true;
         }
-
-        mOperationCount.Post(1);
-        return true;
+        return false;   // pool full
     }
 
     // @ 0x828E9960

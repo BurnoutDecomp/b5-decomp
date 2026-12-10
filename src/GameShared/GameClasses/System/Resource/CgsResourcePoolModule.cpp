@@ -513,28 +513,31 @@ namespace CgsResource
     // handlers use, then clear the queue after draining it. Invalid ids assert and continue.
     void PoolModule::ProcessReceiverQueue(PoolIO::OutputBuffer* lpOutputBuffer)
     {
-        if (mReceiverQueue.GetCount() > 0)
+        // DWARF CgsPoolModule.cpp:858 lpEvent, :859 liEventSize, :860 liEventId. No count guard of its own:
+        // GetFirstEvent carries the empty-queue test (ARTIST 0x82906FEC), and the queue is cleared either way.
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        s32 liEventId;
+        liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
-            const CgsModule::Event* lpEvent = 0;
-            s32 liSize = 0;
-            s32 liId = mReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
-            while (lpEvent != 0)
+            switch (liEventId)
             {
-                if (liId == 10)
-                    DoCreatePoolRequest(
-                        reinterpret_cast<const CgsMemory::MemoryIO::CreateResourceResponse*>(lpEvent),
-                        lpOutputBuffer);
-                else if (liId == 13)
-                    DoDeletePoolRequest(
-                        reinterpret_cast<const CgsMemory::MemoryIO::DestroyBankResponse*>(lpEvent),
-                        lpOutputBuffer);
-                else
-                    FirePoolCreateAssert("Invalid Event Id.\n", 886);
-
-                const CgsModule::Event* lpNext = 0;
-                liId = mReceiverQueue.GetNextEvent(lpEvent, &lpNext, &liSize);
-                lpEvent = lpNext;
+            default:
+                CGS_FAIL_AT("Invalid Event Id.\n", CGS_ARTIST_POOL_MODULE_FILE, 886);
+                break;
+            case 13:
+                DoDeletePoolRequest(
+                    reinterpret_cast<const CgsMemory::MemoryIO::DestroyBankResponse*>(lpEvent),
+                    lpOutputBuffer);
+                break;
+            case 10:
+                DoCreatePoolRequest(
+                    reinterpret_cast<const CgsMemory::MemoryIO::CreateResourceResponse*>(lpEvent),
+                    lpOutputBuffer);
+                break;
             }
+            liEventId = mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
         mReceiverQueue.Clear();
     }
