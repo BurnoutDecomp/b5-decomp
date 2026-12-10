@@ -80,6 +80,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                              // CgsID
 #include "GameShared/GameClasses/Core/CgsAssert.h"                       // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"       // CgsResource::ResourcePtr<T>, NULLResourcePtr
 #include "GameSource/World/BrnBaseStreamer.h"                            // BrnWorld::BaseStreamer<N>, StreamerTargetEntry
 #include "GameSource/Resource/SharedIO/BrnAssetIds.h"                    // BrnResource::EAssetSet, MakeTrafficVehicleId
@@ -261,15 +262,16 @@ TrafficCarStreamer::ClearAssetList()
 // -----------------------------------------------------------------------------
 // @0x82706160. An asset is loaded exactly when its state byte is E_LOADSTATE_LOADED.
 // The first assert is ship-only (`cmplwi r28,0x40` @0x82706178, baked line 244); the
-// reference has only the second, which streamed the id and muNumAssets
-// into the message buffer where the house CGS_ASSERT carries static text.
+// second streams the asset id and muNumAssets through the shared buffer at 0x827061AC.
 // -----------------------------------------------------------------------------
 inline bool
 TrafficCarStreamer::IsTrafficAssetLoaded( u32 luAssetId ) const
 {
     CGS_ASSERT_AT( luAssetId < KU_MAX_VEHICLE_ASSETS, "luAssetId < KU_MAX_VEHICLE_ASSETS" , CGS_ARTIST_FILE_BRNTRAFFICCARSTREAMER_H, 244);
-    CGS_ASSERT( luAssetId < muNumAssets,
-                "Attempted to use a traffic car asset that is not known about" );
+    CGS_ASSERT_STREAM_AT( luAssetId < muNumAssets,
+                          "Attempted to use traffic car asset " << luAssetId << " when only "
+                                                                 << muNumAssets << " are known about",
+                          CGS_ARTIST_FILE_BRNTRAFFICCARSTREAMER_H, 245 );
 
     return ( mauLoadStates[luAssetId] == E_LOADSTATE_LOADED );
 }
@@ -327,12 +329,16 @@ TrafficCarStreamer::AreAllAssetsLoaded() const
 inline const BrnVehicle::GraphicsSpec*
 TrafficCarStreamer::GetGraphicsSpec( u32 luAssetId ) const
 {
-    CGS_ASSERT( luAssetId < muNumAssets,
-                "Attempted to use a traffic car asset that is not known about" );
-    CGS_ASSERT( IsTrafficAssetLoaded( luAssetId ),
-                "Attempted to get main graphics for a traffic asset which isn't loaded" );
-    CGS_ASSERT( maGraphicsStubs[luAssetId] != CgsResource::NULLResourcePtr,
-                "Resource ptr for a loaded traffic asset is NULL" );
+    CGS_ASSERT_STREAM_AT( luAssetId < muNumAssets,
+                          "Attempted to use traffic car asset " << luAssetId << " when only "
+                                                                 << muNumAssets << " are known about",
+                          CGS_ARTIST_FILE_BRNTRAFFICCARSTREAMER_H, 309 );
+    CGS_ASSERT_STREAM_AT( IsTrafficAssetLoaded( luAssetId ),
+                          "Attempted to get main graphics for traffic asset " << luAssetId << ", which isn't loaded",
+                          CGS_ARTIST_FILE_BRNTRAFFICCARSTREAMER_H, 310 );
+    CGS_ASSERT_STREAM_AT( maGraphicsStubs[luAssetId] != CgsResource::NULLResourcePtr,
+                          "Resource ptr for loaded traffic asset " << luAssetId << " is NULL",
+                          CGS_ARTIST_FILE_BRNTRAFFICCARSTREAMER_H, 311 );
 
     return maGraphicsStubs[luAssetId]->mpVehicleGraphics;
 }
@@ -344,12 +350,16 @@ TrafficCarStreamer::GetGraphicsSpec( u32 luAssetId ) const
 inline const BrnWheel::GraphicsSpec*
 TrafficCarStreamer::GetWheelGraphicsSpec( u32 luAssetId ) const
 {
-    CGS_ASSERT( luAssetId < muNumAssets,
-                "Attempted to use a traffic car asset that is not known about" );
-    CGS_ASSERT( IsTrafficAssetLoaded( luAssetId ),
-                "Attempted to get wheel graphics for a traffic asset which isn't loaded" );
-    CGS_ASSERT( maGraphicsStubs[luAssetId] != CgsResource::NULLResourcePtr,
-                "Resource ptr for a loaded traffic asset is NULL" );
+    CGS_ASSERT_STREAM_AT( luAssetId < muNumAssets,
+                          "Attempted to use traffic car asset " << luAssetId << " when only "
+                                                                 << muNumAssets << " are known about",
+                          CGS_ARTIST_FILE_BRNTRAFFICCARSTREAMER_H, 328 );
+    CGS_ASSERT_STREAM_AT( IsTrafficAssetLoaded( luAssetId ),
+                          "Attempted to get wheel graphics for traffic asset " << luAssetId << ", which isn't loaded",
+                          CGS_ARTIST_FILE_BRNTRAFFICCARSTREAMER_H, 329 );
+    CGS_ASSERT_STREAM_AT( maGraphicsStubs[luAssetId] != CgsResource::NULLResourcePtr,
+                          "Resource ptr for loaded traffic asset " << luAssetId << " is NULL",
+                          CGS_ARTIST_FILE_BRNTRAFFICCARSTREAMER_H, 330 );
 
     return maGraphicsStubs[luAssetId]->mpWheelGraphics;
 }
@@ -365,8 +375,10 @@ TrafficCarStreamer::GetWheelGraphicsSpec( u32 luAssetId ) const
 inline void
 TrafficCarStreamer::NotifyAssetRenderedThisFrame( u32 luAssetId )
 {
-    CGS_ASSERT( luAssetId < muNumAssets,
-                "Attempted to use a traffic car asset that is not known about" );
+    CGS_ASSERT_STREAM_AT( luAssetId < muNumAssets,
+                          "Attempted to use traffic car asset " << luAssetId << " when only "
+                                                                 << muNumAssets << " are known about",
+                          CGS_ARTIST_FILE_BRNTRAFFICCARSTREAMER_H, 346 );
 
     mauRenderingHistory[luAssetId] |= KU_ASSET_RENDERED_FLAG;
 }

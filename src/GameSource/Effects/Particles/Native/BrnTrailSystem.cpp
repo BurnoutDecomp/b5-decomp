@@ -265,15 +265,14 @@ namespace Native
         s32 lnIndex;
         for (lnIndex = 0; lnIndex < KN_TRAIL_EMITTER_POOL_SIZE; ++lnIndex)
         {
-            TrailEmitter* lpEmitter = &maEmitterPool[lnIndex];
-            mFreeEmitters.Push(lpEmitter);
-            lpEmitter->mrTimeLastSegmentAdded = -1.0f;
-            lpEmitter->mx8Flags               = 0;
-            lpEmitter->mu8TrailTypeID         = 0;
-            lpEmitter->mn8NumSegments         = 0;
-            lpEmitter->mpOwner                = 0;
-            lpEmitter->mpCurrentSegments      = &maSegments[lnIndex];
-            lpEmitter->mpOldSegments          = &maSegments[KN_TRAIL_EMITTER_POOL_SIZE + lnIndex];
+            mFreeEmitters.Push(&maEmitterPool[lnIndex]);
+            maEmitterPool[lnIndex].mrTimeLastSegmentAdded = -1.0f; // ARTIST 0x820037C8
+            maEmitterPool[lnIndex].mx8Flags               = 0;
+            maEmitterPool[lnIndex].mu8TrailTypeID         = 0;
+            maEmitterPool[lnIndex].mn8NumSegments         = 0;
+            maEmitterPool[lnIndex].mpOwner                = 0;
+            maEmitterPool[lnIndex].mpCurrentSegments      = &maSegments[lnIndex];
+            maEmitterPool[lnIndex].mpOldSegments          = &maSegments[KN_TRAIL_EMITTER_POOL_SIZE + lnIndex];
         }
         for (lnIndex = 0; lnIndex < KI_MAX_NUM_TRAIL_TYPES; ++lnIndex)
         {
