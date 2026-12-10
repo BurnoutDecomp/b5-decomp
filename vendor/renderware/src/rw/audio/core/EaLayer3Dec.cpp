@@ -580,7 +580,7 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 *samples)
             if (gr_info->mixedBlockFlag)
             {
                 s32 max_sfb = 0;
-                for (s32 j = 0; j < 3; ++j)
+                for (u32 j = 0; j < 3; ++j)
                 {
                     s32 sfbcnt = 2;
                     for (sfb = 12; sfb >= 3; --sfb)
@@ -689,7 +689,7 @@ void CMpegLayer3Base::Stereo(s32 gr, f32 *samples)
             }
             else
             {
-                for (s32 j = 0; j < 3; ++j)
+                for (u32 j = 0; j < 3; ++j)
                 {
                     s32 sfbcnt = -1;
                     for (sfb = 12; sfb >= 0; --sfb)
