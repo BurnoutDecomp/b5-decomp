@@ -1,6 +1,7 @@
 #include "SharedClasses/Gui/Flapt/BrnFlaptFile.h"
 
-#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 
 #include "types.hpp"
@@ -20,6 +21,8 @@
 // failure); the observable behaviour — the value returned on the success path — is
 // unchanged. The X360-baked BrnFlaptFile.h file/line cites are discarded per
 // project convention.
+
+#define CGS_ARTIST_BRNFLAPTFILE_FILE "..\\..\\..\\SharedClasses\\Gui/Flapt/BrnFlaptFile.cpp"
 
 namespace BrnFlapt
 {
@@ -142,7 +145,10 @@ void MovieClip::FixDown(uintptr_t luBase)
 // ---- FlaptFile::FixUp @ 0x824712F0 --------------------------------------
 void FlaptFile::FixUp(const rw::Resource& lrResource)
 {
-    CGS_ASSERT(muVersion == 12, "Bad FlaptFile version when fixing up");
+    // ARTIST 0x82471310 streams the expected version as u32 and the byte field as s32.
+    CGS_ASSERT_STREAM_AT(muVersion == 12,
+        "Bad FlaptFile version when fixing up. Expected=" << 12u << ", actual=" << muVersion,
+        CGS_ARTIST_BRNFLAPTFILE_FILE, 979);
     const uintptr_t luBase = CgsResource::GetLoadBase64(lrResource);
 
     mpFlaptFile = this;
@@ -184,7 +190,10 @@ void FlaptFile::FixUp(const rw::Resource& lrResource)
 // ---- FlaptFile::FixDown @ 0x82470FD8 ------------------------------------
 void FlaptFile::FixDown(const rw::Resource& lrResource)
 {
-    CGS_ASSERT(muVersion == 12, "Bad FlaptFile version when fixing down");
+    // ARTIST 0x82470FF8 streams the expected version as u32 and the byte field as s32.
+    CGS_ASSERT_STREAM_AT(muVersion == 12,
+        "Bad FlaptFile version when fixing down. Expected=" << 12u << ", actual=" << muVersion,
+        CGS_ARTIST_BRNFLAPTFILE_FILE, 880);
     const uintptr_t luBase = CgsResource::GetLoadBase64(lrResource);
 
     for (u32 luClip = 0; luClip < muNumMovieClips; ++luClip)
