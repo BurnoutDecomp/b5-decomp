@@ -592,9 +592,9 @@ namespace BrnDirector
 
             if (lbNeedsRequest)
             {
-                // :1094 -- the table only covers types 0..2; type 3 (SIX_AXIS_STEERING) has no
+                // :1094 -- the table only covers types 0..2; type 3 (E_PAYBACK_TYPE_COUNT, the 'none' value) has no
                 // camera effect. Non-gating in the console: it indexes the table either way.
-                CGS_ASSERT(lrGameState.meActivePaybackType != BrnNetwork::E_PAYBACK_TYPE_SIX_AXIS_STEERING,
+                CGS_ASSERT(lrGameState.meActivePaybackType != BrnNetwork::E_PAYBACK_TYPE_COUNT,
                            "lSharedInfo.mpGameState->meActivePayback");
                 Camera::RequestStartEffectHook(
                     lrCamera, KAPC_PAYBACK_EFFECT_NAMES[lrGameState.meActivePaybackType], 1.0f);
@@ -619,10 +619,8 @@ namespace BrnDirector
                 }
 
                 // The inlined GetPaybackTypeName helper's own bound check
-                // (GameSource/Network/SharedIO/..., line 182). ⚠️ FLAG: the console compares
-                // `cmpwi r25, 3` while this tree's BrnNetworkSharedIO.h carries
-                // E_PAYBACK_TYPE_COUNT == 4. The asm's number is kept (it can never fire from
-                // this 3-iteration loop either way); the enum discrepancy is not resolved here.
+                // (GameSource/Network/SharedIO/..., line 182): the console compares
+                // `cmpwi r25, 3`, E_PAYBACK_TYPE_COUNT on X360 (BrnNetworkSharedIO.h).
                 CGS_ASSERT_AT((liEnumIndex + 1) <= 3, "leEnumIndex <= E_PAYBACK_TYPE_COUNT", "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkSharedIO.h", 182);
             }
         }

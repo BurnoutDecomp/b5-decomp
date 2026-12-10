@@ -33,15 +33,20 @@ namespace BrnNetwork
         E_BOOST_TYPE_INFINITE   = 4,
         E_BOOST_TYPE_COUNT      = 5,
     };
+    // DWARF (BrnNetworkSharedIO.h:162) is the PS3 build and lists a fourth member,
+    // E_PAYBACK_TYPE_SIX_AXIS_STEERING = 3, with COUNT = 4. ARTIST has no such member: its name
+    // table has three entries (0x82001AC0..0x82001ACC, BrnArbStateRoaming), the inlined bound
+    // assert leEnumIndex <= E_PAYBACK_TYPE_COUNT compares with 3 (BrnArbStateRoaming.cpp:626),
+    // the dirty-trick asserts != E_PAYBACK_TYPE_COUNT test the stored 'none' value 3
+    // (BrnPaybackManager.cpp:409 / :705), and the GUI's 'None' option is the pair {3, 0x8200169C}.
+    // So on X360 COUNT == 3 and the 'none' word is COUNT itself.
     enum EPaybackType : s32
     {
-        E_PAYBACK_NONE                                = 0,  // legacy alias retained for existing consumers
         E_PAYBACK_TYPE_START                          = 0,
         E_PAYBACK_TYPE_REVERSE_STEERING               = 0,
         E_PAYBACK_TYPE_BOOST_LOCK                      = 1,
         E_PAYBACK_TYPE_AGGRESSORS_CONTROLS_AFFECTS_VICTIM = 2,
-        E_PAYBACK_TYPE_SIX_AXIS_STEERING              = 3,
-        E_PAYBACK_TYPE_COUNT                          = 4,
+        E_PAYBACK_TYPE_COUNT                          = 3,
     };
     enum EDirtyTrickStatus   : s32 { E_DIRTY_TRICK_NONE = 0 };
 

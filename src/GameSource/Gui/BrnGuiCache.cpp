@@ -10,7 +10,7 @@
 #include "GameSource/GameState/Progression/BrnProfile.h"          // BrnProgression::ProfileEvent (RecEvent 556)
 #include "GameSource/Gui/SatNav/BrnGuiTracker.h"          // GuiTracker::ClearTracker (RecEvent 321/322 tail)
 #include "GameSource/Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h" // InGamePlayerStatusData::Clear (RecEvent 322)
-#include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"  // BrnNetwork::E_PAYBACK_TYPE_SIX_AXIS_STEERING (RecEvent 321/322 tail)
+#include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"  // BrnNetwork::E_PAYBACK_TYPE_COUNT (RecEvent 321/322 tail)
 #include "GameShared/GameClasses/Network/CgsNetworkConstants.h"  // CgsNetwork::K_INVALID_PLAYER_ID (RecEvent 245)
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"         // LobbyNameCmp (RecEvent 245)
 #include "GameSource/Gui/Events/BrnGuiEventNetworkGameParams.h"   // GuiEventNetworkGameParams (RecEvent 257)
@@ -1757,7 +1757,7 @@ namespace BrnGui
             mbPaybackAvailable          = false;                                              // stb 0,  +0x4B64
             mePaybackVictimRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;                    // stw -1, +0x4B60
             meGameModeType              = BrnGameState::GameStateModuleIO::E_MODE_NONE;       // stw -1, +0x9E58
-            mePaybackAvailableType      = BrnNetwork::E_PAYBACK_TYPE_SIX_AXIS_STEERING;       // stw 3,  +0x4B5C
+            mePaybackAvailableType      = BrnNetwork::E_PAYBACK_TYPE_COUNT;       // stw 3,  +0x4B5C
 
             CGS_ASSERT_AT(lpGuiTracker != 0, "GetGuiTracker() != NULL", CGS_ARTIST_FILE__, 2381);                        // cpp:2381
             // The seven inlined stores @0x825101D0..0x825101F0 (+0 / +1 / +2 / +4 / +0x65050 /

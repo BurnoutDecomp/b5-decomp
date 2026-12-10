@@ -55,7 +55,7 @@ OutputBuffer_Prepare::GetResourceRequestInterface()
 // (+0x90), mPlayerVehicleControls zeroed as a block (seven `std 0` + one `stw 0` from +0x1F0,
 // 0x822EA3EC..0x822EA40C: 60 bytes, mbBoostBounce included, so not PlayerVehicleControls::
 // Construct, which leaves it), VariableEventQueue<13312,16>::Construct(+0x22C), the payback
-// pair (3 == E_PAYBACK_TYPE_SIX_AXIS_STEERING, -1), the header-inline
+// pair (3 == E_PAYBACK_TYPE_COUNT, -1), the header-inline
 // StatusInterface::Construct(+0x3644), EventQueue<AudioCarDataLoadedEvent,16>::Construct
 // (+0x3C60), then the per-active-race-car clear through BurnoutConstants.h's checked operator++.
 void
@@ -66,7 +66,7 @@ InputBuffer_PreScene::Construct()
     mCameraInput.Construct();
     std::memset(&mPlayerVehicleControls, 0, sizeof(mPlayerVehicleControls));
     mGameActionQueue.Construct();
-    meActivePaybackType      = BrnNetwork::E_PAYBACK_TYPE_SIX_AXIS_STEERING;   // == 3
+    meActivePaybackType      = BrnNetwork::E_PAYBACK_TYPE_COUNT;   // == 3
     meActivePaybackAggressor = E_ACTIVE_RACE_CAR_INDEX_INVALID;
     mReplayStatusInterface.Construct();
     mAudioCarLoadedDataQueue.Construct();

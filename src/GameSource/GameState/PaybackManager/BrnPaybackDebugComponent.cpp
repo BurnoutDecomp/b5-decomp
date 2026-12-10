@@ -22,7 +22,7 @@ namespace BrnGameState
             { BrnNetwork::E_PAYBACK_TYPE_REVERSE_STEERING,                "Reverse steering"   },
             { BrnNetwork::E_PAYBACK_TYPE_BOOST_LOCK,                      "Boost Lock"         },
             { BrnNetwork::E_PAYBACK_TYPE_AGGRESSORS_CONTROLS_AFFECTS_VICTIM, "Aggressor controls victim" },
-            { BrnNetwork::E_PAYBACK_TYPE_SIX_AXIS_STEERING,               "None"                },
+            { BrnNetwork::E_PAYBACK_TYPE_COUNT,                    "None"                },
         };
     }
 

@@ -714,7 +714,7 @@ bool RaceCarEntityModule::Prepare( RaceCarEntityModuleIO::OutputBuffer_Prepare* 
         mbWaitingForStreaming = false;
         mbOnlineModeJustFinished = false;
         mCameraTransform.SetIdentity();
-        meActivePaybackType = BrnNetwork::E_PAYBACK_TYPE_SIX_AXIS_STEERING;
+        meActivePaybackType = BrnNetwork::E_PAYBACK_TYPE_COUNT;
         meActivePaybackAggressor = E_ACTIVE_RACE_CAR_INDEX_INVALID;
         std::memset(&mPlayerVehicleControls, 0, sizeof(mPlayerVehicleControls));
 
@@ -7334,7 +7334,7 @@ void RaceCarEntityModule::ProcessPlayerVehicleInput(
             lControls.miVehicleIDToMerge = static_cast<s8>( meActivePaybackAggressor );
             break;
 
-        case BrnNetwork::E_PAYBACK_TYPE_SIX_AXIS_STEERING:
+        case BrnNetwork::E_PAYBACK_TYPE_COUNT:
             // Disarm the trick and give the car its boost economy back.
             mbPaybackSixaxisSteering = false;
             mfRandomBoostTime        = -1.0f;

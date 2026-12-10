@@ -2195,12 +2195,12 @@ namespace BrnDirector
 
             // ---- 216  E_ACTION_PAYBACK_OVER (1 byte) @0x822384C8 -----------------------
             //     stbx 0 -> 0x338D0 (+0xF0) ; li r11, 3 ; stwx -> 0x338D4 (+0xF4)
-            // 3 is the "no payback" sentinel GameState::Clear also stores (E_PAYBACK_TYPE_SIX_AXIS_
-            // STEERING, the one type ArbStateRoaming asserts it never plays).
+            // 3 is the "no payback" sentinel GameState::Clear also stores (E_PAYBACK_TYPE_COUNT, the one
+            // value ArbStateRoaming asserts it never plays).
             case 216:
             {
                 maGameState.mbPaybackActive     = false;                                           // +0xF0
-                maGameState.meActivePaybackType = BrnNetwork::E_PAYBACK_TYPE_SIX_AXIS_STEERING;    // +0xF4 = 3
+                maGameState.meActivePaybackType = BrnNetwork::E_PAYBACK_TYPE_COUNT;    // +0xF4 = 3
 
                 break;
             }
