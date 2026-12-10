@@ -25,14 +25,14 @@ namespace BrnReplays
     // comparisons, base Prepare/Register order, allocator bank, and allocation order.
     bool ReplayModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAllocatorList)
     {
-        // ARTIST 0x82652784..0x82652794 tests the stage as `< 1`, `== 1`, `< 3` (a switch over
-        // START / MANAGER / DONE), with the "Invalid Stage" block laid out first (0x82652798).
+        // ARTIST 0x82652784..0x82652794 tests the stage as `< 1`, `== 1`, `< 3`: START and MANAGER are two
+        // case labels with their own (here empty) START arm that fall into one body (0x826527C4), where stacked
+        // labels would be one range test (`< 2`). The "Invalid Stage" block is laid out first (0x82652798), while
+        // the PS3 line table (BrnReplayModule.cpp:146..:199) has the cases first and `default:` last.
         switch (mePrepareStage)
         {
-        default:
-            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 218);
-            return false;
         case E_PREPARE_STAGE_START:
+            ;   // empty arm: falls into E_PREPARE_STAGE_MANAGER (see above)
         case E_PREPARE_STAGE_MANAGER:
             mePrepareStage = E_PREPARE_STAGE_MANAGER;
             if (!CgsModule::ModuleSingleBuffered::Prepare())
@@ -52,6 +52,9 @@ namespace BrnReplays
             break;
         case E_PREPARE_STAGE_DONE:
             break;
+        default:
+            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 218);
+            return false;
         }
 
         mePrepareStage = E_PREPARE_STAGE_MANAGER;

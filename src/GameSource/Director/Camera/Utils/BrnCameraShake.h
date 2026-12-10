@@ -87,12 +87,14 @@ namespace Utils
             // nineteen sites that seed a shake block, and the four defaults are attested by
             // the three rodata literals those sites all load
             // (flt_820047B8 = 0.06, flt_82001CC0 = 0.0, flt_820047BC = 1.15,
-            //  flt_820047C0 = 0.11). The embedders store them centering factor first, then the
-            // wobble magnitude, then the XY magnitude (KeyAnimShakeController::Construct
-            // 0x8223D2A8..0x8223D2D0: +0x1C, +0x14 (the zero), +0x18, +0x10;
+            //  flt_820047C0 = 0.11). The embedders load them centering factor first, then the
+            // wobble magnitude, then the XY magnitude, the zero last (BehaviourAftertouchCam::Parameters::
+            // Construct 0x821FA20C..0x821FA238: 0.11, 1.15, 0.06, 0.0 into +0x14, +0x10, +0x08, +0x0C;
             // BehaviourRotateAboutVehicle's seed 0x821FB338..0x821FB358: 0.11, 1.15, 0.06, the zero
-            // already in a register), and the XDK keeps the statement order of stores of one kind,
-            // so the body assigns in that order, not in member order.
+            // already in a register; KeyAnimShakeController::Construct 0x8223D2A8..0x8223D2D0 stores
+            // the zero second because it holds it in a register already), and the XDK keeps the
+            // statement order of stores of one kind, so the body assigns in that order, not in member
+            // order.
             // THREE INDEPENDENT WITNESSES, two of them already committed in this tree:
             //   BehaviourGameplayExternal::Parameters::Construct  (BrnBehaviourGameplayExternal.cpp:58-61)
             //   BehaviourGameplayBumper::Parameters::Construct    (BrnBehaviourGameplayBumper.cpp:59-62)
@@ -104,9 +106,9 @@ namespace Utils
             void Construct()
             {
                 mfWobbleCenteringFactor = 0.11f;   // stfs flt_820047C0
-                mfZShakeMagnitudeDegs   = 0.0f;    // stfs flt_82001CC0
                 mfXYWobbleMagnitudeDegs = 1.15f;   // stfs flt_820047BC
                 mfXYShakeMagnitudeDegs  = 0.06f;   // stfs flt_820047B8
+                mfZShakeMagnitudeDegs   = 0.0f;    // stfs flt_82001CC0
             }
         };
 

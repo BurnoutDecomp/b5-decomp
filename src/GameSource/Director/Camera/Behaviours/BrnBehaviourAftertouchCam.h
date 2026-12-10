@@ -124,17 +124,20 @@ public:
             mfMaxHeight                   = 2.0f;
             mfPitch                       = 15.0f;
             mfFOV                         = 90.0f;
-            mfBlendFactorBlendFactor      = 0.01f;
-            mfMinimumBlendFactor          = 0.001f;
-            mfMaximumBlendFactor          = 0.01f;
-            mfHeightDistanceBlendFactor   = 0.1f;
-            mfHeightDistanceVelocityRange = 30.0f;
 
+            // The rival-selection words come before the blend factors: ARTIST loads 91.67 (0x82004F60) and
+            // 10.0 (0x82004A20) between FOV's 90.0 and the 0.01 blend factor (0x821FA2B8..0x821FA2CC).
             mfTimeToRivalImpactUncertaintyPadding     = 1.0f;
             mfMaximumDistanceForConsiderationOfRivals = 91.666664f;
             mfTimingSimilarityThreshold               = 0.5f;
             mfDistanceSimilarityThreshold             = 10.0f;
             mfTimeBetweenDecisions                    = 1.0f;
+
+            mfBlendFactorBlendFactor      = 0.01f;
+            mfMinimumBlendFactor          = 0.001f;
+            mfMaximumBlendFactor          = 0.01f;
+            mfHeightDistanceBlendFactor   = 0.1f;
+            mfHeightDistanceVelocityRange = 30.0f;
         }
     };
 

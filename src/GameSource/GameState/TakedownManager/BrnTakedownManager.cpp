@@ -406,14 +406,17 @@ namespace BrnGameState
         lpOutActionQueue->AddGameAction(lSetPlayerCarDriverAction);
 
         // The camera time (ARTIST 0x82388E60..0x82388EB8): no game mode 1.9, road rage 2.0, any other
-        // mode 1.425, plus the post-takedown invulnerable time.
+        // mode 1.425, plus the post-takedown invulnerable time. The in-game arm comes first and the
+        // no-game-mode constant last: ARTIST branches over the road-rage / normal pair to the 1.9 load
+        // (0x82388E6C beq -> 0x82388E98), and reaches KF_NORMAL_TIME_IN_TAKEDOWN_CAM as the static at
+        // 0x8202AE8C - 8 (0x82388E90).
         GameStateModuleIO::PlayerInvulnerableAction lPlayerInvulnerableAction;
         lPlayerInvulnerableAction.mfInvulnerableTime =
-            (!mpModeManager->IsInGameMode()
-                 ? KF_PURSUIT_TIME_IN_TAKEDOWN_CAM
-                 : (mpModeManager->GetCurrentGameModeType() == GameStateModuleIO::E_MODE_ROAD_RAGE
+            (mpModeManager->IsInGameMode()
+                 ? (mpModeManager->GetCurrentGameModeType() == GameStateModuleIO::E_MODE_ROAD_RAGE
                         ? KF_ROAD_RAGE_TIME_IN_TAKEDOWN_CAM
-                        : KF_NORMAL_TIME_IN_TAKEDOWN_CAM))
+                        : KF_NORMAL_TIME_IN_TAKEDOWN_CAM)
+                 : KF_PURSUIT_TIME_IN_TAKEDOWN_CAM)
             + KF_POST_TAKEDOWN_INVULNERABLE_TIME;
         lpOutActionQueue->AddGameAction(lPlayerInvulnerableAction);
 
