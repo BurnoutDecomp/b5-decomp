@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "rw/rwcore_structs.h"
+#include "rw/math/fpu/scalar_operation.h"
 #include <xtl.h>
 #include <pix.h>
 #include <ppcintrinsics.h>
@@ -172,7 +173,9 @@ namespace CgsDev
         gfCounterScale = 100.0f / lfFrequency;
     }
 
-    // ARTIST82825350: each conversion/multiply/divide rounds to single precision.
+    // DecFIGS CgsPerfMonCpuPS3.cpp:93-164 lists the counter, loop index,
+    // reciprocal and Min/Max calls. ARTIST 0x82825364 passes a LARGE_INTEGER
+    // to the X360 timer API and 0x828253A8-0x82825400 selects the refresh rate.
     void PerfMonCpu::StopProfiling()
     {
         LARGE_INTEGER lNow;
@@ -180,39 +183,43 @@ namespace CgsDev
         f32 lfGameFrequency;
         switch (meGameFrequency)
         {
-        case E_PMF_60HZ: lfGameFrequency = 59.94f; break;
-        case E_PMF_50HZ: lfGameFrequency = 50.0f; break;
-        case E_PMF_30HZ: lfGameFrequency = 29.97f; break;
-        case E_PMF_25HZ: lfGameFrequency = 25.0f; break;
+        case E_PMF_25HZ: lfGameFrequency = 25.0f; break; // ARTIST 0x82004FD8
+        case E_PMF_30HZ: lfGameFrequency = 29.97f; break; // ARTIST 0x820DD488
+        case E_PMF_50HZ: lfGameFrequency = 50.0f; break; // ARTIST 0x820138DC
         default:
-            MonitorAssert("invalid game frequency", CGS_ASSERT_LOCATION(gpcX360Source, 137));
-            lfGameFrequency = 59.94f;
+            CGS_FAIL_AT("invalid game frequency", gpcX360Source, 137);
+        case E_PMF_60HZ:
+            lfGameFrequency = 59.94f; // ARTIST 0x820DD46C
             break;
         }
-        const f32 lfInverseIterations = 1.0f / static_cast<f32>(miNumIterations);
+        f32 lfRecipNumIterations = 1.0f / static_cast<f32>(miNumIterations); // ARTIST 0x82001C98
+        // The PS3 cost convertor is f64. ARTIST 0x82825450 loads the X360
+        // convertor as f32 once for the monitor loop.
+        const f32 lfCostToPercentageConvertor = gfCounterScale;
         for (s32 liIndex = 0; liIndex < miMonitorCount; ++liIndex)
         {
-            PerfMonCpuInstance& lrInstance = mpMonitorsArray[liIndex];
-            if (lrInstance.miNumCalls > lrInstance.miMaxCalls)
-                lrInstance.miMaxCalls = lrInstance.miNumCalls;
-            const f32 lfTicks = static_cast<f32>(static_cast<double>(lrInstance.mu64Value));
-            const f32 lfTime = lfTicks * gfCounterScale;
-            f32 lfCurrent = lfTime * lfGameFrequency;
-            if (lrInstance.mbScaled)
+            // ARTIST 0x82825460-0x82825560 rereads the array between updates.
+            if (mpMonitorsArray[liIndex].miNumCalls > mpMonitorsArray[liIndex].miMaxCalls)
+                mpMonitorsArray[liIndex].miMaxCalls = mpMonitorsArray[liIndex].miNumCalls;
+            // ARTIST 0x82825490-0x828254A0 rounds the Xbox 360 value to f32.
+            f32 lfValue = static_cast<f32>(static_cast<double>(mpMonitorsArray[liIndex].mu64Value))
+                          * lfCostToPercentageConvertor * lfGameFrequency;
+            if (mpMonitorsArray[liIndex].mbScaled)
             {
-                lrInstance.miNumCalls /= miNumIterations;
-                lfCurrent *= lfInverseIterations;
+                mpMonitorsArray[liIndex].miNumCalls /= miNumIterations;
+                mpMonitorsArray[liIndex].mfCurrentValue = lfValue * lfRecipNumIterations;
             }
-            lrInstance.mfCurrentValue = lfCurrent;
-            lrInstance.mfAverageAccumulator += lrInstance.mfCurrentValue;
-            if (!mbIgnoreZeroCallsInAverage || lrInstance.mfCurrentValue > 0.0f)
-                ++lrInstance.miFrameCounter;
-            if (lrInstance.miFrameCounter > 0)
-                lrInstance.mfAverageValue = lrInstance.mfAverageAccumulator / static_cast<f32>(lrInstance.miFrameCounter);
-            const f32 lfDifference = lrInstance.mfMinMaxValue - lrInstance.mfCurrentValue;
-            lrInstance.mfMinMaxValue = static_cast<f32>(lrInstance.mbMinimum
-                ? __fsel(lfDifference, lrInstance.mfCurrentValue, lrInstance.mfMinMaxValue)
-                : __fsel(lfDifference, lrInstance.mfMinMaxValue, lrInstance.mfCurrentValue));
+            else
+                mpMonitorsArray[liIndex].mfCurrentValue = lfValue;
+            mpMonitorsArray[liIndex].mfAverageAccumulator += mpMonitorsArray[liIndex].mfCurrentValue;
+            if (!mbIgnoreZeroCallsInAverage || mpMonitorsArray[liIndex].mfCurrentValue > 0.0f) // ARTIST 0x82001CC0
+                ++mpMonitorsArray[liIndex].miFrameCounter;
+            if (mpMonitorsArray[liIndex].miFrameCounter > 0)
+                mpMonitorsArray[liIndex].mfAverageValue = mpMonitorsArray[liIndex].mfAverageAccumulator /
+                    static_cast<f32>(mpMonitorsArray[liIndex].miFrameCounter);
+            mpMonitorsArray[liIndex].mfMinMaxValue = mpMonitorsArray[liIndex].mbMinimum
+                ? rw::math::fpu::Min(mpMonitorsArray[liIndex].mfMinMaxValue, mpMonitorsArray[liIndex].mfCurrentValue)
+                : rw::math::fpu::Max(mpMonitorsArray[liIndex].mfMinMaxValue, mpMonitorsArray[liIndex].mfCurrentValue);
         }
     }
 
