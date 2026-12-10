@@ -38,7 +38,7 @@
 //                                     per channel -- PolySynth loads 0x38(this + channel))
 //   +0x3A  mucIsMpeg25               (MPEG 2.5 flag)
 //   +0x3B  mucIsLsf                  (low-sampling-frequency: MPEG 2 or 2.5)
-//   +0x3C  mucSampleRateIndex2       (secondary sample-rate table index)
+//   +0x3C  sfreq                      (PDB name; secondary sample-rate table index)
 //   +0x3E  mucVersionLowBit          (version-id low bit)
 //   +0x3F  mucProtectionBit          (CRC-protection-absent bit)
 //   +0x40  mucBitRateIndex           (raw 4-bit bitrate index)
@@ -122,8 +122,8 @@ public:
     u8    mucPolySynthPhase[2];     // +0x38 .. +0x39  (per-channel; asm indexes 0x38(this + channel))
     u8    mucIsMpeg25;              // +0x3A
     u8    mucIsLsf;                 // +0x3B
-    u8    mucSampleRateIndex2;      // +0x3C
-    u8    mPad3D;                   // +0x3D  (opaque)
+    u8    sfreq;                    // +0x3C
+    u8    max_gr;                   // +0x3D  (PDB name; no stage here reads it)
     u8    mucVersionLowBit;         // +0x3E
     u8    mucProtectionBit;         // +0x3F
     u8    mucBitRateIndex;          // +0x40

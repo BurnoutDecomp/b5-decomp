@@ -180,7 +180,7 @@ s32 CMpegBase::ProcessHeader(u32 uHeader)
     {
         const u8 ucLsf = mucIsLsf;
         mucSampleRateIndex = static_cast<u8>(3 * ucLsf + ucSampleRateRaw);
-        mucSampleRateIndex2 = static_cast<u8>((ucLsf == 0 ? 3 : 0) + ucSampleRateRaw);
+        sfreq = static_cast<u8>((ucLsf == 0 ? 3 : 0) + ucSampleRateRaw);
     }
 
     // Mono when channel mode == 3, stereo otherwise.

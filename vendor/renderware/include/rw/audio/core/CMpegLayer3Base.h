@@ -1,0 +1,113 @@
+#pragma once
+
+// =====================================================================================
+// rw::audio::core::CMpegLayer3Base
+//
+// The MPEG Layer III decode stages shared by rw::audio::core::Layer3Dec and
+// rw::audio::core::EALayer3Core: Huffman table setup, the |x|^(4/3) expansion, scale-factor
+// dequantisation, joint stereo, short-block reordering, alias reduction and the hybrid
+// (IMDCT + overlap-add) synthesis.
+//
+// LAYOUT AND NAMES. The X360 audio PDB declares this class (sizeof 0x2DC, base
+// rw::audio::core::CMpegBase, 0x50 bytes) with the member names below and the function names
+// and parameter names used in CMpegLayer3Base.cpp; ARTIST's reads agree with every offset
+// (HuffmanTableSetup 0x82B8C068, Dequantize 0x82B8C368, Stereo 0x82B8C628, Hybrid 0x82B8DFB0).
+// The PDB is a different build of the library: its code sizes differ from ARTIST's, and
+// where the two disagree on a signature (Reorder) ARTIST's assembly decides.
+// =====================================================================================
+
+#include "types.hpp" // u8, u16, u32, s16, s32, f32
+#include "rw/audio/core/CMpegBase.h"
+
+namespace rw
+{
+namespace audio
+{
+namespace core
+{
+
+// One Huffman table descriptor (PDB rw::audio::core::HuffTable, sizeof 8).
+struct HuffTable
+{
+    u16 tableSize;
+    s16 *pEntries;
+};
+
+// Layer III granule side information (PDB rw::audio::core::GranuleInfo, sizeof 0x18).
+struct GranuleInfo
+{
+    u16 part2And3Length;       // +0x00
+    u16 bigValues;             // +0x02
+    u16 scaleFacCompress;      // +0x04
+    u8 globalGain;             // +0x06
+    u8 windowSwitchingFlag;    // +0x07
+    u8 blockType;              // +0x08
+    u8 mixedBlockFlag;         // +0x09
+    u8 region0Count;           // +0x0A
+    u8 region1Count;           // +0x0B
+    u8 tableSelect[3];         // +0x0C
+    u8 count1TableSelect;      // +0x0F
+    u8 subBlockGain[3];        // +0x10
+    u8 preFlag;                // +0x13
+    u32 scaleFacScale;         // +0x14
+};
+
+// Scale factors of one channel (PDB rw::audio::core::Layer3ScaleFactors, sizeof 0x7C).
+struct Layer3ScaleFactors
+{
+    s16 longBlock[23];         // +0x00
+    s16 shortBlock[3][13];     // +0x2E
+};
+
+// The alias-reduction butterfly coefficients (PDB rw::audio::core::AntiAliasCoefficients, sizeof 0x40).
+struct AntiAliasCoefficients
+{
+    f32 cs[8];
+    f32 ca[8];
+};
+
+struct Layer3Temp;
+
+class CMpegLayer3Base : public CMpegBase
+{
+public:
+    static AntiAliasCoefficients sAntiAliasCoefficients;
+
+    CMpegLayer3Base();
+    virtual ~CMpegLayer3Base();
+
+    s32 AllocateHybrid(s32 numChannels);
+    void SToPowerOf4over3(s32 SToPowerOf4over3Count, s16 *pSToPowerOf4over3Input, f32 *pSToPowerOf4over3Results);
+    void I_Stereo_K_Values(u32 is_pos, u32 io_type, u32 i, f32 (*k)[576]);
+    void Dequantize(u32 ch, u32 gr, f32 *samples);
+    void Stereo(s32 gr, f32 *samples);
+    void Reorder(u32 ch, u32 gr, f32 *inputSamples, f32 *outputSamples);
+    void AntiAlias(u32 ch, u32 gr, f32 *samples);
+    // Declared from the PDB and ARTIST 0x82B8DFB0 (368 bytes). NOT DEFINED YET: it calls three file-static kernels ARTIST
+    // keeps unnamed (0x82B8D470 972 B, 0x82B8D840 1408 B, 0x82B8DDC0 492 B: the 12- and 36-point IMDCTs and the overlap-add),
+    // which have no body in the tree either.
+    void Hybrid(s32 ch, s32 gr, f32 *outputSamples);
+
+private:
+    void HuffmanTableSetup();
+
+public:
+    HuffTable mHuffTables[32];                       // 0x050
+    Layer3Temp *mpTemp;                              // 0x150
+    GranuleInfo mGranuleInfo[2][2];                  // 0x154  [channel][granule]
+    Layer3ScaleFactors mScaleFactors[2];             // 0x1B4  [channel]
+    const f32 *mpTwoToNegativeQuarterPower;          // 0x2AC
+    const f32 *mpLoadedTwoToNegativeQuarterPower;    // 0x2B0
+    s16 *mpLoadedTableSelect[3];                     // 0x2B4
+    f32 (*mpPrevBlockX4)[8][18][4];                  // 0x2C0
+    f32 (*mpLoadedPrevBlockX4)[8][18][4];            // 0x2C4
+    u32 *mpIs_pos;                                   // 0x2C8
+    f32 *mpIs_rat_io;                                // 0x2CC
+    f32 (*mpK)[2][576];                              // 0x2D0
+    s32 mFrameStart;                                 // 0x2D4
+    u16 mTwoToNegativeQuarterPowerTableSize;         // 0x2D8
+};
+
+} // namespace core
+} // namespace audio
+} // namespace rw

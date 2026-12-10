@@ -40,8 +40,12 @@ public:
 
     // The first four bytes of a four- or eight-byte source (a format tag, a CHUNK) in memory order, through a buffer of the source's size
     // (mp3ParseStreamerChunk's riff type and chunk id, ARTIST 0x82B81BE8..0x82B81C14 and 0x82B81C40..0x82B81C64: lbz from the header, stb into the slot, lwz back).
-    // PROVISIONAL NAME: the X360 audio PDB lists no `CopyU4`; it is the non-reversing sibling of Reverse4_8 (destination
-    // bytes, source bytes).
+    // PROVISIONAL NAME: no DWARF/PS3/SDK/PDB name found; ARTIST 0x82B81BE8 / 0x82B81C40. The X360 audio PDB lists CopyU and
+    // the Reverse* forms only. The shape is the evidence: ARTIST's mp3ParseStreamerChunk reads these fields in memory order
+    // (not reversed) through a stack slot as large as the SOURCE field (the 8-byte CHUNK header takes an 8-byte slot, a
+    // 4-byte tag a 4-byte one), storing the first four bytes with stb straight to sp+slot and loading the T back with one lwz;
+    // CopyU's counted byte loop (the form wavePlayMem uses) does not produce that, and Reverse4_8 is the same form with the
+    // bytes read backwards, so this is its non-reversing sibling. Replace the name if the PDB's member for it turns up.
     template <class T, class U>
     static inline void CopyU4(T& dst, U& src)
     {
