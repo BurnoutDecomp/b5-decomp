@@ -10,7 +10,7 @@
 // and gLightDirection / gLightColour / gShinyParams against the PIXEL one. The
 // original re-asserts "mapVertexProgramBuffer[ li8Program ] != NULL" /
 // "mapPixelProgramBuffer[ li8Program ] != NULL" (CgsImRenderer.h:570 / :554)
-// before every one of the six lookups; hoisted to one check per program.
+// before every one of the six lookups.
 //
 
 #include "GameSource/Effects/Particles/Native/BrnIm3dTexPlusLighting.h"
@@ -23,48 +23,44 @@ namespace BrnGraphics
 {
     void Im3dTexPlusLighting::Construct(rw::IResourceAllocator* lpAllocator)
     {
-        const void* const lapVertexProgramBinary[1] = { BrnParticlePrograms::gaWorldTexturedVertex };
-        const void* const lapPixelProgramBinary[1] = { BrnParticlePrograms::gaWorldTexturedPixel };
-        const u32   lauVertexProgramSize[1]   = { sizeof(BrnParticlePrograms::gaWorldTexturedVertex) };
-        const u32   lauPixelProgramSize[1]    = { sizeof(BrnParticlePrograms::gaWorldTexturedPixel) };
+        const void* lapVertexProgramBinary[CgsGraphics::KI8_MAX_PROGRAMS];
+        u32 lauVertexProgramSize[CgsGraphics::KI8_MAX_PROGRAMS];
+        const void* lapPixelProgramBinary[CgsGraphics::KI8_MAX_PROGRAMS];
+        u32 lauPixelProgramSize[CgsGraphics::KI8_MAX_PROGRAMS];
+        lapVertexProgramBinary[0] = BrnParticlePrograms::gaWorldTexturedVertex;
+        lauVertexProgramSize[0] = sizeof(BrnParticlePrograms::gaWorldTexturedVertex);
+        lapPixelProgramBinary[0] = BrnParticlePrograms::gaWorldTexturedPixel;
+        lauPixelProgramSize[0] = sizeof(BrnParticlePrograms::gaWorldTexturedPixel);
         CgsGraphics::ImRenderer<WorldTexturedVertex>::Construct(
             lpAllocator,
             lapVertexProgramBinary, lauVertexProgramSize,
-            lapPixelProgramBinary,  lauPixelProgramSize,
+            lapPixelProgramBinary, lauPixelProgramSize,
             1);
 
-        renderengine::ProgramBufferData* const lpVertexProgram =
-            reinterpret_cast<renderengine::ProgramBufferData*>(mapVertexProgramBuffer[0]);
-        CGS_ASSERT(lpVertexProgram != 0, "mapVertexProgramBuffer[ li8Program ] != NULL");
-        if (lpVertexProgram != 0)
-        {
-            renderengine::ProgramBuffer::GetVariableHandleByName(
-                lpVertexProgram, reinterpret_cast<const u8*>("gaWorldTransforms"),
-                &mTransformArrayStateHandle);
-            renderengine::ProgramBuffer::GetVariableHandleByName(
-                lpVertexProgram, reinterpret_cast<const u8*>("gViewProjection"),
-                &mViewProjectionMatrixStateHandle);
-            renderengine::ProgramBuffer::GetVariableHandleByName(
-                lpVertexProgram, reinterpret_cast<const u8*>("gEyeLocation"),
-                &mEyeStateHandle);
-        }
-
-        renderengine::ProgramBufferData* const lpPixelProgram =
-            reinterpret_cast<renderengine::ProgramBufferData*>(mapPixelProgramBuffer[0]);
-        CGS_ASSERT(lpPixelProgram != 0, "mapPixelProgramBuffer[ li8Program ] != NULL");
-        if (lpPixelProgram != 0)
-        {
-            renderengine::ProgramBuffer::GetVariableHandleByName(
-                lpPixelProgram, reinterpret_cast<const u8*>("gLightDirection"),
-                &mWorldLightDirectionStateHandle);
-            renderengine::ProgramBuffer::GetVariableHandleByName(
-                lpPixelProgram, reinterpret_cast<const u8*>("gLightColour"),
-                &mLightColourStateHandle);
-            renderengine::ProgramBuffer::GetVariableHandleByName(
-                lpPixelProgram, reinterpret_cast<const u8*>("gShinyParams"),
-                &mShinyParamsStateHandle);
-        }
-
+        // ARTIST 0x82295020 passes the checked program and byte string to the SDK lookup.
+        renderengine::ProgramBuffer::GetVariableHandleByName(
+            reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(0)),
+            reinterpret_cast<const u8*>("gaWorldTransforms"), &mTransformArrayStateHandle);
+        // ARTIST 0x82295058 passes the checked program and byte string to the SDK lookup.
+        renderengine::ProgramBuffer::GetVariableHandleByName(
+            reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(0)),
+            reinterpret_cast<const u8*>("gViewProjection"), &mViewProjectionMatrixStateHandle);
+        // ARTIST 0x82295090 passes the checked program and byte string to the SDK lookup.
+        renderengine::ProgramBuffer::GetVariableHandleByName(
+            reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(0)),
+            reinterpret_cast<const u8*>("gEyeLocation"), &mEyeStateHandle);
+        // ARTIST 0x822950D0 passes the checked program and byte string to the SDK lookup.
+        renderengine::ProgramBuffer::GetVariableHandleByName(
+            reinterpret_cast<const renderengine::ProgramBufferData*>(GetPixelProgram(0)),
+            reinterpret_cast<const u8*>("gLightDirection"), &mWorldLightDirectionStateHandle);
+        // ARTIST 0x82295108 passes the checked program and byte string to the SDK lookup.
+        renderengine::ProgramBuffer::GetVariableHandleByName(
+            reinterpret_cast<const renderengine::ProgramBufferData*>(GetPixelProgram(0)),
+            reinterpret_cast<const u8*>("gLightColour"), &mLightColourStateHandle);
+        // ARTIST 0x82295140 passes the checked program and byte string to the SDK lookup.
+        renderengine::ProgramBuffer::GetVariableHandleByName(
+            reinterpret_cast<const renderengine::ProgramBufferData*>(GetPixelProgram(0)),
+            reinterpret_cast<const u8*>("gShinyParams"), &mShinyParamsStateHandle);
     }
 
     // SetTransformArray is header-inline in DWARF (BrnIm3dTexPlusLighting.h:118) like its five siblings, which now live
