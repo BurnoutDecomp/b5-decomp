@@ -1,5 +1,6 @@
 #include "GameShared/GameClasses/Graphics/CgsModel.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"      // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"  // ShaderConstantTable
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcherCommands.h" // DrawRenderable::AddToBin
 #include "rw/core/stdc/util.h"
@@ -453,7 +454,8 @@ namespace ModelInstanceCollector
                 // (index != 255 && index < mu8NumRenderables) -- 0x82801DC0..0x82801E04
                 // is that accessor, byte for byte.
                 const Renderable* lpRenderable = lpModel->GetRenderable(leLodState);
-                CGS_ASSERT(lpRenderable != 0, "Missing renderable in a model");
+                CGS_ASSERT_STREAM_AT(lpRenderable != 0, "Missing renderable in a model",
+                                     CGS_ARTIST_FILE_CGSMODEL_H, 403);
                 CGS_ASSERT_AT(spDispatchFrame != 0, "lpDispatchFrame", CGS_ARTIST_FILE_CGSMODEL_H, 404);
 
                 DispatchList* lpDispatchList =

@@ -29,6 +29,7 @@
 #include "GameShared/GameClasses/Graphics/CgsRenderTarget.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/shadowingdevice.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
@@ -84,7 +85,8 @@ CgsRenderTarget::CgsRenderTarget()
 // USE_PROVIDED when the depth record already carries a Target*, else CREATE/NONE from its in-use flag.
 void CgsRenderTarget::Construct(rw::IResourceAllocator* lpAllocator)
 {
-    CGS_ASSERT(lpAllocator != 0, "Must have allocator to construct render target\n");
+    CGS_ASSERT_STREAM_AT(lpAllocator != 0, "Must have allocator to construct render target\n",
+                         CGS_ARTIST_CGSRENDERTARGET_FILE, 49);
 
     mpAllocator = lpAllocator;
 

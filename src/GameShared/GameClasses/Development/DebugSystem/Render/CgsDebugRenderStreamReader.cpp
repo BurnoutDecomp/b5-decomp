@@ -1,11 +1,14 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRenderStreamReader.h"
 
-#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (buffer-allocation guard)
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugManager.h"         // DebugManager::ThreadSafeAquire/Release
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"  // DebugInterface::GetRender
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"        // DebugRender queues
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRenderCommon.h"  // Internal::DebugStreamInput
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                               // gpDebugPrint (bad-id warning)
+
+#define CGS_ARTIST_CGSDEBUGRENDERSTREAMREADER_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Render/CgsDebugRenderStreamReader.cpp"
 
 // CgsDev::DebugRenderStreamReader. Reconstructed from BURNOUT_X360_ARTIST.XEX:
 //   Construct(IResourceAllocator*, liMaxCommands, liDataBufferSize) @ 0x82820CE8
@@ -44,7 +47,8 @@ namespace CgsDev
         rw::Resource lDataRes = lpAllocator->DoAllocate(lDataDesc, NULL);
         void* lpDataBuffer = lDataRes.m_baseResources[0];
 
-        CGS_ASSERT(lpResultBuffer != NULL && lpDataBuffer != NULL, "Failed to allocate buffers\n");
+        CGS_ASSERT_STREAM_AT(lpResultBuffer != NULL && lpDataBuffer != NULL,
+                             "Failed to allocate buffers\n", CGS_ARTIST_CGSDEBUGRENDERSTREAMREADER_FILE, 72);
 
         mInput.Construct(lpResultBuffer, liResultBufferSize, KI_PAGE_SIZE,
                          lpDataBuffer, liDataBufferSize);

@@ -615,7 +615,7 @@ bool ParticleModule::LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutput)
             const AcquireResponse* const lpReply = reinterpret_cast<const AcquireResponse*>(lpEvent);
             if (lpReply->miEventId != 0)
             {
-                CGS_FAIL("Invalid event id\n");
+                CGS_FAIL_AT("Invalid event id\n", CGS_ARTIST_FILE, 2897);
                 continue;
             }
             CgsResource::ResourceHandle lHandle;
@@ -887,7 +887,7 @@ bool ParticleModule::LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutput)
         break;
     }
     default:
-        CGS_FAIL("Invalid Stage\n");
+        CGS_FAIL_AT("Invalid load stage\n", CGS_ARTIST_FILE, 3246);
         break;
     }
 
