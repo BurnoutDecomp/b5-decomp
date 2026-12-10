@@ -562,7 +562,8 @@ bool HardNoGoMap::MapSquareOccupied(s32 liWidth, s32 liHeight)
         return true;
     }
 
-    CGS_ASSERT(mbReady, "Hard No Go Secton not ready\n");
+    // ARTIST 0x8276888C streams this message and reports BrnHardNoGoMap.cpp:868.
+    CGS_ASSERT_STREAM_AT(mbReady, "Hard No Go Secton not ready\n", CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE, 868);
 
     const MapData lMapMask = static_cast<MapData>(1u << liWidth);
     return (mHNGMap[liHeight] & lMapMask) == lMapMask;
