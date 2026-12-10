@@ -90,17 +90,6 @@ static const unsigned char to_upper[256] =
     0xF0, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF,
 };
 
-// Select from the same translation tables when the original lookup is signed.
-static unsigned char _TagFieldDecodeSigned(unsigned char uChar)
-{
-    const s32 iChar = (signed char)uChar;
-    const s32 iHexCount = (s32)sizeof(hex_encode);
-    if (iChar >= 0)
-        return hex_decode[iChar];
-    if (iChar >= -iHexCount)
-        return hex_encode[iChar + iHexCount];
-    return char_encode[iChar + iHexCount + (s32)sizeof(char_encode)];
-}
 static const char flag_encode[33] = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ0123-";
 
 // Field divider, and whether a setter also writes it after its value (TagFieldDivider,
@@ -252,14 +241,12 @@ static s32 _TagFieldSetupCancel(unsigned char* pRecord, unsigned char* pAppend)
 // DecFIGS lobbytagfield.c:432. The ARTIST setters inline this finalization.
 static __inline s32 _TagFieldSetupTerm(char* pRecord, char* pAppend, const char* pName)
 {
-    char* pTerm = pAppend;
     if ((g_divafter != 0) && (pName != NULL))
     {
-        pTerm = pAppend + 1;
-        *pAppend = g_divider;
+        *pAppend++ = g_divider;
     }
-    *pTerm = 0;
-    return (s32)(pTerm - pRecord);
+    *pAppend = 0;
+    return (s32)(pAppend - pRecord);
 }
 
 
@@ -581,41 +568,46 @@ s32 TagFieldSetNumber(char* pRecord, s32 iReclen, const char* pName, s32 iValue)
     unsigned char* pAppend;
     unsigned char strData[12];
 
-    if ((iValue >= 0) && (iValue < 10))
+    // The PS3 body (and ARTIST 0x82B184E0..0x82B184F4) copies the value first and negates it only inside the iValue < 10 test.
+    uValue = iValue;
+    if (iValue < 10)
     {
-        // single digit fast path
-        if ((pAppend = _TagFieldSetupAppend((unsigned char*)(pRecord), iReclen, pName, 1)) == NULL)
-        {
-            return -1;
-        }
-        *pAppend++ = (unsigned char)('0' + iValue);
-    }
-    else
-    {
-        uValue = (iValue < 0) ? (u32)-iValue : (u32)iValue;
-        pData = strData + sizeof(strData) - 1;
-        *pData = 0;
-        do
-        {
-            *--pData = (unsigned char)('0' + (uValue % 10));
-            uValue /= 10;
-        }
-        while (uValue != 0);
         if (iValue < 0)
         {
-            *--pData = '-';
+            uValue = -iValue;
         }
-        iLength = (s32)(strData + sizeof(strData) - 1 - pData);
-        if ((pAppend = _TagFieldSetupAppend((unsigned char*)(pRecord), iReclen, pName, iLength)) == NULL)
+        else
         {
-            return -1;
-        }
-        while (*pData != 0)
-        {
-            *pAppend++ = *pData++;
+            // single digit fast path
+            if ((pAppend = _TagFieldSetupAppend((unsigned char*)(pRecord), iReclen, pName, 1)) == NULL)
+            {
+                return -1;
+            }
+            *pAppend++ = (unsigned char)('0' + iValue);
+            return _TagFieldSetupTerm((char*)pRecord, (char*)pAppend, pName);
         }
     }
-
+    pData = strData + sizeof(strData) - 1;
+    *pData = 0;
+    do
+    {
+        *--pData = (unsigned char)('0' + (uValue % 10));
+        uValue /= 10;
+    }
+    while (uValue != 0);
+    if (iValue < 0)
+    {
+        *--pData = '-';
+    }
+    iLength = (s32)(strData + sizeof(strData) - 1 - pData);
+    if ((pAppend = _TagFieldSetupAppend((unsigned char*)(pRecord), iReclen, pName, iLength)) == NULL)
+    {
+        return -1;
+    }
+    while (*pData != 0)
+    {
+        *pAppend++ = *pData++;
+    }
     return _TagFieldSetupTerm((char*)pRecord, (char*)pAppend, pName);
 }
 
@@ -669,15 +661,19 @@ s32 TagFieldSetNumber64(char* pRecord, s32 iReclen, const char* pName, s64 iValu
 
 s32 TagFieldGetNumber(const char* pData, s32 iDefval)
 {
-    s32 iSign = 1;
+    s32 iSign;
     u32 uDigit;
     u32 uValue;
-    u32 uBase = 10;
+    u32 uBase;
 
+    iSign = 1;
+    uBase = 10;
     if (pData == NULL)
     {
         return iDefval;
     }
+    // The digit lookup is hex_decode[*pData] through a plain char, which ARTIST reads sign-extended (extsb, 0x82B187A0 / 0x82B187B8)
+    // from the table at 0x82146258; the sign characters are tested in the order - $ + (0x82B18764..0x82B18788).
     if (*pData == '-')
     {
         iSign = -1;
@@ -692,9 +688,7 @@ s32 TagFieldGetNumber(const char* pData, s32 iDefval)
     {
         ++pData;
     }
-
-    // the digit lookup uses the signed character value (see the table block)
-    for (uValue = 0; (uDigit = _TagFieldDecodeSigned((unsigned char)*pData)) < uBase; ++pData)
+    for (uValue = 0; (uDigit = hex_decode[*pData]) < uBase; ++pData)
     {
         uValue = (uValue * uBase) + uDigit;
     }
@@ -954,26 +948,26 @@ s32 TagFieldGetString(const char* data, char* buffer, s32 buflen, const char* de
     }
 
     ptr = (const unsigned char*)(data);
-    term = ' ';
     if (*ptr == '"')
     {
-        term = '"';
+        term = *ptr;
         ++ptr;
     }
+    else
+    {
+        term = ' ';
+    }
 
-    // no buffer: return the decoded length
+    // no buffer: return the decoded length (PS3 loop: the terminator test first, then the control-character test)
     if (buffer == NULL)
     {
-        for (len = 0; *ptr != term; ++len, ++ptr)
+        for (len = 0; (*ptr != term) && (*ptr >= ' '); ++ptr)
         {
-            if (*ptr < ' ')
-            {
-                break;
-            }
             if ((*ptr == '%') && (ptr[1] >= ' ') && (ptr[2] >= ' '))
             {
                 ptr += 2;
             }
+            ++len;
         }
         return len;
     }
@@ -982,25 +976,25 @@ s32 TagFieldGetString(const char* data, char* buffer, s32 buflen, const char* de
     {
         return -1;
     }
-    for (len = 1; len < buflen; ++len)
+    len = 1;
+    while ((len < buflen) && (*ptr != term) && (*ptr >= ' '))
     {
-        if ((*ptr == term) || (*ptr < ' '))
-        {
-            break;
-        }
         if ((*ptr == '%') && (ptr[1] == '%'))
         {
             *buffer++ = '%';
             ptr += 2;
+            ++len;
         }
         else if ((*ptr == '%') && (ptr[1] >= ' ') && (ptr[2] >= ' '))
         {
             *buffer++ = (char)((hex_decode[ptr[1]] << 4) | hex_decode[ptr[2]]);
             ptr += 3;
+            ++len;
         }
         else
         {
             *buffer++ = (char)*ptr++;
+            ++len;
         }
     }
     *buffer = 0;
@@ -1415,7 +1409,6 @@ s32 TagFieldSetEpoch(char* pRecord, s32 iReclen, const char* pName, u32 uEpoch)
     struct tm* tm;
     struct tm tm2;
     unsigned char* pAppend;
-    s32 iIndex;
 
     if (uEpoch == 0)
     {
@@ -1431,9 +1424,7 @@ s32 TagFieldSetEpoch(char* pRecord, s32 iReclen, const char* pName, u32 uEpoch)
     {
         return -1;
     }
-    for (iIndex = 0; (pAppend[iIndex] = (unsigned char)strDate[iIndex]) != 0; ++iIndex)
-    {
-    }
+    strcpy((char*)pAppend, strDate);
     pAppend += iLength;
     return _TagFieldSetupTerm((char*)pRecord, (char*)pAppend, pName);
 }
@@ -1441,6 +1432,7 @@ s32 TagFieldSetEpoch(char* pRecord, s32 iReclen, const char* pName, u32 uEpoch)
 u32 TagFieldGetEpoch(const char* pData, u32 uDefval)
 {
     struct tm tm;
+    unsigned char uHex;
     u32 uDecimal;
     u32 uEpoch = 0;
     const char* pParse;
@@ -1449,9 +1441,8 @@ u32 TagFieldGetEpoch(const char* pData, u32 uDefval)
     {
         if (*pData == '$')
         {
-            // hex epoch (the digit lookup uses the signed character value)
-            u32 uHex;
-            for (pParse = pData + 1; (uHex = _TagFieldDecodeSigned((unsigned char)*pParse)) < 16; ++pParse)
+            // hex epoch (hex_decode[*pParse]: ARTIST sign-extends the character, extsb 0x82B19830)
+            for (pParse = pData + 1; (uHex = hex_decode[*pParse]) < 16; ++pParse)
             {
                 uEpoch = (uEpoch << 4) | uHex;
             }

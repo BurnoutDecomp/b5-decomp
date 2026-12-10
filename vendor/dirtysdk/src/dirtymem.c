@@ -7,16 +7,16 @@
 #include "dirtymem.h"
 #include "dirtylib.h"   // NetPrintf
 
-// Group stack: _DirtyMem_iGroup indexes the current top. The SDK's overflow test lets
-// the index reach 16 before it refuses a push, one past its 16-entry stack; the extra
-// slot keeps that seventeenth push inside this array instead of the next variable.
+// Group stack (DWARF dirtymem.c:28/:29: _DirtyMem_iGroup and _DirtyMem_iGroupStack[16], both internal). ARTIST's overflow test
+// (cmpwi 0x10 at 0x82B2ADE8) lets the index reach 16, one past the array; its overflow message is addressed from the stack's own
+// base (0x82B2ADF4: 0x82F7F9D8 + 0x40), i.e. the literal follows the array in .data.
 static s32 _DirtyMem_iGroup = 0;
-static s32 _DirtyMem_iGroupStack[16 + 1] =
+static s32 _DirtyMem_iGroupStack[16] =
 {
     ('d' << 24) | ('f' << 16) | ('l' << 8) | 't',
 };
 
-extern "C" void DirtyMemGroupEnter(s32 iGroup)
+void DirtyMemGroupEnter(s32 iGroup)
 {
     if (_DirtyMem_iGroup >= 16)
     {
@@ -26,7 +26,7 @@ extern "C" void DirtyMemGroupEnter(s32 iGroup)
     _DirtyMem_iGroupStack[++_DirtyMem_iGroup] = iGroup;
 }
 
-extern "C" void DirtyMemGroupLeave(void)
+void DirtyMemGroupLeave(void)
 {
     if (_DirtyMem_iGroup <= 0)
     {
@@ -36,7 +36,7 @@ extern "C" void DirtyMemGroupLeave(void)
     --_DirtyMem_iGroup;
 }
 
-extern "C" s32 DirtyMemGroupQuery(void)
+s32 DirtyMemGroupQuery(void)
 {
     return _DirtyMem_iGroupStack[_DirtyMem_iGroup];
 }

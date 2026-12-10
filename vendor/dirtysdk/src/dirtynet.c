@@ -222,20 +222,29 @@ s32 SockaddrInParse(struct sockaddr* sa, const char* pParse)
     s32 iReturn;
     s32 iPort;
     u32 uAddr;
-    u8* bytes;
 
-    // ARTIST 0x82B2D72C..0x82B2D754 zeroes the 16 bytes with inline stores (sth, three stw) where this call stays a memset
-    // call (score 39.4 on the remaining body); the original text of that zeroing is unrecovered.
-    memset(sa, 0, sizeof(*sa));
+    // dirtynet.c:402 (PS3 line table: one line): the family store, then 16 bits and three 32-bit words of sa_data zeroed as typed stores (ARTIST 0x82B2D72C..0x82B2D754 stores inline too).
     sa->sa_family = AF_INET;
+    *(u16*)sa->sa_data = 0;
+    *(u32*)&sa->sa_data[2] = 0;
+    *(u32*)&sa->sa_data[6] = 0;
+    *(u32*)&sa->sa_data[10] = 0;
 
     iReturn = SockaddrInParse2(&uAddr, &iPort, 0, pParse);
-    bytes = (u8*)sa;
-    bytes[7] = (u8)uAddr;
-    bytes[3] = (u8)iPort;
-    bytes[2] = (u8)(iPort >> 8);
-    bytes[6] = (u8)(uAddr >> 8);
-    bytes[5] = (u8)(uAddr >> 16);
-    bytes[4] = (u8)(uAddr >> 24);
+    {
+        u32 val2;
+
+        // dirtynet.c:408 (DWARF val2; the PS3 body copies uAddr and shifts it down one byte per store)
+        val2 = uAddr;
+        sa->sa_data[5] = (char)val2;
+        val2 >>= 8;
+        sa->sa_data[4] = (char)val2;
+        val2 >>= 8;
+        sa->sa_data[3] = (char)val2;
+        val2 >>= 8;
+        sa->sa_data[2] = (char)val2;
+        sa->sa_data[0] = (char)(iPort >> 8);
+        sa->sa_data[1] = (char)iPort;
+    }
     return iReturn;
 }

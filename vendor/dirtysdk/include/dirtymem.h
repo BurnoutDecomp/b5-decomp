@@ -8,7 +8,7 @@
 // interface defines them); every DirtySDK module allocates through them, tagged with
 // a four-character module id and the current memory group. The group is a small
 // stack the lobby pushes around allocations it makes on a caller's behalf.
-// Group bodies: ../src/dirtymem.cpp.
+// Group bodies: ../src/dirtymem.c.
 
 #ifdef __cplusplus
 extern "C" {

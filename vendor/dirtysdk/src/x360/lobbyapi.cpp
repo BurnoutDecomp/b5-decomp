@@ -987,12 +987,7 @@ extern "C" void LobbyApiSuspend(LobbyApiRefT* pLobbyApi)
     TagFieldPrintf(strSelect, sizeof(strSelect),
                    "INGAME=%d MESGS=%d MESGTYPES=%f USERS=%d GAMES=%d MYGAME=%d ROOMS=%d ASYNC=%d USERSETS=%d STATS=%d",
                    1, 1, (s32)0x02010080, 0, 0, 0, 0, 0, 0, 0);
-    const u32 uState = (u32)pLobbyApi->state;
-    if ((uState == 0x69646c65) || (uState == 0x61757468) ||
-        (uState == 0x61636374) || (uState == 0x736b6579))
-    {
-        LobbyApiRequestCB(pLobbyApi, 0x73656c65, strSelect, NULL, NULL); // sele
-    }
+    LobbyApiRequestCB(pLobbyApi, 0x73656c65, strSelect, NULL, NULL); // sele
 
     if (pLobbyApi->pPingManager != NULL)
     {
@@ -1025,12 +1020,7 @@ extern "C" void LobbyApiResume(LobbyApiRefT* pLobbyApi)
     char strSelect[32];
     strSelect[0] = 0;
     TagFieldSetNumber(strSelect, sizeof(strSelect), "INGAME", 0);
-    const u32 uState = (u32)pLobbyApi->state;
-    if ((uState == 0x69646c65) || (uState == 0x61757468) ||
-        (uState == 0x61636374) || (uState == 0x736b6579))
-    {
-        LobbyApiRequestCB(pLobbyApi, 0x73656c65, strSelect, NULL, NULL); // sele
-    }
+    LobbyApiRequestCB(pLobbyApi, 0x73656c65, strSelect, NULL, NULL); // sele
     DirtyMemGroupLeave();
     pLobbyApi->bSuspended = 0;
 }
@@ -1833,15 +1823,16 @@ extern "C" void LobbyApiXenonDisconnect(LobbyApiXenonRefT* pXenon)
 extern "C" s32 LobbyApiXenonSnoopRequest(LobbyApiXenonRefT* pXenon, s32 iKind,
                                            const char* pRequest, s32 iCallbackID)
 {
-    if (((u32)iKind == 0x6771776b) || ((u32)iKind == 0x67737461)) // gqwk/gsta
+    // ARTIST 0x82B31F80..0x82B31FB8 compares iKind signed (cmpw); the second search kind loads 0x67736561 (gsea) at 0x82B31F8C.
+    if ((iKind == 0x6771776b) || (iKind == 0x67736561)) // gqwk/gsea
     {
         return _LobbyApiXenonSearch(pXenon, iKind, pRequest, iCallbackID);
     }
-    if ((u32)iKind == 0x6d657367) // msg
+    if (iKind == 0x6d657367) // msg
     {
         return _LobbyApiXenonSnoopMessageRequest(pXenon, pRequest, iCallbackID);
     }
-    if ((u32)iKind == 0x726f6f6d) // room
+    if (iKind == 0x726f6f6d) // room
     {
         return _LobbyApiXenonSnoopRoomRequest(pXenon, pRequest, iCallbackID);
     }
