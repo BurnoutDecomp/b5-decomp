@@ -641,7 +641,6 @@ void RaceCarEntityModuleDebugComponent::RenderTrafficRelated(CgsDev::Debug2DImme
         mpRaceCarEntityModule->GetActiveRaceCar(mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex());
     CGS_ASSERT_AT(lpPlayerCar, "lpPlayerCar", CGS_ARTIST_FILE, 694);
 
-    CGS_ASSERT(lpPlayerCar->IsAttached(), "IsAttached()");   // the physics-state accessor's guard
     const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState = lpPlayerCar->GetPhysicsState();
     CGS_ASSERT_AT(lpRaceCarState, "lpRaceCarState", CGS_ARTIST_FILE, 697);
 

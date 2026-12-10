@@ -29,6 +29,7 @@
 #include "GameShared/GameClasses/Memory/CgsHeapMalloc.h"                   // CgsMemory::HeapMalloc::Malloc
 #include "SharedClasses/Graphics/TextureNameMapResourceType.h"             // TextureNameMap::Entry::HashString
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                         // CGS_ASSERT
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"
 
 namespace BrnParticle
 {
@@ -305,10 +306,8 @@ namespace Native
         // ARTIST builds the four lanes at 0x8227B08C-0x8227B0B8 and stores them at 0x8227B114.
         lpParticle->mScaleAlpha.Set(KF_ZERO, KF_ZERO, lrSizeScale, lrAlpha);
 
-        // `fsubs f13, last, t ; fsel f0, f13, last, t` -- Max<float>, with fsel's NaN polarity
-        // (an unordered difference selects the new time).
-        lpBank->mrLastSpawnTime = ((lpBank->mrLastSpawnTime - lrSpawnTime) >= 0.0f)
-                                ? lpBank->mrLastSpawnTime : lrSpawnTime;
+        // DecFIGS names Max<float>, which supplies the fsel at ARTIST 0x8227B128.
+        lpBank->mrLastSpawnTime = rw::math::vpu::Max<float>(lpBank->mrLastSpawnTime, lrSpawnTime);
 
         if (lpBank->muNextParticle == 0)
         {
