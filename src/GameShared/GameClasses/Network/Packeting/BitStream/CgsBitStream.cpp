@@ -64,12 +64,11 @@ namespace CgsNetwork
         CGS_ASSERT_AT(miBitReadPosition + liNumBits <= miBitWritePosition,
                       "miBitReadPosition + liNumBits <= miBitWritePosition", CGS_ARTIST_FILE, 164);
 
-        s32 liBitOffset = miBitReadPosition & 63;
         s32 liWordNum = miBitReadPosition >> 6;
-        const s32 liEndPosition = miBitReadPosition + liNumBits;
+        s32 liBitOffset = miBitReadPosition & 63;
+        miBitReadPosition += liNumBits;
         liBitsInFirstWord = 64 - liBitOffset;
         liBitsInSecondWord = liNumBits - liBitsInFirstWord;
-        miBitReadPosition = liEndPosition;
 
         if (liBitsInSecondWord > 0)
         {
@@ -77,7 +76,6 @@ namespace CgsNetwork
             luSecondValue = mpuBuffer[liWordNum + 1] >> (64 - liBitsInSecondWord);
             return (luFirstValue << liBitsInSecondWord) + luSecondValue;
         }
-        const u64 luMask = (1ull << liNumBits) - 1;
-        return (mpuBuffer[liWordNum] >> (liBitsInFirstWord - liNumBits)) & luMask;
+        return (mpuBuffer[liWordNum] >> (liBitsInFirstWord - liNumBits)) & ((1ull << liNumBits) - 1);
     }
 }

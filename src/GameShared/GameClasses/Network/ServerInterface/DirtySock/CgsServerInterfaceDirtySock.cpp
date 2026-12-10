@@ -437,14 +437,28 @@ namespace CgsNetwork
         }
     }
 
+    // DWARF CgsServerInterfaceDirtySock.cpp:665: the PS3 body tests lbSet (line 667) and makes the call with 1 or 0
+    // in each arm (lines 669 / 673; the compiler joins the two calls).
     void ServerInterfaceDirtySock::SetSuspendFlag(char* lpcBuffer, s32 liBufferLength,
                                                   const char* lpcFlag, bool lbSet)
     {
-        TagFieldSetNumber(lpcBuffer, liBufferLength, lpcFlag, lbSet ? 1 : 0);
+        if (lbSet)
+        {
+            TagFieldSetNumber(lpcBuffer, liBufferLength, lpcFlag, 1);
+        }
+        else
+        {
+            TagFieldSetNumber(lpcBuffer, liBufferLength, lpcFlag, 0);
+        }
     }
 
     void ServerInterfaceDirtySock::Suspend(s32 liUpdateFlags)
     {
+        // DWARF CgsServerInterfaceDirtySock.cpp:687..: lpcMessageBuffer (:689), liMessageBufferLength (:690),
+        // liMessageTypes (:721); the games component is read at each use (GetGameComponent, DWARF h:686).
+        char* lpcMessageBuffer;
+        s32   liMessageBufferLength;
+
         if (meStatus != E_STATUS_IDLE)
         {
             // An action is in flight: remember the request and retry from Update.
@@ -456,52 +470,56 @@ namespace CgsNetwork
         miSuspendUpdateFlags = 0;
         mbWaitingToSuspend   = false;
 
-        char* lpcMessageBuffer = GetMessageBuffer();
+        lpcMessageBuffer      = GetMessageBuffer();
+        liMessageBufferLength = GetMessageBufferLength();
         lpcMessageBuffer[0] = 0;
         LobbyApiSuspend(mpLobbyAPIRef);
 
-        SetSuspendFlag(lpcMessageBuffer, KI_MESSAGE_BUFFER_SIZE, "USERS",
+        SetSuspendFlag(lpcMessageBuffer, liMessageBufferLength, "USERS",
                        (liUpdateFlags & KI_SUSPENSION_UPDATE_MASK_USERS) != 0);
-        SetSuspendFlag(lpcMessageBuffer, KI_MESSAGE_BUFFER_SIZE, "GAMES",
+        SetSuspendFlag(lpcMessageBuffer, liMessageBufferLength, "GAMES",
                        (liUpdateFlags & KI_SUSPENSION_UPDATE_MASK_GAMES) != 0);
-        SetSuspendFlag(lpcMessageBuffer, KI_MESSAGE_BUFFER_SIZE, "MYGAME",
+        SetSuspendFlag(lpcMessageBuffer, liMessageBufferLength, "MYGAME",
                        (liUpdateFlags & KI_SUSPENSION_UPDATE_MASK_MYGAME) != 0);
-        SetSuspendFlag(lpcMessageBuffer, KI_MESSAGE_BUFFER_SIZE, "ROOMS",
+        SetSuspendFlag(lpcMessageBuffer, liMessageBufferLength, "ROOMS",
                        (liUpdateFlags & KI_SUSPENSION_UPDATE_MASK_ROOMS) != 0);
-        SetSuspendFlag(lpcMessageBuffer, KI_MESSAGE_BUFFER_SIZE, "MESGS",
+        SetSuspendFlag(lpcMessageBuffer, liMessageBufferLength, "MESGS",
                        (liUpdateFlags & KI_SUSPENSION_UPDATE_MASK_MESSAGES) != 0);
-        SetSuspendFlag(lpcMessageBuffer, KI_MESSAGE_BUFFER_SIZE, "ASYNC",
+        SetSuspendFlag(lpcMessageBuffer, liMessageBufferLength, "ASYNC",
                        (liUpdateFlags & KI_SUSPENSION_UPDATE_MASK_ASYNC) != 0);
-        SetSuspendFlag(lpcMessageBuffer, KI_MESSAGE_BUFFER_SIZE, "USERSETS",
+        SetSuspendFlag(lpcMessageBuffer, liMessageBufferLength, "USERSETS",
                        (liUpdateFlags & KI_SUSPENSION_UPDATE_MASK_USERSETS) != 0);
-
-        ServerInterfaceGames* lpGames =
-            static_cast<ServerInterfaceGames*>(maComponents[E_COMPONENTS_GAMES].mpComponent);
-        SetSuspendFlag(lpcMessageBuffer, KI_MESSAGE_BUFFER_SIZE, "INGAME",
-                       lpGames != 0 && lpGames->IsLocalPlayerInGame());
+        SetSuspendFlag(lpcMessageBuffer, liMessageBufferLength, "INGAME",
+                       static_cast<ServerInterfaceGames*>(GetGameComponent()) != 0 &&
+                       static_cast<ServerInterfaceGames*>(GetGameComponent())->IsLocalPlayerInGame());
 
         if ((liUpdateFlags & KI_SUSPENSION_UPDATE_MASK_MESSAGES) == KI_SUSPENSION_UPDATE_MASK_MESSAGES)
         {
             s32 liMessageTypes = 0x10000;
-            if (lpGames != 0 && lpGames->IsLocalPlayerInGame())
+            if (static_cast<ServerInterfaceGames*>(GetGameComponent()) != 0 &&
+                static_cast<ServerInterfaceGames*>(GetGameComponent())->IsLocalPlayerInGame())
             {
                 liMessageTypes = 0x10080;
             }
-            TagFieldSetFlags(lpcMessageBuffer, KI_MESSAGE_BUFFER_SIZE, "MESGTYPES", liMessageTypes);
+            TagFieldSetFlags(lpcMessageBuffer, liMessageBufferLength, "MESGTYPES", liMessageTypes);
         }
         else
         {
-            TagFieldSetNumber(lpcMessageBuffer, KI_MESSAGE_BUFFER_SIZE, "MESGTYPES", 0);
+            TagFieldSetNumber(lpcMessageBuffer, liMessageBufferLength, "MESGTYPES", 0);
         }
 
-        TagFieldSetNumber(lpcMessageBuffer, KI_MESSAGE_BUFFER_SIZE, "STATS",
-                          ((liUpdateFlags & KI_SUSPENSION_UPDATE_MASK_STATS) == KI_SUSPENSION_UPDATE_MASK_STATS)
-                              ? 500 : 0);
+        if ((liUpdateFlags & KI_SUSPENSION_UPDATE_MASK_STATS) == KI_SUSPENSION_UPDATE_MASK_STATS)
+        {
+            TagFieldSetNumber(lpcMessageBuffer, liMessageBufferLength, "STATS", 500);
+        }
+        else
+        {
+            TagFieldSetNumber(lpcMessageBuffer, liMessageBufferLength, "STATS", 0);
+        }
 
         StartActionCore("Suspend select request");
-        const s32 liResult = LobbyApiRequestCB(mpLobbyAPIRef, 0x73656C65 /* 'sele' */, lpcMessageBuffer,
-                                               &ServerInterfaceDirtySock::SuspendSelectCallback, this);
-        CGS_ASSERT_AT(liResult >= 0,
+        CGS_ASSERT_AT(LobbyApiRequestCB(mpLobbyAPIRef, 0x73656C65 /* 'sele' */, lpcMessageBuffer,
+                                        &ServerInterfaceDirtySock::SuspendSelectCallback, this) >= 0,
                    "DirtySock::LobbyApiRequestCB(GetLobbyAPIRef(), 'sele', lpcMessageBuffer, SuspendSelectCallback, this) >= 0", CGS_ARTIST_FILE, 759);
     }
 

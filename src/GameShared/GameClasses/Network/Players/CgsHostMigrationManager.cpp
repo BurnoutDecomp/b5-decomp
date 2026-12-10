@@ -25,7 +25,6 @@
 
 #include <cstdlib>   // qsort
 #include <cstring>   // memmove
-#define CGS_ARTIST_CGSHOSTKEEPALIVEMESSAGE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/Messages/CgsHostKeepAliveMessage.h"
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameShared\\GameClasses\\Network\\Players\\CgsHostMigrationManager.cpp".
 
 namespace CgsSystem { class TimerStatus; }
@@ -341,48 +340,45 @@ namespace CgsNetwork
     }
 
     // -------------------------------------------------------------------------------
-    void HostMigrationManager::RemovePlayer(NetworkPlayerID liPlayerID)
+    void HostMigrationManager::RemovePlayer(NetworkPlayerID lPlayerID)
     {
-        CGS_ASSERT_AT(liPlayerID != KI_INVALID_PLAYER_ID, "lPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 784);
+        // DWARF CgsHostMigrationManager.cpp:780..: locals liArrayIndex (:782), liNumEntriesToMove (:793),
+        // lLocalPlayerID (:817).
+        s32 liArrayIndex;
+        CGS_ASSERT_AT(lPlayerID != KI_INVALID_PLAYER_ID, "lPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 784);
 
         // Find the player in the election list and compact the gap. A player missing from
         // the list still has its messages unregistered below.
-        s32 liArrayIndex = 0;
-        bool lbFound = true;
-        while (maHostMigrationPlayerIDs[liArrayIndex] != liPlayerID)
+        for (liArrayIndex = 0; liArrayIndex < KI_MAX_PLAYERS; ++liArrayIndex)
         {
-            ++liArrayIndex;
-            if (liArrayIndex >= KI_MAX_PLAYERS)
+            if (maHostMigrationPlayerIDs[liArrayIndex] == lPlayerID)
             {
-                CGS_FAIL_AT("liArrayIndex < KI_MAX_PLAYERS", CGS_ARTIST_FILE, 815);
-                lbFound = false;
+                if (liArrayIndex < KI_MAX_PLAYERS - 1)
+                {
+                    s32 liNumEntriesToMove = (KI_MAX_PLAYERS - 1) - liArrayIndex;
+                    CGS_ASSERT_AT(liNumEntriesToMove > 0, "liNumEntriesToMove > 0", CGS_ARTIST_FILE, 794);
+                    memmove(&maHostMigrationPlayerIDs[liArrayIndex],
+                            &maHostMigrationPlayerIDs[liArrayIndex + 1],
+                            sizeof(NetworkPlayerID) * static_cast<size_t>(liNumEntriesToMove));
+                }
+
+                if (mHostPlayerID == lPlayerID)
+                {
+                    mHostPlayerID = KI_INVALID_PLAYER_ID;
+                    mpPlayerManager->SetHostPlayerID(KI_INVALID_PLAYER_ID);
+                }
+                maHostMigrationPlayerIDs[KI_MAX_PLAYERS - 1] = KI_INVALID_PLAYER_ID;
                 break;
             }
         }
-
-        if (lbFound)
-        {
-            if (liArrayIndex < KI_MAX_PLAYERS - 1)
-            {
-                const s32 liNumEntriesToMove = (KI_MAX_PLAYERS - 1) - liArrayIndex;
-                CGS_ASSERT_AT(liNumEntriesToMove > 0, "liNumEntriesToMove > 0", CGS_ARTIST_FILE, 794);
-                memmove(&maHostMigrationPlayerIDs[liArrayIndex],
-                        &maHostMigrationPlayerIDs[liArrayIndex + 1],
-                        sizeof(NetworkPlayerID) * static_cast<size_t>(liNumEntriesToMove));
-            }
-
-            if (mHostPlayerID == liPlayerID)
-            {
-                mHostPlayerID = KI_INVALID_PLAYER_ID;
-                mpPlayerManager->SetHostPlayerID(KI_INVALID_PLAYER_ID);
-            }
-            maHostMigrationPlayerIDs[KI_MAX_PLAYERS - 1] = KI_INVALID_PLAYER_ID;
-        }
+        CGS_ASSERT_AT(liArrayIndex < KI_MAX_PLAYERS, "liArrayIndex < KI_MAX_PLAYERS", CGS_ARTIST_FILE, 815);
 
         // Only unregister the per-player messages for remote players (the local player never
         // registered any).
-        if (liPlayerID != mpPlayerManager->GetLocalPlayerID())
-            UnregisterMessages(liPlayerID);
+        NetworkPlayerID lLocalPlayerID = KI_INVALID_PLAYER_ID;
+        mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
+        if (lPlayerID != lLocalPlayerID)
+            UnregisterMessages(lPlayerID);
     }
 
     // -------------------------------------------------------------------------------
@@ -609,97 +605,94 @@ namespace CgsNetwork
     // accumulating that winner's received-clients list into lpaBestReceivedClientsIDs.
     void HostMigrationManager::FindBestHostIDs(NetworkPlayerID* lpBestHostKeepAlivePlayerID,
                                                NetworkPlayerID* lpBestNewHostPlayerID,
-                                               NetworkPlayerID* lpaBestReceivedClientsIDs)
+                                               NetworkPlayerID* laBestReceivedClientsIDs)
     {
-        NetworkPlayerID liBestHostKeepAliveID = mHostPlayerID;
-        NetworkPlayerID liBestNewHostID       = mHostPlayerID;
+        // DWARF CgsHostMigrationManager.cpp:287..: function-scope locals laReceivedClientsIDs, lBestKeepAliveHostID,
+        // lBestNewHostID, lFoundHostID, lpHostKeepAliveMessage, lpNewHostMessage, liIndex2, lPlayerID; lpNetPlayer in
+        // the player block (:306); lnCheck1 / lnCheck2 (:336 / :337); lLocalPlayerID (:360).
+        NetworkPlayerID laReceivedClientsIDs[KI_MAX_PLAYERS];
+        NetworkPlayerID lBestKeepAliveHostID = mHostPlayerID;
+        NetworkPlayerID lBestNewHostID       = mHostPlayerID;
+        NetworkPlayerID lFoundHostID         = KI_INVALID_PLAYER_ID;
+        HostKeepAliveMessage* lpHostKeepAliveMessage;
+        NewHostMessage* lpNewHostMessage;
+        s32 liIndex2;
+        NetworkPlayerID lPlayerID = KI_INVALID_PLAYER_ID;
 
-        NetworkPlayerID liPlayerID = KI_INVALID_PLAYER_ID;
-        for (bool lbHasPlayer = mpPlayerManager->GetNextPlayerID(
-                 &liPlayerID, PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED);
-             lbHasPlayer;
-             lbHasPlayer = mpPlayerManager->GetNextPlayerID(
-                 &liPlayerID, PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED))
+        if (mpPlayerManager->GetNextPlayerID(&lPlayerID, PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED))
         {
-            NetworkPlayer* lpNetPlayer = mpPlayerManager->GetPlayerByID(liPlayerID);
-            if (lpNetPlayer == 0)
-                continue;
-
-            HostKeepAliveMessage* lpKeepAlive = static_cast<HostKeepAliveMessage*>(
-                lpNetPlayer->GetRegisteredRecvMessage(KI_MESSAGE_TYPE_HOST_KEEP_ALIVE));
-            NewHostMessage* lpNewHost = static_cast<NewHostMessage*>(
-                lpNetPlayer->GetRegisteredRecvMessage(KI_MESSAGE_TYPE_NEW_HOST));
-
-            // A received-and-valid keep-alive nominates this player's reported host.
-            bool lbGotKeepAlive = false;
-            if (lpKeepAlive->IsMessageValid())
+            do
             {
-                lpKeepAlive->SetMessageInvalid();
-                CGS_ASSERT_AT(!lpKeepAlive->IsMessageValid(), "!IsMessageValid()", CGS_ARTIST_CGSHOSTKEEPALIVEMESSAGE_H_FILE, 128);
-                lbGotKeepAlive = true;
-            }
-            if (lbGotKeepAlive)
-            {
-                // The keep-alive nominates the SENDING player's own id (X360 reads
-                // NetworkPlayer+0x008 = mPlayerID), not a field off the NewHost message.
-                const NetworkPlayerID liFoundHostID = liPlayerID;
-                CGS_ASSERT_AT(liFoundHostID != KI_INVALID_PLAYER_ID, "lFoundHostID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 322);
-                if (ABecomesHostBeforeB(liBestHostKeepAliveID, liFoundHostID))
-                    liBestHostKeepAliveID = liFoundHostID;
-            }
-
-            // A received new-host vote nominates its new host + received-clients set.
-            NetworkPlayerID liReceivedNewHostID = KI_INVALID_PLAYER_ID;
-            NetworkPlayerID laReceivedClientsIDs[KI_MAX_PLAYERS];
-            if (lpNewHost->Retrieve(&liReceivedNewHostID, laReceivedClientsIDs))
-            {
-                for (s32 liCheck1 = 1; liCheck1 < KI_MAX_PLAYERS; ++liCheck1)
+                NetworkPlayer* lpNetPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
+                if (lpNetPlayer != 0)
                 {
-                    for (s32 liCheck2 = liCheck1 + 1; liCheck2 < KI_MAX_PLAYERS; ++liCheck2)
+                    lpHostKeepAliveMessage = static_cast<HostKeepAliveMessage*>(
+                        lpNetPlayer->GetRegisteredRecvMessage(KI_MESSAGE_TYPE_HOST_KEEP_ALIVE));
+                    lpNewHostMessage = static_cast<NewHostMessage*>(
+                        lpNetPlayer->GetRegisteredRecvMessage(KI_MESSAGE_TYPE_NEW_HOST));
+
+                    // A received-and-valid keep-alive nominates the sending player (ARTIST 0x828947CC: the
+                    // NetworkPlayer's own id, DWARF's inlined NetworkPlayer::GetPlayerID).
+                    // Retrieve is header-inline in DWARF (CgsHostKeepAliveMessage.h:120); its own assert (header line
+                    // 128, ARTIST 0x8289479C) fires once inside it, so no copy of it stands here.
+                    if (lpHostKeepAliveMessage->Retrieve())
                     {
-                        CGS_ASSERT_AT(laReceivedClientsIDs[liCheck2] == KI_INVALID_PLAYER_ID ||
-                                       laReceivedClientsIDs[liCheck1] != laReceivedClientsIDs[liCheck2],
-                                   "laReceivedClientsIDs[lnCheck2] == K_INVALID_PLAYER_ID || "
-                                   "laReceivedClientsIDs[lnCheck1] != laReceivedClientsIDs[lnCheck2]", CGS_ARTIST_FILE, 344);
+                        lFoundHostID = lpNetPlayer->GetPlayerID();
+                        CGS_ASSERT_AT(lFoundHostID != KI_INVALID_PLAYER_ID, "lFoundHostID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 322);
+                        if (ABecomesHostBeforeB(lBestKeepAliveHostID, lFoundHostID))
+                            lBestKeepAliveHostID = lFoundHostID;
                     }
-                }
 
-                if (ABecomesHostBeforeB(liBestNewHostID, liReceivedNewHostID))
-                {
-                    liBestNewHostID = liReceivedNewHostID;
-
-                    // Copy the received-clients list into the running-best list, appending our
-                    // own local player id, then pad the remainder with the invalid sentinel.
-                    s32 liIndex2 = 0;
-                    while (laReceivedClientsIDs[liIndex2] != KI_INVALID_PLAYER_ID)
+                    // A received new-host vote nominates its new host + received-clients set.
+                    if (lpNewHostMessage->Retrieve(&lFoundHostID, laReceivedClientsIDs))
                     {
-                        lpaBestReceivedClientsIDs[liIndex2] = laReceivedClientsIDs[liIndex2];
-                        ++liIndex2;
-                        if (liIndex2 >= KI_MAX_PLAYERS)
+                        for (s32 lnCheck1 = 0; lnCheck1 < KI_MAX_PLAYERS - 1; ++lnCheck1)
                         {
-                            CGS_FAIL_AT("liIndex2 < KI_MAX_PLAYERS", CGS_ARTIST_FILE, 366);
-                            break;
+                            for (s32 lnCheck2 = lnCheck1 + 1; lnCheck2 < KI_MAX_PLAYERS; ++lnCheck2)
+                            {
+                                CGS_ASSERT_AT(laReceivedClientsIDs[lnCheck2] == KI_INVALID_PLAYER_ID ||
+                                               laReceivedClientsIDs[lnCheck1] != laReceivedClientsIDs[lnCheck2],
+                                           "laReceivedClientsIDs[lnCheck2] == K_INVALID_PLAYER_ID || "
+                                           "laReceivedClientsIDs[lnCheck1] != laReceivedClientsIDs[lnCheck2]", CGS_ARTIST_FILE, 344);
+                            }
+                        }
+
+                        if (ABecomesHostBeforeB(lBestNewHostID, lFoundHostID))
+                        {
+                            lBestNewHostID = lFoundHostID;
+
+                            // Copy the received-clients list into the running-best list up to its terminator, put
+                            // our own local player id in the terminator's place, then pad the remainder with the
+                            // invalid id (DWARF :355..:371).
+                            for (liIndex2 = 0; liIndex2 < KI_MAX_PLAYERS; ++liIndex2)
+                            {
+                                laBestReceivedClientsIDs[liIndex2] = laReceivedClientsIDs[liIndex2];
+                                // The terminator test reads the element just stored (ARTIST 0x828948D4 loads the
+                                // received id once, compares it and stores it; the loop steps the best-list pointer).
+                                if (laBestReceivedClientsIDs[liIndex2] == KI_INVALID_PLAYER_ID)
+                                {
+                                    NetworkPlayerID lLocalPlayerID = KI_INVALID_PLAYER_ID;
+                                    CGS_ASSERT_AT(mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID), "mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID)", CGS_ARTIST_FILE, 361);
+                                    laBestReceivedClientsIDs[liIndex2] = lLocalPlayerID;
+                                    break;
+                                }
+                            }
+                            CGS_ASSERT_AT(liIndex2 < KI_MAX_PLAYERS, "liIndex2 < KI_MAX_PLAYERS", CGS_ARTIST_FILE, 366);
+                            for (; liIndex2 < KI_MAX_PLAYERS; ++liIndex2)
+                            {
+                                CGS_ASSERT_AT(laReceivedClientsIDs[liIndex2] == KI_INVALID_PLAYER_ID,
+                                           "laReceivedClientsIDs[liIndex2] == K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 370);
+                                laBestReceivedClientsIDs[liIndex2] = KI_INVALID_PLAYER_ID;
+                            }
                         }
                     }
-                    lpaBestReceivedClientsIDs[liIndex2] = KI_INVALID_PLAYER_ID;
-
-                    NetworkPlayerID liLocalPlayerID = KI_INVALID_PLAYER_ID;
-                    const bool lbHasLocal = mpPlayerManager->GetNextLocalPlayerID(&liLocalPlayerID);
-                    CGS_ASSERT_AT(lbHasLocal, "mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID)", CGS_ARTIST_FILE, 361);
-
-                    lpaBestReceivedClientsIDs[liIndex2] = liLocalPlayerID;
-                    for (s32 liPad = liIndex2 + 1; liPad < KI_MAX_PLAYERS; ++liPad)
-                    {
-                        CGS_ASSERT_AT(laReceivedClientsIDs[liPad] == KI_INVALID_PLAYER_ID,
-                                   "laReceivedClientsIDs[liIndex2] == K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 370);
-                        lpaBestReceivedClientsIDs[liPad] = KI_INVALID_PLAYER_ID;
-                    }
                 }
             }
+            while (mpPlayerManager->GetNextPlayerID(&lPlayerID, PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED));
         }
 
-        *lpBestNewHostPlayerID       = liBestNewHostID;
-        *lpBestHostKeepAlivePlayerID = liBestHostKeepAliveID;
+        *lpBestNewHostPlayerID       = lBestNewHostID;
+        *lpBestHostKeepAlivePlayerID = lBestKeepAliveHostID;
         CGS_ASSERT_AT(*lpBestNewHostPlayerID != KI_INVALID_PLAYER_ID,
                    "*lpBestNewHostPlayerID != K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 380);
         CGS_ASSERT_AT(*lpBestHostKeepAlivePlayerID != KI_INVALID_PLAYER_ID,
@@ -758,89 +751,94 @@ namespace CgsNetwork
     void HostMigrationManager::FindNextHostAndSend(const CgsSystem::TimerStatus* lpTimerStatus,
                                                    u16 lu16CurrentFrame)
     {
-        NetworkPlayerID liLocalPlayerID = KI_INVALID_PLAYER_ID;
-        mpPlayerManager->GetNextLocalPlayerID(&liLocalPlayerID);
+        // DWARF CgsHostMigrationManager.cpp:517..: function-scope locals laReceivedClientsIDs, lNewHostIDToSet,
+        // lpClientPlayer, i, liIndex, lLocalPlayerID, lPlayerID; lpNetworkPlayer in the scan block (:543);
+        // lnCheck1 / lnCheck2 in the assert loops (:597 / :598).
+        NetworkPlayerID laReceivedClientsIDs[KI_MAX_PLAYERS];
+        NetworkPlayerID lNewHostIDToSet;
+        NetworkPlayer*  lpClientPlayer;
+        s32             i;
+        s32             liIndex;
+        NetworkPlayerID lLocalPlayerID = KI_INVALID_PLAYER_ID;
+        NetworkPlayerID lPlayerID;
+
+        mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
 
         // Locate the current host in the election list.
-        s32 liHostIndex = 0;
-        while (liHostIndex < KI_MAX_PLAYERS && maHostMigrationPlayerIDs[liHostIndex] != mHostPlayerID)
-            ++liHostIndex;
-
-        // Scan forward from the host for the first still-connected candidate.
-        NetworkPlayerID liNextHostID = mHostPlayerID;
-        s32 liIndex = liHostIndex + 1;
-        bool lbFoundCandidate = false;
-        for (; liIndex < KI_MAX_PLAYERS; ++liIndex)
+        for (i = 0; i < KI_MAX_PLAYERS; ++i)
         {
-            const NetworkPlayerID liCandidate = maHostMigrationPlayerIDs[liIndex];
-            if (liCandidate == liLocalPlayerID)
+            if (maHostMigrationPlayerIDs[i] == mHostPlayerID)
+                break;
+        }
+
+        // Scan forward from the host for the first candidate that is us or is still connected.
+        for (liIndex = i + 1; liIndex < KI_MAX_PLAYERS; ++liIndex)
+        {
+            if (maHostMigrationPlayerIDs[liIndex] == lLocalPlayerID)
             {
                 CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
                     << "We are the next player in the list of host migration IDs\n";
-                lbFoundCandidate = true;
-                liNextHostID = liCandidate;
                 break;
             }
 
-            NetworkPlayer* lpCandidate = mpPlayerManager->GetPlayerByID(liCandidate);
-            if (lpCandidate != 0)
+            NetworkPlayer* lpNetworkPlayer = mpPlayerManager->GetPlayerByID(maHostMigrationPlayerIDs[liIndex]);
+            if (lpNetworkPlayer != 0)
             {
-                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Network player " << static_cast<s32>(liCandidate)
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Network player "
+                                           << lpNetworkPlayer->GetName()
                                            << " is the next player in the list of host migration IDs\n";
-                lbFoundCandidate = true;
-                liNextHostID = liCandidate;
                 break;
             }
         }
 
-        if (!lbFoundCandidate)
-        {
-            // No connected successor: migrate the host to ourselves.
-            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Current host is the last choice - migrating host to me ("
-                                       << static_cast<s32>(liLocalPlayerID) << ")\n";
-            liNextHostID = liLocalPlayerID;
-        }
-        else
+        if (liIndex < KI_MAX_PLAYERS)
         {
             CGS_ASSERT_AT(liIndex >= 0,
                 "i >= 0",
-                CGS_ARTIST_FILE, 562 /* ARTIST 0x82894DA4 */);
+                CGS_ARTIST_FILE, 562 /* ARTIST 0x82894D90 */);
+            lNewHostIDToSet = maHostMigrationPlayerIDs[liIndex];
+        }
+        else
+        {
+            // No connected successor: migrate the host to ourselves.
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Current host is the last choice - migrating host to me ("
+                                       << static_cast<s32>(lLocalPlayerID) << ")\n";
+            lNewHostIDToSet = lLocalPlayerID;
         }
 
         // Broadcast the new-host decision to every connected player. The received-clients list
         // starts with just our local id; everyone else is pending acknowledgement.
-        NetworkPlayerID laReceivedClientsIDs[KI_MAX_PLAYERS];
-        laReceivedClientsIDs[0] = liLocalPlayerID;
-        for (s32 liInit = 1; liInit < KI_MAX_PLAYERS; ++liInit)
-            laReceivedClientsIDs[liInit] = KI_INVALID_PLAYER_ID;
+        laReceivedClientsIDs[0] = lLocalPlayerID;
+        for (i = 1; i < KI_MAX_PLAYERS; ++i)
+            laReceivedClientsIDs[i] = KI_INVALID_PLAYER_ID;
 
-        NetworkPlayerID liPlayerID = KI_INVALID_PLAYER_ID;
-        for (bool lbHasPlayer = mpPlayerManager->GetNextPlayerID(
-                 &liPlayerID, PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED);
-             lbHasPlayer;
-             lbHasPlayer = mpPlayerManager->GetNextPlayerID(
-                 &liPlayerID, PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED))
+        lPlayerID = KI_INVALID_PLAYER_ID;
+        if (mpPlayerManager->GetNextPlayerID(&lPlayerID, PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED))
         {
-            NetworkPlayer* lpNetPlayer = mpPlayerManager->GetPlayerByID(liPlayerID);
-            if (lpNetPlayer == 0)
-                continue;
-
-            for (s32 liCheck1 = 1; liCheck1 < KI_MAX_PLAYERS; ++liCheck1)
+            do
             {
-                for (s32 liCheck2 = liCheck1 + 1; liCheck2 < KI_MAX_PLAYERS; ++liCheck2)
+                lpClientPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
+                if (lpClientPlayer != 0)
                 {
-                    CGS_ASSERT_AT(laReceivedClientsIDs[liCheck2] == KI_INVALID_PLAYER_ID || laReceivedClientsIDs[liCheck1] != laReceivedClientsIDs[liCheck2],
-                        "laReceivedClientsIDs[lnCheck2] == K_INVALID_PLAYER_ID || " "laReceivedClientsIDs[lnCheck1] != laReceivedClientsIDs[lnCheck2]",
-                        CGS_ARTIST_FILE, 605 /* ARTIST 0x82894ED4 */);
+                    // The outer index starts at 0 (ARTIST 0x82894E98: the pair test begins with element 0).
+                    for (s32 lnCheck1 = 0; lnCheck1 < KI_MAX_PLAYERS - 1; ++lnCheck1)
+                    {
+                        for (s32 lnCheck2 = lnCheck1 + 1; lnCheck2 < KI_MAX_PLAYERS; ++lnCheck2)
+                        {
+                            CGS_ASSERT_AT(laReceivedClientsIDs[lnCheck2] == KI_INVALID_PLAYER_ID || laReceivedClientsIDs[lnCheck1] != laReceivedClientsIDs[lnCheck2],
+                                "laReceivedClientsIDs[lnCheck2] == K_INVALID_PLAYER_ID || " "laReceivedClientsIDs[lnCheck1] != laReceivedClientsIDs[lnCheck2]",
+                                CGS_ARTIST_FILE, 605 /* ARTIST 0x82894ED4 */);
+                        }
+                    }
+
+                    static_cast<NewHostMessage*>(lpClientPlayer->GetRegisteredSendMessage(KI_MESSAGE_TYPE_NEW_HOST))
+                        ->PrepareForSend(lu16CurrentFrame, lNewHostIDToSet, laReceivedClientsIDs);
                 }
             }
-
-            Message* lpMessage = lpNetPlayer->GetRegisteredSendMessage(KI_MESSAGE_TYPE_NEW_HOST);
-            static_cast<NewHostMessage*>(lpMessage)->PrepareForSend(lu16CurrentFrame, liNextHostID,
-                                                                    laReceivedClientsIDs);
+            while (mpPlayerManager->GetNextPlayerID(&lPlayerID, PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED));
         }
 
-        SetNewHost(liNextHostID, lpTimerStatus, lu16CurrentFrame);
+        SetNewHost(lNewHostIDToSet, lpTimerStatus, lu16CurrentFrame);
     }
 
     // -------------------------------------------------------------------------------

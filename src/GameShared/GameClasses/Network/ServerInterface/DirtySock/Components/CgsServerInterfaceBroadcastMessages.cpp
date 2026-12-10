@@ -276,9 +276,8 @@ namespace CgsNetwork
                 "Broadcast message has invalid type",
                 CGS_ARTIST_FILE, 191 /* ARTIST 0x828861FC */);
 
-            BroadcastMessageCallback lpfCallback = mapRegisteredCallbacks[lMessage.meType];
-            if (lpfCallback)
-                lpfCallback(lMessage.mpData, lMessage.miSize, mapRegisteredCallbacksUserData[lMessage.meType]);
+            if (mapRegisteredCallbacks[lMessage.meType])
+                mapRegisteredCallbacks[lMessage.meType](lMessage.mpData, lMessage.miSize, mapRegisteredCallbacksUserData[lMessage.meType]);
         }
     }
 }

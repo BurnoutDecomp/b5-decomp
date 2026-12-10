@@ -392,6 +392,9 @@ namespace CgsNetwork
     // (once) and gets its headset-status messages registered.
     bool VoIPManager::AddPlayer(VoIPNetworkPlayerID lPlayerID)
     {
+        // DWARF CgsVoIPManagerDirtySock.cpp:495..: the one local is liIndex (:498), shared by both slot scans.
+        s32 liIndex;
+
         CGS_ASSERT_AT(lPlayerID != K_INVALID_PLAYER_ID,
             "lPlayerID != K_INVALID_PLAYER_ID",
             CGS_ARTIST_FILE, 502 /* ARTIST 0x828934E0 */);
@@ -402,37 +405,34 @@ namespace CgsNetwork
             "mpVoiceRef",
             CGS_ARTIST_FILE, 504 /* ARTIST 0x82893530 */);
 
-        if (mpPlayerManager->IsLocalPlayer(lPlayerID))
+        if (!mpPlayerManager->IsLocalPlayer(lPlayerID))
+        {
+            for (liIndex = 0; liIndex < KI_NUM_TALKERS; ++liIndex)
+            {
+                if (maRegisteredTalkers[liIndex].mPlayerID == lPlayerID)
+                    return true;
+            }
+
+            for (liIndex = 0; liIndex < KI_NUM_TALKERS; ++liIndex)
+            {
+                if (maRegisteredTalkers[liIndex].mPlayerID == K_INVALID_PLAYER_ID)
+                {
+                    maRegisteredTalkers[liIndex].mPlayerID      = lPlayerID;
+                    maRegisteredTalkers[liIndex].miConnectionID = -1;
+                    maRegisteredTalkers[liIndex].mbCanTalk      = true;
+                    break;
+                }
+            }
+            CGS_ASSERT_AT(liIndex < KI_NUM_TALKERS,
+                "liIndex < KI_MAX_NETWORK_PLAYERS",
+                CGS_ARTIST_FILE, 530 /* ARTIST 0x828935E8 */);
+
+            RegisterMessage(lPlayerID);
+        }
+        else
         {
             mbIsLocalPlayerInGame = true;
-            return true;
         }
-
-        for (s32 liIndex = 0; liIndex < KI_NUM_TALKERS; ++liIndex)
-        {
-            if (maRegisteredTalkers[liIndex].mPlayerID == lPlayerID)
-            {
-                return true;
-            }
-        }
-
-        s32 liIndex;
-        for (liIndex = 0; liIndex < KI_NUM_TALKERS; ++liIndex)
-        {
-            VoIPClient& lClient = maRegisteredTalkers[liIndex];
-            if (lClient.mPlayerID == K_INVALID_PLAYER_ID)
-            {
-                lClient.mPlayerID      = lPlayerID;
-                lClient.miConnectionID = -1;
-                lClient.mbCanTalk      = true;
-                break;
-            }
-        }
-        CGS_ASSERT_AT(liIndex < KI_NUM_TALKERS,
-            "liIndex < KI_MAX_NETWORK_PLAYERS",
-            CGS_ARTIST_FILE, 530 /* ARTIST 0x828935E8 */);
-
-        RegisterMessage(lPlayerID);
         return true;
     }
 
