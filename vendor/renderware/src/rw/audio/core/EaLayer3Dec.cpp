@@ -661,8 +661,9 @@ static const f32 cos4_0 = 0.70710677f;
 // parameters only, so the intermediate values below are the network's nodes, written in the order that gives
 // ARTIST's literal pool (0x821564CC..0x82156508: 0.866, 1.93, 0.5176, 0.5043, 0.6302, 0.8213, 3.83, then the window
 // products negative-first) and the same hoisted constant loads (0x82B787A0..0x82B7882C).
-// Remaining difference (STUCK 45.9): the prefix sums' first add reads (x4, x5) where ARTIST reads (x5, x4), and ARTIST
-// keeps the updated x5 / x3 in registers where this reloads x5 (0x82B78850).
+// Remaining difference (STUCK 56.6): the schedule. The order of the named values below is the best found by compiling
+// alternatives (a fit to the bytes, not a source fact: the PDB lists no locals, and the literal pool is a consequence of
+// the schedule); the prefix sums' first add still reads (x4, x5) where ARTIST reads (x5, x4) (D18).
 static void Imdct12X1(f32* input, f32* output)
 {
     f32* lpClear = output;
@@ -688,34 +689,34 @@ static void Imdct12X1(f32* input, f32* output)
         lpIn[5 * 12] = lpIn[3 * 12] + lpIn[5 * 12];
         lpIn[3 * 12] = lpIn[1 * 12] + lpIn[3 * 12];
 
-        const f32 lfT1 = lpIn[2 * 12] * 0.8660254f; // 0x821564CC
-        const f32 lfT2 = lpIn[0 * 12] - lpIn[4 * 12];
         const f32 lfT3 = lpIn[4 * 12] * 0.5f + lpIn[0 * 12]; // 0x82001DA0
-        const f32 lfT4 = lfT3 + lfT1;
+        const f32 lfT2 = lpIn[0 * 12] - lpIn[4 * 12];
+        const f32 lfT1 = lpIn[2 * 12] * 0.8660254f; // 0x821564CC
         const f32 lfT5 = lfT3 - lfT1;
         const f32 lfT6 = lpIn[5 * 12] * 0.5f + lpIn[1 * 12]; // 0x82001DA0
         const f32 lfT7 = lpIn[3 * 12] * 0.8660254f; // 0x821564CC
-        const f32 lfT8 = (lpIn[1 * 12] - lpIn[5 * 12]) * cos4_0;
+        const f32 lfT4 = lfT3 + lfT1;
         const f32 lfT10 = (lfT6 - lfT7) * 1.9318516f; // 0x821564D0
         const f32 lfT9 = (lfT6 + lfT7) * 0.5176381f; // 0x821564D4
-        const f32 lfT11 = (lfT9 + lfT4) * 0.5043145f; // 0x821564D8
-        const f32 lfT12 = (lfT8 + lfT2) * cos8_0;
-        const f32 lfT15 = (lfT10 + lfT5) * 0.6302362f; // 0x821564DC
-        const f32 lfT14 = (lfT2 - lfT8) * cos8_1;
-        const f32 lfT16 = (lfT5 - lfT10) * 0.8213398f; // 0x821564E0
         const f32 lfT13 = (lfT4 - lfT9) * 3.830649f; // 0x821564E4
+        const f32 lfT15 = (lfT10 + lfT5) * 0.6302362f; // 0x821564DC
+        const f32 lfT11 = (lfT9 + lfT4) * 0.5043145f; // 0x821564D8
         const f32 lfO8 = lfT11 * -0.7933533f; // 0x821564E8
+        const f32 lfO6 = lfT15 * -0.9914449f; // 0x821564F8
+        const f32 lfT8 = (lpIn[1 * 12] - lpIn[5 * 12]) * cos4_0;
+        const f32 lfT12 = (lfT8 + lfT2) * cos8_0;
         const f32 lfO9 = lfT11 * -0.6087614f; // 0x821564EC
         const f32 lfO7 = lfT12 * -0.9238795f; // 0x821564F0
-        const f32 lfO10 = lfT12 * -0.38268343f; // 0x821564F4
-        const f32 lfO6 = lfT15 * -0.9914449f; // 0x821564F8
-        const f32 lfO11 = lfT15 * -0.13052619f; // 0x821564FC
-        const f32 lfO1 = lfT14 * 0.38268343f; // 0x82156500
-        const f32 lfO4 = lfT14 * -0.9238795f; // 0x821564F0
-        const f32 lfO2 = lfT13 * 0.6087614f; // 0x82156508
-        const f32 lfO3 = lfT13 * -0.7933533f; // 0x821564E8
+        const f32 lfT14 = (lfT2 - lfT8) * cos8_1;
+        const f32 lfT16 = (lfT5 - lfT10) * 0.8213398f; // 0x821564E0
         const f32 lfO0 = lfT16 * 0.13052619f; // 0x82156504
+        const f32 lfO11 = lfT15 * -0.13052619f; // 0x821564FC
+        const f32 lfO2 = lfT13 * 0.6087614f; // 0x82156508
         const f32 lfO5 = lfT16 * -0.9914449f; // 0x821564F8
+        const f32 lfO3 = lfT13 * -0.7933533f; // 0x821564E8
+        const f32 lfO10 = lfT12 * -0.38268343f; // 0x821564F4
+        const f32 lfO4 = lfT14 * -0.9238795f; // 0x821564F0
+        const f32 lfO1 = lfT14 * 0.38268343f; // 0x82156500
         if (liOffset == 0)
         {
             output[6 * 4] = output[6 * 4] + lfO0;
@@ -769,10 +770,15 @@ static void Imdct12X1(f32* input, f32* output)
 // stride 4 in the four-sub-band interleave, windowed by `window`, written to output (36 rows, stride 4). The input is
 // first prefix-summed in place, written out line by line as ARTIST has it (0x82B78B28..: 17 adds, then eight more
 // on the odd lines), as the butterfly network expects.
-// Remaining difference (STUCK 17.8): the network is the earlier recovered DAG. ARTIST's literal pool for it starts with
-// the stage-three products (5.7369, 1.1831, 0.8717, 0.6104, 0.5517, 0.5019 at 0x8215650C..0x82156520) and ends with the
-// stage-one constants, 2.0 created last (loaded first, 0x82B78B80); the statement order here creates them the other way
-// round, so the hoisted loads and the registers after them differ.
+// The instruction dataflow of this body equals ARTIST's node for node (172 arithmetic nodes, fused multiply-add choices
+// included; checked by value-numbering both instruction streams): the cos 80 / 40 / 20 degree sums take the shape
+// `in16 * 0.3473 + (in8 * 1.5321 + in4 * 1.8794)` (lfT10, lfT21), which fuses the 1.8794 product as ARTIST does.
+// Remaining difference (STUCK 53.5): the schedule. The PDB lists no locals and its line table puts all of stage three
+// under one line marker (3468) with the 36 output rows as plain `window * value` statements (3469..3504), so the rows are
+// not nested expressions; the order of the named values below is the best found by compiling alternatives (a fit to the
+// bytes, not a source fact: the literal pool is a consequence of the schedule, in reverse load order, and carries no
+// statement order). Operand order of 13 commutative adds still differs from ARTIST's (D18).
+
 static void Imdct36X1(f32* input, f32* output, const f32* window)
 {
     input[17 * 4] = input[16 * 4] + input[17 * 4];
@@ -802,63 +808,63 @@ static void Imdct36X1(f32* input, f32* output, const f32* window)
     input[3 * 4] = input[1 * 4] + input[3 * 4];
 
     const f32 lfT1 = input[0 * 4] * 2.0f; // 0x82001D9C
-    const f32 lfT2 = input[12 * 4] + lfT1;
     const f32 lfT3 = input[6 * 4] * 1.7320508f; // 0x82156528
-    const f32 lfT4 = input[1 * 4] * 2.0f; // 0x82001D9C
-    const f32 lfT5 = ((input[2 * 4] - input[10 * 4]) - input[14 * 4]) * 1.7320508f; // 0x82156528
-    const f32 lfT6 = (((input[0 * 4] - input[4 * 4]) + input[8 * 4]) - input[12 * 4]) + input[16 * 4];
     const f32 lfT7 = input[14 * 4] * 0.6840403f + (input[10 * 4] * 1.2855753f + (input[2 * 4] * 1.9696155f + lfT3)); // 0x82156524, 0x8215652C, 0x82156530
-    const f32 lfT8 = input[14 * 4] * 1.9696155f + ((input[2 * 4] * 1.2855753f - lfT3) - input[10 * 4] * 0.6840403f); // 0x82156530, 0x8215652C, 0x82156524
-    const f32 lfT9 = (input[10 * 4] * 1.9696155f + (input[2 * 4] * 0.6840403f - lfT3)) - input[14 * 4] * 1.2855753f; // 0x82156530, 0x82156524, 0x8215652C
-    const f32 lfT10 = (input[16 * 4] * 0.34729636f + (input[4 * 4] * 1.8793852f + (input[8 * 4] * 1.5320889f))) + lfT2; // 0x82156538, 0x8215653C, 0x82156534
+    const f32 lfT6 = (((input[0 * 4] - input[4 * 4]) + input[8 * 4]) - input[12 * 4]) + input[16 * 4];
     const f32 lfT11 = ((((input[4 * 4] + lfT1) - input[8 * 4]) - input[12 * 4]) - input[12 * 4]) - input[16 * 4];
-    const f32 lfT12 = input[16 * 4] * 1.5320889f + ((lfT2 - input[4 * 4] * 0.34729636f) - input[8 * 4] * 1.8793852f); // 0x82156534, 0x82156538, 0x8215653C
+    const f32 lfT2 = input[12 * 4] + lfT1;
     const f32 lfT13 = (input[8 * 4] * 0.34729636f + (lfT2 - input[4 * 4] * 1.5320889f)) - input[16 * 4] * 1.8793852f; // 0x82156538, 0x82156534, 0x8215653C
-    const f32 lfT14 = input[7 * 4] * 1.7320508f; // 0x82156528
+    const f32 lfT12 = input[16 * 4] * 1.5320889f + ((lfT2 - input[4 * 4] * 0.34729636f) - input[8 * 4] * 1.8793852f); // 0x82156534, 0x82156538, 0x8215653C
+    const f32 lfT10 = (input[16 * 4] * 0.34729636f + (input[8 * 4] * 1.5320889f + input[4 * 4] * 1.8793852f)) + lfT2; // 0x82156538, 0x82156534, 0x8215653C
+    const f32 lfT9 = (input[10 * 4] * 1.9696155f + (input[2 * 4] * 0.6840403f - lfT3)) - input[14 * 4] * 1.2855753f; // 0x82156530, 0x82156524, 0x8215652C
+    const f32 lfT5 = ((input[2 * 4] - input[10 * 4]) - input[14 * 4]) * 1.7320508f; // 0x82156528
+    const f32 lfT4 = input[1 * 4] * 2.0f; // 0x82001D9C
     const f32 lfT15 = input[13 * 4] + lfT4;
-    const f32 lfT16 = input[15 * 4] * 0.6840403f + (input[11 * 4] * 1.2855753f + (input[3 * 4] * 1.9696155f + lfT14)); // 0x82156524, 0x8215652C, 0x82156530
+    const f32 lfT14 = input[7 * 4] * 1.7320508f; // 0x82156528
     const f32 lfT17 = ((input[3 * 4] - input[11 * 4]) - input[15 * 4]) * 1.7320508f; // 0x82156528
-    const f32 lfT18 = input[15 * 4] * 1.9696155f + ((input[3 * 4] * 1.2855753f - lfT14) - input[11 * 4] * 0.6840403f); // 0x82156530, 0x8215652C, 0x82156524
+    const f32 lfT16 = input[15 * 4] * 0.6840403f + (input[11 * 4] * 1.2855753f + (input[3 * 4] * 1.9696155f + lfT14)); // 0x82156524, 0x8215652C, 0x82156530
     const f32 lfT19 = ((((input[5 * 4] + lfT4) - input[9 * 4]) - input[13 * 4]) - input[13 * 4]) - input[17 * 4];
-    const f32 lfT20 = ((((input[1 * 4] - input[5 * 4]) + input[9 * 4]) - input[13 * 4]) + input[17 * 4]) * cos4_0;
-    const f32 lfT21 = (input[17 * 4] * 0.34729636f + (input[5 * 4] * 1.8793852f + (input[9 * 4] * 1.5320889f))) + lfT15; // 0x82156538, 0x8215653C, 0x82156534
-    const f32 lfT22 = input[17 * 4] * 1.5320889f + ((lfT15 - input[5 * 4] * 0.34729636f) - input[9 * 4] * 1.8793852f); // 0x82156534, 0x82156538, 0x8215653C
     const f32 lfT23 = (input[9 * 4] * 0.34729636f + (lfT15 - input[5 * 4] * 1.5320889f)) - input[17 * 4] * 1.8793852f; // 0x82156538, 0x82156534, 0x8215653C
+    const f32 lfT18 = input[15 * 4] * 1.9696155f + ((input[3 * 4] * 1.2855753f - lfT14) - input[11 * 4] * 0.6840403f); // 0x82156530, 0x8215652C, 0x82156524
     const f32 lfT24 = lfT7 + lfT10;
-    const f32 lfT25 = lfT6 - lfT20;
-    const f32 lfT26 = lfT20 + lfT6;
-    const f32 lfT27 = (lfT16 + lfT21) * 0.5019099f; // 0x82156520
-    const f32 lfT28 = (input[11 * 4] * 1.9696155f + (input[3 * 4] * 0.6840403f - lfT14)) - input[15 * 4] * 1.2855753f; // 0x82156530, 0x82156524, 0x8215652C
-    const f32 lfT29 = (lfT17 + lfT19) * 0.5176381f; // 0x821564D4
-    const f32 lfT30 = lfT24 - lfT27;
-    const f32 lfT31 = lfT27 + lfT24;
     const f32 lfT32 = lfT5 + lfT11;
-    const f32 lfT33 = lfT8 + lfT12;
-    const f32 lfT34 = lfT32 - lfT29;
-    const f32 lfT35 = lfT29 + lfT32;
-    const f32 lfT36 = (lfT18 + lfT22) * 0.55168897f; // 0x8215651C
-    const f32 lfT37 = (lfT28 + lfT23) * 0.61038727f; // 0x82156518
-    const f32 lfT38 = lfT33 - lfT36;
-    const f32 lfT39 = lfT36 + lfT33;
-    const f32 lfT40 = lfT9 + lfT13;
-    const f32 lfT41 = (lfT23 - lfT28) * 0.8717234f; // 0x82156514
-    const f32 lfT42 = (lfT22 - lfT18) * 1.1831008f; // 0x82156510
-    const f32 lfT43 = lfT40 - lfT37;
-    const f32 lfT44 = lfT37 + lfT40;
+    const f32 lfT8 = input[14 * 4] * 1.9696155f + ((input[2 * 4] * 1.2855753f - lfT3) - input[10 * 4] * 0.6840403f); // 0x82156530, 0x8215652C, 0x82156524
+    const f32 lfT20 = ((((input[1 * 4] - input[5 * 4]) + input[9 * 4]) - input[13 * 4]) + input[17 * 4]) * cos4_0;
+    const f32 lfT21 = (input[17 * 4] * 0.34729636f + (input[9 * 4] * 1.5320889f + input[5 * 4] * 1.8793852f)) + lfT15; // 0x82156538, 0x82156534, 0x8215653C
     const f32 lfT45 = lfT13 - lfT9;
-    const f32 lfT46 = (lfT19 - lfT17) * 1.9318516f; // 0x821564D0
+    const f32 lfT29 = (lfT17 + lfT19) * 0.5176381f; // 0x821564D4
+    const f32 lfT22 = input[17 * 4] * 1.5320889f + ((lfT15 - input[5 * 4] * 0.34729636f) - input[9 * 4] * 1.8793852f); // 0x82156534, 0x82156538, 0x8215653C
+    const f32 lfT27 = (lfT16 + lfT21) * 0.5019099f; // 0x82156520
+    const f32 lfT34 = lfT32 - lfT29;
+    const f32 lfT31 = lfT27 + lfT24;
+    const f32 lfT36 = (lfT18 + lfT22) * 0.55168897f; // 0x8215651C
+    const f32 lfT33 = lfT8 + lfT12;
+    const f32 lfT28 = (input[11 * 4] * 1.9696155f + (input[3 * 4] * 0.6840403f - lfT14)) - input[15 * 4] * 1.2855753f; // 0x82156530, 0x82156524, 0x8215652C
     const f32 lfT47 = (lfT21 - lfT16) * 5.7368565f; // 0x8215650C
-    const f32 lfT48 = lfT45 - lfT41;
-    const f32 lfT49 = lfT41 + lfT45;
+    const f32 lfT35 = lfT29 + lfT32;
+    const f32 lfT40 = lfT9 + lfT13;
+    const f32 lfT30 = lfT24 - lfT27;
+    const f32 lfT41 = (lfT23 - lfT28) * 0.8717234f; // 0x82156514
+    const f32 lfT37 = (lfT28 + lfT23) * 0.61038727f; // 0x82156518
+    const f32 lfT39 = lfT36 + lfT33;
+    const f32 lfT46 = (lfT19 - lfT17) * 1.9318516f; // 0x821564D0
+    const f32 lfT25 = lfT6 - lfT20;
     const f32 lfT50 = lfT12 - lfT8;
-    const f32 lfT51 = lfT50 - lfT42;
-    const f32 lfT52 = lfT42 + lfT50;
+    const f32 lfT26 = lfT20 + lfT6;
+    const f32 lfT42 = (lfT22 - lfT18) * 1.1831008f; // 0x82156510
     const f32 lfT53 = lfT11 - lfT5;
+    const f32 lfT38 = lfT33 - lfT36;
+    const f32 lfT44 = lfT37 + lfT40;
     const f32 lfT54 = lfT53 - lfT46;
-    const f32 lfT55 = lfT46 + lfT53;
+    const f32 lfT52 = lfT42 + lfT50;
+    const f32 lfT48 = lfT45 - lfT41;
+    const f32 lfT51 = lfT50 - lfT42;
     const f32 lfT56 = lfT10 - lfT7;
-    const f32 lfT57 = lfT56 - lfT47;
     const f32 lfT58 = lfT47 + lfT56;
+    const f32 lfT49 = lfT41 + lfT45;
+    const f32 lfT55 = lfT46 + lfT53;
+    const f32 lfT43 = lfT40 - lfT37;
+    const f32 lfT57 = lfT56 - lfT47;
     output[0 * 4] = lfT57 * window[0];
     output[1 * 4] = window[1] * lfT54;
     output[2 * 4] = window[2] * lfT51;

@@ -91,8 +91,9 @@ enum ICEDataType
 };
 
 // ICEDataEnums.hpp:176 (DWARF). Free function -- is the given element index a valid
-// ICE element. Declaration-only (out-of-line in ICEDataEnums.cpp / a sibling TU).
-bool IsElementValid(s32 liElement);
+// ICE element. Defined inline below, after eICE_NUM_ELEMENTS: ARTIST holds no out-of-line copy (the universe has no
+// function of this name) and expands it in ICEElementDescription::Prepare (0x8252EEF4..0x8252EF04, 0x8252EF74..0x8252EF84).
+inline bool IsElementValid(s32 liElement);
 
 // ---------------------------------------------------------------------------
 // ICEParameter (ICEDataEnums.hpp:237, DWARF). A unit-interval scalar packed into a
@@ -393,6 +394,14 @@ public:
 // TU that walks the schema (the codec, the editor) shares the one definition.
 const s32 eICE_NUM_ELEMENTS = 48;
 extern ICEElementDescription ICEElementDescriptions[eICE_NUM_ELEMENTS];
+
+// Body shape from ARTIST's expansion in ICEElementDescription::Prepare: `subfic r10,r11,0x2f ; subfe ; addi ; clrlwi r10,r10,24`
+// (0x8252EEF4..0x8252EF04) materialises `(u32)liElement <= 0x2F` as a bool before the test.
+inline bool IsElementValid(s32 liElement)
+{
+    return liElement >= 0 && liElement < eICE_NUM_ELEMENTS;
+}
+
 
 // The discrete-value token tables the element schema points at (DWARF ICEDataEnums.cpp:22 / :28 / :46 / :55 / :65 / :73,
 // each `extern char *[N]`); defined in ICEDataEnums.cpp.

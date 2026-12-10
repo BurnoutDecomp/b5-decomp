@@ -809,21 +809,9 @@ void ICEElementDescription::Prepare()
     CGS_ASSERT_AT(mInputType < eICE_NUM_INPUT_TYPES, "mInputType < eICE_NUM_INPUT_TYPES", CGS_ARTIST_FILE_ICEDATA_CPP, 108);
     CGS_ASSERT_AT(miChannelNumber < eICE_NUM_CHANNELS, "miChannelNumber < eICE_NUM_CHANNELS", CGS_ARTIST_FILE_ICEDATA_CPP, 109);
 
-    // miDataBits must already equal Clamp(miDataBits, 1, 32).
-    s32 liClampedBits;
-    if (miDataBits >= 1)
-    {
-        liClampedBits = miDataBits;
-        if (miDataBits > 32)
-        {
-            liClampedBits = 32;
-        }
-    }
-    else
-    {
-        liClampedBits = 1;
-    }
-    CGS_ASSERT_AT(miDataBits == liClampedBits, "miDataBits == ICEMath::Clamp( miDataBits, 1, 32)", CGS_ARTIST_FILE_ICEDATA_CPP, 110);
+    // miDataBits must already equal Clamp(miDataBits, 1, 32) (DWARF ICEData.cpp:105 lists ICEMath::Clamp as its first call).
+    CGS_ASSERT_AT(miDataBits == ICEMath::Clamp(miDataBits, 1, 32), "miDataBits == ICEMath::Clamp( miDataBits, 1, 32)", CGS_ARTIST_FILE_ICEDATA_CPP, 110);
+
 
     // The cubic-linear / tangent-scale element indices must point at descriptions
     // in this element's own channel. ICEElementDescriptions[] is the global element
@@ -845,13 +833,15 @@ void ICEElementDescription::Prepare()
     // stays SIGNED (`cmpwi r11, 0x30` / `blt` at 0x8252EF14): the two comparisons genuinely
     // differ in signedness, which is why the outer one reads like a duplicate of the inner one
     // and is not.
-    if (static_cast<u32>(miCubicLinear) <= 0x2Fu)
+    if (IsElementValid(miCubicLinear))
     {
         CGS_ASSERT_AT(miCubicLinear < eICE_NUM_ELEMENTS, "this->miCubicLinear < eICE_NUM_ELEMENTS", CGS_ARTIST_FILE_ICEDATA_CPP, 114);
         CGS_ASSERT_AT(miChannelNumber == ICEElementDescriptions[miCubicLinear].miChannelNumber,
                    "this->miChannelNumber == ICE::ICEElementDescriptions[ miCubicLinear].miChannelNumber", CGS_ARTIST_FILE_ICEDATA_CPP, 115);
     }
-    if (static_cast<u32>(miTangentScale) <= 0x2Fu)
+    if (IsElementValid(miTangentScale))
+
+
     {
         CGS_ASSERT_AT(miTangentScale < eICE_NUM_ELEMENTS, "miTangentScale < eICE_NUM_ELEMENTS", CGS_ARTIST_FILE_ICEDATA_CPP, 120);
         CGS_ASSERT_AT(miChannelNumber == ICEElementDescriptions[miTangentScale].miChannelNumber,
@@ -884,14 +874,16 @@ void ICEElementDescription::Prepare()
             CGS_ASSERT_AT(lfDefault == ICEMath::Clamp(lfDefault, lfMin, lfMax),
                        "lfDefault == ICEMath::Clamp( lfDefault, lfMin, lfMax)", CGS_ARTIST_FILE_ICEDATA_CPP, 145);
 
-            f32 lfMaxValue = (f32)(((s32)1 << miDataBits) - 1);
+            // Remaining difference (STUCK 96.9): ARTIST keeps lfSlotsTotal in f31 across the ICEMath::Round call (frsp f31,f12 at
+            // 0x8252F114); the XDK keeps it in f10 here because it knows Round's register footprint (Round is exact at 0x8252AAD0).
+            f32 lfSlotsTotal = ICEMath::IntToFloat(((s32)1 << miDataBits) - 1); // DWARF ICEData.cpp:150
+
 
             mfQuantRangeLo = lfDefault - lfMin;   // @+0x24
             mfQuantRangeHi = lfMax - lfDefault;   // @+0x2C
 
-            f32 lfSlotsHi  = ICEMath::Round((mfQuantRangeHi * lfMaxValue) / (lfMax - lfMin));
-            mfQuantSlotsHi = lfSlotsHi;           // @+0x28
-            mfQuantSlotsLo = lfMaxValue - lfSlotsHi;  // @+0x20
+            mfQuantSlotsHi = ICEMath::Round((mfQuantRangeHi * lfSlotsTotal) / (lfMax - lfMin)); // @+0x28
+            mfQuantSlotsLo = lfSlotsTotal - mfQuantSlotsHi;  // @+0x20
             break;
         }
 
@@ -899,16 +891,18 @@ void ICEElementDescription::Prepare()
         {
             CGS_FAIL_AT(
                        "Hopefully we'll never see this, because eICE_INT is not to be trusted - JonE", CGS_ARTIST_FILE_ICEDATA_CPP, 159);
-            s32 liMin = 1 << (miDataBits - 1);
-            CGS_ASSERT_AT(mMax.GetSignedInt() <= ~liMin, "mMax.GetSignedInt() <= ~lfMin", CGS_ARTIST_FILE_ICEDATA_CPP, 162);
+            s32 lfMin = 1 << (miDataBits - 1); // DWARF ICEData.cpp:161 (an int32_t named lfMin)
+            CGS_ASSERT_AT(mMax.GetSignedInt() <= ~lfMin, "mMax.GetSignedInt() <= ~lfMin", CGS_ARTIST_FILE_ICEDATA_CPP, 162);
+            CGS_ASSERT_AT(mMin.GetSignedInt() >= lfMin, "mMin.GetSignedInt() >= lfMin", CGS_ARTIST_FILE_ICEDATA_CPP, 163);
             break;
         }
 
         case eICE_UINT:
         case eICE_HASH:
         {
-            u32 luMax = 0xFFFFFFFFu >> (32 - miDataBits);
-            CGS_ASSERT_AT(mMax.GetUnsignedInt() <= luMax, "mMax.GetUnsignedInt() <= lfMax", CGS_ARTIST_FILE_ICEDATA_CPP, 173);
+            u32 lfMax = 0xFFFFFFFFu >> (32 - miDataBits); // DWARF ICEData.cpp:172 (a uint32_t named lfMax)
+            CGS_ASSERT_AT(mMax.GetUnsignedInt() <= lfMax, "mMax.GetUnsignedInt() <= lfMax", CGS_ARTIST_FILE_ICEDATA_CPP, 173);
+
             break;
         }
 
