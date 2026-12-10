@@ -1074,7 +1074,8 @@ namespace BrnAI
 
             CGS_ASSERT_AT(vpu::IsValid(mPosition), "RwMath::IsValid( mPosition )", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 919);            // :919
             CGS_ASSERT_AT(vpu::IsValid(GetDirection()), "RwMath::IsValid( GetDirection() )", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 920);   // :920
-            CGS_ASSERT(vpu::IsValid(GetRight()), "RwMath::IsValid( GetRight() )");           // :921
+            // ARTIST 0x827994E0 passes line 921 to the shared FireAssert tail at 0x82799580.
+            CGS_ASSERT_AT(vpu::IsValid(GetRight()), "RwMath::IsValid( GetRight() )", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 921);
         }
         else
         {
