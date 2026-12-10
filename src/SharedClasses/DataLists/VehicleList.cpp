@@ -237,7 +237,7 @@ const VehicleListEntry* VehicleList::GetVehicleData(s32 liIndex) const
 }
 
 // VehicleList::GetVehicleIndex(CgsID) @ 0x822188C8
-// Linear scan over the registered vehicles for the entry whose car id matches lCarId;
+// Linear scan over the registered vehicles for the entry whose car id matches lId;
 // returns its index, or -1 when not present. Structurally identical to the committed
 // sibling ChallengeList::GetChallengeIndex @0x82326168.
 //
@@ -247,14 +247,11 @@ const VehicleListEntry* VehicleList::GetVehicleData(s32 liIndex) const
 //   * The compare is `ld r11,0(r3); cmpld cr6,r11,r29` -- an 8-byte (CgsID) load of the
 //     entry's leading id at entry+0x00 (== VehicleListEntry::GetId()) against the argument.
 //     The Hex-Rays `GetVehicleData(this,i)[1].field_0` is a mis-sized-struct artifact.
-s32 VehicleList::GetVehicleIndex( CgsID lCarId ) const
+s32 VehicleList::GetVehicleIndex( CgsID lId ) const
 {
-    const s32 liCount = GetVehicleCount();
-
-    for ( s32 liIndex = 0; liIndex < liCount; ++liIndex )
+    for ( s32 liIndex = 0; liIndex < GetVehicleCount(); ++liIndex )
     {
-        const VehicleListEntry* lpEntry = GetVehicleData( liIndex );
-        if ( lpEntry != 0 && lpEntry->GetId() == lCarId )
+        if ( GetVehicleData( liIndex )->GetId() == lId )
         {
             return liIndex;
         }
