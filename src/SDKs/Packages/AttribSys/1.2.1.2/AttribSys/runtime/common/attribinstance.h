@@ -144,6 +144,10 @@ namespace Attrib
         // in place), return the next attribute key visible through this collection, or 0
         // when the walk is finished. Walks this collection's own table first, then the
         // class layout table.
+        // DWARF attribcollection.cpp:239 `Collection::FirstKey(const bool& inLayout)`, local `k` (:241): ARTIST holds no
+        // out-of-line copy; the AttributeIterator constructor expands it (0x82805238..0x82805268). Reports through
+        // lrbInLayoutTable whether the first key came from the class layout table.
+        u64  FirstKey(bool& lrbInLayoutTable) const;
         u64  NextKey(u64 luKey, bool& lrbInLayoutTable) const;              // @0x828050D0
         // Tear the collection down: remove every attribute this collection owns and free
         // every inherited/laid-out attribute's backing data, asserting the count balances.
@@ -154,6 +158,30 @@ namespace Attrib
         // selected by the storage flags and the schema TypeDesc.
         void  FreeNodeData(bool lbIsArray, void* lpData, bool lbRequiresRelease,
                            const TypeDesc& lrTypeDesc) const;               // @0x8280A068
+    };
+
+    // DWARF attribsys.h:399 `struct AttributeIterator` (members :408..:410, methods :401..:406; the constructor's home is
+    // attribcollection.cpp:568, ARTIST 0x828051E0): a cursor over every attribute key a collection resolves, its own table
+    // first and then the owning class's layout table. ARTIST's Collection::Clean (0x82809CC0) builds one on the stack
+    // (0x82809CD0..0x82809CDC) and steps it with NextKey (0x82809EC8). Valid and Advance carry the bool materialisation
+    // `li r11,1 ; cmpldi ; bne ; li r11,0 ; clrlwi r11,r11,24` at 0x82809CE0..0x82809CF0 / 0x82809ED0..0x82809EE4, i.e.
+    // header-inline bodies.
+    struct AttributeIterator
+    {
+        AttributeIterator(const Collection* lpCollection);
+        u64  GetKey() const { return mCurrentKey; }
+        bool Valid() { return mCurrentKey != 0; }
+        bool Advance()
+        {
+            if (mCurrentKey != 0)
+                mCurrentKey = mCollection->NextKey(mCurrentKey, mInLayout);
+            return mCurrentKey != 0;
+        }
+
+    private:
+        u64                mCurrentKey;   // +0x00 (attribsys.h:408)
+        const Collection*  mCollection;   // +0x08 (attribsys.h:409)
+        bool               mInLayout;     // +0x0C (attribsys.h:410)
     };
 
     // A reference to another generated-class instance carried inside attribute data

@@ -173,4 +173,17 @@ namespace Attrib
 
         return mpValue;
     }
+
+    // Attrib::Node::GetArray (DWARF attribhashmap.h:306): header-inline like GetPointer; the Array header, located in the
+    // same laid-out / inherited / plain order. ARTIST expands it into Collection::Clean (0x82809E48..0x82809EA0) and
+    // Attribute::GetInternalPointer.
+    inline Array* Node::GetArray(void* lpLayout, const Collection* lpCollection) const
+    {
+        if ((muFlags & 0x10u) != 0)
+            return reinterpret_cast<Array*>(static_cast<u8*>(lpLayout) + muValue);
+        if ((muFlags & 0x20u) != 0)
+            return reinterpret_cast<Array*>(
+                static_cast<u8*>(lpCollection->mpClass->GetPrivates()->mStaticData) + muValue);
+        return static_cast<Array*>(mpValue);
+    }
 }

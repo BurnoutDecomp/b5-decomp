@@ -237,68 +237,66 @@ void* Attrib::Collection::GetData(u64 luKey, unsigned int luIndex) const
 }
 
 // @ 0x82809CC0. Drop type-handler references without freeing attribute storage.
+// Locals are DWARF's (attribcollection.cpp:485..:529): `iterator` (:487), `container` / `node` (:491 / :492), `handler`
+// (:498), then `defs` / `count` / `d` (:516..:518), `handler` (:522), `dataptr` (:525), `array` (:528), `i` (:529).
 void Attrib::Collection::Clean()
 {
-    ClassPrivate* lpClassPrivate = static_cast<ClassPrivate*>(mpClass->GetPrivates());
-
-    bool lbInLayoutTable = false;
-    u64 luKey = ScanForValidKey<HashMap>(*this, 0xFFFFFFFFu);
-    if (luKey == 0)
+    // ARTIST builds the iterator on the stack (0x82809CD0..0x82809CDC), tests Valid inline (0x82809CE0..0x82809CF8) and
+    // steps it with NextKey (0x82809EC8); the loop's bottom test is Advance's own result.
+    AttributeIterator iterator(this);
+    if (iterator.Valid())
+    do
     {
-        luKey = ScanForValidKey<HashMap>(lpClassPrivate->mLayoutTable, 0xFFFFFFFFu);
-        lbInLayoutTable = true;
-    }
-    for (; luKey != 0; luKey = NextKey(luKey, lbInLayoutTable))
-    {
-        const Collection* lpContainer = this;
-        Attrib::Node* lpNode = GetNode(luKey, lpContainer);
-        if (lpContainer != this)
+        const Collection* container = this;
+        Attrib::Node* node = GetNode(iterator.GetKey(), container);
+        if (container != this)
             continue;
-        CGS_ASSERT_AT((lpNode->muFlags & 0x80u) != 0, "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 495);
-        ITypeHandler* lpHandler = lpNode->GetTypeDesc().mHandler;
-        if (lpHandler != NULL)
+        CGS_ASSERT_AT((node->muFlags & 0x80u) != 0, "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 495);
+        ITypeHandler* handler = node->GetTypeDesc().mHandler;
+        if (handler != NULL)
         {
-            void* lpData = lpNode->GetPointer(mpData, this);
-            if ((lpNode->muFlags & 2u) != 0)
+            // ARTIST tests the array bit first and expands Node::GetArray (header-inline) on that arm, Node::GetPointer on the
+            // other (0x82809D70..0x82809EA0).
+            if ((node->muFlags & 2u) != 0)
             {
-                Array* lpArray = static_cast<Array*>(lpData);
-                for (u32 luIndex = 0; luIndex < lpArray->muNumElements; ++luIndex)
-                    lpHandler->Clean(lpArray->GetData(luIndex));
+                Array* array = node->GetArray(mpData, this);
+                for (u32 i = 0; i < array->muNumElements; ++i)
+                    handler->Clean(array->GetData(i));
             }
             else
             {
-                lpHandler->Clean(lpData);
+                handler->Clean(node->GetPointer(mpData, this));
             }
         }
     }
+    while (iterator.Advance());
 
     if (mpData != NULL)
     {
-        lpClassPrivate = static_cast<ClassPrivate*>(mpClass->GetPrivates());
-        for (u32 luIndex = 0; luIndex < lpClassPrivate->mNumDefinitions; ++luIndex)
+        const Definition* defs = mpClass->GetPrivates()->mDefinitions;
+        u32 count = mpClass->GetPrivates()->mNumDefinitions;
+        for (u32 d = 0; d < count; ++d)
         {
-            const Definition& lrDef = lpClassPrivate->mDefinitions[luIndex];
-            if ((lrDef.mFlags & 8u) == 0 || (lrDef.mFlags & 0x10u) != 0)
+            if ((defs[d].mFlags & 8u) == 0 || (defs[d].mFlags & 0x10u) != 0)
                 continue;
-            ITypeHandler* lpHandler = Database::Get().GetTypeDesc(lrDef.mType).mHandler;
-            if (lpHandler != NULL)
+            ITypeHandler* handler = Database::Get().GetTypeDesc(defs[d].mType).mHandler;
+            if (handler != NULL)
             {
-                void* lpData = static_cast<u8*>(mpData) + lrDef.mOffset;
-                if ((lrDef.mFlags & 1u) != 0)
+                void* dataptr = static_cast<u8*>(mpData) + defs[d].mOffset;
+                if ((defs[d].mFlags & 1u) != 0)
                 {
-                    Array* lpArray = static_cast<Array*>(lpData);
-                    for (u32 luIndex = 0; luIndex < lpArray->muNumElements; ++luIndex)
-                        lpHandler->Clean(lpArray->GetData(luIndex));
+                    Array* array = static_cast<Array*>(dataptr);
+                    for (u32 i = 0; i < array->muNumElements; ++i)
+                        handler->Clean(array->GetData(i));
                 }
                 else
                 {
-                    lpHandler->Clean(lpData);
+                    handler->Clean(dataptr);
                 }
             }
         }
     }
 }
-
 // ============================================================================
 // Attrib::Collection::FreeNodeData @ 0x8280A068
 // ============================================================================
@@ -350,133 +348,63 @@ void Attrib::Collection::FreeNodeData(bool lbIsArray, void* lpData, bool lbRequi
 // census (own live entries + class-layout entries).
 void Attrib::Collection::Clear()
 {
-    unsigned int luCleared = 0;
-
-    // Expected total = this collection's own live entries + the class layout-table entries.
-    // The owning class's private impl + shared layout table (X360 class+0x08 /
-    // classPrivate+0x10), by name now the x64 ClassPrivate layout is real.
-    ClassPrivate* lpClassPrivate =
-        mpClass->GetPrivates();
-    HashMap* lpLayout = &lpClassPrivate->mLayoutTable;
-    const unsigned int luExpected =
-        static_cast<unsigned int>(lpLayout->muCount) + static_cast<unsigned int>(muCount);
+    // Locals are DWARF's (attribcollection.cpp:421..:472): numAttributes / numAttributesCleared / index (:424..:427),
+    // layoutTable (:450), then per node: node, isArray, releaseRequired, typeDesc, data (:431..:441), and in the layout walk
+    // attribKey, node, data, isArray, releaseRequired, typeDesc (:455..:469).
+    unsigned int numAttributes = static_cast<unsigned int>(mpClass->GetPrivates()->mLayoutTable.muCount) + static_cast<unsigned int>(muCount);
+    unsigned int numAttributesCleared = 0;
 
     // ---- Phase 1: remove every attribute this collection owns -----------------------
-    unsigned int luCapacity = muCapacity;
-    unsigned int luIndex = 0;
-    while (luIndex < luCapacity && !mpBuckets[luIndex].IsValid())
-        ++luIndex;
-
-    while (luIndex < luCapacity && mpBuckets[luIndex].IsValid())
+    for (unsigned int index = GetNextValidIndex(0xFFFFFFFFu); ValidIndex(index); index = GetNextValidIndex(index))
     {
-        HashMap::Node* lpBucket = &mpBuckets[luIndex];
+        HashMap::Node* node = &mpBuckets[index];
         // ARTIST 0x8280AF8C (li r5,0x1b0): the assert sits at attribcollection.cpp:432.
-        CGS_ASSERT_AT(lpBucket->IsValid(), "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 432);
+        CGS_ASSERT_AT(node->IsValid(), "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 432);
 
-        const u8 lu8Flags = lpBucket->mFlags;
-        const bool lbRequiresRelease = (lu8Flags & 0x1u) != 0;
-        const bool lbIsArray         = (lu8Flags & 0x2u) != 0;
+        bool isArray = (node->mFlags & 0x2u) != 0;
+        bool releaseRequired = (node->mFlags & 0x1u) != 0;
+        // Attrib::Node and HashMap::Node are one console type (attribute.h banner, cross-checked by attribute_embed_check.cpp);
+        // DWARF's node local is the Attrib::Node, whose GetTypeDesc ARTIST expands here (0x8280AFA8..0x8280B028).
+        const TypeDesc& typeDesc = reinterpret_cast<Attrib::Node*>(node)->GetTypeDesc();
 
-        // Resolve the node's schema TypeDesc from the attribute database's indexed-type
-        // vector (X360 mPrivates +0x14 count / +0x18/+0x1C begin/end -- the named
-        // mNumCompiledTypes/mCompiledTypes now the x64 DatabasePrivate layout is real).
-        // The index is clamped to 0 when out of range, then bounds-checked (the
-        // inlined EASTL vector::operator[]).
-        DatabasePrivate* lpPrivates = GetDatabasePrivate();
-        const u32 luNumTypes  = lpPrivates->mNumCompiledTypes;
-        u32 luTypeIndex = lpBucket->mTypeIndex;
-        if (luTypeIndex >= luNumTypes)
-            luTypeIndex = 0;
-        const TypeDesc** lppBegin = lpPrivates->mCompiledTypes.begin();
-        const TypeDesc** lppEnd   = lpPrivates->mCompiledTypes.end();
-        CGS_ASSERT_AT(luTypeIndex < static_cast<u32>(lppEnd - lppBegin),
-                   "!\"vector::operator[] -- out of range\"", CGS_ARTIST_FILE_VECTOR_H, 663);
-        const TypeDesc* lpTypeDesc = lppBegin[luTypeIndex];
-
-        void* lpPayload = Remove(lpBucket, mpData, this, false);
-        ++luCleared;
-        if (lpPayload != NULL)
-            FreeNodeData(lbIsArray, lpPayload, lbRequiresRelease, *lpTypeDesc);
-
-        luCapacity = muCapacity;
-        ++luIndex;
-        while (luIndex < luCapacity && !mpBuckets[luIndex].IsValid())
-            ++luIndex;
+        void* data = Remove(node, mpData, this, false);
+        ++numAttributesCleared;
+        if (data != NULL)
+            FreeNodeData(isArray, data, releaseRequired, typeDesc);
     }
 
     // ---- Phase 2: free this instance's data for every laid-out/inherited attribute ---
-    lpClassPrivate = mpClass->GetPrivates();
-    lpLayout       = &lpClassPrivate->mLayoutTable;
-
-    unsigned int luLayoutCap = lpLayout->muCapacity;
-    unsigned int luJ = 0;
-    while (luJ < luLayoutCap && !lpLayout->mpBuckets[luJ].IsValid())
-        ++luJ;
-
-    while (luJ < luLayoutCap && lpLayout->mpBuckets[luJ].IsValid())
+    const HashMap& layoutTable = mpClass->GetPrivates()->mLayoutTable;
+    for (unsigned int index = layoutTable.GetNextValidIndex(0xFFFFFFFFu); layoutTable.ValidIndex(index); index = layoutTable.GetNextValidIndex(index))
     {
-        const u64 luKey = lpLayout->GetKeyAtIndex(luJ);
-        const unsigned int luFound = lpLayout->FindIndex(luKey);
-
-        const bool lbValid = luFound < lpLayout->muCapacity &&
-                             lpLayout->mpBuckets[luFound].IsValid();
-        Attrib::Node* lpNode = lbValid
-            ? reinterpret_cast<Attrib::Node*>(&lpLayout->mpBuckets[luFound])
-            : NULL;
-
-        if (lbValid && lpNode != NULL)
+        u64 attribKey = layoutTable.GetKeyAtIndex(index);
+        // Same one-type cast as above: DWARF attribcollection.cpp:457 types its local as Attrib::Node* and ARTIST reads
+        // the bucket HashMap::Find returns through it (0x8280B14C..0x8280B1A4).
+        Attrib::Node* node = reinterpret_cast<Attrib::Node*>(layoutTable.Find(attribKey));
+        if (node != NULL)
         {
             // ARTIST 0x8280B1B8 (li r5,0x1cd): the assert sits at attribcollection.cpp:461.
-            CGS_ASSERT_AT((lpNode->muFlags & 0x80u) != 0, "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 461);
+            CGS_ASSERT_AT((node->muFlags & 0x80u) != 0, "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 461);
 
-            const u8 lu8Flags = lpNode->muFlags;
-            void* lpData;
-            if ((lu8Flags & 0x40u) != 0)
+            void* data = node->GetPointer(mpData, this);
+            if (data != NULL)
             {
-                // By-value: the value lives inline in the node (node + 8).
-                lpData = reinterpret_cast<u8*>(lpNode) + 8;
-            }
-            else if ((lu8Flags & 0x10u) != 0)
-            {
-                // Laid out: an offset into this instance's own data area.
-                lpData = reinterpret_cast<u8*>(mpData) + lpNode->muValue;
-            }
-            else if ((lu8Flags & 0x20u) != 0)
-            {
-                // Inherited: an offset into the class's inherited data area
-                // (X360 classPrivate+0x34 == mStaticData), by name.
-                lpData = static_cast<u8*>(lpClassPrivate->mStaticData) + lpNode->muValue;
-            }
-            else
-            {
-                // Plain pointer stored in the node's value word.
-                lpData = lpNode->mpValue;   // full-width payload
-            }
-
-            if (lpData != NULL)
-            {
-                const bool lbIsArray         = (lu8Flags & 0x2u) != 0;
-                const bool lbRequiresRelease = (lu8Flags & 0x1u) != 0;
-                const TypeDesc* lpTypeDesc = &lpNode->GetTypeDesc();
-                FreeNodeData(lbIsArray, lpData, lbRequiresRelease, *lpTypeDesc);
-                ++luCleared;
+                bool isArray = (node->muFlags & 0x2u) != 0;
+                bool releaseRequired = (node->muFlags & 0x1u) != 0;
+                const TypeDesc& typeDesc = node->GetTypeDesc();
+                FreeNodeData(isArray, data, releaseRequired, typeDesc);
+                ++numAttributesCleared;
             }
         }
         else
         {
             CGS_FAIL_AT("Attribute wasn't freed from collection", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 476);
         }
-
-        luLayoutCap = lpLayout->muCapacity;
-        ++luJ;
-        while (luJ < luLayoutCap && !lpLayout->mpBuckets[luJ].IsValid())
-            ++luJ;
     }
 
-    CGS_ASSERT_AT(luExpected == luCleared,
+    CGS_ASSERT_AT(numAttributes == numAttributesCleared,
                "Not all attributes were cleared in Collection::Clear", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 482);
 }
-
 // ============================================================================
 // Attrib::Collection::NextKey @ 0x828050D0
 // ============================================================================
@@ -513,6 +441,42 @@ u64 Attrib::Collection::NextKey(u64 luKey, bool& lrbInLayoutTable) const
             luNext = ScanForValidKey<HashMap>(lrLayout, luIndex);
     }
     return luNext;
+}
+
+// ============================================================================
+// Attrib::AttributeIterator::AttributeIterator(const Collection*) @ 0x828051E0 (DWARF attribcollection.cpp:568)
+// ============================================================================
+// ARTIST 0x828051F4..0x82805204 stores the collection, a zero key and a false layout flag before the assert (0x82805208,
+// line 570: attribcollection.cpp, message 0x820D8D74), then takes the first valid key of the collection's own table
+// (ScanForValidKey 0x82803CC0, 0x82805238) and, when there is none, of the owning class's layout table (class +8 ->
+// privates + 0x10, 0x82805248..0x82805258), flagging the walk as being in the layout.
+Attrib::AttributeIterator::AttributeIterator(const Collection* lpCollection)
+    : mCurrentKey(0)
+    , mCollection(lpCollection)
+    , mInLayout(false)
+{
+    CGS_ASSERT_AT(lpCollection != NULL, "Cannot create AttributeIterator for NULL collection.",
+                  CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 570);
+
+    mCurrentKey = lpCollection->FirstKey(mInLayout);
+}
+
+// Attrib::Collection::FirstKey (DWARF attribcollection.cpp:239, local `k` at :241): the first valid key of this collection's own
+// table, else the first of the owning class's layout table (class +8 -> privates + 0x10), reporting the second case
+// through lrbInLayoutTable.
+u64 Attrib::Collection::FirstKey(bool& lrbInLayoutTable) const
+{
+    u64 k = ScanForValidKey<HashMap>(*this, 0xFFFFFFFFu);
+    if (k == 0)
+    {
+        k = ScanForValidKey<HashMap>(mpClass->GetPrivates()->mLayoutTable, 0xFFFFFFFFu);
+        lrbInLayoutTable = true;
+    }
+    else
+    {
+        lrbInLayoutTable = false;
+    }
+    return k;
 }
 
 // ============================================================================

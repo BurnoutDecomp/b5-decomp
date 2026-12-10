@@ -128,16 +128,7 @@ namespace Attrib
     // ⚠️ Like GetLength, it asks the INSTANCE for layout + collection
     // (`lwz r9,0(r3); lwz r11,4(r9)` / `lwz r11,0(r9)`), not this cursor's own
     // mpCollection. For an inherited attribute those differ -- reproduce as written.
-    inline Array* Node::GetArray(void* lpLayout, const Collection* lpCollection) const
-    {
-        const u8 luFlags = muFlags;
-        if ((luFlags & 0x10u) != 0)
-            return reinterpret_cast<Array*>(static_cast<u8*>(lpLayout) + muValue);
-        if ((luFlags & 0x20u) != 0)
-            return reinterpret_cast<Array*>(
-                static_cast<u8*>(lpCollection->mpClass->GetPrivates()->mStaticData) + muValue);
-        return static_cast<Array*>(mpValue);
-    }
+    // Attrib::Node::GetArray (DWARF attribhashmap.h:306) is header-inline: its body is in attribute.h.
 
     void* Attribute::GetInternalPointer(u32 luIndex) const
     {
