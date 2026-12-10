@@ -351,7 +351,7 @@ void FriendsListComponent::BuildShortcutOptions()
                 maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_CANCEL_CHALLENGE;   // @0x8241436C
             else if (!lbResults)
             {
-                if (static_cast<s32>(mpGuiCache->muNumActivePlayers) > 1)   // +0xAC74
+                if (mpGuiCache->miOnlinePlayerCount > 1)   // +0xAC74
                     maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_SELECT_CHALLENGE;
                 maeAvailableShortcutOptions[miTotalOptions++] = E_SHORTCUT_OPTIONS_ROAD_RULES;    // @0x824143D0
             }
@@ -463,7 +463,7 @@ void FriendsListComponent::BuildChallengeList()
     int32_t liChallengeIndex;
     const BrnResource::ChallengeList* lpChallengeList =
         mpGuiCache->GetWorldDataController()->GetFreeburnChallengeList();
-    const s32 liPlayerCount = static_cast<s32>(mpGuiCache->muChallengeSlotMirror);   // +0xAC78 consumer-carved member
+    const s32 liPlayerCount = mpGuiCache->miTotalNumberPlayers;   // +0xAC78 consumer-carved member
     miTotalOptions = 0;                                            // @0x8242B890
 
     for (liChallengeIndex = 0; liChallengeIndex < lpChallengeList->GetChallengeCount(); ++liChallengeIndex)   // @0x8242B8B0

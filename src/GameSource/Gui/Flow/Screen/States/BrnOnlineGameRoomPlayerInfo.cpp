@@ -1299,13 +1299,13 @@ namespace BrnGui
         }
 
         // r5 == 0 -> lbWrap false.
-        mPlayerNameComponent.SetupMenu(static_cast<s32>(mpGuiCache->muNumActivePlayers), false);
+        mPlayerNameComponent.SetupMenu(mpGuiCache->miOnlinePlayerCount, false);
 
         // ---- the live rows -----------------------------------------------------------
-        // The X360 re-loads muNumActivePlayers from the cache on every iteration (the
+        // The X360 re-loads miOnlinePlayerCount from the cache on every iteration (the
         // `lwzx r11, r31, 0xAC74` in the loop tail), so the bound is re-read here too.
         s32 liPlayerIndex = 0;
-        for (; liPlayerIndex < static_cast<s32>(mpGuiCache->muNumActivePlayers); ++liPlayerIndex)
+        for (; liPlayerIndex < mpGuiCache->miOnlinePlayerCount; ++liPlayerIndex)
         {
             // GetOnlinePlayerInfo @0x8240F890, inlined by the X360 -- its two bounds
             // asserts survive verbatim (file "..\\GameSource\\Gui/BrnGuiCache.h",
@@ -1413,7 +1413,7 @@ namespace BrnGui
         // ---- restore the highlight -----------------------------------------------------
         // Search the lobby mirror for the requested player id. The count is loaded ONCE
         // for this loop (`lwzx r10` before it, reused as the bound).
-        const s32 liNumActivePlayers = static_cast<s32>(mpGuiCache->muNumActivePlayers);
+        const s32 liNumActivePlayers = mpGuiCache->miOnlinePlayerCount;
         s32 liFoundIndex = 0;
         for (; liFoundIndex < liNumActivePlayers; ++liFoundIndex)
         {
@@ -1431,7 +1431,7 @@ namespace BrnGui
         // The X360 re-reads the count here (it is NOT the cached bound above). The list is
         // re-highlighted when the requested player was not found (the cursor ran off the
         // end) or when no "new player" highlight has been published yet.
-        const s32 liNumActivePlayersNow = static_cast<s32>(mpGuiCache->muNumActivePlayers);
+        const s32 liNumActivePlayersNow = mpGuiCache->miOnlinePlayerCount;
         if (liNumActivePlayersNow > 0
             && (liFoundIndex == liNumActivePlayersNow || !mbHighlightedNewPlayer))
         {
@@ -1722,7 +1722,7 @@ namespace BrnGui
 // and on the cache side:
 //   cache+0xA800 -> mGameOptions (the GuiEventNetworkGameParams
 //                   payload mirror; the X360 forms it as `cache + 0x10000 - 0x5800`)
-//   cache+0xA9D0 -> miOnlineNumRounds        cache+0xAC74 -> muNumActivePlayers
+//   cache+0xA9D0 -> miOnlineNumRounds        cache+0xAC74 -> miOnlinePlayerCount
 //   cache+0xB650 -> mLobbyPlayerInfoList.maPlayerLobbyInfo[i].mPlayerID (row stride 56 == the committed
 //                   pointer-free sizeof(LobbyPlayerStatusData), so the host stride is
 //                   the console stride; the row is reached by NAMED array index, the
@@ -1836,7 +1836,7 @@ namespace BrnGui
 
             case '1':   // 0x31 -- open the highlighted player's options popup.
                 // The X360 compares the active-player count SIGNED (cmpwi/ble).
-                if (static_cast<s32>(mpGuiCache->muNumActivePlayers) > 0)
+                if (mpGuiCache->miOnlinePlayerCount > 0)
                 {
                     const BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData* lpLobbyPlayer =
                         (&mpGuiCache->GetLobbyPlayerList()->maPlayerLobbyInfo[mPlayerNameComponent.miHighlightedIndex]);

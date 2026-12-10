@@ -1203,16 +1203,7 @@ namespace BrnGui
         mStateLoadingHelper.ClearComponentInitialised(leFlow);
     }
 
-    // The one @0xAC74 far member behind both header accessors (see the header note).
-    // u32 GuiCache::GetFriendsListCachedField() const: header-inline (BrnGuiCache.h).
-
-
-
-
-    // s32 GuiCache::GetNumActivePlayers() const: header-inline (BrnGuiCache.h).
-
-
-
+    // s32 GuiCache::GetOnlinePlayerCount() const (DWARF h:918): header-inline (BrnGuiCache.h).
 
     // ARTIST 0x824EE530: `addi r3,r3,8` and a tail call into the helper (ImageGalleryState @0x82484720 and
     // FBurnMainHudState @0x82475328 drive it).
@@ -1741,8 +1732,8 @@ namespace BrnGui
                 {
                     maPlayerInfo[liPlayer].Clear();
                 }
-                muNumActivePlayers    = 0;                                                    // stw 0, +0xAC74
-                muChallengeSlotMirror = 0;                                                    // stw 0, +0xAC78
+                miOnlinePlayerCount  = 0;                                                    // stw 0, +0xAC74
+                miTotalNumberPlayers = 0;                                                    // stw 0, +0xAC78
             }
 
             // `stb 0, +0x7790 + 0x30*i + 0x23` for i < miNumDriveThroughs -- every drive-thru icon
@@ -1898,13 +1889,13 @@ namespace BrnGui
             const GuiEventNetworkPlayerListPayload* lpNetworkPlayerList =
                 reinterpret_cast<const GuiEventNetworkPlayerListPayload*>(lpEvent);
 
-            muNumActivePlayers    = static_cast<u32>(lpNetworkPlayerList->miNumPlayers);          // +0xAC74 <- +0xA0
-            muChallengeSlotMirror = static_cast<u32>(lpNetworkPlayerList->miTotalNumberPlayers);  // +0xAC78 <- +0xA4
+            miOnlinePlayerCount  = lpNetworkPlayerList->miNumPlayers;                            // +0xAC74 <- +0xA0
+            miTotalNumberPlayers = lpNetworkPlayerList->miTotalNumberPlayers;                    // +0xAC78 <- +0xA4
             for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
             {
                 maPlayerInfo[liPlayer].Clear();
             }
-            for (s32 liPlayer = 0; liPlayer < static_cast<s32>(muNumActivePlayers); ++liPlayer)
+            for (s32 liPlayer = 0; liPlayer < miOnlinePlayerCount; ++liPlayer)
             {
                 BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpData =
                     &maPlayerInfo[liPlayer];

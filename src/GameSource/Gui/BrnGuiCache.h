@@ -489,19 +489,6 @@ namespace BrnGui
         // here. Body links from the GuiCache TU.
         const BrnResource::ChallengeList* GetFreeburnChallengeList() const;
 
-        // ADDITIVE GROW (BrnFriendsList TU): FriendsListComponent::SetGuiCachePointer
-        // (X360 @0x82473580) latches the cache pointer, then caches a single u32 the
-        // cache exposes at a far member (X360 lwzx r,this,0xAC74). The component reads it
-        // once at attach time and stores it locally; its exact semantic is not recovered,
-        // so it is exposed by name as an opaque u32. Body links from the GuiCache TU.
-        //
-        // REFINED (BrnGuiBurnoutSkillsManager TU): the burnout-skills manager
-        // (SetSkillsData, X360 @0x825118F0) reads this SAME far member @0xAC74 and tests it
-        // as a player count (`> 1`) to gate the "you beat someone's record" HUD flash -- i.e.
-        // it is the number of active players in the current race. Exposed below by an apt
-        // name for that consumer; both accessors hit the one @0xAC74 member.
-        u32 GetFriendsListCachedField() const { return muNumActivePlayers; }   // X360 far member @0xAC74
-
         // DWARF h:1319/1326, header-inline: ARTIST holds no standalone copy (the friends list inlines
         // the dword access at +0xB868 through the far-member offset register).
         EFriendsListWaitReason GetFriendsListWaitReason() const { return meFriendListWaitReason; }
@@ -510,10 +497,10 @@ namespace BrnGui
             meFriendListWaitReason = leFriendListWaitReason;
         }
 
-        // ADDITIVE GROW (BrnGuiBurnoutSkillsManager TU): the active-player count the
-        // burnout-skills manager gates its HUD-message emission on. Same far member as
-        // GetFriendsListCachedField (X360 lwzx r,this,0xAC74). Body links from the GuiCache TU.
-        s32 GetOnlinePlayerCount() const { return static_cast<s32>(muNumActivePlayers); }   // DWARF GetOnlinePlayerCount (int32_t miOnlinePlayerCount)         // X360 far member @0xAC74
+        // DWARF BrnGuiCache.h:918 GetOnlinePlayerCount (header-inline over int32_t miOnlinePlayerCount, h:1834).
+        // ARTIST reads the member at +0xAC74 through it in FriendsListComponent::SetGuiCachePointer / Update /
+        // UpdateAptVariables, SetSkillsData and the online game-room screens.
+        s32 GetOnlinePlayerCount() const { return miOnlinePlayerCount; }
 
         // ADDITIVE GROW (BrnGui::MapIconManager TU): the map-icon manager walks the cache's
         // drive-through / junkyard sat-nav icon list when building the on-map selection set
@@ -2135,11 +2122,18 @@ namespace BrnGui
         bool mbComboWarningActive;                       // +0xAC70 (44144) RecEvent 428 (stbx, payload +0x24)
         bool mbComboInProgress;                          // +0xAC71 (44145) RecEvent 428 (stbx, payload +0x25)
         u8  mPad_AC72[2];                                // +0xAC72..+0xAC73
-        u32 muNumActivePlayers;                          // +0xAC74 (44148) GetFriendsListCachedField / GetNumActivePlayers
+        // DWARF BrnGuiCache.h:1834 `int32_t miOnlinePlayerCount`. The PS3 build stores one word here, the count of the
+        // roster event (GUI event 236 at PS3 0x56DDA4: `stw 0xC0(event)` into the member just before maPlayerInfo);
+        // the X360 event 243 stores miNumPlayers (+0xA0) here (RecEvent 0x8250FA68).
+        s32 miOnlinePlayerCount;                         // +0xAC74 (44148) GetOnlinePlayerCount
+        // X360-only second count: the event-243 record's miTotalNumberPlayers (+0xA4) lands here (RecEvent
+        // 0x8250FA6C); the PS3 roster event carries no such field. FriendsListComponent::BuildChallengeList
+        // (0x8242B8AC, DWARF liPlayerCount) and RaceMainHudState::UpdateRunning read this word where the PS3
+        // functions read miOnlinePlayerCount. PROVISIONAL NAME: no DWARF member; named after the event field.
         // ADDITIVE CARVE (friends wave): slot id BuildChallengeList matches each
         // freeburn challenge player-nibble against (read @0x8242B8AC, cache+0xAC78).
         // Consumer-named; no DWARF accessor row.
-        u32 muChallengeSlotMirror;                       // +0xAC78 (44152)
+        s32 miTotalNumberPlayers;                        // +0xAC78 (44152)
         u8  mPad_AC7C[4];                                // +0xAC7C..+0xAC7F
         // One online-player record per player, with the native 312-byte
         // BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData (GetOnlinePlayerInfo @0x8240F890

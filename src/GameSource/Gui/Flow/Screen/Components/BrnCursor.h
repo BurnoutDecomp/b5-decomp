@@ -189,10 +189,17 @@ namespace BrnGui
         // folds it. ADDITIVE GROW (F2 small-closures wave).
         Vector4 GetBounds() const { return mv4BoundsRect; }
 
-        // NOT DECLARED HERE: ClearSelection() (DWARF h:362). It has no X360 symbol, no
-        // reconstructed call site and no inline expansion anywhere in the export set, so
-        // its body is unrecoverable and a bare declaration would only be an unlinkable
-        // trap. [FLAG unrecovered] Add it with its body when a call site lands.
+        // DWARF BrnCursor.h:362, header-inline: drop the icon lock and go back to the un-snapped display state.
+        // ARTIST keeps no copy; CrashNavMap::UpdateCursorStatus 0x824CB84C..0x824CB860 expands it (`li r11,-1;
+        // stw r11,0xE0`; the state word is read, compared with 1 and stored only when it differs).
+        void ClearSelection()
+        {
+            muLockedToIndex = KU_INVALID_SNAP_INDEX;
+            if (meDisplayState != E_DISPLAY_ACTIVE_UNSNAP)
+            {
+                meDisplayState = E_DISPLAY_ACTIVE_UNSNAP;
+            }
+        }
 
     private:
         // CrashNavMap::UpdateCursorStatus writes muLockedToIndex / meDisplayState and

@@ -2216,7 +2216,7 @@ namespace BrnGui
                     if (mbFreeburnChallengeSelector)
                     {
                         mChallengeSelectorComponent.SetAvailableChallenges(
-                            static_cast<s32>(mpCache->muChallengeSlotMirror));
+                            mpCache->miTotalNumberPlayers);
                         mChallengeSelectorComponent.SelectAvailableChallengeByID(
                             lpSelected->mChallengeID, false);
                     }
@@ -2244,7 +2244,7 @@ namespace BrnGui
                 {
                     CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 1379);   // cpp:1379 (non-gating)
                     mChallengeSelectorComponent.SetAvailableChallenges(
-                        static_cast<s32>(mpCache->muChallengeSlotMirror));
+                        mpCache->miTotalNumberPlayers);
                     // The payload opens with the challenge's full 64-bit CgsID.
                     mChallengeSelectorComponent.SelectAvailableChallengeByID(
                         *reinterpret_cast<const CgsID*>(lpEvent), false);
@@ -2269,7 +2269,7 @@ namespace BrnGui
                 if (mbFreeburnChallengeSelector)
                 {
                     mChallengeSelectorComponent.SetAvailableChallenges(
-                        static_cast<s32>(mpCache->muChallengeSlotMirror));
+                        mpCache->miTotalNumberPlayers);
                     const s32 liAvailable = mChallengeSelectorComponent.GetAvailableChallengeCount();
                     if (liAvailable > 0)
                     {

@@ -326,7 +326,7 @@ namespace BrnGui
         CGS_ASSERT_AT(lpGuiCache, "lpGuiCache",
                       "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnFriendsList.h", 665);
         mpGuiCache = lpGuiCache;
-        miPlayerCount = lpGuiCache->GetFriendsListCachedField();
+        miPlayerCount = lpGuiCache->GetOnlinePlayerCount();
     }
 
     // Free post-increment / post-decrement over the friends-list branch enum

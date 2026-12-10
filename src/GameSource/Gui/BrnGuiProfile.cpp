@@ -51,8 +51,6 @@ namespace
     const s32 KI_EVENT_PROFILE_LOAD_COMPLETE   = 19;   // broadcast after a validated load
     const s32 KI_EVENT_PROFILE_TASK_STARTED    = 67;   // busy/autosave spinner on
     const s32 KI_EVENT_PROFILE_TASK_FINISHED   = 68;   // busy/autosave spinner off
-    const s32 KI_EVENT_USER_SIGNED_OUT         = 86;   // SigninStateChanged sign-out
-    const s32 KI_EVENT_USER_SIGNED_IN          = 87;   // SigninStateChanged sign-in
     const s32 KI_EVENT_BOOTUP_CANCELLED        = 89;   // BootupResult: user cancelled boot-up
     const s32 KI_EVENT_OVERLAY_WAIT_FINISH     = 188;  // GuiOverlayWaitFinishRequest channel
     const s32 KI_EVENT_PROGRESSION_LOADED      = 352;  // BrnProgression::Profile* payload
@@ -74,14 +72,6 @@ namespace
     // The mugshot transfer-record size once a record points at a framed circular-buffer
     // slot (X360 immediate 9608 == sizeof(MugshotSaveBuffer) on both targets).
     const s32 KI_MUGSHOT_REQUEST_SIZE_BYTES = 9608;
-
-    typedef CgsGui::GuiEventQueueSmall ProfileEventQueue;
-
-    void PostByteEvent(ProfileEventQueue& lrQueue, s32 liEventId)
-    {
-        const u8 lu8Payload = 0;
-        lrQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lu8Payload), liEventId, 1);
-    }
 
     // ---- CgsGui::SaveLoadSystem boundary (un-reconstructed X360 entry points /
     //      private state; see the banner) -------------------------------------------
@@ -665,14 +655,19 @@ void ProfileManager::SigninStateChanged(CgsGui::SystemUserProfile::EUserSigninSt
 
         if (mpGuiCache->IsAllowingSignInOutEvents())
         {
-            PostByteEvent(mEventQueue, KI_EVENT_USER_SIGNED_IN);
+            // GUI event 87: a bare GuiEvent<87> is one unwritten byte (CgsGuiEvent.h), ARTIST queues the
+            // stack slot as it is (0x827E3028 `addi r4,r1,0x50`, size 1; no store to the slot).
+            CgsGui::GuiEvent<87> lSignedInEvent;
+            mEventQueue.AddEvent(&lSignedInEvent, lSignedInEvent.GetEventType(), sizeof(lSignedInEvent));
         }
     }
     else if (SaveLoadSystem_GetSignedInUserIndex(mSaveLoadSystem) >= 0)
     {
         mbAutosaveEnabled = false;
         SaveLoadSystem_SetSignedInUserIndex(mSaveLoadSystem, -1);
-        PostByteEvent(mEventQueue, KI_EVENT_USER_SIGNED_OUT);
+        // GUI event 86, the same bare one-byte event (0x827E3068).
+        CgsGui::GuiEvent<86> lSignedOutEvent;
+        mEventQueue.AddEvent(&lSignedOutEvent, lSignedOutEvent.GetEventType(), sizeof(lSignedOutEvent));
         // ARTIST 0x827E3078: `lwz r3,0x2c(this); li r11,4; stw r11,0(r3)` (the header-inline SetUserIndex with the
         // "no user" sentinel), then the private refresh (0x827E3084) that re-derives the state and re-notifies.
         mpSystemUserProfile->SetUserIndex(CgsGui::SystemUserProfile::KU_USERINDEX_NONE);

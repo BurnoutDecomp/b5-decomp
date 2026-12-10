@@ -230,12 +230,12 @@ void OnlineTeamSelection::ShowPlayerList(s32 liSelectedPlayerID)
     if (liPreviousIndex == -1)
         liPreviousIndex = 0;
 
-    mPlayerNameComponent.SetupMenu(static_cast<s32>(mpGuiCache->muNumActivePlayers), false);
+    mPlayerNameComponent.SetupMenu(mpGuiCache->miOnlinePlayerCount, false);
 
     // GetOnlinePlayerInfo is inlined by the console (its two bounds asserts included); the
     // row label is the player's online name.
     for (s32 liPlayerIndex = 0;
-         liPlayerIndex < static_cast<s32>(mpGuiCache->muNumActivePlayers);
+         liPlayerIndex < mpGuiCache->miOnlinePlayerCount;
          ++liPlayerIndex)
     {
         const InGamePlayerStatusData* lpPlayerInfo = mpGuiCache->GetOnlinePlayerInfoByIndex(liPlayerIndex);
@@ -243,7 +243,7 @@ void OnlineTeamSelection::ShowPlayerList(s32 liSelectedPlayerID)
     }
 
     // Find the lobby row of the selected player and highlight it.
-    const s32 liNumPlayers = static_cast<s32>(mpGuiCache->muNumActivePlayers);
+    const s32 liNumPlayers = mpGuiCache->miOnlinePlayerCount;
     s32 liFoundIndex = 0;
     if (liNumPlayers > 0)
     {
@@ -260,7 +260,7 @@ void OnlineTeamSelection::ShowPlayerList(s32 liSelectedPlayerID)
     }
 
     // Not found (or not following the selection): keep the previous row, clamped.
-    const s32 liNumRows = static_cast<s32>(mpGuiCache->muNumActivePlayers);
+    const s32 liNumRows = mpGuiCache->miOnlinePlayerCount;
     if (liNumRows > 0 && (liFoundIndex == liNumRows || !mbHighlightOnSelectedPlayer))
     {
         if (liPreviousIndex >= liNumRows)

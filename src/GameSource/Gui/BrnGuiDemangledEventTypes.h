@@ -129,7 +129,11 @@ namespace BrnGui
     class GuiCarUnlockEvent { public: u8 maData[8]; s32 GetEventType() const { return 76; } };  // id 76 size 8 (raw; size not GuiEvent-shaped)
     class GuiCarUnlockNewCarEvent { public: u8 maData[8]; s32 GetEventType() const { return 73; } };  // id 73 size 8 (raw; size not GuiEvent-shaped)
     class GuiCarUnlockStartEvent { public: u8 maData[1]; s32 GetEventType() const { return 75; } };  // id 75 size 1 (raw; size not GuiEvent-shaped)
-    class GuiCarUnlockedLiveryEvent : public CgsGui::GuiEvent<413> { public: u8 maPayload[72]; };  // id 413 size 72 (opaque payload)
+    // DWARF BrnGuiEventTypeDefs.h:4659: GuiCarUnlockedLiveryEvent : GuiEvent<408 on PS3> { Array<CgsID,8u> maCars; }.
+    // X360 id 413, size 72 (AddGuiEvent<GuiCarUnlockedLiveryEvent> 0x823D48E0): the eight ids at +0x00 and the count
+    // word at +0x40, which CarSelectLivery::HandleUnlockedLiveryResponseEvent 0x824BBA80 reads through GetLength / GetItem.
+    class GuiCarUnlockedLiveryEvent : public CgsGui::GuiEvent<413> { public: CgsContainers::Array<CgsID, 8u> maCars; };
+    CGS_STATIC_ASSERT((sizeof(GuiCarUnlockedLiveryEvent) == 72), "GuiCarUnlockedLiveryEvent posts 72 bytes (id 413)");
     class GuiChallengeNotActiveStartEvent : public CgsGui::GuiEvent<583> { public: u8 maPayload[40]; };  // id 583 size 40 (opaque payload)
     // DWARF BrnGuiEventTypeDefs.h: GuiChangeCarEvent : GuiEvent<410 on PS3> { CgsID mCarId; }. X360 id 415 (0x19F):
     // ARTIST OutputGuiEvent<GuiChangeCarEvent> 0x82493B98 copies it with one ld/std at wrapper +0x10, size 0x18.

@@ -1111,14 +1111,6 @@ namespace BrnGui
                                      // makes != 0 true for any non-zero byte in +0x38..3B.
         };
 
-        // Event 413 (the unlocked-livery list). The transport is a
-        // CgsContainers::Array<s64,8>: elements at +0x00, count at +0x40 (see CgsArrayS64_8.cpp).
-        struct GuiUnlockedLiveryPayload : public CgsModule::Event
-        {
-            CgsID maCarIds[8];   // +0x00
-            s32   miCount;       // +0x40 (-1 == the array was never Construct/Clear'ed)
-        };
-
         // Event 414 (the player's current car colour). The X360 reads one word at +0x04 and
         // hands it to SetupPaintColourToggle as the colour index.
         struct GuiPlayerCarColourPayload : public CgsModule::Event
@@ -1427,21 +1419,20 @@ namespace BrnGui
             return;
         }
 
-        const GuiUnlockedLiveryPayload* lpPayload =
-            reinterpret_cast<const GuiUnlockedLiveryPayload*>(lpEvent);
+        const GuiCarUnlockedLiveryEvent* lpUnlockedLivery =
+            reinterpret_cast<const GuiCarUnlockedLiveryEvent*>(lpEvent);   // DWARF cpp:1041
 
-        // The two inlined CgsContainers::Array<s64,8> guards.
-        CGS_ASSERT(lpPayload->miCount != -1,
-                   "Array used before Construct/Clear was called");   // CgsArray.h:336
-        CGS_ASSERT_STREAM_AT(lpPayload->miCount < static_cast<s32>(KI_MAX_LIVERIES_PER_MODEL),
+        // Array<CgsID,8>::GetLength carries the CgsArray.h:336 assert in each use (ARTIST 0x824BBAE8 / 0x824BBB8C).
+        // The capacity test is a SIGNED compare: ARTIST 0x824BBB08 `cmpwi cr6,r11,8` (the loop test below is the
+        // unsigned `cmplw` of luCar) and the PS3 body 0x4D2180 `cmpwi cr7,r0,7`; GetLength returns uint32_t,
+        // so the signed read of the count is spelled out here (an unsigned compare gives `cmplwi`, 97.8).
+        CGS_ASSERT_STREAM_AT(static_cast<s32>(lpUnlockedLivery->maCars.GetLength()) < static_cast<s32>(KI_MAX_LIVERIES_PER_MODEL),
     "Too many cars for the selection", CGS_ARTIST_FILE, 1042);                // cpp:1042 (streamed)
 
         muNumUnlockedLiveryCars = 0u;
-        for (s32 liCar = 0; liCar < lpPayload->miCount; ++liCar)
+        for (u32 luCar = 0u; luCar < lpUnlockedLivery->maCars.GetLength(); ++luCar)   // DWARF cpp:1045
         {
-            CGS_ASSERT(lpPayload->miCount != -1,
-                       "Array used before Construct/Clear was called");   // CgsArray.h:336
-            maUnlockedLiveryCars[muNumUnlockedLiveryCars] = lpPayload->maCarIds[liCar];
+            maUnlockedLiveryCars[muNumUnlockedLiveryCars] = lpUnlockedLivery->maCars.GetItem(luCar);
             muNumUnlockedLiveryCars = muNumUnlockedLiveryCars + 1u;
         }
     }

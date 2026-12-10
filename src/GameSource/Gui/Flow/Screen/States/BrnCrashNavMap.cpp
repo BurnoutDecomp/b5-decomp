@@ -1246,46 +1246,42 @@ namespace BrnGui
 namespace BrnGui
 {
     // ------------------------------------------------ UpdateCursorStatus @ 0x824CB770
-    // Reconcile the cursor with what the icon pass decided is under it. When nothing is
-    // hovered any more the cursor drops its icon lock and goes back to the un-snapped
-    // display state; either way it is re-activated, this frame's hovered set becomes next
-    // frame's "last frame" set, and the cursor publishes itself.
+    // Reconcile the cursor with what the icon pass decided is under it (DWARF cpp:697 / :698 locals).
+    // When it did not stop on an icon the cursor drops its lock; either way it is re-activated, this
+    // frame's hovered set becomes next frame's "last frame" set, and the cursor publishes itself.
     void CrashNavMap::UpdateCursorStatus()
     {
-        // Did any part of the hovered set move since last frame?
-        bool lbHoveredSetChanged = false;
+        bool lbCursorJustMoved = false;
+        bool lbCursorOnAnIcon = false;
         if (muHoveredEventID != muHoveredEventIDLastFrame
             || mHoveredDriveThruID != mHoveredDriveThruIDLastFrame
             || mHoveringRivalId != mHoveringRivalIdLastFrame
             || mpLockedIconName != mpLockedIconNameLastFrame)
         {
-            lbHoveredSetChanged = true;
+            lbCursorJustMoved = true;
         }
 
-        // Is anything hovered at all? (The X360 tests the local-player flag byte
-        // against 1 rather than against zero -- `cmplwi r10, 1` at 0x824CB808.)
-        bool lbAnythingHovered = false;
+        // The local-player flag byte is tested against 1 (`cmplwi r10,1` at 0x824CB808).
         if (muHoveredEventID != 0
             || mHoveredDriveThruID != 0
             || mHoveringRivalId != 0
             || mpLockedIconName != 0
-            || mbLocalPlayerSelected)
+            || mbLocalPlayerSelected == 1)
         {
-            lbAnythingHovered = true;
+            lbCursorOnAnIcon = true;
         }
 
-        // See the BRANCH SHAPE note in the banner: the X360 branches on
-        // lbHoveredSetChanged first, but both arms run this same test and share the
-        // release block, so the change flag does not affect the outcome.
-        (void)lbHoveredSetChanged;
-
-        if (!lbAnythingHovered)
+        // Both arms release the same way; ARTIST lays the two tests out separately (0x824CB818..0x824CB848).
+        if (lbCursorJustMoved)
         {
-            mCursor.muLockedToIndex = GuiCursor::KU_INVALID_SNAP_INDEX;
-            if (mCursor.meDisplayState != GuiCursor::E_DISPLAY_ACTIVE_UNSNAP)
+            if (!lbCursorOnAnIcon)
             {
-                mCursor.meDisplayState = GuiCursor::E_DISPLAY_ACTIVE_UNSNAP;
+                mCursor.ClearSelection();
             }
+        }
+        else if (!lbCursorOnAnIcon)
+        {
+            mCursor.ClearSelection();
         }
 
         mCursor.SetActive();

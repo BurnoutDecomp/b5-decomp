@@ -8,7 +8,7 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"           // CgsDev::StrStreamBase (operator<<)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                        // BrnGui::GuiOverlayRequest
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                  // BrnGui::GuiEventNetworkShowFreeBurnIntro (279)
-#include "GameSource/Gui/BrnGuiCache.h"                                // GuiCache::GetNumActivePlayers / GetOnlinePlayerInfo
+#include "GameSource/Gui/BrnGuiCache.h"                                // GuiCache::GetOnlinePlayerCount / GetOnlinePlayerInfo
 #include "GameSource/Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h" // InGamePlayerStatusData
 #include "SharedClasses/DataLists/BrnPopupController.h"                // BrnResource::PopupController::GetPopup
 

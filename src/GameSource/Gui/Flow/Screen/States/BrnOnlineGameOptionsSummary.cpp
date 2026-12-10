@@ -298,25 +298,27 @@ namespace BrnGui
     // ================================================================================
     //  SetupHelpBar -- select (or save, on the save page) and back.
     // ================================================================================
-    void OnlineGameOptionsSummary::SetupHelpBar(bool /*lbUnused*/)
+    void OnlineGameOptionsSummary::SetupHelpBar(bool lbSnap)
     {
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 714 /* ARTIST 0x82485F2C */);
 
-        const ButtonIconComponent::EPadButton laeButtons[KI_MAX_HELP_BAR_ITEMS] =
-        {
-            ButtonIconComponent::E_PADBUTTON_SELECT, ButtonIconComponent::E_PADBUTTON_BACK
-        };
-        const char* lapacText[KI_MAX_HELP_BAR_ITEMS] =
+        // DWARF cpp:716 lapcHelpBarText, :717 laButtons, :719 liIndex (87.3: ARTIST keeps the buttons at 0x50(r1)
+        // and the texts at 0x58(r1), 0x82485F40..0x82485F80, ours the reverse).
+        const char* lapcHelpBarText[KI_MAX_HELP_BAR_ITEMS] =
         {
             (meSubState != E_SUBSTATE_SELECTING_PARAMS && meSubState == E_SUBSTATE_SAVE_OPTIONS)
                 ? "$CAPS_BUTTON_SAVE" : "$CAPS_BUTTON_SELECT",
             "$CAPS_BUTTON_BACK_UP"
         };
+        const ButtonIconComponent::EPadButton laButtons[KI_MAX_HELP_BAR_ITEMS] =
+        {
+            ButtonIconComponent::E_PADBUTTON_SELECT, ButtonIconComponent::E_PADBUTTON_BACK
+        };
 
         mHelpBar.Clear();
-        for (s32 liItem = 0; liItem < KI_MAX_HELP_BAR_ITEMS; ++liItem)
+        for (s32 liIndex = 0; liIndex < KI_MAX_HELP_BAR_ITEMS; ++liIndex)   // DWARF :719
         {
-            mHelpBar.AppendHelpBarItem(lapacText[liItem], laeButtons[liItem],
+            mHelpBar.AppendHelpBarItem(lapcHelpBarText[liIndex], laButtons[liIndex],
                                        ButtonIconComponent::E_PADBUTTON_INVISIBLE);
         }
     }
