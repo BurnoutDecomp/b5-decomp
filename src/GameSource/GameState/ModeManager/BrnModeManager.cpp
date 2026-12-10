@@ -239,15 +239,16 @@ bool ModeManager::HasPlayerWon()
         return true;
     }
     // Offline-race only: a 2nd-place finish counts as a win iff mbWinIfSecond is set.
-    if (meCurrentGameModeType != GameStateModuleIO::E_MODE_OFFLINE_RACE)
+    // ARTIST 0x823283E8: the mode and mbWinIfSecond tests branch to the shared `li r3,0` exit and the
+    // position compare `cmpwi r3,2 / beq` returns true on its own, so the original nests it.
+    if (meCurrentGameModeType == GameStateModuleIO::E_MODE_OFFLINE_RACE && mbWinIfSecond)
     {
-        return false;
+        if (liFinishPosition == 2)
+        {
+            return true;
+        }
     }
-    if (!mbWinIfSecond)
-    {
-        return false;
-    }
-    return (liFinishPosition == 2);
+    return false;
 }
 
 // ----------------------------------------------------------------------------
@@ -5034,12 +5035,10 @@ void ModeManager::StartGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
     // online showtime, which hand over rather than quit.
     //   asm 0x8234FD38..0x8234FD70: r11 = (meCurrentGameModeType == 15 || == 16);
     //   r5 = (r11 == 0) via cntlzw/extrwi -- i.e. the argument is the NEGATION.
-    const bool lbHandingOverFromOnlineLobbyOrShowtime =
-        (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY) ||
-        (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME);
-
+    // The test is IsOnlineFreeBurnLobby(), header-inline (BrnModeManager.h, DWARF :435), inlined as
+    // the materialised bool; ARTIST loads the third argument first (0x8234FD3C).
     ExitCurrentMode(lpOutputBuffer,
-                    !lbHandingOverFromOnlineLobbyOrShowtime,
+                    !IsOnlineFreeBurnLobby(),
                     lpStartGameModeParams->GetGameModeType());
 
     // asm 0x8234FD74..0x8234FDAC: the store happens FIRST, then the range assert reads it back.
@@ -5081,6 +5080,14 @@ void ModeManager::StartGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
     // // ASM stb r30,0x5CE0`.
     mScoringSystem.SetCheckPointDistancesToFinishReady(false);
 
+    // The three stores below follow the PS3 line table's statement order (BrnModeManager.cpp:951
+    // mRaceId, :952 the transmitted flag, :954 the time limit, then :957 SetupGameMode).
+    // mRaceId: console +32816 (0x8030), source StartGameModeParams+712 (8-byte CgsID):
+    //     0x8234FEA4  ori r10, r10, 0x8030
+    //     0x8234FEB0  ld  r11, 0x2C8(r30)
+    //     0x8234FED8  stdx r11, r31, r10
+    mRaceId = lpStartGameModeParams->GetRaceId();
+
     // [stuntrace waveB fix round] renamed from mbFinishedOnlineLobbyMode -- same byte (+38150),
     // now named from its proven reader/writer TransmitCheckPointDistancesToFinishLine @0x82341FF8.
     mbDistanceToFinishLineTransmitted = false;                      // `stbx r27, r31, 0x9506`
@@ -5089,30 +5096,16 @@ void ModeManager::StartGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
     // filled it in; the burning-route medal times sit at the three words below it (+96/+100/+104).
     mfModeTimeLimit = lGameModeParams.mfModeTimeLimit;            // `stfsx f0, r31, 0x8024`
 
-    // [!] THE SUSPECT-OFFSET RESOLUTION the frozen header asked agent 2 for (BrnModeManager.h's
-    // mRaceId banner). PINNED FROM THE ASSEMBLY, not the pseudocode:
-    //     0x8234FE94  lis r10, 0
-    //     0x8234FEA4  ori r10, r10, 0x8030            <- 0x8030 == 32816
-    //     0x8234FEB0  ld  r11, 0x2C8(r30)             <- startParams + 712 (8-byte CgsID)
-    //     0x8234FED8  stdx r11, r31, r10              <- this + 32816, 8-byte store
-    // So mRaceId IS at console +32816 (0x8030) and its source IS StartGameModeParams+712. That
-    // also settles BrnGameModeParams.h's own "miRaceId // [177] +708" comment: 708 is the word
-    // INDEX times four, but a CgsID is 8-aligned, so the member sits at 712 -- which is exactly
-    // what this `ld` reads and what meGameModeType@+720 (`lwz r6,0x2D0`) brackets. The header's
-    // SUSPECT flag can be cleared.
-    mRaceId = lpStartGameModeParams->GetRaceId();
-
     SetupGameMode(lpOutputBuffer, &lGameModeParams, lpStartGameModeParams);
 
-    // [X] PARKED LEG -- ACCESS, not scope. Console @0x8234FEE0..0x8234FEF8:
-    //     for (i = 0; i < 8; ++i) *(s32*)(this + 0x677C + 24*i) = 0;
-    // this+0x677C == mScoringSystem + 0x59CC, and 0x59CC is
-    // maRaceCarPositioningData[0].miFinishPosition (the array follows maCarData[8], stride 24 ==
-    // sizeof(RaceCarPositioningData), and +0x10 is miFinishPosition in the committed member run).
-    // The array is PRIVATE in BrnScoringSystem.h with no accessor. header_request #5.
-    // Behaviour cost: stale finish positions survive into the next event's race-position table.
-    //     for (s32 liCar = 0; liCar < 8; ++liCar)
-    //         mScoringSystem.GetRaceCarPositioningData(liCar)->miFinishPosition = 0;
+    // ARTIST 0x8234FEE0..0x8234FEF8: this+0x677C is maRaceCarPositioningData[0] + 0x0C, i.e.
+    // miCurrentCheckpoint (RaceCarPositioningData, DWARF BrnScoringSystem.h:114), not
+    // miFinishPosition (+0x10): the checkpoint of each of the eight slots restarts at 0.
+    // ModeManager is a friend of ScoringSystem (BrnScoringSystem.h), so the array is reachable.
+    for (s32 liCar = 0; liCar < 8; ++liCar)
+    {
+        mScoringSystem.maRaceCarPositioningData[liCar].miCurrentCheckpoint = 0;
+    }
 
     // ---- road-rage / marked-man: spend one point of the player's crash budget if the car is
     // already carrying unlock deformation. asm 0x8234FF00..0x8234FFAC.

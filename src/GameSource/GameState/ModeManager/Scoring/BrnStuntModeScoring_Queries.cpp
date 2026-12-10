@@ -247,34 +247,16 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     bool StuntModeScoring::HasStuntModeEnded(bool lbTimeUp)
     {
-        const bool lbStuntInProgress = mbStuntInProgress;   // +0x29 (read before the store)
         mbTimeLimitExpired = lbTimeUp;                      // +0x2E (unconditional latch)
 
-        if (lbStuntInProgress)
-        {
-            return false;
-        }
-        if (mbComboInProgress)          // +0x2A
-        {
-            return false;
-        }
-        if (!lbTimeUp)
-        {
-            return false;
-        }
-        if (mbPlayerCarCrashing)        // +0x30
-        {
-            return false;
-        }
-        if (mbEndlessStuntRun)          // +0x22BC
-        {
-            return false;
-        }
-        if (mfTimeDelayBeforeModeEnd > 0.0f)   // +0x60
-        {
-            return false;
-        }
-        return true;
+        // One expression: ARTIST 0x82313568..0x82313578 builds the result in r11 (`li r11,1` /
+        // `li r11,0`) and narrows it with `clrlwi r3,r11,24`.
+        return !mbStuntInProgress                           // +0x29
+            && !mbComboInProgress                           // +0x2A
+            && lbTimeUp
+            && !mbPlayerCarCrashing                         // +0x30
+            && !mbEndlessStuntRun                           // +0x22BC
+            && !(mfTimeDelayBeforeModeEnd > 0.0f);          // +0x60
     }
 
     // ------------------------------------------------------------------------

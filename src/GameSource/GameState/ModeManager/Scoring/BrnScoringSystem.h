@@ -879,7 +879,15 @@ namespace BrnGameState
         // 0x8234BD4C and GetPlayersFinishPosition inline the stunt scorer's +0x10 >= +0x14 test).
         bool HasTargetScoreBeenExceeded() const { return mStuntModeScoring.HasTargetScoreBeenExceeded(); }
         void ResetOnlineCheckpointsVisited(EActiveRaceCarIndex leRaceCarIndex);               // :1188
-        void ReducePlayerDurability();                                                        // :1192
+        // :1192, header-inline: ARTIST holds no standalone copy and its StartGameMode (0x8234FF80..
+        // 0x8234FFAC) loads this header's path with line 3561 for the assert, i.e. the body is
+        // defined in the class: store the decremented allowance, then assert on the new value.
+        void ReducePlayerDurability()
+        {
+            --miMaximumPlayerCrashedNumber;
+            CGS_ASSERT_AT(miMaximumPlayerCrashedNumber > 0, "miMaximumPlayerCrashedNumber > 0",
+                          CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 3561);
+        }
 
         // [!!] MOVED TO public 2026-08-26 (wave-B fix round) -- ACCESS ONLY, declaration text
         // unchanged. The DWARF's `private:` placement cannot be right for this build: the X360

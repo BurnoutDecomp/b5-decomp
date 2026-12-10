@@ -739,24 +739,25 @@ void StreetManager::GetChallengeParScore( BrnStreetData::ChallengeIndex liIndex,
 // grows here.
 s32 StreetManager::GetNumberOfParShowTimeRoadsRuledByLocalPlayer()
 {
-    s32 liNumberOfRoadsRuled = 0;
+    s32 liNumberOfParShowTimeRoadsRuledByLocalPlayer = 0;
+    s32 liChallengeIndex = 0;
 
-    for ( s32 liRoadIndex = 0; liRoadIndex < GetStreetData()->GetRoadCount(); ++liRoadIndex )
+    for ( liChallengeIndex = 0; liChallengeIndex < GetStreetData()->GetRoadCount(); ++liChallengeIndex )
     {
-        if ( HasPlayerBeatenParScore( liRoadIndex, BrnStreetData::E_SCORE_TYPE_CRASH )
+        if ( HasPlayerBeatenParScore( liChallengeIndex, BrnStreetData::E_SCORE_TYPE_CRASH )
              == E_ROAD_RULE_COMPLETION_STATUS_BEATEN )
         {
-            ++liNumberOfRoadsRuled;
+            ++liNumberOfParShowTimeRoadsRuledByLocalPlayer;
         }
     }
 
-    if ( liNumberOfRoadsRuled >
+    if ( liNumberOfParShowTimeRoadsRuledByLocalPlayer >
          static_cast<s32>( mpProgressionManager->GetNumberOfParCrashRoadRulesRuledByPlayer() ) )
     {
-        mpProgressionManager->SetNumberOfParCrashRoadRulesRuledByPlayer( liNumberOfRoadsRuled );
+        mpProgressionManager->SetNumberOfParCrashRoadRulesRuledByPlayer( liNumberOfParShowTimeRoadsRuledByLocalPlayer );
     }
 
-    return liNumberOfRoadsRuled;
+    return liNumberOfParShowTimeRoadsRuledByLocalPlayer;
 }
 
 // @ 0x8233F2C0. TIME twin of the above, maxing the ProgressionManager's par-time

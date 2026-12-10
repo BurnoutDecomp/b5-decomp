@@ -2019,46 +2019,47 @@ void ChallengeManager::HandleChallengeSuccessEvent(
                     mbConvoyTimerRunning = true;                        // X360 stb 1, +0xE24
                 }
 
-                switch (static_cast<s32>(lpAction->GetCoopType()))   // X360 lbz +1 (muCoopType)
+                // ARTIST 0x82316C7C..0x82316D2C tests the coop type as a compare chain in this order
+                // (4, then 1 / 2 sharing one arm, then 6, else the default): `lbz r11,1(r27)` once,
+                // `cmplwi 4 / 1 / 2 / 6`, not the jump table a switch over these labels produces.
+                if (lpAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_CUMULATIVE)   // 4
                 {
-                    case BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_CUMULATIVE:   // 4
-                    {
-                        s32 liRemainingTarget = maiRemainingTarget[liActionIndex] -
-                            static_cast<s32>(maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex]);
-                        if (liRemainingTarget < 0)
-                        {
-                            liRemainingTarget = 0;
-                        }
-                        maiRemainingTarget[liActionIndex] = liRemainingTarget;
+                    // DWARF's call list names rw::core::stdc::Max for this clamp: ARTIST stores the
+                    // decremented target (0x82316CA8), compares it with 0 and stores the clamp again
+                    // (0x82316CB8).
+                    maiRemainingTarget[liActionIndex] -=
+                        static_cast<s32>(maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex]);
+                    maiRemainingTarget[liActionIndex] = rw::core::stdc::Max(0, maiRemainingTarget[liActionIndex]);
 
-                        const GameStateModuleIO::EFreeburnChallengeSuccess lePreviousStatus =
-                            maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex];
-                        maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex] +=
-                            maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
-                        if (lePreviousStatus != GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE)
-                        {
-                            maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
-                                GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_CONTRIBUTING;
-                        }
-                        break;
-                    }
-                    case BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL:              // 1
-                    case BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION: // 2
-                        maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
-                            GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE;
-                        maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex] =
-                            maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
-                        break;
-                    case 6:   // X360 coop-type value 6 (no committed enumerator; scored as CONTRIBUTING)
+                    const GameStateModuleIO::EFreeburnChallengeSuccess lePreviousStatus =
+                        maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex];
+                    maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex] +=
+                        maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
+                    if (lePreviousStatus != GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE)
+                    {
                         maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
                             GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_CONTRIBUTING;
-                        maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex] =
-                            maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
-                        break;
-                    default:
-                        maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
-                            GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE;
-                        break;
+                    }
+                }
+                else if (lpAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL ||               // 1
+                         lpAction->GetCoopType() == BrnResource::ChallengeListEntryAction::E_CHALLENGE_COOP_TYPE_INDIVIDUAL_ACCUMULATION)   // 2
+                {
+                    maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
+                        GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE;
+                    maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex] =
+                        maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
+                }
+                else if (static_cast<s32>(lpAction->GetCoopType()) == 6)   // X360 coop-type value 6 (no committed enumerator; scored as CONTRIBUTING)
+                {
+                    maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
+                        GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_CONTRIBUTING;
+                    maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex] =
+                        maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
+                }
+                else
+                {
+                    maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
+                        GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_DONE;
                 }
             }
             else if (lpEvent->mabAccumulationThisFrame[liActionIndex] &&   // X360 lbz +0xA + action
@@ -2069,8 +2070,10 @@ void ChallengeManager::HandleChallengeSuccessEvent(
                     lpEvent->mafActionScores[liActionIndex];
                 maaePlayersSuccessStatus[leActiveRaceCarIndex][liActionIndex] =
                     GameStateModuleIO::E_FREEBURN_CHALLENGE_SUCCESS_CONTRIBUTING;
+                // The same tail as the coop-type 6 arm above (ARTIST jumps both into 0x82316DAC):
+                // the cumulative slot takes the current-score slot just stored.
                 maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex] =
-                    lpEvent->mafActionScores[liActionIndex];
+                    maafCurrentActionsScores[leActiveRaceCarIndex][liActionIndex];
             }
         }
     }

@@ -88,26 +88,29 @@ namespace BrnGameState
     // The TU-local tunables (DWARF BrnTakedownManager.cpp:30-43). Internal linkage so the other
     // half of the TU can carry its own without a duplicate-definition clash.
     // -----------------------------------------------------------------------------------------
-    namespace
-    {
+    // DWARF (BrnTakedownManager.cpp dump) prints these file-scope variables without `extern`: internal
+    // linkage, in the global namespace, so they are `static` and not members of an anonymous namespace.
         // The mode-dependent camera duration (StartTakedownCamera @0x82388E60..E9C, UpdateTakedownCamera
         // @0x823890E4..8391C): road rage -> 2.0; any other current mode -> 1.425; no current mode -> 1.9.
         // ROAD_RAGE is pinned by the `== 3` test; NORMAL by the reset window below (0.35625 == 0.25 *
         // 1.425); PURSUIT is the remaining DWARF name for the remaining value (the no-mode arm).
-        const f32 KF_NORMAL_TIME_IN_TAKEDOWN_CAM       = 1.425f;   // 0x8202AE84
-        const f32 KF_ROAD_RAGE_TIME_IN_TAKEDOWN_CAM    = 2.0f;     // 0x82001D9C
-        const f32 KF_PURSUIT_TIME_IN_TAKEDOWN_CAM      = 1.9f;     // 0x8202AE8C
+        static const f32 KF_NORMAL_TIME_IN_TAKEDOWN_CAM       = 1.425f;   // 0x8202AE84
+        static const f32 KF_ROAD_RAGE_TIME_IN_TAKEDOWN_CAM    = 2.0f;     // 0x82001D9C
+        static const f32 KF_PURSUIT_TIME_IN_TAKEDOWN_CAM      = 1.9f;     // 0x8202AE8C
         // IsAllowedToResetPlayer @0x8235968C reads flt_82CDBDB8 = 0.35625 (0x3EB66666) -- the folded
         // product 0.25 * 1.425 -- and @0x8235969C reads flt_82FAE054, which the static initialiser
         // @0x82C4D780 computes as flt_8202AE84 (1.425) - flt_82CDBDB8 (0.35625) = 1.06875.
-        const f32 KF_RESET_PROTECTION_TIME_PROPORTION  = 0.25f;
-        const f32 KF_MIN_NORMAL_RESET_TIME             = KF_RESET_PROTECTION_TIME_PROPORTION * KF_NORMAL_TIME_IN_TAKEDOWN_CAM;   // 0x82CDBDB8
-        const f32 KF_MAX_NORMAL_RESET_TIME             = KF_NORMAL_TIME_IN_TAKEDOWN_CAM - KF_MIN_NORMAL_RESET_TIME;             // 0x82FAE054
+        static const f32 KF_RESET_PROTECTION_TIME_PROPORTION  = 0.25f;
+        static const f32 KF_MIN_NORMAL_RESET_TIME             = KF_RESET_PROTECTION_TIME_PROPORTION * KF_NORMAL_TIME_IN_TAKEDOWN_CAM;   // 0x82CDBDB8
+        static const f32 KF_MAX_NORMAL_RESET_TIME             = KF_NORMAL_TIME_IN_TAKEDOWN_CAM - KF_MIN_NORMAL_RESET_TIME;             // 0x82FAE054
         // KF_PLAYER_CONTROL_RETURN_DELAY_TIME (cpp:38) is read by Update @0x8239FAC0 (the other half).
         // UpdateTakedownCamera @0x823891A0/0x823891C8 (1.0), @0x823891D4 (0.2)
-        const f32 KF_TAKEDOWN_CAMERA_EARLY_OUT_MIN_TIME = 1.0f;    // 0x82001C98
-        const f32 KF_TAKEDOWN_CAMERA_EARLY_OUT_TIME     = 0.2f;    // 0x8202AC1C
-        const f32 KR_MIN_TAKEDOWN_CAMERA_EARLY_OUT_SPEED = 1.0f;   // 0x82001C98 (m/s, |mLinearVelocity|)
+        static const f32 KF_TAKEDOWN_CAMERA_EARLY_OUT_MIN_TIME = 1.0f;    // 0x82001C98
+        static const f32 KF_TAKEDOWN_CAMERA_EARLY_OUT_TIME     = 0.2f;    // 0x8202AC1C
+        static const f32 KR_MIN_TAKEDOWN_CAMERA_EARLY_OUT_SPEED = 1.0f;   // 0x82001C98 (m/s, |mLinearVelocity|)
+
+    namespace
+    {
 
         // The block StartTakedownCamera and UpdateTakedownCamera both inline (asm cited above).
         f32 TimeInTakedownCamera(const ModeManager* lpModeManager)
@@ -456,21 +459,39 @@ namespace BrnGameState
     // camera on (revenge flag == type is E_TAKEDOWN_REVENGE, the `cntlzw(type - 9)` @0x82388E0C),
     // hand the player's car to the AI module for the duration, make the player invulnerable for
     // the camera time plus KF_POST_TAKEDOWN_INVULNERABLE_TIME, and arm the reset bookkeeping.
-    void TakedownManager::StartTakedownCamera(GameStateModuleIO::GameActionQueue* lpGameActionQueue,
-                                              EActiveRaceCarIndex leVictimIndex, ETakedownType leType)
+    void TakedownManager::StartTakedownCamera(GameStateModuleIO::GameActionQueue* lpOutActionQueue,
+                                              EActiveRaceCarIndex leVictimActiveRaceCarIndex, ETakedownType leType)
     {
         mfTakedownCameraTimer             = 0.0f;
         mfTakedownCameraEarlyOutTimer     = 0.0f;
-        meCurrentVictimActiveRaceCarIndex = leVictimIndex;
+        meCurrentVictimActiveRaceCarIndex = leVictimActiveRaceCarIndex;
 
-        PostTakedownCameraState(lpGameActionQueue, leVictimIndex, true, leType == E_TAKEDOWN_REVENGE);
-        PostPlayerCarDriver(lpGameActionQueue, BrnWorld::E_CAR_CONTROL_AI_MODULE);
+        // DWARF BrnTakedownManager.cpp:914..916 lSetTakedownCameraAction / lSetPlayerCarDriverAction /
+        // lPlayerInvulnerableAction, posted with AddGameAction<T> (DWARF call list). ARTIST writes
+        // only these fields (0x82388E20..0x82388E58); the other bytes of each record stay unwritten.
+        GameStateModuleIO::SetTakedownCameraAction lSetTakedownCameraAction;
+        lSetTakedownCameraAction.mbActive              = true;
+        lSetTakedownCameraAction.mbIsSignature         = false;
+        lSetTakedownCameraAction.mbIsRevengeTakedown   = (leType == E_TAKEDOWN_REVENGE);
+        lSetTakedownCameraAction.meFocusOnRaceCarIndex = leVictimActiveRaceCarIndex;
+        lpOutActionQueue->AddGameAction(lSetTakedownCameraAction);
 
-        GameStateModuleIO::PlayerInvulnerableAction lInvulnerable;
-        lInvulnerable.mfInvulnerableTime = TimeInTakedownCamera(mpModeManager) + KF_POST_TAKEDOWN_INVULNERABLE_TIME;
-        lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lInvulnerable),
-                                    GameStateModuleIO::E_ACTION_PLAYER_INVULNERABLE,
-                                    static_cast<s32>(sizeof(lInvulnerable)));
+        GameStateModuleIO::SetPlayerCarDriverAction lSetPlayerCarDriverAction;
+        lSetPlayerCarDriverAction.mbIsDriveThru = false;
+        lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_AI_MODULE;
+        lpOutActionQueue->AddGameAction(lSetPlayerCarDriverAction);
+
+        // The camera time (ARTIST 0x82388E60..0x82388EB8): no game mode 1.9, road rage 2.0, any other
+        // mode 1.425, plus the post-takedown invulnerable time.
+        GameStateModuleIO::PlayerInvulnerableAction lPlayerInvulnerableAction;
+        lPlayerInvulnerableAction.mfInvulnerableTime =
+            (!mpModeManager->IsInGameMode()
+                 ? KF_PURSUIT_TIME_IN_TAKEDOWN_CAM
+                 : (mpModeManager->GetCurrentGameModeType() == GameStateModuleIO::E_MODE_ROAD_RAGE
+                        ? KF_ROAD_RAGE_TIME_IN_TAKEDOWN_CAM
+                        : KF_NORMAL_TIME_IN_TAKEDOWN_CAM))
+            + KF_POST_TAKEDOWN_INVULNERABLE_TIME;
+        lpOutActionQueue->AddGameAction(lPlayerInvulnerableAction);
 
         mfTimeWithWheelsOffGround = 0.0f;
         mbDoneResetThisTakedown   = false;
@@ -480,23 +501,32 @@ namespace BrnGameState
     // PLAYER's active index). Camera off, start waiting for control to come back; with no current
     // game mode, a victim other than that index is SHUT DOWN (car handed straight back to the
     // player, ShutdownFinished on the victim) instead. Then clear the camera state.
-    void TakedownManager::EndTakedownCamera(GameStateModuleIO::GameActionQueue* lpGameActionQueue, EActiveRaceCarIndex leVictimIndex)
+    void TakedownManager::EndTakedownCamera(GameStateModuleIO::GameActionQueue* lpOutActionQueue, EActiveRaceCarIndex lePlayerActiveRaceCarIndex)
     {
-        PostTakedownCameraState(lpGameActionQueue, E_ACTIVE_RACE_CAR_INDEX_INVALID, false, false);
+        // DWARF BrnTakedownManager.cpp:956 lSetTakedownCameraAction, :972 leShutdownFinishedAction,
+        // :973 lSetPlayerCarDriverAction; the three posts are AddGameAction<T> (inlined by ARTIST).
+        // ARTIST writes only the fields below (0x82388F00..0x82388F14, 0x82388F50..0x82388F58) and
+        // leaves the rest of each record unwritten.
+        GameStateModuleIO::SetTakedownCameraAction lSetTakedownCameraAction;
+        lSetTakedownCameraAction.mbActive              = false;
+        lSetTakedownCameraAction.mbIsSignature         = false;
+        lSetTakedownCameraAction.meFocusOnRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+        lpOutActionQueue->AddGameAction(lSetTakedownCameraAction);
 
         mfPlayerControlTimer      = 0.0f;
         mbPlayerWaitingForControl = true;
 
-        if (mpModeManager->GetCurrentGameMode() == 0 && meCurrentVictimActiveRaceCarIndex != leVictimIndex)
+        if (!mpModeManager->IsInGameMode() && meCurrentVictimActiveRaceCarIndex != lePlayerActiveRaceCarIndex)
         {
-            PostPlayerCarDriver(lpGameActionQueue, BrnWorld::E_CAR_CONTROL_ENTITY_MODULE);
+            GameStateModuleIO::SetPlayerCarDriverAction lSetPlayerCarDriverAction;
+            lSetPlayerCarDriverAction.mbIsDriveThru = false;
+            lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
+            lpOutActionQueue->AddGameAction(lSetPlayerCarDriverAction);
             mbPlayerWaitingForControl = false;
 
-            GameStateModuleIO::ShutdownFinishedAction lShutdown;
-            lShutdown.meActiveRaceCarIndex = meCurrentVictimActiveRaceCarIndex;
-            lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lShutdown),
-                                        GameStateModuleIO::E_ACTION_SHUTDOWN_FINISHED,
-                                        static_cast<s32>(sizeof(lShutdown)));
+            GameStateModuleIO::ShutdownFinishedAction leShutdownFinishedAction;
+            leShutdownFinishedAction.meActiveRaceCarIndex = meCurrentVictimActiveRaceCarIndex;
+            lpOutActionQueue->AddGameAction(leShutdownFinishedAction);
         }
 
         mfTakedownCameraEarlyOutTimer     = 0.0f;
@@ -514,7 +544,18 @@ namespace BrnGameState
 
         mfTakedownCameraTimer += lfDeltaTime;
 
-        bool lbEndCamera = mfTakedownCameraTimer > TimeInTakedownCamera(mpModeManager);
+        // DWARF BrnTakedownManager.cpp:1040 lbStopCamera, :1053 lfTargetSpeed; the camera time is the
+        // same inline block StartTakedownCamera carries (no helper in DWARF's call list): no game mode
+        // 1.9, road rage 2.0, any other mode 1.425 (ARTIST 0x823890E0..0x8238911C).
+        bool lbStopCamera = false;
+        if (mfTakedownCameraTimer > (mpModeManager->IsInGameMode()
+                                         ? (mpModeManager->GetCurrentGameModeType() == GameStateModuleIO::E_MODE_ROAD_RAGE
+                                                ? KF_ROAD_RAGE_TIME_IN_TAKEDOWN_CAM
+                                                : KF_NORMAL_TIME_IN_TAKEDOWN_CAM)
+                                         : KF_PURSUIT_TIME_IN_TAKEDOWN_CAM))
+        {
+            lbStopCamera = true;
+        }
 
         // 0x82389128: the road-rage test reads the mode type directly (no current-mode guard)
         if (mpModeManager->GetCurrentGameModeType() == GameStateModuleIO::E_MODE_ROAD_RAGE)
@@ -523,23 +564,26 @@ namespace BrnGameState
             const RaceCarState* lpVictimState =
                 lpActiveCarInterface->GetRaceCarState(static_cast<::EActiveRaceCarIndex>(meCurrentVictimActiveRaceCarIndex));
 
-            if (rw::math::vpu::Magnitude(lpVictimState->mLinearVelocity) <= KR_MIN_TAKEDOWN_CAMERA_EARLY_OUT_SPEED)
+            // ARTIST stores the Magnitude result to the stack (stvx128) and reloads it as a float
+            // (0x82389194..0x8238919C): DWARF's f32 lfTargetSpeed, compared as a scalar.
+            f32 lfTargetSpeed = rw::math::vpu::Magnitude(lpVictimState->mLinearVelocity);
+            if (lfTargetSpeed > KR_MIN_TAKEDOWN_CAMERA_EARLY_OUT_SPEED)
             {
-                mfTakedownCameraEarlyOutTimer += lfDeltaTime;
+                mfTakedownCameraEarlyOutTimer = 0.0f;
             }
             else
             {
-                mfTakedownCameraEarlyOutTimer = 0.0f;
+                mfTakedownCameraEarlyOutTimer += lfDeltaTime;
             }
 
             if (mfTakedownCameraTimer > KF_TAKEDOWN_CAMERA_EARLY_OUT_MIN_TIME &&
                 mfTakedownCameraEarlyOutTimer > KF_TAKEDOWN_CAMERA_EARLY_OUT_TIME)
             {
-                lbEndCamera = true;
+                lbStopCamera = true;
             }
         }
 
-        if (lbEndCamera)
+        if (lbStopCamera)
         {
             // 0x823891F0..0x82389234: the inlined GetPlayerActiveRaceCarIndex ("Player car index
             // hasn't been set", header line 980) and OutputBuffer::GetGameActionQueue @0x8231D4B8.

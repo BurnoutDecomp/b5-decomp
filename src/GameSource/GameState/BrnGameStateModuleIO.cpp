@@ -656,10 +656,8 @@ void OutputBuffer::Destruct()
     reinterpret_cast<GameActionQueue*>(&mGameActionQueueStorage)->Destruct();
     mTakedownEventOutputQueue.Destruct();
 
-    OnlineScoringOutputInterface* lpOnline =
-        reinterpret_cast<OnlineScoringOutputInterface*>(&mOnlineScoringOutputInterfaceStorage);
-    for (s32 liCar = 0; liCar < 8; ++liCar)
-        lpOnline->maOnlineAwards[liCar] = static_cast<EOnlineAwardID>(-1);
+    // DWARF's call list names OnlineScoringOutputInterface::Clear (header-inline, BrnGameStateSharedIO.h).
+    reinterpret_cast<OnlineScoringOutputInterface*>(&mOnlineScoringOutputInterfaceStorage)->Clear();
 
     CgsModule::IOBuffer::Destruct();
 }

@@ -1282,11 +1282,14 @@ namespace BrnGame
         // Replay's queue append. The typed accessor asserts the Director output read lock.
         if (lpDirectorOutputBuffer->GetDirectorOutputInterface()->GetPauseRequest())
         {
-            BrnGameState::GameStateModuleIO::TrainingPauseStateChangedEvent lPauseEvent;
-            lPauseEvent.mbActivated = lpDirectorOutputBuffer->GetDirectorOutputInterface()->GetPauseRequestState();
+            // DWARF BrnGameModuleUpdateFunctions.cpp lists one `lEvent` local; ARTIST posts the
+            // 1-byte event through the queue's AddEvent(event, id, size) (li r6,1 at 0x823E93BC).
+            BrnGameState::GameStateModuleIO::TrainingPauseStateChangedEvent lEvent;
+            lEvent.mbActivated = lpDirectorOutputBuffer->GetDirectorOutputInterface()->GetPauseRequestState();
             lpPostWorldInput->GetGameEventQueue()->AddEvent(
-                lPauseEvent,
-                BrnGameState::GameStateModuleIO::E_EVENT_TRAINING_PAUSE_STATE_CHANGED);
+                &lEvent,
+                BrnGameState::GameStateModuleIO::E_EVENT_TRAINING_PAUSE_STATE_CHANGED,
+                static_cast<s32>(sizeof(lEvent)));
         }
 
         // ARTIST 823E93D0 appends the Replay queue between events 43 and 10.
@@ -1295,16 +1298,21 @@ namespace BrnGame
 
         // ARTIST 0x823E93F8..0x823E9450: sample update-set bit 0x4 only when neither
         // loading-screen visibility nor disk error suppresses the controller event.
-        const bool lbControllerDisconnected = (lUpdateSet & 0x4) != 0;
-        if (!mbIsLoadingScreenVisible && !mbDiskError &&
-            lbControllerDisconnected != mbControllerDisconnected)
+        // DWARF BrnGameModuleUpdateFunctions.cpp:751 lbControllerDisconnected, :757 lEvent (one
+        // level deeper): the bit is sampled inside the loading-screen / disk-error guard.
+        if (!mbIsLoadingScreenVisible && !mbDiskError)
         {
-            mbControllerDisconnected = lbControllerDisconnected;
-            BrnGameState::GameStateModuleIO::ControllerDisconnectedEvent lDisconnectEvent;
-            lDisconnectEvent.mbDisconnected = lbControllerDisconnected;
-            lpPostWorldInput->GetGameEventQueue()->AddEvent(
-                lDisconnectEvent,
-                BrnGameState::GameStateModuleIO::E_EVENT_CONTROLLER_DISCONNECTED);
+            const bool lbControllerDisconnected = (lUpdateSet & 0x4) != 0;
+            if (lbControllerDisconnected != mbControllerDisconnected)
+            {
+                mbControllerDisconnected = lbControllerDisconnected;
+                BrnGameState::GameStateModuleIO::ControllerDisconnectedEvent lEvent;
+                lEvent.mbDisconnected = lbControllerDisconnected;
+                lpPostWorldInput->GetGameEventQueue()->AddEvent(
+                    &lEvent,
+                    BrnGameState::GameStateModuleIO::E_EVENT_CONTROLLER_DISCONNECTED,
+                    static_cast<s32>(sizeof(lEvent)));
+            }
         }
 
         // The picture-paradise byte is the director camera's own state flag (+0x144 bit 14 on the

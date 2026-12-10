@@ -281,13 +281,10 @@ s32 ScoringSystem::GetPlayerCrashesRemaining()
 //
 // Semantics: "durability" is the road-rage crash ALLOWANCE. A car whose progression record
 // carries an unlock-deformation amount starts its event one crash short.
+//
+// The body is header-inline now (BrnScoringSystem.h, assert at the header's line 3561): ARTIST
+// has no standalone copy, so no out-of-line definition lives here.
 // ----------------------------------------------------------------------------
-void ScoringSystem::ReducePlayerDurability()
-{
-    --miMaximumPlayerCrashedNumber;
-
-    CGS_ASSERT(miMaximumPlayerCrashedNumber > 0, "miMaximumPlayerCrashedNumber > 0");
-}
 
 // ----------------------------------------------------------------------------
 // mode-timer stop + online-scorer selection.

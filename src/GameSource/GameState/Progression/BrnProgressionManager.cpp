@@ -2209,11 +2209,13 @@ void ProgressionManager::UnlockTrophyForEventTypeAllCompleted(GsmIO::EGameModeTy
         case GsmIO::E_MODE_BURNING_ROUTE:                                       // case 5
             OnTrophyUnlock(TrophyUnlockData::E_UNLOCKTYPE_COMPLETE_ALL_BURNINGROUTES);  // li r4, 0xD
             break;
-        case GsmIO::E_MODE_STUNT_ATTACK:                                        // case 7
-            OnTrophyUnlock(TrophyUnlockData::E_UNLOCKTYPE_COMPLETE_ALL_STUNTATTACK);    // li r4, 0x10
-            break;
+        // ARTIST 0x82395FE8 lays the case 8 body (li r4,0xF at 0x82396044) before the case 7 body
+        // (0x8239604C): the case groups follow the original source order, not the enum order.
         case GsmIO::E_MODE_MARKED_MAN:                                          // case 8
             OnTrophyUnlock(TrophyUnlockData::E_UNLOCKTYPE_COMPLETE_ALL_SURVIVORS);      // li r4, 0xF
+            break;
+        case GsmIO::E_MODE_STUNT_ATTACK:                                        // case 7
+            OnTrophyUnlock(TrophyUnlockData::E_UNLOCKTYPE_COMPLETE_ALL_STUNTATTACK);    // li r4, 0x10
             break;
         default:
             // cases 1, 2, 4, 6 (`blr`) and everything above 8 (`bgtlr`): no trophy.
@@ -2860,7 +2862,7 @@ void ProgressionManager::OnEventFinishUpdateProfile(GsmIO::GameActionQueue* lpGa
             {
                 // X360 `addis r11, r20, 1 / addi r11, r11, -0x59F0` == Profile + 0xA610
                 // == Profile+42512 == muMedalCountFromTheStart; `lwz / addi 1 / stw`.
-                mProfile.SetMedalCountFromTheStart(mProfile.GetMedalCountFromTheStart() + 1);
+                mProfile.AddToMedalCountFromTheStart();
             }
 
             mProfile.AddWinForGameMode(leGameModeType);
@@ -4905,10 +4907,9 @@ void ProgressionManager::AddDistanceDriven(f32 lfDistance, bool lbOnline)
         mProfile.AddDistanceDrivenOffline(lfMetres);
     }
 
-    LiveryData* lpLiveryData = GetCurrentLiveryData();          // this+133332 (0x208D4)
-    if (lpLiveryData != 0)
+    if (mpCurrentLiveryData != 0)                               // this+133332 (0x208D4)
     {
-        lpLiveryData->mfDistanceDriven += lfMetres;             // +0x10
+        mpCurrentLiveryData->mfDistanceDriven += lfMetres;      // +0x10
     }
 }
 
@@ -5829,16 +5830,12 @@ void ProgressionManager::OnOnlineRaceComplete(s32 liNumberOfPlayers, bool lbWonR
 {
     mProfile.OnOnlineRaceComplete(liNumberOfPlayers, lbWonRace);
 
-    // ⛔ PARK -- console: `AchievementManagerBase::OnOnlineRaceComplete(mpAchievementManager,
-    //   liNumberOfPlayers, lbWonRace, mProfile.GetNumOnlineRacesDone(),
-    //   mProfile.GetNumOnlineRacesWon());`  (the tail branch at 0x82366BF4, whose r6/r7 are the
-    // two counters just bumped). The body EXISTS in the tree -- BrnGameStateAchievementManager-
-    // PS3.cpp:193, X360 0x8235B6A8, achievements 35/36/37/38 -- but that TU is NOT MOUNTED in
-    // tools/build/build_game_exe.bat, so calling it is an LNK2019. Every other consumer of that
-    // class parks around the same hole (see the P2 parks in GameStateModule_gRR_00.cpp).
-    // The profile tallies above ARE written, which is the part this function owns.
-    // DELETE-WHEN BrnGameStateAchievementManagerPS3.cpp is mounted.
-    (void)mpAchievementManager;
+    // The tail branch at 0x82366BF4 passes the two counters just bumped: r6 = this+0x1CE54
+    // (GetNumOnlineRacesWon) and r7 = this+0x1CE50 (GetNumOnlineRacesDone), the callee's liChainA
+    // and liChainB (AchievementManagerBase::OnOnlineRaceComplete, X360 0x8235B6A8).
+    mpAchievementManager->OnOnlineRaceComplete(liNumberOfPlayers, lbWonRace,
+                                               mProfile.GetNumOnlineRacesWon(),
+                                               mProfile.GetNumOnlineRacesDone());
 }
 
 }

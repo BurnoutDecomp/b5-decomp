@@ -56,12 +56,11 @@ public:
     // -- i.e. a virtual FreeObject on the owning pool with the slot index. (The console's
     // interface has FreeObject in vtable slot0, with no virtual destructor.) The console
     // does NOT clear the handle afterwards, so neither does this.
+    // ARTIST tests nothing before the virtual call (MomentController::MomentHandle::Release
+    // 0x821F73F0..0x821F7404: `lwz r3,8(r31); lwz r4,0xc(r31); lwz r11,0(r3); lwz r11,0(r11); bctrl`).
     bool Release()
     {
-        if (mpFreeObjectInterface != 0)
-        {
-            mpFreeObjectInterface->FreeObject(miIndex);
-        }
+        mpFreeObjectInterface->FreeObject(miIndex);
         return true;
     }
 
