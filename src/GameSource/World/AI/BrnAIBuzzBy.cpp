@@ -466,7 +466,8 @@ namespace BrnAI
     f32 BuzzBy::GetBuzzFrequency(const AICar* lpAICar) const
     {
         // PS3 0x9B6DF8 names both ends; the console loads them as VecFloats (lvlx 0x820C4320/4324).
-        return KF_RAPID_BUZZ_TIME + (KF_SLOW_BUZZ_TIME - KF_RAPID_BUZZ_TIME) * lpAICar->GetBuzzFrequencyRatio();
+        return rw::math::vpu::Lerp(VecFloat(KF_RAPID_BUZZ_TIME), VecFloat(KF_SLOW_BUZZ_TIME),
+                                  VecFloat(lpAICar->GetBuzzFrequencyRatio())).GetFloat();
     }
 
 
