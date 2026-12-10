@@ -46,10 +46,6 @@ namespace
     // The Y lane comes from 820CBDB0 (BF7D2F1B); the other lanes are zero.
     const Vector3 K_DEFAULT_JUNKYARD_KEY_LIGHT_DIRECTION(0.0f, -0.9890000224113464f, 0.0f);
 
-    // CalcKeyLightDirection's time-of-day -> elevation-angle mapping.
-    const f32 KF_SUN_ELEVATION_ZERO_SECONDS    = 23400.0f;       // flt_820CAA7C  (06:30)
-    const f32 KF_RADIANS_PER_SECOND_OF_DAY     = 7.2722054e-5f;  // flt_820CAA78  (2*pi / 86400)
-
     // (The hand-rolled KU_RANDOM_* / KU_RECEIVER_QUEUE_* constants and the two local
     // E_STREAMOUT_DONE / E_SETUPSEASONSBLEND_DONE s32s that used to live here are RETIRED
     // 2026-08-16 -- Construct now calls mReceiverQueue.Construct() / mRandom.Construct(),
@@ -564,12 +560,12 @@ void EnvironmentManager::GenerateShaderConstants(
         // The RAW call goes first in the asm (its result is stored to the sp+0xE4 out-param before
         // the second call is set up). The two calls are independent; the order is kept anyway.
         lOutputUnbiasedKeyLightDirection =
-            ComputeKeyLightDirection((mfTimeOfDay - KF_SUN_ELEVATION_ZERO_SECONDS)
-                                         * KF_RADIANS_PER_SECOND_OF_DAY,
+            ComputeKeyLightDirection((mfTimeOfDay - 23400.0f /* 0x820CAA7C */)
+                                         * 0.000072722054f /* 0x820CAA78 */,
                                      mfSunRigRotation, mfSunTiltAtHorizon, mfSunTiltAtMidday);
         lOutputKeyLightDirection =
-            ComputeKeyLightDirection((lfClampedTimeOfDay - KF_SUN_ELEVATION_ZERO_SECONDS)
-                                         * KF_RADIANS_PER_SECOND_OF_DAY,
+            ComputeKeyLightDirection((lfClampedTimeOfDay - 23400.0f /* 0x820CAA7C */)
+                                         * 0.000072722054f /* 0x820CAA78 */,
                                      mfSunRigRotation, mfSunTiltAtHorizon, mfSunTiltAtMidday);
     }
 
@@ -877,7 +873,7 @@ Vector3 EnvironmentManager::CalcKeyLightDirection() const
     }
 
     const f32 lfKeyLightElevation =
-        (lfClampedTimeOfDay - KF_SUN_ELEVATION_ZERO_SECONDS) * KF_RADIANS_PER_SECOND_OF_DAY;
+        (lfClampedTimeOfDay - 23400.0f /* 0x820CAA7C */) * 0.000072722054f /* 0x820CAA78 */;
 
     return ComputeKeyLightDirection(lfKeyLightElevation,
                                     mfSunRigRotation,
@@ -1603,12 +1599,6 @@ namespace
     // The 3 * sizeof(Matrix44) the switch's shared not-finished tail clears (X360 `li r5, 0xC0`).
     const size_t KU_IRRADIANCE_MATRICES_BYTES = 192u;
 
-    // ReadJunkyardLightingData's key-light elevation clamp. X360 rodata (DATA_DUMP.md):
-    //   flt_820CBD70 = 3F7D2F1B = +0.989   (loaded @0x827BEC50 into f30)
-    //   flt_820CBDB0 = BF7D2F1B = -0.989   (loaded @0x827BEC40 into f29)
-    const f32 KF_JUNKYARD_MAX_KEY_LIGHT_Y =  0.98900002f;
-    const f32 KF_JUNKYARD_MIN_KEY_LIGHT_Y = -0.98900002f;
-
     // The X360's shared "Prepare has not finished this frame" tail (def_827D4A14 @0x827D4FCC):
     //     memset(this + 0x700, 0, 0xC0);  return 0;
     // this+0x700 is mGlobalIrradianceManager and 0xC0 is exactly its maIrradianceMatrix[3]
@@ -2097,10 +2087,10 @@ void EnvironmentManager::ReadJunkyardLightingData( const char* lpcBuffer, u32 lu
 
                 // Clamp the ELEVATION only (component 1), so a straight-down key light still casts
                 // a shadow. X360: vspltw v13, v0, 1 then the two vcmpgtfp./vsel pairs.
-                if ( lDirection.mV.y > KF_JUNKYARD_MAX_KEY_LIGHT_Y )
-                    lDirection.mV.y = KF_JUNKYARD_MAX_KEY_LIGHT_Y;
-                else if ( lDirection.mV.y < KF_JUNKYARD_MIN_KEY_LIGHT_Y )
-                    lDirection.mV.y = KF_JUNKYARD_MIN_KEY_LIGHT_Y;
+                if ( lDirection.mV.y > 0.98900002f /* 0x820CBD70 */ )
+                    lDirection.mV.y = 0.98900002f /* 0x820CBD70 */;
+                else if ( lDirection.mV.y < -0.98900002f /* 0x820CBDB0 */ )
+                    lDirection.mV.y = -0.98900002f /* 0x820CBDB0 */;
 
                 maJunkyardLighting[ muNumJunkyardLightingSetupsLoaded ].mKeyLightDirection = lDirection;
 
