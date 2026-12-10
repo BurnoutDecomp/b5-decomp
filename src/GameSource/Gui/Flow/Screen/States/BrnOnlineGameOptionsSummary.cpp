@@ -362,6 +362,12 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptionsSummary::ShowSaveScreen()
     {
+        // DWARF cpp:816 lGameOptions (the saved route's params) and cpp:866 lShowHideSatNav are the only locals. ARTIST reads
+        // the saved-route count straight out of the cache block at every use, reloading the cache pointer (0x8249D28C /
+        // 0x8249D2C0 / 0x8249D2EC: no profile local), tests it against KI_MAX_SAVED_ROUTES (0x8249D290), and makes each arm's own
+        // first arrow call before the shared second call (0x8249D3BC).
+        GuiEventNetworkGameParams lGameOptions;
+
         meSubState = E_SUBSTATE_SAVE_OPTIONS;
 
         mMenuOptions.SetupMenu(KI_MAX_CREATE_GAME_OPTIONS, false);
@@ -369,35 +375,39 @@ namespace BrnGui
         miStartSaveItem = 0;
         SetupSaveMenuText();
 
-        OptionsDataProfile* lpProfile = mpGuiCache->GetMenuOptionsData();
-        const s32 liNumSaved = lpProfile->GetNumCreatedOnlineGameOptions();
-
-        if (liNumSaved < KI_MAX_SAVED_ROUTES)
+        if (mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() < KI_MAX_SAVED_ROUTES)
         {
-            if (!(liNumSaved < KI_MAX_CREATE_GAME_OPTIONS))
+            if (!(mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() < KI_MAX_CREATE_GAME_OPTIONS))
             {
-                miStartSaveItem = liNumSaved - (KI_MAX_CREATE_GAME_OPTIONS - 1);
+                miStartSaveItem = mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() - (KI_MAX_CREATE_GAME_OPTIONS - 1);
                 SetupSaveMenuText();
             }
 
-            mMenuOptions.HighlightIndex(lpProfile->GetNumCreatedOnlineGameOptions() - miStartSaveItem);
+            mMenuOptions.HighlightIndex(mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() - miStartSaveItem);
             mRouteInfoDisplay.SetState(GuiNetworkRouteInfo::E_STATE_INVISIBLE);
 
-            const s32 liArrowState = (lpProfile->GetNumCreatedOnlineGameOptions() == 0)
-                                         ? KI_ARROW_INVISIBLE : KI_ARROW_VISIBLE;
-            mDownArrowAnimator.AddOutputAptViewState("apt_Transition",
-                                                     KPC_ARROW_ANIMATION_STATES[liArrowState], false);
-            mUpArrowAnimator.AddOutputAptViewState("apt_Transition",
-                                                   KPC_ARROW_ANIMATION_STATES[liArrowState], false);
+            if (mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() == 0)
+            {
+                mDownArrowAnimator.AddOutputAptViewState("apt_Transition",
+                                                         KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE], false);
+                mUpArrowAnimator.AddOutputAptViewState("apt_Transition",
+                                                       KPC_ARROW_ANIMATION_STATES[KI_ARROW_INVISIBLE], false);
+            }
+            else
+            {
+                mDownArrowAnimator.AddOutputAptViewState("apt_Transition",
+                                                         KPC_ARROW_ANIMATION_STATES[KI_ARROW_VISIBLE], false);
+                mUpArrowAnimator.AddOutputAptViewState("apt_Transition",
+                                                       KPC_ARROW_ANIMATION_STATES[KI_ARROW_VISIBLE], false);
+            }
         }
         else
         {
             mMenuOptions.HighlightIndex(0);
             mRouteInfoDisplay.SetState(GuiNetworkRouteInfo::E_STATE_VISIBLE);
 
-            GuiEventNetworkGameParams lSavedParams;
-            lpProfile->GetCreatedOnlineGameOptions(0, mpGuiCache, &lSavedParams);
-            mRouteInfoDisplay.SetInfo(miCurrentRound, &lSavedParams);
+            mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(0, mpGuiCache, &lGameOptions);
+            mRouteInfoDisplay.SetInfo(miCurrentRound, &lGameOptions);
 
             mDownArrowAnimator.AddOutputAptViewState("apt_Transition",
                                                      KPC_ARROW_ANIMATION_STATES[KI_ARROW_VISIBLE], false);
@@ -473,27 +483,26 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptionsSummary::FinishedCreatingGame()
     {
-        const s32 leGameMode = mpGuiCache->GetGameMode();
-        const bool lbInLobby = leGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY
-                            || leGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME;
+        // D20: DWARF's locals (lEnterGameOverlayRequest cpp:949, lGameOptions cpp:965 / :974, lShowHideSatNav :987,
+        // lActivateCrashNav :994, lpChallenge :1002, lChallengeSelected :1004); the mode test is the header-inline
+        // IsOnlineFreeBurnLobby (ARTIST narrows its bool, 0x8249D4B8 clrlwi), and the lobby arm streams the cache's own
+        // params (ARTIST copies from the cache pointer straight into the record, 0x8249D564: no local copy).
+        // STUCK 95.7: ARTIST's frame is 0x4c0 (the CreateGame local at +0x90 below the record temporaries at +0x280),
+        // ours 0x5d0 (the record at +0x90, the local at +0x3a0).
+        GuiOverlayRequest lEnterGameOverlayRequest;   // DWARF cpp:949, function scope
 
-        const GuiEventNetworkGameParams* lpParams =
-            mpGuiCache->GetOnlineGameModeOptions();
-
-        if (!lbInLobby)
+        if (!BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(mpGuiCache->GetGameMode()))
         {
-            GuiEventNetworkCreateGame lCreateGame;
-            lCreateGame.SetFromGameParams(lpParams);
-            mpStateInterface->OutputGuiEvent(lCreateGame);
+            GuiEventNetworkCreateGame lGameOptions;
+            lGameOptions.SetFromGameParams(mpGuiCache->GetOnlineGameModeOptions());
+            mpStateInterface->OutputGuiEvent(lGameOptions);
 
-            GuiOverlayRequest lEnterGameOverlay;
-            lEnterGameOverlay.Construct("CNOnlEntGame");
-            mpStateInterface->OutputGuiEvent(lEnterGameOverlay);
+            lEnterGameOverlayRequest.Construct("CNOnlEntGame");
+            mpStateInterface->OutputGuiEvent(lEnterGameOverlayRequest);
         }
         else
         {
-            GuiEventNetworkGameParams lGameParams = *lpParams;
-            mpStateInterface->OutputGuiEvent(lGameParams);
+            mpStateInterface->OutputGuiEvent(*mpGuiCache->GetOnlineGameModeOptions());
         }
 
         meSubState = E_SUBSTATE_WAIT_IN_GAME;
@@ -506,16 +515,15 @@ namespace BrnGui
         mpStateInterface->OutputViewState(lShowHideSatNav);
         mpStateInterface->OutputInternalState(lShowHideSatNav);
         {
-            GuiEventActivateCrashNav lActivate;
-            lActivate.muActivate = 1u;
-            lActivate.muParam = 0;
-            mpStateInterface->OutputGuiEvent(lActivate);
+            GuiEventActivateCrashNav lActivateCrashNav;
+            lActivateCrashNav.muActivate = 1u;
+            lActivateCrashNav.muParam = 0;
+            mpStateInterface->OutputGuiEvent(lActivateCrashNav);
         }
         CgsGui::GuiEvent<533> lScreenFlowEvent;   // X360-only: no DWARF type (the console never writes the payload byte)
         mpStateInterface->OutputGuiEvent(lScreenFlowEvent);
 
-        const FreeburnChallengeManager* lpChallengeManager = mpGuiCache->GetFreeburnChallengeManager();
-        if (lpChallengeManager->IsRunning())
+        if (mpGuiCache->GetFreeburnChallengeManager()->IsRunning())
         {
             const BrnResource::ChallengeListEntry* lpChallenge =
                 mpGuiCache->GetFreeburnChallengeManager()->GetCurrentChallenge();

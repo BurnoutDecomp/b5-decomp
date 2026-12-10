@@ -13,7 +13,6 @@
 
 // Asserts pass CGS_ARTIST_FILE, ARTIST's spelling (a string literal, as the original's __FILE__ is).
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiOptionsDataProfile.cpp"
-#define CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiOptionsDataProfile.h"
 
 namespace BrnGui
 {
@@ -397,28 +396,6 @@ bool OptionsDataProfile::GetTips()
 }
 
 // ---------------------------------------------------------------------------
-// Online game options — received table
-//
-// GetReceivedOnlineGameOptions: read entry liIndex of the received route table
-// (base +0x3988, stride 0x5C0) back out into game params. The X360 asserts the
-// cache/params pointers and that the index is in [0, 10). The index-range asserts
-// stream the offending index into the assert buffer; per the assert convention
-// they collapse to a single CGS_ASSERT with the constant message prefix.
-// ---------------------------------------------------------------------------
-void OptionsDataProfile::GetReceivedOnlineGameOptions(s32 liIndex, GuiCache* lpGuiCache,
-                                                      GuiEventNetworkGameParams* lpParams) const
-{
-    CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 632 /* ARTIST 0x82482320 */);
-    CGS_ASSERT_AT(lpParams, "lpParams", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 633);
-    CGS_ASSERT_STREAM_AT(liIndex >= 0, "Invalid Received online game options index of " << liIndex << "\n",
-                         CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 634);
-    CGS_ASSERT_STREAM_AT(liIndex < KI_MAX_RECEIVED_ONLINE_GAME_OPTIONS,
-                         "Invalid Received online game options index of " << liIndex << "\n", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 635);
-
-    maReceivedOnlineGameOptions[liIndex].SetToGameParams(lpGuiCache, lpParams);
-}
-
-// ---------------------------------------------------------------------------
 // Online game options — created table
 //
 // SetCreatedOnlineGameOptions: store game params into entry liIndex of the created
@@ -730,29 +707,3 @@ void OptionsDataProfile::NotifyOtherModulesLoadComplete(GuiEventQueueSmall* lpQu
 }
 
 } // namespace BrnGui
-
-// FOLDED FROM BrnGuiOptionsDataProfile_wS34_00.cpp
-// BrnGuiOptionsDataProfile_wS34_00.cpp -- OptionsDataProfile accessors the online screens reach
-// (BrnGuiOptionsDataProfile.cpp family).
-
-#include "GameSource/Gui/BrnGuiOptionsDataProfile.h"
-
-#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
-
-namespace BrnGui
-{
-    // read entry liIndex of the created route table back out into game params.
-    // The index-range asserts stream the offending index; lowered to the constant prefix.
-    void OptionsDataProfile::GetCreatedOnlineGameOptions(s32 liIndex, GuiCache* lpGuiCache,
-                                                         GuiEventNetworkGameParams* lpParams) const
-    {
-        CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 611 /* ARTIST 0x82482170 */);
-        CGS_ASSERT_AT(lpParams, "lpParams", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 612);
-        CGS_ASSERT_STREAM_AT(liIndex >= 0, "Invalid Created online game options index of " << liIndex << "\n",
-                             CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 613);
-        CGS_ASSERT_STREAM_AT(liIndex < KI_MAX_CREATED_ONLINE_GAME_OPTIONS,
-                             "Invalid Created online game options index of " << liIndex << "\n", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 614);
-
-        maCreatedOnlineGameOptions[liIndex].SetToGameParams(lpGuiCache, lpParams);
-    }
-}

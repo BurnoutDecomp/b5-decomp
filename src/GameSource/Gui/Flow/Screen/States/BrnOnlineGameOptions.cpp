@@ -1767,12 +1767,18 @@ namespace BrnGui
 
         // The header only offers its "switch list" buttons when BOTH families have
         // entries to switch between.
-        mLoadHeaderAnimator.AddOutputAptViewState("apt_Transition",
-            ((mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() <= 0) ||
-             (mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions() <= 0))
-                ? KPC_LOAD_HEADER_ANIMATION_STATES[1]    // "withoutbuttons"
-                : KPC_LOAD_HEADER_ANIMATION_STATES[2],   // "withbuttons"
-            false);
+        // Each arm loads its own state and makes its own call (ARTIST 0x8249C834 / 0x8249C84C, tail-merged at 0x8249C860).
+        if (mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() > 0
+            && mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions() > 0)
+        {
+            mLoadHeaderAnimator.AddOutputAptViewState("apt_Transition",
+                                                      KPC_LOAD_HEADER_ANIMATION_STATES[2], false);   // "withbuttons"
+        }
+        else
+        {
+            mLoadHeaderAnimator.AddOutputAptViewState("apt_Transition",
+                                                      KPC_LOAD_HEADER_ANIMATION_STATES[1], false);   // "withoutbuttons"
+        }
         mMapBorderAnimator.AddOutputAptViewState("apt_Transition",
                                                  KPC_MAP_BORDER_ANIMATION_STATES[1], false);   // "visible"
 

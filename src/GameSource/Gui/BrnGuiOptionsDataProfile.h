@@ -4,6 +4,13 @@
 #include "GameShared/GameClasses/Core/CgsID.h"
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"
 #include "GameSource/Gui/Events/BrnGuiEventAudioTrax.h"   // GuiEventAudioTraxUpdate / GuiEventAudioTraxPlayOrder (single home)
+#include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT_AT (the header-inline online game options getters)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT messages
+
+// ARTIST's path of this header in the asserts of its inline members (0x8205FC1C); a unit may predefine another spelling.
+#ifndef CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE
+#define CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiOptionsDataProfile.h"
+#endif
 
 // ---------------------------------------------------------------------------
 // BrnGui::OptionsDataProfile
@@ -177,8 +184,36 @@ struct OptionsDataProfile
     // in line (OnlineGameOptionsSummary::SetupSaveMenuText 0x8248D28C `lwzx` of +0x7308).
     s32  GetNumCreatedOnlineGameOptions() const { return miNumCreatedOnlineGameOptions; }
     s32  GetNumReceivedOnlineGameOptions() const { return miNumReceivedOnlineGameOptions; }
-    void GetCreatedOnlineGameOptions(s32 liIndex, GuiCache* lpCache, GuiEventNetworkGameParams* lpParams) const;
-    void GetReceivedOnlineGameOptions(s32 liIndex, GuiCache* lpCache, GuiEventNetworkGameParams* lpParams) const;
+    // Header-inline as DWARF has them: the BrnGuiOnlineScreenUnity compile-unit dump carries both bodies
+    // (_compile/BrnGuiOnlineScreenUnity.cpp:4024 / :5250, the streamed-assert StrStream locals at
+    // BrnGuiOptionsDataProfile.h:484 / :485 on the other platform's line numbers), and ARTIST expands them into
+    // OnlineGameOptionsSummary::ShowSaveScreen (0x8249D354..0x8249D380: the lpGuiCache test on h:611 survives, the
+    // index tests fold on the literal 0) beside the standalone copies 0x82482140 / 0x824822F0 that the other
+    // callers reach. The asserts name ARTIST's header lines 611..614 / 632..635 (the lines of the X360 header).
+    void GetCreatedOnlineGameOptions(s32 liIndex, GuiCache* lpGuiCache, GuiEventNetworkGameParams* lpParams) const
+    {
+        CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 611 /* ARTIST 0x82482170 */);
+        CGS_ASSERT_AT(lpParams, "lpParams", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 612);
+        CGS_ASSERT_STREAM_AT(liIndex >= 0, "Invalid Created online game options index of " << liIndex << "\n",
+                             CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 613);
+        CGS_ASSERT_STREAM_AT(liIndex < KI_MAX_CREATED_ONLINE_GAME_OPTIONS,
+                             "Invalid Created online game options index of " << liIndex << "\n", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 614);
+
+        maCreatedOnlineGameOptions[liIndex].SetToGameParams(lpGuiCache, lpParams);
+    }
+
+    // The received table's twin (ARTIST 0x82482320: lines 632..635).
+    void GetReceivedOnlineGameOptions(s32 liIndex, GuiCache* lpGuiCache, GuiEventNetworkGameParams* lpParams) const
+    {
+        CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 632 /* ARTIST 0x82482320 */);
+        CGS_ASSERT_AT(lpParams, "lpParams", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 633);
+        CGS_ASSERT_STREAM_AT(liIndex >= 0, "Invalid Received online game options index of " << liIndex << "\n",
+                             CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 634);
+        CGS_ASSERT_STREAM_AT(liIndex < KI_MAX_RECEIVED_ONLINE_GAME_OPTIONS,
+                             "Invalid Received online game options index of " << liIndex << "\n", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 635);
+
+        maReceivedOnlineGameOptions[liIndex].SetToGameParams(lpGuiCache, lpParams);
+    }
     const BrnDirector::GameState::DirectorProfileData* GetDirectorProfileData() const;
     void SetCreatedOnlineGameOptions(s32 liIndex, GuiCache* lpCache, const GuiEventNetworkGameParams* lpParams);
     void AddReceivedOnlineGameOptions(GuiCache* lpCache, const GuiEventNetworkGameParams* lpParams);
