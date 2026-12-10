@@ -511,14 +511,14 @@ namespace BrnEffects
         // Recover the effect's heading from the first row (Right()/xAxis).
         // ARTIST reads LionEffect+0x10, applies the reciprocal/ATan selections
         // above, then converts to degrees and corrects a negative result.
-        f32 lfHeadingRadians = rw::math::vpu::ATan2(rw::math::vpu::VecFloat(lTransform.Right().mV.x),
-                                                    rw::math::vpu::VecFloat(lTransform.Right().mV.z));
-        f32 lfHeadingDegrees = lfHeadingRadians * 57.295776f; // rad -> deg
-        lpEffectsDebugComponent->mfJunkyardVfxAngle = lfHeadingDegrees;
-        if (lfHeadingDegrees < 0.0f)
+        // ARTIST 0x8227F3E4..0x8227F404 stores the converted angle, then wraps it if negative.
+        // DWARF lists the X/Z lane constructors and VecFloat's conversion to float.
+        lpEffectsDebugComponent->mfJunkyardVfxAngle =
+            static_cast<f32>(rw::math::vpu::ATan2(rw::math::vpu::VecFloat(lTransform.Right().X()),
+                                                rw::math::vpu::VecFloat(lTransform.Right().Z()))) * 57.295776f; // 0x82011268
+        if (lpEffectsDebugComponent->mfJunkyardVfxAngle < 0.0f)
         {
-            lfHeadingDegrees += 360.0f;
-            lpEffectsDebugComponent->mfJunkyardVfxAngle = lfHeadingDegrees;
+            lpEffectsDebugComponent->mfJunkyardVfxAngle += 360.0f; // 0x82004928
         }
 
         // While editing, mark the active slot Enabled and the others not, all Changed.
