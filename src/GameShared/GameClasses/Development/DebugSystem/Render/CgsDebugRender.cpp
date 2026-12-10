@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"  // the immediate renderer Dispatch2D replays into
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug3DImmediateRender.h"
+#include "rw/math/vpu/vector3_operation.h"
 
 #include <cmath>
 #include <cstring>
@@ -394,13 +395,14 @@ namespace CgsDev
 
     void DebugRender::DrawCross(Vector3 lPosition, f32 lfSize, RGBA lColour)
     {
-        const f32 lfHalfSize = lfSize * 0.5f;
-        DrawLine(MakeVector3(lPosition.mV.x - lfHalfSize, lPosition.mV.y, lPosition.mV.z),
-                 MakeVector3(lPosition.mV.x + lfHalfSize, lPosition.mV.y, lPosition.mV.z), lColour);
-        DrawLine(MakeVector3(lPosition.mV.x, lPosition.mV.y - lfHalfSize, lPosition.mV.z),
-                 MakeVector3(lPosition.mV.x, lPosition.mV.y + lfHalfSize, lPosition.mV.z), lColour);
-        DrawLine(MakeVector3(lPosition.mV.x, lPosition.mV.y, lPosition.mV.z - lfHalfSize),
-                 MakeVector3(lPosition.mV.x, lPosition.mV.y, lPosition.mV.z + lfHalfSize), lColour);
+        // DecFIGS CgsDebugRender.cpp:1486-1488 names the three scaled axes.
+        // ARTIST loads the axes at 0x82181500/0x82181510/0x82181520.
+        Vector3 lXAxis = rw::math::vpu::GetVector3_XAxis() * (lfSize * 0.5f); // ARTIST 0x82001DA0
+        Vector3 lYAxis = rw::math::vpu::GetVector3_YAxis() * (lfSize * 0.5f); // ARTIST 0x82001DA0
+        Vector3 lZAxis = rw::math::vpu::GetVector3_ZAxis() * (lfSize * 0.5f); // ARTIST 0x82001DA0
+        DrawLine(lPosition - lXAxis, lPosition + lXAxis, lColour);
+        DrawLine(lPosition - lYAxis, lPosition + lYAxis, lColour);
+        DrawLine(lPosition - lZAxis, lPosition + lZAxis, lColour);
     }
 
     void DebugRender::DrawBox(const f32* lpTransform, RGBA lColour,
