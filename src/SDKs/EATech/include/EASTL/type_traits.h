@@ -2,7 +2,7 @@
 
 // SDKs/EATech/include/EASTL/type_traits.h
 //
-// The two pieces of EASTL's type_traits.h the AttribSys red-black tree instantiates. DWARF
+// The pieces of EASTL's type_traits.h the AttribSys containers instantiate. DWARF
 // (references/DecFIGS/dwarfdump/SDKs/EATech/include/EASTL/type_traits.h:173-174) records
 // `struct eastl::integral_constant<bool,true>` and `<bool,false>` with their `value`; the tree's
 // DoInsertValue / DoInsertKey overloads (red_black_tree.h:856..1127) are selected on them. The
@@ -34,4 +34,12 @@ namespace eastl
     {
         typedef ConditionIsFalseType type;
     };
+
+    // type_properties.h: a type whose copy is a plain byte copy (a pointer is one). The vector's copy and
+    // uninitialized_copy_ptr choose memcpy / memmove on it (ARTIST 0x8280C920 and 0x8280C0EC call them).
+    template <typename T>
+    struct has_trivial_copy : integral_constant<bool, __has_trivial_copy(T)> {};
+
+    template <typename T>
+    struct has_trivial_copy<T*> : true_type {};
 }

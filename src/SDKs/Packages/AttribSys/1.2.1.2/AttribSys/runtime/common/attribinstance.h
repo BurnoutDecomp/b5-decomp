@@ -50,7 +50,7 @@ namespace Attrib
         u32 mPad;            // +0x2C
 
         // One serialised attribute entry.
-        struct Entry
+        struct AttribEntry
         {
             u64 mKey;         // +0x00  attribute key
             u32 muValue;      // +0x08  value word (offset into the layout block / inline)
@@ -59,13 +59,16 @@ namespace Attrib
             u8  mu8Pad;       // +0x0F
         };
 
-        const u64* GetTypeKeys() const
+        const u64* GetTypes() const
         {
             return reinterpret_cast<const u64*>(this + 1);
         }
-        const Entry* GetEntries() const
+        const AttribEntry* GetEntries() const
         {
-            return reinterpret_cast<const Entry*>(GetTypeKeys() + mTypesLen);
+            // The entries follow the type table directly in the serialised block (DWARF CollectionLoadData::GetEntries,
+            // attribcollection.cpp:81 `entries`; ARTIST 0x82809A00 takes the types at +0x30 and the entries at
+            // 8 * (mTypesLen + 6) from the head).
+            return reinterpret_cast<const AttribEntry*>(GetTypes() + mTypesLen);
         }
         void* GetLayout() const
         {

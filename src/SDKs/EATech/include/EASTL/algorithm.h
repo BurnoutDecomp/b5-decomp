@@ -14,9 +14,89 @@
 // EABase does not configure for the Xbox 360, so the vendor header cannot be included here).
 
 #include <stddef.h>
+#include <string.h>
+#include "SDKs/EATech/include/EASTL/type_traits.h"
+#include "SDKs/EATech/include/EASTL/iterator.h"
 
 namespace eastl
 {
+    // algorithm.h:1093 / :1128 (DWARF do_copy): the byte-copy and element-wise forms, chosen on the element's copy
+    // trait by copy_chooser (:1103, local bHasTrivialCopy :1109). EASTL 0.99.00 copies trivial elements with memcpy
+    // (ARTIST 0x8280C920, the erase of vector<const TypeDesc*>). The generic_iterator unwrapping DWARF also lists
+    // (do_copy<generic_iterator<...>> :1158, locals bInputIsGenericIterator / bOutputIsGenericIterator :1187) has
+    // no instance in ARTIST's AttribSys code, so only the pointer forms are carried.
+    template <typename InputIterator, typename OutputIterator>
+    OutputIterator do_copy(InputIterator lFirst, InputIterator lLast, OutputIterator lResult, true_type)
+    {
+        // The copy is sized in bytes (ARTIST 0x8280C920 passes the raw pointer difference) and the result is the
+        // returned pointer advanced by the element count (0x8280C148..0x8280C150 add it to memcpy's r3).
+        return static_cast<OutputIterator>(memcpy(lResult, lFirst,
+            static_cast<size_t>(reinterpret_cast<const char*>(lLast) - reinterpret_cast<const char*>(lFirst)))) + (lLast - lFirst);
+    }
+
+    template <typename InputIterator, typename OutputIterator>
+    OutputIterator do_copy(InputIterator lFirst, InputIterator lLast, OutputIterator lResult, false_type)
+    {
+        for (; lFirst != lLast; ++lResult, ++lFirst)
+            *lResult = *lFirst;
+        return lResult;
+    }
+
+    // algorithm.h:1103
+    template <typename InputIterator, typename OutputIterator>
+    OutputIterator copy_chooser(InputIterator lFirst, InputIterator lLast, OutputIterator lResult)
+    {
+        typedef typename iterator_traits<InputIterator>::value_type value_type;
+        const bool bHasTrivialCopy = has_trivial_copy<value_type>::value;   // algorithm.h:1109
+        return do_copy(lFirst, lLast, lResult, integral_constant<bool, bHasTrivialCopy>());
+    }
+
+    // algorithm.h:1182
+    template <typename InputIterator, typename OutputIterator>
+    OutputIterator copy(InputIterator lFirst, InputIterator lLast, OutputIterator lResult)
+    {
+        return copy_chooser(lFirst, lLast, lResult);
+    }
+
+    // algorithm.h:1253 (do_copy_backward): memmove of the whole range for a trivially copyable element, ARTIST
+    // 0x8280C0EC (the in-place arm of vector::DoInsertValue moves [position, end - 1) up one slot).
+    template <typename BidirectionalIterator1, typename BidirectionalIterator2>
+    BidirectionalIterator2 do_copy_backward(BidirectionalIterator1 lFirst, BidirectionalIterator1 lLast,
+                                            BidirectionalIterator2 lResult, true_type)
+    {
+        // ARTIST 0x8280C0D8..0x8280C0EC: the byte count is the raw pointer difference and the destination the result
+        // end moved back by the element count.
+        return static_cast<BidirectionalIterator2>(memmove(lResult - (lLast - lFirst), lFirst,
+            static_cast<size_t>(reinterpret_cast<const char*>(lLast) - reinterpret_cast<const char*>(lFirst))));
+    }
+
+    template <typename BidirectionalIterator1, typename BidirectionalIterator2>
+    BidirectionalIterator2 do_copy_backward(BidirectionalIterator1 lFirst, BidirectionalIterator1 lLast,
+                                            BidirectionalIterator2 lResult, false_type)
+    {
+        while (lLast != lFirst)
+            *--lResult = *--lLast;
+        return lResult;
+    }
+
+    // algorithm.h:1228
+    template <typename BidirectionalIterator1, typename BidirectionalIterator2>
+    BidirectionalIterator2 copy_backward_chooser(BidirectionalIterator1 lFirst, BidirectionalIterator1 lLast,
+                                                 BidirectionalIterator2 lResult)
+    {
+        typedef typename iterator_traits<BidirectionalIterator1>::value_type value_type;
+        const bool bHasTrivialCopy = has_trivial_copy<value_type>::value;   // algorithm.h:1234
+        return do_copy_backward(lFirst, lLast, lResult, integral_constant<bool, bHasTrivialCopy>());
+    }
+
+    // algorithm.h:1305
+    template <typename BidirectionalIterator1, typename BidirectionalIterator2>
+    BidirectionalIterator2 copy_backward(BidirectionalIterator1 lFirst, BidirectionalIterator1 lLast,
+                                         BidirectionalIterator2 lResult)
+    {
+        return copy_backward_chooser(lFirst, lLast, lResult);
+    }
+
     // algorithm.h:1569 (DWARF: find<Attrib::AssetID*, Attrib::ExportID> and the ListIterator instances beside it): the
     // linear search of [first, last) for the first element equal to value.
     template <typename Iterator, typename T>

@@ -34,6 +34,10 @@
 #include "GameSource/AttribSys/Generated/attrib_private.h"                                // Attrib::Private
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                        // CGS_ASSERT + CgsDev::Assert::*
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                                   // CgsCore::SPrintf
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribformatbuffer.h"       // gacFormatBuffer
+
+// DWARF GameSource/AttribSys/attribuserinclude.cpp:23: the package's one assert-format buffer (external linkage).
+char gacFormatBuffer[1024];
 
 namespace Attrib
 {
@@ -256,13 +260,11 @@ unsigned int Private::GetLength() const
 // "Collection %08x%08x of incorrect class "... and invented a ", should be class" tail).
 // Six %08x conversions, three hi/lo pairs, matching the six staged words in the asm
 // (r6..r10 + one stack word).
-static char sacAssertMessage[1024];
-
 void AssertOnClassCheck(u64 luClass, u64 luExpected, u64 luCollectionKey)
 {
     const u64 luCollection = luCollectionKey;
 
-    CgsCore::SPrintf(sacAssertMessage, 1024,
+    CgsCore::SPrintf(gacFormatBuffer, sizeof(gacFormatBuffer),
         "Collection %08x%08x of incorrect class (%08x%08x) being used to create instance of type %08x%08x",
         static_cast<u32>(luCollection >> 32), static_cast<u32>(luCollection),
         static_cast<u32>(luClass >> 32), static_cast<u32>(luClass),
@@ -271,7 +273,7 @@ void AssertOnClassCheck(u64 luClass, u64 luExpected, u64 luCollectionKey)
     if (luClass == luExpected)
     {
         CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(sacAssertMessage,
+        CgsDev::Assert::FireAssert(gacFormatBuffer,
             CGS_ASSERT_LOCATION("..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribsupport.cpp",
             114));
         CgsDev::Assert::EndAssert();

@@ -43,7 +43,7 @@ namespace Attrib
     // ------------------------------------------------------------------------
     struct ClassTable : public ::VecHashMap_Attrib_Class_TablePolicy_0_16
     {
-        explicit ClassTable(unsigned int luReserve);
+        explicit ClassTable(unsigned int luReserve) : ::VecHashMap_Attrib_Class_TablePolicy_0_16(luReserve) {}
     };
 
     // ------------------------------------------------------------------------

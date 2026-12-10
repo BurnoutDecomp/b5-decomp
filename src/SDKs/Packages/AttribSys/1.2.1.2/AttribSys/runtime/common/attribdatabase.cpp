@@ -24,29 +24,6 @@ namespace Attrib
     // area, and -- once the generated tables are recovered -- the per-type
     // handler lookup. Declared here against that TU.
     void* DefaultDataArea(u32 luSize);
-
-    namespace
-    {
-        // TypeDesc::NameToType (codegen @0x821F0150) is `StringToKey(name)` --
-        // the full 64-bit hash on this spine (the serialised Definition mType
-        // fields carry hash64 of the type names). Routed through the real
-        // lookup8 hash (attribhash64.cpp) here because the codegen placeholder
-        // TU still models a 32-bit key path.
-        u64 TypeDesc_NameToType64(const char* lpcName)
-        {
-            return StringToKey64(reinterpret_cast<const u8*>(lpcName), static_cast<u32>(strlen(lpcName)),
-                          KU_ATTRIB_STRING_TO_KEY_SEED);
-        }
-
-        // TypeDesc::Lookup (codegen @0x821F00E8) -- the generated type-handler
-        // binary search. Recovered 2026-09-15 (codegen.cpp): one entry, "Attrib::RefSpec".
-        void* TypeDesc_LookupHandler(u64 luType)
-        {
-            // 2026-09-15: the generated table is recovered (codegen.cpp) -- one entry, the
-            // Attrib::RefSpec handler. Every RefSpec-typed node now gets Clean/Release.
-            return TypeDesc::Lookup(luType);
-        }
-    }
 }
 
 // =============================================================================
@@ -534,15 +511,6 @@ void CollectionExportPolicy::Initialize(Vault& lrVault, const TypeID& /*lrType*/
 // Attrib::DatabasePrivate + the registry containers.
 // =============================================================================
 
-// Attrib::ClassTable ctor (inlined into the DatabasePrivate ctor on the X360):
-// zero the VecHashMap header, then size the bucket array when a reserve is given.
-ClassTable::ClassTable(unsigned int luReserve)
-{
-    ZeroHeaderForConstruct();
-    if (luReserve != 0)
-        Reserve(luReserve);
-}
-
 // @ 0x8280C598 -- DatabasePrivate ctor: build the registry from the schema's
 // serialised DatabaseLoadData. Registers the class table (reserved to the
 // schema's class count), the by-index compiled-type vector (numTypes + 1 for
@@ -564,32 +532,34 @@ Attrib::DatabasePrivate::DatabasePrivate(const DatabaseLoadData& lrLoad)
     // Prime the shared default-data area for the largest schema type payload.
     Attrib::DefaultDataArea(lrLoad.mDefaultDataSize);
 
-    // The NULL type: index 0, empty name, size 0, no handler.
-    TypeDesc lNullDesc;
-    lNullDesc.mType = 0;
-    lNullDesc.mName = "";
-    lNullDesc.mSize = 0;
-    lNullDesc.mIndex = 0;
-    lNullDesc.mHandler = NULL;
-    mCompiledTypes.push_back(&*mTypes.insert(lNullDesc).first);
+    // The NULL type: index 0, empty name, size 0, no handler (DWARF's private TypeDesc(), attribsys.h:721).
+    mCompiledTypes.push_back(&*mTypes.insert(TypeDesc()).first);
 
-    // One TypeDesc per schema typename (NUL-string walk; sizes parallel).
-    const u32* lpSizes = lrLoad.GetTypeSizes();
-    const char* lpcName = lrLoad.GetTypenames();
-    for (unsigned int luIndex = 0; luIndex < lrLoad.mNumTypes; ++luIndex)
+    // One TypeDesc per schema typename (NUL-string walk; sizes parallel). DWARF locals name :56, sizes :57,
+    // i :58, iter :60; the rows are built by the private TypeDesc(name, size, index) (attribsys.h:722).
+    const char* name = lrLoad.GetTypenames();
+    const u32* sizes = lrLoad.GetTypeSizes();
+    for (unsigned int i = 0; i < lrLoad.mNumTypes; ++i)
     {
-        TypeDesc lDesc;
-        lDesc.mType = TypeDesc_NameToType64(lpcName);
-        lDesc.mName = lpcName;
-        lDesc.mSize = lpSizes[luIndex];
-        lDesc.mIndex = mCompiledTypes.size();
-        lDesc.mHandler = static_cast<ITypeHandler*>(TypeDesc_LookupHandler(lDesc.mType));
-        mCompiledTypes.push_back(&*mTypes.insert(lDesc).first);
+        eastl::rbtree_iterator<TypeDesc, const TypeDesc*, const TypeDesc&> iter =
+            mTypes.insert(TypeDesc(name, sizes[i], mCompiledTypes.size())).first;
+        mCompiledTypes.push_back(&*iter);
 
-        while (*lpcName != '\0')
-            ++lpcName;
-        ++lpcName;
+        name += strlen(name) + 1;
     }
+}
+
+// @ 0x8280C948 -- DatabasePrivate destructor. DWARF's call list (_compile/CgsAttribSysUnity.cpp:4878) is the tree's
+// clear (rbtree::clear, vector::clear -> erase -> copy) before the member destructors; the assert (attribdatabase.cpp:68,
+// ARTIST 0x8280C960..0x8280C98C) tests the class table's entry count (+0xe) first.
+Attrib::DatabasePrivate::~DatabasePrivate()
+{
+    CGS_ASSERT_AT(mClasses.Count() == 0,
+        "Attrib::Database being destroyed while classes still exist; likely a problem with dangling references.",
+        CGS_ARTIST_FILE, 68);
+
+    mTypes.clear();
+    mCompiledTypes.clear();
 }
 
 // @ 0x82808118 -- Attrib::Database::GetTypeDesc: the keyed type-registry lookup. DWARF (attribdatabase.cpp:491, local

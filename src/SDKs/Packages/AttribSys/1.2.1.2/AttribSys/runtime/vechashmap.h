@@ -110,6 +110,12 @@ public:
         u32            MaxSearch() const { return muMax; }
     };
 
+    // DWARF vechashmap.h:162 `~VecHashMap()` and :173 `Clear()` (_compile/CgsAttribSysUnity.cpp:4481 / :4485, local `i`
+    // :177). Header-inline: ARTIST holds no out-of-line copy of this instance's destructor or Clear, the
+    // DatabasePrivate destructor expands both (0x8280C9F4..0x8280CA38). Bodies after Attrib::Class below.
+    ~VecHashMap_Attrib_Class_TablePolicy_0_16();
+    void Clear();
+
     bool           Add(u64 luKey, Attrib::Class* lpValue);                 // 0x8280AAE8
     Attrib::Class* RemoveIndex(u32 luIndex);                             // 0x82808A98
     unsigned int   FindIndex(u64 luKey) const;                            // 0x828063C0
@@ -124,17 +130,16 @@ public:
         return Attrib::NextVecHashMapIndex(mpTable, muTableSize, luIndex);
     }
 
-    // The reserving-construction pair the Attrib::ClassTable ctor runs (the
-    // X360 inlines both into the DatabasePrivate ctor @0x8280C598): zero the
-    // five-field header, and re-size the bucket array through RebuildTable
-    // (Reserve asserts the table is not a fixed allocation -- vechashmap.h:304).
-    void ZeroHeaderForConstruct()
+    // DWARF vechashmap.h:155 VecHashMap(unsigned int reservationSize) (_compile/CgsAttribSysUnity.cpp:4724): clear the
+    // five-field header, then size the table when a reservation was asked for. ARTIST expands it (through the
+    // Attrib::ClassTable constructor) in the DatabasePrivate constructor at 0x8280C5B4..0x8280C5E8, where the test
+    // is made before the header stores and the call is RebuildTable itself: the fixed-allocation assert of Reserve
+    // (vechashmap.h:304) folds away because the field was just zeroed. The same form as CollectionHashMap's.
+    explicit VecHashMap_Attrib_Class_TablePolicy_0_16(unsigned int luReserve)
+        : mpTable(NULL), muTableSize(0), muNumEntries(0), muFixedAlloc(0), muWorstCollision(0)
     {
-        mpTable = NULL;
-        muTableSize = 0;
-        muNumEntries = 0;
-        muFixedAlloc = 0;
-        muWorstCollision = 0;
+        if (luReserve != 0)
+            RebuildTable(luReserve);
     }
     void Reserve(unsigned int luCount)
     {
@@ -368,6 +373,30 @@ namespace Attrib
                            //         @0x8280EC80 ld/std's the serialised base)
         ClassPrivate* mpPrivates;  // +0x08  owns the layout and collection table
     };
+}
+
+// vechashmap.h:162: the destructor clears the table.
+inline VecHashMap_Attrib_Class_TablePolicy_0_16::~VecHashMap_Attrib_Class_TablePolicy_0_16()
+{
+    Clear();
+}
+
+// vechashmap.h:173: this instance's bMultiKey / owner template argument is `false`, so the per-entry delete walk
+// (DWARF local `i`, vechashmap.h:177) is not compiled in: ARTIST's expansion in the DatabasePrivate destructor
+// (0x8280C9F4..0x8280CA38) tests mFixedAlloc, frees the bucket array through Class::TablePolicy::Free(table,
+// size << 4) unless it is a fixed allocation, then zeroes the table pointer, size, entry count and worst run.
+inline void VecHashMap_Attrib_Class_TablePolicy_0_16::Clear()
+{
+    if (muFixedAlloc == 0)
+    {
+        if (mpTable != NULL)
+            Attrib::Class::TablePolicy::Free(mpTable, sizeof(Node) * muTableSize);
+        mpTable = NULL;
+        muTableSize = 0;
+    }
+
+    muNumEntries = 0;
+    muWorstCollision = 0;
 }
 
 #undef CGS_ARTIST_FILE_VECHASHMAP_H

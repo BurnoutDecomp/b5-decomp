@@ -43,11 +43,8 @@ namespace Attrib
     template void DatabasePrivate::QueueForDelete<Collection>(const Collection*, CollectionList&);
     template void DatabasePrivate::QueueForDelete<Class>(const Class*, ClassList&);
 
-    // The typed bags and the compiled-type vector release their own storage.
-    // The class and type-table teardown at ARTIST 0x8280C948 remains separate.
-    DatabasePrivate::~DatabasePrivate()
-    {
-    }
+    // DatabasePrivate::~DatabasePrivate (ARTIST 0x8280C948) is defined beside the constructor in attribdatabase.cpp,
+    // where DWARF places its assert (attribdatabase.cpp:68).
 
     // operator delete @ the deleting-destructor's free site: Attrib::Free(this, 172, 0), the census update
     // and then (only when the block is non-NULL: the cmplwi r30,0 / beq the X360 emits) the AttribSys

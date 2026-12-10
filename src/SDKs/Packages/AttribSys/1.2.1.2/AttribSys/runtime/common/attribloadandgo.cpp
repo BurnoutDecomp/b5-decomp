@@ -2,6 +2,7 @@
 #include <new>                                              // ::new (placement)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"       // CgsCore::SPrintf
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribformatbuffer.h" // gacFormatBuffer
 #include "SDKs/EATech/include/EASTL/algorithm.h"           // eastl::lower_bound
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // HashMapTablePolicy
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/export/attribexportmanager.h" // Attrib::ExportManager
@@ -33,10 +34,6 @@ void Attrib::Vault::DataBlock::ReleaseAsset(Vault::AssetID lAssetId, IGarbageCol
     mKind = 0;
 }
 
-// The AttribSys assert scratch buffer (ARTIST byte_8300FEC8, 0x400 bytes; the same buffer attribsupport.cpp's
-// AssertOnClassCheck formats into, and which the Vault constructor, ExportManager's constructor and DataBlock::Set
-// fill before their checks).
-static char sacAssertMessage[1024];
 
 // Set @ 0x82803210. AttribSys packs the block size into 24 bits alongside an 8-bit kind tag,
 // hard-limiting a single block to 0xFFFFFF bytes. The X360 formats the message into the scratch buffer with the size
@@ -44,10 +41,10 @@ static char sacAssertMessage[1024];
 // SPrintf call and drops only the assert (Vault::ClearExport 0x82808344). Message text is X360 rodata, verbatim.
 void Attrib::Vault::DataBlock::Set(void* lpData, unsigned int luSize, u8 lu8Kind)
 {
-    CgsCore::SPrintf(sacAssertMessage, sizeof(sacAssertMessage),
+    CgsCore::SPrintf(gacFormatBuffer, sizeof(gacFormatBuffer),
                      "AttribSys implementation limits file size to 24 MB (%d byte block encountered)",
                      static_cast<int>(luSize));
-    CGS_ASSERT_AT(luSize <= 0xFFFFFF, sacAssertMessage, CGS_ARTIST_FILE, 198);
+    CGS_ASSERT_AT(luSize <= 0xFFFFFF, gacFormatBuffer, CGS_ARTIST_FILE, 198);
 
     mpData = lpData;
     // The size field is a read-modify-write that keeps the existing kind byte (rlwimi), then the kind byte is

@@ -11,6 +11,19 @@
 
 #include "types.hpp" // intptr_t, uintptr_t
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"                                         // CgsCore::SPrintf
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribformatbuffer.h"       // gacFormatBuffer
+// Diagnostic-only census accumulators the load constructor fills (nothing in the runtime reads them back). DWARF
+// attribcollection.cpp:13 / :15 / :17 declares them in namespace Attrib without `extern` (internal linkage), so they
+// are namespace-scope statics under DWARF's names, not an anonymous namespace: ARTIST reaches the three from one
+// anchor register (0x82809A24..0x82809A28, 0x83011BBC with the neighbours at -4 / +4).
+namespace Attrib
+{
+    static unsigned int gSearchCacheLines = 0;   // :13  total probe cache lines   (ARTIST 0x83011BB8)
+    static unsigned int gTotalAttribNodes = 0;   // :15  attributes added          (ARTIST 0x83011BBC)
+    static unsigned int gByValueBytes = 0;       // :17  by-value payload bytes    (ARTIST 0x83011BC0)
+}
+
 #define CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribcollection.cpp"
 #define CGS_ARTIST_FILE_ATTRIBHASHMAP_H "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\attribsys/runtime/common/attribhashmap.h"
 #define CGS_ARTIST_FILE_VECTOR_H "..\\..\\..\\SDKs\\EATech\\include\\EASTL/vector.h"
@@ -489,30 +502,16 @@ u64 Attrib::Collection::FirstKey(bool& lrbInLayoutTable) const
 // data names a parent -- the parent collection), insert every serialised attribute
 // entry into the table, and finally stamp each visible array attribute's header
 // with its schema type index.
-namespace Attrib
-{
-    namespace
-    {
-        // Diagnostic-only census accumulators (X360 dword_83011BB8 / _BBC / _BC0):
-        // total probe cache lines, attributes added, by-value payload bytes.
-        // Nothing in the runtime reads them back.
-        u32 sLoadSearchCacheLines = 0;   // X360 dword_83011BB8
-        u32 sLoadAttributesAdded  = 0;   // X360 dword_83011BBC
-        u32 sLoadByValueBytes     = 0;   // X360 dword_83011BC0
-    }
-}
-
-Attrib::Collection::Collection(const CollectionLoadData& lrLoad, Vault* lpSource)
-    : HashMap(lrLoad.mTableReserve, lrLoad.mTableKeyShift, true)
+Attrib::Collection::Collection(const CollectionLoadData& loadData, Vault* v)
+    : HashMap(loadData.mTableReserve, loadData.mTableKeyShift, true)
 {
     mpParent = NULL;
-    mKey     = lrLoad.mKey;
+    mKey     = loadData.mKey;
 
     // Owning class (must already be registered -- ClassExportPolicy runs first).
-    DatabasePrivate* lpPrivates = GetDatabasePrivate();
-    mpClass  = lpPrivates->mClasses.Find(lrLoad.mClass);
-    mpData   = lrLoad.GetLayout();
-    mpSource = lpSource;
+    mpClass  = GetDatabasePrivate()->mClasses.Find(loadData.mClass);
+    mpData   = loadData.GetLayout();
+    mpSource = v;
 
     AddRef();
     CGS_ASSERT_AT(mpClass != NULL, "Attrib::Class not found for collection.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 54);
@@ -521,103 +520,83 @@ Attrib::Collection::Collection(const CollectionLoadData& lrLoad, Vault* lpSource
     // (X360 `++vault->mRefCount` inline).
     mpSource->AddRef(0);
 
-    ClassPrivate* lpClassPrivate = mpClass->GetPrivates();
-    const bool lbAdded = lpClassPrivate->mCollections.Add(mKey, this);
-    CGS_ASSERT_AT(lbAdded, "Failed to add Attrib::Collection.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 59);
-    (void)lbAdded;
+    const bool success = mpClass->GetPrivates()->mCollections.Add(mKey, this);
+    CGS_ASSERT_AT(success, "Failed to add Attrib::Collection.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 59);
+    (void)success;
 
     // ... and one on the class's shared layout table it resolves inherited
     // attributes through.
-    lpClassPrivate->mLayoutTable.AddRef();
+    mpClass->GetPrivates()->mLayoutTable.AddRef();
 
-    if (lrLoad.mParent != 0)
+    if (loadData.mParent != 0)
     {
-        mpParent = lpClassPrivate->mCollections.Find(lrLoad.mParent);
-        // ARTIST 0x82809944 (li r5,0x46) and 0x828099B0 (li r5,0x4b): attribcollection.cpp:70 and :75. ARTIST formats both
-        // messages into the shared format buffer first (0x82809934 "Parent collection %08x%08x not found for collection
-        // %08x%08x (class %08x%08x)", 0x82809998 "Parent's class (%08x%08x) doesn't match child's class (%08x%08x)."); the
-        // formatting is not reconstructed here (the function is still far from exact).
-        CGS_ASSERT_AT(mpParent != NULL, "Parent collection not found for collection.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 70);
-        CGS_ASSERT_AT(mpParent != NULL && mpParent->mpClass == mpClass,
-                   "Parent's class doesn't match child's class.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 75);
-        if (mpParent != NULL)
-            mpParent->AddRef();
+        mpParent = mpClass->GetPrivates()->mCollections.Find(loadData.mParent);
+        // ARTIST formats both assert messages into the shared format buffer (gacFormatBuffer, 0x8300FEC8) BEFORE each
+        // check: 0x82809934 SPrintf("Parent collection %08x%08x not found for collection %08x%08x (class %08x%08x)",
+        // the parent, key and class of the load record, each as a hi / lo pair) and the assert at attribcollection.cpp:70
+        // (0x82809944, li r5,0x46); 0x82809998 SPrintf("Parent's class (%08x%08x) doesn't match child's class
+        // (%08x%08x).", the parent's class key, this collection's class key) and the assert at :75 (0x828099B0, li r5,0x4b).
+        // The second message reads through mpParent with no guard (0x82809974 lwz r10,0x18(r10)) and the parent's
+        // reference is taken without a test (0x828099C8, the inlined AddRef): a missing parent already fired :70.
+        CgsCore::SPrintf(gacFormatBuffer, sizeof(gacFormatBuffer),
+            "Parent collection %08x%08x not found for collection %08x%08x (class %08x%08x)",
+            static_cast<u32>(loadData.mParent >> 32), static_cast<u32>(loadData.mParent),
+            static_cast<u32>(loadData.mKey >> 32), static_cast<u32>(loadData.mKey),
+            static_cast<u32>(loadData.mClass >> 32), static_cast<u32>(loadData.mClass));
+        CGS_ASSERT_AT(mpParent != NULL, gacFormatBuffer, CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 70);
+        CgsCore::SPrintf(gacFormatBuffer, sizeof(gacFormatBuffer),
+            "Parent's class (%08x%08x) doesn't match child's class (%08x%08x).",
+            static_cast<u32>(mpParent->mpClass->GetKey() >> 32), static_cast<u32>(mpParent->mpClass->GetKey()),
+            static_cast<u32>(mpClass->GetKey() >> 32), static_cast<u32>(mpClass->GetKey()));
+        CGS_ASSERT_AT(mpParent->mpClass == mpClass, gacFormatBuffer, CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 75);
+        mpParent->AddRef();
     }
 
     // ---- insert every serialised attribute entry ----------------------------
-    const u64* lpTypeKeys = lrLoad.GetTypeKeys();
-    const CollectionLoadData::Entry* lpEntries = lrLoad.GetEntries();
-    for (u32 luEntry = 0; luEntry < lrLoad.mNumEntries; ++luEntry)
+    // DWARF locals typeList :80, entries :81, i :82, entry :84, bytes :89 (by-value payloads of up to four bytes are
+    // added to the census, ARTIST 0x82809AA4..0x82809AB8).
+    const u64* typeList = loadData.GetTypes();
+    const CollectionLoadData::AttribEntry* entries = loadData.GetEntries();
+    for (u32 i = 0; i < loadData.mNumEntries; ++i)
     {
-        const CollectionLoadData::Entry& lrEntry = lpEntries[luEntry];
-        CGS_ASSERT_AT(lrEntry.muTypeIndex <= lrLoad.mNumTypes,
+        const CollectionLoadData::AttribEntry& entry = entries[i];
+        CGS_ASSERT_AT(entry.muTypeIndex <= loadData.mNumTypes,
                    "Invalid type index while loading collection.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 85);
 
-        // By-value attributes (flag 0x40) fold their payload size into the census
-        // -- but only for the small types the X360 counts (size <= 4).
-        if ((lrEntry.mu8Flags & 0x40u) != 0)
+        if ((entry.mu8Flags & 0x40u) != 0)
         {
-            const TypeDesc& lrDesc =
-                Database::Get().GetTypeDesc(lpTypeKeys[lrEntry.muTypeIndex]);
-            if (lrDesc.mSize <= 4u)
-                sLoadByValueBytes += lrDesc.mSize;
+            const unsigned int bytes = Database::Get().GetTypeDesc(typeList[entry.muTypeIndex]).GetSize();
+            if (bytes <= 4u)
+                gByValueBytes += bytes;
         }
 
-        Add(lrEntry.mKey, lpTypeKeys[lrEntry.muTypeIndex],
-            reinterpret_cast<void*>(static_cast<uintptr_t>(lrEntry.muValue)),
-            /*lbLaidOut*/ false, lrEntry.mu8Flags, /*lbNoGrow*/ true, mpData);
+        // The value word is the serialised 32-bit pointer image the console passes to Add as its value argument (ARTIST
+        // 0x82809AC8 `lwz r10,0x1c(r31)` / 0x82809AD8 `lwz r6,-4(r30)`, DWARF attribcollection.cpp:84 `entry`); the host
+        // widens it to a pointer.
+        Add(entry.mKey, typeList[entry.muTypeIndex],
+            reinterpret_cast<void*>(static_cast<uintptr_t>(entry.muValue)),
+            /*lbLaidOut*/ false, entry.mu8Flags, /*lbNoGrow*/ true, mpData);
 
-        sLoadSearchCacheLines += static_cast<u32>(CountSearchCacheLines(lrEntry.mKey, 7));
-        ++sLoadAttributesAdded;
+        gSearchCacheLines += static_cast<u32>(CountSearchCacheLines(entry.mKey, 7));
+        ++gTotalAttribNodes;
     }
 
     // ---- stamp the type index into every visible array header ---------------
-    // Walk every attribute key this collection resolves (own table first, then
-    // the class layout table) and, for the array-typed nodes THIS collection
-    // owns, write the schema type index into the Array header's packed type word
-    // (preserving its top bit).
-    bool lbInLayoutTable;
-    u64  luKey = ScanForValidKey<HashMap>(*this, 0xFFFFFFFFu);
-    if (luKey != 0)
-    {
-        lbInLayoutTable = false;
-    }
-    else
-    {
-        luKey = ScanForValidKey<HashMap>(lpClassPrivate->mLayoutTable, 0xFFFFFFFFu);
-        lbInLayoutTable = true;
-    }
+    // Walk every attribute key this collection resolves (FirstKey / NextKey: the own table first, then the class
+    // layout table) and, for the array-typed nodes THIS collection owns, write the node's schema type index into the
+    // Array header (DWARF's call list: Node::GetArray, Node::GetTypeDesc, Array::SetTypeIndex). DWARF locals inLayout
+    // :101, k :102, container :105, node :106.
+    bool inLayout;
+    u64 k = FirstKey(inLayout);
 
-    for (; luKey != 0; luKey = NextKey(luKey, lbInLayoutTable))
+    for (; k != 0; k = NextKey(k, inLayout))
     {
-        const Collection* lpContainer = NULL;
-        Attrib::Node* lpNode = GetNode(luKey, lpContainer);
-        if (lpContainer != this || lpNode == NULL || (lpNode->muFlags & 0x2u) == 0)
+        const Collection* container = NULL;
+        Attrib::Node* node = GetNode(k, container);
+        if (container != this || node == NULL || (node->muFlags & 0x2u) == 0)
             continue;
 
-        // Resolve the node's schema TypeDesc through the database's indexed-type
-        // vector (index clamped to 0 when out of range, then bounds-checked --
-        // the inlined EASTL vector::operator[]).
-        DatabasePrivate* lpDb = GetDatabasePrivate();
-        u32 luTypeIndex = lpNode->mTypeIndex;
-        if (luTypeIndex >= lpDb->mNumCompiledTypes)
-            luTypeIndex = 0;
-        CGS_ASSERT_AT(luTypeIndex < lpDb->mCompiledTypes.size(),
-                   "!\"vector::operator[] -- out of range\"", CGS_ARTIST_FILE_VECTOR_H, 663);
-        const TypeDesc* lpDesc = lpDb->mCompiledTypes.data()[luTypeIndex];
-
-        // The Array header address, by the node's storage class.
-        Array* lpArray;
-        if ((lpNode->muFlags & 0x10u) != 0)
-            lpArray = reinterpret_cast<Array*>(static_cast<u8*>(mpData) + lpNode->muValue);
-        else if ((lpNode->muFlags & 0x20u) != 0)
-            lpArray = reinterpret_cast<Array*>(
-                static_cast<u8*>(lpClassPrivate->mStaticData) + lpNode->muValue);
-        else
-            lpArray = reinterpret_cast<Array*>(lpNode->mpValue);   // full-width payload
-
-        lpArray->muTypeInfo = static_cast<u16>((lpArray->muTypeInfo & 0x8000u) |
-                                               static_cast<u16>(lpDesc->mIndex));
+        node->GetArray(mpData, this)->SetTypeIndex(node->GetTypeDesc().GetIndex());
     }
 }
 
