@@ -529,34 +529,9 @@ u32 Profile::GetMedalCountFromTheStart() const
     return muMedalCountFromTheStart;
 }
 
-// ====================================================================================
-// [tut-ticker] Profile::GetInCarTimePlayed
-// Trivial named-member getter for the raw Profile+108 read the TrainingManager bodies
-// open-code (see the header FLAG: no PC writer accumulates it yet).
-// ====================================================================================
-f32 Profile::GetInCarTimePlayed() const
-{
-    return mfInCarTimePlayed;
-}
-
 // [tut-ticker] Profile::ClearTrainingFlags is header-inline (BrnProfile.h): the X360 inlines it into
 // TrainingManager::DEBUG_ClearTrainingFlags @0x82366050 as four zero `std`s over
 // profile+117952..117983 (v8[14744..14747] = 0); no out-of-line symbol exists.
-
-// ====================================================================================
-// ⭐ [tut-ticker] Profile::HasPlayerSeenTrainingType  @ 0x8231C878
-// The read twin of SetTrainingAlreadySeen below: bounds-assert the tip id (the console's
-// own :2769 assert plus the CgsBitArray Get guard, CgsBitArray.h:203), then test the tip's
-// bit in the 256-bit training bit array.
-// ====================================================================================
-bool Profile::HasPlayerSeenTrainingType(ETrainingType leTrainingType) const
-{
-    CGS_ASSERT_AT(leTrainingType >= 0 && leTrainingType < E_TRAINING_TYPE_COUNT,
-               "leTrainingType >= 0 && leTrainingType < E_TRAINING_TYPE_COUNT", CGS_ARTIST_FILE_BRNPROFILE, 2769);  // :2769
-    const u32 luIndex = static_cast<u32>(leTrainingType);
-
-    return maHasPlayerSeenTraining.IsBitSet(luIndex);
-}
 
 // ====================================================================================
 // Profile::GetLicenceIssuedDate  @ 0x8235A0B8

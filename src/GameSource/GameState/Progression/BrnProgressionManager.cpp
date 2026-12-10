@@ -2225,16 +2225,8 @@ void ProgressionManager::OnPowerParkResult(s32 liResult, bool lbBetweenOtherPlay
         OnTrophyUnlock(TrophyUnlockData::E_UNLOCKTYPE_NUM_PERCENTAGE_PARALLELPARK_ONLINE);  // li r4, 0x20
     }
 
-    if (mpTrainingManager != 0)
-    {
-        mpTrainingManager->RequestTraining(E_TRAINING_TYPE_POWER_PARK);   // li r4, 0x25 == 37
-    }
-    else if (CgsDev::Log::gpDebugPrint != 0)
-    {
-        // Same hole OnEventFinishUpdateProfile's tip leg already reports: nothing in the mounted
-        // set calls ProgressionManager::SetTrainingManager, so this back-pointer reads NULL.
-        // DELETE-WHEN the outer ProgressionManager Construct/Prepare pair installs it.
-    }
+    // No null test on the manager: ARTIST dereferences it straight away (the inlined gauntlet at 0x8238AFF0..0x8238B004 loads the state word straight off it).
+    mpTrainingManager->RequestTraining(E_TRAINING_TYPE_POWER_PARK);   // li r4, 0x25 == 37
 }
 
 }
@@ -5538,38 +5530,24 @@ void ProgressionManager::OnTakedownTo(BrnGameState::GameStateModuleIO::GameActio
                                       BrnGameState::ETakedownType leType,
                                       CgsID lRivalId, bool lbMarkedManTakeDown)
 {
-    (void)lpGameActionQueue;
-    (void)lRivalId;
-
+    // Two RequestTraining call sites with constant tip ids (ARTIST 0x82366764..0x82366818 and
+    // 0x82366828..0x823668D4 are the XDK's inlined copies of the two); no null test on the manager
+    // (ARTIST loads this+0x20940 and dereferences it at 0x8236676C / 0x82366834).
     if (mpCurrentCarData != 0 && !lbMarkedManTakeDown)
     {
-        ETrainingType leTip = E_TRAINING_TYPE_TAKEDOWN;               // arm B, `li r4, 0x28`
-        bool          lbRequest = true;
-
         if (mProfile.GetCurrentCarType() == BrnResource::E_CARTYPE_AGGRESSION)   // Profile+117948 == 1
         {
-            leTip = E_TRAINING_TYPE_AGGRESSION_TAKEDOWN;              // arm A, `li r4, 0x16`
-            lbRequest =
-                !mProfile.HasPlayerSeenTrainingType(E_TRAINING_TYPE_AGGRESSION_TAKEDOWN) &&
-                !mProfile.HasPlayerSeenTrainingType(E_TRAINING_TYPE_AGGRESSION_LOST_BOOST_CHUNK);
+            if (!mProfile.HasPlayerSeenTrainingType(E_TRAINING_TYPE_AGGRESSION_TAKEDOWN) &&
+                !mProfile.HasPlayerSeenTrainingType(E_TRAINING_TYPE_AGGRESSION_LOST_BOOST_CHUNK))
+            {
+                mpTrainingManager->RequestTraining(E_TRAINING_TYPE_AGGRESSION_TAKEDOWN);   // li r4, 0x16
+            }
         }
-
-        if (lbRequest)
+        else
         {
-            if (mpTrainingManager != 0)
-            {
-                mpTrainingManager->RequestTraining(leTip);
-            }
-            else
-            {
-                // The same hole OnEventFinishUpdateProfile's WON_EVENT tip sits in: nothing calls
-                // SetTrainingManager because the outer ProgressionManager::Construct/Prepare pair
-                // is not reconstructed. DELETE-WHEN that installer lands.
-            }
+            mpTrainingManager->RequestTraining(E_TRAINING_TYPE_TAKEDOWN);                  // li r4, 0x28
         }
-
     }
-
     mProfile.AddTakedown(leType);                                     // 0x823668E0
 }
 

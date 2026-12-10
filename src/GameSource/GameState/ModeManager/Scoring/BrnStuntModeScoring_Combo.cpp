@@ -86,6 +86,15 @@ void StuntModeScoring::BeginCombo()
                "RwMathFPU::IsZero(mfPendingNonGuaranteedScore)", CGS_ARTIST_FILE, 1461);
 }
 
+// IsComboInProgress  --  X360 0x82313510 (`lbz r3, 0x2A(r3) ; blr`). DWARF declares it at
+// BrnStuntModeScoring.h:180 and defines it out of line (BrnStuntModeScoring.cpp:1329). ARTIST calls
+// it from HUDMessageLogic::GenerateOnlineStuntRunTimeMessages (0x82394C34, a different unity) and
+// inlines it inside this unity (StuntAttackMode::ShouldFinish).
+bool StuntModeScoring::IsComboInProgress() const
+{
+    return mbComboInProgress;
+}
+
 // ----------------------------------------------------------------------------
 // EndCombo  --  X360 0x823215D8
 // ----------------------------------------------------------------------------

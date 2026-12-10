@@ -250,7 +250,7 @@ namespace BrnGameState
         u32        GetCurrentStunts() const;                                            // :170 (X360 0x82310640 -- real body)
         u32        GetAllStuntTypesForInProgressStunt() const;                          // :174
         bool       HasTargetScoreBeenExceeded() const { return miCurrentScore >= miTargetScore; } // :177, header-inline (ARTIST 0x8234BD4C: lwz +0x10, lwz +0x14, cmpw, bge)
-        bool       IsComboInProgress() const  { return mbComboInProgress; }             // :180 (X360 0x82313510 -- one-line getter)
+        bool       IsComboInProgress() const;                                           // :180 (X360 0x82313510; DWARF defines it out of line, BrnStuntModeScoring.cpp:1329)
         bool       IsComboWarningActive() const;                                        // :183
         f32        GetTimeSinceComboWarningActivated() const;                           // :187
 

@@ -51,13 +51,9 @@ namespace
     // [FX-FLOW 2026-09-24] was 120.0f, an inferred length; the image word is 90.0f.
 #define CGS_ARTIST_BRNHUDMESSAGELOGIC_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\Hud/BrnHUDMessageLogic.h"
     // The generator gates (X360 read-only floats). Recognisable round constants from the
-    // comparison context: elapsed > 10s before reporting a new leader; combo warning while
-    // remaining in (0, lfComboWarningTime]; the 30-second time warning fires while remaining
-    // is below 31s and the warning has not already been announced at 30s.
+    // comparison context: elapsed > 10s before reporting a new leader. The online time
+    // generator (GenerateOnlineStuntRunTimeMessages) writes its 0 / 31 / 30 as literals.
     const f32 KF_LEADING_MIN_ELAPSED_SECONDS = 10.0f;   // 0x8202AC38
-    const f32 KF_ZERO_SECONDS                = 0.0f;    // 0x82001CC0
-    const f32 KF_TIME_WARNING_WINDOW_SECONDS = 31.0f;   // 0x820323F4
-    const f32 KF_TIME_WARNING_SECONDS        = 30.0f;   // 0x82029F30
 
     // DetectOnlineCrashes' buffer time: `lfs f0, -0x60E8(r25)` @0x8239468C == flt_82029F18, which
     // the image holds as 0x3FC00000 == 1.5f. The same word seeds mTimeSinceNewLeader in Prepare
@@ -190,8 +186,8 @@ void HUDMessageLogic::Prepare()
     mfLastTimeWarningAnnounced = -1.0f;                                 // +0x1E8
     mfNextMileBoundaryForMessage = KF_INITIAL_DISTANCE_BOUNDARY;        // +0x204
     mfNextKMBoundaryForMessage   = KF_INITIAL_DISTANCE_BOUNDARY;        // +0x208
-    mfBlueTeamIsAheadTime        = KF_ZERO_SECONDS;                     // +0x20C
-    mfBlueTeamIsBehindTime       = KF_ZERO_SECONDS;                     // +0x210
+    mfBlueTeamIsAheadTime        = 0.0f;                                // +0x20C
+    mfBlueTeamIsBehindTime       = 0.0f;                                // +0x210
     // [FX-FLOW 2026-09-24] the race-arm generators' three members: `bl Time::SetFloatVal` on +0x214
     // with flt_82029F18 (@0x82366518) and on +0x21C with flt_82029F1C (@0x82366524);
     // `stfs f30(flt_820037C8), 0x250` @0x82366530.
@@ -555,7 +551,7 @@ void HUDMessageLogic::GenerateFirstOrLastMessage(
     {
         if (lpScoringSystem->GetNewLeader() && lpScoringSystem->GetLead() != E_ACTIVE_RACE_CAR_INDEX_INVALID)
         {
-            mTimeSinceNewLeader.SetFloatVal(KF_ZERO_SECONDS);
+            mTimeSinceNewLeader.SetFloatVal(0.0f);
         }
         if (mTimeSinceNewLeader < CgsSystem::Time(KF_NEW_LEADER_MESSAGE_SECONDS))
         {
@@ -578,7 +574,7 @@ void HUDMessageLogic::GenerateFirstOrLastMessage(
 
     if (lpScoringSystem->GetNewLast() && lpScoringSystem->GetLast() != E_ACTIVE_RACE_CAR_INDEX_INVALID)
     {
-        mTimeSinceNewLast.SetFloatVal(KF_ZERO_SECONDS);
+        mTimeSinceNewLast.SetFloatVal(0.0f);
     }
     if (mTimeSinceNewLast < CgsSystem::Time(KF_NEW_LAST_MESSAGE_SECONDS))
     {
@@ -611,7 +607,7 @@ void HUDMessageLogic::GenerateFirstOrLastMessage(
 void HUDMessageLogic::GenerateDistanceToFinishMessage(ScoringSystem* lpScoringSystem,
                                                       EActiveRaceCarIndex lePlayerRaceCarIndex)
 {
-    if (mfNextDistanceToFinishMessage == KF_ZERO_SECONDS)
+    if (mfNextDistanceToFinishMessage == 0.0f)
     {
         return;
     }
@@ -1061,23 +1057,28 @@ void HUDMessageLogic::GenerateOnlineStuntRunTimeMessages(
     // ARTIST 0x82394BE0..0x82394BE4: Time(f1), f2 carries the combo-warning time.
     const f32 lfRemainingSeconds = lpScoringSystem->GetModeTimeRemaining(lfCurrentTime).GetFloatVal();
 
-    if (lfRemainingSeconds > KF_ZERO_SECONDS && lfRemainingSeconds <= lfComboWarningTime)
+    // Literals, as ARTIST pools them (no DWARF entry; X360-only generator): 0.0f is 0x82001CC0
+    // (lfs @0x82394C14), 31.0f is 0x820323F4 (lfs @0x82394C60), 30.0f is 0x82029F30 (lfs @0x82394C74).
+    if (lfRemainingSeconds > 0.0f && lfRemainingSeconds <= lfComboWarningTime)
     {
         if (lpScoringSystem->GetOnlineStuntScorer()->IsComboInProgress())
         {
             StuntRunComboEndMessage lMessage;
             mActionQueue.AddEvent(&lMessage, E_HUD_MESSAGE_STUNT_RUN_COMBO_END, sizeof(StuntRunComboEndMessage));
-            mfLastTimeWarningAnnounced = KF_ZERO_SECONDS;
+            mfLastTimeWarningAnnounced = 0.0f;
         }
     }
 
-    if (lfRemainingSeconds < KF_TIME_WARNING_WINDOW_SECONDS
-        && mfLastTimeWarningAnnounced != KF_TIME_WARNING_SECONDS)
+    // 31.0f: 0x820323F4; 30.0f: 0x82029F30 (the compare, the message value and the latch all read it).
+    if (lfRemainingSeconds < 31.0f
+        && mfLastTimeWarningAnnounced != 30.0f)
     {
         StuntRunTimeMessage lMessage;
-        lMessage.mfWarningTimeSeconds = KF_TIME_WARNING_SECONDS;
+        // 30.0f: 0x82029F30.
+        lMessage.mfWarningTimeSeconds = 30.0f;
         mActionQueue.AddEvent(&lMessage, E_HUD_MESSAGE_STUNT_RUN_TIME, sizeof(StuntRunTimeMessage));
-        mfLastTimeWarningAnnounced = KF_TIME_WARNING_SECONDS;
+        // 30.0f: 0x82029F30.
+        mfLastTimeWarningAnnounced = 30.0f;
     }
 }
 
@@ -1166,7 +1167,7 @@ void HUDMessageLogic::GenerateOnlineBlueTeamEscapingMessage(
             }
             else
             {
-                mfBlueTeamIsAheadTime = KF_ZERO_SECONDS;
+                mfBlueTeamIsAheadTime = 0.0f;
             }
 
             // ARTIST uses fcmpu + ble-to-skip; an unordered timer falls through and posts.
@@ -1174,7 +1175,7 @@ void HUDMessageLogic::GenerateOnlineBlueTeamEscapingMessage(
             {
                 GameStateModuleIO::BlueTeamIsEscapingAction lAction;
                 mActionQueue.AddEvent(&lAction, GameStateModuleIO::E_ACTION_BLUE_TEAM_IS_ESCAPING, sizeof(lAction));
-                mfBlueTeamIsAheadTime = KF_ZERO_SECONDS;
+                mfBlueTeamIsAheadTime = 0.0f;
             }
         }
     }
@@ -1236,7 +1237,7 @@ void HUDMessageLogic::GenerateOnlineBlueTeamAreBehindYouMessage(
             }
             else
             {
-                mfBlueTeamIsBehindTime = KF_ZERO_SECONDS;
+                mfBlueTeamIsBehindTime = 0.0f;
             }
 
             // ARTIST uses fcmpu + ble-to-skip; an unordered timer falls through and posts.
@@ -1244,7 +1245,7 @@ void HUDMessageLogic::GenerateOnlineBlueTeamAreBehindYouMessage(
             {
                 GameStateModuleIO::BlueTeamIsBehindYouAction lAction;
                 mActionQueue.AddEvent(&lAction, GameStateModuleIO::E_ACTION_BLUE_TEAM_IS_BEHIND_YOU, sizeof(lAction));
-                mfBlueTeamIsBehindTime = KF_ZERO_SECONDS;
+                mfBlueTeamIsBehindTime = 0.0f;
             }
         }
     }

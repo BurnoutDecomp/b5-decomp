@@ -121,6 +121,10 @@ inline void BurnoutSkillzData::SetBurnoutSkill(EBurnoutSkillType eSkill, f32 lfV
 // The fixed rounding accuracy of a skill sample: ARTIST 0x8230FD44 (and the inlined copies, e.g. UpdateBurnoutSkillzTotals
 // 0x82322F80) load it with `lfs` from the header constant BrnNetwork::KF_NETWORK_DISTANCE_ACCURACY (0.005f, ARTIST
 // .rdata 0x82020B48; DWARF BrnNetworkRounder.h:31), not from a pooled literal of the unit.
+// Why that address is that constant: the DWARF _compile constant lists of both units that hold the reader
+// (BrnGameStateScoringAndModesUnity.cpp:12652, BrnGameStateUnity.cpp:22482) name KF_NETWORK_DISTANCE_ACCURACY with the byte
+// list [59, 163, 215, 10] = 0x3BA3D70A, the word at 0x82020B48, and no other constant in either list has that value; the
+// sibling KF_NETWORK_TIME_ACCURACY (1/600, :12650) has no word beside it because nothing in the unit reads it.
 inline f32 BurnoutSkillzData::GetSkillAccuracy(EBurnoutSkillType eSkill)
 {
     CGS_ASSERT_AT(eSkill >= E_BURNOUT_SKILL_START, "leSkillType >= E_BURNOUT_SKILL_START", CGS_ARTIST_BRNBURNOUTSKILLZDATA_H, 161);

@@ -477,19 +477,16 @@ void TrainingManager::Update(const GameStateModuleIO::PreWorldInputBuffer* lpInp
 // ---------------------------------------------------------------------------
 void TrainingManager::RequestTraining(BrnProgression::ETrainingType leTrainingType)
 {
-    const u32 luType = static_cast<u32>(leTrainingType);
-    if (luType >= 0x100u)
-    {
-        CGS_FAIL_AT(
-                   "leTrainingType >= 0 && leTrainingType < BrnProgression::E_TRAINING_TYPE_COUNT", CGS_ARTIST_FILE, 355); // :355
-    }
+    CGS_ASSERT_AT(leTrainingType >= 0 && leTrainingType < BrnProgression::E_TRAINING_TYPE_COUNT,
+                  "leTrainingType >= 0 && leTrainingType < BrnProgression::E_TRAINING_TYPE_COUNT", CGS_ARTIST_FILE, 355);   // :355
 
-    // `if (!*v3 && !*(v3+20) && (v2 != 8 || *(gsm+42300) >= 30.0))`
+    // ARTIST 0x82365B68..0x82365B7C: busy states and the picture-paradise flag refuse the request.
     if (meTrainingState != E_TRAINING_STATE_INACTIVE || mbInPictureParadise)
     {
         return;
     }
-    if (luType == BrnProgression::E_TRAINING_TYPE_DISCOVERS_EVENT &&
+    // 30.0f: 0x82029F30 (ARTIST 0x82365B88, the pooled literal the unit anchors on).
+    if (leTrainingType == BrnProgression::E_TRAINING_TYPE_DISCOVERS_EVENT &&
         mpGameStateModule->GetModeManager()->GetTimeInFreeBurn() < 30.0f)
     {
         return;
@@ -500,38 +497,32 @@ void TrainingManager::RequestTraining(BrnProgression::ETrainingType leTrainingTy
         return;
     }
 
-    BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
+    const BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
     CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 382);   // :382
 
-    u32 luResolvedType = luType;
-    if (luType == 50u)
+    if (leTrainingType == BrnProgression::E_TRAINING_TYPE_BOOST)
     {
-        // ---- the boost-tip eligibility gauntlet (all reads named; see the banner) ----
+        // ---- the boost-tip eligibility gauntlet, in ARTIST's order (0x82365BFC..0x82365D3C) ----
         if ((lpProfile->GetInCarTimePlayed() - mfLastBoostMessagePlayTime) < KF_MIN_TIME_BETWEEN_BOOST_TRAINING)
         {
             return;
         }
-        // `v6 = *(gsm+183744); if (v6) fail` -- a junkyard flow is active.
-        if (mpGameStateModule->GetCarSelectManager()->GetJunkyardId() != 0)
+        if (mpGameStateModule->GetCarSelectManager()->IsInJunkyard())
         {
             return;
         }
-        const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpcIface =
-            mpGameStateModule->GetLastActiveRaceCarInterface();
-        if (!lpcIface->IsPlayerCarActive())
+        // DWARF lists no interface local: ARTIST re-derives the member's address from the module at every use
+        // (0x82365C4C add r3,r10,r31; the wrecked byte at 0x82365C68 is read from the module base).
+        if (!mpGameStateModule->GetLastActiveRaceCarInterface()->IsPlayerCarActive())
         {
             return;
         }
-        // `if (*(gsm+245952) || *(gsm+232288)) fail` -- the first read is the no-writer byte
-        // (see ShouldAllowTimedTutorialTips' FLAG; reads as 0), the second is the pause mask.
-        if (mpGameStateModule->IsAnythingPaused())
+        // The same wrecked / paused pair ShouldAllowTimedTutorialTips tests (byte 0x82365C68, word 0x82365C7C).
+        if (mpGameStateModule->GetLastActiveRaceCarInterface()->IsPlayerWrecked() || mpGameStateModule->IsAnythingPaused())
         {
             return;
         }
-        // `v8 = *(gsm+7608); v9 = v8 && *(v8+40) == 2; if (!v9 ...) fail` -- a game mode must be
-        // RUNNING (GameMode::meCurrentState @+0x28 == 2).
-        const GameMode* lpcMode = mpGameStateModule->GetModeManager()->GetCurrentGameMode();
-        if (lpcMode == 0 || lpcMode->GetCurrentState() != 2)
+        if (!mpGameStateModule->GetModeManager()->IsInProgress())
         {
             return;
         }
@@ -547,43 +538,33 @@ void TrainingManager::RequestTraining(BrnProgression::ETrainingType leTrainingTy
         // (E_CARTYPE_DANGER == 0) cars gate on a full bar.
         if (lpProfile->GetCurrentCarType() == 0)
         {
-            const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo*
-                lpcBoostInfo = lpcIface->GetBoostOutputInfoN(lpcIface->GetPlayerActiveRaceCarIndex());
-            CGS_ASSERT_AT(lpcBoostInfo, "lpBoostInfo", CGS_ARTIST_FILE, 412);   // :412
-            if (!lpcBoostInfo->mbBoostIsFull)          // `*(v11+28)`
+            const EActiveRaceCarIndex liCarIdx = mpGameStateModule->GetLastActiveRaceCarInterface()->GetPlayerActiveRaceCarIndex();
+            const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* lpBoostInfo =
+                mpGameStateModule->GetLastActiveRaceCarInterface()->GetBoostOutputInfoN(liCarIdx);
+            CGS_ASSERT_AT(lpBoostInfo, "lpBoostInfo", CGS_ARTIST_FILE, 412);   // :412
+            if (!lpBoostInfo->mbBoostIsFull)
             {
                 return;
             }
         }
-        // Seen 50 already? walk 51..52 for the next unseen flavour.
-        if (lpProfile->HasPlayerSeenTrainingType(static_cast<BrnProgression::ETrainingType>(50)))
+        // Seen 50 already? walk 51..52 for the next unseen flavour (0x82365D40..0x82365D78).
+        while (lpProfile->HasPlayerSeenTrainingType(leTrainingType))
         {
-            u32 luNext = 50u;
-            for (;;)
+            leTrainingType = static_cast<BrnProgression::ETrainingType>(leTrainingType + 1);
+            if (leTrainingType > BrnProgression::E_TRAINING_TYPE_BOOST_3)
             {
-                if (++luNext > 52u)
-                {
-                    return;
-                }
-                if (!lpProfile->HasPlayerSeenTrainingType(
-                        static_cast<BrnProgression::ETrainingType>(luNext)))
-                {
-                    break;
-                }
+                return;
             }
-            luResolvedType = luNext;
         }
     }
 
-    const BrnProgression::ETrainingType leResolvedType =
-        static_cast<BrnProgression::ETrainingType>(luResolvedType);
-    if (lpProfile->HasPlayerSeenTrainingType(leResolvedType))
+    if (lpProfile->HasPlayerSeenTrainingType(leTrainingType))
     {
         return;
     }
 
     // The 5-second spacing gate, bypassed for the intro/licence family {0,1,2,7,17,33,39}.
-    switch (luResolvedType)
+    switch (leTrainingType)
     {
         case 0: case 1: case 2: case 7: case 17: case 33: case 39:
             break;
@@ -595,11 +576,11 @@ void TrainingManager::RequestTraining(BrnProgression::ETrainingType leTrainingTy
             break;
     }
 
-    // Per-type prerequisite gates, expressed through the seen-bit they test:
-    //   type 4  : `(*(profile+117956) & 1) == 0`      == !seen(0)  -> fail (junkyard drive-thru
-    //             tip only after the LEAVES_JUNKYARD intro tip)
-    //   41/42/43: `v12 & ror(1,5)`  == seen(27) -> fail; 41 also `v12 & 2` == seen(1) -> fail
-    if (luResolvedType == 4u)
+    // Per-type prerequisite gates, the seen-bits ARTIST tests (the BitArray<256> word at profile+0x1CCC0, bit i = mask 1 << i):
+    //   type 4 (ENTERS_JUNKYARD): bit 0 clear -> fail            (0x82365E84 clrldi r11,r11,63: LEAVES_JUNKYARD not seen)
+    //   41/42/43 (intro to online): fail when bit 59 (0x82365EC8, FREEBURNING_ONLINE) or bit 63 (0x82365EEC,
+    //             JOIN_FREEBURN_ONLINE) is set; 41 also when bit 33 (0x82365F18, ACTIVATED_EASY_DRIVE) is set
+    if (leTrainingType == 4)
     {
         if (!lpProfile->HasPlayerSeenTrainingType(
                 BrnProgression::E_TRAINING_TYPE_LEAVES_JUNKYARD))
@@ -607,46 +588,51 @@ void TrainingManager::RequestTraining(BrnProgression::ETrainingType leTrainingTy
             return;
         }
     }
-    else if (luResolvedType == 41u || luResolvedType == 42u || luResolvedType == 43u)
+    else if (leTrainingType == 41 || leTrainingType == 42 || leTrainingType == 43)
     {
         if (lpProfile->HasPlayerSeenTrainingType(
-                BrnProgression::E_TRAINING_TYPE_ROAD_RULES_FORCE_ON))   // bit 27
+                BrnProgression::E_TRAINING_TYPE_FREEBURNING_ONLINE))
         {
             return;
         }
-        if (luResolvedType == 41u &&
+        if (lpProfile->HasPlayerSeenTrainingType(
+                BrnProgression::E_TRAINING_TYPE_JOIN_FREEBURN_ONLINE))
+        {
+            return;
+        }
+        if (leTrainingType == 41 &&
             lpProfile->HasPlayerSeenTrainingType(
-                BrnProgression::E_TRAINING_TYPE_MAP_APPEARS))           // bit 1
+                BrnProgression::E_TRAINING_TYPE_ACTIVATED_EASY_DRIVE))
         {
             return;
         }
     }
 
-    meCurrentTrainingType = leResolvedType;
+    meCurrentTrainingType = leTrainingType;
 
-    if (luResolvedType != 0u)
+    if (leTrainingType == 0)
+    {
+        meTrainingState = E_TRAINING_STATE_WAIT_FOR_MESSAGE;   // LEAVES_JUNKYARD settles first (0x82365F48: state 4)
+    }
+    else
     {
         // type 58 (TRY_A_FLAT_SPIN): the FIRST air is swallowed (and swallowed for good once
-        // the autorepair tip -- seen-bit 3 -- has played): `(*(profile+117956) & 8) || !gotAir`.
-        if (luResolvedType == 58u &&
+        // the FLAT_SPIN tip -- seen-bit 36, mask 1 << 36 at 0x82365F60 -- has played).
+        if (leTrainingType == 58 &&
             (lpProfile->HasPlayerSeenTrainingType(
-                 BrnProgression::E_TRAINING_TYPE_FIRST_USE_AUTOREPAIR) ||
+                 BrnProgression::E_TRAINING_TYPE_FLAT_SPIN) ||
              !mbGotAirBefore))
         {
             mbGotAirBefore = true;
         }
         else
         {
-            if (luResolvedType >= 50u && luResolvedType <= 54u)
+            if (leTrainingType >= 50 && leTrainingType <= 54)
             {
                 mfLastBoostMessagePlayTime = lpProfile->GetInCarTimePlayed();
             }
             meTrainingState = E_TRAINING_STATE_PENDING_MESSAGE;
         }
-    }
-    else
-    {
-        meTrainingState = E_TRAINING_STATE_WAIT_FOR_MESSAGE;   // LEAVES_JUNKYARD settles first
     }
 }
 

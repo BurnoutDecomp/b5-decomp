@@ -736,7 +736,15 @@ public:
     // DWARF BrnProfile.h:971 (the next member is :975): header-inline, ARTIST holds no symbol and
     // TrainingManager::DEBUG_ClearTrainingFlags 0x82366050 stores the four zero doublewords itself.
     void ClearTrainingFlags() { maHasPlayerSeenTraining.UnSetAll(); }
-    bool HasPlayerSeenTrainingType(ETrainingType leTrainingType) const;
+    // DWARF BrnProfile.h:968 declares it and the BrnProfile.cpp dump has no entry: header-inline. ARTIST keeps one out-of-line
+    // copy (0x8231C878, called with a variable tip id) and expands it at constant ids (TrainingManager::RequestTraining
+    // 0x82365E80..0x82365F80: the bit test on profile+0x1CCC0 with the bounds assert folded away).
+    bool HasPlayerSeenTrainingType(ETrainingType leTrainingType) const
+    {
+        CGS_ASSERT_AT(leTrainingType >= 0 && leTrainingType < E_TRAINING_TYPE_COUNT,
+                      "leTrainingType >= 0 && leTrainingType < E_TRAINING_TYPE_COUNT", CGS_ARTIST_FILE_BRNPROFILE, 2769);
+        return maHasPlayerSeenTraining.IsBitSet(static_cast<u32>(leTrainingType));
+    }
     void SetTrainingAlreadySeen(ETrainingType leTrainingType);   // 0x82361B20 (body in BrnProfile.cpp)
 
     bool IsDriveThruDiscoverd(CgsID lId, BrnTrigger::GenericRegion::Type leType) const;
@@ -826,12 +834,13 @@ public:
 
     // [tut-ticker] X360 raw read of Profile+108 (mfInCarTimePlayed): TrainingManager::Update /
     // RequestTraining / TriggerAnyFollowOnTrainingTips all `lfs` it for the timed-tip and
-    // "seconds since last tip" gates. Trivial named-member getter; body in the Profile TU.
+    // "seconds since last tip" gates. DWARF BrnProfile.h:544 declares it with no BrnProfile.cpp entry and ARTIST has no
+    // out-of-line symbol (RequestTraining reads lfs 0x6c(r27) directly): header-inline.
     // ⚠️ FLAG: [issue #10, 2026-09-06: PAID] the console writer -- ProgressionManager::PreWorldUpdate's
     // AddInCarTimePlayed arm -- is now mounted; the note below is history. (Was: nothing on this
     // build ACCUMULATES the member yet; its console writer is the
     // un-reconstructed progression time tick), so it reads as the loaded/Construct value.
-    f32 GetInCarTimePlayed() const;
+    f32 GetInCarTimePlayed() const { return mfInCarTimePlayed; }
 
     // X360: ProgressionManager::RepairUnlockedVehicle delegates to Profile::RepairUnlockedVehicle
     // (this+0x170, lCarId) -- clears the just-repaired car's stored deform/damage.
