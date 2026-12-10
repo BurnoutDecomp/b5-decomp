@@ -436,11 +436,6 @@ void ActiveRaceCar::Detach( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicl
 {
     CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_FILE, 943);            // X360 BrnActiveRaceCar.cpp:943
     CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", CGS_ARTIST_FILE, 944);     // :944
-    if (mpRaceCar == 0)
-    {
-        return;
-    }
-
     if (IsActive())
     {
         RemoveHandlingModel(lpVehicleInterface);
