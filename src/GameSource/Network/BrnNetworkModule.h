@@ -262,7 +262,9 @@ namespace BrnNetwork
         // DecFIGS BrnNetworkModule.h:358 (header inline).
         const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* GetActiveRaceCarInterface() const
         {
-            CGS_ASSERT(mbIsUpdating, "Can not use this function unless module is updating\n");
+            CGS_ASSERT_STREAM_AT(mbIsUpdating,
+                "Can not use this function unless module is updating\n",
+                CGS_ARTIST_BRNNETWORKMODULE_FILE, 358);
             return &mActiveRaceCarInterface;
         }
         // DecFIGS BrnNetworkModule.h:310 (header inline).

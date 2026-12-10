@@ -298,7 +298,8 @@ PlayersConnectionManager::AddPlayer(const CgsSystem::TimerStatus* lpTimerStatus,
                 break;
             }
         }
-        CGS_ASSERT(lpEntry, "lpEntry");
+        // ARTIST inlines AddPlayer into 0x82884D30 and 0x82895C58, both loading line 1115 of this file for this assert.
+        CGS_ASSERT_AT(lpEntry, "lpEntry", CGS_ARTIST_FILE, 1115);
 
         lpEntry->mPlayerConnectionData.mPlayerID          = lPlayerID;
         lpEntry->mPlayerConnectionData.meConnectionStatus = E_NOT_STARTED;

@@ -13,6 +13,13 @@
 // Context arguments are LobbyLoginContextE values; the entry points take them as s32 so the
 // callers can pass the value LobbyLoginGetContext returned.
 
+// The kinds of name list LobbyLoginGetNameList returns (DWARF lobbylogin.h:41).
+enum LobbyLoginNameListTypeE
+{
+    LOBBYLOGIN_LISTTYPE_PERSONA = 0
+};
+typedef enum LobbyLoginNameListTypeE LobbyLoginNameListTypeE;   // DirtySDK is C
+
 // Login alerts, in the order of the alert table handed to LobbyLoginCreate.
 enum LobbyLoginAlertE
 {
@@ -82,6 +89,14 @@ enum LobbyLoginStatusE
 };
 typedef enum LobbyLoginStatusE LobbyLoginStatusE;   // DirtySDK is C
 
+// A list of up to four 31-character names (DWARF lobbylogin.h:136).
+typedef struct LobbyLoginNameListT LobbyLoginNameListT;   // DirtySDK is C
+struct LobbyLoginNameListT
+{
+    char strNames[4][32];
+    s32 iNumNames;
+};
+
 // One entry of the alert table handed to LobbyLoginCreate (LOBBYLOGIN_NUMALERTS entries).
 typedef struct LobbyLoginAlertT LobbyLoginAlertT;   // DirtySDK is C
 struct LobbyLoginAlertT
@@ -108,6 +123,25 @@ void LobbyLoginDestroy(LobbyLoginRefT* pLogin);
 
 // Back to the offline context with no request in flight.
 void LobbyLoginReset(LobbyLoginRefT* pLogin);
+
+// Automatic login with the name list pAutoInfo (DWARF lobbylogin.c:2280).
+void LobbyLoginAutomaticCB(LobbyLoginRefT* pLogin, const LobbyLoginNameListT* pAutoInfo, u8 bEnable,
+                           LobbyLoginCallbackT* pCallbackProc, void* pCallbackData);
+
+// The parameters of the current context eContext as a tagfield (DWARF lobbylogin.c:2341).
+const char* LobbyLoginParams(LobbyLoginRefT* pLogin, LobbyLoginContextE eContext);
+
+// Cancel the request in flight in context eContext (DWARF lobbylogin.c:2693).
+LobbyLoginStatusE LobbyLoginAbort(LobbyLoginRefT* pLogin, LobbyLoginContextE eContext);
+
+// The name list of kind eType (DWARF lobbylogin.c:2911).
+const LobbyLoginNameListT* LobbyLoginGetNameList(LobbyLoginRefT* pLogin, LobbyLoginNameListTypeE eType);
+
+// The last response (DWARF lobbylogin.c:2944).
+void LobbyLoginGetLastResponse(LobbyLoginRefT* pLogin, LobbyApiMsgT* pMsg);
+
+// Auto-create on or off (DWARF lobbylogin.c:3000).
+void LobbyLoginSetAutoCreate(LobbyLoginRefT* pLogin, u8 bAutoCreate);
 
 // Enter context eNextContext; pCallbackProc (may be 0) is told when it is left.
 void LobbyLoginSetContextCB(LobbyLoginRefT* pLogin, s32 eNextContext, LobbyLoginCallbackT* pCallbackProc,

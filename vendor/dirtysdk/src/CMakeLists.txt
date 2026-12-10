@@ -8,7 +8,7 @@ target_sources(DirtySDK INTERFACE
     lobbyname.cpp
     lobbysort.cpp
     lobbytagfield.c
-    plat-str.cpp
+    plat-str.c
     plat-time.cpp
     protomangle.cpp
 )

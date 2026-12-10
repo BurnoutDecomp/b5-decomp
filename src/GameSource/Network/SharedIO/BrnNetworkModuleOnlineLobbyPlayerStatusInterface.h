@@ -107,8 +107,8 @@ namespace BrnNetwork
             // stride-56 address computation in its own body.
             const LobbyPlayerStatusData* GetPlayerLobbyData(s32 liPlayerIndex) const
             {
-                CGS_ASSERT(liPlayerIndex >= 0, "liPlayerIndex >= 0");
-                CGS_ASSERT(liPlayerIndex < KI_MAX_PLAYERS, "liPlayerIndex < KI_MAX_PLAYERS");
+                CGS_ASSERT_AT(liPlayerIndex >= 0, "liPlayerIndex >= 0", CGS_ARTIST_FILE_BRNNETWORKMODULEONLINELOBBYPLAYERSTATUSINTERFACE_H, 148);
+                CGS_ASSERT_AT(liPlayerIndex < KI_MAX_PLAYERS, "liPlayerIndex < KI_MAX_PLAYERS", CGS_ARTIST_FILE_BRNNETWORKMODULEONLINELOBBYPLAYERSTATUSINTERFACE_H, 149);
                 return &maPlayerData[liPlayerIndex];
             }
             void Clear();                                                        // :124

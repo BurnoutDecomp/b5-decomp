@@ -423,7 +423,8 @@ void cParticleBehaviour::Build()
 {
     CGS_ASSERT_AT((mFlags & E_DO_WAVEALPHA) == 0,
         "( mFlags & cParticleBehaviour::eDO_WAVEALPHA ) == 0",
-        __FILE__, 343 /* ARTIST 0x8290B024 */);
+        "d:\\p4\\b5_main\\burnout\\main\\code\\sdks\\packages\\lion\\final\\eauk_lion\\dev\\lionruntime\\include/ParticleBehaviour.cpp",
+        343 /* ARTIST 0x8290B024 */);
 
     const cColour8 lC0 = mRGBA0;
     const cColour8 lC1 = mRGBA1;

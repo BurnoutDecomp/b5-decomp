@@ -58,6 +58,12 @@
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsSignalMessage.h"
 #include "GameShared/GameClasses/Network/Debug Components/CgsNetworkPlayerManagerDebugComponent.h"
 
+// The header's recorded assert path (ARTIST 0x82899C50 loads this string at lines 541 / 542 / 561 / 562 of the header).
+// A unit may predefine another spelling before including the header.
+#ifndef CGS_ARTIST_CGSPLAYERMANAGER_H_FILE
+#define CGS_ARTIST_CGSPLAYERMANAGER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Players/CgsPlayerManager.h"
+#endif
+
 namespace CgsSystem
 {
     class TimerStatus;
@@ -205,14 +211,14 @@ namespace CgsNetwork
         // Inlined into the player pump on the console: two range asserts, then the slot.
         SignalMessage* GetAck(s32 liIndex)
         {
-            CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-            CGS_ASSERT(liIndex < KI_MAX_ACKS_TO_BUFFER, "liIndex < KI_MAX_ACKS_TO_BUFFER");
+            CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_CGSPLAYERMANAGER_H_FILE, 541);
+            CGS_ASSERT_AT(liIndex < KI_MAX_ACKS_TO_BUFFER, "liIndex < KI_MAX_ACKS_TO_BUFFER", CGS_ARTIST_CGSPLAYERMANAGER_H_FILE, 542);
             return &maAckMessage[liIndex];
         }
         SignalMessage* GetNack(s32 liIndex)
         {
-            CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-            CGS_ASSERT(liIndex < KI_MAX_NACKS_TO_BUFFER, "liIndex < KI_MAX_NACKS_TO_BUFFER");
+            CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_CGSPLAYERMANAGER_H_FILE, 561);
+            CGS_ASSERT_AT(liIndex < KI_MAX_NACKS_TO_BUFFER, "liIndex < KI_MAX_NACKS_TO_BUFFER", CGS_ARTIST_CGSPLAYERMANAGER_H_FILE, 562);
             return &maNackMessage[liIndex];
         }
 

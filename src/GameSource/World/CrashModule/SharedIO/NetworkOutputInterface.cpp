@@ -1,7 +1,7 @@
 #define CGS_ARTIST_ABS_BRNCRASHMODULENETWORKIOINTERFACES_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\crashmodule\\SharedIO/BrnCrashModuleNetworkIOInterfaces.h"
 #include "GameSource/World/CrashModule/SharedIO/BrnCrashModuleNetworkIOInterfaces.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
-#include "rw/math/vpu/vector3_operation.h"   // rw::math::vpu::IsValid (per-row matrix validity)
+#include "rw/math/vpu/matrix44affine_operation.h"   // rw::math::vpu::IsValid(Matrix44Affine)
 
 // BrnWorld::CrashIO::NetworkOutputInterface
 // Reconstructed from BURNOUT_X360_ARTIST.XEX (AddOwnedTrafficUpdate @ 0x827C3528). Network
@@ -22,9 +22,8 @@ const u32 KU_MAX_TOTAL_TRAFFIC = 600;
 
 // Build a CrashingTrafficUpdateEvent{ (u16)luVehicleIndex, lTransform } and append it to the
 // queue. The X360 body (1) asserts luVehicleIndex < KU_MAX_TOTAL_TRAFFIC, (2) asserts the
-// transform is finite via the inlined per-row rw::math::IsValid( lTransform ) (each of the 4
-// rows is NaN-checked lane-by-lane and AND-combined -- modelled here as the per-row IsValid
-// AND-chain, the same construction CgsMicrophone uses), then (3) stores the u16 vehicle id and
+// transform is finite via the SDK's inlined rw::math::vpu::IsValid( lTransform ) (each of the 4
+// rows is NaN-checked lane-by-lane and AND-combined), then (3) stores the u16 vehicle id and
 // the 4 matrix rows into a stack CrashingTrafficUpdateEvent and forwards to the queue's AddEvent
 // (the queue is at offset 0, so the asm passes `this` straight through). Both asserts are
 // non-gating tripwires.
@@ -33,11 +32,7 @@ void NetworkOutputInterface::AddOwnedTrafficUpdate(u32 luVehicleIndex, Matrix44A
     CGS_ASSERT_AT(luVehicleIndex < KU_MAX_TOTAL_TRAFFIC,
                "luVehicleIndex < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_ABS_BRNCRASHMODULENETWORKIOINTERFACES_H_FILE, 308);
 
-    const bool lbValid = rw::math::vpu::IsValid(lTransform.xAxis)
-                      && rw::math::vpu::IsValid(lTransform.yAxis)
-                      && rw::math::vpu::IsValid(lTransform.zAxis)
-                      && rw::math::vpu::IsValid(lTransform.wAxis);
-    CGS_ASSERT_AT(lbValid, "rw::math::IsValid( lTransform )", CGS_ARTIST_ABS_BRNCRASHMODULENETWORKIOINTERFACES_H_FILE, 309);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "rw::math::IsValid( lTransform )", CGS_ARTIST_ABS_BRNCRASHMODULENETWORKIOINTERFACES_H_FILE, 309);
 
     CrashingTrafficUpdateEvent lEvent;
     lEvent.muVehicleId = static_cast<u16>(luVehicleIndex);

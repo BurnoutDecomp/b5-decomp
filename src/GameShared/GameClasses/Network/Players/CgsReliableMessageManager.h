@@ -29,6 +29,12 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"
 
+// The header's recorded assert path (ARTIST 0x82899C50 loads this string at lines 313 / 314 of the header). A unit may
+// predefine another spelling before including the header.
+#ifndef CGS_ARTIST_CGSRELIABLEMESSAGEMANAGER_H_FILE
+#define CGS_ARTIST_CGSRELIABLEMESSAGEMANAGER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Players/CgsReliableMessageManager.h"
+#endif
+
 namespace CgsMemory { class HeapMalloc; }
 
 namespace CgsNetwork
@@ -121,9 +127,9 @@ namespace CgsNetwork
         // Inlined into the player pump on the console.
         BufferedSendMessageData* GetBufferedReliableMessage(s32 liIndex)
         {
-            CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-            CGS_ASSERT(liIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER,
-                       "liIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER");
+            CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_CGSRELIABLEMESSAGEMANAGER_H_FILE, 313);
+            CGS_ASSERT_AT(liIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER,
+                          "liIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER", CGS_ARTIST_CGSRELIABLEMESSAGEMANAGER_H_FILE, 314);
             return &maReliableMessageSendData[liIndex];
         }
         s32   GetNextReliableMessageToResend(NetworkPlayerID liPlayerID, u16 lu16CurrentFrame,

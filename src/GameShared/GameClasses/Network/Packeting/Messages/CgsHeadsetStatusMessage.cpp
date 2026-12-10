@@ -36,7 +36,7 @@ namespace CgsNetwork
     {
         mu8HeadsetStatus = lu8HeadsetStatus;
         Message::PrepareForSend(E_MESSAGE_TYPE_HEADSET_STATUS, lu16CurrentFrame);
-        CGS_ASSERT(!IsReliable(), "!IsReliable()");
+        CGS_ASSERT_AT(!IsReliable(), "!IsReliable()", CGS_ARTIST_FILE_CGSHEADSETSTATUSMESSAGE_CPP, 90);
     }
 
     // Hand out a received status once and consume the message; false when none arrived.

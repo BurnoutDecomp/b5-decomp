@@ -9,13 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct LobbyLoginNameListT LobbyLoginNameListT;   // DirtySDK is C
-struct LobbyLoginNameListT
-{
-    char strNames[4][32];
-    s32 iNumNames;
-};
-
 struct LobbyLoginRefT
 {
     LobbyApiRefT* pLobbyApi;
@@ -96,7 +89,7 @@ void _LobbyLoginAuthCallback(LobbyApiRefT*, LobbyApiMsgT*, void*);
 // build's _LobbyLoginSetPS3Info (DWARF lobbylogin.c:87), named after DirtySDK's "xenon" platform
 // files (netconnxenon, lobbyapixenon).
 // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82B204B0
-void _LobbyLoginSetXenonInfo(LobbyLoginRefT*, char*, s32, s32);
+void _LobbyLoginSetXenonInfo(LobbyLoginRefT*, char*, s32, u32);
 
 // Applies the lobby configuration's XBOX_ADDR_REMAP / XBOX_NAME_REMAP tables.
 // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82B20390
@@ -111,9 +104,9 @@ s32 LobbyApiConnect(LobbyApiRefT*, const char*, s32, LobbyApiCallbackT*, void*, 
 
 // X360 address/name remap parsers at ARTIST 82B1FD80 and 82B20070.
 // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82B1FD80 (NetConnControl 'xmap')
-s32 _LobbyLoginParseAddrRemap(LobbyLoginRefT*, const char*);
+void _LobbyLoginParseAddrRemap(LobbyLoginRefT*, const char*);
 // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82B20070 (NetConnControl 'xnam')
-s32 _LobbyLoginParseNameRemap(LobbyLoginRefT*, const char*);
+void _LobbyLoginParseNameRemap(LobbyLoginRefT*, const char*);
 
 #include <xtl.h>
 #include "platform.h"
@@ -132,19 +125,23 @@ const char* SocketInAddrGetText(u32 address);
 // Prototypes: the definitions below follow DWARF's source order (the literal pool follows definition order).
 static u32 _LobbyLoginValidateLength(const char* pField, s32 iMin, s32 iMax);
 static u32 _LobbyLoginValidateEmail(const char* pField);
+static u32 _LobbyLoginValidateEmailDeactivated(LobbyLoginRefT* pLogin, const char* pTagField);
 static u32 _LobbyLoginIsFlame(LobbyLoginRefT* pLogin);
 static LobbyLoginContextE _LobbyLoginCurContext(LobbyLoginRefT* pLogin);
+static void _LobbyLoginParseNameList(LobbyLoginNameListT* pPersList, const char* pFieldName, const char* pData);
+static void _LobbyLoginSetAlert(LobbyLoginRefT* pLogin, LobbyLoginContextE eAlertContext);
+static void _LobbyLoginSetCallback(LobbyLoginRefT* pLogin, LobbyLoginContextE eContext, LobbyLoginCallbackT* pCallbackProc, void* pCallbackData);
 static void _LobbyLoginSetContext(LobbyLoginRefT* pLogin, s32 eContext, u32 bPushContext);
 u32 _LobbyLoginGetServiceAddr(LobbyLoginRefT* pLogin, u32 uServiceId);
 static u32 _LobbyLoginIsDecimalDigit(char value);
 static u16 _LobbyLoginReadPortStart(const char** ppCursor);
 static u16 _LobbyLoginReadPortEnd(const char** ppCursor);
 static void _LobbyLoginReadPortRange(const char** ppCursor, u16* pPort, u16* pRemapPort);
-s32 _LobbyLoginParseAddrRemap(LobbyLoginRefT* pLogin, const char* pText);
-s32 _LobbyLoginParseNameRemap(LobbyLoginRefT* pLogin, const char* pText);
+void _LobbyLoginParseAddrRemap(LobbyLoginRefT* pLogin, const char* pText);
+void _LobbyLoginParseNameRemap(LobbyLoginRefT* pLogin, const char* pText);
 void _LobbyLoginRemapConfig(LobbyLoginRefT* pLogin);
 static void _LobbyLoginSetUCS2Field(char* pBuf, s32 iSize, const char* pName, const WCHAR* pValue);
-void _LobbyLoginSetXenonInfo(LobbyLoginRefT* pLogin, char* pBuf, s32 iSize, s32 bAccount);
+void _LobbyLoginSetXenonInfo(LobbyLoginRefT* pLogin, char* pBuf, s32 iSize, u32 bAccount);
 void _LobbyLoginRequest(LobbyLoginRefT* pLogin, s32 iKind, char* pMsg, s32 iMsgSize, LobbyApiCallbackT* pCallback);
 static void _LobbyLoginSaveResponse(LobbyLoginRefT* pLogin, LobbyApiMsgT* pMsg);
 static void _LobbyLoginTransitionBack(LobbyLoginRefT* pLogin, s32 eCurContext, s32 eTargetContext);
@@ -156,41 +153,65 @@ static void _LobbyLoginPersCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, v
 void _LobbyLoginAuthCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, void* pUserData);
 void _LobbyLoginLathCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, void* pUserData);
 static void _LobbyLoginLostPasswordCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, void* pUserData);
-static void _LobbyLoginPMailCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, void* pUserData);
+static void _LobbyLoginPMailCallbak(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, void* pUserData);
 static void _LobbyLoginConnCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, void* pUserData);
 static void _LobbyLoginIdleCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, void* pUserData);
+static void _LobbyLoginInit(LobbyLoginRefT* pLogin);
 LobbyLoginRefT* LobbyLoginCreate(LobbyApiRefT* pLobbyApi, const LobbyLoginAlertT* pAlertList);
 void LobbyLoginReset(LobbyLoginRefT* pLogin);
 void LobbyLoginDestroy(LobbyLoginRefT* pLogin);
-s32 LobbyLoginSubmitCB(LobbyLoginRefT* pLogin, s32 eContext, const char* pPacket, LobbyLoginCallbackT* pCallback, void* pCallbackData);
+void LobbyLoginAutomaticCB(LobbyLoginRefT* pLogin, const LobbyLoginNameListT* pAutoInfo, u8 bEnable, LobbyLoginCallbackT* pCallbackProc, void* pCallbackData);
+const char* LobbyLoginParams(LobbyLoginRefT* pLogin, LobbyLoginContextE eContext);
+s32 LobbyLoginSubmitCB(LobbyLoginRefT* pLogin, s32 eContext, const char* pPacket, LobbyLoginCallbackT* pCallbackProc, void* pCallbackData);
+LobbyLoginStatusE LobbyLoginAbort(LobbyLoginRefT* pLogin, LobbyLoginContextE eContext);
 const LobbyLoginAlertT* LobbyLoginAlert(LobbyLoginRefT* pLogin, s32 eContext);
 s32 LobbyLoginGetStatus(LobbyLoginRefT* pLogin, s32 eContext);
 void LobbyLoginSetContextCB(LobbyLoginRefT* pLogin, s32 eNextContext, LobbyLoginCallbackT* pCallbackProc, void* pCallbackData);
 s32 LobbyLoginGetContext(LobbyLoginRefT* pLogin);
+const LobbyLoginNameListT* LobbyLoginGetNameList(LobbyLoginRefT* pLogin, LobbyLoginNameListTypeE eType);
+void LobbyLoginGetLastResponse(LobbyLoginRefT* pLogin, LobbyApiMsgT* pMsg);
 LobbyLoginAlertE LobbyLoginGetAlertEnum(LobbyLoginRefT* pLogin, const LobbyLoginAlertT* pAlert);
+void LobbyLoginSetAutoCreate(LobbyLoginRefT* pLogin, u8 bAutoCreate);
 
-static u32 _LobbyLoginValidateLength(const char* pField, s32 iMin, s32 iMax)
+static u32 _LobbyLoginValidateLength(const char* pTagField, s32 iLengthMin, s32 iLengthMax)
 {
     char strTemp[64];
-    s32 iLength;
-    if (!pField)
-        return 0;
-    TagFieldGetString(pField, strTemp, sizeof(strTemp), "");
-    iLength = ((s32)(strlen(strTemp)));
-    return iLength >= iMin && iLength <= iMax;
+    u32 bRes = 0;
+    if (pTagField)
+    {
+        s32 iLength;
+        TagFieldGetString(pTagField, strTemp, sizeof(strTemp), "");
+        iLength = ((s32)(strlen(strTemp)));
+        if (iLength >= iLengthMin && iLength <= iLengthMax)
+            bRes = 1;
+    }
+    return bRes;
 }
 
-static u32 _LobbyLoginValidateEmail(const char* pField)
+static u32 _LobbyLoginValidateEmail(const char* pTagField)
 {
     char strTemp[64];
     const char* pAt;
-    if (!pField)
+    if (!pTagField)
         return 0;
-    TagFieldGetString(pField, strTemp, sizeof(strTemp), "");
+    TagFieldGetString(pTagField, strTemp, sizeof(strTemp), "");
     if (strTemp[0] == '@')
         return 0;
     pAt = strchr(strTemp, '@');
-    return pAt && pAt[1] != '.' && strchr(pAt + 1, '.') != 0;
+    return pAt && *++pAt != '.' && strchr(pAt, '.') != 0;
+}
+
+// DWARF lobbylogin.c:329; PS3 body: the mail field matches the deactivated account's address.
+static u32 _LobbyLoginValidateEmailDeactivated(LobbyLoginRefT* pLogin, const char* pTagField)
+{
+    if (pTagField && pLogin->strDeacEmail[0])
+    {
+        char strTemp[64];
+        TagFieldGetString(pTagField, strTemp, sizeof(strTemp), "");
+        if (ds_strnicmp(strTemp, pLogin->strDeacEmail, 64) == 0)
+            return 1;
+    }
+    return 0;
 }
 
 // DWARF lobbylogin.c:381.
@@ -207,6 +228,40 @@ static u32 _LobbyLoginIsFlame(LobbyLoginRefT* pLogin)
 static LobbyLoginContextE _LobbyLoginCurContext(LobbyLoginRefT* pLogin)
 {
     return pLogin->eContextStack[pLogin->iContextDepth];
+}
+
+// DWARF lobbylogin.c:403 (local iPersona :404).
+static void _LobbyLoginParseNameList(LobbyLoginNameListT* pPersList, const char* pFieldName, const char* pData)
+{
+    s32 iPersona;
+    for (iPersona = 0; iPersona < 4; ++iPersona)
+        if (TagFieldGetDelim(TagFieldFind(pData, pFieldName), pPersList->strNames[iPersona], 32, "", iPersona, ',') < 1)
+            break;
+    pPersList->iNumNames = iPersona;
+}
+
+// DWARF lobbylogin.c:438.
+static void _LobbyLoginSetAlert(LobbyLoginRefT* pLogin, LobbyLoginContextE eAlertContext)
+{
+    pLogin->eCurStatus = LOBBYLOGIN_STATUS_ALERT;
+    pLogin->eAlertContext = eAlertContext;
+    pLogin->bAutoLogin = 0;
+}
+
+// DWARF lobbylogin.c:463.
+static void _LobbyLoginSetCallback(LobbyLoginRefT* pLogin, LobbyLoginContextE eContext, LobbyLoginCallbackT* pCallbackProc, void* pCallbackData)
+{
+    if (pLogin->bAutoLogin != 1 || pCallbackProc)
+    {
+        if (pLogin->eCurStatus != LOBBYLOGIN_STATUS_NETWORK && LobbyLoginGetContext(pLogin) == eContext)
+            pLogin->eCallbackContext = LOBBYLOGIN_CONTEXT_INVALID;
+        else
+        {
+            pLogin->eCallbackContext = eContext;
+            pLogin->pCallbackProc = pCallbackProc;
+            pLogin->pCallbackData = pCallbackData;
+        }
+    }
 }
 
 // DWARF lobbylogin.c:501. ARTIST 0x82B20D20: the PS3 body's shape, a valid context first (<= 12 or PREVIOUS) with
@@ -294,306 +349,242 @@ static void _LobbyLoginReadPortRange(const char** ppCursor,
     *pRemapPort = _LobbyLoginReadPortEnd(ppCursor);
 }
 
-s32 _LobbyLoginParseAddrRemap(LobbyLoginRefT* pLogin, const char* pText)
+// X360-only (no DWARF entry). ARTIST 0x82B1FD80 (748 B): a do-while over the rules, so the first rule is parsed
+// without a terminator test; the scans test only their delimiters, the port loops carry no bound and the
+// digits are read through the CRT's isdigit straight into the entry's fields. The result is not returned.
+// X360-only (no DWARF entry). ARTIST 0x82B1FD80 (748 B): a do-while over the rules, so the first rule is parsed
+// without a terminator test; the scans test only their delimiters, the port loops carry no bound and the
+// digits are read through the CRT's isdigit straight into the entry's fields. The result is not returned.
+// X360-only (no DWARF entry). ARTIST 0x82B1FD80 (748 B): a do-while over the rules, so the first rule is parsed
+// without a terminator test; the scans test only their delimiters, the port loops carry no bound and the
+// digits are read through the CRT's isdigit straight into the entry's fields. The result is not returned.
+// X360-only (no DWARF entry). ARTIST 0x82B1FD80 (748 B): a do-while over the rules, so the first rule is parsed
+// without a terminator test; the scans test only their delimiters, the port loops carry no bound and the
+// digits are read through the CRT's isdigit straight into the entry's fields. The result is not returned.
+// X360-only (no DWARF entry). ARTIST 0x82B1FD80 (748 B): a do-while over the rules, so the first rule is parsed
+// without a terminator test; the scans test only their delimiters, the port loops carry no bound and the
+// digits are read through the CRT's isdigit straight into the entry's fields. The result is not returned.
+void _LobbyLoginParseAddrRemap(LobbyLoginRefT* pLogin, const char* pText)
 {
-    SocketAddrMapX360 aMappings[16];
+    SocketAddrMapX360 aMappings[9];
+    SocketAddrMapX360* pMapping;
     s32 iMappingCount;
     const char* pRule;
     s32 iIndex;
     NetPrintfCode("lobbylogin: parsing new-style remap table\n");
-
-    // ARTIST supplies a 64-DWORD stack buffer (16 SocketAddrMapX360 records)
-    // and clears its first nine entries before constructing the table.
-    memset(aMappings, 0, 144);
+    memset(aMappings, 0, sizeof(aMappings));
 
     iMappingCount = 0;
+    pMapping = aMappings;
     pRule = pText;
-    while ((*pRule != '\0') && (iMappingCount < 8))
+    do
     {
-        const char* pDelimiter = pRule;
-        u32 uServiceAddress;
-        u32 uAddress;
+        const char* pDelimiter;
         const char* pPortList;
         const char* pMask;
-        u32 uMask;
-        const char* pServiceSlash;
         const char* pServiceID;
-        const char* pNextRule;
-        while ((*pDelimiter != '\0') && (*pDelimiter != ':') &&
-               (*pDelimiter != '/'))
-        {
+        u32 uAddress = SocketInTextGetAddr(pRule);
+        u32 uMask;
+        u32 uServiceAddress;
+        pDelimiter = pRule;
+        while (*pDelimiter != ':' && *pDelimiter != '/')
             ++pDelimiter;
-        }
-        if (*pDelimiter == '\0')
-        {
-            break;
-        }
-
-        uAddress = SocketInTextGetAddr(pRule);
-        pPortList = NULL;
+        pMask = pDelimiter + 1;
         if (*pDelimiter == ':')
         {
-            const char* pPortSlash;
-            pPortList = pDelimiter + 1;
-            pPortSlash = pPortList;
-            while ((*pPortSlash != '\0') && (*pPortSlash != '/'))
+            pPortList = pMask;
+            do
             {
-                ++pPortSlash;
-            }
-            if (*pPortSlash == '\0')
-            {
-                break;
-            }
-            pMask = pPortSlash + 1;
+            } while (*pMask++ != '/');
         }
         else
-        {
-            pMask = pDelimiter + 1;
-        }
-
+            pPortList = 0;
         uMask = SocketInTextGetAddr(pMask);
-        pServiceSlash = pMask;
-        while ((*pServiceSlash != '\0') && (*pServiceSlash != '/'))
+        while (*pMask != '/')
+            ++pMask;
+        pServiceID = pMask + 2;
+        uServiceAddress = _LobbyLoginGetServiceAddr(pLogin, (u32)strtol(pServiceID, NULL, 16));
+        if (pPortList)
         {
-            ++pServiceSlash;
-        }
-        if (*pServiceSlash == '\0')
-        {
-            break;
-        }
-
-        // The configuration field is '/$<hex service id>'; ARTIST skips the
-        // slash and dollar before calling strtol with radix 16.
-        pServiceID = pServiceSlash + 2;
-        uServiceAddress = _LobbyLoginGetServiceAddr(
-            pLogin, (u32)strtol(pServiceID, NULL, 16));
-
-        if (pPortList != NULL)
-        {
-            const char* pPort = pPortList;
-            while ((*pPort != '\0') && (*pPort != '/'))
+            for (;;)
             {
-                SocketAddrMapX360* pMapping;
-                if (iMappingCount >= 16)
-                {
-                    break;
-                }
-                pMapping = &aMappings[iMappingCount++];
                 pMapping->address = uAddress;
                 pMapping->mask = uMask;
                 pMapping->remap = uServiceAddress;
-                _LobbyLoginReadPortRange(&pPort,
-                                         &pMapping->port,
-                                         &pMapping->remapPort);
-                while ((*pPort != '\0') && (*pPort != ',') && (*pPort != '/'))
+                pMapping->port = 0;
+                for (;;)
                 {
-                    ++pPort;
+                    char cValue = *pPortList++;
+                    if (!isdigit(cValue))
+                        break;
+                    pMapping->port = (u16)(10 * pMapping->port + cValue - '0');
                 }
-                if (*pPort != ',')
+                pMapping->remapPort = 0;
+                while (isdigit(*pPortList))
                 {
+                    pMapping->remapPort = (u16)(10 * pMapping->remapPort + *pPortList - '0');
+                    ++pPortList;
+                }
+                ++pMapping;
+                ++iMappingCount;
+                while (*pPortList != ',' && *pPortList != '/')
+                    ++pPortList;
+                if (*pPortList == '/')
                     break;
-                }
-                ++pPort;
+                ++pPortList;
             }
         }
-
-        if (iMappingCount < 16)
-        {
-            SocketAddrMapX360* pMapping = &aMappings[iMappingCount++];
-            pMapping->address = uAddress;
-            pMapping->mask = uMask;
-            pMapping->remap = uServiceAddress;
-            pMapping->port = 0;
-            pMapping->remapPort = 0;
-        }
-
-        pNextRule = pServiceID;
-        while ((*pNextRule != '\0') && (*pNextRule != ','))
-        {
-            ++pNextRule;
-        }
-        if (*pNextRule == '\0')
-        {
+        pMapping->address = uAddress;
+        pMapping->mask = uMask;
+        pMapping->remap = uServiceAddress;
+        pMapping->port = 0;
+        pMapping->remapPort = 0;
+        ++pMapping;
+        ++iMappingCount;
+        while (*pServiceID != ',' && *pServiceID != 0)
+            ++pServiceID;
+        if (*pServiceID == 0)
             break;
-        }
-        pRule = pNextRule + 1;
-    }
+        pRule = pServiceID + 1;
+    } while (iMappingCount < 8);
 
     for (iIndex = 0; iIndex < iMappingCount; ++iIndex)
     {
-        const SocketAddrMapX360* pMapping = &aMappings[iIndex];
-        NetPrintfCode("  %d) addr=%s, ", iIndex,
-                      SocketInAddrGetText(pMapping->address));
-        NetPrintfCode("mask=%s, ", SocketInAddrGetText(pMapping->mask));
-        NetPrintfCode("remap=%s ", SocketInAddrGetText(pMapping->remap));
-        NetPrintfCode("port=%d,%d\n", pMapping->port, pMapping->remapPort);
+        NetPrintfCode("  %d) addr=%s, ", iIndex, SocketInAddrGetText(aMappings[iIndex].address));
+        NetPrintfCode("mask=%s, ", SocketInAddrGetText(aMappings[iIndex].mask));
+        NetPrintfCode("remap=%s ", SocketInAddrGetText(aMappings[iIndex].remap));
+        NetPrintfCode("port=%d,%d\n", aMappings[iIndex].port, aMappings[iIndex].remapPort);
     }
-
     if (iMappingCount > 0 && NetConnStatus(0x73656375, 0, NULL, 0) != 0)
     {
         NetPrintfCode("lobbylogin: setting remap table\n");
         NetConnControl(0x786d6170, iMappingCount, 0, aMappings, NULL); // xmap
-        return NetConnControl(0x78646e73, (s32)aMappings[0].address,
-                              0, NULL, NULL); // xdns
+        NetConnControl(0x78646e73, (s32)aMappings[0].address, 0, NULL, NULL); // xdns
     }
-    return 0;
 }
 
-s32 _LobbyLoginParseNameRemap(LobbyLoginRefT* pLogin, const char* pText)
+// X360-only (no DWARF entry). ARTIST 0x82B20070 (800 B), the same parser as the address table's: the match and the
+// replacement names are copied up to their delimiters without a length bound, the entry is the 104-byte
+// SocketNameMapX360 and the result is not returned.
+// X360-only (no DWARF entry). ARTIST 0x82B20070 (800 B), the same parser as the address table's: the match and the
+// replacement names are copied up to their delimiters without a length bound, the entry is the 104-byte
+// SocketNameMapX360 and the result is not returned.
+// X360-only (no DWARF entry). ARTIST 0x82B20070 (800 B), the same parser as the address table's: the match and the
+// replacement names are copied up to their delimiters without a length bound, the entry is the 104-byte
+// SocketNameMapX360 and the result is not returned.
+void _LobbyLoginParseNameRemap(LobbyLoginRefT* pLogin, const char* pText)
 {
-    u8 aMapStorage[1024];
-    SocketNameMapX360* pMappings;
+    SocketNameMapX360 aMappings[9];
+    SocketNameMapX360* pMapping;
     s32 iMappingCount;
     const char* pRule;
     s32 iIndex;
     NetPrintfCode("lobbylogin: parsing new-style remap table\n");
-
-    // The native frame contains a 0x400-byte table workspace and clears nine
-    // 104-byte SocketNameMapX360 entries (eight usable entries plus sentinel).
-    memset(aMapStorage, 0, 936);
-    pMappings = (SocketNameMapX360*)aMapStorage;
+    memset(aMappings, 0, sizeof(aMappings));
 
     iMappingCount = 0;
+    pMapping = aMappings;
     pRule = pText;
-    while ((*pRule != '\0') && (iMappingCount < 8))
+    do
     {
         char strMatch[64];
-        u32 uMatchLength = 0;
-        const char* pDelimiter = pRule;
+        char strRemapName[32];
+        char* pOut;
         const char* pPortList;
         const char* pRemap;
-        char strRemapName[32];
         u32 uRemapAddress;
-        const char* pNextRule;
-        while ((*pDelimiter != '\0') && (*pDelimiter != ':') &&
-               (*pDelimiter != '/'))
+        pOut = strMatch;
+        while (*pRule != '/')
         {
-            if (uMatchLength + 1 < sizeof(strMatch))
-            {
-                strMatch[uMatchLength] = *pDelimiter;
-                ++uMatchLength;
-            }
-            ++pDelimiter;
-        }
-        if (*pDelimiter == '\0')
-        {
-            break;
-        }
-        strMatch[uMatchLength] = '\0';
-
-        pPortList = NULL;
-        if (*pDelimiter == ':')
-        {
-            const char* pPortSlash;
-            pPortList = pDelimiter + 1;
-            pPortSlash = pPortList;
-            while ((*pPortSlash != '\0') && (*pPortSlash != '/'))
-            {
-                ++pPortSlash;
-            }
-            if (*pPortSlash == '\0')
-            {
+            if (*pRule == ':')
                 break;
-            }
-            pRemap = pPortSlash + 1;
+            *pOut++ = *pRule++;
+        }
+        *pOut = 0;
+        pRemap = pRule + 1;
+        if (*pRule == ':')
+        {
+            pPortList = pRemap;
+            do
+            {
+            } while (*pRemap++ != '/');
         }
         else
-        {
-            pRemap = pDelimiter + 1;
-        }
-
-        uRemapAddress = 0;
-        pNextRule = pRemap;
+            pPortList = 0;
         if (*pRemap == '$')
         {
-            uRemapAddress = _LobbyLoginGetServiceAddr(
-                pLogin, (u32)strtol(pRemap + 1, NULL, 16));
-            strRemapName[0] = '\0';
-            ++pNextRule;
+            ++pRemap;
+            uRemapAddress = _LobbyLoginGetServiceAddr(pLogin, (u32)strtol(pRemap, NULL, 16));
+            strRemapName[0] = 0;
         }
         else
         {
-            u32 uNameLength = 0;
-            while ((*pNextRule != '\0') && (*pNextRule != ','))
+            pOut = strRemapName;
+            while (*pRemap != ',')
             {
-                if (uNameLength + 1 < sizeof(strRemapName))
-                {
-                    strRemapName[uNameLength] = *pNextRule;
-                    ++uNameLength;
-                }
-                ++pNextRule;
-            }
-            strRemapName[uNameLength] = '\0';
-        }
-
-        if (pPortList != NULL)
-        {
-            const char* pPort = pPortList;
-            while ((*pPort != '\0') && (*pPort != '/'))
-            {
-                SocketNameMapX360* pMapping;
-                if (iMappingCount >= 9)
-                {
+                if (*pRemap == 0)
                     break;
-                }
-                pMapping = &pMappings[iMappingCount++];
+                *pOut++ = *pRemap++;
+            }
+            uRemapAddress = 0;
+            *pOut = 0;
+        }
+        if (pPortList)
+        {
+            for (;;)
+            {
                 ds_strnzcpy(pMapping->match, strMatch, sizeof(pMapping->match));
-                ds_strnzcpy(pMapping->remapName, strRemapName,
-                            sizeof(pMapping->remapName));
+                ds_strnzcpy(pMapping->remapName, strRemapName, sizeof(pMapping->remapName));
                 pMapping->remapAddress = uRemapAddress;
-                _LobbyLoginReadPortRange(&pPort,
-                                         &pMapping->port,
-                                         &pMapping->remapPort);
-                while ((*pPort != '\0') && (*pPort != ',') && (*pPort != '/'))
+                pMapping->port = 0;
+                for (;;)
                 {
-                    ++pPort;
+                    char cValue = *pPortList++;
+                    if (!isdigit(cValue))
+                        break;
+                    pMapping->port = (u16)(10 * pMapping->port + cValue - '0');
                 }
-                if (*pPort != ',')
+                pMapping->remapPort = 0;
+                while (isdigit(*pPortList))
                 {
+                    pMapping->remapPort = (u16)(10 * pMapping->remapPort + *pPortList - '0');
+                    ++pPortList;
+                }
+                ++pMapping;
+                ++iMappingCount;
+                while (*pPortList != ',' && *pPortList != '/')
+                    ++pPortList;
+                if (*pPortList == '/')
                     break;
-                }
-                ++pPort;
+                ++pPortList;
             }
         }
-
-        if (iMappingCount < 9)
-        {
-            SocketNameMapX360* pMapping = &pMappings[iMappingCount++];
-            ds_strnzcpy(pMapping->match, strMatch, sizeof(pMapping->match));
-            ds_strnzcpy(pMapping->remapName, strRemapName,
-                        sizeof(pMapping->remapName));
-            pMapping->remapAddress = uRemapAddress;
-            pMapping->port = 0;
-            pMapping->remapPort = 0;
-        }
-
-        while ((*pNextRule != '\0') && (*pNextRule != ','))
-        {
-            ++pNextRule;
-        }
-        if (*pNextRule == '\0')
-        {
+        ds_strnzcpy(pMapping->match, strMatch, sizeof(pMapping->match));
+        ds_strnzcpy(pMapping->remapName, strRemapName, sizeof(pMapping->remapName));
+        pMapping->remapAddress = uRemapAddress;
+        pMapping->port = 0;
+        ++iMappingCount;
+        pMapping->remapPort = 0;
+        ++pMapping;
+        while (*pRemap != ',' && *pRemap != 0)
+            ++pRemap;
+        if (*pRemap == 0)
             break;
-        }
-        pRule = pNextRule + 1;
-    }
+        pRule = pRemap + 1;
+    } while (iMappingCount < 8);
 
     for (iIndex = 0; iIndex < iMappingCount; ++iIndex)
     {
-        const SocketNameMapX360* pMapping = &pMappings[iIndex];
-        NetPrintfCode("  %d) dnsname=%s, ", iIndex, pMapping->match);
-        NetPrintfCode("name=%s, ", pMapping->remapName);
-        NetPrintfCode("addr=%s ", SocketInAddrGetText(pMapping->remapAddress));
-        NetPrintfCode("port=%d,%d\n", pMapping->port, pMapping->remapPort);
+        NetPrintfCode("  %d) dnsname=%s, ", iIndex, aMappings[iIndex].match);
+        NetPrintfCode("name=%s, ", aMappings[iIndex].remapName);
+        NetPrintfCode("addr=%s ", SocketInAddrGetText(aMappings[iIndex].remapAddress));
+        NetPrintfCode("port=%d,%d\n", aMappings[iIndex].port, aMappings[iIndex].remapPort);
     }
-
     if (iMappingCount > 0 && NetConnStatus(0x73656375, 0, NULL, 0) != 0)
     {
         NetPrintfCode("lobbylogin: setting remap table\n");
-        return NetConnControl(0x786e616d, iMappingCount, 0,
-                              aMapStorage, NULL); // xnam
+        NetConnControl(0x786e616d, iMappingCount, 0, aMappings, NULL); // xnam
     }
-    return 0;
 }
 
 void _LobbyLoginRemapConfig(LobbyLoginRefT* pLogin)
@@ -610,13 +601,13 @@ void _LobbyLoginRemapConfig(LobbyLoginRefT* pLogin)
 
 static void _LobbyLoginSetUCS2Field(char* pBuf, s32 iSize, const char* pName, const WCHAR* pValue)
 {
-    char strValue[256] = {0};
+    char strValue[256] = "";
     if (pValue)
         Utf8EncodeFromUCS2(strValue, sizeof(strValue), ((const u16*)(pValue)));
     TagFieldSetString(pBuf, iSize, pName, strValue);
 }
 
-void _LobbyLoginSetXenonInfo(LobbyLoginRefT* pLogin, char* pBuf, s32 iSize, s32 bAccount)
+void _LobbyLoginSetXenonInfo(LobbyLoginRefT* pLogin, char* pBuf, s32 iSize, u32 bAccount)
 {
     s32 iUser;
     XUID xuid;
@@ -646,18 +637,19 @@ void _LobbyLoginSetXenonInfo(LobbyLoginRefT* pLogin, char* pBuf, s32 iSize, s32 
     strcat(strMid, strAddress);
     TagFieldSetString(pBuf, iSize, "MADDR", strMid);
     iInfoResult = NetConnStatus(0x786e666f, iUser, &pInfo, sizeof(pInfo));
-    if (iInfoResult < 0)
-        pLogin->bFailBillingServers = 1;
-    else
+    if (iInfoResult >= 0)
     {
         SYSTEMTIME time;
-        s32 iDay;
         char strBorn[16];
         u32 uLocale;
         char strLocale[5];
         GetLocalTime(&time);
-        iDay = time.wMonth == 2 && time.wDay == 29 ? 28 : time.wDay;
-        ds_snzprintf(strBorn, sizeof(strBorn), "%4d%02d%02d", time.wYear - pInfo->bAge, time.wMonth, iDay);
+        // ARTIST 0x82B20674..0x82B206BC: a February 29th birth date is reported as the 28th, with one
+        // ds_snzprintf call per arm (two copies of the format literal in the unit's pool).
+        if (time.wMonth != 2 || time.wDay != 29)
+            ds_snzprintf(strBorn, sizeof(strBorn), "%4d%02d%02d", time.wYear - pInfo->bAge, time.wMonth, time.wDay);
+        else
+            ds_snzprintf(strBorn, sizeof(strBorn), "%4d%02d%02d", time.wYear - pInfo->bAge, time.wMonth, 28);
         TagFieldSetString(pBuf, iSize, "BORN", strBorn);
         uLocale = ((u32)(NetConnStatus(0x6c6f636c, iUser, 0, 0)));
         strLocale[0] = (char)(uLocale >> 24);
@@ -668,6 +660,8 @@ void _LobbyLoginSetXenonInfo(LobbyLoginRefT* pLogin, char* pBuf, s32 iSize, s32 
         NetPrintfCode("lobbylogin: locale=%s\n", strLocale);
         TagFieldSetToken(pBuf, iSize, "LOC", uLocale);
     }
+    else
+        pLogin->bFailBillingServers = 1;
     if (bAccount == 1 && iInfoResult >= 0)
     {
         _LobbyLoginSetUCS2Field(pBuf, iSize, "FIRSTNAME", pInfo->wszFirstName);
@@ -741,73 +735,67 @@ static unsigned char _LobbyLoginValidateTransition(s32 eCurContext, s32 eNextCon
 
 void _LobbyLoginDoLogin(LobbyLoginRefT* pLogin, char* pTagfield, s32 iTagSize)
 {
-    const char* pLKey = TagFieldFind(pTagfield, "LKEY");
-    const char* pConf = ((const char*)(LobbyApiInfo(pLogin->pLobbyApi, 0x636f6e66)));
-    if (!pLKey)
+    char strUser[20], strUser0[20];
+    const char *pConf, *pLKey;
+    pLKey = TagFieldFind(pTagfield, "LKEY");
+    pConf = ((const char*)(LobbyApiInfo(pLogin->pLobbyApi, 0x636f6e66)));
+    if (!pLKey && TagFieldFind(pConf, "LKEYLOGIN"))
     {
-        if (TagFieldFind(pConf, "LKEYLOGIN"))
+        pLKey = ((const char*)(LobbyApiInfo(pLogin->pLobbyApi, 0x6c6b6579)));
+        if (pLKey)
         {
-            pLKey = ((const char*)(LobbyApiInfo(pLogin->pLobbyApi, 0x6c6b6579)));
-            if (pLKey)
-            {
-                char strUser[20];
-                char strUser0[20];
-                TagFieldGetString(TagFieldFind(pTagfield, "NAME"), strUser, sizeof(strUser), "");
-                LobbyApiStatus(pLogin->pLobbyApi, 0x61636374, strUser0, sizeof(strUser0));
-                if (LobbyNameCmp(strUser, strUser0))
-                    pLKey = 0;
-                else
-                    TagFieldSetString(pTagfield, iTagSize, "LKEY", pLKey);
-            }
+            TagFieldGetString(TagFieldFind(pTagfield, "NAME"), strUser, sizeof(strUser), "");
+            LobbyApiStatus(pLogin->pLobbyApi, 0x61636374, strUser0, sizeof(strUser0));
+            if (LobbyNameCmp(strUser, strUser0))
+                pLKey = 0;
+            else
+                TagFieldSetString(pTagfield, iTagSize, "LKEY", pLKey);
         }
     }
-    if (pLKey && (pLogin->uLastKind != 0x6c617468 || !pLogin->uLastCode))
-        _LobbyLoginRequest(pLogin, 0x6c617468, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), _LobbyLoginLathCallback);
-    else
+    if (!pLKey || (pLogin->uLastKind == 0x6c617468 && pLogin->uLastCode))
     {
         TagFieldSetRaw(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "TOSVER", TagFieldFind(pConf, "TOSVER"));
         _LobbyLoginRequest(pLogin, 0x61757468, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), _LobbyLoginAuthCallback);
     }
+    else
+        _LobbyLoginRequest(pLogin, 0x6c617468, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), _LobbyLoginLathCallback);
 }
 
-void _LobbyLoginCreateAccount(LobbyLoginRefT* pLogin, s32 eContext)
+void _LobbyLoginCreateAccount(LobbyLoginRefT* pLogin, LobbyLoginContextE eContext)
 {
-    char strMsg[1024];
-    u32 bMailLength;
-    u32 bMailForm;
-    u32 bPassLength;
-    strMsg[0] = 0;
-    bMailLength = 1, bMailForm = 1, bPassLength = 1;
-    TagFieldMerge(strMsg, sizeof(strMsg), pLogin->strTagfBuf);
-    _LobbyLoginSetXenonInfo(pLogin, strMsg, sizeof(strMsg), 1);
-    TagFieldSetString(strMsg, sizeof(strMsg), "GTAG", pLogin->strUser);
+    char strMesg[1024];
+    s32 bMailLength = 1;
+    s32 bMailForm = 1;
+    s32 bPassLength = 1;
+    strMesg[0] = 0;
+    TagFieldMerge(strMesg, sizeof(strMesg), pLogin->strTagfBuf);
+    _LobbyLoginSetXenonInfo(pLogin, strMesg, sizeof(strMesg), 1);
+    TagFieldSetString(strMesg, sizeof(strMesg), "GTAG", pLogin->strUser);
     if (pLogin->strSpam[0])
-        TagFieldSetString(strMsg, sizeof(strMsg), "SPAM", pLogin->strSpam);
-    if (TagFieldFind(strMsg, "MAIL"))
+        TagFieldSetString(strMesg, sizeof(strMesg), "SPAM", pLogin->strSpam);
+    if (TagFieldFind(strMesg, "MAIL"))
     {
-        bMailLength = _LobbyLoginValidateLength(TagFieldFind(strMsg, "MAIL"), 7, 64);
-        bMailForm = _LobbyLoginValidateEmail(TagFieldFind(strMsg, "MAIL"));
+        bMailLength = _LobbyLoginValidateLength(TagFieldFind(strMesg, "MAIL"), 7, 64);
+        bMailForm = _LobbyLoginValidateEmail(TagFieldFind(strMesg, "MAIL"));
     }
-    if (TagFieldFind(strMsg, "PASS"))
-        bPassLength = _LobbyLoginValidateLength(TagFieldFind(strMsg, "PASS"), 4, 16);
+    if (TagFieldFind(strMesg, "PASS"))
+        bPassLength = _LobbyLoginValidateLength(TagFieldFind(strMesg, "PASS"), 4, 16);
     if (pLogin->bAutoCreate || (bMailLength && bPassLength && bMailForm))
     {
         pLogin->bAddNucleusMessage = 1;
-        _LobbyLoginRequest(pLogin, 0x61636374, strMsg, sizeof(strMsg), _LobbyLoginAcctCallback);
+        _LobbyLoginRequest(pLogin, 0x61636374, strMesg, sizeof(strMesg), _LobbyLoginAcctCallback);
     }
     else
     {
-        NetPrintfCode("Alert on : %s", strMsg);
-        pLogin->eAlertContext = ((LobbyLoginContextE)(eContext));
-        pLogin->bAutoLogin = 0;
-        pLogin->eCurStatus = LOBBYLOGIN_STATUS_ALERT;
+        NetPrintfCode("Alert on : %s", strMesg);
+        _LobbyLoginSetAlert(pLogin, eContext);
         if (bMailLength && bMailForm)
         {
             if (!bPassLength)
             {
                 pLogin->uLastCode = 0x69707373;
                 TagFieldDelete(pLogin->strRespBuf, "MAIL");
-                TagFieldSetRaw(pLogin->strRespBuf, sizeof(pLogin->strRespBuf), "MAIL", TagFieldFind(strMsg, "MAIL"));
+                TagFieldSetRaw(pLogin->strRespBuf, sizeof(pLogin->strRespBuf), "MAIL", TagFieldFind(strMesg, "MAIL"));
             }
         }
         else
@@ -871,141 +859,160 @@ static void _LobbyLoginPersCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, v
     if (pMsg->code == 0)
     {
         if (!pLogin->bAutoCreate && (pLogin->bNucleusMessage == 1 || pLogin->bAddNucleusMessage == 1))
+        {
             _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_NUCLEUS_WELCOME, 0);
+            pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
+        }
         else
+        {
             _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_DONE, 1);
-        pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
+            pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
+        }
     }
     else if (pMsg->code == 0x696b6579)
     {
         _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_INVREGKEY, 0);
         pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
+        pLogin->bAutoLogin = 0;
     }
     else
-    {
-        pLogin->eCurStatus = LOBBYLOGIN_STATUS_ALERT;
-        pLogin->eAlertContext = LOBBYLOGIN_CONTEXT_INVALID;
-    }
+        _LobbyLoginSetAlert(pLogin, LOBBYLOGIN_CONTEXT_INVALID);
     pLogin->bAutoLogin = 0;
 }
 
+// DWARF lobbylogin.c:1686 (locals pLogin, pCheatChal :1695, strPat :1711, strInit :1741). ARTIST 0x82B214F8: the
+// success path is laid out first in the literal pool (NAME, PERSONAS, CPAT, ..., GTAG) and the error codes after it
+// (M, GEND, AUTOPASS, MAIL, MAIL, SPAM, PASS, SPAM, MAIL); the PS3 body's helpers ParseNameList (:403) and SetAlert
+// (:438) are expanded, and the tail shared by the context arms is one SetContext call with status / auto-login stores.
 void _LobbyLoginAuthCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, void* pUserData)
 {
     LobbyLoginRefT* pLogin = ((LobbyLoginRefT*)(pUserData));
-    s32 i;
     _LobbyLoginSaveResponse(pLogin, pMsg);
-    if (pMsg->code)
+    if (pMsg->code == 0)
     {
-        s32 eNext;
-        if (pMsg->code == 0x746f7361) eNext = LOBBYLOGIN_CONTEXT_TOS;
-        else if (pMsg->code == 0x696b6579) eNext = LOBBYLOGIN_CONTEXT_INVREGKEY;
-        else if (pMsg->code == 0x73686172) eNext = LOBBYLOGIN_CONTEXT_SHARE;
-        else if (pMsg->code == 0x706d616c) eNext = LOBBYLOGIN_CONTEXT_PMAIL;
-        else if (pMsg->code == 0x696d7374)
+        TagFieldGetString(TagFieldFind(pMsg->pData, "NAME"), pLogin->strUser, sizeof(pLogin->strUser), "");
+        _LobbyLoginParseNameList(&pLogin->Personas, "PERSONAS", pMsg->pData);
+        _LobbyLoginRemapConfig(pLogin);
+        if (!_LobbyLoginIsFlame(pLogin))
         {
-            if (pLogin->bAutoCreate)
+            const char* pCheatChal = TagFieldFind(pMsg->pData, "CPAT");
+            if (pCheatChal)
             {
-                TagFieldSetString(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "GEND", "M");
-                _LobbyLoginCreateAccount(pLogin, LOBBYLOGIN_CONTEXT_CREATE);
-                return;
+                char strPat[256];
+                TagFieldGetString(pCheatChal, strPat, sizeof(strPat), "");
+                CheatCalcResponse(strPat, ((u32)(-1)), pLogin->strCheatResp, sizeof(pLogin->strCheatResp));
+                NetPrintfCode("lobbylogin: cheat detection returned MD5 string [%s]\n", pLogin->strCheatResp);
             }
+        }
+        pLogin->bNucleusMessage = ((u8)(TagFieldGetNumber(TagFieldFind(pMsg->pData, "NUCLEUSMSG"), 0)));
+        if (pLogin->bAddNucleusMessage)
+            pLogin->bAddNucleusMessage = (pLogin->bNucleusMessage == 0);
+        if (pLogin->Personas.iNumNames > 1 && !pLogin->bMultiPers)
+            pLogin->Personas.iNumNames = 1;
+        if (!pLogin->Personas.iNumNames)
+        {
+            NetPrintfCode("lobbylogin: auth response has an empty persona list\n");
+            _LobbyLoginSetAlert(pLogin, LOBBYLOGIN_CONTEXT_INVALID);
+            pMsg->code = 0x64617368;
+            pLogin->uLastCode = 0x64617368;
+        }
+        else if ((pLogin->Personas.iNumNames == 1 && !pLogin->bMultiPers) || pLogin->bAutoLogin == 1)
+        {
+            char strInit[32];
+            TagFieldGetString(TagFieldFind(pLogin->strTagfBuf, "INIT"), strInit, sizeof(strInit), "");
+            pLogin->strTagfBuf[0] = 0;
+            if (strInit[0])
+                TagFieldSetString(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "INIT", strInit);
+            if (pLogin->Personas.iNumNames == 1)
+                TagFieldSetString(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "GTAG", pLogin->Personas.strNames[0]);
+            else
+                TagFieldSetString(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "GTAG", pLogin->AutoInfo.strNames[2]);
+            _LobbyLoginRequest(pLogin, 0x70657273, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), _LobbyLoginPersCallback);
+        }
+        else
+        {
+            _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_SELPERS, 0);
+            pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
+        }
+    }
+    else if (pMsg->code == 0x746f7361)
+    {
+        _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_TOS, 0);
+        pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
+        pLogin->bAutoLogin = 0;
+    }
+    else if (pMsg->code == 0x696b6579)
+    {
+        _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_INVREGKEY, 0);
+        pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
+        pLogin->bAutoLogin = 0;
+    }
+    else if (pMsg->code == 0x73686172)
+    {
+        _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_SHARE, 0);
+        pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
+        pLogin->bAutoLogin = 0;
+    }
+    else if (pMsg->code == 0x696d7374)
+    {
+        if (pLogin->bAutoCreate)
+        {
+            TagFieldSetString(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "GEND", "M");
+            _LobbyLoginCreateAccount(pLogin, LOBBYLOGIN_CONTEXT_CREATE);
+        }
+        else
+        {
             TagFieldGetString(TagFieldFind(pMsg->pData, "AUTOPASS"), pLogin->strAutoPassword, sizeof(pLogin->strAutoPassword), "");
             _LobbyLoginSetXenonInfo(pLogin, pLogin->strRespBuf, sizeof(pLogin->strRespBuf), 1);
-            if (!TagFieldFind(pMsg->pData, "MAIL") && !TagFieldFind(pLogin->strRespBuf, "MAIL"))
+            if (TagFieldFind(pMsg->pData, "MAIL") || TagFieldFind(pLogin->strRespBuf, "MAIL"))
+            {
+                TagFieldGetString(TagFieldFind(pMsg->pData, "SPAM"), pLogin->strSpam, sizeof(pLogin->strSpam), "");
+                _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_CREATE, 0);
+                pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
+                pLogin->bAutoLogin = 0;
+            }
+            else
             {
                 pLogin->bIncopleteAccount = 1;
                 TagFieldSetString(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "PASS", pLogin->strAutoPassword);
                 _LobbyLoginCreateAccount(pLogin, LOBBYLOGIN_CONTEXT_CREATE);
-                return;
             }
-            TagFieldGetString(TagFieldFind(pMsg->pData, "SPAM"), pLogin->strSpam, sizeof(pLogin->strSpam), "");
-            eNext = LOBBYLOGIN_CONTEXT_CREATE;
         }
-        else if (pMsg->code == 0x61646561)
-        {
-            _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_DEACTIVATED, 0);
-            TagFieldGetString(TagFieldFind(pMsg->pData, "SPAM"), pLogin->strSpam, sizeof(pLogin->strSpam), "");
-            if (!pLogin->strDeacEmail[0])
-                TagFieldGetString(TagFieldFind(pLogin->strRespBuf, "MAIL"), pLogin->strDeacEmail, sizeof(pLogin->strDeacEmail), "");
-            pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
-            pLogin->bAutoLogin = 0;
-            return;
-        }
-        else
-        {
-            if (pMsg->code == 0x6e636c73 && pLogin->bFailBillingServers == 1)
-                pLogin->uLastCode = 0x74696d65;
-            pLogin->eCurStatus = LOBBYLOGIN_STATUS_ALERT;
-            pLogin->eAlertContext = LOBBYLOGIN_CONTEXT_INVALID;
-            pLogin->bAutoLogin = 0;
-            return;
-        }
-        _LobbyLoginSetContext(pLogin, eNext, 0);
+    }
+    else if (pMsg->code == 0x61646561)
+    {
+        _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_DEACTIVATED, 0);
+        TagFieldGetString(TagFieldFind(pMsg->pData, "SPAM"), pLogin->strSpam, sizeof(pLogin->strSpam), "");
+        if (!pLogin->strDeacEmail[0])
+            TagFieldGetString(TagFieldFind(pLogin->strRespBuf, "MAIL"), pLogin->strDeacEmail, sizeof(pLogin->strDeacEmail), "");
         pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
         pLogin->bAutoLogin = 0;
-        return;
     }
-    TagFieldGetString(TagFieldFind(pMsg->pData, "NAME"), pLogin->strUser, sizeof(pLogin->strUser), "");
-    for (i = 0; i < 4; ++i)
-        if (TagFieldGetDelim(TagFieldFind(pMsg->pData, "PERSONAS"), pLogin->Personas.strNames[i], 32, "", i, ',') < 1)
-            break;
-    pLogin->Personas.iNumNames = i;
-    _LobbyLoginRemapConfig(pLogin);
-    if (!_LobbyLoginIsFlame(pLogin))
+    else if (pMsg->code == 0x706d616c)
     {
-        const char* pChallenge = TagFieldFind(pMsg->pData, "CPAT");
-        if (pChallenge)
-        {
-            char strPattern[256];
-            TagFieldGetString(pChallenge, strPattern, sizeof(strPattern), "");
-            CheatCalcResponse(strPattern, ((u32)(-1)), pLogin->strCheatResp, sizeof(pLogin->strCheatResp));
-            NetPrintfCode("lobbylogin: cheat detection returned MD5 string [%s]\n", pLogin->strCheatResp);
-        }
-    }
-    pLogin->bNucleusMessage = ((u8)(TagFieldGetNumber(TagFieldFind(pMsg->pData, "NUCLEUSMSG"), 0)));
-    if (pLogin->bAddNucleusMessage)
-        pLogin->bAddNucleusMessage = (pLogin->bNucleusMessage == 0);
-    if (pLogin->Personas.iNumNames > 1 && !pLogin->bMultiPers)
-        pLogin->Personas.iNumNames = 1;
-    if (!pLogin->Personas.iNumNames)
-    {
-        NetPrintfCode("lobbylogin: auth response has an empty persona list\n");
+        _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_PMAIL, 0);
+        pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
         pLogin->bAutoLogin = 0;
-        pLogin->eCurStatus = LOBBYLOGIN_STATUS_ALERT;
-        pLogin->eAlertContext = LOBBYLOGIN_CONTEXT_INVALID;
-        pMsg->code = 0x64617368;
-        pLogin->uLastCode = 0x64617368;
     }
-    else if ((pLogin->Personas.iNumNames == 1 && !pLogin->bMultiPers) || pLogin->bAutoLogin == 1)
+    else if (pMsg->code == 0x6e636c73 && pLogin->bFailBillingServers == 1)
     {
-        char strInit[32];
-        const char* pPersona;
-        TagFieldGetString(TagFieldFind(pLogin->strTagfBuf, "INIT"), strInit, sizeof(strInit), "");
-        pLogin->strTagfBuf[0] = 0;
-        if (strInit[0])
-            TagFieldSetString(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "INIT", strInit);
-        pPersona = pLogin->Personas.iNumNames == 1 ? pLogin->Personas.strNames[0] : pLogin->AutoInfo.strNames[2];
-        TagFieldSetString(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "GTAG", pPersona);
-        _LobbyLoginRequest(pLogin, 0x70657273, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), _LobbyLoginPersCallback);
+        pLogin->uLastCode = 0x74696d65;
+        _LobbyLoginSetAlert(pLogin, LOBBYLOGIN_CONTEXT_INVALID);
     }
     else
-    {
-        _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_SELPERS, 0);
-        pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
-    }
+        _LobbyLoginSetAlert(pLogin, LOBBYLOGIN_CONTEXT_INVALID);
 }
 
 void _LobbyLoginLathCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, void* pUserData)
 {
     LobbyLoginRefT* pLogin = ((LobbyLoginRefT*)(pUserData));
     _LobbyLoginSaveResponse(pLogin, pMsg);
-    if (!pMsg->code)
+    if (pMsg->code == 0)
         _LobbyLoginPersCallback(pApiRef, pMsg, pUserData);
     else
     {
-        const s32 iCode = pMsg->code;
         NetPrintfCode("lobbylogin: got unexpected response '%c%c%c%c' from 'lath' request\n",
-                      iCode >> 24, (iCode >> 16) & 255, (iCode >> 8) & 255, iCode & 255);
+                      pMsg->code >> 24, (pMsg->code >> 16) & 255, (pMsg->code >> 8) & 255, pMsg->code & 255);
         if (TagFieldFind(pLogin->strTagfBuf, "GTAG"))
             _LobbyLoginDoLogin(pLogin, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf));
     }
@@ -1015,34 +1022,44 @@ static void _LobbyLoginLostPasswordCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT*
 {
     LobbyLoginRefT* pLogin = ((LobbyLoginRefT*)(pUserData));
     _LobbyLoginSaveResponse(pLogin, pMsg);
-    if (pMsg->code)
+    if (pMsg->code == 0)
     {
-        const s32 c = pMsg->code;
-        NetPrintfCode("lobbylogin: got unexpected response '%c%c%c%c' from 'lost' request\n", c >> 24, (c >> 16) & 255, (c >> 8) & 255, c & 255);
+        pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
+        _LobbyLoginSetAlert(pLogin, LOBBYLOGIN_CONTEXT_DUPACCT);
+        pLogin->uLastCode = 0x736d616c;
+        pLogin->bAutoLogin = 0;
     }
     else
-        pLogin->uLastCode = 0x736d616c;
-    pLogin->bAutoLogin = 0;
-    pLogin->eAlertContext = LOBBYLOGIN_CONTEXT_DUPACCT;
-    pLogin->eCurStatus = LOBBYLOGIN_STATUS_ALERT;
+    {
+        NetPrintfCode("lobbylogin: got unexpected response '%c%c%c%c' from 'lost' request\n",
+                      pMsg->code >> 24, (pMsg->code >> 16) & 255, (pMsg->code >> 8) & 255, pMsg->code & 255);
+        _LobbyLoginSetAlert(pLogin, LOBBYLOGIN_CONTEXT_DUPACCT);
+    }
 }
 
-static void _LobbyLoginPMailCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, void* pUserData)
+// DWARF lobbylogin.c:1958 spells the name `_LobbyLoginPMailCallbak` (and so does the PS3 symbol).
+static void _LobbyLoginPMailCallbak(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, void* pUserData)
 {
     LobbyLoginRefT* pLogin = ((LobbyLoginRefT*)(pUserData));
     _LobbyLoginSaveResponse(pLogin, pMsg);
-    if (!pMsg->code)
-        pLogin->uLastCode = 0x6170656e;
-    else if (pMsg->code != 0x706d616c)
+    if (pMsg->code == 0)
     {
-        const s32 c = pMsg->code;
-        NetPrintfCode("lobbylogin: got unexpected response '%c%c%c%c' from 'pmal' request\n", c >> 24, (c >> 16) & 255, (c >> 8) & 255, c & 255);
+        pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
+        _LobbyLoginSetAlert(pLogin, LOBBYLOGIN_CONTEXT_PMAIL);
+        pLogin->uLastCode = 0x6170656e;
+    }
+    else if (pMsg->code == 0x706d616c)
+    {
+        pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
+        _LobbyLoginSetAlert(pLogin, LOBBYLOGIN_CONTEXT_PMAIL);
+        pLogin->uLastCode = 0x706d616c;
     }
     else
-        pLogin->uLastCode = 0x706d616c;
-    pLogin->bAutoLogin = 0;
-    pLogin->eAlertContext = LOBBYLOGIN_CONTEXT_PMAIL;
-    pLogin->eCurStatus = LOBBYLOGIN_STATUS_ALERT;
+    {
+        NetPrintfCode("lobbylogin: got unexpected response '%c%c%c%c' from 'pmal' request\n",
+                      pMsg->code >> 24, (pMsg->code >> 16) & 255, (pMsg->code >> 8) & 255, pMsg->code & 255);
+        _LobbyLoginSetAlert(pLogin, LOBBYLOGIN_CONTEXT_PMAIL);
+    }
 }
 
 static void _LobbyLoginConnCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, void* pUserData)
@@ -1095,6 +1112,15 @@ static void _LobbyLoginIdleCallback(LobbyApiRefT* pApiRef, LobbyApiMsgT* pMsg, v
     pCallback(pLogin, eContext, eStatus, pLogin->pCallbackData);
 }
 
+// DWARF lobbylogin.c:2125.
+static void _LobbyLoginInit(LobbyLoginRefT* pLogin)
+{
+    pLogin->eContextStack[0] = LOBBYLOGIN_CONTEXT_OFFLINE;
+    pLogin->iContextDepth = 0;
+    pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
+    pLogin->bAutoCreate = 1;
+}
+
 LobbyLoginRefT* LobbyLoginCreate(LobbyApiRefT* pLobbyApi, const LobbyLoginAlertT* pAlertList)
 {
     const s32 iMemGroup = DirtyMemGroupQuery();
@@ -1140,13 +1166,67 @@ void LobbyLoginDestroy(LobbyLoginRefT* pLogin)
     DirtyMemFree(pLogin, 0x6c6c676e, pLogin->iMemGroup);
 }
 
-s32 LobbyLoginSubmitCB(LobbyLoginRefT* pLogin, s32 eContext, const char* pPacket,
-                                  LobbyLoginCallbackT* pCallback, void* pCallbackData)
+// DWARF lobbylogin.c:2280. No caller links in ARTIST's image (the unit's linker drops it), its literals none.
+void LobbyLoginAutomaticCB(LobbyLoginRefT* pLogin, const LobbyLoginNameListT* pAutoInfo, u8 bEnable,
+                           LobbyLoginCallbackT* pCallbackProc, void* pCallbackData)
 {
-    const s32 eCurrent = pLogin->eContextStack[pLogin->iContextDepth];
-    if (eContext != eCurrent)
+    pLogin->bAutoLogin = bEnable;
+    if (bEnable)
     {
-        NetPrintfCode("lobbylogin: attempt to submit in context %d, when current context is %d\n", eContext, eCurrent);
+        if (pAutoInfo)
+            memcpy(&pLogin->AutoInfo, pAutoInfo, sizeof(pLogin->AutoInfo));
+        pLogin->eCallbackContext = LOBBYLOGIN_CONTEXT_OFFLINE;
+        pLogin->pCallbackProc = pCallbackProc;
+        pLogin->pCallbackData = pCallbackData;
+    }
+}
+
+// DWARF lobbylogin.c:2341. Not linked in ARTIST's image; its literals (the params message, DATA, LKEY, PASS, MAIL,
+// INCOMPLETE) sit between ConnCallback's GTAG / PASS and SubmitCB's messages in the unit's pool.
+const char* LobbyLoginParams(LobbyLoginRefT* pLogin, LobbyLoginContextE eContext)
+{
+    if (eContext != _LobbyLoginCurContext(pLogin))
+    {
+        NetPrintfCode("lobbylogin: attempt to get params in context %d, when current context is %d\n", eContext, _LobbyLoginCurContext(pLogin));
+        return pLogin->strRetnBuf;
+    }
+    pLogin->strRetnBuf[0] = 0;
+    if (eContext == LOBBYLOGIN_CONTEXT_INVREGKEY)
+    {
+        TagFieldSetRaw(pLogin->strRetnBuf, sizeof(pLogin->strRetnBuf), "DATA", TagFieldFind(pLogin->strRespBuf, "DATA"));
+        TagFieldSetRaw(pLogin->strRetnBuf, sizeof(pLogin->strRetnBuf), "LKEY", TagFieldFind(pLogin->strRespBuf, "LKEY"));
+    }
+    if (eContext == LOBBYLOGIN_CONTEXT_CREATE || eContext == LOBBYLOGIN_CONTEXT_DEACTIVATED)
+    {
+        _LobbyLoginSetXenonInfo(pLogin, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), 1);
+        TagFieldSetString(pLogin->strRetnBuf, sizeof(pLogin->strRetnBuf), "PASS", pLogin->strAutoPassword);
+        if (TagFieldFind(pLogin->strRespBuf, "MAIL"))
+            TagFieldSetRaw(pLogin->strRetnBuf, sizeof(pLogin->strRetnBuf), "MAIL", TagFieldFind(pLogin->strRespBuf, "MAIL"));
+        else
+            TagFieldSetRaw(pLogin->strRetnBuf, sizeof(pLogin->strRetnBuf), "MAIL", TagFieldFind(pLogin->strTagfBuf, "MAIL"));
+    }
+    if (eContext == LOBBYLOGIN_CONTEXT_NUCLEUS_WELCOME)
+    {
+        TagFieldSetNumber(pLogin->strRetnBuf, sizeof(pLogin->strRetnBuf), "ADD", pLogin->bAddNucleusMessage);
+        TagFieldSetNumber(pLogin->strRetnBuf, sizeof(pLogin->strRetnBuf), "INCOMPLETE", pLogin->bIncopleteAccount);
+    }
+    if (eContext == LOBBYLOGIN_CONTEXT_DUPACCT)
+    {
+        TagFieldSetRaw(pLogin->strRetnBuf, sizeof(pLogin->strRetnBuf), "PASS", TagFieldFind(pLogin->strTagfBuf, "PASS"));
+        TagFieldSetRaw(pLogin->strRetnBuf, sizeof(pLogin->strRetnBuf), "MAIL", TagFieldFind(pLogin->strTagfBuf, "MAIL"));
+    }
+    return pLogin->strRetnBuf;
+}
+
+// DWARF lobbylogin.c:2463 (locals strName, iPort, iErr, uTime :2481; bMailLength, bMailForm :2653). The body follows the
+// PS3 function: SetAlert / ValidateEmailDeactivated / SetCallback are DWARF's static helpers, the X360 context checks
+// come first (their messages lead the function's literals in ARTIST's pool) and the arms keep their own order.
+s32 LobbyLoginSubmitCB(LobbyLoginRefT* pLogin, s32 eContext, const char* pPacket,
+                                  LobbyLoginCallbackT* pCallbackProc, void* pCallbackData)
+{
+    if (eContext != _LobbyLoginCurContext(pLogin))
+    {
+        NetPrintfCode("lobbylogin: attempt to submit in context %d, when current context is %d\n", eContext, _LobbyLoginCurContext(pLogin));
         return -1;
     }
     if (pLogin->eCurStatus != LOBBYLOGIN_STATUS_IDLE && pLogin->eCurStatus != LOBBYLOGIN_STATUS_ALERT)
@@ -1158,15 +1238,15 @@ s32 LobbyLoginSubmitCB(LobbyLoginRefT* pLogin, s32 eContext, const char* pPacket
     {
         char strName[64];
         s32 iPort;
-        s32 iTimeout;
-        s32 iResult;
+        s32 iErr;
+        u32 uTime;
         TagFieldGetString(TagFieldFind(pPacket, "NAME"), strName, sizeof(strName), "");
         iPort = TagFieldGetNumber(TagFieldFind(pPacket, "PORT"), 0);
-        iTimeout = TagFieldGetNumber(TagFieldFind(pPacket, "TIME"), 120000);
-        iResult = LobbyApiConnect(pLogin->pLobbyApi, strName, iPort, 0, 0, iTimeout);
-        if (iResult < 0)
+        uTime = TagFieldGetNumber(TagFieldFind(pPacket, "TIME"), 120000);
+        iErr = LobbyApiConnect(pLogin->pLobbyApi, strName, iPort, 0, 0, uTime);
+        if (iErr < 0)
         {
-            NetPrintfCode("lobbylogin: LobbyApiConnect() returned %d", iResult);
+            NetPrintfCode("lobbylogin: LobbyApiConnect() returned %d", iErr);
             return -1;
         }
         pLogin->eCurStatus = LOBBYLOGIN_STATUS_NETWORK;
@@ -1187,25 +1267,19 @@ s32 LobbyLoginSubmitCB(LobbyLoginRefT* pLogin, s32 eContext, const char* pPacket
     }
     if (eContext == LOBBYLOGIN_CONTEXT_DEACTIVATED)
     {
-        const char* pMail = TagFieldFind(pPacket, "MAIL");
-        if (pMail && pLogin->strDeacEmail[0])
+        if (_LobbyLoginValidateEmailDeactivated(pLogin, TagFieldFind(pPacket, "MAIL")))
         {
-            char strMail[64];
-            TagFieldGetString(pMail, strMail, sizeof(strMail), "");
-            if (!ds_strnicmp(strMail, pLogin->strDeacEmail, 64))
-            {
-                pLogin->eAlertContext = LOBBYLOGIN_CONTEXT_DEACTIVATED;
-                pLogin->bAutoLogin = 0;
-                pLogin->uLastCode = 0x6465656d;
-                pLogin->eCurStatus = LOBBYLOGIN_STATUS_ALERT;
-                goto done;
-            }
+            _LobbyLoginSetAlert(pLogin, LOBBYLOGIN_CONTEXT_DEACTIVATED);
+            pLogin->uLastCode = 0x6465656d;
         }
-        TagFieldMerge(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), pPacket);
-        TagFieldSetString(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "SPAM", pLogin->strSpam);
-        TagFieldSetNumber(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "TOS", 1);
-        TagFieldSetNumber(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "SHARE", 1);
-        _LobbyLoginCreateAccount(pLogin, LOBBYLOGIN_CONTEXT_DEACTIVATED);
+        else
+        {
+            TagFieldMerge(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), pPacket);
+            TagFieldSetString(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "SPAM", pLogin->strSpam);
+            TagFieldSetNumber(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "TOS", 1);
+            TagFieldSetNumber(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "SHARE", 1);
+            _LobbyLoginCreateAccount(pLogin, LOBBYLOGIN_CONTEXT_DEACTIVATED);
+        }
     }
     if (eContext == LOBBYLOGIN_CONTEXT_TOS)
     {
@@ -1214,9 +1288,9 @@ s32 LobbyLoginSubmitCB(LobbyLoginRefT* pLogin, s32 eContext, const char* pPacket
         {
             TagFieldSetNumber(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "SHARE", 0);
             _LobbyLoginDoLogin(pLogin, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf));
-            goto done;
         }
-        _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_SHARE, 0);
+        else
+            _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_SHARE, 0);
     }
     if (eContext == LOBBYLOGIN_CONTEXT_SHARE)
     {
@@ -1226,21 +1300,22 @@ s32 LobbyLoginSubmitCB(LobbyLoginRefT* pLogin, s32 eContext, const char* pPacket
     }
     if (eContext == LOBBYLOGIN_CONTEXT_INVREGKEY)
     {
-        u32 c;
         if (pLogin->uLastKind == 0x61757468)
         {
             TagFieldSetRaw(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "REGKEY", TagFieldFind(pPacket, "REGKEY"));
             _LobbyLoginDoLogin(pLogin, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf));
-            goto done;
         }
-        if (pLogin->uLastKind == 0x70657273)
+        else if (pLogin->uLastKind == 0x70657273)
         {
             TagFieldSetRaw(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), "ENTL_MASK", TagFieldFind(pPacket, "ENTL_MASK"));
             _LobbyLoginRequest(pLogin, 0x70657273, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), _LobbyLoginPersCallback);
-            goto done;
         }
-        c = pLogin->uLastKind;
-        NetPrintfCode("lobbylogin: error - submitting in INVREGKEY context after '%c%c%c%c' command\n", c >> 24, (c >> 16) & 255, (c >> 8) & 255, c & 255);
+        else
+        {
+            // ARTIST 0x82B2212C..0x82B22138 narrows each byte of the command with extsb, so the %c arguments are chars.
+            NetPrintfCode("lobbylogin: error - submitting in INVREGKEY context after '%c%c%c%c' command\n",
+                          (char)(pLogin->uLastKind >> 24), (char)(pLogin->uLastKind >> 16), (char)(pLogin->uLastKind >> 8), (char)pLogin->uLastKind);
+        }
     }
     if (eContext == LOBBYLOGIN_CONTEXT_SELPERS)
     {
@@ -1249,60 +1324,58 @@ s32 LobbyLoginSubmitCB(LobbyLoginRefT* pLogin, s32 eContext, const char* pPacket
     }
     if (eContext == LOBBYLOGIN_CONTEXT_DUPACCT)
     {
-        const char* pMail = TagFieldFind(pPacket, "MAIL");
-        if (pMail && pLogin->strDeacEmail[0])
+        if (_LobbyLoginValidateEmailDeactivated(pLogin, TagFieldFind(pPacket, "MAIL")))
         {
-            char strMail[64];
-            TagFieldGetString(pMail, strMail, sizeof(strMail), "");
-            if (!ds_strnicmp(strMail, pLogin->strDeacEmail, 64))
-            {
-                pLogin->eAlertContext = LOBBYLOGIN_CONTEXT_DUPACCT;
-                pLogin->bAutoLogin = 0;
-                pLogin->uLastCode = 0x6465656d;
-                pLogin->eCurStatus = LOBBYLOGIN_STATUS_ALERT;
-                goto done;
-            }
+            _LobbyLoginSetAlert(pLogin, LOBBYLOGIN_CONTEXT_DUPACCT);
+            pLogin->uLastCode = 0x6465656d;
         }
-        TagFieldMerge(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), pPacket);
-        if (TagFieldFind(pPacket, "LOST"))
+        else
         {
-            _LobbyLoginRequest(pLogin, 0x6c6f7374, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), _LobbyLoginLostPasswordCallback);
-            goto done;
+            TagFieldMerge(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), pPacket);
+            if (TagFieldFind(pPacket, "LOST"))
+                _LobbyLoginRequest(pLogin, 0x6c6f7374, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), _LobbyLoginLostPasswordCallback);
+            else
+                _LobbyLoginCreateAccount(pLogin, LOBBYLOGIN_CONTEXT_DUPACCT);
         }
-        _LobbyLoginCreateAccount(pLogin, LOBBYLOGIN_CONTEXT_DUPACCT);
     }
     if (eContext == LOBBYLOGIN_CONTEXT_NUCLEUS_WELCOME)
         _LobbyLoginSetContext(pLogin, LOBBYLOGIN_CONTEXT_DONE, 0);
     if (eContext == LOBBYLOGIN_CONTEXT_PMAIL)
     {
-        u32 bLength;
-        u32 bEmail;
+        s32 bMailLength = 1;
+        s32 bMailForm = 1;
         TagFieldMerge(pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), pPacket);
-        bLength = _LobbyLoginValidateLength(TagFieldFind(pLogin->strTagfBuf, "PMAIL"), 7, 64);
-        bEmail = _LobbyLoginValidateEmail(TagFieldFind(pLogin->strTagfBuf, "PMAIL"));
-        if (bLength && bEmail)
-            _LobbyLoginRequest(pLogin, 0x61636374, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), _LobbyLoginPMailCallback);
+        bMailLength = _LobbyLoginValidateLength(TagFieldFind(pLogin->strTagfBuf, "PMAIL"), 7, 64);
+        bMailForm = _LobbyLoginValidateEmail(TagFieldFind(pLogin->strTagfBuf, "PMAIL"));
+        if (bMailLength && bMailForm)
+            _LobbyLoginRequest(pLogin, 0x61636374, pLogin->strTagfBuf, sizeof(pLogin->strTagfBuf), _LobbyLoginPMailCallbak);
         else
         {
-            pLogin->eAlertContext = LOBBYLOGIN_CONTEXT_PMAIL;
-            pLogin->bAutoLogin = 0;
+            _LobbyLoginSetAlert(pLogin, LOBBYLOGIN_CONTEXT_PMAIL);
             pLogin->uLastCode = 0x706d616c;
-            pLogin->eCurStatus = LOBBYLOGIN_STATUS_ALERT;
         }
     }
-done:
-    if (pLogin->bAutoLogin != 1 || pCallback)
-    {
-        if (pLogin->eCurStatus == LOBBYLOGIN_STATUS_NETWORK || pLogin->eContextStack[pLogin->iContextDepth] != eContext)
-        {
-            pLogin->eCallbackContext = ((LobbyLoginContextE)(eContext));
-            pLogin->pCallbackProc = pCallback;
-            pLogin->pCallbackData = pCallbackData;
-        }
-        else
-            pLogin->eCallbackContext = LOBBYLOGIN_CONTEXT_INVALID;
-    }
+    _LobbyLoginSetCallback(pLogin, eContext, pCallbackProc, pCallbackData);
     return 0;
+}
+
+// DWARF lobbylogin.c:2693. Not linked in ARTIST's image; its message sits after SubmitCB's literals.
+LobbyLoginStatusE LobbyLoginAbort(LobbyLoginRefT* pLogin, LobbyLoginContextE eContext)
+{
+    if (eContext != _LobbyLoginCurContext(pLogin))
+    {
+        NetPrintfCode("lobbylogin: attempt to get abort in context %d, when current context is %d\n", eContext, _LobbyLoginCurContext(pLogin));
+        return (LobbyLoginStatusE)eContext;
+    }
+    if (LobbyLoginGetStatus(pLogin, eContext) == LOBBYLOGIN_STATUS_NETWORK)
+    {
+        if (LobbyLoginGetContext(pLogin) == LOBBYLOGIN_CONTEXT_CONNECT)
+            LobbyApiDisconnect(pLogin->pLobbyApi, 0);
+        else
+            LobbyApiCancelCB(pLogin->pLobbyApi, pLogin->iRequestID);
+        pLogin->eCurStatus = LOBBYLOGIN_STATUS_IDLE;
+    }
+    return pLogin->eCurStatus;
 }
 
 // DWARF lobbylogin.c:2739 (locals uEntry, eCurrentContext); the PS3 body walks the code map with the code
@@ -1370,8 +1443,37 @@ s32 LobbyLoginGetContext(LobbyLoginRefT* pLogin)
     return pLogin->eContextStack[pLogin->iContextDepth];
 }
 
+// DWARF lobbylogin.c:2911 (local pPersList :2912).
+const LobbyLoginNameListT* LobbyLoginGetNameList(LobbyLoginRefT* pLogin, LobbyLoginNameListTypeE eType)
+{
+    const LobbyLoginNameListT* pPersList = 0;
+    if (eType == LOBBYLOGIN_LISTTYPE_PERSONA)
+        pPersList = &pLogin->Personas;
+    return pPersList;
+}
+
+// DWARF lobbylogin.c:2944.
+void LobbyLoginGetLastResponse(LobbyLoginRefT* pLogin, LobbyApiMsgT* pMsg)
+{
+    pMsg->id = 0;
+    pMsg->type = 0;
+    pMsg->kind = 0;
+    pMsg->code = 0;
+    pMsg->pData = 0;
+    pMsg->pMisc = 0;
+    pMsg->kind = pLogin->uLastKind;
+    pMsg->code = pLogin->uLastCode;
+    pMsg->pData = pLogin->strRespBuf;
+}
+
 LobbyLoginAlertE LobbyLoginGetAlertEnum(LobbyLoginRefT* pLogin, const LobbyLoginAlertT* pAlert)
 {
     return pAlert->uFlags == -1 ? LOBBYLOGIN_ALERT_SERVERDOWN :
         ((LobbyLoginAlertE)(pAlert - pLogin->pAlertList));
+}
+
+// DWARF lobbylogin.c:3000.
+void LobbyLoginSetAutoCreate(LobbyLoginRefT* pLogin, u8 bAutoCreate)
+{
+    pLogin->bAutoCreate = bAutoCreate;
 }

@@ -182,35 +182,31 @@ extern "C" s32 ProtoFilterResult(ProtoFilterRefT* pFilter, u32 uRequest)
     return (pSlot->iStringResult != 0) ? 1 : 0;
 }
 
-extern "C" s32 ProtoFilterApplyFilter(ProtoFilterRefT* pFilter, s32 iAction,
-                                        char* pText)
+// ARTIST 0x82B407B0 returns nothing (the exits are a bare blr / bnelr / tail calls to ds_strnzcpy): action 1 stars every
+// character but the spaces, action 2 copies the replacement string (or "@/&!") over the text.
+extern "C" void ProtoFilterApplyFilter(ProtoFilterRefT* pFilter, u32 uAction,
+                                         char* pText)
 {
-    if (iAction == 1)
+    if (uAction == 1)
     {
         char* pChar = pText;
         while (*pChar != '\0')
         {
-            if (*pChar != ' ')
-            {
-                *pChar = '*';
-            }
+            *pChar = (*pChar == ' ') ? ' ' : '*';
             ++pChar;
         }
-        return (s32)pFilter;
     }
-    if (iAction == 2)
+    else if (uAction == 2)
     {
-        if (pFilter->strProfane[0] != '\0')
-        {
-            ds_strnzcpy(pText, pFilter->strProfane, 32);
-        }
-        else
+        if (pFilter->strProfane[0] == '\0')
         {
             ds_strnzcpy(pText, "@/&!", 5);
         }
-        return (s32)pText;
+        else
+        {
+            ds_strnzcpy(pText, pFilter->strProfane, 32);
+        }
     }
-    return (s32)pFilter;
 }
 
 extern "C" s32 ProtoFilterControl(ProtoFilterRefT* pFilter, s32 iSelect,

@@ -29,7 +29,7 @@ s32 ProtoFilterResult(ProtoFilterRefT* pFilter, u32 uRequest);
 
 // Apply the Lobby text policy to pText: action 1 masks non-space characters;
 // action 2 replaces the text with the configured profanity string or "@/&!".
-s32 ProtoFilterApplyFilter(ProtoFilterRefT* pFilter, s32 iAction, char* pText);
+void ProtoFilterApplyFilter(ProtoFilterRefT* pFilter, u32 uAction, char* pText);
 
 // The native provider accepts the 'pstr' select and copies pValue into its
 // 32-byte replacement string. Other selects return -1.

@@ -30,6 +30,13 @@ namespace
 // The file hint is __FILE__ (ARTIST: "d:\p4\b5_main\burnout\main\code\sdks\packages\lion\final\eauk_lion\dev\lionruntime\include/ParticleEmitterManager.cpp",
 // Lion_Unity's include form).
 const char* const KPC_TAG_NAME_EMITTER = "Lion::Emitter::";
+// The file hint of the allocation tag is __FILE__ in the original (Lion_Unity's include form, as for the bucket manager's).
+#if defined(CGS_MATCH_ASSERT_LOCATIONS) && CGS_MATCH_ASSERT_LOCATIONS
+const char* const KPC_EMITTER_ALLOCATION_FILE =
+    "d:\\p4\\b5_main\\burnout\\main\\code\\sdks\\packages\\lion\\final\\eauk_lion\\dev\\lionruntime\\include/ParticleEmitterManager.cpp";
+#else
+const char* const KPC_EMITTER_ALLOCATION_FILE = __FILE__;
+#endif
 
 // Source line the X360 build stamps onto the emitter-array allocation (tag-6 value 0x2F).
 const s32 KI_LINE_EMITTERS = 47;
@@ -57,7 +64,7 @@ void cParticleEmitterManager::AppInit(EA::Allocator::ITaggedAllocator* apAllocat
     mpEmitters = static_cast<cParticleEmitter*>(mpAllocator->Alloc(
         static_cast<size_t>(aEmitterCount) * sizeof(cParticleEmitter),
         EA::TagValuePair(KU_TAG_NAME, static_cast<const void*>(KPC_TAG_NAME_EMITTER)) +
-        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(__FILE__)) +
+        EA::TagValuePair(KU_TAG_FILE, static_cast<const void*>(KPC_EMITTER_ALLOCATION_FILE)) +
         EA::TagValuePair(KU_TAG_LINE, KI_LINE_EMITTERS)));
 
     mpUsed = 0;
