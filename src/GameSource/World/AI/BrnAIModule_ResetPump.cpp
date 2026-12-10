@@ -98,26 +98,13 @@ void AIModule::ProcessRequestInterface(const AIModuleIO::InputBuffer* lpInputBuf
 {
     (void)lpOutputBuffer;   // console a3 -- the sweep below never reads it either
 
-    CGS_ASSERT(lpInputBuffer != 0, "lpInputBuffer != NULL");
-    if (lpInputBuffer == 0)
+    // ARTIST 0x8278A7C0..0x8278A7DC goes straight from the accessor to the queue length.
+    const AIModuleIO::AIModuleRequestInterface::ResetOnTrackRequestQueue* lpResetOnTrackRequestQueue =
+        lpInputBuffer->GetAIModuleRequestInterface()->GetResetOnTrackRequestQueue();
+
+    for (s32 liEvent = 0; liEvent < lpResetOnTrackRequestQueue->GetLength(); ++liEvent)
     {
-        return;
-    }
-
-    const AIModuleIO::AIModuleRequestInterface* lpRequests =
-        lpInputBuffer->GetAIModuleRequestInterface();
-    if (lpRequests == 0)
-    {
-        return;
-    }
-
-    const AIModuleIO::AIModuleRequestInterface::ResetOnTrackRequestQueue* lpQueue =
-        lpRequests->GetResetOnTrackRequestQueue();
-
-    for (s32 liRequest = 0; liRequest < lpQueue->GetLength(); ++liRequest)
-    {
-        mResetOnTrackManager.PushResetOnTrackRequest(&lpQueue->GetEvent(liRequest));
-
+        mResetOnTrackManager.PushResetOnTrackRequest(&lpResetOnTrackRequestQueue->GetEvent(liEvent));
     }
     // ---- the STUCK-DRIVER sweep, 0x8278A86C..0x8278A92C (landed 2026-09-04, lane R4's recovery) --------
     // The park that stood here said GetAIDriver / IsStuck / the driver objects "do not exist in this

@@ -32,6 +32,7 @@
 #include "GameSource/Effects/Particles/Native/BrnTrailDataStructures.h"  // TrailSegmentCollection
 #include "GameSource/Effects/Particles/Native/BrnTrailRender.h"          // TrailRenderer
 #include "GameShared/GameClasses/Containers/CgsStack.h"                  // CgsContainers::Stack
+#include "GameShared/GameClasses/Core/CgsAssert.h"                      // CGS_ASSERT_AT
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"    // CgsResource::SafeResourceHandle
 #include "rw/core/base/ostypes.h"                                        // RwRGBAReal
 
@@ -91,7 +92,13 @@ namespace Native
         // :163 -- @0x82277DC8.
         void RemoveEntry(s32 liIndex);
         // :180 / :187 / :193 -- inlined everywhere (EndOfFrame asserts "lnIndex < mnCurrentSize").
-        TrailEmitter* operator[](s32 lnIndex);
+        TrailEmitter* operator[](s32 lnIndex)
+        {
+            // EndOfFrame loads this header path at ARTIST 0x8228C0EC for both reads.
+            CGS_ASSERT_AT(lnIndex < mnCurrentSize, "lnIndex < mnCurrentSize",
+                "..\\..\\..\\GameSource\\Effects/Particles/Native/BrnTrailSystem.h", 182);
+            return mapEmitters[lnIndex];
+        }
         s32 GetSize() const { return mnCurrentSize; }
         operator TrailEmitter**() { return mapEmitters; }
 

@@ -176,8 +176,7 @@ bool RaceBalancingRoute::Prepare(Vector3 lPosition,
         const RouteNode* lpNode = lpRoute->GetNode(liNode);
 
         const u32 luSectionIndex = lpNode->GetSectionIndex();
-        CGS_ASSERT(luSectionIndex < lpAISectionsData->muNumSections,
-                   "luSectionIndex < muNumSections");
+        // The inlined GetAISection owns the line 1201 check at ARTIST 0x827894B0.
         const AISection* lpSection = lpAISectionsData->GetAISection(luSectionIndex);
 
         // Planar length of this segment.

@@ -153,12 +153,6 @@ namespace Native
         --mnCurrentSize;
     }
 
-    TrailEmitter* EmitterArray::operator[](s32 lnIndex)
-    {
-        // BrnTrailSystem.h:182 -- the assert EndOfFrame fires (twice, on the two reads).
-        CGS_ASSERT(lnIndex < mnCurrentSize, "lnIndex < mnCurrentSize");
-        return mapEmitters[lnIndex];
-    }
 
     // =========================================================================================
     // TrailEmitter::AddTrailSegment  @0x8227A9E0
