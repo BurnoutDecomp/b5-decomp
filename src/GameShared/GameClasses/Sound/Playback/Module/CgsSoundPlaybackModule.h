@@ -202,12 +202,15 @@ public:
         // {0, E_FREE_BUFFER, 0, 0, 0, 0.0}).
         void Construct()
         {
-            mpBuffer         = 0;
-            mBufferStatus    = E_FREE_BUFFER;
+            // The statement order the PS3 line table gives the definition (CgsSoundPlaybackModule.cpp:1291..1296:
+            // ReadStream, status, buffer, grace time, voice id, close flag); ARTIST's three inlined copies in
+            // Module::Construct 0x826C0EC0 store in that order.
             mReadStream      = static_cast<CgsFileSystem::StreamDeviceDiskRead*>(0);
+            mBufferStatus    = E_FREE_BUFFER;
+            mpBuffer         = 0;
+            mfGraceWaitTime  = 0.0f;
             mVoiceId         = 0;
             mbQueuedForClose = false;
-            mfGraceWaitTime  = 0.0f;
         }
 
         // h:391 / h:394 / h:414 / h:417 -- their own ledger surface (the buffer

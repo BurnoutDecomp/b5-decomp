@@ -114,9 +114,9 @@ void Module::Construct(s32 li32PoolId)
 
     mDeferredResourceRequestQueue.Construct();
 
-    for (u32 lu = 0; lu < SKU_NUMBER_OF_STREAM_BUFFERS; ++lu)
+    for (s32 lIndex = 0; lIndex < static_cast<s32>(SKU_NUMBER_OF_STREAM_BUFFERS); ++lIndex)   // DWARF CgsSoundPlaybackModule.cpp:103
     {
-        maStreamBuffers[lu].Construct();   // {0, E_FREE_BUFFER, 0, 0, false, 0.0}
+        maStreamBuffers[lIndex].Construct();   // {0, E_FREE_BUFFER, 0, 0, false, 0.0}
     }
 
     mbIsNewModule = true;
