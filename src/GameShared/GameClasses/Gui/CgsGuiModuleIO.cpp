@@ -23,11 +23,12 @@ namespace CgsGui
 {
 namespace CgsGuiModuleIO
 {
-    int OutputBuffer::SetGuiResourceRequestQueue(const GuiResourceRequestQueueStorage* lpRequestQueue)
+    void OutputBuffer::SetGuiResourceRequestQueue(const GuiResourceRequestQueueStorage* lpRequestQueue)
     {
         CGS_ASSERT_AT(lpRequestQueue != 0, "lpRequestQueue != NULL", CGS_ARTIST_FILE, 181);
-        CGS_ASSERT_AT(IsBufferLockedForWriting(), "Not locked for writing", CGS_ARTIST_FILE, 182);
-        return mResourceRequestQueue.Append(*lpRequestQueue) ? 1 : 0;
+        // Streamed assert (ARTIST 0x8285B06C: the message is streamed, line 182).
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 182);
+        mResourceRequestQueue.Append(*lpRequestQueue);   // DWARF h:24: the setter returns void
     }
 
     // X360 0x8285B448-adjacent read twin (original CgsGuiModuleIO.cpp:92): read-lock (bit 4)

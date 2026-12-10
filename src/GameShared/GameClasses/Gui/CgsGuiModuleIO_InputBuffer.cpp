@@ -78,22 +78,19 @@ namespace CgsGuiModuleIO
     //   4. re-assigns the saved temp back into mRendererSet.mCamera.
     // Net: the head is taken from the source; the camera is left unchanged (the original source
     // does `Camera c = mRendererSet.mCamera; mRendererSet = lRenderers; mRendererSet.mCamera = c;`).
-    void InputBuffer::SetImRenderers(const ImRendererSet& lrRenderers)
+    void InputBuffer::SetImRenderers(const ImRendererSet& lRenderers)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+        // Streamed assert on CgsGuiModuleIO.h:378 (ARTIST 0x823C8754, the same header path as GetImRenderers / SetCamera).
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 378);
 
-        // (1) save the existing camera (X360: Camera::Camera(temp, &mRendererSet.mCamera)).
-        CgsGraphics::Camera lSavedCamera = mRendererSet.mCamera;
-        // (2) copy all five renderer pointers at their native width.
-        mRendererSet.mpIm2dRenderBuffer = lrRenderers.mpIm2dRenderBuffer;
-        mRendererSet.mpIm3dRenderBuffer = lrRenderers.mpIm3dRenderBuffer;
-        mRendererSet.mpIm3dRenderBufferUntex = lrRenderers.mpIm3dRenderBufferUntex;
-        mRendererSet.mpIm3dRenderBufferRacePosition = lrRenderers.mpIm3dRenderBufferRacePosition;
-        mRendererSet.mpIm3dRenderBufferMenusAndHud = lrRenderers.mpIm3dRenderBufferMenusAndHud;
-        // (3) assign the source camera (X360: Camera::operator=(&mRendererSet.mCamera, src+0x20)).
-        mRendererSet.mCamera = lrRenderers.mCamera;
-        // (4) restore the saved camera (X360: Camera::operator=(&mRendererSet.mCamera, temp)).
-        mRendererSet.mCamera = lSavedCamera;
+        // DWARF h:380 `Camera lCamera` (references/DecFIGS/dwarfdump/_compile/BrnGameUnity.cpp:7713, the compile-unit entry of this
+        // function, which also names the parameter lRenderers; the per-file dump lists lRendererSet): the destination's camera is
+        // saved (Camera::Camera, ARTIST 0x823C876C), the whole set is
+        // assigned through ImRendererSet's own operator= (five pointers, then Camera::operator=, 0x823C8784..0x823C87A8),
+        // and the saved camera is put back (0x823C87B4): the destination keeps its camera.
+        CgsGraphics::Camera lCamera = mRendererSet.mCamera;
+        mRendererSet = lRenderers;
+        mRendererSet.mCamera = lCamera;
     }
 
     // X360 0x823C5318: write-lock (bit 3); assigns lrCamera into mRendererSet.mCamera (this+0x8040)

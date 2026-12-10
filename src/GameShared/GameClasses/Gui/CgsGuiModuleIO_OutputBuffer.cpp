@@ -81,49 +81,34 @@ namespace CgsGuiModuleIO
     // X360 0x8250C718: write-lock; asserts the source queue ptr is non-null, then bulk-appends
     // it into mOutEvents (VariableEventQueue<18432,16>::Append<4096,16>). The X360 emits both
     // asserts before the Append call, then returns the Append result.
-    int OutputBuffer::AddGuiOutEvents(const GuiEventQueueSmall* lpSourceQueue)
+    void OutputBuffer::AddGuiOutEvents(const GuiEventQueueSmall* lpSourceQueue)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
-        CGS_ASSERT(lpSourceQueue != 0,
-                   "Invalid event queue pointer sent to OutputBuffer::AddGuiOutEvents");
-        return mOutEvents.Append(*lpSourceQueue) ? 1 : 0;
+        // DWARF h:36: void. Both asserts are streamed on the header's lines 268 / 269 (ARTIST 0x8250C7B0 / 0x8250C810).
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 268);
+        CGS_ASSERT_STREAM_AT(lpSourceQueue != 0,
+                             "Invalid event queue pointer sent to OutputBuffer::AddGuiOutEvents", CGS_ARTIST_FILE, 269);
+        mOutEvents.Append(*lpSourceQueue);
     }
 
     // ARTIST8285DC28..DD38, absent from exports. Both assertions precede
     // Append<256,16>; no null guard or derived success contract is added.
     void OutputBuffer::AddGuiOutEvents(const GuiEventQueueTiny* lpSourceQueue)
     {
-        if (!IsBufferLockedForWriting())
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                       CgsDev::Assert::giMessageBufferSize);
-            lMessage << "Not locked for writing\n";
-            CgsDev::Assert::FireAssert(lMessage.GetBuffer(),
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 285));
-            CgsDev::Assert::EndAssert();
-        }
-        if (!lpSourceQueue)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                       CgsDev::Assert::giMessageBufferSize);
-            lMessage << "Invalid event queue pointer sent to OutputBuffer::AddGuiOutEvents";
-            CgsDev::Assert::FireAssert(lMessage.GetBuffer(),
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 286));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 285);
+        CGS_ASSERT_STREAM_AT(lpSourceQueue != 0,
+                             "Invalid event queue pointer sent to OutputBuffer::AddGuiOutEvents", CGS_ARTIST_FILE, 286);
         mOutEvents.Append<256, 16>(*lpSourceQueue);
     }
 
     // X360 0x8285AE20: the GuiModule publication path uses the full-size source
     // queue. Its body is otherwise identical to the small-queue overload above.
-    int OutputBuffer::AddGuiOutEvents(const GuiEventQueue* lpSourceQueue)
+    void OutputBuffer::AddGuiOutEvents(const GuiEventQueue* lpSourceQueue)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
-        CGS_ASSERT(lpSourceQueue != 0,
-                   "Invalid event queue pointer sent to OutputBuffer::AddGuiOutEvents");
-        return mOutEvents.Append(*lpSourceQueue) ? 1 : 0;
+        // DWARF h:33: void. Streamed asserts on the header's lines 251 / 252 (ARTIST 0x8285AEB8 / 0x8285AF18).
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 251);
+        CGS_ASSERT_STREAM_AT(lpSourceQueue != 0,
+                             "Invalid event queue pointer sent to OutputBuffer::AddGuiOutEvents", CGS_ARTIST_FILE, 252);
+        mOutEvents.Append(*lpSourceQueue);
     }
 }
 }

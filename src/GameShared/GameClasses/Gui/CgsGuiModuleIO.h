@@ -91,17 +91,17 @@ namespace CgsGuiModuleIO
         // X360 0x8285AFB0: write-lock (bit 3); asserts the source ptr is non-null, then
         // bulk-appends it into mResourceRequestQueue (VariableEventQueue<2048,16>::
         // Append<2048,16>). Returns the Append result (int/bool).
-        int SetGuiResourceRequestQueue(const GuiResourceRequestQueueStorage* lpRequestQueue);
+        void SetGuiResourceRequestQueue(const GuiResourceRequestQueueStorage* lpRequestQueue);
         // X360 0x823B4130: read-lock (bit 4) handle to the out-event queue.
         const GuiEventQueue* GetOutEventQueue() const;
         // X360 0x8250C718: write-lock (bit 3); asserts the source queue ptr is non-null,
         // then bulk-appends it into mOutEvents. Returns the Append result (int/bool).
-        int AddGuiOutEvents(const GuiEventQueueSmall* lpSourceQueue);
+        void AddGuiOutEvents(const GuiEventQueueSmall* lpSourceQueue);
         // X360 0x8285AE20 (ADDITIVE GROW, GuiModule::BridgeFromModelToOutput): the
         // 18432-byte-source overload -- same write-lock + "Invalid event queue pointer
         // sent to OutputBuffer::AddGuiOutEvents" assert (CgsGuiModuleIO.h:251), then
         // Append<18432,16> into mOutEvents. DECLARATION-ONLY (its own ledger function).
-        int AddGuiOutEvents(const GuiEventQueue* lpSourceQueue);
+        void AddGuiOutEvents(const GuiEventQueue* lpSourceQueue);
         // ARTIST8285DC28; DecFIGS h:182. The View-owned tiny output queue.
         // The original method is void, even though Append leaves r3 residue.
         void AddGuiOutEvents(const GuiEventQueueTiny* lpSourceQueue);

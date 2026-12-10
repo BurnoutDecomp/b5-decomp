@@ -48,7 +48,9 @@ namespace CgsGuiModuleIO
         // Pin the +0x5024 getter return-offset (mGameActionQueue follows mResourceRequestQueue
         // @+4/sizeof 2064 and mOutEvents/sizeof 18448: 4 + 2064 + 18448 == 20516 == 0x5024).
         CGS_STATIC_ASSERT((offsetof(OutputBuffer, mGameActionQueue) == 0x5024), "mGameActionQueue @0x5024 (20516)");
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        // Streamed assert on the header's line 319 (ARTIST 0x823B4268: the file string at 0x82036FD0 names CgsGuiModuleIO.h).
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\CgsGuiModuleIO.h", 319);
         return &mGameActionQueue;
     }
 
@@ -56,7 +58,9 @@ namespace CgsGuiModuleIO
     // at this+0x5024.
     OutputBuffer::GameActionQueueStorage* OutputBuffer::GetGameActionQueue()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        // Streamed assert on the header's line 335 (ARTIST 0x824F79F8, the same file string).
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\CgsGuiModuleIO.h", 335);
         return &mGameActionQueue;
     }
 }
