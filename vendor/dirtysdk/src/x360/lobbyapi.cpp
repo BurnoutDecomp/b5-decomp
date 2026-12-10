@@ -110,66 +110,82 @@ static s32 _LobbyApiDequeueRequestCallback(LobbyApiRefT* pLobbyApi,
     return pLobbyApi->iQueueTail != 0;
 }
 
-static void _LobbyApiDumpLines(LobbyApiRefT* pLobbyApi, const u8* pData, s32 iLineLength)
+static void _LobbyApiDebugWrap(LobbyApiRefT* pLobbyApi, const char* pData, s32 iWrapCol)
 {
-    bool bDone = false;
+    const char* pTemp;
+    const char* pEnd;
+    const char* pEqual;
+    const char* pSpace;
+    char strTemp[128];
+    u32 bDone;
+    s32 iLen;
+
+    // ARTIST 0x82B1B0F8..0x82B1B104: the four bytes come from the literal, the rest from a 124-byte memset
+    strcpy(strTemp, "   ");
+    memset(&strTemp[4], 0, 124);
+    bDone = 0;
     while (!bDone)
     {
-        const u8* pEnd = pData + iLineLength;
-        const u8* pSpace = NULL;
-        const u8* pEqual = NULL;
-        const u8* pScan = pData;
-        while ((pScan < pEnd) && (*pScan != 0) && (*pScan != '\n'))
+        pTemp = pData;
+        pEnd = pData + iWrapCol;
+        pSpace = NULL;
+        pEqual = NULL;
+        while (pTemp < pEnd)
         {
-            if ((*pScan == ' ') || (*pScan == '\t'))
+            if ((*pTemp == ' ') || (*pTemp == '\t'))
             {
-                pSpace = pScan;
+                pSpace = pTemp;
             }
-            if (*pScan == '=')
+            if (*pTemp == '=')
             {
-                pEqual = pScan;
+                pEqual = pTemp;
             }
-            ++pScan;
+            if ((*pTemp == '\n') || (*pTemp == 0))
+            {
+                break;
+            }
+            ++pTemp;
         }
-        if (pScan == pEnd)
+        if (pTemp == pEnd)
         {
             if (pSpace != NULL)
             {
-                pScan = pSpace;
+                pTemp = pSpace;
             }
             else if (pEqual != NULL)
             {
-                pScan = pEqual;
+                pTemp = pEqual;
             }
         }
 
-        const s32 iCopyCount = (s32)(pScan - pData) + 1;
-        char strLine[128] = "   ";
-        strncpy(strLine + 3, (const char*)pData, iCopyCount);
-        const u8 uEnd = *pScan;
-        if (uEnd == 0)
+        iLen = (s32)(pTemp - pData) + 1;
+        strncpy(&strTemp[3], pData, iLen);
+        if (*pTemp == 0)
         {
-            strLine[3 + iCopyCount - 1] = '\n';
-            strLine[3 + iCopyCount] = 0;
-            bDone = true;
+            strTemp[iLen + 2] = '\n';
+            strTemp[iLen + 3] = 0;
+            bDone = 1;
         }
-        else if ((uEnd == '\n') || (uEnd == '\r'))
+        else if ((*pTemp != '\n') && (*pTemp != '\r'))
         {
-            strLine[3 + iCopyCount - 1] = 0;
+            strTemp[iLen + 3] = '\n';
+            strTemp[iLen + 4] = 0;
         }
         else
         {
-            strLine[3 + iCopyCount] = '\n';
-            strLine[3 + iCopyCount + 1] = 0;
+            strTemp[iLen + 3] = 0;
         }
-        LobbyApiPrintfCode(pLobbyApi, "%s", strLine);
-        pData = pScan + 1;
+        LobbyApiPrintfCode(pLobbyApi, "%s", strTemp);
+        pData += iLen;
     }
 }
 
 static void _LobbyApiDebug(LobbyApiRefT* pLobbyApi, s32 iKind, s32 iCode,
-                                 const char* pData, const char* pDirection)
+                                 const char* pData, const char* pHeader)
 {
+    s32 iIdx;
+    s32 bBinData;
+
     if ((pLobbyApi->debugflt != NULL) && (pLobbyApi->debugflt(pLobbyApi->debugref, iKind, iCode, pData) != 0))
     {
         return;
@@ -190,7 +206,7 @@ static void _LobbyApiDebug(LobbyApiRefT* pLobbyApi, s32 iKind, s32 iCode,
         {
             iCode = 0x636f6e6e;
         }
-        else if ((u32)iCode == 0xfefefefe)
+        else if (iCode == (s32)0xfefefefe)
         {
             iCode = 0x64697363;
         }
@@ -200,33 +216,34 @@ static void _LobbyApiDebug(LobbyApiRefT* pLobbyApi, s32 iKind, s32 iCode,
         }
     }
 
-    s32 iLength = 0;
-    bool bBinary = false;
-    for (const u8* pScan = reinterpret_cast<const u8*>(pData); *pScan != 0; ++pScan)
+    // ARTIST 0x82B1B2D0..0x82B1B304: the control-character test reads the byte unsigned, the
+    // tab / newline / carriage-return tests read it as a signed char
+    bBinData = 0;
+    for (iIdx = 0; pData[iIdx] != 0; ++iIdx)
     {
-        if ((*pScan < 0x20) && (*pScan != '\t') && (*pScan != '\n') && (*pScan != '\r'))
+        if (((unsigned char)pData[iIdx] < ' ') && (pData[iIdx] != '\t') && (pData[iIdx] != '\n') && (pData[iIdx] != '\r'))
         {
-            bBinary = true;
+            bBinData = 1;
         }
-        ++iLength;
     }
 
-    LobbyApiPrintfCode(pLobbyApi, "%s: %c%c%c%c/%c%c%c%c (%d)\n", pDirection,
-                      ((u32)iKind >> 24) & 0xff, ((u32)iKind >> 16) & 0xff,
-                      ((u32)iKind >> 8) & 0xff, (u32)iKind & 0xff,
-                      ((u32)iCode >> 24) & 0xff, ((u32)iCode >> 16) & 0xff,
-                      ((u32)iCode >> 8) & 0xff, (u32)iCode & 0xff, iLength);
-    if (iLength == 0)
+    LobbyApiPrintfCode(pLobbyApi, "%s: %c%c%c%c/%c%c%c%c (%d)\n", pHeader,
+                       iKind >> 24, iKind >> 16, iKind >> 8, iKind,
+                       iCode >> 24, iCode >> 16, iCode >> 8, iCode, iIdx);
+    if (iIdx != 0)
     {
-        LobbyApiPrintfCode(pLobbyApi, "   [null data]\n");
-    }
-    else if (bBinary)
-    {
-        LobbyApiPrintfCode(pLobbyApi, "   [binary data]\n");
+        if (bBinData == 1)
+        {
+            LobbyApiPrintfCode(pLobbyApi, "   [binary data]\n");
+        }
+        else
+        {
+            _LobbyApiDebugWrap(pLobbyApi, pData, 80);
+        }
     }
     else
     {
-        _LobbyApiDumpLines(pLobbyApi, reinterpret_cast<const u8*>(pData), 80);
+        LobbyApiPrintfCode(pLobbyApi, "   [null data]\n");
     }
 }
 
@@ -926,48 +943,62 @@ extern "C" const void* LobbyApiInfo(LobbyApiRefT* pLobbyApi, s32 iSelect)
     return pData;
 }
 
-extern "C" s32 LobbyApiCancelCB(LobbyApiRefT* pLobbyApi, s32 iCallbackID)
+// DWARF lobbyapi.c:566; ARTIST expands it inside LobbyApiCancelCB (0x82B1BC50..0x82B1BCA8, including the
+// LobbyApiClearCallback body), so the unity keeps no separate copy of it.
+static s32 _LobbyApiCancelOneShotCB(LobbyApiRefT* pLobbyApi, s32 iId)
 {
-    if (iCallbackID <= 0)
+    LobbyCBQueueRefT* pCBRef;
+    s32 iCallback;
+
+    iCallback = iId & 0xFFFFEFFF;
+    if ((iCallback >= 0) && (iCallback <= 31))
+    {
+        // DWARF lobbyapi.c:567 types pCBRef as LobbyCBQueueRefT*: the one-shot callback's user data (ARTIST
+        // 0x82B1BC6C lwz 0x1aec) is that allocation, freed at 0x82B1BCA0 (DirtyMemFree with 'laip').
+        pCBRef = reinterpret_cast<LobbyCBQueueRefT*>(pLobbyApi->callbacks[iCallback].pUserData);
+        LobbyApiClearCallback(pLobbyApi, iCallback);
+        DirtyMemFree(pCBRef, 1818325097, pLobbyApi->iMemGroup);
+        return 1;
+    }
+    LobbyApiPrintfCode(pLobbyApi,
+                       "_LobbyApiCancelOneShotCB: Invalid callback index %d\n",
+                       iCallback);
+    return 0;
+}
+
+extern "C" s32 LobbyApiCancelCB(LobbyApiRefT* pLobbyApi, s32 iId)
+{
+    LobbyCBQueueRefT* pQueueRef;
+    s32 iQueuePos;
+    s32 iCBCancelled;
+
+    iCBCancelled = 0;
+    if (iId > 0)
+    {
+        if ((iId & 0x1000) != 0)
+        {
+            iCBCancelled = _LobbyApiCancelOneShotCB(pLobbyApi, iId);
+        }
+        else
+        {
+            for (iQueuePos = 0; iQueuePos < pLobbyApi->iQueueTail; ++iQueuePos)
+            {
+                pQueueRef = &pLobbyApi->CallbackQueue[iQueuePos];
+                if ((pQueueRef->iId == iId) || (iId == -1))
+                {
+                    pQueueRef->pCallback = NULL;
+                    iCBCancelled = 1;
+                }
+            }
+        }
+    }
+    else
     {
         LobbyApiPrintfCode(pLobbyApi,
                            "lobbyapi: callback id %d is invalid and cannot be cancelled",
-                           iCallbackID);
-        return 0;
+                           iId);
     }
-
-    if (((u32)iCallbackID & 0x1000) != 0)
-    {
-        const u32 iCallback = (u32)iCallbackID & 0xffffefff;
-        if (iCallback > 31)
-        {
-            LobbyApiPrintfCode(pLobbyApi,
-                               "_LobbyApiCancelOneShotCB: Invalid callback index %d\n",
-                               iCallback);
-            return 0;
-        }
-
-        LobbyGlobalCBRefT* pCallback = &pLobbyApi->callbacks[iCallback];
-        void* pCallbackData = pCallback->pUserData;
-        if (pCallback->eType != LOBBYAPI_CBTYPE_INVALID)
-        {
-            pCallback->eType = LOBBYAPI_CBTYPE_INVALID;
-        }
-        DirtyMemFree(pCallbackData, 1818325097, pLobbyApi->iMemGroup);
-        return 1;
-    }
-
-    s32 iFound = 0;
-    for (s32 iIndex = 0; iIndex < pLobbyApi->iQueueTail; ++iIndex)
-    {
-        LobbyCBQueueRefT* pRequest = &pLobbyApi->CallbackQueue[iIndex];
-        if (pRequest->iId == iCallbackID)
-        {
-            iFound = 1;
-            pRequest->pCallback = NULL;
-        }
-    }
-    return iFound;
+    return iCBCancelled;
 }
 
 extern "C" void LobbyApiDisconnect(LobbyApiRefT* pLobbyApi, s32 iCode)
@@ -1132,43 +1163,42 @@ extern "C" void LobbyApiDestroy(LobbyApiRefT* pLobbyApi)
 extern "C" s32 LobbyApiRequestCB(LobbyApiRefT* pLobbyApi, s32 iKind, const char* pRequest,
                                  LobbyApiCallbackT* pCallback, void* pUserData)
 {
-    const s32 iState = pLobbyApi->state;
-    if ((iState != 0x69646c65) && (iState != 0x61757468) &&
-        (iState != 0x61636374) && (iState != 0x736b6579))
+    LobbyCBQueueRefT* pQueueRef;
+    char strData[768];
+
+    if ((pLobbyApi->state != 0x69646c65) && (pLobbyApi->state != 0x61757468) &&
+        (pLobbyApi->state != 0x61636374) && (pLobbyApi->state != 0x736b6579))
     {
         return -1;
     }
 
-    if (((u32)iKind == 0x6d616472) && (pCallback != NULL)) // madr
+    if ((iKind == 0x6d616472) && (pCallback != NULL) && (LobbyApiListGetHash(pLobbyApi, 1) != NULL)) // madr
     {
-        HasherRef* pHash = LobbyApiListGetHash(pLobbyApi, 1);
-        if (pHash != NULL)
+        DispListRef* pDispList;
+        char strMesg[128];
+        char strPersona[16];
+        s32 iUser;
+        s32 iNumUsers;
+        LobbyApiUserT* pUser;
+        LobbyApiMsgT Msg;
+
+        pDispList = LobbyApiListGetDisp(pLobbyApi, 1);
+        iNumUsers = DispListCount(pDispList);
+        strMesg[0] = 0;
+        TagFieldGetString(TagFieldFind(pRequest, "PERS"), strPersona, sizeof(strPersona), "");
+        for (iUser = 0; iUser < iNumUsers; ++iUser)
         {
-            DispListRef* pDisp = LobbyApiListGetDisp(pLobbyApi, 1);
-            const s32 iCount = DispListCount(pDisp);
-            char strName[16];
-            TagFieldGetString(TagFieldFind(pRequest, "PERS"), strName,
-                              sizeof(strName), "");
-
-            for (s32 iIndex = 0; iIndex < iCount; ++iIndex)
+            pUser = (LobbyApiUserT*)DispListIndex(pDispList, iUser);
+            if (LobbyNameCmp(pUser->name, strPersona) == 0)
             {
-                LobbyApiUserT* pUser = (LobbyApiUserT*)DispListIndex(pDisp, iIndex);
-                if (LobbyNameCmp(strName, pUser->name) == 0)
-                {
-                    char strCachedResponse[128];
-                    strCachedResponse[0] = 0;
-                    TagFieldSetString(strCachedResponse, sizeof(strCachedResponse), "MADDR",
-                                      (const char*)&pUser->MachineAddr);
-
-                    LobbyApiMsgT Msg;
-                    memset(&Msg, 0, sizeof(Msg));
-                    Msg.kind = iKind;
-                    Msg.pData = strCachedResponse;
-                    NetPrintfCode("lobbyapi: found user '%s' in user list; short-circuiting maddr lookup\n",
-                                  pUser->name);
-                    pCallback(pLobbyApi, &Msg, pUserData);
-                    return 0;
-                }
+                TagFieldSetString(strMesg, sizeof(strMesg), "MADDR", (const char*)&pUser->MachineAddr);
+                memset(&Msg, 0, sizeof(Msg));
+                Msg.kind = iKind;
+                Msg.pData = strMesg;
+                NetPrintfCode("lobbyapi: found user '%s' in user list; short-circuiting maddr lookup\n",
+                              pUser->name);
+                pCallback(pLobbyApi, &Msg, pUserData);
+                return 0;
             }
         }
     }
@@ -1177,94 +1207,96 @@ extern "C" s32 LobbyApiRequestCB(LobbyApiRefT* pLobbyApi, s32 iKind, const char*
     {
         LobbyApiPrintfCode(pLobbyApi, "lobbyapi: request/response queue overflow\n");
         NetPrintfCode("lobbyapi: request queue overflow; '%c%c%c%c' request discarded\n",
-                      ((u32)iKind >> 24) & 0xff, ((u32)iKind >> 16) & 0xff,
-                      ((u32)iKind >> 8) & 0xff, (u32)iKind & 0xff);
+                      (iKind >> 24) & 0xff, (iKind >> 16) & 0xff,
+                      (iKind >> 8) & 0xff, iKind & 0xff);
         return -2;
     }
 
-    const s32 iQueueIndex = pLobbyApi->iQueueTail;
-    LobbyCBQueueRefT* pQueueEntry = &pLobbyApi->CallbackQueue[iQueueIndex];
+    pQueueRef = &pLobbyApi->CallbackQueue[pLobbyApi->iQueueTail];
     ++pLobbyApi->iQueueTail;
-    memset(pQueueEntry, 0, sizeof(*pQueueEntry));
-    pQueueEntry->iKind = iKind;
-    pQueueEntry->pCallback = pCallback;
-    pQueueEntry->pUserData = pUserData;
-    pQueueEntry->iTick = (s32)CommUDPTick(pLobbyApi->net);
-    pQueueEntry->iId = pLobbyApi->iCallbackID;
+    memset(pQueueRef, 0, sizeof(*pQueueRef));
+    pQueueRef->iKind = iKind;
+    pQueueRef->pCallback = pCallback;
+    pQueueRef->pUserData = pUserData;
+    pQueueRef->iTick = (s32)CommUDPTick(pLobbyApi->net);
+    pQueueRef->iId = pLobbyApi->iCallbackID;
     ++pLobbyApi->iCallbackID;
     if (pLobbyApi->iCallbackID >= 4096)
     {
         pLobbyApi->iCallbackID = 1;
     }
-    pQueueEntry->iSeqn = -1;
+    pQueueRef->iSeqn = -1;
 
-    char strModifiedRequest[0x300];
-    const char* pWireRequest = pRequest;
-    if (((u32)iKind == 0x61757468) || ((u32)iKind == 0x61636374) ||
-        ((u32)iKind == 0x70617373)) // auth/acct/pass
+    s32 iResult;
+
+    if ((iKind == 0x61757468) || (iKind == 0x61636374) || (iKind == 0x70617373)) // auth/acct/pass
     {
-        TagFieldDupl(strModifiedRequest, sizeof(strModifiedRequest), pLobbyApi->strVersion);
-        TagFieldMerge(strModifiedRequest, sizeof(strModifiedRequest), pRequest);
+        char strPass[32];
 
-        char strPassword[32];
-        char* pEncryptedPassword = &strPassword[1];
-        pEncryptedPassword[-1] = '~';
-        TagFieldGetString(TagFieldFind(strModifiedRequest, "PASS"), pEncryptedPassword,
-                          31, "");
-        CryptSSC2StringEncrypt(pEncryptedPassword, 31, pEncryptedPassword,
-                               (const u8*)pLobbyApi->skey, 16, 16);
-        TagFieldSetString(strModifiedRequest, sizeof(strModifiedRequest), "PASS", strPassword);
-        pWireRequest = strModifiedRequest;
+        TagFieldDupl(strData, sizeof(strData), pLobbyApi->strVersion);
+        TagFieldMerge(strData, sizeof(strData), pRequest);
+        TagFieldGetString(TagFieldFind(strData, "PASS"), &strPass[1], 31, "");
+        strPass[0] = '~';
+        CryptSSC2StringEncrypt(&strPass[1], 31, &strPass[1], (const u8*)pLobbyApi->skey, 16, 16);
+        TagFieldSetString(strData, sizeof(strData), "PASS", strPass);
+        pRequest = strData;
     }
 
-    if ((u32)iKind == 0x736e6170) // snap
+    if (iKind == 0x736e6170) // snap
     {
-        const s32 iChannel = TagFieldGetNumber(TagFieldFind(pWireRequest, "CHAN"), 0);
-        if (((u32)iChannel - 5) <= 3)
+        s32 iChan;
+
+        iChan = TagFieldGetNumber(TagFieldFind(pRequest, "CHAN"), 0);
+        if ((iChan > 4) && (iChan <= 8))
         {
-            LobbyApiListFlush(pLobbyApi, iChannel);
+            LobbyApiListFlush(pLobbyApi, iChan);
         }
         pLobbyApi->snapchan = 0;
         ++pLobbyApi->snapopen;
     }
 
-    if ((u32)iKind == 0x6d6f7665) // move
+    if (iKind == 0x6d6f7665) // move
     {
-        if (LobbyApiListGetHash(pLobbyApi, 0) != NULL)
+        HasherRef* pHash;
+
+        pHash = LobbyApiListGetHash(pLobbyApi, 0);
+        if (pHash != NULL)
         {
-            char strRoomName[36];
-            TagFieldGetString(TagFieldFind(pWireRequest, "NAME"), strRoomName,
-                              sizeof(strRoomName), "");
-            if (strRoomName[0] != 0)
+            LobbyApiRoomRecordPrefixT* pRoom;
+            char strRoom[36];
+
+            TagFieldGetString(TagFieldFind(pRequest, "NAME"), strRoom, sizeof(strRoom), "");
+            if (strRoom[0] != 0)
             {
-                DispListRef* pDisp = LobbyApiListGetDisp(pLobbyApi, 0);
-                DispListT* pItem = LobbyApiListFindByName(pLobbyApi, 0, strRoomName);
-                if (pItem != NULL)
+                DispListRef* pDispList;
+                DispListT* pDispElem;
+
+                pDispList = LobbyApiListGetDisp(pLobbyApi, 0);
+                pDispElem = LobbyApiListFindByName(pLobbyApi, 0, strRoom);
+                if (pDispElem != NULL)
                 {
-                    LobbyApiRoomRecordPrefixT* pRoom =
-                        (LobbyApiRoomRecordPrefixT*)DispListGet(pDisp, pItem);
-                    TagFieldDupl(strModifiedRequest, sizeof(strModifiedRequest), pWireRequest);
-                    TagFieldSetNumber(strModifiedRequest, sizeof(strModifiedRequest),
-                                      "IDENT", pRoom->iIdent);
-                    pWireRequest = strModifiedRequest;
+                    pRoom = (LobbyApiRoomRecordPrefixT*)DispListGet(pDispList, pDispElem);
+                    TagFieldDupl(strData, sizeof(strData), pRequest);
+                    TagFieldSetNumber(strData, sizeof(strData), "IDENT", pRoom->iIdent);
+                    pRequest = strData;
                 }
             }
         }
     }
 
-    const s32 iSnoopResult = LobbyApiXenonSnoopRequest(pLobbyApi->pXenon, iKind,
-                                                       pWireRequest, pQueueEntry->iId);
-    if (iSnoopResult < 0)
+    iResult = LobbyApiXenonSnoopRequest(pLobbyApi->pXenon, iKind, pRequest, pQueueRef->iId);
+    if (iResult < 0)
     {
-        LobbyCBQueueRefT Request;
-        _LobbyApiDequeueRequestCallback(pLobbyApi, &Request, iKind);
-        return iSnoopResult;
+        LobbyCBQueueRefT TheRef;
+
+        _LobbyApiDequeueRequestCallback(pLobbyApi, &TheRef, iKind);
+        return iResult;
     }
-    if (iSnoopResult == 0)
+    if (iResult == 0)
     {
-        LobbyApiAriesRequest(pLobbyApi, iKind, pWireRequest, pQueueEntry->iId);
+        LobbyApiAriesRequest(pLobbyApi, iKind, pRequest, pQueueRef->iId);
     }
-    return pQueueEntry->iId;
+    return pQueueRef->iId;
 }
 
 extern "C" s32 LobbyApiStatus(LobbyApiRefT* pLobbyApi, s32 iSelect, void* pBuf, s32 iBufLen)
