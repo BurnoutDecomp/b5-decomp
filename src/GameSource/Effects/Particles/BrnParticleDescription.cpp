@@ -1,6 +1,7 @@
 #include "GameSource/Effects/Particles/BrnParticleDescription.h"
 
 #include <cctype>   // std::tolower (X360 calls libc tolower @ each byte)
+#include <cstring>
 
 // Out-of-line body for BrnParticle::ParticleDescription::HashString.
 //
@@ -13,31 +14,16 @@
 
 namespace BrnParticle
 {
-    u32 ParticleDescription::HashString( const char* lpcName )
+    u32 ParticleDescription::HashString(const char* lpString)
     {
-        u32 luHash = (u32)0x811C9DC5;   // -2128831035 (FNV-1a 32-bit offset basis)
-
-        // Measure length (walk to and past the NUL, as the X360 does), then fold the
-        // real characters [0 .. luLength-1].
-        const char* lpcStart = lpcName;
-        const char* lpcCursor = lpcStart;
-        while ( *lpcCursor++ )
-            ;
-        u32 luIndex = 0;
-        u32 luLength = (u32)( lpcCursor - lpcStart - 1 );
-
-        if ( luLength != 0 )
+        // ARTIST 0x82277008..0x82277010 loads the FNV-1a offset basis.
+        u32 uHash = 0x811C9DC5u;
+        const u32 uLengthOfString = std::strlen(lpString);
+        for (u32 uByte = 0; uByte < uLengthOfString; ++uByte)
         {
-            do
-            {
-                char lcChar = lpcName[luIndex];
-                u8 luChar = (u8)std::tolower( lcChar );
-                ++luIndex;
-                luHash = 0x01000193 * ( luChar ^ luHash );
-            }
-            while ( luIndex < luLength );
+            // ARTIST 0x82277040..0x82277064 masks the lowercased byte and multiplies by the FNV prime.
+            uHash = 0x01000193u * (static_cast<u8>(std::tolower(lpString[uByte])) ^ uHash);
         }
-
-        return luHash;
+        return uHash;
     }
 }
