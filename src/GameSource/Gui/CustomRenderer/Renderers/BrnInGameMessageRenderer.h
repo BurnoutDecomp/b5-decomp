@@ -107,7 +107,7 @@ namespace BrnGui
             // inlined bodies name h:494 for GetNext and h:525 for SetInUse).
             const CgsUnicode::CgsUtf8* GetText() { return macMessageText; }
             InGameMessage* GetNext() const { return mpNextMessage; }
-            void SetNext(InGameMessage* lpNextMessage) { mpNextMessage = lpNextMessage; }
+            void SetNext(InGameMessage* lpNextMessage);   // DWARF h:131, body in BrnInGameMessageRenderer.cpp:2070
             bool GetInUse() const { return mbInUse; }
             void SetInUse(bool lbInUse) { mbInUse = lbInUse; }
             f32 GetStringWidth() const { return mfStringWidth; }
@@ -183,8 +183,20 @@ namespace BrnGui
         bool RequestNewRoadRulesScore();                         // 0x82468E20 (parked -- see .cpp)
 
         static const s32 K_MAX_INGAME_MESSAGES = 8;              // DWARF :290
+        static f32 mfMessageGap;                                 // DWARF BrnInGameMessageRenderer.cpp:68 (`extern float32_t mfMessageGap`), ARTIST 0x82F25BB0
         static rw::RGBA K_BACKGROUND_COLOURS_BLACK;              // DWARF BrnInGameMessageRenderer.cpp:72, ARTIST 0x82F25BB4
+        static rw::RGBA K_MARKER_COLOURS_WHITE;                  // DWARF BrnInGameMessageRenderer.cpp:75, ARTIST 0x82F25BC0
+        static rw::RGBA K_MARKER_COLOURS_ORANGE;                 // DWARF BrnInGameMessageRenderer.cpp:76, ARTIST 0x82F25BC4
         static const f32 K_MESSAGE_FADEOUT_TIME;                 // DWARF BrnInGameMessageRenderer.cpp:41, ARTIST 0x82054F24 (0.3f)
+        static const f32 KF_DEFAULT_MESSAGE_GAP;                 // DWARF BrnInGameMessageRenderer.cpp:67 (100.0f)
+        // DWARF BrnInGameMessageRenderer.cpp:83 / :84 / :85 / :125 / :143: the ticker's string tables and count.
+        static const char KAC_LATESTRULEBREAKERS_STRINGID[24];   // ARTIST 0x82054FC0
+        static const char KAC_AUTOSAVE_STRING[7];                // ARTIST 0x82054FD8
+        static const char KAC_RECONNECT_CONTROLLER_STRING[24];   // ARTIST 0x82054FE0
+        static const char* KPAC_BREAKINGNEWS_MESSAGES_IDS[4];    // ARTIST 0x82F2584C (.data: reloaded at each use)
+        static const s32 KI_NUM_BREAKINGNEWS_MESSAGES = 4;       // DWARF :143
+        static const f32 K_MESSAGE_HEIGHT;                       // DWARF BrnInGameMessageRenderer.cpp:52, ARTIST 0x82054F38 (44.0f)
+        static const f32 K_MESSAGE_START_POS_X;                  // DWARF BrnInGameMessageRenderer.cpp:54, ARTIST 0x82054F3C (1280.0f)
 
         // ---- members (DWARF order; console offsets in the header banner) ---------------
         InGameMessage               maMessages[K_MAX_INGAME_MESSAGES];   // +8

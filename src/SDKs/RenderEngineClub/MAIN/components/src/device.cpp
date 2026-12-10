@@ -206,10 +206,12 @@ namespace renderengine
             gpDeviceDepthBuffer = 0;
         }
 
-        const Texture2D::Parameters front = {
-            0, m_parameterCopy.frontBufferWidth, m_parameterCopy.frontBufferHeight, 1,
-            m_parameterCopy.frontBufferFormat
-        };
+        Texture2D::Parameters front;
+        front.SetFlags(0);
+        front.SetWidth(m_parameterCopy.frontBufferWidth);
+        front.SetHeight(m_parameterCopy.frontBufferHeight);
+        front.SetMipLevels(1);
+        front.SetFormat(m_parameterCopy.frontBufferFormat);
         rw::ResourceDescriptor descriptor = Texture2D::GetResourceDescriptor(front);
         descriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor();
         rw::Resource resource = rw::ResourceAllocatorRegistry::GetDefaultAllocator()->Allocate(descriptor, 0);

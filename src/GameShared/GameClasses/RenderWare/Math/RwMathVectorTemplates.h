@@ -152,6 +152,9 @@ public:
     // spelling follows this file's own Vector2Template/Vector3Template precedent above.
     // Layout unchanged (mX@+0, mY@+8, mZ@+16, mW@+24 for Type == double; no vtable).
     Vector4Template() {}
+    // DWARF vector4.h:47 -- the same-type copy constructor, lane by lane (ARTIST's RoadSign copy constructor
+    // 0x8244BAD8 copies the two Vector4 rows with lfs / stfs per lane, the implicit copy would move words).
+    Vector4Template(const Vector4Template& lrOther) : mX(lrOther.mX), mY(lrOther.mY), mZ(lrOther.mZ), mW(lrOther.mW) {}
     // DWARF vector4.h:94 -- the explicit lane-wise copy assignment.
     Vector4Template& operator=(const Vector4Template& lrOther) { mX = lrOther.mX; mY = lrOther.mY; mZ = lrOther.mZ; mW = lrOther.mW; return *this; }
     void Set(Type lX, Type lY, Type lZ, Type lW) { mX = lX; mY = lY; mZ = lZ; mW = lW; }

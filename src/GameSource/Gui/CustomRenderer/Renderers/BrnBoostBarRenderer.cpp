@@ -348,31 +348,36 @@ void BoostBarRenderer::Destruct()
 //          HandleFirstEvent;
 //   377 -- the camera-transition gate: sub-modes 0/2 mark a transition in progress, 1/3 clear
 //          it and hold the bar for KF_TRANSISTION_CAM_STOP_TIME (0.25s) past the stop.
-void BoostBarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType)
+void BoostBarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType)
 {
     CGS_ASSERT_STREAM_AT(lpEvent,
         " null event passed ", CGS_ARTIST_FILE, 630);
 
-    switch (liEventType)
+    switch (lEventType)
     {
     case 64:
         {
-            GuiCache* const* lppGuiCache = reinterpret_cast<GuiCache* const*>(lpEvent);
-            CGS_ASSERT_STREAM_AT(*lppGuiCache,
+            // DWARF cpp:693 `const GuiEventCache* lpCacheEvent` (ARTIST 0x8244A490 reads the cache pointer at +0).
+            const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);
+            CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0,
                 "Invalid GUI cache pointer", CGS_ARTIST_FILE, 694);
-            mpGuiCache = *lppGuiCache;
+            mpGuiCache = lpCacheEvent->mpCachePointer;
         }
         break;
 
     case 206:
         {
+            // DWARF cpp:636 `const GuiEventBoostInfo* lpBoostBarInfo`. GuiEventBoostInfo is a bare 28-byte record in this
+            // tree (BrnGuiEventTypeDefs.h:2937: the event base is not part of the record), so the event pointer is
+            // reinterpreted; ARTIST passes the event pointer itself to HandleFirstEvent (0x8244A474).
+            const GuiEventBoostInfo* lpBoostBarInfo = reinterpret_cast<const GuiEventBoostInfo*>(lpEvent);
             // The 28-byte payload copied whole (the console's 7-dword loop into +132).
-            mGuiEventBoostInfo = *reinterpret_cast<const GuiEventBoostInfo*>(lpEvent);
+            mGuiEventBoostInfo = *lpBoostBarInfo;
 
             CGS_ASSERT_STREAM_AT(mGuiEventBoostInfo.mfMaxBoost > 0.0f,
                 "Max boost is zero. Should never be told car can have zero boost. Crazy value from bridge?", CGS_ARTIST_FILE, 640);
             CGS_ASSERT_STREAM_AT(mGuiEventBoostInfo.mfBoostAmount >= 0.0f,
-                "Current boost is less than zero. Should never be told boost is less than zero. Crazy value from bridge?", CGS_ARTIST_FILE_BRNBOOSTBARRENDERER_H, 641);
+                "Current boost is less than zero. Should never be told boost is less than zero. Crazy value from bridge?", CGS_ARTIST_FILE, 641);
             CGS_ASSERT_STREAM_AT(mGuiEventBoostInfo.mfBoostAmount <= mGuiEventBoostInfo.mfMaxBoost,
                 "Current boost is more than max. Should never be told boost is more than max. Crazy value from bridge?", CGS_ARTIST_FILE, 642);
 
@@ -383,27 +388,33 @@ void BoostBarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventTyp
 
             if (mbFirstFrame)
             {
-                HandleFirstEvent(&mGuiEventBoostInfo);
+                HandleFirstEvent(lpBoostBarInfo);
                 mbFirstFrame = false;
             }
         }
         break;
 
     case 377:
-        switch (*reinterpret_cast<const s32*>(lpEvent))
         {
-        case 0:
-        case 2:
-            mbCameraTransitionInProgress = true;
-            break;
-        case 1:
-        case 3:
-            mbCameraTransitionInProgress = false;
-            // KF_TRANSISTION_CAM_STOP_TIME (cpp:111) = 0.25s past the stop.
-            mfCameraTransitionStopTime = mpGuiCache->GetTime() + 0.25f;
-            break;
-        default:
-            break;
+            // DWARF cpp:662 `const GuiPlayerCrashingStateChangeEvent* lpCrashedEvent`; the tree's class is the bare
+            // state word (BrnGuiEventTypeDefs.h:1704), so the event pointer is reinterpreted.
+            const GuiPlayerCrashingStateChangeEvent* lpCrashedEvent =
+                reinterpret_cast<const GuiPlayerCrashingStateChangeEvent*>(lpEvent);
+            switch (lpCrashedEvent->meCurrentState)
+            {
+            case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_CRASHED:
+            case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_TAKEDOWN:
+                mbCameraTransitionInProgress = false;
+                // KF_TRANSISTION_CAM_STOP_TIME (cpp:111) = 0.25s past the stop.
+                mfCameraTransitionStopTime = mpGuiCache->GetTime() + 0.25f;
+                break;
+            case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_CRASHED:
+            case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_TAKEDOWN:
+                mbCameraTransitionInProgress = true;
+                break;
+            default:
+                break;
+            }
         }
         break;
 
@@ -1299,10 +1310,14 @@ u8 BoostBarRenderer::CalculateBoostShardAlpha(f32 lfShardLifetime, f32 lfBaseAlp
 // chained-inactive clip mask -- the BACKGROUND texture over the given rect, its U window
 // tiling 20 repeats per unit of bar width (the same 20.0 the shatter lattice's U scale uses),
 // V spanning once.
-void BoostBarRenderer::SetChainedInactiveMask(Im2dCommandBuffer* lpRenderBuffer, Vector4 lv4Rect)
+void BoostBarRenderer::SetChainedInactiveMask(Im2dCommandBuffer* lpIm2dRenderBuffer, Vector4 lv4BackgroundRect)
 {
-    const Vector4 lv4MaskUVs( 0.0f, 0.0f, 20.0f * (lv4Rect.GetZ().GetFloat() - lv4Rect.GetX().GetFloat()), 1.0f );
-    BrnGui::SetMaskRect(lpRenderBuffer, mpBackgroundTextureState, lv4Rect, lv4MaskUVs);
+    // DWARF cpp:2187 `Vector4 lv4BoostUvRect`; its call list is the four-VecFloat constructor with
+    // GetVecFloat_Zero / GetVecFloat_One and the z - x axis subtraction; ARTIST 0x824536B8..0x8245373C is VMX.
+    Vector4 lv4BoostUvRect(rw::math::vpu::GetVecFloat_Zero(), rw::math::vpu::GetVecFloat_Zero(),
+                           (lv4BackgroundRect.GetZ() - lv4BackgroundRect.GetX()) * 20.0f,   // 0x820054CC
+                           rw::math::vpu::GetVecFloat_One());
+    BrnGui::SetMaskRect(lpIm2dRenderBuffer, mpBackgroundTextureState, lv4BackgroundRect, lv4BoostUvRect);
 }
 
 // Faithful port of X360 CalculateShardVertices @0x8244B248 (PS3 0x3F9FA8): rebuild the 5x7

@@ -2,6 +2,7 @@
 #define BRN_ROAD_SIGN_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // rw::math::fpu::Vector4Template (DWARF's `Vector4`)
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h" // CgsGraphics::Basic2dColouredVertex::Vector2 (the 2-float pair the DWARF spells Basic2dColouredVertex::Vector2)
 
 // BrnGui::RoadSign -- a single road-sign nav record drawn by the crash-nav icon renderer
@@ -52,11 +53,10 @@ namespace BrnGui
             E_SIGNSIZE_COUNT = 4,
         };
 
-        // DWARF :60 -- Vector4[2]. Held as two 4-float rows rather than the 16-byte VMX
-        // Vector4 so the record stays copy-assignable POD storage and the console's 8-float
-        // head is reproduced exactly (the copy functions move all 20 leading floats with
-        // plain lfs/stfs, never lvx128 -- this block is NOT vector-aligned on the console).
-        f32                  mavTextBoxBounds[2][4];      // +0x00 (DWARF :60)
+        // DWARF :60 -- Vector4[2]: the scalar fpu type (RoadSignList::Construct's DWARF call list names
+        // rw::math::fpu::Vector4Template<float>::Set), four lanes each, no vector alignment: the
+        // implicit copy moves all 20 leading floats with plain lfs/stfs, never lvx128.
+        rw::math::fpu::Vector4Template<f32> mavTextBoxBounds[2];   // +0x00 (DWARF :60)
         CgsGraphics::Basic2dColouredVertex::Vector2 mavIndividualTextOffsets[2]; // +0x20 (DWARF :61)
         CgsGraphics::Basic2dColouredVertex::Vector2 mvCoords;                    // +0x30 (DWARF :62) map position
         CgsGraphics::Basic2dColouredVertex::Vector2 mvPoleOffset;                // +0x38 (DWARF :63)
@@ -67,9 +67,8 @@ namespace BrnGui
         const char*          mapcText[2];                 // +0x5C (DWARF :68) the two text lines
         const char*          mpcRoadId;                   // +0x64 (DWARF :69) the road's string id
 
-        RoadSign() {}
-        RoadSign(const RoadSign& lrOther);              // @ 0x8244BAD8
-        RoadSign& operator=(const RoadSign& lrOther);   // @ 0x8244BBB8
+        // DWARF declares no constructor, copy constructor or assignment operator: ARTIST's copy functions
+        // 0x8244BAD8 / 0x8244BBB8 are the compiler-generated member-wise copies.
     };
 }
 

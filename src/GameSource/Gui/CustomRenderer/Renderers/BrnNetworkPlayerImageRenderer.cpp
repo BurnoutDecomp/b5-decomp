@@ -128,7 +128,7 @@ namespace BrnGui
     // ---- Prepare @ 0x82451560 ----------------------------------------------------
     // The staged async prepare. Each call advances the state machine by one step and
     // returns true only once E_PREPARESTAGE_DONE is reached.
-    bool NetworkPlayerImageRenderer::Prepare(CgsGui::GuiEventQueueSmall* /*lpEventQueue*/,
+    bool NetworkPlayerImageRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpOutputEventQueue,
                                              rw::IResourceAllocator* lpHeapAllocator,
                                              rw::IResourceAllocator* lpTextureAllocator)
     {
@@ -144,96 +144,103 @@ namespace BrnGui
         {
             mePrepareStage = E_PREPARESTAGE_TEXTURES;
 
+            // DWARF's function-scope locals, cpp:160..:166 (the PS3 build compiles the stream
+            // block at cpp:280 and these, nothing else).
+            renderengine::Texture2D::Parameters lTextureParams;
+            renderengine::Texture2D::Parameters lCompressedTextureParams;
+            renderengine::Texture2D::ResourceDescriptor lTextureDesc;
+            renderengine::Texture2D::ResourceDescriptor lCompressedTextureDesc;
+            rw::Resource lResource;
+            s32 liIndex;
+            s32 liTextureIndex;
+            // The X360 build has a third, YUY2 texture (maapYUY2TextureBuffer, the 0x82057268 assert
+            // string, the assert on line 217) that the PS3 build lacks, so DWARF lists no locals for
+            // it. ARTIST builds its parameters and descriptor like the two above: a third
+            // Texture2D::GetResourceDescriptor call (0x824516C4, the first of three) whose result is
+            // copied into a descriptor of its own (0x82451630 / 0x82451754 stores).
+            // PROVISIONAL NAME: no DWARF/PS3/SDK name found for the pair; ARTIST 0x824516C4.
+            renderengine::Texture2D::Parameters lYUY2TextureParams;
+            renderengine::Texture2D::ResourceDescriptor lYUY2TextureDesc;
+            lYUY2TextureParams.SetFlags(0u);
+            lYUY2TextureParams.SetWidth(KU_TEXTURE_WIDTH);
+            lYUY2TextureParams.SetHeight(KU_TEXTURE_HEIGHT);
+            lYUY2TextureParams.SetMipLevels(1u);
+            lYUY2TextureParams.SetFormat(renderengine::PIXELFORMAT_G8B8);
+            lYUY2TextureDesc = renderengine::Texture2D::GetResourceDescriptor(lYUY2TextureParams);
 
-            // Build the three resource descriptors: normal (A1R5G5B5), YUY2 (G8B8) and
-            // compressed (DXT1), all 160x120, one mip. The X360 fills a Texture2D::Parameters
-            // for each then snapshots the resulting descriptor (10 u32s) onto the stack.
-            renderengine::Texture2D::Parameters lNormalParams;
-            lNormalParams.muWidth     = KU_TEXTURE_WIDTH;
-            lNormalParams.muHeight    = KU_TEXTURE_HEIGHT;
-            lNormalParams.muNumLevels = 1u;
-            lNormalParams.meFormat    = renderengine::PIXELFORMAT_A1R5G5B5;
-            lNormalParams.muFlags     = 0u;
+            lTextureParams.SetFlags(0u);
+            lTextureParams.SetWidth(KU_TEXTURE_WIDTH);
+            lTextureParams.SetHeight(KU_TEXTURE_HEIGHT);
+            lTextureParams.SetMipLevels(1u);
+            lTextureParams.SetFormat(renderengine::PIXELFORMAT_A1R5G5B5);
+            lTextureDesc = renderengine::Texture2D::GetResourceDescriptor(lTextureParams);
 
-            renderengine::Texture2D::Parameters lYUY2Params = lNormalParams;
-            lYUY2Params.meFormat = renderengine::PIXELFORMAT_G8B8;
+            lCompressedTextureParams.SetFlags(0u);
+            lCompressedTextureParams.SetWidth(KU_TEXTURE_WIDTH);
+            lCompressedTextureParams.SetHeight(KU_TEXTURE_HEIGHT);
+            lCompressedTextureParams.SetMipLevels(1u);
+            lCompressedTextureParams.SetFormat(renderengine::PIXELFORMAT_DXT1);
+            lCompressedTextureDesc = renderengine::Texture2D::GetResourceDescriptor(lCompressedTextureParams);
 
-            renderengine::Texture2D::Parameters lCompressedParams = lNormalParams;
-            lCompressedParams.meFormat = renderengine::PIXELFORMAT_DXT1;
-
-            renderengine::Texture2D::ResourceDescriptor lNormalDesc;
-            renderengine::Texture2D::ResourceDescriptor lYUY2Desc;
-            renderengine::Texture2D::ResourceDescriptor lCompressedDesc;
-            lNormalDesc = renderengine::Texture2D::GetResourceDescriptor(lNormalParams);
-            lYUY2Desc = renderengine::Texture2D::GetResourceDescriptor(lYUY2Params);
-            lCompressedDesc = renderengine::Texture2D::GetResourceDescriptor(lCompressedParams);
-
-            // Allocate + lock + clear every buffered texture from the texture allocator.
-            for (s32 liDisplay = 0; liDisplay < KI_MAX_NUM_TEXTURES_TO_DISPLAY; ++liDisplay)
+            for (liTextureIndex = 0; liTextureIndex < KI_MAX_NUM_TEXTURES_TO_DISPLAY; ++liTextureIndex)
             {
-                for (s32 liBuffer = 0; liBuffer < KI_NUM_TEXTURES_TO_BUFFER; ++liBuffer)
+                for (liIndex = 0; liIndex < KI_NUM_TEXTURES_TO_BUFFER; ++liIndex)
                 {
-                    // Normal (A1R5G5B5) texture into the resource memory the allocator hands out.
-                    renderengine::Texture2D* lpNormal = AllocateTexture(
-                        mpTextureAllocator, lNormalDesc, lNormalParams);
-                    maapTextureBuffer[liDisplay][liBuffer] = lpNormal;
-                    CGS_ASSERT_AT(maapTextureBuffer[liDisplay][liBuffer],
-                               "maapTextureBuffer[ liTextureIndex ][ liIndex ]", CGS_ARTIST_FILE, 232);
-                    maapTextureBuffer[liDisplay][liBuffer]->Lock(0, 0, 0, maaLockedTextures[liDisplay][liBuffer]);
-                    memset(maaLockedTextures[liDisplay][liBuffer].mpPixelData, 0,
-                           maaLockedTextures[liDisplay][liBuffer].muStride *
-                               maaLockedTextures[liDisplay][liBuffer].muHeight);
+                    lResource = mpTextureAllocator->Allocate(lTextureDesc, 0);
+                    maapTextureBuffer[liTextureIndex][liIndex] =
+                        renderengine::Texture2D::Initialize(lResource, lTextureParams);
+                    CGS_ASSERT_AT(maapTextureBuffer[liTextureIndex][liIndex],
+                                  "maapTextureBuffer[ liTextureIndex ][ liIndex ]", CGS_ARTIST_FILE, 207);
+                    maapTextureBuffer[liTextureIndex][liIndex]->Lock(0, 0, 0, maaLockedTextures[liTextureIndex][liIndex]);
+                    memset(maaLockedTextures[liTextureIndex][liIndex].mpPixelData, 0,
+                           maaLockedTextures[liTextureIndex][liIndex].muStride *
+                               maaLockedTextures[liTextureIndex][liIndex].muHeight);
 
-                    // YUY2 (G8B8) texture.
-                    renderengine::Texture2D* lpYUY2 = AllocateTexture(
-                        mpTextureAllocator, lYUY2Desc, lYUY2Params);
-                    maapYUY2TextureBuffer[liDisplay][liBuffer] = lpYUY2;
-                    CGS_ASSERT_AT(maapYUY2TextureBuffer[liDisplay][liBuffer],
-                               "maapYUY2TextureBuffer[ liTextureIndex ][ liIndex ]", CGS_ARTIST_FILE, 217);
-                    maapYUY2TextureBuffer[liDisplay][liBuffer]->Lock(0, 0, 0, maaLockedYUY2Textures[liDisplay][liBuffer]);
-                    memset(maaLockedYUY2Textures[liDisplay][liBuffer].mpPixelData, 0,
-                           maaLockedYUY2Textures[liDisplay][liBuffer].muStride *
-                               maaLockedYUY2Textures[liDisplay][liBuffer].muHeight);
+                    lResource = mpTextureAllocator->Allocate(lYUY2TextureDesc, 0);
+                    maapYUY2TextureBuffer[liTextureIndex][liIndex] =
+                        renderengine::Texture2D::Initialize(lResource, lYUY2TextureParams);
+                    CGS_ASSERT_AT(maapYUY2TextureBuffer[liTextureIndex][liIndex],
+                                  "maapYUY2TextureBuffer[ liTextureIndex ][ liIndex ]", CGS_ARTIST_FILE, 217);
+                    maapYUY2TextureBuffer[liTextureIndex][liIndex]->Lock(0, 0, 0, maaLockedYUY2Textures[liTextureIndex][liIndex]);
+                    memset(maaLockedYUY2Textures[liTextureIndex][liIndex].mpPixelData, 0,
+                           maaLockedYUY2Textures[liTextureIndex][liIndex].muHeight *
+                               maaLockedYUY2Textures[liTextureIndex][liIndex].muStride);
 
-                    maabRenderTexture[liDisplay][liBuffer]           = false;
-                    maabRenderCompressedTexture[liDisplay][liBuffer] = false;
-                    maabRenderYUY2Texture[liDisplay][liBuffer]       = false;
+                    maabRenderTexture[liTextureIndex][liIndex]           = false;
+                    maabRenderCompressedTexture[liTextureIndex][liIndex] = false;
+                    maabRenderYUY2Texture[liTextureIndex][liIndex]       = false;
                 }
 
-                // Compressed (DXT1) texture -- single-buffered per display index.
-                renderengine::Texture2D* lpCompressed = AllocateTexture(
-                    mpTextureAllocator, lCompressedDesc, lCompressedParams);
-                mapCompressedTextureBuffer[liDisplay] = lpCompressed;
-                CGS_ASSERT_AT(mapCompressedTextureBuffer[liDisplay],
-                           "mapCompressedTextureBuffer[ liTextureIndex ]", CGS_ARTIST_FILE, 232);
-                mapCompressedTextureBuffer[liDisplay]->Lock(0, 0, 0, maLockedCompressedTextures[liDisplay]);
-                // DXT1: clear (height rounded up to 4-row blocks) * stride bytes.
-                memset(maLockedCompressedTextures[liDisplay].mpPixelData, 0,
-                       ((maLockedCompressedTextures[liDisplay].muHeight + 3) / 4) *
-                           maLockedCompressedTextures[liDisplay].muStride);
+                lResource = mpTextureAllocator->Allocate(lCompressedTextureDesc, 0);
+                mapCompressedTextureBuffer[liTextureIndex] =
+                    renderengine::Texture2D::Initialize(lResource, lCompressedTextureParams);
+                CGS_ASSERT_AT(mapCompressedTextureBuffer[liTextureIndex],
+                              "mapCompressedTextureBuffer[ liTextureIndex ]", CGS_ARTIST_FILE, 232);
+                mapCompressedTextureBuffer[liTextureIndex]->Lock(0, 0, 0, maLockedCompressedTextures[liTextureIndex]);
+                memset(maLockedCompressedTextures[liTextureIndex].mpPixelData, 0,
+                       ((maLockedCompressedTextures[liTextureIndex].muHeight + 3) / 4) *
+                           maLockedCompressedTextures[liTextureIndex].muStride);
             }
 
-            // Seed the buffer indices and bind the first frame as the Flapt special texture.
             miCurrentRenderTexture = KI_INITIAL_RENDER_FROM_TEXTURE;   // 1
             miCurrentCopyToTexture = KI_INITIAL_COPY_TO_TEXTURE;       // 2
             mbRenderTexture        = false;
-            {
-                // DWARF liShaderProgram (cpp:246) is the one local; the render-output slot
-                // returns the component's Flapt movie and the X360 passes r3 straight to
-                // SetSpecialTexture (no local for the texture, no initialiser: see SwapBuffers).
-                s32 liShaderProgram;
-                BrnFlapt::FlaptFile::SetSpecialTexture(GetRenderOutput(0, &liShaderProgram, 0),
-                                                       "CustomComponentTexture.tif");
-            }
+            // DWARF liShaderProgram (cpp:246): the stack slot GetRenderOutput fills; ARTIST
+            // stores 2 to it (0x824519F8 `stw r17,0x50(r1)`) and passes r1+0x50.
+            s32 liShaderProgram = 2;
+            BrnFlapt::FlaptFile::SetSpecialTexture(GetRenderOutput(0, &liShaderProgram, 0),
+                                                   "CustomComponentTexture.tif");
             miClearTexturesFrameCount = KI_CLEAR_TEXTURES_NOT_SET;     // -1
-            mePrepareStage = E_PREPARESTAGE_LOAD_DEFAULT_TEXTURE;
-            // fall through into E_PREPARESTAGE_LOAD_DEFAULT_TEXTURE
+            // fall through into E_PREPARESTAGE_LOAD_DEFAULT_TEXTURE (the PS3 line table stores the
+            // stage once, at cpp:256, which is the next case's own store; ARTIST 0x82451A3C)
         }
 
         case E_PREPARESTAGE_LOAD_DEFAULT_TEXTURE:
             mePrepareStage = E_PREPARESTAGE_LOAD_DEFAULT_TEXTURE;
+            // The result is compared with true: ARTIST 0x82451A5C `clrlwi r11,r3,24 ; cmplwi cr6,r11,1`,
+            // the PS3 line table `cmpwi cr7,r3,1` at cpp:257.
             if (mpGuiCache != 0 &&
-                mpGuiCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
+                mpGuiCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad) == true)
             {
                 mePrepareStage = E_PREPARESTAGE_INIT_DEFAULT_TEXTURE;
             }
@@ -251,6 +258,7 @@ namespace BrnGui
         default:
             CGS_ASSERT_STREAM_AT(false, " unknown prepare stage in NetworkPlayerImageRenderer component ", CGS_ARTIST_FILE, 280);
             return false;
+
         }
 
         return false;

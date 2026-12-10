@@ -2754,16 +2754,16 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     mTextObject.mTextColour  = lTextColour;
     mTextObject.mv2TopLeft.x =
         lfTextAnchorX + lfScale * lrSign.mavIndividualTextOffsets[0].x +
-        lfScale * lrSign.mavTextBoxBounds[0][0];
+        lfScale * lrSign.mavTextBoxBounds[0].X();
     mTextObject.mv2TopLeft.y =
         lfTextAnchorY + lfScale * lrSign.mavIndividualTextOffsets[0].y +
-        lfScale * lrSign.mavTextBoxBounds[0][1];
+        lfScale * lrSign.mavTextBoxBounds[0].Y();
     mTextObject.mv2BottomRight.x =
         lfTextAnchorX + lfScale * lrSign.mavIndividualTextOffsets[0].x +
-        lfScale * lrSign.mavTextBoxBounds[0][2];
+        lfScale * lrSign.mavTextBoxBounds[0].Z();
     mTextObject.mv2BottomRight.y =
         lfTextAnchorY + lfScale * lrSign.mavIndividualTextOffsets[0].y +
-        lfScale * lrSign.mavTextBoxBounds[0][3];
+        lfScale * lrSign.mavTextBoxBounds[0].W();
     mTextObject.mfCharSpacingMultiplier = 0.9f;
     mTextObject.meAlignment  = CgsGraphics::TextObject::E_ALIGNMENT_RIGHT;   // li r11, 3
     mTextObject.mpUtf8String =
