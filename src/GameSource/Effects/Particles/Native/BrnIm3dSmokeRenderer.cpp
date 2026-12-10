@@ -45,55 +45,46 @@ namespace BrnGraphics
 
     void Im3dSmokeRenderer::Construct(rw::IResourceAllocator* lpAllocator)
     {
-        const void* const lapVertexProgramBinary[2] = { BrnParticlePrograms::gaSmokeZFadeVertex, BrnParticlePrograms::gaSmokeSansZFadeVertex };
-        const void* const lapPixelProgramBinary[2] = { BrnParticlePrograms::gaSmokeZFadePixel, BrnParticlePrograms::gaSmokeSansZFadePixel };
-        const u32   lauVertexProgramSize[2]   = { sizeof(BrnParticlePrograms::gaSmokeZFadeVertex),
-                                                  sizeof(BrnParticlePrograms::gaSmokeSansZFadeVertex) };
-        const u32   lauPixelProgramSize[2]    = { sizeof(BrnParticlePrograms::gaSmokeZFadePixel),
-                                                  sizeof(BrnParticlePrograms::gaSmokeSansZFadePixel) };
+        const void* lapVertexProgramBinary[CgsGraphics::KI8_MAX_PROGRAMS];
+        u32 lauVertexProgramSize[CgsGraphics::KI8_MAX_PROGRAMS];
+        const void* lapPixelProgramBinary[CgsGraphics::KI8_MAX_PROGRAMS];
+        u32 lauPixelProgramSize[CgsGraphics::KI8_MAX_PROGRAMS];
+        lapVertexProgramBinary[0] = BrnParticlePrograms::gaSmokeZFadeVertex;
+        lapVertexProgramBinary[1] = BrnParticlePrograms::gaSmokeSansZFadeVertex;
+        lauVertexProgramSize[0] = sizeof(BrnParticlePrograms::gaSmokeZFadeVertex);
+        lauVertexProgramSize[1] = sizeof(BrnParticlePrograms::gaSmokeSansZFadeVertex);
+        lapPixelProgramBinary[0] = BrnParticlePrograms::gaSmokeZFadePixel;
+        lapPixelProgramBinary[1] = BrnParticlePrograms::gaSmokeSansZFadePixel;
+        lauPixelProgramSize[0] = sizeof(BrnParticlePrograms::gaSmokeZFadePixel);
+        lauPixelProgramSize[1] = sizeof(BrnParticlePrograms::gaSmokeSansZFadePixel);
+        const s32 liNumShaderPrograms = 2;
         CgsGraphics::ImRenderer<CgsGraphics::BasicColouredTexturedVertex>::Construct(
             lpAllocator,
             lapVertexProgramBinary, lauVertexProgramSize,
             lapPixelProgramBinary,  lauPixelProgramSize,
-            2);
+            liNumShaderPrograms);
 
-        const renderengine::ProgramBufferData* lpVertexProgram =
-            reinterpret_cast<const renderengine::ProgramBufferData*>(mapVertexProgramBuffer[KI8_PROGRAM_ZFADE]);
-        const renderengine::ProgramBufferData* lpPixelProgram =
-            reinterpret_cast<const renderengine::ProgramBufferData*>(mapPixelProgramBuffer[KI8_PROGRAM_ZFADE]);
-
-        CGS_ASSERT(lpVertexProgram != 0, "mapVertexProgramBuffer[ li8Program ] != NULL");
-        if (lpVertexProgram != 0)
-        {
-            const u32 luFound = renderengine::ProgramBuffer::GetVariableHandleByName(
-                lpVertexProgram, reinterpret_cast<const u8*>("gOffset"), &mOffsetHandle);
-            CGS_ASSERT_AT(luFound != 0,
-                       "GetVertexProgram(0)->GetVariableHandleByName( \"gOffset\", mOffsetHandle )", CGS_ARTIST_FILE, 100);
-        }
-        CGS_ASSERT(lpVertexProgram != 0, "mapVertexProgramBuffer[ li8Program ] != NULL");
-        if (lpVertexProgram != 0)
-        {
-            const u32 luFound = renderengine::ProgramBuffer::GetVariableHandleByName(
-                lpVertexProgram, reinterpret_cast<const u8*>("gScale"), &mScaleHandle);
-            CGS_ASSERT_AT(luFound != 0,
-                       "GetVertexProgram(0)->GetVariableHandleByName( \"gScale\", mScaleHandle )", CGS_ARTIST_FILE, 101);
-        }
-        CGS_ASSERT(lpPixelProgram != 0, "mapPixelProgramBuffer[ li8Program ] != NULL");
-        if (lpPixelProgram != 0)
-        {
-            const u32 luFound = renderengine::ProgramBuffer::GetVariableHandleByName(
-                lpPixelProgram, reinterpret_cast<const u8*>("gDepthConversion"), &mDepthConversionHandle);
-            CGS_ASSERT_AT(luFound != 0,
-                       "GetPixelProgram(0)->GetVariableHandleByName( \"gDepthConversion\", mDepthConversionHandle )", CGS_ARTIST_FILE, 104);
-        }
-        CGS_ASSERT(lpPixelProgram != 0, "mapPixelProgramBuffer[ li8Program ] != NULL");
-        if (lpPixelProgram != 0)
-        {
-            const u32 luFound = renderengine::ProgramBuffer::GetVariableHandleByName(
-                lpPixelProgram, reinterpret_cast<const u8*>("gDepthFadeConstants"), &mDepthFadeConstantsHandle);
-            CGS_ASSERT_AT(luFound != 0,
-                       "GetPixelProgram(0)->GetVariableHandleByName( \"gDepthFadeConstants\", mDepthFadeConstantsHandle )", CGS_ARTIST_FILE, 105);
-        }
+        // ARTIST 0x82295300..0x82295448 passes the checked program pointers to
+        // the lookups. The static SDK wrapper takes ProgramBufferData.
+        CGS_ASSERT_AT(renderengine::ProgramBuffer::GetVariableHandleByName(
+            reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(KI8_PROGRAM_ZFADE)),
+            reinterpret_cast<const u8*>("gOffset"), &mOffsetHandle),
+            "GetVertexProgram(0)->GetVariableHandleByName( \"gOffset\", mOffsetHandle )", CGS_ARTIST_FILE, 100);
+        // ARTIST 0x82295378 passes the checked program and name directly to the SDK lookup.
+        CGS_ASSERT_AT(renderengine::ProgramBuffer::GetVariableHandleByName(
+            reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(KI8_PROGRAM_ZFADE)),
+            reinterpret_cast<const u8*>("gScale"), &mScaleHandle),
+            "GetVertexProgram(0)->GetVariableHandleByName( \"gScale\", mScaleHandle )", CGS_ARTIST_FILE, 101);
+        // ARTIST 0x822953E0 passes the checked program and name directly to the SDK lookup.
+        CGS_ASSERT_AT(renderengine::ProgramBuffer::GetVariableHandleByName(
+            reinterpret_cast<const renderengine::ProgramBufferData*>(GetPixelProgram(KI8_PROGRAM_ZFADE)),
+            reinterpret_cast<const u8*>("gDepthConversion"), &mDepthConversionHandle),
+            "GetPixelProgram(0)->GetVariableHandleByName( \"gDepthConversion\", mDepthConversionHandle )", CGS_ARTIST_FILE, 104);
+        // ARTIST 0x82295440 passes the checked program and name directly to the SDK lookup.
+        CGS_ASSERT_AT(renderengine::ProgramBuffer::GetVariableHandleByName(
+            reinterpret_cast<const renderengine::ProgramBufferData*>(GetPixelProgram(KI8_PROGRAM_ZFADE)),
+            reinterpret_cast<const u8*>("gDepthFadeConstants"), &mDepthFadeConstantsHandle),
+            "GetPixelProgram(0)->GetVariableHandleByName( \"gDepthFadeConstants\", mDepthFadeConstantsHandle )", CGS_ARTIST_FILE, 105);
 
         // [DIAG] NOT IN THE X360 BINARY. DID THE FOUR CONSTANTS RESOLVE, AND ARE BOTH PAIRS UP?
         // A zero register count is GetVariableHandleByName's "not found", and an unresolved handle

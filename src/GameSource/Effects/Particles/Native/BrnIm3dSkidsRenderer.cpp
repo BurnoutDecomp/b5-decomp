@@ -50,34 +50,38 @@ namespace BrnGraphics
     //   Build the base renderer with the one skid program pair, then resolve gWorldViewProj /
     //   gStartColour / gEndColour against the VERTEX program (`lwz r3, 0x14(this)` before each
     //   lookup == mapVertexProgramBuffer[0]). The X360 re-asserts "mapVertexProgramBuffer[
-    //   li8Program ] != NULL" (CgsImRenderer.h:570) before every lookup; hoisted to one check.
+    //   li8Program ] != NULL" (CgsImRenderer.h:570) before every lookup.
     // =========================================================================================
     void Im3dSkidsRenderer::Construct(rw::IResourceAllocator* lpAllocator)
     {
         // The native ARTIST shader packages and byte lengths.
-        const void* const lapVertexProgramBinary[1] = { BrnParticlePrograms::gaSkidVertex };
-        const void* const lapPixelProgramBinary[1] = { BrnParticlePrograms::gaSkidPixel };
-        const u32   lauVertexProgramSize[1]   = { sizeof(BrnParticlePrograms::gaSkidVertex) };
-        const u32   lauPixelProgramSize[1]    = { sizeof(BrnParticlePrograms::gaSkidPixel) };
+        const void* lapVertexProgramBinary[CgsGraphics::KI8_MAX_PROGRAMS];
+        u32 lauVertexProgramSize[CgsGraphics::KI8_MAX_PROGRAMS];
+        const void* lapPixelProgramBinary[CgsGraphics::KI8_MAX_PROGRAMS];
+        u32 lauPixelProgramSize[CgsGraphics::KI8_MAX_PROGRAMS];
+        lapVertexProgramBinary[0] = BrnParticlePrograms::gaSkidVertex;
+        lauVertexProgramSize[0] = sizeof(BrnParticlePrograms::gaSkidVertex);
+        lapPixelProgramBinary[0] = BrnParticlePrograms::gaSkidPixel;
+        lauPixelProgramSize[0] = sizeof(BrnParticlePrograms::gaSkidPixel);
         CgsGraphics::ImRenderer<SkidVertex>::Construct(
             lpAllocator,
             lapVertexProgramBinary, lauVertexProgramSize,
             lapPixelProgramBinary,  lauPixelProgramSize,
             1);
 
-        renderengine::ProgramBufferData* const lpVertexProgram =
-            reinterpret_cast<renderengine::ProgramBufferData*>(mapVertexProgramBuffer[0]);
-        CGS_ASSERT(lpVertexProgram != 0, "mapVertexProgramBuffer[ li8Program ] != NULL");
-        if (lpVertexProgram != 0)
-        {
-            renderengine::ProgramBuffer::GetVariableHandleByName(
-                lpVertexProgram, reinterpret_cast<const u8*>("gWorldViewProj"), &mWorldViewProjStateHandle);
-            renderengine::ProgramBuffer::GetVariableHandleByName(
-                lpVertexProgram, reinterpret_cast<const u8*>("gStartColour"), &mStartColourStateHandle);
-            renderengine::ProgramBuffer::GetVariableHandleByName(
-                lpVertexProgram, reinterpret_cast<const u8*>("gEndColour"), &mEndColourStateHandle);
-
-        }
+        // ARTIST 0x822951D4, 0x8229520C and 0x82295244 pass each checked program
+        // pointer directly to the lookup. The static SDK wrapper takes ProgramBufferData.
+        renderengine::ProgramBuffer::GetVariableHandleByName(
+            reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(0)),
+            reinterpret_cast<const u8*>("gWorldViewProj"), &mWorldViewProjStateHandle);
+        // ARTIST 0x82295218 passes the checked program and name directly to the SDK lookup.
+        renderengine::ProgramBuffer::GetVariableHandleByName(
+            reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(0)),
+            reinterpret_cast<const u8*>("gStartColour"), &mStartColourStateHandle);
+        // ARTIST 0x82295250 passes the checked program and name directly to the SDK lookup.
+        renderengine::ProgramBuffer::GetVariableHandleByName(
+            reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(0)),
+            reinterpret_cast<const u8*>("gEndColour"), &mEndColourStateHandle);
     }
 
     // =========================================================================================
