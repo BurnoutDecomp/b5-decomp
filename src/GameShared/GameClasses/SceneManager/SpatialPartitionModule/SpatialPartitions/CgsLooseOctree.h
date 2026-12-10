@@ -285,17 +285,22 @@ namespace CgsSceneManager
         void LineTestRecursive(u16 lu16NodeIndex,
                                const SpatialPartition::LineTestRecursiveFuncParams* lpParams) const;
 
-        // DWARF CgsLooseOctree.h:120 -- the "Octree VP LineTest" CPU monitor (X360
-        // dword_82F33F20). The X360 Construct @0x828C99D8 registers the octree's twelve
-        // monitors (0x828CA18C for this one); the tree's Construct does not register any of
-        // them yet, so this stays -1 and StartMonitor/StopMonitor are no-ops (IsValidHandle).
-        // Defined in CgsLooseOctree_wSQ1.cpp.
-        static s32 _miVPLineTestPerfMon;
-
-        // The "Octree SphereTest" CPU monitor SphereTest brackets its traversal with, the
-        // twin of _miVPLineTestPerfMon above and unregistered for the same reason, so it
-        // stays -1 and both PerfMonCpu calls are inert. Defined in CgsLooseOctree.cpp.
-        static s32 _miSphereTestPerfMon;
+        // DWARF CgsLooseOctree.h:108 .. :156 (definitions CgsLooseOctree.cpp:115 .. :127) -- the octree's CPU-monitor handles,
+        // X360 0x82F33F14 .. 0x82F33F44 in this order, all initialised to -1. Construct @0x828C99D8 registers twelve of them
+        // (0x828CA0F8 .. 0x828CA2B0) and clears _miVPLineSphereTrace (0x828CA2C0).
+        static s32 _miLineTestPerfMon;              // 0x82F33F14  "Octree LineTest"
+        static s32 _miLineSphereTestPerfMon;        // 0x82F33F18  "  LineSphere"
+        static s32 _miLineBBoxTestPerfMon;          // 0x82F33F1C  "  BBox"
+        static s32 _miVPLineTestPerfMon;            // 0x82F33F20  "Octree VP LineTest"
+        static s32 _miVPLineSphereTestPerfMon;      // 0x82F33F24  "  VP LineSphere"
+        static s32 _miVPLineSphereTest16PerfMon;    // 0x82F33F28  "  VP LS 16"
+        static s32 _miVPLineSphereTest4PerfMon;     // 0x82F33F2C  "  VP LS 4"
+        static s32 _miVPLineSphereTest1PerfMon;     // 0x82F33F30  "  VP LS 1"
+        static s32 _miVPLineBBoxTestPerfMon;        // 0x82F33F34  "  VP BBox"
+        static s32 _miVPLineSphereTrace;            // 0x82F33F38  (cleared, not registered)
+        static s32 _miFrustumTestPerfMon;           // 0x82F33F3C  "Octree Frustum Test"
+        static s32 _miVolumeTestPerfMon;            // 0x82F33F40  "Octree Volume Test"
+        static s32 _miSphereTestPerfMon;            // 0x82F33F44  "Octree Sphere Test"
 
         // @ 0x828BDE28 (DWARF CgsLooseOctree.cpp:2123) -- one node of the volume walk: the caller's volume
         // against the node's loose box (the octree's BoxVolume at the node centre), then against each
@@ -318,9 +323,6 @@ namespace CgsSceneManager
             mEntityTransform.SetW(lEntityBoundingSphere.GetPosition());
         }
 
-        // DWARF CgsLooseOctree.cpp:126 -- the "Octree Volume Test" CPU monitor (X360 dword_82F33F40).
-        // Unregistered like its siblings, so it stays -1 and both PerfMonCpu calls are inert.
-        static s32 _miVolumeTestPerfMon;
     private:
         void SphereTestRecursive(u16 lu16NodeIndex, SphereTestRecursiveFuncParams* lpParams);
 
@@ -375,6 +377,8 @@ namespace CgsSceneManager
             }
         };
 
+        // @ 0x828CA9D0 (DWARF CgsLooseOctree.cpp:1841) -- one node of the synchronous frustum walk.
+        void FrustumTestRecursive(u16 luNodeIndex, SpatialPartition::FrustumTestRecursiveFuncParams* lpParams);
         void FrustumTestVpRecursive(u16 lu16NodeIndex, FrustumTestParams* lpParams);   // @0x828BDC38
         void TrivialAcceptRecursive(u16 lu16NodeIndex, u32 lxEntityTypeFlags,
                                     CoarseQueryResultBuffer<16384>* lpResultBufferOut) const;   // @0x828B1B50 (DWARF cpp:2340)

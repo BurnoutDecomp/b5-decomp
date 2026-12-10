@@ -59,6 +59,7 @@
 #include "SDKs/EATech/eajobs/job_scheduler.h"
 #include "rw/rwcore_structs.h"   // rw::IResourceAllocator / rw::Resource / rw::ResourceDescriptor (operator new)
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVecFloat_Half (UpdateRecursive)
+#include "rw/math/vpu/vector3_operation.h"                // GetVector3_One (LineTestOptimized's reciprocals)
 #include "GameShared/GameClasses/SceneManager/SpatialPartitionModule/CgsSpatialPartitionManager.h" // SpatialPartitionConstructParams
 
 // The EA-jobs SDK chain drags in a platform header that #defines a function-like
@@ -90,9 +91,19 @@ namespace CgsSceneManager
 {
     s32 giFrustumJobDebugMode;
 
-    // The "Octree SphereTest" CPU monitor SphereTest brackets its traversal with. The
-    // tree's Construct registers none of the octree's monitors yet, so this stays -1 and
-    // PerfMonCpu::Start/StopMonitor no-op on the invalid handle.
+    // DWARF CgsLooseOctree.cpp:115 .. :127: the CPU-monitor handles in declaration order (X360 0x82F33F14 .. 0x82F33F44, .data, -1).
+    s32 LooseOctree::_miLineTestPerfMon = -1;
+    s32 LooseOctree::_miLineSphereTestPerfMon = -1;
+    s32 LooseOctree::_miLineBBoxTestPerfMon = -1;
+    s32 LooseOctree::_miVPLineTestPerfMon = -1;
+    s32 LooseOctree::_miVPLineSphereTestPerfMon = -1;
+    s32 LooseOctree::_miVPLineSphereTest16PerfMon = -1;
+    s32 LooseOctree::_miVPLineSphereTest4PerfMon = -1;
+    s32 LooseOctree::_miVPLineSphereTest1PerfMon = -1;
+    s32 LooseOctree::_miVPLineBBoxTestPerfMon = -1;
+    s32 LooseOctree::_miVPLineSphereTrace = -1;
+    s32 LooseOctree::_miFrustumTestPerfMon = -1;
+    s32 LooseOctree::_miVolumeTestPerfMon = -1;
     s32 LooseOctree::_miSphereTestPerfMon = -1;
 
     // File-scope variables, DWARF's names and internal linkage (CgsLooseOctree.cpp:53 / :56 / :57 / :62: the dump prints no `extern`).
@@ -264,6 +275,22 @@ namespace CgsSceneManager
             mabFrustumJobRequested[luJob] = false;
             maFrustumTestJobData[luJob].mQueryInfo.muNumQueries = 0;
         }
+
+        // 0x828CA0D8 .. 0x828CA2C0 -- the twelve CPU monitors, page E_PMP_17 (`li r4, 0x11`), no minimum, the 80.0f budget
+        // flt_82004A18 (loaded once into f31), scaled; then the trace handle cleared.
+        _miLineTestPerfMon = CgsDev::PerfMonCpu::AddMonitor("Octree LineTest", CgsDev::E_PMP_17, false, 80.0f, true);   // 80.0f: 0x82004A18
+        _miLineSphereTestPerfMon = CgsDev::PerfMonCpu::AddMonitor("  LineSphere", CgsDev::E_PMP_17, false, 80.0f, true);   // 80.0f: 0x82004A18
+        _miLineBBoxTestPerfMon = CgsDev::PerfMonCpu::AddMonitor("  BBox", CgsDev::E_PMP_17, false, 80.0f, true);   // 80.0f: 0x82004A18
+        _miVPLineTestPerfMon = CgsDev::PerfMonCpu::AddMonitor("Octree VP LineTest", CgsDev::E_PMP_17, false, 80.0f, true);   // 80.0f: 0x82004A18
+        _miVPLineSphereTestPerfMon = CgsDev::PerfMonCpu::AddMonitor("  VP LineSphere", CgsDev::E_PMP_17, false, 80.0f, true);   // 80.0f: 0x82004A18
+        _miVPLineSphereTest16PerfMon = CgsDev::PerfMonCpu::AddMonitor("  VP LS 16", CgsDev::E_PMP_17, false, 80.0f, true);   // 80.0f: 0x82004A18
+        _miVPLineSphereTest4PerfMon = CgsDev::PerfMonCpu::AddMonitor("  VP LS 4", CgsDev::E_PMP_17, false, 80.0f, true);   // 80.0f: 0x82004A18
+        _miVPLineSphereTest1PerfMon = CgsDev::PerfMonCpu::AddMonitor("  VP LS 1", CgsDev::E_PMP_17, false, 80.0f, true);   // 80.0f: 0x82004A18
+        _miVPLineBBoxTestPerfMon = CgsDev::PerfMonCpu::AddMonitor("  VP BBox", CgsDev::E_PMP_17, false, 80.0f, true);   // 80.0f: 0x82004A18
+        _miFrustumTestPerfMon = CgsDev::PerfMonCpu::AddMonitor("Octree Frustum Test", CgsDev::E_PMP_17, false, 80.0f, true);   // 80.0f: 0x82004A18
+        _miVolumeTestPerfMon = CgsDev::PerfMonCpu::AddMonitor("Octree Volume Test", CgsDev::E_PMP_17, false, 80.0f, true);   // 80.0f: 0x82004A18
+        _miSphereTestPerfMon = CgsDev::PerfMonCpu::AddMonitor("Octree Sphere Test", CgsDev::E_PMP_17, false, 80.0f, true);   // 80.0f: 0x82004A18
+        _miVPLineSphereTrace = 0;
     }
 
     // ===========================================================================
@@ -1142,31 +1169,89 @@ namespace CgsSceneManager
     }
 
     // ===========================================================================
-    // FrustumTest @ 0x828D0270 -- the synchronous coarse frustum query.
+    // FrustumTest @ 0x828D0270 (DWARF CgsLooseOctree.cpp:1373, local lParams) -- the synchronous coarse frustum query.
     //
-    // ARTIST copies the 128-byte frustum, initializes the flags/result/node-count tail of its
-    // recursive parameter block, walks from root node zero, then returns whether the caller's
-    // batch recorded any attempted results. The mounted FrustumTestVpRecursive walker has the
-    // same tree, leaf, and trivial-accept flow as ARTIST FrustumTestRecursive @0x828CA9D0; its
-    // FrustumTestParams keeps the named host representation and caches the same eight planes.
+    // ARTIST copies the 128-byte frustum (ld / std x16, 0x828D0294..0x828D02A4) into the walk's parameter block, stores the
+    // flags (0x828D02B4), the result buffer (0x828D02AC) and a zeroed debug counter (0x828D02BC), walks from root node zero
+    // and returns whether the caller's batch recorded any attempted results (GetNumResultsAttempted inlined with its :348
+    // assert).
     // ===========================================================================
-    bool LooseOctree::FrustumTest(u32 lx32EntityTypeMask,
-                                  const CgsGeometric::Frustum& lrFrustum,
-                                  CoarseQueryResultBuffer<16384>* lpResultBuffer)
+    bool LooseOctree::FrustumTest(u32 lx32EntityTypeFlags,
+                                  const CgsGeometric::Frustum& lFrustum,
+                                  CoarseQueryResultBuffer<16384>* lpResultBufferOut)
     {
-        CgsGeometric::Frustum lFrustum = lrFrustum;
+        SpatialPartition::FrustumTestRecursiveFuncParams lParams(lFrustum, lx32EntityTypeFlags, lpResultBufferOut);   // :1373
 
-        FrustumTestParams lParams;
-        lParams.mpFrustum          = &lFrustum;
-        lParams.mx32EntityTypeMask = lx32EntityTypeMask;
-        lParams.mpResultBuffer     = lpResultBuffer;
-        lParams.mpJobResultBuffer  = 0;
-        lParams.muNumNodesVisited  = 0;
-        lParams.CachePlanes();
+        FrustumTestRecursive(0, &lParams);
 
-        FrustumTestVpRecursive(0, &lParams);
+        // Read back through the block, as SphereTest does (ARTIST reloads the buffer from lParams, 0x828D02CC, the block's
+        // address having escaped into the walk).
+        if (lParams.mpResultBufferOut->GetNumResultsAttempted() > 0)
+        {
+            return true;
+        }
+        return false;
+    }
 
-        return lpResultBuffer->GetNumResultsAttempted() > 0;
+    // ===========================================================================
+    // FrustumTestRecursive @ 0x828CA9D0 (DWARF CgsLooseOctree.cpp:1841; locals lpNode :1843, lpResultBufferOut :1844,
+    // leResult :1848, lpListNode :1865, lpEntity :1868, lu16EntityIndex :1871, lEntityBoundingSphere :1872,
+    // luFirstChildIndex :1884, lpChildren :1886, luI :1890).
+    //
+    //   ++muDebugInfo (0x828CAA10)
+    //   unless the node is a tiny leaf (sub-tree count < 4 and no children): classify the node against the frustum
+    //     (0x828CAA3C); fully inside -> TrivialAcceptRecursive and done (0x828CAA58), anything but partial -> done
+    //   test this node's own entities against the frustum (IsSphereInFrustum 0x828CAB20) and push the accepted ones
+    //   the four children whose sub-tree type mask meets the query recurse (0x828CABA8)
+    // ===========================================================================
+    void LooseOctree::FrustumTestRecursive(u16 luNodeIndex, SpatialPartition::FrustumTestRecursiveFuncParams* lpParams)
+    {
+        LooseOctreeNode* lpNode = &mpNodes[luNodeIndex];                                         // :1843
+        CoarseQueryResultBuffer<16384>* lpResultBufferOut = lpParams->mpResultBufferOut;         // :1844
+        ++lpParams->muDebugInfo;
+
+        if (lpNode->muSubTreeEntityCount >= 4 || lpNode->HasChildren())
+        {
+            IntersectionResult leResult = NodeInsideFrustum(lpNode, &lpParams->mFrustum);        // :1848
+            if (leResult == E_INTERSECTIONRESULT_INSIDE)
+            {
+                TrivialAcceptRecursive(luNodeIndex, lpParams->mx32EntityTypeFlags, lpResultBufferOut);
+                return;
+            }
+            if (leResult != E_INTERSECTIONRESULT_PARTIAL)
+            {
+                return;
+            }
+        }
+
+        for (SpatialPartitionEntityNode* lpListNode = lpNode->mEntityList.GetHead();             // :1865
+             lpListNode != 0;
+             lpListNode = lpNode->mEntityList.GetNext(lpListNode))
+        {
+            SpatialPartitionEntity* lpEntity = lpListNode->GetData();                            // :1868
+            if ((lpEntity->mxTypeFlags & lpParams->mx32EntityTypeFlags) != 0)
+            {
+                u16 lu16EntityIndex = CalcEntityIndex(*lpListNode);                              // :1871
+                const CgsGeometric::Sphere& lEntityBoundingSphere = GetEntityBoundingSphere(lu16EntityIndex);   // :1872
+                if (lpParams->mFrustum.IsSphereInFrustum(lEntityBoundingSphere))
+                {
+                    lpResultBufferOut->PushResult(lu16EntityIndex);
+                }
+            }
+        }
+
+        if (lpNode->HasChildren())
+        {
+            u16 luFirstChildIndex = lpNode->GetFirstChildIndex();                                // :1884
+            LooseOctreeNodeEntityInfo* lpChildren = &mpNodesEntityInfo[luFirstChildIndex];       // :1886
+            for (u32 luI = 0; luI < KU_NUM_SUBNODES; ++luI)                                      // :1890
+            {
+                if ((lpParams->mx32EntityTypeFlags & lpChildren[luI].mxSubTreeEntityFlags) != 0)
+                {
+                    FrustumTestRecursive(static_cast<u16>(luFirstChildIndex + luI), lpParams);
+                }
+            }
+        }
     }
 
     // ===========================================================================
@@ -1560,16 +1645,11 @@ namespace CgsSceneManager
 //   0x828D0238  bl  LooseOctree::LineTestOptimized(this, flags, out, v1 = start, v2 = end)
 //   0x828D0244  bl  PerfMonCpu::StopMonitor(r31)
 //   return the LineTestOptimized result (r30 -> r3).
-// The tree's PerfMonCpu::StartMonitor/StopMonitor no-op on an invalid handle, so the
-// unregistered (-1) monitor is inert exactly as an unregistered console monitor would be.
+// The monitor is registered by Construct (0x828CA18C), as on the console.
 // =============================================================================
 
 namespace CgsSceneManager
 {
-    // DWARF CgsLooseOctree.h:120 / X360 dword_82F33F20 -- not yet registered by the tree's
-    // Construct (see the header note); -1 == invalid handle.
-    s32 LooseOctree::_miVPLineTestPerfMon = -1;
-
     // @ 0x828D01F0
     bool LooseOctree::LineTest(u32 lx32EntityTypeFlags, Vector3 lLineStart, Vector3 lLineEnd,
                                CoarseQueryResultBuffer<16384>* lpResultBufferOut)
@@ -1584,48 +1664,6 @@ namespace CgsSceneManager
 
     namespace
     {
-        // X360 flt_82002540 (read from the image: 0x38D1B717 == 1.0e-4f). LineTestOptimized's shortest
-        // walked segment, and the radius of the sphere query that answers anything shorter.
-        const f32 KF_LINE_TEST_MIN_LENGTH = 1.0e-4f;
-
-        // X360 flt_820F5E68 (0x33D6BF95 == 1.0e-7f). A direction lane whose |d| is below this takes the
-        // refined 1/eps as its reciprocal instead of 1/d.
-        const f32 KF_LINE_RECIPROCAL_EPSILON = 1.0e-7f;
-
-        // ARTIST uses native vector dot, estimate and fused refinement instructions.
-        inline f32 LineDot3(f32 lfX, f32 lfY, f32 lfZ)
-        {
-            const __vector4 lvDelta = { lfX, lfY, lfZ, 0.0f };
-            return __vmsum3fp(lvDelta, lvDelta).x;
-        }
-
-        inline f32 NewtonRaphsonReciprocalSqrt2(f32 lfValue)
-        {
-            const __vector4 lvValue = { lfValue, lfValue, lfValue, lfValue };
-            const __vector4 lvHalf = { 0.5f, 0.5f, 0.5f, 0.5f };
-            const __vector4 lvOne = { 1.0f, 1.0f, 1.0f, 1.0f };
-            __vector4 lvEstimate = __vrsqrtefp(lvValue);
-            for (s32 liStep = 0; liStep < 2; ++liStep)
-            {
-                const __vector4 lvSquare = __vmulfp(lvEstimate, lvEstimate);
-                const __vector4 lvScaled = __vmulfp(lvEstimate, lvHalf);
-                lvEstimate = __vmaddfp(lvScaled, __vnmsubfp(lvValue, lvSquare, lvOne), lvEstimate);
-            }
-            return lvEstimate.x;
-        }
-
-        inline f32 NewtonRaphsonReciprocal2(f32 lfValue)
-        {
-            const __vector4 lvValue = { lfValue, lfValue, lfValue, lfValue };
-            const __vector4 lvOne = { 1.0f, 1.0f, 1.0f, 1.0f };
-            __vector4 lvEstimate = __vrefp(lvValue);
-            for (s32 liStep = 0; liStep < 2; ++liStep)
-            {
-                lvEstimate = __vmaddfp(lvEstimate, __vnmsubfp(lvEstimate, lvValue, lvOne), lvEstimate);
-            }
-            return lvEstimate.x;
-        }
-
         // A VMX compare-result lane reads as set when it is not +0.0 -- the console's
         // `vspltw ; vcmpeqfp128. lane, 0.0` skip, which for an all-ones / zero mask is the bit test.
         inline bool Mask4LaneSet(const rw::math::vpu::Mask4& lrMask, u32 luLane)
@@ -1636,73 +1674,60 @@ namespace CgsSceneManager
         }
     }
 
-    // @ 0x828CA5F8 -- LineTestOptimized (DWARF CgsLooseOctree.h:328, 128 insns).
+    // @ 0x828CA5F8 -- LineTestOptimized (DWARF CgsLooseOctree.cpp:1311 .. :1336, 128 insns; locals lParams :1311, lDiff :1317,
+    // lEffectivelyZeroVal :1330, lInvEffectivelyZeroVal :1331, lReciprocal :1332, lEffectivelyZeroGT :1333,
+    // lEffectivelyZeroLT :1334, lEffectivelyZero :1336).
     //
-    // Builds the walk's parameter block on the stack (sp+0x70, SpatialPartition::
-    // LineTestRecursiveFuncParams) and runs the root:
-    //   0x828CA640  +0x00 mLineStart = v1                0x828CA658  +0x10 mLineEnd = v2
-    //   0x828CA65C  +0x50 flags = r4                     0x828CA660  +0x54 result buffer = r5
-    //   0x828CA60C  d = end - start (vsubfp)
-    //   0x828CA674  len2 = vmsum3fp128(d, d)             0x828CA678..0x828CA6A0  len = len2 * rsqrt(len2)
-    //   0x828CA67C / 0x828CA6A4  len = 0 where len2 == 0 (vcmpeqfp 0 ; vsel)
-    //   0x828CA6A8  +0x40 mfLineLength = len (every lane)
-    //   0x828CA6AC  `vcmpgtfp. len, 1e-4` -- NOT all lanes greater: answer as SphereTest(flags, start,
-    //               1e-4, buffer) through the vtable (+0x14, slot 5; f1 = flt_82002540 still) and return
-    //               its answer (0x828CA7D0).
-    //   0x828CA6CC..0x828CA74C  +0x20 mLineDirection = d * NR2(1/len)
-    //   0x828CA6F0..0x828CA768  +0x30 mLineReciprocal, per lane: (d > -eps) & !(d >= eps) ? NR2(1/eps)
-    //               : NR2(1/d) (vcmpgtfp against eps ^ 0x80000000, vnot(vcmpgefp), vsel), both x 1.0
-    //   0x828CA75C  r4 = mpRootNode (+0x446A0); TestLineAgainstNodeBoundingBox(root, &params)
-    //   0x828CA78C  on a hit, LineTestRecursive(0, &params)
-    //   0x828CA794  return GetNumResultsAttempted() > 0
-    // Every lane is computed, as the console does; the walk reads x/y/z (and the length splat).
+    // Builds the walk's parameter block on the stack (sp+0x70, SpatialPartition::LineTestRecursiveFuncParams) and runs the root:
+    //   0x828CA640 / 0x828CA658  mLineStart = v1, mLineEnd = v2      0x828CA65C / 0x828CA660  flags, result buffer
+    //   0x828CA60C               lDiff = end - start (vsubfp)
+    //   0x828CA674..0x828CA6A4   mfLineLength = Magnitude(lDiff) (vmsum3fp128, vrsqrtefp, the SDK's Newton step, the zero select)
+    //   0x828CA6AC               `length > 1e-4` (the literal at 0x82002540) -- not all lanes greater: the answer is SphereTest(flags,
+    //                            start, 1e-4, buffer) through the vtable (+0x14, slot 5; f1 = the same literal) at 0x828CA7D0
+    //   0x828CA6CC..0x828CA74C   mLineDirection = lDiff / mfLineLength (the SDK's two-step reciprocal, vmulfp128 by the difference)
+    //   0x828CA6F0..0x828CA768   mLineReciprocal = Select(lEffectivelyZero, 1 / eps, 1 / lDiff) with eps = flt_820F5E68 (1e-7):
+    //                            lEffectivelyZero = (lDiff > -eps) & (lDiff < eps), `vnot` of vcmpgefp for the less-than
+    //   0x828CA75C               r4 = mpRootNode (+0x446A0); TestLineAgainstNodeBoundingBox(root, &params) (out of line, 0x828B0FC8)
+    //   0x828CA78C               on a hit, LineTestRecursive(0, &params)
+    //   0x828CA794               return GetNumResultsAttempted() > 0
     bool LooseOctree::LineTestOptimized(u32 lx32EntityTypeFlags, Vector3 lLineStart, Vector3 lLineEnd,
                                         CoarseQueryResultBuffer<16384>* lpResultBufferOut)
     {
-        SpatialPartition::LineTestRecursiveFuncParams lParams;
+        SpatialPartition::LineTestRecursiveFuncParams lParams;                                           // :1311
         lParams.mLineStart          = lLineStart;
         lParams.mLineEnd            = lLineEnd;
         lParams.mx32EntityTypeFlags = lx32EntityTypeFlags;
         lParams.mpResultBufferOut   = lpResultBufferOut;
 
-        const f32 lafDelta[4] = { lLineEnd.mV.x - lLineStart.mV.x, lLineEnd.mV.y - lLineStart.mV.y,
-                                  lLineEnd.mV.z - lLineStart.mV.z, lLineEnd.mV.w - lLineStart.mV.w };
+        Vector3 lDiff = lLineEnd - lLineStart;                                                           // :1317
+        lParams.mfLineLength = Magnitude(lDiff);
 
-        const f32 lfLength2 = LineDot3(lafDelta[0], lafDelta[1], lafDelta[2]);       // vmsum3fp128 (rule 1)
-        const f32 lfLength  = (lfLength2 == 0.0f)
-                            ? 0.0f                                                    // vsel on len2 == 0
-                            : lfLength2 * NewtonRaphsonReciprocalSqrt2(lfLength2);
-        lParams.mfLineLength.mV.x = lfLength;
-        lParams.mfLineLength.mV.y = lfLength;
-        lParams.mfLineLength.mV.z = lfLength;
-        lParams.mfLineLength.mV.w = lfLength;
-
-        if (!(lfLength > KF_LINE_TEST_MIN_LENGTH))
+        // 1.0e-4f: the literal at 0x82002540 (ARTIST 0x828CA628 loads it for the compare and again as SphereTest's radius).
+        if (lParams.mfLineLength > 1.0e-4f)
         {
-            const bool lbSphereAnswer =
-                SphereTest(lx32EntityTypeFlags, lLineStart, KF_LINE_TEST_MIN_LENGTH, lpResultBufferOut);
-            return lbSphereAnswer;
+            lParams.mLineDirection = lDiff / lParams.mfLineLength;
+
+            // 1.0e-7f: the literal at 0x820F5E68 (0x33D6BF95); a direction lane whose |d| is below it takes 1 / eps as its reciprocal.
+            Vector3 lEffectivelyZeroVal(VecFloat(1.0e-7f).mV);                                           // :1330
+            Vector3 lInvEffectivelyZeroVal = rw::math::vpu::GetVector3_One() / lEffectivelyZeroVal;                     // :1331
+            Vector3 lReciprocal = rw::math::vpu::GetVector3_One() / lDiff;                                              // :1332
+            rw::math::vpu::Mask3 lEffectivelyZeroGT = CompGreaterThan(lDiff, -lEffectivelyZeroVal);                     // :1333
+            rw::math::vpu::Mask3 lEffectivelyZeroLT = CompLessThan(lDiff, lEffectivelyZeroVal);                         // :1334
+            rw::math::vpu::Mask3 lEffectivelyZero = And(lEffectivelyZeroGT, lEffectivelyZeroLT);                        // :1336
+            lParams.mLineReciprocal = Select(lEffectivelyZero, lInvEffectivelyZeroVal, lReciprocal);
+
+            if (TestLineAgainstNodeBoundingBox(mpRootNode, &lParams))
+            {
+                LineTestRecursive(0, &lParams);
+            }
+            if (lParams.mpResultBufferOut->GetNumResultsAttempted() > 0)
+            {
+                return true;
+            }
+            return false;
         }
 
-        const f32 lfInverseLength     = NewtonRaphsonReciprocal2(lfLength);
-        const f32 lfEpsilonReciprocal = NewtonRaphsonReciprocal2(KF_LINE_RECIPROCAL_EPSILON) * 1.0f;
-
-        f32* const lpfDirection  = &lParams.mLineDirection.mV.x;
-        f32* const lpfReciprocal = &lParams.mLineReciprocal.mV.x;
-        for (s32 liLane = 0; liLane < 4; ++liLane)
-        {
-            const f32  lfDelta = lafDelta[liLane];
-            const bool lbTiny  = (lfDelta > -KF_LINE_RECIPROCAL_EPSILON) && !(lfDelta >= KF_LINE_RECIPROCAL_EPSILON);
-            lpfDirection[liLane]  = lfInverseLength * lfDelta;
-            lpfReciprocal[liLane] = lbTiny ? lfEpsilonReciprocal : NewtonRaphsonReciprocal2(lfDelta) * 1.0f;
-        }
-
-        const bool lbRootCrossed = TestLineAgainstNodeBoundingBox(mpRootNode, &lParams);
-        if (lbRootCrossed)
-        {
-            LineTestRecursive(0, &lParams);
-        }
-        return lpResultBufferOut->GetNumResultsAttempted() > 0;
+        return SphereTest(lx32EntityTypeFlags, lLineStart, 1.0e-4f, lpResultBufferOut);                 // 0x82002540
     }
 
     // @ 0x828BCF50 -- LineTestRecursive (DWARF CgsLooseOctree.cpp:1654, const, 731 insns).
@@ -1844,9 +1869,6 @@ namespace CgsSceneManager
     // caller's volume as its single input and the octree's moving BoxVolume / SphereVolume as its query volume.
     // =============================================================================================================
 
-    // DWARF CgsLooseOctree.cpp:126 / X360 dword_82F33F40 ("Octree Volume Test") -- not registered by the tree's
-    // Construct yet (the header note), so -1 == invalid handle and both PerfMonCpu calls are inert.
-    s32 LooseOctree::_miVolumeTestPerfMon = -1;
 
     // @ 0x828CA910 -- VolumeTest (slot 8, DWARF CgsLooseOctree.h:284).
     //   0x828CA928..0x828CA938  the parameter block on the stack (sp+0x50): volume r5 -> +0x00, flags r4 ->

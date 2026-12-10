@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "BrnCommonTypes.h"                                          // Vector3
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"  // CgsGeometric::Sphere
+#include "GameShared/GameClasses/Geometric/Primitives/CgsFrustum.h"  // CgsGeometric::Frustum (FrustumTestRecursiveFuncParams::mFrustum)
 #include "GameShared/GameClasses/Containers/CgsIndexedLinkList.h"     // IndexedLinkedList / IndexedLinkedListNode (DWARF h:106 / :107)
 
 #include <cstddef>   // offsetof (the LineTestRecursiveFuncParams layout asserts below)
@@ -113,6 +114,28 @@ namespace CgsSceneManager
             VecFloat                        mfRadius;
             u32                             mx32EntityTypeFlags;
             CoarseQueryResultBuffer<16384>* mpResultBufferOut;
+        };
+
+        // The synchronous frustum walk's per-query parameter block -- DWARF CgsSpatialPartition.h:152-158.
+        // LooseOctree::FrustumTest @0x828D0270 builds it on its stack (the 128-byte frustum copy at +0x00, the type
+        // mask at +0x80, the result buffer at +0x84, the debug counter at +0x88 cleared) and hands it by pointer to every
+        // level of FrustumTestRecursive @0x828CA9D0, which counts its visits in muDebugInfo (0x828CA9F0 .. 0x828CAA10).
+        struct CGS_ALIGN(16) FrustumTestRecursiveFuncParams
+        {
+            FrustumTestRecursiveFuncParams(const CgsGeometric::Frustum& lFrustum, u32 lx32EntityTypeFlags,
+                                           CoarseQueryResultBuffer<16384>* lpResultBufferOut)
+                : mFrustum(lFrustum)
+            {
+                mpResultBufferOut = lpResultBufferOut;
+                mx32EntityTypeFlags = lx32EntityTypeFlags;
+                muDebugInfo = 0;
+            }
+
+            CgsGeometric::Frustum           mFrustum;              // :154  +0x00
+            u32                             mx32EntityTypeFlags;   // :155  +0x80
+            // NOT X360: host pointer width; console +0x84.
+            CoarseQueryResultBuffer<16384>* mpResultBufferOut;     // :156
+            u32                             muDebugInfo;           // :157  console +0x88
         };
 
         // The recursive volume walk's per-query parameter block -- DWARF CgsSpatialPartition.h:171-176.
