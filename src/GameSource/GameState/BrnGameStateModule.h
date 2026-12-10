@@ -192,9 +192,9 @@ public:
     void StartCrashMode(const GameStateModuleIO::PreWorldInputBuffer* lpInput,
                         GameStateModuleIO::OutputBuffer*              lpOutput);
 
-    bool ShouldStartShowtimeMode(f32                       lfGameTimestep,
-                                 bool                      lbCrashModePressed,
-                                 CgsSystem::TimerRequests*  lpSimTimerRequests);
+    bool ShouldStartShowtimeMode(f32                       lfTimeStep,
+                                 bool                      lbPlayerRequestedCrashMode,
+                                 CgsSystem::TimerRequests* lpRequests);
 
     bool IsInShowtimeIntro() const;
 

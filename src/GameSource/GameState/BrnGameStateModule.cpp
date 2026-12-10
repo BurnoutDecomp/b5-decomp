@@ -62,7 +62,12 @@ static const f32 KF_ONPROFILELOADED_RANK_ZERO_TRAFFIC_SCALE = 0.9f;   // flt_820
 // DWARF BrnGameStateModule.cpp:144 / :148 file-scope tunables (printed without `extern`: internal linkage). ShouldStartSnapRaceMode
 // reaches both from one anchor register, 0x82029F30 and 0x82029F20 (x360rd: 30.0 / 0.35), which is how ARTIST addresses a
 // TU's own data.
+// ShouldStartShowtimeMode and Construct read 0.01 from 0x82029F24 (x360rd.py): DWARF cpp:145.
 static const f32 KF_TIME_FOR_START_RACE_ACTION   = 0.35f;   // 0x82029F20
+static const f32 KF_TIME_FOR_START_CRASH_MODE_ACTION = 0.01f;   // 0x82029F24
+// KF_MINIMUM_TIME_BETWEEN_SHOWTIME_ATTEMPTS (2.0, 0x82029F28) and KF_MAX_SPEED_FOR_EVENT_INFO_MPH (40.0, 0x82029F2C)
+// sit between these in ARTIST (DWARF cpp:146/:147), but no function of the image reads either address: an unreferenced
+// static is not emitted by the XDK, so they are left undeclared (round 44: ShouldStartSnapRaceMode stays 98.1).
 static const f32 KF_MAX_SPEED_FOR_START_RACE_MPH = 30.0f;   // 0x82029F30
 #define CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 // ----------------------------------------------------------------------------
@@ -165,7 +170,7 @@ void GameStateModule::Construct()
     mbWasInShowtimeGameMode = false;
     mfSnapRaceStartHoldSeconds = 0.35f;
     mbToggleShowtimeBehaviour = false;
-    mfTimeSpentDoingCrashStartAction = 0.01f;
+    mfTimeSpentDoingCrashStartAction = KF_TIME_FOR_START_CRASH_MODE_ACTION;
     mbIsUpdating = false;
     mfTimeSinceLastCrashMode = 2.0f;
     muDebugSigTDRegionIndex = 0;
@@ -1985,25 +1990,22 @@ CgsID GameStateModule::GetSpawnCar(const BrnProgression::Profile* lpProfile)
         CgsDev::Assert::EndAssert();
     }
 
-    const CgsID lSpawnCarId = lpProfile->GetSpawnCarId();
-    const BrnResource::VehicleList* const lpVehicleList = mpVehicleList;
-    const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(lSpawnCarId);
-    const BrnResource::VehicleListEntry* const lpVehicleListEntry =
-        (liVehicleIndex < 0) ? 0 : lpVehicleList->GetVehicleData(liVehicleIndex);
-    if (lpVehicleListEntry == 0)
+    // DWARF locals lCarId / lpVehicleListEntry / lpVehicleListEntryGamePlayData; GetVehicleData(CgsID) is the
+    // header-inline lookup (GetVehicleIndex, then the entry or NULL), GetGamePlayData the header-inline +0x90 block.
+    const CgsID lCarId = lpProfile->GetSpawnCarId();
+    const BrnResource::VehicleListEntry* const lpVehicleListEntry = mpVehicleList->GetVehicleData(lCarId);
+    CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry != NULL", KAC_GSM_FILE, 6664);
+    const BrnResource::VehicleListEntryGamePlayData* const lpVehicleListEntryGamePlayData =
+        lpVehicleListEntry->GetGamePlayData();
+    CGS_ASSERT_AT(lpVehicleListEntryGamePlayData != 0, "lpVehicleListEntryGamePlayData != NULL", KAC_GSM_FILE, 6668);
+    // ARTIST 0x823764B8 `lbz 9(gameplay)`: the block's speed stat byte (muStats[1], DWARF h:311, E_PLAYERSTATS_SPEED).
+    if (static_cast<s32>(static_cast<s8>(mProgressionManager.GetProgressionRank())) >=
+        static_cast<s32>(lpVehicleListEntryGamePlayData->GetStat(
+            BrnResource::VehicleListEntryGamePlayData::E_PLAYERSTATS_SPEED)))
     {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpVehicleListEntry != NULL", CGS_ASSERT_LOCATION(KAC_GSM_FILE, 6664));
-        CgsDev::Assert::EndAssert();
+        return lCarId;
     }
-    // The console's second assert tests entry+0x90 (the embedded gameplay block), which cannot be NULL
-    // once entry is not; GetUnlockRank() is that block's +0x09 byte.
-    if (static_cast<s32>(static_cast<s8>(mProgressionManager.GetProgressionRank())) <
-        static_cast<s32>(lpVehicleListEntry->GetUnlockRank()))
-    {
-        return CgsIDCompress("PUSMC01");
-    }
-    return lSpawnCarId;
+    return CgsIDCompress("PUSMC01");
 }
 
 // ============================================================================
@@ -5203,33 +5205,6 @@ namespace
     // K_INVALID_VEHICLE_INDEX (DWARF BrnGameStateModule.cpp:76) is defined once, above ClearData.
     const s32 KI_SHOWTIME_TRAFFIC_RESPONSE_FRAMES = 2;
 
-    // [DIAG] NOT IN THE X360 BINARY. The UpdateShowtimeMode witness, under the same opt-in the
-    // ProcessContacts half uses (BRN_SHOWTIME_WATCH). One line per pop / answer / miss / toggle,
-    // capped, so a run can COUNT the hand-off's hops: ProcessContacts' `[showtime-crash]` pushes
-    // -> `pop` (action 116) -> `answer` (DealWithScoreForVehicleClass + action 140) or `MISS`.
-    // [DIAG] NOT IN THE X360 BINARY. Names the gate that refused a both-bumpers press. It exists
-    // because the defect this file closes was reported by a player as "the buttons do nothing",
-    // and a gate stack with ten terms has ten ways to look exactly like a dead button.
-    // Deliberately NOT env-gated (see the call sites); bounded to one line PER DISTINCT REASON.
-    void LogShowtimeRefusal(const char* lpcReason)
-    {
-        // ⚠️ ONCE PER **REASON**, NOT ONCE PER PROCESS -- and the difference is the whole point.
-        // A plain one-shot reports the gate that happened to be down on the FIRST frame the
-        // gesture was seen, and then goes quiet for ever. Measured this session: that first frame
-        // is the junkyard-exit frame, where a term that clears seconds later still reads as down,
-        // so the run's only line named a transient. Every distinct reason now gets exactly one
-        // line, so the log shows the gate stack PEELING rather than a single snapshot -- and the
-        // volume is still bounded, because there are only ten reasons and they are literals.
-        // [[diagnostics-that-lie]] -- ask what the probe cannot see, then make it see that.
-        static const char* spcLastReason = 0;
-        if (spcLastReason != lpcReason && CgsDev::Log::gpDebugPrint != 0)
-        {
-            spcLastReason = lpcReason;
-            *CgsDev::Log::gpDebugPrint
-                << "[showtime] BOTH BUMPERS held, but ShouldStartShowtimeMode @0x82356B18 refused: "
-                << lpcReason << "\n";
-        }
-    }
 }
 
     // =============================================================================================
@@ -5303,201 +5278,58 @@ namespace
     }
 
     // =============================================================================================
-    // GameStateModule::ShouldStartShowtimeMode  @0x82356B18  (166 insns)
+    // GameStateModule::ShouldStartShowtimeMode  @0x82356B18  (664 B)
+    // DWARF BrnGameStateModule.h:781 (lfTimeStep, lbPlayerRequestedCrashMode, lpRequests); the
+    // _compile entry (BrnGameStateUnity.cpp:3378) lists no locals, only IsOnlineGameMode,
+    // AreRoadRulesAvailable, IsPlayerCarActive, IsInProgress, IsOnlineGameMode, IsShowtimeGameMode.
     //
-    // ⭐⭐⭐ THE GATE STACK. Called twice per frame by the DetectModeStarts else arm and returns
-    // true on the ONE frame the crash-start hold expires with every condition satisfied. Every
-    // refusal below the timer arms re-arms that hold, so a gesture that is interrupted starts over.
-    //
-    // ARGUMENTS -- and the phantom-parameter trap, resolved two ways.
-    //   Hex-Rays renders this `(int a1, double a2, int a3, char a4, unsigned int* a5)`: FIVE
-    //   arguments. It is THREE. The f32 rides f1 and consumes the r4 GPR slot, so r4 is never read
-    //   in the body; the bool is r5 (`clrlwi r11, r5, 24` @0x82356C18) and the pointer is r6
-    //   (`lwz r11, 0(r6)` @0x82356BF0). DecFIGS agrees independently -- BrnGameStateModule.h:781
-    //   spells `bool ShouldStartShowtimeMode(float32_t, bool, TimerRequests*)`. Rung 1 and rung 2
-    //   give the same three arguments in the same order, which is why this is stated rather than
-    //   flagged. [[invented-arms-and-the-c4715-ratchet]] -- do not "restore" a fourth argument.
-    //
-    // ASM SPINE (0x82356B18..0x82356DAC), in the console's own order:
-    //   0x82356B38  mModeManager.mpCurrentGameMode ? GameMode::mbIsOnline (+0xAC) : 0
-    //   0x82356B5C  when NOT online: the inlined ProgressionManager::AreRoadRulesAvailable()
-    //               (`>= 4u` on Profile+42512 || pm+133456 || pm+133460) -- refuse if false
-    //   0x82356BB4  mfTimeSinceLastCrashMode > 0 -> decrement, re-arm the hold, refuse
-    //   0x82356BF0  any of the SIM TimerRequests bits 0/1/2 set -> refuse (WITHOUT re-arming)
-    //   0x82356C18  the and-chain, every failure branching to the shared re-arm tail loc_82356D7C
-    //   0x82356D50  hold -= dt ; return hold <= 0.0f
-    //
-    // ⚠️ THE SIM-TIMER REFUSAL IS THE ONE ARM THAT DOES **NOT** RE-ARM THE HOLD (@0x82356BFC /
-    // 0x82356C08 / 0x82356C14 all jump to loc_82356D90 == `li r3,0 ; blr`, not to loc_82356D7C).
-    // That asymmetry is the console's and it is deliberate: a frame in which something else has
-    // already asked the sim timer to start/stop/retime is skipped, not treated as a broken hold.
+    // The f32 rides f1 and consumes the r4 slot, so the bool is r5 and the pointer r6.
+    // Every refusal below the lockout re-arms the hold with KF_TIME_FOR_START_CRASH_MODE_ACTION
+    // (0x82029F24, DWARF cpp:145) at loc_82356D7C; the three timer-request refusals do not
+    // (0x82356BFC / 0x82356C08 / 0x82356C14 branch to the bare `li r3,0` exit).
     // =============================================================================================
-    bool GameStateModule::ShouldStartShowtimeMode(f32                       lfGameTimestep,
-                                                  bool                      lbCrashModePressed,
-                                                  CgsSystem::TimerRequests* lpSimTimerRequests)
+    bool GameStateModule::ShouldStartShowtimeMode(f32                       lfTimeStep,
+                                                  bool                      lbPlayerRequestedCrashMode,
+                                                  CgsSystem::TimerRequests* lpRequests)
     {
-        // The console's own re-arm literal: flt_82029F24, image-read 0x3C23D70A == 0.0099999998f.
-        const f32 KF_CRASH_START_HOLD_SECONDS = 0.0099999998f;
-
-        const GameMode* const lpCurrentGameMode = mModeManager.GetCurrentGameMode();
-        const bool lbOnlineModeRunning =
-            (lpCurrentGameMode != 0) && lpCurrentGameMode->IsOnline();
-
-        if (!lbOnlineModeRunning && !mProgressionManager.AreRoadRulesAvailable())
+        if (!mModeManager.IsOnlineGameMode() && !mProgressionManager.AreRoadRulesAvailable())
         {
-            if (lbCrashModePressed)
-            {
-                // [DIAG] the three NUMBERS, not just the name of the gate: a bare "road rules are
-                // not available" cannot be told apart from "the profile never loaded", and those
-                // want opposite fixes. Printed once, through the same one-shot as every other
-                // refusal reason. (The accessors are the public console ones.)
-                // Re-armed on a CHANGE of the junkyard term, for the reason spelled out on
-                // LogShowtimeRefusal above: the first press lands on the junkyard-exit frame, and
-                // a snapshot taken there reports a term that may clear seconds later.
-                static s32 siLastJunkyardTerm = -1;
-                const s32  liJunkyardTerm = (mCarSelectManager.GetJunkyardId() != 0) ? 1 : 0;
-                if (siLastJunkyardTerm != liJunkyardTerm && CgsDev::Log::gpDebugPrint != 0)
-                {
-                    siLastJunkyardTerm = liJunkyardTerm;
-                    const BrnProgression::Profile* const lpProfile = mProgressionManager.GetProfile();
-                    *CgsDev::Log::gpDebugPrint
-                        << "[showtime] AreRoadRulesAvailable @0x82311520 terms: medalsFromTheStart="
-                        << ((lpProfile != 0)
-                                ? static_cast<s32>(lpProfile->GetMedalCountFromTheStart()) : -1)
-                        << " (needs >= 4) parCrashRoadsRuled="
-                        << static_cast<s32>(
-                               mProgressionManager.GetNumberOfParCrashRoadRulesRuledByPlayer())
-                        << " parTimeRoadsRuled="
-                        << static_cast<s32>(
-                               mProgressionManager.GetNumberOfParTimeRoadRulesRuledByPlayer())
-                        << " (either > 0 also opens the gate)\n";
-
-                    // ⭐ AND THE NINE TERMS BELOW IT, so the line answers "is the progression
-                    // gate the ONLY thing in the way" rather than just "it is the FIRST thing".
-                    // The console short-circuits and never evaluates these when road rules are
-                    // unavailable; every one is a pure read, so evaluating them HERE (in a
-                    // one-shot diagnostic, off the decision path) changes nothing.
-                    *CgsDev::Log::gpDebugPrint
-                        << "[showtime] the nine gates BELOW it, evaluated for the record: "
-                        << "playerCarActive=" << (mLastActiveRaceCarInterface.IsPlayerCarActive() ? 1 : 0)
-                        << " simPaused="      << (IsSimPaused(false, false) ? 1 : 0)
-                        << " junkyardId="     << ((mCarSelectManager.GetJunkyardId() != 0) ? 1 : 0)
-                        << " modeState="      << ((lpCurrentGameMode != 0)
-                                                     ? lpCurrentGameMode->GetCurrentState() : -1)
-                        << " showtimeBehaviour=" << static_cast<s32>(meShowtimeBehaviour)
-                        << " modeType="       << static_cast<s32>(mModeManager.GetCurrentGameModeType())
-                        << " postModeLockout=" << mfTimeSinceLastCrashMode
-                        << " crashStartHold=" << mfTimeSpentDoingCrashStartAction
-                        << "  (want: active=1 paused=0 junkyard=0 modeState=-1or2 behaviour!=0"
-                           " modeType!=2and!=16)\n";
-                }
-                LogShowtimeRefusal("road rules are not available yet -- the profile needs "
-                                       "4 medals from the start, or one ruled road "
-                                       "(ProgressionManager::AreRoadRulesAvailable @0x82311520)");
-            }
             return false;
         }
 
-        // @0x82356BB4..0x82356BEC. The two-second post-mode lockout.
+        // 0x82356BB4..0x82356BEC: the two-second post-mode lockout.
         if (mfTimeSinceLastCrashMode > 0.0f)
         {
-            if (lbCrashModePressed)
-            {
-                LogShowtimeRefusal("the 2 s post-mode lockout (mfTimeSinceLastCrashMode) "
-                                       "has not expired");
-            }
-            mfTimeSinceLastCrashMode        -= lfGameTimestep;
-            mfTimeSpentDoingCrashStartAction = KF_CRASH_START_HOLD_SECONDS;
+            mfTimeSinceLastCrashMode        -= lfTimeStep;
+            mfTimeSpentDoingCrashStartAction = KF_TIME_FOR_START_CRASH_MODE_ACTION;
             return false;
         }
 
-        // @0x82356BF0..0x82356C14. See the warning in the banner -- no re-arm on this path.
-        if (lpSimTimerRequests == 0)
-        {
-            // [GUARD] Not X360. The console dereferences r6 unconditionally; both of its call
-            // sites hand it OutputBuffer::GetTimerRequest() + 8, which cannot be null. Refusing
-            // here is the same shape of guard StartCrashMode carries for lpOutput.
-            return false;
-        }
-        if (lpSimTimerRequests->IsStartRequested()  ||
-            lpSimTimerRequests->IsStopRequested()   ||
-            lpSimTimerRequests->IsMultiplierRequested())
+        // 0x82356BF0..0x82356C14: the sim timer already has a request this frame.
+        if (lpRequests->IsStartRequested() || lpRequests->IsStopRequested() ||
+            lpRequests->IsMultiplierRequested())
         {
             return false;
         }
 
-        // -----------------------------------------------------------------------------------------
-        // @0x82356C18..0x82356D4C. Nine tests, in the console's order, each of which branches to the
-        // SAME tail (loc_82356D7C: re-arm the hold, return false). Written as one short-circuiting
-        // chain because that is exactly what the branch structure is; the address on each line is
-        // the console instruction that tests it.
-        // -----------------------------------------------------------------------------------------
-
-        // [X][X] DIVERGENCE at the fourth test (@0x82356C50..0x82356C60): the console reads
-        // gsm+35880, which is mModeManager.mChallengeManager.meChallengeManagerStatus -- the
-        // ChallengeManager sits at ModeManager+28160 and the status word at ChallengeManager+3592
-        // (0xE08), pinned by twenty-one of its own methods, of which Construct @0x82332DB0 stores 0,
-        // BeginChallenge stores 1, TriggerFreeburnChallenge stores 2 and EndChallenge stores 3.
-        // ModeManager does NOT embed the ChallengeManager on this build (the divergence is recorded
-        // at its console seat in BrnModeManager.h: 29 TUs, ~35 unresolved externals), so no freeburn
-        // challenge can be begun and the status can only ever hold its Construct value.
-        // => The term is written as the constant the object's absence forces, NOT as a convenient
-        // one: it is false because nothing on this build can make it true, and the moment the
-        // ChallengeManager mount lands this line must become the real read.
-        // DELETE-WHEN ModeManager embeds mChallengeManager.
-        const bool lbFreeburnChallengeRunning = false;
-
-        const GameStateModuleIO::EGameModeType leCurrentGameModeType =
-            mModeManager.GetCurrentGameModeType();
-
-        const bool lbConditionsMet =
-               lbCrashModePressed                                                   // @0x82356C18
-            && mLastActiveRaceCarInterface.IsPlayerCarActive()                      // @0x82356C2C
-            && !IsSimPaused(false, false)                                           // @0x82356C44 (raw miSimPauseFlags == 0)
-            && !lbFreeburnChallengeRunning                                          // @0x82356C58 [X][X] see above
-            && (mCarSelectManager.GetJunkyardId() == 0)                             // @0x82356C6C (an 8-byte `ldx`: no junkyard flow)
-            && (lpCurrentGameMode == 0 ||
-                lpCurrentGameMode->GetCurrentState() ==
-                    GameStateModuleIO::E_GMS_IN_PROGRESS)                           // @0x82356C8C
-            && (meShowtimeBehaviour != E_SHOWTIME_MODE_OFF)                         // @0x82356CC8
-            && (!lbOnlineModeRunning ||
-                leCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
-                leCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME) // @0x82356CDC
-            && (leCurrentGameModeType != GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME &&
-                leCurrentGameModeType != GameStateModuleIO::E_MODE_ONLINE_SHOWTIME);// @0x82356D28
-
-        if (!lbConditionsMet)
+        // 0x82356C18..0x82356D4C: nine tests, every failure to the shared re-arm tail.
+        if (lbPlayerRequestedCrashMode
+            && mLastActiveRaceCarInterface.IsPlayerCarActive()
+            && !IsAnythingPaused()
+            && !mModeManager.IsChallengeActive()
+            && !mCarSelectManager.IsInJunkyard()
+            && (!mModeManager.IsInGameMode() || mModeManager.IsInProgress())
+            && meShowtimeBehaviour != E_SHOWTIME_MODE_OFF
+            && (!mModeManager.IsOnlineGameMode() || mModeManager.IsOnlineFreeBurnLobby())
+            && !mModeManager.IsShowtimeGameMode())
         {
-            // [DIAG] one line, once, naming the FIRST gate that said no. Not behind an env guard,
-            // for the same reason StartModeAtLights' wrong-car line is not (GameStateModule_gSR_00
-            // .cpp): from the outside a refusal and a dead input channel print the same thing --
-            // nothing -- and that is exactly the ambiguity the player report started from. The
-            // terms are re-evaluated here, not captured above, so the decision path stays the
-            // console's short-circuit chain; every one of them is a pure read.
-            // [[diagnostics-that-lie]] -- a probe must say what it could not see.
-            if (lbCrashModePressed)
-            {
-                const char* lpcReason =
-                    (!mLastActiveRaceCarInterface.IsPlayerCarActive())      ? "no active player car"
-                  : (IsSimPaused(false, false))                             ? "the sim is paused (miSimPauseFlags != 0)"
-                  : (lbFreeburnChallengeRunning)                            ? "a freeburn challenge is running"
-                  : (mCarSelectManager.GetJunkyardId() != 0)                ? "a junkyard flow is active"
-                  : (lpCurrentGameMode != 0 &&
-                     lpCurrentGameMode->GetCurrentState() !=
-                         GameStateModuleIO::E_GMS_IN_PROGRESS)              ? "a game mode is running and is not IN_PROGRESS"
-                  : (meShowtimeBehaviour == E_SHOWTIME_MODE_OFF)            ? "meShowtimeBehaviour is E_SHOWTIME_MODE_OFF"
-                  : (leCurrentGameModeType == GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME ||
-                     leCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME) ? "showtime is already running"
-                  :                                                           "the online mode type is not a lobby/showtime";
-                LogShowtimeRefusal(lpcReason);
-            }
-            mfTimeSpentDoingCrashStartAction = KF_CRASH_START_HOLD_SECONDS;   // loc_82356D7C
-            return false;
+            // 0x82356D50..0x82356D74: `hold -= dt ; return hold <= 0.0f`.
+            mfTimeSpentDoingCrashStartAction -= lfTimeStep;
+            return mfTimeSpentDoingCrashStartAction <= 0.0f;
         }
 
-        // @0x82356D50..0x82356D74. `f0 = hold - dt ; store ; return f0 <= 0.0f`.
-        mfTimeSpentDoingCrashStartAction -= lfGameTimestep;
-        return mfTimeSpentDoingCrashStartAction <= 0.0f;
+        mfTimeSpentDoingCrashStartAction = KF_TIME_FOR_START_CRASH_MODE_ACTION;   // loc_82356D7C
+        return false;
     }
 
     // =============================================================================================

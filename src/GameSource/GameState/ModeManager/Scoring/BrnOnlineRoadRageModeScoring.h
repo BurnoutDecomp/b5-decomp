@@ -131,7 +131,7 @@ private:
     // ---- qsort comparators (X360 emits as non-static private members with no `this` use;
     //      reconstructed static so they are valid C function pointers for qsort). Return -1/0/+1. ----
     static int _RedTeamPlayerCompare(const void* lpPlayer1, const void* lpPlayer2);     // X360 0x82315258 (.cpp:717)
-    static int _BlueTeamPlayerCompare(const void* lpPlayer1, const void* lpPlayer2);    // X360 0x82315338 (.cpp:767)
+    static int _BlueTeamPlayerCompare(const void* lpData1, const void* lpData2);    // X360 0x82315338 (.cpp:767)
     static int _CompareForTablePosition(const void* lpPlayer1, const void* lpPlayer2);  // X360 0x82314FA0 (.cpp:160)
 
     // ---- data members (DWARF added-member run, BrnOnlineRoadRageModeScoring.h:144-146) ----

@@ -151,7 +151,10 @@ public:
     template <class T>
     AbstractPoolVoidHandle AllocateVoid()
     {
-        CGS_ASSERT(sizeof(Bucket) >= sizeof(T), "AbstractPool : object is too large");
+        // A compile-time-true condition, so ARTIST's AllocateVoid<T> keeps no copy of it (0x82214864 holds only the
+        // line-170 assert). Its line is 163: DWARF declares AllocateVoid at :161 and the two asserts sit seven lines
+        // apart (LegacySrc BrnAbstractPool.h:109 / :116), with ARTIST's out-of-space assert on :170.
+        CGS_ASSERT_AT(sizeof(Bucket) >= sizeof(T), "AbstractPool : object is too large", "..\\..\\..\\GameSource\\Director/Utils/BrnAbstractPool.h", 163);
 
         const IndexType liIndex = mObjectPool.AllocateObject();
         // ARTIST streams this message (AllocateVoid<BehaviourHeliCam> 0x82214864..0x822148D8:

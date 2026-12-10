@@ -74,123 +74,118 @@ OnlineBurningHomeRunModeScoring::WriteDataToOutput(GameStateModuleIO::OnlineScor
 }
 
 // X360 @ 0x823156C0. qsort comparator that ranks two cars for the Burning-Home-Run finishing order.
-// Ordering policy (faithful to the X360 control flow):
+// DWARF BrnOnlineBurningHomeRunModeScoring.cpp:165..171 names the locals (lpPlayer1, lpPlayer2, the four bools,
+// liResult). Control flow, in ARTIST's order:
 //   * A car whose NetworkPlayerID == -1 (empty slot) always sorts last.
-//   * "Unresolved" = the car is still running: it has NOT recorded a finish time AND has not timed
-//     out AND has not disconnected.
-//   * Both unresolved -> tie-break by checkpoints reached, then takedowns, then time-as-runner, then
-//     network player id.
-//   * Exactly one unresolved -> the unresolved (still racing) car sorts AFTER the resolved one.
-//   * Neither unresolved -> precedence chain: completed-the-run beats timed-out beats disconnected;
-//     within a tier, same checkpoint/takedown/runner/id tie-break.
+//   * "Racing" = the car has NOT recorded a finish time AND has not timed out AND has not disconnected.
+//   * Both racing -> CompareCheckpointsReached, CompareTakedowns, then the shared tail
+//     (CompareTimeAsRunner, CompareNetworkPlayerID, ARTIST 0x823159A0).
+//   * Exactly one racing -> the racing car sorts AFTER the resolved one.
+//   * Neither racing -> completed-run beats timed-out beats disconnected; the same two compares, then the shared tail.
 // Returns <0 if lpPlayer1 ranks first, >0 if lpPlayer2 ranks first.
 s32
-OnlineBurningHomeRunModeScoring::_BurningHomeRunPlayerFinishTimesCompare(const void* lpPlayer1, const void* lpPlayer2)
+OnlineBurningHomeRunModeScoring::_BurningHomeRunPlayerFinishTimesCompare(const void* lpData1, const void* lpData2)
 {
     s32 liResult = 0;
 
+    const ComparisonData* lpPlayer1 = static_cast<const ComparisonData*>(lpData1);
+    const ComparisonData* lpPlayer2 = static_cast<const ComparisonData*>(lpData2);
     CGS_ASSERT_AT(lpPlayer1, "lpPlayer1", CGS_ARTIST_FILE, 173);
     CGS_ASSERT_AT(lpPlayer2, "lpPlayer2", CGS_ARTIST_FILE, 174);
 
-    const ComparisonData* lpP1 = static_cast<const ComparisonData*>(lpPlayer1);
-    const ComparisonData* lpP2 = static_cast<const ComparisonData*>(lpPlayer2);
-
     // "Has finished" == finish time is non-zero (X360 sums the Time's two words and tests != 0).
-    const bool lbP1Finished = (lpP1->mFinishTime.GetFloatVal() != 0.0f);
-    const bool lbP2Finished = (lpP2->mFinishTime.GetFloatVal() != 0.0f);
+    bool lbPlayer1Finished;
+    bool lbPlayer2Finished;
+    bool lbPlayer1Racing;
+    bool lbPlayer2Racing;
+    lbPlayer1Finished = (lpPlayer1->mFinishTime.GetFloatVal() != 0.0f);
+    lbPlayer2Finished = (lpPlayer2->mFinishTime.GetFloatVal() != 0.0f);
 
-    // Still actively racing -> no result yet, and not knocked out of the running.
-    const bool lbP1StillRunning =
-        !(lbP1Finished || lpP1->mbTimedOut || lpP1->mbDisconnected);
-    const bool lbP2StillRunning =
-        !(lbP2Finished || lpP2->mbTimedOut || lpP2->mbDisconnected);
+    lbPlayer1Racing = !lbPlayer1Finished && !lpPlayer1->mbTimedOut && !lpPlayer1->mbDisconnected;
+    lbPlayer2Racing = !lbPlayer2Finished && !lpPlayer2->mbTimedOut && !lpPlayer2->mbDisconnected;
 
     // Empty slots (id == -1) always sort to the back.
-    if (lpP1->mNetworkPlayerID == -1)
+    if (lpPlayer1->mNetworkPlayerID == -1)
     {
         return 1;
     }
-    if (lpP2->mNetworkPlayerID == -1)
+    if (lpPlayer2->mNetworkPlayerID == -1)
     {
         return -1;
     }
 
-    if (lbP1StillRunning && lbP2StillRunning)
+    if (lbPlayer1Racing && lbPlayer2Racing)
     {
         // Both unresolved: rank on progress within the run.
-        CompareCheckpointsReached(lpP1->miNumberOfCumlativeCheckpoints,
-                                  lpP2->miNumberOfCumlativeCheckpoints, &liResult);
-        CompareTakedowns(lpP1->miTakedowns, lpP2->miTakedowns, &liResult);
-        CompareTimeAsRunner(lpP1->mTimeAsRunner, lpP2->mTimeAsRunner, &liResult);
-        CompareNetworkPlayerID(lpP1->mNetworkPlayerID, lpP2->mNetworkPlayerID, &liResult);
+        CompareCheckpointsReached(lpPlayer1->miNumberOfCumlativeCheckpoints,
+                                  lpPlayer2->miNumberOfCumlativeCheckpoints, &liResult);
+        CompareTakedowns(lpPlayer1->miTakedowns, lpPlayer2->miTakedowns, &liResult);
+        CompareTimeAsRunner(lpPlayer1->mTimeAsRunner, lpPlayer2->mTimeAsRunner, &liResult);
+        CompareNetworkPlayerID(lpPlayer1->mNetworkPlayerID, lpPlayer2->mNetworkPlayerID, &liResult);
         return liResult;
     }
-
-    if (lbP2StillRunning)
+    else
     {
-        // Only P2 is still running -> P1 (already resolved) ranks first.
-        return -1;
-    }
-
-    if (!lbP1StillRunning)
-    {
-        // Both cars are resolved (finished / timed-out / disconnected). Walk the precedence tiers:
-        // completed-run, then timed-out, then disconnected. Equal tier -> shared tie-break.
-        if (lpP1->mbDisconnected && lpP2->mbDisconnected)
+        if (lbPlayer2Racing)
         {
-            // both disconnected (same tier): fall to the shared tie-break tail
+            return -1;                       // only P2 still racing -> the resolved P1 ranks first
         }
-        else if (lpP2->mbDisconnected)
+        if (lbPlayer1Racing)
+        {
+            return 1;                        // only P1 still racing -> P1 sorts after the resolved P2
+        }
+
+        // Both cars are resolved (finished / timed-out / disconnected). Walk the precedence tiers:
+        // disconnected, then timed-out, then completed-run. Equal tier -> shared tie-break.
+        if (lpPlayer1->mbDisconnected && lpPlayer2->mbDisconnected)
+        {
+            // both disconnected (same tier): fall to the tie-break
+        }
+        else if (lpPlayer2->mbDisconnected)
         {
             return -1;                       // P1 outranks a disconnected P2
         }
-        else if (lpP1->mbDisconnected)
+        else if (lpPlayer1->mbDisconnected)
         {
-            return 1;                        // P1 disconnected, P2 not -> P1 ranks after P2 (X360 worse-tier return 1)
+            return 1;                        // P1 disconnected, P2 not -> P1 ranks after P2
         }
         else
         {
-            // neither disconnected
-            if (lpP1->mbTimedOut && lpP2->mbTimedOut)
+            if (lpPlayer1->mbTimedOut && lpPlayer2->mbTimedOut)
             {
-                // both timed out (same tier): fall to the shared tie-break tail
+                // both timed out (same tier): fall to the tie-break
             }
-            else if (lpP2->mbTimedOut)
+            else if (lpPlayer2->mbTimedOut)
             {
                 return -1;                   // P1 outranks a timed-out P2
             }
-            else if (lpP1->mbTimedOut)
+            else if (lpPlayer1->mbTimedOut)
             {
-                return 1;                    // P1 timed out, P2 not -> P1 ranks after P2 (X360 worse-tier return 1)
+                return 1;                    // P1 timed out, P2 not -> P1 ranks after P2
             }
             else
             {
-                // Neither timed out nor disconnected -> both must have completed the run.
-                CGS_ASSERT_AT(!(lpP1->mbCompletedBurningHomeRun && lpP2->mbCompletedBurningHomeRun),
+                // Neither timed out nor disconnected -> the run was completed by at most one of them.
+                CGS_ASSERT_AT(!(lpPlayer1->mbCompletedBurningHomeRun && lpPlayer2->mbCompletedBurningHomeRun),
                            "!( lpPlayer1->mbCompletedBurningHomeRun && lpPlayer2->mbCompletedBurningHomeRun )", CGS_ARTIST_FILE, 255);
-                if (lpP1->mbCompletedBurningHomeRun)
+                if (lpPlayer1->mbCompletedBurningHomeRun)
                 {
                     liResult = -1;           // P1 completed -> ranks first
                 }
-                else if (lpP2->mbCompletedBurningHomeRun)
+                else if (lpPlayer2->mbCompletedBurningHomeRun)
                 {
                     liResult = 1;            // P2 completed -> ranks first
                 }
-                // else: neither completed -> fall through to shared tie-break with liResult==0
             }
         }
 
-        // Shared tie-break tail (X360 LABEL_39 -> LABEL_40).
-        CompareCheckpointsReached(lpP1->miNumberOfCumlativeCheckpoints,
-                                  lpP2->miNumberOfCumlativeCheckpoints, &liResult);
-        CompareTakedowns(lpP1->miTakedowns, lpP2->miTakedowns, &liResult);
-        CompareTimeAsRunner(lpP1->mTimeAsRunner, lpP2->mTimeAsRunner, &liResult);
-        CompareNetworkPlayerID(lpP1->mNetworkPlayerID, lpP2->mNetworkPlayerID, &liResult);
+        CompareCheckpointsReached(lpPlayer1->miNumberOfCumlativeCheckpoints,
+                                  lpPlayer2->miNumberOfCumlativeCheckpoints, &liResult);
+        CompareTakedowns(lpPlayer1->miTakedowns, lpPlayer2->miTakedowns, &liResult);
+        CompareTimeAsRunner(lpPlayer1->mTimeAsRunner, lpPlayer2->mTimeAsRunner, &liResult);
+        CompareNetworkPlayerID(lpPlayer1->mNetworkPlayerID, lpPlayer2->mNetworkPlayerID, &liResult);
         return liResult;
     }
-
-    // Only P1 is still running -> P1 (unresolved) sorts after the resolved P2.
-    return 1;
 }
 
 // X360 @ 0x8232F6C0. Build a ComparisonData row for every active-race-car slot from its CarData

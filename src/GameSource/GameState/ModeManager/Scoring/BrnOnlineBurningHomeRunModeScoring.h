@@ -47,6 +47,6 @@ namespace BrnGameState
         // 36-byte stride). static so it has the (const void*, const void*) free-function-pointer
         // shape qsort requires (the X360 build emits it as a member, but it is only ever taken as a
         // free function ptr).
-        static s32 _BurningHomeRunPlayerFinishTimesCompare(const void* lpPlayer1, const void* lpPlayer2);
+        static s32 _BurningHomeRunPlayerFinishTimesCompare(const void* lpData1, const void* lpData2);
     };
 }

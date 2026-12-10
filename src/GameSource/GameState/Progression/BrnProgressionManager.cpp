@@ -475,19 +475,11 @@ void ProgressionManager::AddEventTypeToEventTotals(const EventJunction* lpEventJ
 // ------------------------------------------------------------------------------------
 bool ProgressionManager::AreRoadRulesAvailable() const
 {
-    if (mProfile.GetMedalCountFromTheStart() >= 4u)
-    {
-        return true;
-    }
-    if (miNumberOfParCrashRoadRulesRuledByPlayer != 0)
-    {
-        return true;
-    }
-    if (miNumberOfParTimeRoadRulesRuledByPlayer != 0)
-    {
-        return true;
-    }
-    return false;
+    // DWARF's _compile call list (BrnGameStateUnity.cpp:3322..3336): GetMedalCountFromTheStart, then the two
+    // u32 header-inline getters; ARTIST 0x82311520 tests each with an unsigned `> 0` (cmplwi / bgt).
+    return mProfile.GetMedalCountFromTheStart() >= 4u ||
+           GetNumberOfParCrashRoadRulesRuledByPlayer() > 0 ||
+           GetNumberOfParTimeRoadRulesRuledByPlayer() > 0;
 }
 
 // ------------------------------------------------------------------------------------

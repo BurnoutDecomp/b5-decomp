@@ -22,13 +22,15 @@
 #define CGS_ARTIST_BRNONLINERACEMODE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/GameModes/BrnOnlineRaceMode.cpp"
 namespace BrnGameState
 {
+#ifndef BRN_GAMESTATE_SCORING_AND_MODES_UNITY
+// ARTIST compiled this member inside BrnGameStateScoringAndModesUnity, after BrnModeManager.cpp, which declares
+// the static (DWARF BrnModeManager.cpp:61, internal linkage, 7200.0f at 0x82020E90). PreWorldUpdate reads it by
+// name (0x82330F1C / 0x82330F98 `lfs 0xe90(r26)`). The unity file defines the macro; this copy only lets the
+// member compile on its own.
+static const f32 KF_ONLINE_RACE_TIME_LIMIT_SECONDS = 7200.0f;
+#endif
 namespace
 {
-    // Seed for the "earliest finish time" scan: larger than any plausible race finish time, so the
-    // first finisher always wins the min(). X360 flt_82020E90 == 7200.0 (two hours), the literal the
-    // pseudocode decodes for PreWorldUpdate's initial shortest-time value.
-    const f32 KF_NO_WINNER_TIME_SECONDS = 7200.0f;
-
     // Grace window granted to the field after the winner finishes (PreWorldUpdate) / the maximum the
     // local player may finish behind the winner before the diagnostic assert fires (GetOutroTimeout).
     // X360 flt_82022E34 == 20.0 (the `+ 20.0` literal the pseudocode decodes, reused for the
@@ -98,10 +100,10 @@ void OnlineRaceMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
     {
         // Find the earliest (smallest positive) finish time across all active-race-car slots: the
         // race winner's time. Slots that have not finished report a zero finish time and are skipped.
-        // Seed at 7200.0 s (two hours, ARTIST 0x82020E90) -- larger than any plausible finish time; the
+        // Seed at KF_ONLINE_RACE_TIME_LIMIT_SECONDS (7200.0 s, two hours, ARTIST 0x82020E90) -- larger than any plausible finish time; the
         // walk is the BurnoutConstants.h:39 one and reads the finish time through the const 6th parameter
         // (ScoringSystem::GetFinishTime 0x82326CB8, r4 = the parameter).
-        f32 lfWinnersTime = 7200.0f;
+        f32 lfWinnersTime = KF_ONLINE_RACE_TIME_LIMIT_SECONDS;
         for (EActiveRaceCarIndex leEnumIndex = E_ACTIVE_RACE_CAR_INDEX_0;
              leEnumIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
              leEnumIndex++)
@@ -115,7 +117,7 @@ void OnlineRaceMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
 
         // A winner exists -> cap the remaining racers' clock at the winner's time + the 20.0 s grace window
         // (ARTIST 0x82022E34; the non-const SetTimeLimitSeconds goes through the ModeManager's own object).
-        if (lfWinnersTime < 7200.0f)
+        if (lfWinnersTime < KF_ONLINE_RACE_TIME_LIMIT_SECONDS)
         {
             GetModeManager()->GetScoringSystem()->SetTimeLimitSeconds(lfWinnersTime + 20.0f);
         }

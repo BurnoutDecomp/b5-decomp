@@ -434,14 +434,15 @@ void ModeManager::SendModeResults(CgsModule::VariableEventQueue<13312, 16>* lpOu
     lAction.mFinishTime     = CgsSystem::Time();
     lAction.mFastestLapTime = CgsSystem::Time();
 
-    // Online stunt-style modes finalise the online stunt scorer first (X360 vtable slot +0x20 on the
-    // embedded online stunt scorer). FLAG: exact named virtual at slot +0x20 not recoverable -- the
-    // semantic role is "end-of-mode finalise"; deferred to StuntModeScoring's vtable reconstruction.
+    // Online stunt-style modes end the online stunt scorer's running combo first: ARTIST 0x82343488..0x82343498
+    // loads the scorer at ss+0x2620 and dispatches vtable +0x20, which the scorer's table 0x820CF9EC (+0x20 =
+    // 0x820CFA0C) fills with 0x8232DD28 = StuntModeScoringOnline::EndCombo (DWARF StuntModeScoring :229, the slot after
+    // BeginCombo +0x1C and before BankMultiplier +0x24).
     if (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FUGITIVE
         || meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN
         || meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_MODE_END)
     {
-        // (online stunt scorer end-of-mode finalise -- see FLAG)
+        mScoringSystem.GetOnlineStuntScorer()->EndCombo();
     }
 
     CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 3208);

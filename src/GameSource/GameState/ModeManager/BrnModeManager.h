@@ -435,6 +435,12 @@ public:
     {
         return mChallengeManager.GetChallengeStyle();
     }
+    // DWARF h:741, header-inline: ShouldStartShowtimeMode 0x82356B18 reads the status word in place
+    // (`lwzx +0x8C28 ; cmpwi 0` = mChallengeManager +0xE08, ChallengeManager::IsChallengeActive).
+    bool IsChallengeActive() const
+    {
+        return mChallengeManager.IsChallengeActive();
+    }
     // DWARF h:432, header-inline: GameStateModule::IsSimPaused 0x82356990 and three more callers
     // inline it; ARTIST keeps the copy 0x82311410 for TriggerQueryManager::PostWorldUpdate.
     bool IsOnlineGameMode() const
