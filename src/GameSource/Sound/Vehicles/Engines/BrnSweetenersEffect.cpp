@@ -11,6 +11,8 @@
 #include "GameShared/GameClasses/Sound/IO/CgsMessage.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"   // SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"   // SplicerVoiceSpec::gaSplicerVoiceSpecSendNames
 
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_SWEETENERSEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Engines/BrnSweetenersEffect.cpp"
@@ -23,20 +25,6 @@ namespace Vehicles
 {
 namespace Engines
 {
-
-namespace
-{
-f32 VectorElement(const Vector4& arValue, s32 aiIndex)
-{
-    switch (aiIndex)
-    {
-    case 0: return arValue.mV.x;
-    case 1: return arValue.mV.y;
-    case 2: return arValue.mV.z;
-    default: return arValue.mV.w;
-    }
-}
-}
 
 // DWARF BrnSweetenersEffect.cpp:35 / :36: plain `float32_t` file-scope variables (no `extern` in the dump, so
 // internal linkage); ARTIST initialises them in .data (0x82F2CD40 / 0x82F2CD44 read 0.15f) and loads them from memory.
@@ -52,6 +40,10 @@ static CgsSound::Utils::MinMax K_BANG_DELAY(0.0f, 0.1f);
 static f32 KF_TIME_BETWEEN_POPS_VFX_MAX = 0.15f;   // 0x82F2CD4C
 static f32 KF_TIME_BETWEEN_POPS_VFX_MIN = 0.025f;   // 0x82F2CD50
 f32 KF_TIME_BEFORE_VFX_FIRE = 0.45f;   // 0x82F2CD48
+// DWARF :46 / :47: plain `float32_t` file-scope variables (internal linkage); the pop intensity range UpdateParams hands to
+// RandomFloat (ARTIST loads them from memory: 0x82F2CD54 reads 1.0f, 0x82FFB8A8 reads 0.0f).
+static f32 KF_TIME_BETWEEN_POPS_VFX_INTENSITY_MAX = 1.0f;   // 0x82F2CD54
+static f32 KF_TIME_BETWEEN_POPS_VFX_INTENSITY_MIN = 0.0f;   // 0x82FFB8A8
 
 // ARTIST 0x82F2F670: {0x10100, "SweetenersEffect", BrnEffectObject, CreateObject}, registered by
 // its startup thunk through ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray.
@@ -275,60 +267,72 @@ bool SweetenersEffect::SelectSampleIndex(eSweetenerBankElement aeElement,
     return false;
 }
 
-void SweetenersEffect::UpdateSweetenerInfo(
-    const Attrib::Gen::vehicleengine& arEngineAttributes)
+// DWARF BrnSweetenersEffect.cpp:860 (_compile/BrnSoundUnity.cpp:26942): locals lSweetenerCounts / lSweetenerVolumes (:862 / :863),
+// liIndex (:865), li16SweetenerCount (:867), li16TotalSweeteners (:868), lMessage (:913). ARTIST 0x826F33C0 (604 B) walks the
+// attribute's vectors as two four-lane loops (counts 0 / volumes 0 into elements 0..3 through the stack copy, then counts 1 / volumes 1
+// into elements 4..7), tests no module, and posts the one FxVolumes message twice: the second post only moves its destination
+// (0x826F35E4..0x826F35FC: effect type, state manager, instance and effect id rewritten, event id read back).
+void SweetenersEffect::UpdateSweetenerInfo(const Attrib::Gen::vehicleengine& lEngineAttribs)
 {
-    const Vector4 lCounts0 = arEngineAttributes.SweetenerCounts0();
-    const Vector4 lVolumes0 = arEngineAttributes.SweetenerVolumes0();
-    const Vector4 lCounts1 = arEngineAttributes.SweetenerCounts1();
-    const Vector4 lVolumes1 = arEngineAttributes.SweetenerVolumes1();
+    Vector4 lSweetenerCounts = lEngineAttribs.SweetenerCounts0();
+    Vector4 lSweetenerVolumes = lEngineAttribs.SweetenerVolumes0();
 
-    s16 liTotalSweeteners = 0;
-    for (s32 liIndex = 0; liIndex < E_SWEETENER_BANK_ELEMENT_COUNT; ++liIndex)
+    s32 liIndex = 0;
+    s16 li16SweetenerCount;
+    s16 li16TotalSweeteners = 0;
+    for (liIndex = 0; liIndex < 4; ++liIndex)
     {
-        const s32 liLane = liIndex & 3;
-        const Vector4& lrCounts = liIndex < 4 ? lCounts0 : lCounts1;
-        const Vector4& lrVolumes = liIndex < 4 ? lVolumes0 : lVolumes1;
-        const s16 liCount = static_cast<s16>(VectorElement(lrCounts, liLane));
-        SweetenerInfo& lrInfo = maSweetenerInfo[liIndex];
-        if (liCount <= 0)
+        li16SweetenerCount = static_cast<s16>(lSweetenerCounts[liIndex]);
+        if (li16SweetenerCount > 0)
         {
-            lrInfo.mi16FirstIndex = -1;
-            lrInfo.mi16LastIndex = -1;
-            lrInfo.mfVolume = 0.0f;
+            maSweetenerInfo[liIndex].mi16FirstIndex = li16TotalSweeteners;
+            maSweetenerInfo[liIndex].mi16LastIndex = static_cast<s16>(li16TotalSweeteners + li16SweetenerCount - 1);
+            li16TotalSweeteners += li16SweetenerCount;
+            maSweetenerInfo[liIndex].mfVolume = lSweetenerVolumes[liIndex];
         }
         else
         {
-            lrInfo.mi16FirstIndex = liTotalSweeteners;
-            liTotalSweeteners = static_cast<s16>(liTotalSweeteners + liCount);
-            lrInfo.mi16LastIndex = static_cast<s16>(liTotalSweeteners - 1);
-            lrInfo.mfVolume = VectorElement(lrVolumes, liLane);
+            maSweetenerInfo[liIndex].mi16FirstIndex = -1;
+            maSweetenerInfo[liIndex].mi16LastIndex = -1;
+            maSweetenerInfo[liIndex].mfVolume = 0.0f;
         }
     }
 
-    FxVolumes lVolumes;
-    lVolumes.mfWhineVolume = maSweetenerInfo[E_SWEETENER_BANK_ELEMENT_WHINE].mfVolume;
-    lVolumes.mfTurboVolume = maSweetenerInfo[E_SWEETENER_BANK_ELEMENT_TURBO].mfVolume;
-    if (std::fabs(lVolumes.mfWhineVolume) <= 0.00000011920929f)
-        lVolumes.mfWhineVolume = 1.0f;
-    if (std::fabs(lVolumes.mfTurboVolume) <= 0.00000011920929f)
-        lVolumes.mfTurboVolume = 1.0f;
-
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    if (!lpModule)
-        return;
+    lSweetenerCounts = lEngineAttribs.SweetenerCounts1();
+    lSweetenerVolumes = lEngineAttribs.SweetenerVolumes1();
+    for (liIndex = 0; liIndex < 4; ++liIndex)
+    {
+        li16SweetenerCount = static_cast<s16>(lSweetenerCounts[liIndex]);
+        if (li16SweetenerCount > 0)
+        {
+            maSweetenerInfo[liIndex + 4].mi16FirstIndex = li16TotalSweeteners;
+            maSweetenerInfo[liIndex + 4].mi16LastIndex = static_cast<s16>(li16TotalSweeteners + li16SweetenerCount - 1);
+            li16TotalSweeteners += li16SweetenerCount;
+            maSweetenerInfo[liIndex + 4].mfVolume = lSweetenerVolumes[liIndex];
+        }
+        else
+        {
+            maSweetenerInfo[liIndex + 4].mi16FirstIndex = -1;
+            maSweetenerInfo[liIndex + 4].mi16LastIndex = -1;
+            maSweetenerInfo[liIndex + 4].mfVolume = 0.0f;
+        }
+    }
 
     CgsSound::Io::Message<FxVolumes> lMessage;
-    lMessage.Construct(E_SOUNDMESSAGE_FX_VOLUMES, 1,
-        static_cast<u16>(GetInstanceId()), 12,
+    lMessage.Construct(E_SOUNDMESSAGE_FX_VOLUMES);   // the one-argument form: ARTIST keeps only its event-id store (0x826F3528)
+    lMessage.mData.mfWhineVolume = maSweetenerInfo[E_SWEETENER_BANK_ELEMENT_WHINE].mfVolume;
+    lMessage.mData.mfTurboVolume = maSweetenerInfo[E_SWEETENER_BANK_ELEMENT_TURBO].mfVolume;
+    if (rw::math::fpu::IsZero(lMessage.mData.mfWhineVolume))
+        lMessage.mData.mfWhineVolume = 1.0f;   // 0x82001C98
+    if (rw::math::fpu::IsZero(lMessage.mData.mfTurboVolume))
+        lMessage.mData.mfTurboVolume = 1.0f;
+    // The instance id is ARTIST's inline read of the packed effect id word (+0x18: srawi 11, clrlwi 27; 0x826F35A8..0x826F35B8).
+    lMessage.SetDestination(1, static_cast<u16>((GetId() >> 11) & 0x1F), 12,
         CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
-    lMessage.mData = lVolumes;
-    lpModule->PostMessage(lMessage);
-    lMessage.Construct(E_SOUNDMESSAGE_FX_VOLUMES, 1,
-        static_cast<u16>(GetInstanceId()), 11,
+    GetBrnLogicModule()->PostMessage(lMessage);
+    lMessage.SetDestination(1, static_cast<u16>((GetId() >> 11) & 0x1F), 11,
         CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
-    lpModule->PostMessage(lMessage);
+    GetBrnLogicModule()->PostMessage(lMessage);
 }
 
 // DWARF BrnSweetenersEffect.cpp:757. ARTIST 0x8269A710 tests no pointer: the car's mVelocityMagnitude (PhysicsData
@@ -350,20 +354,6 @@ f32 SweetenersEffect::UpdatePopingDuration(f32 afTimeStep)
     if (!lrAccelerating.GetCurrent() && lrAccelerating.GetPrevious())
         return KF_TIME_TROTTLE_OFF;
     return -1.0f;
-}
-
-void SweetenersEffect::EmitPop(f32 afIntensity)
-{
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    if (!lpModule)
-        return;
-
-    BrnSound::Module::Io::PopEffectsMessage lMessage;
-    lMessage.Construct(static_cast<u8>(miRaceCarIndex), afIntensity);
-    lpModule->GetPreUpdateOutput().GetAudioEffectsMessageQueue().AddEvent(
-        static_cast<const CgsModule::Event*>(&lMessage),
-        lMessage.GetEventType(), static_cast<s32>(sizeof(lMessage)));
 }
 
 // DWARF BrnSweetenersEffect.cpp:236. Each case stores its own state and falls through; the engine state is read from
@@ -536,96 +526,102 @@ void SweetenersEffect::UpdateDamageBangs(f32 lfTimeStep)
                       static_cast<s32>(sizeof(lPopMessege)));
     }
 }
-void SweetenersEffect::UpdateParams(f32 afTimeStep)
+// DWARF BrnSweetenersEffect.cpp:360. ARTIST 0x826FCEE8 tests no module, input buffer or shift control for null; the pop
+// intensity is drawn from the SOUND MODULE's generator (module + 0x13590, GetRandomGenerator) between the two intensity
+// globals (0x82F2CD54 / 0x82FFB8A8), and the engine state is the inline GetPlayerEngineState stored through DataPoint::operator=.
+void SweetenersEffect::UpdateParams(f32 lf32TimeStep)
 {
     SetMixerInputValue(0, 0);
-    mFadeOutEngine.Update(afTimeStep);
+    mFadeOutEngine.Update(lf32TimeStep);
 
     if (mbEnableSweetners)
     {
-        mfTimeRemainingToPlaySputters -= afTimeStep;
-        s32 liSampleIndex = 0;
+        s32 liSample = 0;
+        mfTimeRemainingToPlaySputters -= lf32TimeStep;
         if (mfTimeRemainingToPlaySputters < 0.0f)
-            mfTimeRemainingToPlaySputters = UpdatePopingDuration(afTimeStep);
+            mfTimeRemainingToPlaySputters = UpdatePopingDuration(lf32TimeStep);
 
         if (mfTimeRemainingToPlaySputters > 0.0f)
         {
-            if (mExhaustPopsVoice.GetState() ==
-                    CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_PLAYING ||
-                !SelectSampleIndex(E_SWEETENER_BANK_ELEMENT_EXHAUST_POP,
-                                   liSampleIndex))
+            if (mExhaustPopsVoice.GetState() != CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_PLAYING &&
+                SelectSampleIndex(E_SWEETENER_BANK_ELEMENT_EXHAUST_POP, liSample))
             {
-                if (mExhaustPopsVoice.GetState() ==
-                    CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_PLAYING)
-                {
-                    const CgsSound::Utils::DataPoint<bool> lPop =
-                        mPopsSquareWave.Update(afTimeStep);
-                    if (lPop.GetCurrent() && !lPop.GetPrevious())
-                        EmitPop(mRandomGenerator.RandomFloat(0.0f, 1.0f));
-                }
-            }
-            else
-            {
-                EmitPop(mRandomGenerator.RandomFloat(0.0f, 1.0f));
-                mExhaustPopsVoice.Play(static_cast<u32>(liSampleIndex));
+                f32 lfIntensity = GetBrnLogicModule()->GetRandomGenerator().RandomFloat(
+                    KF_TIME_BETWEEN_POPS_VFX_INTENSITY_MIN, KF_TIME_BETWEEN_POPS_VFX_INTENSITY_MAX);
+                BrnSound::Module::Io::PopEffectsMessage lPopMessege;
+                lPopMessege.Construct(static_cast<u8>(miRaceCarIndex), lfIntensity);
+                GetBrnLogicModule()->GetPreUpdateOutput().GetAudioEffectsMessageQueue().AddEvent(
+                    static_cast<const CgsModule::Event*>(&lPopMessege), lPopMessege.GetEventType(),
+                    static_cast<s32>(sizeof(lPopMessege)));
+                mExhaustPopsVoice.Play(static_cast<u32>(liSample));
                 SetMixerInputValue(0, 0x7FFF);
+            }
+            else if (mExhaustPopsVoice.GetState() == CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_PLAYING)
+            {
+                CgsSound::Utils::DataPoint<bool> lbResult = mPopsSquareWave.Update(lf32TimeStep);
+                if (lbResult.HasChangedTo(true))
+                {
+                    f32 lfIntensity = GetBrnLogicModule()->GetRandomGenerator().RandomFloat(
+                        KF_TIME_BETWEEN_POPS_VFX_INTENSITY_MIN, KF_TIME_BETWEEN_POPS_VFX_INTENSITY_MAX);
+                    BrnSound::Module::Io::PopEffectsMessage lPopMessege;
+                    lPopMessege.Construct(static_cast<u8>(miRaceCarIndex), lfIntensity);
+                    GetBrnLogicModule()->GetPreUpdateOutput().GetAudioEffectsMessageQueue().AddEvent(
+                        static_cast<const CgsModule::Event*>(&lPopMessege), lPopMessege.GetEventType(),
+                        static_cast<s32>(sizeof(lPopMessege)));
+                }
             }
         }
 
         if (GetStateId() == 1)
         {
-            BrnSound::Module::SoundLogicModule* lpModule =
-                static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-            BrnSound::Module::Io::LogicInputBuffer* lpInput =
-                lpModule ? lpModule->GetBrnInputStructure() : 0;
-            if (lpInput)
-            {
-                const BrnSound::Module::Io::RootInputBuffer::VehicleInterface&
-                    lrVehicles = lpInput->GetVehicleInterface();
-                BrnWorld::RaceCarEntityModuleIO::EActiveRaceCarEngineState leState =
-                    BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_COUNT;
-                if (lrVehicles.GetPlayerActiveRaceCarIndex() !=
-                    E_ACTIVE_RACE_CAR_INDEX_INVALID)
-                    leState = lrVehicles.GetPlayerEngineState();
-                meRaceCarEngineState.Update(leState);
-                SetMixerInputValue(1,
-                    leState == BrnWorld::RaceCarEntityModuleIO::
-                        E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING ? 0x7FFF : 0);
-            }
+            meRaceCarEngineState = GetBrnLogicModule()->GetBrnInputStructure()->GetVehicleInterface().GetPlayerEngineState();
+            SetMixerInputValue(1, meRaceCarEngineState.GetCurrent() ==
+                BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING ? 0x7FFF : 0);
         }
 
-        if (mpShiftingControl && mpShiftingControl->IsActive() &&
-            mpShiftingControl->GetShiftingState() != ShiftControl::E_SHFT_UP_LFO)
+        if (mpShiftingControl->IsActive())
         {
-            const ShiftControl::EShiftStage leChanged =
-                mpShiftingControl->GetShiftingStateChange();
-            if (leChanged == ShiftControl::E_SHFT_UP_DISENGAGE &&
-                SelectSampleIndex(E_SWEETENER_BANK_ELEMENT_GEAR_UP, liSampleIndex))
+            // ARTIST 0x826FD1E4..0x826FD258: one load of the shift-stage change, a two-entry switch (compare 1, then 4).
+            switch (mpShiftingControl->GetShiftingStateChange())
             {
-                mSweetenerVoice.Play(static_cast<u32>(liSampleIndex));
-                mi16SweetenerSlot = 0;
-                SetCurrentBankElement(E_SWEETENER_BANK_ELEMENT_GEAR_UP);
-            }
-            else if (leChanged == ShiftControl::E_SHFT_DOWN_DISENGAGE &&
-                     SelectSampleIndex(E_SWEETENER_BANK_ELEMENT_GEAR_DOWN,
-                                       liSampleIndex))
-            {
-                mSweetenerVoice.Play(static_cast<u32>(liSampleIndex));
-                mi16SweetenerSlot = 1;
-                SetCurrentBankElement(E_SWEETENER_BANK_ELEMENT_GEAR_DOWN);
+            case ShiftControl::E_SHFT_UP_DISENGAGE:
+                if (SelectSampleIndex(E_SWEETENER_BANK_ELEMENT_GEAR_UP, liSample))
+                {
+                    mSweetenerVoice.Play(static_cast<u32>(liSample));
+                    mi16SweetenerSlot = 0;
+                    SetCurrentBankElement(E_SWEETENER_BANK_ELEMENT_GEAR_UP);
+                }
+                break;
+            case ShiftControl::E_SHFT_DOWN_DISENGAGE:
+                if (SelectSampleIndex(E_SWEETENER_BANK_ELEMENT_GEAR_DOWN, liSample))
+                {
+                    mSweetenerVoice.Play(static_cast<u32>(liSample));
+                    mi16SweetenerSlot = 1;
+                    SetCurrentBankElement(E_SWEETENER_BANK_ELEMENT_GEAR_DOWN);
+                }
+                break;
             }
         }
 
-        UpdateCarStart(afTimeStep);
+        UpdateCarStart(lf32TimeStep);
     }
 
-    UpdateDamageBangs(afTimeStep);
+    UpdateDamageBangs(lf32TimeStep);
 }
 
+// DWARF BrnSweetenersEffect.cpp:511 (_compile/BrnSoundUnity.cpp:35157): locals lfReverbSend / lfPitch, then one block per voice
+// (lfPopVolume :516, lfSweetenerVolume :526, lfStartVolume :538, lfBangVolume :550, lfPopVolume :560). ARTIST 0x826FD280:
+// the X360 build refreshes the sweetener info from a fresh engine-attribute instance first (0x826FD2A0..0x826FD2C0: the exhaust
+// component's key, the vehicleengine constructor, UpdateSweetenerInfo; the instance is destroyed at 0x826FD788, so it is a local of
+// the whole body, as Attach's :623; the PS3 DWARF of ProcessUpdate lists none of this), tests no pointer, and names every voice
+// send and parameter through the autogen arrays (SplicerVoiceSpec 0x8300866C / 0x8300832C).
+// DEV BUG (PC tree): ARTIST's damage-bang block scales mfDamagePopVolume (+0x274 of the effect view, 0x826FD650), not
+// mfDamageBangVolume (+0x220): the original reads the pop volume for both voices.
 void SweetenersEffect::ProcessUpdate()
 {
-    if (mpPhysicsControl)
-        UpdateSweetenerInfo(mpPhysicsControl->GetVehicleEngineAttributes());
+    const Attrib::Gen::vehicleengine lVehicleEngineAttributes(
+        mpPhysicsControl->GetEngineComponentKey(BrnSound::Vehicles::VehicleState::E_EXHAUST), 0);
+    UpdateSweetenerInfo(lVehicleEngineAttributes);
 
     mExhaustPopsVoice.Update();
     mSweetenerVoice.Update();
@@ -633,56 +629,71 @@ void SweetenersEffect::ProcessUpdate()
     mDamagePopVoice.Update();
     mCarStarting.Update();
 
-    const u32 luPitchName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Pitch~"));
-    const u32 luSendName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("Send01"));
-    const u32 luReverbName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("ReverbSend"));
-    const f32 lfReverbGain = GetRWACMixerOutputValue(9, Nicotine::DMixIO::DMX_VOL);
-    const f32 lfPitch = GetRWACMixerOutputValue(6, Nicotine::DMixIO::DMX_PITCH);
+    f32 lfReverbSend = GetRWACMixerOutputValue(9, Nicotine::DMixIO::DMX_VOL);
+    f32 lfPitch = GetRWACMixerOutputValue(6, Nicotine::DMixIO::DMX_PITCH);
 
-    struct VoiceUpdate
+    if (mExhaustPopsVoice.IsAlive())
     {
-        const f32& mfPitch;
-        const f32& mfReverbGain;
-        const u32& muPitchName;
-        const u32& muSendName;
-        const u32& muReverbName;
-
-        void operator()(CgsSound::Logic::VoiceWrapper& arVoice, f32 afGain) const
-        {
-            if (!arVoice.IsAlive())
-                return;
-            arVoice.SetParameter(0, mfPitch, &muPitchName);
-            arVoice.SetGain(1, mfReverbGain, &muReverbName);
-            arVoice.SetGain(0, afGain, &muSendName);
-        }
-    };
-    const VoiceUpdate lUpdateVoice = {
-        lfPitch, lfReverbGain, luPitchName, luSendName, luReverbName
-    };
-
-    lUpdateVoice(mExhaustPopsVoice,
-        maSweetenerInfo[E_SWEETENER_BANK_ELEMENT_EXHAUST_POP].mfVolume *
-        GetRWACMixerOutputValue(4, Nicotine::DMixIO::DMX_VOL) * 4.0f);
-
-    CGS_ASSERT_AT(GetCurrentBankElement() < E_SWEETENER_BANK_ELEMENT_COUNT,
-               "E_SWEETENER_BANK_ELEMENT_COUNT > GetCurrentBankElement()", BRN_SWEETENERSEFFECT_CPP_FILE, 528);
-    if (GetCurrentBankElement() < E_SWEETENER_BANK_ELEMENT_COUNT)
-    {
-        lUpdateVoice(mSweetenerVoice,
-            maSweetenerInfo[GetCurrentBankElement()].mfVolume *
-            GetRWACMixerOutputValue(mi16SweetenerSlot, Nicotine::DMixIO::DMX_VOL));
+        f32 lfPopVolume = GetRWACMixerOutputValue(4, Nicotine::DMixIO::DMX_VOL);
+        lfPopVolume = maSweetenerInfo[E_SWEETENER_BANK_ELEMENT_EXHAUST_POP].mfVolume * lfPopVolume;
+        mExhaustPopsVoice.SetParameter(
+            0, lfPitch, BrnSound::ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[0]);
+        mExhaustPopsVoice.SetGain(
+            1, lfReverbSend, BrnSound::SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[1]);
+        mExhaustPopsVoice.SetGain(
+            0, lfPopVolume * 4.0f, BrnSound::SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);   // 4.0f is 0x82004EF4
     }
 
-    lUpdateVoice(mCarStarting,
-        mFadeOutEngine.mfCurrentValue * GetRWACMixerOutputValue(5, Nicotine::DMixIO::DMX_VOL) *
-        maSweetenerInfo[E_SWEETENER_BANK_ELEMENT_STARTING].mfVolume);
-    lUpdateVoice(mDamageBangVoice,
-        mfDamageBangVolume * GetRWACMixerOutputValue(4, Nicotine::DMixIO::DMX_VOL));
-    lUpdateVoice(mDamagePopVoice,
-        mfDamagePopVolume * GetRWACMixerOutputValue(4, Nicotine::DMixIO::DMX_VOL));
+    if (mSweetenerVoice.IsAlive())
+    {
+        f32 lfSweetenerVolume = GetRWACMixerOutputValue(mi16SweetenerSlot, Nicotine::DMixIO::DMX_VOL);
+        CGS_ASSERT_AT(GetCurrentBankElement() < E_SWEETENER_BANK_ELEMENT_COUNT,
+            "E_SWEETENER_BANK_ELEMENT_COUNT > GetCurrentBankElement()", BRN_SWEETENERSEFFECT_CPP_FILE, 528);
+        lfSweetenerVolume = maSweetenerInfo[GetCurrentBankElement()].mfVolume * lfSweetenerVolume;
+        mSweetenerVoice.SetParameter(
+            0, lfPitch, BrnSound::ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[0]);
+        mSweetenerVoice.SetGain(
+            1, lfReverbSend, BrnSound::SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[1]);
+        mSweetenerVoice.SetGain(
+            0, lfSweetenerVolume, BrnSound::SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
+    }
+
+    if (mCarStarting.IsAlive())
+    {
+        f32 lfStartVolume = GetRWACMixerOutputValue(5, Nicotine::DMixIO::DMX_VOL);
+        lfStartVolume = mFadeOutEngine.mfCurrentValue * lfStartVolume;
+        lfStartVolume = lfStartVolume * maSweetenerInfo[E_SWEETENER_BANK_ELEMENT_STARTING].mfVolume;
+        mCarStarting.SetParameter(
+            0, lfPitch, BrnSound::ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[0]);
+        mCarStarting.SetGain(
+            1, lfReverbSend, BrnSound::SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[1]);
+        mCarStarting.SetGain(
+            0, lfStartVolume, BrnSound::SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
+    }
+
+    if (mDamageBangVoice.IsAlive())
+    {
+        f32 lfBangVolume = GetRWACMixerOutputValue(4, Nicotine::DMixIO::DMX_VOL);
+        lfBangVolume = mfDamagePopVolume * lfBangVolume;
+        mDamageBangVoice.SetParameter(
+            0, lfPitch, BrnSound::ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[0]);
+        mDamageBangVoice.SetGain(
+            1, lfReverbSend, BrnSound::SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[1]);
+        mDamageBangVoice.SetGain(
+            0, lfBangVolume, BrnSound::SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
+    }
+
+    if (mDamagePopVoice.IsAlive())
+    {
+        f32 lfPopVolume = GetRWACMixerOutputValue(4, Nicotine::DMixIO::DMX_VOL);
+        lfPopVolume = mfDamagePopVolume * lfPopVolume;
+        mDamagePopVoice.SetParameter(
+            0, lfPitch, BrnSound::ParameterIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecParameterNames[0]);
+        mDamagePopVoice.SetGain(
+            1, lfReverbSend, BrnSound::SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[1]);
+        mDamagePopVoice.SetGain(
+            0, lfPopVolume, BrnSound::SendIndexes::SplicerVoiceSpec::gaSplicerVoiceSpecSendNames[0]);
+    }
 }
 
 // ARTIST 0x826F3208: the detach-state switch of the BrnEffectObject leaves (TrafficSkid::Detach's

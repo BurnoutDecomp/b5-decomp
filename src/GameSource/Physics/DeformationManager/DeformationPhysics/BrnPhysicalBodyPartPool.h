@@ -57,6 +57,11 @@ namespace BrnPhysics
 {
 namespace Deformation
 {
+    // DWARF BrnPhysicalBodyPartPool.h:34: a plain `float32_t` namespace-scope variable (no `extern` in the dump: internal
+    // linkage, defined in the header). ARTIST has ONE object, at 0x82FB7E14 (.bss), read by UpdateRWBodies and registered by the
+    // debug component (0x82623B70): both sit in BrnPhysicsUnity2, which is why a header static is a single shared variable.
+    static f32 KF_PART_EXTRA_GRAVITY = 0.0f;
+
     // ⛔⛔ 2026-09-05 (hinge-geometry wave): THE MINIMAL FORK THAT STOOD HERE IS RETIRED, AND IT
     // WAS AN OUT-OF-BOUNDS WRITE-SITE SELECTOR THE MOMENT THE HINGE PATH WOKE UP.
     // It was a 48-byte stand-in -- `{u64 muVolumeInstanceIdA; u32 muVolumeInstanceIdB;

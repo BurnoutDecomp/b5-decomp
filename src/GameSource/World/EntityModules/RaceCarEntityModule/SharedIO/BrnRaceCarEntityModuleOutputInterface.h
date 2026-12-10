@@ -363,7 +363,16 @@ namespace RaceCarEntityModuleIO
             return mePlayerEngineState == E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
         }
         bool IsPlayerEngineStarting() const;                                                 // :320 (own TU)
-        EActiveRaceCarEngineState GetPlayerEngineState() const;                              // :323 (own TU)
+        // :323 -- HEADER INLINE (no out-of-line symbol in the image). The PS3 line table puts the guard in the
+        // accessor's own body (BrnRaceCarEntityModuleOutputInterface.h:1106 `li 4 ; lwz +0x2858 ; cmpwi -1`, :1112
+        // `lwz +0x285C`), and SweetenersEffect::UpdateParams 0x826FD174..0x826FD18C expands exactly that: no assert, the
+        // COUNT value (4) when no player car is set, otherwise the stored state.
+        EActiveRaceCarEngineState GetPlayerEngineState() const
+        {
+            if (mePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
+                return E_ACTIVE_RACE_CAR_ENGINE_STATE_COUNT;
+            return mePlayerEngineState;
+        }
         // :327 / :331 -- HEADER INLINES (no out-of-line symbols). Recovered from the pair
         // BrnGameModule::BridgeWorldToDirector @0x823E3AB0 inlines and ORs together to fill
         // VehicleInfo::mbEngineOn:

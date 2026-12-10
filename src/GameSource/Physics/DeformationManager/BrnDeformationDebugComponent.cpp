@@ -33,6 +33,7 @@
 #include "GameSource/Physics/DeformationManager/BrnDeformationDebugComponent.h"
 #include "GameSource/Physics/DeformationManager/BrnDeformationManager.h"                          // DeformationManager
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"         // DeformableObject + debug accessors
+#include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPartPool.h"       // KF_PART_EXTRA_GRAVITY (DWARF h:34)
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformationSensor.h"        // DeformationSensor
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"  // StreamedDeformationSpec
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnIKBodyPart.h"               // IKBodyPart
@@ -112,7 +113,6 @@ namespace Deformation
     extern f32 kfPartMaxAngularVelocity;
     extern f32 kfPartMass;
     extern f32 kfPartInertiaMultiplier;
-    extern f32 kfPartExtraGravity;
     extern f32 kfPartDynamicFriction;
     extern f32 kfPartStaticFriction;
     extern VecFloat kfJointPenetrationMultiplier;     // BrnPhysicalBodyPart.cpp (VecFloat slots)
@@ -685,8 +685,8 @@ namespace Deformation
         SetStep( &kfPartMass, KF_SENSOR_STEP );
         RegisterVariable( &kfPartInertiaMultiplier, KPC_GROUP_PARTS, "Part inertia multiplier" );
         SetStep( &kfPartInertiaMultiplier, KF_SENSOR_STEP );
-        RegisterVariable( &kfPartExtraGravity, KPC_GROUP_PARTS, "Part extra gravity" );
-        SetStep( &kfPartExtraGravity, KF_SENSOR_STEP );
+        RegisterVariable( &KF_PART_EXTRA_GRAVITY, KPC_GROUP_PARTS, "Part extra gravity" );
+        SetStep( &KF_PART_EXTRA_GRAVITY, KF_SENSOR_STEP );
         RegisterVariable( &kfPartDynamicFriction, KPC_GROUP_PARTS, "Part dynamic friction" );
         SetStep( &kfPartDynamicFriction, KF_SENSOR_STEP );
         RegisterVariable( &kfPartStaticFriction, KPC_GROUP_PARTS, "Part static friction" );
@@ -1092,6 +1092,7 @@ namespace Deformation
 #include "GameSource/Physics/DeformationManager/BrnDeformationDebugComponent.h"
 #include "GameSource/Physics/DeformationManager/BrnDeformationManager.h"                          // DeformationManager
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"         // DeformableObject + debug accessors
+#include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPartPool.h"       // KF_PART_EXTRA_GRAVITY (DWARF h:34)
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformationSensor.h"        // DeformationSensor
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"  // StreamedDeformationSpec
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"                                // CgsGeometric::Sphere

@@ -1339,10 +1339,8 @@ namespace Vehicle
         mSimpleAttribs.SetupAttribs(lpAttribs);            // bl @0x8262FCB4 -- the second call
         SetAttributes(lpWheelPositions, lpafWheelRadii);   // bl @0x8262FCC4
 
-        CGS_ASSERT_AT(vpu::IsValid(mLocalInverseInertia.xAxis) &&
-                   vpu::IsValid(mLocalInverseInertia.yAxis) &&
-                   vpu::IsValid(mLocalInverseInertia.zAxis),
-                   "RwMathVPU::IsValid( mLocalInverseInertia )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 134);                                   // :134
+        CGS_ASSERT_AT(vpu::IsValid(mLocalInverseInertia),
+                   "RwMathVPU::IsValid( mLocalInverseInertia )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 134);                                   // :134, DWARF's IsValid(const Matrix33&)
         CGS_ASSERT_AT(rw::math::fpu::IsValid(mfMass), "RwMathFPU::IsValid( mfMass )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 135);   // :135, ARTIST 0x8262FE40 (lfs mfMass +0xE0, fcmpu)
 
         mbCrashing         = false;              // stb 0, +0x710

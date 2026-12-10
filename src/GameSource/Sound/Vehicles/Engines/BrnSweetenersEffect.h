@@ -87,7 +87,6 @@ private:
     void UpdateSweetenerInfo(const Attrib::Gen::vehicleengine& arEngineAttributes);
     void UpdateDamageBangs(f32 afTimeStep);
     void UpdateCarStart(f32 afTimeStep);
-    void EmitPop(f32 afIntensity);
 
     eSweetenersState GetUpdateState() const
     {

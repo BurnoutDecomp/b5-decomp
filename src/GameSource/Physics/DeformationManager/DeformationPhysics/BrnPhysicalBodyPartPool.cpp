@@ -54,9 +54,6 @@ namespace BrnPhysics
 {
 namespace Deformation
 {
-    // ARTIST debug variable; zero is the original default, not a missing constant.
-    f32 kfPartExtraGravity = 0.0f;   // ARTIST .bss default at 0x82FB7E14
-
     // X360 deformation-part owner tags written into the contact volume-instance id (see
     // BrnBurnoutBodyPartID.h). UpdateJoinedParts tripwires that each contact's owner is one of
     // these two before accepting it.
@@ -200,19 +197,18 @@ namespace Deformation
     void PhysicalBodyPartPool::UpdateRWBodies(
         CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput, VecFloat lvfTimeStep)
     {
-        for (s32 liPart = mUsedParts.GetFirstNonZeroBit();
-             liPart != CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX;
-             liPart = mUsedParts.GetNextNonZeroBit(liPart))
+        // DWARF locals liPartIndex (:192), lpPart (:195), lpBody (:197); no local for the force or the mass.
+        for (s32 liPartIndex = mUsedParts.GetFirstNonZeroBit();
+             liPartIndex != CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX;
+             liPartIndex = mUsedParts.GetNextNonZeroBit(liPartIndex))
         {
-            PhysicalBodyPart* lpPart = &maParts[liPart];
+            PhysicalBodyPart* lpPart = &maParts[liPartIndex];
 
             lpPart->UpdateRW(lpSimInput, lvfTimeStep);
 
-            // 0x825E7FBC..0x825E7FC8: gravity times mass, then rotate/accumulate.
-            const VecFloat lvfMass = lpPart->GetExternalBody()->GetMass();
-            const Vector3 lvLocalGravity(0.0f, kfPartExtraGravity, 0.0f);
-            const Vector3 lvForce(__vmulfp(lvLocalGravity.mV, lvfMass.mV));
-            lpPart->GetExternalBody()->AddLocalSpaceForce(lvForce);
+            // 0x825E7FA0..0x825E7FC8: the (0, KF_PART_EXTRA_GRAVITY, 0) vector times the body's mass splat, then the local-space force.
+            ExternalPhysicsBody* lpBody = lpPart->GetExternalBody();
+            lpBody->AddLocalSpaceForce(Vector3(0.0f, KF_PART_EXTRA_GRAVITY, 0.0f) * lpBody->GetMass());
         }
     }
 
@@ -358,14 +354,14 @@ namespace Deformation
     void PhysicalBodyPartPool::AddPartsToScene(
         CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface)
     {
-        for (s32 liPart = mUsedParts.GetFirstNonZeroBit();
-             liPart != CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX;
-             liPart = mUsedParts.GetNextNonZeroBit(liPart))
+        // DWARF local liPartIndex (:203); no reference local for the part.
+        for (s32 liPartIndex = mUsedParts.GetFirstNonZeroBit();
+             liPartIndex != CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX;
+             liPartIndex = mUsedParts.GetNextNonZeroBit(liPartIndex))
         {
-            PhysicalBodyPart& lrPart = maParts[liPart];
-            if ( !lrPart.IsFrozen() && !lrPart.IsAddedToScene() )   // +486 == 0 && +485 == 0
+            if ( !maParts[liPartIndex].IsFrozen() && !maParts[liPartIndex].IsAddedToScene() )   // +486 == 0 && +485 == 0
             {
-                lrPart.AddToScene(lpSceneInterface);
+                maParts[liPartIndex].AddToScene(lpSceneInterface);
             }
         }
     }
@@ -466,18 +462,17 @@ namespace Deformation
     // =============================================================================================
     void PhysicalBodyPartPool::UpdateABoundingBox(CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* /*lpSceneInterface*/)
     {
-        // `cmpwi r11, -1` -> restart the sweep at the first used slot, else continue after it.
-        const s32 liSlot =
+        // `cmpwi r11, -1` -> restart the sweep at the first used slot, else continue after it. DWARF lists no local for the
+        // slot (D20): `stw r11, 0x60E8(r15)` stores it on BOTH arms, including the -1 that ends a sweep (0x8260CCD0), and
+        // the compare / index that follow read the stored member back (`slwi r11, r11, 0` after the store, 0x8260CCD4).
+        miLastUpdatedBoundingBox =
             ( miLastUpdatedBoundingBox == CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX )
                 ? mUsedParts.GetFirstNonZeroBit()
                 : mUsedParts.GetNextNonZeroBit(miLastUpdatedBoundingBox);
 
-        // `stw r11, 0x60E8(r15)` -- stored on BOTH arms, including the -1 that ends a sweep.
-        miLastUpdatedBoundingBox = liSlot;
-
-        if ( liSlot != CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX )
+        if ( miLastUpdatedBoundingBox != CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX )
         {
-            maParts[liSlot].UpdateBoundingBox();   // bl 0x8260ACC8 on &maParts[slot]
+            maParts[miLastUpdatedBoundingBox].UpdateBoundingBox();   // bl 0x8260ACC8 on &maParts[slot]
         }
 
     }
