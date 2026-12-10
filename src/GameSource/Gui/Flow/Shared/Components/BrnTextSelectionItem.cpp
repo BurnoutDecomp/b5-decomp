@@ -20,9 +20,7 @@ namespace BrnGui
     // BrnTextSelectionItem.h:96), the compiler emits the vtable store implicitly, so the C++
     // body is empty. off_8207182C is the per-row selection-item vtable; TextSelection embeds
     // these rows (0x18 stride at +0x238, ctor @0x824F9A48).
-    TextSelectionItem::TextSelectionItem()
-    {
-    }
+    // (the constructor is the compiler's implicit one: DWARF lists no user-declared constructor)
 
     // Vtable slot 4 of off_8207182C -- this class's own vtable, read out of the image with
     // `scratchpad/rd.py` (calibration delta -1594) -- holds 0x8284CB38, which disassembles

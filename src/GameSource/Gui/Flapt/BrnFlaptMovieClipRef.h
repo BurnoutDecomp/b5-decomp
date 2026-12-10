@@ -64,6 +64,10 @@ namespace BrnFlapt
             mpTransform = lpTransform;
         }
         bool IsValid() const   { return NULL != mpMovieClipInst; }
+
+        // DWARF BrnFlaptMovieClipRef.h:99 (header-inline): the clip's current frame, one-based. ARTIST inlines it
+        // into BoostMessageSlot::Update as `lhz 0x28(clip); addi 1` (0x82420F08) with no null assert.
+        s32 GetCurrentFrameOneBased() const { return mpMovieClipInst->GetCurrentFrame() + 1; }
         void SetInvalid()      { mpMovieClipInst = NULL; mpTransform = NULL; }
 
         // ---- named-child lookups -------------------------------------------

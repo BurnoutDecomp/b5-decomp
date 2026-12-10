@@ -689,11 +689,6 @@ void MovieClipInstance::Update(f32 lfTimeStep)
     }
 }
 
-s32 MovieClipInstance::GetCurrentFrameOneBased() const
-{
-    return static_cast<s32>(muCurrentFrame) + 1;
-}
-
 MovieClipRef* MovieClipRef::SetVisible(bool lbVisible)
 {
     CGS_ASSERT(mpMovieClipInst != 0, "mpMovieClipInst");

@@ -75,7 +75,7 @@ namespace BrnGui
     //   0x82518894  stb   r30, 2(r29)          -> mbIsEntireRoute         = false
     //   0x8251889C  stb   r30, 3(r29)          -> mbHasRoute              = false
     //   0x825188AC  stwx  r30, r29, 0x65050    -> mRoutePoints count      = 0
-    //   0x825188B4  sthx  r30, r29, 0x65064    -> muPlayerTargetSectionId = 0
+    //   0x825188B4  sthx  r30, r29, 0x65064    -> muPlayersNewSection = 0
     //   0x825188BC  stwx  r30, r29, 0x51040    -> miNumRouteInfoReceived  = 0
     //   0x825188C4  stfsx f30, r29, 0x65068    -> mfRouteDistance         = 0.0f
     //   0x825188C8  stwx  r30, r29, 0x650EC    -> mpGuiCache              = 0
@@ -106,7 +106,7 @@ namespace BrnGui
         mbIsEntireRoute         = false;   // stb   0, 2(r29)
         mbHasRoute              = false;   // stb   0, 3(r29)
         mRoutePoints.Clear();              // stwx  0, r29, 0x65050
-        muPlayerTargetSectionId = 0;       // sthx  0, r29, 0x65064
+        muPlayersNewSection = 0;       // sthx  0, r29, 0x65064
         miNumRouteInfoReceived  = 0;       // stwx  0, r29, 0x51040
         mfRouteDistance         = 0.0f;    // stfsx flt_82001CC0 (0.0f), r29, 0x65068
         mpGuiCache              = 0;       // stwx  0, r29, 0x650EC
@@ -237,11 +237,14 @@ namespace BrnGui
     // in place would read records this pass has already overwritten.
     void GuiTracker::RegenerateRouteData()
     {
-        TrackerInformation laSnapshot[KI_TRACKER_RECORD_CAPACITY];
-        std::memcpy(laSnapshot, maTrackerRecords, sizeof(laSnapshot));   // memcpy(v15, a1+0x10, 0xC00)
+        // DWARF locals (BrnGuiTracker.cpp:272 / :286 / :291).
+        TrackerInformation lTrackedItems[KI_TRACKER_RECORD_CAPACITY];
+        int32_t liNumTrackedItemsLeft;
+        int32_t liIndex;
+        std::memcpy(lTrackedItems, maTrackerRecords, sizeof(lTrackedItems));   // memcpy(v15, a1+0x10, 0xC00)
 
         mPlayersTrackerInfo.muTargetSectionId =
-            static_cast<u16>(muPlayerTargetSectionId);                   // sth -> this+0xC30
+            static_cast<u16>(muPlayersNewSection);                   // sth -> this+0xC30
         CGS_ASSERT_AT(mPlayersTrackerInfo.muTargetSectionId != KI_INVALID_SECTION_INDEX,
                    "mPlayersTrackerInfo.muTargetSectionId != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_FILE, 280);
 
@@ -249,13 +252,13 @@ namespace BrnGui
 
         CGS_ASSERT_AT(miCurrentlyTrackedIndex != -1, "miCurrentlyTrackedIndex != -1", CGS_ARTIST_FILE, 284);
 
-        const s32 liFirstKept = miCurrentlyTrackedIndex;
-        const s32 liNumKept   = miTrackerCount - liFirstKept;            // v10
+        liNumTrackedItemsLeft = miTrackerCount - miCurrentlyTrackedIndex;   // v10
 
         miTrackerCount = 1;                                              // stw 1, 4(this)
-        for (s32 liKept = 0; liKept < liNumKept; ++liKept)
+        // ARTIST 0x824F42B8 reloads the tracked index at the top of every pass.
+        for (liIndex = 0; liIndex < liNumTrackedItemsLeft; ++liIndex)
         {
-            maTrackerRecords[1 + liKept] = laSnapshot[liFirstKept + liKept];
+            maTrackerRecords[1 + liIndex] = lTrackedItems[miCurrentlyTrackedIndex + liIndex];
             ++miTrackerCount;                                            // ++*(a1 + 4)
         }
 
@@ -458,7 +461,7 @@ namespace BrnGui
                 const GuiEventPlayerSection* lpSection =
                     reinterpret_cast<const GuiEventPlayerSection*>(lpEvent);
 
-                muPlayerTargetSectionId = lpSection->muSectionId;   // stw -> this+0x65064
+                muPlayersNewSection = lpSection->muSectionId;   // stw -> this+0x65064
                 RegenerateRouteData();
                 break;
             }

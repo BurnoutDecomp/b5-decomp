@@ -207,23 +207,21 @@ void BurnoutSkillsManager::SelectNextSkill()
         return;
     }
 
-    while (true)
+    // The skill advances through the range-asserting enum operator++ (BrnBurnoutSkillzData.h:107; ARTIST
+    // 0x824F3EC4 fires its h:109 assert after each increment, then tests the wrap, then the two skipped skills).
+    do
     {
-        meCurrentSkill = static_cast<BrnGameState::BurnoutSkillzData::EBurnoutSkillType>(meCurrentSkill + 1);
+        meCurrentSkill++;
 
         if (meCurrentSkill >= BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_COUNT)
         {
             meCurrentSkill = BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_AIR_TIME; // wrap to 0
-            return;
+            break;
         }
 
         // Skip the two road-rule skills during normal rotation.
-        if (meCurrentSkill != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12
-            && meCurrentSkill != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_13)
-        {
-            return;
-        }
-    }
+    } while (meCurrentSkill == BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12
+             || meCurrentSkill == BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_13);
 }
 
 // ----------------------------------------------------------------------------

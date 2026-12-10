@@ -60,10 +60,13 @@ void NorthIndicatorComponent::Update(f32 lrAngle)
 //     {4}                         -> 3 (Pursuit)
 //     default                     -> assert + 0 (Race)
 //   AddOutputAptViewState(this, "_style", styleString[id], false)
-void NorthIndicatorComponent::SetEventType(BrnGameState::GameStateModuleIO::EGameModeType leGameMode)
+void NorthIndicatorComponent::SetEventType(BrnGameState::GameStateModuleIO::EGameModeType leCurrentGameMode)
 {
-    s32 liStyle = E_STYLE_RACE;
-    switch (leGameMode)
+    // DWARF cpp:83 leStyle. ARTIST 0x82411440 starts it at zero (`li r28,0`); the race group and the failing default
+    // store nothing (the jump table sends them straight to the call, 0x82411538, and the assert's own `stb r28`
+    // reads the same register).
+    E_STYLES leStyle = E_STYLE_RACE;
+    switch (leCurrentGameMode)
     {
         case BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE:            // 0
         case BrnGameState::GameStateModuleIO::E_MODE_FACE_OFF:                // 1
@@ -75,12 +78,11 @@ void NorthIndicatorComponent::SetEventType(BrnGameState::GameStateModuleIO::EGam
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:       // 14
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY: // 15
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:        // 17 (== E_MODE_COUNT)
-            liStyle = E_STYLE_RACE;
             break;
 
         case BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME:       // 2
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME:        // 16
-            liStyle = E_STYLE_TRAFFICATTACK;
+            leStyle = E_STYLE_TRAFFICATTACK;
             break;
 
         case BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE:              // 3
@@ -88,20 +90,19 @@ void NorthIndicatorComponent::SetEventType(BrnGameState::GameStateModuleIO::EGam
         case BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK:           // 7
         case BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN:             // 8
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:       // 11
-            liStyle = E_STYLE_ROADRAGE;
+            leStyle = E_STYLE_ROADRAGE;
             break;
 
         case BrnGameState::GameStateModuleIO::E_MODE_PURSUIT:                // 4
-            liStyle = E_STYLE_PURSUIT;
+            leStyle = E_STYLE_PURSUIT;
             break;
 
         default:
             CGS_FAIL_STREAM_AT("Unknown enum value passed to NorthIndicatorComponent::SetEventType\n", CGS_ARTIST_BRNNORTHINDICATOR_FILE, 142);
-            liStyle = E_STYLE_RACE;
             break;
     }
 
-    AddOutputAptViewState("_style", mpacStyleAptStrings[liStyle], false);
+    AddOutputAptViewState("_style", mpacStyleAptStrings[leStyle], false);
 }
 
 } // namespace BrnGui

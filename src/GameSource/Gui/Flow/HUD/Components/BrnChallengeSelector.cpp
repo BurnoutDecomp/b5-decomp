@@ -103,25 +103,27 @@ s32 ChallengeSelector::GetAvailableChallengeCount()
 //       name == the text field's name -> re-push the field's stored text (SetText(GetText));
 //   name == this component's name and the selector is visible:
 //       publish the "transinHost"/"transinClient" apt view-state depending on mbIsHost.
-void ChallengeSelector::HandleLoadNotification(const char* lpacName)
+void ChallengeSelector::HandleLoadNotification(const char* lpcComponentName)
 {
-    if (std::strcmp(lpacName, GetName()) != 0)
+    // ARTIST 0x824159E8: the own-name test falls into the visible arm; the text field's name test is the else
+    // arm, laid out last (0x82415A64).
+    if (std::strcmp(lpcComponentName, GetName()) == 0)
     {
-        if (std::strcmp(lpacName, mTextfield.GetName()) == 0)
+        if (mbVisible)
         {
-            mTextfield.RefreshText();
+            if (mbIsHost)
+            {
+                AddOutputAptViewState("apt_state", "transinHost", false);
+            }
+            else
+            {
+                AddOutputAptViewState("apt_state", "transinClient", false);
+            }
         }
     }
-    else if (mbVisible)
+    else if (std::strcmp(lpcComponentName, mTextfield.GetName()) == 0)
     {
-        if (mbIsHost)
-        {
-            AddOutputAptViewState("apt_state", "transinHost", false);
-        }
-        else
-        {
-            AddOutputAptViewState("apt_state", "transinClient", false);
-        }
+        mTextfield.RefreshText();
     }
 }
 

@@ -1040,10 +1040,24 @@ void GuiModule::Destruct()
     void GuiModule::HandleControllerPressed(const CgsModule::Event* lpEvent)
     {
         CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_FILE, 3344);
-        const u32 luButton = reinterpret_cast<const u32*>(lpEvent)[1];
-        if ((luButton == 49 || luButton == 50) &&
-            mProfileHost.GetProfileManager().GetTaskResultHandler() == &mProfileHost)
-            mProfileHost.GetProfileManager().HandleMessageChoice(luButton == 50 ? 1 : 0);
+        // DWARF cpp:3151 lpControllerEvent. ARTIST 0x824F1060: signed compares of 49 then 50, the 50 arm laid out first.
+        const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =
+            static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
+        switch (lpControllerEvent->miButtonId)
+        {
+        case 50:
+            if (mProfileHost.TaskIsRunning())
+            {
+                mProfileHost.HandleMessageChoice(1);
+            }
+            break;
+        case 49:
+            if (mProfileHost.TaskIsRunning())
+            {
+                mProfileHost.HandleMessageChoice(0);
+            }
+            break;
+        }
     }
 
     void GuiModule::PerformInvite(CgsGui::CgsGuiModuleIO::InputBuffer*,

@@ -27,21 +27,10 @@
 #include "GameShared/GameClasses/Containers/CgsHash.h"       // CgsHash::CalculateHash
 #include "SharedClasses/Gui/Flapt/BrnFlaptFile.h"            // BrnFlapt::TriggerParameters
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"           // CGS_ASSERT
+#include <cstring>                                           // std::strlen
 
 namespace BrnGui
 {
-    // Inline strlen the X360 folds before each CalculateHash: count up to (not
-    // including) the NUL terminator -- the byte count CalculateHash expects.
-    static int IconLabelLength(const char* lpcName)
-    {
-        int liLength = 0;
-        while (lpcName[liLength] != '\0')
-        {
-            ++liLength;
-        }
-        return liLength;
-    }
-
     // ---- FlaptIconComponent ------------------------------------------------------
 
     // @ 0x8241C1F0 -- bind the state interface and clear the icon's clip + state.
@@ -82,16 +71,17 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(lpcStateName != 0, "lpcStateName", CGS_ARTIST_FILE, 100);
 
-        u32 luStateHash = CgsContainers::CgsHash::CalculateHash(
-            const_cast<char*>(lpcStateName), IconLabelLength(lpcStateName));
-        CGS_ASSERT_STREAM_AT(luStateHash != 0,
+        // The strlen is the compiler's inline pointer walk (ARTIST 0x8241C2F8: while (*p++); length = p - s - 1).
+        u32 luState = CgsContainers::CgsHash::CalculateHash(      // DWARF cpp:125
+            const_cast<char*>(lpcStateName), static_cast<u32>(std::strlen(lpcStateName)));
+        CGS_ASSERT_STREAM_AT(luState != 0,
                    "You've discovered a mystical string that hashes to zero, "
                    "This is bad. But well done. Call AlexM or RichG!", CGS_ARTIST_FILE, 103);
 
-        if (luStateHash != muCurrentStateHash)
+        if (luState != muCurrentStateHash)
         {
-            mAptRef.GotoAndPlayLabel(luStateHash, lpcStateName);
-            muCurrentStateHash = luStateHash;
+            mAptRef.GotoAndPlayLabel(luState, lpcStateName);
+            muCurrentStateHash = luState;
         }
     }
 
@@ -100,16 +90,17 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(lpcStateName != 0, "lpcStateName", CGS_ARTIST_FILE, 123);
 
-        u32 luStateHash = CgsContainers::CgsHash::CalculateHash(
-            const_cast<char*>(lpcStateName), IconLabelLength(lpcStateName));
-        CGS_ASSERT_STREAM_AT(luStateHash != 0,
+        // The strlen is the compiler's inline pointer walk (ARTIST 0x8241C418: while (*p++); length = p - s - 1).
+        u32 luState = CgsContainers::CgsHash::CalculateHash(      // DWARF cpp:125
+            const_cast<char*>(lpcStateName), static_cast<u32>(std::strlen(lpcStateName)));
+        CGS_ASSERT_STREAM_AT(luState != 0,
                    "You've discovered a mystical string that hashes to zero, "
                    "This is bad. But well done. Call AlexM or RichG!", CGS_ARTIST_FILE, 126);
 
-        if (luStateHash != muCurrentStateHash)
+        if (luState != muCurrentStateHash)
         {
             mAptRef.GotoAndStopLabel(lpcStateName);
-            muCurrentStateHash = luStateHash;
+            muCurrentStateHash = luState;
         }
     }
 

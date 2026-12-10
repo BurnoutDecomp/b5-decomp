@@ -50,7 +50,7 @@ namespace BrnGui
     {
         // @ 0x824F2120 -- installs this class's vtable (off_8207182C) at this+0 (implicit,
         // because the class is polymorphic via the Select() override). Stores nothing else.
-        TextSelectionItem();
+        // (compiler-generated: DWARF lists only the implicit constructors, see the dump)
 
         // DWARF h:96. Overrides Selectable::Select. PROVEN EMPTY -- see the vtable dump above.
         virtual void Select();

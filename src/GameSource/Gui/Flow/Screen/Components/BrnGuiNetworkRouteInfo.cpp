@@ -616,19 +616,21 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(lpiMappingTable != 0, "lpiMappingTable", CGS_ARTIST_FILE, 829 /* ARTIST 0x8241744C */);
 
-        for (s32 liComponent = 0; liComponent < E_OPTION_COMPONENT_COUNT; ++liComponent)
+        // DWARF cpp:808 liOptionIndex / cpp:809 liMappingIndex.
+        s32 liOptionIndex;
+        s32 liMappingIndex;
+        for (liOptionIndex = 0; liOptionIndex < E_OPTION_COMPONENT_COUNT; ++liOptionIndex)
         {
-            s32 liOption = 0;
-            for (; liOption < E_OPTION_COMPONENT_COUNT; ++liOption)
+            for (liMappingIndex = 0; liMappingIndex < E_OPTION_COMPONENT_COUNT; ++liMappingIndex)
             {
-                if (lpiMappingTable[liOption] == liComponent)
+                if (lpiMappingTable[liMappingIndex] == liOptionIndex)
                 {
                     break;
                 }
             }
 
-            maOptionsAnimator[liComponent].Run(
-                (liOption == E_OPTION_COMPONENT_COUNT) ? KPAC_OPTION_STATE_ID[1] : KPAC_OPTION_STATE_ID[0]);
+            maOptionsAnimator[liOptionIndex].Run(
+                (liMappingIndex == E_OPTION_COMPONENT_COUNT) ? KPAC_OPTION_STATE_ID[1] : KPAC_OPTION_STATE_ID[0]);
         }
     }
 }

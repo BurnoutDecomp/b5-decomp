@@ -457,24 +457,25 @@ void FriendsListComponent::SetTotalFriends(s32 liCount)
 // @0x8242B830 BuildChallengeList ----------------------------------------------------------
 void FriendsListComponent::BuildChallengeList()
 {
-    CGS_ASSERT_AT(mpGuiCache->mpWorldDataController != 0, "mpWorldDataController", CGS_ARTIST_FILE_BRNGUICACHE_H, 2324);   // cpp:0x914
-    const BrnResource::ChallengeList* lpList =
-        mpGuiCache->mpWorldDataController->GetFreeburnChallengeList();
-
-    const s32 leSlot = static_cast<s32>(mpGuiCache->muChallengeSlotMirror);           // +0xAC78 consumer-carved member
+    // DWARF cpp:3032 liChallengeIndex / :3034 lpChallengeList / :3036 liPlayerCount / :3041 lpChallenge. The
+    // world-data accessor is header-inline (BrnGuiCache.h:2324, its assert is ARTIST 0x8242B850) and ARTIST
+    // keeps the cache pointer in a register across it; the loop re-reads the list count each pass (0x8242B92C).
+    int32_t liChallengeIndex;
+    const BrnResource::ChallengeList* lpChallengeList =
+        mpGuiCache->GetWorldDataController()->GetFreeburnChallengeList();
+    const s32 liPlayerCount = static_cast<s32>(mpGuiCache->muChallengeSlotMirror);   // +0xAC78 consumer-carved member
     miTotalOptions = 0;                                            // @0x8242B890
 
-    const s32 liCount = lpList->GetChallengeCount();             // +0x32E0 @0x8242B894
-    for (s32 i = 0; i < liCount; ++i)                            // @0x8242B8B0
+    for (liChallengeIndex = 0; liChallengeIndex < lpChallengeList->GetChallengeCount(); ++liChallengeIndex)   // @0x8242B8B0
     {
-        const BrnResource::ChallengeListEntry* lpEntry = lpList->GetChallengeData(i);
-        if ((static_cast<u8>(lpEntry->GetNumPlayers()) & 0xF) != leSlot)             // +0xD3 low nibble @0x8242B8C0
+        const BrnResource::ChallengeListEntry* lpChallenge = lpChallengeList->GetChallengeData(liChallengeIndex);
+        if ((static_cast<u8>(lpChallenge->GetNumPlayers()) & 0xF) != liPlayerCount)   // +0xD3 low nibble @0x8242B8C0
             continue;
-        if (!lpList->IsChallengeContentBought(i))                // @0x8242B8D8
+        if (!lpChallengeList->IsChallengeContentBought(liChallengeIndex))   // @0x8242B8D8
             continue;
-        CGS_ASSERT_AT(miTotalOptions < 256,
-                   "KI_MAX_CHALLENGES_FOR_EACH_PLAYER_COUNT", CGS_ARTIST_FILE, 3045);   // cpp:0xBE5
-        maChallengesAvailable[miTotalOptions++] = lpEntry->GetChallengeID();   // +0xC0 qword @0x8242B910
+        CGS_ASSERT_AT(KI_MAX_CHALLENGES_FOR_EACH_PLAYER_COUNT > miTotalOptions,
+                   "KI_MAX_CHALLENGES_FOR_EACH_PLAYER_COUNT > miTotalOptions", CGS_ARTIST_FILE, 3045);   // cpp:0xBE5
+        maChallengesAvailable[miTotalOptions++] = lpChallenge->GetChallengeID();   // +0xC0 qword @0x8242B910
     }
 }
 

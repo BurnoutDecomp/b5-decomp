@@ -256,7 +256,8 @@ namespace BrnGui
         // one lands on are the ones the ARTIST bodies use; widths follow the DWARF types) ----
         EShortcutOptions maeAvailableShortcutOptions[E_SHORTCUT_OPTIONS_COUNT]; // +0x00C (DWARF h:383; sentinel COUNT)
         s32   maeAvailableShortcutBranchOptions[3];                 // +0x060 EShortcutBranchOptions[3] (Construct seeds 15)
-        CgsID maChallengesAvailable[256];                           // +0x070 ((idx+14)*8 addressing)
+        static const s32 KI_MAX_CHALLENGES_FOR_EACH_PLAYER_COUNT = 256;   // DWARF h:341
+        CgsID maChallengesAvailable[KI_MAX_CHALLENGES_FOR_EACH_PLAYER_COUNT];   // +0x070 ((idx+14)*8 addressing)
         s32   miPlayerCount;                                        // +0x870 (SetGuiCachePointer: cache +0xAC74)
         EListType meListType;                                       // +0x874 (DWARF h:389)
         s32   meCurrentState;                                       // +0x878 EFriendListState: 0 invisible / 1 transin / 2 idle / 5 transout

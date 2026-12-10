@@ -14,6 +14,14 @@ namespace BrnGui
         // Original inline accessor (DecFIGS h:861), no offset arithmetic or shadow pointer.
         ProfileManager& GetProfileManager() { return mProfileManager; }
 
+        // DecFIGS BrnGuiModule.h:839 (header-inline; DWARF lists it among HandleControllerPressed's calls). The
+        // host's task is live while the manager's completion handler is the host itself (ARTIST 0x824F1084 compares
+        // the manager's handler with the host address).
+        bool TaskIsRunning() { return mProfileManager.GetTaskResultHandler() == this; }
+
+        // DecFIGS BrnGuiModule.h:903 (header-inline): forward the choice to the embedded manager (host + 0x10).
+        void HandleMessageChoice(u32 luChoice) { mProfileManager.HandleMessageChoice(luChoice); }
+
         // Original byte-result Release and void task commands.
         bool Release();
         void Bootup();

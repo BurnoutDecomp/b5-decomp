@@ -41,9 +41,9 @@ namespace BrnGui
     // In particular the console does NOT clear the row table or the group state here;
     // SelectableGroup::Construct's Clear()
     // does that, and a "helpful" zero-fill (which the retired shell did) would diverge.
-    TextSelection::TextSelection()
-    {
-    }
+    // The constructor is the compiler's implicit one (DWARF BrnTextSelection.h lists no
+    // user-declared constructor, only the synthesised `TextSelection();`), so every including
+    // unit expands it and the console's out-of-line copy is the compiler's own.
 
     // ---- Construct @ 0x824E8128 ----------------------------------------------------
     void TextSelection::Construct(const char* lpacName, CgsGui::StateInterface* lpStateInterface,

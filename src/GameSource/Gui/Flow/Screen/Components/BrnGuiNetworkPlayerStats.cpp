@@ -180,33 +180,34 @@ namespace BrnGui
                                                    BrnNetwork::NetworkPlayerStats::EStatsValue leValue,
                                                    GuiCache* lpGuiCache)
     {
-        char lacStatValue[BrnNetwork::NetworkPlayerStats::KI_MININUM_CHAR_BUFFER_SIZE];
+        char lacBuffer[BrnNetwork::NetworkPlayerStats::KI_MININUM_CHAR_BUFFER_SIZE];    // DWARF cpp:196
+        char lacBuffer2[BrnNetwork::NetworkPlayerStats::KI_MININUM_CHAR_BUFFER_SIZE];   // DWARF cpp:197
 
-        lpStats->GetStatAsString(leValue, lacStatValue, BrnNetwork::NetworkPlayerStats::KI_MININUM_CHAR_BUFFER_SIZE);
+        lpStats->GetStatAsString(leValue, lacBuffer, BrnNetwork::NetworkPlayerStats::KI_MININUM_CHAR_BUFFER_SIZE);
 
-        if (leValue == BrnNetwork::NetworkPlayerStats::E_STATS_VALUE_CHALLENGES_COMPLETED)
+        // ARTIST 0x82416EC4 branches to the challenges arm (laid out last) when the stat is the challenge count;
+        // the generic formatting arm falls through first.
+        if (leValue != BrnNetwork::NetworkPlayerStats::E_STATS_VALUE_CHALLENGES_COMPLETED)
         {
-            char lacTotalChallenges[BrnNetwork::NetworkPlayerStats::KI_MININUM_CHAR_BUFFER_SIZE];
-
+            mpStateInterface->GetLanguageManager()->FormatText(
+                lpacBuffer, liBufferSize, lacBuffer,
+                KAE_FORMAT_LOOKUP[lpStats->GetStatType(leValue)]);
+        }
+        else
+        {
             // X360 assert message is literally "lpGuiCache" (cpp:205).
             CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE, 205);
 
             // The X360 reads the count inline as *(list + 0x32E0) -- that CONSOLE offset is
             // ChallengeList::miCount, i.e. the inlined body of the declared accessor
             // GetChallengeCount(); reconstructed as the call, never as host pointer arithmetic.
-            CgsCore::SPrintf(lacTotalChallenges, BrnNetwork::NetworkPlayerStats::KI_MININUM_CHAR_BUFFER_SIZE,
+            CgsCore::SPrintf(lacBuffer2, BrnNetwork::NetworkPlayerStats::KI_MININUM_CHAR_BUFFER_SIZE,
                              "%d", lpGuiCache->GetFreeburnChallengeList()->GetChallengeCount());
 
             mpStateInterface->GetLanguageManager()->FormatTextV(lpacBuffer, liBufferSize, "ONLINE_STAT_X_OF_Y",
                 CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 2,
-                lacStatValue,        CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
-                lacTotalChallenges,  CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-        }
-        else
-        {
-            mpStateInterface->GetLanguageManager()->FormatText(
-                lpacBuffer, liBufferSize, lacStatValue,
-                KAE_FORMAT_LOOKUP[lpStats->GetStatType(leValue)]);
+                lacBuffer,           CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
+                lacBuffer2,          CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
         }
     }
 }

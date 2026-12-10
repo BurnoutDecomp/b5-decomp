@@ -222,7 +222,31 @@ void BoostMessageSlot::Update(f32 lfTimeStep)
 {
     if (mbInUse)
     {
-        if (mfTimeToLive < 0.0f)   // flt_82001CC0 == 0.0f
+        // ARTIST 0x82420EA0 `blt` to the expiry arm (laid out last, 0x82420EDC): the live-ttl arm falls through.
+        if (mfTimeToLive >= 0.0f)   // flt_82001CC0 == 0.0f
+        {
+            if (mfTimeToLive - lfTimeStep <= 0.0f)
+            {
+                if (!mMessageItem.IsInTransition())
+                {
+                    // Time up with the item settled: play it out, then commit the (now
+                    // non-positive) ttl so the expiry arm picks it up next frame.
+                    // The X360 RELOADS +0x40 and re-subtracts after the call
+                    // (0x82420ECC/0x82420ED0) -- SetTransition cannot have touched it, so
+                    // that reload is redundant, NOT a second decrement.
+                    mMessageItem.SetTransition(BoostMessageItem::E_TRANSITION_OFF, -1);   // @0x82420EC8 (r4 = 1, r5 = -1)
+                    mfTimeToLive = mfTimeToLive - lfTimeStep;
+                }
+                // else: the item is still transitioning IN at expiry -- the X360 branches
+                // clear of the `stfs 0x40` entirely (0x82420EB8), so the ttl FREEZES until
+                // the item settles.
+            }
+            else
+            {
+                mfTimeToLive = mfTimeToLive - lfTimeStep;
+            }
+        }
+        else
         {
             // Already run out: free the slot the moment neither clip is animating.
             if (!mbInTransition && !mMessageItem.IsInTransition())
@@ -232,46 +256,28 @@ void BoostMessageSlot::Update(f32 lfTimeStep)
                 miMessageId    = -1;      // stw r11, 0x38
             }
         }
-        else
-        {
-            const f32 lfRemaining = mfTimeToLive - lfTimeStep;
-            if (lfRemaining > 0.0f)
-            {
-                mfTimeToLive = lfRemaining;
-            }
-            else if (!mMessageItem.IsInTransition())
-            {
-                // Time up with the item settled: play it out, then commit the (now
-                // non-positive) ttl so the expiry arm above picks it up next frame.
-                // The X360 RELOADS +0x40 and re-subtracts after the call
-                // (0x82420ECC/0x82420ED0) -- SetTransition cannot have touched it, so
-                // that reload is redundant, NOT a second decrement.
-                mMessageItem.SetTransition(BoostMessageItem::E_TRANSITION_OFF, -1);   // @0x82420EC8 (r4 = 1, r5 = -1)
-                mfTimeToLive = mfTimeToLive - lfTimeStep;
-            }
-            // else: the item is still transitioning IN at expiry -- the X360 branches
-            // clear of the `stfs 0x40` entirely (0x82420EB8), so the ttl FREEZES until
-            // the item settles.
-        }
     }
 
     // ---- the slot clip's shuffle latch ---------------------------------------
-    const s32 liSlotFrame = mAptRef.mpMovieClipInst->GetCurrentFrameOneBased();
-    if (liSlotFrame == KAI_SLOT_SETTLE_FRAMES[0] || liSlotFrame == KAI_SLOT_SETTLE_FRAMES[1]
-        || liSlotFrame == KAI_SLOT_SETTLE_FRAMES[2] || liSlotFrame == KAI_SLOT_SETTLE_FRAMES[3])
+    // The frame is MovieClipRef::GetCurrentFrameOneBased (DWARF BrnFlaptMovieClipRef.h:99), expanded at each
+    // use (ARTIST 0x82420F04 / 0x82420F40 / 0x82420F70 reload the clip pointer and the half-word).
+    if (mAptRef.GetCurrentFrameOneBased() == KAI_SLOT_SETTLE_FRAMES[0]
+        || mAptRef.GetCurrentFrameOneBased() == KAI_SLOT_SETTLE_FRAMES[1]
+        || mAptRef.GetCurrentFrameOneBased() == KAI_SLOT_SETTLE_FRAMES[2]
+        || mAptRef.GetCurrentFrameOneBased() == KAI_SLOT_SETTLE_FRAMES[3])
     {
         mbInTransition = false;
     }
 
     // The tripwire runs AFTER the clear (the console re-reads both the latch and the
     // frame here -- 0x82420F34/0x82420F40); non-gating.
-    CGS_ASSERT_AT(!mbInTransition || liSlotFrame <= KI_SLOT_TRANSITION_FRAME_LIMIT,
+    CGS_ASSERT_AT(!mbInTransition || mAptRef.GetCurrentFrameOneBased() <= KI_SLOT_TRANSITION_FRAME_LIMIT,
                "!mbInTransition || mMovieClipRef.GetCurrentFrameOneBased()<=34", CGS_ARTIST_FILE, 266);   // :266
 
     // ---- the item clip's transition latch ------------------------------------
-    const s32 liItemFrame = mMessageItem.GetAptRef().mpMovieClipInst->GetCurrentFrameOneBased();
-    if (liItemFrame == KAI_ITEM_SETTLE_FRAMES[0] || liItemFrame == KAI_ITEM_SETTLE_FRAMES[1]
-        || liItemFrame == KAI_ITEM_SETTLE_FRAMES[2])
+    if (mMessageItem.GetAptRef().GetCurrentFrameOneBased() == KAI_ITEM_SETTLE_FRAMES[0]
+        || mMessageItem.GetAptRef().GetCurrentFrameOneBased() == KAI_ITEM_SETTLE_FRAMES[1]
+        || mMessageItem.GetAptRef().GetCurrentFrameOneBased() == KAI_ITEM_SETTLE_FRAMES[2])
     {
         mMessageItem.ClearInTransition();
     }

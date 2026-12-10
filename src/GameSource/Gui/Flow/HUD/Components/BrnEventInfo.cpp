@@ -983,18 +983,20 @@ void EventInfoComponent::Update(GuiCache* lpCache)
             UpdateStuntAttack(lpCache, false);                            // li r5, 0
             break;
 
+        // The case groups follow ARTIST's code order (jump table 0x824354AC: 0x82435534, 0x82435548, 0x8243555C,
+        // 0x8243556C, 0x8243557C), the online stunt group before the survivor arm.
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:     // 12
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:    // 14
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:     // 17
+            UpdateStuntAttack(lpCache, true);                             // li r5, 1
+            break;
+
         case BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN:          // 8
             UpdateSurvivor(lpCache);
             break;
 
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:         // 10
             UpdateOnlineRace(lpCache);
-            break;
-
-        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:     // 12
-        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:    // 14
-        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:     // 17
-            UpdateStuntAttack(lpCache, true);                             // li r5, 1
             break;
 
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY: // 15

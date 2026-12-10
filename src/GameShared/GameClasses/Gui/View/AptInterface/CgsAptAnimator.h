@@ -56,14 +56,9 @@ namespace CgsGui
         // table (one fixed-width name per AnimData::AnimatorChannel). Defined in the .cpp.
         static const char maDefaultChannelTypeNames[6][KI_MAX_CHANNEL_NAME_LEN];
 
-        // Default the animator into the un-constructed state (no target/controller).
-        Animator()
-            : mpTarget(0)
-            , mpaChannelTypeNames(0)
-            , miNumChannels(0)
-            , mpObjectController(0)
-        {
-        }
+        // No user constructor: DWARF CgsAptAnimator.h lists only the compiler-generated `Animator();` (its
+        // body entry is the struct line, h:50), and ARTIST's inlined copies (HelpBar::HelpBar 0x825153CC..)
+        // store only the vtable, so the members are left for Construct to bind.
 
         // The X360 Animator vtable holds only the four animation virtuals below (the
         // DecFIGS DWARF lists no virtual destructor for Animator); the destructor is

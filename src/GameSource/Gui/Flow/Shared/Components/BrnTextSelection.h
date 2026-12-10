@@ -66,7 +66,7 @@ namespace BrnGui
         // GuiComponent sub-object vtable at +0x018, the 100 row vtables at +0x238 (stride
         // 0x18) and the TextField vtable at +0xB98. It stores NOTHING else -- in particular
         // it does not clear the row table (SelectableGroup::Construct's Clear() does that).
-        TextSelection();
+        // (compiler-generated: DWARF lists no user constructor, see above)
 
         // @ 0x824E8128 (DWARF BrnTextSelection.cpp:42) -- name the widget through the group
         // base, give the display field the SAME component name, and mark that field

@@ -337,7 +337,7 @@ namespace BrnGui
                                      //           the player is currently heading for; -1 ==
                                      //           none (ClearTracker's `stwx -1` target, and
                                      //           RegenerateRouteData's assert names it).
-        s32 muPlayerTargetSectionId; // +0x65064  latched by case 233, consumed by
+        u16 muPlayersNewSection; // +0x65064 (DWARF BrnGuiTracker.h:165 uint16_t; ARTIST reads it with lhzx, 0x824F420C)  latched by case 233, consumed by
                                      //           RegenerateRouteData into
                                      //           mPlayersTrackerInfo.muTargetSectionId.
         f32 mfRouteDistance;         // +0x65068  live route distance (lfsx)
