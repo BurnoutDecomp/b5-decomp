@@ -207,6 +207,111 @@ s32 SNDCTRL_highpass(s32 aiVoiceHandle, s32 aiFrequency)
     return liVoice;
 }
 
+// ARTIST 0x82B7ED58 (the audio MAP: ?MIX_playinit@@YAXHHHPAX00HHHHHH@Z; the X360 audio PDB's parameters voice, samplerep,
+// playtype, psample, ploopstart, ptsdata, numchan, totalframes, sustainstart, sustainend, platformver, requester and the
+// local `upip`). Build a mixer voice's filter chain for a new play: the sample decoder (the init function of the
+// table cell for the sample's representation and the play type) and, when the sample carries side-band time-stretch
+// data, the time-stretch filter after it. No debug information covers the library; the shape follows the bytes.
+extern "C" void MIX_playinit(s32 aiVoice, s32 aiSampleRep, s32 aiPlayType, void* apSample, void* apLoopStart,
+                             void* apTsData, s32 aiNumChan, s32 aiTotalFrames, s32 aiSustainStart, s32 aiSustainEnd,
+                             s32 aiPlatformVer, s32 aiRequester)
+{
+    SNDMIXVOICE& lrVoice = sndmix.smv[aiVoice];
+    UNPACKINITPARAMS upip;
+    s32 liFormat = -1;
+    s32 liKind = 0;
+    lrVoice.filterhead = 0;
+    lrVoice.pups = 0;
+    lrVoice.prss = 0;
+    lrVoice.plps = 0;
+    lrVoice.phps = 0;
+    lrVoice.ptss = 0;
+    upip.unpackgetframe = 0;
+
+    // The row of sndmix.filterunpackinit / filterunpacksize for the sample's representation (the cases ARTIST tests, in its
+    // order: 0x82B7EDA8 .. 0x82B7EE14); any other representation keeps -1.
+    if (aiSampleRep == 7)
+        liFormat = 0;
+    else if (aiSampleRep == 10)
+        liFormat = 1;
+    else if (aiSampleRep == 4)
+        liFormat = 2;
+    else if (aiSampleRep == 22)
+        liFormat = 3;
+    else if (aiSampleRep == 16)
+        liFormat = 4;
+    else if (aiSampleRep == 23)
+        liFormat = 5;
+
+    // The column: a looping play with a sustain end (1), a packet stream (2), any other (0).
+    if (aiPlayType == 1)
+    {
+        if (aiSustainEnd > 0)
+            liKind = 1;
+    }
+    else if (aiPlayType == 0)
+        liKind = 2;
+
+    if (sndmix.filterunpackinit[liFormat][liKind])
+    {
+        lrVoice.pups = System::GetInstance()->Alloc(sndmix.filterunpacksize[liFormat][liKind],
+                                                    "Mixer Decoder Instance Data", 16, 0);
+        upip.psample = apSample;
+        upip.ploopstart = apLoopStart;
+        upip.numchan = aiNumChan;
+        upip.platformver = aiPlatformVer;
+        upip.totalframes = aiTotalFrames;
+        upip.sustainstart = aiSustainStart;
+        upip.sustainend = aiSustainEnd;
+        upip.voice = aiVoice;
+        upip.cpu = sndgs.cputypes;
+        // Every filter state starts with the SFILTERNODE header (sndtypes.h).
+        static_cast<SFILTERNODE*>(lrVoice.pups)->restorefn = 0;
+        static_cast<SFILTERNODE*>(lrVoice.pups)->priority = 240;
+        static_cast<SFILTERNODE*>(lrVoice.pups)->requester = static_cast<u8>(aiRequester);
+        sndmix.filterunpackinit[liFormat][liKind](lrVoice.pups, &upip);
+        lrVoice.unpackgetframe = upip.unpackgetframe;
+        SFILTER_add(&lrVoice.filterhead, static_cast<SFILTERNODE*>(lrVoice.pups));
+    }
+
+    if (apTsData)
+    {
+        if (aiPlayType)
+            aiVoice = -1;
+        lrVoice.ptss = static_cast<TIMESTRETCHSTATE*>(
+            System::GetInstance()->Alloc(sizeof(TIMESTRETCHSTATE), "Mixer Time Stretch Instance Data", 16, 0));
+        lrVoice.ptss->sfn.restorefn = 0;
+        lrVoice.ptss->sfn.priority = 200;
+        lrVoice.ptss->sfn.requester = static_cast<u8>(aiRequester);
+        SFILTER_timestretchinit(lrVoice.ptss, static_cast<u8*>(apTsData), aiVoice);
+        SFILTER_add(&lrVoice.filterhead, &lrVoice.ptss->sfn);
+    }
+    lrVoice.status = 1;
+}
+
+// ARTIST 0x82B81760 (the audio MAP: ?SNDPLATFORM_packetplay@@YAHHHHHPAUSNDSAMPLEATTR@@@Z; the X360 audio PDB's
+// parameters voice, timemult, lowpasscutoff, highpasscutoff, pssa). Start the mixer voice of every leg of a packet
+// stream: the packet play type (0) with no sample or loop (the data arrives in packets), each leg's time-stretch
+// side band, no sustain range (-1, -1), then the pan, pitch, time multiplier and filters of the channel, then play.
+extern "C" s32 SNDPLATFORM_packetplay(s32 aiVoice, s32 aiTimeMult, s32 aiLowPassCutoff, s32 aiHighPassCutoff,
+                                      SNDSAMPLEATTR* apAttr)
+{
+    const CHANPUB& lrChannel = sndgs.chan[aiVoice];
+    for (s32 i = 0; i < lrChannel.numchan; ++i)
+    {
+        MIX_playinit(lrChannel.voices[i], lrChannel.samplerep, 0, 0, 0, apAttr->ptsdata[i], lrChannel.numchan,
+                     lrChannel.frames, -1, -1, apAttr->platformver, i);
+        Snd9::Hal::SetPan(lrChannel.voices[i]);
+    }
+    SNDPLATFORM_setpitch(aiVoice);
+    SNDPLATFORM_timemult(aiVoice, aiTimeMult);
+    SNDPLATFORM_lowpass(aiVoice, aiLowPassCutoff);
+    SNDPLATFORM_highpass(aiVoice, aiHighPassCutoff);
+    for (s32 i = 0; i < lrChannel.numchan; ++i)
+        MIX_play(lrChannel.voices[i]);
+    return 0;
+}
+
 // ARTIST 82B7EFC8: clear, ramp, filter, mix and scale one native slice.
 extern "C" void MIX_audioslice(f32** appChannels,s32 aiSampleCount)
 {

@@ -67,22 +67,6 @@ struct PlayerState
     float highpass;
 };
 
-// The play options a state keeps (PDB SNDPLAYOPTS, 0x10 bytes).
-struct SNDPLAYOPTS
-{
-    char vol;
-    char keynum;
-    char velocity;
-    char drylevel;
-    char fxlevel0;
-    char pad;
-    unsigned short azimuth;
-    unsigned short pitchmult;
-    unsigned short timemult;
-    unsigned short lowpasscutoff;
-    unsigned short highpasscutoff;
-};
-
 // The streamer's chunk descriptor (the PDB's and DWARF's rw::core::filesys::Stream::ChunkInfo, reqId / size / pData;
 // the tree's name for it is rw::core::filesys::Chunk) and the stream (a tap handle) are held by pointer.
 typedef rw::core::filesys::Chunk ChunkInfo;
@@ -189,7 +173,6 @@ struct MP3STATE
 };
 
 CGS_STATIC_ASSERT((sizeof(PlayerState) == 0x18), "PDB PlayerState");
-CGS_STATIC_ASSERT((sizeof(SNDPLAYOPTS) == 0x10), "PDB SNDPLAYOPTS");
 CGS_STATIC_ASSERT((sizeof(VariableTimerClient) == 0x10), "PDB VariableTimerClient");
 CGS_STATIC_ASSERT((sizeof(AIFFSTATE) == 0xFC), "PDB AIFFSTATE");
 CGS_STATIC_ASSERT((offsetof(AIFFSTATE, status) == 0xC), "PDB AIFFSTATE::status");

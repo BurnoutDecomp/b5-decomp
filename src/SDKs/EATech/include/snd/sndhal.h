@@ -39,6 +39,9 @@ public:
     // @ 0x82B732C8. Give every leg of the channel its default azimuth for the channel's leg count.
     static void SetDefaultAzimuths(CHANPUB* apChannel);
 
+    // @ 0x82B74570. Grow a buffer (first size: the request; then doubling) and move its contents over.
+    static void ReallocBuf(void** appBuffer, s32* apCurSize, s32 aiNewMinSize, s32 aiSizeofDataType);
+
     // The audio MAP lists RemoveVariableTimerClient as an inline function (`f i`); ARTIST keeps no copy and expands it in
     // its callers (mp3Stop 0x82B81E58..0x82B81EB8). A registered client (its callback set) leaves the list and is cleared.
     static void RemoveVariableTimerClient(VariableTimerClient* apClient)

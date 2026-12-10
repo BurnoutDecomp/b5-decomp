@@ -35,6 +35,7 @@
 #include "CUnSign8IntDecS16.cpp"
 #include "sndresample.cpp"
 #include "sndfir.cpp"
+#include "sndstretch.cpp"
 #include "sndmix.cpp"
 #include "sndmix_audio.cpp"
 #include "sndfilter.cpp"

@@ -218,3 +218,110 @@ extern "C" s32 SNDPKTPLAY_stop(s32 aiHandle)
     }
     return 0;
 }
+
+// ARTIST 0x82B82210 (the audio MAP: ?SNDPKTPLAY_start@@YAHHPAUSNDSAMPLEFORMAT@@PAUSNDSAMPLEATTR@@PAUSNDPLAYOPTS@@@Z; the X360
+// audio PDB's parameters packetinstancehandle, pssf, pssa, pspo and the local `shandle`). Start the packet stream of a
+// channel: reset its counters and per-leg state, allocate the mixer voices (one per leg, priority 101, from the main-CPU
+// range), set the voice records up from the sample format, attributes and play options, and start the platform play.
+// A failed platform start frees the voices and allocates again; no free voice ends the call with -9. No debug
+// information covers the library; the shape follows the bytes.
+extern "C" s32 SNDPKTPLAY_start(s32 aiPacketInstanceHandle, SNDSAMPLEFORMAT* apFormat, SNDSAMPLEATTR* apAttr,
+                                SNDPLAYOPTS* apOptions)
+{
+    s32 shandle;
+    if (apOptions->timemult > 0x2000)
+        apOptions->timemult = 0x2000;
+    else if (apOptions->timemult < 0x800)
+        apOptions->timemult = 0x800;
+
+    const s32 liChannels = apFormat->channels;
+    SNDPACKETCHAN* lpChan = sndpps.ppc[aiPacketInstanceHandle];
+    lpChan->sampleformat = *apFormat;
+    lpChan->lastpackethandle = 0;
+    lpChan->outstandingframes = 0;
+    lpChan->outstandingplatformframes = 0;
+    lpChan->masterCurrentPacket = 0;
+    lpChan->masterReleasePacket = 0;
+    lpChan->submitpacket = 0;
+    lpChan->releasepacket = 0;
+    for (s32 i = 0; i < lpChan->sampleformat.channels; ++i)
+    {
+        lpChan->numPacketsProcessed[i] = 0;
+        lpChan->outstandingpackets[i] = 0;
+        lpChan->playpacket[i] = 0;
+        lpChan->ptsdata[i] = apAttr->ptsdata[i];
+    }
+
+    s32 liResult;
+    do
+    {
+        const s32 liVoice = SNDVOICEI_alloc(liChannels, 101, &shandle, 0, sndgs.sso.set.voicesmaincpu);
+        if (liVoice < 0)
+        {
+            lpChan->shandle = -9;
+            break;
+        }
+        lpChan->shandle = shandle;
+        lpChan->masterpacketchan = SNDPKTPLAYI_gethighchannel(liVoice, apFormat->channels);
+
+        CHANPUB& lrVoice = sndgs.chan[liVoice];
+        lrVoice.sustainend = -1;
+        lrVoice.frames = 0;
+        lrVoice.samplerate = apFormat->samplerate;
+        lrVoice.samplerep = apFormat->samplerep;
+        lrVoice.numchan = apFormat->channels;
+        if (apFormat->channels == 1)
+            lrVoice.azimuth = apOptions->azimuth;
+        else
+            Snd9::Util::SetDefaultAzimuths(&lrVoice);
+        lrVoice.builtinazimuth = 0;
+        lrVoice.bhandle = -1;
+        lrVoice.initialdetune = apAttr->detune;
+        lrVoice.progpitch = apOptions->pitchmult;
+        lrVoice.progfxlevel = apOptions->fxlevel0;
+        lrVoice.pFxVolume[0].fxLevel = static_cast<f32>(apOptions->fxlevel0) * 0.007874015718698502f; // 0x82156410
+        lrVoice.patchkey = 0;
+        lrVoice.ismaster = 0;
+        lrVoice.ppitchlfo = 0;
+        lrVoice.programmedVol = static_cast<f32>(apOptions->vol) * 0.007874015718698502f; // 0x82156410
+        for (s32 i = 0; i < apFormat->channels; ++i)
+        {
+            lrVoice.azimuthOffsets[i] = apAttr->azimuth[i] - sndgs.srcchancfg3d[apFormat->channels - 1][i];
+            CHANPUB& lrLeg = sndgs.chan[lrVoice.voices[i]];
+            lrLeg.drylevel = apOptions->drylevel;
+            lrLeg.builtinvol = apAttr->vol;
+            lrLeg.programmedVol = lrVoice.programmedVol;
+            lrLeg.pvoltable = 0;
+            lrLeg.fadePer100Hz = 0.0f; // 0x82001CC0
+            lrLeg.numenvelopes = 1;
+            lrLeg.finalvol = lrLeg.programmedVol;
+            lrLeg.releaseenvelope = 0;
+            lrLeg.curenvelope = 0;
+            lrLeg.envvol = 0x7F0000;
+            lrLeg.envduration = 0x7FFFFFFF;
+            lrLeg.envpertick = 0;
+            lrLeg.paenvelope = 0;
+            lrLeg.pvollfo = 0;
+            if (i == 5)
+                lrLeg.isLfe = 1;
+            else
+                lrLeg.isLfe = 0;
+        }
+        for (s32 i = 0; i < apFormat->channels; ++i)
+        {
+            CHANPUB& lrLeg = sndgs.chan[lrVoice.voices[i]];
+            lrLeg.azimuth += lrVoice.azimuthOffsets[i];
+        }
+        lrVoice.detunepitch = 0;
+        iSNDcalcpitch(liVoice);
+        liResult = SNDPLATFORM_packetplay(liVoice, apOptions->timemult, apOptions->lowpasscutoff,
+                                          apOptions->highpasscutoff, apAttr);
+        if (liResult < 0)
+        {
+            for (s32 i = 0; i < liChannels; ++i)
+                SNDVOICEI_free(sndgs.chan[liVoice].voices[i]);
+            lpChan->shandle = liResult;
+        }
+    } while (liResult < 0);
+    return lpChan->shandle;
+}

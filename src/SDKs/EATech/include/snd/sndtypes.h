@@ -270,6 +270,24 @@ struct SNDPACKETSTATE
     SNDPACKETCHAN* ppc[32];
 };
 
+// The play options a client passes to SNDPKTPLAY_start and a player state keeps (the X360 audio PDB's SNDPLAYOPTS, a
+// global struct, 0x10 bytes).
+struct SNDPLAYOPTS
+{
+    char vol;
+    char keynum;
+    char velocity;
+    char drylevel;
+    char fxlevel0;
+    char pad;
+    unsigned short azimuth;
+    unsigned short pitchmult;
+    unsigned short timemult;
+    unsigned short lowpasscutoff;
+    unsigned short highpasscutoff;
+};
+
+CGS_STATIC_ASSERT((sizeof(SNDPLAYOPTS) == 0x10), "PDB SNDPLAYOPTS");
 CGS_STATIC_ASSERT((sizeof(SNDSAMPLEFORMAT) == 4), "PDB SNDSAMPLEFORMAT");
 CGS_STATIC_ASSERT((sizeof(SNDPACKETENTRY) == 0x20), "PDB SNDPACKETENTRY");
 CGS_STATIC_ASSERT((sizeof(SNDPACKET) == 0x24), "PDB SNDPACKET");
@@ -383,8 +401,8 @@ struct SNDMIXSTATE
     char pad[3];
     void (*fxadd)(int);
     int* wetbusactive;
-    void (*filterunpackinit[3][6])(void*, UNPACKINITPARAMS*);
-    int filterunpacksize[3][6];
+    void (*filterunpackinit[6][3])(void*, UNPACKINITPARAMS*);
+    int filterunpacksize[6][3];
     float* punalignedtempbuf[2];
     float* ptempbuf[2];
     float* punalignedmixbuf[6];
@@ -493,6 +511,7 @@ CGS_STATIC_ASSERT((sizeof(CListStack) == 4), "PDB CListStack");
 extern SNDMIXSTATE sndmix;        // ARTIST 0x83277718
 extern SNDMIXFXSTATE sndfx;       // ARTIST 0x83277608
 extern SNDDRV snddrv;             // ARTIST 0x83277620
+extern short sndvoicereserved[6]; // ARTIST 0x83277610 (the audio MAP's public sndvoicereserved: the voices an allocation holds)
 extern CListStack* fxBusesLinkList; // ARTIST 0x8327761C
 
 // ---- the per-codec filter states (the PDB's UNPACK*STATE; every one starts with the SFILTERNODE header) ---------------

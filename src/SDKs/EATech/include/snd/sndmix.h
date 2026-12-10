@@ -25,6 +25,11 @@ extern "C" void MIX_destroy();
 extern "C" void MIX_audio(f32* const* appChannels, s32 aiSampleCount);
 extern "C" void MIX_setpitch(s32 aiVoice, s32 aiPitch);
 extern "C" void MIX_stop(s32 aiVoice);
+extern "C" void MIX_play(s32 aiVoice);
+extern "C" void MIX_playinit(s32 aiVoice, s32 aiSampleRep, s32 aiPlayType, void* apSample, void* apLoopStart,
+                             void* apTsData, s32 aiNumChan, s32 aiTotalFrames, s32 aiSustainStart, s32 aiSustainEnd,
+                             s32 aiPlatformVer, s32 aiRequester);
+int SFILTER_timestretchinit(TIMESTRETCHSTATE* apState, u8* apSideband, s32 aiVoice);
 
 // The low-pass / high-pass filters (the audio MAP lists them as C++ functions of the library, sndfir.cpp), the filter
 // chain's list functions and the mixer's two switches.

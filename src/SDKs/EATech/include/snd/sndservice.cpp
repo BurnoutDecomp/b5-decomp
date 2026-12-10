@@ -1,7 +1,11 @@
 #include "SDKs/EATech/include/snd/sndservice.h"
 #include "SDKs/EATech/include/snd/sndsys.h"
 #include "SDKs/EATech/include/snd/sndhal.h"
+#include "rw/audio/core/PlugIn.h"
 #include <cstddef>
+#include <cstring>
+
+using rw::audio::core::System;
 
 extern "C" s32 iSNDcalcpitch(s32 aiVoice);
 extern "C" s32 SNDPLATFORM_setpitch(s32 aiVoice);
@@ -15,6 +19,33 @@ namespace Snd9
 CGS_STATIC_ASSERT((sizeof(Snd9::VariableTimerClient) == 16), "ARTIST variable timer node");
 CGS_STATIC_ASSERT((offsetof(Snd9::VariableTimerClient, pClientFunc) == 8), "ARTIST timer callback");
 CGS_STATIC_ASSERT((offsetof(Snd9::VariableTimerClient, pClientData) == 12), "ARTIST timer user");
+
+// ARTIST 0x82B74570 (the audio MAP: Snd9::Util::ReallocBuf; the X360 audio PDB's parameters buffer, curSize, newMinSize,
+// sizeofDataType). Grow a buffer to hold newMinSize elements: the first size is the request itself, later sizes double
+// the current one until it is big enough; the old contents move to the new block (16-byte aligned) and the old block is
+// freed.
+void Snd9::Util::ReallocBuf(void** appBuffer, s32* apCurSize, s32 aiNewMinSize, s32 aiSizeofDataType)
+{
+    const s32 liOldSize = *apCurSize;
+    if (liOldSize < aiNewMinSize)
+    {
+        if (liOldSize == 0)
+            *apCurSize = aiNewMinSize;
+        else
+        {
+            while (*apCurSize < aiNewMinSize)
+                *apCurSize = *apCurSize * 2;
+        }
+        void* lpOld = *appBuffer;
+        void* lpNew = System::GetInstance()->Alloc(*apCurSize * aiSizeofDataType, 0, 16, 0);
+        if (lpOld)
+        {
+            std::memcpy(lpNew, lpOld, liOldSize * aiSizeofDataType);
+            System::GetInstance()->Free(lpOld, 0);
+        }
+        *appBuffer = lpNew;
+    }
+}
 
 // ARTIST82B74610: cache next before calling; a callback may unlink its own node.
 extern "C" void SNDSYSI_variabletimerservice()

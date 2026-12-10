@@ -118,18 +118,18 @@ extern "C" void decode16x87(s32 aiCount, s16* apSource, f32* apDest)
 // ARTIST 0x82B859B8.
 extern "C" void MIXI_initunpackmt()
 {
-    sndmix.filterunpackinit[1][0] = SFILTER_unpackmtfinit;
-    sndmix.filterunpacksize[1][0] = 0x2C;
-    sndmix.filterunpackinit[1][2] = SFILTER_unpackmtpfinit;
-    sndmix.filterunpacksize[1][2] = 0x3C;
-    sndmix.filterunpackinit[1][1] = SFILTER_unpackmtlfinit;
-    sndmix.filterunpacksize[1][1] = 0x30;
-    sndmix.filterunpackinit[1][3] = SFILTER_unpackmtfinit;
-    sndmix.filterunpacksize[1][3] = 0x2C;
-    sndmix.filterunpackinit[1][5] = SFILTER_unpackmtpfinit;
-    sndmix.filterunpacksize[1][5] = 0x3C;
-    sndmix.filterunpackinit[1][4] = SFILTER_unpackmtlfinit;
-    sndmix.filterunpacksize[1][4] = 0x30;
+    sndmix.filterunpackinit[2][0] = SFILTER_unpackmtfinit;
+    sndmix.filterunpacksize[2][0] = 0x2C;
+    sndmix.filterunpackinit[2][2] = SFILTER_unpackmtpfinit;
+    sndmix.filterunpacksize[2][2] = 0x3C;
+    sndmix.filterunpackinit[2][1] = SFILTER_unpackmtlfinit;
+    sndmix.filterunpacksize[2][1] = 0x30;
+    sndmix.filterunpackinit[3][0] = SFILTER_unpackmtfinit;
+    sndmix.filterunpacksize[3][0] = 0x2C;
+    sndmix.filterunpackinit[3][2] = SFILTER_unpackmtpfinit;
+    sndmix.filterunpacksize[3][2] = 0x3C;
+    sndmix.filterunpackinit[3][1] = SFILTER_unpackmtlfinit;
+    sndmix.filterunpacksize[3][1] = 0x30;
 }
 
 // ARTIST 0x82B85A40.
@@ -191,12 +191,12 @@ extern "C" void MIX_create(const MIXCONFIG* apParams)
     sndmix.filterunpacksize[0][1] = 0x2C;
     sndmix.filterunpackinit[0][2] = SFILTER_unpackpfinit;
     sndmix.filterunpacksize[0][2] = 0x34;
-    sndmix.filterunpackinit[0][3] = SFILTER_unpackxafinit;
-    sndmix.filterunpacksize[0][3] = 0x2C;
-    sndmix.filterunpacksize[0][4] = 0x54;
-    sndmix.filterunpackinit[0][4] = SFILTER_unpackxalfinit;
-    sndmix.filterunpackinit[0][5] = SFILTER_unpackxapfinit;
-    sndmix.filterunpacksize[0][5] = 0x3C;
+    sndmix.filterunpackinit[1][0] = SFILTER_unpackxafinit;
+    sndmix.filterunpacksize[1][0] = 0x2C;
+    sndmix.filterunpacksize[1][1] = 0x54;
+    sndmix.filterunpackinit[1][1] = SFILTER_unpackxalfinit;
+    sndmix.filterunpackinit[1][2] = SFILTER_unpackxapfinit;
+    sndmix.filterunpacksize[1][2] = 0x3C;
     MIXI_initunpackmt();
     sndmix.decode16 = decode16x87;
     sndmix.mix = mixc;
