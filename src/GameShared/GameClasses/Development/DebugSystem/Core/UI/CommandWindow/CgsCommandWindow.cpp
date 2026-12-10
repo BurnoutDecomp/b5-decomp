@@ -32,22 +32,22 @@ namespace CgsDev
             mfBlinkTime = 0.0f;
         }
 
-        void CommandWindow::Render(Debug2DImmediateRender* lpRender)
+        void CommandWindow::Render(Debug2DImmediateRender* lp2dRender)
         {
-            Window::Render(lpRender);
+            Window::Render(lp2dRender);
 
-            char lacDisplay[192];
-            std::strncpy(lacDisplay, macInput, sizeof(lacDisplay) - 1);
-            lacDisplay[sizeof(lacDisplay) - 1] = '\0';
-            if (mbCursorBlink && std::strlen(lacDisplay) + 1 < KI_MAX_INPUT)
-                std::strcat(lacDisplay, "_");
+            // DecFIGS CgsCommandWindow.cpp:207 declares lacBuffer[101].
+            // ARTIST inlines the checked copy and append at 0x8282A168-0x8282A380.
+            char lacBuffer[KI_MAX_INPUT + 1];
+            CgsCore::StrCpy(lacBuffer, sizeof(lacBuffer), macInput);
+            if (mbCursorBlink)
+                CgsCore::StrCat(lacBuffer, sizeof(lacBuffer), "_");
 
-            const Metrics& lrMetrics = GetUI().GetMetrics();
-            lpRender->DrawText(lacDisplay,
-                               GetX() + lrMetrics.mfScreenBorderLeft,
-                               GetY() + lrMetrics.mfWindowBorderSize,
-                               lrMetrics.mfTextSize,
-                               GetUI().GetPalette().mColourText);
+            lp2dRender->DrawText(lacBuffer,
+                                 GetX() + GetUI().GetMetrics().mfScreenBorderLeft,
+                                 GetY() + GetUI().GetMetrics().mfWindowBorderSize,
+                                 GetUI().GetMetrics().mfTextSize,
+                                 GetUI().GetPalette().mColourText);
         }
 
         void CommandWindow::Update(f32 lfTimeStep, InputEvent /*leEvent*/)
