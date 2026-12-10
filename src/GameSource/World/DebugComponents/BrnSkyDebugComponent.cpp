@@ -25,30 +25,6 @@ namespace EnvironmentSettings
 namespace
 {
     const f32 KF_SECONDS_PER_MINUTE = 60.0f;
-    const f32 KF_SUN_ELEVATION_ZERO_SECONDS = 23400.0f;
-    const f32 KF_RADIANS_PER_SECOND_OF_DAY = 0.000072722054f;
-    const f32 KF_JUNKYARD_MAX_VERTICAL = 0.98900002f;
-
-    // ARTIST 827C7804..783C: two VMX rsqrt refinements, no zero fallback.
-    Vector3 NormalizeJunkyardKeyLightDirection(Vector3 lDirection)
-    {
-        const XMVECTOR direction = __lvx(&lDirection, 0);
-        const XMVECTOR square = __vmsum3fp(direction, direction);
-        const XMVECTOR one = XMVectorReplicate(1.0f);
-        const XMVECTOR half = XMVectorReplicate(0.5f);
-        XMVECTOR estimate = __vrsqrtefp(square);
-        for (s32 i = 0; i < 2; ++i)
-        {
-            const XMVECTOR squaredEstimate = __vmulfp(estimate, estimate);
-            const XMVECTOR scaledEstimate = __vmulfp(estimate, half);
-            const XMVECTOR residual = __vnmsubfp(square, squaredEstimate, one);
-            estimate = __vmaddfp(scaledEstimate, residual, estimate);
-        }
-        Vector3 result;
-        __stvx(__vmulfp(direction, estimate), &result, 0);
-        return result;
-    }
-
     f32 ClockToSeconds(u32 luHours, u32 luMinutes, u32 luSeconds)
     {
         return (static_cast<f32>(luHours) * KF_SECONDS_PER_MINUTE
@@ -474,26 +450,27 @@ void DebugComponent::Update()
 
     if (mbOverrideJunkyardKeyLightDirection)
     {
-        const Vector3 lDirection(mafJunkyardKeyLightDirection[0], mafJunkyardKeyLightDirection[1],
-                                 mafJunkyardKeyLightDirection[2]);
-        mpEnvironmentManager->mOverrideKeyLightDirection = NormalizeJunkyardKeyLightDirection(lDirection);
-        if (mpEnvironmentManager->mOverrideKeyLightDirection.GetY() > KF_JUNKYARD_MAX_VERTICAL)
-            mpEnvironmentManager->mOverrideKeyLightDirection.SetY(KF_JUNKYARD_MAX_VERTICAL);
-        if (mpEnvironmentManager->mOverrideKeyLightDirection.GetY() < -KF_JUNKYARD_MAX_VERTICAL)
-            mpEnvironmentManager->mOverrideKeyLightDirection.SetY(-KF_JUNKYARD_MAX_VERTICAL);
+        Vector3 lKeyLightDirection = rw::math::vpu::Normalize(Vector3(
+            mafJunkyardKeyLightDirection[0], mafJunkyardKeyLightDirection[1],
+            mafJunkyardKeyLightDirection[2]));
+        if (lKeyLightDirection.GetY() > 0.98900002f) // 0x820CBD70
+            lKeyLightDirection.SetY(0.98900002f); // 0x820CBD70
+        if (lKeyLightDirection.GetY() < -0.98900002f) // 0x820CBDB0
+            lKeyLightDirection.SetY(-0.98900002f); // 0x820CBDB0
+        mpEnvironmentManager->mOverrideKeyLightDirection = lKeyLightDirection;
     }
 
     if (mbCalculateJunkyardKeyLightDirectionFromTime)
     {
-        const Vector3 lDirection = ComputeKeyLightDirection(
-            (mpEnvironmentManager->mfTimeOfDay - KF_SUN_ELEVATION_ZERO_SECONDS)
-                * KF_RADIANS_PER_SECOND_OF_DAY,
+        Vector3 lKeyLightDirection = ComputeKeyLightDirection(
+            // ARTIST reads the time offset at 0x820CAA7C and conversion factor at 0x820CAA78.
+            (mpEnvironmentManager->mfTimeOfDay - 23400.0f) * 0.000072722054f,
             mpEnvironmentManager->mfSunRigRotation,
             mpEnvironmentManager->mfSunTiltAtHorizon,
             mpEnvironmentManager->mfSunTiltAtMidday);
-        mafJunkyardKeyLightDirection[0] = lDirection.GetX();
-        mafJunkyardKeyLightDirection[1] = lDirection.GetY();
-        mafJunkyardKeyLightDirection[2] = lDirection.GetZ();
+        mafJunkyardKeyLightDirection[0] = lKeyLightDirection.GetX();
+        mafJunkyardKeyLightDirection[1] = lKeyLightDirection.GetY();
+        mafJunkyardKeyLightDirection[2] = lKeyLightDirection.GetZ();
     }
 
     mpEnvironmentManager->UpdateFromTool(mbUpdateValuesFromTool);

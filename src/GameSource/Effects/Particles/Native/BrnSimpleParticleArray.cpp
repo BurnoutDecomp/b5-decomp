@@ -205,12 +205,8 @@ namespace Native
         mParticleData.mMidColour   = ConvertColour(lpParams->mMidColour);     // +0x40
         mParticleData.mEndColour   = ConvertColour(lpParams->mEndColour);     // +0x50
 
-        // (0, gravity, 0, 0): `stfs f13(0.0), var_40 ; stfs 0x38(r11), var_40+4 ;
-        // stfs f13, var_38 ; stw r9(0), var_34` -- the w lane is an INTEGER zero store.
-        mParticleData.mAcceleration.mV.v[0] = KF_ZERO;
-        mParticleData.mAcceleration.mV.v[1] = lpParams->mrGravity;
-        mParticleData.mAcceleration.mV.v[2] = KF_ZERO;
-        mParticleData.mAcceleration.mV.v[3] = KF_ZERO;
+        // ARTIST 0x8227AF84-0x8227AF98 constructs and stores a Vector3 with a zero padding lane.
+        mParticleData.mAcceleration = rw::math::vpu::Vector3(KF_ZERO, lpParams->mrGravity, KF_ZERO);
 
         mParticleData.mrLifeTime  = lpParams->mrLifeTime;    // +0x70 <- +0x08
         mParticleData.mrMidTime   = lpParams->mrMidTime;     // +0x74 <- +0x0C
@@ -219,12 +215,10 @@ namespace Native
         mParticleData.mrNearFade  = lpParams->mrNearFade;    // +0x78 <- +0x30
         mParticleData.mrFarFade   = lpParams->mrFarFade;     // +0x7C <- +0x34
 
-        mbIsReady = false;                                   // `stb r9(0), 0(r3)`
-
-        mParticleData.mSizeParams.mV.v[0] = lpParams->mrStartSize;      // +0x1C
-        mParticleData.mSizeParams.mV.v[1] = lpParams->mrMidSize;        // +0x20
-        mParticleData.mSizeParams.mV.v[2] = lpParams->mrEndSize;        // +0x24
-        mParticleData.mSizeParams.mV.v[3] = lpParams->mrMaxScreenSize;  // +0x50
+        // ARTIST 0x8227AFCC-0x8227AFF8 assembles four components before the vector store.
+        mParticleData.mSizeParams = rw::math::vpu::Vector4(
+            lpParams->mrStartSize, lpParams->mrMidSize, lpParams->mrEndSize, lpParams->mrMaxScreenSize);
+        mbIsReady = false;
     }
 
     // =========================================================================================

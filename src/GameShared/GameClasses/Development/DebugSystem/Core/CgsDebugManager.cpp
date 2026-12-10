@@ -13,6 +13,7 @@
 #include "GameShared/GameClasses/Development/AssertSystem/CgsAssertManager.h"       // Assert::gAssertManager / AssertData (on-screen assert overlay)
 #include "GameShared/GameClasses/Development/MapFile/Reader/CgsMapFileReader.h"     // MapFile::Reader::GetStackEntryName (call-stack names)
 #include "rw/core/debug/DebugCriticalSection.h"                                     // gDebugManagerSection (ThreadSafeAquire/Release lock)
+#include "rw/math/fpu/scalar_operation.h"
 #include "rw/rwcore_structs.h"                                                       // rw::ResourceAllocatorRegistry / rw::core::debug::Manager / rw::BaseResourceDescriptors
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Core/CgsDebugManager.cpp"
 #include <cstring>   // strlen (the fps stack-string asserts)
@@ -52,14 +53,6 @@ namespace CgsDev
         // asserted under it, CgsDebugManager.cpp:559/582).
         const u32 KU_STACK_STRING_LENGTH = 48;
 
-        // rw::math::fpu::Clamp<float> as the console emits it (two fsel steps): anything not above
-        // the minimum becomes the minimum, then anything not at or below the maximum becomes the
-        // maximum -- so a NaN input comes out as the maximum.
-        inline f32 ClampChannel(f32 lfValue, f32 lfMin, f32 lfMax)
-        {
-            const f32 lfLow = (lfValue <= lfMin) ? lfMin : lfValue;
-            return (lfMax - lfLow >= 0.0f) ? lfLow : lfMax;
-        }
     }
 
     // Lerp the RGB of two rw::RGBA colours (DWARF cpp:4; Xenon word 0xAABBGGRR) by lfInLerp,
@@ -68,23 +61,25 @@ namespace CgsDev
     // input alpha is read.
     RGBA _InterpolateColour(const RGBA& lColour0, const RGBA& lColour1, f32 lfInLerp)
     {
-        const f32 lfLerp = ClampChannel(lfInLerp, 0.0f, 1.0f);
+        using rw::math::fpu::Clamp;
+        using rw::math::fpu::Lerp;
 
-        const f32 lfLowB  = static_cast<f32>(lColour0.GetBlue());
-        const f32 lfLowG  = static_cast<f32>(lColour0.GetGreen());
-        const f32 lfLowR  = static_cast<f32>(lColour0.GetRed());
-        const f32 lfHighB = static_cast<f32>(lColour1.GetBlue());
-        const f32 lfHighG = static_cast<f32>(lColour1.GetGreen());
-        const f32 lfHighR = static_cast<f32>(lColour1.GetRed());
+        f32 lfLerp = Clamp(lfInLerp, 0.0f, 1.0f); // 0x82001CC0, 0x82001C98
+        f32 lfLowR = lColour0.GetRed();
+        f32 lfLowG = lColour0.GetGreen();
+        f32 lfLowB = lColour0.GetBlue();
+        f32 lfHighR = lColour1.GetRed();
+        f32 lfHighG = lColour1.GetGreen();
+        f32 lfHighB = lColour1.GetBlue();
 
-        const f32 lfOutB = ClampChannel((lfHighB - lfLowB) * lfLerp + lfLowB, 0.0f, 255.0f);
-        const f32 lfOutG = ClampChannel((lfHighG - lfLowG) * lfLerp + lfLowG, 0.0f, 255.0f);
-        const f32 lfOutR = ClampChannel((lfHighR - lfLowR) * lfLerp + lfLowR, 0.0f, 255.0f);
-
-        const u32 luBlue  = static_cast<u32>(static_cast<s32>(lfOutB)) & 0xFFu;
-        const u32 luGreen = static_cast<u32>(static_cast<s32>(lfOutG)) & 0xFFu;
-        const u32 luRed   = static_cast<u32>(static_cast<s32>(lfOutR)) & 0xFFu;
-        return RGBA(static_cast<u8>(luRed), static_cast<u8>(luGreen), static_cast<u8>(luBlue), 255);
+        // ARTIST clamps the interpolation to [0, 255] at 0x828178D8-0x82817908.
+        // The bounds are at 0x82001CC0 and 0x82010C20.
+        f32 lfOutR = Clamp(Lerp(lfLowR, lfHighR, lfLerp), 0.0f, 255.0f);
+        f32 lfOutG = Clamp(Lerp(lfLowG, lfHighG, lfLerp), 0.0f, 255.0f);
+        f32 lfOutB = Clamp(Lerp(lfLowB, lfHighB, lfLerp), 0.0f, 255.0f);
+        // ARTIST converts each channel with fctiwz and sets opaque alpha at 0x8281793C.
+        RGBA lReturn(static_cast<u8>(lfOutR), static_cast<u8>(lfOutG), static_cast<u8>(lfOutB), 255);
+        return lReturn;
     }
 
     // X360 CgsDebugManager.cpp:113 DebugManagerConstructParameters::DEFAULT - the built-in debug
