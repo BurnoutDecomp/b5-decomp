@@ -84,15 +84,17 @@ u32 DrawRenderableMeshZOnly::su32MaterialShadowingAddress = ~0u;
 
 namespace
 {
-    const char kDispatcherSource[] =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcherCommands.cpp";
+    // ARTIST passes this file's path as a string literal (0x820D54B8, loaded after the message literal at
+    // 0x827EEA58..0x827EEA60); a static const char[] hoists the file address before the message instead.
+    #define CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP \
+        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcherCommands.cpp"
 
     void AssertDispatcher(bool condition, const char* expression, s32 line)
     {
         if (!condition)
         {
             CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(expression, CGS_ASSERT_LOCATION(kDispatcherSource, line));
+            CgsDev::Assert::FireAssert(expression, CGS_ASSERT_LOCATION(CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, line));
             CgsDev::Assert::EndAssert();
         }
     }
@@ -431,7 +433,7 @@ bool DrawRenderableMesh::AddToBin(const RenderableMesh* lpMesh, DispatchBin* lpB
     AssertDispatcher(lpMesh->mpMaterialAssembly != 0, "lpMesh->mpMaterialAssembly", 1837);
     CGS_ASSERT_AT(lu8TechniqueIndex < lpMesh->mpMaterialAssembly->GetLength(),
         "lu8TechniqueIndex < lpMesh->mpMaterialAssembly->GetLength()",
-            kDispatcherSource, 1838);
+            CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 1838);
     const MaterialTechnique* lpMaterialTechnique = lpMesh->mpMaterialAssembly->GetMaterial(lu8TechniqueIndex);
     AssertDispatcher(lpMaterialTechnique != 0, "Null material technique on mesh", 1843);
 
@@ -464,7 +466,7 @@ bool DrawRenderableMeshZOnly::AddToBin(const RenderableMesh* lpMesh, DispatchBin
     AssertDispatcher(lpMesh->mpMaterialAssembly != 0, "lpMesh->mpMaterialAssembly", 2464);
     CGS_ASSERT_AT(lu8TechniqueIndex < lpMesh->mpMaterialAssembly->GetLength(),
         "lu8TechniqueIndex < lpMesh->mpMaterialAssembly->GetLength()",
-            kDispatcherSource, 2465);
+            CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2465);
     const MaterialTechnique* lpMaterialTechnique = lpMesh->mpMaterialAssembly->GetMaterial(lu8TechniqueIndex);
     AssertDispatcher(lpMaterialTechnique != 0, "Null material technique on mesh", 2468);
 
@@ -564,7 +566,7 @@ namespace
         CgsDev::StrStream stream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
         stream << "Failed to add mesh to dispatch bin. Mesh=" << const_cast<RenderableMesh*>(mesh)
                << pass << " technique=" << technique;
-        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(kDispatcherSource, line));
+        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, line));
         CgsDev::Assert::EndAssert();
     }
 
@@ -877,19 +879,19 @@ s32 DispatchList::DispatchAllMeshes(const DispatchPacketInterpreter* lpInterpret
 
 inline void DispatchPacketInterpreter::InterpretMeshZOnly(DispatchPacket* pPacket, void* lpContext) const
 {
-    CGS_ASSERT_AT(pPacket != 0, "pPacket", kDispatcherSource, 2854);
+    CGS_ASSERT_AT(pPacket != 0, "pPacket", CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2854);
     CGS_ASSERT_AT(pPacket->GetCommandID() == DispatchCommand::E_DRAWRENDERABLEMESHZONLY,
         "pCommand->GetCommandID() == DRAWRENDERABLEMESHZONLY",
-            kDispatcherSource, 2858);
+            CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2858);
     DrawRenderableMeshZOnly::Interpret(pPacket, 0, lpContext, mfTime);
 }
 
 inline void DispatchPacketInterpreter::InterpretMeshOcclusionQuery(DispatchPacket* pPacket) const
 {
-    CGS_ASSERT_AT(pPacket != 0, "pPacket", kDispatcherSource, 2867);
+    CGS_ASSERT_AT(pPacket != 0, "pPacket", CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2867);
     CGS_ASSERT_AT(pPacket->GetCommandID() == DispatchCommand::E_DRAWRENDERABLEMESH,
         "pCommand->GetCommandID() == DRAWRENDERABLEMESH",
-            kDispatcherSource, 2871);
+            CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 2871);
     DrawRenderableMesh::InterpretOcclusionQuery(pPacket, mfTime);
 }
 
@@ -1050,7 +1052,7 @@ void ObjectToMeshJob::ExecuteImplementation(ObjectToMeshJobInfo* lpData)
     lState.lpObjectToMeshJobInfo = lpData;
     lState.lInputDispatchList = *lpData->mpDispatchListInput;
     CGS_ASSERT_AT(lpData->muDispatchListOutputCount <= DispatchObjectContext_JobState::KU_MAX_OUTPUT_DISPATCH_LISTS,
-        "Try increasing KU_MAX_OUTPUT_DISPATCH_LISTS", kDispatcherSource, 3021);
+        "Try increasing KU_MAX_OUTPUT_DISPATCH_LISTS", CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP, 3021);
     DispatchFrame& lrOutput = lState.lDispatchFrameLocal;
     lrOutput.ConstructWithSharedBinMemory(lpData->mpaDispatchListOutputArray,
         lpData->muDispatchListOutputCount, reinterpret_cast<uintptr_t>(lpData->mpDispatchBinMasterAddress),
@@ -1075,3 +1077,5 @@ void ObjectToMeshJob::ExecuteImplementation(ObjectToMeshJobInfo* lpData)
     }
     lrOutput.FlushBlockToSharedMemory();
 }
+
+#undef CGS_ARTIST_FILE_DISPATCHER_COMMANDS_CPP
