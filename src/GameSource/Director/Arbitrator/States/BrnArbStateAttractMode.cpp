@@ -127,12 +127,15 @@ namespace BrnDirector
             if (Prepare(lrSharedInfo))
             {
                 meState = E_STATE_ACTIVE;   // +0x194 = 2
-                goto active_body;
+                // falls into the ACTIVE body on the frame Prepare succeeds
             }
-            break;
+            else
+            {
+                break;
+            }
+            // fall through
 
         case E_STATE_ACTIVE:
-        active_body:
             GetNonConstCamera() = mRoadRunnerCam.GetCamera();
             break;
 

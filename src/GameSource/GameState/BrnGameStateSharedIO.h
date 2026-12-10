@@ -667,10 +667,11 @@ namespace BrnGameState
 
             void Clear();
 
+            // No ARTIST function calls or inlines this getter (DWARF h:684 declares it, no body), so no assert site of
+            // its own can be read; the PC-era index asserts that stood here are gone (the two ARTIST sites with
+            // that text, 0x82327C94 / 0x82327CB4, are SetRaceCarDistToFinish's, below).
             f32 GetRaceCarDistToFinish(s32 liRaceCarIndex) const
             {
-                CGS_ASSERT(liRaceCarIndex >= 0, "liRaceCarIndex >= 0");
-                CGS_ASSERT(liRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS, "liRaceCarIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS");
                 return mafRaceCarDistanceToFinish[liRaceCarIndex];
             }
             f32 GetTotalRaceDistance() const { return mfTotalRaceDistance; }
@@ -837,14 +838,14 @@ namespace BrnGameState
             void            SetDistanceToFinishLive(f32 lfDistance) { mfDistanceToFinishLive = lfDistance; } // +0x18
 
             // Per-lap times, KU_MAX_LAPS == 4 (8-byte Time stride at +0x24).
+            // ARTIST's callers (e.g. ScoringSystem::GetRaceCarFastestLapTime 0x8231F880) read and store the lap slot
+            // with no range assert (no "luLap < 4" string exists anywhere in the image), so neither accessor asserts.
             CgsSystem::Time GetLapTime(u32 luLap) const
             {
-                CGS_ASSERT(luLap < 4, "luLap < 4");
                 return maaLapTimes[luLap];
             }
             void SetLapTime(u32 luLap, CgsSystem::Time lTime)
             {
-                CGS_ASSERT(luLap < 4, "luLap < 4");
                 maaLapTimes[luLap] = lTime;
             }
 

@@ -95,6 +95,51 @@
 
 namespace BrnGameState
 {
+    // VehicleScoreLookup row (DWARF BrnCrashModeScoring.cpp:79-84): midType@+0 (CgsID, 8B),
+    // meCategory@+8, miScore@+0xC (s16), miMultiplier@+0xE (s16). 16-byte stride.
+    struct VehicleScoreLookup
+    {
+        CgsID                            midType;
+        BrnTraffic::VehicleScoreCategory meCategory;
+        s16                              miScore;
+        s16                              miMultiplier;
+    };
+
+    // [boost-msg wave 2026-08-26] The FLAG above is RETIRED: the real table was read
+    // straight out of X360 rodata (@unk_82020FA8, 24 rows x 16 bytes: CgsID midType,
+    // s32 category, s16 score, s16 multiplier -- big-endian bytes, host-swapped here).
+    // The previous placeholder rows carried HALF of each key's bits and guessed the
+    // category column (the taxi/limo rows were E_VEHICLESCORE_CAR); both are gone.
+    // The bus/bigrig classes stay on the VehicleClass fallback below -- they have no
+    // rows in the shipped table.
+    static const VehicleScoreLookup K_VEHICLE_SCORE_LOOKUP_TABLE[24] =
+    {
+        { 0xBC45991F98700000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1150, 0 },
+        { 0xBF2E4A6770360000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1000, 0 },
+        { 0xBF2EAB1CD2D60000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1200, 0 },
+        { 0xBCDC5901FE33C000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1300, 0 },
+        { 0xBF2E99150A360000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1400, 0 },
+        { 0xBF2EACC070B60000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1250, 0 },
+        { 0xBF2EAC91B07AD000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1450, 0 },
+        { 0xBF2EAC91B053C000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1500, 0 },
+        { 0xBF2EB9DF2F940000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           1800, 0 },
+        { 0xBF2EB9DF85070000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           2200, 0 },
+        { 0xBF2EB9DE90E30000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           2600, 0 },
+        { 0xBF2E64BEC6280000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           2650, 0 },
+        { 0xBF2EAC9756400000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           2700, 0 },
+        { 0xBF2EB9DE3B700000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           2450, 0 },
+        { 0xBF2EAC9A4B160000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           3350, 0 },
+        { 0xBF2EA6A470308000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           1850, 0 },
+        { 0xBF2EAB5E9B59E000ULL, BrnTraffic::E_VEHICLESCORE_TRUCK,         3400, 0 },
+        { 0xBF2EAB5E9B80F000ULL, BrnTraffic::E_VEHICLESCORE_TRUCK,         3150, 0 },
+        { 0xBF2EAB5E9B0BC000ULL, BrnTraffic::E_VEHICLESCORE_TRUCK,         3000, 0 },
+        { 0xBF2EAB5E9B32D000ULL, BrnTraffic::E_VEHICLESCORE_TRUCK,         3200, 0 },
+        { 0xBF2E5301736BC000ULL, BrnTraffic::E_VEHICLESCORE_TAXI,          1250, 0 },
+        { 0xBF2E8189D1760000ULL, BrnTraffic::E_VEHICLESCORE_LIMO,          5000, 0 },
+        { 0xBF2E42A8A7700000ULL, BrnTraffic::E_VEHICLESCORE_TARGETVEHICLE, 6000, 1 },
+        { 0xBF2E42A99B940000ULL, BrnTraffic::E_VEHICLESCORE_TARGETVEHICLE, 6500, 1 },
+    };
+
     // ------------------------------------------------------------------------
     // GetRecentCrash  (X360 0x8232BEF8)
     // Linear search of the live recent-hit-cars set (maRecentCrashes, reached in the X360
@@ -569,11 +614,14 @@ namespace BrnGameState
     // Look up the per-vehicle-type base score / multiplier / score-category. The X360 first
     // linearly scans the 24-row K_VEHICLE_SCORE_LOOKUP_TABLE for the row whose midType ==
     // lVehicleTypeID; on a hit it writes that row's category(+8) / score(+0xC, s16) /
-    // multiplier(+0xE, s16) and returns. If no row matches (or after writing the matched
-    // row when the index is past the table -- the X360's `if (idx < 24) goto done` only
-    // skips the fallback on a real hit) it falls back to a coarse per-VehicleClass default
-    // and emits a debug "Unknown traffic vehicle in Showtime scoring" line. The three
-    // out-pointers are asserted non-null first.
+    // multiplier(+0xE, s16) and leaves the loop; the index test after the loop (0x82312B80 /
+    // 0x82312BA0 `cmpwi 0x18 ... blt` to the epilogue) returns on a hit. If no row matches it
+    // falls back to a coarse per-VehicleClass default and emits a debug "Unknown traffic vehicle
+    // in Showtime scoring" line. The three out-pointers are asserted non-null first.
+    // Shape from DWARF (BrnCrashModeScoring.cpp:891 ciNumVehicleScores, :893 liIndex, :896 lpLookup
+    // in the loop body's own lexical block; the table and its row struct are file-scope, :79 / :87):
+    // a `for` over liIndex with lpLookup declared per iteration -- exact (the earlier pointer-walking
+    // while with a goto folded the first key into immediates, 556 B).
     //
     // [boost-msg wave 2026-08-26] The former "columns not recoverable" FLAG is RETIRED --
     // the full 24-row table was read out of X360 rodata (@unk_82020FA8) and fills the
@@ -590,72 +638,25 @@ namespace BrnGameState
         CGS_ASSERT_AT(lpiMultiplier, "lpiMultiplier", CGS_ARTIST_FILE, 888);
         CGS_ASSERT_AT(lpeCategory, "lpeCategory", CGS_ARTIST_FILE, 889);
 
-        // VehicleScoreLookup row (DWARF BrnCrashModeScoring.cpp:79-84): midType@+0 (CgsID, 8B),
-        // meCategory@+8, miScore@+0xC (s16), miMultiplier@+0xE (s16). 16-byte stride.
-        struct VehicleScoreLookup
-        {
-            CgsID                            midType;
-            BrnTraffic::VehicleScoreCategory meCategory;
-            s16                              miScore;
-            s16                              miMultiplier;
-        };
-
-        // [boost-msg wave 2026-08-26] The FLAG above is RETIRED: the real table was read
-        // straight out of X360 rodata (@unk_82020FA8, 24 rows x 16 bytes: CgsID midType,
-        // s32 category, s16 score, s16 multiplier -- big-endian bytes, host-swapped here).
-        // The previous placeholder rows carried HALF of each key's bits and guessed the
-        // category column (the taxi/limo rows were E_VEHICLESCORE_CAR); both are gone.
-        // The bus/bigrig classes stay on the VehicleClass fallback below -- they have no
-        // rows in the shipped table.
-        static const VehicleScoreLookup K_VEHICLE_SCORE_LOOKUP_TABLE[24] =
-        {
-            { 0xBC45991F98700000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1150, 0 },
-            { 0xBF2E4A6770360000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1000, 0 },
-            { 0xBF2EAB1CD2D60000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1200, 0 },
-            { 0xBCDC5901FE33C000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1300, 0 },
-            { 0xBF2E99150A360000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1400, 0 },
-            { 0xBF2EACC070B60000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1250, 0 },
-            { 0xBF2EAC91B07AD000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1450, 0 },
-            { 0xBF2EAC91B053C000ULL, BrnTraffic::E_VEHICLESCORE_CAR,           1500, 0 },
-            { 0xBF2EB9DF2F940000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           1800, 0 },
-            { 0xBF2EB9DF85070000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           2200, 0 },
-            { 0xBF2EB9DE90E30000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           2600, 0 },
-            { 0xBF2E64BEC6280000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           2650, 0 },
-            { 0xBF2EAC9756400000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           2700, 0 },
-            { 0xBF2EB9DE3B700000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           2450, 0 },
-            { 0xBF2EAC9A4B160000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           3350, 0 },
-            { 0xBF2EA6A470308000ULL, BrnTraffic::E_VEHICLESCORE_VAN,           1850, 0 },
-            { 0xBF2EAB5E9B59E000ULL, BrnTraffic::E_VEHICLESCORE_TRUCK,         3400, 0 },
-            { 0xBF2EAB5E9B80F000ULL, BrnTraffic::E_VEHICLESCORE_TRUCK,         3150, 0 },
-            { 0xBF2EAB5E9B0BC000ULL, BrnTraffic::E_VEHICLESCORE_TRUCK,         3000, 0 },
-            { 0xBF2EAB5E9B32D000ULL, BrnTraffic::E_VEHICLESCORE_TRUCK,         3200, 0 },
-            { 0xBF2E5301736BC000ULL, BrnTraffic::E_VEHICLESCORE_TAXI,          1250, 0 },
-            { 0xBF2E8189D1760000ULL, BrnTraffic::E_VEHICLESCORE_LIMO,          5000, 0 },
-            { 0xBF2E42A8A7700000ULL, BrnTraffic::E_VEHICLESCORE_TARGETVEHICLE, 6000, 1 },
-            { 0xBF2E42A99B940000ULL, BrnTraffic::E_VEHICLESCORE_TARGETVEHICLE, 6500, 1 },
-        };
         const s32 ciNumVehicleScores = 24;
 
-        s32 liIndex = 0;
-        const VehicleScoreLookup* lpLookup = K_VEHICLE_SCORE_LOOKUP_TABLE;
-        while (lpLookup->midType != lVehicleTypeID)
+        s32 liIndex;
+        for (liIndex = 0; liIndex < ciNumVehicleScores; ++liIndex)
         {
-            ++lpLookup;
-            ++liIndex;
-            if (liIndex >= ciNumVehicleScores)
+            const VehicleScoreLookup* lpLookup = &K_VEHICLE_SCORE_LOOKUP_TABLE[liIndex];
+            if (lpLookup->midType == lVehicleTypeID)
             {
-                goto LFallback;
+                *lpeCategory   = lpLookup->meCategory;
+                *lpiScore      = lpLookup->miScore;
+                *lpiMultiplier = lpLookup->miMultiplier;
+                break;
             }
         }
-        *lpeCategory   = lpLookup->meCategory;
-        *lpiScore      = lpLookup->miScore;
-        *lpiMultiplier = lpLookup->miMultiplier;
         if (liIndex < ciNumVehicleScores)
         {
             return;
         }
 
-    LFallback:
         // Coarse per-VehicleClass default (the only fully-attested values in this method).
         switch (leVehicleClass)
         {

@@ -376,12 +376,15 @@ namespace BrnDirector
             {
                 mfTimeInState = 0.0f;          // +0x880 = 0.0
                 meState       = E_STATE_ACTIVE; // +0x878 = 3
-                goto active_body;
+                // falls into the ACTIVE body on the frame Prepare succeeds
             }
-            break;
+            else
+            {
+                break;
+            }
+            // fall through
 
         case E_STATE_ACTIVE:
-        active_body:
         {
             // Whether the road-runner fly-by should keep driving the state camera this frame.
             const bool lbDriveFlyByCamera =

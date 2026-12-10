@@ -6,7 +6,8 @@
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"
 #include "rw/rwcore_structs.h"   // rw::Resource, rw::ResourceDescriptor
 #include "GameShared/GameClasses/Development/MessageSystem/CgsMessage.h"   // KX_FILTER_* (memory-check print)
-#include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT (LinearResourceAllocator queries)
+#include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT_STREAM_AT (LinearResourceAllocator queries)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"                // the streamed assert text
 
 namespace rw { namespace core { struct GeneralResourceAllocator; } }
 
@@ -89,21 +90,38 @@ private:
     const char*                  mpcName;
 };
 
+// ARTIST bakes two spellings of this header's path into the asserts of the inline accessors below, one per
+// translation unit, decided by how the unit first reached the header (the same mechanism as CgsBitArray.h):
+// "..\..\..\GameSource\Resource/BrnResourceAllocator.h" through the GameSource include root, and
+// "d:\p4\...\gamesource\resource\BrnResourceAllocator.h" through a nested include from the Resource
+// directory (BrnResourceAllocator.cpp's own unit: ConstructChildAllocators 0x82666D48 loads GetSystemAllocator's
+// assert string at 0x8209DC90). A source in a unit of the second kind defines
+// CGS_ARTIST_BRNRESOURCEALLOCATOR_NESTED_INCLUDE before its first #include.
+#if defined(CGS_ARTIST_BRNRESOURCEALLOCATOR_NESTED_INCLUDE)
+#define CGS_ARTIST_BRNRESOURCEALLOCATOR_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\resource\\BrnResourceAllocator.h"
+#else
+#define CGS_ARTIST_BRNRESOURCEALLOCATOR_H_FILE "..\\..\\..\\GameSource\\Resource/BrnResourceAllocator.h"
+#endif
+
+// DWARF BrnResourceAllocator.h:448 / :455 / :504 declare the three accessors and list one StrStream local each
+// (lStrStream, :450 in GetCapacity). ARTIST keeps out-of-line copies (GetCapacity 0x823FAC58, GetCurrentUsage
+// 0x823FAD08, GetLinearHeapBase 0x823F3408) whose assert is the streamed form: StrStream over the shared message
+// buffer, "No linear allocator\n" (0x82045FF0), this header's path (0x82035D3C), lines 450 / 457 / 506.
 inline rw::ResourceDescriptor LinearResourceAllocator::GetCapacity() const
 {
-    CGS_ASSERT(mpLinearAllocator, "No linear allocator\n");
+    CGS_ASSERT_STREAM_AT(mpLinearAllocator, "No linear allocator\n", CGS_ARTIST_BRNRESOURCEALLOCATOR_H_FILE, 450);
     return mpLinearAllocator->GetCapacity();
 }
 
 inline rw::ResourceDescriptor LinearResourceAllocator::GetCurrentUsage() const
 {
-    CGS_ASSERT(mpLinearAllocator, "No linear allocator\n");
+    CGS_ASSERT_STREAM_AT(mpLinearAllocator, "No linear allocator\n", CGS_ARTIST_BRNRESOURCEALLOCATOR_H_FILE, 457);
     return mpLinearAllocator->GetCurrentUsage();
 }
 
 inline const rw::Resource& LinearResourceAllocator::GetLinearHeapBase() const
 {
-    CGS_ASSERT(mpLinearAllocator, "No linear allocator\n");
+    CGS_ASSERT_STREAM_AT(mpLinearAllocator, "No linear allocator\n", CGS_ARTIST_BRNRESOURCEALLOCATOR_H_FILE, 506);
     return mpLinearAllocator->GetLinearHeapBase();
 }
 
@@ -190,19 +208,6 @@ inline LinearResourceAllocator* GetGraphicsAllocator()
     return &Allocators::mGlobalGraphicsAllocator;
 }
 
-// ARTIST bakes two spellings of this header's path into the asserts of the inline accessors below, one per
-// translation unit, decided by how the unit first reached the header (the same mechanism as CgsBitArray.h):
-// "..\..\..\GameSource\Resource/BrnResourceAllocator.h" through the GameSource include root, and
-// "d:\p4\...\gamesource\resource\BrnResourceAllocator.h" through a nested include from the Resource
-// directory (BrnResourceAllocator.cpp's own unit: ConstructChildAllocators 0x82666D48 loads GetSystemAllocator's
-// assert string at 0x8209DC90). A source in a unit of the second kind defines
-// CGS_ARTIST_BRNRESOURCEALLOCATOR_NESTED_INCLUDE before its first #include.
-#if defined(CGS_ARTIST_BRNRESOURCEALLOCATOR_NESTED_INCLUDE)
-#define CGS_ARTIST_BRNRESOURCEALLOCATOR_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\resource\\BrnResourceAllocator.h"
-#else
-#define CGS_ARTIST_BRNRESOURCEALLOCATOR_H_FILE "..\\..\\..\\GameSource\\Resource/BrnResourceAllocator.h"
-#endif
-
 // LegacySrc BrnResourceAllocator.h:278 defines this inline. ARTIST Prepare
 // inlines both checks, and 0x823A7CB8 is the retained out-of-line entry.
 inline HeapResourceAllocator* GetDebugAllocator()
@@ -244,7 +249,7 @@ inline HeapResourceAllocator* GetSystemAllocator()
 // log line and the assert both carry the site's __LINE__ and __FILE__ (ARTIST StateManager::Update
 // 0x825769D4 streams `li r4,0x1DF` and fires with `li r5,0x1DF`, both line 479, with the same file
 // string), so matching builds (CGS_MATCH_ASSERT_LOCATIONS) pass ARTIST's file and line; normal builds
-// keep __FILE__ / __LINE__ through BRN_RESOURCE_MEMORY_CHECK.
+// keep the compiler's __FILE__ / __LINE__.
 #if defined(CGS_MATCH_ASSERT_LOCATIONS) && CGS_MATCH_ASSERT_LOCATIONS
 #define BRN_RESOURCE_MEMORY_CHECK_FILE(artistFile) artistFile
 #define BRN_RESOURCE_MEMORY_CHECK_LINE(artistLine) artistLine
@@ -252,7 +257,6 @@ inline HeapResourceAllocator* GetSystemAllocator()
 #define BRN_RESOURCE_MEMORY_CHECK_FILE(artistFile) __FILE__
 #define BRN_RESOURCE_MEMORY_CHECK_LINE(artistLine) __LINE__
 #endif
-#define BRN_RESOURCE_MEMORY_CHECK(luMemory) BRN_RESOURCE_MEMORY_CHECK_AT(luMemory, __FILE__, __LINE__)
 #define BRN_RESOURCE_MEMORY_CHECK_AT(luMemory, artistFile, artistLine)                                         \
     /* D12: a block, not a do/while(0) loop: ARTIST 0x82597960 calls operator<<(s32/u32) here */               \
     {                                                                                                          \

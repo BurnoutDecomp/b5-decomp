@@ -23,10 +23,14 @@
 namespace BrnGameState
 {
 #ifndef BRN_GAMESTATE_SCORING_AND_MODES_UNITY
-// ARTIST compiled this member inside BrnGameStateScoringAndModesUnity, after BrnModeManager.cpp, which declares
-// the static (DWARF BrnModeManager.cpp:61, internal linkage, 7200.0f at 0x82020E90). PreWorldUpdate reads it by
-// name (0x82330F1C / 0x82330F98 `lfs 0xe90(r26)`). The unity file defines the macro; this copy only lets the
-// member compile on its own.
+// BUILD-STRUCTURE ACCOMMODATION, not original source. Evidence: DWARF BrnModeManager.cpp:61 declares
+// KF_ONLINE_RACE_TIME_LIMIT_SECONDS as an internal-linkage static (7200.0f, 0x82020E90) of unity member 0, and
+// ARTIST's PreWorldUpdate reads it by that name (0x82330F1C / 0x82330F98 `lfs 0xe90(r26)`), because the original
+// compiled BrnOnlineRaceMode.cpp after BrnModeManager.cpp inside BrnGameStateScoringAndModesUnity. A static is
+// invisible across .cpp files, so this member compiled alone (its own linked object, and the per-file
+// measurement) has no copy to read. In the unity, BRN_GAMESTATE_SCORING_AND_MODES_UNITY (defined by the unity
+// file before its includes) selects BrnModeManager.cpp's own static; the guarded copy below exists only for
+// the standalone build and carries the same DWARF name and value.
 static const f32 KF_ONLINE_RACE_TIME_LIMIT_SECONDS = 7200.0f;
 #endif
 namespace

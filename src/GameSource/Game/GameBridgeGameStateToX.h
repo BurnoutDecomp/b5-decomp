@@ -83,7 +83,8 @@ namespace BrnGame
 } // namespace BrnGame
 
 #include "GameShared/GameClasses/Gui/CgsGuiModuleIO.h"   // CgsGui::CgsGuiModuleIO::InputBuffer::GetGuiEvents()
-#include "GameShared/GameClasses/Core/CgsAssert.h"       // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"       // CGS_ASSERT_STREAM_AT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed assert text
 
 namespace BrnGame
 {
@@ -123,11 +124,11 @@ namespace BrnGame
     static void PushGuiEvent(const GuiEventT& lrEvent,
                              CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput)
     {
-        CGS_ASSERT(lpGuiInput != 0, "Input hasn't been locked for write");
-        if (lpGuiInput == 0)
-        {
-            return;
-        }
+        // The assert is the one every ARTIST GuiModule::AddGuiEvent<T> instance makes first (0x823CEB8C..0x823CEC00 in
+        // <GuiEventTogglePictureParadise>: the streamed message "Input hasn't been locked for write" at 0x820390F0,
+        // CgsGuiModule.h's path at 0x820390BC, `li r5,0x11e` = line 286); the instance has no null return after it.
+        CGS_ASSERT_STREAM_AT(lpGuiInput != 0, "Input hasn't been locked for write",
+                             "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsGuiModule.h", 286);
         lpGuiInput->GetGuiEvents()->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(&lrEvent),
             lrEvent.GetEventType(),

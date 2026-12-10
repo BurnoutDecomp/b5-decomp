@@ -550,13 +550,14 @@ namespace BrnGameState
 
         const s32 GetNumberOfTakedowns(EActiveRaceCarIndex leRaceCarIndex) const;            // :726 / 0x82326D50
         // Header-inline (BaseOnlineModeScoring::AwardNetworkRatings inlines it): the crash tally at
-        // CarScoreData +0x54, 0 when the car has no record.
+        // CarScoreData +0x54, 0 when the car has no record. The assert is BrnScoringSystem.h:2361
+        // (`li r5,0x939` @0x8232E3F4).
         const s32 GetNumberOfCrashes(EActiveRaceCarIndex leRaceCarIndex) const               // :731
         {
-            CGS_ASSERT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+            CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
                        (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                        "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-                       "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)");
+                       "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2361);
 
             const CarData* lpCarData = GetCarData(leRaceCarIndex);
             if (lpCarData != NULL)
@@ -732,13 +733,14 @@ namespace BrnGameState
         void StoreCarIds(const ActiveRaceCarOutputInterface* lpOutput);                       // :979 / 0x8232B7C0
 
         // Header-inline (inlined into AwardNetworkRatings): the distance accumulator at CarScoreData
-        // +0xDC, 0.0f when the car has no record.
+        // +0xDC, 0.0f when the car has no record. The assert is BrnScoringSystem.h:2562
+        // (`li r5,0xA02` @0x8232E45C).
         f32  GetTotalDistanceDriven(EActiveRaceCarIndex leRaceCarIndex) const                 // :984
         {
-            CGS_ASSERT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+            CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
                        (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                        "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-                       "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)");
+                       "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2562);
 
             const CarData* lpCarData = GetCarData(leRaceCarIndex);
             if (lpCarData != NULL)
@@ -749,13 +751,14 @@ namespace BrnGameState
         }
 
         // Header-inline (inlined into AwardNetworkRatings): the has-finished byte at CarScoreData
-        // +0x45, false when the car has no record.
+        // +0x45, false when the car has no record. The assert is BrnScoringSystem.h:2584
+        // (`li r5,0xA18` @0x8232E4A8).
         bool IsNetworkCarsDistanceDrivenValid(EActiveRaceCarIndex leRaceCarIndex) const       // :989
         {
-            CGS_ASSERT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+            CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
                        (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                        "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-                       "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)");
+                       "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2584);
 
             const CarData* lpCarData = GetCarData(leRaceCarIndex);
             if (lpCarData != NULL)
@@ -769,13 +772,13 @@ namespace BrnGameState
         bool HaveCarsBeenSortedIntoRacePositions() const;                                     // :1003
         CgsSystem::Time GetTimeSpentBoosting(EActiveRaceCarIndex leRaceCarIndex) const;       // :1008 / 0x82327058
         // Header-inline (inlined into AwardNetworkRatings): CarScoreData +0xF8, 0.0f when the car
-        // has no record.
+        // has no record. The assert is BrnScoringSystem.h:2684 (`li r5,0xA7C` @0x8232E558).
         f32  GetLongestDrift(EActiveRaceCarIndex leRaceCarIndex) const                        // :1013
         {
-            CGS_ASSERT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+            CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
                        (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                        "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-                       "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)");
+                       "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2684);
 
             const CarData* lpCarData = GetCarData(leRaceCarIndex);
             if (lpCarData != NULL)
