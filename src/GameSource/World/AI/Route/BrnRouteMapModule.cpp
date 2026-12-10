@@ -130,7 +130,7 @@ void RouteMapModule::Update(CgsModule::IOBufferStack* lpInputBufferStack,
 
     const RouteMapModuleIO::RaceRouteRequestQueue*         lpRaceRouteRequestQueue =
         lpInputBuffer->GetRaceRouteRequestQueue();
-    const RouteMapModuleIO::ExtrapolatedRouteRequestQueue* lpExtrapolatedRouteRequestQueue =
+    const RouteMapModuleIO::ExtrapolatedRouteRequestQueue* lpFollowPlayerRouteRequestQueue =
         lpInputBuffer->GetExtrapolatedRouteRequestQueue();
     RouteMapModuleIO::RouteResponseQueue* lpRouteResponseQueue =
         reinterpret_cast<RouteMapModuleIO::RouteResponseQueue*>(
@@ -145,10 +145,11 @@ void RouteMapModule::Update(CgsModule::IOBufferStack* lpInputBufferStack,
         ProcessRaceRoute(0, lpRouteResponseQueue);
     }
 
-    for (s32 liRequest = 0; liRequest < lpExtrapolatedRouteRequestQueue->GetLength(); ++liRequest)
+    for (s32 liRequestIndex = 0; liRequestIndex < lpFollowPlayerRouteRequestQueue->GetLength(); ++liRequestIndex)
     {
-        ProcessExtrapolatedRoute(&lpExtrapolatedRouteRequestQueue->GetEvent(liRequest),
-                                 lpRouteResponseQueue);
+        const RouteMapModuleIO::ExtrapolatedRouteRequest* lpRouteRequest =
+            &lpFollowPlayerRouteRequestQueue->GetEvent(liRequestIndex);
+        ProcessExtrapolatedRoute(lpRouteRequest, lpRouteResponseQueue);
     }
 
     lpInputBuffer->UnlockForRead();

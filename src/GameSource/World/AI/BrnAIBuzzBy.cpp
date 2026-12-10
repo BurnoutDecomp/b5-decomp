@@ -513,24 +513,27 @@ namespace BrnAI
         // DWARF (BrnAIBuzzBy.cpp:302/:303) has no locals but lStrStream / lDebugInterface: the
         // position, size and colours are literals (ARTIST 0x82766ECC/0x82766ED4 read the global
         // __real 16.0 / 80.0, 0x82004000 / 0x82004A18).
-        CgsDev::SimpleStrStream lStream;
+        CgsDev::SimpleStrStream lStrStream;
         CgsDev::DebugInterface  lDebugInterface;
-        lStream.Reset();
+        lStrStream.Reset();
 
         if (mbIsInGameMode || mbIsInJunkyard)
         {
-            lStream << "In game mode or JYard";
-            lDebugInterface.GetRender().Draw2DText(lStream.GetBuffer(), 80.0f, 80.0f, 16.0f, rw::RGBA(200, 128, 128, 255));
+            lStrStream << "In game mode or JYard";
+            // ARTIST reads 80.0f at 0x82004A18 and 16.0f at 0x82004000.
+            lDebugInterface.GetRender().Draw2DText(lStrStream.GetBuffer(), 80.0f, 80.0f, 16.0f, rw::RGBA(200, 128, 128, 255));
         }
         else
         {
-            lStream << miCarsAwaitingCollection << " for collection, ";
-            lStream << "Free burn time " << static_cast<s32>(mfTimeInFreeRoam);
-            lDebugInterface.GetRender().Draw2DText(lStream.GetBuffer(), 80.0f, 80.0f, 16.0f, rw::RGBA(200, 128, 128, 255));
+            lStrStream << miCarsAwaitingCollection << " for collection, ";
+            lStrStream << "Free burn time " << static_cast<s32>(mfTimeInFreeRoam);
+            // ARTIST reads 80.0f at 0x82004A18 and 16.0f at 0x82004000.
+            lDebugInterface.GetRender().Draw2DText(lStrStream.GetBuffer(), 80.0f, 80.0f, 16.0f, rw::RGBA(200, 128, 128, 255));
 
-            lStream.Reset();
-            lStream << "Num cars in buzz list " << miNumActiveCars;
-            lDebugInterface.GetRender().Draw2DText(lStream.GetBuffer(), 80.0f, 100.0f, 16.0f, rw::RGBA(128, 128, 200, 255));
+            lStrStream.Reset();
+            lStrStream << "Num cars in buzz list " << miNumActiveCars;
+            // ARTIST reads 80.0f at 0x82004A18, 100.0f at 0x820C3FAC and 16.0f at 0x82004000.
+            lDebugInterface.GetRender().Draw2DText(lStrStream.GetBuffer(), 80.0f, 100.0f, 16.0f, rw::RGBA(128, 128, 200, 255));
         }
     }
 

@@ -50,10 +50,10 @@ namespace BrnWorld
 void InternalBaseStreamer::Construct( StreamerTargetEntry*   lpTargetEntryList,
                                       StreamerTargetEntry*   lpTargetBuffer,
                                       StreamerCurrentEntry*  lpCurrentEntryList,
-                                      s32*                   lpPendingEntries,
+                                      s32*                   lpiPendingIndexBuffer,
                                       s32                    liStreamListLength,
                                       s32                    liPoolId,
-                                      bool                   lbSlotPoolSystem,
+                                      bool                   lbSlotSystem,
                                       BrnResource::EAssetSet leAssetSet,
                                       bool                   lbAllowFailure )
 {
@@ -63,18 +63,17 @@ void InternalBaseStreamer::Construct( StreamerTargetEntry*   lpTargetEntryList,
     miStreamListLength    = liStreamListLength;
     miPotentialListLength = 0;
 
+    meCurrentStreamMode  = E_STREAMMODE_IDLE;
+    mePreviousStreamMode = E_STREAMMODE_IDLE;
+    meLoadStreamStage    = E_LOADSTREAM_REQUEST;
+    meUnloadStreamStage  = E_UNLOADSTREAM_REQUEST;
+
     miPoolId          = liPoolId;
     meAssetSet        = leAssetSet;
     mbAllowFailure    = lbAllowFailure;
-    mbSlotPoolSystem  = lbSlotPoolSystem;
-    mbLoadHasFailed   = false;
+    mbSlotPoolSystem  = lbSlotSystem;
 
-    meCurrentStreamMode  = E_STREAMMODE_IDLE;
-    meLoadStreamStage    = E_LOADSTREAM_REQUEST;
-    meUnloadStreamStage  = E_UNLOADSTREAM_REQUEST;
-    mePreviousStreamMode = E_STREAMMODE_IDLE;
-
-    mPendingEntryQueue.Construct( lpPendingEntries, liStreamListLength );
+    mPendingEntryQueue.Construct( lpiPendingIndexBuffer, liStreamListLength );
 
     // The X360 empties the TARGET list inline here (the same loop ClearTargetList
     // runs) and calls ClearCurrentList out-of-line for the current list.
@@ -82,8 +81,7 @@ void InternalBaseStreamer::Construct( StreamerTargetEntry*   lpTargetEntryList,
     ClearCurrentList();
 
     mGDReceiverQueue.Construct();
-    mGDRequestInterface.mRequestQueue.Construct();
-    mGDRequestInterface.mRequestQueue.Clear();
+    mGDRequestInterface.Construct();
 }
 
 // ---------------------------------------------------------------------------
@@ -172,34 +170,24 @@ s32 InternalBaseStreamer::FindInCurrentList( CgsID lId, u64 luUserId ) const
 // ---------------------------------------------------------------------------
 bool InternalBaseStreamer::AddEntry( CgsID lId, bool lbIsSafe, u64 luUserId )
 {
-    const s32 liExisting = FindInTargetList( lId, luUserId );
-    if ( liExisting >= 0 )
+    s32 liIndex = FindInTargetList( lId, luUserId );
+    if ( liIndex >= 0 )
     {
-        CGS_ASSERT( mpTargetEntryList[liExisting].mbSafe == lbIsSafe,
-                    "Entry already in list with a different safe flag" );
-        return true;
+        CGS_ASSERT_STREAM_AT( mpTargetEntryList[liIndex].mbSafe == lbIsSafe,
+                              "Duplicate assets added to streamer with different safety levels",
+                              CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 94 );
     }
+    else
+    {
+        liIndex = FindInTargetList( 0 );
+        CGS_ASSERT_STREAM_AT( liIndex >= 0, "Could not find empty slot\n",
+                              CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 100 );
 
-    s32 liFree = -1;
-    for ( s32 liEntry = 0; liEntry < miStreamListLength; liEntry++ )
-    {
-        if ( mpTargetEntryList[liEntry].mResourceId == 0 )
-        {
-            liFree = liEntry;
-            break;
-        }
+        // ARTIST 0x827C4CFC..0x827C4D24 reaches these stores after the full-list assert.
+        mpTargetEntryList[liIndex].mbSafe      = lbIsSafe;
+        mpTargetEntryList[liIndex].mResourceId = lId;
+        mpTargetEntryList[liIndex].muUserId    = luUserId;
     }
-    CGS_ASSERT( liFree >= 0, "Stream target list is full" );
-    if ( liFree < 0 )
-    {
-        // The X360 stores through the -1 index after firing the assert; the store is
-        // guarded here [documented X360 defect] -- the return value is unchanged.
-        return true;
-    }
-
-    mpTargetEntryList[liFree].mbSafe      = lbIsSafe;
-    mpTargetEntryList[liFree].mResourceId = lId;
-    mpTargetEntryList[liFree].muUserId    = luUserId;
     return true;
 }
 

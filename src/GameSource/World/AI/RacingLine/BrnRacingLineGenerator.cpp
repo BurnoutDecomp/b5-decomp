@@ -2913,7 +2913,7 @@ f32 RacingLineGenerator::GetRoadPositionAsPercentage(RacingLine* lpRacingLine, A
 //
 //   0x82777754..0x827777A8  the three-lane vspltw128 + vcmpeqfp. self-equality cascade ==
 //                           rw::math::vpu::IsValid(Vector3); assert :3297 IS emitted in retail
-//   0x827777E4..0x827777F0  the same two vrlimi128 lane packs as above == BrnMath::Flatten
+//   0x827777E4..0x827777F0  the two vrlimi128 packs fill lSlamTarget2D with X and Z
 //   0x827777DC..0x82777810  the inlined GetPerpendicularDistanceToCentreLine, whose "not known"
 //                           default is mfRoadPlacement (lfs 0xB24)
 //   0x82777818 / 0x8277781C stfs 0xB10 / stb 1, 0xB14
@@ -2923,7 +2923,10 @@ void RacingLineGenerator::RaceLineDefaultsToSlamPlayer(RacingLine* lpRacingLine,
 {
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lSlamTarget3D), "RwMath::IsValid( lSlamTarget3D )", CGS_ARTIST_UNITY_BRNRACINGLINEGENERATOR_CPP_FILE, 3297);  // :3297
 
-    const Vector2 lSlamTarget2D = BrnMath::Flatten(lSlamTarget3D);
+    // ARTIST 0x827777E8/0x827777F0 insert X and Z into the two Vector2 lanes.
+    Vector2 lSlamTarget2D;
+    lSlamTarget2D.SetX(lSlamTarget3D.X());
+    lSlamTarget2D.SetY(lSlamTarget3D.Z());
 
     lpRacingLine->mfDefaultPerpendicularOffset =
         GetPerpendicularDistanceToCentreLine(lpRacingLine, lSlamTarget2D,

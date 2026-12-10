@@ -3,6 +3,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "rw/math/fpu/scalar_operation.h"            // rw::math::fpu::Abs (GetSpeedRatio, DWARF)
+#include "rw/math/vpu/vector2_operation.h"
 #include "rw/math/fpu/trig.h"                        // rw::math::fpu::DegToRad (KF_STEER_AT_LOW_SPEED)
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h" // CgsCore::KF_MPH_TO_MPS (KF_GUESSED_MAX_SPEED)
 
@@ -712,12 +713,11 @@ void SteeringFan::IncludeDriftDirectionTracking(RacingLineGenerator* lpRacingLin
     if (!mbPointAheadKnown)                                                 // @0x827881BC
         return;
 
-    Vector2 lVectorToCentre;                                                // @0x827881E0
-    lVectorToCentre.mV = __vsubfp(mCentreAheadFarAhead.mV, mCentreFarAhead.mV);
+    Vector2 lVectorToCentre = mCentreAheadFarAhead - mCentreFarAhead;        // @0x827881F0
 
     Vector2 lLineVector = lVectorToCentre;
-    if (!IsZero2DAggression(lVectorToCentre))                               // @0x8278828C
-        lLineVector = Normalize2DAggression(lVectorToCentre);
+    if (!rw::math::vpu::IsZero(lVectorToCentre))                            // @0x8278828C
+        lLineVector = rw::math::vpu::Normalize(lVectorToCentre);
 
     for (s32 liFanIndex = 0; liFanIndex < KI_FAN_STEPS; ++liFanIndex)
     {
