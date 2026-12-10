@@ -1,28 +1,21 @@
 #include "SharedClasses/World/BrnEnvironmentKeyframeResourceType.h"
 
+#include "GameSource/World/EnvironmentSettings/BrnEnvironmentKeyframe.h"
 #include "types.hpp"
 #include "rw/rwcore_structs.h"   // rw::BaseResourceDescriptors<5> for the descriptor
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+
+#define CGS_ARTIST_ENVIRONMENT_KEYFRAME_RESOURCE_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/World/BrnEnvironmentKeyframeResourceType.cpp"
 
 namespace BrnWorld
 {
 namespace EnvironmentSettings
 {
 
-// The environment-settings keyframe resource layout is not yet committed.
-// FLAG: minimal flagged slice — only the two fields this FixUp touches are
-// modelled. miVersion (dword 0) is the on-disk keyframe version; muFixUpField
-// (byte offset 128 == dword index 32) is a runtime field the loader clears.
-// The intervening 124 bytes and the meaning of muFixUpField are deferred.
-struct KeyframeResource
-{
-    s32 miVersion;        // +0   serialised keyframe version
-    u8  maReserved[124];  // +4 .. +127  opaque (deferred layout)
-    u32 muFixUpField;     // +128 runtime field, cleared on FixUp
-};
-
-// FLAG: value 8 taken from the X360 `*a2 == 8` version check.
-static const s32 KI_KEYFRAME_VERSION = 8;
+// ARTIST 0x82678C54 compares the version as an unsigned word.
+static const u32 KU_KEYFRAME_RESOURCE_VERSION = 8;
 
 // Resource registry type id for the environment-settings keyframe resource
 // (0x10012). Recovered verbatim from GetTypeID @ 0x82676380.
@@ -54,16 +47,15 @@ KeyframeResourceType::GetSerialisedResourceDescriptor(const void* lpResource) co
 // Behaviour: assert the on-disk version matches the current keyframe version,
 // then unconditionally clear the runtime field at +128 (a2[32] = 0 runs in
 // BOTH the matching and the failed-assert X360 branches).
-void KeyframeResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+void KeyframeResourceType::FixUp(void* lpResource, const rw::Resource&) const
 {
-    (void)lrResource;
+    Keyframe* lpData = static_cast<Keyframe*>(lpResource);
+    CGS_ASSERT_STREAM_AT(lpData->muVersion == KU_KEYFRAME_RESOURCE_VERSION,
+        "Incorrect version for Environment Settings Keyframe; get latest code/tools and rebuild data \n",
+        CGS_ARTIST_ENVIRONMENT_KEYFRAME_RESOURCE_FILE, 180);
 
-    KeyframeResource* lpKeyframe = static_cast<KeyframeResource*>(lpResource);
-
-    CGS_ASSERT(lpKeyframe->miVersion == KI_KEYFRAME_VERSION,
-               "Incorrect version for Environment Settings Keyframe; get latest code/tools and rebuild data \n");
-
-    lpKeyframe->muFixUpField = 0;
+    // ARTIST 0x82678CD4 and 0x82678CE4 clear the colour-cube import slot at +0x80.
+    lpData->mpColourCube.muSlot = 0;
 }
 
 }
