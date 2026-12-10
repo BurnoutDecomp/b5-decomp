@@ -2152,8 +2152,7 @@ void BrnRendererModule::DEBUGTriggerScreenShot(const char* lpcScreenShotText)
     mbUpdateThreadTakeScreenshot  = true;
     mbCaptureOverlaysInScreenshot = true;
 
-    CGS_ASSERT(std::strlen(lpcScreenShotText) < KU_SCREENSHOT_TEXT_LENGTH, "String too long: ");
-    std::strncpy(macScreenShotText, lpcScreenShotText, KU_SCREENSHOT_TEXT_LENGTH);
+    CgsCore::StrnCpy(macScreenShotText, lpcScreenShotText, KU_SCREENSHOT_TEXT_LENGTH);
 }
 
 // MemoryUsage is defined in BrnRendererModule.cpp (ARTIST823FBDE0).
