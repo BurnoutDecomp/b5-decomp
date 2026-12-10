@@ -197,9 +197,11 @@ void AemsFactory::DoUpdate(f32 /*af32DeltaTime*/)
             Csis::ClassHandle* lpHandle =
                 reinterpret_cast<Csis::ClassHandle*>(laWords[1]);
             Csis::InterfaceId lId;
-            lId.mpName = reinterpret_cast<const char*>(laWords[2]);
-            lId.muSystemId = static_cast<u16>(laWords[3]);
-            lId.muInterfaceId = static_cast<u16>(laWords[4]);
+            // The command words are 32-bit values: word 2 holds the address of the interface name (ARTIST 0x82B0F7A0 reads it as the first field of the
+            // InterfaceId handed to SetFast, csis.h:96), so the word is read back as a pointer.
+            lId.pString = reinterpret_cast<const char*>(laWords[2]);
+            lId.systemCrc = static_cast<u16>(laWords[3]);
+            lId.interfaceCrc = static_cast<u16>(laWords[4]);
             const Csis::Result leResult = lpHandle->SetFast(&lId);
             CGS_ASSERT(static_cast<s32>(leResult) >= 0, "ClassHandle::SetFast");
             break;

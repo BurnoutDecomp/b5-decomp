@@ -27,6 +27,10 @@ namespace vpu
             VectorIntrinsic vector;
         };
 
+        // DecFIGS vector_intrinsic.h:30 / :21: sqrt(2) in every lane (ARTIST 0x821814F0) and the (-1, -1, -1, 0) lane mask (0x8327F130).
+        extern const VectorIntrinsic gSqrt2s;
+        extern const VectorIntrinsic gXYZMask;
+
         // DecFIGS vector_intrinsic.h:25..28: the unit axis registers. ARTIST holds them in the rwmath
         // library's .rdata, 0x82181500 (1,0,0,0), 0x82181510 (0,1,0,0), 0x82181520 (0,0,1,0),
         // 0x82181530 (0,0,0,1), and Matrix44::SetIdentity loads them (Debug3DImmediateRender::

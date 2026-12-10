@@ -12,12 +12,13 @@ enum Result
     RESULT_ERR_ILLEGALOP = -7, E_OK = RESULT_OK
 };
 
-// ARTIST SetHandle loads the string at +0 and signed CRCs at +4/+6.
+// DWARF csis.h:95 InterfaceId: pString (:96), systemCrc (:115), interfaceCrc (:133), the last two short int. ARTIST SetHandle loads the
+// string at +0 and the signed CRCs at +4/+6.
 struct InterfaceId
 {
-    const char* mpName;
-    s16 muSystemId;
-    s16 muInterfaceId;
+    const char* pString;
+    s16 systemCrc;
+    s16 interfaceCrc;
 };
 union Parameter { int iVal; float fVal; };
 }
@@ -37,8 +38,8 @@ public:
     s32 miIndex;
 };
 CGS_STATIC_ASSERT(sizeof(InterfaceId) == 8, "ARTIST interface selector");
-CGS_STATIC_ASSERT(offsetof(InterfaceId, muSystemId) == 4, "ARTIST system CRC");
-CGS_STATIC_ASSERT(offsetof(InterfaceId, muInterfaceId) == 6, "ARTIST interface CRC");
+CGS_STATIC_ASSERT(offsetof(InterfaceId, systemCrc) == 4, "ARTIST system CRC");
+CGS_STATIC_ASSERT(offsetof(InterfaceId, interfaceCrc) == 6, "ARTIST interface CRC");
 CGS_STATIC_ASSERT(sizeof(ClassHandle) == 8, "ARTIST class handle");
 CGS_STATIC_ASSERT(offsetof(ClassHandle, miIndex) == 4, "ARTIST handle key");
 }

@@ -93,10 +93,10 @@ namespace vpu
     // footing JointFrames.hpp already records for QuaternionFromMatrix33.
     inline bool IsValid(const Quaternion& lrQuaternion)
     {
-        return lrQuaternion.x == lrQuaternion.x
-            && lrQuaternion.y == lrQuaternion.y
-            && lrQuaternion.z == lrQuaternion.z
-            && lrQuaternion.w == lrQuaternion.w;
+        return lrQuaternion.mV.x == lrQuaternion.mV.x
+            && lrQuaternion.mV.y == lrQuaternion.mV.y
+            && lrQuaternion.mV.z == lrQuaternion.mV.z
+            && lrQuaternion.mV.w == lrQuaternion.mV.w;
     }
 
     // rwmath vpu/quaternion_operation.h:82 (LegacySrc; the header is the same canonical home as IsValid above):
@@ -107,7 +107,41 @@ namespace vpu
     // (lvx128 from each element, BrnReplayArray<Quaternion,254>::Write 0x82654ED4 / 0x82654ED8).
     __forceinline bool IsSimilar(const Quaternion& lrA, const Quaternion& lrB, VecFloat::InParam lEpsilon)
     {
-        return _asmIsSimilarV4(__lvx(&lrA, 0), __lvx(&lrB, 0), lEpsilon.mV);
+        return _asmIsSimilarV4(lrA.mV, lrB.mV, lEpsilon.mV);
+    }
+
+    // DecFIGS quaternion_operation_inline.h:155 / :156 `Quaternion Normalize(Quaternion::InParam)`: the locals are those of Vector4's
+    // Normalize (ret, temp_one_over_rqrt_dot, dotproduct, secondEstimate, estimate, vZero / vOne / vHalf; _compile/CgsGraphicsUnity.cpp:1313-1363),
+    // the PS3 dot product's four-term block being the single vmsum4fp on Xenon, then two straight-line Newton steps. ARTIST inlines it in
+    // PackedOobb::ToMatrix 0x827EE374..0x827EE3B0 (vmsum4fp128, vrsqrtefp, two vnmsubfp / vmaddfp pairs, vmulfp128 of the register).
+    __forceinline Quaternion Normalize(Quaternion::InParam q)
+    {
+        VectorIntrinsic ret;
+        {
+            VectorIntrinsic temp_one_over_rqrt_dot;
+            {
+                VectorIntrinsic dotproduct = __vmsum4fp(q.mV, q.mV);
+                {
+                    VectorIntrinsic secondEstimate;
+                    VectorIntrinsic vZero, vOne, vHalf;
+                    {
+                        VectorIntrinsic estimate;
+                        VectorIntrinsic vZero, vOne, vHalf;
+                        estimate = __vrsqrtefp(dotproduct);
+                        vZero = __vspltisw(0);
+                        vOne = __vcfsx(__vspltisw(1), 0);
+                        vHalf = __vcfsx(__vspltisw(1), 1);
+                        secondEstimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(estimate, estimate), vOne), estimate);
+                    }
+                    vZero = __vspltisw(0);
+                    vOne = __vcfsx(__vspltisw(1), 0);
+                    vHalf = __vcfsx(__vspltisw(1), 1);
+                    temp_one_over_rqrt_dot = __vmaddfp(__vmulfp(secondEstimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(secondEstimate, secondEstimate), vOne), secondEstimate);
+                }
+            }
+            ret = __vmulfp(q.mV, temp_one_over_rqrt_dot);
+        }
+        return Quaternion(ret);
     }
 }
 }

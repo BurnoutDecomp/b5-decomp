@@ -359,8 +359,8 @@ void KeyAnimShakeController::Update(f32 lfTimeStep, Camera::Camera* lpCamera)
         const f32 lfQuatW = (lfOneMinusMagnitude > 0.0f) ? std::sqrt(lfOneMinusMagnitude)
                                                          : 0.0f;
 
-        const rwvpu::Quaternion lRotationQuat =                                 // .cpp:117
-            { lvRotation.mV.x, lvRotation.mV.y, lvRotation.mV.z, lfQuatW };
+        const rwvpu::Quaternion lRotationQuat(                                  // .cpp:117
+            lvRotation.mV.x, lvRotation.mV.y, lvRotation.mV.z, lfQuatW);
 
         rwvpu::Matrix44Affine lShakeMatrix =                                    // .cpp:118
             Matrix44AffineFromQuaternion(lRotationQuat);

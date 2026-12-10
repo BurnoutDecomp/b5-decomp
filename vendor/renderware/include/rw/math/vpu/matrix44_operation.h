@@ -14,6 +14,7 @@
 // this canonical wrapper; their declaration-only Inverse is a separate recovery.
 
 #include "rw/math/vpu/types.h"   // rw::math::vpu::Matrix44 / Vector4
+#include "SDKs/EATech/include/rw/math/vpu/vector_intrinsic_operation.h"   // detail::VectorPermuteConstant
 
 namespace rw
 {
@@ -72,6 +73,87 @@ namespace vpu
         return Mult(lrAffine, lrMatrix);
     }
 
+    // DecFIGS matrix44_operation_inline.h:768 `Matrix44FromScaleQuaternionTranslation(Vector3 scale, Quaternion q, Vector3 trans)` and :1165 (the
+    // out-parameter form). The locals are those of _compile/CgsGraphicsUnity.cpp:1365-1448: xRow..wRow, xScale..zScale, one (:770-772), and the
+    // inner block of :776 (vZero, sqrt2s, scaled_q, halves, neg_qq, scaled_q_yzx, xy_yz_zx, scaled_q_zxy, scaled_q_w, wz_wx_wy, addVec, subVec,
+    // neg_yy_zz_xx, diagonalValues, then one `result` + `permuteControl` block per row). The sqrt(2) strength reduction is the rwmath
+    // Matrix33FromQuaternion's (q' = sqrt2 * q, so q'_i q'_j = 2 q_i q_j and (0.5 - q'_i^2) + (0.5 - q'_j^2) = 1 - 2 (q_i^2 + q_j^2)); the rows are the
+    // vperm / vrlimi lane routing ARTIST shows in PackedOobb::ToMatrix 0x827EE3B8..0x827EE46C: control 0x82CDA3D0 (A.y, B.x), 0x82CDA450 (A.x, B.z) and
+    // 0x82CDA410 (A.z, B.y) for the x / y / z rows, then each row scaled by its splat and masked to xyz by gXYZMask (0x8327F130); the translation row
+    // takes w = 1 by vrlimi128.
+    // Always inlined: ARTIST has no out-of-line copy (expanded in PackedOobb::ToMatrix 0x827EE300..0x827EE474, DWARF _compile/CgsGraphicsUnity.cpp:1365).
+    __forceinline void Matrix44FromScaleQuaternionTranslation(Vector3::InParam scale, Quaternion::InParam q, Vector3::InParam trans, Matrix44& result)
+    {
+        VectorIntrinsic xRow, yRow, zRow, wRow;
+        VectorIntrinsic xScale, yScale, zScale;
+        VectorIntrinsic one;
+        xScale = __vspltw(scale.mV, 0);
+        yScale = __vspltw(scale.mV, 1);
+        zScale = __vspltw(scale.mV, 2);
+        one = __vcfsx(__vspltisw(1), 0);
+        {
+            VectorIntrinsic vZero;
+            VectorIntrinsic sqrt2s;
+            VectorIntrinsic scaled_q;
+            VectorIntrinsic halves;
+            VectorIntrinsic neg_qq;
+            VectorIntrinsic scaled_q_yzx;
+            VectorIntrinsic xy_yz_zx;
+            VectorIntrinsic scaled_q_zxy;
+            VectorIntrinsic scaled_q_w;
+            VectorIntrinsic wz_wx_wy;
+            VectorIntrinsic addVec;
+            VectorIntrinsic subVec;
+            VectorIntrinsic neg_yy_zz_xx;
+            VectorIntrinsic diagonalValues;
+            vZero = __vspltisw(0);
+            sqrt2s = detail::gSqrt2s;
+            scaled_q = __vmulfp(sqrt2s, q.mV);
+            halves = __vcfsx(__vspltisw(1), 1);
+            neg_qq = __vnmsubfp(scaled_q, scaled_q, halves);
+            scaled_q_yzx = __vpermwi(scaled_q, 0x60);
+            xy_yz_zx = __vmulfp(scaled_q, scaled_q_yzx);
+            scaled_q_zxy = __vpermwi(scaled_q, 0x84);
+            scaled_q_w = __vspltw(scaled_q, 3);
+            wz_wx_wy = __vmulfp(scaled_q_w, scaled_q_zxy);
+            addVec = __vaddfp(xy_yz_zx, wz_wx_wy);
+            subVec = __vsubfp(xy_yz_zx, wz_wx_wy);
+            neg_yy_zz_xx = __vpermwi(neg_qq, 0x60);
+            diagonalValues = __vaddfp(neg_qq, neg_yy_zz_xx);
+            {
+                VectorIntrinsic permuteControl = __lvx(detail::VectorPermuteConstant<1, 4, 0, 0>::value, 0);
+                VectorIntrinsic result;
+                result = __vperm(diagonalValues, addVec, permuteControl);
+                xRow = __vrlimi(result, subVec, 2, 0);
+            }
+            {
+                VectorIntrinsic permuteControl = __lvx(detail::VectorPermuteConstant<0, 6, 0, 0>::value, 0);
+                VectorIntrinsic result;
+                result = __vperm(subVec, diagonalValues, permuteControl);
+                yRow = __vrlimi(result, addVec, 2, 3);
+            }
+            {
+                VectorIntrinsic permuteControl = __lvx(detail::VectorPermuteConstant<2, 5, 0, 0>::value, 0);
+                VectorIntrinsic result;
+                result = __vperm(addVec, subVec, permuteControl);
+                zRow = __vrlimi(result, diagonalValues, 2, 2);
+            }
+        }
+        wRow = __vrlimi(trans.mV, one, 1, 0);
+        result.wAxis.mV = wRow;
+        result.xAxis.mV = __vand(__vmulfp(xRow, xScale), detail::gXYZMask);
+        result.yAxis.mV = __vand(__vmulfp(yRow, yScale), detail::gXYZMask);
+        result.zAxis.mV = __vand(__vmulfp(zRow, zScale), detail::gXYZMask);
+    }
+
+    // The by-value form (DWARF :768) is the out-parameter form's inlined caller: ARTIST has no out-of-line copy of either (PackedOobb::ToMatrix
+    // 0x827EE300 expands both, _compile/CgsGraphicsUnity.cpp:1365 / :1369 list them as inlined bodies).
+    __forceinline Matrix44 Matrix44FromScaleQuaternionTranslation(Vector3::InParam scale, Quaternion::InParam q, Vector3::InParam trans)
+    {
+        Matrix44 result;
+        Matrix44FromScaleQuaternionTranslation(scale, q, trans, result);
+        return result;
+    }
 } // namespace vpu
 } // namespace math
 } // namespace rw

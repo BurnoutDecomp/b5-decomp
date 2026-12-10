@@ -2089,9 +2089,11 @@ void SNDAEMSI_resolvemodulebank(AemsDef::ModuleBank* apModuleBank, AemsDef::FUNC
         const AemsDef::InterfaceReference& lrReference = lpInterfaceFixups->maReferences[liFixup];
         const u16* lpId = reinterpret_cast<const u16*>(lpSource + lrReference.miIDOffset);
         Csis::InterfaceId lInterfaceId;
-        lInterfaceId.muSystemId = lpId[0];
-        lInterfaceId.muInterfaceId = lpId[1];
-        lInterfaceId.mpName = reinterpret_cast<const char*>(lpId + 2);
+        lInterfaceId.systemCrc = lpId[0];
+        lInterfaceId.interfaceCrc = lpId[1];
+        // The interface record is two u16 CRCs followed by the NUL-terminated interface name, which InterfaceId points at (DWARF csis.h:96 pString);
+        // the name is the bank's own bytes, so the u16 cursor is read back as a character pointer.
+        lInterfaceId.pString = reinterpret_cast<const char*>(lpId + 2);
         if (lrReference.muType == AemsDef::INTERFACETYPE_GLOBALVARIABLE)
             reinterpret_cast<Csis::GlobalVariableHandle*>(lpBank + lrReference.miHandleOffset)->SetFast(&lInterfaceId);
         else if (lrReference.muType == AemsDef::INTERFACETYPE_CLASS)

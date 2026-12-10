@@ -2,6 +2,10 @@
 
 namespace rw { namespace math { namespace vpu { namespace detail {
 
+    // DecFIGS vector_intrinsic.h:30 gSqrt2s: ARTIST 0x821814F0 holds sqrt(2) in all four lanes (0x3FB504F3), immediately before the unit
+    // registers, so it is defined first; Matrix44FromScaleQuaternionTranslation and Matrix33FromQuaternion read it (0x827EE300 ToMatrix).
+    const VectorIntrinsic gSqrt2s = { 1.41421356f, 1.41421356f, 1.41421356f, 1.41421356f };
+
     // ARTIST 0x82181500 through 0x8218153F holds the four unit registers.
     const VectorIntrinsic gIVector = { 1.0f, 0.0f, 0.0f, 0.0f };
     const VectorIntrinsic gJVector = { 0.0f, 1.0f, 0.0f, 0.0f };
@@ -36,6 +40,18 @@ namespace rw { namespace math { namespace vpu { namespace detail {
             return mask.vector;
         }
     }
+
+    // DecFIGS vector_intrinsic.h:21 gXYZMask: dynamic initialiser 0x82C74090 stores (-1, -1, -1, 0) through the stack into 0x8327F130,
+    // ahead of the two gather controls, so it is defined before them.
+    namespace
+    {
+        VectorIntrinsic CreateXYZMask()
+        {
+            const VectorIntrinsicUnion mask = {{ 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0u }};
+            return mask.vector;
+        }
+    }
+    const VectorIntrinsic gXYZMask = CreateXYZMask();
 
     // ARTIST's dynamic initialisers run V4 (0x82C740C0, table 0x8327F110) before V3 (0x82C740F0, table
     // 0x8327F0E0), so the definitions sit in that order.

@@ -6,40 +6,47 @@
 #include <xtl.h>
 #include <cstring>
 
-// ARTIST reads ghCsisMutex, gbCsisInited and the system list through a `lis` of their own each (Init 0x82B0F214 / 0x82B0F218 /
-// 0x82B0F22C, Subscribe 0x82B0F3F4), the form of a variable the XDK does not anchor with its neighbours (an anonymous-namespace
-// variable here); gwCsisSerial is the one ARTIST reaches from an anchor and keeps in a register across Subscribe's loops
-// (0x82B0F2D4 loads it once, 0x82B0F330 / 0x82B0F390 / 0x82B0F3F0 store it after each loop), which a global `static`
-// compiles to and an anonymous-namespace variable does not (it is reloaded and stored on every iteration).
+// File-scope variables of csis.cpp. The names Csis::gMutexHandle, Csis::gIsInited and Csis::gUniqueKeyId come from the PS3
+// symbols (Csis::System::Init / IsInited / Lock / Subscribe in the DecFIGS export; csis.cpp itself is not in the DWARF dumps, so
+// the dumps give no storage class and the linkage below rests on ARTIST's code). The allocator flag and the subscribed-system
+// list have no PS3 name (the list head shows as an unnamed word there), so they keep local names.
+// ARTIST reads the mutex, the init flag and the system list through a lis of their own each (Init 0x82B0F214 / 0x82B0F218 /
+// 0x82B0F22C, Subscribe 0x82B0F3F4): external variables, which the XDK does not anchor with their neighbours. gUniqueKeyId is
+// the one ARTIST reaches from an anchor and keeps in a register across Subscribe's loops (0x82B0F2D4 loads it once,
+// 0x82B0F330 / 0x82B0F390 / 0x82B0F3F0 store it after each loop): a variable of internal linkage whose address is never taken
+// (an external or anonymous-namespace one is reloaded and stored on every iteration).
+namespace Csis { HANDLE gMutexHandle = 0; }          // 8324E8FC
 namespace
 {
-    HANDLE ghCsisMutex = 0;                         // 8324E8FC
     unsigned char gbCsisAllocatorSet = 0;            // 8324E900
-    unsigned char gbCsisInited = 0;                  // 8324E901
-    // PROVISIONAL NAME: no DWARF name for the subscribed-system list (csis.cpp's statics are not in the dumps); ARTIST 0x8324E90C.
+}
+namespace Csis { unsigned char gIsInited = 0; }      // 8324E901
+namespace
+{
+    // PROVISIONAL NAME: no PS3 symbol or DWARF name for the subscribed-system list; ARTIST 0x8324E90C.
     CListDStack gSystemList;                        // 8324E90C
 }
-static short gwCsisSerial = 0;                      // 8324E908
+namespace Csis { static short gUniqueKeyId = 0; }    // 8324E908
 EA::Allocator::ICoreAllocator* gpCoreAllocator = 0; // csisi.h:33, 0x8324E904
 namespace Csis
 {
 int System::SetAllocator(EA::Allocator::ICoreAllocator* allocator)
 {
-    if (gbCsisInited) return RESULT_ERR_ILLEGALOP;
+    if (gIsInited) return RESULT_ERR_ILLEGALOP;
     gpCoreAllocator = allocator;
     gbCsisAllocatorSet = 1;
     return RESULT_OK;
 }
 int System::Init()
 {
-    ghCsisMutex = ::CreateMutexA(0, FALSE, 0);
+    gMutexHandle = ::CreateMutexA(0, FALSE, 0);
     gSystemList.Reset();
-    gbCsisInited = 1;
+    gIsInited = 1;
     return 0;
 }
-int System::IsInited() { return gbCsisInited; }
-int System::Lock() { ::WaitForSingleObject(ghCsisMutex, 0xFFFFFFFFu); return 0; }
-int System::Unlock() { ::ReleaseMutex(ghCsisMutex); return 0; }
+int System::IsInited() { return gIsInited; }
+int System::Lock() { ::WaitForSingleObject(gMutexHandle, 0xFFFFFFFFu); return 0; }
+int System::Unlock() { ::ReleaseMutex(gMutexHandle); return 0; }
 
 // ARTIST 82B0F2A8: native header +28hex followed by 12/12/16-byte records.
 int System::Subscribe(SystemContent* content)
@@ -52,23 +59,24 @@ int System::Subscribe(SystemContent* content)
     {
         // The stored string id is an offset from the record until subscription: ARTIST 0x82B0F2F4..0x82B0F2FC adds the record's address.
         content->pFunctionDesc[i].pStringId += reinterpret_cast<uintptr_t>(content);
-        if (++gwCsisSerial < 0) gwCsisSerial = 1;
-        content->pFunctionDesc[i].u.crcAndKey.key = gwCsisSerial;
+        if (++gUniqueKeyId < 0) gUniqueKeyId = 1;
+        content->pFunctionDesc[i].u.crcAndKey.key = gUniqueKeyId;
     }
     for (int i = 0; i < content->numClasses; ++i)
     {
         // Same relocation of the class ids, ARTIST 0x82B0F354..0x82B0F35C.
         content->pClassDesc[i].pStringId += reinterpret_cast<uintptr_t>(content);
-        if (++gwCsisSerial < 0) gwCsisSerial = 1;
-        content->pClassDesc[i].u.crcAndKey.key = gwCsisSerial;
+        if (++gUniqueKeyId < 0) gUniqueKeyId = 1;
+        content->pClassDesc[i].u.crcAndKey.key = gUniqueKeyId;
     }
     for (int i = 0; i < content->numGlobalVariables; ++i)
     {
         // Same relocation of the global variable ids, ARTIST 0x82B0F3B4..0x82B0F3BC.
         content->pGlobalVariableDesc[i].pStringId += reinterpret_cast<uintptr_t>(content);
-        if (++gwCsisSerial < 0) gwCsisSerial = 1;
-        content->pGlobalVariableDesc[i].u.crcAndKey.key = gwCsisSerial;
-    }    gSystemList.Push(&content->linkNode);
+        if (++gUniqueKeyId < 0) gUniqueKeyId = 1;
+        content->pGlobalVariableDesc[i].u.crcAndKey.key = gUniqueKeyId;
+    }
+    gSystemList.Push(&content->linkNode);
     return 0;
 }
 int System::Unsubscribe(SystemContent* content)
@@ -103,12 +111,12 @@ Result SetHandle(THandle* handle, const TId* id, TDesc*, TDesc* SystemContent::*
                 reinterpret_cast<char*>(node) - offsetof(SystemContent, linkNode));
             TDesc* descriptors = content->*pmDescriptors;
             int count = content->*pmCount;
-            if (content->crc == id->muSystemId || lbAnySystem)
+            if (content->crc == id->systemCrc || lbAnySystem)
             {
                 for (int i = 0; i < count; ++i)
                 {
-                    if (id->muInterfaceId == descriptors[i].u.crcAndKey.crc &&
-                        std::strcmp(id->mpName, descriptors[i].pStringId) == 0)
+                    if (id->interfaceCrc == descriptors[i].u.crcAndKey.crc &&
+                        std::strcmp(id->pString, descriptors[i].pStringId) == 0)
                     {
                         handle->mpDescriptor = &descriptors[i];
                         handle->miIndex = descriptors[i].u.key;

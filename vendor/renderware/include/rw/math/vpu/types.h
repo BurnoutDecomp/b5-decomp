@@ -123,20 +123,82 @@ namespace vpu
         const VecFloatRefIndex operator[](int i) const { return VecFloatRefIndex(const_cast<Vector2*>(this)->mV, i); }
     };
 
-    // ADDITIVE GROW (rw-physics solver group): the SDK quaternion -- one 16-byte lane
-    // register, (x, y, z, w) with w the scalar part. The DWARF spells
-    // JointFrames::mQuatA/mQuatB/mQuatL, DriveFrames::mQuatA/mQuatB and RigidBody::mQuat as
-    // `Quaternion`, and the rwmath quaternion_operation family returns it.
-    //
-    // This type was ALREADY WRITTEN, in src/vendor/renderware/physics/JointFrames.hpp, whose
-    // own banner says: "defined here because their canonical homes (the vendor
-    // rw/math/vpu/types.h ...) sit outside this wave's writable tree; move them there on the
-    // next grow of that header". This is that grow -- the definition moved here verbatim and
-    // JointFrames.hpp now includes it rather than declaring a second copy.
+    // The SDK quaternion: DWARF quaternion.h:27 gives it ONE member, the register `mV` (quaternion.h:158), with w the scalar part;
+    // the lane-named floats this tree used to carry were a PC-era stand-in (ARTIST copies a Quaternion with lvx128 / stvx128, as
+    // BrnReplayArray<Quaternion, 254>::Write 0x82654ED4 shows). The constructors, assignments and accessors below are the ones DWARF
+    // lists (quaternion.h:48-153); the bodies are those of the same-named Vector4 members, DWARF quaternion_type_inline.h:25-392.
+    // JointFrames::mQuatA/mQuatB/mQuatL, DriveFrames::mQuatA/mQuatB and RigidBody::mQuat are `Quaternion` in DWARF.
     struct CGS_ALIGN(16) Quaternion
     {
-        float x, y, z, w;
-        void SetIdentity() { x = y = z = 0.0f; w = 1.0f; }
+        typedef const Quaternion InParam;
+
+        VectorIntrinsic mV;                                                    // quaternion.h:158
+
+        Quaternion() {}                                                        // quaternion_type_inline.h:218, no body
+        // quaternion.h:49 / :61 (the copy constructor and operator=(Quaternion), quaternion_type_inline.h:249 / :263) stay IMPLICIT, as Vector4's do (vector4.h:
+        // XDK passinreg plus implicit copy/assignment): a user-written pair is kept out of line by the XDK in InAddJoint's copies (BaseEventQueue<InAddJoint>::AddEvent
+        // 0x825E40C0 fell 100 -> 54.4 and
+        // ArticulatedJointCreateBuffer::FlagJointToBeCreated 0x825C23B0 100 -> 61.9 with them), where ARTIST copies the register inline. MEASURED trade (sdk r54): an explicit,
+        // forced-inline operator= makes BrnReplayArray<Quaternion, 254 / 128>::Read (0x82651738 / 0x82651E10, 584 B each) and
+        // ProcessUpdateDriveFramesQueue 0x8289FC28 (308 B) exact, but loses those two exact InAddJoint functions: the implicit copy stays the baseline until JointFrames /
+        // InAddJoint's own copy shape is settled.
+        Quaternion(VectorIntrinsicInParam v) : mV(v) {}                        // :236
+        Quaternion(float x, float y, float z, float w)                         // quaternion.h:50
+        {
+            VectorIntrinsic lValue;
+            lValue.v[0] = x;
+            lValue.v[1] = y;
+            lValue.v[2] = z;
+            lValue.v[3] = w;
+            mV = lValue;
+        }
+        explicit Quaternion(const float* xyzw)                                 // quaternion.h:54
+        {
+            mV.v[0] = xyzw[0];
+            mV.v[1] = xyzw[1];
+            mV.v[2] = xyzw[2];
+            mV.v[3] = xyzw[3];
+        }
+
+        Quaternion& operator=(VectorIntrinsicInParam v) { mV = v; return *this; } // quaternion.h:64
+        operator VectorIntrinsic&() { return mV; }                             // :65
+        operator const VectorIntrinsic&() const { return mV; }                 // :66
+
+        void SetVector(VectorIntrinsicInParam v) { mV = v; }                   // :69
+        VectorIntrinsic& GetVector() { return mV; }                            // :70
+        const VectorIntrinsic& GetVector() const { return mV; }                // :72
+
+        void Set(float x, float y, float z, float w) { *this = Quaternion(x, y, z, w); }   // :76
+        void SetZero() { mV = __vspltisw(0); }                                 // :110
+        void SetIdentity() { mV = detail::gLVector; }                          // :111, the (0,0,0,1) register
+
+        // Lane references (quaternion.h:137-153); the const forms read through the register as Vector4's do.
+        VecFloatRefX GetX() { return VecFloatRefX(mV); }
+        // DWARF quaternion.h:%d const accessor; the lane reference reads the register of a const object, as Vector4's const accessors do (vector4_type_inline.h); ARTIST 0x82654ED4 reads the register with lvx128.
+        const VecFloatRefX GetX() const { return VecFloatRefX(const_cast<Quaternion*>(this)->mV); }
+        VecFloatRefY GetY() { return VecFloatRefY(mV); }
+        // DWARF quaternion.h:%d const accessor; the lane reference reads the register of a const object, as Vector4's const accessors do (vector4_type_inline.h); ARTIST 0x82654ED4 reads the register with lvx128.
+        const VecFloatRefY GetY() const { return VecFloatRefY(const_cast<Quaternion*>(this)->mV); }
+        VecFloatRefZ GetZ() { return VecFloatRefZ(mV); }
+        // DWARF quaternion.h:%d const accessor; the lane reference reads the register of a const object, as Vector4's const accessors do (vector4_type_inline.h); ARTIST 0x82654ED4 reads the register with lvx128.
+        const VecFloatRefZ GetZ() const { return VecFloatRefZ(const_cast<Quaternion*>(this)->mV); }
+        VecFloatRefW GetW() { return VecFloatRefW(mV); }
+        // DWARF quaternion.h:%d const accessor; the lane reference reads the register of a const object, as Vector4's const accessors do (vector4_type_inline.h); ARTIST 0x82654ED4 reads the register with lvx128.
+        const VecFloatRefW GetW() const { return VecFloatRefW(const_cast<Quaternion*>(this)->mV); }
+        VecFloatRefX X() { return GetX(); }
+        const VecFloatRefX X() const { return GetX(); }
+        VecFloatRefY Y() { return GetY(); }
+        const VecFloatRefY Y() const { return GetY(); }
+        VecFloatRefZ Z() { return GetZ(); }
+        const VecFloatRefZ Z() const { return GetZ(); }
+        VecFloatRefW W() { return GetW(); }
+        const VecFloatRefW W() const { return GetW(); }
+
+        VecFloatRefIndex GetComponent(int i) { return VecFloatRefIndex(mV, i); }                              // :113
+        // DWARF quaternion.h:%d const accessor; the lane reference reads the register of a const object, as Vector4's const accessors do (vector4_type_inline.h); ARTIST 0x82654ED4 reads the register with lvx128.
+        const VecFloatRefIndex GetComponent(int i) const { return VecFloatRefIndex(const_cast<Quaternion*>(this)->mV, i); }
+        VecFloatRefIndex operator[](int i) { return GetComponent(i); }                                        // :115
+        const VecFloatRefIndex operator[](int i) const { return GetComponent(i); }
     };
     // Row-major; the last row of an affine is implicit (0,0,0,1) but still stored.
     struct CGS_ALIGN(16) Matrix44

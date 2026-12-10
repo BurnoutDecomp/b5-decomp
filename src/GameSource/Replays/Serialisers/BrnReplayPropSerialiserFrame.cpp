@@ -328,7 +328,7 @@ namespace
     // left to the caller, which SetZero()s the whole matrix first -- see the ROW-W NOTE below.
     void ExpandUnitQuaternionRows(const Quaternion& lrQuat, Matrix44Affine& lrTransform)
     {
-        const f32 lfX = lrQuat.x, lfY = lrQuat.y, lfZ = lrQuat.z, lfW = lrQuat.w;
+        const f32 lfX = lrQuat.mV.x, lfY = lrQuat.mV.y, lfZ = lrQuat.mV.z, lfW = lrQuat.mV.w;
 
         const f32 lfXY = 2.0f * lfX * lfY, lfYZ = 2.0f * lfY * lfZ, lfZX = 2.0f * lfZ * lfX;
         const f32 lfWX = 2.0f * lfW * lfX, lfWY = 2.0f * lfW * lfY, lfWZ = 2.0f * lfW * lfZ;
@@ -590,10 +590,10 @@ namespace BrnReplays
                 Vector3 lPosition(lpfQuatPos[4], lpfQuatPos[5], lpfQuatPos[6]);
 
                 rw::math::vpu::Quaternion lOrientation;
-                lOrientation.x = lpfQuatPos[0];
-                lOrientation.y = lpfQuatPos[1];
-                lOrientation.z = lpfQuatPos[2];
-                lOrientation.w = lpfQuatPos[3];
+                lOrientation.mV.x = lpfQuatPos[0];
+                lOrientation.mV.y = lpfQuatPos[1];
+                lOrientation.mV.z = lpfQuatPos[2];
+                lOrientation.mV.w = lpfQuatPos[3];
 
                 lrPositions[lu8Index]    = lPosition;
                 lrOrientations[lu8Index] = lOrientation;
@@ -707,10 +707,10 @@ namespace BrnReplays
                 const rw::math::vpu::Quaternion& lrOrientation = lrOrientations[lu8Index];
 
                 f32 lafWorking[KI_QUATPOS_WORKING_FLOATS];
-                lafWorking[0] = lrOrientation.x;
-                lafWorking[1] = lrOrientation.y;
-                lafWorking[2] = lrOrientation.z;
-                lafWorking[3] = lrOrientation.w;
+                lafWorking[0] = lrOrientation.mV.x;
+                lafWorking[1] = lrOrientation.mV.y;
+                lafWorking[2] = lrOrientation.mV.z;
+                lafWorking[3] = lrOrientation.mV.w;
                 lafWorking[4] = static_cast<float>(lrPosition.GetX());
                 lafWorking[5] = (static_cast<float>(lrPosition.GetY()) > KF_MIN_RECORDED_HEIGHT)
                                     ? static_cast<float>(lrPosition.GetY())

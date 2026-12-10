@@ -278,10 +278,10 @@ namespace BrnReplays
         const rw::math::vpu::Quaternion lQuat = rw::math::vpu::QuaternionFromMatrix33(lBasis, 0.0f);
 
         CGS_ALIGN(16) float lafScratch[8];
-        lafScratch[0] = lQuat.x;
-        lafScratch[1] = lQuat.y;
-        lafScratch[2] = lQuat.z;
-        lafScratch[3] = lQuat.w;
+        lafScratch[0] = lQuat.mV.x;
+        lafScratch[1] = lQuat.mV.y;
+        lafScratch[2] = lQuat.mV.z;
+        lafScratch[3] = lQuat.mV.w;
         lafScratch[4] = lrTransform.wAxis.mV.x;
         const f32 lfY = lrTransform.wAxis.mV.y;
         // 0x82658D58..68: fsel(y - (-900), y, -900), including unordered behavior.

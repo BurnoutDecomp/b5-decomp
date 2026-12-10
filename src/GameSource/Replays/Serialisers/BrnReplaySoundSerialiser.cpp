@@ -197,10 +197,10 @@ namespace BrnReplays
             rw::math::vpu::QuaternionFromMatrix33(lBasis, 0.0f);
 
         float lafScratch[8];
-        lafScratch[0] = lQuat.x;
-        lafScratch[1] = lQuat.y;
-        lafScratch[2] = lQuat.z;
-        lafScratch[3] = lQuat.w;
+        lafScratch[0] = lQuat.mV.x;
+        lafScratch[1] = lQuat.mV.y;
+        lafScratch[2] = lQuat.mV.z;
+        lafScratch[3] = lQuat.mV.w;
         lafScratch[4] = lpSrc[12];   // position (src+0x30)
         lafScratch[5] = lpSrc[13];
         lafScratch[6] = lpSrc[14];

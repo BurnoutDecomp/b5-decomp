@@ -262,10 +262,10 @@ void CameraShakeICEController::Update(const BrnDirector::DirectorResourceManager
     Vector3 lvCurrentRotation(lfCurrentX, lfCurrentY, lfCurrentZ);
     lvCurrentRotation = lvCurrentRotation * (lfShakeAmplitude / kfShakeFocalDistance);
     const f32 lfCurrentRemainder = 1.0f - Magnitude(lvCurrentRotation);
-    Quaternion a = {lvCurrentRotation.GetX().GetFloat(),
+    Quaternion a(lvCurrentRotation.GetX().GetFloat(),
                     lvCurrentRotation.GetY().GetFloat(),
                     lvCurrentRotation.GetZ().GetFloat(),
-                    lfCurrentRemainder == 0.0f ? 0.0f : std::sqrt(lfCurrentRemainder)};
+                    lfCurrentRemainder == 0.0f ? 0.0f : std::sqrt(lfCurrentRemainder));
 
     const f32 lfNextX = mShakeTake.GetValueFloat(22, next);
     const f32 lfNextY = mShakeTake.GetValueFloat(23, next);
@@ -273,42 +273,42 @@ void CameraShakeICEController::Update(const BrnDirector::DirectorResourceManager
     Vector3 lvNextRotation(lfNextX, lfNextY, lfNextZ);
     lvNextRotation = lvNextRotation * (lfShakeAmplitude / kfShakeFocalDistance);
     const f32 lfNextRemainder = 1.0f - Magnitude(lvNextRotation);
-    Quaternion b = {lvNextRotation.GetX().GetFloat(),
+    Quaternion b(lvNextRotation.GetX().GetFloat(),
                     lvNextRotation.GetY().GetFloat(),
                     lvNextRotation.GetZ().GetFloat(),
-                    lfNextRemainder == 0.0f ? 0.0f : std::sqrt(lfNextRemainder)};
-    f32 dot = a.x*b.x + a.y*b.y + a.z*b.z + a.w*b.w;
+                    lfNextRemainder == 0.0f ? 0.0f : std::sqrt(lfNextRemainder));
+    f32 dot = a.mV.x*b.mV.x + a.mV.y*b.mV.y + a.mV.z*b.mV.z + a.mV.w*b.mV.w;
     if (dot < 0.0f)
     {
-        a.x = -a.x;
-        a.y = -a.y;
-        a.z = -a.z;
-        a.w = -a.w;
+        a.mV.x = -a.mV.x;
+        a.mV.y = -a.mV.y;
+        a.mV.z = -a.mV.z;
+        a.mV.w = -a.mV.w;
         dot = -dot;
     }
     Quaternion rotation;
     if (dot > std::cos(0.087266468f))
     {
-        rotation.x = a.x + (b.x - a.x) * t;
-        rotation.y = a.y + (b.y - a.y) * t;
-        rotation.z = a.z + (b.z - a.z) * t;
-        rotation.w = a.w + (b.w - a.w) * t;
-        const f32 inverseLength = 1.0f / std::sqrt(rotation.x * rotation.x + rotation.y * rotation.y
-                                                  + rotation.z * rotation.z + rotation.w * rotation.w);
-        rotation.x = rotation.x * inverseLength;
-        rotation.y = rotation.y * inverseLength;
-        rotation.z = rotation.z * inverseLength;
-        rotation.w = rotation.w * inverseLength;
+        rotation.mV.x = a.mV.x + (b.mV.x - a.mV.x) * t;
+        rotation.mV.y = a.mV.y + (b.mV.y - a.mV.y) * t;
+        rotation.mV.z = a.mV.z + (b.mV.z - a.mV.z) * t;
+        rotation.mV.w = a.mV.w + (b.mV.w - a.mV.w) * t;
+        const f32 inverseLength = 1.0f / std::sqrt(rotation.mV.x * rotation.mV.x + rotation.mV.y * rotation.mV.y
+                                                  + rotation.mV.z * rotation.mV.z + rotation.mV.w * rotation.mV.w);
+        rotation.mV.x = rotation.mV.x * inverseLength;
+        rotation.mV.y = rotation.mV.y * inverseLength;
+        rotation.mV.z = rotation.mV.z * inverseLength;
+        rotation.mV.w = rotation.mV.w * inverseLength;
     }
     else
     {
         const f32 angle = std::acos(dot);
         const f32 from = std::sin((1.0f - t) * angle) / std::sin(angle);
         const f32 to = std::sin(t * angle) / std::sin(angle);
-        rotation.x = a.x * from + b.x * to;
-        rotation.y = a.y * from + b.y * to;
-        rotation.z = a.z * from + b.z * to;
-        rotation.w = a.w * from + b.w * to;
+        rotation.mV.x = a.mV.x * from + b.mV.x * to;
+        rotation.mV.y = a.mV.y * from + b.mV.y * to;
+        rotation.mV.z = a.mV.z * from + b.mV.z * to;
+        rotation.mV.w = a.mV.w * from + b.mV.w * to;
     }
     mMatrix = Matrix44AffineFromQuaternion(rotation);
     const Vector3 angles = EulerAnglesZXYFromMatrix44Affine(mMatrix, 0, 0.01f) + lTargetCameraAnglesRandom;

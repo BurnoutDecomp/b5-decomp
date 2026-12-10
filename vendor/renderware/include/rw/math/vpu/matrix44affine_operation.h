@@ -1122,15 +1122,15 @@ namespace vpu
     // ARTIST 8223D7D0 and 8223F610: quaternion-to-affine SDK expansion.
     inline Matrix44Affine Matrix44AffineFromQuaternion(const Quaternion& lrQuat)
     {
-        const float lfXX = lrQuat.x * lrQuat.x;
-        const float lfYY = lrQuat.y * lrQuat.y;
-        const float lfZZ = lrQuat.z * lrQuat.z;
-        const float lfXY = lrQuat.x * lrQuat.y;
-        const float lfXZ = lrQuat.x * lrQuat.z;
-        const float lfYZ = lrQuat.y * lrQuat.z;
-        const float lfWX = lrQuat.w * lrQuat.x;
-        const float lfWY = lrQuat.w * lrQuat.y;
-        const float lfWZ = lrQuat.w * lrQuat.z;
+        const float lfXX = lrQuat.mV.x * lrQuat.mV.x;
+        const float lfYY = lrQuat.mV.y * lrQuat.mV.y;
+        const float lfZZ = lrQuat.mV.z * lrQuat.mV.z;
+        const float lfXY = lrQuat.mV.x * lrQuat.mV.y;
+        const float lfXZ = lrQuat.mV.x * lrQuat.mV.z;
+        const float lfYZ = lrQuat.mV.y * lrQuat.mV.z;
+        const float lfWX = lrQuat.mV.w * lrQuat.mV.x;
+        const float lfWY = lrQuat.mV.w * lrQuat.mV.y;
+        const float lfWZ = lrQuat.mV.w * lrQuat.mV.z;
 
         Matrix44Affine lResult;
         const VectorIntrinsic lXAxisIntrinsic = { 1.0f - 2.0f * (lfYY + lfZZ),
