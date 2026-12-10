@@ -326,59 +326,60 @@ namespace CgsDev
     }
 
     // ARTIST 0x82826D70. Dump one CSV per perfmon page, preserving the circular-record order.
-    void DebugComponentPerfMonCpu::LogBufferDump(char* lpcFileName)
+    void DebugComponentPerfMonCpu::LogBufferDump(char* lpFileName)
     {
         if (!mpLogBuffer)
             return;
 
-        for (s32 liPage = 0; liPage < E_PMP_MAX; ++liPage)
+        for (s32 liPageID = 0; liPageID < E_PMP_MAX; ++liPageID)
         {
-            char acFileName[256];
-            CgsCore::SnPrintf(acFileName, sizeof(acFileName), "%s_%s.csv", lpcFileName,
-                              maStringList[liPage + 1].mpcName);
-            std::FILE* lpFile = std::fopen(acFileName, "w");
-            if (!lpFile)
+            char lacFullFilename[256];
+            // ARTIST 0x82826E14 passes the whole StringList slot. The pointer
+            // is the low word of the X360 variadic argument slot.
+            CgsCore::SnPrintf(lacFullFilename, sizeof(lacFullFilename), "%s_%s.csv", lpFileName,
+                              maStringList[liPageID + 1]);
+            std::FILE* fp = std::fopen(lacFullFilename, "w");
+            if (!fp)
                 break;
 
-            const s32 liMonitorCount = PerfMonCpu::GetMonitorCount();
-            for (s32 liIndex = 0; liIndex < liMonitorCount; ++liIndex)
+            s32 liMonitorId;
+            for (liMonitorId = 0; liMonitorId < PerfMonCpu::GetMonitorCount(); ++liMonitorId)
             {
-                if (PerfMonCpu::GetMonitorPage(liIndex) == liPage)
+                if (PerfMonCpu::GetMonitorPage(liMonitorId) == liPageID)
                 {
-                    PerfMonCpuMonitorData lData;
-                    PerfMonCpu::GetMonitorData(liIndex, &lData);
-                    std::fprintf(lpFile, "%s, ", lData.mpcName);
+                    PerfMonCpuMonitorData lMonitorData;
+                    PerfMonCpu::GetMonitorData(liMonitorId, &lMonitorData);
+                    std::fprintf(fp, "%s, ", lMonitorData.mpcName);
                 }
             }
-            std::fprintf(lpFile, "\n");
+            std::fprintf(fp, "\n");
 
-            u16* lpRecord = mbLogBufferOverflow
+            u16* lpBuffer = mbLogBufferOverflow
                 ? mpau16LogBufferWritePtr : static_cast<u16*>(mpLogBuffer);
-            u16* const lpEndRecord = mpau16LogBufferWritePtr;
+            u16* lpBufferEnd = mpau16LogBufferWritePtr;
             do
             {
-                const u16 luCount = *lpRecord++;
-                for (u16 luIndex = 0; luIndex < luCount; ++luIndex)
+                u16 lu16NumMonitors = *lpBuffer++;
+                for (liMonitorId = 0; liMonitorId < lu16NumMonitors; ++liMonitorId)
                 {
-                    if (luIndex < static_cast<u16>(liMonitorCount) &&
-                        PerfMonCpu::GetMonitorPage(luIndex) == liPage)
+                    if (PerfMonCpu::GetMonitorPage(liMonitorId) == liPageID)
                     {
-                        std::fprintf(lpFile, "%.03f, ",
-                                     static_cast<f32>(lpRecord[luIndex]) * 0.0009765625f);
+                        std::fprintf(fp, "%.03f, ",
+                                     static_cast<f32>(lpBuffer[liMonitorId]) * 0.0009765625f); // ARTIST 0x820DD7D0
                     }
                 }
-                lpRecord += luCount;
-                std::fprintf(lpFile, "\n");
+                std::fprintf(fp, "\n");
+                lpBuffer += lu16NumMonitors;
 
-                if (reinterpret_cast<u8*>(lpRecord) >= static_cast<u8*>(mpLogBufferEnd))
+                if (lpBuffer >= mpLogBufferEnd)
                 {
-                    CGS_ASSERT(mbLogBufferOverflow, "mbLogBufferOverflow");
-                    lpRecord = static_cast<u16*>(mpLogBuffer);
+                    CGS_ASSERT_AT(mbLogBufferOverflow, "mbLogBufferOverflow", CGS_ARTIST_PERFMONCPU_FILE, 810);
+                    lpBuffer = static_cast<u16*>(mpLogBuffer);
                 }
             }
-            while (lpRecord != lpEndRecord);
+            while (lpBuffer != lpBufferEnd);
 
-            std::fclose(lpFile);
+            std::fclose(fp);
         }
     }
 }
