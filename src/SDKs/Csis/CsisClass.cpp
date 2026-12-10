@@ -1,4 +1,5 @@
 #include "SDKs/Csis/CsisClass.h"
+#include "SDKs/Csis/CsisClassData.h"
 #include "SDKs/Csis/CsisSystem.h"
 
 #include <new>
@@ -17,31 +18,29 @@
 namespace Csis
 {
 
-Class::Class()
-    : mpClassDesc(0), miRefCount(1), mpMemberDataClients(0),
-      mpDestructorClients(0)
-{
-}
-
 Result Class::CreateInstanceFast(ClassHandle* phHandle, void* pParameters,
                               Class** ppClass)
 {
     *ppClass = 0;
     Result leValid = ValidHandle<ClassHandle, CsisDef::FunctionDesc>(phHandle, 0);
     if (leValid < 0) return leValid;
-    void* lpMemory = System::Allocate(sizeof(Class), "CsisAlloc", 1);
+    void* lpMemory = gpCoreAllocator->Alloc(sizeof(ClassData), "CsisAlloc", 1);
     if (!lpMemory) return RESULT_ERR_MEM;
-    Class* lpClass = new (lpMemory) Class;
+    ClassData* lpClassData = new (lpMemory) ClassData;
+    lpClassData->mRefCount = 1;
     CsisDef::ClassDesc* lpDescriptor = static_cast<CsisDef::ClassDesc*>(phHandle->mpDescriptor);
-    lpClass->mpClassDesc = lpDescriptor;
-    ClassClientNode* lpClient = static_cast<ClassClientNode*>(lpDescriptor->clients);
-    while (lpClient)
+    lpClassData->mpClassDesc = lpDescriptor;
+    for (ClassClientNode* lpClient = FromListNode<ClassClientNode>(lpDescriptor->clients.GetHead());
+         lpClient; lpClient = lpClient->mpNext)
     {
-        lpClient->mpfnConstructor(lpClass, static_cast<Parameter*>(pParameters), lpClient->mpClientData);
-        lpClient = lpClient->mpNext;
+        // Class is the opaque public view of ClassData (csis.h:1008 declares no members; csisi.h:42 holds the state), and
+        // the constructor clients take the Class* (csis.h:529); ARTIST passes the record's own address (0x82B0FD40 mr r3,r31).
+        lpClient->mpfnConstructor(reinterpret_cast<Class*>(lpClassData), static_cast<Parameter*>(pParameters),
+                                  lpClient->mpClientData);
     }
-    lpClass->SetMemberDataFast(pParameters);
-    *ppClass = lpClass;
+    lpClassData->SendParameters(static_cast<Parameter*>(pParameters));
+    // The same Class view of the new record: the handle the caller receives is the ClassData address (0x82B0FD54).
+    *ppClass = reinterpret_cast<Class*>(lpClassData);
     return RESULT_OK;
 }
 
@@ -50,27 +49,26 @@ Result Class::CreateInstanceFast(ClassHandle* phHandle, void* pParameters,
 // ---------------------------------------------------------------------------
 Result Class::GetRefCount(s32* lpiOutRefCount)
 {
-    *lpiOutRefCount = miRefCount;
+    *lpiOutRefCount = Data()->mRefCount;
     return RESULT_OK;
 }
 
 // ---------------------------------------------------------------------------
 // Class::ReleaseFast @ 0x82B0F518 -- fire every destructor client, DecRef, and
-// notify the global observer when the count reaches zero.
+// free the record through the allocator when the count reaches zero.
 // ---------------------------------------------------------------------------
 Result Class::ReleaseFast()
 {
     // Fire every registered destructor client (in list order), following the
     // forward link before invoking so a callback may unlink its own node.
-    for (ClassClientNode* lpClient = mpDestructorClients; lpClient != 0;)
+    for (ClassClientNode* lpClient = FromListNode<ClassClientNode>(Data()->mDestroyClients.GetHead()); lpClient != 0;)
     {
         ClassClientNode* lpNext = lpClient->mpNext;
         lpClient->mpfnDestructor(this, lpClient->mpClientData);
         lpClient = lpNext;
     }
 
-    if (--miRefCount == 0)
-        System::Free(this);
+    Data()->DecRefInline();
     return RESULT_OK;
 }
 
@@ -87,30 +85,23 @@ Result Class::Release()
 
 // ---------------------------------------------------------------------------
 // Class::SetMemberDataFast @ 0x82B0F5C8 -- broadcast member-data parameters via
-// ClassData::SendParameters (this aliases its ClassData registry record), return 0.
+// ClassData::SendParameters (0x82B0F5D4), return 0.
 // ---------------------------------------------------------------------------
 Result Class::SetMemberDataFast(void* pMemberData)
 {
-    for (ClassClientNode* lpClient = mpMemberDataClients; lpClient; lpClient = lpClient->mpNext)
-        lpClient->mpfnMemberData(static_cast<Parameter*>(pMemberData), lpClient->mpClientData);
+    Data()->SendParameters(static_cast<Parameter*>(pMemberData));
     return RESULT_OK;
 }
 
 // ---------------------------------------------------------------------------
-// Class::SubscribeConstructorFast @ 0x82B0FDB8 -- validate the handle, then push
-// lpNode onto the head of the resolved Class's constructor-client list.
+// Class::SubscribeConstructorFast @ 0x82B0FDB8 -- validate the handle, then
+// push lpNode onto the resolved Class's constructor-client list.
 // ---------------------------------------------------------------------------
 Result Class::SubscribeConstructorFast(ClassHandle* phHandle, ClassClientNode* lpNode)
 {
     Result leValid = ValidHandle<ClassHandle, CsisDef::FunctionDesc>(phHandle, 0);
     if (leValid < 0) return leValid;
-    ClassClientNode** lppHead = reinterpret_cast<ClassClientNode**>(phHandle->mpDescriptor);
-
-    lpNode->mpPrev = 0;
-    lpNode->mpNext = *lppHead;
-    if (*lppHead)
-        (*lppHead)->mpPrev = lpNode;
-    *lppHead = lpNode;
+    static_cast<CsisDef::ClassDesc*>(phHandle->mpDescriptor)->clients.Push(AsListNode(lpNode));
     return RESULT_OK;
 }
 
@@ -120,13 +111,8 @@ Result Class::SubscribeConstructorFast(ClassHandle* phHandle, ClassClientNode* l
 // ---------------------------------------------------------------------------
 Result Class::SubscribeDestructorFast(ClassClientNode* lpNode)
 {
-    lpNode->mpPrev = 0;
-    lpNode->mpNext = mpDestructorClients;
-    if (mpDestructorClients)
-        mpDestructorClients->mpPrev = lpNode;
-    mpDestructorClients = lpNode;
-
-    ++miRefCount;
+    Data()->mDestroyClients.Push(AsListNode(lpNode));
+    Data()->AddRefInline();
     return RESULT_OK;
 }
 
@@ -136,13 +122,8 @@ Result Class::SubscribeDestructorFast(ClassClientNode* lpNode)
 // ---------------------------------------------------------------------------
 Result Class::SubscribeMemberDataFast(ClassClientNode* lpNode)
 {
-    lpNode->mpPrev = 0;
-    lpNode->mpNext = mpMemberDataClients;
-    if (mpMemberDataClients)
-        mpMemberDataClients->mpPrev = lpNode;
-    mpMemberDataClients = lpNode;
-
-    ++miRefCount;
+    Data()->mUpdateClients.Push(AsListNode(lpNode));
+    Data()->AddRefInline();
     return RESULT_OK;
 }
 
@@ -154,59 +135,29 @@ Result Class::UnsubscribeConstructorFast(ClassHandle* phHandle, ClassClientNode*
 {
     Result leValid = ValidHandle<ClassHandle, CsisDef::FunctionDesc>(phHandle, 0);
     if (leValid < 0) return leValid;
-    ClassClientNode** lppHead = reinterpret_cast<ClassClientNode**>(phHandle->mpDescriptor);
-
-    if (lpNode == *lppHead)
-    {
-        *lppHead = lpNode->mpNext;
-    }
-    if (lpNode->mpPrev)
-    {
-        lpNode->mpPrev->mpNext = lpNode->mpNext;
-    }
-    if (lpNode->mpNext)
-    {
-        lpNode->mpNext->mpPrev = lpNode->mpPrev;
-    }
+    static_cast<CsisDef::ClassDesc*>(phHandle->mpDescriptor)->clients.Remove(AsListNode(lpNode));
     return RESULT_OK;
 }
 
 // ---------------------------------------------------------------------------
 // Class::UnsubscribeDestructorFast @ 0x82B0F630 -- unlink lpNode from the
-// destructor-client list (+0xC), DecRef, notify the observer when it hits zero.
+// destructor-client list (+0xC), DecRef.
 // ---------------------------------------------------------------------------
 Result Class::UnsubscribeDestructorFast(ClassClientNode* lpNode)
 {
-    if (lpNode == mpDestructorClients)
-    {
-        mpDestructorClients = lpNode->mpNext;
-    }
-    if (lpNode->mpPrev)
-    {
-        lpNode->mpPrev->mpNext = lpNode->mpNext;
-    }
-    if (lpNode->mpNext)
-    {
-        lpNode->mpNext->mpPrev = lpNode->mpPrev;
-    }
-
-    if (--miRefCount == 0)
-        System::Free(this);
+    Data()->mDestroyClients.Remove(AsListNode(lpNode));
+    Data()->DecRefInline();
     return RESULT_OK;
 }
 
+// ---------------------------------------------------------------------------
+// Class::UnsubscribeMemberDataFast @ 0x82B0F708 -- unlink lpNode from the
+// member-data-client list (+0x8), DecRef.
+// ---------------------------------------------------------------------------
 Result Class::UnsubscribeMemberDataFast(ClassClientNode* lpNode)
 {
-    if (lpNode == mpMemberDataClients)
-        mpMemberDataClients = lpNode->mpNext;
-    if (lpNode->mpPrev)
-        lpNode->mpPrev->mpNext = lpNode->mpNext;
-    if (lpNode->mpNext)
-        lpNode->mpNext->mpPrev = lpNode->mpPrev;
-
-    if (--miRefCount == 0)
-        System::Free(this);
+    Data()->mUpdateClients.Remove(AsListNode(lpNode));
+    Data()->DecRefInline();
     return RESULT_OK;
 }
-
 } // namespace Csis

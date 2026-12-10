@@ -75,10 +75,8 @@ struct SAudioParamValue
 // the embedded CSourceStream config block -- whose address Initialize forwards
 // to CSourceStream::Initialize -- is opaque here. FLAG: reconstructed field set,
 // not a complete descriptor.
-struct SSourceEffectCreateParams
+struct SSourceEffectCreateParams : public SEffectCreateParams // +0x00 reserved word, +0x04 context (CEffect's constructor reads it)
 {
-    u32               muReserved0;        // +0x00 not read by this TU (FLAG)
-    void*             mpContext;          // +0x04 -> CEffect::mpContext (ctor)
     // +0x08..+0x43 : CSourceStream configuration block. Initialize passes its
     // address (params + 8) to CSourceStream::Initialize. Opaque to this TU.
     u8                mStreamConfig[0x44 - 0x08]; // +0x08

@@ -30,9 +30,23 @@
 namespace XAUDIO
 {
 
+// The leading words every effect's creation parameters start with, as far as CEffect's constructor reads them:
+// ARTIST 0x82964444 loads the context pointer at +4 inside the inlined CEffect construction. FLAG: reconstructed
+// from that one read; the word at +0 is not read by any function of this TU.
+struct SEffectCreateParams
+{
+    u32   muReserved0;  // +0x00
+    void* mpContext;    // +0x04
+};
 class CEffect
 {
 public:
+    // Header-inline (ARTIST holds no CEffect constructor function): CSourceEffect's constructor
+    // (0x82964418) seats the vtable (0x82964428..0x8296443C), `this[1] = 1` (0x82964434 / 0x82964440) and
+    // the context word (0x82964444 / 0x82964448, `lwz r11,4(r4) ; stw r11,8(r31)`) before it calls the
+    // CSourceStream constructor. FLAG: the creation-parameter record is only known by the word the constructor reads
+    // (+4, the context); no DWARF or reference source declares it.
+    explicit CEffect(const SEffectCreateParams* apParams) : muReserved4(1), mpContext(apParams->mpContext) {}
     // Out-of-line virtual destructor: anchors the vtable (off_82108FF4); the
     // X360 scalar deleting destructor @ 0x82961060 is its compiler-synthesised
     // thunk.

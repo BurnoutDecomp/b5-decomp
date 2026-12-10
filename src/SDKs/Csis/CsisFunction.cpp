@@ -41,14 +41,8 @@ Result Function::SubscribeFast(Subscriber* pNode)
     if (static_cast<int>(eValid) < 0)
         return eValid;
 
-    Subscriber** ppHead = reinterpret_cast<Subscriber**>(miPayload);
-    Subscriber* pHead = *ppHead;
-
-    pNode->mpPrev = 0;
-    pNode->mpNext = pHead;
-    if (pHead)
-        pHead->mpPrev = pNode;
-    *ppHead = pNode;
+    CsisDef::FunctionDesc* pDesc = static_cast<CsisDef::FunctionDesc*>(mpDescriptor);
+    pDesc->clients.Push(AsListNode(pNode));
 
     return static_cast<Result>(0);
 }
@@ -62,14 +56,8 @@ Result Function::UnsubscribeFast(Subscriber* pNode)
     if (static_cast<int>(eValid) < 0)
         return eValid;
 
-    Subscriber** ppHead = reinterpret_cast<Subscriber**>(miPayload);
-    if (pNode == *ppHead)
-        *ppHead = pNode->mpNext;
-
-    if (pNode->mpPrev)
-        pNode->mpPrev->mpNext = pNode->mpNext;
-    if (pNode->mpNext)
-        pNode->mpNext->mpPrev = pNode->mpPrev;
+    CsisDef::FunctionDesc* pDesc = static_cast<CsisDef::FunctionDesc*>(mpDescriptor);
+    pDesc->clients.Remove(AsListNode(pNode));
 
     return static_cast<Result>(0);
 }

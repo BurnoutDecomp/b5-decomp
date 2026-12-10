@@ -7,7 +7,7 @@ namespace Csis
 
 void ClassData::SendParameters(Parameter* pParameter)
 {
-    for (ClassDataClient* lpClient = mUpdateClients.mpHead;
+    for (ClassDataClient* lpClient = FromListNode<ClassDataClient>(mUpdateClients.GetHead());
          lpClient != 0;
          lpClient = lpClient->mpNext)
     {

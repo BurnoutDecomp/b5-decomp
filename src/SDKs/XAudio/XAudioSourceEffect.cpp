@@ -19,14 +19,12 @@ static const s32 KI_E_INVALIDARG = static_cast<s32>(0x80070057);
 //   this[2]    = params[1]                    ; mpContext   = params->mpContext
 //   CSourceStream::CSourceStream(this + 0xC)  ; secondary base ctor
 CSourceEffect::CSourceEffect(const SSourceEffectCreateParams* apParams)
-    : CEffect()
+    : CEffect(apParams)
     , CSourceStream()
 {
-    // muReserved4 (CEffect +4) and mpContext (CEffect +8) are seated directly by
-    // the inlined base construction; mpCompleteCallback / muParamB are left for
-    // Initialize (the ctor asm does not touch +0xAC / +0xB0).
-    muReserved4 = 1;
-    mpContext   = apParams->mpContext;
+    // muReserved4 (CEffect +4) and mpContext (CEffect +8) are seated by the inlined CEffect
+    // construction; mpCompleteCallback / muParamB are left for Initialize (the ctor asm does
+    // not touch +0xAC / +0xB0).
 }
 
 // @ 0x82964728 -- the base destructors (CSourceStream then CEffect, the latter
@@ -59,19 +57,19 @@ s32 CSourceEffect::GetParam(u8 aSection, u8 aType, SAudioParamValue* apValue)
     if (aSection == 2 && aType == 3)
     {
         if (apValue->muSize == 56)
-            return GetParamA(apValue->mpValue, 0);
+            return GetFormat(apValue->mpValue, 0);
         if (apValue->muSize == 60)
-            return GetParamA(apValue->mpValue,
+            return GetFormat(apValue->mpValue,
                              reinterpret_cast<u8*>(apValue->mpValue) + 56);
     }
     else
     {
         if (aSection == 0 && aType == 1)
-            return GetParamB(apValue);
+            return GetVolume(apValue);
         if (aSection == 1 && aType == 1)
-            return GetParamC(apValue);
+            return GetPitch(apValue);
         if (aSection == 3 && aType == 1)
-            return GetParamD(apValue);
+            return GetFrequencyScale(apValue);
     }
 
     return KI_E_INVALIDARG;
@@ -85,20 +83,20 @@ s32 CSourceEffect::SetParam(u8 aSection, u8 aType, SAudioParamValue* apValue)
     if (aSection == 2 && aType == 3)
     {
         if (apValue->muSize == 56)
-            return SetParamA(apValue->mpValue, 0);
+            return SetFormat(apValue->mpValue, 0);
         if (apValue->muSize == 60)
-            return SetParamA(
+            return SetFormat(
                 apValue->mpValue,
                 *(reinterpret_cast<u8*>(apValue->mpValue) + 56));
     }
     else
     {
         if (aSection == 0 && aType == 1)
-            return SetParamB(apValue->mfValue);
+            return SetVolume(apValue->mfValue);
         if (aSection == 1 && aType == 1)
-            return SetParamC(apValue->mfValue);
+            return SetPitch(apValue->mfValue);
         if (aSection == 3 && aType == 1)
-            return SetParamD(apValue->mfValue);
+            return SetFrequencyScale(apValue->mfValue);
     }
 
     return KI_E_INVALIDARG;

@@ -24,7 +24,7 @@ Result GlobalVariable::SetFast(GlobalVariableHandle* pHandle, const Parameter* p
     if (pValue->iVal == pDesc->curVal.iVal)
         return static_cast<Result>(0);
 
-    GlobalVariableSubscriber* pNode = static_cast<GlobalVariableSubscriber*>(pDesc->clients);
+    GlobalVariableSubscriber* pNode = FromListNode<GlobalVariableSubscriber>(pDesc->clients.GetHead());
     pDesc->curVal.iVal = pValue->iVal;
     while (pNode != 0)
     {
@@ -44,11 +44,7 @@ Result GlobalVariable::SubscribeFast(GlobalVariableHandle* pHandle, GlobalVariab
         return status;
 
     CsisDef::GlobalVariableDesc* pDesc = ResolveDesc(pHandle);
-    pNode->pPrev = 0;
-    pNode->pNext = static_cast<GlobalVariableSubscriber*>(pDesc->clients);
-    if (pDesc->clients != 0)
-        static_cast<GlobalVariableSubscriber*>(pDesc->clients)->pPrev = pNode;
-    pDesc->clients = pNode;
+    pDesc->clients.Push(AsListNode(pNode));
     pNode->pfnCallback(&pDesc->curVal, pNode->pUserData);
     return static_cast<Result>(0);
 }
@@ -63,12 +59,7 @@ Result GlobalVariable::UnsubscribeFast(GlobalVariableHandle* pHandle, GlobalVari
         return status;
 
     CsisDef::GlobalVariableDesc* pDesc = ResolveDesc(pHandle);
-    if (pNode == pDesc->clients)
-        pDesc->clients = pNode->pNext;
-    if (pNode->pPrev != 0)
-        pNode->pPrev->pNext = pNode->pNext;
-    if (pNode->pNext != 0)
-        pNode->pNext->pPrev = pNode->pPrev;
+    pDesc->clients.Remove(AsListNode(pNode));
     return static_cast<Result>(0);
 }
 

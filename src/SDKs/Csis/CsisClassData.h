@@ -3,6 +3,12 @@
 #define CSIS_CLASSDATA_H
 
 #include "SDKs/Csis/CsisDefinition.h"
+#include "SDKs/Csis/CsisSLinkList.h"
+#include "coreallocator/icoreallocator_interface.h"
+
+// DWARF csisi.h:33. The allocator Csis::System::SetAllocator installs; ARTIST's ClassData::DecRefInline and
+// Class::CreateInstanceFast read it directly (0x82B0F574, 0x82B0FCDC: `lwz r3,-0x16fc(r11)` from 0x8324E904).
+extern EA::Allocator::ICoreAllocator* gpCoreAllocator;
 
 namespace Csis
 {
@@ -19,19 +25,30 @@ struct ClassDataClient
     void*            mpContext;  // +0xC  callback context
 };
 
-struct CListDStack
-{
-    ClassDataClient* mpHead; // +0x0
-};
-
+// DWARF csisi.h:42. The state behind a Csis::Class handle: Csis::Class (csis.h:1008) is the opaque public type and
+// ARTIST hands `this` straight to ClassData::SendParameters (0x82B0F5D4), so a Class* is a ClassData*.
 struct ClassData
 {
-    void SendParameters(Parameter* pParameter);
+    CsisDef::ClassDesc* GetClassDesc() const { return mpClassDesc; } // csisi.h:46
 
-    CsisDef::ClassDesc* mpClassDesc;     // +0x0
-    s32                    mRefCount;       // +0x4
-    CListDStack            mUpdateClients;  // +0x8
-    CListDStack            mDestroyClients; // +0xC
+    void SendParameters(Parameter* pParameter);                     // csisi.h:54
+
+    void AddRefInline() { ++mRefCount; }                            // csisi.h:56
+
+    // csisi.h:61. The last reference frees the record through the allocator (ARTIST 0x82B0F56C..0x82B0F594).
+    void DecRefInline()
+    {
+        if (--mRefCount == 0)
+        {
+            if (gpCoreAllocator)
+                gpCoreAllocator->Free(this, 0);
+        }
+    }
+
+    CsisDef::ClassDesc* mpClassDesc;     // +0x0  csisi.h:91
+    s32                    mRefCount;       // +0x4  csisi.h:95
+    CListDStack            mUpdateClients;  // +0x8  csisi.h:102
+    CListDStack            mDestroyClients; // +0xC  csisi.h:104
 };
 
 } // namespace Csis

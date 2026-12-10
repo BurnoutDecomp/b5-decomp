@@ -34,11 +34,13 @@ struct ClassClientNode
 
 CGS_STATIC_ASSERT((sizeof(ClassClientNode) == 16), "native CSIS class-client node");
 
+struct ClassData;
+
+// DWARF csis.h:1008. The public handle type: it declares no data members (its constructor, destructor and copy are
+// private, csis.h:1103..1109); the state lives in the ClassData the pointer designates (csisi.h:42).
 class Class
 {
 public:
-    Class();
-
     static Result CreateInstanceFast(ClassHandle* phHandle, void* pParameters,
                                   Class** ppClass);
 
@@ -62,16 +64,15 @@ public:
 
     Result UnsubscribeMemberDataFast(ClassClientNode* lpNode);
 
-    CsisDef::ClassDesc* mpClassDesc;         // +0x00
-    s32                    miRefCount;          // +0x04
-    ClassClientNode*       mpMemberDataClients; // +0x08
-    ClassClientNode*       mpDestructorClients; // +0x0C
+private:
+    // ARTIST passes the Class pointer straight to ClassData's members (SendParameters at 0x82B0F5D4, DecRefInline's
+    // count at +4 in ReleaseFast 0x82B0F560): csis.h declares Class with no members, csisi.h puts the state in ClassData.
+    ClassData* Data() { return reinterpret_cast<ClassData*>(this); }
 };
 
 } // namespace Csis
 
 #endif // CSIS_CLASS_H
 
-CGS_STATIC_ASSERT(sizeof(Csis::Class) == 16, "ARTIST class allocation");
 CGS_STATIC_ASSERT(offsetof(Csis::ClassClientNode, mpfnRaw) == 8, "ARTIST callback");
 CGS_STATIC_ASSERT(offsetof(Csis::ClassClientNode, mpClientData) == 12, "ARTIST context");

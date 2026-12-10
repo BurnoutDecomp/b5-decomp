@@ -7,8 +7,6 @@ class System
 {
 public:
     static int SetAllocator(EA::Allocator::ICoreAllocator*);
-    static void* Allocate(size_t, const char*, u32);
-    static void Free(void*);
     static int Init();
     static int IsInited();
     static int Lock();
