@@ -220,20 +220,9 @@ void VehicleList::AddListResource(CgsResource::ResourcePtr<VehicleListResource>&
 // resource (miEntryIndex); instance that list's resource and return its entry.
 const VehicleListEntry* VehicleList::GetVehicleData(s32 liIndex) const
 {
-    // X360 @0x822187F4: if (liIndex < 0 || liIndex >= miCount) fire assert
-    // "Index out of range\n" (VehicleList.h line 191).
-    CGS_ASSERT(liIndex >= 0 && liIndex < miCount, "Index out of range\n");
-
-    // [marked deviation] the console assert is log-and-continue and then indexes maSlots
-    // anyway; on the PC host that is an out-of-bounds read of the module object. Guard.
-    if (liIndex < 0 || liIndex >= miCount)
-        return 0;
-
-    const VehicleSlot& lrSlot = maSlots[ liIndex ];
-    if (lrSlot.miListIndex < 0 || lrSlot.miListIndex >= KI_MAX_VEHICLE_LISTS)
-        return 0;   // [marked deviation] unregistered slot (Construct seeds -1)
-
-    return maStaticDataLists[ lrSlot.miListIndex ]->GetEntry( lrSlot.miEntryIndex );
+    CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < miCount, "Index out of range\n",
+                         "..\\..\\..\\SharedClasses\\DataLists/VehicleList.h", 191);
+    return maStaticDataLists[maSlots[liIndex].miListIndex]->GetEntry(maSlots[liIndex].miEntryIndex);
 }
 
 // VehicleList::GetVehicleIndex(CgsID) @ 0x822188C8
