@@ -2,21 +2,25 @@
 #define SDKS_EATECH_SND_SAMPLEDECODER_H
 
 #include "types.hpp"
+#include "SDKs/EATech/include/snd/sndmix.h"
 
 // ============================================================================
 // SDKs/EATech/include/snd/SampleDecoder.h
 //
 // EATech "Snd" PCM sample-format decoders. This family converts an incoming
-// stream of raw audio samples (in some source encoding) into interleaved-by-
-// channel s16 destination buffers. Reconstructed BY NAME from the shared
-// CShortDestDecoder layout that every Decode/Feed in the family touches:
+// stream of raw audio samples (in some source encoding) into per-channel s16
+// destination buffers. The classes follow the X360 audio PDB: Snd::CShortDestDecoder
+// is an abstract base with a vtable and no data (PDB sizeof 4: Feed, Decode and SetState pure
+// virtual, a protected constructor and a protected virtual destructor), and each concrete decoder
+// (PDB sizeof 24) declares its own private cursor state, a public constructor, the class
+// `operator new` / `operator delete` and `GetState`:
 //
 //   +0x00  vtable
-//   +0x04  mpSource       u8*   read cursor into the source sample stream
-//   +0x08  mpLastDest     s16*  last destination sample slot written
-//   +0x0C  miRemaining    s32   source samples still to decode (consumed by Decode)
-//   +0x10  miCapacity     s32   total samples handed in by Feed (set @ +0x10)
-//   +0x14  miNumChannels  s16   number of output channels (read as lha, signed)
+//   +0x04  mpSrc              u8*   read cursor into the source sample stream
+//   +0x08  mpDst              s16*  last destination sample slot written
+//   +0x0C  mRemainingSamples  s32   source samples still to decode (consumed by Decode)
+//   +0x10  mSampleDataSize    s32   total samples handed in by Feed (set @ +0x10)
+//   +0x14  mChannels          s16   number of output channels (read as lha, signed)
 //
 // The offsets are attested by the family's X360 Decode bodies (lwz +0xC remaining,
 // lha +0x14 channel count, lwz +4 source cursor, stw +8 last-dest) and by the
@@ -29,60 +33,47 @@
 // bookkeeping is identical across the family. Each Decode is cited by its own
 // X360 address in the matching .cpp.
 //
+// The constructor the generic player inlines (wavePlayMem 0x82B84CE8..0x82B84D5C, the three arms) stores
+// the remaining count (+0xC) and the sample data size (+0x10) as zero and the channel count (+0x14)
+// as one: the cursor and the last destination slot are left unset. `operator new` is the sound
+// allocator hook (Snd::CODANew, 0x83277830, the call 0x82B84CD8); the vector-deleting destructors
+// (0x82B7D0E8 ...) call Snd::CODADelete (0x83277834).
+//
 // Cited by X360 address only -- no reference-source provenance.
 // ============================================================================
 
 namespace Snd
 {
-    // Shared base for the s16-destination sample decoders. Holds the decode-cursor
-    // state every derived format walks. The base's own vector-deleting destructor
-    // is @ 0x82B73330 (stores off_821563F0, then operator delete on the deleting
-    // variant); modelling Decode as virtual here lets each derived format override
-    // it while sharing this layout (the X360 reuses the base vtable slot shape).
+    // Shared abstract base of the s16-destination sample decoders. The base's own vector-deleting
+    // destructor is @ 0x82B73330 (stores off_821563F0, then operator delete on the deleting
+    // variant). The three pure virtuals follow the PDB's declaration order (Feed, Decode, SetState, then
+    // the destructor): ARTIST's base vtable 0x821563F0 holds three `_purecall` words (0x82C08F60) and
+    // the destructor 0x82B73330, and every derived vtable (0x82156550 .. 0x821565AC) holds the
+    // folded Feed 0x82B7A7A0 in slot 0, its Decode in slot 1 and the folded SetState 0x82B7A888 in
+    // slot 2. The generic player (snd9_player.cpp) calls Feed through slot 0 and Decode through slot 1.
     class CShortDestDecoder
     {
     public:
-        CShortDestDecoder()
-            : mpSource(0)
-            , mpLastDest(0)
-            , miRemaining(0)
-            , miCapacity(0)
-            , miNumChannels(0)
-        {
-        }
-
-        // The three pure virtuals, in the X360 audio PDB's declaration order (Feed, Decode, SetState, then
-        // the destructor): ARTIST's base vtable 0x821563F0 holds three `_purecall` words (0x82C08F60) and
-        // the destructor 0x82B73330, and every derived vtable (0x82156550 .. 0x821565AC) holds the
-        // folded Feed 0x82B7A7A0 in slot 0, its Decode in slot 1 and the folded SetState 0x82B7A888 in
-        // slot 2. The generic player (snd9_player.cpp) calls Feed through slot 0 and Decode through slot 1.
-
         // Prime the decoder with a source span (PDB: int Feed(void*, int, int)). Returns 0 on success,
-        // -1 if apSource is null or a prior span is still pending (miRemaining != 0).
+        // -1 if apSource is null or a prior span is still pending (mRemainingSamples != 0).
         virtual s32 Feed(void* apSource, s32 aiCapacity, s32 aiRemaining) = 0;
 
         // Decode aiCount source samples into apDest's per-channel destination
         // buffers. apDest is an array of s16* (one per channel); sample i of channel
-        // c lands at apDest[c][i]. Pure in the base -- only the concrete formats below
-        // have an attested X360 Decode body; the base's own Decode slot is never
-        // emitted as a standalone function, so it is left abstract (not fabricated).
+        // c lands at apDest[c][i].
         virtual s32 Decode(s16* const* apDest, s32 aiCount) = 0;
 
         // Set the output channel count from *apNumChannels (PDB: void SetState(short*)).
         virtual void SetState(const s16* apNumChannels) = 0;
 
-        // Polymorphic base destructor. Defined out-of-line in CShortDestDecoder.cpp
+    protected:
+        CShortDestDecoder() {}
+
+        // Polymorphic base destructor (PDB: protected virtual). Defined out-of-line in CShortDestDecoder.cpp
         // so it owns a real definition home; the body is empty (no owned resources),
         // which is exactly what the X360 vector-deleting thunk @ 0x82B73330 emits
         // (vtable store + conditional operator delete).
         virtual ~CShortDestDecoder();
-
-    protected:
-        u8* mpSource;        // +0x04  source read cursor (byte pointer)
-        s16* mpLastDest;     // +0x08  last destination slot written
-        s32 miRemaining;     // +0x0C  source samples still to decode
-        s32 miCapacity;      // +0x10  total samples (set by Feed)
-        s16 miNumChannels;   // +0x14  output channel count (read signed)
     };
 
     // Signed 16-bit source, byte-swapped into the s16 destination.
@@ -90,10 +81,25 @@ namespace Snd
     class CSign16IntDecS16 : public CShortDestDecoder
     {
     public:
+        CSign16IntDecS16()
+        {
+            mRemainingSamples = 0;
+            mSampleDataSize = 0;
+            mChannels = 1;
+        }
+        static void* operator new(size_t auSize) { return CODANew(auSize); }
+        static void operator delete(void* apBlock) { CODADelete(apBlock); }
         virtual ~CSign16IntDecS16();
         virtual s32 Feed(void* apSource, s32 aiCapacity, s32 aiRemaining);
         virtual void SetState(const s16* apNumChannels);
         virtual s32 Decode(s16* const* apDest, s32 aiCount);
+
+    private:
+        u8* mpSrc;               // +0x04
+        s16* mpDst;              // +0x08
+        s32 mRemainingSamples;   // +0x0C
+        s32 mSampleDataSize;     // +0x10
+        s16 mChannels;           // +0x14
     };
 
     // Signed 16-bit source, copied verbatim into the s16 destination.
@@ -101,10 +107,25 @@ namespace Snd
     class CSign16BigIntDecS16 : public CShortDestDecoder
     {
     public:
+        CSign16BigIntDecS16()
+        {
+            mRemainingSamples = 0;
+            mSampleDataSize = 0;
+            mChannels = 1;
+        }
+        static void* operator new(size_t auSize) { return CODANew(auSize); }
+        static void operator delete(void* apBlock) { CODADelete(apBlock); }
         virtual ~CSign16BigIntDecS16();
         virtual s32 Feed(void* apSource, s32 aiCapacity, s32 aiRemaining);
         virtual void SetState(const s16* apNumChannels);
         virtual s32 Decode(s16* const* apDest, s32 aiCount);
+
+    private:
+        u8* mpSrc;               // +0x04
+        s16* mpDst;              // +0x08
+        s32 mRemainingSamples;   // +0x0C
+        s32 mSampleDataSize;     // +0x10
+        s16 mChannels;           // +0x14
     };
 
     // Unsigned 8-bit source: bias by -128 then shift into the high byte of the s16.
@@ -112,10 +133,25 @@ namespace Snd
     class CUnSign8IntDecS16 : public CShortDestDecoder
     {
     public:
+        CUnSign8IntDecS16()
+        {
+            mRemainingSamples = 0;
+            mSampleDataSize = 0;
+            mChannels = 1;
+        }
+        static void* operator new(size_t auSize) { return CODANew(auSize); }
+        static void operator delete(void* apBlock) { CODADelete(apBlock); }
         virtual ~CUnSign8IntDecS16();
         virtual s32 Feed(void* apSource, s32 aiCapacity, s32 aiRemaining);
         virtual void SetState(const s16* apNumChannels);
         virtual s32 Decode(s16* const* apDest, s32 aiCount);
+
+    private:
+        u8* mpSrc;               // +0x04
+        s16* mpDst;              // +0x08
+        s32 mRemainingSamples;   // +0x0C
+        s32 mSampleDataSize;     // +0x10
+        s16 mChannels;           // +0x14
     };
 
     // Signed 24-bit source: take the top two bytes (big-endian) into the s16.
@@ -125,9 +161,24 @@ namespace Snd
     class CSign24bIntDecS16 : public CShortDestDecoder
     {
     public:
+        CSign24bIntDecS16()
+        {
+            mRemainingSamples = 0;
+            mSampleDataSize = 0;
+            mChannels = 1;
+        }
+        static void* operator new(size_t auSize) { return CODANew(auSize); }
+        static void operator delete(void* apBlock) { CODADelete(apBlock); }
         virtual s32 Feed(void* apSource, s32 aiCapacity, s32 aiRemaining);
         virtual void SetState(const s16* apNumChannels);
         virtual s32 Decode(s16* const* apDest, s32 aiCount);
+
+    private:
+        u8* mpSrc;               // +0x04
+        s16* mpDst;              // +0x08
+        s32 mRemainingSamples;   // +0x0C
+        s32 mSampleDataSize;     // +0x10
+        s16 mChannels;           // +0x14
     };
 
     // Signed 24-bit source: take the UPPER two bytes of each little-endian 24-bit
@@ -138,10 +189,25 @@ namespace Snd
     class CSign24IntDecS16 : public CShortDestDecoder
     {
     public:
+        CSign24IntDecS16()
+        {
+            mRemainingSamples = 0;
+            mSampleDataSize = 0;
+            mChannels = 1;
+        }
+        static void* operator new(size_t auSize) { return CODANew(auSize); }
+        static void operator delete(void* apBlock) { CODADelete(apBlock); }
         virtual ~CSign24IntDecS16();
         virtual s32 Feed(void* apSource, s32 aiCapacity, s32 aiRemaining);
         virtual s32 Decode(s16* const* apDest, s32 aiCount);
         virtual void SetState(const s16* apNumChannels);
+
+    private:
+        u8* mpSrc;               // +0x04
+        s16* mpDst;              // +0x08
+        s32 mRemainingSamples;   // +0x0C
+        s32 mSampleDataSize;     // +0x10
+        s16 mChannels;           // +0x14
     };
 
     // Signed 8-bit source: shift the source byte up into the high byte of the s16
@@ -151,10 +217,25 @@ namespace Snd
     class CSign8IntDecS16 : public CShortDestDecoder
     {
     public:
+        CSign8IntDecS16()
+        {
+            mRemainingSamples = 0;
+            mSampleDataSize = 0;
+            mChannels = 1;
+        }
+        static void* operator new(size_t auSize) { return CODANew(auSize); }
+        static void operator delete(void* apBlock) { CODADelete(apBlock); }
         virtual ~CSign8IntDecS16();
         virtual s32 Feed(void* apSource, s32 aiCapacity, s32 aiRemaining);
         virtual s32 Decode(s16* const* apDest, s32 aiCount);
         virtual void SetState(const s16* apNumChannels);
+
+    private:
+        u8* mpSrc;               // +0x04
+        s16* mpDst;              // +0x08
+        s32 mRemainingSamples;   // +0x0C
+        s32 mSampleDataSize;     // +0x10
+        s16 mChannels;           // +0x14
     };
 } // namespace Snd
 

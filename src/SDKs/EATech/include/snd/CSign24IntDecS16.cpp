@@ -33,56 +33,56 @@ namespace Snd
     //   source += 3; stw +0xC remaining -= aiCount; return aiCount.
     s32 CSign24IntDecS16::Decode(s16* const* apDest, s32 aiCount)
     {
-        const s32 liRemaining = miRemaining;
+        const s32 liRemaining = mRemainingSamples;
         if (liRemaining == 0)
             return 0;
         if (aiCount >= liRemaining)
-            aiCount = miRemaining;
+            aiCount = mRemainingSamples;
 
         for (s32 liSample = 0; liSample < aiCount; ++liSample)
         {
-            for (s16 liChannel = 0; liChannel < miNumChannels; ++liChannel)
+            for (s16 liChannel = 0; liChannel < mChannels; ++liChannel)
             {
-                const u8* lpSource = mpSource;
-                mpLastDest = apDest[liChannel] + liSample;
+                const u8* lpSource = mpSrc;
+                mpDst = apDest[liChannel] + liSample;
 
-                *mpLastDest = static_cast<s16>((static_cast<u32>(lpSource[2]) << 8)
+                *mpDst = static_cast<s16>((static_cast<u32>(lpSource[2]) << 8)
                                            | static_cast<u32>(lpSource[1]));
 
-                mpSource += 3;
+                mpSrc += 3;
             }
         }
 
-        miRemaining -= aiCount;
+        mRemainingSamples -= aiCount;
         return aiCount;
     }
 
     // 0x82B7A7A0. Hand a source span to the decoder. Fails (-1) when no source is
-    // supplied or a previous span is still pending (miRemaining != 0). On success
+    // supplied or a previous span is still pending (mRemainingSamples != 0). On success
     // it records the source cursor, the capacity and the remaining-sample count,
     // then returns 0.
     //
     // Store-for-store with the X360:
     //   cmplwi r4 -> return -1 if apSource is null.
-    //   lwz +0xC -> return -1 if miRemaining already non-zero.
-    //   stw r6 -> +0xC miRemaining; stw r5 -> +0x10 miCapacity; stw r4 -> +4 mpSource.
+    //   lwz +0xC -> return -1 if mRemainingSamples already non-zero.
+    //   stw r6 -> +0xC mRemainingSamples; stw r5 -> +0x10 mSampleDataSize; stw r4 -> +4 mpSrc.
     s32 CSign24IntDecS16::Feed(void* apSource, s32 aiCapacity, s32 aiRemaining)
     {
         if (apSource == 0)
             return -1;
-        if (miRemaining != 0)
+        if (mRemainingSamples != 0)
             return -1;
 
-        miRemaining = aiRemaining;
-        miCapacity = aiCapacity;
-        mpSource = static_cast<u8*>(apSource);
+        mRemainingSamples = aiRemaining;
+        mSampleDataSize = aiCapacity;
+        mpSrc = static_cast<u8*>(apSource);
         return 0;
     }
 
-    // 0x82B7A888 (folded with the other decoders' SetState): lhz +0 source word -> sth +0x14 (miNumChannels).
+    // 0x82B7A888 (folded with the other decoders' SetState): lhz +0 source word -> sth +0x14 (mChannels).
     void CSign24IntDecS16::SetState(const s16* apNumChannels)
     {
-        miNumChannels = *apNumChannels;
+        mChannels = *apNumChannels;
     }
 
     // 0x82B7D188. Scalar-deleting destructor: vtable store + conditional delete.

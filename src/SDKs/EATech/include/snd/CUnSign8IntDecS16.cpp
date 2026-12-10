@@ -26,26 +26,26 @@ namespace Snd
     //   source += 1; stw +0xC remaining -= aiCount; return aiCount.
     s32 CUnSign8IntDecS16::Decode(s16* const* apDest, s32 aiCount)
     {
-        const s32 liRemaining = miRemaining;
+        const s32 liRemaining = mRemainingSamples;
         if (liRemaining == 0)
             return 0;
         if (aiCount >= liRemaining)
-            aiCount = miRemaining;
+            aiCount = mRemainingSamples;
 
         for (s32 liSample = 0; liSample < aiCount; ++liSample)
         {
-            for (s16 liChannel = 0; liChannel < miNumChannels; ++liChannel)
+            for (s16 liChannel = 0; liChannel < mChannels; ++liChannel)
             {
-                const u8* lpSource = mpSource;
-                mpLastDest = apDest[liChannel] + liSample;
+                const u8* lpSource = mpSrc;
+                mpDst = apDest[liChannel] + liSample;
 
-                *mpLastDest = static_cast<s16>((static_cast<s32>(*lpSource) - 128) << 8);
+                *mpDst = static_cast<s16>((static_cast<s32>(*lpSource) - 128) << 8);
 
-                mpSource += 1;
+                mpSrc += 1;
             }
         }
 
-        miRemaining -= aiCount;
+        mRemainingSamples -= aiCount;
         return aiCount;
     }
 
@@ -57,26 +57,26 @@ namespace Snd
     // slot 0 at 0x82B7A7A0 and slot 2 at 0x82B7A888, and the X360 audio PDB declares both in each class (the
     // linker folded the identical bodies, ledger name Snd::CSign24IntDecS16::Feed / Snd::CSign8IntDecS16::SetState).
     // 0x82B7A7A0 (folded with the other decoders' Feed). Hand a source span to the decoder. Fails (-1) when no source
-    // is supplied or a previous span is still pending (miRemaining != 0). On success it records the source cursor,
+    // is supplied or a previous span is still pending (mRemainingSamples != 0). On success it records the source cursor,
     // the capacity and the remaining-sample count, then returns 0.
     s32 CUnSign8IntDecS16::Feed(void* apSource, s32 aiCapacity, s32 aiRemaining)
     {
         if (apSource == 0)
             return -1;
-        if (miRemaining != 0)
+        if (mRemainingSamples != 0)
             return -1;
 
-        miRemaining = aiRemaining;
-        miCapacity = aiCapacity;
-        mpSource = static_cast<u8*>(apSource);
+        mRemainingSamples = aiRemaining;
+        mSampleDataSize = aiCapacity;
+        mpSrc = static_cast<u8*>(apSource);
         return 0;
     }
 
     // 0x82B7A888 (folded with the other decoders' SetState). Set the output channel count from *apNumChannels:
-    //   lhz +0 source word -> sth +0x14 (miNumChannels).
+    //   lhz +0 source word -> sth +0x14 (mChannels).
     void CUnSign8IntDecS16::SetState(const s16* apNumChannels)
     {
-        miNumChannels = *apNumChannels;
+        mChannels = *apNumChannels;
     }
 
 } // namespace Snd

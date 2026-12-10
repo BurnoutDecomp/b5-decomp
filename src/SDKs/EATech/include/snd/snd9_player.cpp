@@ -5,6 +5,8 @@
 #include "SDKs/EATech/include/snd/snd_endian.h"
 #include "SDKs/EATech/include/snd/sndpacket.h"
 #include "rw/audio/core/PlugIn.h"
+#include <math.h>
+#include <string.h>
 
 // The generic player's per-format drivers, the setters and the pause / resume pair: each takes the player's PlayerState
 // and the format's state, scales one setting to the SND API's integer (rounded half away from zero: the
@@ -472,10 +474,14 @@ Result aiffStop(void* apState)
         {
             if (lpState->pDecoder != 0)
             {
+                // The base destructor is protected (X360 audio PDB: ~CShortDestDecoder is a protected virtual), so the delete
+                // goes through a derived decoder class; the virtual destructor then runs the created decoder's own. ARTIST
+                // holds one test for sizes 2 and 3 (0x82B818CC..0x82B818DC, one delete call at 0x82B818E0..0x82B818F8), and a separate arm per size
+                // compiles to 348 B against ARTIST's 312 B, so the 2/3 arm names one class.
                 if (lpState->sampleSize == 1)
-                    delete lpState->pDecoder;
+                    delete static_cast<Snd::CSign8IntDecS16*>(lpState->pDecoder);
                 if (lpState->sampleSize == 2 || lpState->sampleSize == 3)
-                    delete lpState->pDecoder;
+                    delete static_cast<Snd::CSign16BigIntDecS16*>(lpState->pDecoder);
                 lpState->pDecoder = 0;
             }
             SNDPKTPLAY_stop(lpState->packetHandle);
@@ -517,10 +523,12 @@ Result waveStop(void* apState)
         {
             if (lpState->pDecoder != 0)
             {
+                // The base destructor is protected (X360 audio PDB): each arm deletes through the decoder class wavePlayMem
+                // creates for that sample size (16-bit little-endian, 24-bit little-endian).
                 if (lpState->sampleSize == 2)
-                    delete lpState->pDecoder;
+                    delete static_cast<Snd::CSign16IntDecS16*>(lpState->pDecoder);
                 else if (lpState->sampleSize == 3)
-                    delete lpState->pDecoder;
+                    delete static_cast<Snd::CSign24IntDecS16*>(lpState->pDecoder);
                 lpState->pDecoder = 0;
             }
             SNDPKTPLAY_stop(lpState->packetHandle);
@@ -665,6 +673,59 @@ inline int ValidateChunkHeader(int aiHeader)
     if ((aiHeader & 0xFFE00000) == 0xFFE00000 && (aiHeader & 0xF000) != 0xF000 && (aiHeader & 0xC00) != 0xC00)
         return aiHeader;
     return 0;
+}
+
+// The X360 audio PDB's Snd9::skipID3Tag(const unsigned char* pMem) (flagged inlined, no ARTIST copy; local constant
+// ID3_TAG_SIZE_OFFSET = 6): the size of an ID3v2 tag at pMem, its ten-byte header plus the 28-bit synchsafe size in bytes
+// 6..9 (seven bits per byte). mp3ParseStreamerChunk (0x82B81B88..) and mp3PlayMem (0x82B83904..) expand it.
+inline int skipID3Tag(const unsigned char* apMem)
+{
+    const int ID3_TAG_SIZE_OFFSET = 6;
+    return (((((((apMem[ID3_TAG_SIZE_OFFSET] & 0x7F) << 7) | (apMem[ID3_TAG_SIZE_OFFSET + 1] & 0x7F)) << 7) |
+              (apMem[ID3_TAG_SIZE_OFFSET + 2] & 0x7F))
+             << 7) |
+            (apMem[ID3_TAG_SIZE_OFFSET + 3] & 0x7F)) +
+           10;
+}
+
+// ARTIST 0x82B735E8 (the X360 audio PDB's Snd9::ConvertFromIeeeExtended(char* bytes), double): the ten-byte IEEE 80-bit
+// extended number of an AIFF file (sign and 15-bit exponent, 64-bit mantissa) as a double. The mantissa halves go through
+// the signed-to-double bias form (0x82156400: 2147483648.0) and ldexp (the CRT's, 0x82C0EB48); 0x82001CA8 is the zero and
+// 0x82F892C0 the infinity returned for the all-ones exponent.
+static inline double UnsignedToFloat(unsigned long aulValue)
+{
+    return static_cast<double>(static_cast<long>(aulValue - 2147483647L - 1)) + 2147483648.0;
+}
+
+double ConvertFromIeeeExtended(char* apBytes)
+{
+    double lfResult;
+    long llExponent = ((apBytes[0] & 0x7F) << 8) | (apBytes[1] & 0xFF);
+    unsigned long lulHiMant = (static_cast<unsigned long>(apBytes[2] & 0xFF) << 24) |
+                              (static_cast<unsigned long>(apBytes[3] & 0xFF) << 16) |
+                              (static_cast<unsigned long>(apBytes[4] & 0xFF) << 8) |
+                              static_cast<unsigned long>(apBytes[5] & 0xFF);
+    unsigned long lulLoMant = (static_cast<unsigned long>(apBytes[6] & 0xFF) << 24) |
+                              (static_cast<unsigned long>(apBytes[7] & 0xFF) << 16) |
+                              (static_cast<unsigned long>(apBytes[8] & 0xFF) << 8) |
+                              static_cast<unsigned long>(apBytes[9] & 0xFF);
+    if (llExponent == 0 && lulHiMant == 0 && lulLoMant == 0)
+    {
+        lfResult = 0;
+    }
+    else if (llExponent == 0x7FFF)
+    {
+        lfResult = HUGE_VAL;
+    }
+    else
+    {
+        llExponent -= 16383;
+        lfResult = ldexp(UnsignedToFloat(lulHiMant), llExponent -= 31);
+        lfResult += ldexp(UnsignedToFloat(lulLoMant), llExponent -= 32);
+    }
+    if (apBytes[0] & 0x80)
+        return -lfResult;
+    return lfResult;
 }
 
 // ARTIST 0x82B73530 (the X360 audio PDB's Snd9::findchunk(char* pMem, unsigned findid, int memsize), frameless). Search
@@ -813,7 +874,7 @@ rw::core::filesys::Stream::ParseReturnValue mp3ParseStreamerChunk(void* apBuffer
     }
     if (liResult == -2)
     {
-        unsigned int luSkip = (((((((lpData[6] & 0x7F) << 7) | (lpData[7] & 0x7F)) << 7) | (lpData[8] & 0x7F)) << 7) | (lpData[9] & 0x7F)) + 10;
+        unsigned int luSkip = skipID3Tag(lpData);
         if (luSkip < auSize)
         {
             lpState->fileSizeRemaining -= luSkip;
@@ -846,14 +907,14 @@ rw::core::filesys::Stream::ParseReturnValue mp3ParseStreamerChunk(void* apBuffer
             ENDIAN::CopyU(liChunkId, *reinterpret_cast<const CHUNK*>(lpChunk));
             unsigned int luChunkSize;
             // The same CHUNK, read backwards (ARTIST 0x82B81C68..0x82B81C84: bytes 7, 6, 5, 4).
-            ENDIAN::Reverse(luChunkSize, *reinterpret_cast<const CHUNK*>(lpChunk));
+            ENDIAN::Reverse4_8(luChunkSize, *reinterpret_cast<const CHUNK*>(lpChunk));
             if (liChunkId == 0x666D7420) // "fmt "
             {
                 if (luChunkSize < 16)
                     break;
                 // ARTIST 0x82B81CA0: the fmt chunk's AudioFormat (WAVECCHUNK's tail from Subchunk1ID on).
                 unsigned short lusFormatTag;
-                ENDIAN::Reverse(
+                ENDIAN::Reverse2_2(
                     lusFormatTag,
                     // ARTIST reads the tag at the chunk's byte 8 (0x82B81CA0, 0x82B81CA8).
                     reinterpret_cast<const WAVECCHUNK*>(lpChunk - offsetof(WAVECCHUNK, Subchunk1ID))->AudioFormat);
@@ -1293,7 +1354,7 @@ void* mp3PlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize
         case -2:
         {
             // An ID3v2 tag: the 28-bit synchsafe size of bytes 6..9 plus its ten-byte header.
-            unsigned int luSkip = (((((((lpData[6] & 0x7F) << 7) | (lpData[7] & 0x7F)) << 7) | (lpData[8] & 0x7F)) << 7) | (lpData[9] & 0x7F)) + 10;
+            unsigned int luSkip = skipID3Tag(lpData);
             lpState->submitPosition += luSkip;
             lpData += luSkip;
             parseLayer3(lpData, lpState);
@@ -1322,14 +1383,14 @@ void* mp3PlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize
                 ENDIAN::CopyU(liChunkId, *reinterpret_cast<const CHUNK*>(lpData));
                 unsigned int luChunkSize;
                 // The same CHUNK, read backwards (ARTIST 0x82B83A64..0x82B83A80: bytes 7, 6, 5, 4).
-                ENDIAN::Reverse(luChunkSize, *reinterpret_cast<const CHUNK*>(lpData));
+                ENDIAN::Reverse4_8(luChunkSize, *reinterpret_cast<const CHUNK*>(lpData));
                 if (liChunkId == 0x666D7420) // "fmt "
                 {
                     if (luChunkSize < 16)
                         break;
                     unsigned short lusFormatTag;
                     // ARTIST 0x82B83A9C: the fmt chunk's AudioFormat (WAVECCHUNK's tail from Subchunk1ID on).
-                    ENDIAN::Reverse(
+                    ENDIAN::Reverse2_2(
                         lusFormatTag,
                         // The tag sits at the chunk's byte 8 (ARTIST 0x82B83A9C, 0x82B83AA4).
                         reinterpret_cast<const WAVECCHUNK*>(lpData - offsetof(WAVECCHUNK, Subchunk1ID))->AudioFormat);
@@ -1385,6 +1446,505 @@ void* mp3PlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize
         SNDPKTPLAY_submit(lpState->packetHandle, &lPacket);
         lpState->submitPosition += liFrameBytes;
     }
+    return lpState;
+}
+
+// ARTIST 0x82B84868 (the X360 audio PDB's parameters pPlayerState, pMem, memSize and locals sp, pDstBuf, sampleRate,
+// sampleSize, numChannels, numSampleFrames). Play a WAV held in memory (the buffer starts at the "fmt " chunk's
+// neighbourhood: findchunk searches memSize start positions): the state (0x314 bytes), the packet player over its
+// tail (0x218 bytes), the default play options, the format fields of the "fmt " chunk and the length of the "data" chunk
+// (each read through ENDIAN, a local slot first and the state's field after), the decode buffers (one 0x4000-byte
+// block cut into four), a decoder object for the sample size (one byte: CUnSign8IntDecS16, two: CSign16IntDecS16, three:
+// CSign24IntDecS16) and four packets of one chunk each.
+void* wavePlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize)
+{
+    SNDPACKET lPacket;
+    short* lapDstBuf[6];
+    unsigned long lulSampleRate;
+    unsigned short lusSampleSize;
+    short lsNumChannels;
+    unsigned long lulNumSampleFrames;
+    WAVESTATE* lpState = static_cast<WAVESTATE*>(
+        rw::audio::core::System::GetInstance()->Alloc(0x314, "WAVE Player Instance", 16, 0)); // 0x8214B494
+    lpState->pPlayerState = apPlayerState;
+    lpState->submitPosition = 0;
+    lpState->playPosition = 0;
+    lpState->playSamples = 0;
+    lpState->memSize = aiMemSize;
+    lpState->status = STATUS_PLAYING;
+    lpState->playMode = 0;
+    lpState->numSampleFrames = 0;
+    lpState->sampleRate = 0;
+    lpState->numChannels = 0;
+    lpState->sampleSize = 0;
+    lpState->submittedPackets = 0;
+    lpState->numPreBuffered = 0;
+    lpState->pPreBufferChunk = 0;
+    lpState->fileSizeRemaining = aiMemSize;
+    lpState->firstFrame = 1;
+    lpState->pStream = 0;
+    lpState->packetHandle = SNDPKTPLAY_create(waveMemPacketRelease, 0, lpState, lpState + 1, 0x218);
+    SNDplaysetdef(&lpState->spo);
+    SND_attrsetdef(&lpState->ssa);
+    // The X360 audio PDB declares findchunk(char* pMem, unsigned findid, int memsize); the player's buffer is `unsigned char*` (call at ARTIST 0x82B84970 / 0x82B84404).
+    char* lpFmt = findchunk(reinterpret_cast<char*>(apMem), 0x666D7420, aiMemSize); // "fmt "
+    // The "fmt " chunk is read as the tail of the PDB's WAVECCHUNK from Subchunk1ID: NumChannels at +0xA, ARTIST 0x82B84980 / 0x82B84990.
+    ENDIAN::CopyU(lsNumChannels, reinterpret_cast<const WAVECCHUNK*>(lpFmt - offsetof(WAVECCHUNK, Subchunk1ID))->NumChannels);
+    ENDIAN::Reverse(lpState->numChannels, lsNumChannels);
+    // The "fmt " chunk is read as the tail of the PDB's WAVECCHUNK from Subchunk1ID: SampleRate at +0xC, ARTIST 0x82B84974..0x82B84998.
+    ENDIAN::CopyU(lulSampleRate, reinterpret_cast<const WAVECCHUNK*>(lpFmt - offsetof(WAVECCHUNK, Subchunk1ID))->SampleRate);
+    ENDIAN::Reverse(lpState->sampleRate, lulSampleRate);
+    // The "fmt " chunk is read as the tail of the PDB's WAVECCHUNK from Subchunk1ID: BlockAlign at +0x14, ARTIST 0x82B849A4 / 0x82B849AC.
+    ENDIAN::CopyU(lusSampleSize, reinterpret_cast<const WAVECCHUNK*>(lpFmt - offsetof(WAVECCHUNK, Subchunk1ID))->BlockAlign);
+    ENDIAN::Reverse(lpState->sampleSize, lusSampleSize);
+    lpState->ssf.samplerate = lpState->sampleRate;
+    lpState->ssf.channels = lpState->numChannels;
+    lpState->ssf.samplerep = 7;
+    lpState->ssa.fxlevel0 = 0x7F;
+    lpState->sampleSize = lpState->sampleSize / lpState->numChannels;
+    // 0x820D6E84: 127.0f (loaded at 0x82B84A58).
+    lpState->spo.vol = SNDI_ftoiround(lpState->pPlayerState->volume * 127.0f);
+    // 0x821478DC: 4096.0f (loaded at 0x82B84AA4).
+    lpState->spo.pitchmult = SNDI_ftoiround(lpState->pPlayerState->pitch * 4096.0f);
+    // 0x820D6E84: 127.0f.
+    lpState->spo.drylevel = SNDI_ftoiround(lpState->pPlayerState->dry * 127.0f);
+    lpState->spo.lowpasscutoff = SNDI_ftoiround(lpState->pPlayerState->lowpass);
+    lpState->spo.highpasscutoff = SNDI_ftoiround(lpState->pPlayerState->highpass);
+    // 0x820D6E84: 127.0f.
+    lpState->spo.fxlevel0 = SNDI_ftoiround(lpState->pPlayerState->wet[0] * 127.0f);
+    // The default azimuth of each leg (as mp3PlayMem does).
+    const u8* lpRow = gAzimuthSpacingsLut[lpState->ssf.channels - 1];
+    for (s32 i = 0; i < lpState->ssf.channels; ++i)
+        lpState->ssa.azimuth[i] = lpRow[i] << 8;
+    lpState->sHandle = SNDPKTPLAY_start(lpState->packetHandle, &lpState->ssf, &lpState->ssa, &lpState->spo);
+    // As above (the PDB's findchunk takes `char*`; call at ARTIST 0x82B84BFC / 0x82B8469C).
+    char* lpData = findchunk(reinterpret_cast<char*>(apMem), 0x64617461, aiMemSize); // "data"
+    // The data chunk's size is CHUNK::size, the four bytes after its id (ARTIST lbz 4..7(r3) at 0x82B84C00..0x82B84C14).
+    ENDIAN::CopyU(lulNumSampleFrames, reinterpret_cast<const CHUNK*>(lpData)->size);
+    ENDIAN::Reverse(lpState->numSampleFrames, lulNumSampleFrames);
+    // pMem is `unsigned char*` (PDB WAVESTATE) and findchunk returns `char*`; the samples start after the chunk's eight-byte
+    // header (ARTIST addi r10,r3,8 at 0x82B84C10 / 0x82B846B0).
+    lpState->pMem = reinterpret_cast<unsigned char*>(lpData + 8);
+    lpState->numSampleFrames = lpState->numSampleFrames / (lpState->numChannels * lpState->sampleSize);
+    lpState->pCodaBuffer[0] = static_cast<unsigned char*>(
+        rw::audio::core::System::GetInstance()->Alloc(0x4000, "Wave Player decode buffers", 16, 0)); // 0x8214B4AC
+    for (int liIndex = 0; liIndex < 4; ++liIndex)
+    {
+        lpState->pCodaBuffer[liIndex] = lpState->pCodaBuffer[0] + liIndex * 0x1000;
+        lpState->pChunkBeingProcessed[liIndex] = 0;
+        lpState->codaBufferStatus[liIndex] = CODA_BUFFER_READY;
+    }
+    lpState->streamerChunkSize = lpState->sampleSize << 11;
+    if (lpState->sampleSize == 1)
+        lpState->pDecoder = new Snd::CUnSign8IntDecS16;
+    else if (lpState->sampleSize == 2)
+        lpState->pDecoder = new Snd::CSign16IntDecS16;
+    else if (lpState->sampleSize == 3)
+        lpState->pDecoder = new Snd::CSign24IntDecS16;
+    lpState->pDecoder->SetState(&lpState->numChannels);
+    lpState->fileSizeRemaining = lpState->numChannels * lpState->sampleSize * lpState->numSampleFrames;
+    for (int liIndex = 0; liIndex < 4; ++liIndex)
+    {
+        if (lpState->submitPosition < lpState->memSize)
+        {
+            unsigned long lulBytes;
+            if (lpState->sampleSize > 1)
+                lulBytes = lpState->streamerChunkSize;
+            else
+                lulBytes = lpState->streamerChunkSize / lpState->sampleSize;
+            if (lulBytes > lpState->fileSizeRemaining)
+                lulBytes = lpState->fileSizeRemaining;
+            unsigned long lulFrames = lulBytes / (lpState->numChannels * lpState->sampleSize);
+            lpState->pDecoder->Feed(lpState->pMem, lulBytes, lulFrames);
+            for (int liChannel = 0; liChannel < lpState->numChannels; ++liChannel)
+            {
+                // The decode buffer is a byte block (PDB pCodaBuffer `unsigned char*[4]`); each channel's s16 samples fill a slice of it
+                // (PDB pDstBuf `short*[6]`; ARTIST adds the slice offset to the buffer at 0x82B84E50, stores it at 0x82B84E58).
+                lapDstBuf[liChannel] = reinterpret_cast<short*>(
+                    lpState->pCodaBuffer[liIndex] + (0x4000 / (lpState->numChannels * 4)) * liChannel);
+                lPacket.psamples[liChannel] = lapDstBuf[liChannel];
+            }
+            lpState->pDecoder->Decode(lapDstBuf, lulFrames);
+            lPacket.numframes = lulFrames;
+            lPacket.continuation = liIndex > 0;
+            SNDPKTPLAY_submit(lpState->packetHandle, &lPacket);
+            lpState->submittedPackets += 1;
+            lpState->playPosition += lulBytes;
+            lpState->playSamples += lulFrames;
+            lpState->submitPosition += lulBytes;
+            lpState->pMem += lulBytes;
+            lpState->fileSizeRemaining -= lulBytes;
+        }
+    }
+    return lpState;
+}
+
+// ARTIST 0x82B84290 (the X360 audio PDB's parameters pPlayerState, pMem, memSize, an unused `char*`, pStream, parsedSize,
+// fileSize and locals sampleRate, sampleSize, numChannels, fileSizeRemaining; the fileSize argument is not read). Play a WAV
+// file through the stream: the same state and "fmt " / "data" reading as wavePlayMem over the first buffer the caller holds
+// (memSize bytes at pMem), the allocations made under the system lock, the decoder created under it for sample sizes two and
+// three (the one-byte format needs none here), the "data" chunk's size kept in the state's fileSizeRemaining and the
+// offset of the first sample returned in *parsedSize, then up to four chunks of the buffer handed to the packet player
+// (GP_WAVE_submitPacketData) while more than a chunk of it is left.
+void* wavePlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize, char*, StreamHandle* apStream,
+                   unsigned int* apSizeParsed, int aiFileSize)
+{
+    unsigned long lulSampleRate;
+    unsigned short lusSampleSize;
+    short lsNumChannels;
+    unsigned long lulFileSizeRemaining;
+    rw::audio::core::System::GetInstance()->Lock();
+    WAVESTATE* lpState = static_cast<WAVESTATE*>(
+        rw::audio::core::System::GetInstance()->Alloc(0x314, "WAVE Player Instance", 16, 0)); // 0x8214B460
+    rw::audio::core::System::GetInstance()->Unlock();
+    lpState->pPlayerState = apPlayerState;
+    lpState->pStream = apStream;
+    lpState->pMem = apMem;
+    lpState->memSize = aiMemSize;
+    lpState->submitPosition = 0;
+    lpState->playPosition = 0;
+    lpState->playSamples = 0;
+    lpState->status = STATUS_PLAYING;
+    lpState->numSampleFrames = 0;
+    lpState->sampleRate = 0;
+    lpState->numChannels = 0;
+    lpState->sampleSize = 0;
+    lpState->submittedPackets = 0;
+    lpState->numPreBuffered = 0;
+    lpState->pPreBufferChunk = 0;
+    lpState->streamerChunkSize = 0;
+    SNDplaysetdef(&lpState->spo);
+    SND_attrsetdef(&lpState->ssa);
+    rw::audio::core::System::GetInstance()->Lock();
+    lpState->pCodaBuffer[0] = static_cast<unsigned char*>(
+        rw::audio::core::System::GetInstance()->Alloc(0x4000, "Wave Player decode buffers", 16, 0)); // 0x8214B478
+    rw::audio::core::System::GetInstance()->Unlock();
+    for (int liIndex = 0; liIndex < 4; ++liIndex)
+    {
+        lpState->pCodaBuffer[liIndex] = lpState->pCodaBuffer[0] + liIndex * 0x1000;
+        lpState->pChunkBeingProcessed[liIndex] = 0;
+        lpState->codaBufferStatus[liIndex] = CODA_BUFFER_READY;
+    }
+    lpState->packetHandle = SNDPKTPLAY_create(waveFilePacketRelease, 0, lpState, lpState + 1, 0x218);
+    // The X360 audio PDB declares findchunk(char* pMem, unsigned findid, int memsize); the player's buffer is `unsigned char*` (call at ARTIST 0x82B84970 / 0x82B84404).
+    char* lpFmt = findchunk(reinterpret_cast<char*>(apMem), 0x666D7420, aiMemSize); // "fmt "
+    // The "fmt " chunk is read as the tail of the PDB's WAVECCHUNK from Subchunk1ID: NumChannels at +0xA, ARTIST 0x82B84980 / 0x82B84990.
+    ENDIAN::CopyU(lsNumChannels, reinterpret_cast<const WAVECCHUNK*>(lpFmt - offsetof(WAVECCHUNK, Subchunk1ID))->NumChannels);
+    ENDIAN::Reverse(lpState->numChannels, lsNumChannels);
+    // The "fmt " chunk is read as the tail of the PDB's WAVECCHUNK from Subchunk1ID: SampleRate at +0xC, ARTIST 0x82B84974..0x82B84998.
+    ENDIAN::CopyU(lulSampleRate, reinterpret_cast<const WAVECCHUNK*>(lpFmt - offsetof(WAVECCHUNK, Subchunk1ID))->SampleRate);
+    ENDIAN::Reverse(lpState->sampleRate, lulSampleRate);
+    // The "fmt " chunk is read as the tail of the PDB's WAVECCHUNK from Subchunk1ID: BlockAlign at +0x14, ARTIST 0x82B849A4 / 0x82B849AC.
+    ENDIAN::CopyU(lusSampleSize, reinterpret_cast<const WAVECCHUNK*>(lpFmt - offsetof(WAVECCHUNK, Subchunk1ID))->BlockAlign);
+    ENDIAN::Reverse(lpState->sampleSize, lusSampleSize);
+    lpState->ssf.samplerate = lpState->sampleRate;
+    lpState->ssf.channels = lpState->numChannels;
+    lpState->ssf.samplerep = 7;
+    lpState->ssa.fxlevel0 = 0x7F;
+    lpState->sampleSize = lpState->sampleSize / lpState->numChannels;
+    // 0x820D6E84: 127.0f (loaded at 0x82B844E4).
+    lpState->spo.vol = SNDI_ftoiround(lpState->pPlayerState->volume * 127.0f);
+    // 0x821478DC: 4096.0f (loaded at 0x82B84534).
+    lpState->spo.pitchmult = SNDI_ftoiround(lpState->pPlayerState->pitch * 4096.0f);
+    // 0x820D6E84: 127.0f.
+    lpState->spo.drylevel = SNDI_ftoiround(lpState->pPlayerState->dry * 127.0f);
+    lpState->spo.lowpasscutoff = SNDI_ftoiround(lpState->pPlayerState->lowpass);
+    lpState->spo.highpasscutoff = SNDI_ftoiround(lpState->pPlayerState->highpass);
+    // 0x820D6E84: 127.0f.
+    lpState->spo.fxlevel0 = SNDI_ftoiround(lpState->pPlayerState->wet[0] * 127.0f);
+    // The default azimuth of each leg (as mp3PlayFile does).
+    const u8* lpRow = gAzimuthSpacingsLut[lpState->ssf.channels - 1];
+    for (s32 i = 0; i < lpState->ssf.channels; ++i)
+        lpState->ssa.azimuth[i] = lpRow[i] << 8;
+    rw::audio::core::System::GetInstance()->Lock();
+    lpState->sHandle = SNDPKTPLAY_start(lpState->packetHandle, &lpState->ssf, &lpState->ssa, &lpState->spo);
+    rw::audio::core::System::GetInstance()->Unlock();
+    // As above (the PDB's findchunk takes `char*`; call at ARTIST 0x82B84BFC / 0x82B8469C).
+    char* lpData = findchunk(reinterpret_cast<char*>(apMem), 0x64617461, aiMemSize); // "data"
+    // The data chunk's size is CHUNK::size, the four bytes after its id (ARTIST lbz 4..7(r3) at 0x82B846A0..0x82B846B4).
+    ENDIAN::CopyU(lulFileSizeRemaining, reinterpret_cast<const CHUNK*>(lpData)->size);
+    ENDIAN::Reverse(lpState->fileSizeRemaining, lulFileSizeRemaining);
+    // pMem is `unsigned char*` (PDB WAVESTATE) and findchunk returns `char*`; the samples start after the chunk's eight-byte
+    // header (ARTIST addi r10,r3,8 at 0x82B84C10 / 0x82B846B0).
+    lpState->pMem = reinterpret_cast<unsigned char*>(lpData + 8);
+    lpState->numSampleFrames = lpState->fileSizeRemaining / (lpState->numChannels * lpState->sampleSize);
+    *apSizeParsed = lpState->pMem - apMem;
+    lpState->streamerChunkSize = lpState->sampleSize << 11;
+    if (lpState->sampleSize != 1)
+    {
+        rw::audio::core::System::GetInstance()->Lock();
+        if (lpState->sampleSize == 2)
+            lpState->pDecoder = new Snd::CSign16IntDecS16;
+        else if (lpState->sampleSize == 3)
+            lpState->pDecoder = new Snd::CSign24IntDecS16;
+        rw::audio::core::System::GetInstance()->Unlock();
+    }
+    lpState->pDecoder->SetState(&lpState->numChannels);
+    lpState->playMode = 1;
+    lpState->firstFrame = 1;
+    for (int liIndex = 0; liIndex < 4 && static_cast<unsigned int>(aiMemSize - *apSizeParsed) > lpState->streamerChunkSize;
+         ++liIndex)
+    {
+        GP_WAVE_submitPacketData(lpState, lpState->pMem, lpState->streamerChunkSize, liIndex, liIndex > 0);
+        *apSizeParsed += lpState->streamerChunkSize;
+        lpState->numPreBuffered += 1;
+        lpState->pMem += lpState->streamerChunkSize;
+        lpState->fileSizeRemaining -= lpState->streamerChunkSize;
+    }
+    lpState->status = STATUS_PLAYING;
+    return lpState;
+}
+
+// The X360 audio PDB's Snd9::ReadIeeeExtendedHighLow(char*) (flagged inlined, returns float): the AIFF sample rate, a ten-byte
+// extended number, copied to a local and converted (ARTIST's second memcpy and the call at 0x82B83318..0x82B83330).
+inline float ReadIeeeExtendedHighLow(char* apBytes)
+{
+    char lacBytes[10];
+    memcpy(lacBytes, apBytes, 10);
+    return static_cast<float>(ConvertFromIeeeExtended(lacBytes));
+}
+
+// ARTIST 0x82B83160 (the X360 audio PDB's parameters pPlayerState, pMem, memSize and locals sampleRate (a ten-byte array), sp,
+// pDstBuf, numSampleFrames, sampleSize, numChannels). Play an AIFF held in memory: wavePlayMem's counterpart. The "COMM"
+// chunk gives the big-endian channel count, frame count, sample size (in bits: clamped to a byte count of one to four) and
+// the extended sample rate; the "SSND" chunk's samples start sixteen bytes in. The decoders are the signed 8-bit, big-endian
+// 16-bit and 24-bit ones.
+void* aiffPlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize)
+{
+    SNDPACKET lPacket;
+    short* lapDstBuf[6];
+    char lacSampleRate[10];
+    unsigned int luNumSampleFrames;
+    short lsSampleSize;
+    short lsNumChannels;
+    AIFFSTATE* lpState = static_cast<AIFFSTATE*>(
+        rw::audio::core::System::GetInstance()->Alloc(0x314, "AIFF Player Instance", 16, 0)); // 0x8214B3FC
+    lpState->sampleRate = 0.0f;
+    lpState->pPlayerState = apPlayerState;
+    lpState->submitPosition = 0;
+    lpState->playPosition = 0;
+    lpState->playSamples = 0;
+    lpState->memSize = aiMemSize;
+    lpState->status = STATUS_PLAYING;
+    lpState->playMode = 0;
+    lpState->numSampleFrames = 0;
+    lpState->numChannels = 0;
+    lpState->sampleSize = 0;
+    lpState->submittedPackets = 0;
+    lpState->fileSizeRemaining = aiMemSize;
+    lpState->bFirstFrame = 1;
+    lpState->pStream = 0;
+    lpState->pPreBufferChunk = 0;
+    lpState->numPreBuffered = 0;
+    lpState->packetHandle = SNDPKTPLAY_create(aiffMemPacketRelease, 0, lpState, lpState + 1, 0x218);
+    SNDplaysetdef(&lpState->spo);
+    SND_attrsetdef(&lpState->ssa);
+    // The X360 audio PDB declares findchunk(char* pMem, unsigned findid, int memsize); the player's buffer is `unsigned char*`
+    // (call at ARTIST 0x82B83274).
+    AIFFCOMMCHUNK* lpComm = reinterpret_cast<AIFFCOMMCHUNK*>(findchunk(reinterpret_cast<char*>(apMem), 0x434F4D4D, aiMemSize)); // "COMM"
+    ENDIAN::CopyU(lsNumChannels, lpComm->numChannels);
+    ENDIAN::CopyU(luNumSampleFrames, lpComm->numSampleFrames);
+    ENDIAN::CopyU(lsSampleSize, lpComm->sampleSize);
+    ENDIAN::Copy(lpState->numChannels, lsNumChannels);
+    ENDIAN::Copy(lpState->numSampleFrames, luNumSampleFrames);
+    ENDIAN::Copy(lpState->sampleSize, lsSampleSize);
+    memcpy(lacSampleRate, lpComm->sampleRate, 10);
+    lpState->sampleRate = ReadIeeeExtendedHighLow(lacSampleRate);
+    if (lpState->sampleSize >= 1 && lpState->sampleSize <= 8)
+        lpState->sampleSize = 1;
+    if (lpState->sampleSize > 8 && lpState->sampleSize <= 16)
+        lpState->sampleSize = 2;
+    if (lpState->sampleSize > 16 && lpState->sampleSize <= 24)
+        lpState->sampleSize = 3;
+    if (lpState->sampleSize > 24 && lpState->sampleSize <= 32)
+        lpState->sampleSize = 4;
+    lpState->ssa.fxlevel0 = 0x7F;
+    lpState->ssf.channels = lpState->numChannels;
+    lpState->ssf.samplerep = 7;
+    lpState->ssf.samplerate = static_cast<unsigned short>(lpState->sampleRate);
+    // 0x820D6E84: 127.0f (loaded at 0x82B833DC).
+    lpState->spo.vol = SNDI_ftoiround(lpState->pPlayerState->volume * 127.0f);
+    // 0x821478DC: 4096.0f (loaded at 0x82B83420).
+    lpState->spo.pitchmult = SNDI_ftoiround(lpState->pPlayerState->pitch * 4096.0f);
+    // 0x820D6E84: 127.0f.
+    lpState->spo.drylevel = SNDI_ftoiround(lpState->pPlayerState->dry * 127.0f);
+    lpState->spo.lowpasscutoff = SNDI_ftoiround(lpState->pPlayerState->lowpass);
+    lpState->spo.highpasscutoff = SNDI_ftoiround(lpState->pPlayerState->highpass);
+    // 0x820D6E84: 127.0f.
+    lpState->spo.fxlevel0 = SNDI_ftoiround(lpState->pPlayerState->wet[0] * 127.0f);
+    // The default azimuth of each leg (as wavePlayMem does).
+    const u8* lpRow = gAzimuthSpacingsLut[lpState->ssf.channels - 1];
+    for (s32 i = 0; i < lpState->ssf.channels; ++i)
+        lpState->ssa.azimuth[i] = lpRow[i] << 8;
+    lpState->sHandle = SNDPKTPLAY_start(lpState->packetHandle, &lpState->ssf, &lpState->ssa, &lpState->spo);
+    // As above (call at ARTIST 0x82B83578); the samples start after the chunk's sixteen-byte header (ARTIST addi r11,r3,0x10 at
+    // 0x82B8357C).
+    char* lpSound = findchunk(reinterpret_cast<char*>(apMem), 0x53534E44, aiMemSize); // "SSND"
+    lpState->pMem = reinterpret_cast<unsigned char*>(lpSound + 0x10);
+    lpState->pCodaBuffer[0] = static_cast<unsigned char*>(
+        rw::audio::core::System::GetInstance()->Alloc(0x4000, "Aiff Player decode buffers", 16, 0)); // 0x8214B414
+    for (int liIndex = 0; liIndex < 4; ++liIndex)
+    {
+        lpState->pCodaBuffer[liIndex] = lpState->pCodaBuffer[0] + liIndex * 0x1000;
+        lpState->pChunkBeingProcessed[liIndex] = 0;
+        lpState->codaBufferStatus[liIndex] = AIFF_CODA_BUFFER_READY;
+    }
+    lpState->streamerChunkSize = lpState->sampleSize << 11;
+    if (lpState->sampleSize == 1)
+        lpState->pDecoder = new Snd::CSign8IntDecS16;
+    if (lpState->sampleSize == 2)
+        lpState->pDecoder = new Snd::CSign16BigIntDecS16;
+    else if (lpState->sampleSize == 3)
+        lpState->pDecoder = new Snd::CSign24bIntDecS16;
+    lpState->pDecoder->SetState(&lpState->numChannels);
+    lpState->fileSizeRemaining = lpState->numChannels * lpState->sampleSize * lpState->numSampleFrames;
+    for (int liIndex = 0; liIndex < 4; ++liIndex)
+    {
+        if (lpState->submitPosition < lpState->memSize)
+        {
+            unsigned long lulBytes;
+            if (lpState->sampleSize > 1)
+                lulBytes = lpState->streamerChunkSize;
+            else
+                lulBytes = lpState->streamerChunkSize / lpState->sampleSize;
+            if (lulBytes > lpState->fileSizeRemaining)
+                lulBytes = lpState->fileSizeRemaining;
+            unsigned long lulFrames = lulBytes / (lpState->numChannels * lpState->sampleSize);
+            lpState->pDecoder->Feed(lpState->pMem, lulBytes, lulFrames);
+            for (int liChannel = 0; liChannel < lpState->numChannels; ++liChannel)
+            {
+                // The decode buffer is a byte block (PDB pCodaBuffer `unsigned char*[4]`); each channel's s16 samples fill a slice of it
+                // (PDB pDstBuf `short*[6]`; ARTIST adds the slice offset to the buffer at 0x82B83784, stores it at 0x82B8378C).
+                lapDstBuf[liChannel] = reinterpret_cast<short*>(
+                    lpState->pCodaBuffer[liIndex] + (0x4000 / (lpState->numChannels * 4)) * liChannel);
+                lPacket.psamples[liChannel] = lapDstBuf[liChannel];
+            }
+            lpState->pDecoder->Decode(lapDstBuf, lulFrames);
+            lPacket.numframes = lulFrames;
+            lPacket.continuation = liIndex > 0;
+            SNDPKTPLAY_submit(lpState->packetHandle, &lPacket);
+            lpState->submittedPackets += 1;
+            lpState->playPosition += lulBytes;
+            lpState->playSamples += lulFrames;
+            lpState->submitPosition += lulBytes;
+            lpState->pMem += lulBytes;
+            lpState->fileSizeRemaining -= lulBytes;
+        }
+    }
+    return lpState;
+}
+
+// ARTIST 0x82B82B58 (the X360 audio PDB's parameters pPlayerState, pMem, memSize, an unused `char*`, pStream, parsedSize,
+// fileSize and locals sampleRate, numSampleFrames, sampleSize, numChannels; the fileSize argument is not read). Play an AIFF
+// file through the stream: aiffPlayMem's reading of the "COMM" and "SSND" chunks over the first buffer the caller holds, wavePlayFile's
+// locking, offset return and chunk loop (GP_AIFF_submitPacketData); the decoders for sample sizes two and three only.
+void* aiffPlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize, char*, StreamHandle* apStream,
+                   unsigned int* apSizeParsed, int aiFileSize)
+{
+    char lacSampleRate[10];
+    unsigned int luNumSampleFrames;
+    short lsSampleSize;
+    short lsNumChannels;
+    rw::audio::core::System::GetInstance()->Lock();
+    AIFFSTATE* lpState = static_cast<AIFFSTATE*>(
+        rw::audio::core::System::GetInstance()->Alloc(0x314, "AIFF Player Instance", 16, 0)); // 0x8214B3C8
+    rw::audio::core::System::GetInstance()->Unlock();
+    lpState->pPlayerState = apPlayerState;
+    lpState->pStream = apStream;
+    lpState->pMem = apMem;
+    lpState->memSize = aiMemSize;
+    lpState->sampleRate = 0.0f;
+    lpState->submitPosition = 0;
+    lpState->playPosition = 0;
+    lpState->playSamples = 0;
+    lpState->status = STATUS_PLAYING;
+    lpState->numSampleFrames = 0;
+    lpState->numChannels = 0;
+    lpState->sampleSize = 0;
+    lpState->submittedPackets = 0;
+    lpState->streamerChunkSize = 0;
+    lpState->numPreBuffered = 0;
+    lpState->pPreBufferChunk = 0;
+    SNDplaysetdef(&lpState->spo);
+    SND_attrsetdef(&lpState->ssa);
+    rw::audio::core::System::GetInstance()->Lock();
+    lpState->pCodaBuffer[0] = static_cast<unsigned char*>(
+        rw::audio::core::System::GetInstance()->Alloc(0x4000, "Aiff Player decode buffers", 16, 0)); // 0x8214B3E0
+    rw::audio::core::System::GetInstance()->Unlock();
+    for (int liIndex = 0; liIndex < 4; ++liIndex)
+    {
+        lpState->pCodaBuffer[liIndex] = lpState->pCodaBuffer[0] + liIndex * 0x1000;
+        lpState->pChunkBeingProcessed[liIndex] = 0;
+        lpState->codaBufferStatus[liIndex] = AIFF_CODA_BUFFER_READY;
+    }
+    lpState->packetHandle = SNDPKTPLAY_create(aiffFilePacketRelease, 0, lpState, lpState + 1, 0x218);
+    // The X360 audio PDB declares findchunk(char* pMem, unsigned findid, int memsize); the player's buffer is `unsigned char*`
+    // (call at ARTIST 0x82B82CD8).
+    AIFFCOMMCHUNK* lpComm = reinterpret_cast<AIFFCOMMCHUNK*>(findchunk(reinterpret_cast<char*>(apMem), 0x434F4D4D, aiMemSize)); // "COMM"
+    ENDIAN::CopyU(lsNumChannels, lpComm->numChannels);
+    ENDIAN::CopyU(luNumSampleFrames, lpComm->numSampleFrames);
+    ENDIAN::CopyU(lsSampleSize, lpComm->sampleSize);
+    ENDIAN::Copy(lpState->numChannels, lsNumChannels);
+    ENDIAN::Copy(lpState->numSampleFrames, luNumSampleFrames);
+    ENDIAN::Copy(lpState->sampleSize, lsSampleSize);
+    memcpy(lacSampleRate, lpComm->sampleRate, 10);
+    lpState->sampleRate = ReadIeeeExtendedHighLow(lacSampleRate);
+    if (lpState->sampleSize >= 1 && lpState->sampleSize <= 8)
+        lpState->sampleSize = 1;
+    else if (lpState->sampleSize > 8 && lpState->sampleSize <= 16)
+        lpState->sampleSize = 2;
+    else if (lpState->sampleSize > 16 && lpState->sampleSize <= 24)
+        lpState->sampleSize = 3;
+    else if (lpState->sampleSize > 24 && lpState->sampleSize <= 32)
+        lpState->sampleSize = 4;
+    lpState->ssf.channels = lpState->numChannels;
+    lpState->ssf.samplerep = 7;
+    lpState->ssf.samplerate = static_cast<unsigned short>(lpState->sampleRate);
+    lpState->ssa.fxlevel0 = 0x7F;
+    // 0x820D6E84: 127.0f.
+    lpState->spo.vol = SNDI_ftoiround(lpState->pPlayerState->volume * 127.0f);
+    // 0x821478DC: 4096.0f.
+    lpState->spo.pitchmult = SNDI_ftoiround(lpState->pPlayerState->pitch * 4096.0f);
+    // 0x820D6E84: 127.0f.
+    lpState->spo.drylevel = SNDI_ftoiround(lpState->pPlayerState->dry * 127.0f);
+    lpState->spo.lowpasscutoff = SNDI_ftoiround(lpState->pPlayerState->lowpass);
+    lpState->spo.highpasscutoff = SNDI_ftoiround(lpState->pPlayerState->highpass);
+    // 0x820D6E84: 127.0f.
+    lpState->spo.fxlevel0 = SNDI_ftoiround(lpState->pPlayerState->wet[0] * 127.0f);
+    const u8* lpRow = gAzimuthSpacingsLut[lpState->ssf.channels - 1];
+    for (s32 i = 0; i < lpState->ssf.channels; ++i)
+        lpState->ssa.azimuth[i] = lpRow[i] << 8;
+    rw::audio::core::System::GetInstance()->Lock();
+    lpState->sHandle = SNDPKTPLAY_start(lpState->packetHandle, &lpState->ssf, &lpState->ssa, &lpState->spo);
+    rw::audio::core::System::GetInstance()->Unlock();
+    // As above (call at ARTIST 0x82B82FF4); the samples start after the chunk's sixteen-byte header (ARTIST addi r11,r3,0x10 at
+    // 0x82B82FF8).
+    char* lpSound = findchunk(reinterpret_cast<char*>(apMem), 0x53534E44, aiMemSize); // "SSND"
+    lpState->pMem = reinterpret_cast<unsigned char*>(lpSound + 0x10);
+    *apSizeParsed = lpState->pMem - apMem;
+    lpState->streamerChunkSize = lpState->sampleSize << 11;
+    if (lpState->sampleSize != 1)
+    {
+        rw::audio::core::System::GetInstance()->Lock();
+        if (lpState->sampleSize == 2)
+            lpState->pDecoder = new Snd::CSign16BigIntDecS16;
+        else if (lpState->sampleSize == 3)
+            lpState->pDecoder = new Snd::CSign24bIntDecS16;
+        rw::audio::core::System::GetInstance()->Unlock();
+    }
+    lpState->pDecoder->SetState(&lpState->numChannels);
+    lpState->playMode = 1;
+    lpState->bFirstFrame = 1;
+    for (int liIndex = 0; liIndex < 4 && static_cast<unsigned int>(aiMemSize - *apSizeParsed) > lpState->streamerChunkSize;
+         ++liIndex)
+    {
+        GP_AIFF_submitPacketData(lpState, lpState->pMem, lpState->streamerChunkSize, liIndex, liIndex > 0);
+        *apSizeParsed += lpState->streamerChunkSize;
+        lpState->numPreBuffered += 1;
+        lpState->pMem += lpState->streamerChunkSize;
+        lpState->fileSizeRemaining -= lpState->streamerChunkSize;
+    }
+    lpState->status = STATUS_PLAYING;
     return lpState;
 }
 

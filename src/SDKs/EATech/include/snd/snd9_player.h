@@ -100,6 +100,21 @@ struct AIFCCHUNK
     char form[4];
 };
 
+// The AIFF "COMM" chunk the AIFF players read: the PDB has no type for it, so the layout is the AIFF format's own (ARTIST
+// reads numChannels at +8, numSampleFrames at +0xA, sampleSize at +0xE and the ten-byte extended sample rate at +0x10:
+// aiffPlayMem 0x82B8328C..0x82B832B0, 0x82B83280). PROVISIONAL NAME: no PDB / MAP name found.
+struct AIFFCOMMCHUNK
+{
+    char id[4];
+    char size[4];
+    char numChannels[2];
+    char numSampleFrames[4];
+    char sampleSize[2];
+    char sampleRate[10];
+};
+
+CGS_STATIC_ASSERT((sizeof(AIFFCOMMCHUNK) == 0x1A), "AIFF COMM chunk");
+CGS_STATIC_ASSERT((offsetof(AIFFCOMMCHUNK, sampleRate) == 0x10), "AIFF COMM chunk sample rate");
 CGS_STATIC_ASSERT((sizeof(CHUNK) == 8), "PDB Snd9::CHUNK");
 CGS_STATIC_ASSERT((sizeof(WAVECCHUNK) == 34), "PDB Snd9::WAVECCHUNK");
 CGS_STATIC_ASSERT((offsetof(WAVECCHUNK, format) == 8), "PDB Snd9::WAVECCHUNK::format");
@@ -279,6 +294,14 @@ void mp3VariableTimerCallback(void* apUser);
 void* mp3PlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize, char*, StreamHandle* apStream,
                   unsigned int* apSizeParsed, int aiFileSize);
 void* mp3PlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize);
+void* wavePlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize);
+void* aiffPlayMem(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize);
+void* aiffPlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize, char*, StreamHandle* apStream,
+                   unsigned int* apSizeParsed, int aiFileSize);
+double ConvertFromIeeeExtended(char* apBytes);
+inline int skipID3Tag(const unsigned char* apMem);
+void* wavePlayFile(PlayerState* apPlayerState, unsigned char* apMem, int aiMemSize, char*, StreamHandle* apStream,
+                   unsigned int* apSizeParsed, int aiFileSize);
 Result mp3GetCurPosInTime(void* apState, float* apfPosition);
 Result mp3GetLengthInTime(void* apState, float* apfLength);
 Result mp3Stop(void* apState);
