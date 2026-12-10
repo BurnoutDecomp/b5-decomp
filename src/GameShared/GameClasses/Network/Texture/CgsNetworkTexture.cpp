@@ -149,7 +149,7 @@ namespace CgsNetwork
     bool NetworkTexture::Prepare(char* lacTextureBuffer, s32 liTextureBufferSize, s32 liWidth,
                                  s32 liHeight, renderengine::PixelFormat lFormat)
     {
-        CGS_ASSERT(lacTextureBuffer, "lacTextureBuffer");
+        CGS_ASSERT_AT(lacTextureBuffer, "lacTextureBuffer", CGS_ARTIST_FILE, 109 /* ARTIST 0x82893AC8, li r5 0x6D */);
 
         miWidth        = liWidth;
         miHeight       = liHeight;
@@ -161,8 +161,8 @@ namespace CgsNetwork
         mbTextureAllocatedFromHeap = false;
         mbIsUncompressedYUV        = false;
 
-        CGS_ASSERT(GetTextureSize() <= liTextureBufferSize,
-                   "GetTextureSize() <= liTextureBufferSize");
+        CGS_ASSERT_AT(GetTextureSize() <= liTextureBufferSize,
+                   "GetTextureSize() <= liTextureBufferSize", CGS_ARTIST_FILE, 125 /* ARTIST 0x82893B38, li r5 0x7D */);
         (void)liTextureBufferSize;
         return true;
     }

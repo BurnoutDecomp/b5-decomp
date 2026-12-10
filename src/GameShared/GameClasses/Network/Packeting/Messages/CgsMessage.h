@@ -38,6 +38,10 @@ namespace CgsSystem { class Time; class DateAndTime; }
 
 namespace CgsNetwork
 {
+    // DWARF CgsMessage.h:36: the tolerance (in frames) within which the frame translations are cross-checked
+    // against the float reference; ARTIST 0x828806F0.. compares the frame distance with 0x5555.
+    const u16 KU16_DEFAULT_TOLERANCE = 21845;
+
     // Flag bits (CgsNetworkConstants.h / CgsMessage.h:40-43).
     const u8 KX8_FLAGS_VALID    = 1;
     const u8 KX8_FLAGS_RELIABLE = 2;

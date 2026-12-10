@@ -567,9 +567,8 @@ void NetworkPlayer::SendMessages()
                    "liMessageIndex >= 0", CGS_ARTIST_FILE, 471);
         CGS_ASSERT_AT(liResendIndex < ReliableMessageManager::KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER,
                    "liMessageIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER", CGS_ARTIST_FILE, 472);
-        CGS_ASSERT(liResendIndex >= 0, "liIndex >= 0");
-        CGS_ASSERT_AT(liResendIndex < ReliableMessageManager::KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER,
-                   "liIndex < KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER", CGS_ARTIST_CGSRELIABLEMESSAGEMANAGER_H_FILE, 314);
+        // GetBufferedReliableMessage carries its own range asserts (CgsReliableMessageManager.h:313 / :314),
+        // as ARTIST's SendMessages 0x82899C50 shows: one pair, no copy at the call site.
 
         ReliableMessageManager::BufferedSendMessageData* lpEntry =
             lReliableManager.GetBufferedReliableMessage(liResendIndex);
@@ -616,8 +615,8 @@ void NetworkPlayer::SendMessages()
             if (!mpPlayerManager->AckNeedsSending(mPlayerID, liAck))
                 continue;
 
-            CGS_ASSERT(liAck >= 0, "liIndex >= 0");
-            CGS_ASSERT_AT(liAck < PlayerManager::KI_MAX_ACKS_TO_BUFFER, "liIndex < KI_MAX_ACKS_TO_BUFFER", CGS_ARTIST_CGSPLAYERMANAGER_H_FILE, 542);
+            // GetAck / GetNack carry their own range asserts (CgsPlayerManager.h:541-542 / :561-562): ARTIST fires one
+            // pair per accessor (0x82899C50), so no copy here.
 
             SignalMessage* lpAck = mpPlayerManager->GetAck(liAck);
             lapSignalMessages[liNumSignalMessages++] = lpAck;
@@ -633,8 +632,8 @@ void NetworkPlayer::SendMessages()
             if (!mpPlayerManager->NackNeedsSending(mPlayerID, liNack))
                 continue;
 
-            CGS_ASSERT(liNack >= 0, "liIndex >= 0");
-            CGS_ASSERT_AT(liNack < PlayerManager::KI_MAX_NACKS_TO_BUFFER, "liIndex < KI_MAX_NACKS_TO_BUFFER", CGS_ARTIST_CGSPLAYERMANAGER_H_FILE, 562);
+            // GetAck / GetNack carry their own range asserts (CgsPlayerManager.h:541-542 / :561-562): ARTIST fires one
+            // pair per accessor (0x82899C50), so no copy here.
 
             lapSignalMessages[liNumSignalMessages++] = mpPlayerManager->GetNack(liNack);
         }

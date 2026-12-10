@@ -698,10 +698,10 @@ namespace CgsNetwork
     void ServerInterfacePlayerInfo::LoadSettingsCallback(DirtySock::LobbySettingRefT* /*lpRef*/,
                                                          s32 liResult, void* lpData)
     {
-        CGS_ASSERT(lpData, "lpData");
+        CGS_ASSERT_AT(lpData, "lpData", CGS_ARTIST_FILE, 1077 /* ARTIST sub_828793B8 0x828793F0 */);
         ServerInterfacePlayerInfo* lpPlayerInfoComponent =
             static_cast<ServerInterfacePlayerInfo*>(lpData);
-        CGS_ASSERT(lpPlayerInfoComponent, "lpPlayerInfoComponent");
+        CGS_ASSERT_AT(lpPlayerInfoComponent, "lpPlayerInfoComponent", CGS_ARTIST_FILE, 1079 /* ARTIST 0x8287940C */);
 
         const DSErrorToServerInterfaceErrorTable& lEntry =
             KA_DS_ERROR_TABLE_LOOKUP[lpPlayerInfoComponent->meCurrentAction];

@@ -121,10 +121,16 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lpfCallback, "lCallback", CGS_ARTIST_FILE, 242 /* ARTIST 0x8256B350 */);
         CGS_ASSERT_AT(meSubState == E_SUBSTATE_COUNT, "meSubState == E_SUBSTATE_COUNT",
                       CGS_ARTIST_FILE, 243 /* ARTIST 0x8256B378 */);
-        CGS_ASSERT(leSuspensionType >= E_SUSPENSION_TYPE_OFFLINE
-                       && leSuspensionType < E_SUSPENSION_TYPE_COUNT,
-                   "(leSuspensionType >= E_SUSPENSION_TYPE_OFFLINE) && "
-                   "(leSuspensionType < E_SUSPENSION_TYPE_COUNT)");
+        // The range check on leSuspensionType is folded away in every inlined ARTIST copy (the callers pass constants:
+        // StateManager::SuspendToLeaveGame 0x8256B2C0 fires only 'lCallback' 242 and 'meSubState' 243), so no ARTIST
+        // site loads its line; the statement after line 243 is INFERRED (244). Measured net r48: dropping the assert
+        // takes five exact callers out of BrnNetworkManagerUnity (UpdateLaunching, SuspendToLeaveGame,
+        // CreateGameFinishedCallback, QuickJoinFinishedCallback, UpdateLogin), because the XDK sizes the inline
+        // candidate before it folds the condition.
+        CGS_ASSERT_AT(leSuspensionType >= E_SUSPENSION_TYPE_OFFLINE
+                          && leSuspensionType < E_SUSPENSION_TYPE_COUNT,
+                      "(leSuspensionType >= E_SUSPENSION_TYPE_OFFLINE) && "
+                      "(leSuspensionType < E_SUSPENSION_TYPE_COUNT)", CGS_ARTIST_FILE, 244);
 
         mCallback = lpfCallback;
         mpUserData = lpUserData;

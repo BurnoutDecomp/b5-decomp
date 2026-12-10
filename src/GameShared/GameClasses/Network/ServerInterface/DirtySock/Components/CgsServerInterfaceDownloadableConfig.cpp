@@ -234,8 +234,9 @@ namespace CgsNetwork
         DataIDToMemoryAddr* lpaDataIDToMemAddrs,
         int32_t liSize)
     {
-        CGS_ASSERT(lpaDataIDToMemAddrs != 0, "lpaDataIDToMemAddrs");
-        CGS_ASSERT(mpServerInterface != 0, "mpServerInterface");
+        // ARTIST holds no copy of this member (DWARF declares it, CgsServerInterfaceDownloadableConfig.h; its only
+        // asserts are GetConfigurationDataFromNews's, 0x82891708 / 0x82891758, lines 243 / 245), so no assert here:
+        // the two plain asserts this body carried had no ARTIST site and linked the local path.
 
         mpaDataIDToMemAddrs = lpaDataIDToMemAddrs;
         miMemAddrTableSize  = liSize;

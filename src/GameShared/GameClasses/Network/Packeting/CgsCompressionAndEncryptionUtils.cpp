@@ -346,9 +346,10 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
         }
         else
         {
-            CGS_ASSERT(lHeader.mu16Frame == KU16_INVALID_FRAME
+            CGS_ASSERT_AT(lHeader.mu16Frame == KU16_INVALID_FRAME
                            || lHeader.mu16Frame == lppMessagesToPack[liMessageIndex]->mu16Frame,
-                       "lHeader.mu16Frame == KU16_INVALID_FRAME || lHeader.mu16Frame == lppMessagesToPack[liMessageIndex]->GetU16Frame()");
+                       "lHeader.mu16Frame == KU16_INVALID_FRAME || lHeader.mu16Frame == lppMessagesToPack[liMessageIndex]->GetU16Frame()",
+                       CGS_ARTIST_FILE, 337 /* ARTIST 0x8288D5A8, li r5 0x151 */);
             lHeader.mu16Frame = lppMessagesToPack[liMessageIndex]->mu16Frame;
         }
 

@@ -49,26 +49,24 @@ namespace CgsNetwork
     // Step 5's multiply-add is fused on the console and is not here; that is a
     // sub-ULP difference in the last quantisation step, and the assert in step 6
     // bounds it.
-    void FloatQuantiser::Pack(float lfValue, float lfMin, float lfMax, s32 liNumBits,
+    void FloatQuantiser::Pack(float lfValue, float lfMinValue, float lfMaxValue, s32 liNumBitsUsed,
                               u32* lpuPackedValue)
     {
-        CGS_ASSERT_STREAM_AT(lfValue >= lfMin && lfValue <= lfMax,
-                             "Value " << lfValue << " is outside the range " << lfMin << ":" << lfMax << "\n",
+        // DWARF CgsFloatQuantiser.cpp:52 lists one local, `lfFraction` (:57), the Clamp<float> call and the
+        // streamed assert's StrStream (:54).
+        float lfFraction;
+
+        CGS_ASSERT_STREAM_AT(lfValue >= lfMinValue && lfValue <= lfMaxValue,
+                             "Value " << lfValue << " is outside the range " << lfMinValue << ":" << lfMaxValue << "\n",
                              CGS_ARTIST_CGSFLOATQUANTISER_FILE, 54);
 
-        // DWARF CgsFloatQuantiser.cpp:57 lists `lfFraction` and the rw::math::fpu::Clamp<float> call
-        // (two fsels, lower bound first).
-        const float lfClamped = rw::math::fpu::Clamp(lfValue, lfMin, lfMax);
+        lfValue = rw::math::fpu::Clamp(lfValue, lfMinValue, lfMaxValue);
 
-        const s32 liRange   = 1 << liNumBits;   // 2^numBits (asm r11 = slw 1, numBits)
-        const s32 liDivisor = liRange - 1;      // signed, via extsw -> fcfid -> frsp
+        lfFraction = (lfValue - lfMinValue) / (lfMaxValue - lfMinValue);
 
-        const float lfFraction = (lfClamped - lfMin) / (lfMax - lfMin);
-        const u32   luPacked   = static_cast<u32>(lfFraction * static_cast<float>(liDivisor) + 0.5f);
+        *lpuPackedValue = static_cast<u32>(lfFraction * static_cast<float>((1 << liNumBitsUsed) - 1) + 0.5f);
 
-        *lpuPackedValue = luPacked;
-
-        CGS_ASSERT_AT(luPacked < static_cast<u32>(liRange),
+        CGS_ASSERT_AT(*lpuPackedValue < static_cast<u32>(1 << liNumBitsUsed),
                    "*lpuPackedValue < static_cast<uint32_t>(1 << liNumBitsUsed)", CGS_ARTIST_CGSFLOATQUANTISER_FILE, 62);
     }
 
@@ -105,73 +103,60 @@ namespace CgsNetwork
     }
 
     // ---- Pack (resolution form) --------------------------------------------------
-    // Assert the value is inside [min, max], clamp it anyway (two fsels, lower bound
-    // first), then count whole steps of 2 * resolution from min, rounding half up. The bit
-    // count is the smallest n with (1 << n) > the rounded step count of the whole range;
-    // the range quotient is rounded in double precision, the value's in single. The
-    // packed value is stored before the fits-in-n-bits assert.
-    void FloatQuantiser::Pack(float lfValue, float lfMin, float lfMax, float lfResolution,
+    // DWARF CgsFloatQuantiser.cpp:81: one local, lfIncrement (:83), the Clamp<float> and GetNumBits calls and the
+    // streamed assert's StrStream (:85). ARTIST keeps no out-of-line GetNumBits (the header-inline member is
+    // expanded here, the PS3 line table shows its body under CgsFloatQuantiser.h:131..136).
+    void FloatQuantiser::Pack(float lfValue, float lfMinValue, float lfMaxValue, float lfMaxAcceptableError,
                               u32* lpuPackedValue, s32* lpiNumBitsUsed)
     {
-        CGS_ASSERT(!(lfValue < lfMin) && lfValue <= lfMax,
-                   "Value  is outside the range :");
+        float lfIncrement;
 
-        const float lfIncrement = lfResolution * 2.0f;
+        CGS_ASSERT_STREAM_AT(!(lfValue < lfMinValue) && lfValue <= lfMaxValue,
+                             "Value " << lfValue << " is outside the range " << lfMinValue << ":" << lfMaxValue << "\n",
+                             CGS_ARTIST_CGSFLOATQUANTISER_FILE, 85);
 
-        float lfClamped = ((lfMin - lfValue) >= 0.0f) ? lfMin : lfValue;
-        lfClamped       = ((lfMax - lfClamped) >= 0.0f) ? lfClamped : lfMax;
+        lfIncrement = lfMaxAcceptableError * 2.0f;
+        lfValue     = rw::math::fpu::Clamp(lfValue, lfMinValue, lfMaxValue);
 
         CGS_ASSERT_AT(lfIncrement > 0.0f, "lfIncrement > 0.0f", CGS_ARTIST_CGSFLOATQUANTISER_FILE, 88);
 
-        const float  lfSteps    = (lfClamped - lfMin) / lfIncrement + 0.5f;
-        const double ldMaxSteps = static_cast<double>((lfMax - lfMin) / lfIncrement) + 0.5;
+        *lpuPackedValue = static_cast<u32>((lfValue - lfMinValue) / lfIncrement + 0.5f);
+        *lpiNumBitsUsed = GetNumBits(lfMinValue, lfMaxValue, lfMaxAcceptableError);
 
-        // fctidz + stfiwx: the low word of the saturated 64-bit step count.
-        *lpuPackedValue = static_cast<u32>(lfSteps);
-
-        // fctiwz saturates, so an unbounded range (max FLT_MAX) counts 0x7FFFFFFF steps and
-        // the bit loop below ends at 31 bits.
-        const u32 luNumValues = static_cast<u32>(static_cast<s32>(ldMaxSteps)) + 1u;
-        s32 liNumBits = 0;
-        if (luNumValues != 0)
-        {
-            do
-            {
-                ++liNumBits;
-            }
-            while ((1u << liNumBits) < luNumValues);
-        }
-        *lpiNumBitsUsed = liNumBits;
-
-        CGS_ASSERT_AT(*lpuPackedValue < (1u << liNumBits),
+        CGS_ASSERT_AT(*lpuPackedValue < (1u << *lpiNumBitsUsed),
                    "*lpuPackedValue < static_cast<uint32_t>( 1 << *lpiNumBitsUsed )", CGS_ARTIST_CGSFLOATQUANTISER_FILE, 94);
     }
 
     // ---- UnPack (resolution form) ------------------------------------------------
-    // value = min + packed * (2 * resolution) (one fused multiply-add on the console),
-    // asserted inside [min, max], then clamped: two fsels, then the explicit bound checks.
-    void FloatQuantiser::UnPack(float* lpfValue, float lfMin, float lfMax, float lfResolution,
+    // DWARF CgsFloatQuantiser.cpp:147: locals lfIncrement (:149) and lfValue (:150), the Clamp<float> call and the
+    // streamed assert's StrStream (:156). value = min + packed * (2 * resolution) (one fused multiply-add on the
+    // console), asserted inside [min, max], then clamped: two fsels, then the explicit bound checks.
+    void FloatQuantiser::UnPack(float* lpfValue, float lfMinValue, float lfMaxValue, float lfMaxAcceptableError,
                                 u32 luPackedValue)
     {
-        const float lfValue = (lfResolution * 2.0f) * static_cast<float>(luPackedValue) + lfMin;
+        float lfIncrement;
+        float lfValue;
 
-        CGS_ASSERT(!(lfValue < lfMin) && lfValue <= lfMax,
-                   "Value  is outside the range :");
+        lfIncrement = lfMaxAcceptableError * 2.0f;
+        lfValue     = lfIncrement * static_cast<float>(luPackedValue) + lfMinValue;
 
-        float lfClamped = ((lfMin - lfValue) >= 0.0f) ? lfMin : lfValue;
-        lfClamped       = ((lfMax - lfClamped) >= 0.0f) ? lfClamped : lfMax;
+        CGS_ASSERT_STREAM_AT(!(lfValue < lfMinValue) && lfValue <= lfMaxValue,
+                             "Value " << lfValue << " is outside the range " << lfMinValue << ":" << lfMaxValue << "\n",
+                             CGS_ARTIST_CGSFLOATQUANTISER_FILE, 156);
 
-        if (lfClamped < lfMin)
+        lfValue = rw::math::fpu::Clamp(lfValue, lfMinValue, lfMaxValue);
+
+        if (lfValue < lfMinValue)
         {
-            *lpfValue = lfMin;
+            *lpfValue = lfMinValue;
         }
-        else if (lfClamped > lfMax)
+        else if (lfValue > lfMaxValue)
         {
-            *lpfValue = lfMax;
+            *lpfValue = lfMaxValue;
         }
         else
         {
-            *lpfValue = lfClamped;
+            *lpfValue = lfValue;
         }
     }
 }

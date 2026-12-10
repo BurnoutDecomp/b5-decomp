@@ -314,8 +314,8 @@ namespace CgsNetwork
     s32 BuddyManagerBase::_SortBuddyFunction(void* /*lpUserData*/, s32 /*liSortContext*/,
                                              void* lpHLBBuddy1, void* lpHLBBuddy2)
     {
-        CGS_ASSERT(lpHLBBuddy1, "lpHLBBuddy1");
-        CGS_ASSERT(lpHLBBuddy2, "lpHLBBuddy2");
+        CGS_ASSERT_AT(lpHLBBuddy1, "lpHLBBuddy1", CGS_ARTIST_FILE, 1306 /* ARTIST 0x8287DCA0 */);
+        CGS_ASSERT_AT(lpHLBBuddy2, "lpHLBBuddy2", CGS_ARTIST_FILE, 1307 /* ARTIST 0x8287DCC4 */);
 
         const char* lpcName2 = HLBBudGetName(static_cast<HLBBudT*>(lpHLBBuddy2));
         const char* lpcName1 = HLBBudGetName(static_cast<HLBBudT*>(lpHLBBuddy1));

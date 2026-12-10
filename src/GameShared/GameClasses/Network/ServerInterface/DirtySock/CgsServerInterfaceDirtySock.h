@@ -372,6 +372,7 @@ namespace CgsNetwork
         {
             // DWARF CgsServerInterfaceDirtySock.h:836 declares the accessor; its assert sits two lines below, as
             // SetConnApiComponentCallback's does below its :828 (ARTIST 0x828982A0 loads :830 for that one).
+            // ARTIST's ConnApiCallback 0x82875AC8 inlines this body and fires line 838 at 0x82875B80.
             CGS_ASSERT_AT(GetComponent(leComponent) != 0,
                           "The component hasn't been registered!", CGS_ARTIST_CGSSERVERINTERFACEDIRTYSOCK_FILE, 838);
             return maComponents[leComponent].mConnApiCallback;

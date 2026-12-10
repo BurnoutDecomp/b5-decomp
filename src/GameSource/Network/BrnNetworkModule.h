@@ -259,12 +259,15 @@ namespace BrnNetwork
                 CGS_ARTIST_BRNNETWORKMODULE_FILE, 431);
             return &mPlayerVehicleControls;
         }
-        // DecFIGS BrnNetworkModule.h:358 (header inline).
+        // DecFIGS BrnNetworkModule.h:358 (header inline). ARTIST's out-of-line copy 0x82581658 (called from
+        // BrnNetworkPlayer::HandleSendingUpdateMessage 0x8258EA3C) fires the streamed assert with line 360 (li r5,0x168;
+        // FireAssert 0x825816E4): the declaration line plus two, as GetPlayerVehicleControls (:429 -> :431,
+        // 0x82581834) and every other accessor of this class.
         const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* GetActiveRaceCarInterface() const
         {
             CGS_ASSERT_STREAM_AT(mbIsUpdating,
                 "Can not use this function unless module is updating\n",
-                CGS_ARTIST_BRNNETWORKMODULE_FILE, 358);
+                CGS_ARTIST_BRNNETWORKMODULE_FILE, 360);
             return &mActiveRaceCarInterface;
         }
         // DecFIGS BrnNetworkModule.h:310 (header inline).

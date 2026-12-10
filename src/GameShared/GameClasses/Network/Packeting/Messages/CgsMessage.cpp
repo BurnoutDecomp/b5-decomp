@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"             // gpDebugPrint
 #include "GameShared/GameClasses/Development/CgsStrStream.h"          // CgsDev::StrStream (streamed assert)
 #include "rw/math/vpu/vector3_operation.h"                              // Min / Max / Magnitude
+#include "rw/math/fpu/scalar_operation.h"                              // rw::math::fpu::Abs (the frame distance)
 
 #include <cmath>   // native CRT sin/cos
 #include <xtl.h>
@@ -957,39 +958,44 @@ namespace CgsNetwork
 
 namespace CgsNetwork
 {
-    namespace
+    // DWARF CgsMessage.cpp:34 / :35: file-scope uint16_t constants (internal linkage).
+    const u16 KU16_WRAP_FRAMES      = 65535;
+    const u16 KU16_HALF_WRAP_FRAMES = 32768;
+
+    // The frame and the current frame, lu16CurrentNumFrameWraps rings up, are summed in int and
+    // sign-extended into the 64-bit working values (ARTIST 0x828806C8: slwi / subf / add / extsw).
+    // DWARF CgsMessage.cpp:63..66 declares the four locals, :68 / :69 assign the two times.
+
+    u16 TranslateFrame50HzTo60Hz(u16 lu16Frame50Hz, u16 lu16CurrentFrame50Hz, u16 lu16CurrentNumFrameWraps50Hz)
     {
-        const u64 KU16_WRAP_FRAMES      = 65535;
-        const u64 KU16_HALF_WRAP_FRAMES = 32768;
-        const s32 KI_DEFAULT_TOLERANCE  = 21845;   // KU16_DEFAULT_TOLERANCE
-    }
+        u64 luCurrentTime50Hz;
+        u64 luEstimatedTime50Hz;
+        u16 lu16Frame60Hz;
+        bool lbNegativeTime = false;
 
-    // The frame and the current frame, lu16NumWraps rings up, are summed in 32 bits and
-    // sign-extended into the 64-bit working values.
+        luCurrentTime50Hz   = lu16CurrentFrame50Hz + lu16CurrentNumFrameWraps50Hz * KU16_WRAP_FRAMES;
+        luEstimatedTime50Hz = lu16Frame50Hz + lu16CurrentNumFrameWraps50Hz * KU16_WRAP_FRAMES;
 
-    u16 TranslateFrame50HzTo60Hz(u16 lu16Frame50Hz, u16 lu16CurrentFrame50Hz, u16 lu16NumWraps)
-    {
-        u64 luEstimatedTime50Hz =
-            static_cast<s32>(static_cast<u32>(lu16Frame50Hz) + static_cast<u32>(lu16NumWraps) * static_cast<u32>(KU16_WRAP_FRAMES));
-        const u64 luCurrentTime50Hz =
-            static_cast<s32>(static_cast<u32>(lu16CurrentFrame50Hz) + static_cast<u32>(lu16NumWraps) * static_cast<u32>(KU16_WRAP_FRAMES));
-
-        bool lbMirrored = false;
-        if (luEstimatedTime50Hz < luCurrentTime50Hz + KU16_HALF_WRAP_FRAMES)
+        // The arm ARTIST falls into first (0x82880700 blt to the late-frame arm) is the "estimate not before the
+        // current time" case, as the PS3 body lays it out too (CgsMessage.cpp:71 .. :79).
+        if (luEstimatedTime50Hz >= luCurrentTime50Hz + KU16_HALF_WRAP_FRAMES)
         {
-            if (!(luEstimatedTime50Hz + KU16_HALF_WRAP_FRAMES > luCurrentTime50Hz))
+            if (luEstimatedTime50Hz >= KU16_WRAP_FRAMES)
             {
-                luEstimatedTime50Hz += KU16_WRAP_FRAMES;
+                luEstimatedTime50Hz -= KU16_WRAP_FRAMES;
             }
-        }
-        else if (luEstimatedTime50Hz < KU16_WRAP_FRAMES)
-        {
-            lbMirrored          = true;
-            luEstimatedTime50Hz = KU16_WRAP_FRAMES - luEstimatedTime50Hz;
+            else
+            {
+                lbNegativeTime      = true;
+                luEstimatedTime50Hz = KU16_WRAP_FRAMES - luEstimatedTime50Hz;
+            }
         }
         else
         {
-            luEstimatedTime50Hz -= KU16_WRAP_FRAMES;
+            if (luEstimatedTime50Hz + KU16_HALF_WRAP_FRAMES <= luCurrentTime50Hz)
+            {
+                luEstimatedTime50Hz += KU16_WRAP_FRAMES;
+            }
         }
 
         CGS_ASSERT_AT((static_cast<u16>(luEstimatedTime50Hz - luCurrentTime50Hz) < KU16_HALF_WRAP_FRAMES)
@@ -997,44 +1003,52 @@ namespace CgsNetwork
                    "((uint16_t) (luEstimatedTime50Hz - luCurrentTime50Hz) < KU16_HALF_WRAP_FRAMES) || "
                    "((uint16_t) (luCurrentTime50Hz - luEstimatedTime50Hz) < KU16_HALF_WRAP_FRAMES)", CGS_ARTIST_FILE, 88);
 
-        u16 lu16Frame60Hz = static_cast<u16>(((luEstimatedTime50Hz * 12 + 5) / 10) % KU16_WRAP_FRAMES);
-        if (lbMirrored)
+        lu16Frame60Hz = ((luEstimatedTime50Hz * 12 + 5) / 10) % KU16_WRAP_FRAMES;
+        if (lbNegativeTime)
         {
-            lu16Frame60Hz = static_cast<u16>(KU16_WRAP_FRAMES - lu16Frame60Hz);
+            lu16Frame60Hz = KU16_WRAP_FRAMES - lu16Frame60Hz;
         }
 
-        s32 liFrameDistance = static_cast<s32>(lu16Frame50Hz) - static_cast<s32>(lu16CurrentFrame50Hz);
-        if (liFrameDistance < 0)
-        {
-            liFrameDistance = -liFrameDistance;
-        }
-
-        if (liFrameDistance < KI_DEFAULT_TOLERANCE)
+        if (rw::math::fpu::Abs(lu16Frame50Hz - lu16CurrentFrame50Hz) < KU16_DEFAULT_TOLERANCE)
         {
             const u16 lu16OldFrame60Hz = OLDTranslateFrame50HzTo60Hz(lu16Frame50Hz, lu16CurrentFrame50Hz,
-                                                                    lu16NumWraps);
-            if (lu16NumWraps <= 1000)
+                                                                    lu16CurrentNumFrameWraps50Hz);
+            if (lu16CurrentNumFrameWraps50Hz <= 1000)
             {
-                if (lu16NumWraps > 100)
+                // ARTIST 0x82880760.. fires three streamed asserts, one per tolerance band, at lines 120 / 131 / 140
+                // (li r5 0x78 / 0x83 / 0x8C; DWARF CgsMessage.cpp lists a StrStream local at :111 / :124 / :135).
+                if (lu16CurrentNumFrameWraps50Hz > 100)
                 {
-                    CGS_ASSERT(lu16Frame60Hz == lu16OldFrame60Hz
+                    CGS_ASSERT_STREAM_AT(lu16Frame60Hz == lu16OldFrame60Hz
                                    || lu16Frame60Hz == static_cast<u16>(lu16OldFrame60Hz - 1)
                                    || lu16Frame60Hz == static_cast<u16>(lu16OldFrame60Hz - 2)
                                    || lu16Frame60Hz == static_cast<u16>(lu16OldFrame60Hz + 1)
                                    || lu16Frame60Hz == static_cast<u16>(lu16OldFrame60Hz + 2),
-                               "Translate50HzTo60Hz(,,,) failed. lu16Frame60Hz= lu16OldFrame60Hz=");
+                               "Translate50HzTo60Hz(" << lu16Frame50Hz << "," << lu16CurrentFrame50Hz << ","
+                                   << lu16CurrentNumFrameWraps50Hz << "," << KU16_DEFAULT_TOLERANCE
+                                   << ") failed. lu16Frame60Hz=" << lu16Frame60Hz
+                                   << " lu16OldFrame60Hz=" << lu16OldFrame60Hz,
+                               CGS_ARTIST_FILE, 120);
                 }
-                else if (lu16NumWraps > 7)
+                else if (lu16CurrentNumFrameWraps50Hz > 7)
                 {
-                    CGS_ASSERT(lu16Frame60Hz == lu16OldFrame60Hz
+                    CGS_ASSERT_STREAM_AT(lu16Frame60Hz == lu16OldFrame60Hz
                                    || lu16Frame60Hz == static_cast<u16>(lu16OldFrame60Hz - 1)
                                    || lu16Frame60Hz == static_cast<u16>(lu16OldFrame60Hz + 1),
-                               "Translate50HzTo60Hz(,,,) failed lu16Frame60Hz= lu16OldFrame60Hz=");
+                               "Translate50HzTo60Hz(" << lu16Frame50Hz << "," << lu16CurrentFrame50Hz << ","
+                                   << lu16CurrentNumFrameWraps50Hz << "," << KU16_DEFAULT_TOLERANCE
+                                   << ") failed lu16Frame60Hz=" << lu16Frame60Hz
+                                   << " lu16OldFrame60Hz=" << lu16OldFrame60Hz,
+                               CGS_ARTIST_FILE, 131);
                 }
                 else
                 {
-                    CGS_ASSERT(lu16Frame60Hz == lu16OldFrame60Hz,
-                               "Translate50HzTo60Hz(,,,) failed lu16Frame60Hz= lu16OldFrame60Hz=");
+                    CGS_ASSERT_STREAM_AT(lu16Frame60Hz == lu16OldFrame60Hz,
+                               "Translate50HzTo60Hz(" << lu16Frame50Hz << "," << lu16CurrentFrame50Hz << ","
+                                   << lu16CurrentNumFrameWraps50Hz << "," << KU16_DEFAULT_TOLERANCE
+                                   << ") failed lu16Frame60Hz=" << lu16Frame60Hz
+                                   << " lu16OldFrame60Hz=" << lu16OldFrame60Hz,
+                               CGS_ARTIST_FILE, 140);
                 }
             }
         }
@@ -1042,29 +1056,36 @@ namespace CgsNetwork
         return lu16Frame60Hz;
     }
 
-    u16 TranslateFrame60HzTo50Hz(u16 lu16Frame60Hz, u16 lu16CurrentFrame60Hz, u16 lu16NumWraps)
+    u16 TranslateFrame60HzTo50Hz(u16 lu16Frame60Hz, u16 lu16CurrentFrame60Hz, u16 lu16CurrentNumFrameWraps60Hz)
     {
-        u64 luEstimatedTime60Hz =
-            static_cast<s32>(static_cast<u32>(lu16Frame60Hz) + static_cast<u32>(lu16NumWraps) * static_cast<u32>(KU16_WRAP_FRAMES));
-        const u64 luCurrentTime60Hz =
-            static_cast<s32>(static_cast<u32>(lu16CurrentFrame60Hz) + static_cast<u32>(lu16NumWraps) * static_cast<u32>(KU16_WRAP_FRAMES));
+        u64 luCurrentTime60Hz;
+        u64 luEstimatedTime60Hz;
+        u16 lu16Frame50Hz;
+        bool lbNegativeTime = false;
 
-        bool lbMirrored = false;
-        if (luEstimatedTime60Hz < luCurrentTime60Hz + KU16_HALF_WRAP_FRAMES)
+        luCurrentTime60Hz   = lu16CurrentFrame60Hz + lu16CurrentNumFrameWraps60Hz * KU16_WRAP_FRAMES;
+        luEstimatedTime60Hz = lu16Frame60Hz + lu16CurrentNumFrameWraps60Hz * KU16_WRAP_FRAMES;
+
+        // The arm ARTIST falls into first (0x82880700 blt to the late-frame arm) is the "estimate not before the
+        // current time" case, as the PS3 body lays it out too (CgsMessage.cpp:71 .. :79).
+        if (luEstimatedTime60Hz >= luCurrentTime60Hz + KU16_HALF_WRAP_FRAMES)
         {
-            if (!(luEstimatedTime60Hz + KU16_HALF_WRAP_FRAMES > luCurrentTime60Hz))
+            if (luEstimatedTime60Hz >= KU16_WRAP_FRAMES)
             {
-                luEstimatedTime60Hz += KU16_WRAP_FRAMES;
+                luEstimatedTime60Hz -= KU16_WRAP_FRAMES;
             }
-        }
-        else if (luEstimatedTime60Hz < KU16_WRAP_FRAMES)
-        {
-            lbMirrored          = true;
-            luEstimatedTime60Hz = KU16_WRAP_FRAMES - luEstimatedTime60Hz;
+            else
+            {
+                lbNegativeTime      = true;
+                luEstimatedTime60Hz = KU16_WRAP_FRAMES - luEstimatedTime60Hz;
+            }
         }
         else
         {
-            luEstimatedTime60Hz -= KU16_WRAP_FRAMES;
+            if (luEstimatedTime60Hz + KU16_HALF_WRAP_FRAMES <= luCurrentTime60Hz)
+            {
+                luEstimatedTime60Hz += KU16_WRAP_FRAMES;
+            }
         }
 
         CGS_ASSERT_AT((static_cast<u16>(luEstimatedTime60Hz - luCurrentTime60Hz) < KU16_HALF_WRAP_FRAMES)
@@ -1072,43 +1093,44 @@ namespace CgsNetwork
                    "((uint16_t) (luEstimatedTime60Hz - luCurrentTime60Hz) < KU16_HALF_WRAP_FRAMES) || "
                    "((uint16_t) (luCurrentTime60Hz - luEstimatedTime60Hz) < KU16_HALF_WRAP_FRAMES)", CGS_ARTIST_FILE, 181);
 
-        u16 lu16Frame50Hz = static_cast<u16>(((luEstimatedTime60Hz * 5 + 3) / 6) % KU16_WRAP_FRAMES);
-        if (lbMirrored)
+        lu16Frame50Hz = ((luEstimatedTime60Hz * 5 + 3) / 6) % KU16_WRAP_FRAMES;
+        if (lbNegativeTime)
         {
-            lu16Frame50Hz = static_cast<u16>(KU16_WRAP_FRAMES - lu16Frame50Hz);
+            lu16Frame50Hz = KU16_WRAP_FRAMES - lu16Frame50Hz;
         }
 
-        s32 liFrameDistance = static_cast<s32>(lu16Frame60Hz) - static_cast<s32>(lu16CurrentFrame60Hz);
-        if (liFrameDistance < 0)
-        {
-            liFrameDistance = -liFrameDistance;
-        }
-
-        if (liFrameDistance < KI_DEFAULT_TOLERANCE)
+        if (rw::math::fpu::Abs(lu16Frame60Hz - lu16CurrentFrame60Hz) < KU16_DEFAULT_TOLERANCE)
         {
             const u16 lu16OldFrame50Hz = OLDTranslateFrame60HzTo50Hz(lu16Frame60Hz, lu16CurrentFrame60Hz,
-                                                                    lu16NumWraps);
-            if (lu16NumWraps < 0x8000)
+                                                                    lu16CurrentNumFrameWraps60Hz);
+            if (lu16CurrentNumFrameWraps60Hz < 0x8000)
             {
-                if (lu16NumWraps > 100)
+                // ARTIST 0x82880B60.. fires two streamed asserts at lines 211 / 223 (li r5 0xD3 / 0xDF).
+                if (lu16CurrentNumFrameWraps60Hz > 100)
                 {
-                    CGS_ASSERT(lu16Frame50Hz == lu16OldFrame50Hz
+                    CGS_ASSERT_STREAM_AT(lu16Frame50Hz == lu16OldFrame50Hz
                                    || lu16Frame50Hz == static_cast<u16>(lu16OldFrame50Hz - 1)
                                    || lu16Frame50Hz == static_cast<u16>(lu16OldFrame50Hz - 2)
                                    || lu16Frame50Hz == static_cast<u16>(lu16OldFrame50Hz - 3)
                                    || lu16Frame50Hz == static_cast<u16>(lu16OldFrame50Hz + 1)
                                    || lu16Frame50Hz == static_cast<u16>(lu16OldFrame50Hz + 2)
                                    || lu16Frame50Hz == static_cast<u16>(lu16OldFrame50Hz + 3),
-                               "Translate60HzTo50Hz(,,) tol= new= old= failed");
+                               "Translate60HzTo50Hz(" << lu16Frame60Hz << "," << lu16CurrentFrame60Hz << ","
+                                   << lu16CurrentNumFrameWraps60Hz << ") tol=" << KU16_DEFAULT_TOLERANCE
+                                   << " new=" << lu16Frame50Hz << " old=" << lu16OldFrame50Hz << " failed",
+                               CGS_ARTIST_FILE, 211);
                 }
                 else
                 {
-                    CGS_ASSERT(lu16Frame50Hz == lu16OldFrame50Hz
+                    CGS_ASSERT_STREAM_AT(lu16Frame50Hz == lu16OldFrame50Hz
                                    || lu16Frame50Hz == static_cast<u16>(lu16OldFrame50Hz - 1)
                                    || lu16Frame50Hz == static_cast<u16>(lu16OldFrame50Hz - 2)
                                    || lu16Frame50Hz == static_cast<u16>(lu16OldFrame50Hz + 1)
                                    || lu16Frame50Hz == static_cast<u16>(lu16OldFrame50Hz + 2),
-                               "Translate60HzTo50Hz(,,) tol= new= old= failed");
+                               "Translate60HzTo50Hz(" << lu16Frame60Hz << "," << lu16CurrentFrame60Hz << ","
+                                   << lu16CurrentNumFrameWraps60Hz << ") tol=" << KU16_DEFAULT_TOLERANCE
+                                   << " new=" << lu16Frame50Hz << " old=" << lu16OldFrame50Hz << " failed",
+                               CGS_ARTIST_FILE, 223);
                 }
             }
         }

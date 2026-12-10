@@ -1166,8 +1166,9 @@ namespace BrnNetwork
             ServerGeneratedTypes::RivalDataT* lpRivalData = &laRivalData[liNumberToUpload];
 
             const char* lpcRivalName = lpRelationship->GetRivalName()->GetPlayerName();
-            CGS_ASSERT(strlen(lpcRivalName) < sizeof(lpRivalData->macPers), "String too long");
-            strncpy(lpRivalData->macPers, lpcRivalName, sizeof(lpRivalData->macPers));
+            // ARTIST 0x82560358 fires CgsStringUtils.h:55 here (the header's StrnCpy, streamed "String too long: "),
+            // not a plain assert at the call site.
+            CgsCore::StrnCpy(lpRivalData->macPers, lpcRivalName, sizeof(lpRivalData->macPers));
             ++liNumberToUpload;
 
             lpRivalData->miRivalryStatus         = lpRelationship->GetCurrentScoreForLocalPlayer();

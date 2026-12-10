@@ -222,44 +222,61 @@ namespace CgsNetwork
         return AuthAndConnect();
     }
 
+    // DWARF CgsServerInterfaceTelemetry.cpp:365..369 lists lacEventString, luModuleID, luGroupID, lbHasString and
+    // lbHasParameter, and the two streamed asserts' StrStreams (:388 / :397). The key table is read through the member
+    // each time (ARTIST 0x8287B358 / 0x8287B494 reload mpaEventIDsToKeysMapping), not through a reference local.
     void ServerInterfaceTelemetry::CaptureEvent(s32 liEventID, const char* lpacEventData)
     {
+        char lacEventString[KI_EVENT_STRING_LENGTH];
+        u32  luModuleID;
+        u32  luGroupID;
+        bool lbHasString;
+        bool lbHasParameter;
+
         CGS_ASSERT_AT(mpaEventIDsToKeysMapping != 0, "NULL != mpaEventIDsToKeysMapping", CGS_ARTIST_FILE, 371);
         CGS_ASSERT_AT(mpTelemetryCurrent != 0, "NULL != mpTelemetryCurrent", CGS_ARTIST_FILE, 372);
 
-        const EventDataKeys& lrKeys = mpaEventIDsToKeysMapping[liEventID];
+        luModuleID = mpaEventIDsToKeysMapping[liEventID].luModuleID;
+        luGroupID  = mpaEventIDsToKeysMapping[liEventID].luGroupID;
 
-        const bool lbHasDescription = strnicmp(lrKeys.macDescription, "", KI_EVENT_STRING_LENGTH) != 0;
-        const bool lbHasEventData   = (lpacEventData != 0) &&
-                                      strnicmp(lpacEventData, "", KI_EVENT_STRING_LENGTH) != 0;
+        lbHasString    = strnicmp(mpaEventIDsToKeysMapping[liEventID].macDescription, "", KI_EVENT_STRING_LENGTH) != 0;
+        lbHasParameter = (lpacEventData != 0) && strnicmp(lpacEventData, "", KI_EVENT_STRING_LENGTH) != 0;
 
-        char lacEvent[KI_EVENT_STRING_LENGTH];
-        if (lbHasEventData)
+        // ARTIST lays the arms out as a four-way chain: 0x8287B348 / 0x8287B34C test both flags, and the
+        // "parameter only" arm at 0x8287B464 re-tests lbHasParameter.
+        if (lbHasParameter && lbHasString)
         {
-            if (lbHasDescription)
-            {
-                CGS_ASSERT(strlen(lrKeys.macDescription) + strlen(lpacEventData) + 1 <
-                               static_cast<u32>(KI_EVENT_STRING_LENGTH),
-                           " is greater than the max size of ");
-                CgsCore::SPrintf(lacEvent, KI_EVENT_STRING_LENGTH, "%s.%s", lrKeys.macDescription, lpacEventData);
-            }
-            else
-            {
-                CgsCore::SPrintf(lacEvent, KI_EVENT_STRING_LENGTH, "%s", lpacEventData);
-            }
+            // ARTIST 0x8287B3B8: the streamed assert's message is "<description>.<data> is greater than the
+            // max size of 16\n" (0x8202B15C ".", 0x820EC0B8, 0x82001CC4), fired with line 388 (li r5 0x184).
+            CGS_ASSERT_STREAM_AT(strlen(mpaEventIDsToKeysMapping[liEventID].macDescription) + strlen(lpacEventData) + 1 <
+                                     static_cast<u32>(KI_EVENT_STRING_LENGTH),
+                                 mpaEventIDsToKeysMapping[liEventID].macDescription << "." << lpacEventData
+                                     << " is greater than the max size of " << KI_EVENT_STRING_LENGTH << "\n",
+                                 CGS_ARTIST_FILE, 388);
+            CgsCore::SPrintf(lacEventString, KI_EVENT_STRING_LENGTH, "%s.%s",
+                             mpaEventIDsToKeysMapping[liEventID].macDescription, lpacEventData);
         }
-        else if (lbHasDescription)
+        else if (lbHasParameter)
         {
-            CGS_ASSERT(strlen(lrKeys.macDescription) + 1 < static_cast<u32>(KI_EVENT_STRING_LENGTH),
-                       " is greater than the max size of ");
-            CgsCore::SPrintf(lacEvent, KI_EVENT_STRING_LENGTH, "%s", lrKeys.macDescription);
+            CgsCore::SPrintf(lacEventString, KI_EVENT_STRING_LENGTH, "%s", lpacEventData);
+        }
+        else if (lbHasString)
+        {
+            // ARTIST 0x8287B4CC: "<description> is greater than the max size of 16\n", line 397 (li r5 0x18D).
+            CGS_ASSERT_STREAM_AT(strlen(mpaEventIDsToKeysMapping[liEventID].macDescription) + 1 <
+                                     static_cast<u32>(KI_EVENT_STRING_LENGTH),
+                                 mpaEventIDsToKeysMapping[liEventID].macDescription
+                                     << " is greater than the max size of " << KI_EVENT_STRING_LENGTH << "\n",
+                                 CGS_ARTIST_FILE, 397);
+            CgsCore::SPrintf(lacEventString, KI_EVENT_STRING_LENGTH, "%s",
+                             mpaEventIDsToKeysMapping[liEventID].macDescription);
         }
         else
         {
-            lacEvent[0] = 0;
+            lacEventString[0] = 0;
         }
 
-        TelemetryApiEvent(mpTelemetryCurrent, lrKeys.luModuleID, lrKeys.luGroupID, lacEvent);
+        TelemetryApiEvent(mpTelemetryCurrent, luModuleID, luGroupID, lacEventString);
     }
 
     void ServerInterfaceTelemetry::SetEventFilters(const char* lpcFirstUsageFilters,

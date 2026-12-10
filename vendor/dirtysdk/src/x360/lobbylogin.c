@@ -188,6 +188,12 @@ static u32 _LobbyLoginValidateLength(const char* pTagField, s32 iLengthMin, s32 
     return bRes;
 }
 
+// DWARF lobbylogin.c:283 lists only strTemp (:284), in the per-file dump and, being static, nowhere else; the
+// _compile dump has no entry for this unit. FAKEMATCH: `pAt` is not a DWARF local (D20) and no evidence lists it.
+// The PS3 body (0xEB2F50) calls strchr once and reuses the result (v5 + 1, then strchr(v6, '.')), so the original
+// held the '@' position somewhere the dump does not name. Measured 2026-12-10 (net r48): without the local the only
+// single-expression form needs three strchr calls, and _LobbyLoginCreateAccount (ARTIST 0x82B212C0, which inlines
+// this) falls from exact to 68.2; with it, exact. Kept as the verified baseline, pending the coordinator's ruling.
 static u32 _LobbyLoginValidateEmail(const char* pTagField)
 {
     char strTemp[64];

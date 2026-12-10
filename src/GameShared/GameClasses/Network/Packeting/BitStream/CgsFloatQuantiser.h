@@ -39,4 +39,23 @@ namespace CgsNetwork
     private:
         static float GetIncrement(float lfMin, float lfMax, s32 liNumBits);
     };
+
+    // DWARF CgsFloatQuantiser.h:90 declares GetNumBits and the .cpp dump holds no definition, so it is a
+    // header-inline member (DWARF has no entry for it: the body is read from ARTIST's Pack 0x82882928 and the PS3
+    // line table, CgsFloatQuantiser.h:131 / :134 / :136). The smallest bit count whose 2^n values cover
+    // [lfMin, lfMax] at steps of twice the allowed error.
+    inline s32 FloatQuantiser::GetNumBits(float lfMin, float lfMax, float lfResolution)
+    {
+        u32 luNumValues = static_cast<s32>((lfMax - lfMin) / (lfResolution * 2.0f) + 0.5) + 1;
+        s32 liNumBits   = 0;
+        if (luNumValues != 0)
+        {
+            do
+            {
+                ++liNumBits;
+            }
+            while ((1u << liNumBits) < luNumValues);
+        }
+        return liNumBits;
+    }
 }
