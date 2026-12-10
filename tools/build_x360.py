@@ -151,12 +151,18 @@ FLAGS = [
 #   rotations share one tail (`b 0x82B446B4` at 0x82B44694), where /O2 duplicates it (124 B against
 #   ARTIST's 100 B). With /Os all four compare exact. The folder holds that one source; the tree
 #   templates are headers, so no other object moves (sdk lane round 50).
+# src/SDKs/Csis/: /Os, like the other EA package libraries above. ARTIST's Csis range
+#   0x82B0F150..0x82B10040 is the size-build form: ClassData::SendParameters 0x82B0F160 enters its
+#   loop through `b 0x82b0f198` (0x82B0F17C) and tests with `cmplwi r31,0` on cr0 (0x82B0F198), and
+#   Function::CallFast 0x82B0FB40 does the same. With /Os, 17 Csis functions compare exact (1,924 B);
+#   the folder holds the eight Csis sources only (sdk lane round 52).
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-", "/Os"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
     "src/SDKs/EATech/eajobs/": ["/Os"],
     "src/SDKs/EATech/eathread/": ["/Os"],
     "src/SDKs/EATech/include/EASTL/": ["/Os"],
+    "src/SDKs/Csis/": ["/Os"],
     "src/SDKs/EATech/include/Common/vp6/": ["/Os", "/GF-"],
     "vendor/PPMalloc/": ["/Os"],
     "src/vendor/renderware/physics/": ["/Os"],
