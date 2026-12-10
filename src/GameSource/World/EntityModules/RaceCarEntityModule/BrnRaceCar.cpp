@@ -133,12 +133,8 @@ void RaceCar::AddToWorld(ERaceCarType leType,
         && leType != E_RACE_CAR_TYPE_NETWORK
         && leType != E_RACE_CAR_TYPE_AI)
     {
-        char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "Invalid RaceCar type in AddToWorld: " << static_cast<s32>(leType);
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lacMessage, __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
+        CGS_FAIL_STREAM_AT("Invalid RaceCar type in AddToWorld: " << static_cast<s32>(leType),
+                           CGS_ARTIST_FILE, 177);
     }
 
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "RwMath::IsValid( lTransform )", CGS_ARTIST_FILE, 178);
@@ -166,12 +162,7 @@ void RaceCar::AddToWorld(ERaceCarType leType,
         // the real check rejects negatives other than -1 too.)
         if ((liRivalIndex < 0 || liRivalIndex >= KI_MAX_RIVALS_IN_WORLD) && liRivalIndex != KI_INVALID_RIVAL)
         {
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Dodgy rival index  " << static_cast<s32>(liRivalIndex) << "\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessage, __FILE__, __LINE__);
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Dodgy rival index  " << liRivalIndex << "\n", CGS_ARTIST_FILE, 192);
         }
 
         miRivalIndex    = liRivalIndex;
@@ -309,14 +300,9 @@ void RaceCar::UpdatePositioningData(const Matrix44Affine& lTransform, CgsWorld::
 
     if (!rw::math::vpu::IsValid(lTransform))
     {
-        char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "Invalid transform for out-of-range racecar "
-                   << static_cast<s32>(miGlobalRaceCarIndex) << ": ";
-        // (the X360 then streams the transform itself)
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lacMessage, __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
+        // ARTIST 0x822D3A34 also inserts lTransform through the affine overload.
+        CGS_FAIL_STREAM_AT("Invalid transform for out-of-range racecar " << miGlobalRaceCarIndex << ": ",
+                           CGS_ARTIST_FILE, 330);
     }
 
     mPreviousPosition = mTransform.Pos();
@@ -374,20 +360,15 @@ void RaceCar::SetInCurrentGameMode(bool lbInGameMode, bool lbCarSelectAllowed)
 // SetActiveRaceCarIndex @ 0x822A1030. Records the active-race-car slot index. Re-assigning
 // to a different index while one is already set (and not the invalid sentinel) is an error.
 // ----------------------------------------------------------------------------
-void RaceCar::SetActiveRaceCarIndex(EActiveRaceCarIndex leIndex)
+void RaceCar::SetActiveRaceCarIndex(EActiveRaceCarIndex leActiveRaceCarIndex)
 {
     if (miActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID
-        && miActiveRaceCarIndex != static_cast<s8>(leIndex))
+        && miActiveRaceCarIndex != leActiveRaceCarIndex)
     {
-        char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-        lStrStream << "Active car index modified when not unused";
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lacMessage, __FILE__, __LINE__);
-        CgsDev::Assert::EndAssert();
+        CGS_FAIL_STREAM_AT("Active car index modified when not unused", BRN_RACECAR_H_ASSERT_FILE, 749);
     }
 
-    miActiveRaceCarIndex = static_cast<s8>(leIndex);
+    miActiveRaceCarIndex = static_cast<s8>(leActiveRaceCarIndex);
 }
 
 // ----------------------------------------------------------------------------
