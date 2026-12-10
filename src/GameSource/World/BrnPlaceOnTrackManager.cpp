@@ -660,7 +660,11 @@ void PlaceOnTrackManager::GetValuesForCarSelect(
 
         const Vector3 lAxis = *lResetNormal;
         const XMMATRIX lmRot = XMMatrixRotationAxis( lAxis.mV, lfAngle );
-        const __vector4 lvAdded = __vaddfp( lResetNormal->mV, KA_CAR_SELECT_NORMAL_ADD[liType].mV );
+        // DecFIGS GetValuesForCarSelect lists vpu::Add, and vector3_operation_inline.h:720
+        // declares Vector3 operator+. ARTIST adds the two vectors at 0x822D35E8.
+        const __vector4 lvAdded = ( *lResetNormal + KA_CAR_SELECT_NORMAL_ADD[liType] ).mV;
+        // Open fidelity item: the DWARF Matrix33 Transform overload is missing.
+        // XMVector3TransformNormal lowered the XDK comparison from 24.7 to 13.4.
         Vector3 lNormal( __vmaddfp( lmRot.r[2], __vspltw( lvAdded, 2 ),
             __vmaddfp( lmRot.r[1], __vspltw( lvAdded, 1 ),
                 __vmulfp( lmRot.r[0], __vspltw( lvAdded, 0 ) ) ) ) );

@@ -3900,7 +3900,7 @@ bool EffectsModule::JunkyardVfxReadLine(const char* label, char* output, s32 cap
         CgsDev::Assert::BeginAssert();
         CgsDev::StrStream stream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
         stream << "Found label \"" << label << "\" but no '='";
-        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(__FILE__, 2484));
+        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2484));
         CgsDev::Assert::EndAssert();
         return false;
     }
@@ -3917,7 +3917,7 @@ bool EffectsModule::JunkyardVfxReadLine(const char* label, char* output, s32 cap
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream stream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
             stream << "Parameter is too long\n" << output;
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(__FILE__, 2501));
+            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2501));
             CgsDev::Assert::EndAssert();
             return false;
         }
@@ -3929,7 +3929,7 @@ bool EffectsModule::JunkyardVfxReadLine(const char* label, char* output, s32 cap
         CgsDev::Assert::BeginAssert();
         CgsDev::StrStream stream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
         stream << "Missing parameter \"" << label << "\"";
-        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(__FILE__, 2508));
+        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2508));
         CgsDev::Assert::EndAssert();
         return false;
     }
