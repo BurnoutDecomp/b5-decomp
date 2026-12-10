@@ -16,6 +16,7 @@
 __vector4 XMVectorACos(__vector4 V);
 __vector4 XMVectorCos(__vector4 V);   // xboxmath.h, `XMVECTOR XMVectorCos(XMVECTOR V)`
 __vector4 XMVectorSin(__vector4 V);   // xboxmath.h, `XMVECTOR XMVectorSin(XMVECTOR V)`
+__vector4 XMVectorTan(__vector4 V);   // xboxmath.h, `XMVECTOR XMVectorTan(XMVECTOR V)` (ARTIST 0x821F0788)
 __vector4 XMVectorATan(__vector4 V);  // xboxmath.h, `XMVECTOR XMVectorATan(XMVECTOR V)` (ARTIST 0x821F0A70)
 
 namespace rw
@@ -37,6 +38,22 @@ namespace vpu
     __forceinline VecFloat Sin(VecFloat::InParam a)
     {
         return VecFloat(::XMVectorSin(a.mV));
+    }
+
+    // DecFIGS trig_operation_inline.h:38 `Tan(VecFloat)` and :53 `ATan(VecFloat)`: the XDK's XMVectorTan (0x821F0788) and
+    // XMVectorATan (0x821F0A70) applied to the vector register. ARTIST CgsGraphics::Camera::SetFovHorizontal 0x821F13B0
+    // calls them with no float round trip (vspltw to v1, `bl 0x821F0788` at 0x821F13F4 / 0x821F1470, `bl 0x821F0A70` at
+    // 0x821F1484) and keeps the results in vector registers.
+    __forceinline VecFloat Tan(VecFloat::InParam a)
+    {
+        return VecFloat(::XMVectorTan(a.mV));
+    }
+
+    // DecFIGS trig_operation_inline.h:53 ATan(VecFloat), a header-inline wrapper like ACos above (always_inline in the SDK;
+    // ARTIST keeps no out-of-line copy: 0x821F1484 reaches XMVectorATan straight from the vector register).
+    __forceinline VecFloat ATan(VecFloat::InParam a)
+    {
+        return VecFloat(::XMVectorATan(a.mV));
     }
 
     // DecFIGS vpu/detail/ps3/ppu/trig_operation_inline.h:58 `extern VecFloat ATan2(VecFloat, VecFloat)`: the four-lane
