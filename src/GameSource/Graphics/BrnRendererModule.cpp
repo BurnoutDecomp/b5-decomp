@@ -1439,29 +1439,29 @@ void BrnRendererModule::Update(CgsModule::IOBufferStack*, CgsModule::IOBufferSta
     *lpOutput->GetExternallyVisiblePerformanceMonitors() = monitors;
     lpOutput->UnlockForWrite();
 }
-void BrnRendererModule::RenderAssert(const CgsDev::Assert::AssertData* lpAssertData)
+void BrnRendererModule::RenderAssert(const CgsDev::Assert::AssertData* lpAssert)
 {
     D3DDevice_AcquireThreadOwnership(gpD3DDevice);
     for (;;)
     {
         mIm3dDebugRenderBuffer.Clear();
         mIm2dDebugRenderBuffer.Clear();
-        Matrix44 identity;
-        identity.SetIdentity();
-        CgsDev::DebugInterface debug;
-        debug.GetDebugManager().RenderAssert(lpAssertData);
-        const Vector3 cameraPosition(0.0f, 0.0f, 0.0f);
-        debug.GetDebugManager().Render(identity, cameraPosition,
+        Matrix44 lVP;
+        lVP.SetIdentity();
+        CgsDev::DebugInterface lInterface;
+        lInterface.GetDebugManager().RenderAssert(lpAssert);
+        lInterface.GetDebugManager().Render(lVP, Vector3(0.0f, 0.0f, 0.0f),
             &mIm3dDebugRenderBuffer, &mIm2dDebugRenderBuffer);
         mIm3dDebugRenderBuffer.Swap();
         mIm2dDebugRenderBuffer.Swap();
-        D3DVIEWPORTF9 viewport;
-        viewport.X = 0.0f; viewport.Y = 0.0f;
-        viewport.Width = 1280.0f; viewport.Height = 720.0f;
-        viewport.MinZ = 0.0f; viewport.MaxZ = 1.0f; viewport.Flags = 0;
-        D3DDevice_SetViewportF(gpD3DDevice, &viewport);
-        RECT scissor = { 0, 0, 1280, 720 };
-        D3DDevice_SetScissorRect(gpD3DDevice, &scissor);
+        // DecFIGS BrnRendererModule.cpp:5101-5105 names the typed parameter objects.
+        // ARTIST loads 1280 and 720 at 0x823FC7EC and 0x823FC7DC.
+        renderengine::ViewportParameters lViewportParams;
+        lViewportParams.SetRectangle(0, 0, 1280, 720);
+        D3DDevice_SetViewportF(gpD3DDevice, &lViewportParams);
+        renderengine::ScissorRectParameters lScissorParams;
+        lScissorParams.SetRectangle(0, 0, 1280, 720);
+        D3DDevice_SetScissorRect(gpD3DDevice, &lScissorParams);
         mIm2dDebugRenderBuffer.Dispatch(&mIm2dRenderer);
         ++renderengine::gDeviceFrameCounter83271624;
         renderengine::Device::ShowPixelBuffer(&renderengine::gOriginalColorBuffer);
