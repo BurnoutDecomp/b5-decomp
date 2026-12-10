@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #define CGS_ARTIST_CGSPERFMONGPU_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/Gpu/CgsPerfMonGpu.cpp"
 namespace CgsDev
 {
@@ -20,27 +21,24 @@ namespace CgsDev
     bool PerfMonGpu::mbActiveMonitor = false;
     s32 PerfMonGpu::miActiveMonitorID = -1;
 
-    s32 PerfMonGpu::AddMonitor(const char* lpcString, const rw::RGBA& lrColour,
+    s32 PerfMonGpu::AddMonitor(const char* lpcString, const rw::RGBA& lColour,
                                f32 lfGPUBudget)
     {
         CGS_ASSERT_AT(miMaxMonitor < KI_PERFMONGPUMAXMONITORS,
                    "miMaxMonitor < KI_PERFMONGPUMAXMONITORS", CGS_ARTIST_CGSPERFMONGPU_FILE, 74);
-        CGS_ASSERT_AT(lpcString, "lpcString != NULL", CGS_ARTIST_CGSPERFMONGPU_FILE, 77);
+        CGS_ASSERT_AT(lpcString != NULL, "lpcString != NULL", CGS_ARTIST_CGSPERFMONGPU_FILE, 77);
         CGS_ASSERT_AT(std::strlen(lpcString) <= KI_PERFMONGPUMAXSTRINGLENGTH - 1,
                    "strlen(lpcString) <= (KI_PERFMONGPUMAXSTRINGLENGTH-1)", CGS_ARTIST_CGSPERFMONGPU_FILE, 78);
 
-        for (s32 liIndex = 0; liIndex < miMaxMonitor; ++liIndex)
-            CGS_ASSERT(std::strcmp(maMonitors[liIndex].macName, lpcString) != 0,
-                       "strcmp(maMonitors[liCount].macName, lpcString) != 0");
+        for (s32 liCount = 0; liCount < miMaxMonitor; ++liCount)
+            CGS_ASSERT_AT(std::strcmp(maMonitors[liCount].macName, lpcString) != 0,
+                          "strcmp(maMonitors[liCount].macName, lpcString) != 0", CGS_ARTIST_CGSPERFMONGPU_FILE, 84);
 
-        const s32 liMonitorId = miMaxMonitor;
-        PerfMonGpuInstance& lrMonitor = maMonitors[liMonitorId];
-        std::memset(&lrMonitor, 0, sizeof(lrMonitor));
-        std::strcpy(lrMonitor.macName, lpcString);
-        lrMonitor.mColour = lrColour;
-        lrMonitor.mfGPUBudget = lfGPUBudget;
-        ++miMaxMonitor;
-        return liMonitorId;
+        std::memset(&maMonitors[miMaxMonitor], 0, sizeof(PerfMonGpuInstance));
+        CgsCore::StrCpy(maMonitors[miMaxMonitor].macName, KI_PERFMONGPUMAXSTRINGLENGTH, lpcString);
+        maMonitors[miMaxMonitor].mfGPUBudget = lfGPUBudget;
+        maMonitors[miMaxMonitor].mColour = lColour;
+        return miMaxMonitor++;
     }
 
     void PerfMonGpu::ReportMonitors(FPerfMonGpuReportCallback* lfpReportCallback,
