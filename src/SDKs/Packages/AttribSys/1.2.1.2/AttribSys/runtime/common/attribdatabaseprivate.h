@@ -26,6 +26,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribdatabase.h" // CollectionList and ClassList
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h"
 #include "SDKs/EATech/include/EASTL/vector.h"
+#include "SDKs/EATech/include/EASTL/set.h"
 
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribarray.h"     // Attrib::TypeDesc (the corrected u64-key row)
 
@@ -55,53 +56,13 @@ namespace Attrib
 
     // ------------------------------------------------------------------------
     // Attrib::TypeTable (DWARF attribdatabase.cpp:17) -- the keyed type
-    // registry: eastl::set<TypeDesc, less<TypeDesc>, AttribSysPackageAllocator>.
-    //
-    // Reconstructed as the library-container seam (the committed AttribList/
-    // AttribVector convention): node-stable keyed insert/find with nodes from
-    // the AttribSys package allocator, matching the eastl rbtree's observable
-    // behaviour (unique keys, stable value addresses, key-ordered walk). The
-    // red-black REBALANCING of the eastl instantiation (X360 insert
-    // @0x8280BCB8 + node-create @0x8280AB98) is a lookup-performance detail
-    // and is deliberately not reproduced; behaviour (contents, stability,
-    // ordering) is identical.
+    // registry: `struct TypeTable : public set<TypeDesc, less<TypeDesc>,
+    // AttribSysPackageAllocator>`. The red-black tree is eastl's own (SDKs/EATech/
+    // include/EASTL/set.h); ARTIST's insert / find / node helpers for this
+    // instance are 0x8280BCB8, 0x82807140, 0x8280AB98, 0x82809108, 0x828074E0.
     // ------------------------------------------------------------------------
-    class TypeTable
+    struct TypeTable : public eastl::set<TypeDesc, eastl::less<TypeDesc>, CgsAttribSys::AttribSysPackageAllocator>
     {
-    public:
-        struct SetLink
-        {
-            SetLink* mpRight;
-            SetLink* mpLeft;
-            SetLink* mpParent;
-            u8 mu8Color;
-        };
-
-        struct SetNode : SetLink
-        {
-            TypeDesc mValue;
-        };
-
-        // Construct empty (the X360 ctor zero-seeds the set anchor).
-        void Construct();
-
-        // Keyed unique insert; returns the STABLE stored TypeDesc (the existing
-        // one when the key is already present, matching eastl::set::insert).
-        TypeDesc* Insert(const TypeDesc& lrDesc);
-
-        // Keyed lookup; NULL when absent (Database::GetTypeDesc's search).
-        const TypeDesc* Find(u64 luType) const;
-
-    private:
-        struct TypeKeyLess
-        {
-            bool operator()(u64 luLeft, u64 luRight) const { return luLeft < luRight; }
-        };
-
-        TypeKeyLess mCompare;
-        SetLink mAnchor;
-        unsigned int muSize;
-        CgsAttribSys::AttribSysPackageAllocator mAllocator;
     };
 
     // ------------------------------------------------------------------------

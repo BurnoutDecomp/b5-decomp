@@ -144,7 +144,8 @@ namespace Attrib
         // in place), return the next attribute key visible through this collection, or 0
         // when the walk is finished. Walks this collection's own table first, then the
         // class layout table.
-        // DWARF attribcollection.cpp:239 `Collection::FirstKey(const bool& inLayout)`, local `k` (:241): ARTIST holds no
+        // DWARF declares it: `Attribute::Key FirstKey(bool &) const;` at attribprivate.h:256 (class Collection, beside
+        // NextKey :257), defined at attribcollection.cpp:239 `Collection::FirstKey(const bool& inLayout)`, local `k` (:241): ARTIST holds no
         // out-of-line copy; the AttributeIterator constructor expands it (0x82805238..0x82805268). Reports through
         // lrbInLayoutTable whether the first key came from the class layout table.
         u64  FirstKey(bool& lrbInLayoutTable) const;

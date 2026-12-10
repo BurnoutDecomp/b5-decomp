@@ -64,6 +64,13 @@ namespace Attrib
         u32           mIndex;    // +0x10  (mCompiledTypes slot)
         ITypeHandler* mHandler;  // +0x14 : per-element release handler (may be null)
 
+        TypeDesc() {}
+        // DWARF attribsys.h:708 `TypeDesc(const TypeDesc&)` (_compile/CgsAttribSysUnity.cpp:2274): written member by
+        // member; ARTIST's node copy in DoCreateNode (0x82809108) is `ld/std` for mType and four word copies
+        // (0x8280916C..0x82809190), where the implicit copy of this 24-byte struct is three doubleword copies.
+        TypeDesc(const TypeDesc& lrSrc)
+            : mType(lrSrc.mType), mName(lrSrc.mName), mSize(lrSrc.mSize), mIndex(lrSrc.mIndex), mHandler(lrSrc.mHandler) {}
+
         // The eastl::set<TypeDesc> ordering (less<TypeDesc>) keys on the type id.
         bool operator<(const TypeDesc& lrOther) const { return mType < lrOther.mType; }
 
@@ -78,6 +85,14 @@ namespace Attrib
         // (retain / clone / clean / release of the cached collection reference).
         static ITypeHandler* Lookup(u64 luType);
         static u64           NameToType(const char* lpcName);
+
+    private:
+        // DWARF attribsys.h:720 `TypeDesc(Attribute::Type)` (private; _compile/CgsAttribSysUnity.cpp:1214), used by
+        // Database::GetTypeDesc: the lookup key with no name, size or index and the generated handler for the key
+        // (ARTIST 0x82808128..0x82808150: the stores of zero, then TypeDesc::Lookup 0x821F00E8 into +0x14).
+        friend class Database;
+        explicit TypeDesc(u64 luType)
+            : mType(luType), mName(0), mSize(0), mIndex(0), mHandler(Lookup(luType)) {}
     };
 
     // The variable-length attribute-array header. 8-byte descriptor followed inline by

@@ -543,64 +543,6 @@ ClassTable::ClassTable(unsigned int luReserve)
         Reserve(luReserve);
 }
 
-// TypeTable (the eastl::set<TypeDesc> seam) -- node-stable keyed insert/find
-// with nodes from the AttribSys package allocator; see attribdatabaseprivate.h.
-void TypeTable::Construct()
-{
-    mAnchor.mpRight = &mAnchor;
-    mAnchor.mpLeft = &mAnchor;
-    mAnchor.mpParent = NULL;
-    mAnchor.mu8Color = 0; // ARTIST 0x8280C674
-    muSize = 0;
-}
-
-TypeDesc* TypeTable::Insert(const TypeDesc& lrDesc)
-{
-    SetLink* lpParent = &mAnchor;
-    SetLink** lppSlot = &mAnchor.mpParent;
-    while (*lppSlot != NULL)
-    {
-        SetNode* lpNode = static_cast<SetNode*>(*lppSlot);
-        lpParent = lpNode;
-        if (mCompare(lrDesc.mType, lpNode->mValue.mType))
-            lppSlot = &lpNode->mpLeft;
-        else if (mCompare(lpNode->mValue.mType, lrDesc.mType))
-            lppSlot = &lpNode->mpRight;
-        else
-            return &lpNode->mValue;   // unique-key set: keep the existing node
-    }
-
-    SetNode* lpNew = static_cast<SetNode*>(Attrib::Alloc(sizeof(SetNode), NULL));
-    lpNew->mpLeft = NULL;
-    lpNew->mpRight = NULL;
-    lpNew->mpParent = lpParent;
-    lpNew->mu8Color = 0;
-    lpNew->mValue = lrDesc;
-    *lppSlot = lpNew;
-    if (muSize == 0 || (lpParent == mAnchor.mpLeft && lppSlot == &lpParent->mpLeft))
-        mAnchor.mpLeft = lpNew;
-    if (muSize == 0 || (lpParent == mAnchor.mpRight && lppSlot == &lpParent->mpRight))
-        mAnchor.mpRight = lpNew;
-    ++muSize;
-    return &lpNew->mValue;
-}
-
-const TypeDesc* TypeTable::Find(u64 luType) const
-{
-    const SetLink* lpLink = mAnchor.mpParent;
-    while (lpLink != NULL)
-    {
-        const SetNode* lpNode = static_cast<const SetNode*>(lpLink);
-        if (mCompare(luType, lpNode->mValue.mType))
-            lpLink = lpNode->mpLeft;
-        else if (mCompare(lpNode->mValue.mType, luType))
-            lpLink = lpNode->mpRight;
-        else
-            return &lpNode->mValue;
-    }
-    return NULL;
-}
-
 // @ 0x8280C598 -- DatabasePrivate ctor: build the registry from the schema's
 // serialised DatabaseLoadData. Registers the class table (reserved to the
 // schema's class count), the by-index compiled-type vector (numTypes + 1 for
@@ -612,8 +554,6 @@ Attrib::DatabasePrivate::DatabasePrivate(const DatabaseLoadData& lrLoad)
     : Database(*this)
     , mClasses(lrLoad.mNumClasses)
 {
-    mTypes.Construct();
-
     // The X360 body re-Reserves the class table to the load count (the ctor
     // seed already built it; Reserve asserts the table is not fixed-alloc).
     mClasses.Reserve(lrLoad.mNumClasses);
@@ -631,7 +571,7 @@ Attrib::DatabasePrivate::DatabasePrivate(const DatabaseLoadData& lrLoad)
     lNullDesc.mSize = 0;
     lNullDesc.mIndex = 0;
     lNullDesc.mHandler = NULL;
-    mCompiledTypes.push_back(mTypes.Insert(lNullDesc));
+    mCompiledTypes.push_back(&*mTypes.insert(lNullDesc).first);
 
     // One TypeDesc per schema typename (NUL-string walk; sizes parallel).
     const u32* lpSizes = lrLoad.GetTypeSizes();
@@ -644,7 +584,7 @@ Attrib::DatabasePrivate::DatabasePrivate(const DatabaseLoadData& lrLoad)
         lDesc.mSize = lpSizes[luIndex];
         lDesc.mIndex = mCompiledTypes.size();
         lDesc.mHandler = static_cast<ITypeHandler*>(TypeDesc_LookupHandler(lDesc.mType));
-        mCompiledTypes.push_back(mTypes.Insert(lDesc));
+        mCompiledTypes.push_back(&*mTypes.insert(lDesc).first);
 
         while (*lpcName != '\0')
             ++lpcName;
@@ -652,17 +592,19 @@ Attrib::DatabasePrivate::DatabasePrivate(const DatabaseLoadData& lrLoad)
     }
 }
 
-// @ 0x82808118 -- Attrib::Database::GetTypeDesc: the keyed type-registry lookup
-// (also resolves the generated handler via TypeDesc::Lookup on the X360 -- the
-// stored row already carries it here). A miss falls back to the NULL type row
-// (mCompiledTypes[0], the sentinel the DatabasePrivate ctor seeds first).
+// @ 0x82808118 -- Attrib::Database::GetTypeDesc: the keyed type-registry lookup. DWARF (attribdatabase.cpp:491, local
+// `iter`) builds a TypeDesc for the key (its constructor resolves the generated handler through TypeDesc::Lookup),
+// searches mTypes with the tree's find and compares against end(); a miss falls back to the NULL type row, the first
+// entry of mCompiledTypes (vector::operator[](0), the sentinel the DatabasePrivate ctor seeds first).
 const TypeDesc& Database::GetTypeDesc(u64 luType) const
 {
-    const DatabasePrivate* lpPrivates = &mPrivates;
-    const TypeDesc* lpDesc = lpPrivates->mTypes.Find(luType);
-    if (lpDesc == NULL)
-        lpDesc = lpPrivates->mCompiledTypes.data()[0];
-    return *lpDesc;
+    eastl::rbtree_iterator<TypeDesc, const TypeDesc*, const TypeDesc&> iter;
+    iter = mPrivates.mTypes.find(TypeDesc(luType));
+    if (iter != mPrivates.mTypes.end())
+        return *iter;
+    // DWARF's call list (_compile/CgsAttribSysUnity.cpp:1226) names the checked non-const vector::operator[](n); ARTIST calls it
+    // (0x82808190, 0x82803D48) on the const DatabasePrivate's vector, as GetIndexedTypeDesc does.
+    return *const_cast<TypeDescPtrVec&>(mPrivates.mCompiledTypes)[0];
 }
 
 // ARTIST Database::CollectGarbage calls the Class bag at 0x8280FA70.

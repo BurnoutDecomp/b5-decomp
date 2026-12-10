@@ -1,0 +1,37 @@
+#pragma once
+
+// SDKs/EATech/include/EASTL/type_traits.h
+//
+// The two pieces of EASTL's type_traits.h the AttribSys red-black tree instantiates. DWARF
+// (references/DecFIGS/dwarfdump/SDKs/EATech/include/EASTL/type_traits.h:173-174) records
+// `struct eastl::integral_constant<bool,true>` and `<bool,false>` with their `value`; the tree's
+// DoInsertValue / DoInsertKey overloads (red_black_tree.h:856..1127) are selected on them. The
+// selector DWARF names at type_compound.h:279 picks the iterator type from bMutableIterators.
+
+namespace eastl
+{
+    // type_traits.h:173
+    template <typename T, T v>
+    struct integral_constant
+    {
+        static const T value = v;                   // type_traits.h:174
+        typedef T value_type;
+        typedef integral_constant<T, v> type;
+    };
+
+    typedef integral_constant<bool, true>  true_type;
+    typedef integral_constant<bool, false> false_type;
+
+    // type_compound.h:279: the compile-time `if` rbtree uses for its iterator typedef.
+    template <bool bCondition, typename ConditionIsTrueType, typename ConditionIsFalseType>
+    struct type_select
+    {
+        typedef ConditionIsTrueType type;
+    };
+
+    template <typename ConditionIsTrueType, typename ConditionIsFalseType>
+    struct type_select<false, ConditionIsTrueType, ConditionIsFalseType>
+    {
+        typedef ConditionIsFalseType type;
+    };
+}
