@@ -64,30 +64,40 @@ static const u32 kaIm2dUntexPixel[40] = {
 
 // ARTIST827FC5C0: one recovered vertex/pixel package, then the four
 // shader handles used by the 2D transform.
-void Im2dUntex::Construct(rw::IResourceAllocator* allocator)
+void Im2dUntex::Construct(rw::IResourceAllocator* lpAllocator)
 {
+    // DecFIGS CgsIm2d.cpp:315-318 declares four eight-entry program arrays.
+    // ARTIST 0x827FC5E8-0x827FC624 writes only entry zero of each array.
+    const void* lapVertexProgramBinary[KI8_MAX_PROGRAMS];
+    u32 lauVertexProgramSize[KI8_MAX_PROGRAMS];
+    const void* lapPixelProgramBinary[KI8_MAX_PROGRAMS];
+    u32 lauPixelProgramSize[KI8_MAX_PROGRAMS];
+    lapVertexProgramBinary[0] = kaIm2dUntexVertex;
+    lauVertexProgramSize[0] = sizeof(kaIm2dUntexVertex);
+    lapPixelProgramBinary[0] = kaIm2dUntexPixel;
+    lauPixelProgramSize[0] = sizeof(kaIm2dUntexPixel);
     mCurrentTransform = Im2dTransform::GetDefault();
-    const void* vertices[1] = { kaIm2dUntexVertex };
-    const void* pixels[1] = { kaIm2dUntexPixel };
-    const u32 vertexSizes[1] = { sizeof(kaIm2dUntexVertex) };
-    const u32 pixelSizes[1] = { sizeof(kaIm2dUntexPixel) };
-    ImRenderer<Basic2dColouredVertex>::Construct(allocator, vertices, vertexSizes, pixels, pixelSizes, 1);
-    const char* names[4] = { "gOffsetXYZ", "gRightUp", "gColourShift", "gColourScale" };
-    renderengine::ProgramVariableHandle* handles[4] = { &maHandleOffsetXYZ[0], &maHandleRightUp[0],
-        &maHandleColourShift[0], &maHandleColourScale[0] };
-    for (u32 i = 0; i < 4; ++i)
-    {
-        if (!mapVertexProgramBuffer[0])
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("mapVertexProgramBuffer[ li8Program ] != NULL",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_CGSIMRENDERER_H_FILE, 570));
-            CgsDev::Assert::EndAssert();
-        }
-        renderengine::ProgramBuffer::GetVariableHandleByName(
-            reinterpret_cast<const renderengine::ProgramBufferData*>(mapVertexProgramBuffer[0]),
-            reinterpret_cast<const u8*>(names[i]), handles[i]);
-    }
+    ImRenderer<Basic2dColouredVertex>::Construct(
+        lpAllocator, lapVertexProgramBinary, lauVertexProgramSize,
+        lapPixelProgramBinary, lauPixelProgramSize, 1);
+
+    // ARTIST 0x827FC688-0x827FC73C passes each GetVertexProgram result directly
+    // as program data, along with the name bytes and the destination handle.
+    renderengine::ProgramBuffer::GetVariableHandleByName(
+        reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(0)),
+        reinterpret_cast<const u8*>("gOffsetXYZ"), &maHandleOffsetXYZ[0]);
+    // ARTIST 0x827FC6C0-0x827FC6CC passes the program-data pointer and name bytes.
+    renderengine::ProgramBuffer::GetVariableHandleByName(
+        reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(0)),
+        reinterpret_cast<const u8*>("gRightUp"), &maHandleRightUp[0]);
+    // ARTIST 0x827FC6F8-0x827FC704 passes the program-data pointer and name bytes.
+    renderengine::ProgramBuffer::GetVariableHandleByName(
+        reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(0)),
+        reinterpret_cast<const u8*>("gColourShift"), &maHandleColourShift[0]);
+    // ARTIST 0x827FC730-0x827FC73C passes the program-data pointer and name bytes.
+    renderengine::ProgramBuffer::GetVariableHandleByName(
+        reinterpret_cast<const renderengine::ProgramBufferData*>(GetVertexProgram(0)),
+        reinterpret_cast<const u8*>("gColourScale"), &maHandleColourScale[0]);
 }
 
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRendererBindPrograms.inl"
