@@ -144,11 +144,19 @@ FLAGS = [
 #   wins). The AEMS object (rwaudiocore_aems) pools: /GF- takes SNDAEMSI_resolvemodulebank 0x82B717C8 from 91.0 to 82.3,
 #   which is why the AEMS sources (sndaems.cpp, sndaemssampleplayer.cpp, sndaems_linkclosure.cpp) live in their own
 #   subfolder: the flag is per folder.
+# src/SDKs/EATech/include/EASTL/: /Os, like the other EA package libraries above (eajobs, eathread,
+#   PPMalloc, dirtysdk). EASTL's red_black_tree.cpp, 0x82B445E8..0x82B448AC (RBTreeDecrement 0x82B445E8,
+#   RBTreeRotateLeft 0x82B44660, RBTreeRotateRight 0x82B446C8, RBTreeInsert 0x82B44730), is ARTIST's
+#   size-build form: RBTreeDecrement tests with a cr0 compare (`cmplwi r10,0`, 0x82B44610) and the two
+#   rotations share one tail (`b 0x82B446B4` at 0x82B44694), where /O2 duplicates it (124 B against
+#   ARTIST's 100 B). With /Os all four compare exact. The folder holds that one source; the tree
+#   templates are headers, so no other object moves (sdk lane round 50).
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-", "/Os"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
     "src/SDKs/EATech/eajobs/": ["/Os"],
     "src/SDKs/EATech/eathread/": ["/Os"],
+    "src/SDKs/EATech/include/EASTL/": ["/Os"],
     "src/SDKs/EATech/include/Common/vp6/": ["/Os", "/GF-"],
     "vendor/PPMalloc/": ["/Os"],
     "src/vendor/renderware/physics/": ["/Os"],
