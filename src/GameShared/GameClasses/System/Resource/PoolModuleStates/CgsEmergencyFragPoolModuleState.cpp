@@ -49,39 +49,49 @@ namespace CgsResource
     // Finally, for the addressed-alloc requests of memory pool liMemType, emit one
     // AddAddressedAllocRequest per request at the (alignment-rounded) running offset. Returns true.
     bool EmergencyFragPoolModuleState::RunDefragAlgorithm(AllocListSet* lpAllocListSet,
-                                                          LinearHeapNode* lpNodes,
-                                                          s32 liLastNode, s32 liMemType)
+                                                          LinearHeapNode* lpLinearHeapNodes,
+                                                          s32 liNumLinearHeapNodes, s32 liMemType)
     {
+        // DWARF CgsEmergencyFragPoolModuleState.cpp:187..:194 (locals liIndex, luNextAddress, liFirstFreeNode,
+        // luNumAllocRequests, luCurrentAllocRequest, luHeapAlignment, luSize, lpRequests), in that order.
+        s32 liIndex;
+        u32 luNextAddress;
+        s32 liFirstFreeNode;
+        u32 luNumAllocRequests;
+        u32 luCurrentAllocRequest;
+        u32 luHeapAlignment;
+        u32 luSize;
+        AllocRequest* lpRequests;
+
         CGS_ASSERT_AT(GetPool(), "GetPool()", CGS_ARTIST_CGSEMERGENCYFRAGPOOLMODULESTATE_FILE, 185);
 
-        s32 liFreeNode = FindNextFreeNode(0);
-        if (liFreeNode == -1)
+        liFirstFreeNode = FindNextFreeNode(0);
+        if (liFirstFreeNode == -1)
         {
             return false;
         }
 
         // Pack the USED nodes after the free node down into it.
-        u32 luDestOffset = lpNodes[liFreeNode].muOffset;
-        for (s32 liNode = liFreeNode + 1; liNode <= liLastNode; ++liNode)
+        luNextAddress = lpLinearHeapNodes[liFirstFreeNode].muOffset;
+        for (liIndex = liFirstFreeNode + 1; liIndex <= liNumLinearHeapNodes; ++liIndex)
         {
-            LinearHeapNode& lNode = lpNodes[liNode];
-            if (lNode.muStatus == LinearHeapNode::KU_STATUS_USED)
+            if (lpLinearHeapNodes[liIndex].muStatus == LinearHeapNode::KU_STATUS_USED)
             {
-                AddRelocateRequest(static_cast<u16>(liNode), luDestOffset);
-                luDestOffset += lNode.muSize;
+                AddRelocateRequest(static_cast<u16>(liIndex), luNextAddress);
+                luNextAddress += lpLinearHeapNodes[liIndex].muSize;
             }
         }
 
         // Stage the freed-up addressed allocations for this memory pool at the packed tail.
-        u32          luNumRequests = lpAllocListSet->manAllocRequestCounts[liMemType];
-        AllocRequest* lpRequest    = lpAllocListSet->mapAllocRequests[liMemType];
-        u32          luAlignment   = GetPool()->GetHeapAlignment(liMemType);
+        luNumAllocRequests = lpAllocListSet->manAllocRequestCounts[liMemType];
+        lpRequests = lpAllocListSet->mapAllocRequests[liMemType];
+        luHeapAlignment = GetPool()->GetHeapAlignment(liMemType);
 
-        for (; luNumRequests; --luNumRequests, ++lpRequest)
+        for (luCurrentAllocRequest = 0; luCurrentAllocRequest < luNumAllocRequests; ++luCurrentAllocRequest)
         {
-            u32 luAlignedSize = (lpRequest->muSize + luAlignment - 1) & ~(luAlignment - 1);
-            AddAddressedAllocRequest(luAlignedSize, luDestOffset, lpRequest->mpOwner);
-            luDestOffset += luAlignedSize;
+            luSize = (lpRequests[luCurrentAllocRequest].muSize + luHeapAlignment - 1) & ~(luHeapAlignment - 1);
+            AddAddressedAllocRequest(luSize, luNextAddress, lpRequests[luCurrentAllocRequest].mpOwner);
+            luNextAddress += luSize;
         }
 
         return true;

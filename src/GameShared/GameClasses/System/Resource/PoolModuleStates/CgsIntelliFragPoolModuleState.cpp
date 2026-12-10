@@ -54,67 +54,75 @@ namespace CgsResource
     //     is large enough. An assert tripwire fires if the merge walks past the last node.
     // Returns true.
     bool IntelliFragPoolModuleState::RunDefragAlgorithm(AllocListSet* lpAllocListSet,
-                                                        LinearHeapNode* lpNodes,
-                                                        s32 liLastNode, s32 liMemType)
+                                                        LinearHeapNode* lpLinearHeapNodes,
+                                                        s32 liNumLinearHeapNodes, s32 liMemType)
     {
+        // DWARF CgsIntelliFragPoolModuleState.cpp:183..:191 (locals liIndex, luNextAddress, liCurrentNode,
+        // luNumAllocRequests, luCurrentAllocRequest, luHeapAlignment, luSize, lpRequests, luRemainingFreeSpace).
+        s32 liIndex;
+        u32 luNextAddress;
+        s32 liCurrentNode;
+        u32 luNumAllocRequests;
+        u32 luCurrentAllocRequest;
+        u32 luHeapAlignment;
+        u32 luSize;
+        AllocRequest* lpRequests;
+        u32 luRemainingFreeSpace;
+
         if (CgsDev::Message::gxMessageFilterFlags & 1)
         {
             *CgsDev::Log::gpDebugPrint << "Running linear merge defrag algorithm\n";
         }
 
-        s32 liFreeNode = FindNextFreeNode(0);
-        if (liFreeNode == -1)
+        liCurrentNode = FindNextFreeNode(0);
+        if (liCurrentNode == -1)
         {
             return false;
         }
 
-        s32           liNode        = liFreeNode;
-        u32           luNumRequests = lpAllocListSet->manAllocRequestCounts[liMemType];
-        AllocRequest* lpRequest     = lpAllocListSet->mapAllocRequests[liMemType];
-        u32           luAlignment   = GetPool()->GetHeapAlignment(liMemType);
+        luNumAllocRequests = lpAllocListSet->manAllocRequestCounts[liMemType];
+        lpRequests = lpAllocListSet->mapAllocRequests[liMemType];
+        luHeapAlignment = GetPool()->GetHeapAlignment(liMemType);
 
-        u32 luDestOffset  = lpNodes[liFreeNode].muOffset;
-        u32 luFreeSize    = lpNodes[liFreeNode].muSize;
-        u32 luAlignMask   = ~(luAlignment - 1);
+        luNextAddress = lpLinearHeapNodes[liCurrentNode].muOffset;
+        luRemainingFreeSpace = lpLinearHeapNodes[liCurrentNode].muSize;
+        luCurrentAllocRequest = 0;
 
-        for (u32 luIndex = 0; luIndex < luNumRequests; )
+        while (luCurrentAllocRequest < luNumAllocRequests)
         {
             // Tripwire: a merge must never run off the end of the node list.
-            CGS_ASSERT_STREAM_AT(liNode <= liLastNode, "Gone past end of heap\n", CGS_ARTIST_CGSINTELLIFRAGPOOLMODULESTATE_FILE, 222);
+            CGS_ASSERT_STREAM_AT(liCurrentNode <= liNumLinearHeapNodes, "Gone past end of heap\n", CGS_ARTIST_CGSINTELLIFRAGPOOLMODULESTATE_FILE, 222);
 
-            u32 luAlignedSize = (lpRequest->muSize + luAlignment - 1) & luAlignMask;
+            luSize = (lpRequests[luCurrentAllocRequest].muSize + luHeapAlignment - 1) & ~(luHeapAlignment - 1);
 
-            if (luFreeSize < luAlignedSize)
+            if (luRemainingFreeSpace >= luSize)
             {
-                // Not enough room: merge the next contiguous USED node(s) down.
-                s32 liScan = liNode + 1;
-                if (liScan <= liLastNode)
-                {
-                    while (lpNodes[liScan].muStatus == LinearHeapNode::KU_STATUS_USED)
-                    {
-                        AddRelocateRequest(static_cast<u16>(liScan), luDestOffset);
-                        luDestOffset += lpNodes[liScan].muSize;
-                        ++liScan;
-                        if (liScan > liLastNode)
-                        {
-                            break;   // goto LABEL_18
-                        }
-                    }
-                    if (liScan <= liLastNode)
-                    {
-                        liNode = liScan;
-                        luFreeSize += lpNodes[liScan].muSize;
-                    }
-                }
+                // Enough room: stage the addressed allocation and shrink the free region.
+                AddAddressedAllocRequest(luSize, luNextAddress, lpRequests[luCurrentAllocRequest].mpOwner);
+                luNextAddress += luSize;
+                luRemainingFreeSpace -= luSize;
+                ++luCurrentAllocRequest;
             }
             else
             {
-                // Enough room: stage the addressed allocation and shrink the free region.
-                AddAddressedAllocRequest(luAlignedSize, luDestOffset, lpRequest->mpOwner);
-                luDestOffset += luAlignedSize;
-                luFreeSize   -= luAlignedSize;
-                ++luIndex;
-                ++lpRequest;
+                // Not enough room: merge the next contiguous USED node(s) down (ARTIST 0x828E404C..0x828E40AC),
+                // then take the first node that is not USED as the new free region.
+                liIndex = liCurrentNode + 1;
+                while (liIndex <= liNumLinearHeapNodes)
+                {
+                    if (lpLinearHeapNodes[liIndex].muStatus == LinearHeapNode::KU_STATUS_USED)
+                    {
+                        AddRelocateRequest(static_cast<u16>(liIndex), luNextAddress);
+                        luNextAddress += lpLinearHeapNodes[liIndex].muSize;
+                        ++liIndex;
+                    }
+                    else
+                    {
+                        liCurrentNode = liIndex;
+                        luRemainingFreeSpace += lpLinearHeapNodes[liIndex].muSize;
+                        break;
+                    }
+                }
             }
         }
 

@@ -20,9 +20,9 @@ namespace CgsResource
     // Inlined by PoolModule::Construct at ARTIST 828FC0B8.
     void DeAllocatePoolModuleState::Construct(PoolModule* lpPoolModule)
     {
-        muState = E_STATE_IDLE;
+        meState = E_STATE_IDLE;
         mpPoolModule = lpPoolModule;
-        miFramesRemaining = 0;
+        miCountDown = 0;
         mbGotPendingAllocationRequest = false;
     }
 
@@ -30,30 +30,35 @@ namespace CgsResource
     // countdown. RemoveReference's immediate native cleanup is not this path.
     void DeAllocatePoolModuleState::Begin(Pool* lpPool, ID lListId)
     {
-        CGS_ASSERT_STREAM_AT(muState == E_STATE_IDLE || muState == E_STATE_COUNTING,
+        CGS_ASSERT_STREAM_AT(meState == E_STATE_IDLE || meState == E_STATE_DEALLOCATING,
             "Can not de-allocate unless in idle/de-allocating state\n", CGS_ARTIST_CGSDEALLOCATEPOOLMODULESTATE_FILE, 66);
-        muState = E_STATE_COUNTING;
+        meState = E_STATE_DEALLOCATING;
         const s32 liDelay = lpPool->GetRefCountThreshold();
-        if (miFramesRemaining < liDelay)
-            miFramesRemaining = liDelay;
+        if (miCountDown < liDelay)
+            miCountDown = liDelay;
 
-        s32 liListIndex;
-        Entry* lpListEntry = lpPool->FindResource(lListId, false, 2, &liListIndex);
-        CGS_ASSERT_STREAM_AT(lpListEntry != 0, "Dynamically created list resource is not loaded\n", CGS_ARTIST_CGSDEALLOCATEPOOLMODULESTATE_FILE, 82);
-        const EntryListResource* lpList = static_cast<const EntryListResource*>(
-            lpListEntry->GetResourceMemory().m_baseResources[0]);
-        CGS_ASSERT_STREAM_AT(lpPool->GetEntryRefCount(liListIndex) > 0, "Decrementing ref count on zero count resource\n", CGS_ARTIST_CGSDEALLOCATEPOOLMODULESTATE_FILE, 88);
-        lpPool->DecEntryRefCount(liListIndex);
+        // DecFIGS locals: liResourceIndex, lpResource, lpEntryList, luEntryIndex, lpContainingPool (shared by the list
+        // lookup and the per-entry lookups).
+        s32 liResourceIndex;
+        Entry* lpResource;
+        const EntryListResource* lpEntryList;
+        u32 luEntryIndex;
+        Pool* lpContainingPool;
 
-        for (u32 lu = 0; lu < lpList->muNumEntries; ++lu)
+        lpResource = lpPool->FindResource(lListId, false, 2, &liResourceIndex);
+        CGS_ASSERT_STREAM_AT(lpResource != 0, "Dynamically created list resource is not loaded\n", CGS_ARTIST_CGSDEALLOCATEPOOLMODULESTATE_FILE, 82);
+        lpEntryList = static_cast<const EntryListResource*>(
+            lpResource->GetResourceMemory().m_baseResources[0]);
+        CGS_ASSERT_STREAM_AT(lpPool->GetEntryRefCount(liResourceIndex) > 0, "Decrementing ref count on zero count resource\n", CGS_ARTIST_CGSDEALLOCATEPOOLMODULESTATE_FILE, 88);
+        lpPool->DecEntryRefCount(liResourceIndex);
+
+        for (luEntryIndex = 0; luEntryIndex < lpEntryList->muNumEntries; ++luEntryIndex)
         {
-            Pool* lpOwner = 0;
-            s32 liIndex;
-            Entry* lpEntry = lpPool->FindResourceWithDependencies(
-                lpList->mIds[lu], &lpOwner, false, 2, &liIndex);
-            CGS_ASSERT_STREAM_AT(lpEntry != 0, "Could not unload resource as it wasn't found in the pool\n", CGS_ARTIST_CGSDEALLOCATEPOOLMODULESTATE_FILE, 113);
-            CGS_ASSERT_STREAM_AT(lpOwner->GetEntryRefCount(liIndex) > 0, "Decrementing ref count on zero count resource\n", CGS_ARTIST_CGSDEALLOCATEPOOLMODULESTATE_FILE, 124);
-            lpOwner->DecEntryRefCount(liIndex);
+            lpResource = lpPool->FindResourceWithDependencies(
+                lpEntryList->mIds[luEntryIndex], &lpContainingPool, false, 2, &liResourceIndex);
+            CGS_ASSERT_STREAM_AT(lpResource != 0, "Could not unload resource as it wasn't found in the pool\n", CGS_ARTIST_CGSDEALLOCATEPOOLMODULESTATE_FILE, 113);
+            CGS_ASSERT_STREAM_AT(lpContainingPool->GetEntryRefCount(liResourceIndex) > 0, "Decrementing ref count on zero count resource\n", CGS_ARTIST_CGSDEALLOCATEPOOLMODULESTATE_FILE, 124);
+            lpContainingPool->DecEntryRefCount(liResourceIndex);
         }
     }
 
@@ -61,18 +66,18 @@ namespace CgsResource
     // decrements the signed counter until that point.
     DeAllocatePoolModuleState::EDeAllocateResult DeAllocatePoolModuleState::Update()
     {
-        switch (muState)
+        switch (meState)
         {
         case E_STATE_IDLE:
             return E_RESULT_SUCCESS;
 
-        case E_STATE_COUNTING:
-            if (miFramesRemaining == 0)
+        case E_STATE_DEALLOCATING:
+            if (miCountDown == 0)
             {
-                muState = E_STATE_IDLE;
+                meState = E_STATE_IDLE;
                 return E_RESULT_SUCCESS;
             }
-            --miFramesRemaining;
+            --miCountDown;
             return E_RESULT_PEND;
 
         default:

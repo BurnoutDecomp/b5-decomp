@@ -37,11 +37,11 @@ namespace CgsResource
             E_RESULT_GOTO_ALLOCATE = 3,
         };
 
-        // Internal state token: 0 = idle, 1 = armed/counting. (Values > 1 are invalid.)
-        enum EState
+        // DWARF CgsDeAllocatePoolModuleState.h:50: 0 = idle, 1 = de-allocating (armed, counting down).
+        enum EInternalState
         {
-            E_STATE_IDLE    = 0,
-            E_STATE_COUNTING = 1
+            E_STATE_IDLE         = 0,
+            E_STATE_DEALLOCATING = 1,
         };
 
         void Construct(PoolModule* lpPoolModule);
@@ -61,9 +61,9 @@ namespace CgsResource
         void CancelPendingAllocation() { mbGotPendingAllocationRequest = false; }
 
     private:
-        u32 muState;            // +0x00  state token (EState)
+        EInternalState meState; // +0x00  DWARF h:77 (a signed enum: ARTIST compares it with cmpwi, 0x828F7DFC)
         PoolModule* mpPoolModule; // +0x04, Construct 828FC0B8 and DWARF :78
-        s32 miFramesRemaining;  // +0x08  signed settle counter (Begin uses cmpw)
+        s32 miCountDown;        // +0x08  DWARF h:79, signed settle counter (Begin uses cmpw)
         bool mbGotPendingAllocationRequest; // +0x0C, DWARF :81
         // +0x10 on the console; the pending record widens with its native pointer fields.
         Events::AllocateResourceListRequest mPendingAllocationRequest; // DWARF :82

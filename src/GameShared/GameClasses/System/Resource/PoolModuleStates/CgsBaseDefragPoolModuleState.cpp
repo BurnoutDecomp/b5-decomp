@@ -122,30 +122,36 @@ namespace CgsResource
         CGS_ASSERT_STREAM_AT(muRelocationCount < muMaxRelocateSources,
             "Too many relocation entries to fill out relocate sources array\n", CGS_ARTIST_BASE_DEFRAG_FILE, 340);  // :340
 
-        s32 liTotalSize = 0;                       // v4
-        RelocateRequest* lpRequest = mpRelocateRequests;   // v5
-        RelocateSource*  lpSource  = mpRelocateSources;    // v7 = mpRelocateSources (+4 -> .muSize)
+        // DWARF CgsBaseDefragPoolModuleState.cpp:342..:354 (locals luIndex, liTotalToMove, lpRequests, lpSources,
+        // luLinearNode). ARTIST re-reads mpLinearHeapNodes for each field it copies (0x828DA4FC..0x828DA544): no node
+        // reference is kept across the stores into the request and source arrays.
+        u32 luIndex;
+        s32 liTotalToMove;
+        RelocateRequest* lpRequests;
+        RelocateSource* lpSources;
+        u16 luLinearNode;
 
-        for (u32 luIndex = 0; luIndex < muRelocationCount; ++luIndex)
+        liTotalToMove = 0;
+        lpRequests = mpRelocateRequests;
+        lpSources = mpRelocateSources;
+
+        for (luIndex = 0; luIndex < muRelocationCount; ++luIndex)
         {
-            u32 luNode = lpRequest->muNode;        // v8 = *v5 (u16 node index)
-            CGS_ASSERT_STREAM_AT(luNode < muNumLinearHeapNodes, "Linear node out of range\n", CGS_ARTIST_BASE_DEFRAG_FILE, 357);   // :357
-
-            const LinearHeapNode& lNode = mpLinearHeapNodes[luNode];   // 16 * v8 + mpLinearHeapNodes
-            CGS_ASSERT_STREAM_AT(lNode.muStatus == LinearHeapNode::KU_STATUS_USED,
+            luLinearNode = lpRequests->muNode;
+            CGS_ASSERT_STREAM_AT(luLinearNode < muNumLinearHeapNodes, "Linear node out of range\n", CGS_ARTIST_BASE_DEFRAG_FILE, 357);   // :357
+            CGS_ASSERT_STREAM_AT(mpLinearHeapNodes[luLinearNode].muStatus == LinearHeapNode::KU_STATUS_USED,
                 "Can't relocate unused node\n", CGS_ARTIST_BASE_DEFRAG_FILE, 358);                // :358
 
-            lpRequest->muNode      = lNode.muNode;     // *v5 = node+10
-            lpSource->mpOwner      = lNode.mpOwner;    // v7[1] = node+12
-            lpSource->muSize       = lNode.muSize;     // *v7  = node+4
-            liTotalSize           += lNode.muSize;     // v4 += v14
-            lpSource->muSourceOffset = lNode.muOffset; // *(v7-1) = node+0
-
-            ++lpRequest;   // v5 += 4 words == one RelocateRequest (8 bytes)
-            ++lpSource;    // v7 += 3 words == one RelocateSource (12 bytes)
+            lpRequests->muNode = mpLinearHeapNodes[luLinearNode].muNode;
+            ++lpRequests;
+            lpSources->mpOwner = mpLinearHeapNodes[luLinearNode].mpOwner;
+            lpSources->muSize = mpLinearHeapNodes[luLinearNode].muSize;
+            liTotalToMove += mpLinearHeapNodes[luLinearNode].muSize;
+            lpSources->muSourceOffset = mpLinearHeapNodes[luLinearNode].muOffset;
+            ++lpSources;
         }
 
-        return liTotalSize;
+        return liTotalToMove;
     }
 
     // -------- AddRelocateRequest @ 0x828D8010 --------

@@ -221,18 +221,25 @@ namespace
     // the pool with the most matches (null if none of the list's resources are resident anywhere).
     void LiveUpdatePoolModuleState::FindPoolToUpdate()
     {
-        s32  laiPoolPoll[PoolModule::KI_MAX_POOLS] = {};
+        // ARTIST 0x828F81A8..0x828F81C4 clears the poll counts with a counted store loop (no memset), and reads each
+        // pool's id / valid flag straight off the pool table (0x828F81F4 / 0x828F8200: the member offsets folded into
+        // the table index) before passing the pool to FindResource.
+        s32  laiPoolPoll[PoolModule::KI_MAX_POOLS];
         bool lbResourceFound = false;
+        s32  liPoolIndex;
+        s32  liEntryIndex;
 
-        for (s32 liEntryIndex = 0; liEntryIndex < miNumEntries; ++liEntryIndex)
+        for (liPoolIndex = 0; liPoolIndex < PoolModule::KI_MAX_POOLS; ++liPoolIndex)
+            laiPoolPoll[liPoolIndex] = 0;
+
+        for (liEntryIndex = 0; liEntryIndex < miNumEntries; ++liEntryIndex)
         {
-            for (s32 liPoolIndex = 0; liPoolIndex < PoolModule::KI_MAX_POOLS; ++liPoolIndex)
+            for (liPoolIndex = 0; liPoolIndex < PoolModule::KI_MAX_POOLS; ++liPoolIndex)
             {
-                Pool& lrPool = mpPoolModule->GetPoolByIndex(liPoolIndex);
-                if (lrPool.GetId() >= 0 && lrPool.IsValid())
+                if (mpPoolModule->GetPoolByIndex(liPoolIndex).GetId() >= 0 && mpPoolModule->GetPoolByIndex(liPoolIndex).IsValid())
                 {
                     s32 liResourceIndex;
-                    if (lrPool.FindResource(mpEntries[liEntryIndex].mResourceId, false, 2, &liResourceIndex))
+                    if (mpPoolModule->GetPoolByIndex(liPoolIndex).FindResource(mpEntries[liEntryIndex].mResourceId, false, 2, &liResourceIndex))
                     {
                         lbResourceFound = true;
                         ++laiPoolPoll[liPoolIndex];
@@ -250,7 +257,10 @@ namespace
             }
         }
 
-        mpPool = lbResourceFound ? &mpPoolModule->GetPoolByIndex(liHighestPoolIndex) : 0;
+        if (lbResourceFound == true)
+            mpPool = &mpPoolModule->GetPoolByIndex(liHighestPoolIndex);
+        else
+            mpPool = 0;
     }
 
     // -------- DeleteOriginalResources @ 0x828FFAF0 --------
