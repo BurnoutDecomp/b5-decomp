@@ -7504,29 +7504,32 @@ void TrafficEntityModule::UpdateParams(const BrnTrafficIO::InputBuffer_PostPhysi
     UpdateParams_UpdateDead();
 
     // The avoid set the speed calculation reads: alive AND physical.
-    CgsContainers::FastBitArray<KU_PARAM_MAX_PARAMS> lPhysicalAliveVehicles;
-    lPhysicalAliveVehicles.SetAnd(mVehicleSoaData.mAliveVehicles,
-                                  mVehicleSoaData.mPhysicalVehicles);
+    CgsContainers::FastBitArray<KU_PARAM_MAX_PARAMS> lVehicles_Alive_And_Physical;
+    lVehicles_Alive_And_Physical.SetAnd(mVehicleSoaData.mAliveVehicles,
+                                       mVehicleSoaData.mPhysicalVehicles);
 
     // The per-frame list of things traffic reacts to. The console's own stack local: the
     // Array at var_15B0, whose count word is cleared at 0x82744C50 (`stw r17(0), var_B0`,
     // and var_15B0 - var_B0 == 0x1500 == 168 * sizeof(CrashingThingData)) -- i.e. Clear()
     // immediately before the producer runs. Body in _wT2_06.cpp.
-    CgsContainers::Array<CrashingThingData, 168u> laCurrentCrashingThings;
-    laCurrentCrashingThings.Clear();
-    UpdateParams_BuildListOfCrashingThings(&laCurrentCrashingThings, lpInput,
-                                           lPhysicalAliveVehicles);
+    CgsContainers::Array<CrashingThingData, 168u> lCurrentCrashingThings;
+    lCurrentCrashingThings.Construct();
+    UpdateParams_BuildListOfCrashingThings(&lCurrentCrashingThings, lpInput,
+                                           lVehicles_Alive_And_Physical);
 
     const u32 luMaxLaneChangeDiceRoll =
         static_cast<u32>(KF_LANE_CHANGE_DICE_ROLL_NUMERATOR / mfSimTimeSinceLastDecision);
 
     CGS_ASSERT_AT(IsDecisionFrame(), "IsDecisionFrame()", CGS_ARTIST_FILE, 10048);
 
+    // ARTIST 0x82744CCC touches the parameter pool at this + 0x28580.
+    __dcbt(0, maParams);
     UpdateParams_UpdatePurgatoryList();
 
     for (u32 luParam = 0; luParam < KU_MAX_PARAMS; ++luParam)
     {
-        Param* lpParam = &maParams[luParam];
+        // ARTIST 0x82744D20-0x82744D34 expands GetParam's line 2350 assertion.
+        Param* lpParam = GetParam(luParam);
 
         // Where this param started the frame (the scene mover diffs against it).
         lpParam->muStartSectionIndex = lpParam->muSectionIndex;
@@ -7540,61 +7543,63 @@ void TrafficEntityModule::UpdateParams(const BrnTrafficIO::InputBuffer_PostPhysi
         {
             continue;   // born this frame -- it gets its first update next decision frame
         }
-        if ((lpParam->mxFlags & Param::E_FLAG_SHOULD_BE_REMOVED) != 0)
+        if ((lpParam->mxFlags & Param::E_FLAG_SHOULD_BE_REMOVED) == 0)
+        {
+            const Hull*    lpHull    = GetHull(lpParam->muHullIndex);
+            const Section* lpSection = lpHull->GetSection(lpParam->muSectionIndex);
+
+            const u32 luOriginalSection = lpParam->muSectionIndex;
+
+            CGS_ASSERT_AT(lpParam->IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 1062);   // BrnTrafficParam.h 1062
+
+            if ((lpParam->mxEffectAndHistoryState & Param::E_HISTORY_NEEDS_NEW_PLAN) != 0)
+            {
+                UpdateParams_UpdatePlan(luParam, luMaxLaneChangeDiceRoll);
+            }
+
+            UpdateParams_UpdateBehaviour(luParam);
+            UpdateParams_CalcDesiredSpeed(luParam, lpSection, lpHull, lVehicles_Alive_And_Physical);
+            UpdateParams_IncrementParam(luParam, &lpHull, &lpSection);
+
+            // The two reactions. Bodies in _wT2_06.cpp; both were parked here as "crash surface,
+            // wave 3 (needs the gated CrashingThingData list)" -- a note whose blockers had all
+            // been false since wave T3 (see that file's banner).
+            if (NeedToTakeActionAgainstJunctionFUP())
+            {
+                UpdateParams_TryAvoidCrashing(luParam, &lCurrentCrashingThings);
+            }
+            else if (ShouldBeHollywoodAction())
+            {
+                UpdateParams_TryStartSympatheticCrashing(luParam, &lCurrentCrashingThings);
+            }
+
+            // IncrementParam can kill the param (it runs off the end of a dead-end section).
+            if (!lpParam->IsAlive())
+            {
+                continue;
+            }
+
+            // ARTIST 0x82744E78-0x82744E7C touches the cache line 128 bytes ahead.
+            __dcbt(128, lpParam);
+            UpdateParams_HandleLaneChanges(luParam, lpHull, &lpSection);
+
+            if (mParamsToReinsert.Contains(luParam))
+            {
+                UpdateParams_TryToReinsertParam(luParam);
+            }
+
+            lpParam->PushHistory(lpParam->muCurrentSegment + lpSection->muRungOffset,
+                                 lpParam->muHullIndex);
+
+            CGS_ASSERT_AT((luOriginalSection == lpParam->muSectionIndex) ||
+                           ((lpParam->mxEffectAndHistoryState & Param::E_HISTORY_CHANGED_SECTION) != 0),
+                       "( luOriginalSection == lpParam->muSectionIndex ) || "
+                       "( lpParam->HasChangedSection() )", CGS_ARTIST_FILE, 10140);
+        }
+        else
         {
             KillParam(luParam);
-            continue;
         }
-
-        const Hull*    lpHull    = GetHull(lpParam->muHullIndex);
-        const Section* lpSection = lpHull->GetSection(lpParam->muSectionIndex);
-
-        const u32 luOriginalSection = lpParam->muSectionIndex;
-
-        CGS_ASSERT_AT(lpParam->IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 1062);   // BrnTrafficParam.h 1062
-
-        if ((lpParam->mxEffectAndHistoryState & Param::E_HISTORY_NEEDS_NEW_PLAN) != 0)
-        {
-            UpdateParams_UpdatePlan(luParam, luMaxLaneChangeDiceRoll);
-        }
-
-        UpdateParams_UpdateBehaviour(luParam);
-        UpdateParams_CalcDesiredSpeed(luParam, lpSection, lpHull, lPhysicalAliveVehicles);
-        UpdateParams_IncrementParam(luParam, &lpHull, &lpSection);
-
-        // The two reactions. Bodies in _wT2_06.cpp; both were parked here as "crash surface,
-        // wave 3 (needs the gated CrashingThingData list)" -- a note whose blockers had all
-        // been false since wave T3 (see that file's banner).
-        if (NeedToTakeActionAgainstJunctionFUP())
-        {
-            UpdateParams_TryAvoidCrashing(luParam, &laCurrentCrashingThings);
-        }
-        else if (ShouldBeHollywoodAction())
-        {
-            UpdateParams_TryStartSympatheticCrashing(luParam, &laCurrentCrashingThings);
-        }
-
-        // IncrementParam can kill the param (it runs off the end of a dead-end section).
-        if (!lpParam->IsAlive())
-        {
-            continue;
-        }
-
-        UpdateParams_HandleLaneChanges(luParam, lpHull, &lpSection);
-
-        const u16 luParamAsElement = static_cast<u16>(luParam);
-        if (mParamsToReinsert.Contains(luParamAsElement))
-        {
-            UpdateParams_TryToReinsertParam(luParam);
-        }
-
-        lpParam->PushHistory(lpParam->muCurrentSegment + lpSection->muRungOffset,
-                             lpParam->muHullIndex);
-
-        CGS_ASSERT_AT((luOriginalSection == lpParam->muSectionIndex) ||
-                       ((lpParam->mxEffectAndHistoryState & Param::E_HISTORY_CHANGED_SECTION) != 0),
-                   "( luOriginalSection == lpParam->muSectionIndex ) || "
-                   "( lpParam->HasChangedSection() )", CGS_ARTIST_FILE, 10140);
     }
 
     UpdatePressure_Reset();
@@ -18352,14 +18357,11 @@ void TrafficEntityModule::UnhideAllTraffic()
 //   0x82734608..0x82734668  mDEBUGRecentlyFiredKillZones (Array<FiredKillZoneInfo,8>, +0x727E0): full (8) ->
 //                           Erase(0) (0x8270B670) ; Append({ id, 300 }) (0x8270B548)
 // ----------------------------------------------------------------------------
-void TrafficEntityModule::FireKillZone(u64 lKillZoneId)
+void TrafficEntityModule::FireKillZone(u64 luId)
 {
-    const s32 KI_FIRED_KILL_ZONE_FRAMES_TO_REMEMBER = 300;   // `li r11, 0x12C` @0x82734654
-    const u32 KU_FIRED_KILL_ZONES_REMEMBERED        = 8;     // `cmplwi r11, 8` @0x82734640 (the array's capacity)
-
     CGS_ASSERT_AT(mbAllowDivergentBehaviour, "AllowDivergentBehaviour()", KAC_ARTIST_ASSERT_SOURCE, 7062);   // baked .cpp 7062
 
-    const KillZone* const lpKillZone = mpData->FindKillZone(lKillZoneId);
+    const KillZone* const lpKillZone = mpData->FindKillZone(luId);
     CGS_ASSERT_AT(lpKillZone != NULL, "lpKillZone", KAC_ARTIST_ASSERT_SOURCE, 7065);                          // baked .cpp 7065
 
     const KillZoneRegion* lpRegion = mpData->GetKillZoneRegions(lpKillZone->muOffset);
@@ -18376,24 +18378,28 @@ void TrafficEntityModule::FireKillZone(u64 lKillZoneId)
             continue;
         }
 
-        const f32 lfStartRung = static_cast<f32>(lpRegion->muStartRung);
-        const f32 lfEndRung   = static_cast<f32>(lpRegion->muEndRung);
+        const f32 lfStartParam = static_cast<f32>(lpRegion->muStartRung);
+        const f32 lfEndParam   = static_cast<f32>(lpRegion->muEndRung);
         (void)GetHull(lpRegion->muHull);
 
-        const ParamListNode* lpNode = &maParamListNodes[luParam];
-        bool lbSectionDone = false;
-        while (lpNode->mfParamAlong < lfStartRung)
+        const ParamListNode* lpParamNode = &maParamListNodes[luParam];
+        while (lpParamNode->mfParamAlong < lfStartParam)
         {
-            luParam = lpNode->muNextParam;
+            luParam = lpParamNode->muNextParam;
             if (luParam == KU_INVALID_PARAM)
             {
-                lbSectionDone = true;
                 break;
             }
-            lpNode = &maParamListNodes[luParam];
+            lpParamNode = &maParamListNodes[luParam];
         }
 
-        while (!lbSectionDone && !(lpNode->mfParamAlong > lfEndRung))
+        // ARTIST 0x82734554 skips the rest of the region on the invalid index.
+        if (luParam == KU_INVALID_PARAM)
+        {
+            continue;
+        }
+
+        while (!(lpParamNode->mfParamAlong > lfEndParam))
         {
             const Vehicle* const lpVehicle = GetVehicle(luParam);
             if (lpVehicle->IsAlive() && !lpVehicle->IsPhysical())
@@ -18401,24 +18407,23 @@ void TrafficEntityModule::FireKillZone(u64 lKillZoneId)
                 RemoveVehicle(luParam);
             }
 
-            luParam = lpNode->muNextParam;
+            luParam = lpParamNode->muNextParam;
             if (luParam == KU_INVALID_PARAM)
             {
                 break;
             }
-            lpNode = &maParamListNodes[luParam];
+            lpParamNode = &maParamListNodes[luParam];
         }
     }
 
-    if (mDEBUGRecentlyFiredKillZones.GetLength() == KU_FIRED_KILL_ZONES_REMEMBERED)
+    if (mDEBUGRecentlyFiredKillZones.IsFull())
     {
         mDEBUGRecentlyFiredKillZones.Erase(0);
     }
-    FiredKillZoneInfo lFired;
-    lFired.mKillZoneId             = lKillZoneId;
-    lFired.miFramesLeftToRemember = KI_FIRED_KILL_ZONE_FRAMES_TO_REMEMBER;
-    mDEBUGRecentlyFiredKillZones.Append(lFired);
-
+    FiredKillZoneInfo lInfo;
+    lInfo.mKillZoneId = luId;
+    lInfo.miFramesLeftToRemember = 300; // ARTIST immediate at 0x82734654.
+    mDEBUGRecentlyFiredKillZones.Append(lInfo);
 }
 
 // ----------------------------------------------------------------------------
