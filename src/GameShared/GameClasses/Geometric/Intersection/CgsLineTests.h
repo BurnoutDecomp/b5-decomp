@@ -32,6 +32,15 @@ namespace CgsGeometric
     const rw::math::vpu::MaskScalar TestLineStartEndAxisAlignedBox(const AxisAlignedBox& lBox,
                                                                    Vector3 lLineStart, Vector3 lLineEnd);
 
+    // TestLineBoundingBoxAgainstAxisAlignedBox (DWARF CgsLineTests.cpp:688; locals lInf :688, lSup :689, lSourceParam1 :692,
+    // lSourceParam2 :693, lParamMin / lParamMax :694, Mask3 lLE :701, lGE :702, lResult :705): the segment's bounding box against
+    // one box, each axis on its own. ARTIST has no out-of-line copy: LooseOctree::TestLineAgainstNodeBoundingBox 0x828B0FC8
+    // is its only X360 user and inlines it (the vsubfp / vmulfp128 / vmaxfp / vminfp / vcmpgtfp / vcmpgefp chain, 0x828B1020..
+    // 0x828B1064). The middle vector (the segment's end) is not read.
+    const rw::math::vpu::MaskScalar TestLineBoundingBoxAgainstAxisAlignedBox(const AxisAlignedBox& lBox,
+                                                                             Vector3 lLineStart, Vector3 lLineEnd,
+                                                                             Vector3 lLineReciprocal);
+
     // ---- the loose octree's four-lane line tests (2026-09-25, crash parity FX-FOLLOWUPS) ----------------
     // All three are INLINED on the X360 into LooseOctree::LineTestRecursive @0x828BCF50 (the ARTIST image
     // has no out-of-line copy). The PS3 keeps them out of line (DecFIGS CgsGeometric::TestLineSphere4

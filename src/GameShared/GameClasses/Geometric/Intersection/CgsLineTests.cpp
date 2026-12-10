@@ -193,6 +193,30 @@ namespace CgsGeometric
         return TestLineAxisAlignedBox(lBox, lLineStart, lLineEnd, CgsNumeric::NewtonRaphsonReciprocal3(lLineEnd - lLineStart));
     }
 
+    // ------------------------------------------------------------------------
+    // TestLineBoundingBoxAgainstAxisAlignedBox -- DWARF CgsLineTests.cpp:688 (_compile/CgsSceneManagerUnity.cpp:15011). Each
+    // axis on its own: the box's two faces as line parameters (reciprocal * (corner - start)), `parameter range reaches
+    // [0, 1]` per lane (lParamMin <= 1 and lParamMax >= 0), the three lanes and-ed. ARTIST inlines it into
+    // LooseOctree::TestLineAgainstNodeBoundingBox 0x828B0FC8 (no out-of-line copy, no asserts).
+    // ------------------------------------------------------------------------
+    const rw::math::vpu::MaskScalar TestLineBoundingBoxAgainstAxisAlignedBox(const AxisAlignedBox& lBox, Vector3 lLineStart,
+                                                                             Vector3 lLineEnd, Vector3 lLineReciprocal)
+    {
+        Vector3 lInf = lBox.GetMin();                                                // :688
+        Vector3 lSup = lBox.GetMax();                                                // :689
+
+        Vector3 lSourceParam1 = lLineReciprocal * (lSup - lLineStart);               // :692
+        Vector3 lSourceParam2 = lLineReciprocal * (lInf - lLineStart);               // :693
+        Vector3 lParamMin = Min(lSourceParam1, lSourceParam2);                       // :694
+        Vector3 lParamMax = Max(lSourceParam1, lSourceParam2);
+
+        rw::math::vpu::Mask3 lLE = CompLessEqual(rw::math::vpu::GetVector3_Zero(), lParamMax);     // :701
+        rw::math::vpu::Mask3 lGE = CompGreaterEqual(rw::math::vpu::GetVector3_One(), lParamMin);   // :702
+
+        rw::math::vpu::Mask3 lResult = And(lLE, lGE);                                // :705
+        return And(And(lResult.GetX(), lResult.GetY()), lResult.GetZ());
+    }
+
     // ============================================================================================
     // THE LOOSE OCTREE'S FOUR-LANE LINE TESTS (2026-09-25, crash parity FX-FOLLOWUPS).
     // Inlined on the X360 into LooseOctree::LineTestRecursive @0x828BCF50; the addresses below are

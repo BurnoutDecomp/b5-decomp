@@ -13,6 +13,8 @@
 #include "BrnCommonTypes.h"  // Vector4 (16-byte SIMD lane)
 #include "vendor/renderware/collision/Plane.hpp"  // rw::collision::Plane (VectorToPlane return)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"  // CgsGeometric::Sphere (IsSphereInFrustum arg)
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"             // GetVector4_Zero (IsSphereInFrustum)
+#include "rw/math/vpu/vector4_operation.h"                         // GetVector4_One (IsSphereInFrustum)
 
 // ARTIST's __FILE__ for this header's inline asserts (0x820C1058, through the GameShared include path).
 #define CGS_ARTIST_CGSFRUSTUM_FILE "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/CgsFrustum.h"
@@ -76,9 +78,10 @@ namespace CgsGeometric
         // below the class.
         void SetPlaneByIndex(u32 luPlaneIndex, const rw::collision::Plane& lPlane);
 
-        // IsSphereInFrustum @ 0x828AF020 -- true iff lrSphere is on the inside
+        // IsSphereInFrustum @ 0x828AF020 -- true iff lSphere is on the inside
         // half-space of all 8 stored planes (SoA per-plane signed-distance test).
-        bool IsSphereInFrustum(const Sphere& lrSphere) const;
+        // Header-inline: DWARF CgsFrustum.h:134 (body :171..:199, below the class).
+        bool IsSphereInFrustum(const Sphere& lSphere) const;
 
         // The point common to three planes (declared
         // `bool IntersectionOf3Planes(Plane, Plane, Plane, Vector3 &) const;`). Each plane is
@@ -110,6 +113,37 @@ namespace CgsGeometric
         // SetPlaneByIndex @ 0x827BAA48.
         Vector4 PlaneToVector(const rw::collision::Plane& lrPlane);
     };
+
+    // IsSphereInFrustum @ 0x828AF020 is header-inline in the original: DWARF declares it at CgsFrustum.h:134 and lists its
+    // locals under header lines (_compile/CgsSceneManagerUnity.cpp:8288: lPosition :173, lRadius :174, lDistance4 :176,
+    // lDistanceNearFar4 :177, lPosX / lPosY / lPosZ :179..:181, lRadius4 :193, lResult :195, lvResult :199); ARTIST
+    // inlines it in LooseOctree::FrustumTestEntities 0x828B1CA0 and keeps the one out-of-line copy. The two SoA plane
+    // batches give eight signed distances (n.x * x + n.y * y + n.z * z - d), a plane rejects when its distance is greater
+    // than the radius, and the sphere is inside when no lane rejects: the rejection mask selects 1.0 / 0.0 (vsel,
+    // 0x828AF0BC) and the result is all-equal to zero (vcmpeqfp., 0x828AF0C0).
+    inline bool Frustum::IsSphereInFrustum(const Sphere& lSphere) const
+    {
+        Vector3 lPosition = lSphere.GetPosition();
+        VecFloat lRadius = lSphere.GetRadius();
+
+        Vector4 lDistance4;
+        Vector4 lDistanceNearFar4;
+
+        const VecFloat lPosX = lPosition.GetX();
+        const VecFloat lPosY = lPosition.GetY();
+        const VecFloat lPosZ = lPosition.GetZ();
+
+        lDistance4 = maSwizzledPlanes[0] * lPosX + maSwizzledPlanes[1] * lPosY + maSwizzledPlanes[2] * lPosZ - maSwizzledPlanes[3];
+        lDistanceNearFar4 = maSwizzledPlanes[4] * lPosX + maSwizzledPlanes[5] * lPosY + maSwizzledPlanes[6] * lPosZ -
+                            maSwizzledPlanes[7];
+
+        Vector4 lRadius4 = Vector4(lRadius);
+
+        rw::math::vpu::Mask4 lResult = Or(CompGreaterThan(lDistance4, lRadius4), CompGreaterThan(lDistanceNearFar4, lRadius4));
+
+        Vector4 lvResult = Select(lResult, rw::math::vpu::GetVector4_One(), rw::math::vpu::GetVector4_Zero());
+        return lvResult == rw::math::vpu::GetVector4_Zero();
+    }
 
     // GetPlaneByIndex @ 0x8274EFE8 is header-inline in the original: its assert bakes the
     // header path (0x820C1058) at line 242 (li r5,0xF2), DWARF lists it (locals lPlaneOut h:243,

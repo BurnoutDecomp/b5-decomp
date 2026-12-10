@@ -41,8 +41,10 @@ namespace CgsGeometric
         // GetRadius @ 0x825BD1F8 -- return the radius broadcast across all four
         // lanes (vspltw v0,v0,3 splats the w lane). The result is a VecFloat
         // (one float in every lane), again returned via the sret pointer.
-        // Defined in the class: DWARF CgsSphere.h:40.
-        VecFloat GetRadius() const { return VecFloat(__vspltw(mData.mV, 3)); }
+        // Defined in the class: DWARF CgsSphere.h:40. Written as the VecFloat(VecFloatRef<W>) conversion of the w lane
+        // (DWARF lists VecFloat<VectorAxisW> beside GetRadius in LooseOctree::VolumeTestRecursive's call list); inlined, its
+        // union copy is the dead stack store ARTIST keeps in Frustum::IsSphereInFrustum (stvx128 at 0x828AF048).
+        VecFloat GetRadius() const { return VecFloat(mData.GetPlus()); }
 
         // DWARF CgsSphere.h:47 / :51: the position and the radius go into the packed vector through Vector3Plus's lane
         // inserts (vector3plus_type_inline.h:381 SetVector3 / :170 SetPlus: ARTIST ProcessVolumeTestDeepest 0x828D4548..0x828D455C

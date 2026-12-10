@@ -432,25 +432,34 @@ namespace CgsSceneManager
         return lpChildren + 3;
     }
 
-    // 0x828B0D40 -- CalcNodeCorners: the 8 world-space corners of the node's (loose)
-    // box, mPosition +/- { HalfSize, HalfHeight, HalfSize }.
+    // 0x828B0D40 -- CalcNodeCorners (DWARF CgsLooseOctree.h:730..:753, locals lfHalfSize :730 / lfHalfHeight :733 (VecFloat),
+    // lNodePosition :753): the 8 world-space corners of the node's loose box, mPosition +/- { HalfSize, HalfHeight, HalfSize }.
+    // ARTIST 0x828B0D40..0x828B0EC4 negates each half extent by the sign-mask xor (`vslw` of an all-ones splat, `vxor`),
+    // builds the eight offsets with Vector3(x, y, z) (`vperm` + `vrlimi128`, X the low corner bit, Y bit 1, Z bit 2) and
+    // stores them in index order, then adds the node's position to each (`vaddfp`, 0x828B0E10 .. 0x828B0EBC).
     void LooseOctree::CalcNodeCorners(const LooseOctreeNode* lpNode, Vector3* lpCornersOut) const
     {
-        const f32 lfHS = lpNode->GetHalfSize();
-        const f32 lfHH = lpNode->GetHalfHeight();
-        const Vector3 lNodePosition = lpNode->GetPosition();
+        const VecFloat lfHalfSize = lpNode->GetHalfSize();                                  // :730
+        const VecFloat lfHalfHeight = lpNode->GetHalfHeight();                              // :733
 
-        // ARTIST 828B0D40..EC4 orders X as the low corner bit, Y as bit 1,
-        // and Z as bit 2. The W offset follows X and is added as a full lane.
-        for (u32 luCorner = 0; luCorner < 8; ++luCorner)
-        {
-            const f32 lfX = (luCorner & 1u) ? lfHS : -lfHS;
-            const f32 lfY = (luCorner & 2u) ? lfHH : -lfHH;
-            const f32 lfZ = (luCorner & 4u) ? lfHS : -lfHS;
-            Vector3 lOffset(lfX, lfY, lfZ);
-            lOffset.mV.w = lfX;
-            lpCornersOut[luCorner] = Vector3(__vaddfp(lOffset.mV, lNodePosition.mV));
-        }
+        lpCornersOut[0] = Vector3(-lfHalfSize, -lfHalfHeight, -lfHalfSize);
+        lpCornersOut[1] = Vector3(lfHalfSize, -lfHalfHeight, -lfHalfSize);
+        lpCornersOut[2] = Vector3(-lfHalfSize, lfHalfHeight, -lfHalfSize);
+        lpCornersOut[3] = Vector3(lfHalfSize, lfHalfHeight, -lfHalfSize);
+        lpCornersOut[4] = Vector3(-lfHalfSize, -lfHalfHeight, lfHalfSize);
+        lpCornersOut[5] = Vector3(lfHalfSize, -lfHalfHeight, lfHalfSize);
+        lpCornersOut[6] = Vector3(-lfHalfSize, lfHalfHeight, lfHalfSize);
+        lpCornersOut[7] = Vector3(lfHalfSize, lfHalfHeight, lfHalfSize);
+
+        const Vector3 lNodePosition = lpNode->GetPosition();                                // :753
+        lpCornersOut[0] = lpCornersOut[0] + lNodePosition;
+        lpCornersOut[1] = lpCornersOut[1] + lNodePosition;
+        lpCornersOut[2] = lpCornersOut[2] + lNodePosition;
+        lpCornersOut[3] = lpCornersOut[3] + lNodePosition;
+        lpCornersOut[4] = lpCornersOut[4] + lNodePosition;
+        lpCornersOut[5] = lpCornersOut[5] + lNodePosition;
+        lpCornersOut[6] = lpCornersOut[6] + lNodePosition;
+        lpCornersOut[7] = lpCornersOut[7] + lNodePosition;
     }
 
     // 0x828C9768 -- EntityInsideNodeBounds: true iff the entity's bounding-sphere centre
@@ -485,46 +494,21 @@ namespace CgsSceneManager
         }
     }
 
-    // 0x828B0FC8 -- TestLineAgainstNodeBoundingBox: slab test of the recursive line
-    // test's segment against the node's AABB. The node box (centre +/- (halfSize,
-    // halfHeight, halfSize)) is expressed relative to the line origin (params +0x00,
-    // mLineStart); the per-axis entry/exit params are invDir * bbMin and invDir * bbMax
-    // (invDir at params +0x30, mLineReciprocal). The segment [0,1] overlaps iff, on every
-    // axis, max(t0,t1) >= 0 and min(t0,t1) <= 1 -- each axis on its own.
+    // 0x828B0FC8 -- TestLineAgainstNodeBoundingBox (DWARF CgsLooseOctree.h:944; locals lHalfDimensions :944, lNodePosition :949,
+    // lBox :952): the segment's bounding box against the node's loose box, centre +/- (HalfSize, HalfHeight, HalfSize). ARTIST
+    // builds lHalfDimensions with Vector3(x, y, z) (vperm + vrlimi128, 0x828B1014 / 0x828B101C), the box corners by vsubfp /
+    // vaddfp of the position (0x828B1020 / 0x828B1024) and inlines the one-box slab test (CgsLineTests.cpp:688).
     bool LooseOctree::TestLineAgainstNodeBoundingBox(
         const LooseOctreeNode* lpNode,
         const SpatialPartition::LineTestRecursiveFuncParams* lpParams) const
     {
-        const Vector3& lLineOrigin = lpParams->mLineStart;       // lvx128 v13, r0, r5    (+0x00)
-        const Vector3& lInvDir     = lpParams->mLineReciprocal;  // lvx128 v11, r5, 0x30  (+0x30)
-
-        const Vector3 lNodePos = lpNode->GetPosition();
-        const f32     lfHS = lpNode->GetHalfSize();
-        const f32     lfHH = lpNode->GetHalfHeight();
-        const Vector3 lExtent(lfHS, lfHH, lfHS);
-
-        const Vector3 lBbMin(
-            (lNodePos.mV.x - lExtent.mV.x) - lLineOrigin.mV.x,
-            (lNodePos.mV.y - lExtent.mV.y) - lLineOrigin.mV.y,
-            (lNodePos.mV.z - lExtent.mV.z) - lLineOrigin.mV.z);
-        const Vector3 lBbMax(
-            (lNodePos.mV.x + lExtent.mV.x) - lLineOrigin.mV.x,
-            (lNodePos.mV.y + lExtent.mV.y) - lLineOrigin.mV.y,
-            (lNodePos.mV.z + lExtent.mV.z) - lLineOrigin.mV.z);
-
-        const f32 lt0x = lInvDir.mV.x * lBbMin.mV.x, lt1x = lInvDir.mV.x * lBbMax.mV.x;
-        const f32 lt0y = lInvDir.mV.y * lBbMin.mV.y, lt1y = lInvDir.mV.y * lBbMax.mV.y;
-        const f32 lt0z = lInvDir.mV.z * lBbMin.mV.z, lt1z = lInvDir.mV.z * lBbMax.mV.z;
-
-        const f32 ltMaxX = lt0x > lt1x ? lt0x : lt1x, ltMinX = lt0x < lt1x ? lt0x : lt1x;
-        const f32 ltMaxY = lt0y > lt1y ? lt0y : lt1y, ltMinY = lt0y < lt1y ? lt0y : lt1y;
-        const f32 ltMaxZ = lt0z > lt1z ? lt0z : lt1z, ltMinZ = lt0z < lt1z ? lt0z : lt1z;
-
-        const bool lbX = !(0.0f > ltMaxX) && (1.0f >= ltMinX);
-        const bool lbY = !(0.0f > ltMaxY) && (1.0f >= ltMinY);
-        const bool lbZ = !(0.0f > ltMaxZ) && (1.0f >= ltMinZ);
-
-        return lbX && lbY && lbZ;
+        Vector3 lHalfDimensions(lpNode->GetHalfSize(), lpNode->GetHalfHeight(), lpNode->GetHalfSize());   // :944
+        Vector3 lNodePosition = lpNode->GetPosition();                                                    // :949
+        CgsGeometric::AxisAlignedBox lBox;                                                                // :952
+        lBox.SetMin(lNodePosition - lHalfDimensions);
+        lBox.SetMax(lNodePosition + lHalfDimensions);
+        return CgsGeometric::TestLineBoundingBoxAgainstAxisAlignedBox(lBox, lpParams->mLineStart, lpParams->mLineEnd,
+                                                                      lpParams->mLineReciprocal).GetBool();
     }
 
     // 0x828B0EC8 -- UpdateNodeYBounds: if the entity's vertical extent pushes past the
@@ -749,92 +733,81 @@ namespace CgsSceneManager
     }
 
     // ===========================================================================
-    // SetEntityRadius @ 0x828BC740
+    // SetEntityRadius @ 0x828BC740 (DWARF CgsLooseOctree.cpp:1033; _compile/CgsSceneManagerUnity.cpp:14422)
     //
-    // The resting invariant AddEntityInternal establishes is
-    // `node.MaxRadiusThreshold * 0.5 < radius <= node.MaxRadiusThreshold` (a node admits
-    // entities whose DIAMETER fits its threshold, and its children admit half that). The
-    // body tests exactly that band: inside it the entity stays put and only the bounds
-    // need refreshing; outside it the entity walks UP (grown) or DOWN (shrunk) to the
-    // node whose band it now belongs in, and is re-filed there.
+    // DWARF locals :1035 lpEntity, :1036 lpEntityInfo, :1037 lEntityBoundingSphere, :1038 luNodeIndex, :1040 lpNodes,
+    // :1041 lpNode, :1052 lpNewNode, :1066 luParentIndex. The three header asserts run first (:370 / :384 / :392, ARTIST
+    // 0x828BC780 / 0x828BC7AC / 0x828BC7D8); the node is addressed from the info record's id. A radius that leaves the node's
+    // band (`radius > threshold`, or `radius <= threshold * 0.5`, 0x828BC860 / 0x828BC8CC) re-files the entity: a growth
+    // climbs while `radius > threshold` (the root stops it, 0x828BCA24; the count of every node left is decremented and the
+    // parent index is asserted by the streamed :1065 assert, 0x828BCA44), a shrink descends while the child band still fits
+    // (CalcNextSubNode at the sphere's position, the entered node's count incremented, 0x828BCB64). The old node is
+    // flagged on a growth and the new one on a shrink (0x828BCBE8), the entity moves when the node changed (RemoveNode /
+    // AddTail inlined with their :1137 / :1109 asserts, the id from GetSpatialPartitionIdByNode with its :721 assert) and the
+    // radius is stored last (0x828BCE40). Inside the band only the radius is stored and the branch flagged or the Y band
+    // refreshed (0x828BC8E4..0x828BC968).
     // ===========================================================================
-    void LooseOctree::SetEntityRadius(u16 lu16Id, f32 lfRadius)
+    void LooseOctree::SetEntityRadius(u16 lu16Index, f32 lfRadius)
     {
-        CGS_ASSERT(lu16Id < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES");
-        if (mpNodes == 0 || lu16Id >= KI_MAX_NUM_ENTITIES)
-        {
-            return;
-        }
+        SpatialPartitionEntityNode& lpEntity = GetEntity(lu16Index);                                             // :1035
+        SpatialPartitionEntityInfo* lpEntityInfo = GetEntityInfo(lu16Index);                                     // :1036
+        CgsGeometric::Sphere& lEntityBoundingSphere = GetEntityBoundingSphere(lu16Index);                        // :1037
+        u16 luNodeIndex = GetNodeBySpatialPartitionId(lpEntityInfo->muSpatialPartitionNodeID);                   // :1038
+        LooseOctreeNode* lpNodes = mpNodes;                                                                      // :1040
+        LooseOctreeNode* lpNode = &lpNodes[luNodeIndex];                                                         // :1041
 
-        LooseOctreeNode* lpOldNode = reinterpret_cast<LooseOctreeNode*>(maEntityInfo[lu16Id].muSpatialPartitionNodeID);
-        if (lpOldNode == 0)
+        if (lfRadius > lpNode->GetMaxRadiusThreshold() || lfRadius <= lpNode->GetMaxRadiusThreshold() * 0.5f)
         {
-            GetEntityBoundingSphere(lu16Id).mData.mV.w = lfRadius;
-            return;   // not in the graph
-        }
-
-        CgsGeometric::Sphere& lrSphere = GetEntityBoundingSphere(lu16Id);
-        const f32 lfOldRadius = lrSphere.mData.mV.w;
-
-        // Still inside this node's admissible band -> stay put.
-        if (!(lfRadius > lpOldNode->GetMaxRadiusThreshold().GetFloat()) &&
-            !(lpOldNode->GetMaxRadiusThreshold().GetFloat() * 0.5f >= lfRadius))
-        {
-            lrSphere.mData.mV.w = lfRadius;
-            if (lfRadius > lpOldNode->GetMaxEntityRadius().GetFloat())
+            LooseOctreeNode* lpNewNode = lpNode;                                                                 // :1052
+            if (lfRadius > lEntityBoundingSphere.GetRadius())
             {
-                FlagBranchForUpdate(lpOldNode);
+                while (lfRadius > lpNewNode->GetMaxRadiusThreshold())
+                {
+                    if (lpNewNode == mpRootNode)
+                    {
+                        break;
+                    }
+                    --lpNewNode->muSubTreeEntityCount;
+                    CGS_ASSERT_STREAM_AT(lpNewNode->HasParent(), "Node has no parent\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 1065);   // :1065
+                    u16 luParentIndex = lpNewNode->GetParentIndex();                                             // :1066
+                    lpNewNode = &lpNodes[luParentIndex];
+                }
+                FlagBranchForUpdate(lpNode);
             }
             else
             {
-                UpdateNodeYBounds(lpOldNode, lu16Id);
-            }
-            return;
-        }
-
-        LooseOctreeNode* lpNewNode = lpOldNode;
-        if (lfRadius > lfOldRadius)
-        {
-            // GROW: climb until the node admits it, dropping the sub-tree count of every
-            // node LEFT behind.
-            while (lfRadius > lpNewNode->GetMaxRadiusThreshold().GetFloat())
-            {
-                if (lpNewNode == mpRootNode)
+                while (lfRadius <= lpNewNode->GetMaxRadiusThreshold() * 0.5f)
                 {
-                    break;
+                    if (!lpNewNode->HasChildren())
+                    {
+                        break;
+                    }
+                    lpNewNode = CalcNextSubNode(lEntityBoundingSphere.GetPosition(), lpNewNode);
+                    ++lpNewNode->muSubTreeEntityCount;
                 }
-                if (lpNewNode->muSubTreeEntityCount > 0) { --lpNewNode->muSubTreeEntityCount; }
-                CGS_ASSERT_STREAM_AT(lpNewNode->muParentIndex != KU_INVALID_NODE, "Node has no parent\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 1065);
-                if (lpNewNode->muParentIndex == KU_INVALID_NODE) { break; }
-                lpNewNode = &mpNodes[lpNewNode->muParentIndex];
+                FlagBranchForUpdate(lpNewNode);
             }
-            FlagBranchForUpdate(lpOldNode);
+
+            if (lpNewNode != lpNode)
+            {
+                lpNode->mEntityList.RemoveNode(&lpEntity);
+                lpNewNode->mEntityList.AddTail(&lpEntity);
+                lpEntityInfo->muSpatialPartitionNodeID = GetSpatialPartitionIdByNode(lpNewNode);
+            }
+            lEntityBoundingSphere.SetRadius(VecFloat(lfRadius));
         }
         else
         {
-            // SHRINK: descend while the child band still fits, bumping the count of every
-            // node ENTERED.
-            while (lpNewNode->GetMaxRadiusThreshold().GetFloat() * 0.5f >= lfRadius)
+            lEntityBoundingSphere.SetRadius(VecFloat(lfRadius));
+            if (lfRadius > lpNode->GetMaxEntityRadius())
             {
-                if (lpNewNode->muFirstChildIndex == KU_INVALID_NODE)
-                {
-                    break;
-                }
-                lpNewNode = CalcNextSubNode(Vector3(lrSphere.mData.mV), lpNewNode);
-                ++lpNewNode->muSubTreeEntityCount;
+                FlagBranchForUpdate(lpNode);
             }
-            FlagBranchForUpdate(lpNewNode);
+            else
+            {
+                UpdateNodeYBounds(lpNode, lu16Index);
+            }
         }
-
-        if (lpNewNode != lpOldNode)
-        {
-            lpOldNode->mEntityList.RemoveNode(&GetEntity(lu16Id));
-            lpNewNode->mEntityList.AddTail(&GetEntity(lu16Id));
-            // The "lpNode" assert of header line :721 (the one this site carried inline) is GetSpatialPartitionIdByNode's own now.
-            maEntityInfo[lu16Id].muSpatialPartitionNodeID = GetSpatialPartitionIdByNode(lpNewNode);
-        }
-
-        lrSphere.mData.mV.w = lfRadius;
     }
 
     // ===========================================================================

@@ -361,45 +361,6 @@ namespace CgsGeometric
     }
 
     // ------------------------------------------------------------------------
-    // IsSphereInFrustum @ 0x828AF020
-    //
-    // r3 = this, r4 = sphere ([cx, cy, cz, radius] in one lane). Splats the
-    // centre (x/y/z) and radius, then runs the two SoA batches in parallel:
-    //   distance = Nx*cx + Ny*cy + Nz*cz - offset            (per plane)
-    //   outside  = distance > radius                          (vcmpgtfp)
-    // The per-lane b0/b1 outside masks are OR'd, mapped to 1.0/0.0 (vsel), and
-    // vcmpeqfp. against 0.0 sets CR6[all-true] iff every plane keeps the sphere
-    // inside -- the bit the function returns. Re-rolled over the 4 SoA lanes; a
-    // NaN distance compares not-greater (matching vcmpgtfp), so it never rejects.
-    // ------------------------------------------------------------------------
-    bool Frustum::IsSphereInFrustum(const Sphere& lrSphere) const
-    {
-        const f32 lfCx     = lrSphere.mData.mV.x;
-        const f32 lfCy     = lrSphere.mData.mV.y;
-        const f32 lfCz     = lrSphere.mData.mV.z;
-        const f32 lfRadius = lrSphere.mData.mV.w;
-
-        for (u32 luLane = 0; luLane < 4; ++luLane)   // 4 lanes x 2 batches = 8 planes
-        {
-            const f32 lfDistance0 =
-                  LaneGet(maSwizzledPlanes[0], luLane) * lfCx
-                + LaneGet(maSwizzledPlanes[1], luLane) * lfCy
-                + LaneGet(maSwizzledPlanes[2], luLane) * lfCz
-                - LaneGet(maSwizzledPlanes[3], luLane);
-
-            const f32 lfDistance1 =
-                  LaneGet(maSwizzledPlanes[4], luLane) * lfCx
-                + LaneGet(maSwizzledPlanes[5], luLane) * lfCy
-                + LaneGet(maSwizzledPlanes[6], luLane) * lfCz
-                - LaneGet(maSwizzledPlanes[7], luLane);
-
-            if (lfDistance0 > lfRadius || lfDistance1 > lfRadius)
-                return false;
-        }
-        return true;
-    }
-
-    // ------------------------------------------------------------------------
     // CalcVertices @ 0x82840DF8      (r3 = this, r4 = lapVerts; void, no branches)
     //
     // Write the eight frustum corners, each the intersection of a plane triple.
