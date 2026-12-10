@@ -107,7 +107,8 @@ void Im2dUntex::Construct(rw::IResourceAllocator* lpAllocator)
 template <>
 void ImRenderer<Basic2dColouredVertex>::Render(renderengine::PrimitiveType lePrimitiveType, const Basic2dColouredVertex* lpVertices, u32 luCount)
 {
-    CGS_ASSERT(mgpActiveRenderer == static_cast<ImRendererBase*>(this), "mgpActiveRenderer == this");
+    CGS_ASSERT_AT(mgpActiveRenderer == static_cast<ImRendererBase*>(this), "mgpActiveRenderer == this",
+                  CGS_ARTIST_CGSIMRENDERER_H_FILE, 667);
 
     mDirectDrawParameters.SetPrimitiveType(lePrimitiveType);
 
@@ -116,7 +117,7 @@ void ImRenderer<Basic2dColouredVertex>::Render(renderengine::PrimitiveType lePri
     const D3DPRIMITIVETYPE leType = static_cast<D3DPRIMITIVETYPE>(mDirectDrawParameters.GetPrimitiveType());
     D3DDevice* const lpDevice = gpD3DDevice;
 
-    CGS_ASSERT(lpVertices != 0, "lpVertices");
+    CGS_ASSERT_AT(lpVertices != 0, "lpVertices", CGS_ARTIST_CGSIMRENDERER_H_FILE, 676);
 
     if ((KU_VERTEX_STRIDE * luCount) > KU_FENCE_BYTE_THRESHOLD)
     {

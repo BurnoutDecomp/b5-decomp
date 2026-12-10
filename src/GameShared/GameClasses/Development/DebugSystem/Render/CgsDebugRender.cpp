@@ -8,6 +8,8 @@
 #include <cmath>
 #include <cstring>
 
+#define CGS_ARTIST_CGSDEBUGRENDER_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Render/CgsDebugRender.cpp"
+
 // CgsDev::DebugRender - buffered debug-render bodies. DrawX queues a byte-image event under its
 // ARTIST type ID; the dispatchers walk their queues and replay into the immediate renderers.
 // Reconstructed from the X360 ARTIST build (see CgsDebugRender.h for addresses). The events are POD and
@@ -600,7 +602,7 @@ namespace CgsDev
                     break;
                 }
                 default:
-                    CGS_FAIL("unknown event");
+                    CGS_FAIL_AT("unknown event", CGS_ARTIST_CGSDEBUGRENDER_FILE, 383);
                     break;
             }
 
