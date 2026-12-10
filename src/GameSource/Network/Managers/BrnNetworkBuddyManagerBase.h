@@ -125,6 +125,7 @@ namespace BrnNetwork
                                                 bool* lpbOverwriteRequired);
         void HandleBuddyListChange();
         bool IsLocalPlayersBuddyListAlphabetical();
+        void SortServerBuddyList();   // DWARF BrnNetworkBuddyManagerBase.h:142
 
         void PopulateServerBuddyList(char* lpcServerData);
 

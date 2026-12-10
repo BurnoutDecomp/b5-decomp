@@ -551,6 +551,21 @@ namespace CgsNetwork
     }
 
     // -------------------------------------------------------------------------------
+    // DWARF CgsHostMigrationManager.cpp:401 (local lpMessage :403). The PS3 build keeps it out of line (DecFIGS
+    // 0xC02F7C, called from FindNextHostAndSend and SendNewHostMessageIfRequired); ARTIST's unity inlines it at both
+    // callers and keeps no standalone copy. Its assert (PS3 line 405) is dropped there with the caller's null test.
+    void HostMigrationManager::SendNewHostMessage(NetworkPlayer* lpNetPlayer, u16 lu16CurrentFrame,
+                                                  NetworkPlayerID lNewHostPlayerID,
+                                                  NetworkPlayerID* laClientIDs)
+    {
+        CGS_ASSERT_AT(lpNetPlayer != 0,
+            "lpNetPlayer", CGS_ARTIST_FILE, 405);
+
+        Message* lpMessage = lpNetPlayer->GetRegisteredSendMessage(KI_MESSAGE_TYPE_NEW_HOST);
+        static_cast<NewHostMessage*>(lpMessage)->PrepareForSend(lu16CurrentFrame, lNewHostPlayerID, laClientIDs);
+    }
+
+    // -------------------------------------------------------------------------------
     void HostMigrationManager::SendHostKeepAliveMessage(NetworkPlayer* lpNetPlayer, u16 lu16CurrentFrame)
     {
         CGS_ASSERT_AT(lpNetPlayer != 0,
@@ -739,9 +754,7 @@ namespace CgsNetwork
                 }
             }
 
-            Message* lpMessage = lpNetPlayer->GetRegisteredSendMessage(KI_MESSAGE_TYPE_NEW_HOST);
-            static_cast<NewHostMessage*>(lpMessage)->PrepareForSend(lu16CurrentFrame, liNewHostID,
-                                                                    lpaReceivedClientsIDs);
+            SendNewHostMessage(lpNetPlayer, lu16CurrentFrame, liNewHostID, lpaReceivedClientsIDs);
         }
     }
 
@@ -831,8 +844,7 @@ namespace CgsNetwork
                         }
                     }
 
-                    static_cast<NewHostMessage*>(lpClientPlayer->GetRegisteredSendMessage(KI_MESSAGE_TYPE_NEW_HOST))
-                        ->PrepareForSend(lu16CurrentFrame, lNewHostIDToSet, laReceivedClientsIDs);
+                    SendNewHostMessage(lpClientPlayer, lu16CurrentFrame, lNewHostIDToSet, laReceivedClientsIDs);
                 }
             }
             while (mpPlayerManager->GetNextPlayerID(&lPlayerID, PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED));

@@ -39,10 +39,6 @@ namespace CgsNetwork
         const f32 KF_BITS_PER_BYTE    = 8.0f;    // flt_82004C88
         const f32 KF_BITS_TO_KILOBITS = 0.001f;  // flt_82013F90
 
-        // DrawBar's first float argument: the rodata word the callers load is 0.0f, and DrawBar
-        // never reads it.
-        const f32 KF_DRAWBAR_BASELINE = 0.0f;
-
         // Exact two-entry ARTIST table at 0x820E964C. The console data has no null-name terminator;
         // the registered range is 0..1. Keep the original table extent instead of appending a row.
         const CgsDev::DebugUI::StringList KA_AVERAGE_TYPES[2] =
@@ -175,7 +171,7 @@ namespace CgsNetwork
 
         const f32 lfBits = static_cast<f32>(liMaxBytes) * 8.0f;
         const f32 lfKilobits = lfBits * 0.001f;
-        DrawBar(liIndex, lacBuffer, KF_DRAWBAR_BASELINE, mfMaxBandwidth, mfMaxBandwidthForGraph,
+        DrawBar(liIndex, lacBuffer, 0.0f, mfMaxBandwidth, mfMaxBandwidthForGraph,
                 lfKilobits, lpRender);
     }
 

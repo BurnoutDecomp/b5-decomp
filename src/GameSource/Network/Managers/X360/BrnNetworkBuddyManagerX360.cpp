@@ -321,10 +321,12 @@ namespace BrnNetwork
     // =======================================================================
     // Update @ 0x82573A40
     // =======================================================================
-    u32 BuddyManagerX360::Update(const BrnNetworkModuleIO::PostSimulationInputBuffer* lpInputBuffer,
-                                 f32 lfTimeStep, bool lbProcessInvites, bool lbCanBlock)
+    void BuddyManagerX360::Update(const BrnNetworkModuleIO::PostSimulationInputBuffer* lpInputBuffer,
+                                  f32 lfTimeStep, bool lbProcessInvites, bool lbCanBlock)
     {
         BuddyManagerBase::Update(lbCanBlock, lfTimeStep);
+
+        bool lbSelfInvite = false;
 
         ProcessNetworkQueue(lpInputBuffer->GetNetworkEventQueue(),
                             GetNetworkModule()->GetNetworkEventQueue());
@@ -333,10 +335,8 @@ namespace BrnNetwork
 
         if (!lbProcessInvites)
         {
-            return 0;
+            return;
         }
-
-        u32 luResult = 0;
 
         if (macPendingSessionID[0] != 0)
         {
@@ -348,44 +348,44 @@ namespace BrnNetwork
 
             macPendingSessionID[0] = 0;
             miPendingInviteUserPort = 0;
-            return luResult;
+            return;
         }
 
         // Otherwise poll the Live notification listener for a freshly accepted cross-title invite.
-        unsigned long luNotifyId = 0;
-        unsigned long luNotifyParam = 0;
-        luResult = XNotifyGetNext(mhNotifier, 0, &luNotifyId, &luNotifyParam);
-        if (!luResult)
+        // The function returns nothing on the console (ARTIST 0x82573C38 leaves r3 as the last call set it)
+        // and the two notification words are not cleared first (no stores before 0x82573B44).
+        unsigned long luNotifyId;
+        unsigned long luNotifyParam;
+        if (!XNotifyGetNext(mhNotifier, 0, &luNotifyId, &luNotifyParam))
         {
-            return luResult;
+            return;
         }
 
         if (luNotifyId != KU_NOTIFY_INVITE_ACCEPTED)
         {
-            return luResult;
+            return;
         }
 
         XINVITE_INFO lInviteInfo;
-        luResult = XInviteGetAcceptedInfo(luNotifyParam, &lInviteInfo);
+        XInviteGetAcceptedInfo(luNotifyParam, &lInviteInfo);
         if (lInviteInfo.dwTitleID != KU_BURNOUT_TITLE_ID)
         {
-            return luResult;
+            return;
         }
 
         // If the inviting host XUID is one of the local users, the invite is a self-invite -- post
-        // the "already in session (not host)" status instead of joining.
-        bool lbSelfInvite = false;
+        // the status event instead of joining. ARTIST 0x82573BBC..0x82573BD0 stores a zero status.
         for (s32 liPad = 0; liPad < KI_NUMBER_OF_PADS; ++liPad)
         {
-            u64 lLocalXuid = 0;
-            luResult = XUserGetXUID(liPad, &lLocalXuid);
+            u64 lLocalXuid;
+            XUserGetXUID(liPad, &lLocalXuid);
             if (lInviteInfo.xuidInviter == lLocalXuid)
             {
                 lbSelfInvite = true;
 
                 InviteStatusEvent lEvent;
-                lEvent.miStatus = KI_INVITE_STATUS_IN_SESSION_NOT_HOST;
-                luResult = AsNetworkQueue(GetNetworkModule()->GetNetworkEventQueue())
+                lEvent.miStatus = 0;
+                AsNetworkQueue(GetNetworkModule()->GetNetworkEventQueue())
                     ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lEvent),
                                KI_INVITE_STATUS_EVENT_TYPE, 4);
                 break;
@@ -405,8 +405,6 @@ namespace BrnNetwork
             lParams.miUserControllerPort = static_cast<s32>(luNotifyParam);
             DoInvite(lParams);
         }
-
-        return luResult;
     }
 
     // =======================================================================

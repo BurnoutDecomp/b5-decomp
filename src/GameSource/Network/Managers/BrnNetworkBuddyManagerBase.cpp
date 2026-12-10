@@ -21,6 +21,7 @@
 #include "GameSource/Network/BrnNetworkOutEventTypeDefs.h"                                 // NetworkOutInviteRequest
 
 #include "lobbyname.h"   // LobbyNameCmp
+#include "GameShared/GameClasses/Network/CgsNetworkUtils.h"   // CgsNetwork::UsernameCompare
 
 // ===========================================================================
 // BrnNetwork::BuddyManagerBase -- game-side buddy manager. See the header for
@@ -326,28 +327,41 @@ namespace BrnNetwork
         return true;
     }
 
+    // DWARF BrnNetworkBuddyManagerBase.h:142: no ARTIST copy (inlined at its one caller); the PS3 body
+    // (DecFIGS 0x6171E0 call) orders the server list alphabetically with the _SortPlayerNames comparator.
+    void BuddyManagerBase::SortServerBuddyList()
+    {
+        qsort(maServerBuddyList, miNumServerBuddies, sizeof(CgsNetwork::PlayerName), _SortPlayerNames);
+    }
+
     // =======================================================================
     // GetBuddiesToAddAndRemoveFromServer @ 0x82554370
     //
     // Diffs the (alphabetically sorted) server buddy list against the live buddy
     // list, producing the names to add to / remove from the server. Sets
-    // *lpbOverwriteRequired if the live list is corrupt (leading 0x22 marker).
+    // *lpbOverwriteServerFriends if the server list is corrupt (a leading '"' marker).
+    // Locals are DWARF's (BrnNetworkBuddyManagerBase.cpp:550..555, :625 / :626 in the duplicate check);
+    // the statement order follows the PS3 line table (DecFIGS 0x6170B4).
     // =======================================================================
     void BuddyManagerBase::GetBuddiesToAddAndRemoveFromServer(CgsNetwork::PlayerName* lpaPlayerNamesToAdd,
                                                               CgsNetwork::PlayerName* lpaPlayerNamesToRemove,
-                                                              s32* lpiNumToAdd, s32* lpiNumToRemove,
-                                                              bool* lpbOverwriteRequired)
+                                                              s32* lpiNumPlayersToAdd, s32* lpiNumPlayersToRemove,
+                                                              bool* lpbOverwriteServerFriends)
     {
-        s32 liNumToRemove = 0;
-        s32 liNumToAdd = 0;
+        CgsNetwork::PlayerName lServerBuddyName;
+        CgsNetwork::PlayerName lBuddyName;
+        s32 liServerBuddyIndex = 0;
+        s32 liBuddyIndex;
+        s32 liPlayerAddIndex = 0;
+        s32 liPlayerRemoveIndex = 0;
 
         miNumBuddiesAtUpload = 0;
 
         CGS_ASSERT_AT(IsLocalPlayersBuddyListAlphabetical(), "IsLocalPlayersBuddyListAlphabetical()", CGS_ARTIST_FILE, 564);
 
-        for (s32 liBuildIndex = 0; liBuildIndex < GetNumBuddies(); ++liBuildIndex)
+        for (liBuddyIndex = 0; liBuddyIndex < GetNumBuddies(); ++liBuddyIndex)
         {
-            CGS_ASSERT_AT(GetBuddyName(liBuildIndex, &maBuddyListAtUpload[miNumBuddiesAtUpload]),
+            CGS_ASSERT_AT(GetBuddyName(liBuddyIndex, &maBuddyListAtUpload[miNumBuddiesAtUpload]),
                        "GetBuddyName( liBuddyIndex, &maBuddyListAtUpload[miNumBuddiesAtUpload] )", CGS_ARTIST_FILE, 567);
 
             if (IsFullBuddy(&maBuddyListAtUpload[miNumBuddiesAtUpload]))
@@ -356,75 +370,72 @@ namespace BrnNetwork
             }
         }
 
-        qsort(maServerBuddyList, miNumServerBuddies, sizeof(CgsNetwork::PlayerName), _SortPlayerNames);
+        SortServerBuddyList();
 
-        s32 liBuddyIndex = 0;
-        s32 liServerBuddyIndex = 0;
+        liBuddyIndex = 0;
 
-        if (miNumServerBuddies > 0)
+        while (liServerBuddyIndex < miNumServerBuddies && liBuddyIndex < miNumBuddiesAtUpload)
         {
-            while (liBuddyIndex < miNumBuddiesAtUpload)
+            CGS_ASSERT_AT(liServerBuddyIndex < miNumServerBuddies, "liServerBuddyIndex < miNumServerBuddies", CGS_ARTIST_FILE, 586);
+            CGS_ASSERT_AT(liServerBuddyIndex < KI_MAX_BUDDIES, "liServerBuddyIndex < CgsNetwork::KI_MAX_BUDDIES", CGS_ARTIST_FILE, 587);
+            CGS_ASSERT_AT(liBuddyIndex < GetNumBuddies(), "liBuddyIndex < GetNumBuddies()", CGS_ARTIST_FILE, 588);
+            CGS_ASSERT_AT(liBuddyIndex < KI_MAX_BUDDIES, "liBuddyIndex < CgsNetwork::KI_MAX_BUDDIES", CGS_ARTIST_FILE, 589);
+
+            lServerBuddyName = maServerBuddyList[liServerBuddyIndex];
+            lBuddyName       = maBuddyListAtUpload[liBuddyIndex];
+
+            if (lServerBuddyName.macName[0] == 0x22)
             {
-                CGS_ASSERT_AT(liServerBuddyIndex < miNumServerBuddies, "liServerBuddyIndex < miNumServerBuddies", CGS_ARTIST_FILE, 586);
-                CGS_ASSERT_AT(liServerBuddyIndex < KI_MAX_BUDDIES, "liServerBuddyIndex < CgsNetwork::KI_MAX_BUDDIES", CGS_ARTIST_FILE, 587);
-                CGS_ASSERT_AT(liBuddyIndex < GetNumBuddies(), "liBuddyIndex < GetNumBuddies()", CGS_ARTIST_FILE, 588);
-                CGS_ASSERT_AT(liBuddyIndex < KI_MAX_BUDDIES, "liBuddyIndex < CgsNetwork::KI_MAX_BUDDIES", CGS_ARTIST_FILE, 589);
+                *lpbOverwriteServerFriends = true;
+                return;
+            }
 
-                CgsNetwork::PlayerName lServerBuddyName = maServerBuddyList[liServerBuddyIndex];
-                CgsNetwork::PlayerName lBuddyName       = maBuddyListAtUpload[liBuddyIndex];
-
-                if (lServerBuddyName.macName[0] == 0x22)
+            if (CgsNetwork::UsernameCompare(lServerBuddyName.macName, lBuddyName.macName) != 0)
+            {
+                if (IsFullBuddy(&lServerBuddyName))
                 {
-                    *lpbOverwriteRequired = true;
-                    return;
-                }
-
-                if (LobbyNameCmp(lServerBuddyName.macName, lBuddyName.macName) == 0)
-                {
-                    // identical -- present on both sides, keep.
-                    ++liServerBuddyIndex;
-                    ++liBuddyIndex;
-                    continue;
-                }
-
-                if (!IsFullBuddy(&lServerBuddyName))
-                {
-                    // server-side entry that is no longer a full buddy -> remove it.
-                    lpaPlayerNamesToRemove[liNumToRemove].Construct(lServerBuddyName.macName);
-                    ++liNumToRemove;
-                    ++liServerBuddyIndex;
-                    continue;
-                }
-
-                if (LobbyNameCmp(lBuddyName.macName, lServerBuddyName.macName) < 0)
-                {
-                    // live list has a name the server lacks -> add it.
-                    lpaPlayerNamesToAdd[liNumToAdd].Construct(lBuddyName.macName);
-                    ++liNumToAdd;
-                    ++liBuddyIndex;
-                    continue;
-                }
-
-                // the server buddy is missing from the live list -- verify it is a
-                // genuine duplicate before recording it for removal.
-                bool lbFoundDuplicate = false;
-                if (liBuddyIndex > 0)
-                {
-                    for (s32 li = 0; li < liBuddyIndex; ++li)
+                    if (CgsNetwork::UsernameCompare(lBuddyName.macName, lServerBuddyName.macName) < 0)
                     {
-                        if (LobbyNameCmp(maBuddyListAtUpload[li].macName, lServerBuddyName.macName) == 0)
-                        {
-                            lbFoundDuplicate = true;
-                            break;
-                        }
+                // live list has a name the server lacks -> add it.
+                lpaPlayerNamesToAdd[liPlayerAddIndex].Construct(lBuddyName.macName);
+                ++liPlayerAddIndex;
+                ++liBuddyIndex;
+                    }
+                    else
+                    {
+                // the server buddy is missing from the live list -- verify it is a
+                // genuine duplicate (an earlier server entry of the same name) before removing it.
+                s32 liServerBuddyCheckIndex;
+                bool lbFoundMatchingEntry = false;
+                for (liServerBuddyCheckIndex = 0; liServerBuddyCheckIndex < liServerBuddyIndex; ++liServerBuddyCheckIndex)
+                {
+                    if (CgsNetwork::UsernameCompare(maServerBuddyList[liServerBuddyCheckIndex].macName, lServerBuddyName.macName) == 0)
+                    {
+                        lbFoundMatchingEntry = true;
+                        break;
                     }
                 }
 
-                CGS_ASSERT_STREAM_AT(lbFoundDuplicate, "Suspected duplicate server buddy but didn't find one\n",
+                CGS_ASSERT_STREAM_AT(lbFoundMatchingEntry, "Suspected duplicate server buddy but didn't find one\n",
                                      CGS_ARTIST_FILE, 638);
 
-                lpaPlayerNamesToRemove[liNumToRemove].Construct(lServerBuddyName.macName);
-                ++liNumToRemove;
+                lpaPlayerNamesToRemove[liPlayerRemoveIndex].Construct(lServerBuddyName.macName);
+                ++liPlayerRemoveIndex;
+                ++liServerBuddyIndex;
+                    }
+                }
+                else
+                {
+                // server-side entry that is no longer a full buddy -> remove it.
+                lpaPlayerNamesToRemove[liPlayerRemoveIndex].Construct(lServerBuddyName.macName);
+                ++liPlayerRemoveIndex;
+                ++liServerBuddyIndex;
+                }
+            }
+            else
+            {
+                // identical -- present on both sides, keep.
+                ++liBuddyIndex;
                 ++liServerBuddyIndex;
             }
         }
@@ -432,23 +443,23 @@ namespace BrnNetwork
         // remaining server buddies (past the live list) -> all removals.
         while (liServerBuddyIndex < miNumServerBuddies)
         {
-            CgsNetwork::PlayerName lServerBuddyName = maServerBuddyList[liServerBuddyIndex];
-            lpaPlayerNamesToRemove[liNumToRemove].Construct(lServerBuddyName.macName);
+            lServerBuddyName = maServerBuddyList[liServerBuddyIndex];
+            lpaPlayerNamesToRemove[liPlayerRemoveIndex].Construct(lServerBuddyName.macName);
+            ++liPlayerRemoveIndex;
             ++liServerBuddyIndex;
-            ++liNumToRemove;
         }
 
         // remaining live buddies (past the server list) -> all additions.
         while (liBuddyIndex < miNumBuddiesAtUpload)
         {
-            CgsNetwork::PlayerName lBuddyName = maBuddyListAtUpload[liBuddyIndex];
-            lpaPlayerNamesToAdd[liNumToAdd].Construct(lBuddyName.macName);
+            lBuddyName = maBuddyListAtUpload[liBuddyIndex];
+            lpaPlayerNamesToAdd[liPlayerAddIndex].Construct(lBuddyName.macName);
+            ++liPlayerAddIndex;
             ++liBuddyIndex;
-            ++liNumToAdd;
         }
 
-        *lpiNumToAdd = liNumToAdd;
-        *lpiNumToRemove = liNumToRemove;
+        *lpiNumPlayersToAdd = liPlayerAddIndex;
+        *lpiNumPlayersToRemove = liPlayerRemoveIndex;
     }
 
     // =======================================================================

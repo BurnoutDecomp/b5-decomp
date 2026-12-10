@@ -142,6 +142,8 @@ namespace CgsNetwork
         void            UpdateSendingOfHostKeepAliveMessage(u16 lu16CurrentFrame);
         void            SetNewHost(NetworkPlayerID liNewHostID,
                                    const CgsSystem::TimerStatus* lpTimerStatus, u16 lu16CurrentFrame);
+        void            SendNewHostMessage(NetworkPlayer* lpNetPlayer, u16 lu16CurrentFrame,
+                                           NetworkPlayerID lNewHostPlayerID, NetworkPlayerID* laClientIDs);
         void            SendHostKeepAliveMessage(NetworkPlayer* lpNetPlayer, u16 lu16CurrentFrame);
         void            FindBestHostIDs(NetworkPlayerID* lpBestHostKeepAlivePlayerID,
                                         NetworkPlayerID* lpBestNewHostPlayerID,

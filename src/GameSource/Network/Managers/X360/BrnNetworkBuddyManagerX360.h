@@ -80,8 +80,8 @@ namespace BrnNetwork
         // polls the Live notification listener for a freshly accepted cross-title invite and acts
         // on it. Called by BrnNetworkManager::ProcessAfterSimulation. lbProcessInvites gates the
         // invite handling; lbCanBlock and lfTimeStep forward to the base Update.
-        u32 Update(const BrnNetworkModuleIO::PostSimulationInputBuffer* lpInputBuffer,
-                   f32 lfTimeStep, bool lbProcessInvites, bool lbCanBlock);
+        void Update(const BrnNetworkModuleIO::PostSimulationInputBuffer* lpInputBuffer,
+                    f32 lfTimeStep, bool lbProcessInvites, bool lbCanBlock);
 
         // The session's joinable state changed. Nothing to do on this platform (an empty body
         // on the console).
