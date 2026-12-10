@@ -152,6 +152,10 @@ namespace CgsGui
         // ctor is therefore exactly the base ctor + vtable install.
         AptCommunicator() : AptExtObject(KI_NUM_FUNCS) {}
 
+        // DWARF CgsAptCommunicator.cpp:96 `virtual void ~AptCommunicator()`. Its body is empty: ARTIST's deleting
+        // destructor 0x8284E370 installs this class's vtable (0x8284E394) and calls ~AptExtObject (0x82AF2F10).
+        virtual ~AptCommunicator();
+
         // X360 0x8285F0D8 (AptExtObject::Initialize override; AptRegisterExtension
         // @0x82AF7330 virtual-calls it right after GetName). Wrap each of the 6
         // sMethod_* natives in an AptNativeFunction (cached in the psMethod_* slots)

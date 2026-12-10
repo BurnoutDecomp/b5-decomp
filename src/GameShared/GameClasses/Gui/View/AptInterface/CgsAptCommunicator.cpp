@@ -190,6 +190,12 @@ namespace CgsGui
     // bit 4 from the MSB of mValueBitfield == `>> 27 & 1`).
     static const u32 KU_APT_DEFINED_FLAG_MASK = 1u << 27;
 
+    // DWARF CgsAptCommunicator.cpp:96; the body is empty (ARTIST has no standalone copy, the deleting destructor
+    // 0x8284E370 expands it: vtable store, then ~AptExtObject).
+    AptCommunicator::~AptCommunicator()
+    {
+    }
+
     // ========================================================================
     // GetName  @ 0x82849860
     // ========================================================================
