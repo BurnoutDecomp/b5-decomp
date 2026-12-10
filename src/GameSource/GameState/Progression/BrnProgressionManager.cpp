@@ -53,12 +53,7 @@ namespace BrnProgression
 // The verbatim X360-baked source path this TU's asserts reference.
 #define KAC_PROGMGR_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Progression/BrnProgressionManager.cpp"
 
-// [stuntrace waveB CLOSURE round] GetStuntRunScoreTarget's rounding precision. X360 @0x8237BDF4
-// `lfs f31, flt_82001D9C` feeds it as the second argument to
-// BrnMath::RoundWithNumSignificantFigures. IMAGE-CITED: image.bin (VA - 0x82000000, big-endian)
-// offset 0x1D9C reads 40 00 00 00 == 2.0f exactly -- i.e. round the interpolated stunt target to
-// TWO significant figures, which is why shipped stunt-race targets are values like 34,000.
-static const f32 KF_STUNT_TARGET_SIGNIFICANT_FIGURES = 2.0f;
+
 
 // ARTIST827DEA50: all stores are the native C++ construction of the real members.
 // Array default constructors mark their count words unconstructed; Profile recursively
@@ -958,86 +953,45 @@ f32 ProgressionManager::GetProgressionRankForGameModeNormalised(
 // ============================================================================================
 // GetStuntRunScoreTarget (X360 0x8237B6B0) -- DWARF BrnProgressionManager.h:270
 // ============================================================================================
-// [stuntrace waveB CLOSURE round, 2026-08-26] Bodied. THIS IS THE STUNT RACE'S SCORE TARGET.
-// StuntAttackMode::Start @0x82332150 calls it on the path the campaign actually takes -- when the
-// profile carries no per-event TargetEventScore record -- and writes the answer into
-// GameModeParams::mfNeedForGold, which ScoringSystem::OnModeStart @0x823382A8 then hands to
-// StuntModeScoring::Activate as the mode's target. With no body, a stunt race has no target.
+// THE STUNT RACE'S SCORE TARGET. StuntAttackMode::Start @0x82332150 calls it when the profile carries no
+// per-event TargetEventScore record and writes the answer into GameModeParams::mfNeedForGold, which
+// ScoringSystem::OnModeStart @0x823382A8 hands to StuntModeScoring::Activate as the mode's target.
 //
-// The header's declare-only banner listed FOUR blockers. Three were already false and the fourth
-// is closed by this same round, which is why it can land now:
-//   (a) "a real ProgressionRankData LAYOUT"  -- narrowed to ONE byte, rank+0x61, which is now the
-//       DWARF-named ProgressionRankData::GetNumWinsToRankUpStunt and is reached here through
-//       GetRankThresholdForEvent, not by offset. (2026-08-26 MOUNT-CLOSURE round: the blocker is
-//       gone outright rather than narrowed -- the real LAYOUT landed as
-//       SharedClasses/Progression/BrnProgressionRankData.h, and the BrnGameModeParams.h stand-in
-//       this line used to name is retired.)
-//   (b) RaceEventData::GetRankScore @0x823543D0 -- bodied, SharedClasses/Progression/BrnRaceEventData.cpp:42;
-//   (c) BrnMath::RoundWithNumSignificantFigures -- bodied, GameSource/Math/BrnMathUtils.cpp:123;
-//   (d) GetRankThresholdForEvent's own body -- landed above this pass.
+// WHAT IT COMPUTES: the player sits somewhere BETWEEN two progression ranks, measured in stunt-mode wins;
+// the target score is the event's per-rank score interpolated by that fraction (rw::math::fpu::Lerp, which
+// DWARF's call list names) and rounded to 2 significant figures. At the last rank there is nothing to
+// interpolate towards, so the rank's own score is returned outright.
 //
-// WHAT IT COMPUTES: the player sits somewhere BETWEEN two progression ranks, measured in stunt-mode
-// wins; the target score is the event's per-rank score linearly interpolated by that same fraction,
-// rounded to 2 significant figures. At the last rank there is nothing to interpolate towards, so
-// the rank's own score is returned outright.
+// LOCALS are DWARF's (BrnProgressionManager.cpp:3786..3807): lpStuntRunEventData, the two int8_t ranks and the
+// seven float32_t names. The names are also the strings the console's debug-print block streams
+// (0x8202FB9C.. "liLastRankForGameMode : " ... "lfCurrentStuntRunTarget : ").
 //
-// FIVE INLINE COPIES, ONE VALUE. The console inlines GetProgressionRankForGameMode
-// (E_MODE_STUNT_ATTACK) FIVE times -- at 0x8237B744, 0x8237B818, 0x8237B910, 0x8237BA2C and
-// 0x8237BAF4 -- each an identical rank-count / threshold-ladder loop over the 112-byte per-rank
-// stride reading `lbz r11, 0x61(r11)`, each followed by the same
-// "liProgressionRank >= 0 && liProgressionRank < liNumRanks" assert (line 0xEDA). Nothing between
-// them mutates the profile or the resource, so all five yield the same rank; called ONCE here.
-// That is rematerialisation, not five different quantities -- the same compiler behaviour
-// StuntAttackMode::Start's double GetRankTime call already documents.
+// FIVE INLINE COPIES OF GetProgressionRankForGameMode(E_MODE_STUNT_ATTACK) -- 0x8237B744, 0x8237B818,
+// 0x8237B910, 0x8237BA2C and 0x8237BAF4 -- one per use: liCurrentRank, the rank of each threshold read
+// (GetRankThresholdForEvent is inlined for this constant mode too: `lbz 0x61(rank)` behind the
+// ProgressionData::operator-> range assert at line 330) and the rank of each GetRankScore read. Each copy
+// ends in the "liProgressionRank >= 0 && liProgressionRank < liNumRanks" assert (line 3802), so the source
+// calls the member at every use, as ComputeCompletionPercentage does.
 //
-// REGISTER / OFFSET MAP, re-derived this pass:
-//   0x8237B6C4  lwz r19, 0x32C(r5)        -- a3 == lpStartGameModeParams; +0x32C == mpEventData.
-//                                            a2 (lpGameModeParams) is NEVER dereferenced -- it is
-//                                            carried for the console's signature and nothing else.
-//   0x8237B6E4  li r5, 0xF33              -- assert 3891 "lpStuntRunEventData != NULL"
-//   0x8237B710  lwz r27, 0x388(r24)       -- this+0x388. mProfile is at this+0x170 and
-//                                            maiRankWinsPerOfflineGameMode at Profile+0x1FC, so
-//                                            0x388 == +0x1FC + 7*4 == the STUNT slot, i.e. the
-//                                            inlined Profile::GetNumRankWinsForGameMode
-//                                            (E_MODE_STUNT_ATTACK). Re-read at 0x8237B804 /
-//                                            0x8237B8E4 / 0x8237B9E0 / 0x8237BACC -- same word.
-//   0x8237B714  lwz r11,0x14 / addi -1 / extsb r25
-//                                         -- liLastRankForGameMode == (s8)(rankCount - 1)
-//   0x8237B7DC  cmpw r20, r25 ; blt       -- liCurrentRank >= liLastRankForGameMode -> early return
-//   0x8237B7EC  bl GetRankScore(lpEventData, liCurrentRank)   (the early-return value)
-//   0x8237B8EC  lbz 0x61 -> fcfid/frsp    -- f29 lfTotalNumberOfWinsForThisRank
-//   0x8237B9E8  lbz 0x61 (rank+1) -> f27  -- lfTotalNumberOfWinsForNextRank
-//   0x8237BA0C  f25                       -- lfCurrentEventWins (the +0x388 word as f32)
-//   0x8237BA18  fdivs f30, (f25-f29), (f27-f29)   -- lfCurrentRelativeEventRatio
-//   0x8237BAC0  GetRankScore(rank)   -> f31 lfCurrentRankStuntRunScore
-//   0x8237BB8C  GetRankScore(rank+1) -> f28 lfNextRankStuntRunScore
-//   0x8237BBC4  fmadds f26, (f28-f31), f30, f31   -- lfCurrentStuntRunTarget
-//   0x8237BDFC  BrnMath::RoundWithNumSignificantFigures(f26, flt_82001D9C)
-//               IMAGE-CITED: image.bin @0x1D9C == 40 00 00 00 == 2.0f exactly.
-//
-// The local names above are the CONSOLE'S OWN -- they are the literal strings its debug-print
-// block streams (aLilastrankforg / aLicurrentrank / aLftotalnumbero / aLfcurrentevent_0 /
-// aLfcurrentrelat_0 / aLfcurrentranks / aLfnextrankstun / aLfcurrentstunt), so the variable
-// naming below is recovered, not invented.
-//
-// DROPPED, deliberately (the same ruling StuntAttackMode::Start's banner records for its own
-// `gxMessageFilterFlags & 1` print): the eight-line debug dump at 0x8237BB94..0x8237BDF0, plus its
-// EXTRA RoundWithNumSignificantFigures call at 0x8237BDB0 -- which exists only to print the result
-// and is discarded. That duplicate call is why a naive transcription would round twice. The
-// surviving call is the tail one at 0x8237BDFC. No state depends on any of it.
+// The debug block 0x8237BB94..0x8237BDF0 is two `gxMessageFilterFlags & 1` guarded prints around the nine
+// locals (no null guard on gpDebugPrint, like CheckForSpecialCarUnlocks) and one EXTRA
+// RoundWithNumSignificantFigures call whose result is streamed ("BrnMath::RoundWithNoSignificantFigures(
+// lfCurrentStuntRunTarget, 2) : ", string 0x8202FA68). The surviving call is the tail one at 0x8237BDFC.
+// Both rounding calls take the 2.0f literal ARTIST loads once from .rdata 0x82001D9C (lfs f31).
 // ============================================================================================
-s32 ProgressionManager::GetStuntRunScoreTarget(const BrnGameState::GameModeParams* /*lpGameModeParams*/,
+s32 ProgressionManager::GetStuntRunScoreTarget(const BrnGameState::GameModeParams* lpGameModeParams,
                                                const BrnGameState::StartGameModeParams* lpStartGameModeParams) const
 {
+    (void)lpGameModeParams;   // ARTIST never dereferences a2 (0x8237B6B0..0x8237BE0C)
+
     const RaceEventData* lpStuntRunEventData = lpStartGameModeParams->GetEventData();
     CGS_ASSERT_AT(lpStuntRunEventData != NULL, "lpStuntRunEventData != NULL", CGS_ARTIST_FILE, 3891);
 
-    // `lwz r11,0x14 / addi r11,r11,-1 / extsb r25` -- narrowed to a signed byte, like every other
-    // rank count in this file.
-    const s32 liLastRankForGameMode =
+    // `lwz r11,0x14 / addi r11,r11,-1 / extsb r25` -- narrowed to a signed byte, like every other rank count here.
+    const s8 liLastRankForGameMode =
         static_cast<s8>(static_cast<u8>(mpProgressionData->GetProgressionRankCount() - 1u));
 
-    const s32 liCurrentRank =
+    const s8 liCurrentRank =
         GetProgressionRankForGameMode(BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK);
 
     // Top rank: nothing above to interpolate towards, so the rank's own score IS the target.
@@ -1046,13 +1000,14 @@ s32 ProgressionManager::GetStuntRunScoreTarget(const BrnGameState::GameModeParam
         return lpStuntRunEventData->GetRankScore(static_cast<u32>(liCurrentRank));
     }
 
-    // How far the player is between this rank's win requirement and the next one's.
     const f32 lfTotalNumberOfWinsForThisRank = static_cast<f32>(
-        GetRankThresholdForEvent(liCurrentRank,
-                                 BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK));
+        GetRankThresholdForEvent(
+            GetProgressionRankForGameMode(BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK),
+            BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK));
     const f32 lfTotalNumberOfWinsForNextRank = static_cast<f32>(
-        GetRankThresholdForEvent(liCurrentRank + 1,
-                                 BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK));
+        GetRankThresholdForEvent(
+            GetProgressionRankForGameMode(BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK) + 1,
+            BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK));
     const f32 lfCurrentEventWins = static_cast<f32>(
         mProfile.GetNumRankWinsForGameMode(BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK));
 
@@ -1060,19 +1015,67 @@ s32 ProgressionManager::GetStuntRunScoreTarget(const BrnGameState::GameModeParam
         (lfCurrentEventWins - lfTotalNumberOfWinsForThisRank) /
         (lfTotalNumberOfWinsForNextRank - lfTotalNumberOfWinsForThisRank);
 
-    // The same fraction applied to the event's two neighbouring rank scores.
-    const f32 lfCurrentRankStuntRunScore =
-        static_cast<f32>(lpStuntRunEventData->GetRankScore(static_cast<u32>(liCurrentRank)));
-    const f32 lfNextRankStuntRunScore =
-        static_cast<f32>(lpStuntRunEventData->GetRankScore(static_cast<u32>(liCurrentRank + 1)));
+    const f32 lfCurrentRankStuntRunScore = static_cast<f32>(lpStuntRunEventData->GetRankScore(
+        static_cast<u32>(GetProgressionRankForGameMode(BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK))));
+    const f32 lfNextRankStuntRunScore = static_cast<f32>(lpStuntRunEventData->GetRankScore(
+        static_cast<u32>(GetProgressionRankForGameMode(BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK) + 1)));
 
-    // `fmadds f26, (f28 - f31), f30, f31` -- one fused multiply-add, written in that order.
+    // `fmadds f26, (f28 - f31), f30, f31`: Lerp(a, b, t) = a + (b - a) * t (rwmath fpu/scalar.h:268; DWARF names Lerp<float>).
     const f32 lfCurrentStuntRunTarget =
-        (lfNextRankStuntRunScore - lfCurrentRankStuntRunScore) * lfCurrentRelativeEventRatio +
-        lfCurrentRankStuntRunScore;
+        rw::math::fpu::Lerp(lfCurrentRankStuntRunScore, lfNextRankStuntRunScore, lfCurrentRelativeEventRatio);
 
-    return BrnMath::RoundWithNumSignificantFigures(lfCurrentStuntRunTarget,
-                                                   KF_STUNT_TARGET_SIGNIFICANT_FIGURES);
+    // The console's debug dump, 0x8237BB94..0x8237BDF0 (flag word 0x82F31908, stream 0x82F31904).
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "*******************************\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "liLastRankForGameMode : " << liLastRankForGameMode << "\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "liCurrentRank : " << liCurrentRank << "\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "lfTotalNumberOfWinsForThisRank : " << lfTotalNumberOfWinsForThisRank << "\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "lfTotalNumberOfWinsForNextRank : " << lfTotalNumberOfWinsForNextRank << "\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "lfCurrentEventWins : " << lfCurrentEventWins << "\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "lfCurrentRelativeEventRatio : " << lfCurrentRelativeEventRatio << "\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "lfCurrentRankStuntRunScore : " << lfCurrentRankStuntRunScore << "\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "lfNextRankStuntRunScore : " << lfNextRankStuntRunScore << "\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "lfCurrentStuntRunTarget : " << lfCurrentStuntRunTarget << "\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "BrnMath::RoundWithNoSignificantFigures(lfCurrentStuntRunTarget, 2) : "
+                                   << BrnMath::RoundWithNumSignificantFigures(lfCurrentStuntRunTarget, 2.0f) << "\n";
+    }
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "*******************************\n";
+    }
+
+    return BrnMath::RoundWithNumSignificantFigures(lfCurrentStuntRunTarget, 2.0f);   // 2.0f: 0x82001D9C
 }
 
 // ============================================================================================

@@ -118,13 +118,15 @@ inline void BurnoutSkillzData::SetBurnoutSkill(EBurnoutSkillType eSkill, f32 lfV
     mafBurnoutSkilz[eSkill] = lfVal;
 }
 
-// The fixed rounding accuracy of a skill sample (ARTIST 0x8230FD44 loads 0.005 with lfs).
+// The fixed rounding accuracy of a skill sample: ARTIST 0x8230FD44 (and the inlined copies, e.g. UpdateBurnoutSkillzTotals
+// 0x82322F80) load it with `lfs` from the header constant BrnNetwork::KF_NETWORK_DISTANCE_ACCURACY (0.005f, ARTIST
+// .rdata 0x82020B48; DWARF BrnNetworkRounder.h:31), not from a pooled literal of the unit.
 inline f32 BurnoutSkillzData::GetSkillAccuracy(EBurnoutSkillType eSkill)
 {
     CGS_ASSERT_AT(eSkill >= E_BURNOUT_SKILL_START, "leSkillType >= E_BURNOUT_SKILL_START", CGS_ARTIST_BRNBURNOUTSKILLZDATA_H, 161);
     CGS_ASSERT_AT(eSkill < E_BURNOUT_SKILL_COUNT, "leSkillType < E_BURNOUT_SKILL_COUNT", CGS_ARTIST_BRNBURNOUTSKILLZDATA_H, 162);
 
-    return 0.005f;
+    return BrnNetwork::KF_NETWORK_DISTANCE_ACCURACY;
 }
 #undef CGS_ARTIST_BRNBURNOUTSKILLZDATA_H
 }

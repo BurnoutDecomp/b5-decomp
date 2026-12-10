@@ -1003,15 +1003,15 @@ void HUDMessageLogic::GenerateOnlineStuntRunVictoryMessages(
 // otherwise report the team). Latches miLastLeadingTeam so it fires only on a change.
 void HUDMessageLogic::GenerateOnlineStuntRunLeadingMessages(
     ScoringSystem* lpScoringSystem, EActiveRaceCarIndex leLocalPlayerIndex,
-    const CgsSystem::Time& lCurrentTime)
+    f32 lfCurrentTime)
 {
     if (!lpScoringSystem->IsTimeLimitActive())
     {
         return;
     }
 
-    const CgsSystem::Time lRemaining = lpScoringSystem->GetModeTimeRemaining(lCurrentTime);
-    const f32 lfElapsed = KF_ONLINE_STUNT_RUN_MODE_TIME_LIMIT - lRemaining.GetFloatVal();
+    // ARTIST 0x82394968..0x8239496C builds the Time from the f32 argument (f1) with the out-of-line Time(f32), 0x821F1FA0.
+    const f32 lfElapsed = KF_ONLINE_STUNT_RUN_MODE_TIME_LIMIT - lpScoringSystem->GetModeTimeRemaining(lfCurrentTime).GetFloatVal();
 
     if (lfElapsed <= KF_LEADING_MIN_ELAPSED_SECONDS || miLastVictoryTeam != 0)
     {
@@ -1030,16 +1030,16 @@ void HUDMessageLogic::GenerateOnlineStuntRunLeadingMessages(
         lMessage.miTeam = 0;
         lMessage.mbLocalPlayerOnTeam = false;
         lMessage.mbLocalPlayerIsSubject =
-            (static_cast<s32>(lpScoringSystem->GetPlayerTeam(leLocalPlayerIndex)) == liLeadingTeam);
+            (liLeadingTeam == static_cast<s32>(lpScoringSystem->GetPlayerTeam(leLocalPlayerIndex)));
         lMessage.mNetworkPlayerID = lpScoringSystem->GetFirstTeamPlayer(liLeadingTeam);
     }
     else
     {
         lMessage.miTeam = liLeadingTeam;
         lMessage.mbLocalPlayerOnTeam =
-            (static_cast<s32>(lpScoringSystem->GetPlayerTeam(leLocalPlayerIndex)) == liLeadingTeam);
-        lMessage.mbLocalPlayerIsSubject = false;
+            (liLeadingTeam == static_cast<s32>(lpScoringSystem->GetPlayerTeam(leLocalPlayerIndex)));
         lMessage.mNetworkPlayerID = -1;
+        lMessage.mbLocalPlayerIsSubject = false;
     }
 
     miLastLeadingTeam = liLeadingTeam;
@@ -1051,15 +1051,15 @@ void HUDMessageLogic::GenerateOnlineStuntRunLeadingMessages(
 // combo is about to end; (2) when the remaining time drops below 31s, announce the 30-second
 // warning once. Each announcement latches mfLastTimeWarningAnnounced.
 void HUDMessageLogic::GenerateOnlineStuntRunTimeMessages(
-    ScoringSystem* lpScoringSystem, const CgsSystem::Time& lCurrentTime, f32 lfComboWarningTime)
+    ScoringSystem* lpScoringSystem, f32 lfCurrentTime, f32 lfComboWarningTime)
 {
     if (!lpScoringSystem->IsTimeLimitActive())
     {
         return;
     }
 
-    const CgsSystem::Time lRemaining = lpScoringSystem->GetModeTimeRemaining(lCurrentTime);
-    const f32 lfRemainingSeconds = lRemaining.GetFloatVal();
+    // ARTIST 0x82394BE0..0x82394BE4: Time(f1), f2 carries the combo-warning time.
+    const f32 lfRemainingSeconds = lpScoringSystem->GetModeTimeRemaining(lfCurrentTime).GetFloatVal();
 
     if (lfRemainingSeconds > KF_ZERO_SECONDS && lfRemainingSeconds <= lfComboWarningTime)
     {

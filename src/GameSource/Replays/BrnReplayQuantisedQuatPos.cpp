@@ -65,22 +65,23 @@ namespace QuantisedQuatPos
     // bits over +/-10000, pos.y 19 bits over +/-1000, quat.x/y/z 10 bits over +/-1.
     void Pack(void* lpDest12, const float* lpSource)
     {
-        const float lfQx = lpSource[0];
-        const float lfQy = lpSource[1];
-        const float lfQz = lpSource[2];
-        const float lfQw = lpSource[3];
-
-        const float lfMagnitude = std::sqrt((lfQx * lfQx) + (lfQy * lfQy)
-                                          + (lfQz * lfQz) + (lfQw * lfQw));
-        CGS_ASSERT_AT(std::fabs(lfMagnitude - 1.0f) < 0.0001f,
+        // ARTIST 0x82657C70..0x82657CBC reads the quaternion lanes straight from the source record (no local copies):
+        // Magnitude, then IsSimilar's `Abs(a - b) < epsilon` as a materialised bool (0x82657CA8..0x82657CC0), with the
+        // header's own assert text (BrnReplayQuantisedQuatPos.h:157 names `lQuatPos.GetQuaternion()`). The w lanes are
+        // reloaded for the sign fold at 0x82657CE8.. instead of being kept from the assert.
+        // OPEN (state r51): ARTIST reloads the +/-10000 position literals through two GPR anchors (lis r29 / lis r30,
+        // 0x82657D34..) where this body hoists their values into FPRs (73.3).
+        CGS_ASSERT_AT(rw::math::fpu::IsSimilar(std::sqrt((lpSource[0] * lpSource[0]) + (lpSource[1] * lpSource[1])
+                                                         + (lpSource[2] * lpSource[2]) + (lpSource[3] * lpSource[3])),
+                                               1.0f, 0.0001f),
                    "RwMathFPU::IsSimilar( RwMathFPU::Magnitude( lQuatPos.GetQuaternion() ), 1.0f, 0.0001f )", CGS_ARTIST_FILE_BRNREPLAYQUANTISEDQUATPOS_H, 157);
 
         // Fold the w-sign: if w < 0, negate the imaginary lanes so w is non-negative
         // and can be reconstructed as +sqrt(1 - x^2 - y^2 - z^2) on unpack.
-        float lfPackQx = lfQx;
-        float lfPackQy = lfQy;
-        float lfPackQz = lfQz;
-        if (lfQw < 0.0f)
+        float lfPackQx = lpSource[0];
+        float lfPackQy = lpSource[1];
+        float lfPackQz = lpSource[2];
+        if (lpSource[3] < 0.0f)
         {
             lfPackQx = -lfPackQx;
             lfPackQy = -lfPackQy;

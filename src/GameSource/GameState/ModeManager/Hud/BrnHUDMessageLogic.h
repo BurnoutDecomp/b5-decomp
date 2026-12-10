@@ -272,9 +272,9 @@ public:
                                                EActiveRaceCarIndex leLocalPlayerIndex);     // X360 0x82394838
     void GenerateOnlineStuntRunLeadingMessages(ScoringSystem* lpScoringSystem,
                                                EActiveRaceCarIndex leLocalPlayerIndex,
-                                               const CgsSystem::Time& lCurrentTime);        // X360 0x82394920
+                                               f32 lfCurrentTime);                          // X360 0x82394920
     void GenerateOnlineStuntRunTimeMessages(ScoringSystem* lpScoringSystem,
-                                            const CgsSystem::Time& lCurrentTime,
+                                            f32 lfCurrentTime,
                                             f32 lfComboWarningTime);                        // X360 0x82394B88
     void GenerateOnlineStuntRunScoreMessages(ScoringSystem* lpScoringSystem);               // X360 0x82394CC0
 
