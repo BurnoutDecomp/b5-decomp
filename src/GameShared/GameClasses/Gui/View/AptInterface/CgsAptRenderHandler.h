@@ -135,6 +135,12 @@ namespace CgsGui
         // PS3 0x5BACF8. Return an AptString to the pool: find its slot and mark it free.
         void DestroyAptString(CgsAptString* lpAptString);
 
+        // DWARF CgsAptRender.cpp:939 / :960 (declared at CgsAptRender.h:141 / :144). ARTIST keeps no out-of-line copy:
+        // the unity inlines both into ViewModule::ProcessIncomingViewEvents (0x8285FEF0..0x8285FF14, 0x8285FF38), which
+        // reaches them through the header-inline AptAux members (the render handler's address is this + 0xE430).
+        void DebugRotateToNextFontEffect();
+        void DebugChangeFontSpacing(f32 lfSpacing);
+
         // ---- accessors the AptCallbackRender host callbacks reach state through -----------
         // The Apt player drives the engine -> render-handler bridge (CgsGui::AptCallbackRender,
         // CgsAptCallbackRender.cpp) entirely through CgsGui::AptAuxPointer::mpAptAuxInst->

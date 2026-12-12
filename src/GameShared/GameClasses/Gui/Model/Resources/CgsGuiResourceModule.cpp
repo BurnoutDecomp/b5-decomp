@@ -354,55 +354,43 @@ namespace CgsGui
     // X360 0x8285E7C0. Format the container path from the record's template, post the
     // LoadBundleRequest (queue type 2; X360 payload 148 -- the pointer member widens on
     // x64) with this module's receiver queue as the reply target, and count it outstanding.
-    void GuiResourceModule::LoadBundle(GuiBundleToLoad& lrBundle, OutputBuffer* lpOutput)
+    void GuiResourceModule::LoadBundle(const GuiBundleToLoad& lBundle, OutputBuffer* lpOutput)
     {
-        CGS_ASSERT_AT(lpOutput != 0, "Invalid output buffer in GuiResourceModule::LoadBundle", CGS_ARTIST_FILE, 969);
+        // DWARF CgsGuiResourceModule.cpp:967 (lStrStream), :969 (lacBundleName), :975 (lBundleRequest).
+        CGS_ASSERT_STREAM_AT(lpOutput != 0, "Invalid output buffer in GuiResourceModule::LoadBundle", CGS_ARTIST_FILE, 969);
 
-        char lacFileName[128];
-        CgsCore::SPrintf(lacFileName, 128, lrBundle.mpcPathToBundle, lrBundle.mpcBundleNameToLoad);
+        char lacBundleName[128];
+        CgsCore::SPrintf(lacBundleName, 128, lBundle.mpcPathToBundle, lBundle.mpcBundleNameToLoad);
 
-        CgsResource::Events::LoadBundleRequest lRequest;
-        lRequest.mpUser              = &mReceiverQueue;
-        lRequest.miEventId           = static_cast<s32>(lrBundle.meResourceType);
-        lRequest.SetFileName(lacFileName);
-        lRequest.miPoolId            = lrBundle.miBundleBank;
-        lRequest.mbLiveUpdateReplace = false;
-        lRequest.mbAllowFailiure     = false;
-        lRequest.mbUseHDCache        = false;
-
-        lpOutput->GetResourceRequestQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lRequest), 2,
-            static_cast<s32>(sizeof(lRequest)));
+        CgsResource::Events::LoadBundleRequest lBundleRequest;
+        lBundleRequest.Construct(&mReceiverQueue, static_cast<s32>(lBundle.meResourceType), lacBundleName,
+                                 lBundle.miBundleBank, false, false, false);
+        lpOutput->GetResourceRequestQueue()->LoadBundle(lBundleRequest);
         ++mNumWaitingResourceAllocations;
     }
 
     // X360 0x8285E8C8. Format the container path, stamp the record's full-path hash (the
     // key ParseUnloaded matches the completion by), post the UnloadBundleRequest (queue
     // type 3; X360 payload 144), then the unload-request notification, and count it.
-    void GuiResourceModule::UnloadBundle(GuiBundleToLoad& lrBundle, OutputBuffer* lpOutput)
+    void GuiResourceModule::UnloadBundle(GuiBundleToLoad& lBundle, OutputBuffer* lpOutput)
     {
-        char lacFileName[128];
-        CgsCore::SPrintf(lacFileName, 128, lrBundle.mpcPathToBundle, lrBundle.mpcBundleNameToLoad);
+        // DWARF CgsGuiResourceModule.cpp: lacBundleName, lBundleUnloadRequest, lUnloadRequestNotification.
+        char lacBundleName[128];
+        CgsCore::SPrintf(lacBundleName, 128, lBundle.mpcPathToBundle, lBundle.mpcBundleNameToLoad);
 
-        lrBundle.muUnloadFileNameHash = CgsContainers::CgsHash::CalculateHash(
-            lacFileName, static_cast<int>(std::strlen(lacFileName)));
+        lBundle.muUnloadFileNameHash = CgsContainers::CgsHash::CalculateHash(
+            lacBundleName, static_cast<int>(std::strlen(lacBundleName)));
 
-        CgsResource::Events::UnloadBundleRequest lRequest;
-        lRequest.mpUser              = &mReceiverQueue;
-        lRequest.miEventId           = static_cast<s32>(lrBundle.meResourceType);
-        lRequest.SetFileName(lacFileName);
-        lRequest.miPoolId            = lrBundle.miBundleBank;
-        lRequest.mbLiveUpdateReplace = false;
+        CgsResource::Events::UnloadBundleRequest lBundleUnloadRequest;
+        lBundleUnloadRequest.Construct(&mReceiverQueue, static_cast<s32>(lBundle.meResourceType), lacBundleName,
+                                       lBundle.miBundleBank, false);
+        lpOutput->GetResourceRequestQueue()->UnloadBundle(lBundleUnloadRequest);
 
-        lpOutput->GetResourceRequestQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lRequest), 3,
-            static_cast<s32>(sizeof(lRequest)));
-
-        GuiEventUnloadRequestNotification lNotification;
-        lNotification.meRequestType   = lrBundle.meResourceType;
-        lNotification.muLoadRequestId = lrBundle.muRequestId;
-        lNotification.muFileNameHash  = lrBundle.muBundleNameToLoadHash;
-        lpOutput->AddUnloadRequestNotification(&lNotification);
+        GuiEventUnloadRequestNotification lUnloadRequestNotification;
+        lUnloadRequestNotification.meRequestType   = lBundle.meResourceType;
+        lUnloadRequestNotification.muLoadRequestId = lBundle.muRequestId;
+        lUnloadRequestNotification.muFileNameHash  = lBundle.muBundleNameToLoadHash;
+        lpOutput->AddUnloadRequestNotification(&lUnloadRequestNotification);
 
         ++mNumWaitingResourceAllocations;
     }
@@ -411,34 +399,30 @@ namespace CgsGui
     // localised-text type (12) and nameless records carry their resource id directly;
     // everything else hashes the type's templated name. ARTIST8285EA90/A8 stores
     // the full ID; the shared request contains no refcount-policy flag.
-    void GuiResourceModule::RequestResource(GuiBundleToLoad& lrBundle, OutputBuffer* lpOutput)
+    void GuiResourceModule::RequestResource(const GuiBundleToLoad& lBundle, OutputBuffer* lpOutput)
     {
-        CGS_ASSERT_AT(lpOutput != 0, "Invalid output buffer in GuiResourceModule::RequestResource", CGS_ARTIST_FILE, 1050);
+        // DWARF CgsGuiResourceModule.cpp:1048 (lStrStream), :1050 (lResourceRequest), :1054 (lacResourceName), :1068 (lId).
+        CGS_ASSERT_STREAM_AT(lpOutput != 0, "Invalid output buffer in GuiResourceModule::RequestResource", CGS_ARTIST_FILE, 1050);
 
-        CgsResource::Events::AcquireResourceRequest lRequest;
-        lRequest.mpUser         = &mReceiverQueue;
-        lRequest.miEventId      = static_cast<s32>(lrBundle.muRequestId);
-        lRequest.miPoolId       = lrBundle.miBundleBank;
-
-        if (static_cast<s32>(lrBundle.meResourceType) == 12 || lrBundle.mpcBundleNameToLoad == 0)
-        {
-            lRequest.mResourceId.SetHash(lrBundle.muResourceId);
-        }
-        else
+        CgsResource::Events::AcquireResourceRequest lResourceRequest;
+        if (static_cast<s32>(lBundle.meResourceType) != 12 && lBundle.mpcBundleNameToLoad != 0)
         {
             char lacResourceName[128];
             CgsCore::SPrintf(lacResourceName, 128,
-                             KAAC_RESOURCE_TEMPLATES[static_cast<s32>(lrBundle.meResourceType)],
-                             lrBundle.mpcBundleNameToLoad);
+                             KAAC_RESOURCE_TEMPLATES[static_cast<s32>(lBundle.meResourceType)],
+                             lBundle.mpcBundleNameToLoad);
             // The bundle entry ids are the zero-extended 32-bit name hash (verified against
             // the PC repack: FSM\BRNLEGALFSM.BUNDLE's LuaCode entry id == HashString("BRNLEGALFSM")).
-            lRequest.mResourceId.SetHash(static_cast<u32>(
-                CgsResource::ID::HashString(reinterpret_cast<const u8*>(lacResourceName))));
+            lResourceRequest.Construct(&mReceiverQueue, static_cast<s32>(lBundle.muRequestId), lBundle.miBundleBank,
+                                       lacResourceName);
         }
-
-        lpOutput->GetResourceRequestQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lRequest), 4,
-            static_cast<s32>(sizeof(lRequest)));
+        else
+        {
+            CgsResource::ID lId;
+            lId.SetHash(lBundle.muResourceId);
+            lResourceRequest.Construct(&mReceiverQueue, static_cast<s32>(lBundle.muRequestId), lBundle.miBundleBank, lId);
+        }
+        lpOutput->GetResourceRequestQueue()->AcquireResource(lResourceRequest);
         ++mNumWaitingResourceAllocations;
     }
 

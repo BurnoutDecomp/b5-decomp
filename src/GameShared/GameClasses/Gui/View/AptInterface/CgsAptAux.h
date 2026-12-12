@@ -152,10 +152,11 @@ namespace CgsGui
         // mpAptAuxInst, add 0x420 and then assert the result.
         AptRenderHandler* GetRenderHandler() { return &mRenderHandler; }
 
-        // DecFIGS CgsAptAux.h:394/398; ARTIST8285FEF0..8285FF3C
-        // inlines these operations into ViewModule's view-event61/62 arms.
-        void DebugRotateToNextFontEffect();
-        void DebugChangeFontSpacing(f32 lfSpacing);
+        // DecFIGS CgsAptAux.h:126 / :129 (the PS3 line table puts both bodies in the header: CgsAptAux.h:543 and :557),
+        // each one a call to the render handler's own member. ARTIST keeps no out-of-line copy of either: it inlines them
+        // into ViewModule's view-event 61 / 62 arms (0x8285FEF0..0x8285FF3C).
+        void DebugRotateToNextFontEffect() { mRenderHandler.DebugRotateToNextFontEffect(); }
+        void DebugChangeFontSpacing(f32 lfSpacing) { mRenderHandler.DebugChangeFontSpacing(lfSpacing); }
 
         // DecFIGS CgsAptAux.h:426; ARTIST824F8484 inlines this existing
         // communicator pointer through the actual view/AptAux owner chain.

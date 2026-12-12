@@ -148,7 +148,7 @@ namespace CgsGui
 
         // X360 @0x8285E7C0 (DWARF :965): post a LoadBundleRequest (queue type 2) for the
         // record's templated path into its bank; count the outstanding allocation.
-        void LoadBundle(GuiBundleToLoad& lrBundle, OutputBuffer* lpOutput);
+        void LoadBundle(const GuiBundleToLoad& lBundle, OutputBuffer* lpOutput);
 
         // X360 @0x8285E8C8 (DWARF :1002): post an UnloadBundleRequest (queue type 3),
         // record the full-path hash, and post the unload-request notification.
@@ -157,7 +157,7 @@ namespace CgsGui
         // X360 @0x8285E9A8 (DWARF :1046): post an AcquireResourceRequest (queue type 4)
         // for the record's resource id (templated-name hash, or the carried id for the
         // localised-text type / nameless records).
-        void RequestResource(GuiBundleToLoad& lrBundle, OutputBuffer* lpOutput);
+        void RequestResource(const GuiBundleToLoad& lBundle, OutputBuffer* lpOutput);
 
         // X360 @0x8284EF48 (DWARF CgsGuiResourceModule.h:271): clear the outgoing request
         // queue; report whether responses are still outstanding.

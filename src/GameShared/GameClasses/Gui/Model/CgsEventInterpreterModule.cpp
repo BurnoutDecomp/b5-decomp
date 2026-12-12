@@ -302,77 +302,95 @@ void EventInterpreterModule::UpdateObservers()
 // ---------------------------------------------------------------------------------------
 void EventInterpreterModule::ProcessInEvents(GuiEventInputQueue* lpCurrentEvents)
 {
-    // Snapshot the four plain-observer slots (the X360 memcpy's 0x180 == 4*0x60 bytes).
-    ObjectEventObserver laObserverSnapshot[KI_MAX_OBSERVERS];
-    memcpy(laObserverSnapshot, maEventObservers, sizeof(laObserverSnapshot));
+    // DWARF CgsEventInterpreterModule.cpp:731..:737 (the function's own locals); the streamed assert is at :749, the
+    // per-event locals lpOwnerObjectEventObserver / lbPriorityEvent / lbEventOwner at :760..:762, lpBlockingObserver
+    // :769 / lBlockingEvent :776 / lRemovalEvent :789 in the non-priority arm and lRemovalEvent :805 /
+    // lpBlockingObserver :809 / lbBlockedEvent :810 in the priority arm.
+    s32 liIndex;
+    ObjectEventObserver laEventObservers[KI_MAX_OBSERVERS];
+    ObjectEventObserver* lObjectEventObserver;
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
+    s32 liEventId;
+    GuiEventQueue* lpCurrentProcessQueue;
 
-    const s32 liObserverCount = mnNumberEventObservers;
-    for (s32 liObserver = 0; liObserver < liObserverCount; ++liObserver)
+    // Snapshot the plain-observer slots (ARTIST 0x8285B468: memcpy of 0x180 == 4 * 0x60 bytes from this + 0x238).
+    memcpy(laEventObservers, maEventObservers, sizeof(laEventObservers));
+
+    for (liIndex = 0; liIndex < mnNumberEventObservers; ++liIndex)
     {
-        ObjectEventObserver& lrSlot = laObserverSnapshot[liObserver];
-        CGS_ASSERT_AT(lrSlot.mpObserver != 0, "Invalid Observer within an ObjectEventObserver", CGS_ARTIST_FILE, 749);
+        lObjectEventObserver = &laEventObservers[liIndex];
+        CGS_ASSERT_STREAM_AT(lObjectEventObserver->mpObserver != 0, "Invalid Observer within an ObjectEventObserver", CGS_ARTIST_FILE, 749);
 
-        GuiEventQueue& lrWorkingQueue = mInProcessQueues[liObserver];
-        lrWorkingQueue.Clear();
+        lpCurrentProcessQueue = &mInProcessQueues[liIndex];
+        lpCurrentProcessQueue->Clear();
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liEventSize = 0;
-        s32 liEventType = lpCurrentEvents->GetFirstEvent(&lpEvent, &liEventSize);
-
+        liEventId = lpCurrentEvents->GetFirstEvent(&lpEvent, &liEventSize);
         while (lpEvent != 0)
         {
-            ObjectEventObserver* lpOwnerObserver = 0;
-            const bool lbIsPriority = IsPriorityEvent(liEventType, &lpOwnerObserver);
-            const bool lbObserverOwnsPriority =
-                lbIsPriority && (lpOwnerObserver->mpObserver == lrSlot.mpObserver);
+            ObjectEventObserver* lpOwnerObjectEventObserver = 0;
+            bool lbPriorityEvent = IsPriorityEvent(liEventId, &lpOwnerObjectEventObserver);
+            bool lbEventOwner = lbPriorityEvent ? (lpOwnerObjectEventObserver->mpObserver == lObjectEventObserver->mpObserver)
+                                                : false;
 
-            if (lrSlot.IsRegisteredForEvent(liEventType))
+            if (lObjectEventObserver->IsRegisteredForEvent(liEventId))
             {
                 EventObserver* lpBlockingObserver = 0;
-                if (lbIsPriority)
+                if (!lbPriorityEvent)
                 {
-                    lrSlot.mRemovedEvent.miRemovedEventId = liEventType;
-                    const bool lbBlocked = IsEventBlocked(liEventType, lpBlockingObserver);
-                    if (lbObserverOwnsPriority || !lbBlocked)
+                    if (IsEventBlocked(liEventId, lpBlockingObserver))
                     {
-                        lrWorkingQueue.AddEvent(lpEvent, liEventType, liEventSize);
-                        if (lbObserverOwnsPriority)
+                        if (lObjectEventObserver->mpObserver == lpBlockingObserver)
                         {
-                            SetBlocking(&lrSlot);
+                            // The observer owns the block: emit a blocking record, then the event itself. DWARF types
+                            // lBlockingEvent / lRemovalEvent `const &`; writing the id through a non-const reference
+                            // (the store ARTIST makes through the reference's register, 0x8285B5DC / 0x8285B630 /
+                            // 0x8285B640) scores 88.5 against this form's 78.6 but contradicts DWARF's qualifier, so
+                            // it is not used. The remaining differences are the saved-register numbering (this r24 /
+                            // zero constant r25 in ARTIST, swapped here).
+                            const GuiEventPriorityBlocking& lBlockingEvent = lObjectEventObserver->mBlockingEvent;
+                            lObjectEventObserver->mBlockingEvent.miBlockingEventId = liEventId;
+                            lpCurrentProcessQueue->AddEvent(&lBlockingEvent, E_GUI_PRIORITY_BLOCKING, 4);
+                            lpCurrentProcessQueue->AddEvent(lpEvent, liEventId, liEventSize);
+                        }
+                        else if (lObjectEventObserver->mEventListBitArray.IsBitSet(static_cast<u32>(E_GUI_PRIORITY_REMOVAL)))
+                        {
+                            // Tell the observer the event was removed from under it.
+                            const GuiEventPriorityRemoval& lRemovalEvent = lObjectEventObserver->mRemovedEvent;
+                            lObjectEventObserver->mRemovedEvent.miRemovedEventId = liEventId;
+                            lpCurrentProcessQueue->AddEvent(&lRemovalEvent, E_GUI_PRIORITY_REMOVAL, 4);
                         }
                     }
-                    else if (lrSlot.mEventListBitArray.IsBitSet(static_cast<u32>(E_GUI_PRIORITY_REMOVAL)))
+                    else
                     {
-                        // Tell the observer the priority event was removed from under it.
-                        lrWorkingQueue.AddEvent(&lrSlot.mRemovedEvent, E_GUI_PRIORITY_REMOVAL, 4);
+                        lpCurrentProcessQueue->AddEvent(lpEvent, liEventId, liEventSize);
                     }
                 }
                 else
                 {
-                    if (IsEventBlocked(liEventType, lpBlockingObserver))
+                    const GuiEventPriorityRemoval& lRemovalEvent = lObjectEventObserver->mRemovedEvent;
+                    lObjectEventObserver->mRemovedEvent.miRemovedEventId = liEventId;
+                    bool lbBlockedEvent = IsEventBlocked(liEventId, lpBlockingObserver);
+                    if (lbEventOwner || !lbBlockedEvent)
                     {
-                        if (lrSlot.mpObserver != lpBlockingObserver)
+                        lpCurrentProcessQueue->AddEvent(lpEvent, liEventId, liEventSize);
+                        if (lbEventOwner)
                         {
-                            if (lrSlot.mEventListBitArray.IsBitSet(static_cast<u32>(E_GUI_PRIORITY_REMOVAL)))
-                            {
-                                lrSlot.mRemovedEvent.miRemovedEventId = liEventType;
-                                lrWorkingQueue.AddEvent(&lrSlot.mRemovedEvent, E_GUI_PRIORITY_REMOVAL, 4);
-                            }
-                            goto nextEvent;
+                            SetBlocking(lObjectEventObserver);
                         }
-                        // The observer owns the block: emit a blocking record then the event.
-                        lrSlot.mBlockingEvent.miBlockingEventId = liEventType;
-                        lrWorkingQueue.AddEvent(&lrSlot.mBlockingEvent, E_GUI_PRIORITY_BLOCKING, 4);
                     }
-                    lrWorkingQueue.AddEvent(lpEvent, liEventType, liEventSize);
+                    else if (lObjectEventObserver->mEventListBitArray.IsBitSet(static_cast<u32>(E_GUI_PRIORITY_REMOVAL)))
+                    {
+                        // Tell the observer the priority event was removed from under it.
+                        lpCurrentProcessQueue->AddEvent(&lRemovalEvent, E_GUI_PRIORITY_REMOVAL, 4);
+                    }
                 }
             }
 
-        nextEvent:
-            liEventType = lpCurrentEvents->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+            liEventId = lpCurrentEvents->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
-        lrSlot.mpObserver->SetInEventQueue(&lrWorkingQueue);
+        lObjectEventObserver->mpObserver->SetInEventQueue(lpCurrentProcessQueue);
     }
 }
 

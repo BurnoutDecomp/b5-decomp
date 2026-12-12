@@ -91,6 +91,9 @@ namespace CgsGui
         char            macButton2Id[MKI_MAX_LENGTH_OF_STRING_ID];     // +0x91
         PopupParamTypes meButton2Param;                                // +0xB4
         bool            mbButton2ParamUsed;                            // +0xB8
+
+        // DWARF CgsGuiPopupResource.h:126 / cpp:98.
+        void FixDown(bool lbEndianSwap);
     };
 
     // The loaded popup table. The console slot at +0x00
@@ -103,7 +106,7 @@ namespace CgsGui
         s16        miPopupCount;          // console +0x04
         s16        miSizeOfPopupResource; // console +0x06
 
-        GuiPopupResource* FixUp(uintptr_t luDelta);
-        GuiPopupResource* FixDown(uintptr_t luDelta, bool lbDeep);
+        GuiPopupResource* FixUp(uint32_t luBaseAddress);
+        GuiPopupResource* FixDown(uint32_t luBaseAddress, bool lbEndianSwap);
     };
 }

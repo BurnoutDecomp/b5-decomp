@@ -329,6 +329,27 @@ namespace CgsGui
         }
     }
 
+    // -------------------------------------------------------------------------
+    // DebugRotateToNextFontEffect - DWARF CgsAptRender.cpp:939. PS3 line table (0xB71F40): the test at :942, the wrap to
+    // zero at :944 and the increment at :948. The body wraps at E_EFFECT_ALL (4), the same constant ARTIST compares at
+    // 0x8285FEFC.
+    // -------------------------------------------------------------------------
+    void AptRenderHandler::DebugRotateToNextFontEffect()
+    {
+        if (miTextEffect == 4)
+            miTextEffect = 0;
+        else
+            miTextEffect = static_cast<s32>(static_cast<u32>(miTextEffect) + 1u);
+    }
+
+    // -------------------------------------------------------------------------
+    // DebugChangeFontSpacing - DWARF CgsAptRender.cpp:960. PS3 line table (0xB71F68): one store of the argument at :962.
+    // -------------------------------------------------------------------------
+    void AptRenderHandler::DebugChangeFontSpacing(f32 lfSpacing)
+    {
+        mfFontSizeScale = lfSpacing;
+    }
+
 }
 
 #undef CGS_ARTIST_FILE
