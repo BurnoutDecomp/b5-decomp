@@ -294,8 +294,10 @@ bool Texture::Lock(u32 flags, u32 level, u32 index, Locked& lockedRef)
     Locked* locked = &lockedRef;
     // ARTIST 0x82B62B20: the zero is materialised before the UnSetResource call (`li r27,0`, 0x82B62B2C), so lockFlags is
     // declared first. The type is tested by one decision tree over all five lock kinds (0x82B62B74..0x82B62B90, the volume
-    // case last), and every kind stores the pixel pointer, the stride and the slice stride in that order, which lets the
-    // compiler share the tail at 0x82B62C38.
+    // case last). FIT TO THE BYTES, NOT A SOURCE FACT: the per-arm statement order (pixel pointer, stride, slice stride) was
+    // chosen by a permutation search against ARTIST's shared tail at 0x82B62C38. No PS3 evidence supports an order: the GCM
+    // class declares Lock (references/DecFIGS/dwarfdump/SDKs/EATech/include/ps3/gcm/renderengine/texture.h:271), but its two
+    // bodies (PS3 export 0x113E0 / 0x81FADC, unnamed) have no rows in the PS3 line table and are the GCM lock, not the D3D arms.
     DWORD lockFlags = 0;
     Device::UnSetResource(texture);
     if (!(flags & LOCK_WRITE) && XMemGetPageSize(reinterpret_cast<void*>(texture->Format.BaseAddress << GPU_TEXTURE_ADDRESS_SHIFT)) <= 4096)
