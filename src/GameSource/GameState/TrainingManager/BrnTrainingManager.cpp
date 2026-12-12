@@ -727,25 +727,20 @@ bool TrainingManager::IsTipAllowedInGameMode(BrnProgression::ETrainingType leTra
 // ---------------------------------------------------------------------------
 void TrainingManager::PlayNewAtomikaFreeburnVO()
 {
-    BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
+    // DWARF BrnTrainingManager.cpp:942 / :947: lpProfile, and leTrainingTip in the loop's block.
+    const BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
 
-    if (miNextAtomikaFreeburnVoIndex < KI_NUM_ATOMIKA_CRASHFM_VOS)
+    while (miNextAtomikaFreeburnVoIndex < KI_NUM_ATOMIKA_CRASHFM_VOS)
     {
-        for (;;)
+        BrnProgression::ETrainingType leTrainingTip =
+            static_cast<BrnProgression::ETrainingType>(miNextAtomikaFreeburnVoIndex + 128);
+        if (!lpProfile->HasPlayerSeenTrainingType(leTrainingTip))
         {
-            const s32 liVoTip = miNextAtomikaFreeburnVoIndex + 128;
-            if (!lpProfile->HasPlayerSeenTrainingType(
-                    static_cast<BrnProgression::ETrainingType>(liVoTip)))
-            {
-                RequestTraining(static_cast<BrnProgression::ETrainingType>(liVoTip));
-                ++miNextAtomikaFreeburnVoIndex;
-                return;
-            }
-            if (++miNextAtomikaFreeburnVoIndex >= KI_NUM_ATOMIKA_CRASHFM_VOS)
-            {
-                return;
-            }
+            RequestTraining(leTrainingTip);
+            ++miNextAtomikaFreeburnVoIndex;
+            break;
         }
+        ++miNextAtomikaFreeburnVoIndex;
     }
 }
 

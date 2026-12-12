@@ -337,7 +337,9 @@ public:
     const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface*
         GetLastGlobalRaceCarInterface() const { return &mLastGlobalRaceCarInterface; }
 
-    u32 GetNetworkRandomSeed() const;
+    // DWARF BrnGameStateModule.h:1106 `uint32_t GetNetworkRandomSeed()`: header-inline (the dump has no .cpp entry for
+    // it); ARTIST reads the word at this+0x32DAC in place in ModeManager::TellGuiToShowOnlineFinalStandings 0x82329BD8.
+    u32 GetNetworkRandomSeed() { return muNetworkGameRandomSeed; }
 
     void CheckForAllEventsBeingFound(BrnProgression::Profile* lpProfile,
                                      GameStateModuleIO::GameActionQueue* lpQueue);

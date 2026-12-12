@@ -132,20 +132,23 @@ namespace BrnGameState
     // ========================================================================
     void GameStateInviteManager::ProcessBindResults()
     {
-        for (s32 liIndex = 0; liIndex < mInputBindResultQueue.GetLength(); ++liIndex)
+        // DWARF BrnGameStateInviteManager.cpp:384 / :385: liIndex and a by-value BindResult, declared apart.
+        s32 liIndex;
+        CgsInput::InputIO::BindResult lBindResult;
+        for (liIndex = 0; liIndex < mInputBindResultQueue.GetLength(); ++liIndex)
         {
-            const CgsInput::InputIO::BindResult& lBindResult = mInputBindResultQueue.GetEvent(liIndex);
+            lBindResult = mInputBindResultQueue.GetEvent(liIndex);
             if (lBindResult.miPlayer == 0)
             {
-                if (lBindResult.meResultCode != 0)
+                if (lBindResult.meResultCode == 0)
+                {
+                    mePrepareInviteSubstate = E_PREPARE_INVITE_SUBSTATE_DONE;
+                }
+                else
                 {
                     // Bind failed -- raise an invite-failed event into the game event queue.
                     u8 laEvent[1] = { 0 };
                     mGameEventQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(laEvent), 62, 1);
-                }
-                else
-                {
-                    mePrepareInviteSubstate = E_PREPARE_INVITE_SUBSTATE_DONE;
                 }
             }
         }
@@ -160,27 +163,29 @@ namespace BrnGameState
     // 0x60) clears the prepared-bit array and forces the invite to its terminal states
     // (top-level PERFORM_INVITE-done, prepare sub-state COUNT).
     // ========================================================================
-    void GameStateInviteManager::ProcessGameStateActions(GameStateModuleIO::GameActionQueue* lpGameActionQueue)
+    void GameStateInviteManager::ProcessGameStateActions(GameStateModuleIO::GameActionQueue* lpActionQueue)
     {
-        typedef CgsModule::VariableEventQueue<13312, 16> GameActionQueueImpl;
-        GameActionQueueImpl* lpQueueImpl = reinterpret_cast<GameActionQueueImpl*>(lpGameActionQueue);
-
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        s32 liType = lpQueueImpl->GetFirstEvent(&lpEvent, &liSize);
-        while (lpEvent != 0)
+        // DWARF BrnGameStateInviteManager.cpp:419 / :420 / :421: lpAction, liActionSize, liActionType. The
+        // out-parameters are not seeded: ARTIST has no `stw 0,0x50(r1)` / `stw 0,0x54(r1)` before GetFirstEvent
+        // (0x8236DA64..0x8236DA70). The two actions are cases of one switch (compare 0x5e, then 0x60, the 94
+        // arm laid out after the 96 arm: 0x8236DA8C..0x8236DAB4).
+        const CgsModule::Event* lpAction;
+        s32 liActionSize;
+        s32 liActionType = lpActionQueue->GetFirstEvent(&lpAction, &liActionSize);
+        while (lpAction != 0)
         {
-            if (liType == 94)
+            switch (liActionType)
             {
-                SetModulePreparedForInvite(lpEvent);
-            }
-            else if (liType == 96)
-            {
+            case 94:
+                SetModulePreparedForInvite(lpAction);
+                break;
+            case 96:
                 mModulePreparedBitArray.UnSetAll();
                 meInviteState           = static_cast<EInviteState>(E_INVITE_STATE_COUNT);
                 mePrepareInviteSubstate = static_cast<EPrepareInviteSubState>(E_PREPARE_INVITE_SUBSTATE_COUNT);
+                break;
             }
-            liType = lpQueueImpl->GetNextEvent(lpEvent, &lpEvent, &liSize);
+            liActionType = lpActionQueue->GetNextEvent(lpAction, &lpAction, &liActionSize);
         }
     }
 
@@ -194,20 +199,23 @@ namespace BrnGameState
     // ========================================================================
     void GameStateInviteManager::ProcessUnbindResults()
     {
-        for (s32 liIndex = 0; liIndex < mInputUnBindResultQueue.GetLength(); ++liIndex)
+        // DWARF BrnGameStateInviteManager.cpp:334 / :335: liIndex and a by-value UnBindResult, declared apart.
+        s32 liIndex;
+        CgsInput::InputIO::UnBindResult lUnbindResult;
+        for (liIndex = 0; liIndex < mInputUnBindResultQueue.GetLength(); ++liIndex)
         {
-            const CgsInput::InputIO::UnBindResult& lUnBindResult = mInputUnBindResultQueue.GetEvent(liIndex);
-            if (lUnBindResult.miPlayer == 0)
+            lUnbindResult = mInputUnBindResultQueue.GetEvent(liIndex);
+            if (lUnbindResult.miPlayer == 0)
             {
-                if (lUnBindResult.meResultCode != 0)
+                if (lUnbindResult.meResultCode == 0)
+                {
+                    mePrepareInviteSubstate = E_PREPARE_INVITE_SUBSTATE_BIND_NEW_CONTROLLER;
+                }
+                else
                 {
                     // Unbind failed -- raise an invite-failed event into the game event queue.
                     u8 laEvent[1] = { 0 };
                     mGameEventQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(laEvent), 62, 1);
-                }
-                else
-                {
-                    mePrepareInviteSubstate = E_PREPARE_INVITE_SUBSTATE_BIND_NEW_CONTROLLER;
                 }
             }
         }

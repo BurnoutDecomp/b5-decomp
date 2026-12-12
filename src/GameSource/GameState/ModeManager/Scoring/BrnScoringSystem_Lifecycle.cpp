@@ -208,14 +208,17 @@ void ScoringSystem::ClearCumulativeData()
 // "no free slots" assert and returns the COUNT sentinel when the roster is full.
 GameStateModuleIO::EPlayerScoringIndex ScoringSystem::AddPlayer()
 {
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
+    // DWARF BrnScoringSystem.h:3325: the one local is the EPlayerScoringIndex lePlayerIndex; its inlined postfix ++
+    // carries the BrnGameStateSharedEnums.h:155 check ARTIST fires after each increment (0x8231E2CC).
+    for (GameStateModuleIO::EPlayerScoringIndex lePlayerIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         lePlayerIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; lePlayerIndex++)
     {
-        if (maCarData[liSlot].GetActiveRaceCarIndex() == E_ACTIVE_RACE_CAR_INDEX_COUNT)
+        if (maCarData[lePlayerIndex].GetActiveRaceCarIndex() == E_ACTIVE_RACE_CAR_INDEX_COUNT)
         {
-            maCarData[liSlot].SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID);
-            maCarData[liSlot].SetNetworkPlayerID(K_INVALID_PLAYER_ID);
-            maCarData[liSlot].ResetRoadRulesScores();
-            return static_cast<GameStateModuleIO::EPlayerScoringIndex>(liSlot);
+            maCarData[lePlayerIndex].SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID);
+            maCarData[lePlayerIndex].SetNetworkPlayerID(K_INVALID_PLAYER_ID);
+            maCarData[lePlayerIndex].ResetRoadRulesScores();
+            return lePlayerIndex;
         }
     }
 
@@ -223,27 +226,29 @@ GameStateModuleIO::EPlayerScoringIndex ScoringSystem::AddPlayer()
     return GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT;
 }
 
-// X360 sub_8231E340 (the AddPlayer(NetworkPlayerID, EPlayerTeam) overload). Claim a free slot via
-// the no-arg AddPlayer(), assert the id is not already registered, then stamp the slot's team,
-// round-start team and network id. Returns the new scoring index.
-GameStateModuleIO::EPlayerScoringIndex ScoringSystem::AddPlayer(BrnNetwork::NetworkPlayerID lID,
+// X360 0x8231E340 (BrnScoringSystem.h:3351 / :3356; DWARF's locals are lePlayerIndex and leCheckPlayerIndex). Claim a
+// free slot via the no-arg AddPlayer(), assert the id is not already registered on any live slot (the scoring-slot
+// iterator's inlined postfix ++ fires BrnGameStateSharedEnums.h:155 after each increment, 0x8231E3C8), then stamp the
+// slot's team, round-start team and network id straight through maCarData. Returns the new scoring index.
+GameStateModuleIO::EPlayerScoringIndex ScoringSystem::AddPlayer(BrnNetwork::NetworkPlayerID lNetworkPlayerID,
                                                                 GameStateModuleIO::EPlayerTeam leTeam)
 {
-    GameStateModuleIO::EPlayerScoringIndex leScoringIndex = AddPlayer();
+    GameStateModuleIO::EPlayerScoringIndex lePlayerIndex = AddPlayer();
 
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
+    for (GameStateModuleIO::EPlayerScoringIndex leCheckPlayerIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         leCheckPlayerIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leCheckPlayerIndex++)
     {
-        CGS_ASSERT((maCarData[liSlot].GetActiveRaceCarIndex() == E_ACTIVE_RACE_CAR_INDEX_COUNT) ||
-                   (lID != maCarData[liSlot].GetNetworkPlayerID()),
-                   "lNetworkPlayerID != maCarData[leCheckPlayerIndex].GetNetworkPlayerID()");
+        CGS_ASSERT_AT((maCarData[leCheckPlayerIndex].GetActiveRaceCarIndex() == E_ACTIVE_RACE_CAR_INDEX_COUNT) ||
+                          (lNetworkPlayerID != maCarData[leCheckPlayerIndex].GetNetworkPlayerID()),
+                      "lNetworkPlayerID != maCarData[leCheckPlayerIndex].GetNetworkPlayerID()",
+                      CGS_ARTIST_FILE_BRNSCORINGSYSTEM_H, 3260);
     }
 
-    CarData* lpCarData = GetCarDataFromPlayerScoringIndex(leScoringIndex);
-    lpCarData->SetTeam(leTeam);
-    lpCarData->SetRoundStartTeam(leTeam);
-    lpCarData->SetNetworkPlayerID(lID);
+    maCarData[lePlayerIndex].SetTeam(leTeam);
+    maCarData[lePlayerIndex].SetRoundStartTeam(leTeam);
+    maCarData[lePlayerIndex].SetNetworkPlayerID(lNetworkPlayerID);
 
-    return leScoringIndex;
+    return lePlayerIndex;
 }
 
 // X360 0x82310FB0. Bind a scoring slot to its active-race-car index. Asserts the slot is either

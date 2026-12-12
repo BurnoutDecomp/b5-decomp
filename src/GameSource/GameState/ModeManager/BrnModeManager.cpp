@@ -518,18 +518,16 @@ void ModeManager::TellGuiToShowOnlineFinalStandings()
 {
     CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 5747);
 
-    const bool lbOnline = (mpCurrentGameMode != 0) ? mpCurrentGameMode->IsOnline() : false;
-
-    // X360 @0x82329BD0..0x82329BE8: ScoringSystem::UpdateCumulativeResults(seed, round, final).
-    // [stuntrace waveB fix round, 2026-08-26] RENAMED, ORDER UNCHANGED. The first argument is
-    // *(gsm+0x32DAC) == GameStateModule::muNetworkGameRandomSeed, NOT a round index; the second is
-    // `*(nrm+0x12C) - *(nrm+0x128) - 1` == the 0-based CURRENT ROUND off the NetworkRoundManager,
-    // NOT an active-car count. Both accessors were renamed in the header to say so; the argument
-    // ORDER here is the console's and must not be swapped (it decides what
-    // CarData::miRoundDisconnectedIn gets stamped with).
-    const s32 liNetworkSeed  = GetNetworkGameRandomSeed();
-    const s32 liCurrentRound = GetOnlineCurrentRound();
-    mScoringSystem.UpdateCumulativeResults(static_cast<u32>(liNetworkSeed), liCurrentRound, lbOnline);
+    // X360 0x82329BC0..0x82329BEC: ScoringSystem::UpdateCumulativeResults(seed, round, final), the arguments read
+    // straight off the GameStateModule: its muNetworkGameRandomSeed (`lwzx r4,r11,r9`, +0x32DAC; DWARF
+    // BrnGameStateModule.h:1106 GetNetworkRandomSeed, header-inline) and its embedded NetworkRoundManager
+    // (`addis` / `addi` from the module pointer, +0xB9F8, not ModeManager's own pointer to it): the round is that
+    // manager's GetCurrentRound() (`*(nrm+0x12C) - *(nrm+0x128) - 1`). The ModeManager accessors that wrapped them
+    // carried asserts ARTIST does not have here; the argument ORDER is the console's and must not be swapped (it
+    // decides what CarData::miRoundDisconnectedIn gets stamped with).
+    mScoringSystem.UpdateCumulativeResults(mpGameStateModule->GetNetworkRandomSeed(),
+                                           mpGameStateModule->GetNetworkRoundManager()->GetCurrentRound(),
+                                           (mpCurrentGameMode != 0) ? mpCurrentGameMode->IsOnline() : false);
 
     mbOnlineFinalStandingsShown = true;   // X360 +0x94F8 = 1
 }
@@ -934,51 +932,11 @@ EActiveRaceCarIndex ModeManager::GlobalToActiveRaceCarIndex(EGlobalRaceCarIndex 
 // ============================================================================================
 // 6. THE TWO ONLINE COUNTERS TellGuiToShowOnlineFinalStandings HANDS TO THE SCORER
 // ============================================================================================
-// Both are pinned from TellGuiToShowOnlineFinalStandings @0x82329B68, whose whole payload is
-//     ScoringSystem::UpdateCumulativeResults(&mScoringSystem,
-//                                            *(gsm + 0x32DAC),                      // arg 1
-//                                            *(nrm + 0x12C) - *(nrm + 0x128) - 1,   // arg 2
-//                                            mpCurrentGameMode ? mode->IsOnline() : false);
-// with `nrm` materialised as `addis r10, r11, 1; addi r10, r10, -0x4608` == gsm + 0xB9F8 ==
-// gsm + 47608 -- which GameStateModule::Construct @0x82380388 proves is the NetworkRoundManager
-// (it passes `a1 + 47608` as ModeManager::Construct's NetworkRoundManager argument).
-
-// (3) X360 gsm+0x32DAC (208300). [!] NAME NOTE, LOUD: the frozen header calls this
-// GetOnlineRoundIndex, but the word it reads is NOT a round index -- it is
-// GameStateModule::muNetworkGameRandomSeed (DWARF BrnGameStateModule.h:793, written by
-// ProcessGameEvents @0x823A0A18 from the incoming StartNetworkGameEvent's word[3], cleared to -1
-// by ClearData @0x8236B3A8). The ROUND index is the OTHER argument, below. The frozen declaration
-// is honoured exactly as written and the mismatch is filed as a header_request (rename to
-// GetNetworkGameRandomSeed) rather than silently swapping the two arguments at the call site --
-// swapping them would change what ScoringSystem::UpdateCumulativeResults stamps into
-// CarData::miRoundDisconnectedIn.
-// [stuntrace waveB fix round, 2026-08-26] The header_request was APPLIED: the declaration is now
-// GetNetworkGameRandomSeed() and the name note above is history, kept because it explains why the
-// two UpdateCumulativeResults arguments must never be swapped.
-s32 ModeManager::GetNetworkGameRandomSeed() const
-{
-    CGS_ASSERT(mpGameStateModule != 0, "mpGameStateModule");
-    return static_cast<s32>(mpGameStateModule->GetNetworkRandomSeed());
-}
-
-// (4) X360 (nrm+0x12C) - (nrm+0x128) - 1 == miTotalRounds - miRoundsRemaining - 1. [!] SAME NAME
-// NOTE: the frozen header calls this GetOnlineActiveCarCount and header_grow_spec attributes the
-// two words to the GameStateModule; they are the NetworkRoundManager's, and the expression is the
-// 0-based CURRENT ROUND -- already de-inlined once in this tree, verbatim, by
-// RichPresenceManagerBase::SetRoundParameter (X360 0x8235A6C8; see
-// BrnGameStateRichPresenceManagerBase.cpp:171-185, which spells out the identical
-// "NRM+300 - NRM+296 - 1" derivation). No GameStateModule grow is needed: ModeManager already
-// holds mpNetworkRoundManager.
-// [stuntrace waveB fix round, 2026-08-26] The header_request was APPLIED (renamed to
-// GetOnlineCurrentRound), and NetworkRoundManager::GetCurrentRound() -- which was DECLARE-ONLY
-// when this body was written, contrary to the banner at the top of this file -- now has a body,
-// landed together with the ruling that fixes its semantics as the 0-based round index. See
-// BrnNetworkRoundManager.cpp. The console arithmetic (the -1 included) lives inside it.
-s32 ModeManager::GetOnlineCurrentRound() const
-{
-    CGS_ASSERT(mpNetworkRoundManager != 0, "mpNetworkRoundManager");
-    return mpNetworkRoundManager->GetCurrentRound();
-}
+// Both are read in place by TellGuiToShowOnlineFinalStandings @0x82329B68 (no ModeManager accessor exists in
+// DWARF or in ARTIST): GameStateModule::GetNetworkRandomSeed() (header-inline, DWARF BrnGameStateModule.h:1106;
+// gsm+0x32DAC) and the module-embedded NetworkRoundManager's GetCurrentRound() (gsm+0xB9F8; `*(nrm+0x12C) -
+// *(nrm+0x128) - 1`, the 0-based current round). The two PC-era ModeManager wrappers that carried their own
+// asserts are gone.
 
 // ============================================================================================
 // 7. THE TWO X360 SYMBOLS THAT WERE PARKED -- both LIVE now

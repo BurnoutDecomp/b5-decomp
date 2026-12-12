@@ -1393,14 +1393,6 @@ CgsWorld::WorldMap2D* GameStateModule::GetDistrictMap()
 // it by that raw adjust at every site -- PostWorldUpdate's 2416-byte XMemCpy, ClearData's Clear, and the ModeManager
 // readers. See the header banner for the offset proof.
 
-// ⭐ [stuntrace waveB agent 9] X360 this+208300 (0x32DAC). Written by ProcessGameEvents from the
-// StartNetworkGameEvent, cleared to -1 by ClearData, read by
-// ModeManager::TellGuiToShowOnlineFinalStandings @0x82329B68.
-u32 GameStateModule::GetNetworkRandomSeed() const
-{
-    return muNetworkGameRandomSeed;
-}
-
 // --------------------------------------------------------------------------------------------
 // RequestUnpause (X360 0x82382138).
 // Clear the leUnpauseModule pause-reason bits from miSimPauseFlags. The console samples

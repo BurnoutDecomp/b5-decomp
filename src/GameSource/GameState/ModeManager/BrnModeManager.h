@@ -670,7 +670,8 @@ public:
     //     GetActiveRaceCarOutputInterface() had NO console call site and NO source it could be
     //     bodied from, so keeping it declared invited a fabricated body; conductor decision #7's
     //     "never collapse the two embeds" is honoured by DELETING it, not by pointing it somewhere.
-    //   * (3) and (4) are RENAMED: their spec names described the wrong quantities (see each).
+    //   * The spec's (3) and (4) (the network seed and the current round) are not ModeManager members: the console
+    //     reads both in place off the GameStateModule (see TellGuiToShowOnlineFinalStandings).
     // ===============================================================================================
     // (1) X360 mpGameStateModule+0x3C0D0 (== 245968 decimal). The module's cached GLOBAL race-car
     // snapshot, GameStateModule::GetLastGlobalRaceCarInterface().
@@ -683,22 +684,6 @@ public:
     // == gsm+245816 matches the offset the scout reported. The two cached embeds are NEVER
     // collapsed with each other, nor with the live input-buffer interface.
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* GetLastActiveRaceCarOutputInterface() const;
-    // (3) X360 mpGameStateModule+0x32DAC (208300). RENAMED 2026-08-26: the spec called this
-    // GetOnlineRoundIndex, but the word it reads is GameStateModule::muNetworkGameRandomSeed
-    // (DWARF BrnGameStateModule.h:793) -- written by GameStateModule::ProcessGameEvents @0x823A0A18
-    // from the incoming StartNetworkGameEvent's word[3] and cleared to -1 by ClearData @0x8236B3A8.
-    // The ROUND index is (4). The two are TellGuiToShowOnlineFinalStandings' first two arguments to
-    // ScoringSystem::UpdateCumulativeResults, so swapping them would mis-stamp
-    // CarData::miRoundDisconnectedIn.
-    s32 GetNetworkGameRandomSeed() const;
-    // (4) X360 (nrm+0x12C) - (nrm+0x128) - 1. RENAMED 2026-08-26: the spec called this
-    // GetOnlineActiveCarCount and attributed the two words to the GameStateModule. They are the
-    // NetworkRoundManager's (miTotalRounds / miRoundsRemaining) -- the base is materialised in
-    // TellGuiToShowOnlineFinalStandings @0x82329B68 as `addis r10,r11,1; addi r10,r10,-0x4608` ==
-    // gsm+47608, and GameStateModule::Construct @0x82380388 passes `a1 + 47608` as
-    // ModeManager::Construct's NetworkRoundManager argument. The value is the 0-based CURRENT ROUND
-    // == NetworkRoundManager::GetCurrentRound() (see the ruling in BrnNetworkRoundManager.cpp).
-    s32 GetOnlineCurrentRound() const;
     // (5) DWARF :307. The mode's TriggerData, resolved through mpTriggerQueryManager's
     // ResourcePtr<TriggerData> at TQM+1568 (0x620) -- the TQM header already names that accessor in
     // its comments at :151-153. This is what retired the old mpCheckpointTriggerData stand-in member.
