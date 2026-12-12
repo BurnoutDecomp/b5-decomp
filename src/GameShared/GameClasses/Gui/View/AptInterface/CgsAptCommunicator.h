@@ -224,6 +224,14 @@ namespace CgsGui
             return &mOutAptTriggerEvents;
         }
 
+        // DWARF CgsAptCommunicator.h:494, header-inline (no .cpp entry in the dumps; DWARF's _compile entry names the
+        // parameter lbNewValue): the setter for the byte sMethod_GetCircleButtonAsSelect reads (ARTIST 0x8305A6DC).
+        // ViewModule::ProcessIncomingViewEvents stores the constant through it for view event 32 (0x8285FF84).
+        void SetCircleButtonAsSelect(const bool lbNewValue)
+        {
+            mbCircleButtonAsSelect = lbNewValue;
+        }
+
     private:
         // X360 0x82849F48. Hash lpacName and return its registered component index, or -1.
         // Static: it only touches the file-static class data (no `this`), and the static

@@ -2,6 +2,7 @@
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsIm3dRenderBuffer.h"
 #include "GameShared/GameClasses/Gui/View/ParticleSystem2d/CgsBillboardRenderer.h"
 #include "GameShared/GameClasses/Gui/View/CgsGuiViewModule.h"
+#include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptCommunicator.h"   // AptCommunicator::SetCircleButtonAsSelect (view event 32)
 #include "GameShared/GameClasses/Gui/CgsGuiEventAddLocalisedTextPointer.h"
 #include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"   // GuiEventPlayAptMovie (DWARF CgsGuiViewModule.cpp:399)
@@ -276,34 +277,19 @@ namespace CgsGui
     void ViewModule::ProcessIncomingViewEvents(const GuiEventQueueBase<65536, 16>* lpEvents,
                                                ViewIO::OutputBuffer* lpOutput)
     {
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
+        // DWARF CgsGuiViewModule.cpp:476 lpEvent, :477 liSize, :478 liId: all three are filled by GetFirstEvent /
+        // GetNextEvent, ARTIST stores nothing before the first call (0x8285FD10).
+        const CgsModule::Event* lpEvent;
+        s32 liSize;
         s32 liEventId =
             lpEvents->CgsModule::VariableEventQueue<65536, 16>::GetFirstEvent(&lpEvent, &liSize);
         while (lpEvent != 0)
         {
             switch (liEventId)
             {
-            case 10:
-            case 11:
-            case 12:
-                ProcessIncomingLanguageEvent(lpEvent, liSize, liEventId, lpOutput);
-                break;
-
-            case 14:
-                // The load notification routes through the virtual (guest vtbl slot
-                // +0x50), so the BrnGui::ViewModule override handles a FLAPT load.
-                // ⭐ [hud F4 2026-09-06] the explicit custom-renderer forward that used to
-                // sit here is GONE -- it is subsumed by the console's own per-event tail
-                // forward at the bottom of this loop, which is now restored. Keeping both
-                // would deliver every case-14 notification to the manager TWICE.
-                ProcessIncomingLoadNotification(lpEvent);
-                break;
-
-            case 15:
-                ProcessIncomingUnloadRequestNotification(lpEvent);
-                break;
-
+            // The case groups follow ARTIST's code order (0x8285FE70 Apt events, 0x8285FE88 clear screen, 0x8285FED4
+            // language, 0x8285FEF0 / 0x8285FF18 the font debug keys, 0x8285FF44 load, 0x8285FF60 unload, 0x8285FF70 time
+            // step, 0x8285FF84 the global flag).
             case 17:
             case 18:
             case 19:
@@ -331,18 +317,10 @@ namespace CgsGui
                 break;
             }
 
-            case 26:
-            {
-                const f32 lfTimeStep = *reinterpret_cast<const f32*>(lpEvent);
-                if (lfTimeStep > 0.0f)
-                    mfHack_LastValidTimeStep = lfTimeStep;
-                break;
-            }
-
-            case 32:
-                // FLAG (deferred store): the guest raises the global byte_8305A6DC
-                // here; its consumer is un-recovered, so the flag has no named home
-                // yet. Reproduce the store when its owner TU lands.
+            case 10:
+            case 11:
+            case 12:
+                ProcessIncomingLanguageEvent(lpEvent, liSize, liEventId, lpOutput);
                 break;
 
             case 61:
@@ -356,6 +334,34 @@ namespace CgsGui
                 mAptAux.DebugChangeFontSpacing(*lpSpacingEvent);
                 break;
             }
+
+            case 14:
+                // The load notification routes through the virtual (guest vtbl slot
+                // +0x50), so the BrnGui::ViewModule override handles a FLAPT load.
+                // ⭐ [hud F4 2026-09-06] the explicit custom-renderer forward that used to
+                // sit here is GONE -- it is subsumed by the console's own per-event tail
+                // forward at the bottom of this loop, which is now restored. Keeping both
+                // would deliver every case-14 notification to the manager TWICE.
+                ProcessIncomingLoadNotification(lpEvent);
+                break;
+
+            case 15:
+                ProcessIncomingUnloadRequestNotification(lpEvent);
+                break;
+
+            case 26:
+            {
+                const f32 lfTimeStep = *reinterpret_cast<const f32*>(lpEvent);
+                if (lfTimeStep > 0.0f)
+                    mfHack_LastValidTimeStep = lfTimeStep;
+                break;
+            }
+
+            case 32:
+                // ARTIST 0x8285FF84 raises the byte 0x8305A6DC (AptCommunicator::mbCircleButtonAsSelect, which
+                // sMethod_GetCircleButtonAsSelect 0x82849960 reads) through DWARF's SetCircleButtonAsSelect.
+                mAptAux.GetAptCommunicatorInstance()->SetCircleButtonAsSelect(true);
+                break;
 
             // ⭐ [hud F4 2026-09-06] the 204/212/213/214/215/223 case block that stood here
             // is GONE, and its absence is the console's shape: ProcessIncomingViewEvents
@@ -779,20 +785,44 @@ namespace CgsGui
     // as the raw switch values the asm attests (4..7 / 12 / 16).
     void ViewModule::ProcessIncomingLoadNotification(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT_AT(lpEvent != 0, "Invalid event in ViewModule::ProcessIncomingLoadNotification", CGS_ARTIST_FILE_CPP, 760);
+        // DWARF CgsGuiViewModule.cpp:759 / :771 lStrStream (streamed asserts), :761 lpLoadNotification, :767 lpFont (a
+        // SafeResourceHandle<Font> built from the notification's handle), :793 lpLanguageResource.
+        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in ViewModule::ProcessIncomingLoadNotification", CGS_ARTIST_FILE_CPP, 760);
 
-        const GuiEventLoadNotification* lpNotification =
+        const GuiEventLoadNotification* lpLoadNotification =
             reinterpret_cast<const GuiEventLoadNotification*>(lpEvent);
 
-        switch (static_cast<s32>(lpNotification->meRequestType))
+        switch (static_cast<s32>(lpLoadNotification->meRequestType))
         {
+        // The case bodies follow ARTIST's code order (0x8285BE24 font, 0x8285BF2C Apt data, 0x8285BF50 language), which
+        // is the source order of the original.
+        case 16:  // a loaded font
+        {
+            // The handle is copied word by word (ARTIST 0x8285BE28..0x8285BE40: two lwz / stw pairs, SafeResourceHandle's
+            // assignment from a ResourceHandle, DWARF h:368) and compared against the null handle 0x8305F174.
+            CgsResource::SafeResourceHandle<CgsResource::Font> lpFont;
+            lpFont = lpLoadNotification->mResourceHandle;
+            CGS_ASSERT_STREAM_AT(lpFont != CgsResource::NULLResourceHandle,
+                       "Invalid font resource in ViewModule::ProcessIncomingLoadNotification", CGS_ARTIST_FILE_CPP, 772);
+
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint << "GuiViewModule: loaded font "
+                                           << lpFont->macTypefaceFamilyName << " / "
+                                           << lpFont->macTypefaceStyleName << "\n";
+            }
+
+            AddFont(lpFont);
+            break;
+        }
+
         case 4:   // the APT-data family (the X360 jumptable's 4..7 arm)
         case 5:
         case 6:
         case 7:
         {
             AptDataHeader* lpHeader = *static_cast<AptDataHeader* const*>(
-                lpNotification->mResourceHandle.mpResourceMemory);
+                lpLoadNotification->mResourceHandle.mpResourceMemory);
             lpHeader->meCurrentState = AptDataHeader::E_APTDATASTATE_LOADED;
             mAptAux.mAptDataHandler.AddAptData(lpHeader);
             break;
@@ -800,36 +830,12 @@ namespace CgsGui
 
         case 12:  // the localised-text bundle (the language string table)
         {
-            CgsResource::LanguageResource* lpResource =
+            CgsResource::LanguageResource* lpLanguageResource =
                 *static_cast<CgsResource::LanguageResource* const*>(
-                    lpNotification->mResourceHandle.mpResourceMemory);
-            CGS_ASSERT_AT(lpResource != 0 && lpResource->muSize != 0,
+                    lpLoadNotification->mResourceHandle.mpResourceMemory);
+            CGS_ASSERT_AT(lpLanguageResource != 0 && lpLanguageResource->muSize != 0,
                        "Language Resource pointer is null in ViewModule::ProcessIncomingLoadNotification", CGS_ARTIST_FILE_CPP, 798);
-            mLanguageManager.LoadStringTable(*lpResource);
-            break;
-        }
-
-        case 16:  // a loaded font
-        {
-            CgsResource::SafeResourceHandle<CgsResource::Font> lHandle;
-            lHandle.mpResourceMemory = lpNotification->mResourceHandle.mpResourceMemory;
-            lHandle.mpSourceEntry    = lpNotification->mResourceHandle.mpSourceEntry;
-            // The X360 compares the by-value handle against the module-static default-
-            // handle sentinel (dword_8305F174/_8305F178); the x64-native empty handle is
-            // the null handle (the FontCollection emptiness convention).
-            CGS_ASSERT_AT(!lHandle.IsNull(),
-                       "Invalid font resource in ViewModule::ProcessIncomingLoadNotification", CGS_ARTIST_FILE_CPP, 772);
-
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            {
-                const CgsResource::Font* lpFont = *static_cast<const CgsResource::Font* const*>(
-                    lHandle.mpResourceMemory);
-                *CgsDev::Log::gpDebugPrint << "GuiViewModule: loaded font "
-                                           << lpFont->macTypefaceFamilyName << " / "
-                                           << lpFont->macTypefaceStyleName << "\n";
-            }
-
-            AddFont(lHandle);
+            mLanguageManager.LoadStringTable(*lpLanguageResource);
             break;
         }
 
