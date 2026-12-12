@@ -27,8 +27,14 @@ namespace CgsGraphics
             return mpaVertexShaderInternalConstantsHandles;
         }
 
-        Ptr32<ShaderTechnique> mpShaderTechnique;
-        Ptr32<MaterialState> mpMaterialState;
+        // DWARF CgsMaterialTechnique.h:76; ARTIST PostFixUp reads it at 0x828A8040 (lwz 0x14).
+        u32 GetNameHash() const { return mNameHash; }
+
+        // DWARF CgsMaterialTechnique.h:194..:214 declares these as plain pointers. On the console they are the
+        // streamed 32-bit slots (the sizeof / offset asserts below pin them); a plain pointer is what ARTIST tests
+        // (PostFixUp's `lpMaterial->mpMaterialState` assert at 0x828A7EDC is an unsigned compare of the loaded word).
+        ShaderTechnique* mpShaderTechnique;
+        MaterialState* mpMaterialState;
         u16 mu16StateFlags;
         u16 mu16VertexProgramHash12;
         u16 mu16PixelProgramHash12;
@@ -36,13 +42,13 @@ namespace CgsGraphics
         u16 mu16Flags2;
         u16 mu16Padding;
         u32 mNameHash;
-        Ptr32<ShaderConstantHandle> mpaVertexShaderInternalConstantsHandles;
-        Ptr32<ShaderConstantHandle> mpaPixelShaderInternalConstantsHandles;
+        ShaderConstantHandle* mpaVertexShaderInternalConstantsHandles;
+        ShaderConstantHandle* mpaPixelShaderInternalConstantsHandles;
         s8 mi8NumVertexShaderInternalConstants;
         s8 mi8NumPixelShaderInternalConstants;
         s8 mi8NumInternalSamplers;
         s8 mi8NumExternalSamplers;
-        Ptr32<s8> mpai8SamplersIndex;
+        s8* mpai8SamplersIndex;
     };
     CGS_STATIC_ASSERT((sizeof(MaterialTechnique) == 40), "Serialized material technique");
     CGS_STATIC_ASSERT((offsetof(MaterialTechnique, mu16StateFlags) == 8), "Technique flags");

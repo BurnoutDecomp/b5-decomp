@@ -1831,24 +1831,7 @@ bool BundleLoaderModule::StreamDataFunc(BundleLoaderIO::OutputBuffer* /*lpOutput
 }
 
 
-// Inlined in ResourceModule::Update82907948: read-lock the record buffer and
-// append its native events to the loader's cache for the following update.
-void BundleLoaderModule::RecordPostUpdateEvents(const BundleLoaderIO::InputBuffer_Record* lpInput)
-{
-    BundleLoaderIO::InputBuffer_Record* lpLock = const_cast<BundleLoaderIO::InputBuffer_Record*>(lpInput);
-    lpLock->LockForRead();
-    const BundleLoaderIO::InputBuffer_Record::PoolReceiveQueue* lpQueue = lpInput->GetPoolReceiveQueue();
-    const CgsModule::Event* lpEvent = 0;
-    s32 liSize = 0;
-    s32 liTag = lpQueue->GetFirstEvent(&lpEvent, &liSize);
-    while (lpEvent) {
-        mPoolReceiveQueueCache.AddEvent(lpEvent, liTag, liSize);
-        const CgsModule::Event* lpNext = 0;
-        liTag = lpQueue->GetNextEvent(lpEvent, &lpNext, &liSize);
-        lpEvent = lpNext;
-    }
-    lpLock->UnlockForRead();
-}
+// BundleLoaderModule::RecordPostUpdateEvents is header-inline (CgsResourceBundleLoaderModule.h).
 }
 
 #undef CGS_ARTIST_BUNDLE_LOADER_FILE

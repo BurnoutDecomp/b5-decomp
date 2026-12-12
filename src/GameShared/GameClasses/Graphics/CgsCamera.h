@@ -32,6 +32,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                          // rw::math::vpu Vector4 / Matrix44
 #include "GameShared/GameClasses/Geometric/Primitives/CgsFrustum.h"  // CgsGeometric::Frustum
+#include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"  // rw::math::fpu::Matrix44_64 (DWARF matrix44.h:339)
 #include "rw/math/fpu/constants.h"                                   // rw::math::fpu::HALF_PI
 
 // The camera defaults: file-scope constants of this header (DWARF CgsCamera.h:26-36, internal
@@ -76,18 +77,11 @@ namespace CgsGraphics
     class Camera
     {
     public:
-        // Default ctor -- not attested in this key set (no zero-init body in the ledger); the
-        // attested constructor is the copy-ctor below. Provided so the type is default-constructible
-        // for the embed/instantiation gate.
+        // Default ctor -- not attested in this key set (no zero-init body in the ledger). DWARF CgsCamera.h declares
+        // no copy constructor and no operator=: ARTIST's Camera::Camera 0x823C51D0 and Camera::operator= 0x82218ED0 are
+        // the compiler-generated memberwise copies over the members below (the matrices by lvx128 / stvx128, the
+        // Matrix44_64 by sixteen lfd / stfd through Vector4Template's lane-wise operator=, the nine floats by lfs / stfs).
         Camera() {}
-
-        // CgsGraphics::Camera::Camera @0x823C51D0 -- the copy constructor. Block-copies the three
-        // transforms, the clip-state doubles and the projection scalars from rhs.
-        Camera(const Camera& rhs);
-
-        // CgsGraphics::Camera::operator= @0x82218ED0 -- field-for-field assignment (same extent as
-        // the copy ctor).
-        Camera& operator=(const Camera& rhs);
 
         // ---- the DWARF frustum-writer family (CgsCamera.h:144-174), RECONSTRUCTED
         //      (camera-frustum wave 2026-07-27; every body verified lane-for-lane
@@ -296,10 +290,11 @@ namespace CgsGraphics
         // +0x80..0xBF -- combined view*projection transform.
         Matrix44 mViewProjection;
         // +0xC0..0x13F -- DWARF (CgsCamera.h:206): `Matrix44_64 m_viewMatrix_64bit`, the
-        // DOUBLE-precision view matrix (row-major 4x4 of f64). LookAt @0x827F9510 builds the
-        // view in double precision here, then narrows it into mView. Kept as the flat f64[16]
-        // span (row-major: element [row*4 + col]) to preserve the committed layout pins.
-        f64      maClipState[16];
+        // DOUBLE-precision view matrix (four rows of Vector4Template<double>). LookAt @0x827F9510 builds the
+        // view in double precision here, then narrows it into mView. Matrix44_64 is DWARF's own typedef
+        // (matrix44.h:339, a nested name of Camera in the dump).
+        typedef rw::math::fpu::Matrix44_64 Matrix44_64;
+        Matrix44_64 m_viewMatrix_64bit;
         // +0x140..0x163 -- cached projection scalars. DWARF names (CgsCamera.h:209-219):
         //   [0] m_fovHorizontal              [1] m_oneOverTanHalfFovHorizontal
         //   [2] m_tanHalfFovHorizontal       [3] m_fovVertical
@@ -324,7 +319,7 @@ namespace CgsGraphics
         CGS_STATIC_ASSERT((offsetof(Camera, mView)              == 0x00),  "mView @0x00");
         CGS_STATIC_ASSERT((offsetof(Camera, mProjection)        == 0x40),  "mProjection @0x40");
         CGS_STATIC_ASSERT((offsetof(Camera, mViewProjection)    == 0x80),  "mViewProjection @0x80");
-        CGS_STATIC_ASSERT((offsetof(Camera, maClipState)        == 0xC0),  "maClipState @0xC0");
+        CGS_STATIC_ASSERT((offsetof(Camera, m_viewMatrix_64bit) == 0xC0),  "m_viewMatrix_64bit @0xC0");
         CGS_STATIC_ASSERT((offsetof(Camera, maProjectionScalars)== 0x140), "maProjectionScalars @0x140");
     }
 #endif

@@ -62,6 +62,9 @@ namespace renderengine
                 muState7 = 15;
                 muState8 = 135;
                 muState9 = D3DCOLOR_RGBA(255, 255, 255, 255);
+                // ARTIST's inlined copy (MaterialTechniqueResourceType::PostFixUp 0x828A7F88..0x828A7FA4) stores the
+                // byte at +0x30 first of the seven trailing bytes, then +0x31..+0x35, +0x38 (muState17), +0x36.
+                mbHasCustomBlendFactors = false;
                 mbState10 = 0;
                 mbState11 = 0;
                 mbState12 = 0;
@@ -70,7 +73,6 @@ namespace renderengine
                 muState15 = D3DCMP_ALWAYS;
                 muState17 = 0;
                 mbState16 = false;
-                mbHasCustomBlendFactors = false;
             }
 
             // The setters take a single color target. ARTIST 0x827ED134â€“0x827ED168
@@ -92,6 +94,10 @@ namespace renderengine
 
             void SetBlendEnable(bool enable) { mbHasCustomBlendFactors = enable; }
             void SetAlphaTestEnable(bool enable) { mbState16 = enable; }
+            // DWARF's two inline readers (listed among the inlined callees of MaterialTechniqueResourceType::PostFixUp,
+            // _compile/CgsRwUnity.cpp): the tests ARTIST makes at 0x828A7FB0 / 0x828A7FC8 are lbz + cmplwi of these bytes.
+            bool GetBlendEnable() const { return mbHasCustomBlendFactors != 0; }
+            bool GetAlphaTestEnable() const { return mbState16 != 0; }
             void SetAlphaTestFunction(Function func) { muState15 = static_cast<u32>(func); }
             void SetAlphaTestReference(u32 ref) { muState17 = ref; }
 

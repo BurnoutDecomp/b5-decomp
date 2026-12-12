@@ -57,46 +57,6 @@
 
 namespace CgsGraphics
 {
-    // CgsGraphics::Camera::Camera @0x823C51D0
-    //
-    // The X360 body block-copies the whole object: three Matrix44 via twelve lvx128/stvx128
-    // 16-byte moves (+0x00..0xBF), sixteen f64 via lfd/stfd (+0xC0..0x13F), then nine f32 via
-    // lfs/stfs (+0x140..0x160). De-optimised to field-for-field copies.
-    Camera::Camera(const Camera& rhs)
-        : mView(rhs.mView)
-        , mProjection(rhs.mProjection)
-        , mViewProjection(rhs.mViewProjection)
-    {
-        for (int i = 0; i < 16; ++i)
-        {
-            maClipState[i] = rhs.maClipState[i];
-        }
-        for (int i = 0; i < 9; ++i)
-        {
-            maProjectionScalars[i] = rhs.maProjectionScalars[i];
-        }
-    }
-
-    // CgsGraphics::Camera::operator= @0x82218ED0
-    //
-    // Identical copy extent to the copy ctor: three transforms, the clip-state doubles, the
-    // nine projection scalars.
-    Camera& Camera::operator=(const Camera& rhs)
-    {
-        mView           = rhs.mView;
-        mProjection     = rhs.mProjection;
-        mViewProjection = rhs.mViewProjection;
-        for (int i = 0; i < 16; ++i)
-        {
-            maClipState[i] = rhs.maClipState[i];
-        }
-        for (int i = 0; i < 9; ++i)
-        {
-            maProjectionScalars[i] = rhs.maProjectionScalars[i];
-        }
-        return *this;
-    }
-
     // ========================================================================
     // The frustum-writer family (camera-frustum wave 2026-07-27).
     //
@@ -860,45 +820,23 @@ namespace CgsGraphics
         const f64 lfB1x = lfInvLen2 * lfC2z;  // v57 -> [0][1]
         const f64 lfB1z = lfC2y * lfInvLen2;  // v58 -> [2][1]
 
-        // m_viewMatrix_64bit (row-major f64[16]; the double store stream):
-        maClipState[0]  = lfB0x;                                                        // +0xC0
-        maClipState[1]  = lfB1x;                                                        // +0xC8
-        maClipState[2]  = lfDirX;                                                       // +0xD0
-        maClipState[3]  = 0.0;                                                          // +0xD8
-        maClipState[4]  = lfB0y;                                                        // +0xE0
-        maClipState[5]  = lfB1y;                                                        // +0xE8
-        maClipState[6]  = lfDirY;                                                       // +0xF0
-        maClipState[7]  = 0.0;                                                          // +0xF8
-        maClipState[8]  = lfB0z;                                                        // +0x100
-        maClipState[9]  = lfB1z;                                                        // +0x108
-        maClipState[10] = lfDirZ;                                                       // +0x110
-        maClipState[11] = 0.0;                                                          // +0x118
-        maClipState[12] = -(lfB0x * lfEyeX + lfB0z * lfEyeZ + lfB0y * lfEyeY); // +0x120
-        maClipState[13] = -(lfB1x * lfEyeX + lfB1z * lfEyeZ + lfB1y * lfEyeY); // +0x128
-        maClipState[14] = -(lfDirX * lfEyeX + lfDirZ * lfEyeZ + lfDirY * lfEyeY); // +0x130
-        maClipState[15] = 1.0;                                                          // +0x138 (0x3FF0...)
+        // m_viewMatrix_64bit, one Vector4Template<double> row per Set (the double store stream, +0xC0..+0x138):
+        m_viewMatrix_64bit.xAxis.Set(lfB0x, lfB1x, lfDirX, 0.0);
+        m_viewMatrix_64bit.yAxis.Set(lfB0y, lfB1y, lfDirY, 0.0);
+        m_viewMatrix_64bit.zAxis.Set(lfB0z, lfB1z, lfDirZ, 0.0);
+        m_viewMatrix_64bit.wAxis.Set(-(lfB0x * lfEyeX + lfB0z * lfEyeZ + lfB0y * lfEyeY),
+                                     -(lfB1x * lfEyeX + lfB1z * lfEyeZ + lfB1y * lfEyeY),
+                                     -(lfDirX * lfEyeX + lfDirZ * lfEyeZ + lfDirY * lfEyeY), 1.0);   // 0x3FF0...
 
-        // Narrow into the float view rows (w lanes zero), then rebuild the VP.
-        {
-            const Vector3 lAggregateValue ( static_cast<f32>(maClipState[0]),  static_cast<f32>(maClipState[1]),
-                               static_cast<f32>(maClipState[2]) );
-            mView.xAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue ( static_cast<f32>(maClipState[4]),  static_cast<f32>(maClipState[5]),
-                               static_cast<f32>(maClipState[6]) );
-            mView.yAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue ( static_cast<f32>(maClipState[8]),  static_cast<f32>(maClipState[9]),
-                               static_cast<f32>(maClipState[10]) );
-            mView.zAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue ( static_cast<f32>(maClipState[12]), static_cast<f32>(maClipState[13]),
-                               static_cast<f32>(maClipState[14]) );
-            mView.wAxis = lAggregateValue;
-        }
+        // Narrow into the float view rows (the rows are Vector3; the w lanes are not written), then rebuild the VP.
+        mView.xAxis.Set(static_cast<f32>(m_viewMatrix_64bit.xAxis.X()), static_cast<f32>(m_viewMatrix_64bit.xAxis.Y()),
+               static_cast<f32>(m_viewMatrix_64bit.xAxis.Z()));
+        mView.yAxis.Set(static_cast<f32>(m_viewMatrix_64bit.yAxis.X()), static_cast<f32>(m_viewMatrix_64bit.yAxis.Y()),
+               static_cast<f32>(m_viewMatrix_64bit.yAxis.Z()));
+        mView.zAxis.Set(static_cast<f32>(m_viewMatrix_64bit.zAxis.X()), static_cast<f32>(m_viewMatrix_64bit.zAxis.Y()),
+               static_cast<f32>(m_viewMatrix_64bit.zAxis.Z()));
+        mView.wAxis.Set(static_cast<f32>(m_viewMatrix_64bit.wAxis.X()), static_cast<f32>(m_viewMatrix_64bit.wAxis.Y()),
+               static_cast<f32>(m_viewMatrix_64bit.wAxis.Z()));
 
         UpdateViewProjectionMatrix();
     }

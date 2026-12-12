@@ -251,13 +251,17 @@ namespace postfx
     // what publishes it.
     void PfxHelper::CreateStates()
     {
-        // ARTIST 0x82402D98 constructs the default blend parameters in place.
-        const renderengine::BlendState::Parameters lParams;
+        // DWARF rwgpfxhelper.cpp:243..:246 lists blendStateOpaqueParams, blendStateOpaqueResDesc and
+        // blendStateOpaqueResource and the calls Parameters::Parameters, Parameters::SetBlendEnable, Allocate. ARTIST
+        // 0x82402D98 constructs the default parameters in place; the explicit SetBlendEnable store (0x82402E0C, after
+        // the constructor's own stores) replaces the constructor's.
+        renderengine::BlendState::Parameters blendStateOpaqueParams;
+        blendStateOpaqueParams.SetBlendEnable(false);
 
-        const rw::ResourceDescriptor lDescriptor =
-            renderengine::BlendState::GetResourceDescriptor(lParams);
-        const rw::Resource lResource = m_allocator->Allocate(lDescriptor, 0);
-        m_opaqueBlendState = renderengine::BlendState::Initialize(lResource, lParams);
+        const rw::ResourceDescriptor blendStateOpaqueResDesc =
+            renderengine::BlendState::GetResourceDescriptor(blendStateOpaqueParams);
+        const rw::Resource blendStateOpaqueResource = m_allocator->Allocate(blendStateOpaqueResDesc, 0);
+        m_opaqueBlendState = renderengine::BlendState::Initialize(blendStateOpaqueResource, blendStateOpaqueParams);
     }
 
     // ARTIST 0x823F8E78 packs four bilinearly sampled float4 rows.

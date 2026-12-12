@@ -3,6 +3,8 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // the unresolved-import boot gate
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsMaterialTechnique.h"   // MaterialTechnique (the serialised record)
+#include "GameShared/GameClasses/Graphics/CgsMaterialState.h"
+#include "GameShared/GameClasses/Graphics/CgsShaderTechnique.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/blendstate.h" // renderengine::BlendState::GetParameters
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"          // ShaderConstantsExternal::HasShaderConstant
@@ -113,139 +115,63 @@ namespace CgsResource
 
     }
 
-    void MaterialTechniqueResourceType::PostFixUp(void* lpResource, const rw::Resource&) const
+    // ARTIST 0x828A7EC8. DWARF CgsMaterialTechniqueResourceType.cpp:263..:303 lists lpMaterial, lBlendParameters,
+    // lpVertexProgramBuffer, lpPixelProgramBuffer, lu32MaterialNameCRC32, lu32FragmentCRC32, lu32VertexCRC32 and
+    // luShaderTechniquePriority, and the calls Parameters::Parameters, ShaderTechnique::GetVertexProgramBuffer /
+    // GetPixelProgramBuffer (inlined: GetBlendEnable, GetAlphaTestEnable, GetExternalObjectVertexShaderConstants,
+    // GetExternalGlobalVertexShaderConstants, MaterialTechnique::GetNameHash, ShaderTechnique::GetName). The PS3 line
+    // table gives the statement order: asserts :266 / :267, the parameter block :269/:270, GetParameters :271, the two
+    // flag tests :273 / :275, the program buffers :280 / :281, the instancing test :283..:288, the three hash inputs
+    // :293..:295, the three hashes :298..:300, the priority :303 / :304.
+    void MaterialTechniqueResourceType::PostFixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        // ============================================================================
-        // SERIALISED MATERIAL-TECHNIQUE BLOB -- the field map is ASM-ATTESTED (0x828A7EC8).
-        //
-        // Hex-Rays prints this function's `a2` as `int **`, so its `*(a2 + 4/5/6/7/8)`
-        // read as byte offsets 16/20/24/28/32. THE ASM SAYS OTHERWISE: every one of those
-        // accesses is a HALFWORD at half that offset --
-        //     lhz/sth  8(r31)   flags        (|= 1 alpha blend, |= 8 alpha test, |= 0x10 instancing)
-        //     sth      0xA(r31) CgsHash12(vertex program slot)
-        //     sth      0xC(r31) CgsHash12(pixel program slot)
-        //     sth      0xE(r31) CgsHash16(the u32 @ +0x14)
-        //     sth     0x10(r31) shader-profile digit
-        //     lwz     0x14(r31) the CgsHash16 source word
-        // and only mpShader/mpMaterialState (lwz 0/4) and the hash source are 32-bit.
-        //
-        // The doubled mapping was ACTIVELY DESTRUCTIVE: byte +24 and +28 are the technique's
-        // two per-stage BINDING LIST pointers (relocated by FixUp @+24/+28/+36, consumed by
-        // MaterialResourceType::PostFixUpShaderConstants @0x828A77E8 as `*(v7+24)` /
-        // `*(v7+28)`), so writing the two CgsHash12 results there overwrote both with
-        // 16-bit hashes -- the observed crash was a store through `lpTech+0x18 == 0x1F4`.
-        // Bug class (c): a field read/written at the wrong byte offset.
-        // ============================================================================
-        struct SerialisedMaterialTechnique
-        {
-            u32 muShader;              // +0x00  ShaderTechnique*   (import)
-            u32 muMaterialState;       // +0x04  MaterialState*     (import)
-            u16 mu16Flags;             // +0x08
-            u16 mu16VertexShaderHash;  // +0x0A
-            u16 mu16PixelShaderHash;   // +0x0C
-            u16 mu16MaterialStateHash; // +0x0E
-            u16 mu16ShaderProfile;     // +0x10
-            u16 mu16Pad12;             // +0x12
-            u32 muHashSource;          // +0x14
-            u32 muVertexBindingList;   // +0x18  relocated by FixUp
-            u32 muPixelBindingList;    // +0x1C  relocated by FixUp
-            u8  mu8VertexConstantCount;// +0x20  written by MaterialResourceType::PostFixUpShaderConstants
-            u8  mu8PixelConstantCount; // +0x21
-            u16 mu16Pad22;             // +0x22
-            u32 muSamplerBindingList;  // +0x24  relocated by FixUp (the third slot, X360 +36)
-        };
+        CgsGraphics::MaterialTechnique* lpMaterial = static_cast<CgsGraphics::MaterialTechnique*>(lpResource);
 
-        SerialisedMaterialTechnique* const lpTechnique =
-            static_cast<SerialisedMaterialTechnique*>(lpResource);
+        CGS_ASSERT_AT(lpMaterial->mpMaterialState != 0, "lpMaterial->mpMaterialState", CGS_ARTIST_CGSMATERIALTECHNIQUERESOURCETYPE_FILE, 266);
+        CGS_ASSERT_AT(lpMaterial->mpMaterialState->mpBlendState != 0, "lpMaterial->mpMaterialState->mpBlendState", CGS_ARTIST_CGSMATERIALTECHNIQUERESOURCETYPE_FILE, 267);
 
-        CGS_ASSERT_AT(lpTechnique->muMaterialState != 0, "lpMaterial->mpMaterialState", CGS_ARTIST_CGSMATERIALTECHNIQUERESOURCETYPE_FILE, 266);
-        const u32* lpuMaterialState = PointerFromU32<const u32>(lpTechnique->muMaterialState);
-        CGS_ASSERT_AT(lpuMaterialState[0] != 0, "lpMaterial->mpMaterialState->mpBlendState", CGS_ARTIST_CGSMATERIALTECHNIQUERESOURCETYPE_FILE, 267); // u32 slot @+0
-        if (lpuMaterialState[0] == 0)
+        renderengine::BlendState::Parameters lBlendParameters;
+        lpMaterial->mpMaterialState->mpBlendState->GetParameters(lBlendParameters);
+
+        if (lBlendParameters.GetBlendEnable())
         {
-            return;   // same gate: the blend state never arrived
+            lpMaterial->mu16StateFlags |= 1u;       // alpha blend (ARTIST 0x828A7FBC..0x828A7FC4)
+        }
+        if (lBlendParameters.GetAlphaTestEnable())
+        {
+            lpMaterial->mu16StateFlags |= 8u;       // alpha test (0x828A7FD4..0x828A7FDC)
         }
 
-        // The X360 seeds the 56-byte stack parameter block with the engine's blend defaults
-        // (v12[0..11] + the seven trailing flag bytes) before calling GetParameters. Every
-        // one of those fields is overwritten by GetParameters, so the seed only matters for
-        // faithfulness; reproduced verbatim in the X360's store order.
-        renderengine::BlendStateParameters lParams;
-        lParams.maBlendFactor[0] = 117835526u;   // v12[0]
-        lParams.maBlendFactor[1] = 117835526u;   // v12[1]
-        lParams.maBlendFactor[2] = 117835526u;   // v12[2]
-        lParams.maBlendFactor[3] = 117835526u;   // v12[3]
-        lParams.muState4  = 15u;                 // v12[5]
-        lParams.muState5  = 15u;                 // v12[6]
-        lParams.muState6  = 15u;                 // v12[7]
-        lParams.muState7  = 15u;                 // v12[8]
-        lParams.muState15 = 7u;                  // v12[4]
-        lParams.muState8  = 135u;                // v12[9]
-        lParams.muState9  = static_cast<u32>(-1);// v12[11]
-        lParams.mbHasCustomBlendFactors = 0;     // v13
-        lParams.mbState10 = 0;                   // v14
-        lParams.mbState11 = 0;                   // v15
-        lParams.mbState12 = 0;                   // v16
-        lParams.mbState13 = 0;                   // v17
-        lParams.mbState14 = 0;                   // v18
-        lParams.muState17 = 0u;                  // v12[10]
-        lParams.mbState16 = 0;                   // v19
+        const renderengine::ProgramBuffer* lpVertexProgramBuffer = lpMaterial->mpShaderTechnique->GetVertexProgramBuffer();
+        const renderengine::ProgramBuffer* lpPixelProgramBuffer = lpMaterial->mpShaderTechnique->GetPixelProgramBuffer();
 
-        PointerFromU32<const renderengine::BlendMaterialState>(
-            lpuMaterialState[0])->GetParameters(lParams);
-
-        // X360 v13 == params byte +48, v19 == params byte +54 (the first and last of the
-        // seven trailing flag bytes) -- BlendStateParameters' mbHasCustomBlendFactors and
-        // mbState16 by the committed names. The flag word is the HALFWORD @+8
-        // (lhz/ori/sth 8(r31)).
-        if (lParams.mbHasCustomBlendFactors)
-            lpTechnique->mu16Flags |= 1u;       // alpha blend
-        if (lParams.mbState16)
-            lpTechnique->mu16Flags |= 8u;       // alpha test
-
-        // The shader technique blob is walked with u32 stride (slots 0/1/7/11/37 == bytes
-        // 0/4/0x1C/0x2C/0x94 -- the asm's `addi r3, r11, 0x1C` / `0x2C` / `lwz 0x94(r11)`).
-        u32*      lpuShader   = PointerFromU32<u32>(lpTechnique->muShader);
-        const u32 luVtxShader = lpuShader[0];
-        const u32 luPixShader = lpuShader[1];
-        // Bytes +0x1C and +0x2C are the technique's two vertex-stage ShaderConstantsExternal
-        // sub-blocks -- an interior VIEW of the streamed blob, not a stored pointer, so this
-        // is a placement cast (HasShaderConstant walks the serialised word layout, matching
-        // this blob).
-        const ::ShaderConstantsExternal* const lpObjectVsBlock =
-            reinterpret_cast<const ::ShaderConstantsExternal*>(lpuShader + 7);
-        const ::ShaderConstantsExternal* const lpGlobalVsBlock =
-            reinterpret_cast<const ::ShaderConstantsExternal*>(lpuShader + 11);
-        if (luVtxShader
-            && (lpObjectVsBlock->HasShaderConstant("InstancingMatrixArray")
-             || lpGlobalVsBlock->HasShaderConstant("InstancingMatrixArray")))
+        if (lpVertexProgramBuffer != 0)
         {
-            lpTechnique->mu16Flags |= 0x10u;    // hardware instancing
+            if (lpMaterial->mpShaderTechnique->GetExternalObjectVertexShaderConstants().HasShaderConstant("InstancingMatrixArray")
+                || lpMaterial->mpShaderTechnique->GetExternalGlobalVertexShaderConstants().HasShaderConstant("InstancingMatrixArray"))
+            {
+                lpMaterial->mu16StateFlags |= 0x10u;    // hardware instancing (0x828A8030..0x828A8038)
+            }
         }
 
-        // The three cached hashes, in the X360's call order (lwz 0x14 -> CgsHash16 -> sth 0xE,
-        // CgsHash12(vertex) -> sth 0xA, CgsHash12(pixel) -> sth 0xC). All three results are
-        // stored as HALFWORDS.
-        u32 luHashSource = lpTechnique->muHashSource;
-        u32 luVtxSource  = luVtxShader;
-        u32 luPixSource  = luPixShader;
-        lpTechnique->mu16MaterialStateHash = static_cast<u16>(CgsContainers::CgsHash16::CalculateHash(
-            reinterpret_cast<char*>(&luHashSource), 4));
-        lpTechnique->mu16VertexShaderHash = static_cast<u16>(CgsContainers::CgsHash12::CalculateHash(
-            &luVtxSource, sizeof(luVtxSource)));
-        lpTechnique->mu16PixelShaderHash = static_cast<u16>(CgsContainers::CgsHash12::CalculateHash(
-            &luPixSource, sizeof(luPixSource)));
+        // DWARF types the three hash inputs uint32_t. ARTIST stores the name hash (+0x14) and the two program buffer
+        // pointer words (0x828A8048 / 0x828A804C: r28 / r29 are the buffers read at 0x828A7FE4 / 0x828A7FE8) and hashes
+        // each four-byte word through CgsHash16 / CgsHash12 (0x828A8054 / 0x828A8068 / 0x828A807C).
+        uint32_t lu32MaterialNameCRC32 = lpMaterial->GetNameHash();
+        uint32_t lu32FragmentCRC32 = reinterpret_cast<uintptr_t>(lpPixelProgramBuffer);
+        uint32_t lu32VertexCRC32 = reinterpret_cast<uintptr_t>(lpVertexProgramBuffer);
 
-        // X360 tail: `lwz r11,0(r31); lwz r11,0x94(r11); lbz r11,0(r11); extsb; addis +1;
-        // addi -0x30; sth r11,0x10(r31)` -- load the shader technique's NAME pointer
-        // (blob byte +0x94 == +148), DEREFERENCE its first byte, sign-extend, subtract 48.
-        // (The addis +0x10000 is discarded by the halfword store.) The stored value is the
-        // technique's shader-PROFILE digit, which ShaderTechniqueResourceType::PostFixUp
-        // @0x827EEBF0 stamps into that first byte during its strstr classification.
-        // No consumer of the profile field is reconstructed yet.
-        const char* const lpcTechniqueName = PointerFromU32<const char>(lpuShader[37]);
-        lpTechnique->mu16ShaderProfile = lpcTechniqueName
-            ? static_cast<u16>(static_cast<s8>(*lpcTechniqueName) - 48)
-            : static_cast<u16>(0);
+        lpMaterial->mu16MaterialHash16 = static_cast<u16>(CgsContainers::CgsHash16::CalculateHash(
+            // CgsHash16::CalculateHash is declared with a char* buffer in this tree (CgsHash16.cpp's definition, the
+            // declaration above); the cast only adapts the four-byte local to that parameter type.
+            reinterpret_cast<char*>(&lu32MaterialNameCRC32), 4));
+        lpMaterial->mu16VertexProgramHash12 = static_cast<u16>(CgsContainers::CgsHash12::CalculateHash(
+            &lu32VertexCRC32, sizeof(lu32VertexCRC32)));
+        lpMaterial->mu16PixelProgramHash12 = static_cast<u16>(CgsContainers::CgsHash12::CalculateHash(
+            &lu32FragmentCRC32, sizeof(lu32FragmentCRC32)));
+
+        // The shader profile digit: the first byte of the technique's name minus '0' (lbz + extsb, ARTIST 0x828A808C..).
+        uint32_t luShaderTechniquePriority = static_cast<s8>(lpMaterial->mpShaderTechnique->GetName()[0]) - '0';
+        lpMaterial->mu16Flags2 = static_cast<u16>(luShaderTechniquePriority);
     }
 }

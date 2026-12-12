@@ -69,7 +69,16 @@ public:
     void ProcessReceiverQueue(const BundleLoaderIO::InputBuffer_Update* lpInput,
                               BundleLoaderIO::OutputBuffer* lpOutput);
     void ProcessPoolResponses(BundleLoaderIO::OutputBuffer* lpOutput);
-    void RecordPostUpdateEvents(const BundleLoaderIO::InputBuffer_Record* lpInput);
+    // DWARF CgsBundleLoaderModule.h:358 declares it and no .cpp dump defines it: header-inline. ARTIST has no function
+    // of the name and expands it in ResourceModule::Update 0x82907D18..0x82907D3C: LockForRead, one bulk
+    // VariableEventQueue<4096,16>::Append<4096,16> (0x823C72A0) of the record's pool receive queue onto this loader's
+    // cache (this + 0x2B304 in the module), UnlockForRead.
+    void RecordPostUpdateEvents(const BundleLoaderIO::InputBuffer_Record* lpInput)
+    {
+        lpInput->LockForRead();
+        mPoolReceiveQueueCache.Append(*lpInput->GetPoolReceiveQueue());
+        lpInput->UnlockForRead();
+    }
     void ProcessBundleLoadRequests(const BundleLoaderIO::InputBuffer_Update* lpInput,
                                    BundleLoaderIO::OutputBuffer* lpOutput);
     void PostLoadFinishedEvent(BundleLoaderIO::OutputBuffer* lpOutput,

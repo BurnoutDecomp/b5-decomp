@@ -7,8 +7,10 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceTypeRegistry.h" // ResolveResourceType (bundle FixUp resolver)
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h"     // Events::PoolEvent (pool response routing)
 #include "GameShared/GameClasses/Module/CgsModuleIOHelper.h"
+#include "GameShared/GameClasses/Module/CgsModuleUtils.h"
 #include "rw/rwcore_general_alloc.h"
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
+#include "GameShared/GameClasses/System/Resource/CgsResourcePerformanceUtils.h"
 #include "GameShared/Jobs/Relocator/CgsRelocator.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include <cstddef>
@@ -1072,56 +1074,90 @@ namespace CgsResource
 
     // ARTIST82907948: pump loader, pool and memory in order. Allocation/fixup
     // responses are retained until the next update, as in the original pipeline.
-    ResourceModule::EUpdateResult ResourceModule::Update(CgsModule::IOBufferStack* lpInputStack,
-        CgsModule::IOBufferStack* lpOutputStack, const ResourceIO::InputBuffer* lpInput,
+    ResourceModule::EUpdateResult ResourceModule::Update(CgsModule::IOBufferStack* lpInputBufferStack,
+        CgsModule::IOBufferStack* lpOutputBufferStack, const ResourceIO::InputBuffer* lpInput,
         ResourceIO::OutputBuffer* lpOutput)
     {
-        // ARTIST82907948: these buffers belong to this invocation and return to
-        // their original stacks in reverse construction order.
-        CgsModule::IOHelper<CgsMemory::MemoryIO::InputBuffer> lMemIn(lpInputStack, "Memory");
-        CgsModule::IOHelper<BundleLoaderIO::InputBuffer_Update> lLoaderIn(lpInputStack, "BundleLoader");
-        CgsModule::IOHelper<PoolIO::InputBuffer> lPoolIn(lpInputStack, "Pool");
-        CgsModule::IOHelper<CgsMemory::MemoryIO::OutputBuffer> lMemOut(lpOutputStack, "Memory");
-        CgsModule::IOHelper<BundleLoaderIO::OutputBuffer> lLoaderOut(lpOutputStack, "BundleLoader");
-        CgsModule::IOHelper<PoolIO::OutputBuffer> lPoolOut(lpOutputStack, "Pool");
+        // DWARF CgsResourceModule.cpp:400..:522 lists leResult, one ResourcePerfMonHelper per section (:402 the whole
+        // update, then :420 / :430 / :455 / :472 / :507 / :522), the six IOHelpers :409..:414 and the record input
+        // buffer :490. ARTIST82907948: the buffers belong to this invocation and return to their original stacks in
+        // reverse construction order; the monitors read 0x82F34004 (whole update), 0x82F34018 (file system),
+        // 0x82F34008 (requests), 0x82F3400C (bundle loader), 0x82F34010 (pool), 0x82F34014 (memory), 0x82F3401C (output).
+        EUpdateResult leResult = E_RESULT_OK;
 
-        ProcessPendingFileSystemResponses();
-        lpInput->LockForRead();
-        lMemIn->LockForWrite(); lLoaderIn->LockForWrite(); lPoolIn->LockForWrite();
-        ProcessResourceRequests(lpInput, lMemIn, lLoaderIn, lPoolIn);
-        lPoolIn->UnlockForWrite(); lLoaderIn->UnlockForWrite(); lMemIn->UnlockForWrite();
-        lpInput->UnlockForRead();
+        ResourcePerfMonHelper lPerfHelper(_miResourceUpdatePerfMon);
 
-        mBundleLoaderModule.Update(lpInputStack, lpOutputStack, lLoaderIn, lLoaderOut);
-        lLoaderOut->LockForRead();
-        ProcessBundleLoaderStreamRequests(lLoaderOut);
-        lLoaderOut->UnlockForRead();
+        CgsModule::IOHelper<CgsMemory::MemoryIO::InputBuffer> lpMemoryModuleInputBuffer(lpInputBufferStack, "Memory");
+        CgsModule::IOHelper<BundleLoaderIO::InputBuffer_Update> lpBundleLoaderModuleInputBuffer(lpInputBufferStack, "BundleLoader");
+        CgsModule::IOHelper<PoolIO::InputBuffer> lpPoolModuleInputBuffer(lpInputBufferStack, "Pool");
+        CgsModule::IOHelper<CgsMemory::MemoryIO::OutputBuffer> lpMemoryModuleOutputBuffer(lpOutputBufferStack, "Memory");
+        CgsModule::IOHelper<BundleLoaderIO::OutputBuffer> lpBundleLoaderModuleOutputBuffer(lpOutputBufferStack, "BundleLoader");
+        CgsModule::IOHelper<PoolIO::OutputBuffer> lpPoolModuleOutputBuffer(lpOutputBufferStack, "Pool");
 
-        lPoolIn->LockForWrite(); lLoaderOut->LockForRead();
-        lPoolIn->GetPoolInputQueue()->Append(
-            *static_cast<const BundleLoaderIO::OutputBuffer*>(lLoaderOut)->GetPoolSendQueue());
-        lLoaderOut->UnlockForRead(); lPoolIn->UnlockForWrite();
-        const EUpdateResult leResult = mPoolModule.Update(lpInputStack, lpOutputStack, lPoolIn, lPoolOut)
-            == PoolModule::E_RESULT_REQUIRE_STALL ? E_RESULT_REQUIRE_STALL : E_RESULT_OK;
         {
-            CgsModule::IOHelper<BundleLoaderIO::InputBuffer_Record> lRecord(lpInputStack, "BundleLoaderRecord");
-            lRecord->LockForWrite(); lPoolOut->LockForRead();
-            lRecord->GetPoolReceiveQueue()->Append(
-                *static_cast<const PoolIO::OutputBuffer*>(lPoolOut)->GetPoolOutputQueue());
-            lPoolOut->UnlockForRead(); lRecord->UnlockForWrite();
-            mBundleLoaderModule.RecordPostUpdateEvents(lRecord);
+            ResourcePerfMonHelper lPerfHelper(_miUpdateFileSystemPerfMon);
+            ProcessPendingFileSystemResponses();
         }
-        lMemIn->LockForWrite(); lPoolOut->LockForRead();
-        ProcessPoolResourceRequests(lMemIn, lPoolOut);
-        lPoolOut->UnlockForRead(); lMemIn->UnlockForWrite();
-        mMemoryModule.Update(lpInputStack, lpOutputStack, lMemIn, lMemOut);
-        lMemOut->LockForRead(); ProcessMemoryResponses(lMemOut); lMemOut->UnlockForRead();
-        lPoolOut->LockForRead(); lLoaderOut->LockForRead();
-        ProcessResourceResponses(lLoaderOut, lPoolOut);
-        lLoaderOut->UnlockForRead(); lPoolOut->UnlockForRead();
-        lpOutput->LockForWrite();
-        lpOutput->GetFileSystemStatusInterface()->SetDiskErrorOccured(mFileSystem.HasDiskErrorOccured());
-        lpOutput->UnlockForWrite();
+        {
+            ResourcePerfMonHelper lPerfHelper(_miProcessResourceRequestsPerfMon);
+            lpInput->LockForRead();
+            lpMemoryModuleInputBuffer->LockForWrite();
+            lpBundleLoaderModuleInputBuffer->LockForWrite();
+            lpPoolModuleInputBuffer->LockForWrite();
+            ProcessResourceRequests(lpInput, lpMemoryModuleInputBuffer, lpBundleLoaderModuleInputBuffer, lpPoolModuleInputBuffer);
+            lpPoolModuleInputBuffer->UnlockForWrite();
+            lpBundleLoaderModuleInputBuffer->UnlockForWrite();
+            lpMemoryModuleInputBuffer->UnlockForWrite();
+            lpInput->UnlockForRead();
+        }
+        {
+            ResourcePerfMonHelper lPerfHelper(_miUpdateBundleLoaderPerfMon);
+            mBundleLoaderModule.Update(lpInputBufferStack, lpOutputBufferStack, lpBundleLoaderModuleInputBuffer, lpBundleLoaderModuleOutputBuffer);
+            lpBundleLoaderModuleOutputBuffer->LockForRead();
+            ProcessBundleLoaderStreamRequests(lpBundleLoaderModuleOutputBuffer);
+            lpBundleLoaderModuleOutputBuffer->UnlockForRead();
+        }
+        {
+            ResourcePerfMonHelper lPerfHelper(_miUpdatePoolPerfMon);
+            CgsModule::LockBuffersForIO(lpPoolModuleInputBuffer, lpBundleLoaderModuleOutputBuffer);
+            lpPoolModuleInputBuffer->GetPoolInputQueue()->Append(
+                *static_cast<const BundleLoaderIO::OutputBuffer*>(lpBundleLoaderModuleOutputBuffer)->GetPoolSendQueue());
+            CgsModule::UnlockBuffersForIO(lpPoolModuleInputBuffer, lpBundleLoaderModuleOutputBuffer);
+            if (mPoolModule.Update(lpInputBufferStack, lpOutputBufferStack, lpPoolModuleInputBuffer, lpPoolModuleOutputBuffer)
+                == PoolModule::E_RESULT_REQUIRE_STALL)
+            {
+                leResult = E_RESULT_REQUIRE_STALL;   // ARTIST 0x82907C88..0x82907C90: `cmpwi r3,1 ; bne ; li r19,1`
+            }
+        }
+        {
+            CgsModule::IOHelper<BundleLoaderIO::InputBuffer_Record> lpBundleLoaderModuleRecordInputBuffer(lpInputBufferStack, "BundleLoaderRecord");
+            CgsModule::LockBuffersForIO(lpBundleLoaderModuleRecordInputBuffer, lpPoolModuleOutputBuffer);
+            lpBundleLoaderModuleRecordInputBuffer->GetPoolReceiveQueue()->Append(
+                *static_cast<const PoolIO::OutputBuffer*>(lpPoolModuleOutputBuffer)->GetPoolOutputQueue());
+            CgsModule::UnlockBuffersForIO(lpBundleLoaderModuleRecordInputBuffer, lpPoolModuleOutputBuffer);
+            mBundleLoaderModule.RecordPostUpdateEvents(lpBundleLoaderModuleRecordInputBuffer);
+        }
+        {
+            ResourcePerfMonHelper lPerfHelper(_miUpdateMemoryPerfMon);
+            CgsModule::LockBuffersForIO(lpMemoryModuleInputBuffer, lpPoolModuleOutputBuffer);
+            ProcessPoolResourceRequests(lpMemoryModuleInputBuffer, lpPoolModuleOutputBuffer);
+            CgsModule::UnlockBuffersForIO(lpMemoryModuleInputBuffer, lpPoolModuleOutputBuffer);
+            mMemoryModule.Update(lpInputBufferStack, lpOutputBufferStack, lpMemoryModuleInputBuffer, lpMemoryModuleOutputBuffer);
+        }
+        {
+            ResourcePerfMonHelper lPerfHelper(_miUpdateOutputPerfMon);
+            lpMemoryModuleOutputBuffer->LockForRead();
+            ProcessMemoryResponses(lpMemoryModuleOutputBuffer);
+            lpMemoryModuleOutputBuffer->UnlockForRead();
+            lpPoolModuleOutputBuffer->LockForRead();
+            lpBundleLoaderModuleOutputBuffer->LockForRead();
+            ProcessResourceResponses(lpBundleLoaderModuleOutputBuffer, lpPoolModuleOutputBuffer);
+            lpBundleLoaderModuleOutputBuffer->UnlockForRead();
+            lpPoolModuleOutputBuffer->UnlockForRead();
+            lpOutput->LockForWrite();
+            lpOutput->GetFileSystemStatusInterface()->SetDiskErrorOccured(mFileSystem.HasDiskErrorOccured());
+            lpOutput->UnlockForWrite();
+        }
         return leResult;
     }
 

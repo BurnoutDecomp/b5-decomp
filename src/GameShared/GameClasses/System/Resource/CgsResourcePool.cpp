@@ -1005,36 +1005,45 @@ namespace CgsResource
         }
     }
 
-    // 828F6880. r6 is the replacement import count; Malloc uses best-fit and top allocation.
-    bool Pool::ReAllocateMemoryForEntry(ID lId, Entry::ResourceDescriptor* lpDescriptor,
-                                        s32 liNumImports, SmallResource* lpResource)
+    // 828F6880. DWARF CgsResourcePool.cpp:3167..:3183 lists lpResource, lEntryResource (the SmallResource ARTIST zeroes
+    // at 0x828F6938..0x828F6944, before FindResource), liResourceIndex, luResourceIndex, lpNewAddress, luFoundIndex,
+    // lExtendedDescriptor (the SmallResourceDescriptor seed, three {0, 1} pairs at 0x828F6930..0x828F6960) and liMemType
+    // (:3183), and the calls SmallResource::SmallResource, SmallResourceDescriptor::SmallResourceDescriptor,
+    // BaseResourceDescriptors<3>::GetBaseResourceDescriptor, SetEntryImportCount and SetEntryStatus. r6 is the
+    // replacement import count; Malloc uses best-fit and top allocation.
+    bool Pool::ReAllocateMemoryForEntry(ID lResourceId, Entry::ResourceDescriptor* lpNewDescriptor,
+                                        s32 liNewNumImports, SmallResource* lpOutNewResource)
     {
         CGS_ASSERT_STREAM_AT(mbIsValid, "Pool is not valid\n", CGS_ARTIST_POOL_FILE, 3165);
-        s32 liSlot;
-        Entry* lpEntry = FindResource(lId, false, 2, &liSlot);
-        CGS_ASSERT_STREAM_AT(lpEntry != 0, "Failed to find entry to delete memory for\n", CGS_ARTIST_POOL_FILE, 3177);
-        SmallResource lResource;
-        for (s32 t = 0; t < 3; ++t)
+        SmallResource lEntryResource;
+        Entry::ResourceDescriptor lExtendedDescriptor;
+        s32 liResourceIndex;
+        Entry* lpResource = FindResource(lResourceId, false, 2, &liResourceIndex);
+        CGS_ASSERT_STREAM_AT(lpResource != 0, "Failed to find entry to delete memory for\n", CGS_ARTIST_POOL_FILE, 3177);
+        uintptr_t luResourceIndex = liResourceIndex;
+        for (s32 liMemType = 0; liMemType < 3; ++liMemType)
         {
-            lResource.m_baseResources[t] = 0;
-            const u32 luSize = lpDescriptor->m_baseResourceDescriptors[t].m_size;
-            if (luSize)
+            if (lpNewDescriptor->GetBaseResourceDescriptor(liMemType).GetSize())
             {
-                u16 luNode;
-                void* lpMemory = maHeaps[t].Malloc(luSize, "", reinterpret_cast<void*>(static_cast<uintptr_t>(liSlot)),
-                    0xFFFF, &luNode, true, true, 0);
-                CGS_ASSERT_STREAM_AT(lpMemory != 0, "Failed to re-allocate memory\n", CGS_ARTIST_POOL_FILE, 3196);
-                lResource.m_baseResources[t] = lpMemory;
-                lpEntry->mauHeapIndices[t] = luNode;
+                u16 luFoundIndex;
+                // Heap::Malloc's owner parameter is a pointer slot; ARTIST passes the entry index in it (r6 = the index
+                // word at 0x828F69E4, 0x828F6A20), as BuildAllocRequestForEntry's mpOwner does (DWARF luResourceIndex
+                // is a uintptr_t).
+                void* lpNewAddress = maHeaps[liMemType].Malloc(lpNewDescriptor->GetBaseResourceDescriptor(liMemType).GetSize(),
+                    "", reinterpret_cast<void*>(luResourceIndex),
+                    0xFFFF, &luFoundIndex, true, true, 0);
+                CGS_ASSERT_STREAM_AT(lpNewAddress != 0, "Failed to re-allocate memory\n", CGS_ARTIST_POOL_FILE, 3196);
+                lEntryResource.m_baseResources[liMemType] = lpNewAddress;
+                lpResource->mauHeapIndices[liMemType] = luFoundIndex;
             }
         }
-        lpEntry->mPtr.mResourceMemory = lResource;
-        if (liNumImports != mpiResourceImportCounts[liSlot] && (CgsDev::Message::gxMessageFilterFlags & 1))
+        lpResource->mPtr.mResourceMemory = lEntryResource;
+        if (liNewNumImports != mpiResourceImportCounts[liResourceIndex] && (CgsDev::Message::gxMessageFilterFlags & 1))
             *CgsDev::Log::gpDebugPrint << "New entry has different number of imports\n";
-        mpiResourceImportCounts[liSlot] = liNumImports;
-        mpx8ResourceStatuses[liSlot] = 1;
-        lpEntry->mPtr.Propogate();
-        *lpResource = lResource;
+        SetEntryImportCount(liResourceIndex, liNewNumImports);
+        SetEntryStatus(liResourceIndex, 1);
+        lpResource->mPtr.Propogate();
+        *lpOutNewResource = lEntryResource;
         return true;
     }
 

@@ -15,6 +15,10 @@ namespace CgsGraphics
         // in ARTIST PostFixUp at 0x827EEC00, 0x827EEC04 and 0x827EED94.
         const renderengine::ProgramBuffer* GetVertexProgramBuffer() const { return mpVertexProgramBuffer; }
         const renderengine::ProgramBuffer* GetPixelProgramBuffer() const { return mpPixelProgramBuffer; }
+        // DWARF CgsShaderTechnique.h:110 / :116: the two vertex-stage external constant blocks, read by
+        // MaterialTechniqueResourceType::PostFixUp at ARTIST 0x828A7FF4 / 0x828A801C (+0x1C, +0x2C).
+        const ShaderConstantsExternal& GetExternalObjectVertexShaderConstants() const { return mExternalObjectVertexShaderConstants; }
+        const ShaderConstantsExternal& GetExternalGlobalVertexShaderConstants() const { return mExternalGlobalVertexShaderConstants; }
         const char* GetName() const { return mpacName; }
 
         renderengine::ProgramBuffer* mpVertexProgramBuffer;
