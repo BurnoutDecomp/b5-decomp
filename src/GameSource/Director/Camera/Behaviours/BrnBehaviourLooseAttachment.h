@@ -312,12 +312,11 @@ private:
 
 // ----------------------------------------------------------------------------
 // BrnDirector::Camera::BehaviourLooseAttachment::Parameters::Construct
-//   Seed the whole block. Twenty-three stores, every one to a distinct slot (nothing is written
-//   twice, so the console's scheduling order carries no meaning and the seeds are grouped by
-//   sub-block here). Two of the three sub-blocks are seeded with exactly the values their own
-//   Construct writes -- PositionLag::Parameters (1/1/1 responses, 0.5 smoothing, muVersion left
-//   alone) and CameraShake::Parameters (0.06 / 0.0 / 1.15 / 0.11) -- written out field by field
-//   because the console inlines both rather than calling them.
+//   The PS3 body (0x1B0F4) runs the base Construct and the type tag, then calls the three
+//   sub-block Constructs out of line in this order -- PositionLag::Parameters (+0x08),
+//   CameraImpactEffect::Parameters (+0x2C), CameraShake::Parameters (+0x1C) -- and finishes with
+//   the byte flag and the six scalars in ascending slot order. ARTIST (0x821FA920) expands the
+//   three Constructs inline; the sub-blocks' own Constructs are the calls here.
 // ----------------------------------------------------------------------------
 inline void
 BehaviourLooseAttachment::Parameters::Construct()
@@ -325,35 +324,17 @@ BehaviourLooseAttachment::Parameters::Construct()
     Behaviour::Parameters::Construct();         // stw 0,  +0x04
     mType = eBehaviourLooseAttachment;          // stw 11, +0x00
 
-    // +0x08 mPositionLagParams -- the PositionLag::Parameters seed. muVersion (+0x08) is NOT
-    // written, exactly as PositionLag::Parameters::Construct leaves it (the serialiser stamps it).
-    mPositionLagParams.mfXResponse = 1.0f;      // +0x0C
-    mPositionLagParams.mfYResponse = 1.0f;      // +0x10
-    mPositionLagParams.mfZResponse = 1.0f;      // +0x14
-    mPositionLagParams.mfSmoothing = 0.5f;      // +0x18
+    mPositionLagParams.Construct();             // +0x08: 1.0 / 1.0 / 1.0 / 0.5 into +0x0C..+0x18
+    mImpact.Construct();                        // +0x2C: the shake seed, then 0.05 / 15.0 / 5.0
+    mShakeParams.Construct();                   // +0x1C
 
-    // +0x1C mShakeParams -- the CameraShake::Parameters seed.
-    mShakeParams.mfXYShakeMagnitudeDegs  = 0.06f;   // +0x1C
-    mShakeParams.mfZShakeMagnitudeDegs   = 0.0f;    // +0x20
-    mShakeParams.mfXYWobbleMagnitudeDegs = 1.15f;   // +0x24
-    mShakeParams.mfWobbleCenteringFactor = 0.11f;   // +0x28
-
-    // +0x2C mImpact -- the same shake seed again, then the three impact tunables.
-    mImpact.mShakeParams.mfXYShakeMagnitudeDegs  = 0.06f;   // +0x2C
-    mImpact.mShakeParams.mfZShakeMagnitudeDegs   = 0.0f;    // +0x30
-    mImpact.mShakeParams.mfXYWobbleMagnitudeDegs = 1.15f;   // +0x34
-    mImpact.mShakeParams.mfWobbleCenteringFactor = 0.11f;   // +0x38
-    mImpact.mfShakeDecayFactor    = 0.05f;      // +0x3C
-    mImpact.mfShakeMagnitude      = 15.0f;      // +0x40
-    mImpact.mfShakeFrequencyScale = 5.0f;       // +0x44
-
+    mbLookFromTarget   = false;                 // +0x60  (a byte store, the only non-f32 seed)
     mfPitch            = 5.0f;                  // +0x48
     mfHeight           = 1.0f;                  // +0x4C
     mfDistance         = 4.0f;                  // +0x50
     mfField54          = 90.0f;                 // +0x54
     mfDutch            = 0.0f;                  // +0x58
     mfDetachLerpAmount = 0.1f;                  // +0x5C
-    mbLookFromTarget   = false;                 // +0x60  (a byte store, the only non-f32 seed)
 }
 
 // ----------------------------------------------------------------------------

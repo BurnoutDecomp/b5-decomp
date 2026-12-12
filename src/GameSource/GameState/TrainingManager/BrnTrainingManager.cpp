@@ -641,69 +641,61 @@ void TrainingManager::RequestTraining(BrnProgression::ETrainingType leTrainingTy
 // ---------------------------------------------------------------------------
 bool TrainingManager::IsTipAllowedInGameMode(BrnProgression::ETrainingType leTrainingType) const
 {
-    const s32 liType = static_cast<s32>(leTrainingType);
-
     // `if (a2 != 41 && a2 != 42 && a2 != 43 || *(this+21))` -- the online-intro tips need
-    // online to be possible at all.
-    if ((liType == 41 || liType == 42 || liType == 43) && !mbIsOnlinePossible)
+    // online to be possible at all (PS3 BrnTrainingManager.cpp:651 / :655).
+    if ((leTrainingType == 41 || leTrainingType == 42 || leTrainingType == 43) && !mbIsOnlinePossible)
     {
         return false;
     }
 
     // Type 38 (MAP_INFORMATION) additionally needs 5s of free-burn and the player's engine
-    // RUNNING (iface+10328 != -1 && iface+10332 == 2 == E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING).
-    if (liType == 38)
+    // RUNNING (PS3 :661). DWARF's call list names GetLastActiveRaceCarInterface and
+    // RCEntityActiveRaceCarOutputInterface::GetPlayerEngineState: the latter is header-inline
+    // (BrnRaceCarEntityModuleOutputInterface.h:323), its -1 guard is ARTIST's `cmpwi r10,-1`
+    // at 0x823590F8 and the state read is `lwz r11,0x285c` at 0x82359100.
+    if (leTrainingType == 38)
     {
-        const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpcIface =
-            mpGameStateModule->GetLastActiveRaceCarInterface();
-        // `*(iface+10328) != -1 && *(iface+10332) == 2` -- the player slot is set and its
-        // engine state is RUNNING (the IsRaceCarEngineOn inline collapses to exactly that
-        // when handed the player's own index).
-        const bool lbEngineRunning =
-            (lpcIface->GetPlayerActiveRaceCarIndex() != ::E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-            lpcIface->IsRaceCarEngineOn(lpcIface->GetPlayerActiveRaceCarIndex());
         if (!(mpGameStateModule->GetModeManager()->GetTimeInFreeBurn() >= 5.0f &&
-              lbEngineRunning))
+              mpGameStateModule->GetLastActiveRaceCarInterface()->GetPlayerEngineState() ==
+                  BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING))
         {
             return false;
         }
     }
 
     // The mode-type dispatch (`v5 = *(gsm+7604)`).
-    const s32 liModeType = static_cast<s32>(
-        mpGameStateModule->GetModeManager()->GetCurrentGameModeType());
-    switch (liModeType)
+    switch (mpGameStateModule->GetModeManager()->GetCurrentGameModeType())
     {
         case -1:   // E_MODE_NONE (free roam)
         case 15:   // the free-burn lobby
         {
-            if (liModeType == 15 ||
+            if (mpGameStateModule->GetModeManager()->GetCurrentGameModeType() == 15 ||
                 mpGameStateModule->GetModeManager()->GetTimeInFreeBurn() < 5.0f)
             {
                 // The "noob window": the challenge/online-intro tips are held back.
-                switch (liType)
+                switch (leTrainingType)
                 {
                     case 8: case 24: case 25: case 41: case 42: case 43:
                         return false;
                     default:
-                        return liType != 50;
+                        return leTrainingType != 50;
                 }
             }
-            return liType != 50;
+            return leTrainingType != 50;
         }
 
         case 2:    // the two Showtime modes: only the mode-relevant tip set
         case 16:
         {
-            if (liType == 20)
+            if (leTrainingType == 20)
             {
                 return false;
             }
-            if (liType == 28)
+            if (leTrainingType == 28)
             {
                 return true;
             }
-            if (liType == 50)
+            if (leTrainingType == 50)
             {
                 // The console's `if (a2 != 50) goto LABEL_17; break;` -- the break lands past
                 // the whole dispatch on the trailing `return 0`, so the boost tip is NOT
@@ -718,7 +710,7 @@ bool TrainingManager::IsTipAllowedInGameMode(BrnProgression::ETrainingType leTra
     }
 
     // LABEL_17 -- the shared "allowed while a mode is running" list.
-    switch (liType)
+    switch (leTrainingType)
     {
         case 9: case 10: case 11: case 17: case 18: case 19: case 22: case 23:
         case 30: case 31: case 39: case 40: case 46: case 48: case 50: case 56:

@@ -246,28 +246,33 @@ namespace BrnGameState
                    "liIndex < BrnGameState::KI_MAX_CHALLENGES && liIndex >= 0", CGS_ARTIST_FILE, 1433);
 
         // Best-score seed: higher-is-better types start at 0, lower-is-better (TIME) at INT_MAX.
-        s32 liBestScore = (leScoreType != BrnStreetData::E_SCORE_TYPE_TIME) ? 0 : 0x7FFFFFFF;
+        s32 liBestScore = (leScoreType == BrnStreetData::E_SCORE_TYPE_TIME) ? 0x7FFFFFFF : 0;
         EActiveRaceCarIndex leBestRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
 
-        for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
+        // The slot counter is the scoring-slot iterator: its inlined postfix ++ carries the
+        // `leEnumIndex <= E_PLAYER_SCORING_INDEX_COUNT` check (BrnGameStateSharedEnums.h:155) that
+        // ARTIST's loop tail fires at 0x8232B3D4 (`li r5,0x9b`), after the increment.
+        for (GameStateModuleIO::EPlayerScoringIndex leIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+             leIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leIndex++)
         {
-            const EActiveRaceCarIndex leRaceCarIndex = maCarData[liSlot].GetActiveRaceCarIndex();
-            if (leRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT &&
-                leRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+            // ARTIST reloads the record's index word where the best car is stored (0x8232B3BC:
+            // `lwz r27,0(r30)`), so no local holds it.
+            if (maCarData[leIndex].GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_COUNT &&
+                maCarData[leIndex].GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID)
             {
                 BrnStreetData::ChallengeHighScoreEntry lEntry;
-                maCarData[liSlot].GetRoadRulesScores(lChallenge, &lEntry);
+                maCarData[leIndex].GetRoadRulesScores(lChallenge, &lEntry);
 
                 if (lEntry.ContainsData(leScoreType))
                 {
-                    s32 liCandidateScore = 0;
+                    s32 liCandidateScore;
                     CgsNetwork::PlayerName lPlayerName;
                     lEntry.GetScore(leScoreType, &liCandidateScore, &lPlayerName);
 
                     // CompareScores(type, score0, score1) < 0 => score0 (the candidate) is better.
                     if (lEntry.CompareScores(leScoreType, liCandidateScore, liBestScore) < 0)
                     {
-                        leBestRaceCarIndex = leRaceCarIndex;
+                        leBestRaceCarIndex = maCarData[leIndex].GetActiveRaceCarIndex();
                         liBestScore = liCandidateScore;
                     }
                 }

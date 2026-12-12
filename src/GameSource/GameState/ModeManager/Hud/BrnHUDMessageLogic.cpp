@@ -115,24 +115,28 @@ namespace
 // X360 (0x8236F530), store for store:
 //   bl VariableEventQueue<256,16>::Construct   ; the queue IS this object's first member (offset 0)
 //   bl VariableEventQueue<256,16>::Prepare
-//   std r10(0), 0x240(r31)  (twice)            ; the team-changed bit set
-//   std r10(0), 0x1B8(r31)                     ; the buffered-crash pool's occupancy bits
+//   std r10(0), 0x240(r31)  (twice)            ; the team-changed bit set: Construct, then Prepare
+//   std r10(0), 0x1B8(r31)                     ; the buffered-crash pool's Construct (occupancy bits)
 //   stw {7,6,5,4,3,2,1,0}, 0x190..0x1AC(r31) ; stw 8, 0x1B0(r31) ; std 0, 0x1B8(r31)
-//                                              ; the pool's Clear image, written TWICE
+//                                              ; the pool's Prepare, which is its Clear's image,
+//                                              ; and then the pool's own Clear: the same run TWICE
 //   stw r28(-1), 0x1C0(r31)                    ; meCurrentGameModeType = E_MODE_NONE
 //   bl HUDMessageLogic::Prepare
 //
-// [FX-GS 2026-09-23, crash-parity G11-D2] The "nine-entry table" this banner used to park is
+// DWARF's call list for this function (BrnHUDMessageLogic.cpp:76) names the pool's three members in
+// that order: ObjectPool<BufferedCrashingCar,8,int32_t>::Construct, ::Prepare, ::Clear. The pool is
 // mBufferedCrashingCars (DWARF BrnHUDMessageLogic.h:265, base r11 = this+0x110): the free queue
-// {7..0} at +0x80, the free count 8 at +0xA0 and the occupancy word at +0xA8 are
-// ObjectPool::Clear's image. One Clear() reproduces the doubled store run's end state.
+// {7..0} at +0x80, the free count 8 at +0xA0 and the occupancy word at +0xA8.
 void HUDMessageLogic::Construct()
 {
     mActionQueue.Construct();
     mActionQueue.Prepare();
 
+    mTeamChangedBits.Construct();                               // std 0, 0x240
     mTeamChangedBits.Prepare();                                 // std 0, 0x240
-    mBufferedCrashingCars.Clear();                              // 0x8236F574..0x8236F5D4
+    mBufferedCrashingCars.Construct();                          // std 0, 0x1B8
+    mBufferedCrashingCars.Prepare();                            // 0x8236F580..0x8236F5AC
+    mBufferedCrashingCars.Clear();                              // 0x8236F5B0..0x8236F5D4
     meCurrentGameModeType = GameStateModuleIO::E_MODE_NONE;     // stw -1, 0x1C0
 
     Prepare();

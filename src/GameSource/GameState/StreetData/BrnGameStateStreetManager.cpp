@@ -2620,15 +2620,17 @@ namespace BrnGameState
 // putting a check in a body the console does not have one in. If a SECOND caller is ever
 // mounted, it must carry the same two guards -- or this function grows them and the note goes.
 // ---------------------------------------------------------------------------
-s32 StreetManager::FindRivalsByDistrict( s32 leDistrict, ::CgsID* lpaRivalIds, s32 liMaxRivals )
+s32 StreetManager::FindRivalsByDistrict( s32 leDistrict, ::CgsID* lpaRivalIds, s32 liMaxRivalCount )
 {
+    // DWARF BrnGameStateStreetManager.cpp:4021 / :4022 / :4023: liRivalCount, liRivalIndex,
+    // lpProgressionData, in that order (ARTIST zeroes the count first, 0x82336384).
+    s32 liRivalCount = 0;
+    s32 liRivalIndex;
     const BrnProgression::ProgressionData* lpProgressionData = mpProgressionManager->GetProgressionData();
 
-    s32 liNumberOfRivalsFound = 0;
-
-    for ( s32 liRivalIndex = 0; liRivalIndex < lpProgressionData->GetRivalCount(); ++liRivalIndex )
+    for ( liRivalIndex = 0; liRivalIndex < lpProgressionData->GetRivalCount(); ++liRivalIndex )
     {
-        if ( liNumberOfRivalsFound >= liMaxRivals )
+        if ( liRivalCount >= liMaxRivalCount )
         {
             break;
         }
@@ -2637,12 +2639,12 @@ s32 StreetManager::FindRivalsByDistrict( s32 leDistrict, ::CgsID* lpaRivalIds, s
 
         if ( static_cast<s32>( lpRival->GetDistrict() ) == leDistrict )
         {
-            lpaRivalIds[liNumberOfRivalsFound] = lpRival->GetId();
-            ++liNumberOfRivalsFound;
+            lpaRivalIds[liRivalCount] = lpRival->GetId();
+            ++liRivalCount;
         }
     }
 
-    return liNumberOfRivalsFound;
+    return liRivalCount;
 }
 
 } // namespace BrnGameState

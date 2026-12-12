@@ -78,6 +78,15 @@ public:
         mObjectsAllocated.Destruct();
     }
 
+    // DWARF CgsObjectPool.h:157 `bool Prepare()` (:143 Construct, :150 Destruct, :165 Release, :172 Clear). The
+    // pass ARTIST runs between Construct and Clear in HUDMessageLogic::Construct (0x8236F580..0x8236F5AC: the
+    // occupancy clear, the descending free-queue refill and the free count) is Clear()'s own sequence.
+    bool Prepare()
+    {
+        Clear();
+        return true;
+    }
+
     // Lowest ALLOCATED slot index, or -1 when the pool is empty. The X360 body
     // (0x828C3538) inlines the occupancy-BitArray lowest-set-bit scan; forwarding to
     // BitArray<N>::GetFirstNonZeroBit is value-identical. DWARF CgsObjectPool.h:298.
