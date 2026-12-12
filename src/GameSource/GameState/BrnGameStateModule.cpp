@@ -1658,46 +1658,32 @@ CgsID GameStateModule::GetOriginalCarId(CgsID lCarId)
 // ARG SHAPE FROM ASM: r3=this, r4=carId(std @0x456D8), r5=wheelId(std @0x456E0), r6=queue,
 // r7=the bool forwarded to ProgressionManager::OnPlayerCarChange.
 // --------------------------------------------------------------------------------------------
-void GameStateModule::OnSpecialEventPlayerCarChange(CgsID lCarId, CgsID lWheelId,
-                                                    GameStateModuleIO::GameActionQueue* lpQueue,
-                                                    bool lbUpdateProfile)
+void GameStateModule::OnSpecialEventPlayerCarChange(CgsID lPlayerCarModelId, CgsID lWheelModelId,
+                                                    GameStateModuleIO::GameActionQueue* lpActionQueue,
+                                                    bool lbSetAsSpawnCar)
 {
-    mActivePlayerCarId   = lCarId;
-    mActivePlayerWheelId = lWheelId;
+    // DWARF BrnGameStateModule.cpp:4399..:4408 lists lPlayerCarVehicleListEntry, lECarType, lpProfile and
+    // lGuiUpdatePlayerCarIDAction, and no other local. SetCurrentCarId / SetCurrentWheelId are the header-inline
+    // setters (h:1345 / h:1359); the members keep their tree names.
+    mActivePlayerCarId   = lPlayerCarModelId;
+    mActivePlayerWheelId = lWheelModelId;
 
-    mProgressionManager.OnPlayerCarChange(lCarId, lWheelId, lbUpdateProfile);
-    ApplyCarStats(lCarId, lpQueue);
+    mProgressionManager.OnPlayerCarChange(lPlayerCarModelId, lWheelModelId, lbSetAsSpawnCar);
+    ApplyCarStats(lPlayerCarModelId, lpActionQueue);
 
-    const BrnResource::VehicleList* lpVehicleList = mpVehicleList;
-    const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(lCarId);
-    const BrnResource::VehicleListEntry* lpPlayerCarVehicleListEntry =
-        (liVehicleIndex < 0) ? 0 : lpVehicleList->GetVehicleData(liVehicleIndex);
+    // The CgsID overload (VehicleList.h:109, header-inline: GetVehicleIndex, then GetVehicleData, null below 0).
+    const BrnResource::VehicleListEntry* lPlayerCarVehicleListEntry = mpVehicleList->GetVehicleData(lPlayerCarModelId);
+    CGS_ASSERT_AT(lPlayerCarVehicleListEntry != 0, "lPlayerCarVehicleListEntry != NULL", KAC_GSM_FILE, 4694);
 
-    if (lpPlayerCarVehicleListEntry == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lPlayerCarVehicleListEntry != NULL", CGS_ASSERT_LOCATION(KAC_GSM_FILE, 4694));
-        CgsDev::Assert::EndAssert();
-        return;   // the X360 falls through into a null deref; bail instead of faulting
-    }
-
-    // X360 `lbz r29, 0xE8(entry)` -> the car TYPE byte, stored into the profile's cached
-    // "current car type" word (Profile +117948, mProfile.meCurrentCarType).
-    const u8 luCarType = lpPlayerCarVehicleListEntry->GetCarType();
+    BrnResource::ECarType lECarType = static_cast<BrnResource::ECarType>(lPlayerCarVehicleListEntry->GetCarType());
 
     BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
-    if (lpProfile == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpProfile != NULL", CGS_ASSERT_LOCATION(KAC_GSM_FILE, 4698));
-        CgsDev::Assert::EndAssert();
-        return;
-    }
-    lpProfile->SetCurrentCarType(static_cast<s32>(luCarType));
+    CGS_ASSERT_AT(lpProfile != 0, "lpProfile != NULL", KAC_GSM_FILE, 4698);
+    lpProfile->SetCurrentCarType(static_cast<s32>(lECarType));
 
-    CgsID lNewCarId = lCarId;
-    lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lNewCarId),
-                      KI_ACTION_PLAYER_CAR_CHANGED, sizeof(CgsID));
+    GameStateModuleIO::GuiUpdatePlayerCarIDAction lGuiUpdatePlayerCarIDAction;
+    lGuiUpdatePlayerCarIDAction.mPlayerCarID = lPlayerCarModelId;
+    lpActionQueue->AddGameAction(lGuiUpdatePlayerCarIDAction);
 }
 
 // --------------------------------------------------------------------------------------------
@@ -1708,62 +1694,46 @@ void GameStateModule::OnSpecialEventPlayerCarChange(CgsID lCarId, CgsID lWheelId
 // ARG SHAPE FROM ASM: identical to OnSpecialEventPlayerCarChange -- r3..r7 are forwarded to it
 // unchanged (the X360 does not even reload them).
 // --------------------------------------------------------------------------------------------
-void GameStateModule::OnPlayerCarChange(CgsID lCarId, CgsID lWheelId,
-                                        GameStateModuleIO::GameActionQueue* lpQueue,
-                                        bool lbUpdateProfile)
+void GameStateModule::OnPlayerCarChange(CgsID lPlayerCarModelId, CgsID lWheelModelId,
+                                        GameStateModuleIO::GameActionQueue* lpActionQueue,
+                                        bool lbSetAsSpawnCar)
 {
-    mActivePlayerCarId   = lCarId;
-    mActivePlayerWheelId = lWheelId;
+    // DWARF BrnGameStateModule.cpp:4330..:4366: lSetPlayerOpponentsAction, lpOpponentSet, lpProgressionData,
+    // lCarId, then liOpponentIndex / liOpponentCount inside the opponent-set block. The members keep their tree
+    // names (SetCurrentCarId / SetCurrentWheelId are header-inline).
+    mActivePlayerCarId   = lPlayerCarModelId;
 
     // The X360 zeroes the opponent array's count word BEFORE the forwarded call (the local lives
     // across it), i.e. Array<CgsID,7>::Construct().
-    CgsContainers::Array<s64, 7> laOpponentCarIds;
-    laOpponentCarIds.Construct();
+    GameStateModuleIO::SetPlayerOpponentsAction lSetPlayerOpponentsAction;
+    lSetPlayerOpponentsAction.maOpponents.Construct();
+    mActivePlayerWheelId = lWheelModelId;
 
-    OnSpecialEventPlayerCarChange(lCarId, lWheelId, lpQueue, lbUpdateProfile);
+    OnSpecialEventPlayerCarChange(lPlayerCarModelId, lWheelModelId, lpActionQueue, lbSetAsSpawnCar);
 
     const BrnProgression::ProgressionData* lpProgressionData = mProgressionManager.GetProgressionData();
-    if (lpProgressionData == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpProgressionData != NULL", CGS_ASSERT_LOCATION(KAC_GSM_FILE, 4636));
-        CgsDev::Assert::EndAssert();
-    }
-    else
-    {
-        const CgsID lOriginalCarId = GetOriginalCarId(lCarId);
-        // X360 `extsb r5, r3` -- the rank is sign-extended from a BYTE before the lookup.
-        const s32 liProgressionRank =
-            static_cast<s32>(static_cast<s8>(mProgressionManager.GetProgressionRank()));
+    CGS_ASSERT_AT(lpProgressionData != 0, "lpProgressionData != NULL", KAC_GSM_FILE, 4636);
 
-        const BrnProgression::CarOpponentSet* lpCarOpponentSet =
-            lpProgressionData->FindCarOpponentSet(lOriginalCarId, liProgressionRank);
-        if (lpCarOpponentSet != 0)
+    // X360 `extsb r5, r3` -- the rank is sign-extended from a BYTE before the lookup.
+    CgsID lCarId = GetOriginalCarId(lPlayerCarModelId);
+    const BrnProgression::CarOpponentSet* lpOpponentSet =
+        lpProgressionData->FindCarOpponentSet(lCarId, static_cast<s32>(static_cast<s8>(mProgressionManager.GetProgressionRank())));
+    if (lpOpponentSet != 0)
+    {
+        s32 liOpponentIndex;
+        // rw::math::vpu::Min<int> (DWARF call list): the operands are references, so the count member is
+        // re-read after the compare (ARTIST 0x82396C54..0x82396C64).
+        s32 liOpponentCount = rw::math::vpu::Min(lpOpponentSet->GetOpponentCount(),
+                                                 static_cast<s32>(CgsContainers::Array<s64, 7>::KU_SIZE));
+        for (liOpponentIndex = 0; liOpponentIndex < liOpponentCount; ++liOpponentIndex)
         {
-            s32 liOpponents = lpCarOpponentSet->GetOpponentCount();
-            if (liOpponents >= static_cast<s32>(CgsContainers::Array<s64, 7>::KU_SIZE))
-            {
-                liOpponents = static_cast<s32>(CgsContainers::Array<s64, 7>::KU_SIZE);
-            }
-            for (s32 liCarOpponentIndex = 0; liCarOpponentIndex < liOpponents; ++liCarOpponentIndex)
-            {
-                if (liCarOpponentIndex < 0 || liCarOpponentIndex >= lpCarOpponentSet->GetOpponentCount())
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        "liCarOpponentIndex >= 0 && liCarOpponentIndex < miOpponentCount",
-                        CGS_ASSERT_LOCATION(KAC_OPPONENTDATA_FILE, 224));
-                    CgsDev::Assert::EndAssert();
-                }
-                laOpponentCarIds.Append(
-                    static_cast<s64>(lpCarOpponentSet->GetCarOpponent(liCarOpponentIndex)->GetCarId()));
-            }
+            lSetPlayerOpponentsAction.maOpponents.Append(
+                static_cast<s64>(lpOpponentSet->GetCarOpponent(liOpponentIndex)->GetCarId()));
         }
     }
 
     // X360 `li r6, 0x40` -- the whole Array<CgsID,7> (7*8 elements + count) goes on the wire.
-    lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&laOpponentCarIds),
-                      KI_ACTION_CAR_OPPONENT_SET, sizeof(laOpponentCarIds));
+    lpActionQueue->AddGameAction(lSetPlayerOpponentsAction);
 }
 
 // ============================================================================

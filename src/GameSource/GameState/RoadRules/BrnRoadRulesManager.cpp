@@ -800,9 +800,18 @@ void RoadRulesManager::Update(const GameStateModuleIO::ControllerInput*         
     UpdateActiveRoadRule(lpOutputBuffer, lpGameActionQueue, lbStartEventPressed, lbDisableSwitchingOnline,
                          leFreeburnChallengeStyle);
 
-    if (IsRoadRuleTime(meActiveRoadRule))
+    // ARTIST tests the rule at 0x823534D0 as `addi -1 / cmplwi 1 / bgt` with no bool materialised: the range
+    // test two stacked case labels lower to. IsRoadRuleTime inlined as a call gives `cmpwi 2 / cmpwi 1` and a
+    // bool (the form ARTIST shows at 0x82353530, inside the showtime block below).
+    switch (meActiveRoadRule)
     {
-        UpdateTimeRule(lpOutputBuffer, lfTimeStep);
+        case E_ACTIVE_ROAD_RULE_OFFLINE_TIME:
+        case E_ACTIVE_ROAD_RULE_ONLINE_TIME:
+            UpdateTimeRule(lpOutputBuffer, lfTimeStep);
+            break;
+
+        default:
+            break;
     }
 
     // Showtime started on a road: switch the selection to the crash rule of the matching flavour

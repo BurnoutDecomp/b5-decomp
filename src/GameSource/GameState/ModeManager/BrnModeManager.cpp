@@ -1623,9 +1623,7 @@ void ModeManager::SetupOpponentData(const StartGameModeParams* lpStartGameModePa
             const s32 liOpponentCount    = lpOpponentSet->GetOpponentCount();
             const s32 liCarOpponentIndex = static_cast<s32>(
                 lpStartGridSlot->GetOpponentIndex() % static_cast<u32>(liOpponentCount));
-            CGS_ASSERT_AT(liCarOpponentIndex >= 0 && liCarOpponentIndex < liOpponentCount,
-                       "liCarOpponentIndex >= 0 && liCarOpponentIndex < miOpponentCount", "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\progression\\BrnOpponentData.h", 224);
-                                                                              // BrnOpponentData.h:224
+            // The bounds assert (BrnOpponentData.h:224) is GetCarOpponent's own.
             const BrnProgression::CarOpponent* lpCarOpponent =
                 lpOpponentSet->GetCarOpponent(liCarOpponentIndex);
 

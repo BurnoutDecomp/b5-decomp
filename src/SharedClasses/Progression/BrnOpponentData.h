@@ -3,6 +3,12 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // CgsID
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (GetCarOpponent's bounds assert)
+
+// ARTIST's baked header path (0x820229D8).
+#ifndef BRN_OPPONENT_DATA_ASSERT_FILE
+#define BRN_OPPONENT_DATA_ASSERT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\progression\\BrnOpponentData.h"
+#endif
 
 // =============================================================================
 // BrnOpponentData.h  (OWNING HEADER for BrnProgression::CarOpponent / CarOpponentSet)
@@ -51,15 +57,19 @@ struct CarOpponentSet
     void               Construct(CgsID lPlayerCarId, s32 liRank, s32 liOpponentCount);
     void               SetCarOpponent(s32 liIndex, const CarOpponent* lpCarOpponent);
 
-    // DEFINED INLINE, same precedent as GetPlayerCarId/GetRank above: at the one call site
-    // reconstructed so far -- GameStateModule::OnPlayerCarChange @0x82396B88 -- the X360 emits
-    // NO call for either. It reads the count as `lwz r11, 0x8C(set)` and walks the opponents as
-    // `ld r11, 0(r30); r30 += 0x10`, carrying the console's own bounds assert
-    // ("liCarOpponentIndex >= 0 && liCarOpponentIndex < miOpponentCount", BrnOpponentData.h:224)
-    // at the call site. Defining them here keeps that call site free of raw offsets.
+    // DEFINED INLINE (DWARF BrnOpponentData.h:110 / :113, no .cpp entry): the X360 emits NO call for either, at
+    // GameStateModule::OnPlayerCarChange @0x82396B88 or ModeManager::SetupOpponentData @0x82329348. GetCarOpponent
+    // carries the bounds assert ARTIST fires at the call sites (`li r5,0xE0` at 0x82396CA0, the header's line 224)
+    // under the header's own path (0x820229D8); callers must not restate it.
     // ⚠️ FLAG: if the OpponentData TU later recovers out-of-line bodies for these two, move them
     // there and delete these -- do not end up with both.
-    const CarOpponent* GetCarOpponent(s32 liIndex) const { return &maCarOpponents[liIndex]; }
+    const CarOpponent* GetCarOpponent(s32 liCarOpponentIndex) const
+    {
+        CGS_ASSERT_AT(liCarOpponentIndex >= 0 && liCarOpponentIndex < miOpponentCount,
+                      "liCarOpponentIndex >= 0 && liCarOpponentIndex < miOpponentCount",
+                      BRN_OPPONENT_DATA_ASSERT_FILE, 224);
+        return &maCarOpponents[liCarOpponentIndex];
+    }
     s32                GetOpponentCount() const          { return miOpponentCount; }
 
 private:

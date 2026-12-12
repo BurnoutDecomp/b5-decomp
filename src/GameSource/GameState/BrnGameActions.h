@@ -117,6 +117,7 @@ enum EGameActionType
     //        OnlinePlayerRemovedAction::SetActiveRaceCarIndex @0x823A2610.                DWARF 212
     E_ACTION_SOUND_TRIGGER              = 218,   // DWARF 210 (+8 X360); size 32  BAND
     E_ACTION_ONLINE_PLAYER_ADDED        = 219,   // DWARF 211 (+8 X360); size 40  BAND
+    E_ACTION_SET_PLAYER_OPPONENTS       = 4,     // DWARF BrnGameActions.h; size 64 (OnPlayerCarChange: li r5,4 ; li r6,0x40 at 0x82396CDC)
     E_ACTION_SETUP_NETWORK_CAR          = 5,     // DWARF BrnGameActions.h (was placeholder 221)
     // The car-select / profile-car answers ProcessGameEvents posts; each value and size is the
     // id/size pair at its post, the names are the debug-info ones at the band's shift.
@@ -4130,6 +4131,16 @@ struct GuiUpdatePlayerCarIDAction : public GameAction<E_ACTION_GUI_UPDATE_PLAYER
     CgsID mPlayerCarID;                                        // +0x00
 };
 CGS_STATIC_ASSERT((sizeof(GuiUpdatePlayerCarIDAction) == 8), "GuiUpdatePlayerCarIDAction is 8 bytes");
+
+// 4 -- the AI opponent car ids for the car the player now drives. DWARF BrnGameActions.h:726 declares
+// `Array<CgsID,7u> maOpponents`; GameStateModule::OnPlayerCarChange posts 64 bytes (0x82396CDC: li r6,0x40),
+// seven 8-byte ids plus the count word. The array is spelled with the signed 64-bit element ARTIST's own
+// symbol names (`Array<__int64,7>::Append` 0x8235C7C8).
+struct SetPlayerOpponentsAction : public GameAction<E_ACTION_SET_PLAYER_OPPONENTS>
+{
+    CgsContainers::Array<s64, 7> maOpponents;   // +0x00
+};
+CGS_STATIC_ASSERT((sizeof(SetPlayerOpponentsAction) == 64), "SetPlayerOpponentsAction is 64 bytes");
 
 // 112 -- the district/county the player has just entered.
 struct WorldRegionChangeAction : public GameAction<E_ACTION_WORLD_REGION_CHANGE>

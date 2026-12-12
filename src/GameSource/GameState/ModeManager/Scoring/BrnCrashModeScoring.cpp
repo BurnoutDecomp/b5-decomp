@@ -512,7 +512,10 @@ namespace BrnGameState
                 "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
                 "../GameState/ModeManager/Scoring/BrnCrashModeScoring.cpp", 836 /* ARTIST 0x82312A64 */);
 
-        return lfTimeSinceCrash < 5.0f;
+        // DWARF BrnCrashModeScoring.cpp:44 names the 5.0 threshold KF_CRASH_BECOMES_INACTIVE_TIME; ARTIST loads
+        // it from 0x82020F98 here (0x82312A80) and so do the later 5.0 readers of the unity, RoadRulesManager::Update
+        // (0x823533A0) among them, which reach it from one anchor with the 3.0 at 0x82020F90.
+        return lfTimeSinceCrash < KF_CRASH_BECOMES_INACTIVE_TIME;
     }
 
     // ------------------------------------------------------------------------
@@ -867,6 +870,8 @@ namespace BrnGameState
     //   flt_82020F9C 3E99999A  0.3f            flt_82001DA0 3F000000  0.5f
     //   flt_820211D4 40800000  4.0f            flt_820211C8 40C00000  6.0f
     //   flt_82022E34 41A00000 20.0f            flt_82002514 B4000000 -1.1920929e-07
+    // (State r55: KF_CRASH_BECOMES_INACTIVE_TIME is read by IsActiveCrash now, which makes the unity's 5.0 loads reuse
+    // it; RoadRulesManager::Update went exact on that.)
     // FAKEMATCH (unresolved difference, state r47): the verified baseline keeps these five file-scope names, which
     // DWARF does not list, and the nine floats of DWARF BrnCrashModeScoring.cpp:25..:50 (KF_MIN_LINEAR_SPEED ..
     // KF_RESET_COMBO_GRACE_PERIOD, values 0x82020F80..0x82020FA0) stay as literals. Faithful form measured: naming the
