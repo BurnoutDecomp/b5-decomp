@@ -6,8 +6,8 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Graphics/Instances/CgsInstance.h"   // the on-disc InstanceList/Instance layout
+#include "GameShared/GameClasses/Graphics/CgsModel.h"                // Model::GetNumLods / GetLodDistance
 #define CGS_ARTIST_CGSINSTANCELISTRESOURCETYPE_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/Instances/CgsInstanceListResourceType.cpp"
-#define CGS_ARTIST_FILE_CGSMODEL_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\CgsModel.h"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsGraphics::InstanceListResourceType::GetTypeID  @ 0x827E6EE8  (EXECUTED in goal trace)
 //   CgsGraphics::InstanceListResourceType::FixDown    @ 0x827F94C8
@@ -19,50 +19,10 @@
 // LOD radius from its model's coarsest LOD.
 //
 // The instance array is an ON-DISK resource (relocated by FixUp/FixDown), so it has
-// the X360 32-bit layout: 80-byte stride, 4-byte pointer slots. Pointer fields are
-// therefore modelled as load-relative u32 + PointerFromU32 (the committed
-// VehicleListResourceType / CgsInstance.cpp convention) so the struct offsets and
-// the stride-80 walk are correct on the 64-bit host.
+// the X360 32-bit layout: 80-byte stride, 4-byte pointer slots (CgsInstance.h's Ptr32).
 
 namespace CgsGraphics
 {
-    template <typename T>
-    static T* PointerFromU32(u32 luAddress)
-    {
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(luAddress));
-    }
-
-    // The on-disc InstanceList / Instance layout now lives in the committed
-    // CgsInstance.h (32-bit slots, 16-byte header, 80-byte element). The TU-local
-    // mirrors this file used to carry are gone -- they had drifted to host-width
-    // pointers, which put muArraySize at byte +8 and spliced the instance-buffer slot
-    // with it.
-
-    // ---------------------------------------------------------------------------
-    // FLAG: minimal slice of the (NOT committed) CgsModel body. Only the two members
-    // PostFixUp reads are modelled, at their X360 BYTE offsets -- the asm loads are
-    // byte-displacement, NOT dword-scaled (the Hex-Rays `*(LODWORD(v6)+8/+18)` render
-    // is a byte-pointer index, so the bytes are +0x08 and +0x12, not +0x20/+0x48):
-    //   muLodRadii  @ +0x08 (asm `lwz r11,8(r31)`)  load-relative u32 -> const f32* radius table
-    //   muNumLods   @ +0x12 (asm `lbz r11,0x12(r31)`) 8-bit LOD count
-    // The X360 inlines GetNumLods()/GetLodRadius(); modelled here as inline accessors
-    // over those fields (the radius table is itself an on-disk u32 ptr -> PointerFromU32).
-    // Padding/field names INFERRED; offsets verified vs the asm.
-    // ---------------------------------------------------------------------------
-    struct SerialisedModel
-    {
-        u8  maPad0[8];      // +0x00..+0x08
-        u32 muLodRadii;     // +0x08  (lwz 8) coarsest-first radius table (u32 ptr)
-        u8  maPad12[6];     // +0x0C..+0x12
-        u8  muNumLods;      // +0x12  (lbz 0x12) number of LODs (BYTE)
-
-        u32 GetNumLods() const { return muNumLods; }
-        f32 GetLodRadius(u32 luIndex) const { return PointerFromU32<f32>(muLodRadii)[luIndex]; }
-    };
-
-    CGS_STATIC_ASSERT((offsetof(SerialisedModel, muLodRadii) == 8),  "muLodRadii must be at +0x08 (lwz 8)");
-    CGS_STATIC_ASSERT((offsetof(SerialisedModel, muNumLods)  == 18), "muNumLods must be at +0x12 (lbz 0x12)");
-
     static const u32 KU_INSTANCE_STRIDE = 80;   // bytes per Instance (X360 v4 += 80)
 
     CGS_STATIC_ASSERT((sizeof(Instance) == KU_INSTANCE_STRIDE), "Instance must be 80 bytes (X360 stride)");
@@ -116,35 +76,25 @@ namespace CgsGraphics
     // The third is the inlined CgsModel LOD-accessor's own bounds check (its baked
     // path points at CgsModel.h:367, but it is a plain CGS_ASSERT here — no baked
     // line numbers). The X360 `result` is the EndAssert() artifact; void by contract.
-    void InstanceListResourceType::PostFixUp(void* lpResource, const rw::Resource& lrResource) const
+    //
+    // Locals and calls follow DWARF CgsInstanceListResourceType.cpp:239..:243 (lpInstanceList, luI, lpInstance, lpModel; calls
+    // InstanceList::GetInstance, Instance::GetModel, Model::GetLodDistance): the real Model and Instance types, no local view of
+    // the model. ARTIST inlines GetInstance (its CgsInstance.h:268 bounds assert, 0x827E6F54) and Model::GetLodDistance
+    // (CgsModel.h:367 `luLodIndex < GetNumLods()`, 0x827E6FCC) around the two asserts :245 / :246.
+    void InstanceListResourceType::PostFixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        (void)lrResource;
+        InstanceList* lpInstanceList = static_cast<InstanceList*>(lpResource);
 
-        InstanceList* lpList = static_cast<InstanceList*>(lpResource);
-
-        if (lpList->muArraySize)   // if ( a2[1] )
+        for (u32 luI = 0; luI < lpInstanceList->muArraySize; ++luI)
         {
-            for (u32 luI = 0; luI < lpList->muArraySize; ++luI)
-            {
-                // v5 = mpaInstances + luI*80 (Instance*); v6 = *v5 = mpModel.
-                Instance* lpInstance = lpList->GetInstance(luI);
-                SerialisedModel* lpModel = PointerFromU32<SerialisedModel>(lpInstance->mpModel.muSlot);
+            Instance* lpInstance = lpInstanceList->GetInstance(luI);
+            Model* lpModel = lpInstance->GetModel();
 
-                CGS_ASSERT_AT(lpModel != 0, "lpModel", CGS_ARTIST_CGSINSTANCELISTRESOURCETYPE_FILE, 245);                          // :245
-                CGS_ASSERT_AT(lpModel->GetNumLods() > 0, "lpModel->GetNumLods() > 0", CGS_ARTIST_CGSINSTANCELISTRESOURCETYPE_FILE, 246); // :246
-                if (lpModel->GetNumLods() == 0)
-                {
-                    continue;
-                }
+            CGS_ASSERT_AT(lpModel != 0, "lpModel", CGS_ARTIST_CGSINSTANCELISTRESOURCETYPE_FILE, 245);                          // :245
+            CGS_ASSERT_AT(lpModel->GetNumLods() > 0, "lpModel->GetNumLods() > 0", CGS_ARTIST_CGSINSTANCELISTRESOURCETYPE_FILE, 246); // :246
 
-                u32 luLastLod = lpModel->GetNumLods() - 1;          // v8 = dword18 - 1
-
-                // Inlined CgsModel LOD-accessor bounds assert (X360 re-tests dword18).
-                CGS_ASSERT_AT(lpModel->GetNumLods() != 0, "Invalid LOD index", CGS_ARTIST_FILE_CGSMODEL_H, 367);        // CgsModel.h:367
-
-                f32 lfRadius = lpModel->GetLodRadius(luLastLod);    // table[v8]
-                lpInstance->mfMaxDrawDistanceSq = lfRadius * lfRadius;   // v5[3]
-            }
+            lpInstance->mfMaxDrawDistanceSq = lpModel->GetLodDistance(lpModel->GetNumLods() - 1);
+            lpInstance->mfMaxDrawDistanceSq *= lpInstance->mfMaxDrawDistanceSq;
         }
     }
 
@@ -160,4 +110,3 @@ namespace CgsGraphics
     }
 }
 
-#undef CGS_ARTIST_FILE_CGSMODEL_H

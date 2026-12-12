@@ -41,6 +41,9 @@ void CgsXOverlapped::Construct()
     // (`li r10,7 ; mtctr ; stw r11,0(r3) ; addi r3,r3,4 ; bdnz`, 0x828D72C4..0x828D72D4). That is the XDK's own expansion of
     // a constant-size memset of the object (the struct-member stores this body once spelled out give seven straight stw);
     // the pseudocode's returned advanced pointer is the same memset register artifact. No DWARF entry (X360-only class).
+    // Basis: the XDK's idiom for clearing a Win32 structure is ZeroMemory (xbox/winbase.h:79 -> RtlZeroMemory), which is
+    // `memset((Destination),0,(Length))` (xbox/winnt.h:4837), so a constant-size memset is the call the XDK itself spells.
+    // The XDK headers hold no XOVERLAPPED-specific use of it; for this class only the ARTIST store loop above supports the memset.
     memset(&mOverlapped, 0, sizeof(mOverlapped));
 }
 

@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // gpDebugPrint / gxMessageFilterFlags (the console's own trace)
 
 #include "GameShared/GameClasses/System/Timer/CgsTimeUtils.h"   // CgsSystem::GetSystemTimerBaseTime / GetSystemTimerFrequency (the PS3 body calls both, 0xCB2270)
+#include "rw/core/stdc/util.h"   // rw::core::stdc::Min (DWARF CgsFrameRate.cpp:223)
 #include <xtl.h>   // QueryPerformanceCounter / QueryPerformanceFrequency
                        // -- the console calls QueryPerformanceCounter directly at 0x828D778C.
 #define CGS_ARTIST_CGSFRAMERATE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\Timer/CgsFrameRate.cpp"
@@ -81,38 +82,44 @@ namespace CgsSystem
     // @ 0x828D7770. Local names are the DWARF's (CgsFrameRate.cpp:148-150, 170, 196, 231).
     s32 FrameRateManager::UpdatePostRenderWait(s32 liMinSimulationSteps, s32 liMaxSimulationSteps)
     {
-        const s64 li64Time = PerformanceCounter();   // asm 0x828D778C
+        s64 li64Time;
+        s64 li64TimeBehind;
+        s32 liNumSimulationStepsRequired;
 
-        if (!mbPaused && miNumSimulationSteps + miPrevNumSimulationStepsRequired <= 0)
-        {
-            miPrevNumSimulationStepsRequired = liMinSimulationSteps;
-            mi64PrevFrameTime = li64Time;
-            return liMinSimulationSteps;
-        }
+        li64Time = PerformanceCounter();   // asm 0x828D778C
 
-        // ---- the debt -------------------------------------------------------------------
-        // asm 0x828D77A0-D8 (the accumulate) and 0x828D77F4 (the paused arm, which pins the
-        // debt at -1 so no catch-up is ever requested while paused).
-        s64 li64TimeBehind = -1;
         if (!mbPaused)
         {
+            // asm 0x828D77A0-AC: the sum is stored (0x2C) before the early-return test.
             miNumSimulationSteps += miPrevNumSimulationStepsRequired;
-            mi64TotalTime        += (li64Time - mi64PrevFrameTime);
-
-            const s64 li64SimulationTime =
-                mi64SimulationTimeStepCycles * static_cast<s64>(miNumSimulationSteps);
-            li64TimeBehind = mi64TotalTime - li64SimulationTime;
+            if (miNumSimulationSteps > 0)
+            {
+                // asm 0x828D77B4-D8 (the accumulate), laid out before the early-return arm as ARTIST has it (0x828D77DC).
+                mi64TotalTime += (li64Time - mi64PrevFrameTime);
+                s64 li64SimulationTime = mi64SimulationTimeStepCycles * static_cast<s64>(miNumSimulationSteps);
+                li64TimeBehind = mi64TotalTime - li64SimulationTime;
+            }
+            else
+            {
+                miPrevNumSimulationStepsRequired = liMinSimulationSteps;
+                mi64PrevFrameTime = li64Time;
+                return liMinSimulationSteps;
+            }
+        }
+        else
+        {
+            // asm 0x828D77F4: the paused arm pins the debt at -1 so no catch-up is ever requested while paused.
+            li64TimeBehind = -1;
         }
         mi64PrevFrameTime = li64Time;   // asm 0x828D7800, taken on both arms
 
         // ---- how many steps are owed ----------------------------------------------------
-        s32 liNumSimulationStepsRequired = liMinSimulationSteps;
+        liNumSimulationStepsRequired = liMinSimulationSteps;
         if (li64TimeBehind > mi64FramerateToleranceCycles)
         {
-            const s64 li64Numerator = li64TimeBehind + mi64SimulationTimeStepCycles
-                                      - mi64FramerateToleranceCycles - 1;
             liNumSimulationStepsRequired = liMinSimulationSteps
-                + static_cast<s32>(li64Numerator / mi64SimulationTimeStepCycles);
+                + static_cast<s32>((li64TimeBehind + mi64SimulationTimeStepCycles - mi64FramerateToleranceCycles - 1)
+                                   / mi64SimulationTimeStepCycles);
         }
 
         // ---- the max clamp, and the backlog repair --------------------------------------
@@ -129,9 +136,10 @@ namespace CgsSystem
             // deliberately skips it (it wants the backlog kept).
             if (meFramerateType != E_FRAMERATEMANAGER_MULTIPLE_UNCAPPED && !mbPaused)
             {
-                mi64TotalTime += static_cast<s64>(liMaxSimulationSteps - liMinSimulationSteps)
-                                     * mi64SimulationTimeStepCycles
-                               - li64TimeBehind;
+                s64 li64RepairedTime = static_cast<s64>(liMaxSimulationSteps - liMinSimulationSteps)
+                                           * mi64SimulationTimeStepCycles
+                                     - li64TimeBehind;
+                mi64TotalTime += li64RepairedTime;
             }
         }
         else
@@ -152,9 +160,10 @@ namespace CgsSystem
         if (miNumExtraSimulationUpdatesRequested > 0
             && liNumSimulationStepsRequired == liMinSimulationSteps)
         {
-            const s32 liHeadroom = liMaxSimulationSteps - liMinSimulationSteps;
-            if (miNumExtraSimulationUpdatesRequested >= liHeadroom)
-                miNumExtraSimulationUpdatesRequested = liHeadroom;   // DWARF: rw::core::stdc::Min
+            // DWARF CgsFrameRate.cpp:223..:225 calls rw::core::stdc::Min (util.h:55): ARTIST selects the smaller of the request
+            // and the headroom in a register and stores it once (0x828D78B8-D4, `cmpw ; blt ; mr`).
+            miNumExtraSimulationUpdatesRequested = rw::core::stdc::Min(
+                miNumExtraSimulationUpdatesRequested, liMaxSimulationSteps - liMinSimulationSteps);
 
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
@@ -169,8 +178,8 @@ namespace CgsSystem
 
             // asm 0x828D7944-5C: charge the inserted steps to the clock so they are not
             // handed back again next frame.
-            mi64TotalTime += mi64SimulationTimeStepCycles
-                                 * static_cast<s64>(miNumExtraSimulationUpdatesRequested);
+            s64 li64ExtraTime = mi64SimulationTimeStepCycles * static_cast<s64>(miNumExtraSimulationUpdatesRequested);
+            mi64TotalTime += li64ExtraTime;
         }
 
         miNumExtraSimulationUpdatesRequested = 0;   // asm 0x828D7964

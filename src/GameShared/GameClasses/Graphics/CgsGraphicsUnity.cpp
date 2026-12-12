@@ -6,6 +6,12 @@
 // was parsed before CgsMaterialAnimation.h in this unit. A symbol emitted first in the plain .data makes the XDK
 // anchor the three animation pointers on the first one; with something before them it anchors on the highest
 // (ARTIST `addi r30,r11,0xf50` in SteppedLoopAnimation::OnCalculateOffset 0x827F0290, loads at -4 / 0).
+// A header's assert path depends on the unit that holds the body: ARTIST's own copies of CgsInstance.h's GetInstance and
+// CgsModel.h's GetLodDistance load the relative spelling at 0x822A3DC0 / 0x822A0C30 (the defaults of the two path macros) and
+// the lowercase absolute spelling where this unit inlines them into InstanceListResourceType::PostFixUp (0x827E6F24 /
+// 0x827E6F34: `d:\p4\b5_main\burnout\main\code\gameshared\gameclasses\graphics\CgsModel.h` and `...\instances\CgsInstance.h`).
+#define CGS_ARTIST_CGSMODEL_RELATIVE_HEADER "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\CgsModel.h"
+#define CGS_ARTIST_CGSINSTANCE_H_PATH "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\instances\\CgsInstance.h"
 #include <exception>
 #include "CgsMaterialAssembly.cpp"
 #include "CgsModel.cpp"

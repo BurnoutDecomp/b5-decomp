@@ -18,7 +18,9 @@
 // All member reads are BY NAME; offsets quoted in CgsModel.h match the asm
 // (lbz 0x10/0x12, lwz 0/4/8 of `this`).
 
+#ifndef CGS_ARTIST_CGSMODEL_RELATIVE_HEADER
 #define CGS_ARTIST_CGSMODEL_RELATIVE_HEADER "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.h"
+#endif
 #define CGS_ARTIST_CGSMODEL_CPP "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.cpp"
 
 namespace CgsGraphics
@@ -204,43 +206,43 @@ namespace ModelInstanceCollector
     // through a named object or an array subscript.
 
     // 0x83010F94 -- Begin sets, End clears; Add/End/Flush assert on it.
-    bool sbIsDuringInstanceCollection = false;
+    static bool sbIsDuringInstanceCollection = false;
     // 0x83010F98 -- how many entries of the buffer are live.
-    int siInstanceRenderingBufferLength = 0;
+    static int siInstanceRenderingBufferLength = 0;
     // 0x83010A70 -- the submission buffer (console: 100 * 12 bytes).
-    ModelInstanceInfo saInstanceRenderingBufferArray[KI_MAX_INSTANCES_PER_COLLECTION_PASS];
+    static ModelInstanceInfo saInstanceRenderingBufferArray[KI_MAX_INSTANCES_PER_COLLECTION_PASS];
     // 0x83010A44 -- one group's world matrices, gathered for the shader upload.
     // Console span 0x83010A44..0x83010A58 == 5 * 4 bytes, which is what pins the
     // group ceiling at Model::KU_MAX_INSTANCES_PER_GROUP.
-    const rw::math::vpu::Matrix44Affine* saInstanceGroupMatrixArray[Model::KU_MAX_INSTANCES_PER_GROUP];
+    static const rw::math::vpu::Matrix44Affine* saInstanceGroupMatrixArray[Model::KU_MAX_INSTANCES_PER_GROUP];
     // 0x83011310 -- one group's per-instance stream data (constant 7's xyz lanes).
-    rw::math::vpu::Vector4 saInstanceGroupStreamDataArray[Model::KU_MAX_INSTANCES_PER_GROUP];
+    static rw::math::vpu::Vector4 saInstanceGroupStreamDataArray[Model::KU_MAX_INSTANCES_PER_GROUP];
 
     // ---- Pass parameters, latched by BeginInstanceCollection ----------------
-    CgsGraphics::DispatchFrame* spDispatchFrame = 0;            // 0x83010A64
+    static CgsGraphics::DispatchFrame* spDispatchFrame = 0;            // 0x83010A64
     // 0x83010A58. Latched by Begin and read by NO recovered function -- faithful
     // dead state, kept because the store is in the asm.
-    const rw::math::vpu::Matrix44* spCameraViewProjection = 0;
-    s32  siModelOnlyDisplayList = 0;                            // 0x83010A5C
-    s32  siOpaqueList = 0;                                      // 0x83010A6C
-    s32  siTransparentList = 0;                                 // 0x83010A68
-    u8   su8PreZList = 0;                                       // 0x83010A60
-    bool sbEnableZOnlyRenderPath = false;                       // 0x83010A61
+    static const rw::math::vpu::Matrix44* spCameraViewProjection = 0;
+    static s32  siModelOnlyDisplayList = 0;                            // 0x83010A5C
+    static s32  siOpaqueList = 0;                                      // 0x83010A6C
+    static s32  siTransparentList = 0;                                 // 0x83010A68
+    static u8   su8PreZList = 0;                                       // 0x83010A60
+    static bool sbEnableZOnlyRenderPath = false;                       // 0x83010A61
 
     // ---- Tunables (X360 .data @ 0x82F30F58..0x82F30F64, CgsModel.cpp:645-648)
     // These four live in INITIALISED data (their neighbours at 0x82F30F4C..54 are
     // relocated string pointers), so each shipped non-zero; the flush reloads
     // them every iteration, which is why they are mutable globals here too
     // rather than folded constants.
-    int  siMaxInstancesPerCollectionPass = KI_MAX_INSTANCES_PER_COLLECTION_PASS;  // 0x82F30F58
-    int  siMaxInstancesPerGroup = static_cast<int>(Model::KU_MAX_INSTANCES_PER_GROUP); // 0x82F30F5C
+    static int  siMaxInstancesPerCollectionPass = KI_MAX_INSTANCES_PER_COLLECTION_PASS;  // 0x82F30F58
+    static int  siMaxInstancesPerGroup = static_cast<int>(Model::KU_MAX_INSTANCES_PER_GROUP); // 0x82F30F5C
     // 0x82F30F60. A run shorter than this is dropped instead of drawn. A run is
     // always >= 1 entry long, so the only shipped values that keep props on
     // screen are 0 or 1 -- behaviourally identical. Modelled as 1.
-    int  siMinInstancesPerGroup = 1;
+    static int  siMinInstancesPerGroup = 1;
     // 0x82F30F64. When false the flush treats the buffer as empty (and clears
     // it), i.e. the whole instanced path is off.
-    bool sbInstanceRenderingEnabled = true;
+    static bool sbInstanceRenderingEnabled = true;
 
     // -------------------------------------------------------------------------
     // operator<  (CgsModel.cpp:609) -- inlined into the std::sort instantiation

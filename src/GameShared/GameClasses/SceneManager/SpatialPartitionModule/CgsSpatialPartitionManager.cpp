@@ -87,22 +87,20 @@ bool SpatialPartitionManager::Prepare(SpatialPartitionConstructParams* lpConstru
             if (mpSpatialPartition == NULL)
             {
                 meSpatialPartitionType = lpConstructParams->meType;
-                if (meSpatialPartitionType == E_SPATIAL_PARTITION_TYPE_SPHERE_TREE)
+                // ARTIST lays the three arms out as `cmplwi r11,1 ; blt (sphere tree) ; beq (loose octree) ; default`
+                // (0x828D002C..0x828D003C): a switch on the type, not an if chain (the chain compares `cmpwi 0` then `cmpwi 1`).
+                switch (meSpatialPartitionType)
                 {
-                    CGS_FAIL_STREAM_AT("Sphere tree is not currently supported - needs updating to suit new scene stuff\n",
-                        CGS_ARTIST_CGSSPATIALPARTITIONMANAGER_FILE, 129);
-                }
-                else if (meSpatialPartitionType != E_SPATIAL_PARTITION_TYPE_LOOSE_OCTREE)
-                {
-                    CGS_FAIL("Scene graph type is unsupported");
-                }
-                else
-                {
-                    void* lpMemory = LooseOctree::operator new(sizeof(LooseOctree), lpSceneAllocator);
-                    if (lpMemory != NULL)
-                        mpSpatialPartition = ::new (lpMemory) LooseOctree();
-                    else
-                        mpSpatialPartition = NULL;
+                    case E_SPATIAL_PARTITION_TYPE_SPHERE_TREE:
+                        CGS_FAIL_STREAM_AT("Sphere tree is not currently supported - needs updating to suit new scene stuff\n",
+                            CGS_ARTIST_CGSSPATIALPARTITIONMANAGER_FILE, 129);
+                        break;
+                    case E_SPATIAL_PARTITION_TYPE_LOOSE_OCTREE:
+                        mpSpatialPartition = new (lpSceneAllocator) LooseOctree();
+                        break;
+                    default:
+                        CGS_FAIL_AT("Scene graph type is unsupported", CGS_ARTIST_CGSSPATIALPARTITIONMANAGER_FILE, 139);
+                        break;
                 }
 
                 // ⭐ THE ASSERT IS THE CONSOLE'S ONLY TEST (:142, `li r5, 142` @0x828D00D8).

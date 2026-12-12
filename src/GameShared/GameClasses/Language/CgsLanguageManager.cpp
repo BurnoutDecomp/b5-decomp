@@ -461,15 +461,17 @@ namespace CgsLanguage
     // English-default literal (used before a locale's string table has loaded its own
     // PrepareFormattingStrings values, and restored by UnloadStringTable), and set the metric
     // flag to true (the X360 build's fallback default).
+    //
+    // Statement order follows the PS3 line table of the same function (CgsLanguageManager.cpp:2374..:2406, 0xBB80B0): the
+    // decimal and thousands separators first (:2374 / :2375), then the currency separator (:2380) between the template strings,
+    // the distance strings (:2396..:2402), the metric flag (:2404) and the two conversion factors last (:2405 / :2406).
     void LanguageManager::PrepareDefaultFormattingStrings()
     {
-        mrLargeDistanceConversion = 0.001f;
         mpGeneralDecimalSeparator = reinterpret_cast<const CgsUnicode::CgsUtf8*>(".");
-        mpGeneralCurrencySeparator = reinterpret_cast<const CgsUnicode::CgsUtf8*>(".");
         mpGeneralThousandsSeparator = reinterpret_cast<const CgsUnicode::CgsUtf8*>(",");
-        mrSmallDistanceConversion = 1.0f;
         mpGeneralPercentage = reinterpret_cast<const CgsUnicode::CgsUtf8*>("%1%");
         mpGeneralXOverY = reinterpret_cast<const CgsUnicode::CgsUtf8*>("%1/%2");
+        mpGeneralCurrencySeparator = reinterpret_cast<const CgsUnicode::CgsUtf8*>(".");
         mpGeneralCurrency = reinterpret_cast<const CgsUnicode::CgsUtf8*>("$%1");
         mpTimeFormatDate = reinterpret_cast<const CgsUnicode::CgsUtf8*>("%1/%2/%3");
         mpTimeFormatAll = reinterpret_cast<const CgsUnicode::CgsUtf8*>("%1:%2:%3");
@@ -487,45 +489,46 @@ namespace CgsLanguage
         mpDistanceFormatLong = reinterpret_cast<const CgsUnicode::CgsUtf8*>("%1km");
         mpDistanceFormatLongL = reinterpret_cast<const CgsUnicode::CgsUtf8*>("%1 Kilometres");
         mbIsUsingMetricUnits = true;
+        // 0x82013F90 holds 0.001f (loaded at 0x8286095C), 0x82001C98 holds 1.0f (0x82860990).
+        mrLargeDistanceConversion = 0.001f;
+        mrSmallDistanceConversion = 1.0f;
     }
+
+    // DWARF CgsLanguageManager.cpp:42..:74: the 25 id pointers are file-scope `const char *` variables of namespace
+    // CgsLanguage printed without `extern` (internal linkage) and without `const` on the pointer, so they live in .data and
+    // PrepareFormattingStrings reloads each from the table (`lwz r4,-0x60(r30)` .. `0(r30)`, r30 = 0x82F333A0). The ids are
+    // the PS3 names; the strings are read from the image (0x820E54E0 ..).
+    // PrepareFormattingStrings' ids, in the console's order: the .data pointers off_82F33340 ..
+    // off_82F333A0 (r30 = 0x82F333A0, read at -0x60 .. 0), each naming a string at
+    // 0x820E54E0 .. 0x820E5760 -- all read out of the image with the verified reader.
+    static const char* KAC_DECIMAL_SEPARATOR                  = "GENERAL_DECIMAL_SEPARATOR";         // off_82F33340
+    static const char* KAC_THOUSANDS_SEPARATOR                = "GENERAL_THOUSANDS_SEPARATOR";       // off_82F33344
+    static const char* KAC_GENERAL_PERCENTAGE_DISPLAY         = "GENERAL_PERCENTAGE_DISPLAY";        // off_82F33348
+    static const char* KAC_GENERAL_X_OVER_Y_DISPLAY           = "GENERAL_X_OVER_Y_DISPLAY";          // off_82F3334C
+    static const char* KAC_CURRENCY_SEPARATOR                 = "GENERAL_CURRENCY_SEPARATOR";        // off_82F33350
+    static const char* KAC_CURRENCY_STRING_WHOLE              = "GENERAL_CURRENCY_NO_DECIMAL";       // off_82F33354
+    static const char* KAC_TIME_FORMAT_DATE                   = "TIME_FORMAT_DATE";                  // off_82F33358
+    static const char* KAC_TIME_FORMAT_ALL                    = "TIME_FORMAT_ALL";                   // off_82F3335C
+    static const char* KAC_TIME_FORMAT_HRS_MINS_SECS          = "TIME_FORMAT_HRS_MINS_SECS";         // off_82F33360
+    static const char* KAC_TIME_FORMAT_MINS_SECS_HNDS         = "TIME_FORMAT_MINS_SECS_HNDS";        // off_82F33364
+    static const char* KAC_TIME_FORMAT_MINS_SECS              = "TIME_FORMAT_MINS_SECS";             // off_82F33368
+    static const char* KAC_TIME_FORMAT_SECS_HNDS              = "TIME_FORMAT_SECS_HNDS";             // off_82F3336C
+    static const char* KAC_TIME_FORMAT_SECS                   = "TIME_FORMAT_SECS";                  // off_82F33370
+    static const char* KAC_TIME_FORMAT_SECS_LONG              = "TIME_FORMAT_SECS_L";                // off_82F33374
+    static const char* KAC_TIME_FORMAT_MIN_SECS_MID_TEXT      = "TIME_FORMAT_MIN_SECS_MID_TEXT";     // off_82F33378
+    static const char* KAC_TIME_FORMAT_MINS_SECS_MID_TEXT     = "TIME_FORMAT_MINS_SECS_MID_TEXT";    // off_82F3337C
+    static const char* KAC_DISTANCE_FORMAT_SHORT              = "DISTANCE_FORMAT_SHORT";             // off_82F33380
+    static const char* KAC_DISTANCE_FORMAT_SHORT_L            = "DISTANCE_FORMAT_SHORT_L";           // off_82F33384
+    static const char* KAC_DISTANCE_FORMAT_LONG               = "DISTANCE_FORMAT_LONG";              // off_82F33388
+    static const char* KAC_DISTANCE_FORMAT_LONG_L             = "DISTANCE_FORMAT_LONG_L";            // off_82F3338C
+    static const char* KAC_DISTANCE_FORMAT_ISMETRIC           = "DISTANCE_FORMAT_ISMETRIC";          // off_82F33390
+    static const char* KAC_DISTANCE_FORMAT_SHORT_IMPERIAL     = "DISTANCE_FORMAT_SHORT_IMPERIAL";    // off_82F33394
+    static const char* KAC_DISTANCE_FORMAT_SHORT_IMPERIAL_L   = "DISTANCE_FORMAT_SHORT_IMPERIAL_L";  // off_82F33398
+    static const char* KAC_DISTANCE_FORMAT_LONG_IMPERIAL      = "DISTANCE_FORMAT_LONG_IMPERIAL";     // off_82F3339C
+    static const char* KAC_DISTANCE_FORMAT_LONG_IMPERIAL_L    = "DISTANCE_FORMAT_LONG_IMPERIAL_L";   // off_82F333A0
 
     namespace
     {
-        // PrepareFormattingStrings' ids, in the console's order: the .data pointers off_82F33340 ..
-        // off_82F333A0 (r30 = 0x82F333A0, read at -0x60 .. 0), each naming a string at
-        // 0x820E54E0 .. 0x820E5760 -- all read out of the image with the verified reader.
-        const char* const KAC_GENERAL_DECIMAL_SEPARATOR           = "GENERAL_DECIMAL_SEPARATOR";          // off_82F33340
-        const char* const KAC_GENERAL_THOUSANDS_SEPARATOR         = "GENERAL_THOUSANDS_SEPARATOR";        // off_82F33344
-        const char* const KAC_GENERAL_PERCENTAGE_DISPLAY          = "GENERAL_PERCENTAGE_DISPLAY";         // off_82F33348
-        const char* const KAC_GENERAL_X_OVER_Y_DISPLAY            = "GENERAL_X_OVER_Y_DISPLAY";           // off_82F3334C
-        const char* const KAC_GENERAL_CURRENCY_SEPARATOR          = "GENERAL_CURRENCY_SEPARATOR";         // off_82F33350
-        const char* const KAC_GENERAL_CURRENCY_NO_DECIMAL         = "GENERAL_CURRENCY_NO_DECIMAL";        // off_82F33354
-        const char* const KAC_TIME_FORMAT_DATE                    = "TIME_FORMAT_DATE";                   // off_82F33358
-        const char* const KAC_TIME_FORMAT_ALL                     = "TIME_FORMAT_ALL";                    // off_82F3335C
-        const char* const KAC_TIME_FORMAT_HRS_MINS_SECS           = "TIME_FORMAT_HRS_MINS_SECS";          // off_82F33360
-        const char* const KAC_TIME_FORMAT_MINS_SECS_HNDS          = "TIME_FORMAT_MINS_SECS_HNDS";         // off_82F33364
-        const char* const KAC_TIME_FORMAT_MINS_SECS               = "TIME_FORMAT_MINS_SECS";              // off_82F33368
-        const char* const KAC_TIME_FORMAT_SECS_HNDS               = "TIME_FORMAT_SECS_HNDS";              // off_82F3336C
-        const char* const KAC_TIME_FORMAT_SECS                    = "TIME_FORMAT_SECS";                   // off_82F33370
-        const char* const KAC_TIME_FORMAT_SECS_L                  = "TIME_FORMAT_SECS_L";                 // off_82F33374
-        const char* const KAC_TIME_FORMAT_MIN_SECS_MID_TEXT       = "TIME_FORMAT_MIN_SECS_MID_TEXT";      // off_82F33378
-        const char* const KAC_TIME_FORMAT_MINS_SECS_MID_TEXT      = "TIME_FORMAT_MINS_SECS_MID_TEXT";     // off_82F3337C
-        const char* const KAC_DISTANCE_FORMAT_SHORT               = "DISTANCE_FORMAT_SHORT";              // off_82F33380
-        const char* const KAC_DISTANCE_FORMAT_SHORT_L             = "DISTANCE_FORMAT_SHORT_L";            // off_82F33384
-        const char* const KAC_DISTANCE_FORMAT_LONG                = "DISTANCE_FORMAT_LONG";               // off_82F33388
-        const char* const KAC_DISTANCE_FORMAT_LONG_L              = "DISTANCE_FORMAT_LONG_L";             // off_82F3338C
-        const char* const KAC_DISTANCE_FORMAT_ISMETRIC            = "DISTANCE_FORMAT_ISMETRIC";           // off_82F33390
-        const char* const KAC_DISTANCE_FORMAT_SHORT_IMPERIAL      = "DISTANCE_FORMAT_SHORT_IMPERIAL";     // off_82F33394
-        const char* const KAC_DISTANCE_FORMAT_SHORT_IMPERIAL_L    = "DISTANCE_FORMAT_SHORT_IMPERIAL_L";   // off_82F33398
-        const char* const KAC_DISTANCE_FORMAT_LONG_IMPERIAL       = "DISTANCE_FORMAT_LONG_IMPERIAL";      // off_82F3339C
-        const char* const KAC_DISTANCE_FORMAT_LONG_IMPERIAL_L     = "DISTANCE_FORMAT_LONG_IMPERIAL_L";    // off_82F333A0
-
-        // The two unit systems' metres -> display-unit factors (image .rdata, verified reader).
-        const f32 KF_METRIC_LARGE_DISTANCE_CONVERSION   = 0.001f;           // flt_82013F90 = 0x3A83126F (km)
-        const f32 KF_METRIC_SMALL_DISTANCE_CONVERSION   = 1.0f;             // flt_82001C98 = 0x3F800000 (m)
-        const f32 KF_IMPERIAL_LARGE_DISTANCE_CONVERSION = 0.00062137126f;   // flt_820E6B74 = 0x3A22E385 (mi)
-        const f32 KF_IMPERIAL_SMALL_DISTANCE_CONVERSION = 1.0936133f;       // flt_820E60D4 = 0x3F8BFB85 (yd)
-
         // The switch's two characters (`cmplwi r11, 0x31` @0x82865F38, `cmplwi r11, 0x30` @0x82865FB0).
         const u8 KU8_IS_METRIC_YES = '1';
         const u8 KU8_IS_METRIC_NO  = '0';
@@ -563,19 +566,19 @@ namespace CgsLanguage
     // assert is not a guard, and the table always carries the id, so the read is reproduced as is.
     void LanguageManager::PrepareFormattingStrings()
     {
-        mpGeneralDecimalSeparator   = FindString(KAC_GENERAL_DECIMAL_SEPARATOR);      // +0x6100
-        mpGeneralThousandsSeparator = FindString(KAC_GENERAL_THOUSANDS_SEPARATOR);    // +0x6104
+        mpGeneralDecimalSeparator   = FindString(KAC_DECIMAL_SEPARATOR);      // +0x6100
+        mpGeneralThousandsSeparator = FindString(KAC_THOUSANDS_SEPARATOR);    // +0x6104
         mpGeneralPercentage         = FindString(KAC_GENERAL_PERCENTAGE_DISPLAY);     // +0x6108
         mpGeneralXOverY             = FindString(KAC_GENERAL_X_OVER_Y_DISPLAY);       // +0x610C
-        CGS_ASSERT_AT(mpGeneralDecimalSeparator != 0,   KAC_GENERAL_DECIMAL_SEPARATOR, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2318);    // cpp:2318
-        CGS_ASSERT_AT(mpGeneralThousandsSeparator != 0, KAC_GENERAL_THOUSANDS_SEPARATOR, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2319);  // cpp:2319
+        CGS_ASSERT_AT(mpGeneralDecimalSeparator != 0,   KAC_DECIMAL_SEPARATOR, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2318);    // cpp:2318
+        CGS_ASSERT_AT(mpGeneralThousandsSeparator != 0, KAC_THOUSANDS_SEPARATOR, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2319);  // cpp:2319
         CGS_ASSERT_AT(mpGeneralPercentage != 0,         KAC_GENERAL_PERCENTAGE_DISPLAY, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2320);   // cpp:2320
         CGS_ASSERT_AT(mpGeneralXOverY != 0,             KAC_GENERAL_X_OVER_Y_DISPLAY, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2321);     // cpp:2321
 
-        mpGeneralCurrencySeparator = FindString(KAC_GENERAL_CURRENCY_SEPARATOR);      // +0x6110
-        mpGeneralCurrency          = FindString(KAC_GENERAL_CURRENCY_NO_DECIMAL);     // +0x6114
-        CGS_ASSERT_AT(mpGeneralCurrencySeparator != 0, KAC_GENERAL_CURRENCY_SEPARATOR, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2327);    // cpp:2327
-        CGS_ASSERT_AT(mpGeneralCurrency != 0,          KAC_GENERAL_CURRENCY_NO_DECIMAL, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2328);   // cpp:2328
+        mpGeneralCurrencySeparator = FindString(KAC_CURRENCY_SEPARATOR);      // +0x6110
+        mpGeneralCurrency          = FindString(KAC_CURRENCY_STRING_WHOLE);     // +0x6114
+        CGS_ASSERT_AT(mpGeneralCurrencySeparator != 0, KAC_CURRENCY_SEPARATOR, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2327);    // cpp:2327
+        CGS_ASSERT_AT(mpGeneralCurrency != 0,          KAC_CURRENCY_STRING_WHOLE, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2328);   // cpp:2328
 
         mpTimeFormatDate            = FindString(KAC_TIME_FORMAT_DATE);               // +0x6118
         mpTimeFormatAll             = FindString(KAC_TIME_FORMAT_ALL);                // +0x611C
@@ -584,7 +587,7 @@ namespace CgsLanguage
         mpTimeFormatMinsSecs        = FindString(KAC_TIME_FORMAT_MINS_SECS);          // +0x6128
         mpTimeFormatSecsHnds        = FindString(KAC_TIME_FORMAT_SECS_HNDS);          // +0x612C
         mpTimeFormatSecs            = FindString(KAC_TIME_FORMAT_SECS);               // +0x6130
-        mpTimeFormatSecsLong        = FindString(KAC_TIME_FORMAT_SECS_L);             // +0x6134
+        mpTimeFormatSecsLong        = FindString(KAC_TIME_FORMAT_SECS_LONG);             // +0x6134
         mpTimeFormatMinSecsMidText  = FindString(KAC_TIME_FORMAT_MIN_SECS_MID_TEXT);  // +0x6138
         mpTimeFormatMinsSecsMidText = FindString(KAC_TIME_FORMAT_MINS_SECS_MID_TEXT); // +0x613C
         CGS_ASSERT_AT(mpTimeFormatDate != 0,            KAC_TIME_FORMAT_DATE, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2355);               // cpp:2355
@@ -594,7 +597,7 @@ namespace CgsLanguage
         CGS_ASSERT_AT(mpTimeFormatMinsSecs != 0,        KAC_TIME_FORMAT_MINS_SECS, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2359);          // cpp:2359
         CGS_ASSERT_AT(mpTimeFormatSecsHnds != 0,        KAC_TIME_FORMAT_SECS_HNDS, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2360);          // cpp:2360
         CGS_ASSERT_AT(mpTimeFormatSecs != 0,            KAC_TIME_FORMAT_SECS, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2361);               // cpp:2361
-        CGS_ASSERT_AT(mpTimeFormatSecsLong != 0,        KAC_TIME_FORMAT_SECS_L, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2362);             // cpp:2362
+        CGS_ASSERT_AT(mpTimeFormatSecsLong != 0,        KAC_TIME_FORMAT_SECS_LONG, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2362);             // cpp:2362
         CGS_ASSERT_AT(mpTimeFormatMinSecsMidText != 0,  KAC_TIME_FORMAT_MIN_SECS_MID_TEXT, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2363);  // cpp:2363
         CGS_ASSERT_AT(mpTimeFormatMinsSecsMidText != 0, KAC_TIME_FORMAT_MINS_SECS_MID_TEXT, CGS_ARTIST_LANGUAGE_MANAGER_FILE, 2364); // cpp:2364
 
@@ -608,9 +611,11 @@ namespace CgsLanguage
             mpDistanceFormatShortL = FindString(KAC_DISTANCE_FORMAT_SHORT_L);          // +0x6144
             mpDistanceFormatLong   = FindString(KAC_DISTANCE_FORMAT_LONG);             // +0x6148
             mpDistanceFormatLongL  = FindString(KAC_DISTANCE_FORMAT_LONG_L);           // +0x614C
-            mrLargeDistanceConversion = KF_METRIC_LARGE_DISTANCE_CONVERSION;           // +0x60F8
+            // DWARF names no distance-conversion constant (CgsLanguageManager.cpp:42..:93), so the factors are literals:
+            // 0x82013F90 = 0.001f (km), 0x82001C98 = 1.0f (m), as the PrepareDefaultFormattingStrings stores read them.
+            mrLargeDistanceConversion = 0.001f;                                        // +0x60F8
             mbIsUsingMetricUnits      = true;                                          // +0x60F4
-            mrSmallDistanceConversion = KF_METRIC_SMALL_DISTANCE_CONVERSION;           // +0x60FC
+            mrSmallDistanceConversion = 1.0f;                                          // +0x60FC
         }
         else if (lu8IsMetric == KU8_IS_METRIC_NO)
         {
@@ -618,9 +623,10 @@ namespace CgsLanguage
             mpDistanceFormatShortL = FindString(KAC_DISTANCE_FORMAT_SHORT_IMPERIAL_L); // +0x6144
             mpDistanceFormatLong   = FindString(KAC_DISTANCE_FORMAT_LONG_IMPERIAL);    // +0x6148
             mpDistanceFormatLongL  = FindString(KAC_DISTANCE_FORMAT_LONG_IMPERIAL_L);  // +0x614C
-            mrLargeDistanceConversion = KF_IMPERIAL_LARGE_DISTANCE_CONVERSION;         // +0x60F8
+            // 0x820E6B74 = 0.00062137126f (metres -> miles), 0x820E60D4 = 1.0936133f (metres -> yards).
+            mrLargeDistanceConversion = 0.00062137126f;                                // +0x60F8
             mbIsUsingMetricUnits      = false;                                         // +0x60F4
-            mrSmallDistanceConversion = KF_IMPERIAL_SMALL_DISTANCE_CONVERSION;         // +0x60FC
+            mrSmallDistanceConversion = 1.0936133f;                                    // +0x60FC
         }
         else
         {
@@ -778,43 +784,60 @@ namespace CgsLanguage
     // format types arrive as parallel arrays (the format array read is null-guarded,
     // defaulting to E_FORMAT_TEXT). Returns false when any parameter failed to
     // format (the source-format result is discarded, per the X360 body).
-    bool LanguageManager::Obsolete_FormatTextByArray(char* lpacBuffer, u32 luBufferSize,
-                                                     const char* lpcSourceText, ParameterFormatType leType,
-                                                     s32 liNumParams, const char* const* lppcParams,
-                                                     const ParameterFormatType* lpeParamFormatTypes)
+    //
+    // Locals, names and statement order follow DWARF (CgsLanguageManager.cpp:1116..:1159: lbUsesNumAsString :1123, lacMainBuffer
+    // :1124, lacParamBuffer :1125, lParams :1126, lpcUTFTarget :1128, lpcUTFMainBuffer :1129, liCurrentParameter :1135, and per
+    // parameter leParameterType :1138, lpcParameterText :1139, lbIsFast :1140) and the PS3 line table of the same function
+    // (0xBC0414..: the text read :1139, the format read as one ternary :1142 / :1144, the two asserts :1147 / :1148, the
+    // FormatText call :1150, the lParams store :1151, the `|= !result` :1153). The parameter asserts are the X360 lines
+    // 1156 / 1157 (0x82865660 / 0x82865688); the count assert tests `< 4` first (0x82865590) like FormatTextV's :1064.
+    bool LanguageManager::Obsolete_FormatTextByArray(char* lpcTarget, u32 liTargetLength,
+                                                     const char* lpcText, ParameterFormatType leFormat,
+                                                     s32 liParameterCount, const char* const* lpacParameterText,
+                                                     const ParameterFormatType* lpeParameterFormat)
     {
-        CGS_ASSERT_STREAM_AT(lpacBuffer != 0, "Target field is invalid in LanguageManager::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1127);   // cpp:1127
-        CGS_ASSERT_STREAM_AT(lpcSourceText != 0, "Text field is invalid in TextField::SetLocalisedText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1128);  // cpp:1128
-        CGS_ASSERT_STREAM_AT(liNumParams > 0 && liNumParams < 4, "Wrong number of Parameters int SetLocalisedText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1129); // cpp:1129
+        CGS_ASSERT_STREAM_AT(lpcTarget != 0, "Target field is invalid in LanguageManager::FormatText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1127);   // cpp:1127
+        CGS_ASSERT_STREAM_AT(lpcText != 0, "Text field is invalid in TextField::SetLocalisedText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1128);  // cpp:1128
+        CGS_ASSERT_STREAM_AT(liParameterCount < 4 && liParameterCount > 0, "Wrong number of Parameters int SetLocalisedText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1129); // cpp:1129
 
-        bool lbAnyParamFailed = false;
+        bool lbUsesNumAsString = false;
 
-        char lacSourceBuffer[1024];
-        FormatText(lacSourceBuffer, 1024, lpcSourceText, leType);
+        char lacMainBuffer[1024];
+        FormatText(lacMainBuffer, 1024, lpcText, leFormat);
 
-        const CgsUnicode::CgsUtf8* lapUtf8Params[4];
-        char lacParamBuffers[4][512];
+        const CgsUnicode::CgsUtf8* lParams[4];
+        char lacParamBuffer[4][512];
 
-        for (s32 liParam = 0; liParam < liNumParams; ++liParam)
+        for (s32 liCurrentParameter = 0; liCurrentParameter < liParameterCount; ++liCurrentParameter)
         {
-            const char* lpcParamText  = lppcParams[liParam];
-            const u32   luParamFormat =
-                (lpeParamFormatTypes != 0) ? static_cast<u32>(lpeParamFormatTypes[liParam]) : 0;
+            ParameterFormatType leParameterType;
+            const char* lpcParameterText;
+            bool lbIsFast;
 
-            CGS_ASSERT_AT(lpcParamText != 0, "Invalid Text Pointer in Parameterised SetLocalisedText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1156); // cpp:1156
-            CGS_ASSERT_AT(luParamFormat <= 0x14, "Invalid Parameter", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1157);                                   // cpp:1157
+            lpcParameterText = lpacParameterText[liCurrentParameter];
+            leParameterType = E_FORMAT_TEXT;
+            if (lpeParameterFormat != 0)
+            {
+                leParameterType = lpeParameterFormat[liCurrentParameter];
+            }
 
-            const bool lbFormatted = FormatText(lacParamBuffers[liParam], 512, lpcParamText,
-                                                static_cast<ParameterFormatType>(luParamFormat));
-            lbAnyParamFailed |= !lbFormatted;
-            lapUtf8Params[liParam] = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacParamBuffers[liParam]);
+            CGS_ASSERT_AT(lpcParameterText != 0, "Invalid Text Pointer in Parameterised SetLocalisedText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1156); // cpp:1156
+            CGS_ASSERT_AT(leParameterType >= 0 && leParameterType < E_FORMAT_COUNT, "Invalid Parameter", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1157);   // cpp:1157
+
+            lbIsFast = FormatText(lacParamBuffer[liCurrentParameter], 512, lpcParameterText, leParameterType);
+            // DWARF types lParams (:1126) as CgsUtf8 pointers over the char buffers lacParamBuffer (:1125), as FormatTextV
+            // does for its own lParams (DWARF :1060, ARTIST 0x828651E8 exact).
+            lParams[liCurrentParameter] = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacParamBuffer[liCurrentParameter]);
+            lbUsesNumAsString |= !lbIsFast;
         }
 
-        CgsUnicode::_Print(reinterpret_cast<CgsUnicode::CgsUtf8*>(lpacBuffer),
-                           reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacSourceBuffer),
-                           static_cast<s32>(luBufferSize), lapUtf8Params,
-                           static_cast<u8>(liNumParams));
-        return !lbAnyParamFailed;
+        // DWARF lpcUTFTarget (:1128) and lpcUTFMainBuffer (:1129) are CgsUtf8 pointers; they view the char target and the
+        // char main buffer for _Print, the same views FormatTextV declares (DWARF :1062 / :1063).
+        CgsUnicode::CgsUtf8* lpcUTFTarget = reinterpret_cast<CgsUnicode::CgsUtf8*>(lpcTarget);
+        CgsUnicode::CgsUtf8* lpcUTFMainBuffer = reinterpret_cast<CgsUnicode::CgsUtf8*>(lacMainBuffer);
+        CgsUnicode::_Print(lpcUTFTarget, lpcUTFMainBuffer, static_cast<s32>(liTargetLength), lParams,
+                           static_cast<u8>(liParameterCount));
+        return !lbUsesNumAsString;
     }
 
     // ARTIST passes the source scratch buffer's 1024-byte size to _Print

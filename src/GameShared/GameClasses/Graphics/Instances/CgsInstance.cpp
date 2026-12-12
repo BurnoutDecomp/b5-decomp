@@ -55,7 +55,7 @@ namespace CgsGraphics
     {
         CGS_ASSERT_AT(luIndex < muArraySize,
             "Instance index out of range",
-                "..\\..\\..\\GameShared\\GameClasses\\Graphics/Instances/CgsInstance.h", 268 /* ARTIST 0x822A3DC0 */);
+                CGS_ARTIST_CGSINSTANCE_H_PATH, 268 /* ARTIST 0x822A3DC0 */);
 
         // ARTIST 0x822A3DD8..0x822A3DE8: the 80-byte element address as u32 arithmetic on the 4-byte slot.
         return reinterpret_cast<Instance*>(reinterpret_cast<uintptr_t>(mpaInstances) + luIndex * kInstanceStride);

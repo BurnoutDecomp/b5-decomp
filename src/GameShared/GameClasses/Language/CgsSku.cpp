@@ -130,20 +130,26 @@ namespace CgsLanguage
     // The request record carries the hashed RESOURCE name ("english.lang") as the
     // resource id and the BUNDLE name ("0001") as the file to load. ARTIST
     // zero-extends the CRC32 before storing the 64-bit resource id.
+    //
+    // Locals and statement order follow DWARF (CgsSku.cpp:242 / :243 and :261 / :262: GuiEventLoadRequest lLoadRequest and
+    // ID lLanguageResourceID in each request block; :282 lSkuEvent, :291 lLanguageNotificationEvent) and the PS3 line table
+    // of Update (0xBBB514..: :245 / :264 the ID constructed first, :246..:250 / :265..:269 the request fields in the order
+    // load/unload, type, file, request id, resource id, :253 / :254 and :271..:274 the flag stores, :280 and :289 the
+    // `== true` tests of mbSendSku / mbSendLanguage that ARTIST compiles as `cmplwi r11,1`: 0x828663C8 / 0x828663EC).
     void Sku::Update(CgsGui::ModelIO::InputBuffer* lpModelInputBuffer,
                      CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput)
     {
         if (mbLoaded && mbLoadRequest)
         {
-            CgsGui::GuiEventLoadRequest lRequest;
-            lRequest.meRequestType   = CgsGui::E_GUI_RESOURCETYPE_LOCALISED_TEXT_BUNDLE; // X360 li 12
-            lRequest.meLoadUnload    = CgsGui::E_GUI_RESOURCEREQUEST_UNLOAD;
-            lRequest.mpacFileToLoad  = mapcSupportedLanguageFilenames[meLoadedLanguage];
-            lRequest.muLoadRequestId = 0;
-            lRequest.muResourceId    = static_cast<u32>(
-                CgsResource::ID::HashString(
-                    reinterpret_cast<const u8*>(mapcSupportedLanguageResources[meLoadedLanguage])));
-            lpModelInputBuffer->AddResourceRequests(lRequest);
+            CgsGui::GuiEventLoadRequest lLoadRequest;
+            CgsResource::ID lLanguageResourceID;
+            lLanguageResourceID.Construct(mapcSupportedLanguageResources[meLoadedLanguage]);
+            lLoadRequest.meLoadUnload    = CgsGui::E_GUI_RESOURCEREQUEST_UNLOAD;
+            lLoadRequest.meRequestType   = CgsGui::E_GUI_RESOURCETYPE_LOCALISED_TEXT_BUNDLE; // X360 li 12
+            lLoadRequest.mpacFileToLoad  = mapcSupportedLanguageFilenames[meLoadedLanguage];
+            lLoadRequest.muLoadRequestId = 0;
+            lLoadRequest.muResourceId    = lLanguageResourceID.GetHash();
+            lpModelInputBuffer->AddResourceRequests(lLoadRequest);
             mbLoaded        = false;
             miWaitForUnload = 10;
         }
@@ -152,15 +158,15 @@ namespace CgsLanguage
         {
             if (miWaitForUnload == 0)
             {
-                CgsGui::GuiEventLoadRequest lRequest;
-                lRequest.meRequestType   = CgsGui::E_GUI_RESOURCETYPE_LOCALISED_TEXT_BUNDLE; // X360 li 12
-                lRequest.meLoadUnload    = CgsGui::E_GUI_RESOURCEREQUEST_LOAD;
-                lRequest.mpacFileToLoad  = mapcSupportedLanguageFilenames[meLanguage];
-                lRequest.muLoadRequestId = 0;
-                lRequest.muResourceId    = static_cast<u32>(
-                    CgsResource::ID::HashString(
-                        reinterpret_cast<const u8*>(mapcSupportedLanguageResources[meLanguage])));
-                lpModelInputBuffer->AddResourceRequests(lRequest);
+                CgsGui::GuiEventLoadRequest lLoadRequest;
+                CgsResource::ID lLanguageResourceID;
+                lLanguageResourceID.Construct(mapcSupportedLanguageResources[meLanguage]);
+                lLoadRequest.meLoadUnload    = CgsGui::E_GUI_RESOURCEREQUEST_LOAD;
+                lLoadRequest.meRequestType   = CgsGui::E_GUI_RESOURCETYPE_LOCALISED_TEXT_BUNDLE; // X360 li 12
+                lLoadRequest.mpacFileToLoad  = mapcSupportedLanguageFilenames[meLanguage];
+                lLoadRequest.muLoadRequestId = 0;
+                lLoadRequest.muResourceId    = lLanguageResourceID.GetHash();
+                lpModelInputBuffer->AddResourceRequests(lLoadRequest);
                 mbLoaded         = true;
                 mbLoadRequest    = false;
                 meLoadedLanguage = meLanguage;
@@ -168,19 +174,19 @@ namespace CgsLanguage
             --miWaitForUnload;
         }
 
-        if (mbSendSku)
+        if (mbSendSku == true)
         {
-            CgsGui::GuiEventSetSku lEvent;
-            lEvent.meSku = meSku;
-            lpOutput->AddGuiOutEvent(lEvent);
+            CgsGui::GuiEventSetSku lSkuEvent;
+            lSkuEvent.meSku = meSku;
+            lpOutput->AddGuiOutEvent(lSkuEvent);
             mbSendSku = false;
         }
 
-        if (mbSendLanguage)
+        if (mbSendLanguage == true)
         {
-            CgsGui::GuiEventSetLanguageNotification lEvent;
-            lEvent.meLanguage = meLanguage;
-            lpOutput->AddGuiOutEvent(lEvent);
+            CgsGui::GuiEventSetLanguageNotification lLanguageNotificationEvent;
+            lLanguageNotificationEvent.meLanguage = meLanguage;
+            lpOutput->AddGuiOutEvent(lLanguageNotificationEvent);
             mbSendLanguage = false;
         }
     }

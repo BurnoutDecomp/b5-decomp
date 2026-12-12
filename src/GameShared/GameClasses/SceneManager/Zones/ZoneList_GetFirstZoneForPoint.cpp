@@ -27,49 +27,47 @@
 
 namespace CgsSceneManager
 {
-    // X360 0x822BADA8.
-    const Zone* ZoneList::GetFirstZoneForPoint(rw::math::vpu::Vector2 lPoint, s32 liStartZone) const
+    // X360 0x822BADA8. DWARF's locals for this member are luIndex (ZoneList.h:119), liNeighbourIndex (:132) and
+    // luAddress (:156); the body holds no zone or neighbour pointer between the calls (ARTIST reloads mpZones at
+    // 0x822BADD0 / 0x822BAE2C / 0x822BAE50 and returns the neighbour through a second GetSafeNeighbour / GetZone call,
+    // 0x822BAF0C..0x822BAF1C), and the full scan prefetches each zone with the XDK's __dcbt(offset, base) intrinsic
+    // (`dcbt r30,r11` at 0x822BAEC8: r30 the byte offset of zone luIndex, r11 mpZones; the same intrinsic form as
+    // BrnTrafficEntityModule.cpp's __dcbt calls). DWARF's luAddress (:156) is that prefetch's address: the call below
+    // needs no named local to reach ARTIST's bytes.
+    const Zone* ZoneList::GetFirstZoneForPoint(rw::math::vpu::Vector2 lPoint, s32 liStartIndex) const
     {
-        if (liStartZone >= 0)
-        {
-            const Zone* lpStartZone = &mpZones[liStartZone];
+        u32 luIndex;
 
-            // (1) The hint zone itself.
-            if (lpStartZone->IsPointInZone(lPoint))
+        if (liStartIndex >= 0)
+        {
+            if (mpZones[liStartIndex].IsPointInZone(lPoint))
             {
-                return lpStartZone;
+                return &mpZones[liStartIndex];
             }
 
-            // (2) Its safe neighbours.
-            for (s16 liSafeIndex = 0; liSafeIndex < mpZones[liStartZone].GetNumSafeNeighbours(); ++liSafeIndex)
+            for (s16 liNeighbourIndex = 0; liNeighbourIndex < mpZones[liStartIndex].GetNumSafeNeighbours(); ++liNeighbourIndex)
             {
-                const Neighbour* lpSafeNeighbour = mpZones[liStartZone].GetSafeNeighbour(liSafeIndex);
-                const Zone*      lpNeighbourZone = lpSafeNeighbour->GetZone();
-                if (lpNeighbourZone->IsPointInZone(lPoint))
+                if (mpZones[liStartIndex].GetSafeNeighbour(liNeighbourIndex)->GetZone()->IsPointInZone(lPoint))
                 {
-                    return mpZones[liStartZone].GetSafeNeighbour(liSafeIndex)->GetZone();
+                    return mpZones[liStartIndex].GetSafeNeighbour(liNeighbourIndex)->GetZone();
                 }
             }
 
-            // (3) Its unsafe neighbours.
-            for (s16 liUnsafeIndex = 0; liUnsafeIndex < mpZones[liStartZone].GetNumUnsafeNeighbours(); ++liUnsafeIndex)
+            for (s16 liNeighbourIndex = 0; liNeighbourIndex < mpZones[liStartIndex].GetNumUnsafeNeighbours(); ++liNeighbourIndex)
             {
-                const Neighbour* lpUnsafeNeighbour = mpZones[liStartZone].GetUnsafeNeighbour(liUnsafeIndex);
-                const Zone*      lpNeighbourZone   = lpUnsafeNeighbour->GetZone();
-                if (lpNeighbourZone->IsPointInZone(lPoint))
+                if (mpZones[liStartIndex].GetUnsafeNeighbour(liNeighbourIndex)->GetZone()->IsPointInZone(lPoint))
                 {
-                    return mpZones[liStartZone].GetUnsafeNeighbour(liUnsafeIndex)->GetZone();
+                    return mpZones[liStartIndex].GetUnsafeNeighbour(liNeighbourIndex)->GetZone();
                 }
             }
         }
 
-        // (4) Full linear scan of every zone.
-        for (u32 luZoneIndex = 0; luZoneIndex < muTotalZones; ++luZoneIndex)
+        for (luIndex = 0; luIndex < muTotalZones; ++luIndex)
         {
-            const Zone* lpZone = &mpZones[luZoneIndex];
-            if (lpZone->IsPointInZone(lPoint))
+            __dcbt(luIndex * sizeof(Zone), mpZones);
+            if (mpZones[luIndex].IsPointInZone(lPoint))
             {
-                return lpZone;
+                return &mpZones[luIndex];
             }
         }
 
