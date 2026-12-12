@@ -241,12 +241,6 @@ struct GenericEntity
     bool mbWorld;        // h:115
 };
 
-// SelectBin name->bin-index helper  @ 0x826A0598. Free function (the asm never uses
-// its r3 as `this`) -- the shared body both CollisionStateManager::SelectBin<>
-// template instantiations tail-call. Hashes the requested crash-bin content name and
-// looks it up in a small interned name-hash table; returns bin index 0 (default) on a
-// hit at entry 0, else 1 (fallback). See BrnCollisionStateManager.cpp.
-int SelectBin( int a1, const char* lkpacName, int a3, int a4, int a5 );
 
 // DWARF: BrnSound::Logic::Collision::EeMaterialType -- the 32-bit material flag every builder
 // widens into InputCollision::maMaterial with `extsw`.
@@ -337,6 +331,10 @@ public:
     void Debug_GetMaterialBitfieldNames(u64 lxMaterial, InputCollision::EPipeline lePipeline,
                                        char* lpBuffer, u32 luBufferLength) const;
 
+    // DWARF cpp:3376 (public, const): the content spec's bank type, looked up in K_CollisionSpliceBanks
+    // (ARTIST 0x826A0598, 100 B; its export name is cut at "CollisionStateMan").
+    ECollisionSpliceBankType FindCollisionContentSpec(const char* lpcSpecName) const;
+
     // PlayCollision @ 0x82704028. Non-virtual; called by UpdateParams.
     int PlayCollision( OutputCollision* lpCollision );
 
@@ -404,8 +402,10 @@ private:
     void ProcessCollisions();
     void SetCameraInfo(const BrnDirector::Camera::Camera& lrCamera);
 
+    // DWARF h:733 (protected there; cpp:2418): SelectBin<crashbinlist, crashbin> 0x826A97E8 and
+    // SelectBin<propscrashbinlist, propscrashbin> 0x826A8828.
     template <typename ListType, typename BinType>
-    void SelectCollisionBin(OutputCollision& lrOutput, const ListType& lrList);
+    void SelectBin(const ListType& lBinlist, OutputCollision& lOutputCollision);
 
     template <typename BinType>
     void GetRandomSampleID(OutputCollision& lrOutput);

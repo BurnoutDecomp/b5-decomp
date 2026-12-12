@@ -581,36 +581,37 @@ int CollisionStateManager::PlayCollision(OutputCollision* lpCollision)
 }
 
 void CollisionStateManager::SetCollisionBinList(
-    u64 luCollisionBinListKey,
-    u64 luPropsCollisionBinListKey,
-    u64 luPropsMappingKey)
+    u64 lCollisionBinListKey,
+    u64 lPropsCollisionBinListKey,
+    u64 lPropsMappingKey)
 {
-    mCrashBinList.ChangeWithDefault(luCollisionBinListKey);
+    // DWARF cpp:3403 / _compile: the two bin lists are walked with `int32_t i` (:3410 / :3430); each bin's content spec
+    // must name a splice bank (ARTIST 0x826A0790..0x826A0880 builds the streamed assert message in a StrStream).
+    mCrashBinList.ChangeWithDefault(lCollisionBinListKey);
     CGS_ASSERT_AT(mCrashBinList.mNumCrashBins() != 0, "mCrashBinList.mNumCrashBins() != 0", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3511);
-    for (u32 luIndex = 0; luIndex < mCrashBinList.mNumCrashBins(); ++luIndex)
+    for (s32 i = 0; i < mCrashBinList.mNumCrashBins(); ++i)
     {
-        Attrib::Gen::crashbin lBin(
-            mCrashBinList.GetCrashBinCollectionKey(luIndex), 0);
-        const s32 liBank = SelectBin(0, lBin.mSpliceBankAsset(), 0, 0, 0);
-        CGS_ASSERT_AT(liBank >= E_COLLISION_SPLICE_BANK_COLLISION &&
-                   liBank < E_COLLISION_SPLICE_BANK_MAX,
-                   "leSpliceBankType < E_COLLISION_SPLICE_BANK_MAX", CGS_ARTIST_FILE, 3524);
+        u64 lBinKey = mCrashBinList.GetCrashBinCollectionKey(i);
+        Attrib::Gen::crashbin lBin(lBinKey, 0);
+        ECollisionSpliceBankType leType = FindCollisionContentSpec(lBin.mSpliceBankAsset());
+        CGS_ASSERT_STREAM_AT(leType < E_COLLISION_SPLICE_BANK_MAX,
+                             "CollisionBin: " << i << " is talking about a splice bank called [" << lBin.mSpliceBankAsset() << "]",
+                             KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3524);
     }
 
-    mPropsCrashBinList.ChangeWithDefault(luPropsCollisionBinListKey);
+    mPropsCrashBinList.ChangeWithDefault(lPropsCollisionBinListKey);
     CGS_ASSERT_AT(mPropsCrashBinList.mNumCrashBins() != 0,
                "mPropsCrashBinList.mNumCrashBins() != 0", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3529);
-    for (u32 luIndex = 0; luIndex < mPropsCrashBinList.mNumCrashBins(); ++luIndex)
+    mPropMaterialMappings.ChangeWithDefault(lPropsMappingKey);
+    for (s32 i = 0; i < mPropsCrashBinList.mNumCrashBins(); ++i)
     {
-        Attrib::Gen::propscrashbin lBin(
-            mPropsCrashBinList.GetCrashBinCollectionKey(luIndex), 0);
-        const s32 liBank = SelectBin(0, lBin.mSpliceBankAsset(), 0, 0, 0);
-        CGS_ASSERT_AT(liBank >= E_COLLISION_SPLICE_BANK_COLLISION &&
-                   liBank < E_COLLISION_SPLICE_BANK_MAX,
-                   "leSpliceBankType < E_COLLISION_SPLICE_BANK_MAX", CGS_ARTIST_FILE, 3544);
+        u64 lBinKey = mPropsCrashBinList.GetCrashBinCollectionKey(i);
+        Attrib::Gen::propscrashbin lBin(lBinKey, 0);
+        ECollisionSpliceBankType leType = FindCollisionContentSpec(lBin.mSpliceBankAsset());
+        CGS_ASSERT_STREAM_AT(leType < E_COLLISION_SPLICE_BANK_MAX,
+                             "PropCollisionBin: " << i << " is talking about a splice bank called [" << lBin.mSpliceBankAsset() << "]",
+                             KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3544);
     }
-
-    mPropMaterialMappings.ChangeWithDefault(luPropsMappingKey);
 }
 
 void CollisionStateManager::BuildPropToMaterialTable()
@@ -2601,12 +2602,12 @@ bool CollisionStateManager::ProcessCollision(
     switch (lrInput.mePipeline)
     {
     case InputCollision::E_REGULAR:
-        SelectCollisionBin<Attrib::Gen::crashbinlist, Attrib::Gen::crashbin>(
-            lrOutput, mCrashBinList);
+        SelectBin<Attrib::Gen::crashbinlist, Attrib::Gen::crashbin>(
+            mCrashBinList, lrOutput);
         break;
     case InputCollision::E_PROP:
-        SelectCollisionBin<Attrib::Gen::propscrashbinlist, Attrib::Gen::propscrashbin>(
-            lrOutput, mPropsCrashBinList);
+        SelectBin<Attrib::Gen::propscrashbinlist, Attrib::Gen::propscrashbin>(
+            mPropsCrashBinList, lrOutput);
         break;
     default:
         CGS_FAIL_AT("lrInput.mePipeline < InputCollision::E_MAX_PIPELINES", CGS_ARTIST_FILE_BRNCOLLISIONFRAMEINFORMATION_H, 164);
@@ -2717,297 +2718,295 @@ void CollisionStateManager::UpdateParams(f32 afDeltaTime)
 }
 
 // ---------------------------------------------------------------------------
-// BrnSound::Logic::Collision  SelectBin name->bin-index helper  @ 0x826A0598
+// CollisionStateManager::FindCollisionContentSpec  (DWARF BrnCollisionStateManager.cpp:3376, const; ARTIST 0x826A0598,
+// 100 B, export name cut at "CollisionStateMan")
 //
-// Shared non-template body both CollisionStateManager::SelectBin<> instantiations
-// (SelectBin<crashbinlist,crashbin> and SelectBin<propscrashbinlist,propscrashbin>,
-// DWARF h:733) tail-call. Hashes the requested crash-bin content name (a2) with
-// CgsSound::Playback::Name::MakeHash and looks it up in a small interned name-hash
-// table starting at dword_83005F24.
-//
-//   Hash = MakeHash(a2);
-//   v6 = 0;
-//   for ( i = &dword_83005F24; Hash != *i; ++i )
-//       if ( ++v6 ) return 1;
-//   return v6;
-//
-// PPC control flow (0x826A05B8..0x826A05D4): the loop-exit `cmplwi v6,1 / blt` can never
-// re-enter once v6 has been bumped to 1, so the body runs AT MOST ONCE -- a hit on entry 0
-// returns bin index 0 (default); any miss returns bin index 1 (fallback). a1 (`this`, r3)
-// and a3/a4/a5 are DEAD in this leaf (the asm forwards ONLY a2 to MakeHash and never
-// dereferences `this`); kept in the signature for ABI documentation.
-//
-// dword_83005F24 RESOLVED (2026-08-25, audio-faithfulness wave 2): the interning
-// writer is X360 sub_82C63340 --
-//   dword_83005F24 = CgsSound::Playback::Name::MakeHash("CollisionSpliceBank");
-// i.e. the single table slot holds the interned hash of the "CollisionSpliceBank"
-// content name. Interned here identically at static-init (dynamic initializer over
-// the same MakeHash), so a real crash-bin hit on that name returns bin 0 and any
-// other name returns fallback bin 1 -- exactly the console behaviour. (The earlier
-// placeholder-zero sentinel made EVERY name miss to bin 1.)
+// Interns the requested content-spec name and looks it up in K_CollisionSpliceBanks (the one-entry table at 0x83005F24
+// that Prepare also reads, 0x826F8CF4): the bank's index on a hit, E_COLLISION_SPLICE_BANK_MAX on a miss. DWARF's locals
+// are `Name lName` (:3378) and `uint32_t i` (:3379); the PS3 line table reads CgsCommon.h:127 (the Name constructor)
+// then the table at :3381. SelectBin<> calls it with the bin's mSpliceBankAsset (0x826AA770).
 // ---------------------------------------------------------------------------
-namespace
+ECollisionSpliceBankType CollisionStateManager::FindCollisionContentSpec(const char* lpcSpecName) const
 {
-    // Single attested table slot (dword_83005F24), interned exactly as the X360's
-    // sub_82C63340 does.
-    uintptr_t gauCollisionBinNameHashes[1] =
-        { CgsSound::Playback::Name::MakeHash("CollisionSpliceBank") };
-}
-
-int SelectBin( int /*a1*/, const char* lkpacName, int /*a3*/, int /*a4*/, int /*a5*/ )
-{
-    uintptr_t luHash = CgsSound::Playback::Name::MakeHash( lkpacName );
-
-    int luBinIndex = 0;
-    for ( uintptr_t* lpuEntry = gauCollisionBinNameHashes; luHash != *lpuEntry; ++lpuEntry )
+    CgsSound::Playback::Name lName(lpcSpecName);
+    for (u32 i = 0; i < E_COLLISION_SPLICE_BANK_MAX; ++i)
     {
-        if ( ++luBinIndex )
-            return 1;
+        if (K_CollisionSpliceBanks[i] == lName)
+            return static_cast<ECollisionSpliceBankType>(i);
     }
-    return luBinIndex;
+    return E_COLLISION_SPLICE_BANK_MAX;
 }
 
 // CrashBinUtils<CrashBin>::GetSampleIds (ARTIST 0x8268DC18 crashbin, 0x8268FE90 propscrashbin; DWARF
 // BrnCollisionStateManager.h:538) is defined in BrnCollisionStateManager.h, where ARTIST's asserts place it;
 // the two explicit instantiations at the end of this file emit the out-of-line copies.
 
+// ---------------------------------------------------------------------------
+// CollisionStateManager::SelectBin<List, Bin>  (DWARF BrnCollisionStateManager.h:733, cpp:2418..2660; ARTIST
+// 0x826A97E8 <crashbinlist, crashbin> and 0x826A8828 <propscrashbinlist, propscrashbin>, 4,032 B each, export names
+// cut at "...CollisionStateManager@Collision@Logic@BrnSound@@IAAXABVcrashbinlis")
+//
+// Picks the crash bin of an output collision. DWARF's locals: lCache / luBinCount / lbAllowInverseLookup (:2437..:2439),
+// luBinIndex (:2441), lBinsMaterialA / lBinsMaterialB / lbMaterialMatch (:2443..:2445), the search index i with lEntry /
+// lbMatch / lbInverseMatch (:2448..:2452), lBinKey (:2475), lCrashBin (:2476), lIntensityNormalized (:2566) and the two
+// 256-byte name buffers (:2637 / :2638). The search runs from luBinIndex to the first cache entry whose materials
+// match (ARTIST 0x826A9A50..0x826A9B38), then the bin of that index is tested; every mismatch moves to the next bin
+// (0x826AA5C0). Each debug line is `"BinLogic: " "Bin# " <index> ": " <text>` (ARTIST r23 / r19 / r24 strings).
+// ---------------------------------------------------------------------------
 template <typename ListType, typename BinType>
-void CollisionStateManager::SelectCollisionBin(
-    OutputCollision& lrOutput, const ListType& lrList)
+void CollisionStateManager::SelectBin(const ListType& lBinlist, OutputCollision& lOutputCollision)
 {
-    // 0x826A9808..0x826A9820 (propscrash 0x826A8848..0x826A8860): the sample id is cleared first,
-    // then a collision whose SECOND material is exactly 1 -- the value MapEntityIdToMaterial gives
-    // an unhandled owner -- selects no bin at all (`ld 0x10 ; cmpldi 1 ; beq -> out`).
-    lrOutput.miSampleID = -1;
-    // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): the early-out below, counted --
-    // a second material of Nothing (an entity no material maps, e.g. the prop a race-car contact
-    // touched) never reaches a bin; the prop pipeline voices that contact.
-    if (lrOutput.maMaterial[1] == 1)
+    // 0x826A9808..0x826A9820 (propscrash 0x826A8848..0x826A8860): the sample id is cleared first, then a collision
+    // whose SECOND material is exactly 1 -- the value MapEntityIdToMaterial gives an unhandled owner -- selects no
+    // bin at all (`ld 0x10 ; cmpldi 1 ; beq` straight to the epilogue).
+    lOutputCollision.miSampleID = -1;
+    if (lOutputCollision.maMaterial[1] == 1)
         return;
     if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 1)
-        lrOutput.DebugPrint(*this);
-    const f32 lfDistanceSquared = lrOutput.maParameter[1].GetVector().x;
-    const f32 lfImpulse = lrOutput.maParameter[0].GetVector().x;
+        lOutputCollision.DebugPrint(*this);
+    // 0x826A984C..0x826A9870: the pipeline index assert, ARTIST's own line 2513 of this file (the PS3 line is 2435).
+    CGS_ASSERT_AT(lOutputCollision.mePipeline < InputCollision::E_MAX_PIPELINES,
+                  "lOutputCollision.mePipeline < InputCollision::E_MAX_PIPELINES", CGS_ARTIST_FILE, 2513);
 
-    // SelectBin<List, Bin> (@0x826A97E8 crashbin / @0x826A8828 propscrashbin): the material pair
-    // of every bin comes from THIS PIPELINE'S LOOKUP CACHE, built by ResourcesAreReady --
+    // The material pair of every bin comes from THIS PIPELINE'S LOOKUP CACHE, built by ResourcesAreReady --
     //   0x826A987C  mulli r10, mePipeline, 0x408 ; addi 0x98   == &maBinLoopupCache[mePipeline]
     //   0x826A9894  lwz muEntryCount                            == the walk's bound
     //   0x826A9A6C  GetEntry(i) (its "lu32Index < muEntryCount" assert, h:252)
     //   0x826A9A94..0x826A9AE8  forward  (mat[0] & A) && (B & mat[1])
     //                           reverse  (mat[1] & A) && (B & mat[0]), taken only on the REGULAR
     //                           pipeline (0x826A9884 cntlzw -> the `pipeline == 0` byte)
-    // and the bin's attributes are resolved only for an entry whose materials match.
-    const BinLookupCache& lrCache = maBinLoopupCache[lrOutput.mePipeline];
-    const bool lbReverseAllowed = lrOutput.mePipeline == InputCollision::E_REGULAR;
-    for (u32 luIndex = 0; luIndex < lrCache.GetEntryCount(); ++luIndex)
+    const BinLookupCache& lCache = maBinLoopupCache[lOutputCollision.mePipeline];
+    u32 luBinCount = lCache.GetEntryCount();
+    bool lbAllowInverseLookup = lOutputCollision.mePipeline == InputCollision::E_REGULAR;
+
+    for (u32 luBinIndex = 0; luBinIndex < luBinCount; ++luBinIndex)
     {
-        const BinLookupCache::CacheEntry& lrEntry = lrCache.GetEntry(luIndex);
-        const bool lbMaterialsForward =
-            (lrOutput.maMaterial[0] & lrEntry.mx64MaterialA) != 0 &&
-            (lrEntry.mx64MaterialB & lrOutput.maMaterial[1]) != 0;
-        const bool lbMaterialsReverse =
-            (lrOutput.maMaterial[1] & lrEntry.mx64MaterialA) != 0 &&
-            (lrEntry.mx64MaterialB & lrOutput.maMaterial[0]) != 0;
-        if (!lbMaterialsForward && !(lbMaterialsReverse && lbReverseAllowed))
-            continue;
+        s64 lBinsMaterialA = 0;
+        s64 lBinsMaterialB = 0;
+        bool lbMaterialMatch = false;
+        for (u32 i = luBinIndex; i < luBinCount; ++i)
+        {
+            const BinLookupCache::CacheEntry& lEntry = lCache.GetEntry(i);
+            bool lbMatch =
+                (lOutputCollision.maMaterial[0] & lEntry.mx64MaterialA) != 0 &&
+                (lEntry.mx64MaterialB & lOutputCollision.maMaterial[1]) != 0;
+            bool lbInverseMatch =
+                (lOutputCollision.maMaterial[1] & lEntry.mx64MaterialA) != 0 &&
+                (lEntry.mx64MaterialB & lOutputCollision.maMaterial[0]) != 0;
+            if (lbMatch || (lbInverseMatch && lbAllowInverseLookup))
+            {
+                lBinsMaterialA = lEntry.mx64MaterialA;
+                lBinsMaterialB = lEntry.mx64MaterialB;
+                luBinIndex = i;
+                lbMaterialMatch = true;
+                break;
+            }
+        }
+        if (!lbMaterialMatch)
+            break;
 
-
-        BinType lBin(lrList.GetCrashBinCollectionKey(luIndex), 0);
-        if (!lBin.IsValid())
-            continue;
+        // lBinKey is DWARF's Attribute::Key: ARTIST carries it as a 64-bit value (`ld r25, 8(r3)` at 0x826A9B80, no
+        // clrldi), where this tree's Attribute::Key typedef is 32 bits (AttributeKey.h:9), so the local is a u64.
+        u64 lBinKey = lBinlist.GetCrashBinCollectionKey(luBinIndex);
+        BinType lCrashBin(lBinKey, 0);
 
         if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 3)
         {
-            CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-            lrLog << "BinLogic: Trying Bin " << luIndex << "\t"
-                  << "BinLogic: Bin is like... MAt A: " << CgsDev::E_PRINTMODE_HEXONCE << lrEntry.mx64MaterialA
-                  << " MAt B: " << CgsDev::E_PRINTMODE_HEXONCE << lrEntry.mx64MaterialB
-                  << " Orient: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lBin.mOrientation())
-                  << " Action: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lBin.mAction()) << "\t";
+            // The hex fields go through operator<<(void*) (CgsStrStream.h:625, saved print mode / hex / restore: ARTIST
+            // 0x826A9CD8..0x826A9D9C, PS3 lines CgsStrStream.h:627 / :637 at every site).
+            BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "Trying Bin " << luBinIndex << "\t";
         }
-        if ((lBin.mCameras() & mx32CameraBinFlags) == 0)
+        // A second `if` of its own: ARTIST re-reads KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE and tests it again (0x826A9C70).
+        if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 3)
+        {
+            BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "Bin is like..."
+                << " MAt A: " << reinterpret_cast<void*>(lCrashBin.mMaterialA())      // 0x826A9CDC ld r5, 0x40
+                << " MAt B: " << reinterpret_cast<void*>(lCrashBin.mMaterialB())      // 0x826A9D14 ld r5, 0x38
+                << " Orient: " << reinterpret_cast<void*>(lCrashBin.mOrientation())    // 0x826A9D4C lwz r5, 0x15C
+                << " Action: " << reinterpret_cast<void*>(lCrashBin.mAction())         // 0x826A9D84 lwz r5, 0x180
+                << "\t";
+        }
+        if ((lCrashBin.mCameras() & mx32CameraBinFlags) == 0)
         {
             if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 2)
             {
-                CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-                lrLog << "BinLogic: Camera Mismatch, bin flags [" << static_cast<u32>(lBin.mCameras())
-                      << "], game-flags [" << mx32CameraBinFlags << "], next...\n";
+                BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "Bin# " << luBinIndex << ": "
+                    << "Camera Mismatch, bin flags [" << reinterpret_cast<void*>(lCrashBin.mCameras())   // 0x826A9EAC lwz r5, 0x17C
+                    << "], game-flags [" << reinterpret_cast<void*>(mx32CameraBinFlags)   // 0x826A9EE8 lwz r5, 0(r29)
+                    << "], next...\n";
             }
             continue;
         }
 
-        if ((lBin.mGameModes() & mx32GameModeBinFlags) == 0)
+        if ((lCrashBin.mGameModes() & mx32GameModeBinFlags) == 0)
         {
             if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 2)
             {
-                CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-                lrLog << "BinLogic: Game mode mismatch, bin flags [" << static_cast<u32>(lBin.mGameModes())
-                      << "], game flags [" << mx32GameModeBinFlags << "], next...\n";
+                BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "Bin# " << luBinIndex << ": "
+                    << "Game mode mismatch, bin flags [" << reinterpret_cast<void*>(lCrashBin.mGameModes())   // 0x826A9FF8 lwz r5, 0x174
+                    << "], game flags [" << reinterpret_cast<void*>(mx32GameModeBinFlags)   // 0x826AA034 lwz r5, 0(r29)
+                    << "], next...\n";
             }
             continue;
         }
 
-        if ((lBin.mImpactTime() & static_cast<u32>(lrOutput.meImpactTime)) == 0)
+        // 0x826AA068..0x826AA0FC / 0x826AA0FC..0x826AA198: the impact time and the fatality come from the manager's own
+        // frame information (this + 0x81E8 / + 0x81E0), not from the output collision.
+        if ((lCrashBin.mImpactTime() & mFrameInformation.meImpactTime.GetCurrent()) == 0)
         {
             if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 2)
-                BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: Impact time Mismatch, next\n";
+                BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "Bin# " << luBinIndex << ": "
+                    << "Impact time Mismatch, next\n";
             continue;
         }
 
-        if ((lBin.mFatalityFlag() &
-             (1u << static_cast<u32>(lrOutput.meFatality))) == 0)
+        if ((lCrashBin.mFatalityFlag() & (1u << mFrameInformation.meFatality.GetCurrent())) == 0)
         {
             if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 2)
-                BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: Fatality Mismatch, next\n";
+                BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "Bin# " << luBinIndex << ": "
+                    << "Fatality Mismatch, next\n";
             continue;
         }
 
-        if ((lBin.mOrientation() &
-             static_cast<u32>(lrOutput.meOrientation)) == 0)
+        if ((lCrashBin.mOrientation() & static_cast<u32>(lOutputCollision.meOrientation)) == 0)
         {
             if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 2)
-                BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: Orientaion Mismatch, next\n";
+                BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "Bin# " << luBinIndex << ": "
+                    << "Orientaion Mismatch, next\n";
             continue;
         }
 
-        if ((lBin.mAction() & static_cast<u32>(lrOutput.meAction)) == 0)
+        if ((lCrashBin.mAction() & static_cast<u32>(lOutputCollision.meAction)) == 0)
         {
             if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 2)
-                BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: Detach Mismatch, next\n";
+                BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "Bin# " << luBinIndex << ": "
+                    << "Detach Mismatch, next\n";
             continue;
         }
 
-        const f32 lfDistanceMin = lBin.DistanceFactor_Min();
-        const f32 lfDistanceMax = lBin.DistanceFactor_Max();
-        if (lfDistanceSquared < lfDistanceMin * lfDistanceMin ||
-            lfDistanceSquared > lfDistanceMax * lfDistanceMax)
+        // 0x826AA22C..0x826AA2B0: the squared bounds are splatted and compared against the distance (a VecFloat).
+        if (lOutputCollision.maParameter[1] > lCrashBin.DistanceFactor_Max() * lCrashBin.DistanceFactor_Max() ||
+            lOutputCollision.maParameter[1] < lCrashBin.DistanceFactor_Min() * lCrashBin.DistanceFactor_Min())
         {
             if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 2)
             {
-                CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-                lrLog << "BinLogic: Distance mismatch...Distance: " << std::sqrt(lfDistanceSquared)
-                      << "BinMax: " << lfDistanceMax << "BinMin: " << lfDistanceMin << "\n";
+                BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "Bin# " << luBinIndex << ": "
+                    << "Distance mismatch..." << "BinMin: " << lCrashBin.DistanceFactor_Min()
+                    << "BinMax: " << lCrashBin.DistanceFactor_Max()
+                    << "Distance: " << static_cast<f32>(rw::math::vpu::Sqrt(lOutputCollision.maParameter[1])) << "\n";
             }
             continue;
         }
 
-
-        // 0x826AA2B4 `stb r22, 0xD4(r29)`: the bin index is stored as soon as the distance test
-        // passes -- before the impulse test can still reject this bin.
-        lrOutput.miBinIndex = static_cast<s8>(luIndex);
-        if (lfImpulse < lBin.PhysicsImpulseNormalization_MIN())
+        // 0x826AA2B4 `stb r22, 0xD4(r29)`: the bin index is stored as soon as the distance test passes -- before
+        // the impulse test can still reject this bin.
+        lOutputCollision.miBinIndex = static_cast<s8>(luBinIndex);
+        // The impulse is the lane read in place (`lfs f31, 0x50(r29)` at 0x826AA2B8, then the same register at every use):
+        // VecFloat::GetFloat (the D16 note in vec_float_type_inline.h), not operator float's stvx128 / lfs copy.
+        if (lOutputCollision.maParameter[0].GetFloat() < lCrashBin.PhysicsImpulseNormalization_MIN())
         {
             if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 2)
             {
-                CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-                lrLog << "BinLogic: Impulse too small...Impulse " << lfImpulse
-                      << "BinMin = " << lBin.PhysicsImpulseNormalization_MIN() << "\n";
+                BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "Bin# " << luBinIndex << ": "
+                    << "Impulse too small..." << "BinMin = " << lCrashBin.PhysicsImpulseNormalization_MIN()
+                    << "Impulse = " << lOutputCollision.maParameter[0].GetFloat() << "\n";
             }
             continue;
         }
-
 
         // 0x826AA320 `std r25, 0x90(r29)`: the bin's collection key, stored before the size test.
-        lrOutput.mBinKey = lrList.GetCrashBinCollectionKey(luIndex);
+        lOutputCollision.mBinKey = lBinKey;
 
-        // 0x826AA324..0x826AA34C: normalise over [MIN, MAX], then clamp with two fsel's --
-        //   fneg f13, x ; fsel f0, f13, 0.0, x      -> x <= 0 (incl. -0) gives 0; NaN stays NaN
-        //   fsubs f13, 1.0, x ; fsel f30, f13, x, 1.0 -> x > 1, +inf or NaN gives 1
-        // There is no guard for MAX == MIN: such a bin normalises to 1.0 (x/0 and 0/0 both end on
-        // the second fsel's 1.0). flt_82001CC0 = 0.0f, flt_82001C98 = 1.0f (0x826A9A00 / 0x826A9A08).
-        f32 lfNormalized =
-            (lfImpulse - lBin.PhysicsImpulseNormalization_MIN()) /
-            (lBin.PhysicsImpulseNormalization_MAX() - lBin.PhysicsImpulseNormalization_MIN());
-        lfNormalized = (-lfNormalized >= 0.0f) ? 0.0f : lfNormalized;
-        lfNormalized = (1.0f - lfNormalized >= 0.0f) ? lfNormalized : 1.0f;
-        if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 2)
+        // 0x826AA324..0x826AA34C: normalise over [MIN, MAX], then clamp with two fsel's (DWARF: rw::math::fpu::Clamp<float>).
+        // There is no guard for MAX == MIN: such a bin normalises to 1.0.
+        f32 lIntensityNormalized = rw::math::fpu::Clamp(
+            (lOutputCollision.maParameter[0].GetFloat() - lCrashBin.PhysicsImpulseNormalization_MIN()) /
+            (lCrashBin.PhysicsImpulseNormalization_MAX() - lCrashBin.PhysicsImpulseNormalization_MIN()),
+            0.0f, 1.0f);
+        if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 3)
         {
-            CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-            lrLog << "BinLogic: Impulse = " << lfImpulse << "normalized to " << lfNormalized << "\n";
+            BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "Impulse "
+                << lOutputCollision.maParameter[0].GetFloat() << "normalized to " << lIntensityNormalized << "\n";
         }
 
-        // 0x826AA38C..0x826AA4F0: the normalised impulse picks ONE size against the bin's
-        // IntensityThreshold (lane 1 for large, lane 0 for medium). A bin with no sample of that
-        // size is abandoned for the NEXT bin (each of the three arms: `li r11, -1 ;
-        // stw r11, 0xD8(r29)`, then the loop's continue) -- there is no fallback to a smaller
-        // size inside the same bin.
-        ESize leSize;
-        s32 liNumSamples;
-        if (lfNormalized > lBin.IntensityThreshold().GetVector().y)                  // vspltw 1 ; vcmpgtfp.
+        // 0x826AA38C..0x826AA4F0: the normalised impulse picks ONE size against the bin's IntensityThreshold (Y for
+        // large, X for medium). A bin with no sample of that size is abandoned for the NEXT bin (each of the three arms:
+        // `li r11, -1 ; stw r11, 0xD8(r29)`, then the loop's continue) -- there is no fallback to a smaller size.
+        if (lIntensityNormalized > lCrashBin.IntensityThreshold().GetY())
         {
-            leSize = E_SIZE_LARGE;                                       // 0x826AA654
-            liNumSamples = lBin.mNumCollisionsLarge();                   // 0x826AA3D0 +0x168
+            if (lCrashBin.mNumCollisionsLarge() > 0)
+            {
+                lOutputCollision.meSize = E_SIZE_LARGE;                                       // 0x826AA654
+            }
+            else
+            {
+                lOutputCollision.miSampleID = -1;
+                if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 2)
+                    BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "Bin# " << luBinIndex << ": "
+                        << "No large samples in this bin, next\n";
+                continue;
+            }
         }
-        else if (lfNormalized > lBin.IntensityThreshold().GetVector().x)             // vspltw 0 ; vcmpgtfp.
+        else if (lIntensityNormalized > lCrashBin.IntensityThreshold().GetX())
         {
-            leSize = E_SIZE_MEDIUM;                                      // 0x826AA65C
-            liNumSamples = lBin.mNumCollisionsMedium();                  // 0x826AA45C +0x164
+            if (lCrashBin.mNumCollisionsMedium() > 0)
+            {
+                lOutputCollision.meSize = E_SIZE_MEDIUM;                                      // 0x826AA65C
+            }
+            else
+            {
+                lOutputCollision.miSampleID = -1;
+                if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 2)
+                    BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "Bin# " << luBinIndex << ": "
+                        << "No medium samples in this bin, next\n";
+                continue;
+            }
         }
         else
         {
-            leSize = E_SIZE_SMALL;                                       // 0x826AA664
-            liNumSamples = lBin.mNumCollisionsSmall();                   // 0x826AA4A8 +0x160
-        }
-        if (liNumSamples <= 0)
-        {
-            lrOutput.miSampleID = -1;
-            if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 2)
+            if (lCrashBin.mNumCollisionsSmall() > 0)
             {
-                BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: "
-                    << (leSize == E_SIZE_LARGE ? "No large samples in this bin, next\n" :
-                        leSize == E_SIZE_MEDIUM ? "No medium samples in this bin, next\n" :
-                                                "No small samples in this bin, next\n");
+                lOutputCollision.meSize = E_SIZE_SMALL;                                       // 0x826AA664
             }
-            // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG); the console's own
-            // BinLogic debug text here is "No large / medium / small samples in this bin, next".
-            continue;
+            else
+            {
+                lOutputCollision.miSampleID = -1;
+                if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 2)
+                    BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "Bin# " << luBinIndex << ": "
+                        << "No small samples in this bin, next\n";
+                continue;
+            }
         }
-        lrOutput.meSize = leSize;
 
-        // The accepted bin (0x826AA73C..0x826AA790): the splatted normalised impulse, sample id
-        // 0, the bin's content-spec bank, its priority added.
-        {
-            const VecFloat lAggregateValue(XMVectorSet(lfNormalized, lfNormalized, lfNormalized, lfNormalized));
-            lrOutput.mNormalizedImpulse = lAggregateValue;
-        }
-        lrOutput.miSampleID = 0;
-        lrOutput.meBankType = SelectBin(0, lBin.mSpliceBankAsset(), 0, 0, 0);
-        CGS_ASSERT(lrOutput.meBankType >= E_COLLISION_SPLICE_BANK_COLLISION &&
-                   lrOutput.meBankType < E_COLLISION_SPLICE_BANK_MAX,
-                   "leSpliceBankType < E_COLLISION_SPLICE_BANK_MAX");
-        lrOutput.mfPriority += lBin.Priority();
         if (KI_SPEW_COLLISION_BIN_LOGIC)
         {
-            char lacMaterialA[256];
-            char lacMaterialB[256];
-            Debug_GetMaterialBitfieldNames(lrEntry.mx64MaterialA, lrOutput.mePipeline,
-                                           lacMaterialA, sizeof(lacMaterialA));
-            Debug_GetMaterialBitfieldNames(lrEntry.mx64MaterialB, InputCollision::E_REGULAR,
-                                           lacMaterialB, sizeof(lacMaterialB));
+            char lacBufferA[256];
+            char lacBufferB[256];
+            Debug_GetMaterialBitfieldNames(lBinsMaterialA, lOutputCollision.mePipeline, lacBufferA, 256);
+            Debug_GetMaterialBitfieldNames(lBinsMaterialB, InputCollision::E_REGULAR, lacBufferB, 256);
             if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 1)
             {
-                CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-                lrLog << "BinLogic: I'm happy with bin " << luIndex << "\tA = [" << lacMaterialA
-                      << "], B = [" << lacMaterialB << "]\n";
+                BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "I'm happy with bin " << luBinIndex
+                    << "\t" << "A = [" << lacBufferA << "], B = [" << lacBufferB << "]\n";
             }
         }
 
-        // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): the selection resolved
-        // through the pipeline's lookup cache -- which entry, and the pair it matched on. A
-        // deformation-leg input (a detach / hinge action, or a body-part / mirror / glass
-        // material: 0x20|0x40|0x80|0x100|0x200) keeps its own budget and is tagged.
+        // The accepted bin (0x826AA73C..0x826AA790): the splatted normalised impulse, sample id 0, the bin's
+        // content-spec bank, its priority added.
+        lOutputCollision.mNormalizedImpulse = lIntensityNormalized;
+        lOutputCollision.miSampleID = 0;
+        lOutputCollision.meBankType = FindCollisionContentSpec(lCrashBin.mSpliceBankAsset());
+        lOutputCollision.mfPriority += lCrashBin.Priority();
         return;
     }
 
     if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 1)
-        BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: Totally failed... \n";
+        BrnSound::Debug::DebugComponent::mLogCombined << "BinLogic: " << "Totally failed... \n";
     if (KI_DEBUG_CULL_AGAINST_PLAYING >= 2)
     {
         BrnSound::Debug::DebugComponent::mLogCombined << "Failed Bin Logic: ";
-        lrOutput.DebugPrint(*this);
+        lOutputCollision.DebugPrint(*this);
     }
-
 }
 
 template <typename BinType>

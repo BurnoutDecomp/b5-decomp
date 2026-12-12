@@ -178,6 +178,33 @@ inline VecFloat SqrtFast(VecFloat::InParam a)
     }
     return VecFloat(ret);
 }
+// DecFIGS scalar_operation_inline.h:187 (the PS3 line table reads that line for every instruction of the square root
+// in CollisionStateManager::SelectBin's distance message): the full-precision square root, SqrtFast's refinement
+// applied twice to the estimate (ARTIST 0x826AA4FC..0x826AA54C: vrsqrtefp, then two rounds of vmulfp est*est /
+// est*half, vnmsubfp, vmaddfp, and a * recipSqrt with the vsel against the vcmpeqfp(zero, a) mask), zero for a zero input.
+inline VecFloat Sqrt(VecFloat::InParam a)
+{
+    VectorIntrinsic ret;
+    {
+        const VectorIntrinsic zero = __vspltisw(0);
+        VectorIntrinsic isZeroMask;
+        isZeroMask = __vcmpeqfp(zero, a.mV);
+        VectorIntrinsic recipSqrt;
+        {
+            VectorIntrinsic estimate;
+            estimate = __vrsqrtefp(a.mV);
+            VectorIntrinsic vOne, vHalf;
+            vOne = __vcfsx(__vspltisw(1), 0);
+            vHalf = __vcfsx(__vspltisw(1), 1);
+            estimate = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(a.mV, __vmulfp(estimate, estimate), vOne), estimate);
+            recipSqrt = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(a.mV, __vmulfp(estimate, estimate), vOne), estimate);
+        }
+        VectorIntrinsic result;
+        result = __vmulfp(a.mV, recipSqrt);
+        ret = __vsel(result, zero, isZeroMask);
+    }
+    return VecFloat(ret);
+}
 // rwmath 1.02.00 detail/scalar_operation_inline.h:287: vsel(falseValue, trueValue, mask) (ARTIST
 // FeatureEdge::FeatureEdge 0x82BA8624 vsel v0,v8(zero),v0(sqrt),v9(mask)).
 inline VecFloat Select(MaskScalar::InParam mask, VecFloat::InParam trueValue, VecFloat::InParam falseValue)

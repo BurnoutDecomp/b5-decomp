@@ -30,10 +30,9 @@ namespace Playback
     void* AemsPlayerVoice::operator new(size_t /*auSize*/, Factory& arFactory, const VoiceSpec& arVoiceSpec)
     {
         const u32 lu32OutputParameterCount = arVoiceSpec.GetOutputParameterCount();
-        const u32 lu32ParameterCount       = arVoiceSpec.GetParameterCount();
-        const u32 lu32InputParameterCount  = lu32ParameterCount - lu32OutputParameterCount;
-        const u32 lu32SlotCount            = arVoiceSpec.GetSlotCount();
+        const u32 lu32InputParameterCount  = arVoiceSpec.GetParameterCount() - lu32OutputParameterCount;
         const u32 lu32SendCount            = arVoiceSpec.GetSendCount();
+        const u32 lu32SlotCount            = arVoiceSpec.GetSlotCount();
 
         // Native counterpart of ARTIST's 20*(slots+inputs)+12*(sends+outputs).
         // Slot contains three pointers on x64, so the console stride must not be
@@ -44,31 +43,11 @@ namespace Playback
             sizeof(Send) * lu32SendCount +
             sizeof(OutputParameter) * lu32OutputParameterCount;
 
-        Environment& lrEnvironment          = arFactory.GetEnvironment();
-        const u32 lu32ClientSize            = static_cast<u32>(GetClientAllocationSize(arFactory, arVoiceSpec));
-        rw::IResourceAllocator* lpAllocator = lrEnvironment.GetAllocator();
-        const size_t luTotalSize             = lu32ClientSize + luTailSize;
-
-        // X360 stack build: a FIVE-entry serialised descriptor (40B). Reuse the committed
-        // CgsResource::ResourceDescriptor (= rw::BaseResourceDescriptors<5>) BY NAME.
-        // desc[0] = { total, 4 }; desc[1..4] = { 0, 1 }.
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = static_cast<u32>(luTotalSize);
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 4;
-        for (u32 luIndex = 1; luIndex < 5; ++luIndex)
-        {
-            lDescriptor.m_baseResourceDescriptors[luIndex].m_size      = 0;
-            lDescriptor.m_baseResourceDescriptors[luIndex].m_alignment = 1;
-        }
-        CGS_STATIC_ASSERT((sizeof(CgsResource::ResourceDescriptor) == 40),
-                      "X360 serialised descriptor is 5x{size,align}=40B");
-
-        // The PC rwcore DoAllocate ABI takes the narrower rw::ResourceDescriptor (<4>);
-        // the inert 5th {0,1} entry does not affect the leading-4 allocation view.
-        const rw::ResourceDescriptor& lAbiDescriptor =
-            reinterpret_cast<const rw::ResourceDescriptor&>(lDescriptor);
-        rw::Resource lResource = lpAllocator->DoAllocate(lAbiDescriptor, "AemsPlayerVoice");
-        return lResource.m_baseResources[0];
+        // ARTIST 0x826C22DC..0x826C2344: the client size GetClientAllocationSize returns plus the tail, allocated through
+        // the Environment's header-inline Allocate (DWARF CgsEnvironment.h:506): AllocateMemoryResource(size, 4, tag) over
+        // the allocator at environment +0x30, which builds the five-entry descriptor ({size, 4}, then {0, 1} x 4) inline.
+        return arFactory.GetEnvironment().Allocate(
+            static_cast<u32>(GetClientAllocationSize(arFactory, arVoiceSpec) + luTailSize), 4, "AemsPlayerVoice");
     }
 }
 }

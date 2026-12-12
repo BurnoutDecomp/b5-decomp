@@ -94,10 +94,12 @@ namespace Gen
         const char* mSpliceBankAsset() const { return TextAt(0x030u); }
         const u64& mMaterialB() const { return QwordAt(0x038u); }
         const u64& mMaterialA() const { return QwordAt(0x040u); }
-        f32 Priority() const { return FloatAt(0x150u); }
-        f32 PhysicsImpulseNormalization_MIN() const { return FloatAt(0x154u); }
-        f32 PhysicsImpulseNormalization_MAX() const { return FloatAt(0x158u); }
-        u32 mOrientation() const { return DwordAt(0x15Cu); }
+        // DWARF crashbin.h / propscrashbin.h declare every scalar accessor as `const T& name() const` (the generated
+        // class returns the slot by reference): ARTIST's stream sites load the field at the point of use.
+        const f32& Priority() const { return FloatAt(0x150u); }
+        const f32& PhysicsImpulseNormalization_MIN() const { return FloatAt(0x154u); }
+        const f32& PhysicsImpulseNormalization_MAX() const { return FloatAt(0x158u); }
+        const u32& mOrientation() const { return DwordAt(0x15Cu); }
         // DWARF crashbin.h:511 / propscrashbin.h:511: `const eCollisionMixerSliders& MixerSlider() const`,
         // read straight from the layout (ARTIST `lwz r11, 0x16C(r11)`, BinLookupCache's sibling InitWork).
         const AttribSys::Enums::eCollisionMixerSliders::eCollisionMixerSliders& MixerSlider() const
@@ -105,13 +107,13 @@ namespace Gen
             return *reinterpret_cast<const AttribSys::Enums::eCollisionMixerSliders::eCollisionMixerSliders*>(
                 LayoutBytes() + 0x16Cu);
         }
-        u32 mImpactTime() const { return DwordAt(0x170u); }
-        u32 mGameModes() const { return DwordAt(0x174u); }
-        u32 mFatalityFlag() const { return DwordAt(0x178u); }
-        u32 mCameras() const { return DwordAt(0x17Cu); }
-        u32 mAction() const { return DwordAt(0x180u); }
-        f32 DistanceFactor_Min() const { return FloatAt(0x184u); }
-        f32 DistanceFactor_Max() const { return FloatAt(0x188u); }
+        const u32& mImpactTime() const { return DwordAt(0x170u); }
+        const u32& mGameModes() const { return DwordAt(0x174u); }
+        const u32& mFatalityFlag() const { return DwordAt(0x178u); }
+        const u32& mCameras() const { return DwordAt(0x17Cu); }
+        const u32& mAction() const { return DwordAt(0x180u); }
+        const f32& DistanceFactor_Min() const { return FloatAt(0x184u); }
+        const f32& DistanceFactor_Max() const { return FloatAt(0x188u); }
         using Instance::IsValid;
 
     private:
@@ -123,11 +125,11 @@ namespace Gen
         {
             return *reinterpret_cast<const s32*>(LayoutBytes() + luOffset);
         }
-        u32 DwordAt(u32 luOffset) const
+        const u32& DwordAt(u32 luOffset) const
         {
             return *reinterpret_cast<const u32*>(LayoutBytes() + luOffset);
         }
-        f32 FloatAt(u32 luOffset) const
+        const f32& FloatAt(u32 luOffset) const
         {
             return *reinterpret_cast<const f32*>(LayoutBytes() + luOffset);
         }

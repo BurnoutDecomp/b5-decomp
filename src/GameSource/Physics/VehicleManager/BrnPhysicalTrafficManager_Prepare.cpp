@@ -63,39 +63,26 @@ bool PhysicalTrafficManager::Prepare(rw::IResourceAllocator* lpPhysicsAllocator)
            sizeof(mu8GlobalToPhysicalEntityIndexMap));
 
     // ---- the three pool allocations -----------------------------------------------------
-    // rw::ResourceDescriptor's default constructor is the console's own {size 0, alignment 1}
-    // seed loop (0x8262CB10..0x8262CB30, five entries on the X360's <5> descriptor); only
-    // entry 0 is then filled, and DoAllocate is the vtable slot at +0x10.
+    // Each is IResourceAllocator::AllocateMemoryResource (resourceallocator.h:181), whose inline body builds the
+    // {size, alignment} descriptor (ARTIST 0x8262CB10..0x8262CB5C, 0x8262CC00..0x8262CC40, 0x8262CCC8..0x8262CD08:
+    // `std r11, 0xf0(r1)` of the size / alignment pair) and calls the allocator's DoAllocate slot (+0x10); the failure
+    // asserts are streamed (0x8262CBA0, 0x8262CC68, 0x8262CD9C).
 
-    rw::ResourceDescriptor lDriversDescriptor;
-    lDriversDescriptor.m_baseResourceDescriptors[0].m_size =
-        static_cast<u32>(sizeof(VehicleDriver) * KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC);
-    lDriversDescriptor.m_baseResourceDescriptors[0].m_alignment = KU_POOL_ALIGNMENT;
-    rw::Resource lDriversResource =
-        lpPhysicsAllocator->DoAllocate(lDriversDescriptor, "Physics traffic drivers");
-    mpaTrafficDrivers = static_cast<VehicleDriver*>(lDriversResource.m_baseResources[0]);
-    CGS_ASSERT_AT(mpaTrafficDrivers != 0,
+    mpaTrafficDrivers = static_cast<VehicleDriver*>(lpPhysicsAllocator->AllocateMemoryResource(
+        static_cast<u32>(sizeof(VehicleDriver) * KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC), KU_POOL_ALIGNMENT,
+        "Physics traffic drivers"));
+    CGS_ASSERT_STREAM_AT(mpaTrafficDrivers != 0,
                "Failed to allocate array of traffic drivers from physics allocator", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_PREPARE_FILE, 157);   // .cpp:157
 
-    rw::ResourceDescriptor lVehiclesDescriptor;
-    lVehiclesDescriptor.m_baseResourceDescriptors[0].m_size =
-        static_cast<u32>(sizeof(PhysicalTrafficVehicle) * KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC);
-    lVehiclesDescriptor.m_baseResourceDescriptors[0].m_alignment = KU_POOL_ALIGNMENT;
-    rw::Resource lVehiclesResource =
-        lpPhysicsAllocator->DoAllocate(lVehiclesDescriptor, "Physical traffic vehicles");
-    mpaTrafficVehicles =
-        static_cast<PhysicalTrafficVehicle*>(lVehiclesResource.m_baseResources[0]);
-    CGS_ASSERT_AT(mpaTrafficVehicles != 0,
+    mpaTrafficVehicles = static_cast<PhysicalTrafficVehicle*>(lpPhysicsAllocator->AllocateMemoryResource(
+        static_cast<u32>(sizeof(PhysicalTrafficVehicle) * KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC), KU_POOL_ALIGNMENT,
+        "Physical traffic vehicles"));
+    CGS_ASSERT_STREAM_AT(mpaTrafficVehicles != 0,
                "Failed to allocate array of traffic vehicles from physics allocator", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_PREPARE_FILE, 168);  // .cpp:168
 
-    rw::ResourceDescriptor lSimpleDescriptor;
-    lSimpleDescriptor.m_baseResourceDescriptors[0].m_size =
-        static_cast<u32>(sizeof(SimpleVehiclePhysics) * KU_NUM_SIMPLE_TRAFFIC_PHYSICS);
-    lSimpleDescriptor.m_baseResourceDescriptors[0].m_alignment = KU_POOL_ALIGNMENT;
-    rw::Resource lSimpleResource =
-        lpPhysicsAllocator->DoAllocate(lSimpleDescriptor, "Simple traffic physics");
-    mpaSimpleVehiclePhysics =
-        static_cast<SimpleVehiclePhysics*>(lSimpleResource.m_baseResources[0]);
+    mpaSimpleVehiclePhysics = static_cast<SimpleVehiclePhysics*>(lpPhysicsAllocator->AllocateMemoryResource(
+        static_cast<u32>(sizeof(SimpleVehiclePhysics) * KU_NUM_SIMPLE_TRAFFIC_PHYSICS), KU_POOL_ALIGNMENT,
+        "Simple traffic physics"));
     if (mpaSimpleVehiclePhysics != 0)
     {
         // 0x8262CD28..0x8262CD78: the C++ ARRAY CONSTRUCTOR the allocator call runs over the
@@ -109,40 +96,32 @@ bool PhysicalTrafficManager::Prepare(rw::IResourceAllocator* lpPhysicsAllocator)
             new (&mpaSimpleVehiclePhysics[luSimple]) SimpleVehiclePhysics();
         }
     }
-    CGS_ASSERT_AT(mpaSimpleVehiclePhysics != 0,
+    CGS_ASSERT_STREAM_AT(mpaSimpleVehiclePhysics != 0,
                "Failed to allocate array of simple traffic physics from physics allocator", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_PREPARE_FILE, 180); // .cpp:180
 
     // ---- the three seat loops ------------------------------------------------------------
-    // 0x8262CDF4..0x8262CE24.
-    for (u32 luDriver = 0; luDriver < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC; ++luDriver)
+    // ARTIST 0x8262CDF4..0x8262CEB4: u8 counters. The first loop's counter is NOT re-derived for the other two: the
+    // trailing `VehicleDriver::Prepare` of the second and third loops addresses mpaTrafficDrivers[lu8DriverIndex] with
+    // the first loop's final value (r28 = 20 * 0xE0, `mulli r28, r11, 0xe0` at 0x8262CE30, never re-derived), element
+    // 20 of the 20-element pool. The console's own behaviour, kept as ARTIST has it.
+    u8 lu8DriverIndex;
+    for (lu8DriverIndex = 0; lu8DriverIndex < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC; ++lu8DriverIndex)
     {
-        mpaTrafficDrivers[luDriver].Construct();
-        mpaTrafficDrivers[luDriver].Prepare();
+        mpaTrafficDrivers[lu8DriverIndex].Construct();
+        mpaTrafficDrivers[lu8DriverIndex].Prepare();
     }
 
-    // CONSOLE DEFECT, GATED NOT COPIED. Both loops below close with
-    // `VehicleDriver::Prepare(mpaTrafficDrivers + 4480)` -- element 20 of a 20-element pool
-    // (r28 is pinned to 224*20 at 0x8262CE30 and never re-derived). VehicleDriver::Prepare
-    // @0x825B8680 WRITES 214 bytes, so on the host that is a heap overrun into the very
-    // PhysicalTrafficVehicle pool the third loop is seeding. The index arithmetic is
-    // reproduced; the out-of-range call is skipped and reported once.
-    // DELETE-WHEN a wave re-derives whether the console meant 20 FULL + 1 SIMPLE drivers.
-    const u32 luConsoleTrailingDriver = KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC;
-
     // 0x8262CE34..0x8262CE5C.
-    for (u32 luSimple = 0; luSimple < KU_NUM_SIMPLE_TRAFFIC_PHYSICS; ++luSimple)
+    for (u8 lu8Simple = 0; lu8Simple < KU_NUM_SIMPLE_TRAFFIC_PHYSICS; ++lu8Simple)
     {
-        mpaSimpleVehiclePhysics[luSimple].Construct();
-        if (luConsoleTrailingDriver < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC)
-        {
-            mpaTrafficDrivers[luConsoleTrailingDriver].Prepare();
-        }
+        mpaSimpleVehiclePhysics[lu8Simple].Construct();
+        mpaTrafficDrivers[lu8DriverIndex].Prepare();
     }
 
     // 0x8262CE6C..0x8262CEB4 -- the per-slot field seeds, in asm order.
-    for (u32 luVehicle = 0; luVehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC; ++luVehicle)
+    for (u8 lu8Vehicle = 0; lu8Vehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC; ++lu8Vehicle)
     {
-        PhysicalTrafficVehicle& lrVehicle = mpaTrafficVehicles[luVehicle];
+        PhysicalTrafficVehicle& lrVehicle = mpaTrafficVehicles[lu8Vehicle];
         lrVehicle.mpVehicleBody            = 0;                              // +28  stw 0
         lrVehicle.mu8PhysicsPoolIndex      = 0;                              // +49  stb 0
         // +50 stb 2 -- neither FULL (0) nor SIMPLE (1); the "no physical type yet" seat.
@@ -157,10 +136,7 @@ bool PhysicalTrafficManager::Prepare(rw::IResourceAllocator* lpPhysicsAllocator)
         lrVehicle.mbUsingBoxWithWorld      = false;                          // +52  stb 0
         // NOT seeded by the console: mbRammed (+48) and miCheckOwner (+51).
 
-        if (luConsoleTrailingDriver < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC)
-        {
-            mpaTrafficDrivers[luConsoleTrailingDriver].Prepare();
-        }
+        mpaTrafficDrivers[lu8DriverIndex].Prepare();
     }
 
     mDebugComponent.Register();   // 0x8262CEC0 (this + 105616)

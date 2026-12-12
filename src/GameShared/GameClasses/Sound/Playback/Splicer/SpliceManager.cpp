@@ -42,26 +42,11 @@ SpliceManager* gpSpliceManager = 0;
 
 void* SpliceManager::Allocate( u32 luSize, const char* lpcTag )
 {
-    // REWORKED (AEMS-cascade slice 3): the descriptor the asm builds -- {size,
-    // alignment 4} + four (0,1) pairs -- IS the standard rw five-pair request
-    // (the identical stores every AllocateMemoryResource site makes), and the
-    // "+0x30 hop off the +0x6C4 object" is Environment::GetAllocator. The former
-    // Heap-view call carried the console's result-first ABI and could never
-    // dispatch a host allocator vtable; this is the same real DoAllocate path
-    // the rest of the playback engine uses.
-    rw::BaseResourceDescriptors<5> lDescriptor;
-    for ( u32 luEntry = 0u; luEntry < 5u; ++luEntry )
-    {
-        lDescriptor.m_baseResourceDescriptors[luEntry].m_size      = 0u;
-        lDescriptor.m_baseResourceDescriptors[luEntry].m_alignment = 1u;
-    }
-    lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;
-    lDescriptor.m_baseResourceDescriptors[0].m_alignment = 4u;
-
-    rw::Resource lResource =
-        const_cast<CgsSound::Playback::Environment*>( mpEnvironment )->GetAllocator()->DoAllocate(
-            reinterpret_cast<const rw::ResourceDescriptor&>( lDescriptor ), lpcTag );
-    return lResource.m_baseResources[0];
+    // ARTIST 0x826AD63C..0x826AD69C: the environment object at +0x6C4, the allocator at its +0x30 and the descriptor
+    // {size, 4} + four {0, 1} pairs built inline -- Environment::Allocate (DWARF CgsEnvironment.h:506, no assert). DWARF
+    // declares the environment member through a const-qualified reference while Allocate is a non-const member, hence
+    // the const_cast (SpliceManager.h `mEnvironment`; ARTIST allocates through it).
+    return const_cast<CgsSound::Playback::Environment*>( mpEnvironment )->Allocate( luSize, 4u, lpcTag );
 }
 
 void SpliceManager::Free( void* lpMemory )

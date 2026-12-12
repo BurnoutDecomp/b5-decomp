@@ -267,57 +267,21 @@ void Environment::operator delete(void* lpMemory, rw::IResourceAllocator* lpAllo
     lpAllocator->FreeMemoryResource(lpMemory);
 }
 
-// @ 0x826ACF98. Placement new from an EnvironmentSpec: size the carve (the object +
-// the factory/voice/content handle tables + the registry entity table, data blob and
-// string table) and allocate it through the spec allocator.
-//
-// The X360 packs ONE {size, align=4} pair (a BaseResourceDescriptor) and calls the
-// allocator's console vtable slot 4 == DoAllocate(descriptor, "Environment"),
-// which returns a Resource by hidden-buffer; the carve base is its first word. The
-// former reconstruction read the RegistrySpec fields POSITIONALLY (spec[4]/[5]/[6])
-// -- wrong on the host where muDataSize/muStringTableSize are size_t -- and
-// dispatched the raw vtable index; both retired 2026-08-25 (wave 3), by name below.
-//
-// Console size formula (@0x826ACF98): 4*(handleCount + entityCount + 35) +
-// stringTableSize + dataSize -- the `35` covers the console 112-byte Environment
-// (28 words) plus the registry header (7 words, CgsRegistry.h). HOST NOTE: the
-// formula's word-scale is the console's 4-byte pointer width; the host carve is
-// sized with the host sizeofs where the console used its own (Environment 112 ->
-// sizeof(Environment); handle/entity slots 4 -> sizeof(void*)), keeping the carve
-// big enough for the widened tables the constructor lays out.
+// @ 0x826ACF98. Placement new from an EnvironmentSpec: the two header asserts, then ONE AllocateMemoryResource
+// ({size, 4} descriptor built inline, the allocator's DoAllocate slot +0x10, tag "Environment") on the spec's allocator.
+// The size is the console formula (0x826AD004..0x826AD078): 4 * (content + voice + factory + entity counts + 35) +
+// string table + data -- the `35` words are the 28-word Environment (sizeof == 0x70, asserted) plus the 7-word registry
+// header (CgsRegistry.h). The adds run in ARTIST's order: the counts at spec +0xC, +8, +4 and +0x10, then +0x18 and +0x14.
 void* Environment::operator new(size_t luSize, const EnvironmentSpec& lrSpec)
 {
     CGS_ASSERT_AT(luSize == sizeof(Environment), "sizeof(Environment) == luSize", KAC_ARTIST_ENVIRONMENT_HEADER, 482);
     CGS_ASSERT_AT(lrSpec.mpAllocator, "lEnvironmentSpec.mpAllocator", KAC_ARTIST_ENVIRONMENT_HEADER, 483);
 
-    rw::IResourceAllocator* lpAllocator = lrSpec.mpAllocator;
-
-    const size_t luHandles = static_cast<size_t>(lrSpec.mu32FactoryCount)
-                           + lrSpec.mu32VoiceCount
-                           + lrSpec.mu32ContentCount;
-
-    // Console: 4 * (handles + entityCount + 35) + stringTable + data. Host: the
-    // pointer-width slots widen (sizeof(void*)), the fixed 35-word head becomes the
-    // host Environment + registry-header sizes.
-    const size_t luTotal = sizeof(void*) * (luHandles + lrSpec.mRegistrySpec.mu32EntityCount)
-                         + luSize
-                         + sizeof(Registry)                      // the registry header (host; the
-                                                                 //  console's 7 words -- its trailing
-                                                                 //  first slot slightly over-covers)
-                         + lrSpec.mRegistrySpec.muStringTableSize
-                         + lrSpec.mRegistrySpec.muDataSize;
-
-    rw::ResourceDescriptor lDescriptor;
-    lDescriptor.m_baseResourceDescriptors[0].m_size      = static_cast<u32>(luTotal);
-    lDescriptor.m_baseResourceDescriptors[0].m_alignment = 4u;   // console align word
-    for (u32 lu = 1; lu < rw::KU_RESOURCE_LANE_COUNT; ++lu)
-    {
-        lDescriptor.m_baseResourceDescriptors[lu].m_size      = 0u;
-        lDescriptor.m_baseResourceDescriptors[lu].m_alignment = 1u;
-    }
-
-    rw::Resource lResource = lpAllocator->DoAllocate(lDescriptor, "Environment");
-    return lResource.m_baseResources[0];
+    return lrSpec.mpAllocator->AllocateMemoryResource(
+        4 * (lrSpec.mu32ContentCount + lrSpec.mu32VoiceCount + lrSpec.mu32FactoryCount +
+             lrSpec.mRegistrySpec.mu32EntityCount + 35)
+            + lrSpec.mRegistrySpec.muStringTableSize + lrSpec.mRegistrySpec.muDataSize,
+        4, "Environment");
 }
 
 // =============================================================================

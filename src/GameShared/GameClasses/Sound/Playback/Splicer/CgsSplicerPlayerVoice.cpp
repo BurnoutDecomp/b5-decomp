@@ -29,43 +29,24 @@ namespace Playback
 //   size = 20*(sc + ipc) + 12*(sendCount + oc) + 140
 // Allocated through the Factory's Environment RenderWare IResourceAllocator (same
 // shape as the committed GenericRwacVoiceConfig::operator new).
-void* SplicerPlayerVoice::operator new(size_t auSize, Factory& arFactory,
+void* SplicerPlayerVoice::operator new(size_t /*luClientSize*/, Factory& arFactory,
                                        const VoiceSpec& arVoiceSpec)
 {
     const u32 lu32OutputParameterCount = arVoiceSpec.GetOutputParameterCount();
-    const u32 lu32ParameterCount       = arVoiceSpec.GetParameterCount();
+    const u32 lu32InputParameterCount  = arVoiceSpec.GetParameterCount() - lu32OutputParameterCount;
     const u32 lu32SendCount            = arVoiceSpec.GetSendCount();
-    const u32 lu32InputParameterCount  = lu32ParameterCount - lu32OutputParameterCount;
     const u32 lu32SlotCount            = arVoiceSpec.GetSlotCount();
 
-    // ARTIST's fixed 140-byte client and 20/12-byte tail records become their
-    // native host sizes. The compiler-supplied auSize is sizeof the widened
-    // SplicerPlayerVoice and the Voice constructor uses the same four sizeofs.
-    const size_t luSize = auSize +
+    // ARTIST 0x826AFCC4..0x826AFD10: the fixed 140-byte client (0x8C, sizeof(SplicerPlayerVoice) on the console, a
+    // constant: the operator's size parameter is not read) plus the 20 / 12-byte tail records, allocated through the
+    // Environment's header-inline Allocate (DWARF CgsEnvironment.h:506, AllocateMemoryResource(size, 4, tag)).
+    const size_t luTailSize =
         sizeof(Slot) * lu32SlotCount +
         sizeof(InputParameter) * lu32InputParameterCount +
         sizeof(Send) * lu32SendCount +
         sizeof(OutputParameter) * lu32OutputParameterCount;
-
-    rw::IResourceAllocator* lpAllocator = arFactory.GetEnvironment().GetAllocator();
-
-    // X360 stack build: a FIVE-entry serialised descriptor (40B). desc[0] = { size, 4 };
-    // desc[1..4] = { 0, 1 }.
-    CgsResource::ResourceDescriptor lDescriptor;
-    lDescriptor.m_baseResourceDescriptors[0].m_size = static_cast<u32>(luSize);
-    lDescriptor.m_baseResourceDescriptors[0].m_alignment = 4;
-    for (u32 luIndex = 1; luIndex < 5; ++luIndex)
-    {
-        lDescriptor.m_baseResourceDescriptors[luIndex].m_size = 0;
-        lDescriptor.m_baseResourceDescriptors[luIndex].m_alignment = 1;
-    }
-    CGS_STATIC_ASSERT((sizeof(CgsResource::ResourceDescriptor) == 40),
-                  "X360 serialised descriptor is 5x{size,align}=40B");
-
-    const rw::ResourceDescriptor& lAbiDescriptor =
-        reinterpret_cast<const rw::ResourceDescriptor&>(lDescriptor);
-    rw::Resource lResource = lpAllocator->DoAllocate(lAbiDescriptor, "SplicerPlayerVoice");
-    return lResource.m_baseResources[0];
+    return arFactory.GetEnvironment().Allocate(
+        static_cast<u32>(sizeof(SplicerPlayerVoice) + luTailSize), 4, "SplicerPlayerVoice");
 }
 
 // @ 0x826E10D0. Feature zero is the Splicer control feature. Voice owns the

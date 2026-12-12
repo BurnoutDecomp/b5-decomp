@@ -2957,12 +2957,11 @@ namespace Vehicle
     // `cmplwi`). ARTIST's traffic arm then re-tests the owner unsigned (`cmplwi 2 ; bne`, 0x825E9238 / 0x82634E24):
     // that is PhysicalTrafficManager::GetGlobalEntityIDFromPhysicsEntityID's own owner test.
     //
-    // __forceinline: the universe holds no function of this name, so ARTIST has no out-of-line copy and expands it
-    // at every caller (AddRaceCarDeformationModel 0x825E9224.., SetRaceCarCrashing 0x82634E18.., 0x82634ED0.. and
-    // 0x826359D8..). The XDK keeps the streamed-assert body out of line under plain `inline` (D12; the same
-    // verified-baseline form DECISIONS D19's amendment allows with this evidence).
+    // Recorded difference (D12): the universe holds no function of this name, so ARTIST has no out-of-line copy and expands
+    // it at every caller (AddRaceCarDeformationModel 0x825E9224.., SetRaceCarCrashing 0x82634E18.., 0x82634ED0.. and
+    // 0x826359D8..). The XDK keeps the streamed-assert body out of line under plain `inline`; no directive steers it.
     // ==========================================================================================
-    __forceinline CgsSceneManager::EntityId VehicleManager::GetGlobalEntityIDFromPhysicsEntityID(
+    inline CgsSceneManager::EntityId VehicleManager::GetGlobalEntityIDFromPhysicsEntityID(
         CgsSceneManager::EntityId lEntityID)
     {
         switch (lEntityID.GetOwner())
