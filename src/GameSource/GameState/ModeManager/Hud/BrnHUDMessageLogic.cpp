@@ -102,11 +102,7 @@ namespace
     const f32 KF_BLUE_TEAM_ESCAPE_SECONDS        = 60.0f;        // 0x82004C6C
     const f32 KF_BLUE_TEAM_BEHIND_GAP_METRES     = 15.0f;        // 0x8202AEC4
     const f32 KF_BLUE_TEAM_BEHIND_SECONDS        = 8.0f;         // 0x82029F04
-    const f32 KF_METRES_PER_MILE                 = 1609.344f;    // 0x820DB5AC (0x44C92B02)
-    const f32 KF_METRES_PER_KILOMETRE            = 1000.0f;      // 0x82009E10
-    const f32 KF_BOUNDARY_STEP                   = 1.0f;         // 0x82001C98
     const f32 KF_INITIAL_DISTANCE_BOUNDARY       = 5.0f;         // 0x8200426C (0x40A00000)
-    const s32 KI_NO_LEADER_RACE_POSITION         = 9999;
 }
 
 // ============================================================================
@@ -1112,58 +1108,51 @@ void HUDMessageLogic::GenerateOnlineStuntRunScoreMessages(ScoringSystem* lpScori
 // X360 0x82395218. When the local player is team 1, accumulate time while at least one
 // non-eliminated team-2 car exists and every such car is more than 400 m ahead. After the
 // accumulator exceeds 60 s, post the original one-byte action 162 and reset the accumulator.
+// The locals are DWARF's (BrnHUDMessageLogic.cpp:1039..1044): lbBlueTeamIsEscaping starts true and
+// the loop clears it at the first blue-team car that is not more than 400 m ahead (ARTIST 0x82395298
+// `li r25,1`, 0x82395338 `li r25,0`); the index steps with the BurnoutConstants.h:39 operator++.
 void HUDMessageLogic::GenerateOnlineBlueTeamEscapingMessage(
     ScoringSystem* lpScoringSystem,
-    f32 lfDelta,
+    f32 lfTimeStep,
     EActiveRaceCarIndex lePlayerActiveRaceCarIndex)
 {
     CGS_ASSERT_AT(lpScoringSystem != NULL, "lpScoringSystem != NULL", CGS_ARTIST_FILE, 1340);
 
     if (lpScoringSystem->GetNumberOfActiveCars() > 0)
     {
-        const f32 lfPlayerDistanceToFinish =
-            lpScoringSystem->GetRaceCarDistanceToFinish(lePlayerActiveRaceCarIndex);
+        f32 lfDistanceToFinish = lpScoringSystem->GetRaceCarDistanceToFinish(lePlayerActiveRaceCarIndex);
         if (lpScoringSystem->GetPlayerTeam(lePlayerActiveRaceCarIndex) ==
             GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
         {
-            bool lbFoundBlueTeamCar = false;
-            bool lbFoundBlueCarNotMoreThan400MetresAhead = false;
-            s32 liActiveRaceCarIndex = 0;
-            while (liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)
-            {
-                const EActiveRaceCarIndex leCandidateIndex =
-                    static_cast<EActiveRaceCarIndex>(liActiveRaceCarIndex);
-                const f32 lfCandidateDistanceToFinish =
-                    lpScoringSystem->GetRaceCarDistanceToFinish(leCandidateIndex);
-                const CarData* lpCandidateCarData =
-                    static_cast<const ScoringSystem*>(lpScoringSystem)->GetCarData(leCandidateIndex);
+            EActiveRaceCarIndex leRaceCarIndex;
+            f32 lfLocalDistanceToFinish;
+            bool lbBlueTeamIsEscaping = true;
+            bool lbFoundBlueTeam = false;
 
-                if (!lpCandidateCarData->GetScoreData()->GetEliminated() &&
-                    lpScoringSystem->GetPlayerTeam(leCandidateIndex) ==
+            for (leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 ++leRaceCarIndex)
+            {
+                lfLocalDistanceToFinish = lpScoringSystem->GetRaceCarDistanceToFinish(leRaceCarIndex);
+
+                if (!lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->GetEliminated() &&
+                    lpScoringSystem->GetPlayerTeam(leRaceCarIndex) ==
                         GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
                 {
-                    lbFoundBlueTeamCar = true;
+                    lbFoundBlueTeam = true;
                     // ARTIST uses fcmpu + bge: include unordered values by spelling this as
                     // "not less" rather than C++ >= (which is false for NaN).
-                    if (!((lfCandidateDistanceToFinish + KF_BLUE_TEAM_ESCAPE_MIN_GAP_METRES) <
-                          lfPlayerDistanceToFinish))
+                    if (!((lfLocalDistanceToFinish + KF_BLUE_TEAM_ESCAPE_MIN_GAP_METRES) < lfDistanceToFinish))
                     {
-                        lbFoundBlueCarNotMoreThan400MetresAhead = true;
+                        lbBlueTeamIsEscaping = false;
                         break;
                     }
                 }
-
-                ++liActiveRaceCarIndex;
-                if (liActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_COUNT)
-                {
-                    CGS_ASSERT_AT(liActiveRaceCarIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                               "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BURNOUTCONSTANTS, 39);
-                }
             }
 
-            if (lbFoundBlueTeamCar && !lbFoundBlueCarNotMoreThan400MetresAhead)
+            if (lbBlueTeamIsEscaping && lbFoundBlueTeam)
             {
-                mfBlueTeamIsAheadTime += lfDelta;
+                mfBlueTeamIsAheadTime += lfTimeStep;
             }
             else
             {
@@ -1184,56 +1173,47 @@ void HUDMessageLogic::GenerateOnlineBlueTeamEscapingMessage(
 // X360 0x823953B0. When the local player is team 1, accumulate time while at least one
 // non-eliminated non-team-1 car exists and every such car is at least 15 m farther behind.
 // After the accumulator exceeds 8 s, post the original one-byte action 163 and reset it.
+// The locals are DWARF's (BrnHUDMessageLogic.cpp:1127..1132), as in the escaping twin above.
 void HUDMessageLogic::GenerateOnlineBlueTeamAreBehindYouMessage(
     ScoringSystem* lpScoringSystem,
-    f32 lfDelta,
+    f32 lfTimeStep,
     EActiveRaceCarIndex lePlayerActiveRaceCarIndex)
 {
     CGS_ASSERT_AT(lpScoringSystem != NULL, "lpScoringSystem != NULL", CGS_ARTIST_FILE, 1428);
 
     if (lpScoringSystem->GetNumberOfActiveCars() > 0)
     {
-        const f32 lfPlayerDistanceToFinish =
-            lpScoringSystem->GetRaceCarDistanceToFinish(lePlayerActiveRaceCarIndex);
+        f32 lfDistanceToFinish = lpScoringSystem->GetRaceCarDistanceToFinish(lePlayerActiveRaceCarIndex);
         if (lpScoringSystem->GetPlayerTeam(lePlayerActiveRaceCarIndex) ==
             GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
         {
-            bool lbFoundOtherTeamCar = false;
-            bool lbFoundOtherTeamCarNotMoreThan15MetresBehind = false;
-            s32 liActiveRaceCarIndex = 0;
-            while (liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)
-            {
-                const EActiveRaceCarIndex leCandidateIndex =
-                    static_cast<EActiveRaceCarIndex>(liActiveRaceCarIndex);
-                const f32 lfCandidateDistanceToFinish =
-                    lpScoringSystem->GetRaceCarDistanceToFinish(leCandidateIndex);
-                const CarData* lpCandidateCarData =
-                    static_cast<const ScoringSystem*>(lpScoringSystem)->GetCarData(leCandidateIndex);
+            EActiveRaceCarIndex leRaceCarIndex;
+            f32 lfLocalDistanceToFinish;
+            bool lbBlueTeamIsBehindYou = true;
+            bool lbFoundBlueTeam = false;
 
-                if (!lpCandidateCarData->GetScoreData()->GetEliminated() &&
-                    lpScoringSystem->GetPlayerTeam(leCandidateIndex) !=
+            for (leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 ++leRaceCarIndex)
+            {
+                lfLocalDistanceToFinish = lpScoringSystem->GetRaceCarDistanceToFinish(leRaceCarIndex);
+
+                if (!lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->GetEliminated() &&
+                    lpScoringSystem->GetPlayerTeam(leRaceCarIndex) !=
                         GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
                 {
-                    lbFoundOtherTeamCar = true;
-                    if (lfCandidateDistanceToFinish <
-                        (lfPlayerDistanceToFinish + KF_BLUE_TEAM_BEHIND_GAP_METRES))
+                    lbFoundBlueTeam = true;
+                    if (lfLocalDistanceToFinish < (lfDistanceToFinish + KF_BLUE_TEAM_BEHIND_GAP_METRES))
                     {
-                        lbFoundOtherTeamCarNotMoreThan15MetresBehind = true;
+                        lbBlueTeamIsBehindYou = false;
                         break;
                     }
                 }
-
-                ++liActiveRaceCarIndex;
-                if (liActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_COUNT)
-                {
-                    CGS_ASSERT_AT(liActiveRaceCarIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                               "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BURNOUTCONSTANTS, 39);
-                }
             }
 
-            if (lbFoundOtherTeamCar && !lbFoundOtherTeamCarNotMoreThan15MetresBehind)
+            if (lbBlueTeamIsBehindYou && lbFoundBlueTeam)
             {
-                mfBlueTeamIsBehindTime += lfDelta;
+                mfBlueTeamIsBehindTime += lfTimeStep;
             }
             else
             {
@@ -1256,91 +1236,75 @@ void HUDMessageLogic::GenerateOnlineBlueTeamAreBehindYouMessage(
 // crosses the next mile or kilometre boundary, consume that boundary; post action 164 only while
 // the mode is in progress. Prepare seeds each boundary to 5, and the console decrements even when
 // the mode-progress byte suppresses the action.
+// The locals are DWARF's (BrnHUDMessageLogic.cpp:1216..1221, lBoundary :1277 / :1293). The race position goes
+// through ScoringSystem::GetCarRacePosition, a header-inline member (assert 0x823955D8 loads BrnScoringSystem.h
+// line 2027); the ARTIST literals are plain: 9999 (li 0x270f @0x82395594), 1000.0 (0x82009E10), 1.0 (0x82001C98
+// held in f30), and the mile length is CgsCore::KF_MILES_TO_METRES (extern const, 0x820DB5AC, loaded with lis/lfs).
 void HUDMessageLogic::GenerateOnlineLeaderMilestoneMessage(
     ScoringSystem* lpScoringSystem,
-    f32,
-    EActiveRaceCarIndex,
-    bool lbIsGameModeInProgress)
+    f32 lfTimeStep,
+    EActiveRaceCarIndex lePlayerActiveRaceCarIndex,
+    bool lbEventIsInProgress)
 {
     CGS_ASSERT_AT(lpScoringSystem != NULL, "lpScoringSystem != NULL", CGS_ARTIST_FILE, 1517);
 
-    s32 liBestRacePosition = KI_NO_LEADER_RACE_POSITION;
-    EActiveRaceCarIndex leLeadingTeamCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+    s32 liNumActiveCars = lpScoringSystem->GetNumberOfActiveCars();
+    EActiveRaceCarIndex leRaceCarIndex;
+    f32 lfBlueLeaderDistanceToFinish;
+    s32 liPosition;
+    s32 liBlueLeaderPosition = 9999;
+    EActiveRaceCarIndex leBlueLeaderRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
 
-    if (lpScoringSystem->GetNumberOfActiveCars() > 0)
+    if (liNumActiveCars > 0)
     {
-        s32 liActiveRaceCarIndex = 0;
-        while (liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)
+        for (leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+             leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+             ++leRaceCarIndex)
         {
-            const EActiveRaceCarIndex leCandidateIndex =
-                static_cast<EActiveRaceCarIndex>(liActiveRaceCarIndex);
-            CGS_ASSERT_AT((leCandidateIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                       (leCandidateIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                       "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\Scoring/BrnScoringSystem.h", 2027);
+            liPosition = lpScoringSystem->GetCarRacePosition(leRaceCarIndex);
 
-            const CarData* lpCandidateCarData = lpScoringSystem->GetCarData(leCandidateIndex);
-            s32 liCandidateRacePosition = 8;
-            if (lpCandidateCarData != NULL)
+            if (!lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->GetEliminated())
             {
-                liCandidateRacePosition = lpCandidateCarData->GetScoreData()->GetRacePosition();
-            }
-
-            const CarData* lpCandidateStatusCarData =
-                static_cast<const ScoringSystem*>(lpScoringSystem)->GetCarData(leCandidateIndex);
-            if (!lpCandidateStatusCarData->GetScoreData()->GetEliminated())
-            {
-                const GameStateModuleIO::EPlayerTeam leCandidateTeam =
-                    lpScoringSystem->GetPlayerTeam(leCandidateIndex);
-                if ((leCandidateTeam != GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM ||
-                     lpScoringSystem->GetPlayerTeam(leCandidateIndex) !=
-                         GameStateModuleIO::E_PLAYER_TEAM_NONE) &&
-                    liCandidateRacePosition < liBestRacePosition)
+                if ((lpScoringSystem->GetPlayerTeam(leRaceCarIndex) != GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM ||
+                     lpScoringSystem->GetPlayerTeam(leRaceCarIndex) != GameStateModuleIO::E_PLAYER_TEAM_NONE) &&
+                    liPosition < liBlueLeaderPosition)
                 {
-                    liBestRacePosition = liCandidateRacePosition;
-                    leLeadingTeamCarIndex = leCandidateIndex;
+                    liBlueLeaderPosition = liPosition;
+                    leBlueLeaderRaceCarIndex = leRaceCarIndex;
                 }
-            }
-
-            ++liActiveRaceCarIndex;
-            if (liActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_COUNT)
-            {
-                CGS_ASSERT_AT(liActiveRaceCarIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                           "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BURNOUTCONSTANTS, 39);
             }
         }
 
-        if (leLeadingTeamCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+        if (leBlueLeaderRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
         {
-            const f32 lfLeaderDistanceToFinish =
-                lpScoringSystem->GetRaceCarDistanceToFinish(leLeadingTeamCarIndex);
+            lfBlueLeaderDistanceToFinish = lpScoringSystem->GetRaceCarDistanceToFinish(leBlueLeaderRaceCarIndex);
 
-            const f32 lfNextMileBoundaryMetres = mfNextMileBoundaryForMessage * KF_METRES_PER_MILE;
-            if (lfLeaderDistanceToFinish < lfNextMileBoundaryMetres)
+            if (lfBlueLeaderDistanceToFinish < mfNextMileBoundaryForMessage * CgsCore::KF_MILES_TO_METRES)
             {
-                if (lbIsGameModeInProgress)
+                if (lbEventIsInProgress)
                 {
-                    GameStateModuleIO::LeaderReachedBoundaryAction lAction;
-                    lAction.mfDistanceInMetres = lfNextMileBoundaryMetres;
-                    lAction.meRaceCarIndex = leLeadingTeamCarIndex;
-                    lAction.mbIsBoundaryInMiles = true;
-                    mActionQueue.AddEvent(&lAction, GameStateModuleIO::E_ACTION_LEADER_REACHED_BOUNDARY, sizeof(lAction));
+                    GameStateModuleIO::LeaderReachedBoundaryAction lBoundary;
+                    lBoundary.mfDistanceInMetres = mfNextMileBoundaryForMessage * CgsCore::KF_MILES_TO_METRES;
+                    lBoundary.meRaceCarIndex = leBlueLeaderRaceCarIndex;
+                    lBoundary.mbIsBoundaryInMiles = true;
+                    mActionQueue.AddEvent(&lBoundary, GameStateModuleIO::E_ACTION_LEADER_REACHED_BOUNDARY, sizeof(lBoundary));
                 }
-                mfNextMileBoundaryForMessage -= KF_BOUNDARY_STEP;
+                mfNextMileBoundaryForMessage -= 1.0f;
             }
 
-            const f32 lfNextKMBoundaryMetres =
-                mfNextKMBoundaryForMessage * KF_METRES_PER_KILOMETRE;
-            if (lfLeaderDistanceToFinish < lfNextKMBoundaryMetres)
+            // 1000.0f: ARTIST loads the pooled literal 0x82009E10 at 0x82395704.
+            if (lfBlueLeaderDistanceToFinish < mfNextKMBoundaryForMessage * 1000.0f)
             {
-                if (lbIsGameModeInProgress)
+                if (lbEventIsInProgress)
                 {
-                    GameStateModuleIO::LeaderReachedBoundaryAction lAction;
-                    lAction.mfDistanceInMetres = lfNextKMBoundaryMetres;
-                    lAction.meRaceCarIndex = leLeadingTeamCarIndex;
-                    lAction.mbIsBoundaryInMiles = false;
-                    mActionQueue.AddEvent(&lAction, GameStateModuleIO::E_ACTION_LEADER_REACHED_BOUNDARY, sizeof(lAction));
+                    GameStateModuleIO::LeaderReachedBoundaryAction lBoundary;
+                    // 1000.0f: 0x82009E10 (the same pooled literal; the product is stored at 0x82395724).
+                    lBoundary.mfDistanceInMetres = mfNextKMBoundaryForMessage * 1000.0f;
+                    lBoundary.meRaceCarIndex = leBlueLeaderRaceCarIndex;
+                    lBoundary.mbIsBoundaryInMiles = false;
+                    mActionQueue.AddEvent(&lBoundary, GameStateModuleIO::E_ACTION_LEADER_REACHED_BOUNDARY, sizeof(lBoundary));
                 }
-                mfNextKMBoundaryForMessage -= KF_BOUNDARY_STEP;
+                mfNextKMBoundaryForMessage -= 1.0f;
             }
         }
     }

@@ -48,6 +48,13 @@ namespace CgsSystem
         float GetRate() const         { return mfRate; }
         float GetScaleCurrent() const { return mfScaleCurrent; }
         bool  IsRunning() const       { return mbRunning != 0; }
+
+        // DWARF CgsTimer.h:82 `float32_t GetTime()`, header-inline (no per-file dump body, no ARTIST function of
+        // the name): the whole-second count plus the fraction, as BridgeRendererToWorld 0x823CDDD4..0x823CDDFC
+        // reads them (`addis r11,r27,0x9a ; addi 0xad4 ; lwz r10,4(r11) ; lfs f0,8(r11) ; extsw ; fcfid ; frsp ;
+        // fadds`). DWARF names the members miSecondCount (+4) and mfFraction (+8); this class keeps the older
+        // miAccumTicks / mfAccumulator spelling for the same two words.
+        float GetTime() const         { return static_cast<float>(miAccumTicks) + mfAccumulator; }
     };
 }
 

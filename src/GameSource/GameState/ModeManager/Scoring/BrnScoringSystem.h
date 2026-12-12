@@ -1041,4 +1041,161 @@ namespace BrnGameState
 
         s32  miUpdateRacePositionsPM;                // :1279
     };
+
+    // ---- the per-car race query group: header-inline ----------------------------------------
+    // ARTIST's FireAssert file for these ten is this header (string 0x82022420) at lines 1968, 2027, 2048,
+    // 2070, 2130, 2179, 2202, 2314, 2335 and 2387, and DWARF's per-file dumps hold no body for any of them:
+    // each is defined inline in the header. ARTIST keeps out-of-line copies (GetCarRacePosition 0x82326980,
+    // GetRaceCarNumCompletedLaps 0x82326900, GetRaceCarDistanceToFinish 0x82326A90, ...) and expands the rest
+    // at the callers (HUDMessageLogic::GenerateOnlineLeaderMilestoneMessage 0x82395548 loads the 2027 assert
+    // inline, then GetCarData twice). Each reads the per-car record GetCarData() returns, or a default.
+    inline u32 ScoringSystem::GetRaceCarNumCompletedLaps(EActiveRaceCarIndex leRaceCarIndex) const
+    {
+        CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+                          (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                      "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
+                      CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 1968);
+
+        const CarData* lpCarData = GetCarData(leRaceCarIndex);
+        if (lpCarData == NULL)
+        {
+            return 0;
+        }
+        return static_cast<u32>(lpCarData->GetScoreData()->GetCompletedLaps());
+    }
+
+    inline u32 ScoringSystem::GetCarRacePosition(EActiveRaceCarIndex leRaceCarIndex) const
+    {
+        CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+                          (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                      "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
+                      CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2027);
+
+        const CarData* lpCarData = GetCarData(leRaceCarIndex);
+        if (lpCarData == NULL)
+        {
+            return static_cast<u32>(E_ACTIVE_RACE_CAR_INDEX_COUNT);
+        }
+        return static_cast<u32>(lpCarData->GetScoreData()->GetRacePosition());
+    }
+
+    inline s32 ScoringSystem::GetCarRaceFinishPosition(EActiveRaceCarIndex leRaceCarIndex) const
+    {
+        CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+                          (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                      "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
+                      CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2048);
+
+        const CarData* lpCarData = GetCarData(leRaceCarIndex);
+        if (lpCarData == NULL)
+        {
+            return static_cast<s32>(E_ACTIVE_RACE_CAR_INDEX_COUNT);
+        }
+        return lpCarData->GetScoreData()->GetFinishPosition();
+    }
+
+    inline f32 ScoringSystem::GetRaceCarDistanceToFinish(EActiveRaceCarIndex leRaceCarIndex) const
+    {
+        CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+                          (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                      "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
+                      CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2070);
+
+        const CarData* lpCarData = GetCarData(leRaceCarIndex);
+        if (lpCarData == NULL)
+        {
+            return 0.0f;
+        }
+        return lpCarData->GetScoreData()->GetDistanceToFinishLive();
+    }
+
+    inline f32 ScoringSystem::GetRaceCarDistanceToFinishAtRoundEnd(EActiveRaceCarIndex leActiveRaceCarIndex) const
+    {
+        CGS_ASSERT_AT((leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+                          (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                      "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
+                      CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2130);
+
+        // ARTIST 0x82326B6C / 0x82326B8C calls GetCarData twice: once for the test, once for the read.
+        if (GetCarData(leActiveRaceCarIndex) == NULL)
+        {
+            return 0.0f;
+        }
+        return GetCarData(leActiveRaceCarIndex)->GetScoreData()->GetDistanceToFinish();
+    }
+
+    inline EActiveRaceCarIndex ScoringSystem::GetRaceCarEliminatorIndex(EActiveRaceCarIndex leRaceCarIndex) const
+    {
+        CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+                          (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                      "(leRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
+                      CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2179);
+
+        const CarData* lpCarData = GetCarData(leRaceCarIndex);
+        if (lpCarData == NULL)
+        {
+            return E_ACTIVE_RACE_CAR_INDEX_INVALID;
+        }
+        return lpCarData->GetScoreData()->GetEliminatorRaceCarIndex();
+    }
+
+    inline s32 ScoringSystem::GetNumberOfEliminations(EActiveRaceCarIndex leRaceCarIndex) const
+    {
+        CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+                          (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                      "(leRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
+                      CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2202);
+
+        const CarData* lpCarData = GetCarData(leRaceCarIndex);
+        if (lpCarData == NULL)
+        {
+            return 0;
+        }
+        return lpCarData->GetScoreData()->GetNumEliminations();
+    }
+
+    inline CgsSystem::Time ScoringSystem::GetFinishTime(EActiveRaceCarIndex leActiveRaceCarIndex) const
+    {
+        CGS_ASSERT_AT((leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) &&
+                          (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                      "(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
+                      CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2314);
+
+        const CarData* lpCarData = GetCarData(leActiveRaceCarIndex);
+        if (lpCarData == NULL)
+        {
+            return CgsSystem::Time(0.0f);
+        }
+        return lpCarData->GetScoreData()->GetFinishTime();
+    }
+
+    inline const s32 ScoringSystem::GetNumberOfTakedowns(EActiveRaceCarIndex leActiveRaceCarIndex) const
+    {
+        CGS_ASSERT_AT((leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) &&
+                          (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                      "(leActiveRaceCarIndex>=E_ACTIVE_RACE_CAR_INDEX_0) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
+                      CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2335);
+
+        const CarData* lpCarData = GetCarData(leActiveRaceCarIndex);
+        if (lpCarData == NULL)
+        {
+            return 0;
+        }
+        return lpCarData->GetScoreData()->GetTakedowns();
+    }
+
+    inline const s32 ScoringSystem::GetNumberOfTakedownsAgainst(EActiveRaceCarIndex leRaceCarIndex) const
+    {
+        CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+                          (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                      "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
+                      CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2387);
+
+        const CarData* lpCarData = GetCarData(leRaceCarIndex);
+        if (lpCarData == NULL)
+        {
+            return 0;
+        }
+        return lpCarData->GetScoreData()->GetTakedownsAgainst();
+    }
 }

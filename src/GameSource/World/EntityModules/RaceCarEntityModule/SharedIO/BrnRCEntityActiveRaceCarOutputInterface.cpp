@@ -691,29 +691,7 @@ Vector3 RCEntityActiveRaceCarOutputInterface::GetPlayerLinearVelocity() const
 // ----------------------------------------------------------------------------
 // (Header-inline since state r48: BrnRaceCarEntityModuleOutputInterface.h holds the body; ARTIST has no out-of-line copy.)
 
-// ----------------------------------------------------------------------------
-// IsPlayerInReverseGear (DWARF :314). X360 (inlined in UpdateDrivingStunts):
-//     lwz    r11, 0x2858(itf)         ; mePlayerActiveRaceCarIndex
-//     cmpwi  r11, -1 ; beq -> r11 = 0 ; no player car -> false
-//     mulli  r11, r11, 0x460 ; add r11, r11, itf
-//     lbz    r11, 0x774(r11)          ; 1908 == maRaceCarStates(816) + element 1092
-//     extsb  r11, r11                 ; sign-extend the s8
-//     cntlzw r11, r11                 ; \ the compiler's branch-free `== 0` idiom:
-//     extrwi r11, r11, 1, 26          ; / cntlzw(0) == 32, whose bit 26 is the only set bit
-// Element +1092 is RaceCarState::mi8Gear (BrnVehicleEvents.h @1092, the DWARF's own name;
-// its own comment records the console derivation "physics+0xFC0, the same word used as the
-// GEAR index"). So REVERSE is gear index 0 -- the entry below mafGearRatios' forward run.
-// FLAG: gear 0 == reverse is read off this predicate's name plus the `== 0` test; nothing in
-// the asm labels the enumerator. If a later TU recovers a named gear enum, re-express it.
-// ----------------------------------------------------------------------------
-bool RCEntityActiveRaceCarOutputInterface::IsPlayerInReverseGear() const
-{
-    if (mePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
-    {
-        return false;
-    }
-    return maRaceCarStates[mePlayerActiveRaceCarIndex].mi8Gear == 0;   // element +1092
-}
+// (IsPlayerInReverseGear, DWARF :314: header-inline since state r56; BrnRaceCarEntityModuleOutputInterface.h holds the body.)
 
 // ----------------------------------------------------------------------------
 // GetCurrentInAirRotations (DWARF :435) -- X360 sub_823104E8. The accumulated per-axis
@@ -736,34 +714,7 @@ Vector3 RCEntityActiveRaceCarOutputInterface::GetCurrentInAirRotations(EActiveRa
     return maCurrentInAirRotations[leActiveRaceCarIndex];
 }
 
-// ----------------------------------------------------------------------------
-// TimePlayerInAir (DWARF :311).  [stuntrace wave B, MOUNT-CLOSURE round]
-//
-// Sits between IsPlayerInAir (:308) and IsPlayerInReverseGear (:314) in the DWARF, and it reads
-// the SAME field IsPlayerInAir tests -- which is what makes this one derivable without an
-// out-of-line symbol of its own. Two independent citations, from two different call sites:
-//   * IsPlayerInAir's committed banner above transcribes the console inline as
-//     lfs f0, 0x734(r11) with r11 == itf + 1120*playerIdx, i.e. maRaceCarStates(816) + element
-//     +1028 == RaceCarState::mfTimeInAir, then fcmpu against 0.0f.
-//   * The committed consumer BrnStuntModeScoringOnline.cpp:524 annotates its own call as
-//     "X360 player air-time *(state + 0x404) > 0" -- and 0x404 == 1028, the same element.
-// So IsPlayerInAir is literally "TimePlayerInAir() > 0.0f", which is also why
-// UpdateCarsAroundPlayerAtTakeoff reads as a double test when it calls both.
-//
-// SHAPE: the -1 sentinel, no bounds assert -- the established form for every PLAYER-scoped
-// predicate/getter in this file (the banner above IsPlayerInAir spells out why: these console
-// inlines test only mePlayerActiveRaceCarIndex == -1 and yield the zero/false answer on that arm,
-// unlike the index-taking getters, which carry the CGS_ASSERT pair). 0.0f is the natural zero
-// here and is the value the two committed callers already substitute on their own null arm.
-// ----------------------------------------------------------------------------
-f32 RCEntityActiveRaceCarOutputInterface::TimePlayerInAir() const
-{
-    if (mePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
-    {
-        return 0.0f;
-    }
-    return maRaceCarStates[mePlayerActiveRaceCarIndex].mfTimeInAir;   // element +1028
-}
+// (TimePlayerInAir, DWARF :311: header-inline since state r56; BrnRaceCarEntityModuleOutputInterface.h holds the body.)
 
 void RCEntityActiveRaceCarOutputInterface::SetWorldMap2D(const CgsWorld::WorldMap2D* lpWorldMap2D)
 {

@@ -81,6 +81,7 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"  // native unknown-vehicle message
 #include "GameShared/GameClasses/Core/CgsID.h"        // CgsIDUnCompress (GetVehicleScoreData diagnostic)
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#include "GameSource/World/BrnEntityTypes.h"          // BrnWorld::E_ENTITYTYPE_RACECAR / _TRAFFIC_VEHICLE (DealWithHitTrafficCar)
 // [showtime score wave 2026-08-29] Update's real body needs the two console types its own
 // signature already names by pointer. These are .cpp includes, NOT header includes -- the
 // keystone's by-value embed is unaffected, which is what the previous FLAG was protecting.
@@ -713,81 +714,71 @@ namespace BrnGameState
     // DealWithHitTrafficCar  (X360 0x82338558)
     // Resolve which traffic car was the victim of a player-vs-traffic or traffic-vs-traffic
     // impact, compute its crash-chain count, record it in the recent-hit-cars set, and
-    // report the victim index. EntityId packs an owner-type in its top byte and a 14-bit
-    // entity index in bits 10..23 (the X360 reads HIBYTE / (id>>10)&0x3FFF). Owner type 1 is
-    // the player race car, owner type 2 is a traffic vehicle. Returns true when a new victim
-    // was recorded.
-    //
-    // FLAG: EntityId's owner-type / index bit layout is reproduced from the X360 word
-    // arithmetic (HIBYTE == owner, (value>>10)&0x3FFF == index) against the raw packed word,
-    // because EntityId is homed in this scope only as the bare storage word {u32 muValue}
-    // (no GetOwner()/GetIndex() accessors) and the BrnWorld::E_ENTITYTYPE_* enum is not homed
-    // here. Owner constants 1 (race car) and 2 (traffic vehicle) are the X360 literals.
+    // report the victim index. The ids are read through EntityId::GetOwner() (the asserts' own
+    // text, "lEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE") and
+    // EntityId::GetEntityIndex() (ARTIST 0x82338564..: `srwi 24` owner, `rlwinm 22,18,31` index).
+    // The locals are DWARF's (BrnCrashModeScoring.cpp:436..438, :477/:478, :521). Returns true
+    // when a new victim was recorded.
     // ------------------------------------------------------------------------
     bool CrashModeScoring::DealWithHitTrafficCar(
             EActiveRaceCarIndex leLocalPlayerActiveRaceCarIndex,
             CgsSceneManager::EntityId lEntityIdA, CgsSceneManager::EntityId lEntityIdB,
             u16* lpOutVictimIndex)
     {
-        const u32 K_OWNER_RACE_CAR        = 1; // BrnWorld::E_ENTITYTYPE_RACE_CAR        (FLAG: enum un-homed)
-        const u32 K_OWNER_TRAFFIC_VEHICLE = 2; // BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE (FLAG: enum un-homed)
+        EActiveRaceCarIndex leActiveRaceCarIndex;
+        u16 luTrafficCarIndex;
+        u16 luCrashChainCount;
 
-        const u32 luOwnerA = (static_cast<u32>(lEntityIdA) >> 24) & 0xFF;
-        const u32 luOwnerB = (static_cast<u32>(lEntityIdB) >> 24) & 0xFF;
-        const u32 luIndexA = (static_cast<u32>(lEntityIdA) >> 10) & 0x3FFF;
-        const u32 luIndexB = (static_cast<u32>(lEntityIdB) >> 10) & 0x3FFF;
-        const u32 luLocalPlayerIndex = static_cast<u32>(leLocalPlayerActiveRaceCarIndex);
-
-        u16 luTrafficCarIndex = 0;
-        u16 luCrashChainCount = 0;
-
-        if (luOwnerA == K_OWNER_RACE_CAR)
+        if (lEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
         {
             // Player (A) hit traffic (B).
-            CGS_ASSERT_AT(luOwnerB == K_OWNER_TRAFFIC_VEHICLE,
+            CGS_ASSERT_AT(lEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                        "lEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 442);
-            if (luIndexA != luLocalPlayerIndex || GetRecentCrash(static_cast<u16>(luIndexB)) != 0)
+            leActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(lEntityIdA.GetEntityIndex());
+            luTrafficCarIndex = lEntityIdB.GetEntityIndex();
+            if (leActiveRaceCarIndex != leLocalPlayerActiveRaceCarIndex || GetRecentCrash(luTrafficCarIndex) != 0)
             {
                 return false;
             }
-            luTrafficCarIndex = static_cast<u16>(luIndexB);
             luCrashChainCount = 1;
         }
-        else if (luOwnerB == K_OWNER_RACE_CAR)
+        else if (lEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
         {
             // Player (B) hit traffic (A).
-            CGS_ASSERT_AT(luOwnerA == K_OWNER_TRAFFIC_VEHICLE,
+            CGS_ASSERT_AT(lEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE,
                        "lEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_FILE, 459);
-            if (luIndexB != luLocalPlayerIndex || GetRecentCrash(static_cast<u16>(luIndexA)) != 0)
+            leActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(lEntityIdB.GetEntityIndex());
+            luTrafficCarIndex = lEntityIdA.GetEntityIndex();
+            if (leActiveRaceCarIndex != leLocalPlayerActiveRaceCarIndex || GetRecentCrash(luTrafficCarIndex) != 0)
             {
                 return false;
             }
-            luTrafficCarIndex = static_cast<u16>(luIndexA);
             luCrashChainCount = 1;
         }
-        else if (luOwnerA == K_OWNER_TRAFFIC_VEHICLE && luOwnerB == K_OWNER_TRAFFIC_VEHICLE)
+        else if (lEntityIdA.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE &&
+                 lEntityIdB.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
         {
             // Traffic-vs-traffic: chain the new victim off whichever participant is an
             // already-active recorded crash; the OTHER participant becomes the new victim.
-            const RecentCrash* lpCrashA = GetRecentCrash(static_cast<u16>(luIndexA));
-            const RecentCrash* lpCrashB = GetRecentCrash(static_cast<u16>(luIndexB));
-            if (lpCrashA != 0)
+            const RecentCrash* lpRecentCrashA = GetRecentCrash(lEntityIdA.GetEntityIndex());
+            const RecentCrash* lpRecentCrashB = GetRecentCrash(lEntityIdB.GetEntityIndex());
+            if (lpRecentCrashA != 0)
             {
-                if (lpCrashB != 0 || !IsActiveCrash(lpCrashA))
+                if (lpRecentCrashB != 0 || !IsActiveCrash(lpRecentCrashA))
                 {
                     return false;
                 }
-                luCrashChainCount = static_cast<u16>(lpCrashA->muCrashChainCount + 1);
-                luTrafficCarIndex = static_cast<u16>(luIndexB);
+                luCrashChainCount = static_cast<u16>(lpRecentCrashA->muCrashChainCount + 1);
+                luTrafficCarIndex = lEntityIdB.GetEntityIndex();
             }
             else
             {
-                if (lpCrashB == 0 || !IsActiveCrash(lpCrashB))
+                if (lpRecentCrashB == 0 || !IsActiveCrash(lpRecentCrashB))
                 {
                     return false;
                 }
-                luCrashChainCount = static_cast<u16>(lpCrashB->muCrashChainCount + 1);
-                luTrafficCarIndex = static_cast<u16>(luIndexA);
+                luCrashChainCount = static_cast<u16>(lpRecentCrashB->muCrashChainCount + 1);
+                luTrafficCarIndex = lEntityIdA.GetEntityIndex();
             }
         }
         else

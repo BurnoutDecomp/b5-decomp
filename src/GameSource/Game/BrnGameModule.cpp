@@ -568,34 +568,66 @@ namespace BrnGame
     }
 
     // @ 0x823DCA10 -- the game->GUI flow-FSM bridge (see BrnGameModule.hpp). Posts each
-    // pending stage's GuiEventRunFsm record(s) as raw 24-byte event-144 AddEvents (the
-    // X360 posts these raw, not through the AddGuiEvent<T> template), then parks the
+    // pending stage's GuiEventRunFsm record(s) as 24-byte event-144 AddGuiEvents, then parks the
     // stage and clears the phase-complete flag.
+    // DWARF gives one `GuiEventRunFsm lGuiRunFsm` per case scope (BrnGameModule.cpp:3015 / :3042 /
+    // :3057 / :3066 / :3075) and the call list names AddGuiEvent<GuiEventRunFsm>; the case bodies sit in
+    // ARTIST in this order (0x823DCA6C in-game, then the Legal / CompleteLoading / MemCard / Marketing
+    // string loads at 0x823DCAC0 .. 0x823DCAE4 that jump to the shared tail). ARTIST copies all 24
+    // bytes but never writes meFsmToRun at +16.
     void BrnGameModule::BridgeGameToGui(CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput)
     {
-        BrnGui::GuiEventRunFsm lEvent;
-        // ARTIST823DCA10 copies all24 bytes but never writes meFsmToRun at+16.
-        const char* lpcFsmName = 0;
         switch (miGuiFsmStage)
         {
-        case E_GUIFLOW_MARKETING: lpcFsmName = "BrnVideoFsm"; break;
-        case E_GUIFLOW_START: lpcFsmName = "BrnLegalFsm"; break;
-        case E_GUIFLOW_COMPLETELOADING: lpcFsmName = "BrnCmpLdFsm"; break;
-        case E_GUIFLOW_MEMCARD: lpcFsmName = "BrnBFProFsm"; break;
         case E_GUIFLOW_INGAME:
-            lEvent.mFsmId = CgsIDCompress("BrnScreenFsm");
-            lEvent.mInitialStateId = CgsIDCompress("LOADING");
-            lEvent.meFlowToUse = BrnGui::E_GUIFLOW_SCREEN;
-            lpGuiInput->GetGuiEvents()->AddEvent(&lEvent, 144, sizeof(lEvent));
-            lpcFsmName = "BrnFBFsm";
+        {
+            BrnGui::GuiEventRunFsm lGuiRunFsm;
+            lGuiRunFsm.mFsmId = CgsIDCompress("BrnScreenFsm");
+            lGuiRunFsm.mInitialStateId = CgsIDCompress("LOADING");
+            lGuiRunFsm.meFlowToUse = BrnGui::E_GUIFLOW_SCREEN;
+            lpGuiInput->GetGuiEvents()->AddGuiEvent(lGuiRunFsm);
+            lGuiRunFsm.mFsmId = CgsIDCompress("BrnFBFsm");
+            lGuiRunFsm.mInitialStateId = 0;
+            lGuiRunFsm.meFlowToUse = BrnGui::E_GUIFLOW_HUD;
+            lpGuiInput->GetGuiEvents()->AddGuiEvent(lGuiRunFsm);
             break;
         }
-        if (lpcFsmName)
+        case E_GUIFLOW_START:
         {
-            lEvent.mInitialStateId = 0;
-            lEvent.mFsmId = CgsIDCompress(lpcFsmName);
-            lEvent.meFlowToUse = BrnGui::E_GUIFLOW_HUD;
-            lpGuiInput->GetGuiEvents()->AddEvent(&lEvent, 144, sizeof(lEvent));
+            BrnGui::GuiEventRunFsm lGuiRunFsm;
+            lGuiRunFsm.mInitialStateId = 0;
+            lGuiRunFsm.mFsmId = CgsIDCompress("BrnLegalFsm");
+            lGuiRunFsm.meFlowToUse = BrnGui::E_GUIFLOW_HUD;
+            lpGuiInput->GetGuiEvents()->AddGuiEvent(lGuiRunFsm);
+            break;
+        }
+        case E_GUIFLOW_COMPLETELOADING:
+        {
+            BrnGui::GuiEventRunFsm lGuiRunFsm;
+            lGuiRunFsm.mInitialStateId = 0;
+            lGuiRunFsm.mFsmId = CgsIDCompress("BrnCmpLdFsm");
+            lGuiRunFsm.meFlowToUse = BrnGui::E_GUIFLOW_HUD;
+            lpGuiInput->GetGuiEvents()->AddGuiEvent(lGuiRunFsm);
+            break;
+        }
+        case E_GUIFLOW_MEMCARD:
+        {
+            BrnGui::GuiEventRunFsm lGuiRunFsm;
+            lGuiRunFsm.mInitialStateId = 0;
+            lGuiRunFsm.mFsmId = CgsIDCompress("BrnBFProFsm");
+            lGuiRunFsm.meFlowToUse = BrnGui::E_GUIFLOW_HUD;
+            lpGuiInput->GetGuiEvents()->AddGuiEvent(lGuiRunFsm);
+            break;
+        }
+        case E_GUIFLOW_MARKETING:
+        {
+            BrnGui::GuiEventRunFsm lGuiRunFsm;
+            lGuiRunFsm.mInitialStateId = 0;
+            lGuiRunFsm.mFsmId = CgsIDCompress("BrnVideoFsm");
+            lGuiRunFsm.meFlowToUse = BrnGui::E_GUIFLOW_HUD;
+            lpGuiInput->GetGuiEvents()->AddGuiEvent(lGuiRunFsm);
+            break;
+        }
         }
         if (miGuiFsmStage != E_GUIFLOW_MAX)
         {

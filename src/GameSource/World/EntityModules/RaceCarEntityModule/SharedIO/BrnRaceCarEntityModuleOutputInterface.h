@@ -356,8 +356,29 @@ namespace RaceCarEntityModuleIO
             }
             return maRaceCarStates[mePlayerActiveRaceCarIndex].mfTimeInAir > 0.0f;
         }
-        f32  TimePlayerInAir() const;                                                        // :311 (own TU)
-        bool IsPlayerInReverseGear() const;                                                  // :314 (own TU)
+        // :311 -- HEADER INLINE: the universe holds no ARTIST function of the name, and DWARF's per-file dump of
+        // the interface's .cpp has no body for it (its _compile entry sits in BrnGameStateUnity.cpp). The callers
+        // expand the same sentinel-guarded element read as IsPlayerInAir above (RumbleManager::Update 0x82386B3C..0x82386B54
+        // `lwz 0x2858 ; cmpwi -1 ; mulli 0x460 ; lfs 0x734`), the zero on the -1 arm being the `0.0` literal 0x82001CC0.
+        f32  TimePlayerInAir() const
+        {
+            if (mePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
+            {
+                return 0.0f;
+            }
+            return maRaceCarStates[mePlayerActiveRaceCarIndex].mfTimeInAir;   // element +1028
+        }
+        // :314 -- HEADER INLINE, for the same two reasons (no ARTIST function of the name; no .cpp body in DWARF's
+        // dump). UpdateDrivingStunts expands it: sentinel arm false, else `lbz +0x774 ; extsb ; cntlzw ; extrwi`
+        // (RaceCarState::mi8Gear == 0, element +1092).
+        bool IsPlayerInReverseGear() const
+        {
+            if (mePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
+            {
+                return false;
+            }
+            return maRaceCarStates[mePlayerActiveRaceCarIndex].mi8Gear == 0;   // element +1092
+        }
         // [drive-thru wave 2026-08-27] BODIED AS A HEADER INLINE. It was marked "own TU", but there
         // is no out-of-line symbol for it anywhere in the ARTIST image (no entry in
         // progress/identity.json) -- the console inlines it, so a header inline IS the faithful

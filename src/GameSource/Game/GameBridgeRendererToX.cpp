@@ -53,12 +53,10 @@ void BrnGameModule::BridgeRendererToWorld(BrnWorldIO::DispatchInputBuffer* lpWor
     lpWorldDispatchInput->SetCoronaSubmissionInterface(lpRendererOutput->GetCoronaSubmissionInterface());
     lpWorldDispatchInput->SetCameraInput(&lpRendererOutput->GetBrnCamera());
 
-    // ARTIST823CDDD4..DE5C converts each signed whole-seconds counter to
-    // float, then adds the timer's fractional accumulator.
-    lpWorldDispatchInput->SetGameTime(static_cast<f32>(mGameTimer.GetAccumTicks())
-                                    + mGameTimer.GetAccumulator());
-    lpWorldDispatchInput->SetSimTime(static_cast<f32>(mSimTimer.GetAccumTicks())
-                                   + mSimTimer.GetAccumulator());
+    // ARTIST 0x823CDDD4..0x823CDE5C: CgsSystem::Timer::GetTime() (DWARF CgsTimer.h:82), inlined: whole
+    // seconds converted to float plus the timer's fraction.
+    lpWorldDispatchInput->SetGameTime(mGameTimer.GetTime());
+    lpWorldDispatchInput->SetSimTime(mSimTimer.GetTime());
 
     lpWorldDispatchInput->SetRenderSwitches(*lpRendererOutput->GetRenderSwitches());
 }

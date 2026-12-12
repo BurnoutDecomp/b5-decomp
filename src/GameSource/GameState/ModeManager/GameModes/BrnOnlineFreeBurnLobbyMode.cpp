@@ -83,18 +83,32 @@ void OnlineFreeBurnLobbyMode::SendEvent(EGameModeEvent leEvent)
         return;
     }
 
+    // The case groups follow ARTIST's layout: its jump table points at the bodies in this source order
+    // (states 6, 1, 7, 0, 2, then the default assert block); QUIT and every other quiet state share the epilogue.
     switch (meCurrentState)
     {
-        case GameStateModuleIO::E_GMS_COUNTDOWN:
+        case GameStateModuleIO::E_GMS_ONLINE_LOADING:
             if (leEvent == E_GME_NEXT)
             {
-                SetCurrentState(GameStateModuleIO::E_GMS_IN_PROGRESS);
+                SetCurrentState(GameStateModuleIO::E_GMS_INTRO);
             }
             break;
         case GameStateModuleIO::E_GMS_INTRO:
             if (leEvent == E_GME_NEXT)
             {
                 SetCurrentState(GameStateModuleIO::E_GMS_ONLINE_SPLASH);
+            }
+            break;
+        case GameStateModuleIO::E_GMS_ONLINE_SPLASH:
+            if (leEvent == E_GME_NEXT)
+            {
+                SetCurrentState(GameStateModuleIO::E_GMS_COUNTDOWN);
+            }
+            break;
+        case GameStateModuleIO::E_GMS_COUNTDOWN:
+            if (leEvent == E_GME_NEXT)
+            {
+                SetCurrentState(GameStateModuleIO::E_GMS_IN_PROGRESS);
             }
             break;
         case GameStateModuleIO::E_GMS_IN_PROGRESS:
@@ -104,18 +118,6 @@ void OnlineFreeBurnLobbyMode::SendEvent(EGameModeEvent leEvent)
             }
             break;
         case GameStateModuleIO::E_GMS_QUIT:
-            break;
-        case GameStateModuleIO::E_GMS_ONLINE_LOADING:
-            if (leEvent == E_GME_NEXT)
-            {
-                SetCurrentState(GameStateModuleIO::E_GMS_INTRO);
-            }
-            break;
-        case GameStateModuleIO::E_GMS_ONLINE_SPLASH:
-            if (leEvent == E_GME_NEXT)
-            {
-                SetCurrentState(GameStateModuleIO::E_GMS_COUNTDOWN);
-            }
             break;
         default:
             CGS_FAIL_AT("Should not be in this state in Showtime mode!", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/GameModes/BrnOnlineFreeBurnLobbyMode.cpp", 239);

@@ -35,14 +35,17 @@ CgsSystem::EFrameRateManagerType OnlineGameMode::GetFrameRateType() const
 // dropped. State ids (0..7) are GameStateModuleIO::EGameModeState values; that enum is not
 // yet reconstructed (out of scope for this de-fork), so they are passed as raw s32 to the
 // base SetCurrentState, matching the X360 body.
-void OnlineGameMode::SendEvent(EGameModeEvent leEvent)
+// The case groups follow ARTIST's own layout (its jump table 0x8232FF20 points at the bodies in this
+// source order: states 6, 1, 7, 0, 2, 3, 4 at 0x8232FF40 / 4C / 6C / 7C / 8C / BC / EC; state 5 and every
+// other value reach the epilogue 0x82330000).
+void OnlineGameMode::SendEvent(EGameModeEvent lEvent)
 {
-    if (leEvent == E_GME_ABORT)
+    if (lEvent == E_GME_ABORT)
     {
         SetCurrentState(5);
         return;
     }
-    if (leEvent == E_GME_RESTART)
+    if (lEvent == E_GME_RESTART)
     {
         SetCurrentState(6);
         return;
@@ -50,24 +53,36 @@ void OnlineGameMode::SendEvent(EGameModeEvent leEvent)
 
     switch (meCurrentState)
     {
-        case 0:
-            if (leEvent == E_GME_NEXT)
+        case 6:
+            if (lEvent == E_GME_NEXT)
             {
-                SetCurrentState(2);
+                SetCurrentState(lEvent);
             }
             break;
         case 1:
-            if (leEvent == E_GME_NEXT)
+            if (lEvent == E_GME_NEXT)
             {
                 SetCurrentState(7);
             }
-            else if (leEvent == E_GME_USER_ACCEPT)
+            else if (lEvent == E_GME_USER_ACCEPT)
             {
                 SetCurrentState(0);
             }
             break;
+        case 7:
+            if (lEvent == E_GME_NEXT)
+            {
+                SetCurrentState(0);
+            }
+            break;
+        case 0:
+            if (lEvent == E_GME_NEXT)
+            {
+                SetCurrentState(2);
+            }
+            break;
         case 2:
-            if (leEvent == E_GME_NEXT)
+            if (lEvent == E_GME_NEXT)
             {
                 SetCurrentState(3);
                 // [!] NAME CORRECTED 2026-08-26 (wave-B fix round): this store was transcribed as
@@ -81,28 +96,16 @@ void OnlineGameMode::SendEvent(EGameModeEvent leEvent)
             }
             break;
         case 3:
-            if (leEvent == E_GME_NEXT)
+            if (lEvent == E_GME_NEXT)
             {
                 SetCurrentState(4);
                 mpModeManager->TellGuiToShowOnlineFinalStandings();
             }
             break;
         case 4:
-            if (leEvent == E_GME_USER_ACCEPT)
+            if (lEvent == E_GME_USER_ACCEPT)
             {
                 SetCurrentState(5);
-            }
-            break;
-        case 6:
-            if (leEvent == E_GME_NEXT)
-            {
-                SetCurrentState(leEvent);
-            }
-            break;
-        case 7:
-            if (leEvent == E_GME_NEXT)
-            {
-                SetCurrentState(0);
             }
             break;
         default:
