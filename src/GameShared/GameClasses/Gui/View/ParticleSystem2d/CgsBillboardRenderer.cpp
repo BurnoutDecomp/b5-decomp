@@ -119,12 +119,10 @@ void BillboardRenderer::Construct(rw::IResourceAllocator* lpAllocator, s32 liMax
     // whose leading pool is {120*max, 32} and whose remaining pools are the identity {0, 1}; on the
     // PC rwcore <4> form the leading pool is set and the rest keep the identity default ctor. The
     // resource's first base pointer is the vertex buffer.
-    rw::ResourceDescriptor lDescriptor;
-    lDescriptor.m_baseResourceDescriptors[0].m_size      = static_cast<u32>(120 * liMaxBillboards);
-    lDescriptor.m_baseResourceDescriptors[0].m_alignment = 32;
-
-    rw::Resource lResource = lpAllocator->DoAllocate(lDescriptor, "BillboardRenderer");
-    maVertexList = reinterpret_cast<CgsGraphics::Basic2dColouredTexturedVertex*>(lResource.m_baseResources[0]);
+    // DWARF's call list for Construct (CgsBillboardRenderer.cpp:45): ResourceDescriptor::ResourceDescriptor,
+    // IResourceAllocator::Allocate, ~ResourceDescriptor.
+    maVertexList = reinterpret_cast<CgsGraphics::Basic2dColouredTexturedVertex*>(
+        lpAllocator->Allocate(rw::ResourceDescriptor(120 * liMaxBillboards, 32), "BillboardRenderer").m_baseResources[0]);
 
     SetUVTable(liFramesX, liFramesY, liNumFrames);
 }

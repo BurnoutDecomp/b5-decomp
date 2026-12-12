@@ -153,6 +153,14 @@ namespace CgsGui
         // name so the callbacks touch the same observable state the console code addresses.
         CgsGraphics::Im2dTransform& GetVertexTransform() { return mVertexTransform; }
         rw::RGBA&                   GetBackgroundColour() { return mBackgroundColour; }
+        // DecFIGS CgsAptRender.h:187 `AptRenderHandler::RGBA RGBAFromAptColour(uint32_t)`, header-inline (no .cpp body in
+        // the dumps). Apt's colour word is ARGB; ARTIST's SetBackgroundColour (0x8284B014..0x8284B038) rebuilds it byte by
+        // byte as a = byte 3, r = byte 2, g = byte 1, b = byte 0 (an rw::RGBA word: alpha on top, red in the low byte).
+        rw::RGBA RGBAFromAptColour(u32 luAptColour)
+        {
+            return rw::RGBA(static_cast<u8>(luAptColour >> 16), static_cast<u8>(luAptColour >> 8),
+                            static_cast<u8>(luAptColour), static_cast<u8>(luAptColour >> 24));
+        }
         // mAptResolution.mV.body[0] is the stage HEIGHT (lfs 0(+0x470)); [1] is the WIDTH
         // (lfs 4(+0x470)). Named getters mirror GetStageHeight @0x5BE010 / GetStageWidth @0x5BE028.
         f32 GetStageHeight() const { return mAptResolution.mV.x; }

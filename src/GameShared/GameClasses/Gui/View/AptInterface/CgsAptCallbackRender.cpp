@@ -309,40 +309,18 @@ namespace CgsGui
     // -------------------------------------------------------------------------
     void AptCallbackRender::SetVertexMatrix(AptMatrix* lpAptMatrix)
     {
-        const char* lpcFile = "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptRender.cpp";
-        if (lpAptMatrix == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                       CgsDev::Assert::giMessageBufferSize);
-            lMessage << "Invalid pointer to AptMatrix in AptCallbackRender::SetVertexMatrix";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(lpcFile, 368));
-            CgsDev::Assert::EndAssert();
-        }
-        if (!(lpAptMatrix->a == lpAptMatrix->a))
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("RwMath::IsValid(lpAptMatrix->a)", CGS_ASSERT_LOCATION(lpcFile, 370));
-            CgsDev::Assert::EndAssert();
-        }
-        AptRenderHandler* lpHandler = &AptAuxPointer::mpAptAuxInst->mRenderHandler;
-        if (lpHandler == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                       CgsDev::Assert::giMessageBufferSize);
-            lMessage << "Invalid pointer to apt render handler in AptCallbackRender::SetVertexMatrix";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(lpcFile, 378));
-            CgsDev::Assert::EndAssert();
-        }
-        AptRenderHandler& lrHandler = *lpHandler;
-        CgsGraphics::Im2dTransform& lrTransform = lrHandler.GetVertexTransform();
-        const __vector4 lvOrigin = XMVectorSet(lpAptMatrix->tx, lpAptMatrix->ty, 0.0f, 0.0f);
-        const __vector4 lvBasis = XMVectorSet(lpAptMatrix->a, lpAptMatrix->b,
-                                              lpAptMatrix->c, lpAptMatrix->d);
-        lrTransform.mOriginXYZ.mV = __vmulfp(
-            __vsubfp(lvOrigin, lrHandler.mOriginTransform.mV), lrHandler.mPlatformTransform.mV);
-        lrTransform.mRightUp.mV = __vmulfp(lvBasis, lrHandler.mPlatformTransform.mV);
+        CGS_ASSERT_STREAM_AT(lpAptMatrix != 0, "Invalid pointer to AptMatrix in AptCallbackRender::SetVertexMatrix", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 368);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lpAptMatrix->a), "RwMath::IsValid(lpAptMatrix->a)", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 370);
+        AptRenderHandler* lpAptRenderHandler = AptAuxPointer::mpAptAuxInst->GetRenderHandler();   // DWARF :377
+        CGS_ASSERT_STREAM_AT(lpAptRenderHandler != 0, "Invalid pointer to apt render handler in AptCallbackRender::SetVertexMatrix", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 378);
+
+        // DWARF :384 lPositionOffset, :391 lTransform (rw::math::vpu::Vector4); the call list is Vector4's
+        // constructor, operator-, Mult. ARTIST 0x8284B974..0x8284B9EC multiplies each by the platform transform.
+        rw::math::vpu::Vector4 lPositionOffset(lpAptMatrix->tx, lpAptMatrix->ty, 0.0f, 0.0f);
+        lPositionOffset = lPositionOffset - lpAptRenderHandler->mOriginTransform;
+        rw::math::vpu::Vector4 lTransform(lpAptMatrix->a, lpAptMatrix->b, lpAptMatrix->c, lpAptMatrix->d);
+        lpAptRenderHandler->GetVertexTransform().mOriginXYZ = rw::math::vpu::Mult(lPositionOffset, lpAptRenderHandler->mPlatformTransform);
+        lpAptRenderHandler->GetVertexTransform().mRightUp = rw::math::vpu::Mult(lTransform, lpAptRenderHandler->mPlatformTransform);
     }
 
     // -------------------------------------------------------------------------
@@ -351,64 +329,40 @@ namespace CgsGui
     // -------------------------------------------------------------------------
     void AptCallbackRender::SetColourTransform(AptCXForm* lpAptColourTransform)
     {
-        const char* lpcFile = "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptRender.cpp";
-        if (lpAptColourTransform == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                       CgsDev::Assert::giMessageBufferSize);
-            lMessage << "Invalid pointer to AptColourTransform in AptCallbackRender::SetColourTransform";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(lpcFile, 411));
-            CgsDev::Assert::EndAssert();
-        }
-        AptRenderHandler* lpHandler = &AptAuxPointer::mpAptAuxInst->mRenderHandler;
-        if (lpHandler == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                       CgsDev::Assert::giMessageBufferSize);
-            lMessage << "Invalid pointer to apt render handler in AptCallbackRender::SetColourTransform";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(lpcFile, 414));
-            CgsDev::Assert::EndAssert();
-        }
-        CgsGraphics::Im2dTransform& lrTransform = lpHandler->GetVertexTransform();
+        CGS_ASSERT_STREAM_AT(lpAptColourTransform != 0, "Invalid pointer to AptColourTransform in AptCallbackRender::SetColourTransform", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 411);
+        AptRenderHandler* lpAptRenderHandler = AptAuxPointer::mpAptAuxInst->GetRenderHandler();   // DWARF :413
+        CGS_ASSERT_STREAM_AT(lpAptRenderHandler != 0, "Invalid pointer to apt render handler in AptCallbackRender::SetColourTransform", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 414);
 
-        // LANE ORDER (corrected 2026-07-30): the Im2dTransform colour rows are
-        // (R, G, B, A) -- alpha is .w -- NOT the CXForm's own (A,R,G,B) order. The guest
-        // ROTATES on the way in; that is what the "multiply-add against a splatted 1.0"
-        // shuffle in the guest body is doing. Attestations: AptRenderHandler::Render
-        // @0x82859300 takes its fully-transparent early-out on the row's +0xC, i.e. the
-        // FOURTH float; and the sibling FLAPT path culls on `vspltw v0,v0,3`
-        // (MovieClipInstance::Render @0x824718F0) -- both agree alpha is lane 3.
-        // This TU previously wrote Alpha->.x, which made the PC Apt chain self-consistent
-        // with a consumer that also read .x, so pixels came out right for the wrong
-        // reason. Both ends are now on the real console convention.
-
-        // ARTIST 0x82851DB8..0x82851E44 rotates ARGB to RGBA, then
-        // multiplies both complete vectors by the image's float 1/255.
-        const __vector4 lvTranslate = XMVectorSet(
+        // ARTIST 0x82851DB8..0x82851E44: the Im2dTransform colour rows are (R, G, B, A) -- alpha is .w --
+        // while Apt's CXForm holds (A, R, G, B), so each row is set in rotated order and then scaled by
+        // 1/255 (the float 0x82010C1C, DWARF CgsAptRender.cpp:429 `VecFloat KF_ONE_OVER_255`). DWARF's call
+        // list is Vector4::Set x2 and operator*= x2.
+        lpAptRenderHandler->GetVertexTransform().mColourShift.Set(
             lpAptColourTransform->translate.GetValuef(AptColorHelper::Red),
             lpAptColourTransform->translate.GetValuef(AptColorHelper::Green),
             lpAptColourTransform->translate.GetValuef(AptColorHelper::Blue),
             lpAptColourTransform->translate.GetValuef(AptColorHelper::Alpha));
-        const __vector4 lvScale = XMVectorSet(
+        lpAptRenderHandler->GetVertexTransform().mColourScale.Set(
             lpAptColourTransform->scale.GetValuef(AptColorHelper::Red),
             lpAptColourTransform->scale.GetValuef(AptColorHelper::Green),
             lpAptColourTransform->scale.GetValuef(AptColorHelper::Blue),
             lpAptColourTransform->scale.GetValuef(AptColorHelper::Alpha));
-        const __vector4 lvToUnit = XMVectorReplicate(0.003921568859368563f);
-        lrTransform.mColourShift.mV = __vmulfp(lvTranslate, lvToUnit);
-        lrTransform.mColourScale.mV = __vmulfp(lvScale, lvToUnit);
+        // 1/255 as ARTIST 0x82010C1C holds it (loaded at 0x82851DE8).
+        rw::math::vpu::VecFloat KF_ONE_OVER_255(0.003921568859368563f);
+        lpAptRenderHandler->GetVertexTransform().mColourShift *= KF_ONE_OVER_255;
+        lpAptRenderHandler->GetVertexTransform().mColourScale *= KF_ONE_OVER_255;
     }
 
     // -------------------------------------------------------------------------
-    // SetBackgroundColour - PS3 0x5C0E2C. Set the stage clear colour, rotating the apt ARGB word
-    // to the render handler's RGBA byte order: result = (argb >> 24) | (argb << 8).
+    // SetBackgroundColour - ARTIST 0x8284AF78. Set the stage clear colour from the apt ARGB word through
+    // AptRenderHandler::RGBAFromAptColour. DWARF CgsAptRender.cpp:68 / :69 lpAptRenderHandler / lStrStream; the
+    // handler is AptAux::GetRenderHandler() asserted streamed at line 69.
     // -------------------------------------------------------------------------
     void AptCallbackRender::SetBackgroundColour(u32 luAptColour)
     {
-        AptAuxPointer::mpAptAuxInst->mRenderHandler.GetBackgroundColour().m_rgba =
-            (luAptColour >> 24) | (luAptColour << 8);
+        AptRenderHandler* lpAptRenderHandler = AptAuxPointer::mpAptAuxInst->GetRenderHandler();
+        CGS_ASSERT_STREAM_AT(lpAptRenderHandler != 0, "Invalid pointer to apt render handler in AptCallbackRender::SetBackgroundColour", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 69);
+        lpAptRenderHandler->GetBackgroundColour() = lpAptRenderHandler->RGBAFromAptColour(luAptColour);
     }
 
     // -------------------------------------------------------------------------
@@ -434,12 +388,19 @@ namespace CgsGui
     // -------------------------------------------------------------------------
     f32 AptCallbackRender::GetStageWidth()
     {
-        return AptAuxPointer::mpAptAuxInst->mRenderHandler.GetStageWidth();
+        // DWARF CgsAptRender.cpp:592 / :593 lpRenderHandler / lStrStream; ARTIST 0x82851E50 reads the handler
+        // as AptAux::GetRenderHandler() (the instance + 0x420, before any test) and asserts it streamed.
+        AptRenderHandler* lpRenderHandler = AptAuxPointer::mpAptAuxInst->GetRenderHandler();
+        CGS_ASSERT_STREAM_AT(lpRenderHandler != 0, "Invalid render handler in AptCallbackRender::GetStageWidth", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 593);
+        return lpRenderHandler->GetStageWidth();
     }
 
     f32 AptCallbackRender::GetStageHeight()
     {
-        return AptAuxPointer::mpAptAuxInst->mRenderHandler.GetStageHeight();
+        // DWARF CgsAptRender.cpp:577 / :578 (ARTIST 0x82854388, assert line 578).
+        AptRenderHandler* lpRenderHandler = AptAuxPointer::mpAptAuxInst->GetRenderHandler();
+        CGS_ASSERT_STREAM_AT(lpRenderHandler != 0, "Invalid render handler in AptCallbackRender::GetStageHeight", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 578);
+        return lpRenderHandler->GetStageHeight();
     }
 
     // -------------------------------------------------------------------------

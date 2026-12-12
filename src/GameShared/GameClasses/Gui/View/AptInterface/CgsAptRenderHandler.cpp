@@ -285,24 +285,31 @@ namespace CgsGui
     }
 
     // -------------------------------------------------------------------------
-    // GetUnusedAptString - PS3 0x5BAC6C. Scan the 256-slot pool for the first FREE slot (flag
-    // != 0), stamp its preallocated char pointer through lpcStringPointer, mark it in-use
-    // (flag = 0), and return the slot; null when the pool is exhausted.
+    // GetUnusedAptString - ARTIST 0x8284B9F8 (DWARF CgsAptRender.cpp:609). Scan the 256-slot pool for the
+    // first FREE slot (flag != 0), mark it in-use (flag = 0), stamp its preallocated char pointer through
+    // lpcStringPointer and return the slot; when the pool is exhausted the streamed assert at line 623
+    // names the string asked for and the result is null. DWARF: liAptStringIndex (:612, signed: ARTIST
+    // compares it with cmpwi 0x100 at 0x8284BA2C) and lStrStream (:623).
     // -------------------------------------------------------------------------
     CgsAptString* AptRenderHandler::GetUnusedAptString(CgsUnicode::CgsUtf8** lpcStringPointer,
-                                                       const char* /*lpcStringToAllocate*/)
+                                                       const char* lpcStringToAllocate)
     {
-        for (u32 luSlot = 0; luSlot < KU_NUM_APT_STRINGS; ++luSlot)
+        for (s32 liAptStringIndex = 0; liAptStringIndex < static_cast<s32>(KU_NUM_APT_STRINGS); ++liAptStringIndex)
         {
-            if (mabUnusedAptStrings[luSlot])
+            if (mabUnusedAptStrings[liAptStringIndex])
             {
                 // Hand back this slot's preallocated char storage + the slot itself, and claim it.
                 // (x64: the storage is the slot's inline 256-byte buffer -- see the header note.)
-                *lpcStringPointer = reinterpret_cast<CgsUnicode::CgsUtf8*>(maacAptStringChars[luSlot]);
-                mabUnusedAptStrings[luSlot] = 0;
-                return &maAptStrings[luSlot];
+                mabUnusedAptStrings[liAptStringIndex] = 0;
+                // Evidence for the cast: the slot's 256-byte character buffer (ARTIST 0x8284BAB8..0x8284BAC8:
+                // this + index * 0x100 + 0x84B8 as the stored address) is viewed through DWARF's out-parameter type
+                // UnicodeBuffer::CgsUtf8 (CgsAptRender.h:129); the tree keeps the buffer as a char array.
+                *lpcStringPointer = reinterpret_cast<CgsUnicode::CgsUtf8*>(maacAptStringChars[liAptStringIndex]);
+                return &maAptStrings[liAptStringIndex];
             }
         }
+        CGS_FAIL_STREAM_AT("ran out of Apt Strings in AptRenderHandler::GetUnusedAptString. String=" << lpcStringToAllocate,
+                           CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 623);
         return 0;
     }
 

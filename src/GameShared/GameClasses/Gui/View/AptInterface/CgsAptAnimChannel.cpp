@@ -77,7 +77,7 @@ namespace CgsGui
             lpInterpolator = &mLinearInterpolator;
         }
 
-        CGS_ASSERT_AT(lpInterpolator != 0, "Could not find a matching interpolator", CGS_ARTIST_FILE, 161);
+        CGS_ASSERT_STREAM_AT(lpInterpolator != 0, "Could not find a matching interpolator", CGS_ARTIST_FILE, 161);
         return lpInterpolator;
     }
 

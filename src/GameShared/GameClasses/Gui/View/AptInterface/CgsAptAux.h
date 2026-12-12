@@ -146,6 +146,12 @@ namespace CgsGui
         // AptCallbackMemory::Alloc / Free add 0xC to the instance pointer inline).
         AptDataHandler* GetDataHandler() { return &mAptDataHandler; }
 
+        // DecFIGS CgsAptAux.h:370 `AptRenderHandler * GetRenderHandler()`, header-inline (no .cpp body in the dumps). Like
+        // GetDataHandler it adds the member's offset (0x420) to the instance with no test of the instance: ARTIST's
+        // render callbacks (SetBackgroundColour 0x8284AF78, GetStageWidth 0x82851E50, GetStageHeight 0x82854388) load
+        // mpAptAuxInst, add 0x420 and then assert the result.
+        AptRenderHandler* GetRenderHandler() { return &mRenderHandler; }
+
         // DecFIGS CgsAptAux.h:394/398; ARTIST8285FEF0..8285FF3C
         // inlines these operations into ViewModule's view-event61/62 arms.
         void DebugRotateToNextFontEffect();

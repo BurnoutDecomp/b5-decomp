@@ -14,9 +14,15 @@ namespace CgsResource
     };
     struct GuiGeometryMesh
     {
+        // DWARF CgsGuiGeometryObjects.h:35 `typedef Im2dVertex GuiVertex` (Im2dVertex is CgsIm2d.h:44's
+        // typedef of Basic2dColouredTexturedVertex); RenderBlackScreen's local `GuiGeometryMesh::Im2dVertex
+        // lWVertexList[4]` (DWARF CgsGuiViewModule.cpp:864) names the vertex through it.
+        typedef CgsGraphics::Basic2dColouredTexturedVertex Im2dVertex;
+        typedef Im2dVertex GuiVertex;
+
         GuiGeometryMeshHeader mMeshHeader;
         u32 muNumberOfVerticies;
-        CgsGraphics::Basic2dColouredTexturedVertex** mppVerticies;
+        GuiVertex** mppVerticies;
 
         // DWARF CgsGuiGeometryObjects.h:88 / :91 (bodies cpp:80 / the FixUp twin).
         void FixUp(u32 luBaseAddress);

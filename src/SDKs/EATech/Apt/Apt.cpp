@@ -76,8 +76,12 @@ int AptLoadAnimation(const char* pName, const char* pTargetPath)
 // out of line (0x82B07DA0 from VOpti, 0x82B07D48 from AptCallFunctionInternal) with one caller each. With
 // `static` and a single caller the XDK inlines Internal into VOpti (200 B, VOpti 92 B exact -> 32.9), so
 // the extern form stays as the verified baseline (FAKEMATCH: records the conflict, grants no exception).
-// The faithful lever is the dead callers' presence in the unit; no ARTIST bytes show their bodies, so they
-// are not written.
+// Round 52 wrote the four dead callers from the reference (AptCallFunctionV / AptCallFunction /
+// AptCallMemberFunctionV / AptCallMemberFunction, string and member variants, no lock, no assert as in
+// ARTIST's chain) with both Internal functions `static`, once before VOpti and once after Opti: VOpti stayed
+// at 200 B / 32.9 in both placements (the XDK still inlines the static Internal into VOpti, and keeps its own
+// copy for the other callers). The extra callers do not restore ARTIST's call, so they were not kept: they
+// would be four unreferenced public functions with no ARTIST bytes.
 // ----------------------------------------------------------------------------
 
 // AptCallMemberFunctionInternal @0x82B07B80 -- push the arguments (last first) onto the

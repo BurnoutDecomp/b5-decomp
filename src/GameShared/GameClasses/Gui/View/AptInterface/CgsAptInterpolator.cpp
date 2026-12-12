@@ -42,23 +42,25 @@ namespace CgsGui
         Reset();
     }
 
-    // the value at lfLambda: the start value up to the start lambda, the end
-    // value from the end lambda on, linear in between.
-    f32 Interpolator::Update(f32 lfLambda)
+    // the value at lfScalar: the start value up to the start lambda, the end
+    // value from the end lambda on, linear in between. DWARF CgsAptInterpolator.cpp:84 (parameter
+    // lfScalar; the locals lTimeDiff :97 and lfLambda :99 sit inside the interpolating arm).
+    f32 Interpolator::Update(f32 lfScalar)
     {
-        if (!(lfLambda < mfEndLambda))
+        if (lfScalar >= mfEndLambda)
         {
             mfCurrentValue = mfEndValue;
-            return mfCurrentValue;
         }
-
-        f32 lfValue = mfStartValue;
-        if (lfLambda > mfStartLambda)
+        else if (lfScalar > mfStartLambda)
         {
-            lfValue = mfStartValue + (lfLambda - mfStartLambda) / (mfEndLambda - mfStartLambda) *
-                                         (mfEndValue - mfStartValue);
+            f32 lTimeDiff = lfScalar - mfStartLambda;
+            f32 lfLambda = lTimeDiff / (mfEndLambda - mfStartLambda);
+            mfCurrentValue = mfStartValue + (mfEndValue - mfStartValue) * lfLambda;
         }
-        mfCurrentValue = lfValue;
+        else
+        {
+            mfCurrentValue = mfStartValue;
+        }
         return mfCurrentValue;
     }
 

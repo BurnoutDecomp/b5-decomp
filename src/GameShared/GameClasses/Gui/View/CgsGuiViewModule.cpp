@@ -636,40 +636,42 @@ namespace CgsGui
     // colour is black at mfClearScreenAlpha (+0xE004), and close the block.
     void ViewModule::RenderBlackScreen()
     {
-        if (!mbClearScreenEnabled)
-            return;
-
-        CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>& lrBuffer =
-            *mImRenderers.mpIm2dRenderBuffer;
-
-        lrBuffer.BeginRendering();
-
-        // ARTIST 0x828589C0..0x828589CC passes flt_830112D0 to SetTransform.
-        lrBuffer.SetTransform(CgsGraphics::Im2dTransform::GetDefault());
-
-        // ARTIST frame-clear states from the shared immediate-mode state library.
-        lrBuffer.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpTextureState_Untextured);
-        lrBuffer.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
-        lrBuffer.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
-
-        // The unit-square strip: (0,0) (0,1) (1,0) (1,1), UV == position, colour black
-        // at the clear-screen alpha (the X360 packs (alpha*255) into the byte-swizzled
-        // vertex colour word; the PC vertex carries named colour bytes).
-        u8 lu8Alpha = static_cast<u8>(mfClearScreenAlpha * 255.0f);
-        CgsGraphics::Basic2dColouredTexturedVertex laVertices[4];
-        const f32 lafCorners[4][2] = { { 0.0f, 0.0f }, { 0.0f, 1.0f },
-                                       { 1.0f, 0.0f }, { 1.0f, 1.0f } };
-        for (int liIndex = 0; liIndex < 4; ++liIndex)
+        if (mbClearScreenEnabled)
         {
-            laVertices[liIndex].mv2Pos.x    = lafCorners[liIndex][0];
-            laVertices[liIndex].mv2Pos.y    = lafCorners[liIndex][1];
-            laVertices[liIndex].mv2Tex0UV.x = lafCorners[liIndex][0];
-            laVertices[liIndex].mv2Tex0UV.y = lafCorners[liIndex][1];
-            laVertices[liIndex].mv4Colour = renderengine::RGBA8(0, 0, 0, lu8Alpha);
-        }
-        lrBuffer.Render(static_cast<renderengine::PrimitiveType>(6), laVertices, 4);
+            // DWARF CgsGuiViewModule.cpp:864 `GuiGeometryMesh::Im2dVertex lWVertexList[4]`: the unit square
+            // as a triangle strip, UV == position (the eight Vector2Template::Set calls of DWARF's call
+            // list), colour black at mfClearScreenAlpha (RGBA8's rw::RGBA constructor).
+            CgsResource::GuiGeometryMesh::Im2dVertex lWVertexList[4];
 
-        lrBuffer.EndRendering();
+            mImRenderers.mpIm2dRenderBuffer->BeginRendering();
+
+            // ARTIST 0x828589C0..0x828589CC passes flt_830112D0 to SetTransform.
+            mImRenderers.mpIm2dRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetDefault());
+
+            // ARTIST frame-clear states from the shared immediate-mode state library.
+            mImRenderers.mpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpTextureState_Untextured);
+            mImRenderers.mpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+            mImRenderers.mpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+
+            lWVertexList[0].mv2Pos.Set(0.0f, 0.0f);
+            lWVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+            lWVertexList[1].mv2Pos.Set(0.0f, 1.0f);
+            lWVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
+            lWVertexList[2].mv2Pos.Set(1.0f, 0.0f);
+            lWVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
+            lWVertexList[3].mv2Pos.Set(1.0f, 1.0f);
+            lWVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
+
+            // DWARF's call list holds one rw::RGBA and one RGBA8 construction and no colour local, and the
+            // PS3 line table (CgsGuiViewModule.cpp:876..879) builds the colour once and stores it four times:
+            // one chained assignment. The scale is the float at ARTIST 0x82010C20 (255.0, lfs at 0x82858A54).
+            lWVertexList[3].mv4Colour = lWVertexList[2].mv4Colour = lWVertexList[1].mv4Colour = lWVertexList[0].mv4Colour =
+                renderengine::RGBA8(rw::RGBA(0, 0, 0, static_cast<u8>(mfClearScreenAlpha * 255.0f)));
+
+            mImRenderers.mpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lWVertexList, 4);
+
+            mImRenderers.mpIm2dRenderBuffer->EndRendering();
+        }
     }
 
     // RenderInternal @0x82858AF8 -- render the shared view content for one frame:
