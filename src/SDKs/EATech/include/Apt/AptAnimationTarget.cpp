@@ -508,12 +508,12 @@ extern AptActionInterpreter gAptActionInterpreter;   // &dword_8324E760
 // window (PushStaticData) and CleanupAfterExecution pops it back (PopStaticData).
 // The old gAptParseArgHeapPtr/Count duplicate globals are retired.
 
-// AptGetAnimationAtLevel @0x82B00788 -- the root AptCIH-at-level resolver RunActions
+// _AptGetAnimationAtLevel @0x82B00788 -- the root AptCIH-at-level resolver RunActions
 // uses when the queued action's CIH is itself a level (type tag 0x25). Homed in
 // AptCharacterHelper.cpp; CANONICAL return reconciled to AptCIH* (the reinterpret_cast
 // <AptValue*> call site below is unaffected).
 struct AptCIH;
-extern AptCIH* AptGetAnimationAtLevel(int nLevel);
+extern AptCIH* _AptGetAnimationAtLevel(int nLevel);
 
 // ---------------------------------------------------------------------------
 // ctor @ 0x82AFF648
@@ -1616,7 +1616,7 @@ int AptAnimationTarget::RunActions()
                             AptValue* lpLevel = lpScopeVal;                           // AnimationAtLevel
                             if ((reinterpret_cast<AptCIH*>(lpScopeVal)->mnValueData & 0x7Fu) == 0x25u)  // a level value
                             {
-                                lpLevel = reinterpret_cast<AptValue*>(AptGetAnimationAtLevel(0));
+                                lpLevel = static_cast<AptValue*>(_AptGetAnimationAtLevel(0));
                             }
                             else
                             {

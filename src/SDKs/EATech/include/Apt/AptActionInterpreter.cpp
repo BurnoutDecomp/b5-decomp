@@ -480,26 +480,6 @@ void AptActionInterpreter::_doEnumerate(AptValue* pScope, AptValue* pTarget)
     EnumerateMembers(pScope, pTarget);  // the native-hash enumerate walk (this member)
 }
 
-// ---------------------------------------------------------------------------
-// callFunction @0x82AE3C08 -- invoke an AS callable value (function body run /
-// native callback / `new` dispatch) with nArgs operands already on the stack.
-// The faithful body drives AptScriptFunctionBase::SetupBeforeExecution /
-// CleanupAfterExecution + runStream over the captured scope, saving/restoring the
-// interpreter's current function (mpCurrentFunction) + string-constant-dictionary pair
-// (mnConstantPoolCount / mConstantPool.mppEntries, which GetConstantPool installs per-function):
-// CallFunctionDispatch / ExecuteScriptFunction, both homed + LIVE in
-// AptActionInterpreterInterpHelpers.cpp (including the post-call abort collapse --
-// Burnout_X360_Artist_01e3_0, the pop-N primitive).
-// ---------------------------------------------------------------------------
-// AptActionInterpreter::CallFunctionDispatch is now a member (declared in the header);
-// callFunction() below forwards to it.
-
-AptValue* AptActionInterpreter::callFunction(AptValue* pScope, AptValue* pFunction, int nArgs,
-                                             AptValue* pNewTarget, AptValue* pConstructTarget)
-{
-        return CallFunctionDispatch(pScope, pFunction, nArgs,
-                                pNewTarget, pConstructTarget);  // the dispatch body (this member)
-}
 
 // ---------------------------------------------------------------------------
 // cbCallMethod_setInterval @0x82B019D8 -- setInterval(fn|obj, method, ms, ...args):

@@ -444,7 +444,7 @@ extern AptCIHProcessCallback AptCIH_sCIHProcessCb;
 extern AptCIHProcessCallback AptCIH_sCIHProcessCb1;
 extern AptCIHProcessCallback AptCIH_sCIHProcessCb2;
 
-AptCIH* AptGetAnimationAtLevel(int nLevel);
+AptCIH* _AptGetAnimationAtLevel(int nLevel);
 void* AptUpdateZombieVector(char bClear);
 
 inline void AptCIH::DecZombieCount()
@@ -457,7 +457,7 @@ inline void AptCIH::DecZombieCount()
 inline AptCIH* AptCIH::GetRootAnimation()
 {
     if (getVtblIndex() == AptVFT_CIHNone)
-        return AptGetAnimationAtLevel(0);
+        return _AptGetAnimationAtLevel(0);
 
     AptCIH* pNode = this;
     int uTag = pNode->mpCharacterInst->GetTypeTag();

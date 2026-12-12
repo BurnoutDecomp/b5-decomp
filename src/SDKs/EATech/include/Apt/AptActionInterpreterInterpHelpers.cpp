@@ -44,7 +44,7 @@
 #include "SDKs/EATech/include/Apt/AptAnimationTarget.h"
 #include "SDKs/EATech/include/Apt/AptNativeFunction.h"
 #include "SDKs/EATech/include/Apt/AptConstFile.h"
-#include "SDKs/EATech/include/Apt/AptCharacterHelper.h"   // AptGetAnimationAtLevel (script-fn root-anim resolve)
+#include "SDKs/EATech/include/Apt/AptCharacterHelper.h"   // _AptGetAnimationAtLevel (script-fn root-anim resolve)
 #include "SDKs/EATech/include/Apt/Apt.h"                  // gAptFuncs (pfnLoadVariables / pfnLoadVariablesNULL)
 
 // ---------------------------------------------------------------------------
@@ -290,7 +290,7 @@ bool AptActionInterpreter::SetVariableFallback(AptValue* pContext, const EAStrin
 //   AptBuildPathName       <- sub_82AF7400 (the getName/getName2 path walk)
 //   AptActionInterpreter_loadVariables       <- loadVariables       X360 @0x82B07DF8 / PS3 0xF54764
 //   AptActionInterpreter_doCloneSprite       <- _doCloneSprite      X360 @0x82B0DC60 / PS3 0xF608AC
-//   AptActionInterpreter_CallFunctionDispatch <- callFunction       X360 @0x82AE3C08 / PS3 0xF57A90
+//   (callFunction X360 @0x82AE3C08 / PS3 0xF57A90 is one function in AptActionInterpreter.cpp)
 //   AptActionInterpreter_ResolveTranscode    <- _parseStream        X360 @0x82AF3440 / PS3 0xF41688
 // ===========================================================================
 
@@ -591,256 +591,122 @@ AptValue* AptActionInterpreter::_doCloneSprite(AptCIH* pScope, AptValue* pTarget
     // strName auto-releases (console EAStringC::DecreaseInternalRefCount(v22)).
     return pInserted;
 }
-
-// The script-function execution branch of callFunction -- tags 34/35/36; console
-// the deep block from `*(a1+60)=a3` through `AptValue_::pop(a1+36)`. It drives the
-// AptScriptFunctionBase per-call machinery: install the function as mpCurrentFunction,
-// SetupBeforeExecution (snapshot + preload the register window), bind up to
-// GetNumArguments stack operands as the call arguments (SetArgument), collapse the
-// args, run the function body (runStream over GetByteCodeBase/Size against the
-// resolved animation context), CleanupAfterExecution, and leave the result on the
-// call-context stack -- restoring the saved mpCurrentFunction / mnConstantPoolCount /
-// mConstantPool.mppEntries. The console's raw vtable offsets (+0x44..+0x5C) are called BY NAME
-// through the AptScriptFunctionBase interface, and the per-call window members are
-// the named mnConstantPoolCount / mConstantPool.mppEntries / thisStack.mppItems members.
-// Returns the call result value (already on the appropriate stack), or `undefined`.
-// AptActionInterpreter::ExecuteScriptFunction is a member (declared in the header);
-// definition below.
-
 // ---------------------------------------------------------------------------
-// AptActionInterpreter::callFunction @0x82AE3C08 (X360) / 0xF57A90 (PS3) -- invoke an
-// AS callable value pFunction with nArgs operands already on the stack. A native-
-// function value (tag 9, defined) calls its wrapped callback and collapses the args +
-// result via stackPopAndPush. A script-function value (tags 34/35/36, defined) runs
-// the encapsulated frame-execution branch. Any other value is not callable: the args
-// are popped and `undefined` is pushed. After the call, when an abort fired during it,
-// the operand stack is collapsed back to the pre-call depth.
+// callFunction @0x82AE3C08 (X360) / 0xF57A90 (PS3) -- invoke an AS callable value pFunction with
+// nArgs operands already on the operand stack. ARTIST has ONE function for all of it (the PS3 body
+// is the same single function: no helper is called for the arms):
+//   - a defined native function (tag 9) calls its wrapped callback with the scope and the argument
+//     count, then collapses the arguments and the result with PopAndPush (0x82AE3C48..0x82AE3C90);
+//   - a defined script function (tags 34..36) runs the encapsulated frame-execution branch: it is
+//     made the current function with its constant pool installed, runs through runStream against the
+//     resolved root animation, and restores both (0x82AE3CB8..0x82AE3FF4); a function bound to an
+//     undefined CIH, or to a dead / zombie one, is reduced instead (0x82AE3F88);
+//   - anything else is not callable: the arguments are popped and `undefined` is pushed (0x82AE3FF8).
+// After any arm, when an abort is pending and the stack still holds more than the pre-call base,
+// the stack is collapsed back to it (0x82AE4028). The result is not returned: ARTIST leaves r3 as the
+// last callee's return, and every caller (Apt.cpp, the stack opcodes, the display list) ignores it.
 // ---------------------------------------------------------------------------
-AptValue* AptActionInterpreter::CallFunctionDispatch(AptValue* pScope, AptValue* pFunction,
-                                                     int nArgs, AptValue* pNewTarget,
-                                                     AptValue* pConstructTarget)
+extern AptCIH* gpAptEmptyCIH;   // dword_8324D700 -- the pinned "EmptyCIH" AptCIHNone placeholder (AptGlobals.cpp)
+
+void AptActionInterpreter::callFunction(AptValue* pScope, AptValue* pFunction, int nArgs,
+                                        AptValue* pNewTarget, AptValue* pConstructTarget)
 {
-    AptActionInterpreter* const pInterp = this;
-    // console: HIDWORD(v11) = *a1 - a4 -- the operand-stack depth this call must
-    // unwind to if it aborts.
-    const int nBase = pInterp->mOperandStack.mnTop - nArgs;
+    // 0x82AE3C30: the operand-stack depth this call unwinds to if it aborts.
+    int lnBase = mOperandStack.mnTop - nArgs;
 
-    AptValue* pResult;
-    if (pFunction && pFunction->isNativeFunction())   // tag 9, defined
+    if (pFunction != 0 && pFunction->isNativeFunction())
     {
-        // console: v15 = *(a1+64) (mnConstantPoolCount, saved across the native call).
-        const uint32_t nSavedField40 = pInterp->mConstantPool.mnCount;
-        // The console natives read their AS arguments straight off the LIVE interpreter
-        // object (dword_8324E760 == mOperandStack.mnTop / off_8324E768 == mOperandStack.mppItems). The repo's
-        // gnAptNativeArgCount / gppAptNativeArgStack globals mirror those two members
-        // for the native bodies; publish this dispatch's view for the duration of the
-        // call (saved/restored so a nested dispatch keeps the outer native coherent).
-        extern int        gnAptNativeArgCount;    // dword_8324E760 (== mOperandStack.mnTop)
-        extern AptValue** gppAptNativeArgStack;   // off_8324E768   (== mOperandStack.mppItems)
-        const int nSavedArgCount        = gnAptNativeArgCount;
-        AptValue** const pSavedArgStack = gppAptNativeArgStack;
-        gnAptNativeArgCount  = pInterp->mOperandStack.mnTop;
-        gppAptNativeArgStack = pInterp->mOperandStack.mppItems;
-        // console: v16 = (*(a3+32))(a2, a4) -- call the wrapped AptExtFunctionPtr.
-        typedef AptValue* (*AptExtCall)(AptValue* pThis, int nArgCount);
-        AptValue* const pRet = reinterpret_cast<AptExtCall>(
-            static_cast<AptNativeFunction*>(pFunction)->GetFunction())(pScope, nArgs);
-        gnAptNativeArgCount  = nSavedArgCount;
-        gppAptNativeArgStack = pSavedArgStack;
-        // console: AptValue_::PopAndPush(a1, a4, v16) -- collapse the args, push result.
-        pInterp->stackPopAndPush(nArgs, pRet);
-        pInterp->mConstantPool.mnCount = nSavedField40;   // console *(a1+64) = v15
-        pResult = pRet;
+        // 0x82AE3C64: the {count, entries} pair of the constant pool is saved across the native call
+        // (one `ld` / `std` of the 8 bytes at +0x40).
+        const AptConstantPool lSavedPool = mConstantPool;
+        typedef AptValue* (*AptExtCall)(AptValue* pThis, int nArgCount);   // *(pFunction + 0x20): the wrapped callback
+        AptValue* lpResult = reinterpret_cast<AptExtCall>(static_cast<AptNativeFunction*>(pFunction)->GetFunction())(pScope, nArgs);
+        stackPopAndPush(nArgs, lpResult);
+        mConstantPool = lSavedPool;
     }
-    else if (pFunction && pFunction->isScriptFunction())   // tags 34/35/36, defined
+    else if (pFunction != 0 && pFunction->isScriptFunction())
     {
-        // The AptScriptFunctionBase frame-execution branch -- homed + LIVE below
-        // (ExecuteScriptFunction).
-        pResult = pInterp->ExecuteScriptFunction(pScope, pFunction, nArgs,
-                                                 pNewTarget, pConstructTarget);
+        // 0x82AE3CB8: install the function and its constant pool as current, saving the previous ones.
+        AptScriptFunctionBase* const lpSavedFunction = mpCurrentFunction;
+        mpCurrentFunction = static_cast<AptScriptFunctionBase*>(pFunction);
+        const AptConstantPool lSavedPool = mConstantPool;
+        mConstantPool = mpCurrentFunction->GetConstantPool();
+
+        // 0x82AE3CF4: a function bound to an undefined CIH, or to a dead / zombie one, is reduced.
+        AptValue* const lpCIH = mpCurrentFunction->GetCIH();
+        AptCIH* const lpCIHNode = static_cast<AptCIH*>(lpCIH);
+        if (lpCIH->getIsDefined()
+            && (!lpCIH->isCIH()
+                || (lpCIHNode->GetCIHState() != 3
+                    && !(lpCIHNode->GetCharacterInst()->GetTypeTag() == 0xF && lpCIHNode->GetCIHState() == 0)
+                    && !(lpCIHNode->GetCharacterInst()->GetTypeTag() == 0xF && lpCIHNode->GetCIHState() == 1))))
+        {
+            // 0x82AE3D74: push the scope on the CIH / target stack and take a reference on it and on the function.
+            thisStack.mppItems[thisStack.mnTop] = static_cast<AptCIH*>(pScope);
+            ++thisStack.mnTop;
+            pScope->AddRef();
+            mpCurrentFunction->AddRef();
+
+            // 0x82AE3DBC: snapshot the frame stack and register window, then bind the provided arguments
+            // (from the operand-stack top) and pad the declared ones with `undefined`.
+            AptScriptFunctionBase::SavedExecutionState lSavedState;
+            mpCurrentFunction->SetupBeforeExecution(&lSavedState, pScope, pNewTarget, pConstructTarget);
+            const int lnDeclared = mpCurrentFunction->GetNumArguments();
+            int lnBound = (lnDeclared < nArgs) ? lnDeclared : nArgs;
+            if (lnBound > mOperandStack.mnTop)
+            {
+                lnBound = mOperandStack.mnTop;
+                nArgs = lnBound;
+                lnBase = lnBound;
+            }
+            int liIndex = 0;
+            for (; liIndex < lnBound; ++liIndex)
+                mpCurrentFunction->SetArgument(mOperandStack.mppItems[mOperandStack.mnTop - liIndex - 1], liIndex);
+            for (; liIndex < lnDeclared; ++liIndex)
+                mpCurrentFunction->SetArgument(gpUndefinedValue, liIndex);
+            stackSafePop(nArgs);
+
+            // 0x82AE3EA8: the run's animation context, then the compiled body against the bound CIH.
+            AptCIH* const lpRoot = static_cast<AptCIH*>(mpCurrentFunction->GetParentAnim())->GetRootAnimation();
+            AptCharacterInst* const lpRunInst = lpRoot ? lpRoot->GetCharacterInst() : 0;
+            AptScriptFunctionBase* const lpFunction = mpCurrentFunction;
+            const int lnSize = lpFunction->GetByteCodeSize();
+            AptValue* const lpBoundCIH = lpFunction->GetCIH();
+            runStream(static_cast<const unsigned char*>(lpFunction->GetByteCodeBase()),
+                      static_cast<AptCIH*>(lpBoundCIH), lnSize, lpRunInst);
+
+            // 0x82AE3F50: restore the frame state, release the function, pop the scope.
+            mpCurrentFunction->CleanupAfterExecution(&lSavedState);
+            mpCurrentFunction->Release();
+            thisStack.pop();
+        }
+        else
+        {
+            // 0x82AE3F88: drop the arguments, push `undefined`, and reset the function's dead CIH binding
+            // to the pinned EmptyCIH.
+            stackSafePop(nArgs);
+            mOperandStack.mppItems[mOperandStack.mnTop] = gpUndefinedValue;
+            ++mOperandStack.mnTop;
+            if (AptValue* const lpFunctionCIH = mpCurrentFunction->GetCIH())
+                lpFunctionCIH->Release();
+            mpCurrentFunction->SetCIH(static_cast<AptValue*>(gpAptEmptyCIH));
+        }
+
+        // 0x82AE3FEC: restore the previous current function and constant pool.
+        mpCurrentFunction = lpSavedFunction;
+        mConstantPool = lSavedPool;
     }
     else
     {
-        // console LABEL_41: not callable -- pop the args, push the undefined singleton.
-        pInterp->stackSafePop(nArgs);
-        pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = gpUndefinedValue;   // *(4*(*a1)++ + ...) = off_8324D814
-        pResult = gpUndefinedValue;
+        // 0x82AE3FF8: not callable -- pop the arguments, push the undefined singleton.
+        stackSafePop(nArgs);
+        mOperandStack.mppItems[mOperandStack.mnTop] = gpUndefinedValue;
+        ++mOperandStack.mnTop;
     }
 
-    // console LABEL_42: when an abort fired during the call (mpAbortValue set) and the
-    // stack grew past the pre-call base, collapse it back.
-    if (pInterp->mpAbortValue && pInterp->mOperandStack.mnTop > nBase)
-    {
-        pInterp->stackSafePop(pInterp->mOperandStack.mnTop - nBase);
-        pResult = 0;   // console: result = the pop's return (the collapsed slot)
-    }
-    return pResult;
-}
-
-// ---------------------------------------------------------------------------
-// AptInterp_ExecuteScriptFunction -- the AptScriptFunctionBase frame-execution branch
-// of callFunction (tags 34/35/36).
-//
-extern AptCIH* gpAptEmptyCIH;   // dword_8324D700 -- the pinned "EmptyCIH" AptCIHNone placeholder
-
-// AptInterp_ExecuteScriptFunction -- the AptScriptFunctionBase frame-execution branch of
-// callFunction (tags 34/35/36). HOMED + LIVE (2026-07-04). The full faithful body is the
-// console branch 0x82AE3CB8..0x82AE3FF4, cross-checked against the PS3 External build
-// (0x821734); the AptScriptFunction2 vtable (decrypted XEX @0x82145D10) gave the by-name
-// method map (X360 slots 0x44 GetNumArguments / 0x48 GetByteCodeBase / 0x4C GetByteCodeSize /
-// 0x50 GetConstantPool / 0x54 SetupBeforeExecution / 0x58 SetArgument / 0x5C
-// CleanupAfterExecution -- called by name, so the PS3 slot-order difference is irrelevant).
-//
-// It is ENABLED (g_bAptHomeScriptFnExec = true): the title's component AS handlers now
-// EXECUTE, and boot is GREEN (tick frame=100, childNodes=12, 0 asserts). The earlier gate-on
-// stall was NOT this body and NOT integration order -- it was TWO MISSING OVERRIDES on the
-// AptScriptFunctionByteCodeBlock subclass (tag 36, which the title's functions are):
-// GetNumArguments (console `li r3,0; blr` = 0) and GetByteCodeSize (console `lwz r3,0x34(r3)`
-// = the +0x34 member). Without them the base/Fn1 record-deref form ran on this subclass's
-// inline byte-code and faulted inside GetNumArguments before this body could complete. Both
-// overrides are now homed in AptScriptFunctionByteCodeBlock.{h,cpp}; with them, this body
-// runs the AS to completion (probe-verified: enter->Setup->GetNumArgs(0)->runStream->return).
-//
-// Notes: GetConstantPool already returns cleanly-named {mppEntries=base, mnCount=count}, so
-// the interpreter-member map by name is correct. The console shared-tail operand-stack
-// abort-collapse (0x82AE4028) belongs to the OUTER dispatch (CallFunctionDispatch reproduces
-// it), so it is NOT duplicated here. The gate flag stays a `static bool` (not const) so the
-// path can be quickly toggled off if a future regression needs bisecting.
-// ---------------------------------------------------------------------------
-static bool g_bAptHomeScriptFnExec = true;   // LIVE: the AS script-function executor is homed + enabled
-
-AptValue* AptActionInterpreter::ExecuteScriptFunction(AptValue* pScope, AptValue* pFunction,
-                                                      int nArgs, AptValue* pNewTarget,
-                                                      AptValue* pConstructTarget)
-{
-    AptActionInterpreter* const pInterp = this;
-    if (g_bAptHomeScriptFnExec)
-    {
-        AptScriptFunctionBase* const pFunc = static_cast<AptScriptFunctionBase*>(pFunction);
-
-        // Install the function + its constant pool as current, saving the prior (0x82AE3CB8):
-        AptScriptFunctionBase* const pSavedFunc      = pInterp->mpCurrentFunction;       // r24
-        const uint32_t               nSavedPoolCount = pInterp->mConstantPool.mnCount;     // r23 (ld 0x40)
-        AptValue** const             pSavedPool      = pInterp->mConstantPool.mppEntries;
-        pInterp->mpCurrentFunction = pFunc;                                              // [0x3C]
-        const AptConstantPool pool = pFunc->GetConstantPool();                           // vtbl 0x50
-        pInterp->mConstantPool.mnCount = pool.mnCount;              // [0x40] = count
-        pInterp->mConstantPool.mppEntries =
-            pool.mppEntries;           // [0x44] = base
-
-        // Scope guard (0x82AE3CF4): a function bound to an undefined -- or a dead/zombie CIH --
-        // reduces to `undefined` rather than running.
-        bool bReduced = false;
-        AptValue* const pBoundCIH = pFunc->GetCIH();                                     // pFunction->mpCIH
-        if (!pBoundCIH->getIsDefined())
-        {
-            bReduced = true;
-        }
-        else
-        {
-            const AptVirtualFunctionTable_Indices eCIHType = pBoundCIH->getVtblIndex();
-            if (eCIHType == AptVFT_CharacterInstHandle || eCIHType == AptVFT_CIHNone)
-            {
-                AptCIH* const  pCIHNode = static_cast<AptCIH*>(pBoundCIH);
-                const uint32_t nState   = pCIHNode->GetCIHState();                       // x64 (mFlagsA>>1)&3
-                if (nState == 3)
-                    bReduced = true;
-                else if (pCIHNode->GetCharacterInst()->GetTypeTag() == 0xF &&
-                         (nState == 0 || nState == 1))
-                    bReduced = true;
-            }
-        }
-
-        AptValue* pResult;
-        if (!bReduced)
-        {
-            // Push the scope onto the CIH/target stack + AddRef it; hold the function too (0x82AE3D74).
-            pInterp->thisStack.mppItems[pInterp->thisStack.mnTop] = static_cast<AptCIH*>(pScope);
-            ++pInterp->thisStack.mnTop;
-            pScope->AddRef();                                                            // vtbl[0]
-            pFunc->AddRef();                                                             // vtbl[0]
-
-            // Snapshot the frame stack + register window into this call's saved state (0x82AE3DBC).
-            AptScriptFunctionBase::SavedExecutionState savedState;
-            pFunc->SetupBeforeExecution(&savedState, pScope, pNewTarget, pConstructTarget); // vtbl 0x54
-
-            // Bind provided args (from the operand-stack top), pad the rest with `undefined` (0x82AE3DE0).
-            const int nDeclared = pFunc->GetNumArguments();                              // vtbl 0x44
-            int nBind = (nDeclared < nArgs) ? nDeclared : nArgs;                         // min(declared, provided)
-            if (nBind > pInterp->mOperandStack.mnTop)                                             // clamp to available
-            {
-                nBind = pInterp->mOperandStack.mnTop;
-                nArgs = nBind;                                                           // r25 = r28
-            }
-            int i = 0;
-            for (; i < nBind; ++i)
-                pFunc->SetArgument(pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1 - i], i);    // vtbl 0x58
-            for (; i < nDeclared; ++i)
-                pFunc->SetArgument(gpUndefinedValue, i);
-            pInterp->stackSafePop(nArgs);                                               // drop the consumed args
-
-            // Resolve the animation context for the run (0x82AE3EA8): a CIHNone parent resolves to
-            // the level-0 root; else walk up the display-list parents to the enclosing anim(9)/
-            // custom-control(15) node.
-            AptValue* const pAnim = pFunc->GetParentAnim();                             // mpParentAnim (+0x24)
-            AptCIH* pNode;
-            if (pAnim->getVtblIndex() == AptVFT_CIHNone)
-            {
-                pNode = AptGetAnimationAtLevel(0);
-            }
-            else
-            {
-                pNode = static_cast<AptCIH*>(pAnim);
-                for (;;)
-                {
-                    const int nT = pNode->GetCharacterInst()->GetTypeTag();
-                    if (nT == 9u || nT == 0xFu)
-                        break;
-                    pNode = pNode->GetDisplayListParent();                             // walk up (+0x1C)
-                }
-            }
-            AptCharacterInst* const pRunInst = pNode ? pNode->GetCharacterInst() : 0;
-
-
-            // Run the compiled body against the bound CIH + resolved inst (0x82AE3F04).
-            const int nSize = pFunc->GetByteCodeSize();                                // vtbl 0x4C
-            pInterp->runStream(static_cast<const unsigned char*>(pFunc->GetByteCodeBase()), // vtbl 0x48
-                               static_cast<AptCIH*>(pFunc->GetCIH()), nSize, pRunInst);
-
-            // Restore the frame/register window, release the function, pop the scope (0x82AE3F50).
-            pFunc->CleanupAfterExecution(&savedState);                                 // vtbl 0x5C
-            pFunc->Release();                                                          // vtbl[1] (the AddRef above)
-            --pInterp->thisStack.mnTop;                                                  // console AptValue::_pop over +0x24
-            pInterp->thisStack.mppItems[pInterp->thisStack.mnTop]->Release();                    // Release the pushed scope
-
-            pResult = (pInterp->mOperandStack.mnTop > 0) ? pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1]
-                                                : gpUndefinedValue;
-        }
-        else
-        {
-            // Reduced path (0x82AE3F88): drop the args, push `undefined`, drop the function's dead
-            // CIH binding (Release + reset to the pinned EmptyCIH).
-            pInterp->stackSafePop(nArgs);
-            pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = gpUndefinedValue;
-            if (AptValue* const pFuncCIH = pFunc->GetCIH())
-                pFuncCIH->Release();                                                   // vtbl[1]
-            pFunc->SetCIH(static_cast<AptValue*>(gpAptEmptyCIH));                      // mpCIH = EmptyCIH
-            pResult = gpUndefinedValue;
-        }
-
-        // Restore the interpreter's current function + constant-pool pair (0x82AE3FEC).
-        pInterp->mpCurrentFunction   = pSavedFunc;
-        pInterp->mConstantPool.mnCount = nSavedPoolCount;
-        pInterp->mConstantPool.mppEntries      = pSavedPool;
-        return pResult;
-    }
-
-    // --- LIVE (held-off) path: the console's own LABEL_37 reduction (pop the args, push
-    // `undefined`) -- a faithful subset for an unrun script function. ---
-    (void)pScope; (void)pNewTarget; (void)pConstructTarget;
-    pInterp->stackSafePop(nArgs);
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = gpUndefinedValue;
-    return gpUndefinedValue;
+    // 0x82AE4028: an abort fired during the call -> collapse the stack back to the pre-call base.
+    if (mpAbortValue != 0 && mOperandStack.mnTop > lnBase)
+        stackSafePop(mOperandStack.mnTop - lnBase);
 }
 
 // The AptGC deferred-release flush (console AptValueVector::ReleaseValues over

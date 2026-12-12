@@ -36,7 +36,7 @@
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"        // gAptActionInterpreter operand stack (_gotoAndX)
 #include "SDKs/EATech/include/Apt/AptNativeHash.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptString.h"          // AptString::Create (the `_name` property getter)
-#include "SDKs/EATech/include/Apt/AptCharacterHelper.h"          // AptGetAnimationAtLevel (GetRootAnimation's CIHNone path)
+#include "SDKs/EATech/include/Apt/AptCharacterHelper.h"          // _AptGetAnimationAtLevel (GetRootAnimation's CIHNone path)
 #include "SDKs/EATech/include/Apt/AptDefine.h"     // gpNonGCPoolManager
 #include "SDKs/EATech/Apt/DogmaAllocator.h"
 

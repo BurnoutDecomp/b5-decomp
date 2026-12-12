@@ -37,7 +37,7 @@
 #include "SDKs/EATech/Apt/AptObjectIndex.h"
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"   // gAptActionInterpreter (the AS target stacks)
 #include "SDKs/EATech/include/Apt/AptCIH.h"                 // AptCIH (mpDisplayListParent @+0x1C)
-#include "SDKs/EATech/include/Apt/AptCharacterHelper.h"     // AptGetAnimationAtLevel (the _level<N> resolver)
+#include "SDKs/EATech/include/Apt/AptCharacterHelper.h"     // _AptGetAnimationAtLevel (the _level<N> resolver)
 
 #include <cstdlib>   // atoi (the _level<N> index parse)
 
@@ -236,7 +236,7 @@ AptValue* AptResolveSpecialName(int nObjectTypeId, AptValue* pScope,
             ? pCurFn->GetParentAnim()   // console 0x24(r11) == mpParentAnim; x64 +0x48
             : 0;
         if (!pBound || !IsCIHLike(pBound))
-            return AptGetAnimationAtLevel(0);   // loc_82B01488
+            return _AptGetAnimationAtLevel(0);   // loc_82B01488
 
         // loc_82B01498: climb mpDisplayListParent (+0x1C) to the root.
         AptCIH* pNode = static_cast<AptCIH*>(pBound);
@@ -338,7 +338,7 @@ AptValue* AptResolveSpecialName(int nObjectTypeId, AptValue* pScope,
     case 35:
         // loc_82B01794: parse the level index from the name ("_level<N>", buffer + 6)
         // then resolve that display level (loc_82B0148C tail).
-        return AptGetAnimationAtLevel(atoi(pName->GetBuffer() + 6));
+        return _AptGetAnimationAtLevel(atoi(pName->GetBuffer() + 6));
 
     default:
         return 0;   // loc_82B0178C

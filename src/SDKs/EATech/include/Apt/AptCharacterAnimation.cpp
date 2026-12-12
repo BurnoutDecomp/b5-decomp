@@ -65,7 +65,7 @@ extern AptActionInterpreter gAptActionInterpreter;   // &dword_8324E760
 // (PushStaticData) and CleanupAfterExecution pops it back. The old
 // gAptParseArgHeapPtr/Count duplicate globals are retired.
 
-// (AptGetAnimationAtLevel @0x82B00788 -- the root AptCIH-at-level resolver -- is
+// (_AptGetAnimationAtLevel @0x82B00788 -- the root AptCIH-at-level resolver -- is
 // reached through AptCIH::GetRootAnimation (AptCIH.cpp), which owns the CIHNone/
 // type-0x25 level-0 fallback; the direct extern here is retired.)
 

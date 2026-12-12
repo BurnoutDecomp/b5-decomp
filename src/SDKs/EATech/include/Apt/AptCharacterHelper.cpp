@@ -96,7 +96,7 @@ AptCIH* AptCharacterHelper::CreateTextCharacterInst()
     // Resolve the default font from the level-0 movie. The X360 reaches the
     // font-list-bearing character through the level-0 animation node's spine, all
     // named members: node -> char-inst -> render-item -> character -> fixup-link.
-    AptCIH* pLevel0 = AptGetAnimationAtLevel(0);
+    AptCIH* pLevel0 = _AptGetAnimationAtLevel(0);
     AptCharacter* pFontOwner =
         pLevel0->mpCharacterInst->mpRenderItem->mpCharacter->mpFixupLink;
 
@@ -155,7 +155,7 @@ AptCIH* AptCharacterHelper::CreateMovieCharacterInst()
     // builder walks: node -> char-inst -> render-item -> character -> fixup-link).
     // PS3 @0xF5701C does FOUR loads (...+0x20,+4,+4,+4) -- the trailing ->mpFixupLink
     // was dropped here; +0x20 must be read off mpCharacter->mpFixupLink, not mpCharacter.
-    AptCIH* pLevel0 = AptGetAnimationAtLevel(0);
+    AptCIH* pLevel0 = _AptGetAnimationAtLevel(0);
     AptCharacter* pSpineChar =
         pLevel0->mpCharacterInst->mpRenderItem->mpCharacter->mpFixupLink;
 
@@ -195,105 +195,41 @@ void AptCharacterHelper::Shutdown()
 }
 
 // ---------------------------------------------------------------------------
-// AptGetAnimationAtLevel -- the root AptCIH-at-display-level resolver (X360
-// _AptGetAnimationAtLevel @0x82B00788 / PS3 _Z23_AptGetAnimationAtLeveli @0xF4E540).
+// _AptGetAnimationAtLevel -- the root AptCIH-at-display-level resolver (X360
+// _AptGetAnimationAtLevel @0x82B00788 / PS3 _Z23_AptGetAnimationAtLeveli @0xF4E540: the leading
+// underscore is part of the symbol name).
 //
-// Walk the root display list of the active target's animation director for the node
-// whose placed depth equals nLevel; if none exists, lazily create an empty AptCIH,
-// stamp its render-item depth to nLevel, pin it as a GC root, and insert it into the
-// root display list at that depth. Returns the (found or created) node, or null when
-// no movie is mounted.
-//
-// CANONICAL signature reconciled to AptCIH* (the AptCharacterHelper.h / AptLinker.h
-// form); the AptAnimationTarget/AptCharacterAnimation/AptMovie/AptScriptFunctionBase
-// TUs that declared a `void*`-returning extern are corrected to AptCIH* (a void* sink
-// still accepts the AptCIH*, and the reinterpret_cast<AptValue*> sites are unaffected).
-//
-// X360 walks children by *(result+24) and PS3 by result[6] -- both the named
-// mpDisplayListNext sibling link; the depth match is
-// cih->mpCharacterInst->mpRenderItem->GetDepth() == nLevel. The PS3 inserts directly
-// via AptDisplayListState::insert(root, depth, node) (the X360's sub_82AEE788 is the
-// same findInst+insert+stamp-depth, folded here to the one insert).
+// Walk the root display list of the active target's animation director for the node whose
+// placed depth equals nLevel; if none exists, create an empty AptCIH, stamp its render item's
+// depth to nLevel, pin it as a GC root and insert it into the root display list at that depth.
+// Returns the (found or created) node, or null when no movie is mounted.
 // ---------------------------------------------------------------------------
-// The non-creating search half of AptGetAnimationAtLevel (the loop it opens
-// with, without the lazy-create tail). Queries use this so a liveness probe
-// never mints a level node.
-AptCIH* AptFindAnimationAtLevel(int nLevel)
+AptCIH* _AptGetAnimationAtLevel(int nLevel)
 {
-    if (gpAptTarget == 0 || gpAptTarget->mpAnimationTarget == 0)
-        return 0;
-
-    AptDisplayList* pRoot = gpAptTarget->mpAnimationTarget->GetRootDisplayList();
-    AptDisplayListState* pState = (pRoot != 0) ? pRoot->AsState() : 0;
-    if (pState == 0)
-        return 0;
-
-    for (AptCIH* pNode = pState->mpFirst; pNode != 0; pNode = pNode->mpDisplayListNext)
+    // 0x82B0079C..0x82B007BC: the target, its animation director (GetAnimationTarget(), tested through its
+    // returned value: signed cmpwi) and the root display list's head state, each null -> no node.
+    if (gpAptTarget == 0 || gpAptTarget->GetAnimationTarget() == 0
+        || gpAptTarget->GetAnimationTarget()->GetDisplayList()->AsState() == 0)
     {
-        if (pNode->mpCharacterInst == 0 || pNode->mpCharacterInst->mpRenderItem == 0)
-            continue;
-        if (pNode->mpCharacterInst->mpRenderItem->GetDepth() == nLevel)
-            return pNode;
-    }
-    return 0;
-}
-
-AptCIH* AptGetAnimationAtLevel(int nLevel)
-{
-    // No active target / director / root display list -> nothing mounted.
-    if (gpAptTarget == 0 || gpAptTarget->mpAnimationTarget == 0)
         return 0;
-
-    AptDisplayList* pRoot = gpAptTarget->mpAnimationTarget->GetRootDisplayList();   // *(target+0x18)+0x20
-    AptDisplayListState* pState = (pRoot != 0) ? pRoot->AsState() : 0;
-    // The root display list's head node (mpHead, which AsState() returns) is nullable -- the ctor may
-    // fail to allocate it. Bail rather than deref pState->mpFirst.
-    if (pState == 0)
-        return 0;
-
-    // Search the placed children for the node at depth nLevel. GUARDED: skip any node whose
-    // charInst / renderItem is null (a partially-built node would AV on the GetDepth() chain).
-    for (AptCIH* pNode = pState->mpFirst; pNode != 0; pNode = pNode->mpDisplayListNext)
-    {
-        if (pNode->mpCharacterInst == 0 || pNode->mpCharacterInst->mpRenderItem == 0)
-            continue;
-        if (pNode->mpCharacterInst->mpRenderItem->GetDepth() == nLevel)
-            return pNode;
     }
 
-    // Not present: lazily create the level node. AptCIH::operator new -> the GC pool; the AptCIH ctor
-    // runs AptCharacterInst::CreateCharacterInst -> the render-tree manager (AptRTM_CreateItem). If the
-    // render-tree manager is not initialised (AptRenderInitialize is un-homed in our bring-up) this is
-    // where it can AV.
-    // x64 size (FIXED): the console allocates 40 bytes (10 console dwords) for an AptCIH; on x64
-    // the node is sizeof(AptCIH) (8-byte pointers widen it well past 40). The hardcoded 40 here
-    // under-allocated the ROOT level node, so its later members (mpDisplayListParent [7] /
-    // mpCharacterInst [8]) fell OUTSIDE the allocation and overlapped adjacent pool objects --
-    // the child-placement AddRef/insert on the root then corrupted the root's parent link (an AV
-    // in SetGeneralizedProcessDirtyState during the first frame-0 place). Use sizeof(AptCIH), the
-    // same size AptCreateInstAtDepth already uses for the placed child nodes.
-    void* pMem = AptCIH::operator new(sizeof(AptCIH));  // AptValueGC pool (x64 size)
-    if (pMem == 0)
-        return 0;                                  // GC carve failed -> bail (no AV)
+    // 0x82B007C0..0x82B007E4: search the placed children (the list head's first item, then the sibling links).
+    AptCIH* lpNode = gpAptTarget->GetAnimationTarget()->GetDisplayList()->AsState()->GetFirstItem();
+    while (lpNode != 0)
+    {
+        if (lpNode->GetDepth() == nLevel)
+            return lpNode;
+        lpNode = lpNode->GetDisplayListNext();
+    }
 
-    AptCIH* pNew = ::new (pMem) AptCIH(0, 0);
-
-    // GUARDED post-create derefs: a partial render-tree manager can leave mpCharacterInst /
-    // mpRenderItem null. Bail (the node exists but is not fully wired) rather than AV.
-    if (pNew == 0 || pNew->mpCharacterInst == 0)
-        return 0;
-
-    AptRenderItem* pRI = pNew->mpCharacterInst->GetRenderItemWritable();
-    // The render-tree manager is LIVE (AptCurrentRenderTreeManager reads the target's
-    // anchor slot) and the AptCIH ctor built a real level render item (gpAptTarget was
-    // checked at entry), so SetDepth stamps the render item's depth faithfully. pRI is
-    // null only when the pool alloc failed -- then the node is still created +
-    // GC-rooted + inserted so the display tree survives the exhaustion.
-    if (pRI != 0)
-        pRI->SetDepth(nLevel);
-    pNew->setGCRoot(1);
-    pState->insert(nLevel, pNew);
-    return pNew;
+    // 0x82B007E8..0x82B00848: not present -> `new AptCIH(0, 0)` (operator new 0x82AE5B90, ctor 0x82B00638), the render
+    // item's depth, the GC root flag, then AptDisplayListState::insert(0x82AEE788).
+    AptCIH* lpNew = new AptCIH(0, 0);
+    lpNew->GetCharacterInst()->GetRenderItemWritable()->SetDepth(nLevel);
+    lpNew->setGCRoot(1);
+    gpAptTarget->GetAnimationTarget()->GetDisplayList()->AsState()->insert(nLevel, lpNew);
+    return lpNew;
 }
 
 // ---------------------------------------------------------------------------

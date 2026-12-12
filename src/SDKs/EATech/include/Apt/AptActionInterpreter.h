@@ -212,7 +212,7 @@ public:
     // operands already on the stack (the function body run / native callback / new
     // dispatch). pScope is the "this"/path scope; pNewTarget/pConstructTarget feed
     // the SetupBeforeExecution preloads. Collapses the args + result on the stack.
-    AptValue* callFunction(AptValue* pScope, AptValue* pFunction, int nArgs,
+    void      callFunction(AptValue* pScope, AptValue* pFunction, int nArgs,
                            AptValue* pNewTarget, AptValue* pConstructTarget);
 
     // _doEnumerate @0x82B036D8 -- AS `for..in`: resolve the enumeration target,
@@ -230,13 +230,6 @@ public:
     // else an object-ness probe; else a defined string value resolves through getObject.
     // Body in AptActionInterpreterInterpHelpers.cpp.
     void valueToObject(AptValue* pScope, AptValue* pTarget, AptValue* pValue, AptValue** ppOut);
-    // ExecuteScriptFunction -- callFunction @0x82AE3C08's AptScriptFunctionBase frame-
-    // execution branch (tags 34/35/36): install the fn + constant pool, Setup/Setup-
-    // Argument/runStream/Cleanup, restore state. CallFunctionDispatch drives it. Body in
-    // AptActionInterpreterInterpHelpers.cpp.
-    AptValue* ExecuteScriptFunction(AptValue* pScope, AptValue* pFunction, int nArgs,
-                                    AptValue* pNewTarget, AptValue* pConstructTarget);
-
     // SetVariableFallback -- setVariable @0x82B03048's tail when the context exposes no
     // native hash: store into the CIH node's frame-context hash (movie-clip nodes) or the
     // global ParentAnim hash. Body in AptActionInterpreterInterpHelpers.cpp.
@@ -274,12 +267,6 @@ public:
     // AptString per enumerable member, skipping the two reserved keys). _doEnumerate()
     // forwards to it. Body in AptActionInterpreterInterpHelpers.cpp.
     void EnumerateMembers(AptValue* pScope, AptValue* pTarget);
-
-    // CallFunctionDispatch -- callFunction @0x82AE3C08's dispatch body (native-fn /
-    // script-fn / not-callable arms + the post-call abort collapse). callFunction()
-    // forwards to it. Body in AptActionInterpreterInterpHelpers.cpp.
-    AptValue* CallFunctionDispatch(AptValue* pScope, AptValue* pFunction, int nArgs,
-                                   AptValue* pNewTarget, AptValue* pConstructTarget);
 
     // getName @0x82AF75C8 / getName2 @0x82AF7540 -- build the slash/dot path name of
     // a value into pOut (getName2 also appends a trailing "/" for an empty path).

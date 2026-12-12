@@ -22,7 +22,7 @@
 //     before capturing it as the closure scope. Called directly as the member.
 //   * AptApt_DeriveFunctionAnimation -- derive the timeline animation a function is
 //     defined on from its CIH (the X360 walks the CIH/character chain; uses the
-//     reconstructed AptGetAnimationAtLevel at the leaf).
+//     reconstructed _AptGetAnimationAtLevel at the leaf).
 //   * The owning animation's "+0x0C character ref" is the CIH ZOMBIE-COUNT field
 //     (bits 7-22, step 0x80): Inc/DecZombieCount are called directly (the drop-
 //     to-zero reap lives inside DecZombieCount).
@@ -46,7 +46,7 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"
 #include "SDKs/EATech/include/Apt/AptNativeHash.h"
 #include "SDKs/EATech/include/Apt/AptPrototype.h"
-#include "SDKs/EATech/include/Apt/AptCharacterHelper.h"      // AptGetAnimationAtLevel
+#include "SDKs/EATech/include/Apt/AptCharacterHelper.h"      // _AptGetAnimationAtLevel
 #include "SDKs/EATech/include/Apt/AptCIH.h"                   // GetRootAnimation (DeriveFunctionAnimation)
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                  // DOGMA_PoolManager
 #include "SDKs/EATech/include/Apt/AptValue/AptValueVector.h" // gpAptOperandStackPool
@@ -96,7 +96,7 @@ AptScriptFunctionBase::AptScriptFunctionBase(AptVirtualFunctionTable_Indices eTy
     if (pCIH->isCIH())
         mpParentAnim = static_cast<AptCIH*>(pCIH)->GetRootAnimation();
     else
-        mpParentAnim = AptGetAnimationAtLevel(0);
+        mpParentAnim = _AptGetAnimationAtLevel(0);
 
     mpCIH->AddRef();
     mpParentAnim->AddRef();
@@ -132,7 +132,7 @@ AptScriptFunctionBase::AptScriptFunctionBase(AptVirtualFunctionTable_Indices eTy
     if (pCIH->isCIH())
         mpParentAnim = static_cast<AptCIH*>(pCIH)->GetRootAnimation();
     else
-        mpParentAnim = AptGetAnimationAtLevel(0);
+        mpParentAnim = _AptGetAnimationAtLevel(0);
 
     // AddRef the inherited scope (when present) + the CIH + the owning animation, then
     // bump the animation's zombie-count field (the same IncZombieCount the primary

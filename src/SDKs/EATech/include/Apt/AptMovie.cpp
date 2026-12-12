@@ -95,7 +95,7 @@ extern unsigned char gbAptBackgroundColourSet;    // byte_8324D807
 // FLAG (deferred VM / display-list callees -- owned by other TUs, declared with the
 // raw-but-faithful call-site signatures so the timeline driver links):
 struct AptCIH;
-extern AptCIH* AptGetAnimationAtLevel(int nLevel);                       // _AptGetAnimationAtLevel @0x82B00788 (canonical AptCIH*; void* blob walk binds)
+extern AptCIH* _AptGetAnimationAtLevel(int nLevel);                       // _AptGetAnimationAtLevel @0x82B00788 (canonical AptCIH*; void* blob walk binds)
 // (The invented 6-arg AptPseudoDisplayListFindInst extern was RETIRED 2026-07-10:
 // the console DoTemporaryFrameControls place arm calls the real 3-arg member
 // AptPseudoDisplayList::FindInst(key, &existing, &pred) -- asm-verified r4=depth

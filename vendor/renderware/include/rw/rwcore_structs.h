@@ -165,6 +165,18 @@ struct Resource : public BaseResources<KU_RESOURCE_LANE_COUNT> {
     void*& GetMemoryResource() { return m_baseResources[0]; }
     void* GetPhysicalMemoryResource() const { return m_baseResources[2]; }
     void*& GetPhysicalMemoryResource() { return m_baseResources[2]; }
+    // DecFIGS resourcetarget.h:332 / :341, :351 / :360, :370 / :379: the by-value const accessor and the by-reference one
+    // of the Uninitialized, Disposable and DisposableUninitialized lanes. The Xenon lane numbers are ARTIST's: the
+    // allocators' DoFree asserts name lane 3 "unitialized memory", lane 1 "disposable memory" and lane 4 "disposable
+    // unitialized memory" (0x82664FD8, 0x82665708 read +0xc, +0x10, +4), and IResourceAllocator::DoFreeDisposable
+    // (0x826645F8) moves lanes one and four. Header-inline: ARTIST has no out-of-line copy. The by-value form is what
+    // makes ARTIST's compare against zero a signed `cmpwi` (a returned value, not a field read).
+    void* GetUninitializedResource() const { return m_baseResources[3]; }
+    void*& GetUninitializedResource() { return m_baseResources[3]; }
+    void* GetDisposableResource() const { return m_baseResources[1]; }
+    void*& GetDisposableResource() { return m_baseResources[1]; }
+    void* GetDisposableUninitializedResource() const { return m_baseResources[4]; }
+    void*& GetDisposableUninitializedResource() { return m_baseResources[4]; }
 };
 RW_SIZE_ASSERT(rw::Resource, 40);
 

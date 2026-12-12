@@ -19,7 +19,7 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"    // AptValue (the call's arguments, toString)
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h" // gAptActionInterpreter (stackPush, getVariable, callFunction)
 #include "SDKs/EATech/include/Apt/AptScriptFunctionBase.h" // PushStaticData / PopStaticData (the call's register frame)
-#include "SDKs/EATech/include/Apt/AptCharacterHelper.h"   // AptGetAnimationAtLevel (the _level0 root)
+#include "SDKs/EATech/include/Apt/AptCharacterHelper.h"   // _AptGetAnimationAtLevel (the _level0 root)
 #include "SDKs/EATech/include/Apt/AptCIH.h"               // AptCIH (the root's AptValue base)
 
 extern AptActionInterpreter gAptActionInterpreter;   // AptGlobals.cpp (&dword_8324E760)
@@ -92,7 +92,7 @@ void AptCallMemberFunctionInternal(const char* szName, char* szReturnValue, AptV
 {
     if (pThis == 0)
     {
-        pThis = static_cast<AptValue*>(AptGetAnimationAtLevel(0));
+        pThis = static_cast<AptValue*>(_AptGetAnimationAtLevel(0));
     }
 
     for (int i = nNumParams - 1; i >= 0; --i)
@@ -123,7 +123,7 @@ void AptCallFunctionInternal(const char* szName, char* szReturnValue, const char
     if (szThisObject != 0)
     {
         EAStringC strObject(szThisObject);
-        pThis = gAptActionInterpreter.getVariable(static_cast<AptValue*>(AptGetAnimationAtLevel(0)), 0, &strObject, 1, 1, 0);
+        pThis = gAptActionInterpreter.getVariable(static_cast<AptValue*>(_AptGetAnimationAtLevel(0)), 0, &strObject, 1, 1, 0);
     }
 
     AptCallMemberFunctionInternal(szName, szReturnValue, pThis, nNumParams, apArguments);

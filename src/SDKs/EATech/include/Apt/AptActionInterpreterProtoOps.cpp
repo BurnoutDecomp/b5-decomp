@@ -231,7 +231,7 @@ void AptActionInterpreter::_FunctionAptActionDefineFunction(AptActionInterpreter
     // function object -- its tail members overlapped the next GC-pool block, whose
     // later use clobbered the pointer high dwords (the init-action bring-up caught
     // mpCIH/mpParentAnim with 32-bit-stomped high halves at teardown). Same class of
-    // bug as the root-CIH `operator new(40)` fix in AptGetAnimationAtLevel.
+    // bug as the root-CIH `operator new(40)` fix in _AptGetAnimationAtLevel.
     void* pMem = AptScriptFunction1::operator new(sizeof(AptScriptFunction1));
     AptScriptFunction1* pFunction = pMem
         ? ::new (pMem) AptScriptFunction1(static_cast<AptValue*>(pInterp->mpCurrentFunction),

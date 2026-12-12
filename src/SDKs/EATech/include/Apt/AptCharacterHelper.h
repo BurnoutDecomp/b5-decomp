@@ -84,19 +84,12 @@ public:
 // root CIH on first use). HOMED in AptCharacterHelper.cpp; null when no movie is
 // mounted.
 // ---------------------------------------------------------------------------
-AptCIH* AptGetAnimationAtLevel(int nLevel);
-
-// The NON-CREATING half of AptGetAnimationAtLevel: the same root-display-list
-// search for the node mounted at display level nLevel, WITHOUT the lazy-create
-// tail. Liveness/composition QUERIES must not mint level nodes; the search is
-// exactly the loop AptGetAnimationAtLevel opens with. Null when nothing is
-// mounted at the level (or no target/director exists yet).
-AptCIH* AptFindAnimationAtLevel(int nLevel);
+AptCIH* _AptGetAnimationAtLevel(int nLevel);
 
 // ---------------------------------------------------------------------------
 // Resolve the default font for a freshly-created text field from `pFontOwner` (the
 // level-0 movie's font-list-bearing character, reached by named members:
-// AptGetAnimationAtLevel(0)->mpCharacterInst->mpRenderItem->mpCharacter->mpFixupLink).
+// _AptGetAnimationAtLevel(0)->mpCharacterInst->mpRenderItem->mpCharacter->mpFixupLink).
 //
 // HOMED in AptCharacterHelper.cpp: the walk is the owner's embedded movie def-base
 // (AptGetMovieCharacterAnimation -> the serialized-64 AptCharacterAnimation, whose

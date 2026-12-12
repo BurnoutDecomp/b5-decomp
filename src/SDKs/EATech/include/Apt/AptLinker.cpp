@@ -15,7 +15,7 @@
 #include "SDKs/EATech/include/Apt/AptCharacterAnimationInst.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"       // setIsDefined, setGCRoot
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"    // getVariable
-#include "SDKs/EATech/include/Apt/AptCharacterHelper.h"      // AptGetAnimationAtLevel
+#include "SDKs/EATech/include/Apt/AptCharacterHelper.h"      // _AptGetAnimationAtLevel
 #include "SDKs/EATech/include/Apt/AptSavedInputCheckpoints.h"// gpAptSavedInputCheckpoints, CanLinkPendingFiles, AllLinked
 #include "SDKs/EATech/include/Apt/StringAsVectorPolicy.h"    // pending-file heap storage
 #include "SDKs/EATech/include/Apt/AptScriptFunctionBase.h"   // GetParentAnim (the ReplaceReferences owner tests)
@@ -292,7 +292,7 @@ AptCIH* AptLinker::ConvertToZombie(AptValue* pValue)
 // ---------------------------------------------------------------------
 void AptLinker::Load(EAStringC* pName, EAStringC* pFileName)
 {
-    AptCIH* pAnim = AptGetAnimationAtLevel(0);                                       // AptGetAnimationAtLevel(0)
+    AptCIH* pAnim = _AptGetAnimationAtLevel(0);                                       // _AptGetAnimationAtLevel(0)
     AptValue* pVar = gAptActionInterpreter.getVariable(pAnim, 0, pFileName,
                                                        /*allowSelf*/0,
                                                        /*scopeChain*/1,

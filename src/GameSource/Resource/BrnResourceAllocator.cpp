@@ -667,11 +667,11 @@ namespace BrnResource
     // ARTIST82664FD8 and82661E18, including the assertion-only disposable path.
     void HeapResourceAllocator::DoFree(const rw::Resource& lrResource)
     {
-        CGS_ASSERT_STREAM_AT(lrResource.m_baseResources[3] == 0,
+        CGS_ASSERT_STREAM_AT(lrResource.GetUninitializedResource() == 0,
             "We don't support unitialized memory\n", CGS_ARTIST_FILE, 1180);
-        CGS_ASSERT_STREAM_AT(lrResource.m_baseResources[4] == 0,
+        CGS_ASSERT_STREAM_AT(lrResource.GetDisposableUninitializedResource() == 0,
             "We don't support disposable unitialized memory\n", CGS_ARTIST_FILE, 1181);
-        CGS_ASSERT_STREAM_AT(lrResource.m_baseResources[1] == 0,
+        CGS_ASSERT_STREAM_AT(lrResource.GetDisposableResource() == 0,
             "We don't support disposable memory\n", CGS_ARTIST_FILE, 1182);
         CGS_ASSERT_STREAM_AT(mpGeneralAllocator != 0,
             "General allocator not set\n", CGS_ARTIST_FILE, 1192);
@@ -863,11 +863,11 @@ namespace BrnResource
 
     void LinearResourceAllocator::DoFree(const rw::Resource& lrResource)
     {
-        CGS_ASSERT_STREAM_AT(lrResource.m_baseResources[3] == 0,
+        CGS_ASSERT_STREAM_AT(lrResource.GetUninitializedResource() == 0,
             "We don't support unitialized memory\n", CGS_ARTIST_FILE, 1385);
-        CGS_ASSERT_STREAM_AT(lrResource.m_baseResources[4] == 0,
+        CGS_ASSERT_STREAM_AT(lrResource.GetDisposableUninitializedResource() == 0,
             "We don't support disposable unitialized memory\n", CGS_ARTIST_FILE, 1386);
-        CGS_ASSERT_STREAM_AT(lrResource.m_baseResources[1] == 0,
+        CGS_ASSERT_STREAM_AT(lrResource.GetDisposableResource() == 0,
             "We don't support disposable memory\n", CGS_ARTIST_FILE, 1387);
         CGS_ASSERT_STREAM_AT(mpLinearAllocator != 0,
             "General allocator not set\n", CGS_ARTIST_FILE, 1397);

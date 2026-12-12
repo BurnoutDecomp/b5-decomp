@@ -1796,7 +1796,7 @@ extern void          (*gpAptZombieNotifyHook)(int bImmediate, int nReserved,
                                               const char* pInstanceName,
                                               const char* pFileName);
 extern AptValueVector* gpValuesToRelease;   // off_8324E51C
-extern AptCIH*         AptGetAnimationAtLevel(int nLevel);
+extern AptCIH*         _AptGetAnimationAtLevel(int nLevel);
 
 // AptClearCIHDrainQueuesAndZombie -- ClearCIH's director-table DRAIN: remove the node from
 // the director's input set (sub_82ADBD50) + listener set (__::remove), clear
@@ -1965,7 +1965,7 @@ void AptCIH::ClearCIH(bool bClearGCRoots)
     if (!gAptActionInterpreter.bShutDown
         && GetZombieCount() > 0
         && (mpCharacterInst->mnType) == 9
-        && this != AptGetAnimationAtLevel(0))
+        && this != _AptGetAnimationAtLevel(0))
     {
         if (gpAptZombieVector == 0 ||
             gpAptZombieVector->mnCapacity >= gpAptZombieVector->mnTop)
