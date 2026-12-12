@@ -6,6 +6,8 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"     // CgsDev::Log::gpDebugPrint
 #include "GameShared/GameClasses/Development/MessageSystem/CgsMessage.h" // CgsDev::Message::gxMessageFilterFlags
 #include "GameShared/GameClasses/Containers/CgsHash.h"         // CgsContainers::CgsHash::CalculateHash
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"        // CgsCore::StrnCpy (SendAptSoundEvent's three fixed names)
+#include "SDKs/EATech/include/Apt/Apt.h"                       // AptCallFunctionOpti
 #include "SDKs/EATech/include/Apt/AptValue/AptString.h"        // AptString::Create
 #include "SDKs/EATech/include/Apt/AptValue/AptInteger.h"       // AptInteger::Create
 #include "SDKs/EATech/include/Apt/AptValue/AptFloat.h"         // AptFloat::Create
@@ -50,7 +52,7 @@ extern AptActionInterpreter gAptActionInterpreter;   // AptGlobals.cpp (&dword_8
 //   FindAptComponent(AptValue*)                  - HOMED below (X360 sub_8284A0B8).
 //   AddNewAptComponent(AptValue*, const char*)   - HOMED below (X360 0x82849B88).
 //   Initialize / CalculateReservedVariableHashes - HOMED below (0x8285F0D8 / 0x8284A1F8).
-//   AptCallFunctionOpti(...)                     - HOMED below (anonymous namespace).
+//   AptCallFunctionOpti(...)                     - the Apt library's own (Apt.cpp, ARTIST 0x82B07DB8).
 // gbLogGuiAudioTriggers (X360 byte_82FB5098) - GUI-audio debug log gate. This TU is its
 // only reader, so the byte is HOMED here (default false == the X360 cold-boot .data
 // value); a debug TU that later claims ownership can extern this definition.
@@ -58,86 +60,6 @@ extern AptActionInterpreter gAptActionInterpreter;   // AptGlobals.cpp (&dword_8
 
 class AptArray;
 bool gbLogGuiAudioTriggers = false;   // X360 byte_82FB5098 (cold-boot default 0)
-
-namespace
-{
-    // The C++->AS call chain the X360 reaches as
-    // AptCallFunctionOpti("UpdateAll", 0, "gAptCommunicator", 1, lpArray). HOMED 2026-07-04
-    // from the console chain Opti @0x82B07DB8 -> VOpti @0x82B07D58 -> Internal @0x82B07CC0 ->
-    // MemberFunctionInternal @0x82B07B80, now that AptActionInterpreter::callFunction executes
-    // real script functions (AptInterp_ExecuteScriptFunction). Opti is the console varargs
-    // entry; VOpti is its PPC va_list marshalling layer (both homed below as their own
-    // functions, preserving the real Opti -> VOpti -> Internal chain). This build's sole call
-    // is numArgs=1 with one already-resolved AptArray, so VOpti's va_list walk reduces to
-    // packing that single slot (see its note).
-
-    // AptCallMemberFunctionInternal @0x82B07B80 -- push the numArgs args onto the interpreter's
-    // operand stack, resolve lpacFunction as a member of lpObject, invoke it via callFunction,
-    // pop the register frame + discard the result.
-    void AptCallMemberFunctionInternal(const char* lpacFunction, int liThisArg,
-                                       AptValue* lpObject, int liNumArgs, AptValue** lppArgs)
-    {
-        if (lpObject == 0)
-            lpObject = static_cast<AptValue*>(AptGetAnimationAtLevel(0));
-
-        // Push the call arguments (console loops i = numArgs-1 .. 0, AddRef'ing each).
-        for (int liArg = liNumArgs - 1; liArg >= 0; --liArg)
-        {
-            gAptActionInterpreter.stackPush(lppArgs[liArg]);
-        }
-
-        // Resolve the named method on the object, run it through a fresh register frame.
-        EAStringC   lFuncName(lpacFunction);   // InitFromBuffer; dtor = DecreaseInternalRefCount
-        AptValue*   lpFunc      = gAptActionInterpreter.getVariable(lpObject, 0, &lFuncName, 1, 1, 0);
-        AptValue**  lpSavedBase = AptScriptFunctionBase::PushStaticData();
-        gAptActionInterpreter.callFunction(lpObject, lpFunc, liNumArgs, 0, 0);
-        AptScriptFunctionBase::PopStaticData(lpSavedBase);
-        // (liThisArg != 0 -> the console sub_82AFCFC8 this-arg cleanup; not taken for the
-        //  UpdateAll call, whose thisArg is 0 -- left un-homed until a thisArg!=0 caller needs it.)
-        (void)liThisArg;
-        gAptActionInterpreter.stackSafePop(1);   // AptValue::_Pop -- discard the call result
-    }
-
-    // AptCallFunctionInternal @0x82B07CC0 -- resolve lpacObject (a name) to an AS value in the
-    // level-0 root scope, then invoke lpacFunction on it.
-    void AptCallFunctionInternal(const char* lpacFunction, int liThisArg,
-                                 const char* lpacObject, int liNumArgs, AptValue** lppArgs)
-    {
-        AptValue* lpObject = 0;
-        if (lpacObject != 0)
-        {
-            EAStringC lObjName(lpacObject);
-            AptValue* lpRoot = static_cast<AptValue*>(AptGetAnimationAtLevel(0));
-            lpObject = gAptActionInterpreter.getVariable(lpRoot, 0, &lObjName, 1, 1, 0);
-        }
-        AptCallMemberFunctionInternal(lpacFunction, liThisArg, lpObject, liNumArgs, lppArgs);
-    }
-
-    // AptCallFunctionVOpti @0x82B07D58 -- the console's PPC va_list marshalling layer: walk
-    // the variadic argument list, pack liNumArgs AptValue* into a local array, and forward to
-    // AptCallFunctionInternal. The raw-PPC va_list pointer math (align-to-8 slot walk + low-
-    // word read) is untranslatable ABI on x64 and is NOT transcribed; this build's sole caller
-    // (AptCallFunctionOpti below) passes numArgs==1 with one already-resolved AptArray, so the
-    // marshalling reduces to packing that single pre-resolved slot -- the faithful x64
-    // reduction of the console array build. (No <cstdarg> va_arg: the one arg is already in
-    // hand.)
-    void AptCallFunctionVOpti(const char* lpacFunction, int liThisArg,
-                              const char* lpacObject, int liNumArgs, AptArray* lpArgs)
-    {
-        AptValue* lapArgSlot[1];
-        lapArgSlot[0] = reinterpret_cast<AptValue*>(lpArgs);
-        AptCallFunctionInternal(lpacFunction, liThisArg, lpacObject, liNumArgs, lapArgSlot);
-    }
-
-    // AptCallFunctionOpti @0x82B07DB8 -- the console varargs entry that builds the va_list and
-    // tail-calls VOpti. This build takes the single AptArray directly (numArgs==1), so it
-    // forwards straight to AptCallFunctionVOpti (the real console Opti -> VOpti chain).
-    void AptCallFunctionOpti(const char* lpacFunction, int liThisArg,
-                             const char* lpacObject, int liNumArgs, AptArray* lpArgs)
-    {
-        AptCallFunctionVOpti(lpacFunction, liThisArg, lpacObject, liNumArgs, lpArgs);
-    }
-}
 
 namespace CgsGui
 {
@@ -407,7 +329,7 @@ namespace CgsGui
         {
             *CgsDev::Log::gpDebugPrint << "Calling Get Circle Button as Select\n";
         }
-        return AptBoolean::Create(mbCircleButtonAsSelect == true);
+        return AptBoolean::Create(mbCircleButtonAsSelect);
     }
 
     // ========================================================================
@@ -446,23 +368,22 @@ namespace CgsGui
         u32       luNumComponentsToUpdate = 0;
         u32       luIndex = 0;
 
-        if (muNumActivecomponents != 0)
+        // The PS3 line table (CgsAptCommunicator.cpp:624) opens with the loop itself: its one test of
+        // muNumActivecomponents skips to line 651, there is no outer `!= 0` guard around it.
+        // maiNumUsedData doubles as the per-frame "dirty" flag (non-zero == dirty).
+        for (; luIndex < muNumActivecomponents; ++luIndex)
         {
-            // maiNumUsedData doubles as the per-frame "dirty" flag (non-zero == dirty).
-            for (; luIndex < muNumActivecomponents; ++luIndex)
+            if (mAptComponentList.GetUsedData(luIndex) != 0)
             {
-                if (mAptComponentList.GetUsedData(luIndex) != 0)
-                {
-                    lapComponentsToUpdate[luNumComponentsToUpdate++] = mAptComponentList.GetAptValue(luIndex);
-                }
+                lapComponentsToUpdate[luNumComponentsToUpdate++] = mAptComponentList.GetAptValue(luIndex);
             }
+        }
 
-            if (luNumComponentsToUpdate != 0)
-            {
-                AptArray* lpUpdateArray = AptValueFactory::CreateArray(luNumComponentsToUpdate, lapComponentsToUpdate);
-                // AptCallFunctionOpti -- homed above (the Opti -> VOpti -> Internal chain).
-                AptCallFunctionOpti("UpdateAll", 0, "gAptCommunicator", 1, lpUpdateArray);
-            }
+        if (luNumComponentsToUpdate != 0)
+        {
+            AptArray* lpUpdateArray = AptValueFactory::CreateArray(luNumComponentsToUpdate, lapComponentsToUpdate);
+            // AptCallFunctionOpti: the Apt library's own function (Apt.cpp, ARTIST 0x82B07DB8).
+            AptCallFunctionOpti("UpdateAll", 0, "gAptCommunicator", 1, lpUpdateArray);
         }
 
         // Clear the per-frame dirty flags on every active component.
@@ -508,156 +429,123 @@ namespace CgsGui
     // ========================================================================
     void AptCommunicator::UpdateComponent(const char* lpacName, const char* lpacKey, const char* lpacValue)
     {
-        CGS_ASSERT(lpacName  != 0, "Invalid name sent to AptCommunicator::UpdateComponent");
-        CGS_ASSERT(lpacKey   != 0, "Invalid key sent to AptCommunicator::UpdateComponent");
-        CGS_ASSERT(lpacValue != 0, "Invalid value sent to AptCommunicator::UpdateComponent");
+        // DWARF CgsAptCommunicator.cpp:408..:410 lStrStream (the three streamed argument asserts, ARTIST 0x828509B4 /
+        // 0x82850A14 / 0x82850A74), :413 lnComponent, :422 luHashedKey, :440 lNumKeyValues / :441 lpKeyValue (the search
+        // loop), :458 lStrStream (capacity assert, ARTIST 0x82850BA4), :462 luComponents / :463 liKeyValue (the dump
+        // loops), :483 lStrStream, :489 luUsedData, :492 lpKeyValue. The accessors' own asserts (CgsAptCommunicator.h:158 /
+        // :159, :166 / :167, :174 / :175, :199 / :200, :216 / :217) are the only checks inside the loops.
+        CGS_ASSERT_STREAM_AT(lpacName != 0, "Invalid name sent to AptCommunicator::UpdateComponent",
+                             CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 408);
+        CGS_ASSERT_STREAM_AT(lpacKey != 0, "Invalid key sent to AptCommunicator::UpdateComponent",
+                             CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 409);
+        CGS_ASSERT_STREAM_AT(lpacValue != 0, "Invalid value sent to AptCommunicator::UpdateComponent",
+                             CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 410);
 
-        const s32 liComponent = FindAptComponent(lpacName);
-        if (liComponent < 0)
+        s32 lnComponent = FindAptComponent(lpacName);
+        if (lnComponent >= 0 && mAptComponentList.GetAptValue(lnComponent)->getIsDefined())
         {
-            return;
-        }
+            // Hash the key string (DWARF CgsHash.h:47, header-inline over the string length).
+            u32 luHashedKey = CgsContainers::CgsHash::CalculateHash(lpacKey);
 
-        AptValue* lpReference = mAptComponentList.GetAptValue(liComponent);
-        if ((lpReference->mnValueData & KU_APT_DEFINED_FLAG_MASK) == 0)
-        {
-            return;
-        }
-
-        // Hash the key string.
-        const char* lpcKeyEnd = lpacKey;
-        while (*lpcKeyEnd++)
-        {
-        }
-        const u32 luKeyHash = CgsContainers::CgsHash::CalculateHash(
-            const_cast<char*>(lpacKey), static_cast<int>(lpcKeyEnd - lpacKey - 1));
-
-        // Search this component's existing keys for a hash match.
-        KeyValue* lpKeyValue = 0;
-        const u8  lu8Used = mAptComponentList.GetUsedData(liComponent);
-        if (lu8Used != 0)
-        {
-            for (s32 liKey = 0; liKey < mAptComponentList.GetUsedData(liComponent); ++liKey)
+            // Search this component's existing keys for a hash match and overwrite its value.
+            KeyValue* lpKeyValue = 0;
+            for (s32 lNumKeyValues = 0; lNumKeyValues < mAptComponentList.GetUsedData(lnComponent); ++lNumKeyValues)
             {
-                KeyValue* lpCandidate = mAptComponentList.GetKeyValue(liComponent, liKey);
-                if (lpCandidate->mHashedKey == luKeyHash)
+                lpKeyValue = mAptComponentList.GetKeyValue(lnComponent, lNumKeyValues);
+                // ARTIST 0x82850B68 compares `cmplw r27,r11`: the searched hash is the left operand.
+                if (luHashedKey == lpKeyValue->mHashedKey)
                 {
-                    lpKeyValue = lpCandidate;
-                    break;
+                    CgsCore::StrnCpy(lpKeyValue->macValue, lpacValue, KeyValue::KI_MAX_VALUE_LENGTH);
+                    lpKeyValue->macValue[KeyValue::KI_MAX_VALUE_LENGTH - 1] = 0;
+                    return;
                 }
             }
-        }
 
-        if (lpKeyValue != 0)
-        {
-            // Overwrite the existing value (CgsStringUtils copy guard: <128 chars).
-            const char* lpcValEnd = lpacValue;
-            while (*lpcValEnd++)
+            CGS_ASSERT_STREAM_AT(mAptComponentList.GetUsedData(lnComponent) < AptComponentList::KI_MAX_DATA_PER_COMPONENT,
+                                 "Trying to add too much data to a component in AptCommunicator::UpdateComponent",
+                                 CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 458);
+
+            // ARTIST lays the pool-exhausted block out first (0x82850C10 blt to the add at 0x828512B8) and the block
+            // ends in the function's epilogue (0x828512B0): the original is `if (full) { dump; fail } else { add }`.
+            if (miNumUsedKeyValues >= KI_MAX_KEYVALUES)
             {
-            }
-            CGS_ASSERT((lpcValEnd - lpacValue - 1) < KeyValue::KI_MAX_VALUE_LENGTH,
-                       "String too long: ");
-            strncpy(lpKeyValue->macValue, lpacValue, KeyValue::KI_MAX_VALUE_LENGTH);
-            lpKeyValue->macValue[KeyValue::KI_MAX_VALUE_LENGTH - 1] = 0;
-            return;
-        }
-
-        // No existing key -> need to add one.
-        CGS_ASSERT(mAptComponentList.GetUsedData(liComponent) < AptComponentList::KI_MAX_DATA_PER_COMPONENT,
-                   "Trying to add too much data to a component in AptCommunicator::UpdateComponent");
-
-        if (miNumUsedKeyValues < KI_MAX_KEYVALUES)
-        {
-            const u8 lu8Slot = mAptComponentList.GetUsedData(liComponent);
-            if (lu8Slot < AptComponentList::KI_MAX_DATA_PER_COMPONENT)
-            {
-                KeyValue* lpNew = &maKeyValuePool[miNumUsedKeyValues++];
-                mAptComponentList.SetKeyValue(liComponent, lu8Slot, lpNew);
-                mAptComponentList.SetUsedData(liComponent, static_cast<u8>(lu8Slot + 1));
-                lpNew->mHashedKey = luKeyHash;
-
-                const char* lpcValEnd = lpacValue;
-                while (*lpcValEnd++)
+                // Pool exhausted: dump the whole component/key table (debug), then assert.
+                for (u32 luComponents = 0; luComponents < muNumActivecomponents; ++luComponents)
                 {
-                }
-                CGS_ASSERT((lpcValEnd - lpacValue - 1) < KeyValue::KI_MAX_VALUE_LENGTH,
-                           "String too long: ");
-                strncpy(lpNew->macValue, lpacValue, KeyValue::KI_MAX_VALUE_LENGTH);
-                lpNew->macValue[KeyValue::KI_MAX_VALUE_LENGTH - 1] = 0;
-
-                if (miNumUsedKeyValues > miMaxNumUsedKeyValues)
-                {
-                    miMaxNumUsedKeyValues = miNumUsedKeyValues;
-                }
-            }
-        }
-        else
-        {
-            // Pool exhausted: dump the whole component/key table (debug), then assert.
-            if (muNumActivecomponents != 0)
-            {
-                for (s32 liComp = 0; liComp < static_cast<s32>(muNumActivecomponents); ++liComp)
-                {
-                    CGS_ASSERT(liComp >= 0, "Invalid Component Index");
-                    CGS_ASSERT(liComp < AptComponentList::KU_MAX_COMPONENTS, "Invalid Component Index");
-
-                    if (mAptComponentList.GetUsedData(liComp) != 0)
+                    if (mAptComponentList.GetUsedData(luComponents) != 0)
                     {
                         if (CgsDev::Message::gxMessageFilterFlags & 1)
                         {
                             *CgsDev::Log::gpDebugPrint
                                 << "Component -> \""
-                                << mAptComponentList.GetName(liComp)
+                                << mAptComponentList.GetName(luComponents)
                                 << "\"\n";
                         }
 
-                        for (s32 liKey = 0; liKey < mAptComponentList.GetUsedData(liComp); ++liKey)
+                        for (s32 liKeyValue = 0; liKeyValue < mAptComponentList.GetUsedData(luComponents); ++liKeyValue)
                         {
                             if (CgsDev::Message::gxMessageFilterFlags & 1)
                             {
                                 *CgsDev::Log::gpDebugPrint
                                     << "  KeyValue["
-                                    << liKey
+                                    << liKeyValue
                                     << "]";
                             }
                             if (CgsDev::Message::gxMessageFilterFlags & 1)
                             {
-                                KeyValue* lpKv = mAptComponentList.GetKeyValue(liComp, liKey);
                                 *CgsDev::Log::gpDebugPrint
                                     << " : "
-                                    << lpKv->mHashedKey;
+                                    << mAptComponentList.GetKeyValue(luComponents, liKeyValue)->mHashedKey;
                             }
                             if (CgsDev::Message::gxMessageFilterFlags & 1)
                             {
-                                KeyValue* lpKv = mAptComponentList.GetKeyValue(liComp, liKey);
                                 *CgsDev::Log::gpDebugPrint
                                     << " : "
-                                    << lpKv->macValue
+                                    << mAptComponentList.GetKeyValue(luComponents, liKeyValue)->macValue
                                     << "\n";
                             }
                         }
                     }
                 }
-            }
 
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-            {
-                *CgsDev::Log::gpDebugPrint << "NEW Data to send -> \"" << lpacName << "\"\n";
-            }
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-            {
-                *CgsDev::Log::gpDebugPrint << "  KeyValue";
-            }
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-            {
-                *CgsDev::Log::gpDebugPrint << " : " << lpacKey;
-            }
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-            {
-                *CgsDev::Log::gpDebugPrint << " : " << lpacValue << "\n";
-            }
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint << "NEW Data to send -> \"" << lpacName << "\"\n";
+                }
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint << "  KeyValue";
+                }
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint << " : " << lpacKey;
+                }
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint << " : " << lpacValue << "\n";
+                }
 
-            CGS_FAIL("Sending too many update messages to the AptCommunicator");
+                CGS_FAIL_STREAM_AT("Sending too many update messages to the AptCommunicator",
+                                   CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 483);
+            }
+            else
+            {
+                u8 luUsedData = mAptComponentList.GetUsedData(lnComponent);
+                if (luUsedData < AptComponentList::KI_MAX_DATA_PER_COMPONENT)
+                {
+                    lpKeyValue = &maKeyValuePool[miNumUsedKeyValues++];
+                    mAptComponentList.SetKeyValue(lnComponent, luUsedData, lpKeyValue);
+                    mAptComponentList.SetUsedData(lnComponent, static_cast<u8>(luUsedData + 1));
+                    lpKeyValue->mHashedKey = luHashedKey;
+                    CgsCore::StrnCpy(lpKeyValue->macValue, lpacValue, KeyValue::KI_MAX_VALUE_LENGTH);
+                    lpKeyValue->macValue[KeyValue::KI_MAX_VALUE_LENGTH - 1] = 0;
+
+                    if (miNumUsedKeyValues > miMaxNumUsedKeyValues)
+                    {
+                        miMaxNumUsedKeyValues = miNumUsedKeyValues;
+                    }
+                }
+            }
         }
     }
 
@@ -670,98 +558,68 @@ namespace CgsGui
     // ========================================================================
     void AptCommunicator::UpdateComponentReserved(const char* lpacName, const char* lpacKey, const char* lpacValue)
     {
-        CGS_ASSERT_AT(lpacName  != 0, "Invalid name sent to AptCommunicator::UpdateComponent", CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 527);
-        CGS_ASSERT_AT(lpacKey   != 0, "Invalid key sent to AptCommunicator::UpdateComponent", CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 528);
-        CGS_ASSERT_AT(lpacValue != 0, "Invalid value sent to AptCommunicator::UpdateComponent", CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 529);
+        // DWARF CgsAptCommunicator.cpp:527..:529 lStrStream (the three streamed argument asserts, ARTIST 0x8285144C /
+        // 0x828514AC / 0x8285150C), :532 lnComponent, :558 lStrStream (ARTIST 0x828515AC), :560 luHashValue, :561 liIndex,
+        // :565 lAptNativeString (inside the table scan), :597 lStrStream (ARTIST 0x82851780). ARTIST stops at a key that
+        // is not in the table (0x82851640 is the epilogue) and ends each switch arm with the string's destructor.
+        CGS_ASSERT_STREAM_AT(lpacName != 0, "Invalid name sent to AptCommunicator::UpdateComponent",
+                             CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 527);
+        CGS_ASSERT_STREAM_AT(lpacKey != 0, "Invalid key sent to AptCommunicator::UpdateComponent",
+                             CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 528);
+        CGS_ASSERT_STREAM_AT(lpacValue != 0, "Invalid value sent to AptCommunicator::UpdateComponent",
+                             CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 529);
 
-        const s32 liComponent = FindAptComponent(lpacName);
-        if (liComponent < 0)
+        s32 lnComponent = FindAptComponent(lpacName);
+        if (lnComponent >= 0 && mAptComponentList.GetAptValue(lnComponent)->getIsDefined())
         {
-            return;
-        }
+            CGS_ASSERT_STREAM_AT(!AptIsDeferredVectorFull(),
+                                 "Trying to add too many reserved values to the AptCommunicator. "
+                                 "This has been known to cause memory leaks. Increase the "
+                                 "iDeferedVectorSize value in CgsAptAux to stop this problem.",
+                                 CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 558);
 
-        AptValue* lpReference = mAptComponentList.GetAptValue(liComponent);
-        if ((lpReference->mnValueData & KU_APT_DEFINED_FLAG_MASK) == 0)
-        {
-            return;
-        }
-
-        if (AptIsDeferredVectorFull())
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Trying to add too many reserved values to the AptCommunicator. "
-                          "This has been known to cause memory leaks. Increase the "
-                          "iDeferedVectorSize value in CgsAptAux to stop this problem.";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-            CgsDev::Assert::EndAssert();
-        }
-
-        // Hash the key and find it in the reserved-variable table.
-        const char* lpcKeyEnd = lpacKey;
-        while (*lpcKeyEnd++)
-        {
-        }
-        const u32 luKeyHash = CgsContainers::CgsHash::CalculateHash(
-            const_cast<char*>(lpacKey), static_cast<int>(lpcKeyEnd - lpacKey - 1));
-
-        s32 liReserved = 0;
-        while (luKeyHash != mauReservedVariablesHashes[liReserved])
-        {
-            ++liReserved;
-            if (liReserved >= KI_NUM_RESERVED_VARIABLES)
+            u32 luHashValue = CgsContainers::CgsHash::CalculateHash(lpacKey);
+            for (s32 liIndex = 0; liIndex < KI_NUM_RESERVED_VARIABLES; ++liIndex)
             {
-                return;   // not a reserved variable.
-            }
-        }
-
-        // Build the key EAStringC (its lifetime is the X360's InitFromBuffer/Decrease pair).
-        EAStringC lKey(lpacKey);
-
-        switch (liReserved)
-        {
-        case 0:
-        case 1:
-        case 2:
-        case 3:
-        case 5:
-        case 6:
-        case 7:
-        case 8:
-            {
-                AptFloat* lpFloat = AptFloat::Create(static_cast<float>(atof(lpacValue)));
-                AptExtObject::SetVariable(mAptComponentList.GetAptValue(liComponent), &lKey, lpFloat);
-            }
-            break;
-
-        case 4:
-            {
-                AptInteger* lpBool;
-                if (strcmp(lpacValue, "true") == 0)
+                if (luHashValue == mauReservedVariablesHashes[liIndex])
                 {
-                    lpBool = AptInteger::Create(1);
-                }
-                else
-                {
-                    lpBool = AptInteger::Create(0);
-                }
-                AptExtObject::SetVariable(mAptComponentList.GetAptValue(liComponent), &lKey, lpBool);
-            }
-            break;
+                    AptNativeString lAptNativeString(lpacKey);
+                    switch (liIndex)
+                    {
+                    case 0:
+                    case 1:
+                    case 2:
+                    case 3:
+                    case 5:
+                    case 6:
+                    case 7:
+                    case 8:
+                        AptExtObject::SetVariable(mAptComponentList.GetAptValue(lnComponent), &lAptNativeString,
+                                                  AptFloat::Create(static_cast<float>(atof(lpacValue))));
+                        break;
 
-        default:
-            {
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Unhandled reserved variable type: " << lpacKey;
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-                CgsDev::Assert::EndAssert();
+                    case 4:
+                        if (strcmp(lpacValue, "true") == 0)
+                        {
+                            AptExtObject::SetVariable(mAptComponentList.GetAptValue(lnComponent), &lAptNativeString,
+                                                      AptInteger::Create(1));
+                        }
+                        else
+                        {
+                            AptExtObject::SetVariable(mAptComponentList.GetAptValue(lnComponent), &lAptNativeString,
+                                                      AptInteger::Create(0));
+                        }
+                        break;
+
+                    default:
+                        CGS_FAIL_STREAM_AT("Unhandled reserved variable type: " << lpacKey,
+                                           CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 597);
+                        break;
+                    }
+                    break;
+                }
             }
-            break;
         }
-        // lKey's internal refcount is dropped by its destructor here (X360 DecreaseInternalRefCount).
     }
 
     // ========================================================================
@@ -841,10 +699,11 @@ namespace CgsGui
                              "Invalid component name sent to AptCommunicator::SendAptEvent",
                              CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 151);
 
+        // PS3 line table: :153 the string local, :155 / :156 the two integer conversions, :157 the string fill.
         EAStringC lComponentNameString;
-        lComponentName->toString(&lComponentNameString);
         s32 liEventId  = lEventId->toInteger();
         s32 liUniqueId = lUniqueId->toInteger();
+        lComponentName->toString(&lComponentNameString);
 
         CGS_ASSERT_STREAM_AT((liEventId > 0) && (liEventId < GuiEventAptTrigger::E_APT_EVENT_NUM),
                              "Event id sent to AptCommunicator::SendAptEvent is out of range",
@@ -892,19 +751,21 @@ namespace CgsGui
             AddNewAptComponent(lpComponentReference, lComponentNameString.GetBuffer());   // homed above @0x82849B88
         }
 
-        // Build and (for the queued kinds) push the trigger record.
-        GuiEventAptTriggerPayload lTrigger;
-        lTrigger.meEventType       = static_cast<GuiEventAptTrigger::AptEventType>(liEventId);
-        lTrigger.miUniqueId        = liUniqueId;
-        lTrigger.mpacComponentName = lComponentNameString.GetBuffer();
-        lTrigger.mpComponentRef    = lpComponentReference;
+        // DWARF lAptTrigger (CgsAptCommunicator.cpp:195): the record is DWARF's GuiEventAptTrigger, filled in the PS3
+        // line table's order (lines 196 type, 197 unique id, 198 name, 199 component reference, 201 name hash) and
+        // queued through the header-inline AddGuiEvent<GuiEventAptTrigger> (CgsGuiEvent.h:378).
+        GuiEventAptTrigger lAptTrigger;
+        lAptTrigger.meEventType       = static_cast<GuiEventAptTrigger::AptEventType>(liEventId);
+        lAptTrigger.miUniqueId        = liUniqueId;
+        lAptTrigger.mpacComponentName = lComponentNameString.GetBuffer();
+        lAptTrigger.mpComponentRef    = lpComponentReference;
         {
             const char* lpacName = lComponentNameString.GetBuffer();
             const char* lpcNameEnd = lpacName;
             while (*lpcNameEnd++)
             {
             }
-            lTrigger.muComponentNameHash = CgsContainers::CgsHash::CalculateHash(
+            lAptTrigger.muComponentNameHash = CgsContainers::CgsHash::CalculateHash(
                 const_cast<char*>(lpacName), static_cast<int>(lpcNameEnd - lpacName - 1));
         }
 
@@ -912,9 +773,7 @@ namespace CgsGui
             || liEventId == GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE
             || liEventId == GuiEventAptTrigger::E_APT_EVENT_FRAME_TRIGGER)
         {
-            mOutAptTriggerEvents.AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lTrigger), 21,
-                static_cast<s32>(sizeof(lTrigger)));
+            mOutAptTriggerEvents.AddGuiEvent(lAptTrigger);
         }
 
         AptValue* lpReturn = AptInteger::Create(0);
@@ -929,138 +788,92 @@ namespace CgsGui
     // values). Builds a GuiEventSoundTrigger (three 32-char fields + the layer derived
     // from the component name's 7th character) and pushes it onto the out queue.
     // ========================================================================
-    AptValue* AptCommunicator::sMethod_SendAptSoundEvent(AptValue* /*pContext*/, int /*iNumParams*/)
+    AptValue* AptCommunicator::sMethod_SendAptSoundEvent(AptValue* /*pThis*/, int /*nParams*/)
     {
-        AptValue* lpTypeVal   = AptExtObject::GetParam(0);   // homed: AptExtObject.cpp @0x82ADC270
-        AptValue* lpActionVal = AptExtObject::GetParam(1);
-        AptValue* lpLabelVal  = AptExtObject::GetParam(2);
-        AptValue* lpNameVal   = AptExtObject::GetParam(3);
+        // DWARF CgsAptCommunicator.cpp:222..225 lTypeId / lActionId / lLabel / lComponentName, :227..:230 lStrStream (the four
+        // streamed argument asserts, ARTIST 0x8285CA5C / 0x8285CAF8 / 0x8285CB94 / 0x8285CBF4), :232..:235 the four
+        // AptNativeString locals (the fills are :237..:240), :243 lpComponentName, :253 liLevel, :255 / :277 lStrStream,
+        // :259 lAptTrigger (GuiEventSoundTrigger), :260..:262 CgsCore::StrnCpy (DWARF call list), :263 AddGuiEvent.
+        AptValue* lTypeId        = AptExtObject::GetParam(0);   // homed: AptExtObject.cpp @0x82ADC270
+        AptValue* lActionId      = AptExtObject::GetParam(1);
+        AptValue* lLabel         = AptExtObject::GetParam(2);
+        AptValue* lComponentName = AptExtObject::GetParam(3);
 
-        const bool lbTypeOk = (lpTypeVal != 0)
-            && ((lpTypeVal->getVtblIndex() == AptVFT_StringValue)
-                || (lpTypeVal->getVtblIndex() == AptVFT_StringObject))
-            && lpTypeVal->getIsDefined();
-        const bool lbActionOk = (lpActionVal != 0)
-            && ((lpActionVal->getVtblIndex() == AptVFT_StringValue)
-                || (lpActionVal->getVtblIndex() == AptVFT_StringObject))
-            && lpActionVal->getIsDefined();
-        const bool lbLabelOk = (lpLabelVal != 0)
-            && ((lpLabelVal->getVtblIndex() == AptVFT_StringValue)
-                || (lpLabelVal->getVtblIndex() == AptVFT_StringObject))
-            && lpLabelVal->getIsDefined();
-        CGS_ASSERT(lbTypeOk, "Invalid sound event id sent to AptCommunicator::SendAptSoundEvent");
-        CGS_ASSERT(lbActionOk, "Invalid unique id sent to AptCommunicator::SendAptSoundEvent");
-        CGS_ASSERT(lbLabelOk,
-                   "Invalid description label sent to AptCommunicator::SendAptSoundEvent");
-        CGS_ASSERT(lpNameVal != 0, "Invalid component name sent to AptCommunicator::SendAptEvent");
+        CGS_ASSERT_STREAM_AT(lTypeId != 0 && lTypeId->isString(),
+                             "Invalid sound event id sent to AptCommunicator::SendAptSoundEvent",
+                             CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 227);
+        CGS_ASSERT_STREAM_AT(lActionId != 0 && lActionId->isString(),
+                             "Invalid unique id sent to AptCommunicator::SendAptSoundEvent",
+                             CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 228);
+        CGS_ASSERT_STREAM_AT(lLabel != 0 && lLabel->isString(),
+                             "Invalid description label sent to AptCommunicator::SendAptSoundEvent",
+                             CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 229);
+        CGS_ASSERT_STREAM_AT(lComponentName != 0,
+                             "Invalid component name sent to AptCommunicator::SendAptEvent",
+                             CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 230);
 
-        EAStringC lTypeText;
-        EAStringC lActionText;
-        EAStringC lLabelText;
-        EAStringC lNameText;
-        lpTypeVal->toString(&lTypeText);
-        lpActionVal->toString(&lActionText);
-        lpLabelVal->toString(&lLabelText);
-        lpNameVal->toString(&lNameText);
+        EAStringC lTypeString;
+        EAStringC lActionString;
+        EAStringC lLabelString;
+        EAStringC lComponentNameString;
+        lTypeId->toString(&lTypeString);
+        lActionId->toString(&lActionString);
+        lLabel->toString(&lLabelString);
+        lComponentName->toString(&lComponentNameString);
 
-        const char* lpacName = lNameText.GetBuffer();
+        const char* lpComponentName = lComponentNameString.GetBuffer();
 
         if (gbLogGuiAudioTriggers && (CgsDev::Message::gxMessageFilterFlags & 1))   // gbLogGuiAudioTriggers homed at the top of this TU
         {
-            const char* lpacNameLog = lNameText.GetBuffer();
             *CgsDev::Log::gpDebugPrint
                 << "\nGUI AUDIO TRIGGERS: "
                 << "AptCommunicator::SendAptSoundEvent() - received msg from "
-                << lpacNameLog
+                << lComponentNameString.GetBuffer()
                 << "\n";
         }
 
-        if (lpacName != 0 && *lpacName != 0)
+        if (lpComponentName != 0 && lpComponentName[0] != 0)
         {
             // The layer is the digit at name[6] ('0'..'9'); name[7] must be '.' or NUL.
-            const s32 liLevel = static_cast<s32>(static_cast<signed char>(lpacName[6])) - '0';
-            const signed char lcNext = static_cast<signed char>(lpacName[7]);
-            if (lcNext != '.' && lcNext != 0)
-            {
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Currently only up to 10 layers are handled" << lpacName << "\n";
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-                CgsDev::Assert::EndAssert();
-            }
-            CGS_ASSERT_AT((liLevel >= 0) && (liLevel <= 9), "(liLevel >= 0) && (liLevel <= 9)", CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 256);
+            s32 liLevel = lpComponentName[6] - '0';
+            CGS_ASSERT_STREAM_AT(lpComponentName[7] == '.' || lpComponentName[7] == 0,
+                                 "Currently only up to 10 layers are handled" << lpComponentName << "\n",
+                                 CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 255);
+            CGS_ASSERT_AT((liLevel >= 0) && (liLevel <= 9), "(liLevel >= 0) && (liLevel <= 9)",
+                          CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 256);
 
-            GuiEventSoundTrigger lSound;
-
-            // Copy the three names into the fixed fields (CgsStringUtils <32 guard each).
-            {
-                const char* lpacType = lTypeText.GetBuffer();
-                const char* lpcEnd = lpacType;
-                while (*lpcEnd++)
-                {
-                }
-                CGS_ASSERT((lpcEnd - lpacType - 1) < GuiEventSoundTrigger::KI_EVENT_NAME_LENGTH,
-                           "String too long: ");
-                strncpy(lSound.macTypeName, lpacType, GuiEventSoundTrigger::KI_EVENT_NAME_LENGTH);
-            }
-            {
-                const char* lpacAction = lActionText.GetBuffer();
-                const char* lpcEnd = lpacAction;
-                while (*lpcEnd++)
-                {
-                }
-                CGS_ASSERT((lpcEnd - lpacAction - 1) < GuiEventSoundTrigger::KI_EVENT_NAME_LENGTH,
-                           "String too long: ");
-                strncpy(lSound.macActionName, lpacAction, GuiEventSoundTrigger::KI_EVENT_NAME_LENGTH);
-            }
-            {
-                const char* lpacLabel = lLabelText.GetBuffer();
-                const char* lpcEnd = lpacLabel;
-                while (*lpcEnd++)
-                {
-                }
-                CGS_ASSERT((lpcEnd - lpacLabel - 1) < GuiEventSoundTrigger::KI_EVENT_NAME_LENGTH,
-                           "String too long: ");
-                strncpy(lSound.macLabel, lpacLabel, GuiEventSoundTrigger::KI_EVENT_NAME_LENGTH);
-            }
-            lSound.miLayer = liLevel;
-
-            mOutAptTriggerEvents.AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(lSound.macTypeName), 22, 100);
+            GuiEventSoundTrigger lAptTrigger;
+            CgsCore::StrnCpy(lAptTrigger.macTypeName, lTypeString.GetBuffer(), GuiEventSoundTrigger::KI_EVENT_NAME_LENGTH);
+            CgsCore::StrnCpy(lAptTrigger.macActionName, lActionString.GetBuffer(), GuiEventSoundTrigger::KI_EVENT_NAME_LENGTH);
+            CgsCore::StrnCpy(lAptTrigger.macLabel, lLabelString.GetBuffer(), GuiEventSoundTrigger::KI_EVENT_NAME_LENGTH);
+            lAptTrigger.miLayer = liLevel;
+            mOutAptTriggerEvents.AddGuiEvent(lAptTrigger);
 
             if (gbLogGuiAudioTriggers && (CgsDev::Message::gxMessageFilterFlags & 1))
             {
                 *CgsDev::Log::gpDebugPrint
                     << "\nGUI AUDIO TRIGGERS: "
                     << "Received sound call from flash. Triggered message to gui.\n Component: "
-                    << lpacName
+                    << lpComponentName
                     << "\n Action: "
-                    << lSound.macActionName
+                    << lAptTrigger.macActionName
                     << "\n Label: "
-                    << lSound.macLabel
+                    << lAptTrigger.macLabel
                     << "\n"
                     << "\n";
             }
         }
         else
         {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Should never receive audio trigger without a component name defined.\n Came with action:"
-                       << lActionText.GetBuffer()
-                       << "\n Label: "
-                       << lLabelText.GetBuffer()
-                       << "\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Should never receive audio trigger without a component name defined.\n Came with action:"
+                               << lActionString.GetBuffer()
+                               << "\n Label: "
+                               << lLabelString.GetBuffer()
+                               << "\n",
+                               CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 277);
         }
 
-        AptValue* lpReturn = AptInteger::Create(0);
-        // lNameText / lLabelText / lActionText / lTypeText drop their refcounts here
-        // (X360 DecreaseInternalRefCount order: name, label, action, type).
-        return lpReturn;
+        return AptInteger::Create(0);
     }
 }
 

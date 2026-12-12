@@ -108,9 +108,9 @@ namespace CgsGui
         void SetControlledObject(GuiComponent* lpControlledObject);
 
         // CgsAptObjectController.h:269 (DWARF) - read the named ActionScript float
-        // variable from the bound reference. Bodied by its own ledger TU; declared here
-        // for the surface CgsGui::Animator drives.
-        f32 GetObjectVariableFloat(const char* lpacVariable);
+        // variable from the bound reference. Header-inline, defined below the class: ARTIST's
+        // streamed asserts name this header (lines 271 / 274, 0x824E2420 / 0x824E2490).
+        f32 GetObjectVariableFloat(const char* lpacKey);
 
         // The object's stage position, one ActionScript float each (header-inline; folded
         // into GetPos).
@@ -150,6 +150,18 @@ namespace CgsGui
         CGS_ASSERT_STREAM_AT(mpControlledObject == 0, "Controlled object already present. Call UnRegister first!",
             CGS_ARTIST_CGSAPTOBJECTCONTROLLER_H_FILE, 236);
         mpControlledObject = lpControlledObject;
+    }
+
+    // CgsAptObjectController.h:269 (DWARF; locals lpValue :273, lStrStream :271 / :274). ARTIST 0x824E23E0 keeps one
+    // out-of-line copy, asserts through this header's path and converts the looked-up value with no further test.
+    inline f32 ObjectController::GetObjectVariableFloat(const char* lpacKey)
+    {
+        CGS_ASSERT_STREAM_AT(lpacKey != 0, "Invalid key", CGS_ARTIST_CGSAPTOBJECTCONTROLLER_H_FILE, 271);
+
+        AptValue* lpValue = GetObjectValue(lpacKey);
+        CGS_ASSERT_STREAM_AT(lpValue != 0, "Invalid value with key " << lpacKey,
+            CGS_ARTIST_CGSAPTOBJECTCONTROLLER_H_FILE, 274);
+        return lpValue->toFloat();
     }
 }
 

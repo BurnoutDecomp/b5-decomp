@@ -229,78 +229,77 @@ namespace CgsGui
     // template table note); the assert messages name the original's AddBundleToQueue.
     void GuiResourceModule::AddToBundleLoadQueue(const GuiEventLoadRequest* lpRequest)
     {
-        CGS_ASSERT_AT(lpRequest != 0, "Invalid load request sent to GuiResourceModule::AddBundleToQueue", CGS_ARTIST_FILE, 761);
+        // DWARF CgsGuiResourceModule.cpp:760 lStrStream (the streamed assert, ARTIST 0x828480D0), :762 lpBundleToLoad.
+        // A named bundle leaves the record's resource id alone (ARTIST 0x8284817C jumps past that store).
+        CGS_ASSERT_STREAM_AT(lpRequest != 0, "Invalid load request sent to GuiResourceModule::AddBundleToQueue", CGS_ARTIST_FILE, 761);
 
-        GuiBundleToLoad& lrBundle = maBundlesToLoad[miNumBundlesToLoad];
+        GuiBundleToLoad* lpBundleToLoad = &maBundlesToLoad[miNumBundlesToLoad];
 
         if (lpRequest->mpacFileToLoad != 0)
         {
-            lrBundle.mpcBundleNameToLoad    = lpRequest->mpacFileToLoad;
-            lrBundle.muResourceId           = 0;
-            lrBundle.muBundleNameToLoadHash = CgsContainers::CgsHash::CalculateHash(
-                const_cast<char*>(lpRequest->mpacFileToLoad),
-                static_cast<int>(std::strlen(lpRequest->mpacFileToLoad)));
+            lpBundleToLoad->mpcBundleNameToLoad    = lpRequest->mpacFileToLoad;
+            lpBundleToLoad->muBundleNameToLoadHash = CgsContainers::CgsHash::CalculateHash(lpRequest->mpacFileToLoad);
         }
         else
         {
-            lrBundle.mpcBundleNameToLoad    = 0;
-            lrBundle.muBundleNameToLoadHash = 0;
-            lrBundle.muResourceId           = lpRequest->muResourceId;
+            lpBundleToLoad->mpcBundleNameToLoad    = 0;
+            lpBundleToLoad->muBundleNameToLoadHash = 0;
+            lpBundleToLoad->muResourceId           = lpRequest->muResourceId;
         }
 
-        lrBundle.meResourceType       = lpRequest->meRequestType;
-        lrBundle.meLoadUnload         = lpRequest->meLoadUnload;
-        lrBundle.muRequestId          = lpRequest->muLoadRequestId;
-        lrBundle.mbParsed             = false;
-        lrBundle.mbLoaded             = false;
-        lrBundle.muUnloadFileNameHash = 0;
-        lrBundle.mResourceHandle.mpResourceMemory = 0;
-        lrBundle.mResourceHandle.mpSourceEntry    = 0;
+        lpBundleToLoad->meResourceType       = lpRequest->meRequestType;
+        lpBundleToLoad->meLoadUnload         = lpRequest->meLoadUnload;
+        lpBundleToLoad->muRequestId          = lpRequest->muLoadRequestId;
+        lpBundleToLoad->mbParsed             = false;
+        lpBundleToLoad->mbLoaded             = false;
+        lpBundleToLoad->muUnloadFileNameHash = 0;
+        lpBundleToLoad->mResourceHandle.mpResourceMemory = 0;
+        lpBundleToLoad->mResourceHandle.mpSourceEntry    = 0;
 
         switch (static_cast<s32>(lpRequest->meRequestType))
         {
             case 4:    // streamed apt movies -> the HD/SD apt bundle
             case 5:
             case 6:
-                lrBundle.mpcPathToBundle = mbHighDef ? KAAC_RESOURCE_TEMPLATES[2]
+                lpBundleToLoad->mpcPathToBundle = mbHighDef ? KAAC_RESOURCE_TEMPLATES[2]
                                                      : KAAC_RESOURCE_TEMPLATES[3];
-                lrBundle.miBundleBank    = miAptStreamedBundleBank;
+                lpBundleToLoad->miBundleBank    = miAptStreamedBundleBank;
                 break;
             case 7:    // persistent apt -> the HD/SD apt bundle, persistent bank
-                lrBundle.mpcPathToBundle = mbHighDef ? KAAC_RESOURCE_TEMPLATES[2]
+                lpBundleToLoad->mpcPathToBundle = mbHighDef ? KAAC_RESOURCE_TEMPLATES[2]
                                                      : KAAC_RESOURCE_TEMPLATES[3];
-                lrBundle.miBundleBank    = miAptPersistentBundleBank;
+                lpBundleToLoad->miBundleBank    = miAptPersistentBundleBank;
                 break;
             case 10:   // persistent flapt -> the HD/SD flapt bundle, persistent bank
-                lrBundle.mpcPathToBundle = (mbHighDef == true) ? KAAC_RESOURCE_TEMPLATES[8]
+                lpBundleToLoad->mpcPathToBundle = (mbHighDef == true) ? KAAC_RESOURCE_TEMPLATES[8]
                                                                : KAAC_RESOURCE_TEMPLATES[9];
-                lrBundle.miBundleBank    = miAptPersistentBundleBank;
+                lpBundleToLoad->miBundleBank    = miAptPersistentBundleBank;
                 break;
             case 11:   // texture -> plain bundle, textures pool
-                lrBundle.mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[1];
-                lrBundle.miBundleBank    = miTexturesBundlePoolId;
+                lpBundleToLoad->mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[1];
+                lpBundleToLoad->miBundleBank    = miTexturesBundlePoolId;
                 break;
             case 12:   // localised text -> the language bundle; the record keeps the carried id
-                lrBundle.mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[13];
-                lrBundle.miBundleBank    = miLanguageBundleBank;
-                lrBundle.muResourceId    = lpRequest->muResourceId;
+                lpBundleToLoad->mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[13];
+                lpBundleToLoad->miBundleBank    = miLanguageBundleBank;
+                lpBundleToLoad->muResourceId    = lpRequest->muResourceId;
                 break;
             case 16:   // font data -> the HD/SD font bundle
-                lrBundle.mpcPathToBundle = mbHighDef ? KAAC_RESOURCE_TEMPLATES[14]
+                lpBundleToLoad->mpcPathToBundle = mbHighDef ? KAAC_RESOURCE_TEMPLATES[14]
                                                      : KAAC_RESOURCE_TEMPLATES[15];
-                lrBundle.miBundleBank    = miFontBundleBank;
+                lpBundleToLoad->miBundleBank    = miFontBundleBank;
                 break;
             case 18:   // fsm -> the fsm bundle (the flow-controller load path)
-                lrBundle.mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[17];
-                lrBundle.miBundleBank    = miFSMBundleBank;
+                lpBundleToLoad->mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[17];
+                lpBundleToLoad->miBundleBank    = miFSMBundleBank;
                 break;
             case 20:   // pfx -> the pfx bundle (shares the fsm bank)
-                lrBundle.mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[19];
-                lrBundle.miBundleBank    = miFSMBundleBank;
+                lpBundleToLoad->mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[19];
+                lpBundleToLoad->miBundleBank    = miFSMBundleBank;
                 break;
             case 22:   // pfx colour cube -> the colour-cube dictionary
-                lrBundle.mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[21];
-                lrBundle.miBundleBank    = miGlobalTexturePoolId;
+                lpBundleToLoad->mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[21];
+                lpBundleToLoad->miBundleBank    = miGlobalTexturePoolId;
                 break;
             default:
                 CGS_FAIL_AT("Unexpected resource type in GuiResourceModule::AddBundleToQueue", CGS_ARTIST_FILE, 902);
@@ -308,7 +307,7 @@ namespace CgsGui
         }
 
         ++miNumBundlesToLoad;
-        CGS_ASSERT_AT(miNumBundlesToLoad <= KI_MAX_BUNDLES_TO_LOAD,
+        CGS_ASSERT_STREAM_AT(miNumBundlesToLoad <= KI_MAX_BUNDLES_TO_LOAD,
                    "Trying to load too many bundles at once in GuiResourceModule::AddBundleToQueue", CGS_ARTIST_FILE, 909);
 
         std::qsort(maBundlesToLoad, static_cast<size_t>(miNumBundlesToLoad),

@@ -383,6 +383,19 @@ void AptValue::toString(EAStringC* pOut) const
 }
 
 // ---------------------------------------------------------------------------
+// toString(char*) @0x82AFCFC8 -- ARTIST's body builds an empty EAStringC (the empty-string
+// sentinel 0x82F72FF8), calls toString(EAStringC*) on it, copies its characters byte by
+// byte up to and including the terminator into the caller's buffer, and drops the string
+// (DecreaseInternalRefCount). No DWARF entry covers it.
+// ---------------------------------------------------------------------------
+void AptValue::toString(char* szBuf) const
+{
+    EAStringC lString;
+    toString(&lString);
+    strcpy(szBuf, lString.GetBuffer());
+}
+
+// ---------------------------------------------------------------------------
 // Append_ToString @0x82AF9668 -- append this value's string form to *pOut.
 //
 // X360: a defined string-typed value (meValueType 1, or the boxed 0x21) appends

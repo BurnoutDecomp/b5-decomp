@@ -32,11 +32,7 @@
 extern AptValueVector* gpValuesToRelease;
 
 // AptIsDeferredVectorFull @0x82ADD238 -- whether the deferred-release vector is at
-// capacity (family-(B): live count (mnCapacity) >= capacity (mnTop)). A null
-// vector (pre-init) reports full, so pushers defer nothing -- the console never
-// reaches this pre-init. Used by CgsAptCommunicator::UpdateComponentReserved.
-inline bool AptIsDeferredVectorFull()
-{
-    return gpValuesToRelease == 0 ||
-           gpValuesToRelease->mnCapacity >= gpValuesToRelease->mnTop;
-}
+// capacity (family-(B): live count (mnCapacity) >= capacity (mnTop)). Out of line in
+// AptGC.cpp: ARTIST keeps one 52-byte copy and CgsAptCommunicator::UpdateComponentReserved
+// (0x8285159C) is a caller of it; the body reads the vector with no null test.
+bool AptIsDeferredVectorFull();

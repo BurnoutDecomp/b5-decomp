@@ -400,6 +400,12 @@ public:
     // dispatched renderer). Body in AptValue/AptValueConvert.cpp (@0x82AF8FA0).
     void toString(EAStringC* pScratch) const;
 
+    // toString(char*) @0x82AFCFC8 -- render this value (toString above) into a scratch
+    // string and copy its characters, terminator included, into szBuf. The caller owns
+    // the buffer's size. AptCallMemberFunctionInternal (Apt.cpp) reads a call's return
+    // value through it.
+    void toString(char* szBuf) const;
+
     // urlEncodeCustomRender @0x82AF9410 -- render this value to its URL-encoded
     // string form (returned by value; the X360 sret form `urlEncodeCustomRender(
     // this, &out)`). Used by AptError::sMethod_toString. Body in

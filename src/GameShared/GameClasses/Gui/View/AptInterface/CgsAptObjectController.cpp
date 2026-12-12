@@ -92,62 +92,32 @@ namespace CgsGui
     // X360 0x8284A9F0. Look the named ActionScript variable up on the bound reference.
     AptValue* ObjectController::GetObjectValue(const char* lpacKey)
     {
-        CGS_ASSERT_AT(lpacKey != 0, "Invalid key", CGS_ARTIST_FILE, 138);
+        // DWARF CgsAptObjectController.cpp:138 / :139 / :146 / :150 lStrStream (the streamed asserts, ARTIST 0x8284AA30 /
+        // 0x8284AA94 / 0x8284ABB4).
+        CGS_ASSERT_STREAM_AT(lpacKey != 0, "Invalid key", CGS_ARTIST_FILE, 138);
+        CGS_ASSERT_STREAM_AT(mpComponentReference != 0,
+                             "This controller has not been set up yet (Key : " << lpacKey << ")",
+                             CGS_ARTIST_FILE, 139);
 
-        if (mpComponentReference == 0)
+        if (!mpComponentReference->getIsDefined())
         {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "This controller has not been set up yet (Key : "
-                       << lpacKey << ")";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 139));
-            CgsDev::Assert::EndAssert();
-        }
-
-        if ((mpComponentReference->mnValueData & KU_APT_ONSTAGE_FLAG_MASK) == 0)
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
             if (mpControlledObject != 0)
             {
-                lStrStream << "Component is not on the stage so can't be controlled : "
-                           << mpControlledObject->GetName() << "\n";
+                CGS_FAIL_STREAM_AT("Component is not on the stage so can't be controlled : "
+                                   << mpControlledObject->GetName() << "\n", CGS_ARTIST_FILE, 146);
             }
             else
             {
-                lStrStream << "Component is not on the stage so can't be controlled : Name Unavailable\n";
+                CGS_FAIL_STREAM_AT("Component is not on the stage so can't be controlled : Name Unavailable\n",
+                                   CGS_ARTIST_FILE, 150);
             }
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 150));
-            CgsDev::Assert::EndAssert();
         }
 
         EAStringC lKey(lpacKey);
         return GetVariable(mpComponentReference, &lKey);
     }
 
-    // X360 0x824E23E0. Read the named ActionScript float variable from the bound
-    // reference: assert the key, look up its AptValue (GetObjectValue), assert the
-    // lookup succeeded (streamed message naming the key), then coerce it to a float.
-    f32 ObjectController::GetObjectVariableFloat(const char* lpacVariable)
-    {
-        CGS_ASSERT(lpacVariable != 0, "Invalid key");
-
-        AptValue* lpObjectValue = GetObjectValue(lpacVariable);
-        if (lpObjectValue == 0)
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "Invalid value with key "
-                       << lpacVariable;
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
-            CgsDev::Assert::EndAssert();
-        }
-
-        return lpObjectValue->toFloat();
-    }
+    // GetObjectVariableFloat (X360 0x824E23E0) is header-inline: see CgsAptObjectController.h:269.
 
     // The two stage coordinates, _y read first as the console reads them, packed into the
     // low lanes with the upper two zeroed.
@@ -163,11 +133,12 @@ namespace CgsGui
     // X360 0x8284ADD8. Set the named ActionScript boolean variable on the reference.
     void ObjectController::SetObjectVariableBoolean(const char* lpacVariable, bool lbValue)
     {
-        CGS_ASSERT_AT(lpacVariable != 0, "Invalid variable information", CGS_ARTIST_FILE, 194);
-        CGS_ASSERT_AT(mpComponentReference != 0, "This controller has not been set up yet", CGS_ARTIST_FILE, 195);
-        CGS_ASSERT_AT(mpComponentReference != 0 &&
-                       (mpComponentReference->mnValueData & KU_APT_ONSTAGE_FLAG_MASK) != 0,
-                   "Invalid AptValue -- trying to set a reference that isn't defined", CGS_ARTIST_FILE, 196);
+        // ARTIST 0x8284AE6C / 0x8284AED0 / 0x8284AF40: three streamed asserts (lines 194..196); the third reads the
+        // reference's defined bit through the accessor with no null test (0x8284AED8..0x8284AEE4).
+        CGS_ASSERT_STREAM_AT(lpacVariable != 0, "Invalid variable information", CGS_ARTIST_FILE, 194);
+        CGS_ASSERT_STREAM_AT(mpComponentReference != 0, "This controller has not been set up yet", CGS_ARTIST_FILE, 195);
+        CGS_ASSERT_STREAM_AT(mpComponentReference->getIsDefined(),
+                             "Invalid AptValue -- trying to set a reference that isn't defined", CGS_ARTIST_FILE, 196);
 
         EAStringC lVariable(lpacVariable);
         AptBoolean* lpBooleanValue = AptBoolean::Create(lbValue);
@@ -187,18 +158,15 @@ namespace CgsGui
 
 namespace CgsGui
 {
-    // The bound reference's on-stage display-object bit (see SetObjectVariableBoolean).
-    static const u32 KU_APT_ONSTAGE_FLAG_MASK_FLOAT = 1u << 27;
-
     // set the named ActionScript float variable on the bound apt reference.
     // The float twin of SetObjectVariableBoolean: same three asserts, AptFloat payload.
     void ObjectController::SetObjectVariableFloat(const char* lpacVariable, f32 lfValue)
     {
-        CGS_ASSERT_AT(lpacVariable != 0, "Invalid variable information", CGS_ARTIST_FILE, 173);
-        CGS_ASSERT_AT(mpComponentReference != 0, "This controller has not been set up yet", CGS_ARTIST_FILE, 174);
-        CGS_ASSERT_AT(mpComponentReference != 0 &&
-                       (mpComponentReference->mnValueData & KU_APT_ONSTAGE_FLAG_MASK_FLOAT) != 0,
-                   "Invalid AptValue -- trying to set a reference that isn't defined", CGS_ARTIST_FILE, 175);
+        // The float twin of the boolean setter above: the same three streamed asserts at lines 173..175.
+        CGS_ASSERT_STREAM_AT(lpacVariable != 0, "Invalid variable information", CGS_ARTIST_FILE, 173);
+        CGS_ASSERT_STREAM_AT(mpComponentReference != 0, "This controller has not been set up yet", CGS_ARTIST_FILE, 174);
+        CGS_ASSERT_STREAM_AT(mpComponentReference->getIsDefined(),
+                             "Invalid AptValue -- trying to set a reference that isn't defined", CGS_ARTIST_FILE, 175);
 
         EAStringC lVariable(lpacVariable);
         AptFloat* lpFloatValue = AptFloat::Create(lfValue);

@@ -21,7 +21,13 @@ namespace CgsFsm
     {
         static const s32 KI_MAX_VARIABLE_COUNT = 16;
 
-        void  Construct(CgsID lId);
+        // Header-inline (DWARF has no .cpp for CgsEvent; the PS3 line table expands it at CgsEvent.h:98 / :99 inside
+        // State::PostUpdate, and ARTIST 0x8285BB10..0x8285BB20 stores the id and the zero count in place, nothing else).
+        void  Construct(CgsID lId)
+        {
+            mId = lId;
+            miVariableCount = 0;
+        }
         CgsID GetId() const { return mId; }
         void  AddVariable(const Variable* lpVariable);
         s32   GetVariableCount() const { return miVariableCount; }

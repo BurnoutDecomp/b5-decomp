@@ -56,30 +56,32 @@ namespace CgsResource
     }
 
     // ARTIST 0x8284BB80: enumerate the same subset in file/mesh order.
-    void AptDataHeaderType::GetImportPointer(const void* lpResource, uint32_t luIndex,
-                                              uint32_t* lpuOffset, const void** lppValue) const
+    void AptDataHeaderType::GetImportPointer(const void* lpResource, uint32_t luImportIndex,
+                                              uint32_t* lpuOutOffset, const void** lppOutResource) const
     {
-        *lppValue = 0;
-        *lpuOffset = 0;
-        const CgsGui::AptDataHeader* lpHeader = static_cast<const CgsGui::AptDataHeader*>(lpResource);
-        const GuiGeometryObject* lpGeometry = lpHeader->mpGeomStruct;
-        u32 luImport = 0;
-        for (u32 luFile = 0; luFile < lpGeometry->muNumberOfFiles; ++luFile)
+        // DWARF CgsAptDataHeaderType.cpp:205 lpAptDataHeader, :210 luIndexIter, :211 luFileIter, :213 lpFile, :214
+        // luMeshIter: no mesh local, the mesh is indexed again at each use (ARTIST 0x8284BC08..0x8284BC24 reloads the
+        // mesh array, stores the texture pointer first and then the offset).
+        *lppOutResource = 0;
+        *lpuOutOffset = 0;
+        const CgsGui::AptDataHeader* lpAptDataHeader = static_cast<const CgsGui::AptDataHeader*>(lpResource);
+        uint32_t luIndexIter = 0;
+        for (uint32_t luFileIter = 0; luFileIter < lpAptDataHeader->mpGeomStruct->muNumberOfFiles; ++luFileIter)
         {
-            const GuiGeometryFile* lpFile = lpGeometry->mppGeometryFiles[luFile];
-            for (u32 luMesh = 0; luMesh < lpFile->muNumberOfMeshes; ++luMesh)
+            GuiGeometryFile* lpFile = lpAptDataHeader->mpGeomStruct->mppGeometryFiles[luFileIter];
+            for (uint32_t luMeshIter = 0; luMeshIter < lpFile->muNumberOfMeshes; ++luMeshIter)
             {
-                const GuiGeometryMesh* lpMesh = lpFile->mppGeometryMeshes[luMesh];
-                if (lpMesh->mMeshHeader.miTextureMode != 0)
+                if (lpFile->mppGeometryMeshes[luMeshIter]->mMeshHeader.miTextureMode != 0)
                 {
-                    if (luImport == luIndex)
+                    if (luIndexIter == luImportIndex)
                     {
-                        *lppValue = lpMesh->mMeshHeader.mpTexture;
-                        *lpuOffset = static_cast<u32>(reinterpret_cast<const char*>(&lpMesh->mMeshHeader.mpTexture)
-                                                     - reinterpret_cast<const char*>(lpResource));
+                        *lppOutResource = lpFile->mppGeometryMeshes[luMeshIter]->mMeshHeader.mpTexture;
+                        *lpuOutOffset = static_cast<uint32_t>(
+                            reinterpret_cast<const char*>(&lpFile->mppGeometryMeshes[luMeshIter]->mMeshHeader.mpTexture)
+                            - reinterpret_cast<const char*>(lpResource));
                         return;
                     }
-                    ++luImport;
+                    ++luIndexIter;
                 }
             }
         }

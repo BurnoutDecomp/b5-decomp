@@ -70,7 +70,8 @@ namespace CgsGui
     {
         if (mbStateChangePending)
         {
-            CGS_ASSERT_AT(strlen(macEvent) < sizeof(macEvent),
+            // ARTIST 0x8285BAB4 streams the message (line 122); its test is `strlen + 1 < 16` (0x8285BA?? addi 1 ; cmplwi 0x10).
+            CGS_ASSERT_STREAM_AT(strlen(macEvent) + 1 < sizeof(macEvent),
                        "Event too long for message. Increase buffer", CGS_ARTIST_FILE_CGSGUISTATE_CPP, 122);
 
             GuiEventStateChange lStateChangeEvent;
@@ -113,11 +114,11 @@ namespace CgsGui
     // sets the pending flag.
     void State::SendStateEvent(const char* lpacEvent)
     {
-        CGS_ASSERT_AT(lpacEvent != 0, "Invalid event sent to State::SendStateEvent", CGS_ARTIST_FILE_CGSGUISTATE_CPP, 80);
+        CGS_ASSERT_STREAM_AT(lpacEvent != 0, "Invalid event sent to State::SendStateEvent", CGS_ARTIST_FILE_CGSGUISTATE_CPP, 80);
 
         if (mpFsm->IsLuaResourceValid())
         {
-            CGS_ASSERT_AT(strlen(lpacEvent) < sizeof(macEvent),
+            CGS_ASSERT_STREAM_AT(strlen(lpacEvent) + 1 < sizeof(macEvent),
                        "Event too long for message. Increase buffer", CGS_ARTIST_FILE_CGSGUISTATE_CPP, 85);
 
             CgsCore::SPrintf(macEvent, sizeof(macEvent), lpacEvent);

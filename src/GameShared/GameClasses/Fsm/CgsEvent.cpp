@@ -8,14 +8,6 @@
 namespace CgsFsm
 {
 
-void Event::Construct(CgsID lId)
-{
-    mId = lId;
-    miVariableCount = 0;
-    for (s32 li = 0; li < KI_MAX_VARIABLE_COUNT; ++li)
-        maVariables[li] = 0;
-}
-
 void Event::AddVariable(const Variable* lpVariable)
 {
     CGS_ASSERT(miVariableCount < KI_MAX_VARIABLE_COUNT, "event variable overflow");

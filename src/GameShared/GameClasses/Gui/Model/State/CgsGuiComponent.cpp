@@ -88,28 +88,24 @@ namespace CgsGui
     // @ 0x828488E8 - build the component name ("<parent>_<name>" or the name) and cache its hash.
     u32 GuiComponent::SetName(const char* lpacName, const char* lpacParentName)
     {
-        CGS_ASSERT_AT(lpacName != 0, "Invalid name sent to GuiComponent::SetName", CGS_ARTIST_FILE_CGSGUICOMPONENT_CPP, 90);
+        // DWARF CgsGuiComponent.cpp:90 / :94 / :99 lStrStream (the streamed asserts, ARTIST 0x8284892C / 0x828489E4 / 0x82848A80);
+        // the no-parent arm copies through CgsCore::StrnCpy (DWARF call list; its own assert is CgsStringUtils.h:55).
+        CGS_ASSERT_STREAM_AT(lpacName != 0, "Invalid name sent to GuiComponent::SetName", CGS_ARTIST_FILE_CGSGUICOMPONENT_CPP, 90);
 
         if (lpacParentName != 0)
         {
-            const u32 luNameLen   = static_cast<u32>(strlen(lpacName));
-            const u32 luParentLen = static_cast<u32>(strlen(lpacParentName));
-            CGS_ASSERT((luParentLen + luNameLen + 2) < 0x80, "Component name generated is too long");
+            CGS_ASSERT_STREAM_AT((strlen(lpacName) + strlen(lpacParentName) + 2) < 0x80,
+                                 "Component name generated is too long", CGS_ARTIST_FILE_CGSGUICOMPONENT_CPP, 94);
             CgsCore::SPrintf(macName, KU_MAX_COMPONENT_NAME_LEN, "%s_%s", lpacParentName, lpacName);
         }
         else
         {
-            // X360 checks the name length twice here: first against 0x7F with the same
-            // "Component name generated is too long" message as the with-parent branch
-            // (CgsGuiComponent.cpp:99), then the inlined StrCpy re-checks against 0x80
-            // with "String too long: " (CgsStringUtils.h:55) before the 128-char strncpy.
-            CGS_ASSERT(strlen(lpacName) < 0x7F, "Component name generated is too long");
-            CGS_ASSERT(strlen(lpacName) < 0x80,
-                       "String too long: ");
-            strncpy(macName, lpacName, KU_MAX_COMPONENT_NAME_LEN);
+            CGS_ASSERT_STREAM_AT(strlen(lpacName) < 0x7F,
+                                 "Component name generated is too long", CGS_ARTIST_FILE_CGSGUICOMPONENT_CPP, 99);
+            CgsCore::StrnCpy(macName, lpacName, KU_MAX_COMPONENT_NAME_LEN);
         }
 
-        muHashedName = CgsContainers::CgsHash::CalculateHash(macName, static_cast<s32>(strlen(macName)));
+        muHashedName = CgsContainers::CgsHash::CalculateHash(macName);
         return muHashedName;
     }
 

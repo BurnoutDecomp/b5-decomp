@@ -186,6 +186,17 @@ void* AptUpdateZombieVector(char bClear)
 }
 
 // ---------------------------------------------------------------------------
+// AptIsDeferredVectorFull @0x82ADD238 -- the vector is full when its live count
+// (mnCapacity, +4) has reached its capacity (mnTop, +0).
+// ---------------------------------------------------------------------------
+bool AptIsDeferredVectorFull()
+{
+    // ARTIST 0x82ADD258..0x82ADD264 tests the comparison's 0/1 value against zero, constant first
+    // (`addi r11,r11,0; cntlzw; srwi 27; xori 1`).
+    return 0 != (gpValuesToRelease->mnCapacity >= gpValuesToRelease->mnTop);
+}
+
+// ---------------------------------------------------------------------------
 // AptFlushDeferredReleases -- the per-opcode / stack-empty deferred-release
 // drain the console inlines as ReleaseValues(off_8324E51C) at each call site (the
 // AS interpreter opcode handlers + the display-list teardown). Homed here as the

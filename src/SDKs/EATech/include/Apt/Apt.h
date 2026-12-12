@@ -3,6 +3,8 @@
 
 #include "types.hpp"
 
+#include <stdarg.h>   // va_list (AptCallFunctionVOpti)
+
 // ============================================================================
 // SDKs/EATech/include/Apt/Apt.h
 //
@@ -301,5 +303,16 @@ public:
 // linker (gpAptTarget->mpLinker->Load). The console's int return is its final
 // EAStringC refcount-drop result -- ignored by every caller.
 int AptLoadAnimation(const char* pName, const char* pTargetPath);
+
+// AptCallFunctionOpti @0x82B07DB8 / AptCallFunctionVOpti @0x82B07D58 -- call an ActionScript
+// function by its path name. szThisObject is the slash-style path of the object the function
+// runs on (0 = the _level0 root), szReturnValue receives the result as a string (0 = the
+// caller does not want it), and the nNumParams variadic arguments are AptValue* (the Opti
+// forms; the plain forms take char*). Opti gathers its variadic arguments into a va_list
+// and hands it to VOpti, which copies them into a local array and forwards to
+// AptCallFunctionInternal @0x82B07CC0, then AptCallMemberFunctionInternal @0x82B07B80
+// (both file-local to Apt.cpp).
+void AptCallFunctionOpti(const char* szName, char* szReturnValue, const char* szThisObject, int nNumParams, ...);
+void AptCallFunctionVOpti(const char* szName, char* szReturnValue, const char* szThisObject, int nNumParams, va_list& varargs);
 
 #endif // SDKS_EATECH_APT_APT_H
