@@ -843,37 +843,45 @@ void cParticleEmitter::DeInit()
 // in a clear is not usually load-bearing, but this one is written out as the asm has it because
 // the pair is what tells a reader the second field is mpEmitter and not more of the link.
 // ================================================================================================
-void cParticleEmitter::BucketRemove(cParticleBucket* apBucket)
+void cParticleEmitter::BucketRemove(cParticleBucket* apBuck)
 {
-    cParticleBucket* lpNode = mpBucket;
-    if (lpNode == 0)
-        return;
-    if (apBucket == 0)
-        return;
-
-    if (apBucket == lpNode)
+    // DWARF ParticleEmitter.cpp:277 / :278 list the locals p_item and p_prev and the calls GetEmitterNext,
+    // SetEmitterNext (x2) and ClearEmitter. ARTIST 0x82909790 tests the bucket list and the argument first,
+    // takes the head case on its own, walks with the previous node kept and clears the bucket's two links
+    // on every exit.
+    cParticleBucket* p_item = mpBucket;
+    cParticleBucket* p_prev;
+    if (p_item != 0)
     {
-        // Head of this emitter's bucket list.
-        mpBucket = lpNode->GetEmitterNext();
-    }
-    else
-    {
-        cParticleBucket* lpPrev = lpNode;
-        while (lpNode != apBucket)
+        if (apBuck != 0)
         {
-            lpPrev = lpNode;
-            lpNode = lpNode->GetEmitterNext();
-            if (lpNode == 0)
-                break;
-        }
-        if (lpNode != 0)
-        {
-            lpPrev->SetEmitterNext(lpNode->GetEmitterNext());
-        }
-    }
+            if (apBuck == p_item)
+            {
+                // Head of this emitter's bucket list.
+                mpBucket = p_item->GetEmitterNext();
+            }
+            else
+            {
+                p_prev = p_item;
+                while (p_item)
+                {
+                    if (p_item == apBuck)
+                    {
+                        break;
+                    }
+                    p_prev = p_item;
+                    p_item = p_item->GetEmitterNext();
+                }
+                if (p_item)
+                {
+                    p_prev->SetEmitterNext(p_item->GetEmitterNext());
+                }
+            }
 
-    apBucket->SetEmitterNext(0);
-    apBucket->ClearEmitter();
+            apBuck->SetEmitterNext(0);
+            apBuck->ClearEmitter();
+        }
+    }
 }
 
 // ================================================================================================

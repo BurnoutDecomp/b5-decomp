@@ -261,16 +261,20 @@ void cParticleBucketManager::Free(cParticleBucket* pBucket)
             p_emitter->BucketRemove(pBucket);
         }
 
-        // Unlink from the used list, then push onto the head of the free list.
+        // Unlink from the used list, then push onto the head of the free list. The walk is the scope
+        // DWARF lists at ParticleBucketManager.cpp:254 (lpItem, lppLast; GetpManagerNext returns the link
+        // by reference): the list is tested once, then walked through the previous link
+        // (ARTIST 0x8290F428..0x8290F43C), as cParticleEmitterManager::UnRegister's walk is.
+        if (mpUsed != 0)
         {
-            cParticleBucket *lpItem = mpUsed, **lppLast = &mpUsed;
-            for (; lpItem; lpItem = *lppLast)
+            cParticleBucket* lpItem;
+            cParticleBucket** lppLast;
+            for (lppLast = &mpUsed; (lpItem = *lppLast) != 0; lppLast = &lpItem->GetpManagerNext())
             {
                 if (lpItem == pBucket)
                 {
                     break;
                 }
-                lppLast = &lpItem->GetpManagerNext();
             }
             if (lpItem)
             {

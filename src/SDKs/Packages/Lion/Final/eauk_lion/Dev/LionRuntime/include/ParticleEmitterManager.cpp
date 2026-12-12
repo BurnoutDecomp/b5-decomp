@@ -227,23 +227,24 @@ void cParticleEmitterManager::UnRegister(cParticleEmitter* apEmitter)
     if (apEmitter == 0)
         return;
 
-    // Unlink from the used list (link field is mpNext, console +0x204).
+    // Unlink from the used list (link field is mpNext, console +0x204). DWARF ParticleEmitterManager.cpp:385
+    // lists the scope's lpItem / lppLast and two GetNextEmitter calls (the accessor returns the link by
+    // reference); the unlink is attempted even when the emitter is not on the list.
+    cParticleEmitter* lpItem;
+    cParticleEmitter** lppLast;
     if (mpUsed != 0)
     {
-        cParticleEmitter* lpPrev = 0;
-        cParticleEmitter* lpNode = mpUsed;
-        while (lpNode != 0 && lpNode != apEmitter)
+        for (lppLast = &mpUsed; (lpItem = *lppLast) != 0; lppLast = &lpItem->GetNextEmitter())
         {
-            lpPrev = lpNode;
-            lpNode = lpNode->GetNextEmitter();
+            if (lpItem == apEmitter)
+            {
+                break;
+            }
         }
-        if (lpNode != 0)
+        if (lpItem)
         {
-            if (lpPrev != 0)
-                lpPrev->SetNext(lpNode->GetNextEmitter());
-            else
-                mpUsed = lpNode->GetNextEmitter();
-            lpNode->SetNext(0);
+            *lppLast = lpItem->GetNextEmitter();
+            lpItem->GetNextEmitter() = 0;
         }
     }
 
