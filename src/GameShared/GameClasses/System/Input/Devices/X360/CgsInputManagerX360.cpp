@@ -21,9 +21,12 @@ namespace CgsInput
     // and InputPads::Destruct @0x828EFBF0; ARTIST has no separate ManagerX360 constructor or
     // destructor call, so Construct and Destruct are both inline in the header.
 
-    CgsInput::Device::EType ManagerX360::GetConnectedDeviceType(s32 liPort)
+    // DWARF CgsInputManagerPS3.cpp:303. ARTIST has no out-of-line copy: InputPads::Update inlines it, with this assert
+    // (0x828F86DC: `li r5,0xD1`, message 0x820F9320, file string 0x820F9360 = this file's spelling above).
+    CgsInput::Device::EType ManagerX360::GetConnectedDeviceType(Manager::EInputPort lePort)
     {
-        return maDevices[liPort].meDeviceType;
+        CGS_ASSERT_AT((lePort >= E_INPUTPORT_FIRST) && (lePort < E_INPUTPORT_COUNT), "(lePort >= E_INPUTPORT_FIRST) && (lePort < E_INPUTPORT_COUNT)", CGS_ARTIST_FILE, 209);
+        return maDevices[lePort].meDeviceType;
     }
 
     // ============================================================================
@@ -100,7 +103,7 @@ namespace CgsInput
             {
                 const s32 liPadPort = lpPad->mePort;
                 ManagerX360Device& lrDevice = maDevices[liPadPort];
-                lpPad->Update(lrDevice.mbConnected != 0,
+                lpPad->Update(lrDevice.mbConnected,
                               liPadPort,
                               lrDevice.meDeviceType,
                               &lrDevice.mState);

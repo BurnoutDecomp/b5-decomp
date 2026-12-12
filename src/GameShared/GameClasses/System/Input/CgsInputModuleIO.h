@@ -198,6 +198,25 @@ namespace InputIO
         u32 muStatus;   // +0x04 bit0 held, bit1 pressed-this-frame, bit2 released-this-frame
     };
 
+    // DWARF CgsInputModuleIO.h:315: the pad's analogue axes. The DWARF build (PS3) holds ten (`float32_t mafAxisValue[10]`,
+    // h:333); the X360 record is narrower: ARTIST's six-axis loops (InputPads::FillRawData 0x828E7350, the six zero
+    // words OutputBuffer::Construct 0x828F85E0 stores at 0x828F863C) and the 0x18-byte lead before the action table
+    // give six. Construct (h:319) is the six integer-zero stores; GetValue / SetValue (h:324 / h:329) are plain
+    // element accesses (ARTIST's FillRawData reads `lfs f13,0(r29)` and stores `stfs f0,0(r29)` through a walking pointer).
+    struct AnalogueAxisInformation
+    {
+        void Construct()
+        {
+            std::memset(mafAxisValue, 0, sizeof(mafAxisValue));
+        }
+
+        f32 GetValue(EPadAxis leAxis) const { return mafAxisValue[leAxis]; }
+
+        void SetValue(EPadAxis leAxis, f32 lfValue) { mafAxisValue[leAxis] = lfValue; }
+
+        f32 mafAxisValue[E_PADAXIS_COUNT];   // DWARF h:333 (count 6 on X360)
+    };
+
     // ⭐ 2026-08-11 (driving-input wave) -- THE DWARF NAMES ARE NOW KNOWN and they confirm the
     // byte layout below exactly. references/DecFIGS/dwarfdump/GameShared/GameClasses/System/
     // Input/CgsInputModuleIO.h:345 declares
@@ -227,15 +246,12 @@ namespace InputIO
     struct PadOutputInformation
     {
         // ---- leading analogue axes ---------------------------------------------------------------
-        // The two analogue sticks. The GUI bridge forwards {LX,LY} and {RX,RY} as GuiEventControllerAxis,
-        // the world bridge maps LX through the steering response curve, and SetButtonPressed tests
-        // |LX|>0.25 && |RY?|>0.25 for the both-sticks-deflected flag.
-        f32 mfStickLX;          // +0x00
-        f32 mfStickLY;          // +0x04
-        f32 mfStickRX;          // +0x08
-        f32 mfStickRY;          // +0x0C
-        f32 mfAxis10;           // +0x10 (world: ShowtimeIntro steering source pre-curve)
-        f32 mfAxis14;           // +0x14
+        // DWARF CgsInputModuleIO.h:391 (private there; kept public for the offsetof pin in CgsInputModuleIO.cpp):
+        // the six X360 axes, read through GetAxisInfo() (h:362 / h:366) by the bridges and filled by
+        // InputPads::FillRawData. The GUI bridge forwards {0_X,0_Y} and {1_X,1_Y} as GuiEventControllerAxis,
+        // the world bridge maps 0_X through the steering response curve, and SetButtonPressed tests
+        // |0_X|>0.25 && |1_Y?|>0.25 for the both-sticks-deflected flag.
+        AnalogueAxisInformation mAxisInfo;   // +0x00 .. +0x17
         // ---- per-action {value,status} table @ +0x18 ---------------------------------------------
         // 112 entries (8-byte stride) spanning +0x18..+0x398. Indexed by-name via maActionInfo[k];
         // the bridges read selected slots and MapActionInfoToDebugController copies [0..21].
@@ -254,10 +270,14 @@ namespace InputIO
         void Construct()
         {
             mbDisconnected = true;
-            std::memset(&mfStickLX, 0, 6 * sizeof(f32));   // mAxisInfo (six X360 axes, +0x00 .. +0x17)
+            mAxisInfo.Construct();
             for (u32 i = 0; i < sizeof(maActionInfo) / sizeof(maActionInfo[0]); ++i)
                 maActionInfo[i].Construct();
         }
+
+        // DWARF CgsInputModuleIO.h:362 / :366 (header-inline): the record's axis block.
+        AnalogueAxisInformation*       GetAxisInfo()       { return &mAxisInfo; }
+        const AnalogueAxisInformation* GetAxisInfo() const { return &mAxisInfo; }
     };
 
     // ---- OutputBuffer (DWARF CgsInputModuleIO.h:844) ------------------------

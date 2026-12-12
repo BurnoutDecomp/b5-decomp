@@ -103,4 +103,23 @@ namespace CgsInput
         EType         meType;            // DWARF h:104
         WheelFFSpring mWheelFFSpring;    // DWARF h:105
     };
+
+    // CgsInput::EPadAxis -- DWARF CgsInputDevicePS3Pad.h:84 names the enumerators (E_PADAXIS_FIRST, E_PADAXIS_0_X,
+    // E_PADAXIS_0_Y, E_PADAXIS_1_X, E_PADAXIS_1_Y, ..., E_WHEELAXIS_STEERING, E_WHEELAXIS_PEDALS, E_PADAXIS_COUNT).
+    // The DWARF build is the PS3 one: it keeps four sensor axes at 4..7 and the wheel axes at 8 / 9 (count 10). The X360
+    // pad record holds six axes (DeviceX360Pad's six-word axis table, the six-axis loop of InputPads::FillRawData
+    // 0x828E7350 `cmpwi r31,6`), and the controller bridges read the steering and pedal axes at +0x10 / +0x14
+    // (GameBridgeControllerToX.cpp: BridgeControllerToWorld 0x823CD890), so on this build they sit at 4 and 5.
+    // PROVISIONAL VALUES: the enumerator names are DWARF's; the numbers follow ARTIST's record offsets.
+    enum EPadAxis
+    {
+        E_PADAXIS_FIRST      = 0,
+        E_PADAXIS_0_X        = 0,
+        E_PADAXIS_0_Y        = 1,
+        E_PADAXIS_1_X        = 2,
+        E_PADAXIS_1_Y        = 3,
+        E_WHEELAXIS_STEERING = 4,
+        E_WHEELAXIS_PEDALS   = 5,
+        E_PADAXIS_COUNT      = 6
+    };
 }

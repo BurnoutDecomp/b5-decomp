@@ -11,7 +11,8 @@
 // name; the record must stay 932 bytes so OutputBuffer::maPadOutputInformation[KU_NUMBER_OF_PADS] does not move).
 namespace CgsInput { namespace InputIO {
 CGS_STATIC_ASSERT((sizeof(PadOutputInformation) == 932), "PadOutputInformation must be 0x3A4 bytes");
-CGS_STATIC_ASSERT((offsetof(PadOutputInformation, mfStickLX)       == 0x00),  "stickLX @ +0x00");
+CGS_STATIC_ASSERT((offsetof(PadOutputInformation, mAxisInfo)       == 0x00),  "axis block @ +0x00");
+CGS_STATIC_ASSERT((sizeof(AnalogueAxisInformation) == 0x18), "six X360 axes end at +0x18");
 CGS_STATIC_ASSERT((offsetof(PadOutputInformation, maActionInfo)    == 0x18),  "action table @ +0x18");
 CGS_STATIC_ASSERT((offsetof(PadOutputInformation, muConnectionWord) == 0x18 + 112 * sizeof(ActionInfo)),
                   "112 ActionInfo slots end at +0x398");

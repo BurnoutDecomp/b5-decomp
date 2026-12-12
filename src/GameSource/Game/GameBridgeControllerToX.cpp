@@ -235,7 +235,7 @@ namespace BrnGame
         // ---- THE LOOKBACK DEBOUNCE (X360 0x823C1040..0x823C10C8) ---------------------
         // This is the producer of ControllerInfo::mbLookback -- the rear-view camera's ONE
         // input. It was previously described as a "steering-curve latch" and read its timer
-        // out of the PAD record (lpPad->mfAxis10) without ever storing it back. Two things
+        // out of the PAD record (lpPad->GetAxisInfo()->GetValue(CgsInput::E_WHEELAXIS_STEERING)) without ever storing it back. Two things
         // were wrong with that and both are fixed here:
         //   * the console's timer is a GAME-MODULE field (r28 = r29 + 0x9A12B0, i.e.
         //     gm+10097328) that it READS AND WRITES each frame -- it has to persist, or the
@@ -299,23 +299,18 @@ namespace BrnGame
         // The z/w lanes are the console's: the stvx128 moves whatever the two stfs pairs
         // left in the other half of each quadword, and only x/y are ever read (Vector2's
         // consumers are 2-lane dots and the yaw/pitch integrators). Zeroed here.
-        {
-            const Vector2 lAggregateValue(lpPad->mfStickLX, lpPad->mfStickLY);
-            lImage.mCarModifier = lAggregateValue;
-        }
-        {
-            const Vector2 lAggregateValue(lpPad->mfStickRX, lpPad->mfStickRY);
-            lImage.mCameraModifier = lAggregateValue;
-        }
+        // DWARF GameBridgeControllerToX.cpp:148 lpAxis0Info; the call list holds two Vector2::Vector2 constructions.
+        lImage.mCarModifier = Vector2(lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_X), lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_Y));
+        lImage.mCameraModifier = Vector2(lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_X), lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_Y));
 
         MapActionInfoToDebugController(&lImage.mDebugController, lpSecondaryPad->maActionInfo);
         {
             f32* lpTail = reinterpret_cast<f32*>(
                 reinterpret_cast<u8*>(&lImage.mDebugController) + 39 * 4);
-            lpTail[0] = lpSecondaryPad->mfStickLX; // v35[39] = *v12      (secondaryPad +0x00)
-            lpTail[1] = lpSecondaryPad->mfStickLY; // v35[40] = v12[1]    (secondaryPad +0x04)
-            lpTail[2] = lpSecondaryPad->mfStickRX; // v35[41] = v12[2]    (secondaryPad +0x08)
-            lpTail[3] = lpSecondaryPad->mfStickRY; // v35[42] = v12[3]    (secondaryPad +0x0C)
+            lpTail[0] = lpSecondaryPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_X); // v35[39] = *v12      (secondaryPad +0x00)
+            lpTail[1] = lpSecondaryPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_Y); // v35[40] = v12[1]    (secondaryPad +0x04)
+            lpTail[2] = lpSecondaryPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_X); // v35[41] = v12[2]    (secondaryPad +0x08)
+            lpTail[3] = lpSecondaryPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_Y); // v35[42] = v12[3]    (secondaryPad +0x0C)
         }
 
         lpDirectorInput->SetControllerInfo(&lImage);
@@ -350,17 +345,17 @@ namespace BrnGame
         // (`lvlx v0` @0x823CD9BC) -- image-read 0x3F800000 == 1.0f. So the curve is the identity on
         // the magnitude (to the VMX approximation's last bits), and `fmuls` by flt_820037C8 (-1.0f)
         // restores the sign for a negative stick (@0x823CDB20..0x823CDB2C).
-        f32 lfStickX = lpPad->mfStickLX;
+        const CgsInput::InputIO::AnalogueAxisInformation* lpAxisInfo = lpPad->GetAxisInfo();   // DWARF GameBridgeControllerToX.cpp:1046
         f32 lfSteering;
         bool lbControllerStateNotTwo = (lpPad->meControllerState - 2) != 0;
         if (!lbControllerStateNotTwo)
         {
-            lfSteering = lpPad->mfAxis10; // controller-state==2 (wheel) path uses the raw steering axis
+            lfSteering = lpPad->GetAxisInfo()->GetValue(CgsInput::E_WHEELAXIS_STEERING); // controller-state==2 (wheel) path uses the raw steering axis
         }
         else
         {
-            f32 lfShaped = std::fabs(lfStickX);  // |x|^1.0 (exponent @0x82035228)
-            lfSteering = (lfStickX < 0.0f) ? (lfShaped * -1.0f) : lfShaped;
+            f32 lfShaped = std::fabs(lpAxisInfo->GetValue(CgsInput::E_PADAXIS_0_X));  // |x|^1.0 (exponent @0x82035228)
+            lfSteering = (lpAxisInfo->GetValue(CgsInput::E_PADAXIS_0_X) < 0.0f) ? (lfShaped * -1.0f) : lfShaped;
         }
 
         // Axis block, store-for-store against the asm (controls offsets are var_140-relative):
@@ -368,10 +363,10 @@ namespace BrnGame
         //   +0x08 mfYAxis1 = *(pad+0x0C)      +0x0C mfYAxis0 = *(pad+0x04) (stickLY)
         //   +0x10..+0x1C the four sensors = f31 (0.0)
         //   +0x20 mfAcceleration = *(pad+0x18)   +0x24 mfBraking = *(pad+0x20)   +0x28 mfHandBrake = *(pad+0x28)
-        lControls.mfXAxis1       = lpPad->mfStickRX;     // var_140 = *(pad+0x08)
-        lControls.mfXAxis0       = lpPad->mfStickLX;     // var_13C = *(pad+0x00)
-        lControls.mfYAxis1       = lpPad->mfStickRY;     // var_138 = *(pad+0x0C)
-        lControls.mfYAxis0       = lpPad->mfStickLY;     // var_134 = *(pad+0x04)
+        lControls.mfXAxis1       = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_X);     // var_140 = *(pad+0x08)
+        lControls.mfXAxis0       = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_X);     // var_13C = *(pad+0x00)
+        lControls.mfYAxis1       = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_Y);     // var_138 = *(pad+0x0C)
+        lControls.mfYAxis0       = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_Y);     // var_134 = *(pad+0x04)
         lControls.mfXSensor      = 0.0f;                 // var_130 = f31 (flt_82001CC0 0.0)
         lControls.mfYSensor      = 0.0f;                 // var_12C
         lControls.mfZSensor      = 0.0f;                 // var_128
@@ -649,22 +644,22 @@ namespace BrnGame
         {
             CgsGui::GuiEventControllerAxis lEvent;
             lEvent.miAxis = 2;
-            lEvent.mfXAxis = lpPad->mfAxis10;
-            lEvent.mfYAxis = lpPad->mfAxis14;
+            lEvent.mfXAxis = lpPad->GetAxisInfo()->GetValue(CgsInput::E_WHEELAXIS_STEERING);
+            lEvent.mfYAxis = lpPad->GetAxisInfo()->GetValue(CgsInput::E_WHEELAXIS_PEDALS);
             mGuiModule.AddGuiEvent(lEvent, lpGuiInputBuffer);
         }
         else
         {
             CgsGui::GuiEventControllerAxis lAxis0;
             lAxis0.miAxis = 0;
-            lAxis0.mfXAxis = lpPad->mfStickLX;
-            lAxis0.mfYAxis = lpPad->mfStickLY;
+            lAxis0.mfXAxis = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_X);
+            lAxis0.mfYAxis = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_0_Y);
             mGuiModule.AddGuiEvent(lAxis0, lpGuiInputBuffer);
 
             CgsGui::GuiEventControllerAxis lAxis1;
             lAxis1.miAxis = 1;
-            lAxis1.mfXAxis = lpPad->mfStickRX;
-            lAxis1.mfYAxis = lpPad->mfStickRY;
+            lAxis1.mfXAxis = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_X);
+            lAxis1.mfYAxis = lpPad->GetAxisInfo()->GetValue(CgsInput::E_PADAXIS_1_Y);
             mGuiModule.AddGuiEvent(lAxis1, lpGuiInputBuffer);
         }
 

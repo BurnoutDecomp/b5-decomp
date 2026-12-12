@@ -203,21 +203,22 @@ namespace CgsInput
     {
         mInputManager.UpdateConnectedDevices();
 
-        for (s32 liPort = 0; liPort < static_cast<s32>(KU_NUMBER_OF_PADS); ++liPort)
+        // DWARF CgsInputPads.cpp:220..:241: luPadIndex, lePortToBind (:222), leInputPort (:224), leInputDeviceType (:225).
+        for (u32 luPadIndex = 0; luPadIndex < KU_NUMBER_OF_PADS; ++luPadIndex)
         {
-            DeviceX360Pad& lrPad = maPads[liPort];
-            const s32 liBoundPort = lrPad.GetPort();
-            const Device::EType leConnectedType = mInputManager.GetConnectedDeviceType(liPort);
+            const Manager::EInputPort lePortToBind = static_cast<Manager::EInputPort>(luPadIndex);
+            const Manager::EInputPort leInputPort = static_cast<Manager::EInputPort>(maPads[luPadIndex].GetPort());
+            const Device::EType leInputDeviceType = mInputManager.GetConnectedDeviceType(lePortToBind);
 
-            if (liBoundPort != -1)
+            if (leInputPort != Manager::E_INPUTPORT_INVALID)
             {
-                if (leConnectedType == lrPad.GetDeviceType())
+                if (leInputDeviceType == maPads[luPadIndex].GetDeviceType())
                     continue;
 
-                mInputManager.UnbindFromPort(&lrPad, static_cast<Manager::EInputPort>(liBoundPort));
+                mInputManager.UnbindFromPort(&maPads[luPadIndex], leInputPort);
             }
-            if (leConnectedType != Device::E_NO_DEVICE_TYPE)
-                mInputManager.BindToPort(&lrPad, static_cast<Manager::EInputPort>(liPort));
+            if (leInputDeviceType != Device::E_NO_DEVICE_TYPE)
+                mInputManager.BindToPort(&maPads[luPadIndex], lePortToBind);
         }
 
         mInputManager.Update();
@@ -227,80 +228,86 @@ namespace CgsInput
         const f32 KF_ACTION_DOWN_THRESHOLD = 0.1f; // ARTIST 0x820F78E4
         const s32 liPreviousSet = 1 - miCurrentSetOfStates;
 
-        for (s32 liPort = 0; liPort < static_cast<s32>(KU_NUMBER_OF_PADS); ++liPort)
+        for (s32 liPortIndex = 0; liPortIndex < static_cast<s32>(KU_NUMBER_OF_PADS); ++liPortIndex)
         {
-            f32 lafRawData[KU_NUMBER_OF_CONTROLS] = {};
-            InputIO::PadOutputInformation* lpPadInfo = lpOutputBuffer->GetPadInfo(liPort);
-            DeviceX360Pad& lrPad = maPads[liPort];
-
-            const s32 liPlayer = maiPortToPlayer[liPort];
-            lpPadInfo->muConnectionWord = static_cast<u32>(liPlayer);
-            if (maiPortToPlayer[liPort] != -1)
+            // DWARF CgsInputPads.cpp:256 / :257: luButtonIndex, lafNewRawButtonData (34 on PS3; the X360 table is
+            // KU_NUMBER_OF_CONTROLS) cleared one element per pass (ARTIST 0x828F8788..0x828F879C: a 28-pass loop of `stw`).
+            f32 lafNewRawButtonData[KU_NUMBER_OF_CONTROLS];
+            for (u32 luButtonIndex = 0; luButtonIndex < KU_NUMBER_OF_CONTROLS; ++luButtonIndex)
             {
-                if (maiPortToPlayer[liPort] != liPlayer)
+                lafNewRawButtonData[luButtonIndex] = 0.0f;
+            }
+            InputIO::PadOutputInformation* lpPadOutInfo = lpOutputBuffer->GetPadInfo(liPortIndex);
+            DeviceX360Pad& lrPad = maPads[liPortIndex];
+
+            const s32 liPlayerIndex = maiPortToPlayer[liPortIndex];
+            lpPadOutInfo->muConnectionWord = static_cast<u32>(liPlayerIndex);
+            if (maiPortToPlayer[liPortIndex] != -1)
+            {
+                if (maiPortToPlayer[liPortIndex] != liPlayerIndex)
                 {
                     CgsDev::Assert::BeginAssert();
                     CgsDev::Assert::FireAssert("maPorts[liPortIndex].GetPlayerID() == liPlayerIndex", CGS_ASSERT_LOCATION(lpcAssertFile, 274));
                     CgsDev::Assert::EndAssert();
                 }
-                if (!maPlayers[liPlayer].mbBound)
+                if (!maPlayers[liPlayerIndex].mbBound)
                 {
                     CgsDev::Assert::BeginAssert();
                     CgsDev::Assert::FireAssert("maPlayers[liPlayerIndex].IsConnected()", CGS_ASSERT_LOCATION(lpcAssertFile, 275));
                     CgsDev::Assert::EndAssert();
                 }
-                lpPadInfo->meControllerState = lrPad.GetDeviceType();
+                lpPadOutInfo->meControllerState = lrPad.GetDeviceType();
 
                 if (lrPad.IsConnected())
                 {
-                    FillRawData(lafRawData, lpPadInfo, liPort);
+                    FillRawData(lafNewRawButtonData, lpPadOutInfo->GetAxisInfo(), liPortIndex);
                 }
                 else
                 {
-                    if (maiPortToPlayer[liPort] == -1)
+                    if (maiPortToPlayer[liPortIndex] == -1)
                     {
                         CgsDev::Assert::BeginAssert();
                         CgsDev::Assert::FireAssert("maPorts[liPortIndex].IsBound()", CGS_ASSERT_LOCATION(lpcAssertFile, 288));
                         CgsDev::Assert::EndAssert();
                     }
-                    InputIO::BaseInputEvent lEvent;
-                    lEvent.miPlayer = liPlayer;
-                    lEvent.miPort = liPort;
-                    lpOutputBuffer->GetPadDisconnectedQueue()->AddEvent(lEvent);
+                    InputIO::BaseInputEvent lPadDisconnectedEvent;
+                    lPadDisconnectedEvent.miPlayer = liPlayerIndex;
+                    lPadDisconnectedEvent.miPort = liPortIndex;
+                    lpOutputBuffer->GetPadDisconnectedQueue()->AddEvent(lPadDisconnectedEvent);
                 }
             }
             else
             {
-                FillRawData(lafRawData, lpPadInfo, liPort);
-                lpPadInfo->meControllerState = Device::E_PAD_DEVICE_TYPE;
+                FillRawData(lafNewRawButtonData, lpPadOutInfo->GetAxisInfo(), liPortIndex);
+                lpPadOutInfo->meControllerState = Device::E_PAD_DEVICE_TYPE;
             }
 
             for (u32 luControl = 0; luControl < KU_NUMBER_OF_CONTROLS; ++luControl)
             {
-                const InputIO::ActionMapping& lrMapping = maaMapping[liPort][luControl];
+                const InputIO::ActionMapping& lrMapping = maaMapping[liPortIndex][luControl];
                 for (u32 luSlot = 0; luSlot < sizeof(lrMapping.maiGameIds); ++luSlot)
                 {
                     const s32 liAction = lrMapping.maiGameIds[luSlot];
                     if (liAction == -1)
                         continue;
 
-                    f32& lfValue = lpPadInfo->maActionInfo[liAction].mfValue;
-                    if (lfValue < lafRawData[luControl])
-                        lfValue = lafRawData[luControl];
+                    f32& lfValue = lpPadOutInfo->maActionInfo[liAction].mfValue;
+                    if (lfValue < lafNewRawButtonData[luControl])
+                        lfValue = lafNewRawButtonData[luControl];
                 }
             }
 
-            if (liPort == 0 && CgsSystem::HardwareInit::HasDetectedAutomatedTestingFile())
-                gpBurnoutGame->mAutoTestManager.FillKeyBindings(lpPadInfo->maActionInfo);
+            if (liPortIndex == 0 && CgsSystem::HardwareInit::HasDetectedAutomatedTestingFile())
+                gpBurnoutGame->mAutoTestManager.FillKeyBindings(lpPadOutInfo->maActionInfo);
 
             bool lbPadIdle = true;
-            for (u32 luAction = 0; luAction < sizeof(lpPadInfo->maActionInfo) / sizeof(InputIO::ActionInfo);
-                 ++luAction)
+            for (u32 luActionIndex = 0; luActionIndex < sizeof(lpPadOutInfo->maActionInfo) / sizeof(InputIO::ActionInfo);
+                 ++luActionIndex)
             {
-                InputIO::ActionInfo& lrAction = lpPadInfo->maActionInfo[luAction];
+                InputIO::ActionInfo& lrAction = lpPadOutInfo->maActionInfo[luActionIndex];
                 const bool lbDown = !(lrAction.mfValue < KF_ACTION_DOWN_THRESHOLD);
-                const bool lbWasDown = maaabActionsDown[liPreviousSet][liPort][luAction];
-                maaabActionsDown[miCurrentSetOfStates][liPort][luAction] = lbDown;
+                const bool lbWasDown = maaabActionsDown[liPreviousSet][liPortIndex][luActionIndex];
+                maaabActionsDown[miCurrentSetOfStates][liPortIndex][luActionIndex] = lbDown;
 
                 if (lbDown)
                 {
@@ -326,7 +333,7 @@ namespace CgsInput
                 }
             }
 
-            lpPadInfo->mbDisconnected = lbPadIdle;
+            lpPadOutInfo->mbDisconnected = lbPadIdle;
         }
 
         miCurrentSetOfStates = liPreviousSet;
@@ -336,30 +343,23 @@ namespace CgsInput
     // X360 0x828E7350 -- FillRawData.
     // Keep the maximum per physical control and add each axis, clamped to [-1, 1].
     // ------------------------------------------------------------------------------------------------
-    void InputPads::FillRawData(f32* lafNewRawData, InputIO::PadOutputInformation* lpPadInfo, s32 liPortIndex)
+    void InputPads::FillRawData(f32* lafNewRawData, InputIO::AnalogueAxisInformation* lpAxisInfo, s32 liPortIndex)
     {
-        for (s32 liControlIndex = 0; liControlIndex < static_cast<s32>(CgsInput::KU_NUMBER_OF_CONTROLS); ++liControlIndex)
+        for (s32 liButtonIndex = 0; liButtonIndex < static_cast<s32>(CgsInput::KU_NUMBER_OF_CONTROLS); ++liButtonIndex)
         {
-            const f32 lfControlValue = maPads[liPortIndex].GetControlValue(static_cast<u32>(liControlIndex));
-            if (lfControlValue > lafNewRawData[liControlIndex])
+            const f32 lfButtonValue = maPads[liPortIndex].GetControlValue(static_cast<u32>(liButtonIndex));
+            if (lfButtonValue > lafNewRawData[liButtonIndex])
             {
-                lafNewRawData[liControlIndex] = lfControlValue;
+                lafNewRawData[liButtonIndex] = lfButtonValue;
             }
         }
 
-        static f32 InputIO::PadOutputInformation::* const lapAxes[KU_NUMBER_OF_AXES] =
+        // DWARF CgsInputPads.cpp:411: each axis keeps its running sum, clamped through SetValue (h:329).
+        for (s32 liAxisIndex = 0; liAxisIndex < static_cast<s32>(KU_NUMBER_OF_AXES); ++liAxisIndex)
         {
-            &InputIO::PadOutputInformation::mfStickLX,
-            &InputIO::PadOutputInformation::mfStickLY,
-            &InputIO::PadOutputInformation::mfStickRX,
-            &InputIO::PadOutputInformation::mfStickRY,
-            &InputIO::PadOutputInformation::mfAxis10,
-            &InputIO::PadOutputInformation::mfAxis14,
-        };
-        for (u32 luAxis = 0; luAxis < KU_NUMBER_OF_AXES; ++luAxis)
-        {
-            f32& lfAxis = lpPadInfo->*lapAxes[luAxis];
-            lfAxis = rw::math::fpu::Clamp(lfAxis + maPads[liPortIndex].GetAxisValue(luAxis), -1.0f, 1.0f);
+            lpAxisInfo->SetValue(static_cast<EPadAxis>(liAxisIndex),
+                rw::math::fpu::Clamp(maPads[liPortIndex].GetAxisValue(static_cast<u32>(liAxisIndex))
+                                         + lpAxisInfo->GetValue(static_cast<EPadAxis>(liAxisIndex)), -1.0f, 1.0f));
         }
     }
 

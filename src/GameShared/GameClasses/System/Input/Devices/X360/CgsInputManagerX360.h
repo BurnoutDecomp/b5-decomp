@@ -51,7 +51,7 @@ namespace CgsInput
     {
         Device::EType meDeviceType;   // +0x00  XInput SubType (0 none / 1 gamepad / 2 wheel); passed as leType to the pad (DWARF CgsInputManagerPS3.h:69)
         XINPUT_STATE mState; // +0x04  the XINPUT_STATE (16 bytes) XInputGetState fills
-        u8  mbConnected;    // +0x14  1 when the slot currently has a device, 0 otherwise
+        bool mbConnected;   // +0x14  1 when the slot currently has a device, 0 otherwise (DWARF CgsInputManagerPS3.h:74 bool; ARTIST 0x828F0068 passes the byte to Update without a test)
         u8  mau8Pad15[3];   // +0x15  align to the 24-byte stride
     };
 
@@ -108,7 +108,7 @@ namespace CgsInput
 
         // DecFIGS CgsInput::Manager interface returns Device::EType. The X360 inline caller
         // reads this record field directly; expose the same typed value to the owner.
-        CgsInput::Device::EType GetConnectedDeviceType(s32 liPort);
+        CgsInput::Device::EType GetConnectedDeviceType(Manager::EInputPort lePort);
 
         // X360 0x828E7718. Bind port lePort to physical pad lpPad. Returns true when the slot
         // holds a device (its resolved sub-type is passed to DeviceX360Pad::BindToPort); false

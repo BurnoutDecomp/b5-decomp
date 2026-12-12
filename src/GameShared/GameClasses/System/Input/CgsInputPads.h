@@ -144,7 +144,7 @@ namespace CgsInput
         __declspec(noinline) void InitializePads();
 
         // X360 0x828E7350. Accumulate the pad's control values and clamped axes.
-        void FillRawData(f32* lafNewRawData, InputIO::PadOutputInformation* lpPadInfo, s32 liPortIndex);
+        void FillRawData(f32* lafNewRawData, InputIO::AnalogueAxisInformation* lpAxisInfo, s32 liPortIndex);   // DWARF h:150
 
         // X360 0x828EFC58. Per-pad: tick every active jolt + rumble effect through its envelope,
         // accumulate the strongest left/right motor magnitudes, age out finished effects, then
