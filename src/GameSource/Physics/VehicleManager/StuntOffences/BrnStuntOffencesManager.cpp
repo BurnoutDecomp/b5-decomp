@@ -1135,11 +1135,13 @@ namespace BrnPhysics
         miCompletedConvoyCount        = 0;       // +0x184
         mfCompletedAir                = 0.0f;
         mfCompletedAirDistance        = 0.0f;
-        // the 3 parallel completed-tailgate arrays + flag (loop base this+0x13C).
+        // the 3 parallel completed-tailgate arrays + flag (ARTIST's loop base this+0x13C = the middle array, which the XDK
+        // takes when the stores are written in memory order A, B, C; A is the -1 seed ARTIST stores with `stw`
+        // (li r7,-1 at 0x825C2D90, stw -0x20(r11) at 0x825C2DD0), so it is an integer array, not a float one).
         for (s32 li = 0; li < 8; ++li)
         {
+            maCompletedTailgateA[li] = -1;   // asm stw -1 (0x825C2DD0)
             maCompletedTailgateB[li] = 0.0f;
-            std::memset(&maCompletedTailgateA[li], 0xFF, 4);   // NaN seed (asm stw -1)
             maCompletedTailgateC[li] = 0.0f;
             maCompletedTailgateFlag[li] = 0;
         }

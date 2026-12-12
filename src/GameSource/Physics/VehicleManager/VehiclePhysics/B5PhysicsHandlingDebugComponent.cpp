@@ -600,16 +600,19 @@ namespace Vehicle
 
     // ARTIST 82603E20: evaluate the actual curve at the clamped absolute
     // slip, then draw its sample circle and both coordinate labels.
-    void GripCurveDebugGraph::PlotCurrentValue(CgsDev::Debug2DImmediateRender* lpDisplay,
+    void GripCurveDebugGraph::PlotCurrentValue(CgsDev::Debug2DImmediateRender* lp2dRender,
                                               f32 lfSlipRatio, CgsDev::RGBA lColour)
     {
+        // DWARF's locals are lfCoefficient (:2079) and lPointOnGraph (:2082); the slip ratio reaches GetCoefficient as a
+        // VecFloat built from the scalar (ARTIST 0x82603E6C..0x82603E74: stfs, lvewx, vspltw), and GetPointOnGraph's
+        // Vector2 is kept in the local the debug circle then reads (0x82603E88 sret, 0x82603EA8 lvx128).
         lfSlipRatio = ClampGripLabel(std::fabs(lfSlipRatio), mAxisRanges.mV.x);
-        VecFloat lvSlipRatio;
-        lvSlipRatio.SetFloat(lfSlipRatio);
-        const f32 lfCoefficient = mpGripCurve->GetCoefficient(lvSlipRatio).GetFloat();
-        lpDisplay->DrawCircle(GetPointOnGraph(lfSlipRatio, lfCoefficient), 5.0f, 8, lColour);
-        PlotCoefficientLabel(lpDisplay, lfCoefficient, lColour);
-        PlotSlipRatioLabel(lpDisplay, lfSlipRatio, lColour);
+        f32 lfCoefficient = mpGripCurve->GetCoefficient(VecFloat(lfSlipRatio)).GetFloat();
+        Vector2 lPointOnGraph = GetPointOnGraph(lfSlipRatio, lfCoefficient);
+        // The radius 5.0f is the literal at 0x8200426C (`lfs f1, 0x426c(r11)` at 0x82603EB0).
+        lp2dRender->DrawCircle(lPointOnGraph, 5.0f, 8, lColour);
+        PlotCoefficientLabel(lp2dRender, lfCoefficient, lColour);
+        PlotSlipRatioLabel(lp2dRender, lfSlipRatio, lColour);
     }
 
     // ---- layout gate ---------------------------------------------------------------------------

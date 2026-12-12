@@ -182,7 +182,7 @@ namespace BrnPhysics
 
         // ---- COMPLETED-stunt output block. ResetCompleteOutputValues stride-4 loop base = this+0x13C:
         //      *v2 (+0x13C), *(v2-8) (+0x11C, NaN), v2[8] (+0x15C), flag byte @ this+0x17C+i.
-        f32       maCompletedTailgateA[8];      // +0x11C  NaN-seeded
+        s32       maCompletedTailgateA[8];      // +0x11C  seeded -1
         f32       maCompletedTailgateB[8];      // +0x13C  zero-seeded (loop base)
         f32       maCompletedTailgateC[8];      // +0x15C  zero-seeded
         u8        maCompletedTailgateFlag[8];   // +0x17C  per-link complete flag

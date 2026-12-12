@@ -290,7 +290,9 @@ public:
     // spells it `Simulation* Initialize(const Resource&, uint32_t, uint32_t, uint32_t)`
     // (simulation.h:277); the X360 reads the counts out of r4/r5/r6.
     // -------------------------------------------------------------------------------------
-    static Simulation* Initialize(void** lpMemory, int liNumBodies, int liNumJoints, int liNumDrives);
+    // DWARF simulation.h:277 takes the allocation by `const Resource&`; ARTIST's caller (AllocateMemoryAndInitialiseRW
+    // 0x828A2338) passes the address of its `lSimulationHeap` local (`addi r3,r1,0xc0`).
+    static Simulation* Initialize(const Resource& lrMemory, int liNumBodies, int liNumJoints, int liNumDrives);
 
     // -------------------------------------------------------------------------------------
     // ⭐ ADDITIVE GROW 2026-08-06 (the game-side closure/spy wave): the DWARF spy/list

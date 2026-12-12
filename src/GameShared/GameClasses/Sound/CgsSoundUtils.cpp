@@ -543,18 +543,20 @@ void SelectionHistory<tuSize, StoredType, TimeStampType, tuModulo>::Randomize(un
     mRandom.SetSeed(luSeed);
 
     // Identity permutation: maHistory[i] holds selection index i (loop @0x826C5AEC).
-    for (u16 lu = 0; lu < KU_SIZE; ++lu)
+    // Locals are DWARF's (_compile/BrnSoundUnity.cpp:13453, CgsSoundUtils.h:738..:745): the two loop indices `i`,
+    // `lRandomIndex` and the whole-Item temporary `lSwap`.
+    for (u16 i = 0; i < KU_SIZE; ++i)
     {
-        maHistory[lu].mTimeStamp = lu;
+        maHistory[i].mTimeStamp = i;
     }
 
     // Fisher-Yates shuffle driven by mRandom (loop @0x826C5B10).
-    for (u16 lu = 0; lu < KU_SIZE; ++lu)
+    for (u16 i = 0; i < KU_SIZE; ++i)
     {
-        const u16 luSwap             = static_cast<u16>(mRandom.RandomUInt(0, KU_SIZE - 1));
-        const u16 luTemp             = maHistory[lu].mTimeStamp;
-        maHistory[lu].mTimeStamp     = maHistory[luSwap].mTimeStamp;
-        maHistory[luSwap].mTimeStamp = luTemp;
+        u16 lRandomIndex = static_cast<u16>(mRandom.RandomUInt(0, KU_SIZE - 1));
+        Item lSwap = maHistory[i];
+        maHistory[i] = maHistory[lRandomIndex];
+        maHistory[lRandomIndex] = lSwap;
     }
 
     mCurrentTimeStamp = KU_SIZE;

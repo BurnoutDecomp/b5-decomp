@@ -541,16 +541,7 @@ namespace CgsPhysics
         return maGameIDs[liIndex];
     }
 
-    // X360 @0x8289D020. Checked slot read returning maRWBodies[liIndex].
-    rw_physics::RigidBody* RigidBodyData::GetRigidBody(s32 liIndex)
-    {
-        CGS_ASSERT_AT(liIndex < KI_SIZE,
-            "liIndex < knSize", KAC_ARTIST_ASSERT_FILE, 594 /* ARTIST 0x8289D04C */);                              // h:594 tripwire (blt skips)
-        CGS_ASSERT_AT(!maGameIDs[liIndex].IsInvalid(),
-            "!maGameIDs[liIndex].IsInvalid()", KAC_ARTIST_ASSERT_FILE, 595 /* ARTIST 0x8289D098 */); // h:595 tripwire
-
-        return maRWBodies[liIndex];
-    }
+    // RigidBodyData::GetRigidBody (X360 0x8289D020) is header-inline: CgsPhysicsSimulationModule.h.
 
     // X360 @0x8289D0C0. Checked slot read returning &maInertias[liIndex].
     Inertia* RigidBodyData::GetInertia(s32 liIndex)
@@ -1033,38 +1024,6 @@ namespace CgsPhysics
         return false;
     }
 
-    namespace
-    {
-        // The console's `rw::IResourceAllocator::AllocateMemoryResource` @0x823FF7D0 and the
-        // generic descriptor carve are both INLINES: they build a five-entry serialised
-        // descriptor on the stack and tail-call the allocator's DoAllocate slot. The PC
-        // rwcore models DoAllocate with the narrower <4> alias, so the descriptor is built as
-        // <5> and reinterpret_cast down at the call -- the same idiom
-        // CgsSceneManager::TriangleCacheManager::Prepare and rwgpfxtint.cpp already use.
-        void* CarveResource(rw::IResourceAllocator* lpAllocator,
-                            const rw::BaseResourceDescriptors<5>& lrDescriptor)
-        {
-            rw::Resource lResource = lpAllocator->DoAllocate(
-                reinterpret_cast<const rw::ResourceDescriptor&>(lrDescriptor), 0);
-            return lResource.m_baseResources[0];
-        }
-
-        // rw::IResourceAllocator::AllocateMemoryResource(size, alignment) -- a {size,align}
-        // pair in entry[0], identity in the rest, then the same carve.
-        void* AllocateMemoryResource(rw::IResourceAllocator* lpAllocator, u32 luSize, u32 luAlignment)
-        {
-            rw::BaseResourceDescriptors<5> lDescriptor;
-            for (u32 luEntry = 0u; luEntry < 5u; ++luEntry)
-            {
-                lDescriptor.m_baseResourceDescriptors[luEntry].m_size      = 0u;
-                lDescriptor.m_baseResourceDescriptors[luEntry].m_alignment = 1u;
-            }
-            lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;
-            lDescriptor.m_baseResourceDescriptors[0].m_alignment = luAlignment;
-            return CarveResource(lpAllocator, lDescriptor);
-        }
-    }
-
     // ===================================================================================
     // PhysicsSimulationModule::AllocateMemoryAndInitialiseRW @ 0x828A2168
     //
@@ -1115,89 +1074,84 @@ namespace CgsPhysics
     //   * three distinct non-null PairSets and a non-null next-index array.
     // ===================================================================================
     void PhysicsSimulationModule::AllocateMemoryAndInitialiseRW(rw::IResourceAllocator* lpAllocator,
-                                                                const SimulationParams& lrParams)
+                                                                const SimulationParams& lParams)
     {
-        if (mpSimulation != 0)
+        // DWARF (_compile/CgsPhysicsUnity.cpp:2345): lpWorkSpace (:270), lSimulationHeap (:272), lWorkspaceHeap (:273),
+        // lPairResource (:274), lDesc (:275); ARTIST builds the three Resources then the descriptor in that order
+        // (0x828A2198..0x828A2210 zero the three five-word lanes, 0x828A21E4..0x828A2204 the descriptor).
+        rw::physics::SimulationWorkspace* lpWorkSpace;
+        rw::Resource lSimulationHeap;
+        rw::Resource lWorkspaceHeap;
+        rw::Resource lPairResource;
+        rw::ResourceDescriptor lDesc;
+
+        // ARTIST 0x828A2214 branches to the re-prepare arm (0x828A2554) when mpSimulation is set and falls through
+        // into the first-prepare arm, which the PS3 line table (CgsPhysicsSimulationModule.cpp:280..:309) puts first.
+        if (mpSimulation == 0)
         {
-            // ---- RE-PREPARE: empty the existing world, keep its memory -------------------
-            for (s32 liJoint = 0; liJoint < JointData::KI_SIZE; ++liJoint)
+            // Each stage is the descriptor sizer, the allocator's Allocate (DoAllocate, vtable +0x10) and the
+            // Initialize of the object the block holds (0x828A2228 / 0x828A226C / 0x828A2338 ...).
+            lDesc = rw::physics::Simulation::GetResourceDescriptor(KU_NUM_BODIES, KU_NUM_JOINTS, KU_NUM_DRIVES);
+            lSimulationHeap = lpAllocator->Allocate(lDesc, 0);
+
+            lDesc = rw::physics::SimulationWorkspace::GetResourceDescriptor(KU_NUM_JOINTS, KU_NUM_DRIVES, KU_NUM_POTENTIAL_CONTACTS);
+            lWorkspaceHeap = lpAllocator->Allocate(lDesc, 0);
+
+            // 0x828A2320 is the ICF-folded `lwz r3,0(r3) ; blr` (the export names it AptDisplayListState::GetFirstItem).
+            lpWorkSpace = rw::physics::SimulationWorkspace::Initialize(lWorkspaceHeap, KU_NUM_JOINTS, KU_NUM_DRIVES,
+                                                                       KU_NUM_POTENTIAL_CONTACTS);
+
+            mpSimulation = rw::physics::Simulation::Initialize(lSimulationHeap, KU_NUM_BODIES, KU_NUM_JOINTS, KU_NUM_DRIVES);
+
+            mpSimulation->SetWorkspace(lpWorkSpace, KU_NUM_JOINTS, KU_NUM_DRIVES, KU_NUM_POTENTIAL_CONTACTS);
+
+            // `stw 7, 0xB0` (0x828A236C): the console writes the three spy flags over Initialize's SPY_NOTHING.
+            mpSimulation->SetSpyingMode(static_cast<rw::physics::SpyingFlag>(
+                rw::physics::SPY_JOINTS | rw::physics::SPY_DRIVES | rw::physics::SPY_CONTACTS));
+
+            // `lvx128 v0,r0,r29 ; stvx128 v0,r11,144` (0x828A2370): the params' gravity lane into the simulation's.
+            mpSimulation->SetGravity(lParams.mGravity);                         // +0x90
+            mpSimulation->SetFreezingEnergy(lParams.mfFreezingEnergy);          // +0xA8 <- params+16
+            mpSimulation->SetMaxIteration(lParams.muMaxIterations);             // +0xAC <- params+24
+
+            // The pair sets are built contact, jointed, driven, stored +0x47D8, +0x47D0, +0x47D4 (0x828A2420,
+            // 0x828A24B0, 0x828A2544): the build order is not the member order.
+            lDesc = rw::physics::PairSet::GetResourceDescriptor(KU_NUM_BODIES, KU_NUM_COLLIDING_PAIRS);
+            lPairResource = lpAllocator->Allocate(lDesc, 0);
+            mpContactPairs = rw::physics::PairSet::Initialize(lPairResource, KU_NUM_BODIES, KU_NUM_COLLIDING_PAIRS);
+
+            lDesc = rw::physics::PairSet::GetResourceDescriptor(KU_NUM_BODIES, KU_NUM_JOINTS);
+            lPairResource = lpAllocator->Allocate(lDesc, 0);
+            mpJointedPairs = rw::physics::PairSet::Initialize(lPairResource, KU_NUM_BODIES, KU_NUM_JOINTS);
+
+            lDesc = rw::physics::PairSet::GetResourceDescriptor(KU_NUM_BODIES, KU_NUM_DRIVES);
+            lPairResource = lpAllocator->Allocate(lDesc, 0);
+            mpDrivenPairs = rw::physics::PairSet::Initialize(lPairResource, KU_NUM_BODIES, KU_NUM_DRIVES);
+
+            // 800 bytes, 4-aligned == s32[200], one per body slot (ARTIST calls 0x823FF7D0 with r4 0x320, r5 4, r6 0).
+            mpiNextIndex = static_cast<s32*>(lpAllocator->AllocateMemoryResource(KU_NUM_BODIES * sizeof(s32), 4, 0));
+        }
+        else
+        {
+            // RE-PREPARE: the world is emptied, its memory kept (0x828A2554..0x828A26CC).
+            s32 luLoop;
+            for (luLoop = 0; luLoop < JointData::KI_SIZE; ++luLoop)
             {
-                if (mJointData.IsSlotUsed(liJoint))
-                    mpSimulation->RemoveJoint(mJointData.GetJoint(liJoint));
+                if (mJointData.IsSlotUsed(luLoop))
+                    mpSimulation->RemoveJoint(mJointData.GetJoint(luLoop));
             }
 
             if (mDriveData.IsSlotUsed(0))
                 mpSimulation->RemoveDrive(mDriveData.GetDrive(0));
 
-            for (s32 liBody = 0; liBody < RigidBodyData::KI_SIZE; ++liBody)
+            for (luLoop = 0; luLoop < RigidBodyData::KI_SIZE; ++luLoop)
             {
-                if (mBodyData.IsSlotUsed(liBody))
+                if (mBodyData.IsSlotUsed(luLoop))
                 {
-                    mpSimulation->RemoveRigidBody(mBodyData.GetRigidBody(liBody));
-                    mBodyData.SetFree(liBody);
+                    mpSimulation->RemoveRigidBody(mBodyData.GetRigidBody(luLoop));
+                    mBodyData.SetFree(luLoop);
                 }
             }
-        }
-        else
-        {
-            // ---- FIRST PREPARE: carve and initialise ------------------------------------
-            rw::BaseResourceDescriptors<5> lDescriptor;
-
-            // The simulation object and its whole node graph, in one block.
-            lDescriptor = rw::physics::Simulation::GetResourceDescriptor(KU_NUM_BODIES, KU_NUM_JOINTS, KU_NUM_DRIVES);
-            void* lpSimulationBlock = CarveResource(lpAllocator, lDescriptor);
-
-            // The per-frame solver scratch arena.
-            lDescriptor = rw::physics::SimulationWorkspace::GetResourceDescriptor(KU_NUM_JOINTS, KU_NUM_DRIVES, KU_NUM_POTENTIAL_CONTACTS);
-            void* lpWorkspaceBlock = CarveResource(lpAllocator, lDescriptor);
-
-            rw::physics::SimulationWorkspace* lpWorkspace =
-                rw::physics::SimulationWorkspace::Initialize(
-                    &lpWorkspaceBlock, static_cast<int>(KU_NUM_JOINTS), static_cast<int>(KU_NUM_DRIVES),
-                    static_cast<int>(KU_NUM_POTENTIAL_CONTACTS));
-
-            mpSimulation = rw::physics::Simulation::Initialize(
-                &lpSimulationBlock, static_cast<int>(KU_NUM_BODIES), static_cast<int>(KU_NUM_JOINTS),
-                static_cast<int>(KU_NUM_DRIVES));
-
-            // ⚠️ Hex-Rays renders this call as `SetWorkspace()` with NO arguments -- the
-            // dropped-argument artefact. The asm has r4..r7 live across it; the arguments are
-            // the workspace and the same three counts its sizer was given.
-            mpSimulation->SetWorkspace(lpWorkspace, static_cast<int>(KU_NUM_JOINTS),
-                                       static_cast<int>(KU_NUM_DRIVES),
-                                       static_cast<int>(KU_NUM_POTENTIAL_CONTACTS));
-
-            mpSimulation->SetSpyingMode(static_cast<rw::physics::SpyingFlag>(   // stw 7, 0xB0
-                rw::physics::SPY_JOINTS | rw::physics::SPY_DRIVES | rw::physics::SPY_CONTACTS));
-
-            // `lvx128 v0,r0,r29 ; stvx128 v0,r11,144` -- the params' 16-byte gravity lane
-            // straight into the simulation's, then the two scalars behind it.
-            const rw::math::vpu::Vector3 lGravity(lrParams.mGravity);
-            mpSimulation->SetGravity(lGravity);                                 // +0x90
-            mpSimulation->SetFreezingEnergy(lrParams.mfFreezingEnergy);         // +0xA8 <- params+16
-            mpSimulation->SetMaxIteration(lrParams.muMaxIterations);            // +0xAC <- params+24
-
-            // The three pair sets. ⚠️ The ORDER the console builds them in is contact,
-            // jointed, driven -- but they are STORED +0x47D8, +0x47D0, +0x47D4, i.e. the
-            // build order is not the member order. Kept as the asm has it.
-            lDescriptor = rw::physics::PairSet::GetResourceDescriptor(KU_NUM_BODIES, KU_NUM_COLLIDING_PAIRS);
-            void* lpContactPairsBlock = CarveResource(lpAllocator, lDescriptor);
-            mpContactPairs = rw::physics::PairSet::Initialize(
-                &lpContactPairsBlock, static_cast<int>(KU_NUM_BODIES), static_cast<int>(KU_NUM_COLLIDING_PAIRS));
-
-            lDescriptor = rw::physics::PairSet::GetResourceDescriptor(KU_NUM_BODIES, KU_NUM_JOINTS);
-            void* lpJointedPairsBlock = CarveResource(lpAllocator, lDescriptor);
-            mpJointedPairs = rw::physics::PairSet::Initialize(
-                &lpJointedPairsBlock, static_cast<int>(KU_NUM_BODIES), static_cast<int>(KU_NUM_JOINTS));
-
-            lDescriptor = rw::physics::PairSet::GetResourceDescriptor(KU_NUM_BODIES, KU_NUM_DRIVES);
-            void* lpDrivenPairsBlock = CarveResource(lpAllocator, lDescriptor);
-            mpDrivenPairs = rw::physics::PairSet::Initialize(
-                &lpDrivenPairsBlock, static_cast<int>(KU_NUM_BODIES), static_cast<int>(KU_NUM_DRIVES));
-
-            // 800 bytes, 4-aligned == s32[200], one per body slot.
-            mpiNextIndex = static_cast<s32*>(
-                AllocateMemoryResource(lpAllocator, KU_NUM_BODIES * sizeof(s32), 4u));
         }
 
         mpContactPairs->ClearAll();

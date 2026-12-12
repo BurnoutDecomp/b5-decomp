@@ -494,7 +494,7 @@ namespace CgsPhysics
         // value; the X360 ABI passes a hidden return pointer for the 8-byte id.
         RigidBodyId GetGameID(s32 liIndex);
 
-        // Checked slot read of maRWBodies[liIndex] (X360 @0x8289D020).
+        // Checked slot read of maRWBodies[liIndex] (X360 @0x8289D020); defined inline below the class.
         rw_physics::RigidBody* GetRigidBody(s32 liIndex);
 
         // Checked slot read of &maInertias[liIndex] (X360 @0x8289D0C0).
@@ -561,6 +561,26 @@ namespace CgsPhysics
         RigidBodyId            maGameIDs[200];     // X360 @+0x0320 (stride 8) -> 2400
         Inertia                maInertias[200];    // X360 @+0x0960 (stride 48)
     };
+
+    // DWARF h:100 declares RigidBodyData::GetRigidBody, defined inline in this header: its asserts name the header
+    // (h:594 / h:595, the d:\p4 spelling) both in the out-of-line copy 0x8289D020 and in the copy
+    // AllocateMemoryAndInitialiseRW inlines (0x828A2630 / 0x828A2670), and the PS3 line table reads h:595 inside
+    // that function. As a .cpp member the XDK kept it a call there (D21: a body ARTIST inlines across the unity lives in
+    // the header).
+    // D12 record (physnd r48): ARTIST inlines this body once, into AllocateMemoryAndInitialiseRW's rigid-body loop
+    // (0x828A2630..0x828A2688), and keeps the out-of-line copy for its twelve other callers. The XDK keeps the call in
+    // that loop under plain `inline` (the function scores 67.3); `__forceinline` would make it 98.3 and exact once the
+    // folded SimulationWorkspace::Initialize call is paired, but the out-of-line copy means ARTIST's own inlining was
+    // the compiler's choice, not a directive, so none is added.
+    inline rw_physics::RigidBody* RigidBodyData::GetRigidBody(s32 liIndex)
+    {
+        CGS_ASSERT_AT(liIndex < KI_SIZE,
+            "liIndex < knSize", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 594 /* ARTIST 0x8289D04C */);
+        CGS_ASSERT_AT(!maGameIDs[liIndex].IsInvalid(),
+            "!maGameIDs[liIndex].IsInvalid()", CGS_ARTIST_CGSPHYSICSSIMULATIONMODULE_H_FILE, 595 /* ARTIST 0x8289D098 */);
+
+        return maRWBodies[liIndex];
+    }
 
     // ---- PhysicsSimulationModule (DWARF CgsPhysicsSimulationModule.h:282) ------
     // GROWN IN PLACE 2026-08-03 from the enum-only shell this class used to be.

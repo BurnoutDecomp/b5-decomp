@@ -63,7 +63,7 @@ public:
 
     // Initialize @ 0x82BC7038 -- lay the header pointers over the freshly-allocated block
     // (r3 = the memory slot holding the block pointer) and thread the free list via ClearAll.
-    static PairSet* Initialize(void** lpMemory, int liNumParts, int liMaxPairs);
+    static PairSet* Initialize(const Resource& lrMemory, int liNumParts, int liMaxPairs);
 
     // ClearAll @ 0x82BC6DC0 -- resets the buckets and rebuilds the free list.
     void ClearAll();

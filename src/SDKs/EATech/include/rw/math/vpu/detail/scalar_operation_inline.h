@@ -182,6 +182,10 @@ inline VecFloat SqrtFast(VecFloat::InParam a)
 // in CollisionStateManager::SelectBin's distance message): the full-precision square root, SqrtFast's refinement
 // applied twice to the estimate (ARTIST 0x826AA4FC..0x826AA54C: vrsqrtefp, then two rounds of vmulfp est*est /
 // est*half, vnmsubfp, vmaddfp, and a * recipSqrt with the vsel against the vcmpeqfp(zero, a) mask), zero for a zero input.
+// Evidence for the two-step form: DWARF declares `VecFloat Sqrt(VecFloat)` in this header (dwarfdump line 47, next to
+// SqrtFast at :38), and LegacySrc rwmath 1.02.00 detail/scalar_operation_inline.h:143 refines the estimate twice (a
+// secondEstimate, then recipSqrt) where SqrtFast (:150) refines once. The Xenon spelling of each refinement step
+// (est + (est*half)*(one - a*est*est)) follows SqrtFast's; ARTIST's bytes at 0x826AA4FC..0x826AA54C confirm it.
 inline VecFloat Sqrt(VecFloat::InParam a)
 {
     VectorIntrinsic ret;

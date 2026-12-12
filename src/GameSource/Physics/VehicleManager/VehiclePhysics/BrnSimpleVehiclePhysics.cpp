@@ -148,8 +148,10 @@ namespace Vehicle
             maWheels[liWheel].Clear();
         mSimpleAttribs.Construct();
 
-        mHandlingBodyOffset = KV_ZERO;                           // +0x690
-        mHalfExtent         = KV_ZERO;                           // +0x6A0
+        // DWARF's call list names Vector3::SetZero (not an assignment from a zero constant): ARTIST stores the
+        // vspltisw zero register straight to +0x690 / +0x6A0 (0x82620454 / 0x8262045C).
+        mHandlingBodyOffset.SetZero();                           // +0x690
+        mHalfExtent.SetZero();                                   // +0x6A0
 
         // 0x82620454..0x8262047C initialises the above-ground result at +0x570.  These are not
         // AABB stores: +0x590/+0x594/+0x596/+0x598 are the distance, tag halves and valid byte.
@@ -214,8 +216,9 @@ namespace Vehicle
                 maWheels[liWheel].Reset(KV_ZERO);
         }
 
+        // DWARF's call list for Reset(Vector3) names four Vector3::SetZero instances (and VecFloat::operator= for the speed).
         for (int liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-            maLocalTractionPoints[liWheel] = KV_ZERO;   // +0x530/+0x540/+0x550/+0x560
+            maLocalTractionPoints[liWheel].SetZero();   // +0x530/+0x540/+0x550/+0x560
 
         const VecFloat lvfZero(0.0f);
         mfSpeedMPH = lvfZero;   // +1728 (VecFloat == Vector4)

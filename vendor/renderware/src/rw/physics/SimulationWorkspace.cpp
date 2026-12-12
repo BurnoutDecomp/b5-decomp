@@ -74,9 +74,9 @@ ResourceDescriptor SimulationWorkspace::GetResourceDescriptor(u32 luMaxJoints, u
 // because the console really does pass them (r4/r5/r6 are live at the call).
 // -------------------------------------------------------------------------------------
 SimulationWorkspace* SimulationWorkspace::Initialize(
-    void** lpMemory, int /*luCountA*/, int /*luCountB*/, int /*luCountC*/)
+    const Resource& lrMemory, int /*luCountA*/, int /*luCountB*/, int /*luCountC*/)
 {
-    return static_cast<SimulationWorkspace*>(lpMemory[0]);
+    return static_cast<SimulationWorkspace*>(lrMemory.GetMemoryResource());
 }
 
 } // namespace physics

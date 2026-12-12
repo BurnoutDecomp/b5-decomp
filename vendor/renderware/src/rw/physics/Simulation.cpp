@@ -297,14 +297,14 @@ Joint* Simulation::AddJoint(RigidBody* lpA, RigidBody* lpB, void* lpFrames, void
 //
 // ARTIST stores each reaction-force block address in its body's +0x1C slot.
 // -------------------------------------------------------------------------------------
-Simulation* Simulation::Initialize(void** lpMemory, int liNumBodies, int liNumJoints, int liNumDrives)
+Simulation* Simulation::Initialize(const Resource& lrMemory, int liNumBodies, int liNumJoints, int liNumDrives)
 {
     // 1. the alignment, straight back out of the sizer (the console calls it for this alone)
     const ResourceDescriptor lDescriptor = GetResourceDescriptor(liNumBodies, liNumJoints, liNumDrives);
     const u32 luAlignment = lDescriptor.GetAlignment();   // 64
 
     // 2. `lwz r3, 0(r29)` -- the object is the head of its own block.
-    Simulation* const lpSim   = static_cast<Simulation*>(lpMemory[0]);
+    Simulation* const lpSim   = static_cast<Simulation*>(lrMemory.GetMemoryResource());
     char* const       lpBlock = reinterpret_cast<char*>(lpSim);
 
     lpSim->m_RF_Max = static_cast<u32>(liNumBodies);                                  // +0x88

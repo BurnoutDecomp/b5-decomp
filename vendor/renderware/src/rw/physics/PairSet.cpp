@@ -89,9 +89,9 @@ void PairSet::ClearAll()
 // x64, so `block + 0x14` seated the link array twelve bytes inside the header. Both offsets now
 // come from sizeof and stay locked to the sizer.
 // -------------------------------------------------------------------------------------
-PairSet* PairSet::Initialize(void** lpMemory, int liNumParts, int liMaxPairs)
+PairSet* PairSet::Initialize(const Resource& lrMemory, int liNumParts, int liMaxPairs)
 {
-    PairSet* lpSet   = static_cast<PairSet*>(*lpMemory);
+    PairSet* lpSet   = static_cast<PairSet*>(lrMemory.GetMemoryResource());
     char*    lpBlock = reinterpret_cast<char*>(lpSet);
 
     lpSet->miMaxPairs = static_cast<u32>(liMaxPairs);

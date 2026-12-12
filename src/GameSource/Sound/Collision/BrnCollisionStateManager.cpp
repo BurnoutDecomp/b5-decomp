@@ -591,7 +591,7 @@ void CollisionStateManager::SetCollisionBinList(
     CGS_ASSERT_AT(mCrashBinList.mNumCrashBins() != 0, "mCrashBinList.mNumCrashBins() != 0", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3511);
     for (s32 i = 0; i < mCrashBinList.mNumCrashBins(); ++i)
     {
-        u64 lBinKey = mCrashBinList.GetCrashBinCollectionKey(i);
+        Attribute::Key lBinKey = mCrashBinList.GetCrashBinCollectionKey(i);   // 64-bit since x360 002dcc796 (ARTIST `ld r4, 8(r3)`)
         Attrib::Gen::crashbin lBin(lBinKey, 0);
         ECollisionSpliceBankType leType = FindCollisionContentSpec(lBin.mSpliceBankAsset());
         CGS_ASSERT_STREAM_AT(leType < E_COLLISION_SPLICE_BANK_MAX,
@@ -605,7 +605,7 @@ void CollisionStateManager::SetCollisionBinList(
     mPropMaterialMappings.ChangeWithDefault(lPropsMappingKey);
     for (s32 i = 0; i < mPropsCrashBinList.mNumCrashBins(); ++i)
     {
-        u64 lBinKey = mPropsCrashBinList.GetCrashBinCollectionKey(i);
+        Attribute::Key lBinKey = mPropsCrashBinList.GetCrashBinCollectionKey(i);
         Attrib::Gen::propscrashbin lBin(lBinKey, 0);
         ECollisionSpliceBankType leType = FindCollisionContentSpec(lBin.mSpliceBankAsset());
         CGS_ASSERT_STREAM_AT(leType < E_COLLISION_SPLICE_BANK_MAX,
@@ -2806,8 +2806,8 @@ void CollisionStateManager::SelectBin(const ListType& lBinlist, OutputCollision&
             break;
 
         // lBinKey is DWARF's Attribute::Key: ARTIST carries it as a 64-bit value (`ld r25, 8(r3)` at 0x826A9B80, no
-        // clrldi), where this tree's Attribute::Key typedef is 32 bits (AttributeKey.h:9), so the local is a u64.
-        u64 lBinKey = lBinlist.GetCrashBinCollectionKey(luBinIndex);
+        // clrldi); the typedef is 64-bit since x360 002dcc796 (AttributeKey.h).
+        Attribute::Key lBinKey = lBinlist.GetCrashBinCollectionKey(luBinIndex);
         BinType lCrashBin(lBinKey, 0);
 
         if (KI_SPEW_COLLISION_BIN_LOGIC_VERBOSE >= 3)

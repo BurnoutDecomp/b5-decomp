@@ -46,7 +46,7 @@ struct SimulationWorkspace
     // (Resource block 0). See the body's banner for why this address disassembles under
     // the name `AptDisplayListState::GetFirstItem`.
     static SimulationWorkspace* Initialize(
-        void** lpMemory, int luCountA, int luCountB, int luCountC);
+        const Resource& lrMemory, int luCountA, int luCountB, int luCountC);
 };
 
 } // namespace physics
