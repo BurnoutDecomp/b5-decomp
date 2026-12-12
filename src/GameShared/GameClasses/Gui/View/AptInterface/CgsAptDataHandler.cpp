@@ -42,56 +42,34 @@ namespace CgsGui
         return true;
     }
 
-    namespace
+    void AptDataHandler::Destruct()
     {
-        const char KAC_APT_ALLOCATOR_ASSERT_FILE[] =
-            "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptDataHandler.h"; // ARTIST 0x820E0D98
+        mpAllocator = 0;
     }
 
-    // X360 0x82847250.
+    // The asserts of AptAlloc / AptFree name the header (CgsAptDataHandler.h:130 / :140 / :156 / :157, ARTIST
+    // 0x820E0D98): the original's __FILE__ for the header, as a literal at each use.
+    #define CGS_ARTIST_FILE_CGSAPTDATAHANDLER_H "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptDataHandler.h"
+
+    // X360 0x82847250; DWARF CgsAptDataHandler.h:128 lpMemory, :130 / :140 lStrStream.
     void* AptDataHandler::AptAlloc(size_t lnSize)
     {
-        if (mpAllocator == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStrStream << "Apts data allocator is invalid in AptDataHandler::AptAlloc";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(KAC_APT_ALLOCATOR_ASSERT_FILE, 130));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(mpAllocator != 0, "Apts data allocator is invalid in AptDataHandler::AptAlloc",
+                             CGS_ARTIST_FILE_CGSAPTDATAHANDLER_H, 130);
 
-        void* lpBlock = mpAllocator->Malloc(static_cast<s32>(lnSize), CgsMemory::HeapMalloc::KI_DEFAULT_ALIGNMENT);
-        if (lpBlock == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStrStream << "AptDataHandler::AptAlloc Failed to allocate memory! Allocating "
-                       << static_cast<u32>(lnSize) << " bytes";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(KAC_APT_ALLOCATOR_ASSERT_FILE, 140));
-            CgsDev::Assert::EndAssert();
-        }
-        return lpBlock;
+        void* lpMemory = mpAllocator->Malloc(static_cast<s32>(lnSize), CgsMemory::HeapMalloc::KI_DEFAULT_ALIGNMENT);
+        CGS_ASSERT_STREAM_AT(lpMemory != 0, "AptDataHandler::AptAlloc Failed to allocate memory! Allocating "
+                             << static_cast<u32>(lnSize) << " bytes", CGS_ARTIST_FILE_CGSAPTDATAHANDLER_H, 140);
+        return lpMemory;
     }
 
     // X360 0x82847390.
     void AptDataHandler::AptFree(void* lpBlock)
     {
-        if (mpAllocator == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStrStream << "Apts data allocator is invalid in AptDataHandler::AptFree";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(KAC_APT_ALLOCATOR_ASSERT_FILE, 156));
-            CgsDev::Assert::EndAssert();
-        }
-        if (lpBlock == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            lStrStream << "AptDataHandler::AptFree passed a null pointer to free";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(KAC_APT_ALLOCATOR_ASSERT_FILE, 157));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(mpAllocator != 0, "Apts data allocator is invalid in AptDataHandler::AptFree",
+                             CGS_ARTIST_FILE_CGSAPTDATAHANDLER_H, 156);
+        CGS_ASSERT_STREAM_AT(lpBlock != 0, "AptDataHandler::AptFree passed a null pointer to free",
+                             CGS_ARTIST_FILE_CGSAPTDATAHANDLER_H, 157);
 
         mpAllocator->Free(lpBlock);
     }
@@ -132,23 +110,20 @@ namespace CgsGui
     //
     void AptDataHandler::AddAptData(AptDataHeader* lpHeader)
     {
-        const char* lpacName = lpHeader->mpacMovieName;
-        AptDataHeader* lpFound = FindAptData(lpacName);
-        if (lpFound)
+        // No DWARF entry for this member: ARTIST 0x82851990 keeps no local, it reloads the movie name
+        // from the header at 0x828519A4 and again at 0x82851A2C after the assert, and stores the entry's hash and
+        // header (0x82851A64, 0x82851A74) before reloading and bumping the count (0x82851A78..0x82851A80).
+        if (FindAptData(lpHeader->mpacMovieName))
             return;   // already registered
 
-        CGS_ASSERT_AT(miNumLoadedAptData < KI_MAX_LOADED_APT_HEADERS,
+        CGS_ASSERT_STREAM_AT(miNumLoadedAptData < KI_MAX_LOADED_APT_HEADERS,
                    "Trying to add to many AptDataHeaders in AptDataHandler::AddAptData", CGS_ARTIST_FILE_CGSAPTDATAHANDLER_CPP, 154);
 
-        const u32 luHash =
-            CgsContainers::CgsHash::CalculateHash(const_cast<char*>(lpacName),
-                                                  static_cast<int>(std::strlen(lpacName)));
-
-        // a1[2 * *a1 + 1] = hash; a1[2 * ++*a1] = header  (store hash at the current slot,
-        // header at the pre-incremented slot -- i.e. slot index == the new count).
-        maAptDataHeaderInfo[miNumLoadedAptData].mHashKey = luHash;
-        ++miNumLoadedAptData;
-        maAptDataHeaderInfo[miNumLoadedAptData - 1].mpAptDataHeader = lpHeader;
+        maAptDataHeaderInfo[miNumLoadedAptData].mHashKey =
+            CgsContainers::CgsHash::CalculateHash(lpHeader->mpacMovieName,
+                                                  static_cast<int>(std::strlen(lpHeader->mpacMovieName)));
+        maAptDataHeaderInfo[miNumLoadedAptData].mpAptDataHeader = lpHeader;
+        miNumLoadedAptData++;
     }
 
     // =========================================================================

@@ -56,6 +56,10 @@ namespace CgsGui
         // X360 0x8284A290. Install the allocator used by AptAlloc/AptFree.
         bool Prepare(CgsMemory::HeapMalloc* lpAllocator);
 
+        // DWARF CgsAptDataHandler.h:62, body CgsAptDataHandler.cpp:91 (PS3 0xB72CF8: `mpAllocator = 0`).
+        // ARTIST has no out-of-line copy; ViewModule::Destruct 0x82858688 expands it (0x828586C8, +0xE420).
+        void Destruct();
+
         // X360 0x828518F0 (CgsAptDataHandler.cpp). Look up a registered AptDataHeader by its
         // movie name (hash the name, linear-scan the (hash,header) table); null if absent.
         AptDataHeader* FindAptData(const char* lpacName);

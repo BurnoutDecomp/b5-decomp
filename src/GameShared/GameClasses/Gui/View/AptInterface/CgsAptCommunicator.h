@@ -237,7 +237,9 @@ namespace CgsGui
         // X360 0x82849B88 (DWARF cpp:721): register a new component for an ONLOAD event
         // (sMethod_SendAptEvent calls it): seed the next slot's hashes/name/reference,
         // duplicate-check against the existing hashed names (debug log), bump the count.
-        static void AddNewAptComponent(AptValue* lpMovieClip, const char* lpacName);
+        // DWARF CgsAptCommunicator.h:468 declares it int32_t: ARTIST 0x82849F38 returns the old active count
+        // (`mr r3,r31` after the post-increment at 0x82849F2C).
+        static s32 AddNewAptComponent(AptValue* lpMovieClip, const char* lpacName);
 
         // X360 0x8284A1F8 (Initialize tail-calls it): precompute the reserved-variable
         // name hashes into mauReservedVariablesHashes.

@@ -69,7 +69,7 @@ namespace CgsGui
         (void)lpcName;
         (void)liArg2;
 
-        // DWARF CgsGuiViewModule.cpp:59 liMovie. ARTIST 0x828605A0 stores mePrepareStage / meReleaseStage here
+        // ARTIST 0x828605A0 stores mePrepareStage / meReleaseStage here
         // (0x828606B8 `stwx r29,r31,r9` with r9 = +0xDED0, 0x828606C8 `stwx r7,r31,r8` = 5 at +0xDED4); it never
         // stores mpcLoadingMovieName or miLoadingScreenLevel, so the two parameters naming them are unused.
         CgsModule::ModuleSingleBuffered::Construct();
@@ -98,19 +98,25 @@ namespace CgsGui
         // mRenderHandler+0xB4).
         mAptAux.mRenderHandler.SetCustomRendererManager(0);
 
+        // Statement order from the PS3 line table (CgsGuiViewModule.cpp lines 95 / 96 / 98 / 100 / 102..107 / 109 /
+        // 110 / 120..122): the two stage stores, the manager, the flash flag, the six timers, the clear-screen pair,
+        // then the loop over the playing-movie names (DWARF local liMovie, CgsGuiViewModule.cpp:59).
+        mePrepareStage = E_PREPARESTAGE_START;
+        meReleaseStage = E_RELEASESTAGE_DONE;
+        mpCustomRendererManager = 0;
+        mbUpdateFlash = true;
         mfHack_LastValidTimeStep = 0.0f;
         mfCurrentTime = 0.0f;
         mfLastUpdateTime = 0.0f;
         mfLastRenderTime = 0.0f;
         mfUpdateTimeDelta = 0.0f;
         mfRenderTimeDelta = 0.0f;
-        mePrepareStage = E_PREPARESTAGE_START;
-        mbUpdateFlash = true;
-        meReleaseStage = E_RELEASESTAGE_DONE;
-        mpCustomRendererManager = 0;
-        mfClearScreenAlpha = 1.0f;
         mbClearScreenEnabled = true;
-        std::memset(macCurrentlyPlayingMovies, 0, sizeof(macCurrentlyPlayingMovies));
+        mfClearScreenAlpha = 1.0f;
+        for (s32 liMovie = 0; liMovie < KI_NUM_MOVIE_LEVELS; liMovie++)
+        {
+            std::memset(macCurrentlyPlayingMovies[liMovie], 0, sizeof(macCurrentlyPlayingMovies[liMovie]));
+        }
         mOutputEventQueue.Construct();
         // The guest tail store `*(this+4) = 1` is CgsModule::mbIsNewModule = true --
         // NOT the prepare stage (the base's stage stores go to +8: ARTIST
@@ -220,12 +226,9 @@ namespace CgsGui
     {
         mLanguageManager.Destruct();
         mOutputEventQueue.Release();
-        AptAuxPointer::mpAptAuxInst = 0;
-        // FLAG (deferred store): the guest zeroes AptAux guest +0x410 (ViewModule
-        // +58400) here -- an apt-engine bookkeeping slot in the un-modelled gap between
-        // mAptDataHandler and mRenderHandler (its producer is un-homed). Reproduce it
-        // when that AptAux member gains a named home. (A previous recon mismapped this
-        // store to mpCustomRendererManager, which the guest does NOT touch here.)
+        // AptAux::Destruct (DWARF CgsAptAux.cpp:397) clears the singleton and AptDataHandler::Destruct
+        // (CgsAptDataHandler.cpp:91) its allocator, AptAux +0x410 == ViewModule +0xE420 (0x828586C4 / 0x828586C8).
+        mAptAux.Destruct();
         CgsModule::ModuleSingleBuffered::Destruct();
     }
 
@@ -679,44 +682,39 @@ namespace CgsGui
     {
         CGS_ASSERT_AT(lpInput != 0, "lpViewInput", CGS_ARTIST_FILE_CPP, 900);
 
-        const s32 liDeltaMs = static_cast<s32>(mfRenderTimeDelta * 1000.0f);
-
-        CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>& lrBuffer =
-            *mImRenderers.mpIm2dRenderBuffer;
-
         // ⭐ [tut-ticker] the custom-renderer-manager LAYER-1 render, LIVE (2026-08-24).
         // Guest @0x82858AF8: `(*(**(view+57352) + 24))(mgr, view+592, 1)` -- vtbl +0x18 IS
         // the manager base's Render(set, layer) slot (CgsCustomRenderer.h's order), so the
         // "phase notify" reading of the old FLAG was the same call by another name: draw
         // every layer-1 component BEFORE the movie, layer-2 after. The set handed over is
         // the view's own (slot 0 = the Apt Im2d command buffer the components submit into).
-        if (mpCustomRendererManager != 0)
-        {
-            mpCustomRendererManager->Render(
-                reinterpret_cast<ImRendererSet*>(&mImRenderers), E_CUSTOMRENDERLAYER_1);
-        }
+        // ARTIST 0x82858B44..0x82858B54 calls the manager's slot +0x18 with no null test (DWARF's
+        // locals are lpViewInput and luElapsedTime only).
+        mpCustomRendererManager->Render(
+            reinterpret_cast<ImRendererSet*>(&mImRenderers), E_CUSTOMRENDERLAYER_1);
 
-        lrBuffer.BeginRendering();
+        // DWARF CgsGuiViewModule.cpp:903 luElapsedTime; the render time delta in milliseconds
+        // (0x82858B5C..0x82858B78: lfs 0x240, the 1000.0f at 0x820E07DC, fmuls, fctidz, stfiwx).
+        uint32_t luElapsedTime = static_cast<uint32_t>(mfRenderTimeDelta * 1000.0f);
+
+        mImRenderers.mpIm2dRenderBuffer->BeginRendering();
         // ARTIST @ 0x82858B80-88 brackets the MenusAndHud Im3d buffer.
         mImRenderers.mpIm3dRenderBufferMenusAndHud->BeginRendering();
 
         // ARTIST 0x82858AF8: reset the movie states after layer-1 custom renderers.
         // The map tile pass leaves additive blending in the same command stream.
-        lrBuffer.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
-        lrBuffer.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
-        lrBuffer.SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOff);
+        mImRenderers.mpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+        mImRenderers.mpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+        mImRenderers.mpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOff);
 
-        mAptAux.Render(liDeltaMs);
+        mAptAux.Render(luElapsedTime);
 
         // ARTIST closes both blocks before the layer-2 custom-renderer callback.
-        lrBuffer.EndRendering();
+        mImRenderers.mpIm2dRenderBuffer->EndRendering();
         mImRenderers.mpIm3dRenderBufferMenusAndHud->EndRendering();
 
-        if (mpCustomRendererManager != 0)
-        {
-            mpCustomRendererManager->Render(
-                reinterpret_cast<ImRendererSet*>(&mImRenderers), E_CUSTOMRENDERLAYER_2);
-        }
+        mpCustomRendererManager->Render(
+            reinterpret_cast<ImRendererSet*>(&mImRenderers), E_CUSTOMRENDERLAYER_2);
     }
 
     // Render @0x82858810 -- the public per-frame render entry (CgsGui::GuiModule::Render

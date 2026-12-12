@@ -132,6 +132,9 @@ namespace CgsGui
         bool Prepare(CgsMemory::HeapMalloc* lpAllocator);
         bool Release();
 
+        // DWARF CgsAptAux.h:309, body CgsAptAux.cpp:397. Expanded in ViewModule::Destruct (no ARTIST copy).
+        void Destruct();
+
         // X360 0x82850570 (CgsGui::AptAux::UpdateComponents) -- the per-frame component
         // flush AptAux::Update @0x82853B20 runs FIRST each frame (perfmon "AptAux - Upd
         // Comps"), BEFORE AptUpdateTarget ticks the movies (XB1 sub_1400C7090 preserves

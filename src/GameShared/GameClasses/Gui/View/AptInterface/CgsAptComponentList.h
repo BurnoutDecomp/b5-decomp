@@ -4,6 +4,14 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptCommunicator.h" // CgsGui::KeyValue
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"                       // AptValue
+#include "GameShared/GameClasses/Core/CgsAssert.h"                           // CGS_ASSERT_AT
+
+// The asserts of the accessors below name CgsAptCommunicator.h (ARTIST 0x82846A98 and the callers that inline
+// them, e.g. UpdateAllComponents 0x82849A24): the class is declared there (DWARF CgsAptCommunicator.h:102) and
+// its accessors are defined in the class, so the original's __FILE__ is that header's path.
+#ifndef CGS_ARTIST_APTCOMMUNICATOR_H_FILE
+#define CGS_ARTIST_APTCOMMUNICATOR_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptCommunicator.h"
+#endif
 
 // ============================================================================
 // GameShared/GameClasses/Gui/View/AptInterface/CgsAptComponentList.h
@@ -58,37 +66,83 @@ namespace CgsGui
         // ----- accessors (X360 inlined into CgsAptCommunicator) -----
 
         // @ 0x82846A68 : return mapComponentReference[liComponent], bounds-asserted.
-        AptValue* GetAptValue(s32 liComponent) const;
+        AptValue* GetAptValue(s32 liComponent) const
+        {
+            CGS_ASSERT_AT(liComponent >= 0, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 166);
+            CGS_ASSERT_AT(liComponent < KU_MAX_COMPONENTS, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 167);
+            return mapComponentReference[liComponent];
+        }
 
         // @ 0x828469E8 : return maapComponentData[liComponent][liKey], bounds-asserted
         //               on the component index (the X360 asserts only the component).
-        KeyValue* GetKeyValue(s32 liComponent, s32 liKey) const;
+        KeyValue* GetKeyValue(s32 liComponent, s32 liKey) const
+        {
+            CGS_ASSERT_AT(liComponent >= 0, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 158);
+            CGS_ASSERT_AT(liComponent < KU_MAX_COMPONENTS, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 159);
+            return maapComponentData[liComponent][liKey];
+        }
 
         // @ 0x82846AE0 : return maiNumUsedData[liComponent], bounds-asserted.
-        u8 GetUsedData(s32 liComponent) const;
+        u8 GetUsedData(s32 liComponent) const
+        {
+            CGS_ASSERT_AT(liComponent >= 0, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 174);
+            CGS_ASSERT_AT(liComponent < KU_MAX_COMPONENTS, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 175);
+            return maiNumUsedData[liComponent];
+        }
 
         // Read accessors the X360 inlines directly into CgsAptCommunicator (the
         // FindAptComponent hash scan reads mauHashedName at the instance's +0x8400;
         // the debug logs read the per-component name text maacName). They mirror the
         // existing SetHashedName setter and the maacName name store.
-        u32         GetHashedName(s32 liComponent) const { return mauHashedName[liComponent]; }
+        // CgsAptCommunicator.h:112 (DWARF); its asserts are h:182 / :183 (ARTIST 0x8284A048 / 0x8284A068).
+        u32         GetHashedName(s32 liComponent) const
+        {
+            CGS_ASSERT_AT(liComponent >= 0, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 182);
+            CGS_ASSERT_AT(liComponent < KU_MAX_COMPONENTS, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 183);
+            return mauHashedName[liComponent];
+        }
         const char* GetName(s32 liComponent)       const { return maacName[liComponent]; }
 
         // @ 0x82846BE8 : mapComponentReference[liComponent] = lpValue, bounds-asserted.
-        void SetAptValue(s32 liComponent, AptValue* lpValue);
+        void SetAptValue(s32 liComponent, AptValue* lpValue)
+        {
+            CGS_ASSERT_AT(liComponent >= 0, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 206);
+            CGS_ASSERT_AT(liComponent < KU_MAX_COMPONENTS, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 207);
+            mapComponentReference[liComponent] = lpValue;
+        }
 
         // @ 0x82846B60 : maapComponentData[liComponent][liKey] = lpKeyValue,
         //               bounds-asserted on the component index.
-        void SetKeyValue(s32 liComponent, s32 liKey, KeyValue* lpKeyValue);
+        void SetKeyValue(s32 liComponent, s32 liKey, KeyValue* lpKeyValue)
+        {
+            CGS_ASSERT_AT(liComponent >= 0, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 198);
+            CGS_ASSERT_AT(liComponent < KU_MAX_COMPONENTS, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 199);
+            maapComponentData[liComponent][liKey] = lpKeyValue;
+        }
 
         // @ 0x82846C68 : maiNumUsedData[liComponent] = lu8Used, bounds-asserted.
-        void SetUsedData(s32 liComponent, u8 lu8Used);
+        void SetUsedData(s32 liComponent, u8 lu8Used)
+        {
+            CGS_ASSERT_AT(liComponent >= 0, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 215);
+            CGS_ASSERT_AT(liComponent < KU_MAX_COMPONENTS, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 216);
+            maiNumUsedData[liComponent] = lu8Used;
+        }
 
         // @ 0x82846CE8 : mauHashedName[liComponent] = luHash, bounds-asserted.
-        void SetHashedName(s32 liComponent, u32 luHash);
+        void SetHashedName(s32 liComponent, u32 luHash)
+        {
+            CGS_ASSERT_AT(liComponent >= 0, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 223);
+            CGS_ASSERT_AT(liComponent < KU_MAX_COMPONENTS, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 224);
+            mauHashedName[liComponent] = luHash;
+        }
 
         // @ 0x82846D68 : mauHashedReferenceName[liComponent] = luHash, bounds-asserted.
-        void SetHashedReferenceName(s32 liComponent, u32 luHash);
+        void SetHashedReferenceName(s32 liComponent, u32 luHash)
+        {
+            CGS_ASSERT_AT(liComponent >= 0, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 231);
+            CGS_ASSERT_AT(liComponent < KU_MAX_COMPONENTS, "Invalid Component Index", CGS_ARTIST_APTCOMMUNICATOR_H_FILE, 232);
+            mauHashedReferenceName[liComponent] = luHash;
+        }
 
         // Store the component's name text (AddNewAptComponent @0x82849B88 tail-calls
         // it after the duplicate check; the debug dumps read it back via GetName).

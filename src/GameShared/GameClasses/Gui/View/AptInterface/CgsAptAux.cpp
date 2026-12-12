@@ -207,6 +207,15 @@ namespace CgsGui
         // constructor leaves them null).
     }
 
+    // DWARF CgsAptAux.cpp:397 (PS3 0xB72D04, lines 399 / 400): clear the singleton pointer, then destruct the
+    // data handler. ARTIST has no out-of-line copy: ViewModule::Destruct 0x82858688 expands it
+    // (0x828586C4 `stw r11,-0x5938(r10)` the singleton, 0x828586C8 `stwx r11,r31,r9` the handler's allocator).
+    void AptAux::Destruct()
+    {
+        AptAuxPointer::mpAptAuxInst = 0;
+        mAptDataHandler.Destruct();
+    }
+
     // -------------------------------------------------------------------------
     // AptAux::InitializeApt - X360 0x82848E50. The keystone Apt runtime bring-up
     // AptAux::Prepare @0x828503E0 runs (after AptDataHandler::Prepare + AptAux::Construct).
