@@ -34,6 +34,9 @@
 #include "../include/Apt/AptIntervalTimer.cpp"
 #include "AptKeyMembersIndex.cpp"
 #include "../include/Apt/AptActionQueue.cpp"
+// AptBoolean.cpp precedes its first inlining caller: ARTIST's AptBoolean::Create 0x82AD5390 sits between the
+// AptValue members (0x82AD4A98..) and AptKey (0x82AD6318..), and the Apt callers inline it (gui r51).
+#include "../include/Apt/AptValue/AptBoolean.cpp"
 #include "../include/Apt/AptKey.cpp"
 #include "../include/Apt/AptValue/AptStringObject.cpp"
 #include "../include/Apt/AptPrototype.cpp"
@@ -117,7 +120,6 @@
 #include "../include/Apt/AptActionInterpreter.cpp"
 #include "../include/Apt/AptActionInterpreterVarOps.cpp"
 #include "../include/Apt/AptArray.cpp"
-#include "../include/Apt/AptValue/AptBoolean.cpp"
 #include "AptTextMembersIndex.cpp"
 #include "../include/Apt/AptCIHNativeFunctionHelper.cpp"
 #include "../include/Apt/AptCIHText.cpp"

@@ -9,6 +9,14 @@
 AptBoolean* AptBoolean::spBooleanFalse = 0;
 AptBoolean* AptBoolean::spBooleanTrue  = 0;
 
+// AptBoolean::Create @0x82AD5390 (36 B, out of line): the matching shared singleton. Its only
+// ARTIST callers outside the Apt unit are the Gui unit's two calls (0x82849960 GetCircleButtonAsSelect,
+// 0x8284ADD8 SetObjectVariableBoolean); every Apt caller inlines it.
+AptBoolean* AptBoolean::Create(const bool bValue)
+{
+    return bValue == true ? spBooleanTrue : spBooleanFalse;
+}
+
 // Create the two shared singletons -- called by AptValueInitialize (AptInit.cpp
 // @0x82B02800) after AptAllocatorInitialize wires gpNonGCPoolManager; the
 // null-pool guard keeps a pre-boot call inert (the singletons come up with the

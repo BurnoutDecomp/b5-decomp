@@ -33,10 +33,10 @@ public:
     static void  operator delete[](void* p)             { AptValueNoGC::VerifyAptValueNoGC(); AptNonGCFreeSavedSize(p); }
 
     bool GetBool() const { return mbValue; }
-    static AptBoolean* Create(const bool bValue)
-    {
-        return bValue == true ? spBooleanTrue : spBooleanFalse;
-    }
+    // Out of line in AptBoolean.cpp (D12 record, gui r51): ARTIST keeps one 36 B copy (0x82AD5390) whose only
+    // callers are the two Gui calls (0x82849960, 0x8284ADD8); every Apt caller inlines it because the unity
+    // (BB_runtime.Apt.cpp) includes AptBoolean.cpp before them (D12 record: the inline-or-call split is the unity's).
+    static AptBoolean* Create(const bool bValue);
 
 protected:
     AptBoolean()
