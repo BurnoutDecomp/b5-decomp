@@ -36,6 +36,7 @@
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleWaveForm.h"    // ParticleBuild samples the three position wave forms
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 #include "GameSource/Effects/Particles/LionPerfMon.h"
+#include "GameSource/Effects/BrnEffectsUtils.h"   // BrnEffects::Utils::ConvertLionColourToVector (DWARF :372)
 #include <cmath>   // floorf / fabsf -- Blend's de-optimised magic-number floor
 
 #include <vectorintrinsics.h>   // native VMX round-to-nearest (vrfin)
@@ -435,65 +436,61 @@ bool cParticleEmitter::ParticleInsert(cParticleBucket* apBucket,
 // 0x8290D6FC), not a simplification opportunity, and a future behaviour change to the guard
 // above would make it live again.
 // ================================================================================================
-bool cParticleEmitter::IsGenerating(cParticleRandomSeed& arSeed,
-                                    const cTime& arStartTime,
-                                    const cTime& arEndTime)
+bool cParticleEmitter::IsGenerating(cParticleRandomSeed& aSeed,
+                                    const cTime& aStartTime,
+                                    const cTime& aEndTime)
 {
+    // DWARF ParticleEmitter.cpp:645..:682: lpTrigger, lPauseTime, lEmitterLife, trigger_start_time, lTimeDiff0,
+    // lTimeDiff1 and (repeat arm) lRepeatTime; the time differences are cTime::GetTimeDiffSeconds and the repeat
+    // clock is seeded with cTime::SetTimeSeconds (`fctiwz`, 0x8290D658). ARTIST reloads the descriptor from the
+    // emitter for every field (0x8290D574, 0x8290D5A4, 0x8290D61C), so each read goes through mpDescriptor.
     const cParticleTrigger* lpTrigger = mpBindings->GetpTrigger();
 
-    // Four rejects, in the console's own order (0x8290D560..0x8290D590).
-    if ((mFlags & KU_FLAG_ACTIVE) == 0)   return false;
-    if (mpDescriptor == 0)          return false;
-    if (lpTrigger == 0)             return false;
-    if (!lpTrigger->IsRunning())          return false;
-
-    const cParticleDescriptor& lrDescriptor = *mpDescriptor;
-
-    const f32 lfPause = arSeed.Build(lrDescriptor.mPauseTime, lrDescriptor.mPauseTimeVariance);
-    const f32 lfLife  = arSeed.Build(lrDescriptor.mEmitterLifeBase,
-                                     lrDescriptor.mEmitterLifeVariance);
-
-    // Seconds since the trigger started, minus the pause -- i.e. seconds INTO the emitter's own
-    // active life, negative while it is still waiting.
-    const s32 liStartTicks = arStartTime.GetTimeDiff(lpTrigger->GetTimeStart());
-    const s32 liEndTicks   = arEndTime.GetTimeDiff(lpTrigger->GetTimeStart());
-    const f32 lfElapsedStart = static_cast<f32>(liStartTicks) * msfOneOverTicksPerSecond - lfPause;
-    const f32 lfElapsedEnd   = static_cast<f32>(liEndTicks)   * msfOneOverTicksPerSecond - lfPause;
-
-    if (lfElapsedStart < 0.0f)
+    // Four rejects, in the console's own order (0x8290D560..0x8290D590), all leaving through the one `li r3,0`.
+    if ((mFlags & KU_FLAG_ACTIVE) != 0 && mpDescriptor != 0 && lpTrigger != 0 && lpTrigger->IsRunning())
     {
-        return false;   // still inside the pause
-    }
+        const f32 lPauseTime = aSeed.Build(mpDescriptor->mPauseTime, mpDescriptor->mPauseTimeVariance);
+        const f32 lEmitterLife = aSeed.Build(mpDescriptor->mEmitterLifeBase, mpDescriptor->mEmitterLifeVariance);
 
-    if ((lrDescriptor.mFlags & cParticleDescriptor::E_FLAG_REPEAT) != 0)
-    {
-        const f32 lfRepeat = arSeed.Build(lrDescriptor.mRepeatTime,
-                                          lrDescriptor.mRepeatTimeVariance);
+        const cTime& trigger_start_time = lpTrigger->GetTimeStart();
+        const f32 lTimeDiff0 = aStartTime.GetTimeDiffSeconds(trigger_start_time) - lPauseTime;
+        const f32 lTimeDiff1 = aEndTime.GetTimeDiffSeconds(trigger_start_time) - lPauseTime;
 
-        if (mLastTime.GetTicks() == 0)
+        // Still inside the pause: false.
+        if (lTimeDiff0 >= 0.0f)
         {
-            // First pass: start the repeat clock at the end of the pause, in ticks.
-            mLastTime = cTime(static_cast<u32>(lfPause * msfTicksPerSecond));
-        }
+            if ((mpDescriptor->mFlags & cParticleDescriptor::E_FLAG_REPEAT) != 0)
+            {
+                const f32 lRepeatTime = aSeed.Build(mpDescriptor->mRepeatTime, mpDescriptor->mRepeatTimeVariance);
 
-        const f32 lfSinceRepeatEnd =
-            static_cast<f32>(arEndTime.GetTimeDiff(mLastTime)) * msfOneOverTicksPerSecond;
-        if (lfSinceRepeatEnd > lfRepeat)
-        {
-            mLastTime = arEndTime;     // a new repetition begins here
-            return true;
-        }
+                if (mLastTime.GetTicks() == 0)
+                {
+                    // First pass: start the repeat clock at the end of the pause, in ticks.
+                    mLastTime.SetTimeSeconds(lPauseTime);
+                }
 
-        const f32 lfSinceRepeatStart =
-            static_cast<f32>(arStartTime.GetTimeDiff(mLastTime)) * msfOneOverTicksPerSecond;
-        return lfSinceRepeatStart < lfLife;
+                if (aEndTime.GetTimeDiffSeconds(mLastTime) > lRepeatTime)
+                {
+                    mLastTime = aEndTime;     // a new repetition begins here
+                    return true;
+                }
+
+                if (aStartTime.GetTimeDiffSeconds(mLastTime) < lEmitterLife)
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                // Non-repeating (ARTIST's exits: one shared `li r3,1` at 0x8290D6D4, one `li r3,0` at 0x8290D70C).
+                if (mpDescriptor->mEmitterLifeInfiniteFlag != 0)  return true;
+                if (lTimeDiff0 <= lEmitterLife)                   return true;
+                if (lTimeDiff0 > 0.0f)                            return false;   // see the banner
+                if (lTimeDiff1 >= 0.0f)                           return true;
+            }
+        }
     }
-
-    // Non-repeating.
-    if (lrDescriptor.mEmitterLifeInfiniteFlag != 0)  return true;
-    if (lfElapsedStart <= lfLife)                    return true;
-    if (lfElapsedStart > 0.0f)                       return false;   // see the banner
-    return lfElapsedEnd >= 0.0f;
+    return false;
 }
 
 // ================================================================================================
@@ -1076,38 +1073,30 @@ void BaseColourWithVarianceBehaviour::Process(const cParticleEmitter::ParticleBu
                                               RenderedParticle& arParticle,
                                               cParticleRandomSeed& arSeed)
 {
-    const s32 liMonitor = gLionPerfMon.miBaseColourVarianceBehaviour;
-    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
+    // DWARF's only local is lMonitor (ParticleEmitter.cpp:823). The console hands both draws the two registers it just
+    // loaded (`lvx128 v1, r31, 0x60` and `lvx128 v2, r31, 0x50`) and stores the result whole at +0x50
+    // (0x8290D774 / 0x8290D7C4).
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miBaseColourVarianceBehaviour);
 
-    // The console hands both draws the same two registers it just loaded (`lvx128 v1, r31, 0x60`
-    // and `lvx128 v2, r31, 0x50`); Vector3Plus and Vector4 are one and the same 16-byte lane
-    // register there, and only the host's type vocabulary distinguishes them, so the four lanes
-    // are carried across by name.
-    const rw::math::vpu::Vector4 lvBase(arData.mvRGBA0.GetVector());
-    const rw::math::vpu::Vector4 lvDiff(arData.mvRGBADiff.GetVector());
-
-    rw::math::vpu::Vector3Plus lvColour;
-    if (arBehaviour.mRGBAVarianceMode == 1)
+    // DWARF's Build / BuildLerp take Vector4 (ParticleRandomSeed.h:117 / :130) and are handed the build data's
+    // Vector3Plus; the host compiler needs the one-register Vector4(VectorIntrinsic) step spelled out (the same
+    // `lvx128 v1 / v2` registers, no code of its own).
+    switch (arBehaviour.mRGBAVarianceMode)
     {
-        lvColour = arSeed.Build(lvBase, lvDiff);
-    }
-    else if (arBehaviour.mRGBAVarianceMode == 2)
-    {
-        lvColour = arSeed.BuildLerp(lvBase, lvDiff);
-    }
-    else
-    {
+    case 1:
+        arParticle.mvColour = arSeed.Build(rw::math::vpu::Vector4(arData.mvRGBA0.GetVector()),
+                                           rw::math::vpu::Vector4(arData.mvRGBADiff.GetVector()));
+        break;
+    case 2:
+        arParticle.mvColour = arSeed.BuildLerp(rw::math::vpu::Vector4(arData.mvRGBA0.GetVector()),
+                                               rw::math::vpu::Vector4(arData.mvRGBADiff.GetVector()));
+        break;
+    default:
         // The default arm does not draw at all: it stores mvRGBA0 straight through
         // (0x8290D76C `lvx128 v0, r31, r11` with r11 == 0x60, then the same store).
-        lvColour = arData.mvRGBA0;
+        arParticle.mvColour = arData.mvRGBA0;
+        break;
     }
-
-    arParticle.mvColour.x = static_cast<f32>(lvColour.GetX());
-    arParticle.mvColour.y = static_cast<f32>(lvColour.GetY());
-    arParticle.mvColour.z = static_cast<f32>(lvColour.GetZ());
-    arParticle.mvColour.w = static_cast<f32>(lvColour.GetPlus());
-
-    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1165,7 +1154,7 @@ void AlphaFadeBehaviour::Process(const cParticleEmitter::ParticleBuildData& arDa
         lfAlpha = 1.0f - (lfLife - lfFadeOut) / (1.0f - lfFadeOut);
     }
 
-    arParticle.mvColour.w = arParticle.mvColour.w * lfAlpha;
+    arParticle.mvColour.mV.w = arParticle.mvColour.mV.w * lfAlpha;
 
     CgsDev::PerfMonCpu::StopMonitor(liMonitor);
 }
@@ -1578,91 +1567,51 @@ void DragBehaviour::Process(const cParticleEmitter::ParticleBuildData& arData,
 //
 //   arParticle.mvColour *= that                                  (`lvx/vmulfp128/stvx` @+0x50)
 //
-// ⭐ THE SEARCH IS FOUR-WAY UNROLLED IN THE BINARY AND RE-ROLLED HERE. asm 0x8290FA34..0x8290FA78
-// is the four-at-a-time body (four `lfs`/`fcmpu`/`bge` pairs into four distinct
-// `addi r11, r11, 1|2|3` landing pads) and 0x8290FA84..0x8290FAA8 is the one-at-a-time remainder
-// the `blt cr6, loc_8290FA7C` head jumps straight to when mColourSteps < 4. Both compute the same
-// index; per the project's de-optimisation rule they are one loop here.
+// DWARF's locals (ParticleEmitter.cpp:892..:920): lMonitor (PerfMonCpuHelper), lColourScale (Vector4),
+// lfLifeScale, i, and in the interpolating arm lTimeAtoB / lLocalScale / lLocalScaleNormalised / lColourA /
+// lColourB; the lerp is rw::math::vpu::Lerp (vector4_operation_inline.h:315). Both colour reads are
+// BrnEffects::Utils::ConvertLionColourToVector, which ARTIST expands: `vcfux 0` then `vmulfp128` by the
+// 1/255 splat K_VECFLOAT_ONEOVER255 (0x82FAC100, the CRT thunk 0x82C4A110 builds it from flt_82010C1C).
 //
-// ⭐ THE 1/255 IS READ, NOT ASSUMED. unk_82FAC100 is a dynamically-initialised .bss splat: the
-// CRT thunk at 0x82C4A110 does `lfs f0, flt_82010C1C` / `vspltw` / `stvx128 -> 0x82FAC100`, and
-// flt_82010C1C reads 0x3B808081 == 0.003921568859368563. That is the SAME constant
-// cParticleBehaviour::Build @0x8290B044 already uses under the name KF_COLOUR_U8_TO_UNIT, and the
-// lane order is the same one it establishes -- lane0 == word&0xFF, which on this host is the
-// cColour8's first named channel (see ParticleBehaviour.cpp's colour banner).
-//
-// ⚠ THE LERP IS `vmaddfp v0, v0, v13, v12` AT 0x8290FC20, WHICH IS RAW FIELD ORDER: vD=v0,
-// vA=v0, vB=v13, vC=v12, i.e. v0 = vA*vC + vB = (c1 - c0)*t + c0. Reading it left to right would
-// give (c1-c0)*c0 + t, which is not a colour.
+// ⭐ THE SEARCH IS FOUR-WAY UNROLLED BY THE COMPILER. asm 0x8290FA34..0x8290FA78 is the four-at-a-time
+// body and 0x8290FA84..0x8290FAA8 the one-at-a-time remainder; the source is the one loop.
 // ------------------------------------------------------------------------------------------------
 struct ColourStepsBehaviour
 {
-    static void Process(const cParticleBehaviour& arBehaviour, RenderedParticle& arParticle);
+    static void Process(const cParticleBehaviour& lpBhv, RenderedParticle& lRenderedParticle);
 };
 
-namespace
+void ColourStepsBehaviour::Process(const cParticleBehaviour& lpBhv, RenderedParticle& lRenderedParticle)
 {
-// `clrlwi`/`extrwi`/`srwi` + `vcfux ..., 0` + `vmulfp128 <1/255>`: the four bytes of the packed
-// colour, low byte first, as unit floats. Lane order pinned by cParticleBehaviour::Build's own
-// unpack at 0x8290B070..0x8290B090.
-inline void UnpackColour8ToUnit(const cColour8& arColour, f32 aafOut[4])
-{
-    // 0.003921568859368563f is the float 0x3B808081 at 0x82010C1C (flt_82010C1C), the same value as
-    // KF_COLOUR_U8_TO_UNIT.
-    aafOut[0] = static_cast<f32>(arColour.GetR()) * 0.003921568859368563f;
-    aafOut[1] = static_cast<f32>(arColour.GetG()) * 0.003921568859368563f;   // 0x82010C1C
-    aafOut[2] = static_cast<f32>(arColour.GetB()) * 0.003921568859368563f;   // 0x82010C1C
-    aafOut[3] = static_cast<f32>(arColour.GetA()) * 0.003921568859368563f;   // 0x82010C1C
-}
-}  // namespace
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miColourStepsBehaviour);
 
-void ColourStepsBehaviour::Process(const cParticleBehaviour& arBehaviour,
-                                   RenderedParticle& arParticle)
-{
-    const s32 liMonitor = gLionPerfMon.miColourStepsBehaviour;
-    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
-
-    const u32 luSteps = arBehaviour.mColourSteps;
-    const f32 lfLife  = arParticle.mvTimeScaleAndLifeScale.y;
-
-    // The re-rolled four-way-unrolled search (see the banner).
-    u32 luIndex = 0;
-    while (luIndex < luSteps && arBehaviour.mRGBATime[luIndex] < lfLife)
+    rw::math::vpu::Vector4 lColourScale;
+    const f32 lfLifeScale = lRenderedParticle.mvTimeScaleAndLifeScale.y;
+    u32 i = 0;
+    while (i < lpBhv.mColourSteps && lpBhv.mRGBATime[i] < lfLifeScale)
     {
-        ++luIndex;
+        ++i;
     }
 
-    f32 lafRamp[4];
-    if (luIndex == 0)
+    if (i == 0)
     {
-        UnpackColour8ToUnit(arBehaviour.mColourStepRGBA[0], lafRamp);
+        lColourScale = BrnEffects::Utils::ConvertLionColourToVector(lpBhv.mColourStepRGBA[0]);
     }
-    else if (luIndex >= luSteps)
+    else if (i >= lpBhv.mColourSteps)
     {
-        UnpackColour8ToUnit(arBehaviour.mColourStepRGBA[luSteps - 1], lafRamp);
+        lColourScale = BrnEffects::Utils::ConvertLionColourToVector(lpBhv.mColourStepRGBA[lpBhv.mColourSteps - 1]);
     }
     else
     {
-        f32 lafLo[4];
-        f32 lafHi[4];
-        UnpackColour8ToUnit(arBehaviour.mColourStepRGBA[luIndex - 1], lafLo);
-        UnpackColour8ToUnit(arBehaviour.mColourStepRGBA[luIndex], lafHi);
-
-        const f32 lfTimeLo = arBehaviour.mRGBATime[luIndex - 1];
-        const f32 lfWeight = (lfLife - lfTimeLo) / (arBehaviour.mRGBATime[luIndex] - lfTimeLo);
-
-        for (u32 luLane = 0; luLane < 4; ++luLane)
-        {
-            lafRamp[luLane] = (lafHi[luLane] - lafLo[luLane]) * lfWeight + lafLo[luLane];
-        }
+        const f32 lTimeAtoB = lpBhv.mRGBATime[i] - lpBhv.mRGBATime[i - 1];
+        const f32 lLocalScale = lfLifeScale - lpBhv.mRGBATime[i - 1];
+        const f32 lLocalScaleNormalised = lLocalScale / lTimeAtoB;
+        const rw::math::vpu::Vector4 lColourA = BrnEffects::Utils::ConvertLionColourToVector(lpBhv.mColourStepRGBA[i - 1]);
+        const rw::math::vpu::Vector4 lColourB = BrnEffects::Utils::ConvertLionColourToVector(lpBhv.mColourStepRGBA[i]);
+        lColourScale = rw::math::vpu::Lerp(lColourA, lColourB, rw::math::vpu::VecFloat(lLocalScaleNormalised));
     }
 
-    arParticle.mvColour.x = arParticle.mvColour.x * lafRamp[0];
-    arParticle.mvColour.y = arParticle.mvColour.y * lafRamp[1];
-    arParticle.mvColour.z = arParticle.mvColour.z * lafRamp[2];
-    arParticle.mvColour.w = arParticle.mvColour.w * lafRamp[3];
-
-    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
+    lRenderedParticle.mvColour = rw::math::vpu::Vector4(lRenderedParticle.mvColour.GetVector()) * lColourScale;
 }
 
 // ------------------------------------------------------------------------------------------------

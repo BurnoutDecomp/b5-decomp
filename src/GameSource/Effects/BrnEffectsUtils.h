@@ -71,7 +71,7 @@ extern const VecFloat K_VECFLOAT_ONEOVER255;          // BrnEffectsUtils.h:45   
 // ConvertLionColourToVector (:372, locals :376..:378 the integer/vector union, :387 lColour8888, :388 lColour0_255,
 // :389 lColour): the four channels as words (R lane 0), converted with `vcfux 0` and scaled by K_VECFLOAT_ONEOVER255
 // (the 0x82FAC100 splat the ARTIST code loads, `vmulfp128`).
-inline rw::math::vpl::VectorIntrinsic ConvertLionColourToVector(const cColour8& lLionColour)
+inline rw::math::vpl::VectorIntrinsic ConvertLionColourToVector(cColour8 lLionColour)
 {
     union
     {

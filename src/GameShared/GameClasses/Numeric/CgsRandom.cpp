@@ -122,19 +122,7 @@ namespace CgsNumeric
     // value is LANE 0 of the quad already there (`lvx128` + `vperm` splat of word 0, then
     // `vsubfp` 1.0), ONE LCG step refills that one lane from the OLD seed's high word, and the
     // cursor becomes slot + 1. It is RandomFloat() on the vector slot, not RandomVector().
-    rw::math::vpu::VecFloat Random::RandomVecFloat()
-    {
-        const u32 luSlot = (muOldestBufferIndex + 3) & 4;
-        const f32 lfRandomFraction = mafFloatBuffer[luSlot] - 1.0f;
-        const u64 luOldSeed = muSeed;
-
-        muSeed = luOldSeed * KU_RANDOM_MULTIPLIER + 1;
-        mauIntegerBuffer[luSlot] =
-            ConvertUnsignedFixed32ToFloatRepresentation(static_cast<u32>(luOldSeed >> 32));
-        muOldestBufferIndex = luSlot + 1;
-
-        return rw::math::vpu::VecFloat(lfRandomFraction);
-    }
+    // (The body moved into the class, CgsRandom.h: DWARF CgsRandom.h:94 defines it inline.)
 
     // The bounded VECTOR draw (X360 0x822214F8..0x82221628):
     //   slot = (muOldestBufferIndex + 3) & 4       addi r8,r7,3 ; rlwinm r8,r8,0,29,29

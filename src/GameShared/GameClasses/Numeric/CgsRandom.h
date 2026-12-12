@@ -41,6 +41,9 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "SDKs/EATech/include/rw/math/vpu/vec_float.h"   // VecFloat -- RandomVecFloat's header-inline body (DWARF CgsRandom.h:94)
+#include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"   // VecFloat operator-
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"             // GetVecFloat_One
 
 struct cParticleRandomSeed;
 
@@ -212,7 +215,20 @@ public:
     // DWARF CgsRandom.h:94. Header-inline on the console; the vector-slot draw
     // PlaceOnTrackManager::GetValuesForCarSelect @0x822D3470 expands (see CgsRandom.cpp).
     // Returns the [0, 1) fraction, splatted, like RandomFloat().
-    rw::math::vpu::VecFloat RandomVecFloat();
+    rw::math::vpu::VecFloat RandomVecFloat()
+    {
+        // DWARF's locals (_compile/Lion_Unity.cpp:4253, CgsRandom.h:432 / :434): luOldestBufferIndex, lvResultPlusOne.
+        // ARTIST: the vector slot is (muOldestBufferIndex + 3) & 4, the value lane 0 of the quad already there
+        // (`lvx128` + `lvsl` / `vperm` splat of word 0 = VecFloat(const float&), then `vsubfp` by
+        // GetVecFloat_One: cParticleRandomSeed::BuildLerp 0x8290A818..0x8290A854, no out-of-line copy), ONE LCG
+        // step refills that one lane from the OLD seed's high word, and the cursor becomes slot + 1.
+        const u32 luOldestBufferIndex = (muOldestBufferIndex + 3) & 4;
+        const rw::math::vpu::VecFloat lvResultPlusOne(mvVector[luOldestBufferIndex >> 2], 0);
+        mauIntegerBuffer[luOldestBufferIndex] = ConvertUnsignedFixed32ToFloatRepresentation(RandomUInt());
+        muOldestBufferIndex = luOldestBufferIndex + 1;
+
+        return lvResultPlusOne - rw::math::vpu::GetVecFloat_One();
+    }
     f32  RandomSignedFloat();
 
     // ADDITIVE 2026-08-01 (DWARF CgsRandom.h:143/:148/:153) -- the bounded VECTOR draws of the
@@ -236,6 +252,7 @@ private:
     {
         f32 mafFloatBuffer[KU_FLOAT_BUFFER_SIZE];
         u32 mauIntegerBuffer[KU_FLOAT_BUFFER_SIZE];
+        rw::math::vpu::VectorIntrinsic mvVector[2];   // DWARF CgsRandom.h:182 (the third union member)
     };
     u64 muSeed;
     u32 muOldestBufferIndex;

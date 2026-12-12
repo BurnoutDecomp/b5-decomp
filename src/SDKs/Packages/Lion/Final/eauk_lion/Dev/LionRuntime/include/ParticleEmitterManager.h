@@ -96,6 +96,11 @@ public:
     // are on it. cParticleRender::Render @0x82914860 reads the list head directly
     // (`lwz r30, 0x18(r30)`) and walks it through each emitter's own next pointer; inline by
     // construction, like every other accessor on this class.
+    // DWARF ParticleEmitterManager.h:88 (body ParticleEmitterManager.cpp:123, local lpEmit :125): the used emitter
+    // playing arDescriptor, or null. ARTIST has no out-of-line copy: Register expands it (the used-list scan at
+    // 0x829135E8..0x829135FC) and the PS3 Register calls it at ParticleEmitterManager.cpp:158.
+    cParticleEmitter* FindEmitter(const cParticleDescriptor& descriptor) const;
+
     cParticleEmitter* GetpUsed() const { return mpUsed; }
     u32 GetUsedCount() const           { return mUsedCount; }
 

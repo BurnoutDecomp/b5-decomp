@@ -106,6 +106,13 @@ struct cTime
     // signed-compares `now - bucket->mLatestBirthTime`.
     s32 GetTimeDiff(const cTime& arEarlier) const { return mTicks - arEarlier.mTicks; }
 
+    // cTime.h:85. GetTimeDiff in seconds: ARTIST's IsGenerating 0x8290D5C0..0x8290D608 subtracts the two stamps
+    // (`subf` / `extsw`), converts with `fcfid` / `frsp` and multiplies by msfOneOverTicksPerSecond (0x82F369A8).
+    f32 GetTimeDiffSeconds(const cTime& arEarlier) const
+    {
+        return static_cast<f32>(GetTimeDiff(arEarlier)) * msfOneOverTicksPerSecond;
+    }
+
     // DecFIGS cTime.h:205. ARTIST 0x82908824 compares the two signed trigger times.
     bool operator<(const cTime& arOther) const { return mTicks < arOther.mTicks; }
 

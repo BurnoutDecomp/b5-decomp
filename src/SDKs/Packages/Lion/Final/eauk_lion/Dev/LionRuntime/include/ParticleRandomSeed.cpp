@@ -97,23 +97,8 @@ void cParticleRandomSeed::Update()
 rw::math::vpu::Vector3Plus cParticleRandomSeed::BuildLerp(rw::math::vpu::Vector4 avBase,
                                                           rw::math::vpu::Vector4 avRange)
 {
-    using rw::math::vpu::Splat;
-    using rw::math::vpu::Vector3Plus;
-    using rw::math::vpu::Vector4;
-
-    const s32 liMonitor = gLionPerfMon.miRandomSeedBuild;
-    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
-
-    const u32 luSlot = (mCgsRandom.muOldestBufferIndex + 3) & 4;
-    const f32 lfRandom = mCgsRandom.mafFloatBuffer[luSlot] - 1.0f;
-    mCgsRandom.mauIntegerBuffer[luSlot] = CgsNumeric::Random::ConvertUnsignedFixed32ToFloatRepresentation(
-        static_cast<u32>(mCgsRandom.muSeed >> 32));
-    mCgsRandom.muSeed = mCgsRandom.muSeed * CgsNumeric::KU_RANDOM_MULTIPLIER + 1;
-    mCgsRandom.muOldestBufferIndex = luSlot + 1;
-
-    const Vector4 lvResult = avBase + avRange * Splat(lfRandom);
-    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
-    return Vector3Plus(lvResult.GetVector());
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miRandomSeedBuild);
+    return rw::math::vpu::Vector3Plus((avBase + avRange * mCgsRandom.RandomVecFloat()).GetVector());
 }
 
 // ================================================================================================

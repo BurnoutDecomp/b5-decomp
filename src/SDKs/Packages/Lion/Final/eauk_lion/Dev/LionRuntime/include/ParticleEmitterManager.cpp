@@ -86,25 +86,20 @@ void cParticleEmitterManager::AppInit(EA::Allocator::ITaggedAllocator* apAllocat
 // cParticleEmitterManager::Register @ 0x82913590
 cParticleEmitter* cParticleEmitterManager::Register(cParticleDescriptor* apDescriptor)
 {
-    // DWARF ParticleEmitterManager.cpp:150 lists the one local lpEmit, which the used-list scan, the free-list pop
-    // and the result all use. ARTIST tests GetBehaviours() and Material() straight off the descriptor with signed
-    // compares (cmpwi 0x829135B8 / 0x829135C4) and returns a literal 0 when the guards or the free list fail
-    // (li r3,0 at 0x829135A8 and 0x8291365C).
+    // DWARF ParticleEmitterManager.cpp:150 lists the one local lpEmit. ARTIST tests GetBehaviours() and Material()
+    // straight off the descriptor with signed compares (cmpwi 0x829135B8 / 0x829135C4) and returns a literal 0 when
+    // the guards or the free list fail (li r3,0 at 0x829135A8 and 0x8291365C). PS3 (0xD42C28, lines :152..:188):
+    // the flag test (:155) calls FindEmitter (:158), then lpEmit = mpFree (:162). The result of the call is kept in
+    // lpEmit (a bare discarded call lets the XDK delete the scan, which ARTIST keeps at 0x829135E8..0x829135FC).
+    // Remaining difference (94.2): ARTIST returns a literal `li r3,0; b` on the empty free list (0x8291365C) and
+    // places the beq straight after the free-head test; every spelling tried (early returns, explicit else) scores lower.
     cParticleEmitter* lpEmit = 0;
     if (apDescriptor && apDescriptor->GetBehaviours() && apDescriptor->Material())
     {
-        // Behaviour flag 0x1000 gates a scan of the used list for an emitter already playing
-        // this descriptor. The release build computes the match but discards it (its result
-        // was consumed only in a debug path ARTIST dropped); reproduced here for branch fidelity.
+        // Behaviour flag 0x1000 gates the used-list scan (FindEmitter, expanded by the XDK).
         if ((apDescriptor->GetBehaviours()->mFlags & KU_BEHAVIOUR_FLAG_SINGLE_INSTANCE) != 0)
         {
-            for (lpEmit = mpUsed; lpEmit != 0; lpEmit = lpEmit->GetNextEmitter())
-            {
-                if (lpEmit->GetDescriptor() == apDescriptor)
-                {
-                    break;
-                }
-            }
+            lpEmit = FindEmitter(*apDescriptor);
         }
 
         // Pop the head of the free list; the pool may be exhausted.
@@ -122,6 +117,19 @@ cParticleEmitter* cParticleEmitterManager::Register(cParticleDescriptor* apDescr
         }
     }
     return lpEmit;
+}
+
+// cParticleEmitterManager::FindEmitter (DWARF ParticleEmitterManager.cpp:123, local lpEmit :125; no ARTIST copy)
+cParticleEmitter* cParticleEmitterManager::FindEmitter(const cParticleDescriptor& descriptor) const
+{
+    for (cParticleEmitter* lpEmit = mpUsed; lpEmit != 0; lpEmit = lpEmit->GetNextEmitter())
+    {
+        if (lpEmit->GetDescriptor() == &descriptor)
+        {
+            return lpEmit;
+        }
+    }
+    return 0;
 }
 
 // cParticleEmitterManager::RegisterSubEmitter @ 0x82913668

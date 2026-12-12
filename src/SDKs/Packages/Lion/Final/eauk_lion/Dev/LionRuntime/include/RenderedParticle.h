@@ -55,6 +55,7 @@
 
 #include "types.hpp"
 #include "SDKs/Packages/Lion/Final/eauk_common/Maths/Vector.h"   // cVector -- the lane type
+#include "SDKs/EATech/include/rw/math/vpu/vector3plus.h"          // rw::math::vpu::Vector3Plus (mvColour, DWARF :56)
 
 #include <cstddef>   // offsetof
 
@@ -70,7 +71,9 @@ struct RenderedParticle
     cVector mLocatorVel;              // +0x20  RenderedParticle.h:52
     cVector mvRotPlusFrame;           // +0x30  RenderedParticle.h:53
     cVector mvSizePlusNextFrame;      // +0x40  RenderedParticle.h:54
-    cVector mvColour;                 // +0x50  RenderedParticle.h:56
+    // DWARF RenderedParticle.h:56 `Vector3Plus mvColour` (the owning type). The other six members stay
+    // cVector until each one's users move.
+    rw::math::vpu::Vector3Plus mvColour;   // +0x50  RenderedParticle.h:56
     cVector mvTimeScaleAndLifeScale;  // +0x60  RenderedParticle.h:58 (DWARF Vector2 -- only
                                       //        the x/y lanes are ever named; see below)
 

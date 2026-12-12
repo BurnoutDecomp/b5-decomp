@@ -600,8 +600,10 @@ void cParticleRender::EmitterCubeRender(const EffectsVertexBufferLocked& arVerte
             const __vector4 lvDelta = __vsubfp(__lvx(&laParticles[i].mPos, 0), __lvx(&mCamPos, 0));
             const f32 lfDistance = __vmsum3fp(lvDelta, lvDelta).v[0] * lfInvSpanSquared;
             const f32 lfWeight = static_cast<f32>(__fsel(1.0f - lfDistance, lfDistance, 1.0f));
-            const f32 lfAlpha = laParticles[i].mvColour.w;
-            laParticles[i].mvColour.w = lfAlpha - (lfWeight * lfAlpha) * 0.85f;
+            // 0.85f is ARTIST's .data constant 0x82F357F4 (read through its base register in EmitterCubeRender
+            // 0x829140C4); DWARF lists the local `lAlpha` for this function.
+            const f32 lAlpha = laParticles[i].mvColour.mV.w;
+            laParticles[i].mvColour.mV.w = lAlpha - (lfWeight * lAlpha) * 0.85f;   // 0x82F357F4
         }
         if (luCount != 0)
         {

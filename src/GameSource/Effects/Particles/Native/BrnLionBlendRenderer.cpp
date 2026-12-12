@@ -289,7 +289,9 @@ namespace
     // bright here -- the red channel is already clamped by the x511 the artist asked for, and the
     // alpha really is 1.0. Look at colourScale (pinned 1.0 while BridgeRendererToEffects
     // @0x823C1168 is unreconstructed) and the missing quarter-res particle buffer instead.
-    inline renderengine::RGBA8 ConvertVector4ToRwRgbaOverbright(const cVector& arColour)
+    // The parameter is DWARF's VectorIntrinsicInParam (BrnEffectsUtils.h:16); the caller's RenderedParticle::mvColour is
+    // DWARF's Vector3Plus, which converts to it.
+    inline renderengine::RGBA8 ConvertVector4ToRwRgbaOverbright(rw::math::vpl::VectorIntrinsicInParam arColour)
     {
         const rw::math::vpu::Vector4& lrScale = BrnEffects::Utils::K_VECTOR4_511_511_511_255;
         const f32 lfMax = BrnEffects::Utils::K_VECFLOAT_255.mV.x;
@@ -946,7 +948,7 @@ void LionBlendRenderer::RenderTilts(EffectsVertexBufferIterator& arIterator,
                     lfAlpha = 1.0f;
                 }
             }
-            lrPart.mvColour.w = lfAlpha;
+            lrPart.mvColour.mV.w = lfAlpha;
 
             // asm 0x82283530..0x8228358C -- the flat quad through the camera basis, planted at
             // the segment midpoint. Only mCameraTransform's three basis rows are used; the
@@ -1096,8 +1098,6 @@ void LionBlendRenderer::RenderTilts(EffectsVertexBufferIterator& arIterator,
                 // asm 0x82283868..0x82283950 -- the same angle window as the sprite loop, but
                 // the ramp is inverted and the result MULTIPLIES the particle's own alpha
                 // after being floored at END_ON_ALPHA_FADE.
-                const f32 lfInAlpha = lrPart.mvColour.w;
-
                 const rw::math::vpu::Vector3 lvMid =
                     rw::math::vpu::Lerp(lvEnd0, lvEnd1, 0.5f);
 
@@ -1128,7 +1128,7 @@ void LionBlendRenderer::RenderTilts(EffectsVertexBufferIterator& arIterator,
                 {
                     lfOutAlpha = lfEndOnAlphaFade;
                 }
-                lrPart.mvColour.w = lfOutAlpha * lfInAlpha;
+                lrPart.mvColour.mV.w = lfOutAlpha * lrPart.mvColour.mV.w;
             }
 
             // asm 0x82283954..0x82283998 -- the four corners, already in world space.

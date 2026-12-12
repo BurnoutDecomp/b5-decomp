@@ -427,17 +427,12 @@ void cParticleBehaviour::Build()
     BuildColourSteps();
 
     // Alpha-fade reciprocals (asm 0x8290B168..0x8290B1C4).
-    const f32 lAlphaFadeIn = mAlphaFadeIn;       // *(this+632)
     mZero = 0.0f;                                // *(this+616)
-    mAlphaFadeInInv = (lAlphaFadeIn == 0.0f) ? 1.0f : (1.0f / lAlphaFadeIn);
+    mAlphaFadeInInv = (mAlphaFadeIn != 0.0f) ? (1.0f / mAlphaFadeIn) : 1.0f;
 
-    const f32 lAlphaFadeOut = mAlphaFadeOut;     // *(this+636)
-    const f32 lOneMinusFadeOut = 1.0f - lAlphaFadeOut;
-    mAlphaFadeOutPlusInvOneMinusAlphaFadeOut = lAlphaFadeOut + lOneMinusFadeOut;
-    f32 lInvOneMinusFadeOut = 1.0f;
-    if (lOneMinusFadeOut != 0.0f)
-        lInvOneMinusFadeOut = 1.0f / lOneMinusFadeOut;
-    mNegInvOneMinusAlphaFadeOut = -lInvOneMinusFadeOut;
+    f32 c0 = 1.0f - mAlphaFadeOut;   // DWARF ParticleBehaviour.cpp:421 `FP32 c0` (FP32 is f32)
+    mAlphaFadeOutPlusInvOneMinusAlphaFadeOut = mAlphaFadeOut + c0;
+    mNegInvOneMinusAlphaFadeOut = -((c0 != 0.0f) ? (1.0f / c0) : 1.0f);
 
     // Near-zero divisor guards (asm 0x8290B1C8..0x8290B1D8 store 1e-30 to all four).
     mDivisors[3] = 1.0e-30f;
