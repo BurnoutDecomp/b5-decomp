@@ -1067,11 +1067,12 @@ s32 ThinTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
     lpResult->lineParam *= inv;
     // Load the normalised parameter at 0x82BB9FF8 and hold the position
     // computed at 0x82BBA018 across the volume-parameter store.
-    // STUCK: XDK allocates the two vector output offsets in the reverse
-    // registers at 0x82BB9FB4 and 0x82BB9FC4; the stores target the same fields.
+    // Statement order: the position is written before the volume parameter. ARTIST's two index registers for the final
+    // stvx128 pair (li r7,0x30 at 0x82BB9FB4, li r8,0x10 at 0x82BB9FC4) come out in this order only when the position
+    // store is the first of the two (the other order swaps the two li); the stores themselves are unchanged.
     const VecFloat time(lpResult->lineParam);
-    lpResult->volParam = Vector3(inv * u, inv * v, 0.0f); // ARTIST 0x82001CC0
     lpResult->position = MultAdd(aLineDelta, Vector3(time.mV), aLineStart);
+    lpResult->volParam = Vector3(inv * u, inv * v, 0.0f); // ARTIST 0x82001CC0
     return 1;
 }
 

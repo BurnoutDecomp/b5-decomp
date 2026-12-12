@@ -163,14 +163,17 @@ namespace
 // ---------------------------------------------------------------------------
 RwBool CapsuleVolume::CreateGPInstance(GPInstance& arInst, const Matrix44Affine* lpTransform) const
 {
-    // ARTIST 0x82BAF6F4-0x82BAF760 transforms the axis and centre
-    // independently, with the translation applied only to the centre.
+    // ARTIST 0x82BAF6F4-0x82BAF760 composes the capsule's matrix with the caller's (rwmath Mult(Matrix44Affine,
+    // Matrix44Affine): the capsule row's x / y / z splats multiply the caller's rows, splat first, 0x82BAF730 mulfp128 v8,v8,v12)
+    // and keeps only the z axis and the translation row, as GetBBox 0x82BAF9C8 does; the rows it drops are dead code (71.9 with a
+    // TransformVector / TransformPoint pair, 80.6 composed).
     Vector3 axis;
     Vector3 centre;
     if (lpTransform)
     {
-        axis = math::vpu::TransformVector(mTransform.GetZ(), *lpTransform);
-        centre = math::vpu::TransformPoint(mTransform.GetW(), *lpTransform);
+        const math::vpu::Matrix44Affine lCombined = math::vpu::Mult(mTransform, *lpTransform);
+        axis = lCombined.zAxis;
+        centre = lCombined.wAxis;
     }
     else
     {
