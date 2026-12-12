@@ -60,12 +60,15 @@ namespace CgsInput
         };
     }
 
-    namespace Device
+    // DWARF CgsInputDevice.h:45 `struct Device`: the base of every input device. It owns the type and the wheel
+    // force-feedback spring (h:104 / h:105) and nests the type enum and the spring record. DevicePS3Pad derives
+    // from it (CgsInputDevicePS3Pad.h), and the X360 pad lays its +0x04 / +0x08 words out the same way
+    // (DeviceX360Pad::Update reads meType at +4 and the spring pair at +8 / +0xC).
+    struct Device
     {
-        // CgsInput::Device::EType -- DWARF CgsInputDevice.h:12 (verbatim). The type byte a device
-        // is bound with: the XInput SubType the X360 ManagerX360 scan reads (XINPUT_DEVSUBTYPE_GAMEPAD
-        // 1, _WHEEL 2) and the `cmpwi r11, 2` wheel test of DeviceX360Pad::Update / SetRumble and
-        // InputPads::UpdatePadRumble.
+        // CgsInput::Device::EType -- DWARF CgsInputDevice.h:48 (verbatim). The type a device is bound with: the
+        // XInput SubType the X360 ManagerX360 scan reads (XINPUT_DEVSUBTYPE_GAMEPAD 1, _WHEEL 2) and the
+        // `cmpwi r11, 2` wheel test of DeviceX360Pad::Update / SetRumble and InputPads::UpdatePadRumble.
         enum EType : s32
         {
             E_NO_DEVICE_TYPE    = 0,
@@ -74,43 +77,30 @@ namespace CgsInput
             E_NUM_DEVICE_TYPES  = 3
         };
 
-        // CgsInput::Device::WheelFFSpring - the wheel force-feedback "spring" centring
-        // parameters the post-world input pass copies out of the vehicle output interface
-        // and republishes for the rumble/FFB driver.
-        //
-        // SIZE FROM ASM: PostWorldInputBuffer::Set/GetWheelFFSpring (X360 0x823B0F80 / 0x828E6C80)
-        // and the InputModule::PostWorldUpdate consumer (0x828F8478) move exactly two 32-bit
-        // words (`lwz`/`stw` pairs at +0 and +4) -- so the record is 8 bytes. The producer is the
-        // vehicle output interface (DoUpdate_InputPostWorld passes `Veh + 2164`).
-        //
-        // FLAGGED: the two words are copied as raw 32-bit words (the X360 compiler emitted integer
-        // load/store for this trivially-copyable POD), so the asm does not prove float vs int. The
-        // FFB "spring" domain (a centring force + its strength/damping coefficient) makes a
-        // {coefficient, saturation} float pair the most likely intent; modelled as two f32 with
-        // inferred names. Promote names/types when the vehicle-output WheelFFSpring producer TU
-        // (the +2164 sub-record of BrnVehicleOutputInterface) lands. Size must stay 8 bytes.
-        //
-        // ⭐ 2026-08-03 (VehiclePhysics own-block wave): the DWARF NAMES ARE NOW KNOWN and they are
-        // NOT these. references/DecFIGS/dwarfdump/.../Input/Devices/CgsInputDevice.h:57-63 declares
-        //     struct WheelFFSpring { float32_t mfStrength; float32_t mfOffset; }
-        // -- two f32, so the SIZE and the TYPES above are confirmed (and independently so: the
-        // producer VehiclePhysics::UpdateDriving @0x82638720/@0x826387D0 writes them with `stfs` at
-        // this+0x13D0 and this+0x13D4, floats, and VehiclePhysics::mbRollingInAir sits at 0x13D8).
-        // Only the two NAMES are wrong, and "offset" (a centring offset) is a different quantity
-        // from "saturation". NOT renamed here: this type has consumers in the input layer outside
-        // this wave's scope, and a rename is a mechanical follow-up, not a discovery.
+        // CgsInput::Device::WheelFFSpring -- DWARF CgsInputDevice.h:57: two f32 (mfStrength, mfOffset), 8 bytes. The
+        // post-world input pass copies it out of the vehicle output interface (PostWorldInputBuffer::Set/GetWheelFFSpring
+        // X360 0x823B0F80 / 0x828E6C80 move exactly two 32-bit words; the producer VehiclePhysics::UpdateDriving
+        // writes them with `stfs` at this+0x13D0 / +0x13D4) and republishes it for the rumble/force-feedback driver.
         struct WheelFFSpring
         {
-            f32 mfSpringCoefficient;   // +0x00  DWARF name: mfStrength
-            f32 mfSpringSaturation;    // +0x04  DWARF name: mfOffset
+            f32 mfStrength;   // +0x00  DWARF CgsInputDevice.h:59
+            f32 mfOffset;     // +0x04  DWARF CgsInputDevice.h:60
 
-            // Inlined by PostWorldInputBuffer::Construct (DecFIGS CgsInputModuleIO.cpp:91 call
-            // list) and the race-car output buffer's Construct.
+            // DWARF CgsInputDevice.h:63; inlined by PostWorldInputBuffer::Construct (DecFIGS CgsInputModuleIO.cpp:91
+            // call list) and the race-car output buffer's Construct.
             void Construct()
             {
-                mfSpringCoefficient = 0.0f;
-                mfSpringSaturation  = 0.0f;
+                mfStrength = 0.0f;
+                mfOffset   = 0.0f;
             }
         };
-    }
+
+        // DWARF CgsInputDevice.h:100: a plain copy of the spring record into the device (the two-word lwz / stw pair
+        // UpdatePadRumble emits at 0x828EFF44..0x828EFF50).
+        void SetWheelFFSpring(const WheelFFSpring& lSpring) { mWheelFFSpring = lSpring; }
+
+    protected:
+        EType         meType;            // DWARF h:104
+        WheelFFSpring mWheelFFSpring;    // DWARF h:105
+    };
 }

@@ -46,11 +46,11 @@ namespace CgsInput
     // meDeviceType holds the XInput device sub-type UpdateConnectedDevices resolves from
     // XINPUT_CAPABILITIES::SubType (1 == gamepad, 2 == wheel); it is later passed straight to
     // DeviceX360Pad::BindToPort as its leType argument. maState is the raw 16-byte XINPUT_STATE
-    // buffer XInputGetState fills (at record +0x04). mbConnected is the live connection flag.
+    // XINPUT_STATE XInputGetState fills (at record +0x04). mbConnected is the live connection flag.
     struct ManagerX360Device
     {
-        s32 meDeviceType;   // +0x00  XInput SubType (0 none / 1 gamepad / 2 wheel); passed as leType to the pad
-        u8  maState[16];    // +0x04  raw XINPUT_STATE polled by XInputGetState
+        Device::EType meDeviceType;   // +0x00  XInput SubType (0 none / 1 gamepad / 2 wheel); passed as leType to the pad (DWARF CgsInputManagerPS3.h:69)
+        XINPUT_STATE mState; // +0x04  the XINPUT_STATE (16 bytes) XInputGetState fills
         u8  mbConnected;    // +0x14  1 when the slot currently has a device, 0 otherwise
         u8  mau8Pad15[3];   // +0x15  align to the 24-byte stride
     };
@@ -72,7 +72,7 @@ namespace CgsInput
                 mapBoundPads[luPort] = 0;
             for (u32 luPort = 0; luPort < KU_NUMBER_OF_INPUT_PORTS; ++luPort)
             {
-                maDevices[luPort].meDeviceType = 0;
+                maDevices[luPort].meDeviceType = Device::E_NO_DEVICE_TYPE;
                 maDevices[luPort].mbConnected = 0;
             }
         }
@@ -86,7 +86,7 @@ namespace CgsInput
         {
             for (u32 luPort = 0; luPort < KU_NUMBER_OF_INPUT_PORTS; ++luPort)
             {
-                maDevices[luPort].meDeviceType = 0;
+                maDevices[luPort].meDeviceType = Device::E_NO_DEVICE_TYPE;
                 maDevices[luPort].mbConnected = 0;
             }
             miNumBoundPads = 0;
@@ -153,7 +153,8 @@ namespace CgsInput
     {
         CGS_STATIC_ASSERT((sizeof(ManagerX360Device) == 24), "ManagerX360Device must be 24 bytes (0x18 stride)");
         CGS_STATIC_ASSERT((offsetof(ManagerX360Device, meDeviceType) == 0x00), "meDeviceType @ +0x00");
-        CGS_STATIC_ASSERT((offsetof(ManagerX360Device, maState)      == 0x04), "maState @ +0x04");
+        CGS_STATIC_ASSERT((offsetof(ManagerX360Device, mState)       == 0x04), "mState @ +0x04");
+        CGS_STATIC_ASSERT((sizeof(XINPUT_STATE) == 16), "XINPUT_STATE must be 16 bytes");
         CGS_STATIC_ASSERT((offsetof(ManagerX360Device, mbConnected)  == 0x14), "mbConnected @ +0x14");
         CGS_STATIC_ASSERT((offsetof(ManagerX360, maDevices)    == 0x00), "maDevices @ +0x00");
         CGS_STATIC_ASSERT((offsetof(ManagerX360, mapBoundPads) == 0x60), "mapBoundPads @ +0x60");

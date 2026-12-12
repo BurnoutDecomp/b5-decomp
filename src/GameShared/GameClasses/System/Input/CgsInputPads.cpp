@@ -683,21 +683,19 @@ namespace CgsInput
             {
                 if (maiJoltEffectPriorities[liPort][liJoltIndex] > 0)
                 {
-                    const InputIO::JoltEffect& lJoltEffect = maJoltEffects[liPort][liJoltIndex];
-
-                    const f32 lfJoltLeftMotorValue = UpdateJoltEnvelope(lJoltEffect.mLowFreqJoltData, mafJoltTime[liPort][liJoltIndex]);
+                    const f32 lfJoltLeftMotorValue = UpdateJoltEnvelope(maJoltEffects[liPort][liJoltIndex].mLowFreqJoltData, mafJoltTime[liPort][liJoltIndex]);
                     if (lfLeftMotorValue < lfJoltLeftMotorValue)
                     {
                         lfLeftMotorValue = lfJoltLeftMotorValue;
                     }
-                    const f32 lfJoltRightMotorValue = UpdateJoltEnvelope(lJoltEffect.mHighFreqJoltData, mafJoltTime[liPort][liJoltIndex]);
+                    const f32 lfJoltRightMotorValue = UpdateJoltEnvelope(maJoltEffects[liPort][liJoltIndex].mHighFreqJoltData, mafJoltTime[liPort][liJoltIndex]);
                     if (lfRightMotorValue < lfJoltRightMotorValue)
                     {
                         lfRightMotorValue = lfJoltRightMotorValue;
                     }
 
                     mafJoltTime[liPort][liJoltIndex] = mafJoltTime[liPort][liJoltIndex] + lfTimeStep;
-                    if (mafJoltTime[liPort][liJoltIndex] > GetTotalJoltDuration(lJoltEffect))
+                    if (mafJoltTime[liPort][liJoltIndex] > GetTotalJoltDuration(maJoltEffects[liPort][liJoltIndex]))
                     {
                         mafJoltTime[liPort][liJoltIndex]             = 0.0f;
                         maiJoltEffectPriorities[liPort][liJoltIndex] = -1;
@@ -713,23 +711,21 @@ namespace CgsInput
             {
                 if (maiRumbleEffectPriorities[liPort][liRumbleIndex] > 0)
                 {
-                    const InputIO::JoltEffect& lRumbleEffect = maRumbleEffects[liPort][liRumbleIndex];
-
                     const f32 lfRumbleLeftMotorValue = mafRumbleVolume[liPort][liRumbleIndex]
-                        * UpdateJoltEnvelope(lRumbleEffect.mLowFreqJoltData, mafRumbleTime[liPort][liRumbleIndex]);
+                        * UpdateJoltEnvelope(maRumbleEffects[liPort][liRumbleIndex].mLowFreqJoltData, mafRumbleTime[liPort][liRumbleIndex]);
                     if (lfLeftMotorValue < lfRumbleLeftMotorValue)
                     {
                         lfLeftMotorValue = lfRumbleLeftMotorValue;
                     }
                     const f32 lfRumbleRightMotorValue = mafRumbleVolume[liPort][liRumbleIndex]
-                        * UpdateJoltEnvelope(lRumbleEffect.mHighFreqJoltData, mafRumbleTime[liPort][liRumbleIndex]);
+                        * UpdateJoltEnvelope(maRumbleEffects[liPort][liRumbleIndex].mHighFreqJoltData, mafRumbleTime[liPort][liRumbleIndex]);
                     if (lfRightMotorValue < lfRumbleRightMotorValue)
                     {
                         lfRightMotorValue = lfRumbleRightMotorValue;
                     }
 
                     mafRumbleTime[liPort][liRumbleIndex] = lfTimeStep + mafRumbleTime[liPort][liRumbleIndex];
-                    if (mafRumbleTime[liPort][liRumbleIndex] > GetTotalJoltDuration(lRumbleEffect))
+                    if (mafRumbleTime[liPort][liRumbleIndex] > GetTotalJoltDuration(maRumbleEffects[liPort][liRumbleIndex]))
                     {
                         mafRumbleTime[liPort][liRumbleIndex] = 0.0f;
                     }
@@ -738,53 +734,52 @@ namespace CgsInput
             }
         }
 
-        // [DIAG] BRN_RUMBLE_DIAG -- NOT IN THE X360 BINARY. The motor-REQUEST witness (FX-RUMBLE3): one
-        // line per port-frame on which an effect is driving the motors (budgeted), BEFORE the connected
-        // test -- so a run on a box with no pad still shows the jolt arriving here. The PC motor leaf
-        // (CgsInputPadsPC.cpp XInputSetState) adds its own line when a pad takes it.
-        {
-            static s32        siPadDiagLines = 0;
-            const s32         KI_PAD_DIAG_MAX_LINES = 96;
-        }
-
         if (!maPads[liPort].IsConnected())
         {
             return;
         }
 
-        DeviceX360Pad& lPad = maPads[liPort];
-
-        if (lPad.GetDeviceType() == Device::E_WHEEL_DEVICE_TYPE)
+        if (maPads[liPort].GetDeviceType() == Device::E_WHEEL_DEVICE_TYPE)
         {
             if (!mbRumbleEnabled || mbRumblePaused || !mbWheelFFEnabled || maiPortToPlayer[liPort] == -1)
             {
-                lPad.SetWheelFFSpring(1.0f, 0.0f);
+                // DWARF CgsInputPads.cpp:713 lists one Device::SetWheelFFSpring call for the function (its argument is
+                // a WheelFFSpring record). ARTIST builds that record in the frame (0x828EFF58 stfs 0.0 at 0x54(r1),
+                // 0x828EFF5C stfs 1.0 at 0x50(r1)) and copies it with `ld ; std` to +0x80 (0x828EFF60), so the record
+                // exists as an object on X360 although the variable hints name none (PS3 folds the stores into the
+                // inlined setter, CgsInputDevice.h:132): the lint's D20 warning for this name stands on that.
+                Device::WheelFFSpring lWheelFFSpring;
+                lWheelFFSpring.mfOffset   = 0.0f;
+                lWheelFFSpring.mfStrength = 1.0f;
+                maPads[liPort].SetWheelFFSpring(lWheelFFSpring);
             }
             else
             {
-                lPad.SetWheelFFSpring(mWheelFFSpring.mfSpringCoefficient, mWheelFFSpring.mfSpringSaturation);
+                maPads[liPort].SetWheelFFSpring(mWheelFFSpring);
             }
 
             if (!lbStopMotors && mbRumbleEnabled && mbWheelFFEnabled)
             {
-                lPad.SetRumble(rw::math::fpu::Clamp(lfLeftMotorValue, 0.0f, 1.0f),
-                               rw::math::fpu::Clamp(lfRightMotorValue, 0.0f, 1.0f));
+                lfLeftMotorValue  = rw::math::fpu::Clamp(lfLeftMotorValue, 0.0f, 1.0f);
+                lfRightMotorValue = rw::math::fpu::Clamp(lfRightMotorValue, 0.0f, 1.0f);
+                maPads[liPort].SetRumble(lfLeftMotorValue, lfRightMotorValue);
             }
             else
             {
-                lPad.SetRumble(0.0f, 0.0f);
+                maPads[liPort].SetRumble(0.0f, 0.0f);
             }
         }
         else
         {
             if (lbStopMotors || !mbRumbleEnabled)
             {
-                lPad.SetRumble(0.0f, 0.0f);
+                maPads[liPort].SetRumble(0.0f, 0.0f);
             }
             else
             {
-                lPad.SetRumble(rw::math::fpu::Clamp(lfLeftMotorValue, 0.0f, 1.0f),
-                               rw::math::fpu::Clamp(lfRightMotorValue, 0.0f, 1.0f));
+                lfLeftMotorValue  = rw::math::fpu::Clamp(lfLeftMotorValue, 0.0f, 1.0f);
+                lfRightMotorValue = rw::math::fpu::Clamp(lfRightMotorValue, 0.0f, 1.0f);
+                maPads[liPort].SetRumble(lfLeftMotorValue, lfRightMotorValue);
             }
         }
     }

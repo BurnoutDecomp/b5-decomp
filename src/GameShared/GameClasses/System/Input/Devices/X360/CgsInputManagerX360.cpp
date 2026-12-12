@@ -15,35 +15,15 @@
 // ARTIST's file string for this source's asserts (0x820F9360).
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\input\\Devices/X360/CgsInputManagerX360.cpp"
 
-// ---- Xbox 360 XDK entry points (real prototypes live in <xinput.h>/<xtl.h>). Declared as
-// extern "C" free functions, mirroring the sibling device TU (CgsInputDeviceX360Pad.cpp). The
-// state / capabilities buffers are passed by the void* address of the local scratch record. ----
-extern "C" u32 XInputGetState(u32 dwUserIndex, void* pState);
-extern "C" u32 XInputGetCapabilities(u32 dwUserIndex, u32 dwFlags, void* pCapabilities);
-
 namespace CgsInput
 {
-    // XINPUT_CAPABILITIES-shaped scratch buffer XInputGetCapabilities fills. Only mbSubType is
-    // asm-attested (UpdateConnectedDevices reads the SubType byte @+0x01: 1 == gamepad, 2 ==
-    // wheel); the remaining fields are the canonical XDK tail, present only to size the buffer.
-    struct InputCapabilities
-    {
-        u8  mbType;         // +0x00  XINPUT_CAPABILITIES::Type
-        u8  mbSubType;      // +0x01  XINPUT_CAPABILITIES::SubType (v7 in the asm)
-        u16 muFlags;        // +0x02  XINPUT_CAPABILITIES::Flags
-        u8  maTail[16];     // +0x04  XINPUT_GAMEPAD + XINPUT_VIBRATION remainder (20-byte struct)
-    };
-
-    // XInputGetCapabilities dwFlags: XINPUT_FLAG_GAMEPAD (the asm passes the immediate 1).
-    static const u32 KU_XINPUT_FLAG_GAMEPAD = 1;
-
     // The lifecycle stores are inlined in InputPads::InitializePads @0x828E7238
     // and InputPads::Destruct @0x828EFBF0; ARTIST has no separate ManagerX360 constructor or
     // destructor call, so Construct and Destruct are both inline in the header.
 
     CgsInput::Device::EType ManagerX360::GetConnectedDeviceType(s32 liPort)
     {
-        return static_cast<CgsInput::Device::EType>(maDevices[liPort].meDeviceType);
+        return maDevices[liPort].meDeviceType;
     }
 
     // ============================================================================
@@ -55,54 +35,54 @@ namespace CgsInput
     // ============================================================================
     void ManagerX360::UpdateConnectedDevices()
     {
-        for (u32 i = 0; i < KU_NUMBER_OF_INPUT_PORTS; ++i)
+        // The port counter compares signed (cmpwi r29, 4 at 0x828DC564).
+        for (s32 i = 0; i < static_cast<s32>(KU_NUMBER_OF_INPUT_PORTS); ++i)
         {
             ManagerX360Device& lrDevice = maDevices[i];
 
-            u8  lauState[16];                                   // v5: XINPUT_STATE scratch
-            u32 luResult = XInputGetState(i, lauState);         // poll the slot
+            XINPUT_STATE lState;                                // v5: XINPUT_STATE scratch
+            u32 luResult = XInputGetState(i, &lState);          // poll the slot
             if (luResult != 0)
             {
                 // Slot poll failed -> no device present.
                 lrDevice.mbConnected  = 0;                      // *(a1+20) = 0
-                lrDevice.meDeviceType = 0;                      // *a1 = 0
+                lrDevice.meDeviceType = Device::E_NO_DEVICE_TYPE;   // *a1 = 0
                 continue;                                       // LABEL_16: a1 += 24
             }
 
-            InputCapabilities lCaps;                            // v6/v7
+            XINPUT_CAPABILITIES lCaps;                          // v6/v7
             if (lrDevice.mbConnected ||
-                (luResult = XInputGetCapabilities(i, KU_XINPUT_FLAG_GAMEPAD, &lCaps)) != 0)
+                (luResult = XInputGetCapabilities(i, XINPUT_FLAG_GAMEPAD, &lCaps)) != 0)
             {
                 // Already connected this slot, or the capabilities query failed.
-                if (lrDevice.meDeviceType != 0 && luResult == 0)
+                if (lrDevice.meDeviceType != Device::E_NO_DEVICE_TYPE && luResult == 0)
                 {
                     lrDevice.mbConnected = 1;                   // *v4 = 1
-                    XInputGetState(i, lrDevice.maState);        // re-latch into the record (a1+4)
+                    XInputGetState(i, &lrDevice.mState);        // re-latch into the record (a1+4)
                     continue;                                   // goto LABEL_16
                 }
             }
             else
             {
-                // Freshly connected -> resolve the device sub-type from the capabilities.
-                if (lCaps.mbSubType == 1)                       // v7 == 1
+                // Freshly connected -> resolve the device sub-type from the capabilities: the two compares
+                // are signed (cmpwi 1 / cmpwi 2 at 0x828DC4E0 / 0x828DC4E8), the shape of a switch.
+                switch (lCaps.SubType)
                 {
-                    lrDevice.meDeviceType = 1;                  // *a1 = 1
+                case XINPUT_DEVSUBTYPE_GAMEPAD:                 // v7 == 1
+                    lrDevice.meDeviceType = Device::E_PAD_DEVICE_TYPE;    // *a1 = 1
                     lrDevice.mbConnected  = 1;                  // *v4 = 1
-                    XInputGetState(i, lrDevice.maState);        // re-latch (a1+4)
+                    XInputGetState(i, &lrDevice.mState);        // re-latch (a1+4)
+                    continue;                                   // goto LABEL_16
+                case XINPUT_DEVSUBTYPE_WHEEL:                   // v7 == 2
+                    lrDevice.meDeviceType = Device::E_WHEEL_DEVICE_TYPE;  // *a1 = 2
+                    lrDevice.mbConnected  = 1;                  // *v4 = 1
+                    XInputGetState(i, &lrDevice.mState);        // re-latch (a1+4)
                     continue;                                   // goto LABEL_16
                 }
-                if (lCaps.mbSubType == 2)                       // v7 == 2
-                {
-                    lrDevice.meDeviceType = 2;                  // *a1 = 2
-                    lrDevice.mbConnected  = 1;                  // *v4 = 1
-                    XInputGetState(i, lrDevice.maState);        // re-latch (a1+4)
-                    continue;                                   // goto LABEL_16
-                }
-                lrDevice.meDeviceType = 0;                      // *a1 = 0 (unknown sub-type)
             }
 
+            lrDevice.meDeviceType = Device::E_NO_DEVICE_TYPE;   // *a1 = 0
             lrDevice.mbConnected  = 0;                          // *v4 = 0
-            lrDevice.meDeviceType = 0;                          // *a1 = 0
         }
     }
 
@@ -123,7 +103,7 @@ namespace CgsInput
                 lpPad->Update(lrDevice.mbConnected != 0,
                               liPadPort,
                               lrDevice.meDeviceType,
-                              lrDevice.maState);
+                              &lrDevice.mState);
             }
         }
     }
@@ -281,7 +261,7 @@ namespace CgsInput
         CGS_ASSERT_AT((lePort >= E_INPUTPORT_FIRST) && (lePort < E_INPUTPORT_COUNT), "(lePort >= E_INPUTPORT_FIRST) && (lePort < E_INPUTPORT_COUNT)", CGS_ARTIST_FILE, 289);
         CGS_ASSERT_AT(mapBoundPads[lePort] == 0, "mapBoundPads[lePort] == NULL", CGS_ARTIST_FILE, 290);
 
-        if (maDevices[lePort].meDeviceType == 0)
+        if (maDevices[lePort].meDeviceType == Device::E_NO_DEVICE_TYPE)
             return false;
 
         mapBoundPads[lePort] = lpPad;                                    // stwx lpPad, mapBoundPads[lePort]
@@ -318,7 +298,7 @@ namespace CgsInput
         CGS_ASSERT_AT((lePort >= E_INPUTPORT_FIRST) && (lePort < E_INPUTPORT_COUNT), "(lePort >= E_INPUTPORT_FIRST) && (lePort < E_INPUTPORT_COUNT)", CGS_ARTIST_FILE, 326);
         CGS_ASSERT_AT(mapBoundPads[lePort] == lpPad, "mapBoundPads[lePort] == lpPad", CGS_ARTIST_FILE, 327);
 
-        lpPad->mbConnected = 0;             // *(lpPad+0x10) = 0
+        lpPad->mbIsConnected = 0;             // *(lpPad+0x10) = 0
         lpPad->mePort      = -1;            // *(lpPad+0xF0) = -1
         mapBoundPads[lePort] = 0;     // v4[lePort+24] = 0
         --miNumBoundPads;                   // --*(this+0x70)

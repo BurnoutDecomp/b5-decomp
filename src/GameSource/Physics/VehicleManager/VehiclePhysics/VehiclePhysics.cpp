@@ -1587,8 +1587,8 @@ namespace Vehicle
 
         mPreviousTransform = mTransform;                                         // +0x1370 <- +0x10
 
-        mWheelFFSpring.mfSpringCoefficient = 0.0f;                               // +0x13D0
-        mWheelFFSpring.mfSpringSaturation  = 0.0f;                               // +0x13D4
+        mWheelFFSpring.mfStrength = 0.0f;                               // +0x13D0
+        mWheelFFSpring.mfOffset  = 0.0f;                               // +0x13D4
 
         mi8LastAttackersRaceCarIndex = -1;                                       // +0x13E0
     }
@@ -2107,7 +2107,7 @@ namespace Vehicle
     //     0x825D0C68  A) THE TAKE-OFF FRAME (flag clear) -- the one-shot damp + snapshot.
     //     0x825D1208  B) ALREADY AIRBORNE  (flag set)    -- landing assist + roll-limit bleed.
     //   0x825D1494  SHARED TAIL: the restoring-torque / angular-bleed pair, then
-    //               mWheelFFSpring.mfSpringCoefficient = 0 on every path.
+    //               mWheelFFSpring.mfStrength = 0 on every path.
     //
     // ⭐ CORROBORATED 2026-09-03 (drive-spine 1:1 audit): all fourteen cited constants re-read out
     // of the image with tools/re/x360rd.py by a second wave with a different tool path, and every
@@ -2465,7 +2465,7 @@ namespace Vehicle
 
         // `stfs f30, 0x13D0(r30)` -- reached on EVERY tail path (including the take-off-roll-gated
         // skip): no force-feedback wheel spring while the car is in the air.
-        mWheelFFSpring.mfSpringCoefficient = 0.0f;
+        mWheelFFSpring.mfStrength = 0.0f;
     }
 
     // -------------------------------------------------------------------------------------
@@ -7740,10 +7740,10 @@ namespace Vehicle
     //   0x82638690  SimpleVehiclePhysics::CalculateNewWheelPlane()  [BODIED 2026-08-07]
     //   0x826386A4  TimeCrashing (+0xEF0.y) = 0
     //   0x826386A8  force-feedback springs:
-    //                 mWheelFFSpring.mfSpringCoefficient (+0x13D0) =
+    //                 mWheelFFSpring.mfStrength (+0x13D0) =
     //                     both FRONT wheels on ground ? clamp01(mfSpeedMPH / 40.0
     //                     [flt_8208FBD0]) : 0.0 [flt_82001CC0]
-    //                 mWheelFFSpring.mfSpringSaturation (+0x13D4) =
+    //                 mWheelFFSpring.mfOffset (+0x13D4) =
     //                     |v| > eps ? dot3(unit(mLinearVelocity), mTransform.xAxis) : 0.0
     //   0x826387E8  CheckState "End of driving update"
     void VehiclePhysics::UpdateDriving(VecFloat lvfTimeStep,
@@ -7906,22 +7906,22 @@ namespace Vehicle
                 f32 lfCoeff = mfSpeedMPH.mV.x / KF_FF_SPEED_DIVISOR;   // vrefp + 2 NR
                 if (lfCoeff < 0.0f) lfCoeff = 0.0f;                 // vmaxfp 0
                 if (lfCoeff > 1.0f) lfCoeff = 1.0f;                 // vminfp 1
-                mWheelFFSpring.mfSpringCoefficient = lfCoeff;
+                mWheelFFSpring.mfStrength = lfCoeff;
             }
             else
             {
-                mWheelFFSpring.mfSpringCoefficient = 0.0f;          // flt_82001CC0
+                mWheelFFSpring.mfStrength = 0.0f;          // flt_82001CC0
             }
 
             const f32 lfSpeedSq = vpu::MagnitudeSquared(mLinearVelocity);
             if (std::fabs(lfSpeedSq) > KF_EPSILON)
             {
                 const Vector3 lvUnitVel = vpu::Normalize(mLinearVelocity);
-                mWheelFFSpring.mfSpringSaturation = vpu::Dot(lvUnitVel, mTransform.xAxis);
+                mWheelFFSpring.mfOffset = vpu::Dot(lvUnitVel, mTransform.xAxis);
             }
             else
             {
-                mWheelFFSpring.mfSpringSaturation = 0.0f;
+                mWheelFFSpring.mfOffset = 0.0f;
             }
         }
 

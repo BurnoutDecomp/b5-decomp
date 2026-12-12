@@ -66,6 +66,14 @@
 #include "Input/CgsInputModuleIO.cpp"
 #include "../../Jobs/DecompressionJob/DecompressionJobInterface.cpp"
 #include "Input/CgsInputPads.cpp"
+// The X360 pad members follow CgsInputPads in every one of ARTIST's emission passes of this range:
+// ManagerX360::UpdateConnectedDevices 0x828DC480 / BindToPort 0x828E7718 / UnbindFromPort 0x828E7808 /
+// Update 0x828F0028, then DeviceX360Pad::Construct 0x828DC578 .. ClearCachedRumble 0x828DCB90, SetRumble 0x828E78D0 and
+// Update 0x828E7AB0 (the pass 1 run sits between InputPads::StopRumbleEvent 0x828DC3C0 and File::OnWrite 0x828DCBA0,
+// the pass 2 run between InputPads::UpdateJoltEnvelope 0x828E7618 and File::Write 0x828E81F8). InputPads::FillRawData
+// 0x828E7350 inlines DeviceX360Pad's control accessor from this unit.
+#include "Input/Devices/X360/CgsInputManagerX360.cpp"
+#include "Input/Devices/X360/CgsInputDeviceX360Pad.cpp"
 #include "FileSystem/CgsFileRW.cpp"
 #include "FileSystem/CgsFileSystem.cpp"
 #include "FileSystem/CgsFileSystemStatus.cpp"  // holds functions of CgsFileSystem.cpp (x360 tree split)

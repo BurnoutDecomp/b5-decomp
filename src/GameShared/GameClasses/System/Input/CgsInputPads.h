@@ -212,7 +212,7 @@ namespace CgsInput
         bool mbRumbleEnabled;       // +0x10D1 (4305) Construct=true,  Prepare=true
         bool mbWheelFFEnabled;      // +0x10D2 (4306) Construct=true
 
-        // ---- wheel force-feedback spring (UpdatePadRumble reads mfSpringCoefficient/Saturation
+        // ---- wheel force-feedback spring (UpdatePadRumble reads mfStrength/mfOffset
         //      at +0x10D4 / +0x10D8 when publishing the wheel FF to a wheel pad) ----
         u8                          mau8Pad10D3[0x10D4 - 0x10D3]; // +0x10D3 align
         CgsInput::Device::WheelFFSpring mWheelFFSpring;           // +0x10D4 (4308)

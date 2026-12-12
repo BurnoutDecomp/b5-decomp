@@ -568,7 +568,7 @@ namespace Vehicle
         //   mbHandBrake = false ; mbAllWheelsHaveTraction = false ; mbResetCarTransform = TRUE ;
         //   mbJustBeenSlammed = false ; mbDoingBurnout = false        // +0x1350..+0x1361
         //   mPreviousTransform = mTransform                           // +0x1370 <- this+0x10, 4 rows
-        //   mWheelFFSpring.mfSpringCoefficient = mfSpringSaturation = 0   // +0x13D0 / +0x13D4
+        //   mWheelFFSpring.mfStrength = mfOffset = 0   // +0x13D0 / +0x13D4
         //   mi8LastAttackersRaceCarIndex = -1                         // +0x13E0
         //
         // THE SILENT-ZERO CONSTANT IN THAT LIST. `TimeSinceLastHandBrake` (+0x1080 .w) is
