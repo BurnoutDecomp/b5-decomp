@@ -19,13 +19,7 @@ namespace CgsGui
     // ARTIST82856FA8. The non-null assertion does not gate continuation.
     void GuiModule::Construct(ViewModule* lpViewModule, bool lbHighDef)
     {
-        if (!lpViewModule)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpViewModule",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 64));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(lpViewModule != 0, "lpViewModule", CGS_ARTIST_FILE, 64);
         CgsModule::ModuleSingleBuffered::Construct();
         mGuiModel.Construct(lbHighDef);
         mpGuiView = lpViewModule;
@@ -75,10 +69,7 @@ namespace CgsGui
             meReleaseStage = E_RELEASE_START;
             return true;
         default:
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Unknown prepare state",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 188));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_AT("Unknown prepare state", CGS_ARTIST_FILE, 188);
             return false;
         }
     }
@@ -110,10 +101,7 @@ namespace CgsGui
             mePrepareStage = E_PREPARE_START;
             return true;
         default:
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Unknown release state",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 261));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_AT("Unknown release state", CGS_ARTIST_FILE, 261);
             return false;
         }
     }
@@ -155,13 +143,7 @@ namespace CgsGui
         BridgeFromInputToView(lpViewInput, lpInputRead);
         CgsModule::UnlockBuffersForIO(lpViewInput, lpInputRead);
 
-        if (!lpModelInput)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpInputBuffer",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE_CGSMODULEUTILS, 238));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(lpModelInput != 0, "lpInputBuffer", CGS_ARTIST_FILE_CGSMODULEUTILS, 238);
         lpModelInput->LockForWrite();
         mSku.Update(lpModelInput, lpOutput);
         if (mbCircleButtonMappingChanged == true)
@@ -170,13 +152,7 @@ namespace CgsGui
             lpOutput->AddGuiOutEvent(lEvent);
             mbCircleButtonMappingChanged = false;
         }
-        if (!lpModelInput)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpInputBuffer",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE_CGSMODULEUTILS, 248));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(lpModelInput != 0, "lpInputBuffer", CGS_ARTIST_FILE_CGSMODULEUTILS, 248);
         lpModelInput->UnlockForWrite();
 
         CgsDev::PerfMonCpu::StartMonitor(miModelUpdatePM);
@@ -196,7 +172,13 @@ namespace CgsGui
         BridgeFromModelToOutput(lpOutput, lpModelRead);
         lpModelRead->UnlockForRead();
         lpViewOutput->LockForWrite();
-        AptCommunicator::FlushTriggerEventsTo(lpViewOutput->GetGuiEventQueue());
+        {
+            // DWARF CgsGuiModule.cpp:390 lpOutAptTriggerEvents; GetGuiEventQueue / AppendGuiQueue / Clear
+            // are the calls its _compile entry lists, in this order (PS3 lines 392..395).
+            GuiEventQueueBase<18432, 16>* lpOutAptTriggerEvents = AptCommunicator::GetOutAptTriggerEvents();
+            lpViewOutput->GetGuiEventQueue()->AppendGuiQueue(*lpOutAptTriggerEvents);
+            lpOutAptTriggerEvents->Clear();
+        }
         lpViewOutput->UnlockForWrite();
         const ViewIO::OutputBuffer* lpViewRead = lpViewOutput;
         lpViewRead->LockForRead();

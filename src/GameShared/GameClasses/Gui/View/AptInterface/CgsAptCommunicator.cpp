@@ -149,7 +149,7 @@ namespace CgsGui
     KeyValue         AptCommunicator::maKeyValuePool[AptCommunicator::KI_MAX_KEYVALUES];
     AptValue*        AptCommunicator::mpAptInternalCommunicator = 0;
     bool             AptCommunicator::mbCircleButtonAsSelect    = false;
-    CgsModule::VariableEventQueue<18432, 16> AptCommunicator::mOutAptTriggerEvents;
+    GuiEventQueueBase<18432, 16> AptCommunicator::mOutAptTriggerEvents;
     // ⭐ RECOVERED FROM THE IMAGE 2026-08-29 (was `{ 0 }` -- see the corrected banner in
     // the header). CalculateReservedVariableHashes @0x8284A1F8 walks a 9-entry POINTER
     // table at .rodata 0x82F33144 (`lis r11,0x82F3 / addi r29,r11,0x3144 / lwzx r11,r31,r29`,
@@ -168,15 +168,6 @@ namespace CgsGui
         "_x", "_y", "_width", "_height", "_visible", "_rotation", "_alpha", "_xscale", "_yscale",
     };
     u32         AptCommunicator::mauReservedVariablesHashes[AptCommunicator::KI_NUM_RESERVED_VARIABLES] = { 0 };
-
-    // The console GuiModule::Update @0x828602C8 tail: publish this frame's trigger
-    // records into the view output buffer's GUI event queue, then clear the source.
-    void AptCommunicator::FlushTriggerEventsTo(CgsModule::VariableEventQueue<18432, 16>* lpDest)
-    {
-        if (lpDest != 0)
-            lpDest->Append(mOutAptTriggerEvents);
-        mOutAptTriggerEvents.Clear();
-    }
 
     // @ dword_8305A6E0..8305A6F4 - the cached native-function wrappers Initialize fills.
     AptValue* AptCommunicator::psMethod_SendAptEvent            = 0;

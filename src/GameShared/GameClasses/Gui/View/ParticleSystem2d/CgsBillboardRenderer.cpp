@@ -56,43 +56,45 @@ void BillboardRenderer::SetUVTable(s32 liFramesX, s32 liFramesY, s32 liNumFrames
 
     miNumFrames = liNumFrames;
 
-    // One-frame (or degenerate) table: point at the shared full-texture default and stop.
-    if (liNumFrames <= 1)
+    // DWARF CgsBillboardRenderer.cpp:89 ud, :90 vd, :93 liUVIndex, :94 i, :96 col, :97 row, :98 u, :99 v. The PS3
+    // line table (0xB758AC..0xB75B4C) keeps the one-frame arm last: ARTIST's `ble` at 0x8284F4F4 jumps to it.
+    if (miNumFrames > 1)
     {
+        const f32 ud = 1.0f / static_cast<f32>(liFramesX);
+        const f32 vd = 1.0f / static_cast<f32>(liFramesY);
+
+        CGS_ASSERT_AT(miNumFrames < KI_MAX_ANIMFRAMES, "miNumFrames < KI_MAX_ANIMFRAMES", CGS_ARTIST_FILE, 92); // :92
+
+        // Emit four corner UVs (8 floats) per frame, walking the framesX x framesY grid (ARTIST stores each
+        // float through its own incremented index: 0x8284F5F8..0x8284F640).
+        s32 liUVIndex = 0;
+        for (s32 i = 0; i < miNumFrames; ++i)
+        {
+            const s32 col = i % liFramesX;
+            const s32 row = i / liFramesX;
+            const f32 u   = ud * static_cast<f32>(col);
+            const f32 v   = vd * static_cast<f32>(row);
+
+            mafUVTab[liUVIndex++] = u;        // top-left
+            mafUVTab[liUVIndex++] = v;
+            mafUVTab[liUVIndex++] = u;        // bottom-left
+            mafUVTab[liUVIndex++] = v + vd;
+            mafUVTab[liUVIndex++] = u + ud;   // top-right
+            mafUVTab[liUVIndex++] = v;
+            mafUVTab[liUVIndex++] = u + ud;   // bottom-right
+            mafUVTab[liUVIndex++] = v + vd;
+        }
+
+        CGS_ASSERT_AT(liUVIndex == miNumFrames * 8, "liUVIndex == miNumFrames*8", CGS_ARTIST_FILE, 107); // :107
+
+        mpUVTable = mafUVTab;
+    }
+    else
+    {
+        // One-frame (or degenerate) table: point at the shared full-texture default.
         miNumFrames = 1;
         mpUVTable   = maUVDefault;
-        return;
     }
-
-    const f32 lfInvFramesX = 1.0f / static_cast<f32>(liFramesX);
-    const f32 lfInvFramesY = 1.0f / static_cast<f32>(liFramesY);
-
-    CGS_ASSERT_AT(miNumFrames < KI_MAX_ANIMFRAMES, "miNumFrames < KI_MAX_ANIMFRAMES", CGS_ARTIST_FILE, 92); // :92
-
-    // Emit four corner UVs (8 floats) per frame, walking the framesX x framesY grid.
-    s32  liUVIndex = 0;
-    f32* lpUV      = mafUVTab;
-    for (s32 liFrame = 0; liFrame < miNumFrames; ++liFrame)
-    {
-        const s32 liCol = liFrame % liFramesX;
-        const s32 liRow = liFrame / liFramesX;
-        const f32 lfU   = static_cast<f32>(liCol) * lfInvFramesX;
-        const f32 lfV   = static_cast<f32>(liRow) * lfInvFramesY;
-        const f32 lfU2  = lfU + lfInvFramesX;
-        const f32 lfV2  = lfV + lfInvFramesY;
-
-        lpUV[0] = lfU;   lpUV[1] = lfV;    // top-left
-        lpUV[2] = lfU;   lpUV[3] = lfV2;   // bottom-left
-        lpUV[4] = lfU2;  lpUV[5] = lfV;    // top-right
-        lpUV[6] = lfU2;  lpUV[7] = lfV2;   // bottom-right
-
-        lpUV      += 8;
-        liUVIndex += 8;
-    }
-
-    CGS_ASSERT_AT(liUVIndex == miNumFrames * 8, "liUVIndex == miNumFrames*8", CGS_ARTIST_FILE, 107); // :107
-
-    mpUVTable = mafUVTab;
 }
 
 // -------------------------------------------------------------------------------------------------

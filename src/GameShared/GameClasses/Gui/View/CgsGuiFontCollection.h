@@ -59,10 +59,12 @@ namespace CgsGui
         // null handle -- the same emptiness AddFont/FindFont test via IsNull().
         void Construct()
         {
+            // ARTIST 0x82860638..0x82860654 copies each slot out of the null-handle sentinel (0x8305F174,
+            // CgsResource::NULLResourceHandle), reloading both words per slot: the handle assignment, not a
+            // pair of zero stores.
             for (int i = 0; i < KI_MAX_FONTS; ++i)
             {
-                maFonts[i].mpResourceMemory = 0;
-                maFonts[i].mpSourceEntry = 0;
+                maFonts[i] = CgsResource::NULLResourceHandle;
             }
         }
 

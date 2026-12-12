@@ -59,16 +59,7 @@ namespace ModelIO
     // destination, with their original distinct Append capacities.
     void InputBuffer::AddGuiEvents(const GuiEventQueue* lpEvents)
     {
-        if (!IsBufferLockedForWriting())
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                       CgsDev::Assert::giMessageBufferSize);
-            lMessage << "Not locked for writing\n";
-            CgsDev::Assert::FireAssert(lMessage.GetBuffer(),
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 88));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 88);
         mGuiEvents.Append<18432, 16>(*lpEvents);
     }
 
@@ -76,16 +67,7 @@ namespace ModelIO
     // assertion and continuation, then append the real source queue.
     void InputBuffer::AddGuiEvents(const GuiEventInputQueue* lpEvents)
     {
-        if (!IsBufferLockedForWriting())
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                       CgsDev::Assert::giMessageBufferSize);
-            lMessage << "Not locked for writing\n";
-            CgsDev::Assert::FireAssert(lMessage.GetBuffer(),
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 105));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 105);
         mGuiEvents.Append<32768, 16>(*lpEvents);
     }
 

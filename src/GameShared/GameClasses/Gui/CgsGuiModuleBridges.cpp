@@ -11,16 +11,8 @@ namespace CgsGui
     void GuiModule::BridgeFromInputToView(ViewIO::InputBuffer* lpViewInput,
         const CgsGuiModuleIO::InputBuffer* lpInput)
     {
-        if (!lpInput)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                       CgsDev::Assert::giMessageBufferSize);
-            lMessage << "Invalid input queue in GuiModule::BridgeFromInputToView";
-            CgsDev::Assert::FireAssert(lMessage.GetBuffer(),
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 42));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(lpInput != 0, "Invalid input queue in GuiModule::BridgeFromInputToView",
+            CGS_ARTIST_FILE, 42);
         mpGuiView->AddViewState<32768, 16>(lpInput->GetGuiEvents(), lpViewInput);
     }
 
@@ -30,13 +22,7 @@ namespace CgsGui
     {
         const CgsGuiModuleIO::InputBuffer::GuiEventInputQueue* lpEventQueue =
             lpInput->GetGuiEvents();
-        if (!lpEventQueue)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpEventQueue != NULL",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 60));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(lpEventQueue != 0, "lpEventQueue != NULL", CGS_ARTIST_FILE, 60);
         mGuiModel.AddGuiEvents(lpEventQueue, lpModelInput);
     }
 

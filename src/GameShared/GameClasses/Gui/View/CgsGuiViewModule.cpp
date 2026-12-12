@@ -3,6 +3,8 @@
 #include "GameShared/GameClasses/Gui/View/ParticleSystem2d/CgsBillboardRenderer.h"
 #include "GameShared/GameClasses/Gui/View/CgsGuiViewModule.h"
 #include "GameShared/GameClasses/Gui/CgsGuiEventAddLocalisedTextPointer.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"
+#include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"   // GuiEventPlayAptMovie (DWARF CgsGuiViewModule.cpp:399)
 #include "GameShared/GameClasses/Gui/CgsGuiEventLocalisedTextPointerRemoved.h"
 #include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptDataHeader.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/View/CgsGuiViewModule.h"
@@ -50,32 +52,13 @@ namespace CgsGui
         // -- the fields after the GuiEvent<N> 12-byte header; the X360 dispatch reads
         // the first payload field at +0). Local views of the CgsGuiStateInterface.h
         // GuiEvent bodies.
-        struct PlayAptMovieBody { const char* mpacMovieName; s32 miLevelNum; };
         struct ClearScreenBody  { s32 miMode; f32 mfAlpha; };
     }
 
+    // ARTIST 0x827E2728 runs only the members' own constructors (the two base-module blocks at +0x10 / +0x118,
+    // LanguageManager, the output queue's constructed flag at +0xDDC0, AptRenderHandler); every plain member is
+    // seeded by Construct (0x828605A0), so no initialiser list names them.
     ViewModule::ViewModule()
-        : mbUpdateFlash(false),
-          mfHack_LastValidTimeStep(0.0f),
-          mfCurrentTime(0.0f),
-          mfLastUpdateTime(0.0f),
-          mfLastRenderTime(0.0f),
-          mfUpdateTimeDelta(0.0f),
-          mfRenderTimeDelta(0.0f),
-          mImRenderers(),
-          mTextRenderer(),
-          mFonts(),
-          mLanguageManager(),
-          mOutputEventQueue(),
-          mePrepareStage(E_PREPARESTAGE_START),
-          meReleaseStage(E_RELEASESTAGE_DONE),
-          mpcLoadingMovieName(0),
-          miLoadingScreenLevel(5),
-          macCurrentlyPlayingMovies(),
-          mbClearScreenEnabled(true),
-          mfClearScreenAlpha(1.0f),
-          mpCustomRendererManager(0),
-          mAptAux()
     {
     }
 
@@ -86,6 +69,9 @@ namespace CgsGui
         (void)lpcName;
         (void)liArg2;
 
+        // DWARF CgsGuiViewModule.cpp:59 liMovie. ARTIST 0x828605A0 stores mePrepareStage / meReleaseStage here
+        // (0x828606B8 `stwx r29,r31,r9` with r9 = +0xDED0, 0x828606C8 `stwx r7,r31,r8` = 5 at +0xDED4); it never
+        // stores mpcLoadingMovieName or miLoadingScreenLevel, so the two parameters naming them are unused.
         CgsModule::ModuleSingleBuffered::Construct();
         mLanguageManager.Construct();
 
@@ -118,9 +104,9 @@ namespace CgsGui
         mfLastRenderTime = 0.0f;
         mfUpdateTimeDelta = 0.0f;
         mfRenderTimeDelta = 0.0f;
-        mpcLoadingMovieName = 0;
+        mePrepareStage = E_PREPARESTAGE_START;
         mbUpdateFlash = true;
-        miLoadingScreenLevel = 5;
+        meReleaseStage = E_RELEASESTAGE_DONE;
         mpCustomRendererManager = 0;
         mfClearScreenAlpha = 1.0f;
         mbClearScreenEnabled = true;
@@ -136,8 +122,6 @@ namespace CgsGui
         // base Prepare dead-ends in CreateInputDataStructure's null placeholder and
         // ViewModule::Prepare can never complete.
         mbIsNewModule = true;
-        // The derived mePrepareStage/meReleaseStage seeds live in the C++ ctor, not here
-        // (the guest body stores neither).
     }
 
     bool ViewModule::Prepare(CgsMemory::HeapMalloc* lpHeap,
@@ -321,7 +305,7 @@ namespace CgsGui
             case 18:
             case 19:
             case 20:
-                ProcessIncomingAptEvent(lpEvent, liEventId);
+                ProcessIncomingAptEvent(lpEvent, liSize, liEventId);
                 break;
 
             case 25:
@@ -408,8 +392,11 @@ namespace CgsGui
     }
 
     // ProcessIncomingAptEvent @0x8285EAE8 -- the apt view events.
-    void ViewModule::ProcessIncomingAptEvent(const void* lpEvent, s32 liEventId)
+    // DWARF CgsGuiViewModule.cpp:393.. `ProcessIncomingAptEvent(const CgsModule::Event* lpEvent, int32_t liSize, int32_t liId)`:
+    // ARTIST reads the id from r6, so liSize (r5) is a real parameter that the body never uses.
+    void ViewModule::ProcessIncomingAptEvent(const void* lpEvent, s32 liSize, s32 liEventId)
     {
+        (void)liSize;
         switch (liEventId)
         {
         case 17:
@@ -419,34 +406,45 @@ namespace CgsGui
 
         case 18:
         {
-            const PlayAptMovieBody* lpBody =
-                reinterpret_cast<const PlayAptMovieBody*>(lpEvent);
+            // DWARF CgsGuiViewModule.cpp:399 lpPlayMovieEvent, :400 lStrStream (the streamed assert).
+            const GuiEventPlayAptMovie* lpPlayMovieEvent =
+                static_cast<const GuiEventPlayAptMovie*>(lpEvent);
 
-            CGS_ASSERT_AT(lpBody->mpacMovieName != 0,
+            CGS_ASSERT_STREAM_AT(lpPlayMovieEvent->mpacMovieName != 0,
                        "Invalid movie to play in ViewModule::ProcessIncomingAptEvent", CGS_ARTIST_FILE_CPP, 400);
-            CGS_ASSERT_AT(static_cast<u32>(lpBody->miLevelNum) <= 8u,
+            CGS_ASSERT_AT(lpPlayMovieEvent->miLevelNum >= 0 && lpPlayMovieEvent->miLevelNum < KI_NUM_MOVIE_LEVELS,
                        "lpPlayMovieEvent->miLevelNum >= 0 && lpPlayMovieEvent->miLevelNum < KI_NUM_MOVIE_LEVELS", CGS_ARTIST_FILE_CPP, 403);
-            CGS_ASSERT_AT(std::strlen(lpBody->mpacMovieName) < 31,
+            CGS_ASSERT_AT(std::strlen(lpPlayMovieEvent->mpacMovieName) < 31,
                        "strlen( lpPlayMovieEvent->mpacMovieName ) < KI_MOVIE_NAME_LEN-1", CGS_ARTIST_FILE_CPP, 405);
 
             // Record the movie now playing on the level (GetMovieNameByLevel reads it).
-            if (std::strlen(lpBody->mpacMovieName) > 1)
+            if (std::strlen(lpPlayMovieEvent->mpacMovieName) > 1)
             {
-                CgsCore::SPrintf(macCurrentlyPlayingMovies[lpBody->miLevelNum], 32,
-                                 "%s", lpBody->mpacMovieName);
+                // ARTIST 0x8285EC68 passes the movie name itself as SPrintf's format (r5 still holds
+                // mpacMovieName from the strlen at 0x8285EC24; no "%s" literal is loaded).
+                CgsCore::SPrintf(macCurrentlyPlayingMovies[lpPlayMovieEvent->miLevelNum], 32,
+                                 lpPlayMovieEvent->mpacMovieName);
             }
 
-            mAptAux.LoadFlashAnimation(lpBody->mpacMovieName, lpBody->miLevelNum);
+            mAptAux.LoadFlashAnimation(lpPlayMovieEvent->mpacMovieName, lpPlayMovieEvent->miLevelNum);
             break;
         }
 
         case 19:
+        {
+            // DWARF CgsGuiViewModule.cpp:429: post the loading-screen state (type 33) onto the output queue.
+            GuiEventLoadingScreenState lLoadingScreenState;
+            lLoadingScreenState.mbIsVisible = true;
+            mOutputEventQueue.AddGuiEvent(lLoadingScreenState);
+            break;
+        }
+
         case 20:
         {
-            // Post the bool show/hide apt state (type 33) onto the output queue.
-            u8 lbShow = (liEventId == 19) ? 1u : 0u;
-            mOutputEventQueue.CgsModule::VariableEventQueue<256, 16>::AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lbShow), 33, 1);
+            // DWARF CgsGuiViewModule.cpp:444 (ARTIST 0x8285ECB0: its own block, the stored byte is 0).
+            GuiEventLoadingScreenState lLoadingScreenState;
+            lLoadingScreenState.mbIsVisible = false;
+            mOutputEventQueue.AddGuiEvent(lLoadingScreenState);
             break;
         }
 
@@ -466,89 +464,72 @@ namespace CgsGui
         (void)liSize;
         (void)lpOutput;
 
-        const char* const lpcFile =
-            "..\\..\\..\\GameShared\\GameClasses\\Gui/View/CgsGuiViewModule.cpp";
-
         switch (liEventId)
         {
         case 10:
         {
-            // The ARTIST consumer loads +0/+4 as the Apt component and view key passed
-            // to UpdateFlashComponent, +8 as the format selector, and +0xC as an f32.
-            struct LocalisedValueEventFields
-            {
-                const char* mpacAptName;
-                const char* mpacViewState;
-                s32 miFormatType;
-                f32 mfTimeInSeconds;
-            };
-            const LocalisedValueEventFields* lpValue =
-                static_cast<const LocalisedValueEventFields*>(lpEvent);
-            char lacFormattedValue[136];
+            // DWARF CgsGuiViewModule.cpp:628 lpLocaliseEvent / :630 lLocalisedString; ARTIST loads the
+            // payload at +0 / +4 (Apt name, view key), +8 (format) and +0xC (time) of the event.
+            const GuiEventUpdateLocalisedCpt* lpLocaliseEvent =
+                static_cast<const GuiEventUpdateLocalisedCpt*>(lpEvent);
+            CgsUnicode::CgsUtf8 lLocalisedString[GuiEventUpdateLocalisedCpt::KU_MAX_STRING_LENGTH];
 
-            if (lpValue->miFormatType == 0)
+            switch (lpLocaliseEvent->meFormatType)
             {
+            case E_LOCALISEFORMAT_TIME_MINS_AND_SECS:
                 mLanguageManager.FormatMinutesAndSecondsString(
-                    reinterpret_cast<CgsUnicode::CgsUtf8*>(lacFormattedValue), lpValue->mfTimeInSeconds, 128);
-            }
-            else if (lpValue->miFormatType == 1)
-            {
+                    lLocalisedString, lpLocaliseEvent->mfTimeInSecs, GuiEventUpdateLocalisedCpt::KU_MAX_STRING_LENGTH);
+                break;
+            case E_LOCALISEFORMAT_TIME_SECS:
                 mLanguageManager.FormatSecondsString(
-                    reinterpret_cast<CgsUnicode::CgsUtf8*>(lacFormattedValue), lpValue->mfTimeInSeconds, 128);
-            }
-            else
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(
-                    "Undefined format type for localised value", CGS_ASSERT_LOCATION(lpcFile, 654));
-                CgsDev::Assert::EndAssert();
-                // ARTIST continues to UpdateFlashComponent after this assert.
+                    lLocalisedString, lpLocaliseEvent->mfTimeInSecs, GuiEventUpdateLocalisedCpt::KU_MAX_STRING_LENGTH);
+                break;
+            default:
+                CGS_FAIL_AT("Undefined format type for localised value", CGS_ARTIST_FILE_CPP, 654);
+                break;
             }
 
-            AptAux::UpdateFlashComponent(&mAptAux, lpValue->mpacAptName,
-                                          lpValue->mpacViewState, lacFormattedValue, false);
+            // Cast evidence: DWARF types lLocalisedString as UnicodeBuffer::CgsUtf8[128] (CgsGuiViewModule.cpp:630,
+            // CgsUtf8 = uint8_t) and AptAux::UpdateFlashComponent's third parameter as `const char *`
+            // (CgsAptAux.h); the console passes the buffer's address (the buffer at r1+0x60, ARTIST 0x8285EE0C) unchanged.
+            AptAux::UpdateFlashComponent(&mAptAux, lpLocaliseEvent->macName,
+                                          lpLocaliseEvent->macVariable, reinterpret_cast<const char*>(lLocalisedString), false);
             break;
         }
 
         case 11:
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "E_GUI_ADD_LOCALISED_TEXT event is no longer supported", CGS_ASSERT_LOCATION(lpcFile, 671));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_AT("E_GUI_ADD_LOCALISED_TEXT event is no longer supported", CGS_ARTIST_FILE_CPP, 671);
             break;
 
         case 12:
         {
-            const GuiEventAddLocalisedTextPointer* lpTextEvent =
+            // DWARF CgsGuiViewModule.cpp:677 lpAddLocalisedTextPointer, :687 lPointerRemovedEvent.
+            const GuiEventAddLocalisedTextPointer* lpAddLocalisedTextPointer =
                 static_cast<const GuiEventAddLocalisedTextPointer*>(lpEvent);
 
-            // The native consumer maps marker 0 to add and nonzero to remove. The
-            // ARTIST producers UpdateDownloadingTOS (0x82566320) and AnswerAgreeTOS
-            // (0x82566478) provide those two values respectively.
-            if (lpTextEvent->miMarker != 0)
+            // The native consumer maps marker 0 to add and nonzero to remove (ARTIST 0x8285ED64: the add
+            // arm falls through, bne to the removal arm). The producers UpdateDownloadingTOS (0x82566320)
+            // and AnswerAgreeTOS (0x82566478) provide those two values respectively.
+            if (lpAddLocalisedTextPointer->miMarker == 0)
             {
-                mLanguageManager.RemoveStringPointer(lpTextEvent->macId);
-
-                GuiEventLocalisedTextPointerRemoved lRemovedEvent;
-                lRemovedEvent.SetStringRemoved(lpTextEvent->macId);
-                mOutputEventQueue.CgsModule::VariableEventQueue<256, 16>::AddEvent(
-                    &lRemovedEvent, 13, 4);
+                // AddStringPointer stores this caller-owned text pointer; it does not copy it.
+                mLanguageManager.AddStringPointer(lpAddLocalisedTextPointer->macId,
+                    lpAddLocalisedTextPointer->mpText);
             }
             else
             {
-                // AddStringPointer stores this caller-owned text pointer; it does not copy it.
-                mLanguageManager.AddStringPointer(lpTextEvent->macId,
-                    reinterpret_cast<const u8*>(lpTextEvent->mpText));
+                mLanguageManager.RemoveStringPointer(lpAddLocalisedTextPointer->macId);
+
+                GuiEventLocalisedTextPointerRemoved lPointerRemovedEvent;
+                lPointerRemovedEvent.SetStringRemoved(lpAddLocalisedTextPointer->macId);
+                mOutputEventQueue.CgsModule::VariableEventQueue<256, 16>::AddEvent(
+                    &lPointerRemovedEvent, 13, 4);
             }
             break;
         }
 
         default:
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "Unexpected type sent to ViewModule::ProcessIncomingLanguageEvent",
-                CGS_ASSERT_LOCATION(lpcFile, 701));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_AT("Unexpected type sent to ViewModule::ProcessIncomingLanguageEvent", CGS_ARTIST_FILE_CPP, 701);
             break;
         }
     }
@@ -860,7 +841,8 @@ namespace CgsGui
     // ARTIST 0x82858C10: create the font texture state before registration.
     void ViewModule::AddFont(CgsResource::SafeResourceHandle<CgsResource::Font>& lrTypeface)
     {
-        CGS_ASSERT_AT(lrTypeface != CgsResource::NULLResourceHandle,
+        // ARTIST 0x82858CD0: the assert is streamed (DWARF CgsGuiViewModule.cpp:1099 lStrStream).
+        CGS_ASSERT_STREAM_AT(lrTypeface != CgsResource::NULLResourceHandle,
                    "Invalid font pointer sent to ViewModule::AddFont", CGS_ARTIST_FILE_CPP, 1101);
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             *CgsDev::Log::gpDebugPrint << "Adding font " << lrTypeface->macTypefaceFamilyName << "\n";

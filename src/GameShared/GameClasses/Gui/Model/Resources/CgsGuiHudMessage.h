@@ -102,6 +102,9 @@ namespace CgsGui
         // truncated (GetLoadBase) delta would rebase them into the low 4 GB. Same treatment
         // and same reason as BrnStreetData::StreetData::FixUp and
         // CgsLanguage::LanguageResourceType::FixUp/FixDown.
-        GuiHudMessageResource* FixUp(uintptr_t luDelta);
+        void FixUp(uint32_t luBaseAddress);
+
+        // DWARF CgsGuiHudMessage.h:174 / CgsGuiHudMessage.cpp:37: the save-time inverse of FixUp.
+        void FixDown(uint32_t luBaseAddress, bool lbEndianSwap);
     };
 }

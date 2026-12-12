@@ -145,13 +145,14 @@ namespace CgsGui
     // X360 0x828538D0.
     void Animator::SetAnimation(AnimData* lpAnimData, AnimChannelData::Time lStartTime)
     {
-        CGS_ASSERT_AT(lpAnimData != 0, "Invalid AnimData pointer", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 244);
+        // ARTIST 0x82853964: the assert is streamed (DWARF CgsAptAnimator.cpp:244 lStrStream).
+        CGS_ASSERT_STREAM_AT(lpAnimData != 0, "Invalid AnimData pointer", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 244);
 
-        for (s32 liChannel = 0; liChannel < AnimData::ANIMATOR_CHANNEL_MAX; ++liChannel)
+        // DWARF CgsAptAnimator.cpp:245 `int32_t leChannel`, :249 lpChannelData, :252 lpChannel.
+        for (s32 leChannel = 0; leChannel < AnimData::ANIMATOR_CHANNEL_MAX; ++leChannel)
         {
-            const AnimData::AnimatorChannel leChannel = static_cast<AnimData::AnimatorChannel>(liChannel);
-            const AnimChannelData* lpChannelData = lpAnimData->GetChannelData(leChannel);
-            AnimChannel* lpChannel = &maAnimChannels.GetItem(static_cast<u32>(liChannel));
+            const AnimChannelData* lpChannelData = lpAnimData->GetChannelData(static_cast<AnimData::AnimatorChannel>(leChannel));
+            AnimChannel* lpChannel = &maAnimChannels.GetItem(static_cast<u32>(leChannel));
 
             if (lpChannel->IsActive())
             {
@@ -160,7 +161,7 @@ namespace CgsGui
 
             if (lpChannelData != 0)
             {
-                SetAnimationChannel(leChannel, lpChannelData, lStartTime);
+                SetAnimationChannel(static_cast<AnimData::AnimatorChannel>(leChannel), lpChannelData, lStartTime);
             }
         }
     }

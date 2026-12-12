@@ -330,7 +330,12 @@ namespace CgsGui
     // X360 0x82848450.
     bool GuiResourceModule::IsBundleQueuedToLoad()
     {
-        return miNumBundlesToLoad > 0;
+        // ARTIST 0x82848450..0x82848464: `li r3,1 ; cmpwi ; bgtlr ; li r3,0` -- two returns, not one expression.
+        if (miNumBundlesToLoad > 0)
+        {
+            return true;
+        }
+        return false;
     }
 
     // X360 0x82848468. Pops the tail record by value.
@@ -513,39 +518,38 @@ namespace CgsGui
     // (`stb 1 / stb 0` onto mbParsed/mbLoaded in the X360 body).
     void GuiResourceModule::ParseUnloaded()
     {
-        if (mReceiverQueue.GetLength() <= 0)
-            return;
-
-        const CgsModule::Event* lpEvent = 0;
+        // GetFirstEvent already carries the length test (ARTIST 0x8284FFFC..0x82850004 is its one compare); a
+        // GetLength guard before it was a second compare.
+        // DWARF CgsGuiResourceModule.cpp:364..369 lpResponse / liSize / liEventId / lpUnloadResponse /
+        // luUnloadBundleNameHash, :384 liPendingResourceIndex, :387 lBundle.
+        const CgsModule::Event* lpResponse = 0;
         s32 liSize = 0;
-        s32 liType = mReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
-        while (lpEvent != 0)
+        s32 liEventId = mReceiverQueue.GetFirstEvent(&lpResponse, &liSize);
+        while (lpResponse != 0)
         {
-            if (liType == 3)
+            if (liEventId == 3)
             {
-                const CgsResource::Events::UnloadBundleRequest* lpResponse =
-                    reinterpret_cast<const CgsResource::Events::UnloadBundleRequest*>(lpEvent);
+                const CgsResource::Events::UnloadBundleResponse* lpUnloadResponse =
+                    static_cast<const CgsResource::Events::UnloadBundleResponse*>(lpResponse);
 
-                const u32 luFileNameHash = CgsContainers::CgsHash::CalculateHash(
-                    const_cast<char*>(lpResponse->macFileName),
-                    static_cast<int>(std::strlen(lpResponse->macFileName)));
+                const u32 luUnloadBundleNameHash = CgsContainers::CgsHash::CalculateHash(
+                    lpUnloadResponse->GetFileName(),
+                    static_cast<int>(std::strlen(lpUnloadResponse->GetFileName())));
 
-                for (s32 li = 0; li < miNumPendingResources; ++li)
+                for (s32 liPendingResourceIndex = 0; liPendingResourceIndex < miNumPendingResources; ++liPendingResourceIndex)
                 {
-                    GuiBundleToLoad& lrBundle = maBundlesPending[li];
-                    if (lrBundle.meLoadUnload == E_GUI_RESOURCEREQUEST_UNLOAD &&
-                        lrBundle.muUnloadFileNameHash == luFileNameHash)
+                    GuiBundleToLoad& lBundle = maBundlesPending[liPendingResourceIndex];
+                    if (lBundle.meLoadUnload == E_GUI_RESOURCEREQUEST_UNLOAD &&
+                        lBundle.muUnloadFileNameHash == luUnloadBundleNameHash)
                     {
-                        lrBundle.mbParsed = true;
-                        lrBundle.mbLoaded = false;
+                        lBundle.mbParsed = true;
+                        lBundle.mbLoaded = false;
                         break;
                     }
                 }
             }
 
-            const CgsModule::Event* lpNextEvent = 0;
-            liType = mReceiverQueue.GetNextEvent(lpEvent, &lpNextEvent, &liSize);
-            lpEvent = lpNextEvent;
+            liEventId = mReceiverQueue.GetNextEvent(lpResponse, &lpResponse, &liSize);
         }
     }
 

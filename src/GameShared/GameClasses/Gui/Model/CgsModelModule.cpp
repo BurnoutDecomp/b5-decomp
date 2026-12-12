@@ -182,13 +182,7 @@ namespace CgsGui
     // Model success contract: the original public method is void.
     void ModelModule::AddGuiEventObserver(EventObserver* lpEventObserver, s32 liEventType)
     {
-        if (!lpEventObserver)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpEventObserver != NULL",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_CGSMODELMODULE_FILE, 518));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(lpEventObserver != 0, "lpEventObserver != NULL", CGS_ARTIST_CGSMODELMODULE_FILE, 518);
         mEventInterpreter.RegisterForEvent(lpEventObserver, liEventType);
     }
 
@@ -196,16 +190,7 @@ namespace CgsGui
     void ModelModule::AddGuiEvents(const ModelIO::InputBuffer::GuiEventQueue* lpEvents,
         ModelIO::InputBuffer* lpInput)
     {
-        if (!lpInput)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                       CgsDev::Assert::giMessageBufferSize);
-            lMessage << "Not locked for input";
-            CgsDev::Assert::FireAssert(lMessage.GetBuffer(),
-                CGS_ASSERT_LOCATION(CGS_ARTIST_CGSMODELMODULE_FILE, 373));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(lpInput != 0, "Not locked for input", CGS_ARTIST_CGSMODELMODULE_FILE, 373);
         lpInput->AddGuiEvents(lpEvents);
     }
 
@@ -214,16 +199,7 @@ namespace CgsGui
     void ModelModule::AddGuiEvents(const ModelIO::InputBuffer::GuiEventInputQueue* lpEvents,
         ModelIO::InputBuffer* lpInput)
     {
-        if (!lpInput)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                       CgsDev::Assert::giMessageBufferSize);
-            lMessage << "Not locked for input";
-            CgsDev::Assert::FireAssert(lMessage.GetBuffer(),
-                CGS_ASSERT_LOCATION(CGS_ARTIST_CGSMODELMODULE_FILE, 392));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(lpInput != 0, "Not locked for input", CGS_ARTIST_CGSMODELMODULE_FILE, 392);
         lpInput->AddGuiEvents(lpEvents);
     }
 

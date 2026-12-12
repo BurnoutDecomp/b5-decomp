@@ -8,47 +8,61 @@ namespace CgsResource
     {
         return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(lpPointer) + luDelta);
     }
-    void GuiGeometryFile::FixUp(u32 luDelta)
+    // DWARF CgsGuiGeometryObjects.cpp:176 (luVertexIter). ARTIST inlines it into File::FixUp (0x82850120..0x8285015C):
+    // the vertex-pointer table moves first, then each vertex pointer through the moved table.
+    void GuiGeometryMesh::FixUp(u32 luBaseAddress)
     {
-        mppGeometryMeshes = Relocate(mppGeometryMeshes, luDelta);
-        for (u32 i = 0; i < muNumberOfMeshes; ++i)
-        {
-            GuiGeometryMesh*& lpMesh = mppGeometryMeshes[i];
-            lpMesh = Relocate(lpMesh, luDelta);
-            lpMesh->mppVerticies = Relocate(lpMesh->mppVerticies, luDelta);
-            for (u32 j = 0; j < lpMesh->muNumberOfVerticies; ++j)
-                lpMesh->mppVerticies[j] = Relocate(lpMesh->mppVerticies[j], luDelta);
-        }
+        mppVerticies = Relocate(mppVerticies, luBaseAddress);
+        for (u32 luVertexIter = 0; luVertexIter < muNumberOfVerticies; ++luVertexIter)
+            mppVerticies[luVertexIter] = Relocate(mppVerticies[luVertexIter], luBaseAddress);
     }
-    void GuiGeometryFile::FixDown(u32 luDelta)
-    {
-        for (u32 i = 0; i < muNumberOfMeshes; ++i)
-        {
-            GuiGeometryMesh*& lpMesh = mppGeometryMeshes[i];
-            for (u32 j = 0; j < lpMesh->muNumberOfVerticies; ++j)
-                lpMesh->mppVerticies[j] = Relocate(lpMesh->mppVerticies[j], 0u - luDelta);
-            lpMesh->mppVerticies = Relocate(lpMesh->mppVerticies, 0u - luDelta);
-            lpMesh = Relocate(lpMesh, 0u - luDelta);
-        }
-        mppGeometryMeshes = Relocate(mppGeometryMeshes, 0u - luDelta);
-    }
-    void GuiGeometryObject::FixUp(u32 luDelta)
-    {
-        mppGeometryFiles = Relocate(mppGeometryFiles, luDelta);
-        for (u32 i = 0; i < muNumberOfFiles; ++i)
-        {
-            mppGeometryFiles[i] = Relocate(mppGeometryFiles[i], luDelta);
-            mppGeometryFiles[i]->FixUp(luDelta);
-        }
-    }
-    void GuiGeometryObject::FixDown(u32 luDelta, bool lbEndianSwap)
+    // DWARF CgsGuiGeometryObjects.cpp:80 (luVertexIter): the vertices through the table, then the table itself.
+    // lbEndianSwap belongs to DWARF's GuiGeometryMeshHeader::FixDown (cpp:131), which has no work on the big-endian target.
+    void GuiGeometryMesh::FixDown(u32 luBaseAddress, bool lbEndianSwap)
     {
         (void)lbEndianSwap;
-        for (u32 i = 0; i < muNumberOfFiles; ++i)
+        for (u32 luVertexIter = 0; luVertexIter < muNumberOfVerticies; ++luVertexIter)
+            mppVerticies[luVertexIter] = Relocate(mppVerticies[luVertexIter], 0u - luBaseAddress);
+        mppVerticies = Relocate(mppVerticies, 0u - luBaseAddress);
+    }
+    // DWARF CgsGuiGeometryObjects.cpp:161 (luMeshIter).
+    void GuiGeometryFile::FixUp(u32 luBaseAddress)
+    {
+        mppGeometryMeshes = Relocate(mppGeometryMeshes, luBaseAddress);
+        for (u32 luMeshIter = 0; luMeshIter < muNumberOfMeshes; ++luMeshIter)
         {
-            mppGeometryFiles[i]->FixDown(luDelta);
-            mppGeometryFiles[i] = Relocate(mppGeometryFiles[i], 0u - luDelta);
+            mppGeometryMeshes[luMeshIter] = Relocate(mppGeometryMeshes[luMeshIter], luBaseAddress);
+            mppGeometryMeshes[luMeshIter]->FixUp(luBaseAddress);
         }
-        mppGeometryFiles = Relocate(mppGeometryFiles, 0u - luDelta);
+    }
+    // DWARF CgsGuiGeometryObjects.cpp:57 (luMeshIter); ARTIST 0x82858308 forwards the endian flag (r5) to the mesh.
+    void GuiGeometryFile::FixDown(u32 luBaseAddress, bool lbEndianSwap)
+    {
+        for (u32 luMeshIter = 0; luMeshIter < muNumberOfMeshes; ++luMeshIter)
+        {
+            mppGeometryMeshes[luMeshIter]->FixDown(luBaseAddress, lbEndianSwap);
+            mppGeometryMeshes[luMeshIter] = Relocate(mppGeometryMeshes[luMeshIter], 0u - luBaseAddress);
+        }
+        mppGeometryMeshes = Relocate(mppGeometryMeshes, 0u - luBaseAddress);
+    }
+    // DWARF CgsGuiGeometryObjects.cpp:146 (luFileIter).
+    void GuiGeometryObject::FixUp(u32 luBaseAddress)
+    {
+        mppGeometryFiles = Relocate(mppGeometryFiles, luBaseAddress);
+        for (u32 luFileIter = 0; luFileIter < muNumberOfFiles; ++luFileIter)
+        {
+            mppGeometryFiles[luFileIter] = Relocate(mppGeometryFiles[luFileIter], luBaseAddress);
+            mppGeometryFiles[luFileIter]->FixUp(luBaseAddress);
+        }
+    }
+    // DWARF CgsGuiGeometryObjects.cpp:33 (luFileIter).
+    void GuiGeometryObject::FixDown(u32 luBaseAddress, bool lbEndianSwap)
+    {
+        for (u32 luFileIter = 0; luFileIter < muNumberOfFiles; ++luFileIter)
+        {
+            mppGeometryFiles[luFileIter]->FixDown(luBaseAddress, lbEndianSwap);
+            mppGeometryFiles[luFileIter] = Relocate(mppGeometryFiles[luFileIter], 0u - luBaseAddress);
+        }
+        mppGeometryFiles = Relocate(mppGeometryFiles, 0u - luBaseAddress);
     }
 }

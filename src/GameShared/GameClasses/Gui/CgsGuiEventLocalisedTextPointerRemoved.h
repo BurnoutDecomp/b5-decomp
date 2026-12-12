@@ -31,12 +31,11 @@ namespace CgsGui
         // CgsGuiEventTypeDefs.h:199 -- the add-id string length cap.
         static const s32 KI_MAX_ADD_ID_STRING_LENGTH = 128;
 
-        // @ X360 0x828467E0 -- hash lpacString and store it as the removed-string id.
-        // Returns the computed hash.
-        u32 SetStringRemoved(const char* lpacString);
+        // @ X360 0x828467E0 -- hash lpcStringRemoved and store it as the removed-string id (DWARF: void).
+        void SetStringRemoved(const char* lpcStringRemoved);
 
-        // @ X360 0x82541B38 -- true when lpacString hashes to this event's stored id.
-        bool IsThisTheRemovedString(const char* lpacString) const;
+        // @ X360 0x82541B38 -- true when lpcStringRemoved hashes to this event's stored id.
+        bool IsThisTheRemovedString(const char* lpcStringRemoved) const;
 
     private:
         u32 muStringHash;   // +0x00

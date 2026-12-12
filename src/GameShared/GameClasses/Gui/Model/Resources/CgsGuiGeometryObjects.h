@@ -17,14 +17,18 @@ namespace CgsResource
         GuiGeometryMeshHeader mMeshHeader;
         u32 muNumberOfVerticies;
         CgsGraphics::Basic2dColouredTexturedVertex** mppVerticies;
+
+        // DWARF CgsGuiGeometryObjects.h:88 / :91 (bodies cpp:80 / the FixUp twin).
+        void FixUp(u32 luBaseAddress);
+        void FixDown(u32 luBaseAddress, bool lbEndianSwap);
     };
     struct GuiGeometryFile
     {
         u32 muID;
         u32 muNumberOfMeshes;
         GuiGeometryMesh** mppGeometryMeshes;
-        void FixUp(u32 luDelta);
-        void FixDown(u32 luDelta);
+        void FixUp(u32 luBaseAddress);
+        void FixDown(u32 luBaseAddress, bool lbEndianSwap);
     };
     struct GuiGeometryObject
     {

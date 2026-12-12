@@ -45,21 +45,39 @@ namespace CgsGui
         { 3, "Main Game Mode Messages" },
     };
 
-    GuiHudMessageResource* GuiHudMessageResource::FixUp(uintptr_t luDelta)
+    // DWARF CgsGuiHudMessage.cpp:36 `void FixUp(uint32_t luBaseAddress)`, local liHudMessageIter; ARTIST 0x82846528
+    // reads miHudMessageCount at each loop test (0x82846564: lwz r9,8(r3)) -- the count is no hoisted local.
+    void GuiHudMessageResource::FixUp(uint32_t luBaseAddress)
     {
-        const s32 liCount = miHudMessageCount;
-
         // `*result += a2` -- the stored value is a serialised FILE OFFSET, not yet a
         // pointer, so the rebase is deliberately pointer arithmetic on the raw value.
+        // Cast evidence: the stored words are serialised file offsets, not pointers yet (ARTIST 0x82846534
+        // `add r10,r10,r4`, 0x8284655C `add r8,r8,r4`), so the rebase is integer arithmetic on the raw value.
         mppHudMessageData = reinterpret_cast<GuiHudMessageData**>(
-            reinterpret_cast<uintptr_t>(mppHudMessageData) + luDelta);
+            reinterpret_cast<uintptr_t>(mppHudMessageData) + luBaseAddress);
 
-        for (s32 liEntry = 0; liEntry < liCount; ++liEntry)
+        for (int32_t liHudMessageIter = 0; liHudMessageIter < miHudMessageCount; ++liHudMessageIter)
         {
-            mppHudMessageData[liEntry] = reinterpret_cast<GuiHudMessageData*>(
-                reinterpret_cast<uintptr_t>(mppHudMessageData[liEntry]) + luDelta);
+            // Same evidence: the entry is a serialised offset until this add (0x8284655C).
+            mppHudMessageData[liHudMessageIter] = reinterpret_cast<GuiHudMessageData*>(reinterpret_cast<uintptr_t>(mppHudMessageData[liHudMessageIter]) + luBaseAddress);
+        }
+    }
+
+    // DWARF CgsGuiHudMessage.cpp:37 `void FixDown(uint32_t luBaseAddress, bool lbEndianSwap)`, local liHudMessageIter
+    // (:47). ARTIST has no standalone copy: HudMessageResourceType::FixDown 0x828465E8 expands it (the entries
+    // first, read through the still-rebased table, then the table pointer). The endian flag has no work on the
+    // big-endian target.
+    void GuiHudMessageResource::FixDown(uint32_t luBaseAddress, bool lbEndianSwap)
+    {
+        (void)lbEndianSwap;
+
+        // Cast evidence: the entries are subtracted as raw words (ARTIST 0x82846614 `subf r7,r8,r7`), as FixUp's add.
+        for (int32_t liHudMessageIter = 0; liHudMessageIter < miHudMessageCount; ++liHudMessageIter)
+        {
+            mppHudMessageData[liHudMessageIter] = reinterpret_cast<GuiHudMessageData*>(reinterpret_cast<uintptr_t>(mppHudMessageData[liHudMessageIter]) - luBaseAddress);
         }
 
-        return this;
+        // Cast evidence: the table pointer goes back to the serialised offset (ARTIST 0x8284662C `subf r11,r8,r11`).
+        mppHudMessageData = reinterpret_cast<GuiHudMessageData**>(reinterpret_cast<uintptr_t>(mppHudMessageData) - luBaseAddress);
     }
 }

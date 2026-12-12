@@ -119,7 +119,7 @@ namespace CgsGui
         // invalid), 18 = play movie on a level (record the name in
         // macCurrentlyPlayingMovies + AptAux::LoadFlashAnimation), 19/20 = post the
         // bool show/hide event (type 33) onto the output queue.
-        void ProcessIncomingAptEvent(const void* lpEvent, s32 liEventId);
+        void ProcessIncomingAptEvent(const void* lpEvent, s32 liSize, s32 liEventId);
 
         // X360 0x8285ED00 -- NOT YET RECONSTRUCTED (ledger dossier holds the reviewed
         // body): the language view events (10-12). Land with the language-ownership

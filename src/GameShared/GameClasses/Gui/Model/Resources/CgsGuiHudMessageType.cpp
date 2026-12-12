@@ -65,22 +65,14 @@ namespace CgsResource
     // BrnStreetData::StreetDataResourceType::FixDown/FixUp.
     void HudMessageResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
     {
-        const uintptr_t luDelta = CgsResource::GetLoadBase64(lrResource);
+        // DWARF CgsGuiHudMessageType.cpp:143 luBaseValue, :145 lpHudMessageResource; the count is read at each
+        // loop test (ARTIST 0x8284661C: lwz r9,8(r4)), not hoisted into a local.
+        const uint32_t luBaseValue = CgsResource::GetLoadBase(lrResource);
 
-        CgsGui::GuiHudMessageResource* lpMessageResource =
+        CgsGui::GuiHudMessageResource* lpHudMessageResource =
             static_cast<CgsGui::GuiHudMessageResource*>(lpResource);
 
-        const s32 liCount = lpMessageResource->miHudMessageCount;
-        for (s32 liEntry = 0; liEntry < liCount; ++liEntry)
-        {
-            lpMessageResource->mppHudMessageData[liEntry] =
-                reinterpret_cast<CgsGui::GuiHudMessageData*>(
-                    reinterpret_cast<uintptr_t>(lpMessageResource->mppHudMessageData[liEntry])
-                    - luDelta);
-        }
-
-        lpMessageResource->mppHudMessageData = reinterpret_cast<CgsGui::GuiHudMessageData**>(
-            reinterpret_cast<uintptr_t>(lpMessageResource->mppHudMessageData) - luDelta);
+        lpHudMessageResource->FixDown(luBaseValue, true);
     }
 
     // FixUp @0x828465D8 -- a single tail call, verbatim:
@@ -88,6 +80,6 @@ namespace CgsResource
     void HudMessageResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
         static_cast<CgsGui::GuiHudMessageResource*>(lpResource)->FixUp(
-            CgsResource::GetLoadBase64(lrResource));
+            CgsResource::GetLoadBase(lrResource));
     }
 }

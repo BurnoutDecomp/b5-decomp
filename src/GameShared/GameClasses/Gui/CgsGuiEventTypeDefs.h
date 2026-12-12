@@ -133,6 +133,27 @@ namespace CgsGui
         s32 miPort;      // DWARF :126
     };
 
+    // DWARF CgsGuiEventTypeDefs.h:136: the format selector of a localised value (the two time formats
+    // ViewModule::ProcessIncomingLanguageEvent 0x8285ED00 dispatches on).
+    enum LocaliseFormat
+    {
+        E_LOCALISEFORMAT_TIME_MINS_AND_SECS = 0,
+        E_LOCALISEFORMAT_TIME_SECS = 1,
+        E_LOCALISEFORMAT_COUNT = 2,
+    };
+
+    // DWARF CgsGuiEventTypeDefs.h:156 `GuiEventUpdateLocalisedCpt : public GuiEvent<10>`. ARTIST reads the
+    // payload at +0 (macName), +4 (macVariable), +8 (meFormatType) and +0xC (mfTimeInSecs) in 0x8285ED00.
+    struct GuiEventUpdateLocalisedCpt : public GuiEvent<10>
+    {
+        static const u32 KU_MAX_STRING_LENGTH = 128;    // DWARF h:158
+
+        const char*    macName;            // DWARF h:159, ARTIST +0
+        const char*    macVariable;        // DWARF h:160, ARTIST +4
+        LocaliseFormat meFormatType;       // DWARF h:161, ARTIST +8
+        f32            mfTimeInSecs;       // DWARF h:162, ARTIST +0xC
+    };
+
     // --- SKU / language events (DWARF :268/:274/:280/:287/:294) ---------------------
     // SKU set request. CgsSku::Update copies meSku (this+0xC) into the payload word and
     // publishes this as event 27. DWARF :268.

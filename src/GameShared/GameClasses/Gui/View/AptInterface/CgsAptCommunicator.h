@@ -215,12 +215,14 @@ namespace CgsGui
         // then shrink the active count.
         static void RemoveExpiredAptComponent(AptValue* lpAptValue);
 
-        // The per-frame trigger publish the console CgsGui::GuiModule::Update @0x828602C8
-        // inlines at its tail: bulk-append mOutAptTriggerEvents (the SendAptEvent 21 /
-        // SendAptSoundEvent 22 records) into the view OUTPUT buffer's GUI event queue,
-        // then Clear the communicator queue. Exposed as a member so the queue stays
-        // private (the X360 reaches it as file-scope data, unk_8305A960).
-        static void FlushTriggerEventsTo(CgsModule::VariableEventQueue<18432, 16>* lpDest);
+        // DWARF CgsAptCommunicator.h:480, header-inline (no .cpp entry in the dumps): GuiModule::Update
+        // reads the trigger queue through it (its local lpOutAptTriggerEvents, CgsGuiModule.cpp:390).
+        // The queue itself is DWARF's file-scope `InputBuffer::GuiEventQueue mOutAptTriggerEvents`
+        // (h:408), ARTIST 0x8305A960.
+        static GuiEventQueueBase<18432, 16>* GetOutAptTriggerEvents()
+        {
+            return &mOutAptTriggerEvents;
+        }
 
     private:
         // X360 0x82849F48. Hash lpacName and return its registered component index, or -1.
@@ -263,7 +265,7 @@ namespace CgsGui
         static bool mbCircleButtonAsSelect;
 
         // @ unk_8305A960 - the GUI-trigger out queue SendApt(Sound)Event push to.
-        static CgsModule::VariableEventQueue<18432, 16> mOutAptTriggerEvents;
+        static GuiEventQueueBase<18432, 16> mOutAptTriggerEvents;
 
         // @ mpacReservedVariableNames == .rodata 0x82F33144 / @ dword_8305A6A0 - the
         // reserved-variable name table and its precomputed hashes (filled by

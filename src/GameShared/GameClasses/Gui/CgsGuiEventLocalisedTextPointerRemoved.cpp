@@ -1,5 +1,6 @@
 #include "GameShared/GameClasses/Gui/CgsGuiEventLocalisedTextPointerRemoved.h"
 #include "GameShared/GameClasses/Containers/CgsHash.h"   // CgsContainers::CgsHash::CalculateHash
+#include <cstring>
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsGui::GuiEventLocalisedTextPointerRemoved::IsThisTheRemovedString @ 0x82541B38
@@ -15,27 +16,22 @@
 namespace CgsGui
 {
 
-u32 GuiEventLocalisedTextPointerRemoved::SetStringRemoved(const char* lpacString)
+// DWARF CgsGuiEventTypeDefs.h:459 `void SetStringRemoved(const char* lpcStringRemoved)` (no locals): the hash is
+// stored, nothing is returned (ARTIST 0x82846820: `stw r3,0(r31)` then the epilogue). The length is the inlined
+// strlen loop (0x828467F8..0x8284680C).
+void GuiEventLocalisedTextPointerRemoved::SetStringRemoved(const char* lpcStringRemoved)
 {
-    const char* lpcEnd = lpacString;
-    while (*lpcEnd)
-        ++lpcEnd;
-    const s32 liLength = static_cast<s32>(lpcEnd - lpacString);
-
-    const u32 luHash = CgsContainers::CgsHash::CalculateHash(const_cast<char*>(lpacString), liLength);
-    muStringHash = luHash;
-    return luHash;
+    muStringHash = CgsContainers::CgsHash::CalculateHash(lpcStringRemoved,
+                                                         static_cast<s32>(std::strlen(lpcStringRemoved)));
 }
 
-bool GuiEventLocalisedTextPointerRemoved::IsThisTheRemovedString(const char* lpacString) const
+// DWARF CgsGuiEventTypeDefs.h:467 local `uint32_t luHash`.
+bool GuiEventLocalisedTextPointerRemoved::IsThisTheRemovedString(const char* lpcStringRemoved) const
 {
-    const char* lpcEnd = lpacString;
-    while (*lpcEnd)
-        ++lpcEnd;
-    const s32 liLength = static_cast<s32>(lpcEnd - lpacString);
-
-    const u32 luHash = CgsContainers::CgsHash::CalculateHash(const_cast<char*>(lpacString), liLength);
-    return luHash == muStringHash;
+    const u32 luHash = CgsContainers::CgsHash::CalculateHash(lpcStringRemoved,
+                                                             static_cast<s32>(std::strlen(lpcStringRemoved)));
+    // The stored id is the left operand of the compare (ARTIST 0x82541B7C: the cntlzw test input is the difference taken as hash - stored).
+    return muStringHash == luHash;
 }
 
 }

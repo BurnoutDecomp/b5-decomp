@@ -51,7 +51,7 @@ namespace ViewIO
     // appending the AptCommunicator trigger queue into this buffer).
     OutputBuffer::GuiEventQueue* OutputBuffer::GetGuiEventQueue()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 253);
         return &mGuiEvents;
     }
 
