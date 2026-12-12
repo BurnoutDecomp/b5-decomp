@@ -186,6 +186,17 @@ namespace InputIO
             muStatus = 0;
         }
 
+        // DWARF CgsInputModuleIO.h:253..:277 (header-inline), the status bits InputPads::Update sets: ARTIST stores them
+        // as `ori r9,r9,1` / `rlwinm r9,r9,0,0,0x1e` (down / up, bit 0), `ori 2` / `rlwinm 0,0x1f,0x1d` (pressed /
+        // not pressed, bit 1) and `ori 4` / `rlwinm 0,0x1e,0x1c` (released / not released, bit 2): 0x828F89F4..0x828F8A78.
+        void SetAsUp()          { muStatus &= ~1u; }                         // :253
+        void SetAsDown()        { muStatus |= 1u; }                          // :257
+        void SetAsPressed()     { muStatus |= 2u; }                          // :261
+        void SetAsNotPressed()  { muStatus &= ~2u; }                         // :265
+        void SetAsReleased()    { muStatus |= 4u; }                          // :269
+        void SetAsNotReleased() { muStatus &= ~4u; }                         // :273
+        void SetValue(f32 lfValue) { mfValue = lfValue; }                    // :277
+
         // DWARF CgsInputModuleIO.h:281..297. Each reads one status bit as a shifted single-bit
         // field: ARTIST tests the pressed bit as `rlwinm rN, rN, 31, 31, 31` ((x >> 1) & 1), e.g.
         // BrnGameModule::DoUpdate_Effects 0x823DD18C and QueryRequestDoStepFrame 0x823C55D8.
@@ -278,6 +289,10 @@ namespace InputIO
         // DWARF CgsInputModuleIO.h:362 / :366 (header-inline): the record's axis block.
         AnalogueAxisInformation*       GetAxisInfo()       { return &mAxisInfo; }
         const AnalogueAxisInformation* GetAxisInfo() const { return &mAxisInfo; }
+
+        // DWARF CgsInputModuleIO.h:370 / :374 (header-inline): the action table that starts at +0x18.
+        ActionInfo*       GetActionInfo()       { return maActionInfo; }
+        const ActionInfo* GetActionInfo() const { return maActionInfo; }
     };
 
     // ---- OutputBuffer (DWARF CgsInputModuleIO.h:844) ------------------------

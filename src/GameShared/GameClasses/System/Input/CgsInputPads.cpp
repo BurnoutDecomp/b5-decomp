@@ -225,8 +225,6 @@ namespace CgsInput
 
         const char* const lpcAssertFile =
             "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\input\\CgsInputPads.cpp";
-        const f32 KF_ACTION_DOWN_THRESHOLD = 0.1f; // ARTIST 0x820F78E4
-        const s32 liPreviousSet = 1 - miCurrentSetOfStates;
 
         for (s32 liPortIndex = 0; liPortIndex < static_cast<s32>(KU_NUMBER_OF_PADS); ++liPortIndex)
         {
@@ -238,6 +236,7 @@ namespace CgsInput
                 lafNewRawButtonData[luButtonIndex] = 0.0f;
             }
             InputIO::PadOutputInformation* lpPadOutInfo = lpOutputBuffer->GetPadInfo(liPortIndex);
+            InputIO::ActionInfo* lpActionInfo = lpPadOutInfo->GetActionInfo();   // DWARF :265; ARTIST 0x828F87B8 `addi r27,r25,0x18`
             DeviceX360Pad& lrPad = maPads[liPortIndex];
 
             const s32 liPlayerIndex = maiPortToPlayer[liPortIndex];
@@ -282,53 +281,54 @@ namespace CgsInput
                 lpPadOutInfo->meControllerState = Device::E_PAD_DEVICE_TYPE;
             }
 
-            for (u32 luControl = 0; luControl < KU_NUMBER_OF_CONTROLS; ++luControl)
+            // DWARF CgsInputPads.cpp:303 / :304: luActionIndex walks an action mapping's four game-id slots, liActionId is
+            // the slot's action (-1 unmapped); an action keeps the largest raw value of the controls mapped to it.
+            for (u32 luButtonIndex = 0; luButtonIndex < KU_NUMBER_OF_CONTROLS; ++luButtonIndex)
             {
-                const InputIO::ActionMapping& lrMapping = maaMapping[liPortIndex][luControl];
-                for (u32 luSlot = 0; luSlot < sizeof(lrMapping.maiGameIds); ++luSlot)
+                for (u32 luActionIndex = 0; luActionIndex < sizeof(maaMapping[liPortIndex][luButtonIndex].maiGameIds); ++luActionIndex)
                 {
-                    const s32 liAction = lrMapping.maiGameIds[luSlot];
-                    if (liAction == -1)
+                    const s32 liActionId = maaMapping[liPortIndex][luButtonIndex].maiGameIds[luActionIndex];
+                    if (liActionId == -1)
                         continue;
 
-                    f32& lfValue = lpPadOutInfo->maActionInfo[liAction].mfValue;
-                    if (lfValue < lafNewRawButtonData[luControl])
-                        lfValue = lafNewRawButtonData[luControl];
+                    if (lpActionInfo[liActionId].GetValue() < lafNewRawButtonData[luButtonIndex])
+                        lpActionInfo[liActionId].SetValue(lafNewRawButtonData[luButtonIndex]);
                 }
             }
 
             if (liPortIndex == 0 && CgsSystem::HardwareInit::HasDetectedAutomatedTestingFile())
-                gpBurnoutGame->mAutoTestManager.FillKeyBindings(lpPadOutInfo->maActionInfo);
+                gpBurnoutGame->mAutoTestManager.FillKeyBindings(lpActionInfo);
 
+            // DWARF CgsInputPads.cpp:335 lbPadIdle. ARTIST re-reads miCurrentSetOfStates for every state access (0x828F89C4,
+            // 0x828F89FC: `lwz r9,0x978(r31)`), so the two sets are indexed as `miCurrentSetOfStates` and
+            // `1 - miCurrentSetOfStates` in place, with no local for the previous set; the current set is written before
+            // the status bits (0x828F89E8 `stb`), the 0.1f action-down threshold is the pooled literal 0x820F78E4.
             bool lbPadIdle = true;
             for (u32 luActionIndex = 0; luActionIndex < sizeof(lpPadOutInfo->maActionInfo) / sizeof(InputIO::ActionInfo);
                  ++luActionIndex)
             {
-                InputIO::ActionInfo& lrAction = lpPadOutInfo->maActionInfo[luActionIndex];
-                const bool lbDown = !(lrAction.mfValue < KF_ACTION_DOWN_THRESHOLD);
-                const bool lbWasDown = maaabActionsDown[liPreviousSet][liPortIndex][luActionIndex];
-                maaabActionsDown[miCurrentSetOfStates][liPortIndex][luActionIndex] = lbDown;
-
-                if (lbDown)
+                if (!(lpActionInfo[luActionIndex].GetValue() < 0.1f))
                 {
+                    maaabActionsDown[miCurrentSetOfStates][liPortIndex][luActionIndex] = true;
                     lbPadIdle = false;
-                    lrAction.muStatus |= 1u;
-                    if (lbWasDown)
-                        lrAction.muStatus &= ~2u;
+                    lpActionInfo[luActionIndex].SetAsDown();
+                    if (maaabActionsDown[1 - miCurrentSetOfStates][liPortIndex][luActionIndex])
+                        lpActionInfo[luActionIndex].SetAsNotPressed();
                     else
-                        lrAction.muStatus |= 2u;
+                        lpActionInfo[luActionIndex].SetAsPressed();
                 }
                 else
                 {
-                    lrAction.muStatus &= ~1u;
-                    if (lbWasDown)
+                    maaabActionsDown[miCurrentSetOfStates][liPortIndex][luActionIndex] = false;
+                    lpActionInfo[luActionIndex].SetAsUp();
+                    if (maaabActionsDown[1 - miCurrentSetOfStates][liPortIndex][luActionIndex])
                     {
                         lbPadIdle = false;
-                        lrAction.muStatus |= 4u;
+                        lpActionInfo[luActionIndex].SetAsReleased();
                     }
                     else
                     {
-                        lrAction.muStatus &= ~4u;
+                        lpActionInfo[luActionIndex].SetAsNotReleased();
                     }
                 }
             }
@@ -336,7 +336,7 @@ namespace CgsInput
             lpPadOutInfo->mbDisconnected = lbPadIdle;
         }
 
-        miCurrentSetOfStates = liPreviousSet;
+        miCurrentSetOfStates = 1 - miCurrentSetOfStates;
     }
 
     // ------------------------------------------------------------------------------------------------
