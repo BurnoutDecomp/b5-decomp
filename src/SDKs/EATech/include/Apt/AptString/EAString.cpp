@@ -967,32 +967,36 @@ EAStringC EAStringC::UTF8_Mid(const int32_t iFirst) const
     return Mid(static_cast<int32_t>(pStart - base));
 }
 
+// ARTIST 0x82AE8ED8 (an unnamed export; AptString::sMethod_slice / substring / substr call it with the source as `this`,
+// the result as the hidden return slot, then the first character and the count): a negative first character is pulled up
+// to 0 and the count GROWS by the same amount (0x82AE8EFC `subf r27,r5,r6` = count - first), a count of zero or less is
+// the empty string, the start is walked to its UTF-8 character boundary (UTF8_GetBuffer 0x82ADCFE8; a start past the end
+// is the empty string), and the end is walked from there: a hit is Mid(byteStart, byteCount) (0x82AE8B18), a count that
+// runs off the end is Mid(byteStart) (0x82AE8A20).
 EAStringC EAStringC::UTF8_Mid(const int32_t iFirst, const int32_t iCount) const
 {
     int32_t iFrom = iFirst;
     int32_t iLen  = iCount;
     if (iFirst < 0)
     {
-        iLen += iFirst;
+        iLen = iCount - iFirst;
         iFrom = 0;
-        if (iLen <= 0)
-            return EAStringC(EMPTY_STRING);
     }
-    else if (iCount <= 0)
+
+    if (iLen > 0)
     {
-        return EAStringC(EMPTY_STRING);
+        const char* const base   = GetInternalBuffer();
+        const char* const pStart = UTF8_GetBuffer(base, iFrom);
+        if (pStart)
+        {
+            const char* const pEnd = UTF8_GetBuffer(pStart, iLen);
+            if (pEnd)
+                return Mid(static_cast<int32_t>(pStart - base),
+                           static_cast<int32_t>(pEnd - pStart));
+            return Mid(static_cast<int32_t>(pStart - base));   // ran off the end -> to the tail
+        }
     }
-
-    const char* const base   = GetInternalBuffer();
-    const char* const pStart = UTF8_GetBuffer(base, iFrom);
-    if (!pStart)
-        return EAStringC(EMPTY_STRING);
-
-    const char* const pEnd = UTF8_GetBuffer(pStart, iLen);
-    if (pEnd)
-        return Mid(static_cast<int32_t>(pStart - base),
-                   static_cast<int32_t>(pEnd - pStart));
-    return Mid(static_cast<int32_t>(pStart - base));   // ran off the end -> to the tail
+    return EAStringC(EMPTY_STRING);
 }
 
 EAStringC& EAStringC::UTF8_Append(const char* const pStrText, const int32_t iSize)

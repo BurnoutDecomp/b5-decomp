@@ -230,46 +230,9 @@ AptValue* AptString::sMethod_toUpperCase(AptString* pThis)
     return pResult;
 }
 
-// ---------------------------------------------------------------------------
-// AptUTF8SubString (sub_82AE8ED8) -- the shared UTF-8 substring extractor the
-// slice/substring (and the SubString opcode) methods call. Build *pOut from the
-// run of iCount UTF-8 chars starting at the iStart-th char of pSrc. (== the body
-// of EAStringC::UTF8_Mid; kept as the distinct symbol the VM calls.)
-// ---------------------------------------------------------------------------
-// sub_82AE8ED8 -- the shared UTF-8 substring extractor the AS String slice/
-// substr/substring methods (and the SubString opcode) call. Build *pOut from the
-// run of `iCount` UTF-8 characters starting at the `iStart`-th character of pSrc.
-// A negative start is pulled up to 0 with the count shrunk by the same amount
-// (so e.g. start=-2,count=5 -> start=0,count=7, preserving the end). This is the open-coded body of
-// EAStringC::UTF8_Mid(iStart, iCount): walk the buffer to the UTF-8 char
-// boundaries, then do a byte-range Mid.
-static EAStringC* AptUTF8SubString(EAStringC* pOut, const EAStringC* pSrc, int iStart, int iCount)
-{
-    if (iStart < 0)
-    {
-        iCount -= iStart;   // grow the count to preserve the end position (X360: a4 - a3)
-        iStart = 0;
-    }
-
-    if (iCount > 0)
-    {
-        const char* pBuffer = pSrc->GetBuffer();
-        const char* pStart  = EAStringC::UTF8_GetBuffer(pBuffer, iStart);
-        if (pStart)
-        {
-            const char* pEnd = EAStringC::UTF8_GetBuffer(pStart, iCount);
-            const int   iByteStart = static_cast<int>(pStart - pBuffer);
-            if (pEnd)
-                *pOut = pSrc->Mid(iByteStart, static_cast<int>(pEnd - pStart));
-            else
-                *pOut = pSrc->Mid(iByteStart);   // count runs past the end -> to end
-            return pOut;
-        }
-    }
-
-    *pOut = EAStringC();   // empty: negative/zero count, or start past the end
-    return pOut;
-}
+// The substring natives below (slice / substring / substr) take their extract from EAStringC::UTF8_Mid(first, count), the
+// member ARTIST keeps at 0x82AE8ED8 (an unnamed export; EAString.cpp holds its body): `sString.UTF8_Mid(nStart, nEnd - nStart)`
+// in the reference Apt source. This file used to carry a second copy of that body as a static AptUTF8SubString.
 
 // sMethod_slice @0x82AFC3C0 -- AS String.slice(start, end): return the substring
 // from character `start` (default -1, i.e. the last char) up to but not including
@@ -278,29 +241,33 @@ static EAStringC* AptUTF8SubString(EAStringC* pOut, const EAStringC* pSrc, int i
 // arguments the call is malformed -> undefined. The args sit on the native-arg stack.
 AptValue* AptString::sMethod_slice(AptString* pThis, int nArgCount)
 {
+    // The string is the function's first local, ahead of the argument-count test (the reference Apt source declares
+    // `AptNativeString sString` first: NATIVE_MEMBER_FUNCTION(AptString, slice)). ARTIST builds it at 0x82AFC3E8 before the
+    // test at 0x82AFC3EC and the undefined-value return shares the destructor at 0x82AFC504.
+    EAStringC strThis;
+    int nStart = -1;
+    int nEnd   = 9999999;
+
     if (nArgCount == 0)
         return gpUndefinedValue;
 
-    int nStart = -1;
-    int nEnd   = 9999999;
     if (nArgCount >= 1)
         nStart = gAptActionInterpreter.stackAt(0)->toInteger();
     if (nArgCount >= 2)
         nEnd   = gAptActionInterpreter.stackAt(1)->toInteger();
 
-    EAStringC strThis;
     pThis->toString(&strThis);
     const int nLength = strThis.UTF8_Size();
 
-    if (nStart < 0) nStart += nLength;
-    if (nEnd   < 0) nEnd   += nLength;
-    if (nStart < 0) nStart = 0;
+    if (nStart < 0) nStart = nLength + nStart;   // a negative index counts back from the end
+    if (nEnd   < 0) nEnd   = nLength + nEnd;
+    if (nStart < 0) nStart = 0;                  // a negative index beyond the length is clamped to 0
     if (nEnd   < 0) nEnd   = 0;
-    if (nStart > nLength) nStart = nLength;
-    if (nEnd   > nLength) nEnd   = nLength;
+    if (nStart >= nLength) nStart = nLength;
+    if (nEnd   >= nLength) nEnd   = nLength;
 
     EAStringC strSlice;
-    AptUTF8SubString(&strSlice, &strThis, nStart, nEnd - nStart);
+    strSlice = strThis.UTF8_Mid(nStart, nEnd - nStart);
 
     AptString* pResult = AptString::Create("");
     *pResult->GetInternalString() = strSlice;
@@ -313,11 +280,12 @@ AptValue* AptString::sMethod_slice(AptString* pThis, int nArgCount)
 // [start, end) character range. With no arguments the call is malformed -> undefined.
 AptValue* AptString::sMethod_substring(AptString* pThis, int nArgCount)
 {
+    EAStringC strThis;   // the first local, ahead of the argument-count test (the reference Apt source: NATIVE_MEMBER_FUNCTION(AptString, substring))
+    int nStart = -1;
+    int nEnd   = 9999999;
     if (nArgCount == 0)
         return gpUndefinedValue;
 
-    int nStart = -1;
-    int nEnd   = 9999999;
     if (nArgCount >= 1)
         nStart = gAptActionInterpreter.stackAt(0)->toInteger();
     if (nArgCount >= 2)
@@ -325,24 +293,22 @@ AptValue* AptString::sMethod_substring(AptString* pThis, int nArgCount)
 
     if (nStart > nEnd)
     {
-        const int nSwap = nStart;
-        nStart = nEnd;
-        nEnd   = nSwap;
+        int nTemp = nEnd;
+        nEnd = nStart;
+        nStart = nTemp;
     }
     if (nStart < 0) nStart = 0;
     if (nEnd   < 0) nEnd   = 0;
     if (nStart > nEnd)
     {
-        const int nSwap = nStart;
-        nStart = nEnd;
-        nEnd   = nSwap;
+        int nTemp = nEnd;
+        nEnd = nStart;
+        nStart = nTemp;
     }
 
-    EAStringC strThis;
     pThis->toString(&strThis);
-
     AptString* pResult = AptString::Create("");
-    AptUTF8SubString(pResult->GetInternalString(), &strThis, nStart, nEnd - nStart);
+    *pResult->GetInternalString() = strThis.UTF8_Mid(nStart, nEnd - nStart);
     return pResult;
 }
 
@@ -357,37 +323,34 @@ AptValue* AptString::sMethod_substring(AptString* pThis, int nArgCount)
 // DECOMPILED from the PS3 body: a2 is the script arg count (undefined when 0); start
 // is toInteger(arg-stack top), defaulting -1; the second arg's toInteger is the
 // length; the negative-start fold is `if (start < 0) start += UTF8_Size`; the extract
-// is UTF8_Mid(start, length) via the shared AptUTF8SubString helper (a missing/large
-// length runs to the end, matching the PS3 one-arg UTF8_Mid tail).
+// is EAStringC::UTF8_Mid(start, length) (ARTIST 0x82AE8ED8; a missing/large length runs
+// to the end, matching the PS3 one-arg UTF8_Mid tail).
 // ---------------------------------------------------------------------------
 AptValue* AptString::sMethod_substr(AptString* pThis, int nArgCount)
 {
+    EAStringC strThis;   // the first local, ahead of the argument-count test (the reference Apt source: NATIVE_MEMBER_FUNCTION(AptString, substr))
+    int nStart  = -1;
+    int nLength = 9999999;   // no length arg -> run to the end (PS3 one-arg UTF8_Mid)
     if (nArgCount == 0)
         return gpUndefinedValue;
 
-    int nStart  = -1;
-    int nLength = 9999999;   // no length arg -> run to the end (PS3 one-arg UTF8_Mid)
     if (nArgCount >= 1)
         nStart  = gAptActionInterpreter.stackAt(0)->toInteger();
     if (nArgCount >= 2)
         nLength = gAptActionInterpreter.stackAt(1)->toInteger();
 
-    EAStringC strThis;
     pThis->toString(&strThis);
     const int nUtf8Size = strThis.UTF8_Size();
 
     // PS3 (0xF41074): v10 = start + UTF8_Size; if (start < 0) start = v10 (negative -> from
     // end). NB there is NO clamp-to-0 here: a still-negative start is passed straight into
-    // AptUTF8SubString, whose own `iCount -= iStart; iStart = 0` GROWS the count to preserve
+    // UTF8_Mid, whose own `iCount -= iStart; iStart = 0` GROWS the count to preserve
     // the end. Pre-clamping start to 0 (without growing nLength) would drop |start+size| chars.
     if (nStart < 0)
         nStart += nUtf8Size;
 
-    EAStringC strSlice;
-    AptUTF8SubString(&strSlice, &strThis, nStart, nLength);   // start + COUNT
-
     AptString* pResult = AptString::Create("");
-    *pResult->GetInternalString() = strSlice;
+    *pResult->GetInternalString() = strThis.UTF8_Mid(nStart, nLength);   // start + COUNT
     return pResult;
 }
 

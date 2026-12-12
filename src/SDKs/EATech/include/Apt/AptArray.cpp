@@ -252,22 +252,21 @@ AptValue* AptArray::sMethod_push(AptArray* pThis, int nArgCount)
 // cleared so the shortened array does not double-own it.
 AptValue* AptArray::sMethod_pop(AptArray* pThis)
 {
-    if (!pThis->isArray())
-        return gpUndefinedValue;
+    AptValue* pRet = gpUndefinedValue;
 
-    if (pThis->length() <= 0)
-        return gpUndefinedValue;
+    if (pThis->isArray())
+    {
+        if (pThis->mnLength > 0)
+        {
+            pRet = pThis->get(pThis->mnLength - 1);
+            // The popped value's reference goes to the caller: no Release here, or the object would be destroyed before it
+            // reaches the stack (the reference Apt source, NATIVE_MEMBER_FUNCTION(AptArray, pop)).
+            pThis->mnLength--;
+            pThis->mpArray[pThis->mnLength] = 0;   // the slot is cleared so the shortened array does not double-own it
+        }
+    }
 
-    const int nLast = pThis->length() - 1;
-
-    AptValue* pElement = pThis->mpArray[nLast];
-    if (!pElement)
-        pElement = gpUndefinedValue;
-
-    pThis->mnLength = nLast;
-    pThis->mpArray[nLast] = 0;   // transfer ref to caller -- do NOT Release
-
-    return pElement;
+    return pRet;
 }
 
 // @0x82AD6D98 -- Array.prototype.reverse: reverse the elements in place and return
