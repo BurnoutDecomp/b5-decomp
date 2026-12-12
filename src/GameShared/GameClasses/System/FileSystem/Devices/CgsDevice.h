@@ -35,7 +35,10 @@ namespace CgsFileSystem
     class Device
     {
     public:
-        Device() : mpParent(0), mpfErrorCallback(0) {}
+        // DWARF CgsDevice.h:44. ARTIST's FileSystem constructor (0x827DF320) installs only the four embedded devices'
+        // vtables (0x827DF3C8..0x827DF3D8); mpParent / mpfErrorCallback are written by DeviceManager::AddPhysicalDevice /
+        // AddVirtualDevice, so the constructor initialises neither.
+        Device() {}
         // ARTIST820CEEE0/820CEF0C:11 op slots, no virtual destructor.
 
         // ---- the worker-dispatched async op interface (X360 vtable order) -------------

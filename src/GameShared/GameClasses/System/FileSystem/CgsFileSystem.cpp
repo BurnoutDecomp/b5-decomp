@@ -29,14 +29,11 @@ namespace CgsFileSystem
     // calling RtlInitializeCriticalSection on each embedded lock, constructs the FileLog, inits the
     // subsystem-wide lock, and installs the embedded subobjects' vtables. In faithful C++ that is
     // exactly the default member-subobject construction: each File / StreamDeviceDiskRead / FileLog /
-    // Futex constructs itself (installing its own lock + vtable). mbPrepared starts false.
+    // Futex constructs itself (installing its own lock + vtable). The constructor writes no member of its own
+    // (0x827DF320..0x827DF3E0 holds the lock loops, the FileLog and Futex constructors and the four device vtable
+    // stores, and no zero store): mbPrepared and the allocator / layout pointers are set by Construct. DWARF
+    // CgsDevice.h:44 declares the Device constructor with no initialisers either.
     FileSystem::FileSystem()
-        : mbPrepared(false)
-        , muNumUsedReadStreams(0)
-        , mpFileSystemAllocator(0)
-        , mpDebugAllocator(0)
-        , mpDiskLayout(0)
-        , mpMemFileSystem(0)
     {
     }
 
@@ -72,7 +69,7 @@ namespace CgsFileSystem
         mpFileSystemAllocator = lpAllocator;
         mpDebugAllocator = lpDebugAllocator;
         mPatchManager.Construct(lpAllocator);
-        DeviceManager::InitializeDeviceManager(lpAllocator);
+        DeviceManager::InitializeDeviceManager(mpFileSystemAllocator);   // ARTIST 0x829034E4 reloads the stored member (lwz r3,0(r31))
         mX360DVDDrive.Construct(0);
         mX360HardDrive.Construct(1);
         GetDeviceManager()->AddPhysicalDevice(&mX360DVDDrive, "p_dvd", RWDiskErrorHandler);

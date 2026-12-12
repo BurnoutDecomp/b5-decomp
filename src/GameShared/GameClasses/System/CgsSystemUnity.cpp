@@ -74,6 +74,7 @@
 // 0x828E7350 inlines DeviceX360Pad's control accessor from this unit.
 #include "Input/Devices/X360/CgsInputManagerX360.cpp"
 #include "Input/Devices/X360/CgsInputDeviceX360Pad.cpp"
+#include "FileSystem/CgsFileLifecycle.cpp"  // DWARF CgsFile.cpp:39 BaseFile::Construct (ARTIST keeps no copy, FileSystem::Construct inlines it)
 #include "FileSystem/CgsFileRW.cpp"
 #include "FileSystem/CgsFileSystem.cpp"
 #include "FileSystem/CgsFileSystemStatus.cpp"  // holds functions of CgsFileSystem.cpp (x360 tree split)

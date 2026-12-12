@@ -1,3 +1,4 @@
+#include <string.h>   // memset
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::SPrintf
 #include "GameShared/GameClasses/System/CgsXOverlapped.h" // CgsSystem::CgsXOverlapped + XOVERLAPPED slice
@@ -36,17 +37,11 @@ static char sacResultString[KU_RESULT_STRING_LENGTH];
 
 void CgsXOverlapped::Construct()
 {
-    // X360 @ 0x828D72C0: zero-fills 7 DWORDs (the embedded XOVERLAPPED, 28 bytes).
-    // Pseudocode was a `do { *result++ = 0; } while (--v1)` loop with v1 = 7,
-    // returning the advanced pointer (a memset register artifact). Logically a
-    // void zero-initialiser of the whole object.
-    mOverlapped.InternalLow         = 0;
-    mOverlapped.InternalHigh        = 0;
-    mOverlapped.InternalContext     = 0;
-    mOverlapped.hEvent              = 0;
-    mOverlapped.pCompletionRoutine  = 0;
-    mOverlapped.dwCompletionContext = 0;
-    mOverlapped.dwExtendedError     = 0;
+    // X360 @ 0x828D72C0: zero-fills 7 DWORDs (the embedded XOVERLAPPED, 28 bytes) with a counted store loop
+    // (`li r10,7 ; mtctr ; stw r11,0(r3) ; addi r3,r3,4 ; bdnz`, 0x828D72C4..0x828D72D4). That is the XDK's own expansion of
+    // a constant-size memset of the object (the struct-member stores this body once spelled out give seven straight stw);
+    // the pseudocode's returned advanced pointer is the same memset register artifact. No DWARF entry (X360-only class).
+    memset(&mOverlapped, 0, sizeof(mOverlapped));
 }
 
 const char* CgsXOverlapped::GetResultString(PXOVERLAPPED lpOverlapped)
