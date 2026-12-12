@@ -25,6 +25,11 @@ namespace fpu
         return angle_radians * RADIANS_TO_DEGREES;
     }
 
+    // DWARF fpu/trig.h:40 `float ASin(float)` and :43 `float ACos(float)` (the float specialisations of the SDK's
+    // ASin<T> / ACos<T>, rwmath 1.02.00 fpu/trig.h: asinf / acosf).
+    inline float ASin(float a) { return std::asin(a); }
+    inline float ACos(float a) { return std::acos(a); }
+
     // DWARF trig.h:131 `SinCos<float>(float, float &, float &)`: the scalar build computes the two in turn
     // (ARTIST's expansion in CgsResource::DebugPoolWindow::CalculateColour calls sin then cos on one angle,
     // 0x828E3B28 / 0x828E3B38).

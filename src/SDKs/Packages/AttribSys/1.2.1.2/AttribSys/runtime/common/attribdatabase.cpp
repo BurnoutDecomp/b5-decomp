@@ -60,8 +60,9 @@ namespace Attrib
 // reconstructed in their own AttribSys TUs.
 // =============================================================================
 
-static const char KAC_ARTIST_DATABASE_FILE[] =
-    "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribdatabase.cpp";
+// The assert path is a string literal at every use (what __FILE__ was), not a file-scope array: an array is a
+// symbol in the unit's .rdata and moves the data after it (AttribSysDebugComponent::OnActivate's KF_LOG_WINDOW_WIDTH / HEIGHT stay adjacent in ARTIST).
+#define KAC_ARTIST_DATABASE_FILE "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribdatabase.cpp"
 
 // @ 0x82805620 (attribdatabase.cpp:274). Classes hold no export entries, so a per-export
 // Clean is a programming error.

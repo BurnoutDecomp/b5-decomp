@@ -930,8 +930,8 @@ namespace vpu
 
         Matrix44Affine lResult;
         // ARTIST 0x82216A8C..0x82216AA4 compares the angle against a broadcast threshold.
-        const VecFloat smallAngle(0.03490658476948738f);
-        if (VecFloat(lfAngle) < smallAngle)
+        // The threshold is rwmath's MATRIX_MIN_SLERP_ANGLE (fpu/constants.h:113, 2 * DEGREES_TO_RADIANS: flt_82001764).
+        if (VecFloat(lfAngle) < VecFloat(::rw::math::fpu::MATRIX_MIN_SLERP_ANGLE))
         {
             const Vector3 lX = lrFrom.xAxis + SLerpDetail::Scale(lrTo.xAxis - lrFrom.xAxis, lfAmount);
             const Vector3 lY = lrFrom.yAxis + SLerpDetail::Scale(lrTo.yAxis - lrFrom.yAxis, lfAmount);
@@ -1113,8 +1113,9 @@ namespace vpu
         lrOutAngleRads = lfAngle;
 
         // The half-turn fall-back: no usable antisymmetric part AND a non-positive cosine.
-        const float KF_DEGENERATE_SIN_LIMIT = 2.938735877055719e-39f;   // unk_8200176C
-        if (KF_DEGENERATE_SIN_LIMIT >= lfTwoSin && lfTwoCos <= 0.0f)
+        // unk_8200176C is rwmath's MINIMUM_RECIPROCAL (fpu/constants.h:128, 1 / MAX_FLOAT: 0x00200000), the SDK's own
+        // `twoSinTheta <= VecFloat(MINIMUM_RECIPROCAL)` (LegacySrc matrix44_operation_platform_inline.h:290).
+        if (::rw::math::fpu::MINIMUM_RECIPROCAL >= lfTwoSin && lfTwoCos <= 0.0f)
         {
             lrOutAxis = QueryRotateDegenerateUnitAxis(lrMatrix);
         }

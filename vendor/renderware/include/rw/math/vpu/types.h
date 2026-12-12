@@ -349,3 +349,13 @@ namespace vpu
 }
 }
 }
+
+// The rwmath operation bodies the SDK keeps in its platform-inline headers. ARTIST's translation units parse all of
+// rwmath after rwcore (LegacySrc CgsCore.h includes libcore.h then libmath.h), so every unit that uses a rwmath type
+// carries the constants these bodies name; they come last because they use the types above, the trigonometry and the
+// constant generators.
+#include "SDKs/EATech/include/rw/math/vpu/detail/vector3_operation_platform_inline.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/vector4_operation_platform_inline.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/matrix33_operation_platform_inline.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/quaternion_operation_inline.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/quaternion_operation_platform_inline.h"

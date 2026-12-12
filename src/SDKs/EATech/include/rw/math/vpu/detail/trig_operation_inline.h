@@ -8,7 +8,8 @@
 // The SDK declares the operation always_inline.
 
 #include "SDKs/EATech/include/rw/math/vpu/vec_float.h"
-#include "rw/math/fpu/constants.h"   // rw::math::fpu::PI / HALF_PI (the quadrant corrections)
+#include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"   // Mult(VecFloat, VecFloat) (DegToRad / RadToDeg)
+#include "rw/math/fpu/constants.h"   // rw::math::fpu::PI / HALF_PI (the quadrant corrections), DEGREES_TO_RADIANS
 
 // The XDK's own function (xboxmath.h:1872, `XMVECTOR XMVectorACos(XMVECTOR V)`, XMVECTOR == __vector4). <xboxmath.h>
 // itself needs <xtl.h> ahead of it (UINT), which this header, reached from every rwmath includer, must not pull in
@@ -19,6 +20,7 @@ __vector4 XMVectorSin(__vector4 V);   // xboxmath.h, `XMVECTOR XMVectorSin(XMVEC
 __vector4 XMVectorTan(__vector4 V);   // xboxmath.h, `XMVECTOR XMVectorTan(XMVECTOR V)` (ARTIST 0x821F0788)
 __vector4 XMVectorATan(__vector4 V);  // xboxmath.h, `XMVECTOR XMVectorATan(XMVECTOR V)` (ARTIST 0x821F0A70)
 __vector4 XMVectorASin(__vector4 V);  // xboxmath.h, `XMVECTOR XMVectorASin(XMVECTOR V)` (ARTIST 0x821F08B0)
+void XMVectorSinCos(__vector4* pSin, __vector4* pCos, __vector4 V);   // xboxmath.h:1860, `VOID XMVectorSinCos(XMVECTOR*, XMVECTOR*, XMVECTOR)`
 
 namespace rw
 {
@@ -26,6 +28,20 @@ namespace math
 {
 namespace vpu
 {
+    // rwmath 1.02.00 vpu/detail/ps3/ppu/trig_operation_inline.h:18 / :23 (LegacySrc; the :18 / :23 declarations are
+    // rw::math::vpu::DegToRad / RadToDeg, `Mult(angle, DEGREES_TO_RADIANS)` / `Mult(angle, RADIANS_TO_DEGREES)`, always_inline
+    // in trig_operation_inline.h's own declarations). Non-template bodies that name the two constants: every unit that
+    // parses rwmath emits DEGREES_TO_RADIANS and RADIANS_TO_DEGREES for them (ARTIST's 13-word run, e.g. 0x820DE388).
+    __forceinline VecFloat DegToRad(VecFloat::InParam angle_degrees)   // always_inline in the SDK (DecFIGS trig_operation_inline.h:20-:85 and LegacySrc trig.h declare these always_inline)
+    {
+        return Mult(angle_degrees, VecFloat(::rw::math::fpu::DEGREES_TO_RADIANS));
+    }
+
+    __forceinline VecFloat RadToDeg(VecFloat::InParam angle_radians)   // always_inline in the SDK (DecFIGS trig_operation_inline.h:20-:85 and LegacySrc trig.h declare these always_inline)
+    {
+        return Mult(angle_radians, VecFloat(::rw::math::fpu::RADIANS_TO_DEGREES));
+    }
+
     __forceinline VecFloat ACos(VecFloat::InParam a)
     {
         return VecFloat(::XMVectorACos(a.mV));
@@ -56,6 +72,17 @@ namespace vpu
     __forceinline VecFloat Tan(VecFloat::InParam a)
     {
         return VecFloat(::XMVectorTan(a.mV));
+    }
+
+    // DecFIGS trig_operation_inline.h:85 `extern void SinCos(VecFloat, VecFloat &, VecFloat &)` (the PS3 text is sincosf4 into
+    // the two outputs): the XDK's own paired routine on the vector register, XMVectorSinCos (xboxmath.h:1860), which
+    // ARTIST's callers expand inline (CameraRig::Construct 0x8220B0E8, Matrix44Affine SLerp 0x82216BB8). The two outputs are the
+    // VecFloat registers themselves, written through a vector pointer as the SDK's text does (LegacySrc
+    // ps3/ppu/trig_operation_inline.h:87: `sincosf4(a.mV, (VectorIntrinsic *)&s_out, (VectorIntrinsic *)&c_out)`); DWARF
+    // lists no locals for it (a, s_out, c_out).
+    __forceinline void SinCos(VecFloat::InParam a, VecFloat& s_out, VecFloat& c_out)   // always_inline in the SDK (DecFIGS trig_operation_inline.h:20-:85 and LegacySrc trig.h declare these always_inline)
+    {
+        ::XMVectorSinCos((__vector4*)&s_out, (__vector4*)&c_out, a.mV);
     }
 
     // DecFIGS trig_operation_inline.h:53 ATan(VecFloat), a header-inline wrapper like ACos above (always_inline in the SDK;

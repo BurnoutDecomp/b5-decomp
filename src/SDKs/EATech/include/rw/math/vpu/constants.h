@@ -5,9 +5,10 @@
 // detail/constants_operation_inline.h at the SDK's own spelling.
 
 #include "SDKs/EATech/include/rw/math/vpu/vec_float.h"
-#include "SDKs/EATech/include/rw/math/vpu/vector4.h"
-#include "rw/math/vpu/types.h"
 
+// The VecFloat generators are declared before the vector headers below: the rwmath bodies that call them (the SLerp /
+// QueryRotate / quaternion row functions, included at the end of rw/math/vpu/types.h) can be reached while this header
+// is still being read (vector4.h -> types.h), when only these declarations have been seen.
 namespace rw
 {
 namespace math
@@ -19,6 +20,19 @@ namespace vpu
     inline VecFloat GetVecFloat_One();
     inline VecFloat GetVecFloat_Two();
     inline VecFloat GetVecFloat_NegativeOne();
+}
+}
+}
+
+#include "SDKs/EATech/include/rw/math/vpu/vector4.h"
+#include "rw/math/vpu/types.h"
+
+namespace rw
+{
+namespace math
+{
+namespace vpu
+{
     inline Vector4 GetVector4_Zero();
     __forceinline Matrix44 GetMatrix44_Identity();
 }

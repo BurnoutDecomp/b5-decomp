@@ -160,9 +160,11 @@ namespace vpu
 
 
     // SDK IsZero(v, tolerance) = _asmIsZeroV3 (|lane| <= tolerance over xyz). VecFloat
-    // tolerance de-modelled to a plain float; defaults to the SDK EPSILON spirit (small).
+    // tolerance de-modelled to a plain float here, for the callers that pass an explicit float; the one-argument
+    // call is the SDK's own IsZero(Vector3, VecFloat tolerance = VecFloat(EPSILON)) (detail/vector3_operation_inline.h),
+    // so this overload carries no default of its own (it carried 1.0e-6f, a value the SDK does not have).
     // DWARF BrnMathUnity attests rw::math::vpu::IsZero adjacent to the Vector3 family.
-    inline bool IsZero(const Vector3& lrVector, float lfTolerance = 1.0e-6f)
+    inline bool IsZero(const Vector3& lrVector, float lfTolerance)
     {
         return std::fabs(lrVector.mV.x) <= lfTolerance
             && std::fabs(lrVector.mV.y) <= lfTolerance

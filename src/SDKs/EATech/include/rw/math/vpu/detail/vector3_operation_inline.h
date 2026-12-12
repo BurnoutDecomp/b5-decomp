@@ -11,6 +11,7 @@
 #include "SDKs/EATech/include/rw/math/vpu/mask3.h"
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"
 #include "SDKs/EATech/include/rw/math/vpu/trig.h"
+#include "rw/math/fpu/constants.h"   // rw::math::fpu::EPSILON (IsZero's default tolerance), TWO_PI
 
 namespace rw
 {
@@ -62,8 +63,9 @@ __forceinline bool operator != (Vector3::InParam a, Vector3::InParam b)
 {
     return !_asmIsEqualV3(a.mV, b.mV);
 }
-// rwmath vector3_operation_inline.h:356 (DecFIGS IsZero(Vector3, VecFloat); LegacySrc :324): always_inline in the SDK.
-__forceinline bool IsZero(Vector3::InParam v, VecFloat::InParam tolerance)
+// rwmath vector3_operation_inline.h:356 (DecFIGS IsZero(Vector3, VecFloat); LegacySrc :324): always_inline in the SDK. The
+// tolerance defaults to VecFloat(EPSILON) (LegacySrc vpu/vector3_operation.h:113, as the Vector4 form below).
+__forceinline bool IsZero(Vector3::InParam v, VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::EPSILON))
 {
     return _asmIsZeroV3(v.mV, tolerance.mV);
 }
@@ -435,9 +437,55 @@ inline VecFloat AngleBetweenVectors(Vector3::InParam v0, Vector3::InParam v1)
     return Abs(ACos(CosAngleBetweenNormalizedVectors(Vector3(nv0), Vector3(nv1))));
 }
 
-// The wind-axis overload (vector3_operation_inline.h:340) stays declaration-only: its body needs TWO_PI, which is not
-// committed; no function of this tree calls it yet.
-VecFloat AngleBetweenVectors(Vector3::InParam v0, Vector3::InParam v1, Vector3::InParam windAxis);   // FLAGGED: TWO_PI
+// The wind-axis overload (LegacySrc rwmath 1.02.00 vector3_operation_inline.h:319; always_inline): the two inputs are
+// normalised as above, the angle is ACos(CosAngleBetweenNormalizedVectors(nv0, nv1)), and the sign comes from the
+// cross product's projection on the wind axis: a negative projection returns TWO_PI - angle. It names TWO_PI, one of
+// the 13 rwmath constants every ARTIST unit holds (0x820DE388 run); no function of this tree calls it yet.
+__forceinline VecFloat AngleBetweenVectors(Vector3::InParam v0, Vector3::InParam v1, Vector3::InParam windAxis)
+{
+    VectorIntrinsic nv0;
+    VectorIntrinsic nv1;
+    {
+        VectorIntrinsic temp_one_over_rqrt_dot;
+        {
+            VectorIntrinsic dotproduct = __vmsum3fp(v0.mV, v0.mV);
+            {
+                VectorIntrinsic estimate;
+                VectorIntrinsic vZero, vOne, vHalf;
+                estimate = __vrsqrtefp(dotproduct);
+                vZero = __vspltisw(0);
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                temp_one_over_rqrt_dot = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(estimate, estimate), vOne), estimate);
+            }
+        }
+        nv0 = __vmulfp(v0.mV, temp_one_over_rqrt_dot);
+    }
+    {
+        VectorIntrinsic temp_one_over_rqrt_dot;
+        {
+            VectorIntrinsic dotproduct = __vmsum3fp(v1.mV, v1.mV);
+            {
+                VectorIntrinsic estimate;
+                VectorIntrinsic vZero, vOne, vHalf;
+                estimate = __vrsqrtefp(dotproduct);
+                vZero = __vspltisw(0);
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                temp_one_over_rqrt_dot = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(estimate, estimate), vOne), estimate);
+            }
+        }
+        nv1 = __vmulfp(v1.mV, temp_one_over_rqrt_dot);
+    }
+    VecFloat angle = ACos(CosAngleBetweenNormalizedVectors(Vector3(nv0), Vector3(nv1)));
+    VectorIntrinsic norm = Cross(Vector3(nv0), Vector3(nv1)).mV;
+    VectorIntrinsic dotProduct = __vmsum3fp(norm, windAxis.mV);
+    if (VecFloat(dotProduct) < VecFloat(__vspltisw(0)))
+    {
+        return VecFloat(::rw::math::fpu::TWO_PI) - angle;
+    }
+    return angle;
+}
 
 // =====================================================================================
 //  Lerp / NLerp

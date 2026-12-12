@@ -123,8 +123,8 @@ namespace fpu
 
     // rwmath 1.02.00 fpu/constants.h:53 (SMALL_FLOAT = 1/65536, 0x37800000) and fpu/scalar.h:393:
     // IsSimilar(a, b, epsilon = SMALL_FLOAT) is |a - b| < epsilon. DWARF names it in
-    // SpliceSample::FreeVoice (ARTIST 0x826A38C0..0x826A38E8).
-    const float SMALL_FLOAT = (1.0f / 65536.0f);
+    // SpliceSample::FreeVoice (ARTIST 0x826A38C0..0x826A38E8). SMALL_FLOAT itself is DWARF's constants.h:53 (one
+    // declaration; this header used to carry a second copy).
     inline bool IsSimilar(float a, float b, float epsilon = SMALL_FLOAT) { return Abs(a - b) < epsilon; }
 
     // rwmath 1.02.00 fpu/scalar.h:268: Lerp(a, b, t) = a + (b - a) * t. DWARF names Lerp<float> in

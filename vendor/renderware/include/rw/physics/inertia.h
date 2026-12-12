@@ -44,7 +44,7 @@
 
 #include "types.hpp"             // f32
 #include "rw/math/vpu/types.h"   // rw::math::vpu::Vector3
-#include <cfloat>                // FLT_MAX -- the ctor's two velocity clamps
+#include "rw/math/fpu/constants.h"  // rw::math::fpu::MAX_FLOAT -- the ctor's two velocity clamps
 #include <cstddef>               // offsetof (the layout pin below)
 
 namespace rw
@@ -80,8 +80,8 @@ namespace physics
         Inertia()
             : mInvMass(1.0f)
             , mSpherical(1.0f)
-            , mMaxVelocity(FLT_MAX)
-            , mMaxOmega(FLT_MAX)
+            , mMaxVelocity(::rw::math::fpu::MAX_FLOAT)   // rwpcore.h:162: the rwmath constant (flt_820CD79C is its slot in the unit's table)
+            , mMaxOmega(::rw::math::fpu::MAX_FLOAT)
             , mLinearDrag(0.0f)
             , mAngularDrag(0.0f)
         {

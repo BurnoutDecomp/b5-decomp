@@ -28,6 +28,12 @@ namespace vpu
         Matrix33(VectorIntrinsicInParam row0, VectorIntrinsicInParam row1,
                  VectorIntrinsicInParam row2)
             : xAxis(row0), yAxis(row1), zAxis(row2) {}
+        // DecFIGS matrix33.h:54: the nine-element constructor, row by row (the SDK's Matrix33FromAxisRotationAngle and
+        // the X / Y / Z rotation builders pass VecFloat expressions to it, which convert to the const float& parameters).
+        Matrix33(const float& m00, const float& m01, const float& m02,
+                 const float& m10, const float& m11, const float& m12,
+                 const float& m20, const float& m21, const float& m22)
+            : xAxis(m00, m01, m02), yAxis(m10, m11, m12), zAxis(m20, m21, m22) {}
 
         Matrix33& operator=(const Matrix33& m)
         {

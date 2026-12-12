@@ -21,8 +21,8 @@
 // deleting thunk from the virtual ~DatabasePrivate() plus the class operator delete bodied below.
 namespace Attrib
 {
-    static const char KAC_ARTIST_QUEUE_FILE[] =
-        "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribdatabase.cpp";
+    // A string literal at each use, not a file-scope array (see KAC_ARTIST_DATABASE_FILE in attribdatabase.cpp).
+#define KAC_ARTIST_QUEUE_FILE "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribdatabase.cpp"
 
     // DecFIGS CgsAttribSysUnity.cpp identifies find and push_back on the two bags. IsReferenced is
     // Collection's (attribprivate.h:238) and Class's (attribclass.cpp:31) own member; ARTIST

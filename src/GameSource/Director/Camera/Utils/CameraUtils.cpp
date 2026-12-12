@@ -98,14 +98,13 @@ namespace Utils
 
 namespace
 {
-    // Half a degree in radians (pi/360). The FOV<->zoom conversions evaluate tan/atan of
-    // half the FOV; pinned from the asm immediate 0.0087266462 (matches BrnLooker.cpp's
-    // KF_HALF_DEG_TO_RADS in this same directory).
+    // Half a degree in radians (pi/360), for the two frustum helpers below (GetFrustum...: `lvFOV * KF_HALF_DEGS_TO_RADS`).
+    // The FOV<->zoom conversions above them (GetZoomFromFOVDegs / GetFOVDegsFromZoom / ConvertFOVDegsToLensLength) write
+    // `lfFOVDegs * DEGREES_TO_RADIANS * 0.5f` and `atan(..) * RADIANS_TO_DEGREES * 2.0f` at their uses (GetZoomFromFOVDegs's assert
+    // text spells the first), which the XDK folds to the pooled literals ARTIST loads (0x82002518 = 0.0087266462,
+    // 0x8200251C = 114.591559); a file-scope constant of either value is a symbol in .rdata and gets an anchor register,
+    // which ARTIST's code there does not.
     const f32 KF_HALF_DEGS_TO_RADS = 0.0087266462f;
-
-    // Two radians in degrees (2 * 180/pi == 360/pi). atan() returns half the FOV in radians;
-    // the console scales it back by this to reach the full FOV in degrees.
-    const f32 KF_TWO_RADS_TO_DEGS = 114.591559f;
 
     // ConvertFOVDegsToLensLength floors the half-FOV tangent at 1e-4 before dividing, to
     // guard the reciprocal against a near-zero (very wide) FOV.
@@ -254,11 +253,11 @@ f32 GetZoomFromFOVDegs(f32 lfFOVDegs)
 {
     // ARTIST evaluates the tangent twice (0x821F2408 for the guard, 0x821F2468 for the reciprocal), the
     // product held in f31 across both; the assert is CameraUtils.h:559.
-    CGS_ASSERT_AT(!rw::math::fpu::IsZero(rw::math::fpu::Tan(lfFOVDegs * KF_HALF_DEGS_TO_RADS)),
+    CGS_ASSERT_AT(!rw::math::fpu::IsZero(rw::math::fpu::Tan(lfFOVDegs * rw::math::fpu::DEGREES_TO_RADIANS * 0.5f)),
                   "!rw::math::fpu::IsZero(rw::math::fpu::Tan(lfFOVDegs * rw::math::fpu::DEGREES_TO_RADIANS * 0.5f))",
                   CGS_ARTIST_CAMERAUTILS_FILE, 559 /* ARTIST 0x821F244C */);
 
-    return 1.0f / rw::math::fpu::Tan(lfFOVDegs * KF_HALF_DEGS_TO_RADS);
+    return 1.0f / rw::math::fpu::Tan(lfFOVDegs * rw::math::fpu::DEGREES_TO_RADIANS * 0.5f);
 }
 
 // @ 0x821F2490 -- map a zoom scalar to a field-of-view in degrees: fov = atan(1/zoom) * (2*180/pi).
@@ -268,7 +267,7 @@ f32 GetFOVDegsFromZoom(f32 lfZoom)
     CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfZoom), "!rw::math::fpu::IsZero(lfZoom)",
         CGS_ARTIST_CAMERAUTILS_FILE, 577 /* ARTIST 0x821F24E0; DWARF CameraUtils.h:575 */);
 
-    return std::atan(1.0f / lfZoom) * KF_TWO_RADS_TO_DEGS;
+    return std::atan(1.0f / lfZoom) * rw::math::fpu::RADIANS_TO_DEGREES * 2.0f;
 }
 
 // @ 0x821F2530 -- convert a field-of-view (degrees) to a 35mm-equivalent lens length.
@@ -276,11 +275,11 @@ f32 GetFOVDegsFromZoom(f32 lfZoom)
 //   1e-4 to guard the divide. Used by BrnDirector::DebugComponent::RenderHUD.
 f32 ConvertFOVDegsToLensLength(f32 lfFOVDegs, f32 lfFilmSize)
 {
-    f32 lfHalfTan = rw::math::fpu::Tan(lfFOVDegs * KF_HALF_DEGS_TO_RADS);
-    if (lfHalfTan <= 0.0f)
-        lfHalfTan = KF_TAN_FLOOR;
+    f32 lfTanfOV = rw::math::fpu::Tan(lfFOVDegs * rw::math::fpu::DEGREES_TO_RADIANS * 0.5f);   // DWARF CameraUtils.cpp local lfTanfOV
+    if (lfTanfOV <= 0.0f)
+        lfTanfOV = KF_TAN_FLOOR;
 
-    return (lfFilmSize * 12.0f) / (lfHalfTan * 2.0f);
+    return (lfFilmSize * 12.0f) / (lfTanfOV * 2.0f);
 }
 
 // @ 0x82205A60 -- the pitch angle (radians) of the centre->point direction.
@@ -1296,21 +1295,20 @@ Vector2 GetSizeOnScreen(Matrix44Affine lCameraTransform,
     }
 
     // The screen-space bounds. See the ⚠️⚠️ banner for the max seed.
-    const f32 KF_FLT_MAX     = 3.4028234663852886e+38f;   // flt_8200173C
-    const f32 KF_FLT_MIN     = 1.1754944e-38f;   // flt_82001738
-    const f32 KF_FLT_EPSILON = 1.1920929e-07f;   // flt_82001770
-
-    f32 lfMinX = KF_FLT_MAX;
-    f32 lfMinY = KF_FLT_MAX;
-    f32 lfMaxX = KF_FLT_MIN;
-    f32 lfMaxY = KF_FLT_MIN;
+    // The three bounds are rwmath's own constants (the original wrote rw::math::MIN_FLOAT / MAX_FLOAT / EPSILON), read at
+    // their uses: the Director unit's table at 0x82001738 holds MIN_FLOAT, MAX_FLOAT ... EPSILON, and this function loads
+    // 0x8200173C (MAX_FLOAT), 0x82001738 (MIN_FLOAT) and 0x82001770 (EPSILON) from it. DWARF lists no local for them.
+    f32 lfMinX = rw::math::fpu::MAX_FLOAT;
+    f32 lfMinY = rw::math::fpu::MAX_FLOAT;
+    f32 lfMaxX = rw::math::fpu::MIN_FLOAT;
+    f32 lfMaxY = rw::math::fpu::MIN_FLOAT;
 
     for (s32 liCorner = 0; liCorner < 8; ++liCorner)
     {
         const Vector3 lCornerInCameraSpace =
             rw::math::vpu::TransformPoint(lTargetInCameraSpace, laCorners[liCorner]);
 
-        if (!(std::fabs(lCornerInCameraSpace.mV.z) > KF_FLT_EPSILON))
+        if (!(std::fabs(lCornerInCameraSpace.mV.z) > rw::math::fpu::EPSILON))
         {
             continue;
         }

@@ -73,10 +73,6 @@ static const f32 KF_TURNS_TO_RADIANS = 6.2831855f;
 // flt_82001748. Radians -> degrees (the camera FOV is in degrees).
 // KF_RADIANS_TO_DEGREES: rwmath's RADIANS_TO_DEGREES (fpu/constants.h:59; the unity's copy 0x82001748)
 
-// dbl_82004640. HALF the camera aperture in millimetres: FOV/2 = atan(aperture/2 / lens).
-// The console evaluates this arm in DOUBLE precision (lfd + atan2 + frsp), reproduced here.
-static const f64 KF_HALF_APERTURE_MM = 15.96000051498413;
-
 // flt_82002138. Several ICE elements are authored as percentages (0..100) and consumed as
 // unit scalars.
 static const f32 KF_PERCENT_TO_UNIT = 0.01f;
@@ -433,13 +429,17 @@ void KeyAnimController::UpdateTransformationMatrix(const ICE::ICETake& lrTake,
 // ============================================================================
 void KeyAnimController::UpdateLens(const ICE::ICETake& lrTake, Camera::Camera* lpCamera)
 {
-    const f32 lfLensLength = lrTake.GetValueFloat(E_ICE_LENS_LENGTH);
+    f32 lfLensLengthMM = lrTake.GetValueFloat(E_ICE_LENS_LENGTH);   // DWARF BrnKeyAnimController.cpp:203
 
     // Half-angle from the half-aperture over the focal length, in degrees. (The FOV > 0
     // tripwire the console emits here belongs to Camera::SetFOV -- its assert cites
     // Camera.h:424, not this file -- so it comes along with the named call.)
-    const f32 lfFOV =
-        static_cast<f32>(std::atan2(KF_HALF_APERTURE_MM, static_cast<f64>(lfLensLength)))
+    // The aperture is the literal at its use, as ARTIST pools it (dbl_82004640 = 15.96000051498413, 0x402FEB8530000000,
+    // loaded by one lfd at 0x821F8090 for the CRT atan2; not a float: its low mantissa word is 0x30000000); a file-scope static of the value
+    // is not in DWARF (it lists the locals lfLensLengthMM :203 and lfFOV :207, the call rw::math::fpu::ATan2 and the
+    // CameraUtils.h:46 constant KF_LENS_BASE_APERTURE) and moved every later literal of this unit.
+    f32 lfFOV =
+        static_cast<f32>(std::atan2(15.96000051498413, static_cast<f64>(lfLensLengthMM)))   // 0x82004640
         * rw::math::fpu::RADIANS_TO_DEGREES;
 
     lpCamera->SetFOV(lfFOV);
