@@ -70,6 +70,10 @@ namespace CgsDev
                 Register(lpcMenuPath);
         }
 
+        // X360 0x82830FD0 (DWARF local lpMenu :110). STUCK 54.7: ARTIST tests the event once (2, then 3) and keeps no copy of it
+        // across the calls (no saved register for it), its CLOSE arm sits first and the BACK arm's pinned case joins the
+        // CLOSE arm's modal tail at 0x82831030; every spelling tried here (the original early return, if / else-if arms,
+        // a switch with either case order) keeps leEvent in r29 or duplicates the tail.
         void CustomWindow::Update(f32 /*lfTimeStep*/, InputEvent leEvent)
         {
             if (leEvent != E_INPUTEVENT_BACK && leEvent != E_INPUTEVENT_CLOSE)
@@ -96,11 +100,7 @@ namespace CgsDev
         void CustomWindow::Register(const char* lpcPath)
         {
             if (!GetUI().GetMenuManager().FindMenu(&mMenuItem))
-            {
-                Menu* lpMenu = GetUI().GetMenuManager().CreateMenuPath(lpcPath, 0);
-                if (lpMenu)
-                    lpMenu->AddMenuItem(&mMenuItem);
-            }
+                GetUI().GetMenuManager().AddMenuItem(lpcPath, &mMenuItem);
         }
 
         void CustomWindow::Unregister()

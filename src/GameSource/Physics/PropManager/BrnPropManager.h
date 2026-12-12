@@ -160,11 +160,11 @@ namespace Props
                                                            //   thunk 0x82C5EAA0 (tbl slot 0x82CD1A00)
                                                            //   rodata flt_82092BC8 = 0x42F00000
 
-    extern f32 KF_PROP_ANGULAR_DRAG;                       // X360 0x82F2A388
-    extern f32 KF_PROP_LINEAR_DRAG;                        // X360 0x82F2A38C
-    extern f32 KF_PROP_MAX_ANGULAR_VEL;                    // X360 0x82F2A390
-    extern f32 KF_PROP_MAX_LINEAR_VEL;                     // X360 0x82F2A394
-    extern f32 KF_PROP_RESTITUTION;                        // X360 0x82F2A398
+    // KF_PROP_ANGULAR_DRAG / LINEAR_DRAG / MAX_ANGULAR_VEL / MAX_LINEAR_VEL / RESTITUTION
+    // (X360 0x82F2A388..0x82F2A398) are file-scope variables of BrnPropManager.cpp with INTERNAL
+    // linkage: DWARF prints them (BrnPropManager.cpp:45..49) without `extern`, so no header
+    // declares them. PropDebugComponent::OnActivate reads them from the same unity translation
+    // unit (BrnPhysicsUnity2), where ARTIST reaches all five from one anchor register.
 
     // =====================================================================================
     // ⭐ ADDED 2026-08-18 (breakable-props keystone wave) -- THE OTHER SEVEN ZERO-PAGE

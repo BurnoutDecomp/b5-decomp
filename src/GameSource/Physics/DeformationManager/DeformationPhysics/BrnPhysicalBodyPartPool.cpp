@@ -359,7 +359,8 @@ namespace Deformation
              liPartIndex != CgsContainers::BitArray<KU_MAX_DETACHED_PARTS>::KI_INVALID_BITINDEX;
              liPartIndex = mUsedParts.GetNextNonZeroBit(liPartIndex))
         {
-            if ( !maParts[liPartIndex].IsFrozen() && !maParts[liPartIndex].IsAddedToScene() )   // +486 == 0 && +485 == 0
+            // DWARF BrnPhysicalBodyPart.h:226 NeedsAddingToScene (header-inline): not frozen and not yet in the scene.
+            if ( maParts[liPartIndex].NeedsAddingToScene() )   // +486 == 0 & +485 == 0
             {
                 maParts[liPartIndex].AddToScene(lpSceneInterface);
             }

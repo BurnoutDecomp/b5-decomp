@@ -82,8 +82,11 @@ namespace Vehicle
         // @0x8262C3E8 / @0x8262C730 / @0x8261C998.
         void DrawSimpleTraffic(CgsDev::Debug3DImmediateRender* lpDisplay);
         void DrawTrafficUsingBoxWorldTests(CgsDev::Debug3DImmediateRender* lpDisplay);
-        void DrawTrafficBox(const PhysicalTrafficVehicle* lpTrafficVehicle,
-                            CgsDev::Debug3DImmediateRender* lpDisplay, bool lbDrawWheels);
+        // Static: ARTIST's callers pass the vehicle in r3, the display in r4 and the wheel flag in r5 (no `this`;
+        // 0x8262C850..0x8262C85C in DrawTrafficUsingBoxWorldTests, DrawTrafficBox's own prologue 0x8261C9B8 `mr r31,r3`
+        // then the lpTrafficVehicle assert). The DWARF dump prints no `static` for any member (ResetTrafficAboveWater is one).
+        static void DrawTrafficBox(const PhysicalTrafficVehicle* lpTrafficVehicle,
+                                   CgsDev::Debug3DImmediateRender* lpDisplay, bool lbDrawWheels);
         // @0x825ED0C0 / @0x825EE0F8 / @0x825EE4A0.
         void DrawCatchupTargets(CgsDev::Debug3DImmediateRender* lpDisplay);
         void DrawResetOnWaterHeight(CgsDev::Debug3DImmediateRender* lpDisplay);

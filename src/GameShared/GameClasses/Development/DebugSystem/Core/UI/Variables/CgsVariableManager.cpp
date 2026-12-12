@@ -121,22 +121,24 @@ namespace CgsDev
             return 0;
         }
 
+        // DWARF CgsVariableManager.cpp:420 (local lpMetadata only). ARTIST 0x828299E8 lays the arms out as: a null
+        // allocation returns at once, a fresh record is prepared and attached, the existing record is last.
         VariableMetadata* VariableManager::SetMetadata(Variable* lpVariable,
-            const Variant& lrValue, VariableMetadata::Type leType)
+            const Variant& lValue, VariableMetadata::Type leType)
         {
             VariableMetadata* lpMetadata = lpVariable->FindMetadata(leType);
-            if (lpMetadata)
+            if (!lpMetadata)
             {
-                lpMetadata->mValue = lrValue.mValue;
+                lpMetadata = mMetadataPool.Allocate();
+                if (!lpMetadata)
+                    return 0;
+
+                lpMetadata->Prepare(lValue, leType);
+                lpVariable->AddMetadata(lpMetadata);
                 return lpMetadata;
             }
 
-            lpMetadata = mMetadataPool.Allocate();
-            if (lpMetadata)
-            {
-                lpMetadata->Prepare(lrValue, leType);
-                lpVariable->AddMetadata(lpMetadata);
-            }
+            lpMetadata->mValue = lValue.mValue;
             return lpMetadata;
         }
 

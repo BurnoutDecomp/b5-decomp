@@ -116,6 +116,12 @@ namespace Props
     // Note the two variables that deliberately get NO SetStep ("Max Speed for side force" and
     // "Speed Clamp") -- the asm has no SetStep call between their RegisterVariable and their
     // SetChangeCallback, and none is added here.
+    //
+    // The five KF_PROP_* floats it registers are INTERNAL file-scope variables of BrnPropManager.cpp
+    // (DWARF BrnPropManager.cpp:45..49, no `extern`): this member reads them only because the unity
+    // translation unit (BrnPhysicsUnity2) includes BrnPropManager.cpp first, so ARTIST reaches all
+    // five from one anchor register (`addi r30,r11,..` then `addi r4,r30,-0xc/-0x10/-4/-8`,
+    // 0x825E3898..0x825E39A0). This file therefore compiles only inside that unit.
     void PropDebugComponent::OnActivate()
     {
         const char* KPC_ANTI_HERDING_GROUP = "Anti herding...";

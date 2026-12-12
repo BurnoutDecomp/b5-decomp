@@ -335,8 +335,10 @@ namespace Deformation
         // byte at part+486 directly, i.e. the inlined accessor.
         bool IsFrozen() const { return mbFrozen; }
 
-        // BrnPhysicalBodyPart.h:226. Whether the part still needs adding to the scene.
-        bool NeedsAddingToScene() const;
+        // BrnPhysicalBodyPart.h:226. Whether the part still needs adding to the scene: header-inline (no .cpp entry in DWARF,
+        // no out-of-line ARTIST copy). The two flag tests are one and-chain in ARTIST (PhysicalBodyPartPool::AddPartsToScene
+        // 0x8260CFF8..0x8260D014: lbz 0x1e6 / lbz 0x1e5, cntlzw, and, cmplwi) and in PS3 (0x75F120..0x75F130: lbz, xori, xori, and).
+        bool NeedsAddingToScene() const { return !IsFrozen() & !IsAddedToScene(); }
 
         // BrnPhysicalBodyPart.h:230. Flag that the part's transform must be written into RW.
         void SetNeedsWritingToRW();

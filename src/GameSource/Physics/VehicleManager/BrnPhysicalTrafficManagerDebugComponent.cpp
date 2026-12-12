@@ -502,22 +502,20 @@ namespace Vehicle
         CGS_ASSERT_AT(lpTrafficVehicle != 0, "lpTrafficVehicle != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 485);
         CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGERDEBUGCOMPONENT_FILE, 486);
 
-        const SimpleVehiclePhysics* const lpTrafficPhysics = lpTrafficVehicle->mpVehicleBody;
+        // DWARF locals (cpp:488..493): lSimpleTrafficBox, lBoxInf, lBoxSup, lpTrafficPhysics; lGraphicsTransform (:511).
+        const SimpleVehiclePhysics* const lpTrafficPhysics = lpTrafficVehicle->GetPhysics();
         CgsGeometric::Box lSimpleTrafficBox;
         lpTrafficPhysics->GetSimpleVehicleBox(lSimpleTrafficBox);
-        const Vector3 lvBoxHalfExtents = lSimpleTrafficBox.GetDimensions();
-        const Vector3 lvBoxInf( -lvBoxHalfExtents.GetVector().x, -lvBoxHalfExtents.GetVector().y,
-                                -lvBoxHalfExtents.GetVector().z );
-        const Vector3 lvBoxSup( lvBoxHalfExtents.GetVector().x, lvBoxHalfExtents.GetVector().y,
-                                lvBoxHalfExtents.GetVector().z );
-        lpDisplay->DrawBox(lvBoxInf, lvBoxSup, lSimpleTrafficBox.GetTransform(),
+        Vector3 lBoxSup = lSimpleTrafficBox.GetDimensions();
+        Vector3 lBoxInf = -lBoxSup;
+        lpDisplay->DrawBox(lBoxInf, lBoxSup, lSimpleTrafficBox.GetTransform(),
                            rw::RGBA(255, 255, 255, 255));
 
-        const Matrix44Affine lGraphicsTransform = lpTrafficPhysics->GetGraphicsVehicleTransform();
-        const f32 lfHalfLength = lpTrafficPhysics->GetHalfExtent().GetVector().z;
-        const Vector3 lvArrowStart = ControlsScaleAdd(lGraphicsTransform.zAxis, lfHalfLength, lGraphicsTransform.wAxis);
-        const Vector3 lvArrowEnd = ControlsScaleAdd(lGraphicsTransform.zAxis, lfHalfLength + 1.5f, lGraphicsTransform.wAxis);
-        lpDisplay->DrawArrow(lvArrowStart, lvArrowEnd, rw::RGBA(255, 0, 0, 255));
+        Matrix44Affine lGraphicsTransform = lpTrafficPhysics->GetGraphicsVehicleTransform();
+        // The arrow tip is one half-length plus 1.5 (0x820945DC, loaded at 0x8261CAA8) along the z axis.
+        lpDisplay->DrawArrow(lGraphicsTransform.zAxis * lpTrafficPhysics->GetHalfExtent().GetZ() + lGraphicsTransform.wAxis,
+                             lGraphicsTransform.zAxis * (lpTrafficPhysics->GetHalfExtent().GetZ() + 1.5f) + lGraphicsTransform.wAxis,
+                             rw::RGBA(255, 0, 0, 255));
 
         if (!lbDrawWheels)
             return;

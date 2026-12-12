@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsDebugUI.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "rw/math/vpu/vector2_operation.h"   // Vector2 operator+ / operator- (the tick marks of PlotCoefficientLabel / PlotSlipRatioLabel)
 #include "rw/math/vpu/vector3_operation.h"
 #include "rw/math/vpu/vector4_operation.h"  // VecFloat splats in the original world draw
 #include "rw/math/vpu/matrix44_operation.h"
@@ -570,15 +571,15 @@ namespace Vehicle
                                                    f32 lfCoefficient, CgsDev::RGBA lColour)
     {
         lfCoefficient = ClampGripLabel(lfCoefficient, mAxisRanges.mV.y);
-        char lacText[32];
-        CgsCore::SPrintf(lacText, 16, "%4.1f", static_cast<double>(lfCoefficient));
-        const Vector2 lPoint = GetPointOnGraph(0.0f, lfCoefficient);
-        Vector2 lStart = lPoint;
-        Vector2 lEnd = lPoint;
-        lStart.mV.x -= 3.0f;
-        lEnd.mV.x += 3.0f;
-        lpDisplay->DrawLine(lStart, lEnd, rw::RGBA(0, 0, 0, 255));
-        lpDisplay->DrawText(lacText, lPoint.mV.x - 36.0f, lPoint.mV.y - 9.0f, 18.0f, lColour);
+        char lacLabelText[16];
+        CgsCore::SPrintf(lacLabelText, 16, "%4.1f", static_cast<double>(lfCoefficient));
+        // DWARF's locals are lacLabelText (:1990) and lTextPos (:1994). The literals are ARTIST's: tick half-length 3.0
+        // (0x82004270), label offsets 36.0 (0x82093AB4) / 9.0 (0x82004EF8), text size 18.0 (0x8208F9DC).
+        Vector2 lTextPos = GetPointOnGraph(0.0f, lfCoefficient);
+        lpDisplay->DrawLine(lTextPos - Vector2(3.0f, 0.0f), lTextPos + Vector2(3.0f, 0.0f), rw::RGBA(0, 0, 0, 255));
+        lTextPos.GetX() -= 36.0f;
+        lTextPos.GetY() -= 9.0f;   // 0x82004EF8
+        lpDisplay->DrawText(lacLabelText, lTextPos.GetX(), lTextPos.GetY(), 18.0f, lColour);   // 18.0f: 0x8208F9DC
     }
 
     // ARTIST 82603CA8, DWARF h:192. Tick colour is always the axis colour;
@@ -587,15 +588,15 @@ namespace Vehicle
                                                  f32 lfSlipRatio, CgsDev::RGBA lColour)
     {
         lfSlipRatio = ClampGripLabel(lfSlipRatio, mAxisRanges.mV.x);
-        char lacText[32];
-        CgsCore::SPrintf(lacText, 16, "%4.1f", static_cast<double>(lfSlipRatio));
-        const Vector2 lPoint = GetPointOnGraph(lfSlipRatio, 0.0f);
-        Vector2 lStart = lPoint;
-        Vector2 lEnd = lPoint;
-        lStart.mV.y -= 3.0f;
-        lEnd.mV.y += 3.0f;
-        lpDisplay->DrawLine(lStart, lEnd, rw::RGBA(0, 0, 0, 255));
-        lpDisplay->DrawText(lacText, lPoint.mV.x - 18.0f, lPoint.mV.y + 9.0f, 18.0f, lColour);
+        char lacLabelText[16];
+        CgsCore::SPrintf(lacLabelText, 16, "%4.1f", static_cast<double>(lfSlipRatio));
+        // DWARF's locals are lacLabelText (:2034) and lTextPos (:2038). Literals: tick half-length 3.0 (0x82004270),
+        // label offsets 18.0 (0x8208F9DC) / 9.0 (0x82004EF8), text size 18.0 (0x8208F9DC).
+        Vector2 lTextPos = GetPointOnGraph(lfSlipRatio, 0.0f);
+        lpDisplay->DrawLine(lTextPos - Vector2(0.0f, 3.0f), lTextPos + Vector2(0.0f, 3.0f), rw::RGBA(0, 0, 0, 255));
+        lTextPos.GetX() -= 18.0f;
+        lTextPos.GetY() += 9.0f;   // 0x82004EF8
+        lpDisplay->DrawText(lacLabelText, lTextPos.GetX(), lTextPos.GetY(), 18.0f, lColour);   // 18.0f: 0x8208F9DC
     }
 
     // ARTIST 82603E20: evaluate the actual curve at the clamped absolute

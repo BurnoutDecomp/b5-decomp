@@ -261,11 +261,13 @@ namespace Props
 // Splat(120.0f). Thunk 0x82C5EAA0, tbl slot 0x82CD1A00, rodata flt_82092BC8 = 0x42F00000.
 ::VecFloat KVF_SPEED_CLAMP                     = ::VecFloat( 120.0f );
 
-f32 KF_PROP_ANGULAR_DRAG   = 0.005f;
-f32 KF_PROP_LINEAR_DRAG    = 0.004f;
-f32 KF_PROP_MAX_ANGULAR_VEL = 27.0f;
-f32 KF_PROP_MAX_LINEAR_VEL  = 30.0f;
-f32 KF_PROP_RESTITUTION     = 0.02f;
+// DWARF BrnPropManager.cpp:45..49 prints these five without `extern`: internal linkage, so `static`
+// (the dossier's anchor evidence: ARTIST 0x825E3628 reaches all five from one base register).
+static f32 KF_PROP_ANGULAR_DRAG   = 0.005f;  // .data 0x82F2A388 = 0x3ba3d70a
+static f32 KF_PROP_LINEAR_DRAG    = 0.004f;  // .data 0x82F2A38C = 0x3b83126f
+static f32 KF_PROP_MAX_ANGULAR_VEL = 27.0f;  // .data 0x82F2A390 = 0x41d80000
+static f32 KF_PROP_MAX_LINEAR_VEL  = 30.0f;  // .data 0x82F2A394 = 0x41f00000
+static f32 KF_PROP_RESTITUTION     = 0.02f;  // .data 0x82F2A398 = 0x3ca3d70a
 
 // =========================================================================================
 // ⭐ ADDED 2026-08-18 (breakable-props keystone wave). THE OTHER SEVEN ZERO-PAGE CONSTANTS.
