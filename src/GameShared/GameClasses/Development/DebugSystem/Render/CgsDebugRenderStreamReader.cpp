@@ -26,31 +26,26 @@ namespace CgsDev
     void DebugRenderStreamReader::Construct(rw::IResourceAllocator* lpAllocator,
                                             s32 liMaxCommands, s32 liDataBufferSize)
     {
-        const s32 liPageCount        = (liMaxCommands + (KI_COMMANDS_PER_PAGE - 1)) / KI_COMMANDS_PER_PAGE;
-        const s32 liResultBufferSize = liPageCount * KI_PAGE_SIZE;
+        // DWARF locals :67 / :70 / :71. liCommandBufferLength is the count of whole command pages (the command count
+        // rounded up); the byte length KI_PAGE_SIZE * pages is formed at each use, after the descriptor loop
+        // (ARTIST 0x82820D34: slwi r26,r9,8), not held in a named size local.
+        s32 liCommandBufferLength = (liMaxCommands + (KI_COMMANDS_PER_PAGE - 1)) / KI_COMMANDS_PER_PAGE;
 
-        // Result (command page) buffer: liResultBufferSize bytes, 128-aligned.
-        rw::ResourceDescriptor lResultDesc;
-        lResultDesc.m_baseResourceDescriptors[0].m_size      = static_cast<u32>(liResultBufferSize);
-        lResultDesc.m_baseResourceDescriptors[0].m_alignment = 128;
-        // FLAG: ARTIST 0x82820D40 passes r6=0 (NULL name) to DoAllocate, not a label string.
-        // The earlier "DebugRenderStreamResults" literal was fabricated; the X360 passes NULL.
-        rw::Resource lResultRes = lpAllocator->DoAllocate(lResultDesc, NULL);
-        void* lpResultBuffer = lResultRes.m_baseResources[0];
+        // Both buffers come from the allocator's (size, alignment, name) helper (resourceallocator.h:181, header-inline
+        // IResourceAllocator::AllocateMemoryResource; DWARF lists it): ARTIST 0x82820CF4..0x82820DC0 builds the
+        // {size, 128} descriptor with the five-entry default loop and the lane-0 store, calls DoAllocate with a NULL
+        // name (r6 = 0 at 0x82820D40 / 0x82820D94) and reads lane 0 straight from the returned resource
+        // (`lwz r27,0(r3)` / `lwz r28,0(r3)`).
+        Internal::DebugStreamInput* lpCommandBuffer = static_cast<Internal::DebugStreamInput*>(
+            lpAllocator->AllocateMemoryResource(static_cast<u32>(liCommandBufferLength * KI_PAGE_SIZE), 128, NULL));
 
         // Variable-size data buffer: liDataBufferSize bytes, 128-aligned.
-        rw::ResourceDescriptor lDataDesc;
-        lDataDesc.m_baseResourceDescriptors[0].m_size      = static_cast<u32>(liDataBufferSize);
-        lDataDesc.m_baseResourceDescriptors[0].m_alignment = 128;
-        // FLAG: ARTIST 0x82820D94 passes r6=0 (NULL name) to DoAllocate; "DebugRenderStreamData"
-        // was a fabricated label. The X360 passes NULL.
-        rw::Resource lDataRes = lpAllocator->DoAllocate(lDataDesc, NULL);
-        void* lpDataBuffer = lDataRes.m_baseResources[0];
+        void* lpDataBuffer = lpAllocator->AllocateMemoryResource(static_cast<u32>(liDataBufferSize), 128, NULL);
 
-        CGS_ASSERT_STREAM_AT(lpResultBuffer != NULL && lpDataBuffer != NULL,
+        CGS_ASSERT_STREAM_AT(lpCommandBuffer != NULL && lpDataBuffer != NULL,
                              "Failed to allocate buffers\n", CGS_ARTIST_CGSDEBUGRENDERSTREAMREADER_FILE, 72);
 
-        mInput.Construct(lpResultBuffer, liResultBufferSize, KI_PAGE_SIZE,
+        mInput.Construct(lpCommandBuffer, liCommandBufferLength * KI_PAGE_SIZE, KI_PAGE_SIZE,
                          lpDataBuffer, liDataBufferSize);
     }
 

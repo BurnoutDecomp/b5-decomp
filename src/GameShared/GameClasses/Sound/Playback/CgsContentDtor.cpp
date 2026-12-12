@@ -24,20 +24,13 @@ namespace Playback
     void* Content::operator new(size_t luClientSize, Factory& arFactory,
                                 const ContentSpec& /*akrContentSpec*/)
     {
-        rw::BaseResourceDescriptors<5> lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size =
-            static_cast<u32>(luClientSize);
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 4;
-        for (u32 luIndex = 1; luIndex < 5; ++luIndex)
-        {
-            lDescriptor.m_baseResourceDescriptors[luIndex].m_size = 0;
-            lDescriptor.m_baseResourceDescriptors[luIndex].m_alignment = 1;
-        }
-#define CGS_ARTIST_CGSOBJECT_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsObject.h"
-        rw::Resource lResource = arFactory.GetEnvironment().GetAllocator()->DoAllocate(
-            reinterpret_cast<const rw::ResourceDescriptor&>(lDescriptor), "Content");
-        return lResource.m_baseResources[0];
+        // Environment::Allocate (DWARF CgsEnvironment.h:506, header-inline, no allocator assert): the PS3 body
+        // (CgsObject.cpp:43..49) reads the allocator at +0x30 through that member (CgsEnvironment.h:509) and
+        // builds the descriptor with the (size, alignment) helper (resourceallocator.h:181); ARTIST 0x826C0788
+        // loads the allocator directly and passes "Content" (0x820B2C3C) with alignment 4.
+        return arFactory.GetEnvironment().Allocate(static_cast<u32>(luClientSize), 4, "Content");
     }
+#define CGS_ARTIST_CGSOBJECT_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsObject.h"
 
     void Content::operator delete(void* lpMemory, Factory& arFactory,
                                   const ContentSpec& /*akrContentSpec*/)

@@ -94,10 +94,7 @@ namespace Deformation
     //                  Destruct's address -- ICF, see the component header's Construct note), so the
     //                  clear IS the whole observable operation.
     // ----------------------------------------------------------------------------------------------
-    void DeformationDebugComponent_Register(DeformationDebugComponent* lpComponent)
-    {
-        lpComponent->Register();
-    }
+    // (Register is called on the static component directly by DeformationManager::Prepare.)
 
 
 

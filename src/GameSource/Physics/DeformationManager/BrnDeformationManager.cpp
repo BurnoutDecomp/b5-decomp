@@ -32,6 +32,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"        // CgsDev::PerfMonCpu
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"                        // gpDebugPrint / gxMessageFilterFlags (Prepare's pool announcement)
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationInputInterface.h"  // DeformationInputInterface (event queues)
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h" // DeformableObject (homed callee)
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h" // StreamedDeformationSpec
@@ -119,32 +120,9 @@ namespace Deformation
     // ===================================================================================
     void DeformationDebugComponent_Construct(DeformationDebugComponent* lpComponent,
                                              DeformationManager* lpManager);   // X360: DeformationDebugComponent::Construct(&static, this)
-    void DeformationDebugComponent_Register(DeformationDebugComponent* lpComponent);  // X360: DebugComponent::Register(&static)
-
-    // ⭐ BOTH BODIED 2026-08-14 (walls wave) -- they were declare-only "cross-TU surface" and no TU
-    // anywhere defined them (trial-link-measured). Their mechanisms are now byte-attested:
-    //
-    // AllocateDeformableModelPool -- Prepare @0x826302E0..0x8263033C builds the standard rw
-    // five-entry resource descriptor ({size,align} in entry[0], {0,1} in the rest), size 0xB5200
-    // (console 28 * 26496 -- the host uses its own 28 * sizeof) with ALIGN 16 (`li r11, 0x10`),
-    // names the allocation "DeformationModels", and calls the allocator's DoAllocate slot
-    // (vtable +0x10). Same CarveResource idiom as CgsPhysicsSimulationModule.cpp:1008 and
-    // TriangleCacheManager::Prepare. The pool base is m_baseResources[0].
-    DeformableObject* AllocateDeformableModelPool(rw::IResourceAllocator* lpAllocator, u32 luCount)
-    {
-        rw::BaseResourceDescriptors<5> lDescriptor;
-        for (u32 luEntry = 0u; luEntry < 5u; ++luEntry)
-        {
-            lDescriptor.m_baseResourceDescriptors[luEntry].m_size      = 0u;
-            lDescriptor.m_baseResourceDescriptors[luEntry].m_alignment = 1u;
-        }
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luCount * static_cast<u32>(sizeof(DeformableObject));
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16u;   // 0x8263031C `li r11, 0x10`
-
-        rw::Resource lResource = lpAllocator->DoAllocate(
-            reinterpret_cast<const rw::ResourceDescriptor&>(lDescriptor), "DeformationModels");
-        return static_cast<DeformableObject*>(lResource.m_baseResources[0]);
-    }
+    // (Prepare registers the static component with DebugComponent::Register directly and builds its model-pool
+    // descriptor in place, on DWARF's locals: the former DeformationDebugComponent_Register /
+    // AllocateDeformableModelPool stand-ins are retired.)
 
     // ResolveDeformationSpec -- ONE dereference of the widened handle's leading pointer:
     // DeformableObject::Prepare @0x826421C0 `lwz r27,0(evt) ; lwz r27,0(r27)` and the validate
@@ -204,37 +182,28 @@ namespace Deformation
     // -----------------------------------------------------------------------------------
     bool DeformationManager::Prepare(rw::IResourceAllocator* lpAllocator)
     {
-        // The static debug component joins the debug menu tree (DebugComponent::Register).
-        DeformationDebugComponent_Register(&mDebugComponent);
+        // The static debug component joins the debug menu tree (ARTIST 0x8263024C calls DebugComponent::Register
+        // with &mDebugComponent).
+        mDebugComponent.Register();
 
         CGS_ASSERT_AT(lpAllocator != 0, "lpAllocator != NULL", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 147);
 
-        // (X360 logs "DeformationManager: array of deformation models required <bytes> bytes" when
-        // the message filter bit is set -- a developer-only trace, no observable state.)
-
-        // Allocate the 28-model pool through the resource allocator. The X360 builds a
-        // resource-allocation descriptor (28 * sizeof(DeformableObject)) and asks the allocator
-        // for it, then placement-constructs each of the 28 models (27..0). FLAG: the allocator
-        // descriptor build + the typed allocation call are declare-only cross-TU surface; the pool
-        // pointer is bound BY NAME below and each model is constructed via DeformableObject's ctor.
-        mpaModels = AllocateDeformableModelPool(lpAllocator, KU_MAX_DEFORMATION_MODELS);
-
-        if (mpaModels != 0)
+        // DWARF locals :152 / :157 / :160. The pool is 28 * sizeof(DeformableObject) = 0xB5200 bytes (0x8263027C),
+        // announced under message filter bit 0 (0x82630288..0x826302DC), then carved with alignment 16
+        // (0x8263031C) under the name "DeformationModels" (0x8209B920) through the allocator's DoAllocate slot.
+        const s32 liModelsSize = static_cast<s32>(KU_MAX_DEFORMATION_MODELS * sizeof(DeformableObject));
+        if (CgsDev::Message::gxMessageFilterFlags & 1)
         {
-            for (s32 li = static_cast<s32>(KU_MAX_DEFORMATION_MODELS) - 1; li >= 0; --li)
-            {
-                // Placement-construct the model in its allocated slot (X360 stride 26496).
-                new (&mpaModels[li]) DeformableObject();
-            }
+            *CgsDev::Log::gpDebugPrint << "DeformationManager: array of deformation models required " << liModelsSize << " bytes\n";
         }
+        rw::ResourceDescriptor lModelsResDesc(static_cast<u32>(liModelsSize), 16);
+        rw::Resource lModelsRes = lpAllocator->DoAllocate(lModelsResDesc, "DeformationModels");
+
+        // The array placement-new: ARTIST 0x82630350..0x82630370 constructs models 27..0 only when the pool
+        // pointer is non-null, then the assert below tests the stored pointer (it has no early return).
+        mpaModels = new (lModelsRes.m_baseResources[0]) DeformableObject[KU_MAX_DEFORMATION_MODELS];
 
         CGS_ASSERT_AT(mpaModels != 0, "mpaModels != NULL", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 166);
-        // [marked deviation, 2026-08-14] the console has no null path here (its carve cannot
-        // fail); on the host a failed carve would fall through into the ClearVariables loop and
-        // AV (boot-measured before the rw-linear host headroom landed in BrnGameDataModule.cpp).
-        // Guard the host: report not-ready so the prepare FSM holds this stage.
-        if (mpaModels == 0)
-            return false;
 
         // Construct every model (crash parity G23-D4, 2026-09-23): 0x826303B4..0x826303CC is the
         // inlined DeformableObject::Construct (PS3 out of line @0x6BEFC4) -- six stores

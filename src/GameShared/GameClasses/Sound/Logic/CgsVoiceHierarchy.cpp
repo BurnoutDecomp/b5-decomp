@@ -168,10 +168,10 @@ namespace CgsResource
     {
         const CgsSound::Logic::VoiceHierarchy* lpHierarchy = static_cast<const CgsSound::Logic::VoiceHierarchy*>(lpResource);
         const s32 liNumNodes = lpHierarchy->miNumNodes;
-        s32 liSize = 8 * (lpHierarchy->miNumExternalConnections + 3) + 36 * liNumNodes;
-        for (s32 i = 0; i < liNumNodes; ++i)
+        u32 luTotalSize = 8 * (lpHierarchy->miNumExternalConnections + 3) + 36 * liNumNodes;
+        for (s32 liCurrentNode = 0; liCurrentNode < liNumNodes; ++liCurrentNode)
         {
-            if (i >= lpHierarchy->miNumNodes)
+            if (liCurrentNode >= lpHierarchy->miNumNodes)
             {
                 CgsDev::Assert::BeginAssert();
                 CgsDev::Assert::FireAssert("Requested node number out of range\n", CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 889));
@@ -183,23 +183,22 @@ namespace CgsResource
                 CgsDev::Assert::FireAssert("mpNodes", CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 890));
                 CgsDev::Assert::EndAssert();
             }
-            const CgsSound::Logic::VoiceHierarchyNode& lrNode = lpHierarchy->mpNodes[i];
-            liSize += 16 * lrNode.miNumOtherSends;
+            const CgsSound::Logic::VoiceHierarchyNode* lpNode = &lpHierarchy->mpNodes[liCurrentNode];
+            luTotalSize += 16 * lpNode->miNumOtherSends;
             if (lpHierarchy->mu8DebugDataPresent)
             {
-                if (!lrNode.mpcDebugName)
+                if (!lpNode->mpcDebugName)
                 {
                     CgsDev::Assert::BeginAssert();
                     CgsDev::Assert::FireAssert("Debug data not set\n", CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 728));
                     CgsDev::Assert::EndAssert();
                 }
-                liSize += static_cast<s32>(std::strlen(lrNode.mpcDebugName)) + 1;
+                luTotalSize += static_cast<u32>(std::strlen(lpNode->mpcDebugName)) + 1;
             }
         }
-        ResourceDescriptor lResult;
-        lResult.m_baseResourceDescriptors[0].m_size = liSize;
-        lResult.m_baseResourceDescriptors[0].m_alignment = 16;
-        return lResult;
+        // The returned descriptor is a named local built by the (size, alignment) constructor (CgsVoiceHierarchyResourceType.cpp:101).
+        ResourceDescriptor lSerialHierarchyDescriptor(luTotalSize, 16);
+        return lSerialHierarchyDescriptor;
     }
 
     // ARTIST 826A5D40: rebase both pointers even when their stored offsets are zero.

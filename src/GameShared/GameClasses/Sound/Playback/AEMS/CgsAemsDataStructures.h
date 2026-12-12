@@ -14,9 +14,9 @@
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. AemsVoiceCsisClass is one of the
 // CSIS entity "fixers" in the AEMS data-structure family: a type-handler that
 // serialises/relocates the AemsVoiceCsisClass entity payload. Two of its fix
-// hooks are bodied by this TU:
-//   AemsVoiceCsisClass::DoFixUp   @ 0x8268AAC0  (CgsAemsDataStructures.h:163)
-//   AemsVoiceCsisClass::DoFixDown @ 0x8268AB10  (CgsAemsDataStructures.h:172)
+// hooks are bodied by this TU (EntityFixer<AemsVoiceCsisClass> members):
+//   EntityFixer<AemsVoiceCsisClass>::DoFixUp   @ 0x8268AAC0  (CgsAemsDataStructures.h:163)
+//   EntityFixer<AemsVoiceCsisClass>::DoFixDown @ 0x8268AB10  (CgsAemsDataStructures.h:172)
 //
 // Both hooks do the same thing in the X360 build: read the entity's interned
 // type-name (Entity.mTypeName, the +4 word the asm loads with `lwz r10,4(r4)`)
@@ -38,6 +38,11 @@
 //
 // Cited by X360 address only -- no reference-source provenance.
 // =============================================================================
+
+// ARTIST's __FILE__ for this header (the unity include form, loaded at 0x820ADA38 by the fixer's two asserts).
+#ifndef CGS_ARTIST_CGSAEMSDATASTRUCTURES_H_FILE
+#define CGS_ARTIST_CGSAEMSDATASTRUCTURES_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/AEMS/CgsAemsDataStructures.h"
+#endif
 
 namespace CgsSound
 {
@@ -62,13 +67,8 @@ struct AemsVoiceCsisClass : public Entity
     // string) is bodied in the .cpp.
     static const Name SK_TYPE_NAME;
 
-    // @ 0x8268AAC0. Fix-up hook: assert the entity's type-name matches SK_TYPE_NAME
-    // (CgsAemsDataStructures.h:163). No field walk in this build.
-    void DoFixUp(const Entity& arEntity) const;
-
-    // @ 0x8268AB10. Fix-down hook: assert the entity's type-name matches SK_TYPE_NAME
-    // (CgsAemsDataStructures.h:172). No field walk in this build.
-    void DoFixDown(const Entity& arEntity) const;
+    // The fix hooks (ARTIST 0x8268AAC0 / 0x8268AB10, asserting at CgsAemsDataStructures.h:163 / :172) are
+    // EntityFixer<AemsVoiceCsisClass>::DoFixUp / DoFixDown, bodied in CgsAemsDataStructures.cpp.
 
     // DWARF :58 / :71 -- the two accessors AemsPlayerVoice::GetClientAllocationSize
     // touches (the `lhz +0xC` there is mu16UserParameterStart, NOT the parameter
