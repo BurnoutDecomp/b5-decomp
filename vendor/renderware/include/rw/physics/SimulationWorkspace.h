@@ -40,8 +40,7 @@ struct SimulationWorkspace
     // AllocateMemoryAndInitialiseRW) feed the bump: 384 bytes per (luCountA + luCountB)
     // entity plus 256 bytes (1 << 8) per luCountC, rounded up to the 128-byte block
     // alignment.
-    static rw::BaseResourceDescriptors<5>* GetResourceDescriptor(
-        rw::BaseResourceDescriptors<5>* lpResult, int luCountA, int luCountB, int luCountC);
+    static ResourceDescriptor GetResourceDescriptor(u32 luMaxJoints, u32 luMaxDrives, u32 luMaxContacts);
 
     // Initialize @0x82AD5060 -- `lwz r3,0(r3) ; blr`. Returns the workspace arena base
     // (Resource block 0). See the body's banner for why this address disassembles under

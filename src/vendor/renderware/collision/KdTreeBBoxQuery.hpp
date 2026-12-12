@@ -6,6 +6,7 @@
 namespace rw
 {
 struct ResourceDescriptor;
+namespace core { namespace arena { struct ArenaIterator; } }
 
 namespace collision
 {
@@ -35,6 +36,9 @@ struct KDTree
     // DWARF kdtree.h:192 (a static member returning the descriptor by value). Header-inline in ARTIST; the
     // definition sits in TriangleKDTreeProcedural.hpp, beside the only function that sizes a tree.
     static ResourceDescriptor GetResourceDescriptor(u32 luNumBranchNodes, u32 luNumEntries, const AABBox& lrBBox);
+
+    // DWARF kdtree.h:263 (RwBool Fixup(void *, rw::core::arena::ArenaIterator *), static in LegacySrc rwccore.h:445); body in KDTree.cpp.
+    static u32 Fixup(void* lpPtr, core::arena::ArenaIterator* lpIterator);
 };
 
 CGS_STATIC_ASSERT((offsetof(KDTree,mpBranchNodes)==0x00), "KDTree branches");

@@ -31,7 +31,7 @@ namespace physics
 {
 
 f32 ComputeFatBoxInertia(f32 lfHalfX, f32 lfHalfY, f32 lfHalfZ, f32 lfMargin,
-                         rw::math::vpu::Vector4* lpOut)
+                         rw::math::vpu::Vector3& lrOut)
 {
     // --- recovered .rdata float constants (used by value where the asm lfs's them) ---
     const f32 KF_TwoThirds = 0.6666667f;    // flt_8200AECC  -> f31
@@ -79,7 +79,7 @@ f32 ComputeFatBoxInertia(f32 lfHalfX, f32 lfHalfY, f32 lfHalfZ, f32 lfMargin,
 
     // Store the 16-byte lane register (var_30..var_24) that the closing
     // lvx128/stvx128 copies straight to *out. (stfs var_30/2C/28 + stw 0 @ var_24.)
-    *lpOut = rw::math::vpu::Vector4(lfIxx, lfIyy, lfIzz, 0.0f);
+    lrOut = rw::math::vpu::Vector3(lfIxx, lfIyy, lfIzz);
 
     // --- return value: fat-box (Minkowski-sum) volume, left live in f1 @ blr ---
     // box core                8*x*y*z                                 (f31=xyz @ D44; f13=8xyz @ D58)

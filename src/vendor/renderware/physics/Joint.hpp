@@ -49,8 +49,33 @@ namespace physics
         RigidBody*   GetParent() const { return m_bodyB; }   // [INFERRED]
         u32          GetTag() const    { return m_tag; }
         u32          GetSpy() const    { return m_spy; }
-        Joint*       GetRight() const  { return m_right; }
-        Joint*       GetLeft() const   { return m_left; }
+
+        // DWARF joint.h:106 / :111 (AddressFromOffset(Simulation *, int32_t), OffsetFromAddress), `m_right` / `m_left`
+        // :220 / :221 are int32_t. On this target the offset is the address itself: ARTIST's RemoveJoint 0x82BC2AC8 loads
+        // +0x08 / +0x0C and uses them as pointers (0x82BC2AC8..0x82BC2AE0). The links store `(int32_t)this`, as the
+        // RigidBody ones do (rigidbody.h), so Move's final chained store zero-extends (`slwi r10,r4,0`, 0x82BC2AF8).
+        static Joint* AddressFromOffset(Simulation* /*lpStasis*/, s32 liOffset)
+        { return reinterpret_cast<Joint*>(liOffset); }
+        // reinterpret_cast: DWARF joint.h:158 int32_t OffsetFromAddress() const is the object's own address on this target;
+        // ARTIST 0x82BC2AC8..0x82BC2AF8 stores the address word (stw r4,0x2c(r10)) with a 32-bit zero-extend (slwi r10,r4,0) for the chained store.
+        s32          OffsetFromAddress() const
+        { return reinterpret_cast<s32>(this); }
+
+        Joint*       GetRight() const  { return AddressFromOffset(0, m_right); }
+        Joint*       GetLeft() const   { return AddressFromOffset(0, m_left); }
+        void         SetRight(Joint* lpJoint) { m_right = lpJoint->OffsetFromAddress(); }
+        void         SetLeft(Joint* lpJoint)  { m_left  = lpJoint->OffsetFromAddress(); }
+
+        // DWARF joint.h:107 `void Move(Joint *)`: unlink this joint from its list and splice it in front of the other
+        // list's anchor (the same splice as RigidBody::Move; ARTIST RemoveJoint 0x82BC2AC8..0x82BC2AFC).
+        void Move(Joint* lpSource)
+        {
+            AddressFromOffset(0, m_right)->m_left = m_left;
+            AddressFromOffset(0, m_left)->m_right = m_right;
+            m_right = lpSource->OffsetFromAddress();
+            m_left  = lpSource->GetLeft()->OffsetFromAddress();
+            lpSource->m_left = lpSource->GetLeft()->m_right = OffsetFromAddress();
+        }
 
         // Both writes are X360-attested inside PhysicsSimulationModule::ProcessAddJointQueue,
         // immediately after Simulation::AddJoint returns: `stw r28, 0x18(r3)` (the JointData
@@ -64,6 +89,18 @@ namespace physics
         // slot, so the console emits a plain `stw`; RigidBody's flag shares a word with its
         // state and therefore compiles to `ori 8` / `clrlwi ...,29`. Copying that shape into
         // this class would clobber three unrelated bits.
+        // DWARF joint.h:112 `void Initialize(RigidBody *, RigidBody *, JointFrames *, JointLimits *)` (LegacySrc rwpcore.h:2937):
+        // the payload and both bodies in this order, then the spy flag cleared. ARTIST's AddJoint 0x82BC3D90 expands it
+        // (0x82BC3DF0..0x82BC3E00: stw r6,0 / r7,4 / r4,0x14 / r5,0x10 / r8,0x1C), the parent into m_bodyB.
+        void Initialize(RigidBody* lpParent, RigidBody* lpChild, JointFrames* lpFrames, JointLimits* lpLimits)
+        {
+            m_skel  = lpFrames;
+            m_limit = lpLimits;
+            m_bodyB = lpParent;
+            m_bodyA = lpChild;
+            m_spy   = 0u;
+        }
+
         void SetTag(u32 luTag)   { m_tag = luTag; }                     // +0x18
         void SetSpy(bool lbSpy)  { m_spy = static_cast<u32>(lbSpy); }   // +0x1C
 
@@ -73,14 +110,16 @@ namespace physics
 
         JointFrames* m_skel;     // :218  +0x00
         JointLimits* m_limit;    // :219  +0x04
-        Joint*       m_right;    // :220  +0x08  the circular `next` BatchBuild walks
-        Joint*       m_left;     // :221  +0x0C
+        s32          m_right;    // :220  +0x08  the circular `next` BatchBuild walks (int32_t, the address itself here)
+        s32          m_left;     // :221  +0x0C
         RigidBody*   m_bodyA;    // :222  +0x10
         RigidBody*   m_bodyB;    // :223  +0x14
         u32          m_tag;      // :224  +0x18
         u32          m_spy;      // :225  +0x1C  RwBool -- stored raw into the jacobian's +0x4C
-        int          m_offset;   // :227  +0x20  PS3 SPU addressing; unused on X360
-        u32          m_pad[8];   // :228  +0x24
+        // DWARF joint.h:227 / :228 add `int m_offset` and `u32 m_pad[8]` (PS3 SPU addressing) after m_spy: the X360 record ends there.
+        // ARTIST strides the joint array by 0x20: Simulation::GetResourceDescriptor 0x82BC5090 sizes it `32 * (joints + drives + 32)`
+        // and Initialize 0x82BC5364 / 0x82BC5374 steps the nodes by `addi r11,r30,0x20`.
     };
+    CGS_STATIC_ASSERT((sizeof(Joint) == 0x20), "ARTIST joint record stride");
 }
 }

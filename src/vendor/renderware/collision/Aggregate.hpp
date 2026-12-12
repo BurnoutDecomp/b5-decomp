@@ -31,6 +31,8 @@
 
 namespace rw
 {
+namespace core { namespace arena { struct ArenaIterator; } }
+
 namespace collision
 {
 
@@ -75,7 +77,7 @@ public:
     }
     // @ 0x82BBBBD8 -- base aggregate fix-up. Trivial in the base; derived
     // procedurals (ClusteredMesh, TriangleKDTreeProcedural) override it.
-    int Fixup();
+    static u32 Fixup(void* lpPtr, core::arena::ArenaIterator* lpIterator);
     const AABBox& GetBBox() const { return m_AABB; }
 
     // DWARF aggregate.h:76, header-inline (ARTIST reads the member in place: TriangleKDTreeProcedural::GetSizeThis

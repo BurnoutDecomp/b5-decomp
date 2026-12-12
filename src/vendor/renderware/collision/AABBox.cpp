@@ -8,6 +8,12 @@ namespace collision
 
 const f32 AABBox::KF_HALF = 0.5f;
 
+// DWARF aabbox.h:74; ARTIST 0x82BAC980 (see AABBox.hpp). The arguments are unused: nothing in a box needs rebasing.
+u32 AABBoxMemoryDumpPolicy::Fixup(void* /*lpPtr*/, core::arena::ArenaIterator* /*lpIterator*/)
+{
+    return 1;
+}
+
 // ARTIST 0x828B6788 and the SDK AABBoxTemplate::Transform (rwccore.h:174).
 // The two half-scale VecFloat conversions both read 0x820F2708.
 AABBox AABBox::Transform(const math::vpu::Matrix44Affine* lpTransform) const

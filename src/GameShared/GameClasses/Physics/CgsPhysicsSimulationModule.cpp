@@ -1144,15 +1144,11 @@ namespace CgsPhysics
             rw::BaseResourceDescriptors<5> lDescriptor;
 
             // The simulation object and its whole node graph, in one block.
-            rw::physics::Simulation::GetResourceDescriptor(
-                &lDescriptor, static_cast<int>(KU_NUM_BODIES), static_cast<int>(KU_NUM_JOINTS),
-                static_cast<int>(KU_NUM_DRIVES));
+            lDescriptor = rw::physics::Simulation::GetResourceDescriptor(KU_NUM_BODIES, KU_NUM_JOINTS, KU_NUM_DRIVES);
             void* lpSimulationBlock = CarveResource(lpAllocator, lDescriptor);
 
             // The per-frame solver scratch arena.
-            rw::physics::SimulationWorkspace::GetResourceDescriptor(
-                &lDescriptor, static_cast<int>(KU_NUM_JOINTS), static_cast<int>(KU_NUM_DRIVES),
-                static_cast<int>(KU_NUM_POTENTIAL_CONTACTS));
+            lDescriptor = rw::physics::SimulationWorkspace::GetResourceDescriptor(KU_NUM_JOINTS, KU_NUM_DRIVES, KU_NUM_POTENTIAL_CONTACTS);
             void* lpWorkspaceBlock = CarveResource(lpAllocator, lDescriptor);
 
             rw::physics::SimulationWorkspace* lpWorkspace =
@@ -1184,20 +1180,17 @@ namespace CgsPhysics
             // The three pair sets. ⚠️ The ORDER the console builds them in is contact,
             // jointed, driven -- but they are STORED +0x47D8, +0x47D0, +0x47D4, i.e. the
             // build order is not the member order. Kept as the asm has it.
-            rw::physics::PairSet::GetResourceDescriptor(
-                &lDescriptor, static_cast<int>(KU_NUM_BODIES), static_cast<int>(KU_NUM_COLLIDING_PAIRS));
+            lDescriptor = rw::physics::PairSet::GetResourceDescriptor(KU_NUM_BODIES, KU_NUM_COLLIDING_PAIRS);
             void* lpContactPairsBlock = CarveResource(lpAllocator, lDescriptor);
             mpContactPairs = rw::physics::PairSet::Initialize(
                 &lpContactPairsBlock, static_cast<int>(KU_NUM_BODIES), static_cast<int>(KU_NUM_COLLIDING_PAIRS));
 
-            rw::physics::PairSet::GetResourceDescriptor(
-                &lDescriptor, static_cast<int>(KU_NUM_BODIES), static_cast<int>(KU_NUM_JOINTS));
+            lDescriptor = rw::physics::PairSet::GetResourceDescriptor(KU_NUM_BODIES, KU_NUM_JOINTS);
             void* lpJointedPairsBlock = CarveResource(lpAllocator, lDescriptor);
             mpJointedPairs = rw::physics::PairSet::Initialize(
                 &lpJointedPairsBlock, static_cast<int>(KU_NUM_BODIES), static_cast<int>(KU_NUM_JOINTS));
 
-            rw::physics::PairSet::GetResourceDescriptor(
-                &lDescriptor, static_cast<int>(KU_NUM_BODIES), static_cast<int>(KU_NUM_DRIVES));
+            lDescriptor = rw::physics::PairSet::GetResourceDescriptor(KU_NUM_BODIES, KU_NUM_DRIVES);
             void* lpDrivenPairsBlock = CarveResource(lpAllocator, lDescriptor);
             mpDrivenPairs = rw::physics::PairSet::Initialize(
                 &lpDrivenPairsBlock, static_cast<int>(KU_NUM_BODIES), static_cast<int>(KU_NUM_DRIVES));

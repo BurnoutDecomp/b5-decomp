@@ -151,8 +151,7 @@ public:
     //     entry[0] = { m_size = 240*luCountA + 32*(luCountB + luCountC + 32), m_alignment = 64 }
     //     entry[1..4] = { m_size = 0, m_alignment = 1 }
     // -------------------------------------------------------------------------------------
-    static rw::BaseResourceDescriptors<5>* GetResourceDescriptor(
-        rw::BaseResourceDescriptors<5>* lpResult, int luCountA, int luCountB, int luCountC);
+    static ResourceDescriptor GetResourceDescriptor(u32 luMaxBodies, u32 luMaxJoints, u32 luMaxDrives);
 
     // SetWorkspace @ 0x82BC54D8 -- carve the three jacobian scratch buffers out of the
     // pre-allocated workspace bump region and reset the per-frame counters. Returns true.
@@ -324,13 +323,9 @@ public:
     u32 GetJointSpyCount() const   { return m_JS_Count; }   // :467
     u32 GetDriveSpyCount() const   { return m_DS_Count; }   // :471
 
-    // [DIAG] NOT IN THE X360 BINARY -- 2026-09-07 props lane (b5-decomp#2). A host-only hook the
-    // owning module may install to read the SOLVED contact jacobians after the pipelines and
-    // BEFORE BatchIntegrator consumes the reaction rows / SpyContactJacobians overwrites the head
-    // of the stack. NULL by default, and nothing in SimulationUpdate changes while it is NULL.
-    // DELETE-WHEN b5-decomp#2 is closed.
-    typedef void (*ContactDiagHook)(const Simulation* lpSim);
-    static ContactDiagHook gpContactDiagHook;
+    // [DIAG] NOT IN THE X360 BINARY -- 2026-09-07 props lane (b5-decomp#2): the two read-outs below serve a host-only
+    // contact-jacobian dump. The hook pointer SimulationUpdate used to call between the pipelines and BatchIntegrator is gone:
+    // ARTIST's SimulationUpdate (0x82BC6B40) has no such call.
     u32         GetContactCountForDiag() const { return m_CT_Count; }
     const void* GetContactStackForDiag() const { return m_CJ_Stack; }
 

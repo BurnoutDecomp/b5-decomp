@@ -18,8 +18,18 @@
 
 namespace rw
 {
+namespace core { namespace arena { struct ArenaIterator; } }
+
 namespace collision
 {
+
+// DWARF aabbox.h:39 AABBoxTemplate<..., rw::collision::AABBoxMemoryDumpPolicy>; the policy's Fixup (aabbox.h:74) is the box's fix-up.
+// ARTIST holds it as the one-instruction leaf 0x82BAC980 (li r3,1 ; blr, shared with the other trivial fix-ups): a box holds no
+// pointers, so there is nothing to rebase. The PS3 body returns 1 (_ZN2rw9collision24AABBoxMemoryDumpPolicy5FixupEPvPNS_4core5arena13ArenaIteratorE).
+struct AABBoxMemoryDumpPolicy
+{
+    static u32 Fixup(void* lpPtr, core::arena::ArenaIterator* lpIterator);
+};
 
 class AABBox
 {

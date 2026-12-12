@@ -64,9 +64,6 @@ namespace rw
 namespace physics
 {
 
-// [DIAG] b5-decomp#2 witness hook (simulation.h). NULL == inert. DELETE-WHEN closed.
-Simulation::ContactDiagHook Simulation::gpContactDiagHook = 0;
-
 namespace
 {
     // -------------------------------------------------------------------------------------
@@ -124,33 +121,30 @@ namespace
 //   r9 = 32 * (a3 + a4 + 32) + 240 * a2                 ; (r5+r6+0x20)<<5 + r4*0xF0
 //   entry[0] = { m_size = r9, m_alignment = 64 }        ; std {size,64} qword, big-endian
 // -------------------------------------------------------------------------------------
-rw::BaseResourceDescriptors<5>* Simulation::GetResourceDescriptor(
-    rw::BaseResourceDescriptors<5>* lpResult, int luCountA, int luCountB, int luCountC)
+ResourceDescriptor Simulation::GetResourceDescriptor(u32 luMaxBodies, u32 luMaxJoints, u32 luMaxDrives)
 {
-    rw::BaseResourceDescriptor* lpEntries = lpResult->m_baseResourceDescriptors;
+    // The block is the Simulation, then the reaction-force blocks, the rigid bodies and the joint and drive records, each
+    // run aligned to its own record's alignment. ARTIST 0x82BC5094..0x82BC510C default-constructs four five-lane
+    // descriptors on a dead stack slot and the PS3 body (DecFIGS 0xE65034) names their lane 0: {64, 64}, {body, 16},
+    // {joint, 16} and {drive, 16}, whose sizes it multiplies by the counts (`+ 4` bodies and `+ 2` joints / drives are the
+    // list sentinels). On the X360 build they fold to 240 * bodies + 32 * (joints + drives + 32) (0x82BC5110..0x82BC5124).
+    const ResourceDescriptor lReactionForceDescriptor(KU_REACTION_FORCE_STRIDE, 64u);
+    const ResourceDescriptor lBodyDescriptor(sizeof(RigidBody), 16u);
+    const ResourceDescriptor lJointDescriptor(sizeof(Joint), 16u);
+    const ResourceDescriptor lDriveDescriptor(sizeof(Drive), 16u);
 
-    // entry[0..4] = { m_size = 0, m_alignment = 1 }
-    for (u32 luEntry = 0u; luEntry < 5u; ++luEntry)
-    {
-        lpEntries[luEntry].m_size      = 0u;
-        lpEntries[luEntry].m_alignment = 1u;
-    }
+    u32 luSize = BaseResourceDescriptor::SizeAlign(sizeof(Simulation), lReactionForceDescriptor.GetAlignment());
+    luSize = BaseResourceDescriptor::SizeAlign(lReactionForceDescriptor.GetSize() * luMaxBodies + luSize,
+                                               lBodyDescriptor.GetAlignment());
+    luSize = BaseResourceDescriptor::SizeAlign(lBodyDescriptor.GetSize() * (luMaxBodies + 4u) + luSize,
+                                               lJointDescriptor.GetAlignment());
+    luSize = BaseResourceDescriptor::SizeAlign(lJointDescriptor.GetSize() * (luMaxJoints + 2u) + luSize,
+                                               lDriveDescriptor.GetAlignment());
+    luSize = lDriveDescriptor.GetSize() * (luMaxDrives + 2u) + luSize;
 
-    // CONSOLE: size = 240 * luCountA + 32 * (luCountB + luCountC + 32)
-    //   ; (r5+r6+0x20)<<5 + r4*0xF0
-    // HOST: the same block, measured with the host's own strides -- see SimulationBlockSize
-    // above for why the console literals cannot be used to size a block Initialize then
-    // carves with sizeof(). The alignment (64) is a hardware constraint, not a stride, and
-    // is unchanged.
-    const u32 luSize = SimulationBlockSize(luCountA, luCountB, luCountC, 64u);
-
-    // entry[0] = { m_size = size, m_alignment = 64 }
-    lpEntries[0].m_size      = luSize;
-    lpEntries[0].m_alignment = 64u;
-    return lpResult;
-}
-
-// -------------------------------------------------------------------------------------
+    // {size, 64}: ARTIST 0x82BC513C..0x82BC514C (the descriptor's lane 0 goes through a stack pair, `ld` / `std`).
+    return ResourceDescriptor(luSize, 64u);
+}// -------------------------------------------------------------------------------------
 // Simulation::RemoveJoint @ 0x82BC2AC8   (21 instructions, all scalar)
 // Simulation::RemoveDrive @ 0x82BC2B20   (21 instructions, all scalar)
 //
@@ -168,14 +162,7 @@ rw::BaseResourceDescriptors<5>* Simulation::GetResourceDescriptor(
 // -------------------------------------------------------------------------------------
 void Simulation::RemoveJoint(Joint* lpJoint)
 {
-    lpJoint->m_right->m_left = lpJoint->m_left;
-    lpJoint->m_left->m_right = lpJoint->m_right;
-
-    Joint* const lpAnchor = m_FreeJT_Anchor;              // +0x2C
-    lpJoint->m_right          = lpAnchor;
-    lpJoint->m_left           = lpAnchor->m_left;
-    lpAnchor->m_left->m_right = lpJoint;
-    lpAnchor->m_left          = lpJoint;
+    lpJoint->Move(m_FreeJT_Anchor);                       // +0x2C
 
     --m_ActiveJT_Count;                                   // +0x50
     ++m_FreeJT_Count;                                     // +0x4C
@@ -183,14 +170,7 @@ void Simulation::RemoveJoint(Joint* lpJoint)
 
 void Simulation::RemoveDrive(Drive* lpDrive)
 {
-    lpDrive->m_right->m_left = lpDrive->m_left;
-    lpDrive->m_left->m_right = lpDrive->m_right;
-
-    Drive* const lpAnchor = m_FreeDR_Anchor;              // +0x34
-    lpDrive->m_right          = lpAnchor;
-    lpDrive->m_left           = lpAnchor->m_left;
-    lpAnchor->m_left->m_right = lpDrive;
-    lpAnchor->m_left          = lpDrive;
+    lpDrive->Move(m_FreeDR_Anchor);                       // +0x34
 
     --m_ActiveDR_Count;                                   // +0x58
     ++m_FreeDR_Count;                                     // +0x54
@@ -227,22 +207,12 @@ Drive* Simulation::AddDrive(RigidBody* lpA, RigidBody* lpB, void* lpFrames, void
     if (m_FreeDR_Count == 0u)                             // +0x54
         return 0;
 
-    Drive* const lpDrive = m_FreeDR_Anchor->m_right;      // +0x34, head of the free list
+    Drive* const lpDrive = m_FreeDR_Anchor->GetRight();   // +0x34, head of the free list
 
-    lpDrive->m_right->m_left = lpDrive->m_left;
-    lpDrive->m_left->m_right = lpDrive->m_right;
+    lpDrive->Move(m_ActiveDR_Anchor);                     // +0x38
 
-    Drive* const lpAnchor = m_ActiveDR_Anchor;            // +0x38
-    lpDrive->m_right          = lpAnchor;
-    lpDrive->m_left           = lpAnchor->m_left;
-    lpAnchor->m_left->m_right = lpDrive;
-    lpAnchor->m_left          = lpDrive;
-
-    lpDrive->m_skel  = static_cast<DriveFrames*>(lpFrames);      // +0x00  `stw r6,0(r3)`
-    lpDrive->m_crtl  = static_cast<DriveDynamics*>(lpDynamics);  // +0x04  `stw r7,4(r3)`
-    lpDrive->m_bodyA = lpB;                                      // +0x10  `stw r5,0x10(r3)`
-    lpDrive->m_bodyB = lpA;                                      // +0x14  `stw r4,0x14(r3)`
-    lpDrive->m_spy   = 0u;                                       // +0x1C  `stw r8(=0),0x1C(r3)`
+    // Drive::Initialize (DWARF drive.h:112): the payload pointers, the parent into +0x14, the child into +0x10, the spy flag 0.
+    lpDrive->Initialize(lpA, lpB, static_cast<DriveFrames*>(lpFrames), static_cast<DriveDynamics*>(lpDynamics));
 
     --m_FreeDR_Count;                                     // +0x54
     ++m_ActiveDR_Count;                                   // +0x58
@@ -287,22 +257,12 @@ Joint* Simulation::AddJoint(RigidBody* lpA, RigidBody* lpB, void* lpFrames, void
     if (m_FreeJT_Count == 0u)                             // +0x4C
         return 0;
 
-    Joint* const lpJoint = m_FreeJT_Anchor->m_right;      // +0x2C, head of the free list
+    Joint* const lpJoint = m_FreeJT_Anchor->GetRight();   // +0x2C, head of the free list
 
-    lpJoint->m_right->m_left = lpJoint->m_left;
-    lpJoint->m_left->m_right = lpJoint->m_right;
+    lpJoint->Move(m_ActiveJT_Anchor);                     // +0x30
 
-    Joint* const lpAnchor = m_ActiveJT_Anchor;            // +0x30
-    lpJoint->m_right          = lpAnchor;
-    lpJoint->m_left           = lpAnchor->m_left;
-    lpAnchor->m_left->m_right = lpJoint;
-    lpAnchor->m_left          = lpJoint;
-
-    lpJoint->m_skel  = static_cast<JointFrames*>(lpFrames);   // +0x00  `stw r6,0(r3)`
-    lpJoint->m_limit = static_cast<JointLimits*>(lpLimits);   // +0x04  `stw r7,4(r3)`
-    lpJoint->m_bodyA = lpB;                                   // +0x10  `stw r5,0x10(r3)`
-    lpJoint->m_bodyB = lpA;                                   // +0x14  `stw r4,0x14(r3)`
-    lpJoint->m_spy   = 0u;                                    // +0x1C  `stw r8(=0),0x1C(r3)`
+    // Joint::Initialize (DWARF joint.h:112): the payload pointers, the parent into +0x14, the child into +0x10, the spy flag 0.
+    lpJoint->Initialize(lpA, lpB, static_cast<JointFrames*>(lpFrames), static_cast<JointLimits*>(lpLimits));
 
     --m_FreeJT_Count;                                     // +0x4C
     ++m_ActiveJT_Count;                                   // +0x50
@@ -340,9 +300,8 @@ Joint* Simulation::AddJoint(RigidBody* lpA, RigidBody* lpB, void* lpFrames, void
 Simulation* Simulation::Initialize(void** lpMemory, int liNumBodies, int liNumJoints, int liNumDrives)
 {
     // 1. the alignment, straight back out of the sizer (the console calls it for this alone)
-    rw::BaseResourceDescriptors<5> lDescriptor;
-    Simulation::GetResourceDescriptor(&lDescriptor, liNumBodies, liNumJoints, liNumDrives);
-    const u32 luAlignment = lDescriptor.m_baseResourceDescriptors[0].m_alignment;   // 64
+    const ResourceDescriptor lDescriptor = GetResourceDescriptor(liNumBodies, liNumJoints, liNumDrives);
+    const u32 luAlignment = lDescriptor.GetAlignment();   // 64
 
     // 2. `lwz r3, 0(r29)` -- the object is the head of its own block.
     Simulation* const lpSim   = static_cast<Simulation*>(lpMemory[0]);
@@ -377,12 +336,12 @@ Simulation* Simulation::Initialize(void** lpMemory, int liNumBodies, int liNumJo
     lpSim->m_RB_Stack        = &lpaBodies[4];                    // +0x00
 
     // The three lists that start empty are self-linked circles.
-    lpaBodies[1].mRight = &lpaBodies[1];   // stw r10, 0xDC(r11)  == rb[1] + 0x2C
-    lpaBodies[1].mLeft  = &lpaBodies[1];
-    lpaBodies[2].mRight = &lpaBodies[2];
-    lpaBodies[2].mLeft  = &lpaBodies[2];
-    lpaBodies[3].mRight = &lpaBodies[3];
-    lpaBodies[3].mLeft  = &lpaBodies[3];
+    lpaBodies[1].SetRight(&lpaBodies[1]);   // stw r10, 0xDC(r11)  == rb[1] + 0x2C
+    lpaBodies[1].SetLeft(&lpaBodies[1]);
+    lpaBodies[2].SetRight(&lpaBodies[2]);
+    lpaBodies[2].SetLeft(&lpaBodies[2]);
+    lpaBodies[3].SetRight(&lpaBodies[3]);
+    lpaBodies[3].SetLeft(&lpaBodies[3]);
 
     if (liNumBodies != 0)
     {
@@ -394,29 +353,29 @@ Simulation* Simulation::Initialize(void** lpMemory, int liNumBodies, int liNumJo
         // finished off below (it is the one that closes the circle).
         for (int liRemaining = liNumBodies - 1; liRemaining != 0; --liRemaining)
         {
-            lpNode->mLeft   = lpPrev;                            // stw r8, 0x3C(r11)
+            lpNode->SetLeft(lpPrev);                             // stw r8, 0x3C(r11)
             lpPrev          = lpNode;
             lpNode->mId     = reinterpret_cast<u32>(lpReactionForces + luId * KU_REACTION_FORCE_STRIDE);
             lpNode->mState  = FREE_BODY;                         // stw r31,0x8C(r11)
             ++luId;
             lpNode->mStasis = lpSim;                             // stw r3, 0x4C(r11)
             ++lpNode;                                            // addi r11,r11,0xB0
-            lpPrev->mRight  = lpNode;                            // stw r11,0x2C(r8)
+            lpPrev->SetRight(lpNode);                            // stw r11,0x2C(r8)
         }
 
         lpNode->mState  = FREE_BODY;
-        lpNode->mLeft   = lpPrev;
+        lpNode->SetLeft(lpPrev);
         lpNode->mStasis = lpSim;
         lpNode->mId     = reinterpret_cast<u32>(lpReactionForces + static_cast<u32>(liNumBodies - 1) * KU_REACTION_FORCE_STRIDE);
-        lpNode->mRight  = lpSim->m_FreeRB_Anchor;
+        lpNode->SetRight(lpSim->m_FreeRB_Anchor);
 
-        lpSim->m_FreeRB_Anchor->mRight = lpSim->m_RB_Stack;
-        lpSim->m_FreeRB_Anchor->mLeft  = lpNode;
+        lpSim->m_FreeRB_Anchor->SetRight(lpSim->m_RB_Stack);
+        lpSim->m_FreeRB_Anchor->SetLeft(lpNode);
     }
     else
     {
-        lpSim->m_FreeRB_Anchor->mRight = lpSim->m_FreeRB_Anchor;
-        lpSim->m_FreeRB_Anchor->mLeft  = lpSim->m_FreeRB_Anchor;
+        lpSim->m_FreeRB_Anchor->SetRight(lpSim->m_FreeRB_Anchor);
+        lpSim->m_FreeRB_Anchor->SetLeft(lpSim->m_FreeRB_Anchor);
     }
 
     // ---- joints -----------------------------------------------------------------------
@@ -426,8 +385,8 @@ Simulation* Simulation::Initialize(void** lpMemory, int liNumBodies, int liNumJo
     lpSim->m_ActiveJT_Anchor = &lpaJoints[1];                    // +0x30
     lpSim->m_JT_Stack        = &lpaJoints[2];                    // +0x04
 
-    lpaJoints[1].m_right = &lpaJoints[1];   // stw r11, 0x28(r30)  == jt[1] + 0x08
-    lpaJoints[1].m_left  = &lpaJoints[1];
+    lpaJoints[1].SetRight(&lpaJoints[1]);   // stw r11, 0x28(r30)  == jt[1] + 0x08
+    lpaJoints[1].SetLeft(&lpaJoints[1]);
 
     if (liNumJoints != 0)
     {
@@ -436,22 +395,22 @@ Simulation* Simulation::Initialize(void** lpMemory, int liNumBodies, int liNumJo
 
         for (int liRemaining = liNumJoints - 1; liRemaining != 0; --liRemaining)
         {
-            lpNode->m_left  = lpPrev;
+            lpNode->SetLeft(lpPrev);
             lpPrev          = lpNode;
             ++lpNode;
-            lpPrev->m_right = lpNode;
+            lpPrev->SetRight(lpNode);
         }
 
-        lpNode->m_left  = lpPrev;
-        lpNode->m_right = lpSim->m_FreeJT_Anchor;
+        lpNode->SetLeft(lpPrev);
+        lpNode->SetRight(lpSim->m_FreeJT_Anchor);
 
-        lpSim->m_FreeJT_Anchor->m_right = lpSim->m_JT_Stack;
-        lpSim->m_FreeJT_Anchor->m_left  = lpNode;
+        lpSim->m_FreeJT_Anchor->SetRight(lpSim->m_JT_Stack);
+        lpSim->m_FreeJT_Anchor->SetLeft(lpNode);
     }
     else
     {
-        lpSim->m_FreeJT_Anchor->m_right = lpSim->m_FreeJT_Anchor;
-        lpSim->m_FreeJT_Anchor->m_left  = lpSim->m_FreeJT_Anchor;
+        lpSim->m_FreeJT_Anchor->SetRight(lpSim->m_FreeJT_Anchor);
+        lpSim->m_FreeJT_Anchor->SetLeft(lpSim->m_FreeJT_Anchor);
     }
 
     // ---- drives (the identical body, one array over) -----------------------------------
@@ -461,8 +420,8 @@ Simulation* Simulation::Initialize(void** lpMemory, int liNumBodies, int liNumJo
     lpSim->m_ActiveDR_Anchor = &lpaDrives[1];                    // +0x38
     lpSim->m_DR_Stack        = &lpaDrives[2];                    // +0x08
 
-    lpaDrives[1].m_right = &lpaDrives[1];
-    lpaDrives[1].m_left  = &lpaDrives[1];
+    lpaDrives[1].SetRight(&lpaDrives[1]);
+    lpaDrives[1].SetLeft(&lpaDrives[1]);
 
     if (liNumDrives != 0)
     {
@@ -471,22 +430,22 @@ Simulation* Simulation::Initialize(void** lpMemory, int liNumBodies, int liNumJo
 
         for (int liRemaining = liNumDrives - 1; liRemaining != 0; --liRemaining)
         {
-            lpNode->m_left  = lpPrev;
+            lpNode->SetLeft(lpPrev);
             lpPrev          = lpNode;
             ++lpNode;
-            lpPrev->m_right = lpNode;
+            lpPrev->SetRight(lpNode);
         }
 
-        lpNode->m_left  = lpPrev;
-        lpNode->m_right = lpSim->m_FreeDR_Anchor;
+        lpNode->SetLeft(lpPrev);
+        lpNode->SetRight(lpSim->m_FreeDR_Anchor);
 
-        lpSim->m_FreeDR_Anchor->m_right = lpSim->m_DR_Stack;
-        lpSim->m_FreeDR_Anchor->m_left  = lpNode;
+        lpSim->m_FreeDR_Anchor->SetRight(lpSim->m_DR_Stack);
+        lpSim->m_FreeDR_Anchor->SetLeft(lpNode);
     }
     else
     {
-        lpSim->m_FreeDR_Anchor->m_right = lpSim->m_FreeDR_Anchor;
-        lpSim->m_FreeDR_Anchor->m_left  = lpSim->m_FreeDR_Anchor;
+        lpSim->m_FreeDR_Anchor->SetRight(lpSim->m_FreeDR_Anchor);
+        lpSim->m_FreeDR_Anchor->SetLeft(lpSim->m_FreeDR_Anchor);
     }
 
     // ---- solver defaults ---------------------------------------------------------------
@@ -523,33 +482,27 @@ Simulation* Simulation::Initialize(void** lpMemory, int liNumBodies, int liNumJo
 // -------------------------------------------------------------------------------------
 bool Simulation::SetWorkspace(void* lpWorkspace, int liMaxJoints, int liMaxDrives, int liMaxContacts)
 {
-    // ⚠️ THE STRIDE IS THE HOST `sizeof(Jacobian)`, NOT THE CONSOLE'S 384. Promoting the node
-    // pointer out of a w lane makes the record larger on x64 (the shipping x64 build grew it
-    // 384 -> 400 for the same reason). Carving with the console literal would make every
-    // buffer overlap its neighbour by the difference. See Jacobian.hpp.
-    const u32 luStride = JacobianStride();
+    // ARTIST 0x82BC54DC..0x82BC5534 runs three five-lane ResourceDescriptor default constructions on one dead stack slot and
+    // the PS3 body (DecFIGS 0xE65AC8) names their lane-0 values: the joint jacobian block {384, 128}, the drive jacobian
+    // block {384, 16} and the contact jacobian block {256, 128}. The two strides below are read back out of the first two.
+    const ResourceDescriptor lJointJacobianDescriptor(0x180u, 128u);
+    const ResourceDescriptor lDriveJacobianDescriptor(0x180u, 16u);
+    const ResourceDescriptor lContactJacobianDescriptor(0x100u, 128u);
 
-    char* lpJointBase   = static_cast<char*>(lpWorkspace);
-    char* lpDriveBase   = lpJointBase + luStride * static_cast<u32>(liMaxJoints);
-    char* lpContactBase = lpDriveBase + luStride * static_cast<u32>(liMaxDrives);
-
-    m_CT_Count = 0u;   // +0x64
-    m_CS_Count = 0u;   // +0x68
     m_JT_Count = 0u;   // +0x6C
     m_JS_Count = 0u;   // +0x70
     m_DR_Count = 0u;   // +0x74
     m_DS_Count = 0u;   // +0x78
-
-    m_JJ_Stack = lpJointBase;     // +0x14
-    m_CJ_Stack = lpContactBase;   // +0x10
-    m_DJ_Stack = lpDriveBase;     // +0x18
-
+    m_CT_Count = 0u;   // +0x64
+    m_CS_Count = 0u;   // +0x68
+    m_JJ_Stack = lpWorkspace;   // +0x14
     m_JT_Max = static_cast<u32>(liMaxJoints);     // +0x80
     m_DR_Max = static_cast<u32>(liMaxDrives);     // +0x84
     m_CT_Max = static_cast<u32>(liMaxContacts);   // +0x7C
-
-    m_JT_Stride = luStride;   // +0x5C  (the console stores its own 384 here)
-    m_DR_Stride = luStride;   // +0x60
+    m_DJ_Stack = static_cast<char*>(lpWorkspace) + lJointJacobianDescriptor.GetSize() * static_cast<u32>(liMaxJoints);   // +0x18
+    m_JT_Stride = lJointJacobianDescriptor.GetSize();   // +0x5C
+    m_DR_Stride = lDriveJacobianDescriptor.GetSize();   // +0x60
+    m_CJ_Stack = static_cast<char*>(m_DJ_Stack) + lDriveJacobianDescriptor.GetSize() * static_cast<u32>(liMaxDrives);   // +0x10
     return true;
 }
 
@@ -578,7 +531,7 @@ void Simulation::JointBatchBuild()
 
     char* const lpArray = static_cast<char*>(m_JJ_Stack);   // +0x14
     const u32   luStride = JacobianStride();
-    Joint*      lpNode   = m_ActiveJT_Anchor->m_right;      // +0x30, then node+0x08
+    Joint*      lpNode   = m_ActiveJT_Anchor->GetRight();     // +0x30, then node+0x08
 
     do
     {
@@ -587,7 +540,7 @@ void Simulation::JointBatchBuild()
             // the slot is scaled before the count is stored back (mulli before addi, 0x82BC6A8C)
             reinterpret_cast<JointJacobian*>(lpArray + m_JT_Count++ * luStride)->Build(*lpNode, this);
         }
-        lpNode = lpNode->m_right;
+        lpNode = lpNode->GetRight();
     }
     while (lpNode != m_ActiveJT_Anchor);
 }
@@ -602,7 +555,7 @@ void Simulation::DriveBatchBuild()
 
     char* const lpArray = static_cast<char*>(m_DJ_Stack);   // +0x18
     const u32   luStride = JacobianStride();
-    Drive*      lpNode   = m_ActiveDR_Anchor->m_right;      // +0x38, then node+0x08
+    Drive*      lpNode   = m_ActiveDR_Anchor->GetRight();     // +0x38, then node+0x08
 
     do
     {
@@ -611,7 +564,7 @@ void Simulation::DriveBatchBuild()
             // the slot is scaled before the count is stored back (mulli before addi, 0x82BC6A8C)
             reinterpret_cast<DriveJacobian*>(lpArray + m_DR_Count++ * luStride)->Build(*lpNode, this);
         }
-        lpNode = lpNode->m_right;
+        lpNode = lpNode->GetRight();
     }
     while (lpNode != m_ActiveDR_Anchor);
 }
@@ -640,39 +593,17 @@ void Simulation::DriveBatchBuild()
 // -------------------------------------------------------------------------------------
 void Simulation::BatchIntegrator()
 {
-    RigidBody* lpBody = m_ActiveRB_Anchor->mRight;
+    RigidBody* lpBody = m_ActiveRB_Anchor->GetRight();
     do
     {
         lpBody->DynamicUpdate();
-        lpBody = lpBody->mRight;
+        lpBody = lpBody->GetRight();
     }
     while (lpBody != m_ActiveRB_Anchor);
 }
 
-namespace
-{
-    // The shared splice all three membership editors inline: unlink the body from whatever
-    // circular list it is on, then re-insert it immediately BEFORE the target anchor (i.e.
-    // at the tail of the target list).
-    //     body->mRight->mLeft = body->mLeft;      ; lwz 0x2C / lwz 0x3C / stw 0x3C
-    //     body->mLeft->mRight = body->mRight;     ; lwz 0x3C / lwz 0x2C / stw 0x2C
-    //     body->mRight        = anchor;
-    //     body->mLeft         = anchor->mLeft;
-    //     anchor->mLeft->mRight = body;
-    //     anchor->mLeft         = body;
-    // (The `clrlwi r10,r4,0` before the last store is a 32-bit zero-extend of the pointer,
-    // an artefact of the 64-bit PPC register file; it moves no data.)
-    inline void MoveToListTail(RigidBody* lpBody, RigidBody* lpAnchor)
-    {
-        lpBody->GetRight()->SetLeft(lpBody->GetLeft());
-        lpBody->GetLeft()->SetRight(lpBody->GetRight());
-
-        lpBody->SetRight(lpAnchor);
-        lpBody->SetLeft(lpAnchor->GetLeft());
-        lpAnchor->GetLeft()->SetRight(lpBody);
-        lpAnchor->SetLeft(lpBody);
-    }
-}
+// The membership editors below expand RigidBody::Move (DWARF rigidbody.h:252; the splice is documented there): unlink
+// the body from whatever circular list it is on, then re-insert it immediately BEFORE the target anchor.
 
 // -------------------------------------------------------------------------------------
 // Simulation::ActivateRigidBody @ 0x82BC29E8   (28 instructions, all scalar)
@@ -684,7 +615,7 @@ namespace
 // -------------------------------------------------------------------------------------
 void Simulation::ActivateRigidBody(RigidBody* lpBody)
 {
-    MoveToListTail(lpBody, m_ActiveRB_Anchor);                                   // +0x28
+    lpBody->Move(m_ActiveRB_Anchor);                                   // +0x28
 
     lpBody->mState = static_cast<BodyState>(ACTIVE_BODY | (lpBody->mState & SPY_BODY));
     lpBody->mCool  = m_CoolDown - 1u;   // +0xAC <- +0xA4 - 1
@@ -700,7 +631,7 @@ void Simulation::ActivateRigidBody(RigidBody* lpBody)
 // -------------------------------------------------------------------------------------
 void Simulation::FreezeRigidBody(RigidBody* lpBody)
 {
-    MoveToListTail(lpBody, m_FrozenRB_Anchor);                                   // +0x24
+    lpBody->Move(m_FrozenRB_Anchor);                                   // +0x24
 
     lpBody->mState = static_cast<BodyState>(FROZEN_BODY | (lpBody->mState & SPY_BODY));
     lpBody->mCool  = m_CoolDown;        // +0xAC <- +0xA4
@@ -721,7 +652,7 @@ void Simulation::FreezeRigidBody(RigidBody* lpBody)
 // -------------------------------------------------------------------------------------
 void Simulation::RemoveRigidBody(RigidBody* lpBody)
 {
-    MoveToListTail(lpBody, m_FreeRB_Anchor);                                     // +0x1C
+    lpBody->Move(m_FreeRB_Anchor);                                     // +0x1C
 
     switch (lpBody->mState & STATE_FILTER)          // `clrlwi r11,r11,29`
     {
@@ -754,7 +685,7 @@ RigidBody* Simulation::AddRigidBody(const rw::math::vpu::Matrix44Affine& lrFrame
         return 0;
 
     --m_FreeRB_Count;                                   // `addi r9,r11,-1` ; `stw r9,0x3C`
-    RigidBody* const lpBody = m_FreeRB_Anchor->mRight;  // `lwz r10,0x1C` ; `lwz r11,0x2C(r10)`
+    RigidBody* const lpBody = m_FreeRB_Anchor->GetRight();  // `lwz r10,0x1C` ; `lwz r11,0x2C(r10)`
 
     // ---- the five per-path values (simulation.h's table) --------------------------------
     RigidBody* lpAnchor;
@@ -788,7 +719,7 @@ RigidBody* Simulation::AddRigidBody(const rw::math::vpu::Matrix44Affine& lrFrame
 
     // ---- 1. unlink from the free list, append at the tail of the chosen list -------------
     // 0x82BC3374..0x82BC33C4 is MoveToListTail store for store.
-    MoveToListTail(lpBody, lpAnchor);
+    lpBody->Move(lpAnchor);
 
     lpBody->mState   = leState;                         // +0x8C
     lpBody->mCool    = luCool;                          // +0xAC
@@ -1763,27 +1694,31 @@ bool Simulation::SimulationUpdate(f32 lfTimeStep)
     JointBatchBuild();
     DriveBatchBuild();
 
-    u32 luPipeline = (m_CT_Count != 0u) ? 1u : 0u;
+    u32 luPipeline = 0u;
+    if (m_CT_Count != 0u)
+        luPipeline |= 1u;
     if (m_JT_Count != 0u)
         luPipeline |= 2u;
     if (m_DR_Count != 0u)
         luPipeline |= 4u;
 
-    if (luPipeline != 0u)
+    switch (luPipeline)
     {
-        if (luPipeline == 1u)
-            Anubis_Pipeline();
-        else if (luPipeline < 3u)
-            Osiris_Pipeline();
-        else if (luPipeline == 4u)
-            Isis_Pipeline();
-        else
-            Horus_Pipeline();
+    case 0u:
+        break;
+    case 1u:
+        Anubis_Pipeline();
+        break;
+    case 2u:
+        Osiris_Pipeline();
+        break;
+    case 4u:
+        Isis_Pipeline();
+        break;
+    default:
+        Horus_Pipeline();
+        break;
     }
-
-    // [DIAG] NOT IN THE X360 BINARY -- b5-decomp#2 witness hook, inert when NULL (simulation.h).
-    if (gpContactDiagHook != 0)
-        gpContactDiagHook(this);
 
     BatchIntegrator();
 

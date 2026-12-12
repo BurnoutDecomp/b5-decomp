@@ -150,7 +150,7 @@ namespace physics
     // (Ixx,Iyy,Izz,0) of a box with the given HALF-extents grown by `lfMargin`, and returns the
     // fat box's volume (the value the console leaves live in f1 at `blr`; AddToSim ignores it).
     f32 ComputeFatBoxInertia(f32 lfHalfX, f32 lfHalfY, f32 lfHalfZ, f32 lfMargin,
-                             rw::math::vpu::Vector4* lpOut);
+                             rw::math::vpu::Vector3& lrOut);
 
     // RELOCATED HERE 2026-08-04 (task #141) from CgsPhysicsSimulationModule.cpp:225..231,
     // where they pinned the now-retired `CgsPhysics::Inertia` copy. They belong next to the

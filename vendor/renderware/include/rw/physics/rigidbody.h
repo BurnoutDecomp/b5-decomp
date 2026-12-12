@@ -102,10 +102,34 @@ namespace physics
         Inertia*   GetInertia() const         { return mInertia; }
         BodyState  GetState() const           { return mState; }
         Simulation* GetSimulation() const     { return mStasis; }
-        RigidBody* GetRight() const           { return mRight; }
-        RigidBody* GetLeft() const            { return mLeft; }
-        void       SetRight(RigidBody* lpB)   { mRight = lpB; }
-        void       SetLeft(RigidBody* lpB)    { mLeft = lpB; }
+        // DWARF rigidbody.h:154 / :158 `RigidBody * AddressFromOffset(Simulation *, int32_t)` and
+        // `int32_t OffsetFromAddress() const`; the list links mRight / mLeft are int32_t (rigidbody.h:427 / :431).
+        // The Xenon links are the raw addresses: ARTIST's RemoveRigidBody 0x82BC2950 loads +0x2C / +0x3C and uses them
+        // as pointers with no arithmetic against the simulation (0x82BC2950..0x82BC2968), so the offset is the address.
+        // reinterpret_cast: the 32-bit offset and the pointer are the same word on this target.
+        static RigidBody* AddressFromOffset(Simulation* /*lpStasis*/, s32 liOffset)
+        { return reinterpret_cast<RigidBody*>(liOffset); }
+        // reinterpret_cast: DWARF rigidbody.h:158 int32_t OffsetFromAddress() const is the object's own address on this target;
+        // ARTIST 0x82BC2950..0x82BC2980 stores the address word (stw r4,0x2c(r10)) with a 32-bit zero-extend (slwi r10,r4,0) for the chained store.
+        s32        OffsetFromAddress() const
+        { return reinterpret_cast<s32>(this); }
+
+        RigidBody* GetRight() const           { return AddressFromOffset(mStasis, mRight); }
+        RigidBody* GetLeft() const            { return AddressFromOffset(mStasis, mLeft); }
+        void       SetRight(RigidBody* lpB)   { mRight = lpB->OffsetFromAddress(); }
+        void       SetLeft(RigidBody* lpB)    { mLeft = lpB->OffsetFromAddress(); }
+
+        // DWARF rigidbody.h:252 `void Move(RigidBody *)`: unlink this body from its list and splice it in front of
+        // the other list's anchor `lpSource` (LegacySrc rw/physics rwpcore.h:2665-2674). The three membership
+        // editors of the Simulation (Add / Activate / Freeze / Remove) expand it (ARTIST 0x82BC2950..0x82BC2988).
+        void Move(RigidBody* lpSource)
+        {
+            AddressFromOffset(mStasis, mRight)->mLeft = mLeft;
+            AddressFromOffset(mStasis, mLeft)->mRight = mRight;
+            mRight = lpSource->OffsetFromAddress();
+            mLeft  = lpSource->GetLeft()->OffsetFromAddress();
+            lpSource->mLeft = lpSource->GetLeft()->mRight = OffsetFromAddress();
+        }
         u32        GetReactionForcesId() const { return mId; }
         u32        GetCoolDown() const        { return mCool; }
         f32        GetKineticEnergy() const   { return mKine; }
@@ -217,8 +241,8 @@ namespace physics
         typedef rw::math::fpu::Vector3Template<f32> Vector3U_32;
         rw::math::vpu::Quaternion mQuat; // +0x00
         Vector3U_32 mCom;     u32 mId;             // +0x10 / +0x1C
-        Vector3U_32 mVel;     RigidBody* mRight;   // +0x20 / +0x2C
-        Vector3U_32 mOmega;   RigidBody* mLeft;    // +0x30 / +0x3C
+        Vector3U_32 mVel;     s32 mRight;          // +0x20 / +0x2C
+        Vector3U_32 mOmega;   s32 mLeft;           // +0x30 / +0x3C
         Vector3U_32 mRi;      Simulation* mStasis; // +0x40 / +0x4C
         Vector3U_32 mUp;      Inertia* mInertia;   // +0x50 / +0x5C
         Vector3U_32 mAt;      u32 mTag;            // +0x60 / +0x6C

@@ -32,11 +32,11 @@ namespace collision
 //   if (lpTransform != NULL):
 //       var_50 = Mult(this->mTransform, *lpTransform)   (committed affine Mult;
 //                this transform rows @+0/0x10/0x20/0x30 broadcast against arg rows)
-//       result = var_90.Transform(&var_50)
+//       arBBox = var_90.Transform(&var_50)
 //   else:
-//       result = var_90.Transform(&this->mTransform)    (AAB r5 = this =
+//       arBBox = var_90.Transform(&this->mTransform)    (AAB r5 = this =
 //                &mTransform @ +0x00, since Volume::transform sits at +0x00)
-//   arBBox = result                 (4x ld/std, 32-byte block copy)
+//                                   (the result is copied into arBBox, 4x ld/std, straight from the call's buffer)
 //   return 1                        (li r3,1)
 // ---------------------------------------------------------------------------
 RwBool AggregateVolume::GetBBox(const math::vpu::Matrix44Affine* lpTransform,
@@ -46,22 +46,21 @@ RwBool AggregateVolume::GetBBox(const math::vpu::Matrix44Affine* lpTransform,
     // r11 = *(this+0x44); the cached AABBox lives at Aggregate+0x00 (m_AABB).
     const AABBox lAggBox = GetAggregate()->GetBBox();
 
-    AABBox lResult;
     if (lpTransform != 0)
     {
-        // rwmath Mult (splat-first, 0x82BBBA80..0x82BBBAF0). Remaining difference (72.1):
-        // ARTIST makes ONE Transform call (0x82BBBB18) with the matrix pointer chosen per
-        // arm; pointer-select forms tried score 54.7..55.6 (box-copy scheduling differs).
+        // rwmath Mult (splat-first, 0x82BBBA80..0x82BBBAF0). ARTIST makes ONE Transform call (0x82BBBB18)
+        // with the matrix pointer chosen per arm, and its result goes straight into arBBox (0x82BBBB1C..0x82BBBB3C):
+        // no result local (73.3 with one, 93.8 without). Left: ARTIST loads the cached box's four doublewords
+        // before storing them (0x82BBBA38..0x82BBBA44), ours interleaves them through one register.
         const math::vpu::Matrix44Affine lCombined = math::vpu::Mult(mTransform, *lpTransform);
-        lResult = lAggBox.Transform(&lCombined);
+        arBBox = lAggBox.Transform(&lCombined);
     }
     else
     {
         // Non-transform path: AAB(var_70, var_90, r5=this) -- r5 == &mTransform.
-        lResult = lAggBox.Transform(&mTransform);
+        arBBox = lAggBox.Transform(&mTransform);
     }
 
-    arBBox = lResult;   // 4x ld/std 32-byte copy into the caller's AABBox
     return 1;           // li r3,1
 }
 

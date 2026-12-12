@@ -2421,10 +2421,10 @@ namespace Deformation
         // The console seeds the out-vector with (1,1,1,0) before the call (three `stfs f31` of the
         // 1.0 it already holds plus a `stw 0`); ComputeFatBoxInertia overwrites all four lanes, so
         // the seed is dead. Reproduced because it is a real store, not because it is load-bearing.
-        Vector4 lInertia(1.0f, 1.0f, 1.0f, 0.0f);
+        Vector3 lInertia(1.0f, 1.0f, 1.0f);
         const Vector3 lAABBHalfExtents = CalculateAABBExtents();
         rw::physics::ComputeFatBoxInertia(lAABBHalfExtents.mV.x, lAABBHalfExtents.mV.y,
-                                         lAABBHalfExtents.mV.z, KF_PART_FAT_BOX_MARGIN, &lInertia);
+                                         lAABBHalfExtents.mV.z, KF_PART_FAT_BOX_MARGIN, lInertia);
         const __vector4 vMassScaled = __vmulfp(lInertia.mV, XMVectorReplicate(kfPartMass));
         lInertia.mV = __vmaddfp(vMassScaled, XMVectorReplicate(kfPartInertiaMultiplier),
                                 KV_PART_INERTIA_FLOOR.mV);

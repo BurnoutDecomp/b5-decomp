@@ -37,31 +37,24 @@ namespace rw
 namespace physics
 {
 
-rw::BaseResourceDescriptors<5>* SimulationWorkspace::GetResourceDescriptor(
-    rw::BaseResourceDescriptors<5>* lpResult, int luCountA, int luCountB, int luCountC)
+ResourceDescriptor SimulationWorkspace::GetResourceDescriptor(u32 luMaxJoints, u32 luMaxDrives, u32 luMaxContacts)
 {
-    rw::BaseResourceDescriptor* lpEntries = lpResult->m_baseResourceDescriptors;
+    // ARTIST 0x82BC4090..0x82BC40E8 default-constructs three five-lane descriptors on one dead stack slot before it sums the
+    // block; the PS3 body (DecFIGS 0xE64E94) names their lane 0: the joint jacobian block {384, 128}, the drive jacobian
+    // block {384, 16} and the contact jacobian block {256, 128}, and rounds the sum up to the first one's alignment.
+    const ResourceDescriptor lJointJacobianDescriptor(0x180u, 128u);
+    const ResourceDescriptor lDriveJacobianDescriptor(0x180u, 16u);
+    const ResourceDescriptor lContactJacobianDescriptor(0x100u, 128u);
 
-    // result[0..4] = { m_size = 0, m_alignment = 1 }
-    for (u32 luEntry = 0u; luEntry < 5u; ++luEntry)
-    {
-        lpEntries[luEntry].m_size      = 0u;
-        lpEntries[luEntry].m_alignment = 1u;
-    }
+    const u32 luAlignment = lJointJacobianDescriptor.GetAlignment();
+    const u32 luSize = (lJointJacobianDescriptor.GetSize() * luMaxJoints
+                        + lDriveJacobianDescriptor.GetSize() * luMaxDrives
+                        + lContactJacobianDescriptor.GetSize() * luMaxContacts
+                        + luAlignment - 1u) & ~(luAlignment - 1u);
 
-    // ARTIST 0x82BC4090: 384 bytes per joint/drive and 256 per contact,
-    // rounded up to the 128-byte workspace alignment.
-    const u32 luSize =
-        (JacobianStride() * static_cast<u32>(luCountA + luCountB)
-         + static_cast<u32>(sizeof(Contact)) * static_cast<u32>(luCountC) + 0x7Fu) & ~0x7Fu;
-
-    // result[0] = { m_size = size, m_alignment = 128 }  (the std of the {size,128} qword)
-    lpEntries[0].m_size      = luSize;
-    lpEntries[0].m_alignment = 128u;
-    return lpResult;
-}
-
-// -------------------------------------------------------------------------------------
+    // {size, 128}: ARTIST 0x82BC4120..0x82BC4130.
+    return ResourceDescriptor(luSize, luAlignment);
+}// -------------------------------------------------------------------------------------
 // SimulationWorkspace::Initialize @ 0x82AD5060
 //
 // ⭐ THIS FUNCTION IS AN IDA NAMING COLLISION, NOT A MISSING SYMBOL. Its call site inside

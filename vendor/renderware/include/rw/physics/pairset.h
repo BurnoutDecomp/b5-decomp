@@ -59,8 +59,7 @@ public:
     //     entry[0] = { m_size = 4 * (8 * liMaxPairs + liNumParts + 5), m_alignment = 4 }
     //     entry[1..4] = { m_size = 0, m_alignment = 1 }
     // -------------------------------------------------------------------------------------
-    static rw::BaseResourceDescriptors<5>* GetResourceDescriptor(
-        rw::BaseResourceDescriptors<5>* lpResult, int liNumParts, int liMaxPairs);
+    static ResourceDescriptor GetResourceDescriptor(u32 luNumParts, u32 luMaxPairs);
 
     // Initialize @ 0x82BC7038 -- lay the header pointers over the freshly-allocated block
     // (r3 = the memory slot holding the block pointer) and thread the free list via ClearAll.

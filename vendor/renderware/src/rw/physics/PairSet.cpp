@@ -28,46 +28,15 @@ namespace physics
 //
 //   size = 4 * (8 * liMaxPairs + liNumParts + 5)     ; (5-word header + 8w/pair + 1w/part)
 // -------------------------------------------------------------------------------------
-rw::BaseResourceDescriptors<5>* PairSet::GetResourceDescriptor(
-    rw::BaseResourceDescriptors<5>* lpResult, int liNumParts, int liMaxPairs)
+ResourceDescriptor PairSet::GetResourceDescriptor(u32 luNumParts, u32 luMaxPairs)
 {
-    rw::BaseResourceDescriptor* lpEntries = lpResult->m_baseResourceDescriptors;
-
-    // entry[0..4] = { m_size = 0, m_alignment = 1 }
-    for (u32 luEntry = 0u; luEntry < 5u; ++luEntry)
-    {
-        lpEntries[luEntry].m_size      = 0u;
-        lpEntries[luEntry].m_alignment = 1u;
-    }
-
-    // CONSOLE: size = 4 * (8 * liMaxPairs + liNumParts + 5)
-    //
-    // ⚠️⚠️ FIXED 2026-08-04 (task #135) -- ANOTHER LIVE CONSOLE-STRIDE BUG, and this one had
-    // teeth. The trailing `+ 5` is the FIVE-WORD (20-byte) PairSet header, and Initialize below
-    // used to lay the link array down at the matching literal `block + 0x14`. On x64
-    // sizeof(PairSet) is 32 (two 8-byte pointers), so the link array would have started TWELVE
-    // BYTES INSIDE the header and the very first ClearAll would have overwritten miMaxPairs /
-    // miNumParts / miFreeList with link data. It was invisible only because nothing in the tree
-    // had ever called PairSet::Initialize; PhysicsSimulationModule::AllocateMemoryAndInitialiseRW
-    // calls it three times.
-    // The `8 * liMaxPairs` words per pair (two 16-byte Links) and the one word per part are
-    // all-s32 records and do not widen; they are written through sizeof anyway so a future
-    // change to Link cannot silently desynchronise the sizer from the carver.
-    const u32 luSize =
-        static_cast<u32>(sizeof(PairSet))
-        + 2u * static_cast<u32>(sizeof(Link)) * static_cast<u32>(liMaxPairs)
-        + static_cast<u32>(sizeof(u32)) * static_cast<u32>(liNumParts);
-
-    // entry[0] = { m_size = size, m_alignment = 4 }
-    // ⚠️ The console's 4 is the alignment of its widest member (an s32/4-byte pointer). Two of
-    // this object's members are 8 bytes on x64, so the block alignment moves with the type
-    // rather than staying on the console literal -- a 4-aligned block would seat both pointers
-    // across an 8-byte boundary.
-    lpEntries[0].m_size      = luSize;
-    lpEntries[0].m_alignment = static_cast<u32>(__alignof(PairSet));
-    return lpResult;
+    // size = 4 * (8 * maxPairs + numParts + 5): the five-word header, eight words per pair (two 16-byte links) and one word
+    // per part (ARTIST 0x82BC7060..0x82BC7074). The alignment is the 4 of the block's widest member (0x82BC7098).
+    const u32 luSize = static_cast<u32>(sizeof(PairSet))
+                     + 2u * static_cast<u32>(sizeof(Link)) * luMaxPairs
+                     + static_cast<u32>(sizeof(u32)) * luNumParts;
+    return ResourceDescriptor(luSize, static_cast<u32>(__alignof(PairSet)));
 }
-
 // -------------------------------------------------------------------------------------
 // PairSet::ClearAll @ 0x82BC6DC0   (40 instructions)
 //
