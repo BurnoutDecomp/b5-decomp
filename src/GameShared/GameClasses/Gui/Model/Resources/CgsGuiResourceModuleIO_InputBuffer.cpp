@@ -48,6 +48,9 @@
 // in the second assert string is the original's copy-pasted message text -- reproduced
 // verbatim, as it is X360 rodata.)
 
+// ARTIST's spelling of this header's path (0x820E2AA0).
+#define CGS_ARTIST_FILE_CGSGUIRESOURCEMODULEIO_H "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/Resources/CgsGuiResourceModuleIO.h"
+
 namespace CgsGui
 {
 namespace GuiResourceModuleIO
@@ -65,10 +68,14 @@ namespace GuiResourceModuleIO
         return mLoadRequests.Append(*lpRequests);
     }
 
-    // X360 0x8284DE00: read-lock (bit 4) const handle to the load-request queue (this+4).
+    // X360 0x8284DE00: read-lock (bit 4) const handle to the load-request queue (this+4). ARTIST's assert is the
+    // streamed form and names the HEADER (CgsGuiResourceModuleIO.h line 297, assert_kind.py 0x8284DE00), so the original
+    // defined it in the header; ARTIST keeps this one out-of-line copy and calls it from ProcessIncomingLoadRequests.
+    // The streamed form is what keeps the XDK from inlining this body here (the plain assert was inlined). Moving the
+    // body into the header at its line 297 is the remaining header-inline step (not tried: every includer recompiles).
     const InputBuffer::GuiEventQueue* InputBuffer::GetLoadRequests() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE_CGSGUIRESOURCEMODULEIO_H, 297);
         return &mLoadRequests;
     }
 

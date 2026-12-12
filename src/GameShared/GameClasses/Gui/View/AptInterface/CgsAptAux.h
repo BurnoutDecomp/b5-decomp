@@ -142,6 +142,10 @@ namespace CgsGui
         // AptCommunicator::UpdateAllComponents (the "UpdateAll" push to the movie AS).
         void UpdateComponents();
 
+        // DecFIGS CgsAptAux.h:366 `AptDataHandler * GetDataHandler()`, header-inline (no .cpp body in the dumps; ARTIST's
+        // AptCallbackMemory::Alloc / Free add 0xC to the instance pointer inline).
+        AptDataHandler* GetDataHandler() { return &mAptDataHandler; }
+
         // DecFIGS CgsAptAux.h:394/398; ARTIST8285FEF0..8285FF3C
         // inlines these operations into ViewModule's view-event61/62 arms.
         void DebugRotateToNextFontEffect();

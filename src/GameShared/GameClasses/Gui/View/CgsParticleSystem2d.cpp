@@ -66,27 +66,24 @@ void ParticleSystem2d::Release()
 {
     CGS_ASSERT_AT(mpAllocator != NULL, "mpAllocator!=NULL", CGS_ARTIST_FILE, 160);
 
+    // Each array goes back through the allocator's header-inline FreeMemoryResource (DecFIGS resourceallocator.h:188):
+    // ARTIST 0x8284F70C..0x8284F73C builds one five-lane Resource (zero stores, then lane 0 = the pointer) and calls
+    // vtable slot +0x14 (DoFree).
     if (mabIsActive)
     {
-        rw::Resource lResource = rw::Resource();
-        lResource.m_baseResources[0] = mabIsActive;
-        mpAllocator->Free(&lResource);
+        mpAllocator->FreeMemoryResource(mabIsActive);
         mabIsActive = NULL;
     }
 
     if (maParticles)
     {
-        rw::Resource lResource = rw::Resource();
-        lResource.m_baseResources[0] = maParticles;
-        mpAllocator->Free(&lResource);
+        mpAllocator->FreeMemoryResource(maParticles);
         maParticles = NULL;
     }
 
     if (maBillboards)
     {
-        rw::Resource lResource = rw::Resource();
-        lResource.m_baseResources[0] = maBillboards;
-        mpAllocator->Free(&lResource);
+        mpAllocator->FreeMemoryResource(maBillboards);
         maBillboards = NULL;
     }
 

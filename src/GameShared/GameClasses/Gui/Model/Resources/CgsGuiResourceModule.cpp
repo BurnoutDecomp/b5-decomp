@@ -56,7 +56,9 @@ namespace CgsGui
     // apt family onward (an extra apt slot at 6) -- the same drift the committed
     // BrnGuiViewModule.cpp / CgsGuiViewModule.cpp consumers pin (types 4..7 apt, 12 text,
     // 16 font). Values are therefore commented with their ARTIST roles, not the PS3 names.
-    static const char* const KAAC_RESOURCE_TEMPLATES[24] =
+    // DWARF CgsGuiResourceModule.cpp:29 declares `const char *[23] KAAC_RESOURCE_TEMPLATES` (internal linkage, pointers
+    // not const): ARTIST reloads each slot from .data (0x82F330C8, 24 slots) where a `const char* const` table folds.
+    static const char* KAAC_RESOURCE_TEMPLATES[24] =
     {
         "",                                  // [ 0] START
         "%s.bundle",                         // [ 1] plain bundle (container for type 11)
@@ -202,20 +204,21 @@ namespace CgsGui
     // back to the initial-request stage unconditionally at the tail.
     void GuiResourceModule::ProcessIncomingLoadRequests(InputBuffer* lpInput)
     {
-        const InputBuffer::GuiEventQueue* lpLoadRequests = lpInput->GetLoadRequests();
-        CGS_ASSERT_AT(lpLoadRequests != 0,
+        // DWARF CgsGuiResourceModule.cpp:692 lpLoadRequestQueue, :693 lStrStream (the streamed assert, ARTIST 0x8285823C),
+        // :695 lpLoadRequest, :696 lpEvent, :697 liSize, :698 liId. GetNextEvent writes the next event straight into
+        // lpEvent (ARTIST 0x8285826C..0x8285827C passes &lpEvent as both the source slot and the result slot).
+        const InputBuffer::GuiEventQueue* lpLoadRequestQueue = lpInput->GetLoadRequests();
+        CGS_ASSERT_STREAM_AT(lpLoadRequestQueue != 0,
                    "Invalid load request queue in GuiResourceModule::ProcessIncomingLoadRequests", CGS_ARTIST_FILE, 694);
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        lpLoadRequests->GetFirstEvent(&lpEvent, &liSize);
+        const CgsModule::Event* lpEvent;   // ARTIST stores nothing into the two slots before the call (0x8285823C..0x82858250)
+        s32 liSize;
+        s32 liId = lpLoadRequestQueue->GetFirstEvent(&lpEvent, &liSize);
         while (lpEvent != 0)
         {
-            AddToBundleLoadQueue(reinterpret_cast<const GuiEventLoadRequest*>(lpEvent));
-
-            const CgsModule::Event* lpNextEvent = 0;
-            lpLoadRequests->GetNextEvent(lpEvent, &lpNextEvent, &liSize);
-            lpEvent = lpNextEvent;
+            const GuiEventLoadRequest* lpLoadRequest = static_cast<const GuiEventLoadRequest*>(lpEvent);
+            AddToBundleLoadQueue(lpLoadRequest);
+            liId = lpLoadRequestQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
         }
 
         if (meAcquireStage == E_ACQUIRESTAGE_DONE)
@@ -247,17 +250,31 @@ namespace CgsGui
             lpBundleToLoad->muResourceId           = lpRequest->muResourceId;
         }
 
+        // The statements follow the PS3 line table (CgsGuiResourceModule.cpp:776..:783) and ARTIST 0x8284818C..0x828481B8:
+        // type, request id, load/unload, the two flags, then the switch. ARTIST stores nothing else into the record
+        // here (no unload hash, no resource handle), so the PC-era zeroing of those fields is gone.
         lpBundleToLoad->meResourceType       = lpRequest->meRequestType;
-        lpBundleToLoad->meLoadUnload         = lpRequest->meLoadUnload;
         lpBundleToLoad->muRequestId          = lpRequest->muLoadRequestId;
+        lpBundleToLoad->meLoadUnload         = lpRequest->meLoadUnload;
         lpBundleToLoad->mbParsed             = false;
         lpBundleToLoad->mbLoaded             = false;
-        lpBundleToLoad->muUnloadFileNameHash = 0;
-        lpBundleToLoad->mResourceHandle.mpResourceMemory = 0;
-        lpBundleToLoad->mResourceHandle.mpSourceEntry    = 0;
 
+        // The case groups follow ARTIST's source order (jump table 0x828481D8: 18, 16, 11, 4..6, 7, 10, 12, 20, 22).
         switch (static_cast<s32>(lpRequest->meRequestType))
         {
+            case 18:   // fsm -> the fsm bundle (the flow-controller load path)
+                lpBundleToLoad->mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[17];
+                lpBundleToLoad->miBundleBank    = miFSMBundleBank;
+                break;
+            case 16:   // font data -> the HD/SD font bundle
+                lpBundleToLoad->mpcPathToBundle = mbHighDef ? KAAC_RESOURCE_TEMPLATES[14]
+                                                     : KAAC_RESOURCE_TEMPLATES[15];
+                lpBundleToLoad->miBundleBank    = miFontBundleBank;
+                break;
+            case 11:   // texture -> plain bundle, textures pool
+                lpBundleToLoad->mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[1];
+                lpBundleToLoad->miBundleBank    = miTexturesBundlePoolId;
+                break;
             case 4:    // streamed apt movies -> the HD/SD apt bundle
             case 5:
             case 6:
@@ -275,23 +292,10 @@ namespace CgsGui
                                                                : KAAC_RESOURCE_TEMPLATES[9];
                 lpBundleToLoad->miBundleBank    = miAptPersistentBundleBank;
                 break;
-            case 11:   // texture -> plain bundle, textures pool
-                lpBundleToLoad->mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[1];
-                lpBundleToLoad->miBundleBank    = miTexturesBundlePoolId;
-                break;
             case 12:   // localised text -> the language bundle; the record keeps the carried id
                 lpBundleToLoad->mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[13];
                 lpBundleToLoad->miBundleBank    = miLanguageBundleBank;
                 lpBundleToLoad->muResourceId    = lpRequest->muResourceId;
-                break;
-            case 16:   // font data -> the HD/SD font bundle
-                lpBundleToLoad->mpcPathToBundle = mbHighDef ? KAAC_RESOURCE_TEMPLATES[14]
-                                                     : KAAC_RESOURCE_TEMPLATES[15];
-                lpBundleToLoad->miBundleBank    = miFontBundleBank;
-                break;
-            case 18:   // fsm -> the fsm bundle (the flow-controller load path)
-                lpBundleToLoad->mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[17];
-                lpBundleToLoad->miBundleBank    = miFSMBundleBank;
                 break;
             case 20:   // pfx -> the pfx bundle (shares the fsm bank)
                 lpBundleToLoad->mpcPathToBundle = KAAC_RESOURCE_TEMPLATES[19];
@@ -472,42 +476,42 @@ namespace CgsGui
     // 0x8305F174/78 -- the null handle on the x64 build).
     void GuiResourceModule::ParseForAcquiredResources()
     {
-        if (mReceiverQueue.GetLength() <= 0)
-            return;
-
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        s32 liType = mReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
-        while (lpEvent != 0)
+        // DWARF CgsGuiResourceModule.cpp:301 lpResponse, :302 liSize, :303 liEventId, :304 lpAcquireResponse, :305
+        // liResponseEventId, :320 liPendingResourceIndex, :323 lBundle (const). GetFirstEvent carries the count test
+        // (ARTIST 0x8284FE9C is its one compare; a GetLength guard before it was a second one), the response is the
+        // resource system's own AcquireResourceResponse (+0x18 handle, CgsResourceIOEvents.h), and the handle is tested
+        // against the module's NULLResourceHandle copy (0x8305F174, ARTIST 0x8284FF6C..0x8284FF94).
+        const CgsModule::Event* lpResponse;
+        s32 liSize;
+        s32 liEventId = mReceiverQueue.GetFirstEvent(&lpResponse, &liSize);
+        while (lpResponse != 0)
         {
-            if (liType == 4)
+            if (liEventId == 4)
             {
-                const GuiResourceAcquireResponse* lpResponse =
-                    reinterpret_cast<const GuiResourceAcquireResponse*>(lpEvent);
+                const CgsResource::Events::AcquireResourceResponse* lpAcquireResponse =
+                    static_cast<const CgsResource::Events::AcquireResourceResponse*>(lpResponse);
+                s32 liResponseEventId = lpAcquireResponse->GetEventId();
 
-                for (s32 li = 0; li < miNumPendingResources; ++li)
+                for (s32 liPendingResourceIndex = 0; liPendingResourceIndex < miNumPendingResources; ++liPendingResourceIndex)
                 {
-                    GuiBundleToLoad& lrBundle = maBundlesPending[li];
-                    if (!lrBundle.mbParsed &&
-                        lrBundle.meLoadUnload == E_GUI_RESOURCEREQUEST_LOAD &&
-                        lpResponse->miEventId == static_cast<s32>(lrBundle.muRequestId))
+                    GuiBundleToLoad& lBundle = maBundlesPending[liPendingResourceIndex];
+                    if (!lBundle.mbParsed &&
+                        lBundle.meLoadUnload == E_GUI_RESOURCEREQUEST_LOAD &&
+                        liResponseEventId == static_cast<s32>(lBundle.muRequestId))
                     {
-                        CGS_ASSERT_AT(lrBundle.mbLoaded == false, "lBundle.mbLoaded == false", CGS_ARTIST_FILE, 329);
-                        if (lpResponse->mResourceHandle.mpResourceMemory != 0 ||
-                            lpResponse->mResourceHandle.mpSourceEntry != 0)
+                        CGS_ASSERT_AT(lBundle.mbLoaded == false, "lBundle.mbLoaded == false", CGS_ARTIST_FILE, 329);
+                        if (lpAcquireResponse->GetHandle() != CgsResource::NULLResourceHandle)
                         {
-                            lrBundle.mbParsed        = true;
-                            lrBundle.mbLoaded        = true;
-                            lrBundle.mResourceHandle = lpResponse->mResourceHandle;
+                            lBundle.mbParsed        = true;
+                            lBundle.mbLoaded        = true;
+                            lBundle.mResourceHandle = lpAcquireResponse->GetHandle();
                         }
                         break;
                     }
                 }
             }
 
-            const CgsModule::Event* lpNextEvent = 0;
-            liType = mReceiverQueue.GetNextEvent(lpEvent, &lpNextEvent, &liSize);
-            lpEvent = lpNextEvent;
+            liEventId = mReceiverQueue.GetNextEvent(lpResponse, &lpResponse, &liSize);
         }
     }
 
@@ -574,19 +578,21 @@ namespace CgsGui
                 miNumPendingResources          = 0;
                 mNumWaitingResourceAllocations = 0;
 
-                GuiBundleToLoad lBundleToLoad = GuiBundleToLoad();
-                lBundleToLoad.mpcBundleNameToLoad = "PERSISTENTAPT";
-                lBundleToLoad.mpcPathToBundle     = mbHighDef ? KAAC_RESOURCE_TEMPLATES[2]
-                                                              : KAAC_RESOURCE_TEMPLATES[3];
-                lBundleToLoad.meResourceType      = static_cast<ResourceRequestTypes>(7);
-                lBundleToLoad.miBundleBank        = miAptPersistentBundleBank;
-                LoadBundle(lBundleToLoad, lpOutput);
+                // DWARF CgsGuiResourceModule.cpp:441 lBundle; ARTIST 0x8285F8A0..0x8285F910 writes only the name, path,
+                // type and bank into it (no zeroing of the rest of the record).
+                GuiBundleToLoad lBundle;
+                lBundle.mpcBundleNameToLoad = "PERSISTENTAPT";
+                lBundle.mpcPathToBundle     = mbHighDef ? KAAC_RESOURCE_TEMPLATES[2]
+                                                        : KAAC_RESOURCE_TEMPLATES[3];
+                lBundle.meResourceType      = static_cast<ResourceRequestTypes>(7);
+                lBundle.miBundleBank        = miAptPersistentBundleBank;
+                LoadBundle(lBundle, lpOutput);
 
-                lBundleToLoad.mpcBundleNameToLoad = "GUITEXTURES.BIN";
-                lBundleToLoad.mpcPathToBundle     = KAAC_RESOURCE_TEMPLATES[11];
-                lBundleToLoad.meResourceType      = static_cast<ResourceRequestTypes>(11);
-                lBundleToLoad.miBundleBank        = miTexturesBundlePoolId;
-                LoadBundle(lBundleToLoad, lpOutput);
+                lBundle.mpcBundleNameToLoad = "GUITEXTURES.BIN";
+                lBundle.mpcPathToBundle     = KAAC_RESOURCE_TEMPLATES[11];
+                lBundle.meResourceType      = static_cast<ResourceRequestTypes>(11);
+                lBundle.miBundleBank        = miTexturesBundlePoolId;
+                LoadBundle(lBundle, lpOutput);
 
                 meAcquireStage   = E_ACQUIRESTAGE_WAIT;
                 meAfterWaitStage = E_AQUIRESTAGE_INITIAL_REQUEST_RESOURCES;
@@ -610,21 +616,21 @@ namespace CgsGui
                         break;
 
                     GuiBundleToLoad lBundle = PopFromBundleLoadQueue();
-                    if (lBundle.meLoadUnload != E_GUI_RESOURCEREQUEST_LOAD)
-                        UnloadBundle(lBundle, lpOutput);
-                    else
+                    if (lBundle.meLoadUnload == E_GUI_RESOURCEREQUEST_LOAD)
                         RequestResource(lBundle, lpOutput);
+                    else
+                        UnloadBundle(lBundle, lpOutput);
                     maBundlesPending[miNumPendingResources] = lBundle;
                 }
 
-                if (miNumPendingResources != 0)
+                if (miNumPendingResources == 0)
                 {
-                    meAfterWaitStage = E_AQUIRESTAGE_LOAD_BUNDLES;
-                    meAcquireStage   = E_ACQUIRESTAGE_WAIT;
+                    meAcquireStage = E_ACQUIRESTAGE_DONE;
                 }
                 else
                 {
-                    meAcquireStage = E_ACQUIRESTAGE_DONE;
+                    meAfterWaitStage = E_AQUIRESTAGE_LOAD_BUNDLES;
+                    meAcquireStage   = E_ACQUIRESTAGE_WAIT;
                 }
                 break;
             }
@@ -635,25 +641,25 @@ namespace CgsGui
                 LoadBundleForMissingResources(lpOutput);
                 ParseUnloaded();
                 mReceiverQueue.Clear();
-                if (mNumWaitingResourceAllocations != 0)
+                if (mNumWaitingResourceAllocations == 0)
                 {
-                    meAfterWaitStage = E_AQUIRESTAGE_REQUEST_RESOURCE_AFTER_BUNDLE_LOAD;
-                    meAcquireStage   = E_ACQUIRESTAGE_WAIT;
+                    meAcquireStage = E_AQUIRESTAGE_SEND_NOTIFICATIONS;
                 }
                 else
                 {
-                    meAcquireStage = E_AQUIRESTAGE_SEND_NOTIFICATIONS;
+                    meAfterWaitStage = E_AQUIRESTAGE_REQUEST_RESOURCE_AFTER_BUNDLE_LOAD;
+                    meAcquireStage   = E_ACQUIRESTAGE_WAIT;
                 }
                 break;
 
             case E_AQUIRESTAGE_REQUEST_RESOURCE_AFTER_BUNDLE_LOAD:
                 mNumWaitingResourceAllocations = 0;
                 mReceiverQueue.Clear();
-                for (s32 li = 0; li < miNumPendingResources; ++li)
+                for (s32 liPendingResourceIndex = 0; liPendingResourceIndex < miNumPendingResources; ++liPendingResourceIndex)
                 {
-                    GuiBundleToLoad& lrBundle = maBundlesPending[li];
-                    if (!lrBundle.mbParsed && !lrBundle.mbLoaded)
-                        RequestResource(lrBundle, lpOutput);
+                    GuiBundleToLoad& lBundle = maBundlesPending[liPendingResourceIndex];
+                    if (!lBundle.mbParsed && !lBundle.mbLoaded)
+                        RequestResource(lBundle, lpOutput);
                 }
                 meAcquireStage   = E_ACQUIRESTAGE_WAIT;
                 meAfterWaitStage = E_AQUIRESTAGE_REQUEST_REMAINING_RESOURCES;
@@ -665,36 +671,40 @@ namespace CgsGui
                 // fall through (the X360 falls straight into the notification sweep)
             case E_AQUIRESTAGE_SEND_NOTIFICATIONS:
             {
-                for (s32 li = 0; li < miNumPendingResources; ++li)
+                // DWARF CgsGuiResourceModule.cpp:617 liPendingResourceIndex, :620 lBundle, :626 lResourceHandle, :627 / :628
+                // lStrStream (the two streamed asserts, ARTIST 0x8285FBCC / 0x8285FC0C), :631 lLoadedEvent, :644
+                // lResourceUnloaded. ARTIST 0x8285FBB8..0x8285FC5C copies the handle (one 8-byte ld / std) before it tests it.
+                for (s32 liPendingResourceIndex = 0; liPendingResourceIndex < miNumPendingResources; ++liPendingResourceIndex)
                 {
-                    GuiBundleToLoad& lrBundle = maBundlesPending[li];
+                    const GuiBundleToLoad& lBundle = maBundlesPending[liPendingResourceIndex];
 
-                    CGS_ASSERT_AT(lrBundle.mbParsed, "lBundle.mbParsed", CGS_ARTIST_FILE, 623);
-                    if (lrBundle.meLoadUnload != E_GUI_RESOURCEREQUEST_LOAD)
+                    CGS_ASSERT_AT(lBundle.mbParsed, "lBundle.mbParsed", CGS_ARTIST_FILE, 623);
+                    if (lBundle.meLoadUnload == E_GUI_RESOURCEREQUEST_LOAD)
                     {
-                        GuiEventUnloadNotification lNotification;
-                        lNotification.meRequestType   = lrBundle.meResourceType;
-                        lNotification.muLoadRequestId = lrBundle.muRequestId;
-                        lNotification.muFileNameHash  = lrBundle.muBundleNameToLoadHash;
-                        lpOutput->AddUnloadNotification(&lNotification);
+                        CgsResource::ResourceHandle lResourceHandle = lBundle.mResourceHandle;
+                        void* const* lppResourceMemory =
+                            static_cast<void* const*>(lResourceHandle.mpResourceMemory);
+                        CGS_ASSERT_STREAM_AT(lppResourceMemory != 0,
+                                   "Invalid resource in GuiResourceModule::ParseResource", CGS_ARTIST_FILE, 628);
+                        CGS_ASSERT_STREAM_AT(*lppResourceMemory != 0,
+                                   "Invalid memory resource in GuiResourceModule::ParseResource", CGS_ARTIST_FILE, 629);
+
+                        GuiEventLoadNotification lLoadedEvent;
+                        lLoadedEvent.mResourceHandle = lResourceHandle;
+                        lLoadedEvent.meRequestType   = lBundle.meResourceType;
+                        lLoadedEvent.muLoadRequestId = lBundle.muRequestId;
+                        lpOutput->AddLoadNotification(&lLoadedEvent);
                     }
                     else
                     {
-                        void* const* lppResourceMemory =
-                            static_cast<void* const*>(lrBundle.mResourceHandle.mpResourceMemory);
-                        CGS_ASSERT_AT(lppResourceMemory != 0,
-                                   "Invalid resource in GuiResourceModule::ParseResource", CGS_ARTIST_FILE, 628);
-                        CGS_ASSERT_AT(*lppResourceMemory != 0,
-                                   "Invalid memory resource in GuiResourceModule::ParseResource", CGS_ARTIST_FILE, 629);
-
-                        GuiEventLoadNotification lNotification;
-                        lNotification.mResourceHandle = lrBundle.mResourceHandle;
-                        lNotification.meRequestType   = lrBundle.meResourceType;
-                        lNotification.muLoadRequestId = lrBundle.muRequestId;
-                        lpOutput->AddLoadNotification(&lNotification);
+                        GuiEventUnloadNotification lResourceUnloaded;
+                        lResourceUnloaded.meRequestType   = lBundle.meResourceType;
+                        lResourceUnloaded.muLoadRequestId = lBundle.muRequestId;
+                        lResourceUnloaded.muFileNameHash  = lBundle.muBundleNameToLoadHash;
+                        lpOutput->AddUnloadNotification(&lResourceUnloaded);
                     }
 
-                    lrBundle.mbParsed = true;
+                    maBundlesPending[liPendingResourceIndex].mbParsed = true;
                 }
                 meAcquireStage = E_AQUIRESTAGE_INITIAL_REQUEST_RESOURCES;
                 break;

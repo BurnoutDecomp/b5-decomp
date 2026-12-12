@@ -521,9 +521,11 @@ namespace CgsGui
     // calls AptDataHandler::AptFree(&mAptDataHandler, a1).
     void AptCallbackMemory::Free(void* lpBlock)
     {
-        AptAux* lpAptAux = AptAuxPointer::mpAptAuxInst;
-        CGS_ASSERT_AT(lpAptAux != 0, "Invalid AptDataHandler in AptCallbackMemory::Free", CGS_ARTIST_FILE, 728);
-        lpAptAux->mAptDataHandler.AptFree(lpBlock);
+        // DWARF CgsAptAux.cpp:725: AptAux::GetDataHandler (header-inline, this + 0xC) is read before the test, so the
+        // assert tests the handler, not the instance; ARTIST's message text is the image's (0x8284933C), typo included.
+        AptDataHandler* lpDataHandler = AptAuxPointer::mpAptAuxInst->GetDataHandler();
+        CGS_ASSERT_STREAM_AT(lpDataHandler != 0, "Invalid AptDataHandler in ptMemory::Free", CGS_ARTIST_FILE, 728);
+        lpDataHandler->AptFree(lpBlock);
     }
 
     // X360 0x828491C8 (CgsGui::AptCallbackMemory::Alloc). Allocate an Apt block through the
@@ -532,9 +534,11 @@ namespace CgsGui
     // returned block ("lpMemory != NULL", console cpp:712).
     void* AptCallbackMemory::Alloc(size_t lnSize)
     {
-        AptAux* lpAptAux = AptAuxPointer::mpAptAuxInst;
-        CGS_ASSERT_AT(lpAptAux != 0, "Invalid AptDataHandler in AptCallbackMemory::Alloc", CGS_ARTIST_FILE, 708);
-        void* lpMemory = lpAptAux->mAptDataHandler.AptAlloc(lnSize);
+        // DWARF CgsAptAux.cpp:707 lpDataHandler (= AptAux::GetDataHandler, this + 0xC: ARTIST 0x828491DC..0x828491E0 adds
+        // 0xC to the instance pointer before any test), :708 lStrStream (the streamed assert), :710 lpMemory.
+        AptDataHandler* lpDataHandler = AptAuxPointer::mpAptAuxInst->GetDataHandler();
+        CGS_ASSERT_STREAM_AT(lpDataHandler != 0, "Invalid AptDataHandler in AptCallbackMemory::Alloc", CGS_ARTIST_FILE, 708);
+        void* lpMemory = lpDataHandler->AptAlloc(lnSize);
         CGS_ASSERT_AT(lpMemory != 0, "lpMemory != NULL", CGS_ARTIST_FILE, 712);
         return lpMemory;
     }

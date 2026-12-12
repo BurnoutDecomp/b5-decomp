@@ -205,13 +205,8 @@ namespace CgsGui
     // stage-overrun dev assert (the baked message names the original's parameter).
     GuiResourceModule::EReleaseStage operator++(GuiResourceModule::EReleaseStage& lreStage, int);
 
-    // The type-4 record the resource system posts back into the module's receiver queue:
-    // the AcquireResourceRequest echoed with the resolved handle appended. X360 32 bytes
-    // (the 24-byte request + ResourceHandle at +0x18) -- ParseForAcquiredResources
-    // (@0x8284FE88) reads the request id at +0x04 and the handle words at +0x18/+0x1C,
-    // exactly this shape at X360 widths.
-    struct GuiResourceAcquireResponse : public CgsResource::Events::AcquireResourceRequest
-    {
-        CgsResource::ResourceHandle mResourceHandle;
-    };
+    // The type-4 record the resource system posts back into the module's receiver queue is the resource system's own
+    // CgsResource::Events::AcquireResourceResponse (CgsResourceIOEvents.h; request id at +0x04, handle at +0x18):
+    // ParseForAcquiredResources (@0x8284FE88) reads it through GetEventId() / GetHandle(). The module's earlier local
+    // stand-in struct is gone.
 }
