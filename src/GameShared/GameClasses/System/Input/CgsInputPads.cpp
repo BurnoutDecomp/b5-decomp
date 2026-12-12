@@ -207,7 +207,7 @@ namespace CgsInput
         for (u32 luPadIndex = 0; luPadIndex < KU_NUMBER_OF_PADS; ++luPadIndex)
         {
             const Manager::EInputPort lePortToBind = static_cast<Manager::EInputPort>(luPadIndex);
-            const Manager::EInputPort leInputPort = static_cast<Manager::EInputPort>(maPads[luPadIndex].GetPort());
+            const Manager::EInputPort leInputPort = maPads[luPadIndex].GetPort();
             const Device::EType leInputDeviceType = mInputManager.GetConnectedDeviceType(lePortToBind);
 
             if (leInputPort != Manager::E_INPUTPORT_INVALID)
@@ -223,9 +223,6 @@ namespace CgsInput
 
         mInputManager.Update();
 
-        const char* const lpcAssertFile =
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\input\\CgsInputPads.cpp";
-
         for (s32 liPortIndex = 0; liPortIndex < static_cast<s32>(KU_NUMBER_OF_PADS); ++liPortIndex)
         {
             // DWARF CgsInputPads.cpp:256 / :257: luButtonIndex, lafNewRawButtonData (34 on PS3; the X360 table is
@@ -237,38 +234,25 @@ namespace CgsInput
             }
             InputIO::PadOutputInformation* lpPadOutInfo = lpOutputBuffer->GetPadInfo(liPortIndex);
             InputIO::ActionInfo* lpActionInfo = lpPadOutInfo->GetActionInfo();   // DWARF :265; ARTIST 0x828F87B8 `addi r27,r25,0x18`
-            DeviceX360Pad& lrPad = maPads[liPortIndex];
 
             const s32 liPlayerIndex = maPorts[liPortIndex].GetPlayerID();
             lpPadOutInfo->muConnectionWord = static_cast<u32>(liPlayerIndex);
             if (maPorts[liPortIndex].IsBound())
             {
-                if (maPorts[liPortIndex].GetPlayerID() != liPlayerIndex)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert("maPorts[liPortIndex].GetPlayerID() == liPlayerIndex", CGS_ASSERT_LOCATION(lpcAssertFile, 274));
-                    CgsDev::Assert::EndAssert();
-                }
-                if (!maPlayers[liPlayerIndex].mbBound)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert("maPlayers[liPlayerIndex].IsConnected()", CGS_ASSERT_LOCATION(lpcAssertFile, 275));
-                    CgsDev::Assert::EndAssert();
-                }
-                lpPadOutInfo->meControllerState = lrPad.GetDeviceType();
+                CGS_ASSERT_AT(maPorts[liPortIndex].GetPlayerID() == liPlayerIndex,
+                    "maPorts[liPortIndex].GetPlayerID() == liPlayerIndex", CGS_ARTIST_FILE, 274);
+                CGS_ASSERT_AT(maPlayers[liPlayerIndex].mbBound,
+                    "maPlayers[liPlayerIndex].IsConnected()", CGS_ARTIST_FILE, 275);
+                lpPadOutInfo->meControllerState = maPads[liPortIndex].GetDeviceType();
 
-                if (lrPad.IsConnected())
+                if (maPads[liPortIndex].IsConnected())
                 {
                     FillRawData(lafNewRawButtonData, lpPadOutInfo->GetAxisInfo(), liPortIndex);
                 }
                 else
                 {
-                    if (maPorts[liPortIndex].IsUnbound())
-                    {
-                        CgsDev::Assert::BeginAssert();
-                        CgsDev::Assert::FireAssert("maPorts[liPortIndex].IsBound()", CGS_ASSERT_LOCATION(lpcAssertFile, 288));
-                        CgsDev::Assert::EndAssert();
-                    }
+                    CGS_ASSERT_AT(!maPorts[liPortIndex].IsUnbound(),
+                        "maPorts[liPortIndex].IsBound()", CGS_ARTIST_FILE, 288);
                     InputIO::BaseInputEvent lPadDisconnectedEvent;
                     lPadDisconnectedEvent.miPlayer = liPlayerIndex;
                     lPadDisconnectedEvent.miPort = liPortIndex;
@@ -302,33 +286,37 @@ namespace CgsInput
             // DWARF CgsInputPads.cpp:335 lbPadIdle. ARTIST re-reads miCurrentSetOfStates for every state access (0x828F89C4,
             // 0x828F89FC: `lwz r9,0x978(r31)`), so the two sets are indexed as `miCurrentSetOfStates` and
             // `1 - miCurrentSetOfStates` in place, with no local for the previous set; the current set is written before
-            // the status bits (0x828F89E8 `stb`), the 0.1f action-down threshold is the pooled literal 0x820F78E4.
+            // the status bits (0x828F89E8 `stb`). The action-down threshold is DWARF's KF_BUTTONDOWNTHRESHOLD
+            // (CgsInputModuleIO.h:69), the 0.1f at 0x820F78E4 (0x828F89B4 lfs): read through the constant, ARTIST loads it once
+            // per port, after the FillKeyBindings call, and not once for the whole function as the bare literal compiled.
+            // The index is the signed integer liActionId (DWARF :304; the PS3 body steps it with `addi ; extsw`, 0xCFE884) and
+            // the bound compares signed (0x828F8CA4 `cmpwi cr6,r10,0x70`), hence the s32 cast of the unsigned element count.
             bool lbPadIdle = true;
-            for (u32 luActionIndex = 0; luActionIndex < sizeof(lpPadOutInfo->maActionInfo) / sizeof(InputIO::ActionInfo);
-                 ++luActionIndex)
+            for (s32 liActionId = 0; liActionId < static_cast<s32>(sizeof(lpPadOutInfo->maActionInfo) / sizeof(InputIO::ActionInfo));
+                 ++liActionId)
             {
-                if (!(lpActionInfo[luActionIndex].GetValue() < 0.1f))
+                if (!(lpActionInfo[liActionId].GetValue() < KF_BUTTONDOWNTHRESHOLD))
                 {
-                    maaabActionsDown[miCurrentSetOfStates][liPortIndex][luActionIndex] = true;
+                    maaabActionsDown[miCurrentSetOfStates][liPortIndex][liActionId] = true;
                     lbPadIdle = false;
-                    lpActionInfo[luActionIndex].SetAsDown();
-                    if (maaabActionsDown[1 - miCurrentSetOfStates][liPortIndex][luActionIndex])
-                        lpActionInfo[luActionIndex].SetAsNotPressed();
+                    lpActionInfo[liActionId].SetAsDown();
+                    if (maaabActionsDown[1 - miCurrentSetOfStates][liPortIndex][liActionId])
+                        lpActionInfo[liActionId].SetAsNotPressed();
                     else
-                        lpActionInfo[luActionIndex].SetAsPressed();
+                        lpActionInfo[liActionId].SetAsPressed();
                 }
                 else
                 {
-                    maaabActionsDown[miCurrentSetOfStates][liPortIndex][luActionIndex] = false;
-                    lpActionInfo[luActionIndex].SetAsUp();
-                    if (maaabActionsDown[1 - miCurrentSetOfStates][liPortIndex][luActionIndex])
+                    maaabActionsDown[miCurrentSetOfStates][liPortIndex][liActionId] = false;
+                    lpActionInfo[liActionId].SetAsUp();
+                    if (maaabActionsDown[1 - miCurrentSetOfStates][liPortIndex][liActionId])
                     {
                         lbPadIdle = false;
-                        lpActionInfo[luActionIndex].SetAsReleased();
+                        lpActionInfo[liActionId].SetAsReleased();
                     }
                     else
                     {
-                        lpActionInfo[luActionIndex].SetAsNotReleased();
+                        lpActionInfo[liActionId].SetAsNotReleased();
                     }
                 }
             }

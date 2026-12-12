@@ -15,6 +15,7 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/System/Input/CgsInputTypes.h"   // CgsInput::Device::EType
+#include "GameShared/GameClasses/System/Input/Devices/CgsInputManager.h"   // CgsInput::Manager::EInputPort (mePort)
 
 #include <xtl.h>    // XINPUT_VIBRATION / XOVERLAPPED / XInputSetState / GetTickCount / CreateEventA
 #include <xffb.h>   // XINPUT_FF_EFFECT and the XInputFF* force-feedback calls (the wheel path)
@@ -78,7 +79,8 @@ namespace CgsInput
         // Called by InputPads::UpdatePadRumble as `pad.SetRumble(lfLeft, lfRight)`.
         void SetRumble(f32 lfLeftMotor, f32 lfRightMotor);
 
-        s32 GetPort() const { return mePort; }
+        // DWARF CgsInputDevicePS3Pad.h:277 `Manager::EInputPort GetPort() const`.
+        Manager::EInputPort GetPort() const { return mePort; }
 
         // Device type (meType @ +0x04, the Device base's member); == Device::E_WHEEL_DEVICE_TYPE selects the wheel
         // FF path.
@@ -147,7 +149,7 @@ namespace CgsInput
         f32 mfAxisActivezoneThreshold;    // +0xE8 = 0.9   DeadzoneAxis outer
         f32 mfAxisDeadzoneThreshold;      // +0xEC = 0.2   DeadzoneAxis inner
 
-        s32 mePort;               // +0xF0 = -1   DWARF h:319, bound physical port (BindToPort sets, Update checks)
+        Manager::EInputPort mePort;   // +0xF0 = -1   DWARF h:319, bound physical port (BindToPort sets, Update checks)
         XINPUT_VIBRATION mCachedRumble; // +0xF4 = {0,0} the motor record SetRumble hands the XDK
 
         // ---- force-feedback overlapped blocks (Construct zero-fills + CreateEventA into each) ----

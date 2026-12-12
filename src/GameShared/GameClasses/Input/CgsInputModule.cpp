@@ -44,34 +44,34 @@ void InputModule::Construct()
 }
 
 // X360 0x82903328 (export hole; ppcdis), the input module's vtable slot 17 (0x820CF648 + 0x44):
-//   0x82903348  lpOutputBuffer->LockForWrite()          0x82903350  lpPreWorldInputBuffer->LockForRead()
-//   0x82903360  ProcessRumbleRequests(pre, lbUpdatePads) 0x82903368  lpPreWorldInputBuffer->UnlockForRead()
-//   0x8290336C..0x82903380  if (lbUpdatePads) InputPads::Update(&mControllers, lpOutputBuffer) @0x828F8690
+//   0x82903348  lpOutput->LockForWrite()          0x82903350  lpInput->LockForRead()
+//   0x82903360  ProcessRumbleRequests(pre, lbTakeInput) 0x82903368  lpInput->UnlockForRead()
+//   0x8290336C..0x82903380  if (lbTakeInput) InputPads::Update(&mControllers, lpOutput) @0x828F8690
 //   0x82903384..0x829033A0  GetBindResultQueue() (0x828E6D28)->Append(mOutputBindResultQueue) ;
 //                           GetUnbindResultQueue() (0x828E6DD0)->Append(mOutputUnbindResultQueue)
-//   0x829033A4..0x829033B0  both module queue lengths 0 ; lpOutputBuffer->UnlockForWrite()
+//   0x829033A4..0x829033B0  both module queue lengths 0 ; lpOutput->UnlockForWrite()
 // r4 / r5 (the two IO buffer stacks) are never read.
 void InputModule::PreWorldUpdate(CgsModule::IOBufferStack* /*lpInputBufferStack*/,
                                  CgsModule::IOBufferStack* /*lpOutputBufferStack*/,
-                                 const InputIO::PreWorldInputBuffer* lpPreWorldInputBuffer,
-                                 InputIO::OutputBuffer* lpOutputBuffer,
-                                 bool lbUpdatePads)
+                                 const InputIO::PreWorldInputBuffer* lpInput,
+                                 InputIO::OutputBuffer* lpOutput,
+                                 bool lbTakeInput)
 {
-    lpOutputBuffer->LockForWrite();
-    lpPreWorldInputBuffer->LockForRead();
-    ProcessRumbleRequests(lpPreWorldInputBuffer, lbUpdatePads);
-    lpPreWorldInputBuffer->UnlockForRead();
+    lpOutput->LockForWrite();
+    lpInput->LockForRead();
+    ProcessRumbleRequests(lpInput, lbTakeInput);
+    lpInput->UnlockForRead();
 
-    if (lbUpdatePads)
+    if (lbTakeInput)
     {
-        mControllers.Update(lpOutputBuffer);
+        mControllers.Update(lpOutput);
     }
 
-    lpOutputBuffer->GetBindResultQueue()->Append(mOutputBindResultQueue);
-    lpOutputBuffer->GetUnbindResultQueue()->Append(mOutputUnbindResultQueue);
+    lpOutput->GetBindResultQueue()->Append(mOutputBindResultQueue);
+    lpOutput->GetUnbindResultQueue()->Append(mOutputUnbindResultQueue);
     mOutputBindResultQueue.Clear();
     mOutputUnbindResultQueue.Clear();
-    lpOutputBuffer->UnlockForWrite();
+    lpOutput->UnlockForWrite();
 }
 
 // X360 0x828F8478 (vtable slot 18): drain unbind, bind, then mapping requests under the
@@ -99,42 +99,49 @@ void InputModule::PostWorldUpdate(CgsModule::IOBufferStack* /*lpInputBufferStack
 //                           -> ChangeVolumeRumbleEvent (0x828DC318)
 //   0x8290007C..0x82900094  lfTimeStep = GetTimerStatusInt()'s GAME status [+8] * [+4]
 //                           (TimerStatus::GetCurrentTimeStep, mfTimeStepMultiplier * mfBaseTimeStep)
-//   0x82900084..0x829000AC  pause = buffer.mbPauseRumble (+0x394) || !lbUpdatePads
+//   0x82900084..0x829000AC  pause = buffer.mbPauseRumble (+0x394) || !lbTakeInput
 //   0x829000B0..0x829000F0  InputPads::UpdateRumble inlined (DWARF cpp :688): the three flags, then
 //                           UpdatePadRumble(port, maPorts[port], lfTimeStep) for the four ports
-void InputModule::ProcessRumbleRequests(const InputIO::PreWorldInputBuffer* lpPreWorldInputBuffer, bool lbUpdatePads)
+void InputModule::ProcessRumbleRequests(const InputIO::PreWorldInputBuffer* lpInput, bool lbTakeInput)
 {
-    s32 liNumEvents = lpPreWorldInputBuffer->GetPlayJoltEffectEventQueue()->GetLength();
-    for (s32 liEvent = 0; liEvent < liNumEvents; ++liEvent)
+    s32 liIndex;
+    s32 liLength;
+
+    liLength = lpInput->GetPlayJoltEffectEventQueue()->GetLength();
+    for (liIndex = 0; liIndex < liLength; ++liIndex)
     {
-        mControllers.PlayJoltEvent(lpPreWorldInputBuffer->GetPlayJoltEffectEventQueue()->GetEvent(liEvent));
+        const InputIO::PlayJoltEffectEvent& lJoltEvent = lpInput->GetPlayJoltEffectEventQueue()->GetEvent(liIndex);
+        mControllers.PlayJoltEvent(lJoltEvent);
     }
 
-    liNumEvents = lpPreWorldInputBuffer->GetStopRumbleEffectEventQueue()->GetLength();
-    for (s32 liEvent = 0; liEvent < liNumEvents; ++liEvent)
+    liLength = lpInput->GetStopRumbleEffectEventQueue()->GetLength();
+    for (liIndex = 0; liIndex < liLength; ++liIndex)
     {
-        mControllers.StopRumbleEvent(lpPreWorldInputBuffer->GetStopRumbleEffectEventQueue()->GetEvent(liEvent));
+        const InputIO::StopRumbleEffectEvent& lStopRumbleEvent = lpInput->GetStopRumbleEffectEventQueue()->GetEvent(liIndex);
+        mControllers.StopRumbleEvent(lStopRumbleEvent);
     }
 
-    liNumEvents = lpPreWorldInputBuffer->GetPlayRumbleEffectEventQueue()->GetLength();
-    for (s32 liEvent = 0; liEvent < liNumEvents; ++liEvent)
+    liLength = lpInput->GetPlayRumbleEffectEventQueue()->GetLength();
+    for (liIndex = 0; liIndex < liLength; ++liIndex)
     {
-        mControllers.PlayRumbleEvent(lpPreWorldInputBuffer->GetPlayRumbleEffectEventQueue()->GetEvent(liEvent));
+        const InputIO::PlayRumbleEffectEvent& lPlayRumbleEvent = lpInput->GetPlayRumbleEffectEventQueue()->GetEvent(liIndex);
+        mControllers.PlayRumbleEvent(lPlayRumbleEvent);
     }
 
-    liNumEvents = lpPreWorldInputBuffer->GetChangeVolumeRumbleEffectEventQueue()->GetLength();
-    for (s32 liEvent = 0; liEvent < liNumEvents; ++liEvent)
+    liLength = lpInput->GetChangeVolumeRumbleEffectEventQueue()->GetLength();
+    for (liIndex = 0; liIndex < liLength; ++liIndex)
     {
-        mControllers.ChangeVolumeRumbleEvent(
-            lpPreWorldInputBuffer->GetChangeVolumeRumbleEffectEventQueue()->GetEvent(liEvent));
+        const InputIO::ChangeVolumeRumbleEffectEvent& lChangeVolumeRumbleEvent =
+            lpInput->GetChangeVolumeRumbleEffectEventQueue()->GetEvent(liIndex);
+        mControllers.ChangeVolumeRumbleEvent(lChangeVolumeRumbleEvent);
     }
 
     const f32 lfTimeStep =
-        lpPreWorldInputBuffer->GetTimerStatusInt()->GetGameTimerStatus()->GetCurrentTimeStep();
+        lpInput->GetTimerStatusInt()->GetGameTimerStatus()->GetCurrentTimeStep();
     mControllers.UpdateRumble(lfTimeStep,
-                              lpPreWorldInputBuffer->GetRumblePaused() || !lbUpdatePads,
-                              lpPreWorldInputBuffer->GetRumbleEnabled(),
-                              lpPreWorldInputBuffer->GetWheelForceFeedbackEnabled());
+                              lpInput->GetRumblePaused() || !lbTakeInput,
+                              lpInput->GetRumbleEnabled(),
+                              lpInput->GetWheelForceFeedbackEnabled());
 }
 
 // X360 0x828EEFD8. Resumable boot prepare (manager -> pads), tracking mePrepareStage.

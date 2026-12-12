@@ -88,7 +88,7 @@ namespace CgsInput
         meType          = Device::E_NO_DEVICE_TYPE;    // stw r30, 4
         mCachedRumble.wLeftMotorSpeed  = 0;            // sth r30, 0xF4
         mCachedRumble.wRightMotorSpeed = 0;            // sth r30, 0xF6
-        mePort          = -1;                          // stw -1, 0xF0
+        mePort          = Manager::E_INPUTPORT_INVALID;   // stw -1, 0xF0
 
         // Deadzone / range params (flt_820F78xx pool @0x828DC608..).
         mfButtonThreshold = KF_DEFAULT_BUTTON_THRESHOLD;   // 0xD4
@@ -315,7 +315,7 @@ namespace CgsInput
         if (!lbValidPort)
             return false;
 
-        mePort      = static_cast<s32>(luPort);   // stw a2, 0xF0
+        mePort      = static_cast<Manager::EInputPort>(luPort);   // stw a2, 0xF0
         meType      = leType;                      // stw a3, 0x04
         mbIsConnected = true;                        // stb 1, 0x10
 

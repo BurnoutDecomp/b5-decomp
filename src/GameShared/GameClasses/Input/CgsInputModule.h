@@ -63,13 +63,13 @@ namespace CgsInput
         // X360 0x82903328 (vtable slot 17 -- the `+0x44` BrnGameModule::DoUpdate_InputPreWorld calls;
         // DWARF CgsInputModule.cpp:212, export hole -> ppcdis). The output buffer's write lock is taken
         // around the whole body and the pre-world buffer's read lock around ProcessRumbleRequests; with
-        // lbUpdatePads (the game passes !mbDiskError) the pads are updated; the module's bind / unbind
+        // lbTakeInput (the game passes !mbDiskError) the pads are updated; the module's bind / unbind
         // results are appended into the output buffer and cleared. The two stacks are not read.
         virtual void PreWorldUpdate(CgsModule::IOBufferStack* lpInputBufferStack,
                                     CgsModule::IOBufferStack* lpOutputBufferStack,
-                                    const InputIO::PreWorldInputBuffer* lpPreWorldInputBuffer,
-                                    InputIO::OutputBuffer* lpOutputBuffer,
-                                    bool lbUpdatePads);
+                                    const InputIO::PreWorldInputBuffer* lpInput,
+                                    InputIO::OutputBuffer* lpOutput,
+                                    bool lbTakeInput);
         // X360 0x828F8478, virtual slot 18 (vtable +72). The input stack is unused by the body.
         virtual void PostWorldUpdate(CgsModule::IOBufferStack* lpInputBufferStack,
                                      const InputIO::PostWorldInputBuffer* lpPostWorldInput);
@@ -115,9 +115,9 @@ namespace CgsInput
 
         // X360 0x828FFE50 (DWARF CgsInputModule.cpp:426, export hole -> ppcdis). Play every jolt, stop,
         // rumble and volume change the game posted into the pre-world buffer on the pads, then run the
-        // pads' rumble envelopes one game-timer step with the buffer's pause (or'ed with !lbUpdatePads),
+        // pads' rumble envelopes one game-timer step with the buffer's pause (or'ed with !lbTakeInput),
         // enable and force-feedback state.
-        void ProcessRumbleRequests(const InputIO::PreWorldInputBuffer* lpPreWorldInputBuffer, bool lbUpdatePads);
+        void ProcessRumbleRequests(const InputIO::PreWorldInputBuffer* lpInput, bool lbTakeInput);
 
         // ---- members (see the header banner for the X360 byte offsets) ----
         EPrepareStage mePrepareStage;   // this+0x228 (552)

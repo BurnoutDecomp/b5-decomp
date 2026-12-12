@@ -16,6 +16,10 @@ namespace CgsInput
 {
    // PC pad-fill platform leaf (System/Input/PC/CgsInputPadsPC.h)
 
+    // DWARF CgsInputModuleIO.h:69 (the dump prints the name only: internal linkage, value not shown). ARTIST's InputPads::Update
+    // tests every action's value against the 0.1f at 0x820F78E4 (0x828F89B4 lfs / 0x828F89CC fcmpu).
+    const f32 KF_BUTTONDOWNTHRESHOLD = 0.1f;
+
 namespace InputIO
 {
     // Every record here derives from CgsModule::Event, the one event base the DWARF declares
