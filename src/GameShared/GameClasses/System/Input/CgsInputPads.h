@@ -70,6 +70,24 @@ namespace CgsInput
         s32  miPort;    // +0x04  resolved physical port, -1 when unbound
     };
 
+    // ---- Per-port bound-player record (DWARF CgsInputPort.h:42). maPorts[port], one s32 each. ---------------
+    // InputPads::Update reads it through GetPlayerID (h:83, the sign-extending `slwi r11,r11,0` at 0x828F87D0) and
+    // IsBound / IsUnbound (h:67 / :71, the `cmpwi -1` tests); InputPads::Construct / Destruct store -1 into every
+    // record (0x828EFB0C.., 0x828EFBF0..) and Bind / UnBind (h:75 / :79) are the BindPlayerToPort / UnBindPlayer stores.
+    struct InputPort
+    {
+        void Construct() { miPlayerID = -1; }
+        void Destruct()  { miPlayerID = -1; }
+        bool IsBound() const   { return miPlayerID != -1; }
+        bool IsUnbound() const { return miPlayerID == -1; }
+        void Bind(s32 liPlayerID) { miPlayerID = liPlayerID; }
+        void UnBind()             { miPlayerID = -1; }
+        s32  GetPlayerID() const  { return miPlayerID; }
+
+    private:
+        s32 miPlayerID;   // DWARF h:88; -1 when unbound
+    };
+
     // ============================================================================
     // CgsInput::InputPads -- 0x10D4-byte head + tail flag bytes.
     // ============================================================================
@@ -174,7 +192,7 @@ namespace CgsInput
         InputPlayer   maPlayers[KU_NUMBER_OF_PADS]; // +0x788 (1928), stride 8 => +0x7A8 (1960)
 
         // ---- per-port resolved-player ids ----
-        s32           maiPortToPlayer[KU_NUMBER_OF_PADS]; // +0x7A8 (1960), -1 when unbound => +0x7B8 (1976)
+        InputPort     maPorts[KU_NUMBER_OF_PADS];         // +0x7A8 (1960), DWARF h:153; -1 when unbound => +0x7B8 (1976)
 
         // Each of the 28 physical controls can map to four action IDs. -1 means unused.
         InputIO::ActionMapping maaMapping[KU_NUMBER_OF_PADS][InputIO::PadMapping::KI_NUM_ACTION_MAPPINGS]; // +0x7B8
@@ -228,7 +246,7 @@ namespace CgsInput
         CGS_STATIC_ASSERT((offsetof(InputPads, mInputManager)            == 0x00),   "mInputManager @ +0x00");
         CGS_STATIC_ASSERT((offsetof(InputPads, maPads)                  == 0x78),   "maPads @ +0x78");
         CGS_STATIC_ASSERT((offsetof(InputPads, maPlayers)               == 0x788),  "maPlayers @ +0x788 (1928)");
-        CGS_STATIC_ASSERT((offsetof(InputPads, maiPortToPlayer)         == 0x7A8),  "maiPortToPlayer @ +0x7A8 (1960)");
+        CGS_STATIC_ASSERT((offsetof(InputPads, maPorts)                 == 0x7A8),  "maPorts @ +0x7A8 (1960)");
         CGS_STATIC_ASSERT((offsetof(InputPads, maaMapping)              == 0x7B8),  "maaMapping @ +0x7B8");
         CGS_STATIC_ASSERT((offsetof(InputPads, miCurrentSetOfStates)    == 0x978),  "miCurrentSetOfStates @ +0x978 (2424)");
         CGS_STATIC_ASSERT((offsetof(InputPads, maaabActionsDown)        == 0x97C),  "maaabActionsDown @ +0x97C (2428)");

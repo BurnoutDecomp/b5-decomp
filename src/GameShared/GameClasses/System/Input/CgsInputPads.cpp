@@ -90,7 +90,7 @@ namespace CgsInput
         {
             // per-player bind record + per-port resolved-player id + override ptr
             maPlayers[luPadIndex].Construct();               // +1928 + 8*i
-            maiPortToPlayer[luPadIndex]   = -1;             // +1960 + 4*i
+            maPorts[luPadIndex].Construct();                // +1960 + 4*i
             mauOverrideDeviceState[luPadIndex] = 0;          // X360 const DeviceState* (4-byte slot), null   // +3328 + 4*i
 
             for (u32 j = 0; j < InputIO::PadMapping::KI_NUM_ACTION_MAPPINGS; ++j)
@@ -187,10 +187,10 @@ namespace CgsInput
     {
         // DWARF CgsInputPads.cpp:192 int32_t i. ARTIST 0x828EFBF0..0x828EFC2C stores the four entries unrolled, last entry first (0x7b4 / 0x7a0 / 0x7a4, then
         // 0x7b0 ..., then 0x7ac ..., then 0x7a8 / 0x788 / 0x78c): a downward signed count over the three arrays, with
-        // maiPortToPlayer written first in each pass. The tree's former upward loop stayed rolled.
+        // maPorts written first in each pass. The tree's former upward loop stayed rolled.
         for (s32 i = KU_NUMBER_OF_PADS - 1; i >= 0; --i)
         {
-            maiPortToPlayer[i]   = -1;
+            maPorts[i].Destruct();
             maPlayers[i].mbBound = false;
             maPlayers[i].miPort  = -1;
         }
@@ -239,11 +239,11 @@ namespace CgsInput
             InputIO::ActionInfo* lpActionInfo = lpPadOutInfo->GetActionInfo();   // DWARF :265; ARTIST 0x828F87B8 `addi r27,r25,0x18`
             DeviceX360Pad& lrPad = maPads[liPortIndex];
 
-            const s32 liPlayerIndex = maiPortToPlayer[liPortIndex];
+            const s32 liPlayerIndex = maPorts[liPortIndex].GetPlayerID();
             lpPadOutInfo->muConnectionWord = static_cast<u32>(liPlayerIndex);
-            if (maiPortToPlayer[liPortIndex] != -1)
+            if (maPorts[liPortIndex].IsBound())
             {
-                if (maiPortToPlayer[liPortIndex] != liPlayerIndex)
+                if (maPorts[liPortIndex].GetPlayerID() != liPlayerIndex)
                 {
                     CgsDev::Assert::BeginAssert();
                     CgsDev::Assert::FireAssert("maPorts[liPortIndex].GetPlayerID() == liPlayerIndex", CGS_ASSERT_LOCATION(lpcAssertFile, 274));
@@ -263,7 +263,7 @@ namespace CgsInput
                 }
                 else
                 {
-                    if (maiPortToPlayer[liPortIndex] == -1)
+                    if (maPorts[liPortIndex].IsUnbound())
                     {
                         CgsDev::Assert::BeginAssert();
                         CgsDev::Assert::FireAssert("maPorts[liPortIndex].IsBound()", CGS_ASSERT_LOCATION(lpcAssertFile, 288));
@@ -543,14 +543,14 @@ namespace CgsInput
 
         if (maPlayers[liPlayer].mbBound)
         {
-            if (maiPortToPlayer[liPort] == liPlayer)
+            if (maPorts[liPort].GetPlayerID() == liPlayer)
             {
                 return E_BINDRESULTOK;
             }
             CGS_FAIL_AT("Player is already bound to another port. Unbind first", CGS_ARTIST_FILE, 448);
             return E_BINDRESULTPLAYERALREADYBOUND;
         }
-        if (maiPortToPlayer[liPort] != -1)
+        if (maPorts[liPort].IsBound())
         {
             CGS_FAIL_AT("Port is already bound. Unbind first", CGS_ARTIST_FILE, 453);
             return E_BINDRESULTPORTALREADYBOUND;
@@ -558,7 +558,7 @@ namespace CgsInput
 
         // DWARF: InputPlayer::Bind then InputPort::Bind (the port's player slot here).
         maPlayers[liPlayer].Bind(liPort);
-        maiPortToPlayer[liPort] = liPlayer;
+        maPorts[liPort].Bind(liPlayer);
         return E_BINDRESULTOK;
     }
 
@@ -566,7 +566,7 @@ namespace CgsInput
     // UnBindPlayer (CgsInputPads.h).
     //   player > 3 (cmplwi, unsigned): "Player out of bounds. 0 <= " << player << " < " << 4  -> 1
     //   player not bound:              "Player is already unbound"                          -> 2
-    //   else maPlayers[player] = {unbound, -1}, maiPortToPlayer[its port] = -1                   -> 0
+    //   else maPlayers[player] = {unbound, -1}, maPorts[its port] = -1                   -> 0
     // Console caller: InputModule::ProcessUnbindRequestQueue (the InputPostWorld unbind chain).
     // ------------------------------------------------------------------------------------------------
     EUnbindResult InputPads::UnBindPlayer(s32 liPlayer)
@@ -592,7 +592,7 @@ namespace CgsInput
         // is the -1 player slot here).
         const s32 liPort = maPlayers[liPlayer].GetPort();
         maPlayers[liPlayer].UnBind();
-        maiPortToPlayer[liPort] = -1;
+        maPorts[liPort].UnBind();
         return E_UNBINDRESULTOK;
     }
 
@@ -609,7 +609,7 @@ namespace CgsInput
         mbRumbleEnabled  = lbEnableRumble;
         for (s32 liPort = 0; liPort < static_cast<s32>(KU_NUMBER_OF_PADS); ++liPort)
         {
-            UpdatePadRumble(liPort, maiPortToPlayer[liPort], lfTimeStep);
+            UpdatePadRumble(liPort, maPorts[liPort].GetPlayerID(), lfTimeStep);
         }
     }
 
@@ -741,7 +741,7 @@ namespace CgsInput
 
         if (maPads[liPort].GetDeviceType() == Device::E_WHEEL_DEVICE_TYPE)
         {
-            if (!mbRumbleEnabled || mbRumblePaused || !mbWheelFFEnabled || maiPortToPlayer[liPort] == -1)
+            if (!mbRumbleEnabled || mbRumblePaused || !mbWheelFFEnabled || maPorts[liPort].IsUnbound())
             {
                 // DWARF CgsInputPads.cpp:713 lists one Device::SetWheelFFSpring call for the function (its argument is
                 // a WheelFFSpring record). ARTIST builds that record in the frame (0x828EFF58 stfs 0.0 at 0x54(r1),
