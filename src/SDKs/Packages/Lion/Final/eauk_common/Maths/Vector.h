@@ -97,18 +97,16 @@ struct CGS_ALIGN(16) cVector
     }
 
 
-    // Vector.h:113 `cVector& operator=(cVector)`. ARTIST assigns a vector through the vector
-    // registers (`lvx128 v0, r26, r11 ; stvx128 v0, r0, r28` in
-    // SimulateParticlesInBucketGeneral<VectorSimulationHelper> 0x82912594, and the four row copies of
-    // a matrix), where a plain member copy is an ld / std pair. Taken by const reference rather than
-    // DWARF's by-value: measured in Lion_Unity, the by-value form keeps VectorSimulationHelper::
-    // UpdateLocatorVelocity out of line in that kernel (42.2) where ARTIST expands it (61.0 with
-    // the reference).
-    cVector& operator=(const cVector& arOther)
-    {
-        __stvx(__lvx(&arOther, 0), this, 0);
-        return *this;
-    }
+    // Vector.h:113 declares `cVector& operator=(cVector)`, and this tree does NOT define it (recorded conflict, net r61).
+    // A user-declared assignment, by value or by const reference, turns every aggregate that holds a cVector
+    // into one whose copy calls an out-of-line operator= where ARTIST's copy is a memcpy: cParticleEmitter::
+    // SubEmitterInit 0x829112F0 (244 B, recorded exact) copies its sParticleNucleus with `li r5,0xe0 ; bl memcpy`
+    // (0x82911350..0x82911358) and falls to 97.5 with either spelling (`bl sParticleNucleus::operator=`; the
+    // by-value form was the r60 state, measured against the r59 record only after it). Without the definition:
+    // SubEmitterInit exact again; SimulateParticlesInBucketGeneral Matrix / Vector / Local 86.5 / 42.2 / 59.0, the
+    // scores the by-value definition gave (the const reference gave the Vector kernel 61.0, 0x829123E0, at the cost
+    // above). ARTIST's lvx128 / stvx128 vector copy (0x82912594) is then the copy of a 16-byte aligned record.
+    // Keep the baseline; restore the DWARF declaration only with a form that leaves SubEmitterInit exact.
 
     // Vector.h:120 -- the THREE-lane add: `fadds` on x/y/z only (0x8290B268..0x8290B294).
     void Add(cVector arA, cVector arB)

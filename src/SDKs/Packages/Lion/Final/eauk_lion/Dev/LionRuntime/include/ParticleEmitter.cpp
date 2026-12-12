@@ -980,7 +980,9 @@ void cParticleEmitter::SubEmitterInit(cParticleBucket* apBucket,
 // ARTIST tests lpDes a second time inside the loop, right after the apBucket test (0x8291467C, `cmplwi r30,0 ; beq` to the
 // advance): the XDK removes that test from `if (apBucket)` in every spelling (while / for / continue), and keeps it only
 // when the source tests it (toy compiles, msgs/net-r60-toy.py: `while (d) { if (b != 0 && d != 0) ..}` compiles to the
-// five zero tests ARTIST has, in ARTIST's register numbering r29 / r28 / r30). The PS3 body has the single test.
+// five zero tests ARTIST has, in ARTIST's register numbering r29 / r28 / r30). The PS3 body has the single test; the
+// PS3 build is optimised, so its line table can neither confirm nor refute a redundant source test: the evidence for
+// `&& lpDes != 0` is ARTIST's second test and the toy, not a PS3 line.
 void cParticleEmitter::SpawnSubEmitter(cParticleBucket* apBucket,
                                        u32 auSlot,
                                        const cTime& arTime)

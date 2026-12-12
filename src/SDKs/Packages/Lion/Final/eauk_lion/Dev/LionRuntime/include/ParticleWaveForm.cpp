@@ -29,6 +29,7 @@
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialiser.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionParticleParser.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionTokeniser.h"
+#include "SDKs/Packages/Lion/Final/eauk_common/Maths/InlineMathsUtils.h"
 
 #include <cmath>
 
@@ -51,12 +52,6 @@ void cParticleWaveForm::GetSerialiseSize(cLionSerialiser& arSer) const
 // ParticleWaveForm.h:174 singleton storage definition.
 cParticleWaveFormTable cParticleWaveFormTable::mSingleton;
 
-namespace
-{
-    const f32 KF_INV_511   = 0.0019569471f;     // 1/511
-    const f32 KF_TWO_PI    = 6.2831855f;
-    const f32 KF_511       = 511.0f;
-}
 
 // cParticleWaveFormTable::GetTable @ inline
 //
@@ -106,53 +101,54 @@ f32 cParticleWaveFormTable::GetCos(s32 aiIndex)
 //   out = fsel(out - mClampMin, out, mClampMin)  -> max(out, mClampMin)
 f32 cParticleWaveForm::Evaluate(f32 afTime) const
 {
-    cParticleWaveFormTable* lpTable = cParticleWaveFormTable::GetMe();
+    // DWARF ParticleWaveForm.cpp:56: locals lVal (:58), lVal0 (:59), lVal1 (:60), lIndex (:61); calls GetPhase,
+    // GetClampMax, fmin2, GetClampMin, fmax2 and the table's GetNoise / GetTriangle / GetSin / GetSawToothInv /
+    // GetSawTooth / GetSquare (header-inline, ParticleWaveForm.h:126..:131). PS3 0xD31094: lVal = mFreq * aTime +
+    // GetPhase() (:64), lVal *= 511 (:65), lIndex = (s32)lVal (:67), the switch on mType (:69), then
+    // lVal = mAmp * lVal + mBase (:109/:110) and the two clamps (:111..:116).
+    f32 lVal;
+    f32 lVal0;
+    f32 lVal1;
+    s32 lIndex;
 
-    const f32 lfPhase = (mFreq * afTime + mPhase) * KF_511;   // fmadds then *511
-    const s32 liIndex = static_cast<s32>(lfPhase);            // fctiwz (truncate)
-    const s32 liMask  = cParticleWaveFormTable::KU_TABLE_SIZE - 1;   // 0x1FF (0x7FC>>2)
-
-    f32 lfVal;
+    lVal = mFreq * afTime + GetPhase();
+    // 511.0f is ARTIST's pooled literal at 0x82013F98 (0x82909E04).
+    lVal = lVal * 511.0f;
+    lIndex = static_cast<s32>(lVal);
     switch (mType)
     {
         case E_TYPE_NOISE:
-            lfVal = lpTable->GetNoiseTable()[liIndex & liMask];
+            lVal = cParticleWaveFormTable::GetMe()->GetNoise(lIndex);
             break;
         case E_TYPE_NOISE_LERP:
-        {
-            const f32* lpNoise = lpTable->GetNoiseTable();
-            const f32  lf0     = lpNoise[liIndex & liMask];
-            const f32  lf1     = lpNoise[(liIndex + 1) & liMask];
-            const f32  lfFrac  = lfPhase - static_cast<f32>(liIndex);
-            lfVal = (lf1 - lf0) * lfFrac + lf0;               // fmadds
+            lVal0 = cParticleWaveFormTable::GetMe()->GetNoise(lIndex);
+            lVal1 = cParticleWaveFormTable::GetMe()->GetNoise(lIndex + 1);
+            lVal = (lVal1 - lVal0) * (lVal - static_cast<f32>(lIndex)) + lVal0;   // fmadds f12,f12,f13,f0 (0x82909EA4)
             break;
-        }
         case E_TYPE_SQUARE:
-            lfVal = lpTable->GetSquareTable()[liIndex & liMask];
+            lVal = cParticleWaveFormTable::GetMe()->GetSquare(lIndex);
             break;
         case E_TYPE_SAWTOOTH:
-            lfVal = lpTable->GetSawToothTable()[liIndex & liMask];
+            lVal = cParticleWaveFormTable::GetMe()->GetSawTooth(lIndex);
             break;
         case E_TYPE_SAWTOOTH_INV:
-            lfVal = lpTable->GetSawToothInvTable()[liIndex & liMask];
+            lVal = cParticleWaveFormTable::GetMe()->GetSawToothInv(lIndex);
             break;
         case E_TYPE_SIN:
-            lfVal = lpTable->GetSinTable()[liIndex & liMask];
+            lVal = cParticleWaveFormTable::GetMe()->GetSin(lIndex);
             break;
         case E_TYPE_TRIANGLE:
-            lfVal = lpTable->GetTriangleTable()[liIndex & liMask];
+            lVal = cParticleWaveFormTable::GetMe()->GetTriangle(lIndex);
             break;
         default:
-            lfVal = 1.0f;
+            lVal = 1.0f;
             break;
     }
 
-    f32 lfOut = mAmp * lfVal + mBase;                          // fmadds f12,f11,f12,f10
-    // fsel f0, (out-max), max, out : out>=max ? max : out  == min(out,max)
-    lfOut = (lfOut - mClampMax >= 0.0f) ? mClampMax : lfOut;
-    // fsel f1, (out-min), out, min : out>=min ? out : min   == max(out,min)
-    lfOut = (lfOut - mClampMin >= 0.0f) ? lfOut : mClampMin;
-    return lfOut;
+    lVal = mAmp * lVal + mBase;
+    lVal = fmin2(lVal, GetClampMax());
+    lVal = fmax2(lVal, GetClampMin());
+    return lVal;
 }
 
 // cParticleWaveFormTable::NoiseTableBuild @ 0x82909F68
@@ -179,7 +175,7 @@ void cParticleWaveFormTable::NoiseTableBuild()
 void cParticleWaveFormTable::SawToothTableBuild()
 {
     for (s32 i = 0; i < KU_TABLE_SIZE; ++i)
-        mSawToothTable[i] = static_cast<f32>(i) * KF_INV_511;
+        mSawToothTable[i] = static_cast<f32>(i) * 0.0019569471f;   // 1/511: ARTIST's literal at 0x820FEDA0
 }
 
 // cParticleWaveFormTable::SawToothInvTableBuild @ 0x82909FC0
@@ -190,7 +186,7 @@ void cParticleWaveFormTable::SawToothInvTableBuild()
     f32* lpDst = mSawToothInvTable;
     do
     {
-        *lpDst++ = -(static_cast<f32>(liIndex) * KF_INV_511 - 1.0f);   // fnmsubs
+        *lpDst++ = -(static_cast<f32>(liIndex) * 0.0019569471f - 1.0f);   // fnmsubs; 1/511 is ARTIST's literal at 0x820FEDA0
     } while (++liIndex < KU_TABLE_SIZE);
 }
 
@@ -198,11 +194,23 @@ void cParticleWaveFormTable::SawToothInvTableBuild()
 //   mSinTable[i] = sin((i / 511.0) * 2pi) * 0.5 + 0.5
 void cParticleWaveFormTable::SinTableBuild()
 {
-    f32* lpDst = mSinTable;
-    for (s32 i = 0; i < KU_TABLE_SIZE; ++i)
+    // DWARF ParticleWaveForm.cpp:247: locals i (:249) and lVal (:250); lVal carries every step (PS3 :254 the index, :255
+    // the 1/511 scale, math.h:717 the sine argument, :260 the fmadds). The last two steps are two statements: that is a
+    // byte finding, not a PS3 fact (the PS3 line table gives the fused multiply-add one line). Written as one expression
+    // `sin(..) * 0.5f + 0.5f` the XDK rewrites it to (x + 1.0f) * 0.5f (two constants, fadds + fmuls; toy compiles
+    // msgs/net-r61-toy3.py); separate statements keep ARTIST's single fmadds f0,f0,f31,f31 (0x8290A074).
+    // The file's invented named constants (KF_INV_511, KF_TWO_PI: DWARF lists no file-scope constant here) are literals
+    // now, so the XDK pools them as ARTIST's words and hoists them into f29..f31 as ARTIST does.
+    s32 i;
+    f32 lVal;
+    for (i = 0; i < KU_TABLE_SIZE; ++i)
     {
-        const f32 lfArg = static_cast<f32>(i) * KF_INV_511 * KF_TWO_PI;
-        *lpDst++ = static_cast<f32>(std::sin(lfArg)) * 0.5f + 0.5f;   // fmadds f0,f0,0.5,0.5
+        // 1/511 is ARTIST's literal at 0x820FEDA0 and 2pi the pooled literal at 0x82001C94.
+        lVal = static_cast<f32>(i) * 0.0019569471f;
+        lVal = static_cast<f32>(std::sin(lVal * 6.2831855f));
+        lVal = lVal * 0.5f;
+        lVal = lVal + 0.5f;
+        mSinTable[i] = lVal;
     }
 }
 

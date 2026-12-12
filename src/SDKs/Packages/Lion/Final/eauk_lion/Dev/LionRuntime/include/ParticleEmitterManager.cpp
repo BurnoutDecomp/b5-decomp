@@ -127,59 +127,44 @@ cParticleEmitter* cParticleEmitterManager::Register(cParticleDescriptor* apDescr
 // cParticleEmitterManager::RegisterSubEmitter @ 0x82913668
 cParticleEmitter* cParticleEmitterManager::RegisterSubEmitter(cParticleDescriptor* apDescriptor)
 {
+    // DWARF ParticleEmitterManager.cpp:220..:225: locals lpEmitter (:222), lpNext (:223), lpPrev (:224), lpEmit (:225); the
+    // PS3 line sequence (0xD42B14) is: lpEmitter = mpUsed (:227); while (lpEmitter) { lpNext = next (:232); if
+    // (apDescriptor->IsChildOf(*lpEmitter's descriptor)) break (:234); lpPrev = lpEmitter; lpEmitter = lpNext } then the
+    // free-list pop (:236..:261). ARTIST's one-level expansion of IsChildOf (parent test, then the call on the parent,
+    // 0x82913690..0x829136B8) is the XDK's own, as in UnRegister.
+    cParticleEmitter* lpEmitter = mpUsed;
+    cParticleEmitter* lpNext;
     cParticleEmitter* lpPrev = 0;
-    cParticleEmitter* lpEmit = mpUsed;
-    if (!lpEmit)
+    cParticleEmitter* lpEmit = 0;
+    while (lpEmitter != 0)
     {
-        return 0;
-    }
-
-    // Locate the used emitter this sub-emitter attaches under: the one whose descriptor is
-    // apDescriptor's parent, or a descriptor the parent is an ancestor of.
-    cParticleDescriptor* lpParent = apDescriptor->mpParent;
-    for (;;)
-    {
-        cParticleEmitter* lpNext = lpEmit->GetNextEmitter();
-        const cParticleDescriptor* lpEmitDes = lpEmit->GetDescriptor();
-        if (lpParent != 0 &&
-            (lpEmitDes == lpParent || lpParent->IsChildOf(*lpEmitDes)))
+        lpNext = lpEmitter->GetNextEmitter();
+        if (apDescriptor->IsChildOf(*lpEmitter->GetDescriptor()))
         {
-            break;  // insert ahead of lpEmit (i.e. after lpPrev)
+            lpEmit = mpFree;
+            if (lpEmit != 0)
+            {
+                mpFree = lpEmit->GetNextEmitter();   // read next BEFORE Init overwrites it
+                lpEmit->Init(apDescriptor);
+                lpEmit->SetActiveFlag(KU_EMITTER_ACTIVE);
+                if (lpPrev != 0)
+                {
+                    lpEmit->SetNext(lpPrev->GetNextEmitter());
+                    lpPrev->SetNext(lpEmit);
+                }
+                else
+                {
+                    lpEmit->SetNext(mpUsed);
+                    mpUsed = lpEmit;
+                }
+                ++mUsedCount;
+            }
+            return lpEmit;
         }
-
-        lpPrev = lpEmit;
-        lpEmit = lpNext;
-        if (!lpNext)
-        {
-            return 0;  // no parent emitter live
-        }
+        lpPrev = lpEmitter;
+        lpEmitter = lpNext;
     }
-
-    // Pop a fresh emitter off the free list.
-    cParticleEmitter* lpNew = mpFree;
-    if (!lpNew)
-    {
-        return 0;
-    }
-
-    mpFree = lpNew->GetNextEmitter();   // read next BEFORE Init overwrites it
-    lpNew->Init(apDescriptor);
-    lpNew->SetActiveFlag(KU_EMITTER_ACTIVE);
-
-    if (lpPrev != 0)
-    {
-        // Splice in after lpPrev (immediately before the matched emitter).
-        lpNew->SetNext(lpPrev->GetNextEmitter());
-        lpPrev->SetNext(lpNew);
-    }
-    else
-    {
-        // Matched the head of the used list: push onto the head.
-        lpNew->SetNext(mpUsed);
-        mpUsed = lpNew;
-    }
-    ++mUsedCount;
-    return lpNew;
+    return lpEmit;
 }
 
 // cParticleEmitterManager::Update @ 0x82915700

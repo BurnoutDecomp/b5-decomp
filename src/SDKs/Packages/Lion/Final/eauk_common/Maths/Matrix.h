@@ -88,12 +88,20 @@ struct cMatrix
     // ARTIST builds it with one vsel of two .rdata vectors, the select mask (FFFFFFFF x3, 0) at
     // 0x820FEBD0 and splat(1.0f) at 0x820FEBE0 (cParticleEmitter::SimulateParticlesInBucketGeneral
     // 0x8291219C..0x829121F4 and MatrixSimulationHelper::UpdateLocatorVelocity 0x8290DFC0..0x8290DFDC),
-    // not the scalar stores of SetTrans(FP32, FP32, FP32). The XDK does not pool a vector literal
-    // written as a brace initialiser or a union (it builds it with stores), so the two vectors are
-    // function-local constant arrays here and load with lvx.
+    // not the scalar stores of SetTrans(FP32, FP32, FP32).
+    //
+    // The two vectors are UNNAMED constants: no DWARF dump (Matrix.h, ParticleEmitter.cpp, Lion_Unity.cpp)
+    // lists a local, a file static or an extern for them, and the DWARF entry of SetTrans(cVector) has no
+    // body or variable hints. ARTIST pools them in .rdata as the 32 B run at 0x820FEBD0: the select mask
+    // (FFFFFFFF x3, 0) and splat(1.0f) at 0x820FEBE0. Toy compiles (msgs/net-r61-toy.py) of `wa = v; wa.w = 1`,
+    // the four scalar stores, vspltisw / vspltw and a brace-initialised __vector4 pool no such pair (the
+    // last builds each vector with four stfs), so function-local constant arrays stand in for ARTIST's
+    // pooled words and load with lvx. Their identifiers are provisional only.
     void SetTrans(cVector avTrans)
     {
+        // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x820FEBD0
         static const __declspec(align(16)) u32 kauSelectXYZ[4] = {0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0u};
+        // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x820FEBE0
         static const __declspec(align(16)) f32 kafOne[4] = {1.0f, 1.0f, 1.0f, 1.0f};
         __stvx(__vsel(__lvx(kafOne, 0), __lvx(&avTrans, 0), __lvx(kauSelectXYZ, 0)), &wa, 0);
     }

@@ -95,6 +95,8 @@ public:
     // calls (ARTIST keeps no out-of-line copy of any of them: Free expands them).
     void MatrixBucketFree(cMatrix* apMats);
     void VectorBucketFree(cVector* apVecs);
+    // DWARF ParticleBucketManager.h:80: the bit read VectorBucketAlloc expands (ARTIST keeps no copy).
+    u32 GetVectorBucketActiveBit(u32 aIndex) const;
     void SetVectorBucketActiveBit(u32 aIndex, u32 aBit);
     void SetMatrixBucketActiveBit(u32 aIndex, u32 aBit);
 

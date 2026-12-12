@@ -359,35 +359,32 @@ void cParticleBucketManager::SetMatrixBucketActiveBit(u32 aIndex, u32 aBit)
 // cParticleBucketManager::VectorBucketAlloc @ 0x8290CDD8
 cVector* cParticleBucketManager::VectorBucketAlloc()
 {
-    u32 lIndex = mVectorBucketCount;
-    if (lIndex == 0)
+    // DWARF ParticleBucketManager.cpp:594: locals i (:597), lpVecs (:599) and, in the claim scope, lpBase (:611); calls
+    // GetVectorBucketActiveBit (:80 in the header) and SetVectorBucketActiveBit, both expanded (PS3 0xD20580: the walk
+    // runs while i != 0 && lpVecs == 0, counting i down before each bit test).
+    u32 i = mVectorBucketCount;
+    cVector* lpVecs = 0;
+    while (i != 0 && lpVecs == 0)
     {
-        return 0;
-    }
-
-    cVector* lpResult = 0;
-    s32 lByteOffset = static_cast<s32>(lIndex * KU_VECTOR_BUCKET_STRIDE);
-    do
-    {
-        if (lpResult)
+        --i;
+        if (GetVectorBucketActiveBit(i) == 0)
         {
-            return lpResult;
-        }
-
-        --lIndex;
-        lByteOffset -= static_cast<s32>(KU_VECTOR_BUCKET_STRIDE);
-
-        u32 lBit = 1u << (31u - (lIndex & 0x1Fu));
-        if ((mpVectorBucketActiveBits[lIndex >> 5] & lBit) == 0)
-        {
-            lpResult = reinterpret_cast<cVector*>(
-                reinterpret_cast<u8*>(mpMatrices) + lByteOffset);
-            mpVectorBucketActiveBits[lIndex >> 5] |= lBit;
+            // The pool pointer is DWARF's cMatrix* mpMatrices (h:96) and the claim scope's lpBase is a U8* (cpp:611):
+            // the byte base is the cast of the matrix pool (ARTIST 0x8290CE2C loads +0x20 once).
+            u8* lpBase = reinterpret_cast<u8*>(mpMatrices);
+            // lpVecs is DWARF's cVector* (cpp:599); a vector bucket is KU_VECTOR_BUCKET_STRIDE bytes (ARTIST 0x8290CDEC: i << 8).
+            lpVecs = reinterpret_cast<cVector*>(lpBase + i * KU_VECTOR_BUCKET_STRIDE);
+            SetVectorBucketActiveBit(i, 1);
         }
     }
-    while (lIndex != 0);
 
-    return lpResult;
+    return lpVecs;
+}
+
+// DWARF ParticleBucketManager.h:80 / .cpp:647, no locals: the occupancy bit of one vector bucket (ARTIST 0x8290CE0C..0x8290CE20).
+u32 cParticleBucketManager::GetVectorBucketActiveBit(u32 aIndex) const
+{
+    return mpVectorBucketActiveBits[aIndex >> 5] & (1u << (31u - (aIndex & 0x1Fu)));
 }
 
 // ------------------------------------------------------------------------------------------------

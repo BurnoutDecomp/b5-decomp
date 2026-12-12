@@ -19,18 +19,8 @@
 
 #include "types.hpp"
 
-namespace
-{
-    // The Lion scalar 2-argument max helper (fmax2 in the DecFIGS locals). The X360
-    // implements it as `fsel(a - b, a, b)` == `(a - b) >= 0 ? a : b`, i.e. max(a, b)
-    // with ties resolving to the first operand. Reproduced exactly so the fsel semantics
-    // (including the sign-of-difference tie/NaN behaviour) match. File-local until the
-    // real Lion math helper is homed.
-    inline FP32 fmax2(FP32 afA, FP32 afB)
-    {
-        return (afA - afB) >= 0.0f ? afA : afB;
-    }
-}
+// fmax2 is DecFIGS' InlineMathsUtils.h:81 helper (the same fsel as the file-local copy this replaces).
+#include "SDKs/Packages/Lion/Final/eauk_common/Maths/InlineMathsUtils.h"
 
 // cLionParticleEffect::Build @ 0x8290EF28.
 // Finalise every descriptor in the chain: set/clear the descriptor's "3D geometry" flag
