@@ -37,9 +37,7 @@
 // before invoking the native (X360 globals dword_8324E760 = count = the shared
 // gAptActionInterpreter.mOperandStack.mnTop, off_8324E768 = array = its mOperandStack.mppItems). Defined
 // in AptGlobals.cpp. The i-th argument (i=0 = the last pushed) is
-// gppAptNativeArgStack[gnAptNativeArgCount-1-i].
-extern AptValue** gppAptNativeArgStack;   // off_8324E768
-extern int        gnAptNativeArgCount;    // dword_8324E760
+// gAptActionInterpreter.stackAt(i).
 extern AptActionInterpreter gAptActionInterpreter;
 
 // The shared "undefined" value (off_8324D814). Defined in AptGlobals.cpp; built
@@ -286,9 +284,9 @@ AptValue* AptString::sMethod_slice(AptString* pThis, int nArgCount)
     int nStart = -1;
     int nEnd   = 9999999;
     if (nArgCount >= 1)
-        nStart = gppAptNativeArgStack[gnAptNativeArgCount - 1]->toInteger();
+        nStart = gAptActionInterpreter.stackAt(0)->toInteger();
     if (nArgCount >= 2)
-        nEnd   = gppAptNativeArgStack[gnAptNativeArgCount - 2]->toInteger();
+        nEnd   = gAptActionInterpreter.stackAt(1)->toInteger();
 
     EAStringC strThis;
     pThis->toString(&strThis);
@@ -321,9 +319,9 @@ AptValue* AptString::sMethod_substring(AptString* pThis, int nArgCount)
     int nStart = -1;
     int nEnd   = 9999999;
     if (nArgCount >= 1)
-        nStart = gppAptNativeArgStack[gnAptNativeArgCount - 1]->toInteger();
+        nStart = gAptActionInterpreter.stackAt(0)->toInteger();
     if (nArgCount >= 2)
-        nEnd   = gppAptNativeArgStack[gnAptNativeArgCount - 2]->toInteger();
+        nEnd   = gAptActionInterpreter.stackAt(1)->toInteger();
 
     if (nStart > nEnd)
     {
@@ -370,9 +368,9 @@ AptValue* AptString::sMethod_substr(AptString* pThis, int nArgCount)
     int nStart  = -1;
     int nLength = 9999999;   // no length arg -> run to the end (PS3 one-arg UTF8_Mid)
     if (nArgCount >= 1)
-        nStart  = gppAptNativeArgStack[gnAptNativeArgCount - 1]->toInteger();
+        nStart  = gAptActionInterpreter.stackAt(0)->toInteger();
     if (nArgCount >= 2)
-        nLength = gppAptNativeArgStack[gnAptNativeArgCount - 2]->toInteger();
+        nLength = gAptActionInterpreter.stackAt(1)->toInteger();
 
     EAStringC strThis;
     pThis->toString(&strThis);
@@ -421,9 +419,9 @@ AptValue* AptString::sMethod_split(AptString* pThis, int nArgCount)
 
     int nLimit = 999999;
     EAStringC strSeparator;
-    gppAptNativeArgStack[gnAptNativeArgCount - 1]->toString(&strSeparator);
+    gAptActionInterpreter.stackAt(0)->toString(&strSeparator);
     if (nArgCount >= 2)
-        nLimit = gppAptNativeArgStack[gnAptNativeArgCount - 2]->toInteger();
+        nLimit = gAptActionInterpreter.stackAt(1)->toInteger();
 
     const EAStringC& strSource = *pThis->c_string()->GetInternalString();
     const int nSeparatorLength = static_cast<int>(strSeparator.GetLength());

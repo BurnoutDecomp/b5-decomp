@@ -144,23 +144,16 @@ namespace CgsGraphics
             return rw::math::vpu::Normalize(lrA);
         }
 
-        inline Vector3 RowXYZ(const Vector4& lrRow)
-        {
-            Vector3 lvOut(0.0f, 0.0f, 0.0f);
-            lvOut.Set(lrRow.GetX(), lrRow.GetY(), lrRow.GetZ());
-            return lvOut;
-        }
-
         // The shared inlined head of both frustum writers (see the banner):
         // world right/up/dir basis + eye from the view matrix inverse.
         struct CameraWorldBasis { Vector3 mRight, mUp, mDir, mEye; };
 
-        CameraWorldBasis ComputeWorldBasisAndEye(const Matrix44& lrView)
+        CameraWorldBasis ComputeWorldBasisAndEye(const Matrix44Affine& lrView)
         {
-            const Vector3 lvRow0 = RowXYZ(lrView.xAxis);
-            const Vector3 lvRow1 = RowXYZ(lrView.yAxis);
-            const Vector3 lvRow2 = RowXYZ(lrView.zAxis);
-            const Vector3 lvRowW = RowXYZ(lrView.wAxis);
+            const Vector3 lvRow0 = lrView.xAxis;
+            const Vector3 lvRow1 = lrView.yAxis;
+            const Vector3 lvRow2 = lrView.zAxis;
+            const Vector3 lvRowW = lrView.wAxis;
 
             const Vector3 lvC12 = Cross3(lvRow1, lvRow2);
             const Vector3 lvC20 = Cross3(lvRow2, lvRow0);
@@ -403,10 +396,10 @@ namespace CgsGraphics
         const f32 KF_TWO = 2.0f;   // flt_82001D9C (0x40000000)
         const VecFloat lvTwo(KF_TWO);
 
-        const Vector4& lX = mView.xAxis;   // lvx128 +0x00
-        const Vector4& lY = mView.yAxis;   // lvx128 +0x10
-        const Vector4& lZ = mView.zAxis;   // lvx128 +0x20
-        const Vector4& lW = mView.wAxis;   // lvx128 +0x30
+        const Vector4 lX(mView.xAxis.GetVector());   // lvx128 +0x00
+        const Vector4 lY(mView.yAxis.GetVector());   // lvx128 +0x10
+        const Vector4 lZ(mView.zAxis.GetVector());   // lvx128 +0x20
+        const Vector4 lW(mView.wAxis.GetVector());   // lvx128 +0x30
 
         const Vector4 lZCrossX = FrustumVertexCross(lZ, lX);
         const Vector4 lYCrossZ = FrustumVertexCross(lY, lZ);
@@ -549,22 +542,7 @@ namespace CgsGraphics
         maProjectionScalars[7] = lfNearClipPlane;  // m_nearClipPlane
         maProjectionScalars[8] = lfFarClipPlane;   // m_farClipPlane
 
-        {
-            const Vector4 lAggregateValue ( 1.0f, 0.0f, 0.0f, 0.0f );
-            mView.xAxis = lAggregateValue;
-        }
-        {
-            const Vector4 lAggregateValue ( 0.0f, 1.0f, 0.0f, 0.0f );
-            mView.yAxis = lAggregateValue;
-        }
-        {
-            const Vector4 lAggregateValue ( 0.0f, 0.0f, 1.0f, 0.0f );
-            mView.zAxis = lAggregateValue;
-        }
-        {
-            const Vector4 lAggregateValue ( 0.0f, 0.0f, 0.0f, 0.0f );
-            mView.wAxis = lAggregateValue;
-        }
+        mView.SetIdentity();
 
         SetFovHorizontal(lfFovHorizontal);
     }
@@ -902,23 +880,23 @@ namespace CgsGraphics
 
         // Narrow into the float view rows (w lanes zero), then rebuild the VP.
         {
-            const Vector4 lAggregateValue ( static_cast<f32>(maClipState[0]),  static_cast<f32>(maClipState[1]),
-                               static_cast<f32>(maClipState[2]),  0.0f );
+            const Vector3 lAggregateValue ( static_cast<f32>(maClipState[0]),  static_cast<f32>(maClipState[1]),
+                               static_cast<f32>(maClipState[2]) );
             mView.xAxis = lAggregateValue;
         }
         {
-            const Vector4 lAggregateValue ( static_cast<f32>(maClipState[4]),  static_cast<f32>(maClipState[5]),
-                               static_cast<f32>(maClipState[6]),  0.0f );
+            const Vector3 lAggregateValue ( static_cast<f32>(maClipState[4]),  static_cast<f32>(maClipState[5]),
+                               static_cast<f32>(maClipState[6]) );
             mView.yAxis = lAggregateValue;
         }
         {
-            const Vector4 lAggregateValue ( static_cast<f32>(maClipState[8]),  static_cast<f32>(maClipState[9]),
-                               static_cast<f32>(maClipState[10]), 0.0f );
+            const Vector3 lAggregateValue ( static_cast<f32>(maClipState[8]),  static_cast<f32>(maClipState[9]),
+                               static_cast<f32>(maClipState[10]) );
             mView.zAxis = lAggregateValue;
         }
         {
-            const Vector4 lAggregateValue ( static_cast<f32>(maClipState[12]), static_cast<f32>(maClipState[13]),
-                               static_cast<f32>(maClipState[14]), 0.0f );
+            const Vector3 lAggregateValue ( static_cast<f32>(maClipState[12]), static_cast<f32>(maClipState[13]),
+                               static_cast<f32>(maClipState[14]) );
             mView.wAxis = lAggregateValue;
         }
 
@@ -998,9 +976,6 @@ namespace CgsGraphics
     // implementation below calls that same affine multiply directly.
     void Camera::UpdateViewProjectionMatrix()
     {
-        const Matrix44Affine lView(
-            Vector3(mView.xAxis.GetVector()), Vector3(mView.yAxis.GetVector()),
-            Vector3(mView.zAxis.GetVector()), Vector3(mView.wAxis.GetVector()));
-        mViewProjection = rw::math::vpu::Mult(lView, mProjection);
+        mViewProjection = rw::math::vpu::Mult(mView, mProjection);
     }
 }

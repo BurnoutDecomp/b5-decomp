@@ -5,7 +5,7 @@
 // is an ActionScript native-method callback the apt VM's CallMethod dispatch
 // invokes as f(pContext, nArgCount), where pContext is the AptCIH the method was
 // called on; arguments are read off the global native-method argument stack
-// (gppAptNativeArgStack[gnAptNativeArgCount-1-i], i=0 the last pushed), and the
+// (gAptActionInterpreter.stackAt(i), i=0 the last pushed), and the
 // result is an AptValue* (the shared `undefined` singleton when there is none).
 //
 // This file carries the subset whose callees are all already homed as named APIs
@@ -104,14 +104,12 @@ extern AptCharacter* findCharacterInLibrary(AptCIH* pNode, EAStringC* pName, cha
              // dword_8324E8AC
 
 // ---------------------------------------------------------------------------
-// The global native-method arg stack (X360 off_8324E768 = gAptActionInterpreter.
-// mOperandStack.mppItems, dword_8324E760 = its mOperandStack.mnTop). Storage HOMED in AptGlobals.cpp; the
-// VM native-call dispatch (AptActionInterpreterInterpHelpers.cpp) fills them around
-// each native call. The i-th AS argument (i=0 = last pushed) is
-// gppAptNativeArgStack[gnAptNativeArgCount - 1 - i].
+// The process-wide AS VM (storage HOMED in AptGlobals.cpp, &dword_8324E760). The natives
+// read their arguments off its operand stack (X360 off_8324E768 / dword_8324E760 =
+// mOperandStack.mppItems / mnTop): the i-th AS argument (i=0 = last pushed) is
+// gAptActionInterpreter.stackAt(i).
 // ---------------------------------------------------------------------------
-extern AptValue** gppAptNativeArgStack;   // off_8324E768
-extern int        gnAptNativeArgCount;    // dword_8324E760
+extern AptActionInterpreter gAptActionInterpreter;   // &dword_8324E760
 
 // The shared "undefined" value (off_8324D814; storage HOMED in AptGlobals.cpp).
 extern AptValue* gpUndefinedValue;
@@ -227,7 +225,7 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_setMask(AptValue* pContext, int nA
     if (nArgCount != 1 && pContext->isCIH())
         return gpUndefinedValue;
 
-    AptValue* const pArg = gppAptNativeArgStack[gnAptNativeArgCount - 1];
+    AptValue* const pArg = gAptActionInterpreter.stackAt(0);
     if (pArg->isCIH() && pArg->getIsDefined())   // defined clip OR defined CIHNone (asm has no vtbl re-test)
     {
         // The receiver is the MASTER; SetMask takes the slave node it masks.
@@ -259,7 +257,6 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_setMask(AptValue* pContext, int nA
 //     `if (v14 == 1) SetDirtyState(1,1)` where v14 = bPlay != 0).
 // Returns the shared undefined singleton (off_8324D814) either way.
 // ---------------------------------------------------------------------------
-extern AptActionInterpreter gAptActionInterpreter;   // dword_8324E760 (the AS VM)
 
 AptValue* AptCIH::_gotoAndX(AptValue* pContext, int nArgCount, int bPlay)
 {
@@ -489,10 +486,8 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_removeTextField(AptValue* pContext
 // built). The X360 passes its base address (&dword_8324E760 == the interpreter's
 // mOperandStack.mnTop slot [c:0x00]) as the `this` to the clone/loadVariables behavioural
 // entry points below; declared as the extern global so the calls keep the exact
-// shape. (The same singleton whose stacks back gppAptNativeArgStack /
-// gnAptNativeArgCount above.)
+// shape. (The same singleton whose operand stack the natives above read.)
 // ---------------------------------------------------------------------------
-extern AptActionInterpreter gAptActionInterpreter;   // &dword_8324E760
 
 // AptActionInterpreter::_doCloneSprite (the AS duplicateMovieClip core; homed in
 // AptActionInterpreterInterpHelpers.cpp). Canonical signature (interpreter, AptCIH*
@@ -514,11 +509,11 @@ extern AptActionInterpreter gAptActionInterpreter;   // &dword_8324E760
 // ===========================================================================
 AptValue* AptCIHNativeFunctionHelper::sMethod_duplicateMovieClip(AptValue* pContext, int nArgCount)
 {
-    AptValue* const pNameValue = gppAptNativeArgStack[gnAptNativeArgCount - 1];        // arg 0: new name
+    AptValue* const pNameValue = gAptActionInterpreter.stackAt(0);        // arg 0: new name
     AptValue* const pInitObject = (nArgCount < 3)                                       // arg 2: optional init object
         ? 0
-        : gppAptNativeArgStack[gnAptNativeArgCount - 3];
-    const int nDepth = gppAptNativeArgStack[gnAptNativeArgCount - 2]->toInteger();      // arg 1: AS depth
+        : gAptActionInterpreter.stackAt(2);
+    const int nDepth = gAptActionInterpreter.stackAt(1)->toInteger();      // arg 1: AS depth
 
         return gAptActionInterpreter._doCloneSprite(
                                               static_cast<AptCIH*>(pContext), 0, pContext,
@@ -537,7 +532,7 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_loadVariables(AptValue* pContext, 
     if (nArgCount > 0)
     {
         EAStringC strURL;                                                     // the X360 &unk_82F72FF8 empty sentinel
-        gppAptNativeArgStack[gnAptNativeArgCount - 1]->toString(&strURL);     // arg 0 -> the URL
+        gAptActionInterpreter.stackAt(0)->toString(&strURL);     // arg 0 -> the URL
         gAptActionInterpreter.loadVariables(pContext, 0, &strURL);
     }
     return gpUndefinedValue;
@@ -562,7 +557,7 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_hitTest(AptValue* pContext, int nA
 
     if (nArgCount == 1)
     {
-        AptValue* const pTarget = gppAptNativeArgStack[gnAptNativeArgCount - 1];   // arg 0: the other clip
+        AptValue* const pTarget = gAptActionInterpreter.stackAt(0);   // arg 0: the other clip
         nResult = 0;
         if (pTarget->isCIH(true))
         {
@@ -585,10 +580,10 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_hitTest(AptValue* pContext, int nA
     }
     else
     {
-        const float fX = gppAptNativeArgStack[gnAptNativeArgCount - 1]->toFloat();   // arg 0: x
-        const float fY = gppAptNativeArgStack[gnAptNativeArgCount - 2]->toFloat();   // arg 1: y
+        const float fX = gAptActionInterpreter.stackAt(0)->toFloat();   // arg 0: x
+        const float fY = gAptActionInterpreter.stackAt(1)->toFloat();   // arg 1: y
 
-        if (nArgCount > 2 && gppAptNativeArgStack[gnAptNativeArgCount - 3]->toInteger())
+        if (nArgCount > 2 && gAptActionInterpreter.stackAt(2)->toInteger())
         {
             nResult = AptShapeHitTest(pContext, fX, fY);   // arg 2 truthy -> shape-precise
         }
@@ -616,7 +611,7 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_localToGlobal(AptValue* pContext, 
     if (nArgCount == 0)
         return gpUndefinedValue;
 
-    AptValue* const pPoint = gppAptNativeArgStack[gnAptNativeArgCount - 1];   // arg 0: the point object
+    AptValue* const pPoint = gAptActionInterpreter.stackAt(0);   // arg 0: the point object
 
     // The point object's "x"/"y" property keys (X360 unk_82143BF4 / unk_82143BF8).
     EAStringC strKeyX("x");
@@ -687,7 +682,7 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_getBounds(AptValue* pContext, int 
     AptValue* pSpaceValue = pContext;
     if (nArgCount == 1)
     {
-        AptValue* const pArg = gppAptNativeArgStack[gnAptNativeArgCount - 1];   // arg 0: target space
+        AptValue* const pArg = gAptActionInterpreter.stackAt(0);   // arg 0: target space
         if (!pArg->getIsDefined())
             return gpUndefinedValue;
         pSpaceValue = pArg;
@@ -739,7 +734,7 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_setTextFormat(AptValue* pContext, 
     if (nArgCount > 3)
         return gpUndefinedValue;
 
-    AptValue* const pArg = gppAptNativeArgStack[gnAptNativeArgCount - 1];   // arg 0: the TextFormat
+    AptValue* const pArg = gAptActionInterpreter.stackAt(0);   // arg 0: the TextFormat
     if (!pArg->isTextFormat())   // (defined-bit) && meValueType == AptVFT_TextFormat (0x1C)
         return gpUndefinedValue;
 
@@ -847,7 +842,7 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_swapDepths(AptValue* pContext, int
     if (nArgCount != 1 && pContext->isCIH())
         return gpUndefinedValue;
 
-    AptValue* const pArg = gppAptNativeArgStack[gnAptNativeArgCount - 1];   // arg 0: the swap target
+    AptValue* const pArg = gAptActionInterpreter.stackAt(0);   // arg 0: the swap target
 
     // The parent's child display-list state (parent->charInst->mDisplayList head),
     // reinterpreted as its AptDisplayListState (both are a lone AptCIH* head).
@@ -950,8 +945,8 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_createEmptyMovieClip(AptValue* pCo
     if (nArgCount != 2)
         return gpUndefinedValue;
 
-    AptValue* const pNameArg  = gppAptNativeArgStack[gnAptNativeArgCount - 1];
-    AptValue* const pDepthArg = gppAptNativeArgStack[gnAptNativeArgCount - 2];
+    AptValue* const pNameArg  = gAptActionInterpreter.stackAt(0);
+    AptValue* const pDepthArg = gAptActionInterpreter.stackAt(1);
     const int nDepth = pDepthArg->toInteger();
 
     EAStringC lName;
@@ -984,11 +979,11 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_createEmptyMovieClip(AptValue* pCo
 // ===========================================================================
 AptValue* AptCIHNativeFunctionHelper::sMethod_attachMovie(AptValue* pContext, int nArgCount)
 {
-    AptValue* const pLibName = gppAptNativeArgStack[gnAptNativeArgCount - 1];
-    AptValue* const pNewName = gppAptNativeArgStack[gnAptNativeArgCount - 2];
-    AptValue* const pDepth   = gppAptNativeArgStack[gnAptNativeArgCount - 3];
+    AptValue* const pLibName = gAptActionInterpreter.stackAt(0);
+    AptValue* const pNewName = gAptActionInterpreter.stackAt(1);
+    AptValue* const pDepth   = gAptActionInterpreter.stackAt(2);
     AptValue* const pInitObj = (nArgCount < 4) ? 0
-                                               : gppAptNativeArgStack[gnAptNativeArgCount - 4];
+                                               : gAptActionInterpreter.stackAt(3);
 
     EAStringC lLibName;
     pLibName->toString(&lLibName);
@@ -1035,12 +1030,12 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_createTextField(AptValue* pContext
     if (nArgCount != 6)
         return gpUndefinedValue;
 
-    AptValue* const pName   = gppAptNativeArgStack[gnAptNativeArgCount - 1];
-    AptValue* const pDepth  = gppAptNativeArgStack[gnAptNativeArgCount - 2];
-    AptValue* const pX      = gppAptNativeArgStack[gnAptNativeArgCount - 3];
-    AptValue* const pY      = gppAptNativeArgStack[gnAptNativeArgCount - 4];
-    AptValue* const pWidth  = gppAptNativeArgStack[gnAptNativeArgCount - 5];
-    AptValue* const pHeight = gppAptNativeArgStack[gnAptNativeArgCount - 6];
+    AptValue* const pName   = gAptActionInterpreter.stackAt(0);
+    AptValue* const pDepth  = gAptActionInterpreter.stackAt(1);
+    AptValue* const pX      = gAptActionInterpreter.stackAt(2);
+    AptValue* const pY      = gAptActionInterpreter.stackAt(3);
+    AptValue* const pWidth  = gAptActionInterpreter.stackAt(4);
+    AptValue* const pHeight = gAptActionInterpreter.stackAt(5);
 
     const int    nDepth  = pDepth->toInteger();
     const double fX      = pX->toFloat();
@@ -1090,7 +1085,7 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_createTextField(AptValue* pContext
 // ===========================================================================
 AptValue* AptCIHNativeFunctionHelper::sMethod_loadMovie(AptValue* pContext, int /*nArgCount*/)
 {
-    AptValue* const pUrlArg = gppAptNativeArgStack[gnAptNativeArgCount - 1];
+    AptValue* const pUrlArg = gAptActionInterpreter.stackAt(0);
     EAStringC lUrl;
     pUrlArg->toString(&lUrl);
 

@@ -231,9 +231,8 @@ extern AptActionInterpreter gAptActionInterpreter;
 // the interpreter's native-call dispatch (AptActionInterpreterInterpHelpers.cpp
 // saves/installs X360 off_8324E768 = gAptActionInterpreter.mOperandStack.mppItems, dword_8324E760
 // = its mOperandStack.mnTop around each native call). The i-th AS argument (i=0 = last pushed) is
-// gppAptNativeArgStack[gnAptNativeArgCount - 1 - i].
-extern AptValue** gppAptNativeArgStack;   // off_8324E768
-extern int        gnAptNativeArgCount;    // dword_8324E760
+// gAptActionInterpreter.stackAt(i).
+extern AptActionInterpreter gAptActionInterpreter;   // AptGlobals.cpp (&dword_8324E760)
 
 // @0x82AED118 -- Array.prototype.push: append every argument to the end of the
 // array and return the new length (boxed as an AptInteger).
@@ -243,7 +242,7 @@ AptValue* AptArray::sMethod_push(AptArray* pThis, int nArgCount)
         return gpUndefinedValue;
 
     for (int i = 0; i < nArgCount; ++i)
-        pThis->set(pThis->length(), gppAptNativeArgStack[gnAptNativeArgCount - 1 - i]);
+        pThis->set(pThis->length(), gAptActionInterpreter.stackAt(i));
 
     return AptInteger::Create(pThis->length());
 }
@@ -312,7 +311,7 @@ AptValue* AptArray::sMethod_unshift(AptArray* pThis, int nArgCount)
             // The memmove duplicated this pointer into a higher slot; clear the
             // front slot so set()'s SetAt does not Release the live element.
             pThis->mpArray[i] = 0;
-            pThis->set(i, gppAptNativeArgStack[gnAptNativeArgCount - 1 - i]);
+            pThis->set(i, gAptActionInterpreter.stackAt(i));
         }
     }
 
@@ -332,14 +331,14 @@ AptValue* AptArray::sMethod_slice(AptArray* pThis, int nArgCount)
 
     if (nArgCount > 0)
     {
-        nStart = gppAptNativeArgStack[gnAptNativeArgCount - 1]->toInteger();
+        nStart = gAptActionInterpreter.stackAt(0)->toInteger();
         if (nStart < 0)
             nStart = pThis->length() + nStart;
     }
 
     if (nArgCount > 1)
     {
-        nEnd = gppAptNativeArgStack[gnAptNativeArgCount - 2]->toInteger();
+        nEnd = gAptActionInterpreter.stackAt(1)->toInteger();
         if (nEnd < 0)
             nEnd = pThis->length() + nEnd;
         else if (nEnd > pThis->length())
@@ -364,11 +363,11 @@ AptValue* AptArray::sMethod_splice(AptArray* pThis, int nArgCount)
     // Requires an array and a defined start argument.
     if (!pThis->isArray()
         || nArgCount <= 0
-        || !gppAptNativeArgStack[gnAptNativeArgCount - 1]->getIsDefined())
+        || !gAptActionInterpreter.stackAt(0)->getIsDefined())
         return gpUndefinedValue;
 
     // start (clamped into [0, length]).
-    int nStart = gppAptNativeArgStack[gnAptNativeArgCount - 1]->toInteger();
+    int nStart = gAptActionInterpreter.stackAt(0)->toInteger();
     if (nStart < 0)
     {
         nStart = pThis->length() + nStart;
@@ -382,9 +381,9 @@ AptValue* AptArray::sMethod_splice(AptArray* pThis, int nArgCount)
     int nDeleteCount = pThis->length() - nStart;
     if (nArgCount > 1)
     {
-        if (!gppAptNativeArgStack[gnAptNativeArgCount - 2]->getIsDefined())
+        if (!gAptActionInterpreter.stackAt(1)->getIsDefined())
             return gpUndefinedValue;
-        nDeleteCount = gppAptNativeArgStack[gnAptNativeArgCount - 2]->toInteger();
+        nDeleteCount = gAptActionInterpreter.stackAt(1)->toInteger();
         if (nDeleteCount > pThis->length() - nStart)
             nDeleteCount = pThis->length() - nStart;
     }
@@ -439,7 +438,7 @@ AptValue* AptArray::sMethod_splice(AptArray* pThis, int nArgCount)
             // that was just memmoved (and is still owned at its new home).
             pThis->mpArray[nStart + k] = 0;
             pThis->set(nStart + k,
-                       gppAptNativeArgStack[gnAptNativeArgCount - k - 3]);
+                       gAptActionInterpreter.stackAt(k + 2));
         }
     }
 
@@ -463,7 +462,7 @@ AptValue* AptArray::sMethod_concat(AptArray* pThis, int nArgCount)
     // 2) the arguments, top of the native arg stack first.
     for (int nArg = 0; nArg < nArgCount; ++nArg)
     {
-        AptValue* pArg = gppAptNativeArgStack[gnAptNativeArgCount - 1 - nArg];
+        AptValue* pArg = gAptActionInterpreter.stackAt(nArg);
         if (pArg->isArray())
         {
             AptArray* pArgArray = static_cast<AptArray*>(pArg);
@@ -528,7 +527,7 @@ AptValue* AptArray::sMethod_join(AptArray* pThis, int nArgCount)
     const char* szSeparator;
     if (nArgCount > 0)
     {
-        gppAptNativeArgStack[gnAptNativeArgCount - 1]->toString(&strSeparator);
+        gAptActionInterpreter.stackAt(0)->toString(&strSeparator);
         szSeparator = strSeparator.GetBuffer();
     }
     else
@@ -727,7 +726,7 @@ AptValue* AptArray::sMethod_sort(AptArray* pThis, int nArgCount)
     {
         pfnCompare = reinterpret_cast<int (*)(const void*, const void*)>(&AptArray::scriptFunctionSortFunc);
         // Latch the script compare function (top of the native-arg stack).
-        gpSortScriptFunction = gppAptNativeArgStack[gnAptNativeArgCount - 1];
+        gpSortScriptFunction = gAptActionInterpreter.stackAt(0);
         // X360 @0x82AED448: dword_8324E3FC = *(func + 0x20) -- the function value's
         // bound CIH (AptScriptFunctionBase::mpCIH, console +0x20), read by name
         // through GetCIH(); scriptFunctionSortFunc passes it to callFunction as the
@@ -752,7 +751,7 @@ AptValue* AptArray::sMethod_sortOn(AptArray* pThis, int nArgCount)
     {
         // Stringify the field-name argument (top of the native-arg stack) into the
         // shared sortOn field-name string.
-        gppAptNativeArgStack[gnAptNativeArgCount - 1]->toString(&gAptSortOnField);
+        gAptActionInterpreter.stackAt(0)->toString(&gAptSortOnField);
 
         qsort(pThis->mpArray, pThis->mnLength, sizeof(AptValue*),
               reinterpret_cast<int (*)(const void*, const void*)>(&AptArray::defaultSortOnCompareFunc));

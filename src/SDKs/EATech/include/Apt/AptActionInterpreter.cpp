@@ -132,12 +132,10 @@ void AptActionInterpreter::stackPushIndirect(AptValue* pValue)
 // dispatch handlers and the builtins reuse it; declared extern here too.
 extern AptValue* gpUndefinedValue;
 
-// The global native-method arg stack (X360 off_8324E768 = gAptActionInterpreter.mOperandStack.mppItems,
-// dword_8324E760 = its mOperandStack.mnTop; defined in AptGlobals.cpp, published per native call
-// by CallFunctionDispatch). The i-th AS argument (i=0 = last pushed) is
-// gppAptNativeArgStack[gnAptNativeArgCount-1-i].
-extern AptValue** gppAptNativeArgStack;   // off_8324E768
-extern int        gnAptNativeArgCount;    // dword_8324E760
+// The natives read their arguments off the interpreter's own operand stack
+// (ARTIST off_8324E768 / dword_8324E760 are gAptActionInterpreter.mOperandStack.mppItems / mnTop,
+// at 0x8324E760). The i-th AS argument (i=0 = last pushed) is gAptActionInterpreter.stackAt(i).
+extern AptActionInterpreter gAptActionInterpreter;   // AptGlobals.cpp (&dword_8324E760)
 
 // ARTIST loads the prefix pointer at 0x82F7300C and scans the string at 0x82144A40.
 const char* FSCOMMAND = "FSCommand:";
@@ -502,7 +500,7 @@ AptValue* AptActionInterpreter::cbCallMethod_setInterval(AptValue* /*pThis*/, in
     // Per the asm (r6 = arg[count-1]): the CALLBACK is at native-arg depth count-1, and
     // the defined-guard tests THAT slot (it is bound as the timer callback). The period
     // (count-2, r28) is read + toFloat'd inside the interval-table setup.
-    AptValue* pCallback = gppAptNativeArgStack[gnAptNativeArgCount - 1];
+    AptValue* pCallback = gAptActionInterpreter.stackAt(0);
     if (!pCallback->getIsDefined())
         return gpUndefinedValue;
     return SetIntervalImpl(pCallback, nArgCount);   // the interval-table setup body
@@ -510,7 +508,7 @@ AptValue* AptActionInterpreter::cbCallMethod_setInterval(AptValue* /*pThis*/, in
 
 AptValue* AptActionInterpreter::cbCallMethod_clearInterval(AptValue* /*pThis*/, int /*nArgCount*/)
 {
-    AptValue* pIdArg = gppAptNativeArgStack[gnAptNativeArgCount - 1];
+    AptValue* pIdArg = gAptActionInterpreter.stackAt(0);
     if (pIdArg->getIsDefined())
         ClearIntervalImpl(pIdArg->toInteger());   // the interval-table teardown body
     return gpUndefinedValue;

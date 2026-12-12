@@ -35,6 +35,7 @@
 #include "SDKs/EATech/include/Apt/AptNativeFunction.h"    // the cached native methods
 #include "SDKs/EATech/include/Apt/AptNativeHash.h"        // Lookup / Set on the built Object
 #include "SDKs/EATech/include/Apt/AptValue/AptInteger.h"  // AptInteger::Create
+#include "SDKs/EATech/include/Apt/AptActionInterpreter.h"  // gAptActionInterpreter.stackAt (the native arguments)
 
 #include <new>       // placement new (the lazily-built method singletons)
 #include <string.h>  // _stricmp (the case-insensitive member-name compare)
@@ -45,13 +46,10 @@
 // AptArray.h, but this TU does not include it -- declare it here.)
 extern AptValue* gpUndefinedValue;
 
-// The native ActionScript method argument stack. setTransform reads its single
-// Object argument off the top of this stack (X360 globals dword_8324E760 = count,
-// off_8324E768 = array). Defined in AptGlobals.cpp; the interpreter's native-call
-// dispatch (AptActionInterpreterInterpHelpers.cpp) publishes the operand stack
-// through them around each native call.
-extern AptValue** gppAptNativeArgStack;   // off_8324E768
-extern int        gnAptNativeArgCount;    // dword_8324E760
+// The native ActionScript method arguments. setTransform reads its single Object
+// argument off the top of the interpreter's operand stack (X360 dword_8324E760 /
+// off_8324E768 are gAptActionInterpreter.mOperandStack.mnTop / mppItems).
+extern AptActionInterpreter gAptActionInterpreter;   // AptGlobals.cpp (&dword_8324E760)
 
 // ---- the four class-wide cached native-method singletons -------------------
 AptNativeFunction* AptScriptColour::spMethod_setRGB        = 0;   // off_8324E3BC
@@ -237,7 +235,7 @@ AptValue* AptScriptColour::sMethod_setRGB(AptScriptColour* pThis, int /*nArgCoun
     if (pTarget)
     {
         // The packed 0xRRGGBB colour sits on top of the native-call arg stack.
-        const int nCode = gppAptNativeArgStack[gnAptNativeArgCount - 1]->toInteger();
+        const int nCode = gAptActionInterpreter.stackAt(0)->toInteger();
 
         AptCharacterInst* pCharInst   = static_cast<AptCIH*>(pTarget)->mpCharacterInst;
         AptRenderItem*    pRenderItem = pCharInst->GetRenderItemWritable();
@@ -353,7 +351,7 @@ AptValue* AptScriptColour::sMethod_setTransform(AptScriptColour* pThis, int nArg
     {
         AptValue* pTarget = pThis->mpTarget;
         // The single Object argument sits on top of the native-call arg stack.
-        AptValue* pArg = gppAptNativeArgStack[gnAptNativeArgCount - 1];
+        AptValue* pArg = gAptActionInterpreter.stackAt(0);
 
         if (pTarget
             && pTarget->getIsDefined()

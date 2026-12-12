@@ -460,20 +460,6 @@ namespace BrnParticle
         return cTime(static_cast<u32>(static_cast<s32>(afSeconds * msfTicksPerSecond)));
     }
 
-    // The camera's view transform is a Matrix44 in this tree and the Lion renderer's
-    // mViewMat is a Matrix44Affine; the console has ONE 64-byte block and copies it with
-    // four lvx128/stvx128 pairs. Same sixteen floats in the same order -- the seam is a
-    // row copy, not a conversion.
-    rw::math::vpu::Matrix44Affine RowCopyToAffine(const rw::math::vpu::Matrix44& arM)
-    {
-        rw::math::vpu::Matrix44Affine lOut;
-        lOut.xAxis.mV = arM.xAxis.mV;
-        lOut.yAxis.mV = arM.yAxis.mV;
-        lOut.zAxis.mV = arM.zAxis.mV;
-        lOut.wAxis.mV = arM.wAxis.mV;
-        return lOut;
-    }
-
 
 
 
@@ -527,7 +513,7 @@ namespace BrnParticle
 
         lpOut->mfCurrentTime     = mRenderData.mfCurrentTime;       // *(this + 36360)
         lpOut->mfCurrentTimeStep = mRenderData.mfCurrentTimeStep;   // *(this + 36364)
-        lpOut->mViewMatrix       = RowCopyToAffine(mRenderData.mCgsCamera.mView);        // this+36448
+        lpOut->mViewMatrix       = mRenderData.mCgsCamera.mView;                          // this+36448
         lpOut->mProjectionMatrix = mRenderData.mCgsCamera.mProjection;                   // this+36512
         lpOut->muChangedEffects  = 0;
 
@@ -845,14 +831,8 @@ namespace BrnParticle
         lastFrame = data.muCurrentFrame;
         if (changed)
         {
-            const Matrix44& source = data.mCgsCamera.mView;
-            rw::math::vpu::Matrix44Affine view;
-            view.xAxis = Vector3(source.xAxis.mV);
-            view.yAxis = Vector3(source.yAxis.mV);
-            view.zAxis = Vector3(source.zAxis.mV);
-            view.wAxis = Vector3(source.wAxis.mV);
             const Matrix44& projection = data.mCgsCamera.mProjection;
-            mParticleRenderJobDataSparks.mSparkFrameDataSet.Update(view, projection, data.mfCurrentTimeStep);
+            mParticleRenderJobDataSparks.mSparkFrameDataSet.Update(data.mCgsCamera.mView, projection, data.mfCurrentTimeStep);
             f32 time = mParticleRenderJobDataSparks.mSparkFrameDataSet.maFrames[0].mfTimeStamp;
             bool anyBuckets = false;
             for (u32 i = 0; i < KU_NUM_SPARK_ARRAYS; ++i)
@@ -862,9 +842,9 @@ namespace BrnParticle
                     anyBuckets = true;
             }
             if (!anyBuckets)
-                mParticleRenderJobDataSparks.mSparkFrameDataSet.Reset(view, projection, 0.0f);
+                mParticleRenderJobDataSparks.mSparkFrameDataSet.Reset(data.mCgsCamera.mView, projection, 0.0f);
             else if (data.muFlags & ParticleRenderData::eRenderDataFlagCameraSwitched)
-                mParticleRenderJobDataSparks.mSparkFrameDataSet.Reset(view, projection, time);
+                mParticleRenderJobDataSparks.mSparkFrameDataSet.Reset(data.mCgsCamera.mView, projection, time);
         }
         mParticleRenderJobDataParticles.mSimpleParticleBatchArray.Clear();
         mParticleRenderJobDataSparks.mSparkBatchArray.Clear();
@@ -920,7 +900,6 @@ namespace BrnParticle
         // of the render data BEFORE the frame guard, because both halves below need them.
         const rw::math::vpu::Matrix44& lrViewProjection =
             lpRenderData->mCgsCamera.GetViewProjectionMatrix();
-        const rw::math::vpu::Matrix44& lrViewMatrix = lpRenderData->mCgsCamera.mView;
 
         // ---- the ONCE-PER-FRAME guard (X360 dword_82CDB408) -------------------------------
         // The console latches renderData->muCurrentFrame in a file-scope word and only runs
@@ -987,7 +966,7 @@ namespace BrnParticle
             // r3 == module + 21104 == &mLionRenderer, r4 == renderData + 0x20 == the BACK
             // matrix, r5 == the view, r6 == the view-projection, r7 == the packed frustum).
             mLionRenderer.SetCameraData(lpRenderData->mCameraTransform,
-                                        RowCopyToAffine(lrViewMatrix),
+                                        lpRenderData->mCgsCamera.mView,
                                         lrViewProjection,
                                         lPackedFrustumLrtb);
 

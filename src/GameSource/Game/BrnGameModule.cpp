@@ -2847,26 +2847,8 @@ namespace BrnGame
         // ARTIST 823BCD48..CF14 inlines the general affine inverse of the
         // director module's actual graphics view, then records both debug banks.
         const CgsGraphics::Camera& lrCamera = mDirectorModule.GetGraphicsCameraForDebug();
-        const Matrix44& lrView = lrCamera.mView;
-        Matrix44Affine lView;
-        {
-            const Vector3 lAggregateValue(lrView.xAxis.mV);
-            lView.xAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(lrView.yAxis.mV);
-            lView.yAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(lrView.zAxis.mV);
-            lView.zAxis = lAggregateValue;
-        }
-        {
-            const Vector3 lAggregateValue(lrView.wAxis.mV);
-            lView.wAxis = lAggregateValue;
-        }
-        const Matrix44Affine lInverseView = rw::math::vpu::Inverse(lView);
-        lpDebugManager->Render(lrCamera.GetViewProjectionMatrix(), lInverseView.wAxis,
+        const Matrix44Affine lInverseViewMatrix = rw::math::vpu::Inverse(lrCamera.mView);
+        lpDebugManager->Render(lrCamera.GetViewProjectionMatrix(), lInverseViewMatrix.wAxis,
                                lpIm3dDebug, lpIm2dDebug);
 
         CgsDev::DebugManager::ThreadSafeRelease(lpDebugManager);

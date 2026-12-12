@@ -47,7 +47,7 @@ namespace Native
         void BuildQuad(rw::math::vpu::Vector4* lpaPositions,
                        u32* lpauColours,
                        const CB4Particle* lpParticle,
-                       const rw::math::vpu::Matrix44* lpViewMatrix,
+                       const rw::math::vpu::Matrix44Affine* lpViewMatrix,
                        const rw::math::vpu::Vector4& lvPosition,
                        const rw::math::vpu::Vector4& lvSize,
                        const rw::math::vpu::Vector4& lvColour,

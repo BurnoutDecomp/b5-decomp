@@ -127,8 +127,7 @@ void* AptIntervalTimer::_vector_deleting_destructor_(AptIntervalTimer* pArray, c
 #include "SDKs/EATech/include/Apt/AptValue/AptString.h"       // the method-name form
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"      // AptActionInterpreter::Set/ClearIntervalImpl (members)
 
-extern AptValue** gppAptNativeArgStack;   // off_8324E768 (the operand-stack items)
-extern int32_t    gnAptNativeArgCount;    // dword_8324E760 (the live count)
+extern AptActionInterpreter gAptActionInterpreter;   // AptGlobals.cpp (&dword_8324E760)
 extern AptValue*  gpUndefinedValue;       // off_8324D814
 
 // ---------------------------------------------------------------------------
@@ -165,7 +164,7 @@ AptValue* AptActionInterpreter::SetIntervalImpl(AptValue* pCallback, int nArgCou
     rTimer.mpContext     = gpUndefinedValue;
 
     AptValue* pFn       = pCallback;
-    AptValue* pInterval = gppAptNativeArgStack[gnAptNativeArgCount - 2];
+    AptValue* pInterval = gAptActionInterpreter.stackAt(1);
     int       nConsumed = 2;
 
     const AptVirtualFunctionTable_Indices eType = pCallback->getVtblIndex();
@@ -177,8 +176,8 @@ AptValue* AptActionInterpreter::SetIntervalImpl(AptValue* pCallback, int nArgCou
     {
         // The object + method-name form.
         AptString* const pName =
-            static_cast<AptString*>(gppAptNativeArgStack[gnAptNativeArgCount - 2]);
-        pInterval = gppAptNativeArgStack[gnAptNativeArgCount - 3];
+            static_cast<AptString*>(gAptActionInterpreter.stackAt(1));
+        pInterval = gAptActionInterpreter.stackAt(2);
         pFn = pCallback->findChild(pName->GetInternalString(), 0);
         rTimer.mpContext = pCallback;
         nConsumed = 3;
@@ -197,7 +196,7 @@ AptValue* AptActionInterpreter::SetIntervalImpl(AptValue* pCallback, int nArgCou
     for (int j = 0; j < nArgCount - nConsumed; ++j)
     {
         AptValue* const pArg =
-            gppAptNativeArgStack[gnAptNativeArgCount - j - nConsumed - 1];
+            gAptActionInterpreter.stackAt(j + nConsumed);
         rTimer.mParams.mppItems[rTimer.mParams.mnTop++] = pArg;
         pArg->AddRef();
     }

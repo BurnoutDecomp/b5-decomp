@@ -92,7 +92,6 @@ AptValue* gpAptFnBoolean              = 0;   // off_8324D74C
 // ===========================================================================
 // (gpAptRegisterBase retired 2026-07-01: off_8324E3D0 is
 //  AptScriptFunctionBase::spRegBlockCurrentFrameBase -- the one canonical global.)
-AptValue**      gppAptNativeArgStack        = 0;   // off_8324E768
 // The ONE deferred-release vector pointer (console symbol gValuesToRelease @
 // off_8324E51C; pool-allocated + family-(B)-constructed by AptCommonInitialize).
 // UNIFIED 2026-08-07 -- replaces the former trio {gpAptDeferredReleaseVector,
@@ -340,7 +339,6 @@ int gnAptActionFrameId          = 0;   // dword_8324E514
 // (PS3 `gNullInput`, the 4th AddActionFront arg). FLAG: no writer found in the
 // dumps (a bss dword); zero until one surfaces.
 int gAptNullInputId             = 0;   // console gNullInput
-int gnAptNativeArgCount         = 0;   // dword_8324E760
 int gnCurrUpdateTick            = 0;   // dword_8324E520 (the update-side tick bank AptUpdate advances)
 // The render-side consumed tick AptUpdate banks against (the update side never runs
 // more than the banked-frame cap ahead of it). Advanced by the render drive.

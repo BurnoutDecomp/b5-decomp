@@ -460,8 +460,9 @@ inline AptCIH* AptCIH::GetRootAnimation()
         return _AptGetAnimationAtLevel(0);
 
     AptCIH* pNode = this;
+    // ARTIST 0x82AE3ED0 / 0x82AE3EE8 (inlined in callFunction) compare the tag with the signed cmpwi.
     int uTag = pNode->mpCharacterInst->GetTypeTag();
-    while (uTag != 9u && uTag != 15u)
+    while (uTag != 9 && uTag != 15)
     {
         pNode = pNode->mpDisplayListParent;
         uTag  = pNode->mpCharacterInst->GetTypeTag();

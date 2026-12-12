@@ -144,16 +144,13 @@ void AboveCarRenderer::UpdateCachedInfoForRival(EActiveRaceCarIndex leIndex)
 f32 AboveCarRenderer::SetTransformMatrixForCar(CgsGui::ImRendererSet* lpRendererSet,
                                                Vector3 lvPosition)
 {
-    const Matrix44& lrView = lpRendererSet->mCamera.mView;
-    const rw::math::vpu::Matrix44Affine lView(Vector3(lrView.xAxis.mV), Vector3(lrView.yAxis.mV),
-        Vector3(lrView.zAxis.mV), Vector3(lrView.wAxis.mV));
-    const rw::math::vpu::Matrix44Affine lInverse = rw::math::vpu::Inverse(lView);
-    const Vector3 lvDirection(lvPosition.mV.x - lInverse.wAxis.mV.x,
-        lvPosition.mV.y - lInverse.wAxis.mV.y, lvPosition.mV.z - lInverse.wAxis.mV.z);
+    const rw::math::vpu::Matrix44Affine lm44CameraMatrix = rw::math::vpu::Inverse(lpRendererSet->mCamera.mView);
+    const Vector3 lvDirection(lvPosition.mV.x - lm44CameraMatrix.wAxis.mV.x,
+        lvPosition.mV.y - lm44CameraMatrix.wAxis.mV.y, lvPosition.mV.z - lm44CameraMatrix.wAxis.mV.z);
     const f32 lfDistance = std::sqrt(rw::math::vpu::Dot(lvDirection, lvDirection));
     const Vector3 lvForward(lvDirection.mV.x / lfDistance, lvDirection.mV.y / lfDistance,
                             lvDirection.mV.z / lfDistance);
-    const Vector3 lvCross = rw::math::vpu::Cross(lvForward, lInverse.yAxis);
+    const Vector3 lvCross = rw::math::vpu::Cross(lvForward, lm44CameraMatrix.yAxis);
     const f32 lfCrossLength = std::sqrt(rw::math::vpu::Dot(lvCross, lvCross));
     const Vector3 lvRight(lvCross.mV.x / lfCrossLength, lvCross.mV.y / lfCrossLength,
                           lvCross.mV.z / lfCrossLength);

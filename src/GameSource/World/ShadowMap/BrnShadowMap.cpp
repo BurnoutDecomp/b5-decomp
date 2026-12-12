@@ -1875,25 +1875,8 @@ namespace BrnWorld
         if (mbUpdateTsmCamera)                                       // lbz 0x1502(this)
         {
             lTsmBBInfo.mWorldToLight = maCgsShadowMapCamera[luMapIndex].mViewProjection;
-            {   // the four lvx/stvx rows of the cascade view matrix
-                const Matrix44& lrView = maCgsShadowMapCamera[luMapIndex].mView;
-                {
-                    const Vector3 lAggregateValue = MakeShadowVector3( lrView.xAxis.mV.x, lrView.xAxis.mV.y, lrView.xAxis.mV.z, lrView.xAxis.mV.w );
-                    lTsmBBInfo.mWorldToLightView.xAxis = lAggregateValue;
-                }
-                {
-                    const Vector3 lAggregateValue = MakeShadowVector3( lrView.yAxis.mV.x, lrView.yAxis.mV.y, lrView.yAxis.mV.z, lrView.yAxis.mV.w );
-                    lTsmBBInfo.mWorldToLightView.yAxis = lAggregateValue;
-                }
-                {
-                    const Vector3 lAggregateValue = MakeShadowVector3( lrView.zAxis.mV.x, lrView.zAxis.mV.y, lrView.zAxis.mV.z, lrView.zAxis.mV.w );
-                    lTsmBBInfo.mWorldToLightView.zAxis = lAggregateValue;
-                }
-                {
-                    const Vector3 lAggregateValue = MakeShadowVector3( lrView.wAxis.mV.x, lrView.wAxis.mV.y, lrView.wAxis.mV.z, lrView.wAxis.mV.w );
-                    lTsmBBInfo.mWorldToLightView.wAxis = lAggregateValue;
-                }
-            }
+            // the four lvx/stvx rows of the cascade view matrix
+            lTsmBBInfo.mWorldToLightView = maCgsShadowMapCamera[luMapIndex].mView;
 
             lCamera.Clone(&lTsmBBInfo.mCamera);
 

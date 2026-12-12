@@ -642,9 +642,7 @@ void AptActionInterpreter::callFunction(AptValue* pScope, AptValue* pFunction, i
                     && !(lpCIHNode->GetCharacterInst()->GetTypeTag() == 0xF && lpCIHNode->GetCIHState() == 1))))
         {
             // 0x82AE3D74: push the scope on the CIH / target stack and take a reference on it and on the function.
-            thisStack.mppItems[thisStack.mnTop] = static_cast<AptCIH*>(pScope);
-            ++thisStack.mnTop;
-            pScope->AddRef();
+            thisStack.push(pScope);
             mpCurrentFunction->AddRef();
 
             // 0x82AE3DBC: snapshot the frame stack and register window, then bind the provided arguments
@@ -664,7 +662,7 @@ void AptActionInterpreter::callFunction(AptValue* pScope, AptValue* pFunction, i
                 mpCurrentFunction->SetArgument(mOperandStack.mppItems[mOperandStack.mnTop - liIndex - 1], liIndex);
             for (; liIndex < lnDeclared; ++liIndex)
                 mpCurrentFunction->SetArgument(gpUndefinedValue, liIndex);
-            stackSafePop(nArgs);
+            stackPop(nArgs);
 
             // 0x82AE3EA8: the run's animation context, then the compiled body against the bound CIH.
             AptCIH* const lpRoot = static_cast<AptCIH*>(mpCurrentFunction->GetParentAnim())->GetRootAnimation();
@@ -684,9 +682,8 @@ void AptActionInterpreter::callFunction(AptValue* pScope, AptValue* pFunction, i
         {
             // 0x82AE3F88: drop the arguments, push `undefined`, and reset the function's dead CIH binding
             // to the pinned EmptyCIH.
-            stackSafePop(nArgs);
-            mOperandStack.mppItems[mOperandStack.mnTop] = gpUndefinedValue;
-            ++mOperandStack.mnTop;
+            stackPop(nArgs);
+            stackPushNoInc(gpUndefinedValue);
             if (AptValue* const lpFunctionCIH = mpCurrentFunction->GetCIH())
                 lpFunctionCIH->Release();
             mpCurrentFunction->SetCIH(static_cast<AptValue*>(gpAptEmptyCIH));
@@ -699,14 +696,13 @@ void AptActionInterpreter::callFunction(AptValue* pScope, AptValue* pFunction, i
     else
     {
         // 0x82AE3FF8: not callable -- pop the arguments, push the undefined singleton.
-        stackSafePop(nArgs);
-        mOperandStack.mppItems[mOperandStack.mnTop] = gpUndefinedValue;
-        ++mOperandStack.mnTop;
+        stackPop(nArgs);
+        stackPushNoInc(gpUndefinedValue);
     }
 
     // 0x82AE4028: an abort fired during the call -> collapse the stack back to the pre-call base.
-    if (mpAbortValue != 0 && mOperandStack.mnTop > lnBase)
-        stackSafePop(mOperandStack.mnTop - lnBase);
+    if (doUnwindStack() && mOperandStack.mnTop > lnBase)
+        stackPop(mOperandStack.mnTop - lnBase);
 }
 
 // The AptGC deferred-release flush (console AptValueVector::ReleaseValues over

@@ -287,8 +287,9 @@ namespace CgsGraphics
         //  UpdatePerspectiveProjectionMatrix, and now say so. See SetFarClipPlane above.)
 
     public:
-        // +0x00..0x3F -- view transform (4 Vector4 rows).
-        Matrix44 mView;
+        // +0x00..0x3F -- view transform: DWARF CgsCamera.h:202 `Matrix44Affine m_viewMatrix` (four
+        // Vector3 rows, 16 bytes each; ARTIST 0x827F0A08 builds it with Matrix44Affine::SetIdentity).
+        Matrix44Affine mView;
         // +0x40..0x7F -- projection transform. GetFrustum reads mProjection.wAxis lane0 (+0x70) as
         // the parallel-vs-perspective discriminator (== 1.0 -> parallel).
         Matrix44 mProjection;

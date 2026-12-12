@@ -2020,11 +2020,7 @@ void BrnRendererModule::Render(BrnEffects::EffectsModule* effects,
             const f32 contrast = static_cast<f32>(input->GetContrast()) * 0.01f + 0.5f;
             const MotionBlurState::EQuality quality = baseEffects.GetMotionBlurData().mbIsExpensiveMotionBlur
                 ? MotionBlurState::E_QUALITY_EXPENSIVE : MotionBlurState::E_QUALITY_CHEAP;
-            const Matrix44& cameraView = particleData->mCgsCamera.mView;
-            const Matrix44Affine affineView(Vector3(cameraView.xAxis.GetVector()),
-                Vector3(cameraView.yAxis.GetVector()), Vector3(cameraView.zAxis.GetVector()),
-                Vector3(cameraView.wAxis.GetVector()));
-            msPostFx.GetMotionBlurState().Update(affineView, particleData->mCgsCamera.mProjection,
+            msPostFx.GetMotionBlurState().Update(particleData->mCgsCamera.mView, particleData->mCgsCamera.mProjection,
                 particleData->mfCurrentTimeStep, quality);
 
             renderengine::Texture* calibration = 0;
