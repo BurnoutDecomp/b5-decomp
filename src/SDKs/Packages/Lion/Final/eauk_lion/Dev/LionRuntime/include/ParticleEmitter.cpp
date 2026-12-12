@@ -681,7 +681,7 @@ cParticleBehaviour* AdvanceBehaviours(cParticleBehaviour* apHead, u32 auCount)
     cParticleBehaviour* lpBehaviour = apHead;
     for (u32 luIndex = 0; luIndex < auCount && lpBehaviour != 0; ++luIndex)
     {
-        lpBehaviour = lpBehaviour->mpNext.Get();
+        lpBehaviour = lpBehaviour->mpNext;
     }
     return lpBehaviour;
 }
@@ -961,9 +961,9 @@ void cParticleEmitter::SpawnSubEmitter(cParticleBucket* apBucket,
                                        u32 auSlot,
                                        const cTime& arTime)
 {
-    for (cParticleDescriptor* lpChild = mpDescriptor->mpChild.Get();
+    for (cParticleDescriptor* lpChild = mpDescriptor->mpChild;
          lpChild != 0;
-         lpChild = lpChild->mpNext.Get())
+         lpChild = lpChild->mpNext)
     {
         if (apBucket == 0)
             continue;
@@ -2297,21 +2297,21 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
     // lOffsetPos's lane, so a wave form on an axis DISCARDS whatever DO_OFFSETROT put there.
     // That is the binary's behaviour and smoothing it into `lOffsetPos.x *= wave` would be a
     // different function.
-    if ((arBhv.mFlags & cParticleBehaviour::E_DO_WAVEX) != 0 && arBhv.mpWaveFormX.Get() != 0)
+    if ((arBhv.mFlags & cParticleBehaviour::E_DO_WAVEX) != 0 && arBhv.mpWaveFormX != 0)
     {
-        const f32 lWave = arBhv.mpWaveFormX.Get()->Evaluate(lvfParticleAge);
+        const f32 lWave = arBhv.mpWaveFormX->Evaluate(lvfParticleAge);
         lOffsetPos.x = arSimulatedParticle.mPos.x * lWave;
         arRenderedParticle.mPos1.x = arRenderedParticle.mPos1.x * lWave;
     }
-    if ((arBhv.mFlags & cParticleBehaviour::E_DO_WAVEY) != 0 && arBhv.mpWaveFormY.Get() != 0)
+    if ((arBhv.mFlags & cParticleBehaviour::E_DO_WAVEY) != 0 && arBhv.mpWaveFormY != 0)
     {
-        const f32 lWave = arBhv.mpWaveFormY.Get()->Evaluate(lvfParticleAge);
+        const f32 lWave = arBhv.mpWaveFormY->Evaluate(lvfParticleAge);
         lOffsetPos.y = arSimulatedParticle.mPos.y * lWave;
         arRenderedParticle.mPos1.y = arRenderedParticle.mPos1.y * lWave;
     }
-    if ((arBhv.mFlags & cParticleBehaviour::E_DO_WAVEZ) != 0 && arBhv.mpWaveFormZ.Get() != 0)
+    if ((arBhv.mFlags & cParticleBehaviour::E_DO_WAVEZ) != 0 && arBhv.mpWaveFormZ != 0)
     {
-        const f32 lWave = arBhv.mpWaveFormZ.Get()->Evaluate(lvfParticleAge);
+        const f32 lWave = arBhv.mpWaveFormZ->Evaluate(lvfParticleAge);
         lOffsetPos.z = arSimulatedParticle.mPos.z * lWave;
         arRenderedParticle.mPos1.z = arRenderedParticle.mPos1.z * lWave;
     }
@@ -2477,7 +2477,7 @@ u32 cParticleEmitter::Update(const cTime& arTime)
             // place: the parent particle has to replay identically every frame.
             cParticleRandomSeed lParentSeed = mParentRandomSeed;
 
-            const cParticleDescriptor& lrParentDes = *mpDescriptor->mpParent.Get();
+            const cParticleDescriptor& lrParentDes = *mpDescriptor->mpParent;
             if ((lrParentDes.mFlags & cParticleDescriptor::E_FLAG_NEEDS_BUCKET) == 0)
             {
                 if ((lrParentDes.mFlags & cParticleDescriptor::E_FLAG_IGNORE_ROT) != 0)
@@ -2518,7 +2518,7 @@ u32 cParticleEmitter::Update(const cTime& arTime)
             RenderedParticle lParentParticle;
             const EParticleBuildResult leResult =
                 ParticleBuild(lParentParticle, lSeed, mParentEmitterNucleus,
-                              *mpDescriptor->mpParent.Get(), *mpCurrentBehaviour,
+                              *mpDescriptor->mpParent, *mpCurrentBehaviour,
                               mPrecalculatedParticleBuildData);
 
             if (leResult != eParticleBuildResultAlive)
@@ -2601,7 +2601,7 @@ void cParticleEmitter::ParentMatrixCurrentBuild(cMatrix& arOutMatrix,
     // asm 0x82911400..0x82911420 -- the parent's seed is COPIED, never advanced in place.
     cParticleRandomSeed lSeed = mParentRandomSeed;
 
-    const cParticleDescriptor& lrParentDes = *mpDescriptor->mpParent.Get();
+    const cParticleDescriptor& lrParentDes = *mpDescriptor->mpParent;
 
     // asm 0x82911444..0x82911494 -- this frame's delta time and absolute time.
     mPrecalculatedParticleBuildData.mvDeltaTimeAndCurrentTime.SetX(afDeltaTime);

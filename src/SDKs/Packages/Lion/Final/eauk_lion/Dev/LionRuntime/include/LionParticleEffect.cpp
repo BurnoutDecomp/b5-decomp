@@ -15,6 +15,7 @@
 #include "ParticleDescriptor.h"
 #include "ParticleMaterial.h"
 #include "LionSerialiser.h"
+#include "LionCommon.h"
 
 #include "types.hpp"
 
@@ -40,7 +41,7 @@ void cLionParticleEffect::Build()
     if (this == 0)   // ARTIST guards a null effect pointer before touching the chain
         return;
 
-    for (cParticleDescriptor* lpDes = mpDescriptors.Get(); lpDes != 0;
+    for (cParticleDescriptor* lpDes = mpDescriptors; lpDes != 0;
          lpDes = lpDes->GetNextDescriptor())
     {
         const u32 luRenderMode = lpDes->GetRenderMode();
@@ -52,7 +53,7 @@ void cLionParticleEffect::Build()
         lpDes->mpMaterial->Build();
 
         for (cParticleBehaviour* lpBeh = lpDes->GetBehaviours(); lpBeh != 0;
-             lpBeh = lpBeh->mpNext.Get())
+             lpBeh = lpBeh->mpNext)
         {
             lpBeh->Build();
         }
@@ -69,7 +70,7 @@ void cLionParticleEffect::Delocate(U32 aEndianTwiddleFlag)
     if (this == 0)
         return;
 
-    cParticleDescriptor* lpDes = mpDescriptors.Get();
+    cParticleDescriptor* lpDes = mpDescriptors;
     while (lpDes != 0)
     {
         cParticleDescriptor* lpDesNext = lpDes->GetNextDescriptor();
@@ -77,18 +78,22 @@ void cLionParticleEffect::Delocate(U32 aEndianTwiddleFlag)
         lpDes = lpDesNext;
     }
 
-    // Pointer -> self-relative offset for the descriptor-list head (serialised form).
-    mpDescriptors.Delocate(this);
+    // Pointer -> self-relative offset for the descriptor-list head (serialised form). The
+    // link is a four-byte pointer on the console; the offset is the `link - owner` word
+    // cLionParticleEffect::Relocate (LionRelocate) adds back (ARTIST 0x8290EDB8).
+    if (mpDescriptors != 0)
+        mpDescriptors = reinterpret_cast<cParticleDescriptor*>(
+            reinterpret_cast<u32>(mpDescriptors) - reinterpret_cast<u32>(this));
 
     if (aEndianTwiddleFlag != 0)
     {
         // DecFIGS D2747C packs the descriptor offset before the hash. ARTIST
         // 0x8290EE14..0x8290EE68 interleaves the two big-endian word packs.
         {
-            U8* lpBY = reinterpret_cast<U8*>(mpDescriptors.RawAddress());
+            U8* lpBY = reinterpret_cast<U8*>(&mpDescriptors);
             const U32 luOffset = (static_cast<U32>(lpBY[0]) << 24) | (static_cast<U32>(lpBY[1]) << 16)
                                | (static_cast<U32>(lpBY[2]) << 8)  |  static_cast<U32>(lpBY[3]);
-            mpDescriptors.SetRaw(luOffset);
+            mpDescriptors = reinterpret_cast<cParticleDescriptor*>(luOffset);   // 0x8290EDB8
         }
         {
             U8* lpBY = reinterpret_cast<U8*>(&mHash);
@@ -106,7 +111,7 @@ FP32 cLionParticleEffect::GetDurationMax() const
 {
     FP32 lDurationMax = 0.0f;
 
-    for (cParticleDescriptor* lpDes = mpDescriptors.Get(); lpDes != 0;
+    for (cParticleDescriptor* lpDes = mpDescriptors; lpDes != 0;
          lpDes = lpDes->GetNextDescriptor())
     {
         if (lDurationMax < 0.0f)
@@ -132,7 +137,7 @@ void cLionParticleEffect::GetSerialiseSize(cLionSerialiser& aSer) const
 
     aSer.mDataSize += 16;
 
-    for (cParticleDescriptor* lpDes = mpDescriptors.Get(); lpDes != 0;
+    for (cParticleDescriptor* lpDes = mpDescriptors; lpDes != 0;
          lpDes = lpDes->GetNextDescriptor())
     {
         lpDes->GetSerialiseSize(aSer);
@@ -149,9 +154,10 @@ void cLionParticleEffect::Relocate()
         return;
 
     // Self-relative offset -> pointer for the descriptor-list head.
-    mpDescriptors.Relocate(this);
+    if (mpDescriptors)
+        mpDescriptors = LionRelocate(mpDescriptors, this);
 
-    for (cParticleDescriptor* lpDes = mpDescriptors.Get(); lpDes != 0;
+    for (cParticleDescriptor* lpDes = mpDescriptors; lpDes != 0;
          lpDes = lpDes->GetNextDescriptor())
     {
         lpDes->Relocate();
@@ -174,12 +180,12 @@ cLionParticleEffect* cLionParticleEffect::Serialise(cLionSerialiser& aSer) const
 
         // Rebuild the descriptor chain in the copy: link the first descriptor copy through the
         // copied effect's head, each subsequent copy through the previous copy's next pointer.
-        tLionSerialisedPtr<cParticleDescriptor>* lppLast = &lpEff->mpDescriptors;
-        for (cParticleDescriptor* lpDes = mpDescriptors.Get(); lpDes != 0;
+        cParticleDescriptor** lppLast = &lpEff->mpDescriptors;
+        for (cParticleDescriptor* lpDes = mpDescriptors; lpDes != 0;
              lpDes = lpDes->GetNextDescriptor())
         {
             cParticleDescriptor* lpCopy = lpDes->Serialise(aSer);
-            lppLast->Set(lpCopy);
+            *lppLast = lpCopy;
             lppLast = &lpCopy->mpNext;
         }
     }
@@ -191,7 +197,7 @@ void cLionParticleEffect::Remap(cLionSerialiser& arSerialiser)
 {
     if (this != 0)
     {
-        cParticleDescriptor* lpDes = mpDescriptors.Get();
+        cParticleDescriptor* lpDes = mpDescriptors;
         while (lpDes != 0)
         {
             lpDes->Remap(arSerialiser);

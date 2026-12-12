@@ -27,7 +27,6 @@
 // ============================================================================
 
 #include "types.hpp"
-#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialisedPtr.h"
 
 struct cParticleBehaviour;      // ParticleBehaviour.h (sibling home) -- behaviour chain node
 class  cParticleMaterial;       // ParticleMaterial.h (sibling home)
@@ -106,8 +105,8 @@ public:
     // the X360 build reads the fields directly). Members are public (as with the sibling
     // cParticleMaterial / cParticleBehaviour records) so the owning cLionParticleEffect
     // serialisation path can relink the descriptor chain by name.
-    cParticleDescriptor* GetNextDescriptor() const { return mpNext.Get(); }
-    cParticleBehaviour*  GetBehaviours()    const { return mpBehaviours.Get(); }
+    cParticleDescriptor* GetNextDescriptor() const { return mpNext; }
+    cParticleBehaviour*  GetBehaviours()    const { return mpBehaviours; }
 
     // DWARF ParticleDescriptor.h:166 / :172 -- the two accessors
     // cParticleEmitter::InitialiseParticle reaches (its DWARF call list names
@@ -116,7 +115,7 @@ public:
     // they are inline by construction; they are re-outlined here to their DWARF names
     // rather than left as raw member reads at the call site.
     u32                Flags()    const { return mFlags; }
-    cParticleMaterial* Material() const { return mpMaterial.Get(); }
+    cParticleMaterial* Material() const { return mpMaterial; }
 
     // ---- serialise / relocate path (out-of-line in ARTIST; bodies in ParticleDescriptor's
     // own TUs). cLionParticleEffect walks these over its descriptor chain. ----
@@ -149,12 +148,9 @@ public:
     //       EMITTER_LIFE_BASE +20, EMITTER_LIFE_VARIANCE +24, EMITTER_LIFE_INFINITE +28,
     //       the DO_* flag bits +32, LODGROUP +36, RENDERGROUP +40, SHAPE +44,
     //       COLLISION_TYPE +48, NAME +56.
-    // ⭐ 2026-09-03 (second half of the same wave): the nine links below are
-    // tLionSerialisedPtr, not host pointers, so the console offsets in these comments are
-    // ALSO the host offsets and the static_asserts at the bottom of this file check them.
-    // A .lef payload is read verbatim -- widening the links moved every member after +0x38
-    // and made cParticleDescriptor::Relocate fault at +0xE on the first descriptor.
-    // Members are still reached BY NAME.
+    // The nine links below are plain pointers, as DWARF ParticleDescriptor.h:74..102 declares
+    // them; four bytes each on the 32-bit console layout, so the offsets in these comments are
+    // the record's own and the static_asserts at the bottom of this file check them.
     u32  mID;                          // console +0x00 (0)   DWARF :262
     f32  mPauseTime;                   // console +0x04 (4)   token PAUSE_TIME
     f32  mPauseTimeVariance;           // console +0x08 (8)   token PAUSE_TIME_VARIANCE
@@ -171,24 +167,24 @@ public:
     u32  mShape;                       // console +0x2C (44)
     u32  mCollisionType;               // console +0x30 (48)  token COLLISION_TYPE
     f32  mBlendLast;                   // console +0x34 (52)  DWARF :278
-    tLionSerialisedPtr<char> mpName;   // console +0x38 (56)  token NAME (LionChar*)
+    char*                  mpName;      // console +0x38 (56)  token NAME (DWARF ParticleDescriptor.h:74 LionChar*)
 
     // DWARF :282-293 -- private in the original; kept public here for the same reason the
     // sibling cParticleBehaviour / cParticleMaterial records are, so cLionParticleEffect's
     // serialise path can relink the chain by name.
     s32  mBehaviourCount;              // console +0x3C (60)  twiddled, never delocated
-    tLionSerialisedPtr<cParticleBehaviour>  mpBehaviours;     // +0x40 (64) chain head
-    tLionSerialisedPtr<cParticleBehaviour>  mpBehaviourTemp;  // +0x44 (68) scratch/blend
-    tLionSerialisedPtr<cParticleBehaviour>  mpBehaviour;      // +0x48 (72) current layer;
+    cParticleBehaviour*       mpBehaviours;     // +0x40 (64) chain head
+    cParticleBehaviour*       mpBehaviourTemp;  // +0x44 (68) scratch/blend
+    const cParticleBehaviour* mpBehaviour;      // +0x48 (72) current layer;
                                            //   Relocate and Serialise both end by setting
                                            //   it to mpBehaviours, Delocate never touches it
-    tLionSerialisedPtr<cParticleMaterial>   mpMaterial;   // +0x4C (76) the material
-    tLionSerialisedPtr<cLionEffectDefinition> mpDef;      // +0x50 (80) owning definition
-    tLionSerialisedPtr<cParticleDescriptor> mpNext;       // +0x54 (84) next in the chain
-    tLionSerialisedPtr<cParticleDescriptor> mpParent;     // +0x58 (88) parent
+    cParticleMaterial*  mpMaterial;   // +0x4C (76) the material
+    cLionEffectDefinition* mpDef;     // +0x50 (80) owning definition
+    cParticleDescriptor* mpNext;       // +0x54 (84) next in the chain
+    cParticleDescriptor* mpParent;     // +0x58 (88) parent
                                        //   (RegisterSubEmitter reads it to locate the
                                        //   emitter to attach under)
-    tLionSerialisedPtr<cParticleDescriptor> mpChild;      // +0x5C (92) first child
+    cParticleDescriptor* mpChild;      // +0x5C (92) first child
 };
 
 // Console sizeof == 96, pinned by cParticleDescriptor::Serialise @0x8290F640

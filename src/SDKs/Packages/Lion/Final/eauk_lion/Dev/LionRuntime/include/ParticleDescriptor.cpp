@@ -16,6 +16,7 @@
 // ============================================================================
 
 #include "ParticleDescriptor.h"
+#include "LionCommon.h"
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleBehaviour.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleMaterial.h"
@@ -65,31 +66,6 @@ cParticleDescriptor::BucketType cParticleDescriptor::GetRequiredBucketType() con
 }
 
 // ----------------------------------------------------------------------------
-// Byte-reverse the 32-bit word a serialised slot occupies, in place. The X360 builds
-// the word from ascending bytes packed most-significant-first and stores it back
-// native-endian, which on a little-endian host is a plain reversal. Serialised Lion
-// slots are 32 bits (they stay 32 bits on the host -- see cLionParticleEffect's
-// record note); for the members that widen to a host pointer this reverses the four
-// bytes the console record carries, which is exactly what the committed sibling
-// cParticleBehaviour::Delocate does. Save-side only: nothing on the PC calls
-// cLionFX::BinSave, so this never runs here.
-// ----------------------------------------------------------------------------
-namespace
-{
-    template <class Word>
-    inline void SwapSerialisedWord(Word* apField)
-    {
-        const u8* lp = reinterpret_cast<const u8*>(apField);
-        const u8 lb0 = lp[0];
-        const u8 lb1 = lp[1];
-        const u8 lb2 = lp[2];
-        const u8 lb3 = lp[3];
-        const u32 luSwapped = (((((static_cast<u32>(lb0) << 8) | lb1) << 8) | lb2) << 8) | lb3;
-        *apField = static_cast<Word>(luSwapped);
-    }
-}
-
-// ----------------------------------------------------------------------------
 // cParticleDescriptor::Relocate  @ 0x8290F488
 //
 // Inverse of Delocate's pointer->offset conversion, run on load (cLionFX::BinLoad ->
@@ -111,30 +87,44 @@ void cParticleDescriptor::Relocate()
     if (this == 0)
         return;
 
-    // The eight owned links, in the asm's order. Each is a 32-bit serialised slot and the
-    // console re-bases it in 32-bit arithmetic (`if (v) field = (u32)this + v`), which is
-    // exactly what tLionSerialisedPtr::Relocate is.
-    mpBehaviours.Relocate(this);       // asm word 16
-    mpBehaviourTemp.Relocate(this);    // asm word 17
-    mpMaterial.Relocate(this);         // asm word 19
-    mpName.Relocate(this);             // asm word 14
-    mpDef.Relocate(this);              // asm word 20
-    mpParent.Relocate(this);           // asm word 22
-    mpChild.Relocate(this);            // asm word 23
-    mpNext.Relocate(this);             // asm word 21
+    // The eight owned links, in the asm's order: `if (v) v = LionRelocate(v, this)`, DWARF's
+    // LionRelocate<T, cParticleDescriptor> (LionCommon.h:27; PS3 0xD1FF90 guards each call the
+    // same way in cParticleBehaviour::Relocate).
+    if (mpBehaviours)
+        mpBehaviours = LionRelocate(mpBehaviours, this);       // asm word 16
+    if (mpBehaviourTemp)
+        mpBehaviourTemp = LionRelocate(mpBehaviourTemp, this);    // asm word 17
+    if (mpMaterial)
+        mpMaterial = LionRelocate(mpMaterial, this);         // asm word 19
+    if (mpName)
+        mpName = LionRelocate(mpName, this);             // asm word 14
+    if (mpDef)
+        mpDef = LionRelocate(mpDef, this);              // asm word 20
+    if (mpParent)
+        mpParent = LionRelocate(mpParent, this);           // asm word 22
+    if (mpChild)
+        mpChild = LionRelocate(mpChild, this);            // asm word 23
+    if (mpNext)
+        mpNext = LionRelocate(mpNext, this);             // asm word 21
 
     // The behaviour chain, re-based in place. The X360 INLINES cParticleBehaviour::
     // Relocate here (the asm loop over i[178]..i[183]); reproduced as the same six
     // re-bases so the walk follows each node's freshly re-based mpNext, as the asm does.
-    for (cParticleBehaviour* lpBeh = mpBehaviours.Get(); lpBeh != 0;
-         lpBeh = lpBeh->mpNext.Get())
+    for (cParticleBehaviour* lpBeh = mpBehaviours; lpBeh != 0;
+         lpBeh = lpBeh->mpNext)
     {
-        lpBeh->mpWaveFormX.Relocate(lpBeh);
-        lpBeh->mpWaveFormY.Relocate(lpBeh);
-        lpBeh->mpWaveFormZ.Relocate(lpBeh);
-        lpBeh->mpWaveFormAlpha.Relocate(lpBeh);
-        lpBeh->mpWaveFormRGB.Relocate(lpBeh);
-        lpBeh->mpNext.Relocate(lpBeh);
+        if (lpBeh->mpWaveFormX)
+            lpBeh->mpWaveFormX = LionRelocate(lpBeh->mpWaveFormX, lpBeh);
+        if (lpBeh->mpWaveFormY)
+            lpBeh->mpWaveFormY = LionRelocate(lpBeh->mpWaveFormY, lpBeh);
+        if (lpBeh->mpWaveFormZ)
+            lpBeh->mpWaveFormZ = LionRelocate(lpBeh->mpWaveFormZ, lpBeh);
+        if (lpBeh->mpWaveFormAlpha)
+            lpBeh->mpWaveFormAlpha = LionRelocate(lpBeh->mpWaveFormAlpha, lpBeh);
+        if (lpBeh->mpWaveFormRGB)
+            lpBeh->mpWaveFormRGB = LionRelocate(lpBeh->mpWaveFormRGB, lpBeh);
+        if (lpBeh->mpNext)
+            lpBeh->mpNext = LionRelocate(lpBeh->mpNext, lpBeh);
     }
 
     if (mpBehaviourTemp)
@@ -142,14 +132,14 @@ void cParticleDescriptor::Relocate()
     if (mpMaterial)
         mpMaterial->Relocate();
 
-    for (cParticleDescriptor* lpChild = mpChild.Get(); lpChild != 0;
-         lpChild = lpChild->mpNext.Get())
+    for (cParticleDescriptor* lpChild = mpChild; lpChild != 0;
+         lpChild = lpChild->mpNext)
     {
         lpChild->Relocate();
-        lpChild->mpParent.Set(this);
+        lpChild->mpParent = this;
     }
 
-    mpBehaviour.SetRaw(mpBehaviours.Raw());
+    mpBehaviour = mpBehaviours;
 }
 
 // ----------------------------------------------------------------------------
@@ -175,10 +165,10 @@ void cParticleDescriptor::Delocate(u32 aEndianTwiddleFlag)
     if (this == 0)
         return;
 
-    cParticleBehaviour* lpBeh = mpBehaviours.Get();
+    cParticleBehaviour* lpBeh = mpBehaviours;
     while (lpBeh != 0)
     {
-        cParticleBehaviour* lpBehNext = lpBeh->mpNext.Get();
+        cParticleBehaviour* lpBehNext = lpBeh->mpNext;
         lpBeh->Delocate(aEndianTwiddleFlag);
         lpBeh = lpBehNext;
     }
@@ -188,35 +178,77 @@ void cParticleDescriptor::Delocate(u32 aEndianTwiddleFlag)
     if (mpMaterial)
         mpMaterial->Delocate(aEndianTwiddleFlag);
 
-    cParticleDescriptor* lpChild = mpChild.Get();
+    cParticleDescriptor* lpChild = mpChild;
     while (lpChild != 0)
     {
-        cParticleDescriptor* lpChildNext = lpChild->mpNext.Get();
+        cParticleDescriptor* lpChildNext = lpChild->mpNext;
         lpChild->Delocate(aEndianTwiddleFlag);
         lpChild = lpChildNext;
     }
 
     // Pointer -> base-relative offset, in the asm's order.
-    mpBehaviours.Delocate(this);
-    mpBehaviourTemp.Delocate(this);
-    mpMaterial.Delocate(this);
-    mpName.Delocate(this);
-    mpDef.Delocate(this);
-    mpParent.Delocate(this);
-    mpChild.Delocate(this);
-    mpNext.Delocate(this);
+    if (mpBehaviours != 0)   // 0x8290CE50
+        mpBehaviours = reinterpret_cast<cParticleBehaviour*>(reinterpret_cast<u32>(mpBehaviours) - reinterpret_cast<u32>(this));
+    if (mpBehaviourTemp != 0)   // 0x8290CE50
+        mpBehaviourTemp = reinterpret_cast<cParticleBehaviour*>(reinterpret_cast<u32>(mpBehaviourTemp) - reinterpret_cast<u32>(this));
+    if (mpMaterial != 0)   // 0x8290CE50
+        mpMaterial = reinterpret_cast<cParticleMaterial*>(reinterpret_cast<u32>(mpMaterial) - reinterpret_cast<u32>(this));
+    if (mpName != 0)   // 0x8290CE50
+        mpName = reinterpret_cast<char*>(reinterpret_cast<u32>(mpName) - reinterpret_cast<u32>(this));
+    if (mpDef != 0)   // 0x8290CE50
+        mpDef = reinterpret_cast<cLionEffectDefinition*>(reinterpret_cast<u32>(mpDef) - reinterpret_cast<u32>(this));
+    if (mpParent != 0)   // 0x8290CE50
+        mpParent = reinterpret_cast<cParticleDescriptor*>(reinterpret_cast<u32>(mpParent) - reinterpret_cast<u32>(this));
+    if (mpChild != 0)   // 0x8290CE50
+        mpChild = reinterpret_cast<cParticleDescriptor*>(reinterpret_cast<u32>(mpChild) - reinterpret_cast<u32>(this));
+    if (mpNext != 0)   // 0x8290CE50
+        mpNext = reinterpret_cast<cParticleDescriptor*>(reinterpret_cast<u32>(mpNext) - reinterpret_cast<u32>(this));
 
     if (aEndianTwiddleFlag != 0)
     {
         gLionParticleParserDesTokenTable.EndianTwiddle(this);
-        SwapSerialisedWord(&mBehaviourCount);
-        SwapSerialisedWord(mpBehaviours.RawAddress());
-        SwapSerialisedWord(mpBehaviourTemp.RawAddress());
-        SwapSerialisedWord(mpMaterial.RawAddress());
-        SwapSerialisedWord(mpDef.RawAddress());
-        SwapSerialisedWord(mpParent.RawAddress());
-        SwapSerialisedWord(mpChild.RawAddress());
-        SwapSerialisedWord(mpNext.RawAddress());
+        // DecFIGS ParticleDescriptor.cpp:696..703 -- eight U8* lpBY scopes, each packing one word
+        // high byte first (ARTIST 0x8290CE50, as the sibling cParticleBehaviour::Delocate).
+        {
+            u8* lpBY = reinterpret_cast<u8*>(&mBehaviourCount);   // 0x8290CE50
+            *reinterpret_cast<u32*>(lpBY) =
+                (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
+        }
+        {
+            u8* lpBY = reinterpret_cast<u8*>(&mpBehaviours);   // 0x8290CE50
+            *reinterpret_cast<u32*>(lpBY) =
+                (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
+        }
+        {
+            u8* lpBY = reinterpret_cast<u8*>(&mpBehaviourTemp);   // 0x8290CE50
+            *reinterpret_cast<u32*>(lpBY) =
+                (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
+        }
+        {
+            u8* lpBY = reinterpret_cast<u8*>(&mpMaterial);   // 0x8290CE50
+            *reinterpret_cast<u32*>(lpBY) =
+                (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
+        }
+        {
+            u8* lpBY = reinterpret_cast<u8*>(&mpDef);   // 0x8290CE50
+            *reinterpret_cast<u32*>(lpBY) =
+                (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
+        }
+        {
+            u8* lpBY = reinterpret_cast<u8*>(&mpParent);   // 0x8290CE50
+            *reinterpret_cast<u32*>(lpBY) =
+                (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
+        }
+        {
+            u8* lpBY = reinterpret_cast<u8*>(&mpChild);   // 0x8290CE50
+            *reinterpret_cast<u32*>(lpBY) =
+                (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
+        }
+        {
+            u8* lpBY = reinterpret_cast<u8*>(&mpNext);   // 0x8290CE50
+            *reinterpret_cast<u32*>(lpBY) =
+                (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
+        }
     }
 }
 
@@ -242,8 +274,8 @@ void cParticleDescriptor::Delocate(u32 aEndianTwiddleFlag)
 f32 cParticleDescriptor::GetDurationMax() const
 {
     f32 lfBehaviourMax = 0.0f;
-    for (const cParticleBehaviour* lpBeh = mpBehaviours.Get(); lpBeh != 0;
-         lpBeh = lpBeh->mpNext.Get())
+    for (const cParticleBehaviour* lpBeh = mpBehaviours; lpBeh != 0;
+         lpBeh = lpBeh->mpNext)
     {
         const f32 lfLife = lpBeh->mLifeBase + lpBeh->mLifeVariance;
         lfBehaviourMax = (lfBehaviourMax - lfLife) >= 0.0f ? lfBehaviourMax : lfLife;
@@ -286,13 +318,13 @@ void cParticleDescriptor::GetSerialiseSize(cLionSerialiser& aSer) const
     if (this != 0)
     {
         aSer.DataSizeUpdate(sizeof(cParticleDescriptor));
-        aSer.StringSizeUpdate(mpName.Get());
+        aSer.StringSizeUpdate(mpName);
 
-        const cParticleBehaviour* lpBeh = mpBehaviours.Get();
+        const cParticleBehaviour* lpBeh = mpBehaviours;
         while (lpBeh != 0)
         {
             lpBeh->GetSerialiseSize(aSer);
-            lpBeh = lpBeh->mpNext.Get();
+            lpBeh = lpBeh->mpNext;
         }
 
         if (mpBehaviourTemp)
@@ -300,11 +332,11 @@ void cParticleDescriptor::GetSerialiseSize(cLionSerialiser& aSer) const
         if (mpMaterial)
             mpMaterial->GetSerialiseSize(aSer);
 
-        const cParticleDescriptor* lpChild = mpChild.Get();
+        const cParticleDescriptor* lpChild = mpChild;
         while (lpChild != 0)
         {
             lpChild->GetSerialiseSize(aSer);
-            lpChild = lpChild->mpNext.Get();
+            lpChild = lpChild->mpNext;
         }
     }
 }
@@ -328,33 +360,32 @@ cParticleDescriptor* cParticleDescriptor::Serialise(cLionSerialiser& aSer) const
         lpCopy =
             reinterpret_cast<cParticleDescriptor*>(aSer.DataStore(this, 96));
 
-        tLionSerialisedPtr<cParticleBehaviour>* lppLastBeh = &lpCopy->mpBehaviours;
-        for (const cParticleBehaviour* lpBeh = mpBehaviours.Get(); lpBeh != 0;
-             lpBeh = lpBeh->mpNext.Get())
+        cParticleBehaviour** lppLast = &lpCopy->mpBehaviours;
+        for (const cParticleBehaviour* lpBeh = mpBehaviours; lpBeh != 0;
+             lpBeh = lpBeh->mpNext)
         {
             cParticleBehaviour* lpBehCopy = lpBeh->Serialise(aSer);
-            lppLastBeh->Set(lpBehCopy);
-            lppLastBeh = &lpBehCopy->mpNext;
+            *lppLast = lpBehCopy;
+            lppLast = &lpBehCopy->mpNext;
         }
 
         if (mpBehaviourTemp)
-            lpCopy->mpBehaviourTemp.Set(mpBehaviourTemp->Serialise(aSer));
+            lpCopy->mpBehaviourTemp = mpBehaviourTemp->Serialise(aSer);
         if (mpMaterial)
-            lpCopy->mpMaterial.Set(mpMaterial->Serialise(aSer));
+            lpCopy->mpMaterial = mpMaterial->Serialise(aSer);
 
-        tLionSerialisedPtr<cParticleDescriptor>* lppLastChild = &lpCopy->mpChild;
-        for (const cParticleDescriptor* lpChild = mpChild.Get(); lpChild != 0;
-             lpChild = lpChild->mpNext.Get())
+        cParticleDescriptor** lppChildLast = &lpCopy->mpChild;
+        for (const cParticleDescriptor* lpChild = mpChild; lpChild != 0;
+             lpChild = lpChild->mpNext)
         {
             cParticleDescriptor* lpChildCopy = lpChild->Serialise(aSer);
-            lppLastChild->Set(lpChildCopy);
-            lppLastChild = &lpChildCopy->mpNext;
+            *lppChildLast = lpChildCopy;
+            lppChildLast = &lpChildCopy->mpNext;
         }
 
         // The asm interns the name unconditionally -- StringStore itself takes the null case.
-        char* lpName = aSer.StringStore(mpName.Get());
-        lpCopy->mpName.Set(lpName);
-        lpCopy->mpBehaviour.Set(lpCopy->mpBehaviours.Get());
+        lpCopy->mpName = aSer.StringStore(mpName);
+        lpCopy->mpBehaviour = lpCopy->mpBehaviours;
     }
     return lpCopy;
 }
@@ -376,15 +407,15 @@ u32 cParticleDescriptor::IsChildOf(const cParticleDescriptor& apParent) const
     // is the `b 0x82909768` at 0x8290978C, and being recursive it is never inlined (RegisterSubEmitter 0x829136B0
     // and UnRegister call it).
     u32 lRes = 0;
-    if (mpParent.Get() != 0)
+    if (mpParent != 0)
     {
-        if (mpParent.Get() == &apParent)
+        if (&apParent == mpParent)
         {
             lRes = 1;
         }
         else
         {
-            lRes = mpParent.Get()->IsChildOf(apParent);
+            lRes = mpParent->IsChildOf(apParent);
         }
     }
     return lRes;
@@ -396,20 +427,20 @@ void cParticleDescriptor::Remap(cLionSerialiser& arSerialiser)
 {
     if (this != 0)
     {
-        cParticleBehaviour* lpBeh = mpBehaviours.Get();
+        cParticleBehaviour* lpBeh = mpBehaviours;
         mpBehaviour = lpBeh;
         while (lpBeh != 0)
-            lpBeh = lpBeh->mpNext.Get();
+            lpBeh = lpBeh->mpNext;
 
-        cParticleDescriptor* lpChild = mpChild.Get();
+        cParticleDescriptor* lpChild = mpChild;
         while (lpChild != 0)
         {
             lpChild->Remap(arSerialiser);
             lpChild = lpChild->GetNextDescriptor();
         }
 
-        mpParent = static_cast<cParticleDescriptor*>(arSerialiser.GetRemap(mpParent.Get()));
-        mpChild = static_cast<cParticleDescriptor*>(arSerialiser.GetRemap(mpChild.Get()));
-        mpDef = static_cast<cLionEffectDefinition*>(arSerialiser.GetRemap(mpDef.Get()));
+        mpParent = static_cast<cParticleDescriptor*>(arSerialiser.GetRemap(mpParent));
+        mpChild = static_cast<cParticleDescriptor*>(arSerialiser.GetRemap(mpChild));
+        mpDef = static_cast<cLionEffectDefinition*>(arSerialiser.GetRemap(mpDef));
     }
 }

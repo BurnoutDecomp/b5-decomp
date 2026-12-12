@@ -683,7 +683,7 @@ void LionParticleRender::TextureRegister(cParticleMaterial* apMaterial, char* ap
     const u32 luTextureHash = lHasher.HashString(apcTextureName);
     apMaterial->SetTextureMapHandle(luTextureHash);
 
-    char* lpcNormalMapName = apMaterial->mpNormalMapName.Get();
+    char* lpcNormalMapName = apMaterial->mpNormalMapName;
     if (lpcNormalMapName != 0)
     {
         const u32 luNormalHash = lHasher.HashString(lpcNormalMapName);

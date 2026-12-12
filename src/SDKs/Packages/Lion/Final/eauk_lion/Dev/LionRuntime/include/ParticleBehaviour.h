@@ -31,9 +31,9 @@
 //   mAABBMin / mAABBMax            @0x4A0 (1184) / 0x4B0 (1200)
 //   sizeof(cParticleBehaviour)     == 1216 (0x4C0)  (Serialise/GetSerialiseSize)
 //
-// ⭐ 2026-09-03: the six links are tLionSerialisedPtr, so the console offsets above are
-// ALSO the host offsets (a .lef behaviour is read verbatim) and the static_asserts at the
-// bottom of this file check them. Members are accessed BY NAME, never by raw offset.
+// The six links are plain pointers (DWARF ParticleBehaviour.h:199..214), four bytes each on the
+// 32-bit console layout, so the console offsets above are the record's own and the
+// static_asserts at the bottom of this file check them.
 //
 // ⭐⭐ AND cVector IS 16-BYTE ALIGNED -- that is where the record's last four bytes live.
 // With a 4-aligned cVector the member set below sizes to 1212, not the attested 1216, and
@@ -55,7 +55,6 @@
 
 #include "types.hpp"
 #include "SDKs/Packages/Lion/Final/eauk_common/Maths/Vector.h"   // cVector -- the real eauk_common home (fork retired 2026-09-03)
-#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialisedPtr.h"
 
 class cLionSerialiser;        // LionSerialiser.h (sibling home)
 
@@ -286,12 +285,12 @@ struct cParticleBehaviour
     f32     mScale;                  // 0x2BC
     u32     mEmissionCountClamp;     // 0x2C0
     u32     mFlags;                  // 0x2C4
-    tLionSerialisedPtr<cParticleWaveForm>  mpWaveFormX;     // 0x2C8 Relocate word 178
-    tLionSerialisedPtr<cParticleWaveForm>  mpWaveFormY;     // 0x2CC Relocate word 179
-    tLionSerialisedPtr<cParticleWaveForm>  mpWaveFormZ;     // 0x2D0 Relocate word 180
-    tLionSerialisedPtr<cParticleWaveForm>  mpWaveFormAlpha; // 0x2D4 Relocate word 181
-    tLionSerialisedPtr<cParticleWaveForm>  mpWaveFormRGB;   // 0x2D8 Relocate word 182
-    tLionSerialisedPtr<cParticleBehaviour> mpNext;          // 0x2DC Relocate word 183
+    cParticleWaveForm*  mpWaveFormX;     // 0x2C8 Relocate word 178
+    cParticleWaveForm*  mpWaveFormY;     // 0x2CC Relocate word 179
+    cParticleWaveForm*  mpWaveFormZ;     // 0x2D0 Relocate word 180
+    cParticleWaveForm*  mpWaveFormAlpha; // 0x2D4 Relocate word 181
+    cParticleWaveForm*  mpWaveFormRGB;   // 0x2D8 Relocate word 182
+    cParticleBehaviour* mpNext;          // 0x2DC Relocate word 183
     cParticleBehaviourBaseVarianceCompiled mBVCompiled; // 0x2E0
     bool    mEmissionRateHasBeenScaled; // 0x460
     u32     mEmissionCountClampVariance;

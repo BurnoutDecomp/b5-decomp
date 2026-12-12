@@ -265,8 +265,7 @@ extern "C" s32 SocketCreate(s32 priority)
     NetCritInit(&state->recvEventCrit, "recv-event-crit");
     state->recvRun = reinterpret_cast<HANDLE>(1);
     DWORD threadId;
-    state->recvRun = CreateThread(0, 0, SocketRecvThread, 0, 0, &threadId);
-    if (state->recvRun)
+    if ((state->recvRun = CreateThread(0, 0, SocketRecvThread, 0, 0, &threadId)) != 0)
     {
         SetThreadPriority(state->recvRun, priority);
         CloseHandle(state->recvRun);

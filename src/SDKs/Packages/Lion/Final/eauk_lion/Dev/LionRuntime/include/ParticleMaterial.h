@@ -18,17 +18,16 @@
 //   mUCoordOption    @+0x3F  / mVCoordOption @+0x40 (TextureRegister flip-option asserts)
 //   mShader          @+0x42  (GetShaderType -- eSHADER_LION assert in every entry point)
 //
-// ⭐ 2026-09-03: the nine string links are tLionSerialisedPtr, so the console offsets above
-// are ALSO the host offsets (a .lef material is read verbatim), and the static_asserts at
+// The nine string links are plain pointers (DWARF ParticleMaterial.h:234..244 / :288), four bytes
+// each on the 32-bit console layout, so the console offsets above are the record's own and the static_asserts at
 // the bottom of this file check the nine cParticleMaterial::Relocate @0x8290E660 rebases
-// word for word. Members are accessed BY NAME, never by raw offset. The method set is gated
+// word for word. The method set is gated
 // on the X360 ledger: GetShaderType / SetTextureMapHandle / SetNormalMapHandle are attested
 // via the LionParticleRender call sites; the rest of the DWARF method set is declared
 // (out-of-line) for the material's own TUs.
 // ============================================================================
 
 #include "types.hpp"
-#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialisedPtr.h"
 
 typedef float    FP32_t;   // local alias avoided -- use the engine FP32 below.
 
@@ -184,11 +183,11 @@ public:
     U32   mMaterialHandle;      // +0x04
     U32   mMeshHandle;          // +0x08
     U32   mTextureHandle;       // +0x0C
-    tLionSerialisedPtr<char> mpTextureName;     // +0x10  Relocate asm word 4
+    char* mpTextureName;     // +0x10  Relocate asm word 4
     U32   mNormalMapHandle;     // +0x14
-    tLionSerialisedPtr<char> mpNormalMapName;   // +0x18  Relocate asm word 6
-    tLionSerialisedPtr<char> mpMeshName;        // +0x1C  Relocate asm word 7
-    tLionSerialisedPtr<char> mpLayerGroupName;  // +0x20  Relocate asm word 8
+    char* mpNormalMapName;   // +0x18  Relocate asm word 6
+    char* mpMeshName;        // +0x1C  Relocate asm word 7
+    char* mpLayerGroupName;  // +0x20  Relocate asm word 8
     U32   mFlags;               // +0x24
     U32   mFrameMask;           // +0x28
     S32   mFrameBase;           // +0x2C
@@ -209,7 +208,7 @@ public:
     U32   mLayer;               // +0x44
     FP32  mRibbonStretch;       // +0x48
     U32   mMeshHandles[5];      // +0x4C
-    tLionSerialisedPtr<char> mpMeshNames[5];    // +0x60  Relocate asm words 24..28
+    char* mpMeshNames[5];    // +0x60  Relocate asm words 24..28
     U32   mPercentages[5];      // +0x74
     U32   mNumMeshes;           // +0x88
     FP32  mNormalBlend;         // +0x8C

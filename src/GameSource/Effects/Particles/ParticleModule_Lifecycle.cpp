@@ -1040,7 +1040,7 @@ u32 ParticleModule::StartLionEffect(const u32 luHashedName, const char* const lp
             // and takes the 1.0e10 branch; otherwise the death time is the Lion clock in seconds plus
             // the duration (cTime::GetTimeSeconds, DWARF cTime.h:64, inline at 0x8228A1B0..0x8228A1C8).
             f32 lfDurationMax = 0.0f;   // flt_82001CC0
-            cLionParticleEffect* lpEffect = lpChosenDescription->mpParticles.Get();
+            cLionParticleEffect* lpEffect = lpChosenDescription->mpParticles;
             if (lpEffect != 0)
                 lfDurationMax = lpEffect->GetDurationMax();
 

@@ -29,10 +29,9 @@
 //   +0x4C  cLionBindings*         mpBindings    (Delocate clears it)
 //   +0x50  cLionEffectDefinition* mpNext        (Delocate clears it)
 //
-// ⭐ 2026-09-03: the three links are tLionSerialisedPtr, NOT host pointers. This record is
-// read verbatim out of a .lef, so a widened link would move m_name's successors and make
-// `BinSave`'s attested 84 unrepresentable; the static_assert below is what says so. See
-// LionSerialisedPtr.h for the whole argument. Members are still reached BY NAME.
+// The three links are plain pointers, as DWARF LionEffect.h:159 / :160 / :172 declares them;
+// four bytes each on the 32-bit console layout, so the record is the attested 84 bytes, which
+// the static_assert below checks.
 //
 // ⭐⭐ 2026-09-03: cLionEffectInstance IS NOW HOMED HERE (second half of this file). It is
 // the record cLionEffectManager::EffectCreate @0x829149E8 carves out of the manager's block
@@ -41,7 +40,6 @@
 // ============================================================================
 
 #include "types.hpp"
-#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialisedPtr.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionBindings.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionParticleEffect.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialiser.h"
@@ -71,7 +69,7 @@ struct cLionEffectDefinition
     // LionEffect.h:47 / :55 / :106 -- trivial field reads the X360 build inlines.
     U32 Version() const { return mVersion; }
     U32 Key() const { return m_key; }
-    cLionParticleEffect* GetParticles() const { return mpParticles.Get(); }
+    cLionParticleEffect* GetParticles() const { return mpParticles; }
 
     void Delocate(u32 auEndianTwiddleFlag);
     // LionEffect.h:132. DWARF homes GetSerialiseSize in this header: the per-file dump of LionEffect.cpp holds no
@@ -92,9 +90,9 @@ struct cLionEffectDefinition
     // LionChar is the Lion 16-bit character type; the shipped .lef names are UTF-16, and
     // cLionEffectDefinition::Delocate byte-swaps this span as 32 x 16-bit units.
     u16                    m_name[KU_MAX_NAME_LENGTH];   // console +0x08 .. +0x47
-    tLionSerialisedPtr<cLionParticleEffect>   mpParticles;   // console +0x48
-    tLionSerialisedPtr<cLionBindings>         mpBindings;    // console +0x4C
-    tLionSerialisedPtr<cLionEffectDefinition> mpNext;        // console +0x50
+    cLionParticleEffect*   mpParticles;   // console +0x48
+    cLionBindings*         mpBindings;    // console +0x4C
+    cLionEffectDefinition* mpNext;       // console +0x50
 };
 
 // cLionFX::BinSave @0x82914438 does `DataStore(this, 84)`; the record IS 84 bytes and the

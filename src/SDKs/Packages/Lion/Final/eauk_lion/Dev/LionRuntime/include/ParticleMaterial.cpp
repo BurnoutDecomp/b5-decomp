@@ -16,6 +16,7 @@
 // ============================================================================
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleMaterial.h"
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionCommon.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialiser.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionTokeniser.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionParticleParser.h"
@@ -66,10 +67,10 @@ void cParticleMaterial::Build()
 
     if (mpNormalMapName)
     {
-        if (::strcmp(mpNormalMapName.Get(), "(NULL)") != 0)
+        if (::strcmp(mpNormalMapName, "(NULL)") != 0)
             mShader = eSHADER_LION_NORM;   // stb 1, +0x42
         else
-            mpNormalMapName.SetRaw(0);
+            mpNormalMapName = 0;
     }
 
     if (mpTextureName)
@@ -77,7 +78,7 @@ void cParticleMaterial::Build()
         if (gpLionParticleRender != 0)
         {
             // ARTIST 0x8290E604 calls the concrete renderer directly.
-            gpLionParticleRender->BrnParticle::LionParticleRender::TextureRegister(this, mpTextureName.Get());
+            gpLionParticleRender->BrnParticle::LionParticleRender::TextureRegister(this, mpTextureName);
         }
     }
 
@@ -105,29 +106,29 @@ void cParticleMaterial::Delocate(U32 aEndianTwiddleFlag)
     if (this == 0)   // ARTIST 0x82909A88: an absent material has no storage to delocate.
         return;
 
-    mpTextureName.Delocate(this);
-    mpMeshName.Delocate(this);
-    mpLayerGroupName.Delocate(this);
-    mpNormalMapName.Delocate(this);
+    if (mpTextureName != 0)   // 0x82909A70
+        mpTextureName = reinterpret_cast<char*>(reinterpret_cast<u32>(mpTextureName) - reinterpret_cast<u32>(this));
+    if (mpMeshName != 0)   // 0x82909A70
+        mpMeshName = reinterpret_cast<char*>(reinterpret_cast<u32>(mpMeshName) - reinterpret_cast<u32>(this));
+    if (mpLayerGroupName != 0)   // 0x82909A70
+        mpLayerGroupName = reinterpret_cast<char*>(reinterpret_cast<u32>(mpLayerGroupName) - reinterpret_cast<u32>(this));
+    if (mpNormalMapName != 0)   // 0x82909A70
+        mpNormalMapName = reinterpret_cast<char*>(reinterpret_cast<u32>(mpNormalMapName) - reinterpret_cast<u32>(this));
 
     if (aEndianTwiddleFlag)
         gLionParticleParserMatTokenTable.EndianTwiddle(this);
 
     for (u32 luIndex = 0; luIndex < 5; ++luIndex)
     {
-        mpMeshNames[luIndex].Delocate(this);
+        if (mpMeshNames[luIndex] != 0)   // 0x82909A70
+            mpMeshNames[luIndex] = reinterpret_cast<char*>(reinterpret_cast<u32>(mpMeshNames[luIndex]) - reinterpret_cast<u32>(this));
 
         if (aEndianTwiddleFlag)
         {
             // Big->little byte reversal of the now-offset pointer word in place.
-            u8* lp = reinterpret_cast<u8*>(mpMeshNames[luIndex].RawAddress());
-            const u8 b0 = lp[0];
-            const u8 b1 = lp[1];
-            const u8 b2 = lp[2];
-            const u8 b3 = lp[3];
-            const u32 luSwapped =
-                ((((((static_cast<u32>(b0) << 8) | b1) << 8) | b2) << 8) | b3);
-            *reinterpret_cast<u32*>(lp) = luSwapped;
+            u8* lpBY = reinterpret_cast<u8*>(&mpMeshNames[luIndex]);   // 0x82909A70
+            *reinterpret_cast<u32*>(lpBY) =
+                (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
         }
     }
 }
@@ -148,18 +149,18 @@ void cParticleMaterial::GetSerialiseSize(cLionSerialiser& aSer) const
     aSer.mDataSize += 176;
 
     if (mpTextureName)
-        aSer.mStringSize = aSer.mStringSize + static_cast<u32>(::strlen(mpTextureName.Get())) + 1;
+        aSer.mStringSize = aSer.mStringSize + static_cast<u32>(::strlen(mpTextureName)) + 1;
     if (mpMeshName)
-        aSer.mStringSize = aSer.mStringSize + static_cast<u32>(::strlen(mpMeshName.Get())) + 1;
+        aSer.mStringSize = aSer.mStringSize + static_cast<u32>(::strlen(mpMeshName)) + 1;
     if (mpLayerGroupName)
-        aSer.mStringSize = aSer.mStringSize + static_cast<u32>(::strlen(mpLayerGroupName.Get())) + 1;
+        aSer.mStringSize = aSer.mStringSize + static_cast<u32>(::strlen(mpLayerGroupName)) + 1;
     if (mpNormalMapName)
-        aSer.mStringSize = aSer.mStringSize + static_cast<u32>(::strlen(mpNormalMapName.Get())) + 1;
+        aSer.mStringSize = aSer.mStringSize + static_cast<u32>(::strlen(mpNormalMapName)) + 1;
 
     for (u32 luIndex = 0; luIndex < 5; ++luIndex)
     {
         if (mpMeshNames[luIndex])
-            aSer.mStringSize = aSer.mStringSize + static_cast<u32>(::strlen(mpMeshNames[luIndex].Get())) + 1;
+            aSer.mStringSize = aSer.mStringSize + static_cast<u32>(::strlen(mpMeshNames[luIndex])) + 1;
     }
 }
 
@@ -175,13 +176,18 @@ void cParticleMaterial::Relocate()
         return;
 
     // asm words 4, 7, 8, 6 then 24..28 -- each a 32-bit slot re-based against `this`.
-    mpTextureName.Relocate(this);
-    mpMeshName.Relocate(this);
-    mpLayerGroupName.Relocate(this);
-    mpNormalMapName.Relocate(this);
+    if (mpTextureName)
+        mpTextureName = LionRelocate(mpTextureName, this);
+    if (mpMeshName)
+        mpMeshName = LionRelocate(mpMeshName, this);
+    if (mpLayerGroupName)
+        mpLayerGroupName = LionRelocate(mpLayerGroupName, this);
+    if (mpNormalMapName)
+        mpNormalMapName = LionRelocate(mpNormalMapName, this);
 
     for (u32 luIndex = 0; luIndex < 5; ++luIndex)
-        mpMeshNames[luIndex].Relocate(this);
+        if (mpMeshNames[luIndex])
+            mpMeshNames[luIndex] = LionRelocate(mpMeshNames[luIndex], this);
 }
 
 // ----------------------------------------------------------------------------
@@ -204,13 +210,13 @@ cParticleMaterial* cParticleMaterial::Serialise(cLionSerialiser& aSer) const
         // DWARF types lpMat as cParticleMaterial*, so the copy's address is read back as the record.
         lpMat = reinterpret_cast<cParticleMaterial*>(aSer.DataStore(this, 164));
 
-        lpMat->mpTextureName.Set(aSer.StringStore(mpTextureName.Get()));
-        lpMat->mpMeshName.Set(aSer.StringStore(mpMeshName.Get()));
-        lpMat->mpLayerGroupName.Set(aSer.StringStore(mpLayerGroupName.Get()));
-        lpMat->mpNormalMapName.Set(aSer.StringStore(mpNormalMapName.Get()));
+        lpMat->mpTextureName = aSer.StringStore(mpTextureName);
+        lpMat->mpMeshName = aSer.StringStore(mpMeshName);
+        lpMat->mpLayerGroupName = aSer.StringStore(mpLayerGroupName);
+        lpMat->mpNormalMapName = aSer.StringStore(mpNormalMapName);
 
         for (u32 i = 0; i < 5; ++i)
-            lpMat->mpMeshNames[i].Set(aSer.StringStore(mpMeshNames[i].Get()));
+            lpMat->mpMeshNames[i] = aSer.StringStore(mpMeshNames[i]);
     }
 
     return lpMat;

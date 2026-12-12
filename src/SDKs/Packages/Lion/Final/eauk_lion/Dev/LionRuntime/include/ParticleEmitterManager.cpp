@@ -86,9 +86,10 @@ void cParticleEmitterManager::AppInit(EA::Allocator::ITaggedAllocator* apAllocat
 // cParticleEmitterManager::Register @ 0x82913590
 cParticleEmitter* cParticleEmitterManager::Register(cParticleDescriptor* apDescriptor)
 {
-    // DWARF's locals are apDescriptor and lpEmit only (the behaviour chain is never stored): ARTIST tests
-    // GetBehaviours() and Material() straight off the descriptor with signed compares (cmpwi 0x829135B8 / 0x829135C4)
-    // and returns lpEmit, which starts at 0 (li r3,0 at 0x829135A8).
+    // DWARF ParticleEmitterManager.cpp:150 lists the one local lpEmit, which the used-list scan, the free-list pop
+    // and the result all use. ARTIST tests GetBehaviours() and Material() straight off the descriptor with signed
+    // compares (cmpwi 0x829135B8 / 0x829135C4) and returns a literal 0 when the guards or the free list fail
+    // (li r3,0 at 0x829135A8 and 0x8291365C).
     cParticleEmitter* lpEmit = 0;
     if (apDescriptor && apDescriptor->GetBehaviours() && apDescriptor->Material())
     {
@@ -97,10 +98,9 @@ cParticleEmitter* cParticleEmitterManager::Register(cParticleDescriptor* apDescr
         // was consumed only in a debug path ARTIST dropped); reproduced here for branch fidelity.
         if ((apDescriptor->GetBehaviours()->mFlags & KU_BEHAVIOUR_FLAG_SINGLE_INSTANCE) != 0)
         {
-            for (cParticleEmitter* lpExisting = mpUsed; lpExisting != 0;
-                 lpExisting = lpExisting->GetNextEmitter())
+            for (lpEmit = mpUsed; lpEmit != 0; lpEmit = lpEmit->GetNextEmitter())
             {
-                if (lpExisting->GetDescriptor() == apDescriptor)
+                if (lpEmit->GetDescriptor() == apDescriptor)
                 {
                     break;
                 }
@@ -136,7 +136,7 @@ cParticleEmitter* cParticleEmitterManager::RegisterSubEmitter(cParticleDescripto
 
     // Locate the used emitter this sub-emitter attaches under: the one whose descriptor is
     // apDescriptor's parent, or a descriptor the parent is an ancestor of.
-    cParticleDescriptor* lpParent = apDescriptor->mpParent.Get();
+    cParticleDescriptor* lpParent = apDescriptor->mpParent;
     for (;;)
     {
         cParticleEmitter* lpNext = lpEmit->GetNextEmitter();
@@ -302,7 +302,7 @@ namespace
         if (apEmitterDescriptor == &arDescriptor)
             return true;
 
-        const cParticleDescriptor* lpParent = apEmitterDescriptor->mpParent.Get();
+        const cParticleDescriptor* lpParent = apEmitterDescriptor->mpParent;
         if (lpParent == 0)
             return false;
 

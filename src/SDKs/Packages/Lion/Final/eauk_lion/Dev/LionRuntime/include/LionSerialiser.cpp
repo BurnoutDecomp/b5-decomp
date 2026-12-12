@@ -163,9 +163,9 @@ char* cLionSerialiser::StringStore(const char* apcString)
 // compares the slot selected by the remap count throughout the search.
 void* cLionSerialiser::GetRemap(void* apOld)
 {
+    u32 i = 0;
     if (mRemapIndex != 0)
     {
-        u32 i = 0;
         do
         {
             if (apOld == mRemapEntries[mRemapIndex].mpOld)

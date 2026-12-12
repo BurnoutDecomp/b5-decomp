@@ -32,6 +32,7 @@
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionFX.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionEffect.h"
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionCommon.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialiser.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionEffectManager.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionParticleEffect.h"
@@ -266,36 +267,34 @@ void cLionFX::Dispatch(renderengine::VertexBuffer* apVertexBuffer,
 // ----------------------------------------------------------------------------
 cLionEffectDefinition* cLionFX::BinLoad(void* apData)
 {
-    if (apData == 0)
-        return 0;
-
-    cLionEffectDefinition* lpDefinition = static_cast<cLionEffectDefinition*>(apData);
-    if (lpDefinition->mVersion != cLionEffectDefinition::KU_VERSION)
-        return 0;
-
-    // Self-relative byte offset -> pointer.
-    lpDefinition->mpParticles.Relocate(lpDefinition);
-
-    lpDefinition->mpParticles->Relocate();
-    lpDefinition->mpParticles->Build();
-
-    // Push the newly built effect onto the manager's loaded-effect chain.
-    // ⭐ THIS USED TO WRITE A FREE GLOBAL CALLED gpLionParticleEffectChain, whose note in this
-    // file claimed "no DWARF global pins it". It does: dword_831237BC is mSingleton + 0x24 of
-    // cLionParticleEffectManager, i.e. its mpEffects member (DWARF LionParticleEffectManager.h
-    // :88) -- the neighbouring 64-word array cParticleSystem::AppInit clears at 0x831237C0 is
-    // that class's mpEffectGroups[64], and sizeof(cLionBlockAlloc)==0x20 is what puts mpEffects
-    // at +0x24. Keeping the free global would have meant AppInit clearing one variable while
-    // BinLoad pushed onto another -- an ODR fork by duplication, resolved silently at link.
-    cLionParticleEffect* lpEffect = lpDefinition->mpParticles.Get();
-    if (lpEffect != 0)
+    cLionEffectDefinition* lpDef = 0;
+    if (apData != 0)
     {
-        cLionParticleEffectManager& lrManager = cLionParticleEffectManager::Instance();
-        lpEffect->mpNext.Set(lrManager.GetpEffects());
-        lrManager.SetpEffects(lpEffect);
-    }
+        lpDef = static_cast<cLionEffectDefinition*>(apData);
+        if (lpDef->mVersion == cLionEffectDefinition::KU_VERSION)
+        {
+            // Self-relative byte offset -> pointer.
+            if (lpDef->mpParticles)
+                lpDef->mpParticles = LionRelocate(lpDef->mpParticles, lpDef);
 
-    return lpDefinition;
+            lpDef->mpParticles->Relocate();
+            lpDef->mpParticles->Build();
+
+            // Push the newly built effect onto cLionParticleEffectManager::mpEffects (+0x24, DWARF
+            // LionParticleEffectManager.h:11; the console reads it through the inline accessor, so
+            // the effect is tested and re-read from the definition each time: ARTIST 0x829143E0..0x82914404).
+            if (lpDef->GetParticles())
+            {
+                lpDef->GetParticles()->mpNext = cLionParticleEffectManager::Instance().GetpEffects();
+                cLionParticleEffectManager::Instance().SetpEffects(lpDef->GetParticles());
+            }
+        }
+        else
+        {
+            lpDef = 0;
+        }
+    }
+    return lpDef;
 }
 
 // ----------------------------------------------------------------------------

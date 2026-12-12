@@ -123,14 +123,6 @@ void cLionEffectManager::AppDeInit()
 // it. EffectDestroy's decrement is unconditional on a non-null instance, so the pair balances
 // for every effect that actually exists and mEffectCount drifts up by one per FAILED create.
 // Reproduced as-is -- "fixing" it would be inventing behaviour the binary does not have.
-//
-// ⚠ THE BINDING PUSH TRUNCATES ON THE HOST, BY DESIGN. cLionEffectDefinition::mpBindings is a
-// tLionSerialisedPtr -- a 4-byte slot, because the 84-byte .lef record says so (cLionFX::
-// BinSave @0x82914438 stores exactly 84) -- and what goes into it here is a live heap pointer,
-// not a serialised offset. That is the project's standing below-4 GB convention, already
-// relied on by cLionFX::BinLoad's own mpNext push and by both PARTICLES.BUNDLE FixUp handlers.
-// The instance comes out of the Lion tagged allocator; if that heap is ever placed above 4 GB
-// the truncation is silent, and this chain is where it bites first.
 // ================================================================================================
 cLionEffectInstance* cLionEffectManager::EffectCreate(cLionEffectDefinition* apDefinition,
                                                       cParticleLocator* apLocator,
@@ -162,8 +154,8 @@ cLionEffectInstance* cLionEffectManager::EffectCreate(cLionEffectDefinition* apD
                                                                  lrBindings);
 
             // Push these bindings onto the definition's binding chain.
-            lrBindings.SetNextBinding(apDefinition->mpBindings.Get());
-            apDefinition->mpBindings.Set(&lrBindings);
+            lrBindings.SetNextBinding(apDefinition->mpBindings);
+            apDefinition->mpBindings = &lrBindings;
 
             // Push the instance onto the manager's live-instance chain.
             lpInstance->SetpNext(mpEffects);
@@ -222,10 +214,10 @@ void cLionEffectManager::EffectDestroy(cLionEffectInstance* apInstance)
 
     // ---- unlink these bindings from the definition's chain --------------------------------
     cLionEffectDefinition* lpDefinition = apInstance->mpDefinition;
-    if (lpDefinition != 0 && !lpDefinition->mpBindings.IsNull())
+    if (lpDefinition != 0 && !lpDefinition->mpBindings == 0)
     {
         cLionBindings* lpPrev = 0;
-        cLionBindings* lpNode = lpDefinition->mpBindings.Get();
+        cLionBindings* lpNode = lpDefinition->mpBindings;
         while (lpNode != 0 && lpNode != &lrBindings)
         {
             lpPrev = lpNode;
@@ -236,7 +228,7 @@ void cLionEffectManager::EffectDestroy(cLionEffectInstance* apInstance)
             if (lpPrev != 0)
                 lpPrev->SetNextBinding(lpNode->GetNextBinding());
             else
-                lpDefinition->mpBindings.Set(lpNode->GetNextBinding());
+                lpDefinition->mpBindings = lpNode->GetNextBinding();
             lpNode->SetNextBinding(0);
         }
     }
@@ -245,7 +237,7 @@ void cLionEffectManager::EffectDestroy(cLionEffectInstance* apInstance)
     cLionParticleEffectManager::Instance().BindingsRemove(
         apInstance->mpDefinition->GetParticles(),
         lrBindings,
-        lpDefinition->mpBindings.Get());
+        lpDefinition->mpBindings);
 
     // ---- unlink the instance from the manager's live chain --------------------------------
     if (mpEffects != 0)

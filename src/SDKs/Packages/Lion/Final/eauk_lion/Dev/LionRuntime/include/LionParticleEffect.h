@@ -19,14 +19,13 @@
 // exactly 12 bytes via cLionSerialiser::DataStore and Delocate/Relocate byte-twiddle only
 // the first two words.
 //
-// ⭐ 2026-09-03: the two links are tLionSerialisedPtr, so the host record IS 12 bytes, as
-// the static_assert below states. A .lef is loaded verbatim, so a widened link would put
-// every descriptor chain head at the wrong address. Members are accessed BY NAME. Grow this
-// record additively as further Lion effect TUs land; never reorder/retype the members.
+// The two links are plain pointers, as DWARF LionParticleEffect.h:7 / :10 declares them; they are
+// four bytes on the 32-bit console layout, so the record IS 12 bytes, as the static_assert below
+// states. Grow this record additively as further Lion effect TUs land; never reorder/retype
+// the members.
 // ============================================================================
 
 #include "types.hpp"
-#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialisedPtr.h"
 
 // Lion scalar spellings (kept local so this header is self-contained; the duplicate-typedef
 // rule allows the identical block that ParticleMaterial.h / other Lion headers also carry).
@@ -72,12 +71,12 @@ public:
     S32 GetGlobalDescriptorsCount();
 
     // Chain head, as a usable pointer. The X360 reads the field directly.
-    cParticleDescriptor* GetDescriptors() const { return mpDescriptors.Get(); }
+    cParticleDescriptor* GetDescriptors() const { return mpDescriptors; }
 
     // ----- serialised record members -----
-    U32                                       mHash;          // console +0x00
-    tLionSerialisedPtr<cParticleDescriptor>   mpDescriptors;  // console +0x04 chain head
-    tLionSerialisedPtr<cLionParticleEffect>   mpNext;         // console +0x08 next effect
+    U32                  mHash;          // console +0x00
+    cParticleDescriptor* mpDescriptors;  // console +0x04 chain head (DWARF LionParticleEffect.h:7)
+    cLionParticleEffect* mpNext;         // console +0x08 next effect (DWARF LionParticleEffect.h:10)
 };
 
 // cLionParticleEffect::Serialise @0x82912CA8 does `DataStore(this, 12)`.

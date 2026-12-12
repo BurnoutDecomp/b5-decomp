@@ -18,6 +18,7 @@
 // ============================================================================
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleBehaviour.h"
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionCommon.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT at ARTIST locations
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleWaveForm.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialiser.h"
@@ -124,17 +125,17 @@ void cParticleBehaviour::Init()
     mCellSize = 1.0f;
     mFlags = 0;
     mCloneScaleInTime = 0.0f;
-    mpWaveFormAlpha.SetRaw(0);
+    mpWaveFormAlpha = 0;
     mDragFactorVel = 0.0f;
-    mpWaveFormRGB.SetRaw(0);
+    mpWaveFormRGB = 0;
     mDragFactorRot = 0.0f;
-    mpWaveFormX.SetRaw(0);
+    mpWaveFormX = 0;
     mDragFactorScale = 0.0f;
-    mpWaveFormY.SetRaw(0);
+    mpWaveFormY = 0;
     mDragFactor = 0.0f;
-    mpWaveFormZ.SetRaw(0);
+    mpWaveFormZ = 0;
     mMass = 0.0f;
-    mpNext.SetRaw(0);
+    mpNext = 0;
     mLifeBase = 1.0f;
     mLifeVariance = 0.0f;
     mEmissionRateBase = 7.0f;
@@ -515,12 +516,18 @@ void cParticleBehaviour::Delocate(u32 aEndianTwiddleFlag)
     mpWaveFormRGB->Delocate(aEndianTwiddleFlag);
 
     // Convert each present link to a base-relative byte offset from `this`.
-    mpWaveFormX.Delocate(this);
-    mpWaveFormY.Delocate(this);
-    mpWaveFormZ.Delocate(this);
-    mpWaveFormAlpha.Delocate(this);
-    mpWaveFormRGB.Delocate(this);
-    mpNext.Delocate(this);
+    if (mpWaveFormX != 0)   // 0x8290C9E0
+        mpWaveFormX = reinterpret_cast<cParticleWaveForm*>(reinterpret_cast<u32>(mpWaveFormX) - reinterpret_cast<u32>(this));
+    if (mpWaveFormY != 0)   // 0x8290C9E0
+        mpWaveFormY = reinterpret_cast<cParticleWaveForm*>(reinterpret_cast<u32>(mpWaveFormY) - reinterpret_cast<u32>(this));
+    if (mpWaveFormZ != 0)   // 0x8290C9E0
+        mpWaveFormZ = reinterpret_cast<cParticleWaveForm*>(reinterpret_cast<u32>(mpWaveFormZ) - reinterpret_cast<u32>(this));
+    if (mpWaveFormAlpha != 0)   // 0x8290C9E0
+        mpWaveFormAlpha = reinterpret_cast<cParticleWaveForm*>(reinterpret_cast<u32>(mpWaveFormAlpha) - reinterpret_cast<u32>(this));
+    if (mpWaveFormRGB != 0)   // 0x8290C9E0
+        mpWaveFormRGB = reinterpret_cast<cParticleWaveForm*>(reinterpret_cast<u32>(mpWaveFormRGB) - reinterpret_cast<u32>(this));
+    if (mpNext != 0)   // 0x8290C9E0
+        mpNext = reinterpret_cast<cParticleBehaviour*>(reinterpret_cast<u32>(mpNext) - reinterpret_cast<u32>(this));
 
     if (aEndianTwiddleFlag)
     {
@@ -529,32 +536,32 @@ void cParticleBehaviour::Delocate(u32 aEndianTwiddleFlag)
         // DecFIGS ParticleBehaviour.cpp:832..837 records six separate byte-pointer
         // scopes. ARTIST 0x8290CB28..0x8290CC2C packs each offset high byte first.
         {
-            u8* lpBY = reinterpret_cast<u8*>(mpWaveFormX.RawAddress());
+            u8* lpBY = reinterpret_cast<u8*>(&mpWaveFormX);   // 0x8290C9E0
             *reinterpret_cast<u32*>(lpBY) =
                 (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
         }
         {
-            u8* lpBY = reinterpret_cast<u8*>(mpWaveFormY.RawAddress());
+            u8* lpBY = reinterpret_cast<u8*>(&mpWaveFormY);   // 0x8290C9E0
             *reinterpret_cast<u32*>(lpBY) =
                 (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
         }
         {
-            u8* lpBY = reinterpret_cast<u8*>(mpWaveFormZ.RawAddress());
+            u8* lpBY = reinterpret_cast<u8*>(&mpWaveFormZ);   // 0x8290C9E0
             *reinterpret_cast<u32*>(lpBY) =
                 (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
         }
         {
-            u8* lpBY = reinterpret_cast<u8*>(mpWaveFormAlpha.RawAddress());
+            u8* lpBY = reinterpret_cast<u8*>(&mpWaveFormAlpha);   // 0x8290C9E0
             *reinterpret_cast<u32*>(lpBY) =
                 (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
         }
         {
-            u8* lpBY = reinterpret_cast<u8*>(mpWaveFormRGB.RawAddress());
+            u8* lpBY = reinterpret_cast<u8*>(&mpWaveFormRGB);   // 0x8290C9E0
             *reinterpret_cast<u32*>(lpBY) =
                 (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
         }
         {
-            u8* lpBY = reinterpret_cast<u8*>(mpNext.RawAddress());
+            u8* lpBY = reinterpret_cast<u8*>(&mpNext);   // 0x8290C9E0
             *reinterpret_cast<u32*>(lpBY) =
                 (((((static_cast<u32>(lpBY[0]) << 8) | lpBY[1]) << 8) | lpBY[2]) << 8) | lpBY[3];
         }
@@ -573,12 +580,18 @@ void cParticleBehaviour::Relocate()
         return;
 
     // asm words 178..183 -- each a 32-bit slot re-based against `this`.
-    mpWaveFormX.Relocate(this);
-    mpWaveFormY.Relocate(this);
-    mpWaveFormZ.Relocate(this);
-    mpWaveFormAlpha.Relocate(this);
-    mpWaveFormRGB.Relocate(this);
-    mpNext.Relocate(this);
+    if (mpWaveFormX)
+        mpWaveFormX = LionRelocate(mpWaveFormX, this);
+    if (mpWaveFormY)
+        mpWaveFormY = LionRelocate(mpWaveFormY, this);
+    if (mpWaveFormZ)
+        mpWaveFormZ = LionRelocate(mpWaveFormZ, this);
+    if (mpWaveFormAlpha)
+        mpWaveFormAlpha = LionRelocate(mpWaveFormAlpha, this);
+    if (mpWaveFormRGB)
+        mpWaveFormRGB = LionRelocate(mpWaveFormRGB, this);
+    if (mpNext)
+        mpNext = LionRelocate(mpNext, this);
 }
 
 // ----------------------------------------------------------------------------
@@ -625,28 +638,28 @@ cParticleBehaviour* cParticleBehaviour::Serialise(cLionSerialiser& aSer) const
 
         cParticleWaveForm* lpStoredX = 0;
         if (mpWaveFormX)
-            lpStoredX = reinterpret_cast<cParticleWaveForm*>(aSer.DataStore(mpWaveFormX.Get(), 56));
-        lpCopy->mpWaveFormX.Set(lpStoredX);
+            lpStoredX = reinterpret_cast<cParticleWaveForm*>(aSer.DataStore(mpWaveFormX, 56));   // DataStore returns the copy (0x8290F098)
+        lpCopy->mpWaveFormX = lpStoredX;
 
         cParticleWaveForm* lpStoredY = 0;
         if (mpWaveFormY)
-            lpStoredY = reinterpret_cast<cParticleWaveForm*>(aSer.DataStore(mpWaveFormY.Get(), 56));
-        lpCopy->mpWaveFormY.Set(lpStoredY);
+            lpStoredY = reinterpret_cast<cParticleWaveForm*>(aSer.DataStore(mpWaveFormY, 56));   // DataStore returns the copy (0x8290F098)
+        lpCopy->mpWaveFormY = lpStoredY;
 
         cParticleWaveForm* lpStoredZ = 0;
         if (mpWaveFormZ)
-            lpStoredZ = reinterpret_cast<cParticleWaveForm*>(aSer.DataStore(mpWaveFormZ.Get(), 56));
-        lpCopy->mpWaveFormZ.Set(lpStoredZ);
+            lpStoredZ = reinterpret_cast<cParticleWaveForm*>(aSer.DataStore(mpWaveFormZ, 56));   // DataStore returns the copy (0x8290F098)
+        lpCopy->mpWaveFormZ = lpStoredZ;
 
         cParticleWaveForm* lpStoredAlpha = 0;
         if (mpWaveFormAlpha)
-            lpStoredAlpha = reinterpret_cast<cParticleWaveForm*>(aSer.DataStore(mpWaveFormAlpha.Get(), 56));
-        lpCopy->mpWaveFormAlpha.Set(lpStoredAlpha);
+            lpStoredAlpha = reinterpret_cast<cParticleWaveForm*>(aSer.DataStore(mpWaveFormAlpha, 56));   // DataStore returns the copy (0x8290F098)
+        lpCopy->mpWaveFormAlpha = lpStoredAlpha;
 
         cParticleWaveForm* lpStoredRGB = 0;
         if (mpWaveFormRGB)
-            lpStoredRGB = reinterpret_cast<cParticleWaveForm*>(aSer.DataStore(mpWaveFormRGB.Get(), 56));
-        lpCopy->mpWaveFormRGB.Set(lpStoredRGB);
+            lpStoredRGB = reinterpret_cast<cParticleWaveForm*>(aSer.DataStore(mpWaveFormRGB, 56));   // DataStore returns the copy (0x8290F098)
+        lpCopy->mpWaveFormRGB = lpStoredRGB;
     }
     return lpCopy;
 }
