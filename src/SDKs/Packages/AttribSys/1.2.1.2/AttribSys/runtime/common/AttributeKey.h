@@ -6,9 +6,12 @@
 
 namespace Attribute
 {
-    typedef u32 Key;
-    typedef u32 Type;   // attribute type id, parallel to Key; 32-bit on the X360 spine.
-    typedef u32 HashInt; // hashed asset/string id (Attrib::Vault::AssetID); 32-bit on the X360 spine.
+    // DWARF attribsys.h:118 `typedef uint64_t HashInt;`, :129 `typedef Attribute::HashInt Key;`, :130
+    // `typedef Attribute::HashInt Type;`: all three are 64-bit. ARTIST carries every key whole (`ld r4,8(r3)` at
+    // 0x826A9B80, `std` of the key at BrnMessageData's payload +8 / 0x826EEDA4..0x826EEDB8, cmpld of the class key).
+    typedef u64 HashInt;
+    typedef HashInt Key;
+    typedef HashInt Type;
 }
 
 namespace Attrib

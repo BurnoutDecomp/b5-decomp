@@ -2,9 +2,10 @@
 
 // AttribSys runtime â€” Attrib::Database, the process-wide attribute database singleton.
 //
-// Reconstructed from BURNOUT_X360_ARTIST.XEX (AttribSys v1.2.1.2). An earlier SDK
-// revision used a 64-bit Key; the X360 spine is 32-bit, so this header reuses the
-// committed `typedef u32 Key` (Attrib::Key / Attribute::Key) rather than re-forking it.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX (AttribSys v1.2.1.2). The Key is 64-bit
+// (DWARF attribsys.h:118 `typedef uint64_t HashInt`, :129 `Key`, :130 `Type`; ARTIST loads and
+// compares every key whole), so this header reuses the one `::Attribute::Key` typedef of
+// AttributeKey.h for Attrib::Key.
 //
 // Database is a vtbl'd object holding a single reference to its DatabasePrivate impl
 // (mPrivates) and a private static self-pointer (sThis). Only the boot-traced slice is
@@ -18,10 +19,10 @@
 
 namespace Attrib
 {
-    // X360: 32-bit class/attribute key. Reuse the committed runtime typedef instead of
-    // re-forking the older 64-bit Key. (Attribute::Key is the generated-code spelling;
-    // the heavy query API below is typed in those Attribute:: aliases, grown in AttributeKey.h.)
-    typedef u32 Key;
+    // The class/attribute key: DWARF's 64-bit Attribute::Key (one typedef, in AttributeKey.h).
+    // (Attribute::Key is the generated-code spelling; the heavy query API below is typed in
+    // those Attribute:: aliases, grown in AttributeKey.h.)
+    typedef ::Attribute::Key Key;   // 64-bit (DWARF attribsys.h:129 via :118 `uint64_t HashInt`), see AttributeKey.h
 
     // Forward declarations for the heavy query API (owned by attribdatabase.cpp / SDK).
     class Class;
