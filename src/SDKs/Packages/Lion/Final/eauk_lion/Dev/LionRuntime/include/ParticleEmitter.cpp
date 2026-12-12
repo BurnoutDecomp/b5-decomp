@@ -1103,60 +1103,55 @@ void BaseColourWithVarianceBehaviour::Process(const cParticleEmitter::ParticleBu
 // AlphaFadeBehaviour::Process  @ 0x8290D7D8   (DWARF ParticleEmitter.cpp:1023)
 //
 // Scale the particle's alpha lane by the fade-in / fade-out ramp for its current normalised life.
+// DWARF's locals (ParticleEmitter.cpp:1026 / :1029 / :1030 / :1031): lMonitor, lvfAlphaFadeIn
+// (Vector2::VecFloatRefX), lvfAlphaFadeOut (Vector2::VecFloatRefY), lvfScale (VecFloat). The
+// operators the _compile entry lists (Lion_Unity.cpp:4332..:4420) are the lane-reference forms:
+// operator< <Y, X> and operator/ <Y, X> (life against fade-in), operator> <Y, Y> and operator- <Y, Y>
+// (life against fade-out), operator- <Y> (one minus fade-out) and operator* <W> (scale by the alpha lane).
 //
-//   life   = particle.mvTimeScaleAndLifeScale.y   (`addi r11, r30, 0x60` then `vspltw v12, v13, 1`)
-//   fadeIn = data.mvAlphaFadeInAndFadeOut.x       (`addi r10, r31, 0x10` then `vspltw v13, v13, 0`)
-//   fadeOut= data.mvAlphaFadeInAndFadeOut.y       (the same load splatted at lane 1)
+//   life   = particle.mvTimeScaleAndLifeScale.Y   (`addi r11, r30, 0x60` then `vspltw v12, v13, 1`)
+//   fadeIn = data.mvAlphaFadeInAndFadeOut.X       (`addi r10, r31, 0x10` then `vspltw v13, v13, 0`)
+//   fadeOut= data.mvAlphaFadeInAndFadeOut.Y       (the same load splatted at lane 1)
 //
-//        if (fadeIn > life)   alpha = life / fadeIn;
-//   else if (life > fadeOut)  alpha = 1 - (life - fadeOut) / (1 - fadeOut);
-//   else                      alpha = 1;
-//   particle.mvColour.w *= alpha;
+//        if (life < fadeIn)   scale = life / fadeIn;
+//   else if (life > fadeOut)  scale = 1 - (life - fadeOut) / (1 - fadeOut);
+//   else                      scale = 1;
+//   particle.mvColour.plus *= scale;
 //
-// ⭐ THE TWO DIVISIONS ARE DE-OPTIMISED BACK. The console has no vector divide: each `/` is a
-// `vrefp` reciprocal estimate followed by TWO Newton-Raphson refinements
-// (`vnmsubfp`/`vmaddfp` pairs at 0x8290D848..0x8290D860 and 0x8290D888..0x8290D8A0). Per the
-// project's strength-reduction rule those are written as the divisions they compute, not
-// transcribed as the estimate-and-refine sequence. The `1.0` they refine against is
-// `vcfsx(vspltisw(1), 0)` -- an immediate 1 converted to float, not a loaded constant.
+// The console has no vector divide: each `/` is a `vrefp` reciprocal estimate followed by two
+// Newton-Raphson refinements (0x8290D848..0x8290D860 and 0x8290D8A8..0x8290D8BC) inside the SDK's
+// operator/. The `1.0` is GetVecFloat_One (`vspltisw 1 ; vcfsx 0`, 0x8290D808 / 0x8290D814).
 //
-// ⚠ `vnmsubfp vD, vA, vB, vC` computes vB - vA*vC (raw field order), which is what makes the pair
-// an NR step: residual = 1 - r*x, then r = r*residual + r. Reading it in assembler order would
-// give a different expression and a different function.
-//
-// The alpha lane is read and written in place: `vspltw v13, v13, 3` takes the OLD alpha out of
-// mvColour, multiplies, and `vrlimi128 v13, v0, 1, 0` (mask 1 == word 3) puts only that lane back
-// -- the rgb lanes are untouched.
+// The alpha lane is the Vector3Plus's plus lane: `vspltw v13, v13, 3` takes the old alpha,
+// `vmulfp128` scales it and `vrlimi128 v13, v0, 1, 0` (mask 1 == word 3) puts only that lane back.
 // ------------------------------------------------------------------------------------------------
 struct AlphaFadeBehaviour
 {
-    static void Process(const cParticleEmitter::ParticleBuildData& arData,
-                        RenderedParticle& arParticle);
+    static void Process(const cParticleEmitter::ParticleBuildData& lPBData,
+                        RenderedParticle& lRenderedParticle);
 };
 
-void AlphaFadeBehaviour::Process(const cParticleEmitter::ParticleBuildData& arData,
-                                 RenderedParticle& arParticle)
+void AlphaFadeBehaviour::Process(const cParticleEmitter::ParticleBuildData& lPBData,
+                                 RenderedParticle& lRenderedParticle)
 {
-    const s32 liMonitor = gLionPerfMon.miAlphaFadeBehaviour;
-    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miAlphaFadeBehaviour);
 
-    const f32 lfLife    = arParticle.mvTimeScaleAndLifeScale.y;
-    const f32 lfFadeIn  = arData.mvAlphaFadeInAndFadeOut.mV.x;
-    const f32 lfFadeOut = arData.mvAlphaFadeInAndFadeOut.mV.y;
+    rw::math::vpu::VecFloatRefX lvfAlphaFadeIn = lPBData.mvAlphaFadeInAndFadeOut.GetX();
+    rw::math::vpu::VecFloatRefY lvfAlphaFadeOut = lPBData.mvAlphaFadeInAndFadeOut.GetY();
+    rw::math::vpu::VecFloat lvfScale = rw::math::vpu::GetVecFloat_One();
 
-    f32 lfAlpha = 1.0f;
-    if (lfFadeIn > lfLife)
+    if (lRenderedParticle.mvTimeScaleAndLifeScale.GetY() < lvfAlphaFadeIn)
     {
-        lfAlpha = lfLife / lfFadeIn;
+        lvfScale = lRenderedParticle.mvTimeScaleAndLifeScale.GetY() / lvfAlphaFadeIn;
     }
-    else if (lfLife > lfFadeOut)
+    else if (lRenderedParticle.mvTimeScaleAndLifeScale.GetY() > lvfAlphaFadeOut)
     {
-        lfAlpha = 1.0f - (lfLife - lfFadeOut) / (1.0f - lfFadeOut);
+        lvfScale = rw::math::vpu::GetVecFloat_One() -
+                   (lRenderedParticle.mvTimeScaleAndLifeScale.GetY() - lvfAlphaFadeOut) /
+                   (rw::math::vpu::GetVecFloat_One() - lvfAlphaFadeOut);
     }
 
-    arParticle.mvColour.mV.w = arParticle.mvColour.mV.w * lfAlpha;
-
-    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
+    lRenderedParticle.mvColour.SetPlus(lvfScale * lRenderedParticle.mvColour.GetPlus());
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1586,7 +1581,7 @@ void ColourStepsBehaviour::Process(const cParticleBehaviour& lpBhv, RenderedPart
     CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miColourStepsBehaviour);
 
     rw::math::vpu::Vector4 lColourScale;
-    const f32 lfLifeScale = lRenderedParticle.mvTimeScaleAndLifeScale.y;
+    const f32 lfLifeScale = lRenderedParticle.mvTimeScaleAndLifeScale.GetY();
     u32 i = 0;
     while (i < lpBhv.mColourSteps && lpBhv.mRGBATime[i] < lfLifeScale)
     {
@@ -1751,7 +1746,7 @@ void MultiFrameBehaviour::Process(const cParticleEmitter::ParticleBuildData& arD
             static_cast<f32>(arSeed.Build(arMaterial.mFrameBase, arMaterial.mFrameVariance));
 
         // vmaddfp raw field order: age * FPS + base (see the banner).
-        f32 lfCurrent = arParticle.mvTimeScaleAndLifeScale.x * arNucleus.FPS() + lfFrameBase;
+        f32 lfCurrent = arParticle.mvTimeScaleAndLifeScale.GetX() * arNucleus.FPS() + lfFrameBase;
 
         if (arMaterial.mAnimTexOptions == eTEX_ANIM_PLAYBACK_ONCE)
         {
@@ -2075,10 +2070,9 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
     // and the fraction in one. The DWARF types the member Vector2 -- only x and y are read --
     // but the store is a whole register and is reproduced as one.
     const f32 lfLifeFraction = lvfParticleAge / lvfLifeTime;
-    arRenderedParticle.mvTimeScaleAndLifeScale.x = lvfParticleAge;
-    arRenderedParticle.mvTimeScaleAndLifeScale.y = lfLifeFraction;
-    arRenderedParticle.mvTimeScaleAndLifeScale.z = lvfParticleAge;
-    arRenderedParticle.mvTimeScaleAndLifeScale.w = lvfParticleAge;
+    // Vector2's two-VecFloat constructor is that vperm (the {X0, Y1, X0, X0} control): lanes z / w hold the age.
+    arRenderedParticle.mvTimeScaleAndLifeScale = rw::math::vpu::Vector2(rw::math::vpu::VecFloat(lvfParticleAge),
+                                                                       rw::math::vpu::VecFloat(lfLifeFraction));
 
     // asm 0x829102A0..0x829102AC -- copied whole, then the w lane overwritten.
     arRenderedParticle.mLocatorVel   = arSimulatedParticle.mLocatorVel;
@@ -2095,23 +2089,22 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
 
         // splat4(-1) and splat4(2): a per-lane uniform in [-1, 1). Both are .bss splats the
         // CRT fills (see the banner) -- they are numbers, not flagged zeros.
-        const cVector lRadBase = { -1.0f, -1.0f, -1.0f, -1.0f };   // unk_82FAB7B0
-        const cVector lRadVar  = {  2.0f,  2.0f,  2.0f,  2.0f };   // unk_82FAC140
-        cVector lRadRand;
-        arSeed.Build(lRadRand, lRadBase, lRadVar);
+        // The draw is Build(Vector3&, Vector3, Vector3) (DWARF ParticleRandomSeed.h:107); only its xyz lanes are read.
+        const rw::math::vpu::Vector3 lRadBase(-1.0f, -1.0f, -1.0f);   // unk_82FAB7B0
+        rw::math::vpu::Vector3 lRadRand;
+        arSeed.Build(lRadRand, lRadBase, rw::math::vpu::Vector3(2.0f, 2.0f, 2.0f));   // the variance splat is unk_82FAC140
 
         // asm 0x8291031C..0x8291035C -- the axis is the per-lane PRODUCT of the draw and the
         // particle's velocity, then normalised (vmsum3fp128 + vrsqrtefp + two NR steps).
-        cVector lRad = { lRadRand.x * arSimulatedParticle.mVel.x,
-                         lRadRand.y * arSimulatedParticle.mVel.y,
-                         lRadRand.z * arSimulatedParticle.mVel.z,
-                         lRadRand.w * arSimulatedParticle.mVel.w };
+        cVector lRad = { lRadRand.GetX() * arSimulatedParticle.mVel.x,
+                         lRadRand.GetY() * arSimulatedParticle.mVel.y,
+                         lRadRand.GetZ() * arSimulatedParticle.mVel.z,
+                         0.0f };   // the w lane is never read: every store below re-inserts the destination's own w
         const f32 lfLen2   = lRad.x * lRad.x + lRad.y * lRad.y + lRad.z * lRad.z;
         const f32 lfInvLen = 1.0f / std::sqrt(lfLen2);
         lRad.x *= lfInvLen;
         lRad.y *= lfInvLen;
         lRad.z *= lfInvLen;
-        lRad.w *= lfInvLen;
 
         // asm 0x82910360..0x82910384. mRingRadius is a vector, so the offset is per-lane; the
         // velocity and the acceleration are then scaled by the same axis, again per-lane.
@@ -2149,7 +2142,7 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
         // the console DISCARDS the result and skips the integrate entirely. Reproduced as it
         // is: an attached evaluator owns the particle's motion.
         lpPositionEvaluator->Evaluate(lvfParticleAge,
-                                      arRenderedParticle.mvTimeScaleAndLifeScale.y,
+                                      arRenderedParticle.mvTimeScaleAndLifeScale.GetY(),
                                       arSimulatedParticle.mPos,
                                       arSimulatedParticle.mVel,
                                       lvAcc);

@@ -44,6 +44,8 @@
 #include "SDKs/EATech/include/rw/math/vpu/vec_float.h"   // VecFloat -- RandomVecFloat's header-inline body (DWARF CgsRandom.h:94)
 #include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"   // VecFloat operator-
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"             // GetVecFloat_One
+#include "rw/math/vpu/vector3_operation.h"                         // Vector3 operator-, GetVector3_One -- RandomVector3's header-inline body (DWARF CgsRandom.h:98)
+#include "rw/math/vpu/vector4_operation.h"                         // Vector4 operator-, GetVector4_One -- RandomVector4's header-inline body (DWARF CgsRandom.h:102)
 
 struct cParticleRandomSeed;
 
@@ -229,6 +231,9 @@ public:
 
         return lvResultPlusOne - rw::math::vpu::GetVecFloat_One();
     }
+    // DWARF CgsRandom.h:98 and :102; defined below the class (see the definitions).
+    __forceinline rw::math::vpu::Vector3 RandomVector3();
+    __forceinline rw::math::vpu::Vector4 RandomVector4();
     f32  RandomSignedFloat();
 
     // ADDITIVE 2026-08-01 (DWARF CgsRandom.h:143/:148/:153) -- the bounded VECTOR draws of the
@@ -307,6 +312,58 @@ __forceinline s32 Random::RandomInt(s32 liMin, s32 liMax)
     CGS_ASSERT_AT(luMod > 0u, "luMod > 0", CGS_ARTIST_CGSRANDOM_FILE, 323);
 
     return liMin + static_cast<s32>(RandomUInt() % luMod);
+}
+
+// DWARF CgsRandom.h:98 declares RandomVector3 in the class and its body sits below it in the header (locals :379
+// lvResultPlusOne, :382 luRandomA, :383 luRandomB, :385 luRandom; _compile/Lion_Unity.cpp:3726). ARTIST has no out-of-line
+// copy and expands it in cParticleRandomSeed::Build(Vector3&, Vector3, Vector3) 0x8290A510 (the PS3 body inlines it into
+// ParticleBuild, 0xD3BF90). Statements, from the asm (0x8290A57C..0x8290A620): the vector slot (index + 3) & 4 is stored to
+// the cursor first, the quad already there is read, two LCG draws A (the old seed's high word) and B (the next one's) feed
+// three refilled slots through ConvertUnsignedFixed32ToFloatRepresentation (slot + 0 = B << 11; slot + 1 = A << 22 |
+// B >> 10; slot + 2 = A: rlwimi / srwi on the two 32-bit words, 0x8290A5D0 / 0x8290A5E4 / 0x8290A5E8 / 0x8290A5F0),
+// the cursor advances by 3, and the result is the old quad minus GetVector3_One. ARTIST reloads the cursor (0x28)
+// before each of the slot + 1..2 stores and before the final +3 (0x8290A5F4 / 0x8290A608 / 0x8290A618), as stores
+// through mauIntegerBuffer force here. DWARF also lists a u64 luRandom (:385), which this body does not use: pairing
+// A:B into a 64-bit value compiles to rldicr / or, which ARTIST does not have (Build 80.5 at 308 B).
+// __forceinline is the D19 amendment's baseline, not a faithful lever: plain `inline` keeps the XDK's call (Build 37.0
+// at 124 B, a `bl RandomVector3`); forced, Build is the 308 B of ARTIST's body.
+__forceinline rw::math::vpu::Vector3 Random::RandomVector3()
+{
+    muOldestBufferIndex = (muOldestBufferIndex + 3) & 4;
+    const rw::math::vpu::Vector3 lvResultPlusOne(mvVector[muOldestBufferIndex >> 2]);
+    const u32 luRandomA = RandomUInt();
+    const u32 luRandomB = RandomUInt();
+    mauIntegerBuffer[muOldestBufferIndex] = ConvertUnsignedFixed32ToFloatRepresentation(luRandomB << 11);
+    mauIntegerBuffer[muOldestBufferIndex + 1] = ConvertUnsignedFixed32ToFloatRepresentation((luRandomA << 22) | (luRandomB >> 10));
+    mauIntegerBuffer[muOldestBufferIndex + 2] = ConvertUnsignedFixed32ToFloatRepresentation(luRandomA);
+    muOldestBufferIndex += 3;
+    return lvResultPlusOne - rw::math::vpu::GetVector3_One();
+}
+
+// DWARF CgsRandom.h:102 declares RandomVector4 in the class and its body sits below it in the header (locals :404
+// lvResultPlusOne, :407..:409 luRandomA / B / C; _compile/Lion_Unity.cpp:3444). ARTIST has no out-of-line copy (the universe
+// holds no CgsNumeric::Random method) and expands it in cParticleRandomSeed::Build(Vector4, Vector4) 0x8290A648..0x8290A784
+// (the one caller). The PS3 line sequence (0xD4F67C..0xD4F730) gives the statements: :403 the vector slot
+// (index + 3) & 4 is stored to the cursor first, :404 the quad already there is read, three LCG draws feed the four
+// refilled slots (:412 slot + 0 = A; :414 slot + 1 = A << 23 | B >> 9; :416 slot + 2 = B << 14 | C >> 18; :418 slot + 3 =
+// C << 5, each through ConvertUnsignedFixed32ToFloatRepresentation), :420 the cursor toggles by 4, and the result is the
+// old quad minus GetVector4_One. ARTIST reloads the cursor (0x28) before each of the slot + 1..3 stores (0x8290A734 /
+// 0x8290A758 / 0x8290A768), as a store through mauIntegerBuffer forces here.
+// __forceinline is the D19 amendment's baseline, not a faithful lever: plain `inline`, in the class or below it, keeps
+// the XDK's call (Build 20.2 at 128 B, a `bl RandomVector4`); forced, Build is the 348 B of ARTIST's body.
+__forceinline rw::math::vpu::Vector4 Random::RandomVector4()
+{
+    muOldestBufferIndex = (muOldestBufferIndex + 3) & 4;
+    const rw::math::vpu::Vector4 lvResultPlusOne(mvVector[muOldestBufferIndex >> 2]);
+    const u32 luRandomA = RandomUInt();
+    const u32 luRandomB = RandomUInt();
+    const u32 luRandomC = RandomUInt();
+    mauIntegerBuffer[muOldestBufferIndex] = ConvertUnsignedFixed32ToFloatRepresentation(luRandomA);
+    mauIntegerBuffer[muOldestBufferIndex + 1] = ConvertUnsignedFixed32ToFloatRepresentation((luRandomA << 23) | (luRandomB >> 9));
+    mauIntegerBuffer[muOldestBufferIndex + 2] = ConvertUnsignedFixed32ToFloatRepresentation((luRandomB << 14) | (luRandomC >> 18));
+    mauIntegerBuffer[muOldestBufferIndex + 3] = ConvertUnsignedFixed32ToFloatRepresentation(luRandomC << 5);
+    muOldestBufferIndex ^= 4;
+    return lvResultPlusOne - rw::math::vpu::GetVector4_One();
 }
 
 CGS_STATIC_ASSERT((sizeof(Random) == 0x30), "CgsNumeric::Random layout drift");

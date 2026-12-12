@@ -139,102 +139,33 @@ f32 cParticleRandomSeed::Build(f32 afBase, f32 afVariance)
 // ================================================================================================
 // cParticleRandomSeed::Build(Vector4, Vector4)  @ 0x8290A648   (DWARF ParticleRandomSeed.h:117)
 //
-// The PER-LANE draw -- the one cParticleEmitter::InitialiseParticle calls twelve times to fill a
-// particle's twelve vector channels. Unnamed in the X360 idb (sub_8290A648); the DWARF names it,
-// and cParticleEmitter::InitialiseParticle's call sites confirm the class.
+// The PER-LANE draw -- the one cParticleEmitter::InitialiseParticle calls to fill a particle's
+// vector channels. Unnamed in the X360 export (sub_8290A648); the DWARF names it.
 //
-// WHAT MAKES IT DIFFERENT FROM BuildLerp @0x8290A7A8, which has the same shape: BuildLerp
-// SPLATS one random across the four lanes (`lvsl` + `vspltw` + `vperm` at 0x8290A7DC..0x8290A804);
-// this one loads the 16-byte cache half straight (`lvx128 v0, r8, r31` @0x8290A6E4, no splat), so
-// each lane gets its OWN random. That is the whole difference, and it is why a Lion particle's
-// position / velocity / size vary per axis rather than along a single diagonal.
-//
-// The draw, store for store (0x8290A688..0x8290A780):
-//   slot    = (muIndex + 3) & 4                   rlwinm r11, r9, 0,29,29   -> 0 or 4
-//   muIndex = slot                                stw @0x8290A6CC (the refill stores re-read it)
-//   v_t     = mafRandom[slot..slot+3] - 1.0       lvx128 at this + slot*4 (16-aligned) ; vsubfp
-//   result  = avBase + avVariance * v_t           vmaddfp128 v127, v0, v126  (VD is the addend)
-//   S1 = S0*MULT+1 ; S2 = S1*MULT+1 ; S3 = S2*MULT+1 ; mu64State = S3      (THREE steps)
-//   the four refilled slots (see the bit-stream note below)
-//   muIndex ^= 4                                  xori @0x8290A77C
-//
-// THE FOUR REFILLS ARE ONE 96-BIT STREAM CUT INTO FOUR 23-BIT MANTISSAS, not four independent
-// draws -- which is why the asm looks like bit soup. Concatenate the high dwords of the three
-// LCG states, hi(S0)||hi(S1)||hi(S2), and take 23 bits at a time:
-//   slot+0 : hi0[0..22]                          inslwi r5,hi0,23,9        -> hi0 >> 9
-//   slot+1 : hi0[23..31] ++ hi1[0..13]           insrwi r4,hi0,9,9 | (hi1 >> 18)
-//   slot+2 : hi1[14..31] ++ hi2[0..4]            insrwi r28,hi1,18,9 | (hi2 >> 27)
-//   slot+3 : hi2[5..27]                          rlwimi r27,hi2,28,9,31    -> (hi2 >> 4) & mask
-// 9+14 == 23 and 18+5 == 23 -- the two stitched entries close exactly, and 4*23 == 92 of the 96
-// bits are consumed (hi2's last four are dropped). Each result is OR'd into a preloaded
-// 0x3F800000, i.e. the same "canonical float in [1,2)" the rest of this class uses.
-// Only the FIRST of the four is MakeCanonicalFloat(state); the other three are NOT, and calling
-// the shared helper for them would silently substitute three different numbers.
-//
-// The result is stored to the sret pointer mid-function (stvx128 v127, r0, r30 @0x8290A708,
-// before the refill stores). Immaterial here -- it is one function's local -- and reproduced as
-// a plain return, which is what the source wrote.
+// DWARF's one local is lMonitor (ParticleRandomSeed.h:120, _compile/Lion_Unity.cpp:3479). The draw is
+// CgsNumeric::Random::RandomVector4 (CgsRandom.h:102, header-inline: three LCG steps cut into four
+// refilled slots, see its comment), so the body is the perf monitor around
+//     lvBase + RandomVector4() * lvVariance
+// returned as a Vector3Plus: ARTIST's `vmaddfp128 v127,v0,v126` (0x8290A6F4) is the fused multiply-add
+// of (quad - 1.0) * lvVariance + lvBase with the random quad as the FIRST factor (the PS3 body 0xD4F6D4
+// multiplies the quad in vA by the variance, vector4_operation_inline.h:132, and adds the base, :773; the
+// reverse factor order gives the swapped vA / vB at 97.7), and `stvx128 v127,r0,r30` (0x8290A708) is the
+// Vector3Plus constructor's store to the return slot, before the slot refills.
 // ================================================================================================
-rw::math::vpu::Vector3Plus cParticleRandomSeed::Build(rw::math::vpu::Vector4 avBase,
-                                                      rw::math::vpu::Vector4 avVariance)
+rw::math::vpu::Vector3Plus cParticleRandomSeed::Build(rw::math::vpu::Vector4 lvBase,
+                                                      rw::math::vpu::Vector4 lvVariance)
 {
-    using rw::math::vpu::Vector3Plus;
-
-    const s32 liMonitor = gLionPerfMon.miRandomSeedBuild;          // dword_82FAB68C, loaded once
-    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
-
-    // Consume the whole 16-byte cache half -- four independent randoms, one per lane.
-    const u32 luSlot = (mCgsRandom.muOldestBufferIndex + 3) & 4;
-    mCgsRandom.muOldestBufferIndex = luSlot;
-
-    const f32 lfT0 = mCgsRandom.mafFloatBuffer[luSlot + 0] - 1.0f;   // [1,2) -> [0,1), per lane
-    const f32 lfT1 = mCgsRandom.mafFloatBuffer[luSlot + 1] - 1.0f;
-    const f32 lfT2 = mCgsRandom.mafFloatBuffer[luSlot + 2] - 1.0f;
-    const f32 lfT3 = mCgsRandom.mafFloatBuffer[luSlot + 3] - 1.0f;
-
-    const Vector3Plus lvResult(
-        static_cast<f32>(avBase.GetX()) + static_cast<f32>(avVariance.GetX()) * lfT0,
-        static_cast<f32>(avBase.GetY()) + static_cast<f32>(avVariance.GetY()) * lfT1,
-        static_cast<f32>(avBase.GetZ()) + static_cast<f32>(avVariance.GetZ()) * lfT2,
-        static_cast<f32>(avBase.GetW()) + static_cast<f32>(avVariance.GetW()) * lfT3);
-
-    // Three LCG steps; their three high dwords are the 96-bit stream cut into four mantissas.
-    const u64 lu64S0 = mCgsRandom.muSeed;
-    const u64 lu64S1 = lu64S0 * CgsNumeric::KU_RANDOM_MULTIPLIER + 1;
-    const u64 lu64S2 = lu64S1 * CgsNumeric::KU_RANDOM_MULTIPLIER + 1;
-    const u64 lu64S3 = lu64S2 * CgsNumeric::KU_RANDOM_MULTIPLIER + 1;
-    mCgsRandom.muSeed = lu64S3;
-
-    const u32 luHi0 = static_cast<u32>(lu64S0 >> 32);
-    const u32 luHi1 = static_cast<u32>(lu64S1 >> 32);
-    const u32 luHi2 = static_cast<u32>(lu64S2 >> 32);
-
-    const u32 KU_ONE_BITS = 0x3F800000u;             // the preloaded `lis rN, 0x3F80`
-    const u32 lauBits[4] = {
-        KU_ONE_BITS |  (luHi0 >> 9),                                    // hi0[0..22]
-        KU_ONE_BITS | ((luHi0 & 0x1FFu) << 14) | (luHi1 >> 18),         // hi0[23..31]++hi1[0..13]
-        KU_ONE_BITS | ((luHi1 & 0x3FFFFu) << 5) | (luHi2 >> 27),        // hi1[14..31]++hi2[0..4]
-        KU_ONE_BITS | ((luHi2 >> 4) & 0x7FFFFFu),                       // hi2[5..27]
-    };
-    for (u32 luLane = 0; luLane < 4; ++luLane)
-    {
-        std::memcpy(&mCgsRandom.mafFloatBuffer[luSlot + luLane], &lauBits[luLane], sizeof(f32));
-    }
-
-    mCgsRandom.muOldestBufferIndex ^= 4u;
-
-    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
-
-    return lvResult;
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miRandomSeedBuild);
+    return rw::math::vpu::Vector3Plus((lvBase + mCgsRandom.RandomVector4() * lvVariance).GetVector());
 }
 
 // ----------------------------------------------------------------------------
 // EVERY cParticleRandomSeed METHOD THE X360 LEDGER ATTESTS NOW HAS A BODY IN THIS FILE:
 // Init @0x82911BE0, Offset @0x8290E8B0, Update @0x8290EAB0, BuildLerp @0x8290A7A8,
-// Build(FP32,FP32) @0x8290A360 and Build(Vector4,Vector4) @0x8290A648. The DWARF also
-// declares Set(U32) / Get() const / Build(S32,S32) / Build(Vector3&,Vector3,Vector3) /
-// Build(cVector&,const cVector&,const cVector&); none of those has an X360 body, so per
-// the attestation rule they are neither declared nor written.
+// Build(FP32,FP32) @0x8290A360, Build(S32,S32) @0x8290A438, Build(Vector3&,Vector3,Vector3)
+// @0x8290A510 and Build(Vector4,Vector4) @0x8290A648. The DWARF also declares Set(U32) /
+// Get() const / Build(cVector&,const cVector&,const cVector&); none of those has an X360
+// body, so per the attestation rule they are neither declared nor written.
 // ----------------------------------------------------------------------------
 
 // ================================================================================================
@@ -284,8 +215,7 @@ s32 cParticleRandomSeed::Build(s32 aiBase, s32 aiVariance)
 }
 
 // ================================================================================================
-// cParticleRandomSeed::Build(cVector&, const cVector&, const cVector&)  @0x8290A510   (76 instr)
-//                                                       (DWARF ParticleRandomSeed.h:144)
+// cParticleRandomSeed::Build(Vector3&, Vector3, Vector3)  @0x8290A510   (DWARF ParticleRandomSeed.h:107)
 //
 // Unnamed in the idb (sub_8290A510); the DWARF names it. cParticleEmitter::ParticleBuild
 // @0x82910118 is its only caller: the DO_RADIAL arm hands it splat4(-1) and splat4(2) -- both
@@ -293,69 +223,16 @@ s32 cParticleRandomSeed::Build(s32 aiBase, s32 aiVariance)
 // flt_820037C8 == -1.0; unk_82FAC140 <- 0x82C4A178 <- flt_82001D9C == 2.0) -- so it is asking
 // for a random direction with each lane uniform in [-1, 1).
 //
-// ⚠ IT IS NOT Build(Vector4, Vector4) @0x8290A648 WITH AN OUT PARAMETER, and treating it as one
-// would desynchronise the generator. That overload takes THREE LCG steps and refills all four
-// cache slots from a 96-bit stream, then toggles muIndex by 4. This one takes TWO steps
-// (0x8290A588 and 0x8290A5B0), refills only THREE slots, and advances muIndex by +1, +2, +3 --
-// re-reading muIndex from the record between each store (0x8290A5F4, 0x8290A608, 0x8290A618)
-// rather than keeping it in a register, which is exactly what a source-level `mIndex++` per
-// store compiles to.
-//
-// THE THREE REFILLS ARE ONE 64-BIT STREAM CUT INTO THREE 23-BIT MANTISSAS, hi(S0) || hi(S1),
-// which is why the asm is bit soup. Each is OR'd into a preloaded 0x3F800000, the same
-// "canonical float in [1,2)" the rest of this class uses:
-//   slot+0 : insrwi r7, hi1, 21, 9   -> 0x3F800000 | ((hi1 & 0x1FFFFF) << 2)
-//   slot+1 : insrwi r6, hi0, 10, 9   -> 0x3F800000 | ((hi0 & 0x3FF) << 13) | (hi1 >> 19)
-//   slot+2 : inslwi r5, hi0, 23, 9   -> 0x3F800000 | (hi0 >> 9)
-// ⚠ SLOT+0 IS TWO BITS SHORT: `insrwi ..., 21, 9` writes bits 9..29 and leaves bits 30..31 at
-// zero, so that mantissa is 21 random bits followed by two zeros, not 23. Nothing rounds it up
-// and nothing else in this class does the same -- it is the console's own bit budget for a
-// 64-bit stream cut three ways (21 + 23 + 23 == 67 > 64 would not fit, and 21 + 10+13 + 23 == 67
-// only closes because the middle entry is stitched), and it is reproduced rather than "fixed".
-//
-// ⚠ THE RESULT IS FORMED BEFORE THE REFILL, from the OLD cache contents (`lvx128 v0, r4, r31`
-// at 0x8290A5B4 precedes every store), and the store through the out pointer is the LAST thing
-// before the monitor stops (0x8290A624).
+// DWARF's one local is lMonitor (ParticleRandomSeed.h:107, _compile/Lion_Unity.cpp:3717). The draw is
+// CgsNumeric::Random::RandomVector3 (CgsRandom.h:98, header-inline: two LCG steps cut into three
+// refilled slots, see its comment), the product's first factor is the random vector as in the
+// Vector4 overload (`vmaddfp128 v127,v0,v126` 0x8290A5C0) and the result goes out through the
+// destination reference with one `stvx128 v127,r0,r29` (0x8290A624), the last store before the
+// monitor stops.
 // ================================================================================================
-void cParticleRandomSeed::Build(cVector& arOut, const cVector& arBase, const cVector& arVariance)
+void cParticleRandomSeed::Build(rw::math::vpu::Vector3& lvDest, rw::math::vpu::Vector3 lvBase,
+                                rw::math::vpu::Vector3 lvVariance)
 {
-    const s32 liMonitor = gLionPerfMon.miRandomSeedBuild;          // dword_82FAB68C, loaded once
-    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
-
-    // asm 0x8290A57C..0x8290A5A4 -- the same 16-byte cache half Build(Vector4,Vector4) uses.
-    const u64 lu64S0  = mCgsRandom.muSeed;
-    const u32 luSlot  = (mCgsRandom.muOldestBufferIndex + 3) & 4;
-    mCgsRandom.muOldestBufferIndex = luSlot;
-
-    const f32 lfT0 = mCgsRandom.mafFloatBuffer[luSlot + 0] - 1.0f;   // [1,2) -> [0,1), per lane
-    const f32 lfT1 = mCgsRandom.mafFloatBuffer[luSlot + 1] - 1.0f;
-    const f32 lfT2 = mCgsRandom.mafFloatBuffer[luSlot + 2] - 1.0f;
-    const f32 lfT3 = mCgsRandom.mafFloatBuffer[luSlot + 3] - 1.0f;
-
-    arOut.x = arBase.x + arVariance.x * lfT0;
-    arOut.y = arBase.y + arVariance.y * lfT1;
-    arOut.z = arBase.z + arVariance.z * lfT2;
-    arOut.w = arBase.w + arVariance.w * lfT3;
-
-    // Two LCG steps; their two high dwords are the 64-bit stream cut into three mantissas.
-    const u64 lu64S1 = lu64S0 * CgsNumeric::KU_RANDOM_MULTIPLIER + 1;
-    const u64 lu64S2 = lu64S1 * CgsNumeric::KU_RANDOM_MULTIPLIER + 1;
-    mCgsRandom.muSeed = lu64S2;
-
-    const u32 luHi0 = static_cast<u32>(lu64S0 >> 32);
-    const u32 luHi1 = static_cast<u32>(lu64S1 >> 32);
-
-    const u32 KU_ONE_BITS = 0x3F800000u;             // the three preloaded `lis rN, 0x3F80`
-    const u32 lauBits[3] = {
-        KU_ONE_BITS | ((luHi1 & 0x1FFFFFu) << 2),                    // hi1[11..31], 2 zeros below
-        KU_ONE_BITS | ((luHi0 & 0x3FFu) << 13) | (luHi1 >> 19),      // hi0[22..31] ++ hi1[0..12]
-        KU_ONE_BITS |  (luHi0 >> 9),                                 // hi0[0..22]
-    };
-    for (u32 luLane = 0; luLane < 3; ++luLane)
-    {
-        std::memcpy(&mCgsRandom.mafFloatBuffer[mCgsRandom.muOldestBufferIndex + luLane], &lauBits[luLane], sizeof(f32));
-    }
-    mCgsRandom.muOldestBufferIndex = mCgsRandom.muOldestBufferIndex + 3;
-
-    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miRandomSeedBuild);
+    lvDest = lvBase + mCgsRandom.RandomVector3() * lvVariance;
 }

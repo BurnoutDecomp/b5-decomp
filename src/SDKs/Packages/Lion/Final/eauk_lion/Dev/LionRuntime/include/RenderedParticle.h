@@ -56,6 +56,7 @@
 #include "types.hpp"
 #include "SDKs/Packages/Lion/Final/eauk_common/Maths/Vector.h"   // cVector -- the lane type
 #include "SDKs/EATech/include/rw/math/vpu/vector3plus.h"          // rw::math::vpu::Vector3Plus (mvColour, DWARF :56)
+#include "rw/math/vpu/types.h"                                    // rw::math::vpu::Vector2 (mvTimeScaleAndLifeScale, DWARF :58)
 
 #include <cstddef>   // offsetof
 
@@ -74,16 +75,15 @@ struct RenderedParticle
     // DWARF RenderedParticle.h:56 `Vector3Plus mvColour` (the owning type). The other six members stay
     // cVector until each one's users move.
     rw::math::vpu::Vector3Plus mvColour;   // +0x50  RenderedParticle.h:56
-    cVector mvTimeScaleAndLifeScale;  // +0x60  RenderedParticle.h:58 (DWARF Vector2 -- only
-                                      //        the x/y lanes are ever named; see below)
+    rw::math::vpu::Vector2 mvTimeScaleAndLifeScale;  // +0x60  RenderedParticle.h:58 (DWARF Vector2: x = time scale, y = life scale)
 
     // ---- named lanes, so no body has to index a packed vector by number ---------------------
     // The three packed members carry a scalar in a lane the member name spells out.
     f32  Frame()      const { return mvRotPlusFrame.w; }
     f32  NextFrame()  const { return mvSizePlusNextFrame.w; }
-    f32  TimeScale()  const { return mvTimeScaleAndLifeScale.x; }
+    f32  TimeScale()  const { return mvTimeScaleAndLifeScale.GetX(); }
     // ParticleBuild reads this one directly: `lfs f2, 0x64(r28)` @0x829103C8 == +0x60 lane 1.
-    f32  LifeScale()  const { return mvTimeScaleAndLifeScale.y; }
+    f32  LifeScale()  const { return mvTimeScaleAndLifeScale.GetY(); }
 };
 
 // The array stride LionBlendRenderer::RenderSprites @0x82282608 walks the particle run with
