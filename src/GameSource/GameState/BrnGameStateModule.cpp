@@ -868,30 +868,6 @@ static const s32 KI_MODE_MANAGER_HEAP_BANK = 0x1B;
 // @0x82399458, so KPC_DISTRICT_MAP_BUNDLE_NAME / _RESOURCE_NAME / KI_DISTRICT_MAP_EVENT_ID /
 // KI_DISTRICT_MAP_POOL_ID live in BrnStuntManager.cpp alongside it.
 
-static const BrnResource::GameDataIO::GameDataAssetEvent* GetListReply(
-    CgsModule::BaseEventReceiverQueue& lrQueue, s32 liExpectedType, s32 liTypeLine, s32 liEventLine)
-{
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        const s32 liType = lrQueue.GetFirstEvent(&lpEvent, &liSize);
-        if (liType != liExpectedType)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Invalid event id received\n", CGS_ASSERT_LOCATION(KAC_GSM_FILE, liTypeLine));
-            CgsDev::Assert::EndAssert();
-        }
-        const BrnResource::GameDataIO::GameDataAssetEvent* lpReply =
-            static_cast<const BrnResource::GameDataIO::GameDataAssetEvent*>(lpEvent);
-        if (lpReply->miEventId != 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Invalid event id received\n", CGS_ASSERT_LOCATION(KAC_GSM_FILE, liEventLine));
-            CgsDev::Assert::EndAssert();
-        }
-        return lpReply;
-}
-
-
 // ARTIST 0x8239E578..0x8239ED10. The original 28-case preparation ladder.
 // BrnGameModule::GamePrepare calls this body; ResourceUpdateThread services the GameData requests
 // and posts replies to the module-owned receiver queue between passes.
@@ -900,7 +876,8 @@ bool GameStateModule::Prepare(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
                               const BrnResource::GameDataIO::AllocatorList* lpAllocatorList)
 {
     (void)lpUpdateOutputBufferStack; // ARTIST never reads r5.
-    bool lbDone = false;
+    bool lbReturnValue = false;
+    CgsMemory::HeapMalloc* lpNetworkHeapMalloc;   // DWARF BrnGameStateModule.cpp:425 (assigned in stage 13)
     mbIsUpdating = true;
     lpOutputBuffer->LockForWrite();
 
@@ -934,10 +911,21 @@ bool GameStateModule::Prepare(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
         mReceiverQueue.Clear();
         // fall through
     case E_PREPARESTAGE_RECEIVE_CHALLENGE_LIST:
+    {
         mePrepareStage = E_PREPARESTAGE_RECEIVE_CHALLENGE_LIST;
         if (mReceiverQueue.GetLength() < 1)
             break;
-        mpFreeburnChallengeList = static_cast<const BrnResource::GameDataIO::GetFreeburnChallengeListResponse*>(GetListReply(mReceiverQueue, KI_REPLY_FREEBURN_CHALLENGE_LIST, 516, 521))->GetFreeburnChallengeListPtr();
+        // Locals and statement order: DWARF BrnGameStateModule.cpp:503 / :504 / :508 / :515 and the PS3
+        // line table (asserts at :513 and :518, store at :520); ARTIST's asserts sit at 516 and 521.
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        uint32_t liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+        CGS_ASSERT_STREAM_AT(liEventId == KI_REPLY_FREEBURN_CHALLENGE_LIST, "Invalid event id received\n", KAC_GSM_FILE, 516);
+        const BrnResource::GameDataIO::GetFreeburnChallengeListResponse* lpResponse =
+            static_cast<const BrnResource::GameDataIO::GetFreeburnChallengeListResponse*>(lpEvent);
+        CGS_ASSERT_STREAM_AT(lpResponse->GetEventId() == 0, "Invalid event id received\n", KAC_GSM_FILE, 521);
+        mpFreeburnChallengeList = lpResponse->GetFreeburnChallengeListPtr();
+    }
         // fall through
     case E_PREPARESTAGE_REQUEST_VEHICLE_LIST:
         mePrepareStage = E_PREPARESTAGE_RECEIVE_VEHICLE_LIST;
@@ -945,10 +933,20 @@ bool GameStateModule::Prepare(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
         mReceiverQueue.Clear();
         // fall through
     case E_PREPARESTAGE_RECEIVE_VEHICLE_LIST:
+    {
         mePrepareStage = E_PREPARESTAGE_RECEIVE_VEHICLE_LIST;
         if (mReceiverQueue.GetLength() < 1)
             break;
-        mpVehicleList = const_cast<BrnResource::VehicleList*>(static_cast<const BrnResource::GameDataIO::GetVehicleListResponse*>(GetListReply(mReceiverQueue, KI_REPLY_VEHICLE_LIST, 556, 561))->GetVehicleListPtr());
+        // DWARF :543 / :544 / :548 / :555; PS3 asserts :553 / :558, store :560; ARTIST lines 556 / 561.
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        uint32_t liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+        CGS_ASSERT_STREAM_AT(liEventId == KI_REPLY_VEHICLE_LIST, "Invalid event id received\n", KAC_GSM_FILE, 556);
+        const BrnResource::GameDataIO::GetVehicleListResponse* lpResponse =
+            static_cast<const BrnResource::GameDataIO::GetVehicleListResponse*>(lpEvent);
+        CGS_ASSERT_STREAM_AT(lpResponse->GetEventId() == 0, "Invalid event id received\n", KAC_GSM_FILE, 561);
+        mpVehicleList = lpResponse->GetVehicleListPtr();
+    }
         mProgressionManager.ApplyVehicleList(mpVehicleList);
         mModeManager.ApplyVehicleList(mpVehicleList);
         // fall through
@@ -958,10 +956,20 @@ bool GameStateModule::Prepare(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
         mReceiverQueue.Clear();
         // fall through
     case E_PREPARESTAGE_RECEIVE_WHEEL_LIST:
+    {
         mePrepareStage = E_PREPARESTAGE_RECEIVE_WHEEL_LIST;
         if (mReceiverQueue.GetLength() < 1)
             break;
-        mpWheelList = const_cast<BrnResource::WheelList*>(static_cast<const BrnResource::GameDataIO::GetWheelListResponse*>(GetListReply(mReceiverQueue, KI_REPLY_WHEEL_LIST, 599, 604))->GetWheelListPtr());
+        // DWARF :586 / :587 / :591 / :598; PS3 asserts :596 / :601, store :603; ARTIST lines 599 / 604.
+        s32 liEventSize;
+        const CgsModule::Event* lpEvent;
+        uint32_t liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+        CGS_ASSERT_STREAM_AT(liEventId == KI_REPLY_WHEEL_LIST, "Invalid event id received\n", KAC_GSM_FILE, 599);
+        const BrnResource::GameDataIO::GetWheelListResponse* lpResponse =
+            static_cast<const BrnResource::GameDataIO::GetWheelListResponse*>(lpEvent);
+        CGS_ASSERT_STREAM_AT(lpResponse->GetEventId() == 0, "Invalid event id received\n", KAC_GSM_FILE, 604);
+        mpWheelList = lpResponse->GetWheelListPtr();
+    }
         // fall through
     case E_PREPARESTAGE_REQUEST_PLAYERCARCOLOURS:
         mePrepareStage = E_PREPARESTAGE_REQUEST_PLAYERCARCOLOURS;
@@ -973,21 +981,20 @@ bool GameStateModule::Prepare(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
         mePrepareStage = E_PREPARESTAGE_RECEIVE_PLAYERCARCOLOURS;
         if (mReceiverQueue.GetLength() < 1)
             break;
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        mReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
+        s32 liEventSize;                                 // DWARF BrnGameStateModule.cpp:625
+        const CgsModule::Event* lpEvent;                 // :626
+        mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
         const CgsResource::Events::AcquireResourceResponse* lpAcquire =
-            reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
-        CgsResource::ResourceHandle lHandle;
-        lHandle = lpAcquire->GetHandle();
-        // DWARF CgsResourceIOEvents.h:816 GetHandle()
-        mpPlayerCarColours = lHandle;
+            static_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent); // :627
+        // DWARF's call list: ResourcePtr<GlobalColourPalette>::operator= (CgsResourcePtr.h:524) takes the
+        // reply's handle directly (ARTIST 0x8239EA88: CreateFromHandle(&mpPlayerCarColours, lpAcquire + 0x18)).
+        mpPlayerCarColours = lpAcquire->GetHandle();
     }
         // fall through
     case E_PREPARESTAGE_MODEMANAGER:
         mePrepareStage = E_PREPARESTAGE_MODEMANAGER;
-        if (!mModeManager.Prepare(mpFreeburnChallengeList,
-                                  lpAllocatorList->GetHeapAllocator(KI_MODE_MANAGER_HEAP_BANK)))
+        lpNetworkHeapMalloc = lpAllocatorList->GetHeapAllocator(KI_MODE_MANAGER_HEAP_BANK);
+        if (!mModeManager.Prepare(mpFreeburnChallengeList, lpNetworkHeapMalloc))
             break;
         // fall through
     case E_PREPARESTAGE_TAKEDOWNMANAGER:
@@ -1023,9 +1030,7 @@ bool GameStateModule::Prepare(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
         // fall through
     case E_PREPARESTAGE_RICH_PRESENCE:
         mePrepareStage = E_PREPARESTAGE_RICH_PRESENCE;
-        mRichPresenceManager.miNumberPlayers = 0;
-        mRichPresenceManager.miLobbyContextEnabled = -1;
-        if (!mRichPresenceManager.RichPresenceManagerBase::Prepare())
+        if (!mRichPresenceManager.Prepare())
             break;
         // fall through
     case E_PREPARESTAGE_ACHIEVEMENT_MANAGER:
@@ -1050,16 +1055,13 @@ bool GameStateModule::Prepare(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
         // fall through
     case E_PREPARESTAGE_DEVELOPER_CHALLENGE_MANAGER:
         mePrepareStage = E_PREPARESTAGE_DEVELOPER_CHALLENGE_MANAGER;
-        mDeveloperChallengeManager.maCompletedChallenges.UnSetAll();
-        mDeveloperChallengeManager.maRoadRageTakedownTimes.Clear();
-        mDeveloperChallengeManager.maCollectedBillboards.Clear();
-        mDeveloperChallengeManager.maTakenDownRaceCars.UnSetAll();
+        mDeveloperChallengeManager.Reset();
         // fall through
     case E_PREPARESTAGE_ORIGINAL_DONE:
         // ARTIST 0x82368FC8 is the ResourcePtr<GlobalColourPalette> copy constructor, called out of line on
         // the member for the by-value parameter (not the handle constructor).
         mDriveThruManager.Prepare(mTriggerQueryManager.GetTriggerData(), mpPlayerCarColours);
-        lbDone = true;
+        lbReturnValue = true;
         mCarSelectManager.Prepare(mpVehicleList, mpWheelList);
         mOnlineCarSelectManager.Prepare(mpVehicleList, mpWheelList);
         mePrepareStage = E_PREPARESTAGE_MANAGER;
@@ -1074,7 +1076,7 @@ bool GameStateModule::Prepare(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
 
     lpOutputBuffer->UnlockForWrite();
     mbIsUpdating = false;
-    return lbDone;
+    return lbReturnValue;
 }
 
 // ----------------------------------------------------------------------------
@@ -1344,13 +1346,13 @@ void GameStateModule::SetCarUnlockAlreadyShown(CgsID lCarId)
 // ============================================================================================
 
 // The loaded vehicle list (X360 `lwzx rN, this, 0x456E8`).
-BrnResource::VehicleList* GameStateModule::GetVehicleList()
+const BrnResource::VehicleList* GameStateModule::GetVehicleList() const
 {
     return mpVehicleList;
 }
 
 // X360 read at GameStateModule+0x456EC (284396) -- installed by Prepare's stage 9/10.
-BrnResource::WheelList* GameStateModule::GetWheelList()
+const BrnResource::WheelList* GameStateModule::GetWheelList() const
 {
     return mpWheelList;
 }

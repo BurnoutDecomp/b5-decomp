@@ -192,9 +192,19 @@ public:
     bool CheckCarID(CgsID lCarId, CgsID lTargetCarId);
 
 private:
-    // ARTIST GameStateModule::Prepare stage 26 inlines these container clears.
-    // Keep that owner access local to the original caller rather than inventing a Prepare API.
     friend class GameStateModule;
+
+    // PROVISIONAL NAME: no DWARF / PS3 / SDK name found (this class has no DWARF entry). ARTIST runs the same
+    // six stores, in this order and through the same object pointer, in Construct (0x82372F5C..0x82372F70:
+    // std 0x98, stw 0x80 / 0x84 / 0x88, stw 0x50, std 0x90) and in GameStateModule::Prepare stage 26
+    // (0x8239EC44..0x8239EC58, base `this + 0x2D570`), and keeps no out-of-line copy: a member both inline.
+    void Reset()
+    {
+        maCompletedChallenges.UnSetAll();
+        maRoadRageTakedownTimes.Clear();
+        maCollectedBillboards.Clear();
+        maTakenDownRaceCars.UnSetAll();
+    }
 
     // X360 0x823674B8. Mark developer-challenge liChallengeIndex complete: set it on the persisted
     // Profile and record it locally in maCompletedChallenges. Asserts the index in [0, 15).

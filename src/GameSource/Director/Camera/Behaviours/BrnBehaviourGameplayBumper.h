@@ -2,6 +2,7 @@
 #define GAMESOURCE_DIRECTOR_CAMERA_BEHAVIOURS_BRN_BEHAVIOUR_GAMEPLAY_BUMPER_H
 
 #include "types.hpp"
+#include "GameSource/AttribSys/Generated/classes/camerabumperbehaviour.h"   // Parameters::Set's source instance
 #include "BrnCommonTypes.h"                                            // Vector3
 #include "GameShared/GameClasses/Core/CgsAssert.h"                     // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -95,16 +96,11 @@ public:
         // BrnBehaviourGameplayBumperParameters.cpp.
         template<class TSerialiser> void Serialise(TSerialiser& lrSerialiser);
 
-        // The source block this seeds from: a small object whose +0x04 holds a pointer to
-        // the f32 source array Parameters::Set copies out of (lwz r11,4(r4); lfs ...(r11)).
-        struct Source
-        {
-            const f32* mpfValues;   // +0x04 of the source object: the f32 source array
-        };
-
-        // Seed this block from an attribute-system source object, applying the default
-        // bumper-cam tunables. @0x821F94C8.
-        void Set(const Source* lpSource);
+        // Seed this block from the car's attribute-system instance, applying the default
+        // bumper-cam tunables. @0x821F94C8
+        // The parameter is the generated instance itself: ARTIST re-loads `lwz r11,4(r4)` (its layout
+        // pointer) before every field it copies, and every caller passes the stack instance's address.
+        void Set(const Attrib::Gen::camerabumperbehaviour& lrSource);
 
         // DWARF h:132 -- declaration-only (its own ledger function; nothing on the live
         // director path calls it, Set is what the attribute pump uses).

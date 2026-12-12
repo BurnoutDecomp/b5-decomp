@@ -284,7 +284,7 @@ public:
 
     BrnNetwork::NetworkPlayerID GetNetworkPlayerID(::EActiveRaceCarIndex leActiveRaceCarIndex);
 
-    BrnResource::VehicleList* GetVehicleList();
+    const BrnResource::VehicleList* GetVehicleList() const;
 
     CgsID GetOriginalCarId(CgsID lCarId);
 
@@ -371,7 +371,7 @@ public:
     void BridgeRumbleToInput(CgsInput::InputIO::PreWorldInputBuffer* lpInputInputBuffer,
                              const CgsSystem::TimerStatusInterface*  lpTimerStatusInterface);
 
-    BrnResource::WheelList* GetWheelList();
+    const BrnResource::WheelList* GetWheelList() const;
 
     CgsModule::VariableEventQueue<1536, 16>* GetDebugGameEventQueue() { return &mGameEventCarryQueue; }
     void HandleChangePlayerCarEvent(const GameStateModuleIO::ChangePlayerCarEvent* lpEvent,
@@ -581,8 +581,8 @@ private:
     bool mbAtJunctionWithEvent;                                         //456D2
     CgsID mActivePlayerCarId;                                           //456D8
     CgsID mActivePlayerWheelId;                                         //456E0
-    BrnResource::VehicleList* mpVehicleList;                             //456E8
-    BrnResource::WheelList* mpWheelList;                                 //456EC
+    const BrnResource::VehicleList* mpVehicleList;                       //456E8
+    const BrnResource::WheelList* mpWheelList;                           //456EC
     CgsResource::ResourcePtr<BrnWorld::GlobalColourPalette> mpPlayerCarColours; //456F0
     const BrnResource::ChallengeList* mpFreeburnChallengeList;           //45710
     f32 mfSnapRaceStartHoldSeconds;                                     //45714

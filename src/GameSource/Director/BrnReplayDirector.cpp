@@ -192,8 +192,8 @@ void ReplayDirector::PreSceneQueryUpdate(const DirectorSerialiserFrame* lpDirect
                                          << " name:" << lpName,
                                      CGS_ARTIST_FILE, 75);
 
-                mExternalParameters.Set(reinterpret_cast<const Camera::BehaviourGameplayExternal::Parameters::Source*>(&lExternalAsset));
-                mBumperParameters.Set(reinterpret_cast<const Camera::BehaviourGameplayBumper::Parameters::Source*>(&lBumperAsset));
+                mExternalParameters.Set(lExternalAsset);
+                mBumperParameters.Set(lBumperAsset);
 
                 Camera::BehaviourSharedPrepareReleaseInfo lPrepareInfo;
                 lPrepareInfo.mpInterpolateLockInterface = 0;

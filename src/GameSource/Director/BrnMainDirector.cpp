@@ -960,37 +960,6 @@ namespace BrnDirector
     // every field copy, and +0x04 of an Attrib::Instance is mpAttributeData.
     // ========================================================================================
 
-    namespace
-    {
-        // Stage a Parameters::Source over a resolved generated instance's attribute data
-        // area. The console passes the stack Attrib::Gen::* object straight to Set and lets
-        // Set read its +0x04 slot; on x64 that slot is at +0x08, so the source block is
-        // staged BY NAMED MEMBER here instead of reinterpret_cast'ing the instance.
-        template <class TParameters, class TInstance>
-        void SeedGameplayCameraParameters(TParameters& lrParameters, const TInstance& lrInstance)
-        {
-            typename TParameters::Source lSource;
-            lSource.mpfValues = static_cast<const f32*>(lrInstance.GetLayoutPointer());
-            lrParameters.Set(&lSource);
-        }
-
-        // The two Boost-FOV tripwire operands, as byte offsets into each camera's attribute
-        // data area (`lfs f0, 0x18(r11)` / `lfs f0, 0x40(r11)`). They are the same two source
-        // slots Parameters::Set copies mfBoostFOV from.
-        const u32 KU_BUMPER_SOURCE_BOOST_FOV_OFFSET   = 0x18;
-        const u32 KU_EXTERNAL_SOURCE_BOOST_FOV_OFFSET = 0x40;
-
-        f32 ReadCameraSourceFloat(const void* lpAttributeData, u32 luByteOffset)
-        {
-            if (lpAttributeData == 0)
-            {
-                return 0.0f;
-            }
-            return *reinterpret_cast<const f32*>(
-                static_cast<const u8*>(lpAttributeData) + luByteOffset);
-        }
-    }
-
     // ------------------------------------------------------------------------
     // ProcessNewVehicleEvents  @ 0x8221A6B0   -- ⭐⭐ THE ONLY PRIMARY SEED
     //
@@ -1021,44 +990,46 @@ namespace BrnDirector
         const BrnDirectorVehicleInputInterface::NewVehicleEventQueue* lpQueue =
             lpVehicleInput->GetNewVehicleEventQueue();
 
-        Camera::BehaviourParameterBank& lrBank = mBehaviourManager.GetBehaviourParameterBank();
-
         for (s32 liEvent = 0; liEvent < lpQueue->GetLength(); ++liEvent)
         {
-            const NewVehicleEvent& lrEvent = lpQueue->GetEvent(liEvent);
+            // ARTIST 0x8221A7B0..0x8221A7C4 copies the 16-byte event onto the stack before reading its key.
+            const NewVehicleEvent lEvent = lpQueue->GetEvent(liEvent);
 
-            CGS_ASSERT_AT(lrEvent.mAttribsKey != 0, "lEvent.mAttribsKey!=0", CGS_ARTIST_FILE, 1783);            // :1783
+            CGS_ASSERT_AT(lEvent.mAttribsKey != 0, "lEvent.mAttribsKey!=0", CGS_ARTIST_FILE, 1783);            // :1783
 
-            Attrib::Gen::burnoutcarasset lCarAsset(lrEvent.mAttribsKey, 0);
-            CGS_ASSERT(lCarAsset.IsValid(), "Invalid car asset, key:");               // :1787
-
-            Attrib::RefSpec* lpBumperRef   = lCarAsset.GetBumperCamRefSpec();
-            Attrib::RefSpec* lpExternalRef = lCarAsset.GetExternalCamRefSpec();
+            Attrib::Gen::burnoutcarasset lCarAsset(lEvent.mAttribsKey, 0);
+            CGS_ASSERT_STREAM_AT(lCarAsset.IsValid(), "Invalid car asset, key:" << lEvent.mAttribsKey << ", model index:" << lEvent.miEntityIndex,
+                                 CGS_ARTIST_FILE, 1787);                                                   // :1787
 
             Attrib::Gen::camerabumperbehaviour lBumperCam(
-                (lpBumperRef != 0)
-                    ? const_cast<Attrib::Collection*>(lpBumperRef->GetCollection()) : 0, 0);
+                lCarAsset.CameraBumperBehaviourAsset().GetCollection(), 0);
             Attrib::Gen::cameraexternalbehaviour lExternalCam(
-                (lpExternalRef != 0)
-                    ? const_cast<Attrib::Collection*>(lpExternalRef->GetCollection()) : 0, 0);
+                lCarAsset.CameraExternalBehaviourAsset().GetCollection(), 0);
 
-            // The console loads the asset name here; it only feeds the assert messages.
-            (void)lCarAsset.GetAssetName();
+            // The asset name feeds the four streamed asserts below.
+            const char* lpName = lCarAsset.InGameName();
 
-            CGS_ASSERT(lBumperCam.IsValid(), "Invalid bumpercam asset, key:");        // :1795
-            CGS_ASSERT(ReadCameraSourceFloat(lBumperCam.GetLayoutPointer(),
-                                             KU_BUMPER_SOURCE_BOOST_FOV_OFFSET) > 0.0f,
-                       "Invalid bumpercam Boost FOV, key:");                          // :1796
-            CGS_ASSERT(lExternalCam.IsValid(), "Invalid externalcam asset, key:");    // :1797
-            CGS_ASSERT(ReadCameraSourceFloat(lExternalCam.GetLayoutPointer(),
-                                             KU_EXTERNAL_SOURCE_BOOST_FOV_OFFSET) > 0.0f,
-                       "Invalid externalcam Boost FOV, key:");                        // :1798
+            CGS_ASSERT_STREAM_AT(lBumperCam.IsValid(),
+                                 "Invalid bumpercam asset, key:" << lEvent.mAttribsKey << " name:" << lpName
+                                     << ", model index:" << lEvent.miEntityIndex,
+                                 CGS_ARTIST_FILE, 1795);                                                   // :1795
+            CGS_ASSERT_STREAM_AT(lBumperCam.BoostFieldOfView() > 0.0f,
+                                 "Invalid bumpercam Boost FOV, key:" << lEvent.mAttribsKey << " name:" << lpName
+                                     << ", model index:" << lEvent.miEntityIndex,
+                                 CGS_ARTIST_FILE, 1796);                                                   // :1796
+            CGS_ASSERT_STREAM_AT(lExternalCam.IsValid(),
+                                 "Invalid externalcam asset, key:" << lEvent.mAttribsKey << " name:" << lpName
+                                     << ", model index:" << lEvent.miEntityIndex,
+                                 CGS_ARTIST_FILE, 1797);                                                   // :1797
+            CGS_ASSERT_STREAM_AT(lExternalCam.BoostFieldOfView() > 0.0f,
+                                 "Invalid externalcam Boost FOV, key:" << lEvent.mAttribsKey << " name:" << lpName
+                                     << ", model index:" << lEvent.miEntityIndex,
+                                 CGS_ARTIST_FILE, 1798);                                                   // :1798
 
-            SeedGameplayCameraParameters(lrBank.GetGameplayBumperCameraParamsForCar(), lBumperCam);
-            SeedGameplayCameraParameters(lrBank.GetGameplayExternalCameraParamsForCar(), lExternalCam);
+            mBehaviourManager.GetBehaviourParameterBank().GetGameplayBumperCameraParamsForCar().Set(lBumperCam);
+            mBehaviourManager.GetBehaviourParameterBank().GetGameplayExternalCameraParamsForCar().Set(lExternalCam);
 
-            lrBank.SetGameplayCameraCarAttribsKey(lrEvent.mAttribsKey);
-
+            mBehaviourManager.GetBehaviourParameterBank().SetGameplayCameraCarAttribsKey(lEvent.mAttribsKey);
         }
     }
 
@@ -1089,27 +1060,22 @@ namespace BrnDirector
         if (!lpControl->IsGameTalkRefreshRequested())
             return;
 
-        Camera::BehaviourParameterBank& lrBank = mBehaviourManager.GetBehaviourParameterBank();
+        Attrib::Gen::burnoutcarasset lCarAsset(mBehaviourManager.GetBehaviourParameterBank().GetGameplayCameraCarAttribsKey(), 0);
 
-        Attrib::Gen::burnoutcarasset lCarAsset(lrBank.GetGameplayCameraCarAttribsKey(), 0);
-
-        Attrib::RefSpec* lpBumperRef   = lCarAsset.GetBumperCamRefSpec();
-        Attrib::RefSpec* lpExternalRef = lCarAsset.GetExternalCamRefSpec();
-
+        // The two camera assets through DWARF's reference accessors (no null test: ARTIST 0x8221B010..0x8221B034
+        // adds the layout offsets to the data pointer and calls RefSpec::GetCollection straight on them).
         Attrib::Gen::camerabumperbehaviour lBumperCam(
-            (lpBumperRef != 0)
-                ? const_cast<Attrib::Collection*>(lpBumperRef->GetCollection()) : 0, 0);
+            lCarAsset.CameraBumperBehaviourAsset().GetCollection(), 0);
         Attrib::Gen::cameraexternalbehaviour lExternalCam(
-            (lpExternalRef != 0)
-                ? const_cast<Attrib::Collection*>(lpExternalRef->GetCollection()) : 0, 0);
+            lCarAsset.CameraExternalBehaviourAsset().GetCollection(), 0);
 
         if (lBumperCam.IsValid())
         {
-            SeedGameplayCameraParameters(lrBank.GetGameplayBumperCameraParamsForCar(), lBumperCam);
+            mBehaviourManager.GetBehaviourParameterBank().GetGameplayBumperCameraParamsForCar().Set(lBumperCam);
         }
         if (lExternalCam.IsValid())
         {
-            SeedGameplayCameraParameters(lrBank.GetGameplayExternalCameraParamsForCar(), lExternalCam);
+            mBehaviourManager.GetBehaviourParameterBank().GetGameplayExternalCameraParamsForCar().Set(lExternalCam);
         }
     }
 

@@ -57,6 +57,17 @@ public:
     // The number of context records in circulation (the size of both queues).
     static const u16 KU_NUM_PRESENCE_CONTEXTS = 5;
 
+    // GameStateModule::Prepare stage 21 (ARTIST 0x8239EB70..0x8239EB8C): the two cache resets, then the base
+    // Prepare, all through the one sub-object pointer (`addi r3,r3,-0x3b30`; `stw 0,0xD0(r3)`; `stw -1,0xD4(r3)`;
+    // `bl 0x8235A4C8` with the same r3). ARTIST keeps no out-of-line copy of this member and its only caller
+    // expands it, so it is defined in the class.
+    bool Prepare()
+    {
+        miNumberPlayers = 0;
+        miLobbyContextEnabled = -1;
+        return RichPresenceManagerBase::Prepare();
+    }
+
     // Seed the free queue with every context record and start "PresenceThread".
     void CreatePresenceThread();
 

@@ -56,7 +56,9 @@ namespace BrnDirector
 
         // ---- methods bodied by this type's own TU (BrnDirectorVehicleInputInterface.cpp) ----
         NewVehicleEventQueue* GetNewVehicleEventQueue() { return &mNewVehicleQueue; }
-        const NewVehicleEventQueue* GetNewVehicleEventQueue() const;    // DWARF :57
+        // DWARF :57, header-inline (the dump has no .cpp entry for this class): ARTIST expands it at its callers
+        // (MainDirector::ProcessNewVehicleEvents 0x8221A6CC..0x8221A6D0) and keeps no standalone copy.
+        const NewVehicleEventQueue* GetNewVehicleEventQueue() const { return &mNewVehicleQueue; }
 
         // Announce that a car has entered the simulation. The DWARF spells the first
         // parameter Attribute::Key; it is spelled u64 here for the reason NewVehicleEvent::

@@ -239,76 +239,63 @@ bool StreetManager::LoadStreetData( GameStateModuleIO::OutputBuffer* lpOutput,
 
         case E_ACQUIRE_REQUESTED:
         {
-            // ⚠️ TWO tests, exactly as the console: `if (v9)` gates the whole stage (zero == the
-            // response has not arrived, return false), and a SEPARATE `if (v9 > 0)` gates the walk.
-            // A negative count therefore still completes the stage without binding anything --
-            // reproduced rather than collapsed into a single `<= 0`.
-            const s32 liQueuedCount = lpReceiverQueue->GetCount();
-            if ( liQueuedCount == 0 )
+            // ARTIST 0x8234F738..0x8234F744: one count load, two branches. Zero == the response has
+            // not arrived (return false); a SEPARATE `> 0` gates the walk, so a negative count
+            // still completes the stage without binding anything.
+            if ( lpReceiverQueue->GetCount() == 0 )
             {
                 return false;   // still waiting for the acquire response
             }
 
+            // Locals: DWARF BrnGameStateStreetManager.cpp:3325 / :3326 / :3327 (liRoadIndex :3342).
             const CgsModule::Event* lpEvent = NULL;
-            s32                     liSize  = 0;
-            if ( liQueuedCount > 0 )
+            const CgsResource::Events::AcquireResourceResponse* lpAcquire;
+            s32 liEventSize = 0;
+            if ( lpReceiverQueue->GetCount() > 0 )
             {
-                lpReceiverQueue->GetFirstEvent( &lpEvent, &liSize );
+                lpReceiverQueue->GetFirstEvent( &lpEvent, &liEventSize );
             }
 
             while ( lpEvent != NULL )
             {
-                // reinterpret_cast, not static_cast: CgsResource::Events::Event and
-                // CgsModule::Event are unrelated roots and the receiver queue hands out the
-                // module one (the idiom LoadProgressionData / TriggerQueryManager::Prepare use).
-                const CgsResource::Events::AcquireResourceResponse* lpResponse =
-                    reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>( lpEvent );
+                lpAcquire = static_cast<const CgsResource::Events::AcquireResourceResponse*>( lpEvent );
+                CGS_ASSERT_AT( lpAcquire != 0, "lpAcquire", CGS_ARTIST_FILE, 3359 );   // ARTIST 0x8234F7E8
 
                 // X360 `CreateFromHandle(a1 + 7368, v11 + 24)` -- payload +0x18 is the
-                // response's {mpResourceMemory, mpSourceEntry} pair, i.e. a ResourceHandle.
-                // Read BY MEMBER: the host handle is 16 bytes where the console's is 8, so
-                // every literal offset shifts.
-                // DWARF CgsResourceIOEvents.h:816 GetHandle(): the member handed straight to CreateFromHandle.
-                mpStreetData = lpResponse->GetHandle();   // ResourcePtr::operator=(handle) -> CreateFromHandle
+                // response's ResourceHandle (DWARF CgsResourceIOEvents.h:816 GetHandle()).
+                mpStreetData = lpAcquire->GetHandle();   // ResourcePtr::operator=(handle) -> CreateFromHandle
 
-                // The console advances the iterator BEFORE it prints (GetNextEvent at
-                // 0x8234F6F4 sits between the CreateFromHandle and the "LOADING ROADS" banner);
-                // the two do not interact, but the order is kept.
-                const CgsModule::Event* lpNext = NULL;
-                lpReceiverQueue->GetNextEvent( lpEvent, &lpNext, &liSize );
+                // ARTIST 0x8234F81C: the iterator advances in place (the out-parameter is lpEvent itself).
+                lpReceiverQueue->GetNextEvent( lpEvent, &lpEvent, &liEventSize );
 
-                // The console's own road-table dump, gated on the dev message filter. It is
-                // NOT a bring-up diagnostic: the whole block sits inside the X360's
-                // `if ((gxMessageFilterFlags & 1) != 0)` guards at 0x8234F7xx, and the three
-                // literals below are that function's rodata.
-                if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0
-                  && CgsDev::Log::gpDebugPrint != 0 )
+                // The console's road-table dump, each print behind the dev message filter
+                // (ARTIST 0x8234F820 / 0x8234F864 / 0x8234F9FC re-test the flag per print, with no
+                // null guard on gpDebugPrint). One chained statement per road: ARTIST evaluates
+                // both inlined GetRoad bodies (0x8234F874..0x8234F8F0) before the first insertion.
+                if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
                 {
                     *CgsDev::Log::gpDebugPrint << "\n\n\n***LOADING ROADS*****************\n";
-
-                    for ( BrnStreetData::RoadIndex liRoadIndex = 0;
-                          liRoadIndex < mpStreetData->GetRoadCount();
-                          ++liRoadIndex )
-                    {
-                        // GetRoad carries the console's own inlined
-                        // "liIndex < miRoadCount && liIndex >= 0" bounds assert (BrnStreetData.h:621).
-                        const BrnStreetData::Road* lpRoad = mpStreetData->GetRoad( liRoadIndex );
-
-                        CgsResource::ID lRoadId;
-                        lRoadId.SetHash( lpRoad->GetId() );
-
-                        *CgsDev::Log::gpDebugPrint << "Road " << liRoadIndex << " has ID ";
-                        *CgsDev::Log::gpDebugPrint << lRoadId;
-                        *CgsDev::Log::gpDebugPrint << " & is named ";
-                        *CgsDev::Log::gpDebugPrint << lpRoad->GetDebugName();
-                        *CgsDev::Log::gpDebugPrint << "\n";
-                    }
-
-                    *CgsDev::Log::gpDebugPrint
-                        << "\n***DONE LOADING ROADS*****************\n\n\n";
                 }
 
-                lpEvent = lpNext;
+                BrnStreetData::RoadIndex liRoadIndex;
+                for ( liRoadIndex = 0;
+                      liRoadIndex < mpStreetData->GetRoadCount();
+                      ++liRoadIndex )
+                {
+                    if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                    {
+                        *CgsDev::Log::gpDebugPrint << "Road " << liRoadIndex << " has ID "
+                                                   << mpStreetData->GetRoad( liRoadIndex )->GetId()
+                                                   << " & is named "
+                                                   << mpStreetData->GetRoad( liRoadIndex )->GetDebugName()
+                                                   << "\n";
+                    }
+                }
+
+                if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
+                {
+                    *CgsDev::Log::gpDebugPrint << "\n***DONE LOADING ROADS*****************\n\n\n";
+                }
             }
 
             meLoadStage = E_LOAD_COMPLETE;

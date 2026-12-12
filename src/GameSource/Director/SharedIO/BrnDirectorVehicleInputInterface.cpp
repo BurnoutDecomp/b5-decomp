@@ -86,12 +86,7 @@ namespace
 
     // DWARF :54 (Construct) is header-inline now: see BrnDirectorVehicleInputInterface.h.
 
-    // DWARF :57.
-    const BrnDirectorVehicleInputInterface::NewVehicleEventQueue*
-    BrnDirectorVehicleInputInterface::GetNewVehicleEventQueue() const
-    {
-        return &mNewVehicleQueue;
-    }
+    // DWARF :57 (GetNewVehicleEventQueue) is header-inline: see BrnDirectorVehicleInputInterface.h.
 
     // @0x822CBA90 -- see the file banner. DWARF (BrnEntityModuleUnity CU; the body is header-inline, BrnDirectorVehicleInputInterface.h:128..:144):
     // locals lEvent (:128), lBaseAsset (:134), lBumperTestAsset (:136), lExternalTestAsset (:137), lpName (:139).

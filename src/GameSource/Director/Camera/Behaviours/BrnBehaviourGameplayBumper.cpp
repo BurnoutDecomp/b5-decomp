@@ -58,7 +58,7 @@ namespace Camera
 //   flt_820047C0 = 0.11f   flt_820047BC = 1.15f   flt_820047B8 = 0.06f (0.059999999)
 //   flt_82001CC0 = 0.0f    flt_82001C98 = 1.0f    flt_82004270 = 3.0f
 // ----------------------------------------------------------------------------
-void BehaviourGameplayBumper::Parameters::Set(const Source* lpSource)
+void BehaviourGameplayBumper::Parameters::Set(const Attrib::Gen::camerabumperbehaviour& lrSource)
 {
     mType = eBehaviourGameplayBumper;             // stw r9(=1), 0(r31)  (Behaviour::Parameters)
 
@@ -79,18 +79,18 @@ void BehaviourGameplayBumper::Parameters::Set(const Source* lpSource)
     mImpactShakeParams.mfXYWobbleMagnitudeDegs  = 3.0f;   // stfs flt_82004270, 0x40  (override)
 
     // --- per-vehicle tunables copied from the attribute-system source array ---
-    const f32* lpfSrc = lpSource->mpfValues;      // lwz r11, 4(r4)  (re-loaded each store on X360)
-    mfAccelerationDampening = lpfSrc[0x28 / 4];   // <- source[0x28]
-    mfAccelerationResponse  = lpfSrc[0x24 / 4];   // <- source[0x24]
-    mfBodyPitchScale        = lpfSrc[0x20 / 4];   // <- source[0x20]
-    mfBodyRollScale         = lpfSrc[0x1C / 4];   // <- source[0x1C]
-    mfBoostFOV              = lpfSrc[0x18 / 4];   // <- source[0x18]  (asserted > 0)
-    mfFOV                   = lpfSrc[0x14 / 4];   // <- source[0x14]  (asserted > 0)
-    mfPitchSpring           = lpfSrc[0x10 / 4];   // <- source[0x10]
-    mfRollSpring            = lpfSrc[0x0C / 4];   // <- source[0x0C]
-    mfYawSpring             = lpfSrc[0x08 / 4];   // <- source[0x08]
-    mfYOffset               = lpfSrc[0x04 / 4];   // <- source[0x04]
-    mfZOffset               = lpfSrc[0x00 / 4];   // <- source[0x00]
+    // Each field reads the instance's layout pointer afresh (ARTIST 0x821F954C.. `lwz r11,4(r4)` before every `lfs`).
+    mfAccelerationDampening = lrSource.AccelerationDampening();
+    mfAccelerationResponse  = lrSource.AccelerationResponse();
+    mfBodyPitchScale        = lrSource.BodyPitchScale();
+    mfBodyRollScale         = lrSource.BodyRollScale();
+    mfBoostFOV              = lrSource.BoostFieldOfView();     // asserted > 0
+    mfFOV                   = lrSource.FieldOfView();          // asserted > 0
+    mfPitchSpring           = lrSource.PitchSpring();
+    mfRollSpring            = lrSource.RollSpring();
+    mfYawSpring             = lrSource.YawSpring();
+    mfYOffset               = lrSource.YOffset();
+    mfZOffset               = lrSource.ZOffset();
 
     CGS_ASSERT_AT(mfBoostFOV > 0.0f, "mfBoostFOV > 0.0f", CGS_ARTIST_FILE, 75);
     CGS_ASSERT_AT(mfFOV > 0.0f, "mfFOV > 0.0f", CGS_ARTIST_FILE, 76);

@@ -77,10 +77,7 @@ void DeveloperChallengeManager::Construct(BrnProgression::ProgressionManager* lp
     //   std 0x90  -> maTakenDownRaceCars (single u64 field) = 0
     //   std 0x98  -> maCompletedChallenges (single u64 field) = 0
     // ARTIST 0x82372F5C-0x82372F70 clears the completion bitset first.
-    maCompletedChallenges.UnSetAll();
-    maRoadRageTakedownTimes.Clear();
-    maCollectedBillboards.Clear();
-    maTakenDownRaceCars.UnSetAll();
+    Reset();
 }
 
 // ----------------------------------------------------------------------------
@@ -123,7 +120,7 @@ bool DeveloperChallengeManager::CheckCarID(CgsID lCarId, CgsID lTargetCarId)
             return true;
         }
 
-        BrnResource::VehicleList* lpVehicleList = mpGameStateModule->GetVehicleList();
+        const BrnResource::VehicleList* lpVehicleList = mpGameStateModule->GetVehicleList();
         const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(lCurrentId);
         // asm 0x8237F820: a negative index sets the entry null and shares the SAME null-entry
         // assert path as GetVehicleData()==null (no early-return-false before the assert).

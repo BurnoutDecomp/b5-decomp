@@ -50,8 +50,8 @@ struct OnlineCarSelectManager
     // GameStateModule::Prepare's terminal stage (the two `stw` into +0x0C / +0x10).
     void Prepare(const BrnResource::VehicleList* lpVehicleList, const BrnResource::WheelList* lpWheelList)
     {
-        mpWheelList = lpWheelList;
         mpVehicleList = lpVehicleList;
+        mpWheelList = lpWheelList;
     }
 
     // Reference inline accessor; ProcessGameEvents' case 123 tests it (`lbzx` of +0x14).

@@ -2,6 +2,7 @@
 #define GAMESOURCE_DIRECTOR_CAMERA_BEHAVIOURS_BRN_BEHAVIOUR_GAMEPLAY_EXTERNAL_H
 
 #include "types.hpp"
+#include "GameSource/AttribSys/Generated/classes/cameraexternalbehaviour.h"   // Parameters::Set's source instance
 #include "BrnCommonTypes.h"                                            // Vector3 / Matrix44Affine
 #include "GameShared/GameClasses/Core/CgsAssert.h"                     // CGS_ASSERT
 #include "GameSource/Director/Camera/Behaviours/Behaviour.h"           // THE Behaviour base
@@ -97,17 +98,11 @@ public:
         // Bodied in BrnBehaviourGameplayExternalParameters.cpp.
         template<class TSerialiser> void Serialise(TSerialiser& lrSerialiser);
 
-        // The source block this seeds from: a small object whose +0x04 slot (mpfValues) holds
-        // a pointer to the f32 source array Parameters::Set copies out of (the asm re-loads
-        // lwz r11,4(r4) before each lfs ...(r11)).
-        struct Source
-        {
-            const f32* mpfValues;   // +0x04 of the source object: the f32 source array
-        };
-
-        // Seed this block from an attribute-system source object, applying the default
-        // external-cam tunables, then assert the two FOV tunables are positive. @0x821F9228.
-        void Set(const Source* lpSource);
+        // Seed this block from the car's attribute-system instance, applying the default
+        // external-cam tunables. @0x821F9228
+        // The parameter is the generated instance itself: ARTIST re-loads `lwz r11,4(r4)` (its layout
+        // pointer) before every field it copies, and every caller passes the stack instance's address.
+        void Set(const Attrib::Gen::cameraexternalbehaviour& lrSource);
 
         // DWARF h:277 -- declaration-only (its own ledger function).
         void Construct();

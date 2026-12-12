@@ -150,7 +150,7 @@ namespace Camera
 // off lpSource->mpfValues, and the default slots are the lfs flt_...(r10) rodata loads. Every
 // 4-byte slot in +0x00..+0xAC is written.
 // ----------------------------------------------------------------------------
-void BehaviourGameplayExternal::Parameters::Set(const Source* lpSource)
+void BehaviourGameplayExternal::Parameters::Set(const Attrib::Gen::cameraexternalbehaviour& lrSource)
 {
     mType    = eBehaviourGameplayExternal;        // stw r9(=0), 0x00(r31)
 
@@ -187,25 +187,25 @@ void BehaviourGameplayExternal::Parameters::Set(const Source* lpSource)
     mfZLerpAmount = 0.7f;                              // stfs flt_82004C68, 0x84  (0.69999999)
 
     // --- per-vehicle tunables copied from the attribute-system source array ---
-    const f32* lpfSrc = lpSource->mpfValues;       // lwz r11, 4(r4)  (re-loaded each store on X360)
-    mfBoostFOV = lpfSrc[0x40 / 4];                 // <- source[+0x40]  (asserted > 0)
-    mfBoostFOVZoomCompensation  = lpfSrc[0x3C / 4];                 // <- source[+0x3C]
-    mfDownAngle  = lpfSrc[0x38 / 4];                 // <- source[+0x38]
-    mfDriftYawSpring  = lpfSrc[0x34 / 4];                 // <- source[+0x34]
-    mrFOV      = lpfSrc[0x30 / 4];                 // <- source[+0x30]  (asserted > 0)
-    mrPitchSpring  = lpfSrc[0x2C / 4];                 // <- source[+0x2C]
-    mrPivotY  = lpfSrc[0x28 / 4];                 // <- source[+0x28]
-    mrPivotZ  = lpfSrc[0x24 / 4];                 // <- source[+0x24]
-    mrPivotZOffset  = lpfSrc[0x20 / 4];                 // <- source[+0x20]
-    mrYawSpring  = lpfSrc[0x08 / 4];                 // <- source[+0x08]
-    mrSlideXScale  = lpfSrc[0x1C / 4];                 // <- source[+0x1C]
-    mrSlideYScale  = lpfSrc[0x18 / 4];                 // <- source[+0x18]
-    mrSlideZOutputMax  = lpfSrc[0x14 / 4];                 // <- source[+0x14]
-    mrYawSpring  = lpfSrc[0x08 / 4];                 // <- source[+0x08]  (re-stored on X360)
-    mfZAndTiltCutoffSpeedMPH  = lpfSrc[0x04 / 4];                 // <- source[+0x04]
-    mfSlideYScaleJump  = lpfSrc[0x0C / 4];                 // <- source[+0x0C]  (overridden below)
-    mfTiltAroundCarScale  = lpfSrc[0x10 / 4];                 // <- source[+0x10]
-    mfZDistanceScale  = lpfSrc[0x00 / 4];                 // <- source[+0x00]
+    // Each field reads the instance's layout pointer afresh (ARTIST `lwz r11,4(r4)` before every `lfs`).
+    mfBoostFOV                 = lrSource.BoostFieldOfView();      // asserted > 0
+    mfBoostFOVZoomCompensation = lrSource.BoostFieldOfViewZoom();
+    mfDownAngle                = lrSource.DownAngle();
+    mfDriftYawSpring           = lrSource.DriftYawSpring();
+    mrFOV                      = lrSource.FieldOfView();           // asserted > 0
+    mrPitchSpring              = lrSource.PitchSpring();
+    mrPivotY                   = lrSource.PivotHeight();
+    mrPivotZ                   = lrSource.PivotLength();
+    mrPivotZOffset             = lrSource.PivotZOffset();
+    mrYawSpring                = lrSource.YawSpring();
+    mrSlideXScale              = lrSource.SlideXScale();
+    mrSlideYScale              = lrSource.SlideYScale();
+    mrSlideZOutputMax          = lrSource.SlideZOffsetMax();
+    mrYawSpring                = lrSource.YawSpring();             // re-stored on X360
+    mfZAndTiltCutoffSpeedMPH   = lrSource.ZAndTiltCutoffSpeedMPH();
+    mfSlideYScaleJump          = lrSource.TiltCameraScale();       // overridden below
+    mfTiltAroundCarScale       = lrSource.TiltAroundCar();
+    mfZDistanceScale           = lrSource.ZDistanceScale();
 
     CGS_ASSERT_AT(mfBoostFOV > 0.0f, "mfBoostFOV > 0.0f", CGS_ARTIST_FILE, 239);
     CGS_ASSERT_AT(mrFOV > 0.0f, "mrFOV > 0.0f", CGS_ARTIST_FILE, 240);
