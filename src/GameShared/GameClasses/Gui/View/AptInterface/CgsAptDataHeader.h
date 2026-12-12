@@ -21,7 +21,7 @@ namespace CgsGui
         void* mpConstData;
         CgsResource::GuiGeometryObject* mpGeomStruct;
         u32 muSizeOfHeader;
-        u32 meCurrentState;
+        EAptDataState meCurrentState;   // DWARF CgsAptDataHeader.h:51: the enum, signed (ARTIST 0x8284A3A8 tests it with cmpwi)
 
         void FixUp(u32 luDelta);
         void FixDown(u32 luDelta, bool lbEndianSwap);

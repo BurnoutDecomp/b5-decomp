@@ -4,6 +4,8 @@
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"            // CGS_ASSERT, CgsDev::Assert::Begin/Fire/EndAssert
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream (dynamic assert message)
 #include "GameShared/GameClasses/Containers/CgsHash.h"         // CgsContainers::CgsHash::CalculateHash (the name -> hash key)
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"                 // CgsDev::Log::gpDebugPrint (RemoveAptData)
+#include "GameShared/GameClasses/Development/MessageSystem/CgsMessage.h"   // gxMessageFilterFlags (the debug print gate)
 
 #include <cstddef>   // size_t
 #include <cstring>   // strlen (name length for the hash)
@@ -127,32 +129,17 @@ namespace CgsGui
     }
 
     // =========================================================================
-    // ⭐⭐ RemoveAptData @0x8284A338 -- un-register a loaded AptDataHeader by its name hash.
-    // DECOMPILED FAITHFULLY from BURNOUT_X360_ARTIST.XEX. The counterpart AddAptData never
-    // had: scan the live part of the table for the hash, SWAP THE LAST ENTRY INTO THE HOLE,
-    // zero the vacated tail slot and decrement the count; if no entry matched, fire the
-    // "non-existent" assert (CgsAptDataHandler.cpp:202).
+    // RemoveAptData @0x8284A338 -- un-register a loaded AptDataHeader by its name hash. No DWARF entry covers this
+    // member, so its locals follow ARTIST: the table index and the found flag (r9, set at 0x8284A46C).
     //
-    // The X360 body, statement for statement:
-    //   v6 = 0; v7 = a1 + 1;                       // &maAptDataHeaderInfo[0].mHashKey
-    //   while (*v7 != a2) { ++v6; v7 += 2; if (v6 >= *a1) goto notfound; }
-    //   v8 = &a1[2 * v6];                          // v8[1] == hash[v6], v8[2] == header[v6]
-    //   if (*(v8[2] + 20) == 2 && (gxMessageFilterFlags & 1))  <warning print>
-    //   v18 = &a1[2 * *a1 - 1];                    // the LAST entry
-    //   v8[1] = *v18; v8[2] = v18[1];              // move last -> hole
-    //   a1[2 * *a1 - 1] = 0; a1[2 * (*a1)--] = 0;  // clear the tail, drop the count
+    // Scan the live part of the table for the hash; the entry found takes the LAST entry's place (hash, then header),
+    // the vacated tail slot is zeroed and the count drops. ARTIST reloads the count at every use (0x8284A464 /
+    // 0x8284A48C / 0x8284A49C / 0x8284A4A8), so the last slot is indexed through miNumLoadedAptData each time.
+    // FindAptData scans all 128 slots regardless of the count, so zeroing the tail is what makes the entry unreachable.
     //
-    // ⭐ THE SWAP IS LOAD-BEARING, not tidiness: FindAptData scans all 128 slots regardless of
-    // the count, so a hole left with its old hash would keep answering lookups for a header
-    // that is gone. Moving the tail in and zeroing it is what makes the entry unreachable.
-    //
-    // ⓘ ONE CONSOLE STATEMENT IS DELIBERATELY NOT REPRODUCED, and it is a debug print with no
-    // behaviour: the "*** WARNING: AptDataHandler: Trying to remove an active AptDataHeader"
-    // stream, gated on the header's +20 state word == 2 AND CgsDev::Message::gxMessageFilterFlags
-    // bit 0. AptDataHeader is an incomplete type in this slice (its full home is its own TU), so
-    // reproducing it would mean poking +20 through a raw offset cast -- which this project
-    // forbids -- to print a line. Named here rather than faked; restore it when this TU can see
-    // the header's real layout.
+    // An entry whose header is still ACTIVE (meCurrentState == 2, ARTIST 0x8284A3A4) prints a warning through the
+    // debug stream first (gated on gxMessageFilterFlags bit 0, 0x8284A3B4); the hash is printed in hex (the
+    // PrintMode stores at 0x8284A444 / 0x8284A454). No match fires the streamed assert at line 202.
     // =========================================================================
     void AptDataHandler::RemoveAptData(u32 luNameHash)
     {
@@ -165,25 +152,29 @@ namespace CgsGui
                 continue;
             }
 
-            // Native RemoveAptData unregisters the name; active AptFile references
-            // retain their PC bundle through Unresolve/FreeAnimation. Clearing a
-            // live file's root here would invalidate every importing movie.
+            if (maAptDataHeaderInfo[li].mpAptDataHeader->meCurrentState == AptDataHeader::E_APTDATASTATE_ACTIVE)
+            {
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "*** WARNING: AptDataHandler: Trying to remove an active AptDataHeader \""
+                                               << maAptDataHeaderInfo[li].mpAptDataHeader->mpacMovieName << "\", hash="
+                                               << CgsDev::E_PRINTMODE_HEX << luNameHash << CgsDev::E_PRINTMODE_DECIMAL << "\n";
+                }
+            }
 
-            const s32 liLast = miNumLoadedAptData - 1;
-            maAptDataHeaderInfo[li].mHashKey        = maAptDataHeaderInfo[liLast].mHashKey;
-            maAptDataHeaderInfo[li].mpAptDataHeader = maAptDataHeaderInfo[liLast].mpAptDataHeader;
-            maAptDataHeaderInfo[liLast].mHashKey        = 0;
-            maAptDataHeaderInfo[liLast].mpAptDataHeader = 0;
+            maAptDataHeaderInfo[li] = maAptDataHeaderInfo[miNumLoadedAptData - 1];
+            maAptDataHeaderInfo[miNumLoadedAptData - 1].mHashKey        = 0;
+            maAptDataHeaderInfo[miNumLoadedAptData - 1].mpAptDataHeader = 0;
             --miNumLoadedAptData;
 
             lbRemoved = true;
             break;
         }
 
-        // The X360 streams the offending hash into the message ("... RemoveAptData, hash=%u");
-        // reduced to the static condition, per this tree's convention for streamed asserts.
-        CGS_ASSERT_AT(lbRemoved,
-                   "Trying to remove non-existent Apt Data in AptDataHandler::RemoveAptData", CGS_ARTIST_FILE_CGSAPTDATAHANDLER_CPP, 202);
+        CGS_ASSERT_STREAM_AT(lbRemoved,
+                   "Trying to remove non-existent Apt Data in AptDataHandler::RemoveAptData, hash="
+                   << CgsDev::E_PRINTMODE_HEX << luNameHash << CgsDev::E_PRINTMODE_DECIMAL << "\n",
+                   CGS_ARTIST_FILE_CGSAPTDATAHANDLER_CPP, 202);
     }
 }
 

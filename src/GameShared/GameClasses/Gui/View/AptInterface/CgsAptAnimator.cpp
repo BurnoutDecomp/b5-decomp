@@ -88,12 +88,12 @@ namespace CgsGui
     // X360 0x828534E8.
     void Animator::Update(AnimChannelData::Time lTime)
     {
-        CGS_ASSERT_AT(mpTarget != 0, "No valid target set", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 159);
+        CGS_ASSERT_STREAM_AT(mpTarget != 0, "No valid target set", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 159);
 
         for (u32 luChannel = 0; luChannel < maAnimChannels.GetLength(); ++luChannel)
         {
             AnimChannel* lpChannel = &maAnimChannels.GetItem(luChannel);
-            CGS_ASSERT_AT(lpChannel != 0, "Invalid animation channel", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 164);
+            CGS_ASSERT_STREAM_AT(lpChannel != 0, "Invalid animation channel", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 164);
             lpChannel->Update(lTime);
         }
 
@@ -101,45 +101,45 @@ namespace CgsGui
     }
 
     // X360 0x82853678.
-    void Animator::SetAnimationChannel(AnimData::AnimatorChannel eChannel,
+    void Animator::SetAnimationChannel(AnimData::AnimatorChannel leChannel,
                                        const AnimChannelData* lpChannelData,
-                                       AnimChannelData::Time lStartTime)
+                                       AnimChannelData::Time lTimeBase)
     {
-        CGS_ASSERT_AT(lpChannelData != 0, "Invalid channel data", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 185);
+        CGS_ASSERT_STREAM_AT(lpChannelData != 0, "Invalid channel data", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 185);
 
-        AnimChannel* lpChannel = &maAnimChannels.GetItem(static_cast<u32>(eChannel));
-        CGS_ASSERT_AT(lpChannel != 0, "Invalid channel", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 187);
+        AnimChannel* lpChannel = &maAnimChannels.GetItem(static_cast<u32>(leChannel));   // DWARF :186
+        CGS_ASSERT_STREAM_AT(lpChannel != 0, "Invalid channel", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 187);
 
-        // Copy the keyframe payload and slide its key times to start at lStartTime.
-        AnimChannelData lLocalData = *lpChannelData;
-        lLocalData.mStartTime += lStartTime;
-        lLocalData.mEndTime   += lStartTime;
+        // Copy the keyframe payload and slide its key times to start at lTimeBase.
+        AnimChannelData lChannelPatched = *lpChannelData;                               // DWARF :190
+        lChannelPatched.mStartTime += lTimeBase;
+        lChannelPatched.mEndTime   += lTimeBase;
 
         // For object-space modes, fold the object's current variable value into the
         // matching endpoint(s) so the animation is relative to where the object is now.
-        const f32 lfCurrentValue =
-            mpObjectController->GetObjectVariableFloat(&mpaChannelTypeNames[eChannel][0]);
+        const f32 lfBasePos =                                                           // DWARF :196
+            mpObjectController->GetObjectVariableFloat(&mpaChannelTypeNames[leChannel][0]);
 
         switch (lpChannelData->meAnimType)
         {
             case AnimChannelData::E_ANIMATION_SCREEN_TO_SCREEN_SPACE:
                 break;
             case AnimChannelData::E_ANIMATION_SCREEN_TO_OBJECT_SPACE:
-                lLocalData.mfEndValue += lfCurrentValue;
+                lChannelPatched.mfEndValue += lfBasePos;
                 break;
             case AnimChannelData::E_ANIMATION_OBJECT_TO_SCREEN_SPACE:
-                lLocalData.mfStartValue += lfCurrentValue;
+                lChannelPatched.mfStartValue += lfBasePos;
                 break;
             case AnimChannelData::E_ANIMATION_OBJECT_TO_OBJECT_SPACE:
-                lLocalData.mfStartValue += lfCurrentValue;
-                lLocalData.mfEndValue   += lfCurrentValue;
+                lChannelPatched.mfStartValue += lfBasePos;
+                lChannelPatched.mfEndValue   += lfBasePos;
                 break;
             default:
-                CGS_FAIL_AT("Unhandled animation type", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 224);
+                CGS_FAIL_STREAM_AT("Unhandled animation type", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 224);
                 break;
         }
 
-        lpChannel->SetAnimation(lLocalData);
+        lpChannel->SetAnimation(lChannelPatched);
     }
 
     // X360 0x828538D0.
@@ -172,7 +172,7 @@ namespace CgsGui
         for (u32 luChannel = 0; luChannel < maAnimChannels.GetLength(); ++luChannel)
         {
             AnimChannel* lpChannel = &maAnimChannels.GetItem(luChannel);
-            CGS_ASSERT_AT(lpChannel != 0, "Invalid animation channel", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 279);
+            CGS_ASSERT_STREAM_AT(lpChannel != 0, "Invalid animation channel", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 279);
 
             if (lpChannel->IsActive())
             {

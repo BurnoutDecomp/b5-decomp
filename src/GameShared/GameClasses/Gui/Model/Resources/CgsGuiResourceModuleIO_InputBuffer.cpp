@@ -63,8 +63,10 @@ namespace GuiResourceModuleIO
     // X360 0x8285DA58.
     bool InputBuffer::AddResourceRequests(const GuiEventQueueSmall* lpRequests)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
-        CGS_ASSERT(lpRequests != 0, "Invalid queue sent to OutputBuffer::AddResourceRequests");
+        // The streamed asserts name the header (ARTIST 0x8285DAA0 / 0x8285DB00: CgsGuiResourceModuleIO.h lines 280 / 281);
+        // the second text keeps the "OutputBuffer" wording it was copied with.
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE_CGSGUIRESOURCEMODULEIO_H, 280);
+        CGS_ASSERT_STREAM_AT(lpRequests != 0, "Invalid queue sent to OutputBuffer::AddResourceRequests", CGS_ARTIST_FILE_CGSGUIRESOURCEMODULEIO_H, 281);
         return mLoadRequests.Append(*lpRequests);
     }
 

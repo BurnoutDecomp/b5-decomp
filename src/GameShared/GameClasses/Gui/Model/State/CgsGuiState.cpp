@@ -103,11 +103,6 @@ namespace CgsGui
         mpStateInterface = lpStateInterface;
     }
 
-    void State::SetInEventQueue(InputBuffer::GuiEventQueue* lpInGuiEventQueue)
-    {
-        mpInGuiEventQueue = lpInGuiEventQueue;
-    }
-
     // X360 0x82848550. Assert the event string is non-null; only when the owning ScriptedFsm's
     // Lua resource is valid does it copy the event name into macEvent (via SPrintf, asserting if
     // the source string is too long) and raise mbStateChangePending -- a null/rejected event never

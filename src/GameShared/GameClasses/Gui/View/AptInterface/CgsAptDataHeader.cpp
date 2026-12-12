@@ -2,24 +2,30 @@
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiGeometryObjects.h"
 namespace CgsGui
 {
-    template<class T> static T* Relocate(T* p, u32 delta)
+    // Qualified calls below: CgsGuiUnity also holds CgsResource::Relocate (CgsGuiGeometryObjects.cpp), which ADL would find.
+    template<class T> static T* Relocate(T* p, u32 luBaseValue)
     {
-        return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(p) + delta);
+        // Cast evidence: the stored words are serialised file offsets, not pointers yet (ARTIST 0x828559EC / 0x828559F4
+        // `add r3,r7,r4`), so the relocation is integer arithmetic on the raw value, as CgsGuiHudMessage.cpp's FixUp.
+        return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(p) + luBaseValue);
     }
-    void AptDataHeader::FixUp(u32 delta)
+    // DWARF CgsAptDataHeader.cpp:66. ARTIST has no out-of-line copy: every caller (AptDataHeaderType::FixUp
+    // 0x828559D8) expands it, so this member is part of the CgsGuiUnity build.
+    void AptDataHeader::FixUp(u32 luBaseValue)
     {
-        mpGeomStruct = Relocate(mpGeomStruct, delta);
-        mpConstData = Relocate(mpConstData, delta);
-        mpAptData = Relocate(mpAptData, delta);
-        mpacMovieName = Relocate(mpacMovieName, delta);
-        mpGeomStruct->FixUp(delta);
+        mpGeomStruct = CgsGui::Relocate(mpGeomStruct, luBaseValue);
+        mpConstData = CgsGui::Relocate(mpConstData, luBaseValue);
+        mpAptData = CgsGui::Relocate(mpAptData, luBaseValue);
+        mpacMovieName = CgsGui::Relocate(mpacMovieName, luBaseValue);
+        mpGeomStruct->FixUp(luBaseValue);
     }
-    void AptDataHeader::FixDown(u32 delta, bool lbEndianSwap)
+    // DWARF CgsAptDataHeader.cpp:33 (inlined into AptDataHeaderType::FixDown 0x8285D980 the same way).
+    void AptDataHeader::FixDown(u32 luBaseValue, bool lbEndianSwap)
     {
-        mpGeomStruct->FixDown(delta, lbEndianSwap);
-        mpacMovieName = Relocate(mpacMovieName, 0u - delta);
-        mpAptData = Relocate(mpAptData, 0u - delta);
-        mpConstData = Relocate(mpConstData, 0u - delta);
-        mpGeomStruct = Relocate(mpGeomStruct, 0u - delta);
+        mpGeomStruct->FixDown(luBaseValue, lbEndianSwap);
+        mpacMovieName = CgsGui::Relocate(mpacMovieName, 0u - luBaseValue);
+        mpAptData = CgsGui::Relocate(mpAptData, 0u - luBaseValue);
+        mpConstData = CgsGui::Relocate(mpConstData, 0u - luBaseValue);
+        mpGeomStruct = CgsGui::Relocate(mpGeomStruct, 0u - luBaseValue);
     }
 }

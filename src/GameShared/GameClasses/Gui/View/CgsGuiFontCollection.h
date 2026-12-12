@@ -40,17 +40,18 @@ namespace CgsResource { struct Font; }
 
 namespace CgsGui
 {
+    // DWARF CgsGuiFontCollection.h:34. The X360 FindFont scans at most 3 handle slots (v9 >= 3 / `cmpwi r30, 3`).
+    const int32_t KI_MAX_NUM_TYPEFACES = 3;
+
     struct FontCollection
     {
-        // The X360 FindFont scans at most 3 handle slots (v9 >= 3 / `cmpwi r30, 3`).
-        enum { KI_MAX_FONTS = 3 };
 
         // The registered typeface handles. Each slot is a typed Font handle; an unused
         // slot is the empty/default handle (mpResourceMemory == nullptr). The X360 stores
         // these as consecutive two-word slots starting at the collection base [c:+0x00];
         // FindFont returns a pointer to the matching slot (or the collection base itself
         // as a degenerate fallback when nothing matches).
-        CgsResource::SafeResourceHandle<CgsResource::Font> maFonts[KI_MAX_FONTS];   // [c:+0x00 .. +0x18]
+        CgsResource::SafeResourceHandle<CgsResource::Font> maTypefaces[KI_MAX_NUM_TYPEFACES];   // DWARF h:74 [c:+0x00 .. +0x18]
 
         // DWARF CgsGuiFontCollection.h:50; X360-attested INLINED into
         // CgsGui::ViewModule::Construct @0x828605A0, which seeds each of the three
@@ -62,9 +63,9 @@ namespace CgsGui
             // ARTIST 0x82860638..0x82860654 copies each slot out of the null-handle sentinel (0x8305F174,
             // CgsResource::NULLResourceHandle), reloading both words per slot: the handle assignment, not a
             // pair of zero stores.
-            for (int i = 0; i < KI_MAX_FONTS; ++i)
+            for (int i = 0; i < KI_MAX_NUM_TYPEFACES; ++i)
             {
-                maFonts[i] = CgsResource::NULLResourceHandle;
+                maTypefaces[i] = CgsResource::NULLResourceHandle;
             }
         }
 
@@ -73,7 +74,7 @@ namespace CgsGui
         // slot is already occupied; on assert failure (dev builds continue past the
         // assert) the handle is silently dropped -- no slot is written. DWARF
         // (CgsGuiFontCollection.h:60) declares the parameter as a non-const reference.
-        void AddFont(CgsResource::SafeResourceHandle<CgsResource::Font>& lTypeface);
+        void AddFont(const CgsResource::SafeResourceHandle<CgsResource::Font>& lTypeface);
 
         // @ 0x82853168 -- look a font up by name. Copies lpcFontName (asserted non-null and
         // < 0x80 chars) into a local buffer, lowercases it, then:

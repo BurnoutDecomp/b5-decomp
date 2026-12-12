@@ -100,14 +100,7 @@ namespace CgsGui
         mTextObject.Construct(AsTextObjectColours(mpAlternateTextColours), miNumAlternateColours);
     }
 
-    // @ 0x8246D9A0 -- the font handle is the identity tag; if it is still the empty/default
-    // handle (mpResourceMemory == null) the object was never set up. Return the cached text.
-    CgsAptString::TextHandle CgsAptString::GetText() const
-    {
-        CGS_ASSERT(mTextObject.mpFont.mpResourceMemory != 0,
-                   "Can't GetText() - Text Object hasn't been set up yet\n");
-        return mTextObject.mpUtf8String;
-    }
+    // GetText (0x8246D9A0) is header-inline (CgsAptString.h).
 
     // @ 0x82854A40 -- lay the parametrised string out into the caller's buffer and stamp the
     // result back onto lpParams. Faithful decompile of the X360 ARTIST body; the PS3 External

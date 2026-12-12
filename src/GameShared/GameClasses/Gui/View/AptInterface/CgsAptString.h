@@ -3,6 +3,13 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Fonts/CgsUnicode.h"            // CgsUnicode::CgsUtf8 (Prepare/SetText/GetText)
 #include "GameShared/GameClasses/Graphics/Font/CgsFontRenderer.h" // CgsGraphics::TextObject (the embedded text object)
+#include "GameShared/GameClasses/Core/CgsAssert.h"              // GetText's streamed assert
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+
+// The assert path of the header-inline GetText: ARTIST's copy 0x8246D9A0 loads this relative spelling.
+#ifndef CGS_ARTIST_CGSAPTSTRING_H_FILE
+#define CGS_ARTIST_CGSAPTSTRING_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptString.h"
+#endif
 
 // Pointer-only collaborators (forward-declared to avoid a transitive header cascade;
 // only pointers/references are used here):
@@ -79,9 +86,16 @@ namespace CgsGui
                      ETextEffects eEffect,
                      f32 lfSizeScale);
 
-        // @ 0x8246D9A0 - assert the object has been set up (its embedded font handle is no
-        // longer the un-set-up sentinel pair) and return the cached text handle.
-        TextHandle GetText() const;
+        // @ 0x8246D9A0 (DWARF CgsAptString.h, header-inline: the streamed assert is on the header's line 129) - assert
+        // the object has been set up (its embedded font handle is no longer the null handle 0x82FB3C50) and return
+        // the cached text handle.
+        TextHandle GetText() const
+        {
+            CGS_ASSERT_STREAM_AT(mTextObject.mpFont != CgsResource::NULLResourceHandle,
+                                 "Can't GetText() - Text Object hasn't been set up yet\n",
+                                 CGS_ARTIST_CGSAPTSTRING_H_FILE, 129);
+            return mTextObject.mpUtf8String;
+        }
 
         // @ 0x82855648 - re-point the cached text at lpNewText and re-measure. Unless
         // lbAlreadyLocalised, a "$"/"~"-prefixed string is first resolved through the

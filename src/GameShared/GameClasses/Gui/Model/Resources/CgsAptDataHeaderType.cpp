@@ -28,14 +28,22 @@ namespace CgsResource
         return KU_APT_DATA_HEADER_RESOURCE_TYPE_ID;
     }
 
-    void AptDataHeaderType::FixDown(void* lpResource, const rw::Resource& lrResource) const
+    // DWARF CgsAptDataHeaderType.cpp:143 luBaseValue, :145 lpAptDataHeader. AptDataHeader::FixDown (DWARF
+    // CgsAptDataHeader.cpp:33) is inlined: ARTIST 0x8285D980 calls only GuiGeometryObject::FixDown (0x8285B828).
+    void AptDataHeaderType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        static_cast<CgsGui::AptDataHeader*>(lpResource)->FixDown(CgsResource::GetLoadBase(lrResource), true);
+        uint32_t luBaseValue = CgsResource::GetLoadBase(lBaseResource);
+        CgsGui::AptDataHeader* lpAptDataHeader = static_cast<CgsGui::AptDataHeader*>(lpResource);
+        lpAptDataHeader->FixDown(luBaseValue, true);
     }
 
-    void AptDataHeaderType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    // DWARF :120 luBaseValue, :122 lpAptDataHeader. AptDataHeader::FixUp (DWARF CgsAptDataHeader.cpp:66) is inlined:
+    // ARTIST 0x828559D8 relocates the four pointers and tail-calls GuiGeometryObject::FixUp (0x82852FC8).
+    void AptDataHeaderType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        static_cast<CgsGui::AptDataHeader*>(lpResource)->FixUp(CgsResource::GetLoadBase(lrResource));
+        uint32_t luBaseValue = CgsResource::GetLoadBase(lBaseResource);
+        CgsGui::AptDataHeader* lpAptDataHeader = static_cast<CgsGui::AptDataHeader*>(lpResource);
+        lpAptDataHeader->FixUp(luBaseValue);
     }
 
 

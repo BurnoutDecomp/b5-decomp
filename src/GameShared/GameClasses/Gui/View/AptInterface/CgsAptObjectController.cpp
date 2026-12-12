@@ -35,12 +35,6 @@ namespace CgsGui
     // an ObjectController reserves when it constructs its AptExtObject base).
     const s32 ObjectController::KI_NUM_HASHTABLE_ENTRIES = 1;
 
-    // The bound apt reference's packed type/flag word bit the X360 tests to confirm
-    // the component is a live on-stage display object before driving it. The X360
-    // reads `mnValueData >> 27 & 1`; expressed here as a named mask on the AptValue
-    // type/flag word so no raw offset is used.
-    static const u32 KU_APT_ONSTAGE_FLAG_MASK = 1u << 27;
-
     // X360 0x8284A5F0. Clear the controller state, then the AptExtObject base
     // destructor runs (emitted by the compiler as the base-dtor tail call).
     ObjectController::~ObjectController()
@@ -81,10 +75,10 @@ namespace CgsGui
     // X360 0x8284A8E0. Bind the apt-side component reference.
     void ObjectController::AttachController(AptValue* lpComponentReference)
     {
-        CGS_ASSERT_AT(lpComponentReference != 0, "Invalid reference", CGS_ARTIST_FILE, 119);
-        CGS_ASSERT_AT(lpComponentReference != 0 &&
-                       (lpComponentReference->mnValueData & KU_APT_ONSTAGE_FLAG_MASK) != 0,
-                   "Invalid AptValue", CGS_ARTIST_FILE, 120);
+        // DWARF CgsAptObjectController.cpp:119 / :120 lStrStream: both asserts are streamed; the second tests the
+        // reference's defined flag (ARTIST 0x8284A978 `rlwinm r11,r11,5,31,31` on the word at +4, AptValue::getIsDefined).
+        CGS_ASSERT_STREAM_AT(lpComponentReference != 0, "Invalid reference", CGS_ARTIST_FILE, 119);
+        CGS_ASSERT_STREAM_AT(lpComponentReference->getIsDefined(), "Invalid AptValue", CGS_ARTIST_FILE, 120);
 
         mpComponentReference = lpComponentReference;
     }

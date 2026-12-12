@@ -1,4 +1,5 @@
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiHudMessageListType.h"
+#include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiHudMessageList.h"  // CgsGui::GuiHudMessageListResource
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the body
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 
@@ -19,21 +20,22 @@ namespace CgsResource
         return KU_HUD_MESSAGE_LIST_RESOURCE_TYPE_ID;
     }
 
-    void HudMessageListResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
+    // FixUp @0x82846638 (DWARF CgsGuiHudMessageListType.cpp:114): a single tail call into the list resource's FixUp.
+    void HudMessageListResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        int       liDelta = static_cast<int>(CgsResource::GetLoadBase(lrResource));
-        uintptr_t lBase   = reinterpret_cast<uintptr_t>(lpResource);
+        static_cast<CgsGui::GuiHudMessageListResource*>(lpResource)->FixUp(
+            CgsResource::GetLoadBase(lBaseResource));
+    }
 
-        int liCount = *reinterpret_cast<int*>(lBase + 4);
-        if (liCount > 0)
-        {
-            // The table entries themselves are X360 4-byte values (lwz/stw, stride
-            // of 4 in the asm) -- keep int32_t here rather than widening to native
-            // pointer width, or the per-entry stride would no longer match the asm.
-            int32_t* lpTable = *reinterpret_cast<int32_t**>(lBase + 8);
-            for (int li = 0; li < liCount; ++li)
-                lpTable[li] -= liDelta;
-        }
-        *reinterpret_cast<uintptr_t*>(lBase + 8) -= liDelta;
+    // DWARF CgsGuiHudMessageListType.cpp:137 luBaseValue (:139), lpHudMessageListResource (:141). The list's
+    // FixDown (DWARF CgsGuiHudMessageList.cpp) is expanded here, as in HudMessageResourceType::FixDown.
+    void HudMessageListResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
+    {
+        const uint32_t luBaseValue = CgsResource::GetLoadBase(lBaseResource);
+
+        CgsGui::GuiHudMessageListResource* lpHudMessageListResource =
+            static_cast<CgsGui::GuiHudMessageListResource*>(lpResource);
+
+        lpHudMessageListResource->FixDown(luBaseValue, true);
     }
 }

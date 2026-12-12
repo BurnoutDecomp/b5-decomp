@@ -11,6 +11,7 @@ class HudMessageListResourceType : public Type
 {
 public:
     uint32_t GetTypeID() const ;
+    void     FixUp(void* lpResource, const rw::Resource& lrResource) const ;
     void     FixDown(void* lpResource, const rw::Resource& lrResource) const ;
 };
 }

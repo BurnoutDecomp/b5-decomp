@@ -27,64 +27,31 @@ namespace CgsGui
         mpStateInterface = 0;
     }
 
-    // X360 0x824ECAC0. Validate the incoming interface pointer, then store it to
-    // mpStateInterface (the `stw r28, 0x218(r27)` tail store, this+0x218). SetStates later
-    // wires every owned state to this interface, so it must be non-null first.
-    void StateMachine::SetStateInterface(StateInterface* lpStateInterface)
-    {
-        CGS_ASSERT(lpStateInterface != 0,
-                   "Invalid state interface in StateMachine::SetStateInterface");
-        mpStateInterface = lpStateInterface;
-    }
-
-    // X360 0x827DDDB0. Bounds-check the index against miNumStates (this+0x14), then assert
-    // the slot is populated, and return mapGuiStates[liIndex] (this+0x18). Covariant return
-    // (CgsGui::State* refines CgsFsm::ScriptedState*).
-    State* StateMachine::GetState(s32 liIndex)
-    {
-        CGS_ASSERT(liIndex >= 0 && liIndex < miNumStates,
-                   "Invalid index range in StateMachine::GetState");
-        CGS_ASSERT(mapGuiStates[liIndex] != 0,
-                   "Attempting to get invalid state in StateMachine::GetState");
-        return mapGuiStates[liIndex];
-    }
+    // SetStateInterface (0x824ECAC0) and GetState (0x827DDDB0) are header-inline (CgsGuiStateMachine.h).
 
     // X360 0x82848700. Validate the requested count and the wired-up interface, clamp the
     // count to the table capacity, then copy each source State* into mapGuiStates and wire
     // it to mpStateInterface. The final store sets miNumStates (this+0x14).
-    void StateMachine::SetStates(State** lpapStates, s32 liNumStates)
+    // DWARF CgsGuiStateMachine.cpp:43: liStateIndex :51, liMaxStatesToCopy :52; the asserts are streamed (:47 prints the
+    // requested count and the cap, ARTIST 0x82848790 / 0x828487B8 operator<<(s32); :49; :55).
+    void StateMachine::SetStates(State** laGuiStates, s32 liNumStates)
     {
-        CGS_ASSERT_AT(liNumStates <= KI_MAX_NUM_STATES,
-                   "Attempting to add to many states in StateMachine::SetStates", CGS_ARTIST_FILE_CGSGUISTATEMACHINE_CPP, 47);
-        CGS_ASSERT_AT(mpStateInterface != 0,
+        CGS_ASSERT_STREAM_AT(liNumStates <= KI_MAX_NUM_STATES,
+                   "Attempting to add to many states in StateMachine::SetStates::\nYou are adding: " << liNumStates
+                   << " states but the max is: " << KI_MAX_NUM_STATES, CGS_ARTIST_FILE_CGSGUISTATEMACHINE_CPP, 47);
+        CGS_ASSERT_STREAM_AT(mpStateInterface != 0,
                    "You must set a valid state interface before calling StateMachine::SetStates", CGS_ARTIST_FILE_CGSGUISTATEMACHINE_CPP, 49);
 
-        if (liNumStates > KI_MAX_NUM_STATES)
-            liNumStates = KI_MAX_NUM_STATES;
+        s32 liMaxStatesToCopy = (liNumStates < KI_MAX_NUM_STATES) ? liNumStates : KI_MAX_NUM_STATES;
 
-        for (s32 li = 0; li < liNumStates; ++li)
+        for (s32 liStateIndex = 0; liStateIndex < liMaxStatesToCopy; ++liStateIndex)
         {
-            CGS_ASSERT_AT(lpapStates[li] != 0, "Invalid State pointer in StateMachine::SetStates", CGS_ARTIST_FILE_CGSGUISTATEMACHINE_CPP, 55);
-            mapGuiStates[li] = lpapStates[li];
-            mapGuiStates[li]->SetStateInterface(mpStateInterface);
+            CGS_ASSERT_STREAM_AT(laGuiStates[liStateIndex] != 0, "Invalid State pointer in StateMachine::SetStates", CGS_ARTIST_FILE_CGSGUISTATEMACHINE_CPP, 55);
+            mapGuiStates[liStateIndex] = laGuiStates[liStateIndex];
+            mapGuiStates[liStateIndex]->SetStateInterface(mpStateInterface);
         }
 
-        miNumStates = liNumStates;
-    }
-
-    // ScriptedFsm virtual override -- the table size SetState/SendEvent scan against. Inlined in
-    // the X360 (no standalone export); the count lives at this+0x14 (the SetStates final store).
-    s32 StateMachine::GetStateCount()
-    {
-        return miNumStates;
-    }
-
-    // The active state. ScriptedFsm::SetState stores the resolved CgsGui::State into the Fsm base
-    // mpCurrentState (covariant: every entry in mapGuiStates is a CgsGui::State), so the current
-    // state is that pointer narrowed back to CgsGui::State. Inlined in the X360 (no export).
-    State* StateMachine::GetCurrentState()
-    {
-        return static_cast<State*>(mpCurrentState);
+        miNumStates = liMaxStatesToCopy;
     }
 
     // CgsGuiStateMachine.h:161 -- narrow the ScriptedFsm lookup to the GUI state type.
@@ -94,17 +61,7 @@ namespace CgsGui
         return static_cast<const State*>(CgsFsm::ScriptedFsm::GetStateByIndex(liIndex));
     }
 
-    // Hand the GUI input-event queue down to every owned state (the mirror of SetStates wiring
-    // the StateInterface): BrnBaseFlow::SetInEventQueue @0x827E28A8 forwards here. Reconstructed
-    // (inlined in the X360, no standalone export) from the SetStates per-state forwarding pattern.
-    void StateMachine::SetInEventQueue(InputBuffer::GuiEventQueue* lpInGuiEventQueue)
-    {
-        for (s32 li = 0; li < miNumStates; ++li)
-        {
-            if (mapGuiStates[li] != 0)
-                mapGuiStates[li]->SetInEventQueue(lpInGuiEventQueue);
-        }
-    }
+    // SetInEventQueue (0x827E27D0, header-inline, DWARF :175) hands the queue to the CURRENT state only.
 }
 
 #undef CGS_ARTIST_FILE_CGSGUISTATEMACHINE_CPP

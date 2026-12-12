@@ -117,16 +117,13 @@ namespace ViewIO
     // into mRendererSet, then assigns the source camera (src+0x20) into the embedded mCamera.
     // Unlike the CgsGuiModuleIO::InputBuffer sibling there is NO old-camera save/restore: both
     // head and camera are taken from the source.
-    void InputBuffer::SetImRenderers(const ImRendererSet& lrRenderers)
+    // DWARF CgsGuiViewModuleIO.h:140 (streamed assert, ARTIST 0x82856EEC; lStrStream is the only local). The set is
+    // assigned whole: ARTIST copies the five renderer slots and calls Camera::operator= (0x82218ED0) on the member.
+    void InputBuffer::SetImRenderers(const ImRendererSet& lRendererSet)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 140);
 
-        mRendererSet.mpIm2dRenderBuffer             = lrRenderers.mpIm2dRenderBuffer;
-        mRendererSet.mpIm3dRenderBuffer            = lrRenderers.mpIm3dRenderBuffer;
-        mRendererSet.mpIm3dRenderBufferUntex        = lrRenderers.mpIm3dRenderBufferUntex;
-        mRendererSet.mpIm3dRenderBufferRacePosition = lrRenderers.mpIm3dRenderBufferRacePosition;
-        mRendererSet.mpIm3dRenderBufferMenusAndHud  = lrRenderers.mpIm3dRenderBufferMenusAndHud;
-        mRendererSet.mCamera = lrRenderers.mCamera;
+        mRendererSet = lRendererSet;
     }
 }
 }

@@ -562,24 +562,29 @@ namespace CgsGui
     // =========================================================================
     void ViewModule::ProcessIncomingUnloadRequestNotification(const void* lpEvent)
     {
-        CGS_ASSERT_AT(lpEvent != 0,
+        // DWARF CgsGuiViewModule.cpp:723 / :726 lStrStream (streamed asserts), :725 lpUnloadNotification; ARTIST
+        // 0x82858780 reads the event's words with no null guard after the :723 assert.
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
                    "Invalid event in ViewModule::ProcessIncomingUloadNotification", CGS_ARTIST_FILE_CPP, 723);   // :723 (X360 spelling)
 
-        if (lpEvent == 0)
-        {
-            return;
-        }
+        const GuiEventUnloadRequestNotification* lpUnloadNotification =
+            static_cast<const GuiEventUnloadRequestNotification*>(lpEvent);
 
-        const GuiEventUnloadNotification* lpNotification =
-            static_cast<const GuiEventUnloadNotification*>(lpEvent);
-
-        CGS_ASSERT_AT(lpNotification->muFileNameHash != 0,
+        CGS_ASSERT_STREAM_AT(lpUnloadNotification->muFileNameHash != 0,
                    "Invalid filename sent to ViewModule::ProcessIncomingUnloadRequestNotification", CGS_ARTIST_FILE_CPP, 726);  // :726
 
-        const s32 liRequestType = static_cast<s32>(lpNotification->meRequestType);
-        if (liRequestType >= 4 && liRequestType <= 7)
+        // ARTIST 0x828587E4..0x828587F0 tests the request type with one range compare (type - 4 <= 3): the four Apt
+        // request types APT .. FLAPT_HD_BUNDLE (the load arm handles the same family).
+        switch (lpUnloadNotification->meRequestType)
         {
-            mAptAux.mAptDataHandler.RemoveAptData(lpNotification->muFileNameHash);
+        case E_GUI_RESOURCETYPE_APT:
+        case E_GUI_RESOURCETYPE_APT_LOADING_SCREEN:
+        case E_GUI_RESOURCETYPE_APT_PERSISTENT:
+        case E_GUI_RESOURCETYPE_FLAPT_HD_BUNDLE:
+            mAptAux.mAptDataHandler.RemoveAptData(lpUnloadNotification->muFileNameHash);
+            break;
+        default:
+            break;
         }
     }
 
@@ -731,29 +736,24 @@ namespace CgsGui
     {
         lpViewInput->LockForRead();
 
-        const ViewIO::ImRendererSet& lrRenderers = lpViewInput->GetImRenderers();
-        CGS_ASSERT_AT(lrRenderers.mpIm2dRenderBuffer != 0,
+        // DWARF lists no local here: ARTIST 0x82858830..0x828588F8 calls GetImRenderers (0x824F7A10) for each of the four
+        // asserts (lines 826 / 830 / 831 / 832) and once more for the whole-set assignment (the five slots, then
+        // Camera::operator= 0x82218ED0).
+        CGS_ASSERT_AT(lpViewInput->GetImRenderers().mpIm2dRenderBuffer != 0,
                    "lpViewInput->GetImRenderers().mpIm2dRenderBuffer", CGS_ARTIST_FILE_CPP, 826);
-        // The X360 also asserts mpIm3dRenderBufferUntex / mpIm3dRenderBufferRacePosition /
-        // mpIm3dRenderBufferMenusAndHud non-null. The 3D immediate buffers are not wired
-        // on the PC-minimal path (RenderInternal's 3D bracket is structurally gated on
-        // their instantiations landing), so those three asserts return with that slice.
+        CGS_ASSERT_AT(lpViewInput->GetImRenderers().mpIm3dRenderBufferUntex != 0,
+                   "lpViewInput->GetImRenderers().mpIm3dRenderBufferUntex", CGS_ARTIST_FILE_CPP, 830);
+        CGS_ASSERT_AT(lpViewInput->GetImRenderers().mpIm3dRenderBufferRacePosition != 0,
+                   "lpViewInput->GetImRenderers().mpIm3dRenderBufferRacePosition", CGS_ARTIST_FILE_CPP, 831);
+        CGS_ASSERT_AT(lpViewInput->GetImRenderers().mpIm3dRenderBufferMenusAndHud != 0,
+                   "lpViewInput->GetImRenderers().mpIm3dRenderBufferMenusAndHud", CGS_ARTIST_FILE_CPP, 832);
 
-        mImRenderers.mpIm2dRenderBuffer = lrRenderers.mpIm2dRenderBuffer;
-        mImRenderers.mpIm3dRenderBuffer            = lrRenderers.mpIm3dRenderBuffer;
-        mImRenderers.mpIm3dRenderBufferUntex        = lrRenderers.mpIm3dRenderBufferUntex;
-        mImRenderers.mpIm3dRenderBufferRacePosition = lrRenderers.mpIm3dRenderBufferRacePosition;
-        mImRenderers.mpIm3dRenderBufferMenusAndHud = lrRenderers.mpIm3dRenderBufferMenusAndHud;
-
-        // ARTIST ViewModule::Render @0x82858810 copies the same frame's camera
-        // after its five renderer pointers, before the custom 3D components draw.
-        mImRenderers.mCamera = lrRenderers.mCamera;
+        mImRenderers = lpViewInput->GetImRenderers();
 
         // Render-side time bookkeeping: the delta between the update-side accumulated
         // time (mfCurrentTime, advanced by Update) and the last render's view of it.
-        const f32 lfLastRenderTime = mfLastRenderTime;
+        mfRenderTimeDelta = mfCurrentTime - mfLastRenderTime;
         mfLastRenderTime  = mfCurrentTime;
-        mfRenderTimeDelta = mfCurrentTime - lfLastRenderTime;
 
         // The RenderInternal virtual dispatch (guest vtbl slot +0x4C -- BrnGui::ViewModule
         // overrides it with the black-screen + base + Flapt chain).

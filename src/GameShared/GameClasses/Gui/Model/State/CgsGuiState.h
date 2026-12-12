@@ -2,6 +2,13 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/FSM/CgsScriptedState.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (SetInEventQueue)
+
+// The assert path of the header-inline State::SetInEventQueue: ARTIST's copy inside StateMachine::SetInEventQueue
+// (0x827E2878) loads this relative spelling.
+#ifndef CGS_ARTIST_CGSGUISTATE_H_FILE
+#define CGS_ARTIST_CGSGUISTATE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/State/CgsGuiState.h"
+#endif
 
 // InputBuffer is the global event-queue NAMESPACE (the game-state headers add GameActionQueue /
 // TakedownEventQueue / ... to the same namespace); the GUI state only holds a pointer to the
@@ -38,7 +45,14 @@ namespace CgsGui
         virtual void PostUpdate();
 
         void SetStateInterface(StateInterface* lpStateInterface);
-        void SetInEventQueue(InputBuffer::GuiEventQueue* lpInGuiEventQueue);
+
+        // DWARF CgsGuiState.h:153 (header-inline, no .cpp entry). ARTIST inlines it into StateMachine::SetInEventQueue
+        // (0x827E2878..0x827E2898): the plain assert on the header's line 155 (0x9b), then the store at +0x18.
+        void SetInEventQueue(InputBuffer::GuiEventQueue* lpInEventQueue)
+        {
+            CGS_ASSERT_AT(lpInEventQueue != 0, "lpInEventQueue", CGS_ARTIST_CGSGUISTATE_H_FILE, 155);
+            mpInGuiEventQueue = lpInEventQueue;
+        }
         void SendStateEvent(const char* lpacEvent);
 
         bool IsVideoState() const { return mbIsVideoState; }

@@ -34,6 +34,7 @@
 #include "View/AptInterface/CgsAptAnimator.cpp"
 #include "View/AptInterface/CgsAptAux.cpp"
 #include "View/AptInterface/CgsAptCommunicator.cpp"
+#include "View/AptInterface/CgsAptDataHeader.cpp"  // DWARF home of AptDataHeader::FixUp / FixDown, which ARTIST inlines into AptDataHeaderType (no out-of-line copy)
 #include "View/AptInterface/CgsAptDataHandler.cpp"
 #include "View/AptInterface/CgsAptInterpolator.cpp"
 #include "View/AptInterface/CgsAptObjectController.cpp"
