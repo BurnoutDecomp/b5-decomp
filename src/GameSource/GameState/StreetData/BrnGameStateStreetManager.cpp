@@ -47,6 +47,15 @@
 namespace BrnGameState
 {
 
+// StreetManager::Release (DWARF BrnGameStateStreetManager.cpp:84, h:226). ARTIST has no function of its
+// own name: the linker folded the body (`li r3,1 ; blr`) into the shared return-true body 0x82C296C8
+// (named CgsSound::Playback::Content::DoOnPostLoad in the export), which GameStateModule::Release calls
+// at 0x82375798 for stage 3.
+bool StreetManager::Release()
+{
+    return true;
+}
+
 // @ 0x823509D8. Prepare2 WAS DEFINED HERE; it was SPLIT OUT 2026-08-11 into the sibling
 // BrnGameStateStreetManager_Prepare2.cpp so that GameStateModule::Prepare2 case 2 could make the
 // console's single call without dragging this TU's two score-entry factories. MEASURED

@@ -424,6 +424,8 @@ private:
                                        GameStateModuleIO::GameActionQueue*              lpActionQueue);
     void OnEnterOnline(GameStateModuleIO::OutputBuffer* lpOutput, GameStateModuleIO::GameActionQueue* lpActionQueue);
     void SendAllRivalryData(GameStateModuleIO::GameActionQueue* lpActionQueue);
+    bool IsStreamingCompleteForAllModules();                                // DWARF h:745 / cpp:5935
+    void SetModuleStreamingComplete(bool lbComplete);                       // DWARF h:748 / cpp:5959
 
     enum EPrepareStage
     {

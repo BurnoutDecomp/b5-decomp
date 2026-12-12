@@ -609,10 +609,8 @@ void GameStateModule::ClearData()
     miPlayerGlobalRaceCarIndex = ::E_GLOBAL_RACE_CAR_INDEX_INVALID;
     muNetworkGameRandomSeed    = 0xFFFFFFFFu;
 
-    for (s32 liRaceCar = 0; liRaceCar < ::E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liRaceCar)
-        maRaceCarCrashing[liRaceCar] = false;
-    for (u32 luRival = 0; luRival < sizeof(mafRivalTailingTimes) / sizeof(mafRivalTailingTimes[0]); ++luRival)
-        mafRivalTailingTimes[luRival] = 0.0f;
+    std::memset(maRaceCarCrashing, 0, sizeof(maRaceCarCrashing));
+    std::memset(mafRivalTailingTimes, 0, sizeof(mafRivalTailingTimes));
 
     mLastActiveRaceCarInterface.Clear();
     mLastGlobalRaceCarInterface.Clear();
@@ -627,11 +625,10 @@ void GameStateModule::ClearData()
     miStreamingWaitCountdown                  = 0;
     miSimPauseFlags                           = 0;
     meControllerState                         = E_CONTROLLERSTATE_NOT_IN_GAME;
-    for (u32 luModule = 0; luModule < sizeof(mabModuleStreamingComplete) / sizeof(mabModuleStreamingComplete[0]); ++luModule)
-        mabModuleStreamingComplete[luModule] = true;
+    SetModuleStreamingComplete(true);
 
     mbWasInShowtimeGameMode = false;
-    mShowtimePendingTrafficIndexStack.Clear();
+    mShowtimePendingTrafficIndexStack.Construct();   // DWARF call list: Stack<uint16_t,8>::Construct
     muShowtimeRequestedTrafficIndex = K_INVALID_VEHICLE_INDEX;
     miShowtimePendingFrameDelay     = 1;
 
@@ -640,6 +637,31 @@ void GameStateModule::ClearData()
     mbJunctionNewlyDiscovered      = false;
     mbCanEnterEventAtJunction      = false;
     mbAtJunctionWithEvent          = false;
+}
+
+// SetModuleStreamingComplete (DWARF BrnGameStateModule.h:748, body cpp:5959, one local liModuleIndex
+// :5960) and IsStreamingCompleteForAllModules (h:5935, local liModuleIndex :5937): ARTIST keeps no
+// out-of-line copy of either (no function of the name in the universe); they are inlined into their
+// callers, e.g. ClearData's four `stb 1` stores at 0x8236B4FC..0x8236B514 (the PS3 body calls
+// SetModuleStreamingComplete(lbComplete = true) at BrnGameStateModule.cpp:392).
+void GameStateModule::SetModuleStreamingComplete(bool lbComplete)
+{
+    for (s32 liModuleIndex = 0; liModuleIndex < GameStateModuleIO::StreamingCompleteEvent::E_MODULE_COUNT; ++liModuleIndex)
+    {
+        mabModuleStreamingComplete[liModuleIndex] = lbComplete;
+    }
+}
+
+bool GameStateModule::IsStreamingCompleteForAllModules()
+{
+    for (s32 liModuleIndex = 0; liModuleIndex < GameStateModuleIO::StreamingCompleteEvent::E_MODULE_COUNT; ++liModuleIndex)
+    {
+        if (!mabModuleStreamingComplete[liModuleIndex])
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 void GameStateModule::Destruct()
@@ -704,7 +726,8 @@ bool GameStateModule::Release(GameStateModuleIO::OutputBuffer* lpOutputBuffer)
         // fall through
     case E_RELEASESTAGE_STREET_MANAGER:
         meReleaseStage = E_RELEASESTAGE_STREET_MANAGER;
-        // ARTIST calls the folded 82C296C8 leaf, which returns true without stores.
+        // ARTIST calls the folded 82C296C8 leaf (StreetManager::Release, DWARF StreetManager.cpp:84).
+        if (!mStreetManager.Release()) break;
         // fall through
     case E_RELEASESTAGE_ACHIEVEMENT_MANAGER:
         meReleaseStage = E_RELEASESTAGE_ACHIEVEMENT_MANAGER;
@@ -712,15 +735,7 @@ bool GameStateModule::Release(GameStateModuleIO::OutputBuffer* lpOutputBuffer)
         // fall through
     case E_RELEASESTAGE_RICH_PRESENCE:
         meReleaseStage = E_RELEASESTAGE_RICH_PRESENCE;
-        mRichPresenceManager.meOldRichPresenceStatus = static_cast<RichPresenceManagerBase::ERichPresenceStates>(0);
-        mRichPresenceManager.miUserID = -1;
-        mRichPresenceManager.meLobbyType = static_cast<GameStateModuleIO::EGameModeType>(18);
-        mRichPresenceManager.meSetLobbyType = static_cast<GameStateModuleIO::EGameModeType>(18);
-        mRichPresenceManager.miCurrentRound = -1;
-        mRichPresenceManager.miTotalRounds = -1;
-        mRichPresenceManager.mbPlayerIsInLobby = false;
-        mRichPresenceManager.meIsRanked = RichPresenceManagerBase::E_GAME_COUNT;
-        mRichPresenceManager.meOldRankedStatus = RichPresenceManagerBase::E_GAME_COUNT;
+        if (!mRichPresenceManager.Release()) break;
         // fall through
     case E_RELEASESTAGE_PROGRESSION:
         meReleaseStage = E_RELEASESTAGE_PROGRESSION;
@@ -734,8 +749,7 @@ bool GameStateModule::Release(GameStateModuleIO::OutputBuffer* lpOutputBuffer)
         // fall through
     case E_RELEASESTAGE_INVITEMANAGER:
         meReleaseStage = E_RELEASESTAGE_INVITEMANAGER;
-        mGameStateInviteManager.mGameEventQueue.Release();
-        mGameStateInviteManager.mModulePreparedBitArray.UnSetAll();
+        if (!mGameStateInviteManager.Release()) break;
         // fall through
     case E_RELEASESTAGE_PAYBACKMANAGER:
         mPaybackManager.mDirtyTrickOutputQueue.Clear();
@@ -1452,10 +1466,7 @@ void GameStateModule::WaitForStreaming(GameStateModuleIO::GameActionQueue* lpQue
         if (lpcMode == 0 || lbModeIsOnline)
             RequestPause(E_PAUSE_STREAMING, lpQueue, false, false);
         mbWaitingForStreaming = true;
-        mabModuleStreamingComplete[0] = false;
-        mabModuleStreamingComplete[1] = false;
-        mabModuleStreamingComplete[2] = false;
-        mabModuleStreamingComplete[3] = false;
+        SetModuleStreamingComplete(false);
     }
     else
     {
@@ -2604,7 +2615,7 @@ namespace BrnGameState
 {
 
 void GameStateModule::ProcessStreamingCompleteEvent(const GameStateModuleIO::StreamingCompleteEvent* lpStreamingCompleteEvent,
-                                                    GameStateModuleIO::GameActionQueue*              lpActionQueue)
+                                                    GameStateModuleIO::GameActionQueue*              lpOutputActionQueue)
 {
     CGS_ASSERT_AT(lpStreamingCompleteEvent->meModule >= 0, "lpStreamingCompleteEvent->meModule >= 0", CGS_ARTIST_FILE, 6346);
     CGS_ASSERT_AT(lpStreamingCompleteEvent->meModule < GameStateModuleIO::StreamingCompleteEvent::E_MODULE_COUNT,
@@ -2612,28 +2623,16 @@ void GameStateModule::ProcessStreamingCompleteEvent(const GameStateModuleIO::Str
 
     mabModuleStreamingComplete[lpStreamingCompleteEvent->meModule] = true;
 
-    bool lbAllModulesComplete = true;
-    for (s32 liModule = 0; liModule < GameStateModuleIO::StreamingCompleteEvent::E_MODULE_COUNT; ++liModule)
+    if (mbWaitingForStreaming && IsStreamingCompleteForAllModules())
     {
-        if (!mabModuleStreamingComplete[liModule])
-        {
-            lbAllModulesComplete = false;
-            break;
-        }
-    }
-
-    if (mbWaitingForStreaming && lbAllModulesComplete)
-    {
-        FinishStreaming(lpActionQueue);
+        FinishStreaming(lpOutputActionQueue);
     }
     else if (!mbWaitingForStreaming &&
              lpStreamingCompleteEvent->meModule == GameStateModuleIO::StreamingCompleteEvent::E_MODULE_GUI_SCREEN)
     {
-        GameStateModuleIO::SetLoadingStateAction lSetLoadingStateAction;
-        lSetLoadingStateAction.mbStartLoading = false;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSetLoadingStateAction),
-                                GameStateModuleIO::E_ACTION_SET_LOADING_STATE,
-                                static_cast<s32>(sizeof(lSetLoadingStateAction)));
+        GameStateModuleIO::SetLoadingStateAction lLoadingAction;
+        lLoadingAction.mbStartLoading = false;
+        lpOutputActionQueue->AddGameAction(lLoadingAction);
     }
 
     if (mabModuleStreamingComplete[GameStateModuleIO::StreamingCompleteEvent::E_MODULE_RACE_CAR_ENTITY])
@@ -2642,18 +2641,18 @@ void GameStateModule::ProcessStreamingCompleteEvent(const GameStateModuleIO::Str
         {
             if (mCarSelectManager.IsWaitingForStreaming())
             {
-                CGS_ASSERT(lpStreamingCompleteEvent->meModule ==
-                               GameStateModuleIO::StreamingCompleteEvent::E_MODULE_RACE_CAR_ENTITY,
-                           "Signalled streaming complete from wrong module, get Rob C");
-                mCarSelectManager.StreamingFinished(lpStreamingCompleteEvent->mUserId, lpActionQueue);
+                CGS_ASSERT_AT(lpStreamingCompleteEvent->meModule ==
+                                  GameStateModuleIO::StreamingCompleteEvent::E_MODULE_RACE_CAR_ENTITY,
+                              "Signalled streaming complete from wrong module, get Rob C", CGS_ARTIST_FILE, 6392);
+                mCarSelectManager.StreamingFinished(lpStreamingCompleteEvent->mUserId, lpOutputActionQueue);
             }
         }
         else if (mOnlineCarSelectManager.IsInOnlineCarSelect() && mOnlineCarSelectManager.IsWaitingForStreaming())
         {
-            CGS_ASSERT(lpStreamingCompleteEvent->meModule ==
-                           GameStateModuleIO::StreamingCompleteEvent::E_MODULE_RACE_CAR_ENTITY,
-                       "Signalled streaming complete from wrong module, get Rob C");
-            mOnlineCarSelectManager.StreamingFinished(lpStreamingCompleteEvent->mUserId, lpActionQueue);
+            CGS_ASSERT_AT(lpStreamingCompleteEvent->meModule ==
+                              GameStateModuleIO::StreamingCompleteEvent::E_MODULE_RACE_CAR_ENTITY,
+                          "Signalled streaming complete from wrong module, get Rob C", CGS_ARTIST_FILE, 6401);
+            mOnlineCarSelectManager.StreamingFinished(lpStreamingCompleteEvent->mUserId, lpOutputActionQueue);
         }
     }
 }

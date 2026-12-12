@@ -30,6 +30,7 @@
 // the real BrnRoute.h type (without moving anything) when that TU lands.
 
 #include "types.hpp" // s32/u16/u8/f32
+#include <cfloat>    // FLT_MAX (Construct's per-car distance seed)
 #include "GameShared/GameClasses/Core/CgsAssert.h" // CGS_ASSERT
 #define CGS_ARTIST_FILE_BRNAICAROUTPUTINTERFACE_H "..\\..\\..\\GameSource\\World/AI/SharedIO/BrnAICarOutputInterface.h"
 
@@ -61,6 +62,22 @@ namespace AIModuleIO
     // ========================================================================
     struct AICarOutputInterface
     {
+        // DWARF BrnAICarOutputInterface.h:53, header-inline: the dump has no .cpp entry for the
+        // interface and ARTIST keeps no out-of-line copy. It is the 35-iteration loop inlined into
+        // OutputBuffer::Construct (0x8278AD30..0x8278AD7C), GameStateModule::ClearData (0x8236B444..
+        // 0x8236B478): per car
+        // `stfs f0, 0(r10) ; sth r8, 0(r9)` with f0 = FLT_MAX (0x7F7FFFFF; the image holds it at
+        // 0x82CDB9AC for ClearData and 0x82F302F4 for OutputBuffer::Construct) and r8 = 0x7FFF, over +0x140C (mafDistanceToCheckpoint) and +0x1498
+        // (mauAISections). mPlayerRoute / miPlayerRouteNodeIndex / mbPlayerIsInShortcut are not written.
+        void Construct()
+        {
+            for (s32 liAICarIndex = 0; liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS; ++liAICarIndex)
+            {
+                mafDistanceToCheckpoint[liAICarIndex] = FLT_MAX;
+                mauAISections[liAICarIndex]           = 0x7FFF;
+            }
+        }
+
         // X360 0x827644F0 ("liAICarIndex >= 0 && liAICarIndex < KI_MAX_OUT_OF_RANGE_RACE_CARS"
         //                  + "The lfDistToRouteEnd is less than 0! Mental!"). Out-of-line in the
         // X360 build -> defined in BrnAICarOutputInterface.cpp (this type's .cpp home).
@@ -96,7 +113,6 @@ namespace AIModuleIO
         bool IsPlayerInShortcut() const { return mbPlayerIsInShortcut; }
 
         // ---- DECLARE-ONLY (bodies live in this type's own TU, not self-contained) ----
-        void Construct();
         void SetPlayerRoute(const AICarOutputInterfaceRouteSlice* lpPlayerRoute, s32 liPlayerRouteNodeIndex);
 
     private:

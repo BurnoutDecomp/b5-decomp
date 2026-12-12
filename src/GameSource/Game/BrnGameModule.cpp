@@ -568,8 +568,9 @@ namespace BrnGame
     }
 
     // @ 0x823DCA10 -- the game->GUI flow-FSM bridge (see BrnGameModule.hpp). Posts each
-    // pending stage's GuiEventRunFsm record(s) as 24-byte event-144 AddGuiEvents, then parks the
-    // stage and clears the phase-complete flag.
+    // pending stage's GuiEventRunFsm record(s) as 24-byte event-144 AddGuiEvents, then clears the
+    // phase-complete flag and parks the stage (PS3 line table: BrnGameModule.cpp:3089 the stb,
+    // :3090 the stw, so the flag is cleared first).
     // DWARF gives one `GuiEventRunFsm lGuiRunFsm` per case scope (BrnGameModule.cpp:3015 / :3042 /
     // :3057 / :3066 / :3075) and the call list names AddGuiEvent<GuiEventRunFsm>; the case bodies sit in
     // ARTIST in this order (0x823DCA6C in-game, then the Legal / CompleteLoading / MemCard / Marketing
@@ -631,8 +632,8 @@ namespace BrnGame
         }
         if (miGuiFsmStage != E_GUIFLOW_MAX)
         {
-            miGuiFsmStage = E_GUIFLOW_MAX;
             mbGuiPhaseComplete = false;
+            miGuiFsmStage = E_GUIFLOW_MAX;
         }
     }
 

@@ -850,9 +850,7 @@ void BrnGameModule::BridgeWorldTrafficAndPropDataToGui(
             {
                 const BrnGui::GuiEventTrafficPoolEmptied* lpTrafficPoolEmptiedEvent =   // DWARF :141
                     reinterpret_cast<const BrnGui::GuiEventTrafficPoolEmptied*>(lpEvent);
-                lpGuiInput->GetGuiEvents()->AddEvent(
-                    lpEvent, lpTrafficPoolEmptiedEvent->GetEventType(),
-                    static_cast<s32>(sizeof(*lpTrafficPoolEmptiedEvent)));
+                lpGuiInput->GetGuiEvents()->AddGuiEvent(*lpTrafficPoolEmptiedEvent);
                 break;
             }
 
@@ -863,17 +861,13 @@ void BrnGameModule::BridgeWorldTrafficAndPropDataToGui(
                 {
                     const BrnGui::GuiTrafficCarInfoEvent* lpTrafficCarInfoEvent =   // DWARF :153
                         reinterpret_cast<const BrnGui::GuiTrafficCarInfoEvent*>(lpEvent);
-                    lpGuiInput->GetGuiEvents()->AddEvent(
-                        lpEvent, lpTrafficCarInfoEvent->GetEventType(),
-                        static_cast<s32>(sizeof(*lpTrafficCarInfoEvent)));
+                    lpGuiInput->GetGuiEvents()->AddGuiEvent(*lpTrafficCarInfoEvent);
                 }
                 else
                 {
                     BrnGui::GuiTrafficCarInfoEvent lEmptyEvent;   // DWARF :160
                     lEmptyEvent.Construct();
-                    lpGuiInput->GetGuiEvents()->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lEmptyEvent),
-                        lEmptyEvent.GetEventType(), static_cast<s32>(sizeof(lEmptyEvent)));
+                    lpGuiInput->GetGuiEvents()->AddGuiEvent(lEmptyEvent);
                 }
                 break;
             }
@@ -882,9 +876,7 @@ void BrnGameModule::BridgeWorldTrafficAndPropDataToGui(
             {
                 const BrnGui::GuiRemovedTrafficEvent* lpRemovedTrafficEvent =   // DWARF :171
                     reinterpret_cast<const BrnGui::GuiRemovedTrafficEvent*>(lpEvent);
-                lpGuiInput->GetGuiEvents()->AddEvent(
-                    lpEvent, lpRemovedTrafficEvent->GetEventType(),
-                    static_cast<s32>(sizeof(*lpRemovedTrafficEvent)));
+                lpGuiInput->GetGuiEvents()->AddGuiEvent(*lpRemovedTrafficEvent);
 
                 BrnGameState::CrashModeScoring* const lpCrashScorer =
                     mGameStateModule.GetModeManager()->GetScoringSystem()->GetCrashScorer();
@@ -899,17 +891,13 @@ void BrnGameModule::BridgeWorldTrafficAndPropDataToGui(
                 {
                     const BrnGui::GuiOverheadSignInfoEvent* lpOverheadSignInfoEvent =   // DWARF :186
                         reinterpret_cast<const BrnGui::GuiOverheadSignInfoEvent*>(lpEvent);
-                    lpGuiInput->GetGuiEvents()->AddEvent(
-                        lpEvent, lpOverheadSignInfoEvent->GetEventType(),
-                        static_cast<s32>(sizeof(*lpOverheadSignInfoEvent)));
+                    lpGuiInput->GetGuiEvents()->AddGuiEvent(*lpOverheadSignInfoEvent);
                 }
                 else
                 {
                     BrnGui::GuiOverheadSignInfoEvent lEmptyEvent;   // DWARF :193
                     lEmptyEvent.mVisibleOverheadSignArray.Construct();
-                    lpGuiInput->GetGuiEvents()->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lEmptyEvent),
-                        lEmptyEvent.GetEventType(), static_cast<s32>(sizeof(lEmptyEvent)));
+                    lpGuiInput->GetGuiEvents()->AddGuiEvent(lEmptyEvent);
                 }
                 break;
             }

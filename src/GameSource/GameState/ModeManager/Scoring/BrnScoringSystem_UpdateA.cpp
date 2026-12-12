@@ -524,66 +524,61 @@ namespace BrnGameState
     // is a takedown stunt for the online stunt scorer (which then gates on its own
     // mbStuntModeActive -- only the online modes Activate it). [FX-GS 2026-09-23, crash-parity
     // G10-D8] the arm and the two arguments it reads were dropped.
-    void ScoringSystem::UpdateTakedowns(const InputBuffer::TakedownEventQueue* lpQueue,
+    void ScoringSystem::UpdateTakedowns(const InputBuffer::TakedownEventQueue* lpTakedownQueue,
                                         ::EActiveRaceCarIndex lePlayerActiveRaceCarIndex,
                                         bool lbStuntChallengeActive)
     {
-        CGS_ASSERT_AT(lpQueue != NULL, "lpTakedownQueue != NULL", CGS_ARTIST_FILE, 987);
+        CGS_ASSERT_AT(lpTakedownQueue != NULL, "lpTakedownQueue != NULL", CGS_ARTIST_FILE, 987);
 
-        for (s32 liEvent = 0; liEvent < lpQueue->GetLength(); ++liEvent)
+        for (s32 liTakedownQueueIndex = 0; liTakedownQueueIndex < lpTakedownQueue->GetLength(); ++liTakedownQueueIndex)
         {
             // ARTIST 0x8232AD00..0x8232AD1C copies the whole 40-byte event to the stack (five `ld/std`
             // pairs, the record at 0x50(r1)) and reads both indexes from the copy; the marked-man
-            // flag below is read through a second GetEvent call (0x8232ADC8). DWARF has no entry for
-            // this function, so the copy's name is provisional.
-            const TakedownEvent lTakedownEvent = lpQueue->GetEvent(liEvent);
+            // flag below is read through a second GetEvent call (0x8232ADC8). DWARF lists the copy
+            // as lAggressorTakedownEvent (BrnScoringSystem.cpp:1011), the two indexes at :1013 /
+            // :1017 and the two car records at :1021 / :1022, and no other local.
+            const TakedownEvent lAggressorTakedownEvent = lpTakedownQueue->GetEvent(liTakedownQueueIndex);
 
-            const s32 liAggressor = static_cast<s32>(lTakedownEvent.meAggressorIndex);
-            const s32 liVictim    = static_cast<s32>(lTakedownEvent.meVictimIndex);
-            const ::EActiveRaceCarIndex leAggressor = static_cast< ::EActiveRaceCarIndex>(liAggressor);
-            const ::EActiveRaceCarIndex leVictim    = static_cast< ::EActiveRaceCarIndex>(liVictim);
+            const ::EActiveRaceCarIndex leAggressorRaceCarIndex = lAggressorTakedownEvent.meAggressorIndex;
+            const ::EActiveRaceCarIndex leVictimRaceCarIndex    = lAggressorTakedownEvent.meVictimIndex;
 
-            // The console's bounds asserts, compared on the raw value.
-            CGS_ASSERT_AT((liAggressor >= 0) && (liAggressor < 8),
+            CGS_ASSERT_AT((leAggressorRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && (leAggressorRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                        "(leAggressorRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && (leAggressorRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE, 997);
-            CGS_ASSERT_AT((liVictim >= 0) && (liVictim < 8),
+            CGS_ASSERT_AT((leVictimRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && (leVictimRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                        "(leVictimRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && (leVictimRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE, 1001);
 
-            CarData* lpAggressorCarData = GetCarData(leAggressor);
-            CarData* lpVictimCarData    = GetCarData(leVictim);
+            CarData* lpAggressorCarData = GetCarData(leAggressorRaceCarIndex);
+            CarData* lpVictimCarData    = GetCarData(leVictimRaceCarIndex);
             if (lpAggressorCarData != NULL && lpVictimCarData != NULL)
             {
-                GameStateModuleIO::CarScoreData* lpAggressorScore = lpAggressorCarData->GetScoreData();
-                GameStateModuleIO::CarScoreData* lpVictimScore    = lpVictimCarData->GetScoreData();
-
                 // +0x4C aggressor takedowns / +0x50 victim takedowns-against.
-                lpAggressorScore->SetTakedowns(lpAggressorScore->GetTakedowns() + 1);
-                lpVictimScore->SetTakedownsAgainst(lpVictimScore->GetTakedownsAgainst() + 1);
+                lpAggressorCarData->GetScoreData()->SetTakedowns(lpAggressorCarData->GetScoreData()->GetTakedowns() + 1);
+                lpVictimCarData->GetScoreData()->SetTakedownsAgainst(lpVictimCarData->GetScoreData()->GetTakedownsAgainst() + 1);
 
                 // Marked-man takedown event: +0x108 aggressor / +0x10C victim.
-                if (lpQueue->GetEvent(liEvent).mbMarkedManTakeDown)
+                if (lpTakedownQueue->GetEvent(liTakedownQueueIndex).mbMarkedManTakeDown)
                 {
-                    lpAggressorScore->SetMarkedManTakedownEventsFor(
-                        lpAggressorScore->GetMarkedManTakedownEventsFor() + 1);
-                    lpVictimScore->SetMarkedManTakedownEventsAgainst(
-                        lpVictimScore->GetMarkedManTakedownEventsAgainst() + 1);
+                    lpAggressorCarData->GetScoreData()->SetMarkedManTakedownEventsFor(
+                        lpAggressorCarData->GetScoreData()->GetMarkedManTakedownEventsFor() + 1);
+                    lpVictimCarData->GetScoreData()->SetMarkedManTakedownEventsAgainst(
+                        lpVictimCarData->GetScoreData()->GetMarkedManTakedownEventsAgainst() + 1);
                 }
 
                 // Traitorous takedown: aggressor on a real team AND same team as the victim.
-                if (GetPlayerTeam(leAggressor) != GameStateModuleIO::E_PLAYER_TEAM_NONE &&
-                    GetPlayerTeam(leAggressor) == GetPlayerTeam(leVictim))
+                if (GetPlayerTeam(leAggressorRaceCarIndex) != GameStateModuleIO::E_PLAYER_TEAM_NONE &&
+                    GetPlayerTeam(leAggressorRaceCarIndex) == GetPlayerTeam(leVictimRaceCarIndex))
                 {
                     // X360 bumps BOTH traitorous slots on the aggressor record (+0x120/+0x124).
-                    lpAggressorScore->SetTraitorousTakedownsFor(
-                        lpAggressorScore->GetTraitorousTakedownsFor() + 1);
-                    lpAggressorScore->SetTraitorousTakedownsAgainst(
-                        lpAggressorScore->GetTraitorousTakedownsAgainst() + 1);
+                    lpAggressorCarData->GetScoreData()->SetTraitorousTakedownsFor(
+                        lpAggressorCarData->GetScoreData()->GetTraitorousTakedownsFor() + 1);
+                    lpAggressorCarData->GetScoreData()->SetTraitorousTakedownsAgainst(
+                        lpAggressorCarData->GetScoreData()->GetTraitorousTakedownsAgainst() + 1);
                 }
 
                 // The online-stunt takedown arm (0x8232AE40..0x8232AE7C). The victim's team is
                 // queried first, then the aggressor's; a different team goes straight to the call.
-                if ((lePlayerActiveRaceCarIndex == leAggressor &&
-                     GetPlayerTeam(leAggressor) != GetPlayerTeam(leVictim)) ||
+                if ((lePlayerActiveRaceCarIndex == leAggressorRaceCarIndex &&
+                     GetPlayerTeam(leAggressorRaceCarIndex) != GetPlayerTeam(leVictimRaceCarIndex)) ||
                     lbStuntChallengeActive)
                 {
                     mOnlineStuntModeScoring.DealWithTakedown();   // ss+0x2620

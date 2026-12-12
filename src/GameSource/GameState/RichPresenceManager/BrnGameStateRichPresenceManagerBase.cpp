@@ -45,6 +45,25 @@ namespace
 // displayed position to 1, push it through SetCurrentPosition, then register the two CPU perfmon
 // monitors. The four collaborator null-asserts mirror the X360 (the X360 bakes file/line; CGS_ASSERT
 // injects this file's __FILE__/__LINE__).
+// RichPresenceManagerBase::Release (DWARF BrnGameStateRichPresenceManagerBase.cpp:158; the dump lists no
+// local and no call). ARTIST keeps no out-of-line copy: GameStateModule::Release inlines it at stage 5
+// (0x823757DC..0x82375800, stores through &mRichPresenceManager): status 0 (+0x18), user id -1 (+0x40),
+// both lobby types 18 (+0x20 / +0x1C), round and total -1 (+0x24 / +0x28), not in lobby (+0x3C),
+// ranked and old ranked E_GAME_COUNT (+0x2C / +0x30); the collaborator pointers are not touched.
+bool RichPresenceManagerBase::Release()
+{
+    meOldRichPresenceStatus = static_cast<ERichPresenceStates>(0);
+    miUserID = -1;
+    meLobbyType = static_cast<GameStateModuleIO::EGameModeType>(18);
+    meSetLobbyType = static_cast<GameStateModuleIO::EGameModeType>(18);
+    miCurrentRound = -1;
+    miTotalRounds = -1;
+    mbPlayerIsInLobby = false;
+    meIsRanked = E_GAME_COUNT;
+    meOldRankedStatus = E_GAME_COUNT;
+    return true;
+}
+
 // ARTIST82375420 inlines this state reset during GameState teardown.
 void RichPresenceManagerBase::Destruct()
 {

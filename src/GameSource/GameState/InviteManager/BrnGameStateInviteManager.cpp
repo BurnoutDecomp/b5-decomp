@@ -416,6 +416,16 @@ bool GameStateInviteManager::Prepare()
     return true;
 }
 
+// Releases the game-event queue and clears the prepared bits. Always succeeds. ARTIST keeps no
+// out-of-line copy: GameStateModule::Release inlines it at stage 7 (0x82375828..0x8237583C, the queue's
+// address in a saved register serving both the queue's Release call and the bit array at +0x780).
+bool GameStateInviteManager::Release()
+{
+    mGameEventQueue.Release();
+    mModulePreparedBitArray.UnSetAll();
+    return true;
+}
+
 // Clears the prepared bits, destructs the game-event queue and parks both state words again.
 void GameStateInviteManager::Destruct()
 {
