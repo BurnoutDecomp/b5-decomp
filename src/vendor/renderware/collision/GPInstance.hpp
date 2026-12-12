@@ -515,21 +515,12 @@ u32 FindIntervalOverlap(Interval* lpResult,
 // Narrow-phase entry points.
 // ---------------------------------------------------------------------------
 
-// @ 0x82BAA600 -- HOMED in PrimitiveIntersect.cpp (waveQ5 C1), where the
-// binary puts it: between FindBestSeparatingDirCylVol and
-// GPInstanceBatchIntersectNx1, with its three same-TU static helpers
-// (0x82BAA2A8 / 0x82BAA378 / 0x82BAA4A8) that nothing else calls.
-// Validates a proposed contact normal against a GPTriangle instance
-// (this = r3, normal = v1): the per-edge convexity flags, the per-vertex
-// disable flags and the FLAG_TRIANGLEUSEEDGECOS edge cosines decide whether a
-// contact whose normal falls outside the triangle's own face cone is real
-// geometry or a neighbour's. A zero return discards the contact; a nonzero
-// return accepts it -- and the console literally returns the tested flag BIT
-// (0x20/0x40/0x80) on the no-edge-cos paths, so treat the result as a
-// truthiness, never as 0/1.
-// FLAGGED: the name is descriptive, not SDK-attested (the binary symbol is
-// unnamed and no DWARF/LegacySrc declaration exists for it).
-u32 GPTriangleAcceptContactNormal(const GPInstance* lpTriangle, rw::math::vpu::Vector3 arNormal);
+// @ 0x82BAA600 -- DecFIGS _ZN2rw9collision19FixUpTriangleResultERKNS0_10GPTriangleENS_4math3vpu7Vector3E (0xDCE7D4), homed in
+// PrimitiveIntersect.cpp where the binary puts it (between the separating-direction thunks and GPInstanceBatchIntersectNx1,
+// with its three static helpers). Accepts or discards a contact normal against a triangle's edge / vertex flags and edge
+// cosines; a zero return discards the contact. The no-edge-cosine arms return the tested flag bit itself, so treat the
+// result as a truthiness.
+RwBool FixUpTriangleResult(const GPTriangle& arTriangle, rw::math::vpu::Vector3 arNormal);
 
 // @ 0x82BABDA8 -- narrow-phase contact generation for one GP-instance pair
 // (canonical rwccore.h:1180). Returns the number of contact-point pairs

@@ -2,6 +2,9 @@
 
 #include "vendor/renderware/collision/CollisionVolume.hpp"   // Volume (128-byte image)
 
+#include <exception>   // std::bad_alloc's "bad allocation" message pointer (<exception>, XDK) is the .data word at 0x82F917F0 that
+                          // precedes rwc_TriangleFaceNormalTolerance (0x82F917F4) in ARTIST's object: with it present before the
+                          // two tolerances the XDK anchors them on the higher one (0x82BAA628 addi r6,r10,0x17f8, lfs -4(r6)).
 #include <cmath>     // sqrt
 #include <cstring>   // memmove
 
@@ -77,90 +80,38 @@ namespace
 }
 
 // ===========================================================================
-// rw::collision::GPTriangleAcceptContactNormal @ 0x82BAA600  (waveQ5 C1)
+// rw::collision::FixUpTriangleResult @ 0x82BAA600 (1,748 B) and its three static helpers
 //
-// THE shared narrow-phase gate: every one of the six contact-emitting paths in
-// this file (both batch kernels, ComputeContactPoints and PrimitivePairIntersect)
-// ends by running it over any TRIANGLE operand -- with +normal for the first
-// side and -normal for the second -- and discards the contact on a zero
-// return. Until it existed no pair type could produce a contact at all.
+// The contact-normal gate every contact-emitting path of this file ends with: for a TRIANGLE operand it is called
+// with +normal on the first side and -normal on the second, and a zero return discards the contact.
 //
-// The binary symbol is UNNAMED (`sub_82BAA600`); the name is descriptive. No
-// DWARF and no LegacySrc declaration cover it (the LegacySrc rwccore.h carries
-// GPTriangle and ComputeContactPoints but not this static), so the signature
-// is taken from the asm: r3 = the triangle GPInstance, v1 = the candidate
-// contact normal. It is homed here, not in GPTriangle.cpp, because the binary
-// puts it in THIS run (0x82BAA1A0 SAT thunks -> 0x82BAA600 -> 0x82BAACD8
-// GPInstanceBatchIntersectNx1), and its three helpers below are statics that
-// nothing outside the run calls.
+// Source of the shape: the PS3 export names it _ZN2rw9collision19FixUpTriangleResultERKNS0_10GPTriangleENS_4math3vpu7Vector3E
+// (0xDCE7D4; the PS3 build inlines its helpers, so only the signature and the two tolerance globals
+// rwc_TriangleFaceNormalTolerance / rwc_TriangleEdgeCullingTolerance come from it); the bodies are the rwmath
+// vpu forms the ARTIST asm shows (Dot / Cross / Normalize / VecFloat compares). The three helpers
+// (0x82BAA2A8, 0x82BAA378, 0x82BAA4A8) are unnamed in ARTIST and in the PS3 export: their names below are provisional.
 //
-// WHAT IT IS FOR. A GPTriangle is one face of a mesh. A contact normal that
-// points out of the plane of the face is this triangle's business; one that
-// points sideways, past an edge or a vertex, belongs to the NEIGHBOUR the
-// mesh shares that edge/vertex with -- accepting it is what makes a car catch
-// on an internal mesh seam. So:
-//   1. Project the candidate normal on the face normal. If it is within
-//      0.99985 of (anti)parallel the normal is "on the face" -- region 0.
-//   2. Otherwise strip the face component, renormalise, and classify the
-//      remaining in-plane direction into one of six Voronoi sectors around
-//      the triangle (three edges, three vertices) -- ClassifyInPlaneRegion.
-//   3. Accept or reject that sector using the instance's flags: the
-//      per-edge FLAG_TRIANGLEEDGE*CONVEX bits (is the shared edge convex, i.e.
-//      does this triangle own the space beyond it?), the per-vertex
-//      FLAG_TRIANGLEVERT*DISABLE bits, and -- when FLAG_TRIANGLEUSEEDGECOS is
-//      set -- the three stored edge cosines in mEdgeData, which give the exact
-//      dihedral half-angle instead of a yes/no convexity bit.
+// Region numbering (ClassifyTriangleRegion): a three-bit edge mask, 1 / 2 / 4 = the sector of edge 0 / 1 / 2 and
+// 3 / 5 / 6 = the vertex between edges (0, 1) / (0, 2) / (1, 2); 0 = the normal lies on the face.
 //
-// SECTOR NUMBERING (from ClassifyInPlaneRegion, and confirmed by the flag each
-// sector tests on the no-edge-cos path):
-//   0 = the face itself (never returned by the classifier; it is the
-//       "no classification was run" value)
-//   1 = edge 0     2 = edge 1     4 = edge 2
-//   5 = vertex 0   3 = vertex 1   6 = vertex 2
-// A vertex sector is bounded by TWO edges, and the pairing the asm uses is
-// consistent across all three vertex cases: logical edge k is
-// mEdgeDirections[2-k] (edge 0 <-> mEdgeDirections[2], edge 1 <->
-// mEdgeDirections[1], edge 2 <-> mEdgeDirections[0]), and vertex k is bounded
-// by edges k-1 and k. That pairing is taken from the asm, not assumed.
-//
-// RETURN VALUE: nonzero = accept. The console returns the tested flag BIT
-// itself on the no-edge-cos paths (0x20 / 0x40 / 0x80), 0/1 elsewhere -- so it
-// is a truthiness, never a canonical 1. Reproduced exactly.
-//
-// VMX lowering (asm authoritative, same conventions as the rest of this file):
-//   * vmsum3fp128 = xyz dot fold broadcast to all four lanes -> scalar Dot3.
-//   * vspltisw(-1)+vslw builds the 0x80000000 lane mask; vandc against it is
-//     fabs, vxor against it is per-lane negate.
-//   * lvsl(0, 4*k) + vspltw + vperm is a LANE BROADCAST of mEdgeData[k] out of
-//     the (ec0,ec1,ec2,0) row staged on the stack -- not a rodata permute
-//     table (AGENTS gotcha 5).
-//   * vcmpgtfp./vcmpgefp. + mfocrf r11,2 + extrwi. r11,r11,1,24 reads CR6[0]
-//     = "all four lanes". Every operand here is lane-broadcast, so it lowers
-//     to a scalar compare; NaN polarity matches C++ (`>` false on unordered).
-//   * vrsqrtefp + two vnmsubfp/vmaddfp Newton-Raphson steps -> exact
-//     1/sqrt, i.e. a plain normalise.
-//
-// .rdata: flt_82F917F4 == unk_82F917F8 == 0x3F7FF62B == 0.99984998f (two
-// separate literal slots holding the same value; both dumped on a private .i64
-// copy), unk_821802C4 == 0x3D4CCCCD == 0.05f, flt_82001CC0 == 0.0f.
+// Evidence for the shapes that are not obvious:
+//   * The result of the one-sided edge-fan helper is ONE full expression (`VecFloat(0.0f) > ... || (... >= ...)`):
+//     only then does the 0.0f temporary outlive the first compare's condition-register word, which puts them in
+//     separate stack slots (0x82BAA2D0 -0x10, 0x82BAA2DC -0xc).
+//   * The helpers return a narrow bool (`clrlwi r3,r10,24` at 0x82BAA370); the callers narrow it again (0x82BAA794).
+//   * One-sided arms are `flag && compare` / `!disable && fan && fan` expressions (their zero exit is the shared
+//     `mr r3,r31` at 0x82BAA924); the two-sided arms are `if` / `return` chains (0x82BAAA0C `li r3,0`).
+//   * The edge cosines are a Vector3 built from the three floats (0x82BAA6DC..0x82BAA700, fourth lane the integer
+//     `stw 0`), read per lane through the VecFloatRefIndex form (`lvsl`, `vspltw`, `vperm`).
+//   * The two tolerances (0x82F917F4 / 0x82F917F8, both 0x3F7FF62B) are non-const .data globals; the XDK anchors
+//     both on the higher one in ARTIST's object (0x82BAA628 `addi r6,r10,0x17f8`, the lower read as -4(r6)) because
+//     the word before them (0x82F917F0) is std::bad_alloc's message pointer: see the <exception> include.
+//   * 0x821802C4 (.rdata) is the in-plane sector epsilon 0.05f, read straight from its object (`lvlx`).
 // ===========================================================================
-
-// flt_82F917F4 / unk_82F917F8 -- |dot(normal, faceNormal)| at or above this
-// counts as "the normal lies on the face", so no in-plane classification runs
-// (and, on the no-edge-cos paths, accepts outright).
-static const f32 KF_FACE_PARALLEL_COSINE = 0.99984998f;
-
-// unk_821802C4 -- the in-plane sector epsilon of the Voronoi classifier.
-static const f32 KF_INPLANE_SECTOR_EPSILON = 0.050000001f;
 
 namespace
 {
-    // vpermwi128 0x63 selects words (1,2,0,3) == the (y,z,x,w) shuffle; the
-    // vmulfp128 / vnmsubfp / vpermwi triple in both edge-fan helpers below is
-    // a plain xyz cross product (its w lane cancels to zero and is only ever
-    // consumed by a dot3).
-    inline rw::math::vpu::Vector3 Cross3(const rw::math::vpu::Vector3& a, const rw::math::vpu::Vector3& b)
-    { return rw::math::vpu::Vector3(__vpermwi(__vnmsubfp(__vpermwi(a.mV,0x63),b.mV,__vmulfp(a.mV,__vpermwi(b.mV,0x63))),0x63)); }
+    // Used by the batch kernels below (not by FixUpTriangleResult).
     inline rw::math::vpu::Vector3 Normalize3(const rw::math::vpu::Vector3& a)
     {
         const __vector4 x=__vmsum3fp(a.mV,a.mV);
@@ -184,303 +135,208 @@ namespace
         e=__vmaddfp(__vmulfp(e,half),c,e);
         return __vsel(__vmulfp(x,e),zero,__vcmpeqfp(zero,x)).x;
     }
+}
 
-    // The component of arVec perpendicular to the unit axis arAxis
-    // (vmsum3fp128 / vmulfp128 / vsubfp), renormalised.
-    inline rw::math::vpu::Vector3 NormalizedReject(const rw::math::vpu::Vector3& arVec, const rw::math::vpu::Vector3& arAxis)
+// 0x821802C4 (.rdata, 0x3D4CCCCD = 0.05f): the in-plane sector epsilon of ClassifyTriangleRegion (read at 0x82BAA4D0).
+static const f32 KF_INPLANE_SECTOR_EPSILON = 0.05f;
+
+// 0x82F917F4 (.data, 0x3F7FF62B = 0.99985f): the PS3 export names it rw::collision::rwc_TriangleFaceNormalTolerance;
+// FixUpTriangleResult reads it at 0x82BAA64C.
+static f32 rwc_TriangleFaceNormalTolerance = 0.99985f;
+// 0x82F917F8 (.data, 0x3F7FF62B = 0.99985f): rwc_TriangleEdgeCullingTolerance, read at 0x82BAABB0 and 0x82BAAC28.
+static f32 rwc_TriangleEdgeCullingTolerance = 0.99985f;
+
+namespace
+{
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82BAA2A8 (208 B, static, called only by 0x82BAA600).
+    // One-sided edge-fan acceptance: r3 = edge axis, r4 = face normal, r5 = contact normal, r6 = edge cosine
+    // (a VecFloat in memory), r7 = the edge's convex flag.
+    bool AcceptEdgeFanOneSided(const rw::math::vpu::Vector3& arEdgeAxis, const rw::math::vpu::Vector3& arFaceNormal,
+                               const rw::math::vpu::Vector3& arNormal, const rw::math::vpu::VecFloat& arEdgeCos,
+                               u32 auEdgeConvex)
     {
-        return Normalize3(Sub(arVec, Scale(arAxis, Dot3(arVec, arAxis))));
+        using namespace rw::math::vpu;
+        // One full expression: its 0.0f temporary lives across both compares' condition-register words, which is what
+        // puts the first compare's float temporary and its CR word in separate stack slots (0x82BAA2D0 -0x10, 0x82BAA2DC -0xc).
+        return VecFloat(0.0f) > Dot(arNormal, Cross(arEdgeAxis, arFaceNormal))
+            || (auEdgeConvex != 0 && Dot(Normalize(arNormal - arEdgeAxis * Dot(arNormal, arEdgeAxis)), arFaceNormal) >= arEdgeCos);
     }
 
-    // -----------------------------------------------------------------------
-    // @ 0x82BAA2A8 -- ONE-SIDED edge-fan acceptance (static; only 0x82BAA600
-    // calls it). arEdgeAxis is the NEGATED edge direction the caller stages,
-    // arFaceNormal the triangle's face normal, arNormal the candidate contact
-    // normal, afEdgeCos the edge's stored cosine and abEdgeConvex the edge's
-    // FLAG_TRIANGLEEDGE*CONVEX bit.
-    //
-    // The candidate is accepted outright when it falls on the inner side of
-    // the edge's half-plane (the cross product test). Otherwise it is only
-    // accepted if the edge is marked convex AND the candidate, projected off
-    // the edge axis and renormalised, still leans at least afEdgeCos toward
-    // the face -- i.e. it is inside the dihedral wedge this triangle owns.
-    // -----------------------------------------------------------------------
-    RwBool AcceptEdgeFanOneSided(const rw::math::vpu::Vector3& arEdgeAxis, const rw::math::vpu::Vector3& arFaceNormal,
-                                 const rw::math::vpu::Vector3& arNormal, f32 afEdgeCos,
-                                 u32 auEdgeConvex)
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82BAA378 (304 B, static, called only by 0x82BAA600).
+    // Two-sided form: a non-convex edge measures against the back face instead of rejecting.
+    bool AcceptEdgeFanTwoSided(const rw::math::vpu::Vector3& arEdgeAxis, const rw::math::vpu::Vector3& arFaceNormal,
+                               const rw::math::vpu::Vector3& arNormal, const rw::math::vpu::VecFloat& arEdgeCos,
+                               u32 auEdgeConvex)
     {
-        // vmsum3fp128 against the cross, vs flt_82001CC0 (0.0f).
-        if (0.0f > Dot3(arNormal, Cross3(arEdgeAxis, arFaceNormal)))
+        using namespace rw::math::vpu;
+        if (VecFloat(0.0f) > Dot(arNormal, Cross(arEdgeAxis, arFaceNormal)))
         {
-            return 1;                                   // li r3, 1
+            return true;
         }
-        if (auEdgeConvex == 0)                          // cmplwi cr6, r7, 0
+        if (auEdgeConvex != 0)
         {
-            return 0;
+            return Dot(Normalize(arNormal - arEdgeAxis * Dot(arNormal, arEdgeAxis)), arFaceNormal) >= arEdgeCos;
         }
-        return (Dot3(NormalizedReject(arNormal, arEdgeAxis), arFaceNormal) >= afEdgeCos)
-                   ? 1 : 0;                             // vcmpgefp. CR6[0]
+        return Dot(Normalize(arNormal - arEdgeAxis * Dot(arNormal, arEdgeAxis)), -arFaceNormal) >= arEdgeCos;
     }
 
-    // -----------------------------------------------------------------------
-    // @ 0x82BAA378 -- TWO-SIDED edge-fan acceptance (static; same caller).
-    // Identical to the one-sided form except that a non-convex edge is not an
-    // outright reject: the wedge is measured against the BACK face instead
-    // (vxor sign flip of the face normal), because a two-sided triangle owns
-    // the space on both sides of its plane.
-    // -----------------------------------------------------------------------
-    RwBool AcceptEdgeFanTwoSided(const rw::math::vpu::Vector3& arEdgeAxis, const rw::math::vpu::Vector3& arFaceNormal,
-                                 const rw::math::vpu::Vector3& arNormal, f32 afEdgeCos,
-                                 u32 auEdgeConvex)
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82BAA4A8 (344 B, static, called only by 0x82BAA600).
+    // Classifies an in-plane direction against the triangle's three edge directions into a three-bit edge mask:
+    // 1 / 2 / 4 = the sector of edge 0 / 1 / 2 and 3 / 5 / 6 = the vertex between edges (0, 1) / (0, 2) / (1, 2).
+    u32 ClassifyTriangleRegion(const GPTriangle& arTriangle, rw::math::vpu::Vector3 arDirection)
     {
-        if (0.0f > Dot3(arNormal, Cross3(arEdgeAxis, arFaceNormal)))
-        {
-            return 1;                                   // li r3, 1
-        }
+        using namespace rw::math::vpu;
+        const VecFloat lD0 = Dot(arDirection, arTriangle.mEdgeDirections[0]);   // lvx128 +0x40
+        const VecFloat lD1 = Dot(arDirection, arTriangle.mEdgeDirections[1]);   // lvx128 +0x50
+        const VecFloat lD2 = Dot(arDirection, arTriangle.mEdgeDirections[2]);   // lvx128 +0x60
+        const VecFloat lEpsilon(KF_INPLANE_SECTOR_EPSILON);                     // 0x821802C4
+        const VecFloat lNegEpsilon = -lEpsilon;
 
-        const rw::math::vpu::Vector3 lvRejected = NormalizedReject(arNormal, arEdgeAxis);
-        const rw::math::vpu::Vector3 lvAgainst  = (auEdgeConvex != 0) ? arFaceNormal
-                                                    : NativeNegate(arFaceNormal);
-        return (Dot3(lvRejected, lvAgainst) >= afEdgeCos) ? 1 : 0;
-    }
-
-    // -----------------------------------------------------------------------
-    // @ 0x82BAA4A8 -- classify an IN-PLANE direction against the triangle's
-    // three edge directions (static; same caller). r3 = the instance,
-    // v1 = the direction; returns the sector 1..6 (never 0).
-    //
-    // The three dots are compared against +/-0.05 and against each other in a
-    // fixed cascade; the six outcomes are the three edge sectors and the three
-    // vertex sectors of the triangle's in-plane Voronoi diagram.
-    // -----------------------------------------------------------------------
-    u32 ClassifyInPlaneRegion(const GPInstance* lpTriangle, const rw::math::vpu::Vector3& arDir)
-    {
-        const f32 lfD0 = Dot3(arDir, lpTriangle->mEdgeDirections[0]);   // lvx +0x40
-        const f32 lfD1 = Dot3(arDir, lpTriangle->mEdgeDirections[1]);   // lvx +0x50
-        const f32 lfD2 = Dot3(arDir, lpTriangle->mEdgeDirections[2]);   // lvx +0x60
-
-        const f32 lfPosEps = KF_INPLANE_SECTOR_EPSILON;
-        const f32 lfNegEps = -KF_INPLANE_SECTOR_EPSILON;   // vxor sign flip
-
-        if (lfD0 > lfPosEps && lfNegEps > lfD1)
+        if (lD0 > lEpsilon && lNegEpsilon > lD1)
         {
-            return 6;   // vertex 2
+            return 6;
         }
-        if (lfD1 > lfPosEps && lfNegEps > lfD2)
+        if (lD1 > lEpsilon && lNegEpsilon > lD2)
         {
-            return 3;   // vertex 1
+            return 3;
         }
-        if (lfD2 > lfPosEps && lfNegEps > lfD0)
+        if (lD2 > lEpsilon && lNegEpsilon > lD0)
         {
-            return 5;   // vertex 0
+            return 5;
         }
-        // vcmpgtfp then vcmpgefp against the negated siblings (`bge` is
-        // `!(a < b)`, so these are written as `>=` / `>` exactly as emitted).
-        if (lfD0 > -lfD2 && -lfD1 >= lfD0)
+        if (lD0 > -lD2 && -lD1 >= lD0)
         {
-            return 4;   // edge 2
+            return 4;
         }
-        if (lfD1 > -lfD0 && -lfD2 >= lfD1)
+        if (lD1 > -lD0 && -lD2 >= lD1)
         {
-            return 2;   // edge 1
+            return 2;
         }
-        return 1;       // edge 0
+        return 1;
     }
 }
 
-u32 GPTriangleAcceptContactNormal(const GPInstance* lpTriangle, rw::math::vpu::Vector3 arNormal)
+// DecFIGS _ZN2rw9collision19FixUpTriangleResultERKNS0_10GPTriangleENS_4math3vpu7Vector3E (0xDCE7D4); ARTIST 0x82BAA600.
+// Accepts or discards a contact normal on a triangle: the vertex and edge sectors of ClassifyTriangleRegion are
+// tested against the triangle's convexity / vertex-disable flags and, with FLAG_TRIANGLEUSEEDGECOS, its edge cosines.
+RwBool FixUpTriangleResult(const GPTriangle& arTriangle, rw::math::vpu::Vector3 arNormal)
 {
-    const u32  luFlags   = lpTriangle->mFlags;              // lwz 0x94(r30)
-    const rw::math::vpu::Vector3 lvFaceN   = lpTriangle->mFaceNormals[0];     // lvx128 r30+0x10
-    const f32  lfFaceDot = Dot3(arNormal, lvFaceN);         // vmsum3fp128 v7
+    using namespace rw::math::vpu;
+    const u32 luFlags = arTriangle.mFlags;
+    const Vector3 lFaceNormal = arTriangle.mFaceNormals[0];
+    const VecFloat lFaceDot = Dot(arNormal, lFaceNormal);
 
-    // Sector 0 == "the normal lies on the face": no classification is run.
-    u32 luRegion = 0;                                       // li r31, 0 / mr r3, r31
-    if (KF_FACE_PARALLEL_COSINE > std::fabs(lfFaceDot))     // vandc + vcmpgtfp.
+    u32 luRegion = 0;
+    if (rwc_TriangleFaceNormalTolerance > Abs(lFaceDot))
     {
-        luRegion = ClassifyInPlaneRegion(lpTriangle,
-                                         NormalizedReject(arNormal, lvFaceN));
+        luRegion = ClassifyTriangleRegion(arTriangle, Normalize(arNormal - lFaceNormal * lFaceDot));
     }
 
-    if ((luFlags & GPInstance::FLAG_TRIANGLEUSEEDGECOS) != 0)   // flags & 0x100
+    if ((luFlags & GPInstance::FLAG_TRIANGLEUSEEDGECOS) != 0)
     {
-        // The three stored edge cosines, staged as one (ec0,ec1,ec2,0) row and
-        // lane-broadcast per use.
-        const f32 lfEdgeCos0 = lpTriangle->mEdgeData[0];    // lfs 0x98(r30)
-        const f32 lfEdgeCos1 = lpTriangle->mEdgeData[1];    // lfs 0x9C(r30)
-        const f32 lfEdgeCos2 = lpTriangle->mEdgeData[2];    // lfs 0xA0(r30)
+        const Vector3 lEdgeCos(arTriangle.mEdgeData[0], arTriangle.mEdgeData[1], arTriangle.mEdgeData[2]);
 
-        const rw::math::vpu::Vector3& lrEdgeDir0 = lpTriangle->mEdgeDirections[0];   // +0x40
-        const rw::math::vpu::Vector3& lrEdgeDir1 = lpTriangle->mEdgeDirections[1];   // +0x50
-        const rw::math::vpu::Vector3& lrEdgeDir2 = lpTriangle->mEdgeDirections[2];   // +0x60
-
-        // The edge-fan helpers take the NEGATED edge direction (vxor sign
-        // flip staged into the stack slot the call reads).
-        const u32 luEdge0Convex = luFlags & GPInstance::FLAG_TRIANGLEEDGE0CONVEX;
-        const u32 luEdge1Convex = luFlags & GPInstance::FLAG_TRIANGLEEDGE1CONVEX;
-        const u32 luEdge2Convex = luFlags & GPInstance::FLAG_TRIANGLEEDGE2CONVEX;
-
-        if ((luFlags & GPInstance::FLAG_TRIANGLEONESIDED) != 0)   // flags & 0x10
+        if ((luFlags & GPInstance::FLAG_TRIANGLEONESIDED) != 0)
         {
             switch (luRegion)
             {
             case 0:
-                // Face sector: only a front-facing normal survives.
-                return (lfFaceDot > 0.0f) ? 1u : 0u;
-
-            case 1:   // edge 0
-                if (luEdge0Convex == 0)
+                return lFaceDot > 0.0f;
+            case 1:
+                return (luFlags & GPInstance::FLAG_TRIANGLEEDGE0CONVEX) && lFaceDot >= lEdgeCos[0];
+            case 2:
+                return (luFlags & GPInstance::FLAG_TRIANGLEEDGE1CONVEX) && lFaceDot >= lEdgeCos[1];
+            case 4:
+                return (luFlags & GPInstance::FLAG_TRIANGLEEDGE2CONVEX) && lFaceDot >= lEdgeCos[2];
+            case 5:
+                return (luFlags & GPInstance::FLAG_TRIANGLEVERT0DISABLE) == 0
+                    && AcceptEdgeFanOneSided(-arTriangle.mEdgeDirections[0], lFaceNormal, arNormal, lEdgeCos[2],
+                                             luFlags & GPInstance::FLAG_TRIANGLEEDGE2CONVEX)
+                    && AcceptEdgeFanOneSided(-arTriangle.mEdgeDirections[2], lFaceNormal, arNormal, lEdgeCos[0],
+                                             luFlags & GPInstance::FLAG_TRIANGLEEDGE0CONVEX);
+            case 3:
+                return (luFlags & GPInstance::FLAG_TRIANGLEVERT1DISABLE) == 0
+                    && AcceptEdgeFanOneSided(-arTriangle.mEdgeDirections[2], lFaceNormal, arNormal, lEdgeCos[0],
+                                             luFlags & GPInstance::FLAG_TRIANGLEEDGE0CONVEX)
+                    && AcceptEdgeFanOneSided(-arTriangle.mEdgeDirections[1], lFaceNormal, arNormal, lEdgeCos[1],
+                                             luFlags & GPInstance::FLAG_TRIANGLEEDGE1CONVEX);
+            case 6:
+                return (luFlags & GPInstance::FLAG_TRIANGLEVERT2DISABLE) == 0
+                    && AcceptEdgeFanOneSided(-arTriangle.mEdgeDirections[1], lFaceNormal, arNormal, lEdgeCos[1],
+                                             luFlags & GPInstance::FLAG_TRIANGLEEDGE1CONVEX)
+                    && AcceptEdgeFanOneSided(-arTriangle.mEdgeDirections[0], lFaceNormal, arNormal, lEdgeCos[2],
+                                             luFlags & GPInstance::FLAG_TRIANGLEEDGE2CONVEX);
+            }
+        }
+        else
+        {
+            switch (luRegion)
+            {
+            case 0:
+                return 1;
+            case 1:
+                if ((luFlags & GPInstance::FLAG_TRIANGLEEDGE0CONVEX) != 0)
                 {
-                    return 0;
+                    return lFaceDot >= lEdgeCos[0];
                 }
-                return (lfFaceDot >= lfEdgeCos0) ? 1u : 0u;
-
-            case 2:   // edge 1
-                if (luEdge1Convex == 0)
+                return -lFaceDot >= lEdgeCos[0];
+            case 2:
+                if ((luFlags & GPInstance::FLAG_TRIANGLEEDGE1CONVEX) != 0)
                 {
-                    return 0;
+                    return lFaceDot >= lEdgeCos[1];
                 }
-                return (lfFaceDot >= lfEdgeCos1) ? 1u : 0u;
-
-            case 4:   // edge 2
-                if (luEdge2Convex == 0)
+                return -lFaceDot >= lEdgeCos[1];
+            case 4:
+                if ((luFlags & GPInstance::FLAG_TRIANGLEEDGE2CONVEX) != 0)
                 {
-                    return 0;
+                    return lFaceDot >= lEdgeCos[2];
                 }
-                return (lfFaceDot >= lfEdgeCos2) ? 1u : 0u;
-
-            case 3:   // vertex 1 -- bounded by edge 0 and edge 1
-                if ((luFlags & GPInstance::FLAG_TRIANGLEVERT1DISABLE) != 0)
-                {
-                    return 0;
-                }
-                if (!AcceptEdgeFanOneSided(NativeNegate(lrEdgeDir2), lvFaceN, arNormal,
-                                           lfEdgeCos0, luEdge0Convex))
-                {
-                    return 0;
-                }
-                return AcceptEdgeFanOneSided(NativeNegate(lrEdgeDir1), lvFaceN, arNormal,
-                                             lfEdgeCos1, luEdge1Convex);
-
-            case 5:   // vertex 0 -- bounded by edge 2 and edge 0
+                return -lFaceDot >= lEdgeCos[2];
+            case 5:
                 if ((luFlags & GPInstance::FLAG_TRIANGLEVERT0DISABLE) != 0)
                 {
                     return 0;
                 }
-                if (!AcceptEdgeFanOneSided(NativeNegate(lrEdgeDir0), lvFaceN, arNormal,
-                                           lfEdgeCos2, luEdge2Convex))
+                return AcceptEdgeFanTwoSided(-arTriangle.mEdgeDirections[0], lFaceNormal, arNormal, lEdgeCos[2],
+                                             luFlags & GPInstance::FLAG_TRIANGLEEDGE2CONVEX)
+                    && AcceptEdgeFanTwoSided(-arTriangle.mEdgeDirections[2], lFaceNormal, arNormal, lEdgeCos[0],
+                                             luFlags & GPInstance::FLAG_TRIANGLEEDGE0CONVEX);
+            case 3:
+                if ((luFlags & GPInstance::FLAG_TRIANGLEVERT1DISABLE) != 0)
                 {
                     return 0;
                 }
-                return AcceptEdgeFanOneSided(NativeNegate(lrEdgeDir2), lvFaceN, arNormal,
-                                             lfEdgeCos0, luEdge0Convex);
-
-            case 6:   // vertex 2 -- bounded by edge 1 and edge 2
+                return AcceptEdgeFanTwoSided(-arTriangle.mEdgeDirections[2], lFaceNormal, arNormal, lEdgeCos[0],
+                                             luFlags & GPInstance::FLAG_TRIANGLEEDGE0CONVEX)
+                    && AcceptEdgeFanTwoSided(-arTriangle.mEdgeDirections[1], lFaceNormal, arNormal, lEdgeCos[1],
+                                             luFlags & GPInstance::FLAG_TRIANGLEEDGE1CONVEX);
+            case 6:
                 if ((luFlags & GPInstance::FLAG_TRIANGLEVERT2DISABLE) != 0)
                 {
                     return 0;
                 }
-                if (!AcceptEdgeFanOneSided(NativeNegate(lrEdgeDir1), lvFaceN, arNormal,
-                                           lfEdgeCos1, luEdge1Convex))
-                {
-                    return 0;
-                }
-                return AcceptEdgeFanOneSided(NativeNegate(lrEdgeDir0), lvFaceN, arNormal,
-                                             lfEdgeCos2, luEdge2Convex);
-
-            default:
-                // Sector >= 7 is unreachable from the classifier; the console
-                // still carries the accept-everything arm (cmplwi 7 / bge).
-                return 1;
+                return AcceptEdgeFanTwoSided(-arTriangle.mEdgeDirections[1], lFaceNormal, arNormal, lEdgeCos[1],
+                                             luFlags & GPInstance::FLAG_TRIANGLEEDGE1CONVEX)
+                    && AcceptEdgeFanTwoSided(-arTriangle.mEdgeDirections[0], lFaceNormal, arNormal, lEdgeCos[2],
+                                             luFlags & GPInstance::FLAG_TRIANGLEEDGE2CONVEX);
             }
         }
-
-        // Two-sided + edge cosines.
-        switch (luRegion)
-        {
-        case 0:
-            return 1;
-
-        case 1:   // edge 0
-            return ((luEdge0Convex != 0) ? (lfFaceDot >= lfEdgeCos0)
-                                         : (-lfFaceDot >= lfEdgeCos0)) ? 1u : 0u;
-
-        case 2:   // edge 1
-            return ((luEdge1Convex != 0) ? (lfFaceDot >= lfEdgeCos1)
-                                         : (-lfFaceDot >= lfEdgeCos1)) ? 1u : 0u;
-
-        case 4:   // edge 2
-            return ((luEdge2Convex != 0) ? (lfFaceDot >= lfEdgeCos2)
-                                         : (-lfFaceDot >= lfEdgeCos2)) ? 1u : 0u;
-
-        case 3:   // vertex 1
-            if ((luFlags & GPInstance::FLAG_TRIANGLEVERT1DISABLE) != 0)
-            {
-                return 0;
-            }
-            if (!AcceptEdgeFanTwoSided(NativeNegate(lrEdgeDir2), lvFaceN, arNormal,
-                                       lfEdgeCos0, luEdge0Convex))
-            {
-                return 0;
-            }
-            return AcceptEdgeFanTwoSided(NativeNegate(lrEdgeDir1), lvFaceN, arNormal,
-                                         lfEdgeCos1, luEdge1Convex);
-
-        case 5:   // vertex 0
-            if ((luFlags & GPInstance::FLAG_TRIANGLEVERT0DISABLE) != 0)
-            {
-                return 0;
-            }
-            if (!AcceptEdgeFanTwoSided(NativeNegate(lrEdgeDir0), lvFaceN, arNormal,
-                                       lfEdgeCos2, luEdge2Convex))
-            {
-                return 0;
-            }
-            return AcceptEdgeFanTwoSided(NativeNegate(lrEdgeDir2), lvFaceN, arNormal,
-                                         lfEdgeCos0, luEdge0Convex);
-
-        case 6:   // vertex 2
-            if ((luFlags & GPInstance::FLAG_TRIANGLEVERT2DISABLE) != 0)
-            {
-                return 0;
-            }
-            if (!AcceptEdgeFanTwoSided(NativeNegate(lrEdgeDir1), lvFaceN, arNormal,
-                                       lfEdgeCos1, luEdge1Convex))
-            {
-                return 0;
-            }
-            return AcceptEdgeFanTwoSided(NativeNegate(lrEdgeDir0), lvFaceN, arNormal,
-                                         lfEdgeCos2, luEdge2Convex);
-
-        default:
-            return 1;
-        }
+        return 1;
     }
 
-    // ---- no edge cosines: the FLAG_TRIANGLEOLDMASK path --------------------
-    // Only the convexity/disable bits arbitrate, after a cheap "the normal is
-    // essentially the face normal" accept.
-    //
-    // NOTE (kept because the console keeps it): on the non-zero-sector arms
-    // both KF_FACE_PARALLEL_COSINE tests below are PROVABLY DEAD -- a non-zero
-    // sector only exists because KF_FACE_PARALLEL_COSINE > |lfFaceDot| already
-    // held at the top, so neither `lfFaceDot >` nor `|lfFaceDot| >` can fire.
-    // They are reproduced rather than folded away: they are real instructions
-    // in the binary (0x82BAABB0 / 0x82BAAC24 re-load unk_82F917F8), and the
-    // original source clearly wrote the two tests independently.
     if ((luFlags & GPInstance::FLAG_TRIANGLEONESIDED) != 0)
     {
         if (luRegion == 0)
         {
-            return (lfFaceDot > 0.0f) ? 1u : 0u;        // splat(flt_82001CC0)
+            return lFaceDot > 0.0f;
         }
-        if (lfFaceDot > KF_FACE_PARALLEL_COSINE)        // unk_82F917F8
+        if (lFaceDot > rwc_TriangleEdgeCullingTolerance)
         {
             return 1;
         }
-        if (0.0f > lfFaceDot)
+        if (0.0f > lFaceDot)
         {
-            return 0;   // one-sided: a normal pointing behind the face is never ours
+            return 0;
         }
     }
     else
@@ -489,28 +345,26 @@ u32 GPTriangleAcceptContactNormal(const GPInstance* lpTriangle, rw::math::vpu::V
         {
             return 1;
         }
-        if (std::fabs(lfFaceDot) > KF_FACE_PARALLEL_COSINE)   // vandc + vcmpgtfp.
+        if (Abs(lFaceDot) > rwc_TriangleEdgeCullingTolerance)
         {
             return 1;
         }
     }
 
-    // The console returns the tested flag BIT here (rlwinm / not+extrwi), not a
-    // canonical 1 -- preserved.
     switch (luRegion)
     {
-    case 1:   // edge 0
+    case 1:
         return luFlags & GPInstance::FLAG_TRIANGLEEDGE0CONVEX;
-    case 2:   // edge 1
+    case 2:
         return luFlags & GPInstance::FLAG_TRIANGLEEDGE1CONVEX;
-    case 4:   // edge 2
+    case 4:
         return luFlags & GPInstance::FLAG_TRIANGLEEDGE2CONVEX;
-    case 3:   // vertex 1
-        return ((luFlags & GPInstance::FLAG_TRIANGLEVERT1DISABLE) == 0) ? 1u : 0u;
-    case 5:   // vertex 0
-        return ((luFlags & GPInstance::FLAG_TRIANGLEVERT0DISABLE) == 0) ? 1u : 0u;
-    case 6:   // vertex 2
-        return ((luFlags & GPInstance::FLAG_TRIANGLEVERT2DISABLE) == 0) ? 1u : 0u;
+    case 3:
+        return (luFlags & GPInstance::FLAG_TRIANGLEVERT1DISABLE) == 0;
+    case 5:
+        return (luFlags & GPInstance::FLAG_TRIANGLEVERT0DISABLE) == 0;
+    case 6:
+        return (luFlags & GPInstance::FLAG_TRIANGLEVERT2DISABLE) == 0;
     default:
         return 1;
     }
@@ -810,7 +664,7 @@ s32 GPInstanceBatchIntersectNx1(PrimitivePairIntersectResult* lapResults,
 
             // N side: one-sided triangle rejection with +dir (v1 = dir).
             if (lpInstance->mVolumeType == GPInstance::TRIANGLE &&
-                !GPTriangleAcceptContactNormal(lpInstance, lpOut->normal))
+                !FixUpTriangleResult(static_cast<const GPTriangle&>(*lpInstance), lpOut->normal))
             {
                 lpOut->numPoints = 0;
             }
@@ -818,7 +672,7 @@ s32 GPInstanceBatchIntersectNx1(PrimitivePairIntersectResult* lapResults,
             if (arInst2.mVolumeType == GPInstance::TRIANGLE)
             {
                 const rw::math::vpu::Vector3 lvNegNormal = NativeNegate(lpOut->normal);
-                if (!GPTriangleAcceptContactNormal(&arInst2, lvNegNormal))
+                if (!FixUpTriangleResult(static_cast<const GPTriangle&>(arInst2), lvNegNormal))
                 {
                     lpOut->numPoints = 0;
                 }
@@ -1110,12 +964,12 @@ s32 GPInstanceBatchIntersect1xN(PrimitivePairIntersectResult* lapResults,
             // One-sided triangle rejection (X360 sub_82BAA600): instance 1
             // against the normal, instance N against the flipped normal.
             if (arInst1.mVolumeType == GPInstance::TRIANGLE
-                && !GPTriangleAcceptContactNormal(&arInst1, lpResult->normal))
+                && !FixUpTriangleResult(static_cast<const GPTriangle&>(arInst1), lpResult->normal))
             {
                 lpResult->numPoints = 0;
             }
             if (lpInstanceN->mVolumeType == GPInstance::TRIANGLE
-                && !GPTriangleAcceptContactNormal(lpInstanceN, NativeNegate(lpResult->normal)))
+                && !FixUpTriangleResult(static_cast<const GPTriangle&>(*lpInstanceN), NativeNegate(lpResult->normal)))
             {
                 lpResult->numPoints = 0;
             }
@@ -1368,7 +1222,7 @@ u32 ComputeContactPoints(const GPInstance& arGP1, const GPInstance& arGP2,
     if (arGP1.mVolumeType == GPInstance::TRIANGLE)
     {
         // sub_82BAA600(gp1) with v1 = +normal.
-        if (!GPTriangleAcceptContactNormal(&arGP1, lvNormal))
+        if (!FixUpTriangleResult(static_cast<const GPTriangle&>(arGP1), lvNormal))
         {
             return 0;
         }
@@ -1376,7 +1230,7 @@ u32 ComputeContactPoints(const GPInstance& arGP1, const GPInstance& arGP2,
     if (arGP2.mVolumeType == GPInstance::TRIANGLE)
     {
         // sub_82BAA600(gp2) with v1 = -normal (vxor sign flip).
-        if (!GPTriangleAcceptContactNormal(&arGP2, NativeNegate(lvNormal)))
+        if (!FixUpTriangleResult(static_cast<const GPTriangle&>(arGP2), NativeNegate(lvNormal)))
         {
             return 0;
         }
@@ -1437,7 +1291,7 @@ u32 ComputeContactPoints(const GPInstance& arGP1, const GPInstance& arGP2,
 //      0), numPoints, the copied point lists, the (single or averaged)
 //      reference points, fatness push-out on every point, per-point +
 //      reference separations along the normal;
-//   8. one-sided triangle gates (GPTriangleAcceptContactNormal with +normal
+//   8. one-sided triangle gates (FixUpTriangleResult with +normal
 //      on side 1 / -normal on side 2) -- a reject here returns 0 AFTER the
 //      result block has been fully written (preserved).
 //
@@ -1708,12 +1562,12 @@ RwBool PrimitivePairIntersect(PrimitivePairIntersectResult& arResult,   // r3 (r
     // Side 1: +normal (v1 = lvx128 +0x4C0); side 2: -normal (vxor sign flip).
     // A reject returns 0 but leaves every store above in place (preserved).
     if (lInst1.mVolumeType == GPInstance::TRIANGLE &&
-        !GPTriangleAcceptContactNormal(&lInst1, lvNormal))   // bl sub_82BAA600
+        !FixUpTriangleResult(static_cast<const GPTriangle&>(lInst1), lvNormal))   // bl sub_82BAA600
     {
         return 0;
     }
     if (lInst2.mVolumeType == GPInstance::TRIANGLE &&
-        !GPTriangleAcceptContactNormal(&lInst2, NativeNegate(lvNormal)))
+        !FixUpTriangleResult(static_cast<const GPTriangle&>(lInst2), NativeNegate(lvNormal)))
     {
         return 0;
     }
