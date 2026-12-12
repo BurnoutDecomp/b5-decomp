@@ -2,6 +2,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include <math.h>
+#include <xtl.h>   // XInputGetKeystroke / XINPUT_KEYSTROKE (XDK xbox.h) for ReadKey
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"
 #define CGS_ARTIST_CGSDEBUGCONTROLLER_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Controller/CgsDebugController.cpp"
 namespace CgsDev
@@ -141,47 +142,128 @@ namespace CgsDev
         mbCtrlPressed = false;
     }
 
+    // ARTIST has no out-of-line UpdateKeyboard: DebugManager::Update 0x82833EC8 calls ReadKey (0x82833F18) straight
+    // after UpdatePad, and PS3's UpdateKeyboard (0xB19394) is a tail branch to ReadKey.
     void DebugController::UpdateKeyboard(f32 lfTimeStep)
     {
-        ClearKeyboard();
-        if (!mbKeyboardPresent)
-            return;
         ReadKey(lfTimeStep);
     }
 
-    void DebugController::ReadKey(f32 /*lfTimeStep*/)
+    // ARTIST 0x82818378 (1,216 B). The PS3 body reads the Cell keyboard; the X360 build reads XInputGetKeystroke
+    // (0x82928C20, device XUSER_INDEX_ANY, flags XINPUT_FLAG_KEYBOARD) into a stack XINPUT_KEYSTROKE at r1+0x50.
+    // DWARF's local for the keystroke record is lKeyData (CgsDebugController.cpp:549).
+    void DebugController::ReadKey(f32 lfTimeStep)
     {
-    }
+        XINPUT_KEYSTROKE lKeyData;
 
-    char DebugController::SimpleLocaliseKey(char lcKey) { return lcKey; }
+        mfKeyRepeatDelay -= lfTimeStep;
+        mcKeyPress = 0;
+        meSpecialKeyPress = E_KEY_NONE;
+        if (XInputGetKeystroke(XUSER_INDEX_ANY, XINPUT_FLAG_KEYBOARD, &lKeyData) != ERROR_SUCCESS)
+            return;
 
-    void DebugController::CopyKeyboardToPad()
-    {
-        switch (mcKeyPress)
+        if (lKeyData.Flags & XINPUT_KEYSTROKE_KEYDOWN)
         {
-        case 8:   mabButtons[1] = true; return;
-        case 9:   mabButtons[mbShiftPressed ? 5 : 4] = true; return;
-        case 10:  mabButtons[0] = true; return;
-        case 27:  mabButtons[7] = true; return;
-        case 32:  mabButtons[6] = true; return;
-        case '/': mabButtons[2] = true; return;
-        case '`': mabButtons[3] = true; return;
-        default: break;
-        }
-
-        if (mbShiftPressed)
-        {
-            if (meSpecialKeyPress == E_KEY_LEFT) mfX2 = -1.0f;
-            else if (meSpecialKeyPress == E_KEY_RIGHT) mfX2 = 1.0f;
-            else if (meSpecialKeyPress == E_KEY_UP) mfY2 = -1.0f;
-            else if (meSpecialKeyPress == E_KEY_DOWN) mfY2 = 1.0f;
+            mfKeyRepeatDelay = KF_KEY_REPEAT_TIME;
         }
         else
         {
-            if (meSpecialKeyPress == E_KEY_LEFT) mfX = -1.0f;
-            else if (meSpecialKeyPress == E_KEY_RIGHT) mfX = 1.0f;
-            else if (meSpecialKeyPress == E_KEY_UP) mfY = -1.0f;
-            else if (meSpecialKeyPress == E_KEY_DOWN) mfY = 1.0f;
+            if ((lKeyData.Flags & XINPUT_KEYSTROKE_REPEAT) && mfKeyRepeatDelay > 0.0f)
+                return;
+            if (lKeyData.Flags & XINPUT_KEYSTROKE_KEYUP)
+                return;
+        }
+
+        mbShiftPressed = (lKeyData.Flags & XINPUT_KEYSTROKE_SHIFT) != 0;
+        mbAltPressed = (lKeyData.Flags & XINPUT_KEYSTROKE_ALT) != 0;
+        mbCtrlPressed = (lKeyData.Flags & XINPUT_KEYSTROKE_CTRL) != 0;
+
+        if (lKeyData.Unicode != 0)
+        {
+            mcKeyPress = SimpleLocaliseKey(static_cast<char>(lKeyData.Unicode));
+        }
+        else
+        {
+            // The case bodies sit in this order in ARTIST (0x8281865C..0x8281881C), as in the PS3 body.
+            switch (lKeyData.VirtualKey)
+            {
+            case VK_LEFT:  meSpecialKeyPress = E_KEY_LEFT; break;
+            case VK_RIGHT: meSpecialKeyPress = E_KEY_RIGHT; break;
+            case VK_UP:    meSpecialKeyPress = E_KEY_UP; break;
+            case VK_DOWN:  meSpecialKeyPress = E_KEY_DOWN; break;
+            case VK_F1:    meSpecialKeyPress = E_KEY_F1; break;
+            case VK_F2:    meSpecialKeyPress = E_KEY_F2; break;
+            case VK_F3:    meSpecialKeyPress = E_KEY_F3; break;
+            case VK_F4:    meSpecialKeyPress = E_KEY_F4; break;
+            case VK_F5:    meSpecialKeyPress = E_KEY_F5; break;
+            case VK_F6:    meSpecialKeyPress = E_KEY_F6; break;
+            case VK_F7:    meSpecialKeyPress = E_KEY_F7; break;
+            case VK_F8:    meSpecialKeyPress = E_KEY_F8; break;
+            case VK_F9:    meSpecialKeyPress = E_KEY_F9; break;
+            case VK_F10:   meSpecialKeyPress = E_KEY_F10; break;
+            case VK_F11:   meSpecialKeyPress = E_KEY_F11; break;
+            case VK_F12:   meSpecialKeyPress = E_KEY_F12; break;
+            case VK_TAB:   mcKeyPress = 9; break;
+            default: break;
+            }
+        }
+    }
+
+    // ARTIST inlines this into ReadKey (0x82818440..0x82818464): the quote and at-sign swap
+    // (0x22 <-> 0x40), where the PS3 body (0xB190A4) returns its argument.
+    char DebugController::SimpleLocaliseKey(char lcKey)
+    {
+        switch (lcKey)
+        {
+        case '"': return '@';
+        case '@': return '"';
+        default:  return lcKey;
+        }
+    }
+
+    // ARTIST 0x82816AA0 (384 B); the PS3 body (0xB18D1C, lines :692..:776) has the same shape: a key press selects a
+    // button through a switch (cases in source order 10, 8, '/', '`', 9, ' ', 27: ARTIST 0x82816C38..0x82816C94),
+    // and with no key press the arrow special key sets the left or right stick axis, shifted or not. The four
+    // axis values are -1.0f (0x820037C8) and 1.0f (0x82001C98).
+    void DebugController::CopyKeyboardToPad()
+    {
+        if (mcKeyPress != 0)
+        {
+            switch (mcKeyPress)
+            {
+            case 10:  mabButtons[0] = true; break;
+            case 8:   mabButtons[1] = true; break;
+            case '/': mabButtons[2] = true; break;
+            case '`': mabButtons[3] = true; break;
+            case 9:
+                if (mbShiftPressed)
+                    mabButtons[5] = true;
+                else
+                    mabButtons[4] = true;
+                break;
+            case ' ': mabButtons[6] = true; break;
+            case 27:  mabButtons[7] = true; break;
+            }
+        }
+        else if (mbShiftPressed)
+        {
+            switch (meSpecialKeyPress)
+            {
+            case E_KEY_LEFT:  mfX2 = -1.0f; break;
+            case E_KEY_RIGHT: mfX2 = 1.0f; break;
+            case E_KEY_UP:    mfY2 = -1.0f; break;
+            case E_KEY_DOWN:  mfY2 = 1.0f; break;
+            }
+        }
+        else
+        {
+            switch (meSpecialKeyPress)
+            {
+            case E_KEY_LEFT:  mfX = -1.0f; break;
+            case E_KEY_RIGHT: mfX = 1.0f; break;
+            case E_KEY_UP:    mfY = -1.0f; break;
+            case E_KEY_DOWN:  mfY = 1.0f; break;
+            }
         }
     }
 

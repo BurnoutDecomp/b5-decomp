@@ -186,6 +186,7 @@
 #include "GameShared/GameClasses/Module/CgsIOBufferStack.h"          // CgsModule::IOBufferStack
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h" // CgsResource::ResourceHandle
 #include "GameSource/BurnoutConstants.h"                              // EActiveRaceCarIndex
+#include "GameSource/World/BrnEntityTypes.h"                          // BrnWorld::E_ENTITYTYPE_* (GetGlobalEntityIDFromPhysicsEntityID's owner test)
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
 #include "GameShared/GameClasses/Core/CgsAssert.h"             // CGS_ASSERT_AT (the header-inline Safe lookup)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream (GetPhysicsEntityIDFromGlobalEntityID's streamed assert)
@@ -1192,11 +1193,17 @@ inline CgsSceneManager::EntityId PhysicalTrafficManager::GetPhysicsEntityIDFromG
 }
 
 // DWARF BrnPhysicalTrafficManager.h:562, header-inline. ARTIST reads the table at this + 148128 + 4 * index
-// inside VehicleManager::GetGlobalEntityIDFromPhysicsEntityID's traffic arm (0x825E9240..0x825E9250).
+// inside VehicleManager::GetGlobalEntityIDFromPhysicsEntityID's traffic arm (0x825E9240..0x825E9250). The arm
+// carries its own unsigned owner test (`cmplwi 2 ; bne` at 0x825E9238 / 0x82634E24, after the caller's signed switch
+// compares): the member returns the id unchanged for any other owner, as the fall-through of the caller's copy does.
 inline CgsSceneManager::EntityId PhysicalTrafficManager::GetGlobalEntityIDFromPhysicsEntityID(
     CgsSceneManager::EntityId lEntityID)
 {
-    return maTrafficEntityIDs[lEntityID.GetEntityIndex()];
+    if (lEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
+    {
+        return maTrafficEntityIDs[lEntityID.GetEntityIndex()];
+    }
+    return lEntityID;
 }
 
 // DWARF BrnPhysicalTrafficManager.h:634; the range assert is on h:904 (0x388).

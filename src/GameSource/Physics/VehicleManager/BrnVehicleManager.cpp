@@ -479,29 +479,23 @@ namespace Vehicle
     // -------------------------------------------------------------------------------------------
 
     // -------------------------------------------------------------------------------------------
-    // SetRaceCarCrashing  @0x82634C90  -- STAGE 3b, the UNIVERSAL crash-commit sink.
+    // SetRaceCarCrashing  @0x82634C90 (3,692 B), DWARF BrnVehicleManager.cpp:6902 (PS3 line numbers;
+    // ARTIST's asserts sit 9 lines later: 6959 / 6966 / 6967) -- the universal crash-commit sink.
     //
-    // Every takedown path (InstantTakedown, HandleRaceCarRaceCarContact's v251/v252 commits,
-    // ForceRaceCarCrash, the traffic/world contact handlers) funnels here to actually wreck a
-    // victim. Reconstructed from blueprint td_C3 + the raw __asm (Hex-Rays' locals FAILED here).
-    //
-    // ASM->C++ ARG MAPPING (the X360 packs `this` and the victim id into one 64-bit register `a1`,
-    // so Hex-Rays' arg list is garbage; the DWARF 9-arg shape is authoritative and is what we body):
-    //   a1 = { HIDWORD = this, LODWORD = lVictimEntityId.muValue }   (v35 = this, v34 = victim id)
-    //   a2 = lAggressorEntityId.muValue  (v41; HIBYTE = the owner/cause sub-code v42)
-    //   the two Vector3s + the four interfaces follow; leTakedownType is the trailing enum.
-    //
-    // SETTLED 2026-09-11 (this wave): the aggressor id has THREE roles here and none of them is a
-    // takedown type. Its owner byte is the suppression-gate cause sub-code; the id itself is the
-    // duplicate-crash key and the crash-data slot's +0x4 seat; and its traffic-remapped form is
-    // what the victim's record and the crash event publish as the party that caused the crash.
-    // The takedown type is a separate argument with a separate destination: it selects the physics
-    // latch predicate and is forwarded to the crash event, where the takedown detector reads it.
-    // The older note that put the takedown type in the slot's +0x4 seat was wrong, and the
-    // remote-crash sink had already contradicted it.
+    // Every takedown path (InstantTakedown, HandleRaceCarRaceCarContact, ForceRaceCarCrash, the
+    // traffic / world contact handlers) funnels here. The locals and their order are DWARF's
+    // (_compile/BrnPhysicsUnity2.cpp): lRaceCarVolumeInstanceID, leCrashIntoEntityOwner,
+    // leActiveRaceCarIndex, lbCarIsAI, the two remapped ids, liCrash, lbAISlowMo, lAIToPlayer,
+    // lbDeformationWasActivated, lVehicleCrashedEvent, lfLongestTimeSinceImpact / liIndex and
+    // luTrafficVehicleIndex. ARTIST calls nothing in the interfaces behind a null test, and inlines
+    // GetGlobalEntityIDFromPhysicsEntityID (BrnVehicleManager.h:1985), PhysicallyCrashRaceCar,
+    // RaceCarPhysics::SetCrashEntityIdAndNormal and the BitArray walks.
+    // Arguments (asm): r3 this, r4 victim id, r5 crashed-into id, v1 / v2 the normal and the point,
+    // r6 request interface, r7 manager output interface, r8 vehicle output interface, r9
+    // deformation interface, r10 takedown type.
     // -------------------------------------------------------------------------------------------
-    void VehicleManager::SetRaceCarCrashing(CgsSceneManager::EntityId lVictimEntityId,
-                                            CgsSceneManager::EntityId lAggressorEntityId,
+    void VehicleManager::SetRaceCarCrashing(CgsSceneManager::EntityId lRaceCarEntityID,
+                                            CgsSceneManager::EntityId lCrashedIntoEntityID,
                                             Vector3 lCollisionNormal,
                                             Vector3 lContactPoint,
                                             BrnPhysics::Vehicle::VehicleOutputRequestInterface* lpRequestOutputInterface,
@@ -510,357 +504,156 @@ namespace Vehicle
                                             BrnPhysics::Deformation::DeformationInputInterface* lpDeformationInterface,
                                             BrnGameState::ETakedownType leTakedownType)
     {
-        // Both contact vectors are forwarded to the crash event. The request-output and
-        // deformation interfaces are untouched by this sink.
-        (void)lpRequestOutputInterface;
-        (void)lpDeformationInterface;
-
-        // ===========================================================================================
-        // ✅ THE BRN_ENABLE_CRASH_ENTRY BRING-UP FLAG IS **DELETED** (endcrash wave, 2026-08-27).
-        // It gated this whole function -- the crash-entry sink -- behind an environment variable for
-        // three waves. Its reasons were retired one at a time and the last one fell today:
-        //   * "crash RECOVERY needs BrnAI::ResetOnTrackManager, so a heavy crash pins the car" --
-        //     retired 2026-08-26 (resetpump wave): the request/result pump is plumbed end to end and
-        //     a crashed car is put back on the road and drives away.
-        //   * "NOTHING CLEARS THE CRASH STATE, so the recovered car keeps the crash bar up and every
-        //     reader of IsPlayerCarCrashing lies" -- retired 2026-08-26 (crashclear wave):
-        //     ProcessResetEvents dispatches RaceCarPhysics vtable slot 1 ==
-        //     VehiclePhysics::ClearCrashing @0x825D5450, mbCrashing goes 1 -> 0 and LEAVE_CRASHED is
-        //     posted.
-        //   * "the HUD never comes back -- the HUD FSM enters the crashed state and cannot leave" --
-        //     retired 2026-08-27 (endcrash wave). The missing piece was never an arm, it was a STATE:
-        //     BrnGui::CrashedHudState declared no virtuals at all, so it never registered, never
-        //     updated and never sent END_CRASH. It has OnEnter/OnLeave/Update/UpdatePermenant now
-        //     (BrnCrashedHudState.cpp), and its TU is finally in the exe source list.
-        // MEASURED, run ec_crash1 (-Frames -Drive -CrashPlayer 5700), asserts=0, no AV, full flow to
-        // DRIVING: TWO crashes, each  START_CRASHED -> START_CRASH -> [HUD hidden] -> ClearCrashing
-        // 1 -> 0 -> LEAVE_CRASHED -> END_CRASH -> [HUD BACK], and the HUD is still on screen at the
-        // last dumped frame. Frame-measured, not just logged: the minimap box is empty across both
-        // crash windows and full on both sides of them.
-        // ⚠️ Crash entry is now ON for every run, including default ones. The console path below
-        // is what always ran when the flag was set -- deleting the gate changes no behaviour that a
-        // -CrashEntry run did not already have.
-        // ===========================================================================================
-
-        // ---- Step 1: index + early-out suppression gates (asm v36/v38/v43/v44/v45) ----
-        const s32 liVictimIndex = static_cast<s32>((static_cast<u32>(lVictimEntityId) >> 10) & 0x3FFF);
-        VehicleDriver& lrDriver = maRaceCarDrivers[liVictimIndex];   // asm 224*v36 + this
-        const s32 liCrashState = maeRaceCarTypes[liVictimIndex];      // asm v44 = maeRaceCarTypes[v36]
-        // RETIRED 2026-09-02 (deform close-out wave): `lbWasInCrashState1 = (liCrashState == 1)`
-        // -- Hex-Rays' v45 -- used to be forwarded to BOTH AddRaceCarCrashEvent sites as the r8
-        // argument. It is not that argument: v45 is one of the four AND terms of the
-        // RaceCarPhysics::SetCrashing latch (`cntlzw r9, r7 ; extrwi ; and r11, r11, r9`
-        // @0x826353C4..0x826353D4), which this body already models as `liCrashState == 1` inside
-        // lbLatchPhysics. The real r8 is a hard 0 on path (A) and the post-SetCrashing mbCrashing
-        // re-read on path (B); both sites now pass that.
-
-        // The cause sub-code = the OWNER byte of the aggressor id (RACECAR=1, remap-required=2, ...).
-        // asm: v42 = HIBYTE(a2).
-        const u32 luCauseSubCode = (static_cast<u32>(lAggressorEntityId) >> 24) & 0xFF;
-
-        // The two driver flag bytes the asm reads at +124 and +125. RE-NAMED 2026-08-03: they are
-        // the victim's two INVULNERABILITY flags inside VehicleDriver::mControls (in-record 60/61),
-        // and the cause sub-codes they gate on say so -- 1/2 are the vehicle-owner codes, 0/3/5 the
-        // world ones. The old role names ("mbTakenDown" / "mbSuppressByCause") described the effect;
-        // these are the console's own members.
-        const bool lbInvulnerableToVehicles = lrDriver.mControls.mbIsInvulnerableToVehicles; // *(v38+124)
-        const bool lbInvulnerableToWorld    = lrDriver.mControls.mbIsInvulnerableToWorld;    // *(v38+125)
-
-        if ((lbInvulnerableToVehicles && (luCauseSubCode == 1 || luCauseSubCode == 2))
-            || (lbInvulnerableToWorld && (luCauseSubCode == 0 || luCauseSubCode == 3 || luCauseSubCode == 5))
-            || (mbStopPlayerCrashing && liVictimIndex == static_cast<s32>(mePlayerActiveRaceCarIndex))
-            || (mbStopAICrashing && liCrashState == 1))
-        {
-            return;   // asm: goto LABEL_134 -- the crash is SUPPRESSED for this car.
-        }
-
-        // (asm: if v44 == 2 a debug-only assert fires that the car is not E_RACE_CAR_TYPE_NETWORK --
-        // a developer check with no runtime effect; not reproduced.)
-
-        // ---- Step 2: entity-id validation / remap (asm: pure debug asserts against the id tables) --
-        // The asm validates the packed id against maRaceCarEntityIDs[victim] (+43584) and, when the
-        // victim id's owner byte is 2 (E_ENTITYTYPE_TRAFFIC_VEHICLE), replaces it with the GLOBAL
-        // entity id the traffic manager holds for that traffic slot. The asserts are debug-only; the
-        // lookup is the load-bearing part for the secondary event below.
-        //
-        // RE-SEATED 2026-08-03 (the un-pin wave). This read used to be
-        // `maRaceCarEntityIdRemap[liVictimIndex]`, a proposed-by-role sibling of VehicleManager at
-        // class +148128 declared `EntityId[8]`. It is really
-        // `mPhysicalTrafficManager.maTrafficEntityIDs` -- 44768 + 103360 == 148128, and
-        // PhysicalTrafficManager::Construct @0x82636CA8 seeds exactly that array with
-        // `stwx -1` over 4*(i+25840) for i<20. Two things were wrong and one was right:
-        // the ADDRESS was right (the byte the asm loads is unchanged),
-        // the BOUND was wrong -- this branch is taken for a TRAFFIC id, so liVictimIndex is a
-        //      traffic index in [0,20) and the old [8] declaration made slots 8..19 an
-        //      out-of-bounds read of the following member,
-        // the NAME/role was wrong -- it is not a "race car remap", it is the traffic slot's
-        //      global entity id.
-        // The read stays a BARE one (no accessor): the X360 here is a plain `lwzx`, whereas
-        // PhysicalTrafficManager::GetGlobalTrafficEntityId @0x825C2C38 fires an index assert AND an
-        // mUsedTrafficVehicles.IsBitSet assert. Going through the accessor would add two asserts the
-        // console does not fire at this site.
-        //   asm  0x82634EEC  extrwi r11, r31, 14,8      ; the traffic index out of the packed id
-        //        0x82634EF0  addis  r11, r11, 1
-        //        0x82634EF4  addi   r11, r11, -0x6F58   ; == idx + 37032
-        //        0x82634EF8  slwi   r11, r11, 2         ; == 4*idx + 148128
-        //        0x82634EFC  lwzx   r26, r11, r18
-        CgsSceneManager::EntityId lValidatedVictimId = lVictimEntityId;   // asm v34
-        const u32 luVictimOwner = (static_cast<u32>(lVictimEntityId) >> 24) & 0xFF;
-        if (luVictimOwner == 2)   // asm: HIBYTE(LODWORD(v34)) == 2 -> traffic slot lookup
-        {
-            lValidatedVictimId = mPhysicalTrafficManager.maTrafficEntityIDs[liVictimIndex];
-        }
-
-        // DWARF's local `VolumeInstanceId lRaceCarVolumeInstanceID` (BrnVehicleManager.cpp:6910): the 64-bit id
-        // AddRaceCarCrashEvent takes in r4, its entity word in the high dword (SetEntityId, CgsVolumeInstanceId.h:80).
-        // Cleared first, as SetNetworkCarCrashing does (ARTIST's `sldi`, no load of the slot).
+        // Cleared first: ARTIST builds the id as `sldi r27,r25,32` (0x8263504C..0x82635050), with no load of a stack
+        // slot in front of SetEntityId (the same construction as SetNetworkCarCrashing, 0x8263442C).
         CgsSceneManager::VolumeInstanceId lRaceCarVolumeInstanceID(0);
-        lRaceCarVolumeInstanceID.SetEntityId(lValidatedVictimId);
 
-        // ---- Step 2b: the same remap for the AGGRESSOR, by its OWN index ----
-        // A traffic-owned aggressor id is republished as the traffic slot's global entity id; a
-        // race-car-owned one passes through unchanged. This is the id the victim's record and the
-        // crash event publish as the party that caused the crash -- the sink used to publish the
-        // VICTIM id into both of those seats, which told the takedown layer that every car had
-        // taken itself down.
-        CgsSceneManager::EntityId lRemappedAggressorId = lAggressorEntityId;
-        if (luCauseSubCode == 2)
+        // DWARF types the local as the enum (BrnVehicleManager.cpp:6913); EntityId::GetOwner returns u8.
+        BrnWorld::EEntityTypeID leCrashIntoEntityOwner = static_cast<BrnWorld::EEntityTypeID>(lCrashedIntoEntityID.GetOwner());
+        EActiveRaceCarIndex leActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(lRaceCarEntityID.GetEntityIndex());
+        bool lbCarIsAI = maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_AI;
+
+        // The crash is suppressed for this car (ARTIST 0x82634CF0..0x82634D88): the victim's two invulnerability
+        // flags against the crasher's owner, the two debug "stop crashing" switches.
+        if ((maRaceCarDrivers[leActiveRaceCarIndex].mControls.mbIsInvulnerableToVehicles
+                && (leCrashIntoEntityOwner == BrnWorld::E_ENTITYTYPE_RACECAR
+                    || leCrashIntoEntityOwner == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE))
+            || (maRaceCarDrivers[leActiveRaceCarIndex].mControls.mbIsInvulnerableToWorld
+                && (leCrashIntoEntityOwner == BrnWorld::E_ENTITYTYPE_WORLD
+                    || leCrashIntoEntityOwner == BrnWorld::E_ENTITYTYPE_PROP
+                    || leCrashIntoEntityOwner == BrnWorld::E_ENTITYTYPE_WORLD_GRAPHICS))
+            || (mbStopPlayerCrashing && leActiveRaceCarIndex == mePlayerActiveRaceCarIndex)
+            || (mbStopAICrashing && lbCarIsAI))
         {
-            const s32 liAggressorIndex =
-                static_cast<s32>((static_cast<u32>(lAggressorEntityId) >> 10) & 0x3FFF);
-            lRemappedAggressorId = mPhysicalTrafficManager.maTrafficEntityIDs[liAggressorIndex];
+            return;
         }
 
-        // ---- Step 2c: the duplicate-crash gate ----
-        // The same (victim, aggressor) pair commits ONCE while its crash record is still alive: a
-        // repeat contact between the same two cars must not re-fire the crash event or burn a
-        // second crash-data slot. The key is the two ids AS PASSED IN, before either remap, which
-        // is exactly what the slot seats hold. This gate was missing from this sink entirely (the
-        // remote-crash sink has always had it), so a sustained car-on-car contact re-committed the
-        // victim every step and churned the 32-slot pool.
-        for (s32 liUsedCrash = mUsedRaceCarCrashesList.GetFirstNonZeroBit();
-             liUsedCrash >= 0;
-             liUsedCrash = mUsedRaceCarCrashesList.GetNextNonZeroBit(liUsedCrash))
+        CGS_ASSERT_AT(maeRaceCarTypes[leActiveRaceCarIndex] != BrnWorld::E_RACE_CAR_TYPE_NETWORK,
+                      "maeRaceCarTypes[leActiveRaceCarIndex] != BrnWorld::E_RACE_CAR_TYPE_NETWORK",
+                      CGS_ARTIST_FILE, 6959);
+
+        // Both ids are remapped through the header-inline lookup (DWARF h:1022, asserts at h:1985).
+        CgsSceneManager::EntityId lRemappedRaceCarEntityID = GetGlobalEntityIDFromPhysicsEntityID(lRaceCarEntityID);
+        CgsSceneManager::EntityId lRemappedCrashedIntoEntityID = GetGlobalEntityIDFromPhysicsEntityID(lCrashedIntoEntityID);
+
+        CGS_ASSERT_STREAM_AT(lRemappedRaceCarEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR,
+                             "Bad Remapped Entity id: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lRemappedRaceCarEntityID) << "\n",
+                             CGS_ARTIST_FILE, 6966);
+        CGS_ASSERT_STREAM_AT(lRemappedRaceCarEntityID.GetEntityIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                             "Bad Remapped Entity id: " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lRemappedRaceCarEntityID) << "\n",
+                             CGS_ARTIST_FILE, 6967);
+        lRaceCarVolumeInstanceID.SetEntityId(lRemappedRaceCarEntityID);
+
+        // The same (victim, crasher) pair commits once, keyed on the ids as passed in.
+        for (s32 liCrash = mUsedRaceCarCrashesList.GetFirstNonZeroBit();
+             liCrash >= 0;
+             liCrash = mUsedRaceCarCrashesList.GetNextNonZeroBit(liCrash))
         {
-            if (static_cast<u32>(maRaceCarCrashes[liUsedCrash].mRaceCarEntityID) == static_cast<u32>(lVictimEntityId)
-                && static_cast<u32>(maRaceCarCrashes[liUsedCrash].mOtherEntityID) == static_cast<u32>(lAggressorEntityId))
+            if (maRaceCarCrashes[liCrash].mRaceCarEntityID == lRaceCarEntityID
+                && maRaceCarCrashes[liCrash].mOtherEntityID == lCrashedIntoEntityID)
             {
                 return;
             }
         }
 
-        // Car type 1 is the AI type -- the same value the mbStopAICrashing suppression gate keys
-        // on. The crash event carries it as its is-AI flag.
-        const bool lbVictimIsAI = (liCrashState == 1);
-
-        // ---- Step 3: the two crash-commit branches (the heart) ----
-        RaceCarPhysics& lrVictimRecord = maRaceCarVehicles[liVictimIndex];   // asm _R31 = 5216*v36 + this
-        RaceCarPhysics* const lpVictimPhysics =
-            reinterpret_cast<RaceCarPhysics*>(&lrVictimRecord);                    // asm RaceCarPhysics @ _R31 + 1856
-
-        if (lrVictimRecord.mbCrashing)
+        if (!maRaceCarVehicles[leActiveRaceCarIndex].mbCrashing)
         {
-            // (A) ALREADY-CRASHING path: fire the LIGHT crash event and fall through to the
-            // crash-data slot alloc. asm loc_826354EC..0x82635530 -- the whole argument block is
-            // `li r10,0 ; li r8,0 ; li r7,0`, i.e. BOTH bool arguments are hard zeros here.
-            // (RE-NAMED 2026-09-02: this branch is not "remote", it is `mbCrashing` already TRUE
-            // at 0x82635320 -- the victim is mid-crash and gets a second, lighter event.)
-            if (lpManagerOutputInterface)
+            // The takedown types the physics latch accepts: E_TAKEDOWN_NONE (-1) and 0 (ARTIST 0x82635334..0x82635348).
+            bool lbAISlowMo = leTakedownType == BrnGameState::E_TAKEDOWN_NONE || leTakedownType == BrnGameState::E_TAKEDOWN_STANDARD;
+
+            // Is the victim behind the player along the player's forward axis (vmsum3fp128 of the delta with the
+            // transform's third row, 0 > dot: ARTIST 0x82635364..0x82635398)?
+            Vector3 lAIToPlayer = maRaceCarVehicles[leActiveRaceCarIndex].GetTransform().Pos()
+                                  - maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetTransform().Pos();
+            // The four conditions are combined without branches: ARTIST computes each into a register and joins them
+            // with three `and`s (0x826353C8 / 0x826353D4 / 0x826353D8, then `clrlwi r4,r11,31` into SetCrashing's
+            // bool), and so does the PS3 body (and r11 / and r11 / and r4 at 0x798464 / 0x798498 / 0x7984C4, no branch
+            // between the vector compare, the player's mbCrashing byte and the AI-type test). `&&` compiles to
+            // branches around each term here, so the terms are joined with the bitwise `&` on the bools.
+            maRaceCarVehicles[leActiveRaceCarIndex].SetCrashing(
+                (rw::math::vpu::Dot(lAIToPlayer, maRaceCarVehicles[mePlayerActiveRaceCarIndex].GetTransform().At()) < 0.0f)
+                & !maRaceCarVehicles[mePlayerActiveRaceCarIndex].mbCrashing
+                & (maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_AI)
+                & lbAISlowMo);
+
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
             {
-                // CORRECTED 2026-09-11: this path publishes the INCOMING contact normal, not the
-                // record's stored one. Only path (B) restamps the record, so reading it back here
-                // handed the pile-on event the PREVIOUS wreck's normal.
-                // The event's scalar float is the crash SPEED IN MPH -- the .x lane of the victim's
-                // packed speed/time vector, not a position.
-                // ARTIST passes the victim's 64-bit VolumeInstanceId (r4, 0x826354A0): DWARF's local
-                // lRaceCarVolumeInstanceID (h:6910), set from the validated entity id above.
-                lpManagerOutputInterface->AddRaceCarCrashEvent(
-                    lRaceCarVolumeInstanceID,
-                    lRemappedAggressorId,
-                    lCollisionNormal,
-                    lContactPoint,
-                    lrVictimRecord.mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetX(),
-                    /*lbIsPrimaryCrash=*/false,
-                    /*lbRemoveHandlingVolumeFromScene=*/false,
-                    lbVictimIsAI,
-                    /*lbCarIsNetwork=*/false,
-                    // A pile-on carries no classification of its own.
-                    BrnGameState::E_TAKEDOWN_NONE);
+                *CgsDev::Log::gpDebugPrint << " Physically crashing local car " << leActiveRaceCarIndex << "\n";
             }
+            bool lbDeformationWasActivated =
+                PhysicallyCrashRaceCar(leActiveRaceCarIndex, lpRequestOutputInterface, lpDeformationInterface);
+
+            maRaceCarVehicles[leActiveRaceCarIndex].SetCrashEntityIdAndNormal(lRemappedCrashedIntoEntityID, lCollisionNormal);
+
+            lpManagerOutputInterface->AddRaceCarCrashEvent(
+                lRaceCarVolumeInstanceID,
+                lRemappedCrashedIntoEntityID,
+                lCollisionNormal,
+                lContactPoint,
+                maRaceCarVehicles[leActiveRaceCarIndex].GetSpeedOnLastCrashMPH(),
+                /*lbIsPrimaryCrash=*/true,
+                lbDeformationWasActivated,
+                lbCarIsAI,
+                /*lbCarIsNetwork=*/false,
+                leTakedownType);
+
+            BrnGameState::GameStateModuleIO::VehicleCrashedEvent lVehicleCrashedEvent;
+            lVehicleCrashedEvent.mCrashedEntityID = lRemappedRaceCarEntityID;
+            lVehicleCrashedEvent.mCrashedIntoEntityID = lRemappedCrashedIntoEntityID;
+            lVehicleCrashedEvent.mbIsTraffic = false;
+            lVehicleCrashedEvent.mfTrafficVehicleMass = 0.0f;
+            lVehicleCrashedEvent.meActiveRaceCarIndex = leActiveRaceCarIndex;
+            lpVehicleOutputInterface->GetGameEventQueue()->AddGameEvent(lVehicleCrashedEvent);
         }
         else
         {
-            // (B) LOCAL / physical-crash path.
-            // The latch bool is an AND of four conditions: the player slot is not itself crashing,
-            // the victim is behind the player along the player's forward axis, the victim is an AI
-            // car, and the takedown type is one of the two "no specific classification" values.
-            // RESOLVED 2026-09-11: the fourth term used to be modelled as always-true on the
-            // assumption that every caller passes the NONE sentinel. It is a real gate -- the
-            // classifier arms pass a specific type, and a classified takedown deliberately does
-            // NOT latch the victim's physics into the crash replay.
-            const s32 liPlayerIndex = static_cast<s32>(mePlayerActiveRaceCarIndex);   // asm v109
-            RaceCarPhysics& lrPlayerRecord = maRaceCarVehicles[liPlayerIndex];  // asm _R10 = 5216*v109 + this
-
-            // RE-DECODED 2026-08-03 (VehiclePhysics own-block wave). This used to be
-            //     ||victim.pos - player.pos||^2 < victim.mfProximityRadiusSq
-            // built on two PHANTOM members (`mvWorldPosition` @+1920, `mfProximityRadiusSq` @+1904).
-            // Both offsets are applied to a CLASS-relative base in the asm, so the in-record seats
-            // are +0x40 and +0x30 -- rows 3 and 2 of the base's mTransform. There is no radius. The
-            // console does (@0x82635364..0x82635398):
-            //     lvx128 v0, victimClass+0x780   ; victim mTransform.pos
-            //     lvx128 v12, playerClass+0x780  ; player mTransform.pos
-            //     vsubfp v0, v0, v12             ; delta
-            //     lvx128 v12, playerClass+0x770  ; player mTransform.zAxis (the forward axis)
-            //     vmsum3fp128 v0, v0, v12        ; dot3(delta, playerForward)
-            //     vcmpgtfp.  v0, splat(f30), v0  ; f30 == flt_82001CC0 == 0.0f
-            // i.e. **"is the victim BEHIND the player along the player's forward axis"**. That is a
-            // visibility test for whether the crash is worth latching for the replay camera, which
-            // is what the surrounding branch is for -- a proximity radius never existed.
-            const Vector3 lvDelta = lrVictimRecord.mTransform.Pos() - lrPlayerRecord.mTransform.Pos();
-            const Vector3& lvPlayerForward = lrPlayerRecord.mTransform.At();   // mTransform row 2
-            const f32 lfAlongForward =
-                lvDelta.GetX() * lvPlayerForward.GetX() + lvDelta.GetY() * lvPlayerForward.GetY() + lvDelta.GetZ() * lvPlayerForward.GetZ();
-            const bool lbBehindPlayer = (0.0f > lfAlongForward);   // asm vcmpgtfp. 0.0f > dot
-
-            const bool lbUnclassifiedTakedown = (leTakedownType == BrnGameState::E_TAKEDOWN_NONE)
-                                             || (leTakedownType == BrnGameState::E_TAKEDOWN_STANDARD);
-
-            const bool lbLatchPhysics =
-                (!lrPlayerRecord.mbCrashing)
-                && lbBehindPlayer
-                && lbVictimIsAI
-                && lbUnclassifiedTakedown;
-
-            // The single call site of RaceCarPhysics::SetCrashing: latch the victim's physics into
-            // the crash replay ONLY when near the player; distant cars crash "logically" (SetCrashing
-            // is still called, with false -- the vtbl call runs but no velocity latch).
-            lpVictimPhysics->SetCrashing(lbLatchPhysics);
-
-            // (asm debug print " Physically crashing local car <idx>" -- log only, not reproduced.)
-
-            // Stamp the vehicle record: mCrashNormal @ +5184 and mEntityCausingCrash @ +5200 (the
-            // console's SetCrashEntityIdAndNormal inlined -- `stvx128 v127, r30, 0x1440` four
-            // instructions before `stw r26, 0x1450(r30)`).
-            // RE-SEATED 2026-08-03: the flag this used to set was `mbCrashCommitted` at +3097.
-            // The asm store is `stb r20(1), 0x1359(r11)` and r11 was made the RECORD base two
-            // instructions earlier (`addi r11, r11, 0x740`), so the seat is in-record 4953 and the
-            // member is VehiclePhysics::mbDeformationModelIsActive.
-            //
-            // ⭐⭐ CONTROL FLOW RE-DECODED 2026-09-02 (deform close-out wave) -- the FLAG that used
-            // to sit here ("ITS GUARD IS INVERTED HERE ... only when the RE-READ mbCrashing is
-            // NON-zero, i.e. on the already-crashing path -- not on this local one") was WRONG
-            // about WHICH path, and it hid a store the tree never made at all. The asm:
-            //     0x82635320  lbz    r11, 0xE50(r31)   ; mbCrashing BEFORE anything -- the A/B split
-            //     0x82635330  bne    cr6, loc_826354EC ; already crashing -> path (A), the light event
-            //     ...         (path B) bl RaceCarPhysics::SetCrashing @0x826353E0
-            //     0x82635424  lbz    r10, 0xE50(r11)   ; RE-READ, after SetCrashing
-            //     0x8263542C  beq    cr6, loc_82635470 ; not crashing -> skip, r8 = r23 (0)
-            //     0x82635430  addi   r11, r11, 0x740   ; the SimpleVehiclePhysics sub-object
-            //     0x82635440  stb    r20, 0x1359(r11)  ; mbDeformationModelIsActive = 1
-            //     0x82635438/3C + 0x8263544C..68        ; ResetDeformableAABB() inlined
-            //     0x8263546C  b      loc_82635474      ; r8 = r20 (1)
-            // So the re-read gate is on path (B) -- THIS branch -- and it is a COMMON TAIL after
-            // SetCrashing, exactly as the second FLAG below said. It is also DEAD in one direction:
-            // SimpleVehiclePhysics::SetCrashing @0x825D990C stores `stb 1, 0x710(r3)` (mbCrashing)
-            // UNCONDITIONALLY, and path B always calls it, so the re-read is always non-zero here
-            // and the taken arm always runs. The bool is kept as the console spells it rather than
-            // constant-folded, so the shape stays readable against the asm.
-            const bool lbCrashingAfterLatch = lrVictimRecord.mbCrashing;   // asm 0x82635424 re-read
-            if (lbCrashingAfterLatch)
-            {
-                lrVictimRecord.mbDeformationModelIsActive = 1;      // asm *(record+4953) = 1
-
-                // ⭐ THE MISSING STORE (deform close-out wave, 2026-09-02). NOTHING in the tree
-                // ever restored mDeformableAABB: UpdateDeformedBBox @0x825E0D20 is the only other
-                // writer and it only ever GROWS it from the live sensor spheres, and it runs only
-                // on the IK-budgeted frames. The console snaps the box back onto mOriginalAABB the
-                // moment a crash latches, so each impact starts from the undeformed box. Since
-                // 97c3a7e1 made mDeformableAABB the CLAMP SOURCE for UpdateSkinningOffsets
-                // @0x825DFA90, a box left grown by the previous wreck does not just read wrong --
-                // it mis-clamps the next hit's driven points.
-                lrVictimRecord.ResetDeformableAABB();               // asm 0x82635438..0x82635468
-            }
-            // The victim's record remembers the contact normal and WHO caused the crash.
-            // CORRECTED 2026-09-11: the second seat takes the remapped AGGRESSOR, not the victim --
-            // the member's own name says so, and the sink used to write the victim into it.
-            lrVictimRecord.mCrashNormal        = lCollisionNormal;
-            lrVictimRecord.mEntityCausingCrash = lRemappedAggressorId;
-
-            // Fire the FULL crash event.
-            if (lpManagerOutputInterface)
-            {
-                // The victim's VolumeInstanceId (r4, 0x826347C4): lRaceCarVolumeInstanceID, as above.
-                lpManagerOutputInterface->AddRaceCarCrashEvent(
-                    lRaceCarVolumeInstanceID,
-                    lRemappedAggressorId,
-                    lCollisionNormal,
-                    lContactPoint,
-                    lrVictimRecord.mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.GetX(),
-                    /*lbIsPrimaryCrash=*/true,
-                    lbCrashingAfterLatch,
-                    lbVictimIsAI,
-                    /*lbCarIsNetwork=*/false,
-                    leTakedownType);
-
-                // Push the 32-byte crash record onto the game-side event queue at the vehicle
-                // output interface's +0x65F0 -- the same sink as the takedown/grind pushes.
-                BrnGameState::GameStateModuleIO::VehicleCrashedEvent lVehicleCrashedEvent;   // DWARF :7032
-                lVehicleCrashedEvent.mCrashedEntityID         = lValidatedVictimId;
-                lVehicleCrashedEvent.mCrashedIntoEntityID     = lRemappedAggressorId;
-                lVehicleCrashedEvent.mbIsTraffic              = false;
-                lVehicleCrashedEvent.mfTrafficVehicleMass     = 0.0f;
-                lVehicleCrashedEvent.meActiveRaceCarIndex     = static_cast<EActiveRaceCarIndex>(liVictimIndex);
-                lpVehicleOutputInterface->GetGameEventQueue()->AddGameEvent(lVehicleCrashedEvent);
-            }
+            // The victim is already mid-crash: a second, lighter event with no takedown classification.
+            lpManagerOutputInterface->AddRaceCarCrashEvent(
+                lRaceCarVolumeInstanceID,
+                lRemappedCrashedIntoEntityID,
+                lCollisionNormal,
+                lContactPoint,
+                maRaceCarVehicles[leActiveRaceCarIndex].GetSpeedOnLastCrashMPH(),
+                /*lbIsPrimaryCrash=*/false,
+                /*lbRemoveHandlingVolumeFromScene=*/false,
+                lbCarIsAI,
+                /*lbCarIsNetwork=*/false,
+                BrnGameState::E_TAKEDOWN_NONE);
         }
 
-        // ---- Step 4: allocate (or overwrite) a RaceCarCrashData[32] slot ----
-        // The asm finds the first FREE slot via the complement-scan idiom (v140 = ~field; the lowest
-        // set bit of the complement == the lowest CLEAR bit == the first free slot). A set bit in
-        // mUsedRaceCarCrashesList == an allocated slot, so a free slot is the first CLEAR bit. The
-        // CgsBitArray API exposes IsBitSet (used by name to find the first clear bit).
-        s32 liSlot = -1;
-        for (s32 liScan = 0; liScan < 32; ++liScan)   // asm: first clear bit in the alloc bitfield
+        // Allocate (or overwrite) a RaceCarCrashData slot: the first clear bit of the allocation bitset, else the
+        // occupied slot with the largest time since impact.
+        s32 liCrash = mUsedRaceCarCrashesList.GetFirstZeroBit();
+        if (liCrash == -1)
         {
-            if (!mUsedRaceCarCrashesList.IsBitSet(static_cast<u32>(liScan)))
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
             {
-                liSlot = liScan;
-                break;
+                *CgsDev::Log::gpDebugPrint << "WARNING: Overwriting a RaceCarCrashData class\n";
             }
-        }
-        if (liSlot < 0)
-        {
-            // Pool full: overwrite the OLDEST occupied slot (asm: the "WARNING:
-            // Overwriting a RaceCarCrashData class" path scans +43816 -- mfTimeSinceImpact, the
-            // float UpdateCrashes @0x825EA640 ages every frame -- for the max and reuses that slot).
-            liSlot = 0;
-            f32 lfOldestTime = maRaceCarCrashes[0].mfTimeSinceImpact;
-            for (s32 liScan = 1; liScan < 32; ++liScan)
+            f32 lfLongestTimeSinceImpact = 0.0f;
+            for (s32 liIndex = mUsedRaceCarCrashesList.GetFirstNonZeroBit();
+                 liIndex >= 0;
+                 liIndex = mUsedRaceCarCrashesList.GetNextNonZeroBit(liIndex))
             {
-                if (maRaceCarCrashes[liScan].mfTimeSinceImpact > lfOldestTime)
+                if (maRaceCarCrashes[liIndex].mfTimeSinceImpact > lfLongestTimeSinceImpact)
                 {
-                    lfOldestTime = maRaceCarCrashes[liScan].mfTimeSinceImpact;
-                    liSlot = liScan;
+                    lfLongestTimeSinceImpact = maRaceCarCrashes[liIndex].mfTimeSinceImpact;
+                    liCrash = liIndex;
                 }
             }
         }
 
-        // Write the slot. Both ids are the PRE-REMAP ones the caller passed, which is what makes
-        // the duplicate-crash gate above a valid key.
-        maRaceCarCrashes[liSlot].mfTimeSinceImpact = 0.0f;
-        maRaceCarCrashes[liSlot].mOtherEntityID    = lAggressorEntityId;
-        maRaceCarCrashes[liSlot].mRaceCarEntityID  = lVictimEntityId;
-        mUsedRaceCarCrashesList.SetBit(static_cast<u32>(liSlot));   // asm: set the allocation bit (v179 OR into field)
+        maRaceCarCrashes[liCrash].mfTimeSinceImpact = 0.0f;
+        maRaceCarCrashes[liCrash].mOtherEntityID = lCrashedIntoEntityID;
+        maRaceCarCrashes[liCrash].mRaceCarEntityID = lRaceCarEntityID;
+        mUsedRaceCarCrashesList.SetBit(static_cast<u32>(liCrash));
 
-        // ---- Step 5: secondary remapped-entity event ----
-        // Fired only when the AGGRESSOR id is traffic-owned: the sub-event republishes the entity
-        // index of that traffic slot's global id onto the manager's traffic-type request queue.
-        // CORRECTED 2026-09-11: the index used to come from the traffic remap of the VICTIM's slot,
-        // a different car -- and out of range whenever the victim is a race car.
-        if (luCauseSubCode == 2 && lpManagerOutputInterface)
+        // A traffic-owned crasher also posts its traffic slot's index to the traffic-type request queue (ARTIST
+        // inlines the id remap a second time here: its owner-1 assert arm is still in the body, 0x826359D8..).
+        if (leCrashIntoEntityOwner == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
         {
-            const u32 luRemappedIndex = (static_cast<u32>(lRemappedAggressorId) >> 10) & 0x3FFF;
-            lpManagerOutputInterface->AddRemappedEntityIdEvent(luRemappedIndex);
+            u16 luTrafficVehicleIndex = GetGlobalEntityIDFromPhysicsEntityID(lCrashedIntoEntityID).GetEntityIndex();
+            lpManagerOutputInterface->GetTrafficTypeRequestQueue()->AddEvent(luTrafficVehicleIndex);
         }
     }
 

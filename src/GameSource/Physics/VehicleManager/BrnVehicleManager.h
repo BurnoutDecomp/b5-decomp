@@ -2951,21 +2951,33 @@ namespace Vehicle
     //   * anything else: the id itself.
     // The tree's hand-written `GetEntityId(RigidBodyId)` held exactly this body (a misattribution: that
     // member is a different function, see its declaration) and was never inlined.
+    //
+    // The owner test is a switch: PS3 0x7AB050..0x7AB06C and ARTIST 0x825E9228..0x825E9234 / 0x82634E18..0x82634E20
+    // compare the owner with signed `cmpwi` against 1 then 2 (an if / else-if over the u8 owner and the enum gives
+    // `cmplwi`). ARTIST's traffic arm then re-tests the owner unsigned (`cmplwi 2 ; bne`, 0x825E9238 / 0x82634E24):
+    // that is PhysicalTrafficManager::GetGlobalEntityIDFromPhysicsEntityID's own owner test.
+    //
+    // __forceinline: the universe holds no function of this name, so ARTIST has no out-of-line copy and expands it
+    // at every caller (AddRaceCarDeformationModel 0x825E9224.., SetRaceCarCrashing 0x82634E18.., 0x82634ED0.. and
+    // 0x826359D8..). The XDK keeps the streamed-assert body out of line under plain `inline` (D12; the same
+    // verified-baseline form DECISIONS D19's amendment allows with this evidence).
     // ==========================================================================================
-    inline CgsSceneManager::EntityId VehicleManager::GetGlobalEntityIDFromPhysicsEntityID(
+    __forceinline CgsSceneManager::EntityId VehicleManager::GetGlobalEntityIDFromPhysicsEntityID(
         CgsSceneManager::EntityId lEntityID)
     {
-        if (lEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
+        switch (lEntityID.GetOwner())
         {
+        case BrnWorld::E_ENTITYTYPE_RACECAR:
+            // Both ids go out in hex-once mode: ARTIST stores 2 at stream+4 before each u32 (0x825E92D8 / 0x825E92F0, and
+            // 0x82634E94 / 0x82634EA8 in SetRaceCarCrashing's copy).
             CGS_ASSERT_STREAM_AT(static_cast<u32>(maRaceCarEntityIDs[lEntityID.GetEntityIndex()]) == static_cast<u32>(lEntityID),
-                                 "Entity id " << static_cast<u32>(lEntityID)
+                                 "Entity id " << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(lEntityID)
                                  << " does not match stored entity id "
-                                 << static_cast<u32>(maRaceCarEntityIDs[lEntityID.GetEntityIndex()])
+                                 << CgsDev::E_PRINTMODE_HEXONCE << static_cast<u32>(maRaceCarEntityIDs[lEntityID.GetEntityIndex()])
                                  << "\n",
                                  CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 1985);
-        }
-        else if (lEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE)
-        {
+            break;
+        case BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE:
             return mPhysicalTrafficManager.GetGlobalEntityIDFromPhysicsEntityID(lEntityID);
         }
         return lEntityID;
