@@ -4,6 +4,8 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Network/Messages/BrnFburnChallengeSuccessMessage.cpp"
 #include "GameSource/Network/Messages/BrnFburnChallengeSuccessMessage.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameSource/Network/Utilities/BrnNetworkRounder.h"   // KF_NETWORK_DISTANCE_ACCURACY (BrnNetworkRounder.h:31)
+#include "rw/math/fpu/constants.h"                            // rw::math::fpu::MAX_FLOAT
 
 #include <xtl.h>
 
@@ -83,21 +85,18 @@ namespace BrnNetwork
 
     CgsNetwork::PackOrUnpackResult FburnChallengeSuccessMessage::PackOrUnpack()
     {
-        const CgsNetwork::PackOrUnpackResult lxBase = CgsNetwork::ReliableMessage::PackOrUnpack();
-        CgsNetwork::PackOrUnpackResult lxResult =
-            CgsNetwork::Message::PackOrUnpack(&miFramesSinceStart, 0, 0x7FFFFFFF) | lxBase;
+        // DWARF (_compile/BrnNetworkMessageUnity.cpp:654) lists lxResult (:103) and liIndex (:107) only. The
+        // score bounds are pooled literals, not named constants: ARTIST loads 0.0f from 0x82001CC0, FLT_MAX
+        // from 0x8208539C and the 0.005f resolution from 0x82085510 (hoisted into f30 / f31 across the loop).
+        CgsNetwork::PackOrUnpackResult lxResult = CgsNetwork::ReliableMessage::PackOrUnpack();
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&miFramesSinceStart, 0, 0x7FFFFFFF);
 
-        for (s32 liAction = 0; liAction < KI_NUM_ACTIONS; ++liAction)
+        for (s32 liIndex = 0; liIndex < KI_NUM_ACTIONS; ++liIndex)
         {
-            const CgsNetwork::PackOrUnpackResult lxSuccess =
-                CgsNetwork::Message::PackOrUnpack(&mabSuccessfulActions[liAction]) | lxResult;
-            const CgsNetwork::PackOrUnpackResult lxAccum =
-                CgsNetwork::Message::PackOrUnpack(&mabAccumulationThisFrame[liAction]) | lxSuccess;
-            const CgsNetwork::PackOrUnpackResult lxScore =
-                CgsNetwork::Message::PackOrUnpack(&mafActionScores[liAction],
-                                              KF_SUCCESS_SCORE_MIN, KF_SUCCESS_SCORE_MAX,
-                                              KF_SUCCESS_SCORE_RESOLUTION);
-            lxResult = lxScore | lxAccum;
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&mabSuccessfulActions[liIndex]);
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&mabAccumulationThisFrame[liIndex]);
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&mafActionScores[liIndex], 0.0f, rw::math::fpu::MAX_FLOAT,
+                                                          KF_NETWORK_DISTANCE_ACCURACY);
         }
         return lxResult;
     }

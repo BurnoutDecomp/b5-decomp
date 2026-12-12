@@ -11,6 +11,7 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"          // CgsDev::StrStream (streamed assert)
 #include "rw/math/vpu/vector3_operation.h"                              // Min / Max / Magnitude
 #include "rw/math/fpu/scalar_operation.h"                              // rw::math::fpu::Abs (the frame distance)
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"                          // rw::math::vpu::ASin / ATan2
 
 #include <cmath>   // native CRT sin/cos
 #include <xtl.h>
@@ -50,59 +51,6 @@ namespace CgsNetwork
 #define CGS_ARTIST_HEADER \
             "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/Messages/CgsMessage.h"
 
-        const f32 KF_ANGLE_PI      = 3.14159274f;
-        const f32 KF_ANGLE_HALF_PI = 1.57079637f;
-
-        // A vector shorter than this has no direction worth encoding.
-        const f32 KF_MIN_ANGLES_MAGNITUDE = 1.52587890625e-05f;   // 2^-16
-
-        // (No multiply-add helper: SetMatrixFromEulerAngles writes the four products
-        // as plain expressions, which the compiler fuses into fmadds/fmsubs as ARTIST
-        // 0x82870C64/0x82870C74 shows. An out-of-line helper here had no evidence and
-        // collided with CgsOldFrameConversionFunctions.cpp's in CgsNetworkUnity.)
-        //
-        //
-
-        // ARTIST 82881748..828817E4 and 82881B40..82881BB0: one reciprocal
-        // refinement, the original XboxMath arctangent, then VMX quadrant selects.
-        // This differs from XMVectorATan2's extra refinement/special-case policy.
-        XMVECTOR ATan2(XMVECTOR lvNumerator, XMVECTOR lvDenominator)
-        {
-            const XMVECTOR lvZero = __vspltisw(0);
-            const XMVECTOR lvOne = XMVectorReplicate(1.0f);
-            const XMVECTOR lvTrue = __vspltisw(-1);
-            const XMVECTOR lvSignMask = __vslw(lvTrue, lvTrue);
-            XMVECTOR lvReciprocal = __vrefp(lvDenominator);
-            const XMVECTOR lvError = __vnmsubfp(lvReciprocal, lvDenominator, lvOne);
-            lvReciprocal = __vmaddfp(lvReciprocal, lvError, lvReciprocal);
-            const XMVECTOR lvRatio = __vmaddfp(lvNumerator, lvReciprocal, lvZero);
-            const XMVECTOR lvAngle = XMVectorATan(lvRatio);
-            const XMVECTOR lvSign = __vand(lvNumerator, lvSignMask);
-            const XMVECTOR lvPi = __vor(XMVectorReplicate(KF_ANGLE_PI), lvSign);
-            const XMVECTOR lvHalfPi = __vor(XMVectorReplicate(KF_ANGLE_HALF_PI), lvSign);
-            const XMVECTOR lvNegative = __vcmpgtfp(lvZero, lvDenominator);
-            const XMVECTOR lvIsZero = __vcmpeqfp(lvZero, lvDenominator);
-            const XMVECTOR lvQuadrant = __vsel(lvAngle, __vaddfp(lvPi, lvAngle), lvNegative);
-            return __vsel(lvQuadrant, lvHalfPi, lvIsZero);
-        }
-
-        // ARTIST 828819E4..82881A3C / 82881AB4..82881AE8 performs TWO Newton
-        // steps. SDK6534's XMVector3Length/Normalize performs only one.
-        XMVECTOR ReciprocalSqrt(XMVECTOR lvLengthSquared)
-        {
-            const XMVECTOR lvOne = XMVectorReplicate(1.0f);
-            const XMVECTOR lvHalf = XMVectorReplicate(0.5f);
-            XMVECTOR lvEstimate = __vrsqrtefp(lvLengthSquared);
-            XMVECTOR lvSquared = __vmulfp(lvEstimate, lvEstimate);
-            XMVECTOR lvHalfEstimate = __vmulfp(lvEstimate, lvHalf);
-            XMVECTOR lvError = __vnmsubfp(lvLengthSquared, lvSquared, lvOne);
-            lvEstimate = __vmaddfp(lvHalfEstimate, lvError, lvEstimate);
-            lvSquared = __vmulfp(lvEstimate, lvEstimate);
-            lvHalfEstimate = __vmulfp(lvEstimate, lvHalf);
-            lvError = __vnmsubfp(lvLengthSquared, lvSquared, lvOne);
-            return __vmaddfp(lvHalfEstimate, lvError, lvEstimate);
-        }
-
         // Time between two frames at each rate, and the wrap of the 16-bit frame counter.
         const f32 KF_TIME_STEP_50HZ   = 0.0199999996f;
         const f32 KF_TIME_STEP_60HZ   = 0.0166666675f;
@@ -130,25 +78,23 @@ namespace CgsNetwork
     }
 
     // ---- GetVectorFromAngles @ 0x82870D78 --------------------------------------
-    // Builds a scaled direction vector from two angles. The X360 build evaluates
-    // sinf/cosf of the two angle args (the asm calls sin/cos on doubles and frsps
-    // each result back to f32), assembles the unit direction
-    //   ( cos(B)*cos(A), sin(B), cos(B)*sin(A), 0 )
-    // on the stack, splats the magnitude across all four lanes, multiplies
-    // (vmulfp128) and stores the 16-byte result through the output pointer. The
-    // final scale uses the original native VMX multiply, preserving all four lanes
-    // (lane0=x .. lane3=w), including the zero fourth lane.
-    void Message::GetVectorFromAngles(rw::math::vpu::Vector3* lpvOut,
-                                      f32 lfAngleA, f32 lfAngleB, f32 lfMagnitude)
+    // Builds a scaled direction vector from yaw and pitch: (cos(yaw) cos(pitch), sin(pitch), sin(yaw) cos(pitch)).
+    // DWARF CgsMessage.cpp:922..:924 lists lfX / lfY / lfZ and the calls rw::math::fpu::Sin / Cos,
+    // Vector3::Set and operator*= (_compile/CgsNetworkUnity.cpp:3467); ARTIST 0x82870D78 calls sin(pitch),
+    // sin(yaw), cos(pitch), cos(yaw), cos(pitch), Set()s the x / y / z lanes with a zero w and scales
+    // the vector by the splatted magnitude (vspltw / vmulfp128). No native-intrinsic or XMVECTOR code.
+    void Message::GetVectorFromAngles(rw::math::vpu::Vector3* lpVector,
+                                      f32 lfYaw, f32 lfPitch, f32 lfMagnitude)
     {
-        const f32 lfSinB = static_cast<f32>(sin(static_cast<double>(lfAngleB)));
-        const f32 lfSinA = static_cast<f32>(sin(static_cast<double>(lfAngleA)));
-        const f32 lfCosBForZ = static_cast<f32>(cos(static_cast<double>(lfAngleB)));
-        const f32 lfZ = lfCosBForZ * lfSinA;
-        const f32 lfCosA = static_cast<f32>(cos(static_cast<double>(lfAngleA)));
-        const f32 lfCosBForX = static_cast<f32>(cos(static_cast<double>(lfAngleB)));
-        const XMVECTOR lvDirection = { lfCosBForX * lfCosA, lfSinB, lfZ, 0.0f };
-        __stvx(__vmulfp(lvDirection, XMVectorReplicate(lfMagnitude)), lpvOut, 0);
+        f32 lfX;
+        f32 lfY;
+        f32 lfZ;
+
+        lfY = rw::math::fpu::Sin(lfPitch);
+        lfZ = rw::math::fpu::Sin(lfYaw) * rw::math::fpu::Cos(lfPitch);
+        lfX = rw::math::fpu::Cos(lfYaw) * rw::math::fpu::Cos(lfPitch);
+        lpVector->Set(lfX, lfY, lfZ);
+        *lpVector *= lfMagnitude;
     }
 
     // ---- SetMatrixFromEulerAngles ---------------------------------------------------
@@ -772,76 +718,87 @@ namespace CgsNetwork
     }
 
     // ---- GetEulerAnglesFromMatrix ---------------------------------------------------
-    // Roll, pitch and yaw of the rotation rows (each clamped to [-1, 1] first). Pitch is the
-    // arc-sine of the forward row's y; away from straight up / down, yaw comes from the
-    // forward row and roll from the side and up rows. At the poles yaw and roll are not
-    // separable: roll takes the whole turn and yaw is zero.
-    // Native XMVectorASin supplies the console polynomial; ATan2 above restores
-    // the original VMX reciprocal and quadrant operations.
-    void Message::GetEulerAnglesFromMatrix(const rw::math::vpu::Matrix44Affine& lMatrix,
+    // ARTIST 0x828815B0, DWARF CgsMessage.cpp:781..783 (locals lMatrix, lMinValue, lMaxValue; calls Max, Min, ASin, ATan2 and the
+    // lane negations operator-<X> / <Y> / <Z>). The matrix is copied (ARTIST stores its four rows at 0x80..0xB0(r1)), the three
+    // rotation rows are clamped to [-1, 1] (the Max of each row first, the Min after: ARTIST loads the rows and the bounds in that
+    // order), the pitch is the arc-sine of the forward row's y (XMVectorASin, the SDK's own function) and the yaw and roll are
+    // the vector ATan2 of the lane pairs. The pole arms put yaw at zero: pitch >= HALF_PI at 0x828818AC, pitch <= -HALF_PI at
+    // 0x82881864, the in-range arm falling through (the nested test is what lays them out in that order).
+    // STUCK 99.6: ARTIST reads HALF_PI from the second word after PI (lfs f31, 8(r9) at 0x828816F0): its plain-section table holds
+    // TWO_PI (0x820E8A5C) between PI and HALF_PI, which our unity does not emit while nothing reads TWO_PI (the rwmath constants
+    // are the sdk lane's: see the net r56 conductor requests).
+    void Message::GetEulerAnglesFromMatrix(const rw::math::vpu::Matrix44Affine& lMatrixArg,
                                            f32* lpfRollOut, f32* lpfPitchOut, f32* lpfYawOut)
     {
-        const XMVECTOR lvMinusOne = { -1.0f, -1.0f, -1.0f, 0.0f };
-        const XMVECTOR lvPlusOne = { 1.0f, 1.0f, 1.0f, 0.0f };
+        rw::math::vpu::Matrix44Affine lMatrix(lMatrixArg);
+        rw::math::vpu::Vector3 lMinValue(-1.0f, -1.0f, -1.0f);
+        rw::math::vpu::Vector3 lMaxValue(1.0f, 1.0f, 1.0f);
+
         CGS_ASSERT_AT(lpfRollOut && lpfPitchOut && lpfYawOut,
             "lpfRollOut && lpfPitchOut && lpfYawOut",
-            CGS_ARTIST_FILE, 828 /* ARTIST 0x82881680 */);
-        const XMVECTOR lvZAxis = __vminfp(__vmaxfp(__lvx(&lMatrix.zAxis, 0), lvMinusOne), lvPlusOne);
-        const XMVECTOR lvXAxis = __vminfp(__vmaxfp(__lvx(&lMatrix.xAxis, 0), lvMinusOne), lvPlusOne);
-        const XMVECTOR lvYAxis = __vminfp(__vmaxfp(__lvx(&lMatrix.yAxis, 0), lvMinusOne), lvPlusOne);
-        const f32 lfPitch = XMVectorASin(__vspltw(lvZAxis, 1)).x;
-        *lpfPitchOut = lfPitch;
-        const XMVECTOR lvTrue = __vspltisw(-1);
-        const XMVECTOR lvSign = __vslw(lvTrue, lvTrue);
-        if (!(lfPitch < KF_ANGLE_HALF_PI))
+            CGS_ARTIST_FILE, 828 /* ARTIST 0x82881668 */);
+
+        lMatrix.zAxis = rw::math::vpu::Max(lMatrix.zAxis, lMinValue);
+        lMatrix.xAxis = rw::math::vpu::Max(lMatrix.xAxis, lMinValue);
+        lMatrix.yAxis = rw::math::vpu::Max(lMatrix.yAxis, lMinValue);
+        lMatrix.zAxis = rw::math::vpu::Min(lMatrix.zAxis, lMaxValue);
+        lMatrix.xAxis = rw::math::vpu::Min(lMatrix.xAxis, lMaxValue);
+        lMatrix.yAxis = rw::math::vpu::Min(lMatrix.yAxis, lMaxValue);
+
+        *lpfPitchOut = rw::math::vpu::ASin(lMatrix.zAxis.GetY());
+        if (*lpfPitchOut < rw::math::fpu::HALF_PI)
         {
-            *lpfRollOut = ATan2(__vspltw(lvXAxis, 2), __vxor(__vspltw(lvYAxis, 2), lvSign)).x;
-            *lpfYawOut = 0.0f;
-        }
-        else if (!(lfPitch > -KF_ANGLE_HALF_PI))
-        {
-            *lpfRollOut = ATan2(__vxor(__vspltw(lvXAxis, 2), lvSign), __vspltw(lvYAxis, 2)).x;
-            *lpfYawOut = 0.0f;
+            if (*lpfPitchOut > -rw::math::fpu::HALF_PI)
+            {
+                *lpfYawOut = rw::math::vpu::ATan2(-lMatrix.zAxis.GetX(), lMatrix.zAxis.GetZ());
+                *lpfRollOut = rw::math::vpu::ATan2(-lMatrix.xAxis.GetY(), lMatrix.yAxis.GetY());
+            }
+            else
+            {
+                *lpfRollOut = rw::math::vpu::ATan2(-lMatrix.xAxis.GetZ(), lMatrix.yAxis.GetZ());
+                *lpfYawOut = 0.0f;
+            }
         }
         else
         {
-            *lpfYawOut = ATan2(__vxor(__vspltw(lvZAxis, 0), lvSign), __vspltw(lvZAxis, 2)).x;
-            *lpfRollOut = ATan2(__vxor(__vspltw(lvXAxis, 1), lvSign), __vspltw(lvYAxis, 1)).x;
+            *lpfRollOut = rw::math::vpu::ATan2(lMatrix.xAxis.GetZ(), -lMatrix.yAxis.GetZ());
+            *lpfYawOut = 0.0f;
         }
     }
 
-    // ARTIST 82881978: vmsum3fp, two-step reciprocal-square-root refinement,
-    // zero-length select, then normalization/clamp and the native ASin/ATan path.
-    void Message::GetAnglesFromVector(__vector4 lVector,
-                                      f32* lpfAngleAOut, f32* lpfAngleBOut, f32* lpfMagnitudeOut)
+    // ARTIST 0x82881978, DWARF CgsMessage.cpp:876..902 (locals lVector, lOneVector; calls Magnitude, IsSimilar, Normalize, Max, Min,
+    // ASin, ATan2, operator-). PS3 line sequence: :881 magnitude, :882 the IsSimilar test, :885/:886 the zero stores, :893 pitch,
+    // :894 the HALF_PI test, :896 yaw, :900 the zero yaw arm. A magnitude within SMALL_FLOAT (the rwmath constant, PS3 loads
+    // rw::math::fpu::SMALL_FLOAT) of zero gives zero pitch and yaw; otherwise the direction is normalised and clamped to
+    // [-1, 1], the pitch is its arc-sine and the yaw the vector ATan2 of z over x, zero at the poles (ARTIST lays the zero arm
+    // last, the `!=` test).
+    // STUCK 72.0: ARTIST reads PI and HALF_PI as one base register (r30 = PI, 0x820E8A58) with SMALL_FLOAT 0xC below it, all in
+    // the plain-section rwmath table (0x820E8A48..0x820E8A7C) that our unity lays out differently (constants in the sdk lane's
+    // headers); the register numbering of the saved vector registers differs after it.
+    void Message::GetAnglesFromVector(rw::math::vpu::Vector3 lVectorArg,
+                                      f32* lpfYaw, f32* lpfPitch, f32* lpfMagnitude)
     {
-        const XMVECTOR lvVector = lVector;
-        const XMVECTOR lvZero = __vspltisw(0);
-        const XMVECTOR lvLengthSquared = __vmsum3fp(lvVector, lvVector);
-        const XMVECTOR lvLength = __vmulfp(lvLengthSquared, ReciprocalSqrt(lvLengthSquared));
-        const XMVECTOR lvZeroLength = __vcmpeqfp(lvZero, lvLengthSquared);
-        const f32 lfMagnitude = __vsel(lvLength, lvZero, lvZeroLength).x;
-        *lpfMagnitudeOut = lfMagnitude;
-        if (!(fabsf(lfMagnitude) > KF_MIN_ANGLES_MAGNITUDE))
+        rw::math::vpu::Vector3 lVector;
+        rw::math::vpu::Vector3 lOneVector(1.0f, 1.0f, 1.0f);
+
+        *lpfMagnitude = rw::math::vpu::Magnitude(lVectorArg);
+        if (rw::math::vpu::IsSimilar(*lpfMagnitude, 0.0f, rw::math::fpu::SMALL_FLOAT))
         {
-            *lpfAngleBOut = 0.0f;
-            *lpfAngleAOut = 0.0f;
+            *lpfPitch = 0.0f;
+            *lpfYaw = 0.0f;
             return;
         }
-        const XMVECTOR lvPlusOne = { 1.0f, 1.0f, 1.0f, 0.0f };
-        const XMVECTOR lvTrue = __vspltisw(-1);
-        const XMVECTOR lvSign = __vslw(lvTrue, lvTrue);
-        const XMVECTOR lvMinusOne = __vxor(lvPlusOne, lvSign);
-        const XMVECTOR lvDirection = __vmulfp(lvVector, ReciprocalSqrt(lvLengthSquared));
-        const XMVECTOR lvUnit = __vminfp(__vmaxfp(lvDirection, lvMinusOne), lvPlusOne);
-        const f32 lfAngleB = XMVectorASin(__vspltw(lvUnit, 1)).x;
-        *lpfAngleBOut = lfAngleB;
-        if (fabsf(lfAngleB) == KF_ANGLE_HALF_PI)
+
+        lVector = rw::math::vpu::Min(rw::math::vpu::Max(rw::math::vpu::Normalize(lVectorArg), -lOneVector), lOneVector);
+        *lpfPitch = rw::math::vpu::ASin(lVector.GetY());
+        if (rw::math::vpu::Abs<float>(*lpfPitch) != rw::math::fpu::HALF_PI)
         {
-            *lpfAngleAOut = 0.0f;
-            return;
+            *lpfYaw = rw::math::vpu::ATan2(lVector.GetZ(), lVector.GetX());
         }
-        *lpfAngleAOut = ATan2(__vspltw(lvUnit, 2), __vspltw(lvUnit, 0)).x;
+        else
+        {
+            *lpfYaw = 0.0f;
+        }
     }
 
     // ---- GetTimeDiffWrapped16 -------------------------------------------------------

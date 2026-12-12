@@ -138,7 +138,9 @@ public:
     cMatrix* GetMatrices()          const { return mpMatrices; }
     cVector* GetVectorArray()       const { return mpVectors; }
     void SetMatrices(cMatrix* apMatrices) { mpMatrices = apMatrices; }
+    void SetVectorArray(cVector* apVectors) { mpVectors = apVectors; }    // DWARF ParticleBucket.h:114
     void SetpManagerNext(cParticleBucket* apNext) { mpManagerNext = apNext; }
+    cParticleBucket*& GetpManagerNext() { return mpManagerNext; }          // DWARF ParticleBucket.h:66
     void Init();
 
     // ParticleBucket.h:102 / :131 / :107 -- the occupancy bitmap, one bit per slot. The three

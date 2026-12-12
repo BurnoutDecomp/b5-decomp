@@ -237,45 +237,94 @@ cParticleBucket* cParticleBucketManager::AllocateBucket(u32 auCount, const cTime
 }
 
 // cParticleBucketManager::Free @ 0x8290F378
-void cParticleBucketManager::Free(cParticleBucket* apBucket)
+void cParticleBucketManager::Free(cParticleBucket* pBucket)
 {
-    if (!apBucket)
+    // DWARF ParticleBucketManager.cpp:230..:257 (SDKs/.../ParticleBucketManager.cpp dump): locals p_emitter (:246) and
+    // lpItem / lppLast (:254); calls GetMatrices / SetMatrices / SetVectorArray / GetEmitter / GetpManagerNext.
+    if (pBucket)
     {
-        return;
-    }
+        if (pBucket->GetMatrices())
+        {
+            MatrixBucketFree(pBucket->GetMatrices());
+            pBucket->SetMatrices(0);
+        }
 
-    // Release the matrix side array: clear its nibble (four vector-bit slots) in the map.
-    if (apBucket->mpMatrices)
+        if (pBucket->GetVectorArray())
+        {
+            VectorBucketFree(pBucket->GetVectorArray());
+            pBucket->SetVectorArray(0);
+        }
+
+        cParticleEmitter* p_emitter = pBucket->GetEmitter();
+        if (p_emitter)
+        {
+            p_emitter->BucketRemove(pBucket);
+        }
+
+        // Unlink from the used list, then push onto the head of the free list.
+        {
+            cParticleBucket *lpItem = mpUsed, **lppLast = &mpUsed;
+            for (; lpItem; lpItem = *lppLast)
+            {
+                if (lpItem == pBucket)
+                {
+                    break;
+                }
+                lppLast = &lpItem->GetpManagerNext();
+            }
+            if (lpItem)
+            {
+                *lppLast = lpItem->GetpManagerNext();
+                lpItem->GetpManagerNext() = 0;
+            }
+        }
+
+        pBucket->GetpManagerNext() = mpFree;
+        mpFree = pBucket;
+    }
+}
+
+// cParticleBucketManager::MatrixBucketFree (DWARF ParticleBucketManager.cpp:576, local lOffset): clear the matrix
+// bucket's nibble in the shared occupancy map. ARTIST expands it inside Free (0x8290F3A0..0x8290F3C8).
+void cParticleBucketManager::MatrixBucketFree(cMatrix* apMats)
+{
+    u32 lOffset = static_cast<u32>(reinterpret_cast<u8*>(apMats) - reinterpret_cast<u8*>(mpMatrices));
+    SetMatrixBucketActiveBit(lOffset / KU_MATRIX_BUCKET_STRIDE, 0);
+}
+
+// cParticleBucketManager::VectorBucketFree (DWARF ParticleBucketManager.cpp:629, local lOffset): clear the vector
+// bucket's bit in the shared occupancy map (ARTIST 0x8290F3E0..0x8290F408).
+void cParticleBucketManager::VectorBucketFree(cVector* apVecs)
+{
+    u32 lOffset = static_cast<u32>(reinterpret_cast<u8*>(apVecs) - reinterpret_cast<u8*>(mpMatrices));
+    SetVectorBucketActiveBit(lOffset / KU_VECTOR_BUCKET_STRIDE, 0);
+}
+
+// DWARF ParticleBucketManager.cpp:662, local lMask.
+void cParticleBucketManager::SetVectorBucketActiveBit(u32 aIndex, u32 aBit)
+{
+    u32 lMask = 1u << (31u - (aIndex & 0x1Fu));
+    if (aBit)
     {
-        u32 lMatIndex = static_cast<u32>(
-            reinterpret_cast<u8*>(apBucket->mpMatrices) - reinterpret_cast<u8*>(mpMatrices))
-            / KU_MATRIX_BUCKET_STRIDE;
-        u32 lMask = 0xF0000000u >> ((lMatIndex & 7u) * 4u);
-        mpVectorBucketActiveBits[lMatIndex >> 3] &= ~lMask;
-        apBucket->mpMatrices = 0;
+        mpVectorBucketActiveBits[aIndex >> 5] |= lMask;
     }
-
-    // Release the vector side array: clear its single bit in the map.
-    if (apBucket->mpVectors)
+    else
     {
-        u32 lVecIndex = static_cast<u32>(
-            reinterpret_cast<u8*>(apBucket->mpVectors) - reinterpret_cast<u8*>(mpMatrices))
-            / KU_VECTOR_BUCKET_STRIDE;
-        u32 lBit = 1u << (31u - (lVecIndex & 0x1Fu));
-        mpVectorBucketActiveBits[lVecIndex >> 5] &= ~lBit;
-        apBucket->mpVectors = 0;
+        mpVectorBucketActiveBits[aIndex >> 5] &= ~lMask;
     }
+}
 
-    // Tell the owning emitter to drop this bucket.
-    if (apBucket->mpEmitter)
+// A matrix bucket owns a nibble (four vector slots) of the map (ARTIST 0x8290F3A0..0x8290F3C8: 0xF0000000 >> ((i & 7) * 4)).
+void cParticleBucketManager::SetMatrixBucketActiveBit(u32 aIndex, u32 aBit)
+{
+    if (aBit)
     {
-        apBucket->mpEmitter->BucketRemove(apBucket);
+        mpVectorBucketActiveBits[aIndex >> 3] |= 0xF0000000u >> ((aIndex & 7u) * 4u);
     }
-
-    // Unlink from the used list, then push onto the head of the free list.
-    ListRemove(mpUsed, apBucket);
-    apBucket->mpManagerNext = mpFree;
-    mpFree = apBucket;
+    else
+    {
+        mpVectorBucketActiveBits[aIndex >> 3] &= ~(0xF0000000u >> ((aIndex & 7u) * 4u));
+    }
 }
 
 // cParticleBucketManager::VectorBucketAlloc @ 0x8290CDD8

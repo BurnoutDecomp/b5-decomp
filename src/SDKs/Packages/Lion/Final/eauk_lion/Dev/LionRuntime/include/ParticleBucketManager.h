@@ -91,6 +91,13 @@ public:
     // TU; declared here because AllocateBucket calls it for the heavyweight bucket type.
     cMatrix* MatrixBucketAlloc();
 
+    // DWARF ParticleBucketManager.h:60 / :62 / :81 / :84 -- the side-pool release and bitmap setters Free
+    // calls (ARTIST keeps no out-of-line copy of any of them: Free expands them).
+    void MatrixBucketFree(cMatrix* apMats);
+    void VectorBucketFree(cVector* apVecs);
+    void SetVectorBucketActiveBit(u32 aIndex, u32 aBit);
+    void SetMatrixBucketActiveBit(u32 aIndex, u32 aBit);
+
 private:
     // Reserve a raw bucket from the free/used lists (no side arrays), preferring the free
     // list and otherwise evicting the used bucket whose birth time is furthest from

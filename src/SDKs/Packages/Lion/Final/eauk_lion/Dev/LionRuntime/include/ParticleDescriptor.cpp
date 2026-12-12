@@ -370,22 +370,24 @@ cParticleDescriptor* cParticleDescriptor::Serialise(cLionSerialiser& aSer) const
 // @0x82913668 and UnRegister(descriptor,...) @0x829146D0 both call it, and both are on the link
 // as soon as the emitter manager is mounted.
 // ----------------------------------------------------------------------------
-u32 cParticleDescriptor::IsChildOf(const cParticleDescriptor& arOther) const
+u32 cParticleDescriptor::IsChildOf(const cParticleDescriptor& apParent) const
 {
-    const cParticleDescriptor* lpCurrent = this;
-    for (;;)
+    // DWARF ParticleDescriptor.cpp:613 lists the one local lRes. ARTIST's body is the recursive form: its tail call
+    // is the `b 0x82909768` at 0x8290978C, and being recursive it is never inlined (RegisterSubEmitter 0x829136B0
+    // and UnRegister call it).
+    u32 lRes = 0;
+    if (mpParent.Get() != 0)
     {
-        const cParticleDescriptor* lpParent = lpCurrent->mpParent.Get();
-        if (lpParent == 0)
+        if (mpParent.Get() == &apParent)
         {
-            return 0;
+            lRes = 1;
         }
-        if (lpParent == &arOther)
+        else
         {
-            return 1;
+            lRes = mpParent.Get()->IsChildOf(apParent);
         }
-        lpCurrent = lpParent;
     }
+    return lRes;
 }
 
 // DecFIGS ParticleDescriptor.cpp:862. ARTIST 0x8290D268 resets the current

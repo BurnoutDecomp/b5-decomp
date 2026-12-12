@@ -195,21 +195,25 @@ void cParticleMaterial::Relocate()
 // ----------------------------------------------------------------------------
 cParticleMaterial* cParticleMaterial::Serialise(cLionSerialiser& aSer) const
 {
-    if (this == 0)
-        return 0;
+    // DWARF (ParticleMaterial.cpp dump): locals lpMat and i only. ARTIST 0x8290E73C clears r3 (the result) before
+    // the null test of `this`, then fills the copy through the same pointer.
+    cParticleMaterial* lpMat = 0;
+    if (this != 0)
+    {
+        // DataStore returns the serialiser's untyped copy of the 0xA4-byte record (ARTIST 0x8290E754, li r5,0xa4);
+        // DWARF types lpMat as cParticleMaterial*, so the copy's address is read back as the record.
+        lpMat = reinterpret_cast<cParticleMaterial*>(aSer.DataStore(this, 164));
 
-    cParticleMaterial* lpCopy =
-        reinterpret_cast<cParticleMaterial*>(aSer.DataStore(this, 164));
+        lpMat->mpTextureName.Set(aSer.StringStore(mpTextureName.Get()));
+        lpMat->mpMeshName.Set(aSer.StringStore(mpMeshName.Get()));
+        lpMat->mpLayerGroupName.Set(aSer.StringStore(mpLayerGroupName.Get()));
+        lpMat->mpNormalMapName.Set(aSer.StringStore(mpNormalMapName.Get()));
 
-    lpCopy->mpTextureName.Set(aSer.StringStore(mpTextureName.Get()));
-    lpCopy->mpMeshName.Set(aSer.StringStore(mpMeshName.Get()));
-    lpCopy->mpLayerGroupName.Set(aSer.StringStore(mpLayerGroupName.Get()));
-    lpCopy->mpNormalMapName.Set(aSer.StringStore(mpNormalMapName.Get()));
+        for (u32 i = 0; i < 5; ++i)
+            lpMat->mpMeshNames[i].Set(aSer.StringStore(mpMeshNames[i].Get()));
+    }
 
-    for (u32 luIndex = 0; luIndex < 5; ++luIndex)
-        lpCopy->mpMeshNames[luIndex].Set(aSer.StringStore(mpMeshNames[luIndex].Get()));
-
-    return lpCopy;
+    return lpMat;
 }
 
 // ----------------------------------------------------------------------------

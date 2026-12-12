@@ -65,10 +65,25 @@ namespace vpu
     inline bool IsZero(VecFloat::InParam a, VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::EPSILON))
     {
         const VectorIntrinsic lCompare = __vcmpgtfp(Abs(a).mV, tolerance.mV);
+        // The control pattern and the packed result are two objects: ARTIST CgsNetwork::Message::GetAnglesFromVector reuses
+        // ONE 16-byte slot (0x60(r1)) for the pattern (0x82881A00..0x82881A18), the Magnitude's float conversion (stvx 0x82881A48,
+        // lfs 0x82881A50) and this result (0x82881A78, lwz 0x82881A7C), which the XDK pools only across separate objects
+        // with disjoint lifetimes, never inside a single array that stays live from the pattern's stores to the read-back.
         __declspec(align(16)) int lacBuffer[4] = { 0x0004080C, 0x0004080C, 0x0004080C, 0x0004080C };
         const VectorIntrinsic lPacked = __vperm(lCompare, lCompare, __lvx(lacBuffer, 0));
-        __stvx(lPacked, lacBuffer, 0);
-        return lacBuffer[0] == 0;
+        __declspec(align(16)) int lacResult[4];
+        __stvx(lPacked, lacResult, 0);
+        return lacResult[0] == 0;
+    }
+
+    // DecFIGS vpu/detail/ps3/ppu/scalar_operation_platform_inline.h:203 `IsSimilar(const float &, const float &, VecFloat)`, which
+    // DWARF _compile/CgsNetworkUnity.cpp:2771 lists beside Subtract(const float &, const float &) and IsZero(VecFloat, VecFloat):
+    // |a - b| is not above the tolerance. ARTIST CgsNetwork::Message::GetAnglesFromVector 0x82881A50..0x82881A84: the float
+    // difference (a - 0.0f folds away) is stored to a stack temporary, loaded back through lvewx / vspltw (VecFloat(const
+    // float&)), then vandc / vcmpgtfp / vperm as IsZero does.
+    inline bool IsSimilar(const float& lfA, const float& lfB, VecFloat::InParam tolerance)
+    {
+        return IsZero(Subtract(lfA, lfB), tolerance);
     }
 }
 }

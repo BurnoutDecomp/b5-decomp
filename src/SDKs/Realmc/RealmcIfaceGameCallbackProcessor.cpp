@@ -100,12 +100,10 @@ GameCallbackProcessor::GameCallbackProcessor(IGameInterface* pGameInterface,
 // ---------------------------------------------------------------------------
 void GameCallbackProcessor::ProcessMessage(RealmcCore::Response* pResponse)
 {
-    {
-        // Wrap the incoming response (AddRef) on the stack and post the
-        // (held message, response) pair onto the cross-thread queue.
-        RealmcCore::ResponsePtr lResponse(pResponse);
-        mpQueue->PostResponse(maMessage, lResponse);
-    }   // ~ResponsePtr here (Release) -- matches the X360 ordering
+    // Post the (held message, response) pair onto the cross-thread queue. ARTIST 0x82B543A8..0x82B543C0 passes the
+    // ResponsePtr constructor's returned address straight to PostResponse and releases it afterwards: the response
+    // wrapper is a temporary of the call expression (no DWARF for Realmc).
+    mpQueue->PostResponse(maMessage, RealmcCore::ResponsePtr(pResponse));
 
     // Reset the held message back to the shared empty message.
     maMessage = RealmcCore::MessagePtr::EMPTY_MESSAGE();

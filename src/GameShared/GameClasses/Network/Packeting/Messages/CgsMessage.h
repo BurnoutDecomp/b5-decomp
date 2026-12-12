@@ -230,21 +230,21 @@ namespace CgsNetwork
         // Build a scaled direction vector from two angles: the X360 build computes
         // (cos(B)*cos(A), sin(B), cos(B)*sin(A), 0) and scales it by lfMagnitude.
         // Static helper (writes the result through the output vector pointer).
-        static void GetVectorFromAngles(rw::math::vpu::Vector3* lpvOut,
-                                        f32 lfAngleA, f32 lfAngleB, f32 lfMagnitude);
+        static void GetVectorFromAngles(rw::math::vpu::Vector3* lpVector,
+                                        f32 lfYaw, f32 lfPitch, f32 lfMagnitude);
 
         // The rotation rows of an affine from roll / pitch / yaw (the translation row and
         // every w lane are left as they are), and back. Used by the matrix field primitive.
         static void SetMatrixFromEulerAngles(rw::math::vpu::Matrix44Affine* lpMatrix,
                                              f32 lfRoll, f32 lfPitch, f32 lfYaw);
-        // ARTIST 828815B0 receives the matrix address in r3 and outputs in r4-r6.
-        // Keep the indirect native contract while the generic matrix wrapper is recovered.
-        static void GetEulerAnglesFromMatrix(const rw::math::vpu::Matrix44Affine& lMatrix,
+        // DWARF CgsMessage.cpp:779: the matrix is a const reference (ARTIST 828815B0 receives its address in r3 and the
+        // three output pointers in r4-r6).
+        static void GetEulerAnglesFromMatrix(const rw::math::vpu::Matrix44Affine& lMatrixArg,
                                              f32* lpfRollOut, f32* lpfPitchOut, f32* lpfYawOut);
-        // ARTIST 82881978 receives the vector in v1 and output pointers in r3-r5.
-        // A plain four-float aggregate does not use that native register ABI.
-        static void GetAnglesFromVector(__vector4 lVector,
-                                        f32* lpfAngleAOut, f32* lpfAngleBOut, f32* lpfMagnitudeOut);
+        // DWARF CgsMessage.cpp:876: the vector is a rw::math::vpu::Vector3 by value (ARTIST 82881978
+        // receives it in v1, the output pointers in r3-r5).
+        static void GetAnglesFromVector(rw::math::vpu::Vector3 lVectorArg,
+                                        f32* lpfYaw, f32* lpfPitch, f32* lpfMagnitude);
         // ARTIST inlines the base reset for signal construction and player message teardown.
         void ResetMessageFields()
         {

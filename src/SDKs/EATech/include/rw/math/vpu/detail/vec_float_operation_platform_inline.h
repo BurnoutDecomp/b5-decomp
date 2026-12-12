@@ -25,6 +25,13 @@ namespace vpu
         return VecFloat(__vsubfp(a.mV, b.mV));
     }
 
+    // DWARF _compile/CgsNetworkUnity.cpp:2778 `Subtract(const float &, const float &)` (called by IsSimilar(const float &,
+    // const float &, VecFloat)): the difference is formed in the float registers and widened to a VecFloat.
+    inline VecFloat Subtract(const float& lfA, const float& lfB)
+    {
+        return VecFloat(lfA - lfB);
+    }
+
     inline VecFloat Mult(VecFloat::InParam a, VecFloat::InParam b)
     {
         return VecFloat(__vmulfp(a.mV, b.mV));
