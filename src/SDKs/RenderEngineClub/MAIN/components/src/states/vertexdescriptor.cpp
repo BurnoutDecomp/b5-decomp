@@ -40,30 +40,28 @@ const u8 gauVertexFormatDefaults[16 * 2] =
 D3DVertexDeclaration* VertexDescriptor::CreateD3DObject(VertexDescriptorData* lpData)
 {
     CGS_STATIC_ASSERT((sizeof(D3DVERTEXELEMENT9) == 12), "ARTIST SDK declaration stride");
-    D3DVERTEXELEMENT9 laElements[20];
+    // Sixteen elements and the terminator: ARTIST's frame is 0x140 (stwu 0x82B611A8), which holds exactly 17 declarations of 12 bytes,
+    // and every field is addressed through the array (indexed stores 0x82B61230..0x82B61248 for the terminator).
+    D3DVERTEXELEMENT9 laElements[17];
     u32 luIndex = 0;
     do
     {
-        const VertexElement& lrElement = lpData->maElements[luIndex];
-        D3DVERTEXELEMENT9& lrDeclaration = laElements[luIndex];
-        lrDeclaration.Stream = lrElement.muStream;
-        lrDeclaration.Offset = lrElement.muOffset;
-        lrDeclaration.Type = lrElement.muType;
-        lrDeclaration.Method = lrElement.mauTail[0];
-        lrDeclaration.Usage = lrElement.mauTail[1];
-        lrDeclaration.UsageIndex = lrElement.mauTail[2];
+        laElements[luIndex].Stream = lpData->maElements[luIndex].muStream;
+        laElements[luIndex].Offset = lpData->maElements[luIndex].muOffset;
+        laElements[luIndex].Type = lpData->maElements[luIndex].muType;
+        laElements[luIndex].Method = lpData->maElements[luIndex].mauTail[0];
+        laElements[luIndex].Usage = lpData->maElements[luIndex].mauTail[1];
+        laElements[luIndex].UsageIndex = lpData->maElements[luIndex].mauTail[2];
         ++luIndex;
     }
     while (luIndex < lpData->muElementCount);
 
-    D3DVERTEXELEMENT9& lrEnd = laElements[luIndex];
-    lrEnd.Stream = 0xFF;
-    lrEnd.Offset = 0;
-    lrEnd.Type = D3DDECLTYPE_UNUSED;
-    lrEnd.Method = D3DDECLMETHOD_DEFAULT;
-    lrEnd.Usage = D3DDECLUSAGE_POSITION;
-    lrEnd.UsageIndex = 0;
-    lpData->mpDeclaration = D3DDevice_CreateVertexDeclaration(laElements);
+    laElements[luIndex].Stream = 0xFF;
+    laElements[luIndex].Offset = 0;
+    laElements[luIndex].Type = D3DDECLTYPE_UNUSED;
+    laElements[luIndex].Method = D3DDECLMETHOD_DEFAULT;
+    laElements[luIndex].Usage = D3DDECLUSAGE_POSITION;
+    laElements[luIndex].UsageIndex = 0;    lpData->mpDeclaration = D3DDevice_CreateVertexDeclaration(laElements);
     return lpData->mpDeclaration;
 }
 

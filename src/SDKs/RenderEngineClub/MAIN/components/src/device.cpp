@@ -243,7 +243,10 @@ namespace renderengine
         gPresentationFences.previous = 0;
         InitializeGlobalBuffers();
         D3DDevice_SetVertexDeclaration(gpD3DDevice, 0);
-        RenderTargetState::Parameters lTargetParameters = { { gpDeviceColorBuffer, 0, 0, 0, gpDeviceDepthBuffer } };
+        RenderTargetState::Parameters lTargetParameters;
+        for (u32 i = 0; i < 4; ++i) lTargetParameters.targets[i] = 0;
+        lTargetParameters.targets[0] = gpDeviceColorBuffer;
+        lTargetParameters.targets[4] = gpDeviceDepthBuffer;
         rw::ResourceDescriptor lDescriptor(sizeof(RenderTargetState), 4);
         rw::Resource lResource = rw::ResourceAllocatorRegistry::GetDefaultAllocator()->Allocate(lDescriptor, 0);
         m_renderTargetState = RenderTargetState::Initialize(lResource, lTargetParameters);
@@ -328,10 +331,8 @@ namespace renderengine
     {
         D3DDevice* const lpDevice = gpD3DDevice;
         if (!gpDeviceDepthBuffer)
-            return D3DResource_IsSet(gpDeviceColorBuffer, lpDevice) != 0;
-        if (D3DResource_IsSet(gpDeviceColorBuffer, lpDevice))
-            return true;
-        return D3DResource_IsSet(gpDeviceDepthBuffer, lpDevice) != 0;
+            return 0 != D3DResource_IsSet(gpDeviceColorBuffer, lpDevice);
+        return D3DResource_IsSet(gpDeviceColorBuffer, lpDevice) || D3DResource_IsSet(gpDeviceDepthBuffer, lpDevice);
     }
 
     // ARTIST82B61A48: install the current native depth and colour surfaces.

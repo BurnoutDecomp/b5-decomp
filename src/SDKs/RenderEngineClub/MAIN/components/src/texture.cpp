@@ -248,34 +248,31 @@ void Texture::GetParameters(Parameters& parameters) const
 {
     XGTEXTURE_DESC desc;
     XGGetTextureDesc(const_cast<Texture*>(this), 0, &desc);
-    if (desc.ResourceType == D3DRTYPE_TEXTURE)
+    switch (desc.ResourceType)
     {
-        parameters.muDepth = 1;
+    case D3DRTYPE_TEXTURE:
         parameters.meType = TYPE_2D;
-    }
-    else if (desc.ResourceType == D3DRTYPE_VOLUMETEXTURE)
-    {
-        parameters.muDepth = desc.Depth;
-        parameters.meType = TYPE_3D;
-    }
-    else if (desc.ResourceType == D3DRTYPE_CUBETEXTURE)
-    {
         parameters.muDepth = 1;
-        parameters.meType = TYPE_CUBE;
-    }
-    else if (desc.ResourceType == D3DRTYPE_ARRAYTEXTURE)
-    {
+        break;
+    case D3DRTYPE_VOLUMETEXTURE:
+        parameters.meType = TYPE_3D;
         parameters.muDepth = desc.Depth;
+        break;
+    case D3DRTYPE_CUBETEXTURE:
+        parameters.meType = TYPE_CUBE;
+        parameters.muDepth = 1;
+        break;
+    case D3DRTYPE_ARRAYTEXTURE:
         parameters.meType = TYPE_ARRAY;
-    }
-    else if (desc.ResourceType == D3DRTYPE_LINETEXTURE)
-    {
+        parameters.muDepth = desc.Depth;
+        break;
+    case D3DRTYPE_LINETEXTURE:
         parameters.meType = TYPE_1D;
         parameters.muDepth = 1;
-    }
-    else
-    {
+        break;
+    default:
         parameters.meType = TYPE_NA;
+        break;
     }
     parameters.muFlags = 0;
     parameters.muWidth = desc.Width;
@@ -295,32 +292,67 @@ bool Texture::Lock(u32 flags, u32 level, u32 index, Locked& lockedRef)
 {
     Texture* texture = this;
     Locked* locked = &lockedRef;
-    Device::UnSetResource(texture);
+    // ARTIST 0x82B62B20: the zero is materialised before the UnSetResource call (`li r27,0`, 0x82B62B2C), so lockFlags is
+    // declared first. The type is tested by one decision tree over all five lock kinds (0x82B62B74..0x82B62B90, the volume
+    // case last), and every kind stores the pixel pointer, the stride and the slice stride in that order, which lets the
+    // compiler share the tail at 0x82B62C38.
     DWORD lockFlags = 0;
+    Device::UnSetResource(texture);
     if (!(flags & LOCK_WRITE) && XMemGetPageSize(reinterpret_cast<void*>(texture->Format.BaseAddress << GPU_TEXTURE_ADDRESS_SHIFT)) <= 4096)
         lockFlags = D3DLOCK_READONLY;
     const Type type = texture->GetType();
-    if (type == TYPE_3D)
+    switch (type)
     {
-        D3DLOCKED_BOX box;
-        D3DVolumeTexture_LockBox(reinterpret_cast<D3DVolumeTexture*>(texture), level, &box, 0, lockFlags);
-        locked->muSliceStride = box.SlicePitch;
-        locked->mpPixelData = box.pBits;
-        locked->muStride = box.RowPitch;
-    }
-    else if (type >= TYPE_1D && type <= TYPE_CUBE)
-    {
-        D3DLOCKED_RECT rect;
-        switch (type)
+    case TYPE_1D:
         {
-        case TYPE_1D: D3DLineTexture_LockRect(reinterpret_cast<D3DLineTexture*>(texture), level, &rect, 0, lockFlags); break;
-        case TYPE_2D: D3DTexture_LockRect(reinterpret_cast<D3DTexture*>(texture), level, &rect, 0, lockFlags); break;
-        case TYPE_ARRAY: D3DArrayTexture_LockRect(reinterpret_cast<D3DArrayTexture*>(texture), index, level, &rect, 0, lockFlags); break;
-        case TYPE_CUBE: D3DCubeTexture_LockRect(reinterpret_cast<D3DCubeTexture*>(texture), static_cast<D3DCUBEMAP_FACES>(index), level, &rect, 0, lockFlags); break;
+            D3DLOCKED_RECT rect;
+            // Texture derives from D3DBaseTexture (texture.h:13); the lock call takes the object itself (ARTIST 0x82B62C2C, this in r3).
+            D3DLineTexture_LockRect(reinterpret_cast<D3DLineTexture*>(texture), level, &rect, 0, lockFlags);
+            locked->mpPixelData = rect.pBits;
+            locked->muStride = rect.Pitch;
+            locked->muSliceStride = 0;
         }
-        locked->muSliceStride = 0;
-        locked->mpPixelData = rect.pBits;
-        locked->muStride = rect.Pitch;
+        break;
+    case TYPE_2D:
+        {
+            D3DLOCKED_RECT rect;
+            // Texture derives from D3DBaseTexture (texture.h:13); the lock call takes the object itself (ARTIST 0x82B62C10, this in r3).
+            D3DTexture_LockRect(reinterpret_cast<D3DTexture*>(texture), level, &rect, 0, lockFlags);
+            locked->mpPixelData = rect.pBits;
+            locked->muStride = rect.Pitch;
+            locked->muSliceStride = 0;
+        }
+        break;
+    case TYPE_ARRAY:
+        {
+            D3DLOCKED_RECT rect;
+            // Texture derives from D3DBaseTexture (texture.h:13); the lock call takes the object itself (ARTIST 0x82B62BF4, this in r3).
+            D3DArrayTexture_LockRect(reinterpret_cast<D3DArrayTexture*>(texture), index, level, &rect, 0, lockFlags);
+            locked->mpPixelData = rect.pBits;
+            locked->muStride = rect.Pitch;
+            locked->muSliceStride = 0;
+        }
+        break;
+    case TYPE_CUBE:
+        {
+            D3DLOCKED_RECT rect;
+            // Texture derives from D3DBaseTexture (texture.h:13); the lock call takes the object itself (ARTIST 0x82B62BD4, this in r3).
+            D3DCubeTexture_LockRect(reinterpret_cast<D3DCubeTexture*>(texture), static_cast<D3DCUBEMAP_FACES>(index), level, &rect, 0, lockFlags);
+            locked->mpPixelData = rect.pBits;
+            locked->muStride = rect.Pitch;
+            locked->muSliceStride = 0;
+        }
+        break;
+    case TYPE_3D:
+        {
+            D3DLOCKED_BOX box;
+            // Texture derives from D3DBaseTexture (texture.h:13); the lock call takes the object itself (ARTIST 0x82B62BA8, this in r3).
+            D3DVolumeTexture_LockBox(reinterpret_cast<D3DVolumeTexture*>(texture), level, &box, 0, lockFlags);
+            locked->mpPixelData = box.pBits;
+            locked->muStride = box.RowPitch;
+            locked->muSliceStride = box.SlicePitch;
+        }
+        break;
     }
     locked->mpTexture = texture;
     locked->muLockFlags = flags;

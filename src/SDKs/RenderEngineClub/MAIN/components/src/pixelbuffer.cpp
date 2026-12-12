@@ -5,6 +5,11 @@
 #include <xgraphics.h>
 #include <cstring>
 
+// D10 (the renderengine core is a size build, as texture.cpp / device.cpp): every ARTIST function of this file tests with the
+// record-form cr0 compare (PixelBuffer::Initialize `clrlwi. r11,r11,0x1f` 0x82B621DC and 0x82B622D4, Xbox2SetBaseEDRAM 0x82B60870),
+// so the pragma covers the whole file instead of the one region it opened before.
+#pragma optimize("s", on)
+
 namespace renderengine
 {
 namespace
@@ -40,7 +45,7 @@ PixelBuffer* PixelBuffer::Initialize(const rw::Resource& resource, const Paramet
     if (!(parameters.flags & FLAG_DONTALLOCATE))
     {
         const UINT size = XGSurfaceSize(parameters.width, parameters.height,
-            static_cast<D3DFORMAT>(parameters.format), static_cast<D3DMULTISAMPLE_TYPE>(parameters.multiSampleType));
+            static_cast<D3DFORMAT>(parameters.format), parameters.multiSampleType);
         u32 base = nextEDRAM;
         if (base + size > 0x800) base = 0;
         sdkParameters.Base = base;
@@ -49,24 +54,24 @@ PixelBuffer* PixelBuffer::Initialize(const rw::Resource& resource, const Paramet
         {
             u32 width = parameters.width;
             u32 height = parameters.height;
-            if (static_cast<s32>(parameters.multiSampleType) >= 1) height *= 2;
+            if (parameters.multiSampleType >= 1) height *= 2;
             if (parameters.multiSampleType == 2) width *= 2;
             const u32 tiles = (((width + 31) >> 5) * ((height + 15) >> 4)) & 0x7FFFFF;
             hierarchicalZSize = tiles;
-            if (tiles > 0xE10)
-                sdkParameters.HierarchicalZBase = ~0u;
-            else
+            if (tiles <= 0xE10)
             {
                 u32 zBase = nextHierarchicalZ;
                 if (zBase + tiles > 0xE10) zBase = 0;
-                sdkParameters.HierarchicalZBase = zBase;
                 nextHierarchicalZ = zBase + tiles;
+                sdkParameters.HierarchicalZBase = zBase;
             }
+            else
+                sdkParameters.HierarchicalZBase = ~0u;
         }
     }
     sdkParameters.ColorExpBias = parameters.colorExpBias;
     XGSetSurfaceHeader(parameters.width, parameters.height, static_cast<D3DFORMAT>(parameters.format),
-        static_cast<D3DMULTISAMPLE_TYPE>(parameters.multiSampleType), &sdkParameters, buffer, &hierarchicalZSize);
+        parameters.multiSampleType, &sdkParameters, buffer, &hierarchicalZSize);
     buffer->Fence = 0;
     buffer->BaseFlush = D3DFLUSH_INITIAL_VALUE;
     if (!(parameters.flags & FLAG_DONTALLOCATE)) buffer->Common |= D3DCOMMON_SURFACE_D3D_EDRAM_ALLOCATED;
@@ -76,14 +81,11 @@ PixelBuffer* PixelBuffer::Initialize(const rw::Resource& resource, const Paramet
 
 // ARTIST 82B60870. Both native surface kinds encode the EDRAM base at +1C.
 // ARTIST uses a CR0 test for the first surface type.
-#pragma optimize("s", on)
 void PixelBuffer::Xbox2SetBaseEDRAM(s16 base)
 {
     if (m_type == TYPE_RENDERTARGET || m_type == TYPE_DEPTHSTENCIL)
         ColorInfo.ColorBase = static_cast<u16>(base);
 }
-
-#pragma optimize("s", off)
 
 // ARTIST 82B60898.
 void PixelBuffer::Xbox2SetBaseHierarchicalZ(u32 base)
@@ -128,3 +130,7 @@ bool PixelBuffer::Xbox2ResolveTo(Texture* texture, u32 flags, u32 x, u32 y,
     return true;
 }
 }
+
+// The region is closed at the end of the unit: the compiler-generated helpers (vector constructor iterator) are emitted at the
+// optimisation state in effect at the end of the TU, and ARTIST's copy of the iterator is the speed form (0x821F0000).
+#pragma optimize("s", off)

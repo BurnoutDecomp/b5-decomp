@@ -22,7 +22,7 @@ public:
         u32 width;
         u32 height;
         PixelFormat format;
-        u32 multiSampleType;
+        D3DMULTISAMPLE_TYPE multiSampleType;
         s32 colorExpBias;
     };
 

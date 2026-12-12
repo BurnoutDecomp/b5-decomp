@@ -239,7 +239,11 @@ void GeneralAllocator::SetOption(int option, int nValue) // 82B4DF60, table 8214
         if (!nValue) mnCoreIncrementSize = 0x400000;
         else
         {
-            mnCoreIncrementSize = AlignUp(static_cast<unsigned int>(nValue) > mnPageSize ? nValue : mnPageSize, mnPageSize);
+            // ARTIST clamps the argument itself (`mr r30,r11`, 0x82B4E0F4), stores the clamped value (0x82B4E104) and then
+            // stores the aligned size over it (0x82B4E114); the new-core-size arm above has no such first store.
+            if (static_cast<unsigned int>(nValue) <= mnPageSize) nValue = mnPageSize;
+            mnCoreIncrementSize = nValue;
+            mnCoreIncrementSize = AlignUp(mnCoreIncrementSize, mnPageSize);
             if (mnCoreIncrementSize > mnNewCoreSize) mnCoreIncrementSize = mnNewCoreSize;
         }
         break;
@@ -445,22 +449,20 @@ GeneralAllocator::Chunk* GeneralAllocator::AddCoreInternal(size_t nMinSize) // 8
     if (nSize < mnNewCoreSize) nSize = AlignUp(mnNewCoreSize, mnPageSize);
     const size_t nReserved = nSize;
     void* pCore = malloc(nSize); // Original XDK CRT core acquisition, not the allocation engine.
+    // ARTIST's retry loop (0x82B4EF68..0x82B4EF84): shrink by a quarter, stop below the minimum, retry while the
+    // allocation fails; the test after the loop (0x82B4EF88, cr6) is a separate `if` from the first (cr0, 0x82B4EF60).
+    while (!pCore)
+    {
+        nSize = (3 * nSize) >> 2;
+        if (nSize < nMinimum) break;
+        pCore = malloc(nSize);
+    }
     if (!pCore)
     {
-        for (;;)
-        {
-            nSize = (3 * nSize) >> 2;
-            if (nSize < nMinimum) break;
-            pCore = malloc(nSize);
-            if (pCore) break;
-        }
-        if (!pCore)
-        {
-            nSize = nReserved;
-            pCore = MMapAllocInternal(nReserved, &nSize);
-            if (!pCore) return 0;
-            nFlags = 3;
-        }
+        nSize = nReserved;
+        pCore = MMapAllocInternal(nReserved, &nSize);
+        if (!pCore) return 0;
+        nFlags = 3;
     }
     CoreBlock* pBlock = static_cast<CoreBlock*>(pCore);
     pBlock->mnSize = nSize;

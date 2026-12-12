@@ -73,7 +73,7 @@ void Target::CreateColor(const Parameters& parameters)
     buffer.width = parameters.mu32Width;
     buffer.height = parameters.mu32Height;
     buffer.format = parameters.mBufferFormat;
-    buffer.multiSampleType = parameters.mu32MultiSampleFormat;
+    buffer.multiSampleType = static_cast<D3DMULTISAMPLE_TYPE>(parameters.mu32MultiSampleFormat);
     buffer.colorExpBias = 0;
     const rw::ResourceDescriptor descriptor = renderengine::PixelBuffer::GetResourceDescriptor(buffer);
     const rw::Resource resource = parameters.mpAllocator->DoAllocate(descriptor, 0);
@@ -109,7 +109,7 @@ void Target::CreateDepth(const Parameters& parameters)
     buffer.width = parameters.mu32Width;
     buffer.height = parameters.mu32Height;
     buffer.format = parameters.mBufferFormat;
-    buffer.multiSampleType = parameters.mu32MultiSampleFormat;
+    buffer.multiSampleType = static_cast<D3DMULTISAMPLE_TYPE>(parameters.mu32MultiSampleFormat);
     buffer.colorExpBias = 0;
     const rw::ResourceDescriptor descriptor = renderengine::PixelBuffer::GetResourceDescriptor(buffer);
     const rw::Resource resource = parameters.mpAllocator->DoAllocate(descriptor, 0);
