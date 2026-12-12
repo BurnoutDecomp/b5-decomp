@@ -106,13 +106,13 @@ public:
     explicit MatrixSimulationHelper(cMatrix* apMatrices) : mpMatrices(apMatrices) {}
 
     // X360 @0x8290DF28 (an export-set hole -- disassembled out of the image).
-    void UpdateLocatorVelocity(cParticleBucket* apBucket,
-                               const cParticleBehaviour* apBehaviour,
-                               const cParticleDescriptor* apDescriptor,
-                               const RenderedParticle* apParticle,
-                               u32 auOutIndex,
-                               u32 auSlot,
-                               const cMatrix& arLocatorMat);
+    void UpdateLocatorVelocity(cParticleBucket* lpBucket,
+                               const cParticleBehaviour& lpBhv,
+                               const cParticleDescriptor& emitter_descriptor,
+                               const RenderedParticle& lParticle,
+                               u32 lNewActiveParticleCount,
+                               u32 luIteratorIndex,
+                               const cMatrix& lParticleMatrix);
 
 private:
     cMatrix* mpMatrices;
@@ -126,13 +126,13 @@ public:
     // Inlined by the X360 into SimulateParticlesInBucketGeneral<VectorSimulationHelper>
     // @0x829123E0 (0x82912580..0x829125B4); re-outlined here per the project's
     // inlining-reversal rule, which is also what makes the three specialisations one template.
-    void UpdateLocatorVelocity(cParticleBucket* apBucket,
-                               const cParticleBehaviour* apBehaviour,
-                               const cParticleDescriptor* apDescriptor,
-                               const RenderedParticle* apParticle,
-                               u32 auOutIndex,
-                               u32 auSlot,
-                               const cMatrix& arLocatorMat);
+    void UpdateLocatorVelocity(cParticleBucket* lpBucket,
+                               const cParticleBehaviour& lpBhv,
+                               const cParticleDescriptor& emitter_descriptor,
+                               const RenderedParticle& lParticle,
+                               u32 lNewActiveParticleCount,
+                               u32 luIteratorIndex,
+                               const cMatrix& lParticleMatrix);
 
 private:
     cVector* mpVectors;
@@ -145,13 +145,13 @@ public:
 
     // Inlined by the X360 into SimulateParticlesInBucketGeneral<LocalSimulationHelper>
     // @0x82912610 (0x829128E4..0x829128FC).
-    void UpdateLocatorVelocity(cParticleBucket* apBucket,
-                               const cParticleBehaviour* apBehaviour,
-                               const cParticleDescriptor* apDescriptor,
-                               const RenderedParticle* apParticle,
-                               u32 auOutIndex,
-                               u32 auSlot,
-                               const cMatrix& arLocatorMat);
+    void UpdateLocatorVelocity(cParticleBucket* lpBucket,
+                               const cParticleBehaviour& lpBhv,
+                               const cParticleDescriptor& emitter_descriptor,
+                               const RenderedParticle& lParticle,
+                               u32 lNewActiveParticleCount,
+                               u32 luIteratorIndex,
+                               const cMatrix& lParticleMatrix);
 
 private:
     cMatrix* mpMatrices;

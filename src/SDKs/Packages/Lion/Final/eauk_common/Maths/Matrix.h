@@ -84,6 +84,32 @@ struct cMatrix
         wa.x = afX; wa.y = afY; wa.z = afZ; wa.w = 1.0f;
     }
 
+    // DWARF Matrix.h:89 `void SetTrans(cVector)`: the translation row from a vector, w forced to 1.
+    // ARTIST builds it with one vsel of two .rdata vectors, the select mask (FFFFFFFF x3, 0) at
+    // 0x820FEBD0 and splat(1.0f) at 0x820FEBE0 (cParticleEmitter::SimulateParticlesInBucketGeneral
+    // 0x8291219C..0x829121F4 and MatrixSimulationHelper::UpdateLocatorVelocity 0x8290DFC0..0x8290DFDC),
+    // not the scalar stores of SetTrans(FP32, FP32, FP32). The XDK does not pool a vector literal
+    // written as a brace initialiser or a union (it builds it with stores), so the two vectors are
+    // function-local constant arrays here and load with lvx.
+    void SetTrans(cVector avTrans)
+    {
+        static const __declspec(align(16)) u32 kauSelectXYZ[4] = {0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0u};
+        static const __declspec(align(16)) f32 kafOne[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+        __stvx(__vsel(__lvx(kafOne, 0), __lvx(&avTrans, 0), __lvx(kauSelectXYZ, 0)), &wa, 0);
+    }
+
+    // DWARF Matrix.h:107 `cMatrix& operator=(const cMatrix&)`: ARTIST copies a matrix as four lvx128 /
+    // stvx128 pairs (0x82912208..0x8291223C, 0x8290DF6C..0x8290DF90), where the aggregate copy this
+    // replaces is a loop of ld / std. Row by row through the vector registers.
+    cMatrix& operator=(const cMatrix& arOther)
+    {
+        __stvx(__lvx(&arOther.xa, 0), &xa, 0);
+        __stvx(__lvx(&arOther.ya, 0), &ya, 0);
+        __stvx(__lvx(&arOther.za, 0), &za, 0);
+        __stvx(__lvx(&arOther.wa, 0), &wa, 0);
+        return *this;
+    }
+
     // DWARF Matrix.h:176. Transpose of the upper-left 3x3; the w row and the w lanes are
     // carried through untouched. InitialiseParticle composes this with ApplyAxes below, and
     // the composition is what its asm actually emits: `out.x = m0*v.x + m1*v.y + m2*v.z`

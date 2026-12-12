@@ -47,7 +47,30 @@ public:
         E_BUCKET_HEAVY = 2,
     };
 
-    // mFlags bits the runtime tests here.
+    // DWARF ParticleDescriptor.h:43 eParticleDescriptorFlag: the authoring DO_* bits of mFlags.
+    enum eParticleDescriptorFlag
+    {
+        eDO_LIGHTING           = 1,
+        eDO_INTENSITY          = 2,
+        eDO_REPEAT             = 4,
+        eDO_CELLRENDER         = 8,
+        eDO_DYNAMICPLACE       = 16,
+        eDO_USE_MATRICES       = 32,
+        eDO_FACECAMERA         = 64,
+        eDO_WORLD_ACC          = 128,
+        eDO_IGNOREROT          = 256,
+        eDO_PHYSICS            = 512,
+        eDO_RGBA_INTERPOLANT   = 1024,
+        eDO_RGBA_VARIANCE      = 2048,
+        eDO_LOCATOR_INSTANCING = 4096,
+        eDO_TRIGGER_INSTANCING = 8192,
+        eDO_PREFORM            = 16384,
+        eDO_DISABLED           = 32768,
+        eDO_RIBBON             = 65536,
+    };
+
+    // mFlags bits the runtime tests here (the E_FLAG_ names the existing readers use; the same bits
+    // as eParticleDescriptorFlag above, retired reader by reader).
     enum Flags
     {
         // ⭐ THE GAME'S OWN TOKEN NAME (LionParticleParser.cpp:57, offset 32 == mFlags):
@@ -116,6 +139,11 @@ public:
     // they are inline by construction; they are re-outlined here to their DWARF names
     // rather than left as raw member reads at the call site.
     u32                Flags()    const { return mFlags; }
+    // DWARF ParticleDescriptor.h:185 `bool IsFlagSet(eParticleDescriptorFlag) const`, header-inline.
+    // ARTIST turns the single-bit test into a bool value (`rlwinm r10, r11, 0x1c, 0x1f, 0x1f` for
+    // eDO_DYNAMICPLACE at 0x82912100, `rlwinm r11, r11, 0x18, 0x1f, 0x1f` for eDO_IGNOREROT at
+    // 0x82912194) where a plain `(Flags() & bit) != 0` masks in place (`rlwinm ..,0,27,27`).
+    bool IsFlagSet(eParticleDescriptorFlag aFlag) const { return (mFlags & aFlag) != 0; }
     cParticleMaterial* Material() const { return mpMaterial; }
 
     // ---- serialise / relocate path (out-of-line in ARTIST; bodies in ParticleDescriptor's

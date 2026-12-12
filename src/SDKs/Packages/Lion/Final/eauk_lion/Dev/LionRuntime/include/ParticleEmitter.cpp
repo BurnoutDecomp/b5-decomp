@@ -977,9 +977,10 @@ void cParticleEmitter::SubEmitterInit(cParticleBucket* apBucket,
 // DWARF ParticleEmitter.cpp:1735..:1743 (SpawnSubEmitter(apBucket, aIndex, lCurrentLocatorTime)): locals lpDes (:1737, from
 // cParticleDescriptor::GetChild, ParticleDescriptor.h:117) and lpEmit (:1743); the PS3 line sequence (0xD47C18) is
 // `while (lpDes) { if (apBucket) { lpEmit = Register; if (lpEmit) { Init; Bind } } lpDes = lpDes->mpNext; }`.
-// STUCK 55.9 (132 B vs 140): ARTIST tests lpDes a second time inside the loop, right after the apBucket test (0x8291467C,
-// `cmplwi r30,0 ; beq` to the advance), and numbers this / apBucket / lpDes r29 / r28 / r30 (ours r30 / r29 / r28); the
-// `for` + `continue` form scores the same and the XDK removes the redundant test in every spelling tried.
+// ARTIST tests lpDes a second time inside the loop, right after the apBucket test (0x8291467C, `cmplwi r30,0 ; beq` to the
+// advance): the XDK removes that test from `if (apBucket)` in every spelling (while / for / continue), and keeps it only
+// when the source tests it (toy compiles, msgs/net-r60-toy.py: `while (d) { if (b != 0 && d != 0) ..}` compiles to the
+// five zero tests ARTIST has, in ARTIST's register numbering r29 / r28 / r30). The PS3 body has the single test.
 void cParticleEmitter::SpawnSubEmitter(cParticleBucket* apBucket,
                                        u32 auSlot,
                                        const cTime& arTime)
@@ -987,7 +988,7 @@ void cParticleEmitter::SpawnSubEmitter(cParticleBucket* apBucket,
     cParticleDescriptor* lpDes = mpDescriptor->GetChild();
     while (lpDes != 0)
     {
-        if (apBucket != 0)
+        if (apBucket != 0 && lpDes != 0)
         {
             cParticleEmitter* lpEmit = cParticleEmitterManager::Instance().RegisterSubEmitter(lpDes);
             if (lpEmit != 0)
@@ -2996,228 +2997,153 @@ void cParticleEmitter::Generate(const cTime& arTime)
 // dead-store elimination is visible from outside).
 // =================================================================================================
 
-namespace
+// -------------------------------------------------------------------------------------------------
+// DWARF ParticleEmitter.cpp:49 `void UpdateLocatorVelocity(const cParticleBehaviour& lpBhv, const
+// cParticleDescriptor& emitter_descriptor, const RenderedParticle& lParticle, cVector& position)`
+// (no `extern` in the dump: internal linkage; locals lvPosition :55, lvfDeltaTime :56, lScale :66).
+// ARTIST 0x8290D3B8 (95 instructions, an export hole, called out of line by 0x8290DF28 and by
+// the Vector kernel at 0x8291259C).
+//
+// Fade the particle's inherited LOCATOR VELOCITY contribution out over its life:
+//
+//     w =  1                                        while life <  mEmitterStartWeight
+//       =  1 - (life - start) / (end - start)       while life <  mEmitterEndWeight
+//       =  0                                        thereafter
+//     position += particle.mLocatorVel * (particle.mLocatorVel.w * w)
+//
+// GATES: cParticleBehaviour::mFlags & E_DO_EMITTER_WEIGHTING (0x2000000, `rlwinm r11, r11, 0,6,6`
+// @0x8290D3BC) AND cParticleDescriptor::mFlags & 0x10 (`rlwinm r11, r11, 0x1c,0x1f,0x1f` @0x8290D3CC).
+// The life measured is RenderedParticle::LifeScale() (`vspltw v10, v13, 1` off particle+0x60
+// @0x8290D408) and the factor is the velocity's own w lane (`vspltw v13, v11, 3` off particle+0x20).
+// -------------------------------------------------------------------------------------------------
+static void UpdateLocatorVelocity(const cParticleBehaviour& lpBhv,
+                                  const cParticleDescriptor& emitter_descriptor,
+                                  const RenderedParticle& lParticle,
+                                  cVector& position)
 {
-    // ---------------------------------------------------------------------------------------------
-    // sub_8290D3B8 (95 instructions) -- DO_EMITTER_WEIGHTING, the shared body of the Matrix and
-    // Vector helpers. Unnamed in the idb; named here for what it does.
-    //
-    // Fade the particle's inherited LOCATOR VELOCITY contribution out over its life:
-    //
-    //     w =  1                                        while life <  mEmitterStartWeight
-    //       =  1 - (life - start) / (end - start)       while life <  mEmitterEndWeight
-    //       =  0                                        thereafter
-    //     arAccumulator += particle.mLocatorVel * (particle.mLocatorVel.w * w)
-    //
-    // GATES, both of them: cParticleBehaviour::mFlags & E_DO_EMITTER_WEIGHTING (0x2000000,
-    // `rlwinm r11, r11, 0,6,6` @0x8290D3BC) AND cParticleDescriptor::mFlags &
-    // E_FLAG_NEEDS_BUCKET (0x10, `extrwi r11, r11, 1,27` @0x8290D3CC). Either clear and the
-    // accumulator is left exactly as it was.
-    //
-    // ⚠ THE LIFE IT MEASURES IS mvTimeScaleAndLifeScale.y (`vspltw v10, v13, 1` off particle+0x60
-    // @0x8290D408), i.e. RenderedParticle::LifeScale() -- not the age and not the time.
-    // ⚠ AND THE SCALE FACTOR IS THE VELOCITY'S OWN W LANE (`vspltw v13, v11, 3` off particle+0x20
-    // @0x8290D414), the "Plus" of the DWARF's Vector3Plus. mLocatorVel carries its own weight.
-    //
-    // The two arms are continuous at life == start (w == 1 both sides), which is what makes the
-    // reading safe rather than merely plausible; the console re-loads mEmitterStartWeight into the
-    // splat slot at 0x8290D48C precisely so the ramp starts from it.
-    // ---------------------------------------------------------------------------------------------
-    void ApplyEmitterWeighting(const cParticleBehaviour* apBehaviour,
-                               const cParticleDescriptor* apDescriptor,
-                               const RenderedParticle* apParticle,
-                               cVector& arAccumulator)
+    if ((lpBhv.mFlags & cParticleBehaviour::E_DO_EMITTER_WEIGHTING) == 0)
+        return;
+    if ((emitter_descriptor.Flags() & cParticleDescriptor::E_FLAG_NEEDS_BUCKET) == 0)
+        return;
+
+    // DWARF names the particle's life reading lvfDeltaTime (:56, a VecFloat: the splat of
+    // LifeScale() in v10, `vspltw v10, v13, 1` @0x8290D408) and the weight lScale (:66).
+    const f32 lvfDeltaTime = lParticle.LifeScale();
+
+    f32 lScale;
+    if (lpBhv.mEmitterStartWeight > lvfDeltaTime)           // vcmpgtfp. @0x8290D420
     {
-        if ((apBehaviour->mFlags & cParticleBehaviour::E_DO_EMITTER_WEIGHTING) == 0)
-            return;
-        if ((apDescriptor->Flags() & cParticleDescriptor::E_FLAG_NEEDS_BUCKET) == 0)
-            return;
-
-        const f32 lfStart = apBehaviour->mEmitterStartWeight;
-        const f32 lfLife  = apParticle->LifeScale();
-        const cVector& lrVel = apParticle->mLocatorVel;
-
-        f32 lfWeight;
-        if (lfStart > lfLife)                       // vcmpgtfp. @0x8290D420
-        {
-            lfWeight = 1.0f;
-        }
-        else
-        {
-            const f32 lfEnd = apBehaviour->mEmitterEndWeight;
-            if (lfEnd > lfLife)                     // vcmpgtfp. @0x8290D474
-            {
-                // asm 0x8290D490..0x8290D51C: t = (life - start) * (1 / (end - start)),
-                // then the weight is 1 - t (the `fsubs f0, f0, f13` at 0x8290D504 against the
-                // 1.0 flt_82001C98 already in f0).
-                const f32 lfT = (lfLife - lfStart) * (1.0f / (lfEnd - lfStart));
-                lfWeight = 1.0f - lfT;
-            }
-            else
-            {
-                lfWeight = 0.0f;                    // no contribution; the store below is a no-op
-            }
-        }
-
-        const f32 lfScale = lrVel.w * lfWeight;
-        arAccumulator.x = lrVel.x * lfScale + arAccumulator.x;
-        arAccumulator.y = lrVel.y * lfScale + arAccumulator.y;
-        arAccumulator.z = lrVel.z * lfScale + arAccumulator.z;
-        arAccumulator.w = lrVel.w * lfScale + arAccumulator.w;
+        lScale = 1.0f;
     }
+    else if (lpBhv.mEmitterEndWeight > lvfDeltaTime)        // vcmpgtfp. @0x8290D474
+    {
+        // asm 0x8290D490..0x8290D51C: t = (life - start) * (1 / (end - start)), the weight 1 - t
+        // (`fsubs f0, f0, f13` @0x8290D504 against the 1.0 at 0x82001C98).
+        lScale = 1.0f - (lvfDeltaTime - lpBhv.mEmitterStartWeight)
+                            * (1.0f / (lpBhv.mEmitterEndWeight - lpBhv.mEmitterStartWeight));
+    }
+    else
+    {
+        lScale = 0.0f;                                      // no contribution; the store below is a no-op
+    }
+
+    lScale = lParticle.mLocatorVel.w * lScale;
+    position.x = lParticle.mLocatorVel.x * lScale + position.x;
+    position.y = lParticle.mLocatorVel.y * lScale + position.y;
+    position.z = lParticle.mLocatorVel.z * lScale + position.z;
+    position.w = lParticle.mLocatorVel.w * lScale + position.w;
 }
 
 // -------------------------------------------------------------------------------------------------
 // MatrixSimulationHelper::UpdateLocatorVelocity  @ 0x8290DF28  (an EXPORT-SET HOLE -- no
 // 0x8290DF28.json; disassembled out of the image with tools/re/ppcdis.py + tools/re/vmx128.py)
-//
-// Publish the per-particle MATRIX this particle is drawn with, and advance its translation row by
-// the emitter-weighting blend:
+// DWARF ParticleEmitter.cpp:1936 (`cVector position`), PS3 lines 1935..1944.
 //
 //     mpMatrices[out] = apBucket->GetMatrices()[slot];             (four lvx128/stvx128 pairs,
 //                                                                   0x8290DF6C..0x8290DF90)
-//     v = mpMatrices[out].wa;                                      (the ld/std pair @0x8290DFA0)
-//     ApplyEmitterWeighting(bhv, des, particle, v);                (bl 0x8290D3B8 @0x8290DFB0)
-//     mpMatrices[out].wa = (v.x, v.y, v.z, 1);                     (vsel with unk_820FEBD0 /
-//                                                                   unk_820FEBE0 @0x8290DFD8)
+//     cVector position = mpMatrices[out].wa;                       (the ld/std pair @0x8290DFA0)
+//     UpdateLocatorVelocity(bhv, des, particle, position);         (bl 0x8290D3B8 @0x8290DFB0)
+//     mpMatrices[out].SetTrans(position);                          (vsel with the .rdata vectors
+//                                                                   0x820FEBD0 / 0x820FEBE0 @0x8290DFD8)
 //     apBucket->GetMatrices()[slot] = mpMatrices[out];             (four more pairs, 0x8290DFF0..)
 //
-// ⚠ THE WRITE-BACK TO THE BUCKET IS REAL AND IS THE POINT: the blend is CUMULATIVE, so the
-// particle's own matrix carries the accumulated locator drift from frame to frame. Dropping it
-// (an easy "the helper only publishes" tidy-up) would restart the drift every frame and the
-// exhaust plume would stop trailing behind the car.
-//
-// ⚠ unk_820FEBD0 == (FFFFFFFF, FFFFFFFF, FFFFFFFF, 0) and unk_820FEBE0 == splat4(1.0), both read
-// out of the image, so the vsel is "xyz from the blend, w forced to 1" -- an affine translation
-// row. A stray w here would translate on every later multiply.
-//
-// ⚠ THE LOCATOR MATRIX (the 8th argument, r10) IS READ BY NOTHING in this body. The register is
-// set by the caller @0x82912364 and never touched again; stated rather than dropped, the same
-// call ParentMatrixCurrentBuild's r7 and QuadDraw's fifth parameter got.
+// The write-back to the bucket is real: the blend is cumulative. The locator matrix (the 8th
+// argument, r10) is read by nothing in this body.
 // -------------------------------------------------------------------------------------------------
-void MatrixSimulationHelper::UpdateLocatorVelocity(cParticleBucket* apBucket,
-                                                   const cParticleBehaviour* apBehaviour,
-                                                   const cParticleDescriptor* apDescriptor,
-                                                   const RenderedParticle* apParticle,
-                                                   u32 auOutIndex,
-                                                   u32 auSlot,
-                                                   const cMatrix& /*arLocatorMat*/)
+inline void MatrixSimulationHelper::UpdateLocatorVelocity(cParticleBucket* lpBucket,
+                                                   const cParticleBehaviour& lpBhv,
+                                                   const cParticleDescriptor& emitter_descriptor,
+                                                   const RenderedParticle& lParticle,
+                                                   u32 lNewActiveParticleCount,
+                                                   u32 luIteratorIndex,
+                                                   const cMatrix& /*lParticleMatrix*/)
 {
-    cMatrix* const lpBucketMatrices = apBucket->GetMatrices();
+    mpMatrices[lNewActiveParticleCount] = lpBucket->GetMatrices()[luIteratorIndex];
 
-    mpMatrices[auOutIndex] = lpBucketMatrices[auSlot];
+    cVector position = mpMatrices[lNewActiveParticleCount].wa;
+    ::UpdateLocatorVelocity(lpBhv, emitter_descriptor, lParticle, position);
+    mpMatrices[lNewActiveParticleCount].SetTrans(position);
 
-    cVector lvTranslation = mpMatrices[auOutIndex].wa;
-    ApplyEmitterWeighting(apBehaviour, apDescriptor, apParticle, lvTranslation);
-
-    mpMatrices[auOutIndex].wa.x = lvTranslation.x;
-    mpMatrices[auOutIndex].wa.y = lvTranslation.y;
-    mpMatrices[auOutIndex].wa.z = lvTranslation.z;
-    mpMatrices[auOutIndex].wa.w = 1.0f;
-
-    lpBucketMatrices[auSlot] = mpMatrices[auOutIndex];
+    lpBucket->GetMatrices()[luIteratorIndex] = mpMatrices[lNewActiveParticleCount];
 }
 
 // -------------------------------------------------------------------------------------------------
-// VectorSimulationHelper::UpdateLocatorVelocity -- inlined by the X360 into
-// SimulateParticlesInBucketGeneral<VectorSimulationHelper> @0x82912580..0x829125B4; re-outlined
-// here per the project's inlining-reversal rule (and because that is what makes the three
-// specialisations one template).
-//
-// The same three steps as the Matrix helper, on the bucket's cVector side array rather than the
-// translation row of a matrix:
+// VectorSimulationHelper::UpdateLocatorVelocity -- ARTIST keeps no copy; it expands into
+// SimulateParticlesInBucketGeneral<VectorSimulationHelper> @0x82912580..0x829125B4 with the free
+// UpdateLocatorVelocity still an out-of-line `bl 0x8290D3B8` (the same function the Matrix helper
+// calls). The same three steps on the bucket's cVector side array:
 //     mpVectors[out] = apBucket->GetVectorArray()[slot];     (lvx128 v0, r26, r11 / stvx128 r28)
-//     ApplyEmitterWeighting(bhv, des, particle, mpVectors[out]);
+//     UpdateLocatorVelocity(bhv, des, particle, mpVectors[out]);
 //     apBucket->GetVectorArray()[slot] = mpVectors[out];     (stvx128 v0, r26, r11)
-//
-// ⚠ NO W FORCE HERE, and the asymmetry is the console's: the matrix arm rebuilds an affine
-// translation row (w := 1) because it is writing a matrix; the vector arm stores the blended
-// vector verbatim, w lane included.
+// There is no w force here, as the matrix arm's SetTrans has.
 // -------------------------------------------------------------------------------------------------
-void VectorSimulationHelper::UpdateLocatorVelocity(cParticleBucket* apBucket,
-                                                   const cParticleBehaviour* apBehaviour,
-                                                   const cParticleDescriptor* apDescriptor,
-                                                   const RenderedParticle* apParticle,
-                                                   u32 auOutIndex,
-                                                   u32 auSlot,
-                                                   const cMatrix& /*arLocatorMat*/)
+inline void VectorSimulationHelper::UpdateLocatorVelocity(cParticleBucket* lpBucket,
+                                                   const cParticleBehaviour& lpBhv,
+                                                   const cParticleDescriptor& emitter_descriptor,
+                                                   const RenderedParticle& lParticle,
+                                                   u32 lNewActiveParticleCount,
+                                                   u32 luIteratorIndex,
+                                                   const cMatrix& /*lParticleMatrix*/)
 {
-    cVector* const lpBucketVectors = apBucket->GetVectorArray();
-
-    mpVectors[auOutIndex] = lpBucketVectors[auSlot];
-    ApplyEmitterWeighting(apBehaviour, apDescriptor, apParticle, mpVectors[auOutIndex]);
-    lpBucketVectors[auSlot] = mpVectors[auOutIndex];
+    mpVectors[lNewActiveParticleCount] = lpBucket->GetVectorArray()[luIteratorIndex];
+    ::UpdateLocatorVelocity(lpBhv, emitter_descriptor, lParticle, mpVectors[lNewActiveParticleCount]);
+    lpBucket->GetVectorArray()[luIteratorIndex] = mpVectors[lNewActiveParticleCount];
 }
 
 // -------------------------------------------------------------------------------------------------
 // LocalSimulationHelper::UpdateLocatorVelocity -- inlined by the X360 into
-// SimulateParticlesInBucketGeneral<LocalSimulationHelper> @0x829128E4..0x829128FC.
-//
-// A bucket with NEITHER side array: every particle in it is drawn against the emitter's own
-// locator transform, so the helper just publishes that same 64 bytes per emitted particle. The
-// console parks the four rows in v126/v125/v124/v127 before the loop (0x8291282C..0x82912850,
-// which is why this specialisation is the one that calls __savevmx_124) and stores them with the
-// four `stvx128 v126, r30, r19` / `v125, r30, r20` / `v124, r0, r30` / `v127, r30, r16` at
-// r30 == &mpMatrices[out] + 0x20 with r19/r20/r16 == -0x20/-0x10/+0x10 -- i.e. rows 0/1/2/3 in
-// order, then `addi r30, r30, 0x40`.
-//
-// ⚠ It touches NEITHER the bucket NOR the emitter-weighting blend. There is no side array to
-// accumulate into, so DO_EMITTER_WEIGHTING has no effect on a light bucket. That is in the binary.
+// SimulateParticlesInBucketGeneral<LocalSimulationHelper> @0x829128E4..0x829128FC: a bucket with
+// NEITHER side array publishes the emitter's own locator transform (four `stvx128 v126/v125/v124/
+// v127` of the rows the prologue parked in v124..v127) and touches neither the bucket nor the
+// weighting blend.
 // -------------------------------------------------------------------------------------------------
-void LocalSimulationHelper::UpdateLocatorVelocity(cParticleBucket* /*apBucket*/,
-                                                  const cParticleBehaviour* /*apBehaviour*/,
-                                                  const cParticleDescriptor* /*apDescriptor*/,
-                                                  const RenderedParticle* /*apParticle*/,
-                                                  u32 auOutIndex,
-                                                  u32 /*auSlot*/,
-                                                  const cMatrix& arLocatorMat)
+inline void LocalSimulationHelper::UpdateLocatorVelocity(cParticleBucket* /*lpBucket*/,
+                                                  const cParticleBehaviour& /*lpBhv*/,
+                                                  const cParticleDescriptor& /*emitter_descriptor*/,
+                                                  const RenderedParticle& /*lParticle*/,
+                                                  u32 lNewActiveParticleCount,
+                                                  u32 /*luIteratorIndex*/,
+                                                  const cMatrix& lParticleMatrix)
 {
-    mpMatrices[auOutIndex] = arLocatorMat;
+    mpMatrices[lNewActiveParticleCount] = lParticleMatrix;
 }
 
 // -------------------------------------------------------------------------------------------------
 // cParticleEmitter::SimulateParticlesInBucketGeneral<T>
 //   @0x829120C0 <Matrix> / @0x829123E0 <Vector> / @0x82912610 <Local>
-//   (DWARF ParticleEmitter.cpp:782 / :914 / :1048)
+//   (DWARF ParticleEmitter.cpp:2003; locals :2012 .. :2073; the PS3 statements 2006 .. 2097)
 //
-// FOUR WAYS TO BUILD THE LOCATOR TRANSFORM, in the console's own order (0x829120F8..0x8291223C):
-//   1. descriptor E_FLAG_NEEDS_BUCKET (0x10)  -> IDENTITY. Sixteen scalar stores of
-//      flt_82001C98 (1.0) / flt_82001CC0 (0.0), both read out of the image.
-//   2. emitter KU_FLAG_SUB_EMITTER (0x8)      -> ParentMatrixCurrentBuild: re-derive where the
-//      PARENT particle is this frame, because a sub-emitter's parent is stored nowhere.
-//      ⚠ It rides the f32-eats-a-GPR pattern -- `lfs f1, 0x1AC(r29)` is mDt in f1 and r7 is
-//      lCurrentLocatorTime, with r6 skipped. See ParentMatrixCurrentBuild's own note.
-//   3. descriptor E_FLAG_IGNORE_ROT (0x100)   -> identity ROTATION, the binding locator's
-//      TRANSLATION. The console does it with a vsel of unk_820FEBD0 (FFFFFFFF x3, 0) between
-//      lBindingsLocatorMat.wa and unk_820FEBE0 (splat4(1.0)), i.e. exactly SetTrans's w := 1.
-//   4. otherwise                              -> the binding locator verbatim (four lvx128/
-//      stvx128 pairs, 0x82912208..0x8291223C).
-//
-// THEN, once per bucket:
-//   * a 64-byte copy of the bucket's random seed onto the stack (the 8-iteration ld/std loop
-//     @0x82912250) -- the per-slot draws advance the COPY, so the bucket's own stream is not
-//     disturbed by rendering;
-//   * two lanes of mPrecalculatedParticleBuildData.mvDeltaTimeAndCurrentTime are refreshed:
-//     lane 0 := mDt (`lvlx v0, r29, 0x1AC` + `vrlimi128 v12, v0, 8, 0`) and lane 1 :=
-//     aTime's tick count in SECONDS (`fcfid` + `frsp` + `* flt_82F369A8`, and flt_82F369A8 is
-//     1/3000 -- the Lion clock is 3000 ticks per second, the same divisor Generate's
-//     millisecond arithmetic uses). The member's DWARF name says exactly that.
-//
-// THEN, per slot 0..15:
-//   * skip the slot unless its occupancy bit is set;
-//   * advance the seed copy one Park-Miller step (cParticleRandomSeed::Update), take a COPY of
-//     it, and Offset that copy by the particle's BIRTH TIME in ticks
-//     (`lfs f13, 0xDC(r28)` == nucleus.BirthTime(), `* flt_820FEC3C` == 3000.0, `fctidz`).
-//     ⭐ That is what makes a particle's random stream a function of WHEN IT WAS BORN rather
-//     than of what order the bucket happens to be walked in -- so a particle looks the same on
-//     every frame of its life, and a replay reproduces it.
-//   * ParticleBuild, and switch on its three-valued result: ALIVE -> publish through the helper
-//     and take the next output slot; DEAD -> retire the slot; NOT-BORN-YET -> nothing.
-//
-// AND FINALLY: a bucket whose last particle just died is handed straight back to the pool
-// (cParticleBucketManager::Free, `lwz r11, 0x54(r24)` + `bne` @0x829123B8). The render pass is
-// where buckets are recycled, which is why an emitter that is not being rendered leaks none --
-// its buckets are simply never walked.
+// The locator transform every particle is simulated against, four ways (0x829120F8..0x8291223C):
+//   1. descriptor flag 0x10 (eDO_DYNAMICPLACE)  -> identity.
+//   2. emitter KU_FLAG_SUB_EMITTER (0x8)        -> ParentMatrixCurrentBuild (mDt in f1, r6 skipped).
+//   3. descriptor flag 0x100 (eDO_IGNOREROT)    -> identity with the bindings locator's
+//      translation: SetTrans(cVector) is the vsel of the .rdata vectors 0x820FEBD0 / 0x820FEBE0.
+//   4. otherwise                                -> the bindings locator verbatim (cMatrix::operator=).
+// Then the bucket's seed is copied (lIteratorSeed), the two lanes of the build data are
+// refreshed (X := mDt, Y := the time in seconds), and each active slot advances the seed copy
+// one step, takes BuildSeed's copy of it offset by the particle's birth time, builds the
+// particle and publishes it through the helper (alive), retires the slot (dead) or does
+// nothing (not born yet). A bucket left empty goes back to the pool.
 // -------------------------------------------------------------------------------------------------
 template <class T>
 u32 cParticleEmitter::SimulateParticlesInBucketGeneral(T lHelper,
@@ -3227,79 +3153,77 @@ u32 cParticleEmitter::SimulateParticlesInBucketGeneral(T lHelper,
                                                        const cTime& lCurrentLocatorTime,
                                                        const cMatrix& lBindingsLocatorMat)
 {
-
     if (lpBucket->IsEmpty())
     {
         return 0;
     }
 
-    // ---- the transform every particle in this bucket is simulated against --------------------
-    cMatrix lLocatorMat;
-    const u32 luDescriptorFlags = mpDescriptor->Flags();
+    cMatrix lParticleMatrix;
 
-    if ((luDescriptorFlags & cParticleDescriptor::E_FLAG_NEEDS_BUCKET) != 0)
+    if (mpDescriptor->IsFlagSet(cParticleDescriptor::eDO_DYNAMICPLACE))
     {
-        lLocatorMat.BuildIdentity();
+        lParticleMatrix.BuildIdentity();
     }
     else if ((mFlags & KU_FLAG_SUB_EMITTER) != 0)
     {
-        ParentMatrixCurrentBuild(lLocatorMat, aTime, mDt, lCurrentLocatorTime);
+        ParentMatrixCurrentBuild(lParticleMatrix, aTime, mDt, lCurrentLocatorTime);
     }
-    else if ((luDescriptorFlags & cParticleDescriptor::E_FLAG_IGNORE_ROT) != 0)
+    else if (mpDescriptor->IsFlagSet(cParticleDescriptor::eDO_IGNOREROT))
     {
-        lLocatorMat.BuildIdentity();
-        lLocatorMat.SetTrans(lBindingsLocatorMat.wa.x,
-                             lBindingsLocatorMat.wa.y,
-                             lBindingsLocatorMat.wa.z);
+        lParticleMatrix.BuildIdentity();
+        lParticleMatrix.SetTrans(lBindingsLocatorMat.GetAxisW());
     }
     else
     {
-        lLocatorMat = lBindingsLocatorMat;
+        lParticleMatrix = lBindingsLocatorMat;
     }
 
-    // ---- the bucket's seed, copied so the draw does not disturb the bucket's own stream ------
-    cParticleRandomSeed lBucketSeed = lpBucket->GetRandomSeed();
+    cParticleRandomSeed lIteratorSeed = lpBucket->GetRandomSeed();
 
-    // ---- this frame's two build-data lanes (asm 0x82912284..0x829122D4) ----------------------
-    mPrecalculatedParticleBuildData.mvDeltaTimeAndCurrentTime.SetX(mDt);
-    mPrecalculatedParticleBuildData.mvDeltaTimeAndCurrentTime.SetY(aTime.GetTimeSeconds());
+    u32 lNewActiveParticleCount = 0;
 
-    sParticleNucleus* const laNuclei = lpBucket->GetParticles();
+    const cParticleDescriptor& lEmitterDescriptor = *mpDescriptor;
+    const cParticleBehaviour& lBehaviour = *mpCurrentBehaviour;
+    const ParticleBuildData& lPBData = mPrecalculatedParticleBuildData;
 
-    u32 luOutCount = 0;
-    for (u32 luSlot = 0; luSlot < cParticleBucket::KU_MAX_PARTICLES; ++luSlot)
+    // asm 0x82912284..0x829122D4: lane 0 := mDt (`lvlx` of mDt + `vrlimi128`), lane 1 := the
+    // time in seconds (`fcfid` + `frsp` + `* flt_82F369A8`).
+    rw::math::vpu::VecFloat lvfCurrentTime(aTime.GetTimeSeconds());
+    rw::math::vpu::VecFloat lvfDeltaTime(mDt);
+    mPrecalculatedParticleBuildData.mvDeltaTimeAndCurrentTime.SetX(lvfDeltaTime);
+    mPrecalculatedParticleBuildData.mvDeltaTimeAndCurrentTime.SetY(lvfCurrentTime);
+
+    for (u32 luParticleIndex = 0; luParticleIndex < cParticleBucket::KU_MAX_PARTICLES; ++luParticleIndex)
     {
-        if (!lpBucket->IsParticleActive(luSlot))
+        if (!lpBucket->IsParticleActive(luParticleIndex))
         {
             continue;
         }
 
-        lBucketSeed.Update();
+        lIteratorSeed.Update();
 
-        cParticleRandomSeed lParticleSeed = BuildSeed(laNuclei[luSlot], lBucketSeed);
+        sParticleNucleus& lParticleNucleus = lpBucket->GetNucleus(luParticleIndex);
+        RenderedParticle& lParticle = laSimulatedParticles[lNewActiveParticleCount];
 
-        const EParticleBuildResult leResult =
-            ParticleBuild(laSimulatedParticles[luOutCount],
-                          lParticleSeed,
-                          laNuclei[luSlot],
-                          *mpDescriptor,
-                          *mpCurrentBehaviour,
-                          mPrecalculatedParticleBuildData);
+        cParticleRandomSeed lSeed = BuildSeed(lParticleNucleus, lIteratorSeed);
 
-        if (leResult == eParticleBuildResultAlive)
+        const EParticleBuildResult leParticleStatus =
+            ParticleBuild(lParticle, lSeed, lParticleNucleus, lEmitterDescriptor, lBehaviour, lPBData);
+
+        if (leParticleStatus == eParticleBuildResultAlive)
         {
             lHelper.UpdateLocatorVelocity(lpBucket,
-                                          mpCurrentBehaviour,
-                                          mpDescriptor,
-                                          &laSimulatedParticles[luOutCount],
-                                          luOutCount,
-                                          luSlot,
-                                          lLocatorMat);
-            ++luOutCount;
+                                          lBehaviour,
+                                          lEmitterDescriptor,
+                                          lParticle,
+                                          lNewActiveParticleCount,
+                                          luParticleIndex,
+                                          lParticleMatrix);
+            ++lNewActiveParticleCount;
         }
-        else if (leResult == eParticleBuildResultDead)
+        else if (leParticleStatus == eParticleBuildResultDead)
         {
-            lpBucket->RetireParticle(luSlot);
+            lpBucket->RetireParticle(luParticleIndex);
         }
     }
 
@@ -3308,7 +3232,7 @@ u32 cParticleEmitter::SimulateParticlesInBucketGeneral(T lHelper,
         cParticleBucketManager::Instance().Free(lpBucket);
     }
 
-    return luOutCount;
+    return lNewActiveParticleCount;
 }
 
 // Emit the three native helper variants here (ARTIST 0x829120C0 / 0x829123E0 / 0x82912610).

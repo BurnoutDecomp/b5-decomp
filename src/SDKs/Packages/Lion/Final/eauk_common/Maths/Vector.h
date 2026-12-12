@@ -96,6 +96,20 @@ struct CGS_ALIGN(16) cVector
         SetW(afW);
     }
 
+
+    // Vector.h:113 `cVector& operator=(cVector)`. ARTIST assigns a vector through the vector
+    // registers (`lvx128 v0, r26, r11 ; stvx128 v0, r0, r28` in
+    // SimulateParticlesInBucketGeneral<VectorSimulationHelper> 0x82912594, and the four row copies of
+    // a matrix), where a plain member copy is an ld / std pair. Taken by const reference rather than
+    // DWARF's by-value: measured in Lion_Unity, the by-value form keeps VectorSimulationHelper::
+    // UpdateLocatorVelocity out of line in that kernel (42.2) where ARTIST expands it (61.0 with
+    // the reference).
+    cVector& operator=(const cVector& arOther)
+    {
+        __stvx(__lvx(&arOther, 0), this, 0);
+        return *this;
+    }
+
     // Vector.h:120 -- the THREE-lane add: `fadds` on x/y/z only (0x8290B268..0x8290B294).
     void Add(cVector arA, cVector arB)
     {

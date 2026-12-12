@@ -57,7 +57,7 @@ const s32 msuTicksPerMilliSecond = 3;
 // three cannot drift. msfOneOverTicksPerSecond is the flt_82F369A8 that
 // cParticleEmitter::InitialiseParticle @0x82911714 multiplies a tick count by.
 const f32 msfTicksPerSecond        = 3000.0f;
-const f32 msfOneOverTicksPerSecond = 1.0f / 3000.0f;
+const f32 msfOneOverTicksPerSecond = 1.0f / msfTicksPerSecond;
 
 // DWARF cTime.h (struct cTime).
 struct cTime
