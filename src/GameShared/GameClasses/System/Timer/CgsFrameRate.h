@@ -66,12 +66,12 @@ namespace CgsSystem
         // Real wall-clock seconds between the last two UpdatePostRenderWait calls, i.e. the
         // length of the last rendered frame. For the PC bring-up stand-ins that advance
         // something per rendered frame and have no simulation tick to hang off. NEVER a
-        // simulation timestep -- that is mfRate * mfScaleCurrent off the timers, always.
+        // simulation timestep -- that is mfBaseTimeStep * mfTimeStepMultiplier off the timers, always.
 
         // Both parameters are MILLISECONDS, per the DecFIGS DWARF signature
         // (CgsFrameRate.cpp:49 -- `Construct(float32_t lrSimulationTimeStep,
         // float32_t lrFramerateToleranceTimeMs)`), and the console passes
-        // `simTimer.mfRate * simTimer.mfScaleCurrent` scaled by 1000 and by 100
+        // `simTimer.mfBaseTimeStep * simTimer.mfTimeStepMultiplier` scaled by 1000 and by 100
         // respectively (BrnGameModule::Construct @0x823CAE3C-68, constants flt_82009E10 =
         // 1000.0 and flt_820049E0 = 100.0) -- i.e. one simulation step in ms, and a
         // tolerance of one TENTH of that.

@@ -142,7 +142,7 @@ void GameTalkProtocol::SetListeningMode(s32 liPort)
     }
 
     sInactivityTimer.Reset();
-    sInactivityTimer.SetRunning(false);   // asm 0x82837300: disarm the inactivity timer (mbRunning=0)
+    sInactivityTimer.Stop();   // asm 0x82837300: disarm the inactivity timer (mbRunning=0)
 
     // sockaddr_in laid out on the stack: { family=2, port=liPort, addr=0 }.
     sockaddr_in lAddress;
@@ -204,7 +204,7 @@ bool GameTalkProtocol::AcceptIncomingConnection()
     if (mClientSocket != KI_INVALID_SOCKET)
     {
         // asm 0x82837174: arm the inactivity timer (mbRunning=1) before resetting it.
-        sInactivityTimer.SetRunning(true);
+        sInactivityTimer.Start();
         sInactivityTimer.Reset();
 
         if (closesocket(mListeningSocket))

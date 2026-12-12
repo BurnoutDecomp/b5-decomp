@@ -3,32 +3,33 @@
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsSystem::Timer::Prepare @ 0x828D72E0
-//   CgsSystem::Timer::Reset   @ 0x828D7320  (Update @ 0x828D7320 / Reset @ 0x828D73A0)
 //   CgsSystem::Timer::Update  @ 0x828D7320
+//   CgsSystem::Timer::Reset   @ 0x828D73A0
 //
-// A fractional tick accumulator: Update advances an accumulator by rate*scale each
-// frame, bumping the integer tick count and carrying the fraction once it reaches 1.
-// The class is declared in CgsTimer.h (the canonical Timer home); the bodies live here.
+// A fractional tick accumulator: Update advances the fraction by the base time step times the
+// multiplier each frame, bumping the frame count and carrying whole seconds out of the fraction
+// once it reaches 1. The class is declared in CgsTimer.h (the canonical Timer home); the bodies
+// live here.
 
 namespace CgsSystem
 {
-    bool Timer::Prepare(float lfRate)
+    bool Timer::Prepare(float lfBaseTimeStep)
     {
-        mfAccumulator  = 0.0f;
-        mfRate         = lfRate;
-        miTicks        = 0;
-        miAccumTicks   = 0;
-        mbRunning      = 0;
-        mfScaleCurrent = 1.0f;
-        mfScaleTarget  = 1.0f;
+        mfFraction                    = 0.0f;
+        mfBaseTimeStep                = lfBaseTimeStep;
+        miFrameCount                  = 0;
+        miSecondCount                 = 0;
+        mbRunning                     = false;
+        mfTimeStepMultiplier          = 1.0f;
+        mfRequestedTimeStepMultiplier = 1.0f;
         return true;
     }
 
     Timer* Timer::Reset()
     {
-        mfAccumulator = 0.0f;
-        miTicks       = 0;
-        miAccumTicks  = 0;
+        mfFraction    = 0.0f;
+        miFrameCount  = 0;
+        miSecondCount = 0;
         return this;
     }
 
@@ -36,17 +37,16 @@ namespace CgsSystem
     {
         if (mbRunning)
         {
-            mfScaleCurrent = mfScaleTarget;
+            // PS3 line table (CgsTimer.cpp:112..:122): multiplier, frame count, fraction, then the carry.
+            mfTimeStepMultiplier = mfRequestedTimeStepMultiplier;
+            ++miFrameCount;
+            mfFraction += mfBaseTimeStep * mfTimeStepMultiplier;
 
-            float lfNext = mfRate * mfScaleTarget + mfAccumulator;
-            mfAccumulator = lfNext;
-            ++miTicks;
-
-            if (lfNext >= 1.0f)
+            if (mfFraction >= 1.0f)
             {
-                int liWhole = static_cast<int>(lfNext);
-                miAccumTicks += liWhole;
-                mfAccumulator = lfNext - static_cast<float>(liWhole);
+                int liSecondOverflow = static_cast<int>(mfFraction);
+                mfFraction -= static_cast<float>(liSecondOverflow);
+                miSecondCount += liSecondOverflow;
             }
         }
         return this;

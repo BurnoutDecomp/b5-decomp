@@ -124,6 +124,33 @@ namespace vpu
         return v;
     }
 
+    // DecFIGS vector2_operation_inline.h:602 `Vector2 operator/(Vector2, VecFloat)`: the Vector3 form's body (detail/
+    // vector3_operation_inline.h:620): the divisor's reciprocal by vrefp plus two Newton steps (vnmsubfp / vmaddfp pairs),
+    // multiplied INTO the vector (`vmulfp v, reciprocal`, the vector first: the assigning /= above multiplies reciprocal
+    // first). A float divisor reaches it through VecFloat's `const float&` constructor (`vspltw(lvlx(&v), 0)`). ARTIST
+    // Zone::CalculateCentre 0x822BACE8 (lvlx splat of the point count at 0x822BAD64, vmulfp128 vA = the summed centre).
+    __forceinline Vector2 operator / (Vector2::InParam v, VecFloat::InParam s)
+    {
+        VectorIntrinsic ret;
+        {
+            VectorIntrinsic reciprocal;
+            {
+                VectorIntrinsic secondEstimate;
+                {
+                    VectorIntrinsic estimate, vOne;
+                    estimate = __vrefp(s.mV);
+                    vOne = __vcfsx(__vspltisw(1), 0);
+                    secondEstimate = __vmaddfp(estimate, __vnmsubfp(estimate, s.mV, vOne), estimate);
+                }
+                VectorIntrinsic vOne;
+                vOne = __vcfsx(__vspltisw(1), 0);
+                reciprocal = __vmaddfp(secondEstimate, __vnmsubfp(secondEstimate, s.mV, vOne), secondEstimate);
+            }
+            ret = __vmulfp(v.mV, reciprocal);
+        }
+        return Vector2(ret);
+    }
+
     // DecFIGS vector2_operation_inline.h:204 `Vector2 Normalize(Vector2)` (the PS3 line table charges GuiCursor::
     // FindClosestSnapIndexInDirection's two normalisations to it; _compile/BrnGuiComponentUnity.cpp lists
     // rw::math::vpu::Normalize in that body). The SDK's own Vector3 / Vector4 forms are the shape (detail/

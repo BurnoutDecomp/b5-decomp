@@ -64,18 +64,18 @@ void TimerRequests::Append(const TimerRequests& lrOther)
 void TimerRequestInterface::ApplyToTimers(Timer* lpGameTimer, Timer* lpSimTimer) const
 {
     if (mGameTimer.IsStartRequested())
-        lpGameTimer->SetRunning(true);
+        lpGameTimer->Start();
     if (mGameTimer.IsStopRequested())
-        lpGameTimer->SetRunning(false);
+        lpGameTimer->Stop();
     if (mGameTimer.IsMultiplierRequested())
-        lpGameTimer->SetScaleTarget(mGameTimer.GetMultiplier());
+        lpGameTimer->SetTimeStepMultiplier(mGameTimer.GetMultiplier());
 
     if (mSimTimer.IsStartRequested())
-        lpSimTimer->SetRunning(true);
+        lpSimTimer->Start();
     if (mSimTimer.IsStopRequested())
-        lpSimTimer->SetRunning(false);
+        lpSimTimer->Stop();
     if (mSimTimer.IsMultiplierRequested())
-        lpSimTimer->SetScaleTarget(mSimTimer.GetMultiplier());
+        lpSimTimer->SetTimeStepMultiplier(mSimTimer.GetMultiplier());
 }
 
 }

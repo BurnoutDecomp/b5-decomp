@@ -456,10 +456,9 @@ namespace BrnGame
         mAutoTestLog << "</buildtime>\n";
 
         const CgsSystem::Timer& lrGameTimer = mpGameModule->GetGameTimer();
-        const f32 lfCaptureTime = static_cast<f32>(lrGameTimer.GetAccumTicks()) + lrGameTimer.GetAccumulator();
         CgsDev::StrStreamBase& lrLog = mAutoTestLog;
         mAutoTestLog << "    <capturetime>";
-        lrLog << lfCaptureTime << "</capturetime>\n";
+        lrLog << lrGameTimer.GetTime() << "</capturetime>\n";
 
         mAutoTestLog << "    <cpumonitors>\n";
         CgsDev::PerfMonCpu::ReportMonitors(&AutoTestManager::PerfMonCpuReportCallback, &mAutoTestLog, CgsDev::E_PMP_MAX);

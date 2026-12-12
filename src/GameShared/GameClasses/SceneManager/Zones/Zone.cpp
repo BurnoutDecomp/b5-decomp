@@ -1,4 +1,5 @@
 #include "GameShared/GameClasses/SceneManager/Zones/Zone.h"
+#include "rw/math/vpu/vector2_operation.h"
 #define CGS_ARTIST_ZONE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\Zones/Zone.cpp"
 // CgsSceneManager::Zone / Neighbour out-of-line member functions, reconstructed from
 // BURNOUT_X360_ARTIST.XEX. This TU homes the X360-emitted functions:
@@ -125,21 +126,11 @@ namespace CgsSceneManager
     {
         if (miNumPoints == 4)
             return CalculateCentre4();
-        __vector4 lvCentre = __vspltisw(0);
-        for (s16 liIndex = 0; liIndex < miNumPoints; ++liIndex)
-            lvCentre = __vaddfp(lvCentre, mpPoints[liIndex].mV);
-        const f32 lfCount = static_cast<f32>(miNumPoints);
-        CGS_ALIGN(16) const f32 lafCount[4] = { lfCount, lfCount, lfCount, lfCount };
-        const __vector4 lvCount = __lvx(lafCount, 0);
-        const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-        __vector4 lvReciprocal = __vrefp(lvCount);
-        __vector4 lvError = __vnmsubfp(lvReciprocal, lvCount, lvOne);
-        lvReciprocal = __vmaddfp(lvReciprocal, lvError, lvReciprocal);
-        lvError = __vnmsubfp(lvReciprocal, lvCount, lvOne);
-        lvReciprocal = __vmaddfp(lvReciprocal, lvError, lvReciprocal);
-        rw::math::vpu::Vector2 lResult;
-        lResult.mV = __vmulfp(lvCentre, lvReciprocal);
-        return lResult;
+        rw::math::vpu::Vector2 lCentre;
+        lCentre.SetZero();
+        for (s32 liIndex = 0; liIndex < miNumPoints; ++liIndex)
+            lCentre += mpPoints[liIndex];
+        return lCentre / rw::math::vpu::VecFloat(static_cast<f32>(miNumPoints));
     }
 
     // ARTIST 822A3CA0: retain initial +zero and the four ordered vector adds.

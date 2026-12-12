@@ -500,10 +500,11 @@ namespace BrnGame
         const f32 lfRate = 1.0f / static_cast<f32>(liRefreshRate);
         mGameTimer.Prepare(lfRate);
         mSimTimer.Prepare(lfRate);
-        mGameTimer.SetRunning(true);
-        mSimTimer.SetRunning(true);
-        mFrameRateManager.Construct(mSimTimer.GetScaleCurrent() * mSimTimer.GetRate() * 1000.0f,
-            mSimTimer.GetScaleCurrent() * mSimTimer.GetRate() * 100.0f);
+        mGameTimer.Start();
+        mSimTimer.Start();
+        // ARTIST 0x823CAE54 / 0x823CAE60: 100.0f at 0x820049E0 and 1000.0f at 0x82009E10 (x360rd-verified).
+        mFrameRateManager.Construct(mSimTimer.GetTimeStep() * 1000.0f,
+            mSimTimer.GetTimeStep() * 100.0f);
         miNumSimFramesRequired = 1;
         mi8FrameRateMinSteps = 1;
         mi8FrameRateMaxSteps = 3;
@@ -1109,8 +1110,8 @@ namespace BrnGame
         // ARTIST 823DD054 uses the two scaled timer rates.
         const CgsSystem::Timer& lrGameTimer = mGameTimer;
         const CgsSystem::Timer& lrSimTimer = mSimTimer;
-        mSoundModule.Update(lrGameTimer.GetScaleCurrent() * lrGameTimer.GetRate(),
-                           lrSimTimer.GetScaleCurrent() * lrSimTimer.GetRate(),
+        mSoundModule.Update(lrGameTimer.GetTimeStep(),
+                           lrSimTimer.GetTimeStep(),
                            lpInputBufferStack, lpOutputBufferStack,
                            lpSoundInputBuffer, lpSoundOutputBuffer, leUpdateSet);
 
@@ -2926,7 +2927,7 @@ namespace BrnGame
         UnlockInputForRead();
         PerfMonCpu::StopMonitor(mCpuMonitors.miUT_TotalUpdate);
         PerfMonCpu::StartMonitor(mCpuMonitors.miUT_DebugManager);
-        mDebugManager.Update(mGameTimer.GetScaleCurrent() * mGameTimer.GetRate());
+        mDebugManager.Update(mGameTimer.GetTimeStep());
         UpdateRequestDoStepFrame();
         PerfMonCpu::StopMonitor(mCpuMonitors.miUT_DebugManager);
         PerfMonCpu::StartMonitor(mCpuMonitors.miUT_TotalUpdate);
@@ -3317,11 +3318,11 @@ namespace BrnGame
             {
             case 86:
                 mbSimPaused = true;
-                mSimTimer.SetRunning(false);
+                mSimTimer.Stop();
                 break;
             case 87:
                 mbSimPaused = false;
-                mSimTimer.SetRunning(true);
+                mSimTimer.Start();
                 break;
             }
             const CgsModule::Event* lpCurrent = lpEvent;

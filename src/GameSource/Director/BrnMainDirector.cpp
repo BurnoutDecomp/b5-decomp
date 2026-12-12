@@ -3392,7 +3392,7 @@ namespace BrnDirector
             // -- a playable build turned into a frozen one, with a green link and green logs.
             //
             // ⭐ THE TRANSPORT ITSELF IS PROVEN BY THAT SAME LINE: a value written by a camera
-            // reached CgsSystem::Timer::mfScaleCurrent and changed the simulation timestep by a
+            // reached CgsSystem::Timer::mfTimeStepMultiplier and changed the simulation timestep by a
             // factor of 200. What is missing is a correct value, not a path.
             //
             // (BRN_DIRECTOR_SLOMO is retired. It gated only this call; nothing else read it.)

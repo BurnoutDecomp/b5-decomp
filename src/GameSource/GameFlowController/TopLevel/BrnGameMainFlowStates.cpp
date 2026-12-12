@@ -690,8 +690,8 @@ void LoadingScriptedState::Update()
         lpGameModule->GetGameTimer().Update();
         const CgsSystem::Timer& lrGameTimer = lpGameModule->GetGameTimer();
         CgsGui::GuiEventTimeInfo lTimeInfo;
-        lTimeInfo.Set(lrGameTimer.GetScaleCurrent() * lrGameTimer.GetRate(),
-            static_cast<f32>(lrGameTimer.GetAccumTicks()) + lrGameTimer.GetAccumulator());
+        lTimeInfo.Set(lrGameTimer.GetTimeStep(),
+            lrGameTimer.GetTime());
         lpGuiInput->LockForWrite();
         BrnGame::PushGuiEvent(lTimeInfo, lpGuiInput);
         lpGuiInput->UnlockForWrite();
@@ -727,8 +727,8 @@ void LoadingScriptedState::Update()
         }
         const CgsSystem::Timer& lrSimTimer = lpGameModule->GetSimTimer();
         lpGameModule->GetSoundModule().Update(
-            lrGameTimer.GetScaleCurrent() * lrGameTimer.GetRate(),
-            lrSimTimer.GetScaleCurrent() * lrSimTimer.GetRate(),
+            lrGameTimer.GetTimeStep(),
+            lrSimTimer.GetTimeStep(),
             lpInputStack, lpOutputStack, lSoundInput, lSoundOutput, lUpdateSet);
 
         lpModelOutput->LockForRead();
@@ -1047,8 +1047,8 @@ void MainGameFlowStateInitialLoadingScreen::Update()
         lpGameModule->GetGameTimer().Update();
         const CgsSystem::Timer& lrGameTimer = lpGameModule->GetGameTimer();
         CgsGui::GuiEventTimeInfo lTimeInfo;
-        lTimeInfo.Set(lrGameTimer.GetScaleCurrent() * lrGameTimer.GetRate(),
-            static_cast<f32>(lrGameTimer.GetAccumTicks()) + lrGameTimer.GetAccumulator());
+        lTimeInfo.Set(lrGameTimer.GetTimeStep(),
+            lrGameTimer.GetTime());
         lpGuiInput->LockForWrite();
         BrnGame::PushGuiEvent(lTimeInfo, lpGuiInput);
         lpGuiInput->UnlockForWrite();
@@ -1461,7 +1461,8 @@ bool LoadingScriptedState::LoadNetworkModule(BrnResource::GameDataIO::InputBuffe
     BrnGame::BrnGameModule* lpGameModule = gpBurnoutGame;
 
     CgsSystem::EFrameRate leFrameRate = CgsSystem::E_FRAMERATE_50HZ;
-    if (lpGameModule->GetGameTimer().GetRate() != 0.02f)
+    // 0.02f: ARTIST 0x823EF5C0 loads it from 0x82005574 (x360rd-verified).
+    if (lpGameModule->GetGameTimer().GetBaseTimeStep() != 0.02f)
     {
         leFrameRate = CgsSystem::E_FRAMERATE_60HZ;
     }

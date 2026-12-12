@@ -364,8 +364,8 @@ namespace CgsResource
         // GameDataModule::RegisterResourceTypes like everything above.
         // ⭐ ParticleDescription (0x1001D, the LION .lef) IS REGISTERED as of 2026-09-03.
         // The DELETE-WHEN that stood here is discharged: it said "delete this when those five
-        // records hold u32 slots", and they now do (LionSerialisedPtr.h + a sizeof
-        // static_assert per record, 84 / 12 / 96 / 1216 / 164 -- note 164, not the 176 this
+        // records hold u32 slots", and they now do (plain 32-bit pointers, rebased by
+        // LionCommon.h's LionRelocate, + a sizeof static_assert per record, 84 / 12 / 96 / 1216 / 164 -- note 164, not the 176 this
         // comment used to claim; 176 is the slack GetSerialiseSize reserves, and
         // cParticleMaterial::Serialise @0x8290E720 stores 164). With host pointers the load
         // access-violated in cParticleDescriptor::Relocate + 0xE reading 0xFFFFFFFFFFFFFFFF,
