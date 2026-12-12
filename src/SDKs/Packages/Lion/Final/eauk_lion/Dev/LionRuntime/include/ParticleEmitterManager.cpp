@@ -292,65 +292,58 @@ void cParticleEmitterManager::UnRegister(cParticleEmitter* apEmitter)
 // node's mpNext and pushes it onto the free list, so re-reading the link afterwards would walk
 // the FREE list instead.
 // ================================================================================================
-namespace
-{
-    // The three-way descriptor match both arms run, factored out so each arm can call it
-    // exactly where the console does (the ordinary arm tests the BINDINGS first, and running
-    // this eagerly would call IsChildOf on emitters the console never asks about).
-    bool DescriptorMatches(const cParticleDescriptor* apEmitterDescriptor,
-                           const cParticleDescriptor& arDescriptor)
-    {
-        if (apEmitterDescriptor == &arDescriptor)
-            return true;
-
-        const cParticleDescriptor* lpParent = apEmitterDescriptor->mpParent;
-        if (lpParent == 0)
-            return false;
-
-        return (lpParent == &arDescriptor) || (lpParent->IsChildOf(arDescriptor) != 0);
-    }
-}
-
-void cParticleEmitterManager::UnRegister(const cParticleDescriptor& arDescriptor,
-                                         cLionBindings& arBindings,
+// DWARF ParticleEmitterManager.cpp:310..:365 (UnRegister(const cParticleDescriptor& apDescriptor, const cLionBindings&
+// apBindings, cLionBindings* apBindBase)): locals lpEmit (:314), lpNext (:315) and emitter_descriptor (:323); the one call
+// in its list is GetDescriptor. The PS3 line sequence (0xD4354C) reads the single-instance flag once (:317) and runs
+// two separate loops: the flagged arm (:319..:340) matches on the emitter's descriptor (`&apDescriptor ==
+// &emitter_descriptor || emitter_descriptor.IsChildOf(apDescriptor)`, :325) and hands the emitter to the sibling chain
+// (Bind, :335) unless the chain is absent, already holds it or the descriptor skips the auto emitter (UnRegister, :340);
+// the other arm (:350..:365) tests the emitter's bindings first (:354), then the descriptor (:356).
+// STUCK 90.5: ARTIST keeps apBindings in r28 and apBindBase in r27 (0x829146E4 / 0x829146E8); ours numbers them the other
+// way round. Unchanged by the accessor form of the bindings test, and swapping the arms moves the layout (47.3).
+void cParticleEmitterManager::UnRegister(const cParticleDescriptor& apDescriptor,
+                                         const cLionBindings& apBindings,
                                          cLionBindings* apBindBase)
 {
-    // arDescriptor.mpBehaviours->mFlags & 0x1000 -- the single-instance selector.
-    const cParticleBehaviour* lpBehaviour = arDescriptor.GetBehaviours();
-    const bool lbSingleInstance =
-        (lpBehaviour->mFlags & KU_BEHAVIOUR_FLAG_SINGLE_INSTANCE) != 0;
-
     cParticleEmitter* lpEmit = mpUsed;
-    while (lpEmit != 0)
-    {
-        // Cache the successor BEFORE anything can recycle this node.
-        cParticleEmitter* lpNext = lpEmit->GetNextEmitter();
+    cParticleEmitter* lpNext;
 
-        if (lbSingleInstance)
+    if (apDescriptor.GetBehaviours()->mFlags & KU_BEHAVIOUR_FLAG_SINGLE_INSTANCE)
+    {
+        while (lpEmit != 0)
         {
-            if (DescriptorMatches(lpEmit->GetDescriptor(), arDescriptor))
+            lpNext = lpEmit->GetNextEmitter();
+            const cParticleDescriptor& emitter_descriptor = *lpEmit->GetDescriptor();
+            if (&emitter_descriptor == &apDescriptor || emitter_descriptor.IsChildOf(apDescriptor))
             {
-                if (apBindBase == 0
-                    || lpEmit->mpBindings == apBindBase
-                    || (arDescriptor.mFlags & cParticleDescriptor::E_FLAG_SKIP_AUTO_EMITTER) != 0)
+                if (apBindBase != 0
+                    && lpEmit->mpBindings != apBindBase
+                    && (apDescriptor.mFlags & cParticleDescriptor::E_FLAG_SKIP_AUTO_EMITTER) == 0)
                 {
-                    UnRegister(lpEmit);
+                    lpEmit->Bind(*apBindBase);
                 }
                 else
                 {
-                    // Hand the emitter over to the sibling binding chain rather than
-                    // destroying it -- the same two stores as cParticleEmitter::Bind.
-                    lpEmit->Bind(*apBindBase);
+                    UnRegister(lpEmit);
                 }
             }
+            lpEmit = lpNext;
         }
-        else if (lpEmit->mpBindings == &arBindings
-                 && DescriptorMatches(lpEmit->GetDescriptor(), arDescriptor))
+    }
+    else
+    {
+        while (lpEmit != 0)
         {
-            UnRegister(lpEmit);
+            lpNext = lpEmit->GetNextEmitter();
+            if (lpEmit->mpBindings == &apBindings)
+            {
+                if (lpEmit->GetDescriptor() == &apDescriptor || lpEmit->GetDescriptor()->IsChildOf(apDescriptor))
+                {
+                    UnRegister(lpEmit);
+                }
+            }
+            lpEmit = lpNext;
         }
-
-        lpEmit = lpNext;
     }
 }
 

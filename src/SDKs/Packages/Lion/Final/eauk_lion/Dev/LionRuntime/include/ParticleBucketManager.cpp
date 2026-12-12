@@ -119,90 +119,115 @@ void cParticleBucketManager::AppDeInit()
     mpMatrices = 0;
 }
 
-// Remove apBucket from the singly-linked (mpManagerNext) list headed by arpHead.
-void cParticleBucketManager::ListRemove(cParticleBucket*& arpHead, cParticleBucket* apBucket)
-{
-    if (!arpHead)
-    {
-        return;
-    }
-
-    cParticleBucket** lppLink = &arpHead;
-    cParticleBucket* lpNode = arpHead;
-    while (lpNode != apBucket)
-    {
-        lppLink = &lpNode->mpManagerNext;
-        lpNode = lpNode->mpManagerNext;
-        if (!lpNode)
-        {
-            return;  // not on this list
-        }
-    }
-
-    *lppLink = lpNode->mpManagerNext;
-    lpNode->mpManagerNext = 0;
-}
-
 // cParticleBucketManager::BucketAlloc @ 0x82913050
-cParticleBucket* cParticleBucketManager::BucketAlloc(u32 /*auCount*/, const cTime& arTime)
+// DWARF ParticleBucketManager.cpp:166..:221 (BucketAlloc(const U32 aPriority, const cTime& aTime)): locals lpBuck (:168),
+// lpOldBuck (:169), lDiff (:170), lDiffMax (:171) and three list-removal scopes lpItem / lppLast (:178, :192, :216);
+// calls GetpManagerNext and cTime::GetTimeDiff. The PS3 line sequence (0xD303D8) has the free-list pop at :175..:178,
+// the used-list scan at :183..:210 (the idle bucket is freed and re-linked at :189..:192, the furthest-birth one at
+// :213..:217). The removal is the idiom of Free's walk: ARTIST 0x82913070 (no head test, the head is known non-null),
+// 0x82913144 and 0x82913184 (head test, walk through the previous link, separate test after the loop). ARTIST sets
+// lpOldBuck / lDiffMax only on the used-list path (0x829130DC..0x829130E4), tests `lDiff > lDiffMax` (cmpw r11,r10 at
+// 0x82913114), assigns lpOldBuck before lDiffMax (0x8291311C / 0x82913120), returns the pointer straight from the
+// free-list path and returns lpOldBuck (0x8291321C) from the eviction path.
+cParticleBucket* cParticleBucketManager::BucketAlloc(u32 aPriority, const cTime& aTime)
 {
-    // Fast path: hand back the head of the free list.
-    cParticleBucket* lpBucket = mpFree;
-    if (lpBucket)
-    {
-        ListRemove(mpFree, lpBucket);
-        lpBucket->mpManagerNext = mpUsed;
-        mpUsed = lpBucket;
-        return lpBucket;
-    }
+    cParticleBucket* lpBuck;
+    cParticleBucket* lpOldBuck;
+    s32 lDiff;
+    s32 lDiffMax;
 
-    // Free list empty: evict a used bucket. Reclaim the first idle one (mActiveBits == 0),
-    // else the one whose birth time is furthest from arTime.
-    cParticleBucket* lpUsed = mpUsed;
-    if (!lpUsed)
+    lpBuck = mpFree;
+    if (lpBuck)
     {
-        return 0;
-    }
-
-    cParticleBucket* lpVictim = 0;
-    s32 lBestDelta = 0;
-    for (;;)
-    {
-        if (lpUsed->mActiveBits == 0)
+        cParticleBucket* lpItem;
+        cParticleBucket** lppLast;
+        for (lppLast = &mpFree; (lpItem = *lppLast) != 0; lppLast = &lpItem->GetpManagerNext())
         {
-            lpVictim = lpUsed;
-            break;
+            if (lpItem == lpBuck)
+            {
+                break;
+            }
+        }
+        if (lpItem)
+        {
+            *lppLast = lpItem->GetpManagerNext();
+            lpItem->GetpManagerNext() = 0;
+        }
+        lpBuck->GetpManagerNext() = mpUsed;
+        mpUsed = lpBuck;
+        return lpBuck;
+    }
+    else
+    {
+        lpBuck = mpUsed;
+        lpOldBuck = 0;
+        lDiffMax = 0;
+        while (lpBuck)
+        {
+            if (lpBuck->mActiveBits == 0)
+            {
+                Free(lpBuck);
+                if (mpFree != 0)
+                {
+                    cParticleBucket* lpItem;
+                    cParticleBucket** lppLast;
+                    for (lppLast = &mpFree; (lpItem = *lppLast) != 0; lppLast = &lpItem->GetpManagerNext())
+                    {
+                        if (lpItem == lpBuck)
+                        {
+                            break;
+                        }
+                    }
+                    if (lpItem)
+                    {
+                        *lppLast = lpItem->GetpManagerNext();
+                        lpItem->GetpManagerNext() = 0;
+                    }
+                }
+                lpBuck->GetpManagerNext() = mpUsed;
+                mpUsed = lpBuck;
+                return lpBuck;
+            }
+
+            lDiff = aTime.GetTimeDiff(lpBuck->mLatestBirthTime);
+            if (lDiff < 0)
+            {
+                lDiff = -lDiff;
+            }
+            if (lDiff > lDiffMax)
+            {
+                lpOldBuck = lpBuck;
+                lDiffMax = lDiff;
+            }
+
+            lpBuck = lpBuck->GetpManagerNext();
         }
 
-        s32 lDelta = arTime.GetTimeDiff(lpUsed->mLatestBirthTime);
-        if (lDelta < 0)
+        if (lpOldBuck)
         {
-            lDelta = -lDelta;
-        }
-        if (lDelta > lBestDelta)
-        {
-            lpVictim = lpUsed;
-            lBestDelta = lDelta;
-        }
-
-        lpUsed = lpUsed->mpManagerNext;
-        if (!lpUsed)
-        {
-            break;
+            Free(lpOldBuck);
+            if (mpFree != 0)
+            {
+                cParticleBucket* lpItem;
+                cParticleBucket** lppLast;
+                for (lppLast = &mpFree; (lpItem = *lppLast) != 0; lppLast = &lpItem->GetpManagerNext())
+                {
+                    if (lpItem == lpOldBuck)
+                    {
+                        break;
+                    }
+                }
+                if (lpItem)
+                {
+                    *lppLast = lpItem->GetpManagerNext();
+                    lpItem->GetpManagerNext() = 0;
+                }
+            }
+            lpOldBuck->GetpManagerNext() = mpUsed;
+            mpUsed = lpOldBuck;
         }
     }
-
-    if (!lpVictim)
-    {
-        return 0;
-    }
-
-    // Free() recycles the victim onto the free list; pull it straight back onto the used list.
-    Free(lpVictim);
-    ListRemove(mpFree, lpVictim);
-    lpVictim->mpManagerNext = mpUsed;
-    mpUsed = lpVictim;
-    return lpVictim;
+    return lpOldBuck;
 }
 
 // cParticleBucketManager::AllocateBucket @ 0x829145A0

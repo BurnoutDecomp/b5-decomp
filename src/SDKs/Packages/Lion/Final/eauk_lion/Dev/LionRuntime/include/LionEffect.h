@@ -70,6 +70,9 @@ struct cLionEffectDefinition
     U32 Version() const { return mVersion; }
     U32 Key() const { return m_key; }
     cLionParticleEffect* GetParticles() const { return mpParticles; }
+    // DWARF LionEffect.h:111: the head of the definition's binding chain, by reference.
+    cLionBindings*& GetBindings() { return mpBindings; }
+
 
     void Delocate(u32 auEndianTwiddleFlag);
     // LionEffect.h:132. DWARF homes GetSerialiseSize in this header: the per-file dump of LionEffect.cpp holds no

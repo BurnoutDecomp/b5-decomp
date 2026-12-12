@@ -63,6 +63,19 @@ const f32 KF_MIN_EMISSION_RATE       = 0.10000000149011612f;   // flt_820FEC40
 const f32 KF_MILLISECONDS_PER_SECOND = 1000.0f;                // flt_82009E10
 }  // namespace
 
+// DWARF ParticleEmitter.cpp:83 (`cParticleRandomSeed BuildSeed(const sParticleNucleus& lNucleus, const cParticleRandomSeed&
+// aSeed)`, locals lSeed :85 and luNumTicks :89): the seed a particle is simulated with, the given seed offset by the
+// particle's birth time in ticks. ARTIST keeps no out-of-line copy (the universe has no BuildSeed) and expands it into
+// SubEmitterInit (0x82911380..0x829113C4: the seed is copied to a stack temporary, Offset runs on the temporary and the
+// result is copied back; the tick count converts with fctidz, 0x82911398, so it is a u32 cast). File-local helper.
+static cParticleRandomSeed BuildSeed(const sParticleNucleus& lNucleus, const cParticleRandomSeed& aSeed)
+{
+    cParticleRandomSeed lSeed = aSeed;
+    u32 luNumTicks = static_cast<u32>(lNucleus.BirthTime() * msfTicksPerSecond);
+    lSeed.Offset(luNumTicks);
+    return lSeed;
+}
+
 // ----------------------------------------------------------------------------
 // cParticleEmitter::Init  @ 0x82913228
 //
@@ -912,9 +925,8 @@ void cParticleEmitter::BucketRemove(cParticleBucket* apBuck)
 // corrected it from 0x1C.
 //
 // ⚠ THE CONSOLE ROUND-TRIPS THE SEED THROUGH A STACK TEMPORARY (this+0x150 -> sp+0x60, Offset
-// on the temporary, sp+0x60 -> this+0x150, asm 0x8291135C / 0x829113A8). That is the compiler
-// materialising a by-value copy for a by-pointer call, not an observable step: the net effect
-// is mParentRandomSeed.Offset(ticks), which is what is written.
+// on the temporary, sp+0x60 -> this+0x150, asm 0x8291135C / 0x829113A8): that is BuildSeed's
+// by-value result (DWARF ParticleEmitter.cpp:83, above) assigned back to mParentRandomSeed.
 //
 // ⚠ mParentIndex / mpParentEmitter ARE NOT WRITTEN HERE. The asm touches neither +0x190 nor
 // +0x194. Whatever sets the child's parent link, it is not this function; recorded so nobody
@@ -929,14 +941,11 @@ void cParticleEmitter::SubEmitterInit(cParticleBucket* apBucket,
     // mParentEmitterNucleus instead of from the bindings' locator.
     mFlags |= KU_FLAG_SUB_EMITTER;
 
-    // Inherit the parent bucket's random stream and the parent particle's whole nucleus.
+    // Inherit the parent bucket's random stream and the parent particle's whole nucleus, then decorrelate
+    // that stream by the parent particle's birth time, in ticks (DWARF: SubEmitterInit calls BuildSeed).
     mParentRandomSeed     = apBucket->GetRandomSeed();
     mParentEmitterNucleus = apBucket->GetNucleus(auSlot);
-
-    // Decorrelate that stream by the parent particle's birth time, in ticks.
-    const s32 liBirthTicks =
-        static_cast<s32>(mParentEmitterNucleus.BirthTime() * msfTicksPerSecond);
-    mParentRandomSeed.Offset(static_cast<u32>(liBirthTicks));
+    mParentRandomSeed     = BuildSeed(mParentEmitterNucleus, mParentRandomSeed);
 
     // And take the parent particle's world transform as this emitter's base.
     apBucket->GetpMatrix(auSlot, &mParentBaseMatrix, arTime);
@@ -962,29 +971,34 @@ void cParticleEmitter::SubEmitterInit(cParticleBucket* apBucket,
 //
 // ⚠ THE NULL-BUCKET TEST IS RE-EVALUATED EVERY ITERATION (0x82914674, inside the loop, with the
 // loop's own back-edge at 0x829146C0 jumping to it). apBucket cannot change inside the loop, so
-// this is the compiler keeping a loop-invariant test rather than a hoisting opportunity taken --
-// transcribed as a `continue` so the control flow reads as the asm does.
+// this is the compiler keeping a loop-invariant test rather than a hoisting opportunity taken:
+// the PS3 line sequence has it as `if (apBucket)` around the Register call (ParticleEmitter.cpp:1745).
 // ================================================================================================
+// DWARF ParticleEmitter.cpp:1735..:1743 (SpawnSubEmitter(apBucket, aIndex, lCurrentLocatorTime)): locals lpDes (:1737, from
+// cParticleDescriptor::GetChild, ParticleDescriptor.h:117) and lpEmit (:1743); the PS3 line sequence (0xD47C18) is
+// `while (lpDes) { if (apBucket) { lpEmit = Register; if (lpEmit) { Init; Bind } } lpDes = lpDes->mpNext; }`.
+// STUCK 55.9 (132 B vs 140): ARTIST tests lpDes a second time inside the loop, right after the apBucket test (0x8291467C,
+// `cmplwi r30,0 ; beq` to the advance), and numbers this / apBucket / lpDes r29 / r28 / r30 (ours r30 / r29 / r28); the
+// `for` + `continue` form scores the same and the XDK removes the redundant test in every spelling tried.
 void cParticleEmitter::SpawnSubEmitter(cParticleBucket* apBucket,
                                        u32 auSlot,
                                        const cTime& arTime)
 {
-    for (cParticleDescriptor* lpChild = mpDescriptor->mpChild;
-         lpChild != 0;
-         lpChild = lpChild->mpNext)
+    cParticleDescriptor* lpDes = mpDescriptor->GetChild();
+    while (lpDes != 0)
     {
-        if (apBucket == 0)
-            continue;
-
-        cParticleEmitter* lpChildEmitter =
-            cParticleEmitterManager::Instance().RegisterSubEmitter(lpChild);
-        if (lpChildEmitter != 0)
+        if (apBucket != 0)
         {
-            lpChildEmitter->SubEmitterInit(apBucket, auSlot, arTime);
+            cParticleEmitter* lpEmit = cParticleEmitterManager::Instance().RegisterSubEmitter(lpDes);
+            if (lpEmit != 0)
+            {
+                lpEmit->SubEmitterInit(apBucket, auSlot, arTime);
 
-            // cParticleEmitter::Bind, inlined by the console at 0x829146AC/B0/B4.
-            lpChildEmitter->Bind(*mpBindings);
+                // cParticleEmitter::Bind, inlined by the console at 0x829146AC/B0/B4.
+                lpEmit->Bind(*mpBindings);
+            }
         }
+        lpDes = lpDes->mpNext;
     }
 }
 
@@ -3262,9 +3276,7 @@ u32 cParticleEmitter::SimulateParticlesInBucketGeneral(T lHelper,
 
         lBucketSeed.Update();
 
-        cParticleRandomSeed lParticleSeed = lBucketSeed;
-        lParticleSeed.Offset(static_cast<u32>(
-            static_cast<s32>(laNuclei[luSlot].BirthTime() * msfTicksPerSecond)));
+        cParticleRandomSeed lParticleSeed = BuildSeed(laNuclei[luSlot], lBucketSeed);
 
         const EParticleBuildResult leResult =
             ParticleBuild(laSimulatedParticles[luOutCount],

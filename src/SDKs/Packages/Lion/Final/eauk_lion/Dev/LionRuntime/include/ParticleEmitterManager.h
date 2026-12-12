@@ -89,7 +89,7 @@ public:
     // cLionParticleEffectManager::BindingsRemove @ 0x82914CE0 (X360 sub_829146D0). Body
     // lives in the manager's own TU; declared here per the DWARF signature
     // (ParticleEmitterManager.h:64).
-    void UnRegister(const cParticleDescriptor& arDescriptor, cLionBindings& arBindings,
+    void UnRegister(const cParticleDescriptor& apDescriptor, const cLionBindings& apBindings,
                     cLionBindings* apBindBase);
 
     // DWARF ParticleEmitterManager.h:93 / :99 -- the head of the LIVE emitter list and how many

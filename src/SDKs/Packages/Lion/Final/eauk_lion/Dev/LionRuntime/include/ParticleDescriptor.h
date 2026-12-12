@@ -105,6 +105,7 @@ public:
     // the X360 build reads the fields directly). Members are public (as with the sibling
     // cParticleMaterial / cParticleBehaviour records) so the owning cLionParticleEffect
     // serialisation path can relink the descriptor chain by name.
+    cParticleDescriptor* GetChild()          const { return mpChild; }  // DWARF ParticleDescriptor.h:117
     cParticleDescriptor* GetNextDescriptor() const { return mpNext; }
     cParticleBehaviour*  GetBehaviours()    const { return mpBehaviours; }
 

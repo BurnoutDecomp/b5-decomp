@@ -69,11 +69,11 @@ public:
     // bindings to every descriptor of the definition's effect (which is what actually
     // registers an EMITTER), push the binding onto the definition's chain and the instance
     // onto mpEffects. NULL when apDefinition is NULL or the pool is exhausted.
-    cLionEffectInstance* EffectCreate(cLionEffectDefinition* apDefinition,
-                                      cParticleLocator* apLocator,
+    cLionEffectInstance* EffectCreate(cLionEffectDefinition* apDef,
+                                      cParticleLocator* apLoc,
                                       cParticleScaler* apScaler,
-                                      cParticleTrigger* apTrigger,
-                                      u32 auWorldIndex);
+                                      cParticleTrigger* apTrig,
+                                      u32 aWorldIndex);
 
     // X360 @0x82914FF0. The exact inverse: give the three sub-objects back to their pools,
     // DeInit the bindings, unlink them from the definition's chain, unregister every emitter

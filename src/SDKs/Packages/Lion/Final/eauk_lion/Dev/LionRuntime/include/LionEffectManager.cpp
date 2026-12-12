@@ -124,45 +124,53 @@ void cLionEffectManager::AppDeInit()
 // for every effect that actually exists and mEffectCount drifts up by one per FAILED create.
 // Reproduced as-is -- "fixing" it would be inventing behaviour the binary does not have.
 // ================================================================================================
-cLionEffectInstance* cLionEffectManager::EffectCreate(cLionEffectDefinition* apDefinition,
-                                                      cParticleLocator* apLocator,
+// DWARF LionEffectManager.cpp:168..:182 (EffectCreate(apDef, apLoc, apScaler, apTrig, aWorldIndex)): locals p_instance (:170)
+// and bindings (:182); calls GetBindings, Init, SetpLocator / SetpScaler / SetpTrigger / SetWorldIndex,
+// SetpEffectDefinition and cLionEffectDefinition::GetBindings (the definition's chain head, by reference).
+// STUCK 80.0 (164 B vs 176): ARTIST expands cLionEffectInstance::Init (DWARF LionEffect.h:187, a header member) here and
+// keeps cLionBindings::Init out of line (0x82912958, 88 B, its only caller). Ours inlines cLionBindings::Init into
+// cLionEffectInstance::Init and so keeps that 92 B body out of line: the XDK refuses to expand it into the caller
+// (toy: a member that holds the inlined 88 B body stays a call; one whose callee is too big to inline is expanded).
+// Reordering the unity's includes (LionBindings.cpp first) changes nothing.
+cLionEffectInstance* cLionEffectManager::EffectCreate(cLionEffectDefinition* apDef,
+                                                      cParticleLocator* apLoc,
                                                       cParticleScaler* apScaler,
-                                                      cParticleTrigger* apTrigger,
-                                                      u32 auWorldIndex)
+                                                      cParticleTrigger* apTrig,
+                                                      u32 aWorldIndex)
 {
-    cLionEffectInstance* lpInstance = 0;
-    if (apDefinition)
+    cLionEffectInstance* p_instance = 0;
+    if (apDef)
     {
         ++mEffectCount;
-        lpInstance = static_cast<cLionEffectInstance*>(mAllocator.Alloc());
-        if (lpInstance)
+        p_instance = static_cast<cLionEffectInstance*>(mAllocator.Alloc());
+        if (p_instance)
         {
-            lpInstance->Init();                     // mFlags = 0; mBindings.Init()
+            p_instance->Init();                     // mFlags = 0; mBindings.Init()
 
-            cLionBindings& lrBindings = lpInstance->GetBindings();
-            lrBindings.SetpLocator(apLocator);
-            lrBindings.SetpScaler(apScaler);
-            lrBindings.SetpTrigger(apTrigger);
-            lrBindings.SetWorldIndex(auWorldIndex);
+            cLionBindings& bindings = p_instance->GetBindings();
+            bindings.SetpLocator(apLoc);
+            bindings.SetpScaler(apScaler);
+            bindings.SetpTrigger(apTrig);
+            bindings.SetWorldIndex(aWorldIndex);
 
-            lpInstance->SetpEffectDefinition(apDefinition);
+            p_instance->SetpEffectDefinition(apDef);
 
             // The line that actually starts the effect: cLionParticleEffectManager::BindingsAttach
             // registers ONE EMITTER per top-level descriptor of the definition's cLionParticleEffect
             // and binds each to these bindings. Nothing else in the runtime creates an emitter.
-            cLionParticleEffectManager::Instance().BindingsAttach(apDefinition->GetParticles(),
-                                                                 lrBindings);
+            cLionParticleEffectManager::Instance().BindingsAttach(apDef->GetParticles(),
+                                                                 bindings);
 
             // Push these bindings onto the definition's binding chain.
-            lrBindings.SetNextBinding(apDefinition->mpBindings);
-            apDefinition->mpBindings = &lrBindings;
+            bindings.SetNextBinding(apDef->GetBindings());
+            apDef->GetBindings() = &bindings;
 
             // Push the instance onto the manager's live-instance chain.
-            lpInstance->SetpNext(mpEffects);
-            mpEffects = lpInstance;
+            p_instance->SetpNext(mpEffects);
+            mpEffects = p_instance;
         }
     }
-    return lpInstance;
+    return p_instance;
 }
 
 // ================================================================================================

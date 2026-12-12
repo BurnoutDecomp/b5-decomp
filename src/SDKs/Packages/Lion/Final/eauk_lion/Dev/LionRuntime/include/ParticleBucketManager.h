@@ -102,12 +102,8 @@ private:
     // Reserve a raw bucket from the free/used lists (no side arrays), preferring the free
     // list and otherwise evicting the used bucket whose birth time is furthest from
     // arTime (or any idle bucket found first). X360 @0x82913050.
-    cParticleBucket* BucketAlloc(u32 auCount, const cTime& arTime);
+    cParticleBucket* BucketAlloc(u32 aPriority, const cTime& aTime);
 
-    // Unlink apBucket from the singly-linked (mpManagerNext) list headed by arpHead. A
-    // no-op if apBucket is not on the list. Extracted from the list surgery the X360
-    // compiler inlined into BucketAlloc / Free.
-    void ListRemove(cParticleBucket*& arpHead, cParticleBucket* apBucket);
 
     // ----- members (DWARF order; offsets verified against the X360 asm) -----
     u32 mBucketCount;                                   // 0x00  ParticleBucketManager.h:88
