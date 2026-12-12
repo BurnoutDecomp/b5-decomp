@@ -19,10 +19,11 @@ void BurningRouteMode::Start(const StartGameModeParams* lpStartGameModeParams,
     const BrnProgression::ProgressionRankData* lpRank = lpStartGameModeParams->GetProgressionRankData();
     CGS_ASSERT_AT(lpRank, "lpProgressionRankData", CGS_ARTIST_FILE, 70);
     lpGameModeParams->Construct(lpStartGameModeParams->GetGameModeType());
+    // PS3 line table BrnBurningRoute.cpp:71 event junction, :72 junction, :73 network players, :74 rivals.
+    lpGameModeParams->muEventJunctionID = lpStartGameModeParams->GetEventJunctionId();
     lpGameModeParams->muJunctionID = lpStartGameModeParams->GetJunctionID();
     lpGameModeParams->miNumNetworkPlayers = 0;
     lpGameModeParams->SetNumRivals(0);
-    lpGameModeParams->muEventJunctionID = lpStartGameModeParams->GetEventJunctionId();
 
     if (CgsDev::Message::gxMessageFilterFlags & 1)
         *CgsDev::Log::gpDebugPrint << "lpProgressionRankData->GetTrafficDensityBurningRoute() : "
@@ -48,11 +49,17 @@ void BurningRouteMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->SetStartMechanism(lpStartGameModeParams->GetStartMechanism());
     lpGameModeParams->SetTrafficLightTriggerId(lpStartGameModeParams->GetTrafficLightTriggerId());
     mpModeManager->SetStartingGrid(lpGameModeParams, lpGameModeParams->GetNumRivals() + 1, false);
+    // ARTIST reloads the mode's ModeManager and its progression manager at every use (0x82331D08, 0x82331D34..40:
+    // `lwz 0xA0(r23) ; lwz 0x6D5C`), the profile test is the profile's ADDRESS (`addic. r11,r11,0x170`), and the
+    // target event is keyed on the params' event junction id (`lwz r4,0x44(r31)`), not the junction id.
     CGS_ASSERT_AT(mpModeManager, "mpModeManager", CGS_ARTIST_FILE, 106);
     CGS_ASSERT_AT(mpModeManager->GetProgressionManager(), "mpModeManager->GetProgressionManager()", CGS_ARTIST_FILE, 107);
-    BrnProgression::Profile* lpProfile = mpModeManager->GetProgressionManager()->GetProfile();
-    CGS_ASSERT_AT(lpProfile, "mpModeManager->GetProgressionManager()->GetProfile()", CGS_ARTIST_FILE, 108);
-    const GameStateModuleIO::TargetEventScore* lpTarget = lpProfile->GetTargetEvent(lpGameModeParams->muJunctionID);
+    CGS_ASSERT_AT(mpModeManager->GetProgressionManager()->GetProfile(), "mpModeManager->GetProgressionManager()->GetProfile()", CGS_ARTIST_FILE, 108);
+    // This target-event block exists only in the X360 file (the PS3 body of Start ends with plain time-limit stores at
+    // BrnBurningRoute.cpp:102..:107 and returns at :108, where ARTIST asserts :106..:108), so DWARF lists no local
+    // for it. ARTIST calls GetTargetEvent once (0x82331D44) and both tests and reads the result, so the result is held.
+    const GameStateModuleIO::TargetEventScore* lpTarget =
+        mpModeManager->GetProgressionManager()->GetProfile()->GetTargetEvent(lpGameModeParams->muEventJunctionID);
     const f32 lfTime = lpTarget ? static_cast<f32>(lpTarget->miScore) * 0.001f : lpEventData->GetTimeLimitSlow();
     lpGameModeParams->mfNeedForGold = lfTime;
     lpGameModeParams->mfNeedForSilver = lfTime;

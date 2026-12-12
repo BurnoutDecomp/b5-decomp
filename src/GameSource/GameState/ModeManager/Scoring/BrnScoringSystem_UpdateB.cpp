@@ -146,19 +146,21 @@ namespace BrnGameState
             if (luTakedowns >= mauiMedalScores[leTarget])
             {
                 meCurrentMedalAchieved = leTarget;
-                if (leTarget)
+                // ARTIST 0x82312880..0x823128E8: a three-way compare chain over the target (gold stays, silver
+                // steps to gold, bronze to silver) and a streamed failing assert for anything else (BrnScoringSystem.cpp:2429).
+                switch (leTarget)
                 {
-                    ECurrentMedalTargetTime leNextTarget;
-                    if (leTarget == E_CURRENT_MEDAL_TARGET_TIME_SILVER)
-                    {
-                        leNextTarget = E_CURRENT_MEDAL_TARGET_TIME_GOLD;
-                    }
-                    else
-                    {
-                        CGS_ASSERT(leTarget < E_CURRENT_MEDAL_TARGET_TIME_NONE, "Bad case of Rage Rage\n");
-                        leNextTarget = E_CURRENT_MEDAL_TARGET_TIME_SILVER;
-                    }
-                    meCurrentMedalTarget = leNextTarget;
+                case E_CURRENT_MEDAL_TARGET_TIME_GOLD:
+                    break;
+                case E_CURRENT_MEDAL_TARGET_TIME_SILVER:
+                    meCurrentMedalTarget = E_CURRENT_MEDAL_TARGET_TIME_GOLD;
+                    break;
+                case E_CURRENT_MEDAL_TARGET_TIME_BRONZE:
+                    meCurrentMedalTarget = E_CURRENT_MEDAL_TARGET_TIME_SILVER;
+                    break;
+                default:
+                    CGS_FAIL_STREAM_AT("Bad case of Rage Rage\n", CGS_ARTIST_FILE, 2429);
+                    break;
                 }
                 mRoadRageModeScoring.SetTakeDownTarget(static_cast<s32>(mauiMedalScores[meCurrentMedalTarget]));
             }

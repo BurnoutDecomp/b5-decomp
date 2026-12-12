@@ -184,11 +184,8 @@ void RoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
                          GameModeParams*            lpGameModeParams,
                          ScoringSystem*             /*lpScoringSystem*/)
 {
-    // 0x82330694..0x823306C4 -- the inlined StartGameModeParams::GetProgressionRankData guard
-    // (BrnGameModeParams.h:945 on the console), restated because the console restates it.
-    CGS_ASSERT(lpStartGameModeParams->GetProgressionRankData() != 0, "mpProgressionRankData != NULL");
-
-    // 0x823306C8..0x823306F4 (BrnRoadRageMode.cpp:72 on the console).
+    // 0x82330694..0x823306C4 -- the inlined StartGameModeParams::GetProgressionRankData (DWARF call list; its
+    // own assert, BrnGameModeParams.h:945 on the console) feeds the local, DWARF BrnRoadRageMode.cpp:70.
     const BrnProgression::ProgressionRankData* lpProgressionRankData =
         lpStartGameModeParams->GetProgressionRankData();
     CGS_ASSERT_AT(lpProgressionRankData != 0, "lpProgressionRankData != NULL", CGS_ARTIST_FILE, 72);
@@ -214,8 +211,7 @@ void RoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->SetTrafficDensityScale(lpStartGameModeParams->GetTrafficDensity() *
                                              lpProgressionRankData->GetTrafficDensityRoadRage());
 
-    // 0x823307F0..0x82330810 -- the inlined GetProgressionRankAsRatio guard (BrnGameModeParams.h:960).
-    CGS_ASSERT(lpStartGameModeParams->GetProgressionRankData() != 0, "mpProgressionRankData != NULL");
+    // 0x823307F0..0x82330810 -- the inlined GetProgressionRankAsRatio (its own assert, BrnGameModeParams.h:960).
     // 0x82330814..0x8233081C -- ONE load, TWO stores: the mode's own copy (+0xFC) and the params'.
     mfProgressionRankAsRatio = lpStartGameModeParams->GetProgressionRankAsRatio();
     lpGameModeParams->SetProgressionRankAsRatio(mfProgressionRankAsRatio);
@@ -244,8 +240,7 @@ void RoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->SetTrafficLightTriggerId(lpStartGameModeParams->GetTrafficLightTriggerId());
     lpGameModeParams->SetFlag(KU_ROAD_RAGE_MODE_FLAGS);
 
-    // 0x823308D8..0x823308F8 -- the GetProgressionRankAsRatio guard again (:960), restated.
-    CGS_ASSERT(lpStartGameModeParams->GetProgressionRankData() != 0, "mpProgressionRankData != NULL");
+    // 0x823308D8..0x823308F8 -- the second inlined GetProgressionRankAsRatio (:960), read below.
 
     // 0x823308FC..0x82330950 -- the rival count: rank-scaled, clamped to the mode ceiling, then to
     // the rank record's own rivals number. Written as the three console stores (the middle one is
@@ -257,36 +252,36 @@ void RoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
         miNumberOfRivals = KI_MAX_ROAD_RAGE_RIVAL_COUNT;
     }
     // `lbz r11, 0x5E(r24)` (unsigned byte) vs `lwz 0xC4` with a SIGNED `cmpw`; the smaller wins.
-    const s32 liRankRoadRageRivals = static_cast<s32>(lpProgressionRankData->GetRoadRageRivalsNumber());
-    if (miNumberOfRivals >= liRankRoadRageRivals)
-    {
-        miNumberOfRivals = liRankRoadRageRivals;
-    }
+    // DWARF's call list names rw::math::vpu::Min<int> for this clamp; the tree's scalar Min template is
+    // rw::math::fpu::Min (scalar_operation.h:39).
+    miNumberOfRivals = rw::math::fpu::Min<s32>(miNumberOfRivals,
+                                               static_cast<s32>(lpProgressionRankData->GetRoadRageRivalsNumber()));
 
     // 0x82330954..0x82330974. `extsb r11` of the count -> `stb 0(r31)` (miNumRivals is an s8),
     // `stb r29(0), 1(r31)`, then the grid is seated for rivals + the player with
     // lbPushForwards == `li r6, 0`.
     lpGameModeParams->SetNumRivals(miNumberOfRivals);
     lpGameModeParams->miNumNetworkPlayers = 0;
-    GetModeManager()->SetStartingGrid(lpGameModeParams, miNumberOfRivals + 1, false);
+    // The grid size reads the narrowed s8 back from the params (ARTIST 0x82330964 `addi r5,r10,1` on the value
+    // 0x8233094C narrowed with extsb), as BurningRoute / StuntAttack / Survivor do.
+    GetModeManager()->SetStartingGrid(lpGameModeParams, lpGameModeParams->GetNumRivals() + 1, false);
 
-    // 0x82330978..0x8233097C -- the rank's takedown target (u32).
-    const u32 luTakedownTarget = GetModeManager()->GetRoadRageTakedownTarget();
+    // 0x82330978..0x823309C4 -- the rank's takedown target (u32, widened at 0x82330980) converted to the gold
+    // need. The PS3 line table puts this statement (RoadRage.cpp:126) before the threshold (:127).
+    lpGameModeParams->mfNeedForGold = static_cast<f32>(static_cast<u64>(GetModeManager()->GetRoadRageTakedownTarget()));
 
     // 0x82330984..0x823309A4 `lfs f0, 0x60(r31) ; fctiwz ; stfiwx -> 0x4C(r31)`: the road-rage
     // threshold is the TRUNCATED bronze threshold as it stands in the params at this point (i.e.
-    // whatever Construct left there). Read BEFORE the +0x68 store below, exactly as scheduled.
+    // whatever Construct left there) (:127).
     lpGameModeParams->miRoadRageThreshold = static_cast<s32>(lpGameModeParams->mfNeedForBronze);
 
-    // 0x823309AC..0x823309BC -- the private AI-style quartet.
+    // 0x823309AC..0x823309BC -- the private AI-style quartet, in the order DWARF's call list names the
+    // setters (SetAISpeedSelectionMethod, SetDefaultPlayerRouteFindingStyle, SetAIAggresiveCarCount,
+    // SetDefaultAIRouteFindingStyle).
+    lpGameModeParams->SetAISpeedSelectionMethod(static_cast<EAISpeedSelMethod_Stub>(KI_ROAD_RAGE_AI_SPEED_SELECTION_METHOD));
     lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_ROAD_RAGE_PLAYER_ROUTE_FINDING_STYLE));
     lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_ROAD_RAGE_AI_ROUTE_FINDING_STYLE));
-    lpGameModeParams->SetAISpeedSelectionMethod(static_cast<EAISpeedSelMethod_Stub>(KI_ROAD_RAGE_AI_SPEED_SELECTION_METHOD));
     lpGameModeParams->SetAIAggresiveCarCount(KI_ROAD_RAGE_AI_AGGRESSIVE_CAR_COUNT);
-
-    // 0x82330980 `clrldi r9, r3, 32` / 0x8233099C `std` / 0x823309A8 `lfd` / `fcfid` / `frsp` /
-    // 0x823309C4 `stfs -> 0x68(r31)`: the unsigned target, widened to u64, converted to float.
-    lpGameModeParams->mfNeedForGold = static_cast<f32>(static_cast<u64>(luTakedownTarget));
 
     // 0x823309C8..0x823309D0. The console passes r4 = lpStartGameModeParams; the committed base
     // keeps the no-arg shape (see the SHAPE NOTE on GameMode::CalculateMaxPlayerWrecks), so the
@@ -311,9 +306,9 @@ void RoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
     mbUpdateMadnessLevel = true;
 
     // 0x82330A1C..0x82330A28 -- `mtctr 8` fill of the eight hidden timers with r29 == 0.
-    for (s32 liRival = 0; liRival < 8; ++liRival)
+    for (s32 liIndex = 0; liIndex < 8; ++liIndex)   // DWARF BrnRoadRageMode.cpp:155
     {
-        mfHiddenTime[liRival] = 0.0f;
+        mfHiddenTime[liIndex] = 0.0f;
     }
 }
 

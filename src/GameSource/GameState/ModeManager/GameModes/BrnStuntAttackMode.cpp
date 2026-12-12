@@ -4,6 +4,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                      // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"              // CgsDev::Log::gpDebugPrint (the filtered density print)
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"        // GameActionQueue::AddEvent, CgsModule::Event
 #include "GameSource/GameState/BrnGameStateModuleIO.h"                  // OutputBuffer::GetGameActionQueue / PreWorldInputBuffer::GetTimerStatusInterface
 #include "GameSource/GameState/ModeManager/BrnModeManager.h"            // ModeManager::SetStartingGrid / GetProgressionManager
@@ -225,8 +226,8 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
 {
     // 0x82331EB4..0x82331EE0 -- assert strings verbatim, file/line come from CGS_ASSERT.
     CGS_ASSERT_AT(lpStartGameModeParams->GetEventData() != 0, "lpEventData", CGS_ARTIST_FILE, 66);                       // :66
-    CGS_ASSERT(lpStartGameModeParams->GetProgressionRankData() != 0, "mpProgressionRankData != NULL");
 
+    // The inlined GetProgressionRankData carries its own assert (BrnGameModeParams.h:945, ARTIST 0x82331F00).
     const BrnProgression::ProgressionRankData* lpProgressionRankData =
         lpStartGameModeParams->GetProgressionRankData();
     CGS_ASSERT_AT(lpProgressionRankData != 0, "lpProgressionRankData", CGS_ARTIST_FILE, 69);                             // :69
@@ -238,19 +239,27 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // (`stw 0x44` @F5C, `stb 1` @F64, `stb 0` @F6C, `stfs 0x30` @F70, `stw 0x48` @F74), not
     // grouped -- they are six independent writes to six distinct fields with no read between
     // them, so declaration order is the same program. Written in field order for legibility.
+    // The PS3 line table (BrnStuntAttackMode.cpp:71..75) orders them: event junction, junction, network
+    // player count, rival count, traffic density scale.
     lpGameModeParams->muEventJunctionID = lpStartGameModeParams->GetEventJunctionId();
     lpGameModeParams->muJunctionID      = lpStartGameModeParams->GetJunctionID();
-    lpGameModeParams->SetNumRivals(0);                         // `stb r23, 0(r31)`
     lpGameModeParams->miNumNetworkPlayers = 0;                 // `stb r23, 1(r31)`
+    lpGameModeParams->SetNumRivals(0);                         // `stb r23, 0(r31)`
     lpGameModeParams->SetTrafficDensityScale(KF_STUNT_TRAFFIC_DENSITY_SCALE);
 
-    // 0x82331FD8..0x82331FDC (the store the dropped debug print straddles).
+    // 0x82331F78..0x82331FD4 -- the filtered debug print (PS3 line :77; DWARF's call list names
+    // StrStreamBase::operator<<), as RoadRageMode / SurvivorMode print their densities.
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "lpProgressionRankData->GetLargeVehicleProbability() :    "
+                                   << lpProgressionRankData->GetLargeVehicleProbability() << "\n";
+    }
+
+    // 0x82331FD8..0x82331FDC.
     lpGameModeParams->SetLargeVehicleProbability(lpProgressionRankData->GetLargeVehicleProbability());
 
-    // 0x82331FE0..0x82332000 -- the SECOND mpProgressionRankData guard (BrnGameModeParams.h:960
-    // on the console; it belongs to the inlined StartGameModeParams accessor, restated here
-    // because the console restates it).
-    CGS_ASSERT(lpStartGameModeParams->GetProgressionRankData() != 0, "mpProgressionRankData != NULL");
+    // 0x82331FE0..0x82332000 -- the inlined GetProgressionRankAsRatio carries its own assert
+    // (BrnGameModeParams.h:960).
     lpGameModeParams->SetProgressionRankAsRatio(lpStartGameModeParams->GetProgressionRankAsRatio());
 
     // 0x82332008..0x82332030 -- the 8-float copy the console emits as an unrolled loop from
@@ -273,15 +282,19 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
 
     // 0x8233207C..0x82332088. `li r4,7` == E_MODE_STUNT_ATTACK; the caller sign-extends the s8
     // result (`extsb r30, r30` @0x82332240) before using it as a rank index.
-    BrnProgression::ProgressionManager* lpProgressionManager = GetModeManager()->GetProgressionManager();
-    const s32 liProgressionRank = lpProgressionManager->GetProgressionRankForGameMode(
-                                      GameStateModuleIO::E_MODE_STUNT_ATTACK);
+    // ARTIST reloads the ModeManager and its progression manager from the mode at every use (0x82332074,
+    // 0x8233207C..84, 0x823320B8, 0x823320E4..E8, 0x82332110..18, 0x82332140..4C): no pointer local, DWARF's
+    // only local here is liRank (BrnStuntAttackMode.cpp:100).
+    s8 liRank = GetModeManager()->GetProgressionManager()->GetProgressionRankForGameMode(
+                    GameStateModuleIO::E_MODE_STUNT_ATTACK);
 
     // 0x8233208C..0x8233210C -- three guards, all fired AFTER the call above (the console
-    // evaluates the rank first and only then checks the pointers; kept in that order).
-    CGS_ASSERT_AT(GetModeManager() != 0, "mpModeManager", CGS_ARTIST_FILE, 105);                                          // :105
+    // evaluates the rank first and only then checks the pointers; kept in that order). The first tests the
+    // field itself (`cmplwi`, its text is the member's name), the next two an accessor's value (`cmpwi`,
+    // `addic.` for the profile's address).
+    CGS_ASSERT_AT(mpModeManager != 0, "mpModeManager", CGS_ARTIST_FILE, 105);                                          // :105
     CGS_ASSERT_AT(GetModeManager()->GetProgressionManager() != 0, "mpModeManager->GetProgressionManager()", CGS_ARTIST_FILE, 106); // :106
-    CGS_ASSERT_AT(lpProgressionManager->GetProfile() != 0, "mpModeManager->GetProgressionManager()->GetProfile()", CGS_ARTIST_FILE, 107); // :107
+    CGS_ASSERT_AT(GetModeManager()->GetProgressionManager()->GetProfile() != 0, "mpModeManager->GetProgressionManager()->GetProfile()", CGS_ARTIST_FILE, 107); // :107
 
     // 0x82332110..0x8233215C. If the profile already carries a target-event record for this
     // event, its stored score (TargetEventScore::miScore @+0x20) is the target; otherwise ask the
@@ -289,17 +302,23 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // [!] The console keys GetTargetEvent on the word it JUST stored at params+0x44
     // (`lwz r4, 0x44(r31)`), i.e. muEventJunctionID -- the event's junction id doubles as the
     // event CgsID here. Read from the params, not from the start params, exactly as shipped.
+    // This target-event block exists only in the X360 file (the PS3 body goes from SetStartingGrid at
+    // BrnStuntAttackMode.cpp:98 to its own rank query at :100, and ARTIST asserts :105..:107), so DWARF lists no
+    // local for it. ARTIST calls GetTargetEvent once (0x82332120) and both tests and reads the result.
     const GameStateModuleIO::TargetEventScore* lpTargetEvent =
-        lpProgressionManager->GetProfile()->GetTargetEvent(lpGameModeParams->muEventJunctionID);
-
-    const s32 liStuntScoreTarget =
-        (lpTargetEvent != 0)
-            ? lpTargetEvent->miScore
-            : lpProgressionManager->GetStuntRunScoreTarget(lpGameModeParams, lpStartGameModeParams);
+        GetModeManager()->GetProgressionManager()->GetProfile()->GetTargetEvent(lpGameModeParams->muEventJunctionID);
 
     // 0x82332160..0x82332184 `fcfid / frsp / stfs 0x68(r31)` -- an s64->f64->f32 conversion of the
-    // sign-extended integer target.
-    lpGameModeParams->mfNeedForGold = static_cast<f32>(liStuntScoreTarget);
+    // sign-extended integer target, taken from the arm that produced it.
+    if (lpTargetEvent != 0)
+    {
+        lpGameModeParams->mfNeedForGold = static_cast<f32>(lpTargetEvent->miScore);
+    }
+    else
+    {
+        lpGameModeParams->mfNeedForGold = static_cast<f32>(
+            GetModeManager()->GetProgressionManager()->GetStuntRunScoreTarget(lpGameModeParams, lpStartGameModeParams));
+    }
 
     // 0x82332188..0x823321EC -- the start direction. The console loads the 16-byte
     // StartGameModeParams::mStartDirection, stores it to mStartDir, ZEROES the Y lane, stores it
@@ -312,10 +331,7 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // 0x823321F0..0x82332228 -- ONE authored junction overrides the trigger-data direction.
     if (lpGameModeParams->muJunctionID == KU_HARDCODED_START_DIRECTION_JUNCTION_ID)
     {
-        {
-            const Vector3 lAggregateValue(KF_HARDCODED_START_DIRECTION_X, 0.0f, KF_HARDCODED_START_DIRECTION_Z);
-            mStartDir = lAggregateValue;
-        }
+        mStartDir.Set(KF_HARDCODED_START_DIRECTION_X, 0.0f, KF_HARDCODED_START_DIRECTION_Z);   // DWARF call list: Vector3::Set
     }
 
     // 0x8233222C..0x82332230 -- arm the one-shot "fill the player's boost" post that
@@ -323,19 +339,19 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     mbNeedToFillBoost = true;
 
     // 0x82332234..0x823322B4 -- the mode time limit. GetRankTime answering (within epsilon) zero
-    // is treated exactly like "no event data at all": both take the 120 s default. The console
-    // re-calls GetRankTime on the non-zero arm (rematerialisation); one call here.
-    const BrnProgression::RaceEventData* lpEventData = lpStartGameModeParams->GetEventData();
-    f32 lfModeTimeLimit = KF_DEFAULT_STUNT_TIME_LIMIT_SECONDS;
-    if (lpEventData != 0)
+    // is treated exactly like "no event data at all": both take the 120 s default. ARTIST reads the event
+    // data through the start params' accessor each time (`lwz r3, 0x32C(r29)` at 0x82332234 and 0x82332280,
+    // the signed `cmpwi`) and calls GetRankTime a second time on the non-zero arm; the zero test is
+    // rw::math::fpu::IsZero (DWARF's call list), whose tolerance is rwmath's EPSILON (0x82002514 is -EPSILON).
+    if (lpStartGameModeParams->GetEventData() != 0
+        && !rw::math::fpu::IsZero(lpStartGameModeParams->GetEventData()->GetRankTime(static_cast<u32>(liRank))))
     {
-        const f32 lfRankTime = lpEventData->GetRankTime(static_cast<u32>(liProgressionRank));
-        if (lfRankTime > KF_ZERO_EPSILON || lfRankTime < -KF_ZERO_EPSILON)
-        {
-            lfModeTimeLimit = lfRankTime;
-        }
+        lpGameModeParams->mfModeTimeLimit = lpStartGameModeParams->GetEventData()->GetRankTime(static_cast<u32>(liRank));
     }
-    lpGameModeParams->mfModeTimeLimit = lfModeTimeLimit;
+    else
+    {
+        lpGameModeParams->mfModeTimeLimit = KF_DEFAULT_STUNT_TIME_LIMIT_SECONDS;
+    }
 
     // `stfs f31(0.0), 0xD0(r25)` on BOTH tails (0x8233228C and 0x823322A8).
     mfCountdownTimer = 0.0f;

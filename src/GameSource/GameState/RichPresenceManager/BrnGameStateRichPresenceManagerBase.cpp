@@ -40,11 +40,6 @@ namespace
     const s32    KI_MAX_USER_ID                 = 4;
 }
 
-// X360 0x8235A350. Construct the rich-presence manager: cache the three collaborators, derive the
-// scoring system from the ModeManager's embedded one, seed every cached "old"-value sentinel, init the
-// displayed position to 1, push it through SetCurrentPosition, then register the two CPU perfmon
-// monitors. The four collaborator null-asserts mirror the X360 (the X360 bakes file/line; CGS_ASSERT
-// injects this file's __FILE__/__LINE__).
 // RichPresenceManagerBase::Release (DWARF BrnGameStateRichPresenceManagerBase.cpp:158; the dump lists no
 // local and no call). ARTIST keeps no out-of-line copy: GameStateModule::Release inlines it at stage 5
 // (0x823757DC..0x82375800, stores through &mRichPresenceManager): status 0 (+0x18), user id -1 (+0x40),
@@ -82,6 +77,11 @@ void RichPresenceManagerBase::Destruct()
     meOldRankedStatus = E_GAME_COUNT;
 }
 
+// X360 0x8235A350. Construct the rich-presence manager: cache the three collaborators, derive the
+// scoring system from the ModeManager's embedded one, seed every cached "old"-value sentinel, init the
+// displayed position to 1, push it through SetCurrentPosition, then register the two CPU perfmon
+// monitors. The four collaborator null-asserts mirror the X360 (the X360 bakes file/line; CGS_ASSERT
+// injects this file's __FILE__/__LINE__).
 void RichPresenceManagerBase::Construct(GameStateModule* lpGameStateModule,
                                         NetworkRoundManager* lpNetworkRoundManager,
                                         ModeManager* lpModeManager)

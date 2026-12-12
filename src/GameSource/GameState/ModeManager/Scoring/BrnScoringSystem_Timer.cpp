@@ -378,10 +378,18 @@ void ScoringSystem::StopModeTimer(const CgsSystem::Time& lTime, EActiveRaceCarIn
 // scorer. Each scorer derives from BaseOnlineModeScoring, so the address-of is a valid upcast.
 void ScoringSystem::StartOnlineGameModeScoring(GameStateModuleIO::EGameModeType leGameMode)
 {
+    // Case groups in the order of the jump table's target addresses (ARTIST 0x823126EC..0x82312708 over
+    // leGameMode - 10: 0x8231270C road rage, 0x82312718 burning home run, 0x82312724 the stunt-run trio,
+    // 0x82312730 the race scorer). The table starts at 10, so the online race label exists; 15 and 16 are
+    // gaps that take the default code.
     switch (leGameMode)
     {
         case GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:        // 11 -> ss+0x4BF8
             mpCurrentOnlineModeScoring = &mOnlineRoadRageScoring;
+            break;
+
+        case GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN: // 13 -> ss+0x4CC0
+            mpCurrentOnlineModeScoring = &mOnlineBurningHomeRunScoring;
             break;
 
         case GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:         // 12 -> ss+0x4D44
@@ -390,11 +398,11 @@ void ScoringSystem::StartOnlineGameModeScoring(GameStateModuleIO::EGameModeType 
             mpCurrentOnlineModeScoring = &mOnlineStuntRunModeScoring;
             break;
 
-        case GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN: // 13 -> ss+0x4CC0
-            mpCurrentOnlineModeScoring = &mOnlineBurningHomeRunScoring;
+        case GameStateModuleIO::E_MODE_ONLINE_RACE:             // 10 -> ss+0x4B74
+            mpCurrentOnlineModeScoring = &mOnlineRaceModeScoring;
             break;
 
-        default:                                                // 10/15/16/... -> ss+0x4B74
+        default:                                                // 15/16/... -> ss+0x4B74
             mpCurrentOnlineModeScoring = &mOnlineRaceModeScoring;
             break;
     }

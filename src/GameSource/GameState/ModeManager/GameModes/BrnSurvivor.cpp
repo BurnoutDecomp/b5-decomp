@@ -22,16 +22,17 @@ void SurvivorMode::Start(const StartGameModeParams* lpStartGameModeParams,
     CGS_ASSERT_AT(lpRank, "lpProgressionRankData", CGS_ARTIST_FILE, 70);
     lpGameModeParams->Construct(lpStartGameModeParams->GetGameModeType());
 
-    const f32 lfMinOpponentCount = static_cast<f32>(giMarkedManMinOpponentCount);
-    const f32 lfMaxOpponentCount = static_cast<f32>(giMarkedManMaxOpponentCount);
-    const f32 lfOpponentCountSpan = (lfMaxOpponentCount + 1.0f) - lfMinOpponentCount;
-    miMaxOpponentCount = static_cast<s32>(lfOpponentCountSpan
-        * lpStartGameModeParams->GetProgressionRankAsRatio() + lfMinOpponentCount);
-    if (miMaxOpponentCount >= giMarkedManMaxOpponentCount)
-        miMaxOpponentCount = giMarkedManMaxOpponentCount;
+    // DWARF's call list (_compile BrnGameStateScoringAndModesUnity.cpp:5791..) runs GetProgressionRankAsRatio,
+    // rw::math::fpu::Min<int32_t> (operands by reference, so ARTIST reloads the member, 0x823323EC), no locals.
+    miMaxOpponentCount = static_cast<s32>(((static_cast<f32>(giMarkedManMaxOpponentCount) + 1.0f)
+        - static_cast<f32>(giMarkedManMinOpponentCount)) * lpStartGameModeParams->GetProgressionRankAsRatio()
+        + static_cast<f32>(giMarkedManMinOpponentCount));
+    miMaxOpponentCount = rw::math::fpu::Min<s32>(miMaxOpponentCount, giMarkedManMaxOpponentCount);
+    // PS3 line table BrnSurvivor.cpp:81 event junction (+0x44), :82 junction (+0x48), :83 network player
+    // count, :84 rival count (ARTIST 0x82332408..0x82332428).
+    lpGameModeParams->muEventJunctionID = lpStartGameModeParams->GetEventJunctionId();
     lpGameModeParams->muJunctionID = lpStartGameModeParams->GetJunctionID();
     lpGameModeParams->miNumNetworkPlayers = 0;
-    lpGameModeParams->muEventJunctionID = lpStartGameModeParams->GetEventJunctionId();
     lpGameModeParams->SetNumRivals(miMaxOpponentCount);
 
     if (CgsDev::Message::gxMessageFilterFlags & 1)
@@ -69,22 +70,17 @@ void SurvivorMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->SetAISpeedSelectionMethod(static_cast<EAISpeedSelMethod_Stub>(2));
     lpGameModeParams->SetAIAggresiveCarCount(miMaxOpponentCount);
     lpGameModeParams->SetPlayerWreckCount(CalculateMaxPlayerWrecks(lpStartGameModeParams));
+    // ARTIST 0x8233263C..0x82332670: splats of the two ramp-time globals and of the params' rank ratio,
+    // vsubfp then vmaddfp = rw::math::vpu::Lerp(a, b, t) = a + (b - a) * t (DWARF's call list names Lerp,
+    // three VecFloat constructors, Subtract and VecFloat::operator float; scalar_operation_inline.h:69).
+    // The PS3 line table orders the statements BrnSurvivor.cpp:130 (this one), :131 (ramp timer), :134, :135, :138.
+    mfMaxRampTimer = rw::math::vpu::Lerp(rw::math::vpu::VecFloat(gfMarkedManMaxRampTime),
+                                         rw::math::vpu::VecFloat(gfMarkedManMinRampTime),
+                                         rw::math::vpu::VecFloat(lpGameModeParams->mfProgressionRankAsRatio));
     mfRampTimer = 0.0f;
-    mfTimeInReverse = 0.0f;
     miBroadcastOpponentCount = 0;
     mbInShortcut = false;
-    // ARTIST 0x82332668..70: vmaddfp encodes A*C+B, using (min-max)*rank + max.
-    const rw::math::vpu::VectorIntrinsic lMinimum = {
-        gfMarkedManMinRampTime, gfMarkedManMinRampTime,
-        gfMarkedManMinRampTime, gfMarkedManMinRampTime };
-    const rw::math::vpu::VectorIntrinsic lMaximum = {
-        gfMarkedManMaxRampTime, gfMarkedManMaxRampTime,
-        gfMarkedManMaxRampTime, gfMarkedManMaxRampTime };
-    const rw::math::vpu::VectorIntrinsic lRank = {
-        lpGameModeParams->mfProgressionRankAsRatio, lpGameModeParams->mfProgressionRankAsRatio,
-        lpGameModeParams->mfProgressionRankAsRatio, lpGameModeParams->mfProgressionRankAsRatio };
-    const rw::math::vpu::VectorIntrinsic lRamp = __vmaddfp(__vsubfp(lMinimum, lMaximum), lRank, lMaximum);
-    mfMaxRampTimer = lRamp.x;
+    mfTimeInReverse = 0.0f;
 }
 
 // ARTIST 0x8234D188. Update the threat ramp before publishing it to the HUD.
@@ -167,16 +163,25 @@ void SurvivorMode::UpdateOpponents(GameStateModuleIO::OutputBuffer* lpOutput, s3
 // ARTIST 0x82316318: preserve the ordered comparisons in the original exit ladder.
 bool SurvivorMode::ShouldExit(const ScoringSystem* lpScoringSystem) const
 {
-    const f32 lfNoInput = lpScoringSystem->GetPlayerNoInputTime();
-    const f32 lfStationary = lpScoringSystem->GetPlayerStationaryTime();
-    if (!(lfNoInput < 3.0f) && !(lfStationary < 3.0f))
+    // ARTIST reads the two times from the scoring system at each use (`lfs 0x5CF0(r4)` again at 0x8231632C /
+    // 0x82316364 / 0x8231637C): no locals, the accessors are evaluated in place.
+    // 3.0f is 0x82020F90, the unity's shared literal (0x82316320).
+    if (!(lpScoringSystem->GetPlayerNoInputTime() < 3.0f) && !(lpScoringSystem->GetPlayerStationaryTime() < 3.0f))
         return true;
+    // 7.0f is 0x820054D0.
     if (mfTimeInReverse > 7.0f)
         return true;
     // Both tests are `ble` to the false return, so an unordered time also answers false.
-    if (!(lfNoInput > 4.0f) || !(lfStationary > 3.0f))
-        return false;
-    return !mbVisibleCars || lfStationary > 10.0f;
+    // 4.0f is 0x820211D4, the second 3.0f is 0x82020F90.
+    if (lpScoringSystem->GetPlayerNoInputTime() > 4.0f
+        // 0x82020F90
+        && lpScoringSystem->GetPlayerStationaryTime() > 3.0f)
+    {
+        // 10.0f is 0x82004A20.
+        if (!mbVisibleCars || lpScoringSystem->GetPlayerStationaryTime() > 10.0f)
+            return true;
+    }
+    return false;
 }
 
 // ARTIST 0x82316398 / 0x827E2580.

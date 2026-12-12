@@ -571,54 +571,42 @@ void GameMode::SetCurrentState(s32 liState)
 // X360: BrnGameState::GameMode::CalculateMaxPlayerWrecks (0x82315BD8).
 //
 // How many times the player may be wrecked before the mode ends, derived from the
-// strength of the player's car. The X360 body reads the player car's vehicle-list
-// entry (StartGameModeParams::mpPlayerCarVehicleListEntry, *(params+828)) -> its
-// gameplay data (+144) -> the car strength field, and buckets it:
+// strength level of the player's car (the car stats of its vehicle-list entry's gameplay
+// data), bucketed:
 //   strength <= 2  -> 2 wrecks   (weakest)
 //   strength <= 3  -> 3 wrecks   (weak)
 //   strength <= 7  -> 4 wrecks   (medium)
 //   strength  > 7  -> 5 wrecks   (strong)
-//
-// SHAPE NOTE (RETIRED 2026-09-02, road-rage wave -- the DWARF shape is restored below): the committed (gated) PC class declared
-// CalculateMaxPlayerWrecks() with no parameters; the X360 build takes the
-// const StartGameModeParams* it reads the player car entry from. StartGameModeParams
-// and the vehicle-list-entry / gameplay-data types are out of scope for this TU and
-// are not threaded through the kept no-arg shape, so the strength read is left as a
-// documented placeholder. The bucketing (the entire decision content of this method)
-// is reproduced exactly; widening the signature later only requires substituting the
-// strength read below.
 // ===========================================================================
 s32 GameMode::CalculateMaxPlayerWrecks(const StartGameModeParams* lpStartGameModeParams)
 {
-    // [road-rage wave 2026-09-02] THE PLACEHOLDER IS GONE: the DWARF shape is restored and the
-    // strength read is the console's -- StartGameModeParams +828 (mpPlayerCarVehicleListEntry,
-    // assert BrnGameModeParams.h:992 inside the inlined getter, then BrnGameMode.cpp:414) ->
-    // mGamePlayData +0xB (`lbz 0xB(r30+0x90)` == VehicleListEntry::GetStrengthStat(), +0x9B).
-    // The console also asserts the +144 sub-object pointer (cpp:417) -- always true for an
-    // embedded block; reproduced as the tripwire it is.
+    // DWARF BrnGameMode.cpp:409..411 lists lpPlayerCarVehicleListEntry, lpPlayerCarVehicleListEntryGamePlayData
+    // and lCarStatsCollection; its calls are StartGameModeParams::GetPlayerVehicleGamePlayData (assert
+    // BrnGameModeParams.h:992 inside the inlined getter, ARTIST 0x82315BFC), VehicleListEntry::GetGamePlayData
+    // (the embedded block at +0x90, `addi r30,r30,0x90`) and VehicleListEntryGamePlayData::GetCarStats (ARTIST
+    // reads the one stat it needs, `lbz r11,0xB(r30)`).
     const BrnResource::VehicleListEntry* lpPlayerCarVehicleListEntry =
         lpStartGameModeParams->GetPlayerVehicleGamePlayData();
     CGS_ASSERT_AT(lpPlayerCarVehicleListEntry != NULL, "lpPlayerCarVehicleListEntry != NULL", CGS_ARTIST_FILE, 414);   // cpp:414
-    CGS_ASSERT_AT(lpPlayerCarVehicleListEntry != NULL, "lpPlayerCarVehicleListEntryGamePlayData != NULL", CGS_ARTIST_FILE, 417); // cpp:417
-    if (lpPlayerCarVehicleListEntry == NULL)
-    {
-        return KI_NUM_WEAKEST_CAR_CRASHES;   // [PC GUARD] assert-is-not-a-guard; console would deref NULL
-    }
-    const s32 liStrength = static_cast<s32>(lpPlayerCarVehicleListEntry->GetStrengthStat());
+    const BrnResource::VehicleListEntryGamePlayData* lpPlayerCarVehicleListEntryGamePlayData =
+        lpPlayerCarVehicleListEntry->GetGamePlayData();
+    CGS_ASSERT_AT(lpPlayerCarVehicleListEntryGamePlayData != NULL, "lpPlayerCarVehicleListEntryGamePlayData != NULL", CGS_ARTIST_FILE, 417); // cpp:417
+    BrnResource::CarStatsCollection lCarStatsCollection;
+    lpPlayerCarVehicleListEntryGamePlayData->GetCarStats(&lCarStatsCollection);
 
-    if (liStrength <= KI_HIGHEST_WEAKEST_CAR_STRENGTH)
+    if (lCarStatsCollection.miStrengthLevel <= KI_HIGHEST_WEAKEST_CAR_STRENGTH)
     {
         return KI_NUM_WEAKEST_CAR_CRASHES;
     }
-    if (liStrength <= KI_HIGHEST_WEAK_CAR_STRENGTH)
+    if (lCarStatsCollection.miStrengthLevel <= KI_HIGHEST_WEAK_CAR_STRENGTH)
     {
         return KI_NUM_WEAK_CAR_CRASHES;
     }
-    if (liStrength > KI_HIGHEST_MEDIUM_CAR_STRENGTH)
+    if (lCarStatsCollection.miStrengthLevel <= KI_HIGHEST_MEDIUM_CAR_STRENGTH)
     {
-        return KI_NUM_STRONG_CAR_CRASHES;
+        return KI_NUM_MEDIUM_CAR_CRASHES;
     }
-    return KI_NUM_MEDIUM_CAR_CRASHES;
+    return KI_NUM_STRONG_CAR_CRASHES;
 }
 
 // Hands the latest countdown value back to the caller (the ModeManager GUI feed) and

@@ -609,6 +609,13 @@ void GameStateModule::ClearData()
     miPlayerGlobalRaceCarIndex = ::E_GLOBAL_RACE_CAR_INDEX_INVALID;
     muNetworkGameRandomSeed    = 0xFFFFFFFFu;
 
+    // The two zeroing runs are memset, not loops. Evidence: (1) DWARF's _compile entry lists no loop
+    // local and no call for them (a builtin memset expands inline and leaves no call), and the PS3
+    // body clears them as 8 byte stores (the bool array, 1-aligned) and 7 word stores (the f32 array,
+    // 4-aligned): GCC's alignment-driven memset expansion, with no out-of-line memset call; (2) the
+    // XDK keeps a `for` loop over either array a loop (measured, 2026-12-12: 99.1 -> a store loop),
+    // while ARTIST has the straight-line `stw/stw` (0x8236B418) and `std/std/std/stw` (0x8236B420)
+    // that its own memset expansion makes. Neither array has a named DWARF member to call a Clear on.
     std::memset(maRaceCarCrashing, 0, sizeof(maRaceCarCrashing));
     std::memset(mafRivalTailingTimes, 0, sizeof(mafRivalTailingTimes));
 

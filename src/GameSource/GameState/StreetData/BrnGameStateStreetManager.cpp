@@ -560,11 +560,13 @@ BrnStreetData::RoadIndex StreetManager::GetRoadIndexFromAISectionIndex(u16 secti
     return mpStreetData->GetStreet(liSpanIndex)->GetRoadIndex();
 }
 // ARTIST 0x8230F8F8 (64-bit ID return).
-CgsID StreetManager::GetParRivalId(s32 road, BrnStreetData::ScoreType type)
+CgsID StreetManager::GetParRivalId(s32 liRoadIndex, BrnStreetData::ScoreType leScoreType)
 {
-    CGS_ASSERT_AT(static_cast<u32>(road) < KI_MAX_CHALLENGES, "liRoadIndex >= 0 && liRoadIndex < KI_MAX_CHALLENGES", CGS_ARTIST_FILE_BRNGAMESTATESTREETMANAGER, 972);
-    CGS_ASSERT(static_cast<u32>(type) < BrnStreetData::E_SCORE_TYPE_COUNT, "Invalid score type");
-    return maaParRivalIds[road][type];
+    // The two range asserts are the header's own (ARTIST 0x8230F928 / 0x8230F954: BrnGameStateStreetManager.h
+    // :972 / :973, one file string shared by both), as signed two-sided tests.
+    CGS_ASSERT_AT(liRoadIndex >= 0 && liRoadIndex < KI_MAX_CHALLENGES, "liRoadIndex >= 0 && liRoadIndex < KI_MAX_CHALLENGES", CGS_ARTIST_FILE_BRNGAMESTATESTREETMANAGER, 972);
+    CGS_ASSERT_AT(leScoreType >= 0 && leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT, "leScoreType >=0 && leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT", CGS_ARTIST_FILE_BRNGAMESTATESTREETMANAGER, 973);
+    return maaParRivalIds[liRoadIndex][leScoreType];
 }
 }
 
@@ -676,22 +678,24 @@ void StreetManager::FillInRoadRulesQuery( GameStateModuleIO::RoadRulesBatchQuery
 // the X360 has no max-guard here, so the counter can go down.
 s32 StreetManager::GetNumberOfCompleteRoadsRuledByLocalPlayer()
 {
-    s32 liNumberOfRoadsRuled = 0;
+    // Locals as DWARF BrnGameStateStreetManager.cpp:2885 / :2886 declare them.
+    s32 liNumberOfCompleteRoadsRuledByLocalPlayer = 0;
+    s32 liChallengeIndex;
 
-    for ( s32 liRoadIndex = 0; liRoadIndex < GetStreetData()->GetRoadCount(); ++liRoadIndex )
+    for ( liChallengeIndex = 0; liChallengeIndex < GetStreetData()->GetRoadCount(); ++liChallengeIndex )
     {
-        if ( HasPlayerBeatenParScore( liRoadIndex, BrnStreetData::E_SCORE_TYPE_TIME )
+        if ( HasPlayerBeatenParScore( liChallengeIndex, BrnStreetData::E_SCORE_TYPE_TIME )
              == E_ROAD_RULE_COMPLETION_STATUS_BEATEN
-             && HasPlayerBeatenParScore( liRoadIndex, BrnStreetData::E_SCORE_TYPE_CRASH )
+             && HasPlayerBeatenParScore( liChallengeIndex, BrnStreetData::E_SCORE_TYPE_CRASH )
                 == E_ROAD_RULE_COMPLETION_STATUS_BEATEN )
         {
-            ++liNumberOfRoadsRuled;
+            ++liNumberOfCompleteRoadsRuledByLocalPlayer;
         }
     }
 
-    mpProgressionManager->SetNumberOfCompleteRoadRulesRuledByPlayer( liNumberOfRoadsRuled );
+    mpProgressionManager->SetNumberOfCompleteRoadRulesRuledByPlayer( liNumberOfCompleteRoadsRuledByLocalPlayer );
 
-    return liNumberOfRoadsRuled;
+    return liNumberOfCompleteRoadsRuledByLocalPlayer;
 }
 
 }
@@ -748,8 +752,11 @@ void StreetManager::GetChallengeParScore( BrnStreetData::ChallengeIndex liIndex,
 // grows here.
 s32 StreetManager::GetNumberOfParShowTimeRoadsRuledByLocalPlayer()
 {
+    // Locals as DWARF BrnGameStateStreetManager.cpp:2839 / :2840 declare them; the PS3 line table puts the
+    // loop (index test through GetRoadCount, :2841), the HasPlayerBeatenParScore call (:2843) and the
+    // tally increment (:2845) on one `for`.
     s32 liNumberOfParShowTimeRoadsRuledByLocalPlayer = 0;
-    s32 liChallengeIndex = 0;
+    s32 liChallengeIndex;
 
     for ( liChallengeIndex = 0; liChallengeIndex < GetStreetData()->GetRoadCount(); ++liChallengeIndex )
     {
@@ -773,24 +780,26 @@ s32 StreetManager::GetNumberOfParShowTimeRoadsRuledByLocalPlayer()
 // counter (+133460).
 s32 StreetManager::GetNumberOfParTimeTrialRoadsRuledByLocalPlayer()
 {
-    s32 liNumberOfRoadsRuled = 0;
+    // Locals as DWARF BrnGameStateStreetManager.cpp:2862 / :2863 declare them.
+    s32 liNumberOfParTimeTrialRoadsRuledByLocalPlayer = 0;
+    s32 liChallengeIndex;
 
-    for ( s32 liRoadIndex = 0; liRoadIndex < GetStreetData()->GetRoadCount(); ++liRoadIndex )
+    for ( liChallengeIndex = 0; liChallengeIndex < GetStreetData()->GetRoadCount(); ++liChallengeIndex )
     {
-        if ( HasPlayerBeatenParScore( liRoadIndex, BrnStreetData::E_SCORE_TYPE_TIME )
+        if ( HasPlayerBeatenParScore( liChallengeIndex, BrnStreetData::E_SCORE_TYPE_TIME )
              == E_ROAD_RULE_COMPLETION_STATUS_BEATEN )
         {
-            ++liNumberOfRoadsRuled;
+            ++liNumberOfParTimeTrialRoadsRuledByLocalPlayer;
         }
     }
 
-    if ( liNumberOfRoadsRuled >
+    if ( liNumberOfParTimeTrialRoadsRuledByLocalPlayer >
          static_cast<s32>( mpProgressionManager->GetNumberOfParTimeRoadRulesRuledByPlayer() ) )
     {
-        mpProgressionManager->SetNumberOfParTimeRoadRulesRuledByPlayer( liNumberOfRoadsRuled );
+        mpProgressionManager->SetNumberOfParTimeRoadRulesRuledByPlayer( liNumberOfParTimeTrialRoadsRuledByLocalPlayer );
     }
 
-    return liNumberOfRoadsRuled;
+    return liNumberOfParTimeTrialRoadsRuledByLocalPlayer;
 }
 
 }
@@ -1253,12 +1262,13 @@ namespace BrnGameState
 
         for ( s32 liHardCodedListIndex = 0; liHardCodedListIndex < KI_NUM_PAIRED_ROADS; ++liHardCodedListIndex )
         {
-            const BrnStreetData::RoadIndex liFirst  = KAA_FOLLOW_ON_ROAD_PAIRS[liHardCodedListIndex][0];
-            const BrnStreetData::RoadIndex liSecond = KAA_FOLLOW_ON_ROAD_PAIRS[liHardCodedListIndex][1];
-
-            if ( liFirst == liRoadIndex1 && liSecond == liRoadIndex2 )
+            // DWARF's only local is the list index (:1295); ARTIST reloads the pair's second road in each arm
+            // (0x823172B0 / 0x823172C4), so the table is subscripted at each use.
+            if ( KAA_FOLLOW_ON_ROAD_PAIRS[liHardCodedListIndex][0] == liRoadIndex1
+                 && KAA_FOLLOW_ON_ROAD_PAIRS[liHardCodedListIndex][1] == liRoadIndex2 )
                 return true;
-            if ( liFirst == liRoadIndex2 && liSecond == liRoadIndex1 )
+            if ( KAA_FOLLOW_ON_ROAD_PAIRS[liHardCodedListIndex][0] == liRoadIndex2
+                 && KAA_FOLLOW_ON_ROAD_PAIRS[liHardCodedListIndex][1] == liRoadIndex1 )
                 return true;
         }
         return false;
@@ -4783,8 +4793,8 @@ void NewHighScoreBuffer::EraseMatchingEntries( ::CgsID lRoadID, BrnStreetData::S
 {
     for ( u32 luIndex = 0; luIndex < GetLength(); ++luIndex )
     {
-        if ( lRoadID == (*this)[luIndex].mRoadID &&
-             leScoreType == (*this)[luIndex].meScoreType )
+        if ( lRoadID == GetItem( luIndex ).mRoadID &&
+             leScoreType == GetItem( luIndex ).meScoreType )
         {
             Erase( luIndex );
         }

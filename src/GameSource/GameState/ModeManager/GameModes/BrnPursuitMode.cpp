@@ -16,24 +16,19 @@ f32 PursuitMode::GetIntroDurationSeconds() const
     return KF_PURSUIT_INTRO_TIME;
 }
 
-// X360: BrnGameState::PursuitMode::Start (0x823220A0).
+// X360: BrnGameState::PursuitMode::Start (0x823220A0, vtable slot 5).
 //
-// Sets up the mutable GameModeParams for the offline Pursuit (road-rage-style) mode from the
-// immutable StartGameModeParams and its attached per-rank tuning record. The Hex-Rays output
-// operates on the OLD GameModeParams/StartGameModeParams layouts via raw byte pokes; this
-// reconstruction restores the committed named accessors (AGENTS.md no-raw-offset rule). The
-// third DWARF parameter (ScoringSystem*) is unused by the body and dropped by Hex-Rays.
-//
-// The X360 build guards the rank pointer with CGS_ASSERT(... != NULL) several times (the baked
-// source paths are BrnGameModeParams.h:945/960 for the StartGameModeParams accessor asserts and
-// BrnPursuitMode.cpp:53/54 for the local pointer/param asserts). The project discards the baked
-// d:\p4 paths/line numbers (captured in this comment only); CGS_ASSERT fills __FILE__/__LINE__.
+// Sets up the mutable GameModeParams for the offline Pursuit mode from the immutable StartGameModeParams
+// and its attached per-rank tuning record. DWARF's call list (BrnPursuitMode.cpp:49..) names, in order,
+// GetProgressionRankData, GameModeParams::Construct, GetProgressionRankAsRatio, GetOvertakingDifficulty,
+// SetFlag and the four AI setters; its one local is lpProgressionRankData (:51). The third parameter
+// (ScoringSystem*) is unused by the body. The accessors GetProgressionRankData (BrnGameModeParams.h:945) and
+// GetProgressionRankAsRatio (:960) carry their own asserts (ARTIST 0x823220D0 / 0x8232216C); the two
+// BrnPursuitMode.cpp asserts are :53 / :54.
 void PursuitMode::Start(const StartGameModeParams* lpStartGameModeParams,
                         GameModeParams*            lpGameModeParams,
                         ScoringSystem*             /*lpScoringSystem*/)
 {
-    CGS_ASSERT(lpStartGameModeParams->GetProgressionRankData() != NULL, "mpProgressionRankData != NULL");
-
     const BrnProgression::ProgressionRankData* lpProgressionRankData =
         lpStartGameModeParams->GetProgressionRankData();
 
@@ -42,42 +37,39 @@ void PursuitMode::Start(const StartGameModeParams* lpStartGameModeParams,
 
     lpGameModeParams->Construct(GameStateModuleIO::E_MODE_PURSUIT);
 
-    // Exactly one rival (the pursued car) in pursuit mode (gap0[0]=1 == miNumRivals).
+    // Exactly one rival (the pursued car) in pursuit mode: `li r28,1 ; stb r28,0(r31)` at 0x82322148.
     lpGameModeParams->SetNumRivals(1);
 
     // Traffic density = the start params' base density scaled by the rank's pursuit factor
-    // (ProgressionRankData::mfTrafficDensityPursuit, rank byte offset 20; DWARF :282/:124).
+    // (ProgressionRankData::mfTrafficDensityPursuit, +0x14; DWARF :282/:124).
     lpGameModeParams->SetTrafficDensityScale(
         lpStartGameModeParams->GetTrafficDensity() * lpProgressionRankData->GetTrafficDensityPursuit());
 
-    CGS_ASSERT(lpStartGameModeParams->GetProgressionRankData() != NULL, "mpProgressionRankData != NULL");
     lpGameModeParams->SetProgressionRankAsRatio(lpStartGameModeParams->GetProgressionRankAsRatio());
 
-    // Copy the rank's per-position overtaking-difficulty table into the mode params. The X360
-    // pseudocode unrolls this as field_74 + gap7C[0..20] <- rank gap0[44],[52..72] (the index-1
-    // entry folded by the optimizer); the logical operation is the rank accessor that writes the
-    // whole 8-float array (ProgressionRankData::GetOvertakingDifficulty(out), DWARF :292/:192).
-    // mfOvertakingDifficulty is f32[8] and decays to f32*.
+    // The rank's eight overtaking-difficulty floats (ARTIST 0x82322190..0x823221CC, inlined and unrolled).
     lpProgressionRankData->GetOvertakingDifficulty(lpGameModeParams->mfOvertakingDifficulty);
 
-    // gap144[1788/1792/1796/1800] = 3,3,3,1 -- the default-player/default-AI route-finding styles,
-    // the AI speed-selection method, and the A*-distance-function fields set to their fixed pursuit
-    // ordinals. These deep GameModeParams enum fields are stored as the *_Stub enums in the committed
-    // header (BrnAI enums have no committed home yet); the raw pursuit ordinals 3,3,3,1 map straight
-    // onto those storage slots without forking the real BrnAI enums -- matching the committed
-    // RaceMode::Start precedent (which leaves its equivalent 8,8,8,2 race defaults to the full
-    // GameModeParams TU). INTEGRATOR: set meDefaultPlayerRouteFindingStyle=3, meDefaultAIRouteFindingStyle=3,
-    // meAISpeedSelectionMethod=3, meAStarDistanceFunction=1 once those BrnAI enums have a committed home.
+    // 0x82322188..0x823221DC: the AI quartet 3 / 3 / 3 / 1 in ARTIST's store order (+0x848 speed selection,
+    // +0x840 default player route, +0x844 default AI route, +0x84C aggressive car count). The BrnAI enums have
+    // no committed home, so the ordinals travel as the *_Stub storage types, as RoadRageMode::Start's quartet does.
+    lpGameModeParams->SetAISpeedSelectionMethod(static_cast<EAISpeedSelMethod_Stub>(3));
+    lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(3));
+    lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(3));
+    lpGameModeParams->SetAIAggresiveCarCount(1);
 
-    // Tail (X360 gap45[11/15/19] <- gap2D4[44/48/52], interleaved with a muFlags re-store that nets
-    // to no flag change): copy the pursued-car global index / pursued-car id / takedown target out of
-    // the start params into the mode params, via the committed named accessors. The exact source
-    // members are inferred from the StartGameModeParams DWARF order (LOW confidence on the precise
-    // field-to-field pairing; source->dest value pairing is preserved). All three are type-matched
-    // (EGlobalRaceCarIndex_Stub, CgsID, s32).
-    lpGameModeParams->mePursuedCarGlobalIndex = lpStartGameModeParams->GetPursuedCarGlobalIndex();
-    lpGameModeParams->mPursuedCarID           = lpStartGameModeParams->GetPursuedCarID();
-    lpGameModeParams->miRoadRageThreshold     = lpStartGameModeParams->GetTakedownTarget();
+    // 0x823221E4..0x82322200: the 64-bit flag word ORs in 0x00042002 (REMOVE_RIVALS_FROM_WORLD | HAS_ROUTE |
+    // RAPID_CRASHES, BrnGameModeParams.h's KU_FLAG_* table).
+    lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_REMOVE_RIVALS_FROM_WORLD |
+                              GameModeParams::KU_FLAG_HAS_ROUTE |
+                              GameModeParams::KU_FLAG_RAPID_CRASHES);
+
+    // 0x823221E0..0x82322204: params +0x50 / +0x54 / +0x58 take the start params' +0x300 / +0x304 / +0x308
+    // (the takedown target, the pursued car's global index and its id), as the PS3 line table's three
+    // consecutive statements (BrnPursuitMode.cpp:72 / :75 / :78) show.
+    lpGameModeParams->miPursuitRivalTotalDamage = lpStartGameModeParams->GetTakedownTarget();
+    lpGameModeParams->mePursuedCarGlobalIndex   = lpStartGameModeParams->GetPursuedCarGlobalIndex();
+    lpGameModeParams->mPursuedCarID             = lpStartGameModeParams->GetPursuedCarID();
 }
 
 // X360 vtable slot 13 (vtbl+52), folded leaf 0x827E2F38 == `li r3,0; blr` at slot 13 of
