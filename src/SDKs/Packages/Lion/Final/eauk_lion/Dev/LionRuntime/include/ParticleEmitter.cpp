@@ -560,15 +560,14 @@ const f32 KF_DRAG_FRAME_RATE_CONST = 0.05f;   // flt_820FEC48, the second lane
 // One `lwz` + four byte extracts + `vcfux` + `vmulfp128 <1/255>` group. The console unpacks the
 // packed word LOW BYTE FIRST into lane x -- and E_LION_MEMBER_COLOUR is byte-swapped as a
 // 32-BIT VALUE by sLionMemberToken::EndianTwiddle @0x82908B48, so the word's numeric value is
-// endian-invariant and its low byte is the FIRST channel on both platforms. On this
-// little-endian host that low byte is cColour8::r at +0, which is why this reads by name with
-// no shifting at all.
+// endian-invariant and its low byte is the FIRST channel on both platforms: cColour8::GetR()
+// reads that low byte of its m_RGBA word.
 inline void NormaliseColour(rw::math::vpu::Vector3Plus& arOut, const cColour8& arColour)
 {
-    arOut.SetX(static_cast<f32>(arColour.r) * KF_COLOUR_U8_TO_UNIT);
-    arOut.SetY(static_cast<f32>(arColour.g) * KF_COLOUR_U8_TO_UNIT);
-    arOut.SetZ(static_cast<f32>(arColour.b) * KF_COLOUR_U8_TO_UNIT);
-    arOut.SetPlus(static_cast<f32>(arColour.a) * KF_COLOUR_U8_TO_UNIT);
+    arOut.SetX(static_cast<f32>(arColour.GetR()) * KF_COLOUR_U8_TO_UNIT);
+    arOut.SetY(static_cast<f32>(arColour.GetG()) * KF_COLOUR_U8_TO_UNIT);
+    arOut.SetZ(static_cast<f32>(arColour.GetB()) * KF_COLOUR_U8_TO_UNIT);
+    arOut.SetPlus(static_cast<f32>(arColour.GetA()) * KF_COLOUR_U8_TO_UNIT);
 }
 }  // namespace
 
@@ -1608,10 +1607,12 @@ namespace
 // unpack at 0x8290B070..0x8290B090.
 inline void UnpackColour8ToUnit(const cColour8& arColour, f32 aafOut[4])
 {
-    aafOut[0] = static_cast<f32>(arColour.r) * 0.003921568859368563f;   // flt_82010C1C
-    aafOut[1] = static_cast<f32>(arColour.g) * 0.003921568859368563f;
-    aafOut[2] = static_cast<f32>(arColour.b) * 0.003921568859368563f;
-    aafOut[3] = static_cast<f32>(arColour.a) * 0.003921568859368563f;
+    // 0.003921568859368563f is the float 0x3B808081 at 0x82010C1C (flt_82010C1C), the same value as
+    // KF_COLOUR_U8_TO_UNIT.
+    aafOut[0] = static_cast<f32>(arColour.GetR()) * 0.003921568859368563f;
+    aafOut[1] = static_cast<f32>(arColour.GetG()) * 0.003921568859368563f;   // 0x82010C1C
+    aafOut[2] = static_cast<f32>(arColour.GetB()) * 0.003921568859368563f;   // 0x82010C1C
+    aafOut[3] = static_cast<f32>(arColour.GetA()) * 0.003921568859368563f;   // 0x82010C1C
 }
 }  // namespace
 

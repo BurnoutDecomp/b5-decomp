@@ -17,4 +17,18 @@ inline float fmin2(float val1, float val2)
     return (val1 - val2) >= 0.0f ? val2 : val1;
 }
 
+// imin / imax (DecFIGS eauk_common/Maths/PS3/InlineMathsUtils.h:25 and :30, `extern int f(const int val1,
+// const int val2)` with no body: header-inline). ARTIST expands imin as the signed `cmpwi cr6,rX,0xFF ; blt ;
+// li rX,0xFF` of cColour8's operators (0x8290C204..0x8290C298); imax is declared with it and has no
+// recovered ARTIST site yet.
+inline int imin(const int val1, const int val2)
+{
+    return val1 < val2 ? val1 : val2;
+}
+
+inline int imax(const int val1, const int val2)
+{
+    return val1 > val2 ? val1 : val2;
+}
+
 #endif

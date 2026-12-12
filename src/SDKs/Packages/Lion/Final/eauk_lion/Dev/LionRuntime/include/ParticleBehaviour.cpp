@@ -19,6 +19,7 @@
 
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleBehaviour.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionCommon.h"
+#include "GameSource/Effects/BrnEffectsUtils.h"   // BrnEffects::Utils::ConvertLionColourToVector / ConvertVectorToLionColour
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT at ARTIST locations
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleWaveForm.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialiser.h"
@@ -37,14 +38,6 @@ namespace
     inline void ZeroVec(cVector& arV)
     {
         arV.Set(0.0f, 0.0f, 0.0f, 0.0f);
-    }
-
-    inline void SetColour(cColour8& arC, u8 aValue)
-    {
-        arC.r = aValue;
-        arC.g = aValue;
-        arC.b = aValue;
-        arC.a = aValue;
     }
 }
 
@@ -72,6 +65,13 @@ namespace
 // ----------------------------------------------------------------------------
 void cParticleBehaviour::Init()
 {
+    // PS3 line table (0xD2BA84): ParticleBehaviour.cpp:60..:63 are these four stores, ahead of the
+    // vector sets (:64..:96); ARTIST stores them at 0x82908EDC..0x82908EF0.
+    mEndOnAlphaFade = 1.0f;
+    mEndOnScale = 0.0f;
+    mEndOnStartAngle = 0.0f;
+    mEndOnEndAngle = 1.0f;
+
     ZeroVec(mAccBase);
     ZeroVec(mAccVariance);
     ZeroVec(mAxisBase);
@@ -104,17 +104,18 @@ void cParticleBehaviour::Init()
     // Colour / colour-step tables: four each, colours -> 0xFFFFFFFF, times -> 0.
     for (u32 luIndex = 0; luIndex < KU_COLOUR_STEP_LIMIT; ++luIndex)
     {
-        SetColour(mColour[luIndex], 0xFF);
+        mColour[luIndex].SetRGBA(0xFF, 0xFF, 0xFF, 0xFF);
         mColourTime[luIndex] = 0.0f;
-        SetColour(mColourStepRGBA[luIndex], 0xFF);
+        mColourStepRGBA[luIndex].SetRGBA(0xFF, 0xFF, 0xFF, 0xFF);
         mRGBATime[luIndex] = 0.0f;
     }
     mColourSteps = 0;
 
-    SetColour(mRGBA0, 0x80);
-    SetColour(mRGBA1, 0x80);
-    SetColour(mRGBABase, 0x00);
-    SetColour(mRGBAVar, 0x00);
+    // PS3 0xD2BA84 reaches colour_c.inl:28 (SetRGBA(r, g, b, a)) for these stores.
+    mRGBA0.SetRGBA(0x80, 0x80, 0x80, 0x80);
+    mRGBA1.SetRGBA(0x80, 0x80, 0x80, 0x80);
+    mRGBABase.SetRGBA(0x00, 0x00, 0x00, 0x00);
+    mRGBAVar.SetRGBA(0x00, 0x00, 0x00, 0x00);
 
     mRibbonParticleCount = 0;
     mEmissionCountClamp = 0;
@@ -152,11 +153,6 @@ void cParticleBehaviour::Init()
     mSizeVelVariance = 0.0f;
     mSizeAccBase = 0.0f;
     mSizeAccVariance = 0.0f;
-
-    mEndOnScale = 0.0f;
-    mEndOnStartAngle = 0.0f;
-    mEndOnAlphaFade = 1.0f;
-    mEndOnEndAngle = 1.0f;
 }
 
 // ----------------------------------------------------------------------------
@@ -400,25 +396,9 @@ void cParticleBehaviour::CompileBaseVariance()
 // arithmetic. The variance one is behavioural, not cosmetic: it is the per-particle colour
 // spread, and a quarter of all channel pairs were getting one extra count of it.
 // ----------------------------------------------------------------------------
-namespace
-{
-// unk_82FAC220, splat across all four lanes (its partner unk_82FAC100, KF_COLOUR_U8_TO_UNIT,
-// is in ParticleBehaviour.h). Written as the image's exact floats rather than as 1.0f/255.0f,
-// because the truncation above is sensitive to the last bit: 0x3B808081 is slightly ABOVE the
-// true 1/255, which is what makes the mRGBABase round trip exact.
-const f32 KF_COLOUR_UNIT_TO_U8 = 255.0f;                  // 0x437F0000
-
-// `vmulfp128 <255>` + `vminfp <255>` + `vctuxs ...,0`: scale back up, clamp, truncate.
-inline u8 PackUnitChannel(f32 afUnit)
-{
-    f32 lfScaled = afUnit * KF_COLOUR_UNIT_TO_U8;
-    if (lfScaled > KF_COLOUR_UNIT_TO_U8)
-    {
-        lfScaled = KF_COLOUR_UNIT_TO_U8;
-    }
-    return static_cast<u8>(lfScaled);      // vctuxs rounds toward zero
-}
-}  // namespace
+// The two scale vectors are BrnEffects::Utils::K_VECFLOAT_ONEOVER255 (unk_82FAC100) and K_VECFLOAT_255
+// (unk_82FAC220), DWARF BrnEffectsUtils.h:45 / :43; ConvertLionColourToVector / ConvertVectorToLionColour
+// (BrnEffectsUtils.h:372 / :349) expand the unpack and the clamped, truncating pack, so Build calls them.
 
 void cParticleBehaviour::Build()
 {
@@ -427,50 +407,22 @@ void cParticleBehaviour::Build()
         "d:\\p4\\b5_main\\burnout\\main\\code\\sdks\\packages\\lion\\final\\eauk_lion\\dev\\lionruntime\\include/ParticleBehaviour.cpp",
         343 /* ARTIST 0x8290B024 */);
 
-    const cColour8 lC0 = mRGBA0;
-    const cColour8 lC1 = mRGBA1;
+    // DWARF locals lColour0 / lColour1 (:402 / :403), lMinRGBA / lMaxRGBA / lVarRGBA (:405..:407): both colours as
+    // unit vectors, then ARTIST's vminfp / vmaxfp / vsubfp (0x8290B0B8..0x8290B0CC).
+    const rw::math::vpu::Vector4 lColour0 = BrnEffects::Utils::ConvertLionColourToVector(mRGBA0);
+    const rw::math::vpu::Vector4 lColour1 = BrnEffects::Utils::ConvertLionColourToVector(mRGBA1);
+    const rw::math::vpu::Vector4 lMinRGBA = rw::math::vpu::Min(lColour0, lColour1);
+    const rw::math::vpu::Vector4 lMaxRGBA = rw::math::vpu::Max(lColour0, lColour1);
+    const rw::math::vpu::Vector4 lVarRGBA = lMaxRGBA - lMinRGBA;
 
-    // asm 0x8290B0A0..0x8290B0B4 -- both colours expanded to floats and normalised.
-    const f32 lfC0[4] = { static_cast<f32>(lC0.r) * KF_COLOUR_U8_TO_UNIT,
-                          static_cast<f32>(lC0.g) * KF_COLOUR_U8_TO_UNIT,
-                          static_cast<f32>(lC0.b) * KF_COLOUR_U8_TO_UNIT,
-                          static_cast<f32>(lC0.a) * KF_COLOUR_U8_TO_UNIT };
-    const f32 lfC1[4] = { static_cast<f32>(lC1.r) * KF_COLOUR_U8_TO_UNIT,
-                          static_cast<f32>(lC1.g) * KF_COLOUR_U8_TO_UNIT,
-                          static_cast<f32>(lC1.b) * KF_COLOUR_U8_TO_UNIT,
-                          static_cast<f32>(lC1.a) * KF_COLOUR_U8_TO_UNIT };
+    // asm 0x8290B0C4..0x8290B108 and 0x8290B10C..0x8290B154 -- min and range packed into mRGBABase / mRGBAVar.
+    mRGBABase = BrnEffects::Utils::ConvertVectorToLionColour(lMinRGBA);
+    mRGBAVar = BrnEffects::Utils::ConvertVectorToLionColour(lVarRGBA);
 
-    // asm 0x8290B0B8..0x8290B0CC -- vminfp / vmaxfp / vsubfp, all in unit space.
-    f32 lfMin[4];
-    f32 lfRange[4];
-    f32 lfDiff[4];
-    for (u32 luChannel = 0; luChannel < 4; ++luChannel)
-    {
-        const f32 lfA = lfC0[luChannel];
-        const f32 lfB = lfC1[luChannel];
-        lfMin[luChannel]   = (lfA < lfB) ? lfA : lfB;
-        lfRange[luChannel] = ((lfA > lfB) ? lfA : lfB) - lfMin[luChannel];
-        lfDiff[luChannel]  = lfB - lfA;
-    }
-
-    // asm 0x8290B0C4..0x8290B108 -- min re-packed into mRGBABase.
-    mRGBABase.r = PackUnitChannel(lfMin[0]);
-    mRGBABase.g = PackUnitChannel(lfMin[1]);
-    mRGBABase.b = PackUnitChannel(lfMin[2]);
-    mRGBABase.a = PackUnitChannel(lfMin[3]);
-
-    // asm 0x8290B10C..0x8290B154 -- range re-packed into mRGBAVar.
-    mRGBAVar.r = PackUnitChannel(lfRange[0]);
-    mRGBAVar.g = PackUnitChannel(lfRange[1]);
-    mRGBAVar.b = PackUnitChannel(lfRange[2]);
-    mRGBAVar.a = PackUnitChannel(lfRange[3]);
-
-    // asm 0x8290B158..0x8290B160 -- the signed difference, scaled back to 0..255 units and
-    // left as a float vector (no re-quantisation).
-    mRGBADiff.x = lfDiff[0] * KF_COLOUR_UNIT_TO_U8;
-    mRGBADiff.y = lfDiff[1] * KF_COLOUR_UNIT_TO_U8;
-    mRGBADiff.z = lfDiff[2] * KF_COLOUR_UNIT_TO_U8;
-    mRGBADiff.w = lfDiff[3] * KF_COLOUR_UNIT_TO_U8;
+    // asm 0x8290B158..0x8290B160 -- the signed difference scaled to 0..255 and stored as one vector
+    // (`vmulfp128` by the K_VECFLOAT_255 splat, `stvx128 v0,r31,r7` with r7 == 0x1B0). DWARF's cVector has no
+    // vector-register setter, so the store is the same __stvx cVector's own members use.
+    __stvx((lColour1 - lColour0) * BrnEffects::Utils::K_VECFLOAT_255, &mRGBADiff, 0);
 
     BuildColourSteps();
 
@@ -753,53 +705,12 @@ const f32 KF_LAYER_SNAP = 0.5f;
 // unit floats to bytes, under the name KF_COLOUR_UNIT_TO_U8 above.
 const f32 KF_COLOUR_WEIGHT_SCALE = 255.0f;
 
-// The eauk integer min the DWARF names (ParticleBehaviour.cpp:622 and the three unrolled
-// copies). On the console it is `cmpwi cr6, rX, 0xFF` + `blt` + `li rX, 0xFF` -- a SIGNED
-// compare, which is immaterial here because every value reaching it is in [0, 510].
-inline s32 imin(const s32 aiA, const s32 aiB)
-{
-    return (aiA < aiB) ? aiA : aiB;
-}
 }  // namespace
 
-// Colour.h:73 -- asm 0x8290C204..0x8290C298 (and three unrolled copies).
-cColour8 cColour8::operator*(const u8 auScale) const
-{
-    cColour8 lResult;
-    lResult.r = static_cast<u8>(imin((static_cast<s32>(r) * auScale) >> 8, 255));
-    lResult.g = static_cast<u8>(imin((static_cast<s32>(g) * auScale) >> 8, 255));
-    lResult.b = static_cast<u8>(imin((static_cast<s32>(b) * auScale) >> 8, 255));
-    lResult.a = static_cast<u8>(imin((static_cast<s32>(a) * auScale) >> 8, 255));
-    return lResult;
-}
-
-// Colour.h:65 -- asm 0x8290C320..0x8290C364, and three unrolled twins at 0x8290C52C /
-// 0x8290C6C8 / 0x8290C864.
-// ⚠ CORRECTED IN REVIEW: THIS CLAMP IS DEAD TOO, and the first version of this comment
-// claimed it was the live one. The console builds the second weight as the EXACT
-// complement (`subfic r11, r30, 0xFF` at 0x8290C1C4), so the sum is
-// floor(255k/256) + floor(255(255-k)/256), whose maximum over all 256 weights and all
-// 65,536 channel pairs is 254 -- reached at k = 0 with lo = 255. Neither clamp in this
-// colour path can ever fire. They are reproduced because they are in the listing, not
-// because they do anything; a confident-but-false 'this one is live' is exactly what a
-// later wave would quote as licence to delete the other.
-cColour8 cColour8::operator+(const cColour8 aOther) const
-{
-    cColour8 lResult;
-    lResult.r = static_cast<u8>(imin(static_cast<s32>(r) + aOther.r, 255));
-    lResult.g = static_cast<u8>(imin(static_cast<s32>(g) + aOther.g, 255));
-    lResult.b = static_cast<u8>(imin(static_cast<s32>(b) + aOther.b, 255));
-    lResult.a = static_cast<u8>(imin(static_cast<s32>(a) + aOther.a, 255));
-    return lResult;
-}
-
-// Colour.h:99 -- the U8-weight overload. The console computes the upper term first (register
-// r30 holds the weight, r26 its complement) and adds the lower to it; the operand order is
-// kept even though the add commutes.
-void cColour8::Lerp(const cColour8 aC0, const cColour8 aC1, const u8 auWeight)
-{
-    *this = aC1 * auWeight + aC0 * static_cast<u8>(255 - auWeight);
-}
+// cColour8::operator* / operator+ / Lerp(U8) (Colour.h:73 / :65 / :99, asm 0x8290C204..0x8290C298 and
+// 0x8290C320..0x8290C364, with three unrolled twins each) are header-inline members in the original
+// (colour_c.inl; the universe holds no out-of-line copy), so their bodies live in eauk_common/Common/
+// Colour.h with the reasoning about the dead clamps.
 
 void cParticleBehaviour::Lerp(const cParticleBehaviour* apBeh0,
                               const cParticleBehaviour* apBeh1,

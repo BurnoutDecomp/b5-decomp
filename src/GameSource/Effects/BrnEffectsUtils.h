@@ -32,6 +32,8 @@
 
 #include "BrnCommonTypes.h"   // Vector3, Vector4, Matrix33, VecFloat (rw::math::vpu float lanes)
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"  // CgsNumeric::Random (+ LCG constants)
+#include "SDKs/EATech/include/rw/math/vpl/vec_operation.h"                 // VecMult / VecMin / the fixed-point converts
+#include "SDKs/Packages/Lion/Final/eauk_common/Common/Colour.h"            // cColour8
 
 // The Lion particle material BuildUVData::SetupFromMaterial reads. Reference-only here (the
 // full record lives in the Lion SDK header, which this general-purpose Effects header must not
@@ -61,6 +63,50 @@ namespace Utils
 extern const VecFloat K_VECFLOAT_255;                 // BrnEffectsUtils.h:43   splat4(255.0f)
 extern const Vector4  K_VECTOR4_511_511_511_255;      // BrnEffectsUtils.h:44
 extern const VecFloat K_VECFLOAT_ONEOVER255;          // BrnEffectsUtils.h:45   splat4(1/255)
+
+// DWARF BrnEffectsUtils.h:349 / :372, header-inline in the original (no ARTIST copy; the Lion unity's _compile
+// entries list their locals, and cParticleBehaviour::Build 0x8290B034..0x8290B160, ColourStepsBehaviour::Process
+// 0x8290FAD4.. expand them).
+//
+// ConvertLionColourToVector (:372, locals :376..:378 the integer/vector union, :387 lColour8888, :388 lColour0_255,
+// :389 lColour): the four channels as words (R lane 0), converted with `vcfux 0` and scaled by K_VECFLOAT_ONEOVER255
+// (the 0x82FAC100 splat the ARTIST code loads, `vmulfp128`).
+inline rw::math::vpl::VectorIntrinsic ConvertLionColourToVector(const cColour8& lLionColour)
+{
+    union
+    {
+        uint32_t maIntegers[4];
+        rw::math::vpl::VectorIntrinsic mVector;
+    } lConversionUnion;
+    lConversionUnion.maIntegers[0] = lLionColour.GetR();
+    lConversionUnion.maIntegers[1] = lLionColour.GetG();
+    lConversionUnion.maIntegers[2] = lLionColour.GetB();
+    lConversionUnion.maIntegers[3] = lLionColour.GetA();
+    const rw::math::vpl::VectorIntrinsic lColour8888 = lConversionUnion.mVector;
+    const rw::math::vpl::VectorIntrinsic lColour0_255 = rw::math::vpl::VecConvertUnsignedFixedPointToFloat<0>(lColour8888);
+    const rw::math::vpl::VectorIntrinsic lColour = rw::math::vpl::VecMult(lColour0_255, K_VECFLOAT_ONEOVER255.mV);
+    return lColour;
+}
+
+// ConvertVectorToLionColour (:349, locals :352..:355 union, :357 lColourScaled, :358 lColourClamped, :361 lLionColour):
+// scale by K_VECFLOAT_255 (0x82FAC220), clamp to it with `vminfp`, `vctuxs 0`, then the four words become the
+// channels (cColour8(U8, U8, U8, U8)).
+inline cColour8 ConvertVectorToLionColour(rw::math::vpl::VectorIntrinsicInParam lColour)
+{
+    union
+    {
+        uint32_t maIntegers[4];
+        rw::math::vpl::VectorIntrinsic mVector;
+    } lConversionUnion;
+    const rw::math::vpl::VectorIntrinsic lColourScaled = rw::math::vpl::VecMult(lColour, K_VECFLOAT_255.mV);
+    const rw::math::vpl::VectorIntrinsic lColourClamped = rw::math::vpl::VecMin(lColourScaled, K_VECFLOAT_255.mV);
+    lConversionUnion.mVector = rw::math::vpl::VecConvertFloatToUnsignedFixedPoint<0>(lColourClamped);
+    const cColour8 lLionColour(static_cast<u8>(lConversionUnion.maIntegers[0]),
+                               static_cast<u8>(lConversionUnion.maIntegers[1]),
+                               static_cast<u8>(lConversionUnion.maIntegers[2]),
+                               static_cast<u8>(lConversionUnion.maIntegers[3]));
+    return lLionColour;
+}
 
 // DWARF BrnEffectsUtils.h:62: the one-float randomiser (members :88 / :89, Prepare :69, RandomInterpolate
 // :78, locals lrT :80 / lrRandomVal :81). No .cpp home in the dumps and no out-of-line copy in ARTIST:

@@ -78,6 +78,28 @@ namespace vpl
     {
         return __vcuxwfp(v0, FRACTIONAL_BITS);
     }
+
+    // vec_operation_inline.h:235: lane-wise product (`vmulfp128`, ARTIST Build 0x8290B0B0 / 0x8290B0C4). DWARF lists the local `result`.
+    __forceinline VectorIntrinsic VecMult(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    {
+        VectorIntrinsic result = __vmulfp(v0, v1);
+        return result;
+    }
+
+    // vec_operation_inline.h:221: lane-wise minimum (`vminfp`, ARTIST Build 0x8290B0CC). DWARF lists the local `result`.
+    __forceinline VectorIntrinsic VecMin(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    {
+        VectorIntrinsic result = __vminfp(v0, v1);
+        return result;
+    }
+
+    // float -> unsigned word with saturation (`vctuxs`, ARTIST Build 0x8290B0D0 `vctuxs v12,v12,0`); the inverse of
+    // VecConvertUnsignedFixedPointToFloat above, named by DWARF's BrnEffectsUtils.h call list.
+    template <int FRACTIONAL_BITS>
+    __forceinline VectorIntrinsic VecConvertFloatToUnsignedFixedPoint(VectorIntrinsicInParam v0)
+    {
+        return __vctuxs(v0, FRACTIONAL_BITS);
+    }
 }
 }
 }

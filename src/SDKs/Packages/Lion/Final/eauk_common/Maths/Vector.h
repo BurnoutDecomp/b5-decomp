@@ -97,7 +97,11 @@ struct CGS_ALIGN(16) cVector
     }
 
 
-    // Vector.h:113 declares `cVector& operator=(cVector)`, and this tree does NOT define it (recorded conflict, net r61).
+    // Vector.h:113 declares `cVector& operator=(cVector)`, and this tree has NO declaration and NO definition of it
+    // (net r61 removed both; checked net r62: the declaration is gone, so an implicit copy of a struct holding a
+    // cVector is the plain member copy and leaves no unresolved external in the XEX link). DWARF declares it, yet
+    // ARTIST copies the sParticleNucleus with memcpy, which a user-declared operator= turns into a call: this is the
+    // recorded D-class difference, measured below.
     // A user-declared assignment, by value or by const reference, turns every aggregate that holds a cVector
     // into one whose copy calls an out-of-line operator= where ARTIST's copy is a memcpy: cParticleEmitter::
     // SubEmitterInit 0x829112F0 (244 B, recorded exact) copies its sParticleNucleus with `li r5,0xe0 ; bl memcpy`
