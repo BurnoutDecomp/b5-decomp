@@ -39,7 +39,6 @@
 #include "View/AptInterface/CgsAptObjectController.cpp"
 #include "View/AptInterface/CgsAptCallbackRender.cpp"  // holds functions of cgsaptrender.cpp (x360 tree split)
 #include "View/AptInterface/CgsAptRenderHandler.cpp"  // holds functions of cgsaptrender.cpp (x360 tree split)
-#include "View/AptInterface/CgsAptCallbackRenderAllocateString.cpp"  // holds functions of cgsaptrender.cpp (x360 tree split)
 #include "View/AptInterface/CgsAptString.cpp"
 #include "Model/Resources/CgsGuiPopupResource.cpp"
 #include "Model/Resources/CgsAptDataHeaderType.cpp"

@@ -314,41 +314,21 @@ namespace CgsGui
     }
 
     // -------------------------------------------------------------------------
-    // DestroyAptString - PS3 0x5BACF8. Find which slot lpAptString is and mark it free (flag = 1).
+    // DestroyAptString - DWARF CgsAptRender.cpp:635 (local liAptStringIndex :638). Find which slot lpAptString is and
+    // mark it free (flag = 1). ARTIST inlines it into AptCallbackRender::DeallocateString (0x82851C84..0x82851CA8) and
+    // the loop has no early exit: it compares every slot of the 256-slot pool.
     // -------------------------------------------------------------------------
     void AptRenderHandler::DestroyAptString(CgsAptString* lpAptString)
     {
-        for (u32 luSlot = 0; luSlot < KU_NUM_APT_STRINGS; ++luSlot)
+        for (s32 liAptStringIndex = 0; liAptStringIndex < static_cast<s32>(KU_NUM_APT_STRINGS); ++liAptStringIndex)
         {
-            if (&maAptStrings[luSlot] == lpAptString)
+            if (&maAptStrings[liAptStringIndex] == lpAptString)
             {
-                mabUnusedAptStrings[luSlot] = 1;
-                return;
+                mabUnusedAptStrings[liAptStringIndex] = 1;
             }
         }
     }
 
-    // -------------------------------------------------------------------------
-    // ZID <-> pool-slot bridge (x64 render-data handle scheme; see the header note).
-    // The pool array maAptStrings is contiguous, so the ZID is (slotIndex + 1) -- 0 stays
-    // the engine's "unresolved handle" value (AptRenderItemDynamicText::mZID == 0).
-    // -------------------------------------------------------------------------
-    int AptRenderHandler::AptStringToZID(const CgsAptString* lpAptString) const
-    {
-        if (lpAptString == 0)
-            return 0;
-        const CgsAptString* lpBase = &maAptStrings[0];
-        if (lpAptString < lpBase || lpAptString >= lpBase + KU_NUM_APT_STRINGS)
-            return 0;
-        return static_cast<int>(lpAptString - lpBase) + 1;
-    }
-
-    CgsAptString* AptRenderHandler::ZIDToAptString(int liZID)
-    {
-        if (liZID <= 0 || static_cast<u32>(liZID) > KU_NUM_APT_STRINGS)
-            return 0;
-        return &maAptStrings[static_cast<u32>(liZID) - 1u];
-    }
 }
 
 #undef CGS_ARTIST_FILE

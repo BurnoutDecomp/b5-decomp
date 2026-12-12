@@ -4,7 +4,6 @@
 #include "SDKs/EATech/include/Apt/Apt.h"            // AptAssetString, AptAllocateStringParameters
 #include "SDKs/EATech/include/Apt/AptStd/AptMatrix.h" // AptMatrix (SetVertexMatrix arg)
 #include "SDKs/EATech/include/Apt/AptStd/AptCXForm.h" // AptCXForm (SetColourTransform arg)
-#include "GameShared/GameClasses/Fonts/CgsUnicode.h" // CgsUnicode::CgsUtf8 (AllocateString bridge out-param)
 
 // =============================================================================
 // CgsGui::AptCallbackRender / CgsGui::AptCallbackRenderFlags
@@ -24,8 +23,8 @@
 //   AptAssetRenderingUnit -- a loaded shape's GuiGeometryFile* (LoadRenderingUnit hands
 //                            one back; DrawRenderingUnit draws it).
 //   AptAssetTexture       -- a GuiTexture id (a 32-bit handle).
-//   AptAssetString        -- a CgsGraphics::TextObject* (DrawString) / CgsAptString*
-//                            (AllocateString hands one back). Apt.h aliases it to void*.
+//   AptAssetString        -- a CgsAptString* (AllocateString hands one back, DrawString and
+//                            DeallocateString take it). Apt.h aliases it to void*.
 // They are modelled as void* here (the SDK's opaque-handle convention); the callback
 // bodies cast them to the concrete loaded-resource layout they read.
 // =============================================================================
@@ -100,24 +99,10 @@ namespace CgsGui
         // PS3 0x5C0E2C. Set the stage clear colour (rotate the apt ARGB word to RGBA).
         static void SetBackgroundColour(u32 luAptColour);
 
-        // PS3 0x5C7260. Allocate + lay out a text string from the parameters: free the previous
-        // string if the flags say so, hand out a pooled CgsAptString, and Prepare it.
+        // ARTIST 0x82859198. Allocate + lay out a text string from the parameters: free the previous
+        // string if the flags say so, hand out a pooled CgsAptString, and Prepare it. The returned handle is
+        // the CgsAptString pointer itself.
         static AptAssetString AllocateString(AptAllocateStringParameters* lpParameters);
-
-        // The opaque-world half of AllocateString @0x5C7260, implemented in CgsAptCallbackRender.cpp
-        // (which owns the opaque pool CgsAptString + the render handler). AllocateString itself lives
-        // in CgsAptCallbackRenderAllocateString.cpp -- the TU that owns the REAL CgsGui::CgsAptString
-        // text object (for CgsAptString::Prepare) and so cannot include the render-handler header.
-        // This half frees the previous string, hands out a free pool slot + its char buffer, and
-        // surfaces the font collection / text effect / size scale + the slot's x64 ZID (slotIndex+1,
-        // stored in AptRenderItemDynamicText::mZID; 0 == unresolved) that AllocateString forwards to
-        // CgsAptString::Prepare. Returns the pool slot as a raw void* (the caller casts it to CgsAptString*).
-        static void* AcquireStringSlot(AptAllocateStringParameters* lpParameters,
-                                       CgsUnicode::CgsUtf8** lpcStringBufferOut,
-                                       const void** lppFontsOut,
-                                       s32* lpiEffectOut,
-                                       f32* lpfSizeScaleOut,
-                                       s32* lpiZIDOut);
 
         // PS3 0x5BDF3C. Return a pooled CgsAptString to the render handler's free pool.
         static void DeallocateString(AptAssetString lpAssetString, u32 leFlags);

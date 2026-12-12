@@ -36,8 +36,8 @@
 //   - All member access is by named parallel-array members; the X360 word/byte index
 //     math reproduces exactly at each member's natural index (see the header layout).
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptCommunicator.h";
+// The original passes __FILE__, a string literal (not a char array): the header's own path, ARTIST 0x8284E224 and its siblings.
+#define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptCommunicator.h"
 
 namespace CgsGui
 {
@@ -73,16 +73,16 @@ namespace CgsGui
     void AptComponentList::MoveComponent(s32 liFrom, s32 liTo)
     {
         CGS_ASSERT_AT(liFrom >= 0,
-            "Invalid Component Index in Copy From", KAC_ARTIST_ASSERT_FILE, 239 /* ARTIST 0x8284E224 */);
+            "Invalid Component Index in Copy From", CGS_ARTIST_FILE, 239 /* ARTIST 0x8284E224 */);
 
         CGS_ASSERT_AT(liFrom < KU_MAX_COMPONENTS,
-            "Invalid Component Index in Copy From", KAC_ARTIST_ASSERT_FILE, 240 /* ARTIST 0x8284E244 */);
+            "Invalid Component Index in Copy From", CGS_ARTIST_FILE, 240 /* ARTIST 0x8284E244 */);
 
         CGS_ASSERT_AT(liTo >= 0,
-            "Invalid Component Index in Copy To", KAC_ARTIST_ASSERT_FILE, 241 /* ARTIST 0x8284E26C */);
+            "Invalid Component Index in Copy To", CGS_ARTIST_FILE, 241 /* ARTIST 0x8284E26C */);
 
         CGS_ASSERT_AT(liTo < KU_MAX_COMPONENTS,
-            "Invalid Component Index in Copy To", KAC_ARTIST_ASSERT_FILE, 242 /* ARTIST 0x8284E28C */);
+            "Invalid Component Index in Copy To", CGS_ARTIST_FILE, 242 /* ARTIST 0x8284E28C */);
 
 
         // Copy the 32-pointer key block (X360 do-while over r11=32).
@@ -108,3 +108,5 @@ namespace CgsGui
         maiNumUsedData[liFrom]         = 0;
     }
 }
+
+#undef CGS_ARTIST_FILE

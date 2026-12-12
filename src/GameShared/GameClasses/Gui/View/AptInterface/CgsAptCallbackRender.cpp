@@ -9,8 +9,11 @@
 #include "GameShared/GameClasses/Gui/View/CgsGuiFontCollection.h"              // CgsGui::FontCollection (the empty-collection guard)
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRenderBuffer.h"   // CgsGraphics::Im2dRenderBuffer (RenderString arg)
 
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"                                // GetVecFloat_Zero (DrawString's vspltisw zero register)
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"                 // CgsDev::Log::gpDebugPrint (DrawRenderingUnit)
+#include "GameShared/GameClasses/Development/MessageSystem/CgsMessage.h"   // gxMessageFilterFlags (the debug print gate)
 #include "GameSource/Gui/BrnGuiPerfmons.h"
 #include <vectorintrinsics.h>
 #include <cstdlib>   // bsearch
@@ -25,12 +28,6 @@
 // AptRenderHandler::Render / GetCommandBuffer / GetTextRenderer / DestroyAptString and the
 // ImRenderBuffer<V> command API; this TU only bridges the engine's hook arguments to them.
 //
-// NOTE: this TU lives in the OPAQUE-CgsAptString world (AptRenderHandler.h models the pooled
-// CgsAptString as a 128-byte slot). AllocateString -- the one callback that needs the REAL
-// CgsGui::CgsAptString text object (to call CgsAptString::Prepare) -- is in its own TU
-// (CgsAptCallbackRenderAllocateString.cpp), which cannot include this header. The two
-// definitions of CgsGui::CgsAptString are mutually exclusive in a single TU, so they are
-// kept apart by the file split (NOT forked -- they are the same guest type).
 // =============================================================================
 
 namespace CgsGui
@@ -40,222 +37,231 @@ namespace CgsGui
     typedef CgsGraphics::ImRenderBuffer<Im2dVertex>     Im2dCommandBuffer;
 
     // -------------------------------------------------------------------------
-    // DrawRenderingUnit - PS3 0x5CBA30. The main shape-draw bridge.
-    //
-    // leMaskOperation dispatch (recovered from the compare-immediates):
-    //   == 0  (Normal)   : draw the shape via AptRenderHandler::Render(unit, shader 0).
-    //   == -1 (Subtract) : end/clear the current stencil mask (push a muType-19 command).
-    //   >  0  (Add)      : begin a stencil mask -- per mesh, find the screen-space AABB, transform
-    //                      its two corners through the batch transform, and push a muType-18
-    //                      mask-geometry command carrying the bound texture id + the 2-corner run.
-    // (Other negatives are a no-op, matching the asm's `bne exit`.)
+    // AllocateString - ARTIST 0x82859198 (DWARF CgsAptRender.cpp:84). Free the previous string unless one of the
+    // "keep" flag bits is set, hand out a pooled CgsAptString and lay the parametrised text out into its character
+    // buffer. DWARF locals: lpRenderHandler :86, luAptDeallocatedBitMask :90, lbForceDeallocate :91, lpcString :97,
+    // lpAptString :98 and the two streamed asserts (:84 / :87, both named AllocateString: ARTIST 0x828591DC /
+    // 0x82859244). The handle handed back is the CgsAptString pointer itself (ARTIST returns r31 = the slot).
     // -------------------------------------------------------------------------
-    void AptCallbackRender::DrawRenderingUnit(AptAssetRenderingUnit lpRenderingUnit,
-                                              AptMaskRenderOperation leMaskOperation, s32 liLevel)
+    AptAssetString AptCallbackRender::AllocateString(AptAllocateStringParameters* lpParameters)
     {
-        (void)liLevel;
-        CgsDev::PerfMonCpu::StartMonitor(AptRenderHandler::miCgsAptDrawRenderingUnit);
-        CGS_ASSERT(AptAuxPointer::mpAptAuxInst != 0, "Invalid pointer to AptAux in AptCallbackRender::DrawRenderingUnit");
-        CGS_ASSERT(lpRenderingUnit != 0, "Invalid geometry in AptCallbackRender::DrawRenderingUnit");
-        AptRenderHandler& lrHandler = AptAuxPointer::mpAptAuxInst->mRenderHandler;
-        if (leMaskOperation == AptMaskRenderOperation_Normal)
+        CGS_ASSERT_STREAM_AT(AptAuxPointer::mpAptAuxInst != 0, "Invalid Apt Aux instance in AptCallbackRender::AllocateString", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 84);
+        AptRenderHandler* lpRenderHandler = AptAuxPointer::mpAptAuxInst->GetRenderHandler();   // DWARF :86
+        CGS_ASSERT_STREAM_AT(lpRenderHandler != 0, "Invalid render handler instance in AptCallbackRender::AllocateString", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 87);
+
+        // ARTIST 0x8285929C: `lwz 0x48(params) ; andi. 0x406 ; bne` skips the DeallocateString call (0x82859 2B4).
+        u32 luAptDeallocatedBitMask = 0x406;                                                  // DWARF :90
+        bool lbForceDeallocate = (lpParameters->eFlags & luAptDeallocatedBitMask) == 0;       // DWARF :91
+        if (lbForceDeallocate)
         {
-            lrHandler.Render(reinterpret_cast<CgsResource::GuiGeometryFile*>(lpRenderingUnit), 0);
-            CgsDev::PerfMonCpu::StopMonitor(AptRenderHandler::miCgsAptDrawRenderingUnit);
-            return;
-        }
-        if (leMaskOperation == AptMaskRenderOperation_Subtract)
-        {
-            lrHandler.GetIm2dRendererType()->PopMask();
-            CgsDev::PerfMonCpu::StopMonitor(AptRenderHandler::miCgsAptDrawRenderingUnit);
-            return;
-        }
-        if (leMaskOperation != AptMaskRenderOperation_Add)
-        {
-            CGS_FAIL_AT("Unknown mask operation in AptCallbackRender::DrawRenderingUnit", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 561);
-            CgsDev::PerfMonCpu::StopMonitor(AptRenderHandler::miCgsAptDrawRenderingUnit);
-            return;
+            AptCallbackRender::DeallocateString(lpParameters->pCurrString, 0);
         }
 
-        // ---- Add (op > 0): build a stencil mask from each mesh's screen-space AABB ----------
-        CgsResource::GuiGeometryFile* lpFile =
-            reinterpret_cast<CgsResource::GuiGeometryFile*>(lpRenderingUnit);
-        const CgsGraphics::Im2dTransform& lrTransform = lrHandler.GetVertexTransform();
-
-        for (u32 luMesh = 0; luMesh < lpFile->muNumberOfMeshes; ++luMesh)
-        {
-            CgsResource::GuiGeometryMesh* lpMesh =
-                lpFile->mppGeometryMeshes[luMesh];
-
-            CGS_ASSERT(lpMesh != 0, "Invalid mesh");
-            renderengine::Texture* lpTexture = lpMesh->mMeshHeader.miTextureMode
-                ? lpMesh->mMeshHeader.mpTexture
-                : lrHandler.GetWhiteTexture();
-            CGS_ASSERT(lpTexture != 0, "Invalid texture");
-            CgsGraphics::Im2dRenderBuffer* lpRenderer = lrHandler.GetIm2dRendererType();
-            const Im2dVertex* lpVertices = lpMesh->mppVerticies[0];
-            CGS_ASSERT(lpRenderer != 0, "Invalid Renderer");
-            CGS_ASSERT(lpVertices != 0, "No vertices to mask from");
-            CGS_ASSERT(lpMesh->muNumberOfVerticies == 6, "Expecting two triangles, making up one quad here!");
-
-            const s32 liVertexCount = static_cast<s32>(lpMesh->muNumberOfVerticies);
-
-            // Find the screen-space AABB corners: lpMin = smallest (x, then y), lpMax = largest
-            // (x, then y). Mirrors the guest's compare chain (v14 == min corner, v13 == max corner):
-            //   not-a-new-min (vx > minX || vy > minY) AND vx >= maxX AND vy >= maxY -> new max
-            //   else -> new min.
-            const Im2dVertex* lpMin = lpVertices;
-            const Im2dVertex* lpMax = lpVertices;
-            f32 lfMinX = lpVertices->mv2Pos.x;
-            f32 lfMinY = lpVertices->mv2Pos.y;
-            for (s32 liVert = 1; liVert < liVertexCount; ++liVert)
-            {
-                const Im2dVertex& lrV = lpVertices[liVert];
-                if (lrV.mv2Pos.x > lfMinX || lrV.mv2Pos.y > lfMinY)
-                {
-                    if (lrV.mv2Pos.x >= lpMax->mv2Pos.x && lrV.mv2Pos.y >= lpMax->mv2Pos.y)
-                        lpMax = &lrV;
-                }
-                else
-                {
-                    lfMinX = lrV.mv2Pos.x;
-                    lfMinY = lrV.mv2Pos.y;
-                    lpMin  = &lrV;
-                }
-            }
-
-            CGS_ASSERT(lpMin != lpMax && lpMin != 0 && lpMax != 0,
-                       "Unable to find adequate min and max verts");
-            // ARTIST8285D1E0: four VMX fused operations use the x/w
-            // lanes of RightUp and x/y lanes of OriginXYZ respectively.
-            const __vector4 lvBasis = __lvx(&lrTransform.mRightUp, 0);
-            const __vector4 lvOrigin = __lvx(&lrTransform.mOriginXYZ, 0);
-            CGS_ALIGN(16) f32 laXY[4] = {lpMin->mv2Pos.x, lpMin->mv2Pos.y,
-                                          lpMax->mv2Pos.x, lpMax->mv2Pos.y};
-            const __vector4 lvXY = __lvx(laXY, 0);
-            const __vector4 lvXScale = __vspltw(lvBasis, 0);
-            const __vector4 lvYScale = __vspltw(lvBasis, 3);
-            const __vector4 lvXOrigin = __vspltw(lvOrigin, 0);
-            const __vector4 lvYOrigin = __vspltw(lvOrigin, 1);
-            CGS_ALIGN(16) f32 laResult[4];
-            Im2dVertex laCorners[2] = {*lpMin, *lpMax};
-            __stvx(__vmaddfp(lvXScale, __vspltw(lvXY, 0), lvXOrigin), laResult, 0);
-            laCorners[0].mv2Pos.x = laResult[0];
-            __stvx(__vmaddfp(lvYScale, __vspltw(lvXY, 1), lvYOrigin), laResult, 0);
-            laCorners[0].mv2Pos.y = laResult[0];
-            __stvx(__vmaddfp(lvXScale, __vspltw(lvXY, 2), lvXOrigin), laResult, 0);
-            laCorners[1].mv2Pos.x = laResult[0];
-            __stvx(__vmaddfp(lvYScale, __vspltw(lvXY, 3), lvYOrigin), laResult, 0);
-            laCorners[1].mv2Pos.y = laResult[0];
-            lpRenderer->PushMask(lpTexture, laCorners);
-        }
-        CgsDev::PerfMonCpu::StopMonitor(AptRenderHandler::miCgsAptDrawRenderingUnit);
+        CgsUnicode::CgsUtf8* lpcString;                                                 // DWARF :97
+        CgsAptString* lpAptString = lpRenderHandler->GetUnusedAptString(&lpcString, lpParameters->szString);   // DWARF :98
+        lpAptString->Prepare(lpRenderHandler->mpFontCollection, lpParameters, lpcString,
+                             static_cast<CgsAptString::ETextEffects>(lpRenderHandler->miTextEffect),
+                             lpRenderHandler->mfFontSizeScale);
+        return lpAptString;
     }
 
     // -------------------------------------------------------------------------
-    // DrawString - PS3 0x5C9364. Batch a laid-out text object's glyphs through the render
-    // handler's TextRenderer. Skipped when the batch colour-scale alpha (mVertexTransform.
-    // mColourScale.w) is zero -- the guest's `vcmpeqfp mColourScale.w, 0` early-out.
+    // DeallocateString - ARTIST 0x82851B18 (DWARF CgsAptRender.cpp:120). Return a pooled CgsAptString to the render
+    // handler's free pool: the handle is the CgsAptString pointer itself and AptRenderHandler::DestroyAptString
+    // (DWARF :635) is inlined here (the pool loop at ARTIST 0x82851C84..0x82851CA8). DWARF locals lpRenderHandler :121,
+    // lpAptString :124; the streamed asserts are at :120 / :122 (copied AllocateString text) / :125.
+    // -------------------------------------------------------------------------
+    void AptCallbackRender::DeallocateString(AptAssetString lpAssetString, u32 leFlags)
+    {
+        (void)leFlags;
+        CGS_ASSERT_STREAM_AT(AptAuxPointer::mpAptAuxInst != 0, "Invalid Apt Aux instance in AptCallbackRender::AllocateString", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 120);
+        AptRenderHandler* lpRenderHandler = AptAuxPointer::mpAptAuxInst->GetRenderHandler();   // DWARF :121
+        CGS_ASSERT_STREAM_AT(lpRenderHandler != 0, "Invalid render handler instance in AptCallbackRender::AllocateString", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 122);
+        CgsAptString* lpAptString = static_cast<CgsAptString*>(lpAssetString);                 // DWARF :124
+        CGS_ASSERT_STREAM_AT(lpAptString != 0, "Invalid CgsAptString sent to AptCallbackRender::DeallocateString", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 125);
+        lpRenderHandler->DestroyAptString(lpAptString);
+    }
+
+    // -------------------------------------------------------------------------
+    // DrawString - ARTIST 0x82854140 (DWARF CgsAptRender.cpp:144). Batch a laid-out text object's glyphs through the
+    // render handler's TextRenderer, skipped when the batch colour-scale alpha (mVertexTransform.mColourScale.w,
+    // DWARF operator!=<VectorAxisW>) is zero. DWARF locals lpRenderHandler :144, lpAptString :145, lpTextRenderer
+    // :146, lpImRenderer :170; streamed asserts :148 / :150 / :159 / :162, plain "lpImRenderer" at :173
+    // (ARTIST 0x82854348). The handle is the CgsAptString pointer itself.
     // -------------------------------------------------------------------------
     void AptCallbackRender::DrawString(AptAssetString lpAssetString,
                                        AptMaskRenderOperation leMaskOperation, s32 liLevel)
     {
         (void)leMaskOperation;
         (void)liLevel;
-
-        AptRenderHandler& lrHandler = AptAuxPointer::mpAptAuxInst->mRenderHandler;
-
-        // x64 render-data handle: the engine passes the ZID (slotIndex + 1, or the raw slot
-        // pointer on the console). Map it back to the pooled CgsAptString (the TextObject is its
-        // leading member). A 0 / out-of-range id (or a null TextRenderer on the shape-only bring-up)
-        // -> nothing to draw. See AptRenderHandler::ZIDToAptString.
-        const int liZID = static_cast<int>(reinterpret_cast<intptr_t>(lpAssetString));
-        CgsAptString* lpSlot = lrHandler.ZIDToAptString(liZID);
-        if (lpSlot == 0 || lrHandler.GetTextRenderer() == 0)
-            return;
-
-        // Fully-transparent batch -> nothing to draw. The guest's early-out is `vcmpeqfp` on the
-        // colour-scale ALPHA lane, which is .w: SetColourTransform rotates the CXForm's
-        // (A,R,G,B) into (R,G,B,A) on the way into the Im2dTransform, and
-        // AptRenderHandler::Render @0x82859300 reads the same row at +0xC (the fourth float).
-        // CORRECTED 2026-07-30 -- this read .x, so the text path skipped any batch that merely
-        // had no RED as though it were invisible.
-        if (lrHandler.GetVertexTransform().mColourScale.mV.w == 0.0f)
-            return;
-
-        AptIm2dRenderBuffer* lpBuffer = lrHandler.GetIm2dRendererBase();
-        lpBuffer->SetTransform(lrHandler.GetVertexTransform());
-
-        // The pooled CgsAptString's leading member IS the CgsGraphics::TextObject (same address).
-        const CgsGraphics::TextObject* lpTextObject =
-            reinterpret_cast<const CgsGraphics::TextObject*>(lpSlot);
-
-        lrHandler.GetTextRenderer()->RenderString(lpBuffer, *lpTextObject);
+        CgsDev::PerfMonCpu::StartMonitor(AptRenderHandler::miCgsAptStringRender);
+        CGS_ASSERT_STREAM_AT(AptAuxPointer::mpAptAuxInst != 0, "Invalid Apt Aux instance in AptCallbackRender::DrawString", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 148);
+        AptRenderHandler* lpRenderHandler = AptAuxPointer::mpAptAuxInst->GetRenderHandler();   // DWARF :144
+        CGS_ASSERT_STREAM_AT(lpRenderHandler != 0, "Invalid render handler instance in AptCallbackRender::DrawString", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 150);
+        if (lpRenderHandler->GetVertexTransform().mColourScale.GetW() != rw::math::vpu::GetVecFloat_Zero())
+        {
+            CgsGraphics::TextRenderer* lpTextRenderer = lpRenderHandler->GetTextRenderer();    // DWARF :146
+            CGS_ASSERT_STREAM_AT(lpTextRenderer != 0, "Invalid text renderer instance in AptCallbackRender::DrawString", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 159);
+            CgsAptString* lpAptString = static_cast<CgsAptString*>(lpAssetString);             // DWARF :145
+            CGS_ASSERT_STREAM_AT(lpAptString != 0, "Invalid CgsAptString pointer in AptCallbackRender::DrawString", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 162);
+            AptIm2dRenderBuffer* lpImRenderer = lpRenderHandler->GetIm2dRendererType();        // DWARF :170
+            lpImRenderer->SetTransform(lpRenderHandler->GetVertexTransform());
+            CGS_ASSERT_AT(lpImRenderer != 0, "lpImRenderer", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 173);
+            lpTextRenderer->RenderString(lpImRenderer, lpAptString->mTextObject);
+        }
+        CgsDev::PerfMonCpu::StopMonitor(AptRenderHandler::miCgsAptStringRender);
     }
 
     // -------------------------------------------------------------------------
-    // BindTexture - PS3 0x5BAE00. Across every loaded gui-geometry file, find each mesh whose id
-    // (mesh+8 == miTextureId) matches liID and stamp lpAssetTexture into its mpTexture (mesh+12).
-    // lpUserData+12 -> the GuiGeometryObject ([0]=file count, [8]=GuiGeometryFile* table).
+    // DrawRenderingUnit - ARTIST 0x8285D1E0 (DWARF CgsAptRender.cpp:449). The main shape-draw bridge, dispatching on
+    // the mask operation: Normal draws the unit through AptRenderHandler::Render, Add pushes a stencil mask built from
+    // each mesh's screen-space bounding quad, Subtract pops the current mask. DWARF locals lpGuiGeometry :451,
+    // lpRenderHandler :454, liMeshIndex :467, lpGuiMesh :470, lpTex :471, lpImRenderer :489, lpVertices :490,
+    // lVertices :491, lpMinVert :492, lpMaxVert :493, liIndex :503, liVertexCount :504, lpVert :507, lTransform :525,
+    // and (Subtract) lpImRenderer :552; streamed asserts :449 / :452 / :455 / :473 / :483 / :495 / :496 / :497 /
+    // :523 / :553, plain :561 (ARTIST 0x8285D374).
     // -------------------------------------------------------------------------
-    void AptCallbackRender::BindTexture(AptAnimationUserData lpUserData, s32 liID,
+    void AptCallbackRender::DrawRenderingUnit(AptAssetRenderingUnit lpRenderingUnit,
+                                              AptMaskRenderOperation leMaskOperation, s32 liLevel)
+    {
+        (void)liLevel;
+        CgsDev::PerfMonCpu::StartMonitor(AptRenderHandler::miCgsAptDrawRenderingUnit);
+        CGS_ASSERT_STREAM_AT(AptAuxPointer::mpAptAuxInst != 0, "Invalid pointer to AptAux in AptCallbackRender::DrawRenderingUnit", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 449);
+        CgsResource::GuiGeometryFile* lpGuiGeometry = static_cast<CgsResource::GuiGeometryFile*>(lpRenderingUnit);   // DWARF :451
+        CGS_ASSERT_STREAM_AT(lpGuiGeometry != 0, "Invalid geometry in AptCallbackRender::DrawRenderingUnit", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 452);
+        AptRenderHandler* lpRenderHandler = AptAuxPointer::mpAptAuxInst->GetRenderHandler();   // DWARF :454
+        CGS_ASSERT_STREAM_AT(lpRenderHandler != 0, "Invalid pointer to AptRenderHandler in AptCallbackRender::DrawRenderingUnit", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 455);
+        switch (leMaskOperation)
+        {
+        case AptMaskRenderOperation_Add:
+            for (s32 liMeshIndex = 0; liMeshIndex < static_cast<s32>(lpGuiGeometry->muNumberOfMeshes); ++liMeshIndex)
+            {
+                CgsResource::GuiGeometryMesh* lpGuiMesh = lpGuiGeometry->mppGeometryMeshes[liMeshIndex];   // DWARF :470
+                CGS_ASSERT_STREAM_AT(lpGuiMesh != 0, "Invalid mesh", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 473);
+                renderengine::Texture* lpTex = (lpGuiMesh->mMeshHeader.miTextureMode == 0)
+                    ? lpRenderHandler->GetWhiteTexture()
+                    : lpGuiMesh->mMeshHeader.mpTexture;                                                    // DWARF :471
+                CGS_ASSERT_STREAM_AT(lpTex != 0, "Invalid texture", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 483);
+                AptRenderHandler::Im2dRendererType* lpImRenderer = lpRenderHandler->GetIm2dRendererType();   // DWARF :489
+                Im2dVertex* lpVertices = lpGuiMesh->mppVerticies[0];                                        // DWARF :490
+                CGS_ASSERT_STREAM_AT(lpImRenderer != 0, "Invalid Renderer", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 495);
+                CGS_ASSERT_STREAM_AT(lpVertices != 0, "No vertices to mask from", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 496);
+                CGS_ASSERT_STREAM_AT(lpGuiMesh->muNumberOfVerticies == 6, "Expecting two triangles, making up one quad here!", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 497);
+                if (lpGuiMesh->muNumberOfVerticies != 6)
+                {
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    {
+                        *CgsDev::Log::gpDebugPrint << "Expecting two triangles, making up one quad here!";
+                    }
+                }
+                Im2dVertex lVertices[2];                                                                    // DWARF :491
+                Im2dVertex* lpMinVert = lpVertices;                                                         // DWARF :492
+                Im2dVertex* lpMaxVert = lpVertices;                                                         // DWARF :493
+                const s32 liVertexCount = static_cast<s32>(lpGuiMesh->muNumberOfVerticies);                 // DWARF :504
+                for (s32 liIndex = 1; liIndex < liVertexCount; ++liIndex)                                    // DWARF :503
+                {
+                    Im2dVertex* lpVert = &lpVertices[liIndex];                                              // DWARF :507
+                    if (lpVert->mv2Pos.x > lpMinVert->mv2Pos.x || lpVert->mv2Pos.y > lpMinVert->mv2Pos.y)
+                    {
+                        if (lpVert->mv2Pos.x >= lpMaxVert->mv2Pos.x && lpVert->mv2Pos.y >= lpMaxVert->mv2Pos.y)
+                        {
+                            lpMaxVert = lpVert;
+                        }
+                    }
+                    else
+                    {
+                        lpMinVert = lpVert;
+                    }
+                }
+                CGS_ASSERT_STREAM_AT(lpMaxVert != lpMinVert && lpMaxVert != 0 && lpMinVert != 0, "Unable to find adequate min and max verts", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 523);
+                const CgsGraphics::Im2dTransform& lTransform = lpRenderHandler->GetVertexTransform();      // DWARF :525
+                lVertices[0] = *lpMinVert;
+                lVertices[1] = *lpMaxVert;
+                lVertices[0].mv2Pos.Set(lTransform.mRightUp.GetX() * lpMinVert->mv2Pos.x + lTransform.mOriginXYZ.GetX(),
+                                        lTransform.mRightUp.GetW() * lpMinVert->mv2Pos.y + lTransform.mOriginXYZ.GetY());
+                lVertices[1].mv2Pos.Set(lTransform.mRightUp.GetX() * lpMaxVert->mv2Pos.x + lTransform.mOriginXYZ.GetX(),
+                                        lTransform.mRightUp.GetW() * lpMaxVert->mv2Pos.y + lTransform.mOriginXYZ.GetY());
+                lpImRenderer->PushMask(lpTex, lVertices);
+            }
+            break;
+        case AptMaskRenderOperation_Normal:
+            lpRenderHandler->Render(lpGuiGeometry, 0);
+            break;
+        case AptMaskRenderOperation_Subtract:
+        {
+            AptRenderHandler::Im2dRendererType* lpImRenderer = lpRenderHandler->GetIm2dRendererType();   // DWARF :552
+            CGS_ASSERT_STREAM_AT(lpImRenderer != 0, "Invalid Renderer", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 553);
+            lpImRenderer->PopMask();
+            break;
+        }
+        default:
+            CGS_FAIL_AT("Unknown mask operation in AptCallbackRender::DrawRenderingUnit", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 561);
+            break;
+        }
+        CgsDev::PerfMonCpu::StopMonitor(AptRenderHandler::miCgsAptDrawRenderingUnit);
+    }
+
+    // -------------------------------------------------------------------------
+    // LoadTexture - ARTIST 0x8284B048 (DWARF CgsAptRender.cpp:192). Walk every mesh of every loaded gui-geometry
+    // file and return the texture bound to the first mesh whose id matches lnID. DWARF locals lpAptDataHeader :192,
+    // lpGeometryObject :195, lpGeomFile :198, lpMeshHeader :199, liFileIndex :200, liMeshIndex :201; the streamed
+    // asserts sit at :193 / :196 / :210 / :215 / :224 / :225 and the geometry texts name BindTexture (ARTIST
+    // 0x820E2448 / 0x820E23D8 / 0x820E2410). The last mesh header seen survives the loops: ARTIST tests it at
+    // 0x8284B298 before the :224 assert.
+    // -------------------------------------------------------------------------
+    AptAssetTexture AptCallbackRender::LoadTexture(AptAnimationUserData lpUserData, s32 lnID)
+    {
+        AptDataHeader* lpAptDataHeader = static_cast<AptDataHeader*>(lpUserData);
+        CGS_ASSERT_STREAM_AT(lpAptDataHeader != 0, "Bad user data passed from apt in AptCallbackRender::LoadTexture", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 193);
+        CgsResource::GuiGeometryObject* lpGeometryObject = lpAptDataHeader->mpGeomStruct;
+        CGS_ASSERT_STREAM_AT(lpGeometryObject != 0, "Invalid geometry object in AptCallbackRender::BindTexture", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 196);
+        CgsResource::GuiGeometryFile* lpGeomFile;
+        CgsResource::GuiGeometryMeshHeader* lpMeshHeader = 0;
+        for (u32 liFileIndex = 0; liFileIndex < lpGeometryObject->muNumberOfFiles; ++liFileIndex)
+        {
+            lpGeomFile = lpGeometryObject->mppGeometryFiles[liFileIndex];
+            CGS_ASSERT_STREAM_AT(lpGeomFile != 0, "Invalid Geometry file in AptCallbackRender::BindTexture", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 210);
+            for (u32 liMeshIndex = 0; liMeshIndex < lpGeomFile->muNumberOfMeshes; ++liMeshIndex)
+            {
+                lpMeshHeader = &lpGeomFile->mppGeometryMeshes[liMeshIndex]->mMeshHeader;
+                CGS_ASSERT_STREAM_AT(lpMeshHeader != 0, "Invalid mesh header in AptCallbackRender::BindTexture", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 215);
+                if (lpMeshHeader->miTextureId == lnID)
+                {
+                    return lpMeshHeader->mpTexture;
+                }
+            }
+        }
+        CGS_ASSERT_STREAM_AT(lpMeshHeader != 0, "Invalid Mesh Header in :" << lpAptDataHeader->mpacMovieName << "\n", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 224);
+        CGS_FAIL_STREAM_AT("Could not find a valid texture in AptCallbackRender::LoadTexture : " << lpAptDataHeader->mpacMovieName << " ID:" << lnID << "\n", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 225);
+        return 0;
+    }
+
+    // -------------------------------------------------------------------------
+    // BindTexture - ARTIST 0x8284B450 (DWARF CgsAptRender.cpp:257). The same walk, stamping lpAssetTexture into
+    // every mesh whose id matches lnID. DWARF locals lpAptDataHeader :257, lpGeometryObject :260, lpGeomFile :263,
+    // lpMeshHeader :264, liFileIndex :265, liMeshIndex :266; streamed asserts :258 / :261 / :271 / :275.
+    // -------------------------------------------------------------------------
+    void AptCallbackRender::BindTexture(AptAnimationUserData lpUserData, s32 lnID,
                                         AptAssetTexture lpAssetTexture)
     {
-        CgsResource::GuiGeometryObject* lpObject =
-            static_cast<AptDataHeader*>(lpUserData)->mpGeomStruct;
-
-        const u32 luNumFiles = lpObject->muNumberOfFiles;
-        if (luNumFiles == 0)
-            return;
-
-
-        for (u32 luFile = 0; luFile != luNumFiles; ++luFile)
+        AptDataHeader* lpAptDataHeader = static_cast<AptDataHeader*>(lpUserData);
+        CGS_ASSERT_STREAM_AT(lpAptDataHeader != 0, "Invalid geometry file passed to AptCallbackRender::BindTexture", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 258);
+        CgsResource::GuiGeometryObject* lpGeometryObject = lpAptDataHeader->mpGeomStruct;
+        CGS_ASSERT_STREAM_AT(lpGeometryObject != 0, "Invalid geometry object in AptCallbackRender::BindTexture", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 261);
+        for (u32 liFileIndex = 0; liFileIndex < lpGeometryObject->muNumberOfFiles; ++liFileIndex)
         {
-            CgsResource::GuiGeometryFile* lpFile =
-                lpObject->mppGeometryFiles[luFile];
-            if (lpFile->muNumberOfMeshes == 0)
-                continue;
-
-            for (u32 luMesh = 0; luMesh < lpFile->muNumberOfMeshes; ++luMesh)
+            CgsResource::GuiGeometryFile* lpGeomFile = lpGeometryObject->mppGeometryFiles[liFileIndex];
+            CGS_ASSERT_STREAM_AT(lpGeomFile != 0, "Invalid Geometry file in AptCallbackRender::BindTexture", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 271);
+            for (u32 liMeshIndex = 0; liMeshIndex < lpGeomFile->muNumberOfMeshes; ++liMeshIndex)
             {
-                CgsResource::GuiGeometryMesh* lpMesh =
-                    lpFile->mppGeometryMeshes[luMesh];
-                if (lpMesh->mMeshHeader.miTextureId == liID)
-                    lpMesh->mMeshHeader.mpTexture = reinterpret_cast<renderengine::Texture*>(lpAssetTexture);
+                CGS_ASSERT_STREAM_AT(lpGeomFile->mppGeometryMeshes[liMeshIndex] != 0, "Invalid mesh in AptCallbackRender::BindTexture", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 275);
+                CgsResource::GuiGeometryMeshHeader* lpMeshHeader = &lpGeomFile->mppGeometryMeshes[liMeshIndex]->mMeshHeader;
+                if (lpMeshHeader->miTextureId == lnID)
+                {
+                    lpMeshHeader->mpTexture = static_cast<renderengine::Texture*>(lpAssetTexture);
+                }
             }
         }
-    }
-
-    // -------------------------------------------------------------------------
-    // LoadTexture - PS3 0x5BAD58. Same walk as BindTexture, but RETURN the bound texture handle
-    // (mesh+12) for the first mesh whose id matches liID; null if none match.
-    // -------------------------------------------------------------------------
-    AptAssetTexture AptCallbackRender::LoadTexture(AptAnimationUserData lpUserData, s32 liID)
-    {
-        CgsResource::GuiGeometryObject* lpObject =
-            static_cast<AptDataHeader*>(lpUserData)->mpGeomStruct;
-
-        const u32 luNumFiles = lpObject->muNumberOfFiles;
-        if (luNumFiles == 0)
-            return 0;
-
-
-        for (u32 luFile = 0; luFile != luNumFiles; ++luFile)
-        {
-            CgsResource::GuiGeometryFile* lpFile =
-                lpObject->mppGeometryFiles[luFile];
-            if (lpFile->muNumberOfMeshes == 0)
-                continue;
-
-            for (u32 luMesh = 0; luMesh < lpFile->muNumberOfMeshes; ++luMesh)
-            {
-                CgsResource::GuiGeometryMesh* lpMesh =
-                    lpFile->mppGeometryMeshes[luMesh];
-                if (lpMesh->mMeshHeader.miTextureId == liID)
-                    return reinterpret_cast<AptAssetTexture>(lpMesh->mMeshHeader.mpTexture);
-            }
-        }
-        return 0;
     }
 
     // ARTIST AptAux::ConstructApt @0x8285EE68 installs the shared empty
@@ -267,7 +273,7 @@ namespace CgsGui
     // The bsearch comparator (PS3 0x5BAE94, CgsGui::_FindGeometryFile): compare the two records'
     // leading id words (`**a - **b`). Both the search key and each table entry are a one-word
     // record whose first word is the file id.
-    static int FindGeometryFileCompare(const void* lpA, const void* lpB)
+    static int _FindGeometryFile(const void* lpA, const void* lpB)
     {
         const s32 liA = *static_cast<const s32*>(lpA);
         const s32 liB = *static_cast<const s32*>(lpB);
@@ -275,26 +281,25 @@ namespace CgsGui
     }
 
     // -------------------------------------------------------------------------
-    // LoadRenderingUnit - PS3 0x5BAEA8. bsearch the loaded gui-geometry object's GuiGeometryFile*
-    // table for the file whose id matches lnID; return the matching GuiGeometryFile* (or null).
-    // lpUserData+12 -> the GuiGeometryObject; its [8] is the file pointer table, [0] the count.
+    // LoadRenderingUnit - ARTIST 0x8284B6A8 (DWARF CgsAptRender.cpp:320). bsearch the loaded gui-geometry object's
+    // file table for the file whose id matches lnID and return it. DWARF locals lpAptDataHeader :320,
+    // lpGeometryUnit :323, lpGeometryFileFound :326, lGeometryFileKey :327 (a GuiGeometryFile whose first word, the
+    // id, is the key: ARTIST stores lnID at 0x50(r1) before the bsearch call); streamed asserts :321 / :324 / :340.
     // -------------------------------------------------------------------------
     AptAssetRenderingUnit AptCallbackRender::LoadRenderingUnit(AptAnimationUserData lpUserData,
-                                                              s32 liID)
+                                                              s32 lnID)
     {
-        CgsResource::GuiGeometryObject* lpObject =
-            static_cast<AptDataHeader*>(lpUserData)->mpGeomStruct;
-
-        // The key is a one-word record holding the requested id (the guest's `v3 = lnID; &v3`).
-        s32 liKey = liID;
-
-        // The file pointer table + count (object[8] table, object[0] count).
-        const void* lpTable = lpObject->mppGeometryFiles[0];
-
-        void* lpFound = bsearch(&liKey, lpTable,
-                                static_cast<size_t>(lpObject->muNumberOfFiles),
-                                12u, &FindGeometryFileCompare);
-        return reinterpret_cast<AptAssetRenderingUnit>(lpFound);
+        AptDataHeader* lpAptDataHeader = static_cast<AptDataHeader*>(lpUserData);
+        CGS_ASSERT_STREAM_AT(lpAptDataHeader != 0, "Bad user data passed from apt in AptCallbackRender::LoadRenderingUnit", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 321);
+        CgsResource::GuiGeometryObject* lpGeometryUnit = lpAptDataHeader->mpGeomStruct;
+        CGS_ASSERT_STREAM_AT(lpGeometryUnit != 0, "Invalid geometry in AptCallbackRender::LoadRenderingUnit", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 324);
+        CgsResource::GuiGeometryFile lGeometryFileKey;
+        lGeometryFileKey.muID = lnID;
+        void* lpGeometryFileFound = bsearch(&lGeometryFileKey, lpGeometryUnit->mppGeometryFiles[0],
+                                            static_cast<size_t>(lpGeometryUnit->muNumberOfFiles),
+                                            sizeof(CgsResource::GuiGeometryFile), &_FindGeometryFile);
+        CGS_ASSERT_STREAM_AT(lpGeometryFileFound != 0, "Did not find the specified geometry file in AptCallbackRender::LoadRenderingUnit", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 340);
+        return lpGeometryFileFound;
     }
 
     // ARTIST AptAux::ConstructApt @0x8285EE68 installs the same empty
@@ -366,23 +371,6 @@ namespace CgsGui
     }
 
     // -------------------------------------------------------------------------
-    // DeallocateString - PS3 0x5BDF3C. Return a pooled CgsAptString to the render handler's free
-    // pool (a tail-call to AptRenderHandler::DestroyAptString). The opaque pool CgsAptString* is
-    // exactly what DestroyAptString takes -- no text-object access here, so this stays in the
-    // opaque-CgsAptString TU. leFlags is carried for signature parity (unused by DestroyAptString).
-    // -------------------------------------------------------------------------
-    void AptCallbackRender::DeallocateString(AptAssetString lpAssetString, u32 /*leFlags*/)
-    {
-        // x64 render-data handle: map the ZID (slotIndex + 1) back to the pool slot, then free it.
-        // A 0 / out-of-range id is a no-op (an unresolved / already-freed handle).
-        AptRenderHandler& lrHandler = AptAuxPointer::mpAptAuxInst->mRenderHandler;
-        const int liZID = static_cast<int>(reinterpret_cast<intptr_t>(lpAssetString));
-        CgsAptString* lpSlot = lrHandler.ZIDToAptString(liZID);
-        if (lpSlot != 0)
-            lrHandler.DestroyAptString(lpSlot);
-    }
-
-    // -------------------------------------------------------------------------
     // GetStageWidth / GetStageHeight - PS3 0x5BE028 / 0x5BE010. The stage dimensions
     // (mAptResolution.y == width, mAptResolution.x == height).
     // -------------------------------------------------------------------------
@@ -401,49 +389,6 @@ namespace CgsGui
         AptRenderHandler* lpRenderHandler = AptAuxPointer::mpAptAuxInst->GetRenderHandler();
         CGS_ASSERT_STREAM_AT(lpRenderHandler != 0, "Invalid render handler in AptCallbackRender::GetStageHeight", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 578);
         return lpRenderHandler->GetStageHeight();
-    }
-
-    // -------------------------------------------------------------------------
-    // AptCallbackRender::AcquireStringSlot -- the opaque-world half of AllocateString @0x5C7260
-    // (see the header). AllocateString lives in the REAL-CgsAptString TU (which cannot include
-    // AptRenderHandler.h / the opaque pool CgsAptString), so this half runs here: (1) free the
-    // previous string when the flags say so, (2) hand out a free pool slot + its preallocated char
-    // buffer, (3) surface the text-layout inputs (font collection / effect / size scale) the caller
-    // forwards to CgsAptString::Prepare. Returns the pool slot as a raw void* (the caller
-    // reinterprets it as the REAL CgsAptString*).
-    // -------------------------------------------------------------------------
-    void* AptCallbackRender::AcquireStringSlot(AptAllocateStringParameters* lpParameters,
-                                               CgsUnicode::CgsUtf8** lpcStringBufferOut,
-                                               const void** lppFontsOut,
-                                               s32* lpiEffectOut,
-                                               f32* lpfSizeScaleOut,
-                                               s32* lpiZIDOut)
-    {
-        AptRenderHandler& lrHandler = AptAuxPointer::mpAptAuxInst->mRenderHandler;
-
-        // Free the previous string unless one of the "keep" flag bits (0x406) is set.
-        if ((lpParameters->eFlags & 0x406u) == 0)
-            AptCallbackRender::DeallocateString(lpParameters->pCurrString, 0);
-
-        // Hand out the first free pool slot + its preallocated char storage.
-        void* lpSlot = lrHandler.GetUnusedAptString(lpcStringBufferOut, lpParameters->szString);
-
-        // Surface the text-layout inputs the guest reads from the render handler.
-        // An EMPTY font collection (no typeface registered yet -- the bring-up's text system
-        // not loaded) is surfaced as NULL so AllocateString returns the unresolved handle
-        // instead of letting FindFont's degenerate empty-slot result AV inside Prepare.
-        const FontCollection* lpFonts =
-            reinterpret_cast<const FontCollection*>(lrHandler.GetFontCollection());
-        if (lpFonts != 0 && lpFonts->maFonts[0].IsNull())
-            lpFonts = 0;
-        *lppFontsOut     = lpFonts;
-        *lpiEffectOut    = lrHandler.GetTextEffect();
-        *lpfSizeScaleOut = lrHandler.GetFontSizeScale();
-
-        // The x64 render-data handle for this slot (slotIndex + 1); the AllocateString TU returns
-        // it as the AptAssetString the engine stores in mZID (see the header note).
-        *lpiZIDOut = lrHandler.AptStringToZID(reinterpret_cast<const CgsAptString*>(lpSlot));
-        return lpSlot;
     }
 
     // -------------------------------------------------------------------------

@@ -66,6 +66,8 @@ namespace CgsGui
     public:
         // DWARF CgsAptRender.h:57: typedef ImRendererSet ImRendererSetType;
         typedef ImRendererSet ImRendererSetType;
+        // DWARF CgsAptRender.h:160: typedef CgsGraphics::Im2dRenderBuffer Im2dRendererType;
+        typedef CgsGraphics::Im2dRenderBuffer Im2dRendererType;
 
         static s32 miCgsAptFlashRender;
         static s32 miCgsAptStringRender;
@@ -132,16 +134,6 @@ namespace CgsGui
 
         // PS3 0x5BACF8. Return an AptString to the pool: find its slot and mark it free.
         void DestroyAptString(CgsAptString* lpAptString);
-
-        // ---- ZID <-> pool-slot bridge (x64 render-data handle scheme) -----------------------
-        // On the console the Apt dynamic-text render-data handle (AptRenderItemDynamicText::mZID)
-        // is the 32-bit CgsAptString* the string-allocate callback returns. On x64 the pool slot
-        // is a 64-bit pointer that does NOT fit the engine's int32 mZID, so the string-allocate
-        // callback hands back a SLOT INDEX + 1 (so 0 stays the "unresolved" value the engine
-        // tests) and the text draw/release hooks map that id back to the pool slot. These two
-        // helpers are the round-trip; the pool array is contiguous so the id is just the index.
-        int           AptStringToZID(const CgsAptString* lpAptString) const;   // slot -> index+1 (0 on miss)
-        CgsAptString* ZIDToAptString(int liZID);                              // index+1 -> slot (null on OOB)
 
         // ---- accessors the AptCallbackRender host callbacks reach state through -----------
         // The Apt player drives the engine -> render-handler bridge (CgsGui::AptCallbackRender,
@@ -212,15 +204,6 @@ namespace CgsGui
         // word right after mpImRenderers). AptAux::Construct seeds it from the TextRenderer passed
         // to AptAux::Construct @0x5C4B6C.
         CgsGraphics::TextRenderer* GetTextRenderer() const { return mpTextRenderer; }
-
-        // The text-layout inputs AllocateString @0x5C7260 hands to CgsAptString::Prepare: the font
-        // collection (guest RenderHandler +0x00), the text effect (guest +0x1A824), and the size
-        // scale (guest +0x1A828). Exposed by name so the AllocateString TU -- which includes the
-        // REAL CgsGui::CgsAptString (text object) and so CANNOT include this header's opaque pool
-        // CgsAptString -- can read them without pulling this layout in. Returned as raw words.
-        const void* GetFontCollection() const { return mpFontCollection; }
-        s32         GetTextEffect()     const { return miTextEffect; }
-        f32         GetFontSizeScale()  const { return mfFontSizeScale; }
 
     public:
         typedef CgsContainers::HashTable<u32, renderengine::TextureState*, 25> TextureStateTable;

@@ -15,11 +15,10 @@ namespace CgsGui
 {
     // Resolve the language manager the Apt render handler holds, reached the way the console
     // Prepare does: through the AptAux singleton (AptAuxPointer::mpAptAuxInst -> mRenderHandler
-    // -> mpLanguageManager). The full AptAux / AptRenderHandler layout (CgsAptRenderHandler.h)
-    // embeds a 256-slot opaque pool CgsAptString stand-in, so that header CANNOT be pulled into
-    // this REAL-CgsAptString TU (an ODR clash on CgsGui::CgsAptString -- see CgsAptRenderHandler.h
-    // line 181). This thin accessor is bodied in CgsAptAux.cpp (which owns those types) so Prepare
-    // can reach the manager without the cascade. Asserts the singleton + handler are live.
+    // -> mpLanguageManager). The AptAux / AptRenderHandler layout (CgsAptRenderHandler.h) includes this
+    // header for the pooled CgsAptString slots, so Prepare cannot include it back. This thin accessor is
+    // bodied in CgsAptAux.cpp (which owns those types) so Prepare can reach the manager without the
+    // cascade. Asserts the singleton + handler are live.
     CgsLanguage::LanguageManager* GetAptRenderHandlerLanguageManager();
 }
 
