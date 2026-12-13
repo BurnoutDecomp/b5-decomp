@@ -36,6 +36,9 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptString.h"
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"
 #include "SDKs/EATech/include/Apt/AptCIH.h"   // AptCIH : AptValueGC (gpAptEmptyCIH -> AptValue* upcast)
+#include "SDKs/EATech/include/Apt/AptScriptFunctionBase.h"   // mpCurrentFunction->GetInScopeChain / GetParentAnim
+#include "SDKs/EATech/include/Apt/AptNativeHash.h"   // AptNativeHash::Lookup
+#include "SDKs/EATech/include/Apt/Apt.h"            // gAptFuncs.pfnUninitializedVarAccess
 
 extern AptValue* gpUndefinedValue;   // (AptValueConvert.cpp)
 extern AptCIH*   gpAptEmptyCIH;      // dword_8324D700 -- the pinned "EmptyCIH" placeholder (built at AptInit)
@@ -52,85 +55,120 @@ extern AptValue* AptLookupScopeChain(AptActionInterpreter* pInterp, const EAStri
 typedef void (*AptVarNotFoundCb)(const char* pName);
 extern AptVarNotFoundCb gpAptVarNotFoundCb;
 
-AptValue* AptActionInterpreter::getVariable(AptValue* pScope, AptValue* pTarget,
-    const EAStringC* pName, int nAllowSelf, int nSearchScopeChain, int nDirect)
+AptValue* AptActionInterpreter::getVariable(AptValue* pCurrentContext, AptValue* pWith,
+    const EAStringC* pVarName, int bGlobal, int bLookInFunctionScope, int bIsMember)
 {
+    // Statement order of the reference (AptActionInterpreter.cpp:2176), as ARTIST's body 0x82B03430 follows it; the
+    // empty-name arm returns the context (0x82B03500), not undefined, and findChild takes two operands.
+    AptValue* pContext;
+    EAStringC sVar;
+    const EAStringC* sVar1 = 0;
 
-    // The scope is the pinned EmptyCIH placeholder -> the variable is undefined.
-    // (console getVariable @0x82B03430 head: a2 == dword_8324D700. The old
-    // never-assigned gpUndefinedCIH duplicate compared against null here, letting
-    // EmptyCIH scopes fall through into the resolver.)
-    if (pScope == static_cast<AptValue*>(gpAptEmptyCIH))
-        return gpUndefinedValue;
-
-    // "$name": a dynamically-named variable -> an AptString naming it.
-    if (pName->GetBuffer()[0] == '$')
+    // The scope is the pinned EmptyCIH placeholder (dword_8324D700): the variable is undefined.
+    if (pCurrentContext == static_cast<AptValue*>(gpAptEmptyCIH))
     {
-        AptString* pDyn = AptString::Create("");          // console seed @0x820046A7 ("" -- overwritten below)
-        *pDyn->GetInternalString() = *pName;
-        return pDyn;
+        return gpUndefinedValue;
     }
 
-    AptValue*        pContext = pScope;
-    const EAStringC* pLeaf    = pName;
-    int              nKind    = 0;
-    EAStringC        ctxName;   // getContext's leaf-name out-param (auto-released at return)
-
-    if (nDirect)
+    // "$name": a dynamically-named variable -> an AptString naming it.
+    if (*pVarName->GetBuffer() == '$')
     {
-        pContext = pScope;
-        pLeaf    = pName;
+        AptString* pString = AptString::Create("");          // ARTIST 0x820046A7 ("")
+        *pString->GetInternalString() = *pVarName;
+        return pString;
+    }
+
+    bool bRet = false;
+    if (!bIsMember)
+    {
+        bRet = getContext(pCurrentContext, pWith, pVarName, &pContext, sVar);
+        sVar1 = &sVar;
     }
     else
     {
-        nKind = getContext(pScope, pTarget, pName, &pContext, ctxName);   // homed path parser (AptActionInterpreterContext.cpp)
-        pLeaf = &ctxName;
+        pContext = pCurrentContext;
+        sVar1 = pVarName;
     }
 
-
-    // The path resolved to just a context (no leaf name): return it (or undefined).
-    if (pLeaf->IsEmpty())
-        return pContext ? pContext : gpUndefinedValue;
-
-    // 1) plain-name child of the resolved context; 2) the function scope chain.
-    AptValue* pFound = 0;
-    if (nKind == 1 && pContext)
-        pFound = pContext->findChild(pLeaf, pTarget);                      // homed (AptValueFindChild.cpp)
-    if (!pFound && nSearchScopeChain)
-        pFound = AptLookupScopeChain(this, pLeaf);                  // homed (AptFrameStack.cpp)
-
-    if (!pFound)
+    // The path resolved to just a context (no leaf name): that context, or undefined.
+    if (sVar1->IsEmpty())
     {
-        if (pContext && pContext->getIsDefined())
-        {
-            // 3) the context object's member; 4) findChild against self/target.
-            pFound = pContext->objectMemberLookup(pContext, pLeaf);
-            if (!pFound)
-            {
-                AptValue* pTgt = (nAllowSelf && nDirect) ? pContext : pTarget;
-                pFound = pContext->findChild(pLeaf, pTgt);                 // homed (AptValueFindChild.cpp)
-            }
-            // 5) the _level / global-object fallback (only when not targeting).
-            if (!pFound && !pTarget)
-            {
-                pFound = LookupGlobalFallback(pContext, pLeaf, nDirect);  // the _level / global-frame fallback
-                if (!pFound)
-                {
-                    if (gpAptVarNotFoundCb)
-                        gpAptVarNotFoundCb(pName->GetBuffer());
-                    return gpUndefinedValue;
-                }
-            }
-        }
-        else if (!pTarget)
-        {
-            return gpUndefinedValue;
-        }
-
-        // 6) recurse once up the scope, with the target cleared.
-        if (!pFound)
-            pFound = getVariable(pScope, 0, pName, nAllowSelf, 1, 0);
+        return pContext ? pContext : gpUndefinedValue;
     }
 
-    return pFound;
+    AptValue* pRet = 0;
+    if (bRet == true && pContext)
+    {
+        // a leading '/' made the context the root: ask it for the child
+        pRet = pContext->findChild(sVar1, pWith);
+        if (pRet != 0)
+        {
+            return pRet;
+        }
+    }
+
+    // Search the function scope first
+    if (bLookInFunctionScope && mpCurrentFunction)
+    {
+        pRet = mpCurrentFunction->GetInScopeChain(sVar1);
+        if (pRet != 0)
+        {
+            return pRet;
+        }
+    }
+
+    if (pContext == 0 || !pContext->getIsDefined())
+    {
+        // The context is null or undefined: retry without 'with', or give up.
+        return pWith ? getVariable(pCurrentContext, 0, pVarName, bGlobal, 1, 0) : gpUndefinedValue;
+    }
+
+    // The object's own member table
+    pRet = pContext->objectMemberLookup(pContext, sVar1);
+    if (pRet != 0)
+    {
+        return pRet;
+    }
+
+    if (bGlobal && bIsMember)
+    {
+        pRet = pContext->findChild(sVar1, pContext);
+    }
+    else
+    {
+        pRet = pContext->findChild(sVar1, pWith);
+    }
+
+    if (pRet != 0)
+    {
+        return pRet;
+    }
+
+    if (pWith != 0)
+    {
+        // Do the same search with pWith == NULL
+        return getVariable(pCurrentContext, 0, pVarName, bGlobal, 1, 0);
+    }
+
+    // The parent animation's hash table (an event handler can live in the parent's hash)
+    if (!pContext->isCIH() && mpCurrentFunction && !bIsMember)
+    {
+        AptNativeHash* pThisNativeHash = mpCurrentFunction->GetParentAnim()->GetNativeHashVirtual();
+        if (pThisNativeHash != 0)
+        {
+            pRet = pThisNativeHash->Lookup(*sVar1);
+            if (pRet)
+            {
+                return pRet;
+            }
+        }
+    }
+
+    // The optional host callback for an uninitialised-variable read (gAptFuncs +0x9C, ARTIST 0x82B03668)
+    if (gAptFuncs.pfnUninitializedVarAccess)
+    {
+        gAptFuncs.pfnUninitializedVarAccess(pVarName->GetBuffer());
+    }
+
+    return gpUndefinedValue;
 }

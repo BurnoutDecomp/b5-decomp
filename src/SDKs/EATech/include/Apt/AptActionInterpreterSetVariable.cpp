@@ -29,108 +29,109 @@
 #include "SDKs/EATech/include/Apt/AptCIH.h"            // AptCIH::GetCharacterInst (the shape-inst bail)
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"  // GetTypeTag (shape == 1)
 #include "SDKs/EATech/include/Apt/AptFrameStack.h"     // the active local-variable frame (no-scope-chain store)
+#include "SDKs/EATech/include/Apt/AptScriptFunctionBase.h"   // SetWhereExistsInScopeChain / SetInLocalScope / GetParentAnim
 
 extern AptValue* gpAptRootTargetMC;   // dword_8324D830 (AptGlobals.cpp; the root target MC)
 
 // SetInScopeChain (the scope-chain store) and SetVariableFallback (the node/frame-
 // context fallback) are homed members in AptActionInterpreterInterpHelpers.cpp.
 
-bool AptActionInterpreter::setVariable(AptValue* pScope, AptValue* pTarget,
-    const EAStringC* pName, AptValue* pValue, int nAllowScopeChain, int nSearchScopeChain, int nDirect)
+bool AptActionInterpreter::setVariable(AptValue* pCurrentContext, AptValue* pWith,
+    const EAStringC* pVarName, AptValue* pValue, int bGlobal, int bLookInFunctionScope, int bIsMember)
 {
-    EAStringC name;            // the resolved leaf name (v43)
-    AptValue* pContext = pScope;
+    // Statement order of the reference (AptActionInterpreter.cpp:1223).
+    AptValue* pContext;
+    EAStringC sVar;
 
-    if (nDirect)
+    if (bIsMember == false)
     {
-        pContext = pScope;
-        name     = *pName;
+        getContext(pCurrentContext, pWith, pVarName, &pContext, sVar);
     }
     else
     {
-        AptValue* pOutContext = 0;
-        getContext(pScope, pTarget, pName, &pOutContext, name);
-        pContext = pOutContext;
+        pContext = pCurrentContext;
+        sVar = *pVarName;
     }
 
+    if (pContext == 0) return false;
+    if (pContext->isCIH() && static_cast<AptCIH*>(pContext)->IsShapeInst()) return false;
 
-    if (!pContext)
-        return false;
-
-    // A CIH (12, defined) / CIHNone (37) context whose character instance is a
-    // SHAPE (type tag 1) refuses the store outright -- console @0x82B03048 bails
-    // with 0 on (inst->mTypeFlags tag) == 1 before the member-set probe.
-    const AptVirtualFunctionTable_Indices eCtx = pContext->getVtblIndex();
-    const bool bNodeContext =
-        (eCtx == AptVFT_CharacterInstHandle && pContext->getIsDefined()) || eCtx == AptVFT_CIHNone;
-    if (bNodeContext)
+    if (pContext->getIsDefined())
     {
-        const AptCharacterInst* const pInst = static_cast<AptCIH*>(pContext)->GetCharacterInst();
-        if (pInst && pInst->GetTypeTag() == 1)   // shape inst -> not a variable target
-            return false;
-    }
-
-    const bool bRemoving = (!pValue || !pValue->getIsDefined());
-
-    // 1) the context object's member set (registered members / AS setters).
-    if (pContext->getIsDefined() && pContext->objectMemberSet(pContext, &name, pValue))
-        return true;
-
-    if (nAllowScopeChain)
-    {
-        // 2) store where the name lives in the function scope chain.
-        if (nSearchScopeChain && SetInScopeChain(&name, pValue))   // homed member (InterpHelpers.cpp)
-            return true;
-
-        // 3) the context's own native hash.
-        AptNativeHash* pHash = pContext->GetNativeHashVirtual();
-        if (pContext == pTarget && !pValue && pHash && !pHash->Lookup(name))
-            pHash = pScope->GetNativeHashVirtual();   // clear-on-absent -> the scope's hash
-        if (pHash)
+        if (pContext->objectMemberSet(pContext, &sVar, pValue))
         {
-            pHash->Set(name, pValue);
-            pHash->UpdateObjectMethods(pContext, &name, bRemoving);
-            // Storing a script function (tag 34..36, defined) onto the root target
-            // MC (console dword_8324D830) severs the new class's prototype from the
-            // inheritance chain: value hash -> prototype -> its hash -> __proto__ = 0
-            // (console @0x82B03048's root-MC arm: Set__Proto__(protoHash, 0)).
-            if (pContext == gpAptRootTargetMC && pValue)
+            return true;
+        }
+    }
+
+    if (bGlobal)
+    {
+        // search for a local of that name; if there is none the value is stored where the context keeps it
+        if (bLookInFunctionScope && mpCurrentFunction)
+        {
+            if (mpCurrentFunction->SetWhereExistsInScopeChain(&sVar, pValue))
             {
-                const unsigned int eVal = static_cast<unsigned int>(pValue->getVtblIndex());
-                if (eVal - 34u <= 2u && pValue->getIsDefined())
+                return true;
+            }
+        }
+
+        AptNativeHash* pNativeHash = pContext->GetNativeHashVirtual();
+        // clearing a key of a 'with' object: when pWith lacks the key, go back to the original context's hash
+        if (pContext == pWith && pValue == 0)
+        {
+            AptValue* pLookupValue = pNativeHash->Lookup(sVar);
+            if (!pLookupValue)
+            {
+                pNativeHash = pCurrentContext->GetNativeHashVirtual();
+            }
+        }
+
+        if (pNativeHash != 0)
+        {
+            pNativeHash->Set(sVar, pValue);
+            pNativeHash->UpdateObjectMethods(pContext, &sVar, (pValue == 0 || !pValue->getIsDefined()) ? 1 : 0);
+            if (pContext == gpAptRootTargetMC && pValue != 0 && pValue->isScriptFunction())
+            {
+                pValue->GetNativeHashVirtual()->GetPrototype()->GetNativeHashVirtual()->Set__Proto__(0);
+            }
+        }
+        else
+        {
+            // matching getVariable: the parent animation's hash
+            if (!pContext->isCIH() && mpCurrentFunction && !bIsMember)
+            {
+                AptNativeHash* pThisNativeHash = mpCurrentFunction->GetParentAnim()->GetNativeHashVirtual();
+                if (pThisNativeHash != 0)
                 {
-                    AptValue* const pProto = pValue->GetNativeHashVirtual()->GetPrototype();
-                    if (pProto)   // console derefs unconditionally; null-guarded for x64 bring-up
-                        pProto->GetNativeHashVirtual()->Set__Proto__(0);
+                    pThisNativeHash->Set(sVar, pValue);
                 }
             }
-            return true;
+            else if (pContext->isCIH() && static_cast<AptCIH*>(pContext)->IsButtonInst())
+            {
+                AptNativeHash* pParentNativeHash = static_cast<AptCIH*>(pContext)->GetDisplayListParent()->GetNativeHash();
+                if (pParentNativeHash != 0)
+                {
+                    pParentNativeHash->Set(sVar, pValue);
+                }
+            }
         }
-
-        // CIH (type 12/37) + frame-context hash fallback -- homed member (InterpHelpers.cpp).
-        return SetVariableFallback(pContext, &name, pValue, nDirect);
     }
-
-    // No scope-chain search: with a script function executing the store lands in the
-    // current activation's frame-stack locals (console off_8324E3DC + 8, lazily built
-    // via CreateFrameStack @0x82AF1260 -- the same pattern as the Try catch-name
-    // bind); otherwise in the context's native hash directly.
-    if (mpCurrentFunction)
+    else
     {
-        AptFrameStack* pFrame = AptScriptFunctionBase::GetActiveFrameStack();   // off_8324E3DC
-        if (!pFrame)
+        // set a local, or the context's hash when no function is executing
+        if (mpCurrentFunction)
         {
-            mpCurrentFunction->CreateFrameStack();
-            pFrame = AptScriptFunctionBase::GetActiveFrameStack();
+            mpCurrentFunction->SetInLocalScope(sVar, pValue);
         }
-        pFrame->GetNativeHashVirtual()->Set(name, pValue);   // console AptNativeHash::Set(frame + 8, ...)
-        return true;
-    }
-    AptNativeHash* pHash = pContext->GetNativeHashVirtual();
-    if (pHash)
-    {
-        pHash->Set(name, pValue);
-        pHash->UpdateObjectMethods(pContext, &name, bRemoving);
+        else
+        {
+            AptNativeHash* pNativeHash = pContext->GetNativeHashVirtual();
+            if (pNativeHash != 0)
+            {
+                pNativeHash->Set(sVar, pValue);
+                pNativeHash->UpdateObjectMethods(pContext, &sVar, (pValue == 0 || !pValue->getIsDefined()) ? 1 : 0);
+            }
+        }
     }
     return true;
 }

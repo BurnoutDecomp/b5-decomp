@@ -153,4 +153,7 @@ struct AptCharacterSpriteInstBase : public AptCharacterInst
     // createEmptyMovieClip path): set/clear the render item's "created dynamic"
     // flag bit through the writable render item.
     void SetCreatedDynamic(bool bDynamic);          // @0x82AE4438
+    // The reference's AptCharacterSpriteInstBase::GetCreatedDynamic (AptCharacterInst.cpp:482): the render item's
+    // flag. ARTIST expands it in attachMovie (0x82B0D44C..0x82B0D4C8) and keeps the standalone copy 0x82AD5950.
+    bool GetCreatedDynamic() const;
 };

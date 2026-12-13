@@ -297,6 +297,32 @@ bool AptScriptFunctionBase::ExistsInLocalScope(const EAStringC& key)
     return pFrame->Lookup(key) != 0;
 }
 
+// GetInScopeChain -- walk the innermost frame outward for pName (the frame stack, else the captured scope).
+AptValue* AptScriptFunctionBase::GetInScopeChain(const EAStringC* pName)
+{
+    AptFrameStack* pFrame = spFrameStack;
+    if (pFrame == 0)
+    {
+        pFrame = mpCreatorScope;
+        if (pFrame == 0)
+            return 0;
+    }
+    return pFrame->GetInScopeChain(*pName);
+}
+
+// SetWhereExistsInScopeChain -- the store counterpart of GetInScopeChain.
+bool AptScriptFunctionBase::SetWhereExistsInScopeChain(const EAStringC* pName, AptValue* pValue)
+{
+    AptFrameStack* pFrame = spFrameStack;
+    if (pFrame == 0)
+    {
+        pFrame = mpCreatorScope;
+        if (pFrame == 0)
+            return false;
+    }
+    return pFrame->SetWhereExistsInScopeChain(*pName, pValue);
+}
+
 // SetInLocalScope @0x82AF52C0 -- define key in the innermost frame (creating one if
 // none is live).
 void AptScriptFunctionBase::SetInLocalScope(const EAStringC& key, AptValue* pValue)

@@ -583,44 +583,42 @@ void AptActionInterpreter::initialize(const AptInitParmsT& rParms)
 void AptActionInterpreter::_FunctionAptActionCallFunction(AptActionInterpreter* pInterp,
                                                           LocalContextT* pContext)
 {
-    AptValue* const pCountValue = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];
-    AptValue*       pFunction   = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];
+    // Statement order of the reference (AptActionInterpreter.cpp:5676); ARTIST's body predates its super-call
+    // special case and the call-stack bookkeeping, so none is written here.
+    AptValue* pName   = pInterp->stackAt(0);
+    AptValue* pParams = pInterp->stackAt(1);
 
-    EAStringC scratch;                                      // console v19 (&unk_82F72FF8 seed)
-    const int nArgs = pCountValue->toInteger();
-    AptValue* pResolvedScope = 0;                     // console v10
+    EAStringC sVar;
+    int nParams = pParams->toInteger();
 
-    // A FrameStack-typed name (tag 14) that owns at least one local resolves to its
-    // first slot's value (the captured function); else `undefined`.
-    if (pFunction->getVtblIndex() == AptVFT_Array && pFunction->getIsDefined())
+    AptValue* pFunctionValue = 0;
+    AptValue* pCallContext   = 0;
+
+    if (pName->isArray())   // ["my" + var]() reads as eval("my" + var)()
     {
-        // console: Variable[10] (local count) > 0 && *Variable[8] (first slot) != 0
-        AptValue* const pFirst = AptFrameStackFirstLocal(pFunction);  // homed in AptArray.cpp
-        pFunction = pFirst ? pFirst : gpUndefinedValue;
+        pName = static_cast<AptArray*>(pName)->get(0);
     }
 
-    // A string name (raw type 1 / boxed 33) is resolved through the path context.
-    // Get_ToString inlines the console's "raw type-1 -> +8, boxed 33 -> +0x20 then
-    // +8" name extraction (the same idiom the sibling dict opcodes use).
-    const AptVirtualFunctionTable_Indices eType = pFunction->getVtblIndex();
-    if ((eType == AptVFT_StringValue || eType == AptVFT_StringObject) && pFunction->getIsDefined())
+    if (pName->isString())
     {
-        const EAStringC* const pName = AptValue::Get_ToString(pFunction, &scratch);
-
         AptActionInterpreter::getContext(pContext->mpCIH, pContext->mpPendingReleaseValue,
-                                       pName, &pResolvedScope, scratch);
-        // console getVariable(this, resolvedContext, target, &leafName, 1, 1, 0).
-        pFunction = pInterp->getVariable(pResolvedScope, pContext->mpPendingReleaseValue,
-                                         &scratch, 1, 1, 0);
+                                         pName->c_string()->GetInternalString(), &pCallContext, sVar);
+        pFunctionValue = pInterp->getVariable(pCallContext, pContext->mpPendingReleaseValue, &sVar, 1, 1, 0);
+    }
+    else
+    {
+        pFunctionValue = pName;
     }
 
-    pFunction->AddRef();                                    // console (**Variable)(Variable)
-    pInterp->stackPop(2);                                  // pop the name + count operands (member)
+    pFunctionValue->AddRef();
 
-    AptValue* const pCallScope = pResolvedScope ? pResolvedScope : pContext->mpCIH;
-    pInterp->callFunction(pCallScope, pFunction, nArgs, 0, 0);
+    pName   = 0;   // After the pop, these may be deleted (reference :5722)
+    pParams = 0;
+    pInterp->stackPop(2);
 
-    pFunction->Release();                                   // console (*(*Variable+4))(Variable)
+    pInterp->callFunction(pCallContext ? pCallContext : pContext->mpCIH, pFunctionValue, nParams, 0, 0);
+
+    pFunctionValue->Release();
 }
 
 // ===========================================================================

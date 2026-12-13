@@ -38,6 +38,7 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptString.h"          // AptString::Create (the `_name` property getter)
 #include "SDKs/EATech/include/Apt/AptCharacterHelper.h"          // _AptGetAnimationAtLevel (GetRootAnimation's CIHNone path)
 #include "SDKs/EATech/include/Apt/AptDefine.h"     // gpNonGCPoolManager
+#include "SDKs/EATech/include/Apt/AptRenderingContext.h"   // multMatrix (MultParentMatrix)
 #include "SDKs/EATech/Apt/DogmaAllocator.h"
 
 #include <new>   // placement new (the scratch AptPseudoDisplayList over pool memory)
@@ -552,3 +553,16 @@ label_27:
 // console function drifted -- one had the play-arm SetDirtyState right while the
 // live one had it inverted onto the stop arm, freezing every gotoAndPlay'd
 // transition on a settled node.)
+
+// ---------------------------------------------------------------------------
+// MultParentMatrix -- reference AptCIH.cpp:7469. To transform B by A the product is A * B, so each ancestor's
+// position matrix is applied to the accumulated matrix as the walk goes up the chain.
+// ---------------------------------------------------------------------------
+void AptCIH::MultParentMatrix(const AptCIH* pCur, AptMatrix& cur) const
+{
+    while (pCur)
+    {
+        AptRenderingContext::multMatrix(pCur->GetPositionMatrixConst(), &cur, &cur);
+        pCur = pCur->GetDisplayListParent();
+    }
+}

@@ -137,8 +137,10 @@ AptValue* AptArray::get(int32_t nIndex) const
 {
     if (nIndex < 0 || nIndex >= mnLength)
         return gpUndefinedValue;
-    AptValue* p = mpArray[nIndex];
-    return p ? p : gpUndefinedValue;
+    AptValue* pValue = GetAt(nIndex);   // AptArray.cpp:437 of the reference: GetAt, then the undefined fallback
+    if (pValue == 0)
+        pValue = gpUndefinedValue;
+    return pValue;
 }
 
 // SetAt @0x7E11B0 -- store at an existing slot (AddRef new, Release old).

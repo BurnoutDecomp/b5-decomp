@@ -215,8 +215,10 @@ struct AptAnimationTarget
     int  TickIntervalTimers(int nDeltaMs);
 
     // TickNewInsts @0x82B0C8E0 -- tick + release every entry on the shared
-    // "new instance" table (CIHs created this frame), then clear the table.
-    static void TickNewInsts();
+    // "new instance" table (CIHs created this frame), then clear the table. A plain member as the reference
+    // declares it (AptAnimationTarget.h:366): it works on the module statics, and ARTIST's callers still pass the
+    // animation target as `this` (0x82B0D52C, 0x82B0DDF8).
+    void TickNewInsts();
 
     // RemoveTimerFunctions @0x82AE4320 -- tear down every interval timer whose
     // callback is bound to (or owned by) the given CIH context (used when a CIH that

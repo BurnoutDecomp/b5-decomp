@@ -290,13 +290,11 @@ AptCIH* AptLinker::ConvertToZombie(AptValue* pValue)
 //   control flow (the lwarx/stwcx. blocks are AptFilePtr AddRef/Release, the
 //   v96/v97/v98/v99 locals are temporary AptFilePtrs).
 // ---------------------------------------------------------------------
-void AptLinker::Load(EAStringC* pName, EAStringC* pFileName)
+void AptLinker::Load(EAStringC* pName, EAStringC lFileName)
 {
     AptCIH* pAnim = _AptGetAnimationAtLevel(0);                                       // _AptGetAnimationAtLevel(0)
-    AptValue* pVar = gAptActionInterpreter.getVariable(pAnim, 0, pFileName,
-                                                       /*allowSelf*/0,
-                                                       /*scopeChain*/1,
-                                                       /*direct*/1);                 // ...,1,1,0
+    AptValue* pVar = gAptActionInterpreter.getVariable(pAnim, 0, &lFileName,
+                                                       1, 1, 0);   // ARTIST 0x82B06694..0x82B066A0: r7 = 1, r8 = 1, r9 = 0
     AptValue* pValue = pVar;
     // [aptlife] opt-in witness: which target this loadMovie/unloadMovie resolved to.
     // An EMPTY name is the UNMOUNT half (StateInterface::PlayAptMovie("", level)), and

@@ -1,40 +1,18 @@
 // ===========================================================================
 // EATech Apt -- the ActionScript member opcodes GetMember (0x4E) and SetMember
-// (0x4F).   DECOMPILED from the X360 ARTIST: _FunctionAptActionGetMember
-// @0x82B04200, _FunctionAptActionSetMember @0x82B043C8.
+// (0x4F).   _FunctionAptActionGetMember @0x82B04200, _FunctionAptActionSetMember
+// @0x82B043C8; the bodies follow the reference Apt source's statement order
+// (AptActionInterpreter.cpp:6849 / :6902).
 //
-// Object/array property access -- `object[key]` and `object[key] = value`. Both
-// dispatch on the object's value type (meValueType):
-//   * ARRAY (type 14) with a NUMERIC key (Integer 7 / Float 6) -> direct element
-//     access (AptArray::get -> undefined out-of-range / SetMember AptArray::set).
-//     An array with a non-numeric key falls through to the object path (arrays
-//     carry a native hash, so ContainsNativeHashVirtual() is true -> named member).
-//   * OBJECT (ContainsNativeHashVirtual(), or a CharacterInstHandle type 12 / the
-//     unnamed scriptable tag 37) -> the named-member path: getVariable / setVariable
-//     resolved DIRECTLY against the object (nDirect=1, no scope-chain search).
-//     SetMember additionally marks the object as class-bearing (SetHasClass) when
-//     the assigned member is the prototype key (__proto__ == StringPool::saConstant)
-//     and the object is _global (19) / a CIH (12) / tag 37.
-//   * EXTERN (type 11) -> the host extern-variable callbacks (gAptFuncs, see below).
-//   * otherwise / undefined operands -> GetMember pushes `undefined`.
-//
-// The member name is coerced from the key via AptValue::Get_ToString (string keys
-// hand back their own EAStringC; others render via toString). Extern path: for an
-// EXTERN (type 11) object the console inlines a raw string-ONLY key extraction
-// (assumes the key is already a string: a tag-1 key IS the AptString, any other key
-// is read as a boxed AptStringObject) rather than Get_ToString -- reproduced exactly
-// below on both the GetMember and SetMember extern arms (the SetMember VALUE renders
-// via Get_ToString, matching the console). vtable slots used:
-// ContainsNativeHashVirtual() = vtbl[3], SetHasClass() = vtbl[5] (both declared on
-// AptValue). GetMember ignores the execution context; SetMember uses its target
-// slot (mpPendingReleaseValue, normally null) as the setVariable target, matching
-// the console (ctx+8).
-//
-// The host extern-object interface (AptVFT_Extern type 11): extern members are read/
-// written through the host user-function table's pfnGetExternVariable /
-// pfnSetExternVariable slots (installed by CgsGui::AptAux::ConstructApt). The
-// deferred-release drain on stack-empty is the homed AptFlushDeferredReleases
-// (AptGC.cpp).
+// Object/array property access -- `object[key]` and `object[key] = value`:
+//   * ARRAY with a NUMERIC key (Integer / Float) -> direct element access
+//     (AptArray::get -> undefined out-of-range / AptArray::set).
+//   * OBJECT (ContainsNativeHashVirtual() or a CIH) -> the named-member path:
+//     getVariable / setVariable resolved DIRECTLY against the object (nDirect=1).
+//     SetMember marks the object class-bearing (SetHasClass) when the member
+//     assigned is the prototype key (StringPool::saConstant[0]) of an object / CIH.
+//   * EXTERN -> the host extern-variable callbacks (gAptFuncs).
+//   * undefined operands -> GetMember pushes `undefined`.
 //
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
@@ -50,20 +28,9 @@
 #include "SDKs/EATech/include/Apt/AptCIH.h"                // AptCIH::GetCharacterInst (TypeOf CIH tag)
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"      // AptCharacterInst::GetTypeTag
 #include "SDKs/EATech/include/Apt/Apt.h"                   // gAptFuncs (pfnGet/SetExternVariable)
+#include "SDKs/EATech/include/Apt/AptValue/AptGCReleaseVector.h"   // gpValuesToRelease->ReleaseValues
 
 #include "types.hpp"
-
-// Drain the deferred-release value vector (off_8324E51C) once the operand stack
-// empties -- homed in AptGC.cpp over the real gValuesToRelease vector.
-extern void AptFlushDeferredReleases();
-
-namespace
-{
-    // The unnamed 7-bit meValueType tag 37 (0x25) -- a CIH/target-like scriptable
-    // value the member dispatch treats alongside the CharacterInstHandle (12).
-    const AptVirtualFunctionTable_Indices AptVFT_Tag37 =
-        static_cast<AptVirtualFunctionTable_Indices>(37);
-}
 
 // ---------------------------------------------------------------------------
 // _FunctionAptActionGetMember @0x82B04200 -- opcode 0x4E, AS `object[key]` read.
@@ -73,47 +40,35 @@ namespace
 void AptActionInterpreter::_FunctionAptActionGetMember(AptActionInterpreter* pInterp,
                                                        LocalContextT* /*pContext*/)
 {
-    AptValue* pObject = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];   // the object
-    AptValue* pKey    = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];   // the member key
+    // Statement order of the reference (AptActionInterpreter.cpp:6849): name = stackAt(0), object = stackAt(1).
+    AptValue* pName   = pInterp->stackAt(0);
+    AptValue* pObject = pInterp->stackAt(1);
 
-    if (pObject->getIsDefined() && pKey->getIsDefined())
+    if (!pObject->getIsDefined() || !pName->getIsDefined())
     {
-        const AptVirtualFunctionTable_Indices eObj = pObject->getVtblIndex();
-        const AptVirtualFunctionTable_Indices eKey = pKey->getVtblIndex();
-
-        // Array + numeric index -> direct element (bounds/null -> undefined).
-        if (eObj == AptVFT_Array && (eKey == AptVFT_Integer || eKey == AptVFT_Float))
-        {
-            AptValue* pElem = static_cast<AptArray*>(pObject)->get(pKey->toInteger());
-            pInterp->stackPopAndPush(2, pElem);
-            return;
-        }
-
-        // Extern object -> the host extern interface. The console inlines a string-
-        // ONLY key read (a tag-1 key IS the AptString, any other key is read as a
-        // boxed AptStringObject) -- no Get_ToString materialisation on this arm.
-        if (eObj == AptVFT_Extern)
-        {
-            AptString* pKeyStr = (eKey == AptVFT_StringValue)
-                ? reinterpret_cast<AptString*>(pKey)
-                : static_cast<AptString*>(static_cast<AptStringObject*>(pKey)->GetBoxedString());
-            AptValue* pElem = gAptFuncs.pfnGetExternVariable(
-                pKeyStr->GetInternalString()->GetBuffer());
-            pInterp->stackPopAndPush(2, pElem);
-            return;
-        }
-
-        // Generic object -> resolve the named member directly on the object.
-        EAStringC scratch;
-        const EAStringC* pName = AptValue::Get_ToString(pKey, &scratch);
-        AptValue* pResult = pInterp->getVariable(pObject, 0, pName, 1, 0, 1);
-        pInterp->stackPopAndPush(2, pResult);
-        return;
+        pInterp->stackPop(2);
+        pInterp->stackPush(gpUndefinedValue);
     }
-
-    // Undefined object or key -> push `undefined`.
-    pInterp->stackPop(2);
-    pInterp->stackPush(gpUndefinedValue);
+    else if (pObject->isArray() && (pName->isInteger() || pName->isFloat()))
+    {
+        AptArray* pArray = static_cast<AptArray*>(pObject);
+        AptValue* pValue = pArray->get(pName->toInteger());
+        pInterp->stackPopAndPush(2, pValue);
+    }
+    else if (pObject->isExtern())
+    {
+        // c_string() is expanded here (a tag-1 key IS the AptString, any other key is read as a boxed
+        // AptStringObject): no Get_ToString materialisation on this arm (reference :6870).
+        AptValue* pValue = gAptFuncs.pfnGetExternVariable(pName->c_string()->GetInternalString()->GetBuffer());
+        pInterp->stackPopAndPush(2, pValue);
+    }
+    else
+    {
+        EAStringC lBuf;
+        const EAStringC* psBuf = AptValue::Get_ToString(pName, &lBuf);
+        AptValue* pValue = pInterp->getVariable(pObject, 0, psBuf, 1, 0, 1);
+        pInterp->stackPopAndPush(2, pValue);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -123,66 +78,48 @@ void AptActionInterpreter::_FunctionAptActionGetMember(AptActionInterpreter* pIn
 void AptActionInterpreter::_FunctionAptActionSetMember(AptActionInterpreter* pInterp,
                                                        LocalContextT* pContext)
 {
-    AptValue* pObject = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 3];   // the object
-    AptValue* pKey    = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];   // the member key
-    AptValue* pValue  = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];   // the value to store
+    // Statement order of the reference (AptActionInterpreter.cpp:6902).
+    AptValue* pValue  = pInterp->stackAt(0);
+    AptValue* pName   = pInterp->stackAt(1);
+    AptValue* pObject = pInterp->stackAt(2);
 
-    bool bStored = false;
-
-    // 1) Array + numeric index -> direct element store.
-    if (pObject->getVtblIndex() == AptVFT_Array && pObject->getIsDefined())
+    if (pObject->isArray() && (pName->isInteger() || pName->isFloat()))
     {
-        const AptVirtualFunctionTable_Indices eKey = pKey->getVtblIndex();
-        if ((eKey == AptVFT_Integer || eKey == AptVFT_Float) && pKey->getIsDefined())
+        AptArray* pArray = static_cast<AptArray*>(pObject);
+        pArray->set(pName->toInteger(), pValue);
+    }
+    else if (pObject->ContainsNativeHashVirtual() || pObject->isCIH())
+    {
+        if (pName->isString())
         {
-            static_cast<AptArray*>(pObject)->set(pKey->toInteger(), pValue);
-            bStored = true;
+            EAStringC* sBuf = pName->c_string()->GetInternalString();
+            pInterp->setVariable(pObject, pContext->mpPendingReleaseValue, sBuf, pValue, 1, 0, 1);
+
+            // Assigning __proto__ to an object / a CIH marks it class-bearing (reference :6936).
+            if (*sBuf == StringPool::saConstant[0] && (pObject->isObject() || pObject->isCIH()))
+                pObject->SetHasClass(1);
+        }
+        else
+        {
+            EAStringC sBuf;
+            pName->toString(&sBuf);
+            pInterp->setVariable(pObject, pContext->mpPendingReleaseValue, &sBuf, pValue, 1, 0, 1);
+
+            if (sBuf == StringPool::saConstant[0] && (pObject->isObject() || pObject->isCIH()))
+                pObject->SetHasClass(1);
         }
     }
-
-    if (!bStored)
+    else if (pObject->isExtern())
     {
-        const AptVirtualFunctionTable_Indices eObj = pObject->getVtblIndex();
-        const bool bObjectPath = pObject->ContainsNativeHashVirtual()
-            || (eObj == AptVFT_CharacterInstHandle && pObject->getIsDefined())
-            || eObj == AptVFT_Tag37;
-
-        if (bObjectPath)
-        {
-            // 2) Named member -> store directly on the object.
-            EAStringC scratch;
-            const EAStringC* pName = AptValue::Get_ToString(pKey, &scratch);
-            pInterp->setVariable(pObject, pContext->mpPendingReleaseValue, pName, pValue, 1, 0, 1);
-
-            // Assigning __proto__ to _global / a CIH / tag-37 marks it class-bearing.
-            if (*pName == StringPool::saConstant[0])
-            {
-                const AptVirtualFunctionTable_Indices t = pObject->getVtblIndex();
-                if ((t == AptVFT_Object && pObject->getIsDefined())
-                    || (t == AptVFT_CharacterInstHandle && pObject->getIsDefined())
-                    || t == AptVFT_Tag37)
-                    pObject->SetHasClass(1);
-            }
-        }
-        else if (pObject->getVtblIndex() == AptVFT_Extern && pObject->getIsDefined())
-        {
-            // 3) Extern object -> the host extern interface. The VALUE renders via
-            // Get_ToString; the KEY uses the console's string-only read (a tag-1 key
-            // IS the AptString, any other key is read as a boxed AptStringObject).
-            EAStringC valScratch;
-            const EAStringC* pValStr = AptValue::Get_ToString(pValue, &valScratch);
-            AptString* pKeyStr = (pKey->getVtblIndex() == AptVFT_StringValue)
-                ? reinterpret_cast<AptString*>(pKey)
-                : static_cast<AptString*>(static_cast<AptStringObject*>(pKey)->GetBoxedString());
-            gAptFuncs.pfnSetExternVariable(pKeyStr->GetInternalString()->GetBuffer(),
-                                           pValStr->GetBuffer());
-        }
-        // else: not a settable target -> nothing stored (matches the console).
+        EAStringC lBuf;
+        const EAStringC* psBuf = AptValue::Get_ToString(pValue, &lBuf);
+        gAptFuncs.pfnSetExternVariable(pName->c_string()->GetInternalString()->GetBuffer(), psBuf->GetBuffer());
     }
 
-    pInterp->stackPop(3);                                 // pop object + key + value
-    if (pInterp->mOperandStack.mnTop == 0)
-        AptFlushDeferredReleases();   // off_8324E51C drain (homed, AptGC.cpp)
+    pInterp->stackPop(3);
+
+    if (gpValuesToRelease->GetNumValues() != 0 && pInterp->mOperandStack.mnTop == 0)
+        gpValuesToRelease->ReleaseValues();
 }
 
 // ===========================================================================

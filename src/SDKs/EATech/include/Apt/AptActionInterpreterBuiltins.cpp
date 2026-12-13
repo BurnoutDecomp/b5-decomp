@@ -320,7 +320,7 @@ void AptActionInterpreter::_FunctionAptActionGetUrl(AptActionInterpreter* pInter
     if (bSwf || strUrl.IsEmpty())
     {
         EAStringC strTarget(pTarget);
-        gpAptTarget->mpLinker->Load(&strUrl, &strTarget);   // AptLinker::Load (the loadMovie member)
+        gpAptTarget->mpLinker->Load(&strUrl, strTarget);   // AptLinker::Load (the loadMovie member)
     }
 }
 
@@ -334,71 +334,62 @@ void AptActionInterpreter::_FunctionAptActionGetUrl(AptActionInterpreter* pInter
 void AptActionInterpreter::_FunctionAptActionGetUrl2(AptActionInterpreter* pInterp,
                                                      LocalContextT* pContext)
 {
-    AptValue* pUrlValue    = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];   // under-top = the url
-    AptValue* pTargetValue = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];   // top = the target
+    // Statement order of the reference (AptActionInterpreter.cpp:8717). ARTIST's body predates the reference's
+    // "append .swf" form: it strips the suffix from the copied name (EndWithRemoveIgnoreCase, 0x82AE8DD8 as in
+    // AptLoadAnimation 0x82B07B08) and loads onto the resolved target path.
+    AptValue* pA = pInterp->stackAt(0);
+    AptValue* pB = pInterp->stackAt(1);
+    EAStringC sAString;
+    EAStringC sBString;
 
-    EAStringC strTarget;   // v28 -- rendered lazily on the non-FSCommand paths
-    EAStringC strUrl;      // v29 -- the url string form
-    pUrlValue->toString(&strUrl);
+    pB->toString(&sBString);
 
-    // "FSCommand:"-prefixed url -> dispatch (url, target) to the host hook, pop, done.
-    if (pInterp->isFSCommand(strUrl.GetBuffer()))
+    if (pInterp->isFSCommand(sBString.GetBuffer()))
     {
-        pTargetValue->toString(&strTarget);
-        pInterp->doFSCommand(strUrl.GetBuffer(), strTarget.GetBuffer());
-        pInterp->stackPop(2);
-        return;
+        pA->toString(&sAString);
+        pInterp->doFSCommand(sBString.GetBuffer(), sAString.GetBuffer());
     }
-
-    // A non-empty url that does NOT end in ".swf" (suffix stripped in place) is the
-    // loadVariables form: the target value names the destination variable scope.
-    if (!strUrl.IsEmpty() && !strUrl.EndWithRemoveIgnoreCase(".swf"))
+    else
     {
-        const AptVirtualFunctionTable_Indices eTargetType = pTargetValue->getVtblIndex();
-        const bool bStringTarget =
-            (eTargetType == AptVFT_StringValue || eTargetType == AptVFT_StringObject)
-            && pTargetValue->getIsDefined();
+        int nLength = sBString.Size();
+        EAStringC sBuf = sBString;
+        AptValue* pTargetContext = 0;
 
-        AptValue* pNode;
-        if (bStringTarget)
+        // an unload (empty name) or a ".swf" name loads as an animation
+        if (nLength == 0 || sBuf.EndWithRemoveIgnoreCase(".swf"))
         {
-            // A string target is a variable path: resolve it to the destination node.
-            // c_string() unboxes the StringObject (type 33) form; GetInternalString()
-            // is the embedded EAStringC the console reads at the value's +8.
-            pNode = pInterp->getVariable(pContext->mpCIH, pContext->mpPendingReleaseValue,
-                                         pTargetValue->c_string()->GetInternalString(),
-                                         1, 1, 0);
+            pA->toString(&sAString);
+
+            // try to convert to a full path if possible
+            AptValue* pVal = pInterp->getVariable(pContext->mpCIH, pContext->mpPendingReleaseValue, &sAString, 1, 1, 0);
+            if (pVal->isCIH())
+            {
+                getName(pVal, &sAString);
+            }
+
+            // popped before the load: the linker's Load clears the deferred-release vector (reference :8751)
+            pInterp->stackPop(2);
+            gpAptTarget->mpLinker->Load(&sBuf, sAString);
+            return;
         }
         else
         {
-            pNode = pTargetValue;
+            // is the 2nd parameter a string naming a class, or an actual class?
+            if (pA->isString())
+            {
+                pTargetContext = pInterp->getVariable(pContext->mpCIH, pContext->mpPendingReleaseValue,
+                                                      pA->c_string()->GetInternalString(), 1, 1, 0);
+            }
+            else
+            {
+                pTargetContext = pA;
+            }
+
+            pInterp->loadVariables(pTargetContext, pContext->mpPendingReleaseValue, &sBString);
         }
-
-        // Drive the AS loadVariables core (@0x82B07DF8, the homed member in
-        // AptActionInterpreterInterpHelpers.cpp) -- the same core the loadVariables
-        // native method (AptCIHNativeFunctionHelper) drives.
-        pInterp->loadVariables(pNode, pContext->mpPendingReleaseValue, &strUrl);
-        pInterp->stackPop(2);
-        return;
-    }
-
-    // Plain ".swf"/empty load: resolve the target value to a name, then linker-load
-    // the url into it.
-    pTargetValue->toString(&strTarget);
-    AptValue* pResolved = pInterp->getVariable(pContext->mpCIH, pContext->mpPendingReleaseValue,
-                                               &strTarget, 1, 1, 0);
-
-    // A defined CIH-handle (type 12) or a CIH-none (type 37) target gets its full
-    // slash/dot path name written back into strTarget before the load.
-    const AptVirtualFunctionTable_Indices eResolvedType = pResolved->getVtblIndex();
-    if ((eResolvedType == AptVFT_CharacterInstHandle && pResolved->getIsDefined())
-        || eResolvedType == AptVFT_CIHNone)
-    {
-        pInterp->getName(pResolved, &strTarget);
     }
 
     pInterp->stackPop(2);
-    gpAptTarget->mpLinker->Load(&strUrl, &strTarget);   // AptLinker::Load (the loadMovie member)
 }
 
 // ---------------------------------------------------------------------------

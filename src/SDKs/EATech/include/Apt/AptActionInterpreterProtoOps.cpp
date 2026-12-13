@@ -127,18 +127,22 @@ void AptActionInterpreter::_FunctionAptActionImplementsOp(AptActionInterpreter* 
 void AptActionInterpreter::_FunctionAptActionNewObject(AptActionInterpreter* pInterp,
                                                        LocalContextT* pContext)
 {
-    AptValue* pNameVal  = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];   // class name (top)
-    AptValue* pCountVal = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];   // arg count (under)
+    // Reference AptActionInterpreter.cpp:5892: name = stackAt(0), count = stackAt(1), then the pop.
+    AptValue* pObjectName = pInterp->stackAt(0);
+    AptValue* pParams     = pInterp->stackAt(1);
 
-    EAStringC scratch;
-    const EAStringC* pClassName = AptValue::Get_ToString(pNameVal, &scratch);
-    const int nArgCount = pCountVal->toInteger();
+    int nParams;
+    EAStringC lBuf;
+    const EAStringC* psObject = AptValue::Get_ToString(pObjectName, &lBuf);
+    nParams = pParams->toInteger();
 
+    pObjectName = 0;   // May be deleted after the pop (reference :5904)
+    pParams     = 0;
     pInterp->stackPop(2);
 
-        AptValue* pObject = pInterp->_createObject(   // real member @0x82B08088
+    AptValue* pObject = pInterp->_createObject(   // real member @0x82B08088
         static_cast<AptValue*>(pContext->mpCIH),
-        pContext->mpPendingReleaseValue, pClassName, nArgCount, 1);
+        pContext->mpPendingReleaseValue, psObject, nParams, 1);
 
     if (pObject)
     {
@@ -161,40 +165,37 @@ void AptActionInterpreter::_FunctionAptActionNewObject(AptActionInterpreter* pIn
 void AptActionInterpreter::_FunctionAptActionInitObject(AptActionInterpreter* pInterp,
                                                         LocalContextT* pContext)
 {
-    const int nPairs = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1]->toInteger();
-    pInterp->stackPop();                                     // pop the pair count
+    // Reference AptActionInterpreter.cpp:6063.
+    AptValue* pNumElements = pInterp->stackAt(0);
+    int nNumElements = pNumElements->toInteger();
 
-        AptValue* pObject = pInterp->_createObject(   // real member @0x82B08088
+    pNumElements = 0;   // May be deleted after the pop
+    pInterp->stackPop();
+
+    AptValue* pObject = pInterp->_createObject(   // real member @0x82B08088
         static_cast<AptValue*>(pContext->mpCIH),
-        pContext->mpPendingReleaseValue, &gAptObjectClassName, 0, 1);   // "Object" (AptGlobals.cpp)
+        pContext->mpPendingReleaseValue, StringPool::GetString(StringPool::KU_NAME_OBJECT), 0, 1);
 
     if (pObject)
     {
-        AptNativeHash* pHash = pObject->GetNativeHashVirtual();   // console Object+8
-
-        int nPairLeft = nPairs;
-        int nFromTop  = 0;
-        while (nPairLeft > 0)
+        // The reference guards the loop with an AptExtObject test (:6082, added in its 2008 revision); ARTIST's body
+        // (0x82B08F4C..0x82B08FBC) has no such test, so none is written here.
+        for (int i = 0, stkReg = 0; i < nNumElements; i++, stkReg += 2)
         {
-            // top-down: each pair is [value, name] with name above value.
-            AptValue* pNameVal = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - nFromTop - 2];
-            AptValue* pValue   = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - nFromTop - 1];
-
-            EAStringC scratch;
-            const EAStringC* pName = AptValue::Get_ToString(pNameVal, &scratch);
-            pHash->Set(*pName, pValue);
-
-            --nPairLeft;
-            nFromTop += 2;
+            AptValue* pValue = pInterp->stackAt(stkReg);
+            AptValue* pName  = pInterp->stackAt(stkReg + 1);
+            EAStringC lBuf;
+            const EAStringC* psBuf = AptValue::Get_ToString(pName, &lBuf);
+            static_cast<AptObject*>(pObject)->Set(*psBuf, pValue);
         }
 
-        pInterp->stackPop(2 * nPairs);                       // pop the consumed pairs
+        pInterp->stackPop(2 * nNumElements);
         pInterp->stackPush(pObject);
         pObject->Release();                                  // drop the construction ref
     }
     else
     {
-        pInterp->stackSafePop(2 * nPairs);
+        pInterp->stackSafePop(2 * nNumElements);
         pInterp->stackPush(gpUndefinedValue);
     }
 }

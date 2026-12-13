@@ -12,6 +12,7 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptAnimationTarget.h"
+#include "SDKs/EATech/include/Apt/AptTarget.h"   // gpAptTarget (PushNewInst)
 
 #include "SDKs/EATech/include/Apt/AptActionQueue.h"          // AptActionQueueC enqueue/clear/GC
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"    // gAptActionInterpreter runStream/callFunction/Cleanup
@@ -129,7 +130,7 @@ bool AptAnimationTarget::PushNewInst(void* pNode)
             return false;   // nested inside a flush: never drain the table being walked
 
         sbInPushNewInstFlush = true;
-        AptAnimationTarget::TickNewInsts();   // the AddToRemList/CleanRemList idiom
+        gpAptTarget->GetAnimationTarget()->TickNewInsts();   // the AddToRemList/CleanRemList idiom
         sbInPushNewInstFlush = false;
 
         if (snNewInstSize >= snMaxNewMovieClips)
@@ -766,7 +767,7 @@ int AptAnimationTarget::RemoveTimerFunctions(AptCIH* pContext)
 // ---------------------------------------------------------------------------
 // TickNewInsts @ 0x82B0C8E0
 //   Tick + release every entry on the shared "new instance" table (CIHs created this
-//   frame), then clear the table. Static: operates entirely on the module statics.
+//   frame), then clear the table. Operates entirely on the module statics.
 // ---------------------------------------------------------------------------
 // ARTIST records the sprite or custom-control predicate at 0x82B0C940.
 #if defined(_XBOX) && defined(_MSC_VER)

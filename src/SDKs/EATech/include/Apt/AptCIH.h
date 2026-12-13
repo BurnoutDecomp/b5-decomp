@@ -126,6 +126,9 @@ struct AptCIH : public AptValueGC
 
     // ---- character instance / delegated visual reads ----------------------
     AptCharacterInst* GetCharacterInst() const { return mpCharacterInst; }  // @0x7DF174
+    // Reference AptCIH::GetSpriteInstBase: the character instance as the sprite base the node is (callers test
+    // IsSpriteInstBase() first).
+    AptCharacterSpriteInstBase* GetSpriteInstBase() const { return static_cast<AptCharacterSpriteInstBase*>(mpCharacterInst); }
     int32_t GetDepth() const { return mpCharacterInst->GetDepth(); }
 
     // ---- delegated mask / property reads (through the char inst) -----------
@@ -295,6 +298,9 @@ struct AptCIH : public AptValueGC
     // All forward through the char inst's (writable) render item or its property
     // hash; bodies in AptCIHBehaviour.cpp, verified against the X360 asm.
     const AptMatrix* GetPositionMatrixConst() const;   // @0x82ADC2F0
+    // Reference AptCIH::MultParentMatrix (AptCIH.cpp:7469): accumulate every ancestor's position matrix into cur,
+    // starting at pCur. ARTIST holds no standalone copy: it is expanded in each caller.
+    void MultParentMatrix(const AptCIH* pCur, AptMatrix& cur) const;
     const AptCXForm* GetColorMatrixConst() const;      // @0x82ADC318
     AptMatrix*       GetPositionMatrixWritable();       // @0x82AE6730 (lazy-alloc)
     AptCXForm*       GetColorMatrixWritable();          // @0x82AE6758 (lazy-alloc)

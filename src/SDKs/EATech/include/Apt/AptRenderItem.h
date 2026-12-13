@@ -162,6 +162,7 @@ struct AptRenderItem
     bool GetIsMask() const;         // @0x7DEE20
     bool GetHasMask() const;        // @0x7DEE34
     void SetCreatedDynamic(bool bDynamic) { mbCreatedDynamic = bDynamic ? 1u : 0u; }
+    bool GetCreatedDynamic() const { return mbCreatedDynamic != 0; }   // bit 27 of the flag word (ARTIST 0x82AD5958)
     AptRenderItem* GetMask() const; // @0x7DEE2C
 
     // SetHasMask @0x82ADB388 -- set the has-mask flag (x64 bit 2) + (un)bind the mask

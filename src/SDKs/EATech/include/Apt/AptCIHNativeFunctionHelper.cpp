@@ -613,44 +613,31 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_hitTest(AptValue* pContext, int nA
 // ===========================================================================
 AptValue* AptCIHNativeFunctionHelper::sMethod_localToGlobal(AptValue* pContext, int nArgCount)
 {
+    // ARTIST's body (0x82AF5CE8) is the reference's (AptCIH.cpp:587) without its ContainsNativeHashVirtual and null
+    // tests: the point's hash is read at the value's +8, and both keys are looked up unconditionally.
     if (nArgCount == 0)
         return gpUndefinedValue;
 
-    AptValue* const pPoint = gAptActionInterpreter.stackAt(0);   // arg 0: the point object
+    AptValueWithHash* const pPoint = static_cast<AptValueWithHash*>(gAptActionInterpreter.stackAt(0));   // the point object
 
-    // The point object's "x"/"y" property keys (X360 unk_82143BF4 / unk_82143BF8).
-    EAStringC strKeyX("x");
-    EAStringC strKeyY("y");
+    EAStringC xCoordinate("x");   // ARTIST 0x82143BF4
+    EAStringC yCoordinate("y");   // ARTIST 0x82143BF8
 
-    // The point's embedded per-instance native hash (the X360 reads it at the
-    // value's +8 -- an AptValueWithHash's hash sub-object), reached through the
-    // named GetNativeHashVirtual accessor (the earlier extern shim is retired).
-    AptNativeHash* const pHash = static_cast<AptValueWithHash*>(pPoint)->GetNativeHashVirtual();
+    // Lookup / Set go straight to the embedded hash (ARTIST 0x82AF5D48: the hash is the value's +8, no virtual call).
+    AptValue* pX = pPoint->Lookup(xCoordinate);
+    AptValue* pY = pPoint->Lookup(yCoordinate);
 
-    AptValue* const pValX = pHash->Lookup(strKeyX);
-    AptValue* const pValY = pHash->Lookup(strKeyY);
+    // The matrix of the point passed in, in local space; then every ancestor's position matrix, up the tree.
+    AptMatrix coords = gAptIdentityMatrix;
+    coords.tx = pX->c_float()->GetFloat();   // ARTIST 0x82AF5D84 / 0x82AF5D90: the float read at +8, no call
+    coords.ty = pY->c_float()->GetFloat();
+    static_cast<AptCIH*>(pContext)->MultParentMatrix(static_cast<AptCIH*>(pContext), coords);
 
-    // Seed the local matrix from identity, then poke in the point's local (x,y) as
-    // the translation (tx/ty); the 2x2 stays identity.
-    AptMatrix mWorld;
-    mWorld.AptMatrixCopy(&gAptIdentityMatrix);   // X360 flt_8324E2B0 seed
-    mWorld.tx = pValX->c_float()->GetFloat();
-    mWorld.ty = pValY->c_float()->GetFloat();
-
-    // Concatenate every ancestor's position transform, walking up the display list.
-    for (AptValue* pAncestor = pContext; pAncestor; )
-    {
-        AptCIH* const pNode = static_cast<AptCIH*>(pAncestor);
-        const AptMatrix* pPos = pNode->GetCharacterInst()->GetRenderItem()->GetPositionMatrixConst();
-        if (!pPos)
-            pPos = &gAptIdentityMatrix;   // null position matrix -> identity (flt_8324E2B0)
-        AptRenderingContext::multMatrix(pPos, &mWorld, &mWorld);
-        pAncestor = pNode->GetDisplayListParent();
-    }
-
-    // Write the transformed world (x,y) back into the point's "x"/"y".
-    pHash->Set(strKeyX, AptFloat::Create(mWorld.tx));
-    pHash->Set(strKeyY, AptFloat::Create(mWorld.ty));
+    // The global coordinates go back into the point object
+    pX = AptFloat::Create(coords.tx);
+    pPoint->Set(xCoordinate, pX);
+    pY = AptFloat::Create(coords.ty);
+    pPoint->Set(yCoordinate, pY);
     return gpUndefinedValue;
 }
 
@@ -984,36 +971,37 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_createEmptyMovieClip(AptValue* pCo
 // ===========================================================================
 AptValue* AptCIHNativeFunctionHelper::sMethod_attachMovie(AptValue* pContext, int nArgCount)
 {
+    // Statement order of the reference (AptCIH.cpp:787).
     AptValue* const pLibName = gAptActionInterpreter.stackAt(0);
     AptValue* const pNewName = gAptActionInterpreter.stackAt(1);
     AptValue* const pDepth   = gAptActionInterpreter.stackAt(2);
-    AptValue* const pInitObj = (nArgCount < 4) ? 0
-                                               : gAptActionInterpreter.stackAt(3);
+    AptValue* const pInitObj = (nArgCount >= 4) ? gAptActionInterpreter.stackAt(3) : 0;
 
     EAStringC lLibName;
     pLibName->toString(&lLibName);
 
-    AptCIH* const pNode = static_cast<AptCIH*>(pContext);
+    AptCharacter* pCharacter = 0;
+    AptCIH* pCurCIH = static_cast<AptCIH*>(pContext);
+    // A node created dynamically resolves library symbols against its display-list parent (reference :801).
+    if (pCurCIH->GetSpriteInstBase()->GetCreatedDynamic() == true)
+        pCurCIH = pCurCIH->GetDisplayListParent();
+    pCharacter = findCharacterInLibrary(pCurCIH, &lLibName, 1);
 
-    // A node flagged "resolve symbols against the parent's library" (render-item
-    // mFlags bit 27) looks the symbol up in its display-list parent instead.
-    AptCIH* pScope = pNode;
-    if (pNode->GetCharacterInst()->GetRenderItem()->mFlags & 0x08000000u)   // x64 bit 4 (X360 bit27)
-        pScope = pNode->GetDisplayListParent();
+    if (pCharacter)
+    {
+        EAStringC lNewName;
+        pNewName->toString(&lNewName);
+        AptCIH* const pParentCIH = static_cast<AptCIH*>(pContext);
 
-    AptCharacter* const pCharacter = findCharacterInLibrary(pScope, &lLibName, 1);
-    if (!pCharacter)
-        return gpUndefinedValue;
+        AptCIH* const pInserted = pParentCIH->InsertChild(static_cast<AptCIH*>(pContext), pCharacter,
+                                                          pDepth->toInteger() + 0x4000, &lNewName, pInitObj);
+        gpAptTarget->GetAnimationTarget()->TickNewInsts();   // ARTIST 0x82B0D528..0x82B0D530: the target is `this`
 
-    EAStringC lNewName;
-    pNewName->toString(&lNewName);
-    const int nDepth = pDepth->toInteger() + 0x4000;
+        if (pInserted)
+            return pInserted;
+    }
 
-        AptCIH* const pInserted =
-        pNode->InsertChild(pNode, pCharacter, nDepth, &lNewName, pInitObj);
-    AptAnimationTarget::TickNewInsts();   // static drain of the module new-instance table (retired the AptAnimationTarget_TickNewInsts shim)
-
-    return pInserted ? pInserted : gpUndefinedValue;
+    return gpUndefinedValue;
 }
 
 // AptCIH::SetProceduralProperty @0x82AE73C0 (HOMED in AptCIHBehaviour.cpp) is called
@@ -1119,7 +1107,7 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_loadMovie(AptValue* pContext, int 
         gAptActionInterpreter.getName(pContext, &lTargetName);
 
         // Console arg order: Load(a2 = stripped name, a3 = target path).
-        gpAptTarget->mpLinker->Load(&lFileName, &lTargetName);
+        gpAptTarget->mpLinker->Load(&lFileName, lTargetName);
     }
     return gpUndefinedValue;
 }

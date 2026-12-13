@@ -19,6 +19,7 @@
 
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"
+#include "SDKs/EATech/include/Apt/AptValue/AptString.h"   // c_string()->GetInternalString()
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"
 #include "SDKs/EATech/include/Apt/AptScriptFunctionBase.h"   // mpCurrentFunction->SetInLocalScope/ExistsInLocalScope
 #include "SDKs/EATech/include/Apt/AptCIH.h"                  // ctx->mpCIH -> AptValue* upcast
@@ -31,16 +32,15 @@ extern AptValue* gpUndefinedValue;   // off_8324D814 (AptGlobals.cpp; wired at A
 void AptActionInterpreter::_FunctionAptActionDefineLocal(AptActionInterpreter* pInterp,
                                                          LocalContextT* pContext)
 {
-    AptValue* pValue = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];
-    AptValue* pName  = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];
-
-    EAStringC scratch;
-    const EAStringC* pKey = AptValue::Get_ToString(pName, &scratch);
+    // Reference AptActionInterpreter.cpp:5640: the name is read through c_string() (no Get_ToString).
+    AptValue* pValue    = pInterp->stackAt(0);
+    AptValue* pVariable = pInterp->stackAt(1);
 
     if (pInterp->mpCurrentFunction)
-        pInterp->mpCurrentFunction->SetInLocalScope(*pKey, pValue);
+        pInterp->mpCurrentFunction->SetInLocalScope(*pVariable->c_string()->GetInternalString(), pValue);
     else
-        pInterp->setVariable(pContext->mpCIH, pContext->mpPendingReleaseValue, pKey, pValue, 0, 1, 0);
+        pInterp->setVariable(pContext->mpCIH, pContext->mpPendingReleaseValue,
+                             pVariable->c_string()->GetInternalString(), pValue, 0, 1, 0);
 
     pInterp->stackPop(2);
 }
@@ -51,19 +51,23 @@ void AptActionInterpreter::_FunctionAptActionDefineLocal(AptActionInterpreter* p
 void AptActionInterpreter::_FunctionAptActionDefineLocal2(AptActionInterpreter* pInterp,
                                                           LocalContextT* pContext)
 {
-    AptValue* pName = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];
-
-    EAStringC scratch;
-    const EAStringC* pKey = AptValue::Get_ToString(pName, &scratch);
+    // Reference AptActionInterpreter.cpp:5940: one c_string()->GetInternalString() read, pOldValue seeded undefined.
+    AptValue* pVariable = pInterp->stackAt(0);
+    EAStringC* pName = pVariable->c_string()->GetInternalString();
+    AptValue* pOldValue = gpUndefinedValue;
 
     if (pInterp->mpCurrentFunction)
     {
-        if (!pInterp->mpCurrentFunction->ExistsInLocalScope(*pKey))
-            pInterp->mpCurrentFunction->SetInLocalScope(*pKey, gpUndefinedValue);
+        AptScriptFunctionBase* pFunc = pInterp->mpCurrentFunction;
+
+        if (!pFunc->ExistsInLocalScope(*pName))
+            pFunc->SetInLocalScope(*pName, gpUndefinedValue);
     }
-    else if (!pInterp->getVariable(pContext->mpCIH, pContext->mpPendingReleaseValue, pKey, 0, 1, 0)->getIsDefined())
+    else
     {
-        pInterp->setVariable(pContext->mpCIH, pContext->mpPendingReleaseValue, pKey, gpUndefinedValue, 0, 1, 0);
+        pOldValue = pInterp->getVariable(pContext->mpCIH, pContext->mpPendingReleaseValue, pName, 0, 1, 0);
+        if (!pOldValue->getIsDefined())
+            pInterp->setVariable(pContext->mpCIH, pContext->mpPendingReleaseValue, pName, gpUndefinedValue, 0, 1, 0);
     }
 
     pInterp->stackPop();

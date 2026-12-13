@@ -141,6 +141,12 @@ public:
     // calls CreateFrameStack when no frame is live yet.
     void      CreateFrameStack();             // @0x82AF1260
     bool      ExistsInLocalScope(const EAStringC& key);          // @0x82AE1938
+    // GetInScopeChain -- the innermost frame's scope-chain lookup (the live frame stack, else the captured
+    // creator scope). ARTIST holds no standalone copy: getVariable expands it (0x82B03544..0x82B03570).
+    AptValue* GetInScopeChain(const EAStringC* pName);
+    // SetWhereExistsInScopeChain -- overwrite the binding of pName in the innermost frame chain that already holds it
+    // (the live frame stack, else the captured creator scope); expanded in setVariable (0x82B031xx).
+    bool      SetWhereExistsInScopeChain(const EAStringC* pName, AptValue* pValue);
     AptValue* GetInScopeChain(const EAStringC& key);            // @0x82AE1990
     void      SetInLocalScope(const EAStringC& key, AptValue* pValue);  // @0x82AF52C0
     bool      SetWhereExistsInScopeChain(const EAStringC& key, AptValue* pValue);  // @0x82AF5308

@@ -47,10 +47,10 @@ extern unsigned char gbAptBackgroundColourSet;
 // DecreaseInternalRefCount on both nodes at the tail) balances Load's internal
 // drop of the target node; this reconstruction keeps Load non-consuming (see
 // the note at AptLinker::Load's tail), so plain RAII locals reproduce the same
-// net refcounts. The console returns its final DecreaseInternalRefCount result
-// (meaningless; every caller ignores it) -- returned as 1.
+// net refcounts. The function is void (reference Apt.h:1239): ARTIST's last
+// instruction is the final EAStringC release, with no result set up.
 // ----------------------------------------------------------------------------
-int AptLoadAnimation(const char* pName, const char* pTargetPath)
+void AptLoadAnimation(const char* pName, const char* pTargetPath)
 {
     EAStringC lTarget(pTargetPath);
 
@@ -59,8 +59,7 @@ int AptLoadAnimation(const char* pName, const char* pTargetPath)
     EAStringC lName(pName);
     lName.EndWithRemoveIgnoreCase(".swf");
 
-    gpAptTarget->mpLinker->Load(&lName, &lTarget);
-    return 1;
+    gpAptTarget->mpLinker->Load(&lName, lTarget);
 }
 
 // ----------------------------------------------------------------------------

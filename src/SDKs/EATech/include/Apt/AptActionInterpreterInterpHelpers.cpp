@@ -46,6 +46,8 @@
 #include "SDKs/EATech/include/Apt/AptConstFile.h"
 #include "SDKs/EATech/include/Apt/AptCharacterHelper.h"   // _AptGetAnimationAtLevel (script-fn root-anim resolve)
 #include "SDKs/EATech/include/Apt/Apt.h"                  // gAptFuncs (pfnLoadVariables / pfnLoadVariablesNULL)
+#include "SDKs/EATech/include/Apt/AptTarget.h"            // gpAptTarget->GetAnimationTarget() (TickNewInsts)
+#include "SDKs/EATech/include/Apt/AptAnimationTarget.h"
 
 // ---------------------------------------------------------------------------
 // AptInterp_GetNodeFrameContextHash (HOMED 2026-07-02, retiring the null
@@ -565,7 +567,7 @@ AptValue* AptActionInterpreter::_doCloneSprite(AptCIH* pScope, AptValue* pTarget
                 }
             }
 
-            AptAnimationTarget::TickNewInsts();   // console AptAnimationTarget::TickNewInsts()
+            gpAptTarget->GetAnimationTarget()->TickNewInsts();   // console AptAnimationTarget::TickNewInsts(0x82B0DDF8 loads the target)
             pInserted = static_cast<AptValue*>(pClone);
         }
     }

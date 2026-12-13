@@ -178,3 +178,8 @@ void AptCharacterSpriteInstBase::SetCreatedDynamic(bool bDynamic)
 {
     GetRenderItemWritable()->SetCreatedDynamic(bDynamic);
 }
+
+bool AptCharacterSpriteInstBase::GetCreatedDynamic() const
+{
+    return GetRenderItem()->GetCreatedDynamic();
+}
