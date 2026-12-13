@@ -1397,12 +1397,15 @@ void BrnRendererModule::Update(CgsModule::IOBufferStack*, CgsModule::IOBufferSta
     {
         CgsGraphics::Camera graphicsCamera;
         lpInput->GetBrnCamera().CopyToCgsCamera(&graphicsCamera);
-        const f32 horizontal = graphicsCamera.maProjectionScalars[1];
-        const f32 vertical = graphicsCamera.maProjectionScalars[4];
-        const f32 scale = rw::math::fpu::Max(horizontal, 1.0f);   // ARTIST's `fsubs / fsel` clamp (0x82405F10 / 0x82405F20)
-        const Vector4 viewScale(scale, (vertical / horizontal) * scale, 0.0f, 0.0f);
+        // DWARF BrnRendererModule.cpp:4529..:4533 (_compile/BrnGraphicsUnity.cpp): the two reciprocal tangents, their clamped
+        // forms and the view XY scale; the calls are Camera::GetOneOverTanHalfFovHorizontal / Vertical and Max<float>.
+        const f32 lfRecipTanHalfFovH = graphicsCamera.GetOneOverTanHalfFovHorizontal();
+        const f32 lfRecipTanHalfFovV = graphicsCamera.GetOneOverTanHalfFovVertical();
+        const f32 lfRecipTanHalfFovHClamped = rw::math::fpu::Max(lfRecipTanHalfFovH, 1.0f);   // ARTIST's `fsubs / fsel` clamp (0x82405F10 / 0x82405F20)
+        const f32 lfRecipTanHalfFovVClamped = (lfRecipTanHalfFovV / lfRecipTanHalfFovH) * lfRecipTanHalfFovHClamped;
+        Vector4 lViewXyScale(lfRecipTanHalfFovHClamped, lfRecipTanHalfFovVClamped, 0.0f, 0.0f);
         mCoronaManager.GetSubmissionInterface()->SetCameraInfo(
-            graphicsCamera.GetViewProjectionMatrix(), lpInput->GetBrnCamera().GetTransform().Pos(), viewScale);
+            graphicsCamera.GetViewProjectionMatrix(), lpInput->GetBrnCamera().GetTransform().Pos(), lViewXyScale);
     }
     if (lpInput->GetBrnCamera().GetEffects().mbRequestingScreenshot)
         mbUpdateThreadTakeScreenshot = true;

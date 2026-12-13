@@ -446,11 +446,6 @@ namespace BrnParticle
     const u32 KAU_SIMPLE_PRE_LION_TYPES[10]  = { 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u };
     const u32 KAU_SIMPLE_POST_LION_TYPES[2]  = { 1u, 2u };
 
-    // flt_82004D00 == 0x3F19999A == 0.6 -- the depth-fade DISTANCE cLionFX::Dispatch is handed
-    // in BOTH of the console's two dispatch arms (@0x8229B238 and @0x82294BC0). Read out of the
-    // image with tools/re/x360rd.py.
-    const f32 KF_LION_DEPTH_FADE_DISTANCE = 0.60000002384185791f;
-
     // The Lion clock is 3000 ticks per second (cTime.h -- the DWARF's own
     // msuTicksPerMilliSecond == 3, corroborated by flt_82F369A8 == 1/3000 in the image).
     // BuildLionVertexBuffers converts renderData->mfCurrentTime the same way at both of
@@ -1232,42 +1227,45 @@ namespace BrnParticle
         miNumDebrisUpdateJobsToWaitOn = -1;
     }
 
-    // ARTIST 82294A20: r5 is the z-fade target consumed by both simple passes.
-    void ParticleModule::RenderQuarterResParticles(const ParticleRenderData& data, CgsRenderTarget* target)
+    // ARTIST 82294A20. Locals follow DWARF's variable hints (_compile/BrnEffectsUnity.cpp, the ParticleModule.cpp:2597..:2610
+    // entries): lCpuMonitors, lpParticlesVertexBuffer, the pre-Lion and total batch counts, lfNearPlane / lfFarPlane (the
+    // Camera accessors DWARF's call list names), lfWhiteLevel, lbIs30fps and lbDoSimpleParticleZFade; r5 is the z-fade target
+    // lpZFadeRenderTarget consumed by both simple passes.
+    void ParticleModule::RenderQuarterResParticles(const ParticleRenderData& lRenderData, CgsRenderTarget* lpZFadeRenderTarget)
     {
-        ParticleCpuMonitors& monitors = (data.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate)
+        const ParticleCpuMonitors& lCpuMonitors = (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate)
             ? gaCpuMonitors[1] : gaCpuMonitors[0];
-        CgsDev::PerfMonCpu::StartMonitor(monitors.miRenderQuarterResParticles);
-        renderengine::VertexBuffer* const vertexBuffer = mVertexBufferManagerParticles.GetVertexBuffer();
-        const u32 preLion = mParticleRenderJobDataParticles.mSimpleParticleBatchArray.GetPreLionCount();
-        if (mParticleRenderJobDataParticles.mSimpleParticleBatchArray.GetCount() == -1)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Array used before Construct/Clear was called",
-                CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Containers/CgsArray.h", 336));
-            CgsDev::Assert::EndAssert();
-        }
-        const u32 count = static_cast<u32>(mParticleRenderJobDataParticles.mSimpleParticleBatchArray.GetCount());
-        const f32 whiteLevel = data.mfWhiteLevel;
-        const f32 nearPlane = data.mCgsCamera.maProjectionScalars[7];
-        const f32 farPlane = data.mCgsCamera.maProjectionScalars[8];
-        const bool zFade = (data.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate) != 0 || mbZFadeEnabled;
-        CgsDev::PerfMonCpu::StartMonitor(monitors.miSimpleParticlesDispatch);
-        mSimpleParticleRenderer.Dispatch(vertexBuffer, mParticleRenderJobDataParticles.mSimpleParticleBatchArray,
-                                         0, preLion, target, nearPlane, farPlane, zFade);
-        CgsDev::PerfMonCpu::StopMonitor(monitors.miSimpleParticlesDispatch);
+        CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miRenderQuarterResParticles);
+        renderengine::VertexBuffer* const lpParticlesVertexBuffer = mVertexBufferManagerParticles.GetVertexBuffer();
+        const u32 luSimpleParticleBatchCountPreLion = mParticleRenderJobDataParticles.mSimpleParticleBatchArray.GetPreLionCount();
+        const u32 luSimpleParticleBatchCount = mParticleRenderJobDataParticles.mSimpleParticleBatchArray.GetLength();
+        const f32 lfNearPlane = lRenderData.mCgsCamera.GetNearClipPlane();
+        const f32 lfFarPlane = lRenderData.mCgsCamera.GetFarClipPlane();
+        const f32 lfWhiteLevel = lRenderData.mfWhiteLevel;
+        const bool lbIs30fps = (lRenderData.muFlags & ParticleRenderData::eRenderDataFlagReducedFrameRate) != 0;
+        const bool lbDoSimpleParticleZFade = lbIs30fps || mbZFadeEnabled;
+        CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miSimpleParticlesDispatch);
+        mSimpleParticleRenderer.Dispatch(lpParticlesVertexBuffer, mParticleRenderJobDataParticles.mSimpleParticleBatchArray,
+                                         0, luSimpleParticleBatchCountPreLion, lpZFadeRenderTarget, lfNearPlane, lfFarPlane,
+                                         lbDoSimpleParticleZFade);
+        CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miSimpleParticlesDispatch);
         if (!mbIsInJunkyard)
         {
-            CgsDev::PerfMonCpu::StartMonitor(monitors.miLionDispatch);
-            cLionFX::Dispatch(mVertexBufferManagerLion.GetVertexBuffer(), mLionBatchArray,
-                whiteLevel, false, nearPlane, farPlane, KF_LION_DEPTH_FADE_DISTANCE, 0.0f, 0.0f, 0);
-            CgsDev::PerfMonCpu::StopMonitor(monitors.miLionDispatch);
+            CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miLionDispatch);
+            renderengine::VertexBuffer* const lpLionVertexBuffer = mVertexBufferManagerLion.GetVertexBuffer();   // DWARF :2646
+            // DWARF :2649: a function-local const, 0x82004D00 == 0x3F19999A == 0.6 (read with tools/re/x360rd.py), the depth-fade
+            // distance handed to cLionFX::Dispatch at 0x82294BC0 (ARTIST loads it with f4 after the GetVertexBuffer call).
+            const f32 KF_LION_DEPTH_FADE_DISTANCE = 0.6f;
+            cLionFX::Dispatch(lpLionVertexBuffer, mLionBatchArray,
+                lfWhiteLevel, false, lfNearPlane, lfFarPlane, KF_LION_DEPTH_FADE_DISTANCE, 0.0f, 0.0f, 0);
+            CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miLionDispatch);
         }
-        CgsDev::PerfMonCpu::StartMonitor(monitors.miSimpleParticlesDispatch);
-        mSimpleParticleRenderer.Dispatch(vertexBuffer, mParticleRenderJobDataParticles.mSimpleParticleBatchArray,
-                                         preLion, count, target, nearPlane, farPlane, zFade);
-        CgsDev::PerfMonCpu::StopMonitor(monitors.miSimpleParticlesDispatch);
-        CgsDev::PerfMonCpu::StopMonitor(monitors.miRenderQuarterResParticles);
+        CgsDev::PerfMonCpu::StartMonitor(lCpuMonitors.miSimpleParticlesDispatch);
+        mSimpleParticleRenderer.Dispatch(lpParticlesVertexBuffer, mParticleRenderJobDataParticles.mSimpleParticleBatchArray,
+                                         luSimpleParticleBatchCountPreLion, luSimpleParticleBatchCount, lpZFadeRenderTarget,
+                                         lfNearPlane, lfFarPlane, lbDoSimpleParticleZFade);
+        CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miSimpleParticlesDispatch);
+        CgsDev::PerfMonCpu::StopMonitor(lCpuMonitors.miRenderQuarterResParticles);
     }
 
     // Native absolute layout pin. Never executed (offsetof checks resolved at compile time inside an

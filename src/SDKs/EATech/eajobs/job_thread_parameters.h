@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "SDKs/EATech/eajobs/job_types.h" // JobEnvironment, JobAffinity
+#include "eathread/eathread_thread.h" // EA::Thread::ThreadParameters (the constructor reads its defaults)
 
 // SDKs/EATech/eajobs/job_thread_parameters.h
 //
@@ -27,10 +28,25 @@ namespace Jobs
     //   +0x14 ptrToName   (const char*)    -- "Job Manager - Job Thread"
     struct JobThreadParameters
     {
-        // @ 0x828D6090 -- default-constructs an EA::Thread::ThreadParameters,
-        // adopts its stack-size/priority/processor defaults, then sets the
-        // job-thread defaults (local environment, any-affinity, the fixed name).
-        JobThreadParameters();
+        // DWARF job_thread_parameters.h:22: the constructor is defined in the class (the DWARF dump holds no .cpp entry for it),
+        // so every caller sees its body: ARTIST CgsSystem::HardwareInit::InitializeHardware 0x828E06E8..0x828E0728 inlines it
+        // (the ThreadParameters constructor stays a call, 0x828E06EC) and keeps one out-of-line copy at 0x828D6090.
+        // It default-constructs an EA::Thread::ThreadParameters, adopts its stack-size / priority / processor defaults, then
+        // sets the job-thread defaults (local environment, any-affinity, the fixed name); the store order is the copy's:
+        // stackSize, priority, processor, affinity (li r7,0x3F), ptrToName, environment last (the stw of r6 == 0).
+        JobThreadParameters()
+        {
+            EA::Thread::ThreadParameters lThreadParameters;
+
+            stackSize = static_cast<int>(lThreadParameters.mnStackSize); // stw r10,4
+            priority  = lThreadParameters.mnPriority;                    // stw r9,8
+            processor = lThreadParameters.mnProcessor;                   // stw r8,0xC
+
+            affinity  = JOB_AFFINITY_ANY;                                // li r7,0x3F; stw 0x10
+            ptrToName = "Job Manager - Job Thread";                      // stw r11,0x14
+
+            environment = JOB_ENVIRONMENT_LOCAL;                         // stw r6(=0),0
+        }
 
         JobEnvironment environment; // +0x0
         int            stackSize;   // +0x4

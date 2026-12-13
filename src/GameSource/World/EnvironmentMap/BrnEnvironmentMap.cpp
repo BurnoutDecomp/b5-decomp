@@ -160,7 +160,7 @@ namespace BrnGraphics
     // first call, `lfs f1, flt_82F30E1C` for the second). The committed CgsCamera.h
     // declares the correct one-float form and that is what is called here.
     //
-    // Camera+0x140/+0x158/+0x15C/+0x160 are maProjectionScalars[0]/[6]/[7]/[8] --
+    // Camera+0x140/+0x158/+0x15C/+0x160 are m_fovHorizontal / m_aspectRatio / m_nearClipPlane / m_farClipPlane --
     // m_fovHorizontal / m_aspectRatio / m_nearClipPlane / m_farClipPlane -- pinned by
     // CgsCamera.h:215-222 and independently re-derived from SetFovHorizontal
     // @0x821F13B0 (it stores f1 to 0x140 and divides 1.0f by 0x158) and

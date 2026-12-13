@@ -426,7 +426,7 @@ namespace BrnWorld
     // mbUpdateDebugRender @+0x1501 / mbUpdateTsmCamera @+0x1502 (pinned by
     // the committed muCurrentShadowMap @0x14F4 + the DWARF bool run
     // :263..:275). This body also attests the CgsGraphics::Camera projection-
-    // scalar roles: maProjectionScalars[7] (+0x15C) = near clip, [8] (+0x160)
+    // scalar roles: m_nearClipPlane (+0x15C) = near clip, m_farClipPlane (+0x160)
     // = far clip.
     //
     // RODATA / GLOBALS: flt_82004EF4 == 4.0f, flt_82001DA0 == 0.5f,
@@ -565,10 +565,10 @@ namespace BrnWorld
 
             // Near clamp: scalar[7] = max(mfNearClip, cloned near) -- the branchless
             // fsel f0, (mfNearClip - camNear), mfNearClip, camNear @0x827BFFE8.
-            // (This body attests maProjectionScalars[7]/[8] as the near/far scalars:
+            // (This body attests m_nearClipPlane / m_farClipPlane as the near/far scalars:
             // camera+0x15C / camera+0x160.)
             {
-                f32& lrfCamNear = lrTsm.mCamera.maProjectionScalars[7];
+                f32& lrfCamNear = lrTsm.mCamera.m_nearClipPlane;
                 lrfCamNear = (lrTsm.mfNearClip - lrfCamNear >= 0.0f) ? lrTsm.mfNearClip
                                                                      : lrfCamNear;
                 lrTsm.mCamera.UpdatePerspectiveProjectionMatrix();
@@ -576,7 +576,7 @@ namespace BrnWorld
 
             // Far clamp: scalar[8] = min(cloned far, mfFarClip) -- fsel @0x827C0004.
             {
-                f32& lrfCamFar = lrTsm.mCamera.maProjectionScalars[8];
+                f32& lrfCamFar = lrTsm.mCamera.m_farClipPlane;
                 lrfCamFar = (lrTsm.mfFarClip - lrfCamFar >= 0.0f) ? lrfCamFar
                                                                   : lrTsm.mfFarClip;
                 lrTsm.mCamera.UpdatePerspectiveProjectionMatrix();
@@ -1275,7 +1275,7 @@ namespace BrnWorld
             // same three the X360 inlines into BrnGraphics::EnvironmentMap::Prepare
             // @0x827B4188 in the same order. Semantics are unchanged, store for store:
             // SetAspectRatio re-runs SetFovHorizontal with m_fovHorizontal, which is what
-            // the lfFov temporary was reading out of maProjectionScalars[0].
+            // the lfFov temporary was reading out of that member.
             CgsGraphics::Camera& lrCgsCamera = maCgsShadowMapCamera[luMap];
             lrCgsCamera.SetAspectRatio(1.0f);                           // stfs 0x158 @0x827DA98C
             lrCgsCamera.SetFarClipPlane(mfShadowMapFarPlane);           // stfs 0x160 <- +0x14D4
@@ -1371,13 +1371,13 @@ namespace BrnWorld
             lFrameCamera.Clone(&lClampedCamera);
             {
                 // near = max(maTsmBBInfo[0].mfNearClip, clone near) -- fsel @0x827DAC48
-                f32& lrfNear = lClampedCamera.maProjectionScalars[7];
+                f32& lrfNear = lClampedCamera.m_nearClipPlane;
                 lrfNear = (maTsmBBInfo[0].mfNearClip - lrfNear >= 0.0f) ? maTsmBBInfo[0].mfNearClip : lrfNear;
                 lClampedCamera.UpdatePerspectiveProjectionMatrix();
             }
             {
                 // far = min(clone far, maTsmBBInfo[2].mfFarClip) -- fsel @0x827DAC64
-                f32& lrfFar = lClampedCamera.maProjectionScalars[8];
+                f32& lrfFar = lClampedCamera.m_farClipPlane;
                 lrfFar = (maTsmBBInfo[2].mfFarClip - lrfFar >= 0.0f) ? lrfFar : maTsmBBInfo[2].mfFarClip;
                 lClampedCamera.UpdatePerspectiveProjectionMatrix();
             }
@@ -1881,13 +1881,13 @@ namespace BrnWorld
             lCamera.Clone(&lTsmBBInfo.mCamera);
 
             {   // near = max(mfNearClip, cloned near) -- fsel @0x827D926C
-                f32& lrfCamNear = lTsmBBInfo.mCamera.maProjectionScalars[7];
+                f32& lrfCamNear = lTsmBBInfo.mCamera.m_nearClipPlane;
                 lrfCamNear = (lTsmBBInfo.mfNearClip - lrfCamNear >= 0.0f) ? lTsmBBInfo.mfNearClip
                                                                           : lrfCamNear;
                 lTsmBBInfo.mCamera.UpdatePerspectiveProjectionMatrix();
             }
             {   // far = min(cloned far, mfFarClip) -- fsel @0x827D9288
-                f32& lrfCamFar = lTsmBBInfo.mCamera.maProjectionScalars[8];
+                f32& lrfCamFar = lTsmBBInfo.mCamera.m_farClipPlane;
                 lrfCamFar = (lTsmBBInfo.mfFarClip - lrfCamFar >= 0.0f) ? lrfCamFar
                                                                        : lTsmBBInfo.mfFarClip;
                 lTsmBBInfo.mCamera.UpdatePerspectiveProjectionMatrix();

@@ -398,8 +398,8 @@ void AboveCarRenderer::RenderTrafficCarScores(CgsGui::ImRendererSet* lpRendererS
     mTextObject.mv2BottomRight.x = 1280.0f; mTextObject.mv2BottomRight.y = 720.0f;
     mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
     CgsGraphics::Camera& lrCamera = lpRendererSet->mCamera;
-    const f32 lfNearClip = lrCamera.maProjectionScalars[7];
-    lrCamera.maProjectionScalars[7] *= 1.1f;
+    const f32 lfNearClip = lrCamera.m_nearClipPlane;
+    lrCamera.m_nearClipPlane *= 1.1f;
     lrCamera.UpdatePerspectiveProjectionMatrix();
 
     char lacScore[32];
@@ -477,7 +477,7 @@ void AboveCarRenderer::RenderTrafficCarScores(CgsGui::ImRendererSet* lpRendererS
     }
     mTextObject.mpFont = lPreviousFont;
     mTextObject.mbDropShadow = false;
-    lrCamera.maProjectionScalars[7] = lfNearClip;
+    lrCamera.m_nearClipPlane = lfNearClip;
     lrCamera.UpdatePerspectiveProjectionMatrix();
 }
 
@@ -496,7 +496,7 @@ void AboveCarRenderer::RenderReplayAboveCar(CgsGui::ImRendererSet* lpRendererSet
         const f32 lfDistance = SetTransformMatrixForCar(lpRendererSet, lvPosition);
         const f32 lfFraction = ClampAboveCarUnit(lfDistance * 0.004f);
         if (lfFraction >= 1.0f) continue;
-        const f32 lfHeight = AboveCarFontHeight(lpRendererSet->mCamera.maProjectionScalars[3], lfFraction);
+        const f32 lfHeight = AboveCarFontHeight(lpRendererSet->mCamera.m_fovVertical, lfFraction);
         f32 lfBottom = -0.4f;
         CgsGraphics::Im3dRenderBuffer* lpBuffer = lpRendererSet->mpIm3dRenderBufferRacePosition;
         if (lrRecord.muRacePosition)
@@ -586,7 +586,7 @@ void AboveCarRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
                     lrInfo.mColour.SetAlpha(static_cast<u8>(luAlpha));
                 }
                 lrRecord.mColour = lrInfo.mColour;
-                const f32 lfHeight = AboveCarFontHeight(lpRendererSet->mCamera.maProjectionScalars[3], lfFraction);
+                const f32 lfHeight = AboveCarFontHeight(lpRendererSet->mCamera.m_fovVertical, lfFraction);
                 f32 lfBottom = -0.4f;
                 const s32 liMode = mpGuiCache->GetGameMode();
                 if ((liMode == 0 || liMode == 10) && lrInfo.muRivalPosition &&
@@ -640,7 +640,7 @@ void AboveCarRenderer::RenderBankingScores(CgsGui::ImRendererSet* lpImRenderers)
     mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
 
     CgsGraphics::Camera& lrCamera = lpImRenderers->mCamera;
-    const f32 lfSavedNear = lrCamera.maProjectionScalars[7]; //ARTIST camera+15C
+    const f32 lfSavedNear = lrCamera.m_nearClipPlane; //ARTIST camera+15C
     lrCamera.SetNearClipPlane(lfSavedNear * 1.1f); //82F257E4
     CGS_ASSERT_AT((maBankingScores.GetCount() != CgsContainers::Array<BankingScore,6>::KI_UNCONSTRUCTED),
                "Array used before Construct/Clear was called", CGS_ARTIST_FILE_CGSARRAY_H, 336);

@@ -184,8 +184,8 @@ namespace CgsGraphics
 
         const f32 lfSx   = 1.0f / static_cast<f32>(mProjection.xAxis.GetX());   // fdivs 1.0 / [0][0]
         const f32 lfSy   = 1.0f / static_cast<f32>(mProjection.yAxis.GetY());   // fdivs 1.0 / [1][1]
-        const f32 lfNear = maProjectionScalars[7];       // lfs 0x15C
-        const f32 lfFar  = maProjectionScalars[8];       // lfs 0x160
+        const f32 lfNear = m_nearClipPlane;       // lfs 0x15C
+        const f32 lfFar  = m_farClipPlane;       // lfs 0x160
         const f32 lfSpan = lfFar - lfNear;
 
         // near corners: (+r+u), (-r+u), (-r-u), (+r-u); far = +span*dir.
@@ -242,10 +242,10 @@ namespace CgsGraphics
         const Vector3& lrUp    = lBasis.mUp;
         const Vector3& lrDir   = lBasis.mDir;
 
-        const f32 lfTanH = maProjectionScalars[2];   // lfs 0x148 (m_tanHalfFovHorizontal)
-        const f32 lfTanV = maProjectionScalars[5];   // lfs 0x154 (m_tanHalfFovVertical)
-        f32 lfNear = maProjectionScalars[7];
-        f32 lfFar  = maProjectionScalars[8];
+        const f32 lfTanH = m_tanHalfFovHorizontal;   // lfs 0x148 (m_tanHalfFovHorizontal)
+        const f32 lfTanV = m_tanHalfFovVertical;   // lfs 0x154 (m_tanHalfFovVertical)
+        f32 lfNear = m_nearClipPlane;
+        f32 lfFar  = m_farClipPlane;
         if (lbNegateNearFar)                         // the two fnegs @0x827F0C0C
         {
             lfNear = -lfNear;
@@ -387,10 +387,10 @@ namespace CgsGraphics
         lvPos = __vmaddfp(lTransform2.GetVector(), __vspltw(lNegW.GetVector(), 2), lvPos);
         const Vector4 lPos(lvPos);
 
-        const f32 lrNear        = maProjectionScalars[7];   // m_nearClipPlane
-        const f32 lrFar         = maProjectionScalars[8];   // m_farClipPlane
-        const f32 lrTanHalfFovX = maProjectionScalars[2];   // m_tanHalfFovHorizontal
-        const f32 lrTanHalfFovY = maProjectionScalars[5];   // m_tanHalfFovVertical
+        const f32 lrNear        = m_nearClipPlane;
+        const f32 lrFar         = m_farClipPlane;
+        const f32 lrTanHalfFovX = m_tanHalfFovHorizontal;
+        const f32 lrTanHalfFovY = m_tanHalfFovVertical;
 
         const Vector4 lRightVec(__vmulfp(lTransform0.GetVector(), VecFloat(lrTanHalfFovX).GetVector()));
         const Vector4 lUpVec(__vmulfp(lTransform1.GetVector(), VecFloat(lrTanHalfFovY).GetVector()));
@@ -471,18 +471,18 @@ namespace CgsGraphics
     // path. The vertical conversion passes the second result to ATan at 0x821F1484.
     void Camera::SetFovHorizontal(f32 lFovHorizontal)
     {
-        maProjectionScalars[0] = lFovHorizontal;
+        m_fovHorizontal = lFovHorizontal;
 
         // ARTIST 0x82001DA0 is the half-angle scale; 0x82001C98 is the reciprocal numerator.
-        maProjectionScalars[2] = rw::math::vpu::Tan(VecFloat(lFovHorizontal * 0.5f));
-        maProjectionScalars[1] = 1.0f / maProjectionScalars[2];
+        m_tanHalfFovHorizontal = rw::math::vpu::Tan(VecFloat(lFovHorizontal * 0.5f));
+        m_oneOverTanHalfFovHorizontal = 1.0f / m_tanHalfFovHorizontal;
 
         // ARTIST 0x82001D9C is the full-angle scale.
-        maProjectionScalars[3] = 2.0f * rw::math::vpu::ATan(
-            rw::math::vpu::Tan(VecFloat(lFovHorizontal * 0.5f)) / maProjectionScalars[6]);
+        m_fovVertical = 2.0f * rw::math::vpu::ATan(
+            rw::math::vpu::Tan(VecFloat(lFovHorizontal * 0.5f)) / m_aspectRatio);
         // ARTIST 0x82001DA0 and 0x82001C98.
-        maProjectionScalars[5] = rw::math::vpu::Tan(VecFloat(maProjectionScalars[3] * 0.5f));
-        maProjectionScalars[4] = 1.0f / maProjectionScalars[5];
+        m_tanHalfFovVertical = rw::math::vpu::Tan(VecFloat(m_fovVertical * 0.5f));
+        m_oneOverTanHalfFovVertical = 1.0f / m_tanHalfFovVertical;
 
         UpdatePerspectiveProjectionMatrix();
     }
@@ -498,9 +498,9 @@ namespace CgsGraphics
     // ------------------------------------------------------------------------
     void Camera::Construct(f32 lfFovHorizontal, f32 lfAspectRatio, f32 lfNearClipPlane, f32 lfFarClipPlane)
     {
-        maProjectionScalars[6] = lfAspectRatio;    // m_aspectRatio
-        maProjectionScalars[7] = lfNearClipPlane;  // m_nearClipPlane
-        maProjectionScalars[8] = lfFarClipPlane;   // m_farClipPlane
+        m_aspectRatio = lfAspectRatio;
+        m_nearClipPlane = lfNearClipPlane;
+        m_farClipPlane = lfFarClipPlane;
 
         mView.SetIdentity();
 
@@ -593,19 +593,15 @@ namespace CgsGraphics
     //
     void Camera::UpdatePerspectiveProjectionMatrix()
     {
-        const f32 lfFar = maProjectionScalars[8];
-        const f32 lfNear = maProjectionScalars[7];
-        const f32 lfNearTimesFar = lfNear * lfFar;
+        // DWARF CgsCamera.cpp:141 / :142 list zProjScale and wProjScale only; near / far are the members.
+        const f32 zProjScale = (m_nearClipPlane + m_farClipPlane) / (m_farClipPlane - m_nearClipPlane);
+        const f32 wProjScale = (-2.0f * (m_nearClipPlane * m_farClipPlane)) / (m_farClipPlane - m_nearClipPlane);
 
-        const f32 lfZProjScale = (lfNear + lfFar) / (lfFar - lfNear);
-        const f32 lfWProjScale = (-2.0f * lfNearTimesFar) / (lfFar - lfNear);
-
-        const Matrix44 lProjection(
-            Vector4(maProjectionScalars[1], 0.0f, 0.0f, 0.0f),
-            Vector4(0.0f, maProjectionScalars[4], 0.0f, 0.0f),
-            Vector4(0.0f, 0.0f, lfZProjScale, 1.0f),
-            Vector4(0.0f, 0.0f, lfWProjScale, 0.0f));
-        mProjection = lProjection;
+        mProjection = Matrix44(
+            Vector4(m_oneOverTanHalfFovHorizontal, 0.0f, 0.0f, 0.0f),
+            Vector4(0.0f, m_oneOverTanHalfFovVertical, 0.0f, 0.0f),
+            Vector4(0.0f, 0.0f, zProjScale, 1.0f),
+            Vector4(0.0f, 0.0f, wProjScale, 0.0f));
 
         UpdateViewProjectionMatrix();
     }
@@ -626,19 +622,18 @@ namespace CgsGraphics
     // ------------------------------------------------------------------------
     void Camera::UpdateOrthogonalProjectionMatrix(f32 lfOrthoScale)
     {
-        const f32 lfNear = maProjectionScalars[7];
-        const f32 lfFar = maProjectionScalars[8];
-        const f32 lfInvScale = 1.0f / lfOrthoScale;
+        // DWARF CgsCamera.cpp:622..:626 lists lZProjScale, lWProjScale, lScaleX and lScaleY.
+        const f32 lScaleX = 1.0f / lfOrthoScale;
+        const f32 lScaleY = 1.0f / lfOrthoScale;
 
-        const f32 lfZProjScale = 1.0f / (lfFar - lfNear);
-        const f32 lfWProjScale = lfNear / (lfNear - lfFar);
+        const f32 lZProjScale = 1.0f / (m_farClipPlane - m_nearClipPlane);
+        const f32 lWProjScale = m_nearClipPlane / (m_nearClipPlane - m_farClipPlane);
 
-        const Matrix44 lProjection(
-            Vector4(lfInvScale, 0.0f, 0.0f, 0.0f),
-            Vector4(0.0f, lfInvScale, 0.0f, 0.0f),
-            Vector4(0.0f, 0.0f, lfZProjScale, 0.0f),
-            Vector4(0.0f, 0.0f, lfWProjScale, 1.0f));
-        mProjection = lProjection;
+        mProjection = Matrix44(
+            Vector4(lScaleX, 0.0f, 0.0f, 0.0f),
+            Vector4(0.0f, lScaleY, 0.0f, 0.0f),
+            Vector4(0.0f, 0.0f, lZProjScale, 0.0f),
+            Vector4(0.0f, 0.0f, lWProjScale, 1.0f));
 
         UpdateViewProjectionMatrix();
     }
@@ -693,23 +688,16 @@ namespace CgsGraphics
     // ------------------------------------------------------------------------
     Matrix44 Camera::GetViewProjectionMatrixModified() const
     {
-        // rw::math IsSimilar tolerance -- rodata 0x820D16CC (see the banner above).
-        const f32 KF_RWMATH_IS_SIMILAR_EPSILON = 1.52587891e-05f;   // 0x37800000 == 2^-16
-        #define RWMATH_IS_SIMILAR(a, b) \
-            (((a) - (b) < 0.0f ? -((a) - (b)) : ((a) - (b))) <= KF_RWMATH_IS_SIMILAR_EPSILON)
-
         // The X360 has four native assertion tripwires here. The fourth deliberately
         // repeats [1][2] with the same source message as the second assertion.
-        CGS_ASSERT_AT(RWMATH_IS_SIMILAR(static_cast<f32>(mProjection.xAxis.GetZ()), 0.0f),
+        CGS_ASSERT_AT(rw::math::vpu::IsSimilar(mProjection.GetElem(0, 2), 0.0f),
                    "RwMath::IsSimilar( m_projectionMatrix.GetElem(0, 2), 0.0f )", CGS_ARTIST_CGSCAMERA_FILE, 182);
-        CGS_ASSERT_AT(RWMATH_IS_SIMILAR(static_cast<f32>(mProjection.yAxis.GetZ()), 0.0f),
+        CGS_ASSERT_AT(rw::math::vpu::IsSimilar(mProjection.GetElem(1, 2), 0.0f),
                    "RwMath::IsSimilar( m_projectionMatrix.GetElem(1, 2), 0.0f )", CGS_ARTIST_CGSCAMERA_FILE, 183);
-        CGS_ASSERT_AT(RWMATH_IS_SIMILAR(static_cast<f32>(mProjection.xAxis.GetW()), 0.0f),
+        CGS_ASSERT_AT(rw::math::vpu::IsSimilar(mProjection.GetElem(0, 3), 0.0f),
                    "RwMath::IsSimilar( m_projectionMatrix.GetElem(0, 3), 0.0f )", CGS_ARTIST_CGSCAMERA_FILE, 184);
-        CGS_ASSERT_AT(RWMATH_IS_SIMILAR(static_cast<f32>(mProjection.yAxis.GetZ()), 0.0f),
+        CGS_ASSERT_AT(rw::math::vpu::IsSimilar(mProjection.GetElem(1, 2), 0.0f),
                    "RwMath::IsSimilar( m_projectionMatrix.GetElem(1, 2), 0.0f )", CGS_ARTIST_CGSCAMERA_FILE, 185);
-
-        #undef RWMATH_IS_SIMILAR
 
         Matrix44 lResult;
         // row0/row1 = VP columns 0/1 (the vmrghw ladder)
@@ -746,19 +734,15 @@ namespace CgsGraphics
     // ------------------------------------------------------------------------
     void Camera::SetPerspectiveProjectionMatrixRightHanded()
     {
-        const f32 lfFar = maProjectionScalars[8];
-        const f32 lfNear = maProjectionScalars[7];
-        const f32 lfNearTimesFar = lfNear * lfFar;
+        // DWARF CgsCamera.cpp:120 / :121 list zProjScale and wProjScale only; near / far are the members.
+        const f32 zProjScale = (m_nearClipPlane + m_farClipPlane) / (m_nearClipPlane - m_farClipPlane);
+        const f32 wProjScale = ((m_nearClipPlane * m_farClipPlane) * 2.0f) / (m_nearClipPlane - m_farClipPlane);
 
-        const f32 lfZProjScale = (lfNear + lfFar) / (lfNear - lfFar);
-        const f32 lfWProjScale = (lfNearTimesFar * 2.0f) / (lfNear - lfFar);
-
-        const Matrix44 lProjection(
-            Vector4(maProjectionScalars[1], 0.0f, 0.0f, 0.0f),
-            Vector4(0.0f, maProjectionScalars[4], 0.0f, 0.0f),
-            Vector4(0.0f, 0.0f, lfZProjScale, -1.0f),
-            Vector4(0.0f, 0.0f, lfWProjScale, 0.0f));
-        mProjection = lProjection;
+        mProjection = Matrix44(
+            Vector4(m_oneOverTanHalfFovHorizontal, 0.0f, 0.0f, 0.0f),
+            Vector4(0.0f, m_oneOverTanHalfFovVertical, 0.0f, 0.0f),
+            Vector4(0.0f, 0.0f, zProjScale, -1.0f),
+            Vector4(0.0f, 0.0f, wProjScale, 0.0f));
 
         UpdateViewProjectionMatrix();
     }

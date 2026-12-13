@@ -200,7 +200,7 @@ namespace CgsGraphics
         //                         0x827B41DC  bl   UpdatePerspectiveProjectionMatrix
         //     SetNearClipPlane(N) 0x827B41E8  stfs f0, 0x15C(r31)   m_nearClipPlane = N
         //                         0x827B41EC  bl   UpdatePerspectiveProjectionMatrix
-        // 0x158 / 0x15C / 0x160 == maProjectionScalars[6] / [7] / [8]. The store ORDER is the
+        // 0x158 / 0x15C / 0x160 == m_aspectRatio / m_nearClipPlane / m_farClipPlane. The store ORDER is the
         // asm's, not a guess: each stfs sits AFTER the preceding `bl`, and a store cannot be
         // scheduled across a call that may read it. The LegacySrc CgsCamera.h bodies
         // (rung 3, style only) are these three verbatim, which is the independent check.
@@ -210,18 +210,18 @@ namespace CgsGraphics
         // and is kept because the console emits it.
         void SetAspectRatio(f32 lfAspectRatio)
         {
-            maProjectionScalars[6] = lfAspectRatio;              // m_aspectRatio
-            SetFovHorizontal(maProjectionScalars[0]);            // m_fovHorizontal
+            m_aspectRatio = lfAspectRatio;
+            SetFovHorizontal(m_fovHorizontal);
             UpdatePerspectiveProjectionMatrix();
         }
         void SetNearClipPlane(f32 lfNearClipPlane)
         {
-            maProjectionScalars[7] = lfNearClipPlane;            // m_nearClipPlane
+            m_nearClipPlane = lfNearClipPlane;
             UpdatePerspectiveProjectionMatrix();
         }
         void SetFarClipPlane(f32 lfFarClipPlane)
         {
-            maProjectionScalars[8] = lfFarClipPlane;             // m_farClipPlane
+            m_farClipPlane = lfFarClipPlane;
             UpdatePerspectiveProjectionMatrix();
         }
 
@@ -260,6 +260,21 @@ namespace CgsGraphics
         // The cached view-projection the frustum-test events carry.
         const Matrix44& GetViewProjectionMatrix() const { return mViewProjection; }
 
+        // DWARF CgsCamera.h:107..:125 and :129 / :131 -- the header-inline accessors of the cached projection scalars and the
+        // matrices (the _compile/CgsGraphicsUnity.cpp:753 / :920..:932 entries list them as functions, and the call lists of
+        // BrnRendererModule::Update, GetFrustumPerspective and GetFrustumParallel name them).
+        f32 GetFovHorizontal() const { return m_fovHorizontal; }                                          // :107
+        f32 GetOneOverTanHalfFovHorizontal() const { return m_oneOverTanHalfFovHorizontal; }              // :109
+        f32 GetTanHalfFovHorizontal() const { return m_tanHalfFovHorizontal; }                            // :111
+        f32 GetFovVertical() const { return m_fovVertical; }                                              // :114
+        f32 GetOneOverTanHalfFovVertical() const { return m_oneOverTanHalfFovVertical; }                  // :116
+        f32 GetTanHalfFovVertical() const { return m_tanHalfFovVertical; }                                // :118
+        f32 GetAspectRatio() const { return m_aspectRatio; }                                              // :121
+        f32 GetNearClipPlane() const { return m_nearClipPlane; }                                          // :123
+        f32 GetFarClipPlane() const { return m_farClipPlane; }                                            // :125
+        const Matrix44Affine& GetViewMatrix() const { return mView; }                                     // :129
+        const Matrix44& GetProjectionMatrix() const { return mProjection; }                               // :131
+
         // ---- ADDITIVE (WorldModule::GenerateDispatchLists @0x827D1CE8) ----
         // Bodied in CgsCamera.cpp. FLAG: the DWARF Camera has NO GetPosition/
         // GetDirection members -- the X360 call sites read the DIRECTOR camera's
@@ -295,14 +310,17 @@ namespace CgsGraphics
         // (matrix44.h:339, a nested name of Camera in the dump).
         typedef rw::math::fpu::Matrix44_64 Matrix44_64;
         Matrix44_64 m_viewMatrix_64bit;
-        // +0x140..0x163 -- cached projection scalars. DWARF names (CgsCamera.h:209-219):
-        //   [0] m_fovHorizontal              [1] m_oneOverTanHalfFovHorizontal
-        //   [2] m_tanHalfFovHorizontal       [3] m_fovVertical
-        //   [4] m_oneOverTanHalfFovVertical  [5] m_tanHalfFovVertical
-        //   [6] m_aspectRatio                [7] m_nearClipPlane
-        //   [8] m_farClipPlane
-        // (kept as the committed flat span -- the ShadowMap TU already pins [7]/[8] by index).
-        f32      maProjectionScalars[9];
+        // +0x140..0x163 -- cached projection scalars, DWARF's nine members in its order
+        // (CgsCamera.h:209, :210, :211, :213, :214, :215, :217, :218, :219).
+        f32      m_fovHorizontal;
+        f32      m_oneOverTanHalfFovHorizontal;
+        f32      m_tanHalfFovHorizontal;
+        f32      m_fovVertical;
+        f32      m_oneOverTanHalfFovVertical;
+        f32      m_tanHalfFovVertical;
+        f32      m_aspectRatio;
+        f32      m_nearClipPlane;
+        f32      m_farClipPlane;
 
         // Pad to the 368-byte (0x170) attested sizeof / 16-byte alignment (copied tail +0x160 + 4
         // == 356 rounded up to 368). +0x164..0x16F == 12 bytes.
@@ -320,7 +338,10 @@ namespace CgsGraphics
         CGS_STATIC_ASSERT((offsetof(Camera, mProjection)        == 0x40),  "mProjection @0x40");
         CGS_STATIC_ASSERT((offsetof(Camera, mViewProjection)    == 0x80),  "mViewProjection @0x80");
         CGS_STATIC_ASSERT((offsetof(Camera, m_viewMatrix_64bit) == 0xC0),  "m_viewMatrix_64bit @0xC0");
-        CGS_STATIC_ASSERT((offsetof(Camera, maProjectionScalars)== 0x140), "maProjectionScalars @0x140");
+        CGS_STATIC_ASSERT((offsetof(Camera, m_fovHorizontal)    == 0x140), "m_fovHorizontal @0x140");
+        CGS_STATIC_ASSERT((offsetof(Camera, m_aspectRatio)      == 0x158), "m_aspectRatio @0x158");
+        CGS_STATIC_ASSERT((offsetof(Camera, m_nearClipPlane)    == 0x15C), "m_nearClipPlane @0x15C");
+        CGS_STATIC_ASSERT((offsetof(Camera, m_farClipPlane)     == 0x160), "m_farClipPlane @0x160");
     }
 #endif
 }

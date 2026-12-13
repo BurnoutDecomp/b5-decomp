@@ -4,6 +4,7 @@
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\X360/CgsHardwareInitX360.cpp"
 #include "GameShared/GameClasses/System/CgsHardwareInit.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "GameShared/GameClasses/Memory/CgsHeapMalloc.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
@@ -13,12 +14,11 @@
 
 // Native X360 hardware initialization; the historical PS3 path is attribution.
 // ARTIST828E05A0 owns startup;828D60F8 owns the DVD-root getter.
-namespace
-{
-    const char* KAC_AUTOTESTFILENAME = "autotest.txt"; // ARTIST82F33FCC
-    const char* const KAC_AUTOTEST_CMD_PREFIX = "-autotest:";
-    bool gbHardDiskAvailable; // ARTIST830EA3EC, native BSS
-}
+// File-scope variables are global `static` (internal linkage, the form the DWARF dumps print for them), not members of an anonymous
+// namespace. ARTIST 0x828E0788 loads KAC_AUTOTESTFILENAME once and 0x828E0800 reuses r31: the pointer is CgsCore::StrCat's argument.
+static const char* KAC_AUTOTESTFILENAME = "autotest.txt"; // ARTIST82F33FCC
+static const char* const KAC_AUTOTEST_CMD_PREFIX = "-autotest:";
+static bool gbHardDiskAvailable; // ARTIST830EA3EC, native BSS
 
 // CRT initializers82C6F908 then82C6F940 construct these actual objects in this
 // order and register the real destructors82C757A0/82C757B0. JobManager() returns
@@ -93,15 +93,8 @@ void CgsSystem::HardwareInit::InitializeHardware(s32 lnArgc, char** lapcArgv,
 
     char lacFileName[knHardwarePathMaxLength];
     std::strcpy(lacFileName, GetFOPENDirectory());
-    // Original inlined CgsCore::StrCat guard and copy,828E0784..0830.
-    if (std::strlen(KAC_AUTOTESTFILENAME) + std::strlen(lacFileName) >= sizeof(lacFileName) - 1)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("(strlen(lpcSource)+strlen(lpcDest))<luBytes - 1",
-            CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 75));
-        CgsDev::Assert::EndAssert();
-    }
-    std::strcat(lacFileName, KAC_AUTOTESTFILENAME);
+    // CgsCore::StrCat (CgsStringUtils.h:75, header-inline): ARTIST 0x828E0784..0x828E0830 inlines its guard and copy.
+    CgsCore::StrCat(lacFileName, sizeof(lacFileName), KAC_AUTOTESTFILENAME);
 
     std::FILE* lpFile = std::fopen(lacFileName, "r");
     if (lpFile)

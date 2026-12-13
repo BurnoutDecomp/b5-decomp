@@ -10,6 +10,7 @@
 // brings in the VecFloat operator set.
 #include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"
 #include "rw/math/fpu/constants.h"   // rw::math::fpu::EPSILON (IsZero's default tolerance)
+#include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::SMALL_FLOAT (IsSimilar's default tolerance)
 #include <ppcintrinsics.h>
 
 namespace rw
@@ -84,6 +85,15 @@ namespace vpu
     inline bool IsSimilar(const float& lfA, const float& lfB, VecFloat::InParam tolerance)
     {
         return IsZero(Subtract(lfA, lfB), tolerance);
+    }
+
+    // DecFIGS vpu/detail/ps3/ppu/scalar_operation_platform_inline.h:23 `IsSimilar(VecFloat, VecFloat, VecFloat)`: |a - b| is not above
+    // the tolerance, the default being rwmath's SMALL_FLOAT (1/65536, ARTIST 0x820D16CC = 0x37800000, loaded by lvewx / vspltw in
+    // Camera::GetViewProjectionMatrixModified 0x827EC8A0). The body is IsZero over the VecFloat difference: ARTIST 0x827EC8D8..0x827EC910
+    // runs vperm (the element splat), vsubfp, vandc, vcmpgtfp, vperm, stvx128, lwz, cmpwi.
+    inline bool IsSimilar(VecFloat::InParam a, VecFloat::InParam b, VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::SMALL_FLOAT))
+    {
+        return IsZero(a - b, tolerance);
     }
 }
 }

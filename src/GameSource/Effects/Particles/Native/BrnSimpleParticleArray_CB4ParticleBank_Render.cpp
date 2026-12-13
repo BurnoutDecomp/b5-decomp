@@ -161,10 +161,10 @@ namespace Native
 
         // ---- the camera terms (0x8291E768..0x8291E8D8) -----------------------------------------
         const CgsGraphics::Camera& lrCamera = lrState.mCamera;
-        const f32 lfCotHorizontal = lrCamera.maProjectionScalars[1];   // +0x144 m_oneOverTanHalfFovHorizontal
-        const f32 lfCotVertical   = lrCamera.maProjectionScalars[4];   // +0x150 m_oneOverTanHalfFovVertical
-        const f32 lfCameraNear    = lrCamera.maProjectionScalars[7];   // +0x15C m_nearClipPlane
-        const f32 lfCameraFar     = lrCamera.maProjectionScalars[8];   // +0x160 m_farClipPlane
+        const f32 lfCotHorizontal = lrCamera.m_oneOverTanHalfFovHorizontal;   // +0x144
+        const f32 lfCotVertical   = lrCamera.m_oneOverTanHalfFovVertical;   // +0x150
+        const f32 lfCameraNear    = lrCamera.m_nearClipPlane;   // +0x15C
+        const f32 lfCameraFar     = lrCamera.m_farClipPlane;   // +0x160
 
         // Every distance is in "zoomed" units: scaled by cot(hfov/2), so a narrower lens pulls the
         // clip and fade planes out with it.

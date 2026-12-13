@@ -571,11 +571,11 @@ void Camera::CopyToCgsCamera(CgsGraphics::Camera* lpOutCamera) const
     lpOutCamera->LookAt(mTransform.Pos(), mTransform.Up(), mTransform.Pos() + mTransform.At());
 
     // Near clip (the inlined GetNearClipDistance selection), then rebuild.
-    lpOutCamera->maProjectionScalars[7] = GetNearClipDistance();   // m_nearClipPlane
+    lpOutCamera->m_nearClipPlane = GetNearClipDistance();
     lpOutCamera->UpdatePerspectiveProjectionMatrix();
 
     // Far clip (flt_82CDA564 == KF_DEFAULT_FAR_CLIP_DISTANCE), then rebuild.
-    lpOutCamera->maProjectionScalars[8] = KF_DEFAULT_FAR_CLIP_DISTANCE;  // m_farClipPlane
+    lpOutCamera->m_farClipPlane = KF_DEFAULT_FAR_CLIP_DISTANCE;
     lpOutCamera->UpdatePerspectiveProjectionMatrix();
 }
 
