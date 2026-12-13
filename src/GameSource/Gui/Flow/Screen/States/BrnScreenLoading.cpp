@@ -193,9 +193,8 @@ namespace BrnGui
         s32 liEventId;
 
         // ---- pass 1: the cache pointer -----------------------------------------------
-        for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             if (liEventId == KI_EVENT_GUI_CACHE)
             {
@@ -203,6 +202,8 @@ namespace BrnGui
                 CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 106);   // cpp:106
                 mpGuiCache = lpCacheEvent->mpCachePointer;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         // Mirror the cache's online bookkeeping into the state (latched -- once set they
@@ -214,9 +215,8 @@ namespace BrnGui
             mbStartingGameDueToPlayerJoin = CacheIsStartingGameDueToPlayerJoin(mpGuiCache);
 
         // ---- pass 2: the load-complete hand-off ---------------------------------------
-        for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
@@ -250,6 +250,8 @@ namespace BrnGui
                 }
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         mpInGuiEventQueue->Clear();

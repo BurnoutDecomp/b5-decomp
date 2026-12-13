@@ -489,13 +489,13 @@ namespace BrnGui
     {
 
 
-        const CgsModule::Event* lpEvent;
-        s32 liSize;
-        s32 liEventType = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        const CgsModule::Event* lpEvent;   // DWARF :351..:353
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
         while (lpEvent != 0)
         {
-            switch (liEventType)
+            switch (liEventId)
             {
             case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 // X360: virtual dispatch through vtable slot 9.
@@ -504,24 +504,24 @@ namespace BrnGui
 
             case KI_EVENT_APT_TRIGGER:
             {
-                const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
-                    reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
+                const CgsGui::GuiEventAptTriggerPayload* lpAptTrigger =
+                    reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);   // DWARF :369
 
-                if (lpTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
+                if (lpAptTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
                 {
                     // A reloaded apt clip has dropped the text it was showing: re-push each
                     // date field's own cached string (the X360 compares the trigger's
                     // component name against each field's macName, then calls
                     // TextField::SetText(field, field+0xA4) -- i.e. its own macText).
-                    if (std::strcmp(lpTrigger->mpacComponentName, mMonthTextField.GetName()) == 0)
+                    if (std::strcmp(lpAptTrigger->mpacComponentName, mMonthTextField.GetName()) == 0)
                     {
                         mMonthTextField.RefreshText();
                     }
-                    else if (std::strcmp(lpTrigger->mpacComponentName, mDayTextField.GetName()) == 0)
+                    else if (std::strcmp(lpAptTrigger->mpacComponentName, mDayTextField.GetName()) == 0)
                     {
                         mDayTextField.RefreshText();
                     }
-                    else if (std::strcmp(lpTrigger->mpacComponentName, mYearTextField.GetName()) == 0)
+                    else if (std::strcmp(lpAptTrigger->mpacComponentName, mYearTextField.GetName()) == 0)
                     {
                         mYearTextField.RefreshText();
                     }
@@ -532,20 +532,22 @@ namespace BrnGui
                         // fallthrough), but the licence component is still offered the
                         // trigger on every matched and unmatched name alike.
                     }
-                    mLicenseComponent.HandleAptLoadTriggers(lpTrigger);
+                    mLicenseComponent.HandleAptLoadTriggers(lpAptTrigger);
                 }
-                else if (lpTrigger->meEventType ==
+                else if (lpAptTrigger->meEventType ==
                          CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE)
                 {
-                    mLicenseComponent.HandleAptTransitionTriggers(lpTrigger);
+                    mLicenseComponent.HandleAptTransitionTriggers(lpAptTrigger);
                 }
                 break;
             }
 
             case KI_EVENT_GUI_CACHE:
+            {
+                const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);   // DWARF :399
                 if (mpGuiCache == 0)
                 {
-                    mpGuiCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
+                    mpGuiCache = lpCacheEvent->mpCachePointer;
                     mLicenseComponent.SetCachePointer(mpGuiCache);
                     // X360: SetPlayerInfo(name, false, false, 0, 0, false, false) -- a
                     // brand-new profile's licence: rank 0, no points line, no upgrade
@@ -565,32 +567,38 @@ namespace BrnGui
                     mPhotoBoothComponent.SetCachePointer(mpGuiCache);
                 }
                 break;
+            }
 
             case KI_EVENT_PROFILE:
+            {
+                const s32 KI_TEMP_STRING_LENGTH = KI_DATE_SCRATCH_LEN + 1;   // DWARF :424
+                char lacTempString[KI_TEMP_STRING_LENGTH];                   // :425
+                const GuiEventProgressionProfileData* lpProfileEvent =
+                    reinterpret_cast<const GuiEventProgressionProfileData*>(lpEvent);   // :427
                 if (mpProfile == 0)
                 {
-                    mpProfile = reinterpret_cast<const GuiEventProgressionProfileData*>(lpEvent)->mpProfile;
+                    mpProfile = lpProfileEvent->mpProfile;
                     mpProfile->SetLicenceIssuedDateAsNow();
                     mLicenseComponent.SetProfilePointer(mpProfile);
                     mPhotoBoothComponent.SetProfilePointer(mpProfile);
 
-                    const CgsSystem::DateAndTime lLicenceDate = mpProfile->GetLicenceIssuedDate();
+                    const CgsSystem::DateAndTime lLicenseIssuedDate = mpProfile->GetLicenceIssuedDate();   // :439
 
-                    const s32 liMonth = lLicenceDate.GetMonth() - 1;
+                    const s32 liMonth = lLicenseIssuedDate.GetMonth() - 1;
                     CGS_ASSERT_AT(liMonth >= 0, "liMonth >= 0", CGS_ARTIST_FILE, 443);                                  // cpp:443
                     CGS_ASSERT_AT(liMonth < KI_NUM_MONTH_STRINGIDS, "liMonth < KI_NUM_MONTH_STRINGIDS", CGS_ARTIST_FILE, 444); // cpp:444
                     mMonthTextField.SetLocalisedText(KAPC_MONTH_STRINGIDS[liMonth], KE_MONTH_TEXT_FORMAT);
 
-                    char lacScratch[KI_DATE_SCRATCH_LEN + 1];
-                    CgsCore::SnPrintf(lacScratch, KI_DATE_SCRATCH_LEN, "%d", lLicenceDate.GetDay());
-                    lacScratch[KI_DATE_SCRATCH_LEN] = 0;
-                    mDayTextField.SetText(lacScratch);
+                    CgsCore::SnPrintf(lacTempString, KI_DATE_SCRATCH_LEN, "%d", lLicenseIssuedDate.GetDay());
+                    lacTempString[KI_DATE_SCRATCH_LEN] = 0;
+                    mDayTextField.SetText(lacTempString);
 
-                    CgsCore::SnPrintf(lacScratch, KI_DATE_SCRATCH_LEN, "%d", lLicenceDate.GetYear());
-                    lacScratch[KI_DATE_SCRATCH_LEN] = 0;
-                    mYearTextField.SetText(lacScratch);
+                    CgsCore::SnPrintf(lacTempString, KI_DATE_SCRATCH_LEN, "%d", lLicenseIssuedDate.GetYear());
+                    lacTempString[KI_DATE_SCRATCH_LEN] = 0;
+                    mYearTextField.SetText(lacTempString);
                 }
                 break;
+            }
 
             case KI_EVENT_VOICEOVER_STARTED:
                 mbVoiceOverPlaying = true;
@@ -620,15 +628,15 @@ namespace BrnGui
                 // function. Retail compiles the assert out.
                 //
                 // The X360 message is STREAMED, not a fixed literal (LABEL_42 of
-                // HandleIncomingEvents @0x824C1F68): "Unhandled event " << liEventType <<
+                // HandleIncomingEvents @0x824C1F68): "Unhandled event " << liEventId <<
                 // " in Intro::Update()\n". Reproduced -- an unhandled id is useless
                 // without the id, and this is the assert a boot actually trips.
-                CGS_FAIL_STREAM_AT("Unhandled event " << liEventType << " in Intro::Update()\n", CGS_ARTIST_FILE, 479);
+                CGS_FAIL_STREAM_AT("Unhandled event " << liEventId << " in Intro::Update()\n", CGS_ARTIST_FILE, 479);
                 break;
             }
             }
 
-            liEventType = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
 

@@ -78,14 +78,10 @@ namespace BrnGui
                 // DWARF cpp:124 lpRequest: the requested overlay style is the event's first word (ARTIST reads it
                 // again from the event for the streamed default, 0x824B23E4).
                 const GuiOverlayInternalRequestEvent* lpRequest = reinterpret_cast<const GuiOverlayInternalRequestEvent*>(lpEvent);
+                // The case groups run 6..12 then 0..5: ARTIST's string pool holds the literals in the reverse of their
+                // emission order (0x82064230 IGO_ENTER_ON .. 0x82064280 CNO_OKCANCEL), which is IG_WAIT first.
                 switch (lpRequest->meStyle)
                 {
-                case 0:  SendStateEvent("CN_WAIT");      break;
-                case 1:  SendStateEvent("CN_OK");        break;
-                case 2:  SendStateEvent("CN_OKCANCEL");  break;
-                case 3:  SendStateEvent("CNO_WAIT");     break;
-                case 4:  SendStateEvent("CNO_OK");       break;
-                case 5:  SendStateEvent("CNO_OKCANCEL"); break;
                 case 6:  SendStateEvent("IG_WAIT");      break;
                 case 7:  SendStateEvent("IG_OK");        break;
                 case 8:  SendStateEvent("IG_OKCANCEL");  break;
@@ -93,6 +89,12 @@ namespace BrnGui
                 case 10: SendStateEvent("IGO_OK");       break;
                 case 11: SendStateEvent("IGO_OKCANCEL"); break;
                 case 12: SendStateEvent("IGO_ENTER_ON"); break;
+                case 0:  SendStateEvent("CN_WAIT");      break;
+                case 1:  SendStateEvent("CN_OK");        break;
+                case 2:  SendStateEvent("CN_OKCANCEL");  break;
+                case 3:  SendStateEvent("CNO_WAIT");     break;
+                case 4:  SendStateEvent("CNO_OK");       break;
+                case 5:  SendStateEvent("CNO_OKCANCEL"); break;
                 default:
                     // cpp:208 -- streamed: the text, the offending kind, "\n" (ARTIST 0x824B23A0).
                     CGS_FAIL_STREAM_AT("Invalid state requesting an overlay : " << lpRequest->meStyle << "\n", CGS_ARTIST_FILE, 208);
