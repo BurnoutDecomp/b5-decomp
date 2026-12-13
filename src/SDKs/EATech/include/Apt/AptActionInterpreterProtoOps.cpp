@@ -142,14 +142,12 @@ void AptActionInterpreter::_FunctionAptActionNewObject(AptActionInterpreter* pIn
 
     if (pObject)
     {
-        pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pObject;   // inlined stackPush
-        pObject->AddRef();                                   // the stack takes a ref
+        pInterp->stackPush(pObject);
         pObject->Release();                                  // drop the construction ref
     }
     else
     {
-        pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = gpUndefinedValue;
-        gpUndefinedValue->AddRef();
+        pInterp->stackPush(gpUndefinedValue);
     }
 }
 
@@ -191,15 +189,13 @@ void AptActionInterpreter::_FunctionAptActionInitObject(AptActionInterpreter* pI
         }
 
         pInterp->stackPop(2 * nPairs);                       // pop the consumed pairs
-        pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pObject;   // inlined stackPush
-        pObject->AddRef();
+        pInterp->stackPush(pObject);
         pObject->Release();                                  // drop the construction ref
     }
     else
     {
         pInterp->stackSafePop(2 * nPairs);
-        pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = gpUndefinedValue;
-        gpUndefinedValue->AddRef();
+        pInterp->stackPush(gpUndefinedValue);
     }
 }
 
@@ -248,8 +244,7 @@ void AptActionInterpreter::_FunctionAptActionDefineFunction(AptActionInterpreter
     else
     {
         // Anonymous function -> leave it on the operand stack.
-        pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pFunction;   // inlined stackPush
-        pFunction->AddRef();
+        pInterp->stackPush(pFunction);
     }
 }
 
@@ -290,8 +285,7 @@ void AptActionInterpreter::_FunctionAptActionDefineFunction2(AptActionInterprete
     else
     {
         // Anonymous function -> leave it on the operand stack.
-        pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pFunction;   // inlined stackPush
-        pFunction->AddRef();
+        pInterp->stackPush(pFunction);
     }
 }
 

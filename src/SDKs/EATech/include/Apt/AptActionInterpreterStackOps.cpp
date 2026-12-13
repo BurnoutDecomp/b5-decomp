@@ -341,8 +341,7 @@ void AptActionInterpreter::_FunctionAptActionPushStringGetMember(AptActionInterp
     AptString* pStr = AptString::Create("");                // console AptString::Create(&unk_820046A7) ("")
     *pStr->GetInternalString() = EAStringC(*reinterpret_cast<const char* const*>(pAligned));
 
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pStr;         // inlined stackPush (store + advance)
-    pStr->AddRef();
+    pInterp->stackPush(pStr);
 
     _FunctionAptActionGetMember(pInterp, pCtx);
 }
@@ -380,8 +379,7 @@ void AptActionInterpreter::_FunctionAptActionPushStringSetMember(AptActionInterp
     AptString* pStr = AptString::Create("");                // console AptString::Create(&unk_820046A7) ("")
     *pStr->GetInternalString() = EAStringC(*reinterpret_cast<const char* const*>(pAligned));
 
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pStr;         // inlined stackPush (store + advance)
-    pStr->AddRef();
+    pInterp->stackPush(pStr);
 
     _FunctionAptActionSetMember(pInterp, pCtx);
 }
@@ -406,8 +404,7 @@ void AptActionInterpreter::_FunctionAptActionPushString(AptActionInterpreter* pI
     AptString* pStr = AptString::Create("");                // console AptString::Create(&unk_820046A7) ("")
     *pStr->GetInternalString() = EAStringC(*reinterpret_cast<const char* const*>(pAligned));
 
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pStr;         // inlined stackPush (store + advance)
-    pStr->AddRef();
+    pInterp->stackPush(pStr);
 }
 
 // ---------------------------------------------------------------------------
@@ -425,8 +422,7 @@ void AptActionInterpreter::_FunctionAptActionPushStringSetVar(AptActionInterpret
     AptString* pStr = AptString::Create("");                // console AptString::Create(&unk_820046A7) ("")
     *pStr->GetInternalString() = EAStringC(*reinterpret_cast<const char* const*>(pAligned));
 
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pStr;         // inlined stackPush (store + advance)
-    pStr->AddRef();
+    pInterp->stackPush(pStr);
 
     _FunctionAptActionSetVariable(pInterp, pCtx);
 }
@@ -874,8 +870,7 @@ void AptActionInterpreter::_FunctionAptActionCallMethod(AptActionInterpreter* pI
                         AptValue* pElem = (nIdx < pArray->mnLength)   // console v37 < v34[10]
                                         ? pArray->mpArray[nIdx]       // console *(v34[8] + v38)
                                         : gpUndefinedValue;
-                        pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pElem;   // inlined stackPush
-                        pElem->AddRef();                                   // console (**v39)(v39)
+                        pInterp->stackPush(pElem);
                         --nIdx;
                     } while (nIdx >= 0);
                 }

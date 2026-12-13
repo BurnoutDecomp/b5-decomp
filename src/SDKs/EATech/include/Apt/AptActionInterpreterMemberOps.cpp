@@ -113,8 +113,7 @@ void AptActionInterpreter::_FunctionAptActionGetMember(AptActionInterpreter* pIn
 
     // Undefined object or key -> push `undefined`.
     pInterp->stackPop(2);
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = gpUndefinedValue;   // inlined stackPush
-    gpUndefinedValue->AddRef();
+    pInterp->stackPush(gpUndefinedValue);
 }
 
 // ---------------------------------------------------------------------------
@@ -250,7 +249,7 @@ void AptActionInterpreter::_FunctionAptActionGetProperty(AptActionInterpreter* p
     AptValue* pIndexValue = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];   // TOS = property index
     AptValue* pObjectOper = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];   // under-top = the object
 
-    AptValue* pObject = 0;
+    AptValue* pObject;   // uninitialised, as in the reference (AptActionInterpreter.cpp:4923)
     pInterp->valueToObject(pContext->mpCIH, pContext->mpPendingReleaseValue,
                                        pObjectOper, &pObject);   // homed member (InterpHelpers.cpp)
 
@@ -261,14 +260,12 @@ void AptActionInterpreter::_FunctionAptActionGetProperty(AptActionInterpreter* p
         AptValue* pResult = pInterp->getVariable(pObject, pContext->mpPendingReleaseValue,
                                                  pName, 1, 1, 0);
         pInterp->stackPop(2);
-        pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pResult;   // inlined stackPush
-        pResult->AddRef();
+        pInterp->stackPush(pResult);   // the reference pushes through stackPush in both arms
     }
     else
     {
         pInterp->stackPop(2);
-        pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = gpUndefinedValue;
-        gpUndefinedValue->AddRef();
+        pInterp->stackPush(gpUndefinedValue);
     }
 }
 
@@ -285,7 +282,7 @@ void AptActionInterpreter::_FunctionAptActionSetProperty(AptActionInterpreter* p
     AptValue* pIndexValue = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];   // under-top = property index
     AptValue* pObjectOper = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 3];   // the object
 
-    AptValue* pObject = 0;
+    AptValue* pObject;   // uninitialised, as the reference writes it (ARTIST stores nothing before valueToObject)
     pInterp->valueToObject(pContext->mpCIH, pContext->mpPendingReleaseValue,
                                        pObjectOper, &pObject);   // homed member (InterpHelpers.cpp)
 
@@ -445,6 +442,5 @@ void AptActionInterpreter::_FunctionAptActionTypeOf(AptActionInterpreter* pInter
         *pResult->GetInternalString() = *pTypeName;   // copy the pooled type-name literal
 
     pInterp->stackPop();                                 // pop the operand
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pResult;   // inlined stackPush
-    pResult->AddRef();
+    pInterp->stackPush(pResult);
 }

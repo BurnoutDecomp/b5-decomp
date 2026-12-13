@@ -232,19 +232,18 @@ int AptActionInterpreter::doFSCommand(const char* pUrl, const char* pArgs)
 // sub_82AF7400, the (value, out, mode) builder) is AptBuildPathName, homed in
 // AptActionInterpreterInterpHelpers.cpp.
 // ---------------------------------------------------------------------------
-extern int AptBuildPathName(AptActionInterpreter* pInterp,
-                                              AptValue* pValue, EAStringC* pOut, int nMode);  // sub_82AF7400 (InterpHelpers.cpp)
+extern int AptBuildPathName(AptValue* pValue, EAStringC* pOut, int nMode);  // sub_82AF7400 (InterpHelpers.cpp)
 
 void AptActionInterpreter::getName(AptValue* pValue, EAStringC* pOut)
 {
     *pOut = "";   // EAStringC::operator= from the empty seed (console InitFromBuffer + assign)
-    AptBuildPathName(this, pValue, pOut, 1);   // the sub_82AF7400 path walk
+    AptBuildPathName(pValue, pOut, 1);   // the sub_82AF7400 path walk
 }
 
 void AptActionInterpreter::getName2(AptValue* pValue, EAStringC* pOut)
 {
     *pOut = "";
-    AptBuildPathName(this, pValue, pOut, 0);   // the sub_82AF7400 path walk
+    AptBuildPathName(pValue, pOut, 0);   // the sub_82AF7400 path walk
     if (pOut->GetLength() == 0)
         *pOut = "/";
 }
@@ -264,20 +263,21 @@ AptValue* AptActionInterpreter::getObject(AptValue* pScope, AptValue* pTarget, c
         return pScope;   // empty path -> the scope value itself (console returns the a1 it was handed)
 
     EAStringC  leaf;
-    AptValue*  pContext = 0;
+    AptValue*  pContext;   // uninitialised, as the reference writes it (AptActionInterpreter.cpp:989)
     // console sub_82B02F80(a1=scope, a2=target, a3=name, a4=&ctx, a5=&leaf): the parser
     // is a pure (scope, target) resolver -- the X360 reaches it with r3 == the SCOPE
     // value (it collapses scope == the implicit `this`), so pass pScope, not `this`.
     getContext(pScope, pTarget, pName, &pContext, leaf);
 
-    AptValue* pResult = 0;
+    // The reference (:993) accepts the child when its object-ness virtual (vtbl +0xC, ContainsNativeHashVirtual) answers
+    // true (ARTIST 0x82B07F7C..0x82B07F88 `lwz r11,0xc(r11) ; bctrl ; clrlwi.`) and ends in `return NULL`.
     if (pContext)
     {
         AptValue* pChild = pContext->findChild(&leaf, pTarget);   // findChild @0x82B01298 (AptValueFindChild.cpp)
-        if (pChild && pChild->getIsDefined() && pChild->getVtblIndex() == AptVFT_Object)
-            pResult = pChild;
+        if (pChild && pChild->ContainsNativeHashVirtual())
+            return pChild;
     }
-    return pResult;
+    return 0;
 }
 
 // ---------------------------------------------------------------------------

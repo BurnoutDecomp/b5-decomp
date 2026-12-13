@@ -28,6 +28,7 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptRenderItemDynamicText.h"
+#include "SDKs/EATech/include/Apt/AptCIH.h"                    // AptCIH::sEmptyAssetString
 #include "SDKs/EATech/include/Apt/AptCharacterDynamicText.h"   // authored text-field defaults
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"          // mpTextFormat (TextFormat object)
 #include "SDKs/EATech/include/Apt/AptTextFormat.h"              // the TextFormat record (sizeof for the pool free)
@@ -56,7 +57,6 @@
 //  &gAptFuncs (dword_8324E818) + 0x50 / + 0x4C == pfnDrawString / pfnDeallocateString, which ARTIST calls
 //  through the table with no null test: ~AptRenderItemDynamicText 0x82AEF8C4, Render 0x82AEFB28.)
 extern bool gAptDefaultTextMouseWheelEnabled;                                               // byte_8324E392
-extern intptr_t gAptEmptyTextRenderDataZID;                                                 // &unk_82F72DB0
 
 // ---------------------------------------------------------------------------
 // Factory ctor @0x82AEC0D0 -- base render item + the dynamic-text render-type flag,
@@ -175,9 +175,9 @@ AptRenderItemDynamicText::~AptRenderItemDynamicText()
         mpTextFormat = 0;                              // stw 0 -> +0x68
     }
 
-    if (mZID && mZID != gAptEmptyTextRenderDataZID)          // lwz 0x3C; the sentinel compare
+    if (mZID && mZID != &AptCIH::sEmptyAssetString)          // lwz 0x3C; the sentinel compare
     {
-        gAptFuncs.pfnDeallocateString(reinterpret_cast<AptAssetString>(mZID), 2);   // dword_8324E864(zid, 2)
+        gAptFuncs.pfnDeallocateString(mZID, 2);   // dword_8324E864(zid, 2)
         mZID = 0;                                            // stw 0 -> +0x3C
     }
     // mVarValue / mTextValue drop their string refs via their implicit dtors, then
@@ -204,10 +204,10 @@ AptRenderItem* AptRenderItemDynamicText::Clone(int nCreatedOnTick, bool bCopyExt
 // ---------------------------------------------------------------------------
 void AptRenderItemDynamicText::Render(AptRenderingContext* pCtx, AptMaskRenderOperation eOp, int nTick) const
 {
-    if (mZID && mZID != gAptEmptyTextRenderDataZID)
+    if (mZID && mZID != &AptCIH::sEmptyAssetString)
     {
         PushMatrices(pCtx, this);
-        gAptFuncs.pfnDrawString(reinterpret_cast<AptAssetString>(mZID), eOp, nTick);   // dword_8324E868
+        gAptFuncs.pfnDrawString(mZID, eOp, nTick);   // dword_8324E868
         PopMatrices(pCtx, this);
     }
 }
@@ -216,11 +216,11 @@ void AptRenderItemDynamicText::Render(AptRenderingContext* pCtx, AptMaskRenderOp
 // SetZID @0x82ADB578 -- swap the field's host render-data handle: release the old
 // one through the host hook (unless empty), then store the new one.
 // ---------------------------------------------------------------------------
-void AptRenderItemDynamicText::SetZID(intptr_t nZID)
+void AptRenderItemDynamicText::SetZID(AptAssetString lpZID)
 {
-    if (mZID && mZID != gAptEmptyTextRenderDataZID)
-        gAptFuncs.pfnDeallocateString(reinterpret_cast<AptAssetString>(mZID), 2);
-    mZID = nZID;
+    if (mZID && mZID != &AptCIH::sEmptyAssetString)
+        gAptFuncs.pfnDeallocateString(mZID, 2);
+    mZID = lpZID;
 }
 
 // ---------------------------------------------------------------------------

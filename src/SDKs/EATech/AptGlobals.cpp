@@ -40,6 +40,7 @@
 #include "SDKs/EATech/include/Apt/AptStd/AptMatrix.h"           // AptMatrix (identity)
 #include "SDKs/EATech/include/Apt/AptStd/AptCXForm.h"           // AptCXForm (null/identity)
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"         // EAStringC (interned strings)
+#include "SDKs/EATech/include/Apt/AptCIH.h"                     // AptCIH::sEmptyAssetString
 #include "eathread/eathread_storage.h"                          // EA::Thread::ThreadLocalStorage (gAptTargetTls)
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"       // AptActionInterpreter (VM singletons)
 #include "SDKs/EATech/include/Apt/AptValue/AptGCReleaseVector.h"// AptGCReleaseVector (gValuesToRelease)
@@ -331,7 +332,7 @@ const unsigned char* gpAptSavedInputCursor     = 0;
 int                  gnAptSavedInputStreamSize = 0;
 unsigned int         gnAptSavedInputFrame      = 0;
 unsigned int gAptDeferredReleaseCount = 0;  // ARTIST 0x8324E508
-intptr_t gAptEmptyTextRenderDataZID  = 0;   // pointer-width (matches the widened mZID)
+int AptCIH::sEmptyAssetString = -1;         // ARTIST 0x82F72DB0 (0xFFFFFFFF); reference AptCIH.cpp:115
 int gAptInputRecorderEnabled    = 0;   // dword_8324E518
 int gAptVMThreadId              = 0;   // dword_8324E500
 int gnAptActionFrameId          = 0;   // dword_8324E514

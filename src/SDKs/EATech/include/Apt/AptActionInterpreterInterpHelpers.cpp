@@ -312,36 +312,17 @@ bool AptActionInterpreter::SetVariableFallback(AptValue* pContext, const EAStrin
 void AptActionInterpreter::valueToObject(AptValue* pScope, AptValue* pTarget,
                                         AptValue* pValue, AptValue** ppOut)
 {
-    const AptVirtualFunctionTable_Indices eType = pValue->getVtblIndex();   // (*(v+4)<<25)>>25
-
-    // console: tag 0xC needs the defined bit; tag 0x25 is unconditional. Either way
-    // the value boxes its own object.
-    if ((eType == AptVFT_CharacterInstHandle && pValue->getIsDefined())
-        || eType == AptVFT_CIHNone)
-    {
-        *ppOut = pValue;            // console *a4 = a3 (the value), then return
-        return;
-    }
-
-    // console: this = (**(*a3 + 0xC))(a3) -- the object-ness probe (vtbl +0xC). On a
-    // non-null result the value itself is the designated object (the console stores
-    // r31 = the value, NOT the probe result).
-    if (pValue->ContainsNativeHashVirtual())
+    // The reference body (AptActionInterpreter.cpp:2334): a clip handle / CIHNone (isCIH) or a value whose object-ness
+    // virtual (vtbl +0xC) answers true is its own object; a defined string names a path and resolves through getObject;
+    // anything else leaves *ppOut alone (the reference's NOT_REACHED assert is compiled out of ARTIST: 0x82B08054 falls
+    // to the epilogue). ARTIST materialises isCIH() / isString() as 0/1 (`li r11,0 ; li r11,1 ; clrlwi.`).
+    if (pValue->isCIH() || pValue->ContainsNativeHashVirtual())
     {
         *ppOut = pValue;
-        return;
     }
-
-    // console LABEL after the probe: a DEFINED string value (tag 1 / boxed 33) names a
-    // path -- resolve it via getObject (its EAStringC lives at c_string()+8 = the
-    // embedded AptNativeString). Anything else designates no object.
-    if ((eType == AptVFT_StringValue || eType == AptVFT_StringObject) && pValue->getIsDefined())
+    else if (pValue->isString())
     {
-        AptString* const pStr = pValue->c_string();
-        // console: getObject(scope, target, c_string(value) + 8). getObject is a method
-        // on the interpreter, but it touches no interpreter member (a pure (scope,
-        // target) resolver), so the console reaches it with this == the scope value.
-        *ppOut = getObject(pScope, pTarget, pStr->GetInternalString());
+        *ppOut = getObject(pScope, pTarget, pValue->c_string()->GetInternalString());
     }
 }
 
@@ -436,8 +417,7 @@ void AptActionInterpreter::EnumerateMembers(AptValue* pScope, AptValue* pTarget)
 
             AptString* const pStr = AptString::Create("");           // console AptString::Create(&unk_820046A7)
             *pStr->GetInternalString() = pItem->mKey;                // console EAStringC::operator=(v12+2, key)
-            pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pStr;          // inlined stackPush slot
-            pStr->AddRef();                                          // console (**v12)(v12)
+            pInterp->stackPush(pStr);
         }
         // console: step to the next hash in the chain (the __proto__ link's hash).
         AptValue* const pProto = pHash->mp__Proto__;                 // *(v10 + 8)
@@ -460,8 +440,9 @@ void AptActionInterpreter::EnumerateMembers(AptValue* pScope, AptValue* pTarget)
 // "instance<idx>" name (which is also bound back into the parent's property hash so
 // the name sticks); the root contributes "_level<idx>".
 // ---------------------------------------------------------------------------
-int AptBuildPathName(AptActionInterpreter* /*pInterp*/,
-                                       AptValue* pValue, EAStringC* pOut, int nMode)
+// sub_82AF7400 takes (value, out, mode): ARTIST calls it with the value in r3 and no interpreter pointer
+// (getName 0x82AF7614, getName2 0x82AF7588).
+int AptBuildPathName(AptValue* pValue, EAStringC* pOut, int nMode)
 {
     const char* const szSep = nMode ? "." : "/";        // console v5 = a3 ? "." : "/"
 
@@ -470,7 +451,7 @@ int AptBuildPathName(AptActionInterpreter* /*pInterp*/,
     if (pParent)
     {
         // Recurse up to the root first (the console threads pOut through as a2).
-        AptBuildPathName(0, pParent, pOut, nMode);
+        AptBuildPathName(pParent, pOut, nMode);
 
         EAStringC& strName = pNode->mInstanceName;                 // console *(v3+8)
         if (strName.GetInternalSize() == 0)   // console: *(v3+8) == &unk_82F72FF8 (the empty sentinel)

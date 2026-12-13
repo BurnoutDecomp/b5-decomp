@@ -423,6 +423,12 @@ struct AptCIH : public AptValueGC
     // registered at startup). Static: the X360 takes no `this`. (Called by AptUpdateShutdown.)
     static void CleanNativeFunctions();   // @0x82AD6FB8
 
+    // The "unresolved / empty text render-data" sentinel: a dynamic-text field whose render-data handle is NULL or the
+    // address of this word has nothing resolved (reference AptCIH.h:558 `static int sEmptyAssetString`, defined
+    // `= -1` at AptCIH.cpp:115; ARTIST holds it at 0x82F72DB0 = 0xFFFFFFFF, and ProcessTextInst 0x82B076F0 compares
+    // the handle with its address, `addi r10,r10,0x2db0 ; cmplw`).
+    static int sEmptyAssetString;
+
     // ProcessTextInst @0x82B076F0 -- per-frame dynamic-text refresh. Only acts on a
     // dynamic-text node (char type tag 2). When the node is visible and its render-data
     // handle is unresolved (0 / the empty-text sentinel) or its text is dirty (state

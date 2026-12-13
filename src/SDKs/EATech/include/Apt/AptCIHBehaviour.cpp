@@ -1348,7 +1348,6 @@ void AptCIH::CleanNativeFunctions()
 // The "unresolved/empty text render-data handle" sentinel (console &unk_82F72DB0;
 // storage HOMED in AptGlobals.cpp). mZID equal to it (or 0) means the field has no
 // resolved render data yet. Mirrors AptRenderItemDynamicText.cpp.
-extern intptr_t gAptEmptyTextRenderDataZID;
 
 // ---------------------------------------------------------------------------
 // ProcessTextInst @0x82B076F0 -- refresh a dynamic-text node's baked render data.
@@ -1363,21 +1362,24 @@ extern intptr_t gAptEmptyTextRenderDataZID;
 // ---------------------------------------------------------------------------
 bool AptCIH::ProcessTextInst(AptCIH* /*pRoot*/)
 {
-    if (mpCharacterInst->GetTypeTag() != 2)   // (mTypeFlags & 0xFC000000) != 0x08000000
-        return false;
-
-    if (IsVisible())
+    // The reference AptCIH::ProcessTextInst nests the work under the dynamic-text test and returns 0 after it
+    // (ARTIST lays the `li r3,0` exit last, 0x82B0776C).
+    if (mpCharacterInst->GetTypeTag() == 2)   // (mTypeFlags & 0xFC000000) == 0x08000000
     {
-        AptRenderItemDynamicText* pTextItem =
-            static_cast<AptRenderItemDynamicText*>(mpCharacterInst->GetRenderItem());
-        const intptr_t nZID = pTextItem->mZID;
-        if (nZID == 0 || nZID == gAptEmptyTextRenderDataZID ||
-            (pTextItem->mStateFlags & 1u) == 0)
+        if (IsVisible())
         {
-            EnsureStringAllocated(mpDisplayListParent);   // (homed in AptCIHText.cpp)
+            AptRenderItemDynamicText* pTextItem =
+                static_cast<AptRenderItemDynamicText*>(mpCharacterInst->GetRenderItem());
+            const AptAssetString lpZID = pTextItem->mZID;
+            if (lpZID == 0 || lpZID == &AptCIH::sEmptyAssetString ||
+                (pTextItem->mStateFlags & 1u) == 0)
+            {
+                EnsureStringAllocated(mpDisplayListParent);   // (homed in AptCIHText.cpp)
+            }
         }
+        return true;
     }
-    return true;
+    return false;
 }
 
 // ---------------------------------------------------------------------------

@@ -57,8 +57,7 @@ void AptActionInterpreter::_FunctionAptActionSubString(AptActionInterpreter* pIn
     // nLength == 0 -> the empty string from Create("")
 
     pInterp->stackPop(3);
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pResult;
-    pResult->AddRef();
+    pInterp->stackPush(pResult);
 }
 
 // ---------------------------------------------------------------------------

@@ -87,8 +87,7 @@ void AptActionInterpreter::_FunctionAptActionGetVariable(AptActionInterpreter* p
                                              pName, 1, 1, 0);
 
     pInterp->stackPop();                                  // pop the name
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pResult;    // push the result (inlined stackPush)
-    pResult->AddRef();
+    pInterp->stackPush(pResult);
 }
 
 // ---------------------------------------------------------------------------

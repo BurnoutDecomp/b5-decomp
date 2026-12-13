@@ -37,8 +37,7 @@ void AptActionInterpreter::_FunctionAptActionPushZeroSetVar(AptActionInterpreter
                                                             LocalContextT* pContext)
 {
     AptInteger* pZero = AptInteger::Create(0);
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pZero;   // inlined stackPush
-    pZero->AddRef();
+    pInterp->stackPush(pZero);
     _FunctionAptActionSetVariable(pInterp, pContext);
 }
 
@@ -73,8 +72,7 @@ void AptActionInterpreter::_FunctionAptActionStringAdd(AptActionInterpreter* pIn
     pFirst->Append_ToString(pResult->GetInternalString());    // Append_ToString @0x82AF9668 (AptValueConvert.cpp)
     pSecond->Append_ToString(pResult->GetInternalString());
     pInterp->stackPop(2);
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pResult;
-    pResult->AddRef();
+    pInterp->stackPush(pResult);
 }
 #if defined(_XBOX) && defined(_MSC_VER)
 #pragma optimize("", on)
@@ -105,8 +103,7 @@ void AptActionInterpreter::_FunctionAptActionRandom(AptActionInterpreter* pInter
     }
     AptInteger* pResult = AptInteger::Create(nResult);
     pInterp->stackPop();
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pResult;
-    pResult->AddRef();
+    pInterp->stackPush(pResult);
 }
 
 // ARTIST 0x82AF3D34 also uses the short CR0 check for the allocation.

@@ -133,6 +133,5 @@ void AptActionInterpreter::_FunctionAptActionAdd2(AptActionInterpreter* pInterp,
         }
     }
 
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pResult;
-    pResult->AddRef();
+    pInterp->stackPush(pResult);
 }

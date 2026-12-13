@@ -54,7 +54,6 @@
 // homed in AptGlobals.cpp. mZID equal to it (or 0) means the field has no resolved
 // render data. Declared here (redundant extern is legal) so the SetZID sentinel
 // stores + the "has text" test read the same value the render-item TU does.
-extern intptr_t gAptEmptyTextRenderDataZID;   // &unk_82F72DB0
 
 // ---------------------------------------------------------------------------
 // AptResolveTextFieldFontName -- the text field's AUTHORED font name, resolved via
@@ -125,8 +124,8 @@ void AptCIH::EnsureStringAllocated(AptCIH* pParent)
     // If the field already holds a live host handle (not null / not the empty sentinel),
     // release it before we (re)allocate (X360: SetZID(item, 0) drops the old handle via
     // the release hook).
-    const intptr_t nOldZID = pItem->mZID;
-    if (nOldZID != 0 && nOldZID != gAptEmptyTextRenderDataZID)
+    const AptAssetString lpOldZID = pItem->mZID;
+    if (lpOldZID != 0 && lpOldZID != &AptCIH::sEmptyAssetString)
     {
         static_cast<AptRenderItemDynamicText*>(GetCharacterInst()->GetRenderItemWritable())
             ->SetZID(0);
@@ -154,7 +153,7 @@ void AptCIH::EnsureStringAllocated(AptCIH* pParent)
         //      cached layout scalars (X360 loc_82B0731C). ----
         AptRenderItemDynamicText* pWritable =
             static_cast<AptRenderItemDynamicText*>(GetCharacterInst()->GetRenderItemWritable());
-        pWritable->SetZID(gAptEmptyTextRenderDataZID);
+        pWritable->SetZID(&AptCIH::sEmptyAssetString);
 
         // Collapse the empty field's box ONLY when the field is auto-sized: the X360 tests
         // the packed dword IN PLACE -- `(*(v36+76) & 0x3C) != 0xC` -- i.e. the 4-bit box-
@@ -251,10 +250,9 @@ void AptCIH::EnsureStringAllocated(AptCIH* pParent)
 
         // The current host handle (carried so the host can reuse / free it); the empty
         // sentinel is passed as null.
-        params.pCurrString = (pItem->mZID == gAptEmptyTextRenderDataZID)
+        params.pCurrString = (pItem->mZID == &AptCIH::sEmptyAssetString)
                                  ? 0
-                                 : reinterpret_cast<AptAssetString>(
-                                       static_cast<intptr_t>(pItem->mZID));
+                                 : pItem->mZID;
 
         // The font NAME: from the TextFormat record's mFontName when a format is set
         // (the console's `+8` in this arm is the name BUFFER inside the EAStringC's
@@ -311,7 +309,7 @@ void AptCIH::EnsureStringAllocated(AptCIH* pParent)
         // BrnGuiAptRuntime.cpp), so it fits the int32 mZID without truncation.
         AptRenderItemDynamicText* pWritable =
             static_cast<AptRenderItemDynamicText*>(GetCharacterInst()->GetRenderItemWritable());
-        pWritable->SetZID(reinterpret_cast<intptr_t>(hHandle));
+        pWritable->SetZID(hHandle);
         AptRenderItemDynamicText* pItem2 =
             static_cast<AptRenderItemDynamicText*>(pTextInst->GetRenderItem());
 

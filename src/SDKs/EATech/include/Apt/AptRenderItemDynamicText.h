@@ -60,7 +60,7 @@ struct AptRenderItemDynamicText : public AptRenderItem
 {
     EAStringC mTextValue;             // [c:0x34] the displayed text
     EAStringC mVarValue;              // [c:0x38] the bound AS variable name
-    intptr_t  mZID;                   // [c:0x3C] pointer-width on x64 (XB1: void* @0x68)
+    AptAssetString mZID;              // [c:0x3C] the host render-data handle (XB1 GetZID returns void* const)
     uint32_t  mTextColor;             // [c:0x40]
     int32_t   mScroll;                // [c:0x44]
     union
@@ -137,11 +137,11 @@ struct AptRenderItemDynamicText : public AptRenderItem
     void SetScroll(int nScroll) { mScroll = nScroll; }         // @0x82AE1E88
 
     // ---- z id -------------------------------------------------------------
-    intptr_t GetZID() const { return mZID; }                   // @0x82AD5830 (facade reads mpRenderItem+0x3C; XB1 8-byte load)
+    AptAssetString GetZID() const { return mZID; }             // @0x82AD5830 (facade reads mpRenderItem+0x3C)
     // The facade SetZID (@0x82AE1E20) calls this OUT-OF-LINE render-item method;
     // body HOMED in AptRenderItemDynamicText.cpp (@0x82ADB578: release the old
     // handle through the host hook, then store the new one).
-    void SetZID(intptr_t nZID);                                 // (callee of AptCharacterTextInst::SetZID)
+    void SetZID(AptAssetString lpZID);                          // (callee of AptCharacterTextInst::SetZID)
 
     // ---- font -------------------------------------------------------------
     float GetFontSize() const { return mFontSize; }            // @0x82AD5910

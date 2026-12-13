@@ -31,8 +31,7 @@ void AptActionInterpreter::_FunctionAptActionDelete2(AptActionInterpreter* pInte
 
     pInterp->stackPop();                                          // pop the name
     AptInteger* pResult = AptInteger::Create(1);                  // delete -> true
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pResult;            // inlined stackPush
-    pResult->AddRef();
+    pInterp->stackPush(pResult);
 }
 
 // ---------------------------------------------------------------------------
@@ -57,6 +56,5 @@ void AptActionInterpreter::_FunctionAptActionDelete(AptActionInterpreter* pInter
 
     pInterp->stackPop(2);                                            // release name + object
     AptInteger* pResult = AptInteger::Create(1);                     // delete -> true
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pResult;               // inlined stackPush
-    pResult->AddRef();
+    pInterp->stackPush(pResult);
 }

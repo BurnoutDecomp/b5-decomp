@@ -509,15 +509,17 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_removeTextField(AptValue* pContext
 // ===========================================================================
 AptValue* AptCIHNativeFunctionHelper::sMethod_duplicateMovieClip(AptValue* pContext, int nArgCount)
 {
-    AptValue* const pNameValue = gAptActionInterpreter.stackAt(0);        // arg 0: new name
-    AptValue* const pInitObject = (nArgCount < 3)                                       // arg 2: optional init object
-        ? 0
-        : gAptActionInterpreter.stackAt(2);
-    const int nDepth = gAptActionInterpreter.stackAt(1)->toInteger();      // arg 1: AS depth
+    // The reference body (AptCIH.cpp:993) reads the three operands in order -- name, depth, optional init object --
+    // and converts the depth afterwards (ARTIST 0x82B0DF1C..0x82B0DF3C).
+    AptValue* pTarget = gAptActionInterpreter.stackAt(0);                    // arg 0: new name
+    AptValue* pDepth = gAptActionInterpreter.stackAt(1);                     // arg 1: AS depth
+    AptValue* pInitObject = (nArgCount >= 3) ? gAptActionInterpreter.stackAt(2) : 0;   // arg 2: optional init object
+    int nDepthInt;
 
-        return gAptActionInterpreter._doCloneSprite(
-                                              static_cast<AptCIH*>(pContext), 0, pContext,
-                                              pNameValue, nDepth + 0x4000, pInitObject);
+    nDepthInt = pDepth->toInteger();
+    return gAptActionInterpreter._doCloneSprite(
+                                          static_cast<AptCIH*>(pContext), 0, pContext,
+                                          pTarget, nDepthInt + 0x4000, pInitObject);
 }
 
 // ===========================================================================
@@ -531,8 +533,11 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_loadVariables(AptValue* pContext, 
 {
     if (nArgCount > 0)
     {
+        // The reference Apt source reads the argument first (AptValue *pUrl = stackAt(0)) and then builds the string:
+        // ARTIST loads the stack slot (0x82B09C54 lwz r3,-4(r10)) before it stores the empty sentinel (0x82B09C58).
+        AptValue* pUrl = gAptActionInterpreter.stackAt(0);
         EAStringC strURL;                                                     // the X360 &unk_82F72FF8 empty sentinel
-        gAptActionInterpreter.stackAt(0)->toString(&strURL);     // arg 0 -> the URL
+        pUrl->toString(&strURL);                                 // arg 0 -> the URL
         gAptActionInterpreter.loadVariables(pContext, 0, &strURL);
     }
     return gpUndefinedValue;

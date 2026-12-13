@@ -65,8 +65,7 @@ void AptActionInterpreter::_FunctionAptActionPushThis(AptActionInterpreter* pInt
 {
     AptString* pStr = AptString::Create("");          // console seed @0x820046A7 ("" -- overwritten below)
     *pStr->GetInternalString() = StringPool::saConstant[StringPool::KU_NAME_THIS];
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pStr;    // inlined stackPush
-    pStr->AddRef();
+    pInterp->stackPush(pStr);
 }
 
 // ---------------------------------------------------------------------------
@@ -77,8 +76,7 @@ void AptActionInterpreter::_FunctionAptActionPushGlobal(AptActionInterpreter* pI
 {
     AptString* pStr = AptString::Create("");          // console seed @0x820046A7 ("" -- overwritten below)
     *pStr->GetInternalString() = StringPool::saConstant[StringPool::KU_NAME_GLOBAL];
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pStr;
-    pStr->AddRef();
+    pInterp->stackPush(pStr);
 }
 
 // ---------------------------------------------------------------------------
@@ -89,8 +87,7 @@ void AptActionInterpreter::_FunctionAptActionPushThisVariable(AptActionInterpret
 {
     AptValue* pResult = pInterp->getVariable(pContext->mpCIH, pContext->mpPendingReleaseValue,
                                              &StringPool::saConstant[StringPool::KU_NAME_THIS], 1, 1, 0);
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pResult;
-    pResult->AddRef();
+    pInterp->stackPush(pResult);
 }
 
 // ---------------------------------------------------------------------------
@@ -109,8 +106,7 @@ void AptActionInterpreter::_FunctionAptActionGetTimer(AptActionInterpreter* pInt
                                                       LocalContextT* /*pContext*/)
 {
     AptInteger* pVal = AptInteger::Create(static_cast<int32_t>(gAptInputRecorderTag));   // dword_8324D820
-    pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pVal;
-    pVal->AddRef();
+    pInterp->stackPush(pVal);
 }
 
 // ---------------------------------------------------------------------------
@@ -292,25 +288,19 @@ void AptActionInterpreter::_FunctionAptActionPrevFrame(AptActionInterpreter* /*p
 void AptActionInterpreter::_FunctionAptActionPlay(AptActionInterpreter* /*pInterp*/,
                                                   LocalContextT* pContext)
 {
-    AptCIH* const pNode = pContext->mpCIH;
-    if (!pNode->getIsDefined())
-        return;
-
-    AptCharacterInst* const pInst = pNode->GetCharacterInst();
-    if (pInst->GetTypeTag() == KU_TYPETAG_LEVEL)
-        return;
-
-    AptValue* const pTarget = pContext->mpPendingReleaseValue;
-    if (pTarget && pTarget->isCIH())
+    // The reference body (AptActionInterpreter.cpp:3876): the run scope must be a defined, non-level node; the current
+    // target (when a clip) is played in preference to the scope, through SetIsPlaying.
+    AptCIH* pCurrentContext = pContext->mpCIH;
+    if (pCurrentContext->getIsDefined() && !pCurrentContext->IsLevelInst())
     {
-        AptCIH* const pTargetNode = static_cast<AptCIH*>(pTarget);
-        static_cast<AptCharacterSpriteInstBase*>(pTargetNode->GetCharacterInst())->mbIsPlaying = 1;
-        pTargetNode->SetDirtyState(true, true);
-    }
-    else if (pNode->isCIH())
-    {
-        static_cast<AptCharacterSpriteInstBase*>(pInst)->mbIsPlaying = 1;
-        pNode->SetDirtyState(true, true);
+        if (pContext->mpPendingReleaseValue && pContext->mpPendingReleaseValue->isCIH())
+        {
+            static_cast<AptCIH*>(pContext->mpPendingReleaseValue)->SetIsPlaying(true);
+        }
+        else if (pContext->mpCIH->isCIH())
+        {
+            pCurrentContext->SetIsPlaying(true);
+        }
     }
 }
 
@@ -340,18 +330,20 @@ void AptActionInterpreter::_FunctionAptActionStop(AptActionInterpreter* /*pInter
 void AptActionInterpreter::_FunctionAptActionCloneSprite(AptActionInterpreter* pInterp,
                                                          LocalContextT* pContext)
 {
-    AptValue* const pNameValue   = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2];
-    AptValue* const pParentValue = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 3];
-    const int       nDepth       = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1]->toInteger();
+    // The reference body (AptActionInterpreter.cpp:4998) reads the three operands in stack order (depth, target, source),
+    // converts the depth, clones, then pops with stackPop(3) (ARTIST 0x82B0DE74 calls stackPop, not the safe form).
+    AptValue* pDepth  = pInterp->stackAt(0);
+    AptValue* pTarget = pInterp->stackAt(1);
+    AptValue* pSource = pInterp->stackAt(2);
+    int nDepthInt = pDepth->toInteger();
 
     // AptActionInterpreter::_doCloneSprite (the AS duplicateMovieClip core; homed in
     // AptActionInterpreterInterpHelpers.cpp). Canonical signature (interpreter, AptCIH*
     // scope, AptValue* target, parent, name, depth, initObject=null).
-        // AptActionInterpreter::_doCloneSprite is now a member (declared in the header).
-        pInterp->_doCloneSprite(pContext->mpCIH, pContext->mpPendingReleaseValue,
-                            pParentValue, pNameValue, nDepth, 0);
+    pInterp->_doCloneSprite(pContext->mpCIH, pContext->mpPendingReleaseValue,
+                            pSource, pTarget, nDepthInt, 0);
 
-    pInterp->stackSafePop(3);   // console Burnout_X360_Artist_01e3_0(this, 3)
+    pInterp->stackPop(3);
 }
 
 // ---------------------------------------------------------------------------
@@ -366,7 +358,7 @@ void AptActionInterpreter::_FunctionAptActionRemoveSprite(AptActionInterpreter* 
     AptValue* const pTop = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];
     if (pTop->getIsDefined())
     {
-        AptValue* pResolved = 0;
+        AptValue* pResolved;   // uninitialised, as in the reference (ARTIST has no store before the call)
         pInterp->valueToObject(pContext->mpCIH, pContext->mpPendingReleaseValue,
                                            pTop, &pResolved);   // homed member (InterpHelpers.cpp)
         if (pResolved && pResolved->isCIH())
@@ -484,46 +476,63 @@ void AptActionInterpreter::_FunctionAptActionStopDragMovie(AptActionInterpreter*
 // climbs the display-list parent chain); any other path is resolved through getObject
 // (after trimming a trailing '/'). The resolved node is AddRef'd into the target slot.
 // ---------------------------------------------------------------------------
+namespace
+{
+    // The inline operand of SetTarget: one pointer to the path string (reference _AptActions.h:191 `char *szTarget`;
+    // ARTIST reloads it from the operand at every test, 0x82B093F4 / 0x82B09434).
+    struct AptAction_SetTarget
+    {
+        const char* szTarget;
+    };
+}
+
 void AptActionInterpreter::_FunctionAptActionSetTarget(AptActionInterpreter* pInterp,
                                                        LocalContextT* pContext)
 {
-    // Align the PC up to 4, read the inline string pointer, advance the PC by 4.
-    const unsigned char* const pAligned = reinterpret_cast<const unsigned char*>(
-        (reinterpret_cast<uintptr_t>(pContext->mpProgramCounter) + 3u) & ~static_cast<uintptr_t>(3u));   // ARTIST: align to 4
-    const char* const szPath = *reinterpret_cast<const char* const*>(pAligned);
-    pContext->mpProgramCounter = pAligned + 4;
+    // The reference body (AptActionInterpreter.cpp:8534): align the PC up to 4 with _TONEXTALIGNED (:108,
+    // `(pc + (EA_PLATFORM_PTR_SIZE-1)) & ~(EA_PLATFORM_PTR_SIZE-1)` on a uintptr_t, ARTIST 0x82B093E0 addi 3 /
+    // 0x82B093E8 rlwinm clear-low-2), read the operand through pData, advance past it. The casts are the reference's
+    // pointer-to-integer-and-back alignment of an instruction stream (bytecode operands are not typed storage).
+    pContext->mpProgramCounter = reinterpret_cast<const unsigned char*>(
+        (reinterpret_cast<uintptr_t>(pContext->mpProgramCounter) + 3u) & ~static_cast<uintptr_t>(3u));
+    // The operand struct overlays the aligned bytecode (reference :8538 `(AptAction_SetTarget *)pInstruction`, ARTIST
+    // 0x82B093F4 `lwz r4,0(r31)` reads its pointer).
+    const AptAction_SetTarget* pData = reinterpret_cast<const AptAction_SetTarget*>(pContext->mpProgramCounter);
+    pContext->mpProgramCounter += sizeof(AptAction_SetTarget);
 
-    if (szPath[0] == '\0')
+    if (pData->szTarget[0] == 0)
     {
         // empty path -> drop the current target.
         if (pContext->mpPendingReleaseValue)
             pContext->mpPendingReleaseValue->Release();
         pContext->mpPendingReleaseValue = 0;
-        return;
-    }
-
-    EAStringC strPath(szPath);   // console EAStringC::InitFromBuffer scratch (RAII Decrease)
-    AptValue* pTarget = 0;
-    if (szPath[0] == '/' || szPath[0] == '.')
-    {
-        // relative walk: each leading ".." climbs to the display-list parent.
-        AptCIH* pNode = pContext->mpCIH;
-        const char* pCursor = szPath;
-        while (pCursor[0] == '.' && pCursor[1] == '.' && pNode->GetDisplayListParent())
-        {
-            pCursor += 2;
-            pNode = pNode->GetDisplayListParent();
-        }
-        pTarget = pNode;
     }
     else
     {
-        strPath.TrimRight("/");
-        pTarget = pInterp->getObject(pContext->mpCIH, 0, &strPath);
-    }
+        EAStringC strTarget(pData->szTarget);   // console EAStringC::InitFromBuffer scratch (RAII Decrease)
+        AptValue* pTarget;
+        if (pData->szTarget[0] == '/' || pData->szTarget[0] == '.')
+        {
+            // relative walk: each leading ".." climbs to the display-list parent.
+            const char* p = pData->szTarget;
+            AptCIH* t = pContext->mpCIH;
+            while (p[0] == '.' && p[1] == '.' && t->GetDisplayListParent())
+            {
+                t = t->GetDisplayListParent();
+                p += 2;
+            }
+            pTarget = t;
+        }
+        else
+        {
+            strTarget.TrimRight("/");   // names can have a trailing '/'
+            pTarget = pInterp->getObject(pContext->mpCIH, 0, &strTarget);
+        }
 
-    pContext->mpPendingReleaseValue = pTarget;
-    pTarget->AddRef();   // console (**pTarget)(pTarget) -> vtbl[0] AddRef
+        pContext->mpPendingReleaseEnd = 0;
+        pContext->mpPendingReleaseValue = pTarget;
+        pTarget->AddRef();   // console (**pTarget)(pTarget) -> vtbl[0] AddRef
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -539,19 +548,22 @@ void AptActionInterpreter::_FunctionAptActionSetTarget2(AptActionInterpreter* pI
     EAStringC scratch;
     const EAStringC* const pPath = AptValue::Get_ToString(pTop, &scratch);
 
-    if (pPath->GetInternalSize() != 0)   // console: *(strData + 2) (m_uSize) != 0 -> non-empty path
-    {
-        AptValue* const pTarget =
-            pInterp->getObject(pContext->mpCIH, pContext->mpPendingReleaseValue, pPath);
-        pContext->mpPendingReleaseValue = pTarget;
-        pTarget->AddRef();   // console (**pTarget)(pTarget) -> vtbl[0] AddRef
-    }
-    else
+    // The reference tests the empty path first (AptActionInterpreter.cpp:4851 `if (0 == psBuf->Size())`) and the resolved
+    // target arm also clears pRemoveWithAt (ARTIST 0x82B08B1C stw 0xc(r31)); that arm is laid out last (0x82B08B08).
+    if (0 == pPath->GetInternalSize())   // console: *(strData + 2) (m_uSize) == 0 -> empty path
     {
         // empty path -> drop the current target.
         if (pContext->mpPendingReleaseValue)
             pContext->mpPendingReleaseValue->Release();
         pContext->mpPendingReleaseValue = 0;
+    }
+    else
+    {
+        AptValue* const pTarget =
+            pInterp->getObject(pContext->mpCIH, pContext->mpPendingReleaseValue, pPath);
+        pContext->mpPendingReleaseEnd = 0;
+        pContext->mpPendingReleaseValue = pTarget;
+        pTarget->AddRef();   // console (**pTarget)(pTarget) -> vtbl[0] AddRef
     }
 
     pInterp->stackPop();
@@ -567,35 +579,35 @@ void AptActionInterpreter::_FunctionAptActionSetTarget2(AptActionInterpreter* pI
 void AptActionInterpreter::_FunctionAptActionTargetPath(AptActionInterpreter* pInterp,
                                                         LocalContextT* pContext)
 {
+    // The reference body (AptActionInterpreter.cpp:6186) declares the path buffer first, then reads the operand and
+    // resolves it into an uninitialised pointer; getName is a static (value, out) call.
+    EAStringC sBuf;
     AptValue* const pTop = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];
 
-    AptValue* pResolved = 0;
+    AptValue* pResolved;
     pInterp->valueToObject(pContext->mpCIH, pContext->mpPendingReleaseValue,
                                        pTop, &pResolved);   // homed member (InterpHelpers.cpp)
 
     if (pResolved)
     {
-        EAStringC scratch;
         if (pResolved->isCIH())
         {
-            pInterp->getName(pResolved, &scratch);   // the slash/dot path of the node
+            pInterp->getName(pResolved, &sBuf);   // the slash/dot path of the node
         }
         else
         {
-            scratch = EAStringC("/");   // console InitFromBuffer(&unk_82143A2F == "/") -> scratch
+            sBuf = "";   // console InitFromBuffer(0x82143A2F, a NUL byte in the string pool) -> sBuf, as the reference's `sBuf = ""`
         }
 
-        AptString* pStr = AptString::Create("");    // console seed @0x820046A7 ("" -- overwritten below)
-        *pStr->GetInternalString() = scratch;
+        AptString* pStr = AptString::Create();    // reference form; console seed @0x820046A7 ("" -- overwritten below)
+        *pStr->GetInternalString() = sBuf;
         pInterp->stackPop();
-        pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pStr;   // inlined stackPush
-        pStr->AddRef();
+        pInterp->stackPush(pStr);
     }
     else
     {
         // not an object -> push `undefined`.
         pInterp->stackPop();
-        pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = gpUndefinedValue;   // console off_8324D814
-        gpUndefinedValue->AddRef();
+        pInterp->stackPush(gpUndefinedValue);
     }
 }

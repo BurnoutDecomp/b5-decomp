@@ -115,8 +115,7 @@ namespace
         const uint8_t nDictByte = *pContext->mpProgramCounter;
         ++pContext->mpProgramCounter;                       // advance past the byte
         AptValue* pValue = pInterp->mConstantPool.mppEntries[nDictByte];
-        pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop++] = pValue;   // inlined stackPush
-        pValue->AddRef();
+        pInterp->stackPush(pValue);
     }
 }
 
