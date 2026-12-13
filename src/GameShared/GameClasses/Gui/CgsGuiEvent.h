@@ -135,7 +135,11 @@ namespace CgsGui
             CgsModule::VariableEventQueue<BUFSIZE, ALIGN>::AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&lEvent), lEvent.GetEventType(), sizeof(T));
         }
-        void AddGuiEvent(const CgsModule::Event* lpEvent, s32 liType, s32 liSize);
+        // DecFIGS CgsGuiEvent.h:399 (and :436): forward the already-typed record to AddEvent.
+        void AddGuiEvent(const CgsModule::Event* lpEvent, s32 liType, s32 liSize)
+        {
+            CgsModule::VariableEventQueue<BUFSIZE, ALIGN>::AddEvent(lpEvent, liType, liSize);
+        }
         s32 GetFirstEvent(const CgsModule::Event** lppEvent, s32* lpiSize) const
         {
             return CgsModule::VariableEventQueue<BUFSIZE, ALIGN>::GetFirstEvent(lppEvent, lpiSize);
@@ -179,5 +183,7 @@ namespace CgsGui
 // ARTIST uses the18432-byte specialization; this wrapper adds no fields.
 namespace InputBuffer
 {
-    class GuiEventQueue : public CgsModule::VariableEventQueue<18432, 16> {};
+    // DWARF types the interpreter's internal queue GuiEventQueueBase<18432,16> (CgsEventInterpreterModule.h), whose
+    // AddGuiEvent ProcessOutEvents calls (0x8285E6DC), so the wrapper derives from the GUI queue base.
+    class GuiEventQueue : public CgsGui::GuiEventQueueBase<18432, 16> {};
 }

@@ -20,58 +20,6 @@
 #include <algorithm>                                       // std::find (KeyboardClosed's terminator scan)
 #include "GameSource/Gui/Flow/Screen/States/BrnCrashNavMapEvent.h"   // BrnGui::CrashNavMapEventKeyboardListener (its real home)
 
-namespace CgsGui
-{
-    // @ 0x824C0590 (CgsSaveLoad.h:305). Copy the wide-character string lpwSource into the
-    // ASCII buffer lpacDest, one byte per character. Two guards fire first, faithful to the
-    // X360 asserts:
-    //   1. a terminator must appear within luMaxLen wide characters (else "source string is
-    //      too long", baked CgsSaveLoad.h:307);
-    //   2. every wide character must be 7/8-bit (< 0x100), i.e. representable in one ASCII
-    //      byte (else "source string is not ascii", baked CgsSaveLoad.h:308).
-    // The copy then writes the low byte of each wide character until the source terminator,
-    // and null-terminates the destination. Wide reads are 16-bit (X360 lhz) -- wchar_t is a
-    // 16-bit code unit on both the X360 and the PC target.
-    void ConvertWideCharToAsciiSafe(char* lpacDest, const wchar_t* lpwSource, size_t luMaxLen)
-    {
-        // (1) require a terminator within luMaxLen units.
-        const wchar_t* lpEnd    = lpwSource + luMaxLen;
-        const wchar_t* lpScan   = lpwSource;
-        while (lpScan != lpEnd && *lpScan != 0)
-            ++lpScan;
-        CGS_ASSERT(lpScan != lpEnd, "source string is too long");
-
-        // (2) require every character to be representable as a single ASCII byte (< 0x100).
-        bool lbIsAscii = true;
-        if (*lpwSource != 0)
-        {
-            lbIsAscii = false;
-            for (const wchar_t* lpCheck = lpwSource; ; )
-            {
-                const u32 luChar = static_cast<u32>(static_cast<u16>(*lpCheck));
-                ++lpCheck;
-                if (luChar >= 0x100)
-                    break;
-                if (*lpCheck == 0)
-                {
-                    lbIsAscii = true;
-                    break;
-                }
-            }
-        }
-        CGS_ASSERT(lbIsAscii, "source string is not ascii");
-
-        // Copy the low byte of each character, then null-terminate.
-        const wchar_t* lpRead = lpwSource;
-        char*          lpWrite = lpacDest;
-        while (*lpRead != 0)
-        {
-            *lpWrite++ = static_cast<char>(*lpRead++);
-        }
-        *lpWrite = 0;
-    }
-}
-
 namespace BrnGui
 {
     // =================================================================================

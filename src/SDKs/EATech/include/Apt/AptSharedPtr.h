@@ -51,7 +51,13 @@ int AptSharedPtrIncRef(AptFile* pData);
 int AptSharedPtrDecRef(AptFile* pData);
 void AptSharedPtrDelete(AptFile* pData);   // void: 0x82AFAE70 leaves Deallocate's r3
 
-inline void AptSharedPtrDisposeDebugHook(const void* /*a1*/, int /*a2*/, const char* /*a3*/) {}
+// The loader lock bracketing AptSharedPtr<AptFile>::Dispose (AptSharedPtr.h:118 in DWARF). Both are empty out-of-line
+// functions on X360: ARTIST's inlined Dispose bodies call the folded blr 0x82AD5078 before and after the release
+// (0x8285 40B0 / 0x828540D4 in AptCallbackFile::LoadAnimation, 0x8284D16C / 0x8284D190 in the out-of-line copy), and the
+// PS3 body names the two callees (sub_81FE4C -> AptLoaderMutexLock(void), sub_821A2C -> AptLoaderMutexUnlock(void)).
+// Defined in AptLoader.cpp.
+void AptLoaderMutexLock();
+void AptLoaderMutexUnlock();
 
 // ---------------------------------------------------------------------------
 // off_8324D808 -- the DOGMA_PoolManager* that backs the AptSharedPtr<AptFile>
@@ -97,9 +103,23 @@ struct AptSharedPtr<AptFile>
         Dispose(oldp);
     }
 
-    // X360 @0x8284D158. Static: the asm takes the AptFile object pointer
-    // directly in r3 (no AptSharedPtr `this`).
-    static void Dispose(AptFile* pData);
+    // DWARF AptSharedPtr.h:118: header-inline, so every caller's unit expands it. X360 @0x8284D158 is the out-of-line copy
+    // the XDK kept for the Apt library's callers. Static: the asm takes the AptFile object pointer directly in r3 (no
+    // AptSharedPtr `this`).
+    static void Dispose(AptFile* tempData)
+    {
+        AptLoaderMutexLock();
+
+        if (tempData)
+        {
+            if (AptSharedPtrDecRef(tempData) == 0)
+            {
+                AptSharedPtrDelete(tempData);
+            }
+        }
+
+        AptLoaderMutexUnlock();
+    }
 
     // X360 @0x82AFD548. Reference-counted copy assignment.
     AptSharedPtr<AptFile>& operator=(const AptSharedPtr<AptFile>& rhs);

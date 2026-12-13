@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"         // CGS_ASSERT_STREAM_AT (the header-inline conversion's assert)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include <string.h>                                        // strlen
+#include <algorithm>                                       // std::find (ConvertWideCharToAsciiSafe's terminator search)
 
 // The assert path of the header-inline ConvertAsciiToWideCharSafe: ARTIST's copy 0x8284BC98 loads this spelling.
 #ifndef CGS_ARTIST_CGSSAVELOAD_H_FILE
@@ -131,16 +132,42 @@ namespace CgsGui
         virtual bool        LoadCifFile(ESaveLoadCif leCif, void** lppData, s32* lpiSize) = 0;
     };
 
-    // CgsSaveLoad.h:284/:272 -- true when the wide character(s) are representable in 7-bit
-    // ASCII. Defined out-of-line in this TU's .cpp companion family (not in scope here).
-    extern bool WideCharIsAscii(wchar_t lwChar);
-    extern bool WideCharIsAscii(const wchar_t* lpwString);
+    // CgsSaveLoad.h:272 / :284 -- true when the wide character(s) are representable in one ASCII byte (below 0x100).
+    // Header-inline in DWARF: no .cpp dump holds a body, and ARTIST expands both into ConvertWideCharToAsciiSafe
+    // (0x824C0690..0x824C0698: `li r9,0x100`, the unsigned compare, then the terminator test per character).
+    inline bool WideCharIsAscii(wchar_t c)
+    {
+        return c < 0x100;
+    }
 
-    // CgsSaveLoad.h:305 -- copy up to luMaxLen wide characters from lpwSource into the
-    // ASCII buffer lpacDest (the on-screen-keyboard listeners pass their fixed string
-    // buffer). The body lives in CgsSaveLoad.cpp; declared here so the CrashNav keyboard
-    // listeners can call it.
-    extern void ConvertWideCharToAsciiSafe(char* lpacDest, const wchar_t* lpwSource, size_t luMaxLen);
+    inline bool WideCharIsAscii(const wchar_t* lpcString)
+    {
+        while (*lpcString != 0)
+        {
+            // ARTIST advances the pointer right after loading the character (0x824C066C addi r11,r11,2, before the compare).
+            if (!WideCharIsAscii(*lpcString++))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // CgsSaveLoad.h:305 -- copy the wide-character string lpcSource into the ASCII buffer lpcTarget (the on-screen-keyboard
+    // listeners pass their fixed string buffer). Header-inline: ARTIST's copy 0x824C0590 asserts on this header's own
+    // path at lines 307 and 308 (0x82068DC0). The terminator search is DWARF's std::find<const wchar_t*, wchar_t>
+    // (_compile/BrnGuiUnity.cpp:6285), matched against the end of the liTargetSize window (0x824C05B0..0x824C05D0).
+    inline void ConvertWideCharToAsciiSafe(char* lpcTarget, const wchar_t* lpcSource, size_t liTargetSize)
+    {
+        CGS_ASSERT_STREAM_AT(std::find(lpcSource, lpcSource + liTargetSize, L'\0') != lpcSource + liTargetSize, "source string is too long", CGS_ARTIST_CGSSAVELOAD_H_FILE, 307);
+        CGS_ASSERT_STREAM_AT(WideCharIsAscii(lpcSource), "source string is not ascii", CGS_ARTIST_CGSSAVELOAD_H_FILE, 308);
+
+        while (*lpcSource != 0)
+        {
+            *lpcTarget++ = static_cast<char>(*lpcSource++);
+        }
+        *lpcTarget = 0;
+    }
 
     // CgsSaveLoad.h:326 -- the reverse of ConvertWideCharToAsciiSafe: copy the
     // null-terminated ASCII string lpacSource into the wide-character buffer lpwDest,

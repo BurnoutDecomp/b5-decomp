@@ -654,26 +654,26 @@ namespace CgsGui
     // AptData[1]/AptData[2] are the header's mpAptData / mpConstData; AptData (the header)
     // is threaded as a5 all the way to Fixup (LoadRenderingUnit reads AptData+12 = geometry).
     //
-    void AptCallbackFile::LoadAnimation(const char* lpacName, AptFilePtr context)
+    void AptCallbackFile::LoadAnimation(const char* lpcBaseName, AptFilePtr lpAsyncLoadContext)
     {
-        AptAux* lpAptAux = AptAuxPointer::mpAptAuxInst;
-        CGS_ASSERT_AT(lpAptAux != 0, "Invalid AptDataHandler in AptCallbackFile::LoadAnimation", CGS_ARTIST_FILE, 830);
+        // DWARF CgsAptAux.cpp:829 lpDataHandler (AptAux::GetDataHandler, header-inline: no test of the instance, as ARTIST's
+        // 0x82853E90 `addi r25,r11,0xc` shows), :832 lpAptDataHeader. The three asserts are streamed (lines 830 / 833 / 838:
+        // ARTIST 0x82853EC4 / 0x82853F70 / 0x8285401C) and print the base name, or <NULLSTRING> when it is null.
+        AptDataHandler* lpDataHandler = AptAuxPointer::mpAptAuxInst->GetDataHandler();
+        CGS_ASSERT_STREAM_AT(lpDataHandler != 0, "Invalid AptDataHandler in AptCallbackFile::LoadAnimation \"" << lpcBaseName << "\"", CGS_ARTIST_FILE, 830);
 
-        AptDataHeader* lpAptData = lpAptAux->mAptDataHandler.FindAptData(lpacName);
-        CGS_ASSERT_AT(lpAptData != 0,
-                   "Could not locate AptDataHeader in AptCallbackFile::LoadAnimation Check file has been loaded", CGS_ARTIST_FILE, 833);
+        AptDataHeader* lpAptDataHeader = lpDataHandler->FindAptData(lpcBaseName);
+        CGS_ASSERT_STREAM_AT(lpAptDataHeader != 0, "Could not locate AptDataHeader in AptCallbackFile::LoadAnimation \"" << lpcBaseName << "\" Check file has been loaded", CGS_ARTIST_FILE, 833);
 
-        CGS_ASSERT_AT(lpAptData->meCurrentState == AptDataHeader::E_APTDATASTATE_LOADED ||
-                   lpAptData->meCurrentState == AptDataHeader::E_APTDATASTATE_ACTIVE,
-                   "File not in a state to be loaded in AptCallbackFile::LoadAnimation", CGS_ARTIST_FILE, 838);
+        CGS_ASSERT_STREAM_AT(lpAptDataHeader->meCurrentState == AptDataHeader::E_APTDATASTATE_LOADED ||
+                   lpAptDataHeader->meCurrentState == AptDataHeader::E_APTDATASTATE_ACTIVE,
+                   "File not in a state that can be used by Apt in AptCallbackFile::LoadAnimation \"" << lpcBaseName << "\"", CGS_ARTIST_FILE, 838);
 
-        // ARTIST passes the resolved data and const chunks directly.
-        void* lpBase = reinterpret_cast<void*>(lpAptData->mpAptData);
-        void* lpConstFile = reinterpret_cast<void*>(lpAptData->mpConstData);
-
-        AptCompleteAnimationAsyncLoad(context, lpBase,
-            reinterpret_cast<AptConstFile*>(lpConstFile), lpAptData);
-        lpAptData->meCurrentState = AptDataHeader::E_APTDATASTATE_ACTIVE;
+        // ARTIST passes the header's data and const chunk words (header +4 / +8, 0x82854090 / 0x82854098) straight to the
+        // loader; AptDataHeader stores them as 32-bit words, so the pointer casts only reinterpret the stored addresses.
+        AptCompleteAnimationAsyncLoad(lpAsyncLoadContext, reinterpret_cast<void*>(lpAptDataHeader->mpAptData),
+            reinterpret_cast<AptConstFile*>(lpAptDataHeader->mpConstData), lpAptDataHeader);
+        lpAptDataHeader->meCurrentState = AptDataHeader::E_APTDATASTATE_ACTIVE;
     }
 
     // ---- Variable -----------------------------------------------------------

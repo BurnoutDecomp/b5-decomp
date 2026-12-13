@@ -45,6 +45,16 @@
 // which IsLoaded/Load rely on.)
 EA::Thread::Mutex MutexAptLoader;
 
+// PS3 AptLoaderMutexLock(void) / AptLoaderMutexUnlock(void) (sub_81FE4C / sub_821A2C): empty on X360, where ARTIST
+// folds both into the bare blr 0x82AD5078. They bracket AptSharedPtr<AptFile>::Dispose (AptSharedPtr.h).
+void AptLoaderMutexLock()
+{
+}
+
+void AptLoaderMutexUnlock()
+{
+}
+
 // ---------------------------------------------------------------------------
 // FileNameCompare @0x7E3E94 -- case-insensitive, slash-normalised ('\' == '/')
 // path equality. ARTIST compares the signed lengths in 0x82AD9D28 and normalizes

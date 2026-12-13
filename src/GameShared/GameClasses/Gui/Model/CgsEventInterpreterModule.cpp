@@ -234,29 +234,6 @@ void EventInterpreterModule::SetBlocking(const ObjectEventObserver* lpObjectEven
 }
 
 // ---------------------------------------------------------------------------------------
-// StopPriorityEventBlocking  @ 0x82847F08
-// Clear the blocking flag on the first priority observer that owns lpEventObserver and is
-// currently blocking. Returns true if one was cleared. (lpEventObserver must be non-null.)
-// ---------------------------------------------------------------------------------------
-bool EventInterpreterModule::StopPriorityEventBlocking(EventObserver* lpEventObserver)
-{
-    CGS_ASSERT_AT(lpEventObserver != 0, "lpEventObserver != NULL", CGS_ARTIST_FILE, 997);
-
-    const s32 liCount = mnNumberPriorityEventObservers;
-    for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
-    {
-        if (maPriorityEventObservers[liIndex].mpObserver == lpEventObserver &&
-            maPriorityEventObservers[liIndex].mbBlocking)
-        {
-            maPriorityEventObservers[liIndex].mbBlocking = false;
-            return true;
-        }
-    }
-
-    return false;
-}
-
-// ---------------------------------------------------------------------------------------
 // PreUpdateObservers  @ 0x82847C98  (virtual)
 // Forward PreWorldUpdate to every live plain observer, asserting none has a null observer.
 // ---------------------------------------------------------------------------------------
@@ -284,6 +261,20 @@ void EventInterpreterModule::UpdateObservers()
                              CGS_ARTIST_FILE, 276);
         lrSlot.mpObserver->Update();
     }
+}
+
+// ARTIST82858128 export hole. An absent priority slot returns false; a present
+// slot calls its real unregister body and returns true.
+bool EventInterpreterModule::UnregisterPriorityEvent(EventObserver* lpEventObserver,
+    s32 liEventType)
+{
+    CGS_ASSERT_AT(lpEventObserver != 0, "lpEventObserver != NULL", CGS_ARTIST_FILE, 552);
+    PriorityObjectEventObserver* lpPriorityObserver = 0;
+    FindPriorityObserverInEventObserverList(lpEventObserver, &lpPriorityObserver);
+    if (lpPriorityObserver == 0)
+        return false;
+    lpPriorityObserver->UnRegisterForEvent(liEventType);
+    return true;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -395,167 +386,148 @@ void EventInterpreterModule::ProcessInEvents(GuiEventInputQueue* lpCurrentEvents
 }
 
 // ---------------------------------------------------------------------------------------
-// ProcessOutEvents  @ 0x8285E1D0
-// Drain the outbound events each plain observer has queued (its StateInterface output queue,
-// at mpObserver+16) into a single large staging queue, then dispatch each by type:
-//   E_GUI_OUT_REGISTER_FOR_EVENT / UNREGISTER / PRIORITY_* / STOP_BLOCKING -> the matching
-//     interpreter API call;
-//   E_GUI_OUT_REQUEST_RESOURCE -> push onto the output buffer's resource queue;
-//   E_GUI_OUT_EVENT            -> push the boxed raw event onto the output buffer's event queue;
-//   E_GUI_OUT_VIEW_STATE       -> push the boxed raw event onto the output buffer's view queue;
-//   E_GUI_OUT_INTERNAL_EVENT   -> push the boxed raw event onto the interpreter's internal queue;
-//   anything else (only during pre-world-update) -> push onto the output event queue.
+// ProcessOutEvents  @ 0x8285E1D0 (CgsEventInterpreterModule.cpp:847, DWARF locals :850..:872, :882..:970)
+// Gather every plain observer's outbound queue into one large staging queue, then dispatch each
+// record by type: the E_GUI_OUT_REGISTER_FOR_EVENT .. STOP_BLOCKING records call the matching
+// interpreter API; REQUEST_RESOURCE / EVENT / VIEW_STATE / INTERNAL_EVENT forward the (boxed) event
+// to the output buffer's resource / event / view queue or the interpreter's internal queue; any
+// other type is forwarded to the output event queue before the world update and is an error after.
 // ---------------------------------------------------------------------------------------
-// Keep event dispatch separate from staging-queue traversal.
-__declspec(noinline) void EventInterpreterModule::ProcessOneOutEvent(
-    OutputBuffer* lpOutput, const CgsModule::Event* lpEvent, s32 liEventType,
-    s32 liEventSize, bool lbIsPreWorldUpdate)
+void EventInterpreterModule::ProcessOutEvents(OutputBuffer* lpOutput, bool lbIsPreWorldUpdate)
 {
-        switch (liEventType)
+    GuiStackEventQueue::GuiEventQueueLarge lOutEventQueue;
+    GuiStackEventQueue::GuiEventQueueLarge* lpObserverEventQueue;
+    s32 lnIndex;
+    ObjectEventObserver* lObjectEventObserver;
+    const CgsModule::Event* lpEvent;
+    s32 lpEventSize;
+    s32 liEventId;
+
+    lOutEventQueue.Construct();
+
+    for (lnIndex = 0; lnIndex < mnNumberEventObservers; ++lnIndex)
+    {
+        lObjectEventObserver = &maEventObservers[lnIndex];
+        CGS_ASSERT_STREAM_AT(lObjectEventObserver->mpObserver != 0, "Invalid Observer within an ObjectEventObserver", CGS_ARTIST_FILE, 861);
+
+        lpObserverEventQueue = lObjectEventObserver->mpObserver->GetOutputQueue();
+        CGS_ASSERT_STREAM_AT(lpObserverEventQueue != 0, "Invalid observer output Queue in EventInterpreterModule::ProcessOutEvents", CGS_ARTIST_FILE, 864);
+
+        lOutEventQueue.AppendGuiQueue(*lpObserverEventQueue);
+        lObjectEventObserver->mpObserver->ClearOutputQueue();
+    }
+
+    liEventId = lOutEventQueue.GetFirstEvent(&lpEvent, &lpEventSize);
+    while (lpEvent != 0)
+    {
+        switch (liEventId)
         {
         case E_GUI_OUT_REGISTER_FOR_EVENT:
         {
-            // serialised record: { s32 eventType@+0; EventObserver* observer@+4 }
-            const GuiEventRegisterForEvents* lpRecord =
-                reinterpret_cast<const GuiEventRegisterForEvents*>(lpEvent);
-            RegisterForEvent(lpRecord->lpEventObserver, lpRecord->miEventType);
+            const GuiEventRegisterForEvents* lpRegisterEvent = static_cast<const GuiEventRegisterForEvents*>(lpEvent);
+            RegisterForEvent(lpRegisterEvent->lpEventObserver, lpRegisterEvent->miEventType);
             break;
         }
         case E_GUI_OUT_UNREGISTER_FOR_EVENT:
         {
-            const GuiEventUnRegisterForEvents* lpRecord =
-                reinterpret_cast<const GuiEventUnRegisterForEvents*>(lpEvent);
-            UnRegisterForEvent(lpRecord->lpEventObserver, lpRecord->miEventType);
+            const GuiEventUnRegisterForEvents* lpUnRegisterEvent = static_cast<const GuiEventUnRegisterForEvents*>(lpEvent);
+            UnRegisterForEvent(lpUnRegisterEvent->lpEventObserver, lpUnRegisterEvent->miEventType);
             break;
         }
         case E_GUI_OUT_PRIORITY_REGISTER_FOR_EVENT:
         {
-            // X360 payload uses the event type at +0x0 and overrides at +0x4.
-            // The override count is at +0x964 and the observer is at +0x968.
-            const GuiEventPriorityRegisterForEvents* lpRecord =
-                reinterpret_cast<const GuiEventPriorityRegisterForEvents*>(lpEvent);
-            RegisterPriorityEvent(lpRecord->lpEventObserver, lpRecord->miEventType,
-                lpRecord->miEventTypeOverridden, lpRecord->muOverrideCount);
+            const GuiEventPriorityRegisterForEvents* lpRegisterEvent = static_cast<const GuiEventPriorityRegisterForEvents*>(lpEvent);
+            RegisterPriorityEvent(lpRegisterEvent->lpEventObserver, lpRegisterEvent->miEventType,
+                lpRegisterEvent->miEventTypeOverridden, lpRegisterEvent->muOverrideCount);
             break;
         }
         case E_GUI_OUT_PRIORITY_UNREGISTER_FOR_EVENT:
         {
-            const GuiEventPriorityUnRegisterForEvents* lpRecord =
-                reinterpret_cast<const GuiEventPriorityUnRegisterForEvents*>(lpEvent);
-            UnregisterPriorityEvent(lpRecord->lpEventObserver, lpRecord->miEventType);
+            const GuiEventPriorityUnRegisterForEvents* lpUnRegisterEvent = static_cast<const GuiEventPriorityUnRegisterForEvents*>(lpEvent);
+            UnregisterPriorityEvent(lpUnRegisterEvent->lpEventObserver, lpUnRegisterEvent->miEventType);
             break;
         }
         case E_GUI_OUT_PRIORITY_STOP_BLOCKING:
         {
-            const GuiEventPriorityStopBlocking* lpRecord =
-                reinterpret_cast<const GuiEventPriorityStopBlocking*>(lpEvent);
-            StopPriorityEventBlocking(lpRecord->lpEventObserver);
+            const GuiEventPriorityStopBlocking* lpUnblockingEvent = static_cast<const GuiEventPriorityStopBlocking*>(lpEvent);
+            StopPriorityEventBlocking(lpUnblockingEvent->lpEventObserver);
             break;
         }
         case E_GUI_OUT_REQUEST_RESOURCE:
         {
-            OutputBuffer::GuiEventQueueSmall* lpResourceQueue = lpOutput->GetResourceEventQueue();
-            CGS_ASSERT(lpResourceQueue != 0,
-                       "Invalid output queue in EventInterpreterModule::ProcessOutEvents");
-            lpResourceQueue->AddEvent(lpEvent, liEventType, liEventSize);
+            OutputBuffer::GuiEventQueueSmall* lpResourceOutQueue = lpOutput->GetResourceEventQueue();
+            CGS_ASSERT_STREAM_AT(lpResourceOutQueue != 0, "Invalid output queue in EventInterpreterModule::ProcessOutEvents", CGS_ARTIST_FILE, 920);
+            lpResourceOutQueue->AddGuiEvent(lpEvent, liEventId, lpEventSize);
             break;
         }
         case E_GUI_OUT_EVENT:
         {
-            OutputBuffer::GuiEventQueue* lpEventQueue = lpOutput->GetOutEventQueue();
-            CGS_ASSERT(lpEventQueue != 0,
-                       "Invalid output queue in EventInterpreterModule::ProcessOutEvents");
-            // The boxed raw event lives at lpEvent + offset-word (payload[2]).
-            const s32* lpPayload = reinterpret_cast<const s32*>(lpEvent);
-            const CgsModule::Event* lpRawEvent = reinterpret_cast<const CgsModule::Event*>(
-                reinterpret_cast<const u8*>(lpEvent) + lpPayload[2]);
-            CGS_ASSERT(lpRawEvent != 0,
-                       "Invalid raw event in EventInterpreterModule::ProcessOutEvents");
-            lpEventQueue->AddEvent(lpRawEvent, lpPayload[1], lpPayload[0]);
+            OutputBuffer::GuiEventQueue* lpOutEventQueue = lpOutput->GetOutEventQueue();
+            CGS_ASSERT_STREAM_AT(lpOutEventQueue != 0, "Invalid output queue in EventInterpreterModule::ProcessOutEvents", CGS_ARTIST_FILE, 930);
+            const GuiEventOut<GuiEvent<-1> >* lpOutEvent = static_cast<const GuiEventOut<GuiEvent<-1> >*>(lpEvent);
+            CGS_ASSERT_STREAM_AT(lpOutEvent->GetRawEvent() != 0, "Invalid raw event in EventInterpreterModule::ProcessOutEvents", CGS_ARTIST_FILE, 934);
+            lpOutEventQueue->AddGuiEvent(lpOutEvent->GetRawEvent(), lpOutEvent->miOutEventType, lpOutEvent->miOutEventSize);
             break;
         }
         case E_GUI_OUT_VIEW_STATE:
         {
-            OutputBuffer::GuiEventQueueLarge* lpViewQueue = lpOutput->GetViewEventQueue();
-            CGS_ASSERT(lpViewQueue != 0,
-                       "Invalid output queue in EventInterpreterModule::ProcessOutEvents");
-            const s32* lpPayload = reinterpret_cast<const s32*>(lpEvent);
-            const CgsModule::Event* lpRawEvent = reinterpret_cast<const CgsModule::Event*>(
-                reinterpret_cast<const u8*>(lpEvent) + lpPayload[2]);
-            CGS_ASSERT(lpRawEvent != 0,
-                       "Invalid raw event in EventInterpreterModule::ProcessOutEvents");
-            lpViewQueue->AddEvent(lpRawEvent, lpPayload[1], lpPayload[0]);
+            GuiStackEventQueue::GuiEventQueueLarge* lpViewOutQueue = lpOutput->GetViewEventQueue();
+            CGS_ASSERT_STREAM_AT(lpViewOutQueue != 0, "Invalid output queue in EventInterpreterModule::ProcessOutEvents", CGS_ARTIST_FILE, 944);
+            const GuiOutViewState<GuiEvent<-1> >* lpOutEvent = static_cast<const GuiOutViewState<GuiEvent<-1> >*>(lpEvent);
+            CGS_ASSERT_STREAM_AT(lpOutEvent->GetRawEvent() != 0, "Invalid raw event in EventInterpreterModule::ProcessOutEvents", CGS_ARTIST_FILE, 948);
+            lpViewOutQueue->AddGuiEvent(lpOutEvent->GetRawEvent(), lpOutEvent->miOutEventType, lpOutEvent->miOutEventSize);
             break;
         }
         case E_GUI_OUT_INTERNAL_EVENT:
         {
-            const s32* lpPayload = reinterpret_cast<const s32*>(lpEvent);
-            const CgsModule::Event* lpRawEvent = reinterpret_cast<const CgsModule::Event*>(
-                reinterpret_cast<const u8*>(lpEvent) + lpPayload[2]);
-            CGS_ASSERT(lpRawEvent != 0,
-                       "Invalid raw event in EventInterpreterModule::ProcessOutEvents");
-            mInternalEventQueue.AddEvent(lpRawEvent, lpPayload[1], lpPayload[0]);
+            const GuiOutInternalEvent<GuiEvent<-1> >* lpInternalEvent = static_cast<const GuiOutInternalEvent<GuiEvent<-1> >*>(lpEvent);
+            CGS_ASSERT_STREAM_AT(lpInternalEvent->GetRawEvent() != 0, "Invalid raw event in EventInterpreterModule::ProcessOutEvents", CGS_ARTIST_FILE, 958);
+            mInternalEventQueue.AddGuiEvent(lpInternalEvent->GetRawEvent(), lpInternalEvent->miOutEventType, lpInternalEvent->miOutEventSize);
             break;
         }
         default:
             if (lbIsPreWorldUpdate)
             {
-                OutputBuffer::GuiEventQueue* lpEventQueue = lpOutput->GetOutEventQueue();
-                CGS_ASSERT(lpEventQueue != 0,
-                           "Invalid output queue in EventInterpreterModule::ProcessOutEvents");
-                lpEventQueue->AddEvent(lpEvent, liEventType, liEventSize);
+                OutputBuffer::GuiEventQueue* lpOutEventQueue = lpOutput->GetOutEventQueue();
+                CGS_ASSERT_STREAM_AT(lpOutEventQueue != 0, "Invalid output queue in EventInterpreterModule::ProcessOutEvents", CGS_ARTIST_FILE, 970);
+                lpOutEventQueue->AddGuiEvent(lpEvent, liEventId, lpEventSize);
             }
             else
             {
-                CGS_FAIL(
-                    "Unexpected output event type in EventInterpreterModule::ProcessOutEvents");
+                CGS_FAIL_AT("Unexpected output event type in EventInterpreterModule::ProcessOutEvents", CGS_ARTIST_FILE, 975);
             }
             break;
         }
+
+        liEventId = lOutEventQueue.GetNextEvent(lpEvent, &lpEvent, &lpEventSize);
+    }
+
+    lOutEventQueue.Destruct();
 }
 
-void EventInterpreterModule::ProcessOutEvents(OutputBuffer* lpOutput, bool lbIsPreWorldUpdate)
+// ---------------------------------------------------------------------------------------
+// StopPriorityEventBlocking  @ 0x82847F08
+// DWARF places StopPriorityEventBlocking at CgsEventInterpreterModule.cpp:999, after ProcessOutEvents (:847): the XDK inlines only
+// bodies it has already seen, and ARTIST ProcessOutEvents calls it (0x8285E418).
+// Clear the blocking flag on the first priority observer that owns lpEventObserver and is
+// currently blocking. Returns true if one was cleared. (lpEventObserver must be non-null.)
+// ---------------------------------------------------------------------------------------
+bool EventInterpreterModule::StopPriorityEventBlocking(EventObserver* lpEventObserver)
 {
-    // The X360 staging queue is a CgsModule::VariableEventQueue<65536,16> (the large GUI queue);
-    // it gathers every observer's output queue then is drained by type below.
-    CgsModule::VariableEventQueue<65536, 16> lStagingQueue;
-    lStagingQueue.Construct();
+    CGS_ASSERT_AT(lpEventObserver != 0, "lpEventObserver != NULL", CGS_ARTIST_FILE, 997);
 
-    // Gather every observer's outbound queue into the staging queue. The X360 reaches each
-    // observer's queue at mpObserver+16 (its StateInterface's large output queue); accessed here
-    // by name through EventObserver::GetOutputEventQueue().
-    const s32 liObserverCount = mnNumberEventObservers;
-    for (s32 liObserver = 0; liObserver < liObserverCount; ++liObserver)
+    const s32 liCount = mnNumberPriorityEventObservers;
+    for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
     {
-        ObjectEventObserver& lrSlot = maEventObservers[liObserver];
-        CGS_ASSERT(lrSlot.mpObserver != 0, "Invalid Observer within an ObjectEventObserver");
-
-        GuiStackEventQueue::GuiEventQueueLarge* lpObserverOutQueue =
-            lrSlot.mpObserver->GetOutputEventQueue();
-        CGS_ASSERT(lpObserverOutQueue != 0,
-                   "Invalid observer output Queue in EventInterpreterModule::ProcessOutEvents");
-
-        lStagingQueue.Append(*lpObserverOutQueue);
-        lpObserverOutQueue->CgsModule::VariableEventQueue<65536, 16>::Clear();
+        if (maPriorityEventObservers[liIndex].mpObserver == lpEventObserver &&
+            maPriorityEventObservers[liIndex].mbBlocking)
+        {
+            maPriorityEventObservers[liIndex].mbBlocking = false;
+            return true;
+        }
     }
 
-    // The E_GUI_OUT_* records below are external serialised event blobs the GUI states packed
-    // into the variable event queue (each record's field offsets are baked by the producing
-    // StateInterface emitter, not by any C++ type visible here). They are read by word offset
-    // off the queue record exactly as the X360 does -- this is the documented serialised-blob
-    // exception, not a member-access offset hack.
-    const CgsModule::Event* lpEvent = 0;
-    s32 liEventSize = 0;
-    s32 liEventType = lStagingQueue.GetFirstEvent(&lpEvent, &liEventSize);
-
-    while (lpEvent != 0)
-    {
-        ProcessOneOutEvent(lpOutput, lpEvent, liEventType, liEventSize, lbIsPreWorldUpdate);
-
-        liEventType = lStagingQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize);
-    }
-
-    lStagingQueue.Destruct();
+    return false;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -789,20 +761,6 @@ s32 EventInterpreterModule::FindPriorityObserverInEventObserverList(
     }
 
     return lbFound ? liIndex : -1;
-}
-
-// ARTIST82858128 export hole. An absent priority slot returns false; a present
-// slot calls its real unregister body and returns true.
-bool EventInterpreterModule::UnregisterPriorityEvent(EventObserver* lpEventObserver,
-    s32 liEventType)
-{
-    CGS_ASSERT_AT(lpEventObserver != 0, "lpEventObserver != NULL", CGS_ARTIST_FILE, 552);
-    PriorityObjectEventObserver* lpPriorityObserver = 0;
-    FindPriorityObserverInEventObserverList(lpEventObserver, &lpPriorityObserver);
-    if (lpPriorityObserver == 0)
-        return false;
-    lpPriorityObserver->UnRegisterForEvent(liEventType);
-    return true;
 }
 
 }

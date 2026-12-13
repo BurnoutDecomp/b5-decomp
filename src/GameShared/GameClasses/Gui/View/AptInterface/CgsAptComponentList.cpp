@@ -1,6 +1,7 @@
 #include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptComponentList.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT, CgsDev::Assert::Begin/Fire/EndAssert
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"       // CgsCore::StrCpy (SetName)
 
 // CgsGui::AptComponentList accessors, reconstructed from BURNOUT_X360_ARTIST.XEX.
 // This TU (class:CgsGui::AptComponentList) bodies the parallel-array accessors the
@@ -46,21 +47,12 @@ namespace CgsGui
     // CgsAptCommunicator.h:158..232 and ARTIST inlines them into the callers.
 
     // Store the component's name text into its maacName row (AddNewAptComponent
-    // @0x82849B88 calls it after the duplicate check). Bounds-asserted like the
-    // sibling setters; NUL-guaranteed at the buffer edge.
-    void AptComponentList::SetName(s32 liComponent, const char* lpacName)
+    // @0x82849B88 calls it after the duplicate check). ARTIST 0x82846DE8 makes no index test: the whole body is the
+    // inlined CgsCore::StrCpy (CgsStringUtils.h:65, whose assert prints the name, 256 = the row size and the length;
+    // 0x82846E2C), copying into the row at this + 0x8D00 + liComponent * 256.
+    void AptComponentList::SetName(s32 liComponent, const char* lpcName)
     {
-        CGS_ASSERT(liComponent >= 0, "Invalid Component Index");
-        CGS_ASSERT(liComponent < KU_MAX_COMPONENTS, "Invalid Component Index");
-
-        char* lpacDest = maacName[liComponent];
-        s32 li = 0;
-        if (lpacName != 0)
-        {
-            for (; lpacName[li] != 0 && li < KI_COMPONENT_NAME_LENGTH - 1; ++li)
-                lpacDest[li] = lpacName[li];
-        }
-        lpacDest[li] = 0;
+        CgsCore::StrCpy(maacName[liComponent], KI_COMPONENT_NAME_LENGTH, lpcName);
     }
 
     // @ 0x8284E1F0 : copy the full per-component record from slot liFrom into slot

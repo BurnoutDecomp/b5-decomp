@@ -298,7 +298,7 @@ namespace CgsGui
         // completion (AptCompleteAnimationAsyncLoad -> AptLoader::CompleteLoad -> Resolve ->
         // Fixup) with the header's mpAptData/mpConstData and the AptDataHeader (a5). The handle
         // is an owning by-value parameter; the native ABI passes its address in r4.
-        void LoadAnimation(const char* lpacName, AptFilePtr context);
+        void LoadAnimation(const char* lpcBaseName, AptFilePtr lpAsyncLoadContext);
     }
 
 

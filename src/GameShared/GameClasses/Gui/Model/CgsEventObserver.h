@@ -31,13 +31,17 @@ namespace CgsGui
         virtual void PreWorldUpdate();
         virtual void Update();
 
-        // EXTENSION: named access to the observer's outbound event queue (its StateInterface's
-        // large output queue). The interpreter's ProcessOutEvents reaches this queue (the X360
-        // reads it at this+16, i.e. mStateInterface.mOutEventQueue) to drain each observer's
-        // emitted events; exposing it by name avoids an offset reinterpret_cast at the call site.
-        GuiStackEventQueue::GuiEventQueueLarge* GetOutputEventQueue()
+        // DWARF CgsEventObserver.h:123 / :138, header-inline: the observer's outbound event queue (its StateInterface's
+        // large output queue, this + 0x10 on ARTIST) and its clearing, which ProcessOutEvents (0x8285E1D0) calls out of
+        // line into VariableEventQueue<65536,16>::Clear (0x8284D598).
+        GuiStackEventQueue::GuiEventQueueLarge* GetOutputQueue()
         {
             return mStateInterface.GetOutputEventQueue();
+        }
+
+        void ClearOutputQueue()
+        {
+            GetOutputQueue()->Clear();
         }
 
     protected:

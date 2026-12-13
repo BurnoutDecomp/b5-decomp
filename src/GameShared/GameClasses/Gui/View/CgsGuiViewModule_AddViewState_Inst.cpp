@@ -34,18 +34,24 @@ namespace CgsGui
     void ViewModule::AddViewState(const GuiEventQueueBase<BUFSIZE, ALIGN>* lpGuiEvents,
                                   ViewIO::InputBuffer* lpInput)
     {
-        CGS_ASSERT(lpGuiEvents != 0,
-                   "Invalid gui queue pointer in ViewModule::AddViewState");
-        CGS_ASSERT(lpInput != 0,
-                   "ViewModule is most likely not locked for output in ViewModule::AddViewState");
+        // ARTIST 0x82859E68 / 0x82859EC8: streamed asserts at CgsGuiViewModule.cpp:1084 / :1086.
+        CGS_ASSERT_STREAM_AT(lpGuiEvents != 0,
+                   "Invalid gui queue pointer in ViewModule::AddViewState", CGS_ARTIST_FILE_CGSGUIVIEWMODULE_CPP, 1084);
+        CGS_ASSERT_STREAM_AT(lpInput != 0,
+                   "ViewModule is most likely not locked for output in ViewModule::AddViewState", CGS_ARTIST_FILE_CGSGUIVIEWMODULE_CPP, 1086);
 
         ViewIO::InputBuffer::ViewStateQueue& lrViewStateQueue = lpInput->GetViewStateQueue();
 
         bool lbAppended = false;
-        if (lrViewStateQueue.AppendSafe(*lpGuiEvents))
-            lbAppended = true;
-        else
+        // ARTIST lays the failure arm out first (0x82859F3C bne to the `li r24,1` arm at 0x82859F4C).
+        if (!lrViewStateQueue.AppendSafe(*lpGuiEvents))
+        {
             lrViewStateQueue.OutputQueueContents();
+        }
+        else
+        {
+            lbAppended = true;
+        }
 
         CGS_ASSERT_AT(lbAppended,
                    "lpInput->GetViewStateQueue()->AppendGuiQueueSafe( *lpGuiViewStateQueue )", CGS_ARTIST_FILE_CGSGUIVIEWMODULE_CPP, 1088);

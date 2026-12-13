@@ -137,7 +137,12 @@ namespace CgsGui
         bool RegisterPriorityEvent(EventObserver* lpEventObserver, s32 liEventType,
                                    const s32* lpaEventOverrides, u32 luOverrideCount);
         bool StopPriorityEventBlocking(EventObserver* lpEventObserver);
-        bool UnregisterPriorityEvent(EventObserver* lpEventObserver, s32 liEventType);
+        // Inlining directive, verified baseline (D19 amendment 2026-12-04). ARTIST keeps UnregisterPriorityEvent out of line
+        // (128 B at 0x82858128) and ProcessOutEvents calls it at 0x8285E408; the XDK inlines the 128-byte body into that
+        // 1.5 KB caller (1588 B, 70.4) whatever the definition order (tried: before ProcessInEvents, DWARF line 550, and
+        // after the caller). Satisfies ProcessOutEvents 0x8285E1D0 (exact at 1516 B). Replace by a faithful form once one
+        // passes both checks.
+        __declspec(noinline) bool UnregisterPriorityEvent(EventObserver* lpEventObserver, s32 liEventType);
 
         // The override mask carried by a priority registration: which event ids this entry
         // suppresses while it is the active priority owner. @ 0x8284E870 (sMapEntry ctor).
@@ -255,8 +260,6 @@ namespace CgsGui
 
         void ProcessInEvents(GuiEventInputQueue* lpCurrentEvents);
         void ProcessOutEvents(OutputBuffer* lpOutput, bool lbIsPreWorldUpdate);
-        __declspec(noinline) void ProcessOneOutEvent(OutputBuffer* lpOutput,
-            const CgsModule::Event* lpEvent, s32 liEventType, s32 liEventSize, bool lbIsPreWorldUpdate);
 
         // True iff some plain observer owns liEvent as a priority event; on a hit, the owning
         // slot's observer pointer is written through lppOwnerObserver (via FindObserver...).

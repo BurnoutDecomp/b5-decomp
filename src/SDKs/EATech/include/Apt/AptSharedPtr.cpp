@@ -31,20 +31,6 @@
 // The two out-of-line helpers and the bracketing debug hook are FLAGGED in the
 // header (un-homed / not recoverable). Store + branch order preserved.
 // ---------------------------------------------------------------------------
-void AptSharedPtr<AptFile>::Dispose(AptFile* pData)
-{
-    AptSharedPtrDisposeDebugHook(pData, 0, 0);
-
-    if (pData)
-    {
-        int count = AptSharedPtrDecRef(pData);
-        if (!count)
-            AptSharedPtrDelete(pData);
-    }
-
-    AptSharedPtrDisposeDebugHook(0, 0, 0);
-}
-
 // ---------------------------------------------------------------------------
 // AptSharedPtr<AptFile>::operator=(const AptSharedPtr<AptFile>&)  @0x82AFD548
 //
