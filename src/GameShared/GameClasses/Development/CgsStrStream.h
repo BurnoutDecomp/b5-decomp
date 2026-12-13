@@ -2,6 +2,10 @@
 
 #include "types.hpp"
 #include "rw/core/stdc/stdc.h"
+// rwcore before rwmath, as CgsCore.h parses libcore.h and then libmath.h (CgsCore.h:28-29): the resource header holds
+// rw::BASERESOURCE_BASERESOURCETYPENAMES (DWARF resourcetarget.h:55), which the unit emits ahead of the rwmath
+// constants (ARTIST 0x820DE370..0x820DE380, then SMALL_FLOAT at 0x820DE388 in the CgsFont unit).
+#include "rw/rwcore_structs.h"
 #include "SDKs/EATech/include/rw/math/vpu/vector4.h"
 #include "rw/math/vpu/types.h"   // rw::math::vpu::Matrix44Affine (operator<<(Matrix44Affine), DWARF CgsStrStream.h:1119)
 

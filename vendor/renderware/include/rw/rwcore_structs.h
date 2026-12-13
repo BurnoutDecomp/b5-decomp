@@ -177,6 +177,16 @@ struct Resource : public BaseResources<KU_RESOURCE_LANE_COUNT> {
     void*& GetDisposableResource() { return m_baseResources[1]; }
     void* GetDisposableUninitializedResource() const { return m_baseResources[4]; }
     void*& GetDisposableUninitializedResource() { return m_baseResources[4]; }
+
+    // DWARF resourcetarget.h:429 / :440 / :450: the three static lane helpers, header-inline members of Resource.
+    // GetBaseResourceTypeName indexes BASERESOURCE_BASERESOURCETYPENAMES, a namespace-scope const array, so every
+    // unit that parses this class emits the five-pointer table into its .rdata, ahead of the rwmath constants
+    // (ARTIST 0x82000B7C..0x82000B90 in the first unit, 0x820DE370..0x820DE384 in CgsFontUnity: five pointers to
+    // the type names, then the 0xFFFFFFFF word, then SMALL_FLOAT). The lane numbers are the Xenon ones above:
+    // 3 and 4 are uninitialized, 1 and 4 are disposable.
+    static const char* GetBaseResourceTypeName(uint32_t luIndex) { return BASERESOURCE_BASERESOURCETYPENAMES[luIndex]; }
+    static bool IsBaseResourceTypeUninitialized(uint32_t luIndex) { return (luIndex == 3) || (luIndex == 4); }
+    static bool IsBaseResourceTypeDisposable(uint32_t luIndex) { return (luIndex == 1) || (luIndex == 4); }
 };
 RW_SIZE_ASSERT(rw::Resource, 40);
 
