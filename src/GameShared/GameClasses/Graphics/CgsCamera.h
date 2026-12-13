@@ -322,9 +322,8 @@ namespace CgsGraphics
         f32      m_nearClipPlane;
         f32      m_farClipPlane;
 
-        // Pad to the 368-byte (0x170) attested sizeof / 16-byte alignment (copied tail +0x160 + 4
-        // == 356 rounded up to 368). +0x164..0x16F == 12 bytes.
-        u8       mPad164[12];
+        // No member follows maProjectionScalars (DWARF lists none): the 368-byte (0x170) attested sizeof is the 16-byte
+        // alignment padding after +0x164, which the compiler-generated copies (ARTIST 0x823C51D0 / 0x82218ED0) do not copy.
     };
 
 #ifndef NDEBUG
