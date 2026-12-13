@@ -792,25 +792,93 @@ namespace BrnGui
     // ---------------------------------------------------------------------------------------
     void ShowtimeInstantResultsState::HandleIncomingEvents()
     {
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
+        // DWARF cpp:334..:336: plain locals, no initialisers (ARTIST stores nothing to the two out-parameters
+        // before GetFirstEvent), and the queue read through mpInGuiEventQueue at every use.
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
-        for (s32 liEventType = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventType = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        while (lpEvent != 0)
         {
             // The X360 re-reads meCurrentState at the top of every iteration and stops
             // dispatching once the state has been invalidated (OnLeave ran).
             if (meCurrentState == E_RESULTS_STATE_INVALID)
                 break;
 
-            switch (liEventType)
+            // Case groups in DWARF's line order (lpCacheEvent :348, lpStopMode :369, :390, lpNetworkSplashEvent
+            // :411, lShowHideHud :434, lpGuiCache :446); ARTIST lays the dense table arms (64, 21, 44) out first,
+            // then 81, then 322, 269, 109.
+            switch (liEventId)
             {
+            case KI_EVENT_GUI_CACHE:
+            {
+                const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);   // DWARF cpp:348
+                // Latched ONCE: the X360 guards the whole arm on `if (!mpGuiCache)`.
+                if (mpGuiCache == 0)
+                {
+                    CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer,
+                               "Invalid cache in "
+                               "ShowtimeInstantResultsState::UpdateLoadingScreen", CGS_ARTIST_FILE, 349);
+
+                    mpGuiCache = lpCacheEvent->mpCachePointer;
+
+                    // X360: memcpy(&mResults, (u8*)cache + 40552, 192), the cache pointer read from the event
+                    // again (0x824D5CDC `lwz r11,0(r27)`; the PS3 body reads it from the event too). Expressed as
+                    // the struct copy it is, so no offset arithmetic survives into the C++.
+                    mResults = lpCacheEvent->mpCachePointer->GetOfflinePostEventData();
+
+                    // Seed the crash-extension clock from the session's live crash count, so
+                    // the first TickSubstateAndEndIfDone only extends on a NEW crash.
+                    // The store order is ARTIST's (0x824D5CFC.. stw 0xb50 then 0xb4c; the PS3 body the same).
+                    miCrashExtensionsRemaining = KI_NUM_CRASH_EXTENSIONS_ALLOWED;
+                    miLastCrashedCars          = mpGuiCache->GetShowTimeCarsCrashed();
+                }
+                break;
+            }
+
             case KI_EVENT_APT_TRIGGER:
                 HandleAptTriggers(
                     reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent));
                 break;
+
+            case 6:   // CgsGui::GuiEventControllerInputPressed: observed, no handler. ARTIST's jump table
+                      // (0x824D5B70 `addi r11,r3,-6 ; cmplwi 0x3a`) spans ids 6..64, so the source holds a label for 6.
+                // STUCK: ARTIST emits a jump table over 6..64 only when label 6 has a body that later folds to the
+                // loop step (toy compiles, msgs/gui-r58-toy9/10.py: an empty `break` merges with the default and
+                // the dense group becomes a compare chain, 1,168 B against ARTIST's 1,420 B). The body is not
+                // recoverable from DWARF's call list or the PS3 build, so none is invented here.
+                break;
+
+            case KI_EVENT_STOP_MODE:
+            {
+                // Two BYTES in the record distinguish a disconnect-driven stop from a normal
+                // one (DWARF lpStopMode :369, GuiEventStopMode). The reads are lbz at +0xA then +9
+                // (0x824D5E08 / 0x824D5E14).
+                const GuiEventStopMode* lpStopMode = static_cast<const GuiEventStopMode*>(lpEvent);
+                if (lpStopMode->mbAbortDueToDisconnects || lpStopMode->mbIsLastRound)
+                {
+                    if ((CgsDev::Message::gxMessageFilterFlags
+                         & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                    {
+                        *CgsDev::Log::gpDebugPrint
+                            << "\n\nONLINE SHOWTIME INSTANT RESULTS: STOP MODE "
+                               "(DUE TO DISCONNECT) RECEIVED\n\n";
+                    }
+                    SendStateEvent("DISCONNECT");
+                }
+                else
+                {
+                    if ((CgsDev::Message::gxMessageFilterFlags
+                         & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                    {
+                        *CgsDev::Log::gpDebugPrint
+                            << "\n\nONLINE SHOWTIME INSTANT RESULTS: STOP MODE "
+                               "(NORMAL) RECEIVED\n\n";
+                    }
+                    TriggerExitResults();
+                }
+                break;
+            }
 
             case KI_EVENT_NETWORK_DISCONNECT:
                 CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 390);                         // cpp:390
@@ -824,26 +892,20 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_EVENT_GUI_CACHE:
-                // Latched ONCE: the X360 guards the whole arm on `if (!mpGuiCache)`.
-                if (mpGuiCache == 0)
+            case KI_EVENT_SHOWTIME_SWITCH:
+            {
+                // Re-post the splash state on the OUT queue so the mode manager sees it, but only
+                // for the one sub-state the screen forwards (STOP -> FINISHED).
+                const GuiEventNetworkSplashEvent* lpNetworkSplashEvent =
+                    reinterpret_cast<const GuiEventNetworkSplashEvent*>(lpEvent);   // DWARF cpp:411
+                if (lpNetworkSplashEvent->meSplashState == GuiEventNetworkSplashEvent::E_SPLASH_STATE_STOP)
                 {
-                    CGS_ASSERT_STREAM_AT(*reinterpret_cast<GuiCache* const*>(lpEvent),
-                               "Invalid cache in "
-                               "ShowtimeInstantResultsState::UpdateLoadingScreen", CGS_ARTIST_FILE, 349);
-
-                    mpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-
-                    // X360: memcpy(&mResults, (u8*)cache + 40552, 192). Expressed as the
-                    // struct copy it is, so no offset arithmetic survives into the C++.
-                    mResults = mpGuiCache->GetOfflinePostEventData();
-
-                    // Seed the crash-extension clock from the session's live crash count, so
-                    // the first TickSubstateAndEndIfDone only extends on a NEW crash.
-                    miLastCrashedCars          = mpGuiCache->GetShowTimeCarsCrashed();
-                    miCrashExtensionsRemaining = KI_NUM_CRASH_EXTENSIONS_ALLOWED;
+                    GuiEventNetworkSplashEvent lFinishedSplashEvent;   // DWARF cpp:416
+                    lFinishedSplashEvent.meSplashState = GuiEventNetworkSplashEvent::E_SPLASH_STATE_FINISHED;
+                    mpStateInterface->OutputGuiEvent(lFinishedSplashEvent);
                 }
                 break;
+            }
 
             case KI_EVENT_CAR_SELECT_START:
             {
@@ -874,7 +936,7 @@ namespace BrnGui
                 CGS_ASSERT_AT(mpStateInterface, "mpStateInterface", CGS_ARTIST_FILE, 450);             // cpp:450
                 CGS_ASSERT_AT(mpStateInterface->GetAccessPointers(),
                            "mpStateInterface->GetAccessPointers()", CGS_ARTIST_FILE, 451);          // cpp:451
-                GuiCache* lpGuiCache = mpStateInterface->GetAccessPointers()->GetGuiCache();
+                GuiCache* lpGuiCache = mpStateInterface->GetAccessPointers()->GetGuiCache();   // DWARF cpp:446
                 CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_FILE, 453);                         // cpp:453
 
                 if (lpGuiCache->GetGameMode()
@@ -890,65 +952,11 @@ namespace BrnGui
                 break;
             }
 
-            case KI_EVENT_SHOWTIME_SWITCH:
-                // Re-post the switch on the OUT queue so the mode manager sees it, but only
-                // for the one sub-type the screen forwards.
-                if (*reinterpret_cast<const s32*>(lpEvent) == 1)
-                {
-                    struct ShowtimeSwitchRecord
-                    {
-                        s32 miOutEventSize;
-                        s32 miOutEventType;
-                        s32 miOutEventOffset;
-                        s32 miPayload;
-                    } lSwitch;
-                    lSwitch.miOutEventSize   = 4;
-                    lSwitch.miOutEventType   = KI_EVENT_SHOWTIME_SWITCH;
-                    lSwitch.miOutEventOffset = 12;
-                    lSwitch.miPayload        = 2;
-                    mpStateInterface->GetOutputEventQueue()->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lSwitch),
-                        KI_CHANNEL_GUI_OUT, 16);
-                }
-                break;
-
-            case KI_EVENT_STOP_MODE:
-                // Two BYTES in the record distinguish a disconnect-driven stop from a normal
-                // one. ⚠️ THE WIDTH IS ASM-PINNED, NOT READ OFF THE PSEUDOCODE: Hex-Rays
-                // renders these as `*(v3 + 10) || *(v3 + 9)` over an `int v3`, which reads as
-                // word indices 10 and 9 (byte offsets 40 and 36). The X360 is
-                //     0x824D5E08  lbz  r11, 0xA(r27)
-                //     0x824D5E14  lbz  r11, 9(r27)
-                // -- lbz, i.e. the BYTES at +10 and +9. The offline sibling's own event-322
-                // arm reads the same record as `const u8*`, which is the second attestation.
-                if (reinterpret_cast<const u8*>(lpEvent)[10] != 0
-                    || reinterpret_cast<const u8*>(lpEvent)[9] != 0)
-                {
-                    if ((CgsDev::Message::gxMessageFilterFlags
-                         & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
-                    {
-                        *CgsDev::Log::gpDebugPrint
-                            << "\n\nONLINE SHOWTIME INSTANT RESULTS: STOP MODE "
-                               "(DUE TO DISCONNECT) RECEIVED\n\n";
-                    }
-                    SendStateEvent("DISCONNECT");
-                }
-                else
-                {
-                    if ((CgsDev::Message::gxMessageFilterFlags
-                         & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
-                    {
-                        *CgsDev::Log::gpDebugPrint
-                            << "\n\nONLINE SHOWTIME INSTANT RESULTS: STOP MODE "
-                               "(NORMAL) RECEIVED\n\n";
-                    }
-                    TriggerExitResults();
-                }
-                break;
-
             default:
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
 

@@ -691,15 +691,14 @@ bool CrashNavDriverDetails::UpdateRunning()
         mbShowLicense = true;
     }
 
-    if (mbShowLicense)
+    // ARTIST 0x824B84C0..0x824B8518: the show test and the visibility test are one condition, and the hide arm
+    // re-tests mbShowLicense on the path that arrives with the licence visible (0x824B84F4 cmplwi r11,0).
+    if (mbShowLicense && !mLicenseComponent.IsVisible())
     {
-        if (!mLicenseComponent.IsVisible())
-        {
-            if (mLicenseComponent.IsFirstResourceLoaded())
-                mLicenseComponent.ShowLicense(false);
-        }
+        if (mLicenseComponent.IsFirstResourceLoaded())
+            mLicenseComponent.ShowLicense(false);
     }
-    else if (mLicenseComponent.IsVisible() && !mLicenseComponent.IsHiding())
+    else if (!mbShowLicense && mLicenseComponent.IsVisible() && !mLicenseComponent.IsHiding())
     {
         mLicenseComponent.HideLicense();
     }

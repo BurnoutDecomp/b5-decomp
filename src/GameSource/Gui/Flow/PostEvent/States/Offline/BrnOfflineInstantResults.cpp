@@ -240,7 +240,12 @@ namespace BrnGui
     const char InstantResultsState::KAC_TARGET_RESULT_TEXT_NAME[13] = "TargetResult";   // [13]
     const char InstantResultsState::KAC_UPGRADE_STATE_ANIMATOR[18] = "mainStateAnimator";   // [18]
     const char InstantResultsState::KAC_UPGRADE_TEXTFIELD[19] = "upgradeTextOne_cpt";   // [19]
-    const f32 InstantResultsState::KF_SHOW_LICENSE_PAUSE = 4.5f;   // flt_82F2740C
+    // ARTIST keeps KF_SHOW_LICENSE_PAUSE in .data (0x82F2740C, read at 0x824BE4DC and by the CRT initializer
+    // 0x82C54BB4 that builds KF_WIN_INCREMENT_PAUSE), where a literal initialiser is folded into .rdata.
+    // A const initialised from another const lands in .data in the XDK (toy compiles); the value 4.5 is
+    // KF_RESULTS_DURATION (ResetStateTimer loads it from 0x8206562C).
+    const f32 InstantResultsState::KF_RESULTS_DURATION = 4.5f;
+    const f32 InstantResultsState::KF_SHOW_LICENSE_PAUSE = KF_RESULTS_DURATION;
     const f32 InstantResultsState::KF_WIN_INCREMENT_PAUSE = KF_SHOW_LICENSE_PAUSE + 2.0f;
 
 
@@ -552,34 +557,39 @@ namespace BrnGui
 
         switch (meCurrentState)
         {
-        case E_RESULTS_STATE_INVALID:
-            CGS_FAIL_STREAM_AT("Invalid state", CGS_ARTIST_FILE, 622);            // cpp:622
-            break;
-
         case E_RESULTS_STATE_UNLOADED:
             if (mpGuiCache != 0)
             {
                 // A rank-up run shows "1 point to the next rank"; otherwise the licence panel
                 // gets the live remaining-points count + 1 (X360 `*(cache + 47220) + 1`, the
                 // 0xB874 halfword GetLicencePointsToNextRank already homes).
-                const s32 liPointsToNextRank =
-                    mResults.mbHasRankedUp ? 1
-                                           : (mpGuiCache->GetLicencePointsToNextRank() + 1);
+                // DWARF cpp:513 / :526 / :531 / :536. ARTIST tests the rank-up flag with `bne` to the
+                // literal 1 and lets the licence-points read fall through (0x824DF7C4..0x824DF7DC).
+                int32_t liWinsRequiredBeforeThisEvent;
+                if (!mResults.mbHasRankedUp)
+                    liWinsRequiredBeforeThisEvent = mpGuiCache->GetLicencePointsToNextRank() + 1;
+                else
+                    liWinsRequiredBeforeThisEvent = 1;
 
-                BrnProgression::Profile* lpProgressionProfile = mpGuiCache->GetProfile();
+                const BrnProgression::Profile* lpProgressionProfile = mpGuiCache->GetProfile();
                 CGS_ASSERT_AT(lpProgressionProfile, "lpProgressionProfile", CGS_ARTIST_FILE, 527);   // cpp:527
 
-                const bool lbSeen100Percent =
+                bool lbHasCompleted100Percent =
                     lpProgressionProfile->GetSeen100PercentCompletionSequence();
-                const bool lbSeenElite =
+                bool lbCurrentlyElite =
                     lpProgressionProfile->GetSeenEliteCompletionSequence();
 
-                mLicense.SetPlayerInfo(mpGuiCache->GetPlayerName(), lbSeenElite, lbSeen100Percent,
-                                       mResults.miPlayerOldRank, liPointsToNextRank, true, true);
+                mLicense.SetPlayerInfo(mpGuiCache->GetPlayerName(), lbCurrentlyElite, lbHasCompleted100Percent,
+                                       mResults.miPlayerOldRank, liWinsRequiredBeforeThisEvent, true, true);
 
                 // The photo booth's own resource id: 93 when the player ranked up this event,
                 // 91 otherwise (X360 `*(a1 + 5540)`, i.e. mPhotoBoothComponent + 0x94).
-                mPhotoBoothComponent.SetPhotoResourceId(mResults.mbHasRankedUp ? 93u : 91u);
+                // ARTIST 0x824DF85C..0x824DF870: `li 0x5d ; bne ; li 0x5b ; stw`, the shape of an if / else of two
+                // SetPhotoResourceId calls (a ternary compiles to arithmetic).
+                if (mResults.mbHasRankedUp)
+                    mPhotoBoothComponent.SetPhotoResourceId(E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_DMV_UPGRADE);
+                else
+                    mPhotoBoothComponent.SetPhotoResourceId(E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_BASIC);
 
                 SetEventIconResource();
                 CGS_ASSERT_AT(0 != mLargeIconResource.muId, "0 != mLargeIconResource.muId", CGS_ARTIST_FILE, 555); // cpp:555
@@ -637,6 +647,10 @@ namespace BrnGui
 
         case E_RESULTS_STATE_PHOTO_INTERRUPT:
             UpdatePhoto();
+            break;
+
+        case E_RESULTS_STATE_INVALID:   // ARTIST lays the failure arm out last (DWARF lStrStream :622, jump table entry 0)
+            CGS_FAIL_STREAM_AT("Invalid state", CGS_ARTIST_FILE, 622);            // cpp:622
             break;
 
         default:
@@ -1706,38 +1720,37 @@ namespace BrnGui
     // it is reproduced rather than "corrected" -- correcting it would make our log disagree
     // with a real X360 log for the same event.
     // -----------------------------------------------------------------------------------
-    void InstantResultsState::HandleAptTriggers(const CgsGui::GuiEventAptTriggerPayload* lpAptTrigger)
+    void InstantResultsState::HandleAptTriggers(const CgsGui::GuiEventAptTriggerPayload* lpEvent)
     {
-        CGS_ASSERT_AT(lpAptTrigger, "lpEvent", CGS_ARTIST_FILE, 1005);     // cpp:1005
+        CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 1005);     // cpp:1005
 
-        const char* const lpacName = lpAptTrigger->mpacComponentName;
-
-        if (lpAptTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
+        if (lpEvent->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
         {
-            if (std::strcmp(mFinishedText.GetName(), lpacName) == 0)
+            if (std::strcmp(mFinishedText.GetName(), lpEvent->mpacComponentName) == 0)
             {
                 mFinishedText.RefreshText();
                 return;
             }
 
-            if (std::strcmp(mTargetResultText.GetName(), lpacName) == 0)
+            if (std::strcmp(mTargetResultText.GetName(), lpEvent->mpacComponentName) == 0)
             {
                 mTargetResultText.RefreshText();
                 return;
             }
 
-            if (std::strstr(lpacName, mLicense.GetName()) != 0)
+            if (std::strstr(lpEvent->mpacComponentName, mLicense.GetName()) != 0)
             {
                 if (meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_LICENSE
-                    && std::strcmp(mLicense.GetName(), lpacName) == 0)
+                    && std::strcmp(mLicense.GetName(), lpEvent->mpacComponentName) == 0)
                 {
-                    const s32 liBurnoutLicenseRank = static_cast<s32>(
+                    const s32 liRankCount = static_cast<s32>(
                         mpGuiCache->GetWorldDataController()->GetProgressionData()
-                            ->GetProgressionRankCount()) - 1;
+                            ->GetProgressionRankCount());   // DWARF cpp:1024
+                    const s32 liBurnoutLicenseRank = liRankCount - 1;   // DWARF cpp:1025
                     CGS_ASSERT_AT(liBurnoutLicenseRank > 0,
                                "liBurnoutLicenseRank > 0", CGS_ARTIST_FILE, 1026);                       // cpp:1026
 
-                    if (mResults.mbCompletedLastRank)
+                    if (mResults.mbCompletedLastRank == true)   // ARTIST 0x824BDC30 cmplwi r11,1
                     {
                         mUpgradeStateAnimator.AddOutputAptViewState("apt_Transition",
                                                                     "upgradeElite", false);
@@ -1763,33 +1776,33 @@ namespace BrnGui
                     }
                 }
 
-                mLicense.HandleAptLoadTriggers(lpAptTrigger);
+                mLicense.HandleAptLoadTriggers(lpEvent);
                 return;
             }
 
-            if (std::strcmp(mUnlockedXSCarComponent.GetName(), lpacName) == 0
+            if (std::strcmp(mUnlockedXSCarComponent.GetName(), lpEvent->mpacComponentName) == 0
                 && meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK)
             {
-                mUnlockedXSCarComponent.HandleAptLoadTriggers(lpAptTrigger);
+                mUnlockedXSCarComponent.HandleAptLoadTriggers(lpEvent);
                 return;
             }
 
-            if (std::strcmp(mUnlockedRivalCarComponent.GetName(), lpacName) == 0
+            if (std::strcmp(mUnlockedRivalCarComponent.GetName(), lpEvent->mpacComponentName) == 0
                 && meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS)
             {
-                mUnlockedRivalCarComponent.HandleAptLoadTriggers(lpAptTrigger);
+                mUnlockedRivalCarComponent.HandleAptLoadTriggers(lpEvent);
                 return;
             }
 
-            if (std::strcmp(mUnlockedFreeCarComponent.GetName(), lpacName) == 0
+            if (std::strcmp(mUnlockedFreeCarComponent.GetName(), lpEvent->mpacComponentName) == 0
                 && meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_FREE_CAR_UNLOCK)
             {
-                mUnlockedFreeCarComponent.HandleAptLoadTriggers(lpAptTrigger);
+                mUnlockedFreeCarComponent.HandleAptLoadTriggers(lpEvent);
             }
             return;
         }
 
-        if (lpAptTrigger->meEventType
+        if (lpEvent->meEventType
                 != CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE)
         {
             return;
@@ -1797,28 +1810,22 @@ namespace BrnGui
 
         // The unconditional per-sub-state forward. No name test here -- each component's own
         // HandleAptTransitionTriggers compares the name and returns whether it claimed it.
-        switch (meActiveSubState)
-        {
-        case E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK:
-            mUnlockedXSCarComponent.HandleAptTransitionTriggers(lpAptTrigger);
-            break;
-        case E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS:
-            mUnlockedRivalCarComponent.HandleAptTransitionTriggers(lpAptTrigger);
-            break;
-        case E_ACTIVE_SUBSTATE_EVENT_FREE_CAR_UNLOCK:
-            mUnlockedFreeCarComponent.HandleAptTransitionTriggers(lpAptTrigger);
-            break;
-        default:
-            break;
-        }
+        // ARTIST tests 5, 7, 6 in that order (0x824BDDC8..0x824BDDF0), not the ascending order a switch gets:
+        // an if / else chain over the three sub-states, the three calls sharing one tail.
+        if (meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK)
+            mUnlockedXSCarComponent.HandleAptTransitionTriggers(lpEvent);
+        else if (meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS)
+            mUnlockedRivalCarComponent.HandleAptTransitionTriggers(lpEvent);
+        else if (meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_FREE_CAR_UNLOCK)
+            mUnlockedFreeCarComponent.HandleAptTransitionTriggers(lpEvent);
 
-        if (std::strcmp(mLicense.GetName(), lpacName) == 0)
+        if (std::strcmp(mLicense.GetName(), lpEvent->mpacComponentName) == 0)
         {
-            mLicense.HandleAptTransitionTriggers(lpAptTrigger);
+            mLicense.HandleAptTransitionTriggers(lpEvent);
             return;
         }
 
-        if (std::strcmp(mNewRivalsIcon.GetName(), lpacName) == 0)
+        if (std::strcmp(mNewRivalsIcon.GetName(), lpEvent->mpacComponentName) == 0)
         {
             CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS,
                        "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_SHOWING_RIVALS == meActiveSubState", CGS_ARTIST_FILE, 1088);
@@ -1865,15 +1872,18 @@ namespace BrnGui
             return;
         }
 
-        if (std::strcmp(mCarUnlockIcon.GetName(), lpacName) == 0)
+        if (std::strcmp(mCarUnlockIcon.GetName(), lpEvent->mpacComponentName) == 0)
         {
             CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK
                            || meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_FREE_CAR_UNLOCK,
                        "( E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK == meActiveSubState ) || "
                        "( E_ACTIVE_SUBSTATE_EVENT_FREE_CAR_UNLOCK == meActiveSubState )", CGS_ARTIST_FILE, 1134);
                                                                                   // cpp:1134
-            if (meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK)
+            // ARTIST lays the failure arm out first, then the free-car arm, then the car-unlock arm
+            // (0x824BE044 / 0x824BE0A8 / 0x824BE140) behind the two compares: a switch with a default.
+            switch (meActiveSubState)
             {
+            case E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK:
                 switch (meCarUnlockPresentationStage)
                 {
                 case E_CAR_UNLOCK_PRESENTATION_SHOWING_CAR:
@@ -1887,9 +1897,9 @@ namespace BrnGui
                         CGS_ARTIST_FILE, 1156);
                     break;
                 }
-            }
-            else if (meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_FREE_CAR_UNLOCK)
-            {
+                break;
+
+            case E_ACTIVE_SUBSTATE_EVENT_FREE_CAR_UNLOCK:
                 switch (meFreeCarPresentationStages)
                 {
                 case E_FREE_CAR_UNLOCK_PRESENTATION_SHOWING_CAR:
@@ -1905,18 +1915,19 @@ namespace BrnGui
                         CGS_ARTIST_FILE, 1181);
                     break;
                 }
-            }
-            else
-            {
+                break;
+
+            default:
                 CGS_FAIL_STREAM_AT("InstantResultsState::HandleAptTriggers : Should not be receiving a car unlock transition complete when not expecting one (currently in state " << meActiveSubState << " )\n",
                     CGS_ARTIST_FILE, 1190);
+                break;
             }
             return;
         }
 
         // ⭐ THE ONE ARM THE WHOLE SUB-STATE MACHINE WAITS ON -- see the banner.
         if (mpcAnimatingComponentName != 0
-            && std::strcmp(mpcAnimatingComponentName, lpacName) == 0)
+            && std::strcmp(mpcAnimatingComponentName, lpEvent->mpacComponentName) == 0)
         {
             mpcAnimatingComponentName = 0;
         }

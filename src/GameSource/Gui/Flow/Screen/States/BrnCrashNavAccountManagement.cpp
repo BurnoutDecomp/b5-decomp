@@ -61,33 +61,6 @@ namespace BrnGui
 
         // X360 `li r8, -1 ; clrldi r8, r8, 32` -- Selectable::K_INVALID_ID.
 
-        // ---- the row tables (X360 .rdata, image-read) --------------------------------
-        // @0x82F26FE8 -- every row offers the same YES/NO pair.
-        const char* const KAPC_YES_NO_OPTIONS[2] =
-        {
-            "$GENERAL_OPTION_YES",   // id 0
-            "$GENERAL_OPTION_NO",    // id 1
-        };
-        // The option ids the X360 builds inline on the stack for each SetupToggle
-        // (`std r30(0), 0x50(r1)` / `std r27(1), 0x58(r1)`).
-        u64 KAU_YES_NO_IDS[2] = { 0ull, 1ull };
-
-        // @0x82F26FF0 -- one title per row.
-        const char* const KAPC_ROW_TEXT[3] =
-        {
-            "$ONLINE_LOGIN_QUESTION_SHARE_1",
-            "$ONLINE_LOGIN_QUESTION_SHARE_2",
-            "$ONLINE_LOGIN_QUESTION_TELEMETRY",
-        };
-
-        // @0x82F26FFC -- indexed by ETOSTextState (`slwi r10, meTOSTextState, 2`).
-        const char* const KAPC_TOS_TEXTS[3] =
-        {
-            "$ONLINE_NEWS_DOWNLOADING_TOS",
-            "~TOS_TEXT",
-            "$ONLINE_NEWS_FAILED_DOWNLOAD_TOS",
-        };
-
         // ---- the TOS scroll kernel's constants ---------------------------------------
 
         // The two axis ids the scroll reads; any other axis leaves mfScrollAxis alone
@@ -114,6 +87,28 @@ namespace BrnGui
     };
     u32       CrashNavAccountManagement::muNumResourcesToLoad = 1;
 
+    // ---- the row tables: DWARF's non-const `const char *` arrays (BrnCrashNavAccountManagement.cpp:53 / :59 / :69),
+    // X360 .data 0x82F26FE8 / 0x82F26FF0 / 0x82F26FFC; ARTIST reloads each entry from .data (0x824BFD50 lwz r7,0(r28)).
+    // Every row offers the same YES/NO pair; KAPC_OPTIONS is one title per row; the TOS text is indexed by ETOSTextState
+    // (`slwi r10, meTOSTextState, 2`).
+    const char* CrashNavAccountManagement::KAPC_YES_NO_BUTTON_STRING_ID[2] =
+    {
+        "$GENERAL_OPTION_YES",   // id 0
+        "$GENERAL_OPTION_NO",    // id 1
+    };
+    const char* CrashNavAccountManagement::KAPC_OPTIONS[3] =
+    {
+        "$ONLINE_LOGIN_QUESTION_SHARE_1",
+        "$ONLINE_LOGIN_QUESTION_SHARE_2",
+        "$ONLINE_LOGIN_QUESTION_TELEMETRY",
+    };
+    const char* CrashNavAccountManagement::KAPC_TOS_TEXT_STRING_ID[3] =
+    {
+        "$ONLINE_NEWS_DOWNLOADING_TOS",
+        "~TOS_TEXT",
+        "$ONLINE_NEWS_FAILED_DOWNLOAD_TOS",
+    };
+
     // ---- ctor ----------------------------------------------------------------------
     // None declared: BrnHudFlow-style pool construction in BrnScreenFlow::Prepare (0x82523E50) inlines
     // the implicit constructor (the vptr, MenuToggleGroupVarSize<3>'s constructor at +0x40 and
@@ -133,17 +128,17 @@ namespace BrnGui
         mfScrollAxis        = 0.0f;
         mfScrollAccumulator = 0.0f;
         meTOSTextState      = E_TOSTEXT_DOWNLOADING;
-        mbShareInfo1        = true;
-        mbShareInfo2        = true;
-        mbTelemetry         = true;
+        mbAgreeToShareInfoEA        = true;
+        mbAgreeToShareInfoPartners        = true;
+        mbTelemetryEnable         = true;
 
         // The X360 dispatches the TOS field's Construct through its vtable slot 0
         // (`lwz r9, 0x2E48(this); lwz r9, 0(r9); bctrl`) with a NULL parent name.
         mTOSText.Construct(KAC_TOS_TEXT_NAME, mpStateInterface, 0);
 
-        mMenuToggleGroup.Construct(KAC_TOGGLE_NAME, mpStateInterface,
+        mOptionToggles.Construct(KAC_TOGGLE_NAME, mpStateInterface,
                                    E_TOGGLEROW_COUNT, 0, SelectableGroup::KU64_NO_ID);
-        mMenuToggleGroup.SetupGroup(E_TOGGLEROW_COUNT, 0);
+        mOptionToggles.SetupGroup(E_TOGGLEROW_COUNT, 0);
 
         // Ask for the terms-of-service text and for the account's stored answers. The
         // replies come back as events 266 and 125, both of which this state observes.
@@ -162,7 +157,7 @@ namespace BrnGui
     // ---- OnLeave @0x824CE228 -------------------------------------------------------
     void CrashNavAccountManagement::OnLeave()
     {
-        mMenuToggleGroup.Clear();      // group vtable slot 6 (`lwz r11, 0x18(vtbl)`)
+        mOptionToggles.Clear();      // group vtable slot 6 (`lwz r11, 0x18(vtbl)`)
 
         meState = E_STATE_LEAVING;
 
@@ -248,9 +243,8 @@ namespace BrnGui
 
         // ARTIST 0x824C1A78 / 0x824C1AFC reload the queue pointer (this + 0x18) at each call and store nothing
         // into lpEvent / liEventSize first (same shape as CrashNavColourCalibrate::UpdateInitSetup).
-        for (liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetFirstEvent(&lpEvent, &liEventSize);
-             lpEvent != 0;
-             liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             if (liEventId == KI_EVENT_GUI_CACHE)
             {
@@ -261,6 +255,8 @@ namespace BrnGui
                 lbReturnValue = true;
                 mpGuiCache = lpCacheEvent->mpCachePointer;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         return lbReturnValue;
@@ -278,7 +274,7 @@ namespace BrnGui
         if (mpGuiCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
         {
             mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
-            mMenuToggleGroup.AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mpGuiCache, true);
+            mOptionToggles.AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mpGuiCache, true);
             mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[KI_RESOURCE_ID_ACCT],
                                            KI_APT_DISPLAY_LEVEL);
             lbReturnValue = true;
@@ -294,35 +290,37 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 344);   // cpp:344
 
-        if (!mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
+        bool lbReturnValue = false;   // DWARF cpp:347
+        if (mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
         {
-            return false;
+            mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
+            // Each row is the same YES/NO pair with ids { 0, 1 } (DWARF cpp:358; ARTIST 0x824BFCF8 / 0x824BFCFC
+            // store them on the stack ahead of the second assert), and "yes" highlights item 0.
+            u64 lToggleOptionIds[2] = { 0ull, 1ull };
+            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 854);   // cpp:854 (the console asserts twice)
+
+            mOptionToggles.SetupToggle(E_TOGGLEROW_SHARE_INFO_1, 2, true,
+                                         KAPC_OPTIONS[E_TOGGLEROW_SHARE_INFO_1],
+                                         KAPC_YES_NO_BUTTON_STRING_ID,
+                                         lToggleOptionIds);
+            mOptionToggles.HighlightItem(E_TOGGLEROW_SHARE_INFO_1, mbAgreeToShareInfoEA ? 0 : 1);
+
+            mOptionToggles.SetupToggle(E_TOGGLEROW_SHARE_INFO_2, 2, true,
+                                         KAPC_OPTIONS[E_TOGGLEROW_SHARE_INFO_2],
+                                         KAPC_YES_NO_BUTTON_STRING_ID,
+                                         lToggleOptionIds);
+            mOptionToggles.HighlightItem(E_TOGGLEROW_SHARE_INFO_2, mbAgreeToShareInfoPartners ? 0 : 1);
+
+            mOptionToggles.SetupToggle(E_TOGGLEROW_TELEMETRY, 2, true,
+                                         KAPC_OPTIONS[E_TOGGLEROW_TELEMETRY],
+                                         KAPC_YES_NO_BUTTON_STRING_ID,
+                                         lToggleOptionIds);
+            mOptionToggles.HighlightItem(E_TOGGLEROW_TELEMETRY, mbTelemetryEnable ? 0 : 1);
+
+            RefreshTOSText();
+            lbReturnValue = true;
         }
-
-        mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 854);   // cpp:854 (the console asserts twice)
-
-        // Each row is the same YES/NO pair with ids { 0, 1 }, and "yes" highlights item 0.
-        mMenuToggleGroup.SetupToggle(E_TOGGLEROW_SHARE_INFO_1, 2, true,
-                                     KAPC_ROW_TEXT[E_TOGGLEROW_SHARE_INFO_1],
-                                     const_cast<const char**>(KAPC_YES_NO_OPTIONS),
-                                     KAU_YES_NO_IDS);
-        mMenuToggleGroup.HighlightItem(E_TOGGLEROW_SHARE_INFO_1, mbShareInfo1 ? 0 : 1);
-
-        mMenuToggleGroup.SetupToggle(E_TOGGLEROW_SHARE_INFO_2, 2, true,
-                                     KAPC_ROW_TEXT[E_TOGGLEROW_SHARE_INFO_2],
-                                     const_cast<const char**>(KAPC_YES_NO_OPTIONS),
-                                     KAU_YES_NO_IDS);
-        mMenuToggleGroup.HighlightItem(E_TOGGLEROW_SHARE_INFO_2, mbShareInfo2 ? 0 : 1);
-
-        mMenuToggleGroup.SetupToggle(E_TOGGLEROW_TELEMETRY, 2, true,
-                                     KAPC_ROW_TEXT[E_TOGGLEROW_TELEMETRY],
-                                     const_cast<const char**>(KAPC_YES_NO_OPTIONS),
-                                     KAU_YES_NO_IDS);
-        mMenuToggleGroup.HighlightItem(E_TOGGLEROW_TELEMETRY, mbTelemetry ? 0 : 1);
-
-        RefreshTOSText();
-        return true;
+        return lbReturnValue;
     }
 
     // ---- UpdatePermanent @0x824DE818 -----------------------------------------------
@@ -336,15 +334,30 @@ namespace BrnGui
 
         // ARTIST 0x824DE838 / 0x824DEA90 reload the queue pointer (this + 0x18) at each call and store nothing
         // into lpEvent / liEventSize first.
-        for (liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetFirstEvent(&lpEvent, &liEventSize);
-             lpEvent != 0;
-             liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
             case KI_EVENT_CONTROLLER_INPUT_PRESSED:   HandleControllerInput(lpEvent);       break;
             case KI_EVENT_APT_TRIGGER:        HandleTriggers(lpEvent);              break;
             case KI_EVENT_CONTROLLER_AXIS:    HandleControllerAxis(lpEvent);        break;
+            case KI_EVENT_DISCONNECTED:
+                // The online session dropped out from under the tab (ARTIST 0x824DE9C0..0x824DEA40): stop waiting
+                // on the account-management overlay, raise the lobby-disconnect one, then leave ("GO_BACK").
+                {
+                    GuiOverlayRequest lDisconnnectOverlayRequest;           // DWARF cpp:486
+                    GuiOverlayWaitFinishRequest lUpdatingOverlayFinished;   // DWARF cpp:487
+
+                    lUpdatingOverlayFinished.Construct(KAC_OVERLAY_ACCT);
+                    mpStateInterface->OutputGuiEvent(lUpdatingOverlayFinished);
+
+                    lDisconnnectOverlayRequest.Construct(KAC_OVERLAY_DISC);
+                    mpStateInterface->OutputGuiEvent(lDisconnnectOverlayRequest);
+                    SendStateEvent("GO_BACK");
+                }
+                break;
+
             case KI_EVENT_FRAME_TICK:
             {
                 // The TOS scroll is this arm's own body (ARTIST 0x824DE948..0x824DE9BC; DWARF lists lpTimeInfo,
@@ -383,28 +396,14 @@ namespace BrnGui
             case KI_EVENT_ACCOUNT_UPDATE_END: HandleAccountUpdateComplete(lpEvent); break;
             case KI_EVENT_NEWS_AND_TOS:       HandleNewsAndTOSEvent(lpEvent);       break;
 
-            case KI_EVENT_DISCONNECTED:
-                // The online session dropped out from under the tab (ARTIST 0x824DE9C0..0x824DEA40): stop waiting
-                // on the account-management overlay, raise the lobby-disconnect one, then leave ("GO_BACK").
-                {
-                    GuiOverlayRequest lDisconnnectOverlayRequest;           // DWARF cpp:486
-                    GuiOverlayWaitFinishRequest lUpdatingOverlayFinished;   // DWARF cpp:487
-
-                    lUpdatingOverlayFinished.Construct(KAC_OVERLAY_ACCT);
-                    mpStateInterface->OutputGuiEvent(lUpdatingOverlayFinished);
-
-                    lDisconnnectOverlayRequest.Construct(KAC_OVERLAY_DISC);
-                    mpStateInterface->OutputGuiEvent(lDisconnnectOverlayRequest);
-                    SendStateEvent("GO_BACK");
-                }
-                break;
-
             default:
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
-        mMenuToggleGroup.Update();   // group vtable slot 5 (`lwz r11, 0x14(vtbl)`)
+        mOptionToggles.Update();   // group vtable slot 5 (`lwz r11, 0x14(vtbl)`)
     }
 
     // ---- HandleControllerInput @0x824D9698 -----------------------------------------
@@ -425,28 +424,28 @@ namespace BrnGui
         switch (leButtonId)
         {
         case E_GAMEINPUTACTIONS_GUI_UP:
-            if (meState == E_STATE_MAIN && mMenuToggleGroup.HighlightPrevious(false))
+            if (meState == E_STATE_MAIN && mOptionToggles.HighlightPrevious(false))
             {
                 TriggerSound(leButtonId);
             }
             break;
 
         case E_GAMEINPUTACTIONS_GUI_DOWN:
-            if (meState == E_STATE_MAIN && mMenuToggleGroup.HighlightNext(false))
+            if (meState == E_STATE_MAIN && mOptionToggles.HighlightNext(false))
             {
                 TriggerSound(leButtonId);
             }
             break;
 
         case E_GAMEINPUTACTIONS_GUI_LEFT:
-            if (meState == E_STATE_MAIN && mMenuToggleGroup.HighlightPreviousItem())
+            if (meState == E_STATE_MAIN && mOptionToggles.HighlightPreviousItem())
             {
                 TriggerSound(leButtonId);
             }
             break;
 
         case E_GAMEINPUTACTIONS_GUI_RIGHT:
-            if (meState == E_STATE_MAIN && mMenuToggleGroup.HighlightNextItem())
+            if (meState == E_STATE_MAIN && mOptionToggles.HighlightNextItem())
             {
                 TriggerSound(leButtonId);
             }
@@ -464,7 +463,7 @@ namespace BrnGui
             // Leaving discards: nothing is published and nothing is waited on.
             if (meState == E_STATE_MAIN)
             {
-                mMenuToggleGroup.Unloaded();
+                mOptionToggles.Unloaded();
                 SendStateEvent("GO_BACK");
                 meState = E_STATE_LEAVING;
             }
@@ -527,9 +526,9 @@ namespace BrnGui
         const GuiEventOnlineAccountSettings* lpSettings =
             reinterpret_cast<const GuiEventOnlineAccountSettings*>(lpEvent);
 
-        mbShareInfo1 = lpSettings->mbAgreeToShareInfoEA;
-        mbShareInfo2 = lpSettings->mbAgreeToShareInfoPartners;
-        mbTelemetry  = lpSettings->mbTelemetryEnable;
+        mbAgreeToShareInfoEA = lpSettings->mbAgreeToShareInfoEA;
+        mbAgreeToShareInfoPartners = lpSettings->mbAgreeToShareInfoPartners;
+        mbTelemetryEnable  = lpSettings->mbTelemetryEnable;
 
     }
 
@@ -568,7 +567,7 @@ namespace BrnGui
         lWait.Construct(KAC_OVERLAY_ACCT);
         mpStateInterface->OutputGuiEvent(lWait);
 
-        mMenuToggleGroup.Unloaded();
+        mOptionToggles.Unloaded();
         SendStateEvent("GO_BACK");
 
     }
@@ -579,33 +578,22 @@ namespace BrnGui
     // in E_STATE_SAVING until the service answers with event 127.
     void CrashNavAccountManagement::ApplyAndSaveSettings()
     {
-        // The console reads each answer the long way -- GetSelectable(row), then the row's
-        // INNER SelectableGroup at +0xA8, then its highlighted Selectable's id qword at
-        // +0x10 -- and folds `id == 0` (i.e. "$GENERAL_OPTION_YES") to the bool with
-        // `cntlzw` + `rlwinm 27,31,31`.
-        bool labAnswers[E_TOGGLEROW_COUNT];
-        for (s32 liRow = 0; liRow < E_TOGGLEROW_COUNT; ++liRow)
-        {
-            MenuToggle* lpRow = mMenuToggleGroup.GetSelectable(liRow);
-            CGS_ASSERT(lpRow != 0, "GetHighlighted()");   // BrnSelectableGroup.h:218
-            // MenuToggle::GetHighlightedId @0x82489080 IS that chain (row + 0xA8, then
-            // SelectableGroup::GetHighlighted, then the id qword), assert included.
-            labAnswers[liRow] = (lpRow->GetHighlightedId() == 0ull);
-        }
+        // The console reads each answer through MenuToggleGroup::GetHighlightedItemId (DWARF
+        // BrnMenuToggleGroup.h:222; GetSelectable, the row's inner group at +0xA8, then
+        // SelectableGroup::GetHighlighted with its header assert, BrnSelectableGroup.h:218) and
+        // folds `id == 0` (i.e. "$GENERAL_OPTION_YES") to the bool. The fold tests the id's low
+        // word only: ARTIST loads the qword (`ld r11,0x10(r11)`) and runs `cntlzw` + `rlwinm`
+        // on it (0x824CE538..0x824CE540, 0x824CE58C.., 0x824CE5EC..), where a u64 compare is
+        // `cmpldi` (toy compiles, msgs/gui-r58-toy8.py), hence the u32 narrowing of the id.
+        GuiEventOnlineAccountUpdate lUpdateEvent;   // DWARF cpp:867
+        lUpdateEvent.mbAgreeToShareInfoEA       = (static_cast<u32>(mOptionToggles.GetHighlightedItemId(E_TOGGLEROW_SHARE_INFO_1)) == 0);
+        lUpdateEvent.mbAgreeToShareInfoPartners = (static_cast<u32>(mOptionToggles.GetHighlightedItemId(E_TOGGLEROW_SHARE_INFO_2)) == 0);
+        lUpdateEvent.mbTelemetryEnable          = (static_cast<u32>(mOptionToggles.GetHighlightedItemId(E_TOGGLEROW_TELEMETRY)) == 0);
+        mpStateInterface->OutputGuiEvent(lUpdateEvent);
 
-        {
-            GuiEventOnlineAccountUpdate lUpdateEvent;   // DWARF cpp:867
-            lUpdateEvent.mbAgreeToShareInfoEA       = labAnswers[E_TOGGLEROW_SHARE_INFO_1];
-            lUpdateEvent.mbAgreeToShareInfoPartners = labAnswers[E_TOGGLEROW_SHARE_INFO_2];
-            lUpdateEvent.mbTelemetryEnable          = labAnswers[E_TOGGLEROW_TELEMETRY];
-            mpStateInterface->OutputGuiEvent(lUpdateEvent);
-        }
-
-        {
-            GuiOverlayRequest lRequest;
-            lRequest.Construct(KAC_OVERLAY_ACCT);
-            mpStateInterface->OutputGuiEvent(lRequest);
-        }
+        GuiOverlayRequest lUpdatingOverlayRequest;   // DWARF cpp:868
+        lUpdatingOverlayRequest.Construct(KAC_OVERLAY_ACCT);
+        mpStateInterface->OutputGuiEvent(lUpdatingOverlayRequest);
 
         meState = E_STATE_SAVING;
 
@@ -650,7 +638,7 @@ namespace BrnGui
     // ask the field to reset its scroll, and push it to apt.
     void CrashNavAccountManagement::RefreshTOSText()
     {
-        mTOSText.SetText(KAPC_TOS_TEXTS[meTOSTextState]);
+        mTOSText.SetText(KAPC_TOS_TEXT_STRING_ID[meTOSTextState]);
         mTOSText.ResetScroll();          // X360 `li 1 ; stb r11, 0x125(field)`
     }
 }

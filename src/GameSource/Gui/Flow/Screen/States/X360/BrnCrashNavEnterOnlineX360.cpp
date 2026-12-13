@@ -54,28 +54,30 @@ namespace BrnGui
             return;
         }
 
-        DWORD luId = 0;
-        ULONG_PTR luParam = 0;
+        // No DWARF entry for this function: ARTIST (0x82487F0C..0x82487F18) stores nothing to the two
+        // out-parameters before XNotifyGetNext, and lays the invite arm out ahead of the system-UI arm
+        // (0x82487F9C) while testing 9 first: a switch with the invite case first.
+        DWORD luId;
+        ULONG_PTR luParam;
         if (XNotifyGetNext(mhNotificationListener, 0, &luId, &luParam) == 0)
         {
             return;
         }
 
-        if (luId == XN_SYS_UI)
+        switch (luId)
         {
+        case XN_LIVE_INVITE_ACCEPTED:
+            CGS_FAIL_STREAM_AT("Invite notification processed by EnterOnline screen. This could break cross game invites\n", CGS_ARTIST_FILE, 107);
+            break;
+        case XN_SYS_UI:
             if (luParam == 0)
             {
                 CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 98);
-                const bool lbSignedIn =
+                AnswerLoginQuestion(
                     XUserGetSigninState(static_cast<DWORD>(mpGuiCache->GetActiveControllerIndex()))
-                    == eXUserSigninState_SignedInToLive;
-                AnswerLoginQuestion(lbSignedIn, false);
+                    == eXUserSigninState_SignedInToLive, false);
             }
-        }
-        else if (luId == XN_LIVE_INVITE_ACCEPTED)
-        {
-            CGS_FAIL_STREAM_AT("Invite notification processed by EnterOnline screen. This could break cross game invites\n",
-    CGS_ARTIST_FILE, 107);
+            break;
         }
     }
 

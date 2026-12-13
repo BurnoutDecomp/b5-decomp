@@ -30,10 +30,10 @@ namespace CgsModule { struct Event; }
 //   TriggerSound                @0x824CE698   GetResourcesToLoad          @0x82508B20
 //
 // X360 member offsets (all pinned by the asm, see the .cpp's per-body notes):
-//   meState             +0x38     mpGuiCache        +0x3C     mMenuToggleGroup +0x40
+//   meState             +0x38     mpGuiCache        +0x3C     mOptionToggles +0x40
 //   mTOSText            +0x2E48   meTOSTextState    +0x2F70
 //   mfScrollAccumulator +0x2F74   mfScrollAxis      +0x2F78
-//   mbShareInfo1        +0x2F7C   mbShareInfo2      +0x2F7D   mbTelemetry      +0x2F7E
+//   mbAgreeToShareInfoEA        +0x2F7C   mbAgreeToShareInfoPartners      +0x2F7D   mbTelemetryEnable      +0x2F7E
 // (+0x40 + sizeof(MenuToggleGroupVarSize<3>) == 0x40 + 0x2E08 == 0x2E48, which is
 //  what puts mTOSText there; the three bools are the three rows' answers.)
 // ===================================================================================
@@ -65,7 +65,7 @@ namespace BrnGui
             E_TOGGLEROW_COUNT        = 3,
         };
 
-        // Index into KAPC_TOS_TEXTS (X360 .rdata @0x82F26FFC). HandleNewsAndTOSEvent
+        // Index into KAPC_TOS_TEXT_STRING_ID (X360 .rdata @0x82F26FFC). HandleNewsAndTOSEvent
         // maps the news/TOS status word onto these.
         enum ETOSTextState
         {
@@ -107,17 +107,20 @@ namespace BrnGui
 
         static CgsGui::sResourceTuple       maResourcesToLoad[1];  // X360 @0x82F26FDC -- { 142, 4 }
         static u32                          muNumResourcesToLoad;  // X360 @0x82F26FE4 -- 1
+        static const char*                  KAPC_YES_NO_BUTTON_STRING_ID[2];   // DWARF BrnCrashNavAccountManagement.cpp:53, X360 .data 0x82F26FE8
+        static const char*                  KAPC_OPTIONS[3];                   // DWARF BrnCrashNavAccountManagement.cpp:59, X360 .data 0x82F26FF0
+        static const char*                  KAPC_TOS_TEXT_STRING_ID[3];        // DWARF BrnCrashNavAccountManagement.cpp:69, X360 .data 0x82F26FFC
 
         EState                                  meState;              // X360 this+0x38
         GuiCache*                               mpGuiCache;           // X360 this+0x3C
-        MenuToggleGroupVarSize<E_TOGGLEROW_COUNT> mMenuToggleGroup;   // X360 this+0x40
+        MenuToggleGroupVarSize<E_TOGGLEROW_COUNT> mOptionToggles;   // X360 this+0x40
         TextField                               mTOSText;             // X360 this+0x2E48 ("TOSText")
         ETOSTextState                           meTOSTextState;       // X360 this+0x2F70
         f32                                     mfScrollAccumulator;  // X360 this+0x2F74
         f32                                     mfScrollAxis;         // X360 this+0x2F78
-        bool                                    mbShareInfo1;         // X360 this+0x2F7C
-        bool                                    mbShareInfo2;         // X360 this+0x2F7D
-        bool                                    mbTelemetry;          // X360 this+0x2F7E
+        bool                                    mbAgreeToShareInfoEA;         // X360 this+0x2F7C
+        bool                                    mbAgreeToShareInfoPartners;         // X360 this+0x2F7D
+        bool                                    mbTelemetryEnable;          // X360 this+0x2F7E
 
     private:
         static const s32 maiEventToObserve[9];   // DWARF BrnCrashNavAccountManagement.cpp:30

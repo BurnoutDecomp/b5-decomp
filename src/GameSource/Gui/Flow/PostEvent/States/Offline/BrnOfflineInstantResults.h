@@ -322,6 +322,7 @@ namespace BrnGui
         f32                          mfTimeRemaining;             // +0x233C (h:462, last member)
 
     private:
+        static const f32 KF_RESULTS_DURATION;   // DWARF BrnOfflineInstantResults.cpp:41
         static const f32 KF_SHOW_LICENSE_PAUSE;   // DWARF BrnOfflineInstantResults.cpp:51
         static const f32 KF_WIN_INCREMENT_PAUSE;   // DWARF BrnOfflineInstantResults.cpp:52
         static const char KAC_SHUTDOWN_CAR_TEXT_NAME[12];   // DWARF BrnOfflineInstantResults.cpp:97
