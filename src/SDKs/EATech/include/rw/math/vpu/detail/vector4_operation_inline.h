@@ -64,8 +64,10 @@ __forceinline bool IsSimilar(Vector4::InParam a, Vector4::InParam b, VecFloat::I
 {
     return _asmIsSimilarV4(a.mV, b.mV, tolerance.mV);
 }
-// rwmath vector4_operation_inline.h: the four lanes' scalar predicates.
-inline bool IsValid(Vector4::InParam v)
+// rwmath vector4_operation_inline.h:36 (DecFIGS): the four lanes' scalar predicates. always_inline in the SDK (LegacySrc rwmath
+// vector4_operation_inline.h:36, the same attribute as IsValid(Vector3) above): ARTIST expands it in UpdateSuspensionSprings
+// 0x825F7BFC..0x825F7C74 (four lane self-compares) and keeps no out-of-line copy.
+__forceinline bool IsValid(Vector4::InParam v)
 {
     return (IsValid(v.X()) && IsValid(v.Y()) && IsValid(v.Z()) && IsValid(v.W()));
 }

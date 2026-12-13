@@ -93,6 +93,76 @@ namespace vpl
         return result;
     }
 
+    // The register-level arithmetic of VehiclePhysics::UpdateSuspensionSprings (DWARF _compile/BrnPhysicsUnity2.cpp:27794 call list:
+    // VecGetZero, VecMult, VecAdd, VecSub, VecMax, VecMin, VecMultAdd, VecNegMultSub, VecRecipEst, VecGetNegOne,
+    // VecSplat_Word<0..3>, VecRotateLeftWithMaskedInsertionImm<15, 1>). Each is the single VMX instruction ARTIST shows where
+    // it inlines the function, taken through the XDK intrinsic of the same mnemonic; parameter names are DWARF's (v0 / v1 as
+    // VecMult above; mult0 / mult1 / sub and mult0 / mult1 / add from _compile/BrnPhysicsUnity2.cpp:27863 / :27864).
+
+    // `vaddfp` (ARTIST 0x825F8020 `vaddfp128 v125,v125,v0`).
+    __forceinline VectorIntrinsic VecAdd(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    {
+        return __vaddfp(v0, v1);
+    }
+
+    // `vsubfp` (ARTIST 0x825F9C54 `vsubfp128 v10,v126,v117`).
+    __forceinline VectorIntrinsic VecSub(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    {
+        return __vsubfp(v0, v1);
+    }
+
+    // vec_operation_inline.h:207: lane-wise maximum (`vmaxfp`, ARTIST 0x825F9C5C). DWARF lists the local `result`.
+    __forceinline VectorIntrinsic VecMax(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1)
+    {
+        VectorIntrinsic result = __vmaxfp(v0, v1);
+        return result;
+    }
+
+    // `vmaddfp`: mult0 * mult1 + add (ARTIST 0x825F8204 `vmaddcfp128`, 0x825F9058 `vmaddfp128 v1,v13,v118`).
+    __forceinline VectorIntrinsic VecMultAdd(VectorIntrinsicInParam mult0, VectorIntrinsicInParam mult1, VectorIntrinsicInParam add)
+    {
+        return __vmaddfp(mult0, mult1, add);
+    }
+
+    // `vnmsubfp`: sub - mult0 * mult1 (ARTIST 0x825F7BD8 `vnmsubfp128`; CgsReciprocal.h's lMinusValDotEst).
+    __forceinline VectorIntrinsic VecNegMultSub(VectorIntrinsicInParam mult0, VectorIntrinsicInParam mult1, VectorIntrinsicInParam sub)
+    {
+        return __vnmsubfp(mult0, mult1, sub);
+    }
+
+    // `vrefp`, the reciprocal estimate (ARTIST 0x825F7B9C `vrefp128 v0,v117`).
+    __forceinline VectorIntrinsic VecRecipEst(VectorIntrinsicInParam v0)
+    {
+        return __vrefp(v0);
+    }
+
+    // `vspltisw 0` (ARTIST 0x825F7B14 `vspltisw128 v119,0`).
+    __forceinline VectorIntrinsic VecGetZero()
+    {
+        return __vspltisw(0);
+    }
+
+    // `vspltisw -1` then `vcfsx` (ARTIST 0x825F8734 / 0x825F8748: -1.0f in every lane).
+    __forceinline VectorIntrinsic VecGetNegOne()
+    {
+        return __vcfsx(__vspltisw(-1), 0);
+    }
+
+    // vec_operation_inline.h:375: splat one word lane (`vspltw`, ARTIST 0x825F8000 `vspltw128 v0,v116,0`).
+    template <int WORD>
+    __forceinline VectorIntrinsic VecSplat_Word(VectorIntrinsicInParam v0)
+    {
+        return __vspltw(v0, WORD);
+    }
+
+    // vec_operation_inline.h:526: the masked rotate-insert (`vrlimi`, ARTIST 0x825F8034 `vrlimi128 v0,v116,15,1`, the Wheel setters'
+    // mask-8 / 4 / 2 / 1 lane inserts at SuspensionSpring::Set*). DWARF lists the local `permConstant` (the PS3 form).
+    template <int MASK, int ROTATE>
+    __forceinline VectorIntrinsic VecRotateLeftWithMaskedInsertionImm(VectorIntrinsicInParam original, VectorIntrinsicInParam vecToInsert)
+    {
+        return __vrlimi(original, vecToInsert, MASK, ROTATE);
+    }
+
     // float -> unsigned word with saturation (`vctuxs`, ARTIST Build 0x8290B0D0 `vctuxs v12,v12,0`); the inverse of
     // VecConvertUnsignedFixedPointToFloat above, named by DWARF's BrnEffectsUtils.h call list.
     template <int FRACTIONAL_BITS>

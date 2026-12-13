@@ -7,6 +7,8 @@
 #include "GameSource/Physics/VehicleManager/BrnVehicleConstants.h"  // KVF_HANDBRAKE_OFF_TIME_TO_ALLOW_DRIFT (CheckForEnteringDrift)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/B5PhysicsHandlingDebugComponent.h"  // DebugComponent::RecordDownForce (UpdateDownForce's tail)
 #include "GameShared/GameClasses/Numeric/CgsRandom.h" // CgsNumeric::Random (the shared LCG ring)
+#include "GameShared/GameClasses/Numeric/CgsReciprocal.h"   // CgsNumeric::NewtonRaphsonReciprocal (UpdateSuspensionSprings)
+#include "SDKs/EATech/include/rw/math/vpl/detail/xenon/vec_operation_inline.h"   // rw::math::vpl register layer (UpdateSuspensionSprings)
 #include "GameShared/GameClasses/Core/CgsAssert.h"    // CGS_ASSERT (UpdateDownForce's attribsys guard)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"  // CgsDev::PerfMonCpu::Start/StopMonitor (Update's stage brackets)
@@ -4551,288 +4553,150 @@ namespace Vehicle
     }
 
 // [clean] UpdateSuspensionSprings  @0x825F7AF0
-    // @0x825F7AF0  BrnPhysics::Vehicle::VehiclePhysics::UpdateSuspensionSprings   (2,231 insns)
-    // =============================================================================================
-    // THE "BLOCKED" VERDICT IS RETRACTED,
-    // and every one of its four reasons is now answered rather than argued around:
-    //   1. "Hex-Rays: local variable allocation has failed"  -> nothing here is read from the
-    //      pseudocode. The whole body is decoded from the ASM.
-    //   2. "the ~25 setter inputs are dense VMX through un-pinned wheel lanes + un-homed rodata"
-    //      -> every input is named twice over, see the register table below.
-    //   3. "several setters (SetDampingForce/SetSpringForce/SetAcceleration) are not even in the
-    //      committed SuspensionSpring slice" -> all nine are now bodied in SuspensionSpring.cpp
-    //      (SetDampingForce landed with this wave; its export is an IDA hole and the lane came out
-    //      of the image bytes).
-    //   4. "~800 lines of CgsDev::Assert plumbing" -> true, and it is the KEY, not the noise:
-    //      **the assert message strings name every hoisted register.**
-    //
-    // HOW THE ~20 HOISTED PROLOGUE REGISTERS WERE CLOSED WITHOUT TOUCHING THE IDA VMX+32 SKEW.
-    // [[ida-vmx-plus32-and-rdata-unlock]] says IDA prints VMX128 SOURCE registers 32 too high per
-    // operand field, which is why the previous wave refused to trust v110..v127. It never needed
-    // to. Each hoisted value is `stvx128`d to a stack slot which a prologue assert re-loads with
-    // `lfs` and prints -- so the GAME NAMES IT. Every one then matches a committed DWARF member:
-    //
-    //   reg         built from                     the game's own assert string    committed member
-    //   v112     lvx128 unk_82FB9160          (feeds stiffness)                 KF_GRAVITY 9.81
-    //   v114     [mpAttribs+0x70].x           "Invalid mass: "                  mBaseAttribs.mvMass_....x
-    //   v117     [mpAttribs+0x230].x          "Invalid rest displacement: "     mSuspensionAttribs.mvRestDisplacement_....x
-    //   v111     vrefp+2NR(v117)              "Invalid recip. rest displ.: "    (1/restDisplacement)
-    //   v113     [mpAttribs+0x230].y          "Invalid spring damping: "        ...mvRestDisplacement_**Dampening**_....y
-    //   v110     [mpAttribs+0x240].z          "Invalid in air damping: "        ...mv..._**InAirDamping**_....z
-    //   v116     [this+0xED0]                 "Invalid spring mass scalar: "    mvSpringMassScalers
-    //   v118     the incoming v1              --                                THE TIMESTEP ARGUMENT
-    //
-    // The "duplicate splats" that made the prologue look ambiguous (v117/v126, v114/v124,
-    // v113/v121, v110/v122) are simply those assert copies, `stvx128`d to var_3D0/3E0/3F0/400/410.
-    // v112 == unk_82FB9160 reads ALL ZEROS in the image; it is the static-init splat of
-    // flt_8208F83C == 9.81000042, exactly as BrnVehicleConstants.h:35-42 already records -- and
-    // that header ALREADY said "UpdateSuspensionSprings computes k = massOnSpring * g /
-    // restDisplacement", which is precisely what 0x825F81CC..0x825F81EC does. No new constant.
-    //
-    // ARITY: `vmr128 v118,v1` at 0x825F7B04 reads an INCOMING register, and the caller
-    // UpdateSuspension @0x8261F698 parks dt (`vmr128 v127,v1`) then re-issues `vmr128 v1,v127`
-    // before each phase call including 0x825F6D8. So the parameter is real and the committed
-    // no-argument declaration was a slice artifact -- [[the-work-is-in-a-prepare-stage]]: recover
-    // the signature from the asm, not from the PC declaration.
-    //
-    // ---------------------------------------------------------------------------------------------
-    // PASS 1 (0x825F7FF4..0x825F803C) -- WHERE DOES THE AIRBORNE WHEELS' WEIGHT GO?
-    //   for each wheel, taking mvSpringMassScalers lane-by-lane (v116 rotated one lane per step):
-    //     state==2 OR onGround -> groundedScalerSum += scaler        (vaddfp128 v125)
-    //     otherwise            -> airborneMassSum   += mass*scaler   (vmaddfp128 v115)
-    //   then recip = 1/groundedScalerSum (0x825F8044 vrefp + two Newton refinements).
-    // SELF-CHECK DONE BEFORE WRITING, AND IT IS EXACT: the grounded arm below assigns
-    //   m_i = scaler_i * (M + airborneMassSum/groundedScalerSum), so summing over the grounded
-    //   wheels gives M*S_g + M*(sum of airborne scalers) = M * (sum of ALL scalers) = M * 1.0.
-    //   **Total mass is conserved to the last term** -- which is exactly what a suspension must do
-    //   when a wheel leaves the road: the wheels still down carry the whole car.
-    //
-    // PASS 2 (0x825F81AC..0x825F9BE8) -- four wheels, `mulli r11,r10,0xE0` off the committed 0x130
-    // seat, spring at `(0x4B+i)*0x30` == the committed +0xE10.
-    //   0x825F81B4  maWheels[i].mu8State == 2 -> skip the wheel ENTIRELY (and, note, WITHOUT
-    //               rotating the scaler register -- the rotate at 0x825F9BC8 is jumped over; that
-    //               is reproduced literally below rather than tidied away).
-    //   0x825F81EC  SetStiffness( mass * scaler * GRAVITY / restDisplacement )
-    //   0x825F81F0  **`lbz r11,0x158(r30)` == mRoadContact.mbIsOnGround** -- the fork:
-    //     GROUNDED (0x825F8200..0x825F89EC):
-    //        SetMass    ( scaler*(M + airborneMassSum/groundedScalerSum) )
-    //        SetDamping ( spring damping )
-    //        SetVelocity( dot3( mLinearVelocity + omega x (R * mPosition), mRoadContact.mNormal ) )
-    //                     -- the classic two-vpermwi 0x63 cross product at 0x825F83D0..0x825F83E0;
-    //                        the transform here deliberately OMITS the translation (a lever arm,
-    //                        not a point), which is how it differs from ApplyWheelWeight's.
-    //        SetPosition( -((mPosition.y - mStreamedPositionPlusTwistAmount.y) + restDisplacement) )
-    //     AIRBORNE (0x825F89F0..0x825F8A08):
-    //        SetMass    ( maWheels[i].mIntegrationVariables.w )   -- the unsprung wheel mass
-    //        SetDamping ( in-air damping )
-    //        and NOTHING else: velocity and position carry over, owned by pass 3.
-    //   COMMON INTEGRATE (0x825F8F98..0x825F9084), re-loading the spring after every setter:
-    //        SetDampingForce ( -velocity * damping * mass )
-    //        SetSpringForce  ( -stiffness * position )                        <- HOOKE
-    //        SetAcceleration ( (dampingForce+springForce+externalForce)/mass) <- NEWTON
-    //        SetVelocity     ( velocity + acceleration*dt )                   <- semi-implicit Euler
-    //        SetPosition     ( position + velocity*dt )
-    //        SetExternalForce( 0 )      -- the weight-transfer force is CONSUMED, then cleared.
-    //
-    // PASS 3 (0x825F9C0C..0x825F9DB4) -- AIRBORNE WHEELS ONLY. Drive the visible wheel from the
-    // spring and clamp it to the travel stops, then round-trip the clamp back into the spring:
-    //        y = clamp( streamedY - restDisplacement + springPosition,
-    //                   mSuspensionAndInertiaVariables.x, mSuspensionAndInertiaVariables.y )
-    //        mPosition.y = y ;  SetPosition( y + restDisplacement - streamedY )
-    // The two clamp bounds are Wheel::Prepare's already-committed lane map (`f4 -> .x =
-    // streamedY - travelDown`, `f3 -> .y = streamedY + travelUp`) -- an independent confirmation
-    // that arrived from a different function in a different wave.
-    //
-    // ON THE TWO OPPOSITE POSITION SIGNS, because they look like a bug and are not.
-    // Grounded stores -(compression), pass 3 stores +(compression). BOTH have their zero at the
-    // SAME physical place (wheel fully extended, y == streamedY - restDisplacement), and each sign
-    // makes `springForce = -k*position` push the right way for its own arm: a grounded spring
-    // pushes the BODY up, an airborne spring pushes the WHEEL down toward full extension. Pass 3
-    // is also exactly the algebraic inverse of its own forward map, so with no clamping it is a
-    // no-op -- which is what proves the reading rather than merely permitting it.
-    //
-    // ELIDED, and named so nobody thinks the body is short: the six prologue asserts and the 24
-    // in-loop CgsDev::Assert blocks (BeginAssert/AppendFormat x N/FireAssert/EndAssert) -- ~840 of
-    // the 2,231 instructions. They are debug-build finite-value guards ("..., please tell Graham
-    // D."), the project convention elides them, and they write nothing the game reads.
-    // =============================================================================================
-    void VehiclePhysics::UpdateSuspensionSprings(VecFloat lvfTimeStep)
+    // @0x825F7AF0  BrnPhysics::Vehicle::VehiclePhysics::UpdateSuspensionSprings (8,924 B)
+    // DWARF VehiclePhysics.cpp:3185 (_compile/BrnPhysicsUnity2.cpp:27794): the locals are the 36 named in the entry, the arithmetic
+    // is the vpl register layer (VecGetZero / VecMult / VecAdd / VecSub / VecMax / VecMin / VecSplat_Word / VecRotateLeft...) over
+    // `VectorIntrinsicUnion::VectorIntrinsic` locals, and the integrate is the header-inline SuspensionSpring::Integrate (Spring1D.h:
+    // 360-385, PS3 call at VehiclePhysics.cpp:3308). The ARTIST register map (prologue 0x825F7B08..0x825F7BF8): v114 mass, v117 rest
+    // displacement, v113 spring damping, v110 in-air damping, v111 its reciprocal, v116 mvSpringMassScalers, v118 the timestep, v112
+    // KVF_GRAVITY (0x82FB9160), v119 zero; the `_Assert` locals are separate copies of the same values that the prologue's six
+    // finite-value asserts (:3215..:3220) stream. Three loops: the accumulation of the airborne wheels' share (:3223), the per-wheel
+    // spring update (:3251) and the clamp of the airborne wheels (:3316).
+    // Statement order: the PS3 line table (msgs/physnd51_vp.json, 0x71ED0C), the lines cited at each statement.
+    void VehiclePhysics::UpdateSuspensionSprings(const VecFloat lfTimeStep)
     {
-        // ---- the hoisted per-vehicle constants (prologue 0x825F7B08..0x825F7BF8) ----
-        const VehicleAttribs::SuspensionAttribs& lrSus = mpAttribs->mSuspensionAttribs;
+        int32_t liWheel;                                                                   // :3189
+        rw::math::vpu::VectorIntrinsic lvfExtraWeight = rw::math::vpl::VecGetZero();       // :3192
+        rw::math::vpu::VectorIntrinsic lvfScaleTotal  = rw::math::vpl::VecGetZero();       // :3193
 
-        const f32 lfBodyMass =
-            mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x;          // v114
-        const f32 lfRestDisplacement =
-            lrSus.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.mV.x;               // v117
-        const f32 lfSpringDamping =
-            lrSus.mvRestDisplacement_Dampening_UpwardMovement_DownwardMovement.mV.y;               // v113
-        const f32 lfInAirDamping =
-            lrSus.mvFrontWheelHeightOffset_RearWheelHeightOffset_InAirDamping_MaxPitchDampingOnLanding.mV.z; // v110
-        const f32 lfRecipRestDisplacement = 1.0f / lfRestDisplacement;                          // v111
-        const f32 lfTimeStep = lvfTimeStep.mV.x;                                                   // v118
+        rw::math::vpu::VectorIntrinsic lvSpringMassScalers = mvSpringMassScalers;          // :3196
 
-        // (the six prologue "Invalid <thing>, please tell Graham D" asserts are elided -- debug.)
+        rw::math::vpu::VectorIntrinsic lvfMass = mpAttribs->mBaseAttribs.GetMass().mV;                       // :3199
+        rw::math::vpu::VectorIntrinsic lvfRestDisplacement = mpAttribs->mSuspensionAttribs.GetRestDisplacement().mV;   // :3200
+        rw::math::vpu::VectorIntrinsic lvfRecipRestDisplacement = CgsNumeric::NewtonRaphsonReciprocal(lvfRestDisplacement);   // :3201
+        rw::math::vpu::VectorIntrinsic lvfGravity = KVF_GRAVITY.mV;                                          // :3202
+        rw::math::vpu::VectorIntrinsic lvfInAirDamping = mpAttribs->mSuspensionAttribs.GetInAirDamping().mV; // :3203
+        rw::math::vpu::VectorIntrinsic lvfDamping = mpAttribs->mSuspensionAttribs.GetDampening().mV;         // :3204
 
-        // v116: mvSpringMassScalers, rotated one lane left per SERVICED wheel. Kept as an explicit
-        // rotating register because the console's rotate is INSIDE the not-skipped path (see below).
-        Vector4 lvRotatingScalers = mvSpringMassScalers;
+        Vector4 lvSpringMassScalers_Assert = mvSpringMassScalers;                                            // :3208
+        VecFloat lvfMass_Assert = mpAttribs->mBaseAttribs.GetMass();                                         // :3209
+        VecFloat lvfRestDisplacement_Assert = mpAttribs->mSuspensionAttribs.GetRestDisplacement();           // :3210
+        VecFloat lvfRecipRestDisplacement_Assert = CgsNumeric::NewtonRaphsonReciprocal(lvfRestDisplacement_Assert);   // :3211
+        VecFloat lvfInAirDamping_Assert = mpAttribs->mSuspensionAttribs.GetInAirDamping();                   // :3212
+        VecFloat lvfDamping_Assert = mpAttribs->mSuspensionAttribs.GetDampening();                           // :3213
 
-        // ---- PASS 1: redistribute the airborne wheels' share of the body mass ----
-        f32 lfGroundedScalerSum = 0.0f;   // v125
-        f32 lfAirborneMassSum   = 0.0f;   // v115
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
+        // The five VecFloat messages stream `GetFloat()`, the lane read in place, as the SuspensionSpring setters' messages do
+        // (SuspensionSpring.cpp, exact): ARTIST stores each `_Assert` register to its own stack slot right after computing it
+        // (0x825F7BBC stvx128 v126 -> 0x320, v124 -> 0x340, v122 -> 0x330, v121 -> 0x310, v123 -> 0x350) and the asserts read
+        // `lfs` from those slots (0x825F7D80 / 0x825F7E10 ...); the union-copy `operator float` stores a fresh temporary inside
+        // each assert instead (62.6 against 42.5 measured in BrnPhysicsUnity2).
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvSpringMassScalers_Assert),
+                             "Invalid spring mass scalar: " << lvSpringMassScalers_Assert << ", please tell Graham D",
+                             CGS_ARTIST_SURFACE_FILE, 3215);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvfMass_Assert),
+                             "Invalid mass: " << lvfMass_Assert.GetFloat() << ", please tell Graham D", CGS_ARTIST_SURFACE_FILE, 3216);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvfRestDisplacement_Assert),
+                             "Invalid rest displacement: " << lvfRestDisplacement_Assert.GetFloat() << ", please tell Graham D",
+                             CGS_ARTIST_SURFACE_FILE, 3217);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvfRecipRestDisplacement_Assert),
+                             "Invalid recip. rest displ.: " << lvfRecipRestDisplacement_Assert.GetFloat() << ", please tell Graham D",
+                             CGS_ARTIST_SURFACE_FILE, 3218);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvfInAirDamping_Assert),
+                             "Invalid in air damping: " << lvfInAirDamping_Assert.GetFloat() << ", please tell Graham D",
+                             CGS_ARTIST_SURFACE_FILE, 3219);
+        CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvfDamping_Assert),
+                             "Invalid spring damping: " << lvfDamping_Assert.GetFloat() << ", please tell Graham D",
+                             CGS_ARTIST_SURFACE_FILE, 3220);
+
+        for (liWheel = 0; liWheel < eNumDrivenWheels;
+             ++liWheel, lvSpringMassScalers = rw::math::vpl::VecRotateLeftWithMaskedInsertionImm<15, 1>(lvSpringMassScalers, lvSpringMassScalers))   // :3223
         {
-            const Wheel& lrWheel = maWheels[liWheel];
-            const f32 lfScaler = lvRotatingScalers.mV.x;
-
-            if (lrWheel.mu8State == 2 || lrWheel.GetRoadContact().mbIsOnGround)
-                lfGroundedScalerSum += lfScaler;
-            else
-                lfAirborneMassSum += lfBodyMass * lfScaler;
-
-            // 0x825F8024/0x825F8034: unconditional one-lane rotate in this pass.
+            rw::math::vpu::VectorIntrinsic lvCurrentSpringMassScaler = rw::math::vpl::VecSplat_Word<0>(lvSpringMassScalers);   // :3226
+            if (maWheels[liWheel].IsDetached() || maWheels[liWheel].GetRoadContact().mbIsOnGround)
             {
-                const Vector4 lAggregateValue( lvRotatingScalers.mV.y, lvRotatingScalers.mV.z,
-                                         lvRotatingScalers.mV.w, lvRotatingScalers.mV.x );
-                lvRotatingScalers = lAggregateValue;
-            }
-        }
-        const f32 lfRecipGroundedScalerSum = 1.0f / lfGroundedScalerSum;   // v123 (0x825F8044)
-
-        // ---- PASS 2: per wheel -- seed the spring, then integrate it one step ----
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-        {
-            Wheel& lrWheel = maWheels[liWheel];
-
-            // 0x825F81B4: a detached wheel is skipped whole, and the console jumps PAST the scaler
-            // rotate to do it (loc_825F9BDC is after 0x825F9BD8). Reproduced, not tidied.
-            if (lrWheel.mu8State == 2)
-                continue;
-
-            SuspensionSpring& lrSpring = maSprings[liWheel];
-            const f32 lfScaler     = lvRotatingScalers.mV.x;            // v127
-            const f32 lfSprungMass = lfBodyMass * lfScaler;          // v126
-
-            // 0x825F81E4/E8: k = m*g/restDisplacement -- the same law SetupSuspension seeds with.
-            lrSpring.SetStiffness((lfSprungMass * KF_GRAVITY) * lfRecipRestDisplacement);
-
-            if (lrWheel.GetRoadContact().mbIsOnGround)
-            {
-                // -- GROUNDED --------------------------------------------------------------------
-                // 0x825F8200/0x825F8204: carry this wheel's own share PLUS its slice of whatever
-                // the airborne wheels are no longer carrying.
-                lrSpring.SetMass(lfRecipGroundedScalerSum * (lfAirborneMassSum * lfScaler) + lfSprungMass);
-                lrSpring.SetDamping(lfSpringDamping);
-
-                // (debug-only "Invalid wheel position" assert on mPosition -- elided.)
-
-                // 0x825F8340..0x825F83E4: the velocity of the suspension point, resolved along the
-                // road normal. The lever arm is R * mPosition with NO translation.
-                const Vector3& lvLocal = lrWheel.mPosition;
-                const Vector3& lvRight = mTransform.Right();
-                const Vector3& lvUp    = mTransform.Up();
-                const Vector3& lvAt    = mTransform.At();
-                const f32 lfArmX = lvRight.mV.x * lvLocal.mV.x + lvUp.mV.x * lvLocal.mV.y + lvAt.mV.x * lvLocal.mV.z;
-                const f32 lfArmY = lvRight.mV.y * lvLocal.mV.x + lvUp.mV.y * lvLocal.mV.y + lvAt.mV.y * lvLocal.mV.z;
-                const f32 lfArmZ = lvRight.mV.z * lvLocal.mV.x + lvUp.mV.z * lvLocal.mV.y + lvAt.mV.z * lvLocal.mV.z;
-
-                const Vector3& lvOmega = mAngularVelocity;
-                const f32 lfVx = mLinearVelocity.mV.x + (lvOmega.mV.y * lfArmZ - lvOmega.mV.z * lfArmY);
-                const f32 lfVy = mLinearVelocity.mV.y + (lvOmega.mV.z * lfArmX - lvOmega.mV.x * lfArmZ);
-                const f32 lfVz = mLinearVelocity.mV.z + (lvOmega.mV.x * lfArmY - lvOmega.mV.y * lfArmX);
-
-                const Vector3& lvNormal = lrWheel.GetRoadContact().mNormal;
-                lrSpring.SetVelocity(lfVx * lvNormal.mV.x + lfVy * lvNormal.mV.y + lfVz * lvNormal.mV.z);
-
-                // (debug-only "Invalid suspension velocity" assert -- elided.)
-
-                // 0x825F8730..0x825F875C: the suspension length, negated. Zero when the wheel sits
-                // at full extension (streamedY - restDisplacement); negative once compressed, so
-                // -k*position pushes the body UP.
-                const f32 lfStreamedY = lrWheel.mStreamedPositionPlusTwistAmount.mV.y;
-                lrSpring.SetPosition(-((lrWheel.mPosition.mV.y - lfStreamedY) + lfRestDisplacement));
-
-                // (debug-only "Invalid suspension length" assert -- elided.)
+                lvfScaleTotal = rw::math::vpl::VecAdd(lvfScaleTotal, lvCurrentSpringMassScaler);                              // :3230
             }
             else
             {
-                // -- AIRBORNE (0x825F89F0) -- the unsprung wheel falls on its own mass ------------
-                lrSpring.SetMass(lrWheel.mIntegrationVariables.mV.w);
-                lrSpring.SetDamping(lfInAirDamping);
-                // velocity + position are NOT touched here; pass 3 owns the airborne position.
-            }
-
-            // -- COMMON INTEGRATE (0x825F8F98..0x825F9084) ---------------------------------------
-            // The console re-loads the spring registers after each setter; these reads do the same.
-            // (the "Invalid {velocity,mass,position} before integrate" asserts are elided.)
-            {
-                const f32 lfVelocity  = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.x;
-                const f32 lfDamping   = lrSpring.mvStiffness_Damping_Mass_Position.y;
-                const f32 lfMass      = lrSpring.mvStiffness_Damping_Mass_Position.z;
-                lrSpring.SetDampingForce(-lfVelocity * lfDamping * lfMass);            // 0x825F8FC4
-            }
-            {
-                const f32 lfStiffness = lrSpring.mvStiffness_Damping_Mass_Position.x;
-                const f32 lfPosition  = lrSpring.mvStiffness_Damping_Mass_Position.w;
-                lrSpring.SetSpringForce(-lfStiffness * lfPosition);                    // 0x825F8FE4
-            }
-            {
-                const f32 lfDampingForce = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.z;
-                const f32 lfSpringForce  = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.w;
-                const f32 lfExternal     = lrSpring.mvExternalForce.x;
-                const f32 lfMass         = lrSpring.mvStiffness_Damping_Mass_Position.z;
-                lrSpring.SetAcceleration((lfDampingForce + lfSpringForce + lfExternal) / lfMass);  // 0x825F9044
-            }
-            {
-                const f32 lfVelocity     = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.x;
-                const f32 lfAcceleration = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.y;
-                lrSpring.SetVelocity(lfAcceleration * lfTimeStep + lfVelocity);        // 0x825F905C
-            }
-            {
-                const f32 lfVelocity = lrSpring.mvVelocity_Acceleration_DampingForce_SpringForce.x;
-                const f32 lfPosition = lrSpring.mvStiffness_Damping_Mass_Position.w;
-                lrSpring.SetPosition(lfVelocity * lfTimeStep + lfPosition);            // 0x825F9078
-            }
-            lrSpring.SetExternalForce(0.0f);                                           // 0x825F9084
-            // (the "Invalid {velocity,mass,position} after integrate" + acceleration/force asserts
-            //  are elided -- eight more blocks, all debug.)
-
-            // 0x825F9BC8..0x825F9BD8: advance the scaler register -- reached ONLY by a serviced wheel.
-            {
-                const Vector4 lAggregateValue( lvRotatingScalers.mV.y, lvRotatingScalers.mV.z,
-                                         lvRotatingScalers.mV.w, lvRotatingScalers.mV.x );
-                lvRotatingScalers = lAggregateValue;
+                lvfExtraWeight = rw::math::vpl::VecAdd(lvfExtraWeight, rw::math::vpl::VecMult(lvfMass, lvCurrentSpringMassScaler));   // :3228
             }
         }
 
-        // ---- PASS 3 (0x825F9C0C): airborne wheels -- extend the visible wheel, clamp, round-trip ----
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
+        rw::math::vpu::VectorIntrinsic lvfScaleTotalRecip = CgsNumeric::NewtonRaphsonReciprocal(lvfScaleTotal);   // :3249
+
+        for (liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)   // :3251
         {
-            Wheel& lrWheel = maWheels[liWheel];
-            if (lrWheel.mu8State == 2)                          // 0x825F9C18
-                continue;
-            if (lrWheel.GetRoadContact().mbIsOnGround)          // 0x825F9C24
-                continue;
+            if (!maWheels[liWheel].IsDetached())
+            {
+                rw::math::vpu::VectorIntrinsic lvfCurrentSpringMassScaler = rw::math::vpl::VecSplat_Word<0>(lvSpringMassScalers);   // :3259
+                rw::math::vpu::VectorIntrinsic lvfMassOnSpring = rw::math::vpl::VecMult(lvfMass, lvfCurrentSpringMassScaler);        // :3261
+                rw::math::vpu::VectorIntrinsic lvfSpringConstant =
+                    rw::math::vpl::VecMult(rw::math::vpl::VecMult(lvfMassOnSpring, lvfGravity), lvfRecipRestDisplacement);           // :3264
+                maSprings[liWheel].SetStiffness(VecFloat(lvfSpringConstant));                                                        // :3266
 
-            SuspensionSpring& lrSpring = maSprings[liWheel];
+                if (maWheels[liWheel].GetRoadContact().mbIsOnGround)
+                {
+                    maSprings[liWheel].SetMass(VecFloat(rw::math::vpl::VecAdd(
+                        rw::math::vpl::VecMult(rw::math::vpl::VecMult(lvfExtraWeight, lvfCurrentSpringMassScaler), lvfScaleTotalRecip),
+                        lvfMassOnSpring)));
+                    maSprings[liWheel].SetDamping(VecFloat(lvfDamping));
 
-            const f32 lfStreamedY   = lrWheel.mStreamedPositionPlusTwistAmount.mV.y;
-            const f32 lfTravelDown  = lrWheel.mSuspensionAndInertiaVariables.mV.x;   // streamedY - travelDown
-            const f32 lfTravelUp    = lrWheel.mSuspensionAndInertiaVariables.mV.y;   // streamedY + travelUp
-            const f32 lfSpringPos   = lrSpring.mvStiffness_Damping_Mass_Position.w;
+                    Vector3 lfSusPointVelocity = GetLocalVelocity(maWheels[liWheel].GetPosition(), rw::physics::BODY_SPACE);   // :3279
+                    Vector3 lRoadNormal = maWheels[liWheel].GetRoadContact().mNormal;                                          // :3280
+                    VecFloat lvfSuspensionVelocity = rw::math::vpu::Dot(lfSusPointVelocity, lRoadNormal);                      // :3281
+                    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvfSuspensionVelocity),
+                                         "Invalid suspension velocity: " << lvfSuspensionVelocity
+                                             << ", please tell Graham D. lfSusPointVelocity = " << lfSusPointVelocity
+                                             << ", lRoadNormal = " << lRoadNormal << ", wheel " << liWheel << " position = "
+                                             << maWheels[liWheel].GetPosition(),
+                                         CGS_ARTIST_SURFACE_FILE, 3283);
+                    maSprings[liWheel].SetVelocity(lvfSuspensionVelocity);
 
-            f32 lfWheelY = (lfStreamedY - lfRestDisplacement) + lfSpringPos;      // 0x825F9C54/58
-            lfWheelY = (lfWheelY > lfTravelDown) ? lfWheelY : lfTravelDown;       // 0x825F9C5C vmaxfp
-            lfWheelY = (lfWheelY < lfTravelUp)   ? lfWheelY : lfTravelUp;         // 0x825F9C60 vminfp
+                    rw::math::vpu::VectorIntrinsic lvfSuspensionLength = rw::math::vpl::VecMult(
+                        rw::math::vpl::VecGetNegOne(),
+                        rw::math::vpl::VecAdd(maWheels[liWheel].GetSuspensionLength().mV, lvfRestDisplacement));   // :3289
+                    Vector4 lvfSuspensionLength_Assert = lvfSuspensionLength;                                      // :3292
+                    CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(lvfSuspensionLength_Assert),
+                                         "Invalid suspension length: " << lvfSuspensionLength_Assert
+                                             << ", please tell Graham D. Wheel " << liWheel << " suspension length = "
+                                             << maWheels[liWheel].GetSuspensionLength() << ", lvfRestDisplacement = "
+                                             << VecFloat(lvfRestDisplacement),
+                                         CGS_ARTIST_SURFACE_FILE, 3293);
+                    maSprings[liWheel].SetPosition(VecFloat(lvfSuspensionLength));
+                }
+                else
+                {
+                    maSprings[liWheel].SetMass(maWheels[liWheel].GetMass());
+                    maSprings[liWheel].SetDamping(VecFloat(lvfInAirDamping));
+                }
 
-            lrWheel.mPosition.mV.y = lfWheelY;                                       // 0x825F9C6C/74
+                maSprings[liWheel].Integrate(lfTimeStep);                                                                      // :3308
+                lvSpringMassScalers = rw::math::vpl::VecRotateLeftWithMaskedInsertionImm<15, 1>(lvSpringMassScalers, lvSpringMassScalers);
+            }
+        }
 
-            // (debug-only "RwMathVPU::VecFloat( lvfClampedWheelPos... )" assert -- elided.)
-
-            // 0x825F9D94/9D9C: the exact inverse of the map above, so an unclamped wheel round-trips
-            // to the identical value and only a wheel that hit a stop has its spring corrected.
-            lrSpring.SetPosition((lfWheelY + lfRestDisplacement) - lfStreamedY);
+        for (liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)   // :3316
+        {
+            Wheel* lpWheel = &maWheels[liWheel];                                                                              // :3318
+            if (!lpWheel->IsDetached() && !lpWheel->GetRoadContact().mbIsOnGround)
+            {
+                rw::math::vpu::VectorIntrinsic lvfVerticalStreamedPos =
+                    rw::math::vpl::VecSplat_Word<1>(lpWheel->mStreamedPositionPlusTwistAmount.mV);                           // :3323
+                rw::math::vpu::VectorIntrinsic lvfSpringPosition = maSprings[liWheel].GetPosition().mV;                        // :3324
+                rw::math::vpu::VectorIntrinsic lvfVerticalPosition = rw::math::vpl::VecAdd(
+                    rw::math::vpl::VecSub(lvfVerticalStreamedPos, lvfRestDisplacement), lvfSpringPosition);                  // :3325
+                rw::math::vpu::VectorIntrinsic lvfMinSuspensionHeight = lpWheel->GetMinSuspensionHeight().mV;                 // :3328
+                rw::math::vpu::VectorIntrinsic lvfMaxSuspensionHeight = lpWheel->GetMaxSuspensionHeight().mV;                 // :3329
+                rw::math::vpu::VectorIntrinsic lvfClampedWheelPos = rw::math::vpl::VecMin(
+                    rw::math::vpl::VecMax(lvfVerticalPosition, lvfMinSuspensionHeight), lvfMaxSuspensionHeight);              // :3330
+                lpWheel->SetVerticalPosition(VecFloat(lvfClampedWheelPos));
+                CGS_ASSERT_AT(VecFloat(lvfClampedWheelPos) == lpWheel->GetPosition().GetY(),
+                              "RwMathVPU::VecFloat( lvfClampedWheelPos ) == lpWheel->GetPosition().GetY()",
+                              CGS_ARTIST_SURFACE_FILE, 3336);
+                rw::math::vpu::VectorIntrinsic lvfClampedSpringPos = rw::math::vpl::VecSub(
+                    rw::math::vpl::VecAdd(lvfClampedWheelPos, lvfRestDisplacement), lvfVerticalStreamedPos);                  // :3339
+                maSprings[liWheel].SetPosition(VecFloat(lvfClampedSpringPos));
+            }
         }
     }
 

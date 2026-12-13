@@ -19,6 +19,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"
 #include "rw/math/vpu/types.h"
+#include "SDKs/EATech/include/rw/math/vpl/detail/xenon/vec_operation_inline.h"   // vpl::VecRecipEst
 
 namespace CgsNumeric
 {
@@ -29,6 +30,19 @@ namespace CgsNumeric
         rw::math::vpu::VectorIntrinsic lMinusValDotEst = __vnmsubfp(lValue, lEstimate, __vcfsx(__vspltisw(1), 0));
         rw::math::vpu::VectorIntrinsic lResult = __vmaddfp(lEstimate, lMinusValDotEst, lEstimate);
         return lResult;
+    }
+
+    // DWARF CgsReciprocal.h:66: one refinement step over the estimate. ARTIST UpdateSuspensionSprings 0x825F7B9C..0x825F7BF0
+    // inlines it (vrefp128, vnmsubfp128, vmaddcfp128: one step, not NewtonRaphsonReciprocal3's three).
+    inline rw::math::vpu::VectorIntrinsic NewtonRaphsonReciprocal(rw::math::vpu::VectorIntrinsicInParam lValue)
+    {
+        return NewtonRaphsonReciprocalIteratation(lValue, rw::math::vpl::VecRecipEst(lValue));
+    }
+
+    // DWARF CgsReciprocal.h:94 (_compile/BrnPhysicsUnity2.cpp: no locals): the VecFloat form of the step above.
+    inline rw::math::vpu::VecFloat NewtonRaphsonReciprocal(rw::math::vpu::VecFloat lValue)
+    {
+        return rw::math::vpu::VecFloat(NewtonRaphsonReciprocal(lValue.mV));
     }
 
     // DWARF CgsReciprocal.h:140.

@@ -342,6 +342,29 @@ namespace Vehicle
         // `lvx128` + `vspltw 0` inside the inlined MoveUpSuspension (0x825F7A94 / 0x825F7AA0).
         VecFloat GetMinSuspensionHeight() const { return mSuspensionAndInertiaVariables.GetX(); }
 
+        // DecFIGS Wheel.h `VecFloat GetMaxSuspensionHeight() const`, header-inline (no .cpp entry): the up-travel bound, lane y
+        // of mSuspensionAndInertiaVariables (+0x60), the partner of GetMinSuspensionHeight. ARTIST UpdateSuspensionSprings reads it
+        // as `vspltw128` lane 1 of the +0x60 register (0x825F9C48 / 0x825F9C60).
+        VecFloat GetMaxSuspensionHeight() const { return mSuspensionAndInertiaVariables.GetY(); }
+
+        // DecFIGS Wheel.h `VecFloat GetMass() const`, header-inline (no .cpp entry): the wheel's own mass, lane w of
+        // mIntegrationVariables (+0x30). ARTIST UpdateSuspensionSprings 0x825F89F4 / 0x825F89F8 reads it (`lvx128` of wheel+0x30,
+        // `vspltw` lane 3) as the airborne spring's mass.
+        VecFloat GetMass() const { return mIntegrationVariables.GetW(); }
+
+        // DecFIGS Wheel.h `VecFloat GetSuspensionLength() const`, header-inline (no .cpp entry): how far the wheel sits above its
+        // streamed rest height, mPosition.y - mStreamedPositionPlusTwistAmount.y. ARTIST UpdateSuspensionSprings 0x825F8750..0x825F8754
+        // (`vspltw` lane 1 of wheel+0x80 and wheel+0x90, `vsubfp`).
+        VecFloat GetSuspensionLength() const { return mPosition.GetY() - mStreamedPositionPlusTwistAmount.GetY(); }
+
+        // DecFIGS Wheel.h `void SetVerticalPosition(VecFloat lfAttemptedHeight)`, header-inline (the _compile entry has no
+        // locals): the wheel's y, clamped to its suspension travel. ARTIST UpdateSuspensionSprings 0x825F9C64..0x825F9C78
+        // (`vmaxfp128` against the min bound, `vminfp` against the max bound, `vrlimi128` mask 4 into wheel+0x80).
+        void SetVerticalPosition(VecFloat lfAttemptedHeight)
+        {
+            mPosition.SetY(rw::math::vpu::Clamp(lfAttemptedHeight, GetMinSuspensionHeight(), GetMaxSuspensionHeight()));
+        }
+
         // DecFIGS Wheel.h:389, bodied in Wheel.cpp (DWARF Wheel.cpp:651).
         void MoveUpSuspension(VecFloat lfDisplacement);
 

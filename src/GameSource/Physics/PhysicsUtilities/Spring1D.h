@@ -19,6 +19,15 @@
 
 #include "types.hpp"          // f32
 #include "BrnCommonTypes.h"   // Vector4
+#include "GameShared/GameClasses/Core/CgsAssert.h"               // CGS_ASSERT_STREAM_AT (Integrate)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"     // the streamed messages of Integrate's asserts
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"           // GetVecFloat_Zero (Integrate)
+#include "SDKs/EATech/include/rw/math/vpu/detail/scalar_operation_inline.h"   // IsValid(VecFloat)
+
+// This header's path as ARTIST's copy of Integrate asserts it (string 0x8208D338, Spring1D.h:360..385).
+#ifndef CGS_ARTIST_SPRING1D_H_FILE
+#define CGS_ARTIST_SPRING1D_H_FILE "..\\..\\..\\GameSource\\Physics/PhysicsUtilities/Spring1D.h"
+#endif
 
 namespace BrnPhysics
 {
@@ -117,15 +126,92 @@ namespace BrnPhysics
         void     Destruct();
         void     Prepare(VecFloat lvStiffness, VecFloat lvDamping, VecFloat lvMass);
         void     Reset();
-        void     Integrate(VecFloat lvTimeStep);
+        // DecFIGS Spring1D.h `void Integrate(const VecFloat lfTimeStep)`: a HEADER member (the _compile entry in
+        // BrnPhysicsUnity2.cpp:27360 has no .cpp home; its twelve asserts sit on header lines 360-362 and 376-385). ARTIST keeps no
+        // out-of-line copy (the universe has no function of the name) and expands it into VehiclePhysics::UpdateSuspensionSprings
+        // 0x825F7AF0 (the common integrate 0x825F8F98..0x825F9084, the before asserts 0x825F8A30.., the after asserts 0x825F90A8..);
+        // the PS3 body (0x7ACC2C) is the same sequence with the same message texts. The DWARF call list gives the statement
+        // order: the three before-asserts, SetDampingForce / SetSpringForce / SetAcceleration / SetVelocity / SetPosition /
+        // SetExternalForce(GetVecFloat_Zero()), then the nine after-asserts (velocity, mass, position, damping, stiffness, damping
+        // force, spring force, external force, acceleration). ARTIST re-reads each register after every setter (0x825F8F98..).
+        // __forceinline (D19 amendment, the Wheel::GetPosition / TimeManager::ResetNetworkTime precedent): (a) DWARF homes it in this
+        // header (no .cpp entry; asserts on header lines 360-385); (c) ARTIST keeps no out-of-line copy and expands it at its one
+        // caller, UpdateSuspensionSprings 0x825F7AF0 (the PS3 build calls it out of line, 0x7ACC2C, so the expansion is the X360
+        // compiler's own); (d) plain `inline` keeps the call (`bl SuspensionSpring::Integrate`, measured in BrnPhysicsUnity2): twelve
+        // streamed asserts put the body far over the XDK's inline budget (DECISIONS.md D9 / D12). Replace it, not merely remove
+        // it, once a faithful form passes both checks.
+        __forceinline void Integrate(const VecFloat lfTimeStep)
+        {
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(GetVelocity()),
+                "Invalid velocity before integrate: " << GetVelocity() << ", please tell Graham D. position = " << GetPosition()
+                    << ", mass = " << GetMass(),
+                CGS_ARTIST_SPRING1D_H_FILE, 360);
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(GetMass()),
+                "Invalid mass before integrate: " << GetMass() << ", please tell Graham D. velocity = " << GetVelocity()
+                    << ", position = " << GetPosition(),
+                CGS_ARTIST_SPRING1D_H_FILE, 361);
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(GetPosition()),
+                "Invalid position before integrate: " << GetPosition() << ", please tell Graham D. velocity = " << GetVelocity()
+                    << ", mass = " << GetMass(),
+                CGS_ARTIST_SPRING1D_H_FILE, 362);
+
+            SetDampingForce(-GetVelocity() * GetDamping() * GetMass());
+            SetSpringForce(-GetStiffness() * GetPosition());
+            SetAcceleration((GetDampingForce() + GetSpringForce() + GetExternalForce()) / GetMass());
+            SetVelocity(GetVelocity() + GetAcceleration() * lfTimeStep);
+            SetPosition(GetPosition() + GetVelocity() * lfTimeStep);
+            SetExternalForce(rw::math::vpu::GetVecFloat_Zero());
+
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(GetVelocity()),
+                "Invalid velocity after integrate: " << GetVelocity() << ", please tell Graham D. position = " << GetPosition()
+                    << ", mass = " << GetMass(),
+                CGS_ARTIST_SPRING1D_H_FILE, 376);
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(GetMass()),
+                "Invalid mass after integrate: " << GetMass() << ", please tell Graham D. velocity = " << GetVelocity()
+                    << ", position = " << GetPosition(),
+                CGS_ARTIST_SPRING1D_H_FILE, 377);
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(GetPosition()),
+                "Invalid position after integrate: " << GetPosition() << ", please tell Graham D. velocity = " << GetVelocity()
+                    << ", mass = " << GetMass(),
+                CGS_ARTIST_SPRING1D_H_FILE, 378);
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(GetDamping()),
+                "Invalid damping: " << GetDamping() << ", please tell Graham D", CGS_ARTIST_SPRING1D_H_FILE, 380);
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(GetStiffness()),
+                "Invalid stiffness: " << GetStiffness() << ", please tell Graham D", CGS_ARTIST_SPRING1D_H_FILE, 381);
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(GetDampingForce()),
+                "Invalid damping: " << GetDampingForce() << ", please tell Graham D", CGS_ARTIST_SPRING1D_H_FILE, 382);
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(GetSpringForce()),
+                "Invalid force: " << GetSpringForce() << ", please tell Graham D", CGS_ARTIST_SPRING1D_H_FILE, 383);
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(GetExternalForce()),
+                "Invalid external force: " << GetExternalForce() << ", please tell Graham D", CGS_ARTIST_SPRING1D_H_FILE, 384);
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(GetAcceleration()),
+                "Invalid acceleration: " << GetAcceleration() << ", please tell Graham D", CGS_ARTIST_SPRING1D_H_FILE, 385);
+        }
         // DecFIGS Spring1D.h:62 `void ApplyForce(const VecFloat lrForce)`, header-inline (no .cpp entry;
         // _compile/BrnPhysicsUnity2.cpp, call list SetExternalForce): adds the force to the external-force lane.
         // ARTIST CalculateWeightTransfer 0x825FA220..0x825FA22C: lvx128 of +0x20, vspltw 0, vaddfp, then the out-of-line
         // SetExternalForce 0x825BFCA8.
         void ApplyForce(VecFloat lrForce) { SetExternalForce(GetExternalForce() + lrForce); }
         VecFloat GetResultantForce() const;
-        VecFloat GetStiffness() const;
-        VecFloat GetDamping() const;
+        // DecFIGS Spring1D.h getters (no .cpp entry, ARTIST keeps no out-of-line copy: header-inline), one lane each of the
+        // three registers. VecFloatRef's constructor takes the register by non-const reference and these members are const
+        // (the const_cast of GetMass / GetAcceleration / GetExternalForce below, same evidence).
+        // Lane x of the stiffness / damping / mass / position register.
+        VecFloat GetStiffness() const
+        {
+            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference and this
+            // getter is const (DWARF Spring1D.h), the same cast GetMass makes.
+            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX>(
+                const_cast<rw::math::vpu::VectorIntrinsic&>(mvStiffness_Damping_Mass_Position));
+        }
+        // Lane y of the same register.
+        VecFloat GetDamping() const
+        {
+            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference and this
+            // getter is const (DWARF Spring1D.h), the same cast GetMass makes.
+            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY>(
+                const_cast<rw::math::vpu::VectorIntrinsic&>(mvStiffness_Damping_Mass_Position));
+        }
         // DecFIGS Spring1D.h:76, header-inline (no .cpp entry): lane z of the stiffness / damping / mass / position
         // register. ARTIST VehiclePhysics::ApplySuspensionForces reads it as `lvx128` + `vspltw v0,v0,2`
         // (0x825D1F80 / 0x825D1F8C). VecFloatRef's constructor takes the register by non-const reference.
@@ -136,8 +222,22 @@ namespace BrnPhysics
             return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ>(
                 const_cast<rw::math::vpu::VectorIntrinsic&>(mvStiffness_Damping_Mass_Position));
         }
-        VecFloat GetPosition() const;
-        VecFloat GetVelocity() const;
+        // Lane w of the stiffness / damping / mass / position register (header-inline, see GetStiffness).
+        VecFloat GetPosition() const
+        {
+            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference and this
+            // getter is const (DWARF Spring1D.h), the same cast GetMass makes.
+            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisW>(
+                const_cast<rw::math::vpu::VectorIntrinsic&>(mvStiffness_Damping_Mass_Position));
+        }
+        // Lane x of the velocity / acceleration / damping force / spring force register.
+        VecFloat GetVelocity() const
+        {
+            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference and this
+            // getter is const (DWARF Spring1D.h), the same cast GetMass makes.
+            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX>(
+                const_cast<rw::math::vpu::VectorIntrinsic&>(mvVelocity_Acceleration_DampingForce_SpringForce));
+        }
 
         // @0x8259F318: base+0, vrlimi mask 8 -> lane 0 (.x) of the stiffness/damping/mass/position vec.
         void SetStiffness(VecFloat lvStiffness);
@@ -161,8 +261,22 @@ namespace BrnPhysics
         }
 
     protected:
-        VecFloat GetDampingForce() const;
-        VecFloat GetSpringForce() const;
+        // Lane z of the velocity / acceleration / damping force / spring force register (header-inline, see GetStiffness).
+        VecFloat GetDampingForce() const
+        {
+            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference and this
+            // getter is const (DWARF Spring1D.h), the same cast GetMass makes.
+            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ>(
+                const_cast<rw::math::vpu::VectorIntrinsic&>(mvVelocity_Acceleration_DampingForce_SpringForce));
+        }
+        // Lane w of the same register.
+        VecFloat GetSpringForce() const
+        {
+            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference and this
+            // getter is const (DWARF Spring1D.h), the same cast GetMass makes.
+            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisW>(
+                const_cast<rw::math::vpu::VectorIntrinsic&>(mvVelocity_Acceleration_DampingForce_SpringForce));
+        }
         // DecFIGS Spring1D.h:162 `VecFloat GetExternalForce() const`, header-inline: lane x of the external-force register.
         VecFloat GetExternalForce() const
         {
