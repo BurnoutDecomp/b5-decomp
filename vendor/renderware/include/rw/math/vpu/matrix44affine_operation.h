@@ -579,68 +579,79 @@ namespace vpu
         return Matrix44Affine(transposedTransform[0], transposedTransform[1], transposedTransform[2], transposedTransform[3]);
     }
 
-    // Inverse(m): the GENERAL affine inverse -- the adjugate of the upper 3x3 over its
-    // determinant, plus the inverse translation. Unlike the orthonormal fast path above it does
-    // NOT assume the 3x3 is a rotation, so it survives a scaled or sheared basis.
+    // Inverse(m, determinant): the GENERAL affine inverse -- the adjugate of the upper 3x3 over its
+    // determinant, plus the inverse translation. DecFIGS matrix44affine_operation_inline.h:481
+    // (Inverse(Matrix44Affine, VecFloat&), body :488) and :495 (Inverse(Matrix44Affine)). Unlike the
+    // orthonormal fast path above it does NOT assume the 3x3 is a rotation, so it survives a scaled
+    // or sheared basis.
     //
-    // ADDITIVE GROW 2026-08-15 (post-fx step-6 producers wave). ATTESTED: MotionBlurState::Update
-    // @0x823F8490 inlines this routine FOUR times in its lfTimeStep == 0 arm -- over
-    // maViewCache[1], maViewCache[2], lView and the constructed camera transform (four
-    // `vmsum3fp128` determinants at 0x823F85B0 / 0x823F85F4 / 0x823F8678 / 0x823F8844, each with
-    // its own `vrefp`) -- and the DWARF hint listing for that function names
-    // `rw::math::vpu::Inverse` exactly four times
-    // (dwarfdump/GameSource/Graphics/PostFx/BrnPostFxShader.cpp, MotionBlurState::Update).
-    // The X360 shape is the classic VMX adjugate: three cross products built with
-    // `vpermwi128 ..., 0x63` (the y,z,x,w swizzle) + `vmulfp128`/`vnmsubfp` pairs, the determinant
-    // as one `vmsum3fp128` dot3 of the first row against cross(row1,row2), its reciprocal as
-    // `vrefp` refined by TWO Newton-Raphson steps (`vnmsubfp`/`vmaddfp` x2), the transpose of the
-    // three crosses assembled with `vmrghw`/`vmrglw`, and the translation negated with a
-    // `vxor` against the 0x80000000 splat (`vslw v30, v0, v0` on the all-ones vector) before the
-    // same broadcast+FMA cascade.
+    // The X360 shape, read from ARTIST's inlined copies (GetFrustumPerspectiveVertices 0x827E70E0..0x827E7218,
+    // MotionBlurState::Update 0x823F8490 inlines it four times): three Cross products (Z x X, Y x Z,
+    // X x Y), the determinant as one vmsum3fp128 of the X row against Y x Z (0x827E71AC), its splat
+    // and vrefp (0x827E71C0), refined by TWO Newton-Raphson steps (vnmsubfp / vmaddfp, 0x827E71C4..0x827E71F4)
+    // against the splatted 1.0 (vspltisw 1 ; vcfsx), the three crosses transposed with vmrghw / vmrglw
+    // (0x827E71A4..0x827E71E0; the fourth lane of every row is Z x X's), each row times the reciprocal
+    // (vmulfp128 0x827E71FC..0x827E7204), and the translation: the position's sign bits flipped (vslw of
+    // the all-ones splat, then vxor, 0x827E7128 / 0x827E7148), splatted per lane and accumulated over the
+    // three rows with a vmulfp then two vmaddfp, splat first (0x827E720C / 0x827E7214 / 0x827E7218).
+    // There is no singular-matrix guard because the console has none.
     //
-    // FLAG (VMX -> portable, this vendor home's standing convention): the vrefp + two-Newton
-    // reciprocal is reconstructed as an exact divide, exactly as Normalize / OrthoNormalize3x3 /
-    // SLerp above already reconstruct vrsqrtefp. Numerically tighter, never a placeholder. There
-    // is NO singular-matrix guard because the console has none.
-    inline Matrix44Affine Inverse(const Matrix44Affine& lrMatrix)
+    // __forceinline: ARTIST keeps no out-of-line Matrix44Affine Inverse (the universe holds none; 0x825B2628 is the
+    // 4x4 Matrix44 one) and expands it at every caller (GetFrustumPerspectiveVertices 0x827E70E0, MotionBlurState::Update
+    // 0x823F8490 four times); under plain inline the XDK keeps it a call. always_inline in the SDK (LegacySrc rwmath 1.02.00
+    // matrix44affine_operation_inline.h:471 spells the one-argument form `inline __attribute__ ((always_inline))`).
+    // The locals take the names of DWARF's _compile/BrnGraphicsUnity.cpp:751..:903 entry of this function (every block is the
+    // preprocessed macro text at matrix44affine_operation_inline.h:488 of the PS3 build): temp_inverse_crossYZ / ZX / XY, the
+    // dot product's `det`, splattedAxis / reciprocal / estimate / secondEstimate / vOne, temp0..temp3 and temp_inverse_x / y / z,
+    // xAxisResult .. wAxisResult, signMask, negatePos and transX / Y / Z.
+    __forceinline Matrix44Affine Inverse(Matrix44Affine::InParam m, VecFloat& determinant)
     {
-        const Vector3 lvCrossYZ = Cross(lrMatrix.yAxis, lrMatrix.zAxis);
-        const Vector3 lvCrossZX = Cross(lrMatrix.zAxis, lrMatrix.xAxis);
-        const Vector3 lvCrossXY = Cross(lrMatrix.xAxis, lrMatrix.yAxis);
+        const Vector3 temp_inverse_crossZX = Cross(m.zAxis, m.xAxis);
+        const Vector3 temp_inverse_crossYZ = Cross(m.yAxis, m.zAxis);
+        const Vector3 temp_inverse_crossXY = Cross(m.xAxis, m.yAxis);
 
-        const f32 lfInverseDeterminant = 1.0f / Dot(lrMatrix.xAxis, lvCrossYZ);
+        determinant = Dot(m.xAxis, temp_inverse_crossYZ);
 
-        Matrix44Affine lInverse;
-        {
-            const VectorIntrinsic lAggregateValueIntrinsic = { lvCrossYZ.mV.x * lfInverseDeterminant,
-                                  lvCrossZX.mV.x * lfInverseDeterminant,
-                                  lvCrossXY.mV.x * lfInverseDeterminant, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
-            lInverse.xAxis = lAggregateValue;
-        }
-        {
-            const VectorIntrinsic lAggregateValueIntrinsic = { lvCrossYZ.mV.y * lfInverseDeterminant,
-                                  lvCrossZX.mV.y * lfInverseDeterminant,
-                                  lvCrossXY.mV.y * lfInverseDeterminant, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
-            lInverse.yAxis = lAggregateValue;
-        }
-        {
-            const VectorIntrinsic lAggregateValueIntrinsic = { lvCrossYZ.mV.z * lfInverseDeterminant,
-                                  lvCrossZX.mV.z * lfInverseDeterminant,
-                                  lvCrossXY.mV.z * lfInverseDeterminant, 0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
-            lInverse.zAxis = lAggregateValue;
-        }
+        // 1 / determinant: vrefp, then two refinements est = est * (1 - est * det) + est.
+        const VectorIntrinsic splattedAxis = __vspltw(determinant.mV, 0);
+        const VectorIntrinsic vOne = __vcfsx(__vspltisw(1), 0);
+        VectorIntrinsic reciprocal = __vrefp(splattedAxis);
+        const VectorIntrinsic estimate = __vmaddfp(reciprocal, __vnmsubfp(reciprocal, splattedAxis, vOne), reciprocal);
+        const VectorIntrinsic secondEstimate = __vmaddfp(estimate, __vnmsubfp(estimate, splattedAxis, vOne), estimate);
+        reciprocal = secondEstimate;
 
-        // The inverse translation: -Pos transformed by the inverse rotation just built.
-        const Vector3& lrPos = lrMatrix.wAxis;
-        {
-            const VectorIntrinsic lAggregateValueIntrinsic = {
-            -(lrPos.mV.x * lInverse.xAxis.mV.x + lrPos.mV.y * lInverse.yAxis.mV.x + lrPos.mV.z * lInverse.zAxis.mV.x),
-            -(lrPos.mV.x * lInverse.xAxis.mV.y + lrPos.mV.y * lInverse.yAxis.mV.y + lrPos.mV.z * lInverse.zAxis.mV.y),
-            -(lrPos.mV.x * lInverse.xAxis.mV.z + lrPos.mV.y * lInverse.yAxis.mV.z + lrPos.mV.z * lInverse.zAxis.mV.z),
-            0.0f }; const Vector3 lAggregateValue(lAggregateValueIntrinsic);
-            lInverse.wAxis = lAggregateValue;
-        }
-        return lInverse;
+        // The three crosses transposed: rows (YZ.x, ZX.x, XY.x, ZX.x), (YZ.y, ZX.y, XY.y, ZX.y), (YZ.z, ZX.z, XY.z, ZX.z).
+        const VectorIntrinsic temp0 = __vmrghw(temp_inverse_crossZX.mV, temp_inverse_crossZX.mV);
+        const VectorIntrinsic temp1 = __vmrglw(temp_inverse_crossZX.mV, temp_inverse_crossZX.mV);
+        const VectorIntrinsic temp2 = __vmrghw(temp_inverse_crossYZ.mV, temp_inverse_crossXY.mV);
+        const VectorIntrinsic temp3 = __vmrglw(temp_inverse_crossYZ.mV, temp_inverse_crossXY.mV);
+        const VectorIntrinsic temp_inverse_x = __vmrghw(temp2, temp0);
+        const VectorIntrinsic temp_inverse_y = __vmrglw(temp2, temp0);
+        const VectorIntrinsic temp_inverse_z = __vmrghw(temp3, temp1);
+
+        const VectorIntrinsic xAxisResult = __vmulfp(temp_inverse_x, reciprocal);
+        const VectorIntrinsic yAxisResult = __vmulfp(temp_inverse_y, reciprocal);
+        const VectorIntrinsic zAxisResult = __vmulfp(temp_inverse_z, reciprocal);
+
+        // The inverse translation: -Pos through the inverse rows.
+        VectorIntrinsic signMask = __vspltisw(-1);
+        signMask = __vslw(signMask, signMask);
+        const VectorIntrinsic negatePos = __vxor(m.wAxis.mV, signMask);
+        const VectorIntrinsic transX = __vspltw(negatePos, 0);
+        const VectorIntrinsic transY = __vspltw(negatePos, 1);
+        const VectorIntrinsic transZ = __vspltw(negatePos, 2);
+        VectorIntrinsic wAxisResult = __vmulfp(transX, xAxisResult);
+        wAxisResult = __vmaddfp(transY, yAxisResult, wAxisResult);
+        wAxisResult = __vmaddfp(transZ, zAxisResult, wAxisResult);
+
+        return Matrix44Affine(xAxisResult, yAxisResult, zAxisResult, wAxisResult);
+    }
+
+    // DecFIGS matrix44affine_operation_inline.h:495: the determinant is discarded (its local `determinant` is :497).
+    __forceinline Matrix44Affine Inverse(Matrix44Affine::InParam m)
+    {
+        VecFloat determinant;
+        return Inverse(m, determinant);
     }
 
     // IsValid(Matrix44Affine): the affine is valid when every one of its four rows is

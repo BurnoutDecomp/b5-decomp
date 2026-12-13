@@ -10,6 +10,7 @@ extern "C" f64 __u64tod(u64 value);
 //
 // EA::Jobs namespace-level facade helpers, reconstructed store-for-store from the
 // X360 .XEX (BURNOUT_X360_ARTIST.XEX):
+//   EA::Jobs::AtomicIncrement @ 0x82BCC6C0
 //   EA::Jobs::AtomicStore     @ 0x82BCC6E8
 //   EA::Jobs::SetAllocator    @ 0x82BC9830
 //   EA::Jobs::TicksToSeconds  @ 0x82BC9988
@@ -25,6 +26,12 @@ namespace Jobs
     // off_8327F280 -- the process-wide Jobs allocator, installed by SetAllocator
     // and consumed by the rest of the job_manager SDK.
     static void* spAllocator = 0;
+
+    // @ 0x82BCC6C0 -- atomic increment of *puLocation; returns the new value (EA::Jobs::AtomicIncrement, PS3 thunk 0x82253C).
+    u32 AtomicIncrement(u32* puLocation)
+    {
+        return static_cast<u32>(_InterlockedIncrement(reinterpret_cast<volatile long*>(puLocation)));
+    }
 
     // @ 0x82BCC6E8 -- atomic store of uValue into *puLocation; returns puLocation.
     u32* AtomicStore(u32* puLocation, u32 uValue)

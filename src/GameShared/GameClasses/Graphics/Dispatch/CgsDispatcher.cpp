@@ -5,7 +5,7 @@
 
 // includes folded in from the CgsDispatchBin_w*.cpp partfiles (2026-09-15)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
-#include <xtl.h>      // native _InterlockedIncrement declaration
+#include "SDKs/EATech/eajobs/jobs.h"   // EA::Jobs::AtomicIncrement (the shared bin block claim)
 
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcherCommands.h"
 #include "rw/core/stdc/util.h"
@@ -333,44 +333,27 @@ void DispatchFrame::Release()
 namespace CgsGraphics
 {
 
-namespace
-{
-    // The console claims a block with an interrupt-masked load-linked /
-    // store-conditional increment and uses the NEW counter value; the claimed
-    // block index is that value minus one. _InterlockedIncrement has the same
-    // increment-and-return-new contract.
-    inline u32 ClaimNextSharedBlock(u32* lpCounter)
-    {
-        return static_cast<u32>(
-            _InterlockedIncrement(reinterpret_cast<long volatile*>(lpCounter)));
-    }
-
-}
-
 void DispatchBin::HandleMemoryOverflow(u32 luRequestedQuadWords)
 {
-    bool lbHandled              = false;
-    bool lbSharedMemoryExhausted = false;
+    bool lbSuccess              = false;                 // DWARF CgsDispatcher.cpp:416
+    bool lbSharedMemoryExhausted = false;                // :417
 
     if (mpSharedBinStart != 0)
     {
         CGS_ASSERT_AT(m_pSharedNextFreeAtomic != NULL,
                    "mpSharedBinBlockNextFree_Atomic != NULL", CGS_ARTIST_CGSDISPATCHER_CPP, 421);
 
-        // Claim the next block; the index is (new counter value - 1).
-        const u32 luBlockIndex = ClaimNextSharedBlock(m_pSharedNextFreeAtomic) - 1u;
+        // Claim the next block: the console calls EA::Jobs::AtomicIncrement (0x82BCC6C0, out of line, PS3 thunk 0x82253C) and the
+        // claimed block index is the NEW counter value minus one (DWARF :423 luNextFreeBlock).
+        const u32 luNextFreeBlock = EA::Jobs::AtomicIncrement(m_pSharedNextFreeAtomic) - 1u;
 
-        if (luBlockIndex >= m_uSharedMemoryBlockMax)
-        {
-            lbSharedMemoryExhausted = true;
-        }
-        else
+        if (luNextFreeBlock < m_uSharedMemoryBlockMax)
         {
             // Push the block the bin has been filling out to shared memory before
             // rebinding onto the new one.
             mpDispatchFrame->FlushBlockToSharedMemory();
             DispatchCommand* lpBlock = mpSharedBinStart
-                + static_cast<size_t>(luBlockIndex) * KU_BLOCK_SIZE_IN_QUAD_WORDS;
+                + static_cast<size_t>(luNextFreeBlock) * KU_BLOCK_SIZE_IN_QUAD_WORDS;
 
             // The rewind happens UNCONDITIONALLY here -- the console stores all
             // eight words BEFORE the request-size test below, so an over-large
@@ -391,22 +374,29 @@ void DispatchBin::HandleMemoryOverflow(u32 luRequestedQuadWords)
             {
                 mpDispatchFrame->SetActiveBlockInSharedMemory(reinterpret_cast<uintptr_t>(lpBlock));
                 mpMemoryCallback(mpMemoryContext);
-                lbHandled = true;
+                lbSuccess = true;
             }
+        }
+        else
+        {
+            lbSharedMemoryExhausted = true;
         }
     }
 
-    if (!lbHandled)
+    if (!lbSuccess)
     {
         // ARTIST 0x827F74BC-0x827F7500 takes the assert lock before opening
-        // the stream on the shared message buffer at 0x82F32260.
+        // the stream on the shared message buffer at 0x82F32260. `this` and the bin pointer are streamed as 32-bit integers, as the
+        // PS3 body does (AppendFormat of the pointer value, 0xAD1684) and ARTIST does: operator<<(u32) 0x821F0EC8 is called at
+        // 0x827F7588 / 0x827F75B0 with r4 = this / the bin, where the pointer overload would store and restore the stream state.
         CGS_FAIL_STREAM_AT("CgsGraphics::DispatchBin::HandleMemoryOverflow() failed"
                            << (lbSharedMemoryExhausted ? "; shared memory exhausted.\n" : ".\n")
-                           << "this=" << static_cast<void*>(this)
-                           << " bin=" << static_cast<void*>(m_pBin)
+                           << "this=" << reinterpret_cast<u32>(this)
+                           // the bin pointer likewise (operator<<(u32), ARTIST 0x827F75B0, r4 = lwz 8(r31))
+                           << " bin=" << reinterpret_cast<u32>(m_pBin)
                            << " capacity=" << m_uSize
                            << " request=" << luRequestedQuadWords
-                           << " available=" << (m_uSize - GetUsedQwords()),
+                           << " available=" << (m_uSize - (m_pNextWord - m_pBin)),
                            CGS_ARTIST_CGSDISPATCHER_CPP, 472);
     }
 }

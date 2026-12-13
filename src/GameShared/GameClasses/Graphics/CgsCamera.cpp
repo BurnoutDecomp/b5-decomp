@@ -9,6 +9,7 @@
 #include "SDKs/EATech/include/rw/math/vpu/vec_float_operation.h"
 #include "SDKs/EATech/include/rw/math/vpu/trig.h"
 #include "rw/math/vpu/matrix44_operation.h"            // native affine view-projection multiply
+#include "rw/math/vpu/matrix44affine_operation.h"  // Inverse(Matrix44Affine) (GetFrustumPerspectiveVertices, DWARF CgsCamera.cpp:461)
 
 #include <cmath>    // sqrt (LookAt / frustum normalizes)
 #include <cstring>  // memcpy (Clone)
@@ -309,106 +310,45 @@ namespace CgsGraphics
 
     // ========================================================================
     // CgsGraphics::Camera::GetFrustumPerspectiveVertices @0x827E70E0 (DWARF CgsCamera.h:174, .cpp:456)
-    // ADDITIVE (L3 RACEINTRO, 2026-09-27). A leaf, 0x827E70E0..0x827E72DC, read with tools/re/vmx128.py. Its one
-    // caller is TrafficEntityModule::RenderTrafficLightCoronas @0x8271EC80, which bounds these eight corners to walk
-    // the Pvs cells whose traffic lights it draws.
+    // A leaf, 0x827E70E0..0x827E72DC. Its one caller is TrafficEntityModule::RenderTrafficLightCoronas
+    // @0x8271EC80, which bounds these eight corners to walk the Pvs cells whose traffic lights it draws.
     //
-    // frustumVerts[0..3] are the near-plane corners and [4..7] the far-plane ones, each set walked (+x +y), (-x +y),
-    // (-x -y), (+x -y) in the camera's own axes. The DWARF locals name the steps: `Matrix44Affine transform` (the
-    // inverse of mView, inlined as the adjugate), lrNear / lrFar (scalars [7] / [8], lfs 0x15C / 0x160),
-    // lrTanHalfFovX / lrTanHalfFovY (scalars [2] / [5], lfs 0x148 / 0x154), lRightVec, lUpVec, tmpVec3, index.
-    //   the three crosses, each as the console forms it: c = a * b.yzxw (vmulfp128), c = -(a.yzxw * b - c)
-    //     (vnmsubfp, ONE rounding), then c.yzxw (vpermwi128 0x63) -- Z x X at 0x827E7124 / 0x827E7178 / 0x827E7198,
-    //     Y x Z at 0x827E7130 / 0x827E7184 / 0x827E719C, X x Y at 0x827E7138 / 0x827E718C / 0x827E71A0
-    //   det = X . (Y x Z), vmsum3fp128 at 0x827E71AC                                          ROUNDING_RULE 1
-    //   1 / det: the vrefp estimate (0x827E71C0), refined twice by e = -(r * det - 1) (vnmsubfp), r = r * e + r
-    //     (vmaddfp): 0x827E71C4 / 0x827E71C8, then 0x827E71D0 / 0x827E71F4                       rules 5 and 3
-    //   the transform rows are the crosses transposed (vmrghw / vmrglw, 0x827E71A4..0x827E71E0), each * 1/det
-    //     (vmulfp128 0x827E71FC / 0x827E7200 / 0x827E7204). The merge puts (Z x X).x / .y / .z in their w lanes.
-    //   transform.Pos = -W.x * row0 (vmulfp128 0x827E720C), then + -W.y * row1 and + -W.z * row2 (vmaddfp
-    //     0x827E7214 / 0x827E7218). -W is the sign-bit vxor at 0x827E7148.
-    //   lRightVec = row0 * lrTanHalfFovX (0x827E7208) ; lUpVec = row1 * lrTanHalfFovY (0x827E7210)
-    //   the corner directions: d0 = (lRightVec + lUpVec) + row2 (vaddfp 0x827E721C / 0x827E724C);
-    //     d1 = d0 - lRightVec * 2 (vmulfp128 0x827E7270 by flt_82001D9C == 2.0f, vsubfp 0x827E7274);
-    //     d2 = d1 - lUpVec * 2 (0x827E7258 / 0x827E7278) ; d3 = d2 + lRightVec * 2 (vaddfp 0x827E7280)
-    //   for index 0..3: frustumVerts[index] = d * lrNear + Pos and frustumVerts[index + 4] = d * lrFar + Pos, each
-    //     a vmaddfp (ONE rounding): 0x827E72C0 / 0x827E72D0
-    // Every lane is computed, the w lanes too, as the console stores all four.
-    // The reconstruction below uses the native VPU reciprocal and four-lane operations, including the same two
-    // fused reciprocal refinements and all four result lanes as the X360 path.
+    // DWARF CgsCamera.cpp:461..:483 lists transform (Matrix44Affine, the inlined rw::math::vpu::Inverse of the
+    // view matrix), lrNear / lrFar, lrTanHalfFovX / lrTanHalfFovY, lRightVec, lUpVec, tmpVec3 and index.
+    // frustumVerts[0..3] are the near-plane corners and [4..7] the far-plane ones, each set walked (+x +y),
+    // (-x +y), (-x -y), (+x -y) in the camera's own axes: the corner directions are
+    //   d0 = (lRightVec + lUpVec) + transform.zAxis (vaddfp 0x827E721C / 0x827E724C);
+    //   d1 = d0 - lRightVec * 2 (vmulfp128 0x827E7270 by 2.0f = 0x82001D9C, vsubfp 0x827E7274);
+    //   d2 = d1 - lUpVec * 2 (0x827E7258 / 0x827E7278); d3 = d2 + lRightVec * 2 (vaddfp 0x827E7280)
+    // stored to frustumVerts[0..3] (stvx128 0x827E7260 / 0x827E727C / 0x827E7284 / 0x827E7288), then the loop
+    // (0x827E728C..0x827E72D8) reads each direction, stores the translation into [index] and [index + 4]
+    // (stvx128 0x827E72A0 / 0x827E72BC) and adds direction * lrNear / direction * lrFar (vmaddfp 0x827E72C0 /
+    // 0x827E72D0).
     // ========================================================================
-    namespace
-    {
-        inline Vector4 FrustumVertexCross(const Vector4& lrA, const Vector4& lrB)
-        {
-            const rw::math::vpu::VectorIntrinsic lvAyzx = __vpermwi(lrA.GetVector(), 0x63);
-            const rw::math::vpu::VectorIntrinsic lvByzx = __vpermwi(lrB.GetVector(), 0x63);
-            const rw::math::vpu::VectorIntrinsic lvProduct = __vmulfp(lrA.GetVector(), lvByzx);
-            return Vector4(__vpermwi(__vnmsubfp(lvAyzx, lrB.GetVector(), lvProduct), 0x63));
-        }
-    }
-
     void Camera::GetFrustumPerspectiveVertices(Vector3* frustumVerts) const
     {
-        const f32 KF_TWO = 2.0f;   // flt_82001D9C (0x40000000)
-        const VecFloat lvTwo(KF_TWO);
-
-        const Vector4 lX(mView.xAxis.GetVector());   // lvx128 +0x00
-        const Vector4 lY(mView.yAxis.GetVector());   // lvx128 +0x10
-        const Vector4 lZ(mView.zAxis.GetVector());   // lvx128 +0x20
-        const Vector4 lW(mView.wAxis.GetVector());   // lvx128 +0x30
-
-        const Vector4 lZCrossX = FrustumVertexCross(lZ, lX);
-        const Vector4 lYCrossZ = FrustumVertexCross(lY, lZ);
-        const Vector4 lXCrossY = FrustumVertexCross(lX, lY);
-
-        const Vector3 lvDeterminant(lX.GetVector());
-        const Vector3 lvCrossForDot(lYCrossZ.GetVector());
-        const Vector3 lvInverseDeterminant = rw::math::vpu::Divide(
-            Vector3(1.0f, 1.0f, 1.0f), rw::math::vpu::Dot(lvDeterminant, lvCrossForDot));
-        const rw::math::vpu::VectorIntrinsic lvReciprocal =
-            __vspltw(lvInverseDeterminant.GetVector(), 0);
-
-        // transform: rows (Y x Z, Z x X, X x Y, Z x X) transposed, each * 1/det; Pos = -W through them.
-        const Vector4 lRow0(lYCrossZ.GetX(), lZCrossX.GetX(), lXCrossY.GetX(), lZCrossX.GetX());
-        const Vector4 lRow1(lYCrossZ.GetY(), lZCrossX.GetY(), lXCrossY.GetY(), lZCrossX.GetY());
-        const Vector4 lRow2(lYCrossZ.GetZ(), lZCrossX.GetZ(), lXCrossY.GetZ(), lZCrossX.GetZ());
-        const Vector4 lTransform0(__vmulfp(lRow0.GetVector(), lvReciprocal));
-        const Vector4 lTransform1(__vmulfp(lRow1.GetVector(), lvReciprocal));
-        const Vector4 lTransform2(__vmulfp(lRow2.GetVector(), lvReciprocal));
-
-        const Vector4 lNegW = rw::math::vpu::Negate(lW);
-        rw::math::vpu::VectorIntrinsic lvPos = __vmulfp(
-            lTransform0.GetVector(), __vspltw(lNegW.GetVector(), 0));
-        lvPos = __vmaddfp(lTransform1.GetVector(), __vspltw(lNegW.GetVector(), 1), lvPos);
-        lvPos = __vmaddfp(lTransform2.GetVector(), __vspltw(lNegW.GetVector(), 2), lvPos);
-        const Vector4 lPos(lvPos);
-
-        const f32 lrNear        = m_nearClipPlane;
-        const f32 lrFar         = m_farClipPlane;
-        const f32 lrTanHalfFovX = m_tanHalfFovHorizontal;
-        const f32 lrTanHalfFovY = m_tanHalfFovVertical;
-
-        const Vector4 lRightVec(__vmulfp(lTransform0.GetVector(), VecFloat(lrTanHalfFovX).GetVector()));
-        const Vector4 lUpVec(__vmulfp(lTransform1.GetVector(), VecFloat(lrTanHalfFovY).GetVector()));
-        const Vector4 lRight2(__vmulfp(lRightVec.GetVector(), lvTwo.GetVector()));
-        const Vector4 lUp2(__vmulfp(lUpVec.GetVector(), lvTwo.GetVector()));
-        Vector4 laDirections[4];
-        laDirections[0] = Vector4(__vaddfp(__vaddfp(lRightVec.GetVector(), lUpVec.GetVector()),
-                                            lTransform2.GetVector()));
-        laDirections[1] = Vector4(__vsubfp(laDirections[0].GetVector(), lRight2.GetVector()));
-        laDirections[2] = Vector4(__vsubfp(laDirections[1].GetVector(), lUp2.GetVector()));
-        laDirections[3] = Vector4(__vaddfp(laDirections[2].GetVector(), lRight2.GetVector()));
-
-        const rw::math::vpu::VectorIntrinsic lvNear = VecFloat(lrNear).GetVector();
-        const rw::math::vpu::VectorIntrinsic lvFar = VecFloat(lrFar).GetVector();
-
-        for (u32 index = 0; index < 4; ++index)
+        Matrix44Affine transform = rw::math::vpu::Inverse(mView);
+        f32 lrNear = m_nearClipPlane;
+        f32 lrFar = m_farClipPlane;
+        f32 lrTanHalfFovX = GetTanHalfFovHorizontal();
+        f32 lrTanHalfFovY = GetTanHalfFovVertical();
+        Vector3 lRightVec = transform.xAxis * lrTanHalfFovX;
+        Vector3 lUpVec = transform.yAxis * lrTanHalfFovY;
+        frustumVerts[0] = (lRightVec + lUpVec) + transform.zAxis;
+        lRightVec *= 2.0f;
+        lUpVec *= 2.0f;
+        frustumVerts[1] = frustumVerts[0] - lRightVec;
+        frustumVerts[2] = frustumVerts[1] - lUpVec;
+        frustumVerts[3] = frustumVerts[2] + lRightVec;
+        Vector3 tmpVec3;
+        u32 index;
+        for (index = 0; index < 4; ++index)
         {
-            Vector3& lrNearVertex = frustumVerts[index];
-            Vector3& lrFarVertex  = frustumVerts[index + 4];
-            lrNearVertex.SetVector(__vmaddfp(laDirections[index].GetVector(), lvNear, lPos.GetVector()));
-            lrFarVertex.SetVector(__vmaddfp(laDirections[index].GetVector(), lvFar, lPos.GetVector()));
+            tmpVec3 = frustumVerts[index];
+            frustumVerts[index] = transform.wAxis;
+            frustumVerts[index + 4] = transform.wAxis;
+            frustumVerts[index] += tmpVec3 * VecFloat(lrNear);
+            frustumVerts[index + 4] += tmpVec3 * VecFloat(lrFar);
         }
     }
 

@@ -78,7 +78,9 @@ private:
     PlayerGamerTagAboveCarInfo maCachedPlayerGameTagInfos[8];
     CgsResource::SafeResourceHandle<CgsResource::Font> mpScoreFont;
     CgsContainers::Array<BankingScore, KI_MAX_BANKING_SCORES> maBankingScores;
-    CgsContainers::BitArray<601u> mRecentCrashSet;
+    // DWARF spells it BitArray<601u>, ARTIST's inlined IsBitSet bounds are 600 (RenderTrafficCarScores 0x8245BA50 `cmplwi 0x258`
+    // and the message's `li r5,0x258` at 0x8245BB10 / 0x8245BB34): the X360 traffic pool size is 600, as BrnTrafficEntityModule.h:804 notes.
+    CgsContainers::BitArray<600u> mRecentCrashSet;
     rw::Resource mBlendStateResource;
     renderengine::BlendMaterialState* mpBlendState;
     CgsGraphics::TextObject mTextObject;

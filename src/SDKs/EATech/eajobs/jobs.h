@@ -11,6 +11,7 @@
 // committed EA::Jobs::Event (event.h) / EA::Jobs::EntryPoint (entrypoint.cpp)
 // surfaces -- this header homes the loose namespace-scope functions:
 //
+//   AtomicIncrement(u32* puLocation)          @ 0x82BCC6C0
 //   AtomicStore(u32* puLocation, u32 uValue)  @ 0x82BCC6E8
 //   SetAllocator(void* pAllocator)            @ 0x82BC9830
 //   TicksToSeconds(u64 uTicks)                @ 0x82BC9988
@@ -40,6 +41,11 @@ namespace Jobs
     // target address in r3). The portable reconstruction expresses the same atomic
     // overwrite.
     u32* AtomicStore(u32* puLocation, u32 uValue);
+
+    // @ 0x82BCC6C0 -- atomically increment *puLocation and return the NEW value (the X360 masks interrupts around an lwarx / stwcx.
+    // pair, the same sequence as AtomicStore). Named by the PS3 export: its thunk (0x82253C) is EA::Jobs::AtomicIncrement and
+    // DispatchBin::HandleMemoryOverflow's body (0xAD1684) claims the shared bin block through it, as ARTIST 0x827F7438 calls 0x82BCC6C0.
+    u32 AtomicIncrement(u32* puLocation);
 
     // @ 0x82BC9830 -- install the process-wide Jobs allocator (stored in the
     // off_8327F280 file static read by the rest of the job_manager SDK).

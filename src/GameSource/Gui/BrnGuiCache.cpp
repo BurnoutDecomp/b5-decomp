@@ -4322,11 +4322,7 @@ namespace BrnGui
 
     // GetEventPositionOfRaceCar is header-inline in BrnGuiCache.h.
 
-    // @0x824497C0: the original array count and its unconstructed sentinel.
-    u32 GuiCache::GetScoringTrafficCount() const
-    {
-        return mTrafficCarInfo.mScoreTargets.GetLength();
-    }
+    // GetScoringTrafficCount is header-inline in BrnGuiCache.h (DWARF h:1211; ARTIST's out-of-line copy is 0x824497C0).
 
     // @0x82450718: the 32-byte VehicleScoreData element, by its original type.
     const BrnTraffic::BrnTrafficIO::VehicleScoreData* GuiCache::GetScoringTrafficData(u32 luIndex) const

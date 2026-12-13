@@ -1234,7 +1234,9 @@ namespace BrnGui
 
         // --- road-rule / scoring-traffic / stunt / preset tables ---
         bool IsRoadRuleActive(s32 liRoadRuleType) const;   // mabRoadRulesActive +0xAC44, idx 0..1
-        u32  GetScoringTrafficCount() const;               // X360 @0x824497C0, DWARF h:1211
+        // DWARF h:1211, header-inline: no .cpp dump holds a body for it, and ARTIST expands Array::GetLength's assert (CgsArray.h
+        // :336, `li r5,0x150`) inside RenderTrafficCarScores 0x8245B9A8..0x8245B9E4 while keeping one out-of-line copy (0x824497C0).
+        u32  GetScoringTrafficCount() const { return mTrafficCarInfo.mScoreTargets.GetLength(); }
         const BrnTraffic::BrnTrafficIO::VehicleScoreData*
             GetScoringTrafficData(u32 luIndex) const;      // X360 @0x82450718 (maScoringTrafficData @0xA150)
         const GuiOverheadSignInfoEvent::VisibleOverheadSignArray* GetVisibleOverheadSignArray() const
