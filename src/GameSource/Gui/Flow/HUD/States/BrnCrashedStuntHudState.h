@@ -7,6 +7,12 @@
 #include "GameSource/Gui/Flow/HUD/Components/BrnInGameMessagesComponent.h"
 #include "GameSource/Gui/Flow/Shared/Components/BrnAnimationComponent.h"
 #include "GameSource/Gui/BrnGuiTextField.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT
+
+// ARTIST's own spelling of this header's path in its asserts (0x8205B7F8).
+#ifndef CGS_ARTIST_CRASHEDSTUNTHUDSTATE_H_FILE
+#define CGS_ARTIST_CRASHEDSTUNTHUDSTATE_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnCrashedStuntHudState.h"
+#endif
 // Native component members in DecFIGS order, verified by ARTIST call sites.
 namespace BrnGui
 {
@@ -97,5 +103,21 @@ namespace BrnGui
     private:
         static CgsGui::sResourceTuple       maResourcesToLoad[];  // @ 0x82F26488 (.rdata)
         static u32                          muNumResourcesToLoad; // @ 0x82F264A8 (.rdata)
+        static const char*                  KAPC_SCORETALLY_FRAMELABELS[4];   // DWARF BrnCrashedStuntHudState.cpp:50, .data 0x82F264AC
     };
+
+    // DWARF BrnCrashedStuntHudState.h:199 `extern CrashRunningState operator++(CrashRunningState &, int)`: a postfix
+    // step with the enum-bound assert; it has no .cpp body in the dumps, so it is header-inline. ARTIST keeps one
+    // out-of-line copy (0x82473918, 92 B) that UpdateRunning calls at 0x824817C4. The assert's file is this header,
+    // line 199 (0x8205B7F8), its text 0x8205B7B4; the model is BrnHW's operator++ for the stage enums.
+    // DWARF's names: the enum reference leEnumIndex (the assert text), leOldEnumIndex, liDummyInt.
+    inline CrashedStuntHudState::CrashRunningState operator++(CrashedStuntHudState::CrashRunningState& leEnumIndex, int liDummyInt)
+    {
+        CrashedStuntHudState::CrashRunningState leOldEnumIndex = leEnumIndex;
+        leEnumIndex = static_cast<CrashedStuntHudState::CrashRunningState>(leEnumIndex + 1);
+        CGS_ASSERT_AT(leEnumIndex <= CrashedStuntHudState::E_CRASHRUNNINGSTATE_COUNT,
+            "leEnumIndex <= CrashedStuntHudState::E_CRASHRUNNINGSTATE_COUNT",
+            CGS_ARTIST_CRASHEDSTUNTHUDSTATE_H_FILE, 199);
+        return leOldEnumIndex;
+    }
 }

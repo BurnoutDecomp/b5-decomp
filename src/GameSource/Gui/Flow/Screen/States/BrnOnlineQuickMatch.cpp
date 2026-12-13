@@ -100,16 +100,9 @@ namespace BrnGui
 
         // { 1, 533, 12, <one byte> }, channel 40, 16 bytes -- the record the screens post
         // when they hand the front end back (the pause screen and the online play screen
-        // post the same one). The console never writes the payload byte (zero here).
-        struct GuiEvent533Wire : public CgsGui::GuiEvent<533>
-        {
-            u8 muUnwrittenPayload;   // +0x0C
-
-            GuiEvent533Wire()
-                : muUnwrittenPayload(0)
-            {
-            }
-        };
+        // post the same one). X360-only id with no DWARF type (the other screens post a bare CgsGui::GuiEvent<533>);
+        // the console never writes the payload byte.
+        typedef CgsGui::GuiEvent<533> GuiEvent533Wire;
 
         // { 2, 251, 12, ranked, freeburn }, channel 40, 16 bytes: the quick-match request.
         typedef CgsGui::GuiEventOut<GuiEventNetworkQuickMatch> GuiEventNetworkQuickMatchWire;
@@ -174,13 +167,11 @@ namespace BrnGui
     // ================================================================================
     void OnlineQuickMatch::Update()
     {
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        // DWARF lpEvent / liEventSize / liEventId: plain locals, the queue read through mpInGuiEventQueue at every use.
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
@@ -230,9 +221,11 @@ namespace BrnGui
                 CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 208 << "\n", CGS_ARTIST_FILE, 208);
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
-        lpInQueue->Clear();
+        mpInGuiEventQueue->Clear();
 
         CheckForCompletedLoads();
 

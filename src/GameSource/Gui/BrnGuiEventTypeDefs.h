@@ -2044,6 +2044,21 @@ struct GuiEventEnableAutoSave      : public CgsGui::GuiEvent<553>           // h
 struct GuiEventDirectorOnlineLoadingStarted  : public CgsGui::GuiEvent<479> {};
 struct GuiEventDirectorOnlineLoadingFinished : public CgsGui::GuiEvent<480> {};
 
+// DWARF BrnGuiEventTypeDefs.h:6651 `struct GuiAudioEventResults : public GuiEvent<460>` (id 465 on the X360: the record's
+// {8, 0x1d1, 12} header, ARTIST 0x8247DF40..0x8247DF54); h:6659 / :6660 hold the two payload words and h:6657 the
+// Construct(int32_t, float32_t) that stores them. CrashedStuntHudState::UpdateCrashRunningState posts it every frame.
+struct GuiAudioEventResults : public CgsGui::GuiEvent<465>
+{
+    s32 miStuntDisplayedResultScore;   // h:6659
+    f32 mfShowtimeDisplayedScore;      // h:6660
+
+    void Construct(s32 liStuntDisplayedResultScore, f32 lfShowtimeDisplayedScore)   // h:6657
+    {
+        miStuntDisplayedResultScore = liStuntDisplayedResultScore;
+        mfShowtimeDisplayedScore    = lfShowtimeDisplayedScore;
+    }
+};
+
 // BrnGuiEventTypeDefs.h:824 `struct GuiEventCache : public GuiEvent<64>` (same id on the X360): the cache hands itself
 // to every state once (h:826 mpCachePointer).
 class GuiCache;

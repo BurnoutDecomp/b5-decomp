@@ -486,9 +486,8 @@ namespace BrnGui
 
         // ARTIST 0x82480EBC / 0x82480F70 reload the queue pointer (this + 0x18) at each call and test nothing
         // before the first GetFirstEvent (no null guard), nor store into lpEvent / liEventSize first.
-        for (liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetFirstEvent(&lpEvent, &liEventSize);
-             lpEvent != 0;
-             liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             if (liEventId == 64)
             {
@@ -496,6 +495,8 @@ namespace BrnGui
                 CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in FBurnMainHudState::OnEnter", CGS_ARTIST_FILE, 1322);   // cpp:1322
                 mpCache = lpCacheEvent->mpCachePointer;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         if (mpCache == 0)

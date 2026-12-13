@@ -724,24 +724,21 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(mpCache == 0, "mpCache == NULL", CGS_ARTIST_FILE, 1886);   // cpp:1886 (non-gating)
 
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-        if (lpInQueue != 0)
+        // DWARF lpEvent / liEventSize / liEventId: plain locals, the queue read through mpInGuiEventQueue at every use.
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
-            const CgsModule::Event* lpEvent = 0;
-            s32 liSize = 0;
-            for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-                 lpEvent != 0;
-                 liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+            if (liEventId == 64)
             {
-                if (liEventId == 64)
-                {
-                    GuiCache* lpCache =
-                        reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
-                    CGS_ASSERT_STREAM_AT(lpCache != 0,
+                const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);   // DWARF lpCacheEvent
+                CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0,
     "Invalid cache in RaceMainHudState::UpdateSetupState", CGS_ARTIST_FILE, 1897);   // cpp:1897
-                    mpCache = lpCache;
-                }
+                mpCache = lpCacheEvent->mpCachePointer;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         if (mpCache == 0)

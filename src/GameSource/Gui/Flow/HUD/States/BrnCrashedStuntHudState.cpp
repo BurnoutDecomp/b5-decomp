@@ -9,6 +9,8 @@
 #include "GameShared/GameClasses/Gui/CgsGuiShared.h"
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
+#include "rw/math/fpu/scalar_operation.h"   // fpu::Clamp / IntRound
+#include "GameShared/GameClasses/Development/MessageSystem/CgsMessage.h"   // CgsDev::Message::gxMessageFilterFlags / KX_FILTER_GLOBAL
 #include "GameSource/Gui/BrnGuiShared.h"   // gGuiResourceIdentifier / EGuiResourceId
 #include "GameSource/Gui/BrnGuiCache.h"
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"
@@ -24,13 +26,7 @@
 namespace BrnGui {
 namespace {
     typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
-    const char* const KAPC_CRASH_RUNNING_STATES[] = {"default", "transin", "tallyscore", "transout"};
-#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnCrashedStuntHudState.cpp"
-    inline f32 FusedMultiplyAdd(f32 lfA, f32 lfB, f32 lfC)
-    {
-        return __vmaddfp(XMVectorReplicate(lfA), XMVectorReplicate(lfB),
-                         XMVectorReplicate(lfC)).x;
-    }
+    #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnCrashedStuntHudState.cpp"
 }
 const s32 CrashedStuntHudState::maiEventToObserve[12] =
 {
@@ -57,6 +53,8 @@ CgsGui::sResourceTuple       CrashedStuntHudState::maResourcesToLoad[] =
     {  61u, CgsGui::E_GUI_RESOURCETYPE_FLAPT_HD_BUNDLE },   // B5ControllerButtons
 };
 u32       CrashedStuntHudState::muNumResourcesToLoad = 4;
+// DWARF cpp:50: a non-const `const char *` array (ARTIST reloads each label from .data, 0x82481810 area lwzx r5,r11,r27).
+const char* CrashedStuntHudState::KAPC_SCORETALLY_FRAMELABELS[4] = {"default", "transin", "tallyscore", "transout"};
 // ARTIST 0x82476318.
 void CrashedStuntHudState::OnEnter()
 {
@@ -208,7 +206,7 @@ bool CrashedStuntHudState::UpdateSetupState()
         mStuntRunMultiplierText.SetText("");
     }
     meRunningState = E_CRASHRUNNINGSTATE_TRANSIN;
-    mScoreTallyAnimator.AddOutputAptViewState("apt_Transition", KAPC_CRASH_RUNNING_STATES[meRunningState], false);
+    mScoreTallyAnimator.AddOutputAptViewState("apt_Transition", KAPC_SCORETALLY_FRAMELABELS[meRunningState], false);
     mpCache->SetGameplayHudActive(true);
     return true;
 }
@@ -216,103 +214,144 @@ bool CrashedStuntHudState::UpdateSetupState()
 // ARTIST 0x82481650.
 bool CrashedStuntHudState::UpdateRunning()
 {
-    bool lbFinished = false;
-    StateInputQueue* lpQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-    const CgsModule::Event* lpEvent = 0;
-    s32 liSize = 0;
-    for (s32 liId = lpQueue->GetFirstEvent(&lpEvent, &liSize); lpEvent;
-         liId = lpQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+    bool lbReturnValue = false;   // DWARF lbReturnValue
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
+    s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+    while (lpEvent != 0)
     {
-        if (liId == 21)
+        switch (liEventId)
         {
-            const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
-                reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
-            if (lpTrigger->meEventType == 4 && mbHudMessages)
+        case 21:
+        {
+            const CgsGui::GuiEventAptTriggerPayload* lpAptTrigger =
+                reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);   // DWARF lpAptTrigger
+            // ARTIST 0x824816E0.. tests 1 (nothing), then 4, with the filtered print laid out first: a switch on the
+            // trigger type whose default is the "Unexpected Apt Trigger" message.
+            switch (lpAptTrigger->meEventType)
             {
-                if (std::strcmp(lpTrigger->mpacComponentName, "ScoreTally_cpt") == 0)
+            case 1:
+                break;
+
+            case 4:
+                if (mbHudMessages)
                 {
-                    if (miStartScore > 0 && miFinishScore > 0)
+                    if (std::strcmp(lpAptTrigger->mpacComponentName, "ScoreTally_cpt") == 0)
                     {
-                        meRunningState = static_cast<CrashRunningState>(meRunningState + 1);
-                        if (meRunningState == E_CRASHRUNNINGSTATE_COUNT)
+                        if (miStartScore > 0 && miFinishScore > 0)
                         {
-                            lbFinished = true;
-                            meRunningState = E_CRASHRUNNINGSTATE_NONE;
-                        }
-                        else
-                        {
-                            mScoreTallyAnimator.AddOutputAptViewState("apt_Transition", KAPC_CRASH_RUNNING_STATES[meRunningState], false);
-                            if (meRunningState == E_CRASHRUNNINGSTATE_TALLYSCORE)
-                                mfTallyScoreStartTime = mpCache->GetTime();
+                            // ARTIST 0x824817C4 calls the header-inline postfix operator++ (0x82473918).
+                            meRunningState++;
+                            if (meRunningState == E_CRASHRUNNINGSTATE_COUNT)
+                            {
+                                lbReturnValue = true;
+                                meRunningState = E_CRASHRUNNINGSTATE_NONE;
+                            }
+                            else
+                            {
+                                mScoreTallyAnimator.AddOutputAptViewState("apt_Transition", KAPC_SCORETALLY_FRAMELABELS[meRunningState], false);
+                                if (meRunningState == E_CRASHRUNNINGSTATE_TALLYSCORE)
+                                    mfTallyScoreStartTime = mpCache->GetTime();
+                            }
                         }
                     }
+                    else if (std::strcmp(lpAptTrigger->mpacComponentName, "crashHudMessages_mc") == 0)
+                        mHudMessageComponent.EndTransition();
                 }
-                else if (std::strcmp(lpTrigger->mpacComponentName, "crashHudMessages_mc") == 0)
-                    mHudMessageComponent.EndTransition();
+                break;
+
+            default:
+                if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                {
+                    *CgsDev::Log::gpDebugPrint << "Unexpected Apt Trigger in CrashedStuntHudState::UpdateRunning\n";
+                }
+                break;
             }
+            break;
         }
-        else if (liId == 154)
+
+        case 154:
         {
             // ARTIST 0x824816F0..0x82481704 builds the full 64-bit Drive Away message ID.
             if (mbHudMessages && *reinterpret_cast<const CgsID*>(lpEvent) !=
                 ((static_cast<u64>(0x5BBA2B74u) << 32) | 0x4F8C0000u))
                 mHudMessageComponent.AddMessage(lpEvent);
+            break;
         }
-        else if (liId == 156 && mbHudMessages) mHudMessageComponent.TerminateMessages();
+
+        case 156:
+            if (mbHudMessages)
+                mHudMessageComponent.TerminateMessages();
+            break;
+
+        default:
+            break;
+        }
+
+        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
     if (mbHudMessages) mHudMessageComponent.Update();
     UpdateCrashRunningState();
-    return lbFinished;
+    return lbReturnValue;
 }
 
-// ARTIST 0x8247DC10: two-second score/multiplier tally, nearest integer via floor(x+0.5).
+// ARTIST 0x8247DC10: two-second score/multiplier tally. The jump table (0x8247DC50) sends NONE / TRANSIN / TRANSOUT to
+// the shared tail and TALLYSCORE to the tally; any other state is the streamed assert (DWARF lStrStream :697).
 void CrashedStuntHudState::UpdateCrashRunningState()
 {
-    if (meRunningState == E_CRASHRUNNINGSTATE_TALLYSCORE && miStartScore > 0 && miFinishScore > 0)
+    switch (meRunningState)
     {
-        const f32 lfElapsed = (mpCache->GetTime() - mfTallyScoreStartTime) * 0.5f;
-        const f32 lfNonnegative = -lfElapsed >= 0.0f ? 0.0f : lfElapsed;
-        const f32 lfProportion = 1.0f - lfNonnegative >= 0.0f ? lfNonnegative : 1.0f;
-        // The console uses a fused scalar multiply-add here. Replicating the operands and
-        // using XDK's VMX intrinsic keeps one-rounding semantics under the C++03 CRT.
-        const s32 liScore = static_cast<s32>(std::floor(
-            FusedMultiplyAdd(static_cast<f32>(miFinishScore) - static_cast<f32>(miStartScore),
-                             lfProportion, static_cast<f32>(miStartScore)) + 0.5f));
-        const s32 liMultiplier = static_cast<s32>(std::floor(
-            FusedMultiplyAdd(static_cast<f32>(miFinishMultiplier) - static_cast<f32>(miStartMultiplier),
-                             lfProportion, static_cast<f32>(miStartMultiplier)) + 0.5f));
-        char lacValue[32];
-        if (miCurrentScore != liScore)
+    case E_CRASHRUNNINGSTATE_NONE:
+    case E_CRASHRUNNINGSTATE_TRANSIN:
+    case E_CRASHRUNNINGSTATE_TRANSOUT:
+        break;
+
+    case E_CRASHRUNNINGSTATE_TALLYSCORE:
+        if (miStartScore > 0 && miFinishScore > 0)
         {
-            miCurrentScore = liScore;
-            CgsCore::SnPrintf(lacValue, 31, "%d", miCurrentScore);
-            mStuntRunScoreText.SetLocalisedText("STUNT_RUN_COMBO_SCORE", static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(9), 1, lacValue, 11);
-        }
-        if (miCurrentMultiplier != liMultiplier)
-        {
-            miCurrentMultiplier = liMultiplier;
-            if (miCurrentMultiplier > 1)
+            const int32_t KI_TEMP_STRING_LENGTH = 32;   // DWARF :634
+            char lacTempString[KI_TEMP_STRING_LENGTH];   // :635
+
+            // :638..:653. The clamp is rw::math::fpu::Clamp<float> (0x82001CC0 0.0f, 0x82001C98 1.0f), the rounding
+            // IntRound<float> (the floor sequence at 0x8247DD2C..0x8247DD88); the lerps are the fused fmadds.
+            f32 lfProgression = rw::math::fpu::Clamp<f32>((mpCache->GetTime() - mfTallyScoreStartTime) * 0.5f, 0.0f, 1.0f);
+            f32 lfNewScore = static_cast<f32>(miStartScore) + (static_cast<f32>(miFinishScore) - static_cast<f32>(miStartScore)) * lfProgression;
+            s32 liNewScore = rw::math::fpu::IntRound<f32>(lfNewScore);
+            f32 lfNewMultiplier = static_cast<f32>(miStartMultiplier) + (static_cast<f32>(miFinishMultiplier) - static_cast<f32>(miStartMultiplier)) * lfProgression;
+            s32 liNewMultiplier = rw::math::fpu::IntRound<f32>(lfNewMultiplier);
+
+            if (miCurrentScore != liNewScore)
             {
-                CgsCore::SnPrintf(lacValue, 31, "%d", miCurrentMultiplier);
-                mStuntRunMultiplierText.SetLocalisedText("STUNTRUN_MULT_FORMAT", static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(9), 1, lacValue, 11);
-                mStuntMultiplierAnimator.AddOutputAptViewState("apt_Transition", "bounce", false);
+                miCurrentScore = liNewScore;
+                CgsCore::SnPrintf(lacTempString, KI_TEMP_STRING_LENGTH - 1, "%d", miCurrentScore);
+                mStuntRunScoreText.SetLocalisedText("STUNT_RUN_COMBO_SCORE", static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(9), 1, lacTempString, 11);
             }
-            else
+            if (miCurrentMultiplier != liNewMultiplier)
             {
-                mStuntRunMultiplierText.SetText("");
-                mStuntMultiplierAnimator.AddOutputAptViewState("apt_Transition", "default", false);
+                miCurrentMultiplier = liNewMultiplier;
+                if (miCurrentMultiplier > 1)
+                {
+                    CgsCore::SnPrintf(lacTempString, KI_TEMP_STRING_LENGTH - 1, "%d", miCurrentMultiplier);
+                    mStuntRunMultiplierText.SetLocalisedText("STUNTRUN_MULT_FORMAT", static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(9), 1, lacTempString, 11);
+                    mStuntMultiplierAnimator.AddOutputAptViewState("apt_Transition", "bounce", false);
+                }
+                else
+                {
+                    mStuntRunMultiplierText.SetText("");
+                    mStuntMultiplierAnimator.AddOutputAptViewState("apt_Transition", "default", false);
+                }
             }
         }
+        break;
+
+    default:
+        CGS_FAIL_STREAM_AT("Unhandled CrashRunning state " << meRunningState << " in CrashedStuntHudState::UpdateCrashRunningState()\n", CGS_ARTIST_FILE, 710);
+        break;
     }
-    else if (meRunningState < E_CRASHRUNNINGSTATE_NONE || meRunningState >= E_CRASHRUNNINGSTATE_COUNT)
-        CGS_FAIL_STREAM_AT("Unhandled CrashRunning state " << meInternalState << " in CrashedStuntHudState::UpdateCrashRunningState()\n", CGS_ARTIST_FILE, 710);
-    struct TallyScore : CgsGui::GuiEvent<465>
-    {
-        s32 miScore; f32 mfTime;
-    } lTally;
-    lTally.miScore = miCurrentScore;
-    lTally.mfTime = 0.0f;
-    mpStateInterface->OutputGuiEvent(lTally);
+
+    GuiAudioEventResults lAudioEventResults;   // DWARF :702
+    lAudioEventResults.Construct(miCurrentScore, 0.0f);
+    mpStateInterface->OutputGuiEvent(lAudioEventResults);
 }
 
 // ARTIST 0x8247DF68.
