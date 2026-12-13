@@ -1333,7 +1333,8 @@ namespace BrnGui
 
         // Only a real selection commits into mDesiredSetupInfo (and raises the
         // car-change-in-progress gate); a carousel scroll just re-skins the screen.
-        if (lbCommit)
+        // ARTIST tests the bool against true (`cmplwi r11,1 ; bne`, 0x824D81A4), DWARF's lbCarModelChanged.
+        if (lbCommit == true)
             CarSelectMain::SetupCar(lpSetupInfo);
 
         CarSelectMain::SetupCarNameComponent(lpSetupInfo->mCarId);
