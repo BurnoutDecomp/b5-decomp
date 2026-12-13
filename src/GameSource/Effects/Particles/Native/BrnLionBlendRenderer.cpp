@@ -422,17 +422,17 @@ namespace
                                const RenderedParticle& arPart,
                                const cVector& arPivot)
     {
-        const f32 lfX1 = arPart.mvSizePlusNextFrame.x - arPart.mvSizePlusNextFrame.x * arPivot.x;
-        const f32 lfY1 = arPart.mvSizePlusNextFrame.y - arPart.mvSizePlusNextFrame.y * arPivot.y;
-        const f32 lfX0 = lfX1 - arPart.mvSizePlusNextFrame.x;
-        const f32 lfY0 = lfY1 - arPart.mvSizePlusNextFrame.y;
+        const f32 lfX1 = static_cast<f32>(arPart.mvSizePlusNextFrame.GetX()) - static_cast<f32>(arPart.mvSizePlusNextFrame.GetX()) * arPivot.x;
+        const f32 lfY1 = static_cast<f32>(arPart.mvSizePlusNextFrame.GetY()) - static_cast<f32>(arPart.mvSizePlusNextFrame.GetY()) * arPivot.y;
+        const f32 lfX0 = lfX1 - static_cast<f32>(arPart.mvSizePlusNextFrame.GetX());
+        const f32 lfY0 = lfY1 - static_cast<f32>(arPart.mvSizePlusNextFrame.GetY());
 
         // splat(unk_8200D990) == FLT_EPSILON; rw::math::vpu::IsZero is |v| <= that.
         static const f32 KF_IS_ZERO_EPSILON = 1.1920928955078125e-07f;
-        const cVector& lrRot = arPart.mvRotPlusFrame;
-        const bool lbRotX = (fabsf(lrRot.x) > KF_IS_ZERO_EPSILON);
-        const bool lbRotY = (fabsf(lrRot.y) > KF_IS_ZERO_EPSILON);
-        const bool lbRotZ = (fabsf(lrRot.z) > KF_IS_ZERO_EPSILON);
+        const rw::math::vpu::Vector3Plus& lrRot = arPart.mvRotPlusFrame;
+        const bool lbRotX = (fabsf(static_cast<f32>(lrRot.GetX())) > KF_IS_ZERO_EPSILON);
+        const bool lbRotY = (fabsf(static_cast<f32>(lrRot.GetY())) > KF_IS_ZERO_EPSILON);
+        const bool lbRotZ = (fabsf(static_cast<f32>(lrRot.GetZ())) > KF_IS_ZERO_EPSILON);
 
         if (lbRotX || lbRotY)
         {
@@ -440,7 +440,7 @@ namespace
             // through it. The z multiply is emitted even though every corner's z is the zero
             // the `vrlimi128 ..., 2, 0` masks in, so it is kept.
             rw::math::vpu::Vector3 lv3Rot;
-            lv3Rot.mV.x = lrRot.x; lv3Rot.mV.y = lrRot.y; lv3Rot.mV.z = lrRot.z; lv3Rot.mV.w = 0.0f;
+            lv3Rot.mV.x = static_cast<f32>(lrRot.GetX()); lv3Rot.mV.y = static_cast<f32>(lrRot.GetY()); lv3Rot.mV.z = static_cast<f32>(lrRot.GetZ()); lv3Rot.mV.w = 0.0f;
             const rw::math::vpu::Matrix33 lRotMat =
                 BrnEffects::Utils::FastMatrix33FromEulerXYZ(lv3Rot);
 
@@ -469,7 +469,7 @@ namespace
             // the rotation written out here term for term. Two independently decoded VMX blocks
             // arriving at the same expression is what makes the sin/cos lane assignment safe.
             f32 lfSin, lfCos;
-            BrnEffects::Utils::SinCosCycles(lrRot.z, lfSin, lfCos);
+            BrnEffects::Utils::SinCosCycles(static_cast<f32>(lrRot.GetZ()), lfSin, lfCos);
 
             const f32 lafCornerX[4] = { lfX0, lfX0, lfX1, lfX1 };
             const f32 lafCornerY[4] = { lfY0, lfY1, lfY0, lfY1 };
@@ -813,8 +813,8 @@ void LionBlendRenderer::RenderTilts(EffectsVertexBufferIterator& arIterator,
             // (`vxor` sign flip then `vmulfp128`) and X1 as size.x + X0 (`vaddfp`), whereas
             // RenderSprites forms X1 = size.x - size.x*pivot.x and X0 = X1 - size.x. The
             // values agree in exact arithmetic and round differently in floats.
-            const f32 lfSizeX = lrPart.mvSizePlusNextFrame.x;
-            const f32 lfSizeY = lrPart.mvSizePlusNextFrame.y;
+            const f32 lfSizeX = lrPart.mvSizePlusNextFrame.GetX();
+            const f32 lfSizeY = lrPart.mvSizePlusNextFrame.GetY();
             const f32 lfX0 = lfSizeX * -lrPivot.x;
             const f32 lfY0 = lfSizeY * -lrPivot.y;
             const f32 lfX1 = lfSizeX + lfX0;
@@ -832,10 +832,10 @@ void LionBlendRenderer::RenderTilts(EffectsVertexBufferIterator& arIterator,
             // a rotation by the negated angle -- and it is what the instructions say.
             rw::math::vpu::Vector3 laPoints[4];
             static const f32 KF_IS_ZERO_EPSILON = 1.1920928955078125e-07f;
-            if (fabsf(lrPart.mvRotPlusFrame.z) > KF_IS_ZERO_EPSILON)
+            if (fabsf(static_cast<f32>(lrPart.mvRotPlusFrame.GetZ())) > KF_IS_ZERO_EPSILON)
             {
                 f32 lfSin, lfCos;
-                BrnEffects::Utils::SinCosCycles(lrPart.mvRotPlusFrame.z, lfSin, lfCos);
+                BrnEffects::Utils::SinCosCycles(static_cast<f32>(lrPart.mvRotPlusFrame.GetZ()), lfSin, lfCos);
                 for (u32 luCorner = 0; luCorner < 4u; ++luCorner)
                 {
                     laPoints[luCorner].mV.x = lafCornerX[luCorner] * lfCos
@@ -1066,8 +1066,8 @@ void LionBlendRenderer::RenderTilts(EffectsVertexBufferIterator& arIterator,
 
             // asm 0x82283840..0x82283860 -- the span along the segment and the half-width
             // across it, both scaled by the particle's size.
-            const f32 lfSizeX = lrPart.mvSizePlusNextFrame.x;
-            const f32 lfSizeY = lrPart.mvSizePlusNextFrame.y;
+            const f32 lfSizeX = lrPart.mvSizePlusNextFrame.GetX();
+            const f32 lfSizeY = lrPart.mvSizePlusNextFrame.GetY();
 
             rw::math::vpu::Vector3 lvSpan;
             lvSpan.mV.x = lvNormDirVec.mV.x * lfSizeY;

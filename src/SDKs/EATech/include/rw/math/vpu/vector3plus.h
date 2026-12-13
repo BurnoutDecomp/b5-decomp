@@ -99,15 +99,18 @@ namespace vpu
         void SetComponent(int i, VecFloatRef<I> value) { mV.v[i] = value.mV.v[I]; }
 
         void SetX(float value) { SetComponent(0, value); }
-        void SetX(VecFloat::InParam value) { mV.v[0] = value.mV.v[0]; }
+        // SetX / SetY / SetZ(VecFloat) are the lane insert, as Vector3's (detail/vector3_type_inline.h:98 / :119 /
+        // :140) and SetPlus below: ARTIST RotationBehaviour::Process 0x8290D984 / 0x8290D994 (`vrlimi128` mask 2 of the
+        // splatted VecFloat, Z) and SizeBehaviour::Process 0x8290DB38 / 0x8290DB44 (mask 8, X).
+        void SetX(VecFloat::InParam value) { mV = __vrlimi(mV, value.mV, 8, 0); }
         void SetX(VecFloatRefIndex::InParam value) { SetComponent(0, value); }
         template<VectorAxis I> void SetX(VecFloatRef<I> value) { SetComponent(0, value); }
         void SetY(float value) { SetComponent(1, value); }
-        void SetY(VecFloat::InParam value) { mV.v[1] = value.mV.v[1]; }
+        void SetY(VecFloat::InParam value) { mV = __vrlimi(mV, value.mV, 4, 0); }
         void SetY(VecFloatRefIndex::InParam value) { SetComponent(1, value); }
         template<VectorAxis I> void SetY(VecFloatRef<I> value) { SetComponent(1, value); }
         void SetZ(float value) { SetComponent(2, value); }
-        void SetZ(VecFloat::InParam value) { mV.v[2] = value.mV.v[2]; }
+        void SetZ(VecFloat::InParam value) { mV = __vrlimi(mV, value.mV, 2, 0); }
         void SetZ(VecFloatRefIndex::InParam value) { SetComponent(2, value); }
         template<VectorAxis I> void SetZ(VecFloatRef<I> value) { SetComponent(2, value); }
         void SetPlus(float value) { SetComponent(3, value); }

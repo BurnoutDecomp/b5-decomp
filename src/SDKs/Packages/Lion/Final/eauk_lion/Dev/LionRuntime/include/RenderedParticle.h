@@ -70,17 +70,18 @@ struct RenderedParticle
     cVector mPos;                     // +0x00  RenderedParticle.h:50
     cVector mPos1;                    // +0x10  RenderedParticle.h:51
     cVector mLocatorVel;              // +0x20  RenderedParticle.h:52
-    cVector mvRotPlusFrame;           // +0x30  RenderedParticle.h:53
-    cVector mvSizePlusNextFrame;      // +0x40  RenderedParticle.h:54
-    // DWARF RenderedParticle.h:56 `Vector3Plus mvColour` (the owning type). The other six members stay
+    // DWARF RenderedParticle.h:53 / :54 `Vector3Plus` (the owning type; the plus lane is the frame).
+    rw::math::vpu::Vector3Plus mvRotPlusFrame;       // +0x30  RenderedParticle.h:53
+    rw::math::vpu::Vector3Plus mvSizePlusNextFrame;  // +0x40  RenderedParticle.h:54
+    // DWARF RenderedParticle.h:56 `Vector3Plus mvColour` (the owning type). The other three members stay
     // cVector until each one's users move.
     rw::math::vpu::Vector3Plus mvColour;   // +0x50  RenderedParticle.h:56
     rw::math::vpu::Vector2 mvTimeScaleAndLifeScale;  // +0x60  RenderedParticle.h:58 (DWARF Vector2: x = time scale, y = life scale)
 
     // ---- named lanes, so no body has to index a packed vector by number ---------------------
     // The three packed members carry a scalar in a lane the member name spells out.
-    f32  Frame()      const { return mvRotPlusFrame.w; }
-    f32  NextFrame()  const { return mvSizePlusNextFrame.w; }
+    f32  Frame()      const { return mvRotPlusFrame.GetPlus(); }
+    f32  NextFrame()  const { return mvSizePlusNextFrame.GetPlus(); }
     f32  TimeScale()  const { return mvTimeScaleAndLifeScale.GetX(); }
     // ParticleBuild reads this one directly: `lfs f2, 0x64(r28)` @0x829103C8 == +0x60 lane 1.
     f32  LifeScale()  const { return mvTimeScaleAndLifeScale.GetY(); }

@@ -63,6 +63,7 @@
 
 #include "types.hpp"
 #include "SDKs/Packages/Lion/Final/eauk_common/Maths/Vector.h"   // cVector -- the lane type
+#include "SDKs/EATech/include/rw/math/vpu/vector3plus.h"          // rw::math::vpu::Vector3Plus (mRot.., mSize.., DWARF sParticle.h)
 
 #include <cstddef>   // offsetof
 
@@ -74,17 +75,19 @@
 struct sParticleNucleus
 {
     cVector mPos;             // +0x00  sParticle.h:35
-    cVector mVel;             // +0x10  sParticle.h:36
-    cVector mAcc;             // +0x20  sParticle.h:37
-    cVector mRot;             // +0x30  sParticle.h:39
-    cVector mRotVel;          // +0x40  sParticle.h:40
-    cVector mRotAcc;          // +0x50  sParticle.h:41
+    rw::math::vpu::Vector3Plus mVel;      // +0x10  sParticle.h:36
+    rw::math::vpu::Vector3Plus mAcc;      // +0x20  sParticle.h:37
+    // sParticle.h:36 / :37, :39..:41 and :47..:49 are DWARF's `Vector3Plus` (the owning type); the other members
+    // stay cVector until each one's users move.
+    rw::math::vpu::Vector3Plus mRot;      // +0x30  sParticle.h:39
+    rw::math::vpu::Vector3Plus mRotVel;   // +0x40  sParticle.h:40
+    rw::math::vpu::Vector3Plus mRotAcc;   // +0x50  sParticle.h:41
     cVector mOffsetRot;       // +0x60  sParticle.h:43
     cVector mOffsetRotVel;    // +0x70  sParticle.h:44
     cVector mOffsetRotAcc;    // +0x80  sParticle.h:45
-    cVector mSize;            // +0x90  sParticle.h:47
-    cVector mSizeVel;         // +0xA0  sParticle.h:48
-    cVector mSizeAcc;         // +0xB0  sParticle.h:49
+    rw::math::vpu::Vector3Plus mSize;     // +0x90  sParticle.h:47
+    rw::math::vpu::Vector3Plus mSizeVel;  // +0xA0  sParticle.h:48
+    rw::math::vpu::Vector3Plus mSizeAcc;  // +0xB0  sParticle.h:49
     cVector mLocatorVel;      // +0xC0  sParticle.h:51
     cVector mvLifeTimeAndFrameTimeAndFPSAndBirthTime;   // +0xD0  sParticle.h:65
 
