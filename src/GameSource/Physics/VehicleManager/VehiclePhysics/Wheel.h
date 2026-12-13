@@ -181,11 +181,16 @@ namespace Vehicle
         // streamed assert, header line 412 on X360 (ARTIST ApplySuspensionForces 0x825D2084 / 0x825D2190: three
         // vcmpeqfp. lane self-compares, the Vector3 stream operator 0x82203F70 between "Invalid wheel position: " and
         // ", please tell Graham D.").
-        // __forceinline (D19 amendment, the TimeManager::ResetNetworkTime precedent): DWARF homes it in this header,
-        // ARTIST keeps no out-of-line copy (the universe has no function of the name) and expands it, assert included,
-        // at every caller (ApplySuspensionForces 0x825D2028 / 0x825D2120, ApplyWheelWeight 0x825F7944), while the XDK
-        // keeps the assert-bearing body out of line under plain `inline` (ApplyWheelWeight 16.9, 256 B of 596 B;
-        // ApplySuspensionForces 19.5, UpdateSuspension 97.1). Forced: ApplyWheelWeight and UpdateSuspension are exact.
+        // __forceinline (D19 amendment; DECISIONS.md "D19 ruling, Wheel::GetPosition", the TimeManager::ResetNetworkTime
+        // precedent), all four conditions: (a) DWARF homes it in this header (Wheel.h:367, assert :368 / X360 :412);
+        // (b) the PS3 line table expands it, assert included (Wheel.h:368, BeginAssert / FireAssert), inside
+        // ApplyWheelWeight 0x6ECBF8, ApplySuspensionForces 0x6EC698, UpdateSuspensionPostSimulation 0x6ECEF0 and
+        // UpdateSuspensionSprings 0x71ED0C; (c) ARTIST keeps no out-of-line copy (the universe has no function of the
+        // name) and expands it at every caller (ApplySuspensionForces 0x825D2028 / 0x825D2120, ApplyWheelWeight
+        // 0x825F7944); (d) the plain forms keep a call in BrnPhysicsUnity2 (ApplyWheelWeight 16.9, 256 B of 596 B;
+        // ApplySuspensionForces 19.5, 416 B of 900 B): the in-class `inline` keyword, an out-of-class `inline`
+        // definition after the struct and the definition first in the struct all measure the same, and the unity
+        // member order is ARTIST's link range. Forced: ApplyWheelWeight exact (596 B), ApplySuspensionForces 98.7.
         __forceinline Vector3 GetPosition() const
         {
             CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(mPosition),
@@ -312,6 +317,20 @@ namespace Vehicle
             const f32 lfRoadLongSpeed = mSpeedAndMassOnWheelVariables.mV.x;
             { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { lfRoadLongSpeed, lfRoadLongSpeed, lfRoadLongSpeed, lfRoadLongSpeed }; const VecFloat lResult(lResultIntrinsic); return lResult; }
         }
+
+        // DecFIGS Wheel.h:313 `Vector3 GetStreamedPosition() const`, header-inline (no .cpp entry; _compile/BrnPhysicsUnity2.cpp:3359):
+        // xyz of mStreamedPositionPlusTwistAmount (+0x90). ARTIST's CalculateWeightTransfer reads the rest-pose geometry through it.
+        Vector3 GetStreamedPosition() const { return mStreamedPositionPlusTwistAmount.GetVector3(); }
+
+        // DecFIGS Wheel.h:445 `void SetMassOnWheel(VecFloat)`, header-inline (_compile/BrnPhysicsUnity2.cpp:15931, local lRef
+        // = Vector3::VecFloatRefZ at Wheel.h:446): the z lane of mSpeedAndMassOnWheelVariables (+0x70), ARTIST
+        // `vrlimi128 v12,v13,2,2` at 0x825FA218. Wheel.h:449 GetMassOnWheel reads the same lane.
+        void SetMassOnWheel(VecFloat lfWeight)
+        {
+            rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ> lRef(mSpeedAndMassOnWheelVariables.mV);
+            lRef = lfWeight;
+        }
+        VecFloat GetMassOnWheel() const { return mSpeedAndMassOnWheelVariables.GetZ(); }
 
         // DecFIGS Wheel.h:376 `VecFloat GetRadius() const`, header-inline (no .cpp entry; DWARF's call list names
         // VecFloat<VectorAxisW>, the VecFloat(VecFloatRefW) constructor). The radius is the w lane of mSlipVariables

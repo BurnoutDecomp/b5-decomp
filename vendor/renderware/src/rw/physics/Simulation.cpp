@@ -56,7 +56,7 @@
 #include "vendor/renderware/physics/JointFrames.hpp" // rw::math::vpu::QuaternionFromMatrix33 (AddRigidBody)
 
 #include <string.h>   // memset -- the `vspltisb v0,0` + four stvx128 block-clear
-#include <cfloat>     // FLT_MAX -- AddRigidBody's mKine seed (X360 flt_821815B0 = 0x7F7FFFFF)
+#include "rw/math/fpu/constants.h"   // rw::math::fpu::MAX_FLOAT -- AddRigidBody's mKine seed (X360 flt_821815B0 = 0x7F7FFFFF)
 #include <cmath>      // std::fabs -- SpyDriveJacobians' angular separation
 
 namespace rw
@@ -764,7 +764,7 @@ RigidBody* Simulation::AddRigidBody(const rw::math::vpu::Matrix44Affine& lrFrame
     __stvx(__vrlimi(lZero, __lvx(&lpBody->mVel, 0), 1, 0), &lpBody->mVel, 0);
     __stvx(__vrlimi(lZero, __lvx(&lpBody->mOmega, 0), 1, 0), &lpBody->mOmega, 0);
     __stvx(__vrlimi(lZero, __lvx(&lpBody->mTorque, 0), 1, 0), &lpBody->mTorque, 0);
-    lpBody->mKine     = FLT_MAX;                        // +0x9C
+    lpBody->mKine     = rw::math::fpu::MAX_FLOAT;       // +0x9C (rwmath constants.h:43, 0x8200173C = 0x7F7FFFFF)
 
     // ⚠️⚠️ mForce IS SEEDED WITH GRAVITY, NOT ZEROED. `lwz r10,0x4C(r11)` reads the body's own
     // mStasis and `lvx128 v12,r10,r6(=0x90)` loads m_Gravity through it -- so the source

@@ -1758,13 +1758,14 @@ namespace Vehicle
         // +0x100 (0x825B81E4-0x825B8214). Two of the six used to be a FLAG here ("+0xF0 ... no
         // settable accessor" / "+0x110 not pinned in this slice") because the flat struct had no
         // base to own them; the re-parenting supplies both, so the body is now complete.
-        const Vector3 KV_ZERO(0.0f, 0.0f, 0.0f);
-        SetLinearVelocity(KV_ZERO);      // +0x50  == base+0x40  mLinearVelocity
-        mAngularVelocity     = KV_ZERO;  // +0x60  == base+0x50  mAngularVelocity
-        mTotalLinearForce    = KV_ZERO;  // +0xF0  == base+0xE0
-        mTotalLinearImpulse  = KV_ZERO;  // +0x110 == base+0x100
-        mTotalAngularImpulse = KV_ZERO;  // +0x120 == base+0x110
-        mTotalTorque         = KV_ZERO;  // +0x100 == base+0xF0
+        // DWARF's call list for UpdateInWaterBehaviour names rw::math::vpu::GetVector3_Zero six times (one per store):
+        // no local zero vector exists in the original.
+        SetLinearVelocity(rw::math::vpu::GetVector3_Zero());      // +0x50  == base+0x40  mLinearVelocity
+        mAngularVelocity     = rw::math::vpu::GetVector3_Zero();  // +0x60  == base+0x50  mAngularVelocity
+        mTotalLinearForce    = rw::math::vpu::GetVector3_Zero();  // +0xF0  == base+0xE0
+        mTotalLinearImpulse  = rw::math::vpu::GetVector3_Zero();  // +0x110 == base+0x100
+        mTotalAngularImpulse = rw::math::vpu::GetVector3_Zero();  // +0x120 == base+0x110
+        mTotalTorque         = rw::math::vpu::GetVector3_Zero();  // +0x100 == base+0xF0
         // Note: those six offsets land on six DISTINCT members only under the corrected
         // base-at-+0x10 frame -- an independent confirmation of it.
     }
@@ -4174,210 +4175,60 @@ namespace Vehicle
     }
 
 // [clean] CalculateWeightTransfer  @0x825F9DD0
-    // @0x825F9DD0  BrnPhysics::Vehicle::VehiclePhysics::CalculateWeightTransfer   (296 insns)
-    // =============================================================================================
-    // THIS IS THE MassOnWheel WRITER. Fifty-plus waves built a complete, correct tyre model
-    // that multiplied `maWheels[i].mSpeedAndMassOnWheelVariables.z` -- the DWARF MassOnWheel lane --
-    // and NOTHING IN THE TREE WROTE IT, so every tyre force was identically zero on every frame
-    // whatever the slip. The writer is here, and it is the `vrlimi128 mask 2` store the last wave
-    // predicted -- just not in a suspension setup routine. It is in the PER-FRAME weight-transfer
-    // pass, 0x825FA1FC..0x825FA21C:
-    //     lvx128    v13, r0, r10        ; r10 = this+0xED0  == mvSpringMassScalers
-    //     vperm     v13, v13, v13, v7   ; v7 = vspltw(lvsl(0, i*4), 0)  -> splat lane i
-    //     vmulfp128 v10, v10, v0        ; v10 = 0.10193679 * delta[i]
-    //     vmaddfp   v13, v11, v10, v13  ; v13 = mass*scaler[i] + 0.10193679*delta[i]
-    //     vrlimi128 v12, v13, 2, 2      ; v12.z <- v13.x           <<< MASK 2 == THE Z LANE
-    //     stvx128   v12, r0, r30        ; r30 = this+0x1A0 + i*0xE0
-    //                                   ;     = &maWheels[i].mSpeedAndMassOnWheelVariables
-    // HOW IT WAS FOUND, and why five earlier waves missed it: `SetMassOnWheel` is in NO X360
-    // export name (a trivial inlined setter), so a NAME search can never reach it. Scanning all
-    // 30,084 exports' ASSEMBLY for the offset `0xED0` -- SetupSuspension's OUTPUT, i.e. the thing
-    // whoever fills the lane must read -- returns four physics functions, and one of them is
-    // named WeightTransfer. [[unnamed-sub-bodies-and-env-faults]]: search for the DATA, not the name.
-    //
-    // THE OPERAND ORDER IS READ FROM THE IMAGE, NOT FROM IDA'S PRINTING. Every semantic here
-    // turns on how `vmaddfp`/`vnmsubfp` group their operands, and IDA prints VA-form in ENCODING
-    // order (vD, vA, vB, vC) while the ISA multiplies vA*vC and adds vB. Raw words (x360rd, self
-    // test 10/10):
-    //     0x825FA214 = 11AB536E -> opcd 4, xo 46, vD=13 vA=11 vB=10 vC=13  => v13 = v11*v13 + v10
-    //     0x825F9F08 = 112849EE -> vD=9  vA=8  vB=9  vC=7                  => the 3x3 product
-    //     0x825F9E34 = 116D006F -> xo 47 (vnmsubfp), vD=11 vA=13 vB=0 vC=1 => 1 - e*d  (Newton)
-    // Read the other way the reciprocal cascade does not converge and the 3x3 is not a matrix
-    // product, so this reading is FORCED, not chosen. The store's lane is decoded the same way:
-    //     0x825FA218 = 19826F90 -> VMX128_4: vD=12, vB=13, mask(b12..15)=2 (the z lane),
-    //                              rotate(b24..25)=2  => dest.z = src.x.
-    //
-    // THE ATTRIBUTE LANES ARE NAMED BY THE DWARF AND THEY MATCH THE DECODE LANE FOR LANE.
-    // mpAttribs+0x260 is already in this tree as BodyRollAttribs::
-    // mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ, and the asm uses
-    // .x/.y as the two per-frame DECAYS, .z/.w as the two per-axis GAINS *and* the two clamp
-    // limits. Three independent witnesses (asm dataflow, physical units, DWARF names) agree.
-    // The units scalar 0.10193679 (flt_82097C60, image-read) is 1/9.8100004 == 1/g exactly: it
-    // converts the transfer FORCE into a MASS, which is what closes the units on the lane.
-    // The permute unk_82CDA350 is READ, not guessed: `00 01 02 03 | 14 15 16 17 | 00 01 02 03 |
-    // 00 01 02 03` == {lateral, 0.0, lateral, lateral}, whose z lane is then overwritten by the
-    // longitudinal term (vrlimi128 mask 2) -- so only .x and .z carry meaning.
-    //
-    // AND THE THING THIS FUNCTION'S NAME PROMISES DOES NOT HAPPEN. The transfer is driven by
-    // `(mLinearVelocity - mPreviousWorldSpaceVelocity) / dt`, and the SOLE caller, UpdateSuspension
-    // @0x8261F698, copies the one into the other IMMEDIATELY BEFORE the call:
-    //     0x8261F6F4  lvx128  v0, r31, 0x50      ; mLinearVelocity
-    //     0x8261F6F8  stvx128 v0, r31, 0x1330    ; mPreviousWorldSpaceVelocity
-    //     0x8261F6FC  bl      CalculateWeightTransfer
-    // so the delta is structurally ZERO, the body acceleration is zero, both increments are zero,
-    // and mWeightTransfer decays from zero to zero forever. ⇒ **the shipped X360 game has no
-    // load transfer under braking or cornering**, and massOnWheel[i] is exactly the STATIC per
-    // corner mass, recomputed every frame. All the machinery (decay, gains, geometry, clamps) is
-    // real and reached; its one input is killed by the caller. That is emitted faithfully here --
-    // this is a transcription, not a repair. The lvx128 destination and the vsubfp128 source are
-    // the same VMX128 register (low5 == 30 in both raw words), so the delta is not a mis-read.
-    // VERIFIED AT RUNTIME (this wave): the probe printed dV = (0,0,0) and W = (0,0,0) on every
-    // sampled frame, and massOnWheel came out as mass*scaler to the last bit.
-    //
-    // The geometry is all read out of the wheels' STREAMED rest positions (this+0x1C0/0x380/0x460
-    // == maWheels[0/2/3].mStreamedPositionPlusTwistAmount, and this+0x170/0x330 ==
-    // maWheels[0/2].mSlipVariables.w == the wheel radii, per Wheel::Prepare's proven lane map):
-    // the CoM ride height is the front/rear |radius - restY| pair lerped at the CoM's longitudinal
-    // station, over the front-to-rear wheelbase and the rear track.
-    // The four `vandc <v>, <0x80000000 splat>` are fabsf, as in SetupSuspension.
-    // The reciprocals are vrefp + two Newton refinements == a plain divide; the console does not
-    // guard any of them, and neither does this (no fabricated clamp).
-    // =============================================================================================
-    void VehiclePhysics::CalculateWeightTransfer(VecFloat lvfTimeStep)
+    // @0x825F9DD0  BrnPhysics::Vehicle::VehiclePhysics::CalculateWeightTransfer (1176 B)
+    // DWARF VehiclePhysics.cpp:3406 (_compile/BrnPhysicsUnity2.cpp): locals lWorldSpaceVelocity :3413,
+    // lAccelerationWorldSpace :3414, lAccelerationLocalSpace :3415, lInverseTransform :3425,
+    // lvfCoMHeightFromFloorRear :3434 / Front :3436, lvfWheelbaseX :3440, lvfWheelbaseZ :3444,
+    // lvfCOMRearRatio :3447, lvfCoMHeightFromFloor :3449, lTransferedWeight :3453, lMaxWeightTransferX / Z
+    // :3461 / :3462, lafWeightOnWheel[4] :3492, liWheel :3501; mPreviousWorldSpaceVelocity is overwritten at :3519.
+    void VehiclePhysics::CalculateWeightTransfer(const VecFloat lfTimeStep)
     {
-        // flt_82001CC0 / flt_82097C60, both read out of the X360 image this wave.
-        static const f32 KF_ZERO           = 0.0f;
-        static const f32 KF_RECIP_GRAVITY  = 0.10193679f;   // == 1/9.8100004, the force -> mass unit
+        mWeightTransfer.SetX(mWeightTransfer.GetX() * mpAttribs->mBodyRollAttribs.GetWeightTransferDecayX());
+        mWeightTransfer.SetY(0.0f);
+        mWeightTransfer.SetZ(mWeightTransfer.GetZ() * mpAttribs->mBodyRollAttribs.GetWeightTransferDecayZ());
 
-        const VehicleAttribs::BodyRollAttribs& lrRoll = mpAttribs->mBodyRollAttribs;
-        const f32 lfDecayX =
-            lrRoll.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.mV.x;
-        const f32 lfDecayZ =
-            lrRoll.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.mV.y;
-        const f32 lfFactorOfWeightX =
-            lrRoll.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.mV.z;
-        const f32 lfFactorOfWeightZ =
-            lrRoll.mvWeightTransferDecayX_WeightTransferDecayZ_FactorOfWeightX_FactorOfWeightZ.mV.w;
+        Vector3 lWorldSpaceVelocity = mLinearVelocity;
+        Vector3 lAccelerationWorldSpace = (lWorldSpaceVelocity - mPreviousWorldSpaceVelocity) / lfTimeStep;
+        Matrix44Affine lInverseTransform = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(mTransform);
+        Vector3 lAccelerationLocalSpace = rw::math::vpu::Mult3x3(lAccelerationWorldSpace, lInverseTransform);
+        lAccelerationLocalSpace.SetX(lAccelerationLocalSpace.GetX() * mpAttribs->mBodyRollAttribs.GetFactorOfWeightX());
+        lAccelerationLocalSpace.SetZ(lAccelerationLocalSpace.GetZ() * mpAttribs->mBodyRollAttribs.GetFactorOfWeightZ());
 
-        // attribs+0x70 .x -- the SAME body mass SetupSuspension multiplies the scalers by before it
-        // hands them to SuspensionSpring::Prepare, which is what makes mass*scaler a mass in kg.
-        const f32 lfMass =
-            mpAttribs->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x;
+        VecFloat lvfCoMHeightFromFloorRear = rw::math::vpu::Abs(maWheels[2].GetRadius() - maWheels[2].GetStreamedPosition().GetY());
+        VecFloat lvfCoMHeightFromFloorFront = rw::math::vpu::Abs(maWheels[0].GetRadius() - maWheels[0].GetStreamedPosition().GetY());
+        VecFloat lvfWheelbaseX = rw::math::vpu::Abs(maWheels[2].GetStreamedPosition().GetX() - maWheels[3].GetStreamedPosition().GetX());
+        VecFloat lvfWheelbaseZ = rw::math::vpu::Abs(maWheels[2].GetStreamedPosition().GetZ() - maWheels[0].GetStreamedPosition().GetZ());
+        VecFloat lvfCOMRearRatio = maWheels[0].GetStreamedPosition().GetZ() / lvfWheelbaseZ;
+        VecFloat lvfCoMHeightFromFloor = rw::math::vpu::Lerp(lvfCoMHeightFromFloorFront, lvfCoMHeightFromFloorRear, lvfCOMRearRatio);
 
-        // ---- 1) decay the running transfer, and hard-zero the y lane (0x825F9E3C..0x825FA0A0).
-        mWeightTransfer.mV.x *= lfDecayX;
-        mWeightTransfer.mV.y  = KF_ZERO;
-        mWeightTransfer.mV.z *= lfDecayZ;
+        Vector3 lTransferedWeight;
+        lTransferedWeight.Set(lvfCoMHeightFromFloor / lvfWheelbaseX * mpAttribs->mBaseAttribs.GetMass() * lAccelerationLocalSpace.GetX(),
+                              VecFloat(0.0f),
+                              lvfCoMHeightFromFloor / lvfWheelbaseZ * mpAttribs->mBaseAttribs.GetMass() * lAccelerationLocalSpace.GetZ());
+        mWeightTransfer = mWeightTransfer + lTransferedWeight;
 
-        // ---- 2) the body-space acceleration (0x825F9DF4 + 0x825F9EA4..0x825F9F0C).
-        //         The console's vmrghw/vmrglw pair transposes the orientation 3x3 and multiplies it
-        //         by the world acceleration, which is exactly the three row dots below.
-        const f32 lfRecipTimeStep = 1.0f / lvfTimeStep.mV.x;   // vrefp + 2 Newton refinements
+        VecFloat lMaxWeightTransferX = mpAttribs->mBodyRollAttribs.GetFactorOfWeightX() * mpAttribs->mBaseAttribs.GetMass();
+        VecFloat lMaxWeightTransferZ = mpAttribs->mBodyRollAttribs.GetFactorOfWeightZ() * mpAttribs->mBaseAttribs.GetMass();
+        mWeightTransfer.SetX(rw::math::vpu::Clamp(mWeightTransfer.GetX(), -lMaxWeightTransferX, lMaxWeightTransferX));
+        mWeightTransfer.SetZ(rw::math::vpu::Clamp(mWeightTransfer.GetZ(), -lMaxWeightTransferZ, lMaxWeightTransferZ));
 
-        const f32 lfWorldAccelX =
-            (mLinearVelocity.mV.x - mPreviousWorldSpaceVelocity.mV.x) * lfRecipTimeStep;
-        const f32 lfWorldAccelY =
-            (mLinearVelocity.mV.y - mPreviousWorldSpaceVelocity.mV.y) * lfRecipTimeStep;
-        const f32 lfWorldAccelZ =
-            (mLinearVelocity.mV.z - mPreviousWorldSpaceVelocity.mV.z) * lfRecipTimeStep;
+        VecFloat lafWeightOnWheel[4];
+        lafWeightOnWheel[0] = static_cast<float>(mWeightTransfer.GetX()) - mWeightTransfer.GetZ();
+        lafWeightOnWheel[1] = -mWeightTransfer.GetX() - mWeightTransfer.GetZ();
+        lafWeightOnWheel[2] = static_cast<float>(mWeightTransfer.GetZ()) + mWeightTransfer.GetX();
+        lafWeightOnWheel[3] = -mWeightTransfer.GetX() + mWeightTransfer.GetZ();
 
-        const f32 lfBodyAccelX = mTransform.xAxis.mV.x * lfWorldAccelX
-                               + mTransform.xAxis.mV.y * lfWorldAccelY
-                               + mTransform.xAxis.mV.z * lfWorldAccelZ;
-        const f32 lfBodyAccelZ = mTransform.zAxis.mV.x * lfWorldAccelX
-                               + mTransform.zAxis.mV.y * lfWorldAccelY
-                               + mTransform.zAxis.mV.z * lfWorldAccelZ;
-
-        // The two per-axis gains (0x825F9F28 / 0x825F9F5C).
-        const f32 lfScaledAccelLat  = lfBodyAccelX * lfFactorOfWeightX;
-        const f32 lfScaledAccelLong = lfBodyAccelZ * lfFactorOfWeightZ;
-
-        // ---- 3) the chassis geometry, from the STREAMED rest positions + the wheel radii
-        //         (0x825F9F4C..0x825FA030). Wheel 0 is front-left, 2 rear-left, 3 rear-right.
-        const f32 lfHeightFront = std::fabs(maWheels[0].mSlipVariables.mV.w
-                                          - maWheels[0].mStreamedPositionPlusTwistAmount.mV.y);
-        const f32 lfHeightRear  = std::fabs(maWheels[2].mSlipVariables.mV.w
-                                          - maWheels[2].mStreamedPositionPlusTwistAmount.mV.y);
-        const f32 lfWheelbase   = std::fabs(maWheels[2].mStreamedPositionPlusTwistAmount.mV.z
-                                          - maWheels[0].mStreamedPositionPlusTwistAmount.mV.z);
-        const f32 lfTrack       = std::fabs(maWheels[2].mStreamedPositionPlusTwistAmount.mV.x
-                                          - maWheels[3].mStreamedPositionPlusTwistAmount.mV.x);
-
-        const f32 lfRecipWheelbase = 1.0f / lfWheelbase;
-        const f32 lfRecipTrack     = 1.0f / lfTrack;
-
-        // The CoM ride height: the front/rear heights lerped at the front axle's longitudinal
-        // station (0x825FA02C/0x825FA030 -- `vmaddfp v8, v7, v8, v10` == v7*v10 + v8).
-        const f32 lfCoMHeight =
-            (lfHeightRear - lfHeightFront)
-                * (maWheels[0].mStreamedPositionPlusTwistAmount.mV.z * lfRecipWheelbase)
-            + lfHeightFront;
-
-        // ---- 4) the increment: m * a * h / L, per axis. The multiply association mirrors the asm
-        //         (0x825FA05C..0x825FA068 and 0x825FA090..0x825FA098).
-        const f32 lfLongitudinal = ((lfRecipWheelbase * lfCoMHeight) * lfMass) * lfScaledAccelLong;
-        const f32 lfLateral      = ((lfRecipTrack     * lfCoMHeight) * lfMass) * lfScaledAccelLat;
-
-        // The unk_82CDA350 vperm + the mask-2 vrlimi128 + the vaddfp at 0x825FA09C..0x825FA0A8.
-        // The .w lane is DEAD -- nothing reads it -- but the console writes it, so it is written.
-        mWeightTransfer.mV.x += lfLateral;
-        mWeightTransfer.mV.y += KF_ZERO;
-        mWeightTransfer.mV.z += lfLongitudinal;
-        mWeightTransfer.mV.w += lfLateral;
-
-        // ---- 5) the per-axis saturation (0x825FA0E4..0x825FA12C). vmaxfp then vminfp against
-        //         +-(gain * mass) -- the same two attribute lanes that gained the accelerations.
-        const f32 lfLimitX = lfFactorOfWeightX * lfMass;
-        const f32 lfLimitZ = lfFactorOfWeightZ * lfMass;
-
-        mWeightTransfer.mV.x = (mWeightTransfer.mV.x < -lfLimitX) ? -lfLimitX : mWeightTransfer.mV.x;
-        mWeightTransfer.mV.x = (lfLimitX < mWeightTransfer.mV.x) ?  lfLimitX : mWeightTransfer.mV.x;
-        mWeightTransfer.mV.z = (mWeightTransfer.mV.z < -lfLimitZ) ? -lfLimitZ : mWeightTransfer.mV.z;
-        mWeightTransfer.mV.z = (lfLimitZ < mWeightTransfer.mV.z) ?  lfLimitZ : mWeightTransfer.mV.z;
-
-        // ---- 6) the per-corner split (0x825FA134..0x825FA1A0). The lateral term flips sign
-        //         left/right, the longitudinal term flips front/rear -- which is what identifies
-        //         .x as the roll (lateral) transfer and .z as the pitch (longitudinal) one.
-        const f32 lafCornerTransfer[eNumDrivenWheels] =
-        {
-             mWeightTransfer.mV.x - mWeightTransfer.mV.z,   // 0 front-left
-            -mWeightTransfer.mV.x - mWeightTransfer.mV.z,   // 1 front-right
-             mWeightTransfer.mV.x + mWeightTransfer.mV.z,   // 2 rear-left
-            -mWeightTransfer.mV.x + mWeightTransfer.mV.z,   // 3 rear-right
-        };
-
-        // ---- 7) THE STORE. Gate: `lbz r11, -0x48(r30)` == wheel+0x28 == mRoadContact.mbIsOnGround.
         for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
         {
-            if (!maWheels[liWheel].GetRoadContact().mbIsOnGround)
-                continue;
-
-            const f32 lfScaler = (liWheel == 0) ? mvSpringMassScalers.mV.x
-                               : (liWheel == 1) ? mvSpringMassScalers.mV.y
-                               : (liWheel == 2) ? mvSpringMassScalers.mV.z
-                                                : mvSpringMassScalers.mV.w;
-
-            // THE LANE. `vmaddfp v13, v11, v10, v13` == v11*v13 + v10 == mass*scaler[i] plus the
-            // transfer force converted to a mass by 1/g, then `vrlimi128 v12, v13, 2, 2` puts it in
-            // the z lane of the wheel's +0x70 register.
-            maWheels[liWheel].mSpeedAndMassOnWheelVariables.mV.z =
-                lfMass * lfScaler + KF_RECIP_GRAVITY * lafCornerTransfer[liWheel];
-
-            // The spring's external force: the console reads the CURRENT lane and SUBTRACTS the
-            // corner transfer (`lvx128 v13,[spring+0x20] ; vspltw ; vaddfp v1, v13, -delta`).
-            // UpdateSuspensionSprings consumes and clears this lane earlier in the same frame
-            // (SetExternalForce(0) @0x825F9084), so the read is 0 in practice -- but the read is
-            // what the console does, so it is what is emitted.
-            maSprings[liWheel].SetExternalForce(
-                maSprings[liWheel].mvExternalForce.x - lafCornerTransfer[liWheel]);
+            if (maWheels[liWheel].GetRoadContact().mbIsOnGround)
+            {
+                // 0x82097C60 (the .rdata word 0x3DD0C43D, 0.10193679481744766f = 1 / 9.81)
+                maWheels[liWheel].SetMassOnWheel(mpAttribs->mBaseAttribs.GetMass() * mvSpringMassScalers[liWheel] + 0.10193679481744766f * lafWeightOnWheel[liWheel]);
+                maSprings[liWheel].ApplyForce(-lafWeightOnWheel[liWheel]);
+            }
         }
 
-        // ---- 8) the tail store (0x825FA248): snapshot the velocity for the next frame. Redundant
-        //         with the caller's own pre-call copy -- the console issues both.
-        mPreviousWorldSpaceVelocity.mV.x = mLinearVelocity.mV.x;
-        mPreviousWorldSpaceVelocity.mV.y = mLinearVelocity.mV.y;
-        mPreviousWorldSpaceVelocity.mV.z = mLinearVelocity.mV.z;
-        mPreviousWorldSpaceVelocity.mV.w = mLinearVelocity.mV.w;
+        mPreviousWorldSpaceVelocity = lWorldSpaceVelocity;
     }
 
 // [clean] ApplySuspensionForces  @0x825D1EE8

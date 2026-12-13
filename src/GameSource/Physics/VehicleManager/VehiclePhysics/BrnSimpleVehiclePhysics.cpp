@@ -115,8 +115,6 @@ namespace Vehicle
     //  The X360 originals are VMX128 inline asm; these are the de-SIMD'd named-member equivalents.
     // ===========================================================================================
 
-    static const Vector3 KV_ZERO(0.0f, 0.0f, 0.0f);
-
     // The two GetTractionLine @0x825D85C0 scalars, READ OUT OF THE X360 IMAGE at the addresses
     // its own `lfs` instructions name (x360rd, 10/10 self-calibration) rather than guessed:
     //   0x825D87D4  lfs f0, 7320(0x82000000)   -> *0x82001C98 == 1.0f
@@ -213,7 +211,7 @@ namespace Vehicle
         if (!mSimpleAttribs.IsValid())                  // lbz this+0x684
         {
             for (int liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-                maWheels[liWheel].Reset(KV_ZERO);
+                maWheels[liWheel].Reset(rw::math::vpu::GetVector3_Zero());
         }
 
         // DWARF's call list for Reset(Vector3) names four Vector3::SetZero instances (and VecFloat::operator= for the speed).
@@ -233,7 +231,7 @@ namespace Vehicle
     // Destruct @0x8262070C..718: splat zero into v1, call @0x825D9A58, clear +0x70.
     void SimpleVehiclePhysics::Reset()
     {
-        Reset(KV_ZERO);
+        Reset(rw::math::vpu::GetVector3_Zero());
         SetFrozen(false);
     }
 

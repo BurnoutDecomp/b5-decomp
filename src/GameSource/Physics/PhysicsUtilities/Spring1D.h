@@ -118,7 +118,11 @@ namespace BrnPhysics
         void     Prepare(VecFloat lvStiffness, VecFloat lvDamping, VecFloat lvMass);
         void     Reset();
         void     Integrate(VecFloat lvTimeStep);
-        void     ApplyForce(VecFloat lvForce);
+        // DecFIGS Spring1D.h:62 `void ApplyForce(const VecFloat lrForce)`, header-inline (no .cpp entry;
+        // _compile/BrnPhysicsUnity2.cpp, call list SetExternalForce): adds the force to the external-force lane.
+        // ARTIST CalculateWeightTransfer 0x825FA220..0x825FA22C: lvx128 of +0x20, vspltw 0, vaddfp, then the out-of-line
+        // SetExternalForce 0x825BFCA8.
+        void ApplyForce(VecFloat lrForce) { SetExternalForce(GetExternalForce() + lrForce); }
         VecFloat GetResultantForce() const;
         VecFloat GetStiffness() const;
         VecFloat GetDamping() const;
@@ -159,7 +163,14 @@ namespace BrnPhysics
     protected:
         VecFloat GetDampingForce() const;
         VecFloat GetSpringForce() const;
-        VecFloat GetExternalForce() const;
+        // DecFIGS Spring1D.h:162 `VecFloat GetExternalForce() const`, header-inline: lane x of the external-force register.
+        VecFloat GetExternalForce() const
+        {
+            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference
+            // and this member is const (DWARF Spring1D.h:162), as GetMass above.
+            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX>(
+                const_cast<rw::math::vpu::VectorIntrinsic&>(mvExternalForce));
+        }
 
         // @0x825BF9C0: base+16, vrlimi mask 4 -> lane 1 (.y).
         void SetAcceleration(VecFloat lvAcceleration);

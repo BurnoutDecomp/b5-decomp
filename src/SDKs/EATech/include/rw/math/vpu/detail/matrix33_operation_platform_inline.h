@@ -246,6 +246,32 @@ namespace vpu
 
         return lReturnmatrix;
     }
+    // matrix33_operation_platform_inline.h:24 (DWARF _compile/BrnPhysicsUnity2.cpp: `Mult(const Vector3 v, const Matrix33& m)`,
+    // locals tmp / xSplat / ySplat / zSplat / result, VectorIntrinsic, header lines :25 / :26): the row vector v times m, the
+    // three lanes of v broadcast over the rows of m, a vmulfp then two vmaddfp. ARTIST CalculateWeightTransfer inlines it at
+    // 0x825F9EF8..0x825F9F0C (vspltw 0 / 1 / 2 of the acceleration, vmulfp128 of the first row, vmaddfp of the second and
+    // third); the PS3 line table gives matrix33_operation_platform_inline.h:28..:34 for it. The rows come first in each product.
+    __forceinline Vector3 Mult(Vector3::InParam v, Matrix33::InParam m)
+    {
+        VectorIntrinsic tmp, xSplat, ySplat, zSplat, result;
+
+        xSplat = __vspltw(v.mV, 0);
+        ySplat = __vspltw(v.mV, 1);
+        zSplat = __vspltw(v.mV, 2);
+        tmp = __vmulfp(m.xAxis.mV, xSplat);
+        tmp = __vmaddfp(m.yAxis.mV, ySplat, tmp);
+        result = __vmaddfp(m.zAxis.mV, zSplat, tmp);
+        return Vector3(result);
+    }
+
+    // DWARF `rw::math::vpu::Mult3x3(const Vector3 v, const Matrix44Affine& m)` (_compile/BrnPhysicsUnity2.cpp, no locals, called by
+    // VehiclePhysics::CalculateWeightTransfer): Mult by the leading 3x3 of the affine. The affine's first three rows are a
+    // Matrix33 in memory (xAxis / yAxis / zAxis at +0 / +0x10 / +0x20), the SDK's own reinterpret as GetNormalError(Matrix44Affine)
+    // does (matrix44affine_operation.h:92); ARTIST keeps no out-of-line copy and reads the three rows directly.
+    __forceinline Vector3 Mult3x3(Vector3::InParam v, const Matrix44Affine& m)
+    {
+        return Mult(v, *reinterpret_cast<const Matrix33*>(&m));
+    }
 }
 }
 }
