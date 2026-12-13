@@ -424,6 +424,30 @@ void cLionFX::ScalerUpdate(cParticleScaler* apScaler, f32 afScale, const cTime& 
     }
 }
 
+// cLionFX::LocatorUnRegister / ScalerUnRegister / TriggerUnRegister (DWARF LionFX.cpp:195 / :237 / :276): hand the sub-object
+// back to its pool. ARTIST expands them in EffectDestroy 0x82914FF0: the trigger (0x82915010) and the locator (0x82915028) are
+// null-tested before the call, the scaler (0x8291503C) is not.
+void cLionFX::LocatorUnRegister(cParticleLocator* apLoc)
+{
+    if (apLoc != 0)
+    {
+        gLionLocatorAllocator.DeAlloc(apLoc);
+    }
+}
+
+void cLionFX::ScalerUnRegister(cParticleScaler* apScaler)
+{
+    gLionScalerAllocator.DeAlloc(apScaler);
+}
+
+void cLionFX::TriggerUnRegister(cParticleTrigger* apTrigger)
+{
+    if (apTrigger != 0)
+    {
+        gLionTriggerAllocator.DeAlloc(apTrigger);
+    }
+}
+
 // ================================================================================================
 // THE EFFECT-INSTANCE SURFACE.
 //

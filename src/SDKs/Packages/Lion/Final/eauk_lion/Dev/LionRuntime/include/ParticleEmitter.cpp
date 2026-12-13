@@ -55,13 +55,6 @@ const f32 KF_BLEND_LAST_NONE = 100.12529754638672f;   // flt_820FF0D0
 // as the image's float rather than 1.0f/3000.0f because the console multiplies by this exact
 // value in cParticleEmitter::Update, ::Emit and ::ParentMatrixCurrentBuild.
 const f32 KF_TICKS_TO_SECONDS = 0.00033333332976326346f;
-
-// flt_820FEC40 == 0.10000000149011612 and flt_82009E10 == 1000.0, both .rdata literals
-// cParticleEmitter::Generate loads directly (@0x829151FC and @0x8291520C). The first is a FLOOR
-// on the emission rate, not an epsilon; the second is the milliseconds-per-second the emission
-// clock is kept in (mNextEmissionTime is ticks/3, and 3000/3 == 1000).
-const f32 KF_MIN_EMISSION_RATE       = 0.10000000149011612f;   // flt_820FEC40
-const f32 KF_MILLISECONDS_PER_SECOND = 1000.0f;                // flt_82009E10
 }  // namespace
 
 // DWARF ParticleEmitter.cpp:83 (`cParticleRandomSeed BuildSeed(const sParticleNucleus& lNucleus, const cParticleRandomSeed&
@@ -72,7 +65,7 @@ const f32 KF_MILLISECONDS_PER_SECOND = 1000.0f;                // flt_82009E10
 static cParticleRandomSeed BuildSeed(const sParticleNucleus& lNucleus, const cParticleRandomSeed& aSeed)
 {
     cParticleRandomSeed lSeed = aSeed;
-    u32 luNumTicks = static_cast<u32>(lNucleus.BirthTime() * msfTicksPerSecond);
+    u32 luNumTicks = static_cast<u32>(lNucleus.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.GetW().GetFloat() * msfTicksPerSecond);
     lSeed.Offset(luNumTicks);
     return lSeed;
 }
@@ -257,10 +250,9 @@ void cParticleEmitter::InitialiseParticle(sParticleNucleus& arParticleNucleus,
     // ---- the packed life / frame / FPS / birth vector (nucleus + 0xD0) ----------------------
     // Cleared first (0x829116FC), then three of its four lanes filled. FrameTime (word 1) is
     // deliberately left at zero -- the console never writes it here.
-    const cVector lZero = { 0.0f, 0.0f, 0.0f, 0.0f };
-    arParticleNucleus.mvLifeTimeAndFrameTimeAndFPSAndBirthTime = lZero;
-    arParticleNucleus.BirthTime() = arTime.GetTimeSeconds();                             // SetW
-    arParticleNucleus.LifeTime()  = arSeed.Build(lrBhv.mLifeBase, lrBhv.mLifeVariance);  // SetX
+    arParticleNucleus.mvLifeTimeAndFrameTimeAndFPSAndBirthTime = rw::math::vpu::Vector4(0.0f, 0.0f, 0.0f, 0.0f);
+    arParticleNucleus.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.SetW(arTime.GetTimeSeconds());                             // SetW
+    arParticleNucleus.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.SetX(arSeed.Build(lrBhv.mLifeBase, lrBhv.mLifeVariance));  // SetX
 
     // ---- the twelve vector channels, in the console's own order ----------------------------
     // The behaviour offsets in the trailing comments are the ones ParticleBehaviour.h's
@@ -272,15 +264,15 @@ void cParticleEmitter::InitialiseParticle(sParticleNucleus& arParticleNucleus,
     arParticleNucleus.mRot          = arSeed.Build(LaneCast(lrBhv.mRotXYZBase),          LaneCast(lrBhv.mRotXYZVariance));          // 0x090 / 0x0A0
     arParticleNucleus.mRotVel       = arSeed.Build(LaneCast(lrBhv.mRotXYZVelBase),       LaneCast(lrBhv.mRotXYZVelVariance));       // 0x0B0 / 0x0C0
     arParticleNucleus.mRotAcc       = arSeed.Build(LaneCast(lrBhv.mRotXYZAccBase),       LaneCast(lrBhv.mRotXYZAccVariance));       // 0x0D0 / 0x0E0
-    arParticleNucleus.mOffsetRot    = DrawChannel(arSeed, lrBhv.mOffsetRotXYZBase,    lrBhv.mOffsetRotXYZVariance);    // 0x030 / 0x040
-    arParticleNucleus.mOffsetRotVel = DrawChannel(arSeed, lrBhv.mOffsetRotXYZVelBase, lrBhv.mOffsetRotXYZVelVariance); // 0x050 / 0x060
-    arParticleNucleus.mOffsetRotAcc = DrawChannel(arSeed, lrBhv.mOffsetRotXYZAccBase, lrBhv.mOffsetRotXYZAccVariance); // 0x070 / 0x080
+    arParticleNucleus.mOffsetRot    = arSeed.Build(LaneCast(lrBhv.mOffsetRotXYZBase),    LaneCast(lrBhv.mOffsetRotXYZVariance));       // 0x030 / 0x040
+    arParticleNucleus.mOffsetRotVel = arSeed.Build(LaneCast(lrBhv.mOffsetRotXYZVelBase), LaneCast(lrBhv.mOffsetRotXYZVelVariance)); // 0x050 / 0x060
+    arParticleNucleus.mOffsetRotAcc = arSeed.Build(LaneCast(lrBhv.mOffsetRotXYZAccBase), LaneCast(lrBhv.mOffsetRotXYZAccVariance)); // 0x070 / 0x080
     arParticleNucleus.mSize         = arSeed.Build(LaneCast(lrBhv.mSizeXYZBase),         LaneCast(lrBhv.mSizeXYZVariance));         // 0x130 / 0x140
     arParticleNucleus.mSizeVel      = arSeed.Build(LaneCast(lrBhv.mSizeXYZVelBase),      LaneCast(lrBhv.mSizeXYZVelVariance));      // 0x150 / 0x160
     arParticleNucleus.mSizeAcc      = arSeed.Build(LaneCast(lrBhv.mSizeXYZAccBase),      LaneCast(lrBhv.mSizeXYZAccVariance));      // 0x170 / 0x180
 
     // ---- the animation frame rate (word 2 of the life vector) ------------------------------
-    arParticleNucleus.FPS() = arSeed.Build(lpMat->mFPS, lpMat->mFPSVariance);            // SetZ
+    arParticleNucleus.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.SetZ(arSeed.Build(lpMat->mFPS, lpMat->mFPSVariance));            // SetZ
 
     // ---- DO_WORLD_ACC: acceleration is authored in WORLD space, so rotate it into the -------
     // ---- emitter's locator frame. Descriptor flag 0x80 (Lion token DO_WORLD_ACC). ----------
@@ -313,12 +305,12 @@ void cParticleEmitter::InitialiseParticle(sParticleNucleus& arParticleNucleus,
     if (lpMat->mAnimTexOptions == 1)
     {
         arParticleNucleus.mRotAcc.SetPlus(static_cast<f32>(std::rand() % lpMat->mFrameCount));
-        arParticleNucleus.mOffsetRotAcc.w = static_cast<f32>(std::rand() % lpMat->mFrameCount);
+        arParticleNucleus.mOffsetRotAcc.SetPlus(static_cast<f32>(std::rand() % lpMat->mFrameCount));
     }
     else
     {
         arParticleNucleus.mRotAcc.SetPlus(0.0f);
-        arParticleNucleus.mOffsetRotAcc.w = 1.0f;
+        arParticleNucleus.mOffsetRotAcc.SetPlus(1.0f);
     }
 
     // ---- inherited emitter velocity (nucleus + 0xC0) ---------------------------------------
@@ -614,15 +606,8 @@ void cParticleEmitter::PrecalculateParticleBuildData()
     // is mFrameCount, and the `std`/`lfd`/`fcfid`/`frsp` chain is the SIGNED s32 -> f32
     // convert (mFrameCount is S32). Both slots are splatted across all four lanes.
     const cParticleMaterial& lrMaterial = *mpDescriptor->Material();
-    const f32 lfFrameCount = static_cast<f32>(lrMaterial.mFrameCount);
-
-    lrData.mvfFrameCount = rw::math::vpu::Vector4(
-        lfFrameCount, lfFrameCount, lfFrameCount, lfFrameCount);
-
-    const f32 lfOneOverFrameCount = 1.0f / lfFrameCount;
-    lrData.mvfOneOverFrameCount = rw::math::vpu::Vector4(
-        lfOneOverFrameCount, lfOneOverFrameCount,
-        lfOneOverFrameCount, lfOneOverFrameCount);
+    lrData.mvfFrameCount = static_cast<f32>(lrMaterial.mFrameCount);
+    lrData.mvfOneOverFrameCount = rw::math::vpu::GetVecFloat_One() / lrData.mvfFrameCount;
 
     // --- slot 4: mvDragFactorsVelRotScale (+0x260) -- asm 0x8290E25C..0x8290E280, and LAST in
     // the console's own store order, which is why it is last here. A full 16-byte store, so the
@@ -1032,17 +1017,6 @@ namespace
 // left-load puts it in lane 0) and splats it. Every "is this channel worth dragging" test in
 // that function compares against this.
 const f32 KF_DRAG_EPSILON = 1.1920928955078125e-07f;   // flt_820FEC38
-
-// The two multi-frame blend-weight clamps, both real .rdata floats read out of the image
-// (`lis r10, flt_820132C8@ha` @0x8290FDE4 / `lis r10, flt_820FEC60@ha` @0x8290FE34, and again
-// at 0x8290FF98 / 0x8290FFF0 in the play-over-lifetime arm):
-//     flt_820132C8 = 0x3F7FF972 = 0.9998999834060669
-//     flt_820FEC60 = 0x3F7FFFEF = 0.9999989867210388
-// They keep the fractional part strictly inside one atlas cell: once the weight reaches 0.9999
-// it is PINNED at 0.999999 rather than allowed to reach 1.0, which would make BuildUVs' floor
-// step to the next cell a frame early.
-const f32 KF_FRAME_WEIGHT_LIMIT = 0.9998999834060669f;     // flt_820132C8
-const f32 KF_FRAME_WEIGHT_PIN   = 0.9999989867210388f;     // flt_820FEC60
 }  // namespace
 
 // ------------------------------------------------------------------------------------------------
@@ -1177,10 +1151,12 @@ void AlphaFadeBehaviour::Process(const cParticleEmitter::ParticleBuildData& lPBD
 // so the lane writes are Vector3Plus::SetZ(VecFloat) (`vrlimi128` mask 2 at 0x8290D994 / 0x8290D9A0) and
 // SetVector3 / SetVector, and the single-angle result is Vector3(zero, zero, lRot)'s `vperm` + insert.
 //
-// ARTIST reads the acceleration inline in the full arm's second step: `lvx128 v12, r31, r8` between the two
-// `vmaddfp128` (0x8290D9D0 / 0x8290D9D4). DWARF's PS3 build lists a `Vector3 lRotAcc` there (:1078), but a local
-// holding it makes the XDK hoist the multiply (`lvx128 v0, r31, r8 ; vmulfp128` first, a separate `vaddfp` later: 91.4),
-// and reading `mRotAcc` in the expression is exact. ARTIST decides what exists on X360, so the local is not kept.
+// DWARF's full arm declares `Vector3 lRot / lRotVel / lRotAcc` (:1078, by value); the PS3 line table loads them in
+// that order (lines 1080, 1081, 1082), and the body keeps all three. ARTIST reads the acceleration between the two
+// `vmaddfp128` (`lvx128 v12, r31, r8` at 0x8290D9D0 / 0x8290D9D4), while the XDK hoists the multiply from the local
+// (`lvx128 ; vmulfp128` first, a separate `vaddfp` later): this function measures 91.4 (r66; declaring lRotAcc between
+// the two steps also gives 91.4). Reading `mRotAcc` inside the expression instead of the local was exact (r65), but that
+// is a byte-chosen shape, so the DWARF local stays and the difference is recorded: STUCK 91.4.
 // ------------------------------------------------------------------------------------------------
 
 struct RotationBehaviour
@@ -1220,9 +1196,10 @@ void RotationBehaviour::Process(const cParticleBehaviour& lpBhv,
         // asm 0x8290D9B4..0x8290D9EC -- the full XYZ arm; whole-vector integrate (DWARF :1078).
         rw::math::vpu::Vector3 lRot    = lSimulatedParticle.mRot.GetVector3();
         rw::math::vpu::Vector3 lRotVel = lSimulatedParticle.mRotVel.GetVector3();
+        rw::math::vpu::Vector3 lRotAcc = lSimulatedParticle.mRotAcc.GetVector3();
 
         lRot    += lRotVel * lvfDeltaTime;
-        lRotVel += lSimulatedParticle.mRotAcc.GetVector3() * lvfDeltaTime;   // no lRotAcc local: see the banner
+        lRotVel += lRotAcc * lvfDeltaTime;
 
         lRenderedParticle.mvRotPlusFrame.SetVector3(lRot);
         lSimulatedParticle.mRot.SetVector(lRot);
@@ -1258,9 +1235,10 @@ void RotationBehaviour::Process(const cParticleBehaviour& lpBhv,
 // by SetVector3 (`vrlimi128 ..., v8/v10, 1, 0`); MultiFrameBehaviour owns it. The scalar arms write
 // only lane X back (`vrlimi128 ..., 8, 0` = Vector3Plus::SetX(VecFloat)).
 //
-// The full arm reads `mSizeAcc` inline in its second step (`lvx128 v12, r31, r7` between the two `vmaddfp128`,
-// 0x8290DA94 / 0x8290DA98): DWARF lists a `Vector3 lvSizeAcc` (:1112), but with that local the XDK hoists the
-// multiply (94.9), without it the function is exact (same lever as RotationBehaviour::Process).
+// The full arm keeps DWARF's `Vector3 lvSizeAcc` (:1112, by value). ARTIST reads the acceleration between the two
+// `vmaddfp128` (`lvx128 v12, r31, r7` at 0x8290DA94 / 0x8290DA98); with the local the XDK hoists the multiply and
+// the function measures 94.9. Reading `mSizeAcc` inside the expression was exact (r65) but is a byte-chosen shape,
+// so the local stays and the difference is recorded (same case as RotationBehaviour::Process).
 // ------------------------------------------------------------------------------------------------
 
 struct SizeBehaviour
@@ -1285,9 +1263,10 @@ void SizeBehaviour::Process(const cParticleBehaviour& lpBhv,
         // asm 0x8290DA74..0x8290DAB0 -- whole-vector integrate (DWARF :1112).
         rw::math::vpu::Vector3 lvSize    = lSimulatedParticle.mSize.GetVector3();
         rw::math::vpu::Vector3 lvSizeVel = lSimulatedParticle.mSizeVel.GetVector3();
+        rw::math::vpu::Vector3 lvSizeAcc = lSimulatedParticle.mSizeAcc.GetVector3();
 
         lvSize    += lvSizeVel * lvfDeltaTime;
-        lvSizeVel += lSimulatedParticle.mSizeAcc.GetVector3() * lvfDeltaTime;   // no lvSizeAcc local: see the banner
+        lvSizeVel += lvSizeAcc * lvfDeltaTime;
 
         rw::math::vpu::Vector3 lvFinalSize = lvSize * lPBData.mvScaleAndProportionalScaleYXAndZX.GetX();
         lRenderedParticle.mvSizePlusNextFrame.SetVector3(lvFinalSize);
@@ -1577,160 +1556,151 @@ struct MultiFrameBehaviour
         eTEX_ANIM_PLAY_OVER_LIFTIME = 3,
     };
 
-    static void Process(const cParticleEmitter::ParticleBuildData& arData,
-                        const cParticleMaterial& arMaterial,
-                        RenderedParticle& arParticle,
-                        sParticleNucleus& arNucleus,
-                        cParticleRandomSeed& arSeed,
-                        f32 afDeltaTime);
+    static void Process(const cParticleEmitter::ParticleBuildData& lPBData,
+                        cParticleMaterial* p_material,
+                        RenderedParticle& lRenderedParticle,
+                        sParticleNucleus& lSimulatedParticle,
+                        const rw::math::vpu::VecFloat lvfDeltaTime,
+                        cParticleRandomSeed& aSeed);
 };
 
-void MultiFrameBehaviour::Process(const cParticleEmitter::ParticleBuildData& arData,
-                                  const cParticleMaterial& arMaterial,
-                                  RenderedParticle& arParticle,
-                                  sParticleNucleus& arNucleus,
-                                  cParticleRandomSeed& arSeed,
-                                  f32 afDeltaTime)
+// DWARF (`_compile/Lion_Unity.cpp`, ParticleEmitter.cpp:1277..:1362): lMonitor :1277, the three lane references
+// lvfLifeTime :1280 / lvfFrameTime :1281 / lvfFPS :1282 into the nucleus's packed Vector4, lvfFrm / lvfNextFrm :1284
+// (the frame numbers parked in mRotAcc's and mOffsetRotAcc's plus lanes), lvfCurrFrame :1286 / lvfNextFrame :1287 (the
+// two outputs) and lvfFrameCount :1289; the random-playback arm holds `const VecFloat lvfFrameRate` :1301 and
+// lvfWeight :1320, the play-over-lifetime arm lvfFrameRate :1353 and lvfWeight :1362.
+void MultiFrameBehaviour::Process(const cParticleEmitter::ParticleBuildData& lPBData,
+                                  cParticleMaterial* p_material,
+                                  RenderedParticle& lRenderedParticle,
+                                  sParticleNucleus& lSimulatedParticle,
+                                  const rw::math::vpu::VecFloat lvfDeltaTime,
+                                  cParticleRandomSeed& aSeed)
 {
-    const s32 liMonitor = gLionPerfMon.miMultiFrameBehaviour;
-    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miMultiFrameBehaviour);
 
-    // data +0x90 -- the atlas cell count as a float (`lvx128 v127, r27, 0x90`).
-    const f32 lfFrameCount = arData.mvfFrameCount.GetX();
+    rw::math::vpu::VecFloatRefX lvfLifeTime  = lSimulatedParticle.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.GetX();
+    rw::math::vpu::VecFloatRefY lvfFrameTime = lSimulatedParticle.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.GetY();
+    rw::math::vpu::VecFloatRefZ lvfFPS       = lSimulatedParticle.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.GetZ();
 
-    // The two frame numbers, parked in the nucleus's two spare w lanes.
-    f32 lfFrame     = arNucleus.mRotAcc.GetPlus();        // `vspltw128 v125, <n+0x50>, 3`
-    f32 lfNextFrame = arNucleus.mOffsetRotAcc.w;   // `vspltw128 v124, <n+0x80>, 3`
+    rw::math::vpu::VecFloat lvfFrm     = lSimulatedParticle.mRotAcc.GetPlus();        // `vspltw128 v125, <n+0x50>, 3`
+    rw::math::vpu::VecFloat lvfNextFrm = lSimulatedParticle.mOffsetRotAcc.GetPlus();  // `vspltw128 v124, <n+0x80>, 3`
 
-    f32 lfOutFrame;
-    f32 lfOutNextFrame;
+    rw::math::vpu::VecFloat lvfCurrFrame;
+    rw::math::vpu::VecFloat lvfNextFrame;
 
-    if (arMaterial.mAnimTexOptions == eTEX_ANIM_RANDOM_PLAYBACK)
+    // data +0x90 -- the atlas cell count (`lvx128 v127, r27, 0x90`).
+    rw::math::vpu::VecFloat lvfFrameCount = lPBData.mvfFrameCount;
+
+    if (p_material->mAnimTexOptions == eTEX_ANIM_RANDOM_PLAYBACK)
     {
         // asm 0x8290FCB8..0x8290FE64.
-        const f32 lfFps = arNucleus.FPS();
+        const rw::math::vpu::VecFloat lvfFrameRate = rw::math::vpu::GetVecFloat_One() / lvfFPS;
 
-        arNucleus.FrameTime() = arNucleus.FrameTime() + afDeltaTime;
+        lvfFrameTime += lvfDeltaTime;
 
-        // vrefp + two NR steps == 1/FPS; the seconds one cell lasts.
-        if (arNucleus.FrameTime() >= 1.0f / lfFps)
+        if (lvfFrameTime >= lvfFrameRate)
         {
-            arNucleus.FrameTime() = arNucleus.FrameTime() - 1.0f / lfFps;
+            lvfFrameTime -= lvfFrameRate;
 
-            if ((arMaterial.mFlags & cParticleMaterial::eFLAG_INTERFRAMEBLEND) != 0)
+            if ((p_material->mFlags & cParticleMaterial::eFLAG_INTERFRAMEBLEND) != 0)
             {
                 // The pair walks forward: what was next becomes current, and only next is redrawn.
-                lfFrame     = lfNextFrame;
-                lfNextFrame = static_cast<f32>(std::rand() % arMaterial.mFrameCount);
+                lvfFrm     = lvfNextFrm;
+                lvfNextFrm = static_cast<f32>(std::rand() % p_material->mFrameCount);
             }
             else
             {
-                lfFrame = static_cast<f32>(std::rand() % arMaterial.mFrameCount);
+                lvfFrm = static_cast<f32>(std::rand() % p_material->mFrameCount);
             }
         }
 
-        f32 lfWeight = arNucleus.FrameTime() * lfFps;
-        if (lfWeight >= KF_FRAME_WEIGHT_LIMIT)
+        rw::math::vpu::VecFloat lvfWeight = lvfFrameTime * lvfFPS;
+        // 0x820132C8 = 0.9998999834060669f, pinned to 0x820FEC60 = 0.9999989867210388f (lis / lfs at 0x8290FDE4 / 0x8290FE34).
+        if (lvfWeight >= 0.9998999834060669f)
         {
-            lfWeight = KF_FRAME_WEIGHT_PIN;
+            lvfWeight = 0.9999989867210388f;
         }
 
-        lfOutFrame     = lfFrame + lfWeight;
-        lfOutNextFrame = lfNextFrame + lfWeight;
+        lvfCurrFrame = lvfFrm + lvfWeight;
+        lvfNextFrame = lvfNextFrm + lvfWeight;
     }
     else
     {
-        // asm 0x8290FE68.. -- the shared head of the other three arms: a per-particle random
-        // start cell plus the particle's own age in cells.
-        const f32 lfFrameBase =
-            static_cast<f32>(arSeed.Build(arMaterial.mFrameBase, arMaterial.mFrameVariance));
+        // asm 0x8290FE68.. -- the shared head of the other three arms: a per-particle random start cell (the seed's
+        // Build(s32, s32) at 0x8290FE74) plus the particle's own age in cells.
+        lvfCurrFrame = lRenderedParticle.mvTimeScaleAndLifeScale.GetX() * lvfFPS +
+                       static_cast<f32>(aSeed.Build(p_material->mFrameBase, p_material->mFrameVariance));
 
-        // vmaddfp raw field order: age * FPS + base (see the banner).
-        f32 lfCurrent = arParticle.mvTimeScaleAndLifeScale.GetX() * arNucleus.FPS() + lfFrameBase;
-
-        if (arMaterial.mAnimTexOptions == eTEX_ANIM_PLAYBACK_ONCE)
+        if (p_material->mAnimTexOptions == eTEX_ANIM_PLAYBACK_ONCE)
         {
             // asm 0x8290FEA8..0x8290FEE8 -- clamp both outputs on the last cell.
-            f32 lfNext = lfCurrent + 1.0f;
-            if (lfCurrent >= lfFrameCount)
+            lvfNextFrame = lvfCurrFrame + rw::math::vpu::GetVecFloat_One();
+            if (lvfCurrFrame >= lvfFrameCount)
             {
-                lfCurrent = lfFrameCount - 1.0f;
+                lvfCurrFrame = lvfFrameCount - rw::math::vpu::GetVecFloat_One();
             }
-            if (lfNext >= lfFrameCount)
+            if (lvfNextFrame >= lvfFrameCount)
             {
-                lfNext = lfFrameCount - 1.0f;
+                lvfNextFrame = lvfFrameCount - rw::math::vpu::GetVecFloat_One();
             }
-            lfOutFrame     = lfCurrent;
-            lfOutNextFrame = lfNext;
         }
-        else if (arMaterial.mAnimTexOptions == eTEX_ANIM_PLAY_OVER_LIFTIME)
+        else if (p_material->mAnimTexOptions == eTEX_ANIM_PLAY_OVER_LIFTIME)
         {
             // asm 0x8290FEF4..0x82910064 -- the atlas is stretched over the particle's life.
-            const f32 lfSecondsPerCell =
-                arNucleus.LifeTime() * static_cast<f32>(arData.mvfOneOverFrameCount.GetX());
+            const rw::math::vpu::VecFloat lvfFrameRate = lvfLifeTime * lPBData.mvfOneOverFrameCount;
 
-            arNucleus.FrameTime() = arNucleus.FrameTime() + afDeltaTime;
-            if (arNucleus.FrameTime() >= lfSecondsPerCell)
+            lvfFrameTime += lvfDeltaTime;
+            if (lvfFrameTime >= lvfFrameRate)
             {
-                arNucleus.FrameTime() = arNucleus.FrameTime() - lfSecondsPerCell;
-                lfFrame = lfFrame + 1.0f;
-            }
-
-            // vrefp + two NR steps == 1/secondsPerCell.
-            f32 lfWeight = arNucleus.FrameTime() / lfSecondsPerCell;
-            if (lfWeight >= KF_FRAME_WEIGHT_LIMIT)
-            {
-                lfWeight = KF_FRAME_WEIGHT_PIN;
+                lvfFrameTime -= lvfFrameRate;
+                lvfFrm += rw::math::vpu::GetVecFloat_One();
             }
 
-            f32 lfOut     = lfFrame + lfWeight;
-            f32 lfOutNext = lfFrame + 1.0f;
-            if (lfOut >= lfFrameCount)
+            rw::math::vpu::VecFloat lvfWeight = lvfFrameTime / lvfFrameRate;
+            // 0x820132C8 / 0x820FEC60 as in the random-playback arm (0x8290FF98 / 0x8290FFF0).
+            if (lvfWeight >= 0.9998999834060669f)
             {
-                lfOut = lfFrameCount - 1.0f;
+                lvfWeight = 0.9999989867210388f;
             }
-            if (lfOutNext >= lfFrameCount)
+
+            lvfCurrFrame = lvfFrm + lvfWeight;
+            lvfNextFrame = lvfFrm + rw::math::vpu::GetVecFloat_One();
+            if (lvfCurrFrame >= lvfFrameCount)
             {
-                lfOutNext = lfFrameCount - 1.0f;
+                lvfCurrFrame = lvfFrameCount - rw::math::vpu::GetVecFloat_One();
             }
-            lfOutFrame     = lfOut;
-            lfOutNextFrame = lfOutNext;
+            if (lvfNextFrame >= lvfFrameCount)
+            {
+                lvfNextFrame = lvfFrameCount - rw::math::vpu::GetVecFloat_One();
+            }
         }
         else
         {
-            // asm 0x82910068..0x829100D0 -- eTEX_ANIM_NONE: a free-running modulo wrap.
-            // `vrfiz` truncates toward zero and `vnmsubfp v0, v13, v0, v9` (raw field order,
-            // vD = vB - vA*vC) subtracts trunc(x/frameCount) * frameCount.
-            const f32 lfWrapped =
-                lfCurrent - std::floor(lfCurrent / lfFrameCount) * lfFrameCount;
-            lfCurrent = lfWrapped;
+            // asm 0x82910068..0x829100D0 -- eTEX_ANIM_NONE: a free-running modulo wrap (`vrfiz` + `vnmsubfp`).
+            lvfCurrFrame = rw::math::vpu::Modulo(lvfCurrFrame, lvfFrameCount);
 
-            if ((arMaterial.mFlags & cParticleMaterial::eFLAG_INTERFRAMEBLEND) != 0)
+            if ((p_material->mFlags & cParticleMaterial::eFLAG_INTERFRAMEBLEND) != 0)
             {
-                f32 lfNext = lfCurrent + 1.0f;
-                if (lfNext >= lfFrameCount)
+                lvfNextFrame = lvfCurrFrame + rw::math::vpu::GetVecFloat_One();
+                if (lvfNextFrame >= lvfFrameCount)
                 {
-                    lfNext = lfFrameCount - 1.0f;
+                    lvfNextFrame = lvfFrameCount - rw::math::vpu::GetVecFloat_One();
                 }
-                lfOutNextFrame = lfNext;
             }
             else
             {
-                // Without the blend flag the "next" cell IS the current one, so the shader's
-                // cross-fade contributes nothing. Reproduced rather than special-cased.
-                lfOutNextFrame = lfCurrent;
+                // Without the blend flag the "next" cell IS the current one, so the shader's cross-fade
+                // contributes nothing.
+                lvfNextFrame = lvfCurrFrame;
             }
-            lfOutFrame = lfCurrent;
         }
     }
 
-    // asm 0x8290FFB4..0x82910014 -- four `vrlimi128 ..., 1, 0` inserts into word 3 only.
-    arNucleus.mRotAcc.SetPlus(lfFrame);
-    arNucleus.mOffsetRotAcc.w        = lfNextFrame;
-    arParticle.mvRotPlusFrame.SetPlus(lfOutFrame);
-    arParticle.mvSizePlusNextFrame.SetPlus(lfOutNextFrame);
-
-    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
+    // asm 0x8290FFB4..0x82910014 -- four `vrlimi128 ..., 1, 0` inserts into word 3 only (DWARF's four SetPlus calls).
+    lSimulatedParticle.mRotAcc.SetPlus(lvfFrm);
+    lSimulatedParticle.mOffsetRotAcc.SetPlus(lvfNextFrm);
+    lRenderedParticle.mvRotPlusFrame.SetPlus(lvfCurrFrame);
+    lRenderedParticle.mvSizePlusNextFrame.SetPlus(lvfNextFrame);
 }
 
 // ================================================================================================
@@ -1936,11 +1906,11 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
     CgsDev::PerfMonCpu::StartMonitor(liMonitor);
 
     // ---- 1. the life gate (asm 0x82910160..0x829101F8) ------------------------------------
-    const f32 lvfLifeTime    = arSimulatedParticle.LifeTime();
+    const f32 lvfLifeTime    = arSimulatedParticle.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.GetX();
     const f32 lvfDeltaTime   = arParticleBuildData.mvDeltaTimeAndCurrentTime.GetX();
     const f32 lvfCurrentTime = arParticleBuildData.mvDeltaTimeAndCurrentTime.GetY();
 
-    f32 lvfParticleAge = lvfCurrentTime - arSimulatedParticle.BirthTime();
+    f32 lvfParticleAge = lvfCurrentTime - arSimulatedParticle.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.GetW();
 
     if (lvfParticleAge > lvfLifeTime)
     {
@@ -2109,9 +2079,9 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
 
         // asm 0x82910504..0x82910518 -- integrate the offset rotation, exactly as
         // RotationBehaviour::Process integrates the particle's own.
-        cVector lRot    = arSimulatedParticle.mOffsetRot;
-        cVector lRotVel = arSimulatedParticle.mOffsetRotVel;
-        const cVector lRotAcc = arSimulatedParticle.mOffsetRotAcc;
+        cVector lRot    = LaneCast(arSimulatedParticle.mOffsetRot);
+        cVector lRotVel = LaneCast(arSimulatedParticle.mOffsetRotVel);
+        const cVector lRotAcc = LaneCast(arSimulatedParticle.mOffsetRotAcc);
 
         lRot.x = lRotVel.x * lvfScaledDeltaTime + lRot.x;
         lRot.y = lRotVel.y * lvfScaledDeltaTime + lRot.y;
@@ -2148,13 +2118,13 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
         }
 
         // asm 0x82910F88..0x82910FA0 -- both integrated triples written back, w lanes preserved.
-        arSimulatedParticle.mOffsetRot.x = lRot.x;
-        arSimulatedParticle.mOffsetRot.y = lRot.y;
-        arSimulatedParticle.mOffsetRot.z = lRot.z;
+        arSimulatedParticle.mOffsetRot.SetX(lRot.x);
+        arSimulatedParticle.mOffsetRot.SetY(lRot.y);
+        arSimulatedParticle.mOffsetRot.SetZ(lRot.z);
 
-        arSimulatedParticle.mOffsetRotVel.x = lRotVel.x;
-        arSimulatedParticle.mOffsetRotVel.y = lRotVel.y;
-        arSimulatedParticle.mOffsetRotVel.z = lRotVel.z;
+        arSimulatedParticle.mOffsetRotVel.SetX(lRotVel.x);
+        arSimulatedParticle.mOffsetRotVel.SetY(lRotVel.y);
+        arSimulatedParticle.mOffsetRotVel.SetZ(lRotVel.z);
 
         CgsDev::PerfMonCpu::StopMonitor(liOffsetRotMonitor);
     }
@@ -2241,8 +2211,8 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
     cParticleMaterial* lpMaterial = arDes.Material();
     if ((lpMaterial->mFlags & cParticleMaterial::eFLAG_MULTIFRAME) != 0)
     {
-        MultiFrameBehaviour::Process(arParticleBuildData, *lpMaterial, arRenderedParticle,
-                                     arSimulatedParticle, arSeed, lvfScaledDeltaTime);
+        MultiFrameBehaviour::Process(arParticleBuildData, lpMaterial, arRenderedParticle,
+                                     arSimulatedParticle, rw::math::vpu::VecFloat(lvfScaledDeltaTime), arSeed);
     }
     else
     {
@@ -2715,113 +2685,99 @@ void cParticleEmitter::Emit(cParticleRandomSeed& arSeed,
 // once at 0x829152EC), so the emission times do not drift by repeated integer truncation:
 // each is `(s32)(k * interval) + start`, not `previous + (s32)interval`.
 // ================================================================================================
-void cParticleEmitter::Generate(const cTime& arTime)
+// DWARF ParticleEmitter.cpp:517..:615 (`_compile` locals): lMonitor :520, lSeed :523, lTime :527, lEmitTimeAdd :528, lNewTime :529,
+// lTimeStart :530, behaviour :534, lEmitSpeed :536, i / EmissionCount :549 / :550 (burst arm), lBehTime :577, lBail :587 and
+// EmissionCount :591 (budget arm). The two emission-flag writes are SetGeneratingFlag (ParticleEmitter.h:124).
+void cParticleEmitter::Generate(const cTime& aTime)
 {
-    const s32 liMonitor = gLionPerfMon.miParticleEmitterGenerate;
-    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miParticleEmitterGenerate);
 
     // asm 0x82915188..0x829151AC -- the scratch seed every decision below draws from.
-    cParticleRandomSeed lSeedCopy = mEmitterSeed;
+    cParticleRandomSeed lSeed = mEmitterSeed;
 
-    if (!IsGenerating(lSeedCopy, mUpdateLastTime, arTime))
+    s32 lTime;
+    f32 lEmitTimeAdd;
+    cTime lNewTime;
+    u32 lTimeStart;
+
+    if (IsGenerating(lSeed, mUpdateLastTime, aTime))
     {
-        mFlags &= ~KU_FLAG_EMITTING;
-        mEmissionCount    = 0;
-        mNextEmissionTime = arTime.GetTicks() / 3;
-        CgsDev::PerfMonCpu::StopMonitor(liMonitor);
-        return;
-    }
+        Blend();
 
-    Blend();
+        const cParticleBehaviour& behaviour = *mpCurrentBehaviour;
 
-    const cParticleBehaviour& lrBhv = *mpCurrentBehaviour;
+        // asm 0x829151DC..0x82915210: the rate is clamped through rw::math::vpu::Max (fsel) and inverted into milliseconds.
+        // 0x820FEC40 (0.1, the floor) and 0x82009E10 (1000.0, milliseconds per second) are .rdata literals Generate loads directly (0x829151FC / 0x8291520C).
+        f32 lEmitSpeed = lSeed.Build(behaviour.mEmissionRateBase, behaviour.mEmissionRateVariance);
+        lEmitSpeed = rw::math::vpu::Max(lEmitSpeed, 0.10000000149011612f);
+        lEmitSpeed = 1000.0f / lEmitSpeed;
 
-    // asm 0x829151DC..0x82915210.
-    f32 lfRate = lSeedCopy.Build(lrBhv.mEmissionRateBase, lrBhv.mEmissionRateVariance);
-    if (lfRate < KF_MIN_EMISSION_RATE)
-    {
-        lfRate = KF_MIN_EMISSION_RATE;
-    }
-    const f32 lfIntervalMs = KF_MILLISECONDS_PER_SECOND / lfRate;
-
-    if ((lrBhv.mFlags & cParticleBehaviour::E_DO_BURST) != 0)
-    {
-        // asm 0x82915218..0x82915280 -- the whole burst at once, once per activation.
-        if ((mFlags & KU_FLAG_EMITTING) == 0)
+        if ((behaviour.mFlags & cParticleBehaviour::E_DO_BURST) != 0)
         {
-            s32 liCount = lSeedCopy.Build(static_cast<s32>(lrBhv.mEmissionCountClamp),
-                                          static_cast<s32>(lrBhv.mEmissionCountClampVariance))
-                        - static_cast<s32>(mEmissionCount);
-            const cTime lSpawnTime = arTime;
-            while (liCount > 0)
+            // asm 0x82915218..0x82915280 -- the whole burst at once, once per activation.
+            if ((mFlags & KU_FLAG_EMITTING) == 0)
             {
-                Emit(mEmitterSeed, lSpawnTime, arTime);
-                --liCount;
+                u32 EmissionCount = lSeed.Build(static_cast<s32>(behaviour.mEmissionCountClamp),
+                                                static_cast<s32>(behaviour.mEmissionCountClampVariance)) - mEmissionCount;
+                lNewTime = aTime;
+                for (s32 i = static_cast<s32>(EmissionCount); i > 0; --i)
+                {
+                    Emit(mEmitterSeed, lNewTime, aTime);
+                }
+                SetGeneratingFlag(1);
             }
-            mFlags |= KU_FLAG_EMITTING;
         }
-        mNextEmissionTime = arTime.GetTicks() / 3;
-        CgsDev::PerfMonCpu::StopMonitor(liMonitor);
-        return;
-    }
-
-    // asm 0x82915284..0x829152D8 -- DO_PREFORM: start the effect already running by back-dating
-    // the emission clock by one whole particle lifetime, so the first frame emits a full stream
-    // instead of a single particle.
-    if ((mpDescriptor->mFlags & cParticleDescriptor::E_FLAG_PREFORM) != 0 &&
-        (mFlags & KU_FLAG_EMITTING) == 0)
-    {
-        const s32 liLifeMs = static_cast<s32>((lrBhv.mLifeVariance + lrBhv.mLifeBase)
-                                              * KF_MILLISECONDS_PER_SECOND);
-        mNextEmissionTime = (arTime.GetTicks() / 3) - liLifeMs;
-    }
-
-    // asm 0x829152DC..0x82915318 -- the emission budget.
-    s32 liBudget = 256;
-    if (lrBhv.mEmissionCountClamp != 0)
-    {
-        liBudget = lSeedCopy.Build(static_cast<s32>(lrBhv.mEmissionCountClamp),
-                                   static_cast<s32>(lrBhv.mEmissionCountClampVariance))
-                 - static_cast<s32>(mEmissionCount);
-        if (liBudget <= 0)
+        else
         {
-            CgsDev::PerfMonCpu::StopMonitor(liMonitor);
+            // asm 0x82915284..0x829152D8 -- DO_PREFORM: back-date the emission clock by one particle lifetime.
+            if ((mpDescriptor->mFlags & cParticleDescriptor::E_FLAG_PREFORM) != 0 &&
+                (mFlags & KU_FLAG_EMITTING) == 0)
+            {
+                // 0x82009E10 = 1000.0f (the same literal Generate divides the rate into, 0x8291520C).
+                s32 lBehTime = static_cast<u32>((behaviour.mLifeVariance + behaviour.mLifeBase) * 1000.0f);
+                mNextEmissionTime = aTime.GetTimeMilliSeconds() - lBehTime;
+            }
+
+            // asm 0x829152DC..0x82915398 -- the emission budget.
+            lEmitTimeAdd = 0.0f;
+            s32 lBail = 256;
+            lTimeStart = mNextEmissionTime;
+            lTime = aTime.GetTimeMilliSeconds();
+            if (behaviour.mEmissionCountClamp != 0)
+            {
+                u32 EmissionCount = lSeed.Build(static_cast<s32>(behaviour.mEmissionCountClamp),
+                                                static_cast<s32>(behaviour.mEmissionCountClampVariance)) - mEmissionCount;
+                lBail = static_cast<s32>(EmissionCount);
+                if (lBail <= 0)
+                {
+                    return;
+                }
+            }
+
+            while (lTime > mNextEmissionTime && lBail != 0)
+            {
+                lNewTime.SetTimeMilliSeconds(mNextEmissionTime);
+                Emit(mEmitterSeed, lNewTime, aTime);
+                lEmitTimeAdd += lEmitSpeed;
+                --lBail;
+                mNextEmissionTime = static_cast<u32>(lEmitTimeAdd) + lTimeStart;
+            }
+
+            if (lBail == 0)
+            {
+                mNextEmissionTime = lTime;
+            }
+            SetGeneratingFlag(1);
             return;
         }
     }
-
-    // asm 0x8291531C..0x82915398.
-    const s32 liStartMs = mNextEmissionTime;
-    const s32 liNowMs   = arTime.GetTicks() / 3;
-    f32 lfAccumulatedMs = 0.0f;
-
-    if (liNowMs > mNextEmissionTime)
+    else
     {
-        while (liBudget != 0)
-        {
-            const cTime lSpawnTime(static_cast<u32>(3 * mNextEmissionTime));
-            Emit(mEmitterSeed, lSpawnTime, arTime);
-
-            lfAccumulatedMs = lfAccumulatedMs + lfIntervalMs;
-            --liBudget;
-
-            mNextEmissionTime = static_cast<s32>(lfAccumulatedMs) + liStartMs;
-            if (liNowMs <= mNextEmissionTime)
-            {
-                break;
-            }
-        }
+        SetGeneratingFlag(0);
+        mEmissionCount = 0;
     }
 
-    // asm 0x82915380..0x82915388 -- only catch the clock up to `now` when the budget ran out;
-    // if it broke out with budget left, mNextEmissionTime is already the next due time.
-    if (liBudget == 0)
-    {
-        mNextEmissionTime = liNowMs;
-    }
-    mFlags |= KU_FLAG_EMITTING;
-
-    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
+    mNextEmissionTime = aTime.GetTimeMilliSeconds();
 }
 
 // =================================================================================================

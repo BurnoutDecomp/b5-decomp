@@ -65,6 +65,8 @@
 #include "SDKs/Packages/Lion/Final/eauk_common/Maths/Vector.h"   // cVector -- the lane type
 #include "SDKs/EATech/include/rw/math/vpu/vector3plus.h"          // rw::math::vpu::Vector3Plus (mRot.., mSize.., DWARF sParticle.h)
 
+#include "SDKs/EATech/include/rw/math/vpu/vector4.h"              // rw::math::vpu::Vector4 (the packed life / frame / FPS / birth member)
+
 #include <cstddef>   // offsetof
 
 // DWARF sParticle.h:22. The DWARF types the first thirteen members `Vector3Plus` and the
@@ -82,27 +84,19 @@ struct sParticleNucleus
     rw::math::vpu::Vector3Plus mRot;      // +0x30  sParticle.h:39
     rw::math::vpu::Vector3Plus mRotVel;   // +0x40  sParticle.h:40
     rw::math::vpu::Vector3Plus mRotAcc;   // +0x50  sParticle.h:41
-    cVector mOffsetRot;       // +0x60  sParticle.h:43
-    cVector mOffsetRotVel;    // +0x70  sParticle.h:44
-    cVector mOffsetRotAcc;    // +0x80  sParticle.h:45
+    rw::math::vpu::Vector3Plus mOffsetRot;     // +0x60  sParticle.h:43
+    rw::math::vpu::Vector3Plus mOffsetRotVel;  // +0x70  sParticle.h:44
+    rw::math::vpu::Vector3Plus mOffsetRotAcc;  // +0x80  sParticle.h:45
     rw::math::vpu::Vector3Plus mSize;     // +0x90  sParticle.h:47
     rw::math::vpu::Vector3Plus mSizeVel;  // +0xA0  sParticle.h:48
     rw::math::vpu::Vector3Plus mSizeAcc;  // +0xB0  sParticle.h:49
     cVector mLocatorVel;      // +0xC0  sParticle.h:51
-    cVector mvLifeTimeAndFrameTimeAndFPSAndBirthTime;   // +0xD0  sParticle.h:65
+    rw::math::vpu::Vector4 mvLifeTimeAndFrameTimeAndFPSAndBirthTime;   // +0xD0  sParticle.h:65 (DWARF: Vector4)
 
     // sParticle.h:23 -- the DWARF declares Init(); no X360 body is attested for it (the
     // console clears the record inline at each call site), so it is NOT declared here.
-    // Named lanes for the packed member above, so no reconstructed body indexes it by
-    // number. The lane<->name mapping is the vrlimi128 masks quoted in the banner.
-    f32& LifeTime()        { return mvLifeTimeAndFrameTimeAndFPSAndBirthTime.x; }
-    f32& FrameTime()       { return mvLifeTimeAndFrameTimeAndFPSAndBirthTime.y; }
-    f32& FPS()             { return mvLifeTimeAndFrameTimeAndFPSAndBirthTime.z; }
-    f32& BirthTime()       { return mvLifeTimeAndFrameTimeAndFPSAndBirthTime.w; }
-    f32  LifeTime()  const { return mvLifeTimeAndFrameTimeAndFPSAndBirthTime.x; }
-    f32  FrameTime() const { return mvLifeTimeAndFrameTimeAndFPSAndBirthTime.y; }
-    f32  FPS()       const { return mvLifeTimeAndFrameTimeAndFPSAndBirthTime.z; }
-    f32  BirthTime() const { return mvLifeTimeAndFrameTimeAndFPSAndBirthTime.w; }
+    // The lane<->name mapping of the packed member is the vrlimi128 masks quoted in the banner:
+    // x LifeTime, y FrameTime, z FPS, w BirthTime (read as GetX() .. GetW()).
 };
 
 // The nucleus array stride cParticleBucket::AllocateParticle @0x82908750 indexes with

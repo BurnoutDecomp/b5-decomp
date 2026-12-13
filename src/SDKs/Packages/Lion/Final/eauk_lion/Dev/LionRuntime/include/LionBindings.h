@@ -87,7 +87,9 @@ public:
     cParticleEmitter* GetEmitter() const              { return mpEmitter; }
     void SetEmitter(cParticleEmitter* apEmitter)      { mpEmitter = apEmitter; }
 
-private:
+    // DWARF LionBindings.h:103..:111 lists these members before its \private:\ label (public); only m_p_emitter (:115) is private.
+    // cLionEffectManager::EffectDestroy takes the address of mpNext as its list walker's link pointer (ARTIST 0x82915094).
+public:
     u32                mLocatorCount;  // +0x00  LionBindings.h:103
     u32                mWorldIndex;    // +0x04  LionBindings.h:104
     cParticleLocator** mppLocators;    // +0x08  LionBindings.h:106 (owned locator array)
@@ -96,6 +98,7 @@ private:
     cParticleTrigger*  mpTrigger;      // +0x14  LionBindings.h:109
     cParticleRandomSeed mSeed;         // +0x20  LionBindings.h:110 (console span 0x40)
     cLionBindings*     mpNext;         // +0x60  LionBindings.h:111
+private:
     cParticleEmitter*  mpEmitter;      // +0x64  LionBindings.h:115 (m_p_emitter) -- asm-pinned
                                        //        inside UnRegister @0x829146D0
 };

@@ -205,68 +205,65 @@ cLionEffectInstance* cLionEffectManager::EffectCreate(cLionEffectDefinition* apD
 // definition -- EffectCreate refuses to make one without. Transcribed as the console has it;
 // an added guard here would hide the invariant breaking rather than report it.
 // ================================================================================================
-void cLionEffectManager::EffectDestroy(cLionEffectInstance* apInstance)
+void cLionEffectManager::EffectDestroy(cLionEffectInstance* apEffect)
 {
-    if (apInstance == 0)
-        return;
-
-    cLionBindings& lrBindings = apInstance->GetBindings();
-
-    if (lrBindings.GetpTrigger() != 0)
-        gLionTriggerAllocator.DeAlloc(lrBindings.GetpTrigger());
-    if (lrBindings.GetpLocator() != 0)
-        gLionLocatorAllocator.DeAlloc(lrBindings.GetpLocator());
-    gLionScalerAllocator.DeAlloc(lrBindings.GetpScaler());
-
-    lrBindings.DeInit();
-
-    // ---- unlink these bindings from the definition's chain --------------------------------
-    cLionEffectDefinition* lpDefinition = apInstance->mpDefinition;
-    if (lpDefinition != 0 && !lpDefinition->mpBindings == 0)
+    if (apEffect != 0)
     {
-        cLionBindings* lpPrev = 0;
-        cLionBindings* lpNode = lpDefinition->mpBindings;
-        while (lpNode != 0 && lpNode != &lrBindings)
+        // DWARF LionEffectManager.cpp:211..:213: the three per-emitter sub-objects go back to their pools through
+        // cLionFX's UnRegisters (inlined here, ARTIST 0x8291500C..0x82915048).
+        cLionFX::TriggerUnRegister(apEffect->GetBindings().GetpTrigger());
+        cLionFX::LocatorUnRegister(apEffect->GetBindings().GetpLocator());
+        cLionFX::ScalerUnRegister(apEffect->GetBindings().GetpScaler());
+
+        apEffect->GetBindings().DeInit();
+
+        cLionEffectDefinition* lpDef = apEffect->mpDefinition;
+        if (lpDef != 0)
         {
-            lpPrev = lpNode;
-            lpNode = lpNode->GetNextBinding();
+            // Unlink these bindings from the definition's chain: lppLast follows the link pointers (DWARF :222).
+            // ARTIST tests the chain head (0x82915068..0x82915074) and then the instance's own bindings address (cmplwi r31, 0 at
+            // 0x82915078) once, ahead of the walk, and the PS3 body tests the same pair (line 222); the walk below re-tests only lpItem.
+            if (lpDef->GetBindings() != 0 && &apEffect->GetBindings() != 0)
+            {
+                cLionBindings** lppLast = &lpDef->GetBindings();
+                cLionBindings*  lpItem  = *lppLast;
+                while (lpItem != 0 && lpItem != &apEffect->GetBindings())
+                {
+                    lppLast = &lpItem->mpNext;
+                    lpItem  = *lppLast;
+                }
+                if (lpItem != 0)
+                {
+                    *lppLast = lpItem->GetNextBinding();
+                    lpItem->SetNextBinding(0);
+                }
+            }
         }
-        if (lpNode != 0)
+
+        // The head is read AFTER the unlink (asm 0x829150C8 lwz r6, 0x4C(r9)).
+        cLionParticleEffectManager::Instance().BindingsRemove(
+            apEffect->mpDefinition->GetParticles(),
+            apEffect->GetBindings(),
+            lpDef->GetBindings());
+
+        // Unlink the instance from the manager's live chain.
+        if (mpEffects != 0)
         {
-            if (lpPrev != 0)
-                lpPrev->SetNextBinding(lpNode->GetNextBinding());
-            else
-                lpDefinition->mpBindings = lpNode->GetNextBinding();
-            lpNode->SetNextBinding(0);
+            cLionEffectInstance** lppLast = &mpEffects;
+            cLionEffectInstance*  lpItem  = *lppLast;
+            while (lpItem != 0 && lpItem != apEffect)
+            {
+                lppLast = &lpItem->GetpNext();
+                lpItem  = *lppLast;
+            }
+            if (lpItem != 0)
+            {
+                *lppLast = lpItem->GetpNext();
+                lpItem->SetpNext(0);
+            }
         }
+
+        mAllocator.DeAlloc(apEffect);
+        --mEffectCount;
     }
-
-    // ---- unregister every emitter these bindings drove ------------------------------------
-    cLionParticleEffectManager::Instance().BindingsRemove(
-        apInstance->mpDefinition->GetParticles(),
-        lrBindings,
-        lpDefinition->mpBindings);
-
-    // ---- unlink the instance from the manager's live chain --------------------------------
-    if (mpEffects != 0)
-    {
-        cLionEffectInstance* lpPrev = 0;
-        cLionEffectInstance* lpNode = mpEffects;
-        while (lpNode != 0 && lpNode != apInstance)
-        {
-            lpPrev = lpNode;
-            lpNode = lpNode->GetpNext();
-        }
-        if (lpNode != 0)
-        {
-            if (lpPrev != 0)
-                lpPrev->SetpNext(lpNode->GetpNext());
-            else
-                mpEffects = lpNode->GetpNext();
-            lpNode->SetpNext(0);
-        }
-    }
-
-    mAllocator.DeAlloc(apInstance);
-    --mEffectCount;
 }

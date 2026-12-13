@@ -200,8 +200,8 @@ public:
         rw::math::vpu::Vector3Plus mvRGBA0;                                // :288
         rw::math::vpu::Vector3Plus mvRGBAVar;                              // :289
         rw::math::vpu::Vector3Plus mvRGBABase;                             // :290
-        rw::math::vpu::Vector4     mvfFrameCount;                          // :293 (VecFloat)
-        rw::math::vpu::Vector4     mvfOneOverFrameCount;                   // :294 (VecFloat)
+        rw::math::vpu::VecFloat    mvfFrameCount;                          // :293
+        rw::math::vpu::VecFloat    mvfOneOverFrameCount;                   // :294
     };
 
     // The descriptor this emitter is playing (console +0x1F8). LionParticleRender::Render
@@ -311,6 +311,20 @@ public:
     // Set the "active" flag word (bit 0 == active). The X360 folds SetActiveFlag(1) into
     // `mFlags |= 1` at its call sites; re-outlined here.
     void SetActiveFlag(u32 auFlag)                { mFlags |= auFlag; }
+
+    // DWARF ParticleEmitter.h:124. Raise or clear the "emitting" bit (KU_FLAG_EMITTING). Generate calls it with 1 after a burst or a
+    // budget pass (ARTIST `ori r11, r11, 4` at 0x82915274 / 0x82915390) and with 0 when the emitter stops generating (0x829153A4).
+    void SetGeneratingFlag(u32 auFlag)
+    {
+        if (auFlag != 0)
+        {
+            mFlags |= KU_FLAG_EMITTING;
+        }
+        else
+        {
+            mFlags &= ~KU_FLAG_EMITTING;
+        }
+    }
 
     // Decide whether this frame emits and how many particles, then call Emit for each. X360
     // @0x82915158 (159 instructions). cParticleEmitter::Update is its only caller.

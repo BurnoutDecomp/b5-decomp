@@ -75,6 +75,9 @@ struct cTime
     // cParticleEmitter::InitialiseParticle @0x82911700.
     s32 GetTicks() const { return mTicks; }
 
+    // cTime.h:54. Whole milliseconds -> ticks (`slwi r10, r11, 1 ; add r11, r11, r10` = x * 3 at ARTIST 0x8291534C).
+    void SetTimeMilliSeconds(u32 auMilliSeconds) { mTicks = static_cast<s32>(auMilliSeconds * msuTicksPerMilliSecond); }
+
     // cTime.h:59. Seconds -> ticks, truncated (fctiwz). ParticleModule::Update @0x822817D8 stores
     // `(s32)(seconds * 3000.0)` through the module's cTime pointer with the 3000.0 read from the
     // header constant's .rdata slot (flt_8200DCD4).

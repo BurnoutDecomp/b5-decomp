@@ -141,6 +141,12 @@ struct cLionFX
     // its first instruction so the name never reaches anything.
     static cParticleScaler* ScalerRegister(const char* apcName);
 
+    // DWARF LionFX.h:24 / :33 / :42 (LionFX.cpp:195 / :237 / :276): the pool returns of the three registries. ARTIST keeps
+    // no out-of-line copy: cLionEffectManager::EffectDestroy 0x82914FF0 expands all three (0x8291500C..0x82915048).
+    static void LocatorUnRegister(cParticleLocator* apLoc);
+    static void ScalerUnRegister(cParticleScaler* apScaler);
+    static void TriggerUnRegister(cParticleTrigger* apTrigger);
+
     static void ScalerUpdate(cParticleScaler* apScaler, f32 afScale, const cTime& arTime);
 
     // ---- the effect-instance surface (DWARF LionFX.h) --------------------------------------

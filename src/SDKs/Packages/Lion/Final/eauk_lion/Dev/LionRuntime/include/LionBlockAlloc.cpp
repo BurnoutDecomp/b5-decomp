@@ -101,10 +101,15 @@ void cLionBlockAlloc::DeAlloc(void* apEntry)
         return;
     }
 
+    // ARTIST 0x829083D8..0x82908414 tests the offset against both ends of the pool (`cmpwi cr6, r11, 0 ; bltlr`,
+    // `cmpw cr6, r11, mItemCount ; bgelr`) before it clears the bit, so a pointer outside the pool is ignored.
     s32 lOff = static_cast<s32>((static_cast<u8*>(apEntry) - mpData) / mItemSize);
-    u32 lMask = 1u << (lOff & 31);
-    mpBits[lOff >> 5] &= ~lMask;
-    mAllocCount = mAllocCount - 1;
+    if (lOff >= 0 && lOff < mItemCount)
+    {
+        u32 lMask = 1u << (lOff & 31);
+        mpBits[lOff >> 5] &= ~lMask;
+        mAllocCount = mAllocCount - 1;
+    }
 }
 
 void cLionBlockAlloc::Flush()
