@@ -477,7 +477,7 @@ void DeveloperChallengeManager::OnEventWin(s32 liGameModeType)
             CGS_ASSERT_AT(lpActiveCarInterface != 0, "lpActiveCarInterface", CGS_ARTIST_FILE, 346);
 
             // Car-specific stunt-win: the active car descends from "PUSCV01".
-            const CgsID lActiveCarId = mpGameStateModule->GetActivePlayerCarId();
+            const CgsID lActiveCarId = mpGameStateModule->GetCurrentCarId();
             const CgsID lTargetCarId = CgsIDCompress("PUSCV01");
 
             CGS_ASSERT(mpProgressionManager != 0,               "mpProgressionManager");

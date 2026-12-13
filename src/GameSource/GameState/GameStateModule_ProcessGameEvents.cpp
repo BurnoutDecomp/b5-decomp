@@ -334,8 +334,8 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
         GameStateModuleIO::ResetPlayerCarAction lResetPlayerCarAction;
         lResetPlayerCarAction.mPosition                  = lpTeleportPlayerCarEvent->mPosition;
         lResetPlayerCarAction.mDirection                 = lpTeleportPlayerCarEvent->mDirection;
-        lResetPlayerCarAction.mCarModelId                = mActivePlayerCarId;
-        lResetPlayerCarAction.mWheelModelId              = mActivePlayerWheelId;
+        lResetPlayerCarAction.mCarModelId                = mCurrentCarId;
+        lResetPlayerCarAction.mWheelModelId              = mCurrentWheelId;
         lResetPlayerCarAction.mePlayerScoringIndex       = GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT;
         lResetPlayerCarAction.mfDeformationAmount        = -1.0f;
         lResetPlayerCarAction.meCarSelectType            = GameStateModuleIO::ResetPlayerCarAction::E_CAR_SELECT_DONT_DROP;
@@ -384,7 +384,7 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
         CGS_ASSERT(( mCarSelectManager.IsInJunkyard() ) || ( mOnlineCarSelectManager.IsInOnlineCarSelect() ),
                    "( mCarSelectManager.IsInJunkyard() ) || ( mOnlineCarSelectManager.IsInOnlineCarSelect() )");
 
-        BrnProgression::CarData* lpCarData = mProgressionManager.GetProfile()->FindCar(mActivePlayerCarId);
+        BrnProgression::CarData* lpCarData = mProgressionManager.GetProfile()->FindCar(mCurrentCarId);
 
         GameStateModuleIO::CarSelectChangeColourAction lChangeColourAction;
         lChangeColourAction.muPaletteIndex = lpChangePlayerCarColourEvent->muPaletteIndex;
@@ -489,16 +489,16 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
         BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
 
         GameStateModuleIO::PlayerInfoResponseAction lPlayerInfoResponseAction;
-        lPlayerInfoResponseAction.mPlayerInfo.Construct(lpProfile->GetName(), mActivePlayerCarId, 0, 0,
+        lPlayerInfoResponseAction.mPlayerInfo.Construct(lpProfile->GetName(), mCurrentCarId, 0, 0,
                                                         lpProfile->GetCarCount(), 0, 0);
-        if (lpProfile->FindCar(mActivePlayerCarId) == 0)
+        if (lpProfile->FindCar(mCurrentCarId) == 0)
         {
             lPlayerInfoResponseAction.mbIsCarDamaged = true;
         }
         else
         {
             lPlayerInfoResponseAction.mbIsCarDamaged =
-                (lpProfile->GetPlayerBaseDeformAmount(mActivePlayerCarId) != 0.0f);
+                (lpProfile->GetPlayerBaseDeformAmount(mCurrentCarId) != 0.0f);
         }
         lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lPlayerInfoResponseAction),
                                 GameStateModuleIO::E_ACTION_PLAYER_INFO_RESPONSE,
@@ -1113,7 +1113,7 @@ void GameStateModule::ProcessGameEvents_Group2(s32                              
             }
 
             mModeManager.UserCancelCurrentMode();
-            OnPlayerCarChange(mActivePlayerCarId, mActivePlayerWheelId, lpActionQueue, true);
+            OnPlayerCarChange(mCurrentCarId, mCurrentWheelId, lpActionQueue, true);
         }
 
         if (mModeManager.IsOnlineGameMode() && mbWaitingForStreaming)
@@ -1150,7 +1150,7 @@ void GameStateModule::ProcessGameEvents_Group2(s32                              
         mProgressionManager.RequestUpdateRivals();
         mRoadRulesManager.SetRoadRulesMode(lpOutput, false);
         mModeManager.CancelFreeburnChallenge(lpActionQueue);
-        OnPlayerCarChange(mActivePlayerCarId, mActivePlayerWheelId, lpActionQueue, true);
+        OnPlayerCarChange(mCurrentCarId, mCurrentWheelId, lpActionQueue, true);
         mModeManager.GetScoringSystem()->ClearAllBurnoutSkillzData();
         break;
     }

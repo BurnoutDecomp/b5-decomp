@@ -797,8 +797,7 @@ void CarSelectManager::UpdateRequestCarChangeState(GameStateModuleIO::GameAction
                          "CarSelectManager: State needs to be in E_STATE_REQUEST_CAR_CHANGE.", KAC_CSM_FILE, 611);
 
     // X360: if (active-player-car CgsID == mDesiredCarId) -> swap already complete.
-    const CgsID lActiveCarId = mpGameStateModule->GetActivePlayerCarId();   // GameStateModule + 0x456D8
-    if (lActiveCarId == mDesiredCarId)
+    if (mpGameStateModule->GetCurrentCarId() == mDesiredCarId)   // GameStateModule + 0x456D8
     {
         mfStateTimer = 1.0f;
         meState      = E_STATE_STARTING_CHANGING_CAR;          // 7
@@ -869,7 +868,7 @@ void CarSelectManager::UpdateChangeCarState(GameStateModuleIO::GameActionQueue* 
     {
         if (mfStateTimer >= KF_CARSELECT_CHANGE_CAR_TELEPORT_DELAY)   // >= 1.0
         {
-            if (mpGameStateModule->GetActivePlayerCarId() != mDesiredCarId)
+            if (mpGameStateModule->GetCurrentCarId() != mDesiredCarId)
             {
                 CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", KAC_CSM_FILE, 689);
                 mpGameStateModule->OnSpecialEventPlayerCarChange(mDesiredCarId, 0, lpActionQueue, true);
@@ -1094,7 +1093,7 @@ void CarSelectManager::EnterJunkyard(GameStateModuleIO::GameActionQueue* lpActio
 
     // The active player car becomes the start car and its own chosen livery (ARTIST passes the id
     // twice, r4/r5, 0x823986AC..B0; DWARF Profile::SetChosenLiveryIdForBaseCar(CgsID, CgsID)).
-    mStartCarId = mpGameStateModule->GetActivePlayerCarId();
+    mStartCarId = mpGameStateModule->GetCurrentCarId();
     mpProgressionManager->GetProfile()->SetChosenLiveryIdForBaseCar(mStartCarId, mStartCarId);
 
     StartTransitionInState(lpActionQueue);

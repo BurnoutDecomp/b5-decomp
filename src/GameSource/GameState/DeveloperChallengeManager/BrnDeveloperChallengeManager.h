@@ -198,6 +198,9 @@ private:
     // six stores, in this order and through the same object pointer, in Construct (0x82372F5C..0x82372F70:
     // std 0x98, stw 0x80 / 0x84 / 0x88, stw 0x50, std 0x90) and in GameStateModule::Prepare stage 26
     // (0x8239EC44..0x8239EC58, base `this + 0x2D570`), and keeps no out-of-line copy: a member both inline.
+    // The only evidence for the member is that repeated sequence: Prepare's stores share one sub-object pointer
+    // (`addis r11,r31,3 ; addi r11,r11,-0x2a90`). Written directly through the member in Prepare, the XDK forms
+    // each address from `this` instead (state r61: Prepare 88.8, 1,968 B vs ARTIST 1,944 B), so the helper stays.
     void Reset()
     {
         maCompletedChallenges.UnSetAll();

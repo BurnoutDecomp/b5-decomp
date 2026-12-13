@@ -528,6 +528,18 @@ public:
     // @0x8234B158 does the same at 0x8234B544..0x8234B558.
     s8  GetProgressionRankForGameMode(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType) const;
 
+    // DWARF BrnProgressionManager.h:561, header-inline (no .cpp definition, no ARTIST copy). The four
+    // modes with their own rank ladder: ModeManager::SetupOpponentData tests it as the compare chain
+    // `cmpwi 0 / 3 / 7 / 8` that builds a bool (ARTIST 0x82329610..0x8232963C); the same four modes
+    // are the ones GetProgressionRankForGameMode's assert admits.
+    bool DoesGameModeRankUpIndividually(BrnGameState::GameStateModuleIO::EGameModeType leGameModeType) const
+    {
+        return leGameModeType == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE ||
+               leGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE    ||
+               leGameModeType == BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK ||
+               leGameModeType == BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN;
+    }
+
     // ------------------------------------------------------------------------
     // ⭐⭐ [stuntrace wave D, D3] THE THREE RANK-AS-RATIO QUERIES StartGameModeParams::
     // SetProgressionRankAsRatio is fed from. GameStateModule::StartModeAtLights @0x82396CF8 forks
@@ -546,10 +558,12 @@ public:
     f32 GetProgressionRankNormalised(f32 lfRank) const;
 
     // X360 0x8237B610 (exported unnamed; called by StartModeAtLights @0x82397134 as the
-    // GLOBAL arm of the rank fork). Feeds GetProgressionRankNormalised the player's rank --
+    // GLOBAL arm of the rank fork). DWARF BrnProgressionManager.cpp:3759: the no-argument
+    // overload, one local lfCurrentRank. Feeds GetProgressionRankNormalised(f32) the player's rank --
     // the last authored rank when the cached rank byte has reached the rank COUNT, otherwise
-    // GetProgressionRank(). NAME is descriptive: no symbol survives for it.
-    f32 GetProgressionRankNormalisedForCurrentRank() const;
+    // GetProgressionRank(). The ledger names 0x8237B610 only after the conductor files the
+    // identified_functions entry (state r61 request).
+    f32 GetProgressionRankNormalised() const;
 
     // X360 0x8237BE10. The PER-MODE rank ratio: the mode's own rank, plus the player's fractional
     // progress between that rank's win threshold and the next one, expressed as a PERCENTAGE and

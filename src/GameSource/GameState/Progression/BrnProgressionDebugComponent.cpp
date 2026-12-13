@@ -7,7 +7,7 @@
 #include "GameSource/GameState/Progression/BrnProgressionCarData.h"                // CarData
 #include "GameSource/GameState/Progression/BrnProgressionRivalData.h"              // RivalData
 #include "GameSource/GameState/ModeManager/BrnModeManager.h"                       // GetGameStateModule / mpTriggerQueryManager
-#include "GameSource/GameState/BrnGameStateModule.h"                               // GetActivePlayerCarId / GetActivePlayerWheelId
+#include "GameSource/GameState/BrnGameStateModule.h"                               // GetCurrentCarId / GetCurrentWheelId
 #include "GameSource/GameState/TriggerQueryManager/BrnTriggerQueryManager.h"       // GetTrafficData / traffic-light region
 #include "GameSource/GameState/AchievementManager/BrnGameStateAchievementManagerBase.h" // Find-all-drive-thrus achievement
 #include "GameSource/GameState/StreetData/BrnGameStateStreetManager.h"             // road-rules tallies / street data
@@ -753,8 +753,8 @@ namespace BrnProgression
             char lacCurrentWheels[16];
             CgsIDUnCompress(lpProfile->GetSpawnCarId(), lacSpawnCar);
             CgsIDUnCompress(lpProfile->GetSpawnWheelId(), lacSpawnWheels);
-            CgsIDUnCompress(mpModeManager->GetGameStateModule()->GetActivePlayerCarId(), lacCurrentCar);
-            CgsIDUnCompress(mpModeManager->GetGameStateModule()->GetActivePlayerWheelId(), lacCurrentWheels);
+            CgsIDUnCompress(mpModeManager->GetGameStateModule()->GetCurrentCarId(), lacCurrentCar);
+            CgsIDUnCompress(mpModeManager->GetGameStateModule()->GetCurrentWheelId(), lacCurrentWheels);
 
             lStream << "Completion: ";
             lStream << mpProgressionManager->ComputeCompletionPercentage() << "%\n";

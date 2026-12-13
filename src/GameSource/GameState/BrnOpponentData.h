@@ -52,8 +52,8 @@ public:
                    const BrnProgression::EventRacerPersonality* lpPersonality)
     {
         mCarModelId      = lCarModelId;
-        mStartGridSlot   = *lpStartGridSlot;
         mRaceBalanceData = *lpRaceBalanceData;
+        mStartGridSlot   = *lpStartGridSlot;
         mPersonality     = *lpPersonality;
     }
 

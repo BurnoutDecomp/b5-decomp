@@ -1282,7 +1282,7 @@ void ModeManager::OnDriveThruRepairAvailable()
 #include "GameSource/GameState/ModeManager/BrnModeManager.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
-#include "GameSource/GameState/BrnGameStateModule.h"                       // GetDistrictMap / GetActivePlayerCarId
+#include "GameSource/GameState/BrnGameStateModule.h"                       // GetDistrictMap / GetCurrentCarId
 #include "GameSource/GameState/TriggerQueryManager/BrnTriggerQueryManager.h" // AddLandmarkIndexForGameMode (BODIED)
 #include "GameSource/GameState/Progression/BrnProgressionManager.h"        // FindLandmarkAISectionIndex / GetProgressionData / GetProgressionRank
 #include "SharedClasses/Progression/BrnProgressionData.h"                  // FindCarOpponentSet / GetInterpolatedAIBalanceGraph
@@ -1498,7 +1498,7 @@ void ModeManager::SetupPathfinding(const StartGameModeParams* lpStartGameModePar
 //   #8  ProgressionData::GetPersonality(u32) (SharedClasses/Progression/BrnProgressionData.h,
 //       inline, carrying the :497 assert).
 //   #9  ProgressionManager::GetProgressionRankForGameModeNormalised /
-//       GetProgressionRankNormalisedForCurrentRank -- were ALREADY bodied in
+//       GetProgressionRankNormalised -- were ALREADY bodied in
 //       BrnProgressionManager.cpp (stuntrace wave D) when this banner still listed them missing.
 //   #10 GameStateModule::GetOriginalCarId -- was ALREADY public (moved 2026-08-26).
 //   #11 the real 112-byte BrnGameState::OpponentData (GameSource/GameState/BrnOpponentData.h,
@@ -1533,106 +1533,93 @@ void ModeManager::SetupOpponentData(const StartGameModeParams* lpStartGameModePa
     // ResourcePtr<ProgressionData>::operator->() @0x82325790 (the "Can not instance resource
     // pointer - it has no main memory resource" assert). That IS GetProgressionData().
     const BrnProgression::ProgressionData* lpProgressionData =
-        GetProgressionManager()->GetProgressionData();
+        GetProgressionManager()->GetProgressionData();                                  // DWARF :4856
 
-    const BrnProgression::RaceEventData* lpEventData = lpStartGameModeParams->GetEventData();
+    const BrnProgression::RaceEventData* lpRaceEventData = lpStartGameModeParams->GetEventData();  // :4857
 
     // Console fires this assert BEFORE the event-data test (both operands are already loaded).
     // The missing space in "lpProgressionData!= NULL" is the console's own spelling -- verbatim.
     CGS_ASSERT_AT(lpProgressionData != 0, "lpProgressionData!= NULL", CGS_ARTIST_FILE, 5045);   // BrnModeManager.cpp:5045
 
-    if (lpEventData == 0)
+    if (lpRaceEventData != 0)
     {
-        return;
-    }
+        // 0x823293DC..0x82329420. The loop bound is read ONCE (`lwz r14, 0xE8(r29)`) and compared
+        // SIGNED (`cmpwi cr6, r14, 0; ble` / `cmpw cr6, r24, r14; blt`), hence the s32 here even
+        // though the accessor returns u32.
+        const s32   liOpponentCount     = static_cast<s32>(lpRaceEventData->GetStartGridCount());  // :4863
+        const CgsID lPlayerCarModelId   = mpGameStateModule->GetCurrentCarId();                    // :4864, ldx gsm+0x456D8
+        const s32   liRank              = GetProgressionManager()->GetProgressionRank();           // :4865, extsb r31, r3
+        const CgsID lCarId              = mpGameStateModule->GetOriginalCarId(lPlayerCarModelId);  // :4868, 0x8232940C
 
-    // 0x823293DC..0x82329420. The loop bound is read ONCE (`lwz r14, 0xE8(r29)`) and compared
-    // SIGNED (`cmpwi cr6, r14, 0; ble` / `cmpw cr6, r24, r14; blt`), hence the s32 here even
-    // though the accessor returns u32.
-    const s32   liStartGridCount = static_cast<s32>(lpEventData->GetStartGridCount());
-    const CgsID lPlayerCarId     = mpGameStateModule->GetActivePlayerCarId();          // ldx gsm+0x456D8
-    const s32   liPlayerRank     = GetProgressionManager()->GetProgressionRank();      // extsb r31, r3
-    const CgsID lOriginalCarId   = mpGameStateModule->GetOriginalCarId(lPlayerCarId);  // 0x8232940C
+        const BrnProgression::CarOpponentSet* lpOpponentSet =
+            lpProgressionData->FindCarOpponentSet(lCarId, liRank);                                  // :4870
+        CGS_ASSERT_AT(lpOpponentSet != 0, "lpOpponentSet != NULL", CGS_ARTIST_FILE, 5057);          // BrnModeManager.cpp:5057
 
-    const BrnProgression::CarOpponentSet* lpOpponentSet =
-        lpProgressionData->FindCarOpponentSet(lOriginalCarId, liPlayerRank);
-    CGS_ASSERT_AT(lpOpponentSet != 0, "lpOpponentSet != NULL", CGS_ARTIST_FILE, 5057);            // BrnModeManager.cpp:5057
-
-    for (s32 liIndex = 0; liIndex < liStartGridCount; ++liIndex)
-    {
-        // GetStartGridSlot's own :1166/:1167 asserts fire inside it (re-reading the count each
-        // pass, as the console does at 0x823294B0/0x823294D4).
-        const BrnProgression::EventStartGridSlot* lpStartGridSlot =
-            lpEventData->GetStartGridSlot(static_cast<u32>(liIndex));
-
-        BrnProgression::EventRacerPersonality lPersonality;
-        lPersonality.Construct();                                            // 0x82329500
-
-        // `mr r29, r30` @0x823294FC: the player's own car id is the fall-through model id.
-        CgsID lCarModelId = lPlayerCarId;
-
-        if (lpOpponentSet != 0)                                        // re-tested @0x82329504
+        for (s32 liOpponentIndex = 0; liOpponentIndex < liOpponentCount; ++liOpponentIndex)         // :4873
         {
-            CGS_ASSERT_AT(lpOpponentSet->GetOpponentCount() > 0,
-                       "lpOpponentSet->GetOpponentCount() > 0", CGS_ARTIST_FILE, 5079);             // BrnModeManager.cpp:5079
+            // GetStartGridSlot's own :1166/:1167 asserts fire inside it (re-reading the count each
+            // pass, as the console does at 0x823294B0/0x823294D4).
+            const BrnProgression::EventStartGridSlot* lpStartGridSlot =
+                lpRaceEventData->GetStartGridSlot(static_cast<u32>(liOpponentIndex));              // :4877
 
-            // `divwu / mullw / subf` == an UNSIGNED modulo of the slot's opponent selector by the
-            // set's count (`twllei r11, 0` is the divide-by-zero trap the assert above pre-empts).
-            const s32 liOpponentCount    = lpOpponentSet->GetOpponentCount();
-            const s32 liCarOpponentIndex = static_cast<s32>(
-                lpStartGridSlot->GetOpponentIndex() % static_cast<u32>(liOpponentCount));
-            // The bounds assert (BrnOpponentData.h:224) is GetCarOpponent's own.
-            const BrnProgression::CarOpponent* lpCarOpponent =
-                lpOpponentSet->GetCarOpponent(liCarOpponentIndex);
+            OpponentData lOpponentData;                                                             // :4878
 
-            // 0x82329570..0x823295A4: GetFlag(1 << 34) then either the cop car or the set's car.
-            if (lpGameModeParams->GetFlag(GameModeParams::KU_FLAG_SET_OPPONENTS_TO_COPS))
+            // `mr r29, r30` @0x823294FC: the player's own car id is the fall-through model id.
+            CgsID lOpponentCarModelId = lPlayerCarModelId;                                          // :4879
+
+            BrnProgression::EventRacerPersonality lOpponentPersonality;                             // :4880
+            lOpponentPersonality.Construct();                                                       // 0x82329500
+
+            if (lpOpponentSet != 0)                                        // re-tested @0x82329504
             {
-                lCarModelId = CgsIDCompress("XUSCCOB2");
+                CGS_ASSERT_AT(lpOpponentSet->GetOpponentCount() > 0,
+                           "lpOpponentSet->GetOpponentCount() > 0", CGS_ARTIST_FILE, 5079);         // BrnModeManager.cpp:5079
+
+                // `divwu / mullw / subf` == an UNSIGNED modulo of the slot's opponent selector by the
+                // set's count (`twllei r11, 0` is the divide-by-zero trap the assert above pre-empts).
+                const BrnProgression::CarOpponent* lpCarOpponent =                                  // :4891
+                    lpOpponentSet->GetCarOpponent(static_cast<s32>(
+                        lpStartGridSlot->GetOpponentIndex() %
+                        static_cast<u32>(lpOpponentSet->GetOpponentCount())));
+                // The bounds assert (BrnOpponentData.h:224) is GetCarOpponent's own.
+
+                // 0x82329570..0x823295A4: GetFlag(1 << 34) then either the cop car or the set's car.
+                if (!lpGameModeParams->GetFlag(GameModeParams::KU_FLAG_SET_OPPONENTS_TO_COPS))
+                {
+                    lOpponentCarModelId = lpCarOpponent->GetCarId();
+                }
+                else
+                {
+                    lOpponentCarModelId = CgsIDCompress("XUSCCOB2");
+                }
+
+                // 0x823295A8..0x823295FC: GetPersonality (its :497 assert is inside it), then the
+                // 16-byte copy into the stack personality.
+                lOpponentPersonality = *lpProgressionData->GetPersonality(
+                    static_cast<u32>(lpCarOpponent->GetPersonalityIndex()));
             }
-            else
-            {
-                lCarModelId = lpCarOpponent->GetCarId();
-            }
 
-            // 0x823295A8..0x823295FC: GetPersonality (its :497 assert is inside it), then the
-            // 16-byte copy into the stack personality.
-            lPersonality = *lpProgressionData->GetPersonality(
-                static_cast<u32>(lpCarOpponent->GetPersonalityIndex()));
+            // 0x82329604/0x82329608 -- the CROSSED pair (see the banner): r5 <- +0x0C, r6 <- +0x08.
+            const s32 liEasyGraphIndex = lpStartGridSlot->GetSlowAIBalanceGraphIndex();            // :4881
+            const s32 liHardGraphIndex = lpStartGridSlot->GetFastAIBalanceGraphIndex();            // :4882
+
+            // 0x8232960C..0x82329654: the START params' mode type (+0x2D0), NOT the GameModeParams
+            // one, forks the rank ratio between the per-mode arm (modes 0/3/7/8) and the global one
+            // (0x8237B610 == GetProgressionRankNormalised()).
+            const f32 lfInterpolationValue =                                                        // :4883
+                GetProgressionManager()->DoesGameModeRankUpIndividually(lpStartGameModeParams->GetGameModeType())
+                    ? GetProgressionManager()->GetProgressionRankForGameModeNormalised(lpStartGameModeParams->GetGameModeType())
+                    : GetProgressionManager()->GetProgressionRankNormalised();
+
+            const BrnProgression::OpponentBalanceData lRankedUpBalanceGraph =                      // :4884
+                lpProgressionData->GetInterpolatedAIBalanceGraph(liEasyGraphIndex,                  // r5
+                                                                 liHardGraphIndex,                  // r6
+                                                                 lfInterpolationValue);             // f1
+
+            // 0x82329674..0x823296D4: the 112-byte record assembled on the stack, then appended.
+            lOpponentData.Construct(lOpponentCarModelId, lpStartGridSlot, &lRankedUpBalanceGraph, &lOpponentPersonality);
+            lpGameModeParams->AddOpponentData(&lOpponentData);   // Array<OpponentData,7>::Append @0x82317D90
         }
-
-        // 0x82329604/0x82329608 -- the CROSSED pair (see the banner): r5 <- +0x0C, r6 <- +0x08.
-        const s32 liSlowAIBalanceGraphIndex = lpStartGridSlot->GetSlowAIBalanceGraphIndex();
-        const s32 liFastAIBalanceGraphIndex = lpStartGridSlot->GetFastAIBalanceGraphIndex();
-
-        // 0x8232960C..0x82329654: the START params' mode type (+0x2D0), NOT the GameModeParams
-        // one, forks the rank ratio between the per-mode arm (modes 0/3/7/8) and the global one
-        // (sub_8237B610 == GetProgressionRankNormalisedForCurrentRank).
-        const GameStateModuleIO::EGameModeType leStartModeType =
-            lpStartGameModeParams->GetGameModeType();
-        f32 lfRankNormalised;
-        if (leStartModeType == GameStateModuleIO::E_MODE_OFFLINE_RACE ||
-            leStartModeType == GameStateModuleIO::E_MODE_ROAD_RAGE    ||
-            leStartModeType == GameStateModuleIO::E_MODE_STUNT_ATTACK ||
-            leStartModeType == GameStateModuleIO::E_MODE_MARKED_MAN)
-        {
-            lfRankNormalised =
-                GetProgressionManager()->GetProgressionRankForGameModeNormalised(leStartModeType);
-        }
-        else
-        {
-            lfRankNormalised = GetProgressionManager()->GetProgressionRankNormalisedForCurrentRank();
-        }
-
-        const BrnProgression::OpponentBalanceData lBalanceData =
-            lpProgressionData->GetInterpolatedAIBalanceGraph(liSlowAIBalanceGraphIndex,   // r5
-                                                             liFastAIBalanceGraphIndex,   // r6
-                                                             lfRankNormalised);           // f1
-
-        // 0x82329674..0x823296D4: the 112-byte record assembled on the stack, then appended.
-        OpponentData lOpponentData;
-        lOpponentData.Construct(lCarModelId, lpStartGridSlot, &lBalanceData, &lPersonality);
-        lpGameModeParams->AddOpponentData(&lOpponentData);   // Array<OpponentData,7>::Append @0x82317D90
     }
 }
 
@@ -2535,9 +2522,9 @@ void ModeManager::ShowModeResults(
                 if (meCurrentGameModeType == GameStateModuleIO::E_MODE_OFFLINE_RACE)
                 {
                     // Console: `ldx r4, gsm, 0x456D8` / `ldx r5, gsm, 0x456E0` (the two CgsIDs the
-                    // header names GetActivePlayerCarId / GetActivePlayerWheelId), r6=queue, r7=1.
-                    mpGameStateModule->OnPlayerCarChange(mpGameStateModule->GetActivePlayerCarId(),
-                                                         mpGameStateModule->GetActivePlayerWheelId(),
+                    // header names GetCurrentCarId / GetCurrentWheelId), r6=queue, r7=1.
+                    mpGameStateModule->OnPlayerCarChange(mpGameStateModule->GetCurrentCarId(),
+                                                         mpGameStateModule->GetCurrentWheelId(),
                                                          lpGameActionQueue, true);
                 }
 

@@ -847,7 +847,7 @@ f32 ProgressionManager::GetProgressionRankNormalised(f32 lfRank) const
 }
 
 // --------------------------------------------------------------------------------------------
-// ProgressionManager::GetProgressionRankNormalisedForCurrentRank  @ 0x8237B610
+// ProgressionManager::GetProgressionRankNormalised  @ 0x8237B610
 // --------------------------------------------------------------------------------------------
 // Exported unnamed; the GLOBAL arm of StartModeAtLights' rank fork (`bl sub_8237B610`
 // @0x82397134). The name is descriptive -- no symbol survives. Body, from the asm:
@@ -859,20 +859,20 @@ f32 ProgressionManager::GetProgressionRankNormalised(f32 lfRank) const
 // ⓘ The `==` is the console's, and it is NOT the same test as PlayerHasFinishedLastRank()
 // (which this tree spells `>=`). Reproduced as shipped; do not "unify" them.
 // --------------------------------------------------------------------------------------------
-f32 ProgressionManager::GetProgressionRankNormalisedForCurrentRank() const
+f32 ProgressionManager::GetProgressionRankNormalised() const
 {
     const s32 liRankCount = static_cast<s32>(mpProgressionData->GetProgressionRankCount());
 
-    f32 lfRank;
+    f32 lfCurrentRank;                                                    // DWARF BrnProgressionManager.cpp:3761
     if (static_cast<s32>(mi8ProgressionRank) == liRankCount)
     {
-        lfRank = static_cast<f32>(static_cast<s8>(liRankCount - 1));
+        lfCurrentRank = static_cast<f32>(static_cast<s8>(liRankCount - 1));
     }
     else
     {
-        lfRank = static_cast<f32>(static_cast<s8>(GetProgressionRank()));
+        lfCurrentRank = static_cast<f32>(static_cast<s8>(GetProgressionRank()));
     }
-    return GetProgressionRankNormalised(lfRank);
+    return GetProgressionRankNormalised(lfCurrentRank);
 }
 
 // --------------------------------------------------------------------------------------------
@@ -3863,7 +3863,7 @@ namespace
 //                             if (luMedalTotal < record->mu16MedalThresholdToNextRank) break;  (cmplw, UNSIGNED)
 //                             li8TestRank = (s8)(li8TestRank + 1);          -- narrowed EVERY pass
 // ⚠️ The `==` against the RAW rank count (not count-1) is the console's own, and it is NOT the
-// same test as PlayerHasFinishedLastRank's -- GetProgressionRankNormalisedForCurrentRank carries
+// same test as PlayerHasFinishedLastRank's -- GetProgressionRankNormalised carries
 // the identical pair with the same note. Do not unify them.
 // [!] The "luIndex < muProgressionRankCount" assert (BrnProgressionData.h:330) that the console
 // fires at 0x8237ABE8 belongs to the INLINED GetProgressionRankData; routing through the accessor

@@ -668,7 +668,7 @@ enum EGameActionType
     E_ACTION_ROAD_RULES_MODE_SWITCH                      = 286,  // SendActiveRuleState; size 1
     // ⭐ [stuntrace wave D, D3] "you are in the wrong car for this challenge". Producer
     // GameStateModule::StartModeAtLights @0x82396CF8: when the junction's RaceEventData carries a
-    // mSpecialEventCarId (+0x10) that does not match GetOriginalCarId(mActivePlayerCarId), it posts
+    // mSpecialEventCarId (+0x10) that does not match GetOriginalCarId(mCurrentCarId), it posts
     // the 8-byte record and RETURNS WITHOUT STARTING ANYTHING --
     //     0x82396F74  std   r11, 0x430+var_3E0(r1)   ; the event's mSpecialEventCarId
     //     0x82396F80  li    r6, 8                    ; size

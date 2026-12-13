@@ -3544,7 +3544,7 @@ namespace BrnGameState
 //   * `mpGameStateModule->GetDeveloperChallengeManager()` == the inlined
 //     `mpGameStateModule + 185712` (0x2D570) embedded-subobject adjust that the
 //     asm asserts non-null and then calls OnSetRoadRule on.
-//   * `mpGameStateModule->GetActivePlayerCarId()` == the `ldx rX, pModule, 0x456D8`
+//   * `mpGameStateModule->GetCurrentCarId()` == the `ldx rX, pModule, 0x456D8`
 //     64-bit car-id read feeding both SetCarID stores.
 //   * `mpProgressionManager->GetProfile()` == pm+0x170; the +612 best-showtime
 //     max-update is Get/SetNewHighShowtimeScore.
@@ -3569,7 +3569,7 @@ namespace BrnGameState
 
 #include "GameSource/GameState/StreetData/BrnGameStateStreetManager.h"
 
-#include "GameSource/GameState/BrnGameStateModule.h"                                    // GetDeveloperChallengeManager / GetActivePlayerCarId
+#include "GameSource/GameState/BrnGameStateModule.h"                                    // GetDeveloperChallengeManager / GetCurrentCarId
 #include "GameSource/GameState/BrnGameStateModuleIO.h"                                  // OutputBuffer::GetGameActionQueue / GetGuiOutputQueue
 #include "GameSource/GameState/BrnGameActions.h"                                        // RoadRulesNewHighScoreAction (281) / RoadRulesNewRulersAction (285)
 #include "GameSource/GameState/DeveloperChallengeManager/BrnDeveloperChallengeManager.h"// DeveloperChallengeManager::OnSetRoadRule
@@ -3706,13 +3706,13 @@ void StreetManager::ProcessNewRoadScore( GameStateModuleIO::OutputBuffer* lpOutp
                 CGS_ASSERT( mpProgressionManager, "mpProgressionManager" );
                 CGS_ASSERT_AT( mpProgressionManager->GetProfile(), "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 2656 );
 
-                const ::CgsID lActivePlayerCarId = mpGameStateModule->GetActivePlayerCarId();
-                lUserScore.SetCarID( leScoreType, lActivePlayerCarId );
+                const ::CgsID lCurrentCarID = mpGameStateModule->GetCurrentCarId();
+                lUserScore.SetCarID( leScoreType, lCurrentCarID );
 
                 if ( lParScores.CompareScores( leScoreType, liNewScore, liParScore ) < 0 )
                 {
                     lNewEntry.SetScore( leScoreType, liNewScore );
-                    lNewEntry.SetCarID( leScoreType, lActivePlayerCarId );
+                    lNewEntry.SetCarID( leScoreType, lCurrentCarID );
 
                     if ( lbCheckFriendScore && lFriendHighScore.ContainsData( leScoreType ) )
                     {

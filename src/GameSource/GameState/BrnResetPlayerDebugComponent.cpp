@@ -293,7 +293,7 @@ namespace BrnGameState
 
             // Pre-select this option when it is the player's currently-active car (X360 compares the
             // active player car id at GSM+0x456D8 against this entry's id).
-            if (mpGameStateModule->GetActivePlayerCarId() == lCarId)
+            if (mpGameStateModule->GetCurrentCarId() == lCarId)
             {
                 miCurrentCarIndex = liKeptCount;
             }
@@ -393,7 +393,7 @@ namespace BrnGameState
 
             // Pre-select the wheel that matches the player's currently-equipped wheel (X360 compares
             // this entry's id at WheelData+0 against the active player wheel id at GSM+0x456E0).
-            if (lpWheelEntry->mID == mpGameStateModule->GetActivePlayerWheelId())
+            if (lpWheelEntry->mID == mpGameStateModule->GetCurrentWheelId())
             {
                 miCurrentWheelIndex = liWheel;
             }

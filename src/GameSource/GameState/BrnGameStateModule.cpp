@@ -281,8 +281,8 @@ void GameStateModule::Construct()
         CgsDev::Assert::FireAssert("miStreetManagerPM >= 0", CGS_ASSERT_LOCATION(KAC_GSM_FILE, 306));
         CgsDev::Assert::EndAssert();
     }
-    mActivePlayerCarId = 0;
-    mActivePlayerWheelId = 0;
+    mCurrentCarId = 0;
+    mCurrentWheelId = 0;
 }
 
 // ARTIST 8238EF50. Original whole owner body; the PC bring-up pump still has
@@ -569,7 +569,7 @@ void GameStateModule::EmmPreWorldUpdate(
 // "construct insurance" Clears. Two callers, both unconditional: Construct @0x82380388 (0x823807A8,
 // right after DeveloperChallengeManager::Construct) and Prepare @0x8239E578 case 0 (0x8239E6A8).
 // Every store it makes, by address (the X360 order; the stores are independent of each other):
-//   0x8236B3D4 / 0x8236B3E8  std 0    +0x456D8 / +0x456E0     mActivePlayerCarId / mActivePlayerWheelId
+//   0x8236B3D4 / 0x8236B3E8  std 0    +0x456D8 / +0x456E0     mCurrentCarId / mCurrentWheelId
 //   0x8236B400 / 0x8236B404  stw -1   +0x32DB0 / +0x32DB4     mePlayerActiveRaceCarIndex / miPlayerGlobalRaceCarIndex
 //   0x8236B410               stw -1   +0x32DAC                muNetworkGameRandomSeed
 //   0x8236B418 / 0x8236B41C  stw 0    +0x32DBC / +0x32DC0     maRaceCarCrashing[0..7]
@@ -602,8 +602,8 @@ namespace
 
 void GameStateModule::ClearData()
 {
-    mActivePlayerCarId   = 0;
-    mActivePlayerWheelId = 0;
+    mCurrentCarId   = 0;
+    mCurrentWheelId = 0;
 
     mePlayerActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
     miPlayerGlobalRaceCarIndex = ::E_GLOBAL_RACE_CAR_INDEX_INVALID;
@@ -673,8 +673,8 @@ bool GameStateModule::IsStreamingCompleteForAllModules()
 
 void GameStateModule::Destruct()
 {
-    mActivePlayerCarId = 0;
-    mActivePlayerWheelId = 0;
+    mCurrentCarId = 0;
+    mCurrentWheelId = 0;
     mbIsUpdating = true;
     mGameStateDebugComponent.Destruct();
     mResetPlayerDebugComponent.Destruct();
@@ -1359,9 +1359,9 @@ const BrnResource::WheelList* GameStateModule::GetWheelList() const
 
 // The active player car / wheel ids the CarSelect FSM compares against its desired car
 // (X360 raw reads at this+0x456D8 / +0x456E0; both are written by OnSpecialEventPlayerCarChange).
-CgsID GameStateModule::GetActivePlayerWheelId() const
+CgsID GameStateModule::GetCurrentWheelId() const
 {
-    return mActivePlayerWheelId;
+    return mCurrentWheelId;
 }
 
 // (GetLastActiveRaceCarInterface, the embedded snapshot at this+0x397E0, is header-inline.)
@@ -1677,8 +1677,8 @@ void GameStateModule::OnSpecialEventPlayerCarChange(CgsID lPlayerCarModelId, Cgs
     // DWARF BrnGameStateModule.cpp:4399..:4408 lists lPlayerCarVehicleListEntry, lECarType, lpProfile and
     // lGuiUpdatePlayerCarIDAction, and no other local. SetCurrentCarId / SetCurrentWheelId are the header-inline
     // setters (h:1345 / h:1359); the members keep their tree names.
-    mActivePlayerCarId   = lPlayerCarModelId;
-    mActivePlayerWheelId = lWheelModelId;
+    mCurrentCarId   = lPlayerCarModelId;
+    mCurrentWheelId = lWheelModelId;
 
     mProgressionManager.OnPlayerCarChange(lPlayerCarModelId, lWheelModelId, lbSetAsSpawnCar);
     ApplyCarStats(lPlayerCarModelId, lpActionQueue);
@@ -1713,13 +1713,13 @@ void GameStateModule::OnPlayerCarChange(CgsID lPlayerCarModelId, CgsID lWheelMod
     // DWARF BrnGameStateModule.cpp:4330..:4366: lSetPlayerOpponentsAction, lpOpponentSet, lpProgressionData,
     // lCarId, then liOpponentIndex / liOpponentCount inside the opponent-set block. The members keep their tree
     // names (SetCurrentCarId / SetCurrentWheelId are header-inline).
-    mActivePlayerCarId   = lPlayerCarModelId;
+    mCurrentCarId   = lPlayerCarModelId;
 
     // The X360 zeroes the opponent array's count word BEFORE the forwarded call (the local lives
     // across it), i.e. Array<CgsID,7>::Construct().
     GameStateModuleIO::SetPlayerOpponentsAction lSetPlayerOpponentsAction;
     lSetPlayerOpponentsAction.maOpponents.Construct();
-    mActivePlayerWheelId = lWheelModelId;
+    mCurrentWheelId = lWheelModelId;
 
     OnSpecialEventPlayerCarChange(lPlayerCarModelId, lWheelModelId, lpActionQueue, lbSetAsSpawnCar);
 
@@ -3551,7 +3551,7 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
     // ---- 1) the "which event is this" pre-pass ---------------------------------------------
     // mbSpecificCarEventValid: the junction's event demands a specific car AND the player is in
     // it (`*&v22 = *(lpRaceEvent + 16)` == mSpecialEventCarId, compared against
-    // GetOriginalCarId(mActivePlayerCarId) -- @0x82390618-ish).
+    // GetOriginalCarId(mCurrentCarId) -- @0x82390618-ish).
     bool lbSpecificCarEventValid = false;
 
     if (mTriggerQueryManager.IsPlayerInTrafficLightRegion())
@@ -3577,7 +3577,7 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
                 const CgsID lSpecialEventCarId = lpRaceEvent->GetSpecialEventCarId();
                 lbSpecificCarEventValid =
                     (lSpecialEventCarId != 0) &&
-                    (GetOriginalCarId(mActivePlayerCarId) == lSpecialEventCarId);
+                    (GetOriginalCarId(mCurrentCarId) == lSpecialEventCarId);
             }
 
             // ⭐ THE DISCOVERY ARM (0x823905C8..0x823907E8) -- LANDED 2026-08-27 (D1
@@ -4168,8 +4168,8 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
     const CgsID lSpecialEventCarId = lpEventData->GetSpecialEventCarId();
     if (lSpecialEventCarId != 0)
     {
-        const CgsID lOriginalCarId = GetOriginalCarId(mActivePlayerCarId);
-        if (lOriginalCarId != lSpecialEventCarId)
+        const CgsID lCarId = GetOriginalCarId(mCurrentCarId);
+        if (lCarId != lSpecialEventCarId)
         {
             GameStateModuleIO::WrongCarForChallengeAction lWrongCar;
             lWrongCar.mSpecialEventCarId = lSpecialEventCarId;
@@ -4239,14 +4239,14 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
     lStartGameModeParams.SetEventData(lpEventData);                                // @0x82397020
     lStartGameModeParams.SetJunctionID(lpJunctionLogicBox->GetID());               // @0x82397038
 
-    // `ldx r29, r25, 0x456D8` == mActivePlayerCarId (@0x82397034).
-    const CgsID lPlayerCarId = mActivePlayerCarId;
-    CGS_ASSERT(lPlayerCarId != 0, "That Player Car CGSID is just wrong\n");         // :5471
+    // `ldx r29, r25, 0x456D8` == mCurrentCarId (@0x82397034).
+    const CgsID lPlayerCarID = mCurrentCarId;
+    CGS_ASSERT(lPlayerCarID != 0, "That Player Car CGSID is just wrong\n");         // :5471
 
     // `lwzx r3, r25, 0x456E8` == mpVehicleList, then sub_82233A28 == VehicleList::GetVehicleData
     // (CgsID) -- the committed body at SharedClasses/DataLists/VehicleList.cpp:309.
     const BrnResource::VehicleListEntry* lpPlayerVehicleEntry =
-        (mpVehicleList != 0) ? mpVehicleList->GetVehicleData(lPlayerCarId) : 0;
+        (mpVehicleList != 0) ? mpVehicleList->GetVehicleData(lPlayerCarID) : 0;
     CGS_ASSERT(lpPlayerVehicleEntry != 0, "Couldnt get the Player Car Vehicle List Entry\n");  // :5475
     lStartGameModeParams.SetPlayerVehicleGamePlayData(lpPlayerVehicleEntry);
 
@@ -4264,7 +4264,7 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
     }
     else
     {
-        lfProgressionRankAsRatio = mProgressionManager.GetProgressionRankNormalisedForCurrentRank();
+        lfProgressionRankAsRatio = mProgressionManager.GetProgressionRankNormalised();
         if (mProgressionManager.PlayerHasFinishedLastRank())
         {
             // `sub_82369020(this + 181268)` == GetProgressionData(); `lwz r11, 0x14(r3)` ==
@@ -4309,7 +4309,7 @@ void GameStateModule::StartModeAtLights(const GameStateModuleIO::PreWorldInputBu
     }
 
     lStartGameModeParams.SetPlayerBaseDeformation(
-        lpProfile->GetPlayerBaseDeformAmount(lPlayerCarId));                       // @0x82397298
+        lpProfile->GetPlayerBaseDeformAmount(lPlayerCarID));                       // @0x82397298
 
     // THE HOP. ModeManager::StartGameMode @0x8234FCE8 is COMMITTED (BrnModeManager_Start.cpp)
     // and mounted; it is what runs SetupGameMode -> PrepareForMode (the 2272-byte action 23) and

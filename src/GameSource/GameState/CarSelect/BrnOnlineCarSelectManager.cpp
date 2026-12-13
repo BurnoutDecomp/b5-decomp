@@ -108,7 +108,7 @@ void OnlineCarSelectManager::GetCurrentPlayerVehicle(CgsID& lrCarID) const
         *CgsDev::Log::gpDebugPrint << "RG :: CS Manager : " << "GetCurrentPlayerVehicle\n" << "\n";
     }
 
-    lrCarID = mpGameStateModule->GetActivePlayerCarId();
+    lrCarID = mpGameStateModule->GetCurrentCarId();
 }
 
 // Enter online car select from the idle state. In the console's order: remember the class limit and

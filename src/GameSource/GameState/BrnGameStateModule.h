@@ -348,7 +348,7 @@ public:
                                        GameStateModuleIO::GameActionQueue* lpQueue,
                                        BrnProgression::RaceEventData::EModeType leModeType);
 
-    CgsID GetActivePlayerCarId() const { return mActivePlayerCarId; }   // header-inline
+    CgsID GetCurrentCarId() const { return mCurrentCarId; }   // header-inline
 
     void RequestStreamingForVehicleSelection(GameStateModuleIO::GameActionQueue* lpActionQueue, CgsID lCarId);
 
@@ -384,7 +384,7 @@ public:
 
     CgsWorld::WorldMap2D* GetDistrictMap();
 
-    CgsID GetActivePlayerWheelId() const;
+    CgsID GetCurrentWheelId() const;
 
     bool IsModeChangeInProgress() const;
 
@@ -579,8 +579,8 @@ private:
     bool mbJunctionNewlyDiscovered;                                    //456D0
     bool mbCanEnterEventAtJunction;                                    //456D1
     bool mbAtJunctionWithEvent;                                         //456D2
-    CgsID mActivePlayerCarId;                                           //456D8
-    CgsID mActivePlayerWheelId;                                         //456E0
+    CgsID mCurrentCarId;                                           //456D8
+    CgsID mCurrentWheelId;                                         //456E0
     const BrnResource::VehicleList* mpVehicleList;                       //456E8
     const BrnResource::WheelList* mpWheelList;                           //456EC
     CgsResource::ResourcePtr<BrnWorld::GlobalColourPalette> mpPlayerCarColours; //456F0
