@@ -214,12 +214,25 @@ def main():
     failed = [s for s in sources if s in results and not results[s]["passed"]]
     flagless = [s for s in sources if s in results and
                 ("/showIncludes" not in results[s]["command"] or MATCH_FLAG not in results[s]["command"])]
-    if missing or failed or flagless:
+    if missing or flagless:
         raise SystemExit(f"Objects incomplete: {len(missing)} missing, {len(failed)} failed "
-                         f"(e.g. {(failed or missing or flagless)[:5]}), {len(flagless)} without /showIncludes or the match flag")
+                         f"(e.g. {(missing or flagless)[:5]}), {len(flagless)} without /showIncludes or the match flag")
 
     exclusions = json.loads(resolve(args.exclusions).read_bytes())["exclusions"]
     excluded, unity = select(sources, results, exclusions)
+    # A unity member is never linked on its own (select drops it), and the original compiled some only
+    # inside their unity: BrnPropDebugComponent.cpp uses BrnPropManager.cpp's internal-linkage floats (DWARF
+    # BrnPropManager.cpp:45..49), so its standalone compile fails as the original's would. Such a failure is
+    # harmless when a passing, linked source includes the member; every other failure still stops the build.
+    linked_owner = {child for child, owners in unity.items()
+                    if any(owner not in set(excluded) and results[owner]["passed"] for owner in owners)}
+    blocking = [s for s in failed if s not in linked_owner]
+    if blocking:
+        raise SystemExit(f"Objects incomplete: {len(missing)} missing, {len(blocking)} failed "
+                         f"(e.g. {blocking[:5]}), {len(flagless)} without /showIncludes or the match flag")
+    if failed:
+        print(f"{len(failed)} unity member(s) fail to compile alone and link through their unity: {failed[:5]}",
+              flush=True)
     selected = [s for s in sources if s not in set(excluded)]
 
     linker = resolve(args.linker)
