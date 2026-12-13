@@ -567,20 +567,13 @@ namespace BrnWorld
             // fsel f0, (mfNearClip - camNear), mfNearClip, camNear @0x827BFFE8.
             // (This body attests m_nearClipPlane / m_farClipPlane as the near/far scalars:
             // camera+0x15C / camera+0x160.)
-            {
-                f32& lrfCamNear = lrTsm.mCamera.m_nearClipPlane;
-                lrfCamNear = (lrTsm.mfNearClip - lrfCamNear >= 0.0f) ? lrTsm.mfNearClip
-                                                                     : lrfCamNear;
-                lrTsm.mCamera.UpdatePerspectiveProjectionMatrix();
-            }
+            // SetNearClipPlane is the member that stores and then updates the projection (CgsCamera.h:217).
+            lrTsm.mCamera.SetNearClipPlane((lrTsm.mfNearClip - lrTsm.mCamera.GetNearClipPlane() >= 0.0f)
+                                               ? lrTsm.mfNearClip : lrTsm.mCamera.GetNearClipPlane());
 
             // Far clamp: scalar[8] = min(cloned far, mfFarClip) -- fsel @0x827C0004.
-            {
-                f32& lrfCamFar = lrTsm.mCamera.m_farClipPlane;
-                lrfCamFar = (lrTsm.mfFarClip - lrfCamFar >= 0.0f) ? lrfCamFar
-                                                                  : lrTsm.mfFarClip;
-                lrTsm.mCamera.UpdatePerspectiveProjectionMatrix();
-            }
+            lrTsm.mCamera.SetFarClipPlane((lrTsm.mfFarClip - lrTsm.mCamera.GetFarClipPlane() >= 0.0f)
+                                              ? lrTsm.mCamera.GetFarClipPlane() : lrTsm.mfFarClip);
         }
 
         // ---- 2. Frustum -> 8 world-space vertices (0x827C004C..0x827C0064) ----
@@ -1369,18 +1362,12 @@ namespace BrnWorld
 
             CgsGraphics::Camera lClampedCamera;
             lFrameCamera.Clone(&lClampedCamera);
-            {
-                // near = max(maTsmBBInfo[0].mfNearClip, clone near) -- fsel @0x827DAC48
-                f32& lrfNear = lClampedCamera.m_nearClipPlane;
-                lrfNear = (maTsmBBInfo[0].mfNearClip - lrfNear >= 0.0f) ? maTsmBBInfo[0].mfNearClip : lrfNear;
-                lClampedCamera.UpdatePerspectiveProjectionMatrix();
-            }
-            {
-                // far = min(clone far, maTsmBBInfo[2].mfFarClip) -- fsel @0x827DAC64
-                f32& lrfFar = lClampedCamera.m_farClipPlane;
-                lrfFar = (maTsmBBInfo[2].mfFarClip - lrfFar >= 0.0f) ? lrfFar : maTsmBBInfo[2].mfFarClip;
-                lClampedCamera.UpdatePerspectiveProjectionMatrix();
-            }
+            // near = max(maTsmBBInfo[0].mfNearClip, clone near) -- fsel @0x827DAC48
+            lClampedCamera.SetNearClipPlane((maTsmBBInfo[0].mfNearClip - lClampedCamera.GetNearClipPlane() >= 0.0f)
+                                                ? maTsmBBInfo[0].mfNearClip : lClampedCamera.GetNearClipPlane());
+            // far = min(clone far, maTsmBBInfo[2].mfFarClip) -- fsel @0x827DAC64
+            lClampedCamera.SetFarClipPlane((maTsmBBInfo[2].mfFarClip - lClampedCamera.GetFarClipPlane() >= 0.0f)
+                                               ? lClampedCamera.GetFarClipPlane() : maTsmBBInfo[2].mfFarClip);
 
             CgsGeometric::Frustum lClampedFrustum;
             Vector4 laVerts[8];
@@ -1880,18 +1867,12 @@ namespace BrnWorld
 
             lCamera.Clone(&lTsmBBInfo.mCamera);
 
-            {   // near = max(mfNearClip, cloned near) -- fsel @0x827D926C
-                f32& lrfCamNear = lTsmBBInfo.mCamera.m_nearClipPlane;
-                lrfCamNear = (lTsmBBInfo.mfNearClip - lrfCamNear >= 0.0f) ? lTsmBBInfo.mfNearClip
-                                                                          : lrfCamNear;
-                lTsmBBInfo.mCamera.UpdatePerspectiveProjectionMatrix();
-            }
-            {   // far = min(cloned far, mfFarClip) -- fsel @0x827D9288
-                f32& lrfCamFar = lTsmBBInfo.mCamera.m_farClipPlane;
-                lrfCamFar = (lTsmBBInfo.mfFarClip - lrfCamFar >= 0.0f) ? lrfCamFar
-                                                                       : lTsmBBInfo.mfFarClip;
-                lTsmBBInfo.mCamera.UpdatePerspectiveProjectionMatrix();
-            }
+            // near = max(mfNearClip, cloned near) -- fsel @0x827D926C
+            lTsmBBInfo.mCamera.SetNearClipPlane((lTsmBBInfo.mfNearClip - lTsmBBInfo.mCamera.GetNearClipPlane() >= 0.0f)
+                                                    ? lTsmBBInfo.mfNearClip : lTsmBBInfo.mCamera.GetNearClipPlane());
+            // far = min(cloned far, mfFarClip) -- fsel @0x827D9288
+            lTsmBBInfo.mCamera.SetFarClipPlane((lTsmBBInfo.mfFarClip - lTsmBBInfo.mCamera.GetFarClipPlane() >= 0.0f)
+                                                   ? lTsmBBInfo.mCamera.GetFarClipPlane() : lTsmBBInfo.mfFarClip);
         }
 
         // ---- 2. sub-frustum -> 8 world corners (0x827D9294..0x827D92BC) -----

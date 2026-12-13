@@ -398,9 +398,10 @@ void AboveCarRenderer::RenderTrafficCarScores(CgsGui::ImRendererSet* lpRendererS
     mTextObject.mv2BottomRight.x = 1280.0f; mTextObject.mv2BottomRight.y = 720.0f;
     mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
     CgsGraphics::Camera& lrCamera = lpRendererSet->mCamera;
-    const f32 lfNearClip = lrCamera.m_nearClipPlane;
-    lrCamera.m_nearClipPlane *= 1.1f;
-    lrCamera.UpdatePerspectiveProjectionMatrix();
+    // DWARF BrnAboveCarRenderer.cpp:881 lfNearClipPlane; the call list names Camera::GetNearClipPlane / SetNearClipPlane (the
+    // store followed by UpdatePerspectiveProjectionMatrix, CgsCamera.h:217). 1.1f is the .data word 0x82F257E4.
+    const f32 lfNearClipPlane = lrCamera.GetNearClipPlane();
+    lrCamera.SetNearClipPlane(lfNearClipPlane * 1.1f);
 
     char lacScore[32];
     for (u32 luIndex = 0; luIndex < mpGuiCache->GetScoringTrafficCount(); ++luIndex)
@@ -477,8 +478,7 @@ void AboveCarRenderer::RenderTrafficCarScores(CgsGui::ImRendererSet* lpRendererS
     }
     mTextObject.mpFont = lPreviousFont;
     mTextObject.mbDropShadow = false;
-    lrCamera.m_nearClipPlane = lfNearClip;
-    lrCamera.UpdatePerspectiveProjectionMatrix();
+    lrCamera.SetNearClipPlane(lfNearClipPlane);
 }
 
 // ARTIST8245B3A0: playback uses the previous frame's double-buffered gamertags.
@@ -586,7 +586,7 @@ void AboveCarRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
                     lrInfo.mColour.SetAlpha(static_cast<u8>(luAlpha));
                 }
                 lrRecord.mColour = lrInfo.mColour;
-                const f32 lfHeight = AboveCarFontHeight(lpRendererSet->mCamera.m_fovVertical, lfFraction);
+                const f32 lfFontHeight = AboveCarFontHeight(lpRendererSet->mCamera.m_fovVertical, lfFraction);   // DWARF :645
                 f32 lfBottom = -0.4f;
                 const s32 liMode = mpGuiCache->GetGameMode();
                 if ((liMode == 0 || liMode == 10) && lrInfo.muRivalPosition &&
@@ -595,16 +595,16 @@ void AboveCarRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
                     lrRecord.muRacePosition = lrInfo.muRivalPosition;
                     lrRecord.mbVisible = true;
                     CGS_ASSERT_AT(lrInfo.mpPositionText, "maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpPositionText", CGS_ARTIST_FILE, 675);
-                    SetAboveCarText(mTextObject, lrInfo.mpPositionText, lfHeight, lfBottom,
+                    SetAboveCarText(mTextObject, lrInfo.mpPositionText, lfFontHeight, lfBottom,
                                     lrInfo.mColour, lrInfo.mfPositionStringWidth);
                     mpTextRenderer->RenderString(lpBuffer, mTextObject);
-                    lfBottom -= lfHeight;
+                    lfBottom -= lfFontHeight;
                 }
                 if (mpTextRenderer && mpGuiCache->IsOnline())
                 {
                     lrRecord.mbVisible = true;
                     CGS_ASSERT_AT(lrInfo.mpRivalName, "maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpRivalName", CGS_ARTIST_FILE, 709);
-                    SetAboveCarText(mTextObject, lrInfo.mpRivalName, lfHeight, lfBottom,
+                    SetAboveCarText(mTextObject, lrInfo.mpRivalName, lfFontHeight, lfBottom,
                                     lrInfo.mColour, lrInfo.mfNameStringWidth);
                     mpTextRenderer->RenderString(lpBuffer, mTextObject);
                 }
@@ -640,8 +640,8 @@ void AboveCarRenderer::RenderBankingScores(CgsGui::ImRendererSet* lpImRenderers)
     mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
 
     CgsGraphics::Camera& lrCamera = lpImRenderers->mCamera;
-    const f32 lfSavedNear = lrCamera.m_nearClipPlane; //ARTIST camera+15C
-    lrCamera.SetNearClipPlane(lfSavedNear * 1.1f); //82F257E4
+    const f32 lfNearClipPlane = lrCamera.GetNearClipPlane(); //ARTIST camera+15C (DWARF BrnAboveCarRenderer.cpp:1033)
+    lrCamera.SetNearClipPlane(lfNearClipPlane * 1.1f); // 0x82F257E4
     CGS_ASSERT_AT((maBankingScores.GetCount() != CgsContainers::Array<BankingScore,6>::KI_UNCONSTRUCTED),
                "Array used before Construct/Clear was called", CGS_ARTIST_FILE_CGSARRAY_H, 336);
     u32 luCount = maBankingScores.GetLength();
@@ -769,7 +769,7 @@ void AboveCarRenderer::RenderBankingScores(CgsGui::ImRendererSet* lpImRenderers)
     }
     mTextObject.mpFont = lpSavedFont;
     mTextObject.mbDropShadow = false;
-    lrCamera.SetNearClipPlane(lfSavedNear);
+    lrCamera.SetNearClipPlane(lfNearClipPlane);
 }
 
 }

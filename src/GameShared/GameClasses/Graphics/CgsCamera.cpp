@@ -182,33 +182,29 @@ namespace CgsGraphics
         const Vector3& lrUp    = lBasis.mUp;
         const Vector3& lrDir   = lBasis.mDir;
 
-        const f32 lfSx   = 1.0f / static_cast<f32>(mProjection.xAxis.GetX());   // fdivs 1.0 / [0][0]
-        const f32 lfSy   = 1.0f / static_cast<f32>(mProjection.yAxis.GetY());   // fdivs 1.0 / [1][1]
-        const f32 lfNear = m_nearClipPlane;       // lfs 0x15C
-        const f32 lfFar  = m_farClipPlane;       // lfs 0x160
-        const f32 lfSpan = lfFar - lfNear;
+        // DWARF CgsCamera.cpp:389..:396 / :409 names the locals lrNear / lrFar (GetNearClipPlane / GetFarClipPlane),
+        // lfViewWindowX / lfViewWindowY and lfNearToFar.
+        const f32 lfViewWindowX = 1.0f / static_cast<f32>(mProjection.xAxis.GetX());   // fdivs 1.0 / [0][0]
+        const f32 lfViewWindowY = 1.0f / static_cast<f32>(mProjection.yAxis.GetY());   // fdivs 1.0 / [1][1]
+        const f32 lrNear = GetNearClipPlane();       // lfs 0x15C
+        const f32 lrFar  = GetFarClipPlane();       // lfs 0x160
+        const f32 lfNearToFar = lrFar - lrNear;
 
         // near corners: (+r+u), (-r+u), (-r-u), (+r-u); far = +span*dir.
         Vector3 laNear[4], laFar[4];
-        const Vector3 lvSx(lfSx, lfSx, lfSx);
-        const Vector3 lvSy(lfSy, lfSy, lfSy);
-        const Vector3 lvNear(lfNear, lfNear, lfNear);
-        const Vector3 lvSpan(lfSpan, lfSpan, lfSpan);
-        const f32 lfTwoSx = 2.0f * lfSx;
-        const f32 lfTwoSy = 2.0f * lfSy;
         laNear[0] = rw::math::vpu::MultAdd(
-            lrDir, lvNear,
-            rw::math::vpu::MultAdd(lrUp, lvSy,
-                rw::math::vpu::MultAdd(lrRight, lvSx, lBasis.mEye)));
+            lrDir, Vector3(lrNear, lrNear, lrNear),
+            rw::math::vpu::MultAdd(lrUp, Vector3(lfViewWindowY, lfViewWindowY, lfViewWindowY),
+                rw::math::vpu::MultAdd(lrRight, Vector3(lfViewWindowX, lfViewWindowX, lfViewWindowX), lBasis.mEye)));
         laNear[1] = rw::math::vpu::Subtract(
-            laNear[0], rw::math::vpu::Mult(lrRight, lfTwoSx));
+            laNear[0], rw::math::vpu::Mult(lrRight, 2.0f * lfViewWindowX));
         laNear[2] = rw::math::vpu::Subtract(
-            laNear[1], rw::math::vpu::Mult(lrUp, lfTwoSy));
+            laNear[1], rw::math::vpu::Mult(lrUp, 2.0f * lfViewWindowY));
         laNear[3] = rw::math::vpu::Add(
-            laNear[2], rw::math::vpu::Mult(lrRight, lfTwoSx));
+            laNear[2], rw::math::vpu::Mult(lrRight, 2.0f * lfViewWindowX));
         for (int liCorner = 0; liCorner < 4; ++liCorner)   // the 4x far loop
         {
-            laFar[liCorner] = rw::math::vpu::MultAdd(lrDir, lvSpan, laNear[liCorner]);
+            laFar[liCorner] = rw::math::vpu::MultAdd(lrDir, Vector3(lfNearToFar, lfNearToFar, lfNearToFar), laNear[liCorner]);
         }
 
         StorePlane(lrOut.maPlanes[0], lrDir, Dot3(lrDir, laNear[0]));                       // near
@@ -242,29 +238,30 @@ namespace CgsGraphics
         const Vector3& lrUp    = lBasis.mUp;
         const Vector3& lrDir   = lBasis.mDir;
 
-        const f32 lfTanH = m_tanHalfFovHorizontal;   // lfs 0x148 (m_tanHalfFovHorizontal)
-        const f32 lfTanV = m_tanHalfFovVertical;   // lfs 0x154 (m_tanHalfFovVertical)
-        f32 lfNear = m_nearClipPlane;
-        f32 lfFar  = m_farClipPlane;
+        // DWARF CgsCamera.cpp:289 / :290 / :300 / :301: lrNear, lrFar, lrTanHalfFovX, lrTanHalfFovY.
+        const f32 lrTanHalfFovX = GetTanHalfFovHorizontal();   // lfs 0x148 (m_tanHalfFovHorizontal)
+        const f32 lrTanHalfFovY = GetTanHalfFovVertical();   // lfs 0x154 (m_tanHalfFovVertical)
+        f32 lrNear = GetNearClipPlane();
+        f32 lrFar  = GetFarClipPlane();
         if (lbNegateNearFar)                         // the two fnegs @0x827F0C0C
         {
-            lfNear = -lfNear;
-            lfFar  = -lfFar;
+            lrNear = -lrNear;
+            lrFar  = -lrFar;
         }
 
         static const f32 KAF_SIGNS[4][2] = { { 1.0f, 1.0f }, { -1.0f, 1.0f }, { -1.0f, -1.0f }, { 1.0f, -1.0f } };
         Vector3 laNear[4], laFar[4];
         for (int liCorner = 0; liCorner < 4; ++liCorner)
         {
-            const f32 lfS = KAF_SIGNS[liCorner][0] * lfTanH;
-            const f32 lfT = KAF_SIGNS[liCorner][1] * lfTanV;
             const Vector3 lvRay = rw::math::vpu::MultAdd(
-                lrUp, Vector3(lfT, lfT, lfT),
-                rw::math::vpu::MultAdd(lrRight, Vector3(lfS, lfS, lfS), lrDir));
+                lrUp, Vector3(KAF_SIGNS[liCorner][1] * lrTanHalfFovY, KAF_SIGNS[liCorner][1] * lrTanHalfFovY,
+                              KAF_SIGNS[liCorner][1] * lrTanHalfFovY),
+                rw::math::vpu::MultAdd(lrRight, Vector3(KAF_SIGNS[liCorner][0] * lrTanHalfFovX, KAF_SIGNS[liCorner][0] * lrTanHalfFovX,
+                                                        KAF_SIGNS[liCorner][0] * lrTanHalfFovX), lrDir));
             laNear[liCorner] = rw::math::vpu::MultAdd(
-                lvRay, Vector3(lfNear, lfNear, lfNear), lBasis.mEye);
+                lvRay, Vector3(lrNear, lrNear, lrNear), lBasis.mEye);
             laFar[liCorner] = rw::math::vpu::MultAdd(
-                lvRay, Vector3(lfFar, lfFar, lfFar), lBasis.mEye);
+                lvRay, Vector3(lrFar, lrFar, lrFar), lBasis.mEye);
         }
 
         StorePlane(lrOut.maPlanes[0], lrDir, Dot3(lrDir, laNear[0]));                       // near

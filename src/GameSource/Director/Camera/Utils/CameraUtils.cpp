@@ -1264,49 +1264,53 @@ Matrix44Affine DirectionPreservingSLerp(const Matrix44Affine& lrFrom, const Matr
 //   rejected -- it is projected with a negative divisor and lands mirrored through the
 //   origin. Also the console's own behaviour; also reproduced.
 // ----------------------------------------------------------------------------
-Vector2 GetSizeOnScreen(Matrix44Affine lCameraTransform,
-                        VecFloat lvFOV,
-                        VecFloat lvAspect,
-                        Matrix44Affine lTargetTransform,
+Vector2 GetSizeOnScreen(Matrix44Affine lCameraToWorld,
+                        VecFloat lHorizontalFOVDegs,
+                        VecFloat lAspectRatio,
+                        Matrix44Affine lAABBToWorld,
                         AABBox lAABB)
 {
+    // DWARF CameraUtils.cpp:57..:65 / :81 / :110: lWidthToZRatio, lHeightToZRatio, lWorldToCamera, lAABBToCamera,
+    // lScreenMin, lScreenMax, liLoop, lAABBPoints, lScreenPos.
     // The frustum half-extents at unit depth.
-    const f32 lfTanHalfFOV        = rw::math::fpu::Tan(lvFOV * KF_HALF_DEGS_TO_RADS);
-    const f32 lfTanHalfFOVPerAspect = lfTanHalfFOV / lvAspect;
+    const f32 lWidthToZRatio  = rw::math::fpu::Tan(lHorizontalFOVDegs * KF_HALF_DEGS_TO_RADS);
+    const f32 lHeightToZRatio = lWidthToZRatio / lAspectRatio;
 
     // The subject's frame, expressed in the camera's. The console open-codes the transpose
     // and the negated-position cascade; that is exactly this composition, and the rw helper
     // documents the same X360 shape.
-    const Matrix44Affine lTargetInCameraSpace =
-        rw::math::vpu::Mult(lTargetTransform,
-                            rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lCameraTransform));
+    const Matrix44Affine lWorldToCamera = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lCameraToWorld);
+    const Matrix44Affine lAABBToCamera = rw::math::vpu::Mult(lAABBToWorld, lWorldToCamera);
 
     // The eight corners. The console emits them in the order
     // (max,max,max) (min,max,max) (max,min,max) (min,min,max) (max,max,min) (min,max,min)
     // (max,min,min) (min,min,min); the order cannot matter to a min/max reduction, so it is
     // written here as the readable three-bit enumeration.
-    Vector3 laCorners[8];
-    for (s32 liCorner = 0; liCorner < 8; ++liCorner)
+    Vector3 lAABBPoints[8];
+    for (s32 liLoop = 0; liLoop < 8; ++liLoop)
     {
-        laCorners[liCorner].mV.x = ((liCorner & 1) != 0) ? lAABB.mMax.mV.x : lAABB.mMin.mV.x;
-        laCorners[liCorner].mV.y = ((liCorner & 2) != 0) ? lAABB.mMax.mV.y : lAABB.mMin.mV.y;
-        laCorners[liCorner].mV.z = ((liCorner & 4) != 0) ? lAABB.mMax.mV.z : lAABB.mMin.mV.z;
-        laCorners[liCorner].mV.w = 0.0f;
+        lAABBPoints[liLoop].mV.x = ((liLoop & 1) != 0) ? lAABB.mMax.mV.x : lAABB.mMin.mV.x;
+        lAABBPoints[liLoop].mV.y = ((liLoop & 2) != 0) ? lAABB.mMax.mV.y : lAABB.mMin.mV.y;
+        lAABBPoints[liLoop].mV.z = ((liLoop & 4) != 0) ? lAABB.mMax.mV.z : lAABB.mMin.mV.z;
+        lAABBPoints[liLoop].mV.w = 0.0f;
     }
 
     // The screen-space bounds. See the ⚠️⚠️ banner for the max seed.
     // The three bounds are rwmath's own constants (the original wrote rw::math::MIN_FLOAT / MAX_FLOAT / EPSILON), read at
     // their uses: the Director unit's table at 0x82001738 holds MIN_FLOAT, MAX_FLOAT ... EPSILON, and this function loads
-    // 0x8200173C (MAX_FLOAT), 0x82001738 (MIN_FLOAT) and 0x82001770 (EPSILON) from it. DWARF lists no local for them.
-    f32 lfMinX = rw::math::fpu::MAX_FLOAT;
-    f32 lfMinY = rw::math::fpu::MAX_FLOAT;
-    f32 lfMaxX = rw::math::fpu::MIN_FLOAT;
-    f32 lfMaxY = rw::math::fpu::MIN_FLOAT;
+    // 0x8200173C (MAX_FLOAT), 0x82001738 (MIN_FLOAT) and 0x82001770 (EPSILON) from it. The bounds are DWARF's lScreenMin /
+    // lScreenMax (Vector2, CameraUtils.cpp:62 / :63).
+    Vector2 lScreenMin;
+    Vector2 lScreenMax;
+    lScreenMin.mV.x = rw::math::fpu::MAX_FLOAT;
+    lScreenMin.mV.y = rw::math::fpu::MAX_FLOAT;
+    lScreenMax.mV.x = rw::math::fpu::MIN_FLOAT;
+    lScreenMax.mV.y = rw::math::fpu::MIN_FLOAT;
 
-    for (s32 liCorner = 0; liCorner < 8; ++liCorner)
+    for (s32 liLoop = 0; liLoop < 8; ++liLoop)
     {
         const Vector3 lCornerInCameraSpace =
-            rw::math::vpu::TransformPoint(lTargetInCameraSpace, laCorners[liCorner]);
+            rw::math::vpu::TransformPoint(lAABBToCamera, lAABBPoints[liLoop]);
 
         if (!(std::fabs(lCornerInCameraSpace.mV.z) > rw::math::fpu::EPSILON))
         {
@@ -1316,20 +1320,19 @@ Vector2 GetSizeOnScreen(Matrix44Affine lCameraTransform,
         // The perspective divide, then the console's 0.5 scale: the result is the fraction of
         // the screen the corner sits at, so the returned size is directly comparable with the
         // authored mfTargetSubjectXSize/YSize (both are 0..1 screen fractions).
-        const f32 lfScreenX =
-            (lCornerInCameraSpace.mV.x / (lCornerInCameraSpace.mV.z * lfTanHalfFOV)) * 0.5f;
-        const f32 lfScreenY =
-            (lCornerInCameraSpace.mV.y / (lCornerInCameraSpace.mV.z * lfTanHalfFOVPerAspect)) * 0.5f;
+        Vector2 lScreenPos;
+        lScreenPos.mV.x = (lCornerInCameraSpace.mV.x / (lCornerInCameraSpace.mV.z * lWidthToZRatio)) * 0.5f;
+        lScreenPos.mV.y = (lCornerInCameraSpace.mV.y / (lCornerInCameraSpace.mV.z * lHeightToZRatio)) * 0.5f;
 
-        if (lfMinX > lfScreenX) { lfMinX = lfScreenX; }
-        if (lfMinY > lfScreenY) { lfMinY = lfScreenY; }
-        if (lfMaxX < lfScreenX) { lfMaxX = lfScreenX; }
-        if (lfMaxY < lfScreenY) { lfMaxY = lfScreenY; }
+        if (lScreenMin.mV.x > lScreenPos.mV.x) { lScreenMin.mV.x = lScreenPos.mV.x; }
+        if (lScreenMin.mV.y > lScreenPos.mV.y) { lScreenMin.mV.y = lScreenPos.mV.y; }
+        if (lScreenMax.mV.x < lScreenPos.mV.x) { lScreenMax.mV.x = lScreenPos.mV.x; }
+        if (lScreenMax.mV.y < lScreenPos.mV.y) { lScreenMax.mV.y = lScreenPos.mV.y; }
     }
 
     Vector2 lSize;
-    lSize.mV.x = lfMaxX - lfMinX;
-    lSize.mV.y = lfMaxY - lfMinY;
+    lSize.mV.x = lScreenMax.mV.x - lScreenMin.mV.x;
+    lSize.mV.y = lScreenMax.mV.y - lScreenMin.mV.y;
     lSize.mV.z = 0.0f;
     lSize.mV.w = 0.0f;
     return lSize;
