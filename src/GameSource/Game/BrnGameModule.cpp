@@ -62,14 +62,12 @@
 #define CGS_ARTIST_FILE_CGSMODULEUTILS "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\module\\CgsModuleUtils.h"
 namespace BrnGame
 {
-    // File-scope globals the X360 GameMain references:
-    //   byte_82FAEB90  - the debug force-assert toggle (_lbForceAssert); fires a guarded
-    //                    assert when set so a build can be forced to break into the assert path.
+    // File-scope global the X360 GameMain references:
     //   dword_83084890 - a gate cleared while the simulation sub-steps run and set once they
-    //                    complete; the dispatch/render side reads it. File-scope here, promoted
-    //                    to a shared global when its other readers are reconstructed.
-    static bool         _lbForceAssert = false;
-    static volatile s32 sbSimUpdateComplete = 0;
+    //                    complete (ARTIST 0x823CB5D8 / 0x823CB6A8); the dispatch/render side reads it. It is a
+    //                    plain external-linkage s32: ARTIST reloads miNumSimFramesRequired AFTER the clearing
+    //                    store (0x823CB5DC), which a file-local static the compiler can prove un-aliased does not.
+    s32 sbSimUpdateComplete = 0;
     bool                sbShowStreamStallMessage = false; // byte_82FAE28A
 }
 
@@ -2905,13 +2903,15 @@ namespace BrnGame
         PerfMonCpu::StartMonitor(mCpuMonitors.miUT_TotalUpdate);
         mi8ActualFrameRateMinStepsThisFrame = mi8FrameRateMinSteps;
         mi8ActualFrameRateMaxStepsThisFrame = mi8FrameRateMaxSteps;
-        CgsSystem::EFrameRateManagerType leFrameRateType = meFrameRateManagerType;
+        CgsSystem::EFrameRateManagerType leFRType = meFrameRateManagerType;   // DWARF BrnGameModule.cpp:1850
         if (mbSteppingFrames)
         {
-            leFrameRateType = CgsSystem::E_FRAMERATEMANAGER_SINGLE;
+            leFRType = CgsSystem::E_FRAMERATEMANAGER_SINGLE;
             mi8ActualFrameRateMinStepsThisFrame = 1;
             mi8ActualFrameRateMaxStepsThisFrame = 1;
         }
+        // DWARF :1864: a function-local static (ARTIST reads it from .bss 0x82FAEB90 with a lis of its own, 0x823CB518).
+        static bool _lbForceAssert = false;
         if (_lbForceAssert)
         {
             CgsDev::Assert::BeginAssert();
@@ -2919,7 +2919,7 @@ namespace BrnGame
                 CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1872));
             CgsDev::Assert::EndAssert();
         }
-        mFrameRateManager.StartUpdateFrame(leFrameRateType, false);
+        mFrameRateManager.StartUpdateFrame(leFRType, false);
         UnlockInputForRead();
         PerfMonCpu::StopMonitor(mCpuMonitors.miUT_TotalUpdate);
         PerfMonCpu::StartMonitor(mCpuMonitors.miUT_DebugManager);
@@ -2929,19 +2929,16 @@ namespace BrnGame
         PerfMonCpu::StartMonitor(mCpuMonitors.miUT_TotalUpdate);
         PerfMonCpu::SetNumIterationsTaken(miNumSimFramesRequired);
         sbSimUpdateComplete = 0;
-        for (s32 liStep = 0; liStep < miNumSimFramesRequired; ++liStep)
+        for (s32 liFrame = 0; liFrame < miNumSimFramesRequired; ++liFrame)   // DWARF :1909
         {
             PerfMonCpu::StartMonitor(mCpuMonitors.miUT_GameState);
             CreateStaticIOBuffers();
-            mFrameRateManager.miPrevNumSimulationStepsRequired = liStep + 1;
+            mFrameRateManager.SetNumSimulationStepsAchieved(liFrame + 1);
             PerfMonCpu::StopMonitor(mCpuMonitors.miUT_GameState);
             PerfMonCpu::StartMonitor(mCpuMonitors.miUT_EachUpdate);
-            const BrnGameMainFlowController::EMainGameFlowState leState =
-                mMainFlowStateMachine.GetCurrentState();
-            if (leState != BrnGameMainFlowController::E_MGS_INVALID)
-                mMainFlowStateMachine.GetState(leState)->Update();
+            mMainFlowStateMachine.Update();
             PerfMonCpu::StopMonitor(mCpuMonitors.miUT_EachUpdate);
-            if (liStep != miNumSimFramesRequired - 1)
+            if (liFrame != miNumSimFramesRequired - 1)
             {
                 PerfMonCpu::StartMonitor(mCpuMonitors.miUT_GameState);
                 DestroyStaticIOBuffers();
@@ -2951,10 +2948,7 @@ namespace BrnGame
         PerfMonCpu::StopMonitor(mCpuMonitors.miUT_TotalUpdate);
         sbSimUpdateComplete = 1;
         PerfMonCpu::StartMonitor(mCpuMonitors.miUT_RenderAll);
-        const BrnGameMainFlowController::EMainGameFlowState leState =
-            mMainFlowStateMachine.GetCurrentState();
-        if (leState != BrnGameMainFlowController::E_MGS_INVALID)
-            mMainFlowStateMachine.GetState(leState)->Render();
+        mMainFlowStateMachine.Render();
         DestroyStaticIOBuffers();
         PerfMonCpu::StopMonitor(mCpuMonitors.miUT_RenderAll);
         return false;

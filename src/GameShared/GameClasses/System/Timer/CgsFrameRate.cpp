@@ -192,10 +192,7 @@ namespace CgsSystem
         miNumExtraSimulationUpdatesRequested = liNumUpdates;
     }
 
-    void FrameRateManager::SetNumSimulationStepsAchieved(s32 liNumSteps)
-    {
-        miNumSimulationSteps = liNumSteps;
-    }
+
 
     bool FrameRateManager::IsSimulationRunningInRealTime()
     {

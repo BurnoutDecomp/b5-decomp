@@ -6,6 +6,7 @@
 #include "GameSource/GameState/Progression/BrnProgressionManager.h"     // BrnProgression::ProgressionManager (OnTrophyUnlock / CheckForSpecialCarUnlocks / GetAchievementManager)
 #include "GameSource/GameState/AchievementManager/BrnGameStateAchievementManagerBase.h"  // AchievementManagerBase::OnSetAllRoadRules
 #include "GameShared/GameClasses/Core/CgsID.h"                          // CgsID, CgsIDCompress
+#include "GameShared/GameClasses/Numeric/CgsRandom.h"                   // CgsNumeric::Random (PopulateUserChallengeScores' generator)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                      // CgsDev::Assert
 #include "GameShared/GameClasses/System/Timer/CgsTimeUtils.h"
 #define CGS_ARTIST_FILE_BRNGAMESTATESTREETMANAGER "..\\..\\..\\GameSource\\Gamestate/StreetData/BrnGameStateStreetManager.cpp"
@@ -88,8 +89,11 @@ void StreetManagerDebugComponent::SendRoadRulesScoresToNetwork( void* lpData )
 // @ 0x8233F928
 void StreetManagerDebugComponent::PopulateUserChallengeScores( void* lpData )
 {
-    StreetManagerDebugComponent* lpStreetManagerDebugCmpt =
-        static_cast<StreetManagerDebugComponent*>( lpData );
+    // DWARF BrnStreetManagerDebugComponent.cpp:159..163 and :180; the PS3 line table (:165..:189) gives the order.
+    CgsNumeric::Random               lRandomNumGen;
+    BrnStreetData::ScoreType         leChallengeVariableToSet;
+    s32                              liRoadIndicesToSet;
+    StreetManagerDebugComponent*     lpStreetManagerDebugCmpt = static_cast<StreetManagerDebugComponent*>( lpData );
 
     if ( lpData == NULL )
     {
@@ -116,42 +120,24 @@ void StreetManagerDebugComponent::PopulateUserChallengeScores( void* lpData )
         CgsDev::Assert::EndAssert();
     }
 
-    // A plain 64-bit linear-congruential generator (multiplier 0x5851F42D4C957F2D, increment 1
-    // -- the well-known Vigna/PCG constant) warmed up eight times. ARTIST 0x8233F9A8 reads the
-    // full timer word, then `clrldi r11,r3,32` at 0x8233F9C4 keeps only its low 32 bits as the
-    // initial seed. The subsequent LCG operations are 64-bit `mulld`/`addi` steps.
-    const u64 KU_LCG_MULTIPLIER = 0x5851F42D4C957F2Dull;
-
-    u64 luRng = static_cast<u32>(CgsSystem::GetSystemTimerBaseTime());
-    for ( s32 liWarmUp = 0; liWarmUp < 8; ++liWarmUp )
-    {
-        luRng = luRng * KU_LCG_MULTIPLIER + 1;
-    }
+    // ARTIST 0x8233F9A8..0x8233FA04: the system timer's low word seeds the generator (clrldi at 0x8233F9C4); the
+    // eight chained multiply / add-one steps are Random::SetSeed's ring priming.
+    lRandomNumGen.Construct();
+    lRandomNumGen.SetSeed( static_cast<u32>( CgsSystem::GetSystemTimerBaseTime() ) );
 
     // Roads are filled high-to-low (63 down to 0), matching the X360 counted-down loop.
-    for ( s32 liRoad = 63; liRoad >= 0; --liRoad )
+    for ( liRoadIndicesToSet = 63; liRoadIndicesToSet >= 0; --liRoadIndicesToSet )
     {
-        // Score type comes from the low bit of the current RNG high word (before advancing).
-        const BrnStreetData::ScoreType leScoreType =
-            static_cast<BrnStreetData::ScoreType>( static_cast<u32>( luRng >> 32 ) & 1u );
-        luRng = luRng * KU_LCG_MULTIPLIER + 1;
+        leChallengeVariableToSet = static_cast<BrnStreetData::ScoreType>( lRandomNumGen.RandomInt( 0, 1 ) );
 
-        BrnStreetData::ChallengePlayerScoreEntry lEntry;
-        lEntry.Construct();
+        BrnStreetData::ChallengePlayerScoreEntry lChallengeDataToSet;
+        lChallengeDataToSet.Construct();
 
-        // Score is the advanced RNG high word reduced modulo 991, biased up by 10.
-        // MEASURED (0x8233FA50..0x8233FA70): the magic-number division is by 991 --
-        // mulhwu with 0x08865437 (== ceil(2^42/991) - 2^32) then `mulli r10, r10, 0x3DF`
-        // (0x3DF == 991) for the remainder. (An earlier pass mis-read this as 989.)
-        const s32 liScore = static_cast<s32>( static_cast<u32>( luRng >> 32 ) % 991u ) + 10;
-        luRng = luRng * KU_LCG_MULTIPLIER + 1;
+        // ARTIST 0x8233FA50..0x8233FA74: the score is RandomInt(10, 1000) (the draw modulo 991, plus 10).
+        lChallengeDataToSet.SetScore( leChallengeVariableToSet, lRandomNumGen.RandomInt( 10, 1000 ) );
+        lChallengeDataToSet.SetCarID( leChallengeVariableToSet, CgsIDCompress( "PUSSC01" ) );
 
-        lEntry.SetScore( leScoreType, liScore );
-
-        const CgsID lCarID = CgsIDCompress( "PUSSC01" );
-        lEntry.SetCarID( leScoreType, lCarID );
-
-        lpStreetManagerDebugCmpt->mpStreetManager->SetChallengeUserScore( liRoad, &lEntry, false );
+        lpStreetManagerDebugCmpt->mpStreetManager->SetChallengeUserScore( liRoadIndicesToSet, &lChallengeDataToSet, false );
     }
 }
 

@@ -82,7 +82,9 @@ namespace CgsSystem
         void StartUpdateFrame(EFrameRateManagerType leType, bool lbPaused);
         s32  UpdatePostRenderWait(s32 liMinSimulationSteps, s32 liMaxSimulationSteps);
         void AttemptToInsertExtraSimulationUpdates(s32 liNumUpdates);
-        void SetNumSimulationStepsAchieved(s32 liNumSteps);
+        // DWARF CgsFrameRate.h:93, header-inline (no .cpp entry, ARTIST holds no copy): the catch-up loop in
+        // BrnGameModule::GameMain stores the step count into miPrevNumSimulationStepsRequired (+0x28, ARTIST 0x823CB61C).
+        void SetNumSimulationStepsAchieved(s32 liNumSteps) { miPrevNumSimulationStepsRequired = liNumSteps; }
         bool IsSimulationRunningInRealTime();
 
     };
