@@ -11,6 +11,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemCpy (XMemCpy)
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::K_V3D_ZERO (RenderBankingScores)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"
@@ -52,6 +53,10 @@ static s32 KI_SCORE_BONUS_FOR_COMBO_CRASH = 1000;                          // 0x
 static s32 KI_SCORE_BONUS_PER_OVERHEAD_SIGN = 10000;                       // 0x82F257EC
 // CRT initialiser 0x82C51BF8..0x82C51C18 splats 225.0f (0x82018E3C) into 0x82FB34E0.
 static VecFloat KVF_DISTANCE_SQUARED_TO_MERGE_SIGN_SCORES(225.0f);
+// DWARF BrnAboveCarRenderer.cpp:105 / :106: the two string-key pointers are extern, non-const (ARTIST .data 0x82F257F0 / 0x82F257F4,
+// directly after KI_SCORE_BONUS_PER_OVERHEAD_SIGN; the words hold the addresses of "SHOWTIME_COMBO" 0x82054B80 and "TIME_EXTENSION_SECONDS" 0x82054B68).
+const char* KPC_SHOWTIME_COMBO = "SHOWTIME_COMBO";
+const char* KPC_TIME_EXTENSION_SECONDS = "TIME_EXTENSION_SECONDS";
 
 namespace
 {
@@ -570,7 +575,7 @@ void AboveCarRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
         mBlendStateResource = mpHeapAllocator->DoAllocate(lDescriptor, 0);
         mpBlendState = renderengine::BlendState::Initialize(mBlendStateResource, lParams);
     }
-    lpBuffer->SetState(reinterpret_cast<const renderengine::BlendState*>(mpBlendState));
+    lpBuffer->SetState(mpBlendState);
     const BrnReplays::BaseSerialiser::EMode leReplayMode = mpGuiModuleSerialiser->GetMode();
     if (leReplayMode == BrnReplays::BaseSerialiser::E_MODE_PLAYING_PREPARING ||
         leReplayMode == BrnReplays::BaseSerialiser::E_MODE_PLAYING ||
@@ -644,159 +649,165 @@ void AboveCarRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
     lpBuffer->EndRendering();
     if (miAboveCarRendererPM >= 0) CgsDev::PerfMonCpu::StopMonitor(miAboveCarRendererPM);
 }
-// ARTIST8245BF28; DecFIGS BrnAboveCarRenderer.{h,cpp} and BrnGuiUnity locals.
-// Required canonical declarations are listed in BankingScores.review.md.
+// ARTIST 0x8245BF28 (DWARF BrnAboveCarRenderer.cpp:997..:1176; _compile/BrnGuiCustomRendererUnity.cpp): the score banking
+// labels that fly to their HUD target. Locals and statement order follow DWARF; ARTIST's pseudocode and the PS3 line sequence
+// give the shape (the showtime / time-extension test first, the else arm last, one inlined Im2dTransform::Construct).
 void AboveCarRenderer::RenderBankingScores(CgsGui::ImRendererSet* lpImRenderers)
 {
-    const s32 liMode = mpGuiCache->GetGameMode();
-    if (liMode != 2 && liMode != 16 && liMode != 3)
+    if (BrnGameState::GameStateModuleIO::IsShowtimeGameMode(mpGuiCache->GetGameMode()) || mpGuiCache->GetGameMode() == 3)
     {
-        maBankingScores.Clear();
-        mbTimeExtensionPending = false;
-        return;
-    }
-
-    const CgsResource::SafeResourceHandle<CgsResource::Font> lpSavedFont = mTextObject.mpFont;
-    mTextObject.mpFont = mpScoreFont;
-    mTextObject.mfFontHeight = 0.5f; //82F257B8 KF_SCORE_FONT_SIZE_3D
-    mTextObject.mbDropShadow = true;
-    mTextObject.mTextColour = mpLanguageManager->GetCurrentLanguage() == 16
-        ? rw::RGBA(255, 180, 0, 255) : rw::RGBA(255, 255, 255, 255); //82F25BA8/82F25BA4
-    mTextObject.mv2TopLeft.x = -1280.0f; mTextObject.mv2TopLeft.y = -0.5f;
-    mTextObject.mv2BottomRight.x = 1280.0f; mTextObject.mv2BottomRight.y = 720.0f; //82FB35C0, CRT82C51BE4
-    mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
-
-    CgsGraphics::Camera& lrCamera = lpImRenderers->mCamera;
-    const f32 lfNearClipPlane = lrCamera.GetNearClipPlane(); //ARTIST camera+15C (DWARF BrnAboveCarRenderer.cpp:1033)
-    lrCamera.SetNearClipPlane(lfNearClipPlane * 1.1f); // 0x82F257E4
-    CGS_ASSERT_AT((maBankingScores.GetCount() != CgsContainers::Array<BankingScore,6>::KI_UNCONSTRUCTED),
-               "Array used before Construct/Clear was called", CGS_ARTIST_FILE_CGSARRAY_H, 336);
-    u32 luCount = maBankingScores.GetLength();
-    if (luCount)
-    {
-        CgsGraphics::Im2dRenderBuffer* lpIm2d = lpImRenderers->mpIm2dRenderBuffer;
-        lpIm2d->BeginRendering();
-        lpIm2d->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone); //83010F3C
-        lpIm2d->SetState(reinterpret_cast<const renderengine::BlendState*>(mpBlendState));
-        lpIm2d->SetTexture(CgsGraphics::ImRendererBase::GetStateLibrary().mpTexture_White); //83010F58, real shared white raster
-        CgsGraphics::Im2dTransform lTransform;
-        lTransform.mOriginXYZ.Set(-1.0f, 1.0f, 0.0f, 0.0f);
-        lTransform.mRightUp.Set(2.0f/1280.0f, 0.0f, 0.0f, -2.0f/720.0f);
-        lTransform.mColourShift.Set(0.0f, 0.0f, 0.0f, 0.0f);
-        lTransform.mColourScale.Set(1.0f, 1.0f, 1.0f, 1.0f);
-        lpIm2d->SetTransform(lTransform); //raw VMX oracle pins all16 lanes
-        mTextObject.mfFontHeight = 20.0f; //82F257C0 KF_SCORE_FONT_SIZE_2D
-        mTextObject.mv2BottomRight.x = 1280.0f; mTextObject.mv2BottomRight.y = 720.0f;
+        CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer = lpImRenderers->mpIm2dRenderBuffer;             // :1008
+        const CgsGraphics::Camera* lpCamera = &lpImRenderers->mCamera;                                     // :1009
+        CgsUnicode::CgsUtf8 lacBuffer[32];                                                                   // :1011
+        CgsResource::SafeResourceHandle<CgsResource::Font> lpOldFont = mTextObject.mpFont;                  // :1014
+        mTextObject.mpFont = mpScoreFont;
+        mTextObject.mfFontHeight = KF_SCORE_FONT_SIZE_3D;
+        mTextObject.mbDropShadow = true;
+        if (mpLanguageManager->GetCurrentLanguage() == CgsLanguage::E_LANGUAGE_JAPANESE)
+            mTextObject.mTextColour = K_SCORE_JAPANESE_FONT_COLOUR;
+        else
+            mTextObject.mTextColour = K_SCORE_FONT_COLOUR;
+        mTextObject.mv2TopLeft.Set(-K_V2D_SCREEN_SIZE.X().GetFloat(), -KF_SCORE_FONT_SIZE_3D);
+        mTextObject.mv2BottomRight.Set(K_V2D_SCREEN_SIZE.X().GetFloat(), K_V2D_SCREEN_SIZE.Y().GetFloat());
         mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
 
-        for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
+        float lfNearClipPlane = lpImRenderers->mCamera.GetNearClipPlane();                                   // :1033
+        lpImRenderers->mCamera.SetNearClipPlane(KF_SCORE_RENDERING_Z_FUDGE * lfNearClipPlane);
+
+        uint32_t liIndex = 0;                                                                                // :1036
+        uint32_t liEndIndex = maBankingScores.GetLength();                                                   // :1037
+        if (maBankingScores.GetLength() != 0)
         {
-            BankingScore& lrScore = maBankingScores.GetItem(luIndex);
-            const f32 lfTargetX = lrScore.mbIsRoadRageTimeExtension
-                ? -620.0f : KF_SCORE_BANKING_SHOWTIME_TARGET_X; //82F257D4/82FB2E60
-            const f32 lfTargetY = lrScore.mbIsRoadRageTimeExtension
-                ? 200.0f : 140.0f; //82F257DC/82F257D8
-            const f32 lfSpeed = lrScore.mbIsRoadRageTimeExtension
-                ? 0.05f : 0.05f; //82F257CC/82F257C8; separate original constants
-            const Vector3 lvWorld = lrScore.mv3OriginalWorldSpacePosition;
-            // ARTIST compares abs XYZ with FLT_EPSILON; w is replaced with x.
-            if (std::fabs(lvWorld.mV.x) > 1.1920928955078125e-7f ||
-                std::fabs(lvWorld.mV.y) > 1.1920928955078125e-7f ||
-                std::fabs(lvWorld.mV.z) > 1.1920928955078125e-7f)
+            lpIm2dRenderBuffer->BeginRendering();
+            lpIm2dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+            lpIm2dRenderBuffer->SetState(mpBlendState);
+            lpIm2dRenderBuffer->SetTexture(CgsGraphics::ImRendererBase::GetStateLibrary().mpTexture_White);
+
+            CgsGraphics::Im2dTransform lTransform;                                                           // :1050
+            lTransform.Construct(rw::math::vpu::Vector2(-1.0f, 1.0f),
+                                 rw::math::vpu::Vector2(2.0f / K_V2D_SCREEN_SIZE.X().GetFloat(), 0.0f),
+                                 rw::math::vpu::Vector2(0.0f, -2.0f / K_V2D_SCREEN_SIZE.Y().GetFloat()),
+                                 0.0f,
+                                 rw::math::vpu::Vector4(0.0f, 0.0f, 0.0f, 0.0f),
+                                 rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f));
+            lpIm2dRenderBuffer->SetTransform(lTransform);
+
+            mTextObject.mfFontHeight = KF_SCORE_FONT_SIZE_2D;
+            mTextObject.mv2BottomRight.Set(K_V2D_SCREEN_SIZE.X().GetFloat(), K_V2D_SCREEN_SIZE.Y().GetFloat());
+            mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
+
+            for (liIndex = 0; liIndex < liEndIndex; ++liIndex)
             {
-                Vector2& lvScreen = lrScore.mv2ScreenSpacePosition;
-                if (BrnDirector::Camera::Utils::ProjectWorldSpacePointToScreen(
-                        lrCamera.GetViewProjectionMatrix(), lvWorld, lvScreen) &&
-                    lvScreen.mV.x >= -0.9f && lvScreen.mV.x <= 0.9f &&
-                    lvScreen.mV.y >= -1.0f && lvScreen.mV.y <= 1.0f)
+                BankingScore* lpScore = &maBankingScores.GetItem(liIndex);                                   // :1067
+                float lfTargetX;                                                                             // :1068
+                float lfTargetY;                                                                             // :1069
+                float lfBankingSpeed;                                                                        // :1070
+                if (lpScore->mbIsRoadRageTimeExtension)
                 {
-                    lvScreen.mV.x *= 1280.0f;
-                    // Separate vector operations in ARTIST: add, mul, mul, sub.
-                    lvScreen.mV.y = ((lvScreen.mV.y + 1.0f) * 0.5f) * 720.0f - 10.0f;
+                    lfTargetX = KF_SCORE_BANKING_ROAD_RAGE_TARGET_X;
+                    lfTargetY = KF_SCORE_BANKING_ROAD_RAGE_TARGET_Y;
+                    lfBankingSpeed = KF_SCORE_BANKING_SPEED_ROAD_RAGE;
                 }
                 else
                 {
-                    lvScreen.mV.x = lfTargetX;
-                    lvScreen.mV.y = lfTargetY;
+                    lfTargetX = KF_SCORE_BANKING_SHOWTIME_TARGET_X;
+                    lfTargetY = KF_SCORE_BANKING_SHOWTIME_TARGET_Y;
+                    lfBankingSpeed = KF_SCORE_BANKING_SPEED_SHOWTIME;
                 }
-                lrScore.mv3OriginalWorldSpacePosition.SetZero(); //83018100
-            }
 
-            CgsResource::CgsUtf8 lauText[32];
-            if (lrScore.miComboBonus > 0)
-            {
-                mTextObject.mbMultiLine = 1;
-                char lacAmount[32];
-                char lacCombo[32];
-                mpLanguageManager->FormatCurrencyString(
-                    reinterpret_cast<CgsUnicode::CgsUtf8*>(lacAmount), lrScore.miBaseScore + lrScore.miComboBonus, 32);
-                CgsCore::SnPrintf(lacCombo, 32, "%d", lrScore.miComboBonus / 1000); //82F257E8
-                lacCombo[31] = 0;
-                const CgsResource::CgsUtf8* lpFormat = mpLanguageManager->FindString("SHOWTIME_COMBO"); //82F257F0
-                CgsUnicode::UnicodeBuffer lCombo;
-                CgsUnicode::UnicodeBuffer lAmount;
-                lCombo.Convert(reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacCombo));
-                lAmount.Convert(reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacAmount));
-                const CgsUnicode::CgsUtf8* lapArgs[2] = {lCombo.GetBuffer(), lAmount.GetBuffer()};
-                CgsUnicode::_Print(lauText, lpFormat, 32, lapArgs, 2);
-            }
-            else if (lrScore.mbIsRoadRageTimeExtension)
-            {
-                char lacSeconds[32];
-                CgsCore::SnPrintf(lacSeconds, 32, "%d", lrScore.miBaseScore);
-                lacSeconds[31] = 0;
-                const CgsResource::CgsUtf8* lpFormat = mpLanguageManager->FindString("TIME_EXTENSION_SECONDS"); //82F257F4
-                CgsUnicode::UnicodeBuffer lSeconds;
-                lSeconds.Convert(reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacSeconds));
-                const CgsUnicode::CgsUtf8* lapArgs[1] = {lSeconds.GetBuffer()};
-                CgsUnicode::_Print(lauText, lpFormat, 32, lapArgs, 1);
-            }
-            else
-            {
-                mpLanguageManager->FormatCurrencyString(
-                    lauText, lrScore.miBaseScore, 32);
-            }
+                if (!rw::math::vpu::IsZero(lpScore->mv3OriginalWorldSpacePosition))
+                {
+                    bool lbInFrontOfCamera = BrnDirector::Camera::Utils::ProjectWorldSpacePointToScreen(      // :1088
+                        lpCamera->GetViewProjectionMatrix(), lpScore->mv3OriginalWorldSpacePosition,
+                        lpScore->mv2ScreenSpacePosition);
+                    if (lbInFrontOfCamera &&
+                        // The bounds: -0.9f 0x8200D5A4, 0.9f 0x82005450, -1.0f 0x820037C8, 1.0f 0x82001C98 (ARTIST 0x8245C27C..0x8245C114).
+                        lpScore->mv2ScreenSpacePosition.X() >= -0.9f && lpScore->mv2ScreenSpacePosition.X() <= 0.9f &&
+                        lpScore->mv2ScreenSpacePosition.Y() >= -1.0f && lpScore->mv2ScreenSpacePosition.Y() <= 1.0f)
+                    {
+                        lpScore->mv2ScreenSpacePosition.X() *= K_V2D_SCREEN_SIZE.X();
+                        lpScore->mv2ScreenSpacePosition.Y() = ((lpScore->mv2ScreenSpacePosition.Y() + 1.0f) * 0.5f) * K_V2D_SCREEN_SIZE.Y();
+                        lpScore->mv2ScreenSpacePosition.Y() -= 10.0f;   // 0x82004A20 (ARTIST 0x8245C268)
+                    }
+                    else
+                    {
+                        lpScore->mv2ScreenSpacePosition.X() = lfTargetX;
+                        lpScore->mv2ScreenSpacePosition.Y() = lfTargetY;
+                    }
+                    lpScore->mv3OriginalWorldSpacePosition = CgsCore::K_V3D_ZERO;
+                }
 
-            const f32 lfDeltaX = lfTargetX - lrScore.mv2ScreenSpacePosition.mV.x;
-            const f32 lfDeltaY = lfTargetY - lrScore.mv2ScreenSpacePosition.mV.y;
-            mTextObject.mpUtf8String = lauText;
-            // fmuls x*x then fmadds y*y+x*x; fsel clamps include unordered FP.
-            const Vector4 y(lfDeltaY, lfDeltaY, lfDeltaY, lfDeltaY);
-            const f32 xx = lfDeltaX * lfDeltaX;
-            const Vector4 x2(xx, xx, xx, xx);
-            const f32 lfDistanceSquared = Vector4(__vmaddfp(y.mV, y.mV, x2.mV)).GetX().GetFloat();
-            f32 lfFade = lfDistanceSquared / (90.0f*90.0f); //82F257E0
-            lfFade = -lfFade >= 0.0f ? 0.0f : lfFade;
-            lfFade = 1.0f-lfFade >= 0.0f ? lfFade : 1.0f;
-            const u8 luAlpha = static_cast<u8>(lfFade * 255.0f); //82010C20, fctidz
-            if (mTextObject.mbAutosize) mTextObject.CalculateAutosizing();
-            mTextObject.mv2TopLeft.x = lrScore.mv2ScreenSpacePosition.mV.x; mTextObject.mv2TopLeft.y = lrScore.mv2ScreenSpacePosition.mV.y;
-            mTextObject.mfStringWidth = mTextObject.mpFont->GetStringWidth(mTextObject.mpUtf8String);
-            if (mTextObject.mbAutosize) mTextObject.CalculateAutosizing();
-            mTextObject.mTextColour.SetAlpha(luAlpha);
+                if (lpScore->miComboBonus > 0)
+                {
+                    mTextObject.mbMultiLine = true;
+                    CgsUnicode::CgsUtf8 laScoreString[32];                                                   // :1117
+                    mpLanguageManager->FormatCurrencyString(laScoreString, lpScore->miBaseScore + lpScore->miComboBonus, 32);
+                    char lacComboBonus[32];                                                                  // :1120
+                    CgsCore::SnPrintf(lacComboBonus, 32, "%d", lpScore->miComboBonus / KI_SCORE_BONUS_FOR_COMBO_CRASH);
+                    lacComboBonus[31] = 0;                                                                   // ARTIST 0x8245C570: stb 0, 0x7f(r1)
+                    const CgsUnicode::CgsUtf8* lpComboString = mpLanguageManager->FindString(KPC_SHOWTIME_COMBO);   // :1124
+                    CgsUnicode::UnicodeBuffer lCombo;
+                    CgsUnicode::UnicodeBuffer lAmount;
+                    // DWARF types lacComboBonus char[32] (:1120) while UnicodeBuffer::Convert takes the UTF-8 type; ARTIST 0x8245C584 passes the one buffer.
+                    lCombo.Convert(reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacComboBonus));
+                    lAmount.Convert(laScoreString);
+                    const CgsUnicode::CgsUtf8* lapArgs[2] = {lCombo.GetBuffer(), lAmount.GetBuffer()};
+                    CgsUnicode::_Print(lacBuffer, lpComboString, 32, lapArgs, 2);
+                }
+                else if (lpScore->mbIsRoadRageTimeExtension)
+                {
+                    char lacScore[32];                                                                       // :1131
+                    CgsCore::SnPrintf(lacScore, 32, "%d", lpScore->miBaseScore);
+                    lacScore[31] = 0;                                                                        // ARTIST 0x8245C5EC: stb 0, 0x7f(r1)
+                    const CgsUnicode::CgsUtf8* lpSecondsString = mpLanguageManager->FindString(KPC_TIME_EXTENSION_SECONDS);   // :1135
+                    CgsUnicode::UnicodeBuffer lSeconds;
+                    // DWARF types lacScore char[32] (:1131); the same char buffer view as lacComboBonus above (ARTIST 0x8245C600).
+                    lSeconds.Convert(reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacScore));
+                    const CgsUnicode::CgsUtf8* lapArgs[1] = {lSeconds.GetBuffer()};
+                    CgsUnicode::_Print(lacBuffer, lpSecondsString, 32, lapArgs, 1);
+                }
+                else
+                {
+                    mpLanguageManager->FormatCurrencyString(lacBuffer, lpScore->miBaseScore, 32);
+                }
 
-            mpTextRenderer->RenderString(lpIm2d, mTextObject);
-            mTextObject.mbMultiLine = 0;
-            // bgt tests: unordered deltas follow the erase branch in ARTIST.
-            if (!(std::fabs(lfDeltaX) > 5.0f) && !(std::fabs(lfDeltaY) > 5.0f)) //82F257C4
-            {
-                maBankingScores.EraseFast(luIndex);
-                --luIndex;
-                --luCount;
+                float lfDiffX = lfTargetX - lpScore->mv2ScreenSpacePosition.X();                           // :1145
+                float lfDiffY = lfTargetY - lpScore->mv2ScreenSpacePosition.Y();                           // :1146
+                float lfDistanceSq = lfDiffX * lfDiffX + lfDiffY * lfDiffY;                                // :1147
+                float lfAlpha = rw::math::fpu::Clamp(lfDistanceSq / (KF_SCORE_FADE_DISTANCE * KF_SCORE_FADE_DISTANCE), 0.0f, 1.0f);   // :1148
+                // 255.0f is 0x82010C20 (ARTIST 0x8245C258).
+                uint8_t lu8Alpha = static_cast<uint8_t>(lfAlpha * 255.0f);                                // :1149
+
+                mTextObject.SetText(lacBuffer);
+                mTextObject.mv2TopLeft.Set(lpScore->mv2ScreenSpacePosition.X(), lpScore->mv2ScreenSpacePosition.Y());
+                mTextObject.SetStringWidth(mTextObject.mpFont->GetStringWidth(mTextObject.GetText()));
+                mTextObject.mTextColour.SetAlpha(lu8Alpha);
+                mpTextRenderer->RenderString(lpIm2dRenderBuffer, mTextObject);
+                mTextObject.mbMultiLine = false;
+
+                if (rw::math::fpu::Abs(lfDiffX) > KF_SCORE_BANKING_TOLERANCE || rw::math::fpu::Abs(lfDiffY) > KF_SCORE_BANKING_TOLERANCE)
+                {
+                    lpScore->mv2ScreenSpacePosition.X() += lfDiffX * lfBankingSpeed;
+                    lpScore->mv2ScreenSpacePosition.Y() += lfDiffY * lfBankingSpeed;
+                }
+                else
+                {
+                    maBankingScores.EraseFast(liIndex--);
+                    --liEndIndex;
+                }
             }
-            else
-            {
-                const f32 lfStepX = lfDeltaX * lfSpeed;
-                const f32 lfStepY = lfDeltaY * lfSpeed;
-                lrScore.mv2ScreenSpacePosition.mV.x += lfStepX;
-                lrScore.mv2ScreenSpacePosition.mV.y += lfStepY;
-            }
+            lpIm2dRenderBuffer->EndRendering();
         }
-        lpIm2d->EndRendering();
+
+        mTextObject.mpFont = lpOldFont;
+        mTextObject.mbDropShadow = false;
+        lpImRenderers->mCamera.SetNearClipPlane(lfNearClipPlane);
     }
-    mTextObject.mpFont = lpSavedFont;
-    mTextObject.mbDropShadow = false;
-    lrCamera.SetNearClipPlane(lfNearClipPlane);
+    else
+    {
+        maBankingScores.Clear();
+        mbTimeExtensionPending = false;
+    }
 }
 
 }

@@ -1,5 +1,8 @@
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"
 
+// CgsCoreConstants.cpp:35. ARTIST 0x83018100, dynamically initialised at 0x82C6CE40 (ahead of the KF_ constants' initialisers, 0x82C6D0C0).
+const rw::math::vpu::Vector3 CgsCore::K_V3D_ZERO(0.0f, 0.0f, 0.0f);
+
 // CgsCoreConstants.cpp:51 (DWARF; literal as LegacySrc CgsCoreConstants.h:56 spells it).
 const f32 CgsCore::KF_MILES_TO_METRES = 1609.344f;
 

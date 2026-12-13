@@ -184,10 +184,10 @@ inline Vector3::Vector3(VecFloatRef<XSRC_INDEX> x,
                         VecFloatRef<YSRC_INDEX> y,
                         VecFloatRef<ZSRC_INDEX> z)
 {
-    // mV(_asmCreateVectorAxis<XSRC,YSRC,ZSRC>(x.mV, y.mV, z.mV)).
-    mV.v[0] = x.mV.v[XSRC_INDEX];
-    mV.v[1] = y.mV.v[YSRC_INDEX];
-    mV.v[2] = z.mV.v[ZSRC_INDEX];
+    // mV(_asmCreateVectorAxis<XSRC,YSRC,ZSRC>(x.mV, y.mV, z.mV)): the form of Set(...) above. A lane-by-lane copy gave
+    // scalar stfs / lvx; ARTIST GetSizeOnScreen 0x82221918 builds the eight AABB corners with vperm through the
+    // 00010203 14151617 control (0x82CDA350).
+    mV = _asmCreateVectorAxis<XSRC_INDEX, YSRC_INDEX, ZSRC_INDEX>(x.mV, y.mV, z.mV);
 }
 
 template<class T>

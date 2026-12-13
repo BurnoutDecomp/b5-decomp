@@ -598,8 +598,10 @@ namespace vpu
     //
     // __forceinline: ARTIST keeps no out-of-line Matrix44Affine Inverse (the universe holds none; 0x825B2628 is the
     // 4x4 Matrix44 one) and expands it at every caller (GetFrustumPerspectiveVertices 0x827E70E0, MotionBlurState::Update
-    // 0x823F8490 four times); under plain inline the XDK keeps it a call. always_inline in the SDK (LegacySrc rwmath 1.02.00
-    // matrix44affine_operation_inline.h:471 spells the one-argument form `inline __attribute__ ((always_inline))`).
+    // 0x823F8490 four times); under plain inline the XDK keeps it a call. SOURCE EVIDENCE for the directive (D19 amendment):
+    // the SDK declares both forms always_inline: LegacySrc rwmath 1.02.00 matrix44affine_operation.h:106 declares the
+    // two-argument form `inline __attribute__ ((always_inline))` and matrix44affine_operation_inline.h:471 defines the
+    // one-argument form with the same attribute; __forceinline is the XDK's spelling of that keyword.
     // The locals take the names of DWARF's _compile/BrnGraphicsUnity.cpp:751..:903 entry of this function (every block is the
     // preprocessed macro text at matrix44affine_operation_inline.h:488 of the PS3 build): temp_inverse_crossYZ / ZX / XY, the
     // dot product's `det`, splattedAxis / reciprocal / estimate / secondEstimate / vOne, temp0..temp3 and temp_inverse_x / y / z,

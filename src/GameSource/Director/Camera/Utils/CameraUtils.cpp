@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "rw/math/fpu/scalar_operation.h"            // Tan / IsZero
 #include "rw/math/vpu/vector3_operation.h"           // Subtract / Normalize / IsZero
+#include "rw/math/vpu/vector2_operation.h"           // operator*= / operator- (GetSizeOnScreen, DWARF CameraUtils.cpp:110)
 #include "rw/math/vpu/matrix44affine_operation.h"    // Mult / TransformPoint /
                                                      //   InverseOfMatrixWithOrthonormal3x3
 #define CGS_ARTIST_CAMERAUTILS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\camera\\Utils/CameraUtils.h"
@@ -1270,72 +1271,67 @@ Vector2 GetSizeOnScreen(Matrix44Affine lCameraToWorld,
                         Matrix44Affine lAABBToWorld,
                         AABBox lAABB)
 {
-    // DWARF CameraUtils.cpp:57..:65 / :81 / :110: lWidthToZRatio, lHeightToZRatio, lWorldToCamera, lAABBToCamera,
-    // lScreenMin, lScreenMax, liLoop, lAABBPoints, lScreenPos.
-    // The frustum half-extents at unit depth.
-    const f32 lWidthToZRatio  = rw::math::fpu::Tan(lHorizontalFOVDegs * KF_HALF_DEGS_TO_RADS);
-    const f32 lHeightToZRatio = lWidthToZRatio / lAspectRatio;
+    // DWARF _compile/BrnDirectorUnity.cpp:7285..:7405 (CameraUtils.cpp:57..:110): lWidthToZRatio, lHeightToZRatio,
+    // lWorldToCamera, lAABBToCamera, lScreenMin, lScreenMax, liLoop, lAABBPoints, lScreenPos, and the call list
+    // operator*, operator/, GetVecFloat_Half, Tan, InverseOfMatrixWithOrthonormal3x3, Mult, Vector2::Vector2 x2,
+    // Vector3::Vector3 x8, TransformPoint, Vector3::GetZ, VecFloat::VecFloat, IsZero<VectorAxisZ>, operator*<Z>,
+    // operator/<X / Y>, operator*=, VecFloatRef<X / Y>::operator=, Min / Max<VecFloatRefX / Y>, operator-.
+    // ARTIST 0x82221970..0x82221998: the half-angle is lHorizontalFOVDegs * DEGREES_TO_RADIANS (0x82001744) * 0.5 into XMVectorTan.
+    const VecFloat lWidthToZRatio = rw::math::vpu::Tan(lHorizontalFOVDegs * rw::math::fpu::DEGREES_TO_RADIANS * rw::math::vpu::GetVecFloat_Half());
+    const VecFloat lHeightToZRatio = lWidthToZRatio / lAspectRatio;
 
-    // The subject's frame, expressed in the camera's. The console open-codes the transpose
-    // and the negated-position cascade; that is exactly this composition, and the rw helper
-    // documents the same X360 shape.
     const Matrix44Affine lWorldToCamera = rw::math::vpu::InverseOfMatrixWithOrthonormal3x3(lCameraToWorld);
     const Matrix44Affine lAABBToCamera = rw::math::vpu::Mult(lAABBToWorld, lWorldToCamera);
 
-    // The eight corners. The console emits them in the order
-    // (max,max,max) (min,max,max) (max,min,max) (min,min,max) (max,max,min) (min,max,min)
-    // (max,min,min) (min,min,min); the order cannot matter to a min/max reduction, so it is
-    // written here as the readable three-bit enumeration.
-    Vector3 lAABBPoints[8];
-    for (s32 liLoop = 0; liLoop < 8; ++liLoop)
+    // The seeds are rwmath's own constants: ARTIST loads 0x8200173C (MAX_FLOAT) and 0x82001738 (MIN_FLOAT) into the two
+    // Vector2 constructors (the max accumulator starts at MIN_FLOAT, the smallest positive normal: the console's own
+    // behaviour, reproduced).
+    Vector2 lScreenMin(rw::math::fpu::MAX_FLOAT, rw::math::fpu::MAX_FLOAT);
+    Vector2 lScreenMax(rw::math::fpu::MIN_FLOAT, rw::math::fpu::MIN_FLOAT);
+    int liLoop;   // DWARF CameraUtils.cpp:65, shared by both loops
+
+    // The eight corners in ARTIST's order (PS3 CameraUtils.cpp:86..:93): bit 0 picks the x bound (set = min), bit 1 y,
+    // bit 2 z: (max,max,max) (min,max,max) (max,min,max) (min,min,max) (max,max,min) (min,max,min) (max,min,min) (min,min,min).
+    Vector3 lAABBPoints[8] =
     {
-        lAABBPoints[liLoop].mV.x = ((liLoop & 1) != 0) ? lAABB.mMax.mV.x : lAABB.mMin.mV.x;
-        lAABBPoints[liLoop].mV.y = ((liLoop & 2) != 0) ? lAABB.mMax.mV.y : lAABB.mMin.mV.y;
-        lAABBPoints[liLoop].mV.z = ((liLoop & 4) != 0) ? lAABB.mMax.mV.z : lAABB.mMin.mV.z;
-        lAABBPoints[liLoop].mV.w = 0.0f;
+        Vector3(lAABB.mMax.X(), lAABB.mMax.Y(), lAABB.mMax.Z()),
+        Vector3(lAABB.mMin.X(), lAABB.mMax.Y(), lAABB.mMax.Z()),
+        Vector3(lAABB.mMax.X(), lAABB.mMin.Y(), lAABB.mMax.Z()),
+        Vector3(lAABB.mMin.X(), lAABB.mMin.Y(), lAABB.mMax.Z()),
+        Vector3(lAABB.mMax.X(), lAABB.mMax.Y(), lAABB.mMin.Z()),
+        Vector3(lAABB.mMin.X(), lAABB.mMax.Y(), lAABB.mMin.Z()),
+        Vector3(lAABB.mMax.X(), lAABB.mMin.Y(), lAABB.mMin.Z()),
+        Vector3(lAABB.mMin.X(), lAABB.mMin.Y(), lAABB.mMin.Z())
+    };
+
+    for (liLoop = 0; liLoop < 8; ++liLoop)
+    {
+        lAABBPoints[liLoop] = rw::math::vpu::TransformPoint(lAABBPoints[liLoop], lAABBToCamera);
     }
 
-    // The screen-space bounds. See the ⚠️⚠️ banner for the max seed.
-    // The three bounds are rwmath's own constants (the original wrote rw::math::MIN_FLOAT / MAX_FLOAT / EPSILON), read at
-    // their uses: the Director unit's table at 0x82001738 holds MIN_FLOAT, MAX_FLOAT ... EPSILON, and this function loads
-    // 0x8200173C (MAX_FLOAT), 0x82001738 (MIN_FLOAT) and 0x82001770 (EPSILON) from it. The bounds are DWARF's lScreenMin /
-    // lScreenMax (Vector2, CameraUtils.cpp:62 / :63).
-    Vector2 lScreenMin;
-    Vector2 lScreenMax;
-    lScreenMin.mV.x = rw::math::fpu::MAX_FLOAT;
-    lScreenMin.mV.y = rw::math::fpu::MAX_FLOAT;
-    lScreenMax.mV.x = rw::math::fpu::MIN_FLOAT;
-    lScreenMax.mV.y = rw::math::fpu::MIN_FLOAT;
-
-    for (s32 liLoop = 0; liLoop < 8; ++liLoop)
+    for (liLoop = 0; liLoop < 8; ++liLoop)
     {
-        const Vector3 lCornerInCameraSpace =
-            rw::math::vpu::TransformPoint(lAABBToCamera, lAABBPoints[liLoop]);
-
-        if (!(std::fabs(lCornerInCameraSpace.mV.z) > rw::math::fpu::EPSILON))
+        // The `> EPSILON` test is on |z| (0x82001770): a corner behind the camera is projected, not rejected.
+        if (rw::math::vpu::IsZero(lAABBPoints[liLoop].GetZ(), VecFloat(rw::math::fpu::EPSILON)))
         {
             continue;
         }
 
-        // The perspective divide, then the console's 0.5 scale: the result is the fraction of
-        // the screen the corner sits at, so the returned size is directly comparable with the
-        // authored mfTargetSubjectXSize/YSize (both are 0..1 screen fractions).
+        // DWARF lists operator*<VectorAxisZ>(VecFloat, VecFloatRef<Z>) and operator/<X / Y>(VecFloatRef, VecFloat) here, so the
+        // product keeps the ratio first. ARTIST 0x82221CE4 / 0x82221D44 put the splatted z in vA (D18, recorded, 77.6 -> 78.1
+        // with `Z() * ratio`, which is not the call DWARF names). The 0.5 scale is the one operator*= (GetVecFloat_Half).
         Vector2 lScreenPos;
-        lScreenPos.mV.x = (lCornerInCameraSpace.mV.x / (lCornerInCameraSpace.mV.z * lWidthToZRatio)) * 0.5f;
-        lScreenPos.mV.y = (lCornerInCameraSpace.mV.y / (lCornerInCameraSpace.mV.z * lHeightToZRatio)) * 0.5f;
+        lScreenPos.X() = lAABBPoints[liLoop].X() / (lWidthToZRatio * lAABBPoints[liLoop].Z());
+        lScreenPos.Y() = lAABBPoints[liLoop].Y() / (lHeightToZRatio * lAABBPoints[liLoop].Z());
+        lScreenPos *= rw::math::vpu::GetVecFloat_Half();
 
-        if (lScreenMin.mV.x > lScreenPos.mV.x) { lScreenMin.mV.x = lScreenPos.mV.x; }
-        if (lScreenMin.mV.y > lScreenPos.mV.y) { lScreenMin.mV.y = lScreenPos.mV.y; }
-        if (lScreenMax.mV.x < lScreenPos.mV.x) { lScreenMax.mV.x = lScreenPos.mV.x; }
-        if (lScreenMax.mV.y < lScreenPos.mV.y) { lScreenMax.mV.y = lScreenPos.mV.y; }
+        lScreenMin.X() = rw::math::vpu::Min(lScreenPos.X(), lScreenMin.X());
+        lScreenMin.Y() = rw::math::vpu::Min(lScreenPos.Y(), lScreenMin.Y());
+        lScreenMax.X() = rw::math::vpu::Max(lScreenPos.X(), lScreenMax.X());
+        lScreenMax.Y() = rw::math::vpu::Max(lScreenPos.Y(), lScreenMax.Y());
     }
 
-    Vector2 lSize;
-    lSize.mV.x = lScreenMax.mV.x - lScreenMin.mV.x;
-    lSize.mV.y = lScreenMax.mV.y - lScreenMin.mV.y;
-    lSize.mV.z = 0.0f;
-    lSize.mV.w = 0.0f;
-    return lSize;
+    return lScreenMax - lScreenMin;
 }
 
 // ----------------------------------------------------------------------------

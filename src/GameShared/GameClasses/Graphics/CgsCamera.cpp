@@ -324,6 +324,11 @@ namespace CgsGraphics
     // (0x827E728C..0x827E72D8) reads each direction, stores the translation into [index] and [index + 4]
     // (stvx128 0x827E72A0 / 0x827E72BC) and adds direction * lrNear / direction * lrFar (vmaddfp 0x827E72C0 /
     // 0x827E72D0).
+    //
+    // RECORDED DIFFERENCE (core r64, conductor ruling): the loop stays on DWARF's form, `tmpVec3 * VecFloat(lrNear)` (two
+    // VecFloat::VecFloat in the call list). The XDK fully unrolls the four-trip loop for it (708 B, 8.5) where ARTIST keeps the
+    // loop (0x827E728C..0x827E72D8); the float overload `tmpVec3 * lrNear` keeps the loop (560 B, 15.7) but is an operator DWARF
+    // does not list here, so it is not used.
     // ========================================================================
     void Camera::GetFrustumPerspectiveVertices(Vector3* frustumVerts) const
     {
