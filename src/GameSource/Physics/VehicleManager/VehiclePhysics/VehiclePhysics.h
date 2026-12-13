@@ -1662,6 +1662,18 @@ namespace Vehicle
         // PhysicalTrafficVehicle::OnChecked @0x8261E430 loads with one lvx128.
         const Vector3Plus& GetNormLinearVelocityMag() const { return mNormLinearVelocityMag; }
 
+        // DecFIGS VehiclePhysics.h:1509 / :1685, header-inline (no .cpp entry): lane x of the +0x1070 register.
+        // ARTIST UpdateSuspension 0x8261F6B8..0x8261F6D0 reads it as `lvx128` + `vspltw v0,v0,0` and writes it back
+        // with `vaddfp128` + `vrlimi128 mask 8` + `stvx128` (Vector4::SetX(VecFloat)).
+        VecFloat GetTimeSinceHardLanding() const
+        {
+            return mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.GetX();
+        }
+        void SetTimeSinceHardLanding(VecFloat lvfTime)
+        {
+            mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.SetX(lvfTime);
+        }
+
         // DecFIGS VehiclePhysics.h:1180/:1267/:1318. Breaker inlines all three
         // against their named members: HasAir at +0x1350 in SetCurrentCarInAirStatus,
         // PreviousControls at +0x1090 (mfHandBrake at +0x0C) in CheckForHandBreakTurns,

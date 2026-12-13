@@ -603,6 +603,16 @@ namespace Vehicle
     // the packed lanes through Vector4::operator[] (VecFloatRefIndex::operator=); every vperm above
     // is one such indexed store.
 
+    // DWARF Wheel.cpp:651..658 (lfAttemptedHeight :653; calls Vector3::SetY, GetMinSuspensionHeight,
+    // operator+<VectorAxisY>, Max<VecFloat>). ARTIST holds no out-of-line copy: VehiclePhysics::ApplyWheelWeight
+    // inlines it (0x825F7AB8..0x825F7AC8: vaddfp on the position's y splat, vmaxfp against the min height, vrlimi128
+    // mask 4 back into the position). The PS3 body (0x6BD360) is the same sequence.
+    void Wheel::MoveUpSuspension(VecFloat lfDisplacement)
+    {
+        const VecFloat lfAttemptedHeight = mPosition.GetY() + lfDisplacement;
+        mPosition.SetY(rw::math::vpu::Max(lfAttemptedHeight, GetMinSuspensionHeight()));
+    }
+
     // The attrib-driven pair read the record as a byte-addressed float array, same convention as
     // SimpleVehicleAttribs::SetupAttribs(handling) (offsets asm-exact; the name in each comment is
     // the schema's field name at that offset).

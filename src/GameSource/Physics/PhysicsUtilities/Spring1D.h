@@ -122,7 +122,16 @@ namespace BrnPhysics
         VecFloat GetResultantForce() const;
         VecFloat GetStiffness() const;
         VecFloat GetDamping() const;
-        VecFloat GetMass() const;
+        // DecFIGS Spring1D.h:76, header-inline (no .cpp entry): lane z of the stiffness / damping / mass / position
+        // register. ARTIST VehiclePhysics::ApplySuspensionForces reads it as `lvx128` + `vspltw v0,v0,2`
+        // (0x825D1F80 / 0x825D1F8C). VecFloatRef's constructor takes the register by non-const reference.
+        VecFloat GetMass() const
+        {
+            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference
+            // and this member is const (DWARF Spring1D.h:76), the same cast Vector2::GetX() makes for its register.
+            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ>(
+                const_cast<rw::math::vpu::VectorIntrinsic&>(mvStiffness_Damping_Mass_Position));
+        }
         VecFloat GetPosition() const;
         VecFloat GetVelocity() const;
 
@@ -137,7 +146,15 @@ namespace BrnPhysics
         // @0x825BF8C8: base+16, vrlimi mask 8 -> lane 0 (.x) of the velocity/accel/dampingF/springF vec.
         void SetVelocity(VecFloat lvVelocity);
 
-        VecFloat GetAcceleration() const;
+        // DecFIGS Spring1D.h:128, header-inline: lane y of the velocity / acceleration / damping force / spring force
+        // register (ARTIST 0x825D1F88 / 0x825D1F90: `lvx128 v13,r16,r14` + `vspltw v13,v13,1`).
+        VecFloat GetAcceleration() const
+        {
+            // const_cast: VecFloatRef's constructor (vec_float.h:74) takes the register by non-const reference
+            // and this member is const (DWARF Spring1D.h:128).
+            return rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY>(
+                const_cast<rw::math::vpu::VectorIntrinsic&>(mvVelocity_Acceleration_DampingForce_SpringForce));
+        }
 
     protected:
         VecFloat GetDampingForce() const;

@@ -3,9 +3,6 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsDebugUI.h"   // GetUI().AddWindow/RemoveWindow/IsWindowAdded
 #include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT
 
-#include <cmath>
-#include <vectorintrinsics.h>
-#include <ppcintrinsics.h>
 #define CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/B5PhysicsHandlingDebugComponent.cpp"
 // BrnPhysics::Vehicle::GripCurveDebugWindow -- the four ledger functions homed by the Vehicle-physics
 // group. Reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -14,46 +11,23 @@ namespace BrnPhysics
 {
 namespace Vehicle
 {
-    namespace
-    {
-        // ARTIST 825B4C14/18 and 825B94D0..9514 use native VMX.
-        f32 GripMaximum(f32 a, f32 b)
-        {
-            const __vector4 va = { a, a, a, a }, vb = { b, b, b, b };
-            return __vmaxfp(va, vb).x;
-        }
-        f32 GripMultiply(f32 a, f32 b)
-        {
-            const __vector4 va = { a, a, a, a }, vb = { b, b, b, b };
-            return __vmulfp(va, vb).x;
-        }
-
-        // Prepare uses scalar fsubs/fsel/fmuls and ceil after each curve's
-        // vector maximum. Those scalar operations are not VMX-flushed.
-        f32 InitialGripRange(f32 lfLongMax, f32 lfLatMax)
-        {
-            const f32 lfDifference = lfLongMax - lfLatMax;
-            const f32 lfMaximum = static_cast<f32>(__fsel(lfDifference, lfLongMax, lfLatMax));
-            return static_cast<f32>(std::ceil(lfMaximum * 1.2f));
-        }
-    }
-
     // ARTIST 825B9418 recomputes each graph from its own bound curve. Unlike
-    // the initial Prepare ranges, this update does not ceil the scaled maxima.
+    // the range getters, this update does not ceil the scaled maxima.
     void GripCurveDebugWindow::Update(f32 lfTimeStep, CgsDev::DebugUI::InputEvent leEvent)
     {
-        GripCurveDebugGraph* lapGraphs[] = { &mLongGripCurveGraph, &mLatGripCurveGraph };
-        for (s32 liGraph = 0; liGraph < 2; ++liGraph)
-        {
-            GripCurveDebugGraph* lpGraph = lapGraphs[liGraph];
-            const Vector4& lrCurve = lpGraph->GetGripCurve()->maGripVariables;
-            rw::math::vpu::Vector2 lRange;
-            lRange.mV.x = GripMultiply(GripMaximum(lrCurve.GetVector().x, lrCurve.GetVector().y), 1.2f);
-            lRange.mV.y = GripMultiply(GripMaximum(lrCurve.GetVector().z, lrCurve.GetVector().w), 1.2f);
-            // ARTIST vperm mask 82CDA350 is {A.x, B.y, A.x, A.x}.
-            lRange.mV.z = lRange.mV.w = lRange.mV.x;
-            lpGraph->SetRange(lRange);
-        }
+        // DWARF B5PhysicsHandlingDebugComponent.cpp:1853: one local, lRange, filled by Vector2::Set (the vperm
+        // against the 0x82CDA350 control) from two Max<VecFloat> results scaled by the 1.2f splat (0x82009B84).
+        rw::math::vpu::Vector2 lRange;
+        lRange.Set(rw::math::vpu::Max(mLongGripCurveGraph.GetGripCurve()->GetPeakSlipRatio(),
+                                      mLongGripCurveGraph.GetGripCurve()->GetFloorSlipRatio()) * 1.2f, // 0x82009B84
+                   rw::math::vpu::Max(mLongGripCurveGraph.GetGripCurve()->GetPeakCoefficient(),
+                                      mLongGripCurveGraph.GetGripCurve()->GetFallCoefficient()) * 1.2f); // 1.2f = 0x82009B84
+        mLongGripCurveGraph.SetRange(lRange);
+        lRange.Set(rw::math::vpu::Max(mLatGripCurveGraph.GetGripCurve()->GetPeakSlipRatio(),
+                                      mLatGripCurveGraph.GetGripCurve()->GetFloorSlipRatio()) * 1.2f, // 0x82009B84
+                   rw::math::vpu::Max(mLatGripCurveGraph.GetGripCurve()->GetPeakCoefficient(),
+                                      mLatGripCurveGraph.GetGripCurve()->GetFallCoefficient()) * 1.2f); // 1.2f = 0x82009B84
+        mLatGripCurveGraph.SetRange(lRange);
         CgsDev::DebugUI::Window::Update(lfTimeStep, leEvent);
     }
 
@@ -114,25 +88,27 @@ namespace Vehicle
         CGS_ASSERT_AT(lpLeftWheel->mpTireAttribs != 0, "mpLeftWheel->mpTireAttribs != NULL", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1742);
         CGS_ASSERT_AT(mpLeftWheel->mpTireAttribs != 0, "mpLeftWheel->mpTireAttribs != NULL", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1743);
 
-        const Wheel::TireAttribs* lpTireAttribs = mpLeftWheel->mpTireAttribs;
-        CGS_ASSERT_AT(lpTireAttribs != 0, "lpGripCurve != NULL", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1910);
-        const Wheel::TireGripCurve* lpLongGripCurve = &lpTireAttribs->mLongGripCurve;
-        mLongGripCurveGraph.Prepare(lpLongGripCurve);
+        // DWARF lists one local, lRange (B5PhysicsHandlingDebugComponent.cpp:1749): each graph reads the tire
+        // attribs through the left wheel again (ARTIST 0x825DB01C / 0x825DB024 reload mpLeftWheel->mpTireAttribs).
+        // The two "lpGripCurve != NULL" asserts of line 1910 (0x825DB004 / 0x825DB034) are the graph Prepare's own,
+        // inlined here: they did not leave this function.
+        mLongGripCurveGraph.Prepare(&mpLeftWheel->mpTireAttribs->GetLongGripCurve());
+        mLatGripCurveGraph.Prepare(&mpLeftWheel->mpTireAttribs->GetLatGripCurve());
 
-        const Wheel::TireGripCurve* lpLatGripCurve = &lpTireAttribs->mLatGripCurve;
-        CGS_ASSERT_AT(lpLatGripCurve != 0, "lpGripCurve != NULL", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1910);
-        mLatGripCurveGraph.Prepare(lpLatGripCurve);
-
-        const f32 lfCoefficientRange = GetCoefficientRange();
-        const f32 lfSlipRatioRange = GetSlipRatioRange();
-        rw::math::vpu::Vector2 lvGraphRange;
-        lvGraphRange.SetZero();
-        lvGraphRange.mV.x = lfSlipRatioRange;
-        lvGraphRange.mV.y = lfCoefficientRange;
-        mLongGripCurveGraph.SetRange(lvGraphRange);
-        mLatGripCurveGraph.SetRange(lvGraphRange);
+        // The arguments are evaluated right to left: ARTIST calls GetCoefficientRange (0x825DB054) first.
+        const rw::math::vpu::Vector2 lRange(GetSlipRatioRange(), GetCoefficientRange());
+        mLongGripCurveGraph.SetRange(lRange);
+        mLatGripCurveGraph.SetRange(lRange);
 
         CgsDev::DebugUI::Window::Prepare(340.0f, 550.0f, lpacWindowCaption, 0);
+    }
+
+    // GripCurveDebugGraph::Prepare (B5PhysicsHandlingDebugComponent.h:173), inlined into Window::Prepare on X360:
+    // the "lpGripCurve != NULL" assert (cpp line 1910, ARTIST 0x825DB004 / 0x825DB034) then the curve pointer store.
+    void GripCurveDebugGraph::Prepare(const Wheel::TireGripCurve* lpGripCurve)
+    {
+        CGS_ASSERT_AT(lpGripCurve != 0, "lpGripCurve != NULL", CGS_ARTIST_BRNGRIPCURVEDEBUGWINDOW_FILE, 1910);
+        mpGripCurve = lpGripCurve;
     }
 
     // Show @0x825B4B00: if currently hidden, add the window to the debug-UI stack (only if it is not
@@ -169,13 +145,12 @@ namespace Vehicle
     // (fsel(a-b,a,b) == max), scales by 1.2 and ceils.
     f32 GripCurveDebugWindow::GetSlipRatioRange()
     {
-        const Wheel::TireGripCurve* lpLong = mLongGripCurveGraph.GetGripCurve();
-        const Wheel::TireGripCurve* lpLat = mLatGripCurveGraph.GetGripCurve();
-        const f32 lfLongMax = GripMaximum(lpLong->maGripVariables.GetVector().x,
-                                          lpLong->maGripVariables.GetVector().y);
-        const f32 lfLatMax = GripMaximum(lpLat->maGripVariables.GetVector().x,
-                                         lpLat->maGripVariables.GetVector().y);
-        return InitialGripRange(lfLongMax, lfLatMax);
+        const f32 lfLongCurveRange = rw::math::vpu::Max(mLongGripCurveGraph.GetGripCurve()->GetPeakSlipRatio(),
+                                                        mLongGripCurveGraph.GetGripCurve()->GetFloorSlipRatio());
+        const f32 lfLatCurveRange = rw::math::vpu::Max(mLatGripCurveGraph.GetGripCurve()->GetPeakSlipRatio(),
+                                                       mLatGripCurveGraph.GetGripCurve()->GetFloorSlipRatio());
+        // 1.2f = 0x82009B84 (the same constant 0x825B4C14 loads).
+        return rw::math::vpu::Ceil(rw::math::vpu::Max(lfLongCurveRange, lfLatCurveRange) * 1.2f); // 0x82009B84
     }
 
     // GetCoefficientRange @0x825B4C90: the Y-axis (grip-coefficient) range for the graph. Same math as
@@ -183,13 +158,13 @@ namespace Vehicle
     // packed Vector4 maGripVariables.
     f32 GripCurveDebugWindow::GetCoefficientRange()
     {
-        const Wheel::TireGripCurve* lpLong = mLongGripCurveGraph.GetGripCurve();
-        const Wheel::TireGripCurve* lpLat = mLatGripCurveGraph.GetGripCurve();
-        const f32 lfLongMax = GripMaximum(lpLong->maGripVariables.GetVector().z,
-                                          lpLong->maGripVariables.GetVector().w);
-        const f32 lfLatMax = GripMaximum(lpLat->maGripVariables.GetVector().z,
-                                         lpLat->maGripVariables.GetVector().w);
-        return InitialGripRange(lfLongMax, lfLatMax);
+        // DWARF B5PhysicsHandlingDebugComponent.h:724 / :725: lfLongCurveRange, lfLatCurveRange (VecFloat maxima
+        // narrowed to float), then Max<float>, the 1.2f scale (0x82009B84) and the VecFloat Ceil.
+        const f32 lfLongCurveRange = rw::math::vpu::Max(mLongGripCurveGraph.GetGripCurve()->GetPeakCoefficient(),
+                                                        mLongGripCurveGraph.GetGripCurve()->GetFallCoefficient());
+        const f32 lfLatCurveRange = rw::math::vpu::Max(mLatGripCurveGraph.GetGripCurve()->GetPeakCoefficient(),
+                                                       mLatGripCurveGraph.GetGripCurve()->GetFallCoefficient());
+        return rw::math::vpu::Ceil(rw::math::vpu::Max(lfLongCurveRange, lfLatCurveRange) * 1.2f); // 0x82009B84
     }
 }
 }

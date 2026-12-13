@@ -74,7 +74,10 @@ namespace CgsDev
         {
             if (*lpcString == '\n')
             {
-                lLocalPos.Set(lfMinX, lLocalPos.GetY() + mSize.GetY() * KF_CHARHEIGHT);
+                // DWARF's call list for PrintComplex names Set(float, float) with a VecFloat::operator float of the sum
+                // (CgsVectorFont.cpp dump lines 122..127): the conversion is explicit because Set(VecFloat, VecFloat)
+                // (vector2_type_inline.h:142) is an overload too, and the mixed argument types are ambiguous.
+                lLocalPos.Set(lfMinX, static_cast<f32>(lLocalPos.GetY() + mSize.GetY() * KF_CHARHEIGHT));
             }
             else if (*lpcString == '\t')
             {

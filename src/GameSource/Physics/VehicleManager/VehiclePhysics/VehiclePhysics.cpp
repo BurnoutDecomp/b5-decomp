@@ -89,24 +89,6 @@ namespace Vehicle
             }
             return estimate.x;
         }
-        Vector3 SuspensionForce(Vector3 lUp, f32 lfMagnitude)
-        {
-            const __vector4 up = __lvx(&lUp, 0);
-            const __vector4 lengthSquared = __vmsum3fp(up, up);
-            const __vector4 half = {0.5f,0.5f,0.5f,0.5f}, one = {1.0f,1.0f,1.0f,1.0f};
-            __vector4 estimate = __vrsqrtefp(lengthSquared);
-            for (s32 i = 0; i < 2; ++i)
-            {
-                const __vector4 square = __vmulfp(estimate, estimate);
-                const __vector4 halfEstimate = __vmulfp(estimate, half);
-                const __vector4 residual = __vnmsubfp(lengthSquared, square, one);
-                estimate = __vmaddfp(halfEstimate, residual, estimate);
-            }
-            const __vector4 magnitude = {lfMagnitude,lfMagnitude,lfMagnitude,lfMagnitude};
-            Vector3 result;
-            __stvx(__vmulfp(__vmulfp(up, estimate), magnitude), &result, 0);
-            return result;
-        }
         Vector3 MakeVehicleVector3(f32 x, f32 y, f32 z, f32 w)
         {
             const Vector3 v(Vector4(x,y,z,w).mV); return v;
@@ -121,25 +103,6 @@ namespace Vehicle
         }
         // Scalar FPU expression compiles to fmadds at the slam sites.
         f32 VehicleScalarMadd(f32 a, f32 b, f32 c) { return a * b + c; }
-
-        void AssertSuspensionWheelPosition(Vector3 lPosition)
-        {
-            // Wheel.h:412 compares each XYZ lane with itself: infinity passes,
-            // NaN fails. The original performs this twice for a recorded push.
-            if (!(lPosition.mV.x == lPosition.mV.x && lPosition.mV.y == lPosition.mV.y && lPosition.mV.z == lPosition.mV.z))
-            {
-                CgsDev::Assert::BeginAssert();
-                char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lMessage(lacMessage, sizeof(lacMessage));
-                lMessage << "Invalid wheel position: ";
-                lMessage.AppendFormat("(%f, %f, %f)", static_cast<double>(lPosition.mV.x),
-                                      static_cast<double>(lPosition.mV.y), static_cast<double>(lPosition.mV.z));
-                lMessage << ", please tell Graham D.";
-                CgsDev::Assert::FireAssert(lacMessage,
-                    CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Physics/VehicleManager/VehiclePhysics/Wheel.h", 412));
-                CgsDev::Assert::EndAssert();
-            }
-        }
     }
 
     // ARTIST 82C5A498 initializes this vector from the scalar 0.2f at 82004744.
@@ -4135,41 +4098,19 @@ namespace Vehicle
     //   TimeSinceHardLanding += dt. It then runs the four suspension phases in order, snapshotting the
     //   +0x50 weight register into the +4912 mirror between UpdateSuspensionSprings and
     //   CalculateWeightTransfer (lvx128 r31,0x50 ; stvx128 r31,4912).
-    void VehiclePhysics::UpdateSuspension(VecFloat lvfTimeStep)
+    // DWARF lists no local; its call list is SetTimeSinceHardLanding, GetTimeSinceHardLanding and vpu::operator+
+    // (the timer advance, ARTIST 0x8261F6B8..0x8261F6D0). ARTIST then runs the four phases with the incoming
+    // vector re-issued before each call (0x8261F6D8 / 0x8261F6EC / 0x8261F704) and copies mLinearVelocity (+0x50) into
+    // mPreviousWorldSpaceVelocity (+0x1330) with one lvx128 / stvx128 pair between the springs and the weight
+    // transfer (0x8261F6F4 / 0x8261F6F8).
+    void VehiclePhysics::UpdateSuspension(const VecFloat lfTimeStep)
     {
-        const f32 lfDeltaTime = lvfTimeStep.mV.x;
-
-        // Advance the hard-landing timer (TimeSinceHardLanding lane .x of the +0x1070 register).
-        mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.mV.x += lfDeltaTime;
-
-        // 1) push the static chassis weight down each wheel's contact normal.
-        ApplyWheelWeight(lvfTimeStep);
-
-        // 2) set each spring's stiffness/mass/damping/velocity/position from the current ride state
-        // and integrate it one step. dt IS AN ARGUMENT: the X360 parks the incoming vector
-        //    (0x8261F6B4 `vmr128 v127,v1`) and re-issues `vmr128 v1,v127` before every phase call,
-        //    including this one at 0x8261F6D8.
-        UpdateSuspensionSprings(lvfTimeStep);
-
-        // 3) snapshot mLinearVelocity (+0x50 == base+0x40) into mPreviousWorldSpaceVelocity (+0x1330),
-        //    so CalculateWeightTransfer can difference it against this frame's velocity.
-        //    asm @0x8261F6E4-0x8261F6F8: `lvx128 v0,this,0x50 ; stvx128 v0,this,0x1330`.
-        {
-            const Vector3 lAggregateValue(Vector4( mLinearVelocity.mV.x, mLinearVelocity.mV.y, mLinearVelocity.mV.z, 0.0f ).mV);
-            mPreviousWorldSpaceVelocity = lAggregateValue;
-        }
-
-        // 4) build the dynamic load-transfer external force per spring -- and, the finding that
-        //    unblocked the whole tyre model, WRITE EACH WHEEL'S MassOnWheel LANE. dt is re-issued
-        //    into v1 for this call exactly as for the others (0x8261F6EC `vmr128 v1,v127`).
-        // Note the ordering above: step 3 makes the delta this function differences ZERO.
-        CalculateWeightTransfer(lvfTimeStep);
-
-        // 5) emit the spring push forces + recompute velocity.
-        ApplySuspensionForces(lvfTimeStep);
-
-        // ---- [wsus] the per-step suspension witness (player car only) ------------------------
-        // ---- end [wsus] -----------------------------------------------------------------------
+        SetTimeSinceHardLanding(GetTimeSinceHardLanding() + lfTimeStep);
+        ApplyWheelWeight(lfTimeStep);
+        UpdateSuspensionSprings(lfTimeStep);
+        mPreviousWorldSpaceVelocity = mLinearVelocity;
+        CalculateWeightTransfer(lfTimeStep);
+        ApplySuspensionForces(lfTimeStep);
     }
 
 // [clean] ApplyWheelWeight  @0x825F7898
@@ -4212,43 +4153,23 @@ namespace Vehicle
     // The per-wheel CgsDev::Assert "Invalid wheel position" (Wheel.h:412) guards are elided as
     // debug-build plumbing, per the project convention.
     // =============================================================================================
-    void VehiclePhysics::ApplyWheelWeight(VecFloat lvfTimeStep)
+    // DWARF VehiclePhysics.cpp:3141..3169 (PS3 line sequence 0x6ECC68..0x6ECED0): per wheel, copy the road contact
+    // (:3147, Wheel.h:355 GetRoadContact by value), gate on mbIsOnGround (:3150), take the wheel's position to world
+    // space (:3153: Wheel::GetPosition with its header assert, then TransformPoint), measure its distance to the contact
+    // along the body up axis (:3155: operator- and Dot), and push the wheel up by the penetration (:3166:
+    // MoveUpSuspension(-(distance - radius)), inlined from Wheel.cpp:651). ARTIST 0x825F7910..0x825F7920 copies
+    // the 48-byte contact, 0x825F7924 gates, 0x825F7A84..0x825F7AC8 is the arithmetic.
+    void VehiclePhysics::ApplyWheelWeight(const VecFloat lfTimeStep)
     {
-        (void)lvfTimeStep; // v1 is live at entry in the X360 ABI, but this body does not consume it.
-        const Vector3& lvRight = mTransform.Right();   // [this+0x10]
-        const Vector3& lvUp    = mTransform.Up();      // [this+0x20] -- also the projection axis
-        const Vector3& lvAt    = mTransform.At();      // [this+0x30]
-        const Vector3& lvPos   = mTransform.Pos();     // [this+0x40]
-
         for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
         {
-            Wheel& lrWheel = maWheels[liWheel];
-
-            // Gate: only wheels actually touching the road (X360 `lbz r11,-0x58(r31)`).
-            if (!lrWheel.GetRoadContact().mbIsOnGround)
-                continue;
-
-            // (debug-only "Invalid wheel position" assert on the wheel's position -- elided.)
-
-            // The wheel's body-space position taken out to world space (point, so + translation).
-            const Vector3& lvLocal = lrWheel.mPosition;
-            const f32 lfWorldX = lvRight.mV.x * lvLocal.mV.x + lvUp.mV.x * lvLocal.mV.y + lvAt.mV.x * lvLocal.mV.z + lvPos.mV.x;
-            const f32 lfWorldY = lvRight.mV.y * lvLocal.mV.x + lvUp.mV.y * lvLocal.mV.y + lvAt.mV.y * lvLocal.mV.z + lvPos.mV.y;
-            const f32 lfWorldZ = lvRight.mV.z * lvLocal.mV.x + lvUp.mV.z * lvLocal.mV.y + lvAt.mV.z * lvLocal.mV.z + lvPos.mV.z;
-
-            // Signed distance from the contact point to the wheel centre, measured along the body
-            // up axis (X360: vsubfp then vmsum3fp128 against [this+0x20]).
-            const Vector3& lvContact = lrWheel.GetRoadContact().mPosition;
-            const f32 lfGap = lvUp.mV.x * (lfWorldX - lvContact.mV.x)
-                            + lvUp.mV.y * (lfWorldY - lvContact.mV.y)
-                            + lvUp.mV.z * (lfWorldZ - lvContact.mV.z);
-
-            // Raise the wheel by its penetration (radius - gap), clamped at the down-travel stop.
-            const f32 lfWheelRadius   = lrWheel.mSlipVariables.mV.w;                  // wheel+0x40 .w
-            const f32 lfTravelDownEnd = lrWheel.mSuspensionAndInertiaVariables.mV.x;  // wheel+0x60 .x
-            const f32 lfNewY = lrWheel.mPosition.mV.y + (lfWheelRadius - lfGap);
-
-            lrWheel.mPosition.mV.y = (lfNewY > lfTravelDownEnd) ? lfNewY : lfTravelDownEnd;
+            const Wheel::RoadContact lRoadContact = maWheels[liWheel].GetRoadContact();
+            if (maWheels[liWheel].GetRoadContact().mbIsOnGround)
+            {
+                const Vector3 lWheelContactPoint = rw::math::vpu::TransformPoint(maWheels[liWheel].GetPosition(), mTransform);
+                const VecFloat lfDistanceToRoad = rw::math::vpu::Dot(mTransform.Up(), lWheelContactPoint - lRoadContact.mPosition);
+                maWheels[liWheel].MoveUpSuspension(-(lfDistanceToRoad - maWheels[liWheel].GetRadius()));
+            }
         }
     }
 
@@ -4510,49 +4431,38 @@ namespace Vehicle
     // loop (r18 0x3B0..0x3E0 step 0x10, r27 += 0xE0, r16 += 0x30) and the tail CalculateNewVelocity.
     // The original debug records and both Wheel.h:412 position assertions are recovered below.
     // =============================================================================================
-    void VehiclePhysics::ApplySuspensionForces(VecFloat lvfTimeStep)
+    // DWARF VehiclePhysics.cpp:3538..3549 lists liWheel and, in the per-wheel block, lSuspensionVector,
+    // lSuspensionForce, lfSuspensionForceMagnitude and lRoadContact (never read here); its call list is
+    // GetMass / GetAcceleration / operator* / VecFloat::operator float, vpu::Normalize, vpu::operator*,
+    // Wheel::GetPosition (twice: the force, then the record), DebugComponent::RecordSuspensionForce and
+    // RecordNoSuspensionForce. ARTIST 0x825D1F68..0x825D1F7C gates on mbHasTraction (wheel +0xD6) and mu8State
+    // (+0xD7) != 2, 0x825D1F94..0x825D1FA4 on mass * acceleration > 0.0f (0x82001CC0), and 0x825D210C pushes the
+    // force in WORLD space at the BODY-space wheel position.
+    void VehiclePhysics::ApplySuspensionForces(VecFloat lfTimeStep)
     {
         for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
         {
-            Wheel& lrWheel = maWheels[liWheel];
-
-            // 0x825D1F68 / 0x825D1F74: wheel+0xD6 (mbHasTraction) and wheel+0xD7 (mu8State).
-            if (!lrWheel.mbHasTraction || lrWheel.mu8State == 2)
+            if (maWheels[liWheel].mbHasTraction && maWheels[liWheel].mu8State != 2)
             {
-                if (mpDebugComponent)
-                    mpDebugComponent->mabSuspensionForceApplied[liWheel] = false;
-                continue;
+                const f32 lfSuspensionForceMagnitude = maSprings[liWheel].GetMass() * maSprings[liWheel].GetAcceleration();
+                if (lfSuspensionForceMagnitude > 0.0f)
+                {
+                    const Vector3 lSuspensionVector = rw::math::vpu::Normalize(mTransform.Up());
+                    const Vector3 lSuspensionForce = lSuspensionVector * lfSuspensionForceMagnitude;
+                    AddLocalForce(lSuspensionForce, rw::physics::WORLD_SPACE,
+                                  maWheels[liWheel].GetPosition(), rw::physics::BODY_SPACE);
+                    if (mpDebugComponent)
+                        mpDebugComponent->RecordSuspensionForce(lSuspensionForce, maWheels[liWheel].GetPosition(),
+                                                                static_cast<EVehicleDrivenWheel>(liWheel));
+                    continue;
+                }
             }
-
-            // Push magnitude = maSprings[i].reg0.z (mass lane) * maSprings[i].reg1.y (acceleration
-            // lane) -- i.e. the net spring force. (0x825D1F80..0x825D1F94, then `ble` on > 0.)
-            const f32 lfMagnitude =
-                TakeoffMultiply(maSprings[liWheel].mvStiffness_Damping_Mass_Position.z,
-                    maSprings[liWheel].mvVelocity_Acceleration_DampingForce_SpringForce.y);
-
-            if (lfMagnitude <= 0.0f)
-            {
-                if (mpDebugComponent)
-                    mpDebugComponent->mabSuspensionForceApplied[liWheel] = false;
-                continue;   // no push this wheel
-            }
-
-            const Vector3 lvForce = SuspensionForce(mTransform.Up(), lfMagnitude);
-            AssertSuspensionWheelPosition(lrWheel.mPosition);
-            // asm @0x825D2100/0x825D20FC: r4 = 0 (WORLD force), r5 = 1 (BODY position), and
-            // 0x825D2104 loads the position from r27 == &maWheels[i].mPosition.
-            AddLocalForce(lvForce, rw::physics::WORLD_SPACE,
-                          lrWheel.mPosition, rw::physics::BODY_SPACE);
             if (mpDebugComponent)
-            {
-                AssertSuspensionWheelPosition(lrWheel.mPosition);
-                mpDebugComponent->maSuspensionForces[liWheel] = lvForce;
-                mpDebugComponent->mabSuspensionForceApplied[liWheel] = true;
-            }
+                mpDebugComponent->RecordNoSuspensionForce(static_cast<EVehicleDrivenWheel>(liWheel));
         }
 
-        // 0x825D2248..0x825D224C restores the incoming v1 and tail-integrates after all wheel forces.
-        CalculateNewVelocity(lvfTimeStep);
+        // 0x825D2244..0x825D224C restores the incoming v1 and tail-integrates after all wheel forces.
+        CalculateNewVelocity(lfTimeStep);
     }
 
     // @0x825D1890  BrnPhysics::Vehicle::VehiclePhysics::StabiliseAfterHardLanding

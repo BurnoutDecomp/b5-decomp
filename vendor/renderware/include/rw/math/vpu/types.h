@@ -68,6 +68,14 @@ namespace vpu
             mV = lValue;
         }
 
+        // DecFIGS vector2_type_inline.h:153 `Set(const VecFloat x, const VecFloat y)`: the constructor's two-axis create
+        // (the vperm against the {X0, Y1, X0, X0} control 0x82CDA350) applied to an existing vector; ARTIST
+        // GripCurveDebugWindow::Update 0x825B94D0..0x825B952C builds the graph range with it.
+        void Set(VecFloat::InParam x, VecFloat::InParam y)
+        {
+            mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY>(x.mV, y.mV);
+        }
+
         // DecFIGS vector2_type_inline.h:175, 241 and 268. A scalar assignment
         // keeps the other lanes of the existing vector.
         void SetComponent(int liComponent, float lfValue)

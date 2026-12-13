@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h"   // CgsDev::DebugComponent (real base)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"   // CgsGeometric::Triangle4::AOSTriangle
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"     // Wheel::RoadContact, Vector3
+#include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnSimpleVehiclePhysics.h"   // EVehicleDrivenWheel (the Record* parameters)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/BrnGripCurveDebugWindow.h"   // GripCurveDebugWindow
 
 // BrnPhysics::Vehicle::DebugComponent - the in-game handling/grip-curve debug menu for the
@@ -83,6 +84,20 @@ namespace Vehicle
         // Mirror the magnitude of the down force VehiclePhysics::UpdateDownForce just applied, for
         // the suspension page of the debug menu. Inlined by the console at its one call site.
         void RecordDownForce(Vector3 lvDownForce);
+
+        // DecFIGS B5PhysicsHandlingDebugComponent.h:771 / :780, header-inline (no .cpp entry). ARTIST
+        // ApplySuspensionForces expands them at 0x825D220C..0x825D2210 (`stvx128` of the force into the +0x3B0 row,
+        // `stb 1` into the +0x3F0 flag) and 0x825D2228 (`stb 0`); the position argument is evaluated (its
+        // Wheel::GetPosition assert runs, 0x825D2190) and not stored.
+        void RecordSuspensionForce(Vector3 lForce, Vector3 lPosition, EVehicleDrivenWheel leWheel)
+        {
+            maSuspensionForces[leWheel] = lForce;
+            mabSuspensionForceApplied[leWheel] = true;
+        }
+        void RecordNoSuspensionForce(EVehicleDrivenWheel leWheel)
+        {
+            mabSuspensionForceApplied[leWheel] = false;
+        }
 
     protected:
         // The debug-menu leaf name and the group it is filed under: "Physics/Handling".

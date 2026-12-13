@@ -33,8 +33,10 @@ namespace Vehicle
         void Construct();
 
         // B5PhysicsHandlingDebugComponent.h:173, inlined in GripCurveDebugWindow::Prepare on X360.
-        // The caller stores this exact TireGripCurve pointer into the graph's first word.
-        void Prepare(const Wheel::TireGripCurve* lpGripCurve) { mpGripCurve = lpGripCurve; }
+        // The caller stores this exact TireGripCurve pointer into the graph's first word. The
+        // body is in BrnGripCurveDebugWindow.cpp (its "lpGripCurve != NULL" assert is the
+        // handling debug component's own line 1910, ARTIST 0x825DB004 / 0x825DB034).
+        void Prepare(const Wheel::TireGripCurve* lpGripCurve);
 
         // B5PhysicsHandlingDebugComponent.h:200. GripCurveDebugWindow::Prepare writes the full
         // four-lane range vector into each graph; keep that typed storage update in its named owner.

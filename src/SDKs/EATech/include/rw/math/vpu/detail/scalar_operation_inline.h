@@ -65,6 +65,15 @@ inline VecFloat Max<VecFloat>(const VecFloat& a, const VecFloat& b)
     result = __vmaxfp(a.mV, b.mV);
     return VecFloat(result);
 }
+// DecFIGS scalar_operation_inline.h:64 `VecFloat Ceil(VecFloat)`: the lane-0 float through the CRT ceil (the call
+// reaches 0x82C0B878 with the value in f1, then a frsp and a fresh splat; ARTIST GripCurveDebugWindow::
+// GetCoefficientRange 0x825B4D28..0x825B4D4C), as the reference header's single-lane form.
+inline VecFloat Ceil(VecFloat::InParam a)
+{
+    float val = a.GetFloat();
+    val = ceilf(val);
+    return VecFloat(val);
+}
 // DecFIGS scalar_operation_inline.h:163.
 inline VecFloat Lerp(VecFloat::InParam a, VecFloat::InParam b, VecFloat::InParam t)
 {

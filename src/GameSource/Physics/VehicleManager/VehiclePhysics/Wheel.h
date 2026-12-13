@@ -21,6 +21,13 @@
 // lane. The full Wheel layout remains the DWARF/asm-confirmed 0xE0 bytes.
 #include "BrnCommonTypes.h"   // Vector3, Vector3Plus, Vector4, VecFloat
 #include "SharedClasses/World/BrnCollisionTag.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"               // CGS_ASSERT_STREAM_AT (GetPosition)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"     // operator<<(Vector3) in GetPosition's message
+
+// This header's path as ARTIST's copies of GetPosition assert it (string 0x8208FE68, Wheel.h:412).
+#ifndef CGS_ARTIST_WHEEL_H_FILE
+#define CGS_ARTIST_WHEEL_H_FILE "..\\..\\..\\GameSource\\Physics/VehicleManager/VehiclePhysics/Wheel.h"
+#endif
 #include "types.hpp"          // f32, s8, u8, u16
 
 // Forward decl: the generated AttribSys base-attribs wrapper (full type in
@@ -85,11 +92,14 @@ namespace Vehicle
             // beyond), and re-apply sign(S). Bodied in Wheel.cpp.
             VecFloat GetCoefficient(VecFloat lvfSlip) const;
 
-            // Declared-only accessors (owned by their own future TUs; no body here).
-            VecFloat GetPeakSlipRatio() const;
-            VecFloat GetFloorSlipRatio() const;
-            VecFloat GetPeakCoefficient() const;
-            VecFloat GetFallCoefficient() const;
+            // DWARF Wheel.h:104 / :108 / :112 / :116 declare these header-inline (no .cpp entry). Each reads one
+            // lane of maGripVariables by index: ARTIST GripCurveDebugWindow::Update 0x825B9448..0x825B9460 builds
+            // the lane splats with lvsl(4 * index) / vspltw / vperm for index 3 / 2 / 1 / 0, the
+            // VecFloat(VecFloatRefIndex) form.
+            VecFloat GetPeakSlipRatio() const   { return maGripVariables[0]; }
+            VecFloat GetFloorSlipRatio() const  { return maGripVariables[1]; }
+            VecFloat GetPeakCoefficient() const { return maGripVariables[2]; }
+            VecFloat GetFallCoefficient() const { return maGripVariables[3]; }
             void     Construct();
             // DWARF Wheel.cpp:322; bodied in Wheel.cpp (inlined into the eight Prepare*Tire*).
             void     Prepare(f32 lfPeakSlipRatio, f32 lfFloorSlipRatio,
@@ -167,7 +177,22 @@ namespace Vehicle
         // position: ... please tell Graham D." tripwire (GetPosition, DWARF Wheel.h:412).
         // State values: 0 attached, 1 being twisted, 2 detached -- the same 2 every
         // `mu8State == 2` consumer in VehiclePhysics.cpp already tests.
-        const Vector3& GetPosition() const { return mPosition; }
+        // DecFIGS Wheel.h:367 `Vector3 GetPosition() const` (lStrStream local, :368): the NaN tripwire is the member's own
+        // streamed assert, header line 412 on X360 (ARTIST ApplySuspensionForces 0x825D2084 / 0x825D2190: three
+        // vcmpeqfp. lane self-compares, the Vector3 stream operator 0x82203F70 between "Invalid wheel position: " and
+        // ", please tell Graham D.").
+        // __forceinline (D19 amendment, the TimeManager::ResetNetworkTime precedent): DWARF homes it in this header,
+        // ARTIST keeps no out-of-line copy (the universe has no function of the name) and expands it, assert included,
+        // at every caller (ApplySuspensionForces 0x825D2028 / 0x825D2120, ApplyWheelWeight 0x825F7944), while the XDK
+        // keeps the assert-bearing body out of line under plain `inline` (ApplyWheelWeight 16.9, 256 B of 596 B;
+        // ApplySuspensionForces 19.5, UpdateSuspension 97.1). Forced: ApplyWheelWeight and UpdateSuspension are exact.
+        __forceinline Vector3 GetPosition() const
+        {
+            CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(mPosition),
+                                 "Invalid wheel position: " << mPosition << ", please tell Graham D.",
+                                 CGS_ARTIST_WHEEL_H_FILE, 412);
+            return mPosition;
+        }
         bool IsAttached() const     { return mu8State == 0; }
         bool IsBeingTwisted() const { return mu8State == 1; }
         bool IsDetached() const     { return mu8State == 2; }
@@ -287,6 +312,19 @@ namespace Vehicle
             const f32 lfRoadLongSpeed = mSpeedAndMassOnWheelVariables.mV.x;
             { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { lfRoadLongSpeed, lfRoadLongSpeed, lfRoadLongSpeed, lfRoadLongSpeed }; const VecFloat lResult(lResultIntrinsic); return lResult; }
         }
+
+        // DecFIGS Wheel.h:376 `VecFloat GetRadius() const`, header-inline (no .cpp entry; DWARF's call list names
+        // VecFloat<VectorAxisW>, the VecFloat(VecFloatRefW) constructor). The radius is the w lane of mSlipVariables
+        // (+0x40; see Prepare above): ARTIST's DrawTrafficBox reads it as `vspltw v13,v0,3` (0x8261CB4C).
+        VecFloat GetRadius() const { return mSlipVariables.GetW(); }
+
+        // DecFIGS Wheel.h:610 `VecFloat GetMinSuspensionHeight() const`, header-inline: the down-travel bound, lane x
+        // of mSuspensionAndInertiaVariables (+0x60; Prepare / SwitchAttribs store it there). ARTIST reads it with
+        // `lvx128` + `vspltw 0` inside the inlined MoveUpSuspension (0x825F7A94 / 0x825F7AA0).
+        VecFloat GetMinSuspensionHeight() const { return mSuspensionAndInertiaVariables.GetX(); }
+
+        // DecFIGS Wheel.h:389, bodied in Wheel.cpp (DWARF Wheel.cpp:651).
+        void MoveUpSuspension(VecFloat lfDisplacement);
 
         // DecFIGS Wheel.h:351. Breaker UpdateRoadNoise inlines this setter: its final stvx128 at
         // 0x825F6B84 targets wheel+0x00 after forming mPosition + mNormal * noise.
