@@ -4,6 +4,14 @@
 #include <cstddef>
 
 #include "GameShared/GameClasses/Gui/CgsOpaqueBuffer.h"   // CgsGui::OpaqueBuffer (SaveLoadMetadata::mStoredData)
+#include "GameShared/GameClasses/Core/CgsAssert.h"         // CGS_ASSERT_STREAM_AT (the header-inline conversion's assert)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include <string.h>                                        // strlen
+
+// The assert path of the header-inline ConvertAsciiToWideCharSafe: ARTIST's copy 0x8284BC98 loads this spelling.
+#ifndef CGS_ARTIST_CGSSAVELOAD_H_FILE
+#define CGS_ARTIST_CGSSAVELOAD_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\CgsSaveLoad.h"
+#endif
 
 // CgsGui save/load shared declarations -- the wide-char-to-ASCII conversion helpers and
 // the save/load vocabulary (task-result + content-image-file enums, the SaveInfo /
@@ -138,6 +146,18 @@ namespace CgsGui
     // null-terminated ASCII string lpacSource into the wide-character buffer lpwDest,
     // sign-extending each byte to a wide character. luMaxLen is the destination capacity;
     // the source length (excluding the terminator) must be strictly less than it.
-    // Body in CgsSaveLoad.cpp. Called by CgsGui::SaveLoadSystem::Construct / ::SetMetadata.
-    extern void ConvertAsciiToWideCharSafe(wchar_t* lpwDest, const char* lpacSource, size_t luMaxLen);
+    // Header-inline at its ARTIST home: the out-of-line copy 0x8284BC98 asserts on this header's own path and line 326
+    // (the lowercase absolute spelling, ARTIST 0x82068DC0). Called by CgsGui::SaveLoadSystem::Construct / ::SetMetadata.
+    // The length is measured by the inline strlen the XDK expands (ARTIST 0x8284BCB0..0x8284BCD0) and compared as an
+    // unsigned 32-bit value.
+    inline void ConvertAsciiToWideCharSafe(wchar_t* lpwDest, const char* lpacSource, size_t luMaxLen)
+    {
+        CGS_ASSERT_STREAM_AT(strlen(lpacSource) < luMaxLen, "source string is too long", CGS_ARTIST_CGSSAVELOAD_H_FILE, 326);
+
+        while (*lpacSource != 0)
+        {
+            *lpwDest++ = *lpacSource++;
+        }
+        *lpwDest = 0;
+    }
 }

@@ -57,8 +57,8 @@ namespace CgsGui
     {
         mpCurrentInterpolator = 0;
         mbActive = false;
-        mfCurrentValue = -FLT_MAX;
         mLinearInterpolator.Construct();
+        mfCurrentValue = -FLT_MAX;
     }
 
     // X360 0x82848D30. Resolve the interpolator object for the requested interpolation type.

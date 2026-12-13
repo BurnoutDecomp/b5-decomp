@@ -70,30 +70,6 @@ namespace CgsGui
         }
         *lpWrite = 0;
     }
-
-    // @ 0x8284BC98 (CgsSaveLoad.h:326). The reverse conversion: copy the null-terminated
-    // ASCII string lpacSource into the wide-character buffer lpwDest, sign-extending each
-    // byte (X360 extsb) to a 16-bit wide character. The single guard requires the source
-    // length (excluding the terminator) to be strictly less than luMaxLen (the destination
-    // capacity); otherwise it fires "source string is too long" (baked CgsSaveLoad.h:326).
-    void ConvertAsciiToWideCharSafe(wchar_t* lpwDest, const char* lpacSource, size_t luMaxLen)
-    {
-        // Measure the source (length excludes the terminator) and require it to fit.
-        const char* lpScan = lpacSource;
-        while (*lpScan++ != 0)
-            ;
-        const size_t luLength = static_cast<size_t>(lpScan - lpacSource - 1);
-        CGS_ASSERT(luLength < luMaxLen, "source string is too long");
-
-        // Sign-extend each byte into a wide character, then null-terminate.
-        const char* lpRead  = lpacSource;
-        wchar_t*    lpWrite = lpwDest;
-        while (*lpRead != 0)
-        {
-            *lpWrite++ = static_cast<wchar_t>(static_cast<signed char>(*lpRead++));
-        }
-        *lpWrite = 0;
-    }
 }
 
 namespace BrnGui

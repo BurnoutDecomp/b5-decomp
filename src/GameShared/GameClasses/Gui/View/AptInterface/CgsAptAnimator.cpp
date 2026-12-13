@@ -47,32 +47,32 @@ namespace CgsGui
                              const char (*lpaChannelTypeNames)[KI_MAX_CHANNEL_NAME_LEN],
                              s32 liNumChannels)
     {
-        CGS_ASSERT_AT(lpTarget != 0, "Invalid target", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 59);
-        CGS_ASSERT_AT(lpaChannelTypeNames != 0, "Invalid pointer to channel names", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 60);
-        CGS_ASSERT_AT(liNumChannels > 0 && liNumChannels <= 6, "Invalid number of channels", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 61);
+        // The three asserts are streamed (DWARF CgsAptAnimator.cpp:59 / :60 / :61, ARTIST 0x82858FA0 / 0x82859000 / 0x82859068).
+        CGS_ASSERT_STREAM_AT(lpTarget != 0, "Invalid target", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 59);
+        CGS_ASSERT_STREAM_AT(lpaChannelTypeNames != 0, "Invalid pointer to channel names", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 60);
+        CGS_ASSERT_STREAM_AT(liNumChannels > 0 && liNumChannels <= 6, "Invalid number of channels", CGS_ARTIST_FILE_CGSAPTANIMATOR_CPP, 61);
 
         mpObjectController  = 0;
         mpTarget            = lpTarget;
         maAnimChannels.Construct();          // a1[59] = 0  (live count off the -1 sentinel)
-        miNumChannels       = liNumChannels;
-        mpaChannelTypeNames = lpaChannelTypeNames;
 
         // ARTIST 828590D4..82859128 constructs one inactive channel template
         // before copying it into the array. The C++ constructor installs only
         // the embedded interpolator's vtable; it does not initialize its data.
-        AnimChannel lDefaultChannel;
-        lDefaultChannel.Construct();
-        for (s32 liChannel = 0; liChannel < liNumChannels; ++liChannel)
+        // DWARF CgsAptAnimator.cpp:68 lChannel, :75 liChannelNo.
+        AnimChannel lChannel;
+        lChannel.Construct();
+        miNumChannels       = liNumChannels;
+        mpaChannelTypeNames = lpaChannelTypeNames;
+        for (s32 liChannelNo = 0; liChannelNo < liNumChannels; ++liChannelNo)
         {
-            maAnimChannels.Append(lDefaultChannel);
+            maAnimChannels.Append(lChannel);
         }
 
-        // Build the apt control bridge to the target component and register it.
+        // Build the apt control bridge to the target component and register it. ARTIST 0x82859140..0x82859188 uses the
+        // new'd pointer with no test (the allocation's own null path, 0x82859174, feeds r3 straight into the member).
         mpObjectController = new ObjectController();
-        if (mpObjectController != 0)
-        {
-            mpObjectController->SetControlledObject(mpTarget);
-        }
+        mpObjectController->SetControlledObject(mpTarget);
         mpObjectController->Register();
     }
 
