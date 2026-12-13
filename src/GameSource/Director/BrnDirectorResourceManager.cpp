@@ -365,72 +365,6 @@ const Attrib::RefSpec DirectorResourceManager::GetVehicleInfoRef(CgsID lVehicleI
 }
 
 
-// ----------------------------------------------------------------------------
-// [PC diagnostic] one-shot report of how many of the 65 slots actually bound a collection.
-// NOT an X360 function. Precedent: GameDataModule::PrepareVehicleList's own "430 vehicles /
-// PUSMC01 index=0" probe. Rationale (the standing rule: when data can arrive
-// wrong-but-plausible, print it at BOTH ENDS): a slot that misses its collection is
-// indistinguishable at runtime from a slot that was never built -- both are null -- so
-// without this line a silently empty CameraVault and a silently broken key hash look the
-// same. It also prints the ONE slot the whole intro campaign is about.
-// ----------------------------------------------------------------------------
-void DirectorResourceManager::LogShotGroupBankState() const
-{
-    static bool sbLogged = false;
-    if (sbLogged)
-        return;
-    sbLogged = true;
-
-    const Attrib::Gen::shotgroup* lapSlots[64] = {
-        &mRaceStartGroup, &mRoadRageStartGroup, &mRaceStartRivalInFrontGroup, &mOnlineRaceStart,
-        &mBurningRouteStartGroup, &mSurvivorStartGroup, &mEliminatorStartGroup,
-        &mTrafficAttackStartGroup, &mOnlineLobbyStartGroup, &mPursuitStartGroup,
-        &mStuntRaceStartGroup, &mMarkedManStartGroup, &mBurningRouteFinishGroup,
-        &mMarkedManFinishGroup, &mRaceFinishGroup, &mRoadRageFinishGroup, &mStuntFinishGroup,
-        &mRaceFinishNorth, &mRaceFinishNorthEast, &mRaceFinishEast, &mRaceFinishSouthEast,
-        &mRaceFinishSouth, &mRaceFinishSouthWest, &mRaceFinishWest, &mRaceFinishNorthWest,
-        &mRankUpGroup, &mDriveThruGasStationGroup, &mDriveThruBodyShopGroup,
-        &mDriveThruTyreShopGroup, &mDriveThruAutoPartsGroup, &mDriveThruTuningShopGroup,
-        &mCarSelectMotorCity, &mCarSelectMotorCityRivalUnlock, &mCarSelectWestAcres,
-        &mCarSelectWestAcresRivalUnlock, &mCarSelectSouthBay, &mCarSelectSouthBayRivalUnlock,
-        &mCarSelectHeartbreak, &mCarSelectHeartbreakRivalUnlock, &mCarSelectLowerPeaks,
-        &mCarSelectLowerPeaksRivalUnlock, &mCarSelectIdle, &mCarSelectOutro, &mCarUnlock,
-        &mGameIntroGroup, &mBurnoutLicense, &mShakeAnimsGroup, &mJumpRig, &mHardStopWorldLeft,
-        &mHardStopWorldRight, &mHardStopCarLeft, &mHardStopCarRight, &mFastCrashShotGroup,
-        &mNormalCrashShotGroup, &mSlowCrashShotGroup, &mAfterCrash, &mAfterCrashSafe,
-        &mOnlineCarSelect, &mFailsafe, &mTakedown, &mCrashbreaker, &mTakendown,
-        &mTestbed, &mTestbed2
-    };
-
-    s32 liValid = 0;
-    s32 liWithShots = 0;
-    for (s32 li = 0; li < 64; ++li)
-    {
-        if (lapSlots[li]->IsValid())
-        {
-            ++liValid;
-            if (lapSlots[li]->Num_ShotList() > 0)
-                ++liWithShots;
-        }
-    }
-
-    *CgsDev::Log::gpDebugPrint
-        << "[Director] shot-group bank: " << liValid << "/64 shotgroups bound ("
-        << liWithShots << " with shots), cameradefaults "
-        << (mCameraDefaults.IsValid() ? "bound" : "NULL")
-        << ", mGameIntroGroup(\"606002\") "
-        << (mGameIntroGroup.IsValid() ? "bound" : "NULL")
-        << " shots=" << (mGameIntroGroup.IsValid() ? (s32)mGameIntroGroup.Num_ShotList() : -1)
-        << "\n";
-
-    // [PC diagnostic -- CONSUMER end] the two GameData list replies stage-2 collected. Print
-    // both ends of the seam (GameDataModule::ProcessGetICEListRequest logs the producer end)
-    // so a null here bisects "reply never posted" from "reply arrived after the drain".
-    *CgsDev::Log::gpDebugPrint
-        << "[Director] list replies: mpVehicleList=" << const_cast<void*>(static_cast<const void*>(mpVehicleList))
-        << " mpICEDictionaryList=" << const_cast<void*>(static_cast<const void*>(mpICEDictionaryList)) << "\n";
-}
-
 
 // ============================================================================
 // @0x8225CA08 -- BrnDirector::DirectorResourceManager::Prepare.
@@ -533,8 +467,8 @@ bool DirectorResourceManager::Prepare(DirectorIO::OutputBuffer* lpOutputBuffer,
             {
                 const CgsResource::Events::AcquireResourceResponse* lpResponse =
                     reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEventData);
-                CGS_ASSERT(lpResponse->miEventId == KI_EVENTID_CAMERA_VAULT,
-                           "Invalid event id received\n");                              // cpp:132
+                CGS_ASSERT_STREAM_AT(lpResponse->miEventId == KI_EVENTID_CAMERA_VAULT,
+                                     "Invalid event id received\n", CGS_ARTIST_FILE, 132);   // DWARF lStrStream :132
                 // asm: two lwz/stw from payload+0x18/+0x1C into this+0x218 -- the 8-byte handle.
                 mAttribsysVaultResourceHandle = lpResponse->GetHandle();
                 // DWARF CgsResourceIOEvents.h:816 GetHandle()
@@ -545,8 +479,8 @@ bool DirectorResourceManager::Prepare(DirectorIO::OutputBuffer* lpOutputBuffer,
             {
                 const BrnResource::GameDataIO::GameDataAssetEvent* lpReply =
                     reinterpret_cast<const BrnResource::GameDataIO::GameDataAssetEvent*>(lpEventData);
-                CGS_ASSERT(lpReply->miEventId == KI_EVENTID_VEHICLE_LIST,
-                           "Invalid event id received\n");                              // cpp:121
+                CGS_ASSERT_STREAM_AT(lpReply->miEventId == KI_EVENTID_VEHICLE_LIST,
+                                     "Invalid event id received\n", CGS_ARTIST_FILE, 121);   // DWARF lStrStream :121
                 // asm: lwz r11,0x20(payload) -- the reply's mHandle.mpResourceMemory, which
                 // ProcessGetVehicleListRequest sets to &GameDataModule::mVehicleList.
                 mpVehicleList = static_cast<const BrnResource::GameDataIO::GetVehicleListResponse*>(lpReply)->GetVehicleListPtr();
@@ -557,14 +491,14 @@ bool DirectorResourceManager::Prepare(DirectorIO::OutputBuffer* lpOutputBuffer,
             {
                 const BrnResource::GameDataIO::GameDataAssetEvent* lpReply =
                     reinterpret_cast<const BrnResource::GameDataIO::GameDataAssetEvent*>(lpEventData);
-                CGS_ASSERT(lpReply->miEventId == KI_EVENTID_ICE_LIST,
-                           "Invalid event id received\n");                              // cpp:110
+                CGS_ASSERT_STREAM_AT(lpReply->miEventId == KI_EVENTID_ICE_LIST,
+                                     "Invalid event id received\n", CGS_ARTIST_FILE, 110);   // DWARF lStrStream :110
                 mpICEDictionaryList = static_cast<const BrnResource::GameDataIO::GetICEListResponse*>(lpReply)->GetICEListPtr();
                 break;
             }
 
             default:
-                CGS_FAIL("Invalid event id received\n");                       // cpp:139
+                CGS_FAIL_AT("Invalid event id received\n", CGS_ARTIST_FILE, 139);   // cpp:139
                 break;
             }
 
@@ -672,10 +606,10 @@ bool DirectorResourceManager::Prepare(DirectorIO::OutputBuffer* lpOutputBuffer,
         CGS_ASSERT_AT(mCarSelectLowerPeaksRivalUnlock.Num_ShotList() >= 2, "mCarSelectLowerPeaksRivalUnlock.Num_ShotList() >= 2", CGS_ARTIST_FILE, 270);   // cpp:270
         mCarSelectIdle = Attrib::Gen::shotgroup(Attrib::StringToKey("611284"), 0);   // +1224
         CGS_ASSERT_AT(mCarSelectIdle.IsValid(), "mCarSelectIdle.IsValid()", CGS_ARTIST_FILE, 273);   // cpp:273
-        CGS_ASSERT_AT(mCarSelectIdle.Num_ShotList() > 0, "mCarSelectIdle.Num_ShotList() >= 1", CGS_ARTIST_FILE, 274);   // cpp:274
+        CGS_ASSERT_AT(mCarSelectIdle.Num_ShotList() >= 1, "mCarSelectIdle.Num_ShotList() >= 1", CGS_ARTIST_FILE, 274);   // cpp:274
         mCarSelectOutro = Attrib::Gen::shotgroup(Attrib::StringToKey("611285"), 0);   // +1240
         CGS_ASSERT_AT(mCarSelectOutro.IsValid(), "mCarSelectOutro.IsValid()", CGS_ARTIST_FILE, 277);   // cpp:277
-        CGS_ASSERT_AT(mCarSelectOutro.Num_ShotList() > 0, "mCarSelectOutro.Num_ShotList() >= 1", CGS_ARTIST_FILE, 278);   // cpp:278
+        CGS_ASSERT_AT(mCarSelectOutro.Num_ShotList() >= 1, "mCarSelectOutro.Num_ShotList() >= 1", CGS_ARTIST_FILE, 278);   // cpp:278
         mCarUnlock = Attrib::Gen::shotgroup(Attrib::StringToKey("553098"), 0);   // +1256
         CGS_ASSERT_AT(mCarUnlock.IsValid(), "mCarUnlock.IsValid()", CGS_ARTIST_FILE, 281);   // cpp:281
         CGS_ASSERT_AT(mCarUnlock.Num_ShotList() > 0, "mCarUnlock.Num_ShotList() > 0", CGS_ARTIST_FILE, 282);   // cpp:282
@@ -708,11 +642,11 @@ bool DirectorResourceManager::Prepare(DirectorIO::OutputBuffer* lpOutputBuffer,
         CGS_ASSERT_AT(mSlowCrashShotGroup.IsValid(), "mSlowCrashShotGroup.IsValid()", CGS_ARTIST_FILE, 321);   // cpp:321
         CGS_ASSERT_AT(mSlowCrashShotGroup.Num_ShotList() > 0, "mSlowCrashShotGroup.Num_ShotList() > 0", CGS_ARTIST_FILE, 322);   // cpp:322
         mRankUpGroup = Attrib::Gen::shotgroup(Attrib::StringToKey("544056"), 0);   // +968
-        CGS_ASSERT(mRankUpGroup.IsValid(), "mRankUpGroup.IsValid()");   // cpp:325
-        CGS_ASSERT(mRankUpGroup.Num_ShotList() > 0, "mRankUpGroup.Num_ShotList() > 0");   // cpp:326
+        CGS_ASSERT_AT(mRankUpGroup.IsValid(), "mRankUpGroup.IsValid()", CGS_ARTIST_FILE, 325);   // cpp:325
+        CGS_ASSERT_AT(mRankUpGroup.Num_ShotList() > 0, "mRankUpGroup.Num_ShotList() > 0", CGS_ARTIST_FILE, 326);   // cpp:326
         mOnlineCarSelect = Attrib::Gen::shotgroup(Attrib::StringToKey("613970"), 0);   // +1480
-        CGS_ASSERT(mRankUpGroup.IsValid(), "mRankUpGroup.IsValid()");   // cpp:329
-        CGS_ASSERT(mRankUpGroup.Num_ShotList() > 0, "mRankUpGroup.Num_ShotList() > 0");   // cpp:330
+        CGS_ASSERT_AT(mRankUpGroup.IsValid(), "mRankUpGroup.IsValid()", CGS_ARTIST_FILE, 329);   // cpp:329
+        CGS_ASSERT_AT(mRankUpGroup.Num_ShotList() > 0, "mRankUpGroup.Num_ShotList() > 0", CGS_ARTIST_FILE, 330);   // cpp:330
 
         // ---- mAfterTouchCam (+1608) -------------------------------------------------------
         // @0x8225E3FC. NOT a generated-class slot: the console builds a BARE Attrib::RefSpec on
@@ -723,14 +657,8 @@ bool DirectorResourceManager::Prepare(DirectorIO::OutputBuffer* lpOutputBuffer,
         // ⚠️ The pseudocode's `StringToKey("428410") | 0x632388D600000000` is the same Hex-Rays
         // fusion artifact as the CameraVault id: the `mr r11,r3` copies the key whole and the
         // 0x632388D6 half belongs to the SEPARATE class-key doubleword stored at temp+0.
-        {
-            Attrib::RefSpec lAfterTouchCam(
-                Attrib::Gen::aftertouchcam::KU_AFTERTOUCHCAM_CLASS_KEY,
-                Attrib::StringToKey("428410"));
-            mAfterTouchCam = lAfterTouchCam;
-            if (lAfterTouchCam.HasResolvedCollection())
-                lAfterTouchCam.Clean();
-        }
+        mAfterTouchCam = Attrib::RefSpec(Attrib::Gen::aftertouchcam::KU_AFTERTOUCHCAM_CLASS_KEY,
+                                         Attrib::StringToKey("428410"));
 
         mTestbed = Attrib::Gen::shotgroup(Attrib::StringToKey("535488"), 0);   // +1576
         mTestbed2 = Attrib::Gen::shotgroup(Attrib::StringToKey("568320"), 0);   // +1592
@@ -770,7 +698,6 @@ bool DirectorResourceManager::Prepare(DirectorIO::OutputBuffer* lpOutputBuffer,
         CGS_ASSERT_AT(mFailsafe.Num_ShotList() > 0, "mFailsafe.Num_ShotList() > 0", CGS_ARTIST_FILE, 377);   // cpp:377
         CGS_ASSERT_AT(mCrashbreaker.Num_ShotList() > 0, "mCrashbreaker.Num_ShotList() > 0", CGS_ARTIST_FILE, 378);   // cpp:378
         CGS_ASSERT_AT(mPursuitStartGroup.Num_ShotList() > 0, "mPursuitStartGroup.Num_ShotList() > 0", CGS_ARTIST_FILE, 379);   // cpp:379
-        LogShotGroupBankState();
     }
     // fall through
 

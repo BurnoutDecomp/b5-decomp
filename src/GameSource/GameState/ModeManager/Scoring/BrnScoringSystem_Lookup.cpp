@@ -110,10 +110,12 @@ CarData* ScoringSystem::GetCarDataFromPlayerScoringIndex(GameStateModuleIO::EPla
     return &maCarData[leIndex];
 }
 
-// const twin.
+// X360 0x82310EF0 (const twin; ARTIST export is unnamed). Same body as the non-const copy with its own streamed
+// assert line (BrnScoringSystem.h line 2878, li r5,0xb3e at 0x82310F84).
 const CarData* ScoringSystem::GetCarDataFromPlayerScoringIndex(GameStateModuleIO::EPlayerScoringIndex leIndex) const
 {
-    CGS_ASSERT(leIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT, "lePlayerScoringIndex < E_PLAYER_SCORING_INDEX_COUNT");
+    CGS_ASSERT_STREAM_AT((leIndex >= GameStateModuleIO::E_PLAYER_SCORING_INDEX_0) && (leIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT),
+                         "lePlayerScoringIndex=" << leIndex, CGS_ARTIST_FILE, 2878);
     return &maCarData[leIndex];
 }
 

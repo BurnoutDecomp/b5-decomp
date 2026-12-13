@@ -3617,49 +3617,38 @@ namespace BrnGameState
 // the resulting GUI actions (55/233/281/285/149). A genuine new high score also
 // runs the trophy / achievement fan-out.
 // ----------------------------------------------------------------------------
-void StreetManager::ProcessNewRoadScore( GameStateModuleIO::OutputBuffer* lpOutput,
-                                         BrnStreetData::ChallengePlayerScoreEntry lNewScoreEntry,
+void StreetManager::ProcessNewRoadScore( GameStateModuleIO::OutputBuffer* lpOutputBuffer,
+                                         BrnStreetData::ChallengePlayerScoreEntry lChallegeScore,
                                          BrnStreetData::ScoreType leScoreType,
-                                         BrnStreetData::ChallengeIndex liChallengeIndex,
-                                         bool lbCheckFriendScore )
+                                         BrnStreetData::ChallengeIndex lChallengeIndex,
+                                         bool lbIsOnlineMode )
 {
+    // DWARF BrnGameStateStreetManager.cpp:2558..2565 (ARTIST 0x823496DC..0x82349700 zero the flags and scan the
+    // save-game road table first).
+    BrnStreetData::ChallengeHighScoreEntry   lHighScoreEntry;
+    BrnStreetData::ChallengeParScoresEntry   lParScoreData;
+    BrnStreetData::ChallengePlayerScoreEntry lUserChallengeData;
+    BrnStreetData::ChallengePlayerScoreEntry lUserPersonalBest;
+    s32  liSaveGameChallengeIndex = GetSaveGameChallengeIndexByRoadID( mpStreetData->GetRoad( lChallengeIndex )->GetId() );
+    bool lbUserSetNewPersonalBest;
+    bool lbNewHighScore;
     bool lbOnlineLossButOfflineWin = false;
 
-    const BrnStreetData::Road* lpRoad = mpStreetData->GetRoad( liChallengeIndex );
-
-    BrnStreetData::ChallengeIndex liSaveGameSlotIndex = 0;
-    const ::CgsID* lpSlotRoadId = KAA_SAVE_GAME_CHALLENGE_ROAD_IDS;
-    while ( *lpSlotRoadId != lpRoad->GetId() )
+    if ( liSaveGameChallengeIndex >= 0 )
     {
-        ++lpSlotRoadId;
-        ++liSaveGameSlotIndex;
-        if ( lpSlotRoadId >= &KAA_SAVE_GAME_CHALLENGE_ROAD_IDS[KI_MAX_CHALLENGES] )
+        GetChallengeUserScore( lChallengeIndex, &lUserChallengeData, true );
+        lParScoreData.Copy( mpStreetData->GetChallengeParScore( lChallengeIndex ) );
+        GetChallengeFriendHighScore( lChallengeIndex, &lHighScoreEntry, true );
+        lUserPersonalBest.Construct();
+        lbNewHighScore = false;
+
+        if ( lChallegeScore.ContainsData( leScoreType ) )
         {
-            return;
-        }
-    }
-
-    if ( liSaveGameSlotIndex >= 0 )
-    {
-        BrnStreetData::ChallengePlayerScoreEntry lUserScore;
-        GetChallengeUserScore( liChallengeIndex, &lUserScore, true );
-
-        BrnStreetData::ChallengeParScoresEntry lParScores;
-        lParScores.Copy( mpStreetData->GetChallengeParScore( liChallengeIndex ) );
-
-        BrnStreetData::ChallengeHighScoreEntry lFriendHighScore;
-        GetChallengeFriendHighScore( liChallengeIndex, &lFriendHighScore, true );
-
-        BrnStreetData::ChallengePlayerScoreEntry lNewEntry;
-        lNewEntry.Construct();
-
-        bool lbNewHighScore = false;
-
-        if ( lNewScoreEntry.ContainsData( leScoreType ) )
-        {
-            const s32 liNewScore = lNewScoreEntry.GetScore( leScoreType );
-
-            bool lbUserScoreBeatsPar = false;
+            // DWARF :2591..2594.
+            ::CgsID lRivalID;
+            s32     liScore = lChallegeScore.GetScore( leScoreType );
+            s32     liParScore;
+            bool    lbHasBeatenParScoreBefore = false;
 
             CGS_ASSERT_AT( mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 2614 );
             CGS_ASSERT_AT( mpGameStateModule->GetDeveloperChallengeManager(),
@@ -3668,161 +3657,151 @@ void StreetManager::ProcessNewRoadScore( GameStateModuleIO::OutputBuffer* lpOutp
             // The full 64-bit road id, as the console passes it.
             mpGameStateModule->GetDeveloperChallengeManager()->OnSetRoadRule(
                 leScoreType,
-                liNewScore,
-                mpStreetData->GetRoad( liChallengeIndex )->GetId() );
+                liScore,
+                mpStreetData->GetRoad( lChallengeIndex )->GetId() );
 
             if ( leScoreType == BrnStreetData::E_SCORE_TYPE_CRASH )
             {
-                BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
+                BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();   // DWARF :2598
                 CGS_ASSERT_AT( lpProfile != NULL, "lpProfile != NULL", CGS_ARTIST_FILE, 2621 );
 
-                if ( liNewScore > lpProfile->GetNewHighShowtimeScore() )
+                if ( liScore > lpProfile->GetNewHighShowtimeScore() )
                 {
-                    lpProfile->SetNewHighShowtimeScore( liNewScore );
+                    lpProfile->SetNewHighShowtimeScore( liScore );
                 }
             }
 
-            s32     liParScore;
-            ::CgsID lParRivalId;
-            lParScores.GetScore( leScoreType, &liParScore, &lParRivalId );
+            lParScoreData.GetScore( leScoreType, &liParScore, &lRivalID );
 
-            bool lbBeatsStoredUserScore;
-            if ( lUserScore.ContainsData( leScoreType ) )
+            if ( lUserChallengeData.ContainsData( leScoreType ) )
             {
-                lbBeatsStoredUserScore =
-                    lUserScore.CompareScores( leScoreType, liNewScore, lUserScore.GetScore( leScoreType ) ) < 0;
-                lbUserScoreBeatsPar =
-                    lParScores.CompareScores( leScoreType, lUserScore.GetScore( leScoreType ), liParScore ) < 0;
+                lbUserSetNewPersonalBest =
+                    lUserChallengeData.CompareScores( leScoreType, liScore, lUserChallengeData.GetScore( leScoreType ) ) < 0;
+                lbHasBeatenParScoreBefore =
+                    lParScoreData.CompareScores( leScoreType, lUserChallengeData.GetScore( leScoreType ), liParScore ) < 0;
             }
             else
             {
-                lbBeatsStoredUserScore = true;
+                lbUserSetNewPersonalBest = true;
             }
 
-            if ( lbBeatsStoredUserScore )
+            if ( lbUserSetNewPersonalBest )
             {
-                lUserScore.SetScore( leScoreType, liNewScore );
+                lUserChallengeData.SetScore( leScoreType, liScore );
 
-                CGS_ASSERT( mpProgressionManager, "mpProgressionManager" );
+                CGS_ASSERT_AT( mpProgressionManager, "mpProgressionManager", CGS_ARTIST_FILE, 2655 );
                 CGS_ASSERT_AT( mpProgressionManager->GetProfile(), "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 2656 );
 
-                const ::CgsID lCurrentCarID = mpGameStateModule->GetCurrentCarId();
-                lUserScore.SetCarID( leScoreType, lCurrentCarID );
+                const ::CgsID lCurrentCarID = mpGameStateModule->GetCurrentCarId();   // DWARF :2628
+                lUserChallengeData.SetCarID( leScoreType, lCurrentCarID );
 
-                if ( lParScores.CompareScores( leScoreType, liNewScore, liParScore ) < 0 )
+                if ( lParScoreData.CompareScores( leScoreType, liScore, liParScore ) < 0 )
                 {
-                    lNewEntry.SetScore( leScoreType, liNewScore );
-                    lNewEntry.SetCarID( leScoreType, lCurrentCarID );
+                    lUserPersonalBest.SetScore( leScoreType, liScore );
+                    lUserPersonalBest.SetCarID( leScoreType, lCurrentCarID );
 
-                    if ( lbCheckFriendScore && lFriendHighScore.ContainsData( leScoreType ) )
+                    if ( lbIsOnlineMode && lHighScoreEntry.ContainsData( leScoreType ) )
                     {
-                        s32                    liFriendScore;
-                        CgsNetwork::PlayerName lFriendHolderName;
-                        lFriendHighScore.GetScore( leScoreType, &liFriendScore, &lFriendHolderName );
+                        CgsNetwork::PlayerName lPlayerName;   // DWARF :2651
+                        s32                    liFriendHighScore;   // DWARF :2652
+                        lHighScoreEntry.GetScore( leScoreType, &liFriendHighScore, &lPlayerName );
 
-                        if ( lFriendHighScore.CompareScores( leScoreType, liNewScore, liFriendScore ) < 0 )
+                        if ( lHighScoreEntry.CompareScores( leScoreType, liScore, liFriendHighScore ) < 0 )
                         {
                             lbNewHighScore = true;
                         }
                         else
                         {
-                            lbOnlineLossButOfflineWin = !lbUserScoreBeatsPar;
+                            lbOnlineLossButOfflineWin = !lbHasBeatenParScoreBefore;
                         }
                     }
                     else
                     {
-                        lbNewHighScore = !lbUserScoreBeatsPar;
+                        lbNewHighScore = !lbHasBeatenParScoreBefore;
                     }
 
-                    const u8 lu8ScoreRecorded = 0;
-                    lpOutput->GetGuiOutputQueue()->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>( &lu8ScoreRecorded ), 55, 1 );
+                    lpOutputBuffer->GetGameActionQueue()->AddGameAction( GameStateModuleIO::RequestAutoSaveAction() );
                 }
             }
         }
 
-        CGS_ASSERT_AT( lpOutput->GetGameActionQueue(), "lpOutputBuffer->GetGameActionQueue()", CGS_ARTIST_FILE, 2699 );
+        CGS_ASSERT_AT( lpOutputBuffer->GetGameActionQueue(), "lpOutputBuffer->GetGameActionQueue()", CGS_ARTIST_FILE, 2699 );
 
-        if ( lNewEntry.ContainsData( BrnStreetData::E_SCORE_TYPE_COUNT ) )
+        if ( lUserPersonalBest.ContainsData( BrnStreetData::E_SCORE_TYPE_COUNT ) )
         {
-            NewRoadScoreRecord lRecord;
-            lRecord.mScoreEntry.Copy( &lNewEntry );
-            lRecord.miSaveGameSlotIndex = liSaveGameSlotIndex;
-            lRecord.mu8Flag             = 0;
+            GameStateModuleIO::RoadRulesPersonalBestAction lNewPBScoreAction;   // DWARF :2682
+            lNewPBScoreAction.mPersonalBestScore.Copy( &lUserPersonalBest );
+            lNewPBScoreAction.mChallengeIndex     = liSaveGameChallengeIndex;
+            lNewPBScoreAction.mbLobbyPersonalBest = false;
 
-            lpOutput->GetGuiOutputQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>( &lRecord ), 233, 48 );
+            lpOutputBuffer->GetGameActionQueue()->AddGameAction( lNewPBScoreAction );
         }
 
         if ( lbNewHighScore || lbOnlineLossButOfflineWin )
         {
-            BrnStreetData::ChallengeHighScoreEntry lHighScore;
-            lHighScore.Construct();
-            GetHighScoreEntry( liChallengeIndex, &lHighScore, true );
+            BrnStreetData::ChallengeHighScoreEntry lCurrentHighScoreEntry;   // DWARF :2695
+            lCurrentHighScoreEntry.Construct();
+            GetHighScoreEntry( lChallengeIndex, &lCurrentHighScoreEntry, true );
 
-            GameStateModuleIO::RoadRulesNewHighScoreAction lNotification;
-            lNotification.mPlayerName.Construct( "" );
-            lNotification.mRoadId                   = mpStreetData->GetRoad( liChallengeIndex )->GetId();
-            lNotification.mbIsLocalPlayer           = true;
-            lNotification.meScoreType               = leScoreType;
-            lNotification.mbIsWholeRoadOwned        = lHighScore.IsWholeChallengeOwnedBySamePlayer();
-            lNotification.mbWasRulePlayersBefore    = false;
-            lNotification.mbMultipleScores          = false;
-            lNotification.miNumScoresLost           = 0;
-            lNotification.miNumRoadsNowRuled        = GetNumberOfRoadsRulesByLocalPlayer();
-            lNotification.mbOnlineLossButOfflineWin = lbOnlineLossButOfflineWin;
+            GameStateModuleIO::RoadRulesNewHighScoreAction lNewHighScoreAction;   // DWARF :2696
+            lNewHighScoreAction.mPlayerName.Construct( "" );
+            lNewHighScoreAction.mRoadId                   = mpStreetData->GetRoad( lChallengeIndex )->GetId();
+            lNewHighScoreAction.mbIsLocalPlayer           = true;
+            lNewHighScoreAction.meScoreType               = leScoreType;
+            lNewHighScoreAction.mbIsWholeRoadOwned        = lCurrentHighScoreEntry.IsWholeChallengeOwnedBySamePlayer();
+            lNewHighScoreAction.mbWasRulePlayersBefore    = false;
+            lNewHighScoreAction.mbMultipleScores          = false;
+            lNewHighScoreAction.miNumScoresLost           = 0;
+            lNewHighScoreAction.miNumRoadsNowRuled        = GetNumberOfRoadsRulesByLocalPlayer();
+            lNewHighScoreAction.mbOnlineLossButOfflineWin = lbOnlineLossButOfflineWin;
 
-            lpOutput->GetGuiOutputQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>( &lNotification ),
-                GameStateModuleIO::E_ACTION_ROAD_RULES_NEW_HIGH_SCORE, sizeof( lNotification ) );
+            lpOutputBuffer->GetGameActionQueue()->AddGameAction( lNewHighScoreAction );
 
             if ( leScoreType == meActiveRoadRuleType )
             {
-                GameStateModuleIO::RoadRulesNewRulersAction lChangedRoads;
-                lChangedRoads.mRoadRulesChangedBitArray.UnSetAll();
-                lChangedRoads.mRoadRulesChangedBitArray.SetBit( liSaveGameSlotIndex );
+                GameStateModuleIO::RoadRulesNewRulersAction lNewRoadRulersAction;   // DWARF :2697
+                lNewRoadRulersAction.mRoadRulesChangedBitArray.UnSetAll();
+                lNewRoadRulersAction.mRoadRulesChangedBitArray.SetBit( liSaveGameChallengeIndex );
 
-                lpOutput->GetGuiOutputQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>( &lChangedRoads ),
-                    GameStateModuleIO::E_ACTION_ROAD_RULES_NEW_RULERS, sizeof( lChangedRoads ) );
+                lpOutputBuffer->GetGameActionQueue()->AddGameAction( lNewRoadRulersAction );
 
-                maRoadRulesChangedBitArrays[meActiveRoadRuleType].UnSetBit( liSaveGameSlotIndex );
+                maRoadRulesChangedBitArrays[meActiveRoadRuleType].UnSetBit( liSaveGameChallengeIndex );
             }
 
-            mNewHighScoreBuffer.EraseMatchingEntries( lNotification.mRoadId, leScoreType );
+            mNewHighScoreBuffer.EraseMatchingEntries( lNewHighScoreAction.mRoadId, leScoreType );
         }
 
-        SetChallengeUserScore( liChallengeIndex, &lUserScore, true );
+        SetChallengeUserScore( lChallengeIndex, &lUserChallengeData, true );
 
         if ( lbNewHighScore )
         {
             UpdateTrophyUnlockOnRoadRuleWin( leScoreType );
 
-            CGS_ASSERT( mpProgressionManager, "mpProgressionManager" );
+            CGS_ASSERT_AT( mpProgressionManager, "mpProgressionManager", CGS_ARTIST_FILE, 2761 );
             CGS_ASSERT_AT( mpProgressionManager->GetAchievementManager(),
                         "mpProgressionManager->GetAchievementManager()", CGS_ARTIST_FILE, 2762 );
 
             mpProgressionManager->GetAchievementManager()->OnSetRoadRule(
-                leScoreType, mpStreetData->GetRoad( liChallengeIndex )->GetId() );
+                leScoreType, mpStreetData->GetRoad( lChallengeIndex )->GetId() );
 
-            s32 liTrophyCode;
-            if ( HasPlayerBeatenParScore( liChallengeIndex, BrnStreetData::E_SCORE_TYPE_TIME )
+            GameStateModuleIO::RequestGameTrainingAction lRequestTraining;   // DWARF :2740
+            if ( HasPlayerBeatenParScore( lChallengeIndex, BrnStreetData::E_SCORE_TYPE_TIME )
                      == E_ROAD_RULE_COMPLETION_STATUS_BEATEN
-                 && HasPlayerBeatenParScore( liChallengeIndex, BrnStreetData::E_SCORE_TYPE_CRASH )
+                 && HasPlayerBeatenParScore( lChallengeIndex, BrnStreetData::E_SCORE_TYPE_CRASH )
                      == E_ROAD_RULE_COMPLETION_STATUS_BEATEN )
             {
-                liTrophyCode = 31;
+                lRequestTraining.meTrainingType = BrnProgression::E_TRAINING_TYPE_WON_ROAD;
             }
             else
             {
-                liTrophyCode = 29 + ( ( leScoreType != BrnStreetData::E_SCORE_TYPE_TIME ) ? 1 : 0 );
+                lRequestTraining.meTrainingType = static_cast<BrnProgression::ETrainingType>(
+                    BrnProgression::E_TRAINING_TYPE_WON_ROAD_RULE_TIME + ( ( leScoreType != BrnStreetData::E_SCORE_TYPE_TIME ) ? 1 : 0 ) );
             }
 
-            lpOutput->GetGuiOutputQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>( &liTrophyCode ), 149, 4 );
+            lpOutputBuffer->GetGameActionQueue()->AddGameAction( lRequestTraining );
 
             mpProgressionManager->CheckForSpecialCarUnlocks();
-            mpProgressionManager->SendGameCompletionResults( lpOutput->GetGuiOutputQueue() );
+            mpProgressionManager->SendGameCompletionResults( lpOutputBuffer->GetGuiOutputQueue() );
         }
     }
 }

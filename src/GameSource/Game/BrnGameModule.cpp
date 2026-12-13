@@ -2256,101 +2256,100 @@ namespace BrnGame
         CheckUpdateMemory(luAvailableMemory, 2308);
     }
 
-    // ARTIST 823DC458: the original RendererIO -> WorldDispatch handoff.
+    // ARTIST 823DC458: the original RendererIO -> WorldDispatch handoff. Locals are DWARF
+    // BrnGameModule.cpp:2315..2365 (lpDispatchThreadInputBuffer, lUpdateSet, lpGDMInput, the five IOHelpers
+    // and the two camera flags); the PS3 line table (BrnGameModule.cpp:2313..2487) gives the statement order.
     void BrnGameModule::DoDispatch()
     {
-        DispatchThreadInputBuffer* const lpDispatch = mDispatchThreadInputBufferManager.GetWriteBuffer();
+        DispatchThreadInputBuffer* const lpDispatchThreadInputBuffer = mDispatchThreadInputBufferManager.GetWriteBuffer();
         CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_RenderFX);
-        mEffectsModule.PreRenderUpdate(lpDispatch);
+        mEffectsModule.PreRenderUpdate(lpDispatchThreadInputBuffer);
         CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_RenderFX);
-        lpDispatch->LockForWrite();
-        lpDispatch->SetIsStalled(mbStalled);
-        lpDispatch->UnlockForWrite();
+        lpDispatchThreadInputBuffer->LockForWrite();
+        lpDispatchThreadInputBuffer->SetIsStalled(mbStalled);
+        lpDispatchThreadInputBuffer->UnlockForWrite();
         if (mbStalled)
             return;
         BrnUpdateSet lUpdateSet = ConstructUpdateSetFromFsm();
-        BrnResource::GameDataIO::InputBuffer* const lpResourceInput = mpGameDataModuleInputBuffer;
-        const BrnResource::GameDataIO::OutputBuffer* const lpResourceOutput = mpGameDataModuleOutputBuffer;
-        CgsModule::IOHelper<BrnWorldIO::DispatchInputBuffer> lWorldInput(mpUpdateInputBufferStack, "WorldDispatch");
-        CgsModule::IOHelper<BrnWorldIO::DispatchOutputBuffer> lWorldOutput(mpUpdateOutputBufferStack, "WorldDispatch");
-        CgsModule::IOHelper<RendererIO::InputBuffer> lRenderInput(mpUpdateInputBufferStack, "Render");
-        CgsModule::IOHelper<RendererIO::OutputBuffer> lRenderOutput(mpUpdateOutputBufferStack, "Render");
-        CgsModule::IOHelper<BrnEffects::EffectsIO::DispatchInputBuffer> lEffectsInput(mpUpdateInputBufferStack, "EffectsDispatch");
-        RendererIO::InputBuffer* const lpRenderInput = lRenderInput;
-        RendererIO::OutputBuffer* const lpRenderOutput = lRenderOutput;
-        BrnWorldIO::DispatchInputBuffer* const lpWorldInput = lWorldInput;
-        BrnWorldIO::DispatchOutputBuffer* const lpWorldOutput = lWorldOutput;
-        BrnEffects::EffectsIO::DispatchInputBuffer* const lpEffectsInput = lEffectsInput;
-        lpRenderInput->LockForWrite();
+        BrnResource::GameDataIO::InputBuffer* lpGDMInput = mpGameDataModuleInputBuffer;
+        // Not in DWARF's PS3 locals (the live-update read below is not in the PS3 body), but ARTIST loads this
+        // member into a callee-saved register before the first IOHelper constructor call (0x823DC518) and
+        // uses it at 0x823DC744: a local initialised here, as GamePrepare's lpGDMOutput (DWARF :1584).
+        const BrnResource::GameDataIO::OutputBuffer* lpGDMOutput = mpGameDataModuleOutputBuffer;
+        CgsModule::IOHelper<BrnWorldIO::DispatchInputBuffer> lpWorldDispatchInputBuffer(mpUpdateInputBufferStack, "WorldDispatch");
+        CgsModule::IOHelper<BrnWorldIO::DispatchOutputBuffer> lpWorldDispatchOutputBuffer(mpUpdateOutputBufferStack, "WorldDispatch");
+        CgsModule::IOHelper<RendererIO::InputBuffer> lpRendererInputBuffer(mpUpdateInputBufferStack, "Render");
+        CgsModule::IOHelper<RendererIO::OutputBuffer> lpRendererOutputBuffer(mpUpdateOutputBufferStack, "Render");
+        CgsModule::IOHelper<BrnEffects::EffectsIO::DispatchInputBuffer> lpEffectsDispatchInputBuffer(mpUpdateInputBufferStack, "EffectsDispatch");
+        lpRendererInputBuffer->LockForWrite();
         mpDirectorOutputBuffer->LockForRead();
-        lpRenderInput->SetBrnCamera(*mpDirectorOutputBuffer->GetCameraOutput());
+        BridgeDirectorToRender(lpRendererInputBuffer, mpDirectorOutputBuffer);
         mpDirectorOutputBuffer->UnlockForRead();
-        lpRenderInput->UnlockForWrite();
+        lpRendererInputBuffer->UnlockForWrite();
         mpDirectorOutputBuffer->LockForRead();
-        lpDispatch->LockForWrite();
-        const BrnDirector::Camera::CameraState& lrState = mpDirectorOutputBuffer->GetCameraOutput()->GetState();
-        const bool lbRacingCamera = lrState.IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA);
-        const bool lbRoadCamera = mpDirectorOutputBuffer->GetCameraOutput()->GetState().IsFlagSet(
+        lpDispatchThreadInputBuffer->LockForWrite();
+        bool lbIsRacingGameplayCamera = mpDirectorOutputBuffer->GetCameraOutput()->GetState().IsFlagSet(
+            BrnDirector::Camera::CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA);
+        bool lbIsRoadFollowingCamera = mpDirectorOutputBuffer->GetCameraOutput()->GetState().IsFlagSet(
             BrnDirector::Camera::CameraState::E_FLAG_ROAD_FOLLOWING_CAM);
-        lpDispatch->SetIsRenderingAtFullFrameRate(lbRacingCamera || lbRoadCamera);
-        lpDispatch->UnlockForWrite();
+        lpDispatchThreadInputBuffer->SetIsRenderingAtFullFrameRate(lbIsRacingGameplayCamera || lbIsRoadFollowingCamera);
+        lpDispatchThreadInputBuffer->UnlockForWrite();
         mpDirectorOutputBuffer->UnlockForRead();
-        mRenderModule.Update(mpUpdateInputBufferStack, mpUpdateOutputBufferStack, lpRenderInput, lpRenderOutput);
-        lpEffectsInput->LockForWrite();
-        lpWorldInput->LockForWrite();
-        lpResourceInput->LockForWrite();
-        lpRenderOutput->LockForRead();
+        mRenderModule.Update(mpUpdateInputBufferStack, mpUpdateOutputBufferStack, lpRendererInputBuffer, lpRendererOutputBuffer);
+        lpEffectsDispatchInputBuffer->LockForWrite();
+        lpWorldDispatchInputBuffer->LockForWrite();
+        lpGDMInput->LockForWrite();
+        lpRendererOutputBuffer->LockForRead();
         mpGuiInputBuffer->LockForWrite();
-        BridgeRendererToWorld(lpWorldInput, lpRenderOutput);
-        BridgeRendererToGui(mpGuiInputBuffer, lpRenderOutput);
-        BridgeRendererToEffects(lpEffectsInput, lpRenderOutput);
-        lpResourceInput->SetIm2dDebugRenderBuffer(lpRenderOutput->GetIm2dDebugRenderBuffer());
-        lpEffectsInput->UnlockForWrite();
-        lpWorldInput->UnlockForWrite();
-        lpResourceInput->UnlockForWrite();
+        BridgeRendererToWorld(lpWorldDispatchInputBuffer, lpRendererOutputBuffer);
+        BridgeRendererToGui(mpGuiInputBuffer, lpRendererOutputBuffer);
+        BridgeRendererToEffects(lpEffectsDispatchInputBuffer, lpRendererOutputBuffer);
+        BridgeRendererToResource(lpGDMInput, lpRendererOutputBuffer);
+        lpEffectsDispatchInputBuffer->UnlockForWrite();
+        lpWorldDispatchInputBuffer->UnlockForWrite();
+        lpGDMInput->UnlockForWrite();
         mpGuiInputBuffer->UnlockForWrite();
-        lpWorldInput->LockForWrite();
-        lpWorldInput->SetDispatchThreadInputBuffer(mDispatchThreadInputBufferManager.GetWriteBuffer());
-        lpWorldInput->UnlockForWrite();
-        const BrnDirector::DirectorIO::OutputBuffer* const lpDirectorRead = mpDirectorOutputBuffer;
-        CgsModule::LockBuffersForIO(lpEffectsInput, lpDirectorRead);
-        lpEffectsInput->SetCameraInput(lpDirectorRead->GetCameraOutput());
-        CgsModule::UnlockBuffersForIO(lpEffectsInput, lpDirectorRead);
-        lpResourceOutput->LockForRead();
-        if (*lpResourceOutput->GetLiveUpdateStatus())
+        lpWorldDispatchInputBuffer->LockForWrite();
+        BridgeGameToWorldDispatch(lpWorldDispatchInputBuffer);
+        lpWorldDispatchInputBuffer->UnlockForWrite();
+        CgsModule::LockBuffersForIO(lpEffectsDispatchInputBuffer, mpDirectorOutputBuffer);
+        lpEffectsDispatchInputBuffer->SetCameraInput(mpDirectorOutputBuffer->GetCameraOutput());
+        CgsModule::UnlockBuffersForIO(lpEffectsDispatchInputBuffer, mpDirectorOutputBuffer);
+        lpGDMOutput->LockForRead();
+        if (*lpGDMOutput->GetLiveUpdateStatus())
             lUpdateSet &= static_cast<BrnUpdateSet>(~0x80u);
-        lpResourceOutput->UnlockForRead();
+        lpGDMOutput->UnlockForRead();
         mWorldModule.GenerateFrustumQueries(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
-            lpWorldInput, lpWorldOutput, &lUpdateSet);
+            lpWorldDispatchInputBuffer, lpWorldDispatchOutputBuffer, &lUpdateSet);
         if (!mbSteppingFrames)
         {
             CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_RenderGUI);
-            mGuiModule.Render(mpGuiViewInputBuffer, mpGuiInputBuffer, lpRenderOutput);
+            mGuiModule.Render(mpGuiViewInputBuffer, mpGuiInputBuffer, lpRendererOutputBuffer);
             CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_RenderGUI);
         }
-        lpDispatch->LockForWrite();
-        lpDispatch->SetIsDiskError(mbDiskError);
-        lpDispatch->UnlockForWrite();
+        mDispatchThreadInputBufferManager.GetWriteBuffer()->LockForWrite();
+        mDispatchThreadInputBufferManager.GetWriteBuffer()->SetIsDiskError(mbDiskError);
+        mDispatchThreadInputBufferManager.GetWriteBuffer()->UnlockForWrite();
         mWorldModule.GenerateDispatchLists(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
-            lpWorldInput, lpWorldOutput, &lUpdateSet);
+            lpWorldDispatchInputBuffer, lpWorldDispatchOutputBuffer, &lUpdateSet);
         CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_RenderFX);
-        lpWorldOutput->LockForRead();
-        lpEffectsInput->LockForWrite();
-        BridgeWorldToEffects_Dispatch(lpEffectsInput, lpWorldOutput);
-        lpEffectsInput->UnlockForWrite();
-        lpWorldOutput->UnlockForRead();
-        lpEffectsInput->LockForRead();
-        mEffectsModule.GenerateDispatchLists(mpUpdateInputBufferStack, lpEffectsInput, lpDispatch);
-        lpEffectsInput->UnlockForRead();
+        lpWorldDispatchOutputBuffer->LockForRead();
+        lpEffectsDispatchInputBuffer->LockForWrite();
+        BridgeWorldToEffects_Dispatch(lpEffectsDispatchInputBuffer, lpWorldDispatchOutputBuffer);
+        lpEffectsDispatchInputBuffer->UnlockForWrite();
+        lpWorldDispatchOutputBuffer->UnlockForRead();
+        lpEffectsDispatchInputBuffer->LockForRead();
+        mEffectsModule.GenerateDispatchLists(mpUpdateInputBufferStack, lpEffectsDispatchInputBuffer, lpDispatchThreadInputBuffer);
+        lpEffectsDispatchInputBuffer->UnlockForRead();
         CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_RenderFX);
         CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_RenderAll);
         CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_DebugManager);
-        mGameDataModule.RenderDebug(lpResourceInput);
-        DebugManagerRender(lpRenderOutput);
+        mGameDataModule.RenderDebug(lpGDMInput);
+        DebugManagerRender(lpRendererOutputBuffer);
         CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_DebugManager);
         CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_RenderAll);
-        mRendererModulePerfmonsForREADONLYAccess = *lpRenderOutput->GetExternallyVisiblePerformanceMonitors();
-        lpRenderOutput->UnlockForRead();
+        mRendererModulePerfmonsForREADONLYAccess = *lpRendererOutputBuffer->GetExternallyVisiblePerformanceMonitors();
+        lpRendererOutputBuffer->UnlockForRead();
     }
 
     // @ BrnGameModule.cpp:1047 (X360 0x823BC868) - tear down the owned modules + the module base.
@@ -2515,39 +2514,54 @@ namespace BrnGame
                 {
                     if (liEventId == 4)
                     {
-                        const CgsResource::Events::AcquireResourceResponse* const lpResponse =
+                        // DWARF BrnGameModule.cpp:1668 lpAcquire; :1677 / :1686 / :1695 / :1704 / :1713 each case's
+                        // ResourceHandle local. ARTIST copies the response's handle to the stack (ld / std at
+                        // 0x823EFF64..) before it reads the resource memory out of the copy.
+                        const CgsResource::Events::AcquireResourceResponse* const lpAcquire =
                             reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
-                        switch (lpResponse->miEventId)
+                        switch (lpAcquire->GetEventId())
                         {
                         case 0:
-                            lpBlobbyShadow = static_cast<renderengine::Texture*>(
-                                static_cast<const CgsResource::SmallResource*>(lpResponse->GetHandle().mpResourceMemory)
-                                    ->GetMemoryResource());
+                            {
+                                CgsResource::ResourceHandle lBlobbyShadowHandle = lpAcquire->GetHandle();
+                                lpBlobbyShadow = static_cast<renderengine::Texture*>(
+                                    lBlobbyShadowHandle.GetResource()->GetMemoryResource());
+                            }
                             break;
                         case 1:
-                            lpCloudDensityTexture = static_cast<renderengine::Texture*>(
-                                static_cast<const CgsResource::SmallResource*>(lpResponse->GetHandle().mpResourceMemory)
-                                    ->GetMemoryResource());
+                            {
+                                CgsResource::ResourceHandle lCloudDensityHandle = lpAcquire->GetHandle();
+                                lpCloudDensityTexture = static_cast<renderengine::Texture*>(
+                                    lCloudDensityHandle.GetResource()->GetMemoryResource());
+                            }
                             break;
                         case 2:
-                            lpCloudLightingTexture = static_cast<renderengine::Texture*>(
-                                static_cast<const CgsResource::SmallResource*>(lpResponse->GetHandle().mpResourceMemory)
-                                    ->GetMemoryResource());
+                            {
+                                CgsResource::ResourceHandle lCloudLightingHandle = lpAcquire->GetHandle();
+                                lpCloudLightingTexture = static_cast<renderengine::Texture*>(
+                                    lCloudLightingHandle.GetResource()->GetMemoryResource());
+                            }
                             break;
                         case 3:
-                            lpCoronaAtlas = static_cast<renderengine::Texture*>(
-                                static_cast<const CgsResource::SmallResource*>(lpResponse->GetHandle().mpResourceMemory)
-                                    ->GetMemoryResource());
+                            {
+                                CgsResource::ResourceHandle lCoronaAtlasHandle = lpAcquire->GetHandle();
+                                lpCoronaAtlas = static_cast<renderengine::Texture*>(
+                                    lCoronaAtlasHandle.GetResource()->GetMemoryResource());
+                            }
                             break;
                         case 4:
-                            lpGlassFractureTexture = static_cast<renderengine::Texture*>(
-                                static_cast<const CgsResource::SmallResource*>(lpResponse->GetHandle().mpResourceMemory)
-                                    ->GetMemoryResource());
+                            {
+                                CgsResource::ResourceHandle lGlassFractureHandle = lpAcquire->GetHandle();
+                                lpGlassFractureTexture = static_cast<renderengine::Texture*>(
+                                    lGlassFractureHandle.GetResource()->GetMemoryResource());
+                            }
                             break;
                         case 5:
                             {
-                                mDebugFont.mpSourceEntry = lpResponse->GetHandle().mpSourceEntry;
-                                mDebugFont.mpResourceMemory = lpResponse->GetHandle().mpResourceMemory;
+                                // DWARF CgsResourceHandle.h:368: the debug font takes the response's handle through
+                                // SafeResourceHandle<Font>::operator=(const ResourceHandle&); ARTIST 0x823EFFC8..0x823EFFD8
+                                // stores its two words.
+                                mDebugFont = lpAcquire->GetHandle();
                                 rw::IResourceAllocator* const lpAllocator =
                                     rw::ResourceAllocatorRegistry::GetDefaultAllocator();
                                 mDebugFont->CreateTextureState(lpAllocator);

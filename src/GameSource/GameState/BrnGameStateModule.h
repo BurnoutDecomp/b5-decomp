@@ -288,7 +288,9 @@ public:
 
     CgsID GetOriginalCarId(CgsID lCarId);
 
-    DeveloperChallengeManager* GetDeveloperChallengeManager();
+    // Header-inline: ARTIST holds no copy and every caller forms the subobject address from this + 0x2D570 (ProcessNewRoadScore
+    // 0x82349810: dd. r11, mpGameStateModule, 0x2D570 is the test of the accessor's result; the asserts spell the call).
+    DeveloperChallengeManager* GetDeveloperChallengeManager() { return &mDeveloperChallengeManager; }
 
     CgsGui::GuiEventQueueBase<18432, 16>* GetOutputGuiEventQueue();   // DWARF h:933 InputBuffer::GuiEventQueue*
 

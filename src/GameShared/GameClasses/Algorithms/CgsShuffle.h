@@ -12,10 +12,14 @@
 // checks use CgsShuffle.h lines 109 and 118. RandomInt owns the draw and its
 // bounds checks, as in the expansion at 0x8271B18C.
 
+// The asserts' file argument is a string literal, as in the original's __FILE__ (ARTIST 0x82025340 loads
+// this relative spelling; a static const char[] changes the order in which the literals are hoisted).
+#ifndef CGS_ARTIST_CGSSHUFFLE_H_FILE
+#define CGS_ARTIST_CGSSHUFFLE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Algorithms\\CgsShuffle.h"
+#endif
+
 namespace CgsAlgorithms
 {
-    static const char KAC_SHUFFLE_ASSERT_FILE[] = "..\\..\\..\\GameShared\\GameClasses\\Algorithms\\CgsShuffle.h"; // ARTIST 0x82025340
-
     // X360 CgsAlgorithms::Shuffle<Type,Container>. In-place Fisher-Yates over the half-open
     // index window [liStart, liEndPlusOne): for each position from the top down, swap it with
     // a uniformly random earlier-or-equal position drawn from lrRandom. `Type` is the element
@@ -24,13 +28,13 @@ namespace CgsAlgorithms
     void Shuffle(Container& lrContainer, s32 liStart, s32 liEndPlusOne, CgsNumeric::Random& lrRandom)
     {
         CGS_ASSERT_AT(liStart <= liEndPlusOne,
-            "liStart <= liEndPlusOne", KAC_SHUFFLE_ASSERT_FILE, 109);
+            "liStart <= liEndPlusOne", CGS_ARTIST_CGSSHUFFLE_H_FILE, 109);
 
         for (s32 li = liEndPlusOne - 1; li > 0; --li)
         {
             const s32 liSwapWith = lrRandom.RandomInt(liStart, li);
             CGS_ASSERT_AT(liSwapWith < liEndPlusOne,
-                "liSwapWith < liEndPlusOne", KAC_SHUFFLE_ASSERT_FILE, 118);
+                "liSwapWith < liEndPlusOne", CGS_ARTIST_CGSSHUFFLE_H_FILE, 118);
 
             if (liSwapWith != li)
             {
@@ -51,7 +55,7 @@ namespace CgsAlgorithms
     {
         const s32 liEndPlusOne = static_cast<s32>(lrContainer.GetLength());
         CGS_ASSERT_AT(liEndPlusOne >= 0,
-            "Array is too large to shuffle!", KAC_SHUFFLE_ASSERT_FILE, 156);
+            "Array is too large to shuffle!", CGS_ARTIST_CGSSHUFFLE_H_FILE, 156);
 
         Shuffle<Type, Container>(lrContainer, 0, liEndPlusOne, lrRandom);
         return lrContainer;

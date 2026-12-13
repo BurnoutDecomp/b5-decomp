@@ -634,6 +634,13 @@ namespace BrnGame
                                      RendererIO::OutputBuffer* lpRendererOutput);
         void BridgeRendererToGui(CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput,
                                  RendererIO::OutputBuffer* lpRendererOutput);
+        // DWARF BrnGameModule.h:730 / :745 / :847: the three DoDispatch staging bridges ARTIST holds no standalone copy of
+        // (homes GameBridgeDirectorToX.cpp:45, GameBridgeRendererToResource.cpp:36, RootBridgeRendererToWorld.cpp:76).
+        void BridgeDirectorToRender(RendererIO::InputBuffer* lpRendererInput,
+                                    const BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutput);
+        void BridgeRendererToResource(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+                                      const RendererIO::OutputBuffer* lpRendererOutput);
+        void BridgeGameToWorldDispatch(BrnWorldIO::DispatchInputBuffer* lpWorldDispatchInput);
 
         // ARTIST 823CD738: the caller owns and write-locks the staged buffer.
         void BridgeControllerToGameState(BrnGameState::GameStateModuleIO::PreWorldInputBuffer* lpGameStateInput,

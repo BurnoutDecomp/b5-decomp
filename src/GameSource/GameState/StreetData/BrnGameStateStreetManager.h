@@ -293,11 +293,11 @@ namespace BrnGameState
         // @ 0x823496C8. Applies a freshly-scored local challenge entry to the road's
         // slot: developer-challenge notify, profile best-crash update (+612), compare
         // against par/friend/current scores, buffer new-high-score GUI actions.
-        void ProcessNewRoadScore( GameStateModuleIO::OutputBuffer* lpOutput,
-                                  BrnStreetData::ChallengePlayerScoreEntry lNewScoreEntry,
+        void ProcessNewRoadScore( GameStateModuleIO::OutputBuffer* lpOutputBuffer,
+                                  BrnStreetData::ChallengePlayerScoreEntry lChallegeScore,
                                   BrnStreetData::ScoreType leScoreType,
-                                  BrnStreetData::ChallengeIndex liChallengeIndex,
-                                  bool lbCheckFriendScore );
+                                  BrnStreetData::ChallengeIndex lChallengeIndex,
+                                  bool lbIsOnlineMode );
 
         // @ 0x82349E20. Copies the profile's persisted road-rules tables into the
         // live tables and posts the road-rules score-summary game action (type 232).

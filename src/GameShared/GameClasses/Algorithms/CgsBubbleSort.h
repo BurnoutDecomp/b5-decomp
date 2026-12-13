@@ -15,10 +15,14 @@
 // it asserts the array was Construct/Clear'd (miCount != -1) and is non-empty
 // (length-1 >= 0), then delegates the actual ordering to the range worker over the
 // whole live window [0, length-1].
+// The asserts' file argument is a string literal, as in the original's __FILE__ (ARTIST 0x82007558 loads
+// this relative spelling; a static const char[] changes the order in which the literals are hoisted).
+#ifndef CGS_ARTIST_CGSBUBBLESORT_H_FILE
+#define CGS_ARTIST_CGSBUBBLESORT_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Algorithms\\CgsBubbleSort.h"
+#endif
+
 namespace CgsAlgorithms
 {
-    static const char KAC_BUBBLE_SORT_ASSERT_FILE[] = "..\\..\\..\\GameShared\\GameClasses\\Algorithms\\CgsBubbleSort.h"; // ARTIST 0x82007558
-
     // ------------------------------------------------------------------------
     // 3-arg range variant (X360 ___BubbleSort_<T>_Array<T,N>(Array&, int, int) -- the tail
     // callee of the 1-arg entry below).
@@ -48,7 +52,7 @@ namespace CgsAlgorithms
     void BubbleSort(ArrayType& lrArray, s32 liStart, s32 liEnd)
     {
         CGS_ASSERT_AT(liStart <= liEnd,
-            "liStart <= liEnd", KAC_BUBBLE_SORT_ASSERT_FILE, 93);
+            "liStart <= liEnd", CGS_ARTIST_CGSBUBBLESORT_H_FILE, 93);
 
         for (s32 liLast = liEnd; liLast != liStart; --liLast)
         {
@@ -82,7 +86,7 @@ namespace CgsAlgorithms
         // ("Array used before Construct/Clear was called").
         const s32 liLast = static_cast<s32>(lrArray.GetLength()) - 1;   // v2 = length - 1
         CGS_ASSERT_AT(liLast >= 0,
-            "Array is too large to sort, or it is zero size!", KAC_BUBBLE_SORT_ASSERT_FILE, 158);
+            "Array is too large to sort, or it is zero size!", CGS_ARTIST_CGSBUBBLESORT_H_FILE, 158);
 
         BubbleSort<T>(lrArray, 0, liLast);
     }

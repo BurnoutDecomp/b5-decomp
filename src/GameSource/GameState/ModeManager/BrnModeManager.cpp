@@ -2916,8 +2916,8 @@ void ModeManager::SetStartingGrid(GameModeParams* lpGameModeParams, s32 liCarCou
             // dropped. The console fires "BrnMath::IsNormal( lDirection )" exactly ONCE per grid
             // slot (BeginAssert @0x823287B0, line 0x490 == 1168, file BrnGameModeParams.h), and
             // that line belongs to AddStartLocation, not to SetStartingGrid -- it is here only
-            // because the console inlined the callee. AddStartLocation now has a real body
-            // (BrnGameModeParams.cpp) carrying that same guard verbatim, so restating it at this
+            // because the console inlined the callee. AddStartLocation is header-inline now
+            // (BrnGameModeParams.h) and carries that same guard verbatim, so restating it at this
             // call site would fire it twice per car and poison the H10 assert storm, whose whole
             // value is that each line names ONE missing wire. Same ruling, same reason, as the
             // "lpTrafficData" de-duplication at :150-155 above.
@@ -3871,22 +3871,21 @@ void ModeManager::SetupOnlineStartingGrid(GameModeParams* lpGameModeParams, s32 
     // A LightTriggerId packs { hull index = bits 8..23, light-trigger index = bits 0..7 }. This
     // resolution is the raw one -- straight into the hull's start-block table, no validity or
     // bounds assert (unlike TrafficData::GetStartDataForTrafficLight, which the offline grid uses).
-    const LightTriggerId lTriggerId = lpGameModeParams->mTrafficLightTriggerId;
-    const BrnTraffic::Hull* lpHull = lpTrafficData->GetHull(lTriggerId.GetHull());
+    const BrnTraffic::Hull* lpHull = lpTrafficData->GetHull(lpGameModeParams->mTrafficLightTriggerId.GetHull());
     const BrnTraffic::LightTriggerStartData* lpStartData =
-        &lpHull->mpaLightTriggerStartData[lTriggerId.GetLightTriggerIndex()];
+        &lpHull->mpaLightTriggerStartData[lpGameModeParams->mTrafficLightTriggerId.GetLightTriggerIndex()];
 
     // ---- 1. bucket -------------------------------------------------------------------------
     for (s32 liCarIndex = 0; liCarIndex < liCarCount; ++liCarIndex)
     {
-        const CarData* lpCarData = mScoringSystem.GetCarDataFromPlayerScoringIndex(
-            static_cast<GameStateModuleIO::EPlayerScoringIndex>(liCarIndex));
-
+        // DWARF BrnModeManager.cpp:4011 lPosAndScore; the car record is read straight into it (DWARF lists
+        // no separate car local).
         GridPositionAndScoreData lPosAndScore;
-        lPosAndScore.lpCarData      = lpCarData;
+        lPosAndScore.lpCarData      = mScoringSystem.GetCarDataFromPlayerScoringIndex(
+            static_cast<GameStateModuleIO::EPlayerScoringIndex>(liCarIndex));
         lPosAndScore.liGridPosition = liCarIndex;
 
-        if (lpCarData != 0 && lpCarData->GetScoreData()->GetDisconnected())
+        if (lPosAndScore.lpCarData != 0 && lPosAndScore.lpCarData->GetScoreData()->GetDisconnected())
         {
             laaiTeamMembers[KI_DISCONNECTED_BUCKET].Append(lPosAndScore);
         }
@@ -3941,21 +3940,17 @@ void ModeManager::SetupOnlineStartingGrid(GameModeParams* lpGameModeParams, s32 
         laiRaceCarOrder.Append(
             laaiTeamMembers[KI_DISCONNECTED_BUCKET][static_cast<u32>(liMember)].liGridPosition);
     }
-
     // ---- 4. publish one start location per car ---------------------------------------------
     for (s32 liCarIndex = 0;
          liCarIndex < static_cast<s32>(laiRaceCarOrder.GetLength());
          ++liCarIndex)
     {
-        const u32 luStartPositionIndex =
-            laiRaceCarOrder.FindFirstInstanceOf(liCarIndex);
-
-        // Direction first: that is the console's order, and the direction is what the start
-        // location's own IsNormal guard (inside AddStartLocation) tests.
-        const Vector3 lDirection = lpStartData->GetStartDirection(luStartPositionIndex);
-        const Vector3 lPosition  = lpStartData->GetStartPosition(luStartPositionIndex);
-
-        lpGameModeParams->AddStartLocation(lPosition, lDirection);
+        // DWARF BrnModeManager.cpp:4104 liGridPosition. The two start-data reads are arguments of the
+        // call, not locals (DWARF lists none): the XDK evaluates them right to left, which is why ARTIST
+        // calls GetStartDirection (0x82337994) before GetStartPosition (0x823379AC).
+        s32 liGridPosition = laiRaceCarOrder.FindFirstInstanceOf(liCarIndex);
+        lpGameModeParams->AddStartLocation(lpStartData->GetStartPosition(liGridPosition),
+                                           lpStartData->GetStartDirection(liGridPosition));
     }
 }
 

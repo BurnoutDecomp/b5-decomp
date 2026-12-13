@@ -28,6 +28,7 @@
 #include "GameSource/Game/BrnGameModule.hpp"
 #include "GameSource/World/BrnWorldModuleIO_DispatchInputBuffer.h"   // BrnWorldIO::DispatchInputBuffer
 #include "GameSource/Graphics/BrnRendererModuleIO.h"                 // RendererIO::OutputBuffer
+#include "GameSource/Resource/BrnGameDataModuleIO.h"                 // BrnResource::GameDataIO::InputBuffer (BridgeRendererToResource)
 #include "GameSource/Effects/SharedIO/BrnEffectsModuleIO_DispatchInputBuffer.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsTextureScopeTable.h"
 #include "GameShared/GameClasses/Gui/View/CustomRenderer/CgsCustomRenderer.h"
@@ -59,6 +60,21 @@ void BrnGameModule::BridgeRendererToWorld(BrnWorldIO::DispatchInputBuffer* lpWor
     lpWorldDispatchInput->SetSimTime(mSimTimer.GetTime());
 
     lpWorldDispatchInput->SetRenderSwitches(*lpRendererOutput->GetRenderSwitches());
+}
+
+// DWARF RootBridgeRendererToWorld.cpp:76. ARTIST holds no standalone copy: DoDispatch @0x823DC458 expands it
+// between the world input's lock and unlock (0x823DC708..).
+void BrnGameModule::BridgeGameToWorldDispatch(BrnWorldIO::DispatchInputBuffer* lpWorldDispatchInput)
+{
+    lpWorldDispatchInput->SetDispatchThreadInputBuffer(mDispatchThreadInputBufferManager.GetWriteBuffer());
+}
+
+// DWARF GameBridgeRendererToResource.cpp:36 (no separate member file on this tree). ARTIST holds no standalone
+// copy: DoDispatch expands it (0x823DC684..) while the game-data input is write-locked.
+void BrnGameModule::BridgeRendererToResource(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+                                             const RendererIO::OutputBuffer* lpRendererOutput)
+{
+    lpGDMInput->SetIm2dDebugRenderBuffer(lpRendererOutput->GetIm2dDebugRenderBuffer());
 }
 
 // @0x823C1168. DoDispatch holds the input write/output read locks.

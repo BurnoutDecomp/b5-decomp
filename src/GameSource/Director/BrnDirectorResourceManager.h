@@ -567,10 +567,6 @@ public:
     const Attrib::RefSpec GetVehicleInfoRef(CgsID lVehicleId) const;
 
 private:
-    // [PC diagnostic] one-shot report of how many of the 65 slots bound a collection, fired
-    // at the end of Prepare's stage 4. NOT an X360 function -- see the body.
-    void LogShotGroupBankState() const;
-
     // ============================ THE REAL LAYOUT ============================
     // Member set + ORDER are the DecFIGS DWARF's (which is the console memory order);
     // the console byte offsets quoted are PROVENANCE ONLY -- every one of these types

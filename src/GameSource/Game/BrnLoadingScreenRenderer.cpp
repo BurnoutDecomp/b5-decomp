@@ -21,6 +21,18 @@ namespace BrnGame
     bool gbUseRotatingLoadingArrow = true; // ARTIST byte_82F241FC
 }
 
+// DWARF BrnLoadingScreenRenderer.cpp:80..87: the eight texture-size tunables are plain file-scope floats (the dump
+// prints no extern: internal linkage, non-const). ARTIST reads them from .data 0x82F24098..0x82F240B4
+// (0x823CE300..0x823CE370: arrow 64x64, car 2048x1024, text 512x512, box 64x64; values read from the image).
+static f32 KF_ARROW_TEXTURE_WIDTH  = 64.0f;     // 0x82F24098
+static f32 KF_ARROW_TEXTURE_HEIGHT = 64.0f;     // 0x82F2409C
+static f32 KF_CAR_TEXTURE_WIDTH    = 2048.0f;   // 0x82F240A0
+static f32 KF_CAR_TEXTURE_HEIGHT   = 1024.0f;   // 0x82F240A4
+static f32 KF_TEXT_TEXTURE_WIDTH   = 512.0f;    // 0x82F240A8
+static f32 KF_TEXT_TEXTURE_HEIGHT  = 512.0f;    // 0x82F240AC
+static f32 KF_BOX_TEXTURE_WIDTH    = 64.0f;     // 0x82F240B0
+static f32 KF_BOX_TEXTURE_HEIGHT   = 64.0f;     // 0x82F240B4
+
 namespace
 {
     CgsGraphics::Basic2dColouredVertex::Vector2 Point(f32 x, f32 y)
@@ -165,10 +177,10 @@ namespace BrnGame
         if (CgsDev::Message::gxMessageFilterFlags & 1)
             *CgsDev::Log::gpDebugPrint << "Sizes: Arrow=" << 0x4000
                 << ", Car=" << 0x200000 << ", Text=" << 0x40000 << ", Box=" << 0x4000 << "\n";
-        mpArrowTexture = SetupLoadingScreenTexture(64.0f, 64.0f, gpLoadingScreenTextureArrow, 0x4000);
-        mpCarTexture = SetupLoadingScreenTexture(2048.0f, 1024.0f, gpLoadingScreenTextureCar, 0x200000);
-        mpTextTexture = SetupLoadingScreenTexture(512.0f, 512.0f, gpLoadingScreenTextureText, 0x40000);
-        mpBoxTexture = SetupLoadingScreenTexture(64.0f, 64.0f, gpLoadingScreenTextureBox, 0x4000);
+        mpArrowTexture = SetupLoadingScreenTexture(KF_ARROW_TEXTURE_WIDTH, KF_ARROW_TEXTURE_HEIGHT, gpLoadingScreenTextureArrow, 0x4000);
+        mpCarTexture = SetupLoadingScreenTexture(KF_CAR_TEXTURE_WIDTH, KF_CAR_TEXTURE_HEIGHT, gpLoadingScreenTextureCar, 0x200000);
+        mpTextTexture = SetupLoadingScreenTexture(KF_TEXT_TEXTURE_WIDTH, KF_TEXT_TEXTURE_HEIGHT, gpLoadingScreenTextureText, 0x40000);
+        mpBoxTexture = SetupLoadingScreenTexture(KF_BOX_TEXTURE_WIDTH, KF_BOX_TEXTURE_HEIGHT, gpLoadingScreenTextureBox, 0x4000);
         mReusableDataBuffer.Construct();
         mReusableDataBuffer.Create(gpLoadingScreenTextureCar, 0x200000);
         if (CgsDev::Message::gxMessageFilterFlags & 1)

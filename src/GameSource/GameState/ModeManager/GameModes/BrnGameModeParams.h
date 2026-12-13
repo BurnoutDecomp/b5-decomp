@@ -11,6 +11,7 @@
 #include "SharedClasses/Progression/BrnProgressionRankData.h" // BrnProgression::ProgressionRankData (real, single owner)
 #include "GameSource/GameState/BrnOpponentData.h"             // BrnGameState::OpponentData (real, single owner; 112 B)
 #include "SharedClasses/Traffic/BrnTrafficLightTrigger.h"       // BrnTraffic::LightTriggerId (the traffic-light trigger handle)
+#include "GameSource/Math/BrnMathUtils.h"                     // BrnMath::IsNormal (AddStartLocation's own guard)
 
 // The file string the header's inline members bake into their asserts (ARTIST 0x82025... aDP4B5MainBurno_37, the one
 // StartGameModeParams::Construct's assert also reads).
@@ -238,25 +239,23 @@ public:
     Vector3 GetStartDirection(s32 liStartLocationIndex) const; // facing for grid slot
     s32     GetStartLocationCount() const;                     // # start-grid slots registered
 
-    // [stuntrace waveB fix round, 2026-08-26] DWARF BrnGameModeParams.h:577. X360-INLINED at
-    // every call site (no standalone export): ModeManager::SetStartingGrid @0x82328608 emits it
-    // as "build a 32-byte StartLocation{lPosition, lDirection} and Array<StartLocation,8>::Append
-    // @0x823287D0 it onto maStartLocations (console this+0x150)", guarded by
-    //     CGS_ASSERT( BrnMath::IsNormal( lDirection ), "BrnMath::IsNormal( lDirection )" )
-    // whose baked file/line is BrnGameModeParams.h:1168 (asm `li r5,0x490` @0x823287B4) -- i.e.
-    // the guard belongs to THIS body, and SetStartingGrid carries it only because the console
-    // inlined it there. maStartLocations is private and there is no other public mutator, so
-    // without this method SetStartingGrid cannot seat a single car.
-    //
-    // [!] BANNER CORRECTED 2026-08-26 (wave-B CLOSURE round) -- IT WAS FALSE, AND THE FALSEHOOD
-    // WAS LOAD-BEARING. The committed text justified leaving this declare-only as "matching every
-    // other method on this class (Construct / GetCheckpointCount / GetStartPosition /
-    // GetStartDirection / GetStartLocationCount are all declare-only here)". All five of those
-    // are BODIED, in BrnGameModeParams.cpp:44 / :108 / :129 / :139 / :117 -- so the cited
-    // precedent did not exist and the only method on this class without a body was this one, i.e.
-    // the sole LNK2019 on the seat-the-cars path. Bodied now at BrnGameModeParams.cpp (see the
-    // instruction-for-instruction derivation there).
-    void    AddStartLocation(Vector3 lPosition, Vector3 lDirection);
+    // DWARF BrnGameModeParams.h:422, header-inline: ARTIST holds no standalone copy and every caller
+    // expands it (ModeManager::SetStartingGrid @0x82328608, SetupOnlineStartingGrid @0x82337600). The
+    // inlined assert loads THIS header's path at line 1168 (`li r5,0x490` @0x823379DC): it builds
+    // the 32-byte StartLocation {position, direction} (two stvx128 at 0x823379BC / 0x823379C4), then
+    // guards on BrnMath::IsNormal( lDirection ), then Array<StartLocation,8>::Append @0x82317C58 onto
+    // maStartLocations (this+0x150).
+    void    AddStartLocation(Vector3 lPosition, Vector3 lDirection)
+    {
+        StartLocation lStartLocation;
+        lStartLocation.mPosition  = lPosition;
+        lStartLocation.mDirection = lDirection;
+
+        CGS_ASSERT_AT(BrnMath::IsNormal(lDirection), "BrnMath::IsNormal( lDirection )",
+                   CGS_ARTIST_BRNGAMEMODEPARAMS_H_FILE, 1168);
+
+        maStartLocations.Append(lStartLocation);
+    }
 
     // ===========================================================================================
     // [rival-spawn wave R, 2026-09-02] THE OPPONENT TRIO (DWARF :403 AddOpponentData / :406

@@ -4801,23 +4801,6 @@ void GameStateModule::HandleChangePlayerCarEvent(
 }
 
 // ============================================================================
-// â­ [gateui] GetDeveloperChallengeManager -- the body behind the declaration the StreetManager
-// wave added with no member behind it.
-//
-// The console never emits an accessor for this subobject: every call site reaches it through the
-// inlined `mpGameStateModule + 185712` pointer adjust, and both of them assert it non-null with
-// the accessor spelled out --
-//   StreetManager::ProcessNewRoadScore      @0x823496C8 ("mpGameStateModule->GetDeveloperChallengeManager()")
-//   StuntManager::ProcessStuntElement       @0x8239CDB0 (same string, BrnStuntManager.cpp)
-// De-inlined here over the real embedded member (BrnGameStateModule.h,
-// mDeveloperChallengeManager), so no reconstructed body has to poke a byte offset.
-// ============================================================================
-DeveloperChallengeManager* GameStateModule::GetDeveloperChallengeManager()
-{
-    return &mDeveloperChallengeManager;
-}
-
-// ============================================================================
 // â­ [P1 sim-pause] PostWorldInput -- the free-function accessor BridgeGuiToGameState posts
 // through (console: returns the module's post-world input GameEventQueue). PC body: the CARRY
 // QUEUE, the named reduction spelled out at the declaration (BrnGameStateModule.h).

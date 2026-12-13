@@ -22,6 +22,7 @@
 
 #include "GameSource/Game/BrnGameModule.hpp"
 
+#include "GameSource/Graphics/BrnRendererModuleIO.h"                                 // RendererIO::InputBuffer::SetBrnCamera
 #include "GameShared/GameClasses/Gui/CgsGuiModule.h"                              // CgsGui::GuiModule::AddGuiEvent (the static by-reference publisher)
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                               // CgsGui::GuiEvent<500>
 #include "GameShared/GameClasses/Core/CgsAssert.h"                               // CGS_ASSERT
@@ -47,6 +48,14 @@ namespace BrnGame
             std::strncpy(lrDst, lpcSrc, BrnGui::KI_MAX_PFX_ID_LENGTH);
             lrDst[BrnGui::KI_MAX_PFX_ID_LENGTH] = 0;
         }
+    }
+
+    // DWARF GameBridgeDirectorToX.cpp:45. ARTIST holds no standalone copy: DoDispatch @0x823DC458 expands it
+    // (0x823DC590..0x823DC5A8) with the renderer input write-locked and the director output read-locked.
+    void BrnGameModule::BridgeDirectorToRender(RendererIO::InputBuffer* lpRendererInput,
+                                               const BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutput)
+    {
+        lpRendererInput->SetBrnCamera(*lpDirectorOutput->GetCameraOutput());
     }
 
     void BrnGameModule::BridgeDirectorToGui(CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInputBuffer,

@@ -186,47 +186,6 @@ Vector3 GameModeParams::GetStartDirection(s32 liOpponentIndex) const
     return maStartLocations.Ge(static_cast<u32>(liOpponentIndex)).mDirection;
 }
 
-// -----------------------------------------------------------------------------
-// AddStartLocation - append one start-grid slot {spawn position, facing}.
-//
-// [stuntrace waveB CLOSURE round, 2026-08-26] X360-INLINED at every call site, so there is no
-// standalone export to transcribe. The whole body is nonetheless VISIBLE, instruction for
-// instruction, inside ModeManager::SetStartingGrid @0x82328608, which is the only producer of
-// start-grid slots in the game:
-//
-//   0x82328714  addi r25, r30, 0x150   ; r25 = &lpGameModeParams->maStartLocations (console +0x150)
-//   ...  per iteration:
-//   0x82328794  stvx128 v127, r0, r11  ; r11 = var_90 <- lDirection
-//   0x8232879C  stvx128 v0,   r0, r11  ; r11 = var_A0 <- lPosition
-//   0x823287A0  bl BrnMath__IsNormal   ; on v1 == v127 == lDirection
-//   0x823287B4  li r5, 0x490           ; assert line 1168, file BrnGameModeParams.h
-//   0x823287C8  addi r4, r1, var_A0    ; &{ position, direction }
-//   0x823287CC  mr   r3, r25
-//   0x823287D0  bl BrnGameState__StartLocation_8___Append
-//
-// The two stack slots are 16 bytes apart (var_A0 -> var_90), which is exactly StartLocation's
-// { Vector3 mPosition; Vector3 mDirection; } and the 32-byte record Append copies -- so the
-// record is built position-first, direction-second, and the pair is passed by address. The
-// bounds/constructed guards are NOT restated here: Array<T,N>::Append owns them
-// (CgsArray.h:174), the same rule GetCheckpointData's banner records for Array::GetIt.
-//
-// ORDERING NOTE: the console stores the direction slot BEFORE the position slot and only then
-// runs the IsNormal guard. Both stores are into the same by-value record and neither is read in
-// between, so writing the record in declaration order and asserting first is the same program;
-// the assert stays ahead of the Append, which is the only ordering that is observable.
-// -----------------------------------------------------------------------------
-void GameModeParams::AddStartLocation(Vector3 lPosition, Vector3 lDirection)
-{
-    // Verbatim, spaces included -- this is the string SetStartingGrid carries today
-    // (BrnModeManager_IntroPlay.cpp:233) because the console inlined this body into it.
-    CGS_ASSERT_AT(BrnMath::IsNormal(lDirection), "BrnMath::IsNormal( lDirection )", CGS_ARTIST_FILE, 1168);
-
-    StartLocation lStartLocation;
-    lStartLocation.mPosition  = lPosition;
-    lStartLocation.mDirection = lDirection;
-    maStartLocations.Append(lStartLocation);
-}
-
 // =============================================================================
 // BrnGameState::StartGameModeParams - the seven X360-attested standalone methods.
 // =============================================================================
