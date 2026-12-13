@@ -142,6 +142,13 @@ namespace CgsGui
         // 1.5 KB caller (1588 B, 70.4) whatever the definition order (tried: before ProcessInEvents, DWARF line 550, and
         // after the caller). Satisfies ProcessOutEvents 0x8285E1D0 (exact at 1516 B). Replace by a faithful form once one
         // passes both checks.
+        // Faithful levers tried in round 57, none moved the decision (ProcessOutEvents stays 1588 B / 70.4 without
+        // the directive): the whole .cpp laid out in DWARF's line order (:366 .. :1067) and the definition after the
+        // caller; the two DWARF-declared forwarders ModelModule::UnregisterGuiPriorityObserver (:557, PS3 0xB7CE20,
+        // the second PS3 caller) and GuiModule::UnregisterPriorityGuiObserver added as callers; the priority
+        // observer's header-inline RegisterForEvent / UnRegisterForEvent (h:233 / h:238) defined in the header. ARTIST's
+        // ProcessOutEvents calls all five handlers out of line (0x8285E3C4 .. 0x8285E418); only this 128-byte one
+        // is the smallest and the XDK folds it in.
         __declspec(noinline) bool UnregisterPriorityEvent(EventObserver* lpEventObserver, s32 liEventType);
 
         // The override mask carried by a priority registration: which event ids this entry

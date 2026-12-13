@@ -231,6 +231,15 @@ namespace BrnGui
         // @0x824C5C38 (59) -- does this event's finish roll the credits?
         bool WillShowCredits();
 
+        // DWARF h:770, no out-of-line copy in ARTIST: its callers compare meWinState against 1, then 0, then 2
+        // (ARTIST 0x824BE48C..0x824BE4A4), the three win animations.
+        bool IsWinSequence()
+        {
+            return meWinState == E_RESULTS_WIN_WITH_TARGETS
+                || meWinState == E_RESULTS_DETAILED_WIN
+                || meWinState == E_RESULTS_PLAIN_WIN;
+        }
+
         // ---- the sub-state page handlers, bodied in BrnOfflineInstantResults.cpp.
         //      Instruction counts are the console export's. NONE of them is on the path that
         //      puts the results movie on screen -- that is Update's

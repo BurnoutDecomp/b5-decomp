@@ -650,25 +650,6 @@ namespace BrnGui
     }
 
     // -----------------------------------------------------------------------------------
-    // IsAWinningResult -- the three-way `meWinState` test the X360 emits inline in
-    // UpdateTakePhotoPage @0x824C4044 and again @0x824C4168, and that SetupComponents /
-    // UpdateEventResults spell as `meWinState <= E_RESULTS_PLAIN_WIN`.
-    //
-    // ⭐ The asm is worth recording, because it is NOT a `<=`: it compares against 1, then 0,
-    // then 2, and sets the flag on any of the three (`cmpwi 1 / beq; cmpwi 0 / beq; cmpwi 2 /
-    // bne`). Over EResultsAnimations that is exactly the set {DETAILED_WIN, WIN_WITH_TARGETS,
-    // PLAIN_WIN} -- i.e. "the player won" -- so the source-level predicate is a membership
-    // test, not an ordering one. Outlined here (AGENTS.md "inlining reversal") so the two call
-    // sites read as the question they are asking.
-    // -----------------------------------------------------------------------------------
-    static bool IsAWinningResult(InstantResultsState::EResultsAnimations leWinState)
-    {
-        return leWinState == InstantResultsState::E_RESULTS_WIN_WITH_TARGETS
-            || leWinState == InstantResultsState::E_RESULTS_DETAILED_WIN
-            || leWinState == InstantResultsState::E_RESULTS_PLAIN_WIN;
-    }
-
-    // -----------------------------------------------------------------------------------
     // OnLeave  @0x824C3930  (cpp:399, 208 instructions)
     // Post the three tear-down state-interface events, release every streamed component
     // resource, drop the large event icon, and unregister.
@@ -704,7 +685,7 @@ namespace BrnGui
             mLargeIconResource.muId = 0;
         }
 
-        if (mpGuiCache != 0 && IsAWinningResult(meWinState) && !mResults.mbCountsTowardsProgression)
+        if (mpGuiCache != 0 && IsWinSequence() && !mResults.mbCountsTowardsProgression)
         {
             GuiEventTickerCustomMessage lMessage = {};
             lMessage.Construct(false, false, true, false);
@@ -1080,54 +1061,60 @@ namespace BrnGui
         CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RESULTS,
                    "E_ACTIVE_SUBSTATE_EVENT_RESULTS == meActiveSubState", CGS_ARTIST_FILE, 1727);            // cpp:1727
 
-        if (meSubStateState == E_SUBSTATE_SET_UP_COMPONENTS)
+        // ARTIST 0x824BE26C: unsigned compare against 1, failure arm last: a switch with the streamed failure in default.
+        switch (meSubStateState)
         {
+        case E_SUBSTATE_SET_UP_COMPONENTS:
             SetupComponents();
-            if (meWinState <= E_RESULTS_PLAIN_WIN && mResults.mbCountsTowardsProgression)
+            if (IsWinSequence() && mResults.mbCountsTowardsProgression)
                 mfTimeRemaining += 4.0f; // ARTIST 0x824BE450..0x824BE470.
             mfTimeToShowLicense  = KF_SHOW_LICENSE_PAUSE;
             mbLicenseShown       = false;
             mfTimeToIncrementWin = KF_WIN_INCREMENT_PAUSE;
             mbWinsIncremented    = false;
             meSubStateState      = E_SUBSTATE_RUNNING;
-            return;
-        }
+            break;
 
-        CGS_ASSERT_AT(meSubStateState == E_SUBSTATE_RUNNING,
-                   "Should not be updating car unlock when substate is in state", CGS_ARTIST_FILE, 1796);    // cpp:1796
+        case E_SUBSTATE_RUNNING:
+            // ARTIST 0x824BE318..0x824BE338 loads the cache's time step once per subtraction.
+            mfTimeToShowLicense  -= mpGuiCache->GetTimeStep();
+            mfTimeToIncrementWin -= mpGuiCache->GetTimeStep();
 
-        const f32 lfTimeStep = mpGuiCache->GetTimeStep();
-        mfTimeToShowLicense  -= lfTimeStep;
-        mfTimeToIncrementWin -= lfTimeStep;
-
-        if (TickSubstateAndEndIfDone())
-        {
-            // Push the "<frame>Out" transition onto the results icon, then start the mode
-            // icon's own trans-out on a winning result.
-            char lacFrame[32];
-            CgsCore::SnPrintf(lacFrame, sizeof(lacFrame), "%sOut",
-                              KAC_RESULTS_FRAMES[mResultsIcon.GetState()]);
-            mResultsIcon.SetState(lacFrame);
-
-            if (meWinState <= E_RESULTS_PLAIN_WIN)
+            if (TickSubstateAndEndIfDone())
             {
-                mLargeEventIcon.SetState("transOut");
-                mpcAnimatingComponentName = mLargeEventIcon.GetName();
+                // Push the "<frame>Out" transition onto the results icon, then start the mode
+                // icon's own trans-out on a winning result. DWARF locals :1760 / :1761.
+                const s32 KI_MAX_TRANSITION_LENGTH = 32;
+                char lacTransitionOutName[KI_MAX_TRANSITION_LENGTH];
+                CgsCore::SnPrintf(lacTransitionOutName, KI_MAX_TRANSITION_LENGTH, "%sOut",
+                                  KAC_RESULTS_FRAMES[mResultsIcon.GetState()]);
+                mResultsIcon.SetState(lacTransitionOutName);
+
+                if (IsWinSequence() == true)
+                {
+                    mLargeEventIcon.SetState("transOut");
+                    mpcAnimatingComponentName = mLargeEventIcon.GetName();
+                }
             }
-        }
-        else if (mfTimeToShowLicense > 0.0f || mbLicenseShown)
-        {
-            if (mfTimeToIncrementWin <= 0.0f && !mbWinsIncremented)
+            else if (mfTimeToShowLicense > 0.0f || mbLicenseShown)
             {
-                mLicense.AddWin();
-                mbWinsIncremented = true;
+                if (mfTimeToIncrementWin <= 0.0f && !mbWinsIncremented)
+                {
+                    mLicense.AddWin();
+                    mbWinsIncremented = true;
+                }
             }
-        }
-        else
-        {
-            if (meWinState <= E_RESULTS_PLAIN_WIN && mResults.mbCountsTowardsProgression)
-                mLicense.ShowLicense(false);
-            mbLicenseShown = true;
+            else
+            {
+                if (IsWinSequence() && mResults.mbCountsTowardsProgression)
+                    mLicense.ShowLicense(false);
+                mbLicenseShown = true;
+            }
+            break;
+
+        default:
+            CGS_FAIL_STREAM_AT("Should not be updating car unlock when substate is in state " << meSubStateState << "\n", CGS_ARTIST_FILE, 1796);    // cpp:1796
+            break;
         }
     }
 
@@ -1151,7 +1138,7 @@ namespace BrnGui
                         << " (meCurrentState = " << meCurrentState << ")\n";
                 if (mResults.mbHasRankedUp)
                     mUpgradeStateAnimator.AddOutputAptViewState("apt_Transition", "takePhotoOut", false);
-                else if (IsAWinningResult(meWinState))
+                else if (IsWinSequence())
                     mLargeEventIcon.SetState("idle");
             }
         }
@@ -1183,7 +1170,7 @@ namespace BrnGui
             if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
                 *CgsDev::Log::gpDebugPrint << "INSTANT RESULTS DEBUG: " << "UpdatePhoto"
                     << " (meCurrentState = " << meCurrentState << ")\n";
-            if (IsAWinningResult(meWinState) == true)   // ARTIST 0x824B48A8: cmplwi r11,1 ; bne
+            if (IsWinSequence() == true)   // ARTIST 0x824B48A8: cmplwi r11,1 ; bne
                 mLargeEventIcon.SetState("idle");
         }
     }
@@ -1200,36 +1187,44 @@ namespace BrnGui
         CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RESULTS_TWO,
                    "E_ACTIVE_SUBSTATE_EVENT_RESULTS_TWO == meActiveSubState", CGS_ARTIST_FILE, 1814);         // cpp:1814
 
-        if (meSubStateState == E_SUBSTATE_SET_UP_COMPONENTS)
+        // ARTIST 0x824BE54C: unsigned compare against 1, failure arm last: a switch with the streamed failure in default.
+        switch (meSubStateState)
         {
-            // "CAR_CAPS_<id>" -- the shutdown car's localised display name, built from the
-            // cache's pursued-car id. The X360 caps the SPrintf at 31 and NUL-terminates the
-            // 32nd byte itself.
-            char lacCarId[24];
-            CgsIDConvertToString(mpGuiCache->GetPursuitCarID(), lacCarId);
+        case E_SUBSTATE_SET_UP_COMPONENTS:
+            {
+                // "CAR_CAPS_<id>" -- the shutdown car's localised display name, built from the
+                // cache's pursued-car id. The X360 caps the SPrintf at 31 and NUL-terminates the
+                // 32nd byte itself. DWARF locals :1821 .. :1832.
+                char lacCarId[13];
+                CgsIDConvertToString(mpGuiCache->GetPursuitCarID(), lacCarId);
+                lacCarId[12] = 0;   // ARTIST 0x824BE64C: stb r31,0x64(r1), the last of the id's 13 bytes
 
-            char lacCarStringId[32];
-            CgsCore::SPrintf(lacCarStringId, 31, "CAR_CAPS_%s", lacCarId);
-            lacCarStringId[31] = 0;
+                const s32 KI_MAX_CAR_NAME_LENGTH = 32;
+                char lacCarName[KI_MAX_CAR_NAME_LENGTH];
+                CgsCore::SPrintf(lacCarName, KI_MAX_CAR_NAME_LENGTH - 1, "CAR_CAPS_%s", lacCarId);
+                lacCarName[KI_MAX_CAR_NAME_LENGTH - 1] = 0;
 
-            const char* lapacParams[1] = { lacCarStringId };
-            const CgsLanguage::LanguageManager::ParameterFormatType laeFormats[1] =
-                { CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP };
+                const char* lpcParameterText[1] = { lacCarName };
+                CgsLanguage::LanguageManager::ParameterFormatType leParamType = CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP;
 
-            mSecondResultsIcon.SetState(0u);
-            mShutdownText.SetLocalisedText("POSTRACE_FINISH_PURSUIT_CAR_SHUTDOWN",
-                                           CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
-                                           1, lapacParams, laeFormats);
+                mSecondResultsIcon.SetState(0u);
+                mShutdownText.SetLocalisedText("POSTRACE_FINISH_PURSUIT_CAR_SHUTDOWN",
+                                               CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
+                                               1, lpcParameterText, &leParamType);
 
-            meSubStateState = E_SUBSTATE_RUNNING;
-            return;
+                meSubStateState = E_SUBSTATE_RUNNING;
+            }
+            break;
+
+        case E_SUBSTATE_RUNNING:
+            if (TickSubstateAndEndIfDone())
+                mSecondResultsIcon.SetState(1u);
+            break;
+
+        default:
+            CGS_FAIL_STREAM_AT("Should not be updating car unlock when substate is in state " << meSubStateState << "\n", CGS_ARTIST_FILE, 1858);     // cpp:1858
+            break;
         }
-
-        CGS_ASSERT_AT(meSubStateState == E_SUBSTATE_RUNNING,
-                   "Should not be updating car unlock when substate is in state", CGS_ARTIST_FILE, 1858);     // cpp:1858
-
-        if (TickSubstateAndEndIfDone())
-            mSecondResultsIcon.SetState(1u);
     }
 
     // -----------------------------------------------------------------------------------
@@ -1263,11 +1258,14 @@ namespace BrnGui
         CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_TAKE_PHOTO,
                    "E_ACTIVE_SUBSTATE_EVENT_TAKE_PHOTO == meActiveSubState", CGS_ARTIST_FILE, 1876);          // cpp:1876
 
-        if (meSubStateState == E_SUBSTATE_SET_UP_COMPONENTS)
+        // The same unsigned compare against 1 as UpdateRankUp, the streamed failure (stream at 0x824C3CC8, line 2061) in default.
+        // The bool results the original compared with `true` (EnsureResourceIsUnloaded / EnsureResourceIsLoaded,
+        // IsWinSequence in two arms) read `cmplwi r11,1 ; bne` in ARTIST (0x824C3E20, 0x824C3E60, 0x824C406C).
+        switch (meSubStateState)
         {
-            const bool lbWon = IsAWinningResult(meWinState);
-
-            if (lbWon && mpGuiCache->GetCamStatus() != 0)
+        case E_SUBSTATE_SET_UP_COMPONENTS:
+        {
+            if (IsWinSequence() == true && mpGuiCache->GetCamStatus() != 0)
             {
                 mResultsIcon.SetState("Invisible");
                 if (mLicense.IsVisible())
@@ -1297,17 +1295,18 @@ namespace BrnGui
             }
             else
             {
-                mePhotoPresentationStage = lbWon ? E_PHOTO_PRESENTATION_OLD_LICENSE_RECAP
-                                                 : E_PHOTO_PRESENTATION_DONE;
+                if (IsWinSequence() == true)
+                    mePhotoPresentationStage = E_PHOTO_PRESENTATION_OLD_LICENSE_RECAP;
+                else
+                    mePhotoPresentationStage = E_PHOTO_PRESENTATION_DONE;
             }
 
             meSubStateState = E_SUBSTATE_RUNNING;
-            return;
+            break;
         }
 
-        CGS_ASSERT_AT(meSubStateState == E_SUBSTATE_RUNNING,
-                   "Should not be updating car unlock when substate is in state", CGS_ARTIST_FILE, 2061);     // cpp:2061
-
+        case E_SUBSTATE_RUNNING:
+        {
         switch (mePhotoPresentationStage)
         {
         case E_PHOTO_PRESENTATION_WAITING_FOR_CLEANUP:
@@ -1324,7 +1323,7 @@ namespace BrnGui
                     CgsGui::sResourceTuple lMainMovie;
                     lMainMovie.muId   = meCurrentMainMovie;
                     lMainMovie.meType = CgsGui::E_GUI_RESOURCETYPE_APT;
-                    if (mpGuiCache->EnsureResourceIsUnloaded(lMainMovie))
+                    if (mpGuiCache->EnsureResourceIsUnloaded(lMainMovie) == true)
                     {
                         meCurrentMainMovie       = KU_PHOTO_MOVIE_RESOURCE;
                         mePhotoPresentationStage = E_PHOTO_PRESENTATION_LOADING;
@@ -1338,7 +1337,7 @@ namespace BrnGui
             CgsGui::sResourceTuple lPhotoMovie;
             lPhotoMovie.muId   = meCurrentMainMovie;
             lPhotoMovie.meType = CgsGui::E_GUI_RESOURCETYPE_APT;
-            if (mpGuiCache->EnsureResourceIsLoaded(lPhotoMovie))
+            if (mpGuiCache->EnsureResourceIsLoaded(lPhotoMovie) == true)
             {
                 mpGuiCache->ClearExpectedAptComponentList(static_cast<GuiFlow>(0));
                 mpGuiCache->AppendExpectedAptComponent(static_cast<GuiFlow>(0),
@@ -1401,6 +1400,13 @@ namespace BrnGui
             CGS_FAIL_AT("Invalid substate for taking new photo", CGS_ARTIST_FILE, 2053);                // cpp:2053
             break;
         }
+            break;
+        }
+
+        default:
+            CGS_FAIL_STREAM_AT("Should not be updating car unlock when substate is in state " << meSubStateState << "\n", CGS_ARTIST_FILE, 2061);     // cpp:2061
+            break;
+        }
     }
 
     // -----------------------------------------------------------------------------------
@@ -1415,18 +1421,24 @@ namespace BrnGui
         CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_RANK_UP_TEXT,
                    "E_ACTIVE_SUBSTATE_EVENT_RANK_UP_TEXT == meActiveSubState", CGS_ARTIST_FILE, 2576);        // cpp:2576
 
-        if (meSubStateState == E_SUBSTATE_SET_UP_COMPONENTS)
+        // ARTIST 0x824BE6E8: an unsigned compare against 1 with the failure arm laid out last, i.e. a switch whose
+        // default holds the streamed failure (the assert streams the state word through operator<<).
+        switch (meSubStateState)
         {
+        case E_SUBSTATE_SET_UP_COMPONENTS:
             mRankUpIcon.SetState(0u);
             meSubStateState = E_SUBSTATE_RUNNING;
-            return;
+            break;
+
+        case E_SUBSTATE_RUNNING:
+            if (TickSubstateAndEndIfDone())
+                mRankUpIcon.SetState(1u);
+            break;
+
+        default:
+            CGS_FAIL_STREAM_AT("Should not be updating rank up when substate is in state " << meSubStateState << "\n", CGS_ARTIST_FILE, 2600);        // cpp:2600
+            break;
         }
-
-        CGS_ASSERT_AT(meSubStateState == E_SUBSTATE_RUNNING,
-                   "Should not be updating rank up when substate is in state", CGS_ARTIST_FILE, 2600);        // cpp:2600
-
-        if (TickSubstateAndEndIfDone())
-            mRankUpIcon.SetState(1u);
     }
 
     // -----------------------------------------------------------------------------------
@@ -1441,16 +1453,21 @@ namespace BrnGui
         CGS_ASSERT_AT(meActiveSubState == E_ACTIVE_SUBSTATE_EVENT_LEAVING,
                    "E_ACTIVE_SUBSTATE_EVENT_LEAVING == meActiveSubState", CGS_ARTIST_FILE, 3151);             // cpp:3151
 
-        if (meSubStateState == E_SUBSTATE_SET_UP_COMPONENTS)
+        // ARTIST 0x824BE820: as UpdateRankUp, a switch with the streamed failure in the default arm.
+        switch (meSubStateState)
         {
+        case E_SUBSTATE_SET_UP_COMPONENTS:
             meSubStateState = E_SUBSTATE_RUNNING;
-            return;
+            break;
+
+        case E_SUBSTATE_RUNNING:
+            TickSubstateAndEndIfDone();
+            break;
+
+        default:
+            CGS_FAIL_STREAM_AT("Should not be waiting to leave when substate is " << meSubStateState << "\n", CGS_ARTIST_FILE, 3171);                 // cpp:3171
+            break;
         }
-
-        CGS_ASSERT_AT(meSubStateState == E_SUBSTATE_RUNNING,
-                   "Should not be waiting to leave when substate is", CGS_ARTIST_FILE, 3171);                 // cpp:3171
-
-        TickSubstateAndEndIfDone();
     }
 
     // -----------------------------------------------------------------------------------

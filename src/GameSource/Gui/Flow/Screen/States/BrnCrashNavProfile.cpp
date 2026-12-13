@@ -63,9 +63,6 @@ namespace BrnGui
         // The 32-bit -1 zero-extended into the 64-bit apt-id slot, i.e. the group's
         // "no id" value -- the same spelling the sibling crash-nav states use.
 
-        // The state's in-event queue is the concrete queue instantiation the flow drains.
-        typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
-
         // The event-64 payload view (the queue delivers the header-stripped payload).
 
     }
@@ -302,13 +299,10 @@ namespace BrnGui
     // ---- Update --------------------------------------------------------------------
     void CrashNavProfile::Update()
     {
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        const CgsModule::Event* lpEvent;   // DWARF cpp:161
+        s32 liEventSize;                   // :162
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);   // :163
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
@@ -325,12 +319,20 @@ namespace BrnGui
                 break;
 
             default:
-                // The dev-only "Unexpected event received : <id>" stream, behind the
-                // message filter flags.
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint
+                        << "Unexpected event received : " << liEventId
+                        << " in "
+                        << "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavProfile.cpp"
+                        << " at line " << 191 << "\n";   // ARTIST 0x824CD978: li r4,0xbf
+                }
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
-        lpInQueue->Clear();
+        mpInGuiEventQueue->Clear();
 
         // Rung 0 -> 1: once the screen's own apt resource is in, play the movie.
         if (meState == E_STATE_LOADING_SCREEN && mpGuiCache != 0)

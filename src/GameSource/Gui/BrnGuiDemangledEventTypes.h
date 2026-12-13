@@ -836,6 +836,10 @@ namespace BrnGui
     {
     };
 
+    // DWARF BrnGuiEventTypeDefs.h:1512 `typedef GuiEvent<289> GuiEventTriggerOfflinePostEvent` (PS3 id); GuiDebugComponent::
+    // TriggerPostEvent posts it as the empty record under id 291 (ARTIST 0x82512F98: li r5,0x123, size 1).
+    typedef CgsGui::GuiEvent<291> GuiEventTriggerOfflinePostEvent;
+
     // DWARF BrnGuiEventTypeDefs.h:6452 `typedef GuiEvent<122> GuiEventOnlineRequestAccountSettings` (PS3
     // id); CrashNavAccountManagement::OnEnter posts it as the empty {1, 124, 12} record (ARTIST
     // 0x824CE20C).

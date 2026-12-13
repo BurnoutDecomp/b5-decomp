@@ -86,12 +86,6 @@ namespace BrnGui
     // reached through the base State's mpInGuiEventQueue (the committed BrnCredits idiom).
     typedef CgsModule::VariableEventQueue<18432, 16> CrashNavStatsInQueue;
 
-    // The {1, 435, 12} "setup done" command posted on channel 40 (16 bytes). Opaque-event
-    // boundary: modelled as a GuiEvent<435> so the AddEvent size/type match the asm.
-    struct GuiEventSetupDone : public CgsGui::GuiEvent<435>
-    {
-    };
-
     // Stats apt-movie level (UpdateLoading PlayAptMovie record).
     static const s32         KI_STATS_MOVIE_LEVEL = 3;    // channel-41 level word
 
@@ -234,33 +228,32 @@ namespace BrnGui
     // ---- UpdateInitSetup @ 0x824CA970 ---------------------------------------------
     bool CrashNavStats::UpdateInitSetup()
     {
+        bool lbReturnValue = false;                                              // DWARF cpp:258
 
-
-
-        bool lbSetupDone = false;
-
-        const CgsModule::Event* lpEvent;
-        s32 liSize;
-        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        const CgsModule::Event* lpEvent;                                         // :262
+        s32 liEventSize;                                                         // :263
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);   // :264
         while (lpEvent != NULL)
         {
             if (liEventId == 64)
             {
-                GuiCache* lpCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-                CGS_ASSERT_STREAM_AT(lpCache, "Invalid cache in RaceMainHudState::OnEnter", CGS_ARTIST_FILE, 273);
+                // The queued record is a GuiEventCache (BrnGuiEventTypeDefs.h:824); ARTIST 0x824CA9E0 reads its
+                // cache pointer at +0 of the event.
+                const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);   // :272
+                CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer, "Invalid cache in RaceMainHudState::OnEnter", CGS_ARTIST_FILE, 273);
 
-                mpGuiCache = lpCache;   // X360 stw r10,0x3C(r28)
+                mpGuiCache = lpCacheEvent->mpCachePointer;   // X360 stw r10,0x3C(r28)
 
-                GuiEventSetupDone lSetupEvent;
-                mpStateInterface->OutputGuiEvent(lSetupEvent);
+                GuiEventStatsRequest lDataRequest;           // :278
+                mpStateInterface->OutputGuiEvent(lDataRequest);
 
-                lbSetupDone = true;
+                lbReturnValue = true;
             }
 
-            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
-        return lbSetupDone;
+        return lbReturnValue;
     }
 
     // ---- UpdateLoading @ 0x824CAAA0 -----------------------------------------------

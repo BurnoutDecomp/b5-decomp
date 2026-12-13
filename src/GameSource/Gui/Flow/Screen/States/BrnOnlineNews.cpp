@@ -71,9 +71,6 @@ namespace BrnGui
 
     namespace
     {
-        typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;   // mpInGuiEventQueue's real type
-
-
         const s32 KI_EVENT_NEWS_AND_TOS         = 266;
 
         // The movie CheckForCompletedLoads plays: the screen's own package.
@@ -147,13 +144,10 @@ namespace BrnGui
     // ================================================================================
     void OnlineNews::Update()
     {
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        const CgsModule::Event* lpEvent;   // DWARF cpp:143
+        s32 liEventSize;                   // :144
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);   // :145
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
@@ -202,9 +196,9 @@ namespace BrnGui
                 {
                     // This flow armed the online start: lift the network suspension it put
                     // in place, then back out on the quiet path.
-                    CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
-                    lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-                    mpStateInterface->OutputGuiEvent(lNetworkSuspension);
+                    CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+                    lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                    mpStateInterface->OutputGuiEvent(lSuspensionEvent);
 
                     mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                     SendStateEvent("GO_BACK_EASY");
@@ -234,9 +228,11 @@ namespace BrnGui
                 }
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
-        lpInQueue->Clear();
+        mpInGuiEventQueue->Clear();
 
         CheckForCompletedLoads();
     }
@@ -306,9 +302,9 @@ namespace BrnGui
         {
             // This flow armed the online start: lift the network suspension it put in place,
             // then back out on the quiet path.
-            CgsGui::GuiEventNetworkSuspension lNetworkSuspension;
-            lNetworkSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-            mpStateInterface->OutputGuiEvent(lNetworkSuspension);
+            CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+            lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+            mpStateInterface->OutputGuiEvent(lSuspensionEvent);
 
             mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
             SendStateEvent("GO_BACK_EASY");

@@ -2458,9 +2458,6 @@ namespace BrnGui
     {
         namespace GSM = BrnGameState::GameStateModuleIO;
 
-        // The state in-queue concrete type (GuiEventQueue is its pointer-only face).
-        typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
-
         // Out-queue channels: GUI events, view state, internal state.
         // KI_CHANNEL_GUI_OUT is declared above in this translation unit.
 
@@ -2948,12 +2945,10 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptions::Update()
     {
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-
-        const CgsModule::Event* lpEvent = 0;
-        s32 liEventSize = 0;
-        for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liEventSize); lpEvent != 0;
-             liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        const CgsModule::Event* lpEvent;   // DWARF cpp:330
+        s32 liEventSize;                   // :331
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);   // :332
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
@@ -2980,19 +2975,22 @@ namespace BrnGui
                     HandleInGameFailedEvent(lpEvent);
                     break;
 
-                case KI_EVENT_GUI_CACHE:
-                    HandleGuiCacheEvent(lpEvent);
-                    break;
-
                 case KI_EVENT_OVERLAY_COMPLETE:
                     CGS_ASSERT_AT(lpEvent != 0, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 2283);
                     break;
 
+                case KI_EVENT_GUI_CACHE:
+                    HandleGuiCacheEvent(lpEvent);
+                    break;
+
                 case KI_EVENT_LOBBY_PLAYER_LIST:
                     // An empty lobby means this player is creating the match.
-                    CGS_ASSERT_AT(lpEvent != 0, "lpLobbyList", CGS_ARTIST_FILE, 290);
-                    mbIsCreating =
-                        static_cast<const GuiEventNetworkLobbyPlayerList*>(lpEvent)->miNumberOfPlayers == 0;
+                    {
+                        const GuiEventNetworkLobbyPlayerList* lpLobbyList =
+                            static_cast<const GuiEventNetworkLobbyPlayerList*>(lpEvent);   // :364
+                        CGS_ASSERT_AT(lpEvent != 0, "lpLobbyList", CGS_ARTIST_FILE, 290);
+                        mbIsCreating = lpLobbyList->miNumberOfPlayers == 0;
+                    }
                     break;
 
                 case KI_EVENT_CAR_INFO_RESPONSE:
@@ -3010,10 +3008,12 @@ namespace BrnGui
                     }
                     break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         mRouteInfoDisplay.Update(mpInGuiEventQueue);
-        lpInQueue->Clear();
+        mpInGuiEventQueue->Clear();
 
         CheckForCompletedLoads();
         mCreateGameToggles.Update();

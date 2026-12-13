@@ -65,48 +65,33 @@ void ReplayMain::OnLeave()
 // ------------------------------------------------ UpdateRunning @ 0x824C2970
 void ReplayMain::UpdateRunning()
 {
-    ReplayInQueue* lpInQueue = reinterpret_cast<ReplayInQueue*>(mpInGuiEventQueue);
-
+    // No DecFIGS entry covers this function; the shape is ARTIST 0x824C2970's (a plain while loop over the
+    // in-queue, `return` from inside it once the state has left RUNNING).
     // Drain the in-queue. On an id-carrying accept event (result 6, event id 50) while RUNNING,
     // send ADVANCE. If the state is no longer RUNNING, stop draining and skip the tail. When the
     // queue is empty (or the first event is null), fall through to the clock/abort/HUD tail.
-    const CgsModule::Event* lpEvent = 0;
-    s32 liSize = 0;
-    s32 liResult = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-
-    bool lbFellThrough = true;
-    if (lpEvent != 0)
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
+    s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+    while (lpEvent != 0)
     {
-        while (true)
+        if (liEventId == KI_EVENT_RESULT_WITH_ID)
         {
-            if (liResult == KI_EVENT_RESULT_WITH_ID)
-            {
-                if (meState == E_STATE_RUNNING && *reinterpret_cast<const s32*>(
-                        reinterpret_cast<const u8*>(lpEvent) + 4) == KI_EVENT_ACCEPT)
-                    SendStateEvent("ADVANCE");
+            if (meState == E_STATE_RUNNING && *reinterpret_cast<const s32*>(
+                    reinterpret_cast<const u8*>(lpEvent) + 4) == KI_EVENT_ACCEPT)
+                SendStateEvent("ADVANCE");
 
-                if (meState != E_STATE_RUNNING)
-                {
-                    lbFellThrough = false;   // X360 break -> skip the clock/abort/HUD tail
-                    break;
-                }
-            }
-
-            const CgsModule::Event* lpNextEvent = 0;
-            liResult = lpInQueue->GetNextEvent(lpEvent, &lpNextEvent, &liSize);
-            lpEvent  = lpNextEvent;
-            if (lpEvent == 0)
-                break;   // queue drained -> fall through to the tail
+            if (meState != E_STATE_RUNNING)
+                return;
         }
-    }
 
-    if (!lbFellThrough)
-        return;
+        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+    }
 
     // Tail (also reached directly when the queue was empty): advance when the replay clock has
     // run out or the cache abort bit is set, otherwise tick the HUD banner if one is present.
     if (mpGuiCache->GetReplayStatusInterface().GetPlaybackTimeRemaining() < 1.0f ||
-        ((mpGuiCache->GetReplayStatusInterface().GetStatusFlags() >> 6) & 1u) == 1u)
+        mpGuiCache->GetReplayStatusInterface().IsFull() == true)
     {
         SendStateEvent("ADVANCE");
     }

@@ -942,69 +942,77 @@ void GuiDebugComponent::TriggerPFX()
 // GUI and record the same result in the GUI cache. The result carries the current game mode (0
 // when none), score 5318008, time 69.42, the debug finish position and rank settings, and -- for
 // a first place only -- the car / free car / rival unlocks and the rank-up flag the debug menu
-// selected. Bytes the console leaves unwritten are zero here.
+// selected. DWARF BrnGuiDebugComponent.cpp:650..:654 lists the locals lTriggerOfflinePostEvent and
+// lOfflinePostEvent; the statement order follows the PS3 line table (:656 .. :741).
 void GuiDebugComponent::TriggerPostEvent()
 {
-    CgsGui::GuiEvent<291> lPostEventStart;
-    mInputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lPostEventStart), 291, 1);
+    GuiEventTriggerOfflinePostEvent lTriggerOfflinePostEvent;
+    mInputQueue.AddGuiEvent(lTriggerOfflinePostEvent);
 
-    // ARTIST 0x82512FB8..0x82512FC0: only the record's implicit ctor (the DerivedCarArray's
-    // two -1 counts at +0x70/+0x98); no memset.
-    GuiEventOfflinePostEvent::OfflinePostEventData lResult;
+    GuiEventOfflinePostEvent lOfflinePostEvent;
+    lOfflinePostEvent.mPostEventData.meFinishedGameModeType = mpGuiModule->mGuiCache.GetGameMode();
+    if (lOfflinePostEvent.mPostEventData.meFinishedGameModeType == -1)
+        lOfflinePostEvent.mPostEventData.meFinishedGameModeType = 0;
 
-
-    const s32 liGameMode = mpGuiModule->mGuiCache.GetGameMode();
-    lResult.meFinishedGameModeType = (liGameMode == -1) ? 0 : liGameMode;
-
-    lResult.mbCrashedOut         = false;
-    lResult.mbTimedOut           = false;
-    lResult.mbEliminated         = false;
-    lResult.mbHasUnlockedFreeCar = false;
-    lResult.maCarsToUnlockFromSpecialEvent.Clear();
-    lResult.mNewlyUnlockedRivalID   = 0;
-    lResult.mNewlyUnlockedFreeCarID = 0;
-    lResult.mBeatenRival            = 0x52D41;
-    lResult.miPlayerFinishPosition  = static_cast<s8>(miDebugFinishPos);
-    lResult.miModeScore             = 5318008;
-    lResult.mfTime                  = 69.42f;
+    lOfflinePostEvent.mPostEventData.mBeatenRival            = 0x52D41;
+    lOfflinePostEvent.mPostEventData.miModeScore             = 5318008;
+    // 69.42f is the .rdata literal at 0x82076A98 (ARTIST 0x82513020 lfs).
+    lOfflinePostEvent.mPostEventData.mfTime                  = 69.42f;
+    lOfflinePostEvent.mPostEventData.miPlayerFinishPosition  = static_cast<s8>(miDebugFinishPos);
+    lOfflinePostEvent.mPostEventData.mbCrashedOut            = false;
+    lOfflinePostEvent.mPostEventData.mbTimedOut              = false;
+    lOfflinePostEvent.mPostEventData.mbEliminated            = false;
+    lOfflinePostEvent.mPostEventData.maCarsToUnlockFromSpecialEvent.Clear();
+    lOfflinePostEvent.mPostEventData.mbHasUnlockedFreeCar    = false;
+    lOfflinePostEvent.mPostEventData.mNewlyUnlockedFreeCarID = 0;
+    lOfflinePostEvent.mPostEventData.mNewlyUnlockedRivalID   = 0;
 
     if (miDebugFinishPos == 1)
     {
-        lResult.maCarsToUnlockFromSpecialEvent.Clear();
+        lOfflinePostEvent.mPostEventData.maCarsToUnlockFromSpecialEvent.Clear();
         if (mbDebugFinishUnlockNormalCar)
         {
-            lResult.maCarsToUnlockFromSpecialEvent.Append(CgsIDCompress("PUSMC01"));
-            lResult.maCarsToUnlockFromSpecialEvent.Append(CgsIDCompress("XUSM1B1"));
+            lOfflinePostEvent.mPostEventData.maCarsToUnlockFromSpecialEvent.Append(CgsIDCompress("PUSMC01"));
+            lOfflinePostEvent.mPostEventData.maCarsToUnlockFromSpecialEvent.Append(CgsIDCompress("XUSM1B1"));
         }
         if (mbDebugFinishUnlockFreeCar)
         {
-            lResult.mbHasUnlockedFreeCar    = true;
-            lResult.mNewlyUnlockedFreeCarID = CgsIDCompress("PASBCC01");
+            lOfflinePostEvent.mPostEventData.mbHasUnlockedFreeCar    = true;
+            lOfflinePostEvent.mPostEventData.mNewlyUnlockedFreeCarID = CgsIDCompress("PASBCC01");
         }
-        lResult.mbHasRankedUp = mbDebugFinishRankup;
+        lOfflinePostEvent.mPostEventData.mbHasRankedUp = mbDebugFinishRankup;
         if (mbDebugFinishUnlockRival)
-            lResult.mNewlyUnlockedRivalID = CgsIDCompress("PUSCC01");
+            lOfflinePostEvent.mPostEventData.mNewlyUnlockedRivalID = CgsIDCompress("PUSCC01");
     }
 
-    // Ranks 0..4 rank up by one; rank 5 completes the last rank (old 5, no new rank); anything
-    // higher completes it with neither rank set.
-    if (miDebugPlayerRank > 4)
+    // PS3 :702 / :704..:707 (the first arm, ranks 0..4: old = rank, new = rank + 1, not completed) and
+    // :711..:723 (rank 5 completes the last rank with old = rank; any higher rank has neither).
+    if (miDebugPlayerRank <= 4)
     {
-        lResult.mbCompletedLastRank = true;
-        lResult.miPlayerOldRank     = (miDebugPlayerRank == 5) ? 5 : -1;
-        lResult.miPlayerNewRank     = -1;
+        lOfflinePostEvent.mPostEventData.miPlayerOldRank     = miDebugPlayerRank;
+        lOfflinePostEvent.mPostEventData.miPlayerNewRank     = miDebugPlayerRank + 1;
+        lOfflinePostEvent.mPostEventData.mbCompletedLastRank = false;
+    }
+    else if (miDebugPlayerRank == 5)
+    {
+        lOfflinePostEvent.mPostEventData.miPlayerOldRank     = miDebugPlayerRank;
+        lOfflinePostEvent.mPostEventData.miPlayerNewRank     = -1;
+        lOfflinePostEvent.mPostEventData.mbCompletedLastRank = true;
     }
     else
     {
-        lResult.mbCompletedLastRank = false;
-        lResult.miPlayerOldRank     = miDebugPlayerRank;
-        lResult.miPlayerNewRank     = miDebugPlayerRank + 1;
+        lOfflinePostEvent.mPostEventData.miPlayerOldRank     = -1;
+        lOfflinePostEvent.mPostEventData.miPlayerNewRank     = -1;
+        lOfflinePostEvent.mPostEventData.mbCompletedLastRank = true;
     }
-    lResult.mbCountsTowardsProgression = true;
+    lOfflinePostEvent.mPostEventData.mbCountsTowardsProgression = true;
 
-    const CgsModule::Event* lpResultEvent = reinterpret_cast<const CgsModule::Event*>(&lResult);
-    mInputQueue.AddEvent(lpResultEvent, 289, static_cast<s32>(sizeof(lResult)));
-    mpGuiModule->mGuiCache.RecEvent(lpResultEvent, 289, static_cast<s32>(sizeof(lResult)));
+    mInputQueue.AddGuiEvent(lOfflinePostEvent);
+    // Cast evidence: ARTIST 0x82513120..0x82513130 passes the record's address as the Event* argument of
+    // GuiCache::RecEvent (r4 = r1+0x60, id 0x121, size 0xC0); the tree's GuiEventOfflinePostEvent is a flat
+    // 192-byte record (BrnGuiEventTypeDefs.h) with no Event base, as CgsGuiEvent.h:380's AddGuiEvent also converts.
+    mpGuiModule->mGuiCache.RecEvent(reinterpret_cast<const CgsModule::Event*>(&lOfflinePostEvent),
+        lOfflinePostEvent.GetEventType(), static_cast<s32>(sizeof(lOfflinePostEvent)));
 }
 
 } // namespace BrnGui

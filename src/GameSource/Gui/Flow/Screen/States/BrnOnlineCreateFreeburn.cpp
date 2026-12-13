@@ -54,7 +54,6 @@ namespace BrnGui
 
     namespace
     {
-        typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;   // mpInGuiEventQueue's real type
 
 
         // The observed events Update dispatches on.
@@ -126,13 +125,10 @@ namespace BrnGui
     // ================================================================================
     void OnlineCreateFreeburn::Update()
     {
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        const CgsModule::Event* lpEvent;   // DWARF cpp:116
+        s32 liEventSize;                   // :117
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);   // :118
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
@@ -164,13 +160,21 @@ namespace BrnGui
                 break;
 
             default:
-                // The console's "Unexpected event received : <id> in <file> at line 172"
-                // debug message, printed only behind the message filter flags.
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint
+                        << "Unexpected event received : " << liEventId
+                        << " in "
+                        << "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineCreateFreeburn.cpp"
+                        << " at line " << 172 << "\n";   // ARTIST 0x824AAD0C: li r5,0xac
+                }
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
-        lpInQueue->Clear();
+        mpInGuiEventQueue->Clear();
 
         CheckForCompletedLoads();
     }

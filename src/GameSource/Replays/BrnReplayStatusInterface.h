@@ -79,6 +79,11 @@ namespace BrnReplays
             // `rlwinm r11, r11, 28, 31, 31` (ReplayCredits::UpdateRunning @0x824BA3C0).
             bool IsSaving() const { return (mxStatusFlags & 0x10) != 0; }
 
+            // DWARF h:76. Bit 6 of the status word: ARTIST ReplayMain::UpdateRunning 0x824C2A28 extracts it with
+            // `rlwinm r10,r10,0x1a,0x1f,0x1f`. The pairing of that bit with DWARF's IsFull follows DWARF's accessor
+            // order (IsPlaying, IsRecording, IsSaving = bit 4 above, IsFull), two bits apart.
+            bool IsFull() const { return (mxStatusFlags & 0x40) != 0; }
+
             // Original DWARF h:82; native cache consumers read this full word.
             u32 GetStatusFlags() const { return mxStatusFlags; }
 

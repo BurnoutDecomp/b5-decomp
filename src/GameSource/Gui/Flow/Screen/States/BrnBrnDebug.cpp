@@ -1,5 +1,6 @@
 #include "GameSource/Gui/Flow/Screen/States/BrnBrnDebug.h"
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"               // CgsGui::GuiEventControllerInputPressed
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // the state in-queue
 #include "GameShared/GameClasses/Development/CgsStrStream.h"              // CgsDev::StrStreamBase (unexpected-event log)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                // CgsDev::Log::gpDebugPrint / Message::gxMessageFilterFlags
@@ -26,19 +27,8 @@ namespace BrnGui
 {
     namespace
     {
-        // The state's in-event queue (CgsGui::State +0x18) is the incomplete
-        // InputBuffer::GuiEventQueue; the console walks the concrete instantiation.
-        typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
-
         const s32 KI_EVENT_UNNAMED_14               = 14;   // the second observed id; producer not yet named
 
-        // The event-6 payload as the queue delivers it (header-stripped): the action id is
-        // the second word, after the pad id.
-        struct ControllerInputPressedPayload : public CgsModule::Event
-        {
-            s32 miPadId;      // +0x00
-            s32 miButtonId;   // +0x04 (EGameInputActions)
-        };
     }
 
     const s32 BrnDebug::maiEventToObserve[] = { 14, 6 };
@@ -60,34 +50,43 @@ namespace BrnGui
     // swallowed, anything else goes to the filtered debug log. Then clear the queue.
     void BrnDebug::Update()
     {
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-
-        for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        const CgsModule::Event* lpEvent;   // DWARF cpp:76
+        s32 liEventSize;                   // :77
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);   // :78
+        while (lpEvent != 0)
         {
-            if (liEventId == KI_EVENT_CONTROLLER_INPUT_PRESSED)
+            switch (liEventId)
             {
-                const ControllerInputPressedPayload* lpInput =
-                    static_cast<const ControllerInputPressedPayload*>(lpEvent);
-                if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_LSHOULDER)
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 {
-                    SendStateEvent("GO_BACK");
+                    const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =
+                        static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);   // :94
+                    if (lpControllerEvent->miButtonId == E_GAMEINPUTACTIONS_GUI_LSHOULDER)
+                    {
+                        SendStateEvent("GO_BACK");
+                    }
                 }
+                break;
+
+            case KI_EVENT_UNNAMED_14:
+                break;
+
+            default:
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint
+                        << "Unexpected event received : " << liEventId
+                        << " in "
+                        << "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnBrnDebug.cpp"
+                        << " at line " << 109 << "\n";
+                }
+                break;
             }
-            else if (liEventId != KI_EVENT_UNNAMED_14 && (CgsDev::Message::gxMessageFilterFlags & 1))
-            {
-                *CgsDev::Log::gpDebugPrint
-                    << "Unexpected event received : " << liEventId
-                    << " in "
-                    << "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnBrnDebug.cpp"
-                    << " at line " << 109 << "\n";
-            }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
-        lpInQueue->Clear();
+        mpInGuiEventQueue->Clear();
     }
 
     // The vtable slot is the identical-code fold of Video::GetResourcesToLoad: only the

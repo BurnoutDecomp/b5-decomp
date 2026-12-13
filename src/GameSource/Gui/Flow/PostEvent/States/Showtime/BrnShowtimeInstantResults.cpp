@@ -312,10 +312,6 @@ namespace BrnGui
     {
         switch (meCurrentState)
         {
-        case E_RESULTS_STATE_INVALID:
-            CGS_FAIL_STREAM_AT("Invalid state", CGS_ARTIST_FILE, 281);                        // cpp:281
-            break;
-
         case E_RESULTS_STATE_UNLOADED:
             // Nothing to prepare on this screen -- unlike the offline sibling there is no
             // licence, photo booth or per-mode icon to resolve first, so the arrival of the
@@ -357,12 +353,18 @@ namespace BrnGui
             UpdateSubstate();
             break;
 
+        // ARTIST lays the failure arm out after the working arms (0x824DFC64, jump table entry 0), the switch's
+        // case-group order being the source order.
+        case E_RESULTS_STATE_INVALID:
+            CGS_FAIL_STREAM_AT("Invalid state", CGS_ARTIST_FILE, 281);                        // cpp:281
+            break;
+
         default:
             break;
         }
 
         HandleIncomingEvents();
-        reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->Clear();
+        mpInGuiEventQueue->Clear();
     }
 
     // =======================================================================================

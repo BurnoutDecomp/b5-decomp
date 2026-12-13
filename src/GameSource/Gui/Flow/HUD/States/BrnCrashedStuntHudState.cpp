@@ -331,30 +331,48 @@ void CrashedStuntHudState::OnLeave()
 
     void CrashedStuntHudState::UpdatePermenant()
     {
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-        if (lpInQueue == 0)
-            return;
-
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        const CgsModule::Event* lpEvent;   // DWARF cpp:544
+        s32 liEventSize;                   // :545
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);   // :546
+        while (lpEvent != 0)
         {
-            const s32* lpiPayload = reinterpret_cast<const s32*>(lpEvent);
+            // Case-group order follows DWARF's local declaration lines (:557 cache, :565 crashing state, :577 hide HUD),
+            // which is the source order the switch's hoisted string loads depend on.
             switch (liEventId)
             {
-            case 377:
-                // 0x82476B38: `cmpwi r11, 1 / beq` + `cmpwi r11, 3 / bne` -> "END_CSTNT".
-                // The producer (GameBridgeWorldToGui) posts 1 == E_CRASHBARSTATE_LEAVE_CRASHED on
-                // the falling edge; 3 is the showtime-side spelling of the same leave. The lua
-                // maps END_CSTNT back to state 2 RACE_MAIN -- the race UI returning.
-                if (lpiPayload[0] == 1 || lpiPayload[0] == 3)
+            case 64:
                 {
-                    SendStateEvent("END_CSTNT");
+                    // The queued record is a GuiEventCache (BrnGuiEventTypeDefs.h:824); ARTIST 0x82476AC4 / 0x82476B24
+                    // reads its cache pointer at +0 of the event twice (assert, then the store). The message names the
+                    // sibling class: it is the console's own text.
+                    const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);   // :557
+                    CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in CrashedHudState::Update", CGS_ARTIST_FILE, 571);
+                    mpCache = lpCacheEvent->mpCachePointer;
                 }
-                // 0|2 (START_CRASHED) is a no-op here: the state is already crashed. The console
-                // has no arm for it either -- its test is `== 1 || == 3` and nothing else.
+                break;
+
+            case 377:
+                {
+                    // ARTIST 0x82476B40: GuiPlayerCrashingStateChangeEvent's state word, 1 (LEAVE_CRASHED) or 3
+                    // (LEAVE_TAKEDOWN) sends END_CSTNT; the starts are no-ops here.
+                    const GuiPlayerCrashingStateChangeEvent* lpPlayerCrashingStateChangeEvent =
+                        reinterpret_cast<const GuiPlayerCrashingStateChangeEvent*>(lpEvent);   // :565
+                    if (lpPlayerCrashingStateChangeEvent->meCurrentState == GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_CRASHED ||
+                        lpPlayerCrashingStateChangeEvent->meCurrentState == GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_TAKEDOWN)
+                    {
+                        SendStateEvent("END_CSTNT");
+                    }
+                }
+                break;
+
+            case 148:
+                {
+                    // The queued record is a GuiEventShowHideHud (BrnGuiDemangledEventTypes.h); ARTIST 0x82476A84 reads
+                    // its flag as a byte at +0 of the event.
+                    const GuiEventShowHideHud* lpHideHudMsg = reinterpret_cast<const GuiEventShowHideHud*>(lpEvent);   // :577
+                    if (!lpHideHudMsg->mbShow)
+                        SendStateEvent("PAUSE");
+                }
                 break;
 
             case 320:
@@ -362,40 +380,11 @@ void CrashedStuntHudState::OnLeave()
                 SendStateEvent("PAUSE");
                 break;
 
-            case 148:
-                // 0x82476A84 `lwz r11, 0(r21)` -- a WORD here, matching CrashedHudState's reading
-                // of the same id (PausedHudState reads it as a BYTE; that difference is the
-                // console's, and each is kept as written).
-                if (lpiPayload[0] == 0)
-                    SendStateEvent("PAUSE");
-                break;
-
-            case 64:
-                // The per-frame cache event: this is the ONLY producer of mpCache, which is why
-                // the deferred phase bodies (all of which assert on it) could never have run
-                // without this arm. Assert text transcribed exactly as the console has it --
-                // including its reference to the SIBLING class, which is a copy-paste in the
-                // original source: the string is "Invalid cache in CrashedHudState::Update" but
-                // the file/line the console passes are BrnCrashedStuntHudState.cpp:571
-                // (`li r5, 0x23B` at 0x82476B10). The message is the console's; it is not
-                // corrected here.
-                //
-                // The X360 reads the payload WORD (`lwz r11, 0(r21)` / `stw r11, 0x40(r23)`);
-                // this reads the same field BY NAME off the typed record, because a guest word
-                // cannot carry a host pointer.
-                {
-                    GuiCache* lpCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
-                    CGS_ASSERT_STREAM_AT(lpCache != 0, "Invalid cache in CrashedHudState::Update", CGS_ARTIST_FILE, 571);
-                    mpCache = lpCache;
-                }
-                break;
-
             default:
-                // The seven registered-but-undispatched ids land here. The console has no assert
-                // on its default path in this function, so neither does this -- adding one would
-                // be an invented arm.
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
 }
