@@ -63,6 +63,18 @@ public:
     // and the 20-byte block is returned to the pool).
     ~AptPseudoDisplayList();
 
+    // ARTIST's jumpToFrame allocates the scratch list from the Apt data pool and returns the sized block to it
+    // (0x82B0BDD8 Allocate(pool, 8) before the constructor, 0x82B0BEAC Deallocate(pool, p, 8) after the destructor): the
+    // class's operator new / sized operator delete, as AptPseudoCIH_t has them.
+    static void* operator new(size_t luSize)
+    {
+        return gpAptPseudoDataPool->Allocate(luSize);
+    }
+    static void operator delete(void* lpList, size_t luSize)
+    {
+        gpAptPseudoDataPool->Deallocate(lpList, luSize);
+    }
+
     // ClearList @ 0x82AEAFC8 -- walk mpHead->mpNext, destroying (~AptPseudoCIH_t)
     // and freeing each node (20 bytes) until the chain ends. Does not touch the
     // head node (only its successors are real entries).

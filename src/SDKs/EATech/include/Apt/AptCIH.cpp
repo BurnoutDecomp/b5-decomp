@@ -30,6 +30,8 @@
 #include "SDKs/EATech/include/Apt/AptMovie.h"                    // doFrameControls / queueFrameActions / DoTemporaryFrameControls + AptValue_toInteger
 
 #include "SDKs/EATech/include/Apt/AptDisplayList.h"              // child-list recursion (AptDisplayList::tick)
+#include "SDKs/EATech/include/Apt/Apt.h"                         // AptInitParmsT (gAptInitParms.bUseNewClassInitOrder)
+#include "SDKs/EATech/Apt/AptInit.h"                             // gAptInitParms
 #include "SDKs/EATech/include/Apt/AptDisplayListState.h"         // AsState()->RegisterReferences (GC mark of the child list)
 #include "SDKs/EATech/include/Apt/AptRenderTreeManager.h"        // AptCurrentRenderTreeManager + Update_ItemRemoved (DestroyGCPointers)
 #include "SDKs/EATech/include/Apt/AptPseudoDisplayList.h"        // scratch state for the multi-frame skip path
@@ -50,11 +52,10 @@
 //     (its operand stack is mOperandStack.mppItems[mOperandStack.mnTop]); declared in AptActionInterpreter.h.
 //   gnAptActionFrameId    (console dword_8324E514)  -- the running AS-action frame id
 //     queueClipEvents stamps onto each queued clip event.
-//   gbAptRecorderGate     (console byte_82F733F7)   -- the input-recorder/replay gate:
-//     when shut (deterministic replay) the play-head must NOT auto-advance.
+//   gAptInitParms         (console 0x82F733B8)      -- the shared SDK parameter block; tick reads its
+//     bUseNewClassInitOrder (+0x3F, byte 0x82F733F7: the play test of a freshly loaded clip).
 //   gpUndefinedValue      (console off_8324D814)    -- the shared AS `undefined` value.
 extern int gnAptActionFrameId;       // console dword_8324E514
-extern unsigned char gbAptRecorderGate;   // console byte_82F733F7
 extern AptValue* gpUndefinedValue;   // console off_8324D814
 
 // The AS interpreter singleton (console &dword_8324E760; storage HOMED in
@@ -230,7 +231,7 @@ void AptCIH::SetCreatedOnFrame(int nFrame)
 // ---------------------------------------------------------------------------
 bool AptCIH::IsShapeInst() const         { return mpCharacterInst->GetTypeTag() == 1; }   // @0x82AD5A30
 bool AptCIH::IsDynamicTextInst() const   { return mpCharacterInst->GetTypeTag() == 2; }   // @0x82AD5A50
-bool AptCIH::IsButtonInst() const        { return mpCharacterInst->GetTypeTag() == 4; }   // @0x82AD5A10
+// IsButtonInst @0x82AD5A10 is header-inline (AptCIH.h, after the class), like IsAnimationInst below.
 bool AptCIH::IsMorphInst() const         { return mpCharacterInst->GetTypeTag() == 8; }   // @0x82AD5A90
 // IsAnimationInst @0x82AD5AB0 is header-inline (AptCIH.h, after the class): ARTIST expands the test in its callers
 // (SetCharacterInst 0x82B005D0, ClearCIH 0x82AF6418) and keeps this standalone copy.
@@ -309,217 +310,168 @@ void AptCIH::SetDirtyState(bool bDirty, bool bPropagate)
 //   mDisplayList      (+0x1C, dword[7]) -- the clip's child display list.
 // ===========================================================================
 
-// jumpToFrame @0x82B0BD50 -- seek the clip's play-head to nFrame.
+// jumpToFrame @0x82B0BD50 -- seek the clip's play-head to nFrame: the reference's AptCIH::jumpToFrame (AptCIH.cpp:5888)
+// as ARTIST compiled it. The clip's movie is re-derived from the sprite instance at each use (no hoisted pointer), the
+// scratch pseudo list is a pool `new` / `delete` (AptPseudoDisplayList's sized operator new / delete, ARTIST
+// 0x82B0BDD8 / 0x82B0BEAC), and the replay calls the two-argument DoTemporaryFrameControls.
 void AptCIH::jumpToFrame(int nFrame)
 {
     // No-op on the empty AptCIHNone placeholder (vtbl index 37).
     if (getVtblIndex() == AptVFT_CIHNone)
         return;
 
-    AptCharacterSpriteInstBase* pInst =
+    AptCharacterSpriteInstBase* pSprInstBase =
         static_cast<AptCharacterSpriteInstBase*>(mpCharacterInst);
-    if (nFrame < 0)
+    if (nFrame < 0 || nFrame >= AptGetClipMovie(pSprInstBase)->mnFrameCount)
+    {
         return;
+    }
 
-    AptMovie* pMovie = AptGetClipMovie(pInst);
-    if (nFrame >= pMovie->mnFrameCount)
+    if (nFrame == pSprInstBase->mnGotoFrame)
+    {
         return;
-
-    const int nCurrent = pInst->mnGotoFrame;
-    if (nFrame != nCurrent)
-    {
-        if (nFrame == nCurrent + 1)
-        {
-            // Single step forward: just replay the one frame's commands.
-            pInst->mnGotoFrame = nFrame;
-            pMovie->doFrameControls(&pInst->mDisplayList, this, nFrame);
-        }
-        else
-        {
-            // Arbitrary jump: rebuild the intervening display-list state into a
-            // scratch pseudo list, replaying every skipped frame, then merge it.
-            //
-            // LIVE (2026-07-02, after five staged rounds): the replay pipeline is
-            // native-8 through six fixed layers (the AptPlaceObjectInfo_t re-lay,
-            // the snapshot ctor, mergeState's source head, the node/scratch pool
-            // sizes, AddToDisplayList/ReplaceDisplyListItem's record id + embedded
-            // -anim chain, the dispatcher's depth word), and the removal chain the
-            // merge exercises was made faithful to the arbiter by the 2026-07-02
-            // deletion-chain audit: AddToDelayReleaseList opens with the vtbl[0]
-            // AddRef PIN (was mislabeled PreDestroy), removeItem does NOT release
-            // (the fabricated "balance" drop was removed), ClearCIH's slot-5 tail
-            // is SetHasClass(0) (was a fabricated Release), and the Release zero-
-            // path teardown is ForceDelete (X360 vtbl+0x2C / XB1 +88). Boot-
-            // verified: removals free at ATDRL's final Release only, 0 asserts.
-            void* pProperties = pInst->mpProperties;   // dword[3] (the AS property hash)
-
-            void* pScratchMem = gpAptPseudoDataPool->Allocate(sizeof(AptPseudoDisplayList));   // [c: 8]
-            AptPseudoDisplayList* pScratch = 0;
-            if (pScratchMem)
-                pScratch = new (pScratchMem) AptPseudoDisplayList(this);
-
-            const char bForward = (pInst->mnGotoFrame < nFrame) ? 1 : 0;
-
-            // A freshly-placed clip (bJustLoaded, x64 bit 24) restarts from frame 0.
-            if (pInst->mbJustLoaded != 0)
-                pInst->mnGotoFrame = 0;
-            // Never replay forward FROM a frame already at/after the target.
-            if (pInst->mnGotoFrame >= nFrame)
-                pInst->mnGotoFrame = 0;
-
-            // Replay every frame from the current play-head up to and including
-            // nFrame into the scratch list (stopping early if it would run past the
-            // clip's end). The play-head (mnGotoFrame) is the loop variable.
-            while (pInst->mnGotoFrame <= nFrame)
-            {
-                if (pInst->mnGotoFrame >= AptGetClipMovie(pInst)->mnFrameCount)
-                    break;
-                // The X360 call site (sub_82B0BE60) only re-fills r3 (the AptMovie)
-                // and r4 (the scratch list); r5/r6 still hold the current replay
-                // frame + trailing args from the loop, so they are passed here
-                // explicitly for the AptMovie::DoTemporaryFrameControls signature.
-                pMovie->DoTemporaryFrameControls(pScratch, pInst->mnGotoFrame, 0, 0);
-                ++pInst->mnGotoFrame;
-            }
-
-            pInst->mnGotoFrame = nFrame;
-            pInst->mDisplayList.mergeState(pScratch, static_cast<AptNativeHash*>(pProperties), bForward);
-
-            if (pScratch)
-            {
-                pScratch->~AptPseudoDisplayList();
-                gpAptPseudoDataPool->Deallocate(pScratch, sizeof(AptPseudoDisplayList));   // [c: 8]
-            }
-        }
-
-        pInst->mnLastActionFrame = pInst->mnGotoFrame;
-        pMovie->queueFrameActions(this, pInst->mnGotoFrame);
     }
-}
-
-// tick @0x82B0BED8 -- advance the movie-clip node one frame.
-//
-
-int AptCIH::tick()
-{
-    // Only a dirtied node ticks (ARTIST mFlagsA mask 0x02000000).
-    if ((mFlagsA & 0x02000000u) == 0)
-        return 0;
-
-    AptCharacterSpriteInstBase* pInst =
-        static_cast<AptCharacterSpriteInstBase*>(mpCharacterInst);   // v6 = *(a1+32)
-
-    // Only sprite(5)/animation(9) clips have a play-head (v6[2] >> 26 == 5 or 9).
-    const int nType = pInst->GetTypeTag();
-    if (nType != 5 && nType != 9)
-        return (mFlagsA >> 25) & 1u;   // LABEL_44 (ARTIST dirty bit)
-
-    pInst->mnLastActionFrame = 0;                        // v6[8] = 0
-
-    const bool bNeedsAction = pInst->mbIsPlaying != 0;   // bIsPlaying (x64 bit 25; X360 bit6)
-    const bool bFreshPlaced = pInst->mbJustLoaded != 0;   // bJustLoaded (x64 bit 24; X360 bit7)
-
-    AptMovie* const pClipMovie = AptGetClipMovie(pInst);   // *(v6[1]+4) + embed
-
-    // ---- (1) auto-advance the play-head -----------------------------------
-    // The play-head steps this frame when the clip needs an action (v12), or it is
-    // auto-playing (bit7) with an open recorder gate. A non-fresh stopped clip and a
-    // fresh clip in shut-gate deterministic replay both hold their frame (LABEL_18/19).
-    const bool bStep = bNeedsAction || (bFreshPlaced && gbAptRecorderGate != 0);
-    if (bStep)
+    else if (nFrame == pSprInstBase->mnGotoFrame + 1)
     {
-        AptRenderItem* pRenderItem = pInst->mpRenderItem;   // v14 = v6[1]
-        // A stopped render item (mFlags bit 0x08000000; console *(v14+24) bit27) holds
-        // frame 0; else step to the next frame.
-        if ((pRenderItem->mFlags & 0x08000000u) != 0)   // x64 bit 4 (X360 bit27)
-            pInst->mnGotoFrame = 0;
-        else
-            ++pInst->mnGotoFrame;
-
-        const int nFrame = pInst->mnGotoFrame;             // v15 = v6[4]
-        const int nFrameCount = pClipMovie->mnFrameCount;
-        if (nFrame == 1 && nFrameCount == 1)
-        {
-            // A single-frame clip never plays past frame 0; skip both doFrameControls
-            // and queueFrameActions, jumping to the enterFrame stage (LABEL_27).
-            pInst->mnGotoFrame = 0;
-            goto label_27;
-        }
-        if (nFrame == nFrameCount)
-        {
-            // XB1 14085D6C3..6C8 / ARTIST82B0BFB8: seek back to frame0 so
-            // its children and actions are restored along with the play-head.
-            // A plain counter reset leaves the final frame's children live.
-            jumpToFrame(0);
-            goto label_27;
-        }
-        // Normal frame: fall through to the shared doFrameControls (LABEL_18/19).
-    }
-
-    // LABEL_18/19: run this frame's place/remove commands when the clip has a pending
-    // action (v12), or it is auto-playing (bit7) with an open recorder gate.
-    if (bNeedsAction || (bFreshPlaced && gbAptRecorderGate != 0))
-    {
-        pClipMovie->doFrameControls(&pInst->mDisplayList, this, pInst->mnGotoFrame);
-    }
-
-    // ---- (2) queue this frame's actions -----------------------------------
-    // Normal fall-through ONLY (queueFrameActions @0x82B0C034). The single-frame and
-    // end-wrap paths jump PAST this block to the enterFrame stage (label_27 below).
-    {
-        if ((pInst->mbIsPlaying != 0) || ((pInst->mbJustLoaded != 0) && gbAptRecorderGate != 0))
-        {
-            // Negate the stamped frame while the actions are queued (the X360's
-            // running-frame marker), then restore it.
-            pInst->mnLastActionFrame = -pInst->mnGotoFrame;   // v6[8] = -v6[4]
-            pClipMovie->queueFrameActions(this, pInst->mnGotoFrame);
-            pInst->mnLastActionFrame = pInst->mnGotoFrame;    // v6[8] = v6[4]
-        }
-    }
-
-label_27:
-    // ---- (3)+(4) clip events (enterFrame / construct-load) ----------------
-    // (3) enterFrame clip event: a non-fresh clip (or the 0x24 custom-control family)
-    // with an onEnterFrame handler (clip-event mask bit 0x200 or a __proto__ event
-    // member) queues its enterFrame handlers.
-    if (((pInst->mbJustLoaded == 0) ||   // not freshly placed (bJustLoaded)
-         ((pInst->mnType) == 9)) &&   // animation; x64 low-6-bit tag
-        (((pInst->mnClipActions & 0x2) != 0) || HasEventMember(2)))   // enterFrame; x64 low-24 mask
-    {
-        queueClipEvents(2, gnAptActionFrameId, 1);
-    }
-    // (4) construct/load clip event on first placement; then clear the freshly-placed bit.
-    if (pInst->mbJustLoaded != 0)
-    {
-        if (((pInst->mnClipActions & 0x1) != 0) || HasEventMember(1))   // load; x64 low-24 mask
-            queueClipEvents(1, gnAptActionFrameId, 1);
-        pInst->mbJustLoaded = 0;
-    }
-
-    // ---- (5) recurse the child display list -------------------------------
-    const int nChildTick = pInst->mDisplayList.tick(-1, 0);
-
-    // ---- (6) recompute the dirty bit --------------------------------------
-    // The node stays dirty (forces the ARTIST dirty flag) when it carries an
-    // enterFrame handler; otherwise it inherits the child-list tick result --
-    // unless it is a playing multi-frame clip (bIsPlaying set, frame count != 1),
-    // which leaves the dirty bit untouched.
-    if (((pInst->mnClipActions & 0x2) != 0) || HasEventMember(2))
-    {
-        mFlagsA |= 0x02000000u;
+        // Single step forward: just replay the one frame's commands.
+        pSprInstBase->mnGotoFrame = nFrame;
+        AptGetClipMovie(pSprInstBase)->doFrameControls(&pSprInstBase->mDisplayList, this, pSprInstBase->mnGotoFrame);
     }
     else
     {
-        if (pInst->mbIsPlaying != 0 &&
-            AptGetClipMovie(pInst)->mnFrameCount != 1)
+        // Arbitrary jump: rebuild the intervening display-list state into a
+        // scratch pseudo list, replaying every skipped frame, then merge it.
+        //
+        // LIVE (2026-07-02, after five staged rounds): the replay pipeline is
+        // native-8 through six fixed layers (the AptPlaceObjectInfo_t re-lay,
+        // the snapshot ctor, mergeState's source head, the node/scratch pool
+        // sizes, AddToDisplayList/ReplaceDisplyListItem's record id + embedded
+        // -anim chain, the dispatcher's depth word), and the removal chain the
+        // merge exercises was made faithful to the arbiter by the 2026-07-02
+        // deletion-chain audit: AddToDelayReleaseList opens with the vtbl[0]
+        // AddRef PIN (was mislabeled PreDestroy), removeItem does NOT release
+        // (the fabricated "balance" drop was removed), ClearCIH's slot-5 tail
+        // is SetHasClass(0) (was a fabricated Release), and the Release zero-
+        // path teardown is ForceDelete (X360 vtbl+0x2C / XB1 +88). Boot-
+        // verified: removals free at ATDRL's final Release only, 0 asserts.
+        AptNativeHash* pOldObject = pSprInstBase->GetNativeHash();   // the instance's AS property hash (dword[3], 0x82B0BDD0)
+
+        AptPseudoDisplayList* pDisplayTest = new AptPseudoDisplayList(this);
+
+        bool bJumpAhead = pSprInstBase->mnGotoFrame < nFrame ? true : false;   // a jump ahead needs less work
+
+        if (pSprInstBase->mbJustLoaded == 1)
+            pSprInstBase->mnGotoFrame = 0;
+
+        // Replay every frame from the current play-head up to and including
+        // nFrame into the scratch list (stopping early if it would run past the
+        // clip's end). The play-head (mnGotoFrame) is the loop variable.
+        for (pSprInstBase->mnGotoFrame = pSprInstBase->mnGotoFrame < nFrame ? pSprInstBase->mnGotoFrame : 0;
+             pSprInstBase->mnGotoFrame <= nFrame && pSprInstBase->mnGotoFrame < AptGetClipMovie(pSprInstBase)->mnFrameCount;
+             pSprInstBase->mnGotoFrame++)
         {
-            return (mFlagsA >> 25) & 1u;
+            AptGetClipMovie(pSprInstBase)->DoTemporaryFrameControls(pDisplayTest, pSprInstBase->mnGotoFrame);
         }
-        mFlagsA = (mFlagsA & ~0x02000000u) |
-                  ((static_cast<uint32_t>(nChildTick) << 25) & 0x02000000u);
+
+        pSprInstBase->mnGotoFrame = nFrame;
+        pSprInstBase->mDisplayList.mergeState(pDisplayTest, pOldObject, bJumpAhead);
+        delete pDisplayTest;
     }
 
-    return (mFlagsA >> 25) & 1u;   // ARTIST dirty bit
+    // now, one way or the other we have an up to date display list for the target frame; queue its actions
+    pSprInstBase->mnLastActionFrame = pSprInstBase->mnGotoFrame;
+    AptGetClipMovie(pSprInstBase)->queueFrameActions(this, pSprInstBase->mnGotoFrame);
+}
+
+// tick @0x82B0BED8 -- advance the movie-clip node one frame: the reference's AptCIH::tick (AptCIH.cpp:6336) in ARTIST's
+// older form (the early return on a clean node without the later IsSkipEval, 0x82B0BEEC; no button arm).
+//
+int AptCIH::tick()
+{
+    if (mInstanceFlags.mbDirty == 0)   // If we are not dirty, jump out early
+        return 0;
+
+    if (IsSpriteInstBase())
+    {
+        AptCharacterSpriteInstBase* pSpriteInst = GetSpriteInstBase();
+
+        pSpriteInst->mnLastActionFrame = 0;   // the reference's mnGotoAnded
+
+        // ARTIST 0x82B0BF3C..0x82B0BF54 / 0x82B0BFC0: the play test reads the new-class-init-order flag of gAptInitParms
+        // (0x82F733B8 + 0x3F), not a separate gate byte.
+        if (pSpriteInst->mbIsPlaying || (pSpriteInst->mbJustLoaded && gAptInitParms.bUseNewClassInitOrder))
+        {
+            // dynamically created emptymovieclip has bCreatedDynamic set to true.
+            if (pSpriteInst->GetCreatedDynamic())
+            {
+                pSpriteInst->mnGotoFrame = 0;
+            }
+            else
+            {
+                pSpriteInst->mnGotoFrame++;
+            }
+            // ARTIST's CFG has no flag variable: both arms below branch straight to the enterFrame stage
+            // (0x82B0BF9C / 0x82B0BFBC -> 0x82B0C040). The reference's own history says its replacement flag
+            // (bDoFrameControls, AptCIH.cpp:6344) "avoids an ugly goto that was in the code", so the console text
+            // had the goto.
+            if (pSpriteInst->mnGotoFrame == 1 && AptGetClipMovie(pSpriteInst)->mnFrameCount == 1)
+            {
+                pSpriteInst->mnGotoFrame = 0;
+                goto label_27;
+            }
+            else if (pSpriteInst->mnGotoFrame == AptGetClipMovie(pSpriteInst)->mnFrameCount)
+            {
+                // this has to be jump to frame 0, not just clear the DL and replay the first frame
+                // because buttons/sprites need to maintain their state from the last->first frame, which jump does
+                jumpToFrame(0);
+                goto label_27;
+            }
+        }
+
+        if (pSpriteInst->mbIsPlaying || (pSpriteInst->mbJustLoaded && gAptInitParms.bUseNewClassInitOrder))
+        {
+            // do control tags (but not actions)
+            AptGetClipMovie(pSpriteInst)->doFrameControls(&pSpriteInst->mDisplayList, this, pSpriteInst->mnGotoFrame);
+        }
+
+        if (pSpriteInst->mbIsPlaying || (pSpriteInst->mbJustLoaded && gAptInitParms.bUseNewClassInitOrder))
+        {
+            pSpriteInst->mnLastActionFrame = -1 * pSpriteInst->mnGotoFrame;   // negative while the frame's actions are queued
+            AptGetClipMovie(pSpriteInst)->queueFrameActions(this, pSpriteInst->mnGotoFrame);
+            pSpriteInst->mnLastActionFrame = pSpriteInst->mnGotoFrame;        // reset to the original value
+        }
+
+label_27:
+        if (!pSpriteInst->mbJustLoaded || IsAnimationInst())
+        {
+            if (HasEvent(2))   // the reference's AptEventActionFlag_EnterFrame (onEnterFrame, ARTIST 0x82B0C08C)
+            {
+                queueClipEvents(2, gnAptActionFrameId, 1);
+            }
+        }
+        if (pSpriteInst->mbJustLoaded)
+        {
+            if (HasEvent(1))   // the reference's AptEventActionFlag_OnLoad (ARTIST 0x82B0C0D0)
+            {
+                queueClipEvents(1, gnAptActionFrameId, 1);
+            }
+            pSpriteInst->mbJustLoaded = 0;
+        }
+
+        uint32_t bDirty = pSpriteInst->mDisplayList.tick(-1, 0);   // Get the branch dirty state
+        if (!HasEvent(2))                                          // Do only if we don't have a onEnterFrame
+        {
+            if (pSpriteInst->mbIsPlaying == false || AptGetClipMovie(pSpriteInst)->mnFrameCount == 1)   // not playing or one frame: update
+            {
+                mInstanceFlags.mbDirty = bDirty;
+            }
+        }
+        else                                                       // Else I must be dirty
+        {
+            mInstanceFlags.mbDirty = 1;
+        }
+    }
+    return mInstanceFlags.mbDirty;
 }
 
 // (AptCIH::_gotoAndX @0x82B0D2F0 -- the AS gotoAndPlay/gotoAndStop core -- is the

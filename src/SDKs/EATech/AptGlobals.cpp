@@ -306,7 +306,7 @@ AptVarNotFoundCb gpAptVarNotFoundCb                                      = 0;
 //  &gAptFuncs (dword_8324E818) + 0x18/+0x1C == pfnDebugAddSavedInput /
 //  pfnDebugSetScreenGrabPending. AptUpdate + AptAnimationTarget call the table
 //  slots directly.)
-void (*gpfnAptDestroyCustomControl)(intptr_t nZId)                       = 0;   // dword_8324E898
+// (dword_8324E898 is gAptFuncs.pfnDestroyCustomControlZid.)
 // (gpfnAptDrawTextRenderData / gpfnAptReleaseTextRenderData RETIRED 2026-12-07: dword_8324E868 / dword_8324E864 are
 //  &gAptFuncs + 0x50 / + 0x4C == pfnDrawString / pfnDeallocateString, called through the table.)
 
@@ -314,12 +314,10 @@ void (*gpfnAptDestroyCustomControl)(intptr_t nZId)                       = 0;   
 // 13. bool / byte flags.  false / 0 (the features default OFF).
 // ===========================================================================
 bool gAptDefaultTextMouseWheelEnabled = false;   // byte_8324E392
-bool gbAptCustomControlRenderEnabled  = false;   // byte_82F733F6
 
 // The BackgroundColour once-per-load latch (the SDK's gbBackgroundColorSet):
 // set by the doFrameControls tag-5 arm, reset by AptLoadAnimation @0x82B07AF4.
 unsigned char gbAptBackgroundColourSet = 0;   // byte_8324D807
-unsigned char gbAptRecorderGate      = 0;   // byte_82F733F7
 
 // ===========================================================================
 // 14. int / uint scalars.  0 (counters / ids / mode / tick start at zero).

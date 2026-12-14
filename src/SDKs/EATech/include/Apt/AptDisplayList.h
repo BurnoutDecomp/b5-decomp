@@ -113,11 +113,12 @@ struct AptDisplayList
     // button(4) character instance. Returns the OR of each ticked node's result.
     int tick(int nDepthLayerMask, uint8_t bUseDepthLayerMask);
 
-    // GeneralisedProcess @0x82AE01B0 -- run the generalised-process (deferred AS
-    // action / dirty-state) pass over every eligible placed node (gated by the
-    // render-item depth layer when bUseDepthLayerMask). Returns the OR of each
-    // node's AptCIH::GeneralisedProcess result.
-    int GeneralisedProcess(int nFlags, int nDepthLayerMask, uint8_t bUseDepthLayerMask);
+    // GeneralisedProcess @0x82AE01B0 -- the reference's static AptDisplayList::GeneralisedProcess(AptDisplayList* pDL,
+    // void* pVoid, AptAnimLevelE eAnimLevels, bool bUseDepthCompare) (AptDisplayList.h:104): run the generalised-process
+    // (deferred AS action / dirty-state) pass over every placed node of pDL, gated by the render-item depth layer when
+    // bUseDepthCompare. Returns the OR of each node's AptCIH::GeneralisedProcess result. ARTIST passes eAnimLevels -1
+    // (all levels) at its recursive call (0x82AD7678), so the parameter is an int here.
+    static uint32_t GeneralisedProcess(AptDisplayList* pDL, void* pVoid, int nAnimLevels, bool bUseDepthCompare);
 
     // ---- placement surface (bodies in AptDisplayList.cpp) ------------------
     // AddToDisplayList @0x82B0B150 -- run the placed character's init actions, bind

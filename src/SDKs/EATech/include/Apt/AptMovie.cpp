@@ -214,9 +214,8 @@ void AptMovie::doFrameControls(AptDisplayList* pDisplayList, AptCIH* pParent, in
 }
 
 // ARTIST 0x82AEEB98: merge move commands into the temporary display list.
-void AptMovie::DoTemporaryFrameControls(AptPseudoDisplayList* list, int frameNumber, int a4, void* a5)
+void AptMovie::DoTemporaryFrameControls(AptPseudoDisplayList* list, int frameNumber) const
 {
-    (void)a4; (void)a5;
     if (frameNumber < 0) return;
     AptCIH* owner = list->mpOwner;
     for (int32_t i = 0; i < mpFrames[frameNumber].mnCommandCount; ++i)

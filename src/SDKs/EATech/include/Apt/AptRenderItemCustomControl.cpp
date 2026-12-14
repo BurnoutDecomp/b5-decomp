@@ -17,6 +17,7 @@
 
 #include "SDKs/EATech/include/Apt/AptRenderItemCustomControl.h"
 #include "SDKs/EATech/include/Apt/AptRenderHooks.h"        // custom-control host hooks
+#include "SDKs/EATech/Apt/AptInit.h"                       // gAptInitParms (bCustomControlUseZid, byte 0x82F733F6)
 #include "SDKs/EATech/include/Apt/AptDefine.h"             // gpNonGCPoolManager
 #include "SDKs/EATech/include/Apt/Apt.h"                   // [licence-icon] gAptFuncs custom-control draw slots
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                // DOGMA_PoolManager
@@ -74,10 +75,11 @@ AptRenderItemCustomControl::AptRenderItemCustomControl(const AptRenderItemSprite
 // ---------------------------------------------------------------------------
 AptRenderItemCustomControl::~AptRenderItemCustomControl()
 {
-    if (gbAptCustomControlRenderEnabled)
+    if (gAptInitParms.bCustomControlUseZid)
     {
-        if (gpfnAptDestroyCustomControl && mZId)
-            gpfnAptDestroyCustomControl(mZId);
+        // gAptFuncs.pfnDestroyCustomControlZid is the slot at 0x8324E898 (gAptFuncs + 0x80), read at 0x82AEF5FC.
+        if (gAptFuncs.pfnDestroyCustomControlZid && mZId)
+            gAptFuncs.pfnDestroyCustomControlZid(mZId);
         mZId = 0;
     }
 }
@@ -168,12 +170,12 @@ void AptRenderItemCustomControl::Render(AptRenderingContext* pCtx, AptMaskRender
     PushMatrices(pCtx, this);
     PushMatrices(pCtx, pChild);
 
-    if (gbAptCustomControlRenderEnabled && mTypeStr.IsEmpty())
+    if (gAptInitParms.bCustomControlUseZid && mTypeStr.IsEmpty())
     {
         if (gAptFuncs.pfnCustomControlRenderWithZid != 0)
         {
             gAptFuncs.pfnCustomControlRenderWithZid(
-                static_cast<AptAssetCustomControlZId>(mZId), pRenderingUnit, eOp, nTick);
+                mZId, pRenderingUnit, eOp, nTick);
         }
     }
     else if (gAptFuncs.pfnCustomControlRender != 0)

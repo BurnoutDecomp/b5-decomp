@@ -35,13 +35,14 @@
 
 #include "SDKs/EATech/include/Apt/AptRenderItemSprite.h"
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"
+#include "SDKs/EATech/include/Apt/Apt.h"                    // AptAssetCustomControlZId (DWARF Apt.h:35, oid *)
 
 struct AptRenderItemCustomControl : public AptRenderItemSprite
 {
     EAStringC mTypeStr;              // [14] +0x38 -- the control type name
     EAStringC mTargetStr;           // [15] +0x3C -- the control target name
     EAStringC mCustomPropertiesStr; // [16] +0x40 -- free-form properties blob
-    intptr_t  mZId;                 // [17] +0x44 -- host render-data handle (0 = none; XB1: void*)
+    AptAssetCustomControlZId mZId;  // [17] +0x44 -- host render-data handle (0 = none; DWARF oid *)
 
     // Clone copy-ctor @0x82AEF460 -- delegate the base/sprite copy up the chain
     // (character/matrices/instance-name + extended state), copy the three
@@ -90,7 +91,7 @@ struct AptRenderItemCustomControl : public AptRenderItemSprite
     void SetCustomPropertiesStr(const EAStringC& strProp) { mCustomPropertiesStr = strProp; }  // @0x82AE5A88
 
     // ---- render-data handle (Z-id) ---------------------------------------
-    intptr_t GetZId() const { return mZId; }   // @0x82AD5048 (XB1: 8-byte load)
+    AptAssetCustomControlZId GetZId() const { return mZId; }   // @0x82AD5048 (XB1: 8-byte load)
     // x64 ?SetZId@...@@QEAAXPEAX@Z @0x1408436B0 (`mov [rcx+78h],rdx / retn`): void return.
-    void SetZId(intptr_t nZId) { mZId = nZId; }   // @0x82AD5050
+    void SetZId(AptAssetCustomControlZId nZId) { mZId = nZId; }   // @0x82AD5050
 };

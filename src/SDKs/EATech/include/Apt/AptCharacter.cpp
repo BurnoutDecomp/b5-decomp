@@ -9,11 +9,45 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptCharacter.h"
+#include "SDKs/EATech/include/Apt/AptCharacterShape.h"   // the shape / static-text bounds (+0x10)
+#include "SDKs/EATech/include/Apt/AptRenderingContext.h" // expandBoundingRect
 #include "SDKs/EATech/include/Apt/AptFile.h"        // (mpAnimationFile)
 #include "SDKs/EATech/include/Apt/AptSharedPtr.h"   // AptSharedPtrDecRef / AptSharedPtrDelete
 #include "SDKs/EATech/include/Apt/AptRenderHooks.h" // AptHook_DrawShape (the RW boundary)
 
 #include <xtl.h>   // _InterlockedExchangeAdd (MSVC)
+
+// GetBoundingRect -- the reference's AptCharacter::GetBoundingRect (AptCharacter.cpp:434) over ARTIST's two cases: shape
+// (type 1) and static text (type 10) carry their authored bounds at +0x10 (0x82AE2C30 ddi r3,r11,0x10); the other
+// types add nothing (the reference's NOT_REACHED assert is not in ARTIST's body).
+void AptCharacter::GetBoundingRect(AptRenderingContext* pRenderingContext, const AptMatrix* pMatrix, AptRect* pRect) const
+{
+    switch (mnType)
+    {
+        case 1:    // AptCharacterType_Shape
+        {
+            pRenderingContext->expandBoundingRect(&static_cast<const AptCharacterShape*>(this)->mBounds, pMatrix, pRect);
+            break;
+        }
+
+        case 0:    // AptCharacterType_None
+        {
+            // ignore
+            break;
+        }
+
+        case 10:   // AptCharacterType_StaticText
+        {
+            pRenderingContext->expandBoundingRect(&static_cast<const AptCharacterShape*>(this)->mBounds, pMatrix, pRect);
+            break;
+        }
+
+        default:
+        {
+            break;
+        }
+    }
+}
 
 // GetRefCount @0x7DEDDC -- the high-16 of the packed word.
 uint32_t AptCharacter::GetRefCount() const

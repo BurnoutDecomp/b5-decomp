@@ -74,8 +74,8 @@ struct AptCIH : public AptValueGC
             uint32_t mbInCtor : 1;
             uint32_t mbInRemList : 1;
             uint32_t mbDirty : 1;
-            uint32_t mbSelfDirty : 1;
-            uint32_t mbSubtreeDirty : 1;
+            uint32_t mbGPDirty : 1;
+            uint32_t mbChildGPDirty : 1;
             int32_t mnZombieCount : 16;
             uint32_t mnRemainingFlags : 7;
         } mInstanceFlags;
@@ -381,12 +381,12 @@ struct AptCIH : public AptValueGC
     // only the cross-CIH handler-rebind sub-branch remains deferred there).
     AptValue* queueClipEvents(int nEventMask, unsigned int nFrameId, int bDeferred);   // @0x82B0...
 
-    // GeneralisedProcess @0x82AE01B0(per-node) -- the per-node generalised-process pass
-    // (the deferred dirty-state / mask-matrix / AS-process callback flush). Runs the
-    // registered process callbacks, recurses sprite/animation child lists, and folds the
-    // results into this node's subtree-dirty bit (mFlagsA 0x00800000). Returns that bit (0/1).
+    // GeneralisedProcess @0x82AD7548 -- the per-node generalised-process pass (the reference's static
+    // AptCIH::GeneralisedProcess(AptCIH*, void*), AptCIH.h:205). Runs the registered process callbacks
+    // (static `uint32_t (*)(AptCIH*, void*)` slots), recurses sprite/animation child lists, and folds the
+    // results into the node's mbChildGPDirty bit (mFlagsA 0x00800000, ARTIST 0x82AD76A4). Returns that bit (0/1).
     // Body in AptCIHBehaviour.cpp.
-    unsigned int GeneralisedProcess(AptCIH* pRoot, void* pContext);   // @0x82B...
+    static uint32_t GeneralisedProcess(AptCIH* pCIH, void* pVoid);   // @0x82AD7548
 
     // SetGeneralizedProcessDirtyState @0x82ADCA50 -- mark this node's generalized-
     // process-dirty state. When dirtying: set the self bit (mFlagsA 0x01000000) and
@@ -438,12 +438,12 @@ struct AptCIH : public AptValueGC
     // position transform top-down, install it on the writable render item (SetIsMask),
     // and (re)mark the generalized-process dirty state. Returns true when a mask was
     // (re)processed, false when the node carries no mask.
-    bool ProcessMaskMatricies(AptCIH* pRoot);   // @0x82AEDAE0
+    static uint32_t ProcessMaskMatricies(AptCIH* pCIH, void* pVoid);   // @0x82AEDAE0
 
     // ProcessCustomControls -- the per-frame custom-control refresh pass AptUpdate
     // installs into the second generalised-process slot alongside ProcessTextInst /
     // ProcessMaskMatricies. Body in AptCIHBehaviour.cpp.
-    bool ProcessCustomControls(AptCIH* pRoot);
+    static uint32_t ProcessCustomControls(AptCIH* pCIH, void* pVoid);   // @0x82B07788
 
     // CleanNativeFunctions @0x82AD6FB8 -- shutdown teardown: Release + null each of the
     // process-wide ActionScript native-function singletons (the built-in AS functions
@@ -461,7 +461,7 @@ struct AptCIH : public AptValueGC
     // handle is unresolved (0 / the empty-text sentinel) or its text is dirty (state
     // bit0 clear), it re-resolves the text (EnsureStringAllocated, fed the parent node
     // so inherited TextFormat resolves). Returns true if the node is dynamic text.
-    bool ProcessTextInst(AptCIH* pRoot);   // @0x82B076F0
+    static uint32_t ProcessTextInst(AptCIH* pCIH, void* pVoid);   // @0x82B076F0
 
     // EnsureStringAllocated @0x82B06F08 -- the deep dynamic-text build/layout path
     // (AptCharacterTextInst::UpdateText + the host string-layout call that bakes the
@@ -470,8 +470,10 @@ struct AptCIH : public AptValueGC
     void EnsureStringAllocated(AptCIH* pParent);   // @0x82B06F08
 };
 
-// ARTIST 82B0D728..76C stores the three actual member entry points in word slots.
-typedef bool (AptCIH::*AptCIHProcessCallback)(AptCIH* pRoot);
+// ARTIST 0x82B0D728..0x82B0D76C stores the three static callback entry points in word slots (the reference's
+// `uint32_t (*sCIHProcessCb)(AptCIH* pCIH, void* pVoid)`, AptCIH.h:206-208); GeneralisedProcess 0x82AD7548 calls each
+// through its slot and or-s the result without narrowing.
+typedef uint32_t (*AptCIHProcessCallback)(AptCIH* pCIH, void* pVoid);
 CGS_STATIC_ASSERT(sizeof(AptCIHProcessCallback) == 4, "ARTIST CIH callback word");
 extern AptCIHProcessCallback AptCIH_sCIHProcessCb;
 extern AptCIHProcessCallback AptCIH_sCIHProcessCb1;
@@ -513,6 +515,13 @@ inline bool AptCIH::HasMask() const { return mpCharacterInst->GetHasMask(); }
 inline bool AptCIH::IsAnimationInst() const
 {
     return mpCharacterInst->GetTypeTag() == 9;
+}
+
+// IsButtonInst @0x82AD5A10 -- the character type tag is 4. The reference declares it APT_INLINE (AptCIH.h:335, body
+// AptCIH.inl:169); ARTIST keeps a 32-byte standalone copy and expands the test in AptDisplayList::tick (0x82AD9C48..0x82AD9C58).
+inline bool AptCIH::IsButtonInst() const
+{
+    return mpCharacterInst->GetTypeTag() == 4;
 }
 
 // SetIsInserted @0x82AECE40 -- the reference's body (AptCIH.inl:394): when this node owns a character instance, notify the

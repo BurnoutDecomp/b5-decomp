@@ -36,9 +36,10 @@
 #include "SDKs/EATech/include/Apt/AptStd/AptRect.h"               // AptRect (bounds accumulator)
 #include "SDKs/EATech/include/Apt/AptDefine.h"                   // gpNonGCPoolManager
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"        // [licence-icon] getVariable (ProcessCustomControls)
-#include "SDKs/EATech/include/Apt/Apt.h"                         // [licence-icon] gAptFuncs custom-control hooks
+#include "SDKs/EATech/include/Apt/Apt.h"                         // [licence-icon] gAptFuncs custom-control hooks, AptInitParmsT
+#include "SDKs/EATech/Apt/AptInit.h"                             // gAptInitParms (bCustomControlUseZid)
 #include "SDKs/EATech/include/Apt/AptRenderItemCustomControl.h"  // [licence-icon] CopyFromSprite / descriptor setters
-#include "SDKs/EATech/include/Apt/AptRenderHooks.h"              // [licence-icon] gbAptCustomControlRenderEnabled
+#include "SDKs/EATech/include/Apt/AptRenderHooks.h"              // [licence-icon] custom-control host hooks
 #include "SDKs/EATech/include/Apt/AptValue/AptString.h"          // [licence-icon] AptString::GetInternalString
 #include "SDKs/EATech/Apt/DogmaAllocator.h"                      // DOGMA_PoolManager
 #include "SDKs/EATech/Apt/AptValueGCPoolManager.h"               // gpGCPoolManager Allocate/Deallocate
@@ -712,16 +713,16 @@ void AptCIH::SetGeneralizedProcessDirtyState(bool bDirty)
     // (0x82ADCA74 / 0x82ADCA94 / 0x82ADCA9C).
     if (!bDirty)
     {
-        mInstanceFlags.mbSelfDirty = 0;   // clear the self bit
-        if (!mInstanceFlags.mbSubtreeDirty)
+        mInstanceFlags.mbGPDirty = 0;   // clear the self bit
+        if (!mInstanceFlags.mbChildGPDirty)
         {
             for (AptCIH* pAncestor = mpDisplayListParent; pAncestor; pAncestor = pAncestor->mpDisplayListParent)
             {
                 for (AptCIH* pChild = GetFirstChild(); pChild; pChild = pChild->mpDisplayListNext)
                 {
-                    if (pChild->mInstanceFlags.mbSubtreeDirty)   // child still dirty
+                    if (pChild->mInstanceFlags.mbChildGPDirty)   // child still dirty
                         return;
-                    if (pChild->mInstanceFlags.mbSelfDirty)
+                    if (pChild->mInstanceFlags.mbGPDirty)
                         return;
                 }
             }
@@ -729,13 +730,13 @@ void AptCIH::SetGeneralizedProcessDirtyState(bool bDirty)
     }
     else
     {
-        mInstanceFlags.mbSelfDirty = 1;   // self generalized-process-dirty
+        mInstanceFlags.mbGPDirty = 1;   // self generalized-process-dirty
         for (AptCIH* pAncestor = mpDisplayListParent; pAncestor; )
         {
-            if (pAncestor->mInstanceFlags.mbSubtreeDirty)   // subtree bit already set -> stop
+            if (pAncestor->mInstanceFlags.mbChildGPDirty)   // subtree bit already set -> stop
                 break;
             AptCIH* pNext = pAncestor->mpDisplayListParent;
-            pAncestor->mInstanceFlags.mbSubtreeDirty = 1;       // propagate subtree dirty
+            pAncestor->mInstanceFlags.mbChildGPDirty = 1;       // propagate subtree dirty
             pAncestor = pNext;
         }
     }
@@ -753,46 +754,48 @@ void AptCIH::SetIsMask(bool bIsMask, const AptMatrix* pMaskMatrix)
 
 // ---------------------------------------------------------------------------
 // GetBoundingRect @0x82AE2B30 -- accumulate this node's world-space bounds into
-// pAccumulator. Concat this node's position matrix onto pParentTransform, then by
+// pRect: the reference's AptCIH::GetBoundingRect (AptCIH.cpp:4935). Concat this node's
+// position matrix onto pCurrentTransform into a heap matrix (the recursion is deep,
+// so ARTIST allocates it from the Apt pool, 0x82AE2B94 / 0x82AE2C4C), then by
 // character type: a sprite-base (movie-clip/animation) recurses into its child
-// display list; a leaf shape/static-text expands by the character's authored
-// AptRect (AptCharacterShape::mBounds @+0x10); a dynamic-text expands by its render
-// item's baked bounds; a morph (and the null-character "level") contributes nothing.
-// The rendering context is passed through to children.
+// display list; a dynamic-text expands by its render item's baked bounds; a morph
+// contributes nothing; any other character expands by its own bounds. The rendering
+// context is passed through to children. A null instance and the "level" node
+// contribute nothing.
 // ---------------------------------------------------------------------------
-void AptCIH::GetBoundingRect(AptRenderingContext* pContext, const AptMatrix* pParentTransform, AptRect* pAccumulator) const
+void AptCIH::GetBoundingRect(AptRenderingContext* pRenderingContext, const AptMatrix* pCurrentTransform, AptRect* pRect) const
 {
-    AptCharacterInst* pCharInst = mpCharacterInst;
-    if (pCharInst != 0 && pCharInst->GetTypeTag() != 15)   // 15 == the null-char "level" node
-    {
-        // scratch = pParentTransform concat this node's position transform (identity if none).
-        const AptMatrix* pPos = pCharInst->GetRenderItem()->GetPositionMatrixConst();
-        AptMatrix scratch;
-        AptRenderingContext::multMatrix(pParentTransform, pPos, &scratch);
+    const AptMatrix* pMyTransformMatrix = GetPositionMatrixConst();
+    const AptCharacterInst* pInst = mpCharacterInst;
 
-        const int nType = pCharInst->GetTypeTag();
-        if (nType == 5 || nType == 9)   // movie-clip / animation -> recurse into the child display list
-        {
-            AptCharacterSpriteInstBase* pSprite = static_cast<AptCharacterSpriteInstBase*>(pCharInst);
-            pSprite->mDisplayList.GetBoundingRect(pContext, &scratch, pAccumulator);
-        }
-        else
-        {
-            const AptRect* pLeafBounds = 0;
-            if (nType == 2)   // dynamic text -> the render item's baked bounds
-            {
-                pLeafBounds = static_cast<AptRenderItemDynamicText*>(pCharInst->GetRenderItem())->GetBoundsConst();
-            }
-            else if (nType != 8)   // not morph (a morph contributes no bounds here)
-            {
-                AptCharacter* pChar = pCharInst->GetRenderItem()->GetCharacterWritable();
-                if (pChar->mnType == 1 || pChar->mnType == 10)   // shape / static-text
-                    pLeafBounds = &static_cast<AptCharacterShape*>(pChar)->mBounds;
-            }
-            if (pLeafBounds != 0)
-                AptRenderingContext::expandBoundingRect(pLeafBounds, &scratch, pAccumulator);
-        }
+    if (pInst == 0 || pInst->IsLevelInst())
+        return;
+
+    // This function can be called a number of times recursively, so the matrix lives on the heap to avoid a stack overflow.
+    AptMatrix* pMatrixMult = static_cast<AptMatrix*>(gpNonGCPoolManager->Allocate(sizeof(AptMatrix)));
+
+    pRenderingContext->multMatrix(pCurrentTransform, pMyTransformMatrix, pMatrixMult);
+
+    if (pInst->IsSpriteInstBase())
+    {
+        const AptCharacterSpriteInstBase* pSpriteInst = GetSpriteInstBase();
+        pSpriteInst->mDisplayList.GetBoundingRect(pRenderingContext, pMatrixMult, pRect);
     }
+    else if (pInst->IsDynamicTextInst())
+    {
+        pRenderingContext->expandBoundingRect(
+            static_cast<AptRenderItemDynamicText*>(mpCharacterInst->GetRenderItem())->GetBoundsConst(), pMatrixMult, pRect);
+    }
+    else if (pInst->IsMorphInst())
+    {
+        // bounding box calculation on morphs is not supported (the reference prints a debug line, compiled out here)
+    }
+    else
+    {
+        pInst->GetCharacterConst()->GetBoundingRect(pRenderingContext, pMatrixMult, pRect);
+    }
+
+    gpNonGCPoolManager->Deallocate(pMatrixMult, sizeof(AptMatrix));
 }
 
 // ---------------------------------------------------------------------------
@@ -830,10 +833,10 @@ int AptCIH::HasMouseEvent()
 // time, so the buffer is never re-entered).
 extern AptCIH** gAptMaskAncestorScratch;
 
-// The minimum colour-scale alpha a mask render item is allowed to carry (console
-// flt_82145924). A near-transparent mask would clip nothing visibly, so the mask's
+// The minimum colour-scale alpha a mask render item is allowed to carry is the int literal 0x33 converted to float
+// (ARTIST's one pooled 51.0f, 0x82145924, kept in f31 across the calls; the reference writes `(float)0x33` and
+// `SetValuef(Alpha, 0x33)`, AptCIH.cpp:6884-6886). A near-transparent mask would clip nothing visibly, so the mask's
 // scale-alpha is clamped up to this floor before the matrix fold.
-namespace { const float KF_AptMaskMinScaleAlpha = 51.0f; }
 
 // ---------------------------------------------------------------------------
 // ProcessMaskMatricies @0x82AEDAE0 -- rebuild a mask node's world position matrix.
@@ -846,60 +849,60 @@ namespace { const float KF_AptMaskMinScaleAlpha = 51.0f; }
 // scratch buffer parent-first, then applied root-first (the X360 walks the staged
 // array back-to-front) so the result is the node's full world transform. That matrix
 // is installed via the writable render item (SetIsMask(true, .)) and the generalized-
-// process dirty state is (re)marked. Returns true when a mask was processed.
+// process dirty state is (re)marked. Returns 1 when a mask was processed, else 0
+// (ARTIST lays the `li r3,0` exit last, 0x82AEDC08).
 //   field map: mpCharacterInst @[c:0x20]; its mpRenderItem @[c:+0x04]; the render
 //   item's mFlags @[c:+0x18] (bit30 isMask), mpColorMatrix @[c:+0x0C], mpPositionMatrix
 //   @[c:+0x08]; mpDisplayListParent @[c:0x1C].
 // ---------------------------------------------------------------------------
-bool AptCIH::ProcessMaskMatricies(AptCIH* /*pRoot*/)
+uint32_t AptCIH::ProcessMaskMatricies(AptCIH* pCIH, void* /*pVoid*/)
 {
-    AptCharacterInst* pCharInst = mpCharacterInst;
+    AptCharacterInst* pCharInst = pCIH->mpCharacterInst;
     AptRenderItem* pRenderItem = pCharInst->GetRenderItem();
-    if (!pRenderItem->GetIsMask())
-        return false;
-
-    // Clamp the mask's colour-scale alpha up to the floor (const read falls back to
-    // the identity CXForm when the node carries no own colour matrix).
-    const AptCXForm* pColorConst = pRenderItem->GetColorMatrixConst();
-    if (pColorConst->scale.GetValuef(AptColorHelper::Alpha) < KF_AptMaskMinScaleAlpha)
+    if (pRenderItem->GetIsMask())
     {
-        AptCXForm* pColorWritable = pCharInst->GetRenderItemWritable()->GetColorMatrixWritable();
-        pColorWritable->scale.SetValuef(AptColorHelper::Alpha, KF_AptMaskMinScaleAlpha);
+        // Clamp the mask's colour-scale alpha up to the floor (const read falls back to
+        // the identity CXForm when the node carries no own colour matrix).
+        const AptCXForm* pColorConst = pRenderItem->GetColorMatrixConst();
+        if (pColorConst->scale.GetValuef(AptColorHelper::Alpha) < (float)0x33)
+        {
+            AptCXForm* pColorWritable = pCharInst->GetRenderItemWritable()->GetColorMatrixWritable();
+            pColorWritable->scale.SetValuef(AptColorHelper::Alpha, 0x33);
+        }
+
+        // Seed the mask matrix to identity, then stage the display-list ancestors into the
+        // runtime scratch (immediate parent first, root last).
+        AptMatrix maskMatrix = gAptIdentityMatrix;
+
+        int nAncestorCount = 0;
+        AptCIH** ppStage = gAptMaskAncestorScratch;
+        for (AptCIH* pAncestor = pCIH->mpDisplayListParent; pAncestor; pAncestor = pAncestor->mpDisplayListParent)
+        {
+            *ppStage = pAncestor;
+            ++ppStage;
+            ++nAncestorCount;
+        }
+
+        // Apply them root-first (back-to-front over the staged array), clearing each slot
+        // as it is consumed. multMatrix(maskMatrix, ancestorPos, maskMatrix) == post-concat.
+        AptCIH** ppCursor = gAptMaskAncestorScratch + nAncestorCount;
+        while (nAncestorCount != 0)
+        {
+            --ppCursor;
+            --nAncestorCount;
+            AptCIH* pAncestor = *ppCursor;
+            *ppCursor = 0;
+
+            const AptMatrix* pPos = pAncestor->GetPositionMatrixConst();
+            AptRenderingContext::multMatrix(&maskMatrix, pPos, &maskMatrix);
+        }
+
+        // Install the rebuilt world mask matrix + re-mark the generalized-process dirty state.
+        pCIH->mpCharacterInst->GetRenderItemWritable()->SetIsMask(true, &maskMatrix);
+        pCIH->SetGeneralizedProcessDirtyState(true);
+        return 1;
     }
-
-    // Seed the mask matrix to identity, then stage the display-list ancestors into the
-    // runtime scratch (immediate parent first, root last).
-    AptMatrix maskMatrix = gAptIdentityMatrix;
-
-    int nAncestorCount = 0;
-    AptCIH** ppStage = gAptMaskAncestorScratch;
-    for (AptCIH* pAncestor = mpDisplayListParent; pAncestor; pAncestor = pAncestor->mpDisplayListParent)
-    {
-        *ppStage = pAncestor;
-        ++ppStage;
-        ++nAncestorCount;
-    }
-
-    // Apply them root-first (back-to-front over the staged array), clearing each slot
-    // as it is consumed. multMatrix(maskMatrix, ancestorPos, maskMatrix) == post-concat.
-    AptCIH** ppCursor = gAptMaskAncestorScratch + nAncestorCount;
-    while (nAncestorCount != 0)
-    {
-        --ppCursor;
-        --nAncestorCount;
-        AptCIH* pAncestor = *ppCursor;
-        *ppCursor = 0;
-
-        const AptMatrix* pPos = pAncestor->mpCharacterInst->GetRenderItem()->mpPositionMatrix;
-        if (!pPos)
-            pPos = &gAptIdentityMatrix;
-        AptRenderingContext::multMatrix(&maskMatrix, pPos, &maskMatrix);
-    }
-
-    // Install the rebuilt world mask matrix + re-mark the generalized-process dirty state.
-    mpCharacterInst->GetRenderItemWritable()->SetIsMask(true, &maskMatrix);
-    SetGeneralizedProcessDirtyState(true);
-    return true;
+    return 0;
 }
 
 // ===========================================================================
@@ -1340,26 +1343,26 @@ void AptCIH::CleanNativeFunctions()
 // TextFormat resolves. Returns true when this is a dynamic-text node (whether or not
 // a rebuild was needed), false otherwise.
 // ---------------------------------------------------------------------------
-bool AptCIH::ProcessTextInst(AptCIH* /*pRoot*/)
+uint32_t AptCIH::ProcessTextInst(AptCIH* pCIH, void* /*pVoid*/)
 {
     // The reference AptCIH::ProcessTextInst nests the work under the dynamic-text test and returns 0 after it
     // (ARTIST lays the `li r3,0` exit last, 0x82B0776C).
-    if (mpCharacterInst->GetTypeTag() == 2)   // (mTypeFlags & 0xFC000000) == 0x08000000
+    if (pCIH->mpCharacterInst->GetTypeTag() == 2)   // (mTypeFlags & 0xFC000000) == 0x08000000
     {
-        if (IsVisible())
+        if (pCIH->IsVisible())
         {
             AptRenderItemDynamicText* pTextItem =
-                static_cast<AptRenderItemDynamicText*>(mpCharacterInst->GetRenderItem());
+                static_cast<AptRenderItemDynamicText*>(pCIH->mpCharacterInst->GetRenderItem());
             const AptAssetString lpZID = pTextItem->mZID;
             if (lpZID == 0 || lpZID == &AptCIH::sEmptyAssetString ||
                 (pTextItem->mStateFlags & 1u) == 0)
             {
-                EnsureStringAllocated(mpDisplayListParent);   // (homed in AptCIHText.cpp)
+                pCIH->EnsureStringAllocated(pCIH->mpDisplayListParent);   // (homed in AptCIHText.cpp)
             }
         }
-        return true;
+        return 1;
     }
-    return false;
+    return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -1369,7 +1372,7 @@ bool AptCIH::ProcessTextInst(AptCIH* /*pRoot*/)
 // dword_8324E41C/420/424 around AptDisplayList::GeneralisedProcess each frame; the
 // registered callbacks are invoked per node by AptCIH::GeneralisedProcess (above).
 //
-// The native slots hold member entry points, without host callback adapters.
+// The native slots hold the static `uint32_t (*)(AptCIH*, void*)` entry points, without host callback adapters.
 // ---------------------------------------------------------------------------
 void AptRunGeneralisedTextProcess(AptCIH* pRoot)
 {
@@ -1377,7 +1380,7 @@ void AptRunGeneralisedTextProcess(AptCIH* pRoot)
         return;
     AptCIHProcessCallback pPrev = AptCIH_sCIHProcessCb;
     AptCIH_sCIHProcessCb = &AptCIH::ProcessTextInst;
-    pRoot->GeneralisedProcess(pRoot, 0);
+    AptCIH::GeneralisedProcess(pRoot, 0);
     AptCIH_sCIHProcessCb = pPrev;
 }
 
@@ -1655,14 +1658,14 @@ AptValue* AptCIH::queueClipEvents(int nEventMask, unsigned int nFrameId, int bDe
 }
 
 // ---------------------------------------------------------------------------
-// GeneralisedProcess @ per-node -- the deferred generalised-process pass over one node.
+// GeneralisedProcess @0x82AD7548 -- the deferred generalised-process pass over one node.
 //
 // When the early-return gate is armed (AptCIH::sbGeneralisedProcessEarlyReturn) the node
-// is skipped unless it is a defined, non-dead (CIHState != 3), subtree-or-self-dirty
-// (mFlagsA bits 0x01800000) node whose render item is flagged dirty (mFlags bit31
-// set, or the 0x40000000 process bit). The registered process callbacks (sCIHProcessCb[0..2])
+// is skipped unless it is defined, not unloaded (CIHState != 3), flagged mbGPDirty or
+// mbChildGPDirty (mFlagsA bits 0x01800000), and its render item is visible or a mask
+// (mFlags bits 0x80000000 / 0x40000000). The registered process callbacks (sCIHProcessCb[0..2])
 // run and their results are OR'd; a sprite(5)/animation(9) recurses its child display list.
-// The fold is written back into the subtree-dirty bit (mFlagsA 0x00800000) and returned (0/1).
+// The fold is written back into mbChildGPDirty (mFlagsA 0x00800000) and returned (0/1).
 // ---------------------------------------------------------------------------
 
 // The Apt-runtime generalised-process state (console AptCIH::bEarlyReturn /
@@ -1677,51 +1680,42 @@ AptCIHProcessCallback AptCIH_sCIHProcessCb1 = 0;              // sCIHProcessCb1
 AptCIHProcessCallback AptCIH_sCIHProcessCb2 = 0;              // sCIHProcessCb2
 int AptCIH_snGeneralisedProcessTreeDepth = 0;                                           // nTreeDepth
 
-unsigned int AptCIH::GeneralisedProcess(AptCIH* pRoot, void* pContext)
+uint32_t AptCIH::GeneralisedProcess(AptCIH* pCIH, void* pVoid)
 {
+    // ARTIST 0x82AD7548 (older form of the reference's AptCIH.cpp:6497): the early-return screen tests the defined
+    // bit, the CIHState (3 == unloaded), the two generalised-process dirty bits (mask tests 0x82AD758C / 0x82AD7594)
+    // and the render item's visible / mask bits (0x82AD75A8 / 0x82AD75B0), each as its own test.
     if (AptCIH_sbGeneralisedProcessEarlyReturn)
     {
-        if (!getIsDefined())
+        if (!pCIH->getIsDefined() ||
+            pCIH->GetCIHState() == 3 ||
+            (!pCIH->mInstanceFlags.mbGPDirty && !pCIH->mInstanceFlags.mbChildGPDirty) ||
+            (!pCIH->mpCharacterInst->GetIsVisible() && !pCIH->mpCharacterInst->GetIsMask()))
+        {
             return 0;
-        if (((mFlagsA >> 29) & 3u) == 3u)          // CIHState 3 == dead
-            return 0;
-        if ((mFlagsA & 0x01800000u) == 0u)             // neither subtree nor self dirty
-            return 0;
-        const uint32_t nItemFlags = mpCharacterInst->GetRenderItem()->mFlags;
-        // X360: v5 >= 0 && (v5 & 0x40000000) == 0  ->  skip  (a non-dirty render item).
-        if ((nItemFlags & 0x80000000u) == 0u && (nItemFlags & 0x40000000u) == 0u)   // neither visible nor a mask (x64 bits 0/1)
-            return 0;
+        }
     }
 
-    unsigned int nResult = 0;
-    if (AptCIH_sCIHProcessCb)
-        nResult = static_cast<unsigned int>((this->*AptCIH_sCIHProcessCb)(pRoot));
-    if (AptCIH_sCIHProcessCb1)
-        nResult = static_cast<unsigned int>((this->*AptCIH_sCIHProcessCb1)(pRoot)) | nResult;
-    if (AptCIH_sCIHProcessCb2)
-        nResult = static_cast<unsigned int>((this->*AptCIH_sCIHProcessCb2)(pRoot)) | nResult;
+    uint32_t bState = 0;
+    if (AptCIH_sCIHProcessCb != 0)
+        bState |= AptCIH_sCIHProcessCb(pCIH, pVoid);
+    if (AptCIH_sCIHProcessCb1 != 0)
+        bState |= AptCIH_sCIHProcessCb1(pCIH, pVoid);
+    if (AptCIH_sCIHProcessCb2 != 0)
+        bState |= AptCIH_sCIHProcessCb2(pCIH, pVoid);
 
-    const int nType = mpCharacterInst->GetTypeTag();
-    if (nType == 5u || nType == 9u)
+    if (pCIH->IsSpriteInstBase())
     {
-        ++AptCIH_snGeneralisedProcessTreeDepth;
-        AptCharacterSpriteInstBase* pSprite =
-            static_cast<AptCharacterSpriteInstBase*>(mpCharacterInst);
-        // FLAG (x64): AptDisplayList::GeneralisedProcess's first arg is the root context
-        // (a pointer in the X360) modelled as int in its existing signature; the pointer
-        // is carried through the int parameter (the DL walk only re-passes it to each
-        // node's GeneralisedProcess, never dereferencing it here).
-        const int nRootArg = static_cast<int>(reinterpret_cast<intptr_t>(pRoot));
-        nResult = static_cast<unsigned int>(
-                      pSprite->mDisplayList.GeneralisedProcess(nRootArg, -1, 0))
-                  | nResult;
-        --AptCIH_snGeneralisedProcessTreeDepth;
+        AptCIH_snGeneralisedProcessTreeDepth++;
+        AptCharacterSpriteInstBase* pSpriteInst = pCIH->GetSpriteInstBase();
+        bState |= AptDisplayList::GeneralisedProcess(&pSpriteInst->mDisplayList, pVoid, -1, false);   // 0x82AD768C: eAnimLevels -1, no depth compare
+        AptCIH_snGeneralisedProcessTreeDepth--;
     }
 
-    // Fold the OR'd result into the subtree-dirty bit (mFlagsA 0x00800000), leaving every
-    // other bit untouched (the X360 rotate-mask idiom).
-    mFlagsA = (mFlagsA & ~0x00800000u) | ((nResult << 23) & 0x00800000u);
-    return (mFlagsA >> 23) & 1u;
+    // ARTIST 0x82AD76A0..0x82AD76AC folds the result into mbChildGPDirty (rlwimi into mFlagsA bit 0x00800000) and
+    // returns the stored bit.
+    pCIH->mInstanceFlags.mbChildGPDirty = bState;
+    return pCIH->mInstanceFlags.mbChildGPDirty;
 }
 
 // ===========================================================================
@@ -2036,145 +2030,127 @@ void AptDisplayListState::AddToDelayReleaseList(AptCIH* pItem, bool bDelay)
 // ===========================================================================
 extern AptActionInterpreter gAptActionInterpreter;   // dword_8324E760 (the VM singleton)
 
-bool AptCIH::ProcessCustomControls(AptCIH* /*pRoot*/)
+uint32_t AptCIH::ProcessCustomControls(AptCIH* pCIH, void* /*pVoid*/)
 {
-    AptCharacterInst* pInst = mpCharacterInst;
+    AptCharacterInst* pInst = pCIH->mpCharacterInst;
 
     // X360 `v3 = *(v2+8) >> 26; if (v3 != 5 && v3 != 9) return 0` == IsSpriteInstBase
     // (sprite / animation instance) -- the x64 form is the low-6-bit tag.
-    const uint32_t uTypeTag = pInst->GetTypeTag();
-    if (uTypeTag != 5u && uTypeTag != 9u)
-        return false;
-
-    AptCharacterSpriteInstBase* pSprite = static_cast<AptCharacterSpriteInstBase*>(pInst);
-
-    // ---- classify once (bits 26-27 == 0 -> derive from the clip's variables) ----
-    if (pSprite->mnIsCustomControl == 0)
+    if (pCIH->IsSpriteInstBase())
     {
-        // X360: EAStringC::InitFromBuffer(&v26, "_CustomControlType"); the `_type`
-        // key is the pooled constant (unk_8324E5C8 == StringPool "_type").
-        EAStringC strCustomControlTypeKey("_CustomControlType");
 
-        AptValue* pTypeVar = (pInst->mpProperties != 0)
-            ? pInst->mpProperties->Lookup(StringPool::saConstant[18])   // "_type"
-            : 0;
-        AptValue* pZidVar = (pInst->mpProperties != 0)
-            ? pInst->mpProperties->Lookup(strCustomControlTypeKey)
-            : 0;
+        AptCharacterSpriteInstBase* pSprite = static_cast<AptCharacterSpriteInstBase*>(pInst);
 
-        if (pTypeVar != 0)
+        // ---- classify once (bits 26-27 == 0 -> derive from the clip's variables) ----
+        if (pSprite->mnIsCustomControl == 0)
         {
-            pSprite->mnIsCustomControl = 1;   // string-style
+            // X360: EAStringC::InitFromBuffer(&v26, "_CustomControlType"); the `_type`
+            // key is the pooled constant (unk_8324E5C8 == StringPool "_type").
+            EAStringC strCustomControlTypeKey("_CustomControlType");
+
+            AptNativeHash* pHash = pSprite->GetNativeHash();
+            AptValue* pTypeVar = pHash ? pHash->Lookup(StringPool::saConstant[18]) : 0;   // "_type"
+            AptValue* pZidVar = pHash ? pHash->Lookup(strCustomControlTypeKey) : 0;
+
+            if (pTypeVar != 0)
+            {
+                pSprite->mnIsCustomControl = 1;   // string-style
+            }
+            else if (pZidVar != 0)
+            {
+                pSprite->mnIsCustomControl = 3;   // zid-style
+            }
+            else
+            {
+                pSprite->mnIsCustomControl = 2;   // NOT a control
+                pCIH->SetGeneralizedProcessDirtyState(false);
+            }
         }
-        else if (pZidVar != 0)
+
+        // `if ((flags & 0x30) == 0x20) return 0` (console bits) -- a known non-control node.
+        if (pSprite->mnIsCustomControl != 2)
         {
-            pSprite->mnIsCustomControl = 3;   // zid-style
-        }
-        else
-        {
-            pSprite->mnIsCustomControl = 2;   // NOT a control
-            SetGeneralizedProcessDirtyState(false);
+
+            pCIH->SetGeneralizedProcessDirtyState(true);
+
+            // ---- promote the render item once (the INSTANCE tag stays sprite) -----------
+            // `if ((*(v2+8) & 0xFC000000) != 0x40000000)` -- instance tag != 16 (custom).
+            if (pInst->GetTypeTag() != 0x10)
+            {
+                AptRenderItem* pOriginal = pInst->mpRenderItem;
+                // `(*(*(v2+4)+24) & 0xFC0000) == 0x140000` -- render-type SPRITE (x64
+                // mFlags bits 8-13 == 5, the same test AptRenderWalk uses). ARTIST reads the item without a null test
+                // (0x82B078A4..0x82B078B8), as the reference does (AptCIH.cpp:6780).
+                if ((pOriginal->mFlags & 0xFC0000u) == 0x140000u)
+                {
+                    AptRenderItem* pPromoted =
+                        AptRenderItemCustomControl::CopyFromSprite(pOriginal, gnCurrUpdateTick,
+                                                                   /*bCopyExtended*/ true);
+                    pInst->SetRenderItem(pPromoted);
+                }
+                // RenderTreeManager::Update_ItemMoved(mgr, this, tick) -- the PC static wraps it.
+                AptCharacterInst::ItemMoved(pCIH);
+            }
+
+            // ---- refresh the descriptor strings ------------------------------------------
+            // `v12 = **(v2+28)` -- the control's single child, the rectangle shape whose host
+            // render unit the update/create hooks receive.
+            AptCIH* pRectObject = pSprite->mDisplayList.mpHead->GetFirstItem();   // no head test (ARTIST 0x82B078EC, 0x82B07908)
+
+            // getVariable(&gAptActionInterpreter, this, 0, "_target", 1, 1, 0).
+            AptValue* pTargetVar =
+                gAptActionInterpreter.getVariable(pCIH, 0, &StringPool::saConstant[16], 1, 1, 0);
+
+            AptRenderItemCustomControl* pItem =
+                static_cast<AptRenderItemCustomControl*>(pInst->GetRenderItemWritable());
+
+            // The child rect shape's host render unit is the shape character's rendering unit (character +0x20, the slot
+            // AptHook_DrawShape reads), read at each use with no null tests as ARTIST does (0x82B0796C..0x82B0797C and the
+            // zid arm 0x82B07A28..).
+            const uint32_t uMode = pSprite->mnIsCustomControl;
+            if (uMode == 1u)   // the string-descriptor control
+            {
+                AptValue* pModeTypeVar = pSprite->GetNativeHash() ? pSprite->GetNativeHash()->Lookup(StringPool::saConstant[18]) : 0;   // "_type"
+
+                // The reference declares an unused AptNativeString here (AptCIH.cpp:6814, sCustomProp1); ARTIST constructs it as the
+                // shared empty string and drops its reference at 0x82B079FC (DecreaseInternalRefCount on 0x82F72FF8).
+                EAStringC sCustomProp1;
+
+                // `if (!pfnCustomControlUpdate || pfnCustomControlUpdate(unit) == 1)` --
+                // a null slot means "always refresh the properties blob".
+                if (gAptFuncs.pfnCustomControlUpdate == 0 ||
+                    gAptFuncs.pfnCustomControlUpdate(static_cast<const AptCharacterShape*>(pRectObject->GetCharacterInst()->GetCharacterConst())->mRenderingUnit) == true)
+                {
+                    pItem->SetCustomPropertiesStr(pCIH->urlEncodeCustomRender());
+                }
+
+                // `(*(v18+4) & 0x7F) != 1 -> v18 = *(v18+32)` is the string/boxed-string
+                // resolve == c_string(); the console then copies the AptString's embedded
+                // EAStringC (record +8).
+                pItem->SetTargetStr(*pTargetVar->c_string()->GetInternalString());
+                pItem->SetTypeStr(*pModeTypeVar->c_string()->GetInternalString());
+            }
+            else if (gAptInitParms.bCustomControlUseZid && uMode == 3u)   // the zid-style control
+            {
+                // Inert on this build (the gate boots false and nothing sets it); transcribed
+                // whole. bForce: created this tick, or the writable-revision bit (x64 mFlags
+                // bit 6; console bit 25 -- the flags relayout the render-item header records).
+                // ARTIST 0x82B07A2C..0x82B07A50: the tick compare (current tick first), then the item's writable-revision
+                // bit (mbIsHiddenByTree) compared with 1 as a masked word.
+                {
+                    const AptAssetCustomControlZId nZId = gAptFuncs.pfnCreateCustomControlZid(
+                        static_cast<const AptCharacterShape*>(pRectObject->GetCharacterInst()->GetCharacterConst())->mRenderingUnit,
+                        pTargetVar->c_string()->GetInternalString()->GetBuffer(),
+                        static_cast<AptValue*>(pCIH),
+                        pItem->GetZId(),
+                        (gnCurrUpdateTick == pItem->mCreatedOnTick) || (pItem->mbIsHiddenByTree == 1));
+                    if (nZId != 0)
+                        pItem->SetZId(nZId);
+                }
+            }
+
+            return 1;
         }
     }
-
-    // `if ((flags & 0x30) == 0x20) return 0` (console bits) -- a known non-control node.
-    if (pSprite->mnIsCustomControl == 2)
-        return false;
-
-    SetGeneralizedProcessDirtyState(true);
-
-    // ---- promote the render item once (the INSTANCE tag stays sprite) -----------
-    // `if ((*(v2+8) & 0xFC000000) != 0x40000000)` -- instance tag != 16 (custom).
-    if (pInst->GetTypeTag() != 0x10)
-    {
-        AptRenderItem* pOriginal = pInst->mpRenderItem;
-        // `(*(*(v2+4)+24) & 0xFC0000) == 0x140000` -- render-type SPRITE (x64
-        // mFlags bits 8-13 == 5, the same test AptRenderWalk uses).
-        if (pOriginal != 0 && (pOriginal->mFlags & 0xFC0000u) == 0x140000u)
-        {
-            AptRenderItem* pPromoted =
-                AptRenderItemCustomControl::CopyFromSprite(pOriginal, gnCurrUpdateTick,
-                                                           /*bCopyExtended*/ true);
-            pInst->SetRenderItem(pPromoted);
-        }
-        // RenderTreeManager::Update_ItemMoved(mgr, this, tick) -- the PC static wraps it.
-        AptCharacterInst::ItemMoved(this);
-    }
-
-    // ---- refresh the descriptor strings ------------------------------------------
-    // `v12 = **(v2+28)` -- the control's single child, the rectangle shape whose host
-    // render unit the update/create hooks receive.
-    AptCIH* pRectObject = (pSprite->mDisplayList.mpHead != 0)
-        ? pSprite->mDisplayList.mpHead->mpFirst
-        : 0;
-
-    // getVariable(&gAptActionInterpreter, this, 0, "_target", 1, 1, 0).
-    AptValue* pTargetVar =
-        gAptActionInterpreter.getVariable(this, 0, &StringPool::saConstant[16], 1, 1, 0);
-
-    AptRenderItemCustomControl* pItem =
-        static_cast<AptRenderItemCustomControl*>(pInst->GetRenderItemWritable());
-
-    // The child rect shape's host render unit (character +0x20 -- the same slot
-    // AptHook_DrawShape reads; see KU_SHAPE_GEOMETRY_OFFSET there). The console
-    // dereferences unconditionally; the SDK asserts the child is a single shape.
-    void* pRenderingUnit = 0;
-    if (pRectObject != 0 &&
-        pRectObject->GetCharacterInst() != 0 &&
-        pRectObject->GetCharacterInst()->mpRenderItem != 0 &&
-        pRectObject->GetCharacterInst()->mpRenderItem->mpCharacter != 0)
-    {
-        pRenderingUnit = *reinterpret_cast<void**>(
-            reinterpret_cast<char*>(pRectObject->GetCharacterInst()->mpRenderItem->mpCharacter)
-            + 0x20 /* == AptRenderHooks.cpp's KU_SHAPE_GEOMETRY_OFFSET */);
-    }
-
-    const uint32_t uMode = pSprite->mnIsCustomControl;
-    if (uMode == 1u)   // the string-descriptor control
-    {
-        AptValue* pModeTypeVar = (pInst->mpProperties != 0)
-            ? pInst->mpProperties->Lookup(StringPool::saConstant[18])   // "_type"
-            : 0;
-
-        // `if (!pfnCustomControlUpdate || pfnCustomControlUpdate(unit) == 1)` --
-        // a null slot means "always refresh the properties blob".
-        if (gAptFuncs.pfnCustomControlUpdate == 0 ||
-            gAptFuncs.pfnCustomControlUpdate(pRenderingUnit))
-        {
-            pItem->SetCustomPropertiesStr(urlEncodeCustomRender());
-        }
-
-        // `(*(v18+4) & 0x7F) != 1 -> v18 = *(v18+32)` is the string/boxed-string
-        // resolve == c_string(); the console then copies the AptString's embedded
-        // EAStringC (record +8). A non-string value would have crashed the console;
-        // skipped by the null guard here.
-        AptString* pTargetStr = (pTargetVar != 0) ? pTargetVar->c_string() : 0;
-        if (pTargetStr != 0)
-            pItem->SetTargetStr(*pTargetStr->GetInternalString());
-
-        AptString* pTypeStr = (pModeTypeVar != 0) ? pModeTypeVar->c_string() : 0;
-        if (pTypeStr != 0)
-            pItem->SetTypeStr(*pTypeStr->GetInternalString());
-    }
-    else if (gbAptCustomControlRenderEnabled && uMode == 3u)   // the zid-style control
-    {
-        // Inert on this build (the gate boots false and nothing sets it); transcribed
-        // whole. bForce: created this tick, or the writable-revision bit (x64 mFlags
-        // bit 6; console bit 25 -- the flags relayout the render-item header records).
-        const bool bForce = (pItem->mCreatedOnTick == gnCurrUpdateTick) ||
-                            ((pItem->mFlags & 0x02000000u) != 0);
-
-        AptString* pTargetStr = (pTargetVar != 0) ? pTargetVar->c_string() : 0;
-        if (gAptFuncs.pfnCreateCustomControlZid != 0 && pTargetStr != 0)
-        {
-            const AptAssetCustomControlZId nZId = gAptFuncs.pfnCreateCustomControlZid(
-                pRenderingUnit, pTargetStr->GetInternalString()->GetBuffer(),
-                static_cast<AptValue*>(this),
-                static_cast<AptAssetCustomControlZId>(pItem->GetZId()), bForce);
-            if (nZId != 0)
-                pItem->SetZId(static_cast<intptr_t>(nZId));
-        }
-    }
-
-    return true;
+    return 0;
 }

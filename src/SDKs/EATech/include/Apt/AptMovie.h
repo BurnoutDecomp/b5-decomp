@@ -74,7 +74,7 @@ struct AptMovie
 
     // @0x82AEEB98 -- build the interpreter's pseudo display list for frame nFrame
     // (place/remove commands), for AptCIH::jumpToFrame's skip path.
-    void DoTemporaryFrameControls(AptPseudoDisplayList* pPseudoList, int nFrame, int a4, void* a5);
+    void DoTemporaryFrameControls(AptPseudoDisplayList* pPseudoList, int nFrame) const;   // the reference's declaration (AptMovie.h)
 
     // @0x82B0B7A0 -- run frame nFrame's commands against a live CIH: run its action
     // streams, then apply its place/remove/back-to-script commands. pDisplayList is the

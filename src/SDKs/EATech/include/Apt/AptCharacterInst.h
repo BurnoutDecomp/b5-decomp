@@ -116,6 +116,25 @@ struct AptCharacterInst
     // Drives the AptCIH::IsXxxInst predicates.
     int GetTypeTag() const { return mnType; }
 
+    // The reference's AptCharacterInst type predicates (AptCharacterInst.h:74..): GetCharacterType() compared with the type.
+    // AptCIH::GetBoundingRect (ARTIST 0x82AE2B30) calls them through the instance pointer it holds.
+    bool IsSpriteInstBase() const
+    {
+        return GetTypeTag() == 5 || GetTypeTag() == 9;
+    }
+    bool IsDynamicTextInst() const
+    {
+        return GetTypeTag() == 2;
+    }
+    bool IsMorphInst() const
+    {
+        return GetTypeTag() == 8;
+    }
+    bool IsLevelInst() const
+    {
+        return GetTypeTag() == 15;
+    }
+
     void                 SetCharacter(AptCharacter* pCharacter); // @0x82AE1D18
 
     // DestroyGCPointers @0x82AF5490 -- mark the owned render item deleted and

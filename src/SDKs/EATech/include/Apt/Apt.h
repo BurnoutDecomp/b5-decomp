@@ -45,7 +45,7 @@ typedef void* AptAssetString;
 typedef void* AptAnimationUserData;       // per-animation user data (+12 -> gui-geometry object)
 typedef void* AptAssetRenderingUnit;      // a loaded shape's GuiGeometryFile*
 typedef void* AptAssetTexture;            // a GuiTexture id handle
-typedef int   AptAssetCustomControlZId;   // a custom-control z-order id
+typedef void* AptAssetCustomControlZId;   // a custom-control z-order id (DWARF Apt.h:35 	ypedef void * AptAssetCustomControlZId)
 
 // ---- Apt SDK collaborators referenced only by pointer in the table -------------
 // The user-function table references these only as pointers/by-value-handles; full

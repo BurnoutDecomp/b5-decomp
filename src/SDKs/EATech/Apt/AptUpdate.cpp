@@ -151,7 +151,7 @@ static int AptUpdateRunTargetFrames(int nElapsedMs, int nDepthLayerMask, int nMa
         AptCIH_sCIHProcessCb  = &AptCIH::ProcessTextInst;
         AptCIH_sCIHProcessCb1 = &AptCIH::ProcessCustomControls;
         AptCIH_sCIHProcessCb2 = &AptCIH::ProcessMaskMatricies;
-        pAnim->mDisplayList.GeneralisedProcess(0, nDepthLayerMask, 1);
+        AptDisplayList::GeneralisedProcess(&pAnim->mDisplayList, 0, nDepthLayerMask, true);
         AptCIH_sCIHProcessCb  = pPrevCb;
         AptCIH_sCIHProcessCb1 = pPrevCb1;
         AptCIH_sCIHProcessCb2 = pPrevCb2;

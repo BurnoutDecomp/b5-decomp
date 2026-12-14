@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"   // intptr_t (the pointer-width ZId handles; XB1-verified)
+#include "SDKs/EATech/include/Apt/Apt.h"   // AptAssetCustomControlZId
 
 // ===========================================================================
 // EATech Apt -- the Apt -> RenderWare render-callback boundary.
@@ -43,8 +44,8 @@ enum AptMaskRenderOperation ;
 // notifications. The slots are DEFINED in AptGlobals.cpp (null until the host
 // installs them); declared here so the render items name the boundary.
 // ---------------------------------------------------------------------------
-extern bool gbAptCustomControlRenderEnabled;                                   // byte_82F733F6
-extern void (*gpfnAptDestroyCustomControl)(intptr_t nZId);                     // dword_8324E898
+// (The flag byte 0x82F733F6 is gAptInitParms.bCustomControlUseZid.)
+// (dword_8324E898 is gAptFuncs.pfnDestroyCustomControlZid, +0x80 of the table at 0x8324E818.)
 extern void (*gpfnAptDrawCustomControl)(const char* pType, const char* pTarget,
                                         void* pPayload, const char* pProperties,
                                         AptMaskRenderOperation eOp, int nTick); // dword_8324E88C

@@ -323,55 +323,62 @@ int AptDisplayList::tick(int nDepthLayerMask, uint8_t bUseDepthLayerMask)
 {
     int nResult = 0;
 
-    for (AptCIH* pNode = mpHead ? mpHead->mpFirst : 0; pNode; pNode = pNode->GetDisplayListNext())
+    // The reference's tick (AptDisplayList.cpp:2362) in ARTIST's older form: the walk starts at the state's first item
+    // with no head test (0x82AD9BD0) and steps to the next item after the tick (0x82AD9C68).
+    AptCIH* pNode = mpHead->GetFirstItem();
+    while (pNode)
     {
         if (bUseDepthLayerMask)
         {
             // (1 << charInst->renderItem->GetDepth()) & nDepthLayerMask -- the node's
             // depth used as a render-layer bit index; off this frame's mask -> skip.
-            if (((1 << pNode->GetCharacterInst()->GetRenderItem()->GetDepth()) & nDepthLayerMask) == 0)
+            if (!(((int)(1 << pNode->GetCharacterInst()->GetRenderItem()->GetDepth())) & nDepthLayerMask))
+            {
+                pNode = pNode->GetDisplayListNext();
                 continue;
+            }
         }
         // (ARTIST mFlagsA bits 1-2) == CIHState 3 == a dead/removed node -> skip.
-        else if ((pNode->mFlagsA & 0x60000000u) == 0x60000000u)
+        else if (pNode->GetCIHState() == 3)
         {
+            pNode = pNode->GetDisplayListNext();
             continue;
         }
 
-        AptCharacterInst* pCharInst = pNode->GetCharacterInst();
-        const uint32_t nTypeTag = pCharInst->GetTypeTag();
-        bool bTick = (nTypeTag == 5 || nTypeTag == 9);
-        // GetTypeTag() == 4 (button); x64 low-6-bit tag (X360 form 0xFC000000/0x10000000).
-        if (bTick || (pCharInst->mnType) == 4)
+        if (pNode->IsSpriteInstBase() || pNode->IsButtonInst())
             nResult |= pNode->tick();   // AptCIH::tick
+        pNode = pNode->GetDisplayListNext();
     }
 
     return nResult;
 }
 
 // ---------------------------------------------------------------------------
-// GeneralisedProcess @0x82AE01B0 -- run the "generalised process" pass (the
-// deferred AS-action / dirty-state flush) over every eligible placed node. For
-// each listed AptCIH: when bUseDepthLayerMask, only process nodes whose render-
-// item depth layer is set in nDepthLayerMask ((1 << GetDepth()) & mask); else
-// process unconditionally. Accumulates each node's AptCIH::GeneralisedProcess
-// result into the OR'd return. Walks the next-sibling links (mpDisplayListNext).
+// GeneralisedProcess @0x82AE01B0 -- the reference's AptDisplayList::GeneralisedProcess (AptDisplayList.cpp:2436) in
+// ARTIST's older form: generalised-process every node of pDL from its state's first item (no head test: ARTIST loads
+// the first item straight, 0x82AE01CC), gated by the depth layer when bUseDepthCompare, and or the results together.
 // ---------------------------------------------------------------------------
-int AptDisplayList::GeneralisedProcess(int nFlags, int nDepthLayerMask, uint8_t bUseDepthLayerMask)
+uint32_t AptDisplayList::GeneralisedProcess(AptDisplayList* pDL, void* pVoid, int nAnimLevels, bool bUseDepthCompare)
 {
-    int nResult = 0;
+    AptCIH* pCur = pDL->mpHead->GetFirstItem();
+    uint32_t bState = 0;
 
-    for (AptCIH* pNode = mpHead ? mpHead->mpFirst : 0; pNode; pNode = pNode->GetDisplayListNext())
+    while (pCur)
     {
-        if (!bUseDepthLayerMask ||
-            ((1 << pNode->GetCharacterInst()->GetRenderItem()->GetDepth()) & nDepthLayerMask) != 0)
+        if (bUseDepthCompare)
         {
-            nResult |= static_cast<int>(pNode->GeneralisedProcess(
-                           reinterpret_cast<AptCIH*>(static_cast<intptr_t>(nFlags)), 0));   // AptCIH::GeneralisedProcess
+            if (!(((int)(1 << pCur->GetDepth())) & nAnimLevels))
+            {
+                pCur = pCur->GetDisplayListNext();
+                continue;
+            }
         }
+
+        bState |= AptCIH::GeneralisedProcess(pCur, pVoid);
+        pCur = pCur->GetDisplayListNext();
     }
 
-    return nResult;
+    return bState;
 }
 
 

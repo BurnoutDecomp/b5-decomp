@@ -328,7 +328,12 @@ AptRenderItem::~AptRenderItem()
 // ---- transforms -----------------------------------------------------------
 const AptMatrix* AptRenderItem::GetPositionMatrixConst() const
 {
-    return mpPositionMatrix ? mpPositionMatrix : &gAptIdentityMatrix;
+    // The reference's text (AptRenderItem.cpp): the identity fallback first, then the item's own matrix.
+    if (mpPositionMatrix == 0)
+    {
+        return &gAptIdentityMatrix;
+    }
+    return mpPositionMatrix;
 }
 
 const AptCXForm* AptRenderItem::GetColorMatrixConst() const
