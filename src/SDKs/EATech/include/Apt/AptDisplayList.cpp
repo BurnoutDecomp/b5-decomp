@@ -202,13 +202,20 @@ void AptDisplayList::removeObject(AptCIH* pItem)
     if (!pItem->getIsDefined())
         return;
 
-    if (AptCIH* pParent = pItem->GetDisplayListParent())   // pItem->mpDisplayListParent (pItem[7])
+    // The reference's body (AptDisplayList.cpp removeObject): the name is read through the item's accessor at each use
+    // (0x82AFD0F8: the name's data word loaded from the item, its address formed after the hash call).
+    AptValue* pParent = pItem->GetDisplayListParent();   // pItem->mpDisplayListParent (pItem[7])
+    if (pParent)
     {
         AptNativeHash* pHash = pParent->GetNativeHashVirtual();   // parent vtbl[2]
-        const EAStringC& strName = pItem->GetInstanceName();      // pItem->mInstanceName (pItem[2])
-        AptValue* pItemValue = pItem;   // AptCIH -> AptValue (single-inheritance upcast)
-        if (!strName.IsEmpty() && pHash && pHash->Lookup(strName) == pItemValue)
-            pHash->Unset(strName);
+        if (pItem->GetInstanceName().IsEmpty() == false)
+        {
+            // added extra comparison to check if pHash is valid or not in 0.15.05
+            if (pHash && pHash->Lookup(pItem->GetInstanceName()) == pItem)
+            {
+                pHash->Unset(pItem->GetInstanceName());
+            }
+        }
     }
 
     AsState()->AddToDelayReleaseList(pItem, true);

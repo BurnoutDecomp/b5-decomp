@@ -60,7 +60,7 @@ struct AptDisplayListState
 
     // ChangeDepth @0x82AEE7E0 -- re-position pItem to nDepth (unlink + depth-sorted
     // re-insert + render-tree notify + stamp the render item's depth). Returns pItem.
-    AptCIH* ChangeDepth(int16_t nDepth, AptCIH* pItem);
+    AptCIH* ChangeDepth(int nDepth, AptCIH* pItem);
     // swapDepths @0x82AEE560 -- exchange two nodes' list positions AND render-item depths.
     void    swapDepths(AptCIH* pA, AptCIH* pB);
 

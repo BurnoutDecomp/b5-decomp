@@ -78,6 +78,12 @@ struct AptTarget
     // X360 body: `lwz r3,0x18(r3); blr`.
     AptAnimationTarget* GetAnimationTarget() const { return mpAnimationTarget; }
 
+    // GetRenderManager -- the reference's AptTarget::GetRenderManager (AptTarget.h:119): the target's render-tree
+    // manager. ARTIST reads it as `gpAptTarget->+0x2C` with no null test at every caller (0x82AE1C8C, 0x82AE66B4,
+    // 0x82AECD64, 0x82AEE73C); that slot is the render-root anchor cell, which the manager's leading member
+    // (mpRootList) aliases (AptCurrentRenderTreeManager, AptRenderTreeManager.cpp), hence the cast.
+    AptRenderTreeManager* GetRenderManager() const { return reinterpret_cast<AptRenderTreeManager*>(mppRenderRootAnchor); }
+
     // SetNext (x64 @0x1408426E0, void return) -- store the next instance-list link.
     void SetNext(AptTarget* pNext) { mpNext = pNext; }
     AptTarget* GetNext() const { return mpNext; }                 // x64 @0x1408394B0
@@ -102,6 +108,9 @@ struct AptTarget
 // canonical "current context" pointer every Apt subsystem dereferences.
 extern AptTarget* gpAptTargetCurrent;   // X360 off_8324E570  (HEAD of the instance list)
 extern AptTarget* gpAptTarget;          // X360 off_8324E574  (the CURRENT context)
+
+// The reference's GetTargetSim() (Apt.inl:40): the current simulation target, gpCurrentTargetSim on the console.
+inline AptTarget* GetTargetSim() { return gpAptTarget; }
 extern AptTarget* gpAptTargetTLS;       // X360 off_8324E578
 
 // The running count of created target instances (X360 dword_8324E57C). Bumped by

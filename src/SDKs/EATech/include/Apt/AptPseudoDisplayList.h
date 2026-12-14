@@ -72,7 +72,21 @@ public:
     // depth (lpNode->mnDepth, read at node+0x08), evicting any existing entry
     // at the same depth (Remove), then splice lpNode after the predecessor that
     // FindInst returns.
-    void Insert(AptPseudoCIH_t* lpNode);
+    void Insert(AptPseudoCIH_t* pItem);
+
+    // The reference's Insert(pPrev, pNewItem) (AptDisplayList.cpp:419): splice pNewItem in after pPrev. ARTIST holds no
+    // copy of it; Insert(pItem) expands it in both arms (0x82AEE520..0x82AEE544), so it is header-inline.
+    void Insert(AptPseudoCIH_t* pPrev, AptPseudoCIH_t* pNewItem)
+    {
+        pNewItem->SetDisplayListNext(pPrev->GetDisplayListNext());
+        pNewItem->SetDisplayListPrevious(pPrev);
+
+        if (pNewItem->GetDisplayListNext())
+        {
+            pNewItem->GetDisplayListNext()->SetDisplayListPrevious(pNewItem);
+        }
+        pNewItem->GetDisplayListPrevious()->SetDisplayListNext(pNewItem);
+    }
 
     // Remove @ 0x82AEB018 -- unlink lpNode from the doubly-linked list (fix up its
     // neighbours' mpPrev/mpNext), destroy it (~AptPseudoCIH_t) and free the 20-byte

@@ -85,19 +85,18 @@ extern AptActionInterpreter gAptActionInterpreter;
 // ---------------------------------------------------------------------------
 AptCIH* AptCIH::GetFirstChild() const
 {
-    const int nType = mpCharacterInst->GetTypeTag();
-    const bool bSpriteBase = (nType == 5 || nType == 9);   // IsSpriteInstBase
-    if (!bSpriteBase)
-        return 0;
-
-    const AptCharacterSpriteInstBase* pSpriteInst =
-        static_cast<const AptCharacterSpriteInstBase*>(mpCharacterInst);
-
-    const AptDisplayListState* pHead = pSpriteInst->mDisplayList.mpHead;
-    if (!pHead)
-        return 0;   // head node not yet pool-allocated (empty list)
-
-    return pHead->mpFirst;
+    // The reference's body (AptCIH.inl:791, without its button arm): the child list's state is tested through the
+    // accessor's value (signed compare, 0x82ADC968) and the first listed node read from it.
+    if (IsSpriteInstBase())
+    {
+        const AptCharacterSpriteInstBase* base = GetSpriteInstBase();
+        if (base->mDisplayList.AsState())
+        {
+            const AptDisplayListState* state = base->mDisplayList.AsState();
+            return state->GetFirstItem();
+        }
+    }
+    return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -121,18 +120,25 @@ bool AptCIH::ContainsNativeHashVirtual() const
 // ---------------------------------------------------------------------------
 int AptCIH::HasEventMember(int nEventMask)
 {
-    for (AptValue* pValue = this; pValue != 0; )
+    // The reference's body (AptCIH.cpp HasEventMember): ARTIST enters the loop at the virtual call (0x82AD74F4 jumps to
+    // 0x82AD7510).
+    AptNativeHash* pHash = GetNativeHashVirtual();
+
+    while (pHash)
     {
-        AptNativeHash* pHash = pValue->GetNativeHashVirtual();
-        if (!pHash)
-            return 0;
-
-        const int nMatched = pHash->mnEventHandlerMask & nEventMask;
-        if (nMatched != 0)
-            return nMatched;
-
-        pValue = pHash->mp__Proto__;
+        int32_t iRet = pHash->HasEventHandler(nEventMask);
+        if (iRet) return iRet;
+        AptValue* pProto = pHash->Get__Proto__();
+        if (pProto)
+        {
+            pHash = pProto->GetNativeHashVirtual();
+        }
+        else
+        {
+            break;
+        }
     }
+    // Not found in CIH or prototype chain
     return 0;
 }
 
@@ -328,11 +334,10 @@ void AptCIH::Remove(bool bClearGCRoots)
     // tree and -- unless it is mid-transition (a non-zero CIH state) -- mark it undefined.
     if (getRefCount() > 1)
     {
-        if (AptRenderTreeManager* pManager = AptCurrentRenderTreeManager())
-        {
-            pManager->Update_ItemNextSiblingChanged(this);
-            pManager->Update_ItemFirstChildChanged(this);
-        }
+        // ARTIST's older form (0x82AFC108..0x82AFC130): the render tree hears about this node's links being
+        // cleared; the manager is read from the target at each call, with no null test.
+        GetTargetSim()->GetRenderManager()->Update_ItemNextSiblingChanged(this, gnCurrUpdateTick);
+        AptCharacterInst::ItemFirstChildChanged(this);
 
         if (GetCIHState() == 0)
             setIsDefined(false);
@@ -464,15 +469,8 @@ void AptCIH::SetHasMask(bool bHasMask, AptRenderItem* pMask)
     GetCharacterInst()->SetHasMask(bHasMask, pMask);
 }
 
-// SetIsInserted @0x82AECE40 -- when this node owns a character instance, notify the
-// render tree that the item was (re)inserted (AptCharacterInst::ItemInserted re-reads
-// mpCharacterInst from the node, so `this` is passed); a null inst short-circuits.
-AptCIH* AptCIH::SetIsInserted()
-{
-    if (GetCharacterInst() == 0)
-        return this;
-    return AptCharacterInst::ItemInserted(this);
-}
+// SetIsInserted @0x82AECE40 is header-inline (AptCIH.h, after the class), as the reference declares it
+// (AptCIH.h:445 APT_INLINE, body AptCIH.inl:394).
 
 // ===========================================================================
 // Behavioural batch 3 -- GC-value pool allocation + the Release override.
@@ -726,35 +724,40 @@ bool AptCIH::IsVisible() const
 //   (The X360 leaves r3 == `this` when no parent exists; reconstructed faithfully as
 //   `return this`, where an earlier ungated reconstruction wrongly returned null.)
 // ---------------------------------------------------------------------------
-AptCIH* AptCIH::SetGeneralizedProcessDirtyState(bool bDirty)
+void AptCIH::SetGeneralizedProcessDirtyState(bool bDirty)
 {
-    if (bDirty)
+    // ARTIST 0x82ADCA50 returns nothing (r3 is not set on any path) and lays the clearing arm out first
+    // (0x82ADCA64 branches to the setting arm). The bit tests are separate compares: subtree first, then self
+    // (0x82ADCA74 / 0x82ADCA94 / 0x82ADCA9C).
+    if (!bDirty)
     {
-        mFlagsA |= 0x01000000u;   // self generalized-process-dirty
-        for (AptCIH* pAncestor = mpDisplayListParent; pAncestor; )
+        mInstanceFlags.mbSelfDirty = 0;   // clear the self bit
+        if (!mInstanceFlags.mbSubtreeDirty)
         {
-            if (pAncestor->mFlagsA & 0x00800000u)   // subtree bit already set -> stop
-                break;
-            AptCIH* pNext = pAncestor->mpDisplayListParent;
-            pAncestor->mFlagsA |= 0x00800000u;       // propagate subtree dirty
-            pAncestor = pNext;
-        }
-        return this;
-    }
-
-    mFlagsA &= ~0x01000000u;   // clear the self bit
-    if (!(mFlagsA & 0x00800000u))
-    {
-        for (AptCIH* pAncestor = mpDisplayListParent; pAncestor; pAncestor = pAncestor->mpDisplayListParent)
-        {
-            for (AptCIH* pChild = GetFirstChild(); pChild; pChild = pChild->mpDisplayListNext)
+            for (AptCIH* pAncestor = mpDisplayListParent; pAncestor; pAncestor = pAncestor->mpDisplayListParent)
             {
-                if (pChild->mFlagsA & 0x01800000u)   // child still dirty
-                    return pChild;
+                for (AptCIH* pChild = GetFirstChild(); pChild; pChild = pChild->mpDisplayListNext)
+                {
+                    if (pChild->mInstanceFlags.mbSubtreeDirty)   // child still dirty
+                        return;
+                    if (pChild->mInstanceFlags.mbSelfDirty)
+                        return;
+                }
             }
         }
     }
-    return this;
+    else
+    {
+        mInstanceFlags.mbSelfDirty = 1;   // self generalized-process-dirty
+        for (AptCIH* pAncestor = mpDisplayListParent; pAncestor; )
+        {
+            if (pAncestor->mInstanceFlags.mbSubtreeDirty)   // subtree bit already set -> stop
+                break;
+            AptCIH* pNext = pAncestor->mpDisplayListParent;
+            pAncestor->mInstanceFlags.mbSubtreeDirty = 1;       // propagate subtree dirty
+            pAncestor = pNext;
+        }
+    }
 }
 
 // SetIsMask @0x82AECE58 -- toggle this node's mask state: forward (bIsMask,
@@ -826,14 +829,10 @@ namespace
     const uint32_t KU_AptMouseEventHandlerMask = 0x0009FC38u;  // same bits, native-hash handler position
 }
 
-bool AptCIH::HasMouseEvent()
+int AptCIH::HasMouseEvent()
 {
-    const AptCharacterSpriteInstBase* pSpriteInst =
-        static_cast<const AptCharacterSpriteInstBase*>(mpCharacterInst);
-    if ((pSpriteInst->mnClipActions & KU_AptMouseEventClipMask) != 0)
-        return true;
-
-    return HasEventMember(static_cast<int>(KU_AptMouseEventHandlerMask)) != 0;
+    // The reference's body (AptCIH.inl:351); ARTIST expands HasEvent here (0x82AE2284..0x82AE2298).
+    return HasEvent(static_cast<int>(KU_AptMouseEventClipMask));
 }
 
 // ===========================================================================
@@ -1431,39 +1430,22 @@ extern AptUserFunctions gAptFuncs;   // dword_8324E818 (CgsAptAux.cpp)
 // ---------------------------------------------------------------------------
 AptCIH* AptCIH::GetMask() const
 {
-    AptRenderItem* pRenderItem = mpCharacterInst->GetRenderItem();
-    if (!pRenderItem->GetHasMask() ||
-        !pRenderItem->GetMask() ||
-        !const_cast<AptCIH*>(this)->ContainsNativeHashVirtual())
+    // The reference's body (AptCIH.cpp GetMask): HasMask() is the flag-and-pointer test the comment above describes
+    // (0x82AE7B5C..0x82AE7B84), the hash is read through GetNativeHash() with no null test (0x82AE7BB8..0x82AE7BD4).
+    if (HasMask())
     {
-        return 0;
+        // Anything with a hash can have a dynamic mask.
+        if (this->ContainsNativeHashVirtual())
+        {
+            const EAStringC strMaskMaster("#!MASKMASTER!#");
+            AptNativeHash* pHash = this->GetNativeHash();
+            return static_cast<AptCIH*>(pHash->Lookup(strMaskMaster));
+        }
     }
-
-    const EAStringC strMaskMaster("#!MASKMASTER!#");
-    AptNativeHash* pHash = mpCharacterInst ? mpCharacterInst->mpProperties : 0;
-    return pHash ? static_cast<AptCIH*>(pHash->Lookup(strMaskMaster)) : 0;
+    return 0;
 }
 
-// ---------------------------------------------------------------------------
-// HasClipEvent @0x82B027C0 -- the sprite-base clip-event flag set (x64: the LOW 24
-// bits of mnClipActionFlags, sign-extended `(v<<8)>>8`) intersected with nEventMask.
-// The X360 reads the char inst's flags word unconditionally (only valid on a
-// sprite-base node).
-// ---------------------------------------------------------------------------
-bool AptCIH::HasClipEvent(int nEventMask)
-{
-    const AptCharacterSpriteInstBase* pSpriteInst =
-        static_cast<const AptCharacterSpriteInstBase*>(mpCharacterInst);
-    return (pSpriteInst->mnClipActions & nEventMask) != 0;
-}
-
-// HasEvent @0x82B02838 -- a packed clip-event flag OR an AS __proto__ handler matches.
-bool AptCIH::HasEvent(int nEventMask)
-{
-    if (HasClipEvent(nEventMask))
-        return true;
-    return HasEventMember(nEventMask) != 0;
-}
+// HasClipEvent / HasEvent are header-inline (AptCIH.h): ARTIST holds no out-of-line copy of either.
 
 // ---------------------------------------------------------------------------
 // queueClipEvents @0x82B0... -- scan + dispatch this node's handlers for nEventMask.

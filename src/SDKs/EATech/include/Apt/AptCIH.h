@@ -152,7 +152,7 @@ struct AptCIH : public AptValueGC
     // HasMouseEvent @0x82AE2268 -- true if this node responds to any mouse event:
     // either its sprite-base clip-event flags carry a mouse bit, or an AS mouse
     // handler is registered in its __proto__ chain. Body in AptCIHBehaviour.cpp.
-    bool HasMouseEvent();
+    int HasMouseEvent();
     // ForceCleanNativeHash @0x82AF2338 -- force-destroy the char inst's per-instance
     // property hash and null its slot (called by AptLinker::Update).
     void ForceCleanNativeHash();
@@ -283,22 +283,23 @@ struct AptCIH : public AptValueGC
     int      GetCreatedOnFrame() const; void SetCreatedOnFrame(int nFrame);   // @0x7DF1D4/0x7DF1E4
 
     // ActionScript-changed flag, ARTIST @0x82AD50E8/0x82AD50C8.
-    bool GetASChanged() const  { return (mFlagsA & 0x80000000u) != 0; }
-    void SetASChanged(bool b)  { mFlagsA = (mFlagsA & ~0x80000000u) | (b ? 0x80000000u : 0u); }
+    bool GetASChanged() const  { return mInstanceFlags.mbASChanged; }
+    void SetASChanged(bool b)  { mInstanceFlags.mbASChanged = b; }
     // Dirty-state flag, ARTIST @0x82AD5C10 / @0x82AD76B8.
-    bool GetDirtyState() const { return (mFlagsA & 0x02000000u) != 0; }
+    bool GetDirtyState() const { return mInstanceFlags.mbDirty; }
     // SetDirtyState @0x82AD76B8 -- set/clear the dirty bit; container/leaf types
     // (shape/dyn-text/static-text) and the empty placeholder never carry it. When
     // dirtying with bPropagate, mark up the parent chain to the first dirty ancestor.
     void SetDirtyState(bool bDirty, bool bPropagate);
     // In-remove-list flag, ARTIST @0x82AD5188/0x82AD5170.
-    bool GetInRemList() const  { return (mFlagsA & 0x04000000u) != 0; }
-    void SetInRemList(bool b)  { mFlagsA = (mFlagsA & ~0x04000000u) | (b ? 0x04000000u : 0u); }
+    // The reference's bit-field stores (AptCIH.h: mbInRemList / mbHasClass; SetInRemList and SetHasClass assign them).
+    bool GetInRemList() const  { return mInstanceFlags.mbInRemList; }
+    void SetInRemList(bool b)  { mInstanceFlags.mbInRemList = b; }
 
     // ---- AptValue object-model overrides ---------------------------------
     // @0x82AD7438/0x82AD7418 -- whether this CIH has an attached AS class.
-    virtual bool GetHasClass() const  { return (mFlagsA & 0x10000000u) != 0; }
-    virtual void SetHasClass(int b)   { mFlagsA = (mFlagsA & ~0x10000000u) | (b ? 0x10000000u : 0u); }
+    virtual bool GetHasClass() const  { return mInstanceFlags.mbHasClass; }
+    virtual void SetHasClass(int b)   { mInstanceFlags.mbHasClass = (b) ? 1 : 0; }
 
     // ---- behavioural batch 2: delegated transform / flag / native-hash ops -
     // All forward through the char inst's (writable) render item or its property
@@ -323,7 +324,7 @@ struct AptCIH : public AptValueGC
     void             SetEventHandler(int nEventMask);   // @0x82AD5B48 (OR into the hash event mask)
     void             RemoveEventHandler(int32_t nMask); // @0x82AD5B70 (clear hash event bits)
     void             SetHasMask(bool bHasMask, AptRenderItem* pMask);  // @0x82AE22B8
-    AptCIH*          SetIsInserted();                   // @0x82AECE40 (render-tree insert notify)
+    void             SetIsInserted();                   // @0x82AECE40 (render-tree insert notify)
 
     // ---- GC-value pool allocation (AptCIH is an AptValueGC) ---------------
     // operator new @0x82AE5B90 / delete @0x82AE72E8 -- allocate/free from the GC
@@ -351,11 +352,11 @@ struct AptCIH : public AptValueGC
     // HasClipEvent @0x82B027C0 -- does this node's sprite-base clip-event flag set
     // (x64: the LOW 24 bits of mnClipActionFlags; the high-24 form was the X360
     // layout) carry any handler in nEventMask? Body in AptCIHBehaviour.cpp.
-    bool HasClipEvent(int nEventMask);                          // @0x82B027C0
+    int32_t HasClipEvent(int32_t nEventMask);                   // header-inline (below): ARTIST has no copy
     // HasEvent @0x82B02838 -- HasClipEvent(nEventMask) OR HasEventMember(nEventMask):
     // the node responds to nEventMask via either a packed clip-event flag or an AS
     // __proto__ handler.
-    bool HasEvent(int nEventMask);                              // @0x82B02838
+    int32_t HasEvent(int32_t nEventMask);                       // header-inline (below): ARTIST has no copy
 
     // queueClipEvents @0x82B0... -- queue this node's handlers for nEventMask (the AS
     // clip-event scan + dispatch). For each matching packed clip-event the handler is
@@ -377,8 +378,8 @@ struct AptCIH : public AptValueGC
     // process-dirty state. When dirtying: set the self bit (mFlagsA 0x01000000) and
     // propagate the subtree bit (bit 8) up the parent chain to the first marked
     // ancestor. When clearing: clear the self bit, then (if the subtree bit is clear)
-    // scan for a still-dirty child. Returns the offending child, else `this`.
-    AptCIH* SetGeneralizedProcessDirtyState(bool bDirty);      // @0x82ADCA50
+    // scan for a still-dirty child (no effect: ARTIST's copy returns nothing).
+    void SetGeneralizedProcessDirtyState(bool bDirty);         // @0x82ADCA50
 
     // SetProceduralProperty @0x82AE73C0 -- write a built-in AS "procedural" property
     // (the AS setProperty writer, mirror of GetProceduralProperty) by selector. The
@@ -470,6 +471,30 @@ inline void AptCIH::DecZombieCount()
     --mInstanceFlags.mnZombieCount;
     if (mInstanceFlags.mnZombieCount == 0)
         AptUpdateZombieVector(0);
+}
+
+// SetIsInserted @0x82AECE40 -- the reference's body (AptCIH.inl:394): when this node owns a character instance, notify the
+// render tree that the item was (re)inserted. Void: ARTIST's copy tail-calls AptCharacterInst::ItemInserted (0x82AECE4C)
+// and its callers ignore r3; they expand it (0x82AEE758, 0x82AEE680, 0x82AEE908). The reference declares it APT_INLINE
+// (AptCIH.h:445), so it lives here.
+inline void AptCIH::SetIsInserted()
+{
+    if (mpCharacterInst != NULL)
+        AptCharacterInst::ItemInserted(this);
+}
+
+// HasClipEvent / HasEvent -- the reference's bodies (AptCIH.cpp: HasClipEvent through GetSpriteInstBase()->HasClipAction,
+// HasEvent = HasClipEvent(n) || HasEventMember(n)). ARTIST holds no out-of-line copy of either (the addresses the old
+// comments gave, 0x82B027C0 / 0x82B02838, lie inside other functions) and expands both in its callers (HasMouseEvent
+// 0x82AE2284..0x82AE2298), so they are header-inline here.
+inline int32_t AptCIH::HasClipEvent(int32_t nEventMask)
+{
+    return GetSpriteInstBase()->HasClipAction(nEventMask);
+}
+
+inline int32_t AptCIH::HasEvent(int32_t nEventMask)
+{
+    return HasClipEvent(nEventMask) || HasEventMember(nEventMask);
 }
 
 inline AptCIH* AptCIH::GetRootAnimation()

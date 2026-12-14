@@ -82,24 +82,22 @@ void AptPseudoDisplayList::Remove(AptPseudoCIH_t* lpNode)
 //      lpNode->mpPrev->mpNext = lpNode;      // *(*(lpNode+0x10) + 0xC) = lpNode
 // The key fed to FindInst is the node's signed depth at +0x08.
 // ---------------------------------------------------------------------------
-void AptPseudoDisplayList::Insert(AptPseudoCIH_t* lpNode)
+void AptPseudoDisplayList::Insert(AptPseudoCIH_t* pItem)
 {
-    AptPseudoCIH_t* lpExisting = 0;
-    AptPseudoCIH_t* lpPred     = 0;
-
-    FindInst(lpNode->mnDepth, &lpPred, &lpExisting);
-    if (lpExisting)
+    // The reference's body (AptDisplayList.cpp:344), locals in its order: the previous node is the lower stack slot
+    // (0x82AEE4E8 / 0x82AEE4EC).
+    AptPseudoCIH_t *pPrev, *pOldItem;
+    FindInst(pItem->mnDepth, &pPrev, &pOldItem);
+    if (pOldItem != NULL)
     {
-        Remove(lpExisting);
-        FindInst(lpNode->mnDepth, &lpPred, &lpExisting);
+        Remove(pOldItem);
+        FindInst(pItem->mnDepth, &pPrev, &pOldItem);
+        Insert(pPrev, pItem);
     }
-
-    AptPseudoCIH_t* lpNext = lpPred->mpNext;
-    lpNode->mpPrev = lpPred;
-    lpNode->mpNext = lpNext;
-    if (lpNext)
-        lpNext->mpPrev = lpNode;
-    lpNode->mpPrev->mpNext = lpNode;
+    else
+    {
+        Insert(pPrev, pItem);
+    }
 }
 
 // ---------------------------------------------------------------------------

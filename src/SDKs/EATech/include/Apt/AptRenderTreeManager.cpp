@@ -325,7 +325,7 @@ AptRenderTreeManager::_AptRenderItemRootList::Create(AptRenderItem* pItem)
 //   child = firstChild ? firstChild->mpCharacterInst->mpRenderItem : null;
 //   writable->Manager_SetFirstChild(child);
 // ---------------------------------------------------------------------------
-void AptRenderTreeManager::Update_ItemFirstChildChanged(AptCIH* pNode)
+void AptRenderTreeManager::Update_ItemFirstChildChanged(AptCIH* pNode, int /*nTick*/)
 {
     if (pNode->GetCharacterInst())
     {
@@ -349,7 +349,7 @@ void AptRenderTreeManager::Update_ItemFirstChildChanged(AptCIH* pNode)
 //   writable->Manager_SetNextSibling(sibling);
 // Both tests are signed (cmpwi 0x82AE0A88 / 0x82AE0A98): the accessors' values tested directly.
 // ---------------------------------------------------------------------------
-void AptRenderTreeManager::Update_ItemNextSiblingChanged(AptCIH* pNode)
+void AptRenderTreeManager::Update_ItemNextSiblingChanged(AptCIH* pNode, int /*nTick*/)
 {
     if (pNode->GetCharacterInst())
     {
@@ -378,7 +378,7 @@ void AptRenderTreeManager::Update_ItemNextSiblingChanged(AptCIH* pNode)
 // mpRenderItem (lwz 0x20(a2); lwz 4(.)). pNode (a3) supplies the display-list-derived
 // links + the destination char-inst slot.
 // ---------------------------------------------------------------------------
-void AptRenderTreeManager::Update_CloneItem(AptCIH* pSourceCIH, AptCIH* pNode, int nTick)
+void AptRenderTreeManager::Update_CloneItem(const AptCIH* pSourceCIH, AptCIH* pNode, int nTick)
 {
     AptRenderItem* lpClone =
         pSourceCIH->mpCharacterInst->mpRenderItem->Manager_CloneNewItem(nTick);   // r30
@@ -427,71 +427,52 @@ void AptRenderTreeManager::Update_CloneItem(AptCIH* pSourceCIH, AptCIH* pNode, i
 // ---------------------------------------------------------------------------
 void AptRenderTreeManager::Update_ItemMoved(AptCIH* pNode, int nTick)
 {
-    AptCharacterInst* lpInst = pNode->mpCharacterInst;   // *(node+0x20)
-    if (!lpInst)
+    // The character instance and each display-list link are tested through the accessors' values (signed compares:
+    // 0x82AEC234, 0x82AEC248, 0x82AEC298, 0x82AEC2C8).
+    if (!pNode->GetCharacterInst())
         return;
 
-    AptRenderItem* lpWritable = lpInst->GetRenderItemWritable();   // v9 = r30
+    AptRenderItem* pItem = pNode->GetCharacterInst()->GetRenderItemWritable();
 
     // ---- previous-sibling / parent-first-child link -----------------------
-    AptCIH* lpPrev = pNode->mpDisplayListPrevious;       // *(node+0x14)
-    AptCIH* lpParent = 0;
-    bool    lbLinkParent = false;
-    if (lpPrev)
+    if (pNode->GetDisplayListPrevious())
     {
         // Skip mask-flagged previous neighbours.
-        while (lpPrev->mpCharacterInst->mpRenderItem->GetIsMask())
-        {
-            lpPrev = lpPrev->mpDisplayListPrevious;       // *(prev+0x14)
-            if (!lpPrev)
-                break;
-        }
-        if (lpPrev)
-        {
-            AptRenderItem* lpPrevWritable = lpPrev->mpCharacterInst->GetRenderItemWritable();
-            lpPrevWritable->Manager_SetNextSibling(lpWritable);
-        }
+        AptCIH* pPrev = pNode->GetDisplayListPrevious();
+        while (pPrev && pPrev->mpCharacterInst->mpRenderItem->GetIsMask())
+            pPrev = pPrev->GetDisplayListPrevious();
+
+        if (pPrev == 0)
+            // X360 @0x82AEC278: no null test on the parent here; a child with a previous sibling has one.
+            pNode->GetDisplayListParent()->mpCharacterInst->GetRenderItemWritable()->Manager_SetFirstChild(pItem);
         else
-        {
-            lpParent     = pNode->mpDisplayListParent;    // *(node+0x1C)
-            lbLinkParent = true;
-        }
+            pPrev->mpCharacterInst->GetRenderItemWritable()->Manager_SetNextSibling(pItem);
+    }
+    else if (pNode->GetDisplayListParent())
+    {
+        pNode->GetDisplayListParent()->mpCharacterInst->GetRenderItemWritable()->Manager_SetFirstChild(pItem);
     }
     else
     {
-        lpParent = pNode->mpDisplayListParent;            // *(node+0x1C)
-        if (!lpParent)
-            Update_SetRootItem(pNode, nTick);             // becomes a render root
-        else
-            lbLinkParent = true;
-    }
-
-    // X360 @0x82AEC2A0: parent->charInst is dereferenced WITHOUT a null check on
-    // parent in the "had a previous neighbour, all of them masks" path (a child with
-    // a previous sibling always has a parent); only the no-previous path (which
-    // null-checks parent and routes to Update_SetRootItem) guards it. Matched here.
-    if (lbLinkParent)
-    {
-        AptRenderItem* lpParentWritable = lpParent->mpCharacterInst->GetRenderItemWritable();
-        lpParentWritable->Manager_SetFirstChild(lpWritable);
+        Update_SetRootItem(pNode, nTick);             // becomes a render root
     }
 
     // ---- next-sibling link ------------------------------------------------
-    AptCIH* lpNext = pNode->mpDisplayListNext;            // *(node+0x18)
-    AptRenderItem* lpNextItem = 0;
-    if (lpNext)
+    AptRenderItem* pNextItem;
+    if (pNode->GetDisplayListNext())
     {
         // Skip mask-flagged next neighbours.
-        while (lpNext->mpCharacterInst->mpRenderItem->GetIsMask())
-        {
-            lpNext = lpNext->mpDisplayListNext;           // *(next+0x18)
-            if (!lpNext)
-                break;
-        }
-        if (lpNext)
-            lpNextItem = lpNext->mpCharacterInst->mpRenderItem;   // *(*(next+0x20)+4)
+        AptCIH* pNext = pNode->GetDisplayListNext();
+        while (pNext && pNext->mpCharacterInst->mpRenderItem->GetIsMask())
+            pNext = pNext->GetDisplayListNext();
+
+        pNextItem = pNext ? pNext->mpCharacterInst->mpRenderItem : 0;
     }
-    lpWritable->Manager_SetNextSibling(lpNextItem);
+    else
+    {
+        pNextItem = 0;
+    }
+    pItem->Manager_SetNextSibling(pNextItem);
 }
 
 // ---------------------------------------------------------------------------
@@ -513,39 +494,33 @@ void AptRenderTreeManager::Update_ItemMoved(AptCIH* pNode, int nTick)
 // ---------------------------------------------------------------------------
 void AptRenderTreeManager::Update_ItemSetMaskState(AptCIH* pNode, int /*nTick*/, bool bIsMask)
 {
-    AptCharacterInst* lpInst = pNode->mpCharacterInst;   // *(node+0x20)
-    if (!lpInst)
+    // The character instance and each display-list link are tested through the accessors' values (signed compares:
+    // 0x82AE0898, 0x82AE08BC, 0x82AE0900, 0x82AE09E4, 0x82AE0A28, 0x82AE0A34).
+    if (!pNode->GetCharacterInst())
         return;
 
-    AptRenderItem* lpWritable = lpInst->GetRenderItemWritable();   // r28
+    AptRenderItem* lpWritable = pNode->GetCharacterInst()->GetRenderItemWritable();   // r28
     AptRenderItem* lpNextNonMask = 0;   // r30
     AptRenderItem* lpPrevNonMask = 0;   // r31
 
-    if (bIsMask)   // a4 == 1: becoming a mask -> bridge the gap it leaves behind
+    // ARTIST compares the flag with 1 (cmplwi r11,1 at 0x82AE08AC), not a truth test.
+    if (bIsMask == true)   // a4 == 1: becoming a mask -> bridge the gap it leaves behind
     {
         // nearest non-mask NEXT neighbour's render item -> r30
-        AptCIH* lpNext = pNode->mpDisplayListNext;        // *(node+0x18)
-        if (lpNext)
+        if (pNode->GetDisplayListNext())
         {
-            while (lpNext->mpCharacterInst->mpRenderItem->GetIsMask())
-            {
-                lpNext = lpNext->mpDisplayListNext;
-                if (!lpNext)
-                    break;
-            }
+            AptCIH* lpNext = pNode->GetDisplayListNext();
+            while (lpNext && lpNext->mpCharacterInst->mpRenderItem->GetIsMask())
+                lpNext = lpNext->GetDisplayListNext();
             if (lpNext)
                 lpNextNonMask = lpNext->mpCharacterInst->GetRenderItemWritable();
         }
         // nearest non-mask PREVIOUS neighbour's render item -> r31
-        AptCIH* lpPrev = pNode->mpDisplayListPrevious;    // *(node+0x14)
-        if (lpPrev)
+        if (pNode->GetDisplayListPrevious())
         {
-            while (lpPrev->mpCharacterInst->mpRenderItem->GetIsMask())
-            {
-                lpPrev = lpPrev->mpDisplayListPrevious;
-                if (!lpPrev)
-                    break;
-            }
+            AptCIH* lpPrev = pNode->GetDisplayListPrevious();
+            while (lpPrev && lpPrev->mpCharacterInst->mpRenderItem->GetIsMask())
+                lpPrev = lpPrev->GetDisplayListPrevious();
             if (lpPrev)
                 lpPrevNonMask = lpPrev->mpCharacterInst->GetRenderItemWritable();
         }
@@ -558,7 +533,7 @@ void AptRenderTreeManager::Update_ItemSetMaskState(AptCIH* pNode, int /*nTick*/,
             if (!lpPrevNonMask)
             {
                 AptRenderItem* lpParentWritable =
-                    pNode->mpDisplayListParent->mpCharacterInst->GetRenderItemWritable();
+                    pNode->GetDisplayListParent()->mpCharacterInst->GetRenderItemWritable();
                 lpParentWritable->Manager_SetFirstChild(lpNextNonMask);
             }
             lpWritable->Manager_SetNextSibling(0);
@@ -568,53 +543,44 @@ void AptRenderTreeManager::Update_ItemSetMaskState(AptCIH* pNode, int /*nTick*/,
         if (!lpNextNonMask && !lpPrevNonMask)
         {
             AptRenderItem* lpParentWritable =
-                pNode->mpDisplayListParent->mpCharacterInst->GetRenderItemWritable();
+                pNode->GetDisplayListParent()->mpCharacterInst->GetRenderItemWritable();
             lpParentWritable->Manager_SetFirstChild(0);
         }
     }
     else   // a4 != 1: ceasing to be a mask -> fold back into the sibling chain
     {
         // nearest non-mask NEXT neighbour's render item -> r30
-        AptCIH* lpNext = pNode->mpDisplayListNext;        // *(node+0x18)
-        if (lpNext)
+        if (pNode->GetDisplayListNext())
         {
-            while (lpNext->mpCharacterInst->mpRenderItem->GetIsMask())
-            {
-                lpNext = lpNext->mpDisplayListNext;
-                if (!lpNext)
-                    break;
-            }
+            AptCIH* lpNext = pNode->GetDisplayListNext();
+            while (lpNext && lpNext->mpCharacterInst->mpRenderItem->GetIsMask())
+                lpNext = lpNext->GetDisplayListNext();
             if (lpNext)
                 lpNextNonMask = lpNext->mpCharacterInst->GetRenderItemWritable();
         }
         // nearest non-mask PREVIOUS neighbour -> link it to `writable` (or, none ->
         // link the parent's first child to `writable`), then writable->next = r30.
-        AptCIH* lpPrev = pNode->mpDisplayListPrevious;    // *(node+0x14)
         AptRenderItem* lpPrevWritable = 0;
-        if (lpPrev)
+        if (pNode->GetDisplayListPrevious())
         {
-            while (lpPrev->mpCharacterInst->mpRenderItem->GetIsMask())
-            {
-                lpPrev = lpPrev->mpDisplayListPrevious;
-                if (!lpPrev)
-                    break;
-            }
+            AptCIH* lpPrev = pNode->GetDisplayListPrevious();
+            while (lpPrev && lpPrev->mpCharacterInst->mpRenderItem->GetIsMask())
+                lpPrev = lpPrev->GetDisplayListPrevious();
             if (lpPrev)
                 lpPrevWritable = lpPrev->mpCharacterInst->GetRenderItemWritable();
         }
 
-        if (lpPrevWritable)
+        if (lpPrevWritable == 0)
         {
-            lpPrevWritable->Manager_SetNextSibling(lpWritable);
+            if (pNode->GetDisplayListParent())
+            {
+                if (pNode->GetDisplayListParent()->GetCharacterInst())
+                    pNode->GetDisplayListParent()->GetCharacterInst()->GetRenderItemWritable()->Manager_SetFirstChild(lpWritable);
+            }
         }
         else
         {
-            AptCIH* lpParent = pNode->mpDisplayListParent;   // *(node+0x1C)
-            if (lpParent && lpParent->mpCharacterInst)
-            {
-                AptRenderItem* lpParentWritable = lpParent->mpCharacterInst->GetRenderItemWritable();
-                lpParentWritable->Manager_SetFirstChild(lpWritable);
-            }
+            lpPrevWritable->Manager_SetNextSibling(lpWritable);
         }
         if (lpNextNonMask)
             lpWritable->Manager_SetNextSibling(lpNextNonMask);
@@ -726,26 +692,6 @@ AptRenderItem* AptRenderTreeManager::Render_GetRoot(int nTick)
     return 0;
 }
 
-// ---------------------------------------------------------------------------
-// The two render-tree-manager UPDATE entry points the AptCharacterInst static
-// helpers route through (declared as free functions in AptCharacterInst.h so that
-// header need not include the manager facade). Decompiled @0x82AE1C98 / 0x82AECD50.
-// ---------------------------------------------------------------------------
-struct AptCIH* AptCloneManagedItem(AptRenderTreeManager* pMgr, struct AptCIH* pSourceNode,
-                                struct AptCIH* pDestNode, int nTick)
-{
-    // Both nodes carried pointer-width end-to-end (x64 ?CloneItem@@SAXPEBVAptCIH@@
-    // PEAV2@@Z proves the CIH-pointer pair; the console squeezed the dest through
-    // r4 as an int -- the old int param truncated it on x64).
-    pMgr->Update_CloneItem(pSourceNode, pDestNode, nTick);
-    return pSourceNode;
-}
-
-struct AptCIH* AptManagedItemMoved(AptRenderTreeManager* pMgr, struct AptCIH* pNode, int nTick)
-{
-    pMgr->Update_ItemMoved(pNode, nTick);
-    return pNode;
-}
 
 // ---------------------------------------------------------------------------
 // Update_SetRootItem @0x82AE5568 -- make pNode's render item a render ROOT.
@@ -791,9 +737,8 @@ void AptRenderTreeManager::Update_SetRootItem(AptCIH* pNode, int /*nTick*/)
 // ---------------------------------------------------------------------------
 void AptRenderTreeManager::Update_ItemInserted(AptCIH* pNode, int nTick)
 {
-    AptCharacterInst* lpInst = pNode->GetCharacterInst();   // *(node+0x20)
-    if (lpInst == 0)
-        return;
-    lpInst->GetRenderItemWritable()->Manager_SetDeletionMark(false);
+    // No null test on the character instance: ARTIST's AptCharacterInst::ItemInserted (0x82AECD8C) loads it from the
+    // node and calls GetRenderItemWritable at once; the reference's body is the same (AptBCRenderTree.cpp:158).
+    pNode->GetCharacterInst()->GetRenderItemWritable()->Manager_SetDeletionMark(false);
     Update_ItemMoved(pNode, nTick);
 }

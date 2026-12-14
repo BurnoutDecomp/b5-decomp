@@ -307,14 +307,6 @@ void AptCharacterInst::SetIsVisible(bool bVisible)
 //  X360 ARTIST.XEX decompilations (faithful; named members + [c:0xNN] offsets).
 // ===========================================================================
 
-// ---------------------------------------------------------------------------
-// Render-tree-manager UPDATE facades -- the REAL bodies are homed in
-// AptRenderTreeManager.cpp (AptRTM_*). Declared extern here (this TU calls them);
-// the earlier no-op stubs were removed to resolve the LNK2005 double-definition.
-// ---------------------------------------------------------------------------
-extern AptCIH* AptCloneManagedItem(AptRenderTreeManager* pMgr, AptCIH* pSourceNode,
-                                AptCIH* pDestNode, int nTick);
-extern AptCIH* AptManagedItemMoved(AptRenderTreeManager* pMgr, AptCIH* pNode, int nTick);
 
 // The X360 render-tree helpers read the live manager through gpCurrentTargetSim's
 // field [11] (console +0x2C) and the current update tick through dword_8324E520.
@@ -331,11 +323,8 @@ extern AptCIH* AptManagedItemMoved(AptRenderTreeManager* pMgr, AptCIH* pNode, in
 // ---------------------------------------------------------------------------
 void AptCharacterInst::CloneItem(const AptCIH* pSrc, AptCIH* pDst)
 {
-    // x64 SAX(PEBV,PEAV): void return, (const src, dest) CIH pair -- carried
-    // pointer-width through the whole chain (the old int second arg truncated
-    // the dest pointer on x64).
-    AptCloneManagedItem(AptCurrentRenderTreeManager(), const_cast<AptCIH*>(pSrc),
-                        pDst, gnCurrUpdateTick);
+    // The reference's body (AptCharacterInst.inl:409); ARTIST tail-calls the manager at 0x82AE1CB8.
+    GetTargetSim()->GetRenderManager()->Update_CloneItem(pSrc, pDst, gnCurrUpdateTick);
 }
 
 // ---------------------------------------------------------------------------
@@ -396,11 +385,9 @@ AptMatrix* AptCharacterInst::GetPositionMatrixWritable()
 // passes the tick in r5; the manager facade's Update_ItemFirstChildChanged is
 // the no-op single-buffer body.)
 // ---------------------------------------------------------------------------
-AptCIH* AptCharacterInst::ItemFirstChildChanged(AptCIH* pNode)
+void AptCharacterInst::ItemFirstChildChanged(AptCIH* pNode)
 {
-    if (AptRenderTreeManager* pMgr = AptCurrentRenderTreeManager())
-        pMgr->Update_ItemFirstChildChanged(pNode);
-    return pNode;
+    GetTargetSim()->GetRenderManager()->Update_ItemFirstChildChanged(pNode, gnCurrUpdateTick);
 }
 
 // ---------------------------------------------------------------------------
@@ -413,13 +400,10 @@ AptCIH* AptCharacterInst::ItemFirstChildChanged(AptCIH* pNode)
 // again), then notifies the manager the item moved/(re)inserted.
 //   a1 + 32 (console +0x20) == AptCIH::mpCharacterInst [8].
 // ---------------------------------------------------------------------------
-AptCIH* AptCharacterInst::ItemInserted(AptCIH* pNode)
+void AptCharacterInst::ItemInserted(AptCIH* pNode)
 {
-    AptRenderTreeManager* pMgr = AptCurrentRenderTreeManager();   // gpCurrentTargetSim[11]
-    pNode->mpCharacterInst->GetRenderItemWritable()->Manager_SetDeletionMark(false);  // [c:0x20]
-    if (pMgr)
-        AptManagedItemMoved(pMgr, pNode, gnCurrUpdateTick);
-    return pNode;
+    // The reference's body (AptCharacterInst.inl:384): the manager's Update_ItemInserted, which ARTIST expands here.
+    GetTargetSim()->GetRenderManager()->Update_ItemInserted(pNode, gnCurrUpdateTick);
 }
 
 // ---------------------------------------------------------------------------
@@ -427,9 +411,9 @@ AptCIH* AptCharacterInst::ItemInserted(AptCIH* pNode)
 //   return AptRenderTreeManager::Update_ItemMoved(gpCurrentTargetSim[11], a1,
 //                                                 dword_8324E520);
 // ---------------------------------------------------------------------------
-AptCIH* AptCharacterInst::ItemMoved(AptCIH* pNode)
+void AptCharacterInst::ItemMoved(AptCIH* pNode)
 {
-    return AptManagedItemMoved(AptCurrentRenderTreeManager(), pNode, gnCurrUpdateTick);
+    GetTargetSim()->GetRenderManager()->Update_ItemMoved(pNode, gnCurrUpdateTick);
 }
 
 // ---------------------------------------------------------------------------
@@ -481,11 +465,9 @@ void AptCharacterInst::MoveRenderDataFrom(AptCharacterInst* pSource)
 // Tail-call notify the manager of the node's mask state (the X360 marshals the
 // node into r4, the tick into r5, the mask flag into r6).
 // ---------------------------------------------------------------------------
-AptCIH* AptCharacterInst::SetMaskedItem(AptCIH* pNode, bool bIsMask)
+void AptCharacterInst::SetMaskedItem(AptCIH* pNode, bool bIsMask)
 {
-    if (AptRenderTreeManager* pMgr = AptCurrentRenderTreeManager())
-        pMgr->Update_ItemSetMaskState(pNode, gnCurrUpdateTick, bIsMask);
-    return pNode;
+    GetTargetSim()->GetRenderManager()->Update_ItemSetMaskState(pNode, gnCurrUpdateTick, bIsMask);
 }
 
 // ---------------------------------------------------------------------------
@@ -493,11 +475,9 @@ AptCIH* AptCharacterInst::SetMaskedItem(AptCIH* pNode, bool bIsMask)
 //   return AptRenderTreeManager::Update_SetRootItem(gpCurrentTargetSim[11], a1,
 //                                                   dword_8324E520);
 // ---------------------------------------------------------------------------
-AptCIH* AptCharacterInst::SetRootItem(AptCIH* pNode)
+void AptCharacterInst::SetRootItem(AptCIH* pNode)
 {
-    if (AptRenderTreeManager* pMgr = AptCurrentRenderTreeManager())
-        pMgr->Update_SetRootItem(pNode, gnCurrUpdateTick);
-    return pNode;
+    GetTargetSim()->GetRenderManager()->Update_SetRootItem(pNode, gnCurrUpdateTick);
 }
 
 // ---------------------------------------------------------------------------

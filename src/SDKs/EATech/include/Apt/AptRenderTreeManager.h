@@ -123,8 +123,11 @@ struct AptRenderTreeManager
     //   manager first-child link to the node's first display-list child's render item.
     // Update_ItemNextSiblingChanged @0x82AE0A70 -- set the node's render item's
     //   manager next-sibling link to the node's display-list-next's render item.
-    void Update_ItemFirstChildChanged(AptCIH* pCIH);
-    void Update_ItemNextSiblingChanged(AptCIH* pCIH);
+    // Both take the update tick the callers load next to the manager (ARTIST r5: 0x82AEB0F0, 0x82AEE8C0, 0x82AEE8D4); the
+    // bodies do not read it (the reference's Update_ItemFirstChildChanged / Update_ItemNextSiblingChanged take
+    // nCurrentUpdateTick).
+    void Update_ItemFirstChildChanged(AptCIH* pCIH, int nTick);
+    void Update_ItemNextSiblingChanged(AptCIH* pCIH, int nTick);
 
     // Update_SetRootItem @0x82AE5568 -- make pNode's render item a RENDER ROOT: insert it
     // into the per-target render-root chain whose head cell pointer is this manager's leading
@@ -150,7 +153,7 @@ struct AptRenderTreeManager
     // revision for nTick, splice it into pNode's display-list-derived manager links
     // (first-child / previous-sibling / next-sibling), and install it as pNode's
     // character instance's render item.
-    void Update_CloneItem(AptCIH* pSourceCIH, AptCIH* pNode, int nTick);
+    void Update_CloneItem(const AptCIH* pSourceCIH, AptCIH* pNode, int nTick);
 
     // Update_ItemSetMaskState @0x82AE0880 -- a node's mask state changed (becoming a
     // mask, a4==1, vs. ceasing to be one). Re-derive the node's render item's manager

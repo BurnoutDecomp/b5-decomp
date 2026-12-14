@@ -142,30 +142,28 @@ AptCIH::~AptCIH()
 // property hash.
 void AptCIH::RegisterReferences()
 {
-    if (!AptValue::sReferenceRegistrationCb)
-        return;   // GC registration callback not installed (the same gate every sibling RegisterReferences body uses)
-
-    AptNativeHash* pCharProps = 0;
-    if (mpCharacterInst)
-        pCharProps = mpCharacterInst->mpProperties;
+    // The reference's body (AptCIH.cpp RegisterReferences) without its asserts and button arm. ARTIST (0x82ADC980) has no
+    // callback-installed gate (it calls through the pointer at 0x82ADC9D4..0x82ADC9DC) and no null test on the child
+    // list's state (0x82ADCA2C).
+    AptNativeHash* pNativeHash = GetNativeHash();
 
     if (mpDisplayListParent)
         AptValue::sReferenceRegistrationCb(this, reinterpret_cast<AptValue*&>(mpDisplayListParent), "Parent", 1);
-    if (pCharProps)
-        pCharProps->RegisterReferences(this);
 
-    // Sprite/movie nodes (char type 5/9) also GC-mark their child display-list
-    // state (AptDisplayListState::RegisterReferences @0x7E68FC, HOMED in
-    // AptDisplayListState.cpp) -- the child links keep placed children reachable.
+    if (pNativeHash)
+    {
+        pNativeHash->RegisterReferences(this);
+    }
+
+    // Sprite/movie nodes (char type 5/9) also GC-mark their child display-list state: the child links keep placed
+    // children reachable.
     if (mpCharacterInst)
     {
-        const int nType = mpCharacterInst->GetTypeTag();
-        if (nType == 5u || nType == 9u)
+        if (IsSpriteInstBase())
         {
-            AptDisplayListState* pChildren =
-                static_cast<AptCharacterSpriteInstBase*>(mpCharacterInst)->mDisplayList.AsState();
-            if (pChildren)
-                pChildren->RegisterReferences(this);
+            AptCharacterSpriteInstBase* pChar = GetSpriteInstBase();
+            AptDisplayListState* pDisp = pChar->mDisplayList.AsState();
+            pDisp->RegisterReferences(this);
         }
     }
 }

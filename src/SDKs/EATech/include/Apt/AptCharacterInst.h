@@ -34,17 +34,6 @@ struct AptRenderTreeManager;
 struct AptRenderItem;
 struct AptCIH;
 
-// ---------------------------------------------------------------------------
-// The two render-tree-manager UPDATE entry points the static helpers below route
-// through. HOMED in AptRenderTreeManager.cpp against the real facade members:
-//   CloneItem -> AptRenderTreeManager::Update_CloneItem(mgr, pItem, a2, nTick) @0x82AE1C98
-//   ItemMoved -> AptRenderTreeManager::Update_ItemMoved (mgr, pNode, nTick)    @0x82AECD50
-// Declared as free functions taking the manager (rather than members) so this
-// header need not include the manager facade.
-// ---------------------------------------------------------------------------
-struct AptCIH* AptCloneManagedItem(AptRenderTreeManager* pMgr, struct AptCIH* pSourceNode,
-                                struct AptCIH* pDestNode, int nTick);
-struct AptCIH* AptManagedItemMoved(AptRenderTreeManager* pMgr, struct AptCIH* pNode, int nTick);
 
 // ---------------------------------------------------------------------------
 // HOMED in AptRenderTreeManager.cpp: the render items are owned + double-buffered
@@ -98,7 +87,7 @@ struct AptCharacterInst
     // Static helper: it takes the scene NODE (re-reads mpCharacterInst from it),
     // clears the item's deletion mark, and notifies the render-tree manager.
     // Body in AptCharacterInst.cpp. (struct AptCIH is forward-declared below.)
-    static struct AptCIH* ItemInserted(struct AptCIH* pNode);
+    static void ItemInserted(struct AptCIH* pNode);
 
     AptRenderItem*       GetRenderItem() const;          // @0x7DF008
     // The reference's AptCharacterInst::GetNativeHash: the instance's property hash, read with no null test (ARTIST
@@ -111,10 +100,10 @@ struct AptCharacterInst
     // current target sim's render-tree manager. They take the scene node directly
     // (the X360 passes it in r3, no `this`) and route through AptCurrentRenderTreeManager().
     static void CloneItem(const AptCIH* pSrc, AptCIH* pDst);  // @0x82AE1C98 (x64 ?CloneItem@@SAXPEBVAptCIH@@PEAV2@@Z: void return, BOTH params CIH pointers; the old `int` came from the X360 r4 and truncates a pointer on x64)
-    static AptCIH* ItemFirstChildChanged(AptCIH* pNode);          // @0x82AE1C78
-    static AptCIH* ItemMoved(AptCIH* pNode);                      // @0x82AECD50
-    static AptCIH* SetMaskedItem(AptCIH* pNode, bool bIsMask);    // @0x82AE1C50
-    static AptCIH* SetRootItem(AptCIH* pNode);                    // @0x82AE66A0
+    static void ItemFirstChildChanged(AptCIH* pNode);             // @0x82AE1C78
+    static void ItemMoved(AptCIH* pNode);                         // @0x82AECD50
+    static void SetMaskedItem(AptCIH* pNode, bool bIsMask);       // @0x82AE1C50
+    static void SetRootItem(AptCIH* pNode);                       // @0x82AE66A0
     // GetRenderItemDynamicTextWritable @0x82AE1BF8 -- ICF-folded thunk: identical body
     // to GetRenderItemWritable (the X360 linker folded the duplicate).
     AptRenderItem*       GetRenderItemDynamicTextWritable() { return GetRenderItemWritable(); }
