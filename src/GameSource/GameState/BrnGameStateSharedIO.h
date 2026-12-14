@@ -1306,5 +1306,54 @@ namespace BrnGameState
         CGS_STATIC_ASSERT((offsetof(OnlineScoringOutputInterface, maiOnlineAwardVariables) == 0x40), "OnlineScoringOutputInterface +0x40 drift");
         CGS_STATIC_ASSERT((offsetof(OnlineScoringOutputInterface, maePlayerTeam)           == 0x60), "OnlineScoringOutputInterface +0x60 drift");
         CGS_STATIC_ASSERT((offsetof(OnlineScoringOutputInterface, maeBlueTeamFinishTypes)  == 0x80), "OnlineScoringOutputInterface +0x80 drift");
+
+        // DWARF BrnGameStateSharedIO.h:596 (its home). The sound side typedefs it as
+        // RootInputBuffer::GameModeOutputInterface (BrnSoundLogicSharedIO.h:64); moved here from
+        // BrnGameStateModuleIO.h so the sound header can name it without the whole module IO.
+        // OutputBuffer +176344 (console span 16; phase C3b). COMPLETE as of the sound pass
+        // (2026-09-15): the layout is attested from BOTH ends -- the writer ModeManager::
+        // PreWorldUpdate @0x823537B8 (BrnModeManager_WorldTick.cpp: +0 previous type, +4 previous
+        // state, +8 current type, +12 current state or -1 with no mode) and the readers
+        // MusicEffect::GetMusicType @0x8269CE70 (+8/+12), CollisionStateManager (+8) and
+        // PhysicsControl (+12). BridgeGameStateToSound copies the 16 bytes verbatim into
+        // RootInputBuffer::mGameModeInterface (its own same-layout record). Four 4-byte enum words:
+        // EGameModeType / EGameModeState values stored as s32 so the record is 16 bytes by
+        // construction on the host.
+        //
+        // DWARF BrnGameStateSharedIO.h:596: two State records (previous first, then current), each a mode type and a
+        // mode state, reached through GetPreviousState() / GetCurrentState(); the accessors and the State setters
+        // are header-inline (h:603..:637, ARTIST holds no symbol for any of them: PausedUpdate 0x82350DE0 stores
+        // +8 / +0 / +0xC / +4 in place).
+        struct GameModeOutputInterface
+        {
+            struct State
+            {
+                // BrnGameStateSharedIO.h:603: Construct stores -1 (E_MODE_NONE / E_GMS_INVALID) in both words;
+                // RootInputBuffer::Construct (ARTIST 0x826C824C..0x826C8270) inlines it.
+                void                  Construct() { meGameModeType = E_MODE_NONE; meGameModeState = E_GMS_INVALID; }
+                EGameModeType         GetGameModeType() const { return meGameModeType; }
+                EGameModeState        GetGameModeState() const { return meGameModeState; }
+                void                  SetGameModeType(EGameModeType leGameModeType) { meGameModeType = leGameModeType; }
+                void                  SetGameModeState(EGameModeState leGameModeState) { meGameModeState = leGameModeState; }
+
+            private:
+                EGameModeType         meGameModeType;     // :620
+                EGameModeState        meGameModeState;    // :621
+            };
+
+            // BrnGameStateSharedIO.h:625: both records are constructed; ARTIST RootInputBuffer::Construct
+            // 0x826C824C..0x826C8270 forms the member address once and stores the current state's words (+8, +0xC)
+            // before the previous state's (+0, +4).
+            void                      Construct() { mCurrentState.Construct(); mPreviousState.Construct(); }
+
+            const State*              GetPreviousState() const { return &mPreviousState; }
+            State*                    GetPreviousState() { return &mPreviousState; }
+            const State*              GetCurrentState() const { return &mCurrentState; }
+            State*                    GetCurrentState() { return &mCurrentState; }
+
+        private:
+            State                     mPreviousState;     // +0  (:640)
+            State                     mCurrentState;      // +8  (:641)
+        };
     }
 }

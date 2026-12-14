@@ -257,45 +257,6 @@ namespace GameStateModuleIO
     // pointer only, so incomplete declarations keep this widely-included header off that chain.
     struct ScoringOutputInterface;         // OutputBuffer +173240 (console span 2736)
     struct OnlineScoringOutputInterface;   // OutputBuffer +175976 (console span 164)
-    // OutputBuffer +176344 (console span 16; phase C3b). COMPLETE as of the sound pass
-    // (2026-09-15): the layout is attested from BOTH ends -- the writer ModeManager::
-    // PreWorldUpdate @0x823537B8 (BrnModeManager_WorldTick.cpp: +0 previous type, +4 previous
-    // state, +8 current type, +12 current state or -1 with no mode) and the readers
-    // MusicEffect::GetMusicType @0x8269CE70 (+8/+12), CollisionStateManager (+8) and
-    // PhysicsControl (+12). BridgeGameStateToSound copies the 16 bytes verbatim into
-    // RootInputBuffer::mGameModeInterface (its own same-layout record). Four 4-byte enum words:
-    // EGameModeType / EGameModeState values stored as s32 so the record is 16 bytes by
-    // construction on the host.
-    //
-    // DWARF BrnGameStateSharedIO.h:596: two State records (previous first, then current), each a mode type and a
-    // mode state, reached through GetPreviousState() / GetCurrentState(); the accessors and the State setters
-    // are header-inline (h:603..:637, ARTIST holds no symbol for any of them: PausedUpdate 0x82350DE0 stores
-    // +8 / +0 / +0xC / +4 in place).
-    struct GameModeOutputInterface
-    {
-        struct State
-        {
-            // BrnGameStateSharedIO.h:606 .. :617 (Construct, :603, is declared in DWARF and called by nothing
-            // recovered: not written here)
-            EGameModeType         GetGameModeType() const { return meGameModeType; }
-            EGameModeState        GetGameModeState() const { return meGameModeState; }
-            void                  SetGameModeType(EGameModeType leGameModeType) { meGameModeType = leGameModeType; }
-            void                  SetGameModeState(EGameModeState leGameModeState) { meGameModeState = leGameModeState; }
-
-        private:
-            EGameModeType         meGameModeType;     // :620
-            EGameModeState        meGameModeState;    // :621
-        };
-
-        const State*              GetPreviousState() const { return &mPreviousState; }
-        State*                    GetPreviousState() { return &mPreviousState; }
-        const State*              GetCurrentState() const { return &mCurrentState; }
-        State*                    GetCurrentState() { return &mCurrentState; }
-
-    private:
-        State                     mPreviousState;     // +0  (:640)
-        State                     mCurrentState;      // +8  (:641)
-    };
 
     // OutputBuffer +169068. The console's OutputBuffer::Construct runs
     // `VariableEventQueue<4096,16>::Construct(this + 169068)` on it and BridgeGameStateToWorld

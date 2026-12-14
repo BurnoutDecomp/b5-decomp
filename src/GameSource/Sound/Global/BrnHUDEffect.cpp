@@ -382,7 +382,7 @@ void HUDEffect::UpdateSlipStreaming(f32 afDeltaTime)
     const Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameMode =
         lpInputBuffer->GetGameModeInterface();
     const BrnSound::Logic::FrameInformation& lrFrame = lpModule->GetFrameInformation();
-    const s32 liMode = lpGameMode->miCurrentGameModeType;
+    const s32 liMode = lpGameMode->GetCurrentState()->GetGameModeType();
     const bool lbSlipstreamMode =
         liMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN ||
         liMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE ||
@@ -406,7 +406,7 @@ void HUDEffect::UpdateSlipStreaming(f32 afDeltaTime)
             lpModule->GetEnvironment().GetStateManager(6));
     mMusicStream.Update(lpStreamingStateManager, afDeltaTime);
 
-    const s32 liModeAfterStreamUpdate = lpGameMode->miCurrentGameModeType;
+    const s32 liModeAfterStreamUpdate = lpGameMode->GetCurrentState()->GetGameModeType();
     const bool lbSlipstreamModeAfterStreamUpdate =
         liModeAfterStreamUpdate == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN ||
         liModeAfterStreamUpdate == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE ||
@@ -797,7 +797,7 @@ void HUDEffect::UpdateGameModeHud(const Module::SoundLogicModule* lpLogicModule)
 
     // A new mode starts from a clean block -- otherwise the first frame's score delta is
     // the whole of the previous event's score.
-    if (lpGameModeInterface->miCurrentGameModeType != lpGameModeInterface->miPreviousGameModeType)
+    if (lpGameModeInterface->GetCurrentState()->GetGameModeType() != lpGameModeInterface->GetPreviousState()->GetGameModeType())
     {
         mGameModeData.Reset();
     }
@@ -806,7 +806,7 @@ void HUDEffect::UpdateGameModeHud(const Module::SoundLogicModule* lpLogicModule)
     // lane is being reached AND which mode it dispatched to. It fires on CHANGE only, so
     // a whole event costs one line.
 
-    switch (lpGameModeInterface->miCurrentGameModeType)
+    switch (lpGameModeInterface->GetCurrentState()->GetGameModeType())
     {
     // ARTIST lays the arms out as stunt run, road rage, the timed event, then the showtime pair (jump table
     // 0x8270278C: the arm addresses ascend in that order).

@@ -40,6 +40,9 @@ namespace BrnSound
 {
 namespace Logic
 {
+// DecFIGS BrnPresentationEffect.cpp:22, no `extern` (internal linkage); the value is 1.25f at 0x820AA55C, which
+// UpdateParams loads through its own address (ARTIST 0x826D299C `lfs f13,-0x5aa4(r29)`).
+const f32 KF_TICK_SUSTAIN_TIME = 1.25f;
 bool KB_SPEW_PRESENTATION_MESSAGES = false; // ARTIST82FFB8D3, DecFIGS :23
 
 // ---------------------------------------------------------------------------
@@ -171,17 +174,21 @@ void PresentationEffect::StreamStopped()
 }
 
 PresentationEffect::eMode PresentationEffect::GetMode(
-    const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* apGameMode) const
+    const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface) const
 {
     using namespace BrnGameState::GameStateModuleIO;
 
-    if (apGameMode->miCurrentGameModeType == E_MODE_ONLINE_FREE_BURN_LOBBY &&
-        (apGameMode->miCurrentGameModeState == E_GMS_ONLINE_LOADING ||
-         apGameMode->miCurrentGameModeState == E_GMS_INTRO))
+    // DWARF (_compile/BrnSoundUnity.cpp:4611): leState :734, leResult :736, calls GetCurrentState /
+    // State::GetGameModeState; PS3 :738 tests the type, :742 the state (ARTIST inlines it into UpdateParams
+    // at 0x826D2A4C).
+    const EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();
+    eMode leResult = E_MODE_NONE;
+    if (lpGameModeInterface->GetCurrentState()->GetGameModeType() == E_MODE_ONLINE_FREE_BURN_LOBBY &&
+        (leState == E_GMS_ONLINE_LOADING || leState == E_GMS_INTRO))
     {
-        return E_MODE_ONLINE_ENTRANCE;
+        leResult = E_MODE_ONLINE_ENTRANCE;
     }
-    return E_MODE_NONE;
+    return leResult;
 }
 
 void PresentationEffect::PlayStream(CgsSound::Logic::Command::QueueElement auContentSpec)
@@ -323,30 +330,28 @@ void PresentationEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
         Play(lEntry);
 }
 
-void PresentationEffect::UpdateParams(f32 afDeltaTime)
+void PresentationEffect::UpdateParams(f32 lf32TimeStep)
 {
+    // DWARF BrnPresentationEffect.cpp:75 lists liVoice only: the voice is subscripted at each use.
     for (s32 liVoice = 0; liVoice < 4; ++liVoice)
     {
-        AgingVoice& lrVoice = maVoices[liVoice];
-        if (!lrVoice.mVoice.IsAlive())
+        if (!maVoices[liVoice].mVoice.IsAlive())
             continue;
-        lrVoice.mfTimeSinceLastTick += afDeltaTime;
-        if (lrVoice.mDataEntry.mu8Behaviour == 1 &&
-            lrVoice.mfTimeSinceLastTick > 1.25f)
-            lrVoice.mVoice.Release();
+        maVoices[liVoice].mfTimeSinceLastTick += lf32TimeStep;
+        if (maVoices[liVoice].mDataEntry.mu8Behaviour == 1 &&
+            maVoices[liVoice].mfTimeSinceLastTick > KF_TICK_SUSTAIN_TIME)
+            maVoices[liVoice].mVoice.Release();
     }
 
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    BrnSound::Module::Io::RootInputBuffer* lpInput =
-        lpModule->GetBrnInputStructure();
-    const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameMode =
-        lpInput->GetGameModeInterface();
-    CGS_ASSERT_AT(lpGameMode != 0, "lpGameModeInterface", BRN_PRESENTATIONEFFECT_CPP_FILE, 94);
+    // DWARF BrnPresentationEffect.cpp:90 / :93: lpLogicModule (asserted at :91, ARTIST 0x826D29D4) and
+    // lpGameModeInterface (:94) through BrnEffectObject::GetBrnLogicModule.
+    BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();
+    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_PRESENTATIONEFFECT_CPP_FILE, 91);
+    const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =
+        lpLogicModule->GetBrnInputStructure()->GetGameModeInterface();
+    CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_PRESENTATIONEFFECT_CPP_FILE, 94);
 
-    const eMode leOldMode = mMode.GetCurrent();
-    mMode.mCurrentValue = GetMode(lpGameMode);
-    mMode.mPreviousValue = leOldMode;
+    mMode.Update(GetMode(lpGameModeInterface));
     if (mMode.HasChangedTo(E_MODE_ONLINE_ENTRANCE))
     {
         PlayStream(static_cast<CgsSound::Logic::Command::QueueElement>(

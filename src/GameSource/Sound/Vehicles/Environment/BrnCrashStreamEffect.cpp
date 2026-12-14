@@ -171,7 +171,7 @@ void CrashStreamEffect::UpdateParams(f32 lf32TimeStep)
 
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGmi =
         GetBrnLogicModule()->GetBrnInputStructure()->GetGameModeInterface();
-    EGameModeType leGameMode = lpGmi ? static_cast<EGameModeType>(lpGmi->miCurrentGameModeType) : E_MODE_NONE;
+    EGameModeType leGameMode = lpGmi ? static_cast<EGameModeType>(lpGmi->GetCurrentState()->GetGameModeType()) : E_MODE_NONE;
     mbShowTime = (leGameMode == E_MODE_ONLINE_SHOWTIME || leGameMode == E_MODE_OFFLINE_SHOWTIME);
 
     if (mbShowTime.HasChangedTo(true))

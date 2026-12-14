@@ -133,23 +133,6 @@ const char* EffectControl::GetTypeName() const
     return sTypeInfo.typeName; // ARTIST 0x8268CEB8
 }
 
-// ---------------------------------------------------------------------------
-// EffectBase::SetMixerInputValue(slot, value) @ 0x82680610
-//   assert 0 <= slot < KI_MAX_SFX_CTLS;
-//   if (mpDynamicMixIo) mpDynamicMixIo->SetDMixInput(slot, clamp(value,0,0x7fff));
-// ---------------------------------------------------------------------------
-void EffectBase::SetMixerInputValue(int aiSlot, int aiValue)
-{
-    CGS_ASSERT_AT(aiSlot >= 0 && aiSlot < KI_MAX_SFX_CTLS,
-        "lSlotIndex >= 0 && lSlotIndex < 32",
-            "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsEffectBase.h", 812);
-    if (mpDynamicMixIo)
-    {
-        const s32 liClamped = CgsNumeric::Min(CgsNumeric::Max(aiValue, 0), 0x7fff);
-        mpDynamicMixIo->SetDMixInput(aiSlot, liClamped);
-    }
-}
-
 ClassTypeInfo<EffectControl>* EffectControl::GetRegisteredTypeInfo(u32 auIndex)
 {
     return auIndex < KU_SIZEOF_CLASS_ARRAY ? gapEffectControlTypeInfo[auIndex] : 0;

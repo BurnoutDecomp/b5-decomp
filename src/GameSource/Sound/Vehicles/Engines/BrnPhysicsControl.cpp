@@ -602,7 +602,7 @@ void PhysicsControl::UpdateParams(f32 afTimeStep)
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface*
         lpGameModeInterface = lpBrnInput->GetGameModeInterface();
     CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_PHYSICSCONTROL_CPP_FILE, 804);
-    const s32 liModeState = lpGameModeInterface->miCurrentGameModeState;
+    const BrnGameState::GameStateModuleIO::EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();
 
     // 0x826CBD20/0x826CBD70/0x826CBDB4/0x826CBDFC -- four speed ramps off
     // mSpeedMPH, each `clamp(v, 0, LIMIT) * (1/LIMIT) * 32767.0`. The clamp is
@@ -639,7 +639,7 @@ void PhysicsControl::UpdateParams(f32 afTimeStep)
     //     rlwinm r11, r10, 0,28,28      ; the 0x08 bit
     //     if (both set) { mfRotation = 1.0 ; value = 0x7FFF }          0x826CBF2C
     //     else {
-    //         mode = GetGameModeInterface(brnInput)->miCurrentGameModeState
+    //         mode = GetGameModeInterface(brnInput)->GetCurrentState()->GetGameModeState()
     //         if (mode == 1 || mode == 0) { mfRotation = 0.0 ; value = 0 }  0x826CC030
     //         else {
     //             lvx128 v13, cam + 0x20        ; the camera's mTransform.zAxis
@@ -679,7 +679,7 @@ void PhysicsControl::UpdateParams(f32 afTimeStep)
             lrData.mfRotation = 1.0f;
             liCameraGain = 0x7FFF;
         }
-        else if (liModeState == 1 || liModeState == 0)
+        else if (leState == 1 || leState == 0)
         {
             lrData.mfRotation = 0.0f;
             liCameraGain = 0;
@@ -967,14 +967,14 @@ void PhysicsControl::UpdateStartLineReving(f32 afTimeStep)
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface*
         lpGameModeInterface = lpModule->GetBrnInputStructure()->GetGameModeInterface();
     CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_PHYSICSCONTROL_CPP_FILE, 1010);
-    const s32 liModeState = lpGameModeInterface->miCurrentGameModeState;
+    const BrnGameState::GameStateModuleIO::EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();
 
     PhysicsData& lrData = mProcessedPhysicsData;
 
     if (meIntroRevingState < E_NIS_REVING_STATE_STARTLINE)           // 0x826CC3D8
     {
         meIntroRevingState = E_NIS_REVING_STATE_OFF;
-        if (liModeState == 1 || liModeState == 0)
+        if (leState == 1 || leState == 0)
         {
             meIntroRevingState = E_NIS_REVING_STATE_STARTLINE;
             mEngineDataSet = PickStartLineRevDataSet();
@@ -1006,7 +1006,7 @@ void PhysicsControl::UpdateStartLineReving(f32 afTimeStep)
         // 0x826CC320: `stw r29(1), 0x44/0x48(r31)` -- both halves of mGear take 1.
         lrData.mGear.Flush(1);
 
-        if (liModeState == 1 || liModeState == 0)
+        if (leState == 1 || leState == 0)
             return;
 
         // 0x826CC334: mode >= E_GMS_IN_PROGRESS -- arm the hand-back ramp.

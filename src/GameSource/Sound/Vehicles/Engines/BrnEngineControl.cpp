@@ -5,6 +5,7 @@
 #include "GameSource/Sound/Vehicles/Engines/BrnClutchControl.h"
 #include "GameSource/Sound/Vehicles/Brn3dCarPosition.h"
 #include "GameSource/Sound/Vehicles/Wheels/BrnWheelControl.h"
+#include "rw/math/fpu/scalar_operation.h"                                // rw::math::fpu::Min (UpdateThrottle)
 
 #include <algorithm>
 #include <cmath>
@@ -34,6 +35,7 @@ f32 KF_REDLINING_DUCK_DURATION_HIGH = 0.05f;    // flt_82F2CC44
 f32 KF_REDLINING_DUCK_DURATION_LOW = 0.001f;    // flt_82F2CC48
 f32 KF_REDLINING_VOLUME_BOOST = 1.2f;           // flt_82F2CC4C
 f32 KF_REDLINING_VOLUME_DUCK = 0.9f;             // flt_82F2CC50
+f32 KF_RAMP_TIME = 3.0f;                         // 0x82F2CC54 (DWARF BrnEngineControl.cpp:44, extern)
 bool KB_TURN_ON_RPM_RAMPING = false;             // byte_82FFB84B
 
 // ARTIST 0x82F2F588: {0x10040, "EngineControl", BrnEffectControl, CreateObject}, registered by
@@ -205,43 +207,49 @@ bool EngineControl::Attach()
     return true;
 }
 
-void EngineControl::UpdateParams(f32 afTimeStep)
+void EngineControl::UpdateParams(f32 lf32TimeStep)
 {
-    if (!mpPhysicsControl)
-        return;
-
-    UpdateEngineLFO(afTimeStep);
-    UpdateRedLiningRPM(afTimeStep);
-    UpdateRPM(afTimeStep);
-    UpdateThrottle(afTimeStep);
-    UpdateVolume(afTimeStep);
-    UpdateEnginePitch(afTimeStep);
-    UpdateDistortion(afTimeStep);
+    UpdateEngineLFO(lf32TimeStep);
+    UpdateRedLiningRPM(lf32TimeStep);
+    UpdateRPM(lf32TimeStep);
+    UpdateThrottle(lf32TimeStep);
+    UpdateVolume(lf32TimeStep);
+    UpdateEnginePitch(lf32TimeStep);
+    UpdateDistortion(lf32TimeStep);
 
     SetMixerInputValue(1, mfAudioThrottle.GetCurrent() > 0.2f ? 0x7FFF : 0);
 
-    const BrnSound::Vehicles::VehicleData* lpRaw = mpPhysicsControl->GetRawPhysicsData();
-    bool lbReverse = false;
-    if (lpRaw)
+    // DWARF locals lbGearSatisfied :390 / lbBrakeSatisfied :391 (both start true, ARTIST 0x826B2D48 / 0x826B2D50),
+    // the reads through the header-inline GetRawPhysicsData (its mpVehiclePhysicsData assert, BrnPhysicsControl.h:475,
+    // sits at 0x826B2D70 / 0x826B2DB0 with no null test of mpPhysicsControl).
+    bool lbGearSatisfied = true;
+    bool lbBrakeSatisfied = true;
+    if (GetStateId() == 1)
     {
-        const bool lbReverseControl = GetStateId() == 1
-            ? lpRaw->mi8Gear == 0
-            : (lpRaw->mfBrake == 1.0f && lpRaw->mfGas == 0.0f);
-        lbReverse = lbReverseControl && lpRaw->mfSpeedMPH < 0.0f;
+        lbGearSatisfied = mpPhysicsControl->GetRawPhysicsData()->mi8Gear == 0;
     }
-    SetMixerInputValue(2, lbReverse ? 0x7FFF : 0);
+    else
+    {
+        lbBrakeSatisfied = mpPhysicsControl->GetRawPhysicsData()->mfBrake == 1.0f &&
+                           mpPhysicsControl->GetRawPhysicsData()->mfGas == 0.0f;
+    }
+    if (lbBrakeSatisfied && lbGearSatisfied && mpPhysicsControl->GetRawPhysicsData()->mfSpeedMPH < 0.0f)
+        SetMixerInputValue(2, 0x7FFF);
+    else
+        SetMixerInputValue(2, 0);
 }
 
 bool EngineControl::ShouldTurnOnClutch(f32 /*afTargetRpm*/) const
 {
-    if (!mpClutchControl || !mpShiftControl || !mpPhysicsControl)
-        return false;
+    // ARTIST 0x82699238..0x826992AC dereferences the three controls with no null test.
     if (mpClutchControl->IsActive())
         return false;
-    return (!mpShiftControl->IsActive() ||
-            mpShiftControl->GetShiftingState() == ShiftControl::E_SHFT_DOWN_ENGAGING_REATTACH) &&
-           mfAudioRpm.GetCurrent() <= KF_CLUTCH_MODEL_RPM_THRESHOLD &&
-           mpPhysicsControl->GetPhysicsData().mGear.GetCurrent() == 1;
+    if (mpShiftControl->IsActive() &&
+        mpShiftControl->GetShiftingState() != ShiftControl::E_SHFT_DOWN_ENGAGING_REATTACH)
+        return false;
+    if (mfAudioRpm.GetCurrent() > KF_CLUTCH_MODEL_RPM_THRESHOLD)
+        return false;
+    return mpPhysicsControl->GetPhysicsData().mGear.GetCurrent() == 1;
 }
 
 f32 EngineControl::GetTargetRPM()
@@ -251,89 +259,84 @@ f32 EngineControl::GetTargetRPM()
            mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent();
 }
 
-void EngineControl::UpdateRPM(f32 afTimeStep)
+void EngineControl::UpdateRPM(f32 lfTimeStep)
 {
-    f32 lfTargetRpm;
-    if (mpWheelControl && mpWheelControl->IsActive())
-        lfTargetRpm = mpWheelControl->GetModifiedRpm();
-    else if (mpShiftControl && mpShiftControl->IsActive())
-        lfTargetRpm = mpShiftControl->GetShiftingRPM();
-    else if (mpClutchControl && mpClutchControl->IsActive())
-        lfTargetRpm = mpClutchControl->GetClutchRPM() +
-                      (mpWheelControl ? mpWheelControl->GetAudioRPM() : 0.0f);
+    // DWARF locals lfCurrentRpm :631, liRpmRamping :682, lfRampProgress :685. The controls are dereferenced with
+    // no null test (ARTIST 0x826992FC..0x82699364; PS3 :633 / :637 / :642).
+    f32 lfCurrentRpm;
+    if (mpWheelControl->IsActive())
+        lfCurrentRpm = mpWheelControl->GetModifiedRpm();
+    else if (mpShiftControl->IsActive())
+        lfCurrentRpm = mpShiftControl->GetShiftingRPM();
+    else if (mpClutchControl->IsActive())
+        lfCurrentRpm = mpClutchControl->GetClutchRPM() + mpWheelControl->GetAudioRPM();
     else if (meRedLiningState != E_REDLINING_STATE_OFF)
-        lfTargetRpm = GetTargetRPM() + mfRedlingRPMOffset;
+        lfCurrentRpm = GetTargetRPM() + mfRedlingRPMOffset;
     else
-        lfTargetRpm = GetTargetRPM();
+        lfCurrentRpm = GetTargetRPM();
 
-    if (ShouldTurnOnClutch(lfTargetRpm))
+    if (ShouldTurnOnClutch(lfCurrentRpm))
     {
         mbClutchStateOn = true;
         const f32 lfCurrent = mfAudioRpm.GetCurrent();
-        if (lfTargetRpm - lfCurrent > 999.0f)
-            lfTargetRpm = lfCurrent + 999.0f;
-        else if (lfCurrent - lfTargetRpm > KF_CLUTCH_MODEL_RPM_DELTA * afTimeStep)
-            lfTargetRpm = lfCurrent - KF_CLUTCH_MODEL_RPM_DELTA * afTimeStep;
+        if (lfCurrentRpm - lfCurrent > 999.0f)    // 0x820AF234
+            lfCurrentRpm = lfCurrent + 999.0f;    // 0x820AF234
+        else if (lfCurrent - lfCurrentRpm > KF_CLUTCH_MODEL_RPM_DELTA * lfTimeStep)
+            lfCurrentRpm = lfCurrent - KF_CLUTCH_MODEL_RPM_DELTA * lfTimeStep;
     }
     else
     {
         mbClutchStateOn = false;
     }
 
-    lfTargetRpm = (std::max)(1000.0f, (std::min)(10000.0f,
-        lfTargetRpm + mfRPM_LFO));
+    // DWARF call list rw::math::vpu::Clamp (PS3 :673 over scalar_operation_platform_inline.h Max :31 / Min :22).
+    // 1000.0f at 0x82009E10, 10000.0f at 0x82005D9C.
+    lfCurrentRpm = rw::math::vpu::Clamp(lfCurrentRpm + mfRPM_LFO, 1000.0f, 10000.0f);
 
-    // ARTIST byte_82FFB84B selects a six-second triangular RPM sweep, with a
-    // three-second rising and falling half-cycle (flt_82F2CC54 == 3.0f).
     if (KB_TURN_ON_RPM_RAMPING)
     {
-        mfRPMRamping += afTimeStep;
-        const f32 lfHalfCycle = 3.0f;
-        const f32 lfCycleDuration = lfHalfCycle * 2.0f;
-        const s32 liCycle = static_cast<s32>(mfRPMRamping / lfCycleDuration);
-        const f32 lfPhase = mfRPMRamping -
-            (static_cast<f32>(liCycle) * lfCycleDuration);
-        if (lfPhase >= lfHalfCycle)
-            lfTargetRpm = 10000.0f -
-                (((lfPhase - lfHalfCycle) / lfHalfCycle) * 9000.0f);
+        // ARTIST 0x82699434..0x826994AC (PS3 :679..:693): KF_RAMP_TIME at 0x82F2CC54, 9000.0f at 0x8209D728.
+        mfRPMRamping += lfTimeStep;
+        const s32 liRpmRamping = static_cast<s32>(mfRPMRamping / (KF_RAMP_TIME * 2.0f));
+        const f32 lfRampProgress = mfRPMRamping - (static_cast<f32>(liRpmRamping) * KF_RAMP_TIME) * 2.0f;
+        if (lfRampProgress < KF_RAMP_TIME)
+            lfCurrentRpm = (lfRampProgress / KF_RAMP_TIME) * 9000.0f + 1000.0f;    // 0x8209D728 / 0x82009E10
         else
-            lfTargetRpm = ((lfPhase / lfHalfCycle) * 9000.0f) + 1000.0f;
+            lfCurrentRpm = 10000.0f - ((lfRampProgress - KF_RAMP_TIME) / KF_RAMP_TIME) * 9000.0f;    // 0x82005D9C / 0x8209D728
     }
-    mfAudioRpm.Update(lfTargetRpm);
+    mfAudioRpm.Update(lfCurrentRpm);
 }
 
-void EngineControl::UpdateThrottle(f32 /*afTimeStep*/)
+void EngineControl::UpdateThrottle(f32 lfTimeStep)
 {
-    f32 lfThrottle;
-    if (mpWheelControl && mpWheelControl->IsActive())
-        lfThrottle = mpWheelControl->GetModifiedThrottle();
-    else if (mpShiftControl && mpShiftControl->IsActive())
-        lfThrottle = mpShiftControl->GetShiftingThrottle();
-    else if (mpClutchControl && mpClutchControl->IsActive())
-        lfThrottle = mpClutchControl->GetClutchThrottle();
+    // DWARF locals lfCurrentThrottle :722, liRpmRamping :755, lfRampProgress :758; the three controls are
+    // dereferenced with no null test (ARTIST 0x826B2FE8..0x826B3050; PS3 :724 / :728 / :732 / :740).
+    f32 lfCurrentThrottle;
+    if (mpWheelControl->IsActive())
+        lfCurrentThrottle = mpWheelControl->GetModifiedThrottle();
+    else if (mpShiftControl->IsActive())
+        lfCurrentThrottle = mpShiftControl->GetShiftingThrottle();
+    else if (mpClutchControl->IsActive())
+        lfCurrentThrottle = mpClutchControl->GetClutchThrottle();
     else
-        lfThrottle = mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent();
+        lfCurrentThrottle = mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent();
 
     if (meRedLiningState == E_REDLINING_STATE_LOW)
-        lfThrottle = 0.0f;
-    if (mpClutchControl)
-        lfThrottle -= mpClutchControl->GetDamageThrottle();
-    f32 lfFinalThrottle = (std::max)(0.0f, lfThrottle);
+        lfCurrentThrottle = 0.0f;
+    // DWARF call list: ClutchControl::GetDamageThrottle and rw::math::fpu::Min<float> (PS3 :753,
+    // scalar.h:157; ARTIST 0x826B3074..0x826B3084 `fsubs f12,f13,f0 ; fsel f0,f12,f0,f13`).
+    lfCurrentThrottle = rw::math::fpu::Min(mpClutchControl->GetDamageThrottle(), lfCurrentThrottle);
     if (KB_TURN_ON_RPM_RAMPING)
     {
-        const f32 lfHalfCycle = 3.0f;
-        const f32 lfCycleDuration = lfHalfCycle * 2.0f;
-        const s32 liCycle = static_cast<s32>(mfRPMRamping / lfCycleDuration);
-        const f32 lfPhase = mfRPMRamping -
-            (static_cast<f32>(liCycle) * lfCycleDuration);
-        if (lfPhase < lfHalfCycle)
-        {
-            mfAudioThrottle.Update(1.0f);
-            return;
-        }
-        lfFinalThrottle = 0.0f;
+        // ARTIST 0x826B308C..0x826B30D8: KF_RAMP_TIME is the extern at 0x82F2CC54 (3.0f).
+        const s32 liRpmRamping = static_cast<s32>(mfRPMRamping / (KF_RAMP_TIME * 2.0f));
+        const f32 lfRampProgress = mfRPMRamping - (static_cast<f32>(liRpmRamping) * KF_RAMP_TIME) * 2.0f;
+        if (lfRampProgress < KF_RAMP_TIME)
+            lfCurrentThrottle = 1.0f;
+        else
+            lfCurrentThrottle = 0.0f;
     }
-    mfAudioThrottle.Update(lfFinalThrottle);
+    mfAudioThrottle.Update(lfCurrentThrottle);
 }
 
 void EngineControl::UpdateVolume(f32 /*afTimeStep*/)
@@ -391,6 +394,10 @@ void EngineControl::UpdateRedLiningRPM(f32 afTimeStep)
     mfRedlingRPMOffset = 0.0f;
     mfRedlingVolumeScale = 1.0f;
 
+    // The PS3 line table (BrnEngineControl.cpp:276..299) tests OFF first and the LOW / HIGH arms
+    // (:278 / :286) inside it, the OFF arm last (:295): ARTIST 0x826990CC compares 0, 2, 1 in that
+    // order. The shift control is read without a null test (ARTIST 0x8269915C..0x82699160, PS3
+    // 0x82BE4C), and every leave-the-state path stores OFF (0x82699124, PS3 :299).
     if (meRedLiningState != E_REDLINING_STATE_OFF)
     {
         if ((meRedLiningState == E_REDLINING_STATE_LOW &&
@@ -407,38 +414,48 @@ void EngineControl::UpdateRedLiningRPM(f32 afTimeStep)
         if ((mfAudioRpm.GetCurrent() < KF_REDLINING_RPM &&
              mfAudioRpm.GetPrevious() < KF_REDLINING_RPM) ||
             mpPhysicsControl->GetPhysicsData().mGear.GetCurrent() != 1 ||
-            (mpShiftControl && mpShiftControl->IsActive()))
-            return;
-    }
-
-    mfRedliningTime -= afTimeStep;
-    if (meRedLiningState == E_REDLINING_STATE_OFF)
-    {
-        meRedLiningState = E_REDLINING_STATE_HIGH;
-        mfRedliningTime = KF_REDLINING_DUCK_DURATION_HIGH;
-    }
-    if (meRedLiningState == E_REDLINING_STATE_HIGH)
-    {
-        if (mfRedliningTime >= 0.0f)
+            mpShiftControl->IsActive())
         {
-            mfRedlingVolumeScale = KF_REDLINING_VOLUME_BOOST;
+            meRedLiningState = E_REDLINING_STATE_OFF;
             return;
         }
-        meRedLiningState = E_REDLINING_STATE_LOW;
-        mfRedliningTime = KF_REDLINING_DUCK_DURATION_LOW;
     }
-    if (meRedLiningState == E_REDLINING_STATE_LOW)
+
+    // The second test is a switch over the state (PS3 :305, arms :309 / :314 / :331); ARTIST compiles it
+    // as the compare chain `cmplwi 1; blt; beq; cmplwi 3; blt` (0x82699194..0x826991AC). The OFF arm
+    // stores OFF (ARTIST 0x826991B4 `li r11,0; stw r11,0xb4(r3)`, PS3 :309) before the HIGH duration.
+    mfRedliningTime -= afTimeStep;
+    switch (meRedLiningState)
     {
-        if (mfRedliningTime >= 0.0f)
+    case E_REDLINING_STATE_OFF:
+        meRedLiningState = E_REDLINING_STATE_OFF;
+        mfRedliningTime = KF_REDLINING_DUCK_DURATION_HIGH;
+    case E_REDLINING_STATE_HIGH:
+        if (mfRedliningTime < 0.0f)
         {
-            mfRedlingRPMOffset = -KF_REDLINING_RPM_OFFSET;
-            mfRedlingVolumeScale = KF_REDLINING_VOLUME_DUCK;
+            meRedLiningState = E_REDLINING_STATE_LOW;
+            mfRedliningTime = KF_REDLINING_DUCK_DURATION_LOW;
         }
         else
         {
             meRedLiningState = E_REDLINING_STATE_HIGH;
+            mfRedlingRPMOffset = 0.0f;
+            mfRedlingVolumeScale = KF_REDLINING_VOLUME_BOOST;
+            break;
+        }
+    case E_REDLINING_STATE_LOW:
+        if (mfRedliningTime < 0.0f)
+        {
+            meRedLiningState = E_REDLINING_STATE_HIGH;
             mfRedliningTime = KF_REDLINING_DUCK_DURATION_HIGH;
         }
+        else
+        {
+            meRedLiningState = E_REDLINING_STATE_LOW;
+            mfRedlingRPMOffset = -KF_REDLINING_RPM_OFFSET;
+            mfRedlingVolumeScale = KF_REDLINING_VOLUME_DUCK;
+        }
+        break;
     }
 }
 

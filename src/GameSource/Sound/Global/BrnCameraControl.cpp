@@ -186,7 +186,7 @@ BrnSound::ESnapshotTypes CameraControl::GetEventSnapshot(
 {
     using namespace BrnGameState::GameStateModuleIO;
 
-    switch (lpGameModeInterface->miCurrentGameModeType)
+    switch (lpGameModeInterface->GetCurrentState()->GetGameModeType())
     {
     case E_MODE_OFFLINE_RACE:                                  // 0
     case E_MODE_ONLINE_RACE:                                   // 10
@@ -230,7 +230,7 @@ BrnSound::ECameraModes CameraControl::GetCameraMode(
     if (lrCameraState.IsFlagSet(CameraState::E_FLAG_JUMP_CAMERA))            // 8269C728
         return BrnSound::E_CAMERA_MODE_JUMP;                                 // 8269C748 li r3,3
 
-    if (lpGameModeInterface->miCurrentGameModeType ==
+    if (lpGameModeInterface->GetCurrentState()->GetGameModeType() ==
         BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME)            // 8269C750 cmpwi 2
         return BrnSound::E_CAMERA_MODE_SHOWTIME;                             // 8269C75C li r3,6
 
@@ -523,13 +523,13 @@ void CameraControl::UpdateParams(f32 /*af32DeltaTime*/)
     // ---- game-mode driven inputs and snapshots --------------------------------
     // 826F6C38 lwz 8(r25) vs 826F6C3C lwz 0(r25) ; 826F6C48 cmpwi 0xA.
     // ⚠️ NOTE the value here is a plain 0/1, NOT 0x7FFF (`clrlwi r5, r11, 24`).
-    if (lpGameModeInterface->miCurrentGameModeType != lpGameModeInterface->miPreviousGameModeType)
+    if (lpGameModeInterface->GetCurrentState()->GetGameModeType() != lpGameModeInterface->GetPreviousState()->GetGameModeType())
         SetMixerInputValue(12,
-            lpGameModeInterface->miCurrentGameModeType >= E_MODE_ONLINE_MODE_START ? 1 : 0);  // 826F6C64
+            lpGameModeInterface->GetCurrentState()->GetGameModeType() >= E_MODE_ONLINE_MODE_START ? 1 : 0);  // 826F6C64
 
     // 826F6C68 lwz 0xC(r25) vs 826F6C6C lwz 4(r25) ; 826F6C78 lbz 0x40(this)
-    if (lpGameModeInterface->miCurrentGameModeState !=
-            lpGameModeInterface->miPreviousGameModeState &&
+    if (lpGameModeInterface->GetCurrentState()->GetGameModeState() !=
+            lpGameModeInterface->GetPreviousState()->GetGameModeState() &&
         !mbLockedFor100Percent)
     {
         ClearEventSnapshots();                                                  // 826F6C8C
@@ -537,7 +537,7 @@ void CameraControl::UpdateParams(f32 /*af32DeltaTime*/)
         lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_EVENT_END,   false);      // 826F6CAC
         lrMixer.SetSnapshot(BrnSound::E_SNAPSHOT_TYPE_ONLINE_JOIN, false);      // 826F6CBC
 
-        switch (lpGameModeInterface->miCurrentGameModeState)       // 826F6CC0, jpt_826F6CE0 (0..7)
+        switch (lpGameModeInterface->GetCurrentState()->GetGameModeState())       // 826F6CC0, jpt_826F6CE0 (0..7)
         {
         case E_GMS_COUNTDOWN:                                      // 0
         case E_GMS_INTRO:                                          // 1

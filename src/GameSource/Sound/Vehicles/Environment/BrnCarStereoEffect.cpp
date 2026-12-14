@@ -240,7 +240,7 @@ bool CarStereoEffect::ShouldPlayMusic()
 
     // DWARF local lbResult (cpp:269); ARTIST 0x8269BF20 sets it on a branch.
     bool lbResult = false;
-    if (lpGameModeInterface->miCurrentGameModeType == BrnGameState::GameStateModuleIO::E_MODE_NONE)
+    if (lpGameModeInterface->GetCurrentState()->GetGameModeType() == BrnGameState::GameStateModuleIO::E_MODE_NONE)
         lbResult = true;
     return lbResult;
 }

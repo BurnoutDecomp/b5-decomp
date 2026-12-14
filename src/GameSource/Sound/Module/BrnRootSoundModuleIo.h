@@ -285,47 +285,11 @@ namespace Io
         typedef CgsModule::EventQueue<BrnSound::Module::Io::SoundWorldLoadEvent, 25>
                                                 SoundWorldLoadInterface;
         struct GuiEventQueue                 { u8 mData[4]; };
-        // ⭐ TYPED 2026-09-15 (was `u8 mData[0x10]`). The four words are named by the
-        // PRODUCER's asm, already transcribed in BrnModeManager_WorldTick.cpp:723 --
-        // `addis r11, r16, 3 ; addi r11, r11, -0x4F28` == lpOutputBuffer + 176344, the
-        // GameStateModuleIO::OutputBuffer GameModeOutputInterface seat
-        // (BrnGameStateModuleIO.h:270, console span 16), published in this order:
-        //     +0  mePreviousGameModeType     +4  mePreviousGameModeState
-        //     +8  meCurrentGameModeType      +12 meCurrentGameModeState
-        // The two consumers on this side agree with that naming independently:
-        //   * CollisionStateManager::MapGameModesToBinFlags switches the +8 word over
-        //     0..17, which is GameStateModuleIO::EGameModeType (E_MODE_COUNT == 17);
-        //   * PhysicsControl::UpdateStartLineReving @0x826CC0C0 and UpdateParams'
-        //     DMix slot 6 @0x826CBFBC both gate on the +12 word being 0 or 1, i.e.
-        //     E_GMS_COUNTDOWN / E_GMS_INTRO of GameStateModuleIO::EGameModeState
-        //     (E_GMS_INVALID == -1 when there is no current mode) -- the start-line
-        //     rev plays through the countdown and intro and stops at E_GMS_IN_PROGRESS.
-        // Held as s32 rather than the GameState enums so this header keeps standing
-        // alone; sizeof stays 0x10, so SetGameModeInterface's 16-byte copy is unchanged.
-        // [x] THE PRODUCER PARK IS DISCHARGED (2026-09-15): ModeManager's world tick now
-        // publishes all four words every frame (BrnModeManager_WorldTick.cpp, the
-        // GetGameModeOutputInterface() write-lock block). The note that stood here said
-        // the fields "read 0 until that park is lifted"; they carry the live mode now,
-        // which is what lets HUDEffect::UpdateGameModeHud dispatch at all.
-        struct GameModeOutputInterface
-        {
-            s32 miPreviousGameModeType;    // +0   GameStateModuleIO::EGameModeType
-            s32 miPreviousGameModeState;   // +4   GameStateModuleIO::EGameModeState
-            s32 miCurrentGameModeType;     // +8   GameStateModuleIO::EGameModeType
-            s32 miCurrentGameModeState;    // +12  EGameModeState, -1 (E_GMS_INVALID) with no mode
-
-            // DWARF BrnGameStateSharedIO.h:625 GameModeOutputInterface::Construct = State::Construct (h:603)
-            // on mPreviousState then mCurrentState, all four words -1; both header-inline (ARTIST
-            // RootInputBuffer::Construct 0x826C824C..0x826C8270 forms the member address once and stores
-            // the current state's words (+8, +C) before the previous state's (+0, +4)).
-            void Construct()
-            {
-                miCurrentGameModeType   = -1;
-                miCurrentGameModeState  = -1;
-                miPreviousGameModeType  = -1;
-                miPreviousGameModeState = -1;
-            }
-        };
+        // DWARF BrnRootSoundModuleIo.h:91 `typedef GameModeOutputInterface GameModeOutputInterface;` (source
+        // BrnSoundLogicSharedIO.h:64): the sound side's name for GameStateModuleIO::GameModeOutputInterface,
+        // the 16-byte record {mPreviousState, mCurrentState} the game state publishes (same pattern as the
+        // scoring typedefs above). Readers go through GetCurrentState()->GetGameModeType() / GetGameModeState().
+        typedef BrnGameState::GameStateModuleIO::GameModeOutputInterface GameModeOutputInterface;
         struct UpdateInfo                    { u8 mData[1]; };       // single-byte copy (SetUpdateInfo)
         struct AICarOutputInterface          { u8 mData[0x14E8]; };  // memcpy 0x14E8 (SetAICarOutputInterface)
         // ⭐ GROWN 2026-09-16 from the nominal `u8 mData[4]`: it is EIGHT bytes, and this

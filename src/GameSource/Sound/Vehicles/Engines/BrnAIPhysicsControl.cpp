@@ -326,14 +326,14 @@ void AIPhysicsControl::UpdateStartLineReving( f32 afTimeStep )
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =
         lpInput->GetGameModeInterface();
     CGS_ASSERT_AT( lpGameModeInterface != 0, "lpGameModeInterface", CGS_ARTIST_BRNAIPHYSICSCONTROL_FILE, 517);
-    const s32 liModeState = lpGameModeInterface->miCurrentGameModeState;
+    const BrnGameState::GameStateModuleIO::EGameModeState leState = lpGameModeInterface->GetCurrentState()->GetGameModeState();
 
     PhysicsData& lrData = mProcessedPhysicsData;
 
     if ( meIntroRevingState < E_NIS_REVING_STATE_STARTLINE )              // 0x826CEE80
     {
         meIntroRevingState = E_NIS_REVING_STATE_OFF;
-        if ( liModeState <= 1 )
+        if ( leState <= 1 )
         {
             mEngineDataSet = PickStartLineRevDataSet();
             meIntroRevingState = E_NIS_REVING_STATE_STARTLINE;
@@ -360,7 +360,7 @@ void AIPhysicsControl::UpdateStartLineReving( f32 afTimeStep )
         lrData.mNormalizedRpm.Update( lSample.mfRpm );
         lrData.mGear.Flush( 1 );
 
-        if ( liModeState < 2 )
+        if ( leState < 2 )
             return;
 
         const EngineRevEntry lHandover = UpdateEngRevDataSet( mEngineDataSet, afTimeStep );

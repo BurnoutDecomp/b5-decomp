@@ -289,6 +289,8 @@ struct EffectObject : public EffectBase
 } // namespace CgsSound
 
 #include "GameShared/GameClasses/Sound/Logic/CgsState.h"
+#include "GameShared/GameClasses/Core/CgsAssert.h"                   // CGS_ASSERT_AT (SetMixerInputValue, header-inline)
+#include "GameShared/GameClasses/Numeric/CgsBranchlessOperations.h"  // CgsNumeric::Min / Max (SetMixerInputValue)
 
 namespace CgsSound
 {
@@ -328,6 +330,24 @@ inline f32 EffectBase::GetRWACMixerOutputValue(s32 lSlotIndex, Nicotine::DMixIO:
         }
     }
     return 0.0f;
+}
+
+// DWARF CgsEffectBase.h:810 (assert at :812, ARTIST 0x82680650): the clamped write of a game-side mixer input
+// through the latched DMixIO. Header-inline: ARTIST expands it at most callers and keeps one out-of-line copy
+// (0x82680610) for the rest, so each caller makes its own inline-or-call choice.
+#ifndef CGS_ARTIST_CGSEFFECTBASE_H_FILE
+#define CGS_ARTIST_CGSEFFECTBASE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsEffectBase.h"
+#endif
+inline void EffectBase::SetMixerInputValue(int aiSlot, int aiValue)
+{
+    CGS_ASSERT_AT(aiSlot >= 0 && aiSlot < KI_MAX_SFX_CTLS,
+        "lSlotIndex >= 0 && lSlotIndex < 32",
+            CGS_ARTIST_CGSEFFECTBASE_H_FILE, 812);
+    if (mpDynamicMixIo)
+    {
+        const s32 liClamped = CgsNumeric::Min(CgsNumeric::Max(aiValue, 0), 0x7fff);
+        mpDynamicMixIo->SetDMixInput(aiSlot, liClamped);
+    }
 }
 
 // DWARF CgsEffectBase.h:953, defined in the header below the classes. ARTIST reads the

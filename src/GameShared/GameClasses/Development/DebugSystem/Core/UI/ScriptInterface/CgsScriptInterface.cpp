@@ -184,14 +184,11 @@ namespace CgsDev
                 for (liIndex = 0; liIndex < KI_MAX_ALIASES; ++liIndex)
                 {
                     if (!maAliasTable[liIndex].macAlias[0])
+                    {
+                        lpAlias = &maAliasTable[liIndex];
                         break;
+                    }
                 }
-                if (liIndex >= KI_MAX_ALIASES)
-                {
-                    OutputMessage("Too many aliases");
-                    return false;
-                }
-                lpAlias = &maAliasTable[liIndex];
             }
 
             if (!lpAlias)
