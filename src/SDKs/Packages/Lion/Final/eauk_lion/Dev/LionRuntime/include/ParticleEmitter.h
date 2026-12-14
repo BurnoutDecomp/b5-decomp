@@ -337,6 +337,10 @@ public:
     // Generate is its only caller. RECONSTRUCTED (ParticleEmitter.cpp).
     void Emit(cParticleRandomSeed& arSeed, const cTime& arSpawnTime, const cTime& arTime);
 
+    // DWARF ParticleEmitter.h:52. Link apBucket on as the head of this emitter's bucket list. Emit is its only
+    // caller (ARTIST keeps no out-of-line copy).
+    void BucketInsert(cParticleBucket* pBucket);
+
     // Produce the world transform of the PARENT PARTICLE this sub-emitter follows, by
     // re-simulating it and building an orthonormal basis from its motion. X360 @0x829113E8
     // (175 instructions). RECONSTRUCTED (ParticleEmitter.cpp).

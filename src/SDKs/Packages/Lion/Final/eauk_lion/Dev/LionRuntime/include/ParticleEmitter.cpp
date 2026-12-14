@@ -2573,82 +2573,90 @@ void cParticleEmitter::ParentMatrixCurrentBuild(cMatrix& arOutMatrix,
 // AllocateParticle failed on an existing bucket and ParticleInsert filled a fresh one -- but NOT
 // when AllocateBucket returned null. The `goto`/label shape is reproduced with an early return.
 // ================================================================================================
-void cParticleEmitter::Emit(cParticleRandomSeed& arSeed,
-                            const cTime& arSpawnTime,
-                            const cTime& arTime)
+// DWARF ParticleEmitter.cpp:218 (BucketInsert(pBucket)): the calls are cParticleBucket::SetEmitterNext and
+// cParticleBucket::SetEmitter. ARTIST keeps no copy: Emit expands it (0x82914FB8..0x82914FCC: the old head into
+// the bucket's +8, the bucket into mpBucket +0x200, then the bucket's owner +4).
+void cParticleEmitter::BucketInsert(cParticleBucket* pBucket)
 {
-    ++mEmissionCount;
+    pBucket->SetEmitterNext(mpBucket);
+    mpBucket = pBucket;
+    pBucket->SetEmitter(this);
+}
 
-    cMatrix lMatrix;
-    cVector lvVelocity;   // var_90: the velocity the particle inherits, handed on as it is
-    f32     lfElapsed;
+// DWARF ParticleEmitter.cpp:729..:792 (Emit(aSeed, aTime, lCurrentLocatorTime)): locals lPos :731, lVel :732, lAcc :733,
+// lpBuck :734, lpPrevBuck :735 (no live use), lMat :739, locator :750, lIndex :764 / lbAllocatedParticle :765 in the
+// bucket walk, lIndex :788 in the new-bucket arm; calls cTime::GetTimeDiffSeconds, cVector operator= / * / += /
+// SetW, cMatrix::SetTrans, cParticleBucket::GetEmitterNext, cParticleDescriptor::GetRequiredBucketType,
+// cLionBindings::GetLocator, cParticleLocator::GetVel. The PS3 line table (D47CDC) has the same two arms (743: the
+// parent's matrix, 752: the locator's) ending in lPos += lAcc, the bucket walk calling ParticleInsert (765) and one
+// SpawnSubEmitter(lpBuck, 0, lCurrentLocatorTime) (790) that both the walk's hit and the new bucket reach.
+void cParticleEmitter::Emit(cParticleRandomSeed& aSeed,
+                            const cTime& aTime,
+                            const cTime& lCurrentLocatorTime)
+{
+    cVector lPos;
+    cVector lVel;
+    cVector lAcc;
+    cParticleBucket* lpBuck;
+    cMatrix lMat;
+
+    ++mEmissionCount;
 
     if ((mFlags & KU_FLAG_SUB_EMITTER) != 0)
     {
-        // asm 0x82914D70..0x82914DE0: the parent's current matrix, and its velocity since the
-        // parent was last rebuilt.
-        ParentMatrixCurrentBuild(lMatrix, arSpawnTime, mDt, arTime);
-        lvVelocity = mParentVel;
-        lfElapsed  = static_cast<f32>(arSpawnTime.GetTicks() - mParentTime.GetTicks()) * KF_TICKS_TO_SECONDS;
+        // asm 0x82914D70..0x82914DF4: the parent's current matrix, and its velocity since the parent was last rebuilt.
+        ParentMatrixCurrentBuild(lMat, aTime, mDt, lCurrentLocatorTime);
+        lPos = lMat.wa;
+        lVel = mParentVel;
+        lAcc.x = lVel.x * aTime.GetTimeDiffSeconds(mParentTime);
+        lAcc.y = lVel.y * aTime.GetTimeDiffSeconds(mParentTime);
+        lAcc.z = lVel.z * aTime.GetTimeDiffSeconds(mParentTime);
     }
     else
     {
-        // asm 0x82914DF8..0x82914EA0: the locator's matrix and velocity.
-        const cParticleLocator& lrLocator = *mpBindings->GetpLocator();
-        lMatrix    = lrLocator.GetMat(arTime);
-        lvVelocity = lrLocator.mVel;
-        lfElapsed  = static_cast<f32>(arSpawnTime.GetTicks() - arTime.GetTicks()) * KF_TICKS_TO_SECONDS;
+        // asm 0x82914DF8..0x82914EB0: the locator's matrix and velocity (cParticleLocator::mVel, +0x40).
+        const cParticleLocator& locator = *mpBindings->GetpLocator();
+        lMat = locator.GetMat(lCurrentLocatorTime);
+        lPos = lMat.wa;
+        lVel = locator.mVel;
+        lAcc.x = lVel.x * aTime.GetTimeDiffSeconds(lCurrentLocatorTime);
+        lAcc.y = lVel.y * aTime.GetTimeDiffSeconds(lCurrentLocatorTime);
+        lAcc.z = lVel.z * aTime.GetTimeDiffSeconds(lCurrentLocatorTime);
     }
 
-    // asm 0x82914E94..0x82914ED8 -- the spawn point is the translation advanced along the velocity
-    // (one fmuls and one fadds per lane), with w == 1 (flt_82001C98), written back over the
-    // matrix's own translation row. The velocity itself is left as it is (see the banner).
-    lMatrix.wa.x = lvVelocity.x * lfElapsed + lMatrix.wa.x;
-    lMatrix.wa.y = lvVelocity.y * lfElapsed + lMatrix.wa.y;
-    lMatrix.wa.z = lvVelocity.z * lfElapsed + lMatrix.wa.z;
-    lMatrix.wa.w = 1.0f;
+    // asm 0x82914EA4..0x82914ED8: the spawn point is the translation advanced along the velocity; the matrix's
+    // translation row takes it with w == 1 (SetTrans, 0x82914EDC `stfs` of __real@3f800000 into +0x3C).
+    lPos.x += lAcc.x;
+    lPos.y += lAcc.y;
+    lPos.z += lAcc.z;
+    lMat.SetTrans(lPos.x, lPos.y, lPos.z);
 
-    // asm 0x82914EDC..0x82914F68 -- walk this emitter's bucket list for a free slot.
-    cParticleBucket* lpBucket = mpBucket;
-    for (; lpBucket != 0; lpBucket = lpBucket->GetEmitterNext())
+    for (lpBuck = mpBucket; lpBuck != 0; lpBuck = lpBuck->GetEmitterNext())
     {
-        if (lpBucket->IsFull())
+        u32 lIndex = 0;
+        bool lbAllocatedParticle = ParticleInsert(lpBuck, &lMat, lVel, aTime, aSeed, lIndex, lCurrentLocatorTime);
+        if (lbAllocatedParticle)
         {
-            continue;
+            break;
         }
-
-        u32 luSlot = 0;
-        sParticleNucleus* lpNucleus = 0;
-        cVector* lpVector = 0;
-        cMatrix* lpMatrix = 0;
-        if (!lpBucket->AllocateParticle(luSlot, &lpNucleus, &lpVector, &lpMatrix))
-        {
-            continue;
-        }
-
-        InitialiseParticle(*lpNucleus, lpVector, lpMatrix, lMatrix, lvVelocity, arSeed,
-                           arSpawnTime, arTime);
-        lpBucket->SetLatestBirthTime(arSpawnTime);
-        SpawnSubEmitter(lpBucket, 0, arTime);
-        return;
     }
 
-    // asm 0x82914F6C..0x82914FD0 -- no free slot anywhere: take a fresh bucket and link it on.
-    const cParticleDescriptor& lrDes = *mpDescriptor;
-    cParticleBucket* lpNewBucket =
-        cParticleBucketManager::Instance().AllocateBucket(lrDes.mLodGroup, arSpawnTime,
-                                                          lrDes.GetRequiredBucketType());
-    if (lpNewBucket == 0)
+    if (lpBuck == 0)
     {
-        return;
+        // asm 0x82914F6C..0x82914FD0 -- no free slot anywhere: take a fresh bucket and link it on.
+        lpBuck = cParticleBucketManager::Instance().AllocateBucket(mpDescriptor->mLodGroup, aTime,
+                                                                   mpDescriptor->GetRequiredBucketType());
+        if (lpBuck == 0)
+        {
+            return;
+        }
+        BucketInsert(lpBuck);
+        u32 lIndex = 0;
+        lpBuck->SetEmitter(this);
+        ParticleInsert(lpBuck, &lMat, lVel, aTime, aSeed, lIndex, lCurrentLocatorTime);
     }
 
-    lpNewBucket->SetEmitterNext(mpBucket);
-    mpBucket = lpNewBucket;
-    lpNewBucket->SetEmitter(this);
-    ParticleInsert(lpNewBucket, &lMatrix, lvVelocity, arSpawnTime, arSeed, 0, arTime);
-
-    SpawnSubEmitter(lpNewBucket, 0, arTime);
+    SpawnSubEmitter(lpBuck, 0, lCurrentLocatorTime);
 }
 
 // ================================================================================================
