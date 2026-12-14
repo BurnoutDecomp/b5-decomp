@@ -34,6 +34,7 @@
 #include "GameSource/Gui/Flow/Screen/Components/BrnImageGalleryCarouselItem.h"   // ImageGalleryCarouselItem (the 3 carousel slots)
 
 namespace CgsModule { struct Event; }
+namespace BrnGui { class GuiImageGalleryCollectedDataEvent; }
 
 namespace BrnGui
 {
@@ -91,7 +92,7 @@ namespace BrnGui
         void HandleLoadNotification(const char* lpacComponentName);
         void HandleOverlayComplete(const CgsModule::Event* lpOverlayCompleteEvent);
         void HandleImageInfoEvent(const CgsModule::Event* lpEvent);
-        void HandleCollectedDataEvent(const CgsModule::Event* lpEvent);
+        void HandleCollectedDataEvent(const GuiImageGalleryCollectedDataEvent* lpDataEvent);   // DWARF cpp:1458
 
         EGuiImageCategories GetCurrentCategory();
         // DWARF BrnImageGallery.h:280; ARTIST has no function of that name (every caller inlines it).

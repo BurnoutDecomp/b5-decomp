@@ -170,11 +170,8 @@ void MapIconManager::AddTeamToNetworkRivals()
         if (li8IconType == SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL)
         {
             const EActiveRaceCarIndex leActiveRaceCarIndex = lrIcon.GetActiveRaceCarIndex();
-            CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                       "lePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "lePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
-
+            // The two lePlayerActiveRaceCarIndex asserts are GetCurrentOnlinePlayerTeam's own (BrnGuiCache.h:3664 / :3665,
+            // ARTIST 0x824F50CC / 0x824F50EC).
             const s32 li8PlayerTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(leActiveRaceCarIndex);
             // X360 GsmIO::E_PLAYER_TEAM_START == 0 (E_PLAYER_TEAM_NONE here), GsmIO::E_PLAYER_TEAM_COUNT == 9.
             CGS_ASSERT_AT(li8PlayerTeam >= BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_NONE,

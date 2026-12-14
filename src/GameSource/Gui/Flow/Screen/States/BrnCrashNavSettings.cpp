@@ -379,50 +379,40 @@ namespace BrnGui
     // screen cannot be left.
     void CrashNavSettings::HandleControllerInput(const CgsModule::Event* lpEvent)
     {
-        const CgsGui::GuiEventControllerInputPressed* lpInput =
+        // DWARF cpp:361: the one local is lpControllerEvent; the action id is read from it at each use (ARTIST
+        // reloads `lwz 4(r4)` at 0x824D90F4 and again at 0x824D9170).
+        const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =
             reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
-        const s32 liAction = lpInput->miButtonId;
 
         // The credits cheat: only the four d-pad actions advance (or reset) the stage, and
         // reaching the terminator sets the profile flag. `stbx r30, ...` with r30 == 1.
-        if (liAction >= E_GAMEINPUTACTIONS_GUI_UP &&
-            liAction <= E_GAMEINPUTACTIONS_GUI_RIGHT)
+        if (lpControllerEvent->miButtonId >= E_GAMEINPUTACTIONS_GUI_UP &&
+            lpControllerEvent->miButtonId <= E_GAMEINPUTACTIONS_GUI_RIGHT)
         {
-            const s32 liStage    = miCreditsButtonSequenceStage;
-            const s32 liExpected = KAI_CREDITS_UNLOCK_SEQUENCE[liStage];
-            if (liExpected != KI_CREDITS_SEQUENCE_END)
+            if (KAI_CREDITS_UNLOCK_SEQUENCE[miCreditsButtonSequenceStage] != KI_CREDITS_SEQUENCE_END)
             {
-                miCreditsButtonSequenceStage = (liAction == liExpected) ? (liStage + 1) : 0;
+                if (lpControllerEvent->miButtonId != KAI_CREDITS_UNLOCK_SEQUENCE[miCreditsButtonSequenceStage])
+                {
+                    miCreditsButtonSequenceStage = 0;
+                }
+                else
+                {
+                    ++miCreditsButtonSequenceStage;
+                }
             }
             if (KAI_CREDITS_UNLOCK_SEQUENCE[miCreditsButtonSequenceStage] == KI_CREDITS_SEQUENCE_END)
             {
+                // DWARF's call list names GuiCache::UnlockCredits (BrnGuiCache.h:1610, header-inline); its body is this one
+                // store (ARTIST 0x824D915C..0x824D916C: mpProfile at +0x405C, the byte at +0x1CD14). The member is not declared
+                // on our GuiCache yet: BrnGuiCache.h keeps BrnProgression::Profile incomplete.
                 mpGuiCache->GetProfile()->SetHasUnlockedCredits(true);
             }
         }
 
-        switch (liAction)
+        switch (lpControllerEvent->miButtonId)
         {
-        case E_GAMEINPUTACTIONS_GUI_START:
-        case E_GAMEINPUTACTIONS_GUI_CANCEL:
-        {
-            // ⭐ THE RESUME, in the console's own order: the state event FIRST, then the
-            // two records that restart the simulation, then the "screen done" marker.
-            SendStateEvent("GO_BACK");                 // CN_SETTINGS(8) -> INGAME(4)
-
-            CgsGui::GuiEventNetworkSuspension lResume;
-            lResume.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-            mpStateInterface->OutputGuiEvent(lResume);
-
-            GuiEventActivateCrashNav lActivate;  // <- THE UNPAUSE
-            lActivate.muActivate = 1u;
-            lActivate.muParam = 0;
-            mpStateInterface->OutputGuiEvent(lActivate);   // {8, 191, 12} + payload, channel 40
-
-            CgsGui::GuiEvent<KI_EVENT_SCREEN_CLOSED_533> lDone;
-            mpStateInterface->OutputGuiEvent(lDone);
-            break;
-        }
-
+        // The case groups follow ARTIST's jump-table layout (ids 45..55 at 0x824D9198): the two shoulder arms at
+        // 0x824D91C4 / 0x824D91DC, then the START / CANCEL group at 0x824D91F4, then the default at 0x824D925C.
         case E_GAMEINPUTACTIONS_GUI_LSHOULDER:
             SendStateEvent("TOGGLE_LEFT");             // CN_SETTINGS(8) -> CN_D_DETAIL(111)
             break;
@@ -431,13 +421,34 @@ namespace BrnGui
             SendStateEvent("TOGGLE_RIGHT");            // CN_SETTINGS(8) -> ON_PLAY(12)
             break;
 
+        case E_GAMEINPUTACTIONS_GUI_START:
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
+        {
+            // ⭐ THE RESUME, in the console's own order: the state event FIRST, then the
+            // two records that restart the simulation, then the "screen done" marker.
+            SendStateEvent("GO_BACK");                 // CN_SETTINGS(8) -> INGAME(4)
+
+            CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+            lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+            mpStateInterface->OutputGuiEvent(lSuspensionEvent);
+
+            GuiEventActivateCrashNav lActivateCrashNav;  // <- THE UNPAUSE
+            lActivateCrashNav.muActivate = 1u;
+            lActivateCrashNav.muParam = 0;
+            mpStateInterface->OutputGuiEvent(lActivateCrashNav);   // {8, 191, 12} + payload, channel 40
+
+            CgsGui::GuiEvent<KI_EVENT_SCREEN_CLOSED_533> lDone;
+            mpStateInterface->OutputGuiEvent(lDone);
+            break;
+        }
+
         default:
             if (meState != E_STATE_MAIN)
             {
                 break;
             }
 
-            switch (liAction)
+            switch (lpControllerEvent->miButtonId)
             {
             case E_GAMEINPUTACTIONS_GUI_UP:
                 mMenuComponent.HighlightPrevious();    // menu vtable +0x38
@@ -454,15 +465,15 @@ namespace BrnGui
                 {
                 case KI_MENU_ROW_PROFILE:
                     if (XUserGetSigninState(
-                            static_cast<DWORD>(mpGuiCache->GetActiveControllerIndex())) != eXUserSigninState_NotSignedIn)
-                    {
-                        SendStateEvent("TO_PROFILE");
-                    }
-                    else
+                            static_cast<DWORD>(mpGuiCache->GetActiveControllerIndex())) == eXUserSigninState_NotSignedIn)
                     {
                         GuiOverlayRequest lWire;
                         lWire.Construct("PRONoSaveLd");
                         mpStateInterface->OutputGuiEvent(lWire);
+                    }
+                    else
+                    {
+                        SendStateEvent("TO_PROFILE");
                     }
                     break;
 
@@ -474,17 +485,18 @@ namespace BrnGui
                     SendStateEvent("TO_TRAX");
                     break;
 
+                case KI_MENU_ROW_COLOUR:
+                    SendStateEvent("TO_COLOUR");
+                    break;
+
                 case KI_MENU_ROW_CREDITS:
                     // The row is disabled while the flag is clear, so this second guard is
-                    // the console's belt-and-braces; kept.
+                    // the console's belt-and-braces; kept. (ARTIST lays the arms out PROFILE, OPTIONS, TRAX,
+                    // COLOUR, CREDITS, ACCOUNT_MAN, SPONSOR_CODE: jump table 0x824D92A8, arms 0x824D92C4..0x824D9398.)
                     if (mbCreditsUnlockedOnEnter)
                     {
                         SendStateEvent("TO_CREDITS");
                     }
-                    break;
-
-                case KI_MENU_ROW_COLOUR:
-                    SendStateEvent("TO_COLOUR");
                     break;
 
                 case KI_MENU_ROW_ACCOUNT_MAN:

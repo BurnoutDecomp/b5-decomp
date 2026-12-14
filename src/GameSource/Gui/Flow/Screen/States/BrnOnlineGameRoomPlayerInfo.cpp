@@ -1630,7 +1630,7 @@ namespace BrnGui
                 HandleControllerInputPressedMapSubState(lpEvent);
                 break;
             case E_SUBSTATE_CHALLENGES:
-                HandleControllerInputChallengesSubState(lpEvent);
+                HandleControllerInputChallengesSubState(static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent));
                 break;
             case E_SUBSTATE_SECURITY_OPTIONS:
                 HandleControllerInputSecurityOptionsSubState(lpEvent);
@@ -5296,14 +5296,11 @@ namespace BrnGui
     }
 
     // ------------------------------------------------------------ HandleControllerInputChallengesSubState
-    void OnlineGameRoomPlayerInfo::HandleControllerInputChallengesSubState(const CgsModule::Event* lpEvent)
+    void OnlineGameRoomPlayerInfo::HandleControllerInputChallengesSubState(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent)
     {
-        // The header-stripped GuiEventControllerInputPressed payload: pad id, action id.
-        const s32 liAction = reinterpret_cast<const s32*>(lpEvent)[1];
-
         bool lbListChanged = false;
 
-        switch (liAction)
+        switch (lpControllerEvent->miButtonId)
         {
             case E_GAMEINPUTACTIONS_GUI_UP:
                 lbListChanged = mChallengeListComponent.HighlightPrevious();

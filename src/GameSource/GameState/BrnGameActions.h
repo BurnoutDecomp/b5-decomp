@@ -4341,7 +4341,10 @@ CGS_STATIC_ASSERT((sizeof(ImageGalleryCountAction) == 8), "gallery-count action 
 struct ImageGalleryDataAction : public GameAction<E_ACTION_IMAGE_GALLERY_DATA_ACTION>
 {
     EImageGalleryType      meImageType;                         // +0x00
-    CgsContainers::FastBitArray<30> mActiveBitArray;             // +0x08 (one u64 field)
+    // DWARF declares FastBitArray<30> (PS3); the X360 gallery holds 20 images (ImageGalleryState::KI_MAX_IMAGES) and
+    // its inlined IsBitSet streams "max bits: 20" (ARTIST 0x8248B8F8, count 0x14), so the record the GUI event copies
+    // this field into is FastBitArray<20> (still one u64 field).
+    CgsContainers::FastBitArray<20> mActiveBitArray;             // +0x08 (one u64 field)
 };
 CGS_STATIC_ASSERT((offsetof(ImageGalleryDataAction, mActiveBitArray) == 8),
               "gallery-data bit array follows the four-byte enum and four-byte alignment gap");

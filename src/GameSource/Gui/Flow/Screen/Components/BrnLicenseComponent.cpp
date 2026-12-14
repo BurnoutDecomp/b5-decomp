@@ -457,8 +457,12 @@ namespace BrnGui
         case E_LICENSE_UPGRADING_ADDING_REQUIRED_WINS:
             if (mfTimeToNextWinIncrement <= 0.0f)
             {
-                const s32 liRequiredWins = mpGuiCache->GetLicencePointsToNextRank();
-                if (liRequiredWins == 1)
+                // DWARF cpp:454..:489 locals (lacNewText / liRemainingWinsRequired / lacUpgradeString, then the
+                // parameter arrays lpcParameterText / leParamType). ARTIST 0x8243C2B0 picks the string by mbAtTopRank
+                // before the SnPrintf, only on the plural arm.
+                char lacNewText[128];
+                s32 liRemainingWinsRequired = mpGuiCache->GetLicencePointsToNextRank();
+                if (liRemainingWinsRequired == 1)
                 {
                     // NOTE the console's own asymmetry: the SINGULAR branch tests
                     // miCurrentRank == KI_MAX_RANK, the plural branch tests mbAtTopRank.
@@ -469,30 +473,28 @@ namespace BrnGui
                 }
                 else
                 {
-                    char lacWins[128];
-                    CgsCore::SnPrintf(lacWins, 128, "%d", liRequiredWins);
-                    lacWins[127] = 0;
+                    const char* lacUpgradeString = mbAtTopRank ? KAC_ELITE_UPGRADE_STRINGID : KAC_UPGRADE_STRINGID;
+                    CgsCore::SnPrintf(lacNewText, 128, "%d", liRemainingWinsRequired);
+                    lacNewText[127] = 0;
 
-                    const char* lapacParams[1] = { lacWins };
-                    const CgsLanguage::LanguageManager::ParameterFormatType laeFormats[1] =
-                        { KE_FORMAT_PARAM_WINS };
-                    mNextRankTextField.SetLocalisedText(
-                        mbAtTopRank ? KAC_ELITE_UPGRADE_STRINGID : KAC_UPGRADE_STRINGID,
-                        KE_FORMAT_ID_LOOKUP, 1, lapacParams, laeFormats);
+                    const char* lpcParameterText[1] = { lacNewText };
+                    CgsLanguage::LanguageManager::ParameterFormatType leParamType = KE_FORMAT_PARAM_WINS;
+                    mNextRankTextField.SetLocalisedText(lacUpgradeString, KE_FORMAT_ID_LOOKUP, 1,
+                                                        lpcParameterText, &leParamType);
                 }
 
                 UpdateDirt();
 
-                if (miWinsInCurrentRank != 0)
-                {
-                    mfTimeToNextWinIncrement += mfRequiredWinsTickUpRate;
-                    --miWinsInCurrentRank;
-                }
-                else
+                if (miWinsInCurrentRank == 0)
                 {
                     SetState("upgradedIdle");
                     mbHiding              = false;
                     meCurrentLicenseState = E_LICENSE_UPGRADING_DONE;
+                }
+                else
+                {
+                    mfTimeToNextWinIncrement += mfRequiredWinsTickUpRate;
+                    --miWinsInCurrentRank;
                 }
             }
             // The console subtracts the frame step AFTER the branch, unconditionally.

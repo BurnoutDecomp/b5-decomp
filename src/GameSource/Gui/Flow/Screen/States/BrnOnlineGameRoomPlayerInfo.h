@@ -55,6 +55,7 @@
 // ===================================================================================
 
 #include "types.hpp"
+namespace CgsGui { class GuiEventControllerInputPressed; }
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h" // CgsGui::sResourceTuple
 #include "GameSource/Gui/Flow/Screen/States/BrnCrashNavMap.h"          // BrnGui::CrashNavMap (base) + AnimationComponent stopgap
 #include "GameSource/Gui/Flow/Screen/States/BrnCrashNavOptions.h"      // BrnGui::CrashNavOptionsData (by value)
@@ -206,7 +207,7 @@ namespace BrnGui
         bool ShouldShowButton();                                     // cpp:1757 (BrnSelectableGroup.h TU)
         void HandleControllerInputPauseSubState(const CgsModule::Event* lpEvent);      // cpp:1693 (BrnSelectableGroup.h TU)
         void HandleControllerInputPressedMapSubState(const CgsModule::Event* lpEvent); // cpp:2238 (CgsStrStream.h TU)
-        void HandleControllerInputChallengesSubState(const CgsModule::Event* lpEvent); // cpp:1779 (ChallengeList.h TU)
+        void HandleControllerInputChallengesSubState(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent); // cpp:1779 (ChallengeList.h TU)
         void HandleLaunchingEvent(const CgsModule::Event* lpEvent);  // cpp:2547 (BrnGuiEventTypeDefs.h TU)
         void HandleLeavingGameFailedEvent(const CgsModule::Event* lpEvent);   // cpp:2451 (DWARF: const GuiEventNetworkLeavingGameFailed*)
         void HandlePerformOnlinePauseOption(const CgsModule::Event* lpEvent); // cpp:3016 (DWARF: const GuiEventPerformOnlinePauseOption*)

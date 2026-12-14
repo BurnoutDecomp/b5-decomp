@@ -3758,6 +3758,15 @@ struct GuiCarSelectionRequest : public CgsGui::GuiEvent<409>
 };
 CGS_STATIC_ASSERT((sizeof(GuiCarSelectionRequest) == 2), "X360 GUI 409 payload is two bytes");
 
+// DWARF BrnGuiEventTypeDefs.h:4707 `struct BrnGui::GuiPlayerCarColourRequest : public GuiEvent<406>` with the one
+// CgsID member mCarId (h:4709) and no constructor. The PS3 -> X360 shift is +5 here as for GuiCarSelectionRequest
+// (404 -> 409) and GuiCarSelectionEvent (407 -> 412), so the X360 id is 411: CarSelectLivery::SetupComponents (DWARF
+// cpp:594, local lPlayerEvent) and SetupCar post it as { 8, 411, 16, mCarId } on channel 40 (ARTIST 0x824C8734 / 0x824C873C).
+struct GuiPlayerCarColourRequest : public CgsGui::GuiEvent<411>
+{
+    CgsID mCarId;   // +0x10 (DWARF h:4709)
+};
+
 // DWARF BrnGuiEventTypeDefs.h:6477: GuiEvent<124> on the PS3, 126 on the X360 (+2, as GuiEventOnlineAccountSettings
 // 123 -> 125). CrashNavAccountManagement::ApplyAndSaveSettings (DWARF cpp:867, local lUpdateEvent) posts it as
 // { 3, 126, 12, EA, partners, telemetry } on channel 40.

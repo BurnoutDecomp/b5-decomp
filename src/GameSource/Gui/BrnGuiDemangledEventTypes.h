@@ -662,7 +662,9 @@ namespace BrnGui
     {
     public:
         BrnGameState::GameStateModuleIO::EImageGalleryType meImageGalleryImageType; // +0x00
-        CgsContainers::FastBitArray<30>                    mActiveBitArray;          // +0x08
+        // DWARF h:6239 declares FastBitArray<30> (PS3); ARTIST's inlined IsBitSet in HandleCollectedDataEvent streams
+        // "max bits: 20" (0x8248B900 li r5,0x14) and its loop runs to 20.
+        CgsContainers::FastBitArray<20>                    mActiveBitArray;          // +0x08
         s32 GetEventType() const { return 522; }
     };
     CGS_STATIC_ASSERT((offsetof(GuiImageGalleryCollectedDataEvent, mActiveBitArray) == 8),

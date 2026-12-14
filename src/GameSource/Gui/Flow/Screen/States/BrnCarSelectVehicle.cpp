@@ -1353,53 +1353,47 @@ namespace BrnGui
     // ---- SetTicker @ 0x824C9BC8 ----------------------------------------------------
     // Clear whatever the ticker is showing, then post the car's blurb line: the unlocked
     // form for a car the player can pick, the "how to win it" form otherwise.
-    void CarSelectVehicle::SetTicker(CgsID lCarId)
+    // DWARF cpp:1063..:1072: lParentCarId, lacCarNameId[13], lacCarBlurbStringId[32], lTickerMessage, lpVehicleData
+    // (:1067) and lClearMessage; the lookup is the header-inline VehicleList::GetVehicleData(CgsID) with its assert
+    // (cpp:1082, ARTIST 0x824C9C48 / 0x43A) and no entry guard: ARTIST dereferences lpVehicleData after the assert.
+    void CarSelectVehicle::SetTicker(const CgsID lCarId)
     {
+        CgsID lParentCarId = lCarId;   // DWARF :1063; ARTIST copies the parameter before the lookup (0x824C9C18)
+
         // cpp:1074 -- the console's assert, RESTORED 2026-08-02 (LIST guard retired).
         CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 1074);   // cpp:1074
 
-        const s32 liVehicleIndex = mpVehicleList->GetVehicleIndex(lCarId);
-        const BrnResource::VehicleListEntry* lpVehicleData =
-            (liVehicleIndex < 0) ? 0 : mpVehicleList->GetVehicleData(liVehicleIndex);
-        // cpp:1082 -- the console's assert on the ENTRY. Still suppressed: the id it is handed
-        // comes from a stand-in producer (shape (b) in BrnCarSelectVehicle.h).
+        const BrnResource::VehicleListEntry* lpVehicleData = mpVehicleList->GetVehicleData(lCarId);
+        CGS_ASSERT_AT(lpVehicleData != 0, "lpVehicleData", CGS_ARTIST_FILE, 1082);   // cpp:1082
 
-        {
-            GuiEventTickerClearMessages lTickerClear;
-            lTickerClear.mbForceFadeOut = true;
-            lTickerClear.mbDeleteChallengeMessages = false;
-            mpStateInterface->OutputGuiEvent(lTickerClear);
-        }
+        GuiEventTickerClearMessages lClearMessage;
+        lClearMessage.mbForceFadeOut = true;
+        lClearMessage.mbDeleteChallengeMessages = false;
+        mpStateInterface->OutputGuiEvent(lClearMessage);
 
-        // ⚠️ ENTRY guard (shape (b) in BrnCarSelectVehicle.h). The console dereferences
-        // lpVehicleData unconditionally below.
-        if (lpVehicleData == 0)
-            return;
-
-        GuiEventTickerCustomMessage lTicker;
-        lTicker.Construct(false, false, true, false);
+        GuiEventTickerCustomMessage lTickerMessage;
+        lTickerMessage.Construct(false, false, true, false);
 
         // A livery variant advertises its PARENT car's blurb.
-        CgsID lBlurbCarId = lCarId;
-        const u8 luLiveryType = lpVehicleData->GetLiveryType();
-        if (luLiveryType == 1 || luLiveryType == 3 || luLiveryType == 4)
-            lBlurbCarId = lpVehicleData->GetParentId();
+        if (lpVehicleData->IsLiveryColour())
+            lParentCarId = lpVehicleData->GetParentId();
 
-        char lacCarId[16];
-        CgsIDConvertToString(lBlurbCarId, lacCarId);
+        char lacCarNameId[13];
+        CgsIDConvertToString(lParentCarId, lacCarNameId);
 
-        char lacBlurbKey[32];
-        CgsCore::SPrintf(lacBlurbKey, 31,
-                         IsCarSelectable(lBlurbCarId) ? "CAR_BLURB_%s" : "CAR_BLURB_TO_WIN_%s",
-                         lacCarId);
-        lacBlurbKey[31] = 0;
+        char lacCarBlurbStringId[32];
+        if (IsCarSelectable(lParentCarId))
+            CgsCore::SPrintf(lacCarBlurbStringId, 31, "CAR_BLURB_%s", lacCarNameId);
+        else
+            CgsCore::SPrintf(lacCarBlurbStringId, 31, "CAR_BLURB_TO_WIN_%s", lacCarNameId);
+        lacCarBlurbStringId[31] = 0;
 
         // Format type 2 == CgsLanguage::LanguageManager::E_FORMAT_MINUTES_SECONDS_HUNDREDTHS
         // in the parameter-format enum, but the ticker consumer uses the same word as its own
         // string-kind selector; the X360 literal is 2 and it is passed straight through.
-        lTicker.AddString(lacBlurbKey, 2);
+        lTickerMessage.AddString(lacCarBlurbStringId, 2);
 
-        mpStateInterface->OutputGuiEvent(lTicker);
+        mpStateInterface->OutputGuiEvent(lTickerMessage);
     }
 
     // ---- TriggerSound @ 0x824CA0F8 -------------------------------------------------

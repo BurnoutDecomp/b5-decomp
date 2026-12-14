@@ -23,6 +23,8 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptInterpolatorComponent.cpp"
 #include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"   // BrnFlapt::FileRef
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
+#include "rw/math/vpu/vector2_operation.h"                   // vpu::operator+ / - / * on Vector2 (SetProportion)
+#include "rw/math/vpu/vector4_operation.h"                   // vpu::operator+ / - / * on Vector4 (SetProportion)
 
 namespace BrnGui
 {
@@ -107,15 +109,8 @@ namespace BrnGui
         {
             mfCurrentProportion = lfNewProportion;
 
-            __vector4 lScalar = __vspltisw(0);
-            lScalar.x = lfNewProportion;
-            const __vector4 lT = __vspltw(lScalar, 0);
-            Vector4 lv4Colour(__vmaddfp(__vsubfp(mv4EndColour.GetVector(), mv4StartColour.GetVector()), lT, mv4StartColour.GetVector()));
-            mControlledMovieClip.SetColourScale(lv4Colour);
-
-            Vector2 lv2Scale;
-            lv2Scale.mV = __vmaddfp(__vsubfp(mv2EndScale.mV, mv2StartScale.mV), lT, mv2StartScale.mV);
-            mControlledMovieClip.SetSizeScale(lv2Scale);
+            mControlledMovieClip.SetColourScale(mv4StartColour + (mv4EndColour - mv4StartColour) * lfNewProportion);
+            mControlledMovieClip.SetSizeScale(mv2StartScale + (mv2EndScale - mv2StartScale) * mfCurrentProportion);   // ARTIST 0x8242DD98 reloads the member (lfs 0x60)
         }
     }
 }

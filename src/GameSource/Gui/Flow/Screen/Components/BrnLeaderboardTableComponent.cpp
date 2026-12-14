@@ -38,21 +38,25 @@ namespace BrnGui
     };
 
     // @ 0x824190B0
-    void LeaderboardTableComponent::Construct(const char* lpacName,
+    // DWARF cpp:54 / :55: liCounter and lacColumnName[64]; the accessors it names (StateInterface::GetAccessPointers,
+    // GuiAccessPointers::GetGuiCache, GuiCache::GetWorldDataController) are header-inline and carry their own asserts
+    // (CgsGuiStateInterface.h:344, CgsGuiShared.h:201, BrnGuiCache.h:2324: ARTIST 0x82419148 / 0x82419178 / 0x824191A8).
+    void LeaderboardTableComponent::Construct(const char* lacName,
                                               CgsGui::StateInterface* lpStateInterface,
-                                              const char* lpacParentName)
+                                              const char* lacParentName)
     {
-        CgsGui::GuiComponent::Construct(lpacName, lpStateInterface, lpacParentName);
+        CgsGui::GuiComponent::Construct(lacName, lpStateInterface, lacParentName);
 
         // Construct each child column as "Column_<n>", parented under this component's name and
         // sharing its state interface (the X360 calls the column's virtual Construct through its
         // vtable; each maColumns[n] is a concrete LeaderboardColumnComponent).
-        for (s32 liColumn = 0; liColumn < KI_MAX_COLUMNS; ++liColumn)
+        s32 liCounter;
+        for (liCounter = 0; liCounter < KI_MAX_COLUMNS; ++liCounter)
         {
-            char lacColumnName[128];
-            CgsCore::SPrintf(lacColumnName, 64, KAC_COLUMN_NAME_TEMPLATE, liColumn);
+            char lacColumnName[64];
+            CgsCore::SPrintf(lacColumnName, 64, KAC_COLUMN_NAME_TEMPLATE, liCounter);
             lacColumnName[63] = 0;
-            maColumns[liColumn].Construct(lacColumnName, mpStateInterface, macName);
+            maColumns[liCounter].Construct(lacColumnName, mpStateInterface, macName);
         }
 
         miColumnsUsed = 0;
@@ -61,17 +65,8 @@ namespace BrnGui
         miLocalPlayer = -1;
 
         // Walk state interface -> access pointers -> gui cache -> world-data controller and cache
-        // the vehicle list. The X360 inlines each accessor's non-null assert into this body.
-        CgsGui::GuiAccessPointers* lpAccessPointers = mpStateInterface->GetAccessPointers();
-        CGS_ASSERT(lpAccessPointers != 0, "mpAccessPointers != NULL");
-
-        BrnGui::GuiCache* lpGuiCache = lpAccessPointers->GetGuiCache();
-        CGS_ASSERT(lpGuiCache != 0, "mpGuiCache");
-
-        BrnGui::WorldDataController* lpWorldDataController = lpGuiCache->GetWorldDataController();
-        CGS_ASSERT(lpWorldDataController != 0, "mpWorldDataController");
-
-        mpVehicleList = lpWorldDataController->GetVehicleList();
+        // the vehicle list.
+        mpVehicleList = mpStateInterface->GetAccessPointers()->GetGuiCache()->GetWorldDataController()->GetVehicleList();
         CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 71);
     }
 

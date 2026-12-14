@@ -257,7 +257,7 @@ namespace BrnGui
         // ---- data members: DWARF BrnFriendsList.h:132 order and names (the X360 offsets each
         // one lands on are the ones the ARTIST bodies use; widths follow the DWARF types) ----
         EShortcutOptions maeAvailableShortcutOptions[E_SHORTCUT_OPTIONS_COUNT]; // +0x00C (DWARF h:383; sentinel COUNT)
-        s32   maeAvailableShortcutBranchOptions[3];                 // +0x060 EShortcutBranchOptions[3] (Construct seeds 15)
+        EShortcutBranchOptions maeAvailableShortcutBranchOptions[3];   // +0x060 (DWARF h:249; Construct seeds COUNT = 15)
         static const s32 KI_MAX_CHALLENGES_FOR_EACH_PLAYER_COUNT = 256;   // DWARF h:341
         CgsID maChallengesAvailable[KI_MAX_CHALLENGES_FOR_EACH_PLAYER_COUNT];   // +0x070 ((idx+14)*8 addressing)
         s32   miPlayerCount;                                        // +0x870 (SetGuiCachePointer: cache +0xAC74)
@@ -274,7 +274,8 @@ namespace BrnGui
         bool  mbCanSendInvites;                                     // +0x899 (poked inline by RaceMainHudState/FBurnMainHudState)
         s32   meDataCollectionState;                                // +0x89C EDataCollection: 0 wait-number / 1 wait-data / 2 running
         FriendsListEntry maEntries[KI_VISIBLE_ROWS];                // +0x8A0 (stride 0x98)
-        BrnFlapt::TextFieldRef mBranchTextfields[3];                // +0xB98 ("branchOptionOne_txt" chain)
+        static const s32 KI_NUM_BRANCHES = 3;                       // DWARF h:340
+        BrnFlapt::TextFieldRef mBranchTextfields[KI_NUM_BRANCHES];  // +0xB98 ("branchOptionOne_txt" chain)
         BrnFlapt::TextFieldRef mListTitleTextfield;                 // +0xBBC ("listTitle_mc"/"listTitle_txt")
         // Prepare @0x8242B188 binds these in this order, which pins each one by its apt name:
         //   @0x8242B3A0  mAptRef.FindChildMovieClip("branch_mc")                        -> +0xBC8

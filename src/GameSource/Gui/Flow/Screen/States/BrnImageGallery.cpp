@@ -438,7 +438,8 @@ namespace BrnGui
                 }
 
                 case KI_EVENT_COLLECTED_DATA:
-                    HandleCollectedDataEvent(lpEvent);
+                    // DWARF types the handler's parameter as the event record (the queue hands out a CgsModule::Event base).
+                    HandleCollectedDataEvent(static_cast<const GuiImageGalleryCollectedDataEvent*>(lpEvent));
                     break;
 
                 case KI_EVENT_IMAGE_LOAD_DONE:
@@ -837,28 +838,28 @@ namespace BrnGui
 
     // Mirror the gallery's occupancy bits onto the overview strip (dirtying every slot whose
     // used flag changes), dirty the strip, then count the images for that category.
-    void ImageGalleryState::HandleCollectedDataEvent(const CgsModule::Event* lpEvent)
+    // DWARF cpp:1458..:1461: the parameter is the typed record, the locals are liIndex and liImageCount.
+    void ImageGalleryState::HandleCollectedDataEvent(const GuiImageGalleryCollectedDataEvent* lpDataEvent)
     {
-        const CollectedDataPayload* lpData = reinterpret_cast<const CollectedDataPayload*>(lpEvent);
-
-        s32 liCollected = 0;
-        for (s32 liSlot = 0; liSlot < KI_MAX_IMAGES; ++liSlot)
+        s32 liIndex;
+        s32 liImageCount = 0;
+        for (liIndex = 0; liIndex < KI_MAX_IMAGES; ++liIndex)
         {
             // The console's inlined range check streams "Index " << i << " is out of range
             // (max bits: " << 20; the loop bound keeps it unreachable.
-            if (lpData->mActiveBitArray.IsBitSet(static_cast<u32>(liSlot)))
+            if (lpDataEvent->mActiveBitArray.IsBitSet(static_cast<u32>(liIndex)) == true)
             {
-                maCarouselOverviewSelectable[liSlot].SetUsed(true);
-                ++liCollected;
+                maCarouselOverviewSelectable[liIndex].SetUsed(true);
+                ++liImageCount;
             }
             else
             {
-                maCarouselOverviewSelectable[liSlot].SetUsed(false);
+                maCarouselOverviewSelectable[liIndex].SetUsed(false);
             }
         }
         mCarouselOverviewSelectableGroup.SetDirty();
 
-        SetupCountForCategory(GetGuiCategoryFromGsmIOEnum(lpData->meImageGalleryImageType), liCollected);
+        SetupCountForCategory(GetGuiCategoryFromGsmIOEnum(lpDataEvent->meImageGalleryImageType), liImageCount);
     }
 
     // The currently highlighted image category (0..3): the category group's highlight
@@ -975,9 +976,11 @@ namespace BrnGui
     {
         switch (leImageGalleryType)
         {
-            case GameStateModuleIO::E_IMAGE_GALLERY_TYPE_ROAD_RULE_MUGSHOT: return E_GUI_IMAGE_CATEGORIES_RULEBREAKER;
-            case GameStateModuleIO::E_IMAGE_GALLERY_TYPE_VICTORY_MUGSHOT:   return E_GUI_IMAGE_CATEGORIES_PHOTO_FINISH;
             case GameStateModuleIO::E_IMAGE_GALLERY_TYPE_MUGSHOT:           return E_CUI_IMAGE_CATEGORIES_MUGSHOTS;
+            case GameStateModuleIO::E_IMAGE_GALLERY_TYPE_VICTORY_MUGSHOT:   return E_GUI_IMAGE_CATEGORIES_PHOTO_FINISH;
+            case GameStateModuleIO::E_IMAGE_GALLERY_TYPE_ROAD_RULE_MUGSHOT: return E_GUI_IMAGE_CATEGORIES_RULEBREAKER;
+            case GameStateModuleIO::E_IMAGE_GALLERY_TYPE_PAYBACK_MUGSHOT:   return E_GUI_IMAGE_CATEGORIES_TAKEDOWNS;
+            case GameStateModuleIO::E_IMAGE_GALLERY_TYPE_FREEBURN_MUGSHOT:  return E_GUI_IMAGE_CATEGORIES_TAKEDOWNS;
             default:                                                        return E_GUI_IMAGE_CATEGORIES_TAKEDOWNS;
         }
     }

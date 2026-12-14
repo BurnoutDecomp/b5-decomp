@@ -593,15 +593,6 @@ namespace BrnGui
 
         // ---- out-queue wire records --------------------------------------------------
 
-        // The car-selection trigger SetupComponents and SetupCar both post:
-        // { 8, 411, 16, <pad>, CgsID }, channel 40, 24 bytes.
-        struct GuiCarSelectTriggerWire411 : public CgsGui::GuiEvent<411>
-        {
-            CgsID mCarId;     // +0x10
-            GuiCarSelectTriggerWire411()
-                : mCarId(0) {}
-        };
-
         // The player-car-colour command SendPlayerCarColourEvent posts:
         // { 8, 416, 12, u32 paintFinishIndex, u32 colourIndex }, channel 40, 20 bytes.
         //
@@ -628,26 +619,32 @@ namespace BrnGui
     // ================================================================================
 
     // ---- SetupComponents @ 0x824C8240 ----------------------------------------------
+    // Written on DWARF's _compile locals (BrnCarSelectLivery.cpp:466..:594): lpGuiCache, lpcLiveryOptionLabels, lLiveryIds,
+    // luCurrentCarIndex, luLiveryCarIndex, lpVehicleData / lpSelectable (loop block), lpVehicleListEntryGamePlayData
+    // (:478), lpcPaintFinishOptionLabels, lPaintFinishIds and lPlayerEvent. ARTIST has no entry guard and no clearing of
+    // lLiveryIds (no store loop between 0x824C83B4 and 0x824C83F8); the car lookups are the header-inline
+    // VehicleList::GetVehicleData(CgsID) (VehicleList.h:109), the shape ARTIST expands at 0x824C82E0 and 0x824C83F8.
     void CarSelectLivery::SetupComponents()
     {
         CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 464);   // cpp:464
-        CGS_ASSERT_AT(mpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 467);         // cpp:467
+
+        GuiCache* lpGuiCache = GetGuiCache();
+        CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 467);         // cpp:467
 
         // The whole car-modification surface is suppressed when the flow has already shown
         // its car-select transition, or when this car has nothing to modify (one livery and
         // no repaint). In that mode the screen is a pure "press A to continue" confirmation --
         // which is exactly the Junkyard starter-car case.
-        if (mpGuiCache->GetCarSelectTransitionAlreadyShown())
+        if (lpGuiCache->GetCarSelectTransitionAlreadyShown())
         {
             mbDisableCarModifyInteraction = true;
         }
 
         if (muNumUnlockedLiveryCars <= 1u)
         {
-            const s32 liIndex = mpVehicleList->GetVehicleIndex(mCurrentSetupInfo.mCarId);
-            const BrnResource::VehicleListEntry* lpEntry =
-                (liIndex < 0) ? 0 : mpVehicleList->GetVehicleData(liIndex);
-            if (!CanCarBePainted(lpEntry->GetGamePlayData()))
+            const BrnResource::VehicleListEntry* lpVehicleData = mpVehicleList->GetVehicleData(mCurrentSetupInfo.mCarId);
+            const BrnResource::VehicleListEntryGamePlayData* lpVehicleListEntryGamePlayData = lpVehicleData->GetGamePlayData();
+            if (!CanCarBePainted(lpVehicleListEntryGamePlayData))
             {
                 mbDisableCarModifyInteraction = true;
             }
@@ -656,7 +653,7 @@ namespace BrnGui
         CarSelectMain::SetupCarNameComponent(mCurrentSetupInfo.mCarId);
 
         // The eight livery option labels, built on the stack exactly as the console does.
-        const char* lapacLiveryOptions[KI_MAX_LIVERIES_PER_MODEL] =
+        const char* lpcLiveryOptionLabels[KI_MAX_LIVERIES_PER_MODEL] =
         {
             "$LIVERY_0", "$LIVERY_1", "$LIVERY_2", "$LIVERY_3",
             "$LIVERY_4", "$LIVERY_5", "$LIVERY_6", "$LIVERY_7",
@@ -664,49 +661,39 @@ namespace BrnGui
 
         mCarSelector.SetupTextSelection(static_cast<s32>(muNumUnlockedLiveryCars), true, 0, 0);
 
-        u64 lau64LiveryIds[KI_MAX_LIVERIES_PER_MODEL];
-        std::memset(lau64LiveryIds, 0, sizeof(lau64LiveryIds));
+        u64 lLiveryIds[KI_MAX_LIVERIES_PER_MODEL];
 
-        u32 luHighlightSlot = 0;
-        for (u32 luLivery = 0; luLivery < muNumUnlockedLiveryCars; ++luLivery)
+        u32 luLiveryCarIndex = 0;
+        for (u32 luCurrentCarIndex = 0; luCurrentCarIndex < muNumUnlockedLiveryCars; ++luCurrentCarIndex)
         {
-            const s32 liIndex = mpVehicleList->GetVehicleIndex(maUnlockedLiveryCars[luLivery]);
-            const BrnResource::VehicleListEntry* lpVehicleData =
-                (liIndex < 0) ? 0 : mpVehicleList->GetVehicleData(liIndex);
+            const BrnResource::VehicleListEntry* lpVehicleData = mpVehicleList->GetVehicleData(maUnlockedLiveryCars[luCurrentCarIndex]);
             CGS_ASSERT_AT(lpVehicleData != 0, "lpVehicleData", CGS_ARTIST_FILE, 508);   // cpp:508
 
-            lau64LiveryIds[luLivery] = luLivery;
+            lLiveryIds[luCurrentCarIndex] = luCurrentCarIndex;
 
-            Selectable* lpSelectable = mCarSelector.GetSelectable(static_cast<s32>(luLivery));
+            Selectable* lpSelectable = mCarSelector.GetSelectable(static_cast<s32>(luCurrentCarIndex));
             CGS_ASSERT_AT(lpSelectable != 0, "lpSelectable", CGS_ARTIST_FILE, 514);     // cpp:514
-
-            // ⚠️ ENTRY guard (not in the X360 body -- it dereferences lpVehicleData on the
-            // next line). Removed with the stand-in car-id producer; see CanCarBePainted.
-            if (lpVehicleData == 0 || lpSelectable == 0)
-            {
-                continue;
-            }
 
             lpSelectable->SetId(lpVehicleData->GetId());
             lpSelectable->SetDirty();
             lpSelectable->SetActive(true);       // item slot 0
             lpSelectable->SetSelectable(true);   // item slot 2
 
-            mCarSelector.SetItemText(static_cast<s32>(luLivery), lpVehicleData->GetVehicleName());
+            mCarSelector.SetItemText(static_cast<s32>(luCurrentCarIndex), lpVehicleData->GetVehicleName());
 
             if (lpVehicleData->GetId() == mCurrentSetupInfo.mCarId)
             {
-                luHighlightSlot = luLivery;
+                luLiveryCarIndex = luCurrentCarIndex;
             }
 
-            const u8 luLiveryType = lpVehicleData->GetLiveryType();
-            if (luLiveryType == KI_LIVERY_TYPE_CHROME)
+            // ARTIST reloads the livery-type byte for each test (lbz 0xE9 at 0x824C84E0 and 0x824C84F0).
+            if (lpVehicleData->GetLiveryType() == KI_LIVERY_TYPE_CHROME)
             {
-                lapacLiveryOptions[luLivery] = "$LIVERY_CHROME";
+                lpcLiveryOptionLabels[luCurrentCarIndex] = "$LIVERY_CHROME";
             }
-            if (luLiveryType == KI_LIVERY_TYPE_GOLD)
+            if (lpVehicleData->GetLiveryType() == KI_LIVERY_TYPE_GOLD)
             {
-                lapacLiveryOptions[luLivery] = "$LIVERY_GOLD";
+                lpcLiveryOptionLabels[luCurrentCarIndex] = "$LIVERY_GOLD";
             }
         }
 
@@ -715,26 +702,26 @@ namespace BrnGui
             mOptionToggles.SetupToggle(E_OPTIONTOGGLE_LIVERY,
                                        static_cast<s32>(muNumUnlockedLiveryCars), true,
                                        KAPC_OPTIONS[E_OPTIONTOGGLE_LIVERY],
-                                       lapacLiveryOptions, lau64LiveryIds);
+                                       lpcLiveryOptionLabels, lLiveryIds);
             mOptionToggles.HighlightItem(E_OPTIONTOGGLE_LIVERY,
-                                         static_cast<s32>(luHighlightSlot));
+                                         static_cast<s32>(luLiveryCarIndex));
         }
 
         mCarSelector.HighlightId(mCurrentSetupInfo.mCarId);
 
         // The three paint finishes and their option ids (X360: three stack pointers + the
         // qwords 0 / 1 / 2).
-        const char* lapacPaintOptions[KI_NUM_PAINT_FINISHES] =
+        const char* lpcPaintFinishOptionLabels[KI_NUM_PAINT_FINISHES] =
         {
             "$PAINT_GLOSS", "$PAINT_METALLIC", "$PAINT_PEARLESCENT",
         };
-        u64 lau64PaintIds[KI_NUM_PAINT_FINISHES] = { 0u, 1u, 2u };
+        u64 lPaintFinishIds[KI_NUM_PAINT_FINISHES] = { 0, 1, 2 };
 
         if (!mbDisableCarModifyInteraction)
         {
             mOptionToggles.SetupToggle(E_OPTIONTOGGLE_PAINT_FINISH, KI_NUM_PAINT_FINISHES, true,
                                        KAPC_OPTIONS[E_OPTIONTOGGLE_PAINT_FINISH],
-                                       lapacPaintOptions, lau64PaintIds);
+                                       lpcPaintFinishOptionLabels, lPaintFinishIds);
             mOptionToggles.HighlightItem(E_OPTIONTOGGLE_PAINT_FINISH, 0);
             mOptionToggles.SetHighlightable(true);   // group slot 1
             mOptionToggles.SetHighlighted(true);     // group slot 3
@@ -752,16 +739,13 @@ namespace BrnGui
             }
         }
 
-        CGS_ASSERT(mpGuiCache->GetWorldDataController() != 0,
-                   "mpWorldDataController");   // BrnGuiCache.h:2324
-        mManufacturerLogo.Set(mpGuiCache->GetWorldDataController()->GetVehicleList(),
+        // GetWorldDataController is header-inline and carries the BrnGuiCache.h:2324 assert itself (ARTIST 0x824C86D0).
+        mManufacturerLogo.Set(GetGuiCache()->GetWorldDataController()->GetVehicleList(),
                               mCurrentSetupInfo.mCarId);
 
-        {
-            GuiCarSelectTriggerWire411 lTrigger;
-            lTrigger.mCarId = mCurrentSetupInfo.mCarId;
-            mpStateInterface->OutputGuiEvent(lTrigger);
-        }
+        GuiPlayerCarColourRequest lPlayerEvent;
+        lPlayerEvent.mCarId = mCurrentSetupInfo.mCarId;
+        mpStateInterface->OutputGuiEvent(lPlayerEvent);
 
         UpdateMenuComponents();
     }
@@ -999,23 +983,23 @@ namespace BrnGui
     // ================================================================================
 
     // ---- SetupCar @ 0x824C80A8 -----------------------------------------------------
-    void CarSelectLivery::SetupCar(const CarSetupInfo* lpSetupInfo)
+    void CarSelectLivery::SetupCar(const CarSetupInfo* lpInfo)
     {
         // cpp:404 -- streamed on the console.
-        CGS_ASSERT_STREAM_AT(lpSetupInfo != 0, "Invalid CarSetupInfo structure", CGS_ARTIST_FILE, 404);
+        CGS_ASSERT_STREAM_AT(lpInfo != 0, "Invalid CarSetupInfo structure", CGS_ARTIST_FILE, 404);
 
-        mDesiredSetupInfo = *lpSetupInfo;
+        mDesiredSetupInfo = *lpInfo;
         // cpp:600 -- the assert's baked file is BrnCarSelectMain.cpp (the base's own copy): ARTIST 0x824C8164
         // loads line 0x258 and the file string 0x82067598.
         CGS_ASSERT_AT(mDesiredSetupInfo.mbSelectable, "mDesiredSetupInfo.mbSelectable", CGS_ARTIST_CARSELECTMAIN_FILE, 600);
 
         mbCarChangeInProgress = true;
 
-        CarSelectMain::SetupCarNameComponent(lpSetupInfo->mCarId);
+        CarSelectMain::SetupCarNameComponent(lpInfo->mCarId);
 
-        GuiCarSelectTriggerWire411 lTrigger;
-        lTrigger.mCarId = lpSetupInfo->mCarId;
-        mpStateInterface->OutputGuiEvent(lTrigger);
+        GuiPlayerCarColourRequest lPlayerEvent;
+        lPlayerEvent.mCarId = lpInfo->mCarId;
+        mpStateInterface->OutputGuiEvent(lPlayerEvent);
     }
 
     // ---- SendPlayerCarColourEvent @ 0x824C87F0 -------------------------------------

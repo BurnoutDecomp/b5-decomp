@@ -517,30 +517,28 @@ void SatNavComponent::GetZoomedCarWorldRect(Vector3* lpOutCorners, Vector3 lv3Ca
 // corners (speed word -> float via the fcfid pair), then -- only with a bound icon
 // manager -- install the zoomed world space (corners 0/2/1 as (x,z) pairs) and the
 // zoomed viewport (the live sat-nav view rect @82FB36A0 == GetSatNavViewRect()).
-void SatNavComponent::SetViewParamsFromPlayerCar(const GuiPlayerInfo* lpPlayerInfo)
+void SatNavComponent::SetViewParamsFromPlayerCar(const GuiPlayerInfo* lpPlayerCar)
 {
-    CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerCar", CGS_ARTIST_FILE, 188);   // BrnSatNav.cpp:188 (non-gating)
+    CGS_ASSERT_AT(lpPlayerCar != 0, "lpPlayerCar", CGS_ARTIST_FILE, 188);   // BrnSatNav.cpp:188 (non-gating)
 
-    Vector3 lv3Position;
-    lv3Position.SetVector(lpPlayerInfo->mv3PlayerCarPosition.mV);
-
-    Vector3 lav3Corners[4];
-    GetZoomedCarWorldRect(lav3Corners, lv3Position,
-                          static_cast<f32>(lpPlayerInfo->miPlayerMPH),
-                          lpPlayerInfo->mfRotation,
+    // DWARF cpp:184 / :185: lv3WorldRect and lv3WorldPlayerCarPosition; ARTIST passes the position straight from the
+    // player-info block (lvx128 v1 at 0x82457C68) and builds each Vector2 with one <X, Z> vperm (control 0x82CDA450).
+    Vector3 lv3WorldRect[4];
+    Vector3 lv3WorldPlayerCarPosition(lpPlayerCar->mv3PlayerCarPosition);
+    GetZoomedCarWorldRect(lv3WorldRect, lv3WorldPlayerCarPosition,
+                          static_cast<f32>(lpPlayerCar->miPlayerMPH),
+                          lpPlayerCar->mfRotation,
                           mbRotateMap, mbUseTrajectory,
                           mpGuiCache->GetSatNavZoomLevel());
 
     if (mpIconManager != 0)
     {
-        Vector2 lv2C0(lav3Corners[0].mV.x, lav3Corners[0].mV.z);
-        Vector2 lv2C1(lav3Corners[1].mV.x, lav3Corners[1].mV.z);
-        Vector2 lv2C2(lav3Corners[2].mV.x, lav3Corners[2].mV.z);
-        MapTransform::SetZoomedWorldRect(lv2C0, lv2C2, lv2C1);
+        MapTransform::SetZoomedWorldRect(Vector2(lv3WorldRect[0].X(), lv3WorldRect[0].Z()),
+                                         Vector2(lv3WorldRect[2].X(), lv3WorldRect[2].Z()),
+                                         Vector2(lv3WorldRect[1].X(), lv3WorldRect[1].Z()));
         MapTransform::SetZoomedViewportRect(MapTransform::GetSatNavViewRect());
     }
 }
-
 // @ 0x82473638 -- adopt the GUI cache pointer (the pre-H3a slice, retyped onto the
 // real GuiCache now the full class exists).
 void SatNavComponent::SetCachePointer(GuiCache* lpGuiCache)

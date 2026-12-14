@@ -66,13 +66,16 @@ namespace BrnGui
 
     // ---- SetupTextSelection @ 0x824E9C40 -------------------------------------------
     // Note the loop runs over ALL 100 rows, not just the requested count: rows past
-    // liNumberOfItems are explicitly deactivated and blanked, and EVERY row -- active or not
-    // -- is registered with the group. lppacItemTexts may be null, and any individual entry
+    // liItemCount are explicitly deactivated and blanked, and EVERY row -- active or not
+    // -- is registered with the group. lppItemNames may be null, and any individual entry
     // may be null; both fall back to the pooled empty string.
-    void TextSelection::SetupTextSelection(s32 liNumberOfItems, bool lbWrapped,
-                                           const char** lppacItemTexts, u64* lpaIds)
+    // DWARF cpp:66..:70 lists lStrStream (the assert) and the loop counter liItemNo only: the row is addressed by
+    // subscript at each use, and ARTIST tests liItemNo < liItemCount separately for the three flags (0x824E9D30) and for
+    // the text (0x824E9DA8).
+    void TextSelection::SetupTextSelection(s32 liItemCount, bool lbWrapped,
+                                           const char** lppItemNames, u64* lpIdArray)
     {
-        CGS_ASSERT_STREAM_AT(liNumberOfItems <= KI_MAX_ITEMS_PER_SELECTION,
+        CGS_ASSERT_STREAM_AT(liItemCount <= KI_MAX_ITEMS_PER_SELECTION,
     "Too many selection items", CGS_ARTIST_BRNTEXTSELECTION_FILE, 66);   // cpp:66
 
         // Only touch the wrap flag (and dirty the widget) when it actually changes.
@@ -82,30 +85,33 @@ namespace BrnGui
             SetDirty();
         }
 
-        for (s32 liRow = 0; liRow < KI_MAX_ITEMS_PER_SELECTION; ++liRow)
+        for (s32 liItemNo = 0; liItemNo < KI_MAX_ITEMS_PER_SELECTION; ++liItemNo)
         {
-            TextSelectionItem& lrItem = maSelectionItems[liRow];
+            maSelectionItems[liItemNo].SetHighlighted(false);            // row slot 3 -- unconditional
 
-            lrItem.SetHighlighted(false);            // row slot 3 -- unconditional
-
-            const bool lbInUse = (liRow < liNumberOfItems);
-            lrItem.SetActive(lbInUse);               // row slot 0
-            lrItem.SetHighlightable(lbInUse);        // row slot 1
-            lrItem.SetSelectable(lbInUse);           // row slot 2
-
-            const char* lpacText = "";
-            if (lbInUse && lppacItemTexts != 0 && lppacItemTexts[liRow] != 0)
+            if (liItemNo < liItemCount)
             {
-                lpacText = lppacItemTexts[liRow];
+                maSelectionItems[liItemNo].SetActive(true);              // row slot 0
+                maSelectionItems[liItemNo].SetHighlightable(true);       // row slot 1
+                maSelectionItems[liItemNo].SetSelectable(true);          // row slot 2
             }
-            SetItemText(liRow, lpacText);
+            else
+            {
+                maSelectionItems[liItemNo].SetActive(false);
+                maSelectionItems[liItemNo].SetHighlightable(false);
+                maSelectionItems[liItemNo].SetSelectable(false);
+            }
 
-            Add(&lrItem);                            // group slot 7
+            SetItemText(liItemNo,
+                        (liItemNo < liItemCount && lppItemNames != 0 && lppItemNames[liItemNo] != 0)
+                            ? lppItemNames[liItemNo] : "");
+
+            Add(&maSelectionItems[liItemNo]);                            // group slot 7
         }
 
-        SelectableGroup::SetIds(lpaIds);
+        SelectableGroup::SetIds(lpIdArray);
 
-        if (liNumberOfItems > 0)
+        if (liItemCount > 0)
         {
             HighlightIndex(0);                       // group slot 12
         }

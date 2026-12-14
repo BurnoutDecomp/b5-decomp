@@ -115,28 +115,40 @@ namespace
 }
 
 // @0x82422B20 --------------------------------------------------------------------
-void FriendsListComponent::Construct(const char* /*lacName*/, CgsGui::StateInterface* lpStateInterface,
-                                     const char* /*lpacParentName*/)
+// DWARF cpp:374 / :389 / :404: the locals are liCurrentBranch (int8_t, the branch-label loop) and liCurrentEntry (the
+// entry / record loops). ARTIST clears every flapt reference (SetInvalid, DWARF's call list) and writes the shortcut
+// branch options once.
+void FriendsListComponent::Construct(const char* lacName, CgsGui::StateInterface* lpStateInterface,
+                                     const char* lacParentName)
 {
     // The header-inline base Construct (assert h:113): adopt the channel, drop the clip.
     BrnFlaptComponent::Construct(lpStateInterface);
 
-    maeAvailableShortcutBranchOptions[0] = maeAvailableShortcutBranchOptions[1] = maeAvailableShortcutBranchOptions[2] = 0;
-    for (s32 i = 0; i < KI_VISIBLE_ROWS; ++i)
-        maEntries[i].Construct(0, lpStateInterface, 0, Selectable::K_INVALID_ID); // @0x82422BB8
+    for (s8 liCurrentBranch = 0; liCurrentBranch < KI_NUM_BRANCHES; ++liCurrentBranch)
+        mBranchTextfields[liCurrentBranch].SetInvalid();
+
+    s32 liCurrentEntry;
+    for (liCurrentEntry = 0; liCurrentEntry < KI_VISIBLE_ROWS; ++liCurrentEntry)
+        maEntries[liCurrentEntry].Construct(0, lpStateInterface, 0, Selectable::K_INVALID_ID); // @0x82422BB8
     memset(maFullBuddyList, 0, 0x3390);                                // @0x82422BD0
 
-    for (s32 i = 0; i < KI_MAX_FRIEND_RECORDS; ++i) maeFullBuddyEntryState[i] = FriendsListEntry::E_FRIENDLISTENTRYSTATE_INVISIBLE;
-    for (s32 i = 0; i < E_SHORTCUT_OPTIONS_COUNT; ++i)
-        maeAvailableShortcutOptions[i] = E_SHORTCUT_OPTIONS_COUNT;
+    for (liCurrentEntry = 0; liCurrentEntry < KI_MAX_FRIEND_RECORDS; ++liCurrentEntry)
+        maeFullBuddyEntryState[liCurrentEntry] = FriendsListEntry::E_FRIENDLISTENTRYSTATE_INVISIBLE;
+    for (liCurrentEntry = 0; liCurrentEntry < E_SHORTCUT_OPTIONS_COUNT; ++liCurrentEntry)
+        maeAvailableShortcutOptions[liCurrentEntry] = E_SHORTCUT_OPTIONS_COUNT;
 
-    maeAvailableShortcutBranchOptions[0] = maeAvailableShortcutBranchOptions[1] = maeAvailableShortcutBranchOptions[2] = 15;
+    maeAvailableShortcutBranchOptions[0] = maeAvailableShortcutBranchOptions[1] = maeAvailableShortcutBranchOptions[2] = E_SHORTCUT_BRANCHOPTION_COUNT;
+    mListTitleTextfield.SetInvalid();
+    mBranchRef.SetInvalid();
+    mUpArrowRef.SetInvalid();
+    mDownArrowRef.SetInvalid();
     meListType = E_LIST_TYPE_FRIENDS;   meCurrentState = 0;   meBranchState = E_FRIENDLISTBRANCH_INVISIBLE;
     miCurrentlyActiveSlots = 0;   miCurrentlyHighlightedSlot = 0;   miCurrentlyHighlightedOption = 0;
     miCurrentlyHighlightedBranch = 0;
     miTotalOptions = 0;
     mbVisible = mbCanSendInvites = 0;
     meDataCollectionState = 2;
+    mCurrentlySelectedName.Clear();
     miPlayerCount = 0;
     mbDirty = 0;
     mpGuiCache = 0;
@@ -664,34 +676,36 @@ void FriendsListComponent::AttemptStateRestore()
     if (!sbRestoreDataAvailable)                                     // byte_82FB27E0 @0x82441D88
         return;
 
-    if (seStoredListType == E_LIST_TYPE_FRIENDS)                                  // @0x82441D9C
+    // A switch on the stored list type (ARTIST 0x82441D9C..0x82441DB0 tests 1 / 2 / 3 and lays the arms out as the
+    // default, 3, 2, 1; the PS3 lines are 3852 friends, 3859 / 3860 shortcuts, 3866 challenges, 3872 the assert,
+    // 3878..3881 the clears).
+    switch (seStoredListType)
     {
-        ShowFriendsList();                                       // @0x82441E6C
-        return;                                                  // no clear -- see banner
+        case E_LIST_TYPE_FRIENDS:                                    // @0x82441E6C
+            ShowFriendsList();
+            return;                                                  // no clear -- see banner
+
+        case E_LIST_TYPE_SHORTCUTS:                                  // @0x82441E4C
+            ShowSpecificShortcut(seShortcutOption);                  // dword_82FB27F0 kept
+            break;
+
+        case E_LIST_TYPE_CHALLENGES:                                 // @0x82441E28
+            // `ld r4, qword_82FB27E8` -- ONE 64-bit CgsID argument. Hex-Rays renders it as the
+            // (HIDWORD, LODWORD) pair a 32-bit ABI would use; the asm is a single ld.
+            ShowSpecificChallenge(sStoredChallenge);
+            sStoredChallenge = 0;                                    // @0x82441E38
+            break;
+
+        default:
+            // The console streams into the GLOBAL CgsDev::Assert::gpcMessageBuffer
+            // (@0x82441DCC..0x82441DF8) and fires the assert at cpp:3873. Text verbatim.
+            CGS_FAIL_STREAM_AT("Invalid list type : " << seStoredListType << "\n", CGS_ARTIST_FILE, 3873);
+            break;
     }
 
-    if (seStoredListType == E_LIST_TYPE_SHORTCUTS)                                  // @0x82441DA4
-    {
-        ShowSpecificShortcut(seShortcutOption);           // @0x82441E54 (dword_82FB27F0 kept)
-    }
-    else if (seStoredListType == E_LIST_TYPE_CHALLENGES)                             // @0x82441DAC
-    {
-        // `ld r4, qword_82FB27E8` -- ONE 64-bit CgsID argument. Hex-Rays renders it as the
-        // (HIDWORD, LODWORD) pair a 32-bit ABI would use; the asm is a single ld.
-        ShowSpecificChallenge(sStoredChallenge);            // @0x82441E30
-        sStoredChallenge = 0;                              // @0x82441E38
-    }
-    else
-    {
-        // The console streams into the GLOBAL CgsDev::Assert::gpcMessageBuffer
-        // (@0x82441DCC..0x82441DF8) and fires the assert at cpp:3873. Text verbatim.
-        CGS_FAIL_STREAM_AT("Invalid list type : " << seStoredListType << "\n", CGS_ARTIST_FILE, 3873);
-    }
-
-    sbRestoreDataAvailable = false;                                      // @0x82441E3C / @0x82441E5C / @0x82441E18
-    seStoredListType  = E_LIST_TYPE_NONE;                                      // @0x82441E40 / @0x82441E60 / @0x82441E1C
+    sbRestoreDataAvailable = false;                                  // @0x82441E3C / @0x82441E5C / @0x82441E18
+    seStoredListType  = E_LIST_TYPE_NONE;                            // @0x82441E40 / @0x82441E60 / @0x82441E1C
 }
-
 // @0x82423558 UpdateAptVariables ---------------------------------------------------
 // Push the latched selection snapshot (raised by SetDirty) out to the apt movie: the
 // panel's own timeline label, the branch container's label + Y position, the two scroll
