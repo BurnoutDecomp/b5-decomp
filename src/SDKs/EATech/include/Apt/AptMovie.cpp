@@ -103,21 +103,8 @@ extern AptCIH* _AptGetAnimationAtLevel(int nLevel);                       // _Ap
 // jumpToFrame replay re-created every already-live pseudo node.)
 // AptPseudoDisplayList_Insert retired: the real member AptPseudoDisplayList::Insert is called directly.
 
-// sub_82AFD150 @0x82AFD150 -- the remove-command dispatcher (doFrameControls' tag-4 twin of the
-// tag-3 place call, AptDisplayList::placeObject(PlaceObject2 record, parent), 0x82B0AE08).
-// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82AFD150. The reference names it
-// AptDisplayList::removeObject(int) (AptDisplayList.cpp:1895); the rename waits for the registry
-// (msgs/sdk-r67-names.json) and the patch msgs/sdk67_hold_removeobject.patch.
-// X360 body (two calls, both already homed):
-//   AptDisplayListState::findInst(*a1, a2, 0, &prev, &match);   // r3=*list (the state), r4=depth
-//   AptDisplayList::removeObject(a1, match);
-static void AptDispatchRemoveCommand(AptDisplayList* pDisplayList, int nDepth)
-{
-    AptCIH* pPrev;
-    AptCIH* pMatch;
-    pDisplayList->AsState()->findInst(nDepth, 0, &pPrev, &pMatch);
-    pDisplayList->removeObject(pMatch);
-}
+// The tag-3 arm's place call is AptDisplayList::placeObject(PlaceObject2 record, parent)
+// (0x82B0AE08, AptDisplayList.cpp).
 // ---------------------------------------------------------------------------
 // runFrameActions @PS3 0x820FA4 -- run frame nFrame's tag-1 ACTION commands
 // IMMEDIATELY on the VM singleton (the CallFrame opcode's synchronous sibling of
@@ -183,8 +170,8 @@ void AptMovie::doFrameControls(AptDisplayList* pDisplayList, AptCIH* pParent, in
             break;
         case 4:
             // The RemoveObject2 record is {tag 4, depth} (AptTimelineWord): ARTIST loads the depth,
-            // `lwz r4,4(r30)` at 0x82B0B948, and calls the remove dispatcher at 0x82AFD150.
-            AptDispatchRemoveCommand(pDisplayList, reinterpret_cast<AptTimelineWord*>(command)->mnValue);
+            // `lwz r4,4(r30)` at 0x82B0B948, and calls removeObject(int) at 0x82AFD150.
+            pDisplayList->removeObject(reinterpret_cast<AptTimelineWord*>(command)->mnValue);
             break;
         case 3:
         {

@@ -214,6 +214,21 @@ void AptDisplayList::removeObject(AptCIH* pItem)
 }
 
 // ---------------------------------------------------------------------------
+// removeObject(int) @0x82AFD150
+//   findInst(nRemovalDepth, 0, &pPrev, &pMatch) on this list's state; removeObject(pMatch).
+// The reference's AptDisplayList::removeObject(int nRemovalDepth) (AptDisplayList.cpp:1895):
+// ARTIST's 72 B body (0x82AFD150) is its findInst + removeObject. pPrev stays uninitialised,
+// only the match slot is read (0x82AFD17C).
+// ---------------------------------------------------------------------------
+void AptDisplayList::removeObject(int nRemovalDepth)
+{
+    AptCIH* pPrev;
+    AptCIH* pMatch;
+    AsState()->findInst(nRemovalDepth, 0, &pPrev, &pMatch);
+    removeObject(pMatch);
+}
+
+// ---------------------------------------------------------------------------
 // removeClonedObject @0x82AFD198
 //   depth = pSource->mpCharacterInst->mpRenderItem->mDepth;   // *(*(pSource+32)+4) +0x14
 //   findInst(depth, 0, &scratch, &pMatch);                    // on this list's state

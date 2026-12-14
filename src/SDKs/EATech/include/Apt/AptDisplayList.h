@@ -87,6 +87,13 @@ struct AptDisplayList
     // list. Body in AptDisplayList.cpp.
     void removeObject(AptCIH* pItem);
 
+    // removeObject(int) @0x82AFD150 -- remove the node placed at nRemovalDepth: findInst on
+    // this list's state, then removeObject of the match (the reference's
+    // AptDisplayList::removeObject(int nRemovalDepth), AptDisplayList.cpp:1895). ARTIST calls
+    // it out of line from AptMovie::doFrameControls' tag-4 arm, its only caller.
+    // Body in AptDisplayList.cpp.
+    void removeObject(int nRemovalDepth);
+
     // removeClonedObject @0x82AFD198 -- find the node at pSource's depth in this
     // list and removeObject it (used to drop a script-removed clone). Body in
     // AptDisplayList.cpp.
