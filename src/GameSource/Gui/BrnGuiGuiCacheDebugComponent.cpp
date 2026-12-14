@@ -1,7 +1,6 @@
 // BrnGuiGuiCacheDebugComponent.cpp
 // BrnGui::GuiCacheDebugComponent -- Construct and Update.
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiGuiCacheDebugComponent.cpp"
-#define CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H "..\\..\\..\\GameSource\\Gui/BrnGuiEventTypeDefs.h"
 // ARTIST's inlined Lock/UnlockBuffersForIO (Update) load the relative spelling of CgsModuleUtils.h's path (0x8250DBC8).
 #ifndef CGS_ARTIST_CGSMODULEUTILS_FILE
 #define CGS_ARTIST_CGSMODULEUTILS_FILE "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleUtils.h"
@@ -102,162 +101,186 @@ namespace BrnGui
             ShowAptComponentGuiCacheStatus(lpRender);
     }
 
-    // ARTIST 0x824FD6B0. The console snapshots 16,460 bytes beginning at the embedded
-    // StateLoadingHelper before reading it through AppendResourceInfo. The host snapshots the
-    // complete typed owner, preserving its native-width fields and original snapshot point.
-    void GuiCacheDebugComponent::ShowGuiCacheStatus(CgsDev::Debug2DImmediateRender* lpRender)
+    // ARTIST 0x824FD6B0, on DWARF's _compile locals (BrnGuiGuiCacheDebugComponent.cpp:206..:237). The helper
+    // is DWARF's by-value `lStateLoadingHelper = GuiCache::GetStateLoadingHelper()` (h:1539: ARTIST's single
+    // 0x404C-byte memcpy at 0x824FD748) and AppendResourceInfo takes the stream BY VALUE (DWARF BrnGuiCache.h:236:
+    // ARTIST copies the four stream words into a temporary before each call, 0x824FD79C..0x824FD7B8, and clears
+    // the stream once per row, 0x824FD8C4). The count is DWARF's int32 liLoadedCount, streamed with the signed
+    // format "%d" (0x82F3193C -> 0x8202E7C0).
+    void GuiCacheDebugComponent::ShowGuiCacheStatus(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
+        const s32 KI_NO_OF_COLUMNS = 4;
+        const f32 KF_X_POS = 50.0f;      // 0x820138DC
+        const f32 KF_Y_POS = 41.2f;      // 0x820738C8
+        const f32 KF_SIZE = 12.0f;       // 0x82013FB0
+        const f32 KF_X_OFFSET = 300.0f;  // 0x8201A258
+        const f32 KF_Y_OFFSET = 11.2f;   // 0x820738C0
+
+        u32 luIndex;
+        s32 liLoadedCount = 0;
+
+        CgsDev::RGBA lColour = static_cast<CgsDev::RGBA>(rw::RGBA(245, 185, 0, 255));
+        CgsDev::RGBA lUnloadedColour = static_cast<CgsDev::RGBA>(rw::RGBA(185, 0, 245, 255));
+        CgsDev::RGBA lLoadedColour = static_cast<CgsDev::RGBA>(rw::RGBA(245, 185, 0, 255));
+        CgsDev::RGBA lUnloadingColour = static_cast<CgsDev::RGBA>(rw::RGBA(0, 245, 0, 255));
+        CgsDev::RGBA lLoadingColour = static_cast<CgsDev::RGBA>(rw::RGBA(245, 0, 0, 255));
+
+        f32 lfCurrentLine = KF_Y_POS;
+        f32 lfCurrentColumnPosition = KF_X_POS;
+
         char lacBuffer[1024];
         CgsDev::StrStream lStrStream(lacBuffer, sizeof(lacBuffer));
-        // ARTIST snapshots the complete helper before the row walk. Its fields are plain inline storage (resource records contain raw pointers, and queues/arrays own no handles), so a typed host copy preserves the snapshot without copying guest-sized bytes.
-        StateLoadingHelper lStateLoadingHelperSnapshot =
-            mpGuiModule->mGuiCache.mStateLoadingHelper;
+        StateLoadingHelper lStateLoadingHelper = mpGuiModule->mGuiCache.GetStateLoadingHelper();
 
-        // ARTIST calls the scalar DrawBox wrapper with RGBA 0xC8000000.
-        lpRender->DrawBox(50.0f, 30.0f, 1250.0f, 2695.5999f,
-                          static_cast<CgsDev::RGBA>(rw::RGBA(0, 0, 0, 200)));
+        // The backdrop: 50.0 (0x820138DC), 30.0 (0x82004F5C), 1250.0 (0x82072BDC), 2695.6 (0x820738C4), alpha 200.
+        lpDisplay->DrawBox(KF_X_POS, 30.0f, 1250.0f, 2695.5999f,
+                           static_cast<CgsDev::RGBA>(rw::RGBA(0, 0, 0, 200)));
 
-        u32 luLoadedCount = 0;
-        u32 luDisplayedCount = 0;
-        f32 lfX = 50.0f;
-        f32 lfY = 41.2f;
-        for (u32 luIndex = 0; luIndex < 0xED; ++luIndex)
+        u32 luNumPlaced = 0;
+        for (luIndex = 0; luIndex < 0xED; ++luIndex)
         {
-            lStrStream.Reset();
-            lStateLoadingHelperSnapshot.AppendResourceInfo(luIndex, lStrStream);
-            const char* lpcEntry = lStrStream.GetBuffer();
+            lStateLoadingHelper.AppendResourceInfo(luIndex, lStrStream);
 
-            bool lbDisplayEntry = false;
-            CgsDev::RGBA luColour = static_cast<CgsDev::RGBA>(rw::RGBA(245, 185, 0, 255));
-            if (lpcEntry[0] == 'L')
+            bool lbDraw = false;
+            if (lStrStream.GetBuffer()[0] == 'L')
             {
-                if (lpcEntry[4] == 'E')
+                if (lStrStream.GetBuffer()[4] == 'E')
                 {
-                    ++luLoadedCount;
-                    lbDisplayEntry = miDisplayMode == 0 || miDisplayMode == 2 || miDisplayMode == 3;
+                    lColour = lLoadedColour;
+                    lbDraw = miDisplayMode == 0 || miDisplayMode == 2 || miDisplayMode == 3;
+                    ++liLoadedCount;
                 }
                 else
                 {
-                    luColour = static_cast<CgsDev::RGBA>(rw::RGBA(245, 0, 0, 255));
-                    lbDisplayEntry = miDisplayMode == 0 || miDisplayMode == 1 || miDisplayMode == 3;
+                    lColour = lLoadingColour;
+                    lbDraw = miDisplayMode == 0 || miDisplayMode == 1 || miDisplayMode == 3;
                 }
             }
-            else if (lpcEntry[6] == 'E')
+            else if (lStrStream.GetBuffer()[6] == 'E')
             {
-                luColour = static_cast<CgsDev::RGBA>(rw::RGBA(185, 0, 245, 255));
-                lbDisplayEntry = miDisplayMode == 0 || miDisplayMode == 2;
+                lColour = lUnloadedColour;
+                lbDraw = miDisplayMode == 0 || miDisplayMode == 2;
             }
             else
             {
-                luColour = static_cast<CgsDev::RGBA>(rw::RGBA(0, 245, 0, 255));
-                lbDisplayEntry = miDisplayMode == 0 || miDisplayMode == 1 || miDisplayMode == 4;
+                lColour = lUnloadingColour;
+                lbDraw = miDisplayMode == 0 || miDisplayMode == 1 || miDisplayMode == 4;
             }
 
-            if (lbDisplayEntry)
+            if (lbDraw)
             {
-                lpRender->DrawText(lpcEntry, lfX, lfY, 12.0f, luColour);
-                ++luDisplayedCount;
-                lfX += 300.0f;
-                if ((luDisplayedCount & 3) == 0)
+                lpDisplay->DrawText(lStrStream.GetBuffer(), lfCurrentColumnPosition, lfCurrentLine, KF_SIZE, lColour);
+                ++luNumPlaced;
+                lfCurrentColumnPosition += KF_X_OFFSET;
+                if ((luNumPlaced % KI_NO_OF_COLUMNS) == 0)
                 {
-                    lfY += 11.2f;
-                    lfX = 50.0f;
+                    lfCurrentLine += KF_Y_OFFSET;
+                    lfCurrentColumnPosition = KF_X_POS;
                 }
             }
+            lStrStream.Reset();
         }
 
-        lStrStream.Reset();
-        lStrStream << "Loadcount: " << luLoadedCount;
-        lpRender->DrawText(lStrStream.GetBuffer(), 50.0f, 15.0f, 12.0f,
-                      static_cast<CgsDev::RGBA>(rw::RGBA(245, 185, 0, 255)));
+        lStrStream << "Loadcount: " << liLoadedCount;
+        lpDisplay->DrawText(lStrStream.GetBuffer(), KF_X_POS, 15.0f, KF_SIZE, lLoadedColour);   // 15.0: 0x820047C4
         lStrStream.Reset();
     }
 
-    // ARTIST 0x824F8148. Render all expected components for the Screen, Hud and Overlay flows.
-    void GuiCacheDebugComponent::ShowAptComponentGuiCacheStatus(
-        CgsDev::Debug2DImmediateRender* lpRender)
+    // ARTIST 0x824F8148, on DWARF's _compile locals (BrnGuiGuiCacheDebugComponent.cpp:305..:337). The helper is
+    // DWARF's by-value `lStateLoadingHelper` (ARTIST's 0x404C-byte memcpy, 0x824F81D0). Each row comes from the
+    // helper's GetAptComponentInfo (DWARF BrnGuiCache.cpp:1189; ARTIST keeps no out-of-line copy), whose outputs
+    // lIsUsed / lIsLoaded / luHash are the three uninitialised function-scope locals (ARTIST seeds their registers from
+    // stack words, 0x824F81FC / 0x824F8298). liLoadedCount is the signed count ("%d", 0x82F3193C), the hash the unsigned
+    // one ("%u", 0x82F31940). The flow is a GuiFlow stepped by DWARF's operator++ (assert at BrnGuiEventTypeDefs.h:923).
+    void GuiCacheDebugComponent::ShowAptComponentGuiCacheStatus(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
+        const u32 KU_MAX_COMPONENTS_TO_WATCH = 192;   // 0x824F84D4 cmplwi r31,0xC0
+        const s32 KI_NO_OF_COLUMNS = 4;
+        const f32 KF_X_POS = 50.0f;       // 0x820138DC
+        const f32 KF_Y_POS = 50.0f;       // 0x820138DC
+        const f32 KF_SIZE = 12.0f;        // 0x82013FB0
+        const f32 KF_X_OFFSET = 300.0f;   // 0x8201A258
+        const f32 KF_Y_OFFSET = 3.0f;     // 0x82004270
+
+        bool lIsUsed;
+        bool lIsLoaded;
+        u32 luHash;
+
+        GuiFlow leFlow;
+        u32 luIndex;
+        u32 luLine = 0;
+        s32 liLoadedCount = 0;
+
+        CgsDev::RGBA lColour;
+        CgsDev::RGBA lUnloadedColour = static_cast<CgsDev::RGBA>(rw::RGBA(185, 0, 245, 255));
+        CgsDev::RGBA lLoadedColour = static_cast<CgsDev::RGBA>(rw::RGBA(245, 185, 0, 255));
+        CgsDev::RGBA lTitleColour = static_cast<CgsDev::RGBA>(rw::RGBA(245, 185, 245, 255));
+
+        f32 lfCurrentLine = KF_Y_POS;
+        f32 lfCurrentColumnPosition = KF_X_POS;
+
         char lacBuffer[1024];
         CgsDev::StrStream lStrStream(lacBuffer, sizeof(lacBuffer));
-        // ARTIST snapshots the complete helper before the row walk. Its fields are plain inline storage (resource records contain raw pointers, and queues/arrays own no handles), so a typed host copy preserves the snapshot without copying guest-sized bytes.
-        StateLoadingHelper lStateLoadingHelperSnapshot =
-            mpGuiModule->mGuiCache.mStateLoadingHelper;
-        CgsGui::AptCommunicator* lpAptCommunicator =
-            mpGuiModule->mpGuiView->GetAptAux()->GetAptCommunicatorInstance();
+        StateLoadingHelper lStateLoadingHelper = mpGuiModule->mGuiCache.GetStateLoadingHelper();
 
-        // ARTIST calls the scalar DrawBox wrapper with RGBA 0xC8000000.
-        lpRender->DrawBox(50.0f, 50.0f, 1250.0f, 629.0f,
-                          static_cast<CgsDev::RGBA>(rw::RGBA(0, 0, 0, 200)));
+        // The backdrop: 50.0 / 50.0, 1250.0 (0x82072BDC), 629.0 (0x8205540C), alpha 200.
+        lpDisplay->DrawBox(KF_X_POS, KF_Y_POS, 1250.0f, 629.0f,
+                           static_cast<CgsDev::RGBA>(rw::RGBA(0, 0, 0, 200)));
 
-        u32 luLoadedCount = 0;
-        u32 luGridRow = 0;
-        for (s32 liFlow = E_GUIFLOW_FIRST; liFlow < E_GUIFLOW_COUNT; ++liFlow)
+        for (leFlow = E_GUIFLOW_SCREEN; leFlow < E_GUIFLOW_COUNT; leFlow++)
         {
-            const char* lpcFlowName = "Unknown";
-            switch (liFlow)
+            switch (leFlow)
             {
-                case E_GUIFLOW_SCREEN:  lpcFlowName = "Screen";  break;
-                case E_GUIFLOW_HUD:     lpcFlowName = "Hud";     break;
-                case E_GUIFLOW_OVERLAY: lpcFlowName = "Overlay"; break;
-                default: break;
+                case E_GUIFLOW_SCREEN:  lStrStream << "Screen";  break;
+                case E_GUIFLOW_HUD:     lStrStream << "Hud";     break;
+                case E_GUIFLOW_OVERLAY: lStrStream << "Overlay"; break;
+                default:                lStrStream << "Unknown"; break;
             }
-
-            lStrStream.Reset();
-            lStrStream << lpcFlowName;
-            lpRender->DrawText(lStrStream.GetBuffer(), 50.0f,
-                          static_cast<f32>(luGridRow) * 3.0f + 50.0f, 12.0f,
-                          static_cast<CgsDev::RGBA>(rw::RGBA(245, 185, 245, 255)));
+            lpDisplay->DrawText(lStrStream.GetBuffer(), KF_X_POS,
+                                static_cast<f32>(luLine) * KF_Y_OFFSET + KF_Y_POS, KF_SIZE, lTitleColour);
             lStrStream.Reset();
 
-            const StateLoadingHelper::ComponentsToWatch& lrComponents =
-                lStateLoadingHelperSnapshot.maComponentsToWatch[liFlow];
-            s32 liComponentY = static_cast<s32>(luGridRow) + 2;
-            u32 luComponentIndex = 0;
-            f32 lfComponentY = 0.0f;
-            while (true)
+            luLine += 2;
+            luIndex = 0;
+            do
             {
-                ++liComponentY;
-                const u32 luColumn = luComponentIndex & 3;
-                if (luColumn == 0)
-                    lfComponentY = static_cast<f32>(liComponentY) * 3.0f + 50.0f;
-
-                const f32 lfX = static_cast<f32>(luColumn) * 300.0f + 50.0f;
-                if (luComponentIndex >= lrComponents.muNumberOfComponentsToWatch)
+                ++luLine;
+                lfCurrentColumnPosition = static_cast<f32>(luIndex % KI_NO_OF_COLUMNS) * KF_X_OFFSET + KF_X_POS;
+                if ((luIndex % KI_NO_OF_COLUMNS) == 0)
                 {
-                    // The original do/while advances this cursor once for its terminating test.
-                    ++luComponentIndex;
+                    lfCurrentLine = static_cast<f32>(luLine) * KF_Y_OFFSET + KF_Y_POS;
+                }
+
+                lStateLoadingHelper.GetAptComponentInfo(luIndex, leFlow, &lIsUsed, &lIsLoaded, &luHash);
+                ++luIndex;
+                if (!lIsUsed)
+                {
+                    lStrStream.Reset();
                     break;
                 }
 
-                const bool lbLoaded = lrComponents.mabComponentsLoaded[luComponentIndex];
-                const u32 luComponentNameHash = lrComponents.mauComponentsToWatchIds[luComponentIndex];
-                const CgsDev::RGBA luColour = lbLoaded
-                    ? static_cast<CgsDev::RGBA>(rw::RGBA(245, 185, 0, 255))
-                    : static_cast<CgsDev::RGBA>(rw::RGBA(185, 0, 245, 255));
-                if (lbLoaded)
-                    ++luLoadedCount;
-
-                lStrStream << (lbLoaded ? "L" : "U") << "\t-\t" << luComponentNameHash << "\t-\t"
-                           << lpAptCommunicator->GetComponentNameForHash(luComponentNameHash);
-                lpRender->DrawText(lStrStream.GetBuffer(), lfX, lfComponentY, 12.0f,
-                              luColour);
+                if (lIsLoaded)
+                {
+                    lColour = lLoadedColour;
+                    ++liLoadedCount;
+                    lStrStream << "L";
+                }
+                else
+                {
+                    lColour = lUnloadedColour;
+                    lStrStream << "U";
+                }
+                lStrStream << "\t-\t" << luHash << "\t-\t"
+                           << mpGuiModule->mpGuiView->GetAptAux()->GetAptCommunicatorInstance()->GetComponentNameForHash(luHash);
+                lpDisplay->DrawText(lStrStream.GetBuffer(), lfCurrentColumnPosition, lfCurrentLine, KF_SIZE, lColour);
                 lStrStream.Reset();
+            } while (luIndex < KU_MAX_COMPONENTS_TO_WATCH);
 
-                ++luComponentIndex;
-                if (luComponentIndex >= 0xC0)
-                    break;
-            }
-
-            luGridRow = static_cast<u32>(liComponentY + 2);
-            const s32 liEnumIndex = liFlow + 1;
-            if (liEnumIndex > E_GUIFLOW_COUNT)
-                CGS_ASSERT_AT(liEnumIndex <= E_GUIFLOW_COUNT, "leEnumIndex <= E_GUIFLOW_COUNT", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H, 923);
+            luLine += 2;
         }
 
-        lStrStream.Reset();
-        lStrStream << "Loadcount: " << luLoadedCount << "    L = LOADED    U = UNLOADED";
-        lpRender->DrawText(lStrStream.GetBuffer(), 50.0f, 25.0f, 12.0f,
-                      static_cast<CgsDev::RGBA>(rw::RGBA(245, 185, 0, 255)));
+        lStrStream << "Loadcount: " << liLoadedCount << "    L = LOADED    U = UNLOADED";
+        lpDisplay->DrawText(lStrStream.GetBuffer(), KF_X_POS, 25.0f, KF_SIZE, lLoadedColour);   // 25.0: 0x82004FD8
         lStrStream.Reset();
     }
 
@@ -287,4 +310,3 @@ namespace BrnGui
 }
 
 #undef CGS_ARTIST_FILE
-#undef CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H

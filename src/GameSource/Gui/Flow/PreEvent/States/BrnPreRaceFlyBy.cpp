@@ -1924,9 +1924,9 @@ void PreRaceFlyByState::SetBurningRouteDescription()
     lGuiEventAudioEventIntrosMessage.meCompassDirection        = leEventDirection;
     lGuiEventAudioEventIntrosMessage.meGameMode         = GSM::E_MODE_BURNING_ROUTE;
     lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = lDestinationIconInfo.GetCgsId();
-    lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
-    lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_BURNING_ROUTE)
-                                    + mpGuiCache->GetProfile()->GetNumLossesForGameMode(GSM::E_MODE_BURNING_ROUTE);
+    lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProgressionProfile()->GetCurrentProgressionRank());
+    lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProgressionProfile()->GetNumWinsForGameMode(GSM::E_MODE_BURNING_ROUTE)
+                                    + mpGuiCache->GetProgressionProfile()->GetNumLossesForGameMode(GSM::E_MODE_BURNING_ROUTE);
 
     // [PC GUARD RETIRED 2026-08-27, D1 profile-event-list wave] -- its own DELETE-WHEN ("the
     // profile event list is populated on this build") came due. The guard existed because
@@ -1938,7 +1938,7 @@ void PreRaceFlyByState::SetBurningRouteDescription()
     // lpPrepare->muEventJunctionID`), and the junction id is exactly what the producer stores
     // in each record. Console read (unconditional, no null test) restored.
     // This worker takes the SPECIAL-EVENT bit, not the rank-win bit.
-    u32 luCurrentFlags = mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags();   // DWARF h:1248..
+    u32 luCurrentFlags = mpGuiCache->GetProgressionProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags();   // DWARF h:1248..
     lGuiEventAudioEventIntrosMessage.mbIsJunctionAlreadyWon = (luCurrentFlags & BrnProgression::ProfileEvent::E_FLAG_WON_SPECIAL_EVENT_BEFORE) != 0;
 
     mpStateInterface->OutputGuiEvent(lGuiEventAudioEventIntrosMessage);
@@ -1982,19 +1982,19 @@ void PreRaceFlyByState::SetMarkedManDescription()
     maEventDescriptionText[4].SetText("");
 
     // ---- the id-464 medals-panel record ----
-    // DWARF lists no profile local: ARTIST reloads GuiCache::GetProfile() (`lwz rX,0x405c(cache)`) at each use
+    // DWARF lists no profile local: ARTIST reloads GuiCache::GetProgressionProfile() (`lwz rX,0x405c(cache)`) at each use
     // (0x824C7610, 0x824C7614, 0x824C7624), and the PS3 line table (cpp:1420..1436) gives the statement order.
     GuiEventAudioEventIntros lGuiEventAudioEventIntrosMessage;
     lGuiEventAudioEventIntrosMessage.meCompassDirection        = leEventDirection;
     lGuiEventAudioEventIntrosMessage.meGameMode         = GSM::E_MODE_MARKED_MAN;
     lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = lDestinationIconInfo.GetCgsId();
-    lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
-    lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_MARKED_MAN)
-                                    + mpGuiCache->GetProfile()->GetNumLossesForGameMode(GSM::E_MODE_MARKED_MAN);
+    lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProgressionProfile()->GetCurrentProgressionRank());
+    lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProgressionProfile()->GetNumWinsForGameMode(GSM::E_MODE_MARKED_MAN)
+                                    + mpGuiCache->GetProgressionProfile()->GetNumLossesForGameMode(GSM::E_MODE_MARKED_MAN);
 
     // DWARF calls Profile::GetEventWithID (BrnProfile.h:841, header-inline: ARTIST open-codes the walk,
     // 0x824C763C..0x824C7668). The null result is read unguarded, as the console does.
-    u32 luCurrentFlags = mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags();   // DWARF h:1248..
+    u32 luCurrentFlags = mpGuiCache->GetProgressionProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags();   // DWARF h:1248..
     lGuiEventAudioEventIntrosMessage.mbIsJunctionAlreadyWon = (luCurrentFlags & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0;
 
     mpStateInterface->OutputGuiEvent(lGuiEventAudioEventIntrosMessage);
@@ -2043,9 +2043,9 @@ void PreRaceFlyByState::SetRaceDescription()
     lGuiEventAudioEventIntrosMessage.meCompassDirection        = leEventDirection;
     lGuiEventAudioEventIntrosMessage.meGameMode         = GSM::E_MODE_OFFLINE_RACE;
     lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = lDestinationIconInfo.GetCgsId();
-    lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
-    lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_OFFLINE_RACE)
-                                    + mpGuiCache->GetProfile()->GetNumLossesForGameMode(GSM::E_MODE_OFFLINE_RACE);
+    lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProgressionProfile()->GetCurrentProgressionRank());
+    lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProgressionProfile()->GetNumWinsForGameMode(GSM::E_MODE_OFFLINE_RACE)
+                                    + mpGuiCache->GetProgressionProfile()->GetNumLossesForGameMode(GSM::E_MODE_OFFLINE_RACE);
 
     // NOTE: the X360 leaves the record pointer NULL when the walk finds no match and reads its
     // flags half-word regardless -- a genuine console null-dereference, reproduced.
@@ -2053,7 +2053,7 @@ void PreRaceFlyByState::SetRaceDescription()
     // there only because the profile held no events at all on this build; its DELETE-WHEN is now
     // due (ProgressionManager::UnlockToProgressionRank @0x8239DDE8 populates the table at boot --
     // see the retirement banner in SetBurningRouteDescription above). Console read restored.
-    u32 luCurrentFlags = mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags();   // DWARF h:1248..
+    u32 luCurrentFlags = mpGuiCache->GetProgressionProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags();   // DWARF h:1248..
     lGuiEventAudioEventIntrosMessage.mbIsJunctionAlreadyWon = (luCurrentFlags & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0;
 
     mpStateInterface->OutputGuiEvent(lGuiEventAudioEventIntrosMessage);
@@ -2195,9 +2195,9 @@ void PreRaceFlyByState::SetFreestyleDescription()
     lGuiEventAudioEventIntrosMessage.meCompassDirection        = KI_COMPASS_DIRECTION_NONE;
     lGuiEventAudioEventIntrosMessage.meGameMode         = GSM::E_MODE_STUNT_ATTACK;
     lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = 0;                          // no destination landmark
-    lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
-    lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_STUNT_ATTACK)
-                                    + mpGuiCache->GetProfile()->GetNumLossesForGameMode(GSM::E_MODE_STUNT_ATTACK);
+    lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProgressionProfile()->GetCurrentProgressionRank());
+    lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProgressionProfile()->GetNumWinsForGameMode(GSM::E_MODE_STUNT_ATTACK)
+                                    + mpGuiCache->GetProgressionProfile()->GetNumLossesForGameMode(GSM::E_MODE_STUNT_ATTACK);
 
     // The console dereferences this unconditionally.
     // [PC GUARD RETIRED 2026-08-27, D1 profile-event-list wave] -- this was THE guard that took
@@ -2209,7 +2209,7 @@ void PreRaceFlyByState::SetFreestyleDescription()
     // authored event junction (120 on the retail Progression.dat). GuiCache::muEventID IS that
     // junction id (GuiCache::RecEvent case 93, `muEventID = lpPrepare->muEventJunctionID`), so a
     // running event always has a record and the walk above always hits. Console read restored.
-    u32 luCurrentFlags = mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags();   // DWARF h:1248..
+    u32 luCurrentFlags = mpGuiCache->GetProgressionProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags();   // DWARF h:1248..
     lGuiEventAudioEventIntrosMessage.mbIsJunctionAlreadyWon = (luCurrentFlags & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0;
 
     mpStateInterface->OutputGuiEvent(lGuiEventAudioEventIntrosMessage);
@@ -2276,15 +2276,15 @@ void PreRaceFlyByState::SetRoadRageDescription()
     lGuiEventAudioEventIntrosMessage.meCompassDirection        = KI_COMPASS_DIRECTION_NONE;
     lGuiEventAudioEventIntrosMessage.meGameMode         = GSM::E_MODE_ROAD_RAGE;
     lGuiEventAudioEventIntrosMessage.mDestinationLandmarkID        = 0;                          // no destination landmark
-    lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProfile()->GetCurrentProgressionRank());
-    lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProfile()->GetNumWinsForGameMode(GSM::E_MODE_ROAD_RAGE)
-                                    + mpGuiCache->GetProfile()->GetNumLossesForGameMode(GSM::E_MODE_ROAD_RAGE);
+    lGuiEventAudioEventIntrosMessage.miPlayerRank = static_cast<s8>(mpGuiCache->GetProgressionProfile()->GetCurrentProgressionRank());
+    lGuiEventAudioEventIntrosMessage.muPlayerHasWonGameModeCount      = mpGuiCache->GetProgressionProfile()->GetNumWinsForGameMode(GSM::E_MODE_ROAD_RAGE)
+                                    + mpGuiCache->GetProgressionProfile()->GetNumLossesForGameMode(GSM::E_MODE_ROAD_RAGE);
 
     // The console dereferences this unconditionally.
     // [PC GUARD RETIRED 2026-08-27, D1 profile-event-list wave] -- twin of the guard retired in
     // SetFreestyleDescription above; same DELETE-WHEN, same producer, same key. Console read
     // restored.
-    u32 luCurrentFlags = mpGuiCache->GetProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags();   // DWARF h:1248..
+    u32 luCurrentFlags = mpGuiCache->GetProgressionProfile()->GetEventWithID(mpGuiCache->GetEventID())->GetFlags();   // DWARF h:1248..
     lGuiEventAudioEventIntrosMessage.mbIsJunctionAlreadyWon = (luCurrentFlags & BrnProgression::ProfileEvent::E_FLAG_RANK_WIN) != 0;
 
     mpStateInterface->OutputGuiEvent(lGuiEventAudioEventIntrosMessage);

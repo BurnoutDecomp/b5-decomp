@@ -158,28 +158,24 @@ void FriendsListEntry::Construct(const char* lpacName, CgsGui::StateInterface* l
 // "<parent>_<name>" key, binds mAptRef and resets its timeline; the X360 inlines
 // it), prepare the two children under the composite name, then resolve the
 // Entry/branch_arrow_mc clip chain and the two text fields.
-void FriendsListEntry::Prepare(const char* lpacName, const BrnFlapt::FileRef& lrFile,
-                               const char* lpacParentName)
+void FriendsListEntry::Prepare(const char* lacName, const BrnFlapt::FileRef& lFile,
+                               const char* lacParentName)
 {
-    char lacComposite[160];   // X360 sp+0x80 local (formatted through a 128 cap)
-    CgsCore::SnPrintf(lacComposite, 128, "%s_%s", lpacParentName, lpacName);
-    lacComposite[127] = 0;
+    char lacBuffer[160];   // X360 sp+0x80 local (formatted through a 128 cap)
+    CgsCore::SnPrintf(lacBuffer, 128, "%s_%s", lacParentName, lacName);
+    lacBuffer[127] = 0;
 
-    BrnFlaptComponent::Prepare(lpacName, lrFile, lpacParentName);   // inlined on the X360
+    BrnFlaptComponent::Prepare(lacName, lFile, lacParentName);   // inlined on the X360
 
-    mBarStateAnimator.Prepare(macBarStateAnimatorName, lrFile, lacComposite);
-    mStatusIcon.Prepare(macStatusIconName, lrFile, lacComposite);
+    mBarStateAnimator.Prepare(macBarStateAnimatorName, lFile, lacBuffer);
+    mStatusIcon.Prepare(macStatusIconName, lFile, lacBuffer);
 
-    BrnFlapt::MovieClipRef lEntryClip;
-    BrnFlapt::MovieClipRef lArrowClip;
-    lEntryClip = mAptRef.FindChildMovieClip("Entry");
-    lArrowClip = lEntryClip.FindChildMovieClip("branch_arrow_mc");
-    mBarArrowRef = lArrowClip;
+    mBarArrowRef = mAptRef.FindChildMovieClip("Entry").FindChildMovieClip("branch_arrow_mc");
 
     mPlayerNameTextField = AttachToTextFieldComponent(
-        macPlayerNameTextFieldName, "playerName_cpt", lacComposite, lrFile);
+        macPlayerNameTextFieldName, "playerName_cpt", lacBuffer, lFile);
     mIndexTextField = AttachToTextFieldComponent(
-        KAC_INDEX_TEXT_FIELD_NAME, "index_mc", lacComposite, lrFile);
+        KAC_INDEX_TEXT_FIELD_NAME, "index_mc", lacBuffer, lFile);
 }
 
 // DWARF cpp:274 -- show the entry's name text: a localised string id when lbIsStringID, the

@@ -734,69 +734,66 @@ namespace BrnGui
     // Lay the visible part of the current game mode's option list onto the rows the common
     // list left over, then blank whatever is still empty.
     // ================================================================================
+    // DWARF BrnOnlineGameOptions.cpp:1244 (locals liOptionIndex :1246, leOption :1247). ARTIST keeps no out-of-line
+    // copy: SetupGameModeOptions inlines the terminator scan (0x82490654..0x82490670, the `cmpwi 0x3c` loop).
+    s32 OnlineGameOptions::GetNumberCommonOptions()
+    {
+        s32 liOptionIndex = 0;
+        CreateMatchOptions::EOption leOption = mpCommonOptions[liOptionIndex];
+        while (leOption != CreateMatchOptions::E_OPTION_TERMINATOR)
+        {
+            ++liOptionIndex;
+            leOption = mpCommonOptions[liOptionIndex];
+        }
+        return liOptionIndex;
+    }
+
+    // ARTIST 0x82490630, on DWARF's locals (BrnOnlineGameOptions.cpp:1365..:1370). The visible common rows and the
+    // mode rows share the five toggles: the first mode row sits at liNumVisibleCommonOptions + liNumOptions
+    // (ARTIST 0x824906C0..0x824906E4 keeps that sum as one running value), the window stops at
+    // KI_MAX_CREATE_GAME_OPTIONS rows (0x824906C4 cmpwi 5), and the blank rows start where the last mode row ended.
     void OnlineGameOptions::SetupGameModeOptions()
     {
-        const s32 liGameMode = GetSelectedGameMode();
+        s32 liOptionIndex;
+        s32 liNumOptions;
+        s32 liNumCommonOptions;
+        s32 liNumVisibleCommonOptions;
+        s32 liSelectedGameMode;
+        CreateMatchOptions::EOption leOption;
 
-        // The mode list is displayed immediately after the common list, so where it starts
-        // in the window depends on the common list's length.
-        s32 liNumCommonOptions = 0;
-        for (const CreateMatchOptions::EOption* lpeCommonOption = mpCommonOptions;
-             *lpeCommonOption != CreateMatchOptions::E_OPTION_TERMINATOR;
-             ++lpeCommonOption)
-        {
-            ++liNumCommonOptions;
-        }
+        liSelectedGameMode = GetSelectedGameMode();
+        liNumCommonOptions = GetNumberCommonOptions();
 
-        s32 liOptionIndex;   // first mode entry the window shows
-        s32 liStartRow;      // toggle row that entry lands on
-        if (miStartItem <= liNumCommonOptions)
+        if (miStartItem > liNumCommonOptions)
         {
-            // The window still shows some of the common list (or starts exactly where the
-            // mode list does), so the mode list begins at its own first entry.
-            liOptionIndex = 0;
-            liStartRow    = liNumCommonOptions - miStartItem;
+            liOptionIndex = miStartItem - liNumCommonOptions;
+            liNumVisibleCommonOptions = 0;
         }
         else
         {
-            // The window has scrolled into the mode list; row 0 is already a mode entry.
-            liOptionIndex = miStartItem - liNumCommonOptions;
-            liStartRow    = 0;
+            liOptionIndex = 0;
+            liNumVisibleCommonOptions = liNumCommonOptions - miStartItem;
         }
 
-        const CreateMatchOptions::EOption* lpeGameModeOptions =
-            KAP_GAME_MODE_OPTION_DATA[liGameMode];
-
-        s32 liNumEmitted = 0;
-        if (lpeGameModeOptions[liOptionIndex] != CreateMatchOptions::E_OPTION_TERMINATOR)
+        liNumOptions = 0;
+        leOption = KAP_GAME_MODE_OPTION_DATA[liSelectedGameMode][liOptionIndex];
+        while (leOption != CreateMatchOptions::E_OPTION_TERMINATOR)
         {
-            s32 liRow = liStartRow;
-            do
+            if (liNumVisibleCommonOptions + liNumOptions >= KI_MAX_CREATE_GAME_OPTIONS)
             {
-                // The window is only five rows tall; the console breaks out before the call
-                // rather than before the terminator test, so liNumEmitted stops here too.
-                if (liRow >= KI_MAX_CREATE_GAME_OPTIONS)
-                {
-                    break;
-                }
-
-                SetupOptions(liRow, lpeGameModeOptions[liOptionIndex]);
-
-                ++liOptionIndex;
-                ++liNumEmitted;
-                ++liRow;
+                break;
             }
-            while (lpeGameModeOptions[liOptionIndex] != CreateMatchOptions::E_OPTION_TERMINATOR);
+
+            SetupOptions(liNumVisibleCommonOptions + liNumOptions, leOption);
+            ++liNumOptions;
+            ++liOptionIndex;
+            leOption = KAP_GAME_MODE_OPTION_DATA[liSelectedGameMode][liOptionIndex];
         }
 
-        // Blank every row the two lists did not reach: an empty toggle with no options at
-        // all. The console recomputes the first blank row as (emitted + start row) rather
-        // than reusing the loop cursor; the two agree because the cursor advanced in step.
-        for (s32 liEmptyRow = liNumEmitted + liStartRow;
-             liEmptyRow < KI_MAX_CREATE_GAME_OPTIONS;
-             ++liEmptyRow)
+        liNumVisibleCommonOptions += liNumOptions;
+        for (liNumOptions = liNumVisibleCommonOptions; liNumOptions < KI_MAX_CREATE_GAME_OPTIONS; ++liNumOptions)
         {
-            mCreateGameToggles.SetupToggle(liEmptyRow, 0, true, "", 0, 0);
+            mCreateGameToggles.SetupToggle(liNumOptions, 0, true, "", 0, 0);
         }
     }
 

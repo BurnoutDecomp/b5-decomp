@@ -517,28 +517,48 @@ namespace BrnGui
         mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[1]);
     }
 
-    // ARTIST 82418D78. Burning Home Run has no separate finish-point row.
-    SelectRoutes::EMenuItemType SelectRoutes::GetMenuItemType(s32 liItemIndex) const
+    // ARTIST 0x82418D78 (DWARF BrnSelectRoutes.cpp:1241; the parameter is liMenuItem, the only local, and the
+    // count is the header-inline GetNumberCheckpoints(round) read afresh at every test: ARTIST reloads
+    // `maiNumCheckpoints[miCurrentRound]` 0x82418DA0 / 0x82418DE4 / 0x82418E18 / 0x82418E38). The home-run mode
+    // is read once and tested three times (0x82418D9C / 0x82418DDC / 0x82418E10).
+    SelectRoutes::EMenuItemType SelectRoutes::GetMenuItemType(s32 liMenuItem) const
     {
-        if (liItemIndex == 0)
+        if (liMenuItem == 0)
+        {
             return E_MENU_ITEM_TYPE_START_POINT;
-        const s32 liCount = maiNumCheckpoints[miCurrentRound];
+        }
+
+        if (mpGuiCache->GetOnlineGameMode() != BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN)
+        {
+            if ((liMenuItem == GetNumberCheckpoints(miCurrentRound) && GetNumberCheckpoints(miCurrentRound) < KI_MAX_CHECKPOINTS) ||
+                (liMenuItem == GetNumberCheckpoints(miCurrentRound) - 1 && GetNumberCheckpoints(miCurrentRound) == KI_MAX_CHECKPOINTS))
+            {
+                return E_MENU_ITEM_TYPE_FINISH_POINT;
+            }
+        }
+
+        if (mpGuiCache->GetOnlineGameMode() != BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN)
+        {
+            if (liMenuItem == GetNumberCheckpoints(miCurrentRound) - 1 && GetNumberCheckpoints(miCurrentRound) < KI_MAX_CHECKPOINTS)
+            {
+                return E_MENU_ITEM_TYPE_ADD_CHECKPOINT;
+            }
+        }
+
         if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN)
         {
-            if (liItemIndex == liCount && liCount < KI_MAX_CHECKPOINTS)
+            if (liMenuItem == GetNumberCheckpoints(miCurrentRound) && GetNumberCheckpoints(miCurrentRound) < KI_MAX_CHECKPOINTS)
+            {
                 return E_MENU_ITEM_TYPE_ADD_CHECKPOINT;
+            }
         }
-        else
+
+        if ((liMenuItem == GetNumberCheckpoints(miCurrentRound) + 1 && GetNumberCheckpoints(miCurrentRound) < KI_MAX_CHECKPOINTS) ||
+            (liMenuItem == GetNumberCheckpoints(miCurrentRound) && GetNumberCheckpoints(miCurrentRound) == KI_MAX_CHECKPOINTS))
         {
-            if ((liItemIndex == liCount && liCount < KI_MAX_CHECKPOINTS) ||
-                (liItemIndex == liCount - 1 && liCount == KI_MAX_CHECKPOINTS))
-                return E_MENU_ITEM_TYPE_FINISH_POINT;
-            if (liItemIndex == liCount - 1 && liCount < KI_MAX_CHECKPOINTS)
-                return E_MENU_ITEM_TYPE_ADD_CHECKPOINT;
-        }
-        if ((liItemIndex == liCount + 1 && liCount < KI_MAX_CHECKPOINTS) ||
-            (liItemIndex == liCount && liCount == KI_MAX_CHECKPOINTS))
             return E_MENU_ITEM_TYPE_DONE;
+        }
+
         return E_MENU_ITEM_TYPE_CHECKPOINT;
     }
 

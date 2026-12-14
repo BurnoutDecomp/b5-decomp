@@ -841,27 +841,18 @@ namespace BrnGui
         mPlayerStatsDisplay.Destruct();
         mRouteInfoDisplay.Destruct();
 
-        CgsGui::GuiStackEventQueue::GuiEventQueueLarge* lpOutQueue =
-            mpStateInterface->GetOutputEventQueue();
+        // DWARF's two typed locals (OnlinePlay::OnLeave posts the same player-texture record). The satnav reset
+        // is posted on the view-state channel (41) and then the internal channel (42): ARTIST's
+        // OutputViewState<GuiEventShowHideSatNav> 0x82476DD8 / OutputInternalState<..> 0x82476E38.
+        GuiEventNetworkOutputPlayerTexture lOutputPlayerTexture;
+        lOutputPlayerTexture.meOutput          = GuiEventNetworkOutputPlayerTexture::E_OUTPUT_OFF;
+        lOutputPlayerTexture.mPlayerIDToOutput = -1;
+        mpStateInterface->OutputGuiEvent(lOutputPlayerTexture);
 
-        // GuiEventNetworkOutputPlayerTexture (id 264) OFF:
-        // { header0=8, type=264, header2=12, payload={0, 0xFFFFFFFF} } -- channel 40,
-        // 20 bytes. Same record OnlinePlay::OnLeave posts (its ON form passes 1).
-        u32 lauPlayerTextureRecord[5] = { 8u, 264u, 12u, 0u, 0xFFFFFFFFu };
-        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lauPlayerTextureRecord),
-                             KI_CHANNEL_GUI_OUT, 20);
-
-        // The view-state reset pair: the same GuiEvent<213> show/hide record
-        // { 12, 213, 12, show=0, value=0.0f, flag=0 } posted on the view-state channel
-        // and then on the internal channel (X360 size 24). The X360 writes only the
-        // FLAG byte of the trailing word (stb 0) and copies the word whole, so its
-        // three pad bytes carry stale stack (the previous record's header word, 12);
-        // they are padding, modelled zeroed.
-        u32 lauShowHideRecord[6] = { 12u, 213u, 12u, 0u, 0u, 0u };
-        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lauShowHideRecord),
-                             KI_CHANNEL_VIEW_STATE, 24);
-        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lauShowHideRecord),
-                             KI_CHANNEL_GUI_INTERNAL, 24);
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
+        mpStateInterface->OutputViewState(lShowHideSatNav);
+        mpStateInterface->OutputInternalState(lShowHideSatNav);
 
         if (mpGuiCache != 0)
             mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
@@ -4187,35 +4178,31 @@ namespace BrnGui
     // ---- HandlePlayerStatsEvent @ 0x82484BA0 (cpp:2636) -----------------------------
     // In-queue event 320. A refreshed stats record arrived; push it into the stats panel
     // only while it still belongs to the player the list is highlighting.
-    void OnlineGameRoomPlayerInfo::HandlePlayerStatsEvent(const CgsModule::Event* lpPlayerStatsEvent)
+    // ARTIST 0x82484BA0, on DWARF's names (parameter lpEvent, local lpPlayerStatsEvent). The cache, the highlighted
+    // row and the params mirror are read at each use (ARTIST re-reads mpGuiCache and the row byte, 0x82484C5C / 0x82484C7C).
+    void OnlineGameRoomPlayerInfo::HandlePlayerStatsEvent(const CgsModule::Event* lpEvent)
     {
-        CGS_ASSERT_STREAM_AT(lpPlayerStatsEvent != 0,
+        CGS_ASSERT_STREAM_AT(lpEvent != 0,
                    "Invalid event sent to OnlineGameRoomPlayerInfo::HandlePlayerStatsEvent",
                        CGS_ARTIST_FILE, 2648);
 
+        // The queue hands the record over as the CgsModule::Event base: event GuiEventNetworkPlayerStats is its payload
+        // (ARTIST reads mPlayerID / miWorldRank straight off the event pointer, 0x82484C4C / 0x82484CAC).
+        const GuiEventNetworkPlayerStats* lpPlayerStatsEvent =
+            reinterpret_cast<const GuiEventNetworkPlayerStats*>(lpEvent);
 
-        const GuiEventNetworkPlayerStats* lpPayload =
-            reinterpret_cast<const GuiEventNetworkPlayerStats*>(lpPlayerStatsEvent);
-
-        GuiCache* lpGuiCache = mpGuiCache;
-        if (lpGuiCache != 0 &&
-            lpPayload->mPlayerID ==
-                lpGuiCache->GetLobbyPlayerList()->maPlayerLobbyInfo[mPlayerNameComponent.GetHighlightedIndex()].mPlayerID)
+        if (mpGuiCache != 0 &&
+            lpPlayerStatsEvent->mPlayerID ==
+                mpGuiCache->GetLobbyPlayerList()->maPlayerLobbyInfo[mPlayerNameComponent.GetHighlightedIndex()].mPlayerID)
         {
-            const s32 liHighlightedIndex = mPlayerNameComponent.GetHighlightedIndex();
-
-            const GuiEventNetworkGameParams* lpOptions = lpGuiCache->GetOnlineGameModeOptions();
-            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo =
-                lpGuiCache->GetOnlinePlayerInfoByIndex(liHighlightedIndex);
-
             // Name from the in-game record (+256), the event's value and its stats block,
             // the highlighted row as the player image index, and the world-rank column
             // gated on the cached game params' "ranked" flag.
-            mPlayerStatsDisplay.SetInfo(lpPlayerInfo->mPlayerName.macName,
-                                        lpPayload->miWorldRank,
-                                        lpPayload,
-                                        liHighlightedIndex,
-                                        lpOptions->mbRanked,
+            mPlayerStatsDisplay.SetInfo(mpGuiCache->GetOnlinePlayerInfoByIndex(mPlayerNameComponent.GetHighlightedIndex())->mPlayerName.macName,
+                                        lpPlayerStatsEvent->miWorldRank,
+                                        lpPlayerStatsEvent,
+                                        mPlayerNameComponent.GetHighlightedIndex(),
+                                        mpGuiCache->GetOnlineGameModeOptions()->mbRanked,
                                         mpGuiCache);
         }
     }
@@ -4841,7 +4828,7 @@ namespace BrnGui
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // StateInterface out-queue / PlayAptMovie
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // CgsModule::Event
 #include "GameSource/GameState/Progression/BrnProfile.h"                  // Profile::HasPlayerSeenTrainingType
-#include "GameSource/Gui/BrnGuiCache.h"                                   // GuiCache::UnloadResources / GetProfile
+#include "GameSource/Gui/BrnGuiCache.h"                                   // GuiCache::UnloadResources / GetProgressionProfile
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                     // ShowHideHud / RequestCarControlChange / PlayerTexture / RequestTraining / ShowHideSatNav
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiEventActivateCrashNav
 #include "SharedClasses/Progression/BrnTrainingTypes.h"                   // BrnProgression::ETrainingType
@@ -4875,21 +4862,11 @@ namespace BrnGui
         {
         };
 
-        // Id 580, payload size 1 -- posted as the challenge page opens (the game-state
-        // bridge turns it into the every-player challenge-status request). FLAG: no type
-        // home; payload byte not written by the console (the stale 0 of the record before).
-        struct GuiEventRequestChallengeStatusPayload
-        {
-            u8 mu8Payload;
-            s32 GetEventType() const { return 580; }
-        };
-
         // Record-size pins: every payload here is pointer-free, so the wrapper must come
         // out at the console's AddEvent size.
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventWrapper<GuiEventShowHideHud, 40>) == 16), "148 record is 16 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventWrapper<GuiRequestCarControlChangeEvent, 40>) == 16), "65 record is 16 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventWrapper<GuiEventScreenFlowCommandPayload, 40>) == 16), "533 record is 16 bytes");
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventWrapper<GuiEventRequestChallengeStatusPayload, 40>) == 16), "580 record is 16 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventWrapper<GuiEventNetworkOutputPlayerTexture, 40>) == 20), "264 record is 20 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventWrapper<GuiEventRequestTraining, 40>) == 16), "572 record is 16 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventActivateCrashNav>) == 20), "191 record is 20 bytes");
@@ -5030,35 +5007,37 @@ namespace BrnGui
 
         meSubState = E_SUBSTATE_LOADING_CHALLENGES_SCREEN;
 
-        PostActivateCrashNav(mpStateInterface, false);
-        PostShowHideHud(mpStateInterface, false);
+        // DWARF cpp:3655 / :3660 / :3664 / :3668: four typed events, each posted through OutputGuiEvent<T>.
+        GuiEventActivateCrashNav lActivateCrashNav;
+        lActivateCrashNav.muActivate = 0;
+        lActivateCrashNav.muParam = 0;
+        mpStateInterface->OutputGuiEvent(lActivateCrashNav);
 
-        GuiEventRequestChallengeStatusPayload lStatusRequest;
-        lStatusRequest.mu8Payload = 0;
-        OutputGuiEventRecord(mpStateInterface, lStatusRequest);
+        GuiEventShowHideHud lShowHideHudEvent;
+        lShowHideHudEvent.mbShow = false;
+        mpStateInterface->OutputGuiEvent(lShowHideHudEvent);
 
-        const BrnProgression::Profile* lpProfile = mpGuiCache->GetProfile();
-        BrnProgression::ETrainingType leTrainingType;
-        if (!lpProfile->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_OPEN_ONLINE_CHALLENGES))
-        {
-            leTrainingType = BrnProgression::E_TRAINING_TYPE_OPEN_ONLINE_CHALLENGES;
-        }
-        else if (!lpProfile->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_OPEN_ONLINE_CHALLENGES_2))
-        {
-            leTrainingType = BrnProgression::E_TRAINING_TYPE_OPEN_ONLINE_CHALLENGES_2;
-        }
-        else if (!lpProfile->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_OPEN_ONLINE_CHALLENGES_3))
-        {
-            leTrainingType = BrnProgression::E_TRAINING_TYPE_OPEN_ONLINE_CHALLENGES_3;
-        }
-        else
-        {
-            return;
-        }
+        GuiEventFreeburnChallengeRequestEveryPlayerStatus lRequestCompletionStatus;
+        mpStateInterface->OutputGuiEvent(lRequestCompletionStatus);
 
+        // ARTIST 0x82499908..0x824999E4: each unseen tip posts its own request (the first two arms inline the
+        // queue add, 0x82499950 / 0x824999AC; the last calls OutputGuiEvent<GuiEventRequestTraining> 0x82436840).
         GuiEventRequestTraining lRequestTraining;
-        lRequestTraining.meTrainingType = static_cast<s32>(leTrainingType);
-        OutputGuiEventRecord(mpStateInterface, lRequestTraining);
+        if (!mpGuiCache->GetProgressionProfile()->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_OPEN_ONLINE_CHALLENGES))
+        {
+            lRequestTraining.meTrainingType = BrnProgression::E_TRAINING_TYPE_OPEN_ONLINE_CHALLENGES;
+            mpStateInterface->OutputGuiEvent(lRequestTraining);
+        }
+        else if (!mpGuiCache->GetProgressionProfile()->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_OPEN_ONLINE_CHALLENGES_2))
+        {
+            lRequestTraining.meTrainingType = BrnProgression::E_TRAINING_TYPE_OPEN_ONLINE_CHALLENGES_2;
+            mpStateInterface->OutputGuiEvent(lRequestTraining);
+        }
+        else if (!mpGuiCache->GetProgressionProfile()->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_OPEN_ONLINE_CHALLENGES_3))
+        {
+            lRequestTraining.meTrainingType = BrnProgression::E_TRAINING_TYPE_OPEN_ONLINE_CHALLENGES_3;
+            mpStateInterface->OutputGuiEvent(lRequestTraining);
+        }
     }
 
     // ------------------------------------------------------------ HideChallengePage

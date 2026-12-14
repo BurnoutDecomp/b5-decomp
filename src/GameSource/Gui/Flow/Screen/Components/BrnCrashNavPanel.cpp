@@ -768,64 +768,74 @@ namespace BrnGui
         // 12 bytes too far (the word after the payload -- 199 on every press, 2026-09-10) and
         // no D-pad press ever reached the filter toggles. Read the payload word by offset, as
         // BrnCarSelectLivery_Input / BrnCarSelectUnlock / BrnBootProfile already do.
-        const s32 liAction =
-            reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(lpControllerEvent) + 4)[0];
+        bool lbFilterChanged = false;   // DWARF cpp:856 (ARTIST li r30,0 at 0x8244093C)
+        const EGameInputActions leButtonId =
+            static_cast<EGameInputActions>(reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(lpControllerEvent) + 4)[0]);
 
-        switch (liAction)
+        // ARTIST lays the four arms out in this order (jump table 0x82440964) and keeps one copy of the filter
+        // handling per horizontal arm: the LEFT arm's liCurrentlySelectedFilter is DWARF cpp:884 (assert line 894,
+        // 0x82440A28), the RIGHT arm's cpp:910 (assert line 920, 0x82440A84).
+        switch (leButtonId)
         {
         case E_GAMEINPUTACTIONS_GUI_DPAD_UP:      // 37 -- group vtable slot 11
-            if (!mFilterToggles.HighlightPrevious(false))
+            if (mFilterToggles.HighlightPrevious(false))
             {
-                return false;
+                TriggerSound(leButtonId);
             }
-            TriggerSound(liAction);
-            // ⚠️ MEASURED: the console returns FALSE here even though it acted.
-            return false;
+            break;
 
         case E_GAMEINPUTACTIONS_GUI_DPAD_DOWN:    // 38 -- group vtable slot 10
-            if (!mFilterToggles.HighlightNext(false))
+            if (mFilterToggles.HighlightNext(false))
             {
-                return false;
+                TriggerSound(leButtonId);
             }
-            TriggerSound(liAction);
-            return false;                // as above -- console `result = 0`
+            break;
 
         case E_GAMEINPUTACTIONS_GUI_DPAD_LEFT:    // 39 -- group vtable slot 14
-            if (!mFilterToggles.HighlightPreviousItem())
+            if (mFilterToggles.HighlightPreviousItem())
             {
-                return false;
+                const s32 liCurrentlySelectedFilter = mFilterToggles.GetHighlightedIndex();
+                if (liCurrentlySelectedFilter == KI_FILTER_LEVEL_FIRST)
+                {
+                    RefreshSecondLevelFilter(meSavedEventMode,
+                                             static_cast<s32>(meSavedRRScoreType), false);
+                }
+                else
+                {
+                    CGS_ASSERT_AT(liCurrentlySelectedFilter == KI_FILTER_LEVEL_SECOND,
+                               "E_FILTER_LEVEL_SECOND == liCurrentlySelectedFilter", CGS_ARTIST_FILE, 894);
+                    UpdateDataPanel();
+                }
+                TriggerSound(leButtonId);
+                lbFilterChanged = true;
             }
             break;
 
         case E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT:   // 40 -- group vtable slot 13
-            if (!mFilterToggles.HighlightNextItem())
+            if (mFilterToggles.HighlightNextItem())
             {
-                return false;
+                const s32 liCurrentlySelectedFilter = mFilterToggles.GetHighlightedIndex();
+                if (liCurrentlySelectedFilter == KI_FILTER_LEVEL_FIRST)
+                {
+                    RefreshSecondLevelFilter(meSavedEventMode,
+                                             static_cast<s32>(meSavedRRScoreType), false);
+                }
+                else
+                {
+                    CGS_ASSERT_AT(liCurrentlySelectedFilter == KI_FILTER_LEVEL_SECOND,
+                               "E_FILTER_LEVEL_SECOND == liCurrentlySelectedFilter", CGS_ARTIST_FILE, 920);
+                    UpdateDataPanel();
+                }
+                TriggerSound(leButtonId);
+                lbFilterChanged = true;
             }
             break;
 
         default:
-            return false;
+            break;
         }
 
-        // Shared tail of the two horizontal arms: which toggle row moved decides whether the
-        // top-level filter has to be rebuilt or only the sub-panel refreshed.
-        // (Assert line 894 on the LEFT arm, 920 on the RIGHT arm.)
-        const s32 liCurrentlySelectedFilter = mFilterToggles.miHighlightedIndex;
-        if (liCurrentlySelectedFilter == KI_FILTER_LEVEL_FIRST)
-        {
-            RefreshSecondLevelFilter(meSavedEventMode,
-                                     static_cast<s32>(meSavedRRScoreType), false);
-        }
-        else
-        {
-            CGS_ASSERT_AT(liCurrentlySelectedFilter == KI_FILTER_LEVEL_SECOND,
-                       "E_FILTER_LEVEL_SECOND == liCurrentlySelectedFilter", CGS_ARTIST_FILE, 920);
-            UpdateDataPanel();
-        }
-
-        TriggerSound(liAction);
-        return true;
+        return lbFilterChanged;
     }
 
     // @ 0x8243AC60

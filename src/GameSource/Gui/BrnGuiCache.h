@@ -301,7 +301,12 @@ namespace BrnGui
         void DecrementUnloadPending();
 
         // Stream one watched resource's "state - type - name" line (the cache status dump).
-        void AppendResourceInfo(u32 luIndex, CgsDev::StrStream& lStream);
+        // DWARF BrnGuiCache.h:236 takes the stream BY VALUE (the caller passes a copy of its four words).
+        void AppendResourceInfo(u32 luIndex, CgsDev::StrStream lStream);
+
+        // DWARF BrnGuiCache.h:239 / BrnGuiCache.cpp:1189. ARTIST keeps no out-of-line copy: the unity inlines it
+        // into GuiCacheDebugComponent::ShowAptComponentGuiCacheStatus (0x824F8148).
+        void GetAptComponentInfo(u32 luIndex, GuiFlow leGuiFlow, bool* lbIsUsed, bool* lbIsLoaded, u32* luHash);
 
     private:
         // Original debug status helper snapshots and reads these actual rows.
@@ -972,24 +977,18 @@ namespace BrnGui
         // DWARF h:1666 (member); the CarSelectMain event-93 ENTER_GAME gate reads it.
         bool IsStartingGameDueToPlayerJoin() const { return mbIsStartingGameDueToPlayerJoin; }
 
-        // ADDITIVE GROW (BrnOdometerComponent TU). The odometer HUD caches the player profile
-        // and reads the running offline distance off the cache. Both are inlined far-member
-        // reads at the X360 call site (OdometerComponent::Construct @0x82415088 loads the
-        // profile pointer from mpGuiCache+0x405C; Update @0x82424160 loads the distance float
-        // from mpGuiCache+0x13B94), so exposing them by name keeps that leaf off raw offsets.
-        // DECLARATION-ONLY per the far-member convention (bodies link from the GuiCache TU).
-        const BrnProgression::Profile* GetProfile() const { return mpProfile; }   // X360 far member @0x405C
+        // DWARF h:1588, header-inline (no .cpp entry in the dumps): the one const accessor of the profile
+        // pointer (DWARF has no non-const twin; the credits-cheat write is UnlockCredits below).
+        // The odometer HUD caches it (OdometerComponent::Construct @0x82415088 loads mpGuiCache+0x405C).
+        const BrnProgression::Profile* GetProgressionProfile() const { return mpProfile; }   // X360 far member @0x405C
         f32 GetDistanceDrivenInCurrentCar() const { return mfDistanceDriven; }   // DWARF name                        // X360 far member @0x13B94
-
-        // ADDITIVE GROW (CrashNavSettings wave, 2026-08-29). The non-const twin of
-        // GetProfile above: CrashNavSettings::HandleControllerInput @0x824D916C WRITES
-        // through the same far member (`lwz r11, 0x405C(cache) ; stbx r30, r11, 0x1CD14`
-        // -- the credits-cheat unlock), so the const-only accessor cannot serve it.
-        // Declaration-only, same far-member convention.
-        BrnProgression::Profile* GetProfile() { return mpProfile; }               // X360 far member @0x405C
 
         // DWARF h:1004, header-inline: InstantResultsState::OnLeave tests it (ARTIST 0x824C3AE4 `lwz r10,0x4B3C(cache)`).
         s32 GetNumConsecutiveLosses() const { return miConsecutiveLosses; }
+
+        // DWARF h:1539, header-inline (no .cpp entry in the dumps): the helper by value (ARTIST's 0x404C-byte copy,
+        // ShowGuiCacheStatus 0x824FD748).
+        StateLoadingHelper GetStateLoadingHelper() const { return mStateLoadingHelper; }
 
         // DWARF h:1610, header-inline (no .cpp entry in the dumps, no ARTIST copy): sets the profile's credits flag
         // (Profile::SetCreditsUnlocked, DWARF BrnProfile.h:1183). Defined below, where BrnProgression::Profile is complete.
@@ -1131,7 +1130,7 @@ namespace BrnGui
         // GuiModule::Update reaches the SetController leg (@0x82527A58 line 912 asserts it
         // outright). This build has no producer for one yet, so the module's leg must be
         // able to TEST the pointer without tripping GetHudMessageController's non-null
-        // assert every frame. Same treatment, and same justification, as GetProfile().
+        // assert every frame. Same treatment, and same justification, as GetProgressionProfile().
         // DELETE-WHEN a HudMessageController producer lands.
         bool HasHudMessageController() const { return mpHudMessageController != 0; }
 

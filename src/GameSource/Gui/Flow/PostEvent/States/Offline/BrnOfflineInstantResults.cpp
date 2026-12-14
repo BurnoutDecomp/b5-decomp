@@ -569,7 +569,7 @@ namespace BrnGui
                 else
                     liWinsRequiredBeforeThisEvent = 1;
 
-                const BrnProgression::Profile* lpProgressionProfile = mpGuiCache->GetProfile();
+                const BrnProgression::Profile* lpProgressionProfile = mpGuiCache->GetProgressionProfile();
                 CGS_ASSERT_AT(lpProgressionProfile, "lpProgressionProfile", CGS_ARTIST_FILE, 527);   // cpp:527
 
                 bool lbHasCompleted100Percent =
@@ -2120,7 +2120,7 @@ namespace BrnGui
             GuiEventAudioGenericSequence lAudio;
             lAudio.mStreamName = lpVehicle->mRivalUnlockName;
             mpStateInterface->OutputGuiEvent(lAudio);
-            if (mpGuiCache->GetProfile()->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_LIVERY_WIN))
+            if (mpGuiCache->GetProgressionProfile()->HasPlayerSeenTrainingType(BrnProgression::E_TRAINING_TYPE_LIVERY_WIN))
             {
                 GuiEventPostEventFreeCarSequenceStart lSequence;
                 lSequence.mVoiceOver = lpVehicle->GetWonCarVoiceOverKey().GetHashKey();
@@ -2452,7 +2452,7 @@ namespace BrnGui
                 // ARTIST 0x824C52A0: `cmpwi 6 / bgt` then `cmpwi 1 / bge`, else the rank falls to 6.
                 lCommencingRankUpSequence.miPlayerNewRank = mResults.miPlayerNewRank > 6 || mResults.miPlayerNewRank < 1
                     ? 6 : mResults.miPlayerNewRank;
-                lCommencingRankUpSequence.mbIsOneHundredPercentComplete = mpGuiCache->GetProfile()->AreGoldCarsUnlocked();
+                lCommencingRankUpSequence.mbIsOneHundredPercentComplete = mpGuiCache->GetProgressionProfile()->AreGoldCarsUnlocked();
                 mpStateInterface->OutputGuiEvent(lCommencingRankUpSequence);
                 meRankUpPresentationStage = E_RANKUP_PRESENTATION_RUNNING;
             }

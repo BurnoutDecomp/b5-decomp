@@ -1826,7 +1826,7 @@ void HudMessageAnalyzer::ProcessInputEvent(const CgsModule::Event* lpEvent,
                     // The payload gate is a BYTE load on the X360 (lbz event+0 @0x825266B8).
                     if (mpGuiCache->GetGameMode() != -1
                         && *reinterpret_cast<const bool*>(lpEvent)
-                        && !mpGuiCache->GetProfile()->GetOneHundredHudMessageViewed())
+                        && !mpGuiCache->GetProgressionProfile()->GetOneHundredHudMessageViewed())
                     {
                         mbGameCompletedHudMessagePending = true;
                         mfTimeUntilGameCompletedHudMessage = KF_TIMEUNTIL_ONE_HUNDRED_MESSAGE;

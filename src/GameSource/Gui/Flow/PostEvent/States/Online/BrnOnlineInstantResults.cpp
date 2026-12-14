@@ -620,24 +620,27 @@ namespace BrnGui
             break;
         }
     }
+    // ARTIST 0x824955A0: the jump table (ids 41..51, 0x824955DC) lays the arms out OPTION0 (0x82495608), UP, DOWN,
+    // SELECT (0x8249564C / 0x82495674 / 0x8249569C), so the source order is the layout order. DWARF's names:
+    // parameter lpControllerEvent, local lSelectedPlayerOptionEvent (cpp:1779 family).
     void OnlineInstantResultsState::HandleControllerInputFinalStandingsSubState(
-        const CgsGui::GuiEventControllerInputPressed* lpEvent)
+        const CgsGui::GuiEventControllerInputPressed* lpControllerEvent)
     {
-        switch (lpEvent->miButtonId)
+        switch (lpControllerEvent->miButtonId)
         {
+        case E_GAMEINPUTACTIONS_GUI_OPTION0:
+            if (static_cast<u8>(mTable.GetHighlightedIndex()) < 128)
+            {
+                GuiEventNetworkSelectedPlayerOption lSelectedPlayerOptionEvent;
+                lSelectedPlayerOptionEvent.meOptionSelected = GuiEventNetworkSelectedPlayerOption::E_OPTION_SELECTED_VIEW_GAMERCARD;
+                lSelectedPlayerOptionEvent.mSelectedPlayerID = static_cast<s32>(mTable.GetHighlightedId());
+                mpStateInterface->OutputGuiEvent(lSelectedPlayerOptionEvent);
+            }
+            break;
         case E_GAMEINPUTACTIONS_GUI_UP: mTable.HighlightPrevious(); break;
         case E_GAMEINPUTACTIONS_GUI_DOWN: mTable.HighlightNext(); break;
         case E_GAMEINPUTACTIONS_GUI_SELECT:
             if (mbPlayerCanLeave) mbLeaveNextUpdate = true;
-            break;
-        case E_GAMEINPUTACTIONS_GUI_OPTION0:
-            if (static_cast<u8>(mTable.GetHighlightedIndex()) < 128)
-            {
-                GuiEventNetworkSelectedPlayerOption lOption;
-                lOption.meOptionSelected = GuiEventNetworkSelectedPlayerOption::E_OPTION_SELECTED_VIEW_GAMERCARD;
-                lOption.mSelectedPlayerID = static_cast<s32>(mTable.GetHighlightedId());
-                mpStateInterface->OutputGuiEvent(lOption);
-            }
             break;
         default: break;
         }

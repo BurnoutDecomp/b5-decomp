@@ -1082,28 +1082,22 @@ void MapIconManager::UpdateFreeburnChallengeIcons()
         return;
 
     const BrnResource::ChallengeListEntryAction* lpAction = lpChallengeManager->GetCurrentAction();
+    // DWARF cpp:702 (uint8_t luLocationIndex): the first location is the one the icon marks.
+    const u8 luLocationIndex = 0;
     if (lpAction->GetNumLocations() == 0)
         return;
-    if (lpAction->GetLocationType(0) != BrnResource::ChallengeListEntryAction::E_LOCATION_TYPE_TRIGGER)
+    if (lpAction->GetLocationType(luLocationIndex) != BrnResource::ChallengeListEntryAction::E_LOCATION_TYPE_TRIGGER)
         return;
 
-    const CgsID lTriggerID = lpAction->GetTriggerID(0);
     BrnTrigger::BoxRegion lBox;
-    mpGuiCache->GetWorldDataController()->GetTriggerVolumeRegion(lTriggerID, &lBox);
-    const Vector3 lv3BoxPosition = lBox.GetPosition();
-    Vector4 lv4Position;
-    lv4Position.mV.x = lv3BoxPosition.mV.x;
-    lv4Position.mV.y = lv3BoxPosition.mV.y;
-    lv4Position.mV.z = lv3BoxPosition.mV.z;
-    lv4Position.mV.w = 0.0f;
+    mpGuiCache->GetWorldDataController()->GetTriggerVolumeRegion(lpAction->GetTriggerID(luLocationIndex), &lBox);
 
-    SatNavIconInfo& lrIcon = mSatNavIconInfo[miNumUsedIcons];
-    lrIcon.SetIconType(SatNavIconInfo::E_SATNAVICON_FREEBURN_CHALLENGE);
-    lrIcon.SetPositionLane(lv4Position);
-    lrIcon.SetCgsId(0);
-    lrIcon.SetDesignIndex(0);
-    lrIcon.SetRotation(0.0f);
-    lrIcon.SetSpeedMph(0.0f);
+    mSatNavIconInfo[miNumUsedIcons].SetIconType(SatNavIconInfo::E_SATNAVICON_FREEBURN_CHALLENGE);
+    mSatNavIconInfo[miNumUsedIcons].SetPositionLane(lBox.GetPosition());
+    mSatNavIconInfo[miNumUsedIcons].SetCgsId(0);
+    mSatNavIconInfo[miNumUsedIcons].SetDesignIndex(0);
+    mSatNavIconInfo[miNumUsedIcons].SetRotation(0.0f);
+    mSatNavIconInfo[miNumUsedIcons].SetSpeedMph(0.0f);
     ++miNumUsedIcons;
 }
 

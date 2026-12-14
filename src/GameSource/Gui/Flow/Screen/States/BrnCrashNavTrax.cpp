@@ -328,14 +328,17 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event in CrashNavTrax::HandleControllerInput", CGS_ARTIST_FILE, 408);   // cpp:408
 
-        const s32 liAction =
-            *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(lpEvent) + 4);
-        const bool lbRunning = (meCurrentState >= E_INTERNALSCREENSTATE_RUNNING);
+        // The state delivers the controller record behind the CgsModule::Event base: DWARF cpp:408's local
+        // lpControllerEvent (the 8-byte {pad, button} record, ARTIST `lwz r11,4(r27)` 0x824DED8C).
+        const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
-        switch (liAction)
+        // ARTIST's jump table (ids 41..55, 0x824DEDB4) lays the arms out UP, DOWN, LEFT, RIGHT, OPTION0, RSHOULDER,
+        // SELECT, CANCEL, OPTION1; the running-state gate is read afresh in each of the first six (cmpwi 3, blt).
+        switch (lpControllerEvent->miButtonId)
         {
         case E_GAMEINPUTACTIONS_GUI_UP:
-            if (lbRunning)
+            if (meCurrentState >= E_INTERNALSCREENSTATE_RUNNING)
             {
                 mEATraxMenuComponent.HandleInput(
                     EATraxMenuComponent::E_INPUTCOMMAND_HIGHLIGHT_PREVIOUS_TRACK);
@@ -343,7 +346,7 @@ namespace BrnGui
             break;
 
         case E_GAMEINPUTACTIONS_GUI_DOWN:
-            if (lbRunning)
+            if (meCurrentState >= E_INTERNALSCREENSTATE_RUNNING)
             {
                 mEATraxMenuComponent.HandleInput(
                     EATraxMenuComponent::E_INPUTCOMMAND_HIGHLIGHT_NEXT_TRACK);
@@ -351,7 +354,7 @@ namespace BrnGui
             break;
 
         case E_GAMEINPUTACTIONS_GUI_LEFT:
-            if (lbRunning)
+            if (meCurrentState >= E_INTERNALSCREENSTATE_RUNNING)
             {
                 mEATraxMenuComponent.HandleInput(
                     EATraxMenuComponent::E_INPUTCOMMAND_CHANGE_CURRENT_TRACK_STATE_TO_PREVIOUS);
@@ -360,7 +363,7 @@ namespace BrnGui
             break;
 
         case E_GAMEINPUTACTIONS_GUI_RIGHT:
-            if (lbRunning)
+            if (meCurrentState >= E_INTERNALSCREENSTATE_RUNNING)
             {
                 mEATraxMenuComponent.HandleInput(
                     EATraxMenuComponent::E_INPUTCOMMAND_CHANGE_CURRENT_TRACK_STATE_TO_NEXT);
@@ -369,7 +372,7 @@ namespace BrnGui
             break;
 
         case E_GAMEINPUTACTIONS_GUI_OPTION0:
-            if (lbRunning)
+            if (meCurrentState >= E_INTERNALSCREENSTATE_RUNNING)
             {
                 mEATraxMenuComponent.HandleInput(
                     EATraxMenuComponent::E_INPUTCOMMAND_CHANGE_ALL_TRACKS_TO_NEXT);
@@ -378,18 +381,10 @@ namespace BrnGui
             break;
 
         case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
-            if (lbRunning)
+            if (meCurrentState >= E_INTERNALSCREENSTATE_RUNNING)
             {
                 PreviewTrack(mEATraxMenuComponent.GetHighlightedTrackIndex());
             }
-            break;
-
-        case E_GAMEINPUTACTIONS_GUI_OPTION1:
-            // (mode + 1) % 2 -- the selector only has SEQUENTIAL and RANDOM.
-            meTraxPlayOrderMode = static_cast<GuiEventAudioTraxPlayOrder::ETraxPlayOrderMode>(
-                (static_cast<s32>(meTraxPlayOrderMode) + 1) %
-                GuiEventAudioTraxPlayOrder::E_TRAX_PLAY_ORDER_MODE_COUNT);
-            OnUpdatePlayOrderMode();
             break;
 
         case E_GAMEINPUTACTIONS_GUI_SELECT:
@@ -403,16 +398,22 @@ namespace BrnGui
             // Discarding edited settings asks first; an untouched tab just leaves.
             if (mEATraxMenuComponent.SettingsChanged())
             {
-                GuiOverlayRequest lRequest;
-                lRequest.Construct(KAC_CANCEL_CONFIRM_OVERLAY);
-                mpStateInterface->GetOutputEventQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lRequest),
-                    lRequest.GetEventType(), static_cast<s32>(sizeof(lRequest)));
+                GuiOverlayRequest lConfirmCancleOverlayRequest;
+                lConfirmCancleOverlayRequest.Construct(KAC_CANCEL_CONFIRM_OVERLAY);
+                mpStateInterface->OutputGuiEvent(lConfirmCancleOverlayRequest);
             }
             else
             {
                 StateCancelFlow();
             }
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_OPTION1:
+            // (mode + 1) % 2 -- the selector only has SEQUENTIAL and RANDOM.
+            meTraxPlayOrderMode = static_cast<GuiEventAudioTraxPlayOrder::ETraxPlayOrderMode>(
+                (static_cast<s32>(meTraxPlayOrderMode) + 1) %
+                GuiEventAudioTraxPlayOrder::E_TRAX_PLAY_ORDER_MODE_COUNT);
+            OnUpdatePlayOrderMode();
             break;
 
         default:

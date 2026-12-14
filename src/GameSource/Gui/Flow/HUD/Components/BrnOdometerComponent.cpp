@@ -5,7 +5,7 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                        // CgsDev::StrStream (streamed assert message)
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"           // CgsGui::StateInterface::GetAccessPointers
 #include "GameShared/GameClasses/Gui/CgsGuiShared.h"                               // CgsGui::GuiAccessPointers::GetGuiCache
-#include "GameSource/Gui/BrnGuiCache.h"                                            // BrnGui::GuiCache (GetTime / GetProfile / GetDistanceDriven)
+#include "GameSource/Gui/BrnGuiCache.h"                                            // BrnGui::GuiCache (GetTime / GetProgressionProfile / GetDistanceDriven)
 #include "GameSource/Gui/BrnGuiShared.h"                                           // BrnGui::KPC_DRIVETHRU_*_PLURAL
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                                    // BrnGui::GuiEventJunctionInfo
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                              // BrnGui::GuiEventDriveThruDiscovered
@@ -84,7 +84,7 @@ namespace BrnGui
         // @0x82415168) after the three animator Constructs.
         CgsGui::GuiAccessPointers* lpAccessPointers = mpStateInterface->GetAccessPointers();
         mpGuiCache = lpAccessPointers->GetGuiCache();
-        mpProfile  = mpGuiCache->GetProfile();
+        mpProfile  = mpGuiCache->GetProgressionProfile();
 
         meOdometerState    = E_ODOMETERSTATE_NONE;
         mfEnteredStateTime = 0.0f;

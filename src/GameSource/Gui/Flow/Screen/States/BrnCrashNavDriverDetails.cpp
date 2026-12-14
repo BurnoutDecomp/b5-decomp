@@ -479,7 +479,7 @@ bool CrashNavDriverDetails::UpdateSetupLicense()
             liPointsToNextRank = static_cast<s32>(mpGuiCache->GetLicencePointsToNextRank());
         }
 
-        const BrnProgression::Profile* lpProgressionProfile = mpGuiCache->GetProfile();
+        const BrnProgression::Profile* lpProgressionProfile = mpGuiCache->GetProgressionProfile();
         CGS_ASSERT_AT(lpProgressionProfile != 0, "lpProgressionProfile", CGS_ARTIST_FILE, 477);   // cpp:477
 
         // lbElite is the SENTINEL ITSELF (the X360 computes it as cntlzw(rank+1)>>5, i.e.

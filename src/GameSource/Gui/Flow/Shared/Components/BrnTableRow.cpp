@@ -416,6 +416,8 @@ namespace BrnGui
     // unconditional -- reproduced, not normalised to a clear).
     void TableRow::Update()
     {
+        s32 liIter;
+
         if (IsDirty())
         {
             const TableRowStates leState = FindState();
@@ -426,30 +428,32 @@ namespace BrnGui
             mePreviousState = leState;
         }
 
-        for (s8 liCell = 0; liCell < miNumColumns; ++liCell)
+        // DWARF cpp:161 liIter (int32_t) and :168 lpcText (declared after the text assert, :167). ARTIST steps one
+        // cell pointer by the 12-byte cell stride (0x824E9C20 addi r21,r21,0xC), which the XDK builds from the
+        // `maCells[liIter]` subscripts when the index is a plain int.
+        for (liIter = 0; liIter < miNumColumns; ++liIter)
         {
-            TableCell& lrCell = maCells[liCell];
-
-            if (lrCell.IsText())
+            if (maCells[liIter].IsText())
             {
-                CGS_ASSERT_STREAM_AT(mpData->GetText(liCell) != 0,
+                CGS_ASSERT_STREAM_AT(mpData->GetText(liIter) != 0,
     "TableRow::Update() Invalid text in dataset", CGS_ARTIST_BRNTABLEROW_FILE, 167);                   // cpp:167
 
-                lrCell.SetText(mpData->GetText(liCell));
-                if (mpData->GetUseColour(liCell))
+                const char* lpcText = mpData->GetText(liIter);
+                maCells[liIter].SetText(lpcText);
+                if (mpData->GetUseColour(liIter))
                 {
-                    lrCell.SetColourValue(static_cast<u32>(mpData->GetColourValue(liCell)));
+                    maCells[liIter].SetColourValue(static_cast<u32>(mpData->GetColourValue(liIter)));
                 }
             }
-            else if (lrCell.IsIcon())
+            else if (maCells[liIter].IsIcon())
             {
-                CGS_ASSERT_STREAM_AT(mpData->GetInteger(liCell) >= 0,
+                CGS_ASSERT_STREAM_AT(mpData->GetInteger(liIter) >= 0,
     "TableRow::Update() Invalid icon state in dataset", CGS_ARTIST_BRNTABLEROW_FILE, 178);             // cpp:178
 
-                lrCell.SetIconState(static_cast<u32>(mpData->GetInteger(liCell)));
+                maCells[liIter].SetIconState(static_cast<u32>(mpData->GetInteger(liIter)));
             }
 
-            lrCell.Update();   // cell vtable slot 1, every column
+            maCells[liIter].Update();   // cell vtable slot 1, every column
         }
 
         ClearFlag(E_FLAG_DIRTY);   // 0x824E9C30 xori, unconditional (ClearFlag is the XOR)

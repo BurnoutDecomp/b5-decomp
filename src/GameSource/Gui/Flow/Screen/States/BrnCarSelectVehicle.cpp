@@ -1066,21 +1066,7 @@ namespace BrnGui
 
 
 
-        // Event 412 (GuiCarSelectionEvent). The transport is a
-        // CgsContainers::Array<s64,128> (elements @+0x000, count @+0x400 -- see
-        // CgsArrayS64_128.cpp) followed by the two 128-bit state arrays and the
-        // "cars unlocked" companion counter. The canonical typed record lives in
-        // BrnGuiEventTypeDefs.h; this local view keeps the screen's explicit raw-count sentinel
-        // and upper-bound assertions instead of routing them through Array::GetLength().
-        struct GuiCarSelectionPayload : public CgsModule::Event
-        {
-            CgsID maCarIds[128];        // +0x000
-            s32   miCount;              // +0x400 (-1 == the array was never Construct/Clear'ed)
-            u32   muPad404;             // +0x404
-            u64   mau64DrivenBits[2];   // +0x408 (BitArray<128>)
-            u64   mau64WreckedBits[2];  // +0x418 (BitArray<128>)
-            s32   miNumCarsUnlocked;    // +0x428
-        };
+        // Event 412 is GuiCarSelectionEvent (BrnGuiEventTypeDefs.h): HandleCarInfoResponseEvent reads it typed.
 
 
         // The lobby vehicle-choice mode HandleLobbyPlayerList's host arm runs on
@@ -1414,41 +1400,38 @@ namespace BrnGui
     // Event 412 -- the ONLY producer of this screen's car list. The game-state module
     // publishes game action 184 and BrnGameModule::TranslateGameActionsToGuiEvents
     // @0x823EBCA4 turns it into this record.
+    // ARTIST 0x824BEDC0, on DWARF's names and its typed record (cpp:945 lpSelectionInfo, :949 luCar; the unit's
+    // GuiCarSelectionEvent keeps CgsContainers::Array<CgsID,128> at +0 with its count at +0x400): the count is the
+    // Array's header-inline GetLength (the CgsArray.h:336 assert, 0x824BEE24 / 0x824BEED0) and each id is the
+    // out-of-line operator[] (0x824BEEFC).
     void CarSelectVehicle::HandleCarInfoResponseEvent(const CgsModule::Event* lpEvent,
-                                                      s32 liEventType)
+                                                      s32 liEventId)
     {
         // cpp:582 -- the assert's baked file is BrnCarSelectMain.cpp (a copy-paste in the
         // original), so the line number belongs to that file, not this one.
         CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE_BRNCARSELECTMAIN_CPP, 582);
 
-        if (liEventType != 412)
-            return;
-
-        const GuiCarSelectionPayload* lpPayload =
-            reinterpret_cast<const GuiCarSelectionPayload*>(lpEvent);
-
-        // The two inlined CgsContainers::Array<s64,128> guards.
-        CGS_ASSERT(lpPayload->miCount != -1,
-                   "Array used before Construct/Clear was called");   // CgsArray.h:336
-        CGS_ASSERT_STREAM_AT(lpPayload->miCount < KI_MAX_SELECTABLE_CARS,
-    "Too many cars for the selection", CGS_ARTIST_FILE, 959);                // cpp:959 (streamed form)
-
-        gsiNumCarouselCars = 0;
-        for (s32 liCar = 0; liCar < lpPayload->miCount; ++liCar)
+        if (liEventId == 412)
         {
-            CGS_ASSERT(lpPayload->miCount != -1,
-                       "Array used before Construct/Clear was called");   // CgsArray.h:336
-            maSelectedCars[gsiNumCarouselCars] = lpPayload->maCarIds[liCar];
-            gsiNumCarouselCars = gsiNumCarouselCars + 1;
+            // The queue hands the record over as the CgsModule::Event base (event id 412 is GuiCarSelectionEvent, header-stripped,
+            // BrnGuiEventTypeDefs.h:3735; ARTIST reads the count at +0x400 straight off the event pointer, 0x824BEE08).
+            const GuiCarSelectionEvent* lpSelectionInfo = reinterpret_cast<const GuiCarSelectionEvent*>(lpEvent);
+
+            CGS_ASSERT_STREAM_AT(lpSelectionInfo->maCars.GetLength() < KI_MAX_SELECTABLE_CARS,
+                                 "Too many cars for the selection", CGS_ARTIST_FILE, 959);
+
+            gsiNumCarouselCars = 0;
+            for (u32 luCar = 0; luCar < lpSelectionInfo->maCars.GetLength(); ++luCar)
+            {
+                maSelectedCars[gsiNumCarouselCars] = lpSelectionInfo->maCars[luCar];
+                gsiNumCarouselCars = gsiNumCarouselCars + 1;
+            }
+
+            maSelectedCarsDrivenState = lpSelectionInfo->mHasBeenDrivenBitArray;
+            maSelectedCarsWreckedState = lpSelectionInfo->mWreckedArray;
+
+            gsiNumCarsUnlockedTotal = lpSelectionInfo->miMaxAvailableCars;
         }
-
-        // Both 128-bit state arrays are copied wholesale (two `ld`/`std` pairs each).
-        std::memcpy(&maSelectedCarsDrivenState, lpPayload->mau64DrivenBits,
-                    sizeof(lpPayload->mau64DrivenBits));
-        std::memcpy(&maSelectedCarsWreckedState, lpPayload->mau64WreckedBits,
-                    sizeof(lpPayload->mau64WreckedBits));
-
-        gsiNumCarsUnlockedTotal = lpPayload->miNumCarsUnlocked;
     }
 
     // ---- HandleLobbyPlayerList @ 0x824C9E58 ----------------------------------------

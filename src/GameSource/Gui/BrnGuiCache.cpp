@@ -961,7 +961,7 @@ namespace BrnGui
     // console's own resource-type numbering, which carries an APT_MANUAL_LOADING at 5 and so
     // runs one ahead of CgsGui::ResourceRequestTypes from there on; the HD/SD bundle pairs print
     // as one name and the two flash-apt bundles (8, 9) print "Unknown".
-    void StateLoadingHelper::AppendResourceInfo(u32 luIndex, CgsDev::StrStream& lStream)
+    void StateLoadingHelper::AppendResourceInfo(u32 luIndex, CgsDev::StrStream lStream)
     {
         const ResourceInfo& lrResource = maResources[luIndex];
 
@@ -1013,6 +1013,23 @@ namespace BrnGui
         else
         {
             lStream << "<NULLSTRING>";
+        }
+    }
+
+    // DWARF BrnGuiCache.cpp:1189 (parameters luIndex / leGuiFlow / lbIsUsed / lbIsLoaded / luHash). The slot is
+    // in use while the index is below the flow's watch count; an unused slot leaves the two outputs untouched
+    // (ARTIST's inlined copy in ShowAptComponentGuiCacheStatus carries the previous row's values across, 0x824F8370..0x824F83A4).
+    void StateLoadingHelper::GetAptComponentInfo(u32 luIndex, GuiFlow leGuiFlow, bool* lbIsUsed, bool* lbIsLoaded, u32* luHash)
+    {
+        if (luIndex >= maComponentsToWatch[leGuiFlow].muNumberOfComponentsToWatch)
+        {
+            *lbIsUsed = false;
+        }
+        else
+        {
+            *lbIsLoaded = maComponentsToWatch[leGuiFlow].mabComponentsLoaded[luIndex];
+            *luHash = maComponentsToWatch[leGuiFlow].mauComponentsToWatchIds[luIndex];
+            *lbIsUsed = true;
         }
     }
 
@@ -2837,15 +2854,9 @@ namespace BrnGui
     // to keep those TUs off a raw offset. Plain read, no assert -- none of the X360 read
     // sites guards it. The header has declared it since the odometer wave; the body was
     // never landed, which left HudMessageAnalyzer::Update unlinkable.
-    // const BrnProgression::Profile* GuiCache::GetProfile() const: header-inline (BrnGuiCache.h).
-
-
-
-
-    // The non-const twin, for the one X360 site that WRITES through this far member:
-    // CrashNavSettings::HandleControllerInput @0x824D916C stores the credits-cheat unlock
-    // into `*(cache+0x405C) + 0x1CD14`. Same plain read of the same slot.
-    // BrnProgression::Profile* GuiCache::GetProfile(): header-inline (BrnGuiCache.h).
+    // const BrnProgression::Profile* GuiCache::GetProgressionProfile() const: header-inline (BrnGuiCache.h:1588).
+    // DWARF has no non-const twin: the credits-cheat write at CrashNavSettings::HandleControllerInput
+    // @0x824D916C is GuiCache::UnlockCredits (header-inline, BrnGuiCache.h:1610).
 
 
 
@@ -2853,7 +2864,7 @@ namespace BrnGui
     // [H1] @ (far member +0x13B94 / 80788) -- the odometer's offline-distance readout
     // source (OdometerComponent::Update @0x82424160 is the attested reader; the header
     // member note carries the same cite). Same no-out-of-line-accessor situation as
-    // GetProfile above: the header has declared it since the odometer wave, the body was
+    // GetProgressionProfile above: the header has declared it since the odometer wave, the body was
     // never landed, which left the odometer TU unlinkable the moment it was mounted.
     // f32 GuiCache::GetDistanceDriven() const: header-inline (BrnGuiCache.h).
 

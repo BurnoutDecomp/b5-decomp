@@ -284,7 +284,7 @@ namespace BrnGui
     void CrashNavSettings::ShowMenu()
     {
         // `lwz r11, 0x1100 ; lwz r11, 0x405C(r11) ; lbzx r11, r11, 0x1CD14 ; stb 0x12A4`
-        mbCreditsUnlockedOnEnter = mpGuiCache->GetProfile()->GetCreditsUnlocked();
+        mbCreditsUnlockedOnEnter = mpGuiCache->GetProgressionProfile()->GetCreditsUnlocked();
 
         mMenuComponent.SetupMenu(KI_NUM_MENU_ITEMS, true);   // X360 `li r4, 7 ; li r5, 1`
 

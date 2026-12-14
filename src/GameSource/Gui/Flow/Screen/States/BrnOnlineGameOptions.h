@@ -75,6 +75,7 @@ namespace BrnGui
         s32  GetOptionIndex(CreateMatchOptions::EOption leOption);               // @0x8248ED50
         s32  GetSelectedGameMode() const;                                       // @0x82485A88
         s32  GetNumberOptions();                                                // @0x82485B08
+s32  GetNumberCommonOptions();                                          // DWARF h:595; ARTIST keeps no out-of-line copy (inlined into SetupGameModeOptions)
         void HighlightCreateGameOptions();                                      // @0x82490740
         void StoreCreateGameOptions();                                          // @0x82492BD8
         void StoreGameMode();                                                   // @0x82490C68

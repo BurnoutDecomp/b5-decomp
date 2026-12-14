@@ -152,21 +152,24 @@ void SatNavComponent::Destruct()
 // build/game by CRC). Each may only ever bind once (the ==NULL || same asserts).
 void SatNavComponent::LoadResources()
 {
-    CGS_ASSERT(mpGuiCache != 0, "Invalid gui cache");   // :565 (non-gating)
+    // The streamed form of the :565 assert (ARTIST 0x82447AD8..0x82447B1C streams the message once, li r5,0x235).
+    CGS_ASSERT_STREAM_AT(mpGuiCache != 0, "Invalid gui cache", CGS_ARTIST_FILE, 565);   // :565 (non-gating)
 
-    const void* lpMapTexture = mpGuiCache->GetLoadedResource(199u);
+    // DWARF's one local lpNewTexture (cpp:544, a Texture2D*; the event's texture slots are void* here), named by the assert texts
+    // for both textures. GuiCache::GetLoadedResource returns void* (DWARF h:858), so no cast is needed.
+    void* lpNewTexture = mpGuiCache->GetLoadedResource(199u);
     CGS_ASSERT_AT(mRenderSatNavEvent.mpMapTexture == 0
-                   || lpMapTexture == mRenderSatNavEvent.mpMapTexture,
+                   || lpNewTexture == mRenderSatNavEvent.mpMapTexture,
                "mRenderSatNavEvent.mpMapTexture==NULL || lpNewTexture==mRenderSatNavEvent.mpMapTexture", CGS_ARTIST_FILE, 572);   // :572 (non-gating)
-    mRenderSatNavEvent.mpMapTexture = const_cast<void*>(lpMapTexture);
+    mRenderSatNavEvent.mpMapTexture = lpNewTexture;
     CGS_ASSERT_AT(mRenderSatNavEvent.mpMapTexture != 0, "mRenderSatNavEvent.mpMapTexture!=NULL", CGS_ARTIST_FILE, 574);   // :574 (non-gating)
 
-    const void* lpMaskTexture = mpGuiCache->GetLoadedResource(201u);
+    lpNewTexture = mpGuiCache->GetLoadedResource(201u);
 
     CGS_ASSERT_AT(mRenderSatNavEvent.mpMaskTexture == 0
-                   || lpMaskTexture == mRenderSatNavEvent.mpMaskTexture,
+                   || lpNewTexture == mRenderSatNavEvent.mpMaskTexture,
                "mRenderSatNavEvent.mpMaskTexture==NULL || lpNewTexture==mRenderSatNavEvent.mpMaskTexture", CGS_ARTIST_FILE, 579);   // :579 (non-gating)
-    mRenderSatNavEvent.mpMaskTexture = const_cast<void*>(lpMaskTexture);
+    mRenderSatNavEvent.mpMaskTexture = lpNewTexture;
     CGS_ASSERT_AT(mRenderSatNavEvent.mpMaskTexture != 0, "mRenderSatNavEvent.mpMaskTexture!=NULL", CGS_ARTIST_FILE, 581);   // :581 (non-gating)
 }
 
