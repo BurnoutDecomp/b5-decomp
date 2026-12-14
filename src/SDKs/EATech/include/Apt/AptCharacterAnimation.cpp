@@ -283,7 +283,7 @@ void AptCharacterAnimation::Fixup(void* pBase, AptConstFile* pConstFile, void* p
         AptRelocate(entry.mpImportFileName, base);
         AptRelocate(entry.mpClassName, base);
         EAStringC name(entry.mpImportFileName);
-        AptFilePtr loaded = gpAptTarget->mpLoader->Load(name);
+        AptFilePtr loaded = GetTargetSim()->mpLoader->Load(name);
         *reinterpret_cast<AptFilePtr*>(&entry.mpFile) = loaded;
     }
 }

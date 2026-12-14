@@ -167,7 +167,7 @@ AptCIH* AptDisplayListState::removeItem(AptCIH* pItem)
 AptCIH* AptDisplayListState::remove(AptCIH* pItem)
 {
     AptCIH* pParent = pItem->GetDisplayListParent();
-    AptDisplayListState* pState = pParent ? pParent->GetDisplayListState() : gpAptTarget->GetAnimationTarget()->GetDisplayList()->AsState();
+    AptDisplayListState* pState = pParent ? pParent->GetDisplayListState() : GetTargetSim()->GetAnimationTarget()->GetDisplayList()->AsState();
 
     return pState->removeItem(pItem);
 }

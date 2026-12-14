@@ -304,7 +304,7 @@ void AptFlushInputQueue()
         return;
 
     AptAnimationTarget* pAnimationTarget =
-        (gpAptTarget != 0) ? gpAptTarget->mpAnimationTarget : 0;
+        (gpAptTarget != 0) ? GetTargetSim()->mpAnimationTarget : 0;
     if (pAnimationTarget != 0)
         pAnimationTarget->SetQueuedInputsSize(0);
 }

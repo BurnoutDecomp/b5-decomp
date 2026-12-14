@@ -136,7 +136,7 @@ void AptMovie::queueFrameActions(AptCIH* pCIH, int nFrame) const
     {
         AptTimelineAction* command = static_cast<AptTimelineAction*>(mpFrames[nFrame].mpCommands[i]);
         if (command->mnTag == 1)
-            gpAptTarget->GetAnimationTarget()->AddActionBack(&command->mActions, pCIH, gnAptActionFrameId);   // the reference's director call (AptMovie.cpp:599)
+            GetTargetSim()->GetAnimationTarget()->AddActionBack(&command->mActions, pCIH, gnAptActionFrameId);   // the reference's director call (AptMovie.cpp:599)
     }
 }
 

@@ -176,7 +176,7 @@ void Checkpoint(AptFileSavedInputStateVector& rList, const EAStringC& name)
     }
 
     // 2. Not present -- is the file already loaded?
-    AptLoader* pLoader = gpAptTarget->GetLoader();
+    AptLoader* pLoader = GetTargetSim()->GetLoader();
     const bool bLoaded = (pLoader->IsLoaded(name).pData != 0);
 
     // Append a fresh record (its mInputName copy-ctors from `name`).

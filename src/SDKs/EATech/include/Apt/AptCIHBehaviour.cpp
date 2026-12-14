@@ -271,7 +271,7 @@ void AptCIH::SetCharacterInst(AptCharacterInst* pCharacterInst, bool bMoveRender
         // The freshly installed instance is an animation node (type tag 9) -> drop its
         // registered per-frame timer functions from the animation director.
         if ((mpCharacterInst->GetTypeTag() == 9) && gpAptTarget != 0)
-            gpAptTarget->mpAnimationTarget->RemoveTimerFunctions(this);
+            GetTargetSim()->mpAnimationTarget->RemoveTimerFunctions(this);
 
         // GC-tear-down + free the old instance (the X360's DestroyGCPointers + the
         // vtable-0 scalar-deleting destructor; AptCharacterInst is DOGMA-pool-backed).
@@ -323,8 +323,8 @@ void AptCIH::Remove(bool bClearGCRoots)
 {
     // Cancel any in-flight asset load + drop the queued ActionScript actions
     // (through the Apt context singleton gpAptTarget, as the X360 inlines them).
-    gpAptTarget->mpLinker->CancelLoad(this);   // X360 @0x82AFC0C8 (inlined accessor)
-    gpAptTarget->mpAnimationTarget->mpActionQueue->RemoveActionFor(this);   // ARTIST @0x82AFC0D8
+    GetTargetSim()->mpLinker->CancelLoad(this);   // X360 @0x82AFC0C8 (inlined accessor)
+    GetTargetSim()->mpAnimationTarget->mpActionQueue->RemoveActionFor(this);   // ARTIST @0x82AFC0D8
 
     // Tear down the placed/character state.
     ClearCIH(bClearGCRoots);
@@ -1495,8 +1495,8 @@ int AptQueueClipEventsRunMatched(AptCIH* pNode, int nEventMask, unsigned int nFr
     if (pList != 0 && pList->mnCount > 0)
     {
         AptActionQueueC* const pQueue =
-            (gpAptTarget != 0 && gpAptTarget->mpAnimationTarget != 0)
-                ? gpAptTarget->mpAnimationTarget->mpActionQueue : 0;
+            (gpAptTarget != 0 && GetTargetSim()->mpAnimationTarget != 0)
+                ? GetTargetSim()->mpAnimationTarget->mpActionQueue : 0;
 
         for (int32_t i = 0; i < pList->mnCount; ++i)
         {
@@ -1607,8 +1607,8 @@ int AptQueueClipEventsRunMatched(AptCIH* pNode, int nEventMask, unsigned int nFr
             return nResult;
 
         AptActionQueueC* const pQueue =
-            (gpAptTarget != 0 && gpAptTarget->mpAnimationTarget != 0)
-                ? gpAptTarget->mpAnimationTarget->mpActionQueue : 0;
+            (gpAptTarget != 0 && GetTargetSim()->mpAnimationTarget != 0)
+                ? GetTargetSim()->mpAnimationTarget->mpActionQueue : 0;
         if (pQueue == 0)
             return nResult;
 
@@ -1796,7 +1796,7 @@ int AptClearCIHDrainQueuesAndZombie(AptCIH* pNode, bool /*bClearGCRoots*/)
 {
     // ---- the director-set / event-slot / new-inst DRAIN --------------------
     AptAnimationTarget* const pDir =
-        (gpAptTarget != 0) ? gpAptTarget->mpAnimationTarget : 0;
+        (gpAptTarget != 0) ? GetTargetSim()->mpAnimationTarget : 0;
     if (pDir != 0)
     {
         AptAnimationInputSet* const pInputSet = pDir->GetInputSet();
@@ -1849,7 +1849,7 @@ void AptCIH::ClearCIH(bool bClearGCRoots)
 
     // Animation node (type tag 9) -> remove its per-frame timer functions.
     if (mpCharacterInst->GetTypeTag() == 9 && gpAptTarget != 0)
-        gpAptTarget->mpAnimationTarget->RemoveTimerFunctions(this);
+        GetTargetSim()->mpAnimationTarget->RemoveTimerFunctions(this);
 
     // ---- mask MASTER teardown: this node owns a mask (render item hasMask + a slave) --
     AptRenderItem* pRenderItem = mpCharacterInst->GetRenderItem();
@@ -2174,7 +2174,7 @@ void AptDisplayListState::AddToDelayReleaseList(AptCIH* pItem, bool bDelay)
 
     // refcount > 1 (an outside reference survives) -> queue on the director's rem list.
     if (pItem->getRefCount() > 1u)
-        gpAptTarget->GetAnimationTarget()->AddToRemList(pItem);
+        GetTargetSim()->GetAnimationTarget()->AddToRemList(pItem);
 
     pItem->Release();   // X360 vtable[1]
 }

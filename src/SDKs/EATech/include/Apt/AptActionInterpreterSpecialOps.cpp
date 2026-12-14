@@ -391,30 +391,30 @@ void AptActionInterpreter::_FunctionAptActionStartDragMovie(AptActionInterpreter
 
     int nParams = 3;
     pTarget->AddRef();
-    gpAptTarget->GetAnimationTarget()->SetDragMC(pTarget);                // pDragMC takes the new target
-    gpAptTarget->GetAnimationTarget()->GetDragPos()->tx = 0.f;            // reset the drag matrix
-    gpAptTarget->GetAnimationTarget()->GetDragPos()->ty = 0.f;
+    GetTargetSim()->GetAnimationTarget()->SetDragMC(pTarget);                // pDragMC takes the new target
+    GetTargetSim()->GetAnimationTarget()->GetDragPos()->tx = 0.f;            // reset the drag matrix
+    GetTargetSim()->GetAnimationTarget()->GetDragPos()->ty = 0.f;
     // The four "unbounded" sentinels are the literal -9999.0f at 0x82010CA4 (loaded by 0x82B03B1C).
-    gpAptTarget->GetAnimationTarget()->GetDragPos()->a = -9999.f;
-    gpAptTarget->GetAnimationTarget()->GetDragPos()->b = -9999.f;
-    gpAptTarget->GetAnimationTarget()->GetDragPos()->c = -9999.f;
-    gpAptTarget->GetAnimationTarget()->GetDragPos()->d = -9999.f;   // 0x82010CA4
+    GetTargetSim()->GetAnimationTarget()->GetDragPos()->a = -9999.f;
+    GetTargetSim()->GetAnimationTarget()->GetDragPos()->b = -9999.f;
+    GetTargetSim()->GetAnimationTarget()->GetDragPos()->c = -9999.f;
+    GetTargetSim()->GetAnimationTarget()->GetDragPos()->d = -9999.f;   // 0x82010CA4
 
     // "lockcenter" (top-2) not an integer: the grab offset is the cursor minus the clip translate.
     if (!pInterp->stackAt(1)->isInteger())
     {
-        gpAptTarget->GetAnimationTarget()->GetDragPos()->tx = gpAptTarget->GetAnimationTarget()->GetXMousePos() - static_cast<AptCIH*>(pTarget)->GetPositionMatrixConst()->tx;
-        gpAptTarget->GetAnimationTarget()->GetDragPos()->ty = gpAptTarget->GetAnimationTarget()->GetYMousePos() - static_cast<AptCIH*>(pTarget)->GetPositionMatrixConst()->ty;
+        GetTargetSim()->GetAnimationTarget()->GetDragPos()->tx = GetTargetSim()->GetAnimationTarget()->GetXMousePos() - static_cast<AptCIH*>(pTarget)->GetPositionMatrixConst()->tx;
+        GetTargetSim()->GetAnimationTarget()->GetDragPos()->ty = GetTargetSim()->GetAnimationTarget()->GetYMousePos() - static_cast<AptCIH*>(pTarget)->GetPositionMatrixConst()->ty;
     }
 
     // "constrain" (top-3) an integer: the bound rect comes from the four operands above it.
     if (pInterp->stackAt(2)->isInteger())
     {
         nParams += 4;
-        gpAptTarget->GetAnimationTarget()->GetDragPos()->d = pInterp->stackAt(3)->toFloat();
-        gpAptTarget->GetAnimationTarget()->GetDragPos()->c = pInterp->stackAt(4)->toFloat();
-        gpAptTarget->GetAnimationTarget()->GetDragPos()->b = pInterp->stackAt(5)->toFloat();
-        gpAptTarget->GetAnimationTarget()->GetDragPos()->a = pInterp->stackAt(6)->toFloat();
+        GetTargetSim()->GetAnimationTarget()->GetDragPos()->d = pInterp->stackAt(3)->toFloat();
+        GetTargetSim()->GetAnimationTarget()->GetDragPos()->c = pInterp->stackAt(4)->toFloat();
+        GetTargetSim()->GetAnimationTarget()->GetDragPos()->b = pInterp->stackAt(5)->toFloat();
+        GetTargetSim()->GetAnimationTarget()->GetDragPos()->a = pInterp->stackAt(6)->toFloat();
     }
     pInterp->stackPop(nParams);
 }
@@ -426,11 +426,11 @@ void AptActionInterpreter::_FunctionAptActionStartDragMovie(AptActionInterpreter
 void AptActionInterpreter::_FunctionAptActionStopDragMovie(AptActionInterpreter* /*pInterp*/,
                                                            LocalContextT* /*pContext*/)
 {
-    AptValue* pDrag = gpAptTarget->GetAnimationTarget()->GetDragMC();
+    AptValue* pDrag = GetTargetSim()->GetAnimationTarget()->GetDragMC();
     if (pDrag)
         pDrag->Release();   // APT_DECSAFE (reference AptActionInterpreter.cpp:5190)
 
-    gpAptTarget->GetAnimationTarget()->SetDragMC(gpUndefinedValue);
+    GetTargetSim()->GetAnimationTarget()->SetDragMC(gpUndefinedValue);
 }
 
 // ---------------------------------------------------------------------------

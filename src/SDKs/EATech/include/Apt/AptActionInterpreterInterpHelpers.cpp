@@ -504,7 +504,7 @@ AptValue* AptActionInterpreter::_doCloneSprite(AptCIH* pScope, AptValue* pTarget
                 }
             }
 
-            gpAptTarget->GetAnimationTarget()->TickNewInsts();   // console AptAnimationTarget::TickNewInsts(0x82B0DDF8 loads the target)
+            GetTargetSim()->GetAnimationTarget()->TickNewInsts();   // console AptAnimationTarget::TickNewInsts(0x82B0DDF8 loads the target)
             pInserted = static_cast<AptValue*>(pClone);
         }
     }

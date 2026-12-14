@@ -126,14 +126,14 @@ static AptValue* LookupMethodSingleton(AptNativeFunction*& pSlot,
 // ---------------------------------------------------------------------------
 static void AddNodeToInputSet(AptCIH* pNode)
 {
-    AptAnimationInputSet* const pSet = gpAptTarget->GetAnimationTarget()->GetInputSet();
+    AptAnimationInputSet* const pSet = GetTargetSim()->GetAnimationTarget()->GetInputSet();
     if (pSet->mppSlots != 0 && !pSet->has(pNode))
         pSet->add(pNode);
 }
 
 static void RemoveNodeFromInputSet(AptCIH* pNode)
 {
-    AptAnimationInputSet* const pSet = gpAptTarget->GetAnimationTarget()->GetInputSet();
+    AptAnimationInputSet* const pSet = GetTargetSim()->GetAnimationTarget()->GetInputSet();
     if (pSet->mppSlots != 0 && pSet->has(pNode))
         pSet->remove(pNode);
 }

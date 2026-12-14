@@ -286,7 +286,7 @@ void AptLoader::CompleteLoad(AptFilePtr filePtr, void* pBase, AptConstFile* pCon
 void AptCompleteAnimationAsyncLoad(AptFilePtr handle, void* pBase, AptConstFile* pConstFile,
                                    void* pAptDataHeader)
 {
-    gpAptTarget->mpLoader->CompleteLoad(handle, pBase, pConstFile, pAptDataHeader);
+    GetTargetSim()->mpLoader->CompleteLoad(handle, pBase, pConstFile, pAptDataHeader);
 }
 
 // AllImportsAvailable @0x82AEB270 -- true when every import referenced by `file`'s
@@ -449,7 +449,7 @@ void AptLoader::CancelPreloadedAnimation(const EAStringC& fileName)
                             EAStringC importName(pMovie->mpImportTable[iImport].mpImportFileName);
                             AptFilePtr imp = findFile(importName);
 
-                            if (imp.pData && !gpAptTarget->mpLinker->isFileImported(imp))
+                            if (imp.pData && !GetTargetSim()->mpLinker->isFileImported(imp))
                             {
                                 const AptCharacterAnimation* pSelfMovie =
                                     AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(pFile->mpData));

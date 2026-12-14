@@ -264,7 +264,7 @@ AptCIH* AptLinker::ConvertToZombie(AptValue* pValue)
         pNew->mpCharacterInst->GetRenderItemWritable()->SetDepth(nDepth);
 
         const int nInsertDepth = pCIH->GetDepth();                 // v24 = *(a2+20) (placed index/depth)
-        AptDisplayList* pRoot = gpAptTarget->mpAnimationTarget->GetRootDisplayList();  // *(off_8324E574+6)+0x20
+        AptDisplayList* pRoot = GetTargetSim()->mpAnimationTarget->GetRootDisplayList();  // *(off_8324E574+6)+0x20
         pRoot->removeObject(pCIH);                                  // AptDisplayList::removeObject(root, a2)
         pValue->Release();                                          // (**a2)(a2)
         pValue->setIsDefined(true);                                 // AptValue::setIsDefined(a2,1)
@@ -335,7 +335,7 @@ void AptLinker::Load(EAStringC* pName, EAStringC lFileName)
             // Already loaded?  -> grab its handle. The loader is keyed by the MOVIE
             // NAME (X360 a2 == pName) -- NOT the "_level%d" target string (a3), which
             // only names the destination variable resolved above.
-            filePtr = gpAptTarget->mpLoader->IsLoaded(*pName);     // AptLoader::IsLoaded(&v98, loader, a2) + operator=
+            filePtr = GetTargetSim()->mpLoader->IsLoaded(*pName);     // AptLoader::IsLoaded(&v98, loader, a2) + operator=
             pLinkedFile = filePtr.pData;
             if (pLinkedFile != 0)
             {
@@ -344,7 +344,7 @@ void AptLinker::Load(EAStringC* pName, EAStringC lFileName)
             else
             {
                 // Not loaded yet: kick a load request (by the movie NAME, X360 a2).
-                filePtr = gpAptTarget->mpLoader->Load(*pName);     // AptLoader::Load(&v99, loader, a2)
+                filePtr = GetTargetSim()->mpLoader->Load(*pName);     // AptLoader::Load(&v99, loader, a2)
                 pLinkedFile = filePtr.pData;
                 // If the request just completed (state 6 -> swap state/field12 to 4),
                 // notify immediately.
@@ -455,7 +455,7 @@ done:
 // ---------------------------------------------------------------------
 void AptLinker::Update()
 {
-    gpAptTarget->mpLoader->Update();                                 // AptLoader::Update(off_8324E574->mpLoader)
+    GetTargetSim()->mpLoader->Update();                                 // AptLoader::Update(off_8324E574->mpLoader)
 
     if (gpAptSavedInputStream &&
         !AptSavedInputCheckpoints::CanLinkPendingFiles(*gpAptSavedInputCheckpoints))
@@ -614,7 +614,7 @@ void AptLinker::Update()
     {
         PendingFileVector empty;
         mPendingFiles.Swap(empty);                                        // sub_82AFF018(a1+4, v83)
-        gpAptTarget->mpAnimationTarget->RunActions();    // AptAnimationTarget::RunActions(off_8324E574->mpAnimationTarget)
+        GetTargetSim()->mpAnimationTarget->RunActions();    // AptAnimationTarget::RunActions(off_8324E574->mpAnimationTarget)
         // ~empty (Strin(v83)) releases the swapped-out elements.
     }
 }
@@ -1045,7 +1045,7 @@ int ReplaceReferences(AptValue* pOld, AptValue* pNew, AptValue** ppTable, int nC
 
     // The non-pool-resident holders first: the current director's own slots +
     // the process globals (every target's director + the class registry).
-    gpAptTarget->mpAnimationTarget->RemoveCIHReferences();   // *(off_8324E574 + 0x18)
+    GetTargetSim()->mpAnimationTarget->RemoveCIHReferences();   // *(off_8324E574 + 0x18)
     AptRegisterGlobalReferences();
 
     nTemp1 = 0;                                              // dword_8324E560

@@ -130,7 +130,7 @@ bool AptAnimationTarget::PushNewInst(void* pNode)
             return false;   // nested inside a flush: never drain the table being walked
 
         sbInPushNewInstFlush = true;
-        gpAptTarget->GetAnimationTarget()->TickNewInsts();   // the AddToRemList/CleanRemList idiom
+        GetTargetSim()->GetAnimationTarget()->TickNewInsts();   // the AddToRemList/CleanRemList idiom
         sbInPushNewInstFlush = false;
 
         if (snNewInstSize >= snMaxNewMovieClips)

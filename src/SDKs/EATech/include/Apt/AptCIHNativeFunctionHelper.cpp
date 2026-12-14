@@ -1010,7 +1010,7 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_attachMovie(AptValue* pContext, in
 
         AptCIH* const pInserted = pParentCIH->InsertChild(static_cast<AptCIH*>(pContext), pCharacter,
                                                           pDepth->toInteger() + 0x4000, &lNewName, pInitObj);
-        gpAptTarget->GetAnimationTarget()->TickNewInsts();   // ARTIST 0x82B0D528..0x82B0D530: the target is `this`
+        GetTargetSim()->GetAnimationTarget()->TickNewInsts();   // ARTIST 0x82B0D528..0x82B0D530: the target is `this`
 
         if (pInserted)
             return pInserted;
@@ -1120,7 +1120,7 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_loadMovie(AptValue* pContext, int 
         gAptActionInterpreter.getName(pContext, &lTargetName);
 
         // Console arg order: Load(a2 = stripped name, a3 = target path).
-        gpAptTarget->mpLinker->Load(&lFileName, lTargetName);
+        GetTargetSim()->mpLinker->Load(&lFileName, lTargetName);
     }
     return gpUndefinedValue;
 }

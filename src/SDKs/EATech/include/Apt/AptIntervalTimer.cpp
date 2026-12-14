@@ -151,7 +151,7 @@ AptValue* AptActionInterpreter::SetIntervalImpl(AptValue* pCallback, int nArgCou
 {
     const s32 nId = AptIntervalTimer::GenerateId();
 
-    AptAnimationTarget* const pDir = gpAptTarget->mpAnimationTarget;
+    AptAnimationTarget* const pDir = GetTargetSim()->mpAnimationTarget;
     u32 iSlot = 0;
     for (; iSlot < pDir->mnNumIntervalTimers; ++iSlot)
         if (pDir->mpIntervalTimers[iSlot].mpActiveValue == 0)
@@ -213,7 +213,7 @@ AptValue* AptActionInterpreter::SetIntervalImpl(AptValue* pCallback, int nArgCou
 // ---------------------------------------------------------------------------
 void AptActionInterpreter::ClearIntervalImpl(int nId)
 {
-    AptAnimationTarget* const pDir = gpAptTarget->mpAnimationTarget;
+    AptAnimationTarget* const pDir = GetTargetSim()->mpAnimationTarget;
     for (u32 i = 0; i < pDir->mnNumIntervalTimers; ++i)
     {
         AptIntervalTimer& rTimer = pDir->mpIntervalTimers[i];

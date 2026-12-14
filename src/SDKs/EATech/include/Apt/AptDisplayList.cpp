@@ -532,7 +532,7 @@ void AptDisplayList::_addToSetCaches(AptCIH* pNode, uint8_t bRunLoad)
     // the per-frame load/unload pass can find it -- added once (idempotent).
     if (bHasLoadUnload)
     {
-        AptAnimationInputSet* const pSetCache = gpAptTarget->GetAnimationTarget()->GetInputSet();
+        AptAnimationInputSet* const pSetCache = GetTargetSim()->GetAnimationTarget()->GetInputSet();
         if (pSetCache->mppSlots != 0 && !pSetCache->has(pNode))
             pSetCache->add(pNode);
     }

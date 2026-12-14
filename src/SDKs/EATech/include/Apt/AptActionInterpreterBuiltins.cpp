@@ -320,7 +320,7 @@ void AptActionInterpreter::_FunctionAptActionGetUrl(AptActionInterpreter* pInter
     if (bSwf || strUrl.IsEmpty())
     {
         EAStringC strTarget(pTarget);
-        gpAptTarget->mpLinker->Load(&strUrl, strTarget);   // AptLinker::Load (the loadMovie member)
+        GetTargetSim()->mpLinker->Load(&strUrl, strTarget);   // AptLinker::Load (the loadMovie member)
     }
 }
 
@@ -369,7 +369,7 @@ void AptActionInterpreter::_FunctionAptActionGetUrl2(AptActionInterpreter* pInte
 
             // popped before the load: the linker's Load clears the deferred-release vector (reference :8751)
             pInterp->stackPop(2);
-            gpAptTarget->mpLinker->Load(&sBuf, sAString);
+            GetTargetSim()->mpLinker->Load(&sBuf, sAString);
             return;
         }
         else

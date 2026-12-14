@@ -64,7 +64,7 @@ bool AptActionInterpreter::getContext(AptValue* pScope, AptValue* pTarget, const
     pNameBuffer[0] = '\0';
     if (pBuffer[0] == '/')
     {
-        pContext = gpAptTarget->GetAnimationTarget()->GetDisplayList()->mpHead->mpFirst;
+        pContext = GetTargetSim()->GetAnimationTarget()->GetDisplayList()->mpHead->mpFirst;
         pCurrent = &pBuffer[1];
         *ppOutContext = pContext;
         bRooted = true;
