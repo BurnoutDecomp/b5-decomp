@@ -4584,7 +4584,11 @@ bool StreetManager::CheckForNewHighScore( s32 liSaveGameChallengeIndex,
 
                 mNewHighScoreBuffer.EraseMatchingEntries( lNewHighScoreToBuffer.mRoadID, leScoreType );
 
-                if ( mNewHighScoreBuffer.IsFull() )
+                if ( !mNewHighScoreBuffer.IsFull() )
+                {
+                    mNewHighScoreBuffer.Append( lNewHighScoreToBuffer );
+                }
+                else
                 {
                     mbTooManyHighScoresToBuffer = true;
 
@@ -4592,10 +4596,6 @@ bool StreetManager::CheckForNewHighScore( s32 liSaveGameChallengeIndex,
                     {
                         ++miNumScoresLost;
                     }
-                }
-                else
-                {
-                    mNewHighScoreBuffer.Append( lNewHighScoreToBuffer );
                 }
 
                 maRoadRulesChangedBitArrays[leScoreType].SetBit( static_cast<u32>( liSaveGameChallengeIndex ) );

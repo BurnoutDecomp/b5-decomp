@@ -22,7 +22,6 @@ namespace BrnGameModuleIO
     struct OutputBuffer : public CgsModule::DataStructure
     {
         typedef BrnResource::GameDataIO::RequestInterface<1024> ResourceRequestInterface;
-        OutputBuffer();
         void Construct();
         bool Prepare();
         bool Release();

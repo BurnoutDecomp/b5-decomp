@@ -14,12 +14,8 @@ namespace BrnGameModuleIO
     bool InputBuffer::Release() { return true; }
     void InputBuffer::Destruct() {}
 
-    // ARTIST827E5F64: the implicit queue constructor clears only its leading
-    // constructed flag at GameModule+22C. The other queue bytes are untouched.
-    OutputBuffer::OutputBuffer()
-    {
-        mResourceRequestInterface.mRequestQueue.MarkUnconstructed();
-    }
+    // OutputBuffer's constructor is implicit (DWARF BrnGameModuleIO.h:82 lists none): ARTIST 827E5F64 stores the
+    // queue's leading constructed flag (GameModule+22C) inline from BaseVariableEventQueue's own constructor.
     void OutputBuffer::Construct() {}
     bool OutputBuffer::Prepare() { return true; }
     bool OutputBuffer::Release() { return true; }

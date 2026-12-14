@@ -414,34 +414,37 @@ void GameStateImageManagerBase::HandleImageSaveEvent(const ImageToSaveEvent* lpI
     CGS_ASSERT_AT(lpImageSaveEvent != 0, "lpImageSaveEvent", CGS_ARTIST_FILE, 474);
     CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 475);
 
-    const GameStateModuleIO::EImageGalleryType leImageGalleryType =
+    // DWARF's locals (BrnGameStateImageManagerBase.cpp:467..471): leWorldRegionForCapture (a WorldRegion by
+    // value: ARTIST loads the 8-byte region, 0x82391BE4), lCaptureDate, leImageTypeToSave (the name the
+    // assert at :486 prints), liExistingMugshotIndex, liImageFileID.
+    const GameStateModuleIO::EImageGalleryType leImageTypeToSave =
         KAE_IMAGE_TYPE_TO_GALLERY_TYPE_MAPPING[lpImageSaveEvent->meImageType];
-    CGS_ASSERT_AT(leImageGalleryType != GameStateModuleIO::E_IMAGE_GALLERY_TYPE_COUNT,
+    CGS_ASSERT_AT(leImageTypeToSave != GameStateModuleIO::E_IMAGE_GALLERY_TYPE_COUNT,
                "leImageGalleryType != GsmIO::E_IMAGE_GALLERY_TYPE_COUNT", CGS_ARTIST_FILE, 1531);
-    CGS_ASSERT_AT(leImageGalleryType < GameStateModuleIO::E_IMAGE_GALLERY_TYPE_COUNT,
+    CGS_ASSERT_AT(leImageTypeToSave < GameStateModuleIO::E_IMAGE_GALLERY_TYPE_COUNT,
                "leImageTypeToSave < GsmIO::E_IMAGE_GALLERY_TYPE_COUNT", CGS_ARTIST_FILE, 486);
 
     // Victory mugshots (and non-automatic captures) are always persisted; automatic captures of
     // other types are persisted only when not a duplicate (X360 `!a4 || v8 == 3`).
-    if (!lbIsAutomaticCapture || leImageGalleryType == GameStateModuleIO::E_IMAGE_GALLERY_TYPE_VICTORY_MUGSHOT)
+    if (!lbIsAutomaticCapture || leImageTypeToSave == GameStateModuleIO::E_IMAGE_GALLERY_TYPE_VICTORY_MUGSHOT)
     {
-        CgsSystem::DateAndTime lDateTaken;
-        lDateTaken.SetLocal(true);
-        lDateTaken.Update();
+        CgsSystem::DateAndTime lCaptureDate;
+        lCaptureDate.SetLocal(true);
+        lCaptureDate.Update();
 
         // Victory / road-rule mugshots are tagged with the current region; others with the region
         // of the takedown that triggered them.
-        const BrnWorld::WorldRegion& lrRegion =
-            (leImageGalleryType == GameStateModuleIO::E_IMAGE_GALLERY_TYPE_VICTORY_MUGSHOT
-             || leImageGalleryType == GameStateModuleIO::E_IMAGE_GALLERY_TYPE_ROAD_RULE_MUGSHOT)
+        const BrnWorld::WorldRegion leWorldRegionForCapture =
+            (leImageTypeToSave == GameStateModuleIO::E_IMAGE_GALLERY_TYPE_VICTORY_MUGSHOT
+             || leImageTypeToSave == GameStateModuleIO::E_IMAGE_GALLERY_TYPE_ROAD_RULE_MUGSHOT)
                 ? meCurrentWorldRegion
                 : meWorldRegionAtLastTakedown;
 
         BrnProgression::Profile* lpProfile = mpProgression->GetProfile();
 
         const s32 liNewMugshotIndex = lpProfile->AddMugshot(
-            leImageGalleryType, lpImageSaveEvent->mUniquePlayerID,
-            lDateTaken, lrRegion);
+            leImageTypeToSave, lpImageSaveEvent->mUniquePlayerID,
+            lCaptureDate, leWorldRegionForCapture);
 
         mpProgression->OnTrophyUnlock(34); // X360 li r4, 0x22
 

@@ -315,51 +315,62 @@ void DirectorModule::ProcessSceneQueryResults(
     typedef CgsSceneManager::SceneManagerIO::OutEventVolumeTestDeepestResult       DeepestResult;
     typedef CgsSceneManager::SceneManagerIO::OutEventVolumeTestFineResult          VolumeFineResult;
 
-    const CgsSceneManager::SceneManagerIO::OutSceneQueryResultsQueue<4032>* lpResults =
+    // DWARF's locals (BrnDirectorModule.cpp:1901..1904) are declared without initialisers: GetFirstEvent writes
+    // lpEvent and liSize (ARTIST 0x82239290 stores nothing before the call). The six arms follow DWARF's source
+    // order (lines 1916 / 1925 / 1934 / 1943 / 1952 / 1961), which is the order of ARTIST's jump-table targets
+    // 0x822392F8 (type 3) / 0x82239310 (4) / 0x82239328 (2) / 0x82239340 (1) / 0x8223935C (6) / 0x82239374 (5).
+    const CgsSceneManager::SceneManagerIO::OutSceneQueryResultsQueue<4032>* lpSceneResultQueue =
         lpSceneQueryInputBuffer->GetResultsQueue();                                // 0x82206BA8
 
-    const CgsModule::Event* lpEvent = 0;
-    s32                     liSize  = 0;
-    for (s32 liType = lpResults->GetFirstEvent(&lpEvent, &liSize);
+    const CgsModule::Event* lpEvent;
+    s32                     liType;
+    s32                     liSize;
+    for (liType = lpSceneResultQueue->GetFirstEvent(&lpEvent, &liSize);
          lpEvent != 0;
-         liType = lpResults->GetNextEvent(lpEvent, &lpEvent, &liSize))
+         liType = lpSceneResultQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
     {
         switch (liType)
         {
-        case 1:
-        {
-            const FineResult* lpResult = reinterpret_cast<const FineResult*>(lpEvent);
-            mLineTestFinePostOffice.Deliver(lpResult->mQueryId.GetIndex(), lpResult);
-            break;
-        }
-        case 2:
-        {
-            const NearestResult* lpResult = reinterpret_cast<const NearestResult*>(lpEvent);
-            mLineTestNearestPostOffice.Deliver(lpResult->mQueryId.GetIndex(), *lpResult);
-            break;
-        }
         case 3:
         {
-            const FastDoubleSidedResult* lpResult = reinterpret_cast<const FastDoubleSidedResult*>(lpEvent);
-            mLineTestFastDoubleSidedPostOffice.Deliver(lpResult->mQueryId.GetIndex(), *lpResult);
+            // The queue hands out the base CgsModule::Event; the type id selected this arm (ARTIST 0x822392F8), so the record is that result type.
+            const FastDoubleSidedResult* lpLineTestResult = reinterpret_cast<const FastDoubleSidedResult*>(lpEvent);
+            mLineTestFastDoubleSidedPostOffice.Deliver(lpLineTestResult->mQueryId.GetIndex(), *lpLineTestResult);
             break;
         }
         case 4:
         {
-            const SphereResult* lpResult = reinterpret_cast<const SphereResult*>(lpEvent);
-            mSphereTestFastPostOffice.Deliver(lpResult->mQueryId.GetIndex(), *lpResult);
+            // The queue hands out the base CgsModule::Event; the type id selected this arm (ARTIST 0x82239310), so the record is that result type.
+            const SphereResult* lpTestResult = reinterpret_cast<const SphereResult*>(lpEvent);
+            mSphereTestFastPostOffice.Deliver(lpTestResult->mQueryId.GetIndex(), *lpTestResult);
             break;
         }
-        case 5:
+        case 2:
         {
-            const DeepestResult* lpResult = reinterpret_cast<const DeepestResult*>(lpEvent);
-            mVolumeTestDeepestPostOffice.Deliver(lpResult->mQueryId.GetIndex(), *lpResult);
+            // The queue hands out the base CgsModule::Event; the type id selected this arm (ARTIST 0x82239328), so the record is that result type.
+            const NearestResult* lpLineTestResult = reinterpret_cast<const NearestResult*>(lpEvent);
+            mLineTestNearestPostOffice.Deliver(lpLineTestResult->mQueryId.GetIndex(), *lpLineTestResult);
+            break;
+        }
+        case 1:
+        {
+            // The queue hands out the base CgsModule::Event; the type id selected this arm (ARTIST 0x82239340), so the record is that result type.
+            const FineResult* lpLineTestResult = reinterpret_cast<const FineResult*>(lpEvent);
+            mLineTestFinePostOffice.Deliver(lpLineTestResult->mQueryId.GetIndex(), lpLineTestResult);
             break;
         }
         case 6:
         {
-            const VolumeFineResult* lpResult = reinterpret_cast<const VolumeFineResult*>(lpEvent);
-            mVolumeTestFinePostOffice.Deliver(lpResult->mQueryId.GetIndex(), *lpResult);
+            // The queue hands out the base CgsModule::Event; the type id selected this arm (ARTIST 0x8223935C), so the record is that result type.
+            const VolumeFineResult* lpTestResult = reinterpret_cast<const VolumeFineResult*>(lpEvent);
+            mVolumeTestFinePostOffice.Deliver(lpTestResult->mQueryId.GetIndex(), *lpTestResult);
+            break;
+        }
+        case 5:
+        {
+            // The queue hands out the base CgsModule::Event; the type id selected this arm (ARTIST 0x82239374), so the record is that result type.
+            const DeepestResult* lpTestResult = reinterpret_cast<const DeepestResult*>(lpEvent);
+            mVolumeTestDeepestPostOffice.Deliver(lpTestResult->mQueryId.GetIndex(), *lpTestResult);
             break;
         }
         default:

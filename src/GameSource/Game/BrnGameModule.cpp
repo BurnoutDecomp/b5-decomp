@@ -113,14 +113,9 @@ namespace BrnGame
     u8 suNativeValue82FAE280;
     static bool sbDiskErrorThreadStarted; // ARTIST byte_82FAE988, set once after Begin.
 
-    // ARTIST827E5F00: only the actual member constructors run here. Construct()
-    // performs the explicit game-state initialization after native allocation.
-    // FAKEMATCH: DWARF lists this constructor as implicit (BrnGameModule.h:179). The implicit form was measured (state
-    // r67) and drops the exact 0x827DE828 CgsInput::InputModule::InputModule and 0x827E06B8 BrnGui::EffectsArbitrator
-    // constructors this definition emits in BrnGameUnity.cpp; no other object holds them. Kept as the verified baseline.
-    BrnGameModule::BrnGameModule()
-    {
-    }
+    // ARTIST827E5F00 is the implicit constructor (DWARF BrnGameModule.h:179): only the member constructors run
+    // there, emitted where a TU constructs the module (main, 0x827E6244 placement new). Construct() performs the
+    // explicit game-state initialization after native allocation.
 
     // ARTIST823DB848: resumable native startup, consuming main's five stacks.
     // Full object/member ABI remains guarded by the entry/layout checks.

@@ -484,7 +484,7 @@ namespace BrnGame
             E_RELEASESTAGE_DONE = 7,
         };
 
-        BrnGameModule();
+        // ARTIST 827E5F00 is the implicit constructor (DWARF BrnGameModule.h:179 lists no user-declared one).
         ~BrnGameModule();
 
         void CheckClassSizes(); // ARTIST823BD4E0: native footprint diagnostic.

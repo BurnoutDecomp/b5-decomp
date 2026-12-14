@@ -345,11 +345,11 @@ namespace BrnDirector
     // after the shot's take and filed under lpcMenuPath. The take is the editor's edited copy
     // when one exists, else the loaded one.
     // ------------------------------------------------------------------------
-    void ArbStateTestbed::RegisterIceAnimsWithDebugComponent(const Attrib::Gen::shotgroup* lpShotGroup,
-                                                             const DirectorResourceManager& lrResources,
-                                                             const char* lpcMenuPath)
+    void ArbStateTestbed::RegisterIceAnimsWithDebugComponent(const Attrib::Gen::shotgroup* lpShotgroup,
+                                                             const DirectorResourceManager& lResourceManager,
+                                                             const char* lpcPath)
     {
-        if (lpShotGroup == NULL)
+        if (lpShotgroup == NULL)
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert(
@@ -368,10 +368,14 @@ namespace BrnDirector
             CgsDev::Assert::EndAssert();
         }
 
-        const u32 luNumShots = lpShotGroup->Num_ShotList();
-        for (u32 luLoop = 0; luLoop < luNumShots; ++luLoop)
+        // DWARF's locals (BrnArbStateTestbed.cpp:389..400): luLoop, luCount, lpcName, lIceAnim, lpTakeData. ARTIST
+        // forms the name (take + 0xC, 0x8226BF5C) after the take assert and before the ShotList lookup.
+        u32 luLoop;
+        u32 luCount = lpShotgroup->Num_ShotList();
+        for (luLoop = 0; luLoop < luCount; ++luLoop)
         {
-            if (lpShotGroup->ShotList(luLoop).GetClassKey()
+            const char* lpcName;
+            if (lpShotgroup->ShotList(luLoop).GetClassKey()
                 != static_cast<u64>(Attrib::Gen::iceanim::ClassKey()))
             {
                 CgsDev::Assert::BeginAssert();
@@ -382,8 +386,8 @@ namespace BrnDirector
                 CgsDev::Assert::EndAssert();
             }
 
-            const Attrib::Gen::iceanim lIceAnim(lpShotGroup->ShotList(luLoop), 0);
-            const ICE::ICETakeData* const lpTakeData = lrResources.GetKeyAnimFromGuid(lIceAnim.GetAnimGuid());
+            const Attrib::Gen::iceanim lIceAnim(lpShotgroup->ShotList(luLoop), 0);
+            const ICE::ICETakeData* lpTakeData = lResourceManager.GetKeyAnimFromGuid(lIceAnim.GetAnimGuid());
             if (lpTakeData == NULL)
             {
                 CgsDev::Assert::BeginAssert();
@@ -394,10 +398,12 @@ namespace BrnDirector
                 CgsDev::Assert::EndAssert();
             }
 
+            lpcName = lpTakeData->GetName();
+            // RegisterFunction takes a mutable Attrib::RefSpec* (ARTIST 0x8226BF8C); ShotList() returns a const one.
             spDebugComponent->RegisterFunction(&ArbStateTestbed::ActivateIceCam,
-                                               const_cast<Attrib::RefSpec*>(&lpShotGroup->ShotList(luLoop)),
-                                               lpcMenuPath,
-                                               lpTakeData->GetName());
+                                               const_cast<Attrib::RefSpec*>(&lpShotgroup->ShotList(luLoop)),
+                                               lpcPath,
+                                               lpcName);
         }
     }
 

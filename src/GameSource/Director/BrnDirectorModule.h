@@ -34,7 +34,7 @@ namespace BrnDirector
 class DirectorModule : public CgsModule::ModuleSingleBuffered
 {
 public:
-    DirectorModule(); // ARTIST 827E5048
+    // ARTIST 827E5048 is the implicit constructor (DWARF BrnDirectorModule.h:133 lists no user-declared one).
 
     // ---- staged Prepare/Release stage enums (DWARF BrnDirectorModule.h:136 / :149) ----
     enum EPrepareStage

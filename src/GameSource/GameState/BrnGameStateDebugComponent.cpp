@@ -434,54 +434,54 @@ namespace
         }
     }
 
-    // X360 0x8236C040. The 0xFFFF and 0xFFFE sentinels display None/Multi; otherwise the
-    // landmark's design index and the current region's 32-bit ID are shown.
+    // X360 0x8236C040. DWARF's locals (_compile/BrnGameStateUnity.cpp:6058): lpTriggerData, lCurrentLandmark,
+    // lacBuffer, liLandmarkIndex (the landmark arm) and lCgsID (the third label). K_INVALID_LANDMARK /
+    // K_MULTIPLE_LANDMARKS (BrnGameStateTypes.h:78 / :79) are read from .data (0x82CDB9B0 / 0x82CDB9B4) and compared
+    // through LandmarkIndex's int32 conversion; ARTIST measures the label's length where it appends the index.
     void GameStateDebugComponent::RenderCurrentLandmarkInfo(
-        CgsDev::DebugRender& lrRender,
-        const CgsDev::DebugUI::Metrics& lrMetrics) const
+        CgsDev::DebugRender& lDebugRender,
+        const CgsDev::DebugUI::Metrics& lMetrics) const
     {
-        const s32 liRegionIndex =
-            static_cast<s32>(mpGameStateModule->GetModeManager()->GetPlayerCurrentLandmark());
-        const BrnTrigger::TriggerData* lpTriggerData = mpGameStateModule->GetTrackTriggerData();
-        char lacLandmarkText[KI_LANDMARK_TEXT_LENGTH];
-        CgsCore::StrCpy(lacLandmarkText, KI_LANDMARK_TEXT_LENGTH, "Landmark: ");
+        const BrnTrigger::TriggerData* lpTriggerData = mpGameStateModule->GetTriggerQueryManager()->GetTriggerData();
+        LandmarkIndex lCurrentLandmark = mpGameStateModule->GetModeManager()->GetPlayerCurrentLandmark();
+        char lacBuffer[KI_LANDMARK_TEXT_LENGTH];
+        CgsCore::StrCpy(lacBuffer, KI_LANDMARK_TEXT_LENGTH, "Landmark: ");
 
-        if (liRegionIndex == -1)
+        if (lCurrentLandmark == K_INVALID_LANDMARK)
         {
-            CgsCore::StrCat(lacLandmarkText, KI_LANDMARK_TEXT_LENGTH, "None");
+            CgsCore::StrCat(lacBuffer, KI_LANDMARK_TEXT_LENGTH, "None");
         }
-        else if (liRegionIndex == -2)
+        else if (lCurrentLandmark == K_MULTIPLE_LANDMARKS)
         {
-            CgsCore::StrCat(lacLandmarkText, KI_LANDMARK_TEXT_LENGTH, "Multi");
+            CgsCore::StrCat(lacBuffer, KI_LANDMARK_TEXT_LENGTH, "Multi");
         }
         else
         {
-            const BrnTrigger::Landmark* lpLandmark =
-                lpTriggerData->GetLandmarkFromRegionIndex(liRegionIndex);
-            CgsCore::SPrintf(lacLandmarkText + 10, KI_LANDMARK_TEXT_LENGTH - 10,
-                             "%d", static_cast<s32>(lpLandmark->GetDesignIndex()));
+            s32 liLandmarkIndex = lCurrentLandmark;
+            CgsCore::SPrintf(lacBuffer + strlen(lacBuffer), KI_LANDMARK_TEXT_LENGTH - strlen(lacBuffer), "%d",
+                             lpTriggerData->GetLandmarkFromRegionIndex(liLandmarkIndex)->GetDesignIndex());
         }
 
-        const Vector2 lv2Position(lrMetrics.mfScreenWidth - 30.0f, 145.0f);
-        lrRender.Draw2DTextJustified(lacLandmarkText, lv2Position,
-                                     CgsDev::DebugRender::E_JUSTIFY_RIGHT,
-                                     18.0f, rw::RGBA(255, 128, 0, 255));
-        if (liRegionIndex != -1 && liRegionIndex != -2)
+        // The label positions are Vector2 temporaries (DWARF lists the Vector2 constructor three times, no local):
+        // x = screen width - 30.0f (0x82029F30), y = 145.0f (0x8202E7BC) / 165.0f (0x8202E7B0) / 185.0f (0x8202E7A0);
+        // the text size 18.0f is 0x82009B9C.
+        lDebugRender.Draw2DTextJustified(lacBuffer, Vector2(lMetrics.mfScreenWidth - 30.0f, 145.0f),
+                                         CgsDev::DebugRender::E_JUSTIFY_RIGHT,
+                                         18.0f, rw::RGBA(255, 128, 0, 255));
+        if (lCurrentLandmark != K_INVALID_LANDMARK && lCurrentLandmark != K_MULTIPLE_LANDMARKS)
         {
-            CgsCore::SPrintf(lacLandmarkText, KI_LANDMARK_TEXT_LENGTH,
-                             "ID: %d", liRegionIndex);
-            const Vector2 lv2RegionIndexPosition(lrMetrics.mfScreenWidth - 30.0f, 165.0f);
-            lrRender.Draw2DTextJustified(lacLandmarkText, lv2RegionIndexPosition,
-                                         CgsDev::DebugRender::E_JUSTIFY_RIGHT,
-                                         18.0f, rw::RGBA(255, 128, 0, 255));
+            CgsCore::SPrintf(lacBuffer, KI_LANDMARK_TEXT_LENGTH, "ID: %d", static_cast<s32>(lCurrentLandmark));
+            // 30.0f is 0x82029F30, 165.0f is 0x8202E7B0.
+            lDebugRender.Draw2DTextJustified(lacBuffer, Vector2(lMetrics.mfScreenWidth - 30.0f, 165.0f),
+                                             CgsDev::DebugRender::E_JUSTIFY_RIGHT,
+                                             18.0f, rw::RGBA(255, 128, 0, 255));
 
-            const BrnTrigger::TriggerRegion* lpRegion = lpTriggerData->GetRegion(liRegionIndex);
-            CgsCore::SPrintf(lacLandmarkText, KI_LANDMARK_TEXT_LENGTH,
-                             "CGSID: %u", static_cast<u32>(lpRegion->GetId()));
-            const Vector2 lv2RegionIdPosition(lrMetrics.mfScreenWidth - 30.0f, 185.0f);
-            lrRender.Draw2DTextJustified(lacLandmarkText, lv2RegionIdPosition,
-                                         CgsDev::DebugRender::E_JUSTIFY_RIGHT,
-                                         18.0f, rw::RGBA(255, 128, 0, 255));
+            CgsID lCgsID = lpTriggerData->GetRegion(lCurrentLandmark)->GetId();
+            CgsCore::SPrintf(lacBuffer, KI_LANDMARK_TEXT_LENGTH, "CGSID: %u", static_cast<u32>(lCgsID));
+            // 30.0f is 0x82029F30, 185.0f is 0x8202E7A0.
+            lDebugRender.Draw2DTextJustified(lacBuffer, Vector2(lMetrics.mfScreenWidth - 30.0f, 185.0f),
+                                             CgsDev::DebugRender::E_JUSTIFY_RIGHT,
+                                             18.0f, rw::RGBA(255, 128, 0, 255));
         }
     }
 
