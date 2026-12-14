@@ -127,6 +127,11 @@ namespace BrnReplays
         // BrnReplays::ReplayModule::CloseReplayFiles.
         void Close();
 
+        // The fill of the primary / secondary / tertiary rings as percentages (ARTIST 0x82650BC0, called by
+        // DebugComponent::PostUpdateRecord). PROVISIONAL out-parameter names: the PS3 twin
+        // DiskWriteStream::GetBufferUsage (DWARF BrnReplayDiskWriteStream.h:111) returns one float.
+        void GetBufferUsage(f32* lpfPrimaryUsage, f32* lpfSecondaryUsage, f32* lpfTertiaryUsage);
+
         // Original inline status load in ReplayModule::WaitForOpenReplayFiles
         // 8264E8F8 (module+3F50 == stream+35D0); no pending-op predicate here.
         s32 GetStatus() const { return miState; }

@@ -404,6 +404,23 @@ namespace BrnReplays
     }
 
     // =====================================================================================
+    // GetBufferUsage (ARTIST 0x82650BC0, unnamed export) -- the fill of the three block rings
+    // as a percentage of their pool / ring sizes, read under the stream lock. The PS3 twin is
+    // DiskWriteStream::GetBufferUsage (DWARF BrnReplayDiskWriteStream.h:111, locals liUsed and
+    // liIndex, one float returned); the X360 stream reports its primary, secondary and tertiary
+    // rings through three out pointers (DebugComponent::PostUpdateRecord pushes each into its graph).
+    // 100.0f is 0x820049E0.
+    // =====================================================================================
+    void GPUDiskWriteStream::GetBufferUsage(f32* lpfPrimaryUsage, f32* lpfSecondaryUsage, f32* lpfTertiaryUsage)
+    {
+        RtlEnterCriticalSection(&mLock.mCriticalSection);
+        *lpfPrimaryUsage   = static_cast<f32>(miBlocksInPrimary) / static_cast<f32>(miNumGlobalBlocks) * 100.0f;   // 0x820049E0
+        *lpfSecondaryUsage = static_cast<f32>(miBlocksInSecondary) / static_cast<f32>(miSecondaryRingSize) * 100.0f;   // 0x820049E0
+        *lpfTertiaryUsage  = static_cast<f32>(miBlocksInTertiary) / static_cast<f32>(miTertiaryRingSize) * 100.0f;   // 0x820049E0
+        RtlLeaveCriticalSection(&mLock.mCriticalSection);
+    }
+
+    // =====================================================================================
     // WriteCallback -- async write completion. The context is the tertiary
     // LocalBlock; its mpStream back-pointer is the stream.
     // =====================================================================================

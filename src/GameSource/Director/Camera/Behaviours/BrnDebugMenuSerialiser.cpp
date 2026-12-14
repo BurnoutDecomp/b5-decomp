@@ -41,31 +41,7 @@ void DebugMenuSerialiser::AddToPath(const char* lpacPath)
 // CgsDev::DebugComponent::RegisterVariable overload, which is why the console has one
 // out-of-line body per leaf type.
 // ----------------------------------------------------------------------------
-template<class T>
-void DebugMenuSerialiser::Process(const char* lpcName, T& lrValue)
-{
-    switch (meMode)
-    {
-    case E_MODE_ADD_TO_MENU:
-        mpDebugComponent->RegisterVariable(&lrValue, macPathStack, lpcName);
-        break;
-    case E_MODE_REMOVE_FROM_MENU:
-        mpDebugComponent->UnregisterVariable(&lrValue);
-        break;
-    default:
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(
-            "unhandled case",
-            CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Director/Camera/Behaviours/Serialisation.h",
-            283));
-        CgsDev::Assert::EndAssert();
-    }
-}
-
-template void DebugMenuSerialiser::Process<float>(const char* lpcName, float& lrValue);
-template void DebugMenuSerialiser::Process<int>(const char* lpcName, int& lrValue);
-template void DebugMenuSerialiser::Process<unsigned int>(const char* lpcName, unsigned int& lrValue);
-template void DebugMenuSerialiser::Process<bool>(const char* lpcName, bool& lrValue);
+// (Process<T> is header-inline now: see BrnDebugMenuSerialiser.h.)
 
 // ----------------------------------------------------------------------------
 // Serialise(const char*, Vector3&) -- each component in turn as a menu float under the same

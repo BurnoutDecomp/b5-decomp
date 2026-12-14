@@ -271,6 +271,10 @@ namespace BrnReplays
         // (ReplayModule::UpdateRestoring_PostSim calls it directly, and reads
         // mbDataRestored, which has no getter).
         friend class ReplayModule;
+        // PreUpdateRecord (ARTIST 0x8264BD08) copies the serialiser's members straight into the overlay record:
+        // its meId load at 0x8264BFA8 carries no GetId() assert (RegisterSerialiser's inlined GetId does), so the
+        // overlay reads the members itself, as it does WriteStream's (BrnReplayWriteStream.h friend DebugComponent).
+        friend class DebugComponent;
         void SetMode(EMode leMode);
 
         // DWARF BrnReplayBaseSerialiser.h:275 (private, header-inline: no .cpp body, no ARTIST function): both

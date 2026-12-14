@@ -38,14 +38,6 @@ namespace BrnReplays
         return Vector2(lfX, lfY);
     }
 
-    static void* AllocateDebugStorage(rw::IResourceAllocator* lpAllocator, u32 luSize)
-    {
-        rw::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size = luSize;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-        return lpAllocator->DoAllocate(lDescriptor, 0).m_baseResources[0];
-    }
-
     // --- recovered overlay palette + layout metrics (de-optimised lazy globals) ---
     // Packed 0xAABBGGRR-style u32 colours read off the X360 lazy-init stores.
     static const RGBA KU_COL_MAIN_BG(0, 64, 41, 0);   // main-window background (flt_82FFA7E0 path: 0x78FFFFFF semi-transp white frame is separate)
@@ -100,9 +92,9 @@ namespace BrnReplays
     // ----------------------------------------------------------------------------
     void DebugComponent::Construct(ReplayModule* lpReplayModule, rw::IResourceAllocator* lpAllocator)
     {
-        // Original 82652990 calls the ICF-folded bare blr at 8284CB38.
+        CgsDev::DebugComponent::Construct();   // ARTIST 0x82652990: the base's empty body, folded at 0x8284CB38
 
-        mpReplayModule    = lpReplayModule;
+        mpReplayModule   = lpReplayModule;
         mpAllocator       = lpAllocator;
         miMaxSerialisers  = KI_NUM_SERIALISERS;
         miCurrSerialisers = 0;
@@ -113,14 +105,16 @@ namespace BrnReplays
         // ARTIST 826529B4..82652B3C allocates lane zero of four real
         // five-lane descriptors: one 0x294-byte info block and three 0x51C-byte
         // graphs, all aligned 16, other lanes {0,1}, null allocation name.
+        // rw::IResourceAllocator::AllocateMemoryResource (ARTIST 0x823FF7D0) is inlined here: each site builds the
+        // five-lane descriptor on the stack (ld / std of the size / alignment pair at 0x82652A38 ...).
         mpSerialisers = static_cast<DebugSerialiserInfo*>(
-            AllocateDebugStorage(lpAllocator, sizeof(DebugSerialiserInfo) * KI_NUM_SERIALISERS));
+            lpAllocator->AllocateMemoryResource(sizeof(DebugSerialiserInfo) * KI_NUM_SERIALISERS, 16u, 0));
         mpWriteSlotsUsedGraph = static_cast<DebugGraph*>(
-            AllocateDebugStorage(lpAllocator, sizeof(DebugGraph)));
+            lpAllocator->AllocateMemoryResource(sizeof(DebugGraph), 16u, 0));
         mpWriteBufferUsedGraph = static_cast<DebugGraph*>(
-            AllocateDebugStorage(lpAllocator, sizeof(DebugGraph)));
+            lpAllocator->AllocateMemoryResource(sizeof(DebugGraph), 16u, 0));
         mpReadGraph = static_cast<DebugGraph*>(
-            AllocateDebugStorage(lpAllocator, sizeof(DebugGraph)));
+            lpAllocator->AllocateMemoryResource(sizeof(DebugGraph), 16u, 0));
         mpWriteSlotsUsedGraph->mBuffer.Construct();
         mpWriteBufferUsedGraph->mBuffer.Construct();
         mpReadGraph->mBuffer.Construct();
@@ -143,18 +137,22 @@ namespace BrnReplays
         if (!mbShowHud)
             return;
 
-        Vector2f lv2Min;
-        Vector2f lv2Max;
+        // DWARF BrnReplayDebugComponent.cpp:97..99 (lMin, lMax, lBGColour). The colour is a function-local static:
+        // ARTIST tests and sets bit 0 of the guard word 0x82FFA7E4 and stores 0x78FFFFFF (RGBA(255, 255, 255, 120))
+        // to 0x82FFA7E0 on first use (0x8265A874..0x8265A894), then loads it for DrawBox (0x8265A8B0).
+        Vector2f lMin;
+        Vector2f lMax;
+        static RGBA lBGColour(255, 255, 255, 120);
         // Measurement pass: no draw target, just accumulate the window extents.
-        RenderMainWindow(0, &lv2Min, &lv2Max);
+        RenderMainWindow(0, &lMin, &lMax);
 
-        // Frame fill behind the window (KU_COL_WINDOW_FRAME, semi-transparent white).
-        lpRender->DrawBox(lv2Min.X(), lv2Min.Y(),
-                          lv2Max.X(), lv2Max.Y(),
-                          KU_COL_WINDOW_FRAME);
+        // Frame fill behind the window.
+        lpRender->DrawBox(lMin.X(), lMin.Y(),
+                          lMax.X(), lMax.Y(),
+                          lBGColour);
 
         // Real draw pass.
-        RenderMainWindow(lpRender, &lv2Min, &lv2Max);
+        RenderMainWindow(lpRender, &lMin, &lMax);
     }
 
     void DebugComponent::Update()
@@ -214,13 +212,12 @@ namespace BrnReplays
         *lpOutMinExtent = lOrigin;
         *lpOutMaxExtent = Vector2f(lOrigin.X() + 100.0f, lOrigin.Y() + 20.0f);
 
-        if (lpRenderer)
-        {
-            // 5.0f = 0x8200426C, 12.0f = 0x82013FB0 (the title scale)
-            lpRenderer->DrawText("Replay Debug Component",
-                                 lOrigin.X() + 5.0f, lOrigin.Y() + 5.0f,
-                                 12.0f, RGBA(110, 50, 50, 255));
-        }
+        // DebugComponent::DrawText (DWARF BrnReplayDebugComponent.cpp:584, null-checks the renderer): its RGBA argument is
+        // built before the test, as ARTIST's hoisted `lis r8` / `ori r8` (0x8264EA2C / 0x8264EA3C) shows.
+        // 5.0f = 0x8200426C, 12.0f = 0x82013FB0 (the title scale)
+        DrawText(lpRenderer, "Replay Debug Component",
+                 lOrigin.X() + 5.0f, lOrigin.Y() + 5.0f,
+                 12.0f, RGBA(110, 50, 50, 255));
         // 20.0f = 0x820054CC (the title line height, returned in f31)
         return 20.0f;
     }
@@ -248,34 +245,30 @@ namespace BrnReplays
         lfXPos = lOrigin.X() + 5.0f;
         lfYPos = lOrigin.Y() + lfTopY;
 
-        if (lpRenderer)
-        {
-            lpRenderer->DrawText("State: ", lfXPos, lfYPos, lfTextSize, lHeaderColour);
-            // 70.0f = 0x820051BC
-            lpRenderer->DrawText(KAC_STATE_NAMES[mpReplayModule->GetState()],
-                                 lfXPos + 70.0f, lfYPos, lfTextSize, lTextColour);
-        }
+        // DebugComponent::DrawText (DWARF BrnReplayDebugComponent.cpp:584) null-checks the renderer itself; its colour
+        // arguments are loaded before each test (ARTIST 0x8264EB34 / 0x8264EB78 / 0x8264EBBC / 0x8264EBEC).
+        DrawText(lpRenderer, "State: ", lfXPos, lfYPos, lfTextSize, lHeaderColour);
+        // 70.0f = 0x820051BC
+        DrawText(lpRenderer, KAC_STATE_NAMES[mpReplayModule->GetState()],
+                 lfXPos + 70.0f, lfYPos, lfTextSize, lTextColour);
 
         lfYPos += lfYInterval;
-        if (lpRenderer)
-        {
-            lpRenderer->DrawText("Stream Stage: ", lfXPos, lfYPos, lfTextSize, lHeaderColour);
-            // 70.0f = 0x820051BC
-            lpRenderer->DrawText(KAC_STREAM_STAGE_NAMES[mpReplayModule->GetStreamStage()],
-                                 lfXPos + 70.0f, lfYPos, lfTextSize, lTextColour);
-        }
+        DrawText(lpRenderer, "Stream Stage: ", lfXPos, lfYPos, lfTextSize, lHeaderColour);
+        // 70.0f = 0x820051BC
+        DrawText(lpRenderer, KAC_STREAM_STAGE_NAMES[mpReplayModule->GetStreamStage()],
+                 lfXPos + 70.0f, lfYPos, lfTextSize, lTextColour);
 
         // 200.0f = 0x8201A1F0, 5.0f = 0x8200426C
         lMax.Set(lfXPos + 200.0f, lfYPos + lfYInterval + 5.0f);
         if (lpOutMinExtent)
         {
-            lpOutMinExtent->SetX(rw::math::fpu::Min(lMin.X(), lpOutMinExtent->X()));
-            lpOutMinExtent->SetY(rw::math::fpu::Min(lMin.Y(), lpOutMinExtent->Y()));
+            *lpOutMinExtent = Vector2f(rw::math::fpu::Min(lMin.X(), lpOutMinExtent->X()),
+                                       rw::math::fpu::Min(lMin.Y(), lpOutMinExtent->Y()));
         }
         if (lpOutMaxExtent)
         {
-            lpOutMaxExtent->SetX(rw::math::fpu::Max(lMax.X(), lpOutMaxExtent->X()));
-            lpOutMaxExtent->SetY(rw::math::fpu::Max(lMax.Y(), lpOutMaxExtent->Y()));
+            *lpOutMaxExtent = Vector2f(rw::math::fpu::Max(lMax.X(), lpOutMaxExtent->X()),
+                                       rw::math::fpu::Max(lMax.Y(), lpOutMaxExtent->Y()));
         }
         return lfYPos + lfYInterval - lOrigin.Y();
     }
@@ -283,47 +276,59 @@ namespace BrnReplays
     // RenderWriteStreamStatus @0x82652BA0 -- write index / stall count + the three
     // usage graphs (slots-used / buffer-used / read).
     // ----------------------------------------------------------------------------
-    f32 DebugComponent::RenderWriteStreamStatus(Debug2DImmediateRender* lpRender, const Vector2f& lrv2Pos,
-                                                Vector2f* lpv2Min, Vector2f* lpv2Max)
+    f32 DebugComponent::RenderWriteStreamStatus(Debug2DImmediateRender* lpRenderer, const Vector2f& lOrigin,
+                                                Vector2f* lpOutMinExtent, Vector2f* lpOutMaxExtent)
     {
-        const f32 lfX = lrv2Pos.X() + KF_WINDOW_PAD;
-        f32       lfY = lrv2Pos.Y() + KF_TEXT_SCALE_SMALL; // flt_82F2A6AC
+        // DWARF BrnReplayDebugComponent.cpp:214..227 (_compile/BrnReplayUnity.cpp:1520): the metrics and the two
+        // colours are function-local statics, as in RenderStatus (.data 0x82F2A6AC = 5.0 lfTopY, 0x82F2A6A8 = 14.0
+        // lfYInterval, 0x82F2A6A4 = 400.0 lfGraphWidth, 0x82F2A6A0 = 20.0 lfGraphHeight, 0x82F2A6B0 = 12.0
+        // lfTextSize; the colours 0x82FFA7D4 = 0xFF32326E and 0x82FFA7D0 = 0xFF323232 behind the guard word
+        // 0x82FFA7D8, 0x82652BC8..0x82652C24).
+        Vector2f lMin(lOrigin);
+        Vector2f lMax;
+        f32 lfXPos;
+        f32 lfYPos;
+        static f32 lfTopY = 5.0f;          // 0x82F2A6AC
+        static f32 lfYInterval = 14.0f;    // 0x82F2A6A8
+        static f32 lfGraphWidth = 400.0f;  // 0x82F2A6A4
+        static f32 lfGraphHeight = 20.0f;  // 0x82F2A6A0
+        static f32 lfTextSize = 12.0f;     // 0x82F2A6B0
+        static RGBA lHeaderColour(110, 50, 50, 255);
+        static RGBA lTextColour(50, 50, 50, 255);
 
-        if (lpRender)
-            lpRender->DrawText("Write Index: ", lfX, lfY, KF_TEXT_SCALE_SMALL, KU_COL_LABEL);
-        DrawInt32(lpRender, mpReplayModule->GetWriteIndex(), lfX + KF_VALUE_INDENT, lfY, KF_TEXT_SCALE_SMALL, KU_COL_VALUE);
+        // 5.0f = 0x8200426C, 70.0f = 0x820051BC (label -> value column), 200.0f = 0x8201A1F0
+        lfXPos = lOrigin.X() + 5.0f;
+        lfYPos = lOrigin.Y() + lfTopY;
 
-        lfY += KF_TEXT_SCALE_SMALL; // flt_82F2A6A8
-        if (lpRender)
-            lpRender->DrawText("Stalls: ", lfX, lfY, KF_TEXT_SCALE_SMALL, KU_COL_LABEL);
-        DrawInt32(lpRender, mpReplayModule->GetWriteStalls(), lfX + KF_VALUE_INDENT, lfY, KF_TEXT_SCALE_SMALL, KU_COL_VALUE);
+        DrawText(lpRenderer, "Write Index: ", lfXPos, lfYPos, lfTextSize, lHeaderColour);
+        DrawInt32(lpRenderer, mpReplayModule->GetWriteIndex(), lfXPos + 70.0f, lfYPos, lfTextSize, lTextColour);   // 70.0f = 0x820051BC
 
-        lfY += KF_TEXT_SCALE_SMALL;
+        lfYPos += lfYInterval;
+        DrawText(lpRenderer, "Stalls: ", lfXPos, lfYPos, lfTextSize, lHeaderColour);
+        DrawInt32(lpRenderer, mpReplayModule->GetWriteStalls(), lfXPos + 70.0f, lfYPos, lfTextSize, lTextColour);   // 70.0f = 0x820051BC
 
-        // Three stacked usage graphs, each KF_VALUE_INDENT-ish tall (flt_82F2A6A4/A0).
-        Vector2f lv2GraphMin(lfX, lfY);
-        Vector2f lv2GraphMax(KF_TEXT_SCALE_SMALL, KF_TEXT_SCALE_SMALL);
-        lfY += RenderGraph(lpRender, mpWriteSlotsUsedGraph, lv2GraphMin, lv2GraphMax) + KF_TEXT_SCALE_SMALL;
+        lfYPos += lfYInterval;
+        lfYPos += RenderGraph(lpRenderer, mpWriteSlotsUsedGraph, Vector2f(lfXPos, lfYPos), Vector2f(lfGraphWidth, lfGraphHeight));
+        lfYPos += lfYInterval;
+        lfYPos += RenderGraph(lpRenderer, mpWriteBufferUsedGraph, Vector2f(lfXPos, lfYPos), Vector2f(lfGraphWidth, lfGraphHeight));
+        lfYPos += lfYInterval;
+        lfYPos += RenderGraph(lpRenderer, mpReadGraph, Vector2f(lfXPos, lfYPos), Vector2f(lfGraphWidth, lfGraphHeight));
+        lfYPos += lfYInterval;
 
-        lv2GraphMin = Vector2f(lfX, lfY);
-        lfY += RenderGraph(lpRender, mpWriteBufferUsedGraph, lv2GraphMin, lv2GraphMax) + KF_TEXT_SCALE_SMALL;
-
-        lv2GraphMin = Vector2f(lfX, lfY);
-        lfY += RenderGraph(lpRender, mpReadGraph, lv2GraphMin, lv2GraphMax) + KF_TEXT_SCALE_SMALL;
-
-        const f32 lfBottom = lfY + KF_WINDOW_PAD;
-        if (lpv2Min)
-            *lpv2Min = Vector2f(lrv2Pos.X() < lpv2Min->X() ? lrv2Pos.X() : lpv2Min->X(),
-                               lrv2Pos.Y() < lpv2Min->Y() ? lrv2Pos.Y() : lpv2Min->Y());
-        if (lpv2Max)
+        // 200.0f = 0x8201A1F0, 5.0f = 0x8200426C
+        lMax.Set(lfXPos + 200.0f, lfYPos + 5.0f);
+        if (lpOutMinExtent)
         {
-            const f32 lfRight = lfX + 200.0f;
-            *lpv2Max = Vector2f(lfRight > lpv2Max->X() ? lfRight : lpv2Max->X(),
-                               lfBottom > lpv2Max->Y() ? lfBottom : lpv2Max->Y());
+            *lpOutMinExtent = Vector2f(rw::math::fpu::Min(lMin.X(), lpOutMinExtent->X()),
+                                       rw::math::fpu::Min(lMin.Y(), lpOutMinExtent->Y()));
         }
-        return lfY - lrv2Pos.Y();
+        if (lpOutMaxExtent)
+        {
+            *lpOutMaxExtent = Vector2f(rw::math::fpu::Max(lMax.X(), lpOutMaxExtent->X()),
+                                       rw::math::fpu::Max(lMax.Y(), lpOutMaxExtent->Y()));
+        }
+        return lfYPos - lOrigin.Y();
     }
-
     // ----------------------------------------------------------------------------
     // RenderReadStreamStatus @ (declared in DWARF; render dispatch routes through
     // RenderWriteStreamStatus on X360 for both -- kept as a thin wrapper).
@@ -674,37 +679,62 @@ namespace BrnReplays
 
         for (s32 liId = 0; liId < KI_NUM_SERIALISERS; ++liId)
         {
-            // The live object is a BaseSerialiser (asm reads it at the BaseSerialiser
-            // field offsets); the overlay snapshots its named fields into the record.
-            BaseSerialiser* lpSrc = mpReplayModule->GetSerialiser(liId);
-            if (!lpSrc)
+            // X360-only body (the PS3 twin is an empty function and DWARF lists no locals). ARTIST reads the
+            // module's serialiser slot again for every field (0x8264BD78 / 0x8264BF60 ...), so the source is not
+            // cached in a local; the record address is formed once (0x8264BD9C) and kept.
+            if (!mpReplayModule->mapSerialisers[liId])
                 continue;
 
             DebugSerialiserInfo& lrDst = mpSerialisers[miCurrSerialisers];
 
-            // X360 asserts the source name fits the 32-byte record (CgsStringUtils.h:65):
-            // it strlen's the source name and fires when length >= 0x20.
-            CGS_ASSERT(std::strlen(lpSrc->GetName()) < (size_t)DebugSerialiserInfo::KI_MAX_NAME_LENGTH,
-                       "serialiser name too long for record buffer");
-            std::strcpy(lrDst.macName, lpSrc->GetName());      // src+0x30 -> record+0x1C
+            // The inlined CgsCore::StrCpy (CgsStringUtils.h:65, ARTIST 0x8264BDCC..0x8264BF3C): it asserts the
+            // source name fits the 32-byte record, then copies it to record+0x1C.
+            CgsCore::StrCpy(lrDst.macName, DebugSerialiserInfo::KI_MAX_NAME_LENGTH, mpReplayModule->mapSerialisers[liId]->GetName());
 
             // Field copies re-derived from PreUpdateRecord @0x8264BD08. The record packs
             // the live serialiser's fields differently (live src offset -> record dst):
-            lrDst.meMode             = lpSrc->GetMode();            // src+0x00 -> dst+0x00
-            lrDst.miBufferSize       = lpSrc->GetBufferSize();      // src+0x0C -> dst+0x04
-            lrDst.miBufferUsed       = lpSrc->GetBufferUsed();      // src+0x10 -> dst+0x0C
-            lrDst.miBufferRead       = lpSrc->GetBufferRead();      // src+0x14 -> dst+0x10
-            lrDst.meId               = lpSrc->GetId();             // src+0x28 -> dst+0x14
-            lrDst.meContext          = lpSrc->GetContext();         // src+0x2C -> dst+0x18
-            lrDst.miStaticBufferSize = lpSrc->GetStaticBufferSize();// src+0x24 -> dst+0x08
+            lrDst.meMode             = mpReplayModule->mapSerialisers[liId]->meMode;              // src+0x00 -> dst+0x00
+            lrDst.miBufferSize       = mpReplayModule->mapSerialisers[liId]->miBufferSize;        // src+0x0C -> dst+0x04
+            lrDst.miBufferUsed       = mpReplayModule->mapSerialisers[liId]->miBufferUsed;        // src+0x10 -> dst+0x0C
+            lrDst.miBufferRead       = mpReplayModule->mapSerialisers[liId]->miBufferRead;        // src+0x14 -> dst+0x10
+            lrDst.meId               = mpReplayModule->mapSerialisers[liId]->meId;                // src+0x28 -> dst+0x14
+            lrDst.meContext          = mpReplayModule->mapSerialisers[liId]->meContext;           // src+0x2C -> dst+0x18
+            lrDst.miStaticBufferSize = mpReplayModule->mapSerialisers[liId]->miStaticBufferSize;  // src+0x24 -> dst+0x08
 
             ++miCurrSerialisers;
         }
     }
 
+    // ----------------------------------------------------------------------------
+    // PostUpdateRecord @0x82652E38 -- while recording with the streams open, reset the three usage
+    // graphs' range to 0..100 and push the write stream's current ring usage into each. DWARF
+    // BrnReplayDebugComponent.cpp:757..770 (PS3 line sequence): the state and stage tests, the graph
+    // limits (:761 / :762), lfValue (:764) from GetBufferUsage (:769), Push (:770). The X360 stream
+    // reports three values through one callee (0x82650BC0, three result slots 0x50 / 0x54 / 0x58(r1)
+    // pushed to the +0x2C / +0x30 / +0x34 graphs), so lfValue has two siblings here.
+    // ----------------------------------------------------------------------------
     void DebugComponent::PostUpdateRecord()
     {
-        // X360: empty in this build.
+        if (mpReplayModule->GetState() == E_STREAM_STATE_RECORDING && mpReplayModule->GetStreamStage() == E_STREAM_STAGE_OPEN)
+        {
+            // 0.0f = 0x82001CC0, 100.0f = 0x820049E0
+            mpWriteSlotsUsedGraph->mfMin = 0.0f;
+            mpWriteSlotsUsedGraph->mfMax = 100.0f;   // 0x820049E0
+            mpWriteBufferUsedGraph->mfMin = 0.0f;
+            mpWriteBufferUsedGraph->mfMax = 100.0f;   // 0x820049E0
+            mpReadGraph->mfMin = 0.0f;
+            mpReadGraph->mfMax = 100.0f;   // 0x820049E0
+
+            // PROVISIONAL NAMES lfSecondaryValue / lfTertiaryValue: DWARF lists lfValue only (PS3 reads one value);
+            // ARTIST's second and third result slots (0x54 / 0x58(r1)) are pushed to the other two graphs.
+            f32 lfValue;
+            f32 lfSecondaryValue;
+            f32 lfTertiaryValue;
+            mpReplayModule->GetWriteStream()->mpStream->GetBufferUsage(&lfValue, &lfSecondaryValue, &lfTertiaryValue);
+            mpWriteSlotsUsedGraph->mBuffer.Push(&lfValue);
+            mpWriteBufferUsedGraph->mBuffer.Push(&lfSecondaryValue);
+            mpReadGraph->mBuffer.Push(&lfTertiaryValue);
+        }
     }
 
     // ----------------------------------------------------------------------------

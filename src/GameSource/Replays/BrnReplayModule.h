@@ -158,9 +158,10 @@ namespace BrnReplays
         EStreamState GetState() const          { return meState; }
         EStreamStage GetStreamStage() const    { return meStreamStage; }
 
-        // The live per-serialiser record for a given id, or null if that slot is
-        // empty. PreUpdateRecord walks all KI_NUM_SERIALISERS slots.
-        BaseSerialiser* GetSerialiser(s32 liId) const { return mapSerialisers[liId]; }
+        // PreUpdateRecord (ARTIST 0x8264BD08) walks all KI_NUM_SERIALISERS slots of mapSerialisers itself: it tests
+        // each slot with an unsigned compare (cmplwi 0x8264BD80, a member read; an inline accessor's value would
+        // test signed) and reloads the slot for every field it copies.
+        friend class DebugComponent;
 
         // --- write/read stream surface (RenderWriteStreamBlocks/...Status) ---
         WriteStream* GetWriteStream()          { return &mWriteStream; }

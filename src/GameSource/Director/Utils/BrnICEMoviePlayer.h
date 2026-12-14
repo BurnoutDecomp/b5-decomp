@@ -113,7 +113,19 @@ struct IceMovie
         E_REF_TYPE_COUNT      = 2
     };
 
-    void              Construct();
+    // The movie's default state. DWARF declares it at BrnICEMoviePlayer.h:56 and no .cpp dump holds
+    // a body, so it is header-inline; the PS3 body (0x15D3C, IceMovie::Construct) stores
+    // meRefType = -1, mfStartPosition01 = 0.0f, mbPlayFlash = true and meVehicleType = 0, and
+    // ARTIST's ICEMoviePlaylist::DebugMenuNewMovie (0x8221D6B8) inlines those stores (the flash
+    // byte at +0x24 and the 0.0f start at 0x8221D71C come from here: its own statements are only
+    // SetMovie and SetVehicle, as the PS3 body calls).
+    void              Construct()
+    {
+        meRefType         = E_REF_TYPE_INVALID;
+        mfStartPosition01 = 0.0f;
+        mbPlayFlash       = true;
+        meVehicleType     = VehicleRef::E_PLAYER_CAR;
+    }
     // X360 visitor: `void Serialise<S>(S&)` -- writes/reads this movie entry through the
     // camera-tunings serialiser S; TextFileWriteSerialiser drives it (recursed into from
     // ICEMoviePlaylist::Serialise). The per-instance body is a separate TU.
@@ -210,12 +222,25 @@ struct ICEMoviePlaylist
     const IceMovie&            GetMovie(s32 liIndex) const { return mMoviePool[mMoviePoolIndicies.GetItem(liIndex)]; }
     IceMovie&                  GetMovie(s32 liIndex)       { return mMoviePool[mMoviePoolIndicies.GetItem(liIndex)]; }
     const char*                DebugGetMovieName(s32 liIndex) const;
-    DebugMenuRemoveData        GetRemoveData(s32 liMovie);
+    // DWARF BrnICEMoviePlayer.h:212, in-class body (no .cpp dump holds one): ARTIST expands it in
+    // DebugMenuSerialiser::Serialise(ICEMoviePlaylist&) (0x8224F218), building the record at
+    // 0x50(r1) and copying it (ld / std at 0x8224F314) into the caller's lRemoveData.
+    DebugMenuRemoveData        GetRemoveData(s32 liMovie)
+    {
+        DebugMenuRemoveData lRemoveData;
+        lRemoveData.mpThisPlaylist = this;
+        lRemoveData.miIndex        = mMoviePoolIndicies.GetItem(liMovie);
+        return lRemoveData;
+    }
     // Dev-menu actions (DebugCallbackFunction shape): the user data is the remove-data slot /
     // the playlist. Bodies in BrnICEMoviePlayerSerialise.cpp.
     static void                DebugMenuRemoveMovie(void* lpRemoveData);
     static void                DebugMenuNewMovie(void* lpPlaylist);
-    const CgsContainers::ObjectPool<DebugMenuRemoveData, 20, s32>& GetDebugMenuRemoveDataPool() const;
+    // DWARF BrnICEMoviePlayer.h:223, in-class body (no .cpp dump holds one, ARTIST holds no function of the name).
+    const CgsContainers::ObjectPool<DebugMenuRemoveData, 20, s32>& GetDebugMenuRemoveDataPool() const
+    {
+        return mDebugMenuRemoveData;
+    }
     void                       SetDebugComponent(DebugComponent* lpDebugComponent);
     s32&                       GetDebugMenuNewMovieIndex();
     const char*                GetDebugName() const;

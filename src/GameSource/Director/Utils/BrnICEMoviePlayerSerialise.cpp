@@ -83,14 +83,6 @@ const char* ICEMoviePlaylist::DebugGetMovieName(s32 liMovie) const
     return laacMovieNames[liMovie];
 }
 
-ICEMoviePlaylist::DebugMenuRemoveData ICEMoviePlaylist::GetRemoveData(s32 liMovie)
-{
-    DebugMenuRemoveData lRemoveData;
-    lRemoveData.mpThisPlaylist = this;
-    lRemoveData.miIndex        = mMoviePoolIndicies.GetItem(liMovie);
-    return lRemoveData;
-}
-
 void ICEMoviePlaylist::SetDebugComponent(DebugComponent* lpDebugComponent)
 {
     mpDebugComponent = lpDebugComponent;
@@ -123,53 +115,49 @@ s32& ICEMoviePlaylist::GetDebugMenuNewMovieIndex()
 // ----------------------------------------------------------------------------
 void ICEMoviePlaylist::DebugMenuNewMovie(void* lpPlaylist)
 {
-    ICEMoviePlaylist* lpThis = static_cast<ICEMoviePlaylist*>(lpPlaylist);
+    // DWARF BrnICEMoviePlayer.cpp:347 / :350 / :355: lpThisPlaylist, ONE lDebugMenuSerialiser (Construct
+    // is called twice on it, ARTIST reuses its stack slot at +0x80), lIceMovie.
+    ICEMoviePlaylist* lpThisPlaylist = static_cast<ICEMoviePlaylist*>(lpPlaylist);
 
-    {
-        Camera::DebugMenuSerialiser lSerialiser;
-        lSerialiser.Construct(lpThis->mpDebugComponent, Camera::DebugMenuSerialiser::E_MODE_REMOVE_FROM_MENU);
-        lSerialiser.Serialise(lpThis->mpDebugName, *lpThis);
-    }
+    Camera::DebugMenuSerialiser lDebugMenuSerialiser;
+    lDebugMenuSerialiser.Construct(lpThisPlaylist->mpDebugComponent, Camera::DebugMenuSerialiser::E_MODE_REMOVE_FROM_MENU);
+    lDebugMenuSerialiser.Serialise(lpThisPlaylist->mpDebugName, *lpThisPlaylist);
 
-    IceMovie lNewMovie;
-    lNewMovie.SetMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 31u);
-    lNewMovie.SetStartPosition(0.0f);
-    lNewMovie.SetVehicle(VehicleRef::E_RACE_CAR, 0u);
-    lNewMovie.SetShouldFlash(true);
-    lpThis->InsertMovieBefore(lpThis->miDebugMenuNewMovieIndex - 1, lNewMovie);
+    IceMovie lIceMovie;
+    lIceMovie.Construct();
+    lIceMovie.SetMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 31u);
+    lIceMovie.SetVehicle(VehicleRef::E_RACE_CAR, 0u);
+    lpThisPlaylist->InsertMovieBefore(lpThisPlaylist->miDebugMenuNewMovieIndex - 1, lIceMovie);
 
-    {
-        Camera::DebugMenuSerialiser lSerialiser;
-        lSerialiser.Construct(lpThis->mpDebugComponent, Camera::DebugMenuSerialiser::E_MODE_ADD_TO_MENU);
-        lSerialiser.Serialise(lpThis->mpDebugName, *lpThis);
-    }
+    lDebugMenuSerialiser.Construct(lpThisPlaylist->mpDebugComponent, Camera::DebugMenuSerialiser::E_MODE_ADD_TO_MENU);
+    lDebugMenuSerialiser.Serialise(lpThisPlaylist->mpDebugName, *lpThisPlaylist);
 }
 
-void ICEMoviePlaylist::DebugMenuRemoveMovie(void* lpRemoveData)
+void ICEMoviePlaylist::DebugMenuRemoveMovie(void* lpData)
 {
-    DebugMenuRemoveData* lpData     = static_cast<DebugMenuRemoveData*>(lpRemoveData);
-    ICEMoviePlaylist*    lpPlaylist = lpData->mpThisPlaylist;
+    // DWARF BrnICEMoviePlayer.cpp:318 / :321: lpRemoveData and ONE lDebugMenuSerialiser (Construct is
+    // called twice on it; ARTIST reuses its stack slot at +0x50). No playlist local: ARTIST re-reads
+    // lpRemoveData->mpThisPlaylist (lwz 0(r31)) at every use (0x8223BEB0..0x8223BFA0).
+    DebugMenuRemoveData* lpRemoveData = static_cast<DebugMenuRemoveData*>(lpData);
 
+    Camera::DebugMenuSerialiser lDebugMenuSerialiser;
+    lDebugMenuSerialiser.Construct(lpRemoveData->mpThisPlaylist->mpDebugComponent,
+                                   Camera::DebugMenuSerialiser::E_MODE_REMOVE_FROM_MENU);
+    lDebugMenuSerialiser.Serialise(lpRemoveData->mpThisPlaylist->mpDebugName, *lpRemoveData->mpThisPlaylist);
+
+    lpRemoveData->mpThisPlaylist->mMoviePool.FreeObject(lpRemoveData->miIndex);
+    lpRemoveData->mpThisPlaylist->mMoviePoolIndicies.EraseInstancesOf(lpRemoveData->miIndex);
+    lpRemoveData->mpThisPlaylist->mDebugMenuRemoveData.FreeObject(
+        lpRemoveData->mpThisPlaylist->mDebugMenuRemoveData.FindObject(*lpRemoveData));
+
+    if (lpRemoveData->mpThisPlaylist->miDebugMenuNewMovieIndex > lpRemoveData->mpThisPlaylist->GetMovieCount() + 1)
     {
-        Camera::DebugMenuSerialiser lSerialiser;
-        lSerialiser.Construct(lpPlaylist->mpDebugComponent, Camera::DebugMenuSerialiser::E_MODE_REMOVE_FROM_MENU);
-        lSerialiser.Serialise(lpPlaylist->mpDebugName, *lpPlaylist);
+        lpRemoveData->mpThisPlaylist->miDebugMenuNewMovieIndex = lpRemoveData->mpThisPlaylist->GetMovieCount() + 1;
     }
 
-    lpPlaylist->mMoviePool.FreeObject(lpData->miIndex);
-    lpPlaylist->mMoviePoolIndicies.EraseInstancesOf(lpData->miIndex);
-    lpPlaylist->mDebugMenuRemoveData.FreeObject(lpPlaylist->mDebugMenuRemoveData.FindObject(*lpData));
-
-    if (lpPlaylist->miDebugMenuNewMovieIndex > lpPlaylist->GetMovieCount() + 1)
-    {
-        lpPlaylist->miDebugMenuNewMovieIndex = lpPlaylist->GetMovieCount() + 1;
-    }
-
-    {
-        Camera::DebugMenuSerialiser lSerialiser;
-        lSerialiser.Construct(lpPlaylist->mpDebugComponent, Camera::DebugMenuSerialiser::E_MODE_ADD_TO_MENU);
-        lSerialiser.Serialise(lpPlaylist->mpDebugName, *lpPlaylist);
-    }
+    lDebugMenuSerialiser.Construct(lpRemoveData->mpThisPlaylist->mpDebugComponent,
+                                   Camera::DebugMenuSerialiser::E_MODE_ADD_TO_MENU);
+    lDebugMenuSerialiser.Serialise(lpRemoveData->mpThisPlaylist->mpDebugName, *lpRemoveData->mpThisPlaylist);
 }
 
 // ----------------------------------------------------------------------------
@@ -247,30 +235,40 @@ namespace Camera
 // "New Movie" action while the list has room, and the "New Movie Index" variable (range 1 to
 // one past the movie count).
 // ----------------------------------------------------------------------------
-void DebugMenuSerialiser::Serialise(const char* lpcName, ICEMoviePlaylist& lrPlaylist)
+void DebugMenuSerialiser::Serialise(const char* lpcName, ICEMoviePlaylist& lInOut)
 {
+    // DWARF Serialisation.h:416 / :420 lists liLoop and lRemoveData only (parameter name lInOut).
+    // The pool is reached through the const accessor GetDebugMenuRemoveDataPool (the member is private
+    // and DWARF declares it const at BrnICEMoviePlayer.h:223): ARTIST calls the const operator[]
+    // (0x82213400, asserts at ObjectPool lines 228 / 229), so the user data handed to the `void*`
+    // ProcessFunction parameter is the const object's address with its constness cast away.
     AddToPath(lpcName);
-    lrPlaylist.SetDebugName(lpcName);
-    lrPlaylist.SetDebugComponent(mpDebugComponent);
-    lrPlaylist.Serialise(*this);
+    lInOut.SetDebugName(lpcName);
+    lInOut.SetDebugComponent(mpDebugComponent);
+    lInOut.Serialise(*this);
 
-    for (s32 liMovie = 0; liMovie < lrPlaylist.GetMovieCount(); ++liMovie)
+    for (s32 liLoop = 0; liLoop < lInOut.GetMovieCount(); ++liLoop)
     {
-        const ICEMoviePlaylist::DebugMenuRemoveData lRemoveData = lrPlaylist.GetRemoveData(liMovie);
-        AddToPath(lrPlaylist.DebugGetMovieName(liMovie));
-        const s32 liRemoveDataIndex = lrPlaylist.mDebugMenuRemoveData.FindObject(lRemoveData);
+        ICEMoviePlaylist::DebugMenuRemoveData lRemoveData;
+        lRemoveData = lInOut.GetRemoveData(liLoop);
+        AddToPath(lInOut.DebugGetMovieName(liLoop));
         ProcessFunction(&ICEMoviePlaylist::DebugMenuRemoveMovie,
-                        &lrPlaylist.mDebugMenuRemoveData[liRemoveDataIndex], "Remove Movie");
-        RemoveFromPath(lrPlaylist.DebugGetMovieName(liMovie));
+                        // const_cast: GetDebugMenuRemoveDataPool returns a const pool (DWARF
+                        // BrnICEMoviePlayer.h:223) and ProcessFunction takes `void*` (Serialisation.h:293);
+                        // ARTIST 0x8224F368 calls the const operator[] 0x82213400.
+                        const_cast<ICEMoviePlaylist::DebugMenuRemoveData*>(
+                            &lInOut.GetDebugMenuRemoveDataPool()[lInOut.GetDebugMenuRemoveDataPool().FindObject(lRemoveData)]),
+                        "Remove Movie");
+        RemoveFromPath(lInOut.DebugGetMovieName(liLoop));
     }
 
-    if (lrPlaylist.GetMovieCount() < ICEMoviePlaylist::KI_CAPACITY)
+    if (lInOut.GetMovieCount() < ICEMoviePlaylist::KI_CAPACITY)
     {
-        ProcessFunction(&ICEMoviePlaylist::DebugMenuNewMovie, &lrPlaylist, "New Movie");
+        ProcessFunction(&ICEMoviePlaylist::DebugMenuNewMovie, &lInOut, "New Movie");
     }
 
-    Serialise("New Movie Index", lrPlaylist.GetDebugMenuNewMovieIndex());
-    mpDebugComponent->SetRange(&lrPlaylist.GetDebugMenuNewMovieIndex(), 1, lrPlaylist.GetMovieCount() + 1);
+    Serialise("New Movie Index", lInOut.GetDebugMenuNewMovieIndex());
+    mpDebugComponent->SetRange(&lInOut.GetDebugMenuNewMovieIndex(), 1, lInOut.GetMovieCount() + 1);
 
     RemoveFromPath(lpcName);
 }

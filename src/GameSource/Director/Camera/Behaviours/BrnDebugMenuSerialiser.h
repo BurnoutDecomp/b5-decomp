@@ -76,12 +76,18 @@ public:
     void ProcessFunction(CgsDev::DebugUI::Function::DebugCallbackFunction lpfFunction,
                          void* lpUserData, const char* lpcName)
     {
-        if (meMode == E_MODE_ADD_TO_MENU)
-            mpDebugComponent->RegisterFunction(lpfFunction, lpUserData, macPathStack, lpcName);
-        else if (meMode == E_MODE_REMOVE_FROM_MENU)
-            mpDebugComponent->UnregisterFunction(lpfFunction, lpUserData);
-        else
+        // A switch on the mode, as Process<T> (BrnDebugMenuSerialiser.cpp) writes it: ARTIST's
+        // inlined copies in 0x8224F218 test `cmplwi 1 / blt / beq` (0x8224F374..0x8224F37C), not
+        // the equality chain an if / else-if gives.
+        switch (meMode)
         {
+        case E_MODE_ADD_TO_MENU:
+            mpDebugComponent->RegisterFunction(lpfFunction, lpUserData, macPathStack, lpcName);
+            break;
+        case E_MODE_REMOVE_FROM_MENU:
+            mpDebugComponent->UnregisterFunction(lpfFunction, lpUserData);
+            break;
+        default:
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert(
                 "unhandled case",
@@ -148,7 +154,28 @@ public:
     // The per-leaf worker: ADD registers &lrValue as a menu variable under the current path,
     // REMOVE strips it back out. Body + the four explicit instances (float / int / unsigned int
     // / bool) in BrnDebugMenuSerialiser.cpp.
-    template<class T> void Process(const char* lpcName, T& lrValue);
+    // Header-inline (its default-case assert names Serialisation.h:283): ARTIST expands the int
+    // instance into DebugMenuSerialiser::Serialise(ICEMoviePlaylist&) (0x8224F4D4..0x8224F528,
+    // the `New Movie Index` variable) while the float / unsigned / bool leaves keep calls.
+    template<class T> void Process(const char* lpcName, T& lrValue)
+    {
+        switch (meMode)
+        {
+        case E_MODE_ADD_TO_MENU:
+            mpDebugComponent->RegisterVariable(&lrValue, macPathStack, lpcName);
+            break;
+        case E_MODE_REMOVE_FROM_MENU:
+            mpDebugComponent->UnregisterVariable(&lrValue);
+            break;
+        default:
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert(
+                "unhandled case",
+                CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Director/Camera/Behaviours/Serialisation.h",
+                283));
+            CgsDev::Assert::EndAssert();
+        }
+    }
 
 private:
     // Path-stack capacity.
