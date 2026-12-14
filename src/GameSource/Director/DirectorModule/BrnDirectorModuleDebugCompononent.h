@@ -32,8 +32,6 @@ namespace BrnDirector
     class DebugComponent : public CgsDev::DebugComponent
     {
     public:
-        DebugComponent() {}
-
         // Sets the owning director module and clears the panorama / camera-pos /
         // crash-shot debug toggles.
         void Construct(DirectorModule* lpDirectorModule);

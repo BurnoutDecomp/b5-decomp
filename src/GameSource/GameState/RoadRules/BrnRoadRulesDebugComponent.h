@@ -34,8 +34,6 @@ namespace BrnGameState
     class RoadRulesDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        RoadRulesDebugComponent() {}
-
     public:
         // Inlined into RoadRulesManager::Construct: store the back-pointer, clear both render
         // toggles, then CgsDev::DebugComponent::Register() (the base Construct is not called).

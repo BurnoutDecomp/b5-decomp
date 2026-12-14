@@ -29,6 +29,49 @@ namespace BrnDirector
 {
 namespace Camera
 {
+// DWARF defines BehaviourRotateAboutVehicle::Parameters::Construct in the .cpp (not the header) and ARTIST keeps a standalone copy.
+void BehaviourRotateAboutVehicle::Parameters::Construct()
+{
+    // `stw 0x12, 0(r8)` / `stw 0, 4(r8)` -- the Behaviour::Parameters head. 18 is
+    // eBehaviourRotateAboutVehicle, the tag SetParameters' tripwire compares.
+    mType        = 18u;
+    SetDebugName(0);
+
+    // ---- CameraShake::Parameters::Construct(this + 0x6C), inlined by the console --
+    // The compiler emitted the sub-block's four defaults and this function's three
+    // overrides interleaved (0x821FB328..0x821FB370); the overrides win because they
+    // are the later store to each address -- +0x6C is written 0.06 then 0.0, +0x74
+    // 1.15 then 1.0, +0x78 0.11 then 0.25.
+    mShakeParams.Construct();
+    mShakeParams.mfXYShakeMagnitudeDegs  = 0.0f;   // stfs 0.0  @0x6C  (default 0.06)
+    mShakeParams.mfXYWobbleMagnitudeDegs = 1.0f;   // stfs 1.0  @0x74  (default 1.15)
+    mShakeParams.mfWobbleCenteringFactor = 0.25f;  // stfs 0.25 @0x78  (default 0.11)
+    //   mfZShakeMagnitudeDegs is left at the sub-block's own 0.0 (`stfs 0.0 @0x70`).
+
+    // ---- Looker::Parameters::Construct(this + 8), a real `bl` @0x821FB374 ---------
+    mLookerParams.Construct();
+
+    // ---- then thirteen re-tunes, @0x821FB37C..0x821FB3E0 -------------------------
+    // (displacements are off the OUTER block; subtract 8 for the Looker-local offset)
+    mLookerParams.mfTargetSubjectXSize             = 1.0f;   // +0x18 -> Looker +0x10
+    mLookerParams.mfTargetSubjectYSize             = 1.0f;   // +0x1C -> +0x14
+    mLookerParams.mfTargetSubjectXScreenOffset     = 0.0f;   // +0x20 -> +0x18
+    mLookerParams.mfTargetSubjectYScreenOffset     = 0.0f;   // +0x24 -> +0x1C
+    mLookerParams.mfTrackingTolerance              = 0.1f;   // +0x28 -> +0x20
+    mLookerParams.mfTrackingSpeed                  = 0.9f;   // +0x2C -> +0x24
+    mLookerParams.mfMinFOVVelocity                 = 60.0f;  // +0x34 -> +0x2C
+    mLookerParams.mfMaxFOVVelocity                 = 130.0f; // +0x38 -> +0x30
+    mLookerParams.mfToleranceForDistanceFromIdeal  = 10.0f;  // +0x44 -> +0x3C
+    mLookerParams.mfToleranceForDistanceFromTarget = 0.1f;   // +0x48 -> +0x40
+    mLookerParams.mfOvershootFactor                = 1.05f;  // +0x4C -> +0x44
+    mLookerParams.mbUseZoom                        = true;   // +0x67 -> +0x5F (stb 1)
+    mLookerParams.meZoomType =
+        Utils::Looker::Parameters::E_ZOOM_SCREEN_REGION;     // +0x68 -> +0x60 (stw 2)
+
+    // `stfs 0.0, 0x7C(r8)`
+    mfShakeBlending0to1 = 0.0f;
+}
+
 
 // ----------------------------------------------------------------------------
 // The six file-scope constants the DWARF names for this .cpp

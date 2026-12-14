@@ -415,51 +415,6 @@ private:
 };
 
 // ----------------------------------------------------------------------------
-// BehaviourAftertouchCrash::Parameters::Construct -- the block's authored defaults, a
-// straight-line run of constant stores covering every word from +0x00 to +0x6C except the lag
-// block's leading version word. This is what the parameter bank calls on the two aftertouch-crash
-// blocks in its head run, and it is what makes SetParameters' type-tag tripwire pass.
-// ----------------------------------------------------------------------------
-inline void
-BehaviourAftertouchCrash::Parameters::Construct()
-{
-    Behaviour::Parameters::Construct();         // stw 0,  +0x04
-    mType = eBehaviourAftertouchCrash;          // stw 13, +0x00
-
-    // The shake sub-block's four words are exactly its own Construct's seed.
-    mShakeParams.Construct();                   // +0x08 .. +0x17
-
-    // The lag sub-block: the console writes only its four response/smoothing words and leaves
-    // muVersion (+0x18) alone -- it does NOT call PositionLag::Parameters::Construct here.
-    mLagParams.mfXResponse = 1.0f;              // +0x1C
-    mLagParams.mfYResponse = 1.0f;              // +0x20
-    mLagParams.mfZResponse = 1.0f;              // +0x24
-    mLagParams.mfSmoothing = 0.5f;              // +0x28
-
-    mfSlowDistance              = 4.0f;         // +0x2C
-    mfSlowHeight                = 1.75f;        // +0x30
-    mfFastDistance              = 9.0f;         // +0x34
-    mfFastHeight                = 2.0f;         // +0x38
-    mfPitch                     = 0.0f;         // +0x3C
-    mfFOV                       = 80.0f;        // +0x40
-
-    // The rival-selection words come before the blend factors: ARTIST loads 91.67 (0x82004F60) and
-    // 10.0 (0x82004A20) between FOV's 80.0 and the 0.01 blend factor (0x821FA808..0x821FA81C).
-    mfTimeToRivalImpactUncertaintyPadding    = 1.0f;       // +0x5C
-    mfMaximumDistanceForConsiderationOfRivals = 91.666664f; // +0x60
-    mfTimingSimilarityThreshold              = 0.5f;       // +0x64
-    mfDistanceSimilarityThreshold            = 10.0f;      // +0x68
-    mfTimeBetweenDecisions                   = 1.0f;       // +0x6C
-
-    mfBlendFactorBlendFactor    = 0.0099999998f; // +0x44
-    mfMinimumBlendFactor        = 0.000099999997f; // +0x48
-    mfMaximumBlendFactor        = 0.0099999998f; // +0x4C
-    mfManualBlendFactor         = 0.94999999f;  // +0x50
-    mfHeightDistanceBlendFactor = 0.1f;         // +0x54
-    mfHeightDistanceVelocityRange = 25.0f;      // +0x58
-}
-
-// ----------------------------------------------------------------------------
 // BrnDirector::Camera::BehaviourAftertouchCrash::SetParameters
 //   lwz    r11, 0(r4)        ; lpParameters->meType
 //   cmplwi r11, 0xD          ; == eBehaviourAftertouchCrash

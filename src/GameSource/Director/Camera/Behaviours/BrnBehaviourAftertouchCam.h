@@ -106,39 +106,7 @@ public:
         // block gets its four response/smoothing words and its version word is left alone.
         // Field order below follows the block's offsets, not the emitted store order.
         // ------------------------------------------------------------------
-        void Construct()
-        {
-            Behaviour::Parameters::Construct();       // stw 0, +0x04
-            mType = eBehaviourAftertouchCam;          // the tag SetParameters asserts on
-
-            mShakeParams.Construct();                 // console +0x08 .. +0x14
-
-            mLagParams.mfXResponse = 1.0f;            // console +0x1C
-            mLagParams.mfYResponse = 1.0f;            // console +0x20
-            mLagParams.mfZResponse = 1.0f;            // console +0x24
-            mLagParams.mfSmoothing = 0.5f;            // console +0x28
-
-            mfMinDistance                 = 4.0f;
-            mfMinHeight                   = 1.75f;
-            mfMaxDistance                 = 8.0f;
-            mfMaxHeight                   = 2.0f;
-            mfPitch                       = 15.0f;
-            mfFOV                         = 90.0f;
-
-            // The rival-selection words come before the blend factors: ARTIST loads 91.67 (0x82004F60) and
-            // 10.0 (0x82004A20) between FOV's 90.0 and the 0.01 blend factor (0x821FA2B8..0x821FA2CC).
-            mfTimeToRivalImpactUncertaintyPadding     = 1.0f;
-            mfMaximumDistanceForConsiderationOfRivals = 91.666664f;
-            mfTimingSimilarityThreshold               = 0.5f;
-            mfDistanceSimilarityThreshold             = 10.0f;
-            mfTimeBetweenDecisions                    = 1.0f;
-
-            mfBlendFactorBlendFactor      = 0.01f;
-            mfMinimumBlendFactor          = 0.001f;
-            mfMaximumBlendFactor          = 0.01f;
-            mfHeightDistanceBlendFactor   = 0.1f;
-            mfHeightDistanceVelocityRange = 30.0f;
-        }
+        void Construct();
     };
 
     // ---- the Behaviour virtual interface -----------------------------------------------------

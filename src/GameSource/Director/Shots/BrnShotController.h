@@ -67,8 +67,6 @@ struct ShotContext
 // ----------------------------------------------------------------------------
 struct ShotController
 {
-    ShotController() {}
-
     // :76 -- advance this controller and write its contribution into the camera.
     //
     // Declared PURE here. The DWARF dump does not distinguish pure from plain virtual, but

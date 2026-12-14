@@ -2898,9 +2898,10 @@ namespace BrnDirector
     // field loads confirm this is the frame Camera, not the director IO bundle.
     void MainDirector::UpdateDebugInfo(const Camera::Camera& lrCamera)
     {
-        mCameraDebugInfo.mfAspectRatio = lrCamera.mfAspectRatio;
+        // ARTIST 0x8220912C..0x82209158 loads the camera's FOV (+0x58) and stores it before the aspect ratio (+0x5C).
         mCameraDebugInfo.mfFOV         = lrCamera.mfFOV;
-        mCameraDebugInfo.mfX           = static_cast<f32>(lrCamera.mTransform.wAxis.GetX());
+        mCameraDebugInfo.mfAspectRatio = lrCamera.mfAspectRatio;
+        mCameraDebugInfo.mfX          = static_cast<f32>(lrCamera.mTransform.wAxis.GetX());
         mCameraDebugInfo.mfY           = static_cast<f32>(lrCamera.mTransform.wAxis.GetY());
         mCameraDebugInfo.mfZ           = static_cast<f32>(lrCamera.mTransform.wAxis.GetZ());
         mCameraDebugInfo.mfNearClip    = lrCamera.GetNearClipDistance();

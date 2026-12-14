@@ -33,8 +33,6 @@ namespace BrnGameState
     class ResetPlayerDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        ResetPlayerDebugComponent() {}
-
     public:
         // X360 @ 0x82357940. Bind the component to its owning game-state module and reset the menu
         // selection state. Called by BrnGameState::GameStateModule::Construct.

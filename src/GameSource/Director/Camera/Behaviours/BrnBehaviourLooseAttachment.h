@@ -311,33 +311,6 @@ private:
 };
 
 // ----------------------------------------------------------------------------
-// BrnDirector::Camera::BehaviourLooseAttachment::Parameters::Construct
-//   The PS3 body (0x1B0F4) runs the base Construct and the type tag, then calls the three
-//   sub-block Constructs out of line in this order -- PositionLag::Parameters (+0x08),
-//   CameraImpactEffect::Parameters (+0x2C), CameraShake::Parameters (+0x1C) -- and finishes with
-//   the byte flag and the six scalars in ascending slot order. ARTIST (0x821FA920) expands the
-//   three Constructs inline; the sub-blocks' own Constructs are the calls here.
-// ----------------------------------------------------------------------------
-inline void
-BehaviourLooseAttachment::Parameters::Construct()
-{
-    Behaviour::Parameters::Construct();         // stw 0,  +0x04
-    mType = eBehaviourLooseAttachment;          // stw 11, +0x00
-
-    mPositionLagParams.Construct();             // +0x08: 1.0 / 1.0 / 1.0 / 0.5 into +0x0C..+0x18
-    mImpact.Construct();                        // +0x2C: the shake seed, then 0.05 / 15.0 / 5.0
-    mShakeParams.Construct();                   // +0x1C
-
-    mbLookFromTarget   = false;                 // +0x60  (a byte store, the only non-f32 seed)
-    mfPitch            = 5.0f;                  // +0x48
-    mfHeight           = 1.0f;                  // +0x4C
-    mfDistance         = 4.0f;                  // +0x50
-    mfField54          = 90.0f;                 // +0x54
-    mfDutch            = 0.0f;                  // +0x58
-    mfDetachLerpAmount = 0.1f;                  // +0x5C
-}
-
-// ----------------------------------------------------------------------------
 // BrnDirector::Camera::BehaviourLooseAttachment::SetParameters
 //   lwz    r11, 0(r4)        ; lpParameters->meType
 //   cmplwi r11, 0xB          ; == eBehaviourLooseAttachment

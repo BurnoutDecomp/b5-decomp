@@ -39,10 +39,7 @@ namespace BrnProgression
     struct ProgressionDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        ProgressionDebugComponent()
-            // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
-        {
-        }
+        // No constructor is declared: DWARF lists it as implicit (BrnProgressionDebugComponent.h:63).
 
         void Construct(ProgressionManager* lpProgressionManager,
                        BrnGameState::ModeManager* lpModeManager);

@@ -28,8 +28,6 @@ namespace BrnGameState
     class TriggerQueryManagerDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        TriggerQueryManagerDebugComponent() {}
-
         // X360 0x8236E908. Two-phase construct: base DebugComponent::Construct (the X360 image folds
         // the trivial base body onto the BaseCollisionGenerator::Destruct address), cache the manager
         // and its track TriggerData, default the clip distances / selectors / render flags, then build

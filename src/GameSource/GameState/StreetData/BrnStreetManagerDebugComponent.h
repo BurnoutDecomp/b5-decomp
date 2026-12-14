@@ -46,8 +46,6 @@ namespace BrnGameState
     class StreetManagerDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        StreetManagerDebugComponent() {}
-
     public:
         // Debug-tweakable: how many road rules the "win specific number of ..." actions grant
         // (X360 OnActivate binds &miNumberOfRoadRulesToWin into the debug menu). Public to match

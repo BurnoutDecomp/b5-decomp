@@ -77,13 +77,9 @@ class GameMode;
 class GameModeState
 {
 public:
-    // The X360 build emits NO GameModeState constructor -- the DecFIGS DWARF lists it alongside the
-    // implicit copy constructor (BrnGameModeState.h:46), i.e. it is the compiler-generated trivial
-    // one, and every field is seeded later by Construct (which GameMode::Construct 0x8232F9D8 calls
-    // over all eight embedded states). Defined inline and EMPTY so that it stays exactly that while
-    // still being a definition: GameMode now embeds the eight states BY VALUE, so GameMode::GameMode()
-    // odr-uses this ctor and a declaration alone would be an unresolved external at link time.
-    GameModeState() {}
+    // No constructor is declared: DWARF lists GameModeState's constructor as implicit (BrnGameModeState.h:46) and
+    // the X360 build emits none. Every field is seeded later by Construct (which GameMode::Construct 0x8232F9D8
+    // calls over all eight embedded states).
 
     // Wires the state to its owning ModeManager / GameMode. Inlined in the X360 build;
     // GameMode::Construct expands this over each contained state.

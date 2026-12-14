@@ -115,6 +115,9 @@ namespace BrnGame
 
     // ARTIST827E5F00: only the actual member constructors run here. Construct()
     // performs the explicit game-state initialization after native allocation.
+    // FAKEMATCH: DWARF lists this constructor as implicit (BrnGameModule.h:179). The implicit form was measured (state
+    // r67) and drops the exact 0x827DE828 CgsInput::InputModule::InputModule and 0x827E06B8 BrnGui::EffectsArbitrator
+    // constructors this definition emits in BrnGameUnity.cpp; no other object holds them. Kept as the verified baseline.
     BrnGameModule::BrnGameModule()
     {
     }

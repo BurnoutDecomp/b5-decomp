@@ -491,10 +491,9 @@ void BehaviourIceAnim::ChangeMovie(ShotReference* lpParameters,
     }
 
     // Editor-edited take first, then the on-disk ICE list keyed by guid.
-    const ICE::ICETakeData* lpTakeData =
-        lrResourceManager.GetICEAuthor().FindEditedTakeFromGuid(miAnimGuid);
-    if (!lpTakeData)
-        lpTakeData = lrResourceManager.GetICEList().GetICETakeDataFromGuid(miAnimGuid);
+    // DirectorResourceManager::GetKeyAnimFromGuid (DWARF BrnDirectorResourceManager.h:264, ARTIST 0x821F69A8) is that
+    // pair of lookups; the unity expands it here and holds the guid in one register (0x8220F6E8).
+    const ICE::ICETakeData* lpTakeData = lrResourceManager.GetKeyAnimFromGuid(miAnimGuid);
 
     if (!lpTakeData)
     {
@@ -855,19 +854,6 @@ namespace BrnDirector
 {
 namespace Camera
 {
-
-// ----------------------------------------------------------------------------
-// BehaviourIceAnim()
-// ----------------------------------------------------------------------------
-// Install the behaviour + collision-policy vtables, then default-construct the embedded
-// key-anim controller's ICETake. (The ctor writes the four vtable pointers at
-// +0x00 / +0x20 / +0x260 / +0x680 and constructs the ICETake at +0x6A0.) The embedded
-// members install their own vtables through their default construction; the ICETake is
-// constructed by KeyAnimController's member init below.
-// ----------------------------------------------------------------------------
-BehaviourIceAnim::BehaviourIceAnim()
-{
-}
 
 // ----------------------------------------------------------------------------
 // GetCollisionPolicy  (ledger name "GetCollisio" -- truncated)

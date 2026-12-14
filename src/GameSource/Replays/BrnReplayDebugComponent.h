@@ -101,10 +101,8 @@ namespace BrnReplays
     class DebugComponent : public CgsDev::DebugComponent
     {
     public:
-        // Inlined by ARTIST ReplayModule827E047C: install the vtable while
-        // leaving every base and derived data member untouched.
-        DebugComponent()
-            {} // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
+        // No constructor is declared: DWARF lists it as implicit (BrnReplayDebugComponent.h:93). ARTIST's
+        // ReplayModule 0x827E047C installs the vtable and leaves every base and derived data member untouched.
 
         // Construct @0x82652978 -- store the module/allocator, allocate the four
         // serialiser-info ring buffers + the three usage graphs, zero the counters.

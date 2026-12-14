@@ -342,42 +342,6 @@ bool ICEMoviePlayer::Prepare(ICEWrapper* lpICEWrapper)
 }
 
 // ----------------------------------------------------------------------------
-// BrnDirector::ICEMoviePlayer::StartCurrentMovie  (private helper)
-//
-// Kick off the movie at miCurrentMovie: resolve it from the playlist pool, then drive
-// the ICE wrapper to play its take at the stored start position. Clears the first-frame
-// flag (mbFirstFrameOfPlaying is cleared on every "start this movie" step).
-// ----------------------------------------------------------------------------
-void ICEMoviePlayer::StartCurrentMovie()
-{
-    const s32       liPoolIndex = mPlaylist.mMoviePoolIndicies.GetItem(miCurrentMovie);
-    const IceMovie& lrMovie     = mPlaylist.mMoviePool[liPoolIndex];
-
-    mpICEWrapper->PlayMovie(lrMovie.GetCgsID(), lrMovie.GetStartPosition(),
-                            meTargetVehicleRefType, meTargetRaceCar);
-    mbFirstFrameOfPlaying = false;
-}
-
-// ----------------------------------------------------------------------------
-// BrnDirector::ICEMoviePlayer::ApplyFlashHookToCamera  (private helper)
-//
-// Fire the "2dFlash" start hook on this player's own camera, at full blend.
-//
-// NO STANDALONE SYMBOL: the recorded code folds this into ICEMoviePlayer::Update, which
-// emits the same three stores at each of its three flash sites -- the start-hook name
-// wrapper's Set against the camera's effects block (camera +0x68), the blend amount
-// (effects +0x80) and the has-start-hook flag (effects +0xB7). That is exactly
-// CameraEffects::SetStartHookName(name, blend). Both operands are hoisted once into the
-// function prologue of the enclosing loop: the name is the literal "2dFlash" and the blend
-// is the shared 1.0f constant, so all three sites are identical and unconditional -- the
-// only guard is the caller's own GetShouldFlash() test on the movie entry.
-// ----------------------------------------------------------------------------
-void ICEMoviePlayer::ApplyFlashHookToCamera()
-{
-    mCamera.GetEffects().SetStartHookName("2dFlash", 1.0f);
-}
-
-// ----------------------------------------------------------------------------
 // BrnDirector::ICEMoviePlayer::Play
 //
 // Start playing the playlist from the first movie: set the playing/first-frame flags,
@@ -455,17 +419,10 @@ void ICEMoviePlayer::Stop()
     mbHasReachedEnd = false;
     mbInterpolateIn = false;
 
-    if (mInInterpolator.IsAllocated())
-    {
-        mInInterpolator.GetManager()->ReleaseBehaviour(mInInterpolator);
-        mInInterpolator.Construct();
-    }
-
-    if (mOutInterpolator.IsAllocated())
-    {
-        mOutInterpolator.GetManager()->ReleaseBehaviour(mOutInterpolator);
-        mOutInterpolator.Construct();
-    }
+    // DWARF BrnICEMoviePlayer.cpp:517 lists two BehaviourHandle::Release calls and nothing else; Release tests the
+    // handle's own allocated flag.
+    mInInterpolator.Release();
+    mOutInterpolator.Release();
 }
 
 // ----------------------------------------------------------------------------
@@ -483,8 +440,15 @@ void ICEMoviePlayer::Stop()
 //   4. When the wrapper has finished the current movie and nothing is interpolating,
 //      advance to the next movie (or loop / end / request blend-out as configured),
 //      firing the new movie's flash hook before starting it.
+// DWARF BrnICEMoviePlayer.cpp:536 lists the one parameter lBehaviourController and no local. The "start this
+// movie" and "2dFlash" steps are not members in DWARF (no StartCurrentMovie / ApplyFlashHookToCamera entry in
+// the dump or the header): ARTIST expands them at each site in Update (three flash sites, two PlayMovie sites:
+// 0x822671D8.., 0x82267288.., 0x822672A0.., 0x82267350.., 0x82267368..). The in-interpolator's release is
+// BehaviourHandle::Release (ARTIST 0x822670BC, handle only), and the out-interpolator's pause flag goes through
+// BehaviourHandle::SetUpdatesDuringPause (0x82267110: handle, flag); DWARF's call list names it and the manager's
+// SetBehaviourUpdatesDuringPause, which the handle's own body calls (BrnBehaviourManager.h:795).
 // ----------------------------------------------------------------------------
-void ICEMoviePlayer::Update(Camera::BehaviourManager& lrBehaviourManager)
+void ICEMoviePlayer::Update(Camera::BehaviourManager& lBehaviourController)
 {
     if (!mbIsPlaying)
     {
@@ -497,8 +461,7 @@ void ICEMoviePlayer::Update(Camera::BehaviourManager& lrBehaviourManager)
         // behaviour -- the console reads it through the handle here (and the behaviour only
         // for the finished flag on the next line).
         mCamera = mOutInterpolator.GetCamera();
-        Camera::BehaviourInterpolate* lpOut = mOutInterpolator.Get();
-        if (lpOut->HasFinished())
+        if (mOutInterpolator.Get()->HasFinished())
         {
             mbHasReachedEnd = true;
         }
@@ -506,11 +469,10 @@ void ICEMoviePlayer::Update(Camera::BehaviourManager& lrBehaviourManager)
     else if (mInInterpolator.IsAllocated())
     {
         mCamera = mInInterpolator.GetCamera();
-        Camera::BehaviourInterpolate* lpIn = mInInterpolator.Get();
-        if (lpIn->HasFinished())
+        if (mInInterpolator.Get()->HasFinished())
         {
             mbInterpolateIn = false;
-            mInInterpolator.GetManager()->ReleaseBehaviour(mInInterpolator);
+            mInInterpolator.Release();
         }
     }
     else
@@ -522,28 +484,25 @@ void ICEMoviePlayer::Update(Camera::BehaviourManager& lrBehaviourManager)
 
     if (mbInterpolateOutNow && !mOutInterpolator.IsAllocated())
     {
-        lrBehaviourManager.NewBehaviourInterpolate(mOutInterpolator, 0, 0, 1);
+        lBehaviourController.NewBehaviourInterpolate(mOutInterpolator, 0, 0, 1);
         // ARTIST 0x82267108..0x82267110: the blend back to gameplay must tick
         // during pause as requested, just like the blend into the movie.
-        lrBehaviourManager.SetBehaviourUpdatesDuringPause(
-            mOutInterpolator, mbInterpolateOutUpdatesDuringPause);
+        mOutInterpolator.SetUpdatesDuringPause(mbInterpolateOutUpdatesDuringPause);
 
-        Camera::BehaviourInterpolate* lpOut = mOutInterpolator.Get();
-        lpOut->SetInterpolationMode(mbInterpolateOutUpdatesDuringPause ? 2 : 0);
-        lpOut->SetParameters(mpInterpolateOutParams);
-        lpOut->SetupDuration(mfInterpolateOutDuration);
-        lpOut->SetupCameraAFromCamera(*mpICEWrapper->GetCamera());
-        lpOut->SetupCameraBFromHelper(mToBehaviourHelperIndex, lrBehaviourManager);
-        lpOut->Setup();
+        mOutInterpolator.Get()->SetInterpolationMode(mbInterpolateOutUpdatesDuringPause ? 2 : 0);
+        mOutInterpolator.Get()->SetParameters(mpInterpolateOutParams);
+        mOutInterpolator.Get()->SetupDuration(mfInterpolateOutDuration);
+        mOutInterpolator.Get()->GetCameraAForSetup().Setup(mpICEWrapper);
+        mOutInterpolator.Get()->GetCameraBForSetup().Setup(mToBehaviourHelperIndex, &lBehaviourController);
+        mOutInterpolator.Get()->Setup();
     }
 
     if (mbFirstFrameOfPlaying)
     {
-        const s32       liPoolIndex = mPlaylist.mMoviePoolIndicies.GetItem(miCurrentMovie);
-        const IceMovie& lrMovie     = mPlaylist.mMoviePool[liPoolIndex];
-        if (lrMovie.GetShouldFlash())
+        if (mPlaylist.GetMovie(miCurrentMovie).GetShouldFlash())
         {
-            ApplyFlashHookToCamera();
+            // ARTIST 0x822671B4 loads the literal 1.0f from 0x82001C98 and "2dFlash" from 0x8200938C.
+            mCamera.GetEffects().SetStartHookName("2dFlash", 1.0f);
         }
     }
 
@@ -555,24 +514,27 @@ void ICEMoviePlayer::Update(Camera::BehaviourManager& lrBehaviourManager)
         ++miCurrentMovie;
         if (miCurrentMovie < mPlaylist.GetMovieCount())
         {
-            const s32       liPoolIndex = mPlaylist.mMoviePoolIndicies.GetItem(miCurrentMovie);
-            const IceMovie& lrMovie     = mPlaylist.mMoviePool[liPoolIndex];
-            if (lrMovie.GetShouldFlash())
+            if (mPlaylist.GetMovie(miCurrentMovie).GetShouldFlash())
             {
-                ApplyFlashHookToCamera();
+                // ARTIST 0x82267288..0x8226729C (1.0f at 0x82001C98, "2dFlash" at 0x8200938C).
+                mCamera.GetEffects().SetStartHookName("2dFlash", 1.0f);
             }
-            StartCurrentMovie();
+            // ARTIST 0x822672A0..0x82267304: the start position is read first (0x822672C8), then the id.
+            mpICEWrapper->PlayMovie(mPlaylist.GetMovie(miCurrentMovie).GetCgsID(),
+                                    mPlaylist.GetMovie(miCurrentMovie).GetStartPosition(),
+                                    meTargetVehicleRefType, meTargetRaceCar);
         }
         else if (mbIsLooping)
         {
             miCurrentMovie = 0;
-            const s32       liPoolIndex = mPlaylist.mMoviePoolIndicies.GetItem(miCurrentMovie);
-            const IceMovie& lrMovie     = mPlaylist.mMoviePool[liPoolIndex];
-            if (lrMovie.GetShouldFlash())
+            if (mPlaylist.GetMovie(miCurrentMovie).GetShouldFlash())
             {
-                ApplyFlashHookToCamera();
+                // ARTIST 0x82267350..0x82267364 (1.0f at 0x82001C98, "2dFlash" at 0x8200938C).
+                mCamera.GetEffects().SetStartHookName("2dFlash", 1.0f);
             }
-            StartCurrentMovie();
+            mpICEWrapper->PlayMovie(mPlaylist.GetMovie(miCurrentMovie).GetCgsID(),
+                                    mPlaylist.GetMovie(miCurrentMovie).GetStartPosition(),
+                                    meTargetVehicleRefType, meTargetRaceCar);
         }
         else if (!mbShouldInterpolateOut)
         {

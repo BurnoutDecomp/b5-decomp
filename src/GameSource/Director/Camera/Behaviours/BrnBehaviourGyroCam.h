@@ -140,26 +140,7 @@ public:
 
         // ARTIST 821FA010. These defaults are also the starting point for every
         // authored gyro entry in BehaviourParameterBank::Construct.
-        void Construct()
-        {
-            Behaviour::Parameters::Construct();
-            mType = eBehaviourGyroCam;
-            mLookerParams.Construct();
-            mShakeParams.Construct();
-            mLagParams.Construct();
-            mAttachmentTruckParams.mfInitialOffsetDist = 4.0f;
-            mAttachmentTruckParams.mfConvergenceTimeSecs = 0.5f;
-            mfSlowDistance = 3.0f; mfSlowHeight = 0.2f; mfSlowPitch = 0.0f;
-            mfFastDistance = 9.0f; mfFastHeight = 1.0f; mfFastPitch = 0.0f;
-            mfField_B0 = 60.0f;
-            mfBlendFactorBlendFactor = 0.01f;
-            mfMinimumBlendFactor = 0.001f;
-            mfMaximumBlendFactor = 0.01f;
-            mfHeightDistanceBlendFactor = 0.1f;
-            mfHeightDistanceVelocityRange = 40.0f;
-            mbUseTruck = mbUseSideVector = mbInvertVector = false;
-            mbStickToGround = true;
-        }
+        void Construct();
 
         // --- embedded sub-blocks (all but mLagParams walked as nested named sections) ---
         Utils::CameraShake::Parameters mShakeParams;           // +0x08  "Shake Params"

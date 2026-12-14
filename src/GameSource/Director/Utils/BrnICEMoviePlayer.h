@@ -360,18 +360,6 @@ struct ICEMoviePlayer
     void                SetTargetRaceCar(EActiveRaceCarIndex leRaceCar, VehicleRef::EType leRefType);
     EActiveRaceCarIndex GetTargetRaceCar();
 
-private:
-    // Kick off the movie at miCurrentMovie on the ICE wrapper at its stored start
-    // position and clear the first-frame flag (the shared "start this movie" step that
-    // Play and Update's advance/loop branches both perform).
-    void StartCurrentMovie();
-
-    // Fire the "2dFlash" start hook on this player's camera for the current movie.
-    // Bodied in BrnICEMoviePlayer.cpp: the camera-effects start-hook fields are now
-    // modelled, so this is CameraEffects::SetStartHookName("2dFlash", 1.0f) -- which is
-    // exactly the three stores the recorded Update folds in at each of its flash sites.
-    void ApplyFlashHookToCamera();
-
 public:
     // +0x0000  the camera this player drives (the active take's framing).
     Camera::Camera   mCamera;

@@ -27,7 +27,8 @@ namespace BrnGameState
     class StuntManagerDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        StuntManagerDebugComponent();                              // @ 0x827DB6B0 (this pass)
+        // No constructor is declared: DWARF lists it as implicit (BrnStuntManagerDebugComponent.h:50); ARTIST's
+        // out-of-line copy at 0x827DB6B0 is the compiler-generated one.
 
         void Construct(StuntManager* lpStuntManager);
         void Destruct();

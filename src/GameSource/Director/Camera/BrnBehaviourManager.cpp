@@ -579,40 +579,18 @@ namespace Camera
     // ------------------------------------------------------------------------
     const char* BehaviourManager::BehaviourHelper::GetDebugFullName(char lacFullNameOut[64]) const
     {
-        const Behaviour* const lpBehaviour = GetBehaviour();
-
-        const char* lpcBehaviourName = lpBehaviour->GetDebugParametersName();
-        if (lpcBehaviourName == 0)
-        {
-            lpcBehaviourName = lpBehaviour->GetName();
-        }
-
-        const char* lpcMomentName      = "";
-        const char* lpcMomentSeparator = "::";
-        if (mpDebugMomentOwner != 0)
-        {
-            lpcMomentName = mpDebugMomentOwner->GetName();
-        }
-        else
-        {
-            lpcMomentSeparator = "";
-        }
-
-        const char* lpcStateName      = "";
-        const char* lpcStateSeparator = "::";
-        if (mpDebugArbitratorStateOwner != 0)
-        {
-            lpcStateName = mpDebugArbitratorStateOwner->GetName();
-        }
-        else
-        {
-            lpcStateSeparator = "";
-        }
-
+        // ARTIST 0x821F8350: no locals (DWARF has no entry for this member). One SPrintf whose arguments are evaluated
+        // right to left: the behaviour name first (the debug parameters name when set, else the virtual GetName at
+        // vtable +0x1C, 0x821F8368..0x821F8388), then the moment owner (+0x174, 0x821F83A0..0x821F83D4), then the
+        // arbitrator state owner (+0x170, 0x821F83DC..0x821F8408). Each owner contributes its name and a "::" only when
+        // set; the "" and "::" literals share one pooled string pair (0x820046A7 / 0x820046A8).
         CgsCore::SPrintf(lacFullNameOut, 64, "%s%s%s%s%s",
-                         lpcStateName, lpcStateSeparator,
-                         lpcMomentName, lpcMomentSeparator,
-                         lpcBehaviourName);
+                         mpDebugArbitratorStateOwner ? mpDebugArbitratorStateOwner->GetName() : "",
+                         mpDebugArbitratorStateOwner ? "::" : "",
+                         mpDebugMomentOwner ? mpDebugMomentOwner->GetName() : "",
+                         mpDebugMomentOwner ? "::" : "",
+                         GetBehaviour()->GetDebugParametersName() ? GetBehaviour()->GetDebugParametersName()
+                                                                  : GetBehaviour()->GetName());
 
         return lacFullNameOut;
     }

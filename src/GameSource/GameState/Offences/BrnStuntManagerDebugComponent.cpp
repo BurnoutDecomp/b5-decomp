@@ -14,11 +14,6 @@
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/Offences/BrnStuntManagerDebugComponent.cpp"
 namespace BrnGameState
 {
-    StuntManagerDebugComponent::StuntManagerDebugComponent()
-        // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
-    {
-    }
-
     // ------------------------------------------------------------------------
     // [gateui] Construct @ X360 0x82358C80 -- BODIED 2026-08-20.
     //

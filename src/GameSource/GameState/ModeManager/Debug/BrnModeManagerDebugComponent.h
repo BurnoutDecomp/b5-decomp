@@ -28,8 +28,6 @@ namespace BrnGameState
     class ModeManagerDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        ModeManagerDebugComponent() {}
-
     public:
         void Construct(ModeManager* lpModeManager);   // @ BrnModeManagerDebugComponent.cpp:200
 

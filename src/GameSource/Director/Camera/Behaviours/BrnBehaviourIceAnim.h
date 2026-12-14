@@ -296,9 +296,8 @@ public:
     // RefSpec exactly as the console does; see its body.
     typedef ::BrnDirector::Camera::Camera::ShotReference ShotReference;
 
-    // Build the behaviour object: set up the vtables and default-construct the embedded
-    // ICETake. Body in the class TU.
-    BehaviourIceAnim();
+    // No constructor is declared: DWARF lists it as implicit (BrnBehaviourIceAnim.h:55). The compiler-generated one
+    // installs the vtables and default-constructs the embedded ICETake.
 
     // Reset every owned field to its empty/default state and construct the embedded camera
     // + the attached-to-car collision policy.
