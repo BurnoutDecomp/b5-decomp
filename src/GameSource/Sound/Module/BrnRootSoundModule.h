@@ -95,7 +95,6 @@ namespace Module
         // default-constructs the two RWMutexes; mLogicModule and mDebugComponent run their own
         // ctors). The X360 ctor initialises NOTHING else -- the state fields are seeded by
         // Construct(), which always runs before use on the module path.
-        RootSoundModule();
 
         // 0x826AF350 -- bring the module to the constructed state (see the .cpp for the
         // step-by-step X360 mapping).

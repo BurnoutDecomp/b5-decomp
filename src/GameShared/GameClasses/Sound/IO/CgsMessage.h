@@ -97,6 +97,11 @@ public:
     u16          GetInstanceId() const     { return mu16InstanceID; }
     eEffectTypes GetEffectType() const     { return meEffectType; }
     u16          GetEffectId() const       { return mu16EffectId; }
+    // DWARF CgsMessage.h:385 / :402 / :419 (header-inline, ARTIST has no copy of any): a destination field is set when it
+    // is not KU16_NO_DESTINATION (Environment::Notify 0x826C4104 / 0x826C4194, NotifyStateAndEffects 0x826A51B4).
+    bool         IsStateManagerIdSet() const { return mu16StateManagerId != KU16_NO_DESTINATION; }
+    bool         IsInstanceIDSet() const     { return mu16InstanceID != KU16_NO_DESTINATION; }
+    bool         IsEffectIdSet() const       { return mu16EffectId != KU16_NO_DESTINATION; }
 
 private:
     // CgsMessage.h:435..490 (DWARF, private).

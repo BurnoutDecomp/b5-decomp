@@ -335,13 +335,10 @@ s32 FxEffect::FindFreeVoice() const
 // ---------------------------------------------------------------------------
 void FxEffect::Notify(const CgsSound::Io::MessageHeader* apMessageHeader)
 {
+    // ARTIST 0x826F7260..0x826F72AC: both asserts (:268 / :269) fall through, there is no early return.
     CGS_ASSERT_AT(apMessageHeader != 0, "lpMessageHeader", BRN_FXEFFECT_CPP_FILE, 268);
-    if (!apMessageHeader)
-        return;
     CGS_ASSERT_AT(apMessageHeader->GetEventId() == 4,
                "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_FXMESSAGE", BRN_FXEFFECT_CPP_FILE, 269);
-    if (apMessageHeader->GetEventId() != 4)
-        return;
 
     const s32 liSlot = FindFreeVoice();
     if (liSlot == -1)

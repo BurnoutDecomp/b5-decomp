@@ -56,7 +56,6 @@ namespace CgsDev
             // caption, flags, rectangle, transparency and list link later; ARTIST's resource-window
             // constructors (0x827E08D0 / 0x827DF8E8) and VehicleManager::VehicleManager (0x827E4D58)
             // install the derived vtable without a call for this base.
-            Window() {}
 
             void Prepare(f32 lfWidth, f32 lfHeight, const char* lpcCaption, s32 lxFlags);
 

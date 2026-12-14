@@ -38,7 +38,6 @@ struct TrafficControl;
 
 struct Traffic3DControl : public BrnSound::Logic::Brn3DEffectControl
 {
-    Traffic3DControl() {}
     // No user-declared destructor: DWARF declares ~Traffic3DControl without a line (implicit); ARTIST's
     // deleting destructor stores no Traffic3DControl vftable.
 

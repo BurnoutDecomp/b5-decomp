@@ -165,6 +165,12 @@ struct Environment
     DynamicMixer            mDynamicMixer;                          // +0x2E0 (:407)
     CpuMonitors             mCpuMonitors;                           // +0x304 (:408)
     f32                     mfGameTime;                             // +0x314 (:410)
+
+private:
+    // DWARF CgsEnvironment.h:381 / :392 (private, const): the state manager's Notify (inlined into Notify on the console,
+    // CgsEnvironment.cpp:306) and the state's own Notify plus the effects it addresses (0x826A5178, called out of line).
+    void NotifyStateManager(StateManager* lpStateManager, const CgsSound::Io::MessageHeader* lpMessageHeader) const;
+    void NotifyStateAndEffects(State* lpState, const CgsSound::Io::MessageHeader* lpMessageHeader) const;
 };
 
 } // namespace Logic

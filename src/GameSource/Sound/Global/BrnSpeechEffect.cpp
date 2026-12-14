@@ -494,9 +494,7 @@ AttribSys::Enums::eLanguage::eLanguage SpeechEffect::GetLanguage(s32 aeCgsLangua
 // =====================================================================================
 void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
 {
-    CGS_ASSERT_AT(apMessage != 0, "lpMessageHeader", BRN_SPEECHEFFECT_CPP_FILE, 456);
-    if (!apMessage)
-        return;
+    CGS_ASSERT_AT(apMessage != 0, "lpMessageHeader", BRN_SPEECHEFFECT_CPP_FILE, 456);   // falls through (no early return)
 
     const s32 liEventId = static_cast<s32>(apMessage->GetEventId());
 

@@ -182,67 +182,95 @@ void Environment::Update(f32 af32GameDt, f32 af32SimDt)
     CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miLogicEnvironment);
 }
 
-static void NotifyStateAndEffects(State* apState,
-                                  const CgsSound::Io::MessageHeader* apkMessage)
+// DWARF CgsEnvironment.cpp:230..:290 (locals lpStateManager :255, lpState :266, lCnt :240, lpStateManager :242, lpState :280).
+// ARTIST 0x826C40C0: a message with a state manager id reaches that manager (a missing manager ends the call), then either the
+// one state it names or, with no instance id, every state from instance 0 on (the walk starts at GetStateObj(0), 0x826C41E0
+// .. 0x826C4224). A message with NO manager id walks the manager count and only re-reads the manager of the message's own
+// (unset) id: the original's loop asks GetStateManager for the header's id, whose assert (:481) therefore fires on every pass
+// (0x826C4124 .. 0x826C4158); nothing is notified.
+void Environment::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader) const
 {
-    apState->Notify(apkMessage);
-    const u16 luEffectId = apkMessage->GetEffectId();
-    if (luEffectId == CgsSound::Io::MessageHeader::KU16_NO_DESTINATION)
-        return;
+    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", CGS_ENVIRONMENT_CPP_FILE, 234);
 
-    EffectBase* lpHead = 0;
-    if (apkMessage->GetEffectType() == CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT)
-        lpHead = apState->GetHeadEffectObject();
-    else if (apkMessage->GetEffectType() == CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL)
-        lpHead = apState->GetHeadEffectControl();
+    if (!lpMessageHeader->IsStateManagerIdSet())
+    {
+        for (u16 lCnt = 0; lCnt < mu32StateManagerCount; ++lCnt)
+        {
+            StateManager* lpStateManager = GetStateManager(lpMessageHeader->GetStateManagerId());
+            (void)lpStateManager;
+        }
+    }
     else
     {
-        CGS_FAIL("Unknown sound effect type\n");
-        return;
-    }
-
-    if (luEffectId == CgsSound::Io::MessageHeader::KU16_ALL_DESTINATIONS)
-    {
-        for (EffectBase* lpEffect = lpHead; lpEffect; lpEffect = lpEffect->mpNextEffectBase)
-            lpEffect->Notify(apkMessage);
-        return;
-    }
-
-    for (EffectBase* lpEffect = lpHead; lpEffect; lpEffect = lpEffect->mpNextEffectBase)
-    {
-        if (lpEffect->GetEffectID() == luEffectId)
+        StateManager* lpStateManager = GetStateManager(lpMessageHeader->GetStateManagerId());
+        if (lpStateManager)
         {
-            lpEffect->Notify(apkMessage);
-            return;
+            NotifyStateManager(lpStateManager, lpMessageHeader);
+            if (lpMessageHeader->IsInstanceIDSet())
+            {
+                State* lpState = lpStateManager->GetStateObj(static_cast<s32>(lpMessageHeader->GetInstanceId()));
+                if (lpState)
+                    NotifyStateAndEffects(lpState, lpMessageHeader);
+            }
+            else
+            {
+                for (State* lpState = lpStateManager->GetStateObj(0); lpState; lpState = lpState->GetNextState())
+                    NotifyStateAndEffects(lpState, lpMessageHeader);
+            }
         }
     }
 }
 
-void Environment::Notify(const CgsSound::Io::MessageHeader* apkMessage) const
+// DWARF CgsEnvironment.cpp:306: ARTIST keeps no copy (it is inlined into Notify): the manager's own virtual Notify (slot 8,
+// 0x826C4184 `lwz r11,0x20(r11)`).
+void Environment::NotifyStateManager(StateManager* lpStateManager, const CgsSound::Io::MessageHeader* lpMessageHeader) const
 {
-    CGS_ASSERT_AT(apkMessage != 0, "lpMessageHeader", CGS_ENVIRONMENT_CPP_FILE, 234);
-    if (!apkMessage)
-        return;
+    lpStateManager->Notify(lpMessageHeader);
+}
 
-    const u16 luManagerId = apkMessage->GetStateManagerId();
-    const u16 luInstanceId = apkMessage->GetInstanceId();
-    const u32 luBegin = (luManagerId == CgsSound::Io::MessageHeader::KU16_NO_DESTINATION)
-                      ? 0u : static_cast<u32>(luManagerId);
-    const u32 luEnd = (luManagerId == CgsSound::Io::MessageHeader::KU16_NO_DESTINATION)
-                    ? mu32StateManagerCount : luBegin + 1u;
-
-    for (u32 luManager = luBegin; luManager < luEnd; ++luManager)
+// DWARF CgsEnvironment.cpp:324..:399 (local lpEffectBase :332). ARTIST 0x826A5178: the state's own Notify (virtual slot 7), then,
+// for a message that names an effect, the head of the state's object or control list: every effect (id KU16_ALL_DESTINATIONS,
+// :335) or the one effect with that id (State::GetEffectObject / GetEffectControl, inlined). An effect type that is neither
+// object nor control fails the assert on :352 / :384.
+void Environment::NotifyStateAndEffects(State* lpState, const CgsSound::Io::MessageHeader* lpMessageHeader) const
+{
+    lpState->Notify(lpMessageHeader);
+    if (lpMessageHeader->IsEffectIdSet())
     {
-        StateManager* lpManager = GetStateManager(static_cast<s32>(luManager));
-        if (!lpManager)
-            continue;
-        lpManager->Notify(apkMessage);
-
-        for (State* lpState = lpManager->GetHeadState(); lpState; lpState = lpState->GetNextState())
+        EffectBase* lpEffectBase;
+        if (lpMessageHeader->GetEffectId() == CgsSound::Io::MessageHeader::KU16_ALL_DESTINATIONS)
         {
-            if (luInstanceId == CgsSound::Io::MessageHeader::KU16_NO_DESTINATION ||
-                lpState->GetInstanceID() == static_cast<s32>(luInstanceId))
-                NotifyStateAndEffects(lpState, apkMessage);
+            switch (lpMessageHeader->GetEffectType())
+            {
+            case CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT:
+                lpEffectBase = lpState->GetHeadEffectObject();
+                break;
+            case CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL:
+                lpEffectBase = lpState->GetHeadEffectControl();
+                break;
+            default:
+                CGS_FAIL_AT("Unknown sound effect type\n", CGS_ENVIRONMENT_CPP_FILE, 352);
+                return;
+            }
+            for (; lpEffectBase; lpEffectBase = lpEffectBase->mpNextEffectBase)
+                lpEffectBase->Notify(lpMessageHeader);
+        }
+        else
+        {
+            switch (lpMessageHeader->GetEffectType())
+            {
+            case CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT:
+                lpEffectBase = lpState->GetEffectObject(static_cast<s32>(lpMessageHeader->GetEffectId()));
+                break;
+            case CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL:
+                lpEffectBase = lpState->GetEffectControl(static_cast<s32>(lpMessageHeader->GetEffectId()));
+                break;
+            default:
+                CGS_FAIL_AT("Unknown sound effect type\n", CGS_ENVIRONMENT_CPP_FILE, 384);
+                return;
+            }
+            if (lpEffectBase)
+                lpEffectBase->Notify(lpMessageHeader);
         }
     }
 }

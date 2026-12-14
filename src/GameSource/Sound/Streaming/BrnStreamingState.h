@@ -78,11 +78,15 @@ struct StreamingState : public BrnSound::Logic::BrnState
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::State>* GetStaticTypeInfo();
     static CgsSound::Logic::State* CreateObject(u32 auType);
 
-    // @ 0x82683A00 (DWARF h:166: `const StreamRequest& GetRequest() const`).
-    // Asserts IsAttached() (the State-base flag at +0x48, `lbz r11, 0x48(state)`;
-    // assert cite BrnStreamingState.h:168 -- a non-gating tripwire) and returns
-    // the embedded request at +0x54. Bodied in BrnStreamingState.cpp.
-    const StreamRequest& GetRequest() const;
+    // DWARF h:166 `const StreamRequest& GetRequest() const`, header-inline (assert h:168, "IsAttached()"): ARTIST expands it
+    // with its assert at every caller (StreamingStateManager::GetFreeState 0x826B1018 / 0x826B1054..) and also keeps an
+    // out-of-line copy, 0x82683A00. Asserts IsAttached() (the State-base flag at +0x48, `lbz r11, 0x48(state)`) and returns
+    // the embedded request at +0x54.
+    const StreamRequest& GetRequest() const
+    {
+        CGS_ASSERT_AT(IsAttached(), "IsAttached()", "..\\..\\..\\GameSource\\Sound/Streaming/BrnStreamingState.h", 168);
+        return mRequest;
+    }
 
     StreamingStateManager* GetStreamingStateManager() const;
     void SetFadeOut(f32 afFadeOut) { mfFadeOut = afFadeOut; }

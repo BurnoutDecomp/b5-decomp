@@ -104,7 +104,6 @@ protected:
 // Brn3dCarPosition.h:84 (DWARF). Engine3dControl : Car3DControl.
 struct Engine3dControl : public Car3DControl
 {
-    Engine3dControl() {}
     // No user-declared destructor: DWARF declares ~Engine3dControl without a line (implicit); ARTIST's
     // deleting destructor stores no Engine3dControl vftable.
     virtual CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* GetTypeInfo() const;
@@ -120,7 +119,6 @@ protected:
 // Brn3dCarPosition.h:94 (DWARF). Exhaust3dControl : Car3DControl.
 struct Exhaust3dControl : public Car3DControl
 {
-    Exhaust3dControl() {}
     // No user-declared destructor: DWARF declares ~Exhaust3dControl without a line (implicit); ARTIST's
     // deleting destructor stores no Exhaust3dControl vftable.
     virtual CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* GetTypeInfo() const;
@@ -136,7 +134,6 @@ protected:
 // Brn3dCarPosition.h:104 (DWARF). LeftSide3dControl : Car3DControl.
 struct LeftSide3dControl : public Car3DControl
 {
-    LeftSide3dControl() {}
     // No user-declared destructor: DWARF declares ~LeftSide3dControl without a line (implicit); ARTIST's
     // deleting destructor stores no LeftSide3dControl vftable.
     virtual CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* GetTypeInfo() const;
@@ -152,7 +149,6 @@ protected:
 // Brn3dCarPosition.h:114 (DWARF). RightSide3dControl : Car3DControl.
 struct RightSide3dControl : public Car3DControl
 {
-    RightSide3dControl() {}
     // No user-declared destructor: DWARF declares ~RightSide3dControl without a line (implicit); ARTIST's
     // deleting destructor stores no RightSide3dControl vftable.
     virtual CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* GetTypeInfo() const;

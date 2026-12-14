@@ -160,6 +160,10 @@ struct State : public CgsSound::MemBase
     State* GetPreviousState() const { return mpPrevState; }
     EffectBase* GetHeadEffectObject() const { return mpHeadEffectObject; }
     EffectBase* GetHeadEffectControl() const { return mpHeadEffectControl; }
+    // DWARF CgsState.h:208 / :211 (defined CgsState.cpp:737 / :758): the effect of that id on the state's object / control list.
+    // ARTIST keeps no copy of either: Environment::NotifyStateAndEffects 0x826A5178 expands both.
+    EffectBase* GetEffectObject(s32 liId);
+    EffectBase* GetEffectControl(s32 liId);
     StateManager* GetStateManager() const { return mpStateManager; }
     Module* GetLogicModule() const { return mpLogicModule; }
     void* GetAttachment() const { return mpvAttachment; }

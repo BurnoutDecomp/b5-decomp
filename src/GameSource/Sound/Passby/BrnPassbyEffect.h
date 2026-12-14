@@ -57,7 +57,6 @@ extern bool KB_DRAW_PASSBY_INFO;
 // teardown (incl. the Attrib::Instance member via Attrib::Instance::~Instance).
 struct Passby3DControl : public BrnSound::Logic::Brn3DEffectControl
 {
-    Passby3DControl() {}
     // No user-declared destructor: DWARF declares ~Passby3DControl without a line (implicit); ARTIST's
     // deleting destructor stores no Passby3DControl vftable.
 

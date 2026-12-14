@@ -106,7 +106,6 @@ struct VehicleState : public BrnSound::Logic::BrnState
     // physics blob via RaceCarState::Clear and seeds the tail fields. Bodied in
     // BrnVehicleState.cpp.
     VehicleState();
-    virtual ~VehicleState() {}
 
     // BrnVehicleState.cpp:238/62/254.  Attach is the base State forwarder;
     // UpdateParams refreshes the live vehicle/boost snapshots and watches for a

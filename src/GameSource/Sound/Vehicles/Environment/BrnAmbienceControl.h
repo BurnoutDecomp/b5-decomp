@@ -35,7 +35,6 @@ struct AmbienceControl : public BrnSound::Logic::BrnEffectControl
     // ARTIST 826D0B70: the factory initializes only the two region bytes.
     // Attach binds the map/resource and initializes the update timer.
     AmbienceControl() : mRegion(0) {}
-    virtual ~AmbienceControl();
     virtual CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* GetTypeInfo() const;
     virtual const char* GetTypeName() const;
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* GetStaticTypeInfo();

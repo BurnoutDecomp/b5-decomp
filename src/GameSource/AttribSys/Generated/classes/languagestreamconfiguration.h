@@ -34,6 +34,9 @@ namespace Gen
         // (count/capacity words) followed by 4-byte-stride elements, i.e.
         // &((u32*)mpAttributeData)[luIndex + 2].
         bool IsValid() const { return Instance::IsValid(); }
+        // DWARF languagestreamconfiguration.h:35: re-point the instance at the RefSpec's collection, or the class default (ARTIST
+        // calls Attrib::Instance::ChangeWithDefault 0x8280D258 from MusicEffect::GetStreamFromVideoName 0x826BBA24).
+        void ChangeWithDefault(const RefSpec& lrRefSpec) { Instance::ChangeWithDefault(lrRefSpec); }
         const void* GetContentSpecsData(u32 luIndex) const;
         // DWARF languagestreamconfiguration.h:118 ContentSpecs(unsigned index) and Num_ContentSpecs(): the array's length is
         // its Private header's GetLength(), the element the accessor above.

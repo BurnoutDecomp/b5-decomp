@@ -42,7 +42,6 @@ namespace Debug
             E_MAX_CONSOLES = 3
         };
 
-        DebugComponent();
         void Construct(CgsSound::Playback::Module::Module* lpPlaybackModule,
                        BrnSound::Module::SoundLogicModule* lpLogicModule);
         void InstallConsole(EConsole leConsole);

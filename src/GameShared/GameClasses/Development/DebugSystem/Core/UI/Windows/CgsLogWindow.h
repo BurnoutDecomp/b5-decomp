@@ -28,7 +28,6 @@ namespace CgsDev
         {
             // DecFIGS CgsLogWindow.h:47. The enclosing LogWindow binds this stream
             // at ARTIST 0x827DFF28 after the base stream has reset.
-            LogWindowStrStream() {}
 
             // Wire the back-pointer to the owning window (the ctor's `mLog.mpWindow = this`).
             void SetWindow(LogWindow* lpWindow) { mpWindow = lpWindow; }

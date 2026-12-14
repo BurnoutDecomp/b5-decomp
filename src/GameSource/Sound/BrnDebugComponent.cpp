@@ -153,11 +153,6 @@ bool gbResetStatistics;                    // byte_82FFB93E
 static bool gbStatisticsDrawDacGraph;      // byte_82FFB93F
 static s32 KI_SPEW_SPLICE_USAGES;          // dword_82FFB950
 
-// ARTIST 0x827E0720: only base/member construction; Construct seeds state.
-DebugComponent::DebugComponent()
-{
-}
-
 // ARTIST 0x826A1230..0x826A12BC (export hole; tools/re/ppcdis.py).
 void DebugComponent::Construct(CgsSound::Playback::Module::Module* lpPlaybackModule,
                                BrnSound::Module::SoundLogicModule* lpLogicModule)

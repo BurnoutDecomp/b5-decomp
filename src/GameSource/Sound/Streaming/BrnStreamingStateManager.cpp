@@ -421,44 +421,80 @@ void StreamingStateManager::ProcessStopRequests()
         PostStreamRequestInternal(laReposts[luIndex]);
 }
 
-CgsSound::Logic::State* StreamingStateManager::GetFreeState(void* apRequest)
+// DWARF BrnStreamingStateManager.cpp:249..:345 (liStreamIdx :252, liFreeStreamIdx :253, lpResultState :257 / :295, lpCurrentState :259,
+// lpRequest :294, lpStreamingState :301, lCachedRequest :328). ARTIST 0x826B0EB8: the first pass takes an unattached state
+// (the last one whose update state is UNATTACHED wins over an earlier one), the second, when none is free, takes the attached
+// state with the lowest priority below the request's, detaches it and re-posts its request (the copy lCachedRequest). The
+// "lpvObjectPtr" assert (:293) is not a guard, and each pass that finds a state spews "[Stream] Starting index" on
+// KI_SPEW_STREAM_MGR_INFO (:281..:285, :334..:336).
+CgsSound::Logic::State* StreamingStateManager::GetFreeState(void* lpvObjectPtr)
 {
-    const StreamRequest* lpRequest = static_cast<const StreamRequest*>(apRequest);
-    CGS_ASSERT_AT(lpRequest != 0, "lpvObjectPtr", KAC_STREAMING_STATE_MANAGER_FILE, 293);
-    if (!lpRequest)
-        return 0;
-
-    StreamingState* lpFree = 0;
-    for (CgsSound::Logic::State* lpBase = mpHeadState; lpBase;
-         lpBase = lpBase->GetNextState())
+    int32_t liStreamIdx = 0;
+    int32_t liFreeStreamIdx = 0;
     {
-        StreamingState* lpState = static_cast<StreamingState*>(lpBase);
-        if (!lpState->IsAttached() &&
-            (!lpFree || lpState->GetUpdateState().GetCurrent() == CgsSound::Logic::State::E_UPDATE_UNATTACHED))
-            lpFree = lpState;
+        CgsSound::Logic::State* lpResultState = 0;
+        for (CgsSound::Logic::State* lpCurrentState = mpHeadState; lpCurrentState;
+             lpCurrentState = lpCurrentState->GetNextState())
+        {
+            if (!lpCurrentState->IsAttached() &&
+                (!lpResultState || lpCurrentState->GetUpdateState().GetCurrent() == CgsSound::Logic::State::E_UPDATE_UNATTACHED))
+            {
+                liFreeStreamIdx = liStreamIdx;
+                lpResultState = lpCurrentState;
+            }
+            ++liStreamIdx;
+        }
+        if (lpResultState)
+        {
+            if (KI_SPEW_STREAM_MGR_INFO)
+            {
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint << "[Stream] Starting index " << liFreeStreamIdx << " for user "
+                                               << static_cast<StreamRequest*>(lpvObjectPtr)->mpAttachment << "\n";
+                }
+            }
+            return lpResultState;
+        }
     }
-    if (lpFree)
-        return lpFree;
 
-    StreamingState* lpVictim = 0;
-    for (CgsSound::Logic::State* lpBase = mpHeadState; lpBase;
-         lpBase = lpBase->GetNextState())
+    CGS_ASSERT_AT(lpvObjectPtr != 0, "lpvObjectPtr", KAC_STREAMING_STATE_MANAGER_FILE, 293);
+    const StreamRequest* lpRequest = static_cast<const StreamRequest*>(lpvObjectPtr);
+    StreamingState* lpResultState = 0;
+    liStreamIdx = 0;
+    for (CgsSound::Logic::State* lpCurrentState = mpHeadState; lpCurrentState;
+         lpCurrentState = lpCurrentState->GetNextState())
     {
-        StreamingState* lpState = static_cast<StreamingState*>(lpBase);
-        CGS_ASSERT_AT(lpState->IsAttached(), "lpStreamingState->IsAttached()", KAC_STREAMING_STATE_MANAGER_FILE, 304);
-        if (lpState->GetRequest().mu32Priority < lpRequest->mu32Priority &&
-            (!lpVictim || lpState->GetRequest().mu32Priority < lpVictim->GetRequest().mu32Priority))
-            lpVictim = lpState;
+        StreamingState* lpStreamingState = static_cast<StreamingState*>(lpCurrentState);
+        CGS_ASSERT_AT(lpStreamingState->IsAttached(), "lpStreamingState->IsAttached()", KAC_STREAMING_STATE_MANAGER_FILE, 304);
+        if (lpStreamingState->GetRequest().mu32Priority < lpRequest->mu32Priority &&
+            (!lpResultState || lpStreamingState->GetRequest().mu32Priority < lpResultState->GetRequest().mu32Priority))
+        {
+            liFreeStreamIdx = liStreamIdx;
+            lpResultState = lpStreamingState;
+        }
+        ++liStreamIdx;
     }
-    if (!lpVictim)
-        return 0;
 
-    const StreamRequest lOldRequest = lpVictim->GetRequest();
-    if (!lpVictim->Detach())
-        return 0;
-    lpVictim->SetFadeOut(lpRequest->mfLagTolerance);
-    RePostStreamRequest(lOldRequest);
-    return lpVictim;
+    if (lpResultState)
+    {
+        const StreamRequest lCachedRequest = lpResultState->GetRequest();
+        if (lpResultState->Detach())
+        {
+            lpResultState->SetFadeOut(lpRequest->mfLagTolerance);
+            RePostStreamRequest(lCachedRequest);
+            if (KI_SPEW_STREAM_MGR_INFO)
+            {
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint << "[Stream] Starting index " << liFreeStreamIdx << " for user "
+                                               << lpRequest->mpAttachment << "\n";
+                }
+            }
+            return lpResultState;
+        }
+    }
+    return 0;
 }
 
 void StreamingStateManager::UpdateParams(f32 lfTimeStep)

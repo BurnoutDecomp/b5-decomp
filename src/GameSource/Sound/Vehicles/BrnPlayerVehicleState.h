@@ -30,7 +30,6 @@ namespace Vehicles
 
 struct PlayerVehicleState : public BrnSound::Vehicles::VehicleState
 {
-    PlayerVehicleState() {}
 
     // @ 0x826CA250 -- the X360 `scalar deleting destructor'. Installs
     // PlayerVehicleState's own vtable, calls State::DestroyEffects(), re-installs the

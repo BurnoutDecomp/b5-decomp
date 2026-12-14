@@ -13,10 +13,6 @@ Emitter3dControl::Emitter3dControl()
 {
 }
 
-Emitter3dControl::~Emitter3dControl()
-{
-}
-
 // ARTIST 0x82F2F82C: {0x70000, "Emitter3dControl", Brn3DEffectControl, CreateObject}, registered by
 // its startup thunk through ClassTypeInfo<EffectControl>::AddToClassTypeInfoArray.
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl> Emitter3dControl::sTypeInfo(

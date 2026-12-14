@@ -262,7 +262,6 @@ namespace Vehicle         { struct VehicleManagerOutputBuffer; } // home BrnVehi
             E_RELEASESTAGE_DONE               = 7,
         };
 
-        PhysicsModule();
 
         // Virtual overrides declared by the DWARF (BrnPhysicsModule.cpp:52/192/348/449).
         // ARTIST vtable slots +0x00, +0x08 and +0x0C.

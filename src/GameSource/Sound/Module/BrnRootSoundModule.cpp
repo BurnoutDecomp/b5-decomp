@@ -182,10 +182,6 @@ namespace Module
     // Nothing else: the X360 ctor leaves every state field (mpSystem, the stage words, the
     // perfmon handles) untouched -- Construct() seeds them and always runs first on the module
     // path, so this ctor body is intentionally empty.
-    RootSoundModule::RootSoundModule()
-    {
-    }
-
     // 0x826AF350 (vtable slot 0). Steps, in X360 order:
     //   [0] the listing opens with `CgsSceneManager::CgsCollision::BaseCollisionGenerator::
     //       Destruct(3)` -- a Hex-Rays/ICF artifact (r3 = the constant 3, not a `this`); the

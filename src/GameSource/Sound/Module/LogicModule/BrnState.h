@@ -42,8 +42,6 @@ namespace Logic
 // BrnState.h:60 (DWARF): BrnState : public State.
 struct BrnState : public CgsSound::Logic::State
 {
-    BrnState() {}
-    virtual ~BrnState();
 
     virtual CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::State>* GetTypeInfo() const;
     virtual const char* GetTypeName() const;

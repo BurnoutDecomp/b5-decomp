@@ -6,10 +6,6 @@ namespace CgsDev
 {
 namespace MapFile
 {
-    Reader::Reader()
-    {
-    }
-
     // CgsMapFileReader.cpp:48/51 - the base Prepare latches the call-stack the derived reader resolves
     // (asserting it is non-null). Derived readers call this, then open + read the map.
     void Reader::Prepare(const char* /*lpcMapFileName*/, StackUnpickBase* lpCallstack)

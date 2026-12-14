@@ -54,7 +54,7 @@ public:
         mbSongQueued = false;
         mu8QueuedOutputSlot = 0;
         mu8OutputSlot = 0;
-        ResetVoiceStages();
+        meVoiceWrapperUpdateStage.Flush(CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_IDLE);
         return true;
     }
     void Queue(CgsSound::Playback::Name aContentSpec,
@@ -131,11 +131,8 @@ public:
     // transition into VoiceWrapper::E_UPDATE_STAGE_PLAYING, not on steady stages.
     bool HasVoiceStartedPlaying() const
     {
-        return mu32PrevVoiceUpdateStage != mu32VoiceUpdateStage &&
-               mu32VoiceUpdateStage ==
-                   CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_PLAYING;
+        return meVoiceWrapperUpdateStage.HasChangedTo(CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_PLAYING);
     }
-    void ResetVoiceStages() { mu32VoiceUpdateStage = 0; mu32PrevVoiceUpdateStage = 0; }
 
     const CgsSound::Logic::VoiceWrapper::CreateParams& GetCreateParams() const ;
     void UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& arVoice,
@@ -143,8 +140,12 @@ public:
     void StreamStopped() ;
 
 private:
-    u32 mu32VoiceUpdateStage;       // +0x04 (see HasVoiceStartedPlaying)
-    u32 mu32PrevVoiceUpdateStage;   // +0x08
+public:
+    // DWARF BrnMusicEffect.h:63 `DataPoint<VoiceWrapper::E_UPDATE_STAGE> meVoiceWrapperUpdateStage` (public): current at +0x04,
+    // previous at +0x08 (see HasVoiceStartedPlaying). Prepare flushes it through the DataPoint member, which is what makes ARTIST's
+    // inlined Prepare address every field through the stream's own pointer (0x8269CD44..0x8269CE20, HUDEffect::Attach 0x8269C49C).
+    CgsSound::Utils::DataPoint<CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE> meVoiceWrapperUpdateStage;
+private:
     CgsSound::Logic::VoiceWrapper::CreateParams mCreateParams;   // +0x0C
     EState meState;
     f32 mfFadeTime;
@@ -321,7 +322,7 @@ private:
     // "intro" video sentinel (dword_830080AC, dynamically initialised to MakeHash("intro")),
     // which resolves through the stream mappings + languagestreamconfiguration to the
     // stream for meLanguage (the localised INTRO[_XX].SNS).
-    u32 GetStreamFromVideoName(u32 auName) const;
+    CgsSound::Playback::Name GetStreamFromVideoName(CgsSound::Playback::Name lVideoName);
     // X360 0x8269CFC0 / 0x8269D0F0. Map the running game mode (and, for the end
     // stinger, whether the player won) onto the sting's ContentSpec.
     static u32 GetEventStartContentSpec(const void* apGameModeInterface);
@@ -342,8 +343,8 @@ private:
                                  //         "00Race_End_RANK_0n" sting, else the mode sting)
     bool mbEventWon;             // +0x218  message 23: mode-dependent "won" flag
     bool mbEventEndPending;      // +0x219  message 23 arms the end sting for UpdateParams
-    u32  mCarUnlockName;         // +0x21C  message 28's ContentSpec
-    u32  mMenuStreamName;        // +0x220  message 13's ContentSpec
+    CgsSound::Playback::Name mCarUnlockName;   // +0x21C  message 28's ContentSpec (DWARF BrnMusicEffect.h:349)
+    CgsSound::Playback::Name mMenuStreamName;  // +0x220  message 13's ContentSpec (DWARF BrnMusicEffect.h:352)
     s32  meMusicType;            // +0x224
     s32  mePrevMusicType;        // adjusted +0x228
     Streaming::StreamingStateManager* mpStreamingStateManager; // adjusted +0x22C

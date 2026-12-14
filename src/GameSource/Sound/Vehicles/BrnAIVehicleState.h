@@ -33,7 +33,6 @@ namespace Vehicles
 
 struct AIVehicleState : public BrnSound::Vehicles::VehicleState
 {
-    AIVehicleState() {}
 
     // -- per-class RTTI (DWARF h:37 / cpp:27).
     virtual CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::State>* GetTypeInfo() const;

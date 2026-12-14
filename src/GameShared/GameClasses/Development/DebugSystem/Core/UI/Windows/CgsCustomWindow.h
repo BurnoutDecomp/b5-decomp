@@ -22,7 +22,6 @@ namespace CgsDev
         {
             // DecFIGS CgsCustomWindow.h:55. ARTIST 0x827DFF08 installs the vtable.
             // Prepare binds the owning window.
-            CustomWindowMenuItem() {}
 
             void Prepare(Window* lpWindow);
 

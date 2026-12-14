@@ -752,7 +752,6 @@ namespace CgsPhysics
         // EA::Thread::RWMutex members (all of that is the base sub-object's own
         // construction in C++), then chains mBodyData's and mJointData's
         // constructors and inlines mDriveData's.
-        PhysicsSimulationModule();
 
         // X360 @0x828A1EE8 (86 instructions, 5 call sites, no asserts). Console
         // vtable slot 0.

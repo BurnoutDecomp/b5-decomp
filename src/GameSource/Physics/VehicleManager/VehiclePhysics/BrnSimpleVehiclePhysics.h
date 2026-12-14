@@ -186,7 +186,6 @@ namespace Vehicle
         // empty). The member constructors run through it: ARTIST's PhysicalTrafficManager::Prepare placement-builds the
         // pool's element as the vtable store plus three `vector constructor iterator` calls over maWheels (+0x130,
         // 4 x 0xE0), maWheelSpheres (+0x4B0, 4 x 0x20) and maLocalTractionPoints (+0x530, 4 x 0x10), 0x8262CD28..0x8262CD78.
-        SimpleVehiclePhysics() {}
 
         // @0x825BF158: graphics transform = physics transform with the centre-of-mass offset
         // removed from the translation (the physics body pivots about the COM; the graphics

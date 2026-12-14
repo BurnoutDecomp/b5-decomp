@@ -68,6 +68,11 @@ public:
     // X360 @0x82687F80 (a bare switch; the console calls it on the message payload).
     static AttribSys::Enums::eLanguage::eLanguage GetLanguage(s32 aeCgsLanguage);
 
+    // X360 @0x8269E918 -- DWARF BrnSpeechEffect.h:118 `bool GetSpeechMapping(SoundLogicModule*, Name, RefSpec&)`, in the public
+    // section (h:60..:122): MusicEffect::GetStreamFromVideoName 0x826BB9B0 calls it too (0x826BB9FC).
+    static bool GetSpeechMapping(BrnSound::Module::SoundLogicModule* lpLogicModule, CgsSound::Playback::Name lSpeechName,
+                                 Attrib::RefSpec& lLanguageStreamRefSpec);
+
 private:
     // X360 @0x826BCC68 (`PlaySpeech(const languagestreamconfiguration&, bool)`) and its
     // RefSpec-taking sibling: ContentSpecs[meLanguage] -> PlayStream.
@@ -81,9 +86,6 @@ private:
     bool IsOneOnOne() const;
     bool IsLocalPlayerRunner() const;
 
-    // X360 @0x8269E918 -- DWARF `bool GetSpeechMapping(SoundLogicModule*, Name, RefSpec&)`.
-    static bool GetSpeechMapping(BrnSound::Module::SoundLogicModule* lpLogicModule, CgsSound::Playback::Name lSpeechName,
-                                 Attrib::RefSpec& lLanguageStreamRefSpec);
 
     // DWARF BrnSpeechEffect.h:231..:250 in declaration order; the offsets are ARTIST's (the constructor 0x826BB4E8 stores
     // the base vptrs, the IStreamUser vptr at +0x38 and CreateParams at +0x40..+0x6C, then runs speechdata's constructor

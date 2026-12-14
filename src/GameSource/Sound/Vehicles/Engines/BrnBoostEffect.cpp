@@ -313,46 +313,53 @@ void BoostEffect::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& lVoice,
     lVoice.SetGain(0, lfMixerVolume * lfStreamGain, BrnSound::SendIndexes::MusicVoiceSpec::gaMusicVoiceSpecSendNames[0]);
 }
 
+// DWARF BrnBoostEffect.cpp:500..:537. ARTIST 0x8269A308 reads the status straight from mpSpeedStreamControl (+0x120, no
+// null test, no assert before it), and the two asserts (line 527 / 537, "lpStreamingStateMan") are not guards: the request
+// is posted unconditionally after each. The two Names are function-local statics (DWARF K_MUSIC_VOICE_SPEC :506 /
+// K_BOOST_URBAN :507; one guard word 0x8300C6B0, bits 0 / 1, values 0x8300C6AC / 0x8300C6A8). mParams is not cleared
+// here (the constructor did): the on-branch stores only the eight fields below (+0xA8, +0xB0, +0xB4, +0xBC, +0xC0, +0xC4,
+// +0xC8, +0xD4).
 void BoostEffect::UpdateBoostStream()
 {
-    CGS_ASSERT_AT(mpSpeedStreamControl != 0, "mpSpeedStreamControl", CGS_ARTIST_FILE, 527);
-    if (!mpSpeedStreamControl)
-        return;
-
-    const CgsSound::Utils::DataPoint<bool>& lrBoost =
-        mpSpeedStreamControl->GetBoostStreamStatus();
-    if (!lrBoost.HasChanged())
-        return;
-
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    BrnSound::Logic::Streaming::StreamingStateManager* lpStreamingManager =
-        lpModule ? static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
-            lpModule->GetEnvironment().GetStateManager(6)) : 0;
-    CGS_ASSERT_AT(lpStreamingManager != 0, "lpStreamingStateMan", CGS_ARTIST_FILE, 537);
-    if (!lpStreamingManager)
-        return;
-
-    if (lrBoost.GetCurrent())
+    const CgsSound::Utils::DataPoint<bool>& lBoostStream = mpSpeedStreamControl->GetBoostStreamStatus();
+    if (lBoostStream.HasChanged())
     {
-        mParams.Clear();
-        mParams.mpLogicModule = GetLogicModule();
-        mParams.mFactoryName = static_cast<u32>(
-            CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
-        mParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("MusicVoiceSpec"));
-        mParams.mContentSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("BoostUrban"));
-        mParams.mSlotName = static_cast<u32>(
-            CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
-        mParams.mSendName = KU_SEND01;
-        mParams.mSubMixVoiceID = 1;
-        mParams.miSendIndex = 0;
-        lpStreamingManager->PostStreamRequest(
-            BrnSound::Logic::Streaming::StreamRequest(this, 3, 0.1f));
-    }
-    else
-    {
-        lpStreamingManager->PostStreamRequest(
-            BrnSound::Logic::Streaming::StreamStopRequest(this, 0.4f));
+        if (lBoostStream.GetCurrent())
+        {
+            static const CgsSound::Playback::Name K_MUSIC_VOICE_SPEC("MusicVoiceSpec"); // 0x820AF470
+            static const CgsSound::Playback::Name K_BOOST_URBAN("BoostUrban");          // 0x820AF464
+
+            mParams.mpLogicModule = GetLogicModule();
+            mParams.mFactoryName = static_cast<u32>(
+                CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
+            mParams.mVoiceSpecName = static_cast<u32>(K_MUSIC_VOICE_SPEC.GetValue());
+            mParams.mSlotName = static_cast<u32>(
+                CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
+            mParams.mContentSpecName = static_cast<u32>(K_BOOST_URBAN.GetValue());
+            mParams.mSendName = KU_SEND01;
+            mParams.miSendIndex = 0;
+            mParams.mSubMixVoiceID = 1;
+
+            BrnSound::Logic::Streaming::StreamingStateManager* lpStreamingStateMan =
+                static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
+                    static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)
+                        ->GetEnvironment().GetStateManager(6));
+            // Fade-in lag tolerance 0.1f = 0x820ABB14 (ARTIST 0x8269A3A0 loads it).
+            BrnSound::Logic::Streaming::StreamRequest lRequest(this, 3, 0.1f);
+            CGS_ASSERT_AT(lpStreamingStateMan, "lpStreamingStateMan", CGS_ARTIST_FILE, 527);
+            lpStreamingStateMan->PostStreamRequest(lRequest);
+        }
+        else
+        {
+            BrnSound::Logic::Streaming::StreamingStateManager* lpStreamingStateMan =
+                static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
+                    static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)
+                        ->GetEnvironment().GetStateManager(6));
+            // Fade-out 0.4f = 0x820AA510 (ARTIST 0x8269A464 loads it).
+            BrnSound::Logic::Streaming::StreamStopRequest lRequest(this, 0.4f);
+            CGS_ASSERT_AT(lpStreamingStateMan, "lpStreamingStateMan", CGS_ARTIST_FILE, 537);
+            lpStreamingStateMan->PostStreamRequest(lRequest);
+        }
     }
 }
 

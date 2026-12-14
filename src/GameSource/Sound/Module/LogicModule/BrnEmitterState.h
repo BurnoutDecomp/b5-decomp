@@ -45,7 +45,6 @@ namespace World
 // only the destructor is bodied by this TU, the rest are declared for vtable shape.
 struct EmitterState : public BrnSound::Logic::BrnState
 {
-    EmitterState() {}
 
     // -- per-class RTTI. DEFERRED bodies (declared for the state vtable shape;
     // sTypeInfo static-init lives in its own recon slice). DWARF-confirmed

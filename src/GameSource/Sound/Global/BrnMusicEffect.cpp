@@ -50,6 +50,10 @@ f32 KF_JUMP_HPF_OPEN_FREQUENCY = 2000.0f;
 f32 KF_JUMP_HPF_OPEN_TIME = 3.0f;
 f32 KF_JUMP_HPF_CLOSE_TIME = 1.0f;
 
+// DWARF BrnMusicEffect.cpp:60 `const Name K_INTRO_MOVIE_NAME` (internal linkage, no extern): ARTIST's startup initialiser 0x82C62E50
+// stores MakeHash("intro") (string 0x8205C444) in dword_830080AC.
+const CgsSound::Playback::Name K_INTRO_MOVIE_NAME("intro");
+
 // DWARF BrnMusicEffect.cpp:65 `const float32_t KF_JUMPHPF_OPENING_FREQ` (value not in the PS3 dump). ARTIST's
 // .rdata holds 230.0 at 0x820AA558, in declaration order after the 300.0 of KF_MIN_LPF_FREQ (:62) and before
 // KAPC_RACE_END_NAMES (:79, 0x820AA560); JumpHpf::Construct / Prepare / Release read it as the rest frequency.
@@ -247,7 +251,7 @@ MusicEffect::MusicEffect()
       mJunkyardStream(), mEaTraxData(),
       meEventEndResult(0),
       mbEventWon(false), mbEventEndPending(false),
-      mCarUnlockName(KU_NULL_NAME), mMenuStreamName(KU_NULL_NAME),
+      mCarUnlockName(static_cast<uintptr_t>(KU_NULL_NAME)), mMenuStreamName(static_cast<uintptr_t>(KU_NULL_NAME)),
       meMusicType(E_MUSIC_TYPE_NONE), mePrevMusicType(E_MUSIC_TYPE_NONE),
       mpStreamingStateManager(0), mpMixerControl(0),
       mePendingMusicType(E_MUSIC_TYPE_NONE),
@@ -264,12 +268,15 @@ MusicEffect::~MusicEffect() {}
 
 // Inlined in MusicEffect::Attach @0x8269CE10..0x8269CE50:
 //   lfs f12, flt_820AA558 (230.0) ; li r9, 1 ; lfs f0, flt_82001CC0 (0.0)
-//   stfs f12, 0x38(r30) ; stfs f0, 0x40(r30) ; stw r9, 0x34(r30)
+//   stfs f12, 0x38(r30) ; stfs f0, 0x40(r30) ; stw r9, 0x34(r30) ; stfs f0, 0x44(r30) ; stfs f0, 0x48(r30)
+// (the sweep's time-through and total time are cleared too; the gain at +0x3C is not stored).
 void MusicEffect::JumpHpf::Construct()
 {
     mfStartFrequency   = KF_JUMPHPF_OPENING_FREQ;
     mfCurrentFrequency = 0.0f;
     meState            = E_JUMPHPFSTATE_CONSTRUCTED;
+    mfTimeThrough      = 0.0f;
+    mfTime             = 0.0f;
 }
 
 // @0x82687480 (export hole; ppcdis). assert(lfTargetFrequency > 0.0f) :0x79D, then
@@ -450,32 +457,41 @@ void MusicEffect::AttachController(CgsSound::Logic::EffectBase* apController)
     }
 }
 
+// DWARF BrnMusicEffect.cpp:501..:544 (no locals). ARTIST 0x8269CC60 has no early return: the two asserts (:514 / :515) fall
+// through, the request-priority Prepares run in the PS3 order (:522 the EA Trax stream, :523 the secondary one, :524 the menu
+// stream, :525 the junkyard one), the two names are copies of K_NULL_NAME (0x830082A8), and the tail stores are PS3 :526..:541
+// (EaTraxData::Prepare sits inside its own assert, :520; JumpHpf::Construct is inlined).
 bool MusicEffect::Attach()
 {
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
-    Module::SoundLogicModule* lpModule = static_cast<Module::SoundLogicModule*>(mpLogicModule);
-    Streaming::StreamingStateManager* lpStreaming =
-        static_cast<Streaming::StreamingStateManager*>(
-            lpModule->GetEnvironment().GetStateManager(6));
-    mpStreamingStateManager = lpStreaming;
-    CGS_ASSERT(mpStreamingStateManager != 0, "lpStreamingStateManager");
-    if (!mpStreamingStateManager)
-        return false;
-    // X360 Attach @0x8269CC60 asserts BOTH: cpp:514 "mpStreamingStateManager" and
-    // cpp:515 "mpMixerControl" -- the controller must already have been attached by
-    // State::CreateSFXCtrls before the effect attaches.
+    mpStreamingStateManager = static_cast<Streaming::StreamingStateManager*>(
+        GetBrnLogicModule()->GetEnvironment().GetStateManager(6));
+    CGS_ASSERT_AT(mpStreamingStateManager != 0, "mpStreamingStateManager", BRN_MUSICEFFECT_CPP_FILE, 514);
     CGS_ASSERT_AT(mpMixerControl != 0, "mpMixerControl", BRN_MUSICEFFECT_CPP_FILE, 515);
+    mePendingMusicType = E_MUSIC_TYPE_NONE;
+    meJunkyardAmbience = E_JUNKYARD_AMBIENCE_NONE;
+    CGS_ASSERT_AT(mEaTraxData.Prepare(GetBrnLogicModule()), "mEaTraxData.Prepare( GetBrnLogicModule() )",
+                  BRN_MUSICEFFECT_CPP_FILE, 520);
     // Request priorities as the console's inlined Prepares seed them (@0x8269CC60:
     // `stw 5,0xA0 / stw 5,0x100 / stw 5,0x160 / stw 0,0x1C0`): 5, 5, 5, junkyard 0.
-    mSecondaryStream.Prepare(5);
     mEATraxStream.Prepare(5);
+    mSecondaryStream.Prepare(5);
     mMusicStreamMenu.Prepare(5);
     mJunkyardStream.Prepare(0);
+    mCarUnlockName = CgsSound::Playback::K_NULL_NAME;
+    mMenuStreamName = CgsSound::Playback::K_NULL_NAME;
+    meMusicType = E_MUSIC_TYPE_NONE;
+    mePrevMusicType = E_MUSIC_TYPE_NONE;
+    miPicParadiseMusic = 0;
+    mbHoldVolumes = false;
     // X360 0x8269CE48..0x8269CE50 (inlined JumpHpf::Construct): state CONSTRUCTED,
     // start frequency flt_820AA558 = 230 Hz, current frequency flt_82001CC0 = 0.
     mJumpHpf.Construct();
-    return mEaTraxData.Prepare(lpModule);
+    meLanguage = 0;
+    mbMenuStreamIsVideo = false;
+    mbMenuStreamOverCustom = false;
+    return true;
 }
 
 // ARTIST 0x826F6FA0: the base detach's result, normalised (`cntlzw ; xori 1`); PS3 folds the base's body into :989..:997.
@@ -486,37 +502,30 @@ bool MusicEffect::Detach()
     return true;
 }
 
-// X360 0x826BB9B0.
-//     if (dword_830080AC != name) return name;                       // not the "intro" sentinel
-//     if (!SpeechEffect::GetSpeechMapping(module, name, &spec)) return name;
-//     languagestreamconfiguration ls(spec);  assert(IsValid)  assert(Num_ContentSpecs == 6)
-//     cs = ls.ContentSpecs[meLanguage];  return cs ? cs : name;
-// The GetSpeechMapping the console calls is `streammappings(GlobalData.StreamMappings())
-// .Find(name, spec)` (SpeechEffect::GetSpeechMapping @0x8269E918); it is inlined here by
-// value because the tree keeps that helper as a SpeechEffect member.
-u32 MusicEffect::GetStreamFromVideoName(u32 auName) const
+// DWARF BrnMusicEffect.cpp:1015..:1024 (locals lLanguageStreamRefSpec :1015, lLanguageStream :1018, luContentSpec :1024).
+// ARTIST 0x826BB9B0 returns the Name through a hidden pointer (r3), takes the video name by value (r5 -> the copy at 0x50(r1)
+// that GetSpeechMapping reads): a name other than K_INTRO_MOVIE_NAME (BrnMusicEffect.cpp:60, the dynamically initialised
+// dword_830080AC) comes back unchanged; so does one with no stream mapping or with no content spec for meLanguage. The
+// language stream is the generated class's default instance re-pointed with ChangeWithDefault (0x8280D258), not a
+// RefSpec-constructed copy.
+CgsSound::Playback::Name MusicEffect::GetStreamFromVideoName(CgsSound::Playback::Name lVideoName)
 {
-    static const u32 KU_INTRO_VIDEO_NAME =
-        static_cast<u32>(CgsSound::Playback::Name::MakeHash("intro"));   // dword_830080AC
-    if (auName != KU_INTRO_VIDEO_NAME)
-        return auName;
-    const Module::SoundLogicModule* lpModule =
-        static_cast<const Module::SoundLogicModule*>(mpLogicModule);
-    CGS_ASSERT_AT(lpModule != 0, "lpLogicModule", CGS_ARTIST_FILE, 1022);
-    if (!lpModule)
-        return auName;
-    Attrib::RefSpec lConfiguration;
-    Attrib::Gen::streammappings lMappings(lpModule->GetGlobalData().StreamMappings());
-    if (!lMappings.Find(auName, lConfiguration))
-        return auName;
-    Attrib::Gen::languagestreamconfiguration lLanguageStream(lConfiguration);
-    CGS_ASSERT_AT(lLanguageStream.IsValid(), "lLanguageStream.IsValid()", BRN_MUSICEFFECT_CPP_FILE, 1021);
-    // (The console's second assert, Num_ContentSpecs() == eLanguage::Count (6), is the
-    // bound ContentSpec() applies itself: an out-of-range index reads the zeroed default.)
-    const u32 luContentSpec = lLanguageStream.ContentSpecs(static_cast<u32>(meLanguage));
-    if (!luContentSpec)
-        return auName;
-    return luContentSpec;
+    if (lVideoName == K_INTRO_MOVIE_NAME)
+    {
+        Attrib::RefSpec lLanguageStreamRefSpec;
+        if (SpeechEffect::GetSpeechMapping(GetBrnLogicModule(), lVideoName, lLanguageStreamRefSpec))
+        {
+            Attrib::Gen::languagestreamconfiguration lLanguageStream;
+            lLanguageStream.ChangeWithDefault(lLanguageStreamRefSpec);
+            CGS_ASSERT_AT(lLanguageStream.IsValid(), "lLanguageStream.IsValid()", BRN_MUSICEFFECT_CPP_FILE, 1021);
+            CGS_ASSERT_AT(lLanguageStream.Num_ContentSpecs() == AttribSys::Enums::eLanguage::Count,
+                "lLanguageStream.Num_ContentSpecs() == AttribSys::Enums::eLanguage::Count", BRN_MUSICEFFECT_CPP_FILE, 1022);
+            const u32 luContentSpec = lLanguageStream.ContentSpecs(static_cast<u32>(meLanguage));
+            if (luContentSpec != 0)
+                return CgsSound::Playback::Name(static_cast<uintptr_t>(luContentSpec));
+        }
+    }
+    return lVideoName;
 }
 
 // X360 0x8269CE70. The picture-paradise camera wins over everything; then any pending
@@ -757,13 +766,10 @@ void MusicEffect::UpdateParams(f32 afDeltaTime)
 
     Module::SoundLogicModule* lpModule =
         static_cast<Module::SoundLogicModule*>(mpLogicModule);
+    // ARTIST 0x826FE5F4..0x826FE61C / 0x826FE660: each assert falls through, there is no early return.
     CGS_ASSERT_AT(lpModule != 0, "lpLogicModule", BRN_MUSICEFFECT_CPP_FILE, 600);
-    if (!lpModule)
-        return;
     Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
     CGS_ASSERT(lpInput != 0, "mpBrnLogicInputBuffer");
-    if (!lpInput)
-        return;
     const void* lpGameMode = lpInput->GetGameModeInterface();
     CGS_ASSERT_AT(lpGameMode != 0, "lpGameModeInterface", BRN_MUSICEFFECT_CPP_FILE, 603);
 
@@ -935,10 +941,10 @@ void MusicEffect::UpdateParams(f32 afDeltaTime)
         {
             mSecondaryStream.StopAndUnqueue(0.1f);
             mEATraxStream.PauseWithFade(0.1f);
-            CGS_ASSERT_AT(mCarUnlockName != KU_NULL_NAME,
+            CGS_ASSERT_AT(mCarUnlockName.GetValue() != KU_NULL_NAME,
                        "mCarUnlockName != CgsSound::Playback::K_NULL_NAME", CGS_ARTIST_CGSSTRINGUTILS_H_FILE, 838);
-            mSecondaryStream.Queue(CgsSound::Playback::Name(static_cast<uintptr_t>(mCarUnlockName)), mpLogicModule, 5);
-            mCarUnlockName = KU_NULL_NAME;
+            mSecondaryStream.Queue(mCarUnlockName, mpLogicModule, 5);
+            mCarUnlockName = CgsSound::Playback::Name(static_cast<uintptr_t>(KU_NULL_NAME));
         }
         mePendingMusicType = E_MUSIC_TYPE_NONE;
         break;
@@ -1001,9 +1007,9 @@ void MusicEffect::UpdateParams(f32 afDeltaTime)
             (!lbCustomSoundtrack || mbMenuStreamOverCustom))
         {
             mMusicStreamMenu.StopAndUnqueue(0.1f);
-            CGS_ASSERT_AT(mMenuStreamName != KU_NULL_NAME,
+            CGS_ASSERT_AT(mMenuStreamName.GetValue() != KU_NULL_NAME,
                        "mMenuStreamName != CgsSound::Playback::K_NULL_NAME", CGS_ARTIST_CGSSTRINGUTILS_H_FILE, 855);
-            mMusicStreamMenu.Queue(CgsSound::Playback::Name(static_cast<uintptr_t>(mMenuStreamName)), mpLogicModule, 12);
+            mMusicStreamMenu.Queue(mMenuStreamName, mpLogicModule, 12);
             // X360 @0x826FF68C..690: `stw r16(=0), 0x1FC(r18); stw r16, 0x200(r18)` -- the two
             // preview cursors are ZEROED here (Notify's clear arm is the one that writes -1).
             mEaTraxData.miPreviewSong = 0;
@@ -1108,9 +1114,7 @@ void MusicEffect::ProcessUpdate()
 // 7..40); every other id asserts "Notify : Unexpected event".
 void MusicEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
 {
-    CGS_ASSERT_AT(apMessage != 0, "lpMessageHeader", BRN_MUSICEFFECT_CPP_FILE, 1052);
-    if (!apMessage)
-        return;
+    CGS_ASSERT_AT(apMessage != 0, "lpMessageHeader", BRN_MUSICEFFECT_CPP_FILE, 1052);   // falls through (no early return)
 
     const s16 li16Event = apMessage->GetEventId();
     const u8* lpuPayload =
@@ -1169,7 +1173,7 @@ void MusicEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
         {
             if (luName == KU_NULL_NAME)
             {
-                mMenuStreamName = KU_NULL_NAME;
+                mMenuStreamName = CgsSound::Playback::Name(static_cast<uintptr_t>(KU_NULL_NAME));
                 mMusicStreamMenu.StopAndUnqueue(0.1f);
                 mEaTraxData.miPreviewSong = -1;
                 mEaTraxData.miPreviousPreviewSong = -1;
@@ -1183,7 +1187,7 @@ void MusicEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
                 // pass-through unless the name is the "intro" video sentinel, which resolves
                 // the localised INTRO stream through the stream mappings +
                 // languagestreamconfiguration[meLanguage].
-                mMenuStreamName = GetStreamFromVideoName(luName);
+                mMenuStreamName = GetStreamFromVideoName(CgsSound::Playback::Name(static_cast<uintptr_t>(luName)));
                 mbMenuStreamIsVideo = lbIsVideo;
                 mbMenuStreamOverCustom = lbOverCustom;
                 if (lbIsVideo && mEATraxStream.IsPlaying())
@@ -1258,7 +1262,7 @@ void MusicEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
     {
         const CgsSound::Io::Message<CgsSound::Playback::Name>* lpMessage =
             static_cast<const CgsSound::Io::Message<CgsSound::Playback::Name>*>(apMessage);
-        mCarUnlockName = static_cast<u32>(lpMessage->mData.GetValue());
+        mCarUnlockName = lpMessage->mData;
         mePendingMusicType = E_MUSIC_TYPE_CAR_UNLOCKED;
         break;
     }

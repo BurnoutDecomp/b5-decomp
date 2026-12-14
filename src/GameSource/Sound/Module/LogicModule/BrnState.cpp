@@ -12,11 +12,6 @@ namespace BrnSound
 namespace Logic
 {
 
-// ARTIST 0x826C84D8 uses the base State teardown.
-BrnState::~BrnState()
-{
-}
-
 // ARTIST 0x82F2E7DC.
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::State> BrnState::sTypeInfo(-1, "BrnState", &State::sTypeInfo, &BrnState::CreateObject);
 

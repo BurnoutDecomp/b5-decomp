@@ -140,9 +140,8 @@ void AmbienceControl::DrawDebug(Vector3 lrPosition) const
         static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
     const BrnSound::Module::Io::RootInputBuffer* lpInputBuffer =
         lpLogicModule->GetBrnInputStructure();
+    // ARTIST 0x8269B374: the assert (:323) falls through, there is no `if (!lpInputBuffer) return`.
     CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer", BRN_AMBIENCEEFFECT_CPP_FILE, 323);
-    if (!lpInputBuffer)
-        return;
 
     const BrnSound::Module::Io::RootInputBuffer::TrafficSoundOutputInterface& lrTraffic =
         lpInputBuffer->GetTrafficOutputInterface();
@@ -270,10 +269,6 @@ CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* AmbienceControl:
 const char* AmbienceControl::GetTypeName() const
 {
     return sTypeInfo.typeName;
-}
-
-AmbienceControl::~AmbienceControl()
-{
 }
 
 } // namespace Environment

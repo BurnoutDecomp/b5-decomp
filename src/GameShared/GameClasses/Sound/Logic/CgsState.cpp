@@ -508,6 +508,28 @@ State::~State()
     DestroyEffects();
 }
 
+// DWARF CgsState.cpp:737 / :758. The list walk Environment::NotifyStateAndEffects expands at 0x826A5278..0x826A529C
+// (object list at +0x20) and 0x826A52E4..0x826A52F4 (control list at +0x1C): the first effect whose id matches.
+EffectBase* State::GetEffectObject(s32 liId)
+{
+    for (EffectBase* CurSFXOBj = mpHeadEffectObject; CurSFXOBj; CurSFXOBj = CurSFXOBj->mpNextEffectBase)
+    {
+        if (CurSFXOBj->GetEffectID() == liId)
+            return CurSFXOBj;
+    }
+    return 0;
+}
+
+EffectBase* State::GetEffectControl(s32 liId)
+{
+    for (EffectBase* CurSFXCtl = mpHeadEffectControl; CurSFXCtl; CurSFXCtl = CurSFXCtl->mpNextEffectBase)
+    {
+        if (CurSFXCtl->GetEffectID() == liId)
+            return CurSFXCtl;
+    }
+    return 0;
+}
+
 } // namespace Logic
 } // namespace CgsSound
 

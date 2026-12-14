@@ -1,5 +1,6 @@
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnPhysicsControl.h"
+#include "GameSource/Sound/Vehicles/Engines/BrnEngineControl.h"   // EngineControl::GenerateEngineBundlePath / GenerateEngineRegistryResourceName (SetupLoadData)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "GameSource/Sound/Vehicles/Brn3dCarPosition.h"
 #include "GameSource/Sound/Vehicles/Wheels/BrnWheelControl.h"
@@ -349,38 +350,50 @@ void PhysicsControl::AttachController(CgsSound::Logic::EffectBase* apController)
     }
 }
 
+// DWARF BrnPhysicsControl.cpp:464..:505 (locals lpVehicleState :466, lacPath :474, lacRegistryResourceName :475). ARTIST
+// 0x826E35C0: both asserts (:467 / :470) fall through (no early return), the state-1 body is the two components written out
+// one after the other (exhaust 1, then engine 0; PS3 :477..:498), each as GenerateEngineBundlePath into lacPath (its result is
+// not passed on), LoadAsset(name, pool 6, type 1) and GenerateEngineRegistryResourceName into lacRegistryResourceName,
+// LoadAsset(registry, pool 6, type 0); any other state just moves to PREPARING (0x826E3744).
 void PhysicsControl::SetupLoadData()
 {
     BrnSound::Vehicles::VehicleState* lpVehicleState =
         static_cast<BrnSound::Vehicles::VehicleState*>(GetStateBase());
-    CGS_ASSERT(lpVehicleState != 0, "lpVehicleState");
-    if (!lpVehicleState)
-        return;
+    CGS_ASSERT_AT(lpVehicleState != 0, "lpVehicleState", BRN_PHYSICSCONTROL_CPP_FILE, 467);
 
     mpVehiclePhysicsData = lpVehicleState->GetVehicleData();
     CGS_ASSERT_AT(mpVehiclePhysicsData != 0, "mpVehiclePhysicsData", BRN_PHYSICSCONTROL_CPP_FILE, 470);
 
-    if (GetStateId() != 1)
+    if (GetStateId() == 1)
+    {
+        char lacPath[64];
+        char lacRegistryResourceName[64];
+
+        EngineControl::GenerateEngineBundlePath(
+            GetEngineComponentName(BrnSound::Vehicles::VehicleState::E_EXHAUST), lacPath);
+        LoadAsset(GetEngineComponentName(BrnSound::Vehicles::VehicleState::E_EXHAUST),
+                  BrnSound::Logic::IResourceRequester::E_SOUND_DATA_POOL,
+                  BrnSound::Logic::ResourceRegistrar::E_ATTRIBSYS);
+        EngineControl::GenerateEngineRegistryResourceName(
+            GetEngineComponentName(BrnSound::Vehicles::VehicleState::E_EXHAUST), lacRegistryResourceName);
+        LoadAsset(lacRegistryResourceName,
+                  BrnSound::Logic::IResourceRequester::E_SOUND_DATA_POOL,
+                  BrnSound::Logic::ResourceRegistrar::E_DATA);
+
+        EngineControl::GenerateEngineBundlePath(
+            GetEngineComponentName(BrnSound::Vehicles::VehicleState::E_ENGINE), lacPath);
+        LoadAsset(GetEngineComponentName(BrnSound::Vehicles::VehicleState::E_ENGINE),
+                  BrnSound::Logic::IResourceRequester::E_SOUND_DATA_POOL,
+                  BrnSound::Logic::ResourceRegistrar::E_ATTRIBSYS);
+        EngineControl::GenerateEngineRegistryResourceName(
+            GetEngineComponentName(BrnSound::Vehicles::VehicleState::E_ENGINE), lacRegistryResourceName);
+        LoadAsset(lacRegistryResourceName,
+                  BrnSound::Logic::IResourceRequester::E_SOUND_DATA_POOL,
+                  BrnSound::Logic::ResourceRegistrar::E_DATA);
+    }
+    else
     {
         SetAttachState(CgsSound::Logic::EffectBase::E_ATTACH_STATE_PREPARING);
-        return;
-    }
-
-    for (s32 liComponent = 0; liComponent < BrnSound::Vehicles::VehicleState::E_MAX_TYPES; ++liComponent)
-    {
-        const char* lpcComponent = GetEngineComponentName(
-            static_cast<BrnSound::Vehicles::VehicleState::EEngineComponentType>(liComponent));
-        char lacBundle[64];
-        char lacRegistry[64];
-        const u32 luHash = static_cast<u32>(CgsResource::ID::HashString(
-            reinterpret_cast<const u8*>(lpcComponent)));
-        CgsCore::SPrintf(lacBundle, sizeof(lacBundle), "Engines\\%08x.bundle", luHash);
-        CgsCore::SPrintf(lacRegistry, sizeof(lacRegistry), "%sRegistry", lpcComponent);
-        LoadAsset(lacBundle, lpcComponent, BrnSound::Logic::ResourceRegistrar::E_ATTRIBSYS);
-        LoadAsset(lacBundle, lacRegistry, BrnSound::Logic::ResourceRegistrar::E_DATA);
-
-        // [DIAG] NOT IN THE X360 BINARY -- BRN_ENGINE_DIAG.
-
     }
 }
 

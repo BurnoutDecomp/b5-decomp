@@ -717,10 +717,6 @@ namespace CgsPhysics
     // The console does NOT touch mePrepareStage / meReleaseStage / the PairSet pointers /
     // the BitArrays / the counters / the monitor handles here -- those are Construct()'s
     // job, and Construct() is a separate virtual the owner calls explicitly.
-    PhysicsSimulationModule::PhysicsSimulationModule()
-    {
-    }
-
     // X360 @0x828A1EE8 (86 instructions; 5 calls -- ModuleSingleBuffered::Construct once
     // and PerfMonCpu::AddMonitor four times; no asserts). Console vtable slot 0.
     //

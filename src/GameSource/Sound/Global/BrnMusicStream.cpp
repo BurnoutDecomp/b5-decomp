@@ -14,7 +14,7 @@ namespace Logic
 {
 
 MusicStream::MusicStream()
-    : mu32VoiceUpdateStage(0), mu32PrevVoiceUpdateStage(0), mCreateParams(),
+    : meVoiceWrapperUpdateStage(), mCreateParams(),
       meState(E_STOPPED), mfFadeTime(0.0f), mfFadeDuration(0.0f),
       mfVolume(0.0f), mfHighPassFrequency(0.0f), mfLowPassFrequency(96000.0f),
       muPriority(0), mbInternalPause(false), mbStreamPaused(false),
@@ -22,7 +22,7 @@ MusicStream::MusicStream()
 
 void MusicStream::Construct()
 {
-    ResetVoiceStages();
+    meVoiceWrapperUpdateStage.Flush(CgsSound::Logic::VoiceWrapper::E_UPDATE_STAGE_IDLE);
 }
 
 // ARTIST 0x8269CB88: create parameters are populated when a song is queued. The original lives in
@@ -128,8 +128,7 @@ void MusicStream::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& arVoice,
 {
     // X360 @0x826BB6F0 first two stores: `*(this+8) = *(this+4); *(this+4) = *(voice+0x48)`
     // -- the voice's update stage, latched for UpdateParams' 504 "audio ready" gate.
-    mu32PrevVoiceUpdateStage = mu32VoiceUpdateStage;
-    mu32VoiceUpdateStage = static_cast<u32>(arVoice.GetUpdateStage());
+    meVoiceWrapperUpdateStage.Update(arVoice.GetUpdateStage());
 
     const u32 luPauseControl = static_cast<u32>(CgsSound::Playback::Name::MakeHash("PauseControl"));
     const u32 luHighPassFrequency = static_cast<u32>(CgsSound::Playback::Name::MakeHash("HighPassFrequency"));

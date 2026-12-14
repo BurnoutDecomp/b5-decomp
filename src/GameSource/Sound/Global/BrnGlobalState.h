@@ -31,7 +31,6 @@ namespace Logic
 // trace executed only GetTypeName).
 struct GlobalState : public BrnSound::Logic::BrnState
 {
-    GlobalState() {}
 
     // @ 0x826D2250 — scalar/deleting destructor. The X360 thunk installs
     // GlobalState's own vtable (off_820AE1F4), calls State::DestroyEffects() to

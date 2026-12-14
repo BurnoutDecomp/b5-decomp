@@ -51,7 +51,6 @@ namespace Deformation
     class DeformationDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        DeformationDebugComponent() {}
 
         // X360 0x82606480. Two-phase construct: base DebugComponent::Construct (the X360 image folds the
         // trivial base body onto the BaseCollisionGenerator::Destruct address), cache the manager,

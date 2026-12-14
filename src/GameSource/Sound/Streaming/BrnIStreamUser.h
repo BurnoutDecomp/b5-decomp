@@ -34,7 +34,6 @@ namespace Streaming
 // DEFERRED.
 struct IStreamUser
 {
-    IStreamUser() {}
     virtual const CgsSound::Logic::VoiceWrapper::CreateParams& GetCreateParams() const = 0;
     virtual void UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& arVoice,
                                    f32 afGain, f32 afElapsedTime) = 0;

@@ -251,7 +251,6 @@ public:
 // CgsEffectBase.h:763 (DWARF): EffectControl : public EffectBase.
 struct EffectControl : public EffectBase
 {
-    EffectControl() {}
 
     // No user-declared destructor: DWARF lists ~EffectControl without a declaration line and
     // places its body on the class line (CgsEffectBase.h:763); ARTIST's scalar deleting
@@ -272,7 +271,6 @@ struct EffectControl : public EffectBase
 // CgsEffectBase.h:772 (DWARF): EffectObject : public EffectBase.
 struct EffectObject : public EffectBase
 {
-    EffectObject() {}
 
     // No user-declared destructor: DWARF places ~EffectObject's body on the class line
     // (CgsEffectBase.h:772); ARTIST 0x826965D0 is ~EffectBase's reset.

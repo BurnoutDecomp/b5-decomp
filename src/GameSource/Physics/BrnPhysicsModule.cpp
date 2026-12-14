@@ -87,17 +87,6 @@ namespace BrnPhysics
     // its home TU (BrnVehicleManagerPlayerStats.cpp) because that class is padding-modelled; the
     // embed therefore default-constructs trivially here. It folds in when that pass lands.
     // --------------------------------------------------------------------------------------------
-    PhysicsModule::PhysicsModule()
-    {
-        // Everything this constructor does is implicit member construction:
-        //   - the ModuleSingleBuffered base (its vtable + mInputMutex/mOutputMutex),
-        //   - the derived vtable,
-        //   - mSimulationModule  (PhysicsSimulationModule::PhysicsSimulationModule @0x827DF1E0),
-        //   - mVehicleManager    (deferred, see above),
-        //   - mPropManager       (its mDebugComponent vptr + mpPhysicsData's BaseResourcePtr()).
-        // There is no explicit body on the console beyond those chained calls.
-    }
-
     // --------------------------------------------------------------------------------------------
     // Construct -- X360 @0x825AE308. Virtual override; reached through the module fleet cascade.
     //

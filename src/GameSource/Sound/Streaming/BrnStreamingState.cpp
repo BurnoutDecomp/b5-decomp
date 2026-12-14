@@ -71,12 +71,6 @@ StreamingState::~StreamingState()
 // state is attached. The assert is the CGS_ASSERT-vacuous tripwire (Begin/Fire
 // /EndAssert de-inlined by Hex-Rays collapse to one CGS_ASSERT here).
 // ---------------------------------------------------------------------------
-const StreamRequest& StreamingState::GetRequest() const
-{
-    CGS_ASSERT_AT( IsAttached(), "IsAttached()", CGS_ARTIST_BRNSTREAMINGSTATE_H_FILE, 168 );   // h:168
-    return mRequest;
-}
-
 // DWARF BrnStreamingState.cpp:79 (local :85 lpRequest, call SetRequest). ARTIST has no null guard after the assert, and
 // hands the attachment on from the request it was given (`lwz r4, 0(r31)`), not from the copy it just stored.
 void StreamingState::Attach(void* lpvAttachment)
