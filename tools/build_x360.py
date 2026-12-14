@@ -156,6 +156,17 @@ FLAGS = [
 #   loop through `b 0x82b0f198` (0x82B0F17C) and tests with `cmplwi r31,0` on cr0 (0x82B0F198), and
 #   Function::CallFast 0x82B0FB40 does the same. With /Os, 17 Csis functions compare exact (1,924 B);
 #   the folder holds the eight Csis sources only (sdk lane round 52).
+# src/SDKs/Packages/Lion/: /DXM_NO_MISALIGNED_VECTOR_ACCESS, the XDK's own switch (xboxmath.h defines
+#   XMINLINE as __forceinline under it and as plain __inline otherwise). ARTIST's Lion range
+#   0x82908240..0x829157B8 expands the XDK's XMVectorSinCos body (xmvector.inl, coefficient tables
+#   0x82000BD0..0x82000C20, constants 0x82000C60) INLINE in cParticleEmitter::ParticleBuild 0x82910118:
+#   six `vrfin` range reductions, three per Euler matrix (0x82910568, 0x829106E0, 0x82910800 and the tip
+#   matrix's 0x82910AD4, 0x82910BD4, 0x82910C94). A plain `__inline` keeps the XMVectorSinCos call in
+#   the XDK compiler (toy compile, scratch msgs/net-r69-toy.py). No contradiction in the range: its
+#   134 exported functions and the 11 unexported ones (0x829083D8, 0x82908A50, 0x82909790, 0x8290A118,
+#   0x8290CD60, 0x8290DF28, 0x8290EED8, 0x829112F0, 0x82913760, 0x82912BA8, 0x82914A98) hold no `bl`
+#   to any XM* / XDK vector-maths function (net round 70 scan, scratch msgs/net-r70-scan.out). The flag
+#   is per library, as D10 requires, so members compiled alone and the Lion_Unity.cpp unit agree.
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-", "/Os"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
@@ -178,6 +189,7 @@ PATH_FLAGS = {
     # for the line format and newline at 0x82BBC260 and 0x82BBC418.
     "vendor/renderware/src/rw/core/": ["/GF-"],
     "src/SDKs/Packages/MassiveAd/": ["/Os", "/Oi-"],
+    "src/SDKs/Packages/Lion/": ["/DXM_NO_MISALIGNED_VECTOR_ACCESS"],
     "src/SDKs/EATech/include/snd/": ["/Os", "/GF-"],
     "src/SDKs/EATech/include/snd/aems/": ["/GF"],
 }

@@ -37,6 +37,7 @@
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 #include "GameSource/Effects/Particles/LionPerfMon.h"
 #include "GameSource/Effects/BrnEffectsUtils.h"   // BrnEffects::Utils::ConvertLionColourToVector (DWARF :372)
+#include "rw/math/vpu/matrix44_operation.h"   // Matrix44FromEulerXYZ / TransformVector (DWARF matrix44_operation_inline.h:372 / :304)
 #include <cmath>   // floorf / fabsf -- Blend's de-optimised magic-number floor
 
 #include <vectorintrinsics.h>   // native VMX round-to-nearest (vrfin)
@@ -1755,46 +1756,11 @@ void MultiFrameBehaviour::Process(const cParticleEmitter::ParticleBuildData& lPB
 // exactly what the 700-instruction block reduces to.
 //
 // The Euler block is DWARF's own helper pair, not a hand series: ParticleEmitter.cpp's DWARF call list names
-// `rw::math::vpu::Matrix44FromEulerXYZ` and `rw::math::vpu::TransformVector` (declared at matrix44_operation_inline.h:372 /
-// :304, always_inline in the SDK). ARTIST's expansion (asm 0x829104E8..0x82910AB0 and the tip's 0x82910ABC..0x82910F84)
-// is the rwmath scalar form: three SinCos on splatted angles (three `vrfin` range reductions per matrix, the XDK's
-// XMVectorSinCos inline over the tables at 0x82000BD0..0x82000C20 and (pi, 2pi, 1/pi, 1/2pi) at 0x82000C60), the four
-// products cc / cs / sc / ss, and the sixteen elements written through the stack (the red-zone gather 0x82910964..0x82910A64).
-namespace
-{
-
-// rwmath matrix44_operation_inline.h:304 (DWARF `TransformVector(Vector3, Matrix44)`): the vector's lanes splat
-// and multiply-add the matrix rows (asm 0x82910A80..0x82910AA8). The first product is a vmaddfp onto zero.
-__forceinline rw::math::vpu::Vector3 TransformVector(rw::math::vpu::Vector3::InParam vec,
-                                                     rw::math::vpu::Matrix44::InParam matrix)
-{
-    __vector4 result, xSplat, ySplat, zSplat;
-    const __vector4 inVec = vec.mV;
-    xSplat = __vspltw(inVec, 0);
-    ySplat = __vspltw(inVec, 1);
-    zSplat = __vspltw(inVec, 2);
-    result = __vmaddfp(matrix.xAxis.mV, xSplat, __vspltisw(0));
-    result = __vmaddfp(matrix.yAxis.mV, ySplat, result);
-    result = __vmaddfp(matrix.zAxis.mV, zSplat, result);
-    return rw::math::vpu::Vector3(result);
-}
-
-// rwmath matrix44_operation_inline.h:372 (DWARF `Matrix44FromEulerXYZ(Vector3)`). The element formulas are the
-// measured columns of ARTIST's block (xAxis = (cj*ch, cj*sh, -sj), yAxis = (sj*sc - cs, sj*ss + cc, cj*si),
-// zAxis = (sj*cc + ss, sj*cs - sc, cj*ci)).
-__forceinline rw::math::vpu::Matrix44 Matrix44FromEulerXYZ(rw::math::vpu::Vector3::InParam euler)
-{
-    rw::math::vpu::VecFloat ci, cj, ch, si, sj, sh;
-    rw::math::vpu::SinCos(euler.GetX(), si, ci);
-    rw::math::vpu::SinCos(euler.GetY(), sj, cj);
-    rw::math::vpu::SinCos(euler.GetZ(), sh, ch);
-
-    return rw::math::vpu::Matrix44(static_cast<f32>(cj * ch), static_cast<f32>(cj * sh), static_cast<f32>(-sj), 0.0f,
-                                   static_cast<f32>(sj * (si * ch) - ci * sh), static_cast<f32>(sj * (si * sh) + ci * ch), static_cast<f32>(cj * si), 0.0f,
-                                   static_cast<f32>(sj * (ci * ch) + si * sh), static_cast<f32>(sj * (ci * sh) - si * ch), static_cast<f32>(cj * ci), 0.0f,
-                                   0.0f, 0.0f, 0.0f, 1.0f);
-}
-}  // namespace
+// `rw::math::vpu::Matrix44FromEulerXYZ` and `rw::math::vpu::TransformVector`, which live in rwmath's matrix44_operation.h
+// (matrix44_operation_inline.h:372 / :304, always_inline in the SDK). ARTIST's expansion (asm 0x829104E8..0x82910AB0 and the tip's
+// 0x82910ABC..0x82910F84) is the rwmath scalar form: three SinCos on splatted angles (three `vrfin` range reductions per matrix, the
+// XDK's XMVectorSinCos inline over the tables at 0x82000BD0..0x82000C20 and (pi, 2pi, 1/pi, 1/2pi) at 0x82000C60), the four products
+// cc / cs / sc / ss, and the sixteen elements written through the stack (the red-zone gather 0x82910964..0x82910A64).
 
 cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
         RenderedParticle& lRenderedParticle,

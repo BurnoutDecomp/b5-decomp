@@ -4,14 +4,7 @@
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 53/61 transitions forward); first member from GCC's _GLOBAL__I_cLionBindings::Init (DecFIGS).
 
-// The XDK's own switch for its inline vector maths: <xboxmath.h> defines XMINLINE as __forceinline when
-// XM_NO_MISALIGNED_VECTOR_ACCESS is set (xboxmath.h:XMINLINE) and as plain __inline otherwise. ARTIST expands
-// XMVectorSinCos's body (the XDK's xmvector.inl series over the tables at 0x82000BD0..0x82000C20, one `vrfin` range
-// reduction per angle) inline in cParticleEmitter::ParticleBuild (0x82910118: three per Euler matrix, 0x82910568 /
-// 0x829106E0 / 0x82910800 and the tip's 0x82910AD4 / 0x82910BD4 / 0x82910C94), while a plain `__inline` XMVectorSinCos
-// stays a call in the XDK compiler (toy compile, msgs/net-r69-toy.py: g = 3 instructions plus a call).
-// It must precede the first <xtl.h> / <xboxmath.h> include of the unit.
-#define XM_NO_MISALIGNED_VECTOR_ACCESS
+// The XDK's inline vector maths (XM_NO_MISALIGNED_VECTOR_ACCESS) is set for this library in build_x360.py PATH_FLAGS (ARTIST 0x82910118 evidence there).
 #include "include/ParticleRandomSeed.cpp"
 #include "include/LionEffect.cpp"
 #include "include/LionEffectManager.cpp"

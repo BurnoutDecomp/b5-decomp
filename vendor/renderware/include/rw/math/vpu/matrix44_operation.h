@@ -154,6 +154,40 @@ namespace vpu
         Matrix44FromScaleQuaternionTranslation(scale, q, trans, result);
         return result;
     }
+
+    // DecFIGS matrix44_operation_inline.h:304 `extern Vector3 TransformVector(Vector3, Matrix44)` (always_inline in the SDK): the vector's lanes
+    // splat and multiply-add the matrix rows. ARTIST expands it in cParticleEmitter::ParticleBuild (0x82910A80..0x82910AA8); the first product is a vmaddfp onto zero.
+    __forceinline Vector3 TransformVector(Vector3::InParam vec, Matrix44::InParam matrix)
+    {
+        __vector4 result, xSplat, ySplat, zSplat;
+        const __vector4 inVec = vec.mV;
+        xSplat = __vspltw(inVec, 0);
+        ySplat = __vspltw(inVec, 1);
+        zSplat = __vspltw(inVec, 2);
+        result = __vmaddfp(matrix.xAxis.mV, xSplat, __vspltisw(0));
+        result = __vmaddfp(matrix.yAxis.mV, ySplat, result);
+        result = __vmaddfp(matrix.zAxis.mV, zSplat, result);
+        return Vector3(result);
+    }
+
+    // DecFIGS matrix44_operation_inline.h:372 `extern Matrix44 Matrix44FromEulerXYZ(Vector3)` (always_inline in the SDK). ARTIST's expansion
+    // (cParticleEmitter::ParticleBuild 0x829104E8..0x82910AB0 and the tip's 0x82910ABC..0x82910F84) is the rwmath scalar form: three SinCos on
+    // the splatted angles (three `vrfin` range reductions per matrix), the four products cc / cs / sc / ss, and the sixteen elements written
+    // through the stack. Element formulas measured from that block: xAxis = (cj*ch, cj*sh, -sj), yAxis = (sj*sc - cs, sj*ss + cc, cj*si),
+    // zAxis = (sj*cc + ss, sj*cs - sc, cj*ci). The inline XMVectorSinCos behind SinCos needs XM_NO_MISALIGNED_VECTOR_ACCESS (XMINLINE =
+    // __forceinline); the Lion library sets it in build_x360.py PATH_FLAGS.
+    __forceinline Matrix44 Matrix44FromEulerXYZ(Vector3::InParam euler)
+    {
+        VecFloat ci, cj, ch, si, sj, sh;
+        SinCos(euler.GetX(), si, ci);
+        SinCos(euler.GetY(), sj, cj);
+        SinCos(euler.GetZ(), sh, ch);
+
+        return Matrix44(static_cast<f32>(cj * ch), static_cast<f32>(cj * sh), static_cast<f32>(-sj), 0.0f,
+                        static_cast<f32>(sj * (si * ch) - ci * sh), static_cast<f32>(sj * (si * sh) + ci * ch), static_cast<f32>(cj * si), 0.0f,
+                        static_cast<f32>(sj * (ci * ch) + si * sh), static_cast<f32>(sj * (ci * sh) - si * ch), static_cast<f32>(cj * ci), 0.0f,
+                        0.0f, 0.0f, 0.0f, 1.0f);
+    }
 } // namespace vpu
 } // namespace math
 } // namespace rw
