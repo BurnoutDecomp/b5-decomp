@@ -1068,27 +1068,6 @@ void PhysicsControl::ProcessUpdate()
 }
 
 // ---------------------------------------------------------------------------
-// PhysicsControl::GetEngineComponentName  @ 0x82682CA8
-//   const char* GetEngineComponentName(VehicleState::EEngineComponentType)
-//
-//   assert mpVehicleState != 0
-//   return mpVehicleState->GetEngineComponentName(type)
-// (VehicleState::GetEngineComponentName is declared on the reconciled DWARF
-// VehicleState -- body DEFERRED to its own slice, see BrnVehicleState.h.)
-// ---------------------------------------------------------------------------
-const char* PhysicsControl::GetEngineComponentName(
-    BrnSound::Vehicles::VehicleState::EEngineComponentType aeComponentType )
-{
-    const BrnSound::Vehicles::VehicleState* lpVehicleState =
-        static_cast<const BrnSound::Vehicles::VehicleState*>(GetStateBase());
-    CGS_ASSERT_AT(lpVehicleState != 0,
-        "lpVehicleState",
-            "..\\..\\..\\GameSource\\Sound/Vehicles/Engines/BrnPhysicsControl.h", 435 /* ARTIST 0x82682CD4 */);
-
-    return lpVehicleState->GetEngineComponentName(aeComponentType);
-}
-
-// ---------------------------------------------------------------------------
 // PhysicsControl::GetEngineComponentKey  @ 0x82682D10
 //   Attribute::Key GetEngineComponentKey(VehicleState::EEngineComponentType)
 //

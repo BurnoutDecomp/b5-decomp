@@ -143,8 +143,16 @@ struct PhysicsControl : public BrnSound::Logic::BrnEffectControl
     virtual void UpdateCollisionPassbys(f32 afTimeStep); // @ 0x826B2628
     virtual void UpdateStartLineReving(f32 afTimeStep); // @ 0x826CC0C0
 
-    // @ 0x82682CA8 (DWARF h:266). Forward to VehicleState::GetEngineComponentName.
-    const char* GetEngineComponentName( BrnSound::Vehicles::VehicleState::EEngineComponentType aeComponentType );
+    // @ 0x82682CA8 (DWARF h:266). Forward to VehicleState::GetEngineComponentName. Header-inline: the body's own assert names
+    // this header (line 435, 0x82682CD4 and its expansion in ShiftControl::SetupLoadData 0x826E3788 / 0x826E37D8); ARTIST
+    // keeps an out-of-line copy for the callers that do not inline it.
+    const char* GetEngineComponentName( BrnSound::Vehicles::VehicleState::EEngineComponentType aeComponentType )
+    {
+        const BrnSound::Vehicles::VehicleState* lpVehicleState =
+            static_cast<const BrnSound::Vehicles::VehicleState*>(GetStateBase());
+        CGS_ASSERT_AT(lpVehicleState != 0, "lpVehicleState", CGS_ARTIST_BRNPHYSICSCONTROL_H_FILE, 435);
+        return lpVehicleState->GetEngineComponentName(aeComponentType);
+    }
     // @ 0x82682D10 (DWARF h:269). Read VehicleState's mEngineComponentKey[type].
     u64 GetEngineComponentKey( BrnSound::Vehicles::VehicleState::EEngineComponentType aeComponentType );
     // @ 0x82682DA0 (DWARF h:260). Return the cached raw physics blob. Header-inline: the body's own assert names this

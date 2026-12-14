@@ -124,19 +124,13 @@ bool ShiftControl::Attach()
 
 void ShiftControl::SetupLoadData()
 {
-    if (!mpPhysicsControl)
-        return;
-    const char* lpcComponent = mpPhysicsControl->GetEngineComponentName(
-        BrnSound::Vehicles::VehicleState::E_EXHAUST);
-    if (!lpcComponent)
-        return;
-    const u32 luHash = static_cast<u32>(CgsResource::ID::HashString(
-        reinterpret_cast<const u8*>(lpcComponent)));
-    char lacBundle[64];
-    CgsCore::SPrintf(lacBundle, sizeof(lacBundle), "Engines\\%08x.bundle", luHash);
-    LoadAsset(lacBundle, lpcComponent, BrnSound::Logic::ResourceRegistrar::E_ATTRIBSYS);
+    // DWARF local lacPath (BrnShiftControl.cpp:185) and call list PhysicsControl::GetEngineComponentName (header-inline, its
+    // assert expanded twice in ARTIST 0x826E3788 / 0x826E37D8), EngineControl::GenerateEngineBundlePath: no null tests.
+    char lacPath[64];
+    EngineControl::GenerateEngineBundlePath(mpPhysicsControl->GetEngineComponentName(BrnSound::Vehicles::VehicleState::E_EXHAUST), lacPath);
+    LoadAsset(lacPath, mpPhysicsControl->GetEngineComponentName(BrnSound::Vehicles::VehicleState::E_EXHAUST),
+              BrnSound::Logic::ResourceRegistrar::E_ATTRIBSYS);
 }
-
 void ShiftControl::BeginUpShift(IShiftingActivator* lpShiftingActivator)
 {
     meShift_LFO = E_SHIFT_LFO_NONE;
@@ -414,58 +408,75 @@ void ShiftControl::UpdateGearShiftState(f32 afTimeStep)
     }
 }
 
-void ShiftControl::UpdateParams(f32 afTimeStep)
+void ShiftControl::UpdateParams(f32 lf32TimeStep)
 {
-    if (!mpPhysicsControl)
-        return;
-
-    // ARTIST @0x826F1040 prints the previous gear-shift stage before clearing it.
-    // Player Engine Info is the first arm; the closest AI manager instance is the
-    // independent second arm.
+    // ARTIST 0x826F1040: no mpPhysicsControl test. The debug print (DWARF local lpcDebugOutput :282) is a switch over the
+    // shift stage (PS3 :284 switch, :286..:290 the arms, :300 the print): ARTIST's jump table covers stages 1..7 and
+    // every arm ends in the same three `<<` calls (0x826F1134..0x826F115C), the other stages print nothing.
     if ((KI_DEBUG_PRINT_ENGINE_INFO != 0 && GetStateId() == 1) ||
         (GetStateId() == 2 && GetInstanceId() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX))
     {
-        static const char* const kpcShiftStageText[] =
+        const char* lpcDebugOutput;
+        switch (meShiftStageChanged)
         {
-            "E_SHFT_UP_DISENGAGE\t\t\t\t",
-            "E_SHFT_UP_ENGAGING\t\t\t\t",
-            "E_SHFT_UP_LFO\t\t\t\t\t",
-            "E_SHFT_DOWN_DISENGAGE\t\t\t",
-            "E_SHFT_DOWN_ENGAGING_RISE\t\t",
-            "E_SHFT_DOWN_ENGAGING_FALL\t\t",
-            "E_SHFT_DOWN_ENGAGING_REATTACH\t",
-        };
-        const s32 liStage = static_cast<s32>(meShiftState);
-        if (liStage >= E_SHFT_UP_DISENGAGE &&
-            liStage <= E_SHFT_DOWN_ENGAGING_REATTACH)
-        {
-            BrnSound::Debug::DebugComponent::mLogCombined
-                << "<------------------ " << kpcShiftStageText[liStage - 1]
-                << "-------------------->\n";
+        case E_SHFT_UP_DISENGAGE:
+            lpcDebugOutput = "E_SHFT_UP_DISENGAGE\t\t\t\t";
+            BrnSound::Debug::DebugComponent::mLogCombined << "<------------------ " << lpcDebugOutput << "-------------------->\n";
+            break;
+        case E_SHFT_UP_ENGAGING:
+            lpcDebugOutput = "E_SHFT_UP_ENGAGING\t\t\t\t";
+            BrnSound::Debug::DebugComponent::mLogCombined << "<------------------ " << lpcDebugOutput << "-------------------->\n";
+            break;
+        case E_SHFT_UP_LFO:
+            lpcDebugOutput = "E_SHFT_UP_LFO\t\t\t\t\t";
+            BrnSound::Debug::DebugComponent::mLogCombined << "<------------------ " << lpcDebugOutput << "-------------------->\n";
+            break;
+        case E_SHFT_DOWN_DISENGAGE:
+            lpcDebugOutput = "E_SHFT_DOWN_DISENGAGE\t\t\t";
+            BrnSound::Debug::DebugComponent::mLogCombined << "<------------------ " << lpcDebugOutput << "-------------------->\n";
+            break;
+        case E_SHFT_DOWN_ENGAGING_RISE:
+            lpcDebugOutput = "E_SHFT_DOWN_ENGAGING_RISE\t\t";
+            BrnSound::Debug::DebugComponent::mLogCombined << "<------------------ " << lpcDebugOutput << "-------------------->\n";
+            break;
+        case E_SHFT_DOWN_ENGAGING_FALL:
+            lpcDebugOutput = "E_SHFT_DOWN_ENGAGING_FALL\t\t";
+            BrnSound::Debug::DebugComponent::mLogCombined << "<------------------ " << lpcDebugOutput << "-------------------->\n";
+            break;
+        case E_SHFT_DOWN_ENGAGING_REATTACH:
+            lpcDebugOutput = "E_SHFT_DOWN_ENGAGING_REATTACH\t";
+            BrnSound::Debug::DebugComponent::mLogCombined << "<------------------ " << lpcDebugOutput << "-------------------->\n";
+            break;
+        default:
+            break;
         }
     }
 
+    // PS3 :304 clears the stage, :306 / :307 / :308 the three need flags, one statement each (ARTIST stores 0x58 then 0x40,
+    // 0x41, 0x42 in ascending order, 0x826F1168..0x826F1174).
     meShiftStageChanged = E_SHFT_NONE;
-    mbNeed_ShiftGearSnd = mbNeed_DisengageSnd = mbNeed_EngageSnd = false;
+    mbNeed_ShiftGearSnd = false;
+    mbNeed_DisengageSnd = false;
+    mbNeed_EngageSnd = false;
 
     if (!IsActive())
     {
         const s32 liCurrentGear = mpPhysicsControl->GetPhysicsData().mGear.GetCurrent();
         const s32 liPreviousGear = mpPhysicsControl->GetPhysicsData().mGear.GetPrevious();
-        if (liCurrentGear > liPreviousGear && mpEngineControl)
+        if (liCurrentGear > liPreviousGear)
             BeginUpShift(mpEngineControl);
-        else if (liCurrentGear < liPreviousGear && mpEngineControl)
+        else if (liCurrentGear < liPreviousGear)
             BeginDownShift(mpEngineControl);
     }
 
-    UpdateGearShiftState(afTimeStep);
+    UpdateGearShiftState(lf32TimeStep);
     SetMixerInputValue(0, meShiftState == E_SHFT_UP_DISENGAGE ? 0x7FFF : 0);
     SetMixerInputValue(1, meShiftStageChanged == E_SHFT_UP_ENGAGING ? 0x7FFF : 0);
-    SetMixerInputValue(2, IsDownShifting() ? 0x7FFF : 0);
+    // The false value of mixer input 2 is 1: ARTIST 0x826F128C..0x826F1290 is `(-b & 0x7FFE) + 1`.
+    SetMixerInputValue(2, IsDownShifting() ? 0x7FFF : 1);
     SetMixerInputValue(3, meShiftStageChanged == E_SHFT_DOWN_ENGAGING_RISE ? 0x7FFF : 0);
     SetMixerInputValue(4, meShiftStageChanged == E_SHFT_DOWN_ENGAGING_FALL ? 0x7FFF : 0);
 }
-
 } // namespace Engines
 } // namespace Vehicles
 } // namespace BrnSound

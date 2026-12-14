@@ -76,8 +76,9 @@ struct ShiftControl : public BrnSound::Logic::BrnEffectControl
     }
     bool IsDownShifting() const
     {
-        return meShiftState >= E_SHFT_DOWN_DISENGAGE &&
-               meShiftState <= E_SHFT_DOWN_ENGAGING_REATTACH;
+        // ARTIST 0x826F124C..0x826F126C tests the four stages with a beq chain (4, 5, 6, 7), not a range.
+        return meShiftState == E_SHFT_DOWN_DISENGAGE || meShiftState == E_SHFT_DOWN_ENGAGING_RISE ||
+               meShiftState == E_SHFT_DOWN_ENGAGING_FALL || meShiftState == E_SHFT_DOWN_ENGAGING_REATTACH;
     }
     f32 GetShiftingRPM() const { return mInterpShiftRPM.GetValueFloat(); }
     f32 GetShiftingThrottle() const { return mInterpShiftThrottle.GetValueFloat(); }
