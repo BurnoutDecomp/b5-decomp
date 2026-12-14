@@ -362,10 +362,10 @@ namespace BrnGui
         // icon), consumed byte clear. The clear consumed byte is what makes
         // FBurnMainHudState's first RUNNING frame run the marker refresh even before the
         // world posts its first region change.
-        meChangeDistrictDistrict  = BrnWorld::E_DISTRICT_INVALID;
-        meChangeDistrictCounty    =
+        mCachedDistrictEvent.meDistrict  = BrnWorld::E_DISTRICT_INVALID;
+        mCachedDistrictEvent.meCounty    =
             BrnWorld::WorldRegion::DistrictToCounty(BrnWorld::E_DISTRICT_INVALID);
-        mu8ChangeDistrictConsumed = 0;
+        mCachedDistrictEvent.mu8Consumed = 0;
 
         // ⭐⭐ THE TWO ARRAY COUNTS THE SAT-NAV ICON PATH READS AS **UNSIGNED**.
         // X360 GuiCache::Construct @0x82505860 zeroes both -- `*(this + 40532) = 0` and
@@ -2154,9 +2154,9 @@ namespace BrnGui
             {
                 const BrnGui::GuiEventChangeDistrict* lpChangeDistrict =
                     reinterpret_cast<const BrnGui::GuiEventChangeDistrict*>(lpEvent);
-                meChangeDistrictCounty    = lpChangeDistrict->meCounty;
-                meChangeDistrictDistrict  = lpChangeDistrict->meDistrict;
-                mu8ChangeDistrictConsumed = lpChangeDistrict->mu8Consumed;
+                mCachedDistrictEvent.meCounty    = lpChangeDistrict->meCounty;
+                mCachedDistrictEvent.meDistrict  = lpChangeDistrict->meDistrict;
+                mCachedDistrictEvent.mu8Consumed = lpChangeDistrict->mu8Consumed;
             }
             break;
         // ================================================================================

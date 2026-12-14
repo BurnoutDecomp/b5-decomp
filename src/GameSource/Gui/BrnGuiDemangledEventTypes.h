@@ -295,7 +295,7 @@ namespace BrnGui
         s32 GetEventType() const { return 359; }
     };
     class GuiEventMedalUpdate { public: u8 maData[8]; s32 GetEventType() const { return 307; } };  // id 307 size 8 (raw; size not GuiEvent-shaped)
-    class GuiEventMiniMapSwitch { public: u8 maData[1]; s32 GetEventType() const { return 205; } };  // id 205 size 1 (raw; size not GuiEvent-shaped)
+    class GuiEventMiniMapSwitch { public: union { u8 maData[1]; bool mbVisible; }; s32 GetEventType() const { return 205; } };  // id 205 size 1; DWARF BrnGuiEventTypeDefs.h:2135 mbVisible (maData stays for the GameBridge producers)
     class GuiEventMustFixCarFirst { public: u8 maData[1]; s32 GetEventType() const { return 552; } };  // id 552 size 1 (raw; size not GuiEvent-shaped)
     class GuiEventNetworkLeftGame { public: u8 maData[8]; s32 GetEventType() const { return 273; } };  // id 273 size 8 (raw; size not GuiEvent-shaped)
     // ARTIST 0x823CF4C8 queues the eight rows and live player count as one 456-byte payload.
@@ -392,7 +392,7 @@ namespace BrnGui
         bool mbTelemetryEnable;             // +0x02
     };  // id 125 size 3
     CGS_STATIC_ASSERT((sizeof(GuiEventOnlineAccountSettings) == 3), "GuiEventOnlineAccountSettings is three bytes");
-    class GuiEventOnlineNumFriendsCount { public: u8 maData[4]; s32 GetEventType() const { return 101; } };  // id 101 size 4 (raw; size not GuiEvent-shaped)
+    class GuiEventOnlineNumFriendsCount { public: union { u8 maData[4]; s32 miFriendCount; }; s32 GetEventType() const { return 101; } };  // id 101 size 4; DWARF BrnGuiEventTypeDefs.h:610 miFriendCount (maData stays for the GameBridge producers)
     class GuiEventOnlinePostEventScalps : public CgsGui::GuiEvent<319> { public: u8 maPayload[68]; };  // id 319 size 68 (opaque payload)
     // ARTIST 0x823CF9D0: raw 672-byte payload. DecFIGS supplies member names.
     class GuiEventOnlineReceiveFriendInfo
@@ -405,7 +405,7 @@ namespace BrnGui
         s32 GetEventType() const { return 102; }
     };
     CGS_STATIC_ASSERT((sizeof(GuiEventOnlineReceiveFriendInfo) == 672), "friend batch payload");
-    class GuiEventOnlineTimeout { public: u8 maData[4]; s32 GetEventType() const { return 108; } };  // id 108 size 4 (raw; size not GuiEvent-shaped)
+    class GuiEventOnlineTimeout { public: union { u8 maData[4]; f32 mfTimeLeft; }; s32 GetEventType() const { return 108; } };  // id 108 size 4; DWARF BrnGuiEventTypeDefs.h:649 mfTimeLeft (maData stays for the GameBridge producers)
     class GuiEventPlayerReachedRoadRageTarget { public: u8 maData[1]; s32 GetEventType() const { return 168; } };  // id 168 size 1 (raw; size not GuiEvent-shaped)
     // GuiEventPreRaceMessages159 is the canonical1744-byte raw payload above.
     class GuiEventPrepareForInvite { public: u8 maData[1]; s32 GetEventType() const { return 128; } };  // id 128 size 1 (raw; size not GuiEvent-shaped)
@@ -482,7 +482,7 @@ namespace BrnGui
     // GuiEventRoadRuleEnd (id 336): NO placeholder here -- UPGRADED to the real
     // hand-reconstructed home in BrnGuiEventTypeDefs.h (HUD H2 2026-08-25; named
     // fields, X360-attested). A placeholder must never shadow a real home (C2011).
-    class GuiEventRoadRuleLeave : public CgsGui::GuiEvent<340> { public: u8 maPayload[16]; };  // id 340 size 16 (opaque payload)
+    class GuiEventRoadRuleLeave : public CgsGui::GuiEvent<340> { public: CgsID mRoadId; bool mbChallenge; u8 maPad[7]; };  // id 340 size 16; DWARF BrnGuiEventTypeDefs.h:1209 mRoadId / :1210 mbChallenge (the record is 16 bytes: ARTIST 0x8247F610 reads the id as one `ld`)
     // GuiEventRoadRuleUpdateTargetScores (id 339): NO placeholder here -- UPGRADED to
     // the real hand-reconstructed home in BrnGuiEventTypeDefs.h (HUD H2 2026-08-25).
     // GuiEventRunFsm: NO placeholder here -- the real hand-reconstructed home is
@@ -507,7 +507,7 @@ namespace BrnGui
     class GuiEventScoreboardResponseIndexEvent : public CgsGui::GuiEvent<117> { public: u8 maPayload[316]; };  // id 117 size 316 (opaque payload)
     class GuiEventScoreboardResponseTableEvent : public CgsGui::GuiEvent<119> { public: u8 maPayload[2924]; };  // id 119 size 2924 (opaque payload)
     class GuiEventScoreboardResponseVariationEvent : public CgsGui::GuiEvent<118> { public: u8 maPayload[2052]; };  // id 118 size 2052 (opaque payload)
-    class GuiEventShowFreeburnChallenge { public: u8 maData[8]; s32 GetEventType() const { return 582; } };  // id 582 size 8 (raw; size not GuiEvent-shaped)
+    class GuiEventShowFreeburnChallenge { public: CgsID mChallengeID; s32 GetEventType() const { return 582; } };  // id 582 size 8; DWARF BrnGuiEventTypeDefs.h:5560 mChallengeID
     // DWARF BrnGuiEventTypeDefs.h:1528..1530: GuiEvent<146> on PS3; id 148 on the X360
     // (OutputInternalState<GuiEventShowHideHud> @0x82493C98 `li r11, 0x94`).
     struct GuiEventShowHideHud : public CgsGui::GuiEvent<148>
@@ -596,7 +596,7 @@ namespace BrnGui
     CGS_STATIC_ASSERT((sizeof(GuiEventTickerCustomMessage) == 2072), "ARTIST ticker payload");
     class GuiEventTimeUp { public: u8 maData[1]; s32 GetEventType() const { return 550; } };  // id 550 size 1 (raw; size not GuiEvent-shaped)
     class GuiEventToggleChangeCarMessage { public: u8 maData[1]; s32 GetEventType() const { return 540; } };  // id 540 size 1 (raw; size not GuiEvent-shaped)
-    class GuiEventTogglePictureParadise { public: u8 maData[1]; s32 GetEventType() const { return 222; } };  // id 222 size 1 (raw; size not GuiEvent-shaped)
+    class GuiEventTogglePictureParadise { public: union { u8 maData[1]; bool mbShow; }; s32 GetEventType() const { return 222; } };  // id 222 size 1; DWARF BrnGuiEventTypeDefs.h:2113 mbShow (maData stays for the producers)
     class GuiEventTriggerOnlinePostEvent { public: u8 maData[1]; s32 GetEventType() const { return 320; } };  // id 320 size 1 (raw; size not GuiEvent-shaped)
     class GuiEventUpdateEventCountdown { public: u8 maData[4]; s32 GetEventType() const { return 234; } };  // id 234 size 4 (raw; size not GuiEvent-shaped)
     // [event-starts producer wave 2026-08-27] GuiEventUpdateEventStarts (id 203) has been
@@ -814,7 +814,7 @@ namespace BrnGui
 
         s32 GetEventType() const { return 382; }
     };  // id 382 size 8 (consumer-pinned)
-    class GuiPaybackReceivedEvent { public: u8 maData[4]; s32 GetEventType() const { return 182; } };  // id 182 size 4 (raw; size not GuiEvent-shaped)
+    class GuiPaybackReceivedEvent { public: union { u8 maData[4]; BrnNetwork::EPaybackType meTrickType; }; s32 GetEventType() const { return 182; } };  // id 182 size 4; DWARF BrnGuiEventTypeDefs.h:3862 meTrickType (maData stays for the GameBridge producer)
     class GuiPlayerCarColourResponse { public: u8 maData[8]; s32 GetEventType() const { return 414; } };  // id 414 size 8 (raw; size not GuiEvent-shaped)
     class GuiPlayerEliminatedEvent { public: u8 maData[4]; s32 GetEventType() const { return 450; } };  // id 450 size 4 (raw; size not GuiEvent-shaped)
     // GuiPlayerEngineEvent (id 379 size 4) MOVED OUT 2026-08-25 (hud reveal gate) to
@@ -1049,7 +1049,7 @@ namespace BrnGui
             E_ACTION_HIDDEN   = 3,
         };
 
-        u64 mChallengeID;      // +0x00  highlighted challenge id (CgsID)
+        CgsID mChallengeID;    // +0x00  highlighted challenge id (DWARF BrnGuiEventTypeDefs.h:6550 `CgsID mChallengeID`)
         s32 meAction;  // +0x08  selector/action code (Hide posts 3; Close posts 3 then 1; SelectPrevious posts 2)
         s32 meFreeburnChallengeStyle;           // +0x0C  the challenge STYLE: all three producers fill it from
                                //        BrnResource::ChallengeListEntry::GetChallengeStyle()
@@ -1518,12 +1518,16 @@ namespace BrnGui
     // ShowHideBoostBar 212->214, CustomMatchSearch 250->252, CustomMatchResults 252->254,
     // CustomMatchJoin 253->255, every one matching this header's committed X360 ids -- so this
     // is the same type renumbered. The X360 id wins.
-    struct GuiEventShowHideSatNav
+    // DWARF BrnGuiEventTypeDefs.h:2004 derives it from the empty GuiEvent<N> (X360 id 213): the base adds no bytes (the
+    // static assert below holds sizeof at 12) and is what lets the HUD states hand `&lShowHideSatNav` straight to
+    // SatNavComponent::RecvEvent(const CgsModule::Event*, int) with no cast (ARTIST 0x8247EE24).
+    struct GuiEventShowHideSatNav : public CgsGui::GuiEvent<213>
     {
         enum MapType { E_MAPTYPE_MAIN = 0, E_MAPTYPE_GPS = 1 };   // DWARF :2005
 
-        GuiEventShowHideSatNav()
-            : meMapType(E_MAPTYPE_MAIN), mfFadeTime(0.0f), mbShow(false) {}
+        // DWARF declares no constructor for this record (BrnGuiEventTypeDefs.h:2042..:2044 are bare members, :2015 is
+        // Construct): ARTIST's locals of this type are written only by Construct (0x8247EE04..0x8247EE0C), never by a
+        // default-initialising constructor.
 
         // DWARF :2015 -- the parameter order is (map type, show, fade time) while the payload
         // order is (map type, fade time, show). Keep the DWARF order: call sites read as

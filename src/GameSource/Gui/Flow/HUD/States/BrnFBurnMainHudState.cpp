@@ -754,7 +754,9 @@ namespace BrnGui
             {
             case 6:      // controller input
                 if (mbFriendsList && !GuiCache_FriendsListInputBlocked(mpCache))
-                    mFriendsList.HandleControllerInput(lpiPayload);
+                    // FriendsListComponent::HandleControllerInput takes the pressed-input record (DWARF; ARTIST 0x8247BBF4
+                    // passes the 8-byte copy it made at 0x8247BBC8); this arm still reads the queue payload as words.
+                    mFriendsList.HandleControllerInput(reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpiPayload));
                 break;
             case 79:
                 if (mbFriendsList && GuiCache_FriendsListOverlayActive(mpCache))

@@ -39,6 +39,8 @@
 #include "GameSource/Gui/BrnGuiCache.h"   // BrnGui::GuiCache (the cache pointer + far field)
 #include "GameSource/Gui/Flow/HUD/Components/BrnFriendsListEntry.h" // [friends wave] maEntries[5]
 
+namespace CgsGui { class GuiEventControllerInputPressed; }
+
 namespace BrnGui
 {
     class GuiEventOnlineReceiveFriendInfo;
@@ -191,7 +193,7 @@ namespace BrnGui
         void EndWait();                                                                 // 0x82442FF0
         bool SelectPrevious();                                                          // 0x82441988
         bool SelectNext();                                                              // 0x82441A80
-        void HandleControllerInput(const s32* lpiInput);                                // 0x82443280
+        void HandleControllerInput(const CgsGui::GuiEventControllerInputPressed* lpControllerInput);   // 0x82443280
         void ProcessNewEntryData(const GuiEventOnlineReceiveFriendInfo* lpFriendInfo);                             // 0x824430D0
         void RequestRefreshedData();                                                    // 0x82439248
         void SetTotalFriends(s32 liCount);                                              // 0x824392B8

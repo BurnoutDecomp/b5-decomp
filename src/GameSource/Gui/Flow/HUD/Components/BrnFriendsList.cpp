@@ -1277,14 +1277,14 @@ void FriendsListComponent::HandleTableInteraction(s32 liAction)
 }
 
 // ARTIST 0x82443280.
-void FriendsListComponent::HandleControllerInput(const s32* input)
+void FriendsListComponent::HandleControllerInput(const CgsGui::GuiEventControllerInputPressed* lpControllerInput)
 {
-    CGS_ASSERT_AT(input != 0, "lpControllerInput", CGS_ARTIST_FILE, 849 /* ARTIST 0x824432B8 */);
+    CGS_ASSERT_AT(lpControllerInput != 0, "lpControllerInput", CGS_ARTIST_FILE, 849 /* ARTIST 0x824432B8 */);
     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 856 /* ARTIST 0x824432E0 */);
     // Host diagnostic: one record per GUI press, disabled in normal play.
     if (!mpGuiCache->GetGameplayHudReady() || (meListType == E_LIST_TYPE_FRIENDS && meDataCollectionState != 2)) return;
-    if (meCurrentState == 2 && meBranchState != 0) HandleBranchInteraction(input[1]);
-    else HandleTableInteraction(input[1]);
+    if (meCurrentState == 2 && meBranchState != 0) HandleBranchInteraction(lpControllerInput->miButtonId);
+    else HandleTableInteraction(lpControllerInput->miButtonId);
 }
 
 // ARTIST 0x82442C78.

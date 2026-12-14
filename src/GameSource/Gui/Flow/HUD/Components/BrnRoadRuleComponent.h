@@ -98,7 +98,18 @@ namespace BrnGui
         void Prepare(const char* lpacName, const BrnFlapt::FileRef& lrFile);         // :112
         void Update(f32 lfTimeStep);                                                 // :118
         void UpdateCurrentTime(f32 lfTime);                                          // :123
-        void UpdateCurrentCrash(f32 lfScore, s32 liMultiplier);                      // :129
+        // DWARF :129, header-inline (it has no out-of-line copy; RaceMainHudState::UpdateRunning's DWARF call list names
+        // it). ARTIST 0x8247F5D8..0x8247F5F8 inlines it: the target score is stored every call, and a changed
+        // multiplier is latched together with a +0.01 nudge (0x82002138) so the eased read-out re-renders.
+        void UpdateCurrentCrash(f32 lfScore, s32 liMultiplier)
+        {
+            mfTargetCrashScore = lfScore;
+            if (miCrashMultiplier != liMultiplier)
+            {
+                miCrashMultiplier  = liMultiplier;
+                mfTargetCrashScore = lfScore + 0.0099999998f;   // 0x82002138
+            }
+        }
         void UpdateRoadSignDistances(Vector3 lv3CameraPosition);                     // :133
 
         // @0x82413D78 (this TU, DWARF :138) -- the player left a road: if it is the

@@ -1638,8 +1638,9 @@ CGS_STATIC_ASSERT((sizeof(GuiEventRoadRuleNewRulers) == 8), "AddGuiEvent<GuiEven
 // word), and re-posted by FBurnMainHudState::UpdateRunning's marker refresh with the
 // consumed byte set. The flag word's tested byte is its FIRST byte (BE `lbz` @+8 in the
 // state's post-loop); modelled as a leading u8 so the LE host tests the authored byte.
-// Raw-record form (no GuiEvent base), the committed HudMessageAnalyzer-family recipe.
-class GuiEventChangeDistrict
+// DWARF BrnGuiEventTypeDefs.h derives it from the empty GuiEvent<N> (X360 id 169): the base adds no bytes (sizeof stays 12) and
+// lets the HUD states pass `&lDistrictChange` to GuiCache::RecEvent(const CgsModule::Event*, ...) with no cast.
+class GuiEventChangeDistrict : public CgsGui::GuiEvent<169>
 {
 public:
     s32 meCounty;               // +0x00 BrnWorld::ECounty
@@ -1648,6 +1649,7 @@ public:
     u8  maPad[3];               // +0x09..+0x0B
     s32 GetEventType() const { return 169; }
 };
+CGS_STATIC_ASSERT((sizeof(GuiEventChangeDistrict) == 12), "GuiEventChangeDistrict stays the 12-byte record the cache copies");
 
 // ARTIST 0x823EA810 writes this payload from offset zero. AddGuiEvent at 0x823D1AE0
 // queues the 32 bytes with event ID 311.
@@ -1760,7 +1762,13 @@ public:
         E_ENGINE_ON  = 1
     };
 
-    u8 maData[4];
+    // DWARF BrnGuiEventTypeDefs.h:3994 `EEngineState meNewEngineState`: the record's one word. maData stays as the
+    // byte view the GameBridge producer writes through.
+    union
+    {
+        u8 maData[4];
+        EEngineState meNewEngineState;
+    };
 
     s32 GetEventType() const { return 379; }
 };

@@ -1427,9 +1427,12 @@ namespace BrnGui
         // The district-marker source words (the +0x4FA0 carve): the X360 state reads the
         // three words raw off the cache (@0x8247B660 post-loop); these are the named PC
         // faces of those reads. The write-back goes through RecEvent(169).
-        s32  GetChangeDistrictCounty() const                     { return meChangeDistrictCounty; }
-        s32  GetChangeDistrictDistrict() const                   { return meChangeDistrictDistrict; }
-        bool IsChangeDistrictConsumed() const                    { return mu8ChangeDistrictConsumed != 0; }
+        // DWARF BrnGuiCache.h:746, header-inline: the cached record by value (ARTIST 0x8247FE6C..0x8247FE88 copies its
+        // three words straight out of the cache).
+        GuiEventChangeDistrict GetDistrictEvent() const          { return mCachedDistrictEvent; }
+        s32  GetChangeDistrictCounty() const                     { return mCachedDistrictEvent.meCounty; }
+        s32  GetChangeDistrictDistrict() const                   { return mCachedDistrictEvent.meDistrict; }
+        bool IsChangeDistrictConsumed() const                    { return mCachedDistrictEvent.mu8Consumed != 0; }
 
         // ADDITIVE GROW (BrnCrashNavMap wave J): the gate byte for the friend-selected
         // road-rule score prompts. X360-INLINED as a BYTE load (`lbz r11, 0x4B50(cache)` at
@@ -1804,10 +1807,10 @@ namespace BrnGui
         // valid), then hands the record BACK through RecEvent(169) with the consumed byte
         // set. The console flag word's tested byte is its FIRST byte (BE `lbz` at +20392);
         // modelled as a leading u8 so the LE host tests the same authored byte.
-        s32  meChangeDistrictCounty;                     // +0x4FA0 (20384) BrnWorld::ECounty
-        s32  meChangeDistrictDistrict;                   // +0x4FA4 (20388) BrnWorld::EDistrict
-        u8   mu8ChangeDistrictConsumed;                  // +0x4FA8 (20392) 0 == fresh, 1 == consumed
-        u8   maPad_4FA9[7];                              // +0x4FA9..+0x4FAF
+        // DWARF BrnGuiCache.h:1704 `GuiEventChangeDistrict mCachedDistrictEvent`: the three words are the record's own
+        // members (county +0x4FA0, district +0x4FA4, the consumed byte +0x4FA8).
+        GuiEventChangeDistrict mCachedDistrictEvent;     // +0x4FA0 (20384), 12 bytes
+        u8   maPad_4FAC[4];                              // +0x4FAC..+0x4FAF
         PresetRace maPresetRaces[6];                     // +0x4FB0, 120-byte canonical Race records (ARTIST8250E600)
         s32 miNumPresetRaces;                            // +0x5280 (21120) count of maPresetRaces (GetPresetRace bound)
         // [p0 map-event wave] ADDITIVE CARVE from the 2-byte pad -- the landmark the map

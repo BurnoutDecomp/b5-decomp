@@ -140,7 +140,15 @@ namespace BrnGui
         void SetIconVisibility(bool lbVisible);                           // DWARF :184
         void TriggerStatic();                                             // DWARF :323
         bool IsRoamingFinished();                                         // DWARF :351
-        void ClearIconInfo();                                             // DWARF :303
+        // DWARF :303, header-inline: the PS3 line table expands it inside the HUD states' UpdateRunning at
+        // BrnSatNav.h:305 (the player-info unbind) and :307 (the guarded icon-manager call, whose own header-inline
+        // body is BrnMapIconManager.h's miNumUsedIcons = 0); ARTIST 0x8247E8D4..0x8247E8E4 inlines both.
+        void ClearIconInfo()
+        {
+            mpPlayerInfo = 0;
+            if (mpIconManager != 0)
+                mpIconManager->ClearIconInfo();
+        }
 
     private:
         // [H3b] The freeburn HUD state's per-frame pre-pass writes this component's

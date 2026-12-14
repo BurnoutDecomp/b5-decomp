@@ -1805,99 +1805,178 @@ namespace BrnGui
 
 namespace BrnGui
 {
-    namespace
-    {
-        typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
-
-        // The black-bar / letterbox threshold the case-221 arm compares against
-        // (X360 flt_82002138, read out of the XEX image).
-        const f32 KF_BLACK_BARS_THRESHOLD = 0.0099999998f;
-
-        // 20-byte GuiEvent<465> road-rule crash-score record { 8, 465, 12, 0, f32 } -- the
-        // per-frame post the road-rule tick makes (X360 @0x8248007C..0x824800B8: the payload
-        // pair is stack-built as {0, mfCurrentCrashScore} and copied with one `std`).
-        struct GuiRoadRuleCrashEvent20 : public CgsGui::GuiEvent<465>
-        {
-            s32 miReserved;   // +0x0C (the console's `stw r18` zero)
-            f32 mfCrashScore; // +0x10
-            explicit GuiRoadRuleCrashEvent20(f32 lfCrashScore)
-                : miReserved(0), mfCrashScore(lfCrashScore) {}
-            GuiRoadRuleCrashEvent20() {}
-        };
-
-    }
-
     // =======================================================================
     //  UpdateRunning  @ 0x8247E898 -- the RUNNING per-frame event dispatch + tick tail
     // =======================================================================
+    // The locals are DWARF's (_compile/BrnGuiHUDUnity.cpp, UpdateRunning, cpp:697..:1605): lpEvent / liEventSize /
+    // liEventId at :697..:699, then one typed pointer per arm. The queue is read through mpInGuiEventQueue at every use,
+    // with no null guard (ARTIST 0x8247E8B8 calls GetFirstEvent straight away). The arms follow the order of the PS3
+    // line table (ps3_lineinfo_extract.py, BrnRaceMainHudState.cpp:716..:1478), which agrees with ARTIST's own layout:
+    // the jump-table bodies of 0x8247ED78..0x8247F2C0 (ids <= 234), 0x8247F508..0x8247F81C (ids 239..379) and
+    // 0x8247FB6C..0x8247FD70 (ids >= 382) each sit in that source order.
     void RaceMainHudState::UpdateRunning()
     {
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-        if (lpInQueue == 0)
-            return;
+        const CgsModule::Event* lpEvent;   // :697
+        s32 liEventSize;                   // :698
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);   // :699
 
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-
-        // X360 head @0x8247E8C0..0x8247E8E4 -- the per-frame sat-nav pre-pass. Both words are
-        // INSIDE the component: its player-info binding (component +0x130 == state +0x7D0)
-        // and, through its icon manager (component +0x254 == state +0x8F4), the manager's
-        // used-icon count (+0x990). The event pump repopulates both during this same frame.
-        // ⚠ PAIRED EDIT: needs `friend struct RaceMainHudState;` beside the existing
-        // `friend struct FBurnMainHudState;` in BrnSatNavComponent.h:150 and
-        // BrnMapIconManager.h:254 -- the freeburn HUD makes the identical pair of stores.
+        // X360 head @0x8247E8CC..0x8247E8E4 -- the per-frame sat-nav pre-pass: SatNavComponent::ClearIconInfo, header-inline
+        // (BrnSatNav.h:303; PS3 line table BrnSatNav.h:305 / :307 and BrnMapIconManager.h:537).
         if (mbSatNav)
-        {
-            mSatNavComponent.mpPlayerInfo = 0;
-            if (mSatNavComponent.mpIconManager != 0)
-                mSatNavComponent.mpIconManager->miNumUsedIcons = 0;
-        }
+            mSatNavComponent.ClearIconInfo();
 
-        for (; lpEvent != 0;
-             liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        while (lpEvent != 0)
         {
-            const s32* lpiPayload = reinterpret_cast<const s32*>(lpEvent);
             switch (liEventId)
             {
+            case 154:
+                if (mbHudMessages)
+                    mHudMessageComponent.AddMessage(lpEvent);                  // @0x8247ED8C
+                break;
+            case 156:
+                if (mbHudMessages)
+                    mHudMessageComponent.TerminateMessages();                  // @0x8247EDA4
+                break;
+            case 177:   // GuiDirtyTrickNewEvent
+                if (mbPaybackComponent)
+                {
+                    // DWARF cpp:743; ARTIST 0x8247EDBC / 0x8247EDC0 read the victim at 4(r29) and the trick type at 8(r29).
+                    const GuiDirtyTrickNewEvent* lpDirtyTrickNewEvent =
+                        reinterpret_cast<const GuiDirtyTrickNewEvent*>(lpEvent);
+                    mPaybackComponent.BeginAwardAnimation(lpDirtyTrickNewEvent->meTrickType,
+                                                          lpDirtyTrickNewEvent->meVictimActiveRaceCarIndex);
+                }
+                break;
+            case 179:
+            case 180:
+                if (mbPaybackComponent)
+                    mPaybackComponent.BecomeInvisible();                       // @0x8247EDDC
+                break;
+            case 199:
+            case 200:
+                UpdateSatNav(lpEvent, liEventId);                              // @0x8247EDF0
+                break;
+            case 234:
+                UpdateEventCountdown(lpEvent);                                 // @0x8247F2C8
+                break;
+            case 205:   // GuiEventMiniMapSwitch -> the satnav show / hide record + the satnav mirror
+            {
+                // DWARF cpp:777; ARTIST 0x8247EDF8 reads the visible byte at 0(r29).
+                const GuiEventMiniMapSwitch* lpMiniMapSwitch = reinterpret_cast<const GuiEventMiniMapSwitch*>(lpEvent);
+                GuiEventShowHideSatNav lShowHideSatNav;   // :780
+                lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, lpMiniMapSwitch->mbVisible, 0.0f);
+                mpStateInterface->OutputViewState(lShowHideSatNav);
+                if (mbSatNav)
+                {
+                    mSatNavComponent.RecvEvent(&lShowHideSatNav, 213);
+                }
+                break;
+            }
+            case 206:
+                ProcessBoostInfo(lpEvent);                                     // @0x8247EE3C
+                break;
+            case 108:
+                if (mbOnlineTimeoutTimer)
+                {
+                    // DWARF cpp:806; ARTIST 0x8247EE54 loads the time with `lfs f1, 0(r29)`.
+                    const GuiEventOnlineTimeout* lpTimeoutEvent = reinterpret_cast<const GuiEventOnlineTimeout*>(lpEvent);
+                    mOnlineTimeoutTimer.SetTime(lpTimeoutEvent->mfTimeLeft);
+                }
+                break;
+            case 239:
+                if (mbPlayerPositionTable)
+                {
+                    // DWARF cpp:816; ARTIST 0x8247F514 passes the record cursor itself in r4.
+                    const GuiEventRaceDistanceRemaining* lpDistanceLeft =
+                        reinterpret_cast<const GuiEventRaceDistanceRemaining*>(lpEvent);
+                    mPlayerPositionTable.UpdatePositionDetails(lpDistanceLeft);
+                }
+                break;
+            case 218:
+            case 364: case 365: case 367: case 368:
+            case 382: case 383: case 384: case 385: case 386: case 387:
+            case 388: case 389: case 390: case 391: case 394:
+            case 400: case 401:
+                // X360 0x8247FB6C -- the whole boost-message event family routes through the
+                // manager with the LIVE event id. Note there is NO mbBoostMessages gate here;
+                // only the per-frame Update below is gated.
+                CGS_ASSERT_AT(mpCache != 0, "mpCache != NULL", CGS_ARTIST_FILE, 839);   // cpp:839 (non-gating)
+                mBoostMessageManager.RecvEvent(lpEvent, liEventId, mpCache);
+                break;
+            case 583:
+                if (mbFreeburnChallengeTicker)
+                    StartFreeburnChallengeNotActiveTicker();                   // @0x8247FBB8
+                break;
+            case 584:
+                // The 16-byte {2,536,12}+{0,1} record on channel 40: OutputGuiEvent<GuiEventTickerClearMessages>.
+                if (mbFreeburnChallengeTicker)
+                {
+                    GuiEventTickerClearMessages lClearTicker;                  // :859
+                    lClearTicker.mbForceFadeOut = false;
+                    lClearTicker.mbDeleteChallengeMessages = true;
+                    mpStateInterface->OutputGuiEvent(lClearTicker);
+                }
+                break;
+            case 582:
+                if (mbFreeburnChallengeSelector)
+                {
+                    mChallengeSelectorComponent.SetAvailableChallenges(mpCache->miTotalNumberPlayers);
+                    if (mChallengeSelectorComponent.GetAvailableChallengeCount() > 0)
+                    {
+                        // DWARF cpp:886; ARTIST 0x8247FC3C reads the challenge id with `ld r4, 0(r29)`.
+                        const GuiEventShowFreeburnChallenge* lpShowChallengeSelectorEvent =
+                            reinterpret_cast<const GuiEventShowFreeburnChallenge*>(lpEvent);
+                        CGS_ASSERT_AT(lpShowChallengeSelectorEvent != 0, "lpShowChallengeSelectorEvent", CGS_ARTIST_FILE, 887);   // cpp:887 (non-gating)
+                        mChallengeSelectorComponent.Show();
+                        // A zero id selects the first available challenge instead (the PS3 line table calls
+                        // SelectAvailableChallenge at :897 ahead of SelectAvailableChallengeByID at :902).
+                        if (lpShowChallengeSelectorEvent->mChallengeID == 0)
+                            mChallengeSelectorComponent.SelectAvailableChallenge(0, true);
+                        else
+                            mChallengeSelectorComponent.SelectAvailableChallengeByID(
+                                lpShowChallengeSelectorEvent->mChallengeID, true);
+                    }
+                }
+                break;
             case 6:      // controller input pressed
+            {
+                // DWARF cpp:911; ARTIST 0x8247EE84 reads the button at 4(r29) (the queue hands out the payload).
+                const CgsGui::GuiEventControllerInputPressed* lpPressedEvent =
+                    reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
                 if (mbFriendsList)
                 {
-                    mFriendsList.HandleControllerInput(lpiPayload);
+                    mFriendsList.HandleControllerInput(lpPressedEvent);
                 }
-                if (mbBurnoutSkillz && lpiPayload[1] == 38 &&
+                if (mbBurnoutSkillz && lpPressedEvent->miButtonId == 38 &&
                     !mpCache->IsFriendsListOpen())
                 {
-                    // No DWARF local at this site (the PS3 unit has no such post); the type is the tag the id's
-                    // PS3 neighbour GuiEvent<528> names, at the +15 offset of ids 541..575.
-                    GuiNewBurnoutSkillzSelectNextCategory lSelectNextSkillzCategory;
-                    mpStateInterface->OutputGuiEvent(lSelectNextSkillzCategory);
-                    GuiEventRoadRuleModeRequest lModeRequest;
-                    lModeRequest.mbRoadRulesOn = false;
-                    lModeRequest.meNewMode = BrnStreetData::E_SCORE_TYPE_TIME;
+                    // No PS3 line posts the pair by name (the PS3 unit has no such post); the types are the tags the ids'
+                    // PS3 neighbours GuiEvent<528> / <326> name, at the +15 / 0 offsets of ids 541..575.
+                    GuiNewBurnoutSkillzSelectNextCategory lNextCategory;           // :923
+                    mpStateInterface->OutputGuiEvent(lNextCategory);
+                    GuiEventRoadRuleModeRequest lRoadRuleOffRequest;               // :926
+                    lRoadRuleOffRequest.mbRoadRulesOn = false;
+                    lRoadRuleOffRequest.meNewMode = BrnStreetData::E_SCORE_TYPE_TIME;
                     typedef CgsGui::GuiEventOut<GuiEventRoadRuleModeRequest> RoadRuleModeOutRecord;
                     CGS_STATIC_ASSERT((sizeof(RoadRuleModeOutRecord) == 20),
                                   "ARTIST channel-40 event 326 is {8,326,12}+8");
-                    mpStateInterface->OutputGuiEvent(lModeRequest);
+                    mpStateInterface->OutputGuiEvent(lRoadRuleOffRequest);
                 }
                 if (mbFreeburnChallengeButtonStart)
-                    mChallengeComponent.HandleButtonPress(lpiPayload[1]);
+                    mChallengeComponent.HandleButtonPress(lpPressedEvent->miButtonId);   // :935
                 {
-                    // X360 @0x8247EFB4: `lwz r11, 4(GetFreeburnChallengeManager(mpCache))`
-                    // tested against 3 and 4 -- the manager's own IsRunning/IsShowingResults
-                    // pair, folded inline by the compiler.
-                    const FreeburnChallengeManager* lpManager =
-                        mpCache->GetFreeburnChallengeManager();
-                    const bool lbChallengeLive =
-                        lpManager != 0 && (lpManager->IsRunning() || lpManager->IsShowingResults());
-                    if (lbChallengeLive && !mpCache->IsFriendsListOpen() &&
-                        lpiPayload[1] == 38)
+                    // X360 @0x8247EF04: `lwz r11, 4(GetFreeburnChallengeManager(mpCache))` tested against 3 and 4 --
+                    // the manager's own IsStarted (IsRunning || IsShowingResults), folded inline.
+                    const FreeburnChallengeManager* lpChallengeManager =
+                        mpCache->GetFreeburnChallengeManager();   // :938
+                    if (lpChallengeManager->IsStarted() && !mpCache->IsFriendsListOpen() &&
+                        lpPressedEvent->miButtonId == 38)
                     {
-                        GuiFreeburnChallengeTargetSelectNextCategory lSelectNextChallengeTarget;   // PS3 GuiEvent<529>, as above
-                        mpStateInterface->OutputGuiEvent(lSelectNextChallengeTarget);
+                        GuiFreeburnChallengeTargetSelectNextCategory lSelectNextEvent;   // :943 (PS3 GuiEvent<529>)
+                        mpStateInterface->OutputGuiEvent(lSelectNextEvent);
                     }
                 }
-                if (lpiPayload[1] == 53)
+                if (lpPressedEvent->miButtonId == 53)
                 {
                     // The sat-nav zoom toggle, live only in E_MODE_ONLINE_BURNING_HOME_RUN(13).
                     if (mpCache->GetGameMode() == 13)
@@ -1909,203 +1988,53 @@ namespace BrnGui
                     }
                 }
                 break;
+            }
             case 7:      // controller input released
+            {
+                // DWARF cpp:953; ARTIST 0x8247EFD0 reads the button at 4(r29).
+                const CgsGui::GuiEventControllerInputReleased* lpReleasedEvent =
+                    reinterpret_cast<const CgsGui::GuiEventControllerInputReleased*>(lpEvent);
                 if (mbFreeburnChallengeButtonStart)
-                    mChallengeComponent.HandleButtonRelease(lpiPayload[1]);
-                break;
-            case 94:
-                if (mbFriendsList)
-                    mFriendsListChangeIcon.Hide();
-                break;
-            case 95:
-                if (mbFriendsList)
-                {
-                    mFriendsList.EndWait();
-                }
-                break;
-            case 101:
-                if (mbFriendsList)
-                    mFriendsList.SetTotalFriends(lpiPayload[0]);
-                break;
-            case 102:
-                if (mbFriendsList)
-                {
-                    mFriendsList.ProcessNewEntryData(reinterpret_cast<const GuiEventOnlineReceiveFriendInfo*>(lpEvent));
-                }
-                break;
-            case 103:
-                if (mbFriendsList)
-                    mFriendsList.RequestRefreshedData();
-                break;
-            case 104:
-                if (mbFriendsList && mpCache->IsOnlineStartInProgress() &&
-                    mpCache->IsLocalPlayerHost())
-                {
-                    mFriendsList.ReshowShortcuts();
-                }
-                break;
-            case 106:
-                if (mbFriendsList && !mpCache->IsFriendsListOpen())
-                    mFriendsListChangeIcon.AnimateIn();
-                break;
-            case 108:
-                if (mbOnlineTimeoutTimer)
-                    mOnlineTimeoutTimer.SetTime(*reinterpret_cast<const f32*>(lpEvent));
-                break;
-            case 154:
-                if (mbHudMessages)
-                    mHudMessageComponent.AddMessage(lpEvent);
-                break;
-            case 156:
-                if (mbHudMessages)
-                    mHudMessageComponent.TerminateMessages();
-                break;
-            case 177:   // GuiDirtyTrickNewEvent: the trick type and the victim's race-car index
-                if (mbPaybackComponent)
-                {
-                    const GuiDirtyTrickNewEvent* lpTrick =
-                        reinterpret_cast<const GuiDirtyTrickNewEvent*>(lpEvent);
-                    mPaybackComponent.BeginAwardAnimation(lpTrick->meTrickType,
-                                                          lpTrick->meVictimActiveRaceCarIndex);
-                }
-                break;
-            case 179:
-            case 180:
-                if (mbPaybackComponent)
-                {
-                    mPaybackComponent.BecomeInvisible();
-                }
-                break;
-            case 182:   // hide the event HUD
-            {
-                mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "invisible", false);
-                mGeneralTransitionComponentFlapt.Run("invisible");
-                if (lpiPayload[0] != 1)
-                {
-                    GuiEventShowHideBoostBar lBoostBar;
-                    lBoostBar.mbShow = false;
-                    mpStateInterface->OutputViewState(lBoostBar);
-                }
+                    mChallengeComponent.HandleButtonRelease(lpReleasedEvent->miButtonId);   // :954
                 break;
             }
-            case 183:   // show the event HUD
-            {
-                mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "visible", false);
-                mGeneralTransitionComponentFlapt.Run("visible");
-                GuiEventShowHideBoostBar lBoostBar;
-                lBoostBar.mbShow = true;
-                mpStateInterface->OutputViewState(lBoostBar);
-                break;
-            }
-            case 199:
-            case 200:
-                UpdateSatNav(lpEvent, liEventId);
-                break;
-            case 205:   // show/hide satnav passthrough: view record + the satnav mirror
-            {
-                GuiEventShowHideSatNav lShowHide;
-                lShowHide.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS,
-                                    *reinterpret_cast<const u8*>(lpEvent) != 0, 0.0f);
-                mpStateInterface->OutputViewState(lShowHide);
-                if (mbSatNav)
-                {
-                    mSatNavComponent.RecvEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lShowHide), 213);
-                }
-                break;
-            }
-            case 206:
-                ProcessBoostInfo(lpEvent);
-                break;
-            case 221:   // the black-bars / letterbox amount (f32)
-            {
-                // X360 @0x8247F1B0: the whole arm is gated on NOT being in an event.
-                if (!mpCache->IsEventPreparedForModeStart())
-                {
-                    const f32 lfBlackBars = *reinterpret_cast<const f32*>(lpEvent);
-                    if (mfBlackBarsCurrentValue != lfBlackBars)
-                    {
-                        u8 lu8Show;
-                        if (lfBlackBars >= KF_BLACK_BARS_THRESHOLD)
-                        {
-                            mGeneralTransitionComponentApt.AddOutputAptViewState(
-                                "apt_Transition", "invisible", false);
-                            mGeneralTransitionComponentFlapt.Run("invisible");
-                            GuiEventShowHideBoostBar lBoostBar;
-                            lBoostBar.mbShow = false;
-                            mpStateInterface->OutputViewState(lBoostBar);
-                            lu8Show = 0;
-                        }
-                        else
-                        {
-                            mGeneralTransitionComponentApt.AddOutputAptViewState(
-                                "apt_Transition", "visible", false);
-                            mGeneralTransitionComponentFlapt.Run("visible");
-                            GuiEventShowHideBoostBar lBoostBar;
-                            lBoostBar.mbShow = true;
-                            mpStateInterface->OutputViewState(lBoostBar);
-                            lu8Show = 1;
-                        }
-                        GuiEventShowHideSatNav lShowHide;
-                        lShowHide.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS,
-                                            lu8Show != 0, 0.0f);
-                        mpStateInterface->OutputViewState(lShowHide);
-                        mpStateInterface->OutputInternalState(lShowHide);
-                        if (mbSatNav)
-                        {
-                            mSatNavComponent.RecvEvent(
-                                reinterpret_cast<const CgsModule::Event*>(&lShowHide), 213);
-                        }
-                        mfBlackBarsCurrentValue = *reinterpret_cast<const f32*>(lpEvent);
-                    }
-                }
-                break;
-            }
-            case 222:   // the PP toggle
-                if (mbB5Ident)
-                {
-                    CGS_ASSERT_AT(lpEvent != 0, "lpPPToggle", CGS_ARTIST_FILE, 1301);   // cpp:1301 (non-gating)
-                    if (lpiPayload[0] == 1)
-                        mIdentAnimator.Run("transIn");
-                    else
-                        mIdentAnimator.Run("invisible");
-                }
-                break;
             case 226:
                 {
-                    GuiViewEventFontRotateDefault lEvent;
+                    GuiViewEventFontRotateDefault lEvent;                      // :967
                     mpStateInterface->OutputViewState(lEvent);
                 }
                 break;
             case 227:
                 {
-                    GuiViewEventFontEffectRotateDefault lEvent;
+                    GuiViewEventFontEffectRotateDefault lEvent;                // :974
                     mpStateInterface->OutputViewState(lEvent);
-                }
-                break;
-            case 234:
-                UpdateEventCountdown(lpEvent);
-                break;
-            case 239:
-                if (mbPlayerPositionTable)
-                    mPlayerPositionTable.UpdatePositionDetails(
-                        reinterpret_cast<const GuiEventRaceDistanceRemaining*>(lpEvent));
-                break;
-            case 325:
-                if (mbMugShotComponent)
-                {
-                    HandleMugshotEvent(reinterpret_cast<const GuiMugshotControlEvent*>(lpEvent));
                 }
                 break;
             case 333:   // GuiEventRoadRuleEnter
                 if (mbRoadRuleComponent)
-                    mRoadRuleComponent.HandleEnterRoadEvent(
-                        reinterpret_cast<const GuiEventRoadRuleEnter*>(lpEvent));
+                {
+                    // DWARF cpp:993; ARTIST 0x8247F530 passes the record cursor in r4.
+                    const GuiEventRoadRuleEnter* lpRREvent = reinterpret_cast<const GuiEventRoadRuleEnter*>(lpEvent);
+                    mRoadRuleComponent.HandleEnterRoadEvent(lpRREvent);
+                }
+                break;
+            case 339:   // GuiEventRoadRuleUpdateTargetScores
+                if (mbRoadRuleComponent)
+                {
+                    // DWARF cpp:1003; ARTIST 0x8247F54C tests the cursor, 0x8247F56C passes it in r4.
+                    const GuiEventRoadRuleUpdateTargetScores* lpRRTargetUpdate =
+                        reinterpret_cast<const GuiEventRoadRuleUpdateTargetScores*>(lpEvent);
+                    CGS_ASSERT_AT(lpRRTargetUpdate != 0, "lpRRTargetUpdate", CGS_ARTIST_FILE, 1018);   // cpp:1018 (non-gating)
+                    mRoadRuleComponent.HandleRoadRuleTargetUpdate(lpRRTargetUpdate);
+                }
                 break;
             case 335:   // road-rule begin { ScoreType }
                 if (mbRoadRuleComponent)
-                    mRoadRuleComponent.HandleRoadRuleBegin(
-                        static_cast<BrnStreetData::ScoreType>(lpiPayload[0]));
+                {
+                    // DWARF cpp:1017; ARTIST 0x8247F58C reads the score type at 0(r29).
+                    const GuiEventRoadRuleBegin* lpRRBeginEvent = reinterpret_cast<const GuiEventRoadRuleBegin*>(lpEvent);
+                    mRoadRuleComponent.HandleRoadRuleBegin(lpRRBeginEvent->meRuleType);
+                }
                 mbBounceBoostPromptNeeded = false;   // X360: the store is OUTSIDE the gate
                 break;
             case 336:   // GuiEventRoadRuleEnd
@@ -2114,41 +2043,23 @@ namespace BrnGui
                         reinterpret_cast<const GuiEventRoadRuleEnd*>(lpEvent));
                 mbBounceBoostPromptNeeded = false;
                 break;
-            case 338:   // rule-time update { f32 time, .., f32 crashTarget, s32 multiplier }
+            case 338:   // rule-time update
                 if (mbRoadRuleComponent)
                 {
-                    const f32* lpfPayload = reinterpret_cast<const f32*>(lpEvent);
-                    mRoadRuleComponent.UpdateCurrentTime(lpfPayload[0]);
-                    // X360 @0x8247F55C..: the crash-target pair rides the same record; a
-                    // changed multiplier nudges the target by +0.01 so the eased readout
-                    // re-renders. This is RoadRuleComponent::UpdateCurrentCrash inlined --
-                    // it is spelled as the two named stores because that method has no body
-                    // in the tree, exactly as BrnFBurnMainHudState.cpp:1050 spells it.
-                    // ⚠ PAIRED EDIT: needs `friend struct RaceMainHudState;` beside
-                    // `friend struct FBurnMainHudState;` at BrnRoadRuleComponent.h:51.
-                    const s32 liNewMultiplier = lpiPayload[4];
-                    mRoadRuleComponent.mfTargetCrashScore = lpfPayload[3];
-                    if (mRoadRuleComponent.miCrashMultiplier != liNewMultiplier)
-                    {
-                        mRoadRuleComponent.miCrashMultiplier  = liNewMultiplier;
-                        mRoadRuleComponent.mfTargetCrashScore = lpfPayload[3] + KF_BLACK_BARS_THRESHOLD;
-                    }
-                }
-                break;
-            case 339:   // GuiEventRoadRuleUpdateTargetScores
-                if (mbRoadRuleComponent)
-                {
-                    CGS_ASSERT_AT(lpEvent != 0, "lpRRTargetUpdate", CGS_ARTIST_FILE, 1018);   // cpp:1018 (non-gating)
-                    mRoadRuleComponent.HandleRoadRuleTargetUpdate(
-                        reinterpret_cast<const GuiEventRoadRuleUpdateTargetScores*>(lpEvent));
+                    // DWARF cpp:1041; ARTIST 0x8247F5CC / 0x8247F5D8 / 0x8247F5E0 read the time at 0, the multiplier at
+                    // 0x10 and the crash score at 0xC of the record.
+                    const GuiEventRoadRuleUpdate* lpRREvent = reinterpret_cast<const GuiEventRoadRuleUpdate*>(lpEvent);
+                    mRoadRuleComponent.UpdateCurrentTime(lpRREvent->mfCurrentTimeElapsed);
+                    mRoadRuleComponent.UpdateCurrentCrash(lpRREvent->mfCurrentCrash, lpRREvent->miCrashMultiplier);
                 }
                 break;
             case 340:   // road-rule leave { CgsID }
-                // Hazard 4: the asm is `addi r3,r31,0x5F60 ; ld r4,0(r29)` -- ONE 64-bit
-                // payload load, not the two s32s Hex-Rays renders.
                 if (mbRoadRuleComponent)
-                    mRoadRuleComponent.HandleLeaveRoadEvent(
-                        *reinterpret_cast<const CgsID*>(lpEvent));
+                {
+                    // DWARF cpp:1052; ARTIST 0x8247F610 loads the road id with one `ld r4, 0(r29)`.
+                    const GuiEventRoadRuleLeave* lpRREvent = reinterpret_cast<const GuiEventRoadRuleLeave*>(lpEvent);
+                    mRoadRuleComponent.HandleLeaveRoadEvent(lpRREvent->mRoadId);
+                }
                 mbBounceBoostPromptNeeded = false;
                 break;
             case 341:   // GuiEventRoadRuleUpcomingRoads
@@ -2158,98 +2069,196 @@ namespace BrnGui
                 break;
             case 343:   // road-rule mode change { EActiveRoadRule }
                 if (mbRoadRuleComponent)
-                    mRoadRuleComponent.SwitchModes(
-                        static_cast<BrnGameState::EActiveRoadRule>(lpiPayload[0]));
+                {
+                    // DWARF cpp:1073; ARTIST 0x8247F64C reads the rule at 0(r29).
+                    const GuiEventRoadRuleChangeMode* lpRRChangeMode =
+                        reinterpret_cast<const GuiEventRoadRuleChangeMode*>(lpEvent);
+                    mRoadRuleComponent.SwitchModes(lpRRChangeMode->meScoreType);
+                }
+                break;
+            case 101:
+                if (mbFriendsList)
+                {
+                    // DWARF cpp:1083; ARTIST 0x8247F044 reads the count at 0(r29).
+                    const GuiEventOnlineNumFriendsCount* lpFriendCount =
+                        reinterpret_cast<const GuiEventOnlineNumFriendsCount*>(lpEvent);
+                    mFriendsList.SetTotalFriends(lpFriendCount->miFriendCount);
+                }
+                break;
+            case 103:
+                if (mbFriendsList)
+                    mFriendsList.RequestRefreshedData();                       // @0x8247F060
+                break;
+            case 104:
+                if (mbFriendsList && mpCache->IsOnlineStartInProgress() &&
+                    mpCache->IsLocalPlayerHost())
+                {
+                    mFriendsList.ReshowShortcuts();                            // @0x8247F094
+                }
+                break;
+            case 102:
+                if (mbFriendsList)
+                {
+                    mFriendsList.ProcessNewEntryData(reinterpret_cast<const GuiEventOnlineReceiveFriendInfo*>(lpEvent));
+                }
+                break;
+            case 94:
+                if (mbFriendsList)
+                    mFriendsListChangeIcon.Hide();                             // @0x8247F0C8
+                break;
+            case 95:
+                if (mbFriendsList)
+                {
+                    mFriendsList.EndWait();                                    // @0x8247F0E0
+                }
+                break;
+            case 106:
+                if (mbFriendsList && !mpCache->IsFriendsListOpen())
+                    mFriendsListChangeIcon.AnimateIn();                        // @0x8247F110
+                break;
+            case 325:
+                if (mbMugShotComponent)
+                {
+                    HandleMugshotEvent(reinterpret_cast<const GuiMugshotControlEvent*>(lpEvent));
+                }
                 break;
             case 379:   // the HUD transin / transout pair (player engine state)
             {
-                CGS_ASSERT_AT(static_cast<u32>(lpiPayload[0]) < 2u,
-                           "( GuiPlayerEngineEvent::E_ENGINE_OFF == lpEngineChange->meNewEngineState )"
-                           " || ( GuiPlayerEngineEvent::E_ENGINE_ON == lpEngineChange->meNewEngineState )", CGS_ARTIST_FILE, 1159);   // cpp:1159
-                GuiEventShowHideSatNav lShowHide;
-                if (lpiPayload[0] == 0)
+                // DWARF cpp:1142; ARTIST 0x8247F674 reads the engine state at 0(r29).
+                const GuiPlayerEngineEvent* lpEngineChange = reinterpret_cast<const GuiPlayerEngineEvent*>(lpEvent);
+                GuiEventShowHideSatNav lShowHideSatNav;   // :1143
+                CGS_ASSERT_AT(lpEngineChange->meNewEngineState == GuiPlayerEngineEvent::E_ENGINE_OFF ||
+                              lpEngineChange->meNewEngineState == GuiPlayerEngineEvent::E_ENGINE_ON,
+                              "( GuiPlayerEngineEvent::E_ENGINE_OFF == lpEngineChange->meNewEngineState )"
+                              " || ( GuiPlayerEngineEvent::E_ENGINE_ON == lpEngineChange->meNewEngineState )",
+                              CGS_ARTIST_FILE, 1159);   // cpp:1159
+                if (lpEngineChange->meNewEngineState == GuiPlayerEngineEvent::E_ENGINE_OFF)
                 {
-                    mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "transout", false);
+                    mGeneralTransitionComponentApt.Run("transout");
                     mGeneralTransitionComponentFlapt.Run("transout");
                     {
-                        GuiEventShowHideBoostBar lShowHideBoostBar;
+                        GuiEventShowHideBoostBar lShowHideBoostBar;   // :1157
                         lShowHideBoostBar.mbShow = false;
                         mpStateInterface->OutputViewState(lShowHideBoostBar);
                     }
-                    lShowHide.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
-                    mpStateInterface->OutputViewState(lShowHide);
-                    mpStateInterface->OutputInternalState(lShowHide);
+                    lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
+                    mpStateInterface->OutputViewState(lShowHideSatNav);
+                    mpStateInterface->OutputInternalState(lShowHideSatNav);
                 }
-                else if (lpiPayload[0] == 1)
+                else if (lpEngineChange->meNewEngineState == GuiPlayerEngineEvent::E_ENGINE_ON)
                 {
-                    mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "transin", false);
+                    mGeneralTransitionComponentApt.Run("transin");
                     mGeneralTransitionComponentFlapt.Run("transin");
                     {
-                        GuiEventShowHideBoostBar lShowHideBoostBar;
+                        GuiEventShowHideBoostBar lShowHideBoostBar;   // :1177
                         lShowHideBoostBar.mbShow = true;
                         mpStateInterface->OutputViewState(lShowHideBoostBar);
                     }
-                    lShowHide.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, true, 0.0f);
-                    mpStateInterface->OutputViewState(lShowHide);
-                    mpStateInterface->OutputInternalState(lShowHide);
+                    lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, true, 0.0f);
+                    mpStateInterface->OutputViewState(lShowHideSatNav);
+                    mpStateInterface->OutputInternalState(lShowHideSatNav);
                 }
-                // X360 @0x8247F318: the satnav mirror is OUTSIDE the if/else.
+                // X360 @0x8247F7FC: the satnav mirror is OUTSIDE the if/else.
                 if (mbSatNav)
                 {
-                    mSatNavComponent.RecvEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lShowHide), 213);
+                    mSatNavComponent.RecvEvent(&lShowHideSatNav, 213);
                 }
                 break;
             }
-            case 218:
-            case 364: case 365: case 367: case 368:
-            case 382: case 383: case 384: case 385: case 386: case 387:
-            case 388: case 389: case 390: case 391: case 394:
-            case 400: case 401:
-                // X360 LABEL_120 -- the whole boost-message event family routes through the
-                // manager with the LIVE event id. Note there is NO mbBoostMessages gate here;
-                // only the per-frame Update below is gated.
-                CGS_ASSERT_AT(mpCache != 0, "mpCache != NULL", CGS_ARTIST_FILE, 839);   // cpp:839 (non-gating)
-                mBoostMessageManager.RecvEvent(lpEvent, liEventId, mpCache);
-                break;
-            case 398:
-                mbBounceBoostPromptNeeded = (lpiPayload[0] != 0);
-                break;
-            case 573:   // GuiChallengeSelectedEvent: the selector action picks the arm
+            case 221:   // the black-bars / letterbox amount (f32)
             {
-                // The selector gate (+0x166) is cleared on every UpdateSetupState path, so on
-                // the console these five selector arms never pass their gate.
-                const GuiChallengeSelectedEvent* lpSelected =
-                    reinterpret_cast<const GuiChallengeSelectedEvent*>(lpEvent);
-                switch (lpSelected->meAction)
+                // X360 @0x8247F118: the whole arm is gated on NOT being in an event.
+                if (!mpCache->IsEventPreparedForModeStart())
                 {
-                case 0:
-                case 1:
-                    break;
-                case 2:
-                    if (mbFreeburnChallengeSelector)
+                    // DWARF cpp:1227; ARTIST 0x8247F130 loads the bar size with `lfs f0, 0(r29)`.
+                    const GuiEventSetBlackBars* lpGuiEventSetBlackBarsEvent =
+                        reinterpret_cast<const GuiEventSetBlackBars*>(lpEvent);
+                    if (mfBlackBarsCurrentValue != lpGuiEventSetBlackBarsEvent->lfSingleBarSize)
                     {
-                        mChallengeSelectorComponent.SetAvailableChallenges(
-                            mpCache->miTotalNumberPlayers);
-                        mChallengeSelectorComponent.SelectAvailableChallengeByID(
-                            lpSelected->mChallengeID, false);
+                        GuiEventShowHideSatNav lShowHideSatNav;   // :1230
+                        // DWARF's two blocks :1242 and :1260 each hold the full call set (AnimationComponent::Run, both
+                        // OutputViewState calls, Construct, OutputInternalState): each arm writes the whole pair itself.
+                        // ARTIST 0x8247F150 falls through into the "visible" arm and branches (`bge`) to "invisible".
+                        if (lpGuiEventSetBlackBarsEvent->lfSingleBarSize < 0.0099999998f)   // 0x82002138
+                        {
+                            mGeneralTransitionComponentApt.Run("visible");
+                            mGeneralTransitionComponentFlapt.Run("visible");
+                            GuiEventShowHideBoostBar lShowHideBoostBar;   // :1242
+                            lShowHideBoostBar.mbShow = true;
+                            mpStateInterface->OutputViewState(lShowHideBoostBar);
+                            lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, true, 0.0f);
+                            mpStateInterface->OutputViewState(lShowHideSatNav);
+                            mpStateInterface->OutputInternalState(lShowHideSatNav);
+                        }
+                        else
+                        {
+                            mGeneralTransitionComponentApt.Run("invisible");
+                            mGeneralTransitionComponentFlapt.Run("invisible");
+                            GuiEventShowHideBoostBar lShowHideBoostBar;   // :1260
+                            lShowHideBoostBar.mbShow = false;
+                            mpStateInterface->OutputViewState(lShowHideBoostBar);
+                            lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
+                            mpStateInterface->OutputViewState(lShowHideSatNav);
+                            mpStateInterface->OutputInternalState(lShowHideSatNav);
+                        }
+                        if (mbSatNav)
+                        {
+                            mSatNavComponent.RecvEvent(&lShowHideSatNav, 213);
+                        }
+                        mfBlackBarsCurrentValue = lpGuiEventSetBlackBarsEvent->lfSingleBarSize;
                     }
-                    break;
-                case 3:
-                    if (mbFreeburnChallengeSelector)
-                    {
-                        mChallengeSelectorComponent.Hide();
-                    }
-                    break;
-                default:
-                    CGS_FAIL_STREAM_AT("Unknown freeburn challenge selector action " << lpSelected->meAction, CGS_ARTIST_FILE, 1478);   // cpp:1478 (streamed)
-                    break;
                 }
+                break;
+            }
+            case 222:   // the PP toggle
+                if (mbB5Ident)
+                {
+                    // DWARF cpp:1287; ARTIST 0x8247F200 tests the cursor, 0x8247F220 reads the show byte at 0(r29).
+                    const GuiEventTogglePictureParadise* lpPPToggle =
+                        reinterpret_cast<const GuiEventTogglePictureParadise*>(lpEvent);
+                    CGS_ASSERT_AT(lpPPToggle != 0, "lpPPToggle", CGS_ARTIST_FILE, 1301);   // cpp:1301 (non-gating)
+                    if (lpPPToggle->mbShow == true)
+                        mIdentAnimator.Run("transIn");
+                    else
+                        mIdentAnimator.Run("invisible");
+                }
+                break;
+            case 182:   // hide the event HUD
+            {
+                // DWARF cpp:1305; ARTIST 0x8247F26C reads the trick type at 0(r29) (BOOST_LOCK keeps the boost bar).
+                const GuiPaybackReceivedEvent* lpPayback = reinterpret_cast<const GuiPaybackReceivedEvent*>(lpEvent);
+                mGeneralTransitionComponentApt.Run("invisible");
+                mGeneralTransitionComponentFlapt.Run("invisible");
+                if (lpPayback->meTrickType != BrnNetwork::E_PAYBACK_TYPE_BOOST_LOCK)
+                {
+                    GuiEventShowHideBoostBar lShowHideBoostBar;   // :1315
+                    lShowHideBoostBar.mbShow = false;
+                    mpStateInterface->OutputViewState(lShowHideBoostBar);
+                }
+                break;
+            }
+            case 183:   // show the event HUD
+            {
+                mGeneralTransitionComponentApt.Run("visible");
+                mGeneralTransitionComponentFlapt.Run("visible");
+                GuiEventShowHideBoostBar lShowHideBoostBar;   // :1330
+                lShowHideBoostBar.mbShow = true;
+                mpStateInterface->OutputViewState(lShowHideBoostBar);
+                break;
+            }
+            case 398:
+            {
+                // DWARF cpp:1338; ARTIST 0x8247FC5C copies the prompt byte at 0(r29).
+                const GuiShowtimeBouncePrompt* lpPromptEvent = reinterpret_cast<const GuiShowtimeBouncePrompt*>(lpEvent);
+                mbBounceBoostPromptNeeded = lpPromptEvent->mbPromptNeeded;
                 break;
             }
             case 574:
-                CGS_ASSERT_AT(lpEvent != 0, "lpChallengeEvent", CGS_ARTIST_FILE, 1361);   // cpp:1361 (non-gating)
-                if (*(reinterpret_cast<const u8*>(lpEvent) + 8) != 0)
+            {
+                // DWARF cpp:1346; ARTIST 0x8247FC88 reads the host byte at 8(r29).
+                const GuiChallengeStartEvent* lpChallengeEvent = reinterpret_cast<const GuiChallengeStartEvent*>(lpEvent);
+                CGS_ASSERT_AT(lpChallengeEvent != 0, "lpChallengeEvent", CGS_ARTIST_FILE, 1361);   // cpp:1361 (non-gating)
+                if (lpChallengeEvent->mbIsLocalHost)
                 {
                     if (mbFreeburnChallengeButtonStart)
                         mChallengeComponent.Show();
@@ -2257,13 +2266,12 @@ namespace BrnGui
                 else if (mbFreeburnChallengeSelector)
                 {
                     CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 1379);   // cpp:1379 (non-gating)
-                    mChallengeSelectorComponent.SetAvailableChallenges(
-                        mpCache->miTotalNumberPlayers);
+                    mChallengeSelectorComponent.SetAvailableChallenges(mpCache->miTotalNumberPlayers);
                     // The payload opens with the challenge's full 64-bit CgsID.
-                    mChallengeSelectorComponent.SelectAvailableChallengeByID(
-                        *reinterpret_cast<const CgsID*>(lpEvent), false);
+                    mChallengeSelectorComponent.SelectAvailableChallengeByID(lpChallengeEvent->mChallengeID, false);
                 }
                 break;
+            }
             case 576:
                 if (mbFreeburnChallengeButtonStart)
                     mChallengeComponent.Hide();
@@ -2273,48 +2281,53 @@ namespace BrnGui
                 }
                 break;
             case 578:
+            {
+                // DWARF cpp:1407 (its block holds the ChallengeSelector::Hide call); ARTIST reads nothing of the record.
+                const GuiChallengeEndEvent* lpChallengeEndEvent = reinterpret_cast<const GuiChallengeEndEvent*>(lpEvent);
                 if (!mpCache->IsLocalPlayerHost() && mbFreeburnChallengeSelector &&
                     mChallengeSelectorComponent.IsVisible())
                 {
                     mChallengeSelectorComponent.Hide();
                 }
                 break;
-            case 582:
-                if (mbFreeburnChallengeSelector)
+            }
+            case 573:   // GuiChallengeSelectedEvent: the selector action picks the arm
+            {
+                // DWARF cpp:1425; ARTIST 0x8247FD70 reads the selector action at 8(r29).
+                // The selector gate (+0x166) is cleared on every UpdateSetupState path, so on
+                // the console these arms never pass their gate.
+                const GuiChallengeSelectedEvent* lpSelectEvent =
+                    reinterpret_cast<const GuiChallengeSelectedEvent*>(lpEvent);
+                switch (lpSelectEvent->meAction)
                 {
-                    mChallengeSelectorComponent.SetAvailableChallenges(
-                        mpCache->miTotalNumberPlayers);
-                    const s32 liAvailable = mChallengeSelectorComponent.GetAvailableChallengeCount();
-                    if (liAvailable > 0)
+                case GuiChallengeSelectedEvent::E_ACTION_CHOSEN:
+                    break;
+                case GuiChallengeSelectedEvent::E_ACTION_CANCELED:
+                    break;
+                case GuiChallengeSelectedEvent::E_ACTION_SHOWN:
+                    if (mbFreeburnChallengeSelector)
                     {
-                        CGS_ASSERT_AT(lpEvent != 0, "lpShowChallengeSelectorEvent", CGS_ARTIST_FILE, 887);   // cpp:887 (non-gating)
-                        mChallengeSelectorComponent.Show();
-                        // A zero id selects the first available challenge instead.
-                        const CgsID lChallengeID = *reinterpret_cast<const CgsID*>(lpEvent);
-                        if (lChallengeID != 0)
-                            mChallengeSelectorComponent.SelectAvailableChallengeByID(lChallengeID, true);
-                        else
-                            mChallengeSelectorComponent.SelectAvailableChallenge(0, true);
+                        mChallengeSelectorComponent.SetAvailableChallenges(mpCache->miTotalNumberPlayers);
+                        mChallengeSelectorComponent.SelectAvailableChallengeByID(lpSelectEvent->mChallengeID, false);
                     }
+                    break;
+                case GuiChallengeSelectedEvent::E_ACTION_HIDDEN:
+                    if (mbFreeburnChallengeSelector)
+                    {
+                        mChallengeSelectorComponent.Hide();
+                    }
+                    break;
+                default:
+                    CGS_FAIL_STREAM_AT("Unknown freeburn challenge selector action " << lpSelectEvent->meAction, CGS_ARTIST_FILE, 1478);   // cpp:1478 (streamed)
+                    break;
                 }
                 break;
-            case 583:
-                if (mbFreeburnChallengeTicker)
-                    StartFreeburnChallengeNotActiveTicker();
-                break;
-            case 584:
-                // The 16-byte {2,536,12}+{0,1} record on channel 40: OutputGuiEvent<GuiEventTickerClearMessages>.
-                if (mbFreeburnChallengeTicker)
-                {
-                    GuiEventTickerClearMessages lClearTicker;
-                    lClearTicker.mbForceFadeOut = false;
-                    lClearTicker.mbDeleteChallengeMessages = true;
-                    mpStateInterface->OutputGuiEvent(lClearTicker);
-                }
-                break;
+            }
             default:
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         // ---- the per-frame component ticks (X360 @0x8247FE54..0x824801EC) --------------
@@ -2325,19 +2338,14 @@ namespace BrnGui
             // `{ ; }`) -- hazard 6, do NOT reconstruct a collision call here.
             mDistrictMarker.Update();
 
-            GuiEventChangeDistrict lRecord;
-            lRecord.meCounty    = mpCache->GetChangeDistrictCounty();
-            lRecord.meDistrict  = mpCache->GetChangeDistrictDistrict();
-            lRecord.mu8Consumed = mpCache->IsChangeDistrictConsumed() ? 1 : 0;
-            lRecord.maPad[0] = lRecord.maPad[1] = lRecord.maPad[2] = 0;
-            if (!lRecord.mu8Consumed ||
-                (mbFirstFrame && lRecord.meDistrict != BrnWorld::E_DISTRICT_INVALID))
+            GuiEventChangeDistrict lDistrictChange = mpCache->GetDistrictEvent();   // :1488
+            if (!lDistrictChange.mu8Consumed ||
+                (mbFirstFrame && lDistrictChange.meDistrict != BrnWorld::E_DISTRICT_INVALID))
             {
-                mDistrictMarker.SetCounty(static_cast<BrnWorld::ECounty>(lRecord.meCounty));
-                mDistrictMarker.SetDistrict(static_cast<BrnWorld::EDistrict>(lRecord.meDistrict));
-                lRecord.mu8Consumed = 1;
-                mpCache->RecEvent(reinterpret_cast<const CgsModule::Event*>(&lRecord), 169,
-                                  static_cast<s32>(sizeof(lRecord)));
+                mDistrictMarker.SetCounty(static_cast<BrnWorld::ECounty>(lDistrictChange.meCounty));
+                mDistrictMarker.SetDistrict(static_cast<BrnWorld::EDistrict>(lDistrictChange.meDistrict));
+                lDistrictChange.mu8Consumed = 1;
+                mpCache->RecEvent(&lDistrictChange, 169, static_cast<s32>(sizeof(lDistrictChange)));
                 mbFirstFrame = false;
             }
         }
@@ -2349,37 +2357,34 @@ namespace BrnGui
         // ⚠ PAIRED EDIT: mPositionIndicatorComponent.mbFirstFrame is private -- needs
         // `friend struct RaceMainHudState;` in BrnPositionIndicator.h (the class has no
         // friend list yet; add one beside the member block).
+        if (mpCache->GetPlayerRacePosition() == 0)
         {
-            const s32 liPosition = mpCache->GetPlayerRacePosition();
-            if (liPosition == 0)
-            {
-                mPositionIndicatorComponent.SetVisible(false);
-            }
-            else if (mpCache->IsPlayerRacePositionOverridden() ||
-                     (mPositionIndicatorComponent.mbFirstFrame && liPosition > 0 && liPosition <= 8))
-            {
-                mPositionIndicatorComponent.SetPosition(liPosition);
-                if (mPositionIndicatorComponent.mbFirstFrame)
-                    mPositionIndicatorComponent.SetVisible(true);
-            }
+            mPositionIndicatorComponent.SetVisible(false);
+        }
+        else if (mpCache->IsPlayerRacePositionOverridden() ||
+                 (mPositionIndicatorComponent.mbFirstFrame && mpCache->GetPlayerRacePosition() > 0 &&
+                  mpCache->GetPlayerRacePosition() <= 8))
+        {
+            mPositionIndicatorComponent.SetPosition(mpCache->GetPlayerRacePosition());
+            if (mPositionIndicatorComponent.mbFirstFrame)
+                mPositionIndicatorComponent.SetVisible(true);
         }
 
         // The showtime bounce-boost help item (X360 @0x8247FF44..0x8247FFC0).
+        // ARTIST 0x8247FF50..0x8247FF94 re-tests the needed byte on the visible path (`cmplwi r11 ; bne` at 0x8247FF8C) and
+        // enters the second condition past its needed test from the not-needed path: two flat conditions.
         if (mbShowTimeBar)
         {
-            if (mbBounceBoostPromptNeeded)
+            if (mbBounceBoostPromptNeeded && !mbBounceBoostPromptVisible)
             {
-                if (!mbBounceBoostPromptVisible)
-                {
-                    mShowtimeBounceBoostButton.SetItem(
-                        "$HINT_SHOWTIME_GROUND_BREAK",
-                        FlaptButtonIconComponent::E_PADBUTTON_SELECT,
-                        FlaptButtonIconComponent::E_PADBUTTON_INVISIBLE,
-                        false);
-                    mbBounceBoostPromptVisible = true;
-                }
+                mShowtimeBounceBoostButton.SetItem(
+                    "$HINT_SHOWTIME_GROUND_BREAK",
+                    FlaptButtonIconComponent::E_PADBUTTON_SELECT,
+                    FlaptButtonIconComponent::E_PADBUTTON_INVISIBLE,
+                    false);
+                mbBounceBoostPromptVisible = true;
             }
-            else if (mbBounceBoostPromptVisible)
+            else if (!mbBounceBoostPromptNeeded && mbBounceBoostPromptVisible)
             {
                 // X360 &unk_820046A7 -- the empty string (image byte 0x00), the "clear it" call.
                 mShowtimeBounceBoostButton.SetItem(
@@ -2424,8 +2429,12 @@ namespace BrnGui
             const Vector3 lv3Camera(lv4Camera.mV);
             mRoadRuleComponent.UpdateRoadSignDistances(lv3Camera);
 
-            GuiRoadRuleCrashEvent20 lCrash(mRoadRuleComponent.mfCurrentCrashScore);
-            mpStateInterface->OutputGuiEvent(lCrash);
+            // DWARF cpp:1579 lAudioEventResults: the 20-byte GuiEvent<465> record { 8, 465, 12 } + {0, crash score}
+            // (ARTIST 0x82480080..0x824800AC builds the payload pair on the stack and copies it with one `std`).
+            GuiAudioEventResults lAudioEventResults;
+            lAudioEventResults.miStuntDisplayedResultScore = 0;
+            lAudioEventResults.mfShowtimeDisplayedScore = mRoadRuleComponent.mfCurrentCrashScore;
+            mpStateInterface->OutputGuiEvent(lAudioEventResults);
         }
         if (mbPaybackComponent)
         {
@@ -2440,14 +2449,18 @@ namespace BrnGui
             // The challenge-on marker: while a challenge is running or showing results it is
             // shown exactly when the current action has no time limit; otherwise it is hidden.
             // SetState only runs on a change of mbChallengeOnShowing.
-            const FreeburnChallengeManager* lpChallengeManager = mpCache->GetFreeburnChallengeManager();
+            const FreeburnChallengeManager* lpChallengeManager = mpCache->GetFreeburnChallengeManager();   // :1596
             if (lpChallengeManager->IsStarted())
             {
-                const bool lbShow = !lpChallengeManager->GetCurrentAction()->HasTimeLimit();
-                if (mbChallengeOnShowing != lbShow)
+                const BrnResource::ChallengeListEntryAction* lpAction = lpChallengeManager->GetCurrentAction();   // :1599
+                if (mbChallengeOnShowing != !lpAction->HasTimeLimit())
                 {
-                    mbChallengeOnShowing = lbShow;
-                    mChallengeOnComponent.SetState(lbShow ? "transin" : "invisible");
+                    mbChallengeOnShowing = !lpAction->HasTimeLimit();
+                    // The PS3 line table has two SetState calls here (:1605 "transin", :1609 "invisible"), the store at :1602.
+                    if (mbChallengeOnShowing)
+                        mChallengeOnComponent.SetState("transin");
+                    else
+                        mChallengeOnComponent.SetState("invisible");
                 }
             }
             else if (mbChallengeOnShowing)
