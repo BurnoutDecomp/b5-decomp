@@ -127,18 +127,17 @@ struct AptCharacterSpriteInstBase : public AptCharacterInst
     explicit AptCharacterSpriteInstBase(AptCharacter* pCharacter);
 
     // @0x82AFF910 -- reset the vtable, destroy the embedded display list, then
-    // chain to ~AptCharacterInst. NOT a C++ `virtual` (the AptCharacterInst family
-    // models its console vtable as the manual mpVTable_unused member at [0], so the
-    // base ~AptCharacterInst is non-virtual too); declaring it virtual here would
-    // add a second, C++-synthesised vtable pointer and diverge from the base's
-    // manual-vtable layout. The destructor still chains the embedded mDisplayList +
-    // the AptCharacterInst base teardown.
-    ~AptCharacterSpriteInstBase();
+    // chain to ~AptCharacterInst. Virtual like the base's (vtable 0x82145FD8 slot 0 is this class's
+    // vector deleting destructor 0x82B00110, which frees through the global operator delete; the
+    // leaves' own vtables 0x82145FE0 / 0x82145FE8 carry theirs). The destructor chains the embedded
+    // mDisplayList + the AptCharacterInst base teardown.
+    virtual ~AptCharacterSpriteInstBase();
 
     // @0x82AFE9E8 -- pre-teardown: forward to the embedded display list's
-    // PreDestroy (release the placed children before the GC tears down). Non-virtual
-    // for the same reason as the destructor (manual-vtable family).
-    void PreDestroy();
+    // PreDestroy (release the placed children before the GC tears down). Vtable slot 1 of the sprite
+    // family (0x82145FDC / FE4 hold 0x82AFE9E8; the animation leaf overrides it with 0x82AFE148 at
+    // 0x82145FEC); the reference declares it virtual (AptCharacterInst.h:390).
+    virtual void PreDestroy();
 
     // ---- packed clip-event handlers (the LOW 24 bits of mnClipActionFlags, x64) ----
     // @0x82AD50B8 -- true (nMask-masked) when any of the queried clip-event bits

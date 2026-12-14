@@ -168,41 +168,24 @@ void AptCIH::RegisterReferences()
     }
 }
 
-// DestroyGCPointers @0x80553C -- release the parent + tear down the char inst.
+// DestroyGCPointers @0x82AF5FB0 -- release the parent + tear down the char inst (the reference's
+// AptCIH::DestroyGCPointers, AptCIH.cpp:2279): detach the instance, drop the parent, then
+// DestroyGCPointers on the instance (it marks the render item deleted and destroys the property hash:
+// AptCharacterInst::DestroyGCPointers 0x82AF5490) and `delete` it through vtable slot 0
+// (ARTIST 0x82AF6008..0x82AF6010).
 void AptCIH::DestroyGCPointers()
 {
-    AptCharacterInst* pCI = mpCharacterInst;
-    AptCIH* pParent = mpDisplayListParent;
+    AptCharacterInst* pTemp = mpCharacterInst;
     mpCharacterInst = 0;
 
-    if (pParent)
-        pParent->Release();
+    if (mpDisplayListParent)
+        mpDisplayListParent->Release();
     mpDisplayListParent = 0;
 
-    if (pCI)
+    if (pTemp)
     {
-        // The console first unhooks the inst's render item from the render-tree
-        // manager (Update_ItemRemoved) and destroys the inst's property hash --
-        // the same retire sequence ClearCIH's immediate-free path runs
-        // (AptCIHBehaviour.cpp). The char inst's own destructor then releases
-        // its render item.
-        if (pCI->mpRenderItem != 0)
-        {
-            if (AptRenderTreeManager* pManager = AptCurrentRenderTreeManager())
-                pManager->Update_ItemRemoved(pCI->GetRenderItemWritable(), gnCurrUpdateTick);
-        }
-        if (pCI->mpProperties != 0)
-        {
-            pCI->mpProperties->DestroyGCPointers();
-            pCI->mpProperties->~AptNativeHash();
-            gpNonGCPoolManager->Deallocate(pCI->mpProperties, sizeof(AptNativeHash));
-            pCI->mpProperties = 0;
-        }
-        // The console's manual-vtable slot-0 scalar deleting destructor. A direct
-        // `pCI->~AptCharacterInst()` runs the BASE dtor only (this family's dtors are
-        // non-virtual) and drops every derived teardown -- see
-        // AptCharacterInst::DestroyCharacterInst.
-        AptCharacterInst::DestroyCharacterInst(pCI);
+        pTemp->DestroyGCPointers();
+        delete pTemp;
     }
 }
 
@@ -213,14 +196,8 @@ void AptCIH::PreDestroy()
 }
 
 // ---- packed state / flags (ARTIST CIH+0x0C and +0x10) ----------------------
-uint32_t AptCIH::GetCIHState() const { return (mFlagsA >> 29) & 3u; }
-void AptCIH::SetCIHState(uint32_t eState)
-{
-    mFlagsA = (mFlagsA & ~0x60000000u) | ((eState & 3u) << 29);
-}
-
-// ARTIST 0x82AD5138: signed 16-bit field at bits 7..22.
-int16_t AptCIH::GetZombieCount() const { return static_cast<int16_t>(mInstanceFlags.mnZombieCount); }
+// GetCIHState / SetCIHState / GetZombieCount (ARTIST 0x82AD5138: signed 16-bit field at bits 7..22) are header-inline
+// (AptCIH.h, after the class), as the reference declares them: ARTIST expands them in ClearCIH.
 
 // ARTIST IsInCtor @0x82AD50F8 / SetInCtor @0x82AD5108.
 bool AptCIH::IsInCtor() const { return (mFlagsA & 0x08000000u) != 0; }
@@ -246,16 +223,12 @@ bool AptCIH::IsShapeInst() const         { return mpCharacterInst->GetTypeTag() 
 bool AptCIH::IsDynamicTextInst() const   { return mpCharacterInst->GetTypeTag() == 2; }   // @0x82AD5A50
 bool AptCIH::IsButtonInst() const        { return mpCharacterInst->GetTypeTag() == 4; }   // @0x82AD5A10
 bool AptCIH::IsMorphInst() const         { return mpCharacterInst->GetTypeTag() == 8; }   // @0x82AD5A90
-bool AptCIH::IsAnimationInst() const     { return mpCharacterInst->GetTypeTag() == 9; }   // @0x82AD5AB0
+// IsAnimationInst @0x82AD5AB0 is header-inline (AptCIH.h, after the class): ARTIST expands the test in its callers
+// (SetCharacterInst 0x82B005D0, ClearCIH 0x82AF6418) and keeps this standalone copy.
 bool AptCIH::IsLevelInst() const         { return mpCharacterInst->GetTypeTag() == 15; }  // @0x82AD5AD0
 bool AptCIH::IsCustomControlInst() const { return mpCharacterInst->GetTypeTag() == 16; }  // @0x82AD5B08
 
-// A sprite inst is a movie-clip (5) or its custom-control variant (16). @0x82AD59B0
-bool AptCIH::IsSpriteInst() const
-{
-    const int nType = mpCharacterInst->GetTypeTag();
-    return nType == 5 || nType == 16;
-}
+// IsSpriteInst @0x82AD59B0 is header-inline (AptCIH.h, after the class); ARTIST expands it in ClearCIH.
 
 // IsNone @0x82AD5AF0 -- this value is the empty placeholder (AptCIHNone, AptValue
 // vtable index 37), rather than testing a character instance.
@@ -266,15 +239,11 @@ bool AptCIH::IsNone() const { return static_cast<uint32_t>(getVtblIndex()) == 37
 // item). GetNativeHash null-guards the char inst (as the X360 does); IsMask/HasMask
 // dereference it directly (only valid on placed nodes that own an instance).
 // ---------------------------------------------------------------------------
-AptNativeHash* AptCIH::GetNativeHash() const   // @0x82AD5B28
-{
-    return mpCharacterInst ? mpCharacterInst->mpProperties : 0;
-}
+// GetNativeHash @0x82AD5B28 is header-inline (AptCIH.h, after the class); ARTIST expands it in ClearCIH.
 
 // (objectMemberLookup @0x82B0DF70 / objectMemberSet @0x82B09E58 -- the built-in
 // member recognizers -- are homed in AptCIHMembers.cpp.)
-bool AptCIH::IsMask() const  { return mpCharacterInst->GetRenderItem()->GetIsMask(); }   // @0x82AD5BA0
-bool AptCIH::HasMask() const { return mpCharacterInst->GetRenderItem()->GetHasMask(); }  // @0x82AD5BB8
+// IsMask @0x82AD5BA0 / HasMask @0x82AD5BB8 are header-inline (AptCIH.h, after the class); ARTIST expands both in ClearCIH.
 
 // ---------------------------------------------------------------------------
 // SetDirtyState @0x82AD76B8 -- set/clear ARTIST mFlagsA dirty bit 0x02000000. Clearing, or a non-renderable character type (shape 1 /

@@ -25,6 +25,9 @@
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptRenderItem.h"   // mpRenderItem + delegated accessors
+#include "SDKs/EATech/Apt/DogmaAllocator.h"          // DOGMA_PoolManager (the leaves' pool operator new / delete)
+
+extern DOGMA_PoolManager* gpAptSharedPtrPool;   // off_8324D808
 
 struct AptCharacter;
 struct AptNativeHash;
@@ -48,9 +51,13 @@ extern int            gnCurrUpdateTick;
 
 struct AptCharacterInst
 {
-    void*          mpVTable_unused;   // +0x00 (x64: a REAL per-class vptr -- the ctors/dtors
-                                      //  stamp off_140C17D88..DE0; modelled manually)
-    AptRenderItem* mpRenderItem;      // +0x08
+    // +0x00 is the compiler's vptr: the family's one virtual slot is the destructor (ARTIST's
+    // AptCharacterInst vtable 0x82145F80 holds only the vector deleting destructor 0x82AF7F28, and each
+    // leaf's vtable only its own deleting destructor: 0x82145F84 Text, 0x82145FC4 Shape, 0x82145FC8
+    // StaticText, 0x82145FCC Morph, 0x82145FD0 Level); the sprite family adds PreDestroy as slot 1
+    // (vtables 0x82145FD8 / FE0 / FE8, slot 1 0x82AFE9E8 / 0x82AFE148). The reference declares the same
+    // virtual ~AptCharacterInst (AptCharacterInst.h:255).
+    AptRenderItem* mpRenderItem;      // +0x04
     // Console +0x08: bit-fields led by the character type tag. MSVC allocates them from the
     // MSB on the X360 (ARTIST AptCIH::SetDirtyState 0x82AD76C8 reads the tag with
     // `srawi 26` and compares it signed) and from the LSB on x64 (`and ecx,3Fh`). The
@@ -69,19 +76,12 @@ struct AptCharacterInst
     {
     }
 
-    explicit AptCharacterInst(AptCharacter* pCharacter);   // @0x81431C
-    ~AptCharacterInst();                                    // @0x7F8414
+    explicit AptCharacterInst(AptCharacter* pCharacter);   // @0x82AF7E70
+    virtual ~AptCharacterInst();                           // @0x82AF45C0 (vtable slot 0: 0x82AF7F28)
 
     // @0x817D40 -- factory: build the right AptCharacterInst for a character.
     static AptCharacterInst* CreateCharacterInst(AptCharacter* pCharacter);
 
-    // The PC seat of the console's manual-vtable SLOT-0 scalar deleting destructor
-    // (`(**pInst)(pInst, 1)`), which every retire site calls. This family's destructors
-    // are deliberately NON-virtual, so an open-coded `p->~AptCharacterInst()` runs the
-    // BASE dtor only and loses every derived teardown -- including the animation
-    // inst's release of its movie AptFile. Dispatches on the type tag and frees the
-    // subtype's own size, mirroring CreateCharacterInst. Body in the .cpp.
-    static void DestroyCharacterInst(AptCharacterInst* pInst);
 
     // ItemInserted @0x82AECD70 -- render-tree "item (re)inserted" notification.
     // Static helper: it takes the scene NODE (re-reads mpCharacterInst from it),
@@ -122,12 +122,8 @@ struct AptCharacterInst
     // tear down the per-instance property hash (the GC drop path).
     void DestroyGCPointers();
 
-    // (The scalar-deleting-destructor seat lives as the static
-    //  AptCharacterInst::DestroyCharacterInst -- the rebase adjudication of two
-    //  convergent 2026-08-29 fixes kept dev's spelling; the measured leak evidence --
-    //  511 OnUnload calls / 0 matched removals / the 256-entry component table
-    //  saturated -- is recorded at its definition. Custom controls (tag 16) route to
-    //  ~AptCharacterSpriteInstBase there, same as sprites: they own a display list.)
+    // (The retire sites call the virtual destructor, `delete pInst`: ARTIST dispatches vtable slot 0 at
+    //  ClearCIH 0x82AF6640 and SetCharacterInst; the leaves' own deleting destructors free the block.)
 
     // The writable character / position matrix (through the tick-writable render item).
     AptCharacter* GetCharacterWritable();                // @0x82AE1CC0

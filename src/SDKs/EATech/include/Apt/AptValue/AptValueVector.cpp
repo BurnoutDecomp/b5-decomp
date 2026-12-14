@@ -161,13 +161,7 @@ void AptValueVector::SetAt(int32_t nIndex, AptValue* pValue)
     mppItems[nIndex] = pValue;   // [c:+0x08]
 }
 
-// ---------------------------------------------------------------------------
-// AptValueVector::IsVectorFull  @0x82ADC130
-// ---------------------------------------------------------------------------
-int AptValueVector::IsVectorFull() const
-{
-    return (mnCapacity >= mnTop) ? 1 : 0;
-}
+// (IsVectorFull @0x82ADC130 is header-inline: AptValueVector.h; ARTIST expands it in ClearCIH 0x82AF6450 and keeps the copy.)
 
 // ---------------------------------------------------------------------------
 // ReleaseValues @0x82ADCF60 uses the deferred-release count at +4. A live

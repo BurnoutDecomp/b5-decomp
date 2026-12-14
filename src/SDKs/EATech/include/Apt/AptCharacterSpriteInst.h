@@ -23,11 +23,8 @@
 // real teardown (the embedded display list + the AptCharacterInst base) runs via
 // the implicitly chained ~AptCharacterSpriteInstBase().
 //
-// NON-virtual destructor: it must match the committed AptCharacterSpriteInstBase /
-// AptCharacterInst convention, which models the console vtable as a manual
-// `void* mpVTable_unused` member at offset 0 (non-polymorphic). A C++ `virtual`
-// here would inject a second, compiler-synthesised vptr and break the
-// 36-byte == sizeof(base) layout (a layout fork -> FAIL).
+// Virtual destructor inherited from AptCharacterInst (vtable 0x82145FE0: slot 0 this leaf's
+// scalar deleting destructor 0x82B004F0, slot 1 the base's PreDestroy 0x82AFE9E8).
 //
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
@@ -39,5 +36,10 @@ struct AptCharacterSpriteInst : public AptCharacterSpriteInstBase
     // No additional data members: the scalar deleting destructor's DOGMA
     // deallocate size (36 / 0x24) matches sizeof(AptCharacterSpriteInstBase), so
     // the leaf adds nothing beyond the shared sprite base.
-    ~AptCharacterSpriteInst() {}   // non-virtual: matches the base's manual-vtable convention
+    explicit AptCharacterSpriteInst(AptCharacter* pCharacter) : AptCharacterSpriteInstBase(pCharacter) {}
+
+    // CreateCharacterInst 0x82AFFF70 allocates 36 bytes from the pool (off_8324D808);
+    // the deleting destructor 0x82B004F0 returns them with Deallocate(pool, this, 36).
+    static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
 };

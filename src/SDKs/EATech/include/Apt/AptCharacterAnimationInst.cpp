@@ -72,11 +72,7 @@ void AptCharacterAnimationInst::PreDestroy()
 
 // ---------------------------------------------------------------------------
 // ~AptCharacterAnimationInst @0x82AFFEC0
-//   *this = off_82145FE8;                                  // vtable stamp (codegen;
-//                                                          //   the family models its
-//                                                          //   vtable as the manual
-//                                                          //   mpVTable_unused member,
-//                                                          //   so nothing is written)
+//   *this = off_82145FE8;                                  // vtable stamp (codegen)
 //   AptCharacterAnimation::ClearCharacterList(this->mpRenderItem->mpCharacter + 0x10);
 //   if ( this->GetRenderItemWritable()->mpCharacter )
 //       AptCharacterAnimation::ResetInitIndicators(GetRenderItemWritable()->mpCharacter + 0x10);
@@ -102,9 +98,11 @@ AptCharacterAnimationInst::~AptCharacterAnimationInst()
 
     // If the writable render item still owns a character, restore that movie's init
     // indicators (the instance is going away before all its init actions ran).
-    if (GetRenderItemWritable()->mpCharacter)
+    // The reference's `if (GetCharacterWritable() != NULL) GetCharacterWritable()->animation.ResetInitIndicators()`
+    // (AptAnimation.cpp:673): the accessor's value tested directly is ARTIST's signed `cmpwi` (0x82AFFEFC).
+    if (GetCharacterWritable() != NULL)
     {
-        AptGetMovieCharacterAnimation(GetRenderItemWritable()->mpCharacter)->ResetInitIndicators();
+        AptGetMovieCharacterAnimation(GetCharacterWritable())->ResetInitIndicators();
     }
 
     // ~AptCharacterSpriteInstBase() (the embedded display list + the AptCharacterInst
@@ -113,16 +111,13 @@ AptCharacterAnimationInst::~AptCharacterAnimationInst()
 
 // ARTIST @0x82AFFDE8 and DecFIGS @0xF5B330.
 AptCharacterAnimationInst::AptCharacterAnimationInst(AptCharacter* pCharacter, AptFilePtr file)
-    : AptCharacterSpriteInstBase(pCharacter), mnAccumulatedUpdateMs(0)
+    : AptCharacterSpriteInstBase(pCharacter)
 {
-    // The animation-file slot belongs to the serialized character layout.
-    // Rebind its counted reference without constructing an owner in the blob.
-    AptFile* oldFile = pCharacter->mpAnimationFile;
-    pCharacter->mpAnimationFile = file.pData;
-    if (file.pData != 0)
-        AptSharedPtrIncRef(file.pData);
-    if (oldFile != 0 && AptSharedPtrDecRef(oldFile) == 0)
-        AptSharedPtrDelete(oldFile);
+    mnAccumulatedUpdateMs = 0;     // the reference's `mnLeftoverTime = 0;` (AptAnimation.cpp:664): ARTIST stores it after mAnimationFilePtr's null (0x82AFFE24)
+    // AptCharacter's animation-file slot (+0x0C) is an AptSharedPtr<AptFile> in the reference; ARTIST assigns it with
+    // AptSharedPtr<AptFile>::operator= (0x82AFFE28 -> 0x82AFD548), as the tree's other assignment sites do (AptDisplayList.cpp,
+    // AptMovie.cpp), through the same AptFilePtr view of the serialized slot.
+    *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = file;
 
     mAnimationFilePtr = file;
     AptGetMovieCharacterAnimation(mpRenderItem->mpCharacter)->IncCharacterList(file);
@@ -130,8 +125,5 @@ AptCharacterAnimationInst::AptCharacterAnimationInst(AptCharacter* pCharacter, A
 
 AptCharacterAnimationInst* MakeCharacterAnimationInst(const AptFilePtr& file)
 {
-    void* pMem = gpAptSharedPtrPool->Allocate(sizeof(AptCharacterAnimationInst));
-    if (pMem == 0)
-        return 0;
-    return ::new (pMem) AptCharacterAnimationInst(static_cast<AptCharacter*>(file.pData->mpData), file);
+    return new AptCharacterAnimationInst(static_cast<AptCharacter*>(file.pData->mpData), file);
 }

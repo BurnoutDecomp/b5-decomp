@@ -27,6 +27,7 @@
 #include "SDKs/EATech/include/Apt/AptGlobal.h"           // gpAptGlobalFallback (off_8324E380)
 #include "SDKs/EATech/include/Apt/AptPseudoCIH.h"        // gpAptPseudoDataPool (off_8324D808)
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"  // EAStringC (the class-name key)
+#include "SDKs/EATech/include/Apt/AptString/StringPool.h" // StringPool::saConstant[KU_NAME_MOVIECLIP]
 #include "SDKs/EATech/Apt/DogmaAllocator.h"               // DOGMA_PoolManager::Allocate
 
 #include <new>   // placement new (the in-place AptNativeHash construct)
@@ -38,7 +39,7 @@
 // ("MovieClip"). (The neighbouring dword_8324E580/0x8324E698 are the "prototype"
 // key bodies -- see AptNativeHash.h -- this is a distinct adjacent key.)
 // ---------------------------------------------------------------------------
-extern const EAStringC& gAptSpriteClassKey;   // X360 dword_8324E640 ("MovieClip", AptGlobals.cpp)
+
 
 // ---------------------------------------------------------------------------
 // ctor @0x82AFF820
@@ -86,22 +87,13 @@ AptCharacterSpriteInstBase::AptCharacterSpriteInstBase(AptCharacter* pCharacter)
     mpProperties = pProperties;
 
     // Wire this hash's __proto__ to the registered sprite class's prototype: find the class value in
-    // the _global fallback scope by its class-name key, take its native property hash, and copy that
-    // hash's "prototype" slot into our __proto__.
-    //
-    // NULL-SAFE (host): the X360 derefs gpAptGlobalFallback unguarded because the sprite class is
-    // registered before any sprite instance is built. That registration IS live (AptInit.cpp
-    // registers the MovieClip/Object/String classes into gpAptGlobalFallback at Apt init), so the
-    // __proto__ wiring runs on the normal path; the guards only cover an inst built before Apt init
-    // (then the instance is built structurally without the AS prototype). Also requires mpProperties
-    // (null if the pool alloc above failed).
-    if (gpAptGlobalFallback != 0 && mpProperties != 0)
-    {
-        AptValue* pClassValue = gpAptGlobalFallback->Lookup(gAptSpriteClassKey);
-        AptNativeHash* pClassHash = (pClassValue != 0) ? pClassValue->GetNativeHashVirtual() : 0;
-        if (pClassHash != 0)
-            mpProperties->Set__Proto__(pClassHash->mpPrototype);
-    }
+    // the _global fallback scope by its class-name key (the interned "MovieClip" EAStringC,
+    // StringPool::saConstant[KU_NAME_MOVIECLIP] = 0x8324E640, passed by address: ARTIST 0x82AFF8BC), take its
+    // native property hash (vtable slot 2) and copy that hash's "prototype" slot into our __proto__. ARTIST
+    // reads gpAptGlobalFallback, the class value and its hash without a null test (0x82AFF8C0..0x82AFF8E8).
+    AptValue* pClassValue = gpAptGlobalFallback->Lookup(StringPool::saConstant[StringPool::KU_NAME_MOVIECLIP]);
+    AptNativeHash* pClassHash = pClassValue->GetNativeHashVirtual();
+    mpProperties->Set__Proto__(pClassHash->mpPrototype);
 }
 
 // ---------------------------------------------------------------------------

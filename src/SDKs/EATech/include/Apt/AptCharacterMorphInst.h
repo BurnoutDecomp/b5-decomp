@@ -41,7 +41,7 @@
 // The deleting destructor (@0x82AF86D0) is `delete this` codegen: run
 // ~AptCharacterInst, then -- iff the delete flag (low bit of the second arg) is
 // set -- gpNonGCPoolManager->Deallocate(this, 20). It is regenerated from the
-// (non-virtual) ~AptCharacterMorphInst() + the inherited non-GC pool free, so per
+// virtual ~AptCharacterInst() + the sized operator delete below, so per
 // project policy (deleting-destructor thunks are dropped) it is not written here.
 //
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
@@ -50,9 +50,12 @@
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"   // AptCharacterInst base
+#include "SDKs/EATech/Apt/DogmaAllocator.h"              // gpAptSharedPtrPool (off_8324D808)
 
 struct AptCharacterMorphInst : public AptCharacterInst
 {
+    explicit AptCharacterMorphInst(AptCharacter* pCharacter) : AptCharacterInst(pCharacter) {}
+
     // The one extra console dword beyond the 16-byte AptCharacterInst base (object sizeof is 20,
     // per the deleting destructor's sized non-GC free). It is the reference's morph blend value
     // (AptCharacterMorphInst::mfRatio): AptDisplayList::placeObject stores the placed record's
@@ -61,8 +64,10 @@ struct AptCharacterMorphInst : public AptCharacterInst
 
     // Trivial teardown: AptCharacterMorphInst adds only the reserved dword above
     // (no owned resources), so destruction is just the chained ~AptCharacterInst
-    // (which the C++ destructor emits, along with the sized non-GC pool free via
-    // the deleting-destructor thunk the compiler regenerates). NON-virtual to match
-    // the committed AptCharacterInst base's manual-vtable convention.
-    ~AptCharacterMorphInst() {}
+    // (which the C++ destructor emits, along with the sized pool free via
+    // the deleting destructor the compiler regenerates; vtable 0x82145FCC).
+    // CreateCharacterInst 0x82AFFF70 allocates 20 bytes from the pool (off_8324D808);
+    // the deleting destructor 0x82AF86D0 returns them with Deallocate(pool, this, 20).
+    static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
 };

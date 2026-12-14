@@ -54,10 +54,8 @@
 // compiler thunk is a separate function (not in this TU) -- so this models the
 // smallest layout the two reconstructed bodies require.
 //
-// NON-virtual destructor: it must match the committed AptCharacterSpriteInstBase /
-// AptCharacterInst convention, which models the console vtable as a manual
-// `void* mpVTable_unused` member at offset 0 (non-polymorphic). A C++ `virtual` here
-// would inject a second, compiler-synthesised vptr and fork the layout -> FAIL.
+// Virtual destructor and PreDestroy, as the base class declares them (vtable 0x82145FE8: slot 0 the
+// scalar deleting destructor 0x82B00858, slot 1 PreDestroy 0x82AFE148).
 //
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
@@ -103,9 +101,8 @@ struct AptCharacterAnimationInst : public AptCharacterSpriteInstBase
     // (release the placed children) WITHOUT freeing its head node -- i.e.
     // mDisplayList.clear(false). This differs from the base
     // AptCharacterSpriteInstBase::PreDestroy (which calls mDisplayList.PreDestroy(),
-    // freeing + nulling the head), so the animation inst defines its own. Non-virtual
-    // for the same manual-vtable reason as the destructor.
-    void PreDestroy();
+    // freeing + nulling the head), so the animation inst defines its own override.
+    virtual void PreDestroy();
 
     // @0x82AFFEC0 -- destroy the animation instance:
     //   * tear down the imported movie's character list
@@ -116,9 +113,12 @@ struct AptCharacterAnimationInst : public AptCharacterSpriteInstBase
     //   * drop one reference on mAnimationFilePtr (deleting the shared AptFile at
     //     zero), then chain ~AptCharacterSpriteInstBase (the embedded display list +
     //     the AptCharacterInst base teardown, emitted by the compiler).
-    // NON-virtual: matches the committed AptCharacterSpriteInstBase manual-vtable
-    // convention (a virtual dtor here injects a second vptr -> layout fork -> FAIL).
-    ~AptCharacterAnimationInst();
+    virtual ~AptCharacterAnimationInst();
+
+    // AptLinker::Update allocates 0x2C bytes before the constructor 0x82AFFDE8; the deleting destructor 0x82B00858's
+    // Deallocate(pool, this, 0x2C): the pool is off_8324D808.
+    static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
 };
 
 // ---------------------------------------------------------------------------

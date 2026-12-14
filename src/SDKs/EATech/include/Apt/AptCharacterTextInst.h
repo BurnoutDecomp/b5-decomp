@@ -24,14 +24,11 @@
 //   [c:0x18] mTextHeight   f32   (Get/SetTextHeight)
 //   [c:0x1C] mLength       f32   (Get/SetLength)
 //
-// VTABLE / POLYMORPHISM: the binary emits a vtable (the scalar deleting destructor
-// writes off_82145F84 at +0) but the committed AptCharacterInst base models its
-// offset-0 vtable slot as the plain member mpVTable_unused (non-polymorphic). To
-// keep the exact layout (no second vptr) this leaf is likewise modelled
-// non-polymorphic: it inherits that offset-0 slot and adds its four scalars right
-// after the base. The compiler-generated deleting-destructor thunk (the vtable
+// VTABLE: the binary's vtable for this leaf (off_82145F84, whose one slot is the scalar deleting
+// destructor 0x82AF7F78) is the compiler's vptr over the base's virtual destructor; the four scalars
+// follow the base. The compiler-generated deleting-destructor thunk (the vtable
 // rewrite + the pool Deallocate(size 32)) is DROPPED per project policy; the base
-// teardown runs via the implicit chained ~AptCharacterInst().
+// teardown runs via the implicit chained ~AptCharacterInst() and the sized operator delete below.
 //
 // EA SDK identifiers kept verbatim (CXX_NAMING_CONVENTIONS external-API exception).
 // ===========================================================================
@@ -51,6 +48,18 @@ struct AptCharacterTextInst : public AptCharacterInst
     float   mTextWidth;    // [c:0x14]
     float   mTextHeight;   // [c:0x18]
     float   mLength;       // [c:0x1C]
+
+    // CreateCharacterInst 0x82AFFF70 allocates 32 bytes from the pool (off_8324D808) and runs the
+    // base constructor only (no member is initialised there); the deleting destructor 0x82AF7F78
+    // returns them with Deallocate(pool, this, 32).
+    explicit AptCharacterTextInst(AptCharacter* pCharacter) : AptCharacterInst(pCharacter) {}
+
+    // The reference declares its own virtual destructor for this leaf (AptCharacterInst.h:623); ARTIST's
+    // deleting destructor 0x82AF7F78 stamps the leaf's vtable (0x82145F84) before chaining 0x82AF45C0,
+    // as an own destructor does.
+    virtual ~AptCharacterTextInst() {}
+    static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
 
     // ---- own cached layout scalars (read/written directly on the instance) ----
     float GetTextWidth() const { return mTextWidth; }            // @0x82AD58D0

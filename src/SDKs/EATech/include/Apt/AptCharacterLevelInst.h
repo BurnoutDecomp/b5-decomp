@@ -24,7 +24,7 @@
 // The vector deleting destructor (@0x82AF8728) is a compiler thunk ("delete
 // this" codegen: chain ~AptCharacterInst(), then -- iff the delete flag (a2 & 1)
 // is set -- free the 16-byte block via the inherited non-GC pool allocator). It
-// is regenerated from the empty ~AptCharacterLevelInst() plus the base teardown,
+// is regenerated from the base's virtual destructor and the sized operator delete below,
 // so it is not hand-written here (project policy: deleting-destructor thunks are
 // dropped). The asm calls AptCharacterInst::~AptCharacterInst() directly and
 // adds no member teardown, confirming the leaf has no own destructor body.
@@ -33,12 +33,17 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"   // AptCharacterInst base
+#include "SDKs/EATech/Apt/DogmaAllocator.h"              // gpAptSharedPtrPool (off_8324D808)
 
 struct AptCharacterLevelInst : public AptCharacterInst
 {
     // Trivial: AptCharacterLevelInst owns no extra members, so teardown is just
     // the chained ~AptCharacterInst (which the C++ destructor emits, along with
-    // the pooled-block free the dropped deleting-destructor thunk wraps). Matches
-    // the base AptCharacterInst non-virtual destructor contract.
-    ~AptCharacterLevelInst() {}
+    // the pooled-block free the deleting destructor wraps; vtable 0x82145FD0).
+    explicit AptCharacterLevelInst(AptCharacter* pCharacter) : AptCharacterInst(pCharacter) {}
+
+    // CreateCharacterInst 0x82AFFF70 allocates 16 bytes from the pool (off_8324D808) for the
+    // character-less (level) case; the deleting destructor 0x82AF8728 returns them with Deallocate(pool, this, 16).
+    static void* operator new(size_t size) { return gpAptSharedPtrPool->Allocate(size); }
+    static void  operator delete(void* p, size_t size) { gpAptSharedPtrPool->Deallocate(p, size); }
 };

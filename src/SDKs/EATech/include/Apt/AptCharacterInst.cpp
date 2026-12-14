@@ -25,16 +25,18 @@
 #include "SDKs/EATech/include/Apt/AptDefine.h"        // gpNonGCPoolManager
 #include "SDKs/EATech/Apt/DogmaAllocator.h"
 #include "SDKs/EATech/include/Apt/AptCharacterSpriteInstBase.h"   // the sprite/movie-clip subtype (type 5)
+#include "SDKs/EATech/include/Apt/AptCharacterSpriteInst.h"         // the sprite leaf (type 5)
 #include "SDKs/EATech/include/Apt/AptCharacterTextInst.h"          // the dynamic-text subtype (type 2)
+#include "SDKs/EATech/include/Apt/AptCharacterStaticTextInst.h"     // the static-text leaf (type 10)
+#include "SDKs/EATech/include/Apt/AptCharacterShapeInst.h"          // the shape leaf (type 1)
 #include "SDKs/EATech/include/Apt/AptCharacterMorphInst.h"          // the morph subtype (type 8)
-#include "SDKs/EATech/include/Apt/AptCharacterAnimationInst.h"      // the animation subtype (type 9 -- DestroyCharacterInst)
+#include "SDKs/EATech/include/Apt/AptCharacterLevelInst.h"          // the level leaf (no character)
 #include "SDKs/EATech/include/Apt/AptPseudoCIH.h"                 // gpAptPseudoDataPool (off_8324D808, the ctor's pool)
 
 #include <new>   // placement new (factory)
 
 // ctor @0x82AF7E70 (X360 ARTIST; PS3 @0x81431C)
-//   *this = off_82145F80;                              // vtable (family models it as the
-//                                                      //   manual mpVTable_unused; not written)
+//   *this = off_82145F80;                              // vtable (the compiler's vptr store)
 //   mpProperties = 0;                                  // a1[3] (this+0xC)
 //   Item = 0;
 //   if ( off_8324E574 )                                // if (gpAptTarget)  -- the create-item guard
@@ -75,171 +77,69 @@ AptCharacterInst::~AptCharacterInst()
         delete mpProperties;
         mpProperties = 0;
     }
+    // The reference's APT_RI_DEC(mpRenderItem, ...) inside `if (mpRenderItem != NULL)`, then the
+    // unconditional `mpRenderItem = NULL;` (AptCharacterInst.cpp:230-232; ARTIST 0x82AF4614 stores it again
+    // after the ReleaseReference call at 0x82AF4610).
     if (mpRenderItem)
     {
         AptRenderItem* pItem = mpRenderItem;
         mpRenderItem = 0;
         pItem->ReleaseReference();
     }
+    mpRenderItem = 0;
 }
 
-// CreateCharacterInst @0x82AFFF70 (X360; PS3 @0x817D40) -- factory. DECOMPILED FAITHFULLY:
-// switch on the character type to build the correctly-SIZED + typed AptCharacterInst subtype.
-//   type 5 (sprite/movie-clip): Allocate(36) + AptCharacterSpriteInstBase (owns mnGotoFrame /
-//                               mnClipActionFlags / mpClipEventHandlers / mDisplayList / etc.)
-//   type 2 (dynamic text): Allocate(32) + base AptCharacterInst
-//   type 4 (button): return null (built elsewhere)
-//   type 8 (morph): Allocate(20 console / 0x28 x64) + base ctor in the morph-sized block
-//   type 1/10/null: Allocate(16 console / 0x20 x64) + base AptCharacterInst
-//   any other type: return null (BOTH binaries; no base fallback)
-// This MUST allocate the sprite subtype for type 5: the placement path (instantiateCharacter /
-// placeObject / _addToSetCaches / AptCIH::tick) reads/writes the sprite-base members at +0x10..
-// +0x20 (mnGotoFrame / mDisplayList / ...) -- if a type-5 char got only the 16-byte base, those
-// accesses fell OUTSIDE the allocation and CORRUPTED the heap (non-deterministic AVs during the
-// first frame-0 place). Allocates from the DOGMA pool (off_8324D808 == gpAptPseudoDataPool), the
-// console's pool. NOTE (permanent modelling decision): the per-type console VTABLE
-// (off_82145FE0 etc.) is the family's manual mpVTable_unused slot the reconstruction
-// does not model (dispatch is via the type tag, x64 mTypeFlags LOW 6 bits), so it is
-// not written. Text/button subtype BEHAVIOUR beyond the base remains a follow-on; the
-// render item stays type-correct.
+// CreateCharacterInst @0x82AFFF70 (X360; PS3 @0x817D40) -- factory (the reference's AptCharacterInst.cpp:117,
+// in ARTIST's older form): a null character builds the level instance; otherwise the character type picks
+// the leaf class, each built by its own pool operator new (Allocate(size), a null result skips the
+// constructor and returns 0 -- ARTIST 0x82AFFFA8 / 0x82AFFFEC / ... all branch to the shared `li r3,0`).
+//   type 5  AptCharacterSpriteInst      Allocate(0x24)  vtable 0x82145FE0
+//   type 4  button: built elsewhere, returns 0 (the reference's APT_USE_BUTTONS-off arm)
+//   type 2  AptCharacterTextInst        Allocate(0x20)  vtable 0x82145F84
+//   type 10 AptCharacterStaticTextInst  Allocate(0x10)  vtable 0x82145FC8
+//   type 1  AptCharacterShapeInst       Allocate(0x10)  vtable 0x82145FC4
+//   type 8  AptCharacterMorphInst       Allocate(0x14)  vtable 0x82145FCC
+//   null    AptCharacterLevelInst       Allocate(0x10)  vtable 0x82145FD0
+//   other   0 (no fallback instance)
+// Each leaf's constructor runs the out-of-line AptCharacterInst constructor (0x82AF7E70) and stamps its own
+// vtable, as the compiler emits them; the sprite leaf chains AptCharacterSpriteInstBase's (0x82AFF820).
 AptCharacterInst* AptCharacterInst::CreateCharacterInst(AptCharacter* pCharacter)
 {
-    const int32_t nType = pCharacter ? pCharacter->mnType : -1;
+    AptCharacterInst* pInst = NULL;
 
+    if (pCharacter == NULL)
+    {
+        pInst = new AptCharacterLevelInst(NULL);
+        return pInst;
+    }
+    // ARTIST tests the type as a chain in this order (5, 4, 2, 10, 1, 8: 0x82AFFFD0, 0x82B00008, 0x82B00010, 0x82B00048,
+    // 0x82B00080, 0x82B000B8), not the numerically sorted compare a switch compiles to.
+    const int32_t nType = pCharacter->mnType;
     if (nType == 5)
     {
-        // Sprite / movie-clip: the 36-byte AptCharacterSpriteInstBase (mDisplayList + play state).
-        void* const pMem = gpAptPseudoDataPool->Allocate(sizeof(AptCharacterSpriteInstBase));   // 36
-        if (pMem == 0)
-            return 0;
-        return ::new (pMem) AptCharacterSpriteInstBase(pCharacter);
+        pInst = new AptCharacterSpriteInst(pCharacter);
     }
-    if (nType == 4)
-        return 0;   // button: built elsewhere (the console returns 0 here)
-
-    if (nType == 2)
+    else if (nType == 4)
     {
-        // Dynamic text: the AptCharacterTextInst -- the base + its 4 cached layout scalars
-        // (mMaxScroll / mTextWidth / mTextHeight / mLength). Console 32 bytes (16 base + 16);
-        // x64 48 (32 base + 16). The block MUST be the full text-inst size: the prior
-        // max(32, sizeof(base)) under-sized it on x64 (32), and the text path's scalar writes
-        // (EnsureStringAllocated's measure fold at inst +32..+47) landed past the block --
-        // corrupting the adjacent DOGMA pool block (a live render item / CIH node) and
-        // crashing the render walk.
-        void* const pMem = gpAptPseudoDataPool->Allocate(sizeof(AptCharacterTextInst));
-        if (pMem == 0)
-            return 0;
-        AptCharacterTextInst* const pTextInst =
-            static_cast<AptCharacterTextInst*>(::new (pMem) AptCharacterInst(pCharacter));
-        // Seed the cached layout scalars. HOST ADDITION (deterministic bring-up):
-        // NEITHER binary initialises these -- X360 @0x82AFFF70 case 2 runs the plain
-        // base ctor and x64 0x140825BE0 writes only the vtable, leaving them as pool
-        // garbage until the first layout pass writes them.
-        pTextInst->mMaxScroll  = 1;
-        pTextInst->mTextWidth  = 0.0f;
-        pTextInst->mTextHeight = 0.0f;
-        pTextInst->mLength     = 0.0f;
-        return pTextInst;
+        // button: built elsewhere (buttons are not compiled in)
     }
-
-    if (nType == 8)
+    else if (nType == 2)
     {
-        // Morph: base + the one extra morph dword (X360 @0x82AFFF70 case 8 Allocate(20);
-        // x64 factory 0x140835410 `case 8: Allocate(0x28)` + ctor 0x140825900, which runs
-        // only the base-ctor body). The block MUST be morph-sized: a plain-base 0x20
-        // alloc leaves the +0x20 morph member outside the allocation (pool corruption).
-        void* const pMem = gpAptPseudoDataPool->Allocate(sizeof(AptCharacterMorphInst));
-        if (pMem == 0)
-            return 0;
-        return static_cast<AptCharacterMorphInst*>(::new (pMem) AptCharacterInst(pCharacter));
+        pInst = new AptCharacterTextInst(pCharacter);
     }
-
-    if (nType == 1 || nType == 10 || pCharacter == 0)
+    else if (nType == 10)
     {
-        // Shape / static text / null character: the plain base (console 16; x64 0x20).
-        void* const pMem = gpAptPseudoDataPool->Allocate(sizeof(AptCharacterInst));
-        if (pMem == 0)
-            return 0;
-        return ::new (pMem) AptCharacterInst(pCharacter);
+        pInst = new AptCharacterStaticTextInst(pCharacter);
     }
-
-    // Any OTHER type: BOTH binaries return null (X360 @0x82AFFF70 switch default;
-    // x64 0x140835410 falls through to `return 0`) -- no base-inst fallback exists.
-    return 0;
-}
-
-// ---------------------------------------------------------------------------
-// ⭐⭐ DestroyCharacterInst -- the PC seat of the console's `(**pInst)(pInst, 1)`, i.e.
-// the MANUAL-VTABLE SLOT-0 SCALAR DELETING DESTRUCTOR every retire site calls
-// (AptCIH::SetCharacterInst @0x82B00548, AptCIH::ClearCIH, the display-list retire).
-//
-// ⛔⛔ WHY THIS EXISTS. Every one of those sites was open-coded as
-//         pOld->~AptCharacterInst();
-//         gpNonGCPoolManager->Deallocate(pOld, sizeof(AptCharacterInst));
-// and this family's destructors are DELIBERATELY NON-VIRTUAL (the manual vtable lives
-// in mpVTable_unused at +0x00; a C++ `virtual` would inject a second vptr and fork the
-// layout -- see the banners in AptCharacterSpriteInstBase.h / AptCharacterAnimationInst.h).
-// A non-virtual `pOld->~AptCharacterInst()` therefore runs the BASE destructor ONLY, so
-// every derived teardown was dropped without a trace:
-//   * ~AptCharacterAnimationInst (tag 9) releases mAnimationFilePtr -- the movie's AptFile
-//     reference. Skipping it means the AptFile NEVER reaches refcount 0, so ~AptFile never
-//     runs, AptLoader::Invalidate never unlinks it, and the loader keeps answering
-//     IsLoaded(name) with a handle in state 4. MEASURED CONSEQUENCE: after the GUI unloads
-//     and re-loads that movie's bundle, AptLinker::Load short-circuits on that stale handle,
-//     so AptLoader::CompleteLoad -> Resolve -> Fixup never runs on the NEW bytes and the
-//     movie def base still holds RAW FILE OFFSETS. Re-entering the Driver Details pause
-//     screen then AV'd in AptCharacterAnimation::IncCharacterList reading
-//     mpCharacterTable[1] where mpCharacterTable was 0x4CF0 -- the un-relocated offset,
-//     printed verbatim by the [aptlife] witness beside the first entry's real pointer.
-//   * ~AptCharacterSpriteInstBase (tag 5) drops the embedded display list.
-// The paired Deallocate was wrong for the same reason: `sizeof(AptCharacterInst)` returned
-// a 0x40 sprite / 0x30 anim block to the 0x20 bucket. Sizes come from the type, exactly as
-// CreateCharacterInst above takes them from the type.
-//
-// The dispatch is the family's own discriminator -- the type tag in mTypeFlags' low 6 bits,
-// which is what the console's per-type vtable pointer encodes and what every IsXxxInst
-// predicate already reads. The arms MIRROR the factory above one-for-one so allocate and
-// free stay symmetric by construction; tag 9 is the one the factory does not build
-// (MakeCharacterAnimationInst does, AptCharacterAnimationInst.cpp).
-// ---------------------------------------------------------------------------
-void AptCharacterInst::DestroyCharacterInst(AptCharacterInst* pInst)
-{
-    if (pInst == 0)
-        return;
-
-    switch (pInst->GetTypeTag())
+    else if (nType == 1)
     {
-    case 9u:   // animation (MakeCharacterAnimationInst) -- releases mAnimationFilePtr
+        pInst = new AptCharacterShapeInst(pCharacter);
+    }
+    else if (nType == 8)
     {
-        AptCharacterAnimationInst* const p = static_cast<AptCharacterAnimationInst*>(pInst);
-        p->~AptCharacterAnimationInst();
-        gpNonGCPoolManager->Deallocate(p, sizeof(AptCharacterAnimationInst));
-        break;
+        pInst = new AptCharacterMorphInst(pCharacter);
     }
-    case 5u:   // sprite / movie-clip -- releases the embedded display list
-    case 16u:  // custom control -- same sprite base, same embedded display list (the
-               // factory's own switch hands 16 the sprite vtable; dropping this arm keeps
-               // custom-control children out of the rem list, the exact leak this
-               // dispatcher exists to close)
-    {
-        AptCharacterSpriteInstBase* const p = static_cast<AptCharacterSpriteInstBase*>(pInst);
-        p->~AptCharacterSpriteInstBase();
-        gpNonGCPoolManager->Deallocate(p, sizeof(AptCharacterSpriteInstBase));
-        break;
-    }
-    case 2u:   // dynamic text -- base teardown, text-inst-sized block
-        pInst->~AptCharacterInst();
-        gpNonGCPoolManager->Deallocate(pInst, sizeof(AptCharacterTextInst));
-        break;
-    case 8u:   // morph -- base teardown, morph-sized block
-        pInst->~AptCharacterInst();
-        gpNonGCPoolManager->Deallocate(pInst, sizeof(AptCharacterMorphInst));
-        break;
-    default:   // 1 shape / 10 static text / 15 level-or-null: the plain base
-        pInst->~AptCharacterInst();
-        gpNonGCPoolManager->Deallocate(pInst, sizeof(AptCharacterInst));
-        break;
-    }
+    return pInst;
 }
 
 // ---- render item ----------------------------------------------------------

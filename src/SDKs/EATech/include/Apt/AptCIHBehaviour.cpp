@@ -52,6 +52,7 @@
 #include "SDKs/EATech/include/Apt/Apt.h"                          // AptUserFunctions (gAptFuncs.pfnOnUnload -- the PreDestroy notify slot)
 #include "SDKs/EATech/include/Apt/AptCharacterAnimationInst.h"    // mAnimationFilePtr (the zombie file-state swap)
 #include "SDKs/EATech/include/Apt/AptFile.h"                      // mnState / mnField12 / mFileName
+#include "SDKs/EATech/include/Apt/AptGC.h"                        // AptPartialGarbageCollection (ClearCIH's zombie tail)
 
 
 #include <cmath>   // sqrtf
@@ -251,45 +252,38 @@ AptCharacterAnimationInst* AptCIH::GetAnimationInst() const
 // timer/event function this node registered against the animation director; now called
 // directly on the member (the AptAnimationTarget_RemoveTimerFunctions shim is retired).
 
-void AptCIH::SetCharacterInst(AptCharacterInst* pCharacterInst, bool bMoveRenderData)
+// The body is the reference's (AptCIH.cpp:411): a null instance becomes the level instance
+// CreateCharacterInst(NULL) builds (ARTIST expands it at 0x82B00560..0x82B005A0); the new instance is stored
+// BEFORE the old one is retired, and the node's render item move is told to the render tree through
+// AptCharacterInst::ItemMoved (ARTIST expands its GetTargetSim()->GetRenderManager() body at 0x82B00618).
+void AptCIH::SetCharacterInst(AptCharacterInst* pData, bool bMoveDataFromCurrent)
 {
-    AptCharacterInst* pNew = pCharacterInst;
-    if (pNew == 0)
-        pNew = AptCharacterInst::CreateCharacterInst(0);   // base "none" instance
-
-    AptCharacterInst* pOld = mpCharacterInst;
-    if (pNew == pOld)
-        return;
-
-    mpCharacterInst = pNew;
-
-    if (pOld != 0)
+    if (pData == NULL)
     {
-        if (bMoveRenderData)
-            pNew->MoveRenderDataFrom(pOld);
-
-        // The freshly installed instance is an animation node (type tag 9) -> drop its
-        // registered per-frame timer functions from the animation director.
-        if ((mpCharacterInst->GetTypeTag() == 9) && gpAptTarget != 0)
-            GetTargetSim()->mpAnimationTarget->RemoveTimerFunctions(this);
-
-        // GC-tear-down + free the old instance (the X360's DestroyGCPointers + the
-        // vtable-0 scalar-deleting destructor; AptCharacterInst is DOGMA-pool-backed).
-        pOld->DestroyGCPointers();
-        // ⭐⭐ THE RELEASE THAT WAS MISSING. This is the console's
-        // `(**pOld)(pOld, 1)` -- the manual-vtable slot-0 scalar deleting destructor.
-        // The open-coded `pOld->~AptCharacterInst()` that stood here ran the BASE dtor
-        // only, so retiring an ANIMATION inst never released its movie's AptFile and the
-        // Apt loader kept that movie "loaded" for ever. See
-        // AptCharacterInst::DestroyCharacterInst for the measured consequence.
-        AptCharacterInst::DestroyCharacterInst(pOld);
+        pData = AptCharacterInst::CreateCharacterInst(NULL);
     }
 
-    // Notify the render tree the node's render item moved (the X360 reads the
-    // manager + tick from gpAptTarget; the established project convention resolves
-    // the same manager through AptCurrentRenderTreeManager() + gnCurrUpdateTick).
-    if (AptRenderTreeManager* pManager = AptCurrentRenderTreeManager())
-        pManager->Update_ItemMoved(this, gnCurrUpdateTick);
+    if (pData != mpCharacterInst)
+    {
+        AptCharacterInst* pOldCharInst = mpCharacterInst;
+        mpCharacterInst = pData;
+
+        if (pOldCharInst != NULL)
+        {
+            if (bMoveDataFromCurrent)
+                mpCharacterInst->MoveRenderDataFrom(pOldCharInst);
+
+            if (IsAnimationInst())
+            {
+                GetTargetSim()->GetAnimationTarget()->RemoveTimerFunctions(this);
+            }
+
+            pOldCharInst->DestroyGCPointers();
+            delete pOldCharInst;
+        }
+
+        AptCharacterInst::ItemMoved(this);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1744,336 +1738,173 @@ unsigned int AptCIH::GeneralisedProcess(AptCIH* pRoot, void* pContext)
 }
 
 // ===========================================================================
-// ClearCIH @0x82AF6020 -- tear down this node's placed character state.
-//
-// FAITHFUL (from the X360 ARTIST.XEX + PS3 DWARF): early-out on a transitioning
-// (CIHState == 1) or undefined (AptValue flag) node. Clear the dirty
-// bit, drop the node from the animation director's pending action/new-instance tables
-// and the input-target's drag/focus slots, drop its per-frame timer functions when it
-// is an animation (type tag 9), then -- when it is a mask master or slave -- unwire the
-// "#!MASKMASTER!#"/"#!MASKSLAVE!#" cross-links + render-item mask flags (reusing GetMask
-// / SetGeneralizedProcessDirtyState / the render-tree mask-state notify). Finally swap in
-// a fresh "none" character instance (bClearGCRoots) or null the slot, GC-tear-down + free
-// the old instance, and run the value teardown.
-//
-// The unload-event tail (the type-5/16 unload dispatch + callFunction), the zombie
-// decision (vector push / CIHState staging / notify hook dword_8324E8C8 / deferred-
-// release flush / zombies-dirty raise), and the observable state teardown (the mask
-// unwiring + the char-inst swap/free) are ALL implemented inline below in the shipped
-// order; the director-table drain is the cluster callee AptClearCIHDrainQueuesAndZombie.
-// (The zombies-dirty consumer is AptGC::CleanUnreachable, in AptGC.cpp.)
-// ===========================================================================
-
-// ClearCIH's director-table drain (console sub_82ADBD50 + __::remove + the shared
-// new-insts table scrub; HOMED below). Drops this node from every deferred queue
-// the director / input target hold it in. The unload-event tail + the zombie
-// decision live in ClearCIH itself (shipped order); the helper's int return is
-// vestigial (always 0) and ignored.
-int AptClearCIHDrainQueuesAndZombie(AptCIH* pNode, bool bClearGCRoots);
-
-// ---- the zombie-vector surface (AptGC.cpp) --------------------------------
-// The vector (X360 off_8324E528), the zombies-dirty flag (byte_8324E38F), the
-// host notify hook (dword_8324E8C8), and the deferred-release vector the FULL-
-// zombie arm flushes (off_8324E51C).
+// The zombie vector (AptGC.cpp, off_8324E528), the deferred-release vector (off_8324E51C) and the level lookup ClearCIH reads.
 extern AptValueVector* gpAptZombieVector;
-extern bool            gbAptZombiesDirty;
-extern void          (*gpAptZombieNotifyHook)(int bImmediate, int nReserved,
-                                              const char* pInstanceName,
-                                              const char* pFileName);
-extern AptValueVector* gpValuesToRelease;   // off_8324E51C
+extern AptValueVector* gpValuesToRelease;
 extern AptCIH*         _AptGetAnimationAtLevel(int nLevel);
 
-// AptClearCIHDrainQueuesAndZombie -- ClearCIH's director-table DRAIN: remove the node from
-// the director's input set (sub_82ADBD50) + listener set (__::remove), clear
-// the press/rollover event slots to the undefined singleton when they point at
-// it, and scrub it out of the shared new-instances table (Release + null the
-// slot). The UNLOAD-EVENT tail + the zombie decision live in ClearCIH itself,
-// in the shipped order (both consoles run the unload tail AFTER the mask
-// master/slave teardown -- X360 bl chain @0x82AF6374, XB1 sub_1408333D0).
-// Returns 0 always -- the zombie decision runs inline in ClearCIH (below), so
-// the helper's int return is vestigial.
-int AptClearCIHDrainQueuesAndZombie(AptCIH* pNode, bool /*bClearGCRoots*/)
-{
-    // ---- the director-set / event-slot / new-inst DRAIN --------------------
-    AptAnimationTarget* const pDir =
-        (gpAptTarget != 0) ? GetTargetSim()->mpAnimationTarget : 0;
-    if (pDir != 0)
-    {
-        AptAnimationInputSet* const pInputSet = pDir->GetInputSet();
-        if (pInputSet->mppSlots != 0)
-            pInputSet->remove(pNode);
-        // The press / roll-over event slots reset to the undefined singleton.
-        if (reinterpret_cast<AptCIH*>(pDir->mpOnPressObject) == pNode)
-            pDir->mpOnPressObject = gpUndefinedValue;
-        if (reinterpret_cast<AptCIH*>(pDir->mpOnRollOverObject) == pNode)
-            pDir->mpOnRollOverObject = gpUndefinedValue;
-        AptAnimationListenerSet* const pListenerSet = pDir->GetListenerSet();
-        if (pListenerSet->mppSlots != 0)
-            pListenerSet->remove(pNode);
-    }
-
-    // The shared new-instances table: Release + null every slot holding the node.
-    {
-        AptValue** const ppInsts =
-            static_cast<AptValue**>(AptAnimationTarget::GetNewInsts());
-        const int nCount = AptAnimationTarget::GetNewInstSize();
-        for (int i = 0; ppInsts != 0 && i < nCount; ++i)
-        {
-            if (reinterpret_cast<AptCIH*>(ppInsts[i]) == pNode)
-            {
-                pNode->Release();     // (*(*v11 + 4))()
-                ppInsts[i] = 0;
-            }
-        }
-    }
-
-    // ---- the zombie decision runs inline in ClearCIH (below) ---------------
-    return 0;
-}
-
-void AptCIH::ClearCIH(bool bClearGCRoots)
+// ClearCIH @0x82AF6020 -- tear down this node's placed character state: the reference's AptCIH::ClearCIH (AptCIH.cpp:2325) in ARTIST's
+// older form. A zombie (CIHState 1) or undefined node returns at once. The node leaves the animation director's input set, the press /
+// roll-over slots (back to the undefined singleton), the listener set and the shared new-instance table; an animation node drops its
+// timer functions. A mask master (HasMask) and a mask (IsMask) unwire the "#!MASKMASTER!#" / "#!MASKSLAVE!#" cross-links and render
+// item mask flags. A node with a character instance then runs the unload event (not during shutdown), keeps itself as an AS-visible
+// zombie when external references still hold it (the zombie vector, the file's state to Zombie, the host hook, the zombies-dirty
+// raise) and otherwise swaps in a fresh level instance (bDestroyGC) or nulls the slot, and `delete`s the old instance through
+// vtable slot 0 after DestroyGCPointers. Every node ends clearing the AS-changed bit and SetHasClass(0).
+// ARTIST has no null tests on the director / hash / mask accessors, no ClearData of the property hash before the zombie decision and
+// no zombie-vector metrics; the vector-full and the zombie arms are the reference's, in its order.
+void AptCIH::ClearCIH(const bool bDestroyGC)
 {
     // Transitioning (CIHState == 1) or not defined -> no-op. NB the second test reads the
     // AptValue base bitfield at +4, NOT mFlagsA.
     // console @0x82AF6020: `lwz r11,0xC` CIHState==1, then `lwz r11,4; extrwi. r11,r11,1,4`.
-    if (((mFlagsA & 0x60000000u) == 0x20000000u) || !getIsDefined())
+    if (GetCIHState() == 1u || !getIsDefined())
         return;
 
     SetDirtyState(false, false);
 
-    // Drop the node from the director's input/listener sets, the press/roll-over
-    // event slots, and the shared new-instances table (the drain helper above).
-    // The unload-event tail + the zombie decision follow inline below, in the
-    // shipped order.
-    AptClearCIHDrainQueuesAndZombie(this, bClearGCRoots);
+    GetTargetSim()->GetAnimationTarget()->GetInputSet()->remove(this);
 
-    // Animation node (type tag 9) -> remove its per-frame timer functions.
-    if (mpCharacterInst->GetTypeTag() == 9 && gpAptTarget != 0)
-        GetTargetSim()->mpAnimationTarget->RemoveTimerFunctions(this);
-
-    // ---- mask MASTER teardown: this node owns a mask (render item hasMask + a slave) --
-    AptRenderItem* pRenderItem = mpCharacterInst->GetRenderItem();
-    if (pRenderItem->GetHasMask() && pRenderItem->GetMask())
+    // release the previous held onPress and onRollOver sprites
+    if (GetTargetSim()->GetAnimationTarget()->GetOnPressObject() == this)
     {
-        const EAStringC strMaskMaster("#!MASKMASTER!#");
-        const EAStringC strMaskSlave("#!MASKSLAVE!#");
-        if (AptCIH* pSlave = GetMask())
-        {
-            if (AptRenderTreeManager* pManager = AptCurrentRenderTreeManager())
-                pManager->Update_ItemSetMaskState(pSlave, gnCurrUpdateTick, false);
-            pSlave->mpCharacterInst->GetRenderItemWritable()->SetIsMask(false, 0);
-            pSlave->SetGeneralizedProcessDirtyState(false);
-            if (AptNativeHash* pSlaveHash =
-                    pSlave->mpCharacterInst ? pSlave->mpCharacterInst->mpProperties : 0)
-                pSlaveHash->Unset(strMaskSlave);
-        }
-        if (AptNativeHash* pMasterHash =
-                mpCharacterInst ? mpCharacterInst->mpProperties : 0)
-            pMasterHash->Unset(strMaskMaster);
-        mpCharacterInst->GetRenderItemWritable()->SetHasMask(false, 0);
+        GetTargetSim()->GetAnimationTarget()->SetOnPressObject(gpUndefinedValue);
     }
-
-    // ---- mask SLAVE teardown: this node IS a mask (render item isMask) -----------------
-    if (mpCharacterInst->GetRenderItem()->GetIsMask())
+    if (GetTargetSim()->GetAnimationTarget()->GetOnRollOverObject() == this)
     {
-        const EAStringC strMaskMaster("#!MASKMASTER!#");
-        const EAStringC strMaskSlave("#!MASKSLAVE!#");
-        AptNativeHash* pSlaveHash =
-            mpCharacterInst ? mpCharacterInst->mpProperties : 0;
-        AptCIH* pMaster = pSlaveHash
-            ? static_cast<AptCIH*>(pSlaveHash->Lookup(strMaskSlave))
-            : 0;
-        if (pMaster)
+        GetTargetSim()->GetAnimationTarget()->SetOnRollOverObject(gpUndefinedValue);
+    }
+    // remove the key and mouse listeners
+    GetTargetSim()->GetAnimationTarget()->GetListenerSet()->remove(this);
+
+    for (int32_t i = 0; i < AptAnimationTarget::GetNewInstSize(); i++)
+    {
+        if (static_cast<AptValue**>(AptAnimationTarget::GetNewInsts())[i] == this)
         {
-            pMaster->mpCharacterInst->GetRenderItemWritable()->SetHasMask(false, 0);
-            mpCharacterInst->GetRenderItemWritable()->SetIsMask(false, 0);
-            SetGeneralizedProcessDirtyState(false);
-            if (pSlaveHash)
-                pSlaveHash->Unset(strMaskSlave);
-            if (AptNativeHash* pMasterHash =
-                    pMaster->mpCharacterInst ? pMaster->mpCharacterInst->mpProperties : 0)
-                pMasterHash->Unset(strMaskMaster);
+            static_cast<AptValue**>(AptAnimationTarget::GetNewInsts())[i]->Release();
+            static_cast<AptValue**>(AptAnimationTarget::GetNewInsts())[i] = NULL;
         }
     }
 
-    // ---- the unload-event tail (skipped during shutdown) --------------------
-    // Shipped order: AFTER the mask master/slave teardown, BEFORE the zombie
-    // decision + instance teardown (X360 @0x82AF6374 bl chain; XB1 the same).
-    // A sprite(5)/custom-control(16) node with an unload handler (record bit
-    // 0x400 or a __proto__ member for mask 4) queues its unload clip events
-    // and -- when an AS-defined onUnload handler resolves (findChild
-    // &saConstant[69], a defined function value, vtbl 34..36) -- calls it
-    // immediately through the interpreter.
-    if (!gAptActionInterpreter.bShutDown)
+    if (IsAnimationInst())
     {
-        AptCharacterInst* const pInstU = mpCharacterInst;
-        const uint32_t nTagU = (pInstU != 0) ? pInstU->GetTypeTag() : 0u;
-        if (nTagU == 5u || nTagU == 16u)
+        GetTargetSim()->GetAnimationTarget()->RemoveTimerFunctions(this);
+    }
+
+    AptCharacterInst* pData = mpCharacterInst;
+
+    if (HasMask())       // If this has a mask, clear the mask-maskee dependency
+    {
+        AptCIH* pMyMask = GetMask();
+
+        AptCharacterInst::SetMaskedItem(pMyMask, false);
+        pMyMask->SetIsMask(false, NULL);
+
+        const EAStringC hashKey("#!MASKMASTER!#");
+        const EAStringC hashKey2("#!MASKSLAVE!#");
+        AptNativeHash* pHash = pMyMask->GetNativeHash();
+
+        pHash->Unset(hashKey2);
+
+        pHash = GetNativeHash();
+        pHash->Unset(hashKey);
+        SetHasMask(false, NULL);
+    }
+    if (IsMask())        // If this is a mask, clear the mask-maskee dependency
+    {
+        const EAStringC hashKey("#!MASKMASTER!#");
+        const EAStringC hashKey2("#!MASKSLAVE!#");
+        AptNativeHash* pHash = GetNativeHash();
+
+        AptCIH* pMaskedItem = static_cast<AptCIH*>(pHash->Lookup(hashKey2));
+
+        pMaskedItem->SetHasMask(false, NULL);
+        SetIsMask(false, NULL);
+
+        pHash->Unset(hashKey2);
+        pHash = pMaskedItem->GetNativeHash();
+        pHash->Unset(hashKey);
+    }
+
+    if (pData != NULL)
+    {
+        if (gAptActionInterpreter.bShutDown == false)
         {
-            AptCharacterSpriteInstBase* const pSprite =
-                static_cast<AptCharacterSpriteInstBase*>(pInstU);
-            if ((pSprite->mnClipActions & 0x4) != 0 ||   // unload clip event; x64 low-24 mask
-                HasEventMember(4) != 0)
+            // Don't call onUnload during Apt shutdown (the function may already have been deleted).
+            if (IsSpriteInst() && HasEvent(4))
             {
-                queueClipEvents(4, 0, 0);
+                queueClipEvents(4, 0, false);           // handles the unload clip action
                 // findChild(&saConstant[69] == the interned "onUnload" key).
-                AptValue* const pChild =
-                    findChild(&StringPool::saConstant[69], 0);
-                if (pChild != 0 && pChild->getIsDefined())
+                AptValue* pOnUnloadFnc = findChild(&StringPool::saConstant[69], 0);
+                if (pOnUnloadFnc && pOnUnloadFnc->getIsDefined() && pOnUnloadFnc->isScriptFunction())
                 {
-                    // A callable function value (vtbl indices 34..36).
-                    const int nVtbl = static_cast<int>(pChild->getVtblIndex());
-                    if (nVtbl >= 34 && nVtbl <= 36)
-                    {
-                        gAptActionInterpreter.callFunction(
-                            static_cast<AptValue*>(this), pChild, 0, 0, 0);
-                        // Pop the call result off the operand stack.
-                        // x64 FIX (2026-07-05, the AptValueVector member-pun class):
-                        // named-member pop instead of the console triple pun.
-                        if (gAptActionInterpreter.mOperandStack.mnTop > 0)
-                            gAptActionInterpreter.stackPop();
-                    }
+                    gAptActionInterpreter.callFunction(this, pOnUnloadFnc, 0, 0, 0);
+                    gAptActionInterpreter.stackPop();
                 }
             }
         }
-    }
 
-    // ---- the zombie decision (X360 @0x82AF6374..; XB1 sub_1408333D0 tail) ----
-    // An externally referenced type-9 (animation/level) node survives its
-    // removal as an AS-visible ZOMBIE instead of being torn down: the AS side
-    // still holds live references (IncZombieCount) against the loaded movie.
-    // NOT-zombie preconditions (any -> the immediate clear below): in shutdown;
-    // zombie count <= 0 (the X360 tests the SIGNED int16 sign bit of the count
-    // field); not an animation node (charInst tag 9, x64 low-6-bit tag); or the
-    // root level-0 animation itself.
-    bool bBecameZombie = false;
-    if (!gAptActionInterpreter.bShutDown
-        && GetZombieCount() > 0
-        && (mpCharacterInst->mnType) == 9
-        && this != _AptGetAnimationAtLevel(0))
-    {
-        if (gpAptZombieVector == 0 ||
-            gpAptZombieVector->mnCapacity >= gpAptZombieVector->mnTop)
+        // If this animation still has external references, clean everything and keep the instance as a zombie.
+        if (!gAptActionInterpreter.bShutDown && GetZombieCount() > 0 && IsAnimationInst() && this != _AptGetAnimationAtLevel(0))
         {
-            // No vector (config word 14 == 0) or full: the node cannot be kept.
-            // Mark it CIHState 2 (dead-transition), fire the notify hook with
-            // bImmediate=1, and fall through to the immediate clear.
-            SetCIHState(2);   // X360 `flagsA = 0x40000000 | (flagsA & 0x9FFFFFFF)`
-            if (gpAptZombieNotifyHook != 0)
+            if (gpAptZombieVector != NULL && !gpAptZombieVector->IsVectorFull())
             {
-                const AptFile* pFile =
-                    static_cast<AptCharacterAnimationInst*>(mpCharacterInst)
-                        ->mAnimationFilePtr.pData;
-                gpAptZombieNotifyHook(1, 0, GetInstanceName().GetBuffer(),
-                                      pFile ? pFile->mFileName.GetBuffer() : "");
-            }
-        }
-        else
-        {
-            // FULL ZOMBIE: scrub the AS-visible surface (the child display list +
-            // the property hash), flush any pending deferred releases, and --
-            // when the scrub itself did not drain the zombie count -- park the
-            // node: AS-changed/HasClass cleared, SetReleaseAtEnd (plain Release
-            // pins it from here), pushed onto the vector, CIHState 1, the source
-            // AptFile's state swapped to 5 (old saved in mnField12), the notify
-            // hook fired with bImmediate=0, and the zombies-dirty flag raised.
-            static_cast<AptCharacterSpriteInstBase*>(mpCharacterInst)
-                ->mDisplayList.clear(true);                     // charInst+28, arg 1
-            if (AptNativeHash* pHash = GetNativeHashVirtual())  // vtbl[2]
-                pHash->ClearData();
-            if (gpValuesToRelease != 0 &&
-                gpValuesToRelease->mnCapacity != 0)    // family-(B) live count
-                gpValuesToRelease->ReleaseValues();
-
-            if (GetZombieCount() > 0)   // re-check: the scrub may have drained it
-            {
-                mFlagsA &= ~0x80000000u;   // AS-changed clear (ARTIST rlwinm 1,31)
-                SetHasClass(0);            // vtable slot 5
-                SetReleaseAtEnd();
-                // Push onto the zombie vector (family-(B): count == mnCapacity,
-                // capacity == mnTop); a lost race to full rolls the pin back.
-                if (gpAptZombieVector->mnCapacity < gpAptZombieVector->mnTop)
-                    gpAptZombieVector->mppItems[gpAptZombieVector->mnCapacity++] =
-                        static_cast<AptValue*>(this);
-                else
-                    ClearReleaseAtEnd();
-                SetCIHState(1);            // x64: `flagsA & ~6 | 2` (X360 reversed form 0x20000000)
-
-                AptFile* pFile =
-                    static_cast<AptCharacterAnimationInst*>(mpCharacterInst)
-                        ->mAnimationFilePtr.pData;
-                if (pFile != 0)
+                GetAnimationInst()->mDisplayList.clear(true);    // destroy everything associated with this sprite
+                GetNativeHashVirtual()->ClearData();
+                if (gpValuesToRelease->GetNumValues() != 0)
                 {
-                    const int32_t nOldState = pFile->mnState;
-                    pFile->mnState   = 5;
-                    pFile->mnField12 = nOldState;
+                    gpValuesToRelease->ReleaseValues();
                 }
-                if (gpAptZombieNotifyHook != 0)
-                    gpAptZombieNotifyHook(0, 0, GetInstanceName().GetBuffer(),
-                                          pFile ? pFile->mFileName.GetBuffer() : "");
-                gbAptZombiesDirty = true;
-                bBecameZombie = true;
+                // Not a zombie if clearing the display list sent the count back to 0.
+                if (GetZombieCount() > 0)
+                {
+                    SetASChanged(0);
+                    SetHasClass(0);
+                    SetReleaseAtEnd();
+                    gpAptZombieVector->PushValue(this);
+                    SetCIHState(1);
+                    GetAnimationInst()->mAnimationFilePtr.pData->setState(AptFile::Zombie);
+
+                    if (gAptFuncs.pfnHandleZombieState != NULL)
+                        gAptFuncs.pfnHandleZombieState(false, false, GetInstanceName().GetBuffer(),
+                                                       GetAnimationInst()->mAnimationFilePtr.pData->mFileName.GetBuffer());
+                    AptPartialGarbageCollection();
+                    return;
+                }
+            }
+            else
+            {
+                // The zombie vector is full: the node cannot be kept.
+                SetCIHState(2);
+
+                if (gAptFuncs.pfnHandleZombieState != NULL)
+                    gAptFuncs.pfnHandleZombieState(true, false, GetInstanceName().GetBuffer(),
+                                                   GetAnimationInst()->mAnimationFilePtr.pData->mFileName.GetBuffer());
             }
         }
-    }
-    if (bBecameZombie)
-        return;   // the X360 returns straight after byte_8324E38F = 1
-
-    // ---- char-instance teardown -------------------------------------------------------
-    AptCharacterInst* pOld = mpCharacterInst;
-    if (pOld == 0)
-    {
-        // ARTIST tail: clear the AS-changed flag inline (mFlagsA 0x80000000, the
-        // X360 `rlwinm 1,31`), then tail-call vtable slot 5 == SetHasClass(0)
-        // (X360 0x82AD7418 `insrwi ..,1,3`; XB1 sub_140841530 mask 0x8, the
-        // same slot on the LE flag layout). The previous transcription mislabeled
-        // the slot-5 call as Release(), which fabricated an extra reference drop
-        // on every cleared node.
-        mFlagsA &= ~0x80000000u;
-        SetHasClass(0);
-        return;
-    }
-
-    // The immediate-free path (every non-zombie removal reaches here).
-    {
         setGCRoot(0);
-        if (bClearGCRoots)
+
+        if (bDestroyGC)
         {
-            // Replace the old instance with a fresh "none" + carry the render data across.
-            AptCharacterInst* pNone = AptCharacterInst::CreateCharacterInst(0);
-            mpCharacterInst = pNone;
-            pNone->MoveRenderDataFrom(pOld);
+            AptCharacterInst* pTemp = mpCharacterInst;
+            mpCharacterInst = AptCharacterInst::CreateCharacterInst(NULL);
+
+            mpCharacterInst->MoveRenderDataFrom(pTemp);
+            // Don't call the accessor for this, it would think we are moving it.
+            pTemp->DestroyGCPointers();
+            delete pTemp;
         }
         else
         {
-            mpCharacterInst = 0;
+            AptCharacterInst* pTemp = mpCharacterInst;
+            mpCharacterInst = NULL;
+            pTemp->DestroyGCPointers();
+            delete pTemp;
         }
-
-        // Notify the render tree the old item was removed (when it still had one), tear
-        // down its property hash, then GC-destroy + free it.
-        if (pOld->mpRenderItem != 0)
-        {
-            if (AptRenderTreeManager* pManager = AptCurrentRenderTreeManager())
-                pManager->Update_ItemRemoved(pOld->GetRenderItemWritable(), gnCurrUpdateTick);
-        }
-        if (pOld->mpProperties != 0)
-        {
-            pOld->mpProperties->DestroyGCPointers();
-            pOld->mpProperties->~AptNativeHash();
-            gpNonGCPoolManager->Deallocate(pOld->mpProperties, sizeof(AptNativeHash));
-            pOld->mpProperties = 0;
-        }
-        pOld->DestroyGCPointers();
-        // The console's manual-vtable slot-0 scalar deleting destructor (see
-        // AptCharacterInst::DestroyCharacterInst): the open-coded base-dtor call that
-        // stood here ran only ~AptCharacterInst.
-        AptCharacterInst::DestroyCharacterInst(pOld);
-
-        // AS-changed clear (x64 bit 0) + vtable slot 5 == SetHasClass(0) (see the
-        // null-inst arm note above).
-        mFlagsA &= ~0x80000000u;
-        SetHasClass(0);
     }
+
+    SetASChanged(0);
+    SetHasClass(0);
 }
 
 // ===========================================================================

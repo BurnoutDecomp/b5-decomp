@@ -136,6 +136,10 @@ struct AptAnimationTarget
     AptMatrix*      GetDragPos()                  { return &mDragPos; }                // @0x82AD5F38 (the +0x40 slot)
     AptValue*       GetDragMC()                   { return mpDragMC; }                 // @0x82AD5F30
     void            SetDragMC(AptValue* pClip)    { mpDragMC = pClip; }                // @0x82AD5F28
+    // The reference's GetOnPressObject / GetOnRollOverObject (AptAnimationTarget.h:530 / :538, APT_INLINE): ARTIST reads the slots
+    // in ClearCIH (0x82AF6080 / 0x82AF60A0); the tree keeps the slots as void*.
+    void*           GetOnPressObject()            { return mpOnPressObject; }
+    void*           GetOnRollOverObject()         { return mpOnRollOverObject; }
     void            SetOnPressObject(void* p)     { mpOnPressObject = p; }             // @0x82AD5F40
     void            SetOnRollOverObject(void* p)  { mpOnRollOverObject = p; }          // @0x82AD5F48
     void            SetQueuedInputsSize(int nSize){ mnQueuedInputsCount = (u32)nSize; }// @0x82AD4FC0

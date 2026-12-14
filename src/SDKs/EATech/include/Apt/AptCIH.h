@@ -288,7 +288,7 @@ struct AptCIH : public AptValueGC
 
     // ---- packed state / flags (mFlagsA bit-fields) -----------------------
     uint32_t GetCIHState() const;       void SetCIHState(uint32_t eState);    // @0x7DF12C/0x7DF110
-    int16_t GetZombieCount() const;
+    int32_t GetZombieCount() const;
     void IncZombieCount() { ++mInstanceFlags.mnZombieCount; }
     void DecZombieCount();
     bool     IsInCtor() const;          void SetInCtor(uint32_t b);           // @0x7DF0E8/0x7DF0F4
@@ -296,7 +296,9 @@ struct AptCIH : public AptValueGC
 
     // ActionScript-changed flag, ARTIST @0x82AD50E8/0x82AD50C8.
     bool GetASChanged() const  { return mInstanceFlags.mbASChanged; }
-    void SetASChanged(bool b)  { mInstanceFlags.mbASChanged = b; }
+    // The reference's `SetASChanged(int bASChanged) { mbASChange = (bASChanged) ? 1 : 0; }` (AptCIH.h:270, APT_INLINE); ARTIST's
+    // standalone copy 0x82AD50C8 builds the bit with cntlzw from the unmasked int argument.
+    void SetASChanged(int b)   { mInstanceFlags.mbASChanged = (b) ? 1 : 0; }
     // Dirty-state flag, ARTIST @0x82AD5C10 / @0x82AD76B8.
     bool GetDirtyState() const { return mInstanceFlags.mbDirty; }
     // SetDirtyState @0x82AD76B8 -- set/clear the dirty bit; container/leaf types
@@ -483,6 +485,34 @@ inline void AptCIH::DecZombieCount()
     --mInstanceFlags.mnZombieCount;
     if (mInstanceFlags.mnZombieCount == 0)
         AptUpdateZombieVector(0);
+}
+
+// The header-inline accessors ARTIST expands in ClearCIH (0x82AF6020) and keeps standalone copies of: GetCIHState / SetCIHState
+// (0x82AF6038 / 0x82AF64B8), GetZombieCount (0x82AF6410), IsSpriteInst (0x82AF6154), GetNativeHash (0x82AF61F8), IsMask and
+// HasMask (0x82AF615C / 0x82AF6258).
+inline uint32_t AptCIH::GetCIHState() const { return (mFlagsA >> 29) & 3u; }
+inline void AptCIH::SetCIHState(uint32_t eState)
+{
+    mFlagsA = (mFlagsA & ~0x60000000u) | ((eState & 3u) << 29);
+}
+inline int32_t AptCIH::GetZombieCount() const { return mInstanceFlags.mnZombieCount; }
+inline bool AptCIH::IsSpriteInst() const
+{
+    const int nType = mpCharacterInst->GetTypeTag();
+    return nType == 5 || nType == 16;
+}
+inline AptNativeHash* AptCIH::GetNativeHash() const
+{
+    return mpCharacterInst ? mpCharacterInst->mpProperties : 0;
+}
+inline bool AptCIH::IsMask() const  { return mpCharacterInst->GetIsMask(); }
+inline bool AptCIH::HasMask() const { return mpCharacterInst->GetHasMask(); }
+
+// IsAnimationInst @0x82AD5AB0 -- the character type tag is 9 (the reference's header-inline predicate, AptCIH.inl). ARTIST keeps a
+// 32-byte standalone copy and expands the test in SetCharacterInst (0x82B005D0..0x82B005E0) and ClearCIH (0x82AF6418..0x82AF6424).
+inline bool AptCIH::IsAnimationInst() const
+{
+    return mpCharacterInst->GetTypeTag() == 9;
 }
 
 // SetIsInserted @0x82AECE40 -- the reference's body (AptCIH.inl:394): when this node owns a character instance, notify the

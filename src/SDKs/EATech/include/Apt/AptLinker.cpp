@@ -11,6 +11,7 @@
 #include "SDKs/EATech/include/Apt/AptDisplayListState.h"     // insert
 #include "SDKs/EATech/include/Apt/AptCIH.h"                  // AptCIH ctor/new, ReplaceZombieChild, ClearCIH, SetDirtyState, ForceCleanNativeHash
 #include "SDKs/EATech/include/Apt/AptCharacterInst.h"        // AptCharacterInst, GetRenderItemWritable
+#include "SDKs/EATech/include/Apt/AptCharacterLevelInst.h"   // the level instance AptLinker::Update builds (vtable 0x82145FD0)
 #include "SDKs/EATech/include/Apt/AptCharacterSpriteInstBase.h" // mnGotoFrame / mnClipActionFlags (the linked anim inst's sprite-base)
 #include "SDKs/EATech/include/Apt/AptCharacterAnimationInst.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"       // setIsDefined, setGCRoot
@@ -95,7 +96,7 @@ void ListErase(AptSingleListNode** ppHead, AptSingleListNode** ppNode);
 // MakeAptFile -> AptFile.cpp (AptFile::AptFile @0x82AE6268, a2 = the .apt name);
 // MakeCharacterAnimationInst -> AptCharacterAnimationInst.cpp (ctor @0x82AFFDE8).
 AptFile*                   MakeAptFile(void* pMem, EAStringC* pName);               // AptFile::AptFile @0x82AE6268 (a2 = the .apt name)
-void InstallEmptyCharacterInstVtbl(AptCharacterInst* pInst);                        // *inst = &off_82145FD0
+
 void EnsureAnimFrameRateCached(AptCharacterAnimationInst* pInst);                   // dword_8324E530 lazy init
 void FireLinkNotifyCallbacks(AptFile* pFile, AptCIH* pCIH);                         // gAptFuncs +0x2C / +0x18
 
@@ -489,28 +490,9 @@ void AptLinker::Update()
             }
             else
             {
-                AptCharacterInst* pInst = 0;
-                // x64 widening (settled; Phase-0 native-8 rule): the console allocates its literal sizeof
-                // (16 == 4 dwords: vtable / mpRenderItem / mTypeFlags / mpProperties).
-                // On x64 the same record is 32 bytes, so the literal under-allocated by
-                // half and the ctor's `mTypeFlags` read-modify-write ran PAST the block
-                // -- straight onto the AptRenderItemLevel the very next pool carve hands
-                // back inside that same ctor, clobbering byte 3 of its vtable pointer
-                // (`and byte ptr [..+3],3` / `or byte ptr [..+3],3Ch` == the
-                // `(mTypeFlags & 0x03FFFFFF) | (15 << 26)` stamp for a null character).
-                // The AV then fired one frame later in AptRenderLeaf's `Render` dispatch.
-                // The matching free (AptCIH.cpp / AptCIHBehaviour.cpp) already uses
-                // sizeof, so the literal also returned the block to the wrong free-list
-                // bucket. Size from the type.
-                void* pMem = gpAptSharedPtrPool->Allocate(sizeof(AptCharacterInst));   // X360 Allocate(16)
-                if (pMem != 0)
-                {
-                    pInst = ::new (pMem) AptCharacterInst(0);          // AptCharacterInst::AptCharacterInst(v27,0)
-                    // *v28 = &off_82145FD0 : install the concrete vtable (the
-                    // empty-placeholder AptCharacterInst vtable -- modelled by the
-                    // placement-new vtable install; see the helper below).
-                    InstallEmptyCharacterInstVtbl(pInst);
-                }
+                // The character-less (level) instance, built in line (ARTIST allocates 16 bytes from the pool,
+                // runs AptCharacterInst::AptCharacterInst(mem, 0) and stamps the level vtable 0x82145FD0).
+                AptCharacterInst* pInst = new AptCharacterLevelInst(NULL);
                 pCIH->SetCharacterInst(pInst, true);                       // AptCIH::SetCharacterInst(v24, v29, 1)
                 pCIH->mpCharacterInst->GetRenderItemWritable()->SetDepth(nDepth);
                 ListErase(&mpThingyListHead, &pNode);                     // sub_82AF83A0(a1, &v82) -- v82 == the CURRENT node
@@ -681,20 +663,6 @@ void ListErase(AptSingleListNode** ppHead, AptSingleListNode** ppNode)
     gpAptSharedPtrPool->Deallocate(pTarget, sizeof(AptSingleListNode));   // Deallocate(pool,node,8)
 }
 
-// ---------------------------------------------------------------------
-// InstallEmptyCharacterInstVtbl -- the X360 stores the "empty placeholder"
-// AptCharacterInst vtable (&off_82145FD0) into a freshly pool-constructed
-// AptCharacterInst (`*inst = &off_82145FD0`). On the x64 PC gate the object is
-// built with `::new (mem) AptCharacterInst(nullptr)`, so the C++ compiler has
-// already installed the concrete vtable for this type; the raw .data vtable symbol
-// has no homed method set to point at. The console raw-vtable poke is expressed by
-// the C++ virtual-dispatch model -- no-op on PC (the empty-placeholder behaviour is
-// the default-constructed AptCharacterInst the caller just placement-new'd).
-// ---------------------------------------------------------------------
-void InstallEmptyCharacterInstVtbl(AptCharacterInst* /*pInst*/)
-{
-    // *pInst = &off_82145FD0;  -- modelled by the placement-new vtable install.
-}
 
 // ---------------------------------------------------------------------
 // EnsureAnimFrameRateCached -- HOMED 2026-07-02: the global is NOT a frame
