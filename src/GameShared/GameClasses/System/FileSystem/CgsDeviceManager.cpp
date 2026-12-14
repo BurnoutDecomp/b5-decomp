@@ -46,21 +46,6 @@ namespace CgsFileSystem
         mpAllocator->DoFree(lResource);
     }
 
-    // ctor @ 0x828F0C90.
-    // The X360 ctor initializes each OperationPool lock and constructs semaphore data with
-    // bInitialize=false; AddPhysicalDevice clears the active slot and initializes its zero-count
-    // OS semaphore before starting the worker. C++ constructs the data-only Semaphore members
-    // before this body; OperationPool::Construct initializes each pool lock and sequence counter.
-    DeviceManager::DeviceManager()
-        : miInitializationThread(0)
-        , mbInitialized(false)
-        , mbReleasing(false)
-    {
-        for (s32 liIndex = 0; liIndex < KI_MAX_PHYSICAL_DEVICES; ++liIndex)
-            maPhysicalDevices[liIndex].mOperations.Construct();
-        macDefaultPath[0] = 0;
-    }
-
     // InitInternal @ 0x828E9788 — under the device-list lock, mark every physical + virtual slot
     // free (mpDevice = 0) and flag the manager initialised.
     void DeviceManager::InitInternal()
@@ -123,7 +108,7 @@ namespace CgsFileSystem
         PhysicalDeviceSlot& lrSlot = maPhysicalDevices[liIndex];
         CgsCore::StrCpy(lrSlot.macPrefix, sizeof(lrSlot.macPrefix), lpcPrefix);
 
-        lrSlot.mOperations.InitializeForDevice();
+        lrSlot.mOperations.Construct();
         lrSlot.mpDevice = lpDevice;
         lpDevice->SetErrorCallback(lpfErrorCallback);
         lpDevice->SetParent(0);

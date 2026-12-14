@@ -39,13 +39,6 @@
 // stages, Construct, Update, Destruct and the ProcessXxxRequest handlers are DEFERRED.
 namespace BrnResource
 {
-    // ARTIST827E3230: construction is the native member-constructor chain.
-    // The new-module flag belongs to the later virtual Construct call.
-    GameDataModule::GameDataModule()
-    {
-        AssertNativeLayout();
-    }
-
     // ARTIST 82661758 -> 828F4558 forwards to the resource module's pool visitor.
     void GameDataModule::DebugReportPools(CgsResource::PoolModule::FPoolReportCallback lpfCallback,
                                          void* lpUserData)

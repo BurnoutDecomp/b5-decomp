@@ -3,6 +3,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/System/FileSystem/CgsDeviceOperation.h"  // CgsFileSystem::Operation
 #include "eathread/eathread_semaphore.h"
+#include "eathread/eathread_futex.h"      // EA::Thread::Futex (DWARF `Futex mFutex`)
 #include <xtl.h>
 
 // CgsFileSystem::OperationPool â€” the lock-guarded, priority-ordered pool of pending
@@ -30,27 +31,20 @@ namespace CgsFileSystem
 {
     static const s32 KI_MAX_OPERATIONS = 64;
 
-    // Native Futex platform storage occupies32 bytes; the SDK critical section
-    // fits in its first28. The original flag table begins atpool+20hex.
-    union OperationFutex
-    {
-        u64 mData[4];
-        CRITICAL_SECTION mCriticalSection;
-    };
-
-    CGS_STATIC_ASSERT((sizeof(OperationFutex) == 0x20), "ARTIST operation futex");
+    CGS_STATIC_ASSERT((sizeof(EA::Thread::Futex) == 0x20), "ARTIST operation futex");
     CGS_STATIC_ASSERT((sizeof(Operation) == 0x130), "ARTIST operation stride");
     CGS_STATIC_ASSERT((offsetof(Operation, miPriority) == 0x12C), "ARTIST operation priority");
 
     struct OperationPool
     {
+        // DWARF CgsDeviceOperationPool.h:50 dumps no constructor. ARTIST's DeviceManager constructor (0x828F0C90) runs
+        // mFutex's constructor (RtlInitializeCriticalSection) and Semaphore::Semaphore(0, 0) per slot and stores
+        // nothing else, so the sequence counter is not set there.
         OperationPool();
 
+        // DWARF h:63: under the pool's lock, clear the used flags, Init its zero-count semaphore, unlock. ARTIST
+        // inlines it in DeviceManager::AddPhysicalDevice (0x828F9650..).
         void Construct();
-        void Destruct();
-        // ARTIST DeviceManager::AddPhysicalDevice initializes an active slot under this pool's
-        // lock: clear used flags, Init its zero-count semaphore, then unlock.
-        void InitializeForDevice();
 
         // @ 0x828E9828 â€” under the lock, claim the first free slot, copy the operation
         // in, stamp it with the next sequence number, and post one permit. Asserts when
@@ -65,7 +59,7 @@ namespace CgsFileSystem
         bool ReadOperation(Operation* lpOutOperation);
 
     private:
-        OperationFutex          mFutex;                          // +0x0000
+        EA::Thread::Futex       mFutex;                          // +0x0000
         bool                    mabUsedOperations[KI_MAX_OPERATIONS];   // +0x0020
         u64                     mauOperationNumbers[KI_MAX_OPERATIONS]; // +0x0060
         Operation               maOperations[KI_MAX_OPERATIONS];        // +0x0260

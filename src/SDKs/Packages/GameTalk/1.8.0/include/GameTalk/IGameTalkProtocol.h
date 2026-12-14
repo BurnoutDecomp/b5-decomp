@@ -29,8 +29,9 @@
 // The X360 transport backend (CgsGameTalk::GameTalkProtocol) overrides IsConnected
 // then Send then Poll in that order, which pins the vtable order below.
 //
-// The base scalar-deleting destructor (the original TU in scope, X360 @ 0x827DB430)
-// is still defined OUT-OF-LINE in the sibling IGameTalkProtocol.cpp.
+// The base destructor has no out-of-line copy: ARTIST's two scalar deleting destructors (the base's
+// 0x827DB430 and CgsGameTalk::GameTalkProtocol's 0x827DB830) both store the base vtable (off_820CDC0C) and
+// fall into the delete tail without a call, so the body is header-inline.
 // ============================================================================
 
 namespace EA
@@ -41,14 +42,12 @@ namespace GameTalk
     class IGameTalkProtocol
     {
     public:
-        // Polymorphic base destructor (vtable slot 0). Defined OUT-OF-LINE in the
-        // sibling IGameTalkProtocol.cpp so the interface owns a real .cpp definition
-        // home -- the X360 base scalar-deleting destructor @ 0x827DB430 (stores the
-        // IGameTalkProtocol vtable off_820CDC0C into *this, then for the deleting
-        // variant conditionally operator-delete's). The body is empty (only the
-        // function-pointer member below, which needs no destruction); the vtable
-        // store + delete-tail is what the compiler emits.
-        virtual ~IGameTalkProtocol();
+        // Polymorphic base destructor (vtable slot 0), header-inline and empty (the only member is the
+        // function-pointer below). The X360 base scalar-deleting destructor @ 0x827DB430 stores the
+        // IGameTalkProtocol vtable off_820CDC0C into *this, then for the deleting variant conditionally
+        // operator-delete's; the derived one @ 0x827DB830 repeats the same sequence with no call to a
+        // separate base destructor, which is what an inline body gives.
+        virtual ~IGameTalkProtocol() {}
 
         // vtable slot 1 (offset +0x04): does the transport currently have a live
         // connection to the authoring tool? GameTalkManager gates its config

@@ -55,8 +55,9 @@ public:
         bool mbForcePS3HardDriveUpperCaseGame;
     };
 
-    // ARTIST827DD270: embedded jobs construct normally; the cache starts unconstructed.
-    BundleLoaderModule() : mStreamJob(0) {}   // ARTIST 0x827DD270 stores the queue flag once (its own ctor)
+    // DWARF CgsBundleLoaderModule.h:81 lists the constructor and destructor with no declaration line (implicit): the
+    // original declared neither. ARTIST's 0x827DD270 is the compiler-generated constructor (mStreamJob default-constructs
+    // through Job(const char* = 0)).
     static const u32 KU_SECONDARY_STREAM_BUFFER_SIZE = 0x80000;
     void Construct();
     virtual void Construct(const InitOptions* lpOptions, rw::IResourceAllocator* lpAllocator,

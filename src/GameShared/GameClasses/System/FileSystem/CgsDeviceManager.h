@@ -60,7 +60,9 @@ namespace CgsFileSystem
         };
 
         // ---- lifecycle ----
-        DeviceManager();                                       // 0x828F0C90
+        // The constructor (ARTIST 0x828F0C90, 100 B) is the implicit one: DWARF's DeviceManager dump lists none, and
+        // ARTIST's copy only runs each slot's member constructors (pool futex, semaphore, thread) and the device-list
+        // futex's, with no store to the thread id, the flags or the default path.
         void InitInternal();                                   // 0x828E9788
         static void InitializeDeviceManager(rw::IResourceAllocator* lpAllocator); // 0x828F91E0
 
