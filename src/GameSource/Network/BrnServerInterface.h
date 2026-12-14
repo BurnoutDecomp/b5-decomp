@@ -121,7 +121,6 @@ namespace BrnNetwork
         // UNRESOLVED BUILD-STRUCTURE DIFFERENCE (net r55, measured at 51.7: 104 B ours vs 128 B ARTIST): same
         // family as BrnServerInterfaceBase's destructor, whose inline body ARTIST expands here (BrnMain unity,
         // not modelled; see BrnServerInterfaceBase.h).
-        virtual ~BrnServerInterface() {}
 
         // Typed views of the facade's component table (slot = CgsNetwork::EComponents).
         // Inline on the console: each caller loads the slot's component pointer directly.

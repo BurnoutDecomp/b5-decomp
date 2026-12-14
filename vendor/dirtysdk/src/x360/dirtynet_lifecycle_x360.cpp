@@ -15,8 +15,6 @@ void NetLibDestroy(void);
 DirtyLSPRefT* DirtyLSPCreate(void);
 void DirtyLSPDestroy(DirtyLSPRefT*);
 }
-SocketStateX360* gSocketStateX360 = 0;
-static const s32 SOCKET_MEM_ID = 0x64736f63;
 
 // ARTIST 82B2B5F0. DecFIGS dirtynetps3.c:464 identifies the idle callback.
 static void _SocketIdle(void* context)
@@ -97,7 +95,7 @@ static s32 SocketRecvStart(SocketT* socket)
 // ARTIST82B2B860: the event lock serializes wait snapshots with close.
 static DWORD WINAPI SocketRecvThread(void*)
 {
-    SocketStateX360* state = gSocketStateX360;
+    SocketStateX360* state = _Socket_pState;
     NetPrintfCode("dirtynetwin: receive thread started (thid=%d)\n", GetCurrentThreadId());
     state->recvActive = 1;
     HANDLE events[64] = {};
@@ -159,7 +157,7 @@ static DWORD WINAPI SocketRecvThread(void*)
 // DecFIGS dirtynetps3.c:403 corroborates the socket-list cursor.
 static s32 _SocketClose(SocketT* socket, u32 closeSocket)
 {
-    SocketStateX360* state = gSocketStateX360;
+    SocketStateX360* state = _Socket_pState;
     bool found = false;
     NetCritEnter(0);
     for (SocketT** link = &state->sockets; *link; link = &(*link)->next)
@@ -206,7 +204,7 @@ static s32 _SocketClose(SocketT* socket, u32 closeSocket)
 // (82B2BBF0) and calls it from SocketAccept (82B2BF60).
 extern "C" SocketT* _SocketOpen(SOCKET iSocket, s32 family, s32 type, s32 protocol)
 {
-    SocketStateX360* state = gSocketStateX360;
+    SocketStateX360* state = _Socket_pState;
     u_long enabled = 1;
     if (static_cast<s32>(iSocket) == static_cast<s32>(INVALID_SOCKET))
     {
@@ -251,7 +249,7 @@ extern "C" s32 SocketClose(SocketT* socket)
 
 extern "C" s32 SocketCreate(s32 priority)
 {
-    SocketStateX360* previous = gSocketStateX360;
+    SocketStateX360* previous = _Socket_pState;
     s32 group = DirtyMemGroupQuery();
     if (previous)
     {
@@ -264,7 +262,7 @@ extern "C" s32 SocketCreate(s32 priority)
         return NetPrintfCode("dirtynetpc: unable to allocate module state\n");
     }
     memset(state, 0, sizeof(*state));
-    gSocketStateX360 = state;
+    _Socket_pState = state;
     state->memGroup = group;
     NetLibCreate(priority);
     NetIdleAdd(_SocketIdle, state);
@@ -291,7 +289,7 @@ extern "C" s32 SocketCreate(s32 priority)
 // register is set on any path) and tests the flags word unsigned (0x82B2D224 `cmplwi cr6,r29,0`).
 extern "C" void SocketDestroy(u32 flags)
 {
-    SocketStateX360* state = gSocketStateX360;
+    SocketStateX360* state = _Socket_pState;
     if (state == NULL)
     {
         NetPrintfCode("dirtynetpc: SocketDestroy() called while module is not active\n");
@@ -309,7 +307,7 @@ extern "C" void SocketDestroy(u32 flags)
     NetCritKill(&state->recvEventCrit);
     CloseHandle(state->recvEvent);
     DirtyMemFree(state, SOCKET_MEM_ID, state->memGroup);
-    gSocketStateX360 = 0;
+    _Socket_pState = 0;
     NetLibDestroy();
     if (flags == 0) WSACleanup();
 }

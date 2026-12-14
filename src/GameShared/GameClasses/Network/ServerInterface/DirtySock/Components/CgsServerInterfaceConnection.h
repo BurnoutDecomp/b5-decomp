@@ -77,12 +77,10 @@ namespace CgsNetwork
         };
 
         // Inlined into the owning server-interface constructor (vtable store only).
-        ServerInterfaceConnection() {}
 
         // CgsServerInterfaceConnection.h:64 -- vector deleting destructor @ 0x827DE118.
         // Header-inline (DWARF CgsServerInterfaceConnection.h dump: the destructor is defined in the header);
         // the X360 deleting destructor restores the component vtable at this+0 then conditionally frees.
-        virtual ~ServerInterfaceConnection() {}
 
         // @ X360 0x82876F18 (DWARF GetLoginStatus, cpp:736). Reached from
         // BrnNetwork::LoginManagerBase::UpdateLoggingIn.

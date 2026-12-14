@@ -46,8 +46,6 @@ namespace CgsNetwork
     public:
         // Both inline and empty (the leaves' constructors and deleting destructors store
         // only the vtable pointers).
-        ServerInterfacePlayerParamsBase() {}
-        virtual ~ServerInterfacePlayerParamsBase() {}
 
         // Pure here: the base slot is never emitted on the console (every concrete leaf
         // overrides it), so no base body can be recovered.

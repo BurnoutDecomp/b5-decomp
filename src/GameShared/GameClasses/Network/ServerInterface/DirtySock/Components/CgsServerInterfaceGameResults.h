@@ -29,8 +29,6 @@ namespace CgsNetwork
     struct ServerInterfaceGameResultsBase : public ServerInterfaceStructureInterface
     {
     public:
-        ServerInterfaceGameResultsBase() {}
-        virtual ~ServerInterfaceGameResultsBase() {}
 
         virtual bool Prepare() = 0;
 

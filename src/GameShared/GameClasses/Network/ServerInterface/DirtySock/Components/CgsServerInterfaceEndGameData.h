@@ -40,7 +40,6 @@ namespace CgsNetwork
         // the destructor are both at CgsServerInterfaceEndGameData.h lines 48 / 52). Both are
         // inline: PostRoundManager::ActionEndGame (ARTIST 0x82567B18) stores only the leaf
         // vftable (0x8208165C) for its stack copy and calls neither a constructor nor a destructor.
-        ServerInterfaceEndGameDataBase() {}
 
         // CgsServerInterfaceEndGameData.h:52
         virtual ~ServerInterfaceEndGameDataBase() {}

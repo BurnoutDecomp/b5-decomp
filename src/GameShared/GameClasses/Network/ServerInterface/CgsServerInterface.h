@@ -40,8 +40,6 @@ namespace CgsNetwork
         // game-side wrappers call (GetDownloadableConfigComponent / GetTelemetryComponent /
         // GetCustomCommandsComponent) are the inline slot reads inherited from
         // ServerInterfaceDirtySock.
-        ServerInterface() {}
-        virtual ~ServerInterface() {}
     };
 }
 

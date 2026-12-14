@@ -187,7 +187,6 @@ namespace CgsNetwork
 
         // Inlined into the owning server-interface constructor, which stores only the
         // vtable pointers; every member is set up by Construct.
-        ServerInterfaceDirtySock() {}
 
         // CgsServerInterfaceDirtySock.h:229
         virtual ~ServerInterfaceDirtySock() {}

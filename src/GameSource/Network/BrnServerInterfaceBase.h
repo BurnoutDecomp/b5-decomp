@@ -101,7 +101,6 @@ public:
     // (0x827E173C..0x827E1768). DWARF _compile/BrnMain.cpp lists the component destructors, so ARTIST compiled
     // them in a BrnMain unity our unity list does not model (UNITY_MAP.md); no member list of that unit is
     // evidenced yet, so none is created. Nothing here is imitated.
-    virtual ~BrnServerInterfaceBase() {}
 
     virtual void Construct();
     virtual bool Prepare( CgsNetwork::ServerInterfacePrepareParams * lpPrepareParams );

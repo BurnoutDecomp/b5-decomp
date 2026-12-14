@@ -10,7 +10,6 @@ const char* SocketInAddrGetText(u32);
 char* SockaddrInGetAddrText(const sockaddr*, char*, s32);
 char* ds_strnzcpy(char*, const char*, s32);
 }
-static const s32 SOCKET_MEM_ID = 0x64736f63;
 
 // The XDK's public sockaddr (sa_family, then sa_data[14] as char): ARTIST reads and writes the port (sa_data[0..1]) and the
 // IPv4 address (sa_data[2..5]) as individual network-order bytes (SocketMapAddress 0x82B2B170..0x82B2B2C4).
@@ -31,7 +30,7 @@ static void SocketWritePort(sockaddr* value, u32 port)
     value->sa_data[0] = static_cast<char>(port >> 8);
 }
 // ARTIST82B2AF40: wildcard supported only at the start or end.
-static bool SocketNameMatch(const char* name, const char* pattern)
+static u32 SocketNameMatch(const char* name, const char* pattern)
 {
     const char* end = pattern + strlen(pattern) - 1;
     if (*pattern == '*')
@@ -59,11 +58,12 @@ static SocketNameMapX360* SocketFindName(SocketStateX360* state, const char* nam
         {
             NetPrintfCode("dirtynetwin: name remap %s", name);
             NetPrintfCode(" to %s\n", map->remapAddress ? SocketInAddrGetText(map->remapAddress) : map->remapName);
-            return map;
+            break;
         }
         ++map;
     }
-    return 0;
+    // ARTIST 0x82B2B120 tests the record after the loop (the first byte of its match string) on the way out.
+    return *map->match ? map : 0;
 }
 
 // ARTIST82B2B150: name remapping precedes the native address/port map.
@@ -74,7 +74,7 @@ const sockaddr* SocketMapAddress(sockaddr* output, const sockaddr* input)
     const u32 port = (static_cast<u32>(static_cast<u8>(input->sa_data[0])) << 8) | static_cast<u8>(input->sa_data[1]);
     char text[16];
     SockaddrInGetAddrText(input, text, sizeof(text));
-    SocketStateX360* state = gSocketStateX360;
+    SocketStateX360* state = _Socket_pState;
     SocketNameMapX360* named = SocketFindName(state, text);
     if (named)
     {
@@ -125,7 +125,7 @@ static s32 SocketLookupDnsDone(HostentT* host)
 }
 static void SocketLookupDnsFree(HostentT* host)
 {
-    SocketStateX360* state = gSocketStateX360;
+    SocketStateX360* state = _Socket_pState;
     if (host->sema) XNetDnsRelease(reinterpret_cast<XNDNS*>(host->sema));
     if (host->thread) WSACloseEvent(reinterpret_cast<HANDLE>(host->thread));
     DirtyMemFree(host, SOCKET_MEM_ID, state->memGroup);
@@ -133,7 +133,7 @@ static void SocketLookupDnsFree(HostentT* host)
 
 static s32 SocketLookupLspDone(HostentT* host)
 {
-    SocketStateX360* state = gSocketStateX360;
+    SocketStateX360* state = _Socket_pState;
     if (host->done == 1) return 1;
     s32 result = DirtyLSPQueryDone(state->lsp, host);
     if (result == 1)
@@ -163,73 +163,76 @@ static s32 SocketLookupLspDone(HostentT* host)
 }
 static void SocketLookupLspFree(HostentT* host)
 {
-    SocketStateX360* state = gSocketStateX360;
+    SocketStateX360* state = _Socket_pState;
     DirtyLSPQueryFree(state->lsp, host);
     DirtyMemFree(host, SOCKET_MEM_ID, state->memGroup);
 }
 
-extern "C" HostentT* SocketLookup(const char* name, s32 timeout)
+extern "C" HostentT* SocketLookup(const char* pText, s32 iTimeout)
 {
-    SocketStateX360* state = gSocketStateX360;
-    if (timeout < 0) return 0;
-    HostentT* host = static_cast<HostentT*>(DirtyMemAlloc(sizeof(*host), SOCKET_MEM_ID, state->memGroup));
-    memset(host, 0, sizeof(*host));
-    host->Done = SocketLookupDnsDone; host->Free = SocketLookupDnsFree;
-    NetPrintfCode("dirtynetwin: looking up address for '%s'\n", name);
-    if (state->dnsRemap)
+    SocketStateX360* pState = _Socket_pState;
+    HostentT* pHost;
+    s32 iAddr;
+    if (iTimeout < 0) return 0;
+    pHost = static_cast<HostentT*>(DirtyMemAlloc(sizeof(*pHost), SOCKET_MEM_ID, pState->memGroup));
+    memset(pHost, 0, sizeof(*pHost));
+    pHost->Done = SocketLookupDnsDone; pHost->Free = SocketLookupDnsFree;
+    NetPrintfCode("dirtynetwin: looking up address for '%s'\n", pText);
+    if (pState->dnsRemap)
     {
-        SocketNameMapX360* map = SocketFindName(state, name);
+        SocketNameMapX360* map = SocketFindName(pState, pText);
         if (map)
         {
-            if (map->remapAddress) { host->addr = map->remapAddress; host->done = 1; return host; }
-            ds_strnzcpy(host->name, map->remapName, sizeof(host->name));
-            s32 error = DirtyLSPQueryStart(state->lsp, host);
-            if (!error) { host->Done = SocketLookupLspDone; host->Free = SocketLookupLspFree; return host; }
-            NetPrintfCode("dirtynetwin: error %d initiating service query\n", error);
-            SocketLookupLspFree(host);
-            return 0;
+            if (!map->remapAddress)
+            {
+                ds_strnzcpy(pHost->name, map->remapName, sizeof(pHost->name));
+                iAddr = DirtyLSPQueryStart(pState->lsp, pHost);
+                if (iAddr)
+                {
+                    NetPrintfCode("dirtynetwin: error %d initiating service query\n", iAddr);
+                    SocketLookupLspFree(pHost);
+                    return 0;
+                }
+                pHost->Done = SocketLookupLspDone; pHost->Free = SocketLookupLspFree;
+                return pHost;
+            }
+            iAddr = map->remapAddress;
         }
-        u32 address = SocketInTextGetAddr(name);
-        if (!address)
+        else
         {
-            NetPrintfCode("dirtynetwin: dns remap %s to %s\n", name, SocketInAddrGetText(state->dnsRemap));
-            address = state->dnsRemap;
+            iAddr = SocketInTextGetAddr(pText);
+            if (!iAddr)
+            {
+                NetPrintfCode("dirtynetwin: dns remap %s to %s\n", pText, SocketInAddrGetText(pState->dnsRemap));
+                iAddr = pState->dnsRemap;
+            }
         }
-        host->addr = address; host->done = 1; return host;
+        // ARTIST 0x82B2CFD8 is the one place `host->addr` and `host->done = 1` are stored: the name-map hit and the remap
+        // fallback reach it from here, the plain lookup below from its own test (0x82B2CFF4).
+        pHost->addr = iAddr; pHost->done = 1; return pHost;
     }
-    const u32 address = SocketInTextGetAddr(name);
-    if (address) { host->addr = address; host->done = 1; return host; }
-    host->thread = reinterpret_cast<s32>(WSACreateEvent());
-    host->sema = 0;
-    ds_strnzcpy(host->name, name, sizeof(host->name));
-    XNDNS* dns = 0;
-    s32 error = XNetDnsLookup(host->name, reinterpret_cast<HANDLE>(host->thread), &dns);
-    host->sema = reinterpret_cast<s32>(dns);
-    if (error)
+    iAddr = SocketInTextGetAddr(pText);
+    if (iAddr) { pHost->addr = iAddr; pHost->done = 1; return pHost; }
+    // HostentT::thread is an int32_t (DWARF dirtynet.h:189) that holds the native event handle (ARTIST 0x82B2CFF8 stores WSACreateEvent's result at +0x54).
+    pHost->thread = reinterpret_cast<s32>(WSACreateEvent());
+    pHost->sema = 0;
+    ds_strnzcpy(pHost->name, pText, sizeof(pHost->name));
+    // ARTIST 0x82B2D014 passes the host's own `sema` slot (host + 0x50) as XNetDnsLookup's result pointer.
+    iAddr = XNetDnsLookup(pHost->name, reinterpret_cast<HANDLE>(pHost->thread), reinterpret_cast<XNDNS**>(&pHost->sema));
+    if (iAddr)
     {
-        NetPrintfCode("dirtynetwin: error %d initiating DNS lookup\n", error);
-        WSACloseEvent(reinterpret_cast<HANDLE>(host->thread));
-        host->thread = 0; host->addr = 0; host->done = -1;
+        NetPrintfCode("dirtynetwin: error %d initiating DNS lookup\n", iAddr);
+        // The same int32_t slot holds the event handle (ARTIST 0x82B2D040 reloads it from +0x54).
+        WSACloseEvent(reinterpret_cast<HANDLE>(pHost->thread));
+        pHost->thread = 0; pHost->addr = 0; pHost->done = -1;
     }
-    return host;
+    return pHost;
 }
-// ARTIST82B2B2D8, translate native socket errors into DirtySock results.
-s32 SocketTranslateErrorCode(s32 value, s32 error)
+// ARTIST82B2B2D8 (168 B, the ladder expanded inside it): DirtySDK's _XlatError, DecFIGS dirtynetps3.c:181 `int32_t
+// _XlatError(int32_t iErr)`. It reads the native error after the call and translates it only for a negative result.
+s32 _XlatError(s32 iErr)
 {
-    if (value >= 0) return value;
-    switch (error)
-    {
-    case 10035: case 10054: case 997: return 0;
-    case 10051: case 10065: return -5;
-    case 10057: return -2;
-    case 10061: return -6;
-    case 10022: return -11;
-    default: return -7;
-    }
-}
-s32 _XlatError(s32 value)
-{
-    return SocketTranslateErrorCode(value, WSAGetLastError());
+    return SocketTranslateErrorCode(iErr, WSAGetLastError());
 }
 static void SocketFdAdd(fd_set* set, SOCKET nativeSocket)
 {
@@ -239,7 +242,7 @@ static void SocketFdAdd(fd_set* set, SOCKET nativeSocket)
 
 extern "C" s32 SocketControl(SocketT* socket, s32 option, s32 data, void* data2, void* data3)
 {
-    SocketStateX360* state = gSocketStateX360;
+    SocketStateX360* state = _Socket_pState;
     switch (option)
     {
     case 0x6c616472: state->reservedF54 = data; return 0; // ladr
@@ -299,7 +302,7 @@ extern "C" s32 SocketControl(SocketT* socket, s32 option, s32 data, void* data2,
     case 0x72616472: // radr
         // winsock's setsockopt takes its option value as `const char*` (xtl.h); the value is SocketControl's `data` argument by address (ARTIST 0x82B2C648).
         return _XlatError(setsockopt(socket->socket, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&data), 4));
-    case 0x73646362: state->sendCallback = reinterpret_cast<void*>(data2); state->sendRef = data3; return 0; // sdcb
+    case 0x73646362: state->sendCallback = reinterpret_cast<SocketSendCallbackT*>(data2); state->sendRef = data3; return 0; // sdcb
     case 0x76616464: // vadd
         for (u32 i = 0; i < 32; ++i) if (!state->virtualPorts[i]) { state->virtualPorts[i] = static_cast<u16>(data); return 0; }
         return -1;
@@ -325,7 +328,7 @@ extern "C" s32 SocketControl(SocketT* socket, s32 option, s32 data, void* data2,
 
 extern "C" s32 SocketInfo(SocketT* socket, s32 info, s32 data, void* output, s32 length)
 {
-    SocketStateX360* state = gSocketStateX360;
+    SocketStateX360* state = _Socket_pState;
     if (output) memset(output, 0, length);
     if (!socket)
     {
