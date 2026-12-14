@@ -607,8 +607,8 @@ void LionBlendRenderer::RenderSprites(EffectsVertexBufferIterator& arIterator,
         // the billboard transform's translation row (see the note above).
         const rw::math::vpu::Matrix44Affine lConvertedXform = MatrixConvert(apMatrix[luIndex]);
         rw::math::vpu::Vector3 lv3Centre;
-        lv3Centre.mV.x = lrPart.mPos.x; lv3Centre.mV.y = lrPart.mPos.y;
-        lv3Centre.mV.z = lrPart.mPos.z; lv3Centre.mV.w = 0.0f;
+        lv3Centre.mV.x = lrPart.mPos.mV.x; lv3Centre.mV.y = lrPart.mPos.mV.y;
+        lv3Centre.mV.z = lrPart.mPos.mV.z; lv3Centre.mV.w = 0.0f;
         mBackMat.wAxis = rw::math::vpu::TransformPoint(lConvertedXform, lv3Centre);
 
         // asm 0x82282A60..0x82282AFC -- the four corners through the camera basis.
@@ -671,8 +671,8 @@ void LionBlendRenderer::RenderQuads(EffectsVertexBufferIterator& arIterator,
 
         // asm 0x82282EF0..0x82282EFC (DWARF: Vector3 lConvertedPos, :404).
         rw::math::vpu::Vector3 lConvertedPos;
-        lConvertedPos.mV.x = lrPart.mPos.x; lConvertedPos.mV.y = lrPart.mPos.y;
-        lConvertedPos.mV.z = lrPart.mPos.z; lConvertedPos.mV.w = 0.0f;
+        lConvertedPos.mV.x = lrPart.mPos.mV.x; lConvertedPos.mV.y = lrPart.mPos.mV.y;
+        lConvertedPos.mV.z = lrPart.mPos.mV.z; lConvertedPos.mV.w = 0.0f;
         for (u32 luCorner = 0; luCorner < 4u; ++luCorner)
         {
             laPoints[luCorner].mV.x += lConvertedPos.mV.x;
@@ -874,8 +874,8 @@ void LionBlendRenderer::RenderTilts(EffectsVertexBufferIterator& arIterator,
             // asm 0x82283348..0x822833F8 -- the segment, its unit direction, and the Y-axis
             // fallback when it degenerates.
             rw::math::vpu::Vector3 lv3Pos, lv3Pos1;
-            lv3Pos.mV.x  = lrPart.mPos.x;  lv3Pos.mV.y  = lrPart.mPos.y;
-            lv3Pos.mV.z  = lrPart.mPos.z;  lv3Pos.mV.w  = 0.0f;
+            lv3Pos.mV.x  = lrPart.mPos.mV.x;  lv3Pos.mV.y  = lrPart.mPos.mV.y;
+            lv3Pos.mV.z  = lrPart.mPos.mV.z;  lv3Pos.mV.w  = 0.0f;
             lv3Pos1.mV.x = static_cast<f32>(lrPart.mPos1.GetX()); lv3Pos1.mV.y = static_cast<f32>(lrPart.mPos1.GetY());
             lv3Pos1.mV.z = static_cast<f32>(lrPart.mPos1.GetZ()); lv3Pos1.mV.w = 0.0f;
 
@@ -996,8 +996,8 @@ void LionBlendRenderer::RenderTilts(EffectsVertexBufferIterator& arIterator,
 
             // asm 0x82283688..0x8228373C.
             rw::math::vpu::Vector3 lv3Pos, lv3Pos1;
-            lv3Pos.mV.x  = lrPart.mPos.x;  lv3Pos.mV.y  = lrPart.mPos.y;
-            lv3Pos.mV.z  = lrPart.mPos.z;  lv3Pos.mV.w  = 0.0f;
+            lv3Pos.mV.x  = lrPart.mPos.mV.x;  lv3Pos.mV.y  = lrPart.mPos.mV.y;
+            lv3Pos.mV.z  = lrPart.mPos.mV.z;  lv3Pos.mV.w  = 0.0f;
             lv3Pos1.mV.x = static_cast<f32>(lrPart.mPos1.GetX()); lv3Pos1.mV.y = static_cast<f32>(lrPart.mPos1.GetY());
             lv3Pos1.mV.z = static_cast<f32>(lrPart.mPos1.GetZ()); lv3Pos1.mV.w = 0.0f;
 

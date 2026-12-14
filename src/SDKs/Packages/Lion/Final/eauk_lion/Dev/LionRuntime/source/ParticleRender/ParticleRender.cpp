@@ -572,8 +572,8 @@ void cParticleRender::EmitterCubeRender(const EffectsVertexBufferLocked& arVerte
 
         for (u32 i = 0; i < luCount; ++i)
         {
-            f32* const laPosition[3] = { &laParticles[i].mPos.x, &laParticles[i].mPos.y,
-                                        &laParticles[i].mPos.z };
+            f32* const laPosition[3] = { &laParticles[i].mPos.mV.x, &laParticles[i].mPos.mV.y,
+                                        &laParticles[i].mPos.mV.z };
             for (u32 axis = 0; axis < 3; ++axis)
             {
                 const f32 lfLow = lfCentre[axis] - lfExtent;

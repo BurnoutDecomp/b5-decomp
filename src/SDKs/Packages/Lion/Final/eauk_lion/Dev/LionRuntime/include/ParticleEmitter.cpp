@@ -1754,135 +1754,45 @@ void MultiFrameBehaviour::Process(const cParticleEmitter::ParticleBuildData& lPB
 // `rw::math::vpu::Matrix44FromEulerXYZ` and the apply `rw::math::vpu::TransformVector`, which is
 // exactly what the 700-instruction block reduces to.
 //
-// ⚠ THE EULER MATRIX WAS *MEASURED*, not assumed from that name. Working the lane gather through
-// the stack red zone (0x82910964..0x82910A64) gives the three columns the transform multiplies
-// pos.x / pos.y / pos.z by:
-//     col_x = ( cb*cc,              cb*sc,              -sb   )
-//     col_y = ( sa*sb*cc - ca*sc,   sa*sb*sc + ca*cc,   sa*cb )
-//     col_z = ( ca*sb*cc + sa*sc,   ca*sb*sc - sa*cc,   ca*cb )
-// which is the standard R = Rz(c) * Ry(b) * Rx(a). The identification of the six trig registers
-// falls out of it with nothing left over -- (sa,ca) = (v57,v56) from the FIRST polynomial, whose
-// input is `vspltw128 v11, v58, 0` (the X angle); (sb,cb) = (v62,v59) from the second (Y); and
-// (sc,cc) = (v20,v19) from the third (Z). Three angles, three polynomial pairs, nine products,
-// no spare terms.
-//
-// ⚠ AND THE SECOND MATRIX IS THE SAME CONSTRUCTION WITH ITS COLUMNS IN DIFFERENT STACK SLOTS.
-// The ribbon arm builds a second Euler triple one orient-step ahead and applies it to mPos1; the
-// compiler parked its columns at (0xA0, 0x80, 0x70) against the first matrix's (0x70, 0xA0,
-// 0x80), so the two multiplies read the same three addresses in a different order. Reading the
-// slots as if they were stable is the trap here, and it would silently transpose the rotation.
-//
-// ⚠ THE SIN/COS IS A TWELVE-TERM TAYLOR SERIES, NOT A CALL. It is inlined SIX times (three
-// angles x two matrices) and is what makes this function 1,142 instructions rather than ~450.
-// Per the project's inlining-reversal rule it is outlined here into LionSinCos.
-// ================================================================================================
+// The Euler block is DWARF's own helper pair, not a hand series: ParticleEmitter.cpp's DWARF call list names
+// `rw::math::vpu::Matrix44FromEulerXYZ` and `rw::math::vpu::TransformVector` (declared at matrix44_operation_inline.h:372 /
+// :304, always_inline in the SDK). ARTIST's expansion (asm 0x829104E8..0x82910AB0 and the tip's 0x82910ABC..0x82910F84)
+// is the rwmath scalar form: three SinCos on splatted angles (three `vrfin` range reductions per matrix, the XDK's
+// XMVectorSinCos inline over the tables at 0x82000BD0..0x82000C20 and (pi, 2pi, 1/pi, 1/2pi) at 0x82000C60), the four
+// products cc / cs / sc / ss, and the sixteen elements written through the stack (the red-zone gather 0x82910964..0x82910A64).
 namespace
 {
 
-// unk_82000C60, .rdata: (pi, 2pi, 1/pi, 1/2pi), the XDK's g_XMPiConstants0 (xboxmath.h:
-// {XM_PI, XM_2PI, XM_1DIVPI, XM_1DIV2PI}). Only lanes y and w are used -- the range reduction
-// is `x - 2pi * round(x * (1/2pi))`, a `vrfin` (round to nearest) plus a `vnmsubfp` -- so the
-// XDK's own XM_2PI (6.283185307f, 0x40C90FDB) and XM_1DIV2PI (0.159154943f, 0x3E22F983) are used.
-
-// unk_82000BD0 / BE0 / BF0 -- sin(x) = x + c[0]*x^3 + c[1]*x^5 + ... + c[10]*x^23.
-// Read out of the image; they are 1/(2k+1)! with alternating sign, twelve terms.
-const f32 KAF_SIN_COEFF[11] = {
-    -0.1666666716337204f,        0.008333333767950535f,      -0.00019841270113829523f,
-     2.7557318844628753e-06f,   -2.5052107943679403e-08f,     1.6059044372074283e-10f,
-    -7.647163609812713e-13f,     2.8114573589663704e-15f,    -8.220635078476521e-18f,
-     1.9572941524685808e-20f,   -3.868170297964731e-23f,
-};
-
-// unk_82000C00 / C10 / C20 -- cos(x) = 1 + c[0]*x^2 + c[1]*x^4 + ... + c[10]*x^22.
-const f32 KAF_COS_COEFF[11] = {
-    -0.5f,                       0.0416666679084301f,        -0.0013888889225199819f,
-     2.4801587642286904e-05f,   -2.755731998149713e-07f,      2.08767581000302e-09f,
-    -1.147074536050896e-11f,     4.7794772561329454e-14f,    -1.5619206814541513e-16f,
-     4.110317590937049e-19f,    -8.896790959566848e-22f,
-};
-
-// The inlined sin/cos of the DO_OFFSETROT block, outlined (project rule: inlining reversal).
-// ⛔ NOT std::sinf/cosf. The console evaluates this exact truncated series on the exact
-// range-reduced argument; a library call agrees to about a ulp but is not the same arithmetic,
-// and the whole point of the reconstruction is that the numbers are the console's.
-void LionSinCos(f32 afAngle, f32& arSin, f32& arCos)
+// rwmath matrix44_operation_inline.h:304 (DWARF `TransformVector(Vector3, Matrix44)`): the vector's lanes splat
+// and multiply-add the matrix rows (asm 0x82910A80..0x82910AA8). The first product is a vmaddfp onto zero.
+__forceinline rw::math::vpu::Vector3 TransformVector(rw::math::vpu::Vector3::InParam vec,
+                                                     rw::math::vpu::Matrix44::InParam matrix)
 {
-    // asm 0x82910540..0x8291056C: x = angle - 2pi * round(angle / 2pi), i.e. fold to [-pi, pi].
-    // `vrfin` is round-to-NEAREST (not trunc, not floor), which is what makes the fold symmetric.
-    const __vector4 lScaled = { afAngle * XM_1DIV2PI, 0.0f, 0.0f, 0.0f };
-    const __vector4 lRounded = __vrfin(lScaled);
-    const f32 lfRounded = lRounded.x;
-    const f32 lfX       = afAngle - XM_2PI * lfRounded;
-
-    const f32 lfX2 = lfX * lfX;
-
-    f32 lfSin  = lfX;
-    f32 lfCos  = 1.0f;
-    f32 lfOdd  = lfX * lfX2;   // x^3, then x^5, x^7, ...
-    f32 lfEven = lfX2;         // x^2, then x^4, x^6, ...
-    for (u32 luTerm = 0; luTerm < 11; ++luTerm)
-    {
-        lfSin += KAF_SIN_COEFF[luTerm] * lfOdd;
-        lfCos += KAF_COS_COEFF[luTerm] * lfEven;
-        lfOdd  = lfOdd * lfX2;
-        lfEven = lfEven * lfX2;
-    }
-
-    arSin = lfSin;
-    arCos = lfCos;
+    __vector4 result, xSplat, ySplat, zSplat;
+    const __vector4 inVec = vec.mV;
+    xSplat = __vspltw(inVec, 0);
+    ySplat = __vspltw(inVec, 1);
+    zSplat = __vspltw(inVec, 2);
+    result = __vmaddfp(matrix.xAxis.mV, xSplat, __vspltisw(0));
+    result = __vmaddfp(matrix.yAxis.mV, ySplat, result);
+    result = __vmaddfp(matrix.zAxis.mV, zSplat, result);
+    return rw::math::vpu::Vector3(result);
 }
 
-// The DWARF names this helper `rw::math::vpu::Matrix44FromEulerXYZ` (ParticleEmitter.cpp:1558);
-// its real home is the RenderWare vpu vocabulary, which this tree has not reconstructed, so it
-// lives here until that header exists -- do NOT fork a second copy elsewhere.
-//
-// The three returned vectors are the matrix COLUMNS, in the order TransformVector multiplies
-// them by x, y and z (see the banner: the lane gather is what pins them).
-struct LionEulerMatrix
+// rwmath matrix44_operation_inline.h:372 (DWARF `Matrix44FromEulerXYZ(Vector3)`). The element formulas are the
+// measured columns of ARTIST's block (xAxis = (cj*ch, cj*sh, -sj), yAxis = (sj*sc - cs, sj*ss + cc, cj*si),
+// zAxis = (sj*cc + ss, sj*cs - sc, cj*ci)).
+__forceinline rw::math::vpu::Matrix44 Matrix44FromEulerXYZ(rw::math::vpu::Vector3::InParam euler)
 {
-    cVector mColX;
-    cVector mColY;
-    cVector mColZ;
-};
+    rw::math::vpu::VecFloat ci, cj, ch, si, sj, sh;
+    rw::math::vpu::SinCos(euler.GetX(), si, ci);
+    rw::math::vpu::SinCos(euler.GetY(), sj, cj);
+    rw::math::vpu::SinCos(euler.GetZ(), sh, ch);
 
-LionEulerMatrix Matrix44FromEulerXYZ(f32 afX, f32 afY, f32 afZ)
-{
-    f32 lfSa;
-    f32 lfCa;
-    f32 lfSb;
-    f32 lfCb;
-    f32 lfSc;
-    f32 lfCc;
-    LionSinCos(afX, lfSa, lfCa);
-    LionSinCos(afY, lfSb, lfCb);
-    LionSinCos(afZ, lfSc, lfCc);
-
-    LionEulerMatrix lMat;
-    lMat.mColX.x = lfCb * lfCc;
-    lMat.mColX.y = lfCb * lfSc;
-    lMat.mColX.z = -lfSb;
-    lMat.mColX.w = 0.0f;
-
-    lMat.mColY.x = lfSb * lfSa * lfCc - lfCa * lfSc;
-    lMat.mColY.y = lfSb * lfSa * lfSc + lfCa * lfCc;
-    lMat.mColY.z = lfCb * lfSa;
-    lMat.mColY.w = 0.0f;
-
-    lMat.mColZ.x = lfSb * lfCa * lfCc + lfSa * lfSc;
-    lMat.mColZ.y = lfSb * lfCa * lfSc - lfSa * lfCc;
-    lMat.mColZ.z = lfCb * lfCa;
-    lMat.mColZ.w = 0.0f;
-    return lMat;
-}
-
-// rw::math::vpu::TransformVector (DWARF ParticleEmitter.cpp:1558 block): the console's
-// `col_x * splat(v.x) + col_y * splat(v.y) + col_z * splat(v.z)` (asm 0x82910A80..0x82910AA8).
-// The w lane is not produced -- every caller re-inserts the source's own w with a vrlimi128.
-void TransformVector(cVector& arOut, const LionEulerMatrix& arMat, const cVector& arVector)
-{
-    arOut.x = arMat.mColX.x * arVector.x + arMat.mColY.x * arVector.y + arMat.mColZ.x * arVector.z;
-    arOut.y = arMat.mColX.y * arVector.x + arMat.mColY.y * arVector.y + arMat.mColZ.y * arVector.z;
-    arOut.z = arMat.mColX.z * arVector.x + arMat.mColY.z * arVector.y + arMat.mColZ.z * arVector.z;
+    return rw::math::vpu::Matrix44(static_cast<f32>(cj * ch), static_cast<f32>(cj * sh), static_cast<f32>(-sj), 0.0f,
+                                   static_cast<f32>(sj * (si * ch) - ci * sh), static_cast<f32>(sj * (si * sh) + ci * ch), static_cast<f32>(cj * si), 0.0f,
+                                   static_cast<f32>(sj * (ci * ch) + si * sh), static_cast<f32>(sj * (ci * sh) - si * ch), static_cast<f32>(cj * ci), 0.0f,
+                                   0.0f, 0.0f, 0.0f, 1.0f);
 }
 }  // namespace
 
@@ -2024,66 +1934,42 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
     }
 
     // ---- 9. DO_OFFSETROT (asm 0x829104CC..0x82910FA4) --------------------------------------
-    // lOffsetPos (DWARF :1549) is the working position from here to the publish at the tail: it
-    // starts as the nucleus position and is replaced by the rotated one, then possibly scaled
-    // lane by lane by the three wave forms.
-    cVector lOffsetPos = LaneCast(lSimulatedParticle.mPos);
+    // DWARF :1549 `Vector3 lOffsetPos`: the working position from here to the publish at the tail. It starts as the
+    // nucleus position and is replaced by the rotated one, then possibly by the wave forms' lanes.
+    rw::math::vpu::Vector3 lOffsetPos = lSimulatedParticle.mPos.GetVector3();
 
     if ((lpBhv.mFlags & cParticleBehaviour::E_DO_OFFSETROT) != 0)
     {
-        const s32 liOffsetRotMonitor = gLionPerfMon.miParticleBehaviourOFFSETROT;
-        CgsDev::PerfMonCpu::StartMonitor(liOffsetRotMonitor);
+        // DWARF :1554 `PerfMonCpuHelper lMonitor` (StartMonitor 0x829104E8, StopMonitor at the block's end).
+        CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miParticleBehaviourOFFSETROT);
 
-        // asm 0x82910504..0x82910518 -- integrate the offset rotation, exactly as
-        // RotationBehaviour::Process integrates the particle's own.
-        cVector lRot    = LaneCast(lSimulatedParticle.mOffsetRot);
-        cVector lRotVel = LaneCast(lSimulatedParticle.mOffsetRotVel);
-        const cVector lRotAcc = LaneCast(lSimulatedParticle.mOffsetRotAcc);
+        // DWARF :1557 `Vector3 lRot, lRotVel, lRotAcc` and :1558 `Matrix44 lMat`.
+        rw::math::vpu::Vector3 lRot = lSimulatedParticle.mOffsetRot.GetVector3();
+        rw::math::vpu::Vector3 lRotVel = lSimulatedParticle.mOffsetRotVel.GetVector3();
+        rw::math::vpu::Vector3 lRotAcc = lSimulatedParticle.mOffsetRotAcc.GetVector3();
+        rw::math::vpu::Matrix44 lMat;
 
-        lRot.x = lRotVel.x * lvfScaledDeltaTime + lRot.x;
-        lRot.y = lRotVel.y * lvfScaledDeltaTime + lRot.y;
-        lRot.z = lRotVel.z * lvfScaledDeltaTime + lRot.z;
-        lRot.w = lRotVel.w * lvfScaledDeltaTime + lRot.w;
-
-        lRotVel.x = lRotAcc.x * lvfScaledDeltaTime + lRotVel.x;
-        lRotVel.y = lRotAcc.y * lvfScaledDeltaTime + lRotVel.y;
-        lRotVel.z = lRotAcc.z * lvfScaledDeltaTime + lRotVel.z;
-        lRotVel.w = lRotAcc.w * lvfScaledDeltaTime + lRotVel.w;
+        // asm 0x8291050C / 0x82910518 -- integrate the offset rotation exactly as RotationBehaviour::Process
+        // integrates the particle's own.
+        lRot = lRot + lRotVel * lvfScaledDeltaTime;
+        lRotVel = lRotVel + lRotAcc * lvfScaledDeltaTime;
 
         // asm 0x8291051C..0x82910AAC -- the first matrix, applied to the nucleus position.
-        const LionEulerMatrix lMat = Matrix44FromEulerXYZ(lRot.x, lRot.y, lRot.z);
-        TransformVector(lOffsetPos, lMat, LaneCast(lSimulatedParticle.mPos));
+        lMat = Matrix44FromEulerXYZ(lRot);
+        lOffsetPos = TransformVector(lSimulatedParticle.mPos.GetVector3(), lMat);
 
         if (apDes.mShape == 3 || apDes.mShape == 6)
         {
-            // asm 0x82910ABC..0x82910F84 -- a SECOND Euler triple, one orient step ahead, applied
-            // to the ribbon tip this function already wrote into mPos1. The step is the build
-            // data's orient step again.
-            const f32 lfOrientStep = lParticleBuildData.mvOrientStepAndDragFrameRateConstants.mV.x;
-            const cVector lTipRot = { lRotVel.x * lfOrientStep + lRot.x,
-                                      lRotVel.y * lfOrientStep + lRot.y,
-                                      lRotVel.z * lfOrientStep + lRot.z,
-                                      lRotVel.w * lfOrientStep + lRot.w };
-
-            const LionEulerMatrix lTipMat =
-                Matrix44FromEulerXYZ(lTipRot.x, lTipRot.y, lTipRot.z);
-            cVector lvTip;
-            TransformVector(lvTip, lTipMat, LaneCast(lRenderedParticle.mPos1));
-            lRenderedParticle.mPos1.SetX(lvTip.x);
-            lRenderedParticle.mPos1.SetY(lvTip.y);
-            lRenderedParticle.mPos1.SetZ(lvTip.z);   // .w kept
+            // asm 0x82910ABC..0x82910F84 -- a SECOND Euler triple, one orient step ahead, applied to the ribbon tip
+            // this function already wrote into mPos1 (the same helpers, inlined again; DWARF lists one `lMat`).
+            lRenderedParticle.mPos1.SetVector3(TransformVector(
+                lRenderedParticle.mPos1.GetVector3(),
+                Matrix44FromEulerXYZ(lRot + lRotVel * lParticleBuildData.mvOrientStepAndDragFrameRateConstants.GetX())));
         }
 
         // asm 0x82910F88..0x82910FA0 -- both integrated triples written back, w lanes preserved.
-        lSimulatedParticle.mOffsetRot.SetX(lRot.x);
-        lSimulatedParticle.mOffsetRot.SetY(lRot.y);
-        lSimulatedParticle.mOffsetRot.SetZ(lRot.z);
-
-        lSimulatedParticle.mOffsetRotVel.SetX(lRotVel.x);
-        lSimulatedParticle.mOffsetRotVel.SetY(lRotVel.y);
-        lSimulatedParticle.mOffsetRotVel.SetZ(lRotVel.z);
-
-        CgsDev::PerfMonCpu::StopMonitor(liOffsetRotMonitor);
+        lSimulatedParticle.mOffsetRot.SetVector3(lRot);
+        lSimulatedParticle.mOffsetRotVel.SetVector3(lRotVel);
     }
 
     // ---- 10. the three wave forms (asm 0x82910FA8..0x82911154) -----------------------------
@@ -2095,28 +1981,29 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
     if ((lpBhv.mFlags & cParticleBehaviour::E_DO_WAVEX) != 0 && lpBhv.mpWaveFormX != 0)
     {
         const f32 lWave = lpBhv.mpWaveFormX->Evaluate(lvfParticleAge);
-        lOffsetPos.x = static_cast<f32>(lSimulatedParticle.mPos.GetX()) * lWave;
-        lRenderedParticle.mPos1.SetX(static_cast<f32>(lRenderedParticle.mPos1.GetX()) * lWave);
+        lOffsetPos.SetX(lSimulatedParticle.mPos.GetX() * lWave);
+        lRenderedParticle.mPos1.SetX(lRenderedParticle.mPos1.GetX() * lWave);
     }
     if ((lpBhv.mFlags & cParticleBehaviour::E_DO_WAVEY) != 0 && lpBhv.mpWaveFormY != 0)
     {
         const f32 lWave = lpBhv.mpWaveFormY->Evaluate(lvfParticleAge);
-        lOffsetPos.y = static_cast<f32>(lSimulatedParticle.mPos.GetY()) * lWave;
-        lRenderedParticle.mPos1.SetY(static_cast<f32>(lRenderedParticle.mPos1.GetY()) * lWave);
+        lOffsetPos.SetY(lSimulatedParticle.mPos.GetY() * lWave);
+        lRenderedParticle.mPos1.SetY(lRenderedParticle.mPos1.GetY() * lWave);
     }
     if ((lpBhv.mFlags & cParticleBehaviour::E_DO_WAVEZ) != 0 && lpBhv.mpWaveFormZ != 0)
     {
         const f32 lWave = lpBhv.mpWaveFormZ->Evaluate(lvfParticleAge);
-        lOffsetPos.z = static_cast<f32>(lSimulatedParticle.mPos.GetZ()) * lWave;
-        lRenderedParticle.mPos1.SetZ(static_cast<f32>(lRenderedParticle.mPos1.GetZ()) * lWave);
+        lOffsetPos.SetZ(lSimulatedParticle.mPos.GetZ() * lWave);
+        lRenderedParticle.mPos1.SetZ(lRenderedParticle.mPos1.GetZ() * lWave);
     }
 
     // ---- 11. shapes 4 and 7 (asm 0x82911158..0x82911184) -----------------------------------
     if (apDes.mShape == 4 || apDes.mShape == 7)
     {
-        lRenderedParticle.mPos1.SetX(static_cast<f32>(lSimulatedParticle.mPos.GetX()) + lpBhv.mAxisBase.x);
-        lRenderedParticle.mPos1.SetY(static_cast<f32>(lSimulatedParticle.mPos.GetY()) + lpBhv.mAxisBase.y);
-        lRenderedParticle.mPos1.SetZ(static_cast<f32>(lSimulatedParticle.mPos.GetZ()) + lpBhv.mAxisBase.z);   // .w kept
+        // asm 0x8291116C..0x82911184: lvx128 mAxisBase + the nucleus position (vaddfp), inserted into mPos1's xyz
+        // (rlimi128, the plus lane kept): Vector3Plus::SetVector3(Vector3 + Vector3).
+        lRenderedParticle.mPos1.SetVector3(lSimulatedParticle.mPos.GetVector3() +
+                                           rw::math::vpu::Vector3(__lvx(&lpBhv.mAxisBase, 0)));
     }
 
     // ---- 12. rotation / size / drag (asm 0x82911188..0x829111D4) ---------------------------
@@ -2130,29 +2017,25 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
     }
 
     // ---- 13. publish the position (asm 0x829111D8..0x82911254) -----------------------------
-    // The working vector only reaches the render record if something actually wrote into it;
-    // otherwise the raw nucleus position is published. The four bits are re-tested here, in the
-    // console's own order, rather than tracked with a flag.
+    // The working vector only reaches the render record if something actually wrote into it; otherwise the raw
+    // nucleus position is published (`vrlimi128` keeps the record's own plus lane: Vector3Plus::SetVector3, DWARF
+    // :1549 lOffsetPos). The four bits are re-tested here, in the console's own order, rather than tracked with a flag.
     if ((lpBhv.mFlags & cParticleBehaviour::E_DO_OFFSETROT) != 0 ||
         (lpBhv.mFlags & cParticleBehaviour::E_DO_WAVEX) != 0 ||
         (lpBhv.mFlags & cParticleBehaviour::E_DO_WAVEY) != 0 ||
         (lpBhv.mFlags & cParticleBehaviour::E_DO_WAVEZ) != 0)
     {
-        lRenderedParticle.mPos.x = lOffsetPos.x;
-        lRenderedParticle.mPos.y = lOffsetPos.y;
-        lRenderedParticle.mPos.z = lOffsetPos.z;   // .w from the record, then overwritten below
+        lRenderedParticle.mPos.SetVector3(lOffsetPos);
     }
     else
     {
-        lRenderedParticle.mPos.x = static_cast<f32>(lSimulatedParticle.mPos.GetX());
-        lRenderedParticle.mPos.y = static_cast<f32>(lSimulatedParticle.mPos.GetY());
-        lRenderedParticle.mPos.z = static_cast<f32>(lSimulatedParticle.mPos.GetZ());
+        lRenderedParticle.mPos.SetVector3(lSimulatedParticle.mPos.GetVector3());
     }
 
-    // GetVecFloat_One / the vspltisw128-0 register: the two segment endpoints' w lanes are the
-    // constants 1 and 0, written unconditionally at the end of every build.
-    lRenderedParticle.mPos.w  = 1.0f;
-    lRenderedParticle.mPos1.SetPlus(0.0f);
+    // asm 0x82911234 / 0x82911250: the plus lanes take GetVecFloat_One (vcsxwfp128 of vspltisw 1, 0x82910260) and
+    // GetVecFloat_Zero (the vspltisw 0 of the age gate, 0x829101C0) -- DWARF's two Vector3Plus::SetPlus calls.
+    lRenderedParticle.mPos.SetPlus(rw::math::vpu::GetVecFloat_One());
+    lRenderedParticle.mPos1.SetPlus(rw::math::vpu::GetVecFloat_Zero());
 
     // ---- 14. colour (asm 0x82911258..0x8291127C) -------------------------------------------
     BaseColourWithVarianceBehaviour::Process(lParticleBuildData, lpBhv, lRenderedParticle,
@@ -2174,8 +2057,8 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
     {
         // No atlas: both frame lanes are zero, which makes BuildUVs pick cell 0 twice and the
         // shader's cross-fade a no-op.
-        lRenderedParticle.mvRotPlusFrame.SetPlus(0.0f);
-        lRenderedParticle.mvSizePlusNextFrame.SetPlus(0.0f);
+        lRenderedParticle.mvRotPlusFrame.SetPlus(rw::math::vpu::GetVecFloat_Zero());
+        lRenderedParticle.mvSizePlusNextFrame.SetPlus(rw::math::vpu::GetVecFloat_Zero());
     }
 
     return eParticleBuildResultAlive;
@@ -2409,10 +2292,10 @@ void cParticleEmitter::ParentMatrixCurrentBuild(cMatrix& arOutMatrix,
     cVector lvForward;
     if (lrParentDes.mShape == 3 || lrParentDes.mShape == 6)
     {
-        lvForward.x = static_cast<f32>(lParticle.mPos1.GetX()) - lParticle.mPos.x;
-        lvForward.y = static_cast<f32>(lParticle.mPos1.GetY()) - lParticle.mPos.y;
-        lvForward.z = static_cast<f32>(lParticle.mPos1.GetZ()) - lParticle.mPos.z;
-        lvForward.w = static_cast<f32>(lParticle.mPos1.GetPlus()) - lParticle.mPos.w;
+        lvForward.x = static_cast<f32>(lParticle.mPos1.GetX()) - lParticle.mPos.mV.x;
+        lvForward.y = static_cast<f32>(lParticle.mPos1.GetY()) - lParticle.mPos.mV.y;
+        lvForward.z = static_cast<f32>(lParticle.mPos1.GetZ()) - lParticle.mPos.mV.z;
+        lvForward.w = static_cast<f32>(lParticle.mPos1.GetPlus()) - lParticle.mPos.mV.w;
     }
     else
     {
@@ -2456,7 +2339,7 @@ void cParticleEmitter::ParentMatrixCurrentBuild(cMatrix& arOutMatrix,
     { const cVector lRow = { lvRight.x,   lvRight.y,   lvRight.z,   0.0f }; lBasis.xa = lRow; }
     { const cVector lRow = { lvUp.x,      lvUp.y,      lvUp.z,      0.0f }; lBasis.ya = lRow; }
     { const cVector lRow = { lvForward.x, lvForward.y, lvForward.z, 0.0f }; lBasis.za = lRow; }
-    { const cVector lRow = { lParticle.mPos.x, lParticle.mPos.y, lParticle.mPos.z, 1.0f }; lBasis.wa = lRow; }
+    { const cVector lRow = { lParticle.mPos.mV.x, lParticle.mPos.mV.y, lParticle.mPos.mV.z, 1.0f }; lBasis.wa = lRow; }
 
     // asm 0x829115F8..0x8291169C -- out = lBasis * mParentBaseMatrix, all four rows.
     const cMatrix& lrBase = mParentBaseMatrix;
