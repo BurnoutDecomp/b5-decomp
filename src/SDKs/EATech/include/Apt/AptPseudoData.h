@@ -4,14 +4,15 @@
 // 32-bit place command; the snapshot borrows its matrix, colour and handler data.
 #include <cstddef>
 #include "types.hpp"
+#include "SDKs/EATech/include/Apt/AptStd/AptCXForm.h"   // AptUint32CXForm (the record's packed colour)
 
 struct AptPlaceObjectBody_t
 {
     u32 muxFlags;             // +0x00
     s32 mi32Depth;            // +0x04 display depth
     s32 mi32CharacterId;      // +0x08
-    u8 maMatrix[24];          // +0x0C six floats
-    u8 maColorTransform[8];   // +0x24
+    f32 maMatrix[6];          // +0x0C six floats
+    AptUint32CXForm maColorTransform;   // +0x24 packed scale / translate ARGB
     f32 mfRatio;              // +0x2C
     const char* mpName;       // +0x30
     s32 miClipDepth;          // +0x34: LWZ, then truncated to the snapshot halfword
@@ -50,8 +51,12 @@ struct AptPseudoData_t
     void* mpClipActions;      // +0x0C borrowed under flag 0x80
     f32 mfRatio;              // +0x10 captured under flag 0x10
     u32 muxFlags;             // +0x14
-    s16 mi16CharacterId;      // +0x18
-    s16 mi16Depth;            // +0x1A captured clip depth
+    // The reference's AptControlInfo2 packs the frame and the clip depth as two 16-bit bitfields of one
+    // int32 (AptDisplayListState.h:102 / :103): ARTIST reads the word with one `lwz 0x18`, takes the clip
+    // depth with `extsh` and the frame as the high half (placeObject at 0x82B0B104 / 0x82B0B10C /
+    // 0x82B0B128 / 0x82B0B130), and the constructor stores the halves with `sth` (0x82AD9914 / 0x82AD9928).
+    s32 mnFrameCreated : 16;  // +0x18 the placing character id / frame
+    s32 mnClipDepth : 16;     // +0x1A captured clip depth
 
     AptPseudoData_t(const AptPlaceObjectInfo_t* lpSource,
                     s16 li16CharacterId, void* lpData);
@@ -62,6 +67,5 @@ CGS_STATIC_ASSERT((offsetof(AptPseudoData_t, mpColorTransform) == 0x08), "ARTIST
 CGS_STATIC_ASSERT((offsetof(AptPseudoData_t, mpClipActions) == 0x0C), "ARTIST snapshot handlers");
 CGS_STATIC_ASSERT((offsetof(AptPseudoData_t, mfRatio) == 0x10), "ARTIST snapshot ratio");
 CGS_STATIC_ASSERT((offsetof(AptPseudoData_t, muxFlags) == 0x14), "ARTIST snapshot flags");
-CGS_STATIC_ASSERT((offsetof(AptPseudoData_t, mi16CharacterId) == 0x18), "ARTIST snapshot character");
-CGS_STATIC_ASSERT((offsetof(AptPseudoData_t, mi16Depth) == 0x1A), "ARTIST snapshot clip depth");
+CGS_STATIC_ASSERT((offsetof(AptPseudoData_t, muxFlags) + sizeof(u32) == 0x18), "ARTIST snapshot frame / clip depth word follows the flags");
 CGS_STATIC_ASSERT((sizeof(AptPseudoData_t) == 0x1C), "ARTIST snapshot size");

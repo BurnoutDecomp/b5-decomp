@@ -8,21 +8,24 @@ AptPseudoData_t::AptPseudoData_t(const AptPlaceObjectInfo_t* lpSource,
     // ARTIST addi r11,r4,4: the body immediately follows the tag.
     const AptPlaceObjectBody_t* const lpBody = lpSource->GetBody();
 
-    const u32 luxFlags = lpBody->muxFlags;
-
+    // The frame / clip-depth word (two 16-bit bitfields, see the header) is stored first (0x82AD9914), the
+    // record's flags are re-read from the command at each test (0x82AD9918, 0x82AD992C, 0x82AD9944, ...).
+    mnFrameCreated  = li16CharacterId;
     mpData          = lpData;
-    mi16CharacterId = li16CharacterId;
-    muxFlags        = luxFlags;
+    muxFlags        = lpBody->muxFlags;
     // ARTIST LWZ command+0x38, then STH snapshot+0x1A.
-    mi16Depth       = static_cast<s16>(lpBody->miClipDepth);
+    mnClipDepth     = lpBody->miClipDepth;
 
-    mpMatrix         = (luxFlags & 0x04u)
-                           ? const_cast<u8*>(lpBody->maMatrix)
+    // The snapshot borrows the resident record's words as untyped pointers (ARTIST 0x82AD9930..0x82AD9954
+    // stores the record addresses, +0x0C and +0x24); the record is const here only through the command.
+    mpMatrix         = (lpBody->muxFlags & 0x04u)
+                           ? const_cast<f32*>(lpBody->maMatrix)
                            : 0;
-    mpColorTransform = (luxFlags & 0x08u)
-                           ? const_cast<u8*>(lpBody->maColorTransform)
+    // Same borrowed untyped word for the colour record (+0x24, ARTIST 0x82AD9940..0x82AD9954).
+    mpColorTransform = (lpBody->muxFlags & 0x08u)
+                           ? const_cast<AptUint32CXForm*>(&lpBody->maColorTransform)
                            : 0;
     // Borrow the same resident authored handler block as initial placement.
-    mpClipActions = (luxFlags & 0x80u) ? lpBody->mpClipActions : 0;
-    mfRatio           = (luxFlags & 0x10u) ? lpBody->mfRatio             : 0.0f;
+    mpClipActions = (lpBody->muxFlags & 0x80u) ? lpBody->mpClipActions : 0;
+    mfRatio           = (lpBody->muxFlags & 0x10u) ? lpBody->mfRatio             : 0.0f;
 }

@@ -344,179 +344,110 @@ int AptDisplayList::GeneralisedProcess(int nFlags, int nDepthLayerMask, uint8_t 
     return nResult;
 }
 
-// ---------------------------------------------------------------------------
-// AptFramePlacementDispatch (sub_82B0B080) -- the frame-placement dispatcher:
-//     creates/re-uses the AptCIH for the placement and returns it. A REAL standalone
-//     X360 function (AddToDisplayList @0x82B0B150 does `bl sub_82B0B080`), HOMED at
-//     the bottom of this TU (ATTESTED 2026-08-07 against its per-address dossier;
-//     the earlier role reconstruction is retired). Forward-declared here for
-//     AddToDisplayList, which consumes its result.
-// The freshly-placed node's just-instantiated hook -- the X360 calls its vtable[0] with
-// (node, &node->mInstanceName) right after pushing it to the new-instance table -- is
-// AptValue::AddRef (vtbl[0], arg2 discarded), invoked directly at the AddToDisplayList call site.
-// ---------------------------------------------------------------------------
-extern AptCIH* AptFramePlacementDispatch(AptDisplayList* pThis, void** ppPlacement, AptCIH* pParentNode);
 
 // ---------------------------------------------------------------------------
-// AddToDisplayList @0x82B0B150
-//
-// Run the placed character's frame init actions, bind its import file, dispatch the
-// frame placement to get the placed AptCIH, register that node under its instance
-// name in the parent's property hash, and add it to the target's "new instances to
-// tick this frame" table (running each node's just-instantiated hook).
-//
-// ppPlacement is the .apt frame-placement command (an AptMergeSourceNode /
-// AptPseudoCIH_t chain node): ppPlacement[0] is the placement record (its +0xC
-// dword is the placed character id), ppPlacement[1] the AptPseudoData_t snapshot
-// whose mpData is the AptCharacter being placed. The record + the movie import
-// table are serialised .apt data (relocated in place), walked here by their fixed
-// layout; the runtime objects (the owner character / movie / placed node) are
-// reached by named members.
+// AddToDisplayList @0x82B0B150 -- the reference's AptDisplayList::AddToDisplayList(AptNativeHash *pHash,
+// AptPseudoCIHT *pNewControl, AptCIH *pParentCIH) (AptDisplayList.cpp:2615), in ARTIST's older form: the
+// control is always the PlaceObject2 record, and the character id is read from it again after
+// ExecuteInitActions (0x82B0B190, 0x82B0B194).
 // ---------------------------------------------------------------------------
-AptCIH* AptDisplayList::AddToDisplayList(AptNativeHash* pParentHash, void** ppPlacement, AptCIH* pParentNode)
+AptCIH* AptDisplayList::AddToDisplayList(AptNativeHash* pHash, AptPseudoCIH_t* pNewControl, AptCIH* pParentCIH)
 {
-    AptCharacterInst* const pInst = pParentNode->GetCharacterInst();
-    AptCharacter* const pOwnerChar =
-        const_cast<AptCharacter*>(pInst->GetRenderItem()->mpCharacter);
+    AptCharacterAnimation* pTmpAnim = AptGetMovieCharacterAnimation(
+        pParentCIH->GetCharacterInst()->GetRenderItem()->mpCharacter->mpFixupLink);
 
-    // NATIVE-8 (2026-07-02; the console read the embedded animation at root+0x10 and
-    // the record id at dword[3] -- both the 4-byte layout): the fixup back-link's
-    // embedded AptCharacterAnimation sits at +KU_AptEmbeddedMovieOff (0x20), the
-    // record id at cmd+0x10 (the 8-aligned body's +0x08). Sanity-guarded like the
-    // sibling PlaceCommand chain.
-    AptCharacter* const pRootChar = pOwnerChar->mpFixupLink;
-    AptCharacterAnimation* const pAnim = (pRootChar != 0)
-        ? reinterpret_cast<AptCharacterAnimation*>(
-              reinterpret_cast<char*>(pRootChar) + KU_AptEmbeddedMovieOff)
-        : 0;
+    pTmpAnim->ExecuteInitActions(pParentCIH, pNewControl->mpSource->GetBody()->mi32CharacterId);
 
-    // ppPlacement[0] = the serialised PlaceObject record (native-8: charId @ +0x10);
-    // ppPlacement[1] = the placement properties (or the pseudo-snapshot pun) whose
-    // mpCharacter is the character to place (null when the placement names none).
-    // charId is body+0x08; the body is align8(record+4), not a fixed record+8 (2.1% of the
-    // shipped tag-3 records start 4 (mod 8) -- see AptPlaceObjectInfo_t::GetBody).
-    const int32_t nCharId =
-        static_cast<const AptPlaceObjectInfo_t*>(ppPlacement[0])->GetBody()->mi32CharacterId;  // [c: dword 3]
-    AptCharacter* const pPlacedChar =
-        static_cast<AptCharacter*>(static_cast<AptFramePlacementProps*>(ppPlacement[1])->mpData);
-
-    bool bAnimSane = false;
-    if (pAnim != 0)
+    if (pNewControl->mpSource->GetBody()->mi32CharacterId != -1)
     {
-        const uintptr_t luTablePtr = reinterpret_cast<uintptr_t>(pAnim->mpCharacterTable);
-        bAnimSane =
-            (pAnim->mnCharacterCount > 0 && pAnim->mnCharacterCount <= 0x10000) &&
-            (luTablePtr >= 0x10000u) && ((luTablePtr >> 47) == 0u);
-    }
+        AptCIH* pSprInst = pParentCIH;
+        AptCharacterAnimation* pTmpAnim = AptGetMovieCharacterAnimation(
+            pSprInst->GetCharacterInst()->GetRenderItem()->mpCharacter->mpFixupLink);
+        AptCharacter* pCharacter = static_cast<AptCharacter*>(pNewControl->mpPseudoData->mpData);
 
-    if (bAnimSane)
-        pAnim->ExecuteInitActions(pParentNode, nCharId);
-
-    // Bind the placed character's animation file: a non-animation character (type
-    // tag != 9) with none yet takes the import-table entry matching its id, or the
-    // owner movie's own file when there is no matching import.
-    if (nCharId != -1 && pPlacedChar != 0 && bAnimSane
-        && pPlacedChar->mnType != 9 && pPlacedChar->mpAnimationFile == 0)
-    {
-        AptFilePtr* pSrc = reinterpret_cast<AptFilePtr*>(&pOwnerChar->mpAnimationFile);
-        for (int32_t i = 0; i < pAnim->mnImportCount; ++i)
+        if (pCharacter->mnType != 9 && pCharacter->mpAnimationFile == NULL)
         {
-            if (pAnim->mpImportTable[i].mnId == nCharId)
+            const int nImpID = pTmpAnim->IsImport(pNewControl->mpSource->GetBody()->mi32CharacterId);
+            if (nImpID != -1)
             {
-                pSrc = reinterpret_cast<AptFilePtr*>(&pAnim->mpImportTable[i].mpFile);
-                break;
+                // mpAnimationFile is an AptSharedPtr<AptFile> in the reference (m_pAnimFile); ARTIST assigns it
+                // through AptSharedPtr<AptFile>::operator= (bl 0x82AFD548 at 0x82B0B228, this = &pCharacter+0xC).
+                *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pTmpAnim->mpImportTable[nImpID].mpFile);
+            }
+            else
+            {
+                // The same AptSharedPtr<AptFile> assignment (0x82B0B228), from the parent's own character slot (+0xC, 0x82B0B224).
+                *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pSprInst->GetCharacterInst()->GetRenderItem()->mpCharacter->mpAnimationFile);
             }
         }
-        // mpAnimationFile is an AptFilePtr (a counted AptFile*); assign via the
-        // shared-ptr operator= so the refcount is maintained (X360 AptFile_::operator=).
-        *reinterpret_cast<AptFilePtr*>(&pPlacedChar->mpAnimationFile) = *pSrc;
     }
 
-    AptCIH* const pPlaced = AptFramePlacementDispatch(this, ppPlacement, pParentNode);
+    AptCIH* pTmp = placeObject(pNewControl, pParentCIH);
 
-    // Register the placed node under its instance name (when it has one).
-    if (!pPlaced->GetInstanceName().IsEmpty())
-        pParentHash->Set(pPlaced->GetInstanceName(), static_cast<AptValue*>(pPlaced));
+    if (pTmp->GetInstanceName().IsEmpty() == false)
+    {
+        pHash->Set(pTmp->GetInstanceName(), static_cast<AptValue*>(pTmp));
+    }
 
-    // Add to the target's "new instances" table + reference the placed node for it.
-    // (console: `v = 4 * dword_8324E548++; *(off_8324E544 + v) = pPlaced;` + vtbl[0]
-    //  AddRef -- routed through the capacity-guarded PushNewInst; see its body for why
-    //  the console's unguarded store overruns the 656-slot table on the host.)
-    if (AptAnimationTarget::PushNewInst(pPlaced))
-        pPlaced->AddRef();   // console (***node)(node, &mInstanceName) == vtbl[0] AddRef (arg2 discarded)
-
-    return pPlaced;
+    // GetNewInsts() / GetNewInstSize() are the two globals ARTIST reads at 0x82B0B268..0x82B0B274 (8324E548 / 8324E544);
+    // the element is stored, referenced through its vtable slot 0 (0x82B0B28C..0x82B0B298), then the count is stepped.
+    static_cast<AptCIH**>(AptAnimationTarget::GetNewInsts())[AptAnimationTarget::GetNewInstSize()] = pTmp;
+    static_cast<AptCIH**>(AptAnimationTarget::GetNewInsts())[AptAnimationTarget::GetNewInstSize()]->AddRef();
+    AptAnimationTarget::DecNewInstSize();
+    return pTmp;
 }
 
 // ---------------------------------------------------------------------------
-// ReplaceDisplyListItem @0x82B0B2B8 -- reconcile the node already at a depth
-// (pExisting) against a re-issued frame placement. When the placement names a new
-// character (props->mpCharacter set): drop the existing node, bind the placed
-// character's import file (the same AddToDisplayList rebind), and re-run
-// AddToDisplayList. Otherwise keep the node and -- unless it has been ActionScript-
-// changed -- merge the placement's colour transform and/or position matrix onto it.
+// ReplaceDisplyListItem @0x82B0B2B8 -- the reference's AptDisplayList::ReplaceDisplyListItem(AptNativeHash *pHash,
+// AptCIH *pOriginalItem, AptPseudoCIHT *pNewItem, AptCIH *pParent) (AptDisplayList.cpp:2697), in ARTIST's older
+// form: the original is removed directly (no RemoveFromDisplayList), the matrix is copied under its flag bit only.
 // ---------------------------------------------------------------------------
-AptCIH* AptDisplayList::ReplaceDisplyListItem(AptNativeHash* pParentHash, AptCIH* pExisting,
-                                              void** ppPlacement, AptCIH* pParentNode)
+void AptDisplayList::ReplaceDisplyListItem(AptNativeHash* pHash, AptCIH* pOriginalItem, AptPseudoCIH_t* pNewItem, AptCIH* pParent)
 {
-    AptFramePlacementProps* const pProps = static_cast<AptFramePlacementProps*>(ppPlacement[1]);
-
-    if (static_cast<AptCharacter*>(pProps->mpData) != 0)
+    if (pNewItem->mpPseudoData->mpData != NULL)
     {
-        // A new character is named: replace the existing node.
-        removeObject(pExisting);
+        removeObject(pOriginalItem);
 
-        // charId is body+0x08 with body == align8(record+4) (see AptPlaceObjectInfo_t::GetBody).
-        const int32_t nCharId =
-            static_cast<const AptPlaceObjectInfo_t*>(ppPlacement[0])->GetBody()->mi32CharacterId;  // [c: +0xC]
-        if (nCharId != -1)
+        if (pNewItem->mpSource->GetBody()->mi32CharacterId != -1)
         {
-            AptCharacter* const pPlacedChar = static_cast<AptCharacter*>(pProps->mpData);
-            AptCharacter* const pOwnerChar =
-                const_cast<AptCharacter*>(pParentNode->GetCharacterInst()->GetRenderItem()->mpCharacter);
-            AptCharacter* const pRootChar = pOwnerChar->mpFixupLink;
-            AptCharacterAnimation* const pAnim = (pRootChar != 0)
-                ? reinterpret_cast<AptCharacterAnimation*>(
-                      reinterpret_cast<char*>(pRootChar) + KU_AptEmbeddedMovieOff)
-                : 0;
+            AptCIH* pSprInst = pParent;
+            AptCharacterAnimation* pTmpAnim = AptGetMovieCharacterAnimation(
+                pSprInst->GetCharacterInst()->GetRenderItem()->mpCharacter->mpFixupLink);
+            AptCharacter* pCharacter = static_cast<AptCharacter*>(pNewItem->mpPseudoData->mpData);
 
-            // Same import-file bind as AddToDisplayList (the X360 open-codes it here too).
-            if (pAnim != 0 && pPlacedChar->mnType != 9 && pPlacedChar->mpAnimationFile == 0)
+            if (pCharacter->mnType != 9 && pCharacter->mpAnimationFile == NULL)
             {
-                AptFilePtr* pSrc = reinterpret_cast<AptFilePtr*>(&pOwnerChar->mpAnimationFile);
-                for (int32_t i = 0; i < pAnim->mnImportCount; ++i)
+                const int nImpID = pTmpAnim->IsImport(pNewItem->mpSource->GetBody()->mi32CharacterId);
+                if (nImpID != -1)
                 {
-                    if (pAnim->mpImportTable[i].mnId == nCharId)
-                    {
-                        pSrc = reinterpret_cast<AptFilePtr*>(&pAnim->mpImportTable[i].mpFile);
-                        break;
-                    }
+                    // AptSharedPtr<AptFile>::operator= on the slot at +0xC (bl 0x82AFD548 at 0x82B0B388), as in AddToDisplayList.
+                    *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pTmpAnim->mpImportTable[nImpID].mpFile);
                 }
-                *reinterpret_cast<AptFilePtr*>(&pPlacedChar->mpAnimationFile) = *pSrc;
+                else
+                {
+                    // The same assignment from the parent's own character slot (0x82B0B384).
+                    *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pSprInst->GetCharacterInst()->GetRenderItem()->mpCharacter->mpAnimationFile);
+                }
             }
         }
-        return AddToDisplayList(pParentHash, ppPlacement, pParentNode);
-    }
 
-    // No new character: keep the existing node, merge its visual state. An AS write
-    // (mFlagsA 0x80000000, ASChanged) owns the transform -- never clobber it from a frame.
-    if (pExisting->GetASChanged())
-        return 0;
-
-    if ((pProps->muxFlags & 0x8) != 0)   // bit3: copy colour transform
-    {
-        AptCXForm* const pColor =
-            pExisting->GetCharacterInst()->GetRenderItemWritable()->GetColorMatrixWritable();
-        pColor->AptUint32CXFormCopy(static_cast<const AptUint32CXForm*>(pProps->mpColorTransform));
+        AddToDisplayList(pHash, pNewItem, pParent);
     }
-    if ((pProps->muxFlags & 0x4) != 0)   // bit2: copy position matrix
+    else
     {
-        AptMatrix* const pPos =
-            pExisting->GetCharacterInst()->GetRenderItemWritable()->GetPositionMatrixWritable();
-        if (pProps->mpMatrix != 0)
-            pPos->AptMatrixCopy(reinterpret_cast<const AptMatrix*>(pProps->mpMatrix));
+        // No character: the placement only updates the original node (the reference's else arm, :2743).
+        if (!pOriginalItem->GetASChanged())
+        {
+            if (pNewItem->mpPseudoData->muxFlags & 8u)
+            {
+                pOriginalItem->GetColorMatrixWritable()->AptUint32CXFormCopy(static_cast<const AptUint32CXForm*>(pNewItem->mpPseudoData->mpColorTransform));
+            }
+            if (pNewItem->mpPseudoData->muxFlags & 4u)
+            {
+                pOriginalItem->GetPositionMatrixWritable()->AptMatrixCopy(static_cast<const AptMatrix*>(pNewItem->mpPseudoData->mpMatrix));
+            }
+        }
     }
-    return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -591,15 +522,11 @@ void AptDisplayList::_addToSetCaches(AptCIH* pNode, uint8_t bRunLoad)
 //   AptCreateInstAtDepth (sub_82B008B0) -- create a fresh AptCIH(char,parent),
 //     find its insert-after slot at nDepth, stamp the render-item depth, insert; returns it.
 //   AptReinsertInstAtDepth (sub_82AEE788) -- re-insert an existing node at nDepth.
-//   AptCloneClassMembers -- copy every non-reserved (__proto__/prototype-skipped)
-//     member of an AS class object onto a freshly placed instance (AptActionInterpreter::
-//     setVariable over the class hash); reached only with a non-null class object.
 //   AptCIH_AssociateInstToClass (@0x82B073B8) -- register the placed instance with its class.
 // ---------------------------------------------------------------------------
 extern AptCIH* AptCreateInstAtDepth(AptDisplayListState* pState, int nDepth,
                                             AptCharacter* pCharacter, AptCIH* pParentNode);
 extern AptCIH* AptReinsertInstAtDepth(AptDisplayListState* pState, int nDepth, AptCIH* pNode);
-extern void    AptCloneClassMembers(AptCIH* pNode, AptValue* pClassObject);
 // AptCIH::AssociateInstToClass is now a member of AptCIH (declared in AptCIH.h).
 
 // The class-binding tail's collaborators (see AptCIH_AssociateInstToClass below).
@@ -615,7 +542,7 @@ extern AptActionInterpreter gAptActionInterpreter;    // &dword_8324E760
 // ---------------------------------------------------------------------------
 AptRenderItem* AptDisplayList::instantiateCharacter(int nDepth, AptCharacter* pCharacter,
                                                     const EAStringC* pName, AptCIH* pParentNode,
-                                                    int bForceRemove, int16_t nClipDepth,
+                                                    int bForceRemove, int nClipDepth,
                                                     AptCIH** ppOutNode, int* pbOutCreatedNew)
 {
     AptCIH* pNode = 0;
@@ -771,134 +698,196 @@ AptRenderItem* AptDisplayList::instantiateCharacter(int nDepth, AptCharacter* pC
 }
 
 // ---------------------------------------------------------------------------
-// placeObject @0x82B097D8 -- place a character at a depth. (Signature/arg order from
-// the asm prologue: a2=existing node, a3=depth, a4=character, a5=name, a6=parent node
-// [also the dirtied node], a7=force-remove, a8=clip depth, f1=frame value; stack:
-// colour CXForm, position matrix, placement field, AS class object.)
+// placeObject @0x82B097D8 -- place a character at a depth: the reference's
+// AptDisplayList::placeObject(AptCIH *pItem, int nTargetDepth, AptCharacter *pCharacter,
+// const AptNativeString *pName, AptCIH *pParent, int bForceNewInstance, int nClipDepth,
+// AptCXForm *pCXForm, AptMatrix *pMatrix, AptEventActionSet *pActions, float fRatio,
+// AptValue *pInitObject) (AptDisplayList.cpp:1402), in ARTIST's older form (no blend mode,
+// no filters). The parameter order is ARTIST's: eight register arguments, then the stack
+// slots 0x54 colour, 0x5C matrix, 0x64 clip actions (0x6C is fRatio's shadow slot, it
+// travels in f1) and 0x74 the init object (0x82B0ADA4..0x82B0ADBC at the sibling call).
 // ---------------------------------------------------------------------------
-AptCIH* AptDisplayList::placeObject(AptCIH* pExistingNode, int nDepth, AptCharacter* pCharacter,
-                                    const EAStringC* pName, AptCIH* pParentNode, int bForceRemove,
-                                    int16_t nClipDepth, double fFrameValue, const AptCXForm* pColorXForm,
-                                    const float* pPositionMatrix, const void* pPlacementClipActions /*console u32 field18*/,
-                                    AptValue* pClassObject)
+AptCIH* AptDisplayList::placeObject(AptCIH* pItem, int nTargetDepth, AptCharacter* pCharacter,
+                                    const EAStringC* pName, AptCIH* pParent, int bForceNewInstance,
+                                    int nClipDepth, const AptCXForm* pCXForm,
+                                    const float* pMatrix, AptClipEventHandlerList* pActions,
+                                    float fRatio, AptValue* pInitObject)
 {
-    AptCIH* pNode = pExistingNode;
+    int bNeedNewInst = 0;
 
-    int bWasInstantiated = 0;
-    if (pNode == 0)
+    if (!pItem)
     {
-        AptCIH* pCreated = 0;
-        instantiateCharacter(nDepth, pCharacter, pName, pParentNode, bForceRemove, nClipDepth,
-                             &pCreated, &bWasInstantiated);
-        pNode = pCreated;
+        instantiateCharacter(nTargetDepth, pCharacter, pName, pParent, bForceNewInstance, nClipDepth,
+                             &pItem, &bNeedNewInst);
     }
 
-    // Mark the parent (the dirtied node) -- the callee takes only (this, bDirty).
-    pParentNode->SetGeneralizedProcessDirtyState(true);
+    // The callee takes only (this, bDirty): ARTIST marks the parent before the item test (0x82B0983C).
+    pParent->SetGeneralizedProcessDirtyState(true);
 
-    if (pNode == 0)
-        return pNode;
-
-    AptCharacterInst* const pInst = pNode->GetCharacterInst();
-
-    // Copy the supplied colour transform into the placed render item.
-    if (pColorXForm != 0)
-        pInst->GetRenderItemWritable()->GetColorMatrixWritable()->AptCXFormCopy(pColorXForm);
-
-    // Copy the supplied position matrix (6-float affine) into the placed render item.
-    if (pPositionMatrix != 0)
-        pInst->GetRenderItemWritable()->GetPositionMatrixWritable()
-            ->AptMatrixCopy(reinterpret_cast<const AptMatrix*>(pPositionMatrix));
-
-    // Stamp the placement field at the char inst's +0x18 subclass slot when supplied
-    // (the placement's clipActions/handler-list pointer; pointer-width on x64).
-    if (pPlacementClipActions != 0)
-        static_cast<AptCharacterSpriteInstBase*>(pInst)->mpClipEventHandlers =
-            static_cast<AptClipEventHandlerList*>(const_cast<void*>(pPlacementClipActions));   // console stw 0x18(charInst)
-
-    // A morph instance (type tag 8) takes the AS frame value as its blend amount.
-    if ((pInst->mnType) == 8)   // morph; x64 low-6-bit tag (X360 form 0x20000000)
-        *reinterpret_cast<float*>(&static_cast<AptCharacterMorphInst*>(pInst)->mMorphState_unknown) =
-            static_cast<float>(fFrameValue);
-
-    // The class-binding tail runs only for a freshly instantiated node.
-    if (bWasInstantiated == 0)
-        return pNode;
-
-    AptDisplayList::_addToSetCaches(pNode, 1);
-
-    const uint32_t nTypeTag = pNode->GetCharacterInst()->GetTypeTag();
-    if (nTypeTag == 5 || nTypeTag == 9)
+    if (pItem)
     {
-        // SETTLED 2026-08-29 -- the third site of the same pair of claims:
-        //   Claim A: bit 27 is deliberate here because this is the "carries a class" test.
-        //   Claim B: the console tests mbIsDefined; read it via getIsDefined() on x64.
-        //   DECIDING EVIDENCE -- Claim B, on two counts.
-        //   (1) The export's PSEUDOCODE for placeObject @0x82B097D8 stops before the tail,
-        //       but its ASSEMBLY does not; the tail reads:
-        //         0x82B09928  lwz     r3, arg_74(r1)        <- pClassObject
-        //         0x82B0992C  cmplwi  cr6, r3, 0
-        //         0x82B09930  beq     loc_82B099D0          <- null -> skip
-        //         0x82B09934  lwz     r11, 4(r3)            <- the AptValue packed word (+4)
-        //         0x82B09938  extrwi. r11, r11, 1,4         <- MSB bit 4 == mbIsDefined
-        //         0x82B0993C  beq     loc_82B099D0
-        //         0x82B09940  lwz     r11, 0(r3); lwz r11, 8(r11); bctrl
-        //                                              <- console vtbl slot 2 (4-byte slots:
-        //                                                 +0 AddRef, +4 Release,
-        //                                                 +8 GetNativeHashVirtual)
-        //         0x82B09954  bl      AptNativeHash::GetFirstItem   ... member walk ...
-        //                     bl      AptActionInterpreter::setVariable  ==  AptCloneClassMembers
-        //       Identical `extrwi 1,4` form to the two sites above; the MSB-first packing
-        //       argument in GetBoundingRect's banner applies verbatim.
-        //   (2) GetHasClass is a DIFFERENT WORD entirely -- `*(v+28) & 0x400000` -- not the
-        //       +4 AptValue bitfield this instruction loads. So the "carries a class"
-        //       reading is refuted by the operand address, independent of any bit index.
-        //       (Nothing is lost: the class-membership question is answered downstream by
-        //       AptCloneClassMembers walking an empty hash, and by AssociateInstToClass.)
-        //   The guard is therefore "the supplied AS class object is a DEFINED value",
-        //   whose x64 form is getIsDefined().
-        if (pClassObject != 0 && pClassObject->getIsDefined())
-            AptCloneClassMembers(pNode, pClassObject);
-        pNode->AssociateInstToClass();
-    }
+        if (pCXForm)
+            pItem->GetColorMatrixWritable()->AptCXFormCopy(pCXForm);
 
-    return pNode;
+        if (pMatrix)
+            pItem->GetPositionMatrixWritable()->AptMatrixCopy(reinterpret_cast<const AptMatrix*>(pMatrix));   // 6 floats, ARTIST 0x82B09884..0x82B098B0 (AptMatrix is six f32)
+
+        if (pActions)
+            pItem->GetSpriteInstBase()->mpClipEventHandlers = pActions;   // stw 0x18(charInst), 0x82B098C4
+
+        if (pItem->IsMorphInst())
+            static_cast<AptCharacterMorphInst*>(pItem->GetCharacterInst())->mfRatio = fRatio;   // stfs 0x10(charInst), 0x82B098E0
+
+        if (bNeedNewInst)
+        {
+            _addToSetCaches(pItem, 1);
+        }
+
+        if (bNeedNewInst && pItem->IsSpriteInstBase())
+        {
+            if ((pInitObject) && pInitObject->getIsDefined())
+            {
+                // add the init object's members to the newly created item
+                AptNativeHash* pObjHash = pInitObject->GetNativeHashVirtual();
+
+                for (AptHashItem* pInitItem = pObjHash->GetFirstItem(); pInitItem; pInitItem = pObjHash->GetNextItem(pInitItem))
+                {
+                    // the two reserved keys are not copied (__proto__, prototype)
+                    if ((pInitItem->mKey == *StringPool::GetString(StringPool::KU_NAME_PROTO)) ||
+                        (pInitItem->mKey == *StringPool::GetString(StringPool::KU_NAME_PROTOTYPE)))
+                    {
+                        continue;
+                    }
+                    gAptActionInterpreter.setVariable(pItem, 0, &pInitItem->mKey, pInitItem->mpValue, 1, 1, 0);
+                }
+            }
+
+            // sets up the relationship between the newly created character and its class
+            pItem->AssociateInstToClass();
+        }
+    }
+    return pItem;
 }
 
 // ---------------------------------------------------------------------------
-// placeObjectNCXForm @0x82B0AD28 -- placeObject with the colour supplied as a packed-
-// ARGB AptUint32CXForm* (expanded into a scratch AptCXForm), the clip-event hash null.
+// placeObjectNCXForm @0x82B0AD28 -- the reference's placeObjectNCXForm (AptDisplayList.cpp:1276):
+// placeObject with the colour supplied as a packed AptUint32CXForm, expanded into a local
+// AptCXForm, and no init object.
 // ---------------------------------------------------------------------------
-AptCIH* AptDisplayList::placeObjectNCXForm(AptCIH* pExistingNode, int nDepth, AptCharacter* pCharacter,
-                                           const EAStringC* pName, AptCIH* pParentNode, int bForceRemove,
-                                           int16_t nClipDepth, double fFrameValue,
-                                           const float* pPositionMatrix, const void* pPlacementClipActions /*console u32 field18*/,
-                                           const AptUint32CXForm* pPackedColor)
+AptCIH* AptDisplayList::placeObjectNCXForm(AptCIH* pItem, int nTargetDepth, AptCharacter* pCharacter,
+                                           const EAStringC* pName, AptCIH* pParent, int bForceNewInstance,
+                                           int nClipDepth, const AptUint32CXForm* pnCXForm,
+                                           const float* pMatrix, AptClipEventHandlerList* pActions,
+                                           float fRatio)
 {
-    AptCXForm scratchColor;   // default-constructed (helper vtables installed, channels zeroed)
+    AptCXForm cxform;
 
-    const AptCXForm* pColor = 0;
-    if (pPackedColor != 0)
+    // ARTIST holds two calls to placeObject here (0x82B0ADC8 with the expanded colour, 0x82B0ADFC
+    // without): the colour arm returns on its own.
+    if (pnCXForm)
     {
-        scratchColor.AptUint32CXFormCopy(pPackedColor);   // expand packed ARGB -> CXForm (2-operand)
-        pColor = &scratchColor;
+        cxform.AptUint32CXFormCopy(pnCXForm);
+        return placeObject(pItem, nTargetDepth, pCharacter, pName, pParent, bForceNewInstance,
+                           nClipDepth, &cxform, pMatrix, pActions, fRatio, NULL);
     }
 
-    return placeObject(pExistingNode, nDepth, pCharacter, pName, pParentNode, bForceRemove,
-                       nClipDepth, fFrameValue, pColor, pPositionMatrix, pPlacementClipActions,
-                       /*pClassObject*/ 0);
+    return placeObject(pItem, nTargetDepth, pCharacter, pName, pParent, bForceNewInstance,
+                       nClipDepth, NULL, pMatrix, pActions, fRatio, NULL);
 }
 
-// One source-frame placement node in mergeState's source chain (serialised .apt frame
-// data; its first two pointers are the {record, props} pair = an AddToDisplayList/
-// ReplaceDisplyListItem ppPlacement command).
-struct AptMergeSourceNode
+// ---------------------------------------------------------------------------
+// placeObject(PlaceObject2) @0x82B0AE08 -- the reference's
+// AptDisplayList::placeObject(AptControlPlaceObject2 *pPlaceObject2, AptCIH *pParent)
+// (AptDisplayList.cpp:1536), in ARTIST's older form: no character-index test, and the
+// character arm is written out in both the Character and the Move-without-instance
+// branches (0x82B0AE2C and 0x82B0AF30). Flags: 1 Move, 2 Character, 4 Matrix, 8 CXForm,
+// 0x20 Name, 0x80 Actions.
+// ---------------------------------------------------------------------------
+AptCIH* AptDisplayList::placeObject(const AptPlaceObjectBody_t* pPlaceObject2, AptCIH* pParent)
 {
-    void*                   mpRecord;   // +0x00  PlaceObject record ([0] dword == 3 == place)
-    AptFramePlacementProps* mpProps;    // +0x04  runtime placement properties
-    int32_t                 mnDepth;    // +0x08  placement depth
-    AptMergeSourceNode*     mpNext;     // +0x0C  next placement node
-};
+    if (pPlaceObject2->muxFlags & 2u)
+    {
+        AptCharacter* pCharacter = AptGetMovieCharacterAnimation(
+            pParent->GetCharacterInst()->GetRenderItem()->mpCharacter->mpFixupLink)->mpCharacterTable[pPlaceObject2->mi32CharacterId];
+
+        EAStringC strName;
+        EAStringC* pName = NULL;
+
+        if (pPlaceObject2->muxFlags & 0x20u)
+        {
+            strName = EAStringC(pPlaceObject2->mpName);
+            pName = &strName;
+        }
+
+        // The record's matrix / colour / handler words sit in the body at +0x0C / +0x24 / +0x38
+        // (AptPseudoData.h); ARTIST passes their addresses (0x82B0AEA4 / 0x82B0AEB4) or the stored word.
+        // mpClipActions is the record's handler-list word (the reference's pActions, 0x82B0AE94).
+        return placeObjectNCXForm(
+            NULL,
+            pPlaceObject2->mi32Depth,
+            pCharacter,
+            pName,
+            pParent,
+            0,
+            pPlaceObject2->miClipDepth,
+            pPlaceObject2->muxFlags & 8u ? &pPlaceObject2->maColorTransform : NULL,
+            pPlaceObject2->muxFlags & 4u ? pPlaceObject2->maMatrix : NULL,
+            pPlaceObject2->muxFlags & 0x80u ? static_cast<AptClipEventHandlerList*>(pPlaceObject2->mpClipActions) : NULL,
+            pPlaceObject2->mfRatio
+            );
+    }
+    else if (pPlaceObject2->muxFlags & 1u)
+    {
+        AptCIH* pPrev;
+        AptCIH* pCur;
+        AsState()->findInst(pPlaceObject2->mi32Depth, 0, &pPrev, &pCur);
+        if (pCur == NULL)
+        {
+            AptCharacter* pCharacter = AptGetMovieCharacterAnimation(
+                pParent->GetCharacterInst()->GetRenderItem()->mpCharacter->mpFixupLink)->mpCharacterTable[pPlaceObject2->mi32CharacterId];
+
+            EAStringC strName;
+            EAStringC* pName = NULL;
+
+            if (pPlaceObject2->muxFlags & 0x20u)
+            {
+                strName = EAStringC(pPlaceObject2->mpName);
+                pName = &strName;
+            }
+
+            return placeObjectNCXForm(
+                NULL,
+                pPlaceObject2->mi32Depth,
+                pCharacter,
+                pName,
+                pParent,
+                0,
+                pPlaceObject2->miClipDepth,
+                pPlaceObject2->muxFlags & 8u ? &pPlaceObject2->maColorTransform : NULL,
+                pPlaceObject2->muxFlags & 4u ? pPlaceObject2->maMatrix : NULL,
+                pPlaceObject2->muxFlags & 0x80u ? static_cast<AptClipEventHandlerList*>(pPlaceObject2->mpClipActions) : NULL,
+                pPlaceObject2->mfRatio
+                );
+        }
+        else if (!pCur->GetASChanged())
+        {
+            return placeObjectNCXForm(
+                pCur,
+                0,
+                NULL,
+                NULL,
+                pParent,
+                0,
+                -1,
+                pPlaceObject2->muxFlags & 8u ? &pPlaceObject2->maColorTransform : NULL,
+                pPlaceObject2->muxFlags & 4u ? pPlaceObject2->maMatrix : NULL,
+                pPlaceObject2->muxFlags & 0x80u ? static_cast<AptClipEventHandlerList*>(pPlaceObject2->mpClipActions) : NULL,
+                pPlaceObject2->mfRatio
+                );
+        }
+    }
+    return NULL;
+}
 
 // ---------------------------------------------------------------------------
 // mergeState @0x82B0B438 -- reconcile this display list against a source frame's
@@ -913,12 +902,11 @@ AptCIH* AptDisplayList::mergeState(void** ppMergeInfo, AptNativeHash* pParentHas
     // The source chain head: the pseudo list's head NODE's mpNext (the head node
     // itself is a sentinel). The console read the raw +0xC (AptPseudoCIH_t::mpNext's
     // 32-bit offset); on x64 the link is the typed member at its native position.
-    // Each chain node is an AptPseudoCIH_t read through the AptMergeSourceNode pun
-    // (mpRecord==mpSource, mpProps==mpPseudoData snapshot overlaying the props,
-    // mnDepth==mpContext's depth word, mpNext -- the layouts align on both ABIs).
-    AptMergeSourceNode* pSrc = ppMergeInfo[0] != 0
-        ? reinterpret_cast<AptMergeSourceNode*>(
-              reinterpret_cast<AptPseudoCIH_t*>(ppMergeInfo[0])->mpNext)
+    // Each chain node is an AptPseudoCIH_t (mpSource the record, mpPseudoData the snapshot, mnDepth, mpNext).
+    AptPseudoCIH_t* pSrc = ppMergeInfo[0] != 0
+        // ppMergeInfo[0] is the source AptPseudoDisplayList's head node (an AptPseudoCIH_t, 0x82B0B438 reads its
+        // +0xC link); the merge info stays the untyped pair the caller builds (AptCIH.cpp:410).
+        ? reinterpret_cast<AptPseudoCIH_t*>(ppMergeInfo[0])->mpNext
         : 0;
 
     while (pNode)
@@ -954,7 +942,7 @@ AptCIH* AptDisplayList::mergeState(void** ppMergeInfo, AptNativeHash* pParentHas
 
             AptCIH* const pNextExisting = pNode->GetDisplayListNext();
 
-            if (*static_cast<const int32_t*>(pSrc->mpRecord) != 3)   // not a PlaceObject command
+            if (pSrc->mpSource->GetTypeTag() != AptCharacterInfo_t::KU_TypePlaceableDisplayObject)   // not a PlaceObject command
             {
                 removeObject(pNode);
                 pSrc  = pSrc->mpNext;
@@ -962,23 +950,21 @@ AptCIH* AptDisplayList::mergeState(void** ppMergeInfo, AptNativeHash* pParentHas
                 continue;
             }
 
-            AptFramePlacementProps* const pProps = pSrc->mpProps;
+            AptFramePlacementProps* const pProps = pSrc->mpPseudoData;
             if (!pProps)
             {
-                pResult = ReplaceDisplyListItem(pParentHash, pNode,
-                                                reinterpret_cast<void**>(pSrc), pParentNode);
+                ReplaceDisplyListItem(pParentHash, pNode, pSrc, pParentNode);
                 pSrc  = pSrc->mpNext;
                 pNode = pNextExisting;
                 continue;
             }
 
             // Placement-identity gate (evaluated BEFORE any in-place merge).
-            const bool bGate1 = (pProps->mi16CharacterId == pNode->GetCreatedOnFrame());
+            const bool bGate1 = (pProps->mnFrameCreated == pNode->GetCreatedOnFrame());
             const bool bGate2 = ((pInst->mnType) == 9);   // animation; x64 low-6-bit tag
             if (!bGate1 && !bGate2)
             {
-                pResult = ReplaceDisplyListItem(pParentHash, pNode,
-                                                reinterpret_cast<void**>(pSrc), pParentNode);
+                ReplaceDisplyListItem(pParentHash, pNode, pSrc, pParentNode);
                 pSrc  = pSrc->mpNext;
                 pNode = pNextExisting;
                 continue;
@@ -1008,8 +994,7 @@ AptCIH* AptDisplayList::mergeState(void** ppMergeInfo, AptNativeHash* pParentHas
                  static_cast<AptCharacter*>(pProps->mpData) == pRenderItem->mpCharacter && bGate1);
             if (!(bSameChar || nTag == 9))
             {
-                pResult = ReplaceDisplyListItem(pParentHash, pNode,
-                                                reinterpret_cast<void**>(pSrc), pParentNode);
+                ReplaceDisplyListItem(pParentHash, pNode, pSrc, pParentNode);
                 pSrc  = pSrc->mpNext;
                 pNode = pNextExisting;
                 continue;
@@ -1055,8 +1040,8 @@ AptCIH* AptDisplayList::mergeState(void** ppMergeInfo, AptNativeHash* pParentHas
             // (the existing node is re-examined next outer iteration; not advanced).
             while (pSrc && pSrc->mnDepth < pInst->GetRenderItem()->GetDepth())
             {
-                if (*static_cast<const int32_t*>(pSrc->mpRecord) == 3)
-                    pResult = AddToDisplayList(pParentHash, reinterpret_cast<void**>(pSrc), pParentNode);
+                if (pSrc->mpSource->GetTypeTag() == AptCharacterInfo_t::KU_TypePlaceableDisplayObject)
+                    pResult = AddToDisplayList(pParentHash, pSrc, pParentNode);
                 pSrc = pSrc->mpNext;
             }
             continue;
@@ -1069,14 +1054,14 @@ AptCIH* AptDisplayList::mergeState(void** ppMergeInfo, AptNativeHash* pParentHas
         while (pNode && pSrc &&
                pSrc->mnDepth < pNode->GetCharacterInst()->GetRenderItem()->GetDepth())
         {
-            if (*static_cast<const int32_t*>(pSrc->mpRecord) == 3)
-                pResult = AddToDisplayList(pParentHash, reinterpret_cast<void**>(pSrc), pParentNode);
+            if (pSrc->mpSource->GetTypeTag() == AptCharacterInfo_t::KU_TypePlaceableDisplayObject)
+                pResult = AddToDisplayList(pParentHash, pSrc, pParentNode);
             pSrc = pSrc->mpNext;
         }
         while (pSrc)
         {
-            if (*static_cast<const int32_t*>(pSrc->mpRecord) == 3)
-                pResult = AddToDisplayList(pParentHash, reinterpret_cast<void**>(pSrc), pParentNode);
+            if (pSrc->mpSource->GetTypeTag() == AptCharacterInfo_t::KU_TypePlaceableDisplayObject)
+                pResult = AddToDisplayList(pParentHash, pSrc, pParentNode);
             pSrc = pSrc->mpNext;
         }
     }
@@ -1144,107 +1129,45 @@ AptCIH* AptReinsertInstAtDepth(AptDisplayListState* pState, int nDepth, AptCIH* 
 }
 
 // ---------------------------------------------------------------------------
-// AptFramePlacementDispatch -- sub_82B0B080 (ATTESTED 2026-08-07: the per-address
-// X360 dossier landed; the earlier role reconstruction is retired). The frame-
-// placement dispatcher AddToDisplayList invokes: build the instance name from the
-// serialised .apt PlaceObject record (flags bit5 + the resolve64-relocated name
-// pointer), placeObjectNCXForm the pseudo-snapshot's captured state at the merge
-// chain node's depth, then stamp the placed node's createdOnFrame from the
-// snapshot's character id (the rlwimi tail @0x82B0B130 writes the 14-bit field the
-// placement-identity gate1 in mergeState re-checks against AptPseudoData_t::
-// mi16CharacterId on the next merge pass).
-//   X360 arg map (@0x82B0B0DC..0x82B0B11C, stack slots pinned against the attested
-//   sibling call @0x82B0AEC0..0x82B0AEE8): r4 existing=0, r5 depth=ppPlacement[2]
-//   (the AptMergeSourceNode depth word), r6 char=props+0x00, r7 name, r8 parent,
-//   r9 forceRemove=1, r10 clipDepth=extsh(props+0x18 low half == mi16Depth@+0x1A),
-//   f1 frame=(f32)props+0x10; stack: colour=props+0x08 / matrix=props+0x04 /
-//   clipActions=props+0x0C -- all three passed UNGATED (the AptPseudoData_t ctor
-//   already nulled the flag-absent ones).
-// ppPlacement[1] is read through AptPseudoData_t, the console snapshot layout the
-// AptFramePlacementProps pun overlays (mi16Depth is the captured CLIP depth -- the
-// console snapshot ctor copies the record's s16 clip depth, see AptPseudoData.h).
+// placeObject(pseudo node) @0x82B0B080 -- the reference's AptDisplayList::placeObject(AptPseudoCIHT *pNewItem,
+// AptCIH *pParentSprite) (AptDisplayList.cpp:1771), in ARTIST's older form (the PlaceObject2 arm only, no type
+// test): the name from the record's name word when its flag is set, placeObjectNCXForm with the node's
+// snapshot (character, matrix, colour, handlers, ratio, clip depth) and force-new-instance, then the placed
+// node's created-on-frame from the snapshot's frame word (0x82B0B120..0x82B0B134).
 // ---------------------------------------------------------------------------
-AptCIH* AptFramePlacementDispatch(AptDisplayList* pThis, void** ppPlacement, AptCIH* pParentNode)
+AptCIH* AptDisplayList::placeObject(AptPseudoCIH_t* pNewItem, AptCIH* pParentSprite)
 {
-    const AptMergeSourceNode* const pSrcNode =
-        reinterpret_cast<const AptMergeSourceNode*>(ppPlacement);
-    const AptPlaceObjectInfo_t* const pInfo =
-        static_cast<const AptPlaceObjectInfo_t*>(pSrcNode->mpRecord);   // serialised .apt record
-    const AptPseudoData_t* const pProps =
-        reinterpret_cast<const AptPseudoData_t*>(pSrcNode->mpProps);
+    EAStringC strName;
+    EAStringC* pName = NULL;
+    AptCIH* pCIH = NULL;
 
-    // The instance name (record flags bit5 HasName; the serialised .apt record's
-    // name pointer was relocated by resolve64 -- null-guarded like the sibling
-    // AptDispatchPlaceCommand; the console InitFromBuffers record+0x34 unguarded).
-    EAStringC nameStr;
-    const EAStringC* pName = 0;
-    // The record's fields live at align8(record+4), not a fixed record+8 -- see
-    // AptPlaceObjectInfo_t::GetBody (2.1% of shipped tag-3 records start 4 (mod 8);
-    // reading them 4 bytes late took the depth word as the flags and a straddled
-    // garbage name pointer -- e.g. TITLE_SCREEN02 root frame 0 'esrb_anim').
-    const AptPlaceObjectBody_t* const pBody = pInfo->GetBody();
-    if ((pBody->muxFlags & 0x20u) != 0u)
+    if (pNewItem->mpSource->GetBody()->muxFlags & 0x20u)
     {
-        const char* const pNamePtr = pBody->mpName;
-        if (pNamePtr != 0)
-        {
-            nameStr = EAStringC(pNamePtr);
-            pName = &nameStr;
-        }
+        strName = EAStringC(pNewItem->mpSource->GetBody()->mpName);
+        pName = &strName;
     }
 
-    // Native XB1 frame-placement twin1408555F0 at1408556EC reads the full
-    // snapshot+18 qword and forwards it to placeObjectNCXForm. The resident
-    // movie owns the block; snapshot destruction never releases that memory.
-    const void* const pClipActions = pProps->mpClipActions;
-
-    AptCIH* const pPlaced = pThis->placeObjectNCXForm(
-        /*pExistingNode*/ 0, pSrcNode->mnDepth,
-        static_cast<AptCharacter*>(pProps->mpData), pName, pParentNode,
-        /*bForceRemove*/ 1, pProps->mi16Depth, static_cast<double>(pProps->mfRatio),
-        static_cast<const float*>(pProps->mpMatrix), pClipActions,
-        static_cast<const AptUint32CXForm*>(pProps->mpColorTransform));
-
-    // The rlwimi tail @0x82B0B130: createdOnFrame(14-bit) <- the snapshot's character
-    // id (the console writes the field blindly; SetCreatedOnFrame masks the same 0x3FFF).
-    pPlaced->SetCreatedOnFrame(pProps->mi16CharacterId);
-    return pPlaced;
+    pCIH = placeObjectNCXForm(
+        NULL,
+        pNewItem->mnDepth,
+        static_cast<AptCharacter*>(pNewItem->mpPseudoData->mpData),
+        pName,
+        pParentSprite,
+        1,
+        pNewItem->mpPseudoData->mnClipDepth,
+        static_cast<const AptUint32CXForm*>(pNewItem->mpPseudoData->mpColorTransform),
+        static_cast<const float*>(pNewItem->mpPseudoData->mpMatrix),
+        static_cast<AptClipEventHandlerList*>(pNewItem->mpPseudoData->mpClipActions),
+        pNewItem->mpPseudoData->mfRatio
+        );
+    pCIH->SetCreatedOnFrame(pNewItem->mpPseudoData->mnFrameCreated);
+    return pCIH;
 }
 
 // (AptCharInst_Get/SetPlacementField18 RETIRED 2026-07-07: the console inlines a single
 //  deref of the sprite-base subclass slot at +0x18 == AptCharacterSpriteInstBase::
 //  mpClipEventHandlers; the placeObject write + the InsertChild read now access that named
 //  member directly at their call sites, so no free-function accessor remains.)
-
-// ---------------------------------------------------------------------------
-// AptCloneClassMembers -- the AS class-object member copy folded into the X360's
-// InsertChild / placeObject AS-class tail (@0x82B09CA0): walk the class object's
-// native hash and copy every member -- skipping the two reserved keys __proto__
-// (StringPool::saConstant, console dword_8324E580) and prototype (StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE],
-// console dword_8324E698) -- onto the freshly placed instance via setVariable.
-//   X360: hash = (*(*classObj+8))(classObj);  // GetNativeHashVirtual (vtbl slot 2)
-//         for (i = GetFirstItem(); i; i = GetNextItem(hash, i))
-//           if (!match(i,__proto__) && !match(i,prototype))
-//             setVariable(&interp, inst, 0, i, *(i+4), 1, 1, 0);
-// (The reserved-key match in the X360 is the same EAStringC compare the sibling
-// init-object copy in AptActionInterpreterInterpHelpers.cpp uses.)
-// ---------------------------------------------------------------------------
-void AptCloneClassMembers(AptCIH* pNode, AptValue* pClassObject)
-{
-    AptNativeHash* const pHash = pClassObject->GetNativeHashVirtual();   // (*(*classObj+8))(classObj)
-    if (!pHash)
-        return;
-
-    for (AptHashItem* pItem = pHash->GetFirstItem(); pItem != 0;
-         pItem = pHash->GetNextItem(pItem))
-    {
-        // Skip the two reserved keys (__proto__ / prototype).
-        if (pItem->mKey == StringPool::saConstant[0] || pItem->mKey == StringPool::saConstant[StringPool::KU_NAME_PROTOTYPE])
-            continue;
-        gAptActionInterpreter.setVariable(static_cast<AptValue*>(pNode), 0,
-                                          &pItem->mKey, pItem->mpValue, 1, 1, 0);
-    }
-}
 
 // ---------------------------------------------------------------------------
 // AptCIH_AssociateInstToClass -- AptCIH::AssociateInstToClass @0x82B073B8.

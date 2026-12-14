@@ -40,12 +40,15 @@
 // offset is therefore KU_AptEmbeddedMovieOff (0x20 -- the SAME def-base offset
 // AptGetClipMovie uses; VERIFIED vs TITLE_SCREEN02.bundle), so the returned
 // AptCharacterAnimation* lands on the real def-base region (where the frame count / the
-// fixed-up character table live). Null-safe.
+// fixed-up character table live).
+//
+// No null test: the console reads `&pParentAnim->animation` (the reference's field
+// access, AptMovie.cpp:472) and ARTIST's inlined copies are a bare `addi rX, rY, 0x10`
+// (AptMovie::doFrameControls 0x82B0B96C, and every other caller). The earlier
+// "null-safe" guard was a PC-era invention.
 // ---------------------------------------------------------------------------
 AptCharacterAnimation* AptGetMovieCharacterAnimation(AptCharacter* pCharacter)
 {
-    if (pCharacter == 0)
-        return 0;
     return reinterpret_cast<AptCharacterAnimation*>(
         reinterpret_cast<char*>(pCharacter) + KU_AptEmbeddedMovieOff);   // [c:0x10] addi r3, mpCharacter, <hdrSize>
 }

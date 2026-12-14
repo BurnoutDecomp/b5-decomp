@@ -953,22 +953,28 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_createEmptyMovieClip(AptValue* pCo
     EAStringC lName;
     pNameArg->toString(&lName);
 
-    AptCIH* const pNode = static_cast<AptCIH*>(pContext);
-    if (!pNode->GetCharacterInst()->GetRenderItem()->mpCharacter)
-        return gpUndefinedValue;   // not a placed node
+    AptCIH* const pSourceCIH = static_cast<AptCIH*>(pContext);
+
+    // The reference tests the character through the accessor (AptCIH.cpp:1554, signed compare at
+    // 0x82B0BCB4) and returns undefined when the receiver has none.
+    const AptCharacter* const pMCCharacter = pSourceCIH->GetCharacterInst()->GetCharacterConst();
+    if (!pMCCharacter)
+        return gpUndefinedValue;
 
     // Lazily build the shared default movie-clip character template.
     if (!AptCharacterHelper::spDefaultMovieCharacter)
         AptCharacterHelper::CreateMovieCharacterInst();
 
-        AptCIH* const pInserted = pNode->InsertChild(
+    AptCIH* const pNewInst = pSourceCIH->InsertChild(
         0, AptCharacterHelper::spDefaultMovieCharacter,
         nDepth + 0x4000, &lName, 0);
 
-    if (pInserted->isCIH())
-        static_cast<AptCharacterSpriteInstBase*>(pInserted->GetCharacterInst())->SetCreatedDynamic(true);
+    // The reference flags the new clip created-dynamically (AptCIH.cpp:1567). ARTIST tests only the
+    // type (0x82B0BD08..0x82B0BD38, no null test of the result) and returns the node.
+    if (pNewInst->isCIH())
+        pNewInst->GetSpriteInstBase()->SetCreatedDynamic(true);
 
-    return pInserted;
+    return pNewInst;
 }
 
 // ===========================================================================

@@ -50,6 +50,8 @@ class  EAStringC;       // placement instance names
 // ---------------------------------------------------------------------------
 struct AptCharacter;
 struct AptUint32CXForm;
+struct AptClipEventHandlerList;   // placeObject's clip-event handler words (AptCharacterSpriteInstBase.h)
+struct AptPseudoCIH_t;            // the pseudo display list's placement node (AptPseudoCIH.h)
 // The merge properties ARE the native runtime pseudo snapshot. Use its owning
 // declaration so clip-pointer widening cannot make two overlapping shapes drift.
 #include "SDKs/EATech/include/Apt/AptPseudoData.h"
@@ -115,7 +117,7 @@ struct AptDisplayList
     // frame placement, register the placed node as a new instance, and (when it has
     // an instance name) register it in the parent object's property hash. Returns the
     // placed AptCIH. ppPlacement = {placement-record, AptCharacter* to place}.
-    AptCIH* AddToDisplayList(AptNativeHash* pParentHash, void** ppPlacement, AptCIH* pParentNode);
+    AptCIH* AddToDisplayList(AptNativeHash* pHash, AptPseudoCIH_t* pNewControl, AptCIH* pParentCIH);
 
     // _addToSetCaches @0x82AF46B8 -- when pNode is a sprite/movie-clip with registered
     // clip-event handlers, fold their event mask into the node's clip-action flags, add
@@ -128,8 +130,8 @@ struct AptDisplayList
     // (pExisting) with a re-issued placement: replace it when the command names a new
     // character (re-running AddToDisplayList), else merge the placement's colour/
     // position onto it (unless it was ActionScript-changed). Returns the (re)placed node.
-    AptCIH* ReplaceDisplyListItem(AptNativeHash* pParentHash, AptCIH* pExisting,
-                                  void** ppPlacement, AptCIH* pParentNode);
+    void ReplaceDisplyListItem(AptNativeHash* pHash, AptCIH* pOriginalItem,
+                               AptPseudoCIH_t* pNewItem, AptCIH* pParent);
 
     // instantiateCharacter @0x82B061D0 -- find-or-create the placed node at nDepth and
     // (re)bind it to pCharacter (force-remove / reuse-placed / placeholder-reuse / create),
@@ -137,25 +139,38 @@ struct AptDisplayList
     // seed a dynamic-text inst's render item. *ppOutNode = the node, *pbOutCreatedNew = the
     // not-a-reused-placed flag; returns the node's writable render item.
     AptRenderItem* instantiateCharacter(int nDepth, AptCharacter* pCharacter, const EAStringC* pName,
-                                        AptCIH* pParentNode, int bForceRemove, int16_t nClipDepth,
+                                        AptCIH* pParentNode, int bForceRemove, int nClipDepth,
                                         AptCIH** ppOutNode, int* pbOutCreatedNew);
 
     // placeObject @0x82B097D8 -- place a character at a depth: instantiate when no node is
     // supplied, mark the parent's generalised-process dirty state, copy the supplied colour
     // transform / position matrix / placement field, stamp a morph blend value, and bind a
     // freshly-instantiated node's AS class. Returns the placed node.
-    AptCIH* placeObject(AptCIH* pExistingNode, int nDepth, AptCharacter* pCharacter,
-                        const EAStringC* pName, AptCIH* pParentNode, int bForceRemove,
-                        int16_t nClipDepth, double fFrameValue, const AptCXForm* pColorXForm,
-                        const float* pPositionMatrix, const void* pPlacementClipActions /*console u32 field18*/,
-                        AptValue* pClassObject);
+    AptCIH* placeObject(AptCIH* pItem, int nTargetDepth, AptCharacter* pCharacter,
+                        const EAStringC* pName, AptCIH* pParent, int bForceNewInstance,
+                        int nClipDepth, const AptCXForm* pCXForm,
+                        const float* pMatrix, AptClipEventHandlerList* pActions,
+                        float fRatio, AptValue* pInitObject);
+
+    // placeObject(PlaceObject2) @0x82B0AE08 -- place the frame command's record: the
+    // reference's placeObject(AptControlPlaceObject2*, AptCIH* pParent). A Character record
+    // places a new node, a Move record re-places the node at its depth (or creates one when
+    // the depth is empty). Returns the placed node, or null. Body in AptDisplayList.cpp.
+    AptCIH* placeObject(const AptPlaceObjectBody_t* pPlaceObject2, AptCIH* pParent);
+
+    // placeObject(pseudo node) @0x82B0B080 -- place the character a pseudo display list node
+    // captured (the reference's placeObject(AptPseudoCIHT*, AptCIH* pParentSprite)): through
+    // placeObjectNCXForm with the node's snapshot, then stamp the placed node's created-on-frame
+    // from the snapshot. Body in AptDisplayList.cpp.
+    AptCIH* placeObject(AptPseudoCIH_t* pNewItem, AptCIH* pParentSprite);
 
     // placeObjectNCXForm @0x82B0AD28 -- placeObject with the colour supplied as a packed-ARGB
     // AptUint32CXForm* (expanded into a scratch AptCXForm), the clip-event hash forced null.
-    AptCIH* placeObjectNCXForm(AptCIH* pExistingNode, int nDepth, AptCharacter* pCharacter,
-                               const EAStringC* pName, AptCIH* pParentNode, int bForceRemove,
-                               int16_t nClipDepth, double fFrameValue, const float* pPositionMatrix,
-                               const void* pPlacementClipActions /*console u32 field18*/, const AptUint32CXForm* pPackedColor);
+    AptCIH* placeObjectNCXForm(AptCIH* pItem, int nTargetDepth, AptCharacter* pCharacter,
+                               const EAStringC* pName, AptCIH* pParent, int bForceNewInstance,
+                               int nClipDepth, const AptUint32CXForm* pnCXForm,
+                               const float* pMatrix, AptClipEventHandlerList* pActions,
+                               float fRatio);
 
     // mergeState @0x82B0B438 -- reconcile this list against a source frame's placement chain
     // (ppMergeInfo[0] = source AptPseudoDisplayList, ppMergeInfo[1] = parent node), walking

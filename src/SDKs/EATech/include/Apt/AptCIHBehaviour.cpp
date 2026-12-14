@@ -2127,23 +2127,17 @@ void AptCIH::ClearCIH(bool bClearGCRoots)
 AptCIH* AptCIH::InsertChild(AptCIH* pSource, AptCharacter* pCharacter,
                             int nDepth, EAStringC* pName, AptValue* pInitObject)
 {
-        AptCharacterSpriteInstBase* pSpriteInst =
-        static_cast<AptCharacterSpriteInstBase*>(GetCharacterInst());
-    AptDisplayList* pChildList = &pSpriteInst->mDisplayList;
+    // The reference's one expression (AptCIH.cpp:2759): the source's clip-event slot, a SINGLE deref of the
+    // source char-inst's subclass slot at +0x18 (console @0x82B09CD0, `lwz r29,0x18(*(a2+0x20))`) ==
+    // AptCharacterSpriteInstBase::mpClipEventHandlers, or null.
+    AptCIH* pInserted = GetSpriteInstBase()->mDisplayList.placeObject(
+        NULL, nDepth, pCharacter, pName, this,
+        1, -1,
+        NULL, NULL,
+        (pSource != NULL) ? pSource->GetSpriteInstBase()->mpClipEventHandlers : NULL,
+        0.f, pInitObject);
 
-    // console @0x82B09CD0: a SINGLE deref reads the source char-inst's subclass placement
-    // slot at +0x18 (`lwz r29,0x18(*(a2+0x20))`) == AptCharacterSpriteInstBase::mpClipEventHandlers
-    // (the sprite-base subclass slot; NOT the render-item mFlags).
-    const void* pPlacementClipActions = 0;
-    if (pSource != 0)
-        pPlacementClipActions =
-            static_cast<AptCharacterSpriteInstBase*>(pSource->GetCharacterInst())->mpClipEventHandlers;
-
-    return pChildList->placeObject(
-        /*pExistingNode*/ 0, nDepth, pCharacter, pName, this,
-        /*bForceRemove*/ 1, /*nClipDepth*/ -1, /*fFrameValue*/ 0.0,
-        /*pColorXForm*/ 0, /*pPositionMatrix*/ 0,
-        pPlacementClipActions, /*pClassObject*/ pInitObject);
+    return pInserted;
 }
 
 // AptDisplayList_mergeState -- AptDisplayList::mergeState @0x82B0B438 (homed in

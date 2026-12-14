@@ -40,6 +40,7 @@ public:
     // Constant codes used by the native class bootstrap and name aliases.
     enum ConstantName
     {
+        KU_NAME_PROTO = 0,   // "__proto__" (the reference's SC___proto__): the table's first entry
         KU_NAME_GLOBAL = 7,
         KU_NAME_ARRAY = 31,
         KU_NAME_BOOLEAN = 34,

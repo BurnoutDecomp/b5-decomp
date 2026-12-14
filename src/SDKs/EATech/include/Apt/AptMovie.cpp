@@ -103,14 +103,11 @@ extern AptCIH* _AptGetAnimationAtLevel(int nLevel);                       // _Ap
 // jumpToFrame replay re-created every already-live pseudo node.)
 // AptPseudoDisplayList_Insert retired: the real member AptPseudoDisplayList::Insert is called directly.
 
-// sub_82B0AE08 @0x82B097D8's caller-side dispatcher (the place-command handler doFrameControls
-// invokes for each tag-3 record). HOMED below (2026-07-01) as AptDispatchPlaceCommand -- it reads
-// the serialised place-info record + calls the faithfully-homed AptDisplayList::placeObjectNCXForm.
-static AptCIH* AptDispatchPlaceCommand(AptDisplayList* pDisplayList, const void* pPlaceInfo, AptCIH* pParent);
-
-// sub_82AFD150 @0x82AFD150 -- the remove-command dispatcher (doFrameControls' tag-4 twin of
-// AptDispatchPlaceCommand).
-// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82AFD150.
+// sub_82AFD150 @0x82AFD150 -- the remove-command dispatcher (doFrameControls' tag-4 twin of the
+// tag-3 place call, AptDisplayList::placeObject(PlaceObject2 record, parent), 0x82B0AE08).
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82AFD150. The reference names it
+// AptDisplayList::removeObject(int) (AptDisplayList.cpp:1895); the rename waits for the registry
+// (msgs/sdk-r67-names.json) and the patch msgs/sdk67_hold_removeobject.patch.
 // X360 body (two calls, both already homed):
 //   AptDisplayListState::findInst(*a1, a2, 0, &prev, &match);   // r3=*list (the state), r4=depth
 //   AptDisplayList::removeObject(a1, match);
@@ -121,38 +118,6 @@ static void AptDispatchRemoveCommand(AptDisplayList* pDisplayList, int nDepth)
     pDisplayList->AsState()->findInst(nDepth, 0, &pPrev, &pMatch);
     pDisplayList->removeObject(pMatch);
 }
-
-// ARTIST place command 0x82B0AE08.
-static AptCIH* AptDispatchPlaceCommand(AptDisplayList* pDisplayList, const void* pPlaceInfo, AptCIH* pParent)
-{
-    const AptPlaceObjectBody_t& body = *static_cast<const AptPlaceObjectBody_t*>(pPlaceInfo);
-    const uint32_t flags = body.muxFlags;
-    const float* matrix = (flags & 4u) ? reinterpret_cast<const float*>(body.maMatrix) : 0;
-    const AptUint32CXForm* colour = (flags & 8u) ? reinterpret_cast<const AptUint32CXForm*>(body.maColorTransform) : 0;
-    const void* handlers = (flags & 0x80u) ? body.mpClipActions : 0;
-    if (!(flags & 2u))
-    {
-        if (!(flags & 1u)) return 0;
-        AptCIH* previous;
-        AptCIH* match;
-        pDisplayList->AsState()->findInst(body.mi32Depth, 0, &previous, &match);
-        if (match)
-        {
-            if (!match->GetASChanged())
-                return pDisplayList->placeObjectNCXForm(match, 0, 0, 0, pParent, 0, -1, body.mfRatio, matrix, handlers, colour);
-            return 0;
-        }
-    }
-    AptCharacter* owner = pParent->GetCharacterInst()->GetRenderItem()->mpCharacter->mpFixupLink;
-    AptCharacterAnimation* anim = AptGetMovieCharacterAnimation(owner);
-    AptCharacter* character = anim->mpCharacterTable[body.mi32CharacterId];
-    EAStringC name;
-    const EAStringC* namePtr = 0;
-    if (flags & 0x20u) { name = EAStringC(body.mpName); namePtr = &name; }
-    return pDisplayList->placeObjectNCXForm(0, body.mi32Depth, character, namePtr, pParent, 0,
-                                            static_cast<int16_t>(body.miClipDepth), body.mfRatio, matrix, handlers, colour);
-}
-
 // ---------------------------------------------------------------------------
 // runFrameActions @PS3 0x820FA4 -- run frame nFrame's tag-1 ACTION commands
 // IMMEDIATELY on the VM singleton (the CallFrame opcode's synchronous sibling of
@@ -207,31 +172,56 @@ void AptMovie::doFrameControls(AptDisplayList* pDisplayList, AptCIH* pParent, in
     for (int32_t i = 0; i < mpFrames[nFrame].mnCommandCount; ++i)
     {
         AptTimelineCommand* command = static_cast<AptTimelineCommand*>(mpFrames[nFrame].mpCommands[i]);
-        if (command->mnTag == 3)
+        switch (command->mnTag)
         {
-            AptPlaceObjectInfo_t* place = reinterpret_cast<AptPlaceObjectInfo_t*>(command);
-            AptPlaceObjectBody_t* body = place->GetBody();
-            AptCharacter* owner = pParent->GetCharacterInst()->GetRenderItem()->mpCharacter;
-            AptCharacterAnimation* anim = AptGetMovieCharacterAnimation(owner->mpFixupLink);
-            anim->ExecuteInitActions(pParent, body->mi32CharacterId);
-            if (body->mi32CharacterId != -1)
+        case 5:
+            if (!gbAptBackgroundColourSet)
             {
-                AptCharacter* character = anim->mpCharacterTable[body->mi32CharacterId];
-                if (!character->mpAnimationFile)
+                gAptFuncs.pfnSetBackgroundColour(reinterpret_cast<AptTimelineWord*>(command)->mnValue);
+                gbAptBackgroundColourSet = 1;
+            }
+            break;
+        case 4:
+            // The RemoveObject2 record is {tag 4, depth} (AptTimelineWord): ARTIST loads the depth,
+            // `lwz r4,4(r30)` at 0x82B0B948, and calls the remove dispatcher at 0x82AFD150.
+            AptDispatchRemoveCommand(pDisplayList, reinterpret_cast<AptTimelineWord*>(command)->mnValue);
+            break;
+        case 3:
+        {
+            // The reference's PlaceObject2 arm (AptMovie.cpp:469..515), ARTIST's older form:
+            // the character id is re-read from the control after ExecuteInitActions (0x82B0B978)
+            // and the placed record is passed as &pControl->placeObject2 (0x82B0BA0C).
+            AptPlaceObjectInfo_t* place = reinterpret_cast<AptPlaceObjectInfo_t*>(command);
+            AptCharacterAnimation* pTmpAnim = AptGetMovieCharacterAnimation(
+                pParent->GetCharacterInst()->GetRenderItem()->mpCharacter->mpFixupLink);
+            pTmpAnim->ExecuteInitActions(pParent, place->GetBody()->mi32CharacterId);
+            if (place->GetBody()->mi32CharacterId != -1)
+            {
+                AptCharacter* pCharacter = pTmpAnim->mpCharacterTable[place->GetBody()->mi32CharacterId];
+                if (!pCharacter->mpAnimationFile)
                 {
-                    const int32_t importIndex = anim->IsImport(body->mi32CharacterId);
-                    AptFile** file = importIndex == -1 ? &owner->mpAnimationFile : &anim->mpImportTable[importIndex].mpFile;
-                    *reinterpret_cast<AptFilePtr*>(&character->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(file);
+                    const int32_t nImpID = pTmpAnim->IsImport(place->GetBody()->mi32CharacterId);
+                    if (nImpID != -1)
+                    {
+                        // Both slots are AptSharedPtr<AptFile> in the reference (m_pAnimFile, AptMovie.cpp:496 /
+                        // :501) and ARTIST assigns them through AptSharedPtr<AptFile>::operator= (bl 0x82AFD548
+                        // at 0x82B0BA04, this = &pCharacter->+0xC). AptCharacter::mpAnimationFile is still
+                        // declared as a raw AptFile* here (AptCharacter.h:50), so the slot is viewed as the
+                        // AptFilePtr it is (the view AptDisplayList.cpp:447 uses too).
+                        *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pTmpAnim->mpImportTable[nImpID].mpFile);
+                    }
+                    else
+                    {
+                        // The same AptSharedPtr<AptFile> assignment (0x82B0BA04), from the placing character's
+                        // own slot (the reference's pInst->GetCharacterInst()->GetCharacterConst()->m_pAnimFile,
+                        // AptMovie.cpp:501), read through the chain again after the call (0x82B0B9F4..0x82B0BA00).
+                        *reinterpret_cast<AptFilePtr*>(&pCharacter->mpAnimationFile) = *reinterpret_cast<AptFilePtr*>(&pParent->GetCharacterInst()->GetRenderItem()->mpCharacter->mpAnimationFile);
+                    }
                 }
             }
-            AptDispatchPlaceCommand(pDisplayList, body, pParent);
+            pDisplayList->placeObject(place->GetBody(), pParent);
+            break;
         }
-        else if (command->mnTag == 4)
-            AptDispatchRemoveCommand(pDisplayList, reinterpret_cast<AptTimelineWord*>(command)->mnValue);
-        else if (command->mnTag == 5 && !gbAptBackgroundColourSet)
-        {
-            gAptFuncs.pfnSetBackgroundColour(reinterpret_cast<AptTimelineWord*>(command)->mnValue);
-            gbAptBackgroundColourSet = 1;
         }
     }
 }
@@ -262,7 +252,7 @@ void AptMovie::DoTemporaryFrameControls(AptPseudoDisplayList* list, int frameNum
             {
                 AptPseudoData_t* snapshot = existing->mpPseudoData;
                 if (body->muxFlags & 4u) snapshot->mpMatrix = body->maMatrix;
-                if (body->muxFlags & 8u) snapshot->mpColorTransform = body->maColorTransform;
+                if (body->muxFlags & 8u) snapshot->mpColorTransform = &body->maColorTransform;
                 if (body->muxFlags & 0x80u) snapshot->mpClipActions = body->mpClipActions;
                 if (body->muxFlags & 0x10u) snapshot->mfRatio = body->mfRatio;
                 snapshot->muxFlags |= body->muxFlags;

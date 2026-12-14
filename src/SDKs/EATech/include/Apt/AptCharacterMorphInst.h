@@ -53,13 +53,11 @@
 
 struct AptCharacterMorphInst : public AptCharacterInst
 {
-    // FLAG: the one extra console dword beyond the 16-byte AptCharacterInst base
-    // (object sizeof is 20, per the deleting destructor's sized non-GC free). The
-    // morph instance's extra member -- name/type/role unattested by the X360
-    // ledger, LegacySrc, the DWARF, or the wiki (the only emitted function is the
-    // dropped deleting-destructor thunk, which never reads it). Reserved by name
-    // to keep sizeof == 20; rename when a TU that uses it is recovered.
-    uint32_t mMorphState_unknown;   // [4] (console dword) -- placeholder
+    // The one extra console dword beyond the 16-byte AptCharacterInst base (object sizeof is 20,
+    // per the deleting destructor's sized non-GC free). It is the reference's morph blend value
+    // (AptCharacterMorphInst::mfRatio): AptDisplayList::placeObject stores the placed record's
+    // ratio there when the node is a morph instance (`stfs f31,0x10(r11)` at 0x82B098E0).
+    float mfRatio;                  // +0x10
 
     // Trivial teardown: AptCharacterMorphInst adds only the reserved dword above
     // (no owned resources), so destruction is just the chained ~AptCharacterInst
