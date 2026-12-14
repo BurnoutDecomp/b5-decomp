@@ -26,6 +26,7 @@
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                         // CgsCore::SPrintf
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                    // CgsDev::StrStream (prop bundle name build)
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"               // CgsResource::ID::HashString
+#include "GameShared/GameClasses/System/Resource/CgsDebugDatabaseInterface.h"       // CgsResource::DebugDatabaseInterface (the vehicle / challenge prepare stages)
 #include <cstring>                                                              // memset / memcmp / strncmp
 #include <cstdlib>                                                              // atoi (prop-instance zone number)
 #include <xbdm.h>  // DmMapDevkitDrive
@@ -33,12 +34,48 @@
 #include "GameShared/GameClasses/System/CgsHardwareInit.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Resource/BrnGameDataModule.cpp"
 
+namespace CgsResource
+{
+    // DWARF CgsResourcePtr.cpp:4 prints this as an extern declaration; the body is CgsResourcePtr.cpp's (ARTIST 0x828E3658).
+    CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lLhs, const BaseResourcePtr& lPointer);
+}
+
 // BrnResource::GameDataModule - see the header. This pass reconstructs the rw-INDEPENDENT
 // lifecycle spine (Prepare's base -> ResourceModule::Prepare core). The rw-allocator-gated
 // bring-up (CreateBanks/CreatePools/CreateAllocators), the DLC/AttribSys/HUD/popup prepare
 // stages, Construct, Update, Destruct and the ProcessXxxRequest handlers are DEFERRED.
 namespace BrnResource
 {
+    // DWARF BrnGameDataModule.cpp:56-88: the module's file and resource names, internal (no extern in the
+    // DWARF) non-const pointers in .data, in declaration order at ARTIST 0x82F2A6EC..0x82F2A748. ARTIST
+    // reloads them at each use (e.g. ProcessGetPVSRequest 0x82670940 `lwz r3,-0x58d4(r11)`), and their
+    // internal linkage lets the XDK hoist that load above the event slot's store as ARTIST does.
+    static const char* KPC_TRAFFIC_DATA_FILENAME = "B5Traffic.bndl";
+    static const char* KPC_FREEBURNCHALLENGELIST_DATA_FILENAME = "OnlineChallenges.bndl";
+    static const char* KPC_VEHICLELIST_DATA_FILENAME = "Vehicles/VehicleList.bundle";
+    static const char* KPC_STANDARD_ICETAKES_DATA_FILENAME = "Cameras.bundle";
+    static const char* KPC_WHEELLIST_DATA_FILENAME = "Wheels/WheelList.bundle";
+    static const char* KPC_AI_DATA_FILENAME = "AI.dat";
+    static const char* KPAC_SURFACELIST_FILENAME = "surfacelist.bin";
+    static const char* KPC_WORLD_COLLISION_FILENAME = "worldcol.bin";
+    static const char* KPC_PVS_FILENAME = "pvs.bndl";
+    static const char* KPC_TRAFFIC_DATA_RESOURCENAME = "BaseTraffic";
+    static const char* KPC_VEHICLELIST_DATA_RESOURCENAME = "B5VehicleList";
+    static const char* KPC_FREEBURNCHALLENGELIST_DATA_RESOURCENAME = "B5ChallengeList";
+    static const char* KPC_STANDARD_ICETAKES_DATA_RESOURCENAME = "StandardICETakes";
+    static const char* KPC_WHEELLIST_DATA_RESOURCENAME = "B5WheelList";
+    static const char* KPC_AI_DATA_RESOURCENAME = "WorldMapData";
+    static const char* KPC_WORLD_COLLISION_RESOURCENAME =
+        "gamedb://criterion_burnout5/Burnout-PrePro/Scenes_New/renderworld2#39971";
+    static const char* KPC_PVS_RESOURCENAME = "newgrid";
+    static const char* KPC_HUDMESSAGES_DATA_FILENAME = "HudMessages.hm";
+    static const char* KPC_HUDMESSAGES_DATA_RESOURCENAME = "HudMessages.hm";
+    static const char* KPC_POPUPS_DATA_FILENAME = "Popups.pup";
+    static const char* KPC_POPUPS_DATA_RESOURCENAME = "Popups.pup";
+    static const char* KPC_PROP_PHYSICS_BUNDLE_FILENAME = "Props/PropPhysics.bundle";
+    static const char* KPC_PROP_PHYSICS_RESOURCENAME = "PRP_PHYSICS_";
+    static const char* KPC_PROP_INSTANCES_BUNDLE_FILENAME = "Props/Instances/TRK_UNIT";
+
     // ARTIST 82661758 -> 828F4558 forwards to the resource module's pool visitor.
     void GameDataModule::DebugReportPools(CgsResource::PoolModule::FPoolReportCallback lpfCallback,
                                          void* lpUserData)
@@ -554,240 +591,476 @@ namespace BrnResource
     {
         const char* const KAC_GAMEDATA_PREPARE_SOURCE =
             "..\\..\\..\\GameSource\\Resource/BrnGameDataModule.cpp";
-
-        void FireDataListReplyAssert(s32 liLine)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                       CgsDev::Assert::giMessageBufferSize);
-            lMessage << "Invalid event id received\n";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                CGS_ASSERT_LOCATION(KAC_GAMEDATA_PREPARE_SOURCE, liLine));
-            CgsDev::Assert::EndAssert();
-        }
-
-        // ARTIST 8266C6C4..8266C800: the resource-pointer formatter and the
-        // three resource-database diagnostics precede the vehicle list bind.
-        void LogVehicleListResource(CgsResource::ResourcePtr<VehicleListResource>& lrResource)
-        {
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-            {
-                CgsDev::StrStreamBase& lrLog = *CgsDev::Log::gpDebugPrint;
-                lrLog << "VehicleListPtr: ";
-                const CgsResource::Entry* const lpEntry = lrResource.GetResourceHandle().mpSourceEntry;
-                if (lpEntry)
-                {
-                    lrLog << "[";
-                    const u32 luTypeId = lpEntry->mpResourceType->GetCachedId();
-                    CgsResource::SmallResource lMemory;
-                    lpEntry->mPtr.GetResource(&lMemory);
-                    lrLog << "ID: " << lpEntry->mID << ", Address: ";
-                    lrLog.AppendFormat("0x%X", reinterpret_cast<u32>(lMemory.m_baseResources[0]));
-                    lrLog << ", TypeID: " << CgsDev::E_PRINTMODE_HEXONCE << luTypeId << "]";
-                }
-                else
-                {
-                    lrLog << "[NULL]";
-                }
-                lrLog << "\n";
-            }
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-            {
-                // The disabled database lookup has no side effects. The resource
-                // dereference passed to the first lookup still checks the pointer.
-                (void)*lrResource;
-                *CgsDev::Log::gpDebugPrint << "VehicleListPtr: [ResourceDatabaseDisabled]\n";
-            }
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-                *CgsDev::Log::gpDebugPrint << "VehicleListPtr: [ResourceDatabaseDisabled]\n";
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-                *CgsDev::Log::gpDebugPrint << "VehicleListPtr: [ResourceDatabaseDisabled]\n";
-        }
-
-        CgsResource::ResourceHandle GetDataListHandle(const CgsResource::Events::AcquireResourceResponse& lrResponse)
-        {
-            // The response's ResourceHandle member (DWARF CgsResourceIOEvents.h:824 mHandle),
-            // read through its accessor (h:816 GetHandle()) and returned by value.
-            // (comment keeps the file's line numbering: the plain asserts below read __LINE__)
-            return lrResponse.GetHandle();
-        }
     }
 
-    // GameData prepare stages 9..14 share the request and wait states. Keep
-    // each native terminal bind and receiver clear in its original position.
-    template <GameDataModule::EPrepareDataList EList>
-    __forceinline bool GameDataModule::PrepareDataListResource(CgsModule::IOBufferStack* lpInputStack,
-        CgsModule::IOBufferStack* lpOutputStack, s32& lriStage, const char* lpcBundleFileName,
-        const char* lpcResourceName, s32 liPoolId, s32 liLoadReplyLine, s32 liAcquireReplyLine,
-        s32 liAcquireIdLine, s32 liStageLine)
+    // ARTIST 8266C410, GameData prepare stage 9.
+    bool GameDataModule::PrepareVehicleList(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack)
     {
-        CgsResource::ResourceIO::InputBuffer* lpResourceInput = 0;
-        lpInputStack->CreateIOBuffer(&lpResourceInput, "Resource");
-        lpResourceInput->LockForWrite();
+        // DWARF _compile/BrnResourceUnity.cpp:6702 (BrnGameDataModule.cpp:762..:768 the locals, :781 / :812 the two
+        // requests, :802 / :834 / :841 the streamed asserts, :845 lVehicleListPtr, :847 lInterface; ARTIST names the
+        // source lines 875 / 907 / 914 and 946 for the stage assert).
+        const CgsModule::Event* lpEvent = 0;
+        s32 liEventId;
+        s32 liEventSize;
+        CgsResource::ResourceIO::InputBuffer* lpResourceInputBuffer = 0;
+        lpInputBufferStack->CreateIOBuffer(&lpResourceInputBuffer, "Resource");
+        lpResourceInputBuffer->LockForWrite();
 
-        switch (lriStage)
+        switch (miVehicleListPrepareStage)
         {
         case 0:
         case 1:
         {
-            if (EList != E_PREPARE_DATA_CHALLENGES)
-                lriStage = 1;
-            if (EList == E_PREPARE_DATA_HUD_MESSAGES || EList == E_PREPARE_DATA_POPUPS)
-                mReceiverQueue.Clear();
-
+            miVehicleListPrepareStage = 1;
             CgsResource::Events::LoadBundleRequest lRequest;
-            lRequest.Construct(&mReceiverQueue, 0, lpcBundleFileName, liPoolId, false,
-                               EList == E_PREPARE_DATA_VEHICLES || EList == E_PREPARE_DATA_CHALLENGES, false);
-            lpResourceInput->GetResourceQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lRequest), 2, sizeof(lRequest));
-
-            if (EList != E_PREPARE_DATA_HUD_MESSAGES && EList != E_PREPARE_DATA_POPUPS)
-                mReceiverQueue.Clear();
+            lRequest.Construct(&mReceiverQueue, 0, KPC_VEHICLELIST_DATA_FILENAME, 5, false, true, false);
+            lpResourceInputBuffer->GetResourceQueue()->AddEvent(
+                &lRequest, 2, sizeof(lRequest));
+            mReceiverQueue.Clear();
         }
         // fall through
         case 2:
-        {
-            lriStage = 2;
+            miVehicleListPrepareStage = 2;
             if (mReceiverQueue.GetLength() < 1)
                 break;
-
-            const CgsModule::Event* lpEvent = 0;
-            s32 liSize = 0;
-            if (mReceiverQueue.GetFirstEvent(&lpEvent, &liSize) != 2)
-                FireDataListReplyAssert(liLoadReplyLine);
-        }
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            CGS_ASSERT_STREAM_AT(liEventId == 2, "Invalid event id received\n", CGS_ARTIST_FILE, 875);
         // fall through
         case 3:
         {
-            lriStage = 3;
-            if (EList == E_PREPARE_DATA_HUD_MESSAGES || EList == E_PREPARE_DATA_POPUPS)
-                mReceiverQueue.Clear();
-
+            miVehicleListPrepareStage = 3;
             CgsResource::Events::AcquireResourceRequest lRequest;
-            lRequest.mpUser = &mReceiverQueue;
-            lRequest.miEventId = 0;
-            lRequest.miPoolId = liPoolId;
-            lRequest.mResourceId.SetHash(CgsResource::ID::HashString(reinterpret_cast<const u8*>(lpcResourceName)));
-            lpResourceInput->GetResourceQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lRequest), 4, sizeof(lRequest));
-
-            if (EList != E_PREPARE_DATA_HUD_MESSAGES && EList != E_PREPARE_DATA_POPUPS)
-                mReceiverQueue.Clear();
+            lRequest.Construct(&mReceiverQueue, 0, 5, KPC_VEHICLELIST_DATA_RESOURCENAME);
+            lpResourceInputBuffer->GetResourceQueue()->AddEvent(
+                &lRequest, 4, sizeof(lRequest));
+            mReceiverQueue.Clear();
         }
         // fall through
         case 4:
         {
-            lriStage = 4;
+            miVehicleListPrepareStage = 4;
             if (mReceiverQueue.GetLength() < 1)
                 break;
-
-            const CgsModule::Event* lpEvent = 0;
-            s32 liSize = 0;
-            if (mReceiverQueue.GetFirstEvent(&lpEvent, &liSize) != 4)
-                FireDataListReplyAssert(liAcquireReplyLine);
-            const CgsResource::Events::AcquireResourceResponse* const lpResponse =
-                reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
-            if (EList != E_PREPARE_DATA_HUD_MESSAGES && lpResponse->miEventId != 0)
-                FireDataListReplyAssert(liAcquireIdLine);
-
-            switch (EList)
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            const CgsResource::Events::AcquireResourceResponse* lpAquireResourceResponse =
+                static_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
+            CGS_ASSERT_STREAM_AT(liEventId == 4, "Invalid event id received\n", CGS_ARTIST_FILE, 907);
+            CGS_ASSERT_STREAM_AT(lpAquireResourceResponse->miEventId == 0, "Invalid event id received\n", CGS_ARTIST_FILE, 914);
+            CgsResource::ResourcePtr<VehicleListResource> lVehicleListPtr;
+            CgsResource::DebugDatabaseInterface lInterface;
+            lVehicleListPtr = lpAquireResourceResponse->GetHandle();
+            // The debug database is compiled out of the shipped build (CgsDebugDatabaseInterface.h): each lookup
+            // result is dropped and the log says so. ARTIST 0x8266C6C4..0x8266C804.
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << "VehicleListPtr: " << lVehicleListPtr << "\n";
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
             {
-            case E_PREPARE_DATA_VEHICLES:
+                lInterface.FindResourceAtAddress(&*lVehicleListPtr);
+                *CgsDev::Log::gpDebugPrint << "VehicleListPtr: " << "[ResourceDatabaseDisabled]" << "\n";
+            }
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
             {
-                CgsResource::ResourcePtr<VehicleListResource> lResource(GetDataListHandle(*lpResponse));
-                LogVehicleListResource(lResource);
-                mVehicleList.AddListResource(lResource);
-                break;
+                lInterface.FindResourceByName(KPC_VEHICLELIST_DATA_RESOURCENAME);
+                *CgsDev::Log::gpDebugPrint << "VehicleListPtr: " << "[ResourceDatabaseDisabled]" << "\n";
             }
-            case E_PREPARE_DATA_CHALLENGES:
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
             {
-                CgsResource::ResourcePtr<ChallengeListResource> lResource(GetDataListHandle(*lpResponse));
-                mChallengeList.AddListResource(lResource);
-                break;
+                lInterface.FindResourceById("B5VehicleList");
+                *CgsDev::Log::gpDebugPrint << "VehicleListPtr: " << "[ResourceDatabaseDisabled]" << "\n";
             }
-            case E_PREPARE_DATA_ICE:
-            {
-                ICEList::ICETakeDictionaryResourcePtr lResource(GetDataListHandle(*lpResponse));
-                mICEList.AddListResource(lResource);
-                break;
-            }
-            case E_PREPARE_DATA_WHEELS:
-            {
-                CgsResource::ResourcePtr<WheelListResource> lResource(GetDataListHandle(*lpResponse));
-                mWheelList.AddListResource(lResource);
-                break;
-            }
-            case E_PREPARE_DATA_HUD_MESSAGES:
-                mHudMessageController.AddMessages(lpResponse);
-                break;
-            case E_PREPARE_DATA_POPUPS:
-                mPopupController.AddPopupResource(lpResponse);
-                mReceiverQueue.Clear();
-                break;
-            }
+            mVehicleList.AddListResource(lVehicleListPtr);
         }
         // fall through
         case 5:
-            lriStage = EList == E_PREPARE_DATA_WHEELS ? 2 : 5;
-            lpResourceInput->UnlockForWrite();
-            lpInputStack->DestroyIOBuffer(&lpResourceInput);
-            if (EList != E_PREPARE_DATA_HUD_MESSAGES && EList != E_PREPARE_DATA_POPUPS)
-                mReceiverQueue.Clear();
+            miVehicleListPrepareStage = 5;
+            lpResourceInputBuffer->UnlockForWrite();
+            lpInputBufferStack->DestroyIOBuffer(&lpResourceInputBuffer);
+            mReceiverQueue.Clear();
             return true;
 
         default:
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Invalid Stage\n", CGS_ASSERT_LOCATION(KAC_GAMEDATA_PREPARE_SOURCE, liStageLine));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 946);
             break;
         }
 
-        lpResourceInput->UnlockForWrite();
-        UpdateResourceModule(lpInputStack, lpOutputStack, lpResourceInput);
-        lpInputStack->DestroyIOBuffer(&lpResourceInput);
+        lpResourceInputBuffer->UnlockForWrite();
+        UpdateResourceModule(lpInputBufferStack, lpOutputBufferStack, lpResourceInputBuffer);
+        lpInputBufferStack->DestroyIOBuffer(&lpResourceInputBuffer);
         return false;
     }
 
-    // ARTIST 8266C410, GameData prepare stage 9.
-    bool GameDataModule::PrepareVehicleList(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack)
-    {
-        return PrepareDataListResource<E_PREPARE_DATA_VEHICLES>(lpInputStack, lpOutputStack,
-            miVehicleListPrepareStage, "Vehicles/VehicleList.bundle", "B5VehicleList", 5, 875, 907, 914, 946);
-    }
-
     // ARTIST 8266C088, GameData prepare stage 10.
-    bool GameDataModule::PrepareFreeburnChallengeList(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack)
+    bool GameDataModule::PrepareFreeburnChallengeList(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack)
     {
-        return PrepareDataListResource<E_PREPARE_DATA_CHALLENGES>(lpInputStack, lpOutputStack,
-            miChallengeListPrepareStage, "OnlineChallenges.bndl", "B5ChallengeList", 26, 716, 769, 776, 803);
+        // DWARF _compile/BrnResourceUnity.cpp:6586 (BrnGameDataModule.cpp:592..:598 the locals, :611 / :674 the two
+        // requests, :643 / :696 / :703 the streamed asserts, :707 lChallengeListPtr, :709 lInterface; ARTIST names
+        // the source lines 716 / 769 / 776 and 803 for the stage assert). Case 1 stores no stage:
+        // ARTIST 0x8266C088 first stores 2 at case 2.
+        const CgsModule::Event* lpEvent = 0;
+        s32 liEventId;
+        s32 liEventSize;
+        CgsResource::ResourceIO::InputBuffer* lpResourceInputBuffer = 0;
+        lpInputBufferStack->CreateIOBuffer(&lpResourceInputBuffer, "Resource");
+        lpResourceInputBuffer->LockForWrite();
+
+        switch (miChallengeListPrepareStage)
+        {
+        case 0:
+        case 1:
+        {
+            CgsResource::Events::LoadBundleRequest lRequest;
+            lRequest.Construct(&mReceiverQueue, 0, KPC_FREEBURNCHALLENGELIST_DATA_FILENAME, 26, false, true, false);
+            lpResourceInputBuffer->GetResourceQueue()->AddEvent(
+                &lRequest, 2, sizeof(lRequest));
+            mReceiverQueue.Clear();
+        }
+        // fall through
+        case 2:
+            miChallengeListPrepareStage = 2;
+            if (mReceiverQueue.GetLength() < 1)
+                break;
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            CGS_ASSERT_STREAM_AT(liEventId == 2, "Invalid event id received\n", CGS_ARTIST_FILE, 716);
+        // fall through
+        case 3:
+        {
+            miChallengeListPrepareStage = 3;
+            CgsResource::Events::AcquireResourceRequest lRequest;
+            lRequest.Construct(&mReceiverQueue, 0, 26, KPC_FREEBURNCHALLENGELIST_DATA_RESOURCENAME);
+            lpResourceInputBuffer->GetResourceQueue()->AddEvent(
+                &lRequest, 4, sizeof(lRequest));
+            mReceiverQueue.Clear();
+        }
+        // fall through
+        case 4:
+        {
+            miChallengeListPrepareStage = 4;
+            if (mReceiverQueue.GetLength() < 1)
+                break;
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            const CgsResource::Events::AcquireResourceResponse* lpAquireResourceResponse =
+                static_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
+            CGS_ASSERT_STREAM_AT(liEventId == 4, "Invalid event id received\n", CGS_ARTIST_FILE, 769);
+            CGS_ASSERT_STREAM_AT(lpAquireResourceResponse->miEventId == 0, "Invalid event id received\n", CGS_ARTIST_FILE, 776);
+            CgsResource::ResourcePtr<ChallengeListResource> lChallengeListPtr;
+            CgsResource::DebugDatabaseInterface lInterface;
+            lChallengeListPtr = lpAquireResourceResponse->GetHandle();
+            mChallengeList.AddListResource(lChallengeListPtr);
+        }
+        // fall through
+        case 5:
+            miChallengeListPrepareStage = 5;
+            lpResourceInputBuffer->UnlockForWrite();
+            lpInputBufferStack->DestroyIOBuffer(&lpResourceInputBuffer);
+            mReceiverQueue.Clear();
+            return true;
+
+        default:
+            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 803);
+            break;
+        }
+
+        lpResourceInputBuffer->UnlockForWrite();
+        UpdateResourceModule(lpInputBufferStack, lpOutputBufferStack, lpResourceInputBuffer);
+        lpInputBufferStack->DestroyIOBuffer(&lpResourceInputBuffer);
+        return false;
     }
 
     // ARTIST 8266CEB0, GameData prepare stage 11.
-    bool GameDataModule::PrepareICEList(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack)
+    bool GameDataModule::PrepareICEList(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack)
     {
-        return PrepareDataListResource<E_PREPARE_DATA_ICE>(lpInputStack, lpOutputStack,
-            miICEListPrepareStage, "Cameras.bundle", "StandardICETakes", 5, 1257, 1286, 1291, 1311);
+        // DWARF _compile/BrnResourceUnity.cpp:6969 (BrnGameDataModule.cpp:1147..:1153 the locals, :1166 / :1193 the two
+        // requests, :1186 / :1214 / :1220 the streamed asserts, :1222 lICEPtr; ARTIST names the source lines
+        // 1257 / 1286 / 1291 and 1311 for the stage assert).
+        const CgsModule::Event* lpEvent = 0;
+        s32 liEventId;
+        s32 liEventSize;
+        CgsResource::ResourceIO::InputBuffer* lpResourceInputBuffer = 0;
+        lpInputBufferStack->CreateIOBuffer(&lpResourceInputBuffer, "Resource");
+        lpResourceInputBuffer->LockForWrite();
+
+        switch (miICEListPrepareStage)
+        {
+        case 0:
+        case 1:
+        {
+            miICEListPrepareStage = 1;
+            CgsResource::Events::LoadBundleRequest lRequest;
+            lRequest.Construct(&mReceiverQueue, 0, KPC_STANDARD_ICETAKES_DATA_FILENAME, 5, false, false, false);
+            lpResourceInputBuffer->GetResourceQueue()->AddEvent(
+                &lRequest, 2, sizeof(lRequest));
+            mReceiverQueue.Clear();
+        }
+        // fall through
+        case 2:
+            miICEListPrepareStage = 2;
+            if (mReceiverQueue.GetLength() < 1)
+                break;
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            CGS_ASSERT_STREAM_AT(liEventId == 2, "Invalid event id received\n", CGS_ARTIST_FILE, 1257);
+        // fall through
+        case 3:
+        {
+            miICEListPrepareStage = 3;
+            CgsResource::Events::AcquireResourceRequest lRequest;
+            lRequest.Construct(&mReceiverQueue, 0, 5, KPC_STANDARD_ICETAKES_DATA_RESOURCENAME);
+            lpResourceInputBuffer->GetResourceQueue()->AddEvent(
+                &lRequest, 4, sizeof(lRequest));
+            mReceiverQueue.Clear();
+        }
+        // fall through
+        case 4:
+        {
+            miICEListPrepareStage = 4;
+            if (mReceiverQueue.GetLength() < 1)
+                break;
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            const CgsResource::Events::AcquireResourceResponse* lpAquireResourceResponse =
+                static_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
+            CGS_ASSERT_STREAM_AT(liEventId == 4, "Invalid event id received\n", CGS_ARTIST_FILE, 1286);
+            CGS_ASSERT_STREAM_AT(lpAquireResourceResponse->miEventId == 0, "Invalid event id received\n", CGS_ARTIST_FILE, 1291);
+            ICEList::ICETakeDictionaryResourcePtr lICEPtr(lpAquireResourceResponse->GetHandle());
+            mICEList.AddListResource(lICEPtr);
+        }
+        // fall through
+        case 5:
+            miICEListPrepareStage = 5;
+            lpResourceInputBuffer->UnlockForWrite();
+            lpInputBufferStack->DestroyIOBuffer(&lpResourceInputBuffer);
+            mReceiverQueue.Clear();
+            return true;
+
+        default:
+            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 1311);
+            break;
+        }
+
+        lpResourceInputBuffer->UnlockForWrite();
+        UpdateResourceModule(lpInputBufferStack, lpOutputBufferStack, lpResourceInputBuffer);
+        lpInputBufferStack->DestroyIOBuffer(&lpResourceInputBuffer);
+        return false;
     }
 
     // ARTIST 8266D1F8, GameData prepare stage 12.
-    bool GameDataModule::PrepareWheelList(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack)
+    bool GameDataModule::PrepareWheelList(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack)
     {
-        return PrepareDataListResource<E_PREPARE_DATA_WHEELS>(lpInputStack, lpOutputStack,
-            miWheelListPrepareStage, "Wheels/WheelList.bundle", "B5WheelList", 5, 1383, 1415, 1422, 1446);
+        // DWARF _compile/BrnResourceUnity.cpp:7069 (BrnGameDataModule.cpp:1270..:1276 the locals, :1289 / :1320 the two
+        // requests, :1310 / :1342 / :1349 the streamed asserts, :1353 lWheelListPtr; ARTIST names the source lines
+        // 1383 / 1415 / 1422 and 1446 for the stage assert).
+        const CgsModule::Event* lpEvent = 0;
+        s32 liEventId;
+        s32 liEventSize;
+        CgsResource::ResourceIO::InputBuffer* lpResourceInputBuffer = 0;
+        lpInputBufferStack->CreateIOBuffer(&lpResourceInputBuffer, "Resource");
+        lpResourceInputBuffer->LockForWrite();
+
+        switch (miWheelListPrepareStage)
+        {
+        case 0:
+        case 1:
+        {
+            miWheelListPrepareStage = 1;
+            CgsResource::Events::LoadBundleRequest lRequest;
+            lRequest.Construct(&mReceiverQueue, 0, KPC_WHEELLIST_DATA_FILENAME, 5, false, false, false);
+            lpResourceInputBuffer->GetResourceQueue()->AddEvent(
+                &lRequest, 2, sizeof(lRequest));
+            mReceiverQueue.Clear();
+        }
+        // fall through
+        case 2:
+            miWheelListPrepareStage = 2;
+            if (mReceiverQueue.GetLength() < 1)
+                break;
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            CGS_ASSERT_STREAM_AT(liEventId == 2, "Invalid event id received\n", CGS_ARTIST_FILE, 1383);
+        // fall through
+        case 3:
+        {
+            miWheelListPrepareStage = 3;
+            CgsResource::Events::AcquireResourceRequest lRequest;
+            lRequest.Construct(&mReceiverQueue, 0, 5, KPC_WHEELLIST_DATA_RESOURCENAME);
+            lpResourceInputBuffer->GetResourceQueue()->AddEvent(
+                &lRequest, 4, sizeof(lRequest));
+            mReceiverQueue.Clear();
+        }
+        // fall through
+        case 4:
+        {
+            miWheelListPrepareStage = 4;
+            if (mReceiverQueue.GetLength() < 1)
+                break;
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            const CgsResource::Events::AcquireResourceResponse* lpAcquireResourceResponse =
+                static_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
+            CGS_ASSERT_STREAM_AT(liEventId == 4, "Invalid event id received\n", CGS_ARTIST_FILE, 1415);
+            CGS_ASSERT_STREAM_AT(lpAcquireResourceResponse->miEventId == 0, "Invalid event id received\n", CGS_ARTIST_FILE, 1422);
+            CgsResource::ResourcePtr<WheelListResource> lWheelListPtr;
+            lWheelListPtr = lpAcquireResourceResponse->GetHandle();
+            mWheelList.AddListResource(lWheelListPtr);
+        }
+        // fall through
+        case 5:
+            miWheelListPrepareStage = 2;
+            lpResourceInputBuffer->UnlockForWrite();
+            lpInputBufferStack->DestroyIOBuffer(&lpResourceInputBuffer);
+            mReceiverQueue.Clear();
+            return true;
+
+        default:
+            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 1446);
+            break;
+        }
+
+        lpResourceInputBuffer->UnlockForWrite();
+        UpdateResourceModule(lpInputBufferStack, lpOutputBufferStack, lpResourceInputBuffer);
+        lpInputBufferStack->DestroyIOBuffer(&lpResourceInputBuffer);
+        return false;
     }
 
     // ARTIST 8266C8E0, GameData prepare stage 13.
-    bool GameDataModule::PrepareHudMessages(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack)
+    bool GameDataModule::PrepareHudMessages(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack)
     {
-        return PrepareDataListResource<E_PREPARE_DATA_HUD_MESSAGES>(lpInputStack, lpOutputStack,
-            miHudMessagesPrepareStage, "HudMessages.hm", "HudMessages.hm", 11, 1015, 1045, 0, 1065);
+        // DWARF _compile/BrnResourceUnity.cpp:6806 (BrnGameDataModule.cpp:905..:910 the locals, :923 / :952 the two
+        // requests, :944 / :974 the streamed asserts and :1065 the stage assert; ARTIST names the source lines
+        // 1015 / 1045 / 1065).
+        const CgsModule::Event* lpEvent = 0;
+        s32 liEventId;
+        s32 liEventSize;
+        CgsResource::ResourceIO::InputBuffer* lpResourceInputBuffer = 0;
+        lpInputBufferStack->CreateIOBuffer(&lpResourceInputBuffer, "Resource");
+        lpResourceInputBuffer->LockForWrite();
+
+        switch (miHudMessagesPrepareStage)
+        {
+        case 0:
+        case 1:
+        {
+            miHudMessagesPrepareStage = 1;
+            mReceiverQueue.Clear();
+            CgsResource::Events::LoadBundleRequest lRequest;
+            lRequest.Construct(&mReceiverQueue, 0, KPC_HUDMESSAGES_DATA_FILENAME, 11, false, false, false);
+            lpResourceInputBuffer->GetResourceQueue()->AddEvent(
+                &lRequest, 2, sizeof(lRequest));
+        }
+        // fall through
+        case 2:
+            miHudMessagesPrepareStage = 2;
+            if (mReceiverQueue.GetLength() < 1)
+                break;
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            CGS_ASSERT_STREAM_AT(liEventId == 2, "Invalid event id received\n", CGS_ARTIST_FILE, 1015);
+        // fall through
+        case 3:
+        {
+            miHudMessagesPrepareStage = 3;
+            mReceiverQueue.Clear();
+            CgsResource::Events::AcquireResourceRequest lRequest;
+            lRequest.Construct(&mReceiverQueue, 0, 11, KPC_HUDMESSAGES_DATA_RESOURCENAME);
+            lpResourceInputBuffer->GetResourceQueue()->AddEvent(
+                &lRequest, 4, sizeof(lRequest));
+        }
+        // fall through
+        case 4:
+        {
+            miHudMessagesPrepareStage = 4;
+            if (mReceiverQueue.GetLength() < 1)
+                break;
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            const CgsResource::Events::AcquireResourceResponse* lpAquireResourceResponse =
+                static_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
+            CGS_ASSERT_STREAM_AT(liEventId == 4, "Invalid event id received\n", CGS_ARTIST_FILE, 1045);
+            mHudMessageController.AddMessages(lpAquireResourceResponse);
+        }
+        // fall through
+        case 5:
+            miHudMessagesPrepareStage = 5;
+            lpResourceInputBuffer->UnlockForWrite();
+            lpInputBufferStack->DestroyIOBuffer(&lpResourceInputBuffer);
+            return true;
+
+        default:
+            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 1065);
+            break;
+        }
+
+        lpResourceInputBuffer->UnlockForWrite();
+        UpdateResourceModule(lpInputBufferStack, lpOutputBufferStack, lpResourceInputBuffer);
+        lpInputBufferStack->DestroyIOBuffer(&lpResourceInputBuffer);
+        return false;
     }
 
     // ARTIST 8266CBA0, GameData prepare stage 14.
-    bool GameDataModule::PreparePopups(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack)
+    bool GameDataModule::PreparePopups(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack)
     {
-        return PrepareDataListResource<E_PREPARE_DATA_POPUPS>(lpInputStack, lpOutputStack,
-            miPopupsPrepareStage, "Popups.pup", "Popups.pup", 11, 1135, 1164, 1167, 1187);
+        // DWARF _compile/BrnResourceUnity.cpp:6882 (BrnGameDataModule.cpp:1025..:1030 the locals, :1043 / :1072 the two
+        // requests, :1064 / :1093 / :1096 the streamed asserts; ARTIST names the source lines 1135 / 1164 / 1167 and
+        // :1187 for the stage assert).
+        const CgsModule::Event* lpEvent = 0;
+        s32 liEventId;
+        s32 liEventSize;
+        CgsResource::ResourceIO::InputBuffer* lpResourceInputBuffer = 0;
+        lpInputBufferStack->CreateIOBuffer(&lpResourceInputBuffer, "Resource");
+        lpResourceInputBuffer->LockForWrite();
+
+        switch (miPopupsPrepareStage)
+        {
+        case 0:
+        case 1:
+        {
+            miPopupsPrepareStage = 1;
+            mReceiverQueue.Clear();
+            CgsResource::Events::LoadBundleRequest lRequest;
+            lRequest.Construct(&mReceiverQueue, 0, KPC_POPUPS_DATA_FILENAME, 11, false, false, false);
+            lpResourceInputBuffer->GetResourceQueue()->AddEvent(
+                &lRequest, 2, sizeof(lRequest));
+        }
+        // fall through
+        case 2:
+            miPopupsPrepareStage = 2;
+            if (mReceiverQueue.GetLength() < 1)
+                break;
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            CGS_ASSERT_STREAM_AT(liEventId == 2, "Invalid event id received\n", CGS_ARTIST_FILE, 1135);
+        // fall through
+        case 3:
+        {
+            miPopupsPrepareStage = 3;
+            mReceiverQueue.Clear();
+            CgsResource::Events::AcquireResourceRequest lRequest;
+            lRequest.Construct(&mReceiverQueue, 0, 11, KPC_POPUPS_DATA_RESOURCENAME);
+            lpResourceInputBuffer->GetResourceQueue()->AddEvent(
+                &lRequest, 4, sizeof(lRequest));
+        }
+        // fall through
+        case 4:
+        {
+            miPopupsPrepareStage = 4;
+            if (mReceiverQueue.GetLength() < 1)
+                break;
+            liEventId = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            const CgsResource::Events::AcquireResourceResponse* lpAquireResourceResponse =
+                static_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
+            CGS_ASSERT_STREAM_AT(liEventId == 4, "Invalid event id received\n", CGS_ARTIST_FILE, 1164);
+            CGS_ASSERT_STREAM_AT(lpAquireResourceResponse->miEventId == 0, "Invalid event id received\n", CGS_ARTIST_FILE, 1167);
+            mPopupController.AddPopupResource(lpAquireResourceResponse);
+            mReceiverQueue.Clear();
+        }
+        // fall through
+        case 5:
+            miPopupsPrepareStage = 5;
+            lpResourceInputBuffer->UnlockForWrite();
+            lpInputBufferStack->DestroyIOBuffer(&lpResourceInputBuffer);
+            return true;
+
+        default:
+            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 1187);
+            break;
+        }
+
+        lpResourceInputBuffer->UnlockForWrite();
+        UpdateResourceModule(lpInputBufferStack, lpOutputBufferStack, lpResourceInputBuffer);
+        lpInputBufferStack->DestroyIOBuffer(&lpResourceInputBuffer);
+        return false;
     }
 
     void GameDataModule::Construct()
@@ -974,36 +1247,6 @@ namespace BrnResource
     // SharedIO slice (BrnGameDataRequestQueue.h / BrnGameDataEvents.h / the
     // RequestInterface<N> builders on the producer side).
     // ====================================================================================
-
-    // DWARF BrnGameDataModule.cpp:56-88: the module's file and resource names, internal (no extern in the
-    // DWARF) non-const pointers in .data, in declaration order at ARTIST 0x82F2A6EC..0x82F2A748. ARTIST
-    // reloads them at each use (e.g. ProcessGetPVSRequest 0x82670940 `lwz r3,-0x58d4(r11)`), and their
-    // internal linkage lets the XDK hoist that load above the event slot's store as ARTIST does.
-    static const char* KPC_TRAFFIC_DATA_FILENAME = "B5Traffic.bndl";
-    static const char* KPC_FREEBURNCHALLENGELIST_DATA_FILENAME = "OnlineChallenges.bndl";
-    static const char* KPC_VEHICLELIST_DATA_FILENAME = "Vehicles/VehicleList.bundle";
-    static const char* KPC_STANDARD_ICETAKES_DATA_FILENAME = "Cameras.bundle";
-    static const char* KPC_WHEELLIST_DATA_FILENAME = "Wheels/WheelList.bundle";
-    static const char* KPC_AI_DATA_FILENAME = "AI.dat";
-    static const char* KPAC_SURFACELIST_FILENAME = "surfacelist.bin";
-    static const char* KPC_WORLD_COLLISION_FILENAME = "worldcol.bin";
-    static const char* KPC_PVS_FILENAME = "pvs.bndl";
-    static const char* KPC_TRAFFIC_DATA_RESOURCENAME = "BaseTraffic";
-    static const char* KPC_VEHICLELIST_DATA_RESOURCENAME = "B5VehicleList";
-    static const char* KPC_FREEBURNCHALLENGELIST_DATA_RESOURCENAME = "B5ChallengeList";
-    static const char* KPC_STANDARD_ICETAKES_DATA_RESOURCENAME = "StandardICETakes";
-    static const char* KPC_WHEELLIST_DATA_RESOURCENAME = "B5WheelList";
-    static const char* KPC_AI_DATA_RESOURCENAME = "WorldMapData";
-    static const char* KPC_WORLD_COLLISION_RESOURCENAME =
-        "gamedb://criterion_burnout5/Burnout-PrePro/Scenes_New/renderworld2#39971";
-    static const char* KPC_PVS_RESOURCENAME = "newgrid";
-    static const char* KPC_HUDMESSAGES_DATA_FILENAME = "HudMessages.hm";
-    static const char* KPC_HUDMESSAGES_DATA_RESOURCENAME = "HudMessages.hm";
-    static const char* KPC_POPUPS_DATA_FILENAME = "Popups.pup";
-    static const char* KPC_POPUPS_DATA_RESOURCENAME = "Popups.pup";
-    static const char* KPC_PROP_PHYSICS_BUNDLE_FILENAME = "Props/PropPhysics.bundle";
-    static const char* KPC_PROP_PHYSICS_RESOURCENAME = "PRP_PHYSICS_";
-    static const char* KPC_PROP_INSTANCES_BUNDLE_FILENAME = "Props/Instances/TRK_UNIT";
 
     namespace
     {

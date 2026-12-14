@@ -209,8 +209,8 @@ namespace BrnResource
         // (pool 5), wait for the reply on mReceiverQueue, push an AcquireResourceRequest for
         // the named resource, wait, then hand the resolved handle to the embedded list
         // manager's AddListResource. Returns true only in the terminal state.
-        bool PrepareVehicleList(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack);   // 0x8266C410  "Vehicles/VehicleList.bundle" / "B5VehicleList"
-        bool PrepareWheelList(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack);     // 0x8266D1F8  "Wheels/WheelList.bundle"     / "B5WheelList"
+        bool PrepareVehicleList(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack);   // 0x8266C410  "Vehicles/VehicleList.bundle" / "B5VehicleList"
+        bool PrepareWheelList(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack);     // 0x8266D1F8  "Wheels/WheelList.bundle"     / "B5WheelList"
         // [challenge-list wave 2026-08-27] @0x8266C088 -- Prepare stage 10. The SAME six-state
         // machine over "OnlineChallenges.bndl" / "B5ChallengeList", but on POOL 26 (`li r25,
         // 0x1A` at 0x8266C0F0, stored as BOTH the LoadBundleRequest's miPoolId @+0x8C and the
@@ -221,7 +221,7 @@ namespace BrnResource
         // against the shipped bundle: HashString("B5ChallengeList") == 0x0D82D720 is exactly the
         // single resource id in build/game/ONLINECHALLENGES.BNDL (type 0x1001F).
         // Assert lines: cpp:716 / 769 / 776 / 803.
-        bool PrepareFreeburnChallengeList(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack);  // 0x8266C088
+        bool PrepareFreeburnChallengeList(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack);  // 0x8266C088
         // @0x8266CEB0 -- Prepare stage 11, the SAME six-state machine over
         // "Cameras.bundle" / "StandardICETakes" (both string literals read straight off the
         // asm's own string comments at off_82F2A6F8 / off_82F2A71C, and both confirmed by
@@ -229,7 +229,7 @@ namespace BrnResource
         // its type-65 ICETakeDictionary resource). Its terminal step feeds the handle to
         // BrnResource::ICEList::AddListResource -- UN-GATED 2026-08-01, once the take
         // runtime and the type-65 handler joined the link.
-        bool PrepareICEList(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack);       // 0x8266CEB0  "Cameras.bundle"              / "StandardICETakes"
+        bool PrepareICEList(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack);       // 0x8266CEB0  "Cameras.bundle"              / "StandardICETakes"
         // [gateui r3] @0x8266C8E0 -- Prepare stage 13. The SAME six-state machine, but over
         // POOL 11 (not 5) and with mbAllowFailiure = 0, and its terminal step hands the
         // acquire RESPONSE straight to HudMessageController::AddMessages @0x8267D580.
@@ -240,23 +240,10 @@ namespace BrnResource
         // id in build/game/HUDMESSAGES.HM -- so the two pointers really are one string.
         // (Its sibling PreparePopups has the identical shape over "Popups.pup",
         // hash 0x2718168B == POPUPS.PUP's only resource id.)
-        bool PrepareHudMessages(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack);   // 0x8266C8E0  "HudMessages.hm"              / "HudMessages.hm"
+        bool PrepareHudMessages(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack);   // 0x8266C8E0  "HudMessages.hm"              / "HudMessages.hm"
         // Prepare stage 14: "Popups.pup" into pool 11 (mbAllowFailiure 0), terminal step hands
         // the acquire response to PopupController::AddPopupResource.
-        bool PreparePopups(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack);
-
-        enum EPrepareDataList
-        {
-            E_PREPARE_DATA_VEHICLES, E_PREPARE_DATA_CHALLENGES, E_PREPARE_DATA_ICE,
-            E_PREPARE_DATA_WHEELS, E_PREPARE_DATA_HUD_MESSAGES, E_PREPARE_DATA_POPUPS
-        };
-
-        template <EPrepareDataList EList>
-        bool PrepareDataListResource(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack,
-                                     s32& lriStage, const char* lpcBundleFileName,
-                                     const char* lpcResourceName, s32 liPoolId,
-                                     s32 liLoadReplyLine, s32 liAcquireReplyLine,
-                                     s32 liAcquireIdLine, s32 liStageLine);
+        bool PreparePopups(CgsModule::IOBufferStack* lpInputBufferStack, CgsModule::IOBufferStack* lpOutputBufferStack);
 
         // DWARF BrnGameDataModule.h:1023 / :1038: the id-prefix tests the three dispatchers use. ARTIST
         // reads each side as one 32-bit / 64-bit word (the dispatchers compare lacName against packed

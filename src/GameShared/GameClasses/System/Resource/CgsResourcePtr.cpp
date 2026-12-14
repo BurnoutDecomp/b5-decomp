@@ -17,6 +17,16 @@ namespace CgsResource
         }
     }
 
+    // DWARF CgsResourcePtr.cpp:98 (ARTIST 0x828E3658): the pointer's entry streams through the Entry formatter
+    // 0x828E0A10; a pointer with no source entry prints "[NULL]" (0x820F9F84).
+    CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lLhs, const BaseResourcePtr& lPointer)
+    {
+        if (lPointer.GetResourceHandle().mpSourceEntry != 0)
+            return lLhs << *lPointer.GetResourceHandle().mpSourceEntry;
+        lLhs << "[NULL]";
+        return lLhs;
+    }
+
     // ARTIST828D93A0 reads the source value unconditionally, then relinks aliases.
     void BaseResourcePtr::CreateFromHandle(const ResourceHandle* lpSrcHandle)
     {

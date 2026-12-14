@@ -27,19 +27,6 @@ namespace CgsGraphics
     {
         const u32 KU_MOVIE_BUFFER_SIZE = 0x100000;
 
-        void LogMovieMemoryStatus(const char* lpcFreeMemoryLabel)
-        {
-            MEMORYSTATUS lStatus;
-            GlobalMemoryStatus(&lStatus);
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-                *CgsDev::Log::gpDebugPrint << "XBox 360 memory status: \n";
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-                *CgsDev::Log::gpDebugPrint << "    " << static_cast<u32>(lStatus.dwTotalPhys >> 20)
-                                          << " total MB of physical memory.\n";
-            if (CgsDev::Message::gxMessageFilterFlags & 1)
-                *CgsDev::Log::gpDebugPrint << "    " << static_cast<u32>(lStatus.dwAvailPhys >> 20)
-                                          << lpcFreeMemoryLabel;
-        }
     }
     // ARTIST 0x827DD390. The stream, allocator and resource records initialize themselves.
     MoviePlayer::MoviePlayer()
@@ -111,6 +98,8 @@ namespace CgsGraphics
     bool MoviePlayer::Prepare(rw::IResourceAllocator* lpAllocator, const char* lpMovieFileName,
                               const char* lpcLanguageCode)
     {
+        // ARTIST 0x827FE928 keeps ONE MEMORYSTATUS buffer (sp+0x80) for both memory-status logs.
+        MEMORYSTATUS lStatus;
         switch (mePlayerState)
         {
         case E_RW_MOVIE_PLAYER_NULL:
@@ -166,22 +155,29 @@ namespace CgsGraphics
         case E_RW_MOVIE_PLAYER_INIT_DECODERS:
         {
             mePlayerState = E_RW_MOVIE_PLAYER_INIT_DECODERS;
-            LogMovieMemoryStatus(" free MB of physical memory.\n");
+            GlobalMemoryStatus(&lStatus);
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << "XBox 360 memory status: \n";
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << "    " << static_cast<u32>(lStatus.dwTotalPhys >> 20)
+                                          << " total MB of physical memory.\n";
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << "    " << static_cast<u32>(lStatus.dwAvailPhys >> 20)
+                                          << " free MB of physical memory.\n";
 
             s32 liTotalHeight = 0;
             for (s32 liVideoIndex = 0; liVideoIndex < miNumVideos; ++liVideoIndex)
             {
-                const VP6ChunkHeader& lrHeader = maVP6Headers[liVideoIndex];
-                CGS_ASSERT_AT(lrHeader.mWidth == maVP6Headers[0].mWidth,
+                CGS_ASSERT_AT(maVP6Headers[liVideoIndex].mWidth == maVP6Headers[0].mWidth,
                            "maVP6Headers[liVideoIndex].mWidth == maVP6Headers[0].mWidth", CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 207);
-                CGS_ASSERT_AT(lrHeader.mHeight % 16 == 0,
+                CGS_ASSERT_AT(maVP6Headers[liVideoIndex].mHeight % 16 == 0,
                            "(maVP6Headers[liVideoIndex].mHeight % 16) == 0", CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 208);
-                CGS_ASSERT_AT(lrHeader.mTotalFrames == maVP6Headers[0].mTotalFrames,
+                CGS_ASSERT_AT(maVP6Headers[liVideoIndex].mTotalFrames == maVP6Headers[0].mTotalFrames,
                            "maVP6Headers[liVideoIndex].mTotalFrames == maVP6Headers[0].mTotalFrames", CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 209);
-                VP6_StartDecoder(&maVP6Decoders[liVideoIndex], lrHeader.mWidth, lrHeader.mHeight,
+                VP6_StartDecoder(&maVP6Decoders[liVideoIndex], maVP6Headers[liVideoIndex].mWidth, maVP6Headers[liVideoIndex].mHeight,
                                  true, CgsSystem::JobManager(), 63);
                 VP6_SetPbParam(maVP6Decoders[liVideoIndex], PBC_SET_POSTPROC, 0);
-                liTotalHeight += lrHeader.mHeight;
+                liTotalHeight += maVP6Headers[liVideoIndex].mHeight;
             }
             CGS_ASSERT_AT(liTotalHeight == 720, "liTotalHeight == 720", CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 214);
 
@@ -191,7 +187,15 @@ namespace CgsGraphics
             StartDecodes();
             WaitForDecode();
             ResetChunkSet();
-            LogMovieMemoryStatus("  free MB of physical memory.\n");
+            GlobalMemoryStatus(&lStatus);
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << "XBox 360 memory status: \n";
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << "    " << static_cast<u32>(lStatus.dwTotalPhys >> 20)
+                                          << " total MB of physical memory.\n";
+            if (CgsDev::Message::gxMessageFilterFlags & 1)
+                *CgsDev::Log::gpDebugPrint << "    " << static_cast<u32>(lStatus.dwAvailPhys >> 20)
+                                          << "  free MB of physical memory.\n";
         }
         // Fall through to publish the prepared state.
         case E_RW_MOVIE_PLAYER_PREPARED:
@@ -199,16 +203,10 @@ namespace CgsGraphics
             return true;
 
         default:
-            CgsDev::Assert::BeginAssert();
-            {
-                // DecFIGS CgsMoviePlayer.cpp:244 and ARTIST 0x827FF064-0x827FF0CC.
-                CgsDev::StrStream lStrStream(CgsDev::Assert::gpcMessageBuffer,
-                                            CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Unhandled state " << static_cast<s32>(mePlayerState) << "\n";
-                CgsDev::Assert::FireAssert(lStrStream.GetBuffer(),
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 247));
-            }
-            CgsDev::Assert::EndAssert();
+            // ARTIST 0x827FF064-0x827FF0CC (the stream is built over gpcMessageBuffer, sized from the
+            // giMessageBufferSize variable it loads at 0x827FF07C).
+            CGS_FAIL_STREAM_AT("Unhandled state " << static_cast<s32>(mePlayerState) << "\n",
+                CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 247);
             return false;
         }
     }
