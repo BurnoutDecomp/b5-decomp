@@ -5,6 +5,7 @@
 #include "GameSource/Sound/Vehicles/Engines/BrnClutchControl.h"
 #include "GameSource/Sound/Vehicles/Brn3dCarPosition.h"
 #include "GameSource/Sound/Vehicles/Wheels/BrnWheelControl.h"
+#include "SharedClasses/DataLists/VehicleListEntry.h"                  // VehicleListEntry::GetAIExhaustIndex (Attach)
 #include "rw/math/fpu/constants.h"                                    // rw::math::fpu::TWO_PI (UpdateEngineLFO)
 #include "rw/math/fpu/scalar_operation.h"                                // rw::math::fpu::Min (UpdateThrottle)
 
@@ -30,6 +31,9 @@ namespace Engines
 // ARTIST menu backing cells (X360 dword/float addresses in OnActivate).
 f32 KF_CLUTCH_MODEL_RPM_DELTA = 256.0f;          // flt_82F2CC28
 f32 KF_CLUTCH_MODEL_RPM_THRESHOLD = 2500.0f;     // flt_82F2CC2C; read by ShouldTurnOnClutch
+f32 KF_FAST_DISTORION_RAMP_TIME = 5000.0f;      // 0x82F2CC30 (DWARF BrnEngineControl.cpp:14, extern; no reader in the unit)
+f32 KF_FAST_DISTORION_RAMP_FAST_TIME = 100.0f;  // 0x82F2CC34 (DWARF :17, extern; UpdateDistortion 0x826B2F8C)
+f32 KF_FAST_DISTORION_RAMP_OFFTIME = 300.0f;    // 0x82F2CC38 (DWARF :20, extern; UpdateDistortion 0x826B2F34)
 f32 KF_REDLINING_RPM = 11000.0f;                // flt_82F2CC3C
 f32 KF_REDLINING_RPM_OFFSET = 200.0f;           // flt_82F2CC40
 f32 KF_REDLINING_DUCK_DURATION_HIGH = 0.05f;    // flt_82F2CC44
@@ -181,28 +185,24 @@ bool EngineControl::Attach()
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
 
-    if (!mpPhysicsControl)
-        return false;
-
-    SetMixerInputValue(3, 0x7FFF);
-    // ARTIST initializes the pitch line to a live unity ramp.  The line is read
-    // directly by the Ginsu/loop players as the authored boost-pitch multiplier.
-    mAudioPitch.mfElapsedTime = 0.0f;
-    mAudioPitch.mfLength = 0.01f;
-    mAudioPitch.mfStart = 1.0f;
-    mAudioPitch.mfFinish = 1.0f;
-    mAudioPitch.meCurveTypes = CgsSound::Utils::Curve::E_LINEAR;
-    mAudioPitch.mfCurrentValue = 1.0f;
-    mAudioPitch.mbComplete = false;
-    mbClutchStateOn = false;
+    // DWARF locals luiAICarIndex (:224) and KI_SMALL_BOOST_INTENSITY (:226, a function-local static: the PS3 symbol is
+    // `_ZZN...EngineControl6AttachEvE...` and ARTIST holds 16000 at 0x82F2FD00 in .data, loaded at 0x82699044). The attach
+    // record's vehicle asset gives the exhaust index byte at +0xE4 (ARTIST 0x82699018..0x8269901C, PS3 :224); the ids 2, 3 and
+    // 5 (PS3 :228, 0x82699020..0x82699034) get the small-boost intensity on mixer input 3, every other car 0x7FFF (:230 / :234).
+    // The pitch line starts as Initialize(1, 1, 0) (PS3 :239, ARTIST stores the 0.01 floor 0x82002138 as its length); the
+    // function then clears the four LFO floats (:241 .. :245), the distortion state (:247) and the rpm ramping (:248) and nothing
+    // else: no null test of mpPhysicsControl and none of the redlining fields.
+    u8 luiAICarIndex = mpPhysicsControl->GetAttachInfo().mpVehicleAsset->GetAIExhaustIndex();
+    static s32 KI_SMALL_BOOST_INTENSITY = 16000;
+    if (luiAICarIndex == 2 || luiAICarIndex == 3 || luiAICarIndex == 5)
+        SetMixerInputValue(3, KI_SMALL_BOOST_INTENSITY);
+    else
+        SetMixerInputValue(3, 0x7FFF);
+    mAudioPitch.Initialize(1.0f, 1.0f, 0.0f, CgsSound::Utils::Curve::E_LINEAR);
     mfVOL_LFO = 0.0f;
     mfRPM_LFO = 0.0f;
     mfAngleRPM_LFO = 0.0f;
     mfAngleVOL_LFO = 0.0f;
-    meRedLiningState = E_REDLINING_STATE_OFF;
-    mfRedlingRPMOffset = 0.0f;
-    mfRedlingVolumeScale = 1.0f;
-    mfRedliningTime = 0.0f;
     meDistortionState = E_DISTORTION_NONE;
     mfRPMRamping = 0.0f;
     return true;
@@ -363,31 +363,33 @@ void EngineControl::UpdateEnginePitch(f32 /*afTimeStep*/)
         SetMixerInputValue(0, 0);
 }
 
-void EngineControl::UpdateDistortion(f32 afTimeStep)
+void EngineControl::UpdateDistortion(f32 lf32TimeStep)
 {
-    const bool lbFastOn = mpPhysicsControl->GetPhysicsData().IsBoosting.GetCurrent() ||
-        (mpShiftControl && mpShiftControl->IsDownShifting());
-    if (lbFastOn)
+    // PS3 BrnEngineControl.cpp:551 tests the boost flag, then the shift control's down-shift stages with no null test (ARTIST
+    // 0x826B2E7C..0x826B2EC4); :555 / :557 / :558 switch the fast distortion on with KF_FAST_DISTORION_RAMP_FAST_TIME
+    // (0x82F2CC34 = 100.0), :562 / :564 / :565 start the instant distortion with a zero-length line (ARTIST stores the 0.01
+    // floor 0x82002138 as its length), :572 / :574 / :575 switch it off over KF_FAST_DISTORION_RAMP_OFFTIME (0x82F2CC38 = 300.0).
+    if (mpPhysicsControl->GetPhysicsData().IsBoosting.GetCurrent() || mpShiftControl->IsDownShifting())
     {
         if (meDistortionState != E_DISTORTION_FAST_ON)
         {
             meDistortionState = E_DISTORTION_FAST_ON;
-            mAudioDistortion.Initialize(mAudioDistortion.GetValueFloat(), 1.0f, 100.0f,
+            mAudioDistortion.Initialize(mAudioDistortion.GetValueFloat(), 1.0f, KF_FAST_DISTORION_RAMP_FAST_TIME,
                 CgsSound::Utils::Curve::E_LINEAR);
         }
     }
     else if (meRedLiningState == E_REDLINING_STATE_HIGH)
     {
         meDistortionState = E_DISTORTION_INSTANT_ON;
-        mAudioDistortion.Reset(1.0f);
+        mAudioDistortion.Initialize(mAudioDistortion.GetValueFloat(), 1.0f, 0.0f, CgsSound::Utils::Curve::E_LINEAR);
     }
     else if (meDistortionState != E_DISTORTION_NONE)
     {
         meDistortionState = E_DISTORTION_NONE;
-        mAudioDistortion.Initialize(mAudioDistortion.GetValueFloat(), 0.0f, 300.0f,
+        mAudioDistortion.Initialize(mAudioDistortion.GetValueFloat(), 0.0f, KF_FAST_DISTORION_RAMP_OFFTIME,
             CgsSound::Utils::Curve::E_LINEAR);
     }
-    mAudioDistortion.Update(afTimeStep);
+    mAudioDistortion.Update(lf32TimeStep);
 }
 
 void EngineControl::UpdateRedLiningRPM(f32 afTimeStep)

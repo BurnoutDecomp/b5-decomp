@@ -31,27 +31,31 @@ namespace Gen
         // DWARF shiftpattern.h:280.. `const _LayoutStruct::Float& Name() const` / `const Matrix44& Name() const`: each reads the
         // layout data at a fixed offset with no null test and no copy (ARTIST ShiftControl::UpdateRPM 0x826CC5F8..0x826CC688
         // loads the curve rows straight from the data pointer `lwz r30,0x4c(r31)` and UpEngageRpm as `lfs f12,0x84(r30)`).
-        const Matrix44& UpDisengageFallCurve() const { return MatrixAt(0x00u); }
+        // The curve at offset 0 is DWARF's UpEngageCurve: the unit's accessor list names UpEngageCurve before UpEngageRpm in
+        // UpdateRPM / UpdateGearShiftState and never UpDisengageFallCurve (the second matrix).
+        const Matrix44& UpEngageCurve() const { return MatrixAt(0x00u); }
         const f32& UpEngageTime() const { return FloatAt(0x80u); }
         const f32& UpEngageRpm() const { return FloatAt(0x84u); }
         const f32& UpEngageAttackTime() const { return FloatAt(0x88u); }
         const f32& UpEngageAttackGain() const { return FloatAt(0x8Cu); }
         const f32& UpDisengageFallTime() const { return FloatAt(0x90u); }
         const f32& UpDisengageFallRpm() const { return FloatAt(0x94u); }
-        const f32& RpmLfoFrequency() const { return FloatAt(0x98u); }
-        const f32& RpmLfoDecayTime() const { return FloatAt(0x9Cu); }
-        f32 RpmLfoAmplitude(s32 liGear) const
-        {
-            const s32 liClamped = liGear < 1 ? 1 : (liGear > 6 ? 6 : liGear);
-            return FloatAt(0xA0u + static_cast<u32>(6 - liClamped) * 4u);
-        }
-        const f32& VolLfoFrequency() const { return FloatAt(0xB8u); }
-        const f32& VolLfoDecayTime() const { return FloatAt(0xBCu); }
-        f32 VolLfoAmplitude(s32 liGear) const
-        {
-            const s32 liClamped = liGear < 1 ? 1 : (liGear > 6 ? 6 : liGear);
-            return FloatAt(0xC0u + static_cast<u32>(6 - liClamped) * 4u);
-        }
+        // DWARF shiftpattern.h names the LFO fields LfoRpm* / LfoGain*; ShiftControl::PostShiftFX_Init (ARTIST 0x82699610)
+        // reads the first six rpm amplitudes (0xB4 .. 0xA0 in gear order, 0x8269961C / 0x82699630 / 0x8269963C /
+        // 0x8269964C / 0x8269965C / 0x8269966C) and the first two gain amplitudes (0xD4, 0xD0): the unit's accessor list
+        // names LfoGainAmplitude3rdGear..6thGear nowhere, so they are not declared here.
+        const f32& LfoRpmFrequency() const { return FloatAt(0x98u); }
+        const f32& LfoRpmDecayTime() const { return FloatAt(0x9Cu); }
+        const f32& LfoRpmAmplitude6thGear() const { return FloatAt(0xA0u); }
+        const f32& LfoRpmAmplitude5thGear() const { return FloatAt(0xA4u); }
+        const f32& LfoRpmAmplitude4thGear() const { return FloatAt(0xA8u); }
+        const f32& LfoRpmAmplitude3rdGear() const { return FloatAt(0xACu); }
+        const f32& LfoRpmAmplitude2ndGear() const { return FloatAt(0xB0u); }
+        const f32& LfoRpmAmplitude1stGear() const { return FloatAt(0xB4u); }
+        const f32& LfoGainFrequency() const { return FloatAt(0xB8u); }
+        const f32& LfoGainDecayTime() const { return FloatAt(0xBCu); }
+        const f32& LfoGainAmplitude2ndGear() const { return FloatAt(0xD0u); }
+        const f32& LfoGainAmplitude1stGear() const { return FloatAt(0xD4u); }
         const f32& DownEngageRiseTime() const { return FloatAt(0xD8u); }
         const f32& DownEngageRiseRpm() const { return FloatAt(0xDCu); }
         const f32& DownEngageFallTime() const { return FloatAt(0xE0u); }

@@ -170,6 +170,31 @@ namespace vpu
         return Vector3(result);
     }
 
+    // DecFIGS matrix44_operation_inline.h:278 `Vector3 TransformPoint(Vector3, Matrix44)`, beside TransformVector (:304): the point's
+    // lanes splat and multiply-add the rows onto the translation row (the PS3 line table :287 / :288 / :289 splats and :290 / :291 the
+    // accumulation; ARTIST CgsSound::Utils::GetValueFromSpline's expansion in ShiftControl::UpdateRPM 0x826CC66C..0x826CC674:
+    // vmaddfp row0 * x + row3, then row1 * y, then row2 * z).
+    __forceinline Vector3 TransformPoint(Vector3::InParam pt, Matrix44::InParam m)
+    {
+        // DWARF locals v (:280), mat_x / mat_y / mat_z / mat_w (:281..:284), ret and xSplat / ySplat / zSplat (:286).
+        const __vector4 v = pt.mV;
+        const __vector4 mat_x = m.xAxis.mV;
+        const __vector4 mat_y = m.yAxis.mV;
+        const __vector4 mat_z = m.zAxis.mV;
+        const __vector4 mat_w = m.wAxis.mV;
+        __vector4 ret;
+        __vector4 xSplat;
+        __vector4 ySplat;
+        __vector4 zSplat;
+        xSplat = __vspltw(v, 0);
+        ySplat = __vspltw(v, 1);
+        zSplat = __vspltw(v, 2);
+        ret = __vmaddfp(mat_x, xSplat, mat_w);
+        ret = __vmaddfp(mat_y, ySplat, ret);
+        ret = __vmaddfp(mat_z, zSplat, ret);
+        return Vector3(ret);
+    }
+
     // DecFIGS matrix44_operation_inline.h:372 `extern Matrix44 Matrix44FromEulerXYZ(Vector3)` (always_inline in the SDK). ARTIST's expansion
     // (cParticleEmitter::ParticleBuild 0x829104E8..0x82910AB0 and the tip's 0x82910ABC..0x82910F84) is the rwmath scalar form: three SinCos on
     // the splatted angles (three `vrfin` range reductions per matrix), the four products cc / cs / sc / ss, and the sixteen elements written

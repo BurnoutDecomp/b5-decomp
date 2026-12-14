@@ -46,6 +46,20 @@ const char* ShiftControl::GetTypeName() const
     return sTypeInfo.typeName;
 }
 
+// DWARF BrnShiftControl.cpp:26..29 (extern const members of ShiftControl): ARTIST's .rdata holds the four consecutively;
+// the values are read from the image (BeginUpShift's rpm floor loads 0x820AA4F0 at 0x826B31B8).
+// 0x820AA4F0 holds 2000.0
+const f32 ShiftControl::KF_MIN_RPM_FOR_SHIFT_FX = 2000.0f;
+// 0x820AA4F4 holds 215.0
+const f32 ShiftControl::KF_DOWN_SHIFTING_REV_RAMP_TIME = 215.0f;
+// 0x820AA4F8 holds 0.3
+const f32 ShiftControl::KF_DOWN_SHFT_REATTACH_SCALE = 0.3f;
+// 0x820AA4FC holds 800.0
+const f32 ShiftControl::KF_UP_SHIFTING_ENGAGING_REATTACH_MAX_TIME = 800.0f;
+
+// DWARF BrnShiftControl.cpp:31: extern, non-const, initialised at 0x82F2CC58 (.data, 0.3f).
+f32 KF_BOOSTING_SHIFT_SPEED_FACTOR = 0.3f;
+
 // DWARF BrnShiftControl.h:310. ARTIST 0x826AF010 leaves mpEngineControl, mpHybridControl, miRaceCarIndex,
 // meShift_LFO and mfLastUpShift unset (set by Attach / the shift logic).
 ShiftControl::ShiftControl()
@@ -104,21 +118,15 @@ void ShiftControl::AttachController(CgsSound::Logic::EffectBase* apController)
 
 bool ShiftControl::Attach()
 {
+    // DWARF local leShiftType (:164, EeShiftTypes) and call list burnoutglobaldata::ShiftPatterns / shiftpattern::
+    // ChangeWithDefault. ARTIST 0x82699594..0x826995D0 reads the module and the vehicle attributes with no null test and
+    // stores neither shift state (the constructor's values stand).
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
-    if (!mpPhysicsControl)
-        return false;
 
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    if (!lpModule)
-        return false;
-
-    mShiftingPatternData.ChangeWithDefault(lpModule->GetGlobalData().ShiftPatterns(
-        static_cast<u32>(mpPhysicsControl->GetVehicleEngineAttributes().ShiftPatternType())));
+    EeShiftTypes leShiftType = mpPhysicsControl->GetVehicleEngineAttributes().ShiftPatternType();
+    mShiftingPatternData.ChangeWithDefault(GetBrnLogicModule()->GetGlobalData().ShiftPatterns(leShiftType));
     miRaceCarIndex = static_cast<s32>(mpPhysicsControl->GetAttachInfo().miVehicleIndex);
-    meShiftState = E_SHFT_NONE;
-    meShiftStageChanged = E_SHFT_NONE;
     return true;
 }
 
@@ -133,28 +141,29 @@ void ShiftControl::SetupLoadData()
 }
 void ShiftControl::BeginUpShift(IShiftingActivator* lpShiftingActivator)
 {
-    meShift_LFO = E_SHIFT_LFO_NONE;
-    mfVOL_LFO_AMP = mfVOL_LFO_FRQ = mfRPM_LFO_AMP = mfRPM_LFO_FRQ = 0.0f;
-    meShiftStageChanged = E_SHFT_NONE;
-    mfRPMAtShift = 0.0f;
-    meShiftState = E_SHFT_NONE;
+    // PS3 BrnShiftControl.cpp:373 calls EndShifting first (ARTIST inlines its stores, 0x826B3178..0x826B31AC), :375 stores
+    // the activator, :377 leaves below 2000 rpm; no null tests (ARTIST 0x826B318C..0x826B31C0), no mfLastUpShift store.
+    EndShifting();
     mpShiftingActivator = lpShiftingActivator;
-    if (!mpPhysicsControl || !lpShiftingActivator ||
-        mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent() < 2000.0f)
+    if (mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent() < KF_MIN_RPM_FOR_SHIFT_FX)
         return;
 
     meShiftState = E_SHFT_UP_DISENGAGE;
     meShiftStageChanged = E_SHFT_UP_DISENGAGE;
-    mfLastUpShift = mfRunningTime;
     mfRPMAtShift = lpShiftingActivator->GetStartRPM();
 
-    f32 lfFallTime = mShiftingPatternData.UpDisengageFallTime();
+    // DWARF local lfUpDisengageFallTime (:387); PS3 :388 tests IsBoosting, :390 scales by KF_BOOSTING_SHIFT_SPEED_FACTOR
+    // (ARTIST 0x826B31F4..0x826B3208), :394 is the unscaled arm.
+    f32 lfUpDisengageFallTime;
     if (mpPhysicsControl->GetPhysicsData().IsBoosting.GetCurrent())
-        lfFallTime *= 0.7f;
+        lfUpDisengageFallTime = mShiftingPatternData.UpDisengageFallTime() * KF_BOOSTING_SHIFT_SPEED_FACTOR;
+    else
+        lfUpDisengageFallTime = mShiftingPatternData.UpDisengageFallTime();
     mInterpShiftRPM.Initialize(mfRPMAtShift,
         mfRPMAtShift - mShiftingPatternData.UpDisengageFallRpm(),
-        lfFallTime, CgsSound::Utils::Curve::E_LINEAR);
-    mInterpShiftVol.Initialize(1.0f, 0.0f, 1.0f, CgsSound::Utils::Curve::E_LINEAR);
+        lfUpDisengageFallTime, CgsSound::Utils::Curve::E_LINEAR);
+    // PS3 :397 passes the same constant three times; ARTIST stores 1.0 (0x82001C98) as the finish value (0x826B3278).
+    mInterpShiftVol.Initialize(1.0f, 1.0f, 1.0f, CgsSound::Utils::Curve::E_LINEAR);
     mInterpShiftThrottle.Initialize(
         mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent(), 0.0f, 100.0f,
         CgsSound::Utils::Curve::E_LINEAR);
@@ -163,26 +172,32 @@ void ShiftControl::BeginUpShift(IShiftingActivator* lpShiftingActivator)
 
 void ShiftControl::BeginDownShift(IShiftingActivator* lpShiftingActivator)
 {
-    if (!mpPhysicsControl || !lpShiftingActivator ||
-        mpPhysicsControl->GetPhysicsData().mGear.GetCurrent() == 0)
+    // PS3 :417 leaves in gear 0, :422 while a down shift runs (ARTIST 0x826B32E8..0x826B32FC compares 4, 5, 6 in turn),
+    // :430 EndShifting (inlined), :432 the activator, :434 / :435 the stage, :437 the start rpm, :438 the time stamp,
+    // :439 DWARF local lfTargetRPM; no null tests (ARTIST 0x826B32D4..0x826B32DC).
+    if (mpPhysicsControl->GetPhysicsData().mGear.GetCurrent() == 0)
         return;
-    if (meShiftState >= E_SHFT_DOWN_DISENGAGE &&
-        meShiftState <= E_SHFT_DOWN_ENGAGING_FALL)
+    if (meShiftState == E_SHFT_DOWN_DISENGAGE || meShiftState == E_SHFT_DOWN_ENGAGING_RISE ||
+        meShiftState == E_SHFT_DOWN_ENGAGING_FALL)
         return;
 
+    EndShifting();
     mpShiftingActivator = lpShiftingActivator;
-    meShift_LFO = E_SHIFT_LFO_NONE;
-    mfVOL_LFO_AMP = mfVOL_LFO_FRQ = mfRPM_LFO_AMP = mfRPM_LFO_FRQ = 0.0f;
     meShiftState = E_SHFT_DOWN_DISENGAGE;
     meShiftStageChanged = E_SHFT_DOWN_DISENGAGE;
     mfRPMAtShift = lpShiftingActivator->GetStartRPM();
     mfLastUpShift = mfRunningTime;
+    // The call is vtable slot 2 (ARTIST 0x826B3360 `lwz r11,8(r11)`; PS3 0x82F704 `lwz r10,8(r9)`), the interface's third
+    // member GetRiseFromRPM, not slot 1 (GetTargetRPM).
+    // PS3 :440 subtracts DownDisengageFallRpm (+0xEC) in the same statement (ARTIST 0x826B3350 loads the pattern pointer
+    // before the call, 0x826B3370 reads +0xEC after it).
+    f32 lfTargetRPM = mpShiftingActivator->GetRiseFromRPM() - mShiftingPatternData.DownDisengageFallRpm();
 
-    const f32 lfFinish = rw::math::fpu::Clamp(lpShiftingActivator->GetTargetRPM() -
-                                  mShiftingPatternData.DownDisengageFallRpm(), 1000.0f, 10000.0f);
-    mInterpShiftRPM.Initialize(mfRPMAtShift, lfFinish,
+    // The clamp bounds are 1000.0 (0x82009E10) and 10000.0 (0x82005D9C).
+    mInterpShiftRPM.Initialize(mfRPMAtShift, rw::math::vpu::Clamp(lfTargetRPM, 1000.0f, 10000.0f),
         mShiftingPatternData.DownDisengageFallTime(), CgsSound::Utils::Curve::E_LINEAR);
-    mInterpShiftVol.Initialize(1.0f, 0.0f, 1.0f, CgsSound::Utils::Curve::E_LINEAR);
+    // PS3 :448 passes the same constant three times (ARTIST stores 1.0 as the finish value, 0x826B33FC).
+    mInterpShiftVol.Initialize(1.0f, 1.0f, 1.0f, CgsSound::Utils::Curve::E_LINEAR);
     mInterpShiftThrottle.Initialize(
         mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent(), 0.0f, 50.0f,
         CgsSound::Utils::Curve::E_LINEAR);
@@ -243,7 +258,7 @@ void ShiftControl::UpdateRPM(f32 lfDeltaTime)
         if (!mInterpShiftRPM.IsFinished())
         {
             f32 lfTVal = mInterpShiftRPM.GetElapsedTime() / mInterpShiftRPM.GetTotalDuration();
-            f32 lfEngageFactor = CgsSound::Utils::GetValueFromSpline(lfTVal, mShiftingPatternData.UpDisengageFallCurve());
+            f32 lfEngageFactor = CgsSound::Utils::GetValueFromSpline(lfTVal, mShiftingPatternData.UpEngageCurve());
             f32 lNewFinish = mpShiftingActivator->GetTargetRPM() + lfEngageFactor * mShiftingPatternData.UpEngageRpm();
             // Clamp bounds: 1000.0f at 0x82009E10 and 10000.0f at 0x82005D9C (ARTIST 0x826CC6A0 / 0x826CC6B0).
             mInterpShiftRPM.Update(lfDeltaTime, rw::math::vpu::Clamp(lNewFinish, 1000.0f, 10000.0f));
@@ -270,16 +285,45 @@ void ShiftControl::UpdateRPM(f32 lfDeltaTime)
 }
 void ShiftControl::PostShiftFX_Init()
 {
-    const s32 liGear = mpPhysicsControl->GetPhysicsData().mGear.GetCurrent();
-    mfRPM_LFO_AMP = mShiftingPatternData.RpmLfoAmplitude(liGear);
-    mfRPM_LFO_FRQ = mShiftingPatternData.RpmLfoFrequency();
-    mfVOL_LFO_AMP = mShiftingPatternData.VolLfoAmplitude(liGear);
-    mfVOL_LFO_FRQ = mShiftingPatternData.VolLfoFrequency();
+    // DWARF locals :761 liCurrentGear, :763 lfRPMAmp, :764 lfGainAmp. PS3 :763 / :764 start from the first-gear amplitudes
+    // (ARTIST 0x82699618..0x82699620 loads 0xB4 / 0xD4 before the compare); :766 / :771 / :776 / :781 / :786 compare the gear
+    // with 2, 3, 4, 5 and 6 in turn and each arm sets the rpm amplitude of its gear and the SECOND gear's gain amplitude
+    // (ARTIST 0x82699670 loads 0xD0 for every arm); :793 switches the LFO on, :794 / :795 start the two decays from the
+    // amplitudes, :797 / :798 store the two frequencies. The amplitudes themselves are not stored here (no 0x68 / 0x70
+    // store in ARTIST): PostShiftFX_Update copies them from the decays.
+    s32 liCurrentGear = mpPhysicsControl->GetPhysicsData().mGear.GetCurrent();
+    f32 lfRPMAmp = mShiftingPatternData.LfoRpmAmplitude1stGear();
+    f32 lfGainAmp = mShiftingPatternData.LfoGainAmplitude1stGear();
+    if (liCurrentGear == 2)
+    {
+        lfRPMAmp = mShiftingPatternData.LfoRpmAmplitude2ndGear();
+        lfGainAmp = mShiftingPatternData.LfoGainAmplitude2ndGear();
+    }
+    else if (liCurrentGear == 3)
+    {
+        lfRPMAmp = mShiftingPatternData.LfoRpmAmplitude3rdGear();
+        lfGainAmp = mShiftingPatternData.LfoGainAmplitude2ndGear();
+    }
+    else if (liCurrentGear == 4)
+    {
+        lfRPMAmp = mShiftingPatternData.LfoRpmAmplitude4thGear();
+        lfGainAmp = mShiftingPatternData.LfoGainAmplitude2ndGear();
+    }
+    else if (liCurrentGear == 5)
+    {
+        lfRPMAmp = mShiftingPatternData.LfoRpmAmplitude5thGear();
+        lfGainAmp = mShiftingPatternData.LfoGainAmplitude2ndGear();
+    }
+    else if (liCurrentGear == 6)
+    {
+        lfRPMAmp = mShiftingPatternData.LfoRpmAmplitude6thGear();
+        lfGainAmp = mShiftingPatternData.LfoGainAmplitude2ndGear();
+    }
     meShift_LFO = E_SHIFT_LFO_ON;
-    mInterpRPM_LFODecay.Initialize(mfRPM_LFO_AMP, 0.0f,
-        mShiftingPatternData.RpmLfoDecayTime(), CgsSound::Utils::Curve::E_LINEAR);
-    mInterpVol_LFODecay.Initialize(mfVOL_LFO_AMP, 0.0f,
-        mShiftingPatternData.VolLfoDecayTime(), CgsSound::Utils::Curve::E_LINEAR);
+    mInterpRPM_LFODecay.Initialize(lfRPMAmp, 0.0f, mShiftingPatternData.LfoRpmDecayTime(), CgsSound::Utils::Curve::E_LINEAR);
+    mInterpVol_LFODecay.Initialize(lfGainAmp, 0.0f, mShiftingPatternData.LfoGainDecayTime(), CgsSound::Utils::Curve::E_LINEAR);
+    mfVOL_LFO_FRQ = mShiftingPatternData.LfoGainFrequency();
+    mfRPM_LFO_FRQ = mShiftingPatternData.LfoRpmFrequency();
 }
 
 void ShiftControl::PostShiftFX_Update(f32 afTimeStep)
@@ -310,93 +354,118 @@ void ShiftControl::PostShiftFX_End()
 
 void ShiftControl::EndShifting()
 {
+    // The PS3 line table (BrnShiftControl.cpp:671..681) runs PostShiftFX_End first (:673), then the stage (:675), the state
+    // (:676), mfRPMAtShift (:678) and the activator (:679); ARTIST's inlined copies store in that order (0x826B3190..0x826B31B0).
+    PostShiftFX_End();
+    meShiftStageChanged = E_SHFT_NONE;
+    meShiftState = E_SHFT_NONE;
     mfRPMAtShift = 0.0f;
     mpShiftingActivator = 0;
-    meShiftState = E_SHFT_NONE;
-    meShiftStageChanged = E_SHFT_NONE;
-    PostShiftFX_End();
 }
 
-void ShiftControl::UpdateGearShiftState(f32 afTimeStep)
+void ShiftControl::UpdateGearShiftState(f32 lfDeltaTime)
 {
     if (meShiftState == E_SHFT_NONE)
         return;
-    UpdateRPM(afTimeStep);
-    UpdateThrottle(afTimeStep);
-    mInterpShiftVol.Update(afTimeStep);
-    PostShiftFX_Update(afTimeStep);
+    UpdateRPM(lfDeltaTime);
+    UpdateThrottle(lfDeltaTime);
+    mInterpShiftVol.Update(lfDeltaTime);
+    PostShiftFX_Update(lfDeltaTime);
 
+    // ARTIST 0x826E386C..0x826E3890 is a jump table over the stage (1..7, default leaves); each arm below starts at its
+    // table entry (0x826E3894..0x826E38AC). The PS3 line table orders the arms :485 switch, :497..:540 up, :549 LFO, :558
+    // down-disengage, :589 down-rise, :622 fall, :648 reattach. One break per case label keeps the table.
     switch (meShiftState)
     {
     case E_SHFT_UP_DISENGAGE:
         if (mInterpShiftRPM.IsFinished())
         {
-            meShiftState = meShiftStageChanged = E_SHFT_UP_ENGAGING;
-            const f32 lfTarget = rw::math::fpu::Clamp(mpShiftingActivator->GetTargetRPM(), 1000.0f, 10000.0f);
-            f32 lfTime = mShiftingPatternData.UpEngageTime();
+            meShiftState = E_SHFT_UP_ENGAGING;
+            meShiftStageChanged = E_SHFT_UP_ENGAGING;
+            // DWARF locals :497 lfStartRPM, :500 lfTVal, :501 lfEngageFactor, :505 lfEngageDuration. ARTIST evaluates the
+            // curve at t = 0 (the zero Vector3 stored at 0x826E38E0..0x826E38F0, TransformPoint 0x826E3914..0x826E3934,
+            // the Y lane read back at 0x826E394C), scales UpEngageRpm (+0x84) by it and adds the target rpm.
+            f32 lfStartRPM;
+            f32 lfTVal = 0.0f;
+            f32 lfEngageFactor = CgsSound::Utils::GetValueFromSpline(lfTVal, mShiftingPatternData.UpEngageCurve());
+            // The clamp bounds are 1000.0 (0x82009E10) and 10000.0 (0x82005D9C).
+            lfStartRPM = rw::math::vpu::Clamp(mpShiftingActivator->GetTargetRPM() + lfEngageFactor * mShiftingPatternData.UpEngageRpm(), 1000.0f, 10000.0f);
+            f32 lfEngageDuration = mShiftingPatternData.UpEngageTime();
             if (mpPhysicsControl->GetPhysicsData().IsBoosting.GetCurrent())
-                lfTime *= 0.7f;
-            mInterpShiftRPM.Initialize(lfTarget, lfTarget, lfTime,
-                CgsSound::Utils::Curve::E_POWER);
-            const f32 lfThrottle = mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent();
-            mInterpShiftThrottle.Initialize(lfThrottle, lfThrottle, 10.0f,
-                CgsSound::Utils::Curve::E_LINEAR);
-            mInterpShiftVol.Initialize(1.0f + mShiftingPatternData.UpEngageAttackGain(),
-                1.0f, mShiftingPatternData.UpEngageAttackTime(),
-                CgsSound::Utils::Curve::E_LINEAR);
+                lfEngageDuration *= KF_BOOSTING_SHIFT_SPEED_FACTOR;
+            mInterpShiftRPM.Initialize(lfStartRPM, lfStartRPM, lfEngageDuration, CgsSound::Utils::Curve::E_POWER);
+            mInterpShiftThrottle.Initialize(mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent(),
+                                            mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent(), 0.0f,
+                                            CgsSound::Utils::Curve::E_LINEAR);
+            mInterpShiftVol.Initialize(1.0f + mShiftingPatternData.UpEngageAttackGain(), 1.0f,
+                                       mShiftingPatternData.UpEngageAttackTime(), CgsSound::Utils::Curve::E_LINEAR);
             PostShiftFX_Init();
+            PostShiftFX_Update(lfDeltaTime);
         }
         break;
     case E_SHFT_UP_ENGAGING:
         if (mInterpShiftRPM.IsFinished())
-            meShiftState = meShiftStageChanged = E_SHFT_UP_LFO;
+        {
+            meShiftState = E_SHFT_UP_LFO;
+            meShiftStageChanged = E_SHFT_UP_LFO;
+        }
         break;
     case E_SHFT_UP_LFO:
-        if (meShift_LFO == E_SHIFT_LFO_NONE)
+        // PS3 :549: both decay lines finished, or the LFO already off (ARTIST 0x826E3A88..0x826E3AB0).
+        if ((mInterpRPM_LFODecay.IsFinished() && mInterpVol_LFODecay.IsFinished()) || meShift_LFO == E_SHIFT_LFO_NONE)
             EndShifting();
         break;
     case E_SHFT_DOWN_DISENGAGE:
         if (mInterpShiftRPM.IsFinished())
         {
-            meShiftState = meShiftStageChanged = E_SHFT_DOWN_ENGAGING_RISE;
-            f32 lfTime = mShiftingPatternData.DownEngageRiseTime();
+            meShiftState = E_SHFT_DOWN_ENGAGING_RISE;
+            meShiftStageChanged = E_SHFT_DOWN_ENGAGING_RISE;
+            // DWARF locals :563 lfLength, :575 lfTargetRPM, :579 lfPreviousRPM.
+            f32 lfLength = mShiftingPatternData.DownEngageRiseTime();
             if (mpPhysicsControl->GetPhysicsData().mGear.GetCurrent() < 2)
-                lfTime *= 0.7f;
-            mInterpShiftRPM.Initialize(mInterpShiftRPM.GetValueFloat(),
-                rw::math::fpu::Clamp(mpShiftingActivator->GetTargetRPM() +
-                         mShiftingPatternData.DownEngageRiseRpm(), 1000.0f, 10000.0f),
-                lfTime, CgsSound::Utils::Curve::E_POWER);
-            mInterpShiftThrottle.Initialize(0.0f, 1.0f, 215.0f,
-                CgsSound::Utils::Curve::E_LINEAR);
+                lfLength *= 0.7f; // 0.7 at 0x82004C68
+            f32 lfTargetRPM = mpShiftingActivator->GetTargetRPM() + mShiftingPatternData.DownEngageRiseRpm();
+            f32 lfPreviousRPM = mInterpShiftRPM.GetValueFloat();
+            // The clamp bounds are 1000.0 (0x82009E10) and 10000.0 (0x82005D9C).
+            mInterpShiftRPM.Initialize(lfPreviousRPM, rw::math::vpu::Clamp(lfTargetRPM, 1000.0f, 10000.0f), lfLength,
+                                       CgsSound::Utils::Curve::E_EQ_PWR_SQ);
+            // 215.0 is a literal here (folded with 0.001 into 0x820B5A28, 0.215); ARTIST's 0x820AA4F4 is the constant member.
+            mInterpShiftThrottle.Initialize(0.0f, 1.0f, 215.0f, CgsSound::Utils::Curve::E_LINEAR);
         }
         break;
     case E_SHFT_DOWN_ENGAGING_RISE:
         if (mInterpShiftRPM.IsFinished())
         {
-            meShiftState = meShiftStageChanged = E_SHFT_DOWN_ENGAGING_FALL;
-            f32 lfTime = mShiftingPatternData.DownEngageFallTime();
+            meShiftState = E_SHFT_DOWN_ENGAGING_FALL;
+            meShiftStageChanged = E_SHFT_DOWN_ENGAGING_FALL;
+            // DWARF locals :595 lfLength, :607 lfPreviousRPM, :610 lfFallTimeToUse, :611 lfPreviousThrottle. PS3 :608 and
+            // :612 both read the pattern value at +0xE8 (ARTIST 0x826E3C08 / 0x826E3C58).
+            f32 lfLength = mShiftingPatternData.DownEngageFallTime();
             if (mpPhysicsControl->GetPhysicsData().mGear.GetCurrent() < 2)
-                lfTime *= 0.7f;
-            mInterpShiftRPM.Initialize(mInterpShiftRPM.GetValueFloat(),
-                mInterpShiftRPM.GetValueFloat() - mShiftingPatternData.DownDisengageFallRpm(),
-                lfTime, CgsSound::Utils::Curve::E_LINEAR);
-            mInterpShiftThrottle.Initialize(mInterpShiftThrottle.GetValueFloat(), 0.0f,
-                (std::max)(10.0f, mShiftingPatternData.DownDisengageFallTime() - 215.0f),
-                CgsSound::Utils::Curve::E_LINEAR);
+                lfLength *= 0.7f; // 0.7 at 0x82004C68
+            f32 lfPreviousRPM = mInterpShiftRPM.GetValueFloat();
+            mInterpShiftRPM.Initialize(lfPreviousRPM, lfPreviousRPM - mShiftingPatternData.DownDisengageFallTime(), lfLength,
+                                       CgsSound::Utils::Curve::E_LINEAR);
+            f32 lfFallTimeToUse = rw::math::vpu::Min(mShiftingPatternData.DownDisengageFallTime(), KF_DOWN_SHIFTING_REV_RAMP_TIME);
+            f32 lfPreviousThrottle = mInterpShiftThrottle.GetValueFloat();
+            mInterpShiftThrottle.Initialize(lfPreviousThrottle, 0.0f, lfFallTimeToUse, CgsSound::Utils::Curve::E_LINEAR);
         }
         break;
     case E_SHFT_DOWN_ENGAGING_FALL:
         if (mInterpShiftRPM.IsFinished())
         {
-            meShiftState = meShiftStageChanged = E_SHFT_DOWN_ENGAGING_REATTACH;
-            const f32 lfTarget = mpShiftingActivator->GetTargetRPM();
-            const f32 lfTime = (std::max)(10.0f,
-                (std::min)(800.0f, std::fabs(lfTarget - mInterpShiftRPM.GetValueFloat()) * 0.3f));
-            mInterpShiftRPM.Initialize(mInterpShiftRPM.GetValueFloat(), lfTarget, lfTime,
-                CgsSound::Utils::Curve::E_POWER);
-            mInterpShiftThrottle.Initialize(0.0f,
-                mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent(), 60.0f,
-                CgsSound::Utils::Curve::E_LINEAR);
+            meShiftState = E_SHFT_DOWN_ENGAGING_REATTACH;
+            meShiftStageChanged = E_SHFT_DOWN_ENGAGING_REATTACH;
+            // DWARF locals :627 lfPreviousRPM, :630 lfTargetRPM, :636 lfAttachTime; the clamp runs 0 .. 800 (0x820AA4FC) after
+            // the 0.3 scale (0x820AA4F8).
+            f32 lfPreviousRPM = mInterpShiftRPM.GetValueFloat();
+            f32 lfTargetRPM = mpShiftingActivator->GetTargetRPM();
+            f32 lfAttachTime = rw::math::vpu::Clamp(rw::math::vpu::Abs(lfTargetRPM - lfPreviousRPM) * KF_DOWN_SHFT_REATTACH_SCALE,
+                                                    0.0f, KF_UP_SHIFTING_ENGAGING_REATTACH_MAX_TIME);
+            mInterpShiftRPM.Initialize(lfPreviousRPM, lfTargetRPM, lfAttachTime, CgsSound::Utils::Curve::E_EQ_PWR_SQ);
+            // 60.0 (0x82004C6C) folds with 0.001 into 0x820047B8 (0.06).
+            mInterpShiftThrottle.Initialize(0.0f, mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent(), 60.0f,
+                                            CgsSound::Utils::Curve::E_LINEAR);
         }
         break;
     case E_SHFT_DOWN_ENGAGING_REATTACH:

@@ -166,19 +166,22 @@ void HybridExhaustControl::AttachController(CgsSound::Logic::EffectBase* apContr
     switch (apController->GetEffectID())
     {
     case 0: mpPhysicsControl = static_cast<PhysicsControl*>(apController); break;
+    case 4: mpEngineControl = static_cast<EngineControl*>(apController); break;
     case 2: mpShiftControl = static_cast<ShiftControl*>(apController); break;
     case 3: mpClutchControl = static_cast<ClutchControl*>(apController); break;
-    case 4: mpEngineControl = static_cast<EngineControl*>(apController); break;
-    case 1:
-    case 5:
-    case 6:
-    case 7:
-    case 8:
-    case 9:
-    case 10:
-    case 11:
-    case 12:
-        break;
+    // ARTIST 0x82684A2C compares the effect id against 12 and its jump table (0x82684A4C) holds a slot for every id 0..12,
+    // the ids with no control sharing the final `blr` (0x82684AAC). The PS3 line table orders the bodies 0, 4, 2, 3
+    // (:396 / :403 / :409 / :416). An empty label that `break`s joins the default and drops out of the table (measured:
+    // the table shrinks to ids 0..4, 59.4 -> 68.8); a `return;` label keeps its slot, which is ARTIST's table.
+    case 1: return;
+    case 5: return;
+    case 6: return;
+    case 7: return;
+    case 8: return;
+    case 9: return;
+    case 10: return;
+    case 11: return;
+    case 12: return;
     }
 }
 
@@ -187,18 +190,17 @@ bool HybridExhaustControl::Attach()
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
 
-    if (!mpPhysicsControl)
-        return false;
-
-    const BrnSound::Vehicles::VehicleState::EEngineComponentType leComponent =
-        (GetId() & 0x7F0) == 0x60
-            ? BrnSound::Vehicles::VehicleState::E_ENGINE
-            : BrnSound::Vehicles::VehicleState::E_EXHAUST;
-    const u64 luCollectionKey = mpPhysicsControl->GetEngineComponentKey(leComponent);
-    Attrib::Collection* lpCollection = Attrib::FindCollectionWithDefault(
-        0x7F161D94482CB3BFull, luCollectionKey);
-    mVehicleEngineAttributes.Change(lpCollection);
-    mMasterVehicleEngineComponentAttributes.Change(lpCollection);
+    // DWARF local lKey (:113); PS3 :115 tests the effect id against 6 and each arm asks the physics control for its component
+    // key (ARTIST 0x826997E0..0x826997F0 selects the argument and shares one call); no null test (ARTIST 0x826997DC);
+    // vehicleengine.h:37 ChangeWithDefault(Key) feeds both attribute instances (PS3 0x83F38C / 0x83F3AC, ARTIST 0x82699810 /
+    // 0x82699838: FindCollectionWithDefault then Instance::Change, twice).
+    Attribute::Key lKey;
+    if (GetEffectID() == 6)
+        lKey = mpPhysicsControl->GetEngineComponentKey(BrnSound::Vehicles::VehicleState::E_ENGINE);
+    else
+        lKey = mpPhysicsControl->GetEngineComponentKey(BrnSound::Vehicles::VehicleState::E_EXHAUST);
+    mVehicleEngineAttributes.ChangeWithDefault(lKey);
+    mMasterVehicleEngineComponentAttributes.ChangeWithDefault(lKey);
     CGS_ASSERT_AT(mVehicleEngineAttributes.LoopModel() != 0,
                "mVehicleEngineAttributes.LoopModel()", CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE, 197);
     CGS_ASSERT_AT(mVehicleEngineAttributes.GinsuFileAccel() != 0,
@@ -206,42 +208,21 @@ bool HybridExhaustControl::Attach()
     CGS_ASSERT_AT(mVehicleEngineAttributes.GinsuFileDecel() != 0,
                "mVehicleEngineAttributes.GinsuFileDecel()", CGS_ARTIST_BRNHYBRIDEXHAUSTCONTROL_FILE, 199);
 
-    // ARTIST @ 0x826998D4..0x826999E0. The decel Ginsu voice fades in over the
-    // upper five percent of the authored decel RPM band, stays present down to
-    // idle+200, and is silent outside that range.
-    const f32 lfIdleRpm = mVehicleEngineAttributes.IdleRpm();
-    const f32 lfDecelMinRpm = mVehicleEngineAttributes.DecelMinRpm();
-    const f32 lfDecelMaxRpm = mVehicleEngineAttributes.DecelMaxRpm();
-    const f32 lfFadeInRpm = lfDecelMaxRpm -
-        (lfDecelMaxRpm - lfDecelMinRpm) * KF_DECEL_GINSU_FADE_IN;
-    {
-        const Vector2 lAggregateValue(0.0f, 0.0f);
-        maCrossFadesPoints[0] = lAggregateValue;
-    }
-    {
-        const Vector2 lAggregateValue(lfIdleRpm, 0.0f);
-        maCrossFadesPoints[1] = lAggregateValue;
-    }
-    {
-        const Vector2 lAggregateValue(lfIdleRpm + 200.0f, 1.0f);
-        maCrossFadesPoints[2] = lAggregateValue;
-    }
-    {
-        const Vector2 lAggregateValue(lfFadeInRpm, 1.0f);
-        maCrossFadesPoints[3] = lAggregateValue;
-    }
-    {
-        const Vector2 lAggregateValue(lfDecelMaxRpm, 0.0f);
-        maCrossFadesPoints[4] = lAggregateValue;
-    }
-    {
-        const Vector2 lAggregateValue(mVehicleEngineAttributes.MaxRpm(), 0.0f);
-        maCrossFadesPoints[5] = lAggregateValue;
-    }
+    // DWARF local lfMaxMinDifference (:204) and the Vector2 aggregates of PS3 :206..:211 (maCrossFadesPoints[0..5]): the decel
+    // Ginsu voice is silent below idle, fully present from idle + 200 (200.0 at 0x820AA50C) up to the top of the decel band
+    // less KF_DECEL_GINSU_FADE_IN of its width (0x82F2CC64), and silent again at the band's top and at the engine's maximum.
+    // ARTIST 0x82699934..0x826999E0 reads the accessors where they are used.
+    f32 lfMaxMinDifference = mVehicleEngineAttributes.DecelMaxRpm() - mVehicleEngineAttributes.DecelMinRpm();
+    maCrossFadesPoints[0] = Vector2(0.0f, 0.0f);
+    maCrossFadesPoints[1] = Vector2(mVehicleEngineAttributes.IdleRpm(), 0.0f);
+    // 200.0 is 0x820AA50C
+    maCrossFadesPoints[2] = Vector2(mVehicleEngineAttributes.IdleRpm() + 200.0f, 1.0f);
+    maCrossFadesPoints[3] = Vector2(mVehicleEngineAttributes.DecelMaxRpm() - lfMaxMinDifference * KF_DECEL_GINSU_FADE_IN, 1.0f);
+    maCrossFadesPoints[4] = Vector2(mVehicleEngineAttributes.DecelMaxRpm(), 0.0f);
+    maCrossFadesPoints[5] = Vector2(mVehicleEngineAttributes.MaxRpm(), 0.0f);
 
-    mPhysicsDeltaRpm.Flush(0.0f);
-    mAudioDeltaRpm.Flush(0.0f);
-    mGinsuRpm.Flush(mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent());
+    // The function ends here in ARTIST (0x826999E4 restores the frame; PS3 :211 -> :214): the PC-era Flush of the two delta
+    // lines and the Ginsu rpm is not in the console's Attach.
     return true;
 }
 

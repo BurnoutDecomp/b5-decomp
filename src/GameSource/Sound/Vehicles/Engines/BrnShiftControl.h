@@ -106,6 +106,14 @@ private:
     PhysicsControl*       mpPhysicsControl;
     EngineControl*        mpEngineControl;
     HybridExhaustControl* mpHybridControl;
+    // DWARF BrnShiftControl.h:205 extern const member, defined in BrnShiftControl.cpp:26 (ARTIST 0x820AA4F0).
+    static const f32      KF_MIN_RPM_FOR_SHIFT_FX;
+    // DWARF BrnShiftControl.h:206 extern const member, defined in BrnShiftControl.cpp:27 (ARTIST 0x820AA4F4).
+    static const f32      KF_DOWN_SHIFTING_REV_RAMP_TIME;
+    // DWARF BrnShiftControl.h:207 extern const member, defined in BrnShiftControl.cpp:28 (ARTIST 0x820AA4F8).
+    static const f32      KF_DOWN_SHFT_REATTACH_SCALE;
+    // DWARF BrnShiftControl.h:208 extern const member, defined in BrnShiftControl.cpp:29 (ARTIST 0x820AA4FC).
+    static const f32      KF_UP_SHIFTING_ENGAGING_REATTACH_MAX_TIME;
     bool                  mbNeed_ShiftGearSnd;
     bool                  mbNeed_DisengageSnd;
     bool                  mbNeed_EngageSnd;

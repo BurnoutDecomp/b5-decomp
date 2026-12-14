@@ -12,6 +12,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
 #include "BrnCommonTypes.h"
 #include "GameSource/AttribSys/Generated/attrib_findcollection.h"   // Attrib::FindCollection
+#include "GameSource/AttribSys/Enums/eShiftTypes.h"            // AttribSys::Enums::eShiftTypes
 
 #include <cstddef>   // offsetof
 
@@ -31,6 +32,10 @@ namespace Gen
         vehicleengine(u64 luKey, void* lpOwner);
 
         void Change(const Collection* lpCollection) { Instance::Change(lpCollection); }
+        // DWARF vehicleengine.h:37 `void ChangeWithDefault(Attribute::Key)`: the collection with its default, then Change
+        // (PS3 HybridExhaustControl::Attach 0x83F38C..0x83F39C, ARTIST 0x82699810..0x8269981C: `bl FindCollectionWithDefault`,
+        // `bl Instance::Change`).
+        void ChangeWithDefault(u64 luKey) { Change(FindCollectionWithDefault(0x7F161D94482CB3BFull, luKey)); }
         u64 CollectionKey() const { return Instance::GetCollection(); }
 
         // The accessors are inlined in ARTIST: the consumers read the generated layout directly
@@ -57,7 +62,7 @@ namespace Gen
         const char* const& LoopModel() const { return Data()->mLoopModel; }
         const char* const& GinsuFileDecel() const { return Data()->mGinsuFileDecel; }
         const char* const& GinsuFileAccel() const { return Data()->mGinsuFileAccel; }
-        s32 const& ShiftPatternType() const { return Data()->mShiftPatternType; }
+        AttribSys::Enums::eShiftTypes::eShiftTypes const& ShiftPatternType() const { return Data()->mShiftPatternType; }  // DWARF vehicleengine.h:1228
         f32 const& RotationVolRear() const { return Data()->mRotationVolRear; }
         f32 const& RotationVolFront() const { return Data()->mRotationVolFront; }
         f32 const& RotationMixRear() const { return Data()->mRotationMixRear; }
@@ -126,7 +131,7 @@ namespace Gen
             const char* mGinsuFileDecel;   // +0x160
             const char* mGinsuFileAccel;   // +0x164
             u8 mau8Unlisted168[0x8];
-            s32 mShiftPatternType;   // +0x170
+            AttribSys::Enums::eShiftTypes::eShiftTypes mShiftPatternType;   // +0x170
             f32 mRotationVolRear;   // +0x174
             f32 mRotationVolFront;   // +0x178
             f32 mRotationMixRear;   // +0x17C
