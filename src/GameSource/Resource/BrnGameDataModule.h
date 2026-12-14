@@ -257,13 +257,6 @@ namespace BrnResource
             return *reinterpret_cast<const u64*>(lpcFirst) == *reinterpret_cast<const u64*>(lpcSecond);
         }
 
-        // Shared completion-post helper (the X360 inlines this 40-byte response build in
-        // every acquire/load-fail case): post a GameDataAssetEvent built from the slot's
-        // captured request (+ the resolved handle / fail flag) to the requester's queue.
-        void PostGameDataResponse(const GameDataEventSlot* lpSlot, s32 liResponseId,
-                                  bool lbFailFlag, u32 luTypeLane,
-                                  const void* lpResourceMemory, void* lpSourceEntry);
-
         // ---- the reconstructed world handlers --------------------------------------------
         void ProcessLoadWorldUnitRequest(CgsResource::ResourceIO::InputBuffer* lpResourceInput,
                                          const GameDataIO::GameDataAssetEvent* lpEvent,

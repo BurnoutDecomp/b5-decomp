@@ -264,8 +264,7 @@ namespace GameDataIO
         void Construct(s32 liEventId, s32 liPoolId, CgsID lId,
                        const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
         {
-            miEventId = liEventId; mpReceiverQueue = 0; miPoolId = liPoolId;
-            mId = lId; meType = static_cast<EAssetSet>(0); mbFailFlag = lbFailFlag;
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_GRAPHICS, lbFailFlag);
             mVehicleGraphicsObjectHandle = lrHandle;
         }
     private:
@@ -274,6 +273,14 @@ namespace GameDataIO
 
     struct GetVehicleGraphicsResponse : public GameDataAssetEvent
     {
+        // DWARF BrnGameDataEvents.h: Construct(eventId, poolId, id, handle, failFlag); the failure arms of
+        // ARTIST's ProcessInternalLoadBundleResponse store queue 0 and asset set 0 (0x82672770..0x826727A0).
+        void Construct(s32 liEventId, s32 liPoolId, CgsID lId,
+                       const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
+        {
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_GRAPHICS, lbFailFlag);
+            mVehicleGraphicsObjectHandle = lrHandle;
+        }
         const CgsResource::ResourceHandle& GetVehicleGraphicsObjectHandle() const { return mVehicleGraphicsObjectHandle; }
         void SetVehicleGraphicsObjectHandle(const CgsResource::ResourceHandle& lrHandle) { mVehicleGraphicsObjectHandle = lrHandle; }
     private:
@@ -282,6 +289,14 @@ namespace GameDataIO
 
     struct GetVehiclePhysicsResponse : public GameDataAssetEvent
     {
+        // DWARF BrnGameDataEvents.h: Construct(eventId, poolId, id, handle, failFlag); the asset set is the
+        // struct's own constant (ARTIST's ProcessInternalAcquireResponse arm near 0x826738E8).
+        void Construct(s32 liEventId, s32 liPoolId, CgsID lId,
+                       const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
+        {
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_PHYSICS, lbFailFlag);
+            mVehiclePhysicsObjectHandle = lrHandle;
+        }
         const CgsResource::ResourceHandle& GetVehiclePhysicsObjectHandle() const { return mVehiclePhysicsObjectHandle; }
         void SetVehiclePhysicsObjectHandle(const CgsResource::ResourceHandle& lrHandle) { mVehiclePhysicsObjectHandle = lrHandle; }
     private:
@@ -290,6 +305,14 @@ namespace GameDataIO
 
     struct GetWheelGraphicsResponse : public GameDataAssetEvent
     {
+        // DWARF BrnGameDataEvents.h: Construct(eventId, poolId, id, handle, failFlag); the failure arms of
+        // ARTIST's ProcessInternalLoadBundleResponse store queue 0 and asset set 0 (0x82672770..0x826727A0).
+        void Construct(s32 liEventId, s32 liPoolId, CgsID lId,
+                       const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
+        {
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_GRAPHICS, lbFailFlag);
+            mWheelGraphicsObjectHandle = lrHandle;
+        }
         const CgsResource::ResourceHandle& GetWheelGraphicsObjectHandle() const { return mWheelGraphicsObjectHandle; }
         void SetWheelGraphicsObjectHandle(const CgsResource::ResourceHandle& lrHandle) { mWheelGraphicsObjectHandle = lrHandle; }
     private:
@@ -298,6 +321,14 @@ namespace GameDataIO
 
     struct GetPropPhysicsResponse : public GameDataAssetEvent
     {
+        // DWARF BrnGameDataEvents.h: Construct(eventId, poolId, id, handle, failFlag); the asset set is the
+        // struct's own constant (ARTIST's ProcessInternalAcquireResponse arm near 0x82673B30).
+        void Construct(s32 liEventId, s32 liPoolId, CgsID lId,
+                       const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
+        {
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_PHYSICS, lbFailFlag);
+            mPropPhysicsHandle = lrHandle;
+        }
         const CgsResource::ResourceHandle& GetPropPhysicsObjectHandle() const { return mPropPhysicsHandle; }
         void SetPropPhysicsObjectHandle(const CgsResource::ResourceHandle& lrHandle) { mPropPhysicsHandle = lrHandle; }
     private:
@@ -306,6 +337,14 @@ namespace GameDataIO
 
     struct GetPropInstancesResponse : public GameDataAssetEvent
     {
+        // DWARF BrnGameDataEvents.h: Construct(eventId, poolId, id, handle, failFlag); the asset set is the
+        // struct's own constant (ARTIST's ProcessInternalAcquireResponse arm near 0x82673BA0).
+        void Construct(s32 liEventId, s32 liPoolId, CgsID lId,
+                       const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
+        {
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_PHYSICS, lbFailFlag);
+            mPropInstancesHandle = lrHandle;
+        }
         const CgsResource::ResourceHandle& GetPropInstancesObjectHandle() const { return mPropInstancesHandle; }
         void SetPropInstancesObjectHandle(const CgsResource::ResourceHandle& lrHandle) { mPropInstancesHandle = lrHandle; }
     private:
@@ -314,6 +353,14 @@ namespace GameDataIO
 
     struct GetPropGraphicsListResponse : public GameDataAssetEvent
     {
+        // DWARF BrnGameDataEvents.h: Construct(eventId, poolId, id, handle, failFlag); the asset set is the
+        // struct's own constant (ARTIST's ProcessInternalAcquireResponse arm near 0x82673C10).
+        void Construct(s32 liEventId, s32 liPoolId, CgsID lId,
+                       const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
+        {
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_GRAPHICS, lbFailFlag);
+            mPropGraphicsListHandle = lrHandle;
+        }
         const CgsResource::ResourceHandle& GetPropGraphicsListObjectHandle() const { return mPropGraphicsListHandle; }
         void SetPropGraphicsListObjectHandle(const CgsResource::ResourceHandle& lrHandle) { mPropGraphicsListHandle = lrHandle; }
     private:
@@ -322,6 +369,14 @@ namespace GameDataIO
 
     struct GetPVSResponse : public GameDataAssetEvent
     {
+        // DWARF BrnGameDataEvents.h: Construct(eventId, poolId, id, handle, failFlag); the asset set is the
+        // struct's own constant (ARTIST's ProcessInternalAcquireResponse arm near 0x82673E34).
+        void Construct(s32 liEventId, s32 liPoolId, CgsID lId,
+                       const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
+        {
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_DATA, lbFailFlag);
+            mPVSHandle = lrHandle;
+        }
         const CgsResource::ResourceHandle& GetPVSHandle() const { return mPVSHandle; }
         void SetPVSHandle(const CgsResource::ResourceHandle& lrHandle) { mPVSHandle = lrHandle; }
     private:
@@ -330,6 +385,14 @@ namespace GameDataIO
 
     struct GetTrafficLaneDataResponse : public GameDataAssetEvent
     {
+        // DWARF BrnGameDataEvents.h: Construct(eventId, poolId, id, handle, failFlag); the asset set is the
+        // struct's own constant (ARTIST's ProcessInternalAcquireResponse arm near 0x82673CE8).
+        void Construct(s32 liEventId, s32 liPoolId, CgsID lId,
+                       const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
+        {
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_GRAPHICS, lbFailFlag);
+            mTrafficLaneHandle = lrHandle;
+        }
         const CgsResource::ResourceHandle& GetTrafficLaneHandle() const { return mTrafficLaneHandle; }
         void SetTrafficLaneHandle(const CgsResource::ResourceHandle& lrHandle) { mTrafficLaneHandle = lrHandle; }
     private:
@@ -338,6 +401,14 @@ namespace GameDataIO
 
     struct GetAIDataResponse : public GameDataAssetEvent
     {
+        // DWARF BrnGameDataEvents.h: Construct(eventId, poolId, id, handle, failFlag); the asset set is the
+        // struct's own constant (ARTIST's ProcessInternalAcquireResponse arm near 0x82673C7C).
+        void Construct(s32 liEventId, s32 liPoolId, CgsID lId,
+                       const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
+        {
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_GRAPHICS, lbFailFlag);
+            mAIDataHandle = lrHandle;
+        }
         const CgsResource::ResourceHandle& GetAIDataHandle() const { return mAIDataHandle; }
         void SetAIDataHandle(const CgsResource::ResourceHandle& lrHandle) { mAIDataHandle = lrHandle; }
     private:
@@ -346,6 +417,14 @@ namespace GameDataIO
 
     struct GetWorldUnitGraphicsResponse : public GameDataAssetEvent
     {
+        // DWARF BrnGameDataEvents.h: Construct(eventId, poolId, id, handle, failFlag); the failure arms of
+        // ARTIST's ProcessInternalLoadBundleResponse store queue 0 and asset set 0 (0x82672770..0x826727A0).
+        void Construct(s32 liEventId, s32 liPoolId, CgsID lId,
+                       const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
+        {
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_GRAPHICS, lbFailFlag);
+            mWorldUnitGraphicsHandle = lrHandle;
+        }
         const CgsResource::ResourceHandle& GetWorldUnitGraphicsHandle() const { return mWorldUnitGraphicsHandle; }
         void SetWorldUnitGraphicsHandle(const CgsResource::ResourceHandle& lrHandle) { mWorldUnitGraphicsHandle = lrHandle; }
     private:
@@ -354,6 +433,14 @@ namespace GameDataIO
 
     struct GetICEMovieResponse : public GameDataAssetEvent
     {
+        // DWARF BrnGameDataEvents.h: Construct(eventId, poolId, id, handle, failFlag); the asset set is the
+        // struct's own constant (ARTIST's ProcessInternalAcquireResponse arm near 0x82673A58).
+        void Construct(s32 liEventId, s32 liPoolId, CgsID lId,
+                       const CgsResource::ResourceHandle& lrHandle, bool lbFailFlag)
+        {
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_GRAPHICS, lbFailFlag);
+            mICEMovieObjectHandle = lrHandle;
+        }
         const CgsResource::ResourceHandle& GetICEMovieObjectHandle() const { return mICEMovieObjectHandle; }
         void SetICEMovieObjectHandle(const CgsResource::ResourceHandle& lrHandle) { mICEMovieObjectHandle = lrHandle; }
     private:
@@ -429,7 +516,15 @@ namespace GameDataIO
             GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_ATTRIBS, lbFailFlag);
         }
     };
-    struct LoadWorldCollisionResponse : public GameDataAssetEvent {};
+    struct LoadWorldCollisionResponse : public GameDataAssetEvent
+    {
+        // DWARF BrnGameDataEvents.h:561: Construct(eventId, poolId, id, failFlag); ARTIST 0x82672A60 stores
+        // queue 0 and asset set 1 (the physics set).
+        void Construct(s32 liEventId, s32 liPoolId, CgsID lId, bool lbFailFlag)
+        {
+            GameDataAssetEvent::Construct(0, liEventId, liPoolId, lId, E_ASSETSET_PHYSICS, lbFailFlag);
+        }
+    };
 
 }
 }

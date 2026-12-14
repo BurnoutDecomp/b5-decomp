@@ -14,11 +14,21 @@ namespace MapFile
     // slots following the 4096-byte streaming buffer at this+0x11.
     struct MinimalMemoryReader : public Reader
     {
-        MinimalMemoryReader();
+        // DWARF CgsMapFileReaderMinimalMemory.h:55 defines it in the class (no .cpp entry); ARTIST
+        // 0x827E5F00 (BrnGameModule::BrnGameModule) inlines exactly the derived vptr and async=true
+        // stores. The remaining fields retain their incoming storage until Prepare.
+        MinimalMemoryReader()
+            : mbAsycronous(true)
+        {
+        }
         virtual void Prepare(const char* lpcMapFileName, StackUnpickBase* lpCallstack);
         virtual void Update();
         virtual const char* GetStackEntryName(s32 liIndex);
-        void SetAsyncronousMode(bool lbAsynchronous);
+        // DWARF CgsMapFileReaderMinimalMemory.h:104: header-inline, no .cpp entry.
+        void SetAsyncronousMode(bool lbAsynchronous)
+        {
+            mbAsycronous = lbAsynchronous;
+        }
 
     protected:
         void ReadRecords();

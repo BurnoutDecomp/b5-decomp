@@ -251,6 +251,19 @@ template <typename Type>
 struct Matrix44Template
 {
     Matrix44Template() {}
+    // DWARF matrix44.h:84 declares the copy constructor and :143 operator= for Matrix44Template<double>
+    // (user-declared, member-wise over the four rows). ARTIST's Camera::Camera 0x823C51D0 copies the
+    // double matrices through it.
+    Matrix44Template(const Matrix44Template& lrOther)
+        : xAxis(lrOther.xAxis), yAxis(lrOther.yAxis), zAxis(lrOther.zAxis), wAxis(lrOther.wAxis) {}
+    Matrix44Template& operator=(const Matrix44Template& lrOther)
+    {
+        xAxis = lrOther.xAxis;
+        yAxis = lrOther.yAxis;
+        zAxis = lrOther.zAxis;
+        wAxis = lrOther.wAxis;
+        return *this;
+    }
     Matrix44Template(const Vector4Template<Type>& lX, const Vector4Template<Type>& lY,
                      const Vector4Template<Type>& lZ, const Vector4Template<Type>& lW)
         : xAxis(lX), yAxis(lY), zAxis(lZ), wAxis(lW) {}

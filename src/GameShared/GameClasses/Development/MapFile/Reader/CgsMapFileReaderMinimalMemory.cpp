@@ -7,18 +7,6 @@ namespace CgsDev
 {
 namespace MapFile
 {
-    // ARTIST827E6028/2C inlines exactly the derived vptr and async=true stores.
-    // The remaining fields retain their incoming storage until Prepare.
-    MinimalMemoryReader::MinimalMemoryReader()
-        : mbAsycronous(true)
-    {
-    }
-
-    void MinimalMemoryReader::SetAsyncronousMode(bool lbAsynchronous)
-    {
-        mbAsycronous = lbAsynchronous;
-    }
-
     // ARTIST828271C8: header reads and gap subtraction retain native uint32
     // arithmetic. A failed open leaves the ten cache heads empty and finished.
     void MinimalMemoryReader::Prepare(const char* lpcMapFileName, StackUnpickBase* lpCallstack)

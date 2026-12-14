@@ -543,7 +543,9 @@ namespace BrnResource
     //            Clear + stage = 2 (still returns false through the tail).
     //   stage 2: return true (complete). stage >= 3 asserts "Invalid resource prepare stage.\n".
     //
+    extern s32 giNativeSchemaVltSize;
     extern u8 gaNativeSchemaVlt[5664];
+    extern s32 giNativeSchemaBinSize;
     extern u8 gaNativeSchemaBin[20352];
 
     // ARTIST82673258: stage requests and both IO-stack lifetimes are per invocation.
@@ -559,8 +561,8 @@ namespace BrnResource
         case 0:
             lpAttribModuleInputBuffer->LockForWrite();
             lpAttribModuleInputBuffer->GetVaultRequestInterface()->RegisterSchema(
-                &mReceiverQueue, gaNativeSchemaVlt, sizeof(gaNativeSchemaVlt),
-                gaNativeSchemaBin, sizeof(gaNativeSchemaBin));
+                &mReceiverQueue, gaNativeSchemaVlt, giNativeSchemaVltSize,
+                gaNativeSchemaBin, giNativeSchemaBinSize);
             lpAttribModuleInputBuffer->UnlockForWrite();
             mReceiverQueue.Clear();
             miResourcePrepareStage = 1;
@@ -3072,204 +3074,145 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
         typedef GameDataIO::SwapInCollisionWorldResponse CollisionSwapInResponse;
     }
 
-    namespace
-    {
-        template <class T>
-        void FillResponse(T& lrResponse, const GameDataEventSlot* lpSlot,
-                          bool lbFail, u32 luType)
-        {
-            lrResponse.miEventId = lpSlot->mEvent.miEventId;
-            lrResponse.mpReceiverQueue = 0;
-            lrResponse.miPoolId = lpSlot->mEvent.miPoolId;
-            lrResponse.mId = lpSlot->mEvent.mId;
-            lrResponse.meType = static_cast<EAssetSet>(luType);
-            lrResponse.mbFailFlag = lbFail;
-        }
-
-        template <class T>
-        void SendPlainResponse(const GameDataEventSlot* lpSlot, s32 liId,
-                               bool lbFail, u32 luType)
-        {
-            T lResponse;
-            FillResponse(lResponse, lpSlot, lbFail, luType);
-            lpSlot->mEvent.mpReceiverQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lResponse), liId, sizeof(lResponse));
-        }
-
-        template <class T>
-        void SendHandleResponse(const GameDataEventSlot* lpSlot, s32 liId,
-                                bool lbFail, u32 luType, const CgsResource::ResourceHandle& lrHandle,
-                                void (T::*lpSetHandle)(const CgsResource::ResourceHandle&))
-        {
-            T lResponse;
-            FillResponse(lResponse, lpSlot, lbFail, luType);
-            (lResponse.*lpSetHandle)(lrHandle);
-            lpSlot->mEvent.mpReceiverQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lResponse), liId, sizeof(lResponse));
-        }
-    }
-
-    void GameDataModule::PostGameDataResponse(const GameDataEventSlot* lpSlot, s32 liResponseId,
-                                              bool lbFailFlag, u32 luTypeLane,
-                                              const void* lpResourceMemory, void* lpSourceEntry)
-    {
-        CgsResource::ResourceHandle lHandle;
-        lHandle.mpResourceMemory = const_cast<void*>(lpResourceMemory);
-        lHandle.mpSourceEntry = static_cast<CgsResource::Entry*>(lpSourceEntry);
-#define POST_HANDLE(Type, Setter) SendHandleResponse<GameDataIO::Type>(lpSlot, liResponseId, lbFailFlag, luTypeLane, lHandle, &GameDataIO::Type::Setter)
-        switch (liResponseId)
-        {
-        case 27:
-        case 50:
-            if (liResponseId == 50 && luTypeLane == E_ASSETSET_SOUND)
-                SendPlainResponse<GameDataIO::GameDataAssetEvent>(lpSlot, liResponseId, lbFailFlag, luTypeLane);
-            else if (liResponseId == 50 && luTypeLane == E_ASSETSET_ATTRIBS)
-                SendPlainResponse<GameDataIO::GetVehicleAttribsResponse>(lpSlot, liResponseId, lbFailFlag, luTypeLane);
-            else if ((liResponseId == 27 ? lpSlot->mEvent.meType : static_cast<EAssetSet>(luTypeLane)) == E_ASSETSET_GRAPHICS)
-                POST_HANDLE(GetVehicleGraphicsResponse, SetVehicleGraphicsObjectHandle);
-            else
-                POST_HANDLE(GetVehiclePhysicsResponse, SetVehiclePhysicsObjectHandle);
-            break;
-        case 28: case 51:
-        {
-            GameDataIO::GetTrafficVehicleGraphicsResponse lResponse;
-            lResponse.Construct(lpSlot->mEvent.miEventId, lpSlot->mEvent.miPoolId,
-                                lpSlot->mEvent.mId, lHandle, lbFailFlag);
-            lpSlot->mEvent.mpReceiverQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lResponse), liResponseId, sizeof(lResponse));
-            break;
-        }
-        case 31: case 56: POST_HANDLE(GetWorldUnitGraphicsResponse, SetWorldUnitGraphicsHandle); break;
-        case 36: case 60: POST_HANDLE(GetWheelGraphicsResponse, SetWheelGraphicsObjectHandle); break;
-        case 54: POST_HANDLE(GetAIDataResponse, SetAIDataHandle); break;
-        case 55: POST_HANDLE(GetTrafficLaneDataResponse, SetTrafficLaneHandle); break;
-        case 58: POST_HANDLE(GetPVSResponse, SetPVSHandle); break;
-        case 61: POST_HANDLE(GetPropPhysicsResponse, SetPropPhysicsObjectHandle); break;
-        case 62: POST_HANDLE(GetPropInstancesResponse, SetPropInstancesObjectHandle); break;
-        case 63: POST_HANDLE(GetPropGraphicsListResponse, SetPropGraphicsListObjectHandle); break;
-        case 65: POST_HANDLE(GetICEMovieResponse, SetICEMovieObjectHandle); break;
-        case 32: SendPlainResponse<GameDataIO::LoadWorldCollisionResponse>(lpSlot, liResponseId, lbFailFlag, luTypeLane); break;
-        case 66: SendPlainResponse<GameDataIO::GetSurfaceListResponse>(lpSlot, liResponseId, lbFailFlag, luTypeLane); break;
-        default: CGS_FAIL("Invalid event type received\n"); break;
-        }
-#undef POST_HANDLE
-    }
-
     // @ 0x82672630 -- a LoadBundle completed: dispatch the paired GET (the resource is now
-    // in its pool) or post the failure back to the requester and free the slot. Cases whose
-    // (log + free; marked deviation -- the X360 keeps the slot through the Get).
+    // in its pool) or post the failure back to the requester and free the slot. DWARF
+    // _compile/BrnResourceUnity.cpp:9337 lists K_NULL_HANDLE (:3116), liSlotIndex (:3120), lpSlot (:3121)
+    // and, per arm, a typed response local (:3134 vehicle, :3150 wheel, :3166 traffic vehicle, :3196
+    // world unit, :3210 world collision, :3228 ICE movie, :3264 swap-in) built from the slot's captured
+    // event; ARTIST holds the null handle in the frame's first 8 bytes (zeroed at entry, 0x82672660).
+    // The arms follow ARTIST's code order (jump table 0x82672698): 27, 36, 28, 29, 30, 31, 32, 33, 38, 34, 35,
+    // 37, 68.
     void GameDataModule::ProcessInternalLoadBundleResponse(
             CgsResource::ResourceIO::InputBuffer* lpResourceInput,
             const CgsResource::Events::LoadBundleResponse* lpResponse)
     {
-        GameDataEventSlot* lpSlot = mGameDataEventSlotPool.GetObject(static_cast<s16>(lpResponse->miEventId));
-        const s32 liSlotIndex = lpResponse->miEventId;
-        const bool lbFailed =
-            (lpResponse->meResult != CgsResource::Events::LoadBundleResponse::E_RESULT_SUCCESS);
+        CgsResource::ResourceHandle K_NULL_HANDLE;
+        K_NULL_HANDLE.Clear();
+        const s32 liSlotIndex = lpResponse->GetEventId();
+        GameDataEventSlot* lpSlot = mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex));
 
         switch (lpSlot->miResponseEventId)
         {
         case 27:   // vehicle
-            if (lbFailed)
-            {
-                PostGameDataResponse(lpSlot, 27, true, 0, 0, 0);
-                mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
-            }
-            else
+            if (lpResponse->meResult == CgsResource::Events::LoadBundleResponse::E_RESULT_SUCCESS)
                 ProcessGetVehicleRequest(lpResourceInput, &lpSlot->mEvent, 50, liSlotIndex);
+            else
+            {
+                GameDataIO::GetVehicleGraphicsResponse lResponse;
+                lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                    lpSlot->mEvent.GetGameDataId(), K_NULL_HANDLE, true);
+                lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 27, sizeof(lResponse));
+                mGameDataEventSlotPool.Push(lpSlot);
+            }
+            break;
+
+        case 36:   // wheel
+            if (lpResponse->meResult == CgsResource::Events::LoadBundleResponse::E_RESULT_SUCCESS)
+                ProcessGetWheelRequest(lpResourceInput, &lpSlot->mEvent, 60, liSlotIndex);
+            else
+            {
+                GameDataIO::GetWheelGraphicsResponse lResponse;
+                lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                    lpSlot->mEvent.GetGameDataId(), K_NULL_HANDLE, true);
+                lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 36, sizeof(lResponse));
+                mGameDataEventSlotPool.Push(lpSlot);
+            }
             break;
 
         case 28:   // traffic vehicle
-            if (lbFailed)
-            {
-                PostGameDataResponse(lpSlot, 28, true, 0, 0, 0);
-                mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
-            }
-            else
+            if (lpResponse->meResult == CgsResource::Events::LoadBundleResponse::E_RESULT_SUCCESS)
                 ProcessGetTrafficVehicleRequest(lpResourceInput, &lpSlot->mEvent, 51, liSlotIndex);
+            else
+            {
+                GameDataIO::GetTrafficVehicleGraphicsResponse lResponse;
+                lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                    lpSlot->mEvent.GetGameDataId(), K_NULL_HANDLE, true);
+                lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 28, sizeof(lResponse));
+                mGameDataEventSlotPool.Push(lpSlot);
+            }
             break;
 
         case 29:   // AI lanes -- hop 2: AI.dat is resident, acquire "WorldMapData"
-            CGS_ASSERT_STREAM_AT(!lbFailed, "Failed to load\n", CGS_ARTIST_FILE, 3238);   // X360 line 3238
+            CGS_ASSERT_STREAM_AT(lpResponse->meResult == CgsResource::Events::LoadBundleResponse::E_RESULT_SUCCESS,
+                "Failed to load\n", CGS_ARTIST_FILE, 3238);
             ProcessGetAILanesRequest(lpResourceInput, &lpSlot->mEvent, 54, liSlotIndex);
             break;
 
         case 30:   // traffic lanes -- hop 2: B5Traffic.bndl is resident, acquire "BaseTraffic"
-            CGS_ASSERT_STREAM_AT(!lbFailed, "Failed to load\n", CGS_ARTIST_FILE, 3245);   // X360 line 3245
+            CGS_ASSERT_STREAM_AT(lpResponse->meResult == CgsResource::Events::LoadBundleResponse::E_RESULT_SUCCESS,
+                "Failed to load\n", CGS_ARTIST_FILE, 3245);
             ProcessGetTrafficLanesRequest(lpResourceInput, &lpSlot->mEvent, 55, liSlotIndex);
             break;
 
         case 31:   // world unit
-            if (lbFailed)
-            {
-                PostGameDataResponse(lpSlot, 31, true, 0, 0, 0);
-                mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
-            }
-            else
+            if (lpResponse->meResult == CgsResource::Events::LoadBundleResponse::E_RESULT_SUCCESS)
                 ProcessGetWorldUnitRequest(lpResourceInput, &lpSlot->mEvent, 56, liSlotIndex);
+            else
+            {
+                GameDataIO::GetWorldUnitGraphicsResponse lResponse;
+                lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                    lpSlot->mEvent.GetGameDataId(), K_NULL_HANDLE, true);
+                lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 31, sizeof(lResponse));
+                mGameDataEventSlotPool.Push(lpSlot);
+            }
             break;
 
         case 32:   // world collision -- loaded is the terminal state (acquire rides the
                    // zone-collision AcquireResourceList protocol, not a GET here)
-            CGS_ASSERT_STREAM_AT(!lbFailed, "Failed to load\n", CGS_ARTIST_FILE, 3268);   // X360 line 3268
+        {
+            CGS_ASSERT_STREAM_AT(lpResponse->meResult == CgsResource::Events::LoadBundleResponse::E_RESULT_SUCCESS,
+                "Failed to load\n", CGS_ARTIST_FILE, 3268);
             ++miCollisionWorldRefCount;
-            PostGameDataResponse(lpSlot, 32, false, 1 /*X360 +0x18 immediate*/, 0, 0);
-            mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
+            GameDataIO::LoadWorldCollisionResponse lResponse;
+            lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                lpSlot->mEvent.GetGameDataId(), false);
+            lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 32, sizeof(lResponse));
+            mGameDataEventSlotPool.Push(lpSlot);
             break;
+        }
 
         case 33:   // PVS
-            CGS_ASSERT_STREAM_AT(!lbFailed, "Failed to load\n", CGS_ARTIST_FILE, 3282);   // X360 line 3282
+            CGS_ASSERT_STREAM_AT(lpResponse->meResult == CgsResource::Events::LoadBundleResponse::E_RESULT_SUCCESS,
+                "Failed to load\n", CGS_ARTIST_FILE, 3282);
             ProcessGetPVSRequest(lpResourceInput, &lpSlot->mEvent, 58, liSlotIndex);
             break;
 
-        case 34:   // prop physics -- hop 2: PROPS/PROPPHYSICS.BUNDLE is resident, acquire
-                   // "PRP_PHYSICS_" (X360 case 0x22 -> ProcessGetPropPhysicsRequest(...,61,...))
-            CGS_ASSERT_STREAM_AT(!lbFailed, "Failed to load\n", CGS_ARTIST_FILE, 3289);   // X360 line 3302
+        case 38:   // ICE movie: the reply record is sent as the frame holds it (ARTIST 0x82672B90: the
+                   // 32 bytes at sp+0x50, nothing stored into them)
+        {
+            CGS_ASSERT_STREAM_AT(lpResponse->meResult == CgsResource::Events::LoadBundleResponse::E_RESULT_SUCCESS,
+                "Failed to load\n", CGS_ARTIST_FILE, 3289);
+            GameDataIO::LoadICEMovieResponse lResponse;
+            lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 38, sizeof(lResponse));
+            if (--lpSlot->miRefCount == 0)
+                mGameDataEventSlotPool.Push(lpSlot);
+            break;
+        }
+
+        case 34:   // prop physics
+            CGS_ASSERT_STREAM_AT(lpResponse->meResult == CgsResource::Events::LoadBundleResponse::E_RESULT_SUCCESS,
+                "Failed to load\n", CGS_ARTIST_FILE, 3302);
             ProcessGetPropPhysicsRequest(lpResourceInput, &lpSlot->mEvent, 61, liSlotIndex);
             break;
 
         case 35:   // prop instances
-            CGS_ASSERT_STREAM_AT(!lbFailed, "Failed to load\n", CGS_ARTIST_FILE, 3302);   // X360 line 3309
+            CGS_ASSERT_STREAM_AT(lpResponse->meResult == CgsResource::Events::LoadBundleResponse::E_RESULT_SUCCESS,
+                "Failed to load\n", CGS_ARTIST_FILE, 3309);
             ProcessGetPropInstancesRequest(lpResourceInput, &lpSlot->mEvent, 62, liSlotIndex);
             break;
 
-        case 36:   // wheel
-            if (lbFailed)
-            {
-                PostGameDataResponse(lpSlot, 36, true, 0, 0, 0);
-                mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
-            }
-            else
-                ProcessGetWheelRequest(lpResourceInput, &lpSlot->mEvent, 60, liSlotIndex);
-            break;
-
         case 37:   // surface list
-            CGS_ASSERT_STREAM_AT(!lbFailed, "Failed to load\n", CGS_ARTIST_FILE, 3309);   // X360 line 3316
+            CGS_ASSERT_STREAM_AT(lpResponse->meResult == CgsResource::Events::LoadBundleResponse::E_RESULT_SUCCESS,
+                "Failed to load\n", CGS_ARTIST_FILE, 3316);
             ProcessGetSurfaceListRequest(lpResourceInput, &lpSlot->mEvent, 66, liSlotIndex);
             break;
 
-        case 38:
-        {
-            CGS_ASSERT_STREAM_AT(!lbFailed, "Failed to load\n", CGS_ARTIST_FILE, 3316);   // X360 line 3289
-            GameDataIO::GameDataAssetEvent lReply;
-            lReply.miEventId = 0;
-            lReply.mpReceiverQueue = 0;
-            lpSlot->mEvent.mpReceiverQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lReply), 38, sizeof(lReply));
-            if (--lpSlot->miRefCount == 0)
-                mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
-            break;
-        }
-
         case 68:   // collision world swap-in reload completed (the validate retry path)
         {
-            CollisionSwapInResponse lReply;
-            lReply.miEventId = lpSlot->mEvent.miEventId;
-            lReply.mpReceiverQueue    = 0;
-            lpSlot->mEvent.mpReceiverQueue->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lReply), 68,
-                static_cast<s32>(sizeof(lReply)));
-            mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
+            GameDataIO::SwapInCollisionWorldResponse lResponse;
+            lResponse.Construct(lpSlot->mEvent.GetEventId());
+            lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 68, sizeof(lResponse));
+            mGameDataEventSlotPool.Push(lpSlot);
             break;
         }
 
@@ -3280,25 +3223,31 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
     }
 
     // @ 0x826736D8 -- an AcquireResource completed: post the resolved handle back to the
-    // requester with the staged response id and free the slot. The AttribSys legs (vehicle
-    // vault register 50/meType 4, vehicle vault unregister 40, surface-list vault register
+    // requester with the staged response id and free the slot. DWARF _compile/BrnResourceUnity.cpp:4159 lists
+    // liSlotIndex (:3300) and lpSlot (:3301) and one typed response local per arm (:3321 vehicle graphics,
+    // :3328 vehicle physics, :3370 traffic vehicle, :3379 wheel, :3388 ICE movie, :3397 prop physics, :3406 prop
+    // instances, :3415 prop graphics list, :3424 AI data, :3433 traffic lanes, :3442 world unit, :3470 PVS), each
+    // built by its Construct from the slot's captured event and the response's handle. The AttribSys legs
+    // (vehicle vault register 50/meType 4, vehicle vault unregister 40, surface-list vault register
     // 66) forward Register/UnregisterVault into the AttribSys module input with THIS
     // module's attrib receiver as the reply target and the event-slot index as the
     // request's miEventId; the slot stays STAGED until the type-3/5 reply completes it
     // (ProcessAttribSysRegisterVaultResponse / ProcessUnregisterVehicleAttribsResponse).
+    // The arms follow ARTIST's code order (jump table 0x82673794): 50, 51, 60, 65, 61, 62, 63, 54, 55, 56, 57,
+    // 66, 58, 40.
     void GameDataModule::ProcessInternalAcquireResponse(
-            CgsResource::ResourceIO::InputBuffer* /*lpResourceInput*/,
+            CgsResource::ResourceIO::InputBuffer* lpResourceInputBuffer,
             const CgsResource::Events::AcquireResourceResponse* lpResponse,
             CgsAttribSys::AttribSysIO::InputBuffer* lpAttribModuleInputBuffer)
     {
         CGS_ASSERT_AT(lpAttribModuleInputBuffer != 0, "lpAttribModuleInputBuffer != NULL", CGS_ARTIST_FILE, 3357);   // X360 line 3357
-        GameDataEventSlot* lpSlot = mGameDataEventSlotPool.GetObject(static_cast<s16>(lpResponse->miEventId));
-        const s32 liSlotIndex = lpResponse->miEventId;
+        const s32 liSlotIndex = lpResponse->GetEventId();
+        GameDataEventSlot* lpSlot = mGameDataEventSlotPool.GetObject(static_cast<s16>(liSlotIndex));
 
         // No reply-to queue captured -> nothing to route; just recycle the slot.
-        if (lpSlot->mEvent.mpReceiverQueue == 0)
+        if (lpSlot->mEvent.GetReceiverQueue() == 0)
         {
-            mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
+            mGameDataEventSlotPool.Push(lpSlot);
             return;
         }
 
@@ -3306,80 +3255,130 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
 
         switch (lpSlot->miResponseEventId)
         {
-        case 40:   // vehicle unload -> AttribSys UnregisterVault (slot stays staged; the
-                   // type-5 reply routes through ProcessUnregisterVehicleAttribsResponse)
-        {
-            CGS_ASSERT_AT(lpSlot->mEvent.meType == E_ASSETSET_ATTRIBS,
-                       "lpSlot->mEvent.GetGameDataType() == E_ASSETSET_ATTRIBS", CGS_ARTIST_FILE, 3542);   // line 3542
-            if (lpSlot->mEvent.meType != E_ASSETSET_ATTRIBS)
-                break;
-            CgsResource::ResourceHandle lHandle;
-            lHandle = lpResponse->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
-            lpAttribModuleInputBuffer->GetVaultRequestInterface()->UnregisterVault(
-                &mAttribSysReceiverQueue, lHandle, liSlotIndex);
-            break;
-        }
-
         case 50:   // vehicle
-            if (lpSlot->mEvent.meType == E_ASSETSET_GRAPHICS ||
-                lpSlot->mEvent.meType == E_ASSETSET_PHYSICS)
+            if (lpSlot->mEvent.GetGameDataType() == E_ASSETSET_GRAPHICS)
             {
-                // Both replies carry a handle; the asset-set lane selects the
-                // graphics or physics response.
-                PostGameDataResponse(lpSlot, 50, false,
-                                     static_cast<u32>(lpSlot->mEvent.meType),
-                                     lpResponse->GetHandle().mpResourceMemory, lpResponse->GetHandle().mpSourceEntry);
-                mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
+                GameDataIO::GetVehicleGraphicsResponse lResponse;
+                lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                    lpSlot->mEvent.GetGameDataId(), lpResponse->GetHandle(), false);
+                lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 50, sizeof(lResponse));
+                mGameDataEventSlotPool.Push(lpSlot);
             }
-            else if (lpSlot->mEvent.meType == E_ASSETSET_ATTRIBS)
+            else if (lpSlot->mEvent.GetGameDataType() == E_ASSETSET_PHYSICS)
             {
-                // X360 (internal_handlers.txt @0x826736D8 case 50/type 4): assert the vault
-                // resource loaded (line 3409, CgsIDUnCompress'd name in the message), pick
-                // the vault type off the "VEH_T" id prefix (prefix match -> RESIDENT 0,
-                // else STREAMED 1), then RegisterVault(queue = the attrib receiver, handle,
-                // miEventId = the slot index, type). Slot stays staged for the type-3 reply.
-                CGS_ASSERT_AT(lpResponse->GetHandle().mpSourceEntry != 0,
-                           "Trying to register handling attrib vault before vault resource has been loaded", CGS_ARTIST_FILE, 3542);   // line 3409
-                char lacResourceName[16];
-                CgsIDUnCompress(lpSlot->mEvent.mId, lacResourceName);
-                lacResourceName[5] = 0;
-                const CgsAttribSys::AttribSysIO::EAttribSysVaultType leVaultType =
-                    (strcmp(lacResourceName, "VEH_T") == 0)
-                        ? CgsAttribSys::AttribSysIO::E_VAULT_TYPE_RESIDENT
-                        : CgsAttribSys::AttribSysIO::E_VAULT_TYPE_STREAMED;
-                CgsResource::ResourceHandle lHandle;
-                lHandle = lpResponse->GetHandle();
-                // DWARF CgsResourceIOEvents.h:816 GetHandle()
+                GameDataIO::GetVehiclePhysicsResponse lResponse;
+                lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                    lpSlot->mEvent.GetGameDataId(), lpResponse->GetHandle(), false);
+                lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 50, sizeof(lResponse));
+                mGameDataEventSlotPool.Push(lpSlot);
+            }
+            else if (lpSlot->mEvent.GetGameDataType() == E_ASSETSET_ATTRIBS)
+            {
+                // ARTIST 0x82673F34..: the vault type is STREAMED unless the resource name starts with "VEH_T"
+                // (RESIDENT). DWARF :3341 leVaultType, :3344 lacUnCompressedId[13], :3347 the assert's stream.
+                CgsAttribSys::AttribSysIO::EAttribSysVaultType leVaultType = CgsAttribSys::AttribSysIO::E_VAULT_TYPE_STREAMED;
+                char lacUnCompressedId[13];
+                CgsIDUnCompress(lpSlot->mEvent.GetGameDataId(), lacUnCompressedId);
+                CGS_ASSERT_STREAM_AT(lpResponse->GetHandle().mpSourceEntry != 0,
+                    "Trying to register handling attrib vault for race car '" << lacUnCompressedId
+                        << "', before vault resource has been loaded", CGS_ARTIST_FILE, 3409);
+                lacUnCompressedId[5] = 0;
+                if (strcmp(lacUnCompressedId, "VEH_T") == 0)
+                    leVaultType = CgsAttribSys::AttribSysIO::E_VAULT_TYPE_RESIDENT;
                 lpAttribModuleInputBuffer->GetVaultRequestInterface()->RegisterVault(
-                    &mAttribSysReceiverQueue, lHandle, liSlotIndex, leVaultType);
+                    &mAttribSysReceiverQueue, lpResponse->GetHandle(), liSlotIndex, leVaultType);
             }
             break;
 
         case 51:   // traffic vehicle
-        case 54:   // AI lanes
-        case 55:   // traffic lanes
-        case 56:   // world unit (the WorldGraphicsStreamer completion)
-        case 60:   // wheel
-        case 63:   // prop graphics list
-        case 65:   // ICE movie
-            PostGameDataResponse(lpSlot, lpSlot->miResponseEventId, false, 0,
-                                 lpResponse->GetHandle().mpResourceMemory, lpResponse->GetHandle().mpSourceEntry);
-            mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
+        {
+            GameDataIO::GetTrafficVehicleGraphicsResponse lResponse;
+            lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                lpSlot->mEvent.GetGameDataId(), lpResponse->GetHandle(), false);
+            lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 51, sizeof(lResponse));
+            mGameDataEventSlotPool.Push(lpSlot);
             break;
+        }
 
-        case 58:   // PVS zone list uses the DATA asset set.
-            PostGameDataResponse(lpSlot, 58, false, E_ASSETSET_DATA,
-                                 lpResponse->GetHandle().mpResourceMemory, lpResponse->GetHandle().mpSourceEntry);
-            mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
+        case 60:   // wheel
+        {
+            GameDataIO::GetWheelGraphicsResponse lResponse;
+            lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                lpSlot->mEvent.GetGameDataId(), lpResponse->GetHandle(), false);
+            lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 60, sizeof(lResponse));
+            mGameDataEventSlotPool.Push(lpSlot);
             break;
+        }
+
+        case 65:   // ICE movie
+        {
+            GameDataIO::GetICEMovieResponse lResponse;
+            lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                lpSlot->mEvent.GetGameDataId(), lpResponse->GetHandle(), false);
+            lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 65, sizeof(lResponse));
+            mGameDataEventSlotPool.Push(lpSlot);
+            break;
+        }
 
         case 61:   // prop physics
-        case 62:   // prop instances
-            PostGameDataResponse(lpSlot, lpSlot->miResponseEventId, false, E_ASSETSET_PHYSICS,
-                                 lpResponse->GetHandle().mpResourceMemory, lpResponse->GetHandle().mpSourceEntry);
-            mGameDataEventSlotPool.PushIndex(mGameDataEventSlotPool.GetObjectIndex(lpSlot));
+        {
+            GameDataIO::GetPropPhysicsResponse lResponse;
+            lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                lpSlot->mEvent.GetGameDataId(), lpResponse->GetHandle(), false);
+            lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 61, sizeof(lResponse));
+            mGameDataEventSlotPool.Push(lpSlot);
             break;
+        }
+
+        case 62:   // prop instances
+        {
+            GameDataIO::GetPropInstancesResponse lResponse;
+            lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                lpSlot->mEvent.GetGameDataId(), lpResponse->GetHandle(), false);
+            lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 62, sizeof(lResponse));
+            mGameDataEventSlotPool.Push(lpSlot);
+            break;
+        }
+
+        case 63:   // prop graphics list
+        {
+            GameDataIO::GetPropGraphicsListResponse lResponse;
+            lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                lpSlot->mEvent.GetGameDataId(), lpResponse->GetHandle(), false);
+            lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 63, sizeof(lResponse));
+            mGameDataEventSlotPool.Push(lpSlot);
+            break;
+        }
+
+        case 54:   // AI lanes
+        {
+            GameDataIO::GetAIDataResponse lResponse;
+            lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                lpSlot->mEvent.GetGameDataId(), lpResponse->GetHandle(), false);
+            lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 54, sizeof(lResponse));
+            mGameDataEventSlotPool.Push(lpSlot);
+            break;
+        }
+
+        case 55:   // traffic lanes
+        {
+            GameDataIO::GetTrafficLaneDataResponse lResponse;
+            lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                lpSlot->mEvent.GetGameDataId(), lpResponse->GetHandle(), false);
+            lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 55, sizeof(lResponse));
+            mGameDataEventSlotPool.Push(lpSlot);
+            break;
+        }
+
+        case 56:   // world unit (the WorldGraphicsStreamer completion)
+        {
+            GameDataIO::GetWorldUnitGraphicsResponse lResponse;
+            lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                lpSlot->mEvent.GetGameDataId(), lpResponse->GetHandle(), false);
+            lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 56, sizeof(lResponse));
+            mGameDataEventSlotPool.Push(lpSlot);
+            break;
+        }
 
         case 57:   // ARTIST reports the unsupported operation without recycling a receiver-backed slot.
             CGS_FAIL_STREAM_AT(
@@ -3392,15 +3391,29 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
                    // resolved handle, miEventId = the slot index, type 0 RESIDENT); the
                    // id-66 reply to the requester is posted by ProcessAttribSysRegister
                    // VaultResponse (@0x82666590) once registration lands. Slot stays staged.
-        {
-            CgsResource::ResourceHandle lHandle;
-            lHandle = lpResponse->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
             lpAttribModuleInputBuffer->GetVaultRequestInterface()->RegisterVault(
-                &mAttribSysReceiverQueue, lHandle, liSlotIndex,
+                &mAttribSysReceiverQueue, lpResponse->GetHandle(), liSlotIndex,
                 CgsAttribSys::AttribSysIO::E_VAULT_TYPE_RESIDENT);
             break;
+
+        case 58:   // PVS zone list uses the DATA asset set.
+        {
+            GameDataIO::GetPVSResponse lResponse;
+            lResponse.Construct(lpSlot->mEvent.GetEventId(), lpSlot->mEvent.GetPoolId(),
+                                lpSlot->mEvent.GetGameDataId(), lpResponse->GetHandle(), false);
+            lpSlot->mEvent.GetReceiverQueue()->AddEvent(&lResponse, 58, sizeof(lResponse));
+            mGameDataEventSlotPool.Push(lpSlot);
+            break;
         }
+
+        case 40:   // vehicle unload -> AttribSys UnregisterVault (slot stays staged; the
+                   // type-5 reply routes through ProcessUnregisterVehicleAttribsResponse)
+            CGS_ASSERT_AT(lpSlot->mEvent.GetGameDataType() == E_ASSETSET_ATTRIBS,
+                       "lpSlot->mEvent.GetGameDataType() == E_ASSETSET_ATTRIBS", CGS_ARTIST_FILE, 3542);   // line 3542
+            if (lpSlot->mEvent.GetGameDataType() == E_ASSETSET_ATTRIBS)
+                lpAttribModuleInputBuffer->GetVaultRequestInterface()->UnregisterVault(
+                    &mAttribSysReceiverQueue, lpResponse->GetHandle(), liSlotIndex);
+            break;
 
         default:
             CGS_FAIL_AT("Invalid event type received\n", CGS_ARTIST_FILE, 3559);   // X360 line 3559
@@ -3573,7 +3586,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
     // asset set to be ATTRIBS (a non-ATTRIBS slot silently returns, slot untouched -- X360
     // `bne cr6 -> epilogue`), then echo the captured request back to the ORIGINAL
     // requester (X360 32-byte build: {miEventId, 0 receiver lane, miPoolId, mId u64,
-    // asset-set lane 4, fail 0} -- PostGameDataResponse's field set with a zeroed handle;
+    // asset-set lane 4, fail 0} -- the typed responses' field set without a handle;
     // the PC struct additionally carries the zeroed handle lanes the X360's 32-byte
     // truncation stops short of) and free the slot.
     void GameDataModule::ProcessAttribSysRegisterVaultResponse(

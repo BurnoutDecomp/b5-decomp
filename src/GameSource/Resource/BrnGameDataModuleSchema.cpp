@@ -2,6 +2,9 @@
 
 namespace BrnResource
 {
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82cd3d84 holds 5664 immediately before the blob and
+    // PrepareAttribSysSchemaResource 0x82673258 reads it from there (lwz at 0x82673378) instead of folding it.
+    s32 giNativeSchemaVltSize = 5664;
     // ARTIST 0x82cd3d88: original executable-baked schema, preserved byte for byte.
     u8 gaNativeSchemaVlt[5664] = {
         0x56, 0x65, 0x72, 0x73, 0x00, 0x00, 0x00, 0x10, 0x87, 0xAC, 0x74, 0xC4, 0x7E, 0x8D, 0xEE, 0xF8,
@@ -360,6 +363,9 @@ namespace BrnResource
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     };
 
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82cd53a8 holds 20352 immediately before the blob (read at
+    // 0x82673370 by PrepareAttribSysSchemaResource).
+    s32 giNativeSchemaBinSize = 20352;
     // ARTIST 0x82cd53ac: original executable-baked schema, preserved byte for byte.
     u8 gaNativeSchemaBin[20352] = {
         0x00, 0x00, 0x00, 0x01, 0x53, 0x74, 0x72, 0x45, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00,
