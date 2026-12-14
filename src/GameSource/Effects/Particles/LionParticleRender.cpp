@@ -342,140 +342,138 @@ U32 LionParticleRender::CreateInternalMaterial(const cParticleMaterial* apMateri
 {
     CGS_ASSERT_AT(apMaterial != 0, "apMaterial != NULL", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 530);
 
-    const U32 luMaterialHash = HashMaterial(apMaterial);
+    const U32 luMaterialHash = HashMaterial(apMaterial);                                   // DWARF :533
     CGS_ASSERT_AT(luMaterialHash != 0, "luMaterialHash != 0", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 534);
 
-    renderengine::BlendStateParameters lParams;
-    DefaultConstructBlendParameters(lParams);
+    // DWARF :537 / :538. ARTIST 0x82280D1C..0x82280D44: the parameters are default-constructed, then the shared standard blend
+    // state (the library's standard entry, dword_83010F20) is read over them with BlendState::GetParameters.
+    const renderengine::RenderTargetState::TargetID lTargetID = renderengine::RenderTargetState::TARGETID_COLOR0;
+    renderengine::BlendState::Parameters params;
 
     CGS_ASSERT_AT(mpRenderer != 0, "mpRenderer != NULL", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 539);
+    CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard->GetParameters(params);
 
     // asm 0x82280D4C..0x82280D90 -- the fixed part, ahead of the switch.
-    u32& lruBlend = lParams.maBlendFactor[0];
-    lParams.mbState16 = 1u;                                   // AlphaTestEnable
-    lParams.muState15 = E_XCMP_GREATER;                       // AlphaFunc
-    lParams.muState17 = 1u;                                   // AlphaRef
-    lParams.mbHasCustomBlendFactors = 1u;
-    SetColourBlendOp(lruBlend, E_XBLENDOP_ADD);               // rlwinm ..., 27, 23
-    SetAlphaDstFactorByte(lruBlend, E_XBLEND_INVSRCALPHA);    // stb r30(=7), var_80
-    SetAlphaSrcFactorAndOp(lruBlend, E_XBLEND_ONE, E_XBLENDOP_ADD);   // rlwinm + insrwi 5,11
+    params.SetOperation(lTargetID, D3DBLENDOP_ADD);
+    params.SetAlphaTestEnable(true);
+    params.SetAlphaTestFunction(D3DCMP_GREATER);
+    params.SetDestinationAlpha(lTargetID, D3DBLEND_INVSRCALPHA);
+    params.SetAlphaTestReference(1u);
+    params.SetOperationAlpha(lTargetID, D3DBLENDOP_ADD);
+    params.SetSourceAlpha(lTargetID, D3DBLEND_ONE);
+    params.SetBlendEnable(true);
 
-    // asm 0x82280D94..0x82280ECC -- the twenty-case blend-mode switch. The case groupings are
-    // the jump table at 0x82280DB0 read out of the image, not IDA's rendering of it: the
-    // "_KEEP" variant of every mode shares its base mode's arm, and eBLEND_SRCDEST_5050 really
-    // does share eBLEND_COPYRGB's (jump-table slot 10 == 0x82280E00), so a 50/50 blend draws
-    // opaque on this build. Modes 20..25 are above the `cmplwi r9, 0x13` bound and fall through
-    // unchanged, as does eBLEND_COPYALPHA, which has no arm of its own.
+    // asm 0x82280D94..0x82280ECC -- the twenty-case blend-mode switch. The case groupings are the jump table at 0x82280DB0
+    // read out of the image: the "_KEEP" variant of every mode shares its base mode's arm, and eBLEND_SRCDEST_5050 shares
+    // eBLEND_COPYRGB's (jump-table slot 10 == 0x82280E00). Modes 20..25 are above the `cmplwi r9, 0x13` bound and fall
+    // through unchanged, as does eBLEND_COPYALPHA, which has no arm of its own.
     switch (apMaterial->mBlendMode)
     {
     case cParticleMaterial::eBLEND_COPYRGB:                    // 0
     case cParticleMaterial::eBLEND_SRCDEST_5050:               // 10
     case cParticleMaterial::eBLEND_COPYRGB_KEEP:               // 13
-        SetColourSrcFactor(lruBlend, E_XBLEND_ONE);
-        SetColourDstFactorByte(lruBlend, E_XBLEND_ZERO);
+        params.SetSource(lTargetID, D3DBLEND_ONE);
+        params.SetDestination(lTargetID, D3DBLEND_ZERO);
         break;
 
     case cParticleMaterial::eBLEND_SRCALPHA:                   // 1
     case cParticleMaterial::eBLEND_SRCALPHA_KEEP:              // 2
-        SetColourSrcFactor(lruBlend, E_XBLEND_SRCALPHA);
-        SetColourDstFactorByte(lruBlend, E_XBLEND_INVSRCALPHA);
+        params.SetSource(lTargetID, D3DBLEND_SRCALPHA);
+        params.SetDestination(lTargetID, D3DBLEND_INVSRCALPHA);
         break;
 
     case cParticleMaterial::eBLEND_DESTALPHA:                  // 4
     case cParticleMaterial::eBLEND_DESTALPHA_KEEP:             // 5
-        SetColourSrcFactor(lruBlend, E_XBLEND_DESTALPHA);
-        SetColourDstFactorByte(lruBlend, E_XBLEND_INVDESTALPHA);
+        params.SetSource(lTargetID, D3DBLEND_DESTALPHA);
+        params.SetDestination(lTargetID, D3DBLEND_INVDESTALPHA);
         break;
 
     case cParticleMaterial::eBLEND_SRCALPHA_ADD:               // 6   -- THE ADDITIVE ONE
     case cParticleMaterial::eBLEND_SRCALPHA_ADD_KEEP:          // 11
-        SetColourSrcFactor(lruBlend, E_XBLEND_SRCALPHA);
-        SetColourDstFactorByte(lruBlend, E_XBLEND_ONE);
+        params.SetSource(lTargetID, D3DBLEND_SRCALPHA);
+        params.SetDestination(lTargetID, D3DBLEND_ONE);
         // asm 0x82280E3C/0x82280E44 -- and the ALPHA half goes ZERO / add / ONE with it.
-        SetAlphaDstFactorByte(lruBlend, E_XBLEND_ONE);
-        SetAlphaSrcFactorAndOp(lruBlend, E_XBLEND_ZERO, E_XBLENDOP_ADD);
+        params.SetDestinationAlpha(lTargetID, D3DBLEND_ONE);
+        params.SetSourceAlpha(lTargetID, D3DBLEND_ZERO);
+        params.SetOperationAlpha(lTargetID, D3DBLENDOP_ADD);
         break;
 
     case cParticleMaterial::eBLEND_DESTALPHA_ADD:              // 7
     case cParticleMaterial::eBLEND_DESTALPHA_ADD_KEEP:         // 12
-        SetColourSrcFactor(lruBlend, E_XBLEND_DESTALPHA);
-        SetColourDstFactorByte(lruBlend, E_XBLEND_ONE);
+        params.SetSource(lTargetID, D3DBLEND_DESTALPHA);
+        params.SetDestination(lTargetID, D3DBLEND_ONE);
         break;
 
     case cParticleMaterial::eBLEND_SRCALPHA_SUB:               // 8
-        SetColourSrcFactor(lruBlend, E_XBLEND_SRCALPHA);
-        SetColourDstFactorByte(lruBlend, E_XBLEND_ONE);
-        SetColourBlendOp(lruBlend, E_XBLENDOP_REVSUBTRACT);
+        params.SetSource(lTargetID, D3DBLEND_SRCALPHA);
+        params.SetDestination(lTargetID, D3DBLEND_ONE);
+        params.SetOperation(lTargetID, D3DBLENDOP_REVSUBTRACT);
         break;
 
     case cParticleMaterial::eBLEND_DESTALPHA_SUB:              // 9
-        SetColourSrcFactor(lruBlend, E_XBLEND_DESTALPHA);
-        SetColourDstFactorByte(lruBlend, E_XBLEND_INVDESTALPHA);
-        SetColourBlendOp(lruBlend, E_XBLENDOP_REVSUBTRACT);
+        params.SetSource(lTargetID, D3DBLEND_DESTALPHA);
+        params.SetDestination(lTargetID, D3DBLEND_INVDESTALPHA);
+        params.SetOperation(lTargetID, D3DBLENDOP_REVSUBTRACT);
         break;
 
     case cParticleMaterial::eBLEND_SRCINVALPHA:                // 14
     case cParticleMaterial::eBLEND_SRCINVALPHA_KEEP:           // 15
-        SetColourSrcFactor(lruBlend, E_XBLEND_INVSRCALPHA);
-        SetColourDstFactorByte(lruBlend, E_XBLEND_SRCALPHA);
+        params.SetSource(lTargetID, D3DBLEND_INVSRCALPHA);
+        params.SetDestination(lTargetID, D3DBLEND_SRCALPHA);
         break;
 
     case cParticleMaterial::eBLEND_DESTINVALPHA:               // 16
     case cParticleMaterial::eBLEND_DESTINVALPHA_KEEP:          // 17
-        SetColourSrcFactor(lruBlend, E_XBLEND_INVDESTALPHA);
-        SetColourDstFactorByte(lruBlend, E_XBLEND_DESTALPHA);
+        params.SetSource(lTargetID, D3DBLEND_INVDESTALPHA);
+        params.SetDestination(lTargetID, D3DBLEND_DESTALPHA);
         break;
 
     case cParticleMaterial::eBLEND_SRCALPHA_LIGHTMAP:          // 18
     case cParticleMaterial::eBLEND_SRCALPHA_LIGHTMAP_KEEP:     // 19
-        SetColourSrcFactor(lruBlend, E_XBLEND_SRCCOLOR);
-        SetColourDstFactorByte(lruBlend, E_XBLEND_DESTCOLOR);
+        params.SetSource(lTargetID, D3DBLEND_SRCCOLOR);
+        params.SetDestination(lTargetID, D3DBLEND_DESTCOLOR);
         break;
 
     default:
         break;
     }
 
-    // asm 0x82280ED0..0x82280F6C -- the alpha-test override. The Lion authoring enum and the
-    // GPU's comparison enum are in different orders, which is what this switch is for.
+    // asm 0x82280ED0..0x82280F6C -- the alpha-test override. The Lion authoring enum and the GPU's comparison enum are in
+    // different orders, which is what this switch is for.
     if ((apMaterial->mFlags & cParticleMaterial::eFLAG_ALPHA_TEST_ENABLE) != 0u)
     {
-        lParams.muState17 = static_cast<u32>(apMaterial->mAlphaTestValue);   // AlphaRef
-        lParams.mbState16 = 1u;                                             // AlphaTestEnable
+        params.SetAlphaTestReference(static_cast<u32>(apMaterial->mAlphaTestValue));
+        params.SetAlphaTestEnable(true);
         switch (apMaterial->mAlphaTestMode)
         {
-        case cParticleMaterial::eALPHATEST_NEVER:    lParams.muState15 = E_XCMP_NEVER;    break;
-        case cParticleMaterial::eALPHATEST_ALWAYS:   lParams.muState15 = E_XCMP_ALWAYS;   break;
-        case cParticleMaterial::eALPHATEST_LESS:     lParams.muState15 = E_XCMP_LESS;     break;
-        case cParticleMaterial::eALPHATEST_LEQUAL:   lParams.muState15 = E_XCMP_LEQUAL;   break;
-        case cParticleMaterial::eALPHATEST_EQUAL:    lParams.muState15 = E_XCMP_EQUAL;    break;
-        case cParticleMaterial::eALPHATEST_GEQUAL:   lParams.muState15 = E_XCMP_GEQUAL;   break;
-        case cParticleMaterial::eALPHATEST_GREATER:  lParams.muState15 = E_XCMP_GREATER;  break;
-        case cParticleMaterial::eALPHATEST_NOTEQUAL: lParams.muState15 = E_XCMP_NOTEQUAL; break;
+        case cParticleMaterial::eALPHATEST_NEVER:    params.SetAlphaTestFunction(D3DCMP_NEVER);        break;
+        case cParticleMaterial::eALPHATEST_ALWAYS:   params.SetAlphaTestFunction(D3DCMP_ALWAYS);       break;
+        case cParticleMaterial::eALPHATEST_LESS:     params.SetAlphaTestFunction(D3DCMP_LESS);         break;
+        case cParticleMaterial::eALPHATEST_LEQUAL:   params.SetAlphaTestFunction(D3DCMP_LESSEQUAL);    break;
+        case cParticleMaterial::eALPHATEST_EQUAL:    params.SetAlphaTestFunction(D3DCMP_EQUAL);        break;
+        case cParticleMaterial::eALPHATEST_GEQUAL:   params.SetAlphaTestFunction(D3DCMP_GREATEREQUAL); break;
+        case cParticleMaterial::eALPHATEST_GREATER:  params.SetAlphaTestFunction(D3DCMP_GREATER);      break;
+        case cParticleMaterial::eALPHATEST_NOTEQUAL: params.SetAlphaTestFunction(D3DCMP_NOTEQUAL);     break;
         default: break;
         }
     }
 
-    // asm 0x82280F70..0x82280FAC -- size it, allocate it, initialise it. The console's
-    // five-slot handle array is the rw resource-handle block BlendState::Initialize reads
-    // slot 0 of; the descriptor is a fixed { 0x4C, 4 }.
-    const rw::ResourceDescriptor descriptor = renderengine::BlendState::GetResourceDescriptor(lParams);
-    rw::Resource resource;
-    resource.m_baseResources[0] = malloc(descriptor.m_baseResourceDescriptors[0].m_size);
-    BrnGraphics::BlendState* const lpBlendState = renderengine::BlendState::Initialize(resource, lParams);
+    // asm 0x82280F70..0x82281000 -- size it, allocate it, initialise it (DWARF :681 / :683 / :684).
+    const rw::ResourceDescriptor resourceDescriptor = renderengine::BlendState::GetResourceDescriptor(params);
+    rw::Resource resource(malloc(resourceDescriptor.m_baseResourceDescriptors[0].m_size));
+    BrnGraphics::BlendState* const lpBlendState = renderengine::BlendState::Initialize(resource, params);
 
-    // asm 0x82280FB0..0x8228105C -- append under the hash. The console packs the pair into one
-    // 64-bit store (`stdx r8, r9, r10` with the hash in the high word and the pointer in the
-    // low word); the two named members are that pair.
-    CGS_ASSERT_STREAM_AT(giNumBlendStates < 256, "Out of space for more blend states",
-                         CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 687);
-    if (giNumBlendStates < 256)
+    // asm 0x82281000..0x8228105C -- append under the hash (DWARF :687 lStrStream, :688 lEntry): the console packs the pair into
+    // one 64-bit store (`stdx r8, r9, r10`, hash high word, pointer low word).
+    CGS_ASSERT_STREAM_AT(giNumBlendStates < KI_LION_MAX_BLEND_STATES, "Out of space for more blend states", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 687);
+    if (giNumBlendStates < KI_LION_MAX_BLEND_STATES)
     {
-        gBlendStateMap[giNumBlendStates].muHash       = luMaterialHash;
-        gBlendStateMap[giNumBlendStates].mpBlendState = lpBlendState;
+        BlendStateMapEntry lEntry;
+        lEntry.muHash = luMaterialHash;
+        lEntry.mpBlendState = lpBlendState;
+        gBlendStateMap[giNumBlendStates] = lEntry;
         ++giNumBlendStates;
     }
-
 
     return luMaterialHash;
 }
