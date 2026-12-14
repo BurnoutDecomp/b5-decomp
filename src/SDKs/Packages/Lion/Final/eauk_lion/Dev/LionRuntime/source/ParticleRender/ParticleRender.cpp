@@ -110,6 +110,16 @@ U32 iParticleRender::GetVertexStride(const cParticleMaterial& arMaterial)
     return static_cast<BrnParticle::LionParticleRender*>(this)->GetVertexStride(arMaterial);
 }
 
+cMatrix iParticleRender::GetCameraMatrix()
+{
+    return static_cast<BrnParticle::LionParticleRender*>(this)->GetCameraMatrix();
+}
+
+const rw::math::vpu::Matrix44& iParticleRender::GetPackedFrustumLrtb() const
+{
+    return static_cast<const BrnParticle::LionParticleRender*>(this)->GetPackedFrustumLrtb();
+}
+
 // ----------------------------------------------------------------------------
 // cParticleRender::Dispatch
 //
@@ -284,20 +294,18 @@ void cParticleRender::_AssertLayout()
 // LionParticleRender::Render -> LionBlendRenderer::RenderSprites / RenderQuads / RenderTilts ->
 // QuadDraw -> the LionBlendVertex writer.
 //
-// ⚠ THE PERFMON BRACKETS ARE NOT REPRODUCED, for this project's standing reason (the same
-// paragraph ParticleModule.cpp carries): nothing on this build calls LionPerfMon::Construct, so
-// every one of the six perfmon id words is 0 and a bracket here would time one
-// shared id -- a diagnostic that reports something other than its name. They are timing only; no
-// behaviour rides on them.
+// The perfmon brackets are in the bytes: cParticleRender::Render starts / stops gLionPerfMon.miLionRender around its
+// loop (DWARF :302, direct StartMonitor / StopMonitor calls), and EmitterRender / EmitterCubeRender carry their own.
 // =================================================================================================
 
-// The cull constants, all three read out of the shipped image rather than chosen:
-//   10000.0  -- the RANGE test is on the SQUARED distance, so this is 100 m.
-//   8.0      -- the cull radius, splatted across all four lanes by a startup initialiser.
-//   -8.0     -- the same 8 metres, behind the eye.
-static const f32 KF_EMITTER_CULL_RANGE_SQ = 10000.0f;
-static const f32 KF_EMITTER_CULL_RADIUS   = 8.0f;
-static const f32 KF_EMITTER_CULL_BEHIND   = -8.0f;
+// DWARF ParticleRender.cpp:46 / :47 (file scope, internal linkage: no `extern` in the dump):
+//   KF_LION_EMITTER_RADIUS -- 8.0, the cull radius. ARTIST reads -8.0 from .rdata (0x820C26C0, `lfs f30` at 0x82914884) for
+//                             the near test, i.e. `-KF_LION_EMITTER_RADIUS`.
+//   KV_LION_EMITTER_RADIUS -- the same value splatted across four lanes by a startup initialiser, ARTIST .data 0x83123740
+//                             (`lvx128 v13, r0, r26` at 0x8291490C).
+// The range test's 10000.0 (0x82005D9C, 100 m squared) is a literal at its use.
+static const f32 KF_LION_EMITTER_RADIUS = 8.0f;
+static const rw::math::vpu::VecFloat KV_LION_EMITTER_RADIUS(KF_LION_EMITTER_RADIUS);
 
 // The simulation run EmitterRender streams through: 32 RenderedParticle and 32 side-array
 // elements (the original locals are `RenderedParticle[32] lParticle` and
@@ -362,70 +370,64 @@ void cParticleRender::Render(EffectsVertexBufferLocked& arVertexBuffer,
                              cParticleEmitterManager& arEmitterManager,
                              const cTime& arTime)
 {
-    BrnParticle::LionParticleRender* const lpRenderer =
-        static_cast<BrnParticle::LionParticleRender*>(mpRenderer);
+    // DWARF ParticleRender.cpp:302: StartMonitor / StopMonitor are direct calls (no PerfMonCpuHelper local in the dump);
+    // ARTIST 0x82914820 / 0x829149D0 load gLionPerfMon's first handle (0x82FAB638, "Render").
+    CgsDev::PerfMonCpu::StartMonitor(gLionPerfMon.miLionRender);
 
-    // --- the camera basis, out of the concrete renderer ---------------------------------------
-    const cMatrix lCameraTransform = lpRenderer->GetCameraMatrix();
+    // --- the camera basis, out of the renderer (DWARF :304 `const cMatrix& lMat`) ----------------
+    const cMatrix& lMat = mpRenderer->GetCameraMatrix();
 
-    mCamPos = lCameraTransform.wa;   // stored at +0x20
-    mCamDir = lCameraTransform.za;   // stored at +0x30
     mParticlesRenderedCount = 0;
-
-    const rw::math::vpu::Matrix44& lrFrustum = lpRenderer->GetPackedFrustumLrtb();
+    mCamPos = lMat.wa;   // stored at +0x20
+    mCamDir = lMat.za;   // stored at +0x30
 
     for (cParticleEmitter* lpEmitter = arEmitterManager.GetpUsed();
          lpEmitter != 0;
          lpEmitter = lpEmitter->GetNextEmitter())
     {
+        // PS3 line table: the CELL_RENDER arm's EmitterCubeRender call (:352) follows the active arm's EmitterRender (:344), and
+        // ARTIST lays the cube block out after the work (0x829149AC).
+        if (!lpEmitter->GetDescriptor()->IsFlagSet(cParticleDescriptor::eDO_CELLRENDER))
+        {
+            if (lpEmitter->IsActive())
+            {
+                // DWARF :320 / :323: the locator row less the camera row of lMat (ARTIST reads the camera row from the
+                // GetCameraMatrix result on the stack, 0x829148C8 / 0x829148D0, not from mCamPos).
+                const cMatrix& lEmitterMatrix = lpEmitter->GetBindings().GetpLocator()->GetMat(arTime);
+                cVector lEmitterDistFromCamera = lEmitterMatrix.GetAxisW() - lMat.GetAxisW();
 
-        if ((lpEmitter->GetDescriptor()->Flags() & cParticleDescriptor::E_FLAG_CELL_RENDER) != 0)
+                // ---- range: |locator - camera|^2 < 100 m squared (10000.0f, ARTIST 0x82005D9C, `lfs f31` at 0x8291488C) ----
+                if (lEmitterDistFromCamera.SquaredLength() < 10000.0f)
+                {
+                    // ---- frustum: the four packed LRTB planes, all four lanes (DWARF :330 .. :337) -------
+                    const rw::math::vpu::Matrix44& lPackedFrustumLrtb = mpRenderer->GetPackedFrustumLrtb();
+                    const rw::math::vpu::Vector3 lEmitterPos(__lvx(&lEmitterMatrix.GetAxisW(), 0));
+                    const rw::math::vpu::Vector4 lResult = lPackedFrustumLrtb.xAxis * lEmitterPos.X() +
+                                                           lPackedFrustumLrtb.yAxis * lEmitterPos.Y() +
+                                                           lPackedFrustumLrtb.zAxis * lEmitterPos.Z();
+                    const rw::math::vpu::Mask4 lResultMask =
+                        rw::math::vpu::CompGreaterThan(lResult + KV_LION_EMITTER_RADIUS, lPackedFrustumLrtb.wAxis);
+                    const rw::math::vpu::MaskScalar lCombinedMask = rw::math::vpu::CompAllTrue(lResultMask);
+
+                    if (lCombinedMask.GetBool())
+                    {
+                        // ---- near: the same 8 m behind the eye (DWARF :341) ------------------------------
+                        const float32_t lfDistanceInFrontOfCamera = mCamDir.Dot(lEmitterDistFromCamera);
+                        if (lfDistanceInFrontOfCamera > -KF_LION_EMITTER_RADIUS)
+                        {
+                            EmitterRender(arVertexBuffer, arBatchArray, lpEmitter, arTime);
+                        }
+                    }
+                }
+            }
+        }
+        else
         {
             EmitterCubeRender(arVertexBuffer, arBatchArray, lpEmitter, arTime);
-            continue;
         }
-
-        if (!lpEmitter->IsActive())
-        {
-            continue;
-        }
-
-        const cMatrix& lMat = lpEmitter->GetBindings().GetpLocator()->GetMat(arTime);
-
-        // ---- range ---------------------------------------------------------------------------
-        const f32 lfDx = lMat.wa.x - mCamPos.x;
-        const f32 lfDy = lMat.wa.y - mCamPos.y;
-        const f32 lfDz = lMat.wa.z - mCamPos.z;
-        const f32 lfRangeSq = lfDx * lfDx + (lfDy * lfDy + lfDz * lfDz);
-        if (lfRangeSq >= KF_EMITTER_CULL_RANGE_SQ)
-        {
-            continue;
-        }
-
-        // ---- frustum (the four packed LRTB planes, all four lanes) -----------------------------
-        const __vector4 lvPosition = __lvx(&lMat.wa, 0);
-        __vector4 lvDistance = __vmulfp(lrFrustum.yAxis.mV, __vspltw(lvPosition, 1));
-        lvDistance = __vmaddfp(lrFrustum.xAxis.mV, __vspltw(lvPosition, 0), lvDistance);
-        lvDistance = __vmaddfp(lrFrustum.zAxis.mV, __vspltw(lvPosition, 2), lvDistance);
-        const cVector lRadius = { KF_EMITTER_CULL_RADIUS, KF_EMITTER_CULL_RADIUS,
-                                  KF_EMITTER_CULL_RADIUS, KF_EMITTER_CULL_RADIUS };
-        lvDistance = __vaddfp(lvDistance, __lvx(&lRadius, 0));
-        const __vector4 lvInside = __vcmpgtfp(lvDistance, lrFrustum.wAxis.mV);
-        if (!(lvInside.u[0] && lvInside.u[1] && lvInside.u[2] && lvInside.u[3]))
-        {
-            continue;
-        }
-
-        // ---- near ------------------------------------------------------------------------------
-        const f32 lfAlongView = mCamDir.x * lfDx + (mCamDir.y * lfDy + mCamDir.z * lfDz);
-        if (lfAlongView <= KF_EMITTER_CULL_BEHIND)
-        {
-            continue;
-        }
-
-        EmitterRender(arVertexBuffer, arBatchArray, lpEmitter, arTime);
     }
 
+    CgsDev::PerfMonCpu::StopMonitor(gLionPerfMon.miLionRender);
 }
 
 // ------------------------------------------------------------------------------------------------

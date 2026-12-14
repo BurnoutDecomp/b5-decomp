@@ -58,6 +58,40 @@ struct cMatrix
     const cVector& GetAxisZ() const { return za; }
     const cVector& GetAxisW() const { return wa; }
 
+    // DWARF Matrix.h / matrix_ps3.inl:61, :96, :132, :360: the four-float axis setters, each a SetX / SetY / SetZ / SetW of the
+    // row's cVector. BrnParticle::LionParticleRender::SetCameraData expands all four (ARTIST 0x82281068..0x82281110).
+    void SetAxisX(const f32 afX, const f32 afY, const f32 afZ, const f32 afW)
+    {
+        xa.SetX(afX);
+        xa.SetY(afY);
+        xa.SetZ(afZ);
+        xa.SetW(afW);
+    }
+
+    void SetAxisY(const f32 afX, const f32 afY, const f32 afZ, const f32 afW)
+    {
+        ya.SetX(afX);
+        ya.SetY(afY);
+        ya.SetZ(afZ);
+        ya.SetW(afW);
+    }
+
+    void SetAxisZ(const f32 afX, const f32 afY, const f32 afZ, const f32 afW)
+    {
+        za.SetX(afX);
+        za.SetY(afY);
+        za.SetZ(afZ);
+        za.SetW(afW);
+    }
+
+    void SetAxisW(const f32 afX, const f32 afY, const f32 afZ, const f32 afW)
+    {
+        wa.SetX(afX);
+        wa.SetY(afY);
+        wa.SetZ(afZ);
+        wa.SetW(afW);
+    }
+
     // ---- the four methods cParticleEmitter::InitialiseParticle @0x829116A8 reaches -------
     // Every one of these is INLINED at its X360 call site (none has an out-of-line body in
     // the image), so the arithmetic below is read out of that call site and de-inlined back

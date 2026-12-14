@@ -1883,11 +1883,14 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
     // that consumes mPos -> mPos1 as a segment, which is what this pair is for.
     // asm 0x8291041C..0x829104C8: a moving particle's ribbon end is the position advanced along the velocity by the build
     // data's orient step (slot 3 lane x, 0.05 s); a stationary one points straight up (unk_82181510 == (0, 1, 0, 0) is
-    // GetVector3_YAxis). DWARF's calls are IsZero(vel, VecFloat(EPSILON)), operator* / operator+ and SetVector3 (the
-    // `vrlimi128` that keeps mPos1's plus lane).
+    // GetVector3_YAxis). DWARF's calls are MagnitudeSquared, VecFloat(EPSILON), the SCALAR IsZero(VecFloat, VecFloat),
+    // operator* / operator+ and SetVector3 (the `vrlimi128` that keeps mPos1's plus lane). The test is `vmsum3fp` (the
+    // squared speed, 0x82910430..0x82910488) followed by the VecFloat IsZero, not the Vector3 overload (sdk lane r70:
+    // the same pair compiles exact in Engine::GetMaxWheelAngularVelocity).
     if (apDes.mShape == 3 || apDes.mShape == 6)
     {
-        if (!rw::math::vpu::IsZero(lSimulatedParticle.mVel.GetVector3(), rw::math::vpu::VecFloat(rw::math::fpu::EPSILON)))
+        if (!rw::math::vpu::IsZero(rw::math::vpu::MagnitudeSquared(lSimulatedParticle.mVel.GetVector3()),
+                                   rw::math::vpu::VecFloat(rw::math::fpu::EPSILON)))
         {
             lRenderedParticle.mPos1.SetVector3(lSimulatedParticle.mPos.GetVector3() +
                                                lSimulatedParticle.mVel.GetVector3() *

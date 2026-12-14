@@ -128,6 +128,29 @@ struct CGS_ALIGN(16) cVector
         SetZ(z + aVec.GetZ());
         return *this;
     }
+    // Vector.h:104 `cVector operator-(cVector) const` (vector_ps3.inl:419, the one local DWARF lists is lResult): the whole-quad
+    // `vsubfp`. cParticleRender::Render 0x829148C8..0x829148DC subtracts the camera row from the locator row this way and
+    // stores the quad to the stack (`stvx128 v13, r0, r11` at 0x829148DC) before reading its lanes as scalars.
+    cVector operator-(cVector aVec) const
+    {
+        cVector lResult;
+        __stvx(__vsubfp(__lvx(this, 0), __lvx(&aVec, 0)), &lResult, 0);
+        return lResult;
+    }
+
+    // Vector.h:128 `FP32 Dot(cVector) const` (vector_ps3.inl:315) and :133 `FP32 SquaredLength() const` (:327): the three-lane
+    // dot product. ARTIST's chain is `fmuls` of the z lanes, `fmadds` of y, `fmadds` of x (0x829148E4..0x829148F4 for
+    // SquaredLength, 0x82914974..0x82914984 for the camera-direction dot of Render's near test), i.e. x * x + (y * y + z * z).
+    f32 Dot(cVector aVec) const
+    {
+        return x * aVec.x + (y * aVec.y + z * aVec.z);
+    }
+
+    f32 SquaredLength() const
+    {
+        return Dot(*this);
+    }
+
     // Vector.h:120 -- the THREE-lane add: `fadds` on x/y/z only (0x8290B268..0x8290B294).
     void Add(cVector arA, cVector arB)
     {

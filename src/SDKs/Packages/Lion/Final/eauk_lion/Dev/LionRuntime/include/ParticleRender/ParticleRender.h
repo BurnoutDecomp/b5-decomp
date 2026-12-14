@@ -130,6 +130,12 @@ public:
     void RenderGroupEnd();
 
     U32 GetVertexStride(const cParticleMaterial& arMaterial);
+
+    // DWARF ParticleRender.h:118 `cMatrix GetCameraMatrix()` and :121 `const Matrix44& GetPackedFrustumLrtb() const`: the same
+    // forwarding stubs (cParticleRender::Render 0x82914834 calls the concrete GetCameraMatrix directly; the frustum read is the
+    // `mpRenderer + 0x120` of 0x82914900..0x82914910).
+    cMatrix GetCameraMatrix();
+    const rw::math::vpu::Matrix44& GetPackedFrustumLrtb() const;
 };
 
 // ----------------------------------------------------------------------------

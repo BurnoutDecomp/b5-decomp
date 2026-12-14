@@ -53,6 +53,26 @@ namespace renderengine
 // reaches element 4 from the array's own anchor (0x82280970 addi 0x82FAB580 / lwz 0x10).
 renderengine::DepthStencilState* gpDepthStencilStates[5] = { 0, 0, 0, 0, 0 };
 
+// The rest of DWARF's file-scope set (LionParticleRender.cpp:47..:53), also in the global namespace; the three `extern`
+// ones have external linkage, the two limits are plain consts.
+//   gBlendStateMap / giNumBlendStates -- the internal-material -> blend-state map CreateInternalMaterial fills and
+//       SetMaterial walks (ARTIST 0x82FAAD80 / 0x82FAB69C).
+//   gVecTextures / giNumTextures -- the acquired-texture table AcquireTexture appends to and FindTexture reads back
+//       (ARTIST 0x82FAC3A0 / 0x82FAB6A0).
+const s32 KI_LION_MAX_BLEND_STATES = 256;
+const s32 KI_LION_MAX_TEXTURES = 256;
+
+struct BlendStateMapEntry
+{
+    u32 muHash;                                  // FNV-1a of the material render bytes
+    BrnGraphics::BlendState* mpBlendState;
+};
+
+s32 giNumBlendStates = 0;
+BlendStateMapEntry gBlendStateMap[KI_LION_MAX_BLEND_STATES];
+s32 giNumTextures = 0;
+CgsResource::SafeResourceHandle<renderengine::Texture> gVecTextures[KI_LION_MAX_TEXTURES];
+
 namespace BrnParticle
 {
 namespace
@@ -62,29 +82,10 @@ namespace
     // build keeps these as .data globals; reproduced here as file-scope state).
     // ------------------------------------------------------------------------
 
-    // The maximum number of textures the particle system can have registered at once
-    // (AcquireTexture asserts on overflow). X360: hard-coded 0x100 compare.
-    const u32 KU_MAX_PARTICLE_TEXTURES = 256;
-
     // The stack matrix array the cVector Render overload (sub_82289158) expands into: 2048
     // bytes at sp+0x60 of a 0x880 frame == 32 cMatrix, the same run cParticleRender::
     // EmitterRender streams with.
     const u32 KU_VECTOR_DRAW_RUN = 32;
-
-    // Acquired-texture table: indexed by AcquireTexture's running counter and read back
-    // by FindTexture once a texture-map hash resolves to an array index (qword_82FAC3A0).
-    CgsResource::SafeResourceHandle<renderengine::Texture> saTextures[KU_MAX_PARTICLE_TEXTURES];
-    s32 siTextureCount = 0;                          // dword_82FAB6A0
-
-    // Internal-material -> blend-state map (qword_82FAAD80). One entry per distinct
-    // material render-state combination; the DWARF names this BlendStateMapEntry.
-    struct BlendStateMapEntry
-    {
-        u32 muHash;                                  // FNV-1a of the material render bytes
-        BrnGraphics::BlendState* mpBlendState;
-    };
-    BlendStateMapEntry saBlendStates[256];           // qword_82FAAD80
-    s32 siMaterialCount = 0;                          // dword_82FAB69C
 
 
     // ⛔⛔ DELETED 2026-09-05 -- THIS WAS A PRIVATE FORK OF SHARED STATE.
@@ -103,7 +104,7 @@ namespace
     // DEPTH BUFFER. On film (BRN_LION_QRES_SHOW=1, scratch/QRES/SHOW/frames/bb_003500.bmp) that is
     // a hard-edged rectangular block carrying the CAR'S OWN SILHOUETTE where the plume should be,
     // with a clean compile, a clean link and nothing in any log. SetMaterial now goes through
-    // shadow::Device::GetSamplerTextureShadow / SetSamplerTextureShadow, i.e. the console's storage.
+    // shadow::Device::SetResource (DWARF's call, header-inline; ARTIST expands it at unit 0), i.e. the console's storage.
 
     // Default render states BeginRendering binds after starting the immediate-mode batch
     // (dword_83010F48 / dword_83010F3C): a default depth-stencil state and a default blend
@@ -288,15 +289,16 @@ U32 LionParticleRender::HashMaterial(const cParticleMaterial* apMaterial)
 // "handle" when an entry with that hash already exists, otherwise 0 (caller then creates
 // a fresh internal material).
 // ----------------------------------------------------------------------------
-U32 LionParticleRender::GetMaterialHandle(U32 auMaterialHash)
+U32 LionParticleRender::GetMaterialHandle(U32 luMaterialHash)
 {
-    CGS_ASSERT_AT(auMaterialHash != 0,
+    CGS_ASSERT_AT(luMaterialHash != 0,
         "luMaterialHash != 0", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 513 /* ARTIST 0x82279D74 */);
 
-    for (s32 liIndex = 0; liIndex < siMaterialCount; ++liIndex)
+    // DWARF :516 `int32_t liBlendStateIndex`.
+    for (s32 liBlendStateIndex = 0; liBlendStateIndex < giNumBlendStates; ++liBlendStateIndex)
     {
-        if (saBlendStates[liIndex].muHash == auMaterialHash)
-            return auMaterialHash;
+        if (gBlendStateMap[liBlendStateIndex].muHash == luMaterialHash)
+            return luMaterialHash;
     }
     return 0;
 }
@@ -311,8 +313,8 @@ U32 LionParticleRender::GetMaterialHandle(U32 auMaterialHash)
 // orphan LionParticleRenderMaterial.cpp this replaces.
 //
 // ⛔⛔ WHY THE ORPHAN HAD TO GO RATHER THAN BE MOUNTED. That file declared
-// `extern BlendStateMapEntry saBlendStates[256]` at GLOBAL scope while this TU owns
-// saBlendStates / siMaterialCount in an ANONYMOUS namespace. Mounting it would have linked --
+// `extern BlendStateMapEntry gBlendStateMap[256]` at GLOBAL scope while this TU owns
+// gBlendStateMap / giNumBlendStates in an ANONYMOUS namespace. Mounting it would have linked --
 // against a DIFFERENT object. CreateInternalMaterial would have filled a table SetMaterial
 // never reads, every material would still have bound no blend state, and the compile gate, the
 // link and the parity check would all have been green. The table and its only two writers
@@ -465,13 +467,13 @@ U32 LionParticleRender::CreateInternalMaterial(const cParticleMaterial* apMateri
     // asm 0x82280FB0..0x8228105C -- append under the hash. The console packs the pair into one
     // 64-bit store (`stdx r8, r9, r10` with the hash in the high word and the pointer in the
     // low word); the two named members are that pair.
-    CGS_ASSERT_STREAM_AT(siMaterialCount < 256, "Out of space for more blend states",
+    CGS_ASSERT_STREAM_AT(giNumBlendStates < 256, "Out of space for more blend states",
                          CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 687);
-    if (siMaterialCount < 256)
+    if (giNumBlendStates < 256)
     {
-        saBlendStates[siMaterialCount].muHash       = luMaterialHash;
-        saBlendStates[siMaterialCount].mpBlendState = lpBlendState;
-        ++siMaterialCount;
+        gBlendStateMap[giNumBlendStates].muHash       = luMaterialHash;
+        gBlendStateMap[giNumBlendStates].mpBlendState = lpBlendState;
+        ++giNumBlendStates;
     }
 
 
@@ -589,7 +591,7 @@ renderengine::Texture* LionParticleRender::FindTexture(U32 auTextureMapHandle) c
     {
         if (lpEntries[uIndex].muHashedLionTextureName == auTextureMapHandle)
         {
-            lpTexture = saTextures[uIndex];
+            lpTexture = gVecTextures[uIndex];
             break;
         }
     }
@@ -614,37 +616,33 @@ void LionParticleRender::SetMaterial(const cParticleMaterial* apMaterial)
     }
 
     CGS_ASSERT_AT(mpCurrentRenderer != 0, "mpCurrentRenderer != NULL", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 392);
-    BrnGraphics::LionBlendRenderer* lpRenderer = mpCurrentRenderer;
+    BrnGraphics::LionBlendRenderer& lRenderer = *mpCurrentRenderer;                       // DWARF :393
 
-    // Resolve + bind the material's texture (only touch the device when it changes).
-    // The cache test and the two stores are the console's own, against the console's own storage
-    // (asm 0x82289744 / 0x82289770 / 0x82289774 -- see the note where the private fork used to be).
-    renderengine::Texture* lpTexture = FindTexture(apMaterial->mTextureHandle);
-    if (shadow::Device::GetSamplerTextureShadow(0u) != static_cast<void*>(lpTexture))
+    // DWARF :395 / :397 and the DWARF call list's shadow::Device::SetResource: ARTIST expands the header-inline binder at unit 0
+    // (0x82289744..0x82289774: the shadow compare, D3DDevice_SetTexture with the 0x80000000 mask, then the two shadow stores).
+    u32 lTextureHandle = apMaterial->mTextureHandle;
+    renderengine::Texture* lpTexture = FindTexture(lTextureHandle);
+    shadow::Device::SetResource(lpTexture, 0);
+
+    // DWARF :421 .. :429: the depth-stencil state from the material's z-test / z-write flag bits (a set flag disables that
+    // test), then the blend state the internal-material map holds for the material handle.
+    const u32 lMaterialFlags = apMaterial->mFlags;
+    u32 luDepthStateIndex = (lMaterialFlags & cParticleMaterial::eFLAG_Z_WRITE_ENABLE ? 0 : 1) +
+                            (lMaterialFlags & cParticleMaterial::eFLAG_Z_TEST_ENABLE ? 0 : 2);
+    lRenderer.SetState(gpDepthStencilStates[luDepthStateIndex]);
+
+    s32 liBlendStateIndex = 0;
+    if (giNumBlendStates > 0)
     {
-        D3DDevice_SetTexture(gpD3DDevice, 0, lpTexture, 0x80000000u);
-        shadow::Device::SetSamplerTextureShadow(0u, static_cast<void*>(lpTexture));
-    }
-
-    // Pick the depth-stencil state from the material's z-test / z-write flag bits (inverted:
-    // a set flag disables that test, selecting the matching pre-built state).
-    const u32 luFlags = apMaterial->mFlags;
-    const u32 luDepthIndex = ((~luFlags >> 5) & 1) + ((~luFlags >> 3) & 2);
-    lpRenderer->SetState(gpDepthStencilStates[luDepthIndex]);
-
-    // Find the internal-material blend state for this material handle and bind it.
-    s32 liIndex = 0;
-    if (siMaterialCount > 0)
-    {
-        while (liIndex < siMaterialCount)
+        while (liBlendStateIndex < giNumBlendStates)
         {
-            if (saBlendStates[liIndex].muHash == apMaterial->mMaterialHandle)
+            if (gBlendStateMap[liBlendStateIndex].muHash == apMaterial->mMaterialHandle)
                 break;
-            ++liIndex;
+            ++liBlendStateIndex;
         }
     }
-    if (liIndex != siMaterialCount)
-        lpRenderer->SetState(saBlendStates[liIndex].mpBlendState);
+    if (liBlendStateIndex != giNumBlendStates)
+        lRenderer.SetState(gBlendStateMap[liBlendStateIndex].mpBlendState);
 }
 
 // ----------------------------------------------------------------------------
@@ -696,12 +694,14 @@ void LionParticleRender::TextureRegister(cParticleMaterial* apMaterial, char* ap
 // LionParticleRender::AcquireTexture (X360 0x82280B60)
 // Append a resolved texture handle to the process-wide acquired-texture table.
 // ----------------------------------------------------------------------------
-void LionParticleRender::AcquireTexture(U32 /*auTextureMapHandle*/,
-                                        CgsResource::SafeResourceHandle<renderengine::Texture> aTexture)
+void LionParticleRender::AcquireTexture(U32 uLionTextureNameHash,
+                                        CgsResource::SafeResourceHandle<renderengine::Texture> lTexture)
 {
-    CGS_ASSERT_AT(siTextureCount < static_cast<s32>(KU_MAX_PARTICLE_TEXTURES), "Too many textures", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 483);
-    saTextures[siTextureCount] = aTexture;
-    ++siTextureCount;
+    // DWARF :483 `CgsDev::StrStream lStrStream` with one `operator<<`: a streamed assert whose text ends in a newline
+    // (ARTIST 0x82280B80..0x82280BF4, message at 0x82011418).
+    CGS_ASSERT_STREAM_AT(giNumTextures < KI_LION_MAX_TEXTURES, "Too many textures\n", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 483);
+    gVecTextures[giNumTextures] = lTexture;
+    ++giNumTextures;
 }
 
 // ----------------------------------------------------------------------------
@@ -806,77 +806,33 @@ void LionParticleRender::Setup()
 {
     using renderengine::DepthStencilState;
 
-    // The four combinations: outer index = depth-test enable, inner index = depth-write enable.
-    s32 liStateIndex = 0;
-    for (u32 luTestPass = 0; luTestPass < 2; ++luTestPass)
+    // The four z-test / z-write combinations (DWARF :449 luZTest, :451 luZWrite; params :454, resourceDescriptor :461, resource
+    // :462 at the innermost depth). SetMaterial indexes the result with the material's two disable bits: slot = 2 * (test
+    // off) + (write off), so luZTest / luZWrite == 0 is the enabled half. SetDepthFunction(LESSEQUAL) is the 3 the constructor
+    // also stores (ARTIST 0x82280A44 `stw r24, 0x50(r1)`, r24 == 3).
+    for (u32 luZTest = 0; luZTest < 2; ++luZTest)
     {
-        for (u32 luWritePass = 0; luWritePass < 2; ++luWritePass)
+        for (u32 luZWrite = 0; luZWrite < 2; ++luZWrite)
         {
-            DepthStencilState::Parameters lParams;
-            lParams.muFunction        = 3;   // leading state word (asm li r24,3)
-            lParams.maState1[0]       = 0;
-            lParams.maState1[1]       = 0;
-            lParams.maState1[2]       = 0;
-            lParams.muState4          = DepthStencilState::E_FUNCTION_ALWAYS;  // 7
-            lParams.maState5[0]       = 0;
-            lParams.maState5[1]       = 0;
-            lParams.maState5[2]       = 0;
-            lParams.muState8          = DepthStencilState::E_FUNCTION_ALWAYS;  // 7
-            lParams.muState9          = 0;
-            lParams.muState10         = 0;
-            lParams.muStencilReadMask = 0xFFFFFFFFu;
-            lParams.muStencilWriteMask= 0xFFFFFFFFu;
-            lParams.muState13         = 0;
-            lParams.muState14         = 0xFFFFFFFFu;
-            lParams.muState15         = 0xFFFFFFFFu;
-            lParams.muState16         = 0;
-            lParams.mbDepthTestEnable = static_cast<u8>(luTestPass == 0);   // (v2 == 0)
-            lParams.mbDepthWriteEnable= static_cast<u8>(luWritePass == 0);  // (i == 0)
-            lParams.mu8Flag2          = 0;
-            lParams.mu8Flag3          = 0;
-            lParams.mu8Flag4          = 0;
-            lParams.mu8Flag5          = 0;
+            DepthStencilState::Parameters params;
+            params.SetDepthEnable(luZTest == 0);
+            params.SetDepthWriteEnable(luZWrite == 0);
+            params.SetDepthFunction(static_cast<DepthStencilState::Function>(D3DCMP_LESSEQUAL));
 
-            const rw::ResourceDescriptor descriptor = DepthStencilState::GetResourceDescriptor(lParams);
-            rw::Resource resource;
-            resource.m_baseResources[0] = mpHeapMalloc->Malloc(descriptor.m_baseResourceDescriptors[0].m_size,
-                descriptor.m_baseResourceDescriptors[0].m_alignment);
-            gpDepthStencilStates[liStateIndex] = DepthStencilState::Initialize(resource, lParams);
-            ++liStateIndex;
+            const rw::ResourceDescriptor resourceDescriptor = DepthStencilState::GetResourceDescriptor(params);
+            rw::Resource resource(mpHeapMalloc->Malloc(resourceDescriptor.m_baseResourceDescriptors[0].m_size,
+                                                       resourceDescriptor.m_baseResourceDescriptors[0].m_alignment));
+            gpDepthStencilStates[luZTest * 2 + luZWrite] = DepthStencilState::Initialize(resource, params);
         }
     }
 
-    // The always-on default state: depth test + write both enabled.
-    DepthStencilState::Parameters lDefault;
-    lDefault.muFunction        = 3;
-    lDefault.maState1[0]       = 0;
-    lDefault.maState1[1]       = 0;
-    lDefault.maState1[2]       = 0;
-    lDefault.muState4          = DepthStencilState::E_FUNCTION_ALWAYS;  // 7
-    lDefault.maState5[0]       = 0;
-    lDefault.maState5[1]       = 0;
-    lDefault.maState5[2]       = 0;
-    lDefault.muState8          = DepthStencilState::E_FUNCTION_ALWAYS;  // 7
-    lDefault.muState9          = 0;
-    lDefault.muState10         = 0;
-    lDefault.muStencilReadMask = 0xFFFFFFFFu;
-    lDefault.muStencilWriteMask= 0xFFFFFFFFu;
-    lDefault.muState13         = 0;
-    lDefault.muState14         = 0xFFFFFFFFu;
-    lDefault.muState15         = 0xFFFFFFFFu;
-    lDefault.muState16         = 0;
-    lDefault.mbDepthTestEnable = 1;
-    lDefault.mbDepthWriteEnable= 1;
-    lDefault.mu8Flag2          = 0;
-    lDefault.mu8Flag3          = 0;
-    lDefault.mu8Flag4          = 0;
-    lDefault.mu8Flag5          = 0;
+    // The always-on default state (DWARF :469 / :472 / :473): the constructor's own depth test + write enable.
+    DepthStencilState::Parameters params;
 
-    const rw::ResourceDescriptor descriptor = DepthStencilState::GetResourceDescriptor(lDefault);
-    rw::Resource resource;
-    resource.m_baseResources[0] = mpHeapMalloc->Malloc(descriptor.m_baseResourceDescriptors[0].m_size,
-        descriptor.m_baseResourceDescriptors[0].m_alignment);
-    gpDepthStencilStates[4] = DepthStencilState::Initialize(resource, lDefault);
+    const rw::ResourceDescriptor resourceDescriptor = DepthStencilState::GetResourceDescriptor(params);
+    rw::Resource resource(mpHeapMalloc->Malloc(resourceDescriptor.m_baseResourceDescriptors[0].m_size,
+                                               resourceDescriptor.m_baseResourceDescriptors[0].m_alignment));
+    gpDepthStencilStates[4] = DepthStencilState::Initialize(resource, params);
 }
 
 // =================================================================================================
@@ -911,37 +867,24 @@ void LionParticleRender::Setup()
 // four planes in one pass against it. Copying it as if it were a transform would still compile
 // and would cull the whole world.
 // ------------------------------------------------------------------------------------------------
-void LionParticleRender::SetCameraData(const rw::math::vpu::Matrix44Affine& arBackMat,
-                                       const rw::math::vpu::Matrix44Affine& arViewMat,
-                                       const rw::math::vpu::Matrix44& arViewProjection,
-                                       const rw::math::vpu::Matrix44& arPackedFrustumLrtb)
+void LionParticleRender::SetCameraData(const rw::math::vpu::Matrix44Affine& lCameraTransform,
+                                       const rw::math::vpu::Matrix44Affine& lView,
+                                       const rw::math::vpu::Matrix44& lViewProj,
+                                       const rw::math::vpu::Matrix44& lPackedFrustumLrtb)
 {
-    // --- half 1: the scalar convert into the Lion cMatrix (asm words 3-40) --------------------
-    mCameraTransform.xa.x = arBackMat.xAxis.mV.x;
-    mCameraTransform.xa.y = arBackMat.xAxis.mV.y;
-    mCameraTransform.xa.z = arBackMat.xAxis.mV.z;
-    mCameraTransform.xa.w = 0.0f;                 // flt_82001CC0
-
-    mCameraTransform.ya.x = arBackMat.yAxis.mV.x;
-    mCameraTransform.ya.y = arBackMat.yAxis.mV.y;
-    mCameraTransform.ya.z = arBackMat.yAxis.mV.z;
-    mCameraTransform.ya.w = 0.0f;
-
-    mCameraTransform.za.x = arBackMat.zAxis.mV.x;
-    mCameraTransform.za.y = arBackMat.zAxis.mV.y;
-    mCameraTransform.za.z = arBackMat.zAxis.mV.z;
-    mCameraTransform.za.w = 0.0f;
-
-    mCameraTransform.wa.x = arBackMat.wAxis.mV.x;
-    mCameraTransform.wa.y = arBackMat.wAxis.mV.y;
-    mCameraTransform.wa.z = arBackMat.wAxis.mV.z;
-    mCameraTransform.wa.w = 1.0f;                 // flt_82001C98
+    // --- half 1: the Lion cMatrix built through DWARF's four-float axis setters (DWARF calls: cMatrix::SetAxisX / Y / Z / W,
+    // each argument a VecFloatRef lane converted to float). The fourth lane is FORCED: 0.0 on the three basis rows
+    // (0x82001CC0) and 1.0 on the translation row (0x82001C98), as ARTIST's `lfs f0, 0x1cc0(r11)` / `0x1c98(r11)` show.
+    mCameraTransform.SetAxisX(lCameraTransform.xAxis.X(), lCameraTransform.xAxis.Y(), lCameraTransform.xAxis.Z(), 0.0f);
+    mCameraTransform.SetAxisY(lCameraTransform.yAxis.X(), lCameraTransform.yAxis.Y(), lCameraTransform.yAxis.Z(), 0.0f);
+    mCameraTransform.SetAxisZ(lCameraTransform.zAxis.X(), lCameraTransform.zAxis.Y(), lCameraTransform.zAxis.Z(), 0.0f);
+    mCameraTransform.SetAxisW(lCameraTransform.wAxis.X(), lCameraTransform.wAxis.Y(), lCameraTransform.wAxis.Z(), 1.0f);
 
     // --- half 2: the four verbatim 64-byte copies (asm words 41-76) ---------------------------
-    mBackMat           = arBackMat;
-    mViewMat           = arViewMat;
-    mViewProjection    = arViewProjection;
-    mPackedFrustumLrtb = arPackedFrustumLrtb;
+    mBackMat           = lCameraTransform;
+    mViewMat           = lView;
+    mViewProjection    = lViewProj;
+    mPackedFrustumLrtb = lPackedFrustumLrtb;
 }
 
 // ------------------------------------------------------------------------------------------------
