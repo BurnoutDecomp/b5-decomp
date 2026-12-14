@@ -67,7 +67,7 @@ CGS_STATIC_ASSERT(offsetof(ProtoAdvtGlobals, g_ref) == 4, "ARTIST advertisement 
 static const s32 ADVT_MEM_ID = 0x70616476;
 static u32 AdvtAddress(const struct sockaddr* address)
 {
-    const volatile u8* p = (const volatile u8*)address;
+    const u8* p = (const u8*)address;
     return ((u32)p[4] << 24) | ((u32)p[5] << 16) | ((u32)p[6] << 8) | p[7];
 }
 static void _ProtoAdvtRequestSeed(ProtoAdvtRefT* ref)
@@ -202,7 +202,7 @@ ProtoAdvtRefT* ProtoAdvtConstruct(s32 maxRecords)
     s32 bytes;
     const u32 zero = 0;
     struct sockaddr_in bindaddr, peeraddr;
-    volatile u8 *localBytes, *destBytes;
+    u8 *localBytes, *destBytes;
     if (g_state.g_ref) { ++g_state.g_count; return g_state.g_ref; }
     ref = (ProtoAdvtRefT*)DirtyMemAlloc(sizeof(*ref), ADVT_MEM_ID, group);
     if (!ref) return 0;
@@ -223,7 +223,7 @@ ProtoAdvtRefT* ProtoAdvtConstruct(s32 maxRecords)
     bindaddr.sin_addr.s_addr = 0;
     memcpy(bindaddr.sin_zero, &zero, sizeof(zero));
     memcpy(bindaddr.sin_zero + sizeof(zero), &zero, sizeof(zero));
-    localBytes = (volatile u8*)&bindaddr;
+    localBytes = (u8*)&bindaddr;
     localBytes[2] = 0x27;
     localBytes[3] = 0x0f;
     SocketBind(socket, (struct sockaddr*)&bindaddr, sizeof(bindaddr));
@@ -233,10 +233,10 @@ ProtoAdvtRefT* ProtoAdvtConstruct(s32 maxRecords)
     peeraddr.sin_family = AF_INET;
     memcpy(peeraddr.sin_zero, &zero, sizeof(zero));
     memcpy(peeraddr.sin_zero + sizeof(zero), &zero, sizeof(zero));
-    destBytes = (volatile u8*)&peeraddr;
+    destBytes = (u8*)&peeraddr;
     destBytes[2] = 0x27;
     destBytes[3] = 0x0f;
-    destBytes[7] = destBytes[6] = destBytes[5] = destBytes[4] = 0xff;
+    destBytes[7] = 0xff; destBytes[6] = 0xff; destBytes[5] = 0xff; destBytes[4] = 0xff;
     memcpy(&ref->destination, &peeraddr, sizeof(peeraddr));
     ref->probePending = 1; ref->socket = socket;
     SocketCallback(socket, 2, 100, ref, _ProtoAdvtCallback);

@@ -10,7 +10,7 @@ SaveCheckTask::SaveCheckTask(RealmcCore::MessageQueue* pMessageQueue,
                              const SaveCheckParams& rParams)
     : XenonRunnableTask(pMessageQueue, pMemcardState, pState)
     , mpGameInfo(pGameInfo)
-    , mParams(rParams.mCount, rParams.mppReqs)
+    , mParams(rParams)
     , miField20(4)
     , miField24(0)
 {

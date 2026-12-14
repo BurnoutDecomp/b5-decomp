@@ -107,12 +107,12 @@ void FreeMemSize(void* lpBlock, u32 luSize)
 // ---------------------------------------------------------------------------
 EA::Allocator::ICoreAllocator* GetMemAllocator(EA::Allocator::ICoreAllocator* pAllocator)
 {
-    if (pAllocator == 0)
+    if (pAllocator != 0)
     {
-        return g_pRealmcAllocator;
+        g_pRealmcAllocator = pAllocator;
+        return pAllocator;
     }
-    g_pRealmcAllocator = pAllocator;
-    return pAllocator;
+    return g_pRealmcAllocator;
 }
 
 // ===========================================================================
@@ -129,7 +129,6 @@ EA::Allocator::ICoreAllocator* GetMemAllocator(EA::Allocator::ICoreAllocator* pA
 // ---------------------------------------------------------------------------
 Message::Message()
 {
-    _InterlockedExchange(reinterpret_cast<volatile long*>(&miRefCount), 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -396,9 +395,9 @@ ResponsePtr* g_pRealmcUnfilteredResponse = 0;
 // inlined RefCount::AddRef), store the message at +4.
 // ---------------------------------------------------------------------------
 MessagePtr::MessagePtr(Message* pMessage)
-    : mpMessage(pMessage)
 {
-    mpMessage->AddRef();
+    pMessage->AddRef();
+    mpMessage = pMessage;
 }
 
 // ---------------------------------------------------------------------------
@@ -409,9 +408,11 @@ MessagePtr::MessagePtr(Message* pMessage)
 // GameCallbackProcessor's ctor); every other copy site inlines the same steps.
 // ---------------------------------------------------------------------------
 MessagePtr::MessagePtr(const MessagePtr& rOther)
-    : mpMessage(rOther.mpMessage)
 {
-    mpMessage->AddRef();
+    // ARTIST loads the held message once (MessageFilter 0x82C45F28) and stores it after the increment (0x82C45F54).
+    Message* pMessage = rOther.mpMessage;
+    pMessage->AddRef();
+    mpMessage = pMessage;
 }
 
 // ---------------------------------------------------------------------------
@@ -571,7 +572,6 @@ ResponsePtr MessageFilter::FilterMessage(const MessagePtr& rMessage)
 IRunnableTask::IRunnableTask(MessageQueue* pMessageQueue, MemcardState* pMemcardState)
     : RefCount(), mpMessageQueue(pMessageQueue), mpMemcardState(pMemcardState)
 {
-    _InterlockedExchange(reinterpret_cast<volatile long*>(&miRefCount), 0);
     AddRef();  // the ctor's trailing atomic increment -> miRefCount = 1
 }
 

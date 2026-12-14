@@ -49,6 +49,7 @@
 // ===========================================================================
 
 #include <cstddef>
+#include <xtl.h>   // _InterlockedExchange (RefCount's constructor)
 #include <coreallocator/icoreallocator_interface.h>
 #include "types.hpp"
 
@@ -114,7 +115,10 @@ namespace RealmcCore
 class RefCount
 {
 public:
-    RefCount() : miRefCount(0) {}
+    // The base constructor zeroes the count with the interrupt-masked lwarx / stwcx. exchange, not a plain store: every
+    // derived constructor (Message 0x82C45F08.., MessageString 0x82C46364, IRunnableTask) shows it right after the
+    // RefCount vtable store and has no store of its own. `long` is the intrinsic's 32-bit operand type (xtl.h).
+    RefCount() { _InterlockedExchange(reinterpret_cast<volatile long*>(&miRefCount), 0); }
 
     // Atomically decrement miRefCount; when it reaches 0, fire the virtual
     // Unreferenced() hook (vtable slot +4). Returns the post-decrement count.

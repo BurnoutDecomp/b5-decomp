@@ -95,14 +95,21 @@ extern "C" void NetCritEnter(NetCritT* crit)
     NetCritT* actual = crit ? crit : &gGlobalCrit;
     if (!NetCritTry(crit))
     {
-        for (;;)
+        // No DWARF covers the Xenon platform file. ARTIST keeps the exchange result in a register that both the
+        // loop-exit test and the retry test read (0x82B29BBC `mr r11,r10` / 0x82B29BC0 `cmpwi cr6,r11,0`), and
+        // lays the loop out once (0x82B29B98..0x82B29BE4): a do / while on that value.
+        LONG locked;
+        do
         {
             EnterCriticalSection(&actual->section);
-            if (!InterlockedExchange(&actual->lock, 1)) break;
-            LeaveCriticalSection(&actual->section);
-            Sleep(1);
-            if (NetCritTry(crit)) return;
-        }
+            locked = InterlockedExchange(&actual->lock, 1);
+            if (locked)
+            {
+                LeaveCriticalSection(&actual->section);
+                Sleep(1);
+                if (NetCritTry(crit)) return;
+            }
+        } while (locked);
         actual->owner = GetCurrentThreadId();
         ++actual->count;
     }

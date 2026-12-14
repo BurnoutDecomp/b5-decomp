@@ -46,5 +46,7 @@ CGS_STATIC_ASSERT((sizeof(SocketStateX360) == 3996), "ARTIST module size");
 extern SocketStateX360* gSocketStateX360;
 // Shared ARTIST 82B2B150 / 82B2B2D8 native socket helpers.
 const sockaddr* SocketMapAddress(sockaddr* output, const sockaddr* input);
-s32 SocketTranslateError(s32 value);
+s32 _XlatError(s32 value);
 s32 SocketTranslateErrorCode(s32 value, s32 error);
+// ARTIST 82B2B380 (DirtySDK's _SocketOpen): wrap or create a native socket and link it.
+extern "C" SocketT* _SocketOpen(SOCKET iSocket, s32 family, s32 type, s32 protocol);

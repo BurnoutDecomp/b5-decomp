@@ -12,27 +12,24 @@ char* ds_strnzcpy(char*, const char*, s32);
 }
 static const s32 SOCKET_MEM_ID = 0x64736f63;
 
-// ARTIST uses byte access for the port and IPv4 fields of public sockaddrs.
-static u16 SocketReadPort(const void* value)
+// The XDK's public sockaddr (sa_family, then sa_data[14] as char): ARTIST reads and writes the port (sa_data[0..1]) and the
+// IPv4 address (sa_data[2..5]) as individual network-order bytes (SocketMapAddress 0x82B2B170..0x82B2B2C4).
+static u16 SocketReadPort(const sockaddr* value)
 {
-    const volatile u8* p = static_cast<const volatile u8*>(value);
-    return static_cast<u16>((u16(p[2]) << 8) | p[3]);
+    return static_cast<u16>((static_cast<u16>(static_cast<u8>(value->sa_data[0])) << 8) | static_cast<u8>(value->sa_data[1]));
 }
-static void SocketWriteAddr(void* value, u32 address)
+static void SocketWriteAddr(sockaddr* value, u32 address)
 {
-    volatile u8* p = static_cast<volatile u8*>(value);
-    p[7] = static_cast<u8>(address);
-    p[6] = static_cast<u8>(address >> 8);
-    p[5] = static_cast<u8>(address >> 16);
-    p[4] = static_cast<u8>(address >> 24);
+    value->sa_data[5] = static_cast<char>(address); address >>= 8;
+    value->sa_data[4] = static_cast<char>(address); address >>= 8;
+    value->sa_data[3] = static_cast<char>(address); address >>= 8;
+    value->sa_data[2] = static_cast<char>(address);
 }
-static void SocketWritePort(void* value, u16 port)
+static void SocketWritePort(sockaddr* value, u32 port)
 {
-    volatile u8* p = static_cast<volatile u8*>(value);
-    p[3] = static_cast<u8>(port);
-    p[2] = static_cast<u8>(port >> 8);
+    value->sa_data[1] = static_cast<char>(port);
+    value->sa_data[0] = static_cast<char>(port >> 8);
 }
-
 // ARTIST82B2AF40: wildcard supported only at the start or end.
 static bool SocketNameMatch(const char* name, const char* pattern)
 {
@@ -72,11 +69,9 @@ static SocketNameMapX360* SocketFindName(SocketStateX360* state, const char* nam
 // ARTIST82B2B150: name remapping precedes the native address/port map.
 const sockaddr* SocketMapAddress(sockaddr* output, const sockaddr* input)
 {
-    const volatile u8* source = reinterpret_cast<const volatile u8*>(input);
-    const u32 a = source[4], b = source[5], c = source[6];
-    const u32 portHi = source[2], portLo = source[3], d = source[7];
-    u32 address = (a << 24) | (b << 16) | (c << 8) | d;
-    const u16 port = static_cast<u16>((portHi << 8) | portLo);
+    u32 address = (static_cast<u32>(static_cast<u8>(input->sa_data[2])) << 24) | (static_cast<u32>(static_cast<u8>(input->sa_data[3])) << 16) |
+                  (static_cast<u32>(static_cast<u8>(input->sa_data[4])) << 8) | static_cast<u8>(input->sa_data[5]);
+    const u32 port = (static_cast<u32>(static_cast<u8>(input->sa_data[0])) << 8) | static_cast<u8>(input->sa_data[1]);
     char text[16];
     SockaddrInGetAddrText(input, text, sizeof(text));
     SocketStateX360* state = gSocketStateX360;
@@ -90,7 +85,7 @@ const sockaddr* SocketMapAddress(sockaddr* output, const sockaddr* input)
     {
         if (map->address == (map->mask & address) && (!map->port || !port || map->port == port))
         {
-            const u16 newPort = map->remapPort ? map->remapPort : port;
+            const u32 newPort = map->remapPort ? map->remapPort : port;
             NetPrintfCode("dirtynetwin: addr remap %s:%d", SocketInAddrGetText(address), port);
             NetPrintfCode(" to %s:%d\n", SocketInAddrGetText(map->remap), newPort);
             memcpy(output, input, 16);
@@ -232,7 +227,7 @@ s32 SocketTranslateErrorCode(s32 value, s32 error)
     default: return -7;
     }
 }
-s32 SocketTranslateError(s32 value)
+s32 _XlatError(s32 value)
 {
     return SocketTranslateErrorCode(value, WSAGetLastError());
 }
@@ -256,7 +251,8 @@ extern "C" s32 SocketControl(SocketT* socket, s32 option, s32 data, void* data2,
     }
     case 0x6e646c79: // ndly
         if (!socket || socket->type != 1) return -1;
-        return SocketTranslateError(setsockopt(socket->socket, 6, 1, reinterpret_cast<const char*>(&data), 4));
+        // winsock's setsockopt takes its option value as `const char*` (xtl.h); the value is SocketControl's `data` argument by address (ARTIST 0x82B2C648).
+        return _XlatError(setsockopt(socket->socket, 6, 1, reinterpret_cast<const char*>(&data), 4));
     case 0x706f6c6c: // poll
     {
         timeval timeout; timeout.tv_sec = data / 1000; timeout.tv_usec = data % 1000;
@@ -301,7 +297,8 @@ extern "C" s32 SocketControl(SocketT* socket, s32 option, s32 data, void* data2,
         NetPrintfCode("dirtynetwin: request to push %d bytes of data discarded (max=%d)\n", data, 1264);
         NetCritLeave(&socket->recvCrit); return -1;
     case 0x72616472: // radr
-        return SocketTranslateError(setsockopt(socket->socket, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&data), 4));
+        // winsock's setsockopt takes its option value as `const char*` (xtl.h); the value is SocketControl's `data` argument by address (ARTIST 0x82B2C648).
+        return _XlatError(setsockopt(socket->socket, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&data), 4));
     case 0x73646362: state->sendCallback = reinterpret_cast<void*>(data2); state->sendRef = data3; return 0; // sdcb
     case 0x76616464: // vadd
         for (u32 i = 0; i < 32; ++i) if (!state->virtualPorts[i]) { state->virtualPorts[i] = static_cast<u16>(data); return 0; }
@@ -338,7 +335,7 @@ extern "C" s32 SocketInfo(SocketT* socket, s32 info, s32 data, void* output, s32
             NetCritEnter(0);
             for (SocketT* item = state->sockets; item; item = item->next)
             {
-                sockaddr_in bound;
+                sockaddr bound;
                 SocketInfo(item, info, 0, &bound, sizeof(bound));
                 if (SocketReadPort(&bound) == data) { result = 0; *static_cast<SocketT**>(output) = item; }
             }
@@ -363,12 +360,11 @@ extern "C" s32 SocketInfo(SocketT* socket, s32 info, s32 data, void* output, s32
         sockaddr* bound = static_cast<sockaddr*>(output);
         if (socket->virtualSocket == 1)
         {
-            volatile u8* bytes = reinterpret_cast<volatile u8*>(bound);
-            bytes[2] = 0; bytes[3] = 0;
+            bound->sa_data[0] = 0; bound->sa_data[1] = 0;
             bound->sa_family = AF_INET;
-            for (s32 i = 4; i < 16; ++i) bytes[i] = 0;
-            bytes[2] = static_cast<u8>(socket->virtualPort >> 8);
-            bytes[3] = static_cast<u8>(socket->virtualPort);
+            for (s32 i = 2; i < 14; ++i) bound->sa_data[i] = 0;
+            bound->sa_data[0] = static_cast<char>(socket->virtualPort >> 8);
+            bound->sa_data[1] = static_cast<char>(socket->virtualPort);
         }
         else getsockname(socket->socket, bound, &length);
         if (socket->type == SOCK_STREAM && SocketReadPort(bound))
@@ -402,7 +398,7 @@ extern "C" s32 SocketInfo(SocketT* socket, s32 info, s32 data, void* output, s32
     if (socket->opened > 0)
     {
         sockaddr peer; s32 peerLength = 16;
-        if (SocketTranslateError(getpeername(socket->socket, &peer, &peerLength)) == -2)
+        if (_XlatError(getpeername(socket->socket, &peer, &peerLength)) == -2)
         {
             NetPrintfCode("dirtynetwin: connection closed\n"); socket->opened = -1;
         }

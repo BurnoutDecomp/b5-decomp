@@ -331,15 +331,13 @@ static s32 CommUDPSocketCallback(SocketT*, s32, void*)
 static void CommUDPSetAddress(sockaddr* output, u32 address, u16 port)
 {
     memset(output, 0, 16); output->sa_family = AF_INET;
-    volatile u8* p = reinterpret_cast<volatile u8*>(output);
-    p[3] = static_cast<u8>(port); p[2] = static_cast<u8>(port >> 8);
-    p[7] = static_cast<u8>(address); p[6] = static_cast<u8>(address >> 8);
-    p[5] = static_cast<u8>(address >> 16); p[4] = static_cast<u8>(address >> 24);
+    output->sa_data[1] = static_cast<char>(port); output->sa_data[0] = static_cast<char>(port >> 8);
+    output->sa_data[5] = static_cast<char>(address); output->sa_data[4] = static_cast<char>(address >> 8);
+    output->sa_data[3] = static_cast<char>(address >> 16); output->sa_data[2] = static_cast<char>(address >> 24);
 }
 static u16 CommUDPPort(const sockaddr* address)
 {
-    const volatile u8* p = reinterpret_cast<const volatile u8*>(address);
-    return static_cast<u16>((u16(p[2]) << 8) | p[3]);
+    return static_cast<u16>((u16(static_cast<u8>(address->sa_data[0])) << 8) | static_cast<u8>(address->sa_data[1]));
 }
 static void CommUDPResetRings(CommUDPRef* ref)
 {
@@ -465,8 +463,7 @@ extern "C" s32 CommUDPSend(CommRef* common, const void* data, s32 length, u32 fl
         if (flags & 2)
         {
             memcpy(&broadcast, &ref->peer, 16);
-            volatile u8* p = reinterpret_cast<volatile u8*>(&broadcast);
-            p[7] = p[6] = p[5] = p[4] = 0xff;
+            broadcast.sa_data[5] = broadcast.sa_data[4] = broadcast.sa_data[3] = broadcast.sa_data[2] = static_cast<char>(0xff);
             target = &broadcast;
         }
         CommUDPSendPacket(ref, packet, target, tick);
@@ -494,9 +491,9 @@ extern "C" s32 CommUDPSend(CommRef* common, const void* data, s32 length, u32 fl
 // ARTIST82B3DF00: update host/peer identity from a native handshake.
 static void CommUDPRememberPeer(CommUDPRef* ref, const sockaddr* from)
 {
-    const volatile u8* p = reinterpret_cast<const volatile u8*>(from);
-    ref->common.peerip = (u32(p[4]) << 24) | (u32(p[5]) << 16) | (u32(p[6]) << 8) | p[7];
-    ref->common.peerport = static_cast<u16>((u16(p[2]) << 8) | p[3]);
+    ref->common.peerip = (u32(static_cast<u8>(from->sa_data[2])) << 24) | (u32(static_cast<u8>(from->sa_data[3])) << 16) |
+                         (u32(static_cast<u8>(from->sa_data[4])) << 8) | static_cast<u8>(from->sa_data[5]);
+    ref->common.peerport = CommUDPPort(from);
     sockaddr bound;
     SocketInfo(ref->socket, 0x62696e64, 0, &bound, 16);
     ref->common.hostip = SocketGetLocalAddr();
@@ -518,8 +515,9 @@ static void CommUDPHandleControl(CommUDPRef* ref, CommUDPPacket* packet, const s
     if (packet->sequence == 1 || packet->sequence == 5)
     {
         CommUDPRememberPeer(ref, from);
-        const volatile u8* p = reinterpret_cast<const volatile u8*>(&ref->peer);
-        u32 address = (u32(p[4]) << 24) | (u32(p[5]) << 16) | (u32(p[6]) << 8) | p[7];
+        const sockaddr* peer = &ref->peer;
+        u32 address = (u32(static_cast<u8>(peer->sa_data[2])) << 24) | (u32(static_cast<u8>(peer->sa_data[3])) << 16) |
+                      (u32(static_cast<u8>(peer->sa_data[4])) << 8) | static_cast<u8>(peer->sa_data[5]);
         NetPrintfCode("commudp: sending CONN packet to %s:%d connident=0x%08x\n", SocketInAddrGetText(address), CommUDPPort(&ref->peer), ref->connectionId);
         CommUDPPacket reply; reply.length = 0; reply.sequence = 2; reply.ack = ref->connectionId;
         CommUDPSendPacket(ref, &reply, &ref->peer, tick);
@@ -595,13 +593,13 @@ static const char* const gCommUDPPacketNames[6] = {
 };
 static u32 CommUDPAddress(const sockaddr* address)
 {
-    const volatile u8* p = reinterpret_cast<const volatile u8*>(address);
-    return (u32(p[4]) << 24) | (u32(p[5]) << 16) | (u32(p[6]) << 8) | p[7];
+    return (u32(static_cast<u8>(address->sa_data[2])) << 24) | (u32(static_cast<u8>(address->sa_data[3])) << 16) |
+           (u32(static_cast<u8>(address->sa_data[4])) << 8) | static_cast<u8>(address->sa_data[5]);
 }
 static u32 CommUDPTimestamp(const sockaddr* address)
 {
-    const volatile u8* p = reinterpret_cast<const volatile u8*>(address);
-    return (u32(p[8]) << 24) | (u32(p[9]) << 16) | (u32(p[10]) << 8) | p[11];
+    return (u32(static_cast<u8>(address->sa_data[6])) << 24) | (u32(static_cast<u8>(address->sa_data[7])) << 16) |
+           (u32(static_cast<u8>(address->sa_data[8])) << 8) | static_cast<u8>(address->sa_data[9]);
 }
 
 extern "C" s32 CommUDPPumpNative(u32 tick)

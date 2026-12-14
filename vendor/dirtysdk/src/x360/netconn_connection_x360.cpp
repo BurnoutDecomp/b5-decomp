@@ -209,18 +209,18 @@ extern "C" s32 NetConnConnect(const NetConfigRecT* /*pConfig*/, const char* pOpt
     pState->iUpstream = pState->iRtt - 1;
     pState->iDownstream = pState->iRtt - 1;
     if (pState->bAddressReady == 0) return -1;
-    s32 iService;
+    u32 iService;
     if ((pOption == 0) || (strstr(pOption, "dev") != 0)) iService = 0x45410000;
     else if (strstr(pOption, "prod") != 0) iService = 0x45410004;
     else iService = strtol(pOption, 0, 16);
     pState->aServices[0].dwServiceID = iService;
-    if (iService != 0)
+    if (iService == 0)
     {
-        pState->iConnectionState = 2;
-        return 1;
+        NetPrintfCode("netconnxenon: invalid serviceID '%s' passed to NetConnConnect()\n", pOption);
+        return -2;
     }
-    NetPrintfCode("netconnxenon: invalid serviceID '%s' passed to NetConnConnect()\n", pOption);
-    return -2;
+    pState->iConnectionState = 2;
+    return 1;
 }
 
 extern "C" s32 NetConnDisconnect(void)

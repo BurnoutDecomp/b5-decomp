@@ -51,6 +51,29 @@ SaveCheckParams::SaveCheckParams(s32 nCount, SaveReq* const* paSources)
 }
 
 // ---------------------------------------------------------------------------
+// SaveCheckParams::SaveCheckParams(const SaveCheckParams&) @ 0x82B51ED8
+//
+// The same sequence as the (count, sources) constructor, reading the count and each source slot from rOther
+// (0x82B51EF0 `lwz r11,0(r28)`; each slot is re-read through rOther.mppReqs at 0x82B51F48).
+// ---------------------------------------------------------------------------
+SaveCheckParams::SaveCheckParams(const SaveCheckParams& rOther)
+{
+    mCount  = rOther.mCount;
+    mppReqs = 0;
+    if (rOther.mCount)
+    {
+        mppReqs = static_cast<SaveReq**>(RealmcCore::AllocateMem(
+            "SaveReq array", sizeof(SaveReq*) * static_cast<std::size_t>(rOther.mCount)));
+    }
+
+    for (s32 i = 0; i < mCount; ++i)
+    {
+        void* pMem = RealmcCore::AllocateMem("SaveReq", sizeof(SaveReq));
+        mppReqs[i] = pMem ? new (pMem) SaveReq(*rOther.mppReqs[i]) : 0;
+    }
+}
+
+// ---------------------------------------------------------------------------
 // SaveCheckParams::~SaveCheckParams @ 0x82B51F88
 //
 //   loop while ( i < mCount ):

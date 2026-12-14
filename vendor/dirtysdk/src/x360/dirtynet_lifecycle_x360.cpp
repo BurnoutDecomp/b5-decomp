@@ -201,24 +201,30 @@ static s32 _SocketClose(SocketT* socket, u32 closeSocket)
     return 0;
 }
 
-// ARTIST82B2BBF0 and 82B2BD20: create/link a real native socket and
-// expose the close operation used by the same worker-owned list.
-extern "C" SocketT* SocketOpen(s32 family, s32 type, s32 protocol)
+// ARTIST 82B2B380: DirtySDK's _SocketOpen (DecFIGS dirtynetps3.c:331; its X360 form takes no iOpened). With an invalid
+// socket it creates one first, then links the record into the module's list. ARTIST expands it into SocketOpen
+// (82B2BBF0) and calls it from SocketAccept (82B2BF60).
+extern "C" SocketT* _SocketOpen(SOCKET iSocket, s32 family, s32 type, s32 protocol)
 {
     SocketStateX360* state = gSocketStateX360;
     u_long enabled = 1;
-    SOCKET nativeSocket = socket(family, type, protocol);
-    if (static_cast<s32>(nativeSocket) == static_cast<s32>(INVALID_SOCKET))
+    if (static_cast<s32>(iSocket) == static_cast<s32>(INVALID_SOCKET))
     {
-        NetPrintfCode("dirtynetwin: error %d creating socket\n", WSAGetLastError());
-        return 0;
+        iSocket = socket(family, type, protocol);
+        if (static_cast<s32>(iSocket) == static_cast<s32>(INVALID_SOCKET))
+        {
+            NetPrintfCode("dirtynetwin: error %d creating socket\n", WSAGetLastError());
+            return 0;
+        }
     }
     SocketT* entry = static_cast<SocketT*>(DirtyMemAlloc(sizeof(*entry), SOCKET_MEM_ID, state->memGroup));
     memset(entry, 0, sizeof(*entry));
-    entry->socket = nativeSocket;
-    ioctlsocket(nativeSocket, FIONBIO, &enabled);
+    entry->socket = iSocket;
+    ioctlsocket(iSocket, FIONBIO, &enabled);
+    // winsock's setsockopt takes the option value as `const char*` (xtl.h); ARTIST passes the address of the same
+    // u_long `enabled` it used for ioctlsocket (0x82B2B41C stores it at 0x50(r1), 0x82B2B448 reuses it).
     if (type == SOCK_DGRAM && protocol != 254)
-        setsockopt(nativeSocket, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&enabled), 4);
+        setsockopt(iSocket, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&enabled), 4);
     entry->family = family;
     entry->type = type;
     entry->protocol = protocol;
@@ -231,6 +237,11 @@ extern "C" SocketT* SocketOpen(s32 family, s32 type, s32 protocol)
     state->sockets = entry;
     NetCritLeave(0);
     return entry;
+}
+
+extern "C" SocketT* SocketOpen(s32 family, s32 type, s32 protocol)
+{
+    return _SocketOpen(INVALID_SOCKET, family, type, protocol);
 }
 
 extern "C" s32 SocketClose(SocketT* socket)

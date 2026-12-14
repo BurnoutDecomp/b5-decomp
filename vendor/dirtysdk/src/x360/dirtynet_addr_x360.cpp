@@ -5,20 +5,20 @@
 #include <xtl.h>
 #include <string.h>
 
-// Public XDK sockaddr is only two-byte aligned. ARTIST addresses are
-// assembled and stored as individual network-order bytes.
-static u32 SocketReadAddress(const void* value)
+// The XDK's public sockaddr (sa_family, then sa_data[14] as char) is only two-byte aligned. ARTIST reads and writes
+// the port (sa_data[0..1]) and the IPv4 address (sa_data[2..5]) as individual network-order bytes
+// (SocketHost 0x82B2D0C0..0x82B2D124, SocketGetLocalAddr 0x82B2D274..0x82B2D29C).
+static u32 SocketReadAddress(const sockaddr* value)
 {
-    const volatile u8* p = static_cast<const volatile u8*>(value);
-    return (u32(p[4]) << 24) | (u32(p[5]) << 16) | (u32(p[6]) << 8) | p[7];
+    return (u32(static_cast<u8>(value->sa_data[2])) << 24) | (u32(static_cast<u8>(value->sa_data[3])) << 16) |
+           (u32(static_cast<u8>(value->sa_data[4])) << 8) | static_cast<u8>(value->sa_data[5]);
 }
-static void SocketWriteAddress(void* value, u32 address)
+static void SocketWriteAddress(sockaddr* value, u32 address)
 {
-    volatile u8* p = static_cast<volatile u8*>(value);
-    p[7] = static_cast<u8>(address);
-    p[6] = static_cast<u8>(address >> 8);
-    p[5] = static_cast<u8>(address >> 16);
-    p[4] = static_cast<u8>(address >> 24);
+    value->sa_data[5] = static_cast<char>(address); address >>= 8;
+    value->sa_data[4] = static_cast<char>(address); address >>= 8;
+    value->sa_data[3] = static_cast<char>(address); address >>= 8;
+    value->sa_data[2] = static_cast<char>(address);
 }
 
 extern "C" s32 SocketHost(sockaddr* host, s32 hostLength, const sockaddr* dest, s32 destLength)
@@ -28,32 +28,33 @@ extern "C" s32 SocketHost(sockaddr* host, s32 hostLength, const sockaddr* dest, 
         NetPrintfCode("sockethost: len mismatch\n");
         return -1;
     }
-    if (dest->sa_family != AF_INET)
+    if (dest->sa_family == AF_INET)
     {
-        memset(host, 0, hostLength);
-        return -3;
+        memcpy(host, dest, hostLength);
+        SocketWriteAddress(host, 0);
+        XNADDR address;
+        if ((XNetGetTitleXnAddr(&address) & 0x60) != 0)
+        {
+            const u32 ip = (u32(address.ina.S_un.S_un_b.s_b1) << 24) | (u32(address.ina.S_un.S_un_b.s_b2) << 16) |
+                           (u32(address.ina.S_un.S_un_b.s_b3) << 8) | address.ina.S_un.S_un_b.s_b4;
+            SocketWriteAddress(host, ip);
+            return 0;
+        }
+        return -2;
     }
-    memcpy(host, dest, hostLength);
-    SocketWriteAddress(host, 0);
-    XNADDR address;
-    if ((XNetGetTitleXnAddr(&address) & 0x60) == 0) return -2;
-    const volatile u8* source = reinterpret_cast<const volatile u8*>(&address.ina);
-    const u32 ip = (u32(source[0]) << 24) | (u32(source[1]) << 16) | (u32(source[2]) << 8) | source[3];
-    SocketWriteAddress(host, ip);
-    return 0;
+    memset(host, 0, hostLength);
+    return -3;
 }
 
 extern "C" u32 SocketGetLocalAddr()
 {
-    sockaddr_in destination;
-    sockaddr_in host;
+    sockaddr destination;
+    sockaddr host;
     memset(&destination, 0, sizeof(destination));
     memset(&host, 0, sizeof(host));
-    destination.sin_family = AF_INET;
-    volatile u8* bytes = reinterpret_cast<volatile u8*>(&destination);
-    bytes[2] = 0; bytes[3] = 79;
+    destination.sa_family = AF_INET;
+    destination.sa_data[0] = 0; destination.sa_data[1] = 79;
     SocketWriteAddress(&destination, 0xC0A80101);
-    SocketHost(reinterpret_cast<sockaddr*>(&host), sizeof(host),
-               reinterpret_cast<const sockaddr*>(&destination), sizeof(destination));
+    SocketHost(&host, sizeof(host), &destination, sizeof(destination));
     return SocketReadAddress(&host);
 }

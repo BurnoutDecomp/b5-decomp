@@ -5,40 +5,48 @@
 #include <string.h>
 
 static const s32 SOCKET_MEM_ID = 0x64736f63;
+// The XDK's public sockaddr (sa_family, then sa_data[14] as char): the port sits in sa_data[0..1], the IPv4 address in
+// sa_data[2..5] and DirtySDK's time stamp in sa_data[6..9], all network order; ARTIST reads and writes them byte by byte
+// (SocketBind 0x82B2BD38..0x82B2BDA4, SocketRecvfrom 0x82B2C144..0x82B2C15C).
 static u32 SocketAddressBytes(const sockaddr* address)
 {
-    const volatile u8* p = reinterpret_cast<const volatile u8*>(address);
-    const u32 a = p[4], c = p[6], d = p[7], b = p[5];
-    return (a << 24) | (b << 16) | (c << 8) | d;
+    return (static_cast<u32>(static_cast<u8>(address->sa_data[2])) << 24) | (static_cast<u32>(static_cast<u8>(address->sa_data[3])) << 16) |
+           (static_cast<u32>(static_cast<u8>(address->sa_data[4])) << 8) | static_cast<u8>(address->sa_data[5]);
 }
 static u16 SocketPortBytes(const sockaddr* address)
 {
-    const volatile u8* p = reinterpret_cast<const volatile u8*>(address);
-    return static_cast<u16>((u16(p[2]) << 8) | p[3]);
+    return static_cast<u16>((static_cast<u16>(static_cast<u8>(address->sa_data[0])) << 8) | static_cast<u8>(address->sa_data[1]));
 }
 static void SocketStoreAddress(sockaddr* address, u32 value)
 {
-    volatile u8* p = reinterpret_cast<volatile u8*>(address);
-    p[7] = static_cast<u8>(value); p[6] = static_cast<u8>(value >> 8);
-    p[5] = static_cast<u8>(value >> 16); p[4] = static_cast<u8>(value >> 24);
+    address->sa_data[5] = static_cast<char>(value); value >>= 8;
+    address->sa_data[4] = static_cast<char>(value); value >>= 8;
+    address->sa_data[3] = static_cast<char>(value); value >>= 8;
+    address->sa_data[2] = static_cast<char>(value);
 }
 static void SocketStoreTimestamp(sockaddr* address, u32 value)
 {
-    volatile u8* p = reinterpret_cast<volatile u8*>(address);
-    p[11] = static_cast<u8>(value); p[10] = static_cast<u8>(value >> 8);
-    p[9] = static_cast<u8>(value >> 16); p[8] = static_cast<u8>(value >> 24);
+    address->sa_data[9] = static_cast<char>(value); value >>= 8;
+    address->sa_data[8] = static_cast<char>(value); value >>= 8;
+    address->sa_data[7] = static_cast<char>(value); value >>= 8;
+    address->sa_data[6] = static_cast<char>(value);
 }
-
 // ARTIST82B2BD28: optional local bind override and virtual-port lookup.
 extern "C" s32 SocketBind(SocketT* entry, const sockaddr* address, s32 length)
 {
     SocketStateX360* state = gSocketStateX360;
     sockaddr overridden;
-    if (!SocketAddressBytes(address) && state->reservedF54)
+    // No DWARF covers the Xenon platform file. ARTIST loads the override address once, inside the test
+    // (0x82B2BD70 `lwz r31,0xf54(r28)`), and keeps it in a register across the memcpy (0x82B2BD88 shifts it).
+    if (!SocketAddressBytes(address))
     {
-        memcpy(&overridden, address, 16);
-        SocketStoreAddress(&overridden, state->reservedF54);
-        address = &overridden;
+        u32 uBindAddr = state->reservedF54;
+        if (uBindAddr)
+        {
+            memcpy(&overridden, address, 16);
+            address = &overridden;
+            SocketStoreAddress(&overridden, uBindAddr);
+        }
     }
     if (entry->type == SOCK_DGRAM)
     {
@@ -60,7 +68,7 @@ extern "C" s32 SocketBind(SocketT* entry, const sockaddr* address, s32 length)
             }
         }
     }
-    s32 result = SocketTranslateError(bind(entry->socket, address, length));
+    s32 result = _XlatError(bind(entry->socket, address, length));
     if (!result && (entry->type == SOCK_DGRAM || entry->type == 3)) WSASetEvent(state->recvEvent);
     return result;
 }
@@ -74,41 +82,31 @@ extern "C" s32 SocketConnect(SocketT* entry, const sockaddr* address, s32 length
     entry->opened = 0;
     s32 result = SocketBind(entry, &local, 16);
     if (result < 0 && result != -11) return result;
-    sockaddr mapped;
-    const sockaddr* destination = SocketMapAddress(&mapped, address);
-    result = SocketTranslateError(connect(entry->socket, destination, length));
+    const sockaddr* destination = SocketMapAddress(&local, address);
+    result = _XlatError(connect(entry->socket, destination, length));
     if (!result && (entry->type == SOCK_DGRAM || entry->type == 3)) WSASetEvent(state->recvEvent);
     return result;
 }
 
 extern "C" s32 SocketListen(SocketT* entry, s32 backlog)
 {
-    return SocketTranslateError(listen(entry->socket, backlog)); // ARTIST82B2BF38
+    return _XlatError(listen(entry->socket, backlog)); // ARTIST82B2BF38
 }
 
-// ARTIST82B2B380: wrap an accepted XDK handle in the native 0x5A4 record.
-static SocketT* SocketWrapAccepted(SOCKET nativeSocket, s32 family, s32 type, s32 protocol)
-{
-    SocketStateX360* state = gSocketStateX360;
-    SocketT* entry = static_cast<SocketT*>(DirtyMemAlloc(sizeof(*entry), SOCKET_MEM_ID, state->memGroup));
-    memset(entry, 0, sizeof(*entry));
-    entry->socket = nativeSocket;
-    u_long enabled = 1;
-    ioctlsocket(nativeSocket, FIONBIO, &enabled);
-    if (type == SOCK_DGRAM && protocol != 254)
-        setsockopt(nativeSocket, SOL_SOCKET, SO_BROADCAST, reinterpret_cast<const char*>(&enabled), 4);
-    entry->family = family; entry->type = type; entry->protocol = protocol;
-    entry->overlapped.hEvent = WSACreateEvent();
-    NetCritInit(&entry->recvCrit, "recvthread");
-    NetCritEnter(0); entry->next = state->sockets; state->sockets = entry; NetCritLeave(0);
-    return entry;
-}
+// ARTIST 82B2BF60. DecFIGS dirtynetps3.c:1381 names the locals iIncoming and pOpen (the PS3 platform file; the Xenon
+// body is read from the asm): `li r30,0` is pOpen, the two early failures return a literal 0 (0x82B2BF88) and the
+// family test guards the accept (0x82B2BFA8), whose result is wrapped by _SocketOpen (0x82B2BFC8).
 extern "C" SocketT* SocketAccept(SocketT* entry, sockaddr* address, s32* length)
 {
-    if (entry->socket == INVALID_SOCKET || (address && static_cast<u32>(*length) < 16)) return 0;
-    if (entry->family != AF_INET) return 0;
-    SOCKET accepted = accept(entry->socket, address, length);
-    return accepted == INVALID_SOCKET ? 0 : SocketWrapAccepted(accepted, entry->family, entry->type, entry->protocol);
+    SocketT* pOpen = 0;
+    if (entry->socket == INVALID_SOCKET) return 0;
+    if (address && static_cast<u32>(*length) < 16) return 0;
+    if (entry->family == AF_INET)
+    {
+        SOCKET iIncoming = accept(entry->socket, address, length);
+        if (iIncoming != INVALID_SOCKET) pOpen = _SocketOpen(iIncoming, entry->family, entry->type, entry->protocol);
+    }
+    return pOpen;
 }
 
 // ARTIST82B2BFF0: callback intercepts only when it returns a positive count.
@@ -127,14 +125,14 @@ extern "C" s32 SocketSendto(SocketT* entry, const char* data, s32 length, s32 fl
     if (entry->socket == INVALID_SOCKET) return -11;
     if (entry->type == 3) return 0;
     s32 result;
-    if (destination)
+    if (!destination) result = send(entry->socket, data, length, 0);
+    else
     {
         sockaddr mapped;
         const sockaddr* actual = SocketMapAddress(&mapped, destination);
         result = sendto(entry->socket, data, length, 0, actual, destLength);
     }
-    else result = send(entry->socket, data, length, 0);
-    return SocketTranslateError(result);
+    return _XlatError(result);
 }
 
 // ARTIST82B2C0C0, an export hole: stream uses direct XDK receive while

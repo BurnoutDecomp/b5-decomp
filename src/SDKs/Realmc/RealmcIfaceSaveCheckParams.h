@@ -45,6 +45,10 @@ public:
     //                 allocation stores a null pointer.
     SaveCheckParams(s32 nCount, SaveReq* const* paSources);
 
+    // @ 0x82B51ED8 (unnamed in ARTIST; SaveCheckTask's constructor 0x82B55F80 calls it at 0x82B55FB4 with the source
+    //                 record) -- the same walk as above over rOther's mCount / mppReqs.
+    SaveCheckParams(const SaveCheckParams& rOther);
+
     // @ 0x82B51F88 -- free each non-null SaveReq (356 bytes) then free the
     //                 SaveReq* array (4*mCount bytes) when present.
     ~SaveCheckParams();
