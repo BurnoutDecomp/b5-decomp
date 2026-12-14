@@ -30,6 +30,16 @@ MessageQueue::MessageQueue()
 }
 
 // ---------------------------------------------------------------------------
+// MessageQueue::~MessageQueue @ 0x82C46FD0
+//
+// The members' own destructors run in reverse declaration order (Condition +0x50, Mutex +0x20, the response list
+// +0x0C, the message list +0x00).
+// ---------------------------------------------------------------------------
+MessageQueue::~MessageQueue()
+{
+}
+
+// ---------------------------------------------------------------------------
 // MessageQueue::Initialize
 //
 //   if (!mbInitialized) {

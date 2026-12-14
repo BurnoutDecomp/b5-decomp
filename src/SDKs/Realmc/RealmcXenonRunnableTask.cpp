@@ -48,11 +48,17 @@ int XenonRunnableTask::VerifyActiveCard()
     // CardExists reads the active block's leading device-id word (mCardData at
     // State+0x08; its first word is maCurrent.DeviceID -- the X360 passes
     // mpState+8 as the device-id pointer).
-    if (!XenonUtil::CardExists(&mpState->mCardData.maCurrent.DeviceID))
-        return 0;
-
-    mpState->mCardData = CardData::Empty();
-    return 7;
+    // No DWARF covers the library. ARTIST copies mpState (this+0x10) into a callee-saved register before
+    // CardData::Empty() (0x82B57720 `lwz r31,0x10(r31)`) and addresses mCardData through it after the call
+    // (0x82B5772C `addi r3,r31,8`); a re-read of the member after the call would reload it, so the original held
+    // the state pointer in a local (the same shape as SetAutosaveTask::Execute 0x82B56DA0).
+    if (XenonUtil::CardExists(&mpState->mCardData.maCurrent.DeviceID))
+    {
+        XenonUtil::State* lpState = mpState;
+        lpState->mCardData = CardData::Empty();
+        return 7;
+    }
+    return 0;
 }
 
 static const char16_t* GetDeviceFriendlyName(const CardDataBlock& rBlock)

@@ -9,7 +9,7 @@
 #include <string.h>
 
 extern "C" s32 SocketCreate(s32 iPriority);
-extern "C" s32 SocketDestroy(s32 iFlags);
+extern "C" void SocketDestroy(u32 iFlags);
 extern "C" u32 NetTick(void);
 extern "C" const char* DirtyErrGetName(u32 uError);
 extern "C" void NetConnIdleShutdown(void);

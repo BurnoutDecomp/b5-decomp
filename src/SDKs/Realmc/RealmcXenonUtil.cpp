@@ -138,7 +138,15 @@ int XenonUtil::CardResultToCardStatus(u32 luResult, const State* lpState)
             return 0;
         case 2:                              // card removed / not present
         case 14:                             // cancelled
-            return lpState->mbDeviceMounted ? 8 : 7;
+        {
+            // No DWARF covers the library. ARTIST loads the unmounted status first and overwrites it (0x82B53B14 `li r3,7`,
+            // `cmplwi`, `beqlr`, 0x82B53B20 `li r3,8`): a status that is assigned, not a returned ternary (which is
+            // computed branch-free with cntlzw).
+            int liStatus = 7;
+            if (lpState->mbDeviceMounted)
+                liStatus = 8;
+            return liStatus;
+        }
         case 6:
             return 4;
         case 7:                              // wrong device

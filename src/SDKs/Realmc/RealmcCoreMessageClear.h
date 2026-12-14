@@ -29,10 +29,9 @@ public:
     //                       +0x44 slot.
     void Apply(RealmcCore::IMessageProcessor* pProcessor) ;
 
-    // The deleting destructor restores the vtable and frees the object through
-    // the Realmc backend with its size (the class operator delete).
-    ~MessageClear()  {}
-
+    // No user-declared destructor: the implicit one stores no vtable before it
+    // calls the base destructor (ARTIST 0x82B554D4); the deleting form frees the
+    // object through the Realmc backend with its size (the class operator delete).
     static void operator delete(void* lpBlock, size_t luSize)
     {
         RealmcCore::FreeMemSize(lpBlock, static_cast<u32>(luSize));

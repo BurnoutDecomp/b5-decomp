@@ -260,7 +260,7 @@ void MessageList::DoClear()
     {
         MessageListNode* pCur = static_cast<MessageListNode*>(pNode);
         pNode = pNode->mpNext;                              // advance before free
-        pCur->maValue.~MessagePtr();
+        pCur->maValue.MessagePtr::~MessagePtr();   // ARTIST 0x82C4679C calls the destructor directly (no vtable load)
         g_pRealmcAllocator->Free(pCur, sizeof(MessageListNode));
     }
 }
@@ -280,7 +280,7 @@ void MessageList::DoErase(MessageListNode* pNode)
 {
     pNode->mpPrev->mpNext = pNode->mpNext;
     pNode->mpNext->mpPrev = pNode->mpPrev;
-    pNode->maValue.~MessagePtr();
+    pNode->maValue.MessagePtr::~MessagePtr();   // direct, as in DoClear (ARTIST 0x82C46140)
     g_pRealmcAllocator->Free(pNode, sizeof(MessageListNode));
 }
 

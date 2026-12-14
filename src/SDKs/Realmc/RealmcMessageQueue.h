@@ -65,6 +65,10 @@ public:
     // the wait timeout to 6000ms.
     MessageQueue();
 
+    // @0x82C46FD0 -- out of line in ARTIST (MemcardInterfaceImpl's destructor calls it, 0x82B52D68): the condition,
+    //                the mutex, the response list and the message list are destroyed in reverse order.
+    ~MessageQueue();
+
     // One-shot init: when not already initialised, latch the wait timeout (when
     // iTimeoutMs >= 0), Init the condition and mutex from intra-process
     // parameters, and mark initialised. Returns 0.

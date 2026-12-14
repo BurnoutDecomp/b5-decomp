@@ -287,12 +287,15 @@ extern "C" s32 SocketCreate(s32 priority)
     return reinterpret_cast<s32>(state->lsp);
 }
 
-extern "C" s32 SocketDestroy(s32 flags)
+// DecFIGS dirtynetps3.c:301 `extern void SocketDestroy(uint32_t uFlags)`: ARTIST's body returns nothing (no result
+// register is set on any path) and tests the flags word unsigned (0x82B2D224 `cmplwi cr6,r29,0`).
+extern "C" void SocketDestroy(u32 flags)
 {
     SocketStateX360* state = gSocketStateX360;
-    if (!state)
+    if (state == NULL)
     {
-        return NetPrintfCode("dirtynetpc: SocketDestroy() called while module is not active\n");
+        NetPrintfCode("dirtynetpc: SocketDestroy() called while module is not active\n");
+        return;
     }
     NetPrintfCode("dirtynetpc: shutting down\n");
     NetIdleDel(_SocketIdle, state);
@@ -308,5 +311,5 @@ extern "C" s32 SocketDestroy(s32 flags)
     DirtyMemFree(state, SOCKET_MEM_ID, state->memGroup);
     gSocketStateX360 = 0;
     NetLibDestroy();
-    return flags ? 0 : WSACleanup();
+    if (flags == 0) WSACleanup();
 }

@@ -73,7 +73,7 @@ CardData& CardData::operator=(const CardData& rOther)
 // ---------------------------------------------------------------------------
 bool CardData::operator==(const CardData& rOther) const
 {
-    return rOther.maCurrent.DeviceID == maCurrent.DeviceID;
+    return maCurrent.DeviceID == rOther.maCurrent.DeviceID;
 }
 
 // ---------------------------------------------------------------------------
@@ -85,7 +85,7 @@ bool CardData::operator==(const CardData& rOther) const
 // ---------------------------------------------------------------------------
 bool CardData::operator!=(const CardData& rOther) const
 {
-    return rOther.maCurrent.DeviceID != maCurrent.DeviceID;
+    return maCurrent.DeviceID != rOther.maCurrent.DeviceID;
 }
 
 // ---------------------------------------------------------------------------

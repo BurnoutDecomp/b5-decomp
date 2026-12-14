@@ -181,6 +181,9 @@ public:
         mSentinel.mpPrev = &mSentinel;
     }
 
+    // eastl::list's destructor clears the list (inlined into ~MessageQueue, ARTIST 0x82C46FFC, which then calls DoClear).
+    ~MessageList() { DoClear(); }
+
     bool empty() const { return mSentinel.mpNext == &mSentinel; }
 
     // The first node (only meaningful when the list is not empty).
@@ -247,6 +250,9 @@ public:
         mSentinel.mpNext = &mSentinel;
         mSentinel.mpPrev = &mSentinel;
     }
+
+    // eastl::list's destructor clears the list (inlined into ~MessageQueue, ARTIST 0x82C46FF4..0x82C46FF8).
+    ~ResponseList() { DoClear(); }
 
     bool empty() const { return mSentinel.mpNext == &mSentinel; }
 
