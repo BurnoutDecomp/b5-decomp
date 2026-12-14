@@ -61,7 +61,6 @@ namespace BrnGui
 {
     namespace
     {
-        typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // (Both UpdateSetupState arms build the GuiEventShowHideSatNav record {E_MAPTYPE_GPS(1), 0.0f, false}:
         // `stw r30(=1)` at payload+0, `stfs flt_82001CC0(=0.0f)` at payload+4, `stb r29(=0)` at payload+8,
@@ -1161,8 +1160,6 @@ namespace BrnGui
     namespace
     {
 
-        typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
-
         // The 24-byte road-rule bring-up record { 8, 327, 16 } + a zeroed 8-byte tail.
         // X360 @0x82480460..0x82480490: `li r11,8 -> var_70`, `li r11,0x147 -> var_6C`,
         // `li r11,0x10 -> var_68`, `std r23(==0) -> var_60`, size 0x18, channel 0x28.
@@ -1247,8 +1244,7 @@ namespace BrnGui
         // The pumps read without consuming; the state clears its in-queue at frame end
         // (`lwz r3, 0x18(r29)` == mpInGuiEventQueue, @0x824819F8).
         // ARTIST 0x824819F8..0x824819FC reads the pointer and calls Clear with no null test.
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-        lpInQueue->Clear();
+        mpInGuiEventQueue->Clear();
 
         CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miHudStateUpdate);
     }
@@ -2125,14 +2121,17 @@ namespace BrnGui
             case 379:   // the HUD transin / transout pair (player engine state)
             {
                 // DWARF cpp:1142; ARTIST 0x8247F674 reads the engine state at 0(r29).
+                // The compares are written constant-first, as the assert's own text is (ARTIST 0x8247F688 message
+                // "( GuiPlayerEngineEvent::E_ENGINE_OFF == lpEngineChange->meNewEngineState ) || ..."); the
+                // XDK then keeps ARTIST's branch to the reloaded test (0x8247F67C -> 0x8247F6A0).
                 const GuiPlayerEngineEvent* lpEngineChange = reinterpret_cast<const GuiPlayerEngineEvent*>(lpEvent);
                 GuiEventShowHideSatNav lShowHideSatNav;   // :1143
-                CGS_ASSERT_AT(lpEngineChange->meNewEngineState == GuiPlayerEngineEvent::E_ENGINE_OFF ||
-                              lpEngineChange->meNewEngineState == GuiPlayerEngineEvent::E_ENGINE_ON,
+                CGS_ASSERT_AT(GuiPlayerEngineEvent::E_ENGINE_OFF == lpEngineChange->meNewEngineState ||
+                              GuiPlayerEngineEvent::E_ENGINE_ON == lpEngineChange->meNewEngineState,
                               "( GuiPlayerEngineEvent::E_ENGINE_OFF == lpEngineChange->meNewEngineState )"
                               " || ( GuiPlayerEngineEvent::E_ENGINE_ON == lpEngineChange->meNewEngineState )",
                               CGS_ARTIST_FILE, 1159);   // cpp:1159
-                if (lpEngineChange->meNewEngineState == GuiPlayerEngineEvent::E_ENGINE_OFF)
+                if (GuiPlayerEngineEvent::E_ENGINE_OFF == lpEngineChange->meNewEngineState)
                 {
                     mGeneralTransitionComponentApt.Run("transout");
                     mGeneralTransitionComponentFlapt.Run("transout");
@@ -2145,7 +2144,7 @@ namespace BrnGui
                     mpStateInterface->OutputViewState(lShowHideSatNav);
                     mpStateInterface->OutputInternalState(lShowHideSatNav);
                 }
-                else if (lpEngineChange->meNewEngineState == GuiPlayerEngineEvent::E_ENGINE_ON)
+                else if (GuiPlayerEngineEvent::E_ENGINE_ON == lpEngineChange->meNewEngineState)
                 {
                     mGeneralTransitionComponentApt.Run("transin");
                     mGeneralTransitionComponentFlapt.Run("transin");

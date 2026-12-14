@@ -26,7 +26,6 @@
 #include <xboxmath.h>
 namespace BrnGui {
 namespace {
-    typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
     #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnCrashedStuntHudState.cpp"
 }
 const s32 CrashedStuntHudState::maiEventToObserve[12] =
@@ -115,7 +114,7 @@ void CrashedStuntHudState::Update()
         break;
     }
     UpdatePermenant();
-    reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->Clear();
+    mpInGuiEventQueue->Clear();
 }
 
 // ARTIST 0x8247D918 / 0x82475890.

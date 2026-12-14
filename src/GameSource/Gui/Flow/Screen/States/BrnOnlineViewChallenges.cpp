@@ -200,13 +200,10 @@ void OnlineViewChallenges::Update()
     // DWARF locals cpp:131..:133; the queue is reached through mpInGuiEventQueue at each use (ARTIST
     // reloads `lwz r3,0x18(r23)` before GetFirstEvent, GetNextEvent and Clear) and the three locals
     // are not initialised (no stores before 0x824AED14).
-    typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
     const CgsModule::Event* lpEvent;
     s32 liEventSize;
-    s32 liEventId;
-    for (liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetFirstEvent(&lpEvent, &liEventSize);
-         lpEvent;
-         liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+    s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+    while (lpEvent != 0)
     {
         switch (liEventId)
         {
@@ -228,8 +225,10 @@ void OnlineViewChallenges::Update()
             }
             break;
         }
+
+        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
-    reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->Clear();
+    mpInGuiEventQueue->Clear();
     CheckForCompletedLoads();
     mChallengeToggle.Update();
     mChallengeListComponent.Update();

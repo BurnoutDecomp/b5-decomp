@@ -240,7 +240,6 @@ namespace BrnGui
     namespace
     {
         // ---- the state in-queue (CgsGui::State::mpInGuiEventQueue's real instantiation) ---
-        typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // ---- AddEvent channels (the out-queue selector word) ---------------------------
 
@@ -389,7 +388,6 @@ namespace BrnGui
     {
         // The state in-queue (CgsGui::State::mpInGuiEventQueue's real instantiation -- the
         // base holds it as the incomplete InputBuffer::GuiEventQueue alias).
-        typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // The GuiCache handoff event: id 64, maiEventToObserve[5]. Its payload is the bare
         // cache pointer (the queue delivers header-stripped payloads).
@@ -798,7 +796,6 @@ namespace BrnGui
     namespace
     {
         // ---- the state in-queue (CgsGui::State::mpInGuiEventQueue's real instantiation) ---
-        typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // ---- AddEvent channels (the out-queue selector word) ---------------------------
 
@@ -1359,7 +1356,6 @@ namespace BrnGui
     namespace
     {
         // The state in-queue concrete type (GuiEventQueue is its pointer-only face).
-        typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // The apt movie the screen plays, and its level.
         // KI_APT_MOVIE_LEVEL is declared above in this translation unit.
@@ -1782,7 +1778,7 @@ namespace BrnGui
         }
 
         UpdatePermanent();
-        reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->Clear();
+        mpInGuiEventQueue->Clear();
     }
 }
 

@@ -69,7 +69,6 @@ namespace BrnGui
         const s32 KI_AXIS_ID_B = 2;
 
         // The state's in-event queue (CgsGui::State +0x18).
-        typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // [DIAG] NOT IN THE X360 BINARY -- BRN_ACCTMAN_DIAG=1.
     }
@@ -229,7 +228,7 @@ namespace BrnGui
         // @0x824E0218, UNCONDITIONAL -- the queue is emptied even on the LEAVING arm that
         // skipped UpdatePermanent, so nothing this frame's state ignored survives into the
         // next one.
-        reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->Clear();
+        mpInGuiEventQueue->Clear();
     }
 
     // ---- UpdateInitSetup @0x824C1A58 -----------------------------------------------

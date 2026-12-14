@@ -120,7 +120,6 @@ namespace BrnGui
         // The state's in-event queue (CgsGui::State +0x18) is the DWARF
         // InputBuffer::GuiEventQueue, an incomplete alias for the concrete queue
         // instantiation the X360 walks (`VariableEventQueue<18432,16>`).
-        typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
         // The event-64 payload view (the queue delivers the header-stripped payload; the
         // member name is the X360 assert's).
@@ -351,7 +350,7 @@ namespace BrnGui
             UpdatePermanent();
         }
 
-        reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->Clear();
+        mpInGuiEventQueue->Clear();
     }
 
     // ---- UpdateInitSetup @ 0x824C1B58 ----------------------------------------------

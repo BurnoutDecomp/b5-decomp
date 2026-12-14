@@ -75,7 +75,9 @@ namespace BrnGui
         // DWARF h:115, in the class: ARTIST reads the byte in place (FBurnMainHudState
         // 0x8247C27C `lbz r4,0x5299(r31)` == +0x5178 + 0x121).
         bool IsShowingStartHint() { return mbShowingStartHint; }
-        void SetGameComplete(bool lbComplete);
+        // DWARF h:134 declares it and _compile/BrnGuiHUDUnity.cpp:5316 lists it with no .cpp home, so it is header-inline: ARTIST
+        // stores the byte in place (FBurnMainHudState::UpdateRunning 0x8247C2D8 `stb r22,0x529b(r31)` == +0x5178 + 0x123).
+        void SetGameComplete(bool lbComplete) { mbGameComplete = lbComplete; }
 
     private:
         // GetMedalFrameNameFromMedal bodied by this slice.

@@ -947,16 +947,16 @@ namespace BrnGui
 
         if (meCurrentState == E_ONLINE_INSTANT_RESULTS_UPDATING && mabDirty[0] == true)
         {
-            const GuiEventOnlinePostEvent::Record* lpPlayer = GetOnlinePlayerFromTablePosition(0);
-            CGS_ASSERT_AT(lpPlayer, "lpOnlinePlayer", CGS_ARTIST_FILE, 990);
+            const GuiEventOnlinePostEvent::Record* lpOnlinePlayer = GetOnlinePlayerFromTablePosition(0);
+            CGS_ASSERT_AT(lpOnlinePlayer, "lpOnlinePlayer", CGS_ARTIST_FILE, 990);
             CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 991);
-            CGS_ASSERT_AT(lpPlayer->meActiveRaceCarIndex >= 0, "lpOnlinePlayer->meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 992);
-            CGS_ASSERT_AT(lpPlayer->meActiveRaceCarIndex < 8, "lpOnlinePlayer->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 993);
-            const OnlinePlayerStatus* lpStatus = mpGuiCache->GetOnlinePlayerInfo(static_cast<EActiveRaceCarIndex>(lpPlayer->meActiveRaceCarIndex));
-            CGS_ASSERT_AT(lpStatus, "lpInGamePlayerStatusData", CGS_ARTIST_FILE, 995);
-            GuiEventNetworkOutputPlayerTexture lPicture =
-                { GuiEventNetworkOutputPlayerTexture::E_OUTPUT_WINNER_IMAGE, lpStatus->mNetworkPlayerID };
-            mpStateInterface->OutputGuiEvent(lPicture);
+            CGS_ASSERT_AT(lpOnlinePlayer->meActiveRaceCarIndex >= 0, "lpOnlinePlayer->meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 992);
+            CGS_ASSERT_AT(lpOnlinePlayer->meActiveRaceCarIndex < 8, "lpOnlinePlayer->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 993);
+            const OnlinePlayerStatus* lpInGamePlayerStatusData = mpGuiCache->GetOnlinePlayerInfo(static_cast<EActiveRaceCarIndex>(lpOnlinePlayer->meActiveRaceCarIndex));
+            CGS_ASSERT_AT(lpInGamePlayerStatusData, "lpInGamePlayerStatusData", CGS_ARTIST_FILE, 995);
+            GuiEventNetworkOutputPlayerTexture lOutputPlayerTexture =
+                { GuiEventNetworkOutputPlayerTexture::E_OUTPUT_WINNER_IMAGE, lpInGamePlayerStatusData->mNetworkPlayerID };
+            mpStateInterface->OutputGuiEvent(lOutputPlayerTexture);
         }
         if ((meCurrentState == E_ONLINE_INSTANT_RESULTS_UPDATING ||
              meCurrentState == E_ONLINE_INSTANT_RESULTS_SHOWING) &&
@@ -964,12 +964,15 @@ namespace BrnGui
         {
             s32 liFinishedPlayers = 0;
             s32 liUnfinishedPlayers = 0;
-            for (s32 liPosition = 0; liPosition < mOnlinePostEvent.miNumPlayersInEvent; ++liPosition)
+            s32 liOnlinePlayerIndex;   // :910
+            for (s32 liPlayerIndex = 0; liPlayerIndex < mOnlinePostEvent.miNumPlayersInEvent; ++liPlayerIndex)   // :913
             {
-                const GuiEventOnlinePostEvent::Record* lpPlayer = GetOnlinePlayerFromTablePosition(liPosition);
-                CGS_ASSERT_AT(lpPlayer, "lpOnlinePlayer", CGS_ARTIST_FILE, 1017);
-                if (lpPlayer->mFinishingTime > CgsSystem::Time(0.0f) || lpPlayer->mbHasDisconnected ||
-                    lpPlayer->mbHasTimedOut || lpPlayer->mbWasEliminated)
+                const GuiEventOnlinePostEvent::Record* lpOnlinePlayer = GetOnlinePlayerFromTablePosition(liPlayerIndex);
+                CGS_ASSERT_AT(lpOnlinePlayer, "lpOnlinePlayer", CGS_ARTIST_FILE, 1017);
+                // An implicit Time(f32) conversion (DWARF's call list names Time::operator> only): ARTIST 0x82494D1C reloads the
+                // temporary from its stack slot (0x50(r1)) instead of taking the constructor's returned `this`.
+                if (lpOnlinePlayer->mFinishingTime > 0.0f || lpOnlinePlayer->mbHasDisconnected ||
+                    lpOnlinePlayer->mbHasTimedOut || lpOnlinePlayer->mbWasEliminated)
                 {
                     ++liFinishedPlayers;
                     CGS_ASSERT_AT(liUnfinishedPlayers == 0, "liUnfinishedPlayers == 0", CGS_ARTIST_FILE, 1026);
@@ -979,19 +982,21 @@ namespace BrnGui
             }
             CGS_ASSERT_AT(liFinishedPlayers + liUnfinishedPlayers == mOnlinePostEvent.miNumPlayersInEvent,
                        "(liFinishedPlayers + liUnfinishedPlayers) == mOnlinePostEvent.miNumPlayersInEvent", CGS_ARTIST_FILE, 1035);
-            for (s32 liPosition = 0; liPosition < liFinishedPlayers; ++liPosition)
+            // DWARF :936 types liTablePositionIndex int8_t (ARTIST 0x82494E58 / 0x82494E5C `addi ; extsb` after the step); the record pointer
+            // :938 is taken only on the dirty arm (0x82494E30 `mulli r11,r28,0x38`), from the first index call (:910).
+            for (s8 liTablePositionIndex = 0; liTablePositionIndex < liFinishedPlayers; ++liTablePositionIndex)   // :936
             {
-                const GuiEventOnlinePostEvent::Record* lpPlayer = GetOnlinePlayerFromTablePosition(liPosition);
-                const s32 liPlayerIndex = GetOnlinePlayerIndexFromTablePosition(liPosition);
+                liOnlinePlayerIndex = GetOnlinePlayerIndexFromTablePosition(liTablePositionIndex);   // :910
+                const s32 liPlayerIndex = GetOnlinePlayerIndexFromTablePosition(liTablePositionIndex);   // :913
                 if (mabDirty[liPlayerIndex])
                 {
-                    SetAptData(liPosition, lpPlayer, true, false, false);
+                    const GuiEventOnlinePostEvent::Record* lpPostEventOnlinePlayer = &mOnlinePostEvent.maRecords[liOnlinePlayerIndex];   // :938
+                    SetAptData(liTablePositionIndex, lpPostEventOnlinePlayer, true, false, false);
                     mabDirty[liPlayerIndex] = false;
                 }
             }
-            const GuiEventOnlinePostEvent::Record* lpWinner = GetOnlinePlayerFromTablePosition(0);
-            const OnlinePlayerStatus* lpStatus = mpGuiCache->GetOnlinePlayerInfo(static_cast<EActiveRaceCarIndex>(lpWinner->meActiveRaceCarIndex));
-            mWinnerGamertag.SetText(lpStatus->mPlayerName.GetPlayerName());
+            const GuiEventOnlinePostEvent::Record* lpOnlineWinningPlayer = GetOnlinePlayerFromTablePosition(0);
+            mWinnerGamertag.SetText(mpGuiCache->GetOnlinePlayerInfo(static_cast<EActiveRaceCarIndex>(lpOnlineWinningPlayer->meActiveRaceCarIndex))->mPlayerName.GetPlayerName());
             if (IsStuntRunResultsMode(meCurrentGameMode))
                 UpdateStuntRunColoursAndScores();
             if (liFinishedPlayers == mOnlinePostEvent.miNumPlayersInEvent)
