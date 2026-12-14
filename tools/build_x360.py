@@ -192,6 +192,15 @@ PATH_FLAGS = {
     "src/SDKs/Packages/Lion/": ["/DXM_NO_MISALIGNED_VECTOR_ACCESS"],
     "src/SDKs/EATech/include/snd/": ["/Os", "/GF-"],
     "src/SDKs/EATech/include/snd/aems/": ["/GF"],
+    # Apt (the runtime unity and its members): /GF- (no string pooling). ARTIST's Apt .rdata keeps a literal once per
+    # use: "name" at 0x82143490 and 0x821434AC, "message" 0x82143488 / 0x821434A4, "toString" 0x82143498 / 0x82143A80,
+    # "addListener" 0x8214330C / 0x82143928, and 87 repeated literals in 0x82142800..0x82145000 (the member names
+    # _root, _parent, onRollOut ... each twice); AptDisplayList::instantiateCharacter reaches its two "" at 0x82143A3D
+    # and 0x82143A3E from one base (0x82B06434 addi r4,r29,-1). Over the 135 Apt objects (the unity and every standalone
+    # member) the entry gains AptError::objectMemberSet 0x82AFB128 (256 B) and
+    # AptActionInterpreter::_FunctionAptActionTargetPath 0x82B09050 (356 B) and loses no exact function (sdk round 68).
+    "src/SDKs/EATech/Apt/": ["/GF-"],
+    "src/SDKs/EATech/include/Apt/": ["/GF-"],
 }
 
 
