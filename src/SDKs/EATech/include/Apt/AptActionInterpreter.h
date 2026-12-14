@@ -282,7 +282,7 @@ public:
 
     // getName @0x82AF75C8 / getName2 @0x82AF7540 -- build the slash/dot path name of
     // a value into pOut (getName2 also appends a trailing "/" for an empty path).
-    // The core path walk (sub_82AF7400) is AptBuildPathName, InterpHelpers.cpp.
+    // The core path walk (sub_82AF7400) is the file-local _getNameString in AptActionInterpreter.cpp.
     // Both static, as the reference declares them (_AptActions.h:767 / :768); ARTIST calls 0x82AF75C8 with the value in
     // r3 and the output string in r4 (e.g. _FunctionAptActionTargetPath 0x82B090E0).
     static void getName (AptValue* pValue, EAStringC* pOut);

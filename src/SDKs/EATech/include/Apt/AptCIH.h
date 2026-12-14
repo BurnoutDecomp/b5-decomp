@@ -80,7 +80,19 @@ struct AptCIH : public AptValueGC
             uint32_t mnRemainingFlags : 7;
         } mInstanceFlags;
     };
-    uint32_t          mFlagsB;                // +0x10
+    // +0x10: the reference's `int32_t mnCreatedOnFrame:14` (AptCIH.h:598, set to -1 by the constructor, AptCIH.cpp:2194)
+    // in the high bits, 18 bits of other state below it. The bit-field makes the inlined SetCreatedOnFrame take the
+    // placing record's 16-bit frame field as a field-to-field copy (ARTIST placeObject 0x82B0B128..0x82B0B134:
+    // `lwz r11,0x18(r11); rlwimi r10,r11,2,0,13`).
+    union
+    {
+        uint32_t mFlagsB;
+        struct
+        {
+            int32_t  mnCreatedOnFrame : 14;
+            uint32_t mnFlagsBRemaining : 18;
+        } mFrameFlags;
+    };
     AptCIH*           mpDisplayListPrevious;  // +0x14
     AptCIH*           mpDisplayListNext;      // +0x18
     AptCIH*           mpDisplayListParent;    // +0x1C

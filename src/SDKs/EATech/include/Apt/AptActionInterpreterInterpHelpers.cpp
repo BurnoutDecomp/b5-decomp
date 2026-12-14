@@ -33,6 +33,7 @@
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"
 #include "SDKs/EATech/include/Apt/AptString/StringPool.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"
+#include "SDKs/EATech/include/Apt/AptValue/AptGCReleaseVector.h"   // gpValuesToRelease / AptValueVector (ResolveTranscode's drain)
 #include "SDKs/EATech/include/Apt/AptValue/AptString.h"
 #include "SDKs/EATech/include/Apt/AptNativeHash.h"
 #include "SDKs/EATech/include/Apt/AptFrameStack.h"
@@ -289,7 +290,7 @@ bool AptActionInterpreter::SetVariableFallback(AptValue* pContext, const EAStrin
 //   AptActionInterpreter_valueToObject       <- valueToObject       X360 @0x82B07FB8 / PS3 0xF563DC
 //   (the ParsePathContext alias of sub_82B02F80 was retired; ResolveTargetContext is the single home)
 //   AptActionInterpreter_EnumerateMembers    <- _doEnumerate        X360 @0x82B036D8
-//   AptBuildPathName       <- sub_82AF7400 (the getName/getName2 path walk)
+//   (sub_82AF7400, the getName/getName2 path walk, is _getNameString in AptActionInterpreter.cpp)
 //   AptActionInterpreter_loadVariables       <- loadVariables       X360 @0x82B07DF8 / PS3 0xF54764
 //   AptActionInterpreter_doCloneSprite       <- _doCloneSprite      X360 @0x82B0DC60 / PS3 0xF608AC
 //   (callFunction X360 @0x82AE3C08 / PS3 0xF57A90 is one function in AptActionInterpreter.cpp)
@@ -427,70 +428,6 @@ void AptActionInterpreter::EnumerateMembers(AptValue* pScope, AptValue* pTarget)
     }
 
     pVariable->Release();   // console (*(*Variable+4))(Variable) -- drop the resolved ref
-}
-
-// The instance/level number the "instance%ld" / "_level%d" path components encode is
-// the node's render-item depth (console *(*(node+0x20)+4)+0x14 == mpCharacterInst's
-// render item mDepth); the console inlines that field walk at each use below (pNode's
-// +8/+0x1C/+0x20 fields ARE the AptCIH named members mInstanceName /
-// mpDisplayListParent / mpCharacterInst), so it is read by name inline here too.
-// ---------------------------------------------------------------------------
-// sub_82AF7400 -- the recursive slash/dot path-name builder (the getName/getName2
-// core; nMode != 0 -> dotted, else slashed). Walks the node's display-list-parent
-// chain to the root, appending each node's component into pOut: a named node
-// contributes "<sep><name>"; an anonymous node contributes a synthesised
-// "instance<idx>" name (which is also bound back into the parent's property hash so
-// the name sticks); the root contributes "_level<idx>".
-// ---------------------------------------------------------------------------
-// sub_82AF7400 takes (value, out, mode): ARTIST calls it with the value in r3 and no interpreter pointer
-// (getName 0x82AF7614, getName2 0x82AF7588).
-int AptBuildPathName(AptValue* pValue, EAStringC* pOut, int nMode)
-{
-    const char* const szSep = nMode ? "." : "/";        // console v5 = a3 ? "." : "/"
-
-    AptCIH* const pNode   = static_cast<AptCIH*>(pValue);
-    AptCIH* const pParent = pNode->mpDisplayListParent;            // console v6 = *(result+0x1C)
-    if (pParent)
-    {
-        // Recurse up to the root first (the console threads pOut through as a2).
-        AptBuildPathName(pParent, pOut, nMode);
-
-        EAStringC& strName = pNode->mInstanceName;                 // console *(v3+8)
-        if (strName.GetInternalSize() == 0)   // console: *(v3+8) == &unk_82F72FF8 (the empty sentinel)
-        {
-            // Anonymous node: synthesise "instance<idx>", append it, and write it back
-            // into the parent's property hash so the assigned name persists.
-            const int nIdx = pNode->GetCharacterInst()->GetRenderItem()->mDepth;  // console *(*(*(v3+0x20)+4)+0x14)
-            EAStringC strInstance;                                  // console v11 = &unk_82F72FF8
-            strInstance.Format("instance%ld", nIdx);
-            *pOut += szSep;                                         // console sub_82AE8520(a2, v5) -- sep first
-            *pOut += strInstance;                                   // console EAStringC::operator+=(a2, &v11)
-            strName = strInstance;                                 // console EAStringC::operator=((v3+8), &v11)
-            // console: AptNativeHash::Set(*(*(v6+0x20)+0xC), &v11, v3) -- bind name ->
-            // node in the parent char-inst's property hash (AptCharacterInst::mpProperties).
-            AptNativeHash* const pHash = pParent->GetCharacterInst()->mpProperties;
-            if (pHash)
-                pHash->Set(strInstance, pValue);
-        }
-        else
-        {
-            // Named node: append "<sep><name>".
-            EAStringC strComponent = szSep + strName;              // console operator+(v5, v3+8)
-            *pOut += strComponent;                                 // console EAStringC::operator+=(a2, ...)
-        }
-        return 0;
-    }
-
-    // Root node: emit "_level<idx>" when this is the root (mode 0 with a non-zero
-    // instance index, or mode == 1).
-    const int nIdx = pNode->GetCharacterInst()->GetRenderItem()->mDepth;  // console *(*(*(result+0x20)+4)+0x14)
-    if ((nMode == 0 && nIdx != 0) || nMode == 1)
-    {
-        EAStringC strLevel;                                        // console v12
-        strLevel.Format("_level%d", nIdx);                        // console sub_82C0CB70 + InitFromBuffer
-        *pOut = strLevel;                                         // console EAStringC::operator=(a2, &v12)
-    }
-    return 0;
 }
 
 // AptCIH::InsertChild @0x82B09CA0 -- the display-tree child insertion the clone below
@@ -688,10 +625,6 @@ void AptActionInterpreter::callFunction(AptValue* pScope, AptValue* pFunction, i
         stackPop(mOperandStack.mnTop - lnBase);
 }
 
-// The AptGC deferred-release flush (console AptValueVector::ReleaseValues over
-// off_8324E51C == gValuesToRelease; homed in AptGC.cpp): _parseStream drains it once
-// per processed opcode (resolve direction) and once up front (unresolve direction).
-extern void AptFlushDeferredReleases();
 
 // FLAG (the per-opcode inline-operand POINTER REBASE -- the only part of _parseStream
 // that touches the .apt constant-pool / function-record / dictionary operand SHAPES.
@@ -736,7 +669,7 @@ const unsigned char* AptActionInterpreter::ResolveTranscode(const unsigned char*
 
     // console: the unresolve direction drains the deferred-release vector up front.
     if (bUnresolve)
-        AptFlushDeferredReleases();          // console: ReleaseValues(off_8324E51C)
+        gpValuesToRelease->ReleaseValues();  // ARTIST 0x82AF3AB0: the bare call, no count test
 
     const unsigned char* p = pStream;
     while (true)
@@ -824,6 +757,6 @@ const unsigned char* AptActionInterpreter::ResolveTranscode(const unsigned char*
         // console (@0x82AF3AB0): the per-opcode ReleaseValues drain runs on the UNRESOLVE
         // path only (r25==0 i.e. a3!=0); the resolve direction never drains between opcodes.
         if (bUnresolve)
-            AptFlushDeferredReleases();
+            gpValuesToRelease->ReleaseValues();
     }
 }

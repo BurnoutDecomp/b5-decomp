@@ -196,17 +196,6 @@ bool AptIsDeferredVectorFull()
     return 0 != (gpValuesToRelease->mnCapacity >= gpValuesToRelease->mnTop);
 }
 
-// ---------------------------------------------------------------------------
-// AptFlushDeferredReleases -- the per-opcode / stack-empty deferred-release
-// drain the console inlines as ReleaseValues(off_8324E51C) at each call site (the
-// AS interpreter opcode handlers + the display-list teardown). Homed here as the
-// single de-inlined helper over the real gValuesToRelease vector. Empty-vector safe.
-// ---------------------------------------------------------------------------
-void AptFlushDeferredReleases()
-{
-    if (gpValuesToRelease != 0)
-        gpValuesToRelease->ReleaseValues();
-}
 
 // ---------------------------------------------------------------------------
 // AptPartialGarbageCollection @0x82ADD2A0 -- the tiny load-complete hook. The

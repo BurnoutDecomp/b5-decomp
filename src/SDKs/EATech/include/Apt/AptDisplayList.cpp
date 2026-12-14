@@ -63,17 +63,13 @@
 #include "SDKs/EATech/include/Apt/AptCharacterMorphInst.h"   // morph blend slot (placeObject)
 
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"    // gAptActionInterpreter.setVariable (AptCloneClassMembers / AssociateInstToClass)
+#include "SDKs/EATech/include/Apt/AptValue/AptGCReleaseVector.h" // gpValuesToRelease / AptValueVector (clear's deferred-release test)
+
+// The process-wide AS VM (console dword_8324E760, AptGlobals.cpp): clear tests its operand stack size.
+extern AptActionInterpreter gAptActionInterpreter;
 
 #include <new>      // placement new (AptCIH::operator new + ctor for AptCreateInstAtDepth)
 
-// ---------------------------------------------------------------------------
-// The X360 drains the deferred-release value vector (off_8324E51C /
-// AptValueVector::ReleaseValues, guarded by the dword_8324E760 latch) every time
-// a node is released during a clear. Encapsulated -- exactly as the
-// AptActionInterpreter siblings do -- in AptFlushDeferredReleases(), HOMED in
-// AptGC.cpp; declared extern here.
-// ---------------------------------------------------------------------------
-extern void AptFlushDeferredReleases();
 
 // ---------------------------------------------------------------------------
 // The per-node tick / generalised-process hooks the display-list walks
@@ -134,7 +130,7 @@ void AptDisplayList::PreDestroy()
 //       node->AddRef();                 // (**node)(node)   vtbl[0]
 //       removeObject(node);
 //       if (bClearGCRoots) { node->setGCRoot(0); node->ClearCIH(true); }
-//       AptFlushDeferredReleases(); // off_8324E51C drain (guarded)
+//       if (values to release && operand stack empty) ReleaseValues(); // off_8324E51C drain
 //       node->Release();                // (*(*node+4))(node) vtbl[1]
 //     }
 //   }
@@ -143,28 +139,39 @@ void AptDisplayList::PreDestroy()
 // after the GC deferred-release vector is drained. When bClearGCRoots, the node's
 // GC-root count is zeroed and its character state is torn down (ClearCIH) first.
 // ---------------------------------------------------------------------------
-void AptDisplayList::clear(bool bClearGCRoots)
+void AptDisplayList::clear(bool bClean)
 {
-    if (!mpHead || !mpHead->mpFirst)
+    // The reference's text (AptDisplayList.cpp:2495): one head test, then the walk from GetFirstItem() (ARTIST
+    // 0x82AFD208..0x82AFD21C tests the head and the first item once each).
+    if (!mpHead)
         return;
 
-    for (AptCIH* pNode = mpHead->mpFirst; pNode; )
+    AptCIH* pCur = mpHead->GetFirstItem();
+    AptCIH* pNext;
+
+    while (pCur)
     {
-        AptCIH* pNext = pNode->GetDisplayListNext();   // node->mpDisplayListNext (node[6])
+        pNext = pCur->GetDisplayListNext();   // node->mpDisplayListNext (node[6])
 
-        pNode->AddRef();          // pin the node across its removal
-        removeObject(pNode);
+        pCur->AddRef();          // keep pCur alive until it is cleaned up
+        removeObject(pCur);
 
-        if (bClearGCRoots)
+        if (bClean)
         {
-            pNode->setGCRoot(0);
-            pNode->ClearCIH(true);
+            pCur->setGCRoot(0);
+            pCur->ClearCIH(true);
         }
 
-        AptFlushDeferredReleases();   // drain the GC deferred-release vector
+        // The reference's inline test (AptDisplayList.cpp:2517), ARTIST 0x82AFD26C..0x82AFD288: the deferred-release
+        // vector's live count (off_8324E51C +4) and the interpreter's operand stack size (dword_8324E760) tested
+        // before the call.
+        if ((gpValuesToRelease->GetNumValues() != 0) && (gAptActionInterpreter.mOperandStack.mnTop == 0))
+        {
+            gpValuesToRelease->ReleaseValues();
+        }
 
-        pNode->Release();         // drop the pin (destroys the node at refcount 0)
-        pNode = pNext;
+        pCur->Release();         // drop the pin (destroys the node at refcount 0)
+        pCur = pNext;
     }
 }
 

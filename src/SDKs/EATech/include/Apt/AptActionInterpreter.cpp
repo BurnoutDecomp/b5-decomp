@@ -26,6 +26,8 @@
 #include "SDKs/EATech/include/Apt/AptValue/AptLookup.h"       // AptLookup::GetIndex (Lookup indirection)
 #include "SDKs/EATech/include/Apt/AptValue/AptRegister.h"     // AptRegister::GetIndex (Register indirection)
 #include "SDKs/EATech/include/Apt/AptScriptFunctionBase.h"    // GetRegisterValue (Register indirection)
+#include "SDKs/EATech/include/Apt/AptCIH.h"                   // _getNameString (the display-list parent walk)
+#include "SDKs/EATech/include/Apt/AptCharacterInst.h"         // GetCharacterInst()->GetNativeHash() (_getNameString)
 
 // ---------------------------------------------------------------------------
 // stackPop @0x7F3248 -- release + pop the top value. VOID per the x64 mangling
@@ -226,24 +228,71 @@ int AptActionInterpreter::doFSCommand(const char* pUrl, const char* pArgs)
 }
 
 // ---------------------------------------------------------------------------
-// getName @0x82AF75C8 / getName2 @0x82AF7540 -- build pValue's slash/dot path name
-// into pOut. getName seeds pOut empty (path mode 1); getName2 seeds it empty (mode 0)
-// and, when the produced path is empty, falls back to "/". The path walk (console
-// sub_82AF7400, the (value, out, mode) builder) is AptBuildPathName, homed in
-// AptActionInterpreterInterpHelpers.cpp.
+// _getNameString @0x82AF7400 -- the reference's file-local recursive path builder (AptActionInterpreter.cpp:2008,
+// NameStringType Slash / Dot): the walk getName @0x82AF75C8 (Dot) and getName2 @0x82AF7540 (Slash) share. ARTIST
+// keeps it out of line (called at 0x82AF7588 / 0x82AF7614, recursing at 0x82AF749C) with the instance walk
+// `GetCharacterInst()->GetNativeHash()` inline (lwz 0x20, lwz 0xC at 0x82AF751C). The reference's asserts are not
+// in ARTIST's body.
 // ---------------------------------------------------------------------------
-extern int AptBuildPathName(AptValue* pValue, EAStringC* pOut, int nMode);  // sub_82AF7400 (InterpHelpers.cpp)
+enum NameStringType { NameString_Slash, NameString_Dot };
+static void _getNameString(AptCIH* pContext, EAStringC& sBuf, NameStringType eNameStringType)
+{
+    const char* szSep = (eNameStringType == NameString_Slash ? "/" : ".");
 
+    if (pContext->GetDisplayListParent() == NULL)
+    {
+        if ((eNameStringType == NameString_Slash && pContext->GetDepth() != 0)
+            || (eNameStringType == NameString_Dot))
+        {
+            char szTemp[16];
+
+            sprintf(szTemp, "_level%d", pContext->GetDepth());
+            sBuf = szTemp;
+        }
+        return;
+    }
+    else
+    {
+        // get the name of everything up to pContext
+        AptCIH* pParent = pContext->GetDisplayListParent();
+        _getNameString(pParent, sBuf, eNameStringType);
+
+        if (pContext->GetInstanceName().IsEmpty() == false)
+        {
+            sBuf += szSep + pContext->GetInstanceName();
+        }
+        else
+        {
+            // no name: "instance%d" over the depth
+            int nInstanceNumber = pContext->GetDepth();
+
+            EAStringC sNewName;
+            sBuf += szSep;
+            sNewName.Format("instance%ld", nInstanceNumber);
+            sBuf += sNewName;
+
+            pContext->SetInstanceName(sNewName);
+
+            pParent->GetCharacterInst()->GetNativeHash()->Set(sNewName, pContext);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// getName @0x82AF75C8 / getName2 @0x82AF7540 -- build pValue's slash/dot path name
+// into pOut. getName seeds pOut empty (Dot); getName2 seeds it empty (Slash) and,
+// when the produced path is empty, falls back to "/".
+// ---------------------------------------------------------------------------
 void AptActionInterpreter::getName(AptValue* pValue, EAStringC* pOut)
 {
     *pOut = "";   // EAStringC::operator= from the empty seed (console InitFromBuffer + assign)
-    AptBuildPathName(pValue, pOut, 1);   // the sub_82AF7400 path walk
+    _getNameString(static_cast<AptCIH*>(pValue), *pOut, NameString_Dot);
 }
 
 void AptActionInterpreter::getName2(AptValue* pValue, EAStringC* pOut)
 {
     *pOut = "";
-    AptBuildPathName(pValue, pOut, 0);   // the sub_82AF7400 path walk
+    _getNameString(static_cast<AptCIH*>(pValue), *pOut, NameString_Slash);
     if (pOut->GetLength() == 0)
         *pOut = "/";
 }

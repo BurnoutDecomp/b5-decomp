@@ -28,6 +28,7 @@
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"
 #include "SDKs/EATech/include/Apt/AptString/StringPool.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"
+#include "SDKs/EATech/include/Apt/AptValue/AptGCReleaseVector.h"   // gpValuesToRelease / AptValueVector (runStream's exit flush)
 #include "SDKs/EATech/include/Apt/AptCIH.h"   // AddRef/Release on the CIH
 
 // Defined in AptGlobals.cpp (off_8324D814); built by AptInit's AptValueInitialize @0x82B02800.
@@ -39,9 +40,6 @@ extern AptValue* gpUndefinedValue;
 // "this" (gpAptThisKey), which broke CallMethod's supercall identity test (it
 // compares call receivers against this slot) -- see AptGlobals.cpp StringPool::saConstant[StringPool::KU_NAME_SUPER].
 
-// The GC deferred-release drain (gValuesToRelease.ReleaseValues), homed in
-// AptGC.cpp; runStream's exit flush calls it under the console's stack-empty gate.
-extern void AptFlushDeferredReleases();
 
 const unsigned char* AptActionInterpreter::runStream(
     const unsigned char* pStream, AptCIH* pCIH, int nLength, AptCharacterInst* pCharInst)
@@ -157,11 +155,15 @@ const unsigned char* AptActionInterpreter::runStream(
 
     // The console exit flush (@0x82ADD440 tail): drain the GC deferred-release
     // vector when the operand stack is empty or holds only the undefined result
-    // (`!*a1 || *a1 == 1 && *a1[2] == off_8324D814`, then the count-guarded
-    // ReleaseValues(off_8324E51C)). AptFlushDeferredReleases (AptGC.cpp, over the
-    // real gValuesToRelease) is empty-vector safe, subsuming the count guard.
+    // (`!*a1 || *a1 == 1 && *a1[2] == off_8324D814`, ARTIST 0x82ADD64C..0x82ADD680), then the reference's
+    // count-guarded `ReleaseValues` (AptActionInterpreter.cpp:3575): off_8324E51C +4 is tested first.
     if (mOperandStack.mnTop == 0 || (mOperandStack.mnTop == 1 && mOperandStack.mppItems[0] == gpUndefinedValue))
-        AptFlushDeferredReleases();
+    {
+        if (gpValuesToRelease->GetNumValues() != 0)
+        {
+            gpValuesToRelease->ReleaseValues();
+        }
+    }
 
     return ctx.mpProgramCounter;
 }

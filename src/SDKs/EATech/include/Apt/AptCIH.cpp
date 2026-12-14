@@ -94,7 +94,7 @@ AptCIH::AptCIH(AptCharacter* pCharacter, AptCIH* pParent)
 
     mFlagsA &= 0x0B80007Fu;
     setGCRoot(1);
-    mFlagsB |= 0xFFFC0000u;
+    mFrameFlags.mnCreatedOnFrame = -1;
     SetAllowDelayedDeletion(false);
 
     mpAssetString         = 0;
@@ -230,10 +230,10 @@ void AptCIH::SetInCtor(uint32_t b)
 }
 
 // ARTIST 0x82AD5198/0x82AD51A8: signed high 14 bits, low 18 preserved.
-int AptCIH::GetCreatedOnFrame() const { return static_cast<int32_t>(mFlagsB) >> 18; }
+int AptCIH::GetCreatedOnFrame() const { return mFrameFlags.mnCreatedOnFrame; }
 void AptCIH::SetCreatedOnFrame(int nFrame)
 {
-    mFlagsB = (mFlagsB & 0x0003FFFFu) | (static_cast<uint32_t>(nFrame) << 18);
+    mFrameFlags.mnCreatedOnFrame = nFrame;
 }
 
 // ---------------------------------------------------------------------------
