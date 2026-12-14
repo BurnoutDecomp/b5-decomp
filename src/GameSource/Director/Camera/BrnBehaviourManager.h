@@ -234,7 +234,13 @@ namespace Camera
         void CheckNoBehavioursAreAllocatedByState(const void* lpState);
 
         void DetachAllTweakers();
-        const Camera& GetCameraFromBehaviour(BehaviourHelperIndex lHelper) const;
+        // DWARF BrnBehaviourManager.h:185 declares it in the header and no .cpp dump holds a body; ARTIST has no
+        // out-of-line copy and expands it in CameraReference::GetCamera (0x8223EBC0..0x8223EBD8: the pool address,
+        // the out-of-line ObjectPool operator[], the slot's camera at +0x10).
+        const Camera& GetCameraFromBehaviour(BehaviourHelperIndex lBehaviourHelperIndex) const
+        {
+            return mBehaviourHelperPool[lBehaviourHelperIndex].GetCamera();
+        }
 
         // The per-handle manager-side hold book-keeping. X360-attested:
         //   SetBehaviourUsedByHandle   @0x8224B054 (from BehaviourHandle::Prepare)

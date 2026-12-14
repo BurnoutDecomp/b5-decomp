@@ -1086,17 +1086,7 @@ namespace Camera
         }
     }
 
-    // ------------------------------------------------------------------------
-    // BehaviourManager::GetCameraFromBehaviour -- the camera a live behaviour produced, by
-    // helper index (the manager-side twin of BehaviourHandle::GetProducedCamera).
-    // ------------------------------------------------------------------------
-    const Camera& BehaviourManager::GetCameraFromBehaviour(BehaviourHelperIndex lHelper) const
-    {
-        CGS_ASSERT(mBehaviourHelperPool.IsObjectAllocated(lHelper),
-                   "mBehaviourHelperPool.IsObjectAllocated(lBehaviourIndex)");
-
-        return mBehaviourHelperPool[lHelper].GetCamera();
-    }
+    // BehaviourManager::GetCameraFromBehaviour is header-inline (BrnBehaviourManager.h), as DWARF declares it.
 
     // ========================================================================
     // The three named BehaviourHandle<BehaviourInterpolate> convenience wrappers

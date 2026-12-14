@@ -894,18 +894,23 @@ namespace BrnGame
 
         while (lpEvent != 0)
         {
-            if (liEventType == 263)
+            switch (liEventType)
+            {
+            case 263:
             {
                 const BrnGui::GuiEventNetworkVehicleListRequest* lpRequest =
                     reinterpret_cast<const BrnGui::GuiEventNetworkVehicleListRequest*>(lpEvent);
                 lRequestInterface.GetVehicleList(lpRequest->mpReceiverQueue, KI_VEHICLE_LIST_EVENT_ID);
                 lRequestInterface.GetWheelList(lpRequest->mpReceiverQueue, KI_WHEEL_LIST_EVENT_ID);
+                break;
             }
-            else if (liEventType == 417)
+            case 417:
             {
                 const BrnGui::GuiCarSelectWheelRequest* lpRequest =
                     reinterpret_cast<const BrnGui::GuiCarSelectWheelRequest*>(lpEvent);
                 lRequestInterface.GetWheelList(lpRequest->mpReceiverQueue, KI_WHEEL_LIST_EVENT_ID);
+                break;
+            }
             }
             liEventType = lpGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }

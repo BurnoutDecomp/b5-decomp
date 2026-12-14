@@ -130,9 +130,10 @@ const Camera& CameraReference::GetCamera(const BehaviourManager* lpBehaviourCont
         // having no console symbol at all (it is a header inline, bodied in
         // BrnDirectorICEWrapper.h). The const_cast that used to sit here only existed
         // to work around the old reference-returning, non-const declaration.
-        const Camera* lpIceCamera = mpIceWrapper->GetCamera();
-        CGS_ASSERT_AT(lpIceCamera != 0, "mpIceWrapper->GetCamera() != NULL", CGS_ARTIST_FILE, 195);   // :195
-        mCamera = *lpIceCamera;
+        // No local (DWARF lists only the parameter): ARTIST re-reads mpIceWrapper and re-forms the camera address
+        // for the copy (0x8223EB7C..0x8223EB84).
+        CGS_ASSERT_AT(mpIceWrapper->GetCamera() != 0, "mpIceWrapper->GetCamera() != NULL", CGS_ARTIST_FILE, 195);   // :195
+        mCamera = *mpIceWrapper->GetCamera();
         break;
     }
 
