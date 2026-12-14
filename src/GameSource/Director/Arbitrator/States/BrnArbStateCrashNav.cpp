@@ -8,7 +8,7 @@
 #include "GameSource/Director/BrnDirectorICEWrapper.h"                      // ICEWrapper::PlayMovie / ICEPlayingMovie
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourRoadRunner.h"   // Camera::BehaviourRoadRunner (slice)
 #include "GameSource/Director/Utils/BrnICEMoviePlayer.h"                    // Camera::BehaviourManager (complete)
-#include "GameSource/Director/Camera/Camera.h"                              // Camera::Camera (operator= / mState_uFlags)
+#include "GameSource/Director/Camera/Camera.h"                              // Camera::Camera (operator= / mState)
 #include "rw/math/vpu/types.h"                                              // rw::math::vpu::Vector3
 #include "rw/math/vpu/vector3_operation.h"                                  // MagnitudeSquared / operator-
 #include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"          // Camera::VehicleInfo (mpPlayerCar, by name)

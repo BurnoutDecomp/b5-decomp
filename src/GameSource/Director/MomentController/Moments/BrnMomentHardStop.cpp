@@ -98,7 +98,7 @@ bool MomentHardStop::Release()
     mRigCameraHandleB.Release();
     SetConditionsNotMet();
     SetCanSwitchToMeNow(false);
-    GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
     SetState(E_STATE_INVALID_INACTIVE);
     return true;
 }
@@ -211,7 +211,7 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
                 SetCanSwitchToMeNow(false);
                 mfRunningTime = 0.0f;
                 SetState(E_STATE_INVALID_FOUND_PREPARING);
-                GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
 
                 // Every KU_CRASHES_BEFORE_FORCE_ULTRA_SLOMOth high-energy world crash
                 // (type 3, mode -1, analysis bit 3) rolls a random ultra-slo-mo scale.
@@ -245,14 +245,14 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
             else
             {
                 SetCanSwitchToMeNow(false);
-                GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
             }
         }
         else
         {
             SetConditionsNotMet();
             SetCanSwitchToMeNow(false);
-            GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         }
         break;
     }
@@ -265,14 +265,14 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
             const Camera::BehaviourIceAnim& lBehaviourIceAnim = *static_cast<Camera::BehaviourIceAnim*>(mRigCameraHandleA.Get());   // DWARF cpp:270
             lSharedInfo.mpDebugLog->Append("Hardstop: Camera A failed", rw::RGBA(0, 0, 255, 255));
             lSharedInfo.mpDebugLog->Append(lBehaviourIceAnim.GetDebugParametersName(), rw::RGBA(255, 255, 255, 255));
-            mRigCameraHandleA.GetCamera().GetValidityAccount().Print(*lSharedInfo.mpDebugLog);
+            mRigCameraHandleA.GetCamera().GetState().GetValidityAccount().Print(*lSharedInfo.mpDebugLog);
         }
         if (mRigCameraHandleB.Get()->HasFailed())
         {
             const Camera::BehaviourIceAnim& lBehaviourIceAnim = *static_cast<Camera::BehaviourIceAnim*>(mRigCameraHandleB.Get());   // DWARF cpp:278
             lSharedInfo.mpDebugLog->Append("Hardstop: Camera B failed", rw::RGBA(0, 0, 255, 255));
             lSharedInfo.mpDebugLog->Append(lBehaviourIceAnim.GetDebugParametersName(), rw::RGBA(255, 255, 255, 255));
-            mRigCameraHandleB.GetCamera().GetValidityAccount().Print(*lSharedInfo.mpDebugLog);
+            mRigCameraHandleB.GetCamera().GetState().GetValidityAccount().Print(*lSharedInfo.mpDebugLog);
         }
 
         if (mRigCameraHandleA.Get()->HasFailed() && mRigCameraHandleB.Get()->HasFailed())
@@ -307,7 +307,7 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
         else
         {
             SetCanSwitchToMeNow(false);
-            GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
             break;
         }
     }
@@ -316,7 +316,7 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lBehaviour
     case E_STATE_VALID:
     {
         SetCanSwitchFromMeNow(false);
-        GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTFROM_MONEY_SHOT);
+        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTFROM_MONEY_SHOT);
 
         // Mirror the winner (camera + its shot-selection info), attach the crash
         // analysis, raise the per-frame hard-stop state flag, and (when rolled)

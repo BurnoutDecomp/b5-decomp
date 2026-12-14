@@ -20,8 +20,8 @@
 // `Behaviour` slice that lived in BrnBehaviourIceAnim.h, and reached the camera's validity
 // account through three DECLARATION-ONLY `detail::` helpers because the account had no named
 // path. Both are gone: the base is the canonical Behaviour.h home, and the account is reached
-// as `lrCamera.GetValidityAccount()` (the X360's `addi rN, camera, 0x138` is the union alias
-// Camera.h now names). No `void*` and no offset arithmetic remains in this file.
+// as `lrCamera.GetState().GetValidityAccount()` (the X360's `addi rN, camera, 0x138` is
+// the CameraState's first member, DWARF BrnCameraState.h:162). No `void*` and no offset arithmetic remains in this file.
 // ============================================================================
 
 namespace BrnDirector
@@ -48,7 +48,7 @@ void Behaviour::SetCantSwitchFromMeNow(Camera& lrCamera, ValidityAccount::ENoCut
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\camera\\behaviours\\Behaviour.h", 460 /* ARTIST 0x822063B4 */);   // Behaviour.h:460
 
 
-    lrCamera.GetValidityAccount().SetFlag(leNoCutFromFlag);
+    lrCamera.GetState().GetValidityAccount().SetFlag(leNoCutFromFlag);
 
     mbCanSwitchFromMeNow = false;   // stb 0, 0xC(this)
 }
@@ -70,7 +70,7 @@ void Behaviour::SetCantSwitchFromMeNow(Camera& lrCamera, ValidityAccount::ENoCut
 // ============================================================================
 void Behaviour::SetCantSwitchToMeNow(Camera& lrCamera, ValidityAccount::ENoCutToFlag leNoCutToFlag)
 {
-    lrCamera.GetValidityAccount().SetFlag(leNoCutToFlag);
+    lrCamera.GetState().GetValidityAccount().SetFlag(leNoCutToFlag);
 
     mbCanSwitchToMeNow = false;   // stb 0, 0xB(this)
 }
@@ -91,14 +91,12 @@ void Behaviour::SetCantSwitchToMeNow(Camera& lrCamera, ValidityAccount::ENoCutTo
 //                                                          &= ~2  (clear flag 1)
 //
 // FLAG (flag id 1): the camera-state flag the 64-bit `and ~2` clears is bit 1 of
-// CameraState::mCurrentFlags. Its NAME is not recovered (CameraState's flag enum is not in
-// the DWARF this project has); the retired BrnBehaviourIceAnim.h slice called the same write
-// "drop the follow request bit". Expressed here through CameraState's own named ClearFlag so
-// no offset is poked; the literal 1 is the console's own index, not a guess.
+// CameraState::mFlags: DWARF BrnCameraState.h:56 names flag 1 E_FLAG_VALID. Expressed through
+// CameraState's own ClearFlag (header-inline, h:118) so no offset is poked.
 // ============================================================================
 void Behaviour::Fail(Camera& lrCamera, ValidityAccount::EFailedFlag leFailedFlag)
 {
-    lrCamera.GetValidityAccount().SetFlag(leFailedFlag);
+    lrCamera.GetState().GetValidityAccount().SetFlag(leFailedFlag);
 
     mbCanSwitchFromMeNow = true;    // stb 1, 0xC(this)
     mbHasFailed          = true;    // stb 1, 9(this)

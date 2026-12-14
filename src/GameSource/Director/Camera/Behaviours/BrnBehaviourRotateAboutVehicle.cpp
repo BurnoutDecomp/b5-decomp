@@ -366,7 +366,7 @@ bool BehaviourRotateAboutVehicle::Update(Camera& lrCamera, const BehaviourShared
     // ArbStateCarSelect clears when it parks the shot (KI_CAMERA_STATE_FOLLOW).
     if (!mbHasFailed)
     {
-        lrCamera.mState_uFlags |= 2;
+        lrCamera.GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID, true);
     }
 
     // ---- 2. the free-look controller ----------------------------------------

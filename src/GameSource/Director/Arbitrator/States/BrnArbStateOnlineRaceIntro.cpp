@@ -6,7 +6,7 @@
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitratorUtils.h"          // ArbUtils::ChangeToState
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitratorStateContainer.h" // ArbitratorStateContainer::EState
 #include "GameSource/Director/DirectorModule/BrnDirectorGameState.h"            // BrnDirector::GameState
-#include "GameSource/Director/Camera/Camera.h"                                  // BrnDirector::Camera::Camera (mState_uFlags)
+#include "GameSource/Director/Camera/Camera.h"                                  // BrnDirector::Camera::Camera (mState)
 #include "GameSource/Director/Camera/BrnSharedCameraContainer.h"                // SharedCameraContainer (gameplay cam / force-finish)
 #include "GameSource/Director/Utils/BrnDirectorEffectTrigger.h"                 // Camera::StopCurrentEffect / EnsureEffectIsStopped
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourIceAnim.h"          // Camera::BehaviourIceAnim + DirectorResourceManager slice
@@ -306,7 +306,7 @@ namespace BrnDirector
 
         // The console clears the camera's "behaviour-driven" dirty bit at entry
         // (mCamera.mState_uFlags &= ~2).
-        lrCamera.mState_uFlags &= ~2;
+        lrCamera.GetState().ClearFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID);
 
         if (meState == E_STATE_INACTIVE)
         {
@@ -379,7 +379,7 @@ namespace BrnDirector
                         mPlayerBehaviourHandle.Get()->SetTakeReversed(true);   // +0xDE7
 
                         // Mark the state camera behaviour-driven (mState_uFlags |= 0x40).
-                        lrCamera.mState_uFlags |= 0x40;
+                        lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_NEW_THIS_FRAME, true);
                     }
 
                     mfTimeInState = 0.0f;        // +0x214 = 0
@@ -400,8 +400,8 @@ namespace BrnDirector
             // advance to SHOWING_PLAYER.
             mPlayerBehaviourHandle.Get()->RewindControllerToStart();   // controller += 0.0
 
-            lrCamera.mState_uFlags |= 0x40;
-            lrCamera.mState_uFlags |= 0x10000000;
+            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_NEW_THIS_FRAME, true);
+            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_SHOWING_ONLINE_INTRO, true);
 
             mfTimeInState  = 0.0f;   // +0x214 = 0
             muCurrentRival = 0;      // +0x218 = 0
@@ -418,7 +418,7 @@ namespace BrnDirector
 
             if (mfTimeInState < mfTimeToSpendLookingAtPlayer)
             {
-                lrCamera.mState_uFlags |= 0x1000000;
+                lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_ONLINE_RACE_INTRO_START, true);
             }
             else
             {
@@ -437,7 +437,7 @@ namespace BrnDirector
                 meState       = E_STATE_MOVING_TO_RIVAL;   // +0x220 = 5
             }
 
-            lrCamera.mState_uFlags |= 0x10000000;
+            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_SHOWING_ONLINE_INTRO, true);
             break;
         }
 
@@ -462,7 +462,7 @@ namespace BrnDirector
 
             if (lbInterpolatorActive || mfTimeInState < mfTimeToSpendLookingAtRival)
             {
-                lrCamera.mState_uFlags |= 0x10000000;
+                lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_SHOWING_ONLINE_INTRO, true);
                 break;
             }
 
@@ -514,7 +514,7 @@ namespace BrnDirector
                 maRivalBehaviourHandle[muRivalMovieOffset - 2].Release();
             }
 
-            lrCamera.mState_uFlags |= 0x10000000;
+            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_SHOWING_ONLINE_INTRO, true);
             break;
         }
 
@@ -540,12 +540,12 @@ namespace BrnDirector
 
                 mInterpolator.Release();
 
-                lrCamera.mState_uFlags |= 0x2000000;
+                lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_ONLINE_RACE_INTRO_RIVAL, true);
                 mfTimeInState = 0.0f;   // +0x214 = 0
                 meState       = E_STATE_SHOWING_RIVAL;   // +0x220 = 4
             }
 
-            lrCamera.mState_uFlags |= 0x10000000;
+            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_SHOWING_ONLINE_INTRO, true);
             break;
         }
 
@@ -558,11 +558,11 @@ namespace BrnDirector
             if (mInterpolator.Get()->HasFinished())
             {
                 meState = E_STATE_SHOWING_PLAYER_AGAIN;   // +0x220 = 7
-                lrCamera.mState_uFlags |= 0x4000000;
+                lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_ONLINE_RACE_INTRO_FINISHED, true);
                 mfTimeInState = 0.0f;   // +0x214 = 0
             }
 
-            lrCamera.mState_uFlags |= 0x10000000;
+            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_SHOWING_ONLINE_INTRO, true);
             break;
         }
 
@@ -594,7 +594,7 @@ namespace BrnDirector
                 meState = E_STATE_SHOWING_LIGHTS;   // +0x220 = 9
             }
 
-            lrCamera.mState_uFlags |= 0x10000000;
+            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_SHOWING_ONLINE_INTRO, true);
             break;
         }
 
@@ -626,7 +626,7 @@ namespace BrnDirector
                 meState = E_STATE_SHOWING_LIGHTS;   // +0x220 = 9
             }
 
-            lrCamera.mState_uFlags |= 0x10000000;
+            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_SHOWING_ONLINE_INTRO, true);
             break;
         }
 
@@ -687,7 +687,7 @@ namespace BrnDirector
             Camera::EnsureEffectIsStopped(lrCamera, *lrSharedInfo.mpEffectInterface,
                                           "BlackFadeIn_Quick");
         }
-        else if ((lrCamera.mState_uFlags & 2) == 0)
+        else if (!lrCamera.GetState().IsFlagSet(Camera::CameraState::E_FLAG_VALID))
         {
             lrCamera = lrSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
             Camera::RequestStartEffectHookReset(lrCamera, "BlackFadeIn_Quick",

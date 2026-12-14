@@ -43,7 +43,6 @@ namespace
 
     // The camera-state flag Update raises while the behaviour has not failed (`ori r11, r11, 2` on
     // camera +0x140) -- the same bit every live behaviour raises (GyroCam, ICECamera).
-    const s32 KI_CAMERA_STATE_FLAG_BEHAVIOUR_LIVE = 2;
 
     // Parameters::Construct's authored defaults, read off the bank's inlined copy
     // (0x8223DC90: stfs 70.0 -> +9020, stfs 10.0 -> +9024).
@@ -167,7 +166,7 @@ bool BehaviourFixedCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrIn
 
     if (!HasFailed())
     {
-        lrCamera.mState_uFlags |= KI_CAMERA_STATE_FLAG_BEHAVIOUR_LIVE;
+        lrCamera.GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID, true);
     }
 
     if (mCollisionPolicy.IsVisibilityInterrupted())

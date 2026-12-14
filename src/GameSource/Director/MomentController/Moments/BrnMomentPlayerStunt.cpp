@@ -25,10 +25,6 @@ namespace BrnDirector
 namespace
 {
     // Camera-state head bits (the moment family's shared vocabulary):
-    // KU_HEAD_FLAG_SEARCHING: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    // KU_HEAD_FLAG_PREPARING: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    // KU_HEAD_FLAG_INHIBITED: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    const u32 KU_HEAD_FLAG_KEEP_RUNNING   = 29;   // (holding the released gate while the stunt runs)
 
     // Camera-state CURRENT flags the valid body publishes (roles not recovered):
 
@@ -126,7 +122,7 @@ bool MomentPlayerStunt::Release()
     mIceCam.Release();
     SetConditionsNotMet();
     SetCanSwitchToMeNow(false);
-    GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
     SetState(E_STATE_INVALID_SEARCHING);
     return true;
 }
@@ -193,7 +189,7 @@ void MomentPlayerStunt::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrB
         {
             SetConditionsNotMet();
             SetCanSwitchToMeNow(false);
-            GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         }
         else if (lrSharedInfo.mpGameState->miActionRequestedCamera > 0
                  && lrSharedInfo.mbAllowStuntMoment
@@ -223,7 +219,7 @@ void MomentPlayerStunt::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrB
             else
             {
                 SetCanSwitchToMeNow(false);
-                GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
             }
         }
         return;
@@ -238,7 +234,7 @@ void MomentPlayerStunt::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrB
         if (!mIceCam.Get()->CanSwitchToMeNow())
         {
             SetCanSwitchToMeNow(false);
-            GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
             return;
         }
         SetState(E_STATE_VALID);
@@ -313,7 +309,7 @@ void MomentPlayerStunt::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager& lrB
     else
     {
         SetCanSwitchFromMeNow(false);
-        GetNonConstCamera().mState.SetHeadFlag(KU_HEAD_FLAG_KEEP_RUNNING);
+        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTFROM_ICE_MOVIE_NOT_FINISHED);
     }
 
     // The mid-flight take swap: when the stunt chain continues (first-frame /

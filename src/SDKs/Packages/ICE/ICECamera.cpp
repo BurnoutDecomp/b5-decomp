@@ -71,7 +71,7 @@ namespace ICE
 
         // 3. Mark the camera transform dirty: set bit1 of the state flags word
         //    (this+0x150). |= 2.
-        mCamera.mState_uFlags |= 2;
+        mCamera.GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID, true);
 
         // 4. Forward the validate result (X360 asm; see return-type FLAG above).
         return lpValidated;

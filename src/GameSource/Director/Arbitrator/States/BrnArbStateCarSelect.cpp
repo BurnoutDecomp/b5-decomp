@@ -5,7 +5,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                // CGS_ASSERT / the FireAssert tripwires
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                      // CgsDev::StrStream (the formatted asserts)
 #include "GameSource/Director/DirectorModule/BrnDirectorGameState.h"              // BrnDirector::GameState
-#include "GameSource/Director/Camera/Camera.h"                                    // Camera::Camera (mEffects / mState_uFlags)
+#include "GameSource/Director/Camera/Camera.h"                                    // Camera::Camera (mEffects / mState)
 #include "GameSource/Director/Camera/BrnSharedCameraContainer.h"                  // SharedCameraContainer
 #include "GameSource/Director/Camera/BrnBehaviourParameterBank.h"                 // NamedParameters
 #include "GameSource/Director/Utils/BrnDirectorEffectTrigger.h"                   // Camera::EnsureEffectIsPlaying
@@ -165,14 +165,6 @@ namespace BrnDirector
         const s32 KI_INTERPOLATION_MAPPING = 3;
         const f32 KF_INTERPOLATE_ONTO_CAR_SECS        = 1.0f;
         const f32 KF_INTERPOLATE_FROM_BROWSE_CAM_SECS = 2.0f;
-
-        // The camera-state flag bits the junkyard states raise/clear on their produced camera
-        // (X360 `mCamera.mState_uFlags |= <bit>` / `&= ~<bit>`; the bit VALUES are asm, the
-        // ROLE names are inferred from which state raises each).
-        // KI_CAMERA_STATE_FOLLOW: the camera-state bit of DWARF CameraState::E_FLAG_VALID (BrnCameraState.h:56) at its uses
-        const s32 KI_CAMERA_STATE_JUNKYARD_ENTERING = 0x00200000;
-        const s32 KI_CAMERA_STATE_JUNKYARD          = 0x00400000;
-        const s32 KI_CAMERA_STATE_JUNKYARD_NEW_CARS = 0x00800000;
 
         // The screen-effect hook names the junkyard requests.
         const char* const KPC_HOOK_LIVERY_IN           = "Livery_In";
@@ -515,7 +507,7 @@ namespace BrnDirector
         {
             // Still queued: hold the live gameplay camera and drop its "follow" bit.
             GetNonConstCamera() = lrSharedInfo.mpSharedCameraContainer->GetSelectedGameplayCamera();
-            GetNonConstCamera().mState_uFlags &= ~(1 << Camera::CameraState::E_FLAG_VALID);
+            GetNonConstCamera().GetState().ClearFlag(Camera::CameraState::E_FLAG_VALID);
             return true;
         }
 
@@ -625,12 +617,12 @@ namespace BrnDirector
         if (mbHasCarsToUnlock)
         {
             GetNonConstCamera() = mIntroNewCars.GetCamera();
-            GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD_NEW_CARS;
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_NEW_CAR_INTRO, true);
         }
         else
         {
             GetNonConstCamera() = mIntroNoNewCars.GetCamera();
-            GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD;
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
         }
         mLookAroundCarCam.Get()->BecomeSimilarTo(GetNonConstCamera(),
                                                          *lrSharedInfo.mpAllVehicleData);
@@ -658,7 +650,7 @@ namespace BrnDirector
         if (!mbHasCarsToUnlock && mToGameplayInterpolater.IsReady())
         {
             GetNonConstCamera() = mToGameplayInterpolater.GetCamera();
-            GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD;
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
         }
 
         if (lrGameState.meJunkyardState == GameState::E_JY_CAR_UNLOCK)
@@ -717,7 +709,7 @@ namespace BrnDirector
 
         // The junkyard camera is not the "entering junkyard" camera by default; each arm that
         // wants that bit raises it again.
-        GetNonConstCamera().mState_uFlags &= ~KI_CAMERA_STATE_JUNKYARD_ENTERING;
+        GetNonConstCamera().GetState().ClearFlag(Camera::CameraState::E_FLAG_JY_FLASH);
 
         // Has the car settled? (rising implicit acceleration + a near-zero vertical velocity)
         const bool lbCarIsStill =
@@ -888,7 +880,7 @@ namespace BrnDirector
         // car and hand over to ROTATE_ABOUT_CAR.
         case E_STATE_GAME_INTRO_PART_THREE:
             GetNonConstCamera() = mGameIntro.GetCamera();
-            GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD;
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
             mLookAroundCarCam.Get()->BecomeSimilarTo(GetNonConstCamera(),
                                                              *lrSharedInfo.mpAllVehicleData);
 
@@ -906,7 +898,7 @@ namespace BrnDirector
                 if (mToGameplayInterpolater.IsReady())
                 {
                     GetNonConstCamera() = mToGameplayInterpolater.GetCamera();
-                    GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD;
+                    GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
                 }
                 if (mToGameplayInterpolater.HasFinished())
                 {
@@ -943,7 +935,7 @@ namespace BrnDirector
         // ---- 7: CAR_UNLOCK ------------------------------------------------------------
         case E_STATE_CAR_UNLOCK:
             GetNonConstCamera() = mCarUnlockCam.GetCamera();
-            GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD;
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
 
             if (lrGameState.mbJunkyardCarUnlockTickedClosedThisFrame)
                 mbFadingOutCarUnlockMovie = true;
@@ -982,7 +974,7 @@ namespace BrnDirector
         // ---- 8: ACTIVE (the browse camera) --------------------------------------------
         case E_STATE_ACTIVE:
             GetNonConstCamera() = mTransitionCam.GetCamera();
-            GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD;
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
 
             if (lrGameState.mbJunkyardPosJustChanged)
             {
@@ -994,7 +986,7 @@ namespace BrnDirector
                 }
                 mfTimeInState = 0.0f;
                 mbIsLeft      = lrGameState.mbJunkyardPosIsLeft;
-                GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD_ENTERING;
+                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
                 Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
                                               *lrSharedInfo.mpEffectInterface,
                                               KPC_HOOK_JUNK_CAR_SELECT, KF_HOOK_BLEND);
@@ -1020,7 +1012,7 @@ namespace BrnDirector
                     mbIsLeft = !mbIsLeft;
                     mTransitionCam.Get()->ChangeMovie(
                         mbIsLeft ? mpRightToLeft : mpLeftToRight, lrResources);
-                    GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD_ENTERING;
+                    GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
                     Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
                                                   *lrSharedInfo.mpEffectInterface,
                                                   KPC_HOOK_JUNK_CAR_SELECT, KF_HOOK_BLEND);
@@ -1056,7 +1048,7 @@ namespace BrnDirector
         // ---- 9: ROTATE_ABOUT_CAR ------------------------------------------------------
         case E_STATE_ROTATE_ABOUT_CAR:
             GetNonConstCamera() = mToGameplayInterpolater.GetCamera();
-            GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD;
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
 
             if (lrGameState.meJunkyardState == GameState::E_JY_INACTIVE)
             {
@@ -1080,7 +1072,7 @@ namespace BrnDirector
                         lrResources);
                 }
                 mbIsLeft = lrGameState.mbJunkyardPosIsLeft;
-                GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD_ENTERING;
+                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
                 Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
                                               *lrSharedInfo.mpEffectInterface,
                                               KPC_HOOK_JUNK_CAR_SELECT, KF_HOOK_BLEND);
@@ -1096,7 +1088,7 @@ namespace BrnDirector
                 mbIsLeft = !mbIsLeft;
                 mTransitionCam.Get()->ChangeMovie(
                     mbIsLeft ? mpRightToLeft : mpLeftToRight, lrResources);
-                GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD_ENTERING;
+                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
                 Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
                                               *lrSharedInfo.mpEffectInterface,
                                               KPC_HOOK_JUNK_CAR_SELECT, KF_HOOK_BLEND);
@@ -1123,7 +1115,7 @@ namespace BrnDirector
         // ---- 10: WAIT_FOR_CAR_DROP ----------------------------------------------------
         case E_STATE_WAIT_FOR_CAR_DROP:
             GetNonConstCamera() = mTransitionCam.GetCamera();
-            GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD;
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
 
             if (lrGameState.meJunkyardState == GameState::E_JY_INACTIVE)
             {
@@ -1187,7 +1179,7 @@ namespace BrnDirector
         // ---- 11: IDLE -----------------------------------------------------------------
         case E_STATE_IDLE:
             GetNonConstCamera() = mIdleCam.GetCamera();
-            GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD;
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
 
             if (lrGameState.meJunkyardState == GameState::E_JY_INACTIVE)
             {
@@ -1210,7 +1202,7 @@ namespace BrnDirector
                             lrResources);
                     }
                     mbIsLeft = lrGameState.mbJunkyardPosIsLeft;
-                    GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD_ENTERING;
+                    GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
                     Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
                                                   *lrSharedInfo.mpEffectInterface,
                                                   KPC_HOOK_JUNK_CAR_SELECT, KF_HOOK_BLEND);
@@ -1227,7 +1219,7 @@ namespace BrnDirector
                     mbIsLeft = !mbIsLeft;
                     mTransitionCam.Get()->ChangeMovie(
                         mbIsLeft ? mpRightToLeft : mpLeftToRight, lrResources);
-                    GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD_ENTERING;
+                    GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
                     Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
                                                   *lrSharedInfo.mpEffectInterface,
                                                   KPC_HOOK_JUNK_CAR_SELECT, KF_HOOK_BLEND);
@@ -1241,7 +1233,7 @@ namespace BrnDirector
                 }
                 else if (lrGameState.mfPadInactiveTime == 0.0f)
                 {
-                    GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD_ENTERING;
+                    GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_JY_FLASH, true);
                     Camera::EnsureEffectIsPlaying(GetNonConstCamera(),
                                                   *lrSharedInfo.mpEffectInterface,
                                                   KPC_HOOK_JUNK_CAR_SELECT, KF_HOOK_BLEND);
@@ -1270,12 +1262,12 @@ namespace BrnDirector
         // ---- 12: WAIT_FOR_AUDIO -------------------------------------------------------
         case E_STATE_WAIT_FOR_AUDIO:
             GetNonConstCamera() = mIntroNewCars.GetCamera();
-            GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_JUNKYARD;
+            GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_IN_JY_CAMERA, true);
 
             if (lrGameState.meJunkyardState == GameState::E_JY_INACTIVE)
             {
                 StartOutroMovie(lrSharedInfo);
-                GetNonConstCamera().mState_uFlags &= ~(1 << Camera::CameraState::E_FLAG_VALID);
+                GetNonConstCamera().GetState().ClearFlag(Camera::CameraState::E_FLAG_VALID);
                 if (mbIsFirstCarSelect)
                 {
                     GetNonConstCamera().GetEffects().mbSetTimeOfDay = true;

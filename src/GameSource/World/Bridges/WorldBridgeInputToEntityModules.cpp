@@ -32,7 +32,6 @@ namespace
     // 0x140 == the camera-state current-flag set inside the embedded camera (the low
     // word the committed Camera.h exposes as the mState_uFlags alias; the PS3 DWARF
     // accordingly shows NO member between mLastCameraInput and mEnvironmentMap).
-    const s32 KI_CAMERA_STATE_FLAG_IN_HARD_STOP_CAMERA = 0x100;   // bit 0x100 of mState_uFlags
 
     // GameActionQueue event-type ids the bridge reacts to (the game-action enum's
     // own home is not reconstructed; ids pinned by the X360 jump table
@@ -179,7 +178,7 @@ void WorldModule::BridgeInputToEntityModules(
     // (X360 +0x5E1E00 == mLastCameraInput + 0x140 == Camera::mState_uFlags; see the
     // namespace note above).
     lpRaceCarInputBuffer_PrePhysics->SetInHardStopCamera(
-        (mLastCameraInput.mState_uFlags & KI_CAMERA_STATE_FLAG_IN_HARD_STOP_CAMERA) != 0);
+        mLastCameraInput.GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_HARD_STOP_CAMERA));
 
     // ---- trigger management (add + remove queues) -------------------------------------
     // Both sides are now the real BrnWorld::TriggerEntityModuleIO::TriggerManagementInputInterface

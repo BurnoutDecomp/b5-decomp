@@ -362,7 +362,7 @@ namespace BrnDirector
             //   clear: EnsureEffectIsStopped(camera, info.mpEffectInterface, "BlackFade_Water")
             if (lrSharedInfo.mpPlayerCrashInfo->mbHitWater)                      // +0x27
             {
-                lrCameraInOut.mState_uFlags &= ~2;
+                lrCameraInOut.GetState().ClearFlag(Camera::CameraState::E_FLAG_VALID);
                 Camera::CameraEffects& lrEffects = lrCameraInOut.GetEffects();
                 lrEffects.SetStartHookNameString("BlackFade_Water", 1.0f);   // Set + blend + has-start
                 lrEffects.mbHasStopHookNameString = false;             // stb 0, camera +0x120
@@ -557,7 +557,7 @@ namespace BrnDirector
         // BridgeDirectorToGui covers the unprepared scene with black bars.
         if (mbStartOfGame)
         {
-            lrCameraInOut.mState_uFlags &= ~2;
+            lrCameraInOut.GetState().ClearFlag(Camera::CameraState::E_FLAG_VALID);
         }
     }
 

@@ -194,9 +194,14 @@ public:
     // than overriding anything.
     void SetParameters(const Parameters* lpParameters);
 
-    // Bind the gyro-cam rig to a race car (the mAttachedTo VehicleRef at +0x510).
-    // meRaceCarIndex is an EActiveRaceCarIndex (modelled as s32 here, as the call sites spell it).
-    void AttachToRaceCar(s32 meRaceCarIndex);
+    // Bind the gyro-cam rig to a race car (the mAttachedTo VehicleRef at +0x510). DWARF
+    // BrnBehaviourGyroCam.h:210, header-inline (no .cpp entry): ARTIST expands the VehicleRef::SetToRaceCar
+    // stores and its BrnVehicleRef.h:222 index assert at every caller (B3ClassicTakedownPlayer::Prepare
+    // 0x8226C6D8..0x8226C70C).
+    void AttachToRaceCar(EActiveRaceCarIndex leRaceCarIndex)
+    {
+        mAttachedTo.SetToRaceCar(leRaceCarIndex);
+    }
 
     // Plant the rig where it stands (the name is the declaration reference's).
     // MomentTumbling::SignalIsGoodTimeToPlant inlines exactly this pair of stores
@@ -351,30 +356,6 @@ BehaviourGyroCam::SetParameters(const Parameters* lpParameters)
                "lpParameters->GetType() == eBehaviourGyroCam", "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourGyroCam.h", 240);
     SetDebugParametersName(lpParameters->GetDebugName());
     mpParameters = lpParameters;                 // stw r31, 0x14(this)
-}
-
-// ----------------------------------------------------------------------------
-// BrnDirector::Camera::BehaviourGyroCam::AttachToRaceCar
-//   stw  r4,  0x514(r3)      ; mAttachedTo.miRaceCarIndex = meRaceCarIndex
-//   stb  1,   0x51C(r3)      ; mAttachedTo.mbSet          = true
-//   stw  1,   0x510(r3)      ; mAttachedTo.meType         = E_RACE_CAR
-//   stw  0,   0x518(r3)      ; mAttachedTo.muRef          = 0
-//   cmpwi r4, 8 ; blt skip   ; assert meRaceCarIndex < ku8MaxNumRaceCars
-// (all four stores precede the assert; together they are the inlined VehicleRef::SetToRaceCar,
-//  which is declaration-only in this tree -- hence the stores are written out here, as the
-//  console emits them.)
-// ----------------------------------------------------------------------------
-inline void
-BehaviourGyroCam::AttachToRaceCar(s32 meRaceCarIndex)
-{
-    mAttachedTo.miRaceCarIndex = meRaceCarIndex;                        // stw r4,  0x514(this)
-    mAttachedTo.mbSet          = true;                                  // stb r11(=1), 0x51C(this)
-    mAttachedTo.meType         = BrnDirector::VehicleRef::E_RACE_CAR;   // stw r11(=1), 0x510(this)
-    mAttachedTo.muRef          = 0;                                     // stw r10(=0), 0x518(this)
-    // The inlined VehicleRef setter's assert (BrnVehicleRef.h:222, `li r5, 0xDE` @0x821F410C).
-    CGS_ASSERT_AT(meRaceCarIndex < KU_MAX_NUM_RACE_CARS,
-               "meRaceCarIndex < BrnPhysics::Vehicle::ku8MaxNumRaceCars",
-               "..\\..\\..\\GameSource\\Director/Utils/BrnVehicleRef.h", 222);
 }
 
 // ----------------------------------------------------------------------------

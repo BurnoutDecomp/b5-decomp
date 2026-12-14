@@ -113,7 +113,7 @@ bool BehaviourGyroCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
         Fail(lrCamera, ValidityAccount::E_FAILED_INVALID_VEHICLE_REF);
         return true;
     }
-    if (!HasFailed()) lrCamera.mState_uFlags |= 2;
+    if (!HasFailed()) lrCamera.GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID, true);
     const VehicleInfo& vehicle = *mAttachedTo.Get(lrInfo.GetWorld());
     rw::math::vpu::Matrix44Affine target = vehicle.mRaceCarState.mTransform;
     if (mbIsPlanted && mbIsFirstFrameOfPlanted)
@@ -203,14 +203,14 @@ bool BehaviourGyroCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
     if (!HasFailed() && !mbUseVehicleAttachmentCollision)
     {
         if (mVisibilityCollisionPolicy.WillCollideWithGeometry() && mVisibilityCollisionPolicy.TimeUntilCollisionWithGeometry() < 1.0f)
-            { lrCamera.mState.mHeadFlags.SetBit(25); mbCanSwitchToMeNow = false; }
+            SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_ABOUT_TO_HIT_GEOMETRY);
         if (mVisibilityCollisionPolicy.WillCollideWithVehicle() && mVisibilityCollisionPolicy.TimeUntilCollisionWithVehicle() < 1.0f)
-            { lrCamera.mState.mHeadFlags.SetBit(26); mbCanSwitchToMeNow = false; }
+            SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_ABOUT_TO_HIT_VEHICLE);
         f32 time = 0;
         if (mpParameters->mbUseTruck && Utils::PointWillLeaveFrustrum(lrCamera.mTransform, vehicle.mRaceCarState.mTransform.Pos(),
                 vehicle.mRaceCarState.mLinearVelocity - mAttachmentTruck.GetVelocity(), lrCamera.mfFOV, lrCamera.mfFOV, &time) && time < 1.0f)
-            { lrCamera.mState.mHeadFlags.SetBit(15); mbCanSwitchToMeNow = false; }
-        if (mVisibilityCollisionPolicy.IsVisibilityInterrupted()) { lrCamera.mState.mHeadFlags.SetBit(16); mbCanSwitchToMeNow = false; }
+            SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_SUBJECT_ABOUT_TO_LEAVE_FRAME);
+        if (mVisibilityCollisionPolicy.IsVisibilityInterrupted()) SetCantSwitchToMeNow(lrCamera, ValidityAccount::E_NOCUTTO_SUBJECT_LEFT_FRAME);
     }
     SetPrepared();
     return true;
@@ -224,13 +224,6 @@ void BehaviourGyroCam_SetParametersAnchor(
     const BehaviourGyroCam::Parameters* lpParameters)
 {
     lrBehaviour.SetParameters(lpParameters);
-}
-
-void BehaviourGyroCam_AttachToRaceCarAnchor(
-    BehaviourGyroCam& lrBehaviour,
-    s32 meRaceCarIndex)
-{
-    lrBehaviour.AttachToRaceCar(meRaceCarIndex);
 }
 
 CollisionPolicy* BehaviourGyroCam_GetCollisionPolicyAnchor(

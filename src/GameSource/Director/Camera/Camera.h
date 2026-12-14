@@ -20,8 +20,8 @@
 // (a complete sized blob suffices there).
 //
 // The current flag set is the 64-bit CameraState field at camera +0x140.
-// The existing mState_uFlags alias overlays that same field for direct users;
-// ARTIST ICECamera::SetCameraMatrix uses ld/ori/std on the complete field.
+// ARTIST ICECamera::SetCameraMatrix uses ld/ori/std on the complete field; the behaviours and
+// arbitrator states reach it through CameraState::SetFlag / ClearFlag / IsFlagSet.
 //
 // alignas(16): the camera carries Matrix44Affine + Vector3 (SIMD).
 // ============================================================================
@@ -33,7 +33,6 @@
 #include "GameSource/Director/Camera/BrnCameraEffects.h"  // BrnDirector::Camera::CameraEffects (by value)
 #include "GameSource/Director/Camera/BrnDepthOfField.h"   // BrnDirector::Camera::DepthOfField (by value)
 #include "GameSource/Director/Camera/BrnCameraState.h"    // BrnDirector::Camera::CameraState (by value)
-#include "GameSource/Director/Camera/BrnCameraValidityAccount.h" // ValidityAccount (aliases the state head)
 #include <cstddef>                                        // offsetof
 #include "GameShared/GameClasses/Core/CgsAssert.h"       // CGS_ASSERT_AT (SetFOV)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"  // ARTIST assert locations
@@ -62,7 +61,7 @@ namespace BrnDirector
             // ---- near/far-clip distance class constants (DWARF Camera.h:200-202) ----
             // Static data members the camera's near-clip selection reads. GetNearClipDistance
             // returns KF_SMALL_NEAR_CLIP_DISTANCE when the camera-state "small near clip"
-            // flag (mState_uFlags & 0x10000) is set, else KF_DEFAULT_NEAR_CLIP_DISTANCE.
+            // flag (E_FLAG_SMALL_NEAR_CLIP, mask 0x10000) is set, else KF_DEFAULT_NEAR_CLIP_DISTANCE.
             // Writable data, not constants: the director debug page tunes all three ("Clipping").
             // Values: Camera.cpp.
             static f32 KF_SMALL_NEAR_CLIP_DISTANCE;
@@ -84,10 +83,8 @@ namespace BrnDirector
             // embedded by value in several owners that zero/Construct it themselves).
             Camera() {}
 
-            // X360-attested @0x821F3B88. The copy constructor -- a flat memberwise copy of
-            // the whole camera (body: Camera.cpp). Declared explicitly so the X360-attested
-            // copy has a named home and the default ctor remains available.
-            Camera(const Camera& lrOther);
+            // The copy constructor (X360 0x821F3B88) and operator= (0x82233A80) are the compiler-generated
+            // memberwise copies: DWARF's Camera (Camera.h:61) declares neither.
 
             // BrnDirector::Camera::Camera::operator= -- the copy-assignment counterpart of the
             // X360-attested copy constructor above (`Camera::Camera::operator_` in the ARTIST
@@ -247,14 +244,10 @@ namespace BrnDirector
             void SetAnalysis(const CrashAnalysis* lpCrashAnalysis) { mpCrashAnalysis = lpCrashAnalysis; }
             void SetShotSelectionInfo(const ShotSelectionInfo& lShotSelectionInfo) { mShotSelectionInfo = lShotSelectionInfo; }
 
-            // ADDITIVE (the Behaviour base + BehaviourHelper::Update): the per-camera flag
-            // state and the validity account that overlays its head set (see the union
-            // below). The X360 reaches both with `addi rN, camera, 0x138`; named accessors so
-            // the behaviour layer never forms that address itself.
+            // DWARF Camera.h:141 / :144: the per-camera flag state; the validity account is its first
+            // member (CameraState::GetValidityAccount). The X360 reaches both with `addi rN, camera, 0x138`.
             CameraState&           GetState()           { return mState; }
             const CameraState&     GetState() const     { return mState; }
-            ValidityAccount&       GetValidityAccount() { return mValidityAccount; }
-            const ValidityAccount& GetValidityAccount() const { return mValidityAccount; }
 
             // The per-frame effects block (DWARF-named accessor: the PS3 hint for
             // PerlinShakeController::Update calls Camera::GetEffects() then
@@ -276,25 +269,11 @@ namespace BrnDirector
             CameraEffects                 mEffects;          // +0x68  (0xBC -> ends +0x124)
             DepthOfField                  mDepthOfField;     // +0x124 (0x14 -> ends +0x138)
 
-            // +0x138: the CameraState sets. The direct alias is the complete
-            // 64-bit current flag field at camera +0x140.
-            union
-            {
-                CameraState mState;                          // +0x138 (0x18)
-                // ADDITIVE ALIAS (Behaviour::Fail @0x822063E8 / ::SetCantSwitchFromMeNow
-                // @0x82206388 / BehaviourHelper::Update @0x82220688): every one of those
-                // reaches the camera's VALIDITY ACCOUNT with `addi r3, camera, 0x138` --
-                // i.e. the account IS the CameraState HEAD set. `ValidityAccount` holds one
-                // BitArray<32> (8 bytes), exactly overlaying `CameraState::mHeadFlags`.
-                // Named as a union member (the same pattern the mState_uFlags alias below
-                // already uses) so no consumer casts or offsets to reach it.
-                ValidityAccount mValidityAccount;            // +0x138 (== mState.mHeadFlags)
-                struct
-                {
-                    CgsContainers::BitArray<CameraState::KU_NUM_FLAGS> mStateHeadFlags;
-                    u64 mState_uFlags;                       // +0x140 (current flags)
-                };
-            };
+            // +0x138: the CameraState (DWARF Camera.h:223). Its validity account is the head set
+            // (Behaviour::Fail 0x822063E8, SetCantSwitchFromMeNow 0x82206388 and BehaviourHelper::Update
+            // 0x82220688 form `camera + 0x138` for it) and its current flags are the qword at +0x140
+            // (ICECamera::SetCameraMatrix 0x82531AC8 `ld / ori / std`); both are CameraState's own members.
+            CameraState                   mState;            // +0x138 (0x18)
 
             f32              mfCustomNearClipDistance;       // +0x150
             ShotSelectionInfo mShotSelectionInfo;            // +0x154 (8B)
@@ -308,8 +287,7 @@ namespace BrnDirector
         // x64 compile-gate host the pointer members (mpDebugInfoBehaviour / mpSourceShot /
         // mpCrashAnalysis) widen to 8 bytes, so those interior offsets shift -- parity here
         // is BY NAMED MEMBER, not by byte offset (the x64-gate rule). The transform stays at
-        // +0x00 on both. The direct mState_uFlags alias covers the same 64-bit
-        // current-flag field as mState.mCurrentFlags.
+        // +0x00 on both. The 64-bit current-flag field is CameraState::mFlags.
         CGS_STATIC_ASSERT((offsetof(Camera, mTransform) == 0x00),
                       "BrnDirector::Camera::Camera transform must be at +0x00");
     }

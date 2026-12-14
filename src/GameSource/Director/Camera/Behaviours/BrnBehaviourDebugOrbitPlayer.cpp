@@ -164,7 +164,7 @@ void BehaviourDebugOrbitPlayer::SetupTweaker(Utils::Tweaker& lrTweaker)
 bool BehaviourDebugOrbitPlayer::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
 {
     // (1) Flag the produced camera as a live following camera this frame.
-    lrCamera.mState_uFlags |= 2;
+    lrCamera.GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID, true);
 
     // (2) Clamp the three tweakable rig values (store order follows the original build:
     //     pitch, then distance, then FOV; each is a lower clamp followed by an upper one).

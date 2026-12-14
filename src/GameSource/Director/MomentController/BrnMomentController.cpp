@@ -110,7 +110,7 @@ void MomentController::UpdateAllMoments(Camera::BehaviourManager& lrBehaviourMan
         {
             lrMomentSharedInfo.mpDebugPrinter->PrintInactive(lStrStream.GetBuffer());
         }
-        lpMoment->GetCamera().GetValidityAccount().Print(*lrMomentSharedInfo.mpDebugPrinter);
+        lpMoment->GetCamera().GetState().GetValidityAccount().Print(*lrMomentSharedInfo.mpDebugPrinter);
 
         lpMoment->PreUpdate();
         lpMoment->Update(lfTimeStep, lrBehaviourManager, lrMomentSharedInfo);

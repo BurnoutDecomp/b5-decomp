@@ -969,7 +969,7 @@ bool BehaviourRoadRunner::Update(Camera& lrCamera, const BehaviourSharedInfo& lr
     // (bit 1 of the current flag set, the same word E_FLAG_ROAD_FOLLOWING_CAM is OR'd into at the tail) is raised
     // on every frame that gets past the seat, straight into the word. ADDED 2026-09-28 (OWNERLIST lane L5): the PC
     // body skipped it, so the fly-by's camera never said it was valid.
-    lrCamera.GetState().mCurrentFlags.SetBit(CameraState::E_FLAG_VALID);
+    lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
 
     const f32 lfTimestep = lrInfo.GetTimestep(GetTimestepType());
 
@@ -1123,7 +1123,7 @@ bool BehaviourRoadRunner::Update(Camera& lrCamera, const BehaviourSharedInfo& lr
     // 0x82730CE0) adds the camera as a collidable / avoidance source while it is up. The console
     // ORs the bit straight into the word -- no CameraState::SetFlag call. LANDED 2026-09-24 (crash
     // parity FX-DIRECTOR, from FX-TRAFFIC5's consumer finding).
-    lrCamera.GetState().mCurrentFlags.SetBit(CameraState::E_FLAG_ROAD_FOLLOWING_CAM);
+    lrCamera.GetState().SetFlag(CameraState::E_FLAG_ROAD_FOLLOWING_CAM, true);
 
     return true;                                       // every console exit is `li r3, 1`
 }// ============================================================================

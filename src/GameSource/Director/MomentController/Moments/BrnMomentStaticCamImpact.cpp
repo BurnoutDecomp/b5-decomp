@@ -22,10 +22,6 @@ namespace
     //   19      -- raised while the fixed cam is still preparing
     //   23   -- raised while searching inhibited
     //   28 -- raised every valid frame
-    const u32 KU_CAMERA_HEAD_FLAG_RELEASED  = 18;
-    const u32 KU_CAMERA_HEAD_FLAG_PREPARING = 19;
-    // KU_CAMERA_HEAD_FLAG_INHIBITED: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    const u32 KU_CAMERA_HEAD_FLAG_VALID     = 28;
 }
 
 // the inlined base Moment::Construct (state/type/inhibit/camera init),
@@ -62,7 +58,7 @@ void MomentStaticCamImpact::Update(f32 lfTimeStep, Camera::BehaviourManager& lrB
         else
         {
             SetCanSwitchToMeNow(false);
-            GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
         }
         break;
 
@@ -81,14 +77,14 @@ void MomentStaticCamImpact::Update(f32 lfTimeStep, Camera::BehaviourManager& lrB
         else
         {
             SetCanSwitchToMeNow(false);
-            GetNonConstCamera().mState.SetHeadFlag(KU_CAMERA_HEAD_FLAG_PREPARING);
+            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
             break;
         }
         // deliberate fall-through into the valid-frame body (the console build falls into it)
 
     case E_STATE_VALID:
         SetCanSwitchFromMeNow(false);
-        GetNonConstCamera().mState.SetHeadFlag(KU_CAMERA_HEAD_FLAG_VALID);
+        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTFROM_MONEY_SHOT);
         if (mFixedCam.Get()->HasFailed())
         {
             Release();   // virtual dispatch (vtable slot 4)
@@ -114,7 +110,7 @@ bool MomentStaticCamImpact::Release()
     mFixedCam.Release();   // inlined in the console build (guarded UnSetBehaviourUsedByHandle + field clear)
     SetConditionsNotMet();
     SetCanSwitchToMeNow(false);
-    GetNonConstCamera().mState.SetHeadFlag(KU_CAMERA_HEAD_FLAG_RELEASED);
+    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
     SetState(E_STATE_INVALID_SEARCHING);
     return true;
 }

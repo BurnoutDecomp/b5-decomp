@@ -60,7 +60,7 @@ bool BehaviourHeliCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
 {
     CGS_ASSERT_AT(mpParameters, "mpParameters", "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BehaviourHeliCam.cpp", 105);
 
-    lrCamera.mState_uFlags |= (1 << CameraState::E_FLAG_VALID);
+    lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
 
     const VehicleInfo&    lrPlayer          = lrInfo.mPlayerInfo;
     const Matrix44Affine& lrPlayerTransform = lrPlayer.mRaceCarState.mTransform;

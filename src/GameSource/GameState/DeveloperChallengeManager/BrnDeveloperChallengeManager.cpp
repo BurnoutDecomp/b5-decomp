@@ -43,6 +43,31 @@
 namespace BrnGameState
 {
 
+// ----------------------------------------------------------------------------
+// Threshold constants: twelve initialised data words, values read out of the image (big-endian;
+// the float words decoded as IEEE single). Nothing in the image stores to any of them, so the
+// initialised value is the value the console runs with. They are plain (non-const) globals: ARTIST
+// holds them in .data (0x82CDB97C..0x82CDB9A8, past the .rdata end 0x821BAE78), and a const here
+// let the XDK fold the equal-valued literals of the other members of the unity onto them.
+// Internal linkage (file-scope `static`): OnEventWin's three gates (0x8238DC38 `addi r30, r11, -0x465c`, then
+// -8 / -4 / 0 off that one register, 0x8238DC44 / 0x8238DCD8 / 0x8238DDA8) reach adjacent words from a shared anchor
+// register, which the XDK does only for data the TU owns (core r47 toys); an extern gets its own lis + lwz.
+// PROVISIONAL NAMES: no DWARF / PS3 / SDK name exists for this class; ARTIST 0x82CDB97C..0x82CDB9A8.
+// ----------------------------------------------------------------------------
+static f32 KF_DEV_CHALLENGE_FLAT_SPIN_MIN_ANGLE     = 540.0f;     // 0x44070000
+static f32 KF_DEV_CHALLENGE_ROAD_RAGE_WINDOW        = 60.0f;      // 0x42700000
+static f32 KF_DEV_CHALLENGE_BILLBOARD_WINDOW        = 60.0f;      // 0x42700000
+static f32 KF_DEV_CHALLENGE_STUNT_OFFENCE_MIN_SCORE = 500.0f;     // 0x43FA0000, read at 0x82CDB988
+static s32 KI_DEV_CHALLENGE_ROAD_RAGE_BURST_COUNT   = 10;
+static u32 KI_DEV_CHALLENGE_BILLBOARD_BURST_COUNT   = 5;
+static s32 KI_DEV_CHALLENGE_TAKEDOWN_CHAIN_MIN      = 30;
+static s32 KI_DEV_CHALLENGE_ROAD_RULE_SCORE_MIN     = 10000000;   // both OnSetRoadRule arms read this one word
+static s32 KI_DEV_CHALLENGE_STUNT_SCORE_MIN         = 100000000;
+static s32 KI_DEV_CHALLENGE_STUNT_SCORE_CAR_MIN     = 500000;
+static s32 KI_DEV_CHALLENGE_ROAD_RULE_TIME_MIN      = 15;
+static f32 KF_DEV_CHALLENGE_STUNT_COMBO_MIN         = 600.0f;     // 0x44160000, read at 0x82CDB9A8
+
+
 namespace
 {
     // OnSetRoadRule's TIME arm: the one road the car-specific challenge is set on (`lis 6 ; ori
@@ -358,78 +383,59 @@ void DeveloperChallengeManager::OnCollectStunt(StuntElementType leStuntType, Cgs
 // OnTakedown  (X360 0x8238E208)  -- r4 = the current game mode type, r5 = the victim's active index.
 //   0x8238E21C  cmpwi r4, 0 ; beq -> the "all rivals taken down" sweep (E_MODE_OFFLINE_RACE)
 //   0x8238E228  cmpwi r4, 3 ; bne -> return                           (E_MODE_ROAD_RAGE)
+// The first case in source is the branch target ARTIST lays out last (OnEventWin shows the same shape).
 // ----------------------------------------------------------------------------
 void DeveloperChallengeManager::OnTakedown(s32 liGameModeType, u32 luVictimActiveRaceCarIndex)
 {
-    if (liGameModeType == 3)
+    switch (liGameModeType)
     {
-        // Road-rage takedown -> buffer the time for the burst-window check.
-        CGS_ASSERT(mpProgressionManager != 0,               "mpProgressionManager");
-        CGS_ASSERT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()");
+    case 0:
+    {
+        // Mode 0: the "took down every rival once" sweep, 0x8238E308..0x8238E894. The accessor asserts are ARTIST's
+        // cpp lines 664 / 665 (0x8238E310 / 0x8238E340), then the profile's challenge bit 12.
+        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
+        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
+        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_ALL_TAKEDOWNS))
+        {
+            // r22 = this+0x90 maTakenDownRaceCars: the inlined FastBitArray<8>::SetBit(victim) with its
+            // CgsFastBitArray.h:431 "Index .. is out of range (max bits: 8)" assert, then the inlined
+            // Iterator walk (h:250/:251/:282/:284/:314/:316 asserts) counting EVERY set bit (r14). The set
+            // persists across takedowns (OnEventEnd clears it): the challenge trips once every OTHER active
+            // car has been taken down at least once during the event.
+            maTakenDownRaceCars.SetBit(luVictimActiveRaceCarIndex);
+
+            s32 liTakenDownCount = 0;
+            for (CgsContainers::FastBitArray<8>::Iterator lIterator = maTakenDownRaceCars.Begin();
+                 lIterator != maTakenDownRaceCars.End();
+                 ++lIterator)
+            {
+                ++liTakenDownCount;
+            }
+
+            // 0x8238E87C..0x8238E888: ss+0x4EE8 == ScoringSystem::muCarsInCurrentMode (GetNumberOfActiveCars), no assert.
+            if (liTakenDownCount == static_cast<s32>(mpScoringSystem->GetNumberOfActiveCars()) - 1)
+            {
+                SetChallengeCompleted(E_DEV_CHALLENGE_ALL_TAKEDOWNS);
+            }
+        }
+        break;
+    }
+    case 3:
+    {
+        // Road-rage takedown -> buffer the time for the burst-window check (0x8238E230..0x8238E300).
+        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
+        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
         if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_ROAD_RAGE_BURST))
         {
-            const f32 lfNow = mlfCurrentRaceTime;
-            maRoadRageTakedownTimes.Push(&lfNow);
-            if (maRoadRageTakedownTimes.GetLength() == KI_DEV_CHALLENGE_ROAD_RAGE_BURST_COUNT)
+            maRoadRageTakedownTimes.Push(&mlfCurrentRaceTime);                      // addi r4, this, 0xA0
+            if (KI_DEV_CHALLENGE_ROAD_RAGE_BURST_COUNT == maRoadRageTakedownTimes.GetLength())   // cmpw r11(KI), r10
             {
                 SetChallengeCompleted(E_DEV_CHALLENGE_ROAD_RAGE_BURST);
                 maRoadRageTakedownTimes.Clear();
             }
         }
-        return;
+        break;
     }
-
-    if (liGameModeType != 0)
-    {
-        return;
-    }
-
-    // Mode 0: the "took down every rival once" sweep, 0x8238E308..0x8238E894.
-    //   0x8238E308..0x8238E36C  assert mpProgressionManager / GetProfile(); bit 12 (0x1000) of the
-    //                           Profile's developer-challenge word (Profile+121200) already set -> return
-    //   r22 = this+0x90         maTakenDownRaceCars: the inlined FastBitArray<8>::SetBit(victim) with its
-    //                           CgsFastBitArray.h:431 "Index .. is out of range (max bits: 8)" assert
-    //   then the inlined FastBitArray<8> iterator walk (CgsFastBitArray.h:250/:251/:282/:284/:314/:316
-    //                           asserts) counting EVERY set bit -> r14
-    //   0x8238E86C..            cmpw r14, (*(mpScoringSystem + 0x4EE8) - 1) ; beq -> SetChallengeCompleted(12)
-    // ss+0x4EE8 == ScoringSystem::muCarsInCurrentMode (GetNumberOfActiveCars). The set persists across
-    // takedowns (only OnEventEnd clears it), so the challenge trips once every OTHER active car has
-    // been taken down at least once during the event.
-    // [takedown P1 wave 2026-09-03] was a function-local set (so the count was always 1); now the
-    // +0x90 member the console uses.
-    CGS_ASSERT(mpProgressionManager != 0,               "mpProgressionManager");
-    CGS_ASSERT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()");
-    if (mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_ALL_TAKEDOWNS))
-    {
-        return;
-    }
-
-    CGS_ASSERT(luVictimActiveRaceCarIndex < 8u, "Index is out of range (max bits: 8)");
-    // [GUARD] FastBitArray<8>::SetBit shifts by the index without a range check on the host; the
-    // console asserts (above) and then writes the wrapped mask. Skip the store on an out-of-range index.
-    if (luVictimActiveRaceCarIndex < 8u)
-    {
-        maTakenDownRaceCars.SetBit(luVictimActiveRaceCarIndex);
-    }
-
-    s32 liTakenDownCount = 0;
-    for (s32 liBit = maTakenDownRaceCars.GetFirstBitSet();
-         liBit != CgsContainers::FastBitArray<8>::KI_INVALID_BIT_INDEX;
-         liBit = maTakenDownRaceCars.GetNextBitSet(liBit))
-    {
-        ++liTakenDownCount;
-    }
-
-    // [GUARD] the console reads mpScoringSystem+0x4EE8 without a test; a null back-pointer here
-    // means the manager was never Construct()ed (see GameStateModule::Construct).
-    CGS_ASSERT(mpScoringSystem != 0, "mpScoringSystem");
-    if (mpScoringSystem != 0)
-    {
-        const s32 liActiveCars = static_cast<s32>(mpScoringSystem->GetNumberOfActiveCars());   // ss+0x4EE8
-        if (liTakenDownCount == (liActiveCars - 1))
-        {
-            SetChallengeCompleted(E_DEV_CHALLENGE_ALL_TAKEDOWNS);
-        }
     }
 }
 
@@ -449,11 +455,13 @@ void DeveloperChallengeManager::OnEventEnd(s32 liGameModeType, bool lbWon)
 
 // ----------------------------------------------------------------------------
 // OnEventWin  (X360 0x8238DB10)
-// liGameModeType: 3 == race (flawless + stunt-score-car), 7 == stunt run (stunt-score gates).
+// liGameModeType: 3 == race (race-win / boost-type challenges), 7 == stunt run (stunt-score gates).
 // ----------------------------------------------------------------------------
 void DeveloperChallengeManager::OnEventWin(s32 liGameModeType)
 {
-    if (liGameModeType == 3)
+    switch (liGameModeType)
+    {
+    case 3:
     {
         CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 335);
         const ::EActiveRaceCarIndex lePlayerRaceCarIndex = mpGameStateModule->GetPlayerActiveRaceCarIndex();
@@ -462,130 +470,90 @@ void DeveloperChallengeManager::OnEventWin(s32 liGameModeType)
                    "( leLocalPlayerRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) "
                    "&& ( leLocalPlayerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE, 337);
 
-        CGS_ASSERT(mpScoringSystem != 0, "mpScoringSystem");
-        CarData* lpCarData = mpScoringSystem->GetCarData(lePlayerRaceCarIndex);   // X360 sub_8231DCD0
+        CGS_ASSERT_AT(mpScoringSystem != 0, "mpScoringSystem", CGS_ARTIST_FILE, 340);
+        CarData* lpCarData = mpScoringSystem->GetCarData(lePlayerRaceCarIndex);   // 0x8231DCD0
 
-        // ⭐ [link-closure lane P3 2026-09-03] `lwz r11, 0xFC(r3)` @0x8238DE64 -- CarData+252.
-        // CarData embeds CarScoreData at offset 0, and +0xFC inside that record is already a NAMED
-        // member: miBarrelRollCount, pinned by ScoringSystem::PlayerPerformedBarrelRolls @0x823634D0
-        // (`lwz 0xFC(GetCarData) / add / stw 0xFC`, the only writer) and zeroed by CarScoreData::
-        // ClearData. So the gate the console puts in front of BOTH race-win challenges is "the
-        // player banked at least one barrel roll this event", not a "finish score".
-        // This used to read `lpCarData->GetFinishScore()`, a declare-only accessor that existed
-        // nowhere but in this call -- see the retirement note in BrnScoringSystem.h.
+        // `lwz r11, 0xFC(r3) ; cmpwi 0 ; ble` 0x8238DE64: CarScoreData::miBarrelRollCount (written by
+        // ScoringSystem::PlayerPerformedBarrelRolls 0x823634D0, zeroed by CarScoreData::ClearData).
         if (lpCarData->GetScoreData()->GetBarrelRollCount() > 0)
         {
-            // 0x8238DE70..0x8238DE9C `addis r30, mpGameStateModule, 4 ; addi r30, r30, -0x6820`
-            // == GameStateModule + 0x397E0 == the module's embedded mLastActiveRaceCarInterface,
-            // then the console's `lpActiveCarInterface` non-null assert (:0x15A == 346).
-            // ⭐ [link-closure lane P3] this assert used to read
-            //   `CGS_ASSERT(mpGameStateModule->IsActiveRaceCarStillPresent(idx), "lpActiveCarInterface")`
-            // -- a predicate the console does not call here at all (it is the PaybackManager's
-            // de-inlined "has this car left the game" guard). The console asserts the INTERFACE
-            // POINTER, which is what the assert text names.
+            // 0x8238DE70..0x8238DE9C `addis r30, mpGameStateModule, 4 ; addi r30, r30, -0x6820` == the
+            // module's embedded mLastActiveRaceCarInterface, then the `lpActiveCarInterface` assert (:346).
             const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
                 lpActiveCarInterface = mpGameStateModule->GetLastActiveRaceCarInterface();
             CGS_ASSERT_AT(lpActiveCarInterface != 0, "lpActiveCarInterface", CGS_ARTIST_FILE, 346);
 
-            // Car-specific stunt-win: the active car descends from "PUSCV01".
-            const CgsID lActiveCarId = mpGameStateModule->GetCurrentCarId();
-            const CgsID lTargetCarId = CgsIDCompress("PUSCV01");
-
-            CGS_ASSERT(mpProgressionManager != 0,               "mpProgressionManager");
-            CGS_ASSERT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()");
-            BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
-
-            if (CheckCarID(lActiveCarId, lTargetCarId))
+            // Car-specific race win: the active car's model id (the interface's GetCarModelId, 0x82277A18)
+            // descends from "PUSCV01" (0x82031D7C); CgsIDCompress runs first (0x8238DEA8), then GetCarModelId.
+            if (CheckCarID(lpActiveCarInterface->GetCarModelId(lePlayerRaceCarIndex), CgsIDCompress("PUSCV01")))
             {
-                if (!lpProfile->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_EVENT_WIN))
+                CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
+                CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
+                if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_EVENT_WIN))
                 {
                     SetChallengeCompleted(E_DEV_CHALLENGE_EVENT_WIN);
                 }
             }
 
-            // ⭐ [link-closure lane P3 2026-09-03] THE SECOND RACE-WIN CHALLENGE IS A BOOST-TYPE
-            // TEST, not a "flawless" flag. asm 0x8238DF78..0x8238DF8C:
-            //     mr r4, r27 ; mr r3, r30 ; bl 0x823101C0 ; lwz r11, 0x20(r3) ; cmpwi r11, 0
-            //     bne -> return                     (so the challenge only trips on == 0)
-            // 0x823101C0 is the interface's GetBoostOutputInfoN: it asserts the index on THIS
-            // header's own lines :1157/:1158 and returns `iface + 0x210 + 36*idx` -- i.e.
-            // &maBoostOutputInfo[idx], the 36-byte BoostOutputInfo. +0x20 is that record's last
-            // word == meBoostType (12 bools, muNumChained, 3 f32, mbBoostIsFull+pad, meBoostType).
-            // Its type is BrnWorld::EBoostType (DWARF, BrnRaceCarEntityModuleOutputInterface.h:177 --
-            // NOT the BrnNetwork enum of the same name), whose zero is E_BOOST_TYPE_DANGER, i.e. the
-            // speed/danger boost class. So challenge 4 is "win the race in a DANGER-boost car".
-            // The previous reading -- CarData::IsFlawless(), declare-only, flagged in place as
-            // "same offset, wrong object" -- had the offset right and the object wrong; the object
-            // is what decides the meaning, and it is not CarData. See BrnScoringSystem.h.
-            const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* lpBoostOutputInfo =
-                lpActiveCarInterface->GetBoostOutputInfoN(lePlayerRaceCarIndex);
-            if (lpBoostOutputInfo->meBoostType == BrnWorld::E_BOOST_TYPE_DANGER)
+            // The second race-win challenge is a boost-type test (0x8238DF78..0x8238DF8C: GetBoostOutputInfoN
+            // 0x823101C0, `lwz r11, 0x20(r3) ; cmpwi 0 ; bne`): BoostOutputInfo::meBoostType (BrnWorld::EBoostType,
+            // BrnRaceCarEntityModuleOutputInterface.h:177) equal to E_BOOST_TYPE_DANGER (0).
+            if (lpActiveCarInterface->GetBoostOutputInfoN(lePlayerRaceCarIndex)->meBoostType == BrnWorld::E_BOOST_TYPE_DANGER)
             {
-                if (!lpProfile->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_EVENT_WIN_FLAWLESS))
+                CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
+                CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
+                if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_EVENT_WIN_FLAWLESS))
                 {
                     SetChallengeCompleted(E_DEV_CHALLENGE_EVENT_WIN_FLAWLESS);
                 }
             }
         }
+        break;
     }
-    else if (liGameModeType == 7)
+    case 7:
     {
-        CGS_ASSERT(mpScoringSystem != 0, "mpScoringSystem");
+        CGS_ASSERT_AT(mpScoringSystem != 0, "mpScoringSystem", CGS_ARTIST_FILE, 369);
 
-        // The online vs offline stunt scorer is selected by game mode.
-        const bool lbOnline = mpGameStateModule->IsOnlineGameMode();
-        StuntModeScoring* lpStuntScorer = lbOnline ? mpScoringSystem->GetOnlineStuntScorer()
-                                                   : mpScoringSystem->GetStuntScorer();
+        // The online vs offline stunt scorer is selected by game mode (0x8238DB64..0x8238DB7C: +0x2620 / +0x350).
+        StuntModeScoring* lpStuntScorer = mpGameStateModule->IsOnlineGameMode() ? mpScoringSystem->GetOnlineStuntScorer()
+                                                                                : mpScoringSystem->GetStuntScorer();
         CGS_ASSERT_AT(lpStuntScorer != 0, "lpStuntModeScorer", CGS_ARTIST_FILE, 371);
 
-        // `lwz r31, 0x10(r24)` @0x8238DBA8 -- the scorer's running score at +16 == miCurrentScore,
-        // which GetCurrentScore() already returns by name. (The second word this function reads,
-        // scorer+456, is NOT a "best multiplier": see the E_DEV_CHALLENGE_EVENT_WIN_STUNT leg at
-        // the bottom of this branch, where it resolves to maStuntTypeScoreCount[E_STUNT_TYPE_BILLBOARD].)
+        // `lwz r31, 0x10(r24)` 0x8238DBA8: the scorer's running score (miCurrentScore).
         const s32 liStuntScore = lpStuntScorer->GetCurrentScore();
 
-        CGS_ASSERT(mpProgressionManager != 0,               "mpProgressionManager");
-        CGS_ASSERT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()");
-        BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
-
-        // Stunt-score gate.
-        if (!lpProfile->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_STUNT_SCORE)
+        // Stunt-score gate (the thresholds are the .data words 0x82CDB99C / 0x82CDB9A0 / 0x82CDB9A4).
+        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
+        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
+        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_STUNT_SCORE)
             && liStuntScore >= KI_DEV_CHALLENGE_STUNT_SCORE_MIN)
         {
             SetChallengeCompleted(E_DEV_CHALLENGE_STUNT_SCORE);
         }
 
-        // Car-specific stunt-score gate ("PUSRI01").
-        if (!lpProfile->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_STUNT_SCORE_CAR)
+        // Car-specific stunt-score gate ("PUSRI01", 0x82031E0C): the current car's id is read through
+        // mpProgressionManager+0x28D0 without an assert.
+        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
+        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
+        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_STUNT_SCORE_CAR)
             && liStuntScore >= KI_DEV_CHALLENGE_STUNT_SCORE_CAR_MIN)
         {
-            const CgsID lCurrentCarId = mpProgressionManager->GetCurrentCarData()->GetId();
-            const CgsID lTargetCarId  = CgsIDCompress("PUSRI01");
-            if (CheckCarID(lCurrentCarId, lTargetCarId))
+            if (CheckCarID(mpProgressionManager->GetCurrentCarData()->GetId(), CgsIDCompress("PUSRI01")))
             {
                 SetChallengeCompleted(E_DEV_CHALLENGE_STUNT_SCORE_CAR);
             }
         }
 
-        // Multiplier-driven win.
-        if (!lpProfile->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_EVENT_WIN_STUNT))
+        // `lwz r10, 0x1C8(r24)` 0x8238DDA4 == maStuntTypeScoreCount[E_STUNT_TYPE_BILLBOARD] (+0x1B0 + 4 * 6).
+        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
+        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
+        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_EVENT_WIN_STUNT)
+            && lpStuntScorer->GetStuntTypeScoreCount(E_STUNT_TYPE_BILLBOARD) >= KI_DEV_CHALLENGE_ROAD_RULE_TIME_MIN)
         {
-            // ⭐ [link-closure lane P3 2026-09-03] `lwz r10, 0x1C8(r24)` @0x8238DDA4, r24 == the
-            // selected StuntModeScoring. +0x1C8 == 456 is NOT a "best stunt score" word: the scorer
-            // keeps the X360-proven, DWARF-silent per-stunt-type hit counter array
-            // maStuntTypeScoreCount[18] at +0x1B0 (UpdateScore @0x823212D8 increments one entry;
-            // ClearData @0x82321108 zeroes all 18), and 0x1C8 == 0x1B0 + 4*6, i.e. index 6 ==
-            // E_STUNT_TYPE_BILLBOARD. So the multiplier-driven win challenge is really
-            // "smash >= N billboards in the stunt run you won".
-            // Was `lpStuntScorer->GetBestStuntScore()`, a declare-only accessor with no body
-            // anywhere in the tree -- see the retirement note in BrnStuntModeScoring.h.
-            const s32 liBillboardStuntCount =
-                lpStuntScorer->GetStuntTypeScoreCount(E_STUNT_TYPE_BILLBOARD);
-            if (liBillboardStuntCount >= KI_DEV_CHALLENGE_ROAD_RULE_TIME_MIN)
-            {
-                SetChallengeCompleted(E_DEV_CHALLENGE_EVENT_WIN_STUNT);
-            }
+            SetChallengeCompleted(E_DEV_CHALLENGE_EVENT_WIN_STUNT);
         }
+        break;
+    }
     }
 }
 
@@ -694,25 +662,6 @@ void DeveloperChallengeManager::UpdateBufferedCollectedBillboards()
     }
 }
 
-// ----------------------------------------------------------------------------
-// Threshold constants: twelve initialised data words, values read out of the image (big-endian;
-// the float words decoded as IEEE single). Nothing in the image stores to any of them, so the
-// initialised value is the value the console runs with. They are plain (non-const) globals: ARTIST
-// holds them in .data (0x82CDB97C..0x82CDB9A8, past the .rdata end 0x821BAE78), and a const here
-// let the XDK fold the equal-valued literals of the other members of the unity onto them.
-// ----------------------------------------------------------------------------
-f32 KF_DEV_CHALLENGE_FLAT_SPIN_MIN_ANGLE     = 540.0f;     // 0x44070000
-f32 KF_DEV_CHALLENGE_ROAD_RAGE_WINDOW        = 60.0f;      // 0x42700000
-f32 KF_DEV_CHALLENGE_BILLBOARD_WINDOW        = 60.0f;      // 0x42700000
-f32 KF_DEV_CHALLENGE_STUNT_OFFENCE_MIN_SCORE = 500.0f;     // 0x43FA0000
-s32 KI_DEV_CHALLENGE_ROAD_RAGE_BURST_COUNT   = 10;
-u32 KI_DEV_CHALLENGE_BILLBOARD_BURST_COUNT   = 5;
-s32 KI_DEV_CHALLENGE_TAKEDOWN_CHAIN_MIN      = 30;
-s32 KI_DEV_CHALLENGE_ROAD_RULE_SCORE_MIN     = 10000000;   // both OnSetRoadRule arms read this one word
-s32 KI_DEV_CHALLENGE_STUNT_SCORE_MIN         = 100000000;
-s32 KI_DEV_CHALLENGE_STUNT_SCORE_CAR_MIN     = 500000;
-s32 KI_DEV_CHALLENGE_ROAD_RULE_TIME_MIN      = 15;
-f32 KF_DEV_CHALLENGE_STUNT_COMBO_MIN         = 600.0f;     // 0x44160000
 
 }
 

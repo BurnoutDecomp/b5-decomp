@@ -23,7 +23,7 @@
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourSpirallingDeathcam.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourSpirallingDeathCam.cpp"
-#include "GameSource/Director/Camera/Camera.h"                     // Camera (mTransform / mState_uFlags / effects / DoF)
+#include "GameSource/Director/Camera/Camera.h"                     // Camera (mTransform / mState / effects / DoF)
 #include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"     // VehicleInfo (mRaceCarState / mAABB)
 #include "GameSource/Director/Utils/BrnDirectorEffectTrigger.h"    // EnsureEffectIsPlaying / EffectInterface
 #include "GameSource/Director/Utils/BrnDirectorTimestep.h"         // Timestep::Get / GetVecFloat
@@ -158,7 +158,7 @@ bool BehaviourSpirallingDeathcam::Update(Camera& lrCamera, const BehaviourShared
     // 2. the camera-state bit (`lbz 9(this)` then `ld/ori 2/std` at camera +0x140).
     if (!mbHasFailed)
     {
-        lrCamera.mState_uFlags |= 2;
+        lrCamera.GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID, true);
     }
 
     // 3. the first-frame seed (`lbz 8(this)` == 0).

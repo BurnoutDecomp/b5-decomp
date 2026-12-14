@@ -347,7 +347,7 @@ void InAirEffect::UpdateParams(f32 lf32TimeStep)
     BrnSound::Module::Io::LogicInputBuffer* lpInput = GetBrnLogicModule()->GetBrnInputStructure();
     CGS_ASSERT_AT(lpInput != 0, "lpInput", CGS_ARTIST_BRNINAIREFFECT_FILE, 205);
     if (GetStateId() == 1 &&
-        (lpInput->GetDirectorCamera()->mState_uFlags & 0x80) != 0)
+        lpInput->GetDirectorCamera()->GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_JUMP_CAMERA))
     {
         mfTimeSinceJumpCamera = 0.0f;
     }

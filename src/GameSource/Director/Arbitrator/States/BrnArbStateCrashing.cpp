@@ -106,7 +106,6 @@ namespace BrnDirector
         // FLAG: the bit VALUE is asm (`ld / ori 0x400 / std` at camera +0x140, the tail of
         //   Update @0x8226C610); the ROLE name is inferred from the only state that raises it.
         //   It is NOT the crash bit ArbStateRoaming's own gate tests -- that one is 0x8000.
-        const s32 KI_CAMERA_STATE_CRASH_CAMERA_ACTIVE = 0x00000400;
 
         // The camera-state "follow the car" bit, cleared on the wrecked exit
         // (`ld / and 0xFFFFFFFD / std`). Same bit ArbStateCarSelect names KI_CAMERA_STATE_FOLLOW.
@@ -452,7 +451,7 @@ namespace BrnDirector
             {
                 const Moment* lpMoment = mMomentSelector.GetSelectedMoment();
                 lrSharedInfo.mpDebugLog->AppendName(*lpMoment, rw::RGBA(255, 0, 0, 255));
-                lpMoment->GetCamera().GetValidityAccount().Print(*lrSharedInfo.mpDebugLog);
+                lpMoment->GetCamera().GetState().GetValidityAccount().Print(*lrSharedInfo.mpDebugLog);
             }
 
             mMomentSelector.SelectNewBestMoment(
@@ -478,7 +477,7 @@ namespace BrnDirector
                     {
                         const Moment* lpMoment = mMomentSelector.GetSelectedMoment();
                         lrSharedInfo.mpDebugLog->AppendName(*lpMoment, rw::RGBA(255, 0, 0, 255));
-                        lpMoment->GetCamera().GetValidityAccount().Print(*lrSharedInfo.mpDebugLog);
+                        lpMoment->GetCamera().GetState().GetValidityAccount().Print(*lrSharedInfo.mpDebugLog);
                         lrSharedInfo.mpDebugLog->Append("Got bored", rw::RGBA(255, 255, 255, 255));
                     }
 
@@ -492,7 +491,7 @@ namespace BrnDirector
             {
                 const Moment* lpMoment = mMomentSelector.GetSelectedMoment();
                 lrSharedInfo.mpDebugPrinter->PrintName(*lpMoment, rw::RGBA(0, 255, 0, 255));
-                lpMoment->GetCamera().GetValidityAccount().Print(*lrSharedInfo.mpDebugPrinter);
+                lpMoment->GetCamera().GetState().GetValidityAccount().Print(*lrSharedInfo.mpDebugPrinter);
                 if (lbTooLateToSwitchCameras)
                 {
                     lrSharedInfo.mpDebugPrinter->Print("NoCutFrom: End of crash");
@@ -522,7 +521,7 @@ namespace BrnDirector
             else if (IsDebugDisplayActive())
             {
                 lrSharedInfo.mpDebugPrinter->Print("Failsafe", rw::RGBA(0, 255, 0, 255));
-                GetCamera().GetValidityAccount().Print(*lrSharedInfo.mpDebugPrinter);
+                GetCamera().GetState().GetValidityAccount().Print(*lrSharedInfo.mpDebugPrinter);
                 if (mMomentSelector.GetNumValidMoments() == 0)
                 {
                     lrSharedInfo.mpDebugPrinter->Print("No valid moments");
@@ -546,7 +545,7 @@ namespace BrnDirector
         if (!lrSharedInfo.mpGameState->mbImpactTimeActive &&
             mTakenDownCam.IsAllocated() &&
             !mTakenDownCam.IsBehaviourWaitingToPrepare() &&
-            (mTakenDownCam.GetCamera().mState_uFlags & (1 << Camera::CameraState::E_FLAG_VALID)) != 0)
+            mTakenDownCam.GetCamera().GetState().IsFlagSet(Camera::CameraState::E_FLAG_VALID))
         {
             GetNonConstCamera() = mTakenDownCam.GetCamera();
         }
@@ -598,7 +597,7 @@ namespace BrnDirector
                     {
                         const Moment* lpMoment = mMomentSelector.GetSelectedMoment();
                         lrSharedInfo.mpDebugLog->AppendName(*lpMoment, rw::RGBA(255, 0, 0, 255));
-                        lpMoment->GetCamera().GetValidityAccount().Print(*lrSharedInfo.mpDebugLog);
+                        lpMoment->GetCamera().GetState().GetValidityAccount().Print(*lrSharedInfo.mpDebugLog);
                         lrSharedInfo.mpDebugLog->Append("Switching to crash mode", rw::RGBA(255, 255, 255, 255));
                     }
 
@@ -629,7 +628,7 @@ namespace BrnDirector
                                               *lrSharedInfo.mpEffectInterface,
                                               KPC_HOOK_BLACK_FADE_IN, KF_EFFECT_BLEND);
 
-                GetNonConstCamera().mState_uFlags &= ~(1 << Camera::CameraState::E_FLAG_VALID);
+                GetNonConstCamera().GetState().ClearFlag(Camera::CameraState::E_FLAG_VALID);
 
                 meState = E_STATE_CHANGING_TO_ROAMING;
                 *lpbHasChangedState = true;
@@ -662,7 +661,7 @@ namespace BrnDirector
                         {
                             const Moment* lpMoment = mMomentSelector.GetSelectedMoment();
                             lrSharedInfo.mpDebugLog->AppendName(*lpMoment, rw::RGBA(255, 0, 0, 255));
-                            lpMoment->GetCamera().GetValidityAccount().Print(*lrSharedInfo.mpDebugLog);
+                            lpMoment->GetCamera().GetState().GetValidityAccount().Print(*lrSharedInfo.mpDebugLog);
                             lrSharedInfo.mpDebugLog->Append("End of crash", rw::RGBA(255, 255, 255, 255));
                         }
 
@@ -831,7 +830,7 @@ namespace BrnDirector
 
         // Every arm ends here: mark the produced camera as the crash camera's
         // (`ld / ori 0x400 / std` at camera +0x140).
-        GetNonConstCamera().mState_uFlags |= KI_CAMERA_STATE_CRASH_CAMERA_ACTIVE;
+        GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_CRASH_CAMERA, true);
     }
 
     // ------------------------------------------------------------------------

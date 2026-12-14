@@ -223,7 +223,7 @@ namespace BrnDirector
         {
             // Drive the state camera from the behaviour and mark it behaviour-driven.
             lrCamera = mRaceIntroBehaviourHandle.GetCamera();
-            lrCamera.mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
+            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
 
             // Once the event reaches the countdown, either resume the single-shot take and
             // advance, or (for multi-shot groups) re-allocate the behaviour for the countdown
@@ -261,7 +261,7 @@ namespace BrnDirector
         case E_STATE_ACTIVE_COUNTDOWN:
         {
             lrCamera = mRaceIntroBehaviourHandle.GetCamera();
-            lrCamera.mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
+            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
 
             if (lrGameState.meEventType == KI_EVENT_TYPE_CAR_RESET)
             {

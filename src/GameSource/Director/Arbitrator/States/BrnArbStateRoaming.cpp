@@ -57,8 +57,6 @@ namespace BrnDirector
         const f32 KF_SHOWTIME_POSTFX_SCALE   = 0.15f;       // flt_82CDA5E0 (post-FX scale)
 
         // The X360 dirty-flag bits the FX path toggles in the camera state's flag word.
-        const u32 KU_DIRTY_RACE_DAY_ACTIVE   = 0x80000;
-        const u32 KU_DIRTY_CRASH_FLAG        = 0x8000;
 
         // Showtime (Picture Paradise) entry gate: the player-inactive-time threshold the X360
         // compares mfPlayerInactiveTime against (asm 0x82219F30 fcmpu vs flt_82CDA494). The DWARF
@@ -641,7 +639,7 @@ namespace BrnDirector
 
         // X360 clears the "Race_Day effect active" dirty bit at entry; the crash-mode case
         // re-sets it below.
-        lrCamera.mState_uFlags &= ~static_cast<s32>(KU_DIRTY_RACE_DAY_ACTIVE);
+        lrCamera.GetState().ClearFlag(BrnDirector::Camera::CameraState::E_FLAG_APPLYING_RACE_END_EFFECT);
 
         switch (lrGameState.meEventType)
         {
@@ -730,7 +728,7 @@ namespace BrnDirector
             {
                 Camera::StopCurrentEffect(lrCamera, lrEffects);
             }
-            lrCamera.mState_uFlags |= static_cast<s32>(KU_DIRTY_RACE_DAY_ACTIVE);
+            lrCamera.GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_APPLYING_RACE_END_EFFECT, true);
             break;
         }
 
@@ -893,12 +891,11 @@ namespace BrnDirector
 
         // The crash-mode early path: crash is active, the camera is not already crash-flagged,
         // the takedown action bit is clear, and the crash-mode state says it can run.
-        const bool lbCrashFlagSet = (GetCamera().mState_uFlags & static_cast<s32>(KU_DIRTY_CRASH_FLAG)) != 0;
         const bool lbTakedownBit  = (lrGameState.miThisFramesActionFlags & 0x20) != 0;
 
         // FLAG: console +0xF9 -> mbCrashActive (Clear stores 0 here; this gate enters crash mode).
         const bool lbCrashModeCandidate =
-            lrGameState.mbCrashActive && !lbCrashFlagSet && !lbTakedownBit &&
+            lrGameState.mbCrashActive && !GetCamera().GetState().IsFlagSet(Camera::CameraState::E_FLAG_CRASH_STUNT) && !lbTakedownBit &&
             lrContainer.mArbStateCrashMode.CanRun(lrSharedInfo);
 
         // [diag] BRN_CRASHCAM_DIAG -- NOT IN THE X360 BINARY. The crash edge has FOUR

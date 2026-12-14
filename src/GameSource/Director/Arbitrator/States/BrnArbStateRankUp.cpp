@@ -170,7 +170,7 @@ namespace BrnDirector
 
             // Drive the state camera from the behaviour's produced camera and mark it dirty.
             lrCamera = mIceCam.Get()->GetProducedCamera();
-            lrCamera.mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
+            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
 
             GameState& lrGameState = *lrSharedInfo.mpGameState;
 
@@ -250,7 +250,7 @@ namespace BrnDirector
 
             // Keep driving the state camera from the behaviour while the hand-off completes.
             lrCamera = mIceCam.Get()->GetProducedCamera();
-            lrCamera.mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
+            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
 
             ArbitratorStateContainer& lrContainer = *lrSharedInfo.mpStateContainer;
             if (lrContainer.mArbStateRoaming.Prepare(lrSharedInfo))

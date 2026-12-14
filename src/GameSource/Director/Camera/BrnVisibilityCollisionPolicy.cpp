@@ -81,7 +81,7 @@ namespace
 // ----------------------------------------------------------------------------
 void CollisionPolicy::Fail(Camera& lrCamera, ValidityAccount::EFailedFlag leFailedFlag)
 {
-    lrCamera.GetValidityAccount().SetFlag(leFailedFlag);
+    lrCamera.GetState().GetValidityAccount().SetFlag(leFailedFlag);
     lrCamera.GetState().ClearFlag(CameraState::E_FLAG_VALID);
     mbFailed = true;
 

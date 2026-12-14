@@ -107,6 +107,12 @@ void ValidityAccount::SetupFailFlagMask()
     sbFailFlagMaskSet = true;                       // X360 byte_82FAA5EC = 1
 }
 
+// DWARF BrnCameraValidityAccount.cpp:85: the account starts empty.
+void ValidityAccount::Construct()
+{
+    mFlags.UnSetAll();
+}
+
 // Draw one line per raised reason through the on-screen printer. Same walk as
 // the DebugLog overload below; the colour is the printer's OWN default (the asm loads r5 from
 // the printer's mDebugPrinterInfo.muColour, which is exactly what the one-argument Print

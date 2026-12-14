@@ -88,7 +88,7 @@ bool BehaviourLooseAttachment::Update(Camera& lrCamera, const BehaviourSharedInf
         }
         if (mbDetached) SetPrepared();
     }
-    lrCamera.mState_uFlags |= 2;
+    lrCamera.GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID, true);
     const f32 dt = lrInfo.GetTimestep(GetTimestepType());
     if (mbDetached && !mbFirstFrame)
     {

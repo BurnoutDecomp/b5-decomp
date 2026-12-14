@@ -31,11 +31,6 @@ namespace
     const f32 KF_MAX_SPEED_SQ = 100.0f;   // |velocity|^2 eligibility bound (a single-lane vector compare)
 
     // Camera-state head bits (the moment family's shared vocabulary):
-    // KU_HEAD_FLAG_SEARCHING: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    // KU_HEAD_FLAG_ALLOCATED: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    // KU_HEAD_FLAG_PREPARING: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    // KU_HEAD_FLAG_INHIBITED: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    // KU_HEAD_FLAG_VALID: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
 }
 
 namespace detail
@@ -165,12 +160,12 @@ void MomentStationaryCrash::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager&
                 // Too far into the crash for the take to fit.
                 SetConditionsNotMet();
                 SetCanSwitchToMeNow(false);
-                GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
             }
             else if (IsInhibited())
             {
                 SetCanSwitchToMeNow(false);
-                GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
             }
             else
             {
@@ -182,14 +177,14 @@ void MomentStationaryCrash::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager&
                 mIceCameraHandle.Get()->SetUseCollisionPolicy(true);   // +0xE28
                 SetCanSwitchToMeNow(false);
                 SetState(E_STATE_INVALID_FOUND_PREPARING);
-                GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
             }
         }
         else
         {
             SetConditionsNotMet();
             SetCanSwitchToMeNow(false);
-            GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         }
         break;
     }
@@ -204,7 +199,7 @@ void MomentStationaryCrash::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager&
         if (!mIceCameraHandle.Get()->CanSwitchToMeNow())
         {
             SetCanSwitchToMeNow(false);
-            GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
             break;
         }
         SetState(E_STATE_VALID);
@@ -213,7 +208,7 @@ void MomentStationaryCrash::Update(f32 /*lfTimeStep*/, Camera::BehaviourManager&
     case E_STATE_VALID:
         SetCamera(mIceCameraHandle.GetCamera());
         SetCanSwitchFromMeNow(false);
-        GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTFROM_MONEY_SHOT);
+        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTFROM_MONEY_SHOT);
 
         if (!GetNonConstCamera().mState.IsFlagSet(Camera::CameraState::E_FLAG_VALID)
             || mIceCameraHandle.Get()->HasFinishedOrFailed())

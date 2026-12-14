@@ -60,7 +60,6 @@ namespace BrnDirector
     {
         // KI_CAMERA_DIRTY_BEHAVIOUR_DRIVEN: the camera-state bit of DWARF CameraState::E_FLAG_VALID (BrnCameraState.h:56) at its uses
         // The camera flag word's takedown bit, raised by ArbStateTakedown::Update on every arm.
-        const s32 KI_CAMERA_DIRTY_TAKEDOWN         = 0x800;
         // KF_UNIT: the pooled literal 1.0f at its uses (ARTIST __real 0x82001C98; one name could not be defined in several unity members)
         // The takedown sim-time scale (2/7) is CameraEffects' header constant Camera::KF_SLO_MO_FACTOR (DWARF BrnCameraEffects.h:37,
         // image word 0x3E924925 at the unity's header-constant slot 0x8200177C, which ARTIST reads here; the 1/30 zoom and failsafe
@@ -629,7 +628,7 @@ namespace BrnDirector
             break;
         }
 
-        lOutCamera.mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
+        lOutCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
         mfActiveTime = lrSharedInfo.mfTimestep + mfActiveTime;
         return lOutCamera;
     }
@@ -684,14 +683,18 @@ namespace BrnDirector
             // The takedown gyro block, record +2112 on the bank's 204-byte gyro grid.
             mGyroCam.Get()->SetParameters(&lrSharedInfo.mpNamedParameters->mGyroCamTakedownParams);
 
-            const s32 liVictimRaceCarIndex =
-                static_cast<s32>(lrSharedInfo.mpGameState->meTakedownVictimID);
-            mGyroCam.Get()->AttachToRaceCar(liVictimRaceCarIndex);
+            mGyroCam.Get()->AttachToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
+
+            // DWARF BrnArbStateTakedown.cpp:69 / :70 (the victim re-read through meTakedownVictimID at
+            // 0x8226C724..0x8226C74C, the player's wAxis at +0x30 of mpPlayerCarTransform).
+            const rw::math::vpu::Vector3 lTakendownVehicle =
+                lrSharedInfo.mpRaceCars[lrSharedInfo.mpGameState->meTakedownVictimID].mRaceCarState.mTransform.wAxis;
+            const rw::math::vpu::Vector3 lToPlayer = lrSharedInfo.mpPlayerCarTransform->wAxis - lTakendownVehicle;
+            CGS_ASSERT_AT(!rw::math::vpu::IsZero(lToPlayer, KF_IS_ZERO_TOLERANCE), "!IsZero(lToPlayer)", CGS_ARTIST_FILE, 72);
 
             mGyroCam.Get()->SetUseVehicleAttachmentCollision(true);
 
-            mGyroCam.Get()->SetWorldSpaceNormalizedVectorFromCar(
-                NormalizedVectorToPlayer(lrSharedInfo, liVictimRaceCarIndex));
+            mGyroCam.Get()->SetWorldSpaceNormalizedVectorFromCar(rw::math::vpu::Normalize(lToPlayer));
         }
 
         if (!mInterpolaterA.IsAllocated())
@@ -820,7 +823,7 @@ namespace BrnDirector
             break;
         }
 
-        lOutCamera.mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
+        lOutCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
         mfActiveTime = lrSharedInfo.mfTimestep + mfActiveTime;
         return lOutCamera;
     }
@@ -852,8 +855,7 @@ namespace BrnDirector
 
             // The default gyro block, record +480 (gyro slot 0).
             mGyroCamA.Get()->SetParameters(&lrSharedInfo.mpNamedParameters->mGyroCamDefaultParams);
-            mGyroCamA.Get()->AttachToRaceCar(
-                static_cast<s32>(lrSharedInfo.mpAllVehicleData->GetPlayerRCIndex()));
+            mGyroCamA.Get()->AttachToRaceCar(lrSharedInfo.mpAllVehicleData->GetPlayerRCIndex());
 
             // NOTE: unlike its siblings this player leaves the vehicle-attachment collision
             // select alone on BOTH its rigs -- neither of the console's two blocks here stores
@@ -870,8 +872,7 @@ namespace BrnDirector
                 0, KI_NEW_BEHAVIOUR_LIMIT_2);
 
             mGyroCamB.Get()->SetParameters(&lrSharedInfo.mpNamedParameters->mGyroCamTakedownParams);
-            mGyroCamB.Get()->AttachToRaceCar(
-                static_cast<s32>(lrSharedInfo.mpGameState->meTakedownVictimID));
+            mGyroCamB.Get()->AttachToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
 
             mGyroCamB.Get()->SetWorldSpaceNormalizedVectorFromCar(
                 rw::math::vpu::Normalize(lrSharedInfo.mpPlayerTracker->GetImplicitVelocity()));
@@ -1041,8 +1042,6 @@ namespace BrnDirector
         bool lbReady = true;
         meState = E_STATE_PREPARING;
 
-        const s32 liVictimRaceCarIndex = static_cast<s32>(lrSharedInfo.mpGameState->meTakedownVictimID);
-
         if (!mGyroCamDriveByL.IsAllocated())
         {
             lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourGyroCam>(
@@ -1051,7 +1050,7 @@ namespace BrnDirector
 
             mGyroCamDriveByL.Get()->SetParameters(
                 &lrSharedInfo.mpNamedParameters->mGyroCamDriveByLParams);
-            mGyroCamDriveByL.Get()->AttachToRaceCar(liVictimRaceCarIndex);
+            mGyroCamDriveByL.Get()->AttachToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
         }
 
         if (!mGyroCamDriveByR.IsAllocated())
@@ -1062,7 +1061,7 @@ namespace BrnDirector
 
             mGyroCamDriveByR.Get()->SetParameters(
                 &lrSharedInfo.mpNamedParameters->mGyroCamDriveByLParams);
-            mGyroCamDriveByR.Get()->AttachToRaceCar(liVictimRaceCarIndex);
+            mGyroCamDriveByR.Get()->AttachToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
         }
 
         if (mGyroCamDriveByL.IsBehaviourWaitingToPrepare() || mGyroCamDriveByR.IsBehaviourWaitingToPrepare())
@@ -1206,14 +1205,12 @@ namespace BrnDirector
                 mGyroCam.Get()->SetParameters(
                     &lrSharedInfo.mpNamedParameters->mGyroCamTakedownParams);
 
-                const s32 liVictimRaceCarIndex =
-                    static_cast<s32>(lrSharedInfo.mpGameState->meTakedownVictimID);
-                mGyroCam.Get()->AttachToRaceCar(liVictimRaceCarIndex);
+                mGyroCam.Get()->AttachToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
 
                 mGyroCam.Get()->SetUseVehicleAttachmentCollision(true);
 
                 mGyroCam.Get()->SetWorldSpaceNormalizedVectorFromCar(
-                    NormalizedVectorToPlayer(lrSharedInfo, liVictimRaceCarIndex));
+                    NormalizedVectorToPlayer(lrSharedInfo, lrSharedInfo.mpGameState->meTakedownVictimID));
             }
 
             // The frame's camera is the LOOKBACK blend's, whichever of the two arms above ran.
@@ -1348,7 +1345,7 @@ namespace BrnDirector
             break;
         }
 
-        lOutCamera.mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
+        lOutCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
         mfActiveTime = lrSharedInfo.mfTimestep + mfActiveTime;
         return lOutCamera;
     }
@@ -1445,14 +1442,12 @@ namespace BrnDirector
             mGyroCam.Get()->SetParameters(
                 &lrSharedInfo.mpNamedParameters->mGyroCamTakedownZoomedOutParams);
 
-            const s32 liVictimRaceCarIndex =
-                static_cast<s32>(lrSharedInfo.mpGameState->meTakedownVictimID);
-            mGyroCam.Get()->AttachToRaceCar(liVictimRaceCarIndex);
+            mGyroCam.Get()->AttachToRaceCar(lrSharedInfo.mpGameState->meTakedownVictimID);
 
             mGyroCam.Get()->SetUseVehicleAttachmentCollision(true);
 
             mGyroCam.Get()->SetWorldSpaceNormalizedVectorFromCar(
-                NormalizedVectorToPlayer(lrSharedInfo, liVictimRaceCarIndex));
+                NormalizedVectorToPlayer(lrSharedInfo, lrSharedInfo.mpGameState->meTakedownVictimID));
         }
 
         if (!mInterpolator.IsAllocated())
@@ -1572,7 +1567,7 @@ namespace BrnDirector
                 GetNonConstCamera().RequestMotionBlur(lfBlurAmount, lfEaseAmount);
                 GetNonConstCamera().GetEffects().SetSimTimeScale(
                     Camera::Utils::SineLerp(Camera::KF_SUPER_SLO_MO_FACTOR, 1.0f, mfActiveTime));
-                GetNonConstCamera().mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
+                GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
 
                 mfFailsafeTimer = KF_MIN_FAILSAFE_TIME;
             }
@@ -1615,7 +1610,7 @@ namespace BrnDirector
 
                     GetNonConstCamera() = mInterpolator.GetCamera();
                     GetNonConstCamera().RequestMotionBlur(0.0f, 1.0f);
-                    GetNonConstCamera().mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
+                    GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
                 }
             }
             lbCameraProduced     = true;
@@ -1704,7 +1699,7 @@ namespace BrnDirector
         }
 
         // The camera's takedown bit, raised unconditionally on every arm.
-        GetNonConstCamera().mState_uFlags |= KI_CAMERA_DIRTY_TAKEDOWN;
+        GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_TAKEDOWN_CAMERA, true);
 
         // Event-type housekeeping: road rage (3) and one other mode (8) clear the two hook
         // latches and the requested post-FX id outright...

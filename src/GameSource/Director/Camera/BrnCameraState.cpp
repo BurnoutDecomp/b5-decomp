@@ -26,8 +26,6 @@ namespace Camera
 // The X360 places the two 64-bit bit fields at +0x08 (current) and +0x10 (previous):
 // SetFlag/ClearFlag use `addi r,this,8` then a qword ldx/stdx; HasChanged reads the
 // adjacent qword at +0x10 as the previous-frame comparand.
-CGS_STATIC_ASSERT((offsetof(CameraState, mCurrentFlags)  == 0x08), "current flag set @ +0x08");
-CGS_STATIC_ASSERT((offsetof(CameraState, mPreviousFlags) == 0x10), "previous flag set @ +0x10");
 
 // X360 0x82CDA568: KAAC_FLAG_NAMES is the 30-pointer table indexed by EFlag.
 // The pointer entries and strings were read from the ARTIST raw image (4-byte big-endian
@@ -85,53 +83,27 @@ const char* CameraState::GetDebugFlagName(EFlag leFlag)
 // ----------------------------------------------------------------------------
 // BrnDirector::Camera::CameraState::SetFlag @0x82204368
 //
-// Two arms guarded by lbValue (r5):
-//   lbValue != 0 -> OR-set bit luIndex in the current set (bound assert at CgsBitArray.h:222).
-//   lbValue == 0 -> ANDC-clear bit luIndex in the current set (bound assert at :241).
-// The current set base is `this+0x08`; index math is bit luIndex (luIndex<30 -> field 0):
-//   set:   ldx q,(base); or  q, q, (1<<(luIndex&63)); stdx q,(base)
-//   clear: ldx q,(base); andc q, q, (1<<(luIndex&63)); stdx q,(base)
+// DWARF declares SetFlag / ClearFlag / HasChanged at BrnCameraState.h:114 / :118 / :122 with no .cpp entry
+// (header-inline); ARTIST nevertheless keeps standalone copies of SetFlag and HasChanged that
+// EffectsModule::Update (0x8229F4B0), BehaviourGameplayExternal::Update (0x822421BC / 0x822423F8) and
+// 0x826944AC call, and the header-inline form made the XDK expand every site (measured: both copies
+// vanished, SetFlag 0.0 / HasChanged missing), so the bodies stay here as the verified baseline.
+// SetFlag is BitArray::SetBitToBool (CgsBitArray.h:250); ARTIST forms `this + 8` before the branch.
 // ----------------------------------------------------------------------------
 void CameraState::SetFlag(EFlag leFlag, bool lbValue)
 {
-    const u32 luIndex = static_cast<u32>(leFlag);
-    CgsContainers::BitArray<KU_NUM_FLAGS>& lrCurrentFlags = mCurrentFlags;
-    if (lbValue)
-    {
-        lrCurrentFlags.SetBit(luIndex);                 // ldx/or/stdx @ this+8
-    }
-    else
-    {
-        lrCurrentFlags.UnSetBit(luIndex);               // ldx/andc/stdx @ this+8
-    }
+    mFlags.SetBitToBool(static_cast<u32>(leFlag), lbValue);
 }
-
-// ----------------------------------------------------------------------------
-// BrnDirector::Camera::CameraState::ClearFlag @0x822044B0
-//
-// Bound assert (CgsBitArray.h:241), then ANDC-clear bit luIndex in the current set:
-//   ldx q,(this+8); andc q, q, (1<<(luIndex&63)); stdx q,(this+8)
-// ----------------------------------------------------------------------------
 
 // ----------------------------------------------------------------------------
 // BrnDirector::Camera::CameraState::HasChanged @0x8227D380
 //
-// Reads bit luIndex from the current set (qword at this+0x08) and from the previous set
-// (qword at this+0x10), then returns whether the two differ:
-//   bCurrent  = (current[field]  & (1<<(luIndex&63))) != 0
-//   bPrevious = (previous[field] & (1<<(luIndex&63))) != 0
-//   return bCurrent != bPrevious
-// The asm guards each read with the index-bound assert (CgsBitArray.h:203). The trailing
-// cntlzw/extrwi/xori idiom is the compiler lowering of the boolean `!=` comparison.
+// The current flag's bit (qword at this+0x08) against the previous frame's (this+0x10), each read with
+// the index-bound assert of CgsBitArray.h:203.
 // ----------------------------------------------------------------------------
 bool CameraState::HasChanged(EFlag leFlag) const
 {
-    const u32 luIndex = static_cast<u32>(leFlag);
-    const bool lbCurrent = mCurrentFlags.IsBitSet(luIndex);      // first qword read @ this+8
-
-    const bool lbPrevious = mPreviousFlags.IsBitSet(luIndex);    // second qword read @ this+16
-
-    return lbCurrent != lbPrevious;
+    return mFlags.IsBitSet(static_cast<u32>(leFlag)) != mPreviousFlags.IsBitSet(static_cast<u32>(leFlag));
 }
 
 // ----------------------------------------------------------------------------
@@ -146,14 +118,18 @@ bool CameraState::HasChanged(EFlag leFlag) const
 // ----------------------------------------------------------------------------
 void CameraState::Clear()
 {
-    mCurrentFlags.UnSetAll();
+    // The ARTIST layout (SetFlag / ClearFlag use ddi r,this,8; HasChanged reads +0x08 and +0x10).
+    CGS_STATIC_ASSERT((offsetof(CameraState, mFlags) == 0x08), "current flag set @ +0x08");
+    CGS_STATIC_ASSERT((offsetof(CameraState, mPreviousFlags) == 0x10), "previous flag set @ +0x10");
+
+    mFlags.UnSetAll();
     mPreviousFlags.UnSetAll();
 
-    CGS_ASSERT_AT(sbFailFlagMaskSet, "sbFailFlagMaskSet",
-                  "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\camera\\BrnCameraValidityAccount.h", 193);
-    mHeadFlags.SetBitField(0, mHeadFlags.GetBitField(0) & sFailFlagMask.GetBitField(0));
+    // ClearNonFailFlags is DWARF's header-inline member (BrnCameraValidityAccount.h:119); it carries the
+    // "sbFailFlagMaskSet" assert at h:193 and the AND with sFailFlagMask.
+    mValidityAccount.ClearNonFailFlags();
 
-    mCurrentFlags.SetBit(E_FLAG_WIDESCREEN);
+    mFlags.SetBit(E_FLAG_WIDESCREEN);
     mPreviousFlags.SetBit(E_FLAG_WIDESCREEN);
 }
 
@@ -165,9 +141,9 @@ void CameraState::Clear()
 // ----------------------------------------------------------------------------
 void CameraState::Construct()
 {
-    mCurrentFlags.UnSetAll();     // a1[1] = 0
+    mFlags.UnSetAll();     // a1[1] = 0
     mPreviousFlags.UnSetAll();    // a1[2] = 0
-    mHeadFlags.UnSetAll();        // *a1  = 0
+    mValidityAccount.Construct(); // *a1  = 0 (ARTIST stores +0x00 last, 0x82252368)
 
     ValidityAccount::SetupFailFlagMask();
     CGS_ASSERT_AT(std::strcmp(KAAC_FLAG_NAMES[CONSISTENCY_TEST], "CONSISTENCY TEST") == 0,
@@ -227,41 +203,41 @@ CameraState CameraState::Interpolate(const CameraState& lrFrom, const CameraStat
     {
         for (u32 luIndex = 0; luIndex < KU_NUM_FLAGS; ++luIndex)
         {
-            if (lrFrom.mCurrentFlags.IsBitSet(luIndex) && lrTo.mCurrentFlags.IsBitSet(luIndex))
+            if (lrFrom.mFlags.IsBitSet(luIndex) && lrTo.mFlags.IsBitSet(luIndex))
             {
-                lResult.mCurrentFlags.SetBit(luIndex);
+                lResult.mFlags.SetBit(luIndex);
             }
             else
             {
-                lResult.mCurrentFlags.UnSetBit(luIndex);
+                lResult.mFlags.UnSetBit(luIndex);
             }
         }
 
         for (u32 luSlot = 0; luSlot < 2; ++luSlot)
         {
             const u32 luIndex = KAU_MERGED_IN_ARM[luSlot];
-            if (lrFrom.mCurrentFlags.IsBitSet(luIndex) || lrTo.mCurrentFlags.IsBitSet(luIndex))
+            if (lrFrom.mFlags.IsBitSet(luIndex) || lrTo.mFlags.IsBitSet(luIndex))
             {
-                lResult.mCurrentFlags.SetBit(luIndex);
+                lResult.mFlags.SetBit(luIndex);
             }
             else
             {
-                lResult.mCurrentFlags.UnSetBit(luIndex);
+                lResult.mFlags.UnSetBit(luIndex);
             }
         }
 
         // asm `a1[2] = v13` with v13 == the merged current: the PREVIOUS set is overwritten
         // with the merged CURRENT one, not carried from either input.
-        lResult.mPreviousFlags = lResult.mCurrentFlags;
+        lResult.mPreviousFlags = lResult.mFlags;
     }
 
     // The three that apply on both arms -- OR only, never cleared.
     for (u32 luSlot = 0; luSlot < 3; ++luSlot)
     {
         const u32 luIndex = KAU_MERGED_ALWAYS[luSlot];
-        if (lrFrom.mCurrentFlags.IsBitSet(luIndex) || lrTo.mCurrentFlags.IsBitSet(luIndex))
+        if (lrFrom.mFlags.IsBitSet(luIndex) || lrTo.mFlags.IsBitSet(luIndex))
         {
-            lResult.mCurrentFlags.SetBit(luIndex);
+            lResult.mFlags.SetBit(luIndex);
         }
     }
 

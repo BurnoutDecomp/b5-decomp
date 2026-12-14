@@ -650,7 +650,7 @@ namespace Camera
 
         // Rebuild this frame's "can the director cut to/from me" verdict from scratch, keeping
         // only the latched failure bits.
-        mCamera.GetValidityAccount().ClearNonFailFlags();
+        mCamera.GetState().GetValidityAccount().ClearNonFailFlags();
 
         GetBehaviour()->PreUpdate();
 
@@ -885,7 +885,7 @@ namespace Camera
                 lrDebugPrinter.PrintActive(lacBehaviourDisplayName);
             else
                 lrDebugPrinter.PrintInactive(lacBehaviourDisplayName);
-            lrHelper.GetCamera().GetValidityAccount().Print(lrDebugPrinter);
+            lrHelper.GetCamera().GetState().GetValidityAccount().Print(lrDebugPrinter);
 
             CGS_ASSERT_AT(!mBehaviourNeedsPreparingFlags.IsBitSet(luHelper),
                        "!mBehaviourNeedsPreparingFlags.IsBitSet(luCurrentHelperIndex)", CGS_ARTIST_FILE_BRNBEHAVIOURMANAGER, 270);  // .cpp:270

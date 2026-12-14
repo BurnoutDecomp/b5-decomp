@@ -83,8 +83,6 @@ namespace BrnDirector
         // (0x82208F88 `lis`, then 0x82001778 and 0x8200177C), where two literal-pool constants each take their own `lis`.
 
         // The dirty-flag bits the ACTIVE path OR-pokes into the camera state's flag word.
-        const s32 KU_CAMERA_DIRTY_TRANSFORM = 0x2;    // ACTIVE: every frame
-        const s32 KU_CAMERA_DIRTY_EXIT      = 0x400;  // every Update exit
 
         // The motion-blur "shake/strobe" type id the blur-shake request carries.
         const u8 KU8_BLUR_SHAKE_TYPE = 8;
@@ -194,7 +192,7 @@ namespace BrnDirector
         GetNonConstCamera().SetRequestedTimeDilation(lfTimeScale);
 
         // Mark the camera transform dirty for this frame.
-        GetNonConstCamera().mState_uFlags |= KU_CAMERA_DIRTY_TRANSFORM;
+        GetNonConstCamera().GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID, true);
 
         (void)lrSharedInfo;   // the call site passes it, but DoCloseup reads nothing from it
     }
@@ -253,7 +251,7 @@ namespace BrnDirector
         {
             // Copy the aftertouch behaviour's produced camera into ours, then mark dirty.
             GetNonConstCamera() = mAftertouch.GetCamera();
-            GetNonConstCamera().mState_uFlags |= KU_CAMERA_DIRTY_TRANSFORM;
+            GetNonConstCamera().GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID, true);
 
             // ---- camera roll/tilt oscillation -------------------------------------------
             // Count down the tilt-change timer; when it crosses zero, flip the target sign and
@@ -463,6 +461,6 @@ namespace BrnDirector
         }
 
         // Shared exit: mark the camera exit-dirty for every path.
-        GetNonConstCamera().mState_uFlags |= KU_CAMERA_DIRTY_EXIT;
+        GetNonConstCamera().GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_CRASH_CAMERA, true);
     }
 }

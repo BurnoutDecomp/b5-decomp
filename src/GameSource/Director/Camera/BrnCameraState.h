@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"   // CgsContainers::BitArray<30>
 #include "GameShared/GameClasses/Core/CgsAssert.h"           // CGS_ASSERT (the index-bound guards)
+#include "GameSource/Director/Camera/BrnCameraValidityAccount.h"   // ValidityAccount (the first member)
 
 // ============================================================================
 // GameSource/Director/Camera/BrnCameraState.h
@@ -96,8 +97,8 @@ public:
     // bit 0 (the CONSISTENCY_TEST flag) on both frame sets. Body in BrnCameraState.cpp.
     void Clear();
 
-    // Set flag luIndex to lbValue. lbValue!=0 -> SetBit on the current set; lbValue==0 ->
-    // UnSetBit on the current set. @0x82204368.
+    // DWARF BrnCameraState.h:114: lbValue != 0 -> SetBit on the current set, lbValue == 0 -> UnSetBit
+    // (BitArray::SetBitToBool). Body in BrnCameraState.cpp (@0x82204368).
     void SetFlag(EFlag leFlag, bool lbValue);
 
     // Clear flag luIndex (UnSetBit on the current set). DWARF BrnCameraState.h:118, header-inline:
@@ -105,10 +106,11 @@ public:
     // the out-of-line copy @0x822044B0 for BehaviourGameplayExternal::Update.
     void ClearFlag(EFlag leFlag)
     {
-        mCurrentFlags.UnSetBit(static_cast<u32>(leFlag));
+        mFlags.UnSetBit(static_cast<u32>(leFlag));
     }
 
-    // True iff flag luIndex's current bit differs from its previous-frame bit. @0x8227D380.
+    // DWARF BrnCameraState.h:122: true iff flag luIndex's current bit differs from its previous-frame
+    // bit. Body in BrnCameraState.cpp (@0x8227D380).
     bool HasChanged(EFlag leFlag) const;
 
     // @0x82220BC0 (DWARF BrnCameraState.cpp:121 -- the assert line). Merge two states for a
@@ -121,7 +123,7 @@ public:
     // current flag. The X360 inlines it as the 64-bit field load + mask test (the
     // same bit math as BitArray::IsBitSet); exposed by name so consumers stay off the
     // raw field.
-    bool IsFlagSet(EFlag leFlag) const { return mCurrentFlags.IsBitSet(static_cast<u32>(leFlag)); }
+    bool IsFlagSet(EFlag leFlag) const { return mFlags.IsBitSet(static_cast<u32>(leFlag)); }
 
     // X360 0x821F8440; static by the r3-only ABI (there is no this pointer).
     // The 30-entry KAAC_FLAG_NAMES table and body are in BrnCameraState.cpp.
@@ -146,33 +148,25 @@ public:
     // The head (validity) set and this state's own current set are untouched.
     void CopyFlagsToPrevious(const CameraState& lrOther)
     {
-        mPreviousFlags = lrOther.mCurrentFlags;
+        mPreviousFlags = lrOther.mFlags;
     }
 
-    // ADDITIVE GROW (BrnDirector::MomentFailSafe::Update @0x8220A2B0): set one bit of
-    // the head bookkeeping set (see mHeadFlags below).
-    void SetHeadFlag(u32 luIndex) { mHeadFlags.SetBit(luIndex); }
-
-    // FLAG: only the members the flag methods touch are modelled, at their asm-attested offsets;
-    //   the 8-byte CameraState head at +0x00 (not touched by this slice) is a reserved span. The
-    //   full member set lands with this type's own ledger TU. Members are public so the file-scope
-    //   offsetof pins in the .cpp can verify the size-stable bit-field offsets (all are pointer-
-    //   width-independent here, so the layout is exact).
-    // +0x00: the 8-byte head bookkeeping field. Remodelled from the previous opaque
-    // reserved span to a third BitArray-shaped field (same 8 bytes, same placement):
-    // BrnDirector::MomentFailSafe::Update @0x8220A2B0 sets one bit of it with the same
-    // ld/oris/std qword bit math the two attested BitArrays use (bit index 18 at that
-    // site). FLAG: the head set's ROLE is not yet recovered -- named neutrally.
-    CgsContainers::BitArray<KU_NUM_FLAGS> mHeadFlags;
-
-    // +0x08: the current per-flag state (SetFlag/ClearFlag target; HasChanged first operand).
-    CgsContainers::BitArray<KU_NUM_FLAGS> mCurrentFlags;
-
-    // +0x10: the previous-frame per-flag state (HasChanged second operand).
-    CgsContainers::BitArray<KU_NUM_FLAGS> mPreviousFlags;
+    // DWARF BrnCameraState.h:147 / :150: the validity account is CameraState's first member (+0x00).
+    // Behaviour::Fail / SetCantSwitchFromMeNow, the moments' no-cut reasons and the director's debug
+    // reads all reach it here; ARTIST forms `camera + 0x138` for each (Behaviour::Fail 0x822063E8,
+    // BehaviourHelper::Update 0x82220688).
+    const ValidityAccount& GetValidityAccount() const { return mValidityAccount; }
+    ValidityAccount&       GetValidityAccount()       { return mValidityAccount; }
 
 private:
     static const char* KAAC_FLAG_NAMES[E_FLAG_COUNT];
+
+    // DWARF BrnCameraState.h:162..:164, in DWARF's order and with its names (the ARTIST offsets
+    // are +0x00 / +0x08 / +0x10: SetFlag / ClearFlag use `addi r,this,8`, HasChanged reads the
+    // qwords at +0x08 and +0x10).
+    ValidityAccount mValidityAccount;                         // +0x00 (h:162)
+    CgsContainers::BitArray<KU_NUM_FLAGS> mFlags;             // +0x08 (h:163)
+    CgsContainers::BitArray<KU_NUM_FLAGS> mPreviousFlags;     // +0x10 (h:164)
 };
 
 } // namespace Camera

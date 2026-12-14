@@ -283,7 +283,7 @@ namespace BrnDirector
         {
             // Drive the state camera from the behaviour and mark it behaviour-driven.
             lrCamera = mPostEventCam.GetCamera();
-            lrCamera.mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
+            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
 
             // Rank-up reveal: when a rank-up message was received this frame and the new rank
             // is past 4, swap the post-event take to the rank-up completion movie. FLAG: the
@@ -341,7 +341,7 @@ namespace BrnDirector
             // Drive the state camera from the behaviour one last frame, then hand control back
             // to roaming.
             lrCamera = mPostEventCam.GetCamera();
-            lrCamera.mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
+            lrCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
             ArbUtils::ChangeToState<EState>(
                 this, lrSharedInfo, ArbitratorStateContainer::E_STATE_ROAMING,
                 meState, E_STATE_CHANGING_TO_ROAMING);

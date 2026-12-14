@@ -27,13 +27,6 @@
 
 namespace BrnDirector
 {
-namespace
-{
-    // The camera-state head bit the searching fail-safe raises each frame (role of the
-    // head set not yet recovered -- see BrnCameraState.h).
-    const u32 KU_CAMERA_HEAD_FLAG_FAILSAFE_REQUEST = 18;
-}
-
 void MomentFailSafe::Construct()
 {
     Moment::Construct();   // inlined in the console build (state/type/inhibit/camera init)
@@ -54,7 +47,7 @@ void MomentFailSafe::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviou
     {
     case E_STATE_INVALID_SEARCHING:
         SetCanSwitchToMeNow(false);
-        GetNonConstCamera().mState.SetHeadFlag(KU_CAMERA_HEAD_FLAG_FAILSAFE_REQUEST);
+        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         break;
 
     case E_STATE_VALID:

@@ -67,7 +67,6 @@ namespace
 
     // The camera-state flag Update raises while the behaviour has not failed (`ori r11, r11, 2` on
     // camera +0x140, 0x82243FD8) -- CameraState::E_FLAG_VALID, the same bit every live behaviour raises.
-    const s32 KI_CAMERA_STATE_FLAG_VALID_BIT          = 1 << CameraState::E_FLAG_VALID;
 
     // ---- SetupTweaker ----
     const f32 KF_TWEAK_TRANSLATION_SPEED              = 0.05f;   // lfTranslationSpeed (cpp:414) flt_820047C8
@@ -243,7 +242,7 @@ bool BehaviourBystanderCam::Update(Camera& lrCamera, const BehaviourSharedInfo& 
 
     if (!HasFailed())
     {
-        lrCamera.mState_uFlags |= KI_CAMERA_STATE_FLAG_VALID_BIT;
+        lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
     }
 
     Utils::Looker::Parameters lLookerParams = mpParameters->mLookerParams;          // memcpy 0x64

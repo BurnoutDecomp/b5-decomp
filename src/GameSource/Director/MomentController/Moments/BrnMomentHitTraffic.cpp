@@ -30,9 +30,6 @@ namespace
     //   18    -- raised while searching with the condition absent / on release
     //   19    -- raised when the gyro cam is freshly allocated
     //   23 -- raised while searching inhibited
-    const u32 KU_CAMERA_HEAD_FLAG_SEARCHING     = 18;
-    const u32 KU_CAMERA_HEAD_FLAG_GYRO_ALLOCATED = 19;
-    // KU_CAMERA_HEAD_FLAG_INHIBITED: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
 }
 
 namespace detail
@@ -81,20 +78,20 @@ void MomentHitTraffic::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehavi
                 mHeliCamHandle.Get()->SetParameters(
                     &lrParameterBank.GetGyroCamMomentParams());
                 SetCanSwitchToMeNow(false);
-                GetNonConstCamera().mState.SetHeadFlag(KU_CAMERA_HEAD_FLAG_GYRO_ALLOCATED);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
                 SetState(E_STATE_VALID);
             }
             else
             {
                 SetCanSwitchToMeNow(false);
-                GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
             }
         }
         else
         {
             SetConditionsNotMet();
             SetCanSwitchToMeNow(false);
-            GetNonConstCamera().mState.SetHeadFlag(KU_CAMERA_HEAD_FLAG_SEARCHING);
+            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         }
         break;
 
@@ -124,7 +121,7 @@ bool MomentHitTraffic::Release()
     mHeliCamHandle.Release();   // inlined in the console build (guarded UnSetBehaviourUsedByHandle + field clear)
     SetConditionsNotMet();
     SetCanSwitchToMeNow(false);
-    GetNonConstCamera().mState.SetHeadFlag(KU_CAMERA_HEAD_FLAG_SEARCHING);
+    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
     SetState(E_STATE_INVALID_INACTIVE);
     return true;
 }

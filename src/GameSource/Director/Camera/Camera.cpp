@@ -141,31 +141,8 @@ rw::math::vpu::Matrix44Affine* Camera::ValidateTransformWithDebugInfo()
     return &mTransform;
 }
 
-// ----------------------------------------------------------------------------
-// BrnDirector::Camera::Camera::Camera(const Camera&) @0x821F3B88
-//
-// The copy constructor. The X360 asm is a flat field-by-field copy of the WHOLE camera
-// (no behaviour beyond the copy): five vmx loads/stores cover mTransform (64B) + mSubject
-// (16B); a run of word stores copies mpDebugInfoBehaviour..mpCrashAnalysis; a memcpy of
-// 0xBC (188) bytes copies mEffects; a 5-word loop copies mDepthOfField (0x14); a 6-word
-// loop copies mState (0x18); and the tail copies mfCustomNearClipDistance, the two
-// mShotSelectionInfo words, and the mbHasSubject / mbHasCustomNearClipDistance bytes.
-// That is exactly a memberwise copy of every member, so the de-optimised human form is
-// a memberwise copy. (Console offsets +0x00..+0x15D; member parity is by name
-// on the x64 gate -- see Camera.h.)
-// ----------------------------------------------------------------------------
-Camera::Camera(const Camera& lrOther)
-    : mTransform(lrOther.mTransform), mSubject(lrOther.mSubject),
-      mpDebugInfoBehaviour(lrOther.mpDebugInfoBehaviour), mpSourceShot(lrOther.mpSourceShot),
-      mfFOV(lrOther.mfFOV), mfAspectRatio(lrOther.mfAspectRatio),
-      mfRunningTime(lrOther.mfRunningTime), mpCrashAnalysis(lrOther.mpCrashAnalysis),
-      mEffects(lrOther.mEffects), mDepthOfField(lrOther.mDepthOfField),
-      mfCustomNearClipDistance(lrOther.mfCustomNearClipDistance),
-      mShotSelectionInfo(lrOther.mShotSelectionInfo), mbHasSubject(lrOther.mbHasSubject),
-      mbHasCustomNearClipDistance(lrOther.mbHasCustomNearClipDistance)
-{
-    mState = lrOther.mState;
-}
+// BrnDirector::Camera::Camera::Camera(const Camera&) @0x821F3B88 is the compiler-generated memberwise
+// copy (DWARF's Camera declares no copy constructor); it has no definition here.
 
 // BrnDirector::Camera::Camera::SetFOV @0x821F26B8: header-inline (Camera.h:424), see Camera.h.
 

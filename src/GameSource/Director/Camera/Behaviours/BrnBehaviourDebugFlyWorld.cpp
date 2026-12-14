@@ -263,7 +263,7 @@ void BehaviourDebugFlyWorld::SetupTweaker(Utils::Tweaker& lrTweaker)
 bool BehaviourDebugFlyWorld::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInfo)
 {
     // (1) Flag the produced camera as a live following camera this frame.
-    lrCamera.mState_uFlags |= 2;
+    lrCamera.GetState().SetFlag(BrnDirector::Camera::CameraState::E_FLAG_VALID, true);
 
     // (2) Clamp the rig field-of-view into the sensible [5, 120] degrees band.
     mfFOV = (mfFOV < 5.0f)   ? 5.0f   : mfFOV;

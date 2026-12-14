@@ -35,17 +35,6 @@ namespace
     // the switch gate (the state-3 running-time compare).
     const f32 KF_TUMBLE_LAPSED_TIMEOUT = 0.5f;
 
-    // Camera-state head bits (the moment family's shared vocabulary):
-    // KU_HEAD_FLAG_SEARCHING: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    // KU_HEAD_FLAG_ALLOCATED: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    // KU_HEAD_FLAG_PREPARING: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    const u32 KU_HEAD_FLAG_LAPSED          = 21;
-    const u32 KU_HEAD_FLAG_TIMED_OUT       = 22;
-    // KU_HEAD_FLAG_INHIBITED: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    // KU_HEAD_FLAG_NOT_SWITCHABLE: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    // KU_HEAD_FLAG_VALID: the DWARF ValidityAccount reason (BrnCameraValidityAccount.h:78/:100) at its uses
-    const u32 KU_HEAD_FLAG_NOT_RELEASABLE  = 30;
-
     // The camera-state CURRENT flag the valid body raises while framing the
     // PLAYER's own tumble (SetFlag(9) -- mask 0x200; role not yet recovered).
 }
@@ -106,7 +95,7 @@ bool MomentTumbling::Release()
     mGyroCam.Release();
     SetConditionsNotMet();
     SetCanSwitchToMeNow(false);
-    GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+    GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
     SetState(E_STATE_INVALID_INACTIVE);
     return true;
 }
@@ -305,19 +294,19 @@ void MomentTumbling::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviou
                 SetCanSwitchToMeNow(false);
                 mfRunningTime = 0.0f;
                 SetState(E_STATE_INVALID_FOUND_PREPARING);
-                GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_FOR_BEHAVIOUR_TO_PREPARE);
             }
             else
             {
                 SetCanSwitchToMeNow(false);
-                GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
+                GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_INHIBITED);
             }
         }
         else
         {
             SetConditionsNotMet();
             SetCanSwitchToMeNow(false);
-            GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
+            GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_MOMENT_CONDITIONS_NOT_MET);
         }
         return;
     }
@@ -342,7 +331,7 @@ void MomentTumbling::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviou
             return;
         }
         SetCanSwitchToMeNow(false);
-        GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
+        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_WAITING_TO_CUT_TO_BEHAVIOUR);
         return;
 
     case E_STATE_VALID:
@@ -388,12 +377,12 @@ void MomentTumbling::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviou
     if (!mGyroCam.Get()->CanSwitchFromMeNow())
     {
         SetCanSwitchFromMeNow(false);
-        GetNonConstCamera().mState.SetHeadFlag(KU_HEAD_FLAG_NOT_RELEASABLE);
+        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTFROM_BEHAVIOUR_NOCUTFROM);
     }
     if (!mGyroCam.Get()->CanSwitchToMeNow())
     {
         SetCanSwitchToMeNow(false);
-        GetNonConstCamera().mState.SetHeadFlag(Camera::ValidityAccount::E_NOCUTTO_BEHAVIOUR_NOCUTTO);
+        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_BEHAVIOUR_NOCUTTO);
     }
 
     // While the keep condition has lapsed, integrate the running time.
@@ -402,7 +391,7 @@ void MomentTumbling::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviou
     {
         SetCanSwitchToMeNow(false);
         mfRunningTime += lfTimeStep;
-        GetNonConstCamera().mState.SetHeadFlag(KU_HEAD_FLAG_LAPSED);
+        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_OPPORTUNITY_WINDOW_PASSED);
     }
 
     // FOLLOW/LEAD tumbles time out 0.5s past the lapse; they also keep the
@@ -413,7 +402,7 @@ void MomentTumbling::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviou
     if (mfRunningTime > KF_TUMBLE_LAPSED_TIMEOUT && lbFollowOrLead)
     {
         SetCanSwitchToMeNow(false);
-        GetNonConstCamera().mState.SetHeadFlag(KU_HEAD_FLAG_TIMED_OUT);
+        GetNonConstCamera().GetState().GetValidityAccount().SetFlag(Camera::ValidityAccount::E_NOCUTTO_TIME_LIMIT_NEARLY_ELAPSED);
     }
     {
         Camera::MotionBlurData& lrBlur = GetNonConstCamera().GetEffects().mMotionBlurData;

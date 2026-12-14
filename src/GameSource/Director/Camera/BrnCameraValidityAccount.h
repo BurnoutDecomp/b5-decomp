@@ -134,6 +134,10 @@ namespace Camera
         // address is identified (it is the ICF-adjacent twin of @0x82204148).
         void SetFlag(ENoCutToFlag leFlag);
 
+        // DWARF BrnCameraValidityAccount.cpp:85 (no body statements): CameraState::Construct
+        // zeroes the account (ARTIST 0x82252368 `std 0, 0(this)`); no standalone copy exists.
+        void Construct();
+
         // @0x82221118 (body in BrnCameraValidityAccount.cpp) -- one-time setup of the
         // module fail-flag mask pair: raise bits [0..E_END_FAILED_FLAG) in sFailFlagMask
         // and latch sbFailFlagMaskSet. Called by CameraState::Construct @0x82252348.

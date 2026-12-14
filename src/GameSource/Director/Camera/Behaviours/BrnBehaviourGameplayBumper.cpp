@@ -18,7 +18,7 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourGameplayBumper.cpp"
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourGameplayBumper.h"
 #include "GameSource/Director/Camera/Behaviours/Behaviour.h"        // BehaviourSharedInfo
-#include "GameSource/Director/Camera/Camera.h"                      // Camera::SetFOV / mState_uFlags
+#include "GameSource/Director/Camera/Camera.h"                      // Camera::SetFOV / mState
 #include "GameSource/Director/Camera/BrnCameraState.h"              // CameraState::E_FLAG_* (the flag tail)
 #include "GameSource/Director/Utils/BrnDirectorTimestep.h"          // Timestep::E_TIMESTEP_* (the shake tripwire)
 #include <cmath>                                                   // sqrtf -- the console fsqrts
@@ -322,7 +322,7 @@ bool BehaviourGameplayBumper::Update(Camera& lrCamera, const BehaviourSharedInfo
 
     // @0x8222691C..0x82226994: `ld r7, 0x140(camera)` / `ori r6, r7, 2` / `std r6, 0x140` --
     // the camera's own state-flag word gains bit 1 for this frame.
-    lrCamera.mState_uFlags |= 2;
+    lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
 
     // ---- 4. the angles that frame implies --------------------------------------------------
     // @0x82226A50. lpLastAngles disambiguates the near-vertical branch toward last frame's
@@ -515,13 +515,13 @@ bool BehaviourGameplayBumper::Update(Camera& lrCamera, const BehaviourSharedInfo
         const bool lbLookbackEdge = lrInfo.mRotationController.IsStartingLookbackThisFrame()
                                  || lrInfo.mRotationController.IsEndingLookbackThisFrame();
         if (lbLookbackEdge)
-            lrCamera.mState_uFlags |=  (1 << CameraState::E_FLAG_NEW_THIS_FRAME);
+            lrCamera.GetState().SetFlag(CameraState::E_FLAG_NEW_THIS_FRAME, true);
         else
-            lrCamera.mState_uFlags &= ~(1 << CameraState::E_FLAG_NEW_THIS_FRAME);
-        lrCamera.mState_uFlags |= (1 << CameraState::E_FLAG_HIDE_PLAYER);              // | 4
-        lrCamera.mState_uFlags |= (1 << CameraState::E_FLAG_SMALL_NEAR_CLIP);          // | 0x10000
-        lrCamera.mState_uFlags |= (1 << CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA);   // | 8
-        lrCamera.mState_uFlags |= (1 << CameraState::E_FLAG_BUMPER_CAM);               // | 0x10
+            lrCamera.GetState().ClearFlag(CameraState::E_FLAG_NEW_THIS_FRAME);
+        lrCamera.GetState().SetFlag(CameraState::E_FLAG_HIDE_PLAYER, true);              // | 4
+        lrCamera.GetState().SetFlag(CameraState::E_FLAG_SMALL_NEAR_CLIP, true);          // | 0x10000
+        lrCamera.GetState().SetFlag(CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA, true);   // | 8
+        lrCamera.GetState().SetFlag(CameraState::E_FLAG_BUMPER_CAM, true);               // | 0x10
         lrCamera.SetImpactShake(0.0f, 0.2f, 1);                   // +0xAC / +0xB0 / +0xB4
         lrCamera.mEffects.mu8BlendCurve = 0;                      // stb 0, +0xB5
     }

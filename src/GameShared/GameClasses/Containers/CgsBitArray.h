@@ -68,8 +68,11 @@ public:
         maxBits[luIndex / kuNumberOfBitsInBitField] &= ~(((u64)1) << (luIndex & kuBitsInBitFieldMask));
     }
 
-    // DWARF CgsBitArray.h:250 (LegacySrc body).
-    void SetBitToBool(const u32 luIndex, bool lbValue)
+    // DWARF CgsBitArray.h:250 (LegacySrc body). __forceinline like SetBit / UnSetBit / IsBitSet (D19
+    // amendment baseline): ARTIST holds no out-of-line copy and expands it at every caller; CameraState::SetFlag's
+    // standalone copy 0x82204368 forms `addi r27, r3, 8` before its branch, i.e. the inlined call's `this`, and
+    // DoCloseup 0x82208FA4 / ICECamera::SetCameraMatrix expand the set arm as `ld / ori / std`.
+    __forceinline void SetBitToBool(const u32 luIndex, bool lbValue)
     {
         if (lbValue)
         {

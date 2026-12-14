@@ -125,7 +125,7 @@ namespace BrnDirector
             mbCanSwitchToMeNow   = true;
             mbCanSwitchFromMeNow = true;
             mbConditionsMet      = true;
-            mCamera.GetValidityAccount().ClearNonFailFlags();
+            mCamera.GetState().GetValidityAccount().ClearNonFailFlags();
         }
 
         EState GetState() const { return meState; }

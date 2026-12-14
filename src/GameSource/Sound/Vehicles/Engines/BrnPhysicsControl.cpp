@@ -685,9 +685,9 @@ void PhysicsControl::UpdateParams(f32 afTimeStep)
     {
         const BrnDirector::Camera::Camera* lpCamera = lpBrnInput->GetDirectorCamera();
         CGS_ASSERT_AT(lpCamera != 0, "lpDirectorCamera", CGS_ARTIST_FILE, 673);
-        const s32 liCameraFlags = lpCamera->mState_uFlags;
         s32 liCameraGain = 0;
-        if ((liCameraFlags & 0x10) != 0 && (liCameraFlags & 0x8) != 0)
+        if (lpCamera->GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_BUMPER_CAM) &&
+            lpCamera->GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA))
         {
             lrData.mfRotation = 1.0f;
             liCameraGain = 0x7FFF;
