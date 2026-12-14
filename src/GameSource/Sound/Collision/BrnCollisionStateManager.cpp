@@ -2635,48 +2635,53 @@ bool LessThanPriority(const OutputCollision* lpLeft, const OutputCollision* lpRi
     return lpLeft->mfPriority < lpRight->mfPriority;
 }
 
-CgsSound::Logic::State* CollisionStateManager::GetFreeState(void* apvAttachment)
+CgsSound::Logic::State* CollisionStateManager::GetFreeState(void* lpvObjectPtr)
 {
-    CGS_ASSERT_AT(apvAttachment != 0, "lpCollision", CGS_ARTIST_FILE, 757);
-    if (!apvAttachment)
-        return 0;
-
-    for (CgsSound::Logic::State* lpBase = GetHeadState(); lpBase;
-         lpBase = lpBase->GetNextState())
+    // DWARF locals lpState (BrnCollisionStateManager.cpp:683), lpOutputCollision (:688), lfAttachingPriority (:690),
+    // lfLowestLivePriorty (:691), lpLowestLiveState (:692), lpIter (:694) and lbSuccess (:715). ARTIST 0x826BD928: no null
+    // guard after the assert; the first free state wins; otherwise the live state of lowest priority below 999999.875
+    // (0x820B2710) is detached when the incoming priority (+0xD0) beats it.
+    CGS_ASSERT_AT(lpvObjectPtr != 0, "lpvObjectPtr", CGS_ARTIST_FILE, 757);
+    CgsSound::Logic::State* lpState = GetHeadState();
+    while (lpState != 0)
     {
-        if (!lpBase->IsAttached())
-            return lpBase;
+        if (!lpState->IsAttached())
+            return lpState;
+        lpState = lpState->GetNextState();
     }
 
-    CollisionState* lpLowestPriority = 0;
-    for (CgsSound::Logic::State* lpBase = GetHeadState(); lpBase;
-         lpBase = lpBase->GetNextState())
+    const OutputCollision* lpOutputCollision = static_cast<const OutputCollision*>(lpvObjectPtr);
+    f32 lfAttachingPriority = lpOutputCollision->mfPriority;
+    // 999999.875 at 0x820B2710.
+    f32 lfLowestLivePriorty = 999999.9f;
+    CollisionState* lpLowestLiveState = 0;
+    for (CollisionState* lpIter = static_cast<CollisionState*>(GetHeadState()); lpIter != 0;
+         lpIter = static_cast<CollisionState*>(lpIter->GetNextState()))
     {
-        CollisionState* lpState = static_cast<CollisionState*>(lpBase);
-        if (!lpLowestPriority ||
-            lpState->GetOutputCollision().mfPriority <
-                lpLowestPriority->GetOutputCollision().mfPriority)
-            lpLowestPriority = lpState;
-    }
-
-    const OutputCollision& lrIncoming =
-        *static_cast<const OutputCollision*>(apvAttachment);
-    if (lpLowestPriority &&
-        lrIncoming.mfPriority > lpLowestPriority->GetOutputCollision().mfPriority &&
-        lpLowestPriority->Detach())
-    {
-        if (KI_DEBUG_DETACHING)
+        if (lpIter->IsAttached() && lpIter->GetOutputCollision().mfPriority < lfLowestLivePriorty)
         {
-            CgsDev::StrStreamBase& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-            lrLog << "[" << mfCurrentTime << "]Detaching playing Collision:";
-            if (static_cast<u32>(lpLowestPriority->GetOutputCollision().mBinKey) != 0)
-                lpLowestPriority->GetOutputCollision().DebugPrint(*this);
-            else
-                lrLog << " type scrape\n";
-            lrLog << "[" << mfCurrentTime << "]to attach this:";
-            lrIncoming.DebugPrint(*this);
+            lfLowestLivePriorty = lpIter->GetOutputCollision().mfPriority;
+            lpLowestLiveState = lpIter;
         }
-        return lpLowestPriority;
+    }
+
+    if (lpLowestLiveState != 0 && lfAttachingPriority > lfLowestLivePriorty)
+    {
+        bool lbSuccess = lpLowestLiveState->Detach();
+        if (lbSuccess)
+        {
+            if (KI_DEBUG_DETACHING)
+            {
+                BrnSound::Debug::DebugComponent::mLogCombined << "[" << mfCurrentTime << "]" << "Detaching playing Collision:";
+                if (lpLowestLiveState->GetOutputCollision().mBinKey == 0)
+                    BrnSound::Debug::DebugComponent::mLogCombined << " type scrape\n";
+                else
+                    lpLowestLiveState->GetOutputCollision().DebugPrint(*this);
+                BrnSound::Debug::DebugComponent::mLogCombined << "[" << mfCurrentTime << "]" << "to attach this:";
+                lpOutputCollision->DebugPrint(*this);
+            }
+            return lpLowestLiveState;
+        }
     }
     return 0;
 }
