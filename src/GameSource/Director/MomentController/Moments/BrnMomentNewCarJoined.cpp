@@ -327,7 +327,7 @@ void MomentNewCarJoined::Update(f32 /*lfTimeStep -- dead arg, see the banner*/,
     // is exactly C++ `<` (false for NaN). No polarity correction needed.
     if (mfTimeInState < KF_START_HOOK_WINDOW)
     {
-        GetNonConstCamera().GetEffects().SetStartHookName("Rival_Join", 1.0f);
+        GetNonConstCamera().GetEffects().SetStartHookNameString("Rival_Join", 1.0f);
     }
     mfTimeInState += lrSharedInfo.mfTimestep;
 }

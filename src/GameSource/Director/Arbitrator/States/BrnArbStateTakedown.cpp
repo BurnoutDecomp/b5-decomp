@@ -48,6 +48,7 @@
 #include "GameSource/AttribSys/Generated/classes/shotgroup.h"                   // Attrib::Gen::shotgroup
 #include "GameSource/Director/Utils/BrnDirectorTimestep.h"                      // Timestep::E_WORLD_NO_SLOMO
 #include "rw/math/vpu/vector3_operation.h"                                      // Normalize / IsZero / operator-
+#include "rw/math/fpu/scalar_operation.h"                                      // rw::math::fpu::Sin
 #include <cmath>                                                                // sinf (the blend easing curves)
 
 namespace BrnDirector
@@ -89,7 +90,6 @@ namespace BrnDirector
         // KF_BLEND_DURATION: the literal at its uses: no DWARF name, ARTIST loads the value from the shared literal pool, and one name could not be defined in several unity members (0x82001DA0)
         const f32 KF_SHUTDOWN_BLEND_DURATION = 2.0f;
         const f32 KF_SHUTDOWN_LOOKBACK_BLEND = 0.2f;
-        const f32 KF_DESTRUCTION_PATH_BLEND  = 1.0f;
 
         // The per-state timeline thresholds, in seconds of the player's own active time.
         const f32 KF_B3CLASSIC_HANDOFF_TIME    = 1.5f;
@@ -476,10 +476,8 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     Camera::Camera DriveByTakedownPlayer::Update(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
     {
-        (void)lpCallingState;
-
-        Camera::Camera lOutCamera;
-        lOutCamera.Construct();
+        Camera::Camera lCamera;
+        lCamera.Construct();
 
         switch (meState)
         {
@@ -500,20 +498,19 @@ namespace BrnDirector
             // FALLTHROUGH
         case E_STATE_DRIVEBY:
         {
-            // Pick whichever gyro cam is currently "behaviour driven" (its produced camera's
-            // dirty-flags word has KI_CAMERA_DIRTY_BEHAVIOUR_DRIVEN set); default to the right
-            // seat when neither/the left one isn't.
-            const Camera::Camera& lrLeftProduced = mGyroCamDriveByL.GetCamera();
-            const bool lbLeftIsDriving = (lrLeftProduced.mState_uFlags & (1 << Camera::CameraState::E_FLAG_VALID)) != 0;
-
-            lOutCamera = lbLeftIsDriving ? lrLeftProduced : mGyroCamDriveByR.GetCamera();
+            // DWARF's call list names one BehaviourHandle<BehaviourGyroCam>::GetCamera: ARTIST
+            // tests the left gyro cam's produced camera for the VALID state flag
+            // (0x8225A09C..0x8225A0B8), selects the HANDLE with it and calls GetCamera once on the
+            // selected one (0x8225A0CC), then Camera::operator=.
+            lCamera = (mGyroCamDriveByL.GetCamera().GetState().IsFlagSet(Camera::CameraState::E_FLAG_VALID)
+                       ? mGyroCamDriveByL : mGyroCamDriveByR).GetCamera();
 
             if (mfActiveTime == 0.0f)
             {
-                Camera::RequestStartEffectHook(lOutCamera, "Takedown", 1.0f);
+                lCamera.GetEffects().SetStartHookNameString("Takedown", 1.0f);
             }
 
-            lOutCamera.mEffects.mfSimTimeScale = Camera::KF_SLO_MO_FACTOR;
+            lCamera.GetEffects().SetUsingNormalSloMo();
 
             if (mfActiveTime > 3.0f)
             {
@@ -523,21 +520,26 @@ namespace BrnDirector
         }
 
         case E_STATE_FINISHED:
-        {
-            const Camera::Camera& lrLeftProduced = mGyroCamDriveByL.GetCamera();
-            const bool lbLeftIsDriving = (lrLeftProduced.mState_uFlags & (1 << Camera::CameraState::E_FLAG_VALID)) != 0;
-            lOutCamera = lbLeftIsDriving ? lrLeftProduced : mGyroCamDriveByR.GetCamera();
+            // This arm selects between the two GetCamera results (0x8225A13C..0x8225A184: the
+            // left handle's GetCamera is called a second time on the taken path).
+            if (mGyroCamDriveByL.GetCamera().GetState().IsFlagSet(Camera::CameraState::E_FLAG_VALID))
+            {
+                lCamera = mGyroCamDriveByL.GetCamera();
+            }
+            else
+            {
+                lCamera = mGyroCamDriveByR.GetCamera();
+            }
             break;
-        }
 
         default:
             CGS_FAIL_AT("unhandled state", CGS_ARTIST_FILE, 544);
             break;
         }
 
-        lOutCamera.mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
+        lCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
         mfActiveTime = lrSharedInfo.mfTimestep + mfActiveTime;
-        return lOutCamera;
+        return lCamera;
     }
 
     // ------------------------------------------------------------------------
@@ -753,7 +755,7 @@ namespace BrnDirector
 
             if (mfActiveTime == 0.0f)
             {
-                Camera::RequestStartEffectHook(lOutCamera, "Takedown", 1.0f);
+                lOutCamera.GetEffects().SetStartHookNameString("Takedown", 1.0f);
             }
 
             const f32 lfBlurAmount =
@@ -762,7 +764,7 @@ namespace BrnDirector
                 sinf(mInterpolaterA.Get()->GetParametricTime() * rw::math::fpu::HALF_PI);
 
             lOutCamera.RequestMotionBlur(lfBlurAmount, ClampUnit(lfEaseAmount));
-            lOutCamera.mEffects.mfSimTimeScale = 1.0f - lfEaseAmount * KF_SLOMO_RAMP;
+            lOutCamera.GetEffects().SetSimTimeScale(1.0f - lfEaseAmount * KF_SLOMO_RAMP);
 
             if (mInterpolaterA.Get()->HasFinished() && mfActiveTime > KF_B3CLASSIC_HANDOFF_TIME)
             {
@@ -791,7 +793,7 @@ namespace BrnDirector
 
             // The hold value the eased term immediately overwrites; the console stores it first
             // all the same, so it is kept.
-            lOutCamera.mEffects.mfSimTimeScale = Camera::KF_SLO_MO_FACTOR;
+            lOutCamera.GetEffects().SetUsingNormalSloMo();
 
             const f32 lfBlurAmount =
                 ClampUnit(sinf(mInterpolaterB.Get()->GetParametricTime() * rw::math::fpu::PI));
@@ -800,7 +802,7 @@ namespace BrnDirector
                 1.0f - sinf(mInterpolaterB.Get()->GetParametricTime() * rw::math::fpu::HALF_PI);
 
             lOutCamera.RequestMotionBlur(lfBlurAmount, ClampUnit(lfEaseAmount));
-            lOutCamera.mEffects.mfSimTimeScale = 1.0f - lfEaseAmount * KF_SLOMO_RAMP;
+            lOutCamera.GetEffects().SetSimTimeScale(1.0f - lfEaseAmount * KF_SLOMO_RAMP);
 
             if (mInterpolaterB.Get()->HasFinished())
             {
@@ -935,8 +937,8 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     Camera::Camera DestructionPathTakedownPlayer::Update(const ArbitratorState* lpCallingState, ArbStateSharedInfo& lrSharedInfo)
     {
-        Camera::Camera lOutCamera;
-        lOutCamera.Construct();
+        Camera::Camera lCamera;
+        lCamera.Construct();
 
         switch (meState)
         {
@@ -956,20 +958,27 @@ namespace BrnDirector
             // FALLTHROUGH
         case E_STATE_FLYBACK1:
         {
-            lOutCamera = mInterpolaterA.GetCamera();
+            lCamera = mInterpolaterA.GetCamera();
 
+            // DWARF's call list names GetEffects() then CameraEffects::SetStartHookNameString
+            // (BrnCameraEffects.h:163): ARTIST expands it here (HookNameStringWrapper::Set, the
+            // +0xB7 flag byte, the +0x80 blend: 0x82265B24..0x82265B38), with no RequestStartEffectHook.
             if (mfActiveTime == 0.0f)
             {
-                Camera::RequestStartEffectHook(lOutCamera, "Takedown", 1.0f);
+                lCamera.GetEffects().SetStartHookNameString("Takedown", 1.0f);
             }
 
-            lOutCamera.mEffects.mfSimTimeScale = Camera::KF_SLO_MO_FACTOR;
-            lOutCamera.mDepthOfField.SetBlurriness(
-                sinf(mInterpolaterA.Get()->GetParametricTime() * rw::math::fpu::PI));
+            lCamera.GetEffects().SetUsingNormalSloMo();
+            lCamera.GetDepthOfField().SetBlurriness(
+                rw::math::fpu::Sin(mInterpolaterA.Get()->GetParametricTime() * rw::math::fpu::PI));
 
             if (mInterpolaterA.Get()->HasFinished() &&
                 mfActiveTime > KF_DESTRUCTION_PATH_FLYBACK1)
             {
+                // DWARF BrnArbStateTakedown.cpp:342: a function-local static (the `s` prefix),
+                // read from ARTIST's .data (0x82CDAD8C holds 0.5f, one reader: 0x82265C10).
+                static f32 sfInterpolationBTime = 0.5f;
+
                 lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourInterpolate>(
                     mInterpolaterB, const_cast<ArbitratorState*>(lpCallingState),
                     0, KI_NEW_BEHAVIOUR_LIMIT_1);
@@ -979,7 +988,7 @@ namespace BrnDirector
 
                 // FROM the second rig TO the first (the console's own argument order).
                 mInterpolaterB.Get()->Setup(
-                    KF_DESTRUCTION_PATH_BLEND,
+                    sfInterpolationBTime,
                     mGyroCamB.GetBehaviourHelperIndex(),
                     mGyroCamA.GetBehaviourHelperIndex(),
                     lrSharedInfo.mpBehaviourManager);
@@ -990,10 +999,10 @@ namespace BrnDirector
         }
 
         case E_STATE_FLYBACK2:
-            lOutCamera = mInterpolaterB.GetCamera();
-            lOutCamera.mEffects.mfSimTimeScale = Camera::KF_SLO_MO_FACTOR;
-            lOutCamera.mDepthOfField.SetBlurriness(
-                sinf(mInterpolaterB.Get()->GetParametricTime() * rw::math::fpu::PI));
+            lCamera = mInterpolaterB.GetCamera();
+            lCamera.GetEffects().SetUsingNormalSloMo();
+            lCamera.GetDepthOfField().SetBlurriness(
+                rw::math::fpu::Sin(mInterpolaterB.Get()->GetParametricTime() * rw::math::fpu::PI));
 
             if (mInterpolaterB.Get()->HasFinished() &&
                 mfActiveTime > KF_DESTRUCTION_PATH_FLYBACK2)
@@ -1003,7 +1012,7 @@ namespace BrnDirector
             break;
 
         case E_STATE_FINISHED:
-            lOutCamera = mInterpolaterB.GetCamera();
+            lCamera = mInterpolaterB.GetCamera();
             break;
 
         default:
@@ -1011,9 +1020,9 @@ namespace BrnDirector
             break;
         }
 
-        lOutCamera.mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
+        lCamera.GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
         mfActiveTime = lrSharedInfo.mfTimestep + mfActiveTime;
-        return lOutCamera;
+        return lCamera;
     }
 
     // ------------------------------------------------------------------------
@@ -1250,12 +1259,12 @@ namespace BrnDirector
 
         case E_STATE_ZOOM1:
             lOutCamera = mZoom1.GetCamera();
-            lOutCamera.mEffects.mfSimTimeScale = Camera::KF_SUPER_SLO_MO_FACTOR;
+            lOutCamera.GetEffects().SetUsingSuperSloMo();
             lOutCamera.RequestMotionBlur(0.0f, 1.0f);
 
             if (mfActiveTime < KF_SHUTDOWN_ZOOM1_FLASH_END)
             {
-                Camera::RequestStartEffectHook(lOutCamera, KPC_FLASH_HOOK, 1.0f);
+                lOutCamera.GetEffects().SetStartHookNameString(KPC_FLASH_HOOK, 1.0f);
             }
 
             if (mfActiveTime > KF_SHUTDOWN_ZOOM2_TIME)
@@ -1282,12 +1291,12 @@ namespace BrnDirector
 
         case E_STATE_ZOOM2:
             lOutCamera = mZoom2.GetCamera();
-            lOutCamera.mEffects.mfSimTimeScale = Camera::KF_SUPER_SLO_MO_FACTOR;
+            lOutCamera.GetEffects().SetUsingSuperSloMo();
             lOutCamera.RequestMotionBlur(0.0f, 1.0f);
 
             if (mfActiveTime < KF_SHUTDOWN_ZOOM2_FLASH_END)
             {
-                Camera::RequestStartEffectHook(lOutCamera, KPC_FLASH_HOOK, 1.0f);
+                lOutCamera.GetEffects().SetStartHookNameString(KPC_FLASH_HOOK, 1.0f);
             }
 
             if (mfActiveTime > KF_SHUTDOWN_ZOOM3_TIME)
@@ -1314,12 +1323,12 @@ namespace BrnDirector
 
         case E_STATE_ZOOM3:
             lOutCamera = mZoom3.GetCamera();
-            lOutCamera.mEffects.mfSimTimeScale = Camera::KF_SUPER_SLO_MO_FACTOR;
+            lOutCamera.GetEffects().SetUsingSuperSloMo();
             lOutCamera.RequestMotionBlur(0.0f, 1.0f);
 
             if (mfActiveTime < KF_SHUTDOWN_ZOOM3_FLASH_END)
             {
-                Camera::RequestStartEffectHook(lOutCamera, KPC_FLASH_HOOK, 1.0f);
+                lOutCamera.GetEffects().SetStartHookNameString(KPC_FLASH_HOOK, 1.0f);
             }
 
             if (mfActiveTime > KF_SHUTDOWN_FINISH_TIME)
@@ -1330,7 +1339,7 @@ namespace BrnDirector
 
         case E_STATE_FINISHED:
             lOutCamera = mZoom3.GetCamera();
-            lOutCamera.mEffects.mfSimTimeScale = 1.0f;
+            lOutCamera.GetEffects().SetUsingRealTime();
             lOutCamera.RequestMotionBlur(0.0f, 1.0f);
             break;
 
@@ -1561,8 +1570,8 @@ namespace BrnDirector
                     ClampUnit(sinf(mInterpolator.Get()->GetParametricTime() * rw::math::fpu::HALF_PI));
 
                 GetNonConstCamera().RequestMotionBlur(lfBlurAmount, lfEaseAmount);
-                GetNonConstCamera().mEffects.mfSimTimeScale =
-                    Camera::Utils::SineLerp(Camera::KF_SUPER_SLO_MO_FACTOR, 1.0f, mfActiveTime);
+                GetNonConstCamera().GetEffects().SetSimTimeScale(
+                    Camera::Utils::SineLerp(Camera::KF_SUPER_SLO_MO_FACTOR, 1.0f, mfActiveTime));
                 GetNonConstCamera().mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
 
                 mfFailsafeTimer = KF_MIN_FAILSAFE_TIME;
@@ -1713,7 +1722,7 @@ namespace BrnDirector
             !lrSharedInfo.mpGameState->mbIsRevengeTD &&
             !lrSharedInfo.mpGameState->mbIsShutdown)
         {
-            GetNonConstCamera().mEffects.mfSimTimeScale = KF_NON_TAKEDOWN_SIM_SCALE;
+            GetNonConstCamera().GetEffects().SetSimTimeScale(KF_NON_TAKEDOWN_SIM_SCALE);
         }
     }
 }

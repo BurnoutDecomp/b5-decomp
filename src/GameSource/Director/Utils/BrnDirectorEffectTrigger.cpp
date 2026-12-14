@@ -231,7 +231,7 @@ void EnsureEffectIsPlaying(Camera& lrCamera, const EffectInterface& lrSource,
         || (strcmp(lrSource.GetCurrentEffectName(), lpcHook) == 0               // through the accessor
             && lrSource.GetCurrentEffectBlendAmount() != lfBlend))
     {
-        lrEffects.SetStartHookName(lpcHook, lfBlend);
+        lrEffects.SetStartHookNameString(lpcHook, lfBlend);
     }
 }
 
@@ -275,23 +275,6 @@ void StopCurrentEffect(Camera& lrCamera, const EffectInterface& lrSource)
     {
         lrCamera.GetEffects().SetRequestedPostFX(lrSource.GetNullEffectId());
     }
-}
-
-// ============================================================================
-// BrnDirector::Camera::RequestStartEffectHook -- BODIED 2026-08-01.
-//
-// NO STANDALONE CONSOLE SYMBOL: the console emits the same three stores inline at every
-// site. The clearest copy is ArbStateRoaming::ProcessPossiblePaybackEffects, working off
-// &mCamera.mEffects (mCamera @state +0x10, mEffects @camera +0x68):
-//   HookNameStringWrapper::Set(mEffects +0x00, name) -> mEffects.mStartHookNameString
-//   store the constant 1.0f into mEffects +0x80      -> mEffects.mfStartHookNameBlendAmount
-//   store true into mEffects +0xB7                   -> mEffects.mbHasStartHookNameString
-// which is exactly CameraEffects::SetStartHookName(name, blend). Unlike
-// EnsureEffectIsPlaying this is UNCONDITIONAL -- it never consults the EffectInterface.
-// ============================================================================
-void RequestStartEffectHook(Camera& lrCamera, const char* lpcHook, f32 lfBlend)
-{
-    lrCamera.GetEffects().SetStartHookName(lpcHook, lfBlend);
 }
 
 // ============================================================================
@@ -355,7 +338,7 @@ void RequestStartEffectHookReset(Camera& lrCamera, const char* lpcHook, f32 lfBl
     lrEffects.mbHasStopHookNameString  = false;
     lrEffects.muRequestedPostFxId      = 0;
 
-    lrEffects.SetStartHookName(lpcHook, lfBlend);
+    lrEffects.SetStartHookNameString(lpcHook, lfBlend);
 }
 
 }

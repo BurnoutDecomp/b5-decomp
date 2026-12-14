@@ -502,7 +502,7 @@ void ICEMoviePlayer::Update(Camera::BehaviourManager& lBehaviourController)
         if (mPlaylist.GetMovie(miCurrentMovie).GetShouldFlash())
         {
             // ARTIST 0x822671B4 loads the literal 1.0f from 0x82001C98 and "2dFlash" from 0x8200938C.
-            mCamera.GetEffects().SetStartHookName("2dFlash", 1.0f);
+            mCamera.GetEffects().SetStartHookNameString("2dFlash", 1.0f);
         }
     }
 
@@ -517,7 +517,7 @@ void ICEMoviePlayer::Update(Camera::BehaviourManager& lBehaviourController)
             if (mPlaylist.GetMovie(miCurrentMovie).GetShouldFlash())
             {
                 // ARTIST 0x82267288..0x8226729C (1.0f at 0x82001C98, "2dFlash" at 0x8200938C).
-                mCamera.GetEffects().SetStartHookName("2dFlash", 1.0f);
+                mCamera.GetEffects().SetStartHookNameString("2dFlash", 1.0f);
             }
             // ARTIST 0x822672A0..0x82267304: the start position is read first (0x822672C8), then the id.
             mpICEWrapper->PlayMovie(mPlaylist.GetMovie(miCurrentMovie).GetCgsID(),
@@ -530,7 +530,7 @@ void ICEMoviePlayer::Update(Camera::BehaviourManager& lBehaviourController)
             if (mPlaylist.GetMovie(miCurrentMovie).GetShouldFlash())
             {
                 // ARTIST 0x82267350..0x82267364 (1.0f at 0x82001C98, "2dFlash" at 0x8200938C).
-                mCamera.GetEffects().SetStartHookName("2dFlash", 1.0f);
+                mCamera.GetEffects().SetStartHookNameString("2dFlash", 1.0f);
             }
             mpICEWrapper->PlayMovie(mPlaylist.GetMovie(miCurrentMovie).GetCgsID(),
                                     mPlaylist.GetMovie(miCurrentMovie).GetStartPosition(),

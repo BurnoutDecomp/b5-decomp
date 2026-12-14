@@ -451,73 +451,53 @@ void KeyAnimController::UpdateLens(const ICE::ICETake& lrTake, Camera::Camera* l
 // Build the camera's depth-of-field band out of the take's raw-focus channel. A take that
 // does not override raw focus (or authors no blur) hands the camera an all-zero band.
 // ============================================================================
-void KeyAnimController::UpdateFocus(const ICE::ICETake& lrTake, Camera::Camera* lpCamera)
+void KeyAnimController::UpdateFocus(const ICE::ICETake& lPlaybackTake, Camera::Camera* lpCamera)
 {
-    f32 lfFocusStartDistanceMeters        = 0.0f;
-    f32 lfPerfectFocusStartDistanceMeters = 0.0f;
-    f32 lfPerfectFocusEndDistanceMeters   = 0.0f;
-    f32 lfFocusEndDistanceMeters          = 0.0f;
-    f32 lfBlurriness                      = 0.0f;
-
-    if (lrTake.GetValueInt(E_ICE_RAWFOCUS_OVERRIDE) != 0)
+    // DWARF (BrnKeyAnimController.cpp:159..:168): lfBlurriness in the override block, the five
+    // band locals in the block under the `> 0` gate, and two GetDepthOfField().SetParams calls
+    // (the gated block's own, then the function's closing all-zero band). ARTIST joins the two
+    // call sites (0x821F802C..0x821F803C zero the five argument registers, 0x821F8044 is the
+    // one call).
+    if (lPlaybackTake.GetValueInt(E_ICE_RAWFOCUS_OVERRIDE) != 0)
     {
-        const f32 lfBlurIntensity = lrTake.GetValueFloat(E_ICE_BLUR_INTENSITY);
-        if (lfBlurIntensity > 0.0f)
+        f32 lfBlurriness = lPlaybackTake.GetValueFloat(E_ICE_BLUR_INTENSITY);
+        if (lfBlurriness > 0.0f)
         {
-            const f32 lfBlurFalloff = lrTake.GetValueFloat(E_ICE_BLUR_FALLOFF);
-            const f32 lfNearFocus   = lrTake.GetValueFloat(E_ICE_NEAR_FOCUS);
-            const f32 lfFarFocus    = lrTake.GetValueFloat(E_ICE_FAR_FOCUS);
-
+            f32 lfFocusFalloff = lPlaybackTake.GetValueFloat(E_ICE_BLUR_FALLOFF);
+            f32 lfPerfectFocusStartDistanceMeters = lPlaybackTake.GetValueFloat(E_ICE_NEAR_FOCUS);
+            f32 lfPerfectFocusEndDistanceMeters   = lPlaybackTake.GetValueFloat(E_ICE_FAR_FOCUS);
             // The authored falloff percentage becomes a distance either side of the
-            // perfectly-focused band.
-            const f32 lfFalloffMeters = lfBlurFalloff * KI_DEPTH_OF_FIELD_MAX_FALLOFF_DISTANCE;
+            // perfectly-focused band (the statement on :166: ARTIST multiplies after the third read).
+            lfFocusFalloff *= KI_DEPTH_OF_FIELD_MAX_FALLOFF_DISTANCE;
 
             // 0x821F7FF0 fsel(1 - I, I, 1.0) = Min(1, I) (the > 0 gate above makes the order moot).
-            lfBlurriness = rw::math::fpu::Min(1.0f, lfBlurIntensity);
+            lfBlurriness = rw::math::fpu::Min(1.0f, lfBlurriness);
 
             // Then force the four band edges into a strictly increasing order, keeping at
             // least the minimum separation between each adjacent pair.
             // 0x821F8000 fsel(-(n - f), 0.0, n - f) = Max(0, n - f): a NaN edge stays NaN.
-            lfFocusStartDistanceMeters =
-                rw::math::fpu::Max(0.0f, lfNearFocus - lfFalloffMeters);
+            f32 lfFocusStartDistanceMeters = lfPerfectFocusStartDistanceMeters - lfFocusFalloff;
+            f32 lfFocusEndDistanceMeters   = lfPerfectFocusEndDistanceMeters + lfFocusFalloff;
+            lfFocusStartDistanceMeters = rw::math::fpu::Max(0.0f, lfFocusStartDistanceMeters);
             lfPerfectFocusStartDistanceMeters =
                 rw::math::fpu::Max(lfFocusStartDistanceMeters + KI_DEPTH_OF_FIELD_MIN_FALLOFF_DISTANCE,
-                                   lfNearFocus);
+                                   lfPerfectFocusStartDistanceMeters);
             lfPerfectFocusEndDistanceMeters =
-                rw::math::fpu::Max(lfPerfectFocusStartDistanceMeters, lfFarFocus);
+                rw::math::fpu::Max(lfPerfectFocusStartDistanceMeters, lfPerfectFocusEndDistanceMeters);
             lfFocusEndDistanceMeters =
                 rw::math::fpu::Max(lfPerfectFocusEndDistanceMeters + KI_DEPTH_OF_FIELD_MIN_FALLOFF_DISTANCE,
-                                   lfFarFocus + lfFalloffMeters);
+                                   lfFocusEndDistanceMeters);
+
+            lpCamera->GetDepthOfField().SetParams(lfFocusStartDistanceMeters,
+                                                  lfPerfectFocusStartDistanceMeters,
+                                                  lfPerfectFocusEndDistanceMeters,
+                                                  lfFocusEndDistanceMeters,
+                                                  lfBlurriness);
+            return;
         }
     }
 
-    // [DIAG BRN_DOF_TRACE] BRING-UP SCAFFOLDING, NOT CONSOLE CODE. THE MEASUREMENT THAT SETTLES
-    // "our depth of field is weaker than the original": it prints what the AUTHORED take asks for
-    // (the four RAWFOCUS channels plus the override gate) NEXT TO the band this function derives
-    // from them, so the two halves can never be confused again. Nothing else in the tree reports
-    // either half -- BrnRendererModule's `[postfx-cam] produce` line carries the blurriness ONLY,
-    // which is why an authored 0.386 and a diluted 0.386 look identical in BrnGame.log today.
-    //
-    // CHANGE-LATCHED on the gate + the blurriness (these are event-driven authored curves, so a
-    // periodic sample would miss the transitions that matter) and capped at 32 lines so a take
-    // whose intensity animates every frame cannot flood the log. Off unless BRN_DOF_TRACE is set.
-    // Remove with the ICE-camera bring-up.
-    {
-        // The whole probe (channel reads AND the change latches) sits behind a one-time getenv
-        // so a trace-off run does no per-frame work, and the take is null-tested (GetData())
-        // before GetLength()'s mpTakeData deref -- a deref the surrounding console code never
-        // makes.
-        static s32 s_iDofReports   = 0;
-        static s32 s_iLastOverride = -1;
-        static f32 s_fLastBlur     = -1.0f;
-
-    }
-
-    lpCamera->GetDepthOfField().SetParams(lfFocusStartDistanceMeters,
-                                          lfPerfectFocusStartDistanceMeters,
-                                          lfPerfectFocusEndDistanceMeters,
-                                          lfFocusEndDistanceMeters,
-                                          lfBlurriness);
+    lpCamera->GetDepthOfField().SetParams(0.0f, 0.0f, 0.0f, 0.0f, 0.0f);   // 0x82001CC0
 }
 
 // ============================================================================

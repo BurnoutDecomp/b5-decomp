@@ -364,7 +364,7 @@ namespace BrnDirector
             {
                 lrCameraInOut.mState_uFlags &= ~2;
                 Camera::CameraEffects& lrEffects = lrCameraInOut.GetEffects();
-                lrEffects.SetStartHookName("BlackFade_Water", 1.0f);   // Set + blend + has-start
+                lrEffects.SetStartHookNameString("BlackFade_Water", 1.0f);   // Set + blend + has-start
                 lrEffects.mbHasStopHookNameString = false;             // stb 0, camera +0x120
                 lrEffects.muRequestedPostFxId     = 0;                 // stw 0, camera +0xE4
                 mSharedCameraContainer.ForcePrimaryGameplayBehaviourToFinish();

@@ -514,7 +514,7 @@ void MomentPlayerJumping::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBeh
 
     if (mfJumpTimer < KF_MIN_TIME_IN_AIR)
     {
-        lCamera.GetEffects().SetStartHookName("Jump_Effect", KF_JUMP_EFFECT_BLEND);
+        lCamera.GetEffects().SetStartHookNameString("Jump_Effect", KF_JUMP_EFFECT_BLEND);
     }
 
     if (mfJumpTimer > KF_MAX_JUMP_TIME
@@ -557,7 +557,7 @@ bool MomentPlayerJumping::UpdateCamera(Camera::Camera& lrCamera)
         lrCamera = mRigCollection.GetCamera();
         lrCamera.GetEffects().SetSimTimeScale(1.0f);
         if (mfJumpTimer < 1.1f)
-            lrCamera.GetEffects().SetStartHookName("2dFlash", 1.0f);
+            lrCamera.GetEffects().SetStartHookNameString("2dFlash", 1.0f);
         lbFailed = mRigCollection.HasFailed();
         break;
     case E_TYPE_BYSTANDER_THEN_ATTACHED_RIG_SEQUENCE:
@@ -570,7 +570,7 @@ bool MomentPlayerJumping::UpdateCamera(Camera::Camera& lrCamera)
         lrCamera = mRigCollection.GetCamera();
         lrCamera.GetEffects().SetSimTimeScale(1.0f);
         if (mfJumpTimer < 1.1f)
-            lrCamera.GetEffects().SetStartHookName("2dFlash", 1.0f);
+            lrCamera.GetEffects().SetStartHookNameString("2dFlash", 1.0f);
         lbFailed = mRigCollection.HasFailed();
         break;
     case E_TYPE_BYSTANDER_SHOT:

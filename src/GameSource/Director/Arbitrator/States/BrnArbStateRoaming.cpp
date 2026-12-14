@@ -596,8 +596,7 @@ namespace BrnDirector
                 // camera effect. Non-gating in the console: it indexes the table either way.
                 CGS_ASSERT(lrGameState.meActivePaybackType != BrnNetwork::E_PAYBACK_TYPE_COUNT,
                            "lSharedInfo.mpGameState->meActivePayback");
-                Camera::RequestStartEffectHook(
-                    lrCamera, KAPC_PAYBACK_EFFECT_NAMES[lrGameState.meActivePaybackType], 1.0f);
+                lrCamera.GetEffects().SetStartHookNameString(KAPC_PAYBACK_EFFECT_NAMES[lrGameState.meActivePaybackType], 1.0f);
             }
         }
 
@@ -659,11 +658,11 @@ namespace BrnDirector
 
             if ((lrGameState.miThisFramesActionFlags & 0x10) != 0)   // smash action this frame
             {
-                Camera::RequestStartEffectHook(lrCamera, "Smash_Effect", 1.0f);
+                lrCamera.GetEffects().SetStartHookNameString("Smash_Effect", 1.0f);
             }
             if ((lrGameState.miThisFramesActionFlags & 0x04) != 0)   // billboard action this frame
             {
-                Camera::RequestStartEffectHook(lrCamera, "Billboard_Effect", 1.0f);
+                lrCamera.GetEffects().SetStartHookNameString("Billboard_Effect", 1.0f);
                 mbStartedJumpEffect = true;     // +0x39D
             }
 
@@ -778,7 +777,7 @@ namespace BrnDirector
             // asm 0x82234BC0: lbz +0x1B4 -> mbPlayerHitCheckpointThisFrame (checkpoint hook).
             if (lrGameState.mbPlayerHitCheckpointThisFrame)    // +0x1B4
             {
-                Camera::RequestStartEffectHook(lrCamera, "Checkpoint", 1.0f);
+                lrCamera.GetEffects().SetStartHookNameString("Checkpoint", 1.0f);
             }
             break;
         }
@@ -836,7 +835,7 @@ namespace BrnDirector
             // asm 0x82234C58: lbz +0x1B4 -> mbPlayerHitCheckpointThisFrame (as in cases 10..16).
             if (lrGameState.mbPlayerHitCheckpointThisFrame)    // +0x1B4
             {
-                Camera::RequestStartEffectHook(lrCamera, "Checkpoint", 1.0f);
+                lrCamera.GetEffects().SetStartHookNameString("Checkpoint", 1.0f);
             }
             break;
         }

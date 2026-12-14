@@ -66,7 +66,7 @@ namespace
     // (KF_DOF_FOCAL_PLANE_2 = 100.0f // flt_820049E0), the fnmsubs in ExponentialLerp
     // @0x821F8C78 (-((a11 * 100.0) - 50.0)), and MainDirector::Update's use of the same const.
     // A 0.0f here would centre the static-DOF band on the camera with a negative near plane the
-    // day this TU mounts, with no assert (SetStaticParams writes members directly).
+    // day this TU mounts, with no assert (DepthOfField::SetParams(f32, f32) is the 0x82204528 body).
     const f32 KF_STATIC_FOCAL_LENGTH_SCALE = 100.0f;  // flt_820049E0
 
     // The three depth-of-field blurriness ramp rates, read from the image (x360rd; one `lfs` reader each, no writer).
@@ -417,11 +417,11 @@ void Looker::Zoom(VecFloat lvTimeStep,
     // The static-DOF override path (asm 0x82222F50, gated on mbUseStaticDOF @+0x5C): forward
     // the scaled focal-length / DOF into the camera's DOF parameter block (camera+0x124). The
     // X360 calls an external helper (sub_82204528) with the DOF block address and the two scaled
-    // scalars; modelled as the named DepthOfField static-params setter so BrnLooker never pokes
+    // scalars; DWARF names it DepthOfField::SetParams(float32_t, float32_t) (BrnDepthOfField.h:69), so BrnLooker never pokes
     // camera+0x124 by offset.
     if (lrParams.mbUseStaticDOF)
     {
-        lrCamera.GetDepthOfField().SetStaticParams(
+        lrCamera.GetDepthOfField().SetParams(
             lrParams.mfStaticFocalLength * KF_STATIC_FOCAL_LENGTH_SCALE,
             lrParams.mfStaticDOF * KF_STATIC_DOF_SCALE);
     }

@@ -223,7 +223,7 @@ namespace BrnDirector
                     if (!lbCheckpointAlreadyLive)
                     {
                         // Not playing "Checkpoint" yet: request the end-of-take hook on our camera.
-                        Camera::RequestStartEffectHook(lrCamera, KPC_CHECKPOINT_HOOK, KF_CHECKPOINT_BLEND);
+                        lrCamera.GetEffects().SetStartHookNameString(KPC_CHECKPOINT_HOOK, KF_CHECKPOINT_BLEND);
                     }
                     else
                     {

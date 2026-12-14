@@ -240,12 +240,6 @@ namespace BrnDirector
         // decide whether a stop-hook or a background-effect clear is needed.
         void StopCurrentEffect(Camera& lrCamera, const EffectInterface& lrSource);
 
-        // The console inlines this 3-write request into ProcessPossibleFX (set the start-hook
-        // name, set its blend, latch "has start hook"): an unconditional start-hook PFX
-        // request on lrCamera (used for Smash_Effect / Billboard_Effect / Checkpoint). De-
-        // inlined here to a named call; the body sets mCamera.mEffects' start-hook fields.
-        void RequestStartEffectHook(Camera& lrCamera, const char* lpcHook, f32 lfBlend);
-
         // BODIED 2026-09-12 in BrnDirectorEffectTrigger.cpp (see the walk in the
         // banner there). Ensure NO camera-PFX hook by the given name is left playing on
         // lrCamera: drop a pending start-hook request for that name, then -- unless a request is

@@ -272,7 +272,7 @@ namespace BrnDirector
             if (mfFlashTime > 0.0f)
             {
                 mfFlashTime -= lrSharedInfo.mfSimTimestep;
-                Camera::RequestStartEffectHook(GetNonConstCamera(), "2dFlash", 1.0f);
+                GetNonConstCamera().GetEffects().SetStartHookNameString("2dFlash", 1.0f);
             }
             else
             {

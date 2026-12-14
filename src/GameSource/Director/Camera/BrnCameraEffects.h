@@ -301,6 +301,13 @@ struct CameraEffects
 
     // DWARF BrnCameraEffects.h:213 / :216, header-inline. ARTIST's ParticleModule::Update inlines both (0x822819A0..
     // 0x822819F8): normal = (scale > 1/30) && (scale <= 2/7), super = !(scale > 1/30) (taken on an unordered compare).
+    // DWARF :207, header-inline: ARTIST stores KF_SLO_MO_FACTOR (0x8200177C, 2/7) into +0x9C at each caller
+    // (DestructionPathTakedownPlayer::Update 0x82265B44..0x82265B4C; ARTIST holds no out-of-line copy).
+    void SetUsingNormalSloMo()      { mfSimTimeScale = KF_SLO_MO_FACTOR; }
+    // DWARF :204 / :210, header-inline (ShutdownTakedownPlayer::Update's call list names both). Real time is the scale
+    // Construct stores (1.0f); super slow motion is KF_SUPER_SLO_MO_FACTOR.
+    void SetUsingRealTime()         { mfSimTimeScale = 1.0f; }
+    void SetUsingSuperSloMo()       { mfSimTimeScale = KF_SUPER_SLO_MO_FACTOR; }
     bool IsUsingSuperSloMo() const  { return !(mfSimTimeScale > KF_SUPER_SLO_MO_FACTOR); }
     bool IsUsingNormalSloMo() const { return mfSimTimeScale > KF_SUPER_SLO_MO_FACTOR && mfSimTimeScale <= KF_SLO_MO_FACTOR; }
 
@@ -313,12 +320,12 @@ struct CameraEffects
     void SetSimTimeScale(f32 lfSimTimeScale) { mfSimTimeScale = lfSimTimeScale; }
     void SetFadeColor(u32 luColourARGB)      { muFadeColor = luColourARGB; }
 
-    // ADDITIVE GROW (MomentPlayerJumping::Update @0x82275AA4..: the moment registers
+    // DWARF BrnCameraEffects.h:163 SetStartHookNameString(const char*, float32_t), header-inline. (MomentPlayerJumping::Update @0x82275AA4..: the moment registers
     // its "Jump_Effect" start hook on the stack camera it is about to adopt with the
     // inlined triple store -- HookNameStringWrapper::Set on mStartHookNameString, the
     // +0xB7 gate byte, the +0x80 blend). De-inlined to a named CameraEffects operation
     // so callers never poke the fields by offset; the store ORDER matches the asm.
-    void SetStartHookName(const char* lpcName, f32 lfBlendAmount)
+    void SetStartHookNameString(const char* lpcName, f32 lfBlendAmount)
     {
         mStartHookNameString.Set(lpcName);
         mbHasStartHookNameString   = true;
