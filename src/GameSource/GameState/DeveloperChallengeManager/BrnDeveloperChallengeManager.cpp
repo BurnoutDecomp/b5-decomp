@@ -25,6 +25,7 @@
 #include "GameSource/GameState/Progression/BrnProgressionManager.h"        // ProgressionManager::GetProfile/GetCurrentCarData
 #include "GameSource/GameState/Progression/BrnProfile.h"                    // Profile::Is/SetDeveloperChallengeComplete
 #include "GameSource/GameState/Progression/BrnProgressionCarData.h"        // CarData (GetCurrentCarData id)
+#include "GameSource/Resource/BrnDLCManager.h"                                  // BrnResource::g_DLCFeatureAvailability (Beat The Team enabled byte)
 #include "GameSource/GameState/BrnGameStateModule.h"                        // GameStateModule accessors
 #include "GameSource/GameState/BrnGameStateModuleIO.h"                      // PreWorldInputBuffer / OutputBuffer / TimerStatusInterface
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"            // CgsModule::VariableEventQueue<13312,16>::AddEvent / Event
@@ -85,17 +86,26 @@ void DeveloperChallengeManager::Construct(BrnProgression::ProgressionManager* lp
 // ----------------------------------------------------------------------------
 void DeveloperChallengeManager::SetChallengeCompleted(s32 liChallengeIndex)
 {
-    // The X360 guards the whole body behind a global "developer challenges enabled" debug flag
-    // (byte_82FFA7F1). With asserts compiled in, the body always runs; the range asserts + the
-    // Profile/local bit-set are the observable effects.
-    CGS_ASSERT(liChallengeIndex >= 0,                       "Out of range developer challnge");
-    CGS_ASSERT(liChallengeIndex < E_DEV_CHALLENGE_COUNT,    "Out of range developer challnge");
-    CGS_ASSERT_AT(mpProgressionManager != 0,             "mpProgressionManager", CGS_ARTIST_FILE, 685);
-    CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 686);
+    // ARTIST skips the whole body while the Beat The Team game is not enabled: it tests
+    // the enabled byte of the file-scope DLC availability table (`lbz r11,1(0x82FFA7F0)` at
+    // 0x823674D4, the byte PreWorldUpdate and ProgressionManager::LoadProgressionData test).
+    if (BrnResource::g_DLCFeatureAvailability.mBeatTheTeamGame.IsEnabled())
+    {
+        // Streamed asserts: the text at 0x8202D8B0, the index, then ".\n" (0x8202D8D0); the asm's
+        // lines 682 / 683 (0x8236751C / 0x8236757C).
+        CGS_ASSERT_STREAM_AT(liChallengeIndex >= 0,
+                             "Out of range developer challnge" << liChallengeIndex << ".\n",
+                             CGS_ARTIST_FILE, 682);
+        CGS_ASSERT_STREAM_AT(liChallengeIndex < E_DEV_CHALLENGE_COUNT,
+                             "Out of range developer challnge" << liChallengeIndex << ".\n",
+                             CGS_ARTIST_FILE, 683);
+        CGS_ASSERT_AT(mpProgressionManager != 0,             "mpProgressionManager", CGS_ARTIST_FILE, 685);
+        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 686);
 
-    // Persist the completion on the player's Profile, then record it locally in the bit set.
-    mpProgressionManager->GetProfile()->SetDeveloperChallengeComplete(liChallengeIndex);
-    maCompletedChallenges.SetBit(static_cast<u32>(liChallengeIndex));
+        // Persist the completion on the player's Profile, then record it locally in the bit set.
+        mpProgressionManager->GetProfile()->SetDeveloperChallengeComplete(liChallengeIndex);
+        maCompletedChallenges.SetBit(static_cast<u32>(liChallengeIndex));
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -108,12 +118,7 @@ bool DeveloperChallengeManager::CheckCarID(CgsID lCarId, CgsID lTargetCarId)
     CGS_ASSERT_AT(mpGameStateModule->GetVehicleList() != 0, "mpGameStateModule->GetVehicleList()", CGS_ARTIST_FILE, 711);
 
     CgsID lCurrentId = lCarId;
-    if (lCurrentId == 0)
-    {
-        return false;
-    }
-
-    while (true)
+    while (lCurrentId != 0)
     {
         if (lCurrentId == lTargetCarId)
         {
@@ -124,17 +129,21 @@ bool DeveloperChallengeManager::CheckCarID(CgsID lCarId, CgsID lTargetCarId)
         const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(lCurrentId);
         // asm 0x8237F820: a negative index sets the entry null and shares the SAME null-entry
         // assert path as GetVehicleData()==null (no early-return-false before the assert).
-        const BrnResource::VehicleListEntry* lpVehicleListEntry =
-            (liVehicleIndex < 0) ? 0 : lpVehicleList->GetVehicleData(liVehicleIndex);
+        const BrnResource::VehicleListEntry* lpVehicleListEntry;
+        if (liVehicleIndex >= 0)
+        {
+            lpVehicleListEntry = lpVehicleList->GetVehicleData(liVehicleIndex);
+        }
+        else
+        {
+            lpVehicleListEntry = 0;
+        }
         CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 726);
 
         // Walk up to the parent car (0 == no parent -> chain ends).
         lCurrentId = lpVehicleListEntry->GetParentId();
-        if (lCurrentId == 0)
-        {
-            return false;
-        }
     }
+    return false;
 }
 
 // ----------------------------------------------------------------------------
@@ -202,24 +211,26 @@ void DeveloperChallengeManager::OnTakedownChain(s32 liChainLength)
 {
     if (liChainLength >= KI_DEV_CHALLENGE_TAKEDOWN_CHAIN_MIN)
     {
-        CGS_ASSERT(mpProgressionManager != 0,               "mpProgressionManager");
+        // The inlined accessor asserts of ARTIST's cpp lines 664 / 665 (0x8238E05C / 0x8238E088, and again
+        // 0x8238E180 / 0x8238E1A4 before the car-specific test), then the profile's challenge bit.
+        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
         CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
-
-        BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
-        if (!lpProfile->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_TAKEDOWN_CHAIN))
+        if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_TAKEDOWN_CHAIN))
         {
             SetChallengeCompleted(E_DEV_CHALLENGE_TAKEDOWN_CHAIN);
         }
 
         // Car-specific variant: the chain happened in a car descended from "PUSRI01".
-        CGS_ASSERT(mpProgressionManager != 0,                      "mpProgressionManager");
+        CGS_ASSERT_AT(mpProgressionManager != 0,                      "mpProgressionManager", CGS_ARTIST_FILE, 544);
         CGS_ASSERT_AT(mpProgressionManager->GetCurrentCarData() != 0, "mpProgressionManager->GetCurrentCarData()", CGS_ARTIST_FILE, 545);
 
         const CgsID lCurrentCarId = mpProgressionManager->GetCurrentCarData()->GetId();
         const CgsID lTargetCarId  = CgsIDCompress("PUSRI01");
         if (CheckCarID(lCurrentCarId, lTargetCarId))
         {
-            if (!lpProfile->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_TAKEDOWN_CHAIN_CAR))
+            CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
+            CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
+            if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_TAKEDOWN_CHAIN_CAR))
             {
                 SetChallengeCompleted(E_DEV_CHALLENGE_TAKEDOWN_CHAIN_CAR);
             }
@@ -587,51 +598,58 @@ void DeveloperChallengeManager::PreWorldUpdate(const GameStateModuleIO::PreWorld
     CGS_ASSERT_AT(lpPreWorldInputBuffer != 0, "lpPreWorldInputBuffer", CGS_ARTIST_FILE, 155);
     CGS_ASSERT_AT(lpPreWorldInputBuffer->GetTimerStatusInterface() != 0,
                "lpPreWorldInputBuffer->GetTimerStatusInterface()", CGS_ARTIST_FILE, 156);
+    CGS_ASSERT_AT(lpPreWorldInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus() != 0,
+               "lpPreWorldInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()", CGS_ARTIST_FILE, 157);
 
-    // Current race time = (s32 whole) + (f32 fraction) of the sim timer status's time (the int at
-    // TimerStatusInterface+0x28 and the f32 at +0x2C: the sim block at +0x18, its mTime at +0x10).
-    const GameStateModuleIO::TimerStatusInterface* lpTimerStatus =
-        lpPreWorldInputBuffer->GetTimerStatusInterface();
-    const CgsSystem::Time lSimTime = lpTimerStatus->GetSimTimerStatus()->GetTime();
-    mlfCurrentRaceTime = static_cast<f32>(lSimTime.GetSeconds()) + lSimTime.GetFraction();
+    // Current race time = Time::GetFloatVal() of the sim timer status's time (the int at
+    // TimerStatusInterface+0x28 converted, plus the f32 at +0x2C; ARTIST 0x8238D73C..0x8238D764
+    // adds the converted seconds first, as GetFloatVal does).
+    mlfCurrentRaceTime =
+        lpPreWorldInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus()->GetTime().GetFloatVal();
 
-    // The X360 guards the publish + age-out behind the developer-challenges-enabled debug flag
-    // (byte_82FFA7F1, a .bss byte whose init-time writer is not recovered -- a zero in the image is
-    // not evidence it is zero at runtime); with the flag on it always runs.
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 162);
-
-    // 0x8238D798..0x8238D7D0: `ldx r10, (0x13 << 3) == +0x98, this` over the set's single u64 field;
-    // NON-ZERO == "challenges completed since the last publish" -> post. (The earlier recon tested the
-    // road-rage FIFO instead and posted the +0x90 word; both +0x90/+0x98 identities are pinned in the
-    // header now. [takedown P1 wave 2026-09-03])
-    //   0x8238D7D4..0x8238D7FC  assert lpOutput->GetGameActionQueue()  (BrnDeveloperChallengeManager.cpp:169)
-    //   0x8238D800..0x8238D81C  `ld r11, 0x98(r30)` -> var_38 ; AddEvent(queue, &var_38, 0x12A == 298, 8)
-    //   0x8238D824..0x8238D838  `stb 0, var_40`                ; AddEvent(queue, &var_40, 0x37 == 55, 1)
-    //                           == E_ACTION_REQUEST_AUTOSAVE, UNFORCED (payload 0; the forced half is
-    //                           OnPursuitWon's payload-1 post)
-    //   0x8238D840              `std 0, 0x98(r30)`             ; maCompletedChallenges cleared (always)
-    // E_ACTION_DEVELOPER_CHALLENGES_COMPLETED names this raw FastBitArray<15> payload; the GUI
-    // bridge forwards the same eight-byte bitset to its developer-challenge notification.
-    if (maCompletedChallenges.GetFirstBitSet() != CgsContainers::FastBitArray<15>::KI_INVALID_BIT_INDEX)
+    // The publish and the age-out only run while the Beat The Team game is enabled: ARTIST tests
+    // the enabled byte of the file-scope DLC availability table (`lbz r11,1(0x82FFA7F0)` at
+    // 0x8238D768..0x8238D770, the byte BrnProgressionManager::LoadProgressionData tests as
+    // mBeatTheTeamGame.IsEnabled()) and skips to the epilogue with it clear.
+    if (BrnResource::g_DLCFeatureAvailability.mBeatTheTeamGame.IsEnabled())
     {
-        CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 169);
+        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 162);
 
-        // GameStateModuleIO::GameActionQueue is the real VariableEventQueue<13312,16> typedef now
-        // and GetGameActionQueue() is bodied + mounted (BrnGameStateModuleIO.cpp); the former
-        // GetGuiOutputQueue() twin is declare-only in the tree and was one of this TU's unresolved
-        // externals. [takedown P1 wave 2026-09-03]
-        GameStateModuleIO::GameActionQueue* lpQueue = lpOutput->GetGameActionQueue();
-        CGS_STATIC_ASSERT((sizeof(maCompletedChallenges) == 8), "FastBitArray<15> is the single u64 the console posts (li r6, 8 @0x8238D810)");
-        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&maCompletedChallenges),
-                          GameStateModuleIO::E_ACTION_DEVELOPER_CHALLENGES_COMPLETED, 8);
-        const u8 luUnforcedAutosave = 0;
-        lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&luUnforcedAutosave), 55, 1);
+        // 0x8238D798..0x8238D7D0: the one-word FastBitArray<15>::IsZero loop over the u64 field at +0x98;
+        // NON-ZERO == "challenges completed since the last publish" -> post.
+        //   0x8238D7D4..0x8238D7FC  assert lpOutput->GetGameActionQueue()  (BrnDeveloperChallengeManager.cpp:169)
+        //   0x8238D800..0x8238D81C  `ld r11, 0x98(r30)` -> a stack copy var_38; AddEvent(queue, &var_38, 0x12A == 298, 8)
+        //   0x8238D824..0x8238D838  `stb 0, var_40`                ; AddEvent(queue, &var_40, 0x37 == 55, 1)
+        //                           == E_ACTION_REQUEST_AUTOSAVE, UNFORCED (payload 0; the forced half is
+        //                           OnPursuitWon's payload-1 post)
+        //   0x8238D840              `std 0, 0x98(r30)`             ; maCompletedChallenges cleared (always)
+        // E_ACTION_DEVELOPER_CHALLENGES_COMPLETED names this raw FastBitArray<15> payload; the GUI
+        // bridge forwards the same eight-byte bitset to its developer-challenge notification.
+        // There is no DWARF entry for this function (the PS3 build has no developer challenges): the stack
+        // copy of the bitset is read from ARTIST's `ld / std` pair before the queue lookup.
+        if (!maCompletedChallenges.IsZero())
+        {
+            CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 169);
+
+            // GameStateModuleIO::GameActionQueue is the real VariableEventQueue<13312,16> typedef now
+            // and GetGameActionQueue() is bodied + mounted (BrnGameStateModuleIO.cpp).
+            CgsContainers::FastBitArray<15> lCompletedChallenges = maCompletedChallenges;
+            CGS_STATIC_ASSERT((sizeof(lCompletedChallenges) == 8), "FastBitArray<15> is the single u64 the console posts (li r6, 8 @0x8238D810)");
+            lpOutput->GetGameActionQueue()->AddEvent(
+                reinterpret_cast<const CgsModule::Event*>(&lCompletedChallenges),
+                GameStateModuleIO::E_ACTION_DEVELOPER_CHALLENGES_COMPLETED, 8);
+            const u8 luUnforcedAutosave = 0;
+            // AddEvent's payload parameter is the queue's base CgsModule::Event (BrnGameStateModule.cpp posts raw payloads
+            // the same way); ARTIST passes the one-byte payload's stack address with size 1 (0x8238D82C..0x8238D838).
+            lpOutput->GetGameActionQueue()->AddEvent(
+                reinterpret_cast<const CgsModule::Event*>(&luUnforcedAutosave), 55, 1);
+        }
+
+        // Clear the pending-publish set, then age out the buffered takedowns + billboards.
+        maCompletedChallenges.UnSetAll();
+        UpdateBufferedRoadRageTakedowns();
+        UpdateBufferedCollectedBillboards();
     }
-
-    // Clear the pending-publish set, then age out the buffered takedowns + billboards.
-    maCompletedChallenges.UnSetAll();
-    UpdateBufferedRoadRageTakedowns();
-    UpdateBufferedCollectedBillboards();
 }
 
 // ----------------------------------------------------------------------------
