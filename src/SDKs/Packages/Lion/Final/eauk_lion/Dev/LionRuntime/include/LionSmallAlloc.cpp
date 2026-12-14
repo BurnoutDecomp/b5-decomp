@@ -98,111 +98,124 @@ sLSAPage* PageCreate(u32 aPageSize)
     return lpPage;
 }
 
-void sLSAPage::Init(u32 aPageSize)
+// DWARF LionSmallAlloc.cpp:714 .. :722 (PS3 0xD1DAF4, inlined at every ARTIST caller). The odd-size
+// trap is a null store: PS3 :716 `stw r9,0(r9)` with r9 = 0, ARTIST 0x8290AE90 `stw r9,0(0)` (the XDK drops a\r\n// plain null store, so it is written through a volatile pointer: the verified baseline of BinItemLink's\r\n// exact body before the helper moved here; the store itself is the evidence).
+void sLSABinItem::MarkZone(u32 aSize)
 {
-    for (s32 lIndex = 0; lIndex < 255; ++lIndex)
+    if ((aSize & 1) != 0)
     {
-        mpFreeBins[lIndex] = 0;
+        *reinterpret_cast<volatile int*>(0) = 0;
+    }
+    SetSize(static_cast<u8>(aSize));
+    // Cast: the trailing size byte lies at block[aSize - 1] (PS3 0xD1DB10 .. 0xD1DB20 `stb r10,0(this+aSize-1)`)
+    // and sLSABinItem holds only the 6-byte tag (DWARF :74 .. :77), so the byte is reached as a u8 array.
+    reinterpret_cast<u8*>(this)[aSize - 1] = static_cast<u8>(aSize);
+}
+
+// DWARF LionSmallAlloc.cpp:433 .. :480; statement order from the PS3 line table (0xD2B6B8):
+// :440 loop, :442 .. :445 the four counters, :448 mpData, :452 mPageSize, :459 / :465 the two
+// guard zones, :475 .. :479 the merge. Locals: i, lSize, lpBin, lMerge (D20).
+void sLSAPage::Init(u32 aSize)
+{
+    for (u32 i = 0; i < 255; ++i)
+    {
+        mpFreeBins[i] = 0;
     }
 
+    mMainFlag   = 0;
     mAllocCount = 0;
     mAllocBytes = 0;
-    mMainFlag   = 0;
     mpNext      = 0;
 
-    // The sub-allocatable region follows the 0x414-byte header inline; mPageSize excludes it.
-    mpData    = reinterpret_cast<u8*>(this) + 0x414;
-    mPageSize = static_cast<s32>(aPageSize) - 0x414;
+    // The sub-allocatable region follows the 0x414-byte header (sizeof(sLSAPage), ARTIST 0x8290F018).
+    mpData    = reinterpret_cast<u8*>(this) + sizeof(sLSAPage);
+    mPageSize = static_cast<s32>(aSize) - static_cast<s32>(sizeof(sLSAPage));
 
     // Front guard: an 8-byte in-use sentinel at the start of the region.
-    sLSABinItem* lpFront = reinterpret_cast<sLSABinItem*>(mpData);
-    mpData[0] = 8;       // size byte
-    mpData[7] = 8;       // trailing size byte
-    mpData[0] = static_cast<u8>(mpData[0] | 1);  // set in-use flag
-    lpFront->mPrevOff = 0;
-    lpFront->mNextOff = 0;
+    // Cast: DWARF :456 types lpBin as sLSAPage::sLSABinItem* and mpData as U8* (:92); ARTIST 0x8290F028 stores the tag at mpData.
+    sLSABinItem* lpBin = reinterpret_cast<sLSABinItem*>(mpData);
+    lpBin->MarkZone(8);
+    lpBin->SetAllocFlag(1);
+    lpBin->SetPrevOff(0);
+    lpBin->SetNextOff(0);
 
     // Back guard: an 8-byte in-use sentinel at the end of the region.
-    u8* lpEnd = mpData + mPageSize;
-    lpEnd[-8] = 8;
-    lpEnd[-1] = 8;
-    lpEnd[-8] = static_cast<u8>(lpEnd[-8] | 1);
-    sLSABinItem* lpBack = reinterpret_cast<sLSABinItem*>(lpEnd - 8);
-    lpBack->mPrevOff = 0;
-    lpBack->mNextOff = 0;
+    // Cast: same DWARF types (lpBin :456, mpData :92); the back tag is at mpData + mPageSize - 8 (ARTIST 0x8290F050 stb -8(r10)).
+    lpBin = reinterpret_cast<sLSABinItem*>(mpData + (mPageSize - 8));
+    lpBin->MarkZone(8);
+    lpBin->SetAllocFlag(1);
+    lpBin->SetPrevOff(0);
+    lpBin->SetNextOff(0);
 
     // Carve everything between the two guards into free bins.
     sLSAMerge lMerge;
-    lMerge.mpBin  = reinterpret_cast<sLSABinItem*>(mpData + 8);
-    lMerge.mSize  = static_cast<u32>(mPageSize - 16);
-    lMerge.mpPage = this;
+    s32 lSize = mPageSize - 16;
+    // Cast: sLSAMerge::Init takes sLSAPage::sLSABinItem* (DWARF :99), mpData is U8* (:92); ARTIST 0x8290F074 addi r10,r10,8.
+    lMerge.Init(reinterpret_cast<sLSABinItem*>(mpData + 8), this);
+    lMerge.mSize = lSize;
     lMerge.BinsBuild();
 }
 
-void sLSAPage::BinItemLink(sLSABinItem* apItem, u32 aSize)
+// DWARF LionSmallAlloc.cpp:84 / :489 .. :512 (PS3 0xD2AA00): locals lpNext only; MarkZone, SetAllocFlag,
+// SetPrevOff and SetNextOff are the DWARF members (the call list names the last three; MarkZone is
+// expanded in ARTIST). The null-store trap for an odd size is MarkZone's.
+void sLSAPage::BinItemLink(sLSABinItem* apBin, const u32 aSize)
 {
-    if (!apItem || aSize > KU_MAX_BLOCK)
-    {
-        return;
-    }
+    sLSABinItem* lpNext;
 
-    if ((aSize & 1) != 0)
+    if (apBin != 0 && aSize <= KU_MAX_BLOCK)
     {
-        // Odd sizes are invalid for the 2-byte-granular free list (X360 traps here).
-        *reinterpret_cast<volatile int*>(0) = 0;
-    }
+        apBin->MarkZone(aSize);
+        apBin->SetAllocFlag(0);
 
-    u8* lpBytes = reinterpret_cast<u8*>(apItem);
-    lpBytes[0]          = static_cast<u8>(aSize & 0xFE);  // header size byte (even)
-    lpBytes[aSize - 1]  = static_cast<u8>(aSize);         // trailing size byte
-    lpBytes[0]          = static_cast<u8>(lpBytes[0] & ~1u);  // clear in-use flag
-
-    sLSABinItem* lpHead = mpFreeBins[aSize];
-    apItem->mPrevOff = 0;
-    if (lpHead)
-    {
-        lpHead->mPrevOff = static_cast<u16>(reinterpret_cast<u8*>(apItem) - mpData);
-        apItem->mNextOff = static_cast<u16>(reinterpret_cast<u8*>(lpHead) - mpData);
+        lpNext = mpFreeBins[aSize];
+        apBin->SetPrevOff(0);
+        if (lpNext != 0)
+        {
+            // Casts: the offsets are byte distances from mpData (U8*, DWARF :92) stored as U16 (SetPrevOff / SetNextOff, :58 / :68);
+            // ARTIST 0x8290AEC8 / 0x8290AED4 subf from the 0x40c word.
+            lpNext->SetPrevOff(static_cast<u16>(reinterpret_cast<u8*>(apBin) - mpData));
+            apBin->SetNextOff(static_cast<u16>(reinterpret_cast<u8*>(lpNext) - mpData));
+        }
+        else
+        {
+            apBin->SetNextOff(0);
+        }
+        mpFreeBins[aSize] = apBin;
     }
-    else
-    {
-        apItem->mNextOff = 0;
-    }
-    mpFreeBins[aSize] = apItem;
 }
 
+// DWARF LionSmallAlloc.cpp:668 .. :701 (PS3 0xD2AAC8): locals lpMem, lSize0, lSize1 (D20).
 void sLSAMerge::BinsBuild()
 {
-    sLSABinItem* lpBin = mpBin;
+    u8* lpMem = reinterpret_cast<u8*>(mpBin);
 
     // Carve full 254-byte free blocks while more than KU_SPLIT_LIMIT bytes remain.
     while (mSize > KU_SPLIT_LIMIT)
     {
-        mpPage->BinItemLink(lpBin, KU_MAX_BLOCK);
-
-        lpBin = reinterpret_cast<sLSABinItem*>(reinterpret_cast<u8*>(lpBin) + KU_MAX_BLOCK);
+        // Cast: lpMem is U8* (DWARF :670) and BinItemLink takes sLSABinItem* (:84); ARTIST 0x8290AF28 stores through the same pointer.
+        mpPage->BinItemLink(reinterpret_cast<sLSABinItem*>(lpMem), KU_MAX_BLOCK);
         mSize -= KU_MAX_BLOCK;
+        lpMem += KU_MAX_BLOCK;
     }
 
-    // DecFIGS 0xD2AAC8 splits the remainder in this branch and links one bin
-    // in the other. ARTIST folds the last link at 0x8290AFCC.
-    const u32 luRemaining = mSize;
-    if (luRemaining > KU_MAX_BLOCK)
+    if (mSize > KU_MAX_BLOCK)
     {
-        u32 luFirst = luRemaining >> 1;
-        u32 luSecond = luFirst;
-        if ((luFirst & 1) != 0)
+        u32 lSize0 = mSize >> 1;
+        u32 lSize1 = lSize0;
+        if ((lSize0 & 1) != 0)
         {
-            ++luFirst;
-            --luSecond;
+            ++lSize0;
+            --lSize1;
         }
-        mpPage->BinItemLink(lpBin, luFirst);
-        lpBin = reinterpret_cast<sLSABinItem*>(reinterpret_cast<u8*>(lpBin) + luFirst);
-        mpPage->BinItemLink(lpBin, luSecond);
+        // Casts: as above (lpMem U8*, BinItemLink sLSABinItem*), the second block at lpMem + lSize0 (ARTIST 0x8290AFC4 add r4,r8,r4).
+        mpPage->BinItemLink(reinterpret_cast<sLSABinItem*>(lpMem), lSize0);
+        mpPage->BinItemLink(reinterpret_cast<sLSABinItem*>(lpMem + lSize0), lSize1);
     }
     else
     {
-        mpPage->BinItemLink(lpBin, luRemaining);
+        // Cast: lpMem is U8* (DWARF :670), BinItemLink takes sLSABinItem* (:84); the one-block arm joins the call at ARTIST 0x8290AFC8.
+        mpPage->BinItemLink(reinterpret_cast<sLSABinItem*>(lpMem), mSize);
     }
 }
 

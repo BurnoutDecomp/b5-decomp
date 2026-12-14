@@ -228,52 +228,40 @@ const cMatrix& cParticleLocator::GetMat(const cTime& arKeyTime) const
 // GetTimeMilliSeconds() and take the reset path if either is zero -- i.e. a pair that has
 // not been keyed twice yet cannot produce a velocity.
 // ----------------------------------------------------------------------------
-void cParticleLocator::Update(const cMatrix& arMat, const cTime& arTime)
+void cParticleLocator::Update(const cMatrix& aMat, const cTime& aTime)
 {
-    const u32 luWritten = mIndex;
-    const u32 luOther   = mIndex ^ 1u;
+    u32 lIndexCurr;
+    f32 lTimeDiff;
 
-    // asm 0x829098E8..0x82909920 -- the new key: translation row, time stamp, and the
-    // rotation distilled out of arMat's 3x3.
-    mCachePos[luWritten]  = arMat.wa;
-    mCacheTime[luWritten] = arTime;
-    mCacheQuat[luWritten].FromMatrix(arMat);
+    // ARTIST re-reads mIndex (0x9c) before each of the first three stores (0x829098E8, 0x829098FC,
+    // 0x82909910): the stores through mCachePos / mCacheTime / mCacheQuat may alias it, so the
+    // index is not held in a local until after FromMatrix (0x82909924).
+    mCachePos[mIndex]  = aMat.wa;
+    mCacheTime[mIndex] = aTime;
+    mCacheQuat[mIndex].FromMatrix(aMat);
 
-    // asm 0x82909938 -- the flip, which happens before any of the tests below.
-    mIndex = luOther;
+    lIndexCurr = mIndex;
+    mIndex     = lIndexCurr ^ 1u;
 
-    if ((mFlags & E_FLAG_EXTERNAL_VELOCITY) != 0)
+    if ((mFlags & E_FLAG_EXTERNAL_VELOCITY) == 0)
     {
-        return;
-    }
-
-    if ((mFlags & E_FLAG_VELOCITY_INVALID) == 0 &&
-        mCacheTime[luWritten].GetTimeMilliSeconds() != 0 &&
-        mCacheTime[luOther].GetTimeMilliSeconds()   != 0)
-    {
-        const f32 lfDeltaTime =
-            static_cast<f32>(mCacheTime[luWritten].GetTicks() - mCacheTime[luOther].GetTicks())
-            * msfOneOverTicksPerSecond;
-
-        // asm 0x829099A4 -- a non-positive interval publishes nothing at all, and notably
-        // does NOT fall through to the reset path.
-        if (lfDeltaTime <= 0.0f)
+        if ((mFlags & E_FLAG_VELOCITY_INVALID) == 0 &&
+            mCacheTime[lIndexCurr].GetTimeMilliSeconds() != 0 &&
+            mCacheTime[mIndex].GetTimeMilliSeconds() != 0)
         {
-            return;
+            lTimeDiff = mCacheTime[lIndexCurr].GetTimeDiffSeconds(mCacheTime[mIndex]);
+            if (lTimeDiff > 0.0f)
+            {
+                lTimeDiff = 1.0f / lTimeDiff;
+                mVel.Sub(mCachePos[lIndexCurr], mCachePos[mIndex]);
+                mVel.Mul(mVel, lTimeDiff);
+            }
         }
-
-        const f32 lfInvDeltaTime = 1.0f / lfDeltaTime;
-
-        mVel.x = (mCachePos[luWritten].x - mCachePos[luOther].x) * lfInvDeltaTime;
-        mVel.y = (mCachePos[luWritten].y - mCachePos[luOther].y) * lfInvDeltaTime;
-        mVel.z = (mCachePos[luWritten].z - mCachePos[luOther].z) * lfInvDeltaTime;
-        return;
+        else
+        {
+            // The reset path: drop the invalid-velocity bit and publish zero (ARTIST 0x82909A3C).
+            mFlags &= ~static_cast<u32>(E_FLAG_VELOCITY_INVALID);
+            mVel.Zero();
+        }
     }
-
-    // asm 0x82909A3C -- the reset path: drop the invalid-velocity bit and publish zero.
-    mFlags &= ~static_cast<u32>(E_FLAG_VELOCITY_INVALID);
-    mVel.x = 0.0f;
-    mVel.y = 0.0f;
-    mVel.z = 0.0f;
-    mVel.w = 0.0f;
 }

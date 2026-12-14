@@ -28,12 +28,25 @@ namespace LionSmallAlloc
 // A free-block boundary tag. Header lives at the block start; a duplicate size byte lives
 // at block[size-1]. Free blocks are doubly linked through mPrevOff/mNextOff which are byte
 // offsets relative to the owning page's mpData (0 == none).
+// Accessors: DWARF LionSmallAlloc.cpp:30..:70 (MarkZone is defined out of line, :714).
 struct sLSABinItem
 {
     u8  mSize;     // +0x00 size in bytes; low bit is the in-use flag
     u8  mPad;      // +0x01
     u16 mPrevOff;  // +0x02 previous free block, offset from page mpData
     u16 mNextOff;  // +0x04 next free block, offset from page mpData
+
+    void MarkZone(u32 aSize);                                       // DWARF :30
+    void SetSize(u8 aSize)                                          // DWARF :37
+    {
+        mSize = static_cast<u8>(aSize & 0xFE);
+    }
+    void SetAllocFlag(u8 aFlag)                                     // DWARF :47
+    {
+        mSize = static_cast<u8>((mSize & 0xFE) | (aFlag & 1));
+    }
+    void SetNextOff(u16 aOff) { mNextOff = aOff; }                  // DWARF :58
+    void SetPrevOff(u16 aOff) { mPrevOff = aOff; }                  // DWARF :68
 };
 
 struct sLSAPage
@@ -47,7 +60,7 @@ struct sLSAPage
     sLSAPage*    mpNext;           // +0x410 next page in the list
 
     void Init(u32 aPageSize);
-    void BinItemLink(sLSABinItem* apItem, u32 aSize);
+    void BinItemLink(sLSABinItem* apBin, const u32 aSize);
 };
 
 // Transient cursor used while carving a fresh page's data region into free bins.
@@ -57,6 +70,13 @@ struct sLSAMerge
     u32          mSize;   // +0x04 bytes remaining to carve
     sLSAPage*    mpPage;  // +0x08 owning page
 
+    // DWARF :99; PS3 0xD1DB74 stores mpBin, mpPage and a zero size (:598 .. :600).
+    void Init(sLSABinItem* apBin, sLSAPage* apPage)
+    {
+        mpBin  = apBin;
+        mpPage = apPage;
+        mSize  = 0;
+    }
     void BinsBuild();
 };
 

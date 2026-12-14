@@ -117,30 +117,29 @@ bool cParticleBucket::AllocateParticle(u32& arSlot,
 // there (the locator arm's GetMat result, or `this` otherwise); no caller reads it, and the
 // DWARF (ParticleBucket.h:81) types the function void. Written void.
 // ================================================================================================
-void cParticleBucket::GetpMatrix(u32 auIndex, cMatrix* apMatrix, const cTime& arTime)
+void cParticleBucket::GetpMatrix(const u32 aIndex, cMatrix* apDest, const cTime& lCurrentLocatorTime)
 {
-    const cParticleEmitter* lpEmitter = mpEmitter;
+    const cParticleEmitter& emitter = *GetEmitter();
 
     if (mpMatrices != 0)
     {
-        *apMatrix = mpMatrices[auIndex];
+        *apDest = mpMatrices[aIndex];
     }
     else if (mpVectors != 0)
     {
-        const cVector& lrPosition = mpVectors[auIndex];
-        apMatrix->BuildIdentity();
-        apMatrix->SetTrans(lrPosition.x, lrPosition.y, lrPosition.z);
+        apDest->BuildIdentity();
+        apDest->SetTrans(mpVectors[aIndex].x, mpVectors[aIndex].y, mpVectors[aIndex].z);
     }
     else
     {
-        *apMatrix = lpEmitter->GetBindings().GetpLocator()->GetMat(arTime);
+        *apDest = emitter.GetBindings().GetpLocator()->GetMat(lCurrentLocatorTime);
     }
 
-    if ((lpEmitter->GetDescriptor()->Flags() & cParticleDescriptor::E_FLAG_IGNORE_ROT) != 0)
+    if ((emitter.GetDescriptor()->Flags() & cParticleDescriptor::E_FLAG_IGNORE_ROT) != 0)
     {
-        const cVector lTranslation = apMatrix->wa;
-        apMatrix->BuildIdentity();
-        apMatrix->SetTrans(lTranslation.x, lTranslation.y, lTranslation.z);
+        cVector lVec = apDest->wa;
+        apDest->BuildIdentity();
+        apDest->SetTrans(lVec.x, lVec.y, lVec.z);
     }
 }
 

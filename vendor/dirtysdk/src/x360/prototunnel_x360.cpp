@@ -73,8 +73,10 @@ extern "C" s32 ProtoTunnelValidatePacket(ProtoTunnelRefT* pRef,ProtoTunnelT* pTu
 {
     if (pRef->eMode) {
         if (pOutput) memcpy(pOutput,pPacket,iLength);
-        s32 packetLength=iLength-2, decoded=0, count=0;
+        s32 packetLength=iLength-2;
         const u8* pHeader=pPacket+2;
+        s32 count=0;
+        s32 decoded=0;
         while (decoded<packetLength) {
             s32 len=((u32)pHeader[0]<<4)|(pHeader[1]>>4);
             ++count; pHeader+=2; decoded+=len+2;
@@ -94,8 +96,9 @@ extern "C" s32 ProtoTunnelValidatePacket(ProtoTunnelRefT* pRef,ProtoTunnelT* pTu
     while (decoded<iLength) {
         CryptArc4Apply(&cipher,pHeader,2);
         u32 len=((u32)pHeader[0]<<4)|(pHeader[1]>>4);
+        decoded+=len+2;
         if (pTunnel->Info.aPortFlags[pHeader[1]&15]&1) encryptedData+=len;
-        decoded+=len+2; pHeader+=2; ++count;
+        pHeader+=2; ++count;
     }
     if (decoded!=iLength) {
         NetPrintf(("prototunnel: [recv] mismatched size in received packet (%d received, %d decoded)\n",iLength,decoded));

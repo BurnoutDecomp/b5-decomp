@@ -159,6 +159,30 @@ struct CGS_ALIGN(16) cVector
         SetZ(arA.GetZ() + arB.GetZ());
     }
 
+    // Vector.h:121 -- the THREE-lane subtract (cParticleLocator::Update 0x829099D4..0x829099F8: subs of the written key's
+    // lane from the other key's), Vector.h:123 the three-lane scale by a scalar (0x82909A0C..0x82909A18, muls on x / y / z
+    // with no w traffic) and :126 Zero (the four-lane clear, 0x82909A4C..0x82909A58). The parameters are DWARF's by-value
+    // cVector; const cVector& scores higher in Update (44.6 against 38.4: the XDK copies a by-value cVector through
+    // two GPR pairs, which ARTIST does not), and DWARF's form is kept (the owner's ruling, 2026-12-14).
+    void Sub(cVector arA, cVector arB)
+    {
+        SetX(arA.GetX() - arB.GetX());
+        SetY(arA.GetY() - arB.GetY());
+        SetZ(arA.GetZ() - arB.GetZ());
+    }
+
+    void Mul(cVector arA, const f32 afScale)
+    {
+        SetX(arA.GetX() * afScale);
+        SetY(arA.GetY() * afScale);
+        SetZ(arA.GetZ() * afScale);
+    }
+
+    void Zero()
+    {
+        Set(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
     // Vector.h:122 -- the multiply is a WHOLE-QUAD `vmulfp128` even in the 3-lane family
     // (0x8290B258..0x8290B264). That asymmetry is the console's; see the banner above.
     void Mul(cVector arA, cVector arB)
