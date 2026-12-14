@@ -536,32 +536,18 @@ void CrashedHudState::HandleMugshotEvent(const GuiMugshotControlEvent* lpEvent)
     // ARTIST 0x824812A0 (DWARF cpp:768). The locals are lpEvent / liEventSize / liEventId (cpp:771..773) and one typed
     // pointer per arm (lpCompleteEvent :784, lpCache :786, lpControllerEvent :799, lpPlayerCrashingStateChangeEvent :810,
     // lpHideHudMsg :822, lpChallengeEvent :839, lClearTicker :861 / :919, lpChallengeManager :870, lpSelectEvent :880).
+    // The queue loop is the while form (the for form kept the XDK from inlining the access-pointer getters and
+    // OutputGuiEvent as ARTIST does), and the case groups follow DWARF's local line order (309, 5, 377, 148, 574, 578,
+    // 581, 573, 579); the console-only 547 arm sits last, which is where ARTIST's hoisted-string numbering puts it.
     void CrashedHudState::UpdatePermenant()
     {
-        const CgsModule::Event* lpEvent;
-        s32 liEventSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        const CgsModule::Event* lpEvent;     // cpp:771
+        s32 liEventSize;                     // :772
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);   // :773
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
-            case 148:
-            {
-                const GuiEventShowHideHud* lpHideHudMsg = reinterpret_cast<const GuiEventShowHideHud*>(lpEvent);
-                if (lpHideHudMsg->mbShow == false)
-                    SendStateEvent("PAUSE");
-                break;
-            }
-
-            case 5:
-            {
-                const CgsGui::GuiEventControllerInputDown* lpControllerEvent =
-                    reinterpret_cast<const CgsGui::GuiEventControllerInputDown*>(lpEvent);
-                if (lpControllerEvent->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT)
-                    mbInImpactTime = true;
-                break;
-            }
 
             case 309:
             {
@@ -575,10 +561,14 @@ void CrashedHudState::HandleMugshotEvent(const GuiMugshotControlEvent* lpEvent)
                 break;
             }
 
-            case 291:
-            case 320:
-                SendStateEvent("PAUSE");
+            case 5:
+            {
+                const CgsGui::GuiEventControllerInputDown* lpControllerEvent =
+                    reinterpret_cast<const CgsGui::GuiEventControllerInputDown*>(lpEvent);
+                if (lpControllerEvent->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT)
+                    mbInImpactTime = true;
                 break;
+            }
 
             case 377:
             {
@@ -590,10 +580,17 @@ void CrashedHudState::HandleMugshotEvent(const GuiMugshotControlEvent* lpEvent)
                 break;
             }
 
-            case 547:
-                mbCrashIsSkippable = true;
-                if (meInternalState > E_CRASHINTERNALSTATE_SETUPSTATE)
-                    mSkipPromptAnimator.Run("transIn");
+            case 148:
+            {
+                const GuiEventShowHideHud* lpHideHudMsg = reinterpret_cast<const GuiEventShowHideHud*>(lpEvent);
+                if (lpHideHudMsg->mbShow == false)
+                    SendStateEvent("PAUSE");
+                break;
+            }
+
+            case 291:
+            case 320:
+                SendStateEvent("PAUSE");
                 break;
 
             case 574:
@@ -656,9 +653,17 @@ void CrashedHudState::HandleMugshotEvent(const GuiMugshotControlEvent* lpEvent)
                 break;
             }
 
+            case 547:
+                mbCrashIsSkippable = true;
+                if (meInternalState > E_CRASHINTERNALSTATE_SETUPSTATE)
+                    mSkipPromptAnimator.Run("transIn");
+                break;
+
             default:
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
 

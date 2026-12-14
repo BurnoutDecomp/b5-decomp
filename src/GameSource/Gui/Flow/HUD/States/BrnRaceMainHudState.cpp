@@ -25,6 +25,7 @@
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h" // Start/StopMonitor
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                       // CgsGui::GuiEvent<N> / CgsModule::Event
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                     // the ShowHide / ticker / overlay records
+#include "GameSource/Gui/Events/BrnGuiChallengeEvents.h"                // GuiChallengeStartEvent
 #include "GameSource/Gui/BrnGuiFreeburnChallengeManager.h"                // FreeburnChallengeManager (state + host reads)
 #include "GameSource/Gui/BrnGuiPerfmons.h"                                // GuiPerfmons::miHudStateUpdate
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                   // CgsCore::SnPrintf
@@ -1419,7 +1420,7 @@ namespace BrnGui
             // @0x8248051C..0x8248054C: assert the cache, then store the gameplay-HUD gate byte
             // through it REGARDLESS (the assert is non-gating on console).
             CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 2819);                               // cpp:2819
-            mpCache->SetGameplayHudActive(true);                               // stb 1 @cache+0x407C
+            mpCache->SetHudMessagingActive(true);                               // stb 1 @cache+0x407C
 
             // @0x82480550..0x82480590: in an event (byte == 1) AND mode 4 (E_MODE_PURSUIT) ->
             // post { 1, 433, 12 } on channel 0x28. Same console-uninitialised flag byte as the
@@ -1452,13 +1453,11 @@ namespace BrnGui
                 // word of 3 is skipped outright (that arm never calls).
                 if (mpCache->IsPaybackAvailable())
                 {
-                    const s32 liPaybackType = mpCache->GetPaybackAvailableType();
-                    if (liPaybackType != 3)
-                    {
-                        mPaybackComponent.ShowAvailableInstantly(
-                            static_cast<BrnNetwork::EPaybackType>(liPaybackType),
-                            static_cast<::EActiveRaceCarIndex>(mpCache->GetPaybackVictimRaceCarIndex()));
-                    }
+                    // DWARF cpp:2888 / :2889: the victim index and the payback type, in that declaration order.
+                    ::EActiveRaceCarIndex leVictimIndex = static_cast< ::EActiveRaceCarIndex>(mpCache->GetPaybackVictimRaceCarIndex());
+                    BrnNetwork::EPaybackType lePaybackType = static_cast<BrnNetwork::EPaybackType>(mpCache->GetPaybackAvailableType());
+                    if (lePaybackType != BrnNetwork::E_PAYBACK_TYPE_COUNT)
+                        mPaybackComponent.ShowAvailableInstantly(lePaybackType, leVictimIndex);
                 }
             }
 
@@ -1575,55 +1574,38 @@ namespace BrnGui
     //  UpdatePermenant  @ 0x824806E8
     // =======================================================================
     // The SECOND pass over the same in-queue each frame (Update's own phase bodies made the
-    // first). Runs in every phase except IDLE.
+    // first). Runs in every phase except IDLE. The locals are DWARF's (_compile/BrnGuiHUDUnity.cpp, cpp:3577..:3762):
+    // lpEvent / liEventSize / liEventId, then one typed pointer per arm: lpPlayerCrashingStateChangeEvent :3596,
+    // lpHideHudMsg :3626 with lAudioTrigger :3630, lpChallengeEvent :3641, lpChallengeManager :3682, lpSelectEvent :3693
+    // (and its streamed assert :3726), lClearTicker :3737 and lWaitFinishRequest :3762. The queue is read through
+    // mpInGuiEventQueue at every use, with no null guard (ARTIST 0x82480700 calls GetFirstEvent straight away).
     void RaceMainHudState::UpdatePermenant()
     {
-        StateInputQueue* lpInQueue = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue);
-        if (lpInQueue == 0)
-            return;
-
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        for (s32 liEventId = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
-            const s32* lpiPayload = reinterpret_cast<const s32*>(lpEvent);
-            const u8*  lpu8Payload = reinterpret_cast<const u8*>(lpEvent);
-
-            // The console's dispatch is a compare ladder (0x23D / 0x123 / 0x15 / 0x94)
-            // followed by an 8-case jumptable over `id - 0x23E` (574..581); flattened here.
             switch (liEventId)
             {
+
             case 21:
                 ProcessAptEvents(lpEvent);                                  // @0x824807DC
                 break;
 
-            case 148:
-                // @0x8248079C `lbz r11, 0(r28)` -- a BYTE test, not a word. Payload 0 audio-
-                // cues and then pauses; anything else is ignored entirely.
-                if (lpu8Payload[0] == 0)
-                {
-                    // ARTIST 0x824807A8..0x824807C0: the audio cue {2, 0, -1} (no HUD message), then PAUSE.
-                    GuiAudioEvent lAudioEvent;
-                    lAudioEvent.Construct(2, 0, -1);
-                    mpStateInterface->OutputGuiEvent(lAudioEvent);
-                    SendStateEvent("PAUSE");
-                }
-                break;
-
-            case 291:
-            case 320:
-                SendStateEvent("PAUSE");                                    // @0x824807C4 (shared arm)
-                break;
-
             case 377:
-                // @0x824807F4 `lwz r11, 0(r28)` -- a WORD here (contrast case 148's byte).
-                if (lpiPayload[0] == 0 || lpiPayload[0] == 2)
+            {
+                // The queue hands the record out as a CgsModule::Event byte cursor; DWARF types the local as the record
+                // itself (cpp:3596), and ARTIST reads its member straight from the cursor (0x824807F4 lwz).
+                const GuiPlayerCrashingStateChangeEvent* lpPlayerCrashingStateChangeEvent =
+                    reinterpret_cast<const GuiPlayerCrashingStateChangeEvent*>(lpEvent);   // :3596
+                // @0x824807F4 `lwz r11, 0(r28)`: START_CRASHED (0) or START_TAKEDOWN (2).
+                if (lpPlayerCrashingStateChangeEvent->meCurrentState == GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_CRASHED ||
+                    lpPlayerCrashingStateChangeEvent->meCurrentState == GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_TAKEDOWN)
                 {
                     if (mbFriendsList)
                         mFriendsList.SaveCurrentState();                    // @0x82480818
-                    // @0x8248081C..0x82480898: switch on meGameModeType - 7, 11 cases; the
+                    // @0x8248081C..0x82480898: switch on the game mode - 7, 11 cases; the
                     // jumptable's cases 0/5/7/10 (== modes 7, 12, 14, 17) take START_CSTNT,
                     // every other mode takes START_CRASH.
                     switch (mpCache->GetGameMode())
@@ -1640,33 +1622,42 @@ namespace BrnGui
                     }
                 }
                 break;
+            }
 
-            case 573:
-                // @0x8248089C `lwz r11, 8(r28)` -- the selector action word, 4 cases.
-                // Actions 0, 1 and 3 do nothing; action 2 shares the 576 arm; anything else
-                // asserts with the value streamed in hex.
-                if (lpiPayload[2] == KI_SELECTOR_ACTION_START_TICKER)
+            case 148:
+            {
+                // The queue hands the record out as a CgsModule::Event byte cursor; DWARF types the local as the record
+                // itself (cpp:3626), and ARTIST reads its member straight from the cursor (0x8248079C lbz).
+                const GuiEventShowHideHud* lpHideHudMsg = reinterpret_cast<const GuiEventShowHideHud*>(lpEvent);   // :3626
+                // @0x8248079C `lbz r11, 0(r28)` -- a BYTE test. A hide (0) audio-cues and then pauses;
+                // anything else is ignored entirely.
+                if (lpHideHudMsg->mbShow == false)
                 {
-                    if (mbFreeburnChallengeTicker)
-                        StartFreeburnChallengeTicker();
+                    // ARTIST 0x824807A8..0x824807C0: the audio cue {2, 0, -1} (no HUD message), then PAUSE.
+                    GuiAudioEvent lAudioTrigger;   // :3630
+                    lAudioTrigger.Construct(2, 0, -1);
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                    SendStateEvent("PAUSE");
                 }
-                else if (lpiPayload[2] < 0 || lpiPayload[2] > 3)
-                {
-                    char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                    CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                    lStrStream << "Unknown freeburn challenge selector action ";
-                    lStrStream << lpiPayload[2];   // console formats it "0x%X" (off_82F31944)
-                    CGS_FAIL_AT(lacMessage, CGS_ARTIST_FILE, 3702);
-                }
+                break;
+            }
+
+            case 291:
+            case 320:
+                SendStateEvent("PAUSE");                                    // @0x824807C4 (shared arm)
                 break;
 
             case 574:
-                CGS_ASSERT_AT(lpEvent != 0, "lpChallengeEvent", CGS_ARTIST_FILE, 3620);               // cpp:3620 (li r5, 0xE24)
-                // @0x824809D4 `lbz r11, 8(r28)` -- a BYTE at +8 here, where case 573 read a
-                // word at the same offset. Only a ZERO byte falls into the 576 arm.
-                if (lpu8Payload[8] == 0 && mbFreeburnChallengeTicker)
+            {
+                // The queue hands the record out as a CgsModule::Event byte cursor; DWARF types the local as the record
+                // itself (cpp:3641), and ARTIST reads its member straight from the cursor (0x824809D4 lbz).
+                const GuiChallengeStartEvent* lpChallengeEvent = reinterpret_cast<const GuiChallengeStartEvent*>(lpEvent);   // :3641
+                CGS_ASSERT_AT(lpChallengeEvent != 0, "lpChallengeEvent", CGS_ARTIST_FILE, 3620);               // cpp:3620 (li r5, 0xE24)
+                // @0x824809D4 `lbz r11, 8(r28)` -- the host flag; only a ZERO byte starts the ticker.
+                if (lpChallengeEvent->mbIsLocalHost == false && mbFreeburnChallengeTicker)
                     StartFreeburnChallengeTicker();
                 break;
+            }
 
             case 576:
                 if (mbFreeburnChallengeTicker)                              // @0x824809E0
@@ -1674,18 +1665,11 @@ namespace BrnGui
                 break;
 
             case 578:
-            case 579:
-                // @0x824809F8 (case 578) and @0x82480A68 (case 579) build the SAME
-                // ticker-clear record -- byte pair { 0, 1 } -- at two different stack slots
-                // and share one post (@0x82480A88). Hex-Rays renders the pair as two
-                // differently-shaped writes into one __int64 local; the asm shows two
-                // identical `stb r26(==0) ; stb 1` pairs.
-                // The console queues the 16-byte {2,536,12}+{0,1} record on channel 40
-                // (`li r5, 0x28 ; li r6, 0x10`): OutputGuiEvent<GuiEventTickerClearMessages>
-                // boxing the typed event (DWARF BrnGuiEventTypeDefs.h:301/:302).
-                if (mbFreeburnChallengeTicker)                              // both gate on +0x167
+                // @0x824809F8 builds the ticker-clear record { 0, 1 } at 0x50(r1) and shares the post
+                // at 0x82480A84 with case 579's copy at 0x52(r1).
+                if (mbFreeburnChallengeTicker)
                 {
-                    GuiEventTickerClearMessages lClearTicker;
+                    GuiEventTickerClearMessages lClearTicker;               // :3737
                     lClearTicker.mbForceFadeOut = false;
                     lClearTicker.mbDeleteChallengeMessages = true;
                     mpStateInterface->OutputGuiEvent(lClearTicker);
@@ -1696,14 +1680,54 @@ namespace BrnGui
                 // @0x82480A18..0x82480A64 -- the manager's own state has to be active too.
                 if (mbFreeburnChallengeTicker)
                 {
-                    if (mpCache->GetFreeburnChallengeManager()->IsActive())
+                    const FreeburnChallengeManager* lpChallengeManager = mpCache->GetFreeburnChallengeManager();   // :3682
+                    if (lpChallengeManager->IsActive() == true)
                         StartFreeburnChallengeTicker();
                 }
                 break;
 
+            case 579:
+                if (mbFreeburnChallengeTicker)                              // @0x82480A68
+                {
+                    GuiEventTickerClearMessages lClearTicker;
+                    lClearTicker.mbForceFadeOut = false;
+                    lClearTicker.mbDeleteChallengeMessages = true;
+                    mpStateInterface->OutputGuiEvent(lClearTicker);
+                }
+                break;
+
+            case 573:
+            {
+                // The queue hands the record out as a CgsModule::Event byte cursor; DWARF types the local as the record
+                // itself (cpp:3693), and ARTIST reads its member straight from the cursor (0x8248089C lwz).
+                const GuiChallengeSelectedEvent* lpSelectEvent = reinterpret_cast<const GuiChallengeSelectedEvent*>(lpEvent);   // :3693
+                // @0x8248089C `lwz r11, 8(r28)` -- the selector action word, a 4-entry jump table: CHOSEN,
+                // CANCELED and HIDDEN do nothing, SHOWN shares the 576 arm; anything else asserts with
+                // the value streamed.
+                switch (lpSelectEvent->meAction)
+                {
+                case GuiChallengeSelectedEvent::E_ACTION_CHOSEN:
+                    break;
+                case GuiChallengeSelectedEvent::E_ACTION_CANCELED:
+                    break;
+                case GuiChallengeSelectedEvent::E_ACTION_SHOWN:
+                    if (mbFreeburnChallengeTicker)
+                        StartFreeburnChallengeTicker();
+                    break;
+                case GuiChallengeSelectedEvent::E_ACTION_HIDDEN:
+                    break;
+                default:
+                    CGS_FAIL_STREAM_AT("Unknown freeburn challenge selector action " << lpSelectEvent->meAction, CGS_ARTIST_FILE, 3702);   // :3726, li r5,0xE76
+                    break;
+                }
+                break;
+            }
+
             default:
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         // ---- the pre-event overlay expiry (@0x82480AAC..0x82480B30) ---------------------
@@ -1717,25 +1741,17 @@ namespace BrnGui
             CGS_ASSERT_AT(KAPC_PRE_EVENT_OVERLAYS[meModeOverlayDisplayed] != 0,
                        "KAPC_PRE_EVENT_OVERLAYS[meModeOverlayDisplayed]", CGS_ARTIST_FILE, 3737);   // cpp:3737 (li r5, 0xE99)
 
-            GuiOverlayWaitFinishRequest lWire;
-            lWire.Construct(KAPC_PRE_EVENT_OVERLAYS[meModeOverlayDisplayed]);
-            mpStateInterface->OutputGuiEvent(lWire);
+            GuiOverlayWaitFinishRequest lWaitFinishRequest;                 // :3762
+            lWaitFinishRequest.Construct(KAPC_PRE_EVENT_OVERLAYS[meModeOverlayDisplayed]);
+            mpStateInterface->OutputGuiEvent(lWaitFinishRequest);
         }
 
         if (mbFriendsList)
         {
+            // @0x82480B40..0x82480B70: the byte store at +0x25F1 is the header-inline
+            // FriendsListComponent::SetCanSendInvites (DWARF BrnFriendsList.h:258), set for game modes 15 and 16 only.
             if (mpCache != 0)
-            {
-                // @0x82480B40..0x82480B70: `stb r11, 0x25F1(r29)` -- +0x25F1 is mFriendsList
-                // (+0x1D58) + 0x899 == FriendsListComponent::mbCanSendInvites, set for game
-                // modes 15 and 16 only. No accessor exists for that byte in the ledger, so
-                // BrnFriendsList.h grants this state friendship (the same pattern
-                // BrnDistrictMarker.h and BrnRoadRuleComponent.h use for the freeburn state).
-                // FLAG: the byte's semantics are unrecovered -- it is set, not interpreted.
-                const s32 liGameMode = mpCache->GetGameMode();
-                mFriendsList.mbCanSendInvites =
-                    static_cast<u8>((liGameMode == 15 || liGameMode == 16) ? 1 : 0);
-            }
+                mFriendsList.SetCanSendInvites(mpCache->GetGameMode() == 15 || mpCache->GetGameMode() == 16);
             mFriendsList.UpdateAptVariables();                              // @0x82480B78
         }
     }

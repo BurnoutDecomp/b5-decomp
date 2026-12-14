@@ -137,19 +137,10 @@ namespace CgsGui
         bool RegisterPriorityEvent(EventObserver* lpEventObserver, s32 liEventType,
                                    const s32* lpaEventOverrides, u32 luOverrideCount);
         bool StopPriorityEventBlocking(EventObserver* lpEventObserver);
-        // Inlining directive, verified baseline (D19 amendment 2026-12-04). ARTIST keeps UnregisterPriorityEvent out of line
-        // (128 B at 0x82858128) and ProcessOutEvents calls it at 0x8285E408; the XDK inlines the 128-byte body into that
-        // 1.5 KB caller (1588 B, 70.4) whatever the definition order (tried: before ProcessInEvents, DWARF line 550, and
-        // after the caller). Satisfies ProcessOutEvents 0x8285E1D0 (exact at 1516 B). Replace by a faithful form once one
-        // passes both checks.
-        // Faithful levers tried in round 57, none moved the decision (ProcessOutEvents stays 1588 B / 70.4 without
-        // the directive): the whole .cpp laid out in DWARF's line order (:366 .. :1067) and the definition after the
-        // caller; the two DWARF-declared forwarders ModelModule::UnregisterGuiPriorityObserver (:557, PS3 0xB7CE20,
-        // the second PS3 caller) and GuiModule::UnregisterPriorityGuiObserver added as callers; the priority
-        // observer's header-inline RegisterForEvent / UnRegisterForEvent (h:233 / h:238) defined in the header. ARTIST's
-        // ProcessOutEvents calls all five handlers out of line (0x8285E3C4 .. 0x8285E418); only this 128-byte one
-        // is the smallest and the XDK folds it in.
-        __declspec(noinline) bool UnregisterPriorityEvent(EventObserver* lpEventObserver, s32 liEventType);
+        // DWARF CgsEventInterpreterModule.h:262 / .cpp:548: a plain out-of-line member. ARTIST keeps the 128-byte body out of line
+        // (0x82858128, one caller: ProcessOutEvents 0x8285E408); this XDK inlines it into that caller without a directive, so
+        // ProcessOutEvents 0x8285E1D0 is nonmatching (STUCK, see logs/gui.md round 60). Owner ruling 2026-12-14: no directive.
+        bool UnregisterPriorityEvent(EventObserver* lpEventObserver, s32 liEventType);
 
         // The override mask carried by a priority registration: which event ids this entry
         // suppresses while it is the active priority owner. @ 0x8284E870 (sMapEntry ctor).

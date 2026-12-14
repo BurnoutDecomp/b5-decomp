@@ -82,6 +82,11 @@ namespace BrnGui
     // The GuiCache event carried on the in-queue is event type 64 (== maiEventToObserve[0],
     // measured @0x82066054).
 
+    // DWARF cpp:55 (printed without `extern`: internal linkage): the one float UpdateRunning compares
+    // mrTimeScreenVisible against (both sites), MEASURED flt_82065B68 == 10.0f. A global static const, not a member of
+    // the anonymous namespace below, so the XDK folds it to the shared 10.0 literal as ARTIST does (0x82065B68).
+    static const f32 KF_SCREENSKIPTIMEOUT = 10.0f;
+
     namespace
     {
 
@@ -100,32 +105,6 @@ namespace BrnGui
         // (GameSource/Input/GameInputActions.h) -- START and SELECT, two different controls
         // that this one screen deliberately treats alike.
 
-
-        // ---- out-queue wire records (TU-local per the family rule: the canonical opaque
-        //      twins live in BrnGuiDemangledEventTypes.h, which is mutually exclusive with
-        //      the BrnGuiEventTypeDefs.h this TU includes -- a second definition would be a
-        //      live ODR fork; see BrnCarSelectVehicle_Input.cpp:141) ----------------------
-
-
-
-
-        // The "car-select ticker closed" signal: { 1, 77, 12 }, channel 40, 16 bytes.
-        // Consumer-named: BrnGameModule.cpp case 77 ("the car-select ticker closed" ->
-        // DirectorInput::SetCarSelectTickerClosedThisFrame) and GameBridgeGUIToX case 77
-        // (re-emitted as type 83, "signal (uninitialised payload byte)"). The X360 never
-        // writes the payload byte; zeroed here rather than shipped as stack garbage.
-        struct GuiCarSelectTickerClosedWire77 : public CgsGui::GuiEvent<77>
-        {
-            GuiCarSelectTickerClosedWire77()
- {}
-        };
-
-        // KF_SCREENSKIPTIMEOUT (DWARF cpp:55) -- MEASURED: flt_82065B68 == 10.0f, the one
-        // float UpdateRunning compares mrTimeScreenVisible against (both sites).
-        const f32 KF_SCREENSKIPTIMEOUT = 10.0f;
-
-        // The per-tick time step UpdateRunning accumulates: flt_820139F8 == 1/60 s.
-        const f32 KF_FRAME_TIME = 0.016666668f;
     }
 
     // ---- GetResourcesToLoad @ 0x824B5A20 ------------------------------------------
@@ -307,81 +286,99 @@ namespace BrnGui
     // Drain the in-event queue while the celebration screen runs: tick the visible timer
     // (raising the CONTINUE prompt after the skip timeout), show the unlocked car's badge +
     // name on the new-car event, run the blurb ticker on the unlock event, and advance /
-    // close out on player input. Reconstructed from the RAW ASM (the Hex-Rays local
-    // allocation fails on this body); every branch/store walked at
-    // scratchpad/finishA/GameSource_Gui_Flow_Screen_States_BrnCarSelectUnlock.cpp__v.txt.
+    // close out on player input. Locals, scopes and the typed event records are DWARF's
+    // (_compile/BrnGuiScreenUnity.cpp, BrnCarSelectUnlock.cpp:337..:453).
+    // Remaining difference (92.8, not exact): the frame slots of the four 16-byte objects and the five spilled string
+    // pointers are rotated by one place against ARTIST (ARTIST 0x824CA6A4 puts the arm-73 name buffer at 0xA0, the closed
+    // ticker record at 0xB0, the shared 32-byte buffer at 0xC0 and the arm-76 name buffer at 0xE0); every instruction and
+    // the arm layout match. 45 arm orders were compiled (best 92.8 as written); no DWARF fact picks the slot order.
     void CarSelectUnlock::UpdateRunning()
     {
-        InGuiEventQueue* lpInQueue = reinterpret_cast<InGuiEventQueue*>(mpInGuiEventQueue);
+        const CgsModule::Event* lpEvent;   // DWARF cpp:337
+        s32 liEventSize;                   // :338
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);   // :339
 
-        const CgsModule::Event* lpEvent = NULL;
-        s32 liSize = 0;
-        s32 liEventType = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-
+        // The frame tick is the .rdata literal 1/60 at 0x820139F8 (ARTIST 0x824CA458); DWARF names no constant for it.
         // fcmpu + ble (skip when <= or unordered): the prompt raises only on the ordered
         // strictly-greater side, which C++ `>` matches exactly.
-        mrTimeScreenVisible += KF_FRAME_TIME;
+        mrTimeScreenVisible += 0.016666668f;
         if (mrTimeScreenVisible > KF_SCREENSKIPTIMEOUT && !mHelpPromptVisible)
         {
             mHelpItemContinue.SetItem("$GENERAL_OPTION_CONTINUE",
                                       ButtonIconComponent::E_PADBUTTON_SELECT,
                                       ButtonIconComponent::E_PADBUTTON_INVISIBLE);
-            mHelpPromptAnimComponent.AddOutputAptViewState("apt_Transition", "transin", false);
+            mHelpPromptAnimComponent.Run("transin");   // DWARF AnimationComponent::Run (BrnAnimationComponent.h:64)
             mHelpPromptVisible = true;
         }
 
-        while (lpEvent != NULL)
+        while (lpEvent != 0)
         {
-            switch (liEventType)
+            switch (liEventId)
             {
-                case KI_EVENT_CAR_UNLOCK_NEW_CAR:   // 73 -- the car to celebrate (8-byte CgsID)
+
+                case KI_EVENT_CAR_UNLOCK:   // 76 -- run the unlocked car's blurb ticker
                 {
-                    // Reset the skip timer and drop the CONTINUE prompt back to invisible
-                    // ("" @0x820046A7, measured) while the logo animation transitions in.
-                    mrTimeScreenVisible = 0.0f;
-                    mHelpPromptVisible  = false;
-                    mHelpItemContinue.SetItem("", ButtonIconComponent::E_PADBUTTON_INVISIBLE,
-                                                  ButtonIconComponent::E_PADBUTTON_INVISIBLE);
-                    mAnimComponent.AddOutputAptViewState("apt_Transition", "transin", false);
+                    // The queue hands the record out as a CgsModule::Event byte cursor; DWARF types the local as the record
+                    // itself (cpp:366), and ARTIST reads its member straight from the cursor (0x824CA818 ld the CgsID).
+                    const GuiCarUnlockEvent* lpCarUnlockEvent =
+                        reinterpret_cast<const GuiCarUnlockEvent*>(lpEvent);   // :366
+                    CGS_ASSERT_AT(lpCarUnlockEvent != NULL, "lpCarUnlockEvent", CGS_ARTIST_FILE, 367);   // cpp:367
 
-                    const CgsID lNewCarId = *reinterpret_cast<const CgsID*>(lpEvent);
+                    GuiEventTickerClearMessages lClearMessage;   // :370
+                    lClearMessage.mbForceFadeOut = true;
+                    lClearMessage.mbDeleteChallengeMessages = false;
+                    mpStateInterface->OutputGuiEvent(lClearMessage);
 
-                    // Both list fetches go through the cache's world-data controller; the
-                    // X360 inlines GetWorldDataController (its "mpWorldDataController"
-                    // assert bakes BrnGuiCache.h:2324 at both sites).
-                    const BrnResource::VehicleList* lpVehicleList =
-                        mpGuiCache->GetWorldDataController()->GetVehicleList();
-                    mManufacturerLogo.Set(lpVehicleList, lNewCarId);
+                    char lacCarNameId[13];          // :376
+                    CgsIDConvertToString(lpCarUnlockEvent->mCurrentCarToUnlock, lacCarNameId);
 
-                    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 445);   // cpp:445
-                    lpVehicleList = mpGuiCache->GetWorldDataController()->GetVehicleList();
+                    char lacCarBlurbStringId[32];   // :377
+                    CgsCore::SPrintf(lacCarBlurbStringId, 31, "CAR_BLURB_%s", lacCarNameId);
+                    lacCarBlurbStringId[31] = 0;
 
-                    const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(lNewCarId);
-                    const BrnResource::VehicleListEntry* lpVehicleData =
-                        (liVehicleIndex < 0) ? NULL : lpVehicleList->GetVehicleData(liVehicleIndex);
-                    CGS_ASSERT_AT(lpVehicleData != NULL, "lpVehicleData", CGS_ARTIST_FILE, 451);   // cpp:451
+                    // Format type 2 -- the same pass-through word the SetTicker sibling posts.
+                    GuiEventTickerCustomMessage lTickerMessage;   // :382
+                    lTickerMessage.Construct(false, false, true, false);
+                    lTickerMessage.AddString(lacCarBlurbStringId, 2);
+                    mpStateInterface->OutputGuiEvent(lTickerMessage);
 
-                    // ⚠️ ENTRY guard (the SetTicker sibling's shape (b)): the console
-                    // dereferences lpVehicleData unconditionally below (its assert is
-                    // non-gating -- `lbz 0xE9(r29)` runs with r29 == 0 on the miss path).
-                    if (lpVehicleData != NULL)
+                    mbTickerVisible = true;
+                    break;
+                }
+
+                case KI_EVENT_CONTROLLER_INPUT_PRESSED:   // 6 -- skip-press clears the ticker
+                {
+                    const CgsGui::GuiEventControllerInputPressed* lpControllerPressedEvent =
+                        static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);   // :394
+
+                    // Same ordered strictly-greater compare as the prompt raise above.
+                    if (mrTimeScreenVisible > KF_SCREENSKIPTIMEOUT)
                     {
-                        // A livery variant shows its PARENT car's name; finish type 2 (or no
-                        // parent) keeps the event's own id (`lbz +0xE9` == muLiveryType, then
-                        // `ld +0x8` == mParentId).
-                        CgsID lCapsCarId = lNewCarId;
-                        if (lpVehicleData->GetLiveryType() != 2 && lpVehicleData->GetParentId() != 0)
-                            lCapsCarId = lpVehicleData->GetParentId();
+                        if (lpControllerPressedEvent->miButtonId == E_GAMEINPUTACTIONS_GUI_START ||
+                            lpControllerPressedEvent->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT)
+                        {
+                            GuiEventTickerClearMessages lGuiEventClearTicker;   // :401
+                            lGuiEventClearTicker.mbForceFadeOut = true;
+                            lGuiEventClearTicker.mbDeleteChallengeMessages = false;
+                            mpStateInterface->OutputGuiEvent(lGuiEventClearTicker);
+                        }
+                    }
+                    break;
+                }
 
-                        char lacCarId[16];
-                        CgsIDConvertToString(lCapsCarId, lacCarId);
+                case KI_EVENT_TICKER_ONOFF:   // 538 -- the ticker just closed
+                {
+                    // The queue hands the record out as a CgsModule::Event byte cursor; DWARF types the local as the record
+                    // itself (cpp:411), and ARTIST reads its member straight from the cursor (0x824CA770 lbz the active flag).
+                    const GuiEventTickerStatus* lpTickerStatus =
+                        reinterpret_cast<const GuiEventTickerStatus*>(lpEvent);   // :411
+                    if (mbTickerVisible && !lpTickerStatus->mbActive)
+                    {
+                        mbTickerVisible = false;
+                        mHelpPromptAnimComponent.Run("transout");
 
-                        char lacCapsKey[32];
-                        CgsCore::SPrintf(lacCapsKey, 31, "CAR_CAPS_%s", lacCarId);
-                        lacCapsKey[31] = 0;
-
-                        mCarName.SetLocalisedText(lacCapsKey,
-                                                  CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+                        GuiCarUnlockTickerClosed lSelectionEvent;   // :419
+                        mpStateInterface->OutputGuiEvent(lSelectionEvent);
                     }
                     break;
                 }
@@ -390,69 +387,50 @@ namespace BrnGui
                     SendStateEvent("ADVANCE");
                     break;
 
-                case KI_EVENT_CONTROLLER_INPUT_PRESSED:   // 6 -- skip-press clears the ticker
+                case KI_EVENT_CAR_UNLOCK_NEW_CAR:   // 73 -- the car to celebrate (8-byte CgsID)
                 {
-                    // Same ordered strictly-greater compare as the prompt raise above.
-                    if (mrTimeScreenVisible > KF_SCREENSKIPTIMEOUT)
-                    {
-                        const CgsGui::GuiEventControllerInputPressed* lpButton =
-                            static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
-                        if (lpButton->miButtonId == E_GAMEINPUTACTIONS_GUI_START ||
-                            lpButton->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT)
-                        {
-                            GuiEventTickerClearMessages lTickerClear;
-                            lTickerClear.mbForceFadeOut = true;
-                            lTickerClear.mbDeleteChallengeMessages = false;
-                            mpStateInterface->OutputGuiEvent(lTickerClear);
-                        }
-                    }
-                    break;
-                }
+                    // The queue hands the record out as a CgsModule::Event byte cursor; DWARF types the local as the record
+                    // itself (cpp:441), and ARTIST reads its member straight from the cursor (0x824CA5D4 ld the CgsID).
+                    const GuiCarUnlockNewCarEvent* lpNewCarEvent =
+                        reinterpret_cast<const GuiCarUnlockNewCarEvent*>(lpEvent);   // :441
 
-                case KI_EVENT_CAR_UNLOCK:   // 76 -- run the unlocked car's blurb ticker
-                {
-                    CGS_ASSERT_AT(lpEvent != NULL, "lpCarUnlockEvent", CGS_ARTIST_FILE, 367);   // cpp:367
+                    // Reset the skip timer and drop the CONTINUE prompt back to invisible
+                    // ("" @0x820046A7, measured) while the logo animation transitions in.
+                    mrTimeScreenVisible = 0.0f;
+                    mHelpPromptVisible  = false;
+                    mHelpItemContinue.SetItem("", ButtonIconComponent::E_PADBUTTON_INVISIBLE,
+                                                  ButtonIconComponent::E_PADBUTTON_INVISIBLE);
+                    mAnimComponent.Run("transin");
 
-                    {
-                        GuiEventTickerClearMessages lTickerClear;
-                        lTickerClear.mbForceFadeOut = true;
-                        lTickerClear.mbDeleteChallengeMessages = false;
-                        mpStateInterface->OutputGuiEvent(lTickerClear);
-                    }
+                    // Both list fetches go through the cache's world-data controller; the
+                    // X360 inlines GetWorldDataController (its "mpWorldDataController"
+                    // assert bakes BrnGuiCache.h:2324 at both sites).
+                    mManufacturerLogo.Set(mpGuiCache->GetWorldDataController()->GetVehicleList(),
+                                          lpNewCarEvent->mCarModelId);
 
-                    const CgsID lUnlockedCarId = *reinterpret_cast<const CgsID*>(lpEvent);
+                    CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 445);   // cpp:445
 
-                    char lacCarId[16];
-                    CgsIDConvertToString(lUnlockedCarId, lacCarId);
+                    char lacCarNameId[13];         // :447
+                    char lacCarNameStringId[32];   // :448
 
-                    char lacBlurbKey[32];
-                    CgsCore::SPrintf(lacBlurbKey, 31, "CAR_BLURB_%s", lacCarId);
-                    lacBlurbKey[31] = 0;
+                    const BrnResource::VehicleListEntry* lpVehicleData =
+                        mpGuiCache->GetWorldDataController()->GetVehicleList()->GetVehicleData(lpNewCarEvent->mCarModelId);   // :450
+                    CGS_ASSERT_AT(lpVehicleData != NULL, "lpVehicleData", CGS_ARTIST_FILE, 451);   // cpp:451
 
-                    // Format type 2 -- the same pass-through word the SetTicker sibling posts.
-                    GuiEventTickerCustomMessage lTicker;
-                    lTicker.Construct(false, false, true, false);
-                    lTicker.AddString(lacBlurbKey, 2);
-                    mpStateInterface->OutputGuiEvent(lTicker);
+                    // A livery variant shows its PARENT car's name; finish type 2 (or no
+                    // parent) keeps the event's own id (`lbz +0xE9` == muLiveryType, then
+                    // `ld +0x8` == mParentId). ARTIST 0x824CA688 dereferences lpVehicleData
+                    // after the (non-gating) assert, with no guard.
+                    CgsIDConvertToString((lpVehicleData->GetLiveryType() != 2 && lpVehicleData->GetParentId() != 0)
+                                             ? lpVehicleData->GetParentId()
+                                             : lpNewCarEvent->mCarModelId,
+                                         lacCarNameId);
 
-                    mbTickerVisible = true;
-                    break;
-                }
+                    CgsCore::SPrintf(lacCarNameStringId, 31, "CAR_CAPS_%s", lacCarNameId);
+                    lacCarNameStringId[31] = 0;
 
-                case KI_EVENT_TICKER_ONOFF:   // 538 -- the ticker just closed
-                {
-                    // Leading payload byte == the ticker-active flag (the HudMessageAnalyzer
-                    // reads the same record's first byte).
-                    const bool lbTickerActive = (*reinterpret_cast<const u8*>(lpEvent) != 0);
-                    if (mbTickerVisible && !lbTickerActive)
-                    {
-                        mbTickerVisible = false;
-                        mHelpPromptAnimComponent.AddOutputAptViewState("apt_Transition",
-                                                                       "transout", false);
-
-                        GuiCarSelectTickerClosedWire77 lTickerClosed;
-                        mpStateInterface->OutputGuiEvent(lTickerClosed);
-                    }
+                    mCarName.SetLocalisedText(lacCarNameStringId,
+                                              CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
                     break;
                 }
 
@@ -460,7 +438,7 @@ namespace BrnGui
                     break;
             }
 
-            liEventType = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
 }

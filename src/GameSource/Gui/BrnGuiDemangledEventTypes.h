@@ -126,8 +126,8 @@ namespace BrnGui
     class GuiCarSelectionChangedOnline { public: u8 maData[8]; s32 GetEventType() const { return 566; } };  // id 566 size 8 (raw; size not GuiEvent-shaped)
     // X360 id 412 is the raw 1072-byte Array/BitArray record; its canonical type is in
     // BrnGuiEventTypeDefs.h. Do not restore the old GuiEvent<412> + opaque-blob shell.
-    class GuiCarUnlockEvent { public: u8 maData[8]; s32 GetEventType() const { return 76; } };  // id 76 size 8 (raw; size not GuiEvent-shaped)
-    class GuiCarUnlockNewCarEvent { public: u8 maData[8]; s32 GetEventType() const { return 73; } };  // id 73 size 8 (raw; size not GuiEvent-shaped)
+    // GuiCarUnlockEvent (76) and GuiCarUnlockNewCarEvent (73) are homed in BrnGuiEventTypeDefs.h with their DWARF CgsID
+    // member (h:4684 / h:503), as CarSelectUnlock::UpdateRunning's typed locals.
     class GuiCarUnlockStartEvent { public: u8 maData[1]; s32 GetEventType() const { return 75; } };  // id 75 size 1 (raw; size not GuiEvent-shaped)
     // DWARF BrnGuiEventTypeDefs.h:4659: GuiCarUnlockedLiveryEvent : GuiEvent<408 on PS3> { Array<CgsID,8u> maCars; }.
     // X360 id 413, size 72 (AddGuiEvent<GuiCarUnlockedLiveryEvent> 0x823D48E0): the eight ids at +0x00 and the count

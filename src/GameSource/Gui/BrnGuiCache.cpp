@@ -1477,7 +1477,7 @@ namespace BrnGui
                 if (liNewFlowState == 1 || liNewFlowState == 3)
                     mu8GameFlowByte_4B34 = 0;                     // stb 0 +0x4B34
                 miLastStuntScore          = -1;                   // stwx -1 +0x9FD4
-                miGameFlowResetWord_9FD8  = -1;                   // stwx -1 +0x9FD8
+                miLastStuntMultiplier  = -1;                   // stwx -1 +0x9FD8
             }
             break;
         case 147:
@@ -2283,7 +2283,7 @@ namespace BrnGui
                 if (miScoreCombo != 0)
                 {
                     miLastStuntScore         = miScoreCombo;        // stwx +0x9FD4
-                    miGameFlowResetWord_9FD8 = miComboMultiplier;   // stwx +0x9FD8
+                    miLastStuntMultiplier = miComboMultiplier;   // stwx +0x9FD8
                 }
             }
             break;

@@ -779,7 +779,12 @@ namespace BrnGui
         }
         // The +0x407C gameplay-HUD gate byte (console-inlined read; the ready-trio publisher
         // in GuiModule::Update mirrors it).
-        bool IsGameplayHudActive() const { return mbGameplayHudActive; }
+        // DWARF BrnGuiCache.h:853 `bool IsHudMessagingActive() const`.
+        bool IsHudMessagingActive() const { return mbGameplayHudActive; }
+        // DWARF BrnGuiCache.h:1057 / :1061: the header-inline stunt-run accessors (ARTIST inlines both loads at
+        // 0x8247DAC4 / 0x8247DAC8, no out-of-line copy).
+        s32 GetLastStuntScore() const { return miLastStuntScore; }
+        s32 GetLastStuntMultiplier() const { return miLastStuntMultiplier; }
         // ⭐ [boost-bar gate 2026-08-25] The +0x407C PRODUCERS (all console-inlined stb):
         // the gameplay-HUD flow states' bring-up stores 1 -- FBurnMainHudState::UpdateWFInit
         // @0x8247C710 (stb r28 @0x8247CA58, r28 == 1 on BOTH engine arms),
@@ -790,7 +795,8 @@ namespace BrnGui
         // BoostBarRenderer::Update never ran (visibility machine frozen at FULL -> the
         // "Visibility is full but we are not allowed to boost" assert, and the bar never
         // re-keyed toward the live boost amount).
-        void SetGameplayHudActive(bool lbActive) { mbGameplayHudActive = lbActive; }
+        // DWARF BrnGuiCache.h:857 `void SetHudMessagingActive(bool)`: the byte store ARTIST inlines at cache+0x407C.
+        void SetHudMessagingActive(bool lbActive) { mbGameplayHudActive = lbActive; }
         void SetGameplayHudReady(bool lbReady)
         {
             mbGameplayUpdateActive = lbReady;
@@ -1969,10 +1975,10 @@ namespace BrnGui
         s32 miLastStuntScore;                            // +0x9FD4 (40916)
         // ADDITIVE CARVE (RecEvent case 132, @0x8250F5C8/CC): the -1 reset pair -- the
         // flow-state change stores -1 into BOTH +0x9FD4 (miLastStuntScore above) and this
-        // word (stwx r29==-1 via the 0x9FD4/0x9FD8 ori pair). FLAG: producer-named -- the
-        // consumer side is unrecovered (plausibly the DWARF miLastStuntMultiplier, but the
-        // 12-byte-gap note above keeps that name uncommitted).
-        s32 miGameFlowResetWord_9FD8;                    // +0x9FD8 (40920)
+        // word (stwx r29==-1 via the 0x9FD4/0x9FD8 ori pair). DWARF BrnGuiCache.h:1763 names the member after
+        // miLastStuntScore miLastStuntMultiplier; the consumer is CrashedStuntHudState::UpdateSetupState
+        // (ARTIST 0x8247DAC8: the word it multiplies the last stunt score by, via GetLastStuntMultiplier).
+        s32 miLastStuntMultiplier;                       // +0x9FD8 (40920)
         u8  mPad_9FDC[4];                                // +0x9FDC..+0x9FDF
         CgsID mPursuedCarID;                             // +0x9FE0 (40928)
         // ADDITIVE CARVE (A9 mode-type arm, 2026-08-27) from mPad_9FE8[8]. Both words are

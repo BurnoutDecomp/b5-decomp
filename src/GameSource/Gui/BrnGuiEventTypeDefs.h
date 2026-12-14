@@ -2059,6 +2059,26 @@ struct GuiAudioEventResults : public CgsGui::GuiEvent<465>
     }
 };
 
+// The four records CarSelectUnlock::UpdateRunning reads and posts, each the type of one of its DWARF locals: h:500
+// `struct GuiCarUnlockNewCarEvent : public GuiEvent<73>` (h:503 mCarModelId), h:4682 `struct GuiCarUnlockEvent :
+// public GuiEvent<76>` (h:4684 mCurrentCarToUnlock), h:447 `struct GuiEventTickerStatus : public GuiEvent<523>` (h:449
+// mbActive; id 538 on the X360, +15 over PS3 541..575 as GuiEventTickerClearMessages 536, and the id the screen
+// registers for in maiEventToObserve 0x82066054) and h:4624 `struct GuiCarUnlockTickerClosed : public GuiEvent<77>`
+// (no member; the id is the same on the X360, ARTIST 0x824CA7A8..0x824CA7B8 queues {1, 77, 12}).
+struct GuiCarUnlockNewCarEvent : public CgsGui::GuiEvent<73>
+{
+    CgsID mCarModelId;   // h:503
+};
+struct GuiCarUnlockEvent : public CgsGui::GuiEvent<76>
+{
+    CgsID mCurrentCarToUnlock;   // h:4684
+};
+struct GuiEventTickerStatus : public CgsGui::GuiEvent<538>
+{
+    bool mbActive;   // h:449
+};
+struct GuiCarUnlockTickerClosed : public CgsGui::GuiEvent<77> {};
+
 // BrnGuiEventTypeDefs.h:824 `struct GuiEventCache : public GuiEvent<64>` (same id on the X360): the cache hands itself
 // to every state once (h:826 mpCachePointer).
 class GuiCache;

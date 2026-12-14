@@ -14,6 +14,7 @@
 #include "GameSource/Gui/BrnGuiShared.h"   // gGuiResourceIdentifier / EGuiResourceId
 #include "GameSource/Gui/BrnGuiCache.h"
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"   // GuiEventShowHideBoostBar
 #include "GameSource/Gui/Flapt/BrnFlaptManager.h"
 #include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"
 #include "GameSource/Gui/Flapt/BrnFlaptMovieClipInstance.h"
@@ -172,31 +173,31 @@ void CrashedStuntHudState::SetExpectedAptComponentList()
     }
 }
 
-// ARTIST 0x8247D9E0.
+// ARTIST 0x8247D9E0. DWARF locals: lStrStream :292 (the streamed assert), KI_TEMP_STRING_LENGTH :294 / lacTempString :295 and
+// lShowHideBoostBar :310; the stunt-run score and multiplier come through GuiCache::GetLastStuntScore / GetLastStuntMultiplier
+// (DWARF h:1057 / :1061), and the hud flag through SetHudMessagingActive (h:857).
 bool CrashedStuntHudState::UpdateSetupState()
 {
     CGS_ASSERT_STREAM_AT(mpCache != 0, "Cache pointer should be valid by now as its used in the WFInit stage", CGS_ARTIST_FILE, 294);
     mbBoostBar = false;
     mbHudMessages = true;
-    struct BoostVisibility : CgsGui::GuiEvent<214>
-    {
-        u8 mbVisible;   // the one payload byte: {1, 214, 12} on channel 41
-        BoostVisibility() : mbVisible(false) {}
-    } lBoost;
-    mpStateInterface->OutputViewState(lBoost);
-    miStartScore = mpCache->miLastStuntScore;
-    miStartMultiplier = mpCache->miGameFlowResetWord_9FD8;
-    miFinishMultiplier = 1;
-    miFinishScore = static_cast<s32>(static_cast<u32>(miStartScore) * static_cast<u32>(miStartMultiplier));
-    char lacValue[16];
+    GuiEventShowHideBoostBar lShowHideBoostBar;   // :310
+    lShowHideBoostBar.mbShow = false;
+    mpStateInterface->OutputViewState(lShowHideBoostBar);
+    miStartScore = mpCache->GetLastStuntScore();
+    miStartMultiplier = mpCache->GetLastStuntMultiplier();
+    miFinishScore = mpCache->GetLastStuntMultiplier() * mpCache->GetLastStuntScore();
+    miFinishMultiplier = 1;   // ARTIST 0x8247DAEC: the store of 1 follows the product's loads, after the first compare's operand
+    const s32 KI_TEMP_STRING_LENGTH = 16;   // :294
+    char lacTempString[KI_TEMP_STRING_LENGTH];   // :295
     if (miStartScore > 0 && miFinishScore > 0)
     {
-        CgsCore::SnPrintf(lacValue, 15, "%d", miStartScore);
-        mStuntRunScoreText.SetLocalisedText("STUNT_RUN_COMBO_SCORE", static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(9), 1, lacValue, 11);
+        CgsCore::SnPrintf(lacTempString, KI_TEMP_STRING_LENGTH - 1, "%d", miStartScore);
+        mStuntRunScoreText.SetLocalisedText("STUNT_RUN_COMBO_SCORE", static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(9), 1, lacTempString, 11);
         if (miStartMultiplier > 1)
         {
-            CgsCore::SnPrintf(lacValue, 15, "%d", miCurrentMultiplier);
-            mStuntRunMultiplierText.SetLocalisedText("STUNTRUN_MULT_FORMAT", static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(9), 1, lacValue, 11);
+            CgsCore::SnPrintf(lacTempString, KI_TEMP_STRING_LENGTH - 1, "%d", miCurrentMultiplier);
+            mStuntRunMultiplierText.SetLocalisedText("STUNTRUN_MULT_FORMAT", static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(9), 1, lacTempString, 11);
         }
         else mStuntRunMultiplierText.SetText("");
     }
@@ -206,8 +207,9 @@ bool CrashedStuntHudState::UpdateSetupState()
         mStuntRunMultiplierText.SetText("");
     }
     meRunningState = E_CRASHRUNNINGSTATE_TRANSIN;
-    mScoreTallyAnimator.AddOutputAptViewState("apt_Transition", KAPC_SCORETALLY_FRAMELABELS[meRunningState], false);
-    mpCache->SetGameplayHudActive(true);
+    mScoreTallyAnimator.Run(KAPC_SCORETALLY_FRAMELABELS[meRunningState]);
+    CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 358);   // ARTIST 0x8247DBE0, li r5,0x166
+    mpCache->SetHudMessagingActive(true);
     return true;
 }
 

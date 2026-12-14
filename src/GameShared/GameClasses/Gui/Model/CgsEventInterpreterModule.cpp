@@ -269,11 +269,11 @@ bool EventInterpreterModule::UnregisterPriorityEvent(EventObserver* lpEventObser
     s32 liEventType)
 {
     CGS_ASSERT_AT(lpEventObserver != 0, "lpEventObserver != NULL", CGS_ARTIST_FILE, 552);
-    PriorityObjectEventObserver* lpPriorityObserver = 0;
-    FindPriorityObserverInEventObserverList(lpEventObserver, &lpPriorityObserver);
-    if (lpPriorityObserver == 0)
+    PriorityObjectEventObserver* lpObjectEventObserver = 0;
+    FindPriorityObserverInEventObserverList(lpEventObserver, &lpObjectEventObserver);
+    if (lpObjectEventObserver == 0)
         return false;
-    lpPriorityObserver->UnRegisterForEvent(liEventType);
+    lpObjectEventObserver->UnRegisterForEvent(liEventType);
     return true;
 }
 

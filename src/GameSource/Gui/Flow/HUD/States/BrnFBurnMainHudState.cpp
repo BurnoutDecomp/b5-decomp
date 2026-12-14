@@ -78,7 +78,7 @@ namespace BrnGui
         void GuiCache_SetHudReady(GuiCache* lpGuiCache)
         {
             CGS_ASSERT_AT(lpGuiCache != 0, "mpCache", CGS_ARTIST_FILE, 1584);   // cpp:1584 (non-gating; the store follows)
-            lpGuiCache->SetGameplayHudActive(true);   // stb 1 @cache+0x407C
+            lpGuiCache->SetHudMessagingActive(true);   // stb 1 @cache+0x407C
         }
 
         bool GuiCache_FriendsListOverlayActive(const GuiCache* lpGuiCache)
@@ -602,112 +602,125 @@ namespace BrnGui
     // =======================================================================
     //  UpdateWFInit  @ 0x8247C710
     // =======================================================================
+    // Locals, scopes and calls are DWARF's (_compile/BrnGuiHUDUnity.cpp:5659). Remaining difference (91.5, not exact): ARTIST loads the 0.0f
+    // fade time (0x82001CC0) separately in each engine arm and keeps the OFF arm first (0x8247C830), where this XDK hoists the common record
+    // stores and the literal ahead of the branch into f31 (frame 0xC0 against ARTIST's 0xB0); no DWARF fact separates the two Construct calls.
     bool FBurnMainHudState::UpdateWFInit()
     {
-        if (!mpCache->AreAllAptComponentsInitialised(E_GUIFLOW_HUD))
-            return false;
+        bool lbReturnValue = false;   // DWARF cpp:1501
 
-        if (mbRoadRuleComponent)
+        if (mpCache->AreAllAptComponentsInitialised(E_GUIFLOW_HUD))
         {
-            // { 8, 327, 16 } on the gui-out channel, then the road-rule begin sweep. The payload
-            // is GuiEventRoadRuleDataRequest's one CgsID (DWARF BrnGuiEventTypeDefs.h:1291
-            // mRoadId), 8-aligned: ARTIST 0x8247C758 `std r27(=0), 0x70` at wrapper +0x10.
-            struct GuiEvent327 : public CgsGui::GuiEvent<327>
+            if (mbRoadRuleComponent)
             {
-                CgsID mRoadId;
-                GuiEvent327() : mRoadId(0) {}
-            } lEvent;
-            mpStateInterface->OutputGuiEvent(lEvent);
-
-            // [H2] X360 UpdateWFInit @0x8247C710: replay any rule already live in the
-            // cache (the by-type flags @cache+0xAC44) into the fresh panel.
-            for (s32 leEnumIndex = 0; leEnumIndex < 2; ++leEnumIndex)
-            {
-                if (mpCache->IsRoadRuleActive(leEnumIndex))
+                // { 8, 327, 16 } on the gui-out channel, then the road-rule begin sweep. The payload
+                // is GuiEventRoadRuleDataRequest's one CgsID (DWARF BrnGuiEventTypeDefs.h:1291
+                // mRoadId), 8-aligned: ARTIST 0x8247C758 `std r27(=0), 0x70` at wrapper +0x10.
+                struct GuiEvent327 : public CgsGui::GuiEvent<327>   // DWARF cpp:1516 lRRRequest (GuiEventRoadRuleDataRequest)
                 {
-                    mRoadRuleComponent.HandleRoadRuleBegin(
-                        static_cast<BrnStreetData::ScoreType>(leEnumIndex));
+                    CgsID mRoadId;
+                    GuiEvent327() : mRoadId(0) {}
+                } lRRRequest;
+
+                mpStateInterface->OutputGuiEvent(lRRRequest);
+
+                // [H2] X360 UpdateWFInit @0x8247C710: replay any rule already live in the
+                // cache (the by-type flags @cache+0xAC44) into the fresh panel. The sweep steps through
+                // the header-inline BrnStreetData::operator++ (BrnChallengeData.h:56, the assert at 0x8247C7C0).
+                for (BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;   // :1520
+                     leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT;
+                     leScoreType++)
+                {
+                    if (mpCache->IsRoadRuleActive(leScoreType) == true)
+                    {
+                        mRoadRuleComponent.HandleRoadRuleBegin(leScoreType);
+                    }
                 }
             }
-        }
 
-        // The player engine state (X360 cache word +0x4B20 == 19232; assert < 2). THE REVEAL
-        // GATE: ENGINE_ON composes the HUD visible, ENGINE_OFF parks the master
-        // "EventHud_Animator" on its invisible transition frame and leaves it there.
-        const s32 liEngineState = GuiCache_GetPlayerEngineState(mpCache);
+            // The player engine state (X360 cache word +0x4B20 == 19232; assert OFF or ON). THE REVEAL
+            // GATE: ENGINE_ON composes the HUD visible, ENGINE_OFF parks the master
+            // "EventHud_Animator" on its invisible transition frame and leaves it there.
+            CGS_ASSERT_AT((GuiPlayerEngineEvent::E_ENGINE_OFF == mpCache->GetPlayerEngineState()) || (GuiPlayerEngineEvent::E_ENGINE_ON == mpCache->GetPlayerEngineState()),
+                       "( GuiPlayerEngineEvent::E_ENGINE_OFF == mpCache->GetPlayerEngineState( )) || ( GuiPlayerEngineEvent::E_ENGINE_ON == mpCache->GetPlayerEngineState( ))", CGS_ARTIST_FILE, 1536);   // cpp:1536
 
-        CGS_ASSERT_AT(liEngineState < 2,
-                   "( GuiPlayerEngineEvent::E_ENGINE_OFF == mpCache->GetPlayerEngineState( )) || ( GuiPlayerEngineEvent::E_ENGINE_ON == mpCache->GetPlayerEngineState( ))", CGS_ARTIST_FILE, 1536);   // cpp:1536
-
-        GuiEventShowHideSatNav lShowHideSatNav;   // DWARF cpp:1531
-        if (liEngineState == 1)
-        {
-            lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, true, 0.0f);
-            mpStateInterface->OutputViewState(lShowHideSatNav);
-            mpStateInterface->OutputInternalState(lShowHideSatNav);   // ch42 mirror
-            // X360 @0x8247C710: BOTH halves of the "EventHud_Animator" pair -- the
-            // apt-view-state write the movie's AS polls (field_A40) AND the FLAPT
-            // goto-and-play (field_ACC). The apt write is what makes the HUD's master
-            // transition play (the movie starts on its invisible frame).
-            mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "visible", false);
-            mGeneralTransitionComponentFlapt.Run("visible");
+            GuiEventShowHideSatNav lShowHideSatNav;   // DWARF cpp:1531
+            if (mpCache->GetPlayerEngineState() != GuiPlayerEngineEvent::E_ENGINE_ON)
             {
-                GuiEventShowHideBoostBar lShowHideBoostBar;
-                lShowHideBoostBar.mbShow = true;
-                mpStateInterface->OutputViewState(lShowHideBoostBar);
+                mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "invisible", false);
+                mGeneralTransitionComponentFlapt.Run("invisible");
+                {
+                    GuiEventShowHideBoostBar lShowHideBoostBar;   // :1571
+                    lShowHideBoostBar.mbShow = false;
+                    mpStateInterface->OutputViewState(lShowHideBoostBar);
+                }
+                lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
+                mpStateInterface->OutputViewState(lShowHideSatNav);
+                mpStateInterface->OutputInternalState(lShowHideSatNav);
             }
-        }
-        else
-        {
-            mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "invisible", false);
-            mGeneralTransitionComponentFlapt.Run("invisible");
+            else
             {
-                GuiEventShowHideBoostBar lShowHideBoostBar;
-                lShowHideBoostBar.mbShow = false;
-                mpStateInterface->OutputViewState(lShowHideBoostBar);
+                lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, true, 0.0f);
+                mpStateInterface->OutputViewState(lShowHideSatNav);
+                mpStateInterface->OutputInternalState(lShowHideSatNav);   // ch42 mirror
+                // X360 @0x8247C710: BOTH halves of the "EventHud_Animator" pair -- the
+                // apt-view-state write the movie's AS polls (field_A40) AND the FLAPT
+                // goto-and-play (field_ACC). The apt write is what makes the HUD's master
+                // transition play (the movie starts on its invisible frame).
+                mGeneralTransitionComponentApt.AddOutputAptViewState("apt_Transition", "visible", false);
+                mGeneralTransitionComponentFlapt.Run("visible");
+                {
+                    GuiEventShowHideBoostBar lShowHideBoostBar;   // :1544
+                    lShowHideBoostBar.mbShow = true;
+                    mpStateInterface->OutputViewState(lShowHideBoostBar);
+                }
             }
-            lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_GPS, false, 0.0f);
-            mpStateInterface->OutputViewState(lShowHideSatNav);
-            mpStateInterface->OutputInternalState(lShowHideSatNav);
+
+            // [H3b] X360 UpdateWFInit: mirror the show record into the component.
+            // ⭐ [hud reveal gate 2026-08-25] FIXED: mu8Show was HARDCODED to 1 here, so the
+            // sat-nav icon set was told "visible" even on the ENGINE_OFF arm -- which is why the
+            // yellow player chevron kept drawing over the junkyard with no minimap under it.
+            // The console does NOT pass a constant. Its single RecvEvent(213) call site
+            // @0x8247CA28 takes `addi r4, r1, var_60` -- the SAME 24-byte stack record each arm
+            // has just filled -- and the two arms write DIFFERENT show bytes into it:
+            //     ENGINE_OFF arm @0x8247C898  stb r27, var_5C+4      with `li r27, 0` @0x8247C720
+            //     ENGINE_ON  arm @0x8247C934  stb r28, var_5C+4      with `li r28, 1` @0x8247C920
+            // (two distinct registers for the one field is itself the tell -- a shared constant
+            // would have reused one). So the mirror carries THE ARM'S OWN FLAG, exactly like the
+            // {12,213,flag} pair each arm posts on channels 0x29/0x2A just above.
+            if (mbSatNav)
+            {
+                mSatNavComponent.RecvEvent(
+                    reinterpret_cast<const CgsModule::Event*>(&lShowHideSatNav), 213);
+            }
+
+            CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 1584);   // ARTIST 0x8247CA38, li r5,0x630
+            mpCache->SetHudMessagingActive(true);   // X360 stb 1 @cache+0x407C (@0x8247CA58)
+
+            if (mbFriendsList)
+            {
+                mFriendsList.SetGuiCachePointer(mpCache);
+                if (mpCache->IsFriendsListChangePending() == true)
+                    mFriendsListChangeIcon.ShowNow();
+                mFriendsList.AttemptStateRestore();
+            }
+
+            // @0x8247CAA0..0x8247CAB4: the +0x155-gated mirror of cache byte +0x4B4C into +0x89A is the
+            // header-inline DistrictMarkerComponent::SetOnline (DWARF's call list), as in RaceMainHudState.
+            if (mbDistrictMarker)
+            {
+                mDistrictMarker.SetOnline(mpCache->IsOnlineStartInProgress());
+            }
+
+            if (mbOdometer)
+            {
+                mOdometerComponent.TransIn();   // [H1] X360 UpdateWFInit tail
+            }
+
+            lbReturnValue = true;
         }
 
-        // [H3b] X360 UpdateWFInit: mirror the show record into the component.
-        // ⭐ [hud reveal gate 2026-08-25] FIXED: mu8Show was HARDCODED to 1 here, so the
-        // sat-nav icon set was told "visible" even on the ENGINE_OFF arm -- which is why the
-        // yellow player chevron kept drawing over the junkyard with no minimap under it.
-        // The console does NOT pass a constant. Its single RecvEvent(213) call site
-        // @0x8247CA28 takes `addi r4, r1, var_60` -- the SAME 24-byte stack record each arm
-        // has just filled -- and the two arms write DIFFERENT show bytes into it:
-        //     ENGINE_OFF arm @0x8247C898  stb r27, var_5C+4      with `li r27, 0` @0x8247C720
-        //     ENGINE_ON  arm @0x8247C934  stb r28, var_5C+4      with `li r28, 1` @0x8247C920
-        // (two distinct registers for the one field is itself the tell -- a shared constant
-        // would have reused one). So the mirror carries THE ARM'S OWN FLAG, exactly like the
-        // {12,213,flag} pair each arm posts on channels 0x29/0x2A just above.
-        if (mbSatNav)
-        {
-            mSatNavComponent.RecvEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lShowHideSatNav), 213);
-        }
-
-        GuiCache_SetHudReady(mpCache);   // X360 stb 1 @cache+0x407C (mbGameplayHudActive; @0x8247CA58)
-
-        if (mbFriendsList)
-        {
-            mFriendsList.SetGuiCachePointer(mpCache);
-            if (GuiCache_FriendsListChangePending(mpCache))
-                mFriendsListChangeIcon.ShowNow();
-            mFriendsList.AttemptStateRestore();
-        }
-
-        // X360 byte +0x155-gated mirror of cache byte +19264 into +0x89A rides the
-        // deferred marker/messages slice.
-
-        if (mbOdometer)
-        {
-            mOdometerComponent.TransIn();   // [H1] X360 UpdateWFInit tail
-        }
-
-        return true;
+        return lbReturnValue;
     }
 
     // =======================================================================

@@ -228,18 +228,18 @@ bool ReplayOptions::UpdateWFInit()
 
 void ReplayOptions::UpdateRunning()
 {
+    // No DWARF entry covers this function. ARTIST 0x824DF6E8 / 0x824DF714 reload the queue pointer (this + 0x18)
+    // at each call and store nothing into the event pointer or size first: no queue local, no initialisers; the
+    // loop is the plain while form (ARTIST keeps `this` in r30 and the event in r31).
     const CgsModule::Event* lpEvent;
     s32 liEventSize;
-    s32 liEventId;
-
-    // No DWARF entry covers this function. ARTIST 0x824DF6E8 / 0x824DF714 reload the queue pointer (this + 0x18)
-    // at each call and store nothing into the event pointer or size first: no queue local, no initialisers.
-    for (liEventId = reinterpret_cast<InGuiEventQueue*>(mpInGuiEventQueue)->GetFirstEvent(&lpEvent, &liEventSize);
-         lpEvent != 0;
-         liEventId = reinterpret_cast<InGuiEventQueue*>(mpInGuiEventQueue)->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+    s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+    while (lpEvent != 0)
     {
         if (liEventId == KI_EVENT_CONTROLLER_PRESSED)
             HandleControllerInputPressed(lpEvent);
+
+        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
 
     mOptionToggles.Update();
