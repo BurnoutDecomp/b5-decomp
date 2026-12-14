@@ -133,7 +133,7 @@ namespace Utils
 
     // @0x82205A60 (CameraUtils.h:1205). Pitch angle (radians) of the centre->point direction:
     // asin(Normalize(point-centre).y). Used by the vehicle collision policy.
-    f32 GetPitchAboutPointRads(Vector3 lCentre, Vector3 lPoint);
+    const VecFloat GetPitchAboutPointRads(Vector3 lCentreOfRotation, Vector3 lRotatedPoint);
 
     // DWARF CameraUtils.cpp -- the signed smallest angular delta (degs) from lfFromDegs to
     // lfToDegs, wrapped into (-180, 180]. Used by the 2D / spherical rotation controllers to

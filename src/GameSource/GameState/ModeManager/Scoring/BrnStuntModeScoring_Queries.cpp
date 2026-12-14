@@ -341,10 +341,9 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     void StuntModeScoring::OutputStuntsToDisplay(s32 liCount, StuntToDisplay* lpStunts)
     {
-        const f32 lfFloatMax = FLT_MAX;   // ARTIST flt_82020AFC: 0x7F7FFFFF
-
         f32 lfBestThisPass = 0.0f;              // v6: running best (init 0.0 == flt_82001CC0)
-        f32 lfCeiling = lfFloatMax;             // v7: each pass must beat this strictly downward
+        // rwmath MAX_FLOAT, ARTIST 0x82020AFC = 0x7F7FFFFF (the unity's constant run, anchor r31 at 0x823211F8..0x82321214)
+        f32 lfCeiling = rw::math::fpu::MAX_FLOAT;             // v7: each pass must beat this strictly downward
 
         for (s32 liOut = 0; liOut < liCount; ++liOut)
         {
@@ -366,7 +365,8 @@ namespace BrnGameState
             }
 
             // Stop once this pass produced no score outside the +/- epsilon dead-band.
-            if (lfBestThisPass <= KF_SCORE_EPSILON && lfBestThisPass >= -KF_SCORE_EPSILON)
+            // rwmath's IsZero (tolerance EPSILON, ARTIST 0x82020B30; -EPSILON is the pooled 0x82002514).
+            if (rw::math::fpu::IsZero(lfBestThisPass))
             {
                 break;
             }

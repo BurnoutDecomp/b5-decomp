@@ -9,6 +9,7 @@
 #define CGS_ARTIST_CAMERAUTILS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\camera\\Utils/CameraUtils.h"
 #include "GameSource/Director/Utils/BrnDirectorPostOfficeTypes.h"   // LineTestNearestPostBox (ResolveLineTestNearest...)
 #include "SDKs/XboxMath/XMVectorSinCos.h"                        // XboxMath::XMVectorSinCos (ApplyPitchAboutPointRads)
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"                 // rw::math::vpu::ACos (GetPitchAboutPointRads)
 #include "GameSource/Director/Camera/Utils/BrnConsoleVpu.h"       // ConsoleVpu::Dot3 / fused lanes (PointsWillPassEachOther)
 
 #include <cmath>   // std::atan / std::acos / std::asin / std::sin / std::cos / std::fabs /
@@ -276,27 +277,28 @@ f32 GetFOVDegsFromZoom(f32 lfZoom)
 //   1e-4 to guard the divide. Used by BrnDirector::DebugComponent::RenderHUD.
 f32 ConvertFOVDegsToLensLength(f32 lfFOVDegs, f32 lfFilmSize)
 {
-    f32 lfTanfOV = rw::math::fpu::Tan(lfFOVDegs * rw::math::fpu::DEGREES_TO_RADIANS * 0.5f);   // DWARF CameraUtils.cpp local lfTanfOV
+    f32 lfTanfOV = rw::math::vpu::Tan(VecFloat(lfFOVDegs * rw::math::fpu::DEGREES_TO_RADIANS * 0.5f));   // DWARF CameraUtils.h:1150 local lfTanfOV; ARTIST 0x821F2560 bl XMVectorTan
     if (lfTanfOV <= 0.0f)
         lfTanfOV = KF_TAN_FLOOR;
 
     return (lfFilmSize * 12.0f) / (lfTanfOV * 2.0f);
 }
 
-// @ 0x82205A60 -- the pitch angle (radians) of the centre->point direction.
-//   dir = Normalize(lPoint - lCentre); pitch = pi/2 - acos(dir.y)  ( == asin(dir.y) ).
-// Asserts the direction is non-zero (CameraUtils.h:1205). std::acos stands in for the
-// external XMVectorACos call (asm 0x82205B24).
-f32 GetPitchAboutPointRads(Vector3 lCentre, Vector3 lPoint)
+// @ 0x82205A60 -- DWARF CameraUtils.h:1204..1209 (declared `extern const VecFloat GetPitchAboutPointRads(Vector3, Vector3)`).
+//   The elevation of the centre->point direction: pi/2 - acos(normalised.y). The result is a VecFloat splat
+//   (ARTIST ends with a `vspltw` of the stored word); the arc-cosine is rwmath's VecFloat ACos (`bl XMVectorACos`
+//   with the splatted y in v1, 0x82205B24). Asserts the direction is non-zero (CameraUtils.h:1205).
+const VecFloat GetPitchAboutPointRads(Vector3 lCentreOfRotation, Vector3 lRotatedPoint)
 {
-    const Vector3 lCentreToPoint = rw::math::vpu::Subtract(lPoint, lCentre);
+    const Vector3 lCentreToPoint = rw::math::vpu::Subtract(lRotatedPoint, lCentreOfRotation);
 
     CGS_ASSERT_AT(!rw::math::vpu::IsZero(lCentreToPoint), "!IsZero(lCentreToPoint)", CGS_ARTIST_CAMERAUTILS_FILE, 1205);
 
-    const Vector3 lDir = rw::math::vpu::Normalize(lCentreToPoint);
-    return rw::math::fpu::HALF_PI - std::acos(lDir.mV.y);
+    const Vector3 lCentreToPointNormalised = rw::math::vpu::Normalize(lCentreToPoint);
+    const VecFloat lCentreToPointNormalisedDotUp = lCentreToPointNormalised.GetY();
+    const VecFloat lElevation = rw::math::fpu::HALF_PI - rw::math::vpu::ACos(lCentreToPointNormalisedDotUp);
+    return lElevation;
 }
-
 // ----------------------------------------------------------------------------------------
 // @ 0x8220C4F8 -- CameraUtils.cpp:704. Build the world look-at frame for an eye looking at a
 // target, using the world up axis. THE single gate inside

@@ -63,6 +63,10 @@ namespace BrnReplays
     static const RGBA KU_COL_BLOCK_FIRST(0, 0, 200, 100); // dword_82FFA790 / 82FFA7AC (lis 0x64C8)
     static const RGBA KU_COL_BLOCK_VOID(150, 0, 0, 100); // dword_82FFA78C / 82FFA7A8
 
+    // DWARF: file-scope statics (non-const pointer arrays, .data 0x82F2A56C / 0x82F2A57C).
+    static const char* KAC_STATE_NAMES[4] = { "IDLE", "RECORDING", "PLAYING", "RESTORING" };
+    static const char* KAC_STREAM_STAGE_NAMES[5] = { "CLOSED", "OPENING", "OPEN", "HEADER", "CLOSING" };
+
     // Layout metrics (virtual-screen units). RenderTitle/Status/Serialisers spacing.
     static const f32 KF_TEXT_SCALE      = 12.0f;   // flt_82013FB0 title scale (small text == 5.0f via flt_8200426C below)
     static const f32 KF_TEXT_SCALE_SMALL = 5.0f;   // flt_8200426C
@@ -163,107 +167,118 @@ namespace BrnReplays
     // advancing the running cursor and accumulating the min/max window extents.
     // The cursor starts at (250,100) and each section returns the height it used.
     // ----------------------------------------------------------------------------
-    void DebugComponent::RenderMainWindow(Debug2DImmediateRender* lpRender, Vector2f* lpv2Min, Vector2f* lpv2Max)
+    void DebugComponent::RenderMainWindow(Debug2DImmediateRender* lpRenderer, Vector2f* lpOutMinExtent, Vector2f* lpOutMaxExtent)
     {
-        Vector2f lv2Cursor(250.0f, 100.0f);
-        Vector2f lv2Min;
-        Vector2f lv2Max;
+        // DWARF BrnReplayDebugComponent.cpp:115..117: lMin, lMax, lOrigin; the origin is set once (Vector2Template::Set,
+        // 250 / 100 = ARTIST 0x82004A24 / 0x820049E0) and only its Y advances by each panel's height (one stfs per panel,
+        // 0x82657034 / 0x82657050 / 0x8265707C).
+        Vector2f lMin;
+        Vector2f lMax;
+        Vector2f lOrigin;
+        // 250.0f = 0x82004A24, 100.0f = 0x820049E0
+        lOrigin.Set(250.0f, 100.0f);
 
-        f32 lfY = 100.0f;
-        lfY += RenderTitle(lpRender, lv2Cursor, &lv2Min, &lv2Max);
-        lv2Cursor = Vector2f(250.0f, lfY);
-
-        lfY += RenderStatus(lpRender, lv2Cursor, &lv2Min, &lv2Max);
-        lv2Cursor = Vector2f(250.0f, lfY);
+        lOrigin.SetY(lOrigin.Y() + RenderTitle(lpRenderer, lOrigin, &lMin, &lMax));
+        lOrigin.SetY(lOrigin.Y() + RenderStatus(lpRenderer, lOrigin, &lMin, &lMax));
 
         if (mpReplayModule->GetState() == E_STREAM_STATE_RECORDING)
         {
-            lfY += RenderWriteStreamStatus(lpRender, lv2Cursor, &lv2Min, &lv2Max);
-            lv2Cursor = Vector2f(250.0f, lfY);
+            lOrigin.SetY(lOrigin.Y() + RenderWriteStreamStatus(lpRenderer, lOrigin, &lMin, &lMax));
         }
 
-        lfY += RenderSerialisers(lpRender, lv2Cursor, &lv2Min, &lv2Max);
-        lv2Cursor = Vector2f(250.0f, lfY);
+        lOrigin.SetY(lOrigin.Y() + RenderSerialisers(lpRenderer, lOrigin, &lMin, &lMax));
 
-        const EStreamState leState = mpReplayModule->GetState();
-        const EStreamStage leStage = mpReplayModule->GetStreamStage();
-        if (leState == E_STREAM_STATE_RECORDING && leStage == E_STREAM_STAGE_OPEN)
+        if (mpReplayModule->GetState() == E_STREAM_STATE_RECORDING && mpReplayModule->GetStreamStage() == E_STREAM_STAGE_OPEN)
         {
-            RenderWriteStreamBlocks(lpRender, lv2Cursor, &lv2Min, &lv2Max);
+            RenderWriteStreamBlocks(lpRenderer, lOrigin, &lMin, &lMax);
         }
-        else if (leState == E_STREAM_STATE_PLAYING && leStage == E_STREAM_STAGE_OPEN)
+        else if (mpReplayModule->GetState() == E_STREAM_STATE_PLAYING && mpReplayModule->GetStreamStage() == E_STREAM_STAGE_OPEN)
         {
-            RenderReadStreamBlocks(lpRender, lv2Cursor, &lv2Min, &lv2Max);
+            RenderReadStreamBlocks(lpRenderer, lOrigin, &lMin, &lMax);
         }
 
-        *lpv2Min = lv2Min;
-        *lpv2Max = lv2Max;
+        *lpOutMinExtent = lMin;
+        *lpOutMaxExtent = lMax;
     }
-
     // ----------------------------------------------------------------------------
     // RenderTitle @0x8264EA08 -- the window header. Initialises the min/max extents
     // to the cursor, sizes the title box (100 wide, 20 tall), draws the label, and
     // returns the title line height (20).
     // ----------------------------------------------------------------------------
-    f32 DebugComponent::RenderTitle(Debug2DImmediateRender* lpRender, const Vector2f& lrv2Pos,
-                                    Vector2f* lpv2Min, Vector2f* lpv2Max)
+    f32 DebugComponent::RenderTitle(Debug2DImmediateRender* lpRenderer, const Vector2f& lOrigin,
+                                    Vector2f* lpOutMinExtent, Vector2f* lpOutMaxExtent)
     {
-        *lpv2Min = Vector2f(lrv2Pos.X(), lrv2Pos.Y());
-        *lpv2Max = Vector2f(lrv2Pos.X() + 100.0f, lrv2Pos.Y() + KF_LINE_HEIGHT);
+        // Every number is a pooled literal in ARTIST: 100 (0x820049E0), 20 (0x820054CC, also the returned height),
+        // 5 (0x8200426C, the text offset), 12 (0x82013FB0, the title scale); the label colour is the immediate
+        // 0xFF32326E (0x8264EA2C / 0x8264EA3C), i.e. RGBA(110, 50, 50, 255) built here, not the .data static.
+        *lpOutMinExtent = lOrigin;
+        *lpOutMaxExtent = Vector2f(lOrigin.X() + 100.0f, lOrigin.Y() + 20.0f);
 
-        if (lpRender)
+        if (lpRenderer)
         {
-            lpRender->DrawText("Replay Debug Component",
-                               lrv2Pos.X() + KF_WINDOW_PAD, lrv2Pos.Y() + KF_WINDOW_PAD,
-                               KF_TEXT_SCALE, KU_COL_LABEL);
+            // 5.0f = 0x8200426C, 12.0f = 0x82013FB0 (the title scale)
+            lpRenderer->DrawText("Replay Debug Component",
+                                 lOrigin.X() + 5.0f, lOrigin.Y() + 5.0f,
+                                 12.0f, RGBA(110, 50, 50, 255));
         }
-        return KF_LINE_HEIGHT;
+        // 20.0f = 0x820054CC (the title line height, returned in f31)
+        return 20.0f;
     }
-
     // ----------------------------------------------------------------------------
     // RenderStatus @0x8264EAA8 -- "State: <name>" and "Stream Stage: <name>" rows.
     // ----------------------------------------------------------------------------
-    f32 DebugComponent::RenderStatus(Debug2DImmediateRender* lpRender, const Vector2f& lrv2Pos,
-                                     Vector2f* lpv2Min, Vector2f* lpv2Max)
+    f32 DebugComponent::RenderStatus(Debug2DImmediateRender* lpRenderer, const Vector2f& lOrigin,
+                                     Vector2f* lpOutMinExtent, Vector2f* lpOutMaxExtent)
     {
-        // off_82F2A56C state name table ("IDLE"/...), off_82F2A57C stage table ("CLOSED"/...).
-        static const char* const KAC_STATE_NAMES[] =
-            { "IDLE", "RECORDING", "PLAYING", "RESTORING" };
-        static const char* const KAC_STREAM_STAGE_NAMES[E_STREAM_STAGE_COUNT] =
-            { "CLOSED", "OPENING", "OPEN", "HEADER", "CLOSING" };
+        // DWARF BrnReplayDebugComponent.cpp:169..180. The three metrics and the two colours are function-local statics
+        // (.data 0x82F2A63C = 14.0 / 0x82F2A640 = 5.0 / 0x82F2A644 = 12.0; the colours 0x82FFA778 = 0xFF32326E and
+        // 0x82FFA774 = 0xFF323232 behind the guard word 0x82FFA77C, 0x8264EAD0..0x8264EB24).
+        Vector2f lMin(lOrigin);
+        Vector2f lMax;
+        f32 lfXPos;
+        f32 lfYPos;
+        // lfTopY 5.0f = 0x82F2A640, lfYInterval 14.0f = 0x82F2A63C, lfTextSize 12.0f = 0x82F2A644 (.data)
+        static f32 lfTopY = 5.0f;
+        static f32 lfYInterval = 14.0f;
+        static f32 lfTextSize = 12.0f;
+        static RGBA lHeaderColour(110, 50, 50, 255);
+        static RGBA lTextColour(50, 50, 50, 255);
 
-        const f32 lfX = lrv2Pos.X() + KF_WINDOW_PAD;
-        f32       lfY = lrv2Pos.Y() + KF_TEXT_SCALE_SMALL; // flt_82F2A640
+        // 5.0f = 0x8200426C (the pooled literal for X), 70.0f = 0x820051BC (label -> value column), 200.0f = 0x8201A1F0.
+        lfXPos = lOrigin.X() + 5.0f;
+        lfYPos = lOrigin.Y() + lfTopY;
 
-        if (lpRender)
+        if (lpRenderer)
         {
-            lpRender->DrawText("State: ", lfX, lfY, KF_TEXT_SCALE_SMALL, KU_COL_LABEL);
-            lpRender->DrawText(KAC_STATE_NAMES[mpReplayModule->GetState()],
-                               lfX + KF_VALUE_INDENT, lfY, KF_TEXT_SCALE_SMALL, KU_COL_VALUE);
+            lpRenderer->DrawText("State: ", lfXPos, lfYPos, lfTextSize, lHeaderColour);
+            // 70.0f = 0x820051BC
+            lpRenderer->DrawText(KAC_STATE_NAMES[mpReplayModule->GetState()],
+                                 lfXPos + 70.0f, lfYPos, lfTextSize, lTextColour);
         }
 
-        lfY += KF_TEXT_SCALE; // flt_82F2A63C row advance
-        if (lpRender)
+        lfYPos += lfYInterval;
+        if (lpRenderer)
         {
-            lpRender->DrawText("Stream Stage: ", lfX, lfY, KF_TEXT_SCALE_SMALL, KU_COL_LABEL);
-            lpRender->DrawText(KAC_STREAM_STAGE_NAMES[mpReplayModule->GetStreamStage()],
-                               lfX + KF_VALUE_INDENT, lfY, KF_TEXT_SCALE_SMALL, KU_COL_VALUE);
+            lpRenderer->DrawText("Stream Stage: ", lfXPos, lfYPos, lfTextSize, lHeaderColour);
+            // 70.0f = 0x820051BC
+            lpRenderer->DrawText(KAC_STREAM_STAGE_NAMES[mpReplayModule->GetStreamStage()],
+                                 lfXPos + 70.0f, lfYPos, lfTextSize, lTextColour);
         }
 
-        // Grow the window extents to cover this section (min/max clamp).
-        const f32 lfBottom = lfY + KF_TEXT_SCALE + KF_TEXT_SCALE_SMALL;
-        if (lpv2Min)
-            *lpv2Min = Vector2f(lrv2Pos.X() < lpv2Min->X() ? lrv2Pos.X() : lpv2Min->X(),
-                               lrv2Pos.Y() < lpv2Min->Y() ? lrv2Pos.Y() : lpv2Min->Y());
-        if (lpv2Max)
+        // 200.0f = 0x8201A1F0, 5.0f = 0x8200426C
+        lMax.Set(lfXPos + 200.0f, lfYPos + lfYInterval + 5.0f);
+        if (lpOutMinExtent)
         {
-            const f32 lfRight = lfX + 200.0f;
-            *lpv2Max = Vector2f(lfRight > lpv2Max->X() ? lfRight : lpv2Max->X(),
-                               lfBottom > lpv2Max->Y() ? lfBottom : lpv2Max->Y());
+            lpOutMinExtent->SetX(rw::math::fpu::Min(lMin.X(), lpOutMinExtent->X()));
+            lpOutMinExtent->SetY(rw::math::fpu::Min(lMin.Y(), lpOutMinExtent->Y()));
         }
-        return lfY + KF_TEXT_SCALE - (lrv2Pos.Y());
+        if (lpOutMaxExtent)
+        {
+            lpOutMaxExtent->SetX(rw::math::fpu::Max(lMax.X(), lpOutMaxExtent->X()));
+            lpOutMaxExtent->SetY(rw::math::fpu::Max(lMax.Y(), lpOutMaxExtent->Y()));
+        }
+        return lfYPos + lfYInterval - lOrigin.Y();
     }
-
     // ----------------------------------------------------------------------------
     // RenderWriteStreamStatus @0x82652BA0 -- write index / stall count + the three
     // usage graphs (slots-used / buffer-used / read).
