@@ -224,8 +224,7 @@ void MomentBystanderSeesAction::Update(f32 /*lfTimeStep*/, Camera::BehaviourMana
 // the zoom re-snap its FOV band continuously.
 void MomentBystanderSeesAction::SetPerceivedDistanceModificationFactor(f32 lfFactor)
 {
-    CGS_ASSERT_AT(mBystander.IsAllocated(), "IsAllocated()", "..\\..\\..\\GameSource\\Director/Camera/BrnBehaviourManager.h", 589);
-
+    // The IsAllocated() assert (BrnBehaviourManager.h:589, ARTIST 0x82219808) is BehaviourHandle::Get's own.
     mBystander.Get()->SetPerceivedDistanceModificationFactor(lfFactor);
 }
 

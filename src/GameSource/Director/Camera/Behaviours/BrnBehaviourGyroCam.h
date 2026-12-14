@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "rw/math/vpu/types.h"                        // rw::math::vpu::Vector3 (SetWorldSpaceNormalizedVectorFromCar)
 #include "rw/math/vpu/vector3_operation.h"            // MagnitudeSquared (the IsSimilar magnitude assert)
+#include "rw/math/fpu/scalar_operation.h"            // rw::math::fpu::IsSimilar (SMALL_FLOAT, 0x82001740)
 #include "GameSource/Director/Camera/Behaviours/Behaviour.h"   // THE canonical Camera::Behaviour base
 #include "GameSource/Director/Camera/BrnCollisionPolicy.h"     // VisibilityCollisionPolicy /
 #define CGS_ARTIST_FILE_BRNBEHAVIOURGYROCAM_H "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourGyroCam.h"
@@ -433,7 +434,7 @@ BehaviourGyroCam::SetWorldSpaceNormalizedVectorFromCar(rw::math::vpu::Vector3 lV
 {
     CGS_ASSERT_AT(!mbIsWorldSpaceVectorSet,
                "Doesn't make sense to set WorldSpaceNormalizedVectorFromCar twice", CGS_ARTIST_FILE_BRNBEHAVIOURGYROCAM_H, 286);
-    CGS_ASSERT_AT(std::fabs(rw::math::vpu::MagnitudeSquared(lVectorFromCar) - 1.0f) <= 1.0e-3f,
+    CGS_ASSERT_AT(rw::math::fpu::IsSimilar(rw::math::vpu::MagnitudeSquared(lVectorFromCar), 1.0f),
                "rw::math::IsSimilar(MagnitudeSquared(lVectorFromCar), 1.0f)", CGS_ARTIST_FILE_BRNBEHAVIOURGYROCAM_H, 287);
 
     mWorldSpaceNormalizedVectorFromCar        = lVectorFromCar;   // stvx128 v127, r30, 0x530

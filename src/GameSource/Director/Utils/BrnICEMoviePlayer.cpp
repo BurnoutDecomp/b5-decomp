@@ -2,7 +2,6 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/Utils/BrnICEMoviePlayer.cpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"        // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"    // CgsCore::SPrintf
-#include "GameShared/GameClasses/Development/Log/CgsLog.h" // CgsDev::Log::gpDebugPrint (boot witness)
 #include "GameSource/Director/BrnDirectorICEWrapper.h"     // BrnDirector::ICEWrapper (PlayMovie / IsPlayingMovie / GetCamera)
 #define CGS_ARTIST_BRNICEMOVIEPLAYER_FILE "..\\..\\..\\GameSource\\Director/Utils/BrnICEMoviePlayer.h"
 // ============================================================================
@@ -29,7 +28,8 @@ namespace BrnDirector
 // Build a take resource id from an (ICE-group, take-index) pair by formatting the
 // group's generated name and hashing it. File-scope free function -- the home does not
 // need to expose it.
-static const CgsResource::ID MakeCGSId(IceMovie::EIceGroup leGroup, u32 luTakeIndex);
+// External linkage: DWARF BrnICEMoviePlayer.cpp:4 prints `extern const ID MakeCGSId(...)`.
+const CgsResource::ID MakeCGSId(IceMovie::EIceGroup leGroup, u32 luTakeIndex);
 
 // ----------------------------------------------------------------------------
 // BrnDirector::MakeCGSId
@@ -38,51 +38,48 @@ static const CgsResource::ID MakeCGSId(IceMovie::EIceGroup leGroup, u32 luTakeIn
 // into a resource id. World-signature takes assert a positive take index; an unknown
 // group asserts. (The 1-based index is the `luTakeIndex + 1` display form.)
 // ----------------------------------------------------------------------------
-static const CgsResource::ID MakeCGSId(IceMovie::EIceGroup leGroup, u32 luTakeIndex)
+const CgsResource::ID MakeCGSId(IceMovie::EIceGroup leGroup, u32 luTakeIndex)
 {
     char lacName[64];
-    const u32 luDisplayIndex = luTakeIndex + 1;
+    // ARTIST 0x821F7A0C forms luTakeIndex + 1 up front (r31) and every group but the world signature
+    // formats it; the world signature formats r31 - 1 (0x821F7ACC) after asserting r31 != 0 (0x821F7AA0).
+    ++luTakeIndex;
 
     switch (leGroup)
     {
     case IceMovie::E_ICE_GROUP_EVENTS_START:
-        CgsCore::SPrintf(lacName, sizeof(lacName), "Events_Start_%i", luDisplayIndex);
+        CgsCore::SPrintf(lacName, sizeof(lacName), "Events_Start_%i", luTakeIndex);
         break;
     case IceMovie::E_ICE_GROUP_EVENTS_END:
-        CgsCore::SPrintf(lacName, sizeof(lacName), "Events_End_%i", luDisplayIndex);
+        CgsCore::SPrintf(lacName, sizeof(lacName), "Events_End_%i", luTakeIndex);
         break;
     case IceMovie::E_ICE_GROUP_WORLD_LANDMARK:
-        CgsCore::SPrintf(lacName, sizeof(lacName), "World_LandMark_%i", luDisplayIndex);
+        CgsCore::SPrintf(lacName, sizeof(lacName), "World_LandMark_%i", luTakeIndex);
         break;
     case IceMovie::E_ICE_GROUP_WORLD_SIGNATURE:
-        CGS_ASSERT_AT(static_cast<s32>(luTakeIndex) != -1, "luTakeIndex > 0", CGS_ARTIST_FILE, 65);
-        // World-signature is the ONE group that formats the RAW 0-based take index, not the
-        // +1 display index: the X360 computes (luTakeIndex + 1) - 1 == luTakeIndex here
-        // (XEX MakeCGSId @0x821F79F8 `v8 - 1`; PS3 DecFIGS @0x4D390 `World_Signature_%i,
-        // luTakeIndex`). All other groups use luDisplayIndex.
-        CgsCore::SPrintf(lacName, sizeof(lacName), "World_Signature_%i", luTakeIndex);
+        CGS_ASSERT_AT(luTakeIndex > 0, "luTakeIndex > 0", CGS_ARTIST_FILE, 65);
+        // World-signature is the ONE group that formats the RAW 0-based take index (PS3 DecFIGS
+        // 0x4D390 formats the caller's luTakeIndex), so the incremented value loses its 1 again.
+        CgsCore::SPrintf(lacName, sizeof(lacName), "World_Signature_%i", luTakeIndex - 1);
         break;
     case IceMovie::E_ICE_GROUP_VEHICLE_CAR:
-        CgsCore::SPrintf(lacName, sizeof(lacName), "Vehicle_Car_%i", luDisplayIndex);
+        CgsCore::SPrintf(lacName, sizeof(lacName), "Vehicle_Car_%i", luTakeIndex);
         break;
     case IceMovie::E_ICE_GROUP_VEHICLE_RIV:
-        CgsCore::SPrintf(lacName, sizeof(lacName), "Vehicle_Rival_%i", luDisplayIndex);
+        CgsCore::SPrintf(lacName, sizeof(lacName), "Vehicle_Rival_%i", luTakeIndex);
         break;
     case IceMovie::E_ICE_GROUP_GENERIC_ALL:
-        CgsCore::SPrintf(lacName, sizeof(lacName), "Generic_All_%i", luDisplayIndex);
+        CgsCore::SPrintf(lacName, sizeof(lacName), "Generic_All_%i", luTakeIndex);
         break;
     default:
         // ARTIST 0x821F7B38: the streamed message "Invalid ICE group: " << the group, cpp line 90.
         CGS_FAIL_STREAM_AT("Invalid ICE group: " << leGroup, CGS_ARTIST_FILE, 90);
-        lacName[0] = '\0';
         break;
     }
 
+    // DWARF CgsResourceID.h:49 ID::Construct(const char*): the hash of the formatted name, stored whole (0x821F7BC0).
     CgsResource::ID lResultId;
-    // The name hasher returns a 32-bit value; widen it (zero-extended) into the id's
-    // 64-bit hash field.
-    const u32 luNameHash = static_cast<u32>(CgsResource::ID::HashString(reinterpret_cast<const u8*>(lacName)));
-    lResultId.SetHash(static_cast<u64>(luNameHash));
+    lResultId.Construct(lacName);
     return lResultId;
 }
 
@@ -96,19 +93,23 @@ static const CgsResource::ID MakeCGSId(IceMovie::EIceGroup leGroup, u32 luTakeIn
 // ----------------------------------------------------------------------------
 const CgsResource::ID IceMovie::GetCgsID() const
 {
-    if (meRefType == E_REF_TYPE_CGSID)
+    // DWARF BrnICEMoviePlayer.cpp:115 lists lCgsID; ARTIST (0x821F7BF0) tests the ref type as an unsigned
+    // 0 / 1 / other (cmplwi 1, blt, beq) and its failure arm returns the result slot unwritten.
+    CgsResource::ID lCgsID;
+    switch (meRefType)
     {
-        return mCgsID;
+    case E_REF_TYPE_CGSID:
+        lCgsID = mCgsID;
+        break;
+    case E_REF_TYPE_GROUP_TAKE:
+        lCgsID = MakeCGSId(meGroup, muTakeIndex);
+        break;
+    default:
+        // ARTIST 0x821F7BFC: the streamed message "Invalid ref type " << the ref type, cpp line 133.
+        CGS_FAIL_STREAM_AT("Invalid ref type " << meRefType, CGS_ARTIST_FILE, 133);
+        break;
     }
-
-    if (meRefType == E_REF_TYPE_GROUP_TAKE)
-    {
-        return MakeCGSId(meGroup, muTakeIndex);
-    }
-
-    // ARTIST 0x821F7BFC: the streamed message "Invalid ref type " << the ref type, cpp line 133.
-    CGS_FAIL_STREAM_AT("Invalid ref type " << meRefType, CGS_ARTIST_FILE, 133);
-    return mCgsID;
+    return lCgsID;
 }
 
 // ---- The three Serialise<S> visitor bodies with their instantiation sets, and the
@@ -129,8 +130,12 @@ const CgsResource::ID IceMovie::GetCgsID() const
 // ----------------------------------------------------------------------------
 void ICEMoviePlaylist::Construct()
 {
+    // DWARF BrnICEMoviePlayer.cpp:210 lists the call sequence: the movie pool's Construct then Clear, the
+    // remove-data pool's Construct, the order array's Construct, the remove-data pool's Clear.
+    mMoviePool.Construct();
     mMoviePool.Clear();
     mMoviePoolIndicies.Construct();
+    mDebugMenuRemoveData.Construct();
     mDebugMenuRemoveData.Clear();
 
     mpDebugComponent = 0;
@@ -193,127 +198,82 @@ s32 ICEMoviePlaylist::GetMovieCount() const
 }
 
 // ----------------------------------------------------------------------------
+// BrnDirector::ICEMoviePlaylist::AddMovie
+//
+// DWARF BrnICEMoviePlayer.cpp:212 / :219 (source :271 for the five-argument form): the checked
+// overload appends at the current count, the other builds the IceMovie and appends it. ARTIST holds
+// no out-of-line copy of either (they are expanded into SharedPlaylists::Construct).
+// ----------------------------------------------------------------------------
+void ICEMoviePlaylist::AddMovie(const IceMovie& lrMovie)
+{
+    InsertMovieBefore(GetMovieCount(), lrMovie);
+}
+
+void ICEMoviePlaylist::AddMovie(IceMovie::EIceGroup leGroup, u32 luTake, bool lbShouldFlash,
+                                VehicleRef::EType leVehicleType, u32 luVehicleIndex)
+{
+    IceMovie lMovie;
+    lMovie.Construct();
+    lMovie.SetMovie(leGroup, luTake);
+    lMovie.SetVehicle(leVehicleType, luVehicleIndex);
+    lMovie.SetShouldFlash(lbShouldFlash);
+    AddMovie(lMovie);
+}
+
+// ----------------------------------------------------------------------------
 // BrnDirector::SharedPlaylists::Construct
 //
-// Construct the five shared playlists (race intro, post race, three pause playlists),
-// then seed each with its fixed list of takes (all referenced as group/take pairs). The
-// take lists differ per playlist; muCurrentPausePlaylist starts at 0.
-//
-// Construct order follows the console: the three pause playlists run as a counted loop,
-// then the race-intro and post-race playlists are constructed individually.
+// Construct the five shared playlists (the three pause playlists as a counted loop, DWARF
+// BrnICEMoviePlayer.cpp:369..371 luLoop, then the race intro and post race playlists), then seed
+// each with its fixed list of takes through AddMovie. muCurrentPausePlaylist starts at 0.
 // ----------------------------------------------------------------------------
 void SharedPlaylists::Construct()
 {
-    for (u32 luPause = 0; luPause < KU_NUM_PAUSE_PLAYLISTS; ++luPause)
+    for (u32 luLoop = 0; luLoop < KU_NUM_PAUSE_PLAYLISTS; ++luLoop)
     {
-        maPausePlaylists[luPause].Construct();
+        maPausePlaylists[luLoop].Construct();
     }
     mRaceIntroPlaylist.Construct();
     mPostRacePlaylist.Construct();
 
-    // Seed table: one row == (playlist, ICE group, take index, vehicle ref type, flash).
-    // Each row appends one movie to the named playlist (insert-before-current-end). The
-    // group/take/vehicle/flash values are the reconstructed per-playlist seed sequence.
-    struct SeedEntry
-    {
-        ICEMoviePlaylist*   mpPlaylist;
-        IceMovie::EIceGroup meGroup;
-        u32                 muTake;
-        VehicleRef::EType   meVehicleType;
-        bool                mbFlash;
-    };
-
-    // Every seeded row uses vehicle ref type 0 (player car); muVehicleIndex is 0
-    // throughout. The only per-row variation is group / take / flash (pause-1 rows fire
-    // the flash hook).
-    const VehicleRef::EType leVeh0 = VehicleRef::E_PLAYER_CAR;
-
-    const SeedEntry laSeeds[] =
-    {
-        // Race-intro playlist (4 entries).
-        { &mRaceIntroPlaylist, IceMovie::E_ICE_GROUP_GENERIC_ALL,  42u, leVeh0, false },
-        { &mRaceIntroPlaylist, IceMovie::E_ICE_GROUP_EVENTS_START, 20u, leVeh0, false },
-        { &mRaceIntroPlaylist, IceMovie::E_ICE_GROUP_GENERIC_ALL,  12u, leVeh0, false },
-        { &mRaceIntroPlaylist, IceMovie::E_ICE_GROUP_GENERIC_ALL,  41u, leVeh0, false },
-
-        // Post-race playlist (4 entries).
-        { &mPostRacePlaylist,  IceMovie::E_ICE_GROUP_GENERIC_ALL,  31u, leVeh0, false },
-        { &mPostRacePlaylist,  IceMovie::E_ICE_GROUP_GENERIC_ALL,  32u, leVeh0, false },
-        { &mPostRacePlaylist,  IceMovie::E_ICE_GROUP_GENERIC_ALL,  27u, leVeh0, false },
-        { &mPostRacePlaylist,  IceMovie::E_ICE_GROUP_GENERIC_ALL,  12u, leVeh0, false },
-
-        // Pause playlist 0 (4 entries).
-        { &maPausePlaylists[0], IceMovie::E_ICE_GROUP_EVENTS_START, 0u, leVeh0, false },
-        { &maPausePlaylists[0], IceMovie::E_ICE_GROUP_EVENTS_START, 2u, leVeh0, false },
-        { &maPausePlaylists[0], IceMovie::E_ICE_GROUP_EVENTS_START, 3u, leVeh0, false },
-        { &maPausePlaylists[0], IceMovie::E_ICE_GROUP_EVENTS_END,   0u, leVeh0, false },
-
-        // Pause playlist 1 (11 entries; each fires the flash hook on start).
-        { &maPausePlaylists[1], IceMovie::E_ICE_GROUP_GENERIC_ALL, 36u, leVeh0, true },
-        { &maPausePlaylists[1], IceMovie::E_ICE_GROUP_GENERIC_ALL,  7u, leVeh0, true },
-        { &maPausePlaylists[1], IceMovie::E_ICE_GROUP_GENERIC_ALL, 19u, leVeh0, true },
-        { &maPausePlaylists[1], IceMovie::E_ICE_GROUP_GENERIC_ALL, 21u, leVeh0, true },
-        { &maPausePlaylists[1], IceMovie::E_ICE_GROUP_GENERIC_ALL, 28u, leVeh0, true },
-        { &maPausePlaylists[1], IceMovie::E_ICE_GROUP_GENERIC_ALL, 32u, leVeh0, true },
-        { &maPausePlaylists[1], IceMovie::E_ICE_GROUP_GENERIC_ALL, 27u, leVeh0, true },
-        { &maPausePlaylists[1], IceMovie::E_ICE_GROUP_GENERIC_ALL, 18u, leVeh0, true },
-        { &maPausePlaylists[1], IceMovie::E_ICE_GROUP_GENERIC_ALL,  3u, leVeh0, true },
-        { &maPausePlaylists[1], IceMovie::E_ICE_GROUP_GENERIC_ALL, 24u, leVeh0, true },
-        { &maPausePlaylists[1], IceMovie::E_ICE_GROUP_GENERIC_ALL, 12u, leVeh0, true },
-
-        // Pause playlist 2 (13 entries).
-        { &maPausePlaylists[2], IceMovie::E_ICE_GROUP_GENERIC_ALL, 43u, leVeh0, false },
-        { &maPausePlaylists[2], IceMovie::E_ICE_GROUP_GENERIC_ALL, 19u, leVeh0, false },
-        { &maPausePlaylists[2], IceMovie::E_ICE_GROUP_GENERIC_ALL, 36u, leVeh0, false },
-        { &maPausePlaylists[2], IceMovie::E_ICE_GROUP_GENERIC_ALL,  7u, leVeh0, false },
-        { &maPausePlaylists[2], IceMovie::E_ICE_GROUP_GENERIC_ALL, 21u, leVeh0, false },
-        { &maPausePlaylists[2], IceMovie::E_ICE_GROUP_GENERIC_ALL, 28u, leVeh0, false },
-        { &maPausePlaylists[2], IceMovie::E_ICE_GROUP_GENERIC_ALL, 32u, leVeh0, false },
-        { &maPausePlaylists[2], IceMovie::E_ICE_GROUP_GENERIC_ALL, 27u, leVeh0, false },
-        { &maPausePlaylists[2], IceMovie::E_ICE_GROUP_GENERIC_ALL, 18u, leVeh0, false },
-        { &maPausePlaylists[2], IceMovie::E_ICE_GROUP_GENERIC_ALL,  3u, leVeh0, false },
-        { &maPausePlaylists[2], IceMovie::E_ICE_GROUP_GENERIC_ALL, 24u, leVeh0, false },
-        { &maPausePlaylists[2], IceMovie::E_ICE_GROUP_GENERIC_ALL, 26u, leVeh0, false },
-        { &maPausePlaylists[2], IceMovie::E_ICE_GROUP_GENERIC_ALL, 12u, leVeh0, false },
-    };
-
-    const u32 luNumSeeds = sizeof(laSeeds) / sizeof(laSeeds[0]);
-    for (u32 luSeed = 0; luSeed < luNumSeeds; ++luSeed)
-    {
-        const SeedEntry& lrSeed = laSeeds[luSeed];
-
-        IceMovie lMovie;
-        lMovie.SetMovie(lrSeed.meGroup, lrSeed.muTake);
-        lMovie.SetStartPosition(0.0f);
-        lMovie.SetVehicle(lrSeed.meVehicleType, 0u);
-        lMovie.SetShouldFlash(lrSeed.mbFlash);
-
-        lrSeed.mpPlaylist->InsertMovieBefore(lrSeed.mpPlaylist->GetMovieCount(), lMovie);
-    }
+    mRaceIntroPlaylist.AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 42u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    mRaceIntroPlaylist.AddMovie(IceMovie::E_ICE_GROUP_EVENTS_START, 20u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    mRaceIntroPlaylist.AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 12u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    mRaceIntroPlaylist.AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 41u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    mPostRacePlaylist.AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 31u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    mPostRacePlaylist.AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 32u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    mPostRacePlaylist.AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 27u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    mPostRacePlaylist.AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 12u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[0].AddMovie(IceMovie::E_ICE_GROUP_EVENTS_START, 0u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[0].AddMovie(IceMovie::E_ICE_GROUP_EVENTS_START, 2u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[0].AddMovie(IceMovie::E_ICE_GROUP_EVENTS_START, 3u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[0].AddMovie(IceMovie::E_ICE_GROUP_EVENTS_END, 0u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[1].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 36u, true, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[1].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 7u, true, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[1].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 19u, true, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[1].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 21u, true, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[1].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 28u, true, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[1].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 32u, true, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[1].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 27u, true, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[1].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 18u, true, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[1].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 3u, true, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[1].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 24u, true, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[1].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 12u, true, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[2].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 43u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[2].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 19u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[2].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 36u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[2].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 7u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[2].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 21u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[2].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 28u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[2].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 32u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[2].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 27u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[2].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 18u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[2].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 3u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[2].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 24u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[2].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 26u, false, VehicleRef::E_PLAYER_CAR, 0u);
+    maPausePlaylists[2].AddMovie(IceMovie::E_ICE_GROUP_GENERIC_ALL, 12u, false, VehicleRef::E_PLAYER_CAR, 0u);
 
     muCurrentPausePlaylist = 0;
-
-    // TEMPORARY p0-wave boot witness -- proves the shared playlists really are seeded now
-    // that this TU is in the link (they were all empty while the scaffold body stood in).
-    // Not console behaviour; remove once the wave is signed off.
-    {
-        static bool sbLoggedOnce = false;
-        if (!sbLoggedOnce)
-        {
-            sbLoggedOnce = true;
-            const s32       liFirstIntroSlot = mRaceIntroPlaylist.mMoviePoolIndicies.GetItem(0);
-            const IceMovie& lrFirstIntro     = mRaceIntroPlaylist.mMoviePool[liFirstIntroSlot];
-            *CgsDev::Log::gpDebugPrint
-                << "[p0-icemovie] SharedPlaylists::Construct raceIntro="
-                << mRaceIntroPlaylist.GetMovieCount()
-                << " postRace=" << mPostRacePlaylist.GetMovieCount()
-                << " pause0=" << maPausePlaylists[0].GetMovieCount()
-                << " pause1=" << maPausePlaylists[1].GetMovieCount()
-                << " pause2=" << maPausePlaylists[2].GetMovieCount()
-                << " firstIntroMovie: group " << static_cast<s32>(lrFirstIntro.meGroup)
-                << " take " << lrFirstIntro.muTakeIndex << "\n";
-        }
-    }
 }
 
 // ----------------------------------------------------------------------------
@@ -346,27 +306,25 @@ void ICEMoviePlayer::Construct()
     mPlaylist.Construct();
     mCamera.Construct();
 
-    mInInterpolator  = Camera::BehaviourHandle<Camera::BehaviourInterpolate>();
-    mOutInterpolator = Camera::BehaviourHandle<Camera::BehaviourInterpolate>();
-    mFromBehaviourHelperIndex = Camera::BehaviourHelperIndex();
-    mToBehaviourHelperIndex   = Camera::BehaviourHelperIndex();
-
-    mpICEWrapper             = 0;
-    mpInterpolateInParams    = 0;
-    mpInterpolateOutParams   = 0;
-    mfInterpolateInDuration  = 0.0f;
-    mfInterpolateOutDuration = 0.0f;
-    mfMaxInterpolateOutOverlapTime = 0.0f;
-    miCurrentMovie = 0;
-
-    mbInterpolateIn        = false;
-    mbInterpolateOutNow    = false;
-    mbHasReachedEnd        = false;
-    mbIsLooping            = false;
+    // DWARF BrnICEMoviePlayer.cpp:426 lists two BehaviourHandle::Construct calls. ARTIST (0x8225F8E8..0x8225F950)
+    // stores nothing to the two helper indices (+0x674 / +0x678) or the three durations (+0x684..+0x68C) and does
+    // not clear mbFirstFrameOfPlaying (+0x6A3): InterpolateFrom / WhenFinishedInterpolateTo set them before use.
+    // The statement order is ARTIST's store order (0x8225F8F8..0x8225F950).
     mbIsPlaying            = false;
+    mbHasReachedEnd        = false;
+    miCurrentMovie         = 0;
+    mInInterpolator.Construct();
+    mOutInterpolator.Construct();
+    mpInterpolateInParams  = 0;
+    mpInterpolateOutParams = 0;
+    mbInterpolateIn        = false;
     mbShouldInterpolateOut = false;
     mbInterpolateOutUpdatesDuringPause = false;
-    mbFirstFrameOfPlaying  = false;
+    mbInterpolateOutNow    = false;
+    meTargetRaceCar        = E_ACTIVE_RACE_CAR_INDEX_0;
+    meTargetVehicleRefType = VehicleRef::E_PLAYER_CAR;
+    mbIsLooping            = false;
+    mpICEWrapper           = 0;
 }
 
 // ----------------------------------------------------------------------------
@@ -651,62 +609,36 @@ const Camera::Camera& ICEMoviePlayer::GetCamera() const
 // not already playing or already interpolating in. Records the helper/params/duration,
 // allocates an in-interpolator, configures its mode/parameters/duration and its A/B
 // camera references (A == the source helper, B == the ICE wrapper's live take), sets it
-// up, and flags the interpolate-in state. Each setup step asserts the handle is still
-// allocated and that Setup() has not yet been called.
+// up, and flags the interpolate-in state.
+//
+// DWARF BrnICEMoviePlayer.cpp:536.. lists the five parameters and no local. The handle's IsAllocated() asserts
+// (BrnBehaviourManager.h:589, ARTIST 0x82263B40..0x82263D0C) are BehaviourHandle::Get's own, and the
+// "Can't setup ... after Setup() has been called" asserts (BrnBehaviourInterpolate.h:304 / :313 / :322) are
+// the Setup* members' own: neither is written here.
 // ----------------------------------------------------------------------------
-void ICEMoviePlayer::InterpolateFrom(Camera::BehaviourManager& lrBehaviourManager,
-                                     Camera::BehaviourHelperIndex lFromHelper,
+void ICEMoviePlayer::InterpolateFrom(Camera::BehaviourManager& lBehaviourController,
+                                     Camera::BehaviourHelperIndex lFromBehaviourHelperIndex,
                                      f32 lfDuration,
-                                     const Camera::BehaviourInterpolate::Parameters* lpParams,
-                                     bool lbUpdatesDuringPause)
+                                     const Camera::BehaviourInterpolate::Parameters* lpInterpolateParams,
+                                     bool lbUpdateDuringPause)
 {
     CGS_ASSERT_AT(!mbIsPlaying, "Asking to interpolate while already playing", CGS_ARTIST_BRNICEMOVIEPLAYER_FILE, 448);
     CGS_ASSERT_AT(!mbInterpolateIn, "Already interpolating in", CGS_ARTIST_BRNICEMOVIEPLAYER_FILE, 449);
 
-    mpInterpolateInParams     = lpParams;
+    mFromBehaviourHelperIndex = lFromBehaviourHelperIndex;
     mfInterpolateInDuration   = lfDuration;
-    mFromBehaviourHelperIndex = lFromHelper;
+    mpInterpolateInParams     = lpInterpolateParams;
 
-    lrBehaviourManager.NewBehaviourInterpolate(mInInterpolator, 0, 0, 1);
-    CGS_ASSERT(mInInterpolator.IsAllocated(), "IsAllocated()");
+    lBehaviourController.NewBehaviourInterpolate(mInInterpolator, 0, 0, 1);
+    lBehaviourController.SetBehaviourUpdatesDuringPause(mInInterpolator, lbUpdateDuringPause);
 
-    lrBehaviourManager.SetBehaviourUpdatesDuringPause(mInInterpolator, lbUpdatesDuringPause);
-
-    CGS_ASSERT(mInInterpolator.IsAllocated(), "IsAllocated()");
-    mInInterpolator.Get()->SetInterpolationMode(lbUpdatesDuringPause ? 2 : 0);
-
-    CGS_ASSERT(mInInterpolator.IsAllocated(), "IsAllocated()");
-    {
-        Camera::BehaviourInterpolate* lpInterpolate = mInInterpolator.Get();
-        lpInterpolate->SetParameters(mpInterpolateInParams);
-    }
-
-    CGS_ASSERT(mInInterpolator.IsAllocated(), "IsAllocated()");
-    {
-        Camera::BehaviourInterpolate* lpInterpolate = mInInterpolator.Get();
-        CGS_ASSERT_AT(!lpInterpolate->HasFinished(), "Can't setup duration after Setup() has been called", CGS_ARTIST_FILE_BRNBEHAVIOURINTERPOLATE, 304);
-        lpInterpolate->SetupDuration(mfInterpolateInDuration);
-    }
-
-    CGS_ASSERT(mInInterpolator.IsAllocated(), "IsAllocated()");
-    {
-        Camera::BehaviourInterpolate* lpInterpolate = mInInterpolator.Get();
-        CGS_ASSERT_AT(!lpInterpolate->HasFinished(), "Can't setup camera A after Setup() has been called", CGS_ARTIST_FILE_BRNBEHAVIOURINTERPOLATE, 313);
-        lpInterpolate->SetupCameraAFromHelper(mFromBehaviourHelperIndex, lrBehaviourManager);
-    }
-
-    CGS_ASSERT(mInInterpolator.IsAllocated(), "IsAllocated()");
-    {
-        Camera::BehaviourInterpolate* lpInterpolate = mInInterpolator.Get();
-        CGS_ASSERT_AT(!lpInterpolate->HasFinished(), "Can't setup camera B after Setup() has been called", CGS_ARTIST_FILE_BRNBEHAVIOURINTERPOLATE, 322);
-        // Camera B is the ICE wrapper's live take camera. (SETTLED 2026-08-01: the old FLAG
-        // here -- "the source passes a pointer to the wrapper" -- was reading the console's
-        // POINTER-returning ICEWrapper::GetCamera, DWARF ICEWrapper.hpp:198; the accessor is
-        // now typed and bodied that way, so the deref is explicit and the FLAG is retired.)
-        lpInterpolate->SetupCameraBFromCamera(*mpICEWrapper->GetCamera());
-    }
-
-    CGS_ASSERT(mInInterpolator.IsAllocated(), "IsAllocated()");
+    mInInterpolator.Get()->SetInterpolationMode(lbUpdateDuringPause ? 2 : 0);
+    mInInterpolator.Get()->SetParameters(mpInterpolateInParams);
+    mInInterpolator.Get()->SetupDuration(mfInterpolateInDuration);
+    // ARTIST 0x82263C8C reads the helper index at +0x678 (mToBehaviourHelperIndex) here, while 0x82263ACC stored
+    // the parameter at +0x674 (mFromBehaviourHelperIndex): the console's own pairing, kept as measured.
+    mInInterpolator.Get()->GetCameraAForSetup().Setup(mToBehaviourHelperIndex, &lBehaviourController);
+    mInInterpolator.Get()->GetCameraBForSetup().Setup(mpICEWrapper);
     mInInterpolator.Get()->Setup();
 
     mbInterpolateIn = true;

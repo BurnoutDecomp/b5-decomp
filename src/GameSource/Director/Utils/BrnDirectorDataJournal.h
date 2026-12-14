@@ -77,9 +77,11 @@ public:
         }
     }
 
-    // The sample i frames back ( [0] newest .. [N-1] oldest ). Asserts the index is live.
+    // The sample i frames back ( [0] newest .. [N-1] oldest ). Asserts the index is live: ARTIST 0x821FBC58 tests
+    // liIndex >= 0 first (header line 208, `li r5,0xd0`) then liIndex < miSize (line 209).
     const T& operator[](int liIndex) const
     {
+        CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_BRNDIRECTORDATAJOURNAL_FILE, 208);
         CGS_ASSERT_AT(liIndex < miSize, "liIndex < miSize", CGS_ARTIST_BRNDIRECTORDATAJOURNAL_FILE, 209);
         return maEntries[(miWriteIndex + liIndex) % N];
     }

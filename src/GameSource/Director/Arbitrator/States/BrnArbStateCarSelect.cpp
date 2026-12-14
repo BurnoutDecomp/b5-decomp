@@ -267,22 +267,15 @@ namespace BrnDirector
             0,
             1);
 
-        CGS_ASSERT(mInterpolater.IsAllocated(), "IsAllocated()");   // BrnBehaviourManager.h:589
-
         // The X360 inlines BehaviourInterpolate::SetParameters here (the params pointer + the
-        // parameters' debug name into the behaviour's own base slot).
+        // parameters' debug name into the behaviour's own base slot); the handle's IsAllocated() assert
+        // (BrnBehaviourManager.h:589, ARTIST 0x82266260 / 0x822662A4) is BehaviourHandle::Get's own.
         mInterpolater.Get()->SetParameters(&mInterpolaterParams);
 
-        CGS_ASSERT(mInterpolater.IsAllocated(), "IsAllocated()");   // BrnBehaviourManager.h:589
-
-        // Setup(from, to, manager, duration): blend the FROM helper's camera into the TO
-        // helper's over lfDuration.
-        mInterpolater.Get()->SetupCameraAFromHelper(lFromBehaviourHelperIndex,
-                                                            *lpBehaviourController);
-        mInterpolater.Get()->SetupCameraBFromHelper(lToBehaviourHelperIndex,
-                                                            *lpBehaviourController);
-        mInterpolater.Get()->SetupDuration(lfDuration);
-        mInterpolater.Get()->Setup();
+        // The combined overload (DWARF BrnBehaviourInterpolate.h:238): blend the FROM helper's camera into
+        // the TO helper's over lfDuration; ARTIST calls it out of line (0x822662DC).
+        mInterpolater.Get()->Setup(lfDuration, lFromBehaviourHelperIndex, lToBehaviourHelperIndex,
+                                   lpBehaviourController);
     }
 
     // ------------------------------------------------------------------------

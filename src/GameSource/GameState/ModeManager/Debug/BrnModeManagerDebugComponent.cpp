@@ -148,10 +148,9 @@ namespace BrnGameState
     }
 
     // Force the current event to finish at the menu-selected finishing position.
-    void ModeManagerDebugComponent::FinshMode(void* lpContext)
+    void ModeManagerDebugComponent::FinshMode(void* lpData)
     {
-        ModeManagerDebugComponent* lpThis = static_cast<ModeManagerDebugComponent*>(lpContext);
-        lpThis->mpModeManager->mbFinishCurrentModeNextUpdate = true;
-        lpThis->mpModeManager->miDebugFinishPosition = lpThis->miFinishPosition;
+        static_cast<ModeManagerDebugComponent*>(lpData)->mpModeManager->FinishCurrentModeNextUpdateWithFinishPosition(
+            static_cast<ModeManagerDebugComponent*>(lpData)->miFinishPosition);
     }
 }

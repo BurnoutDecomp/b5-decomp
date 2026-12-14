@@ -265,8 +265,8 @@ BehaviourInterpolate::GetCameraBForSetup()
 inline void
 BehaviourInterpolate::SetParameters(const Parameters* lpParams)
 {
-    mpParameters           = lpParams;
     mpcDebugParametersName = lpParams->GetDebugName();
+    mpParameters           = lpParams;
 }
 
 // ----------------------------------------------------------------------------

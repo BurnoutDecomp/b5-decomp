@@ -814,17 +814,7 @@ bool ModeManager::IsInPreEvent() const
 // stale finish position into the results record.
 // (De-inlining it HERE rather than at PlayerFinishedMode's call site fixes it for every caller and
 // is idempotent if that call site also spells the -1 out.)
-void ModeManager::FinishCurrentModeNextUpdate()
-{
-    miDebugFinishPosition         = -1;
-    mbFinishCurrentModeNextUpdate = true;
-}
-
-void ModeManager::FinishCurrentModeNextUpdateWithFinishPosition(s32 liFinishPosition)
-{
-    miDebugFinishPosition         = liFinishPosition;
-    mbFinishCurrentModeNextUpdate = true;
-}
+// (FinishCurrentModeNextUpdate and ...WithFinishPosition are header-inline, DWARF BrnModeManager.h:245 / :250: see the class.)
 
 // ============================================================================================
 // 3. THE INJECTED-MANAGER ACCESSORS (this repo's de-inlining of Construct's four stores)

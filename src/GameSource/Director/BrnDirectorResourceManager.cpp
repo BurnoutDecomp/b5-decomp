@@ -129,30 +129,12 @@ namespace
 //     addi r3, r11, 0x2750 ; &mpICEWrapper->mAuthor
 //     bl  ICE::ICEAuthor::FindEditedTakeFromGuid
 //     return result ? result : foundTake
-//
-// ⚠️ [marked deviation] the ICEAuthor overlay is OMITTED, not stubbed away. It is the
-// in-game take editor's "an edit of this take is open, play that instead" override,
-// and ICEAuthor has no instance on this build (BrnDirectorICEWrapper.cpp is unmounted,
-// so the wrapper constructor never builds the ICE manager or its editor), so
-// FindEditedTakeFromGuid would return 0 for every guid and the console would fall
-// straight through to the dictionary take -- which is what this returns. Restoring the
-// two lines is mechanical once BrnDirectorICEWrapper.cpp + ICEAuthorTakeOps.cpp land
-// (DirectorResourceManager::GetKeyAnimFromGuid in BrnDirectorResourceManagerICE.cpp
-// already spells the identical pair).
 // ----------------------------------------------------------------------------
+// PS3 DecFIGS 0x151A8: `lwz this, 4(this); b DirectorResourceManager::GetKeyAnim(ID)`, a forwarder to the manager's
+// GetKeyAnim. ARTIST's unity expands that body here (0x821F6A1C GetICETakeData, 0x821F6A38 FindEditedTakeFromGuid).
 const ICE::ICETakeData* ICEResourceMgr::GetTakeData(CgsResource::ID lId) const
 {
-    const BrnResource::ICEList& lrICEList = mpResourceManager->GetICEList();
-
-    // The console never converts: the id arrives in r4 and is handed to
-    // ICEList::GetICETakeData in the same register (which is why Hex-Rays shows the
-    // call as taking no argument). CgsResource::ID is the 64-bit hash and
-    // DictEntry::DictionaryKey is s64, so the source-level spelling of that identity
-    // is the reinterpretation below. (Measured on the shipped dictionary: every one of
-    // the 549 keys is a zero-extended 32-bit value, e.g. 0x00000000F01FF01D for
-    // Intro_FlyCam_Loop -- so the two widths agree on real data too.)
-    return lrICEList.GetICETakeData(
-        static_cast<CgsContainers::DictEntry::DictionaryKey>(lId.GetHash()));
+    return mpResourceManager->GetKeyAnim(lId);
 }
 
 // @0x821F6A60 -- BrnDirector::ICEResourceMgr::GetTakeData(s32) const
@@ -180,15 +162,10 @@ const ICE::ICETakeData* ICEResourceMgr::GetTakeData(CgsResource::ID lId) const
 // overload above is the dictionary-KEY (name-hash) resolve. With the null body, every
 // assembly-driven take -- the whole authored game-intro reveal is one -- failed its
 // sub-take bind each frame ("lpSubTakeData" x462/run) and froze on its Prepare seek.
-//
-// ⚠️ [marked deviation] the ICEAuthor overlay is OMITTED here for exactly the reason
-// the ID overload above documents: ICEAuthor has no instance on this build, so
-// FindEditedTakeFromGuid would answer null for every guid and the console falls
-// through to the dictionary walk -- which is what this returns. Restore the pair when
-// BrnDirectorICEWrapper.cpp lands.
-const ICE::ICETakeData* ICEResourceMgr::GetTakeData(s32 liTakeIndex) const
+// PS3 DecFIGS 0x151B0: the forwarder to DirectorResourceManager::GetKeyAnimFromGuid.
+const ICE::ICETakeData* ICEResourceMgr::GetTakeData(s32 liGuid) const
 {
-    return mpResourceManager->GetICEList().GetICETakeDataFromGuid(liTakeIndex);
+    return mpResourceManager->GetKeyAnimFromGuid(liGuid);
 }
 
 // ----------------------------------------------------------------------------

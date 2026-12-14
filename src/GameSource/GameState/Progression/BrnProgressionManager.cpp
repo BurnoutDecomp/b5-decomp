@@ -2328,22 +2328,15 @@ const f32 ProgressionManager::KF_PROGRESSION_UNLOCK_RIVAL_DEFORM_AMOUNT = 0.85f;
 // ------------------------------------------------------------------------------------
 bool ProgressionManager::HasEventBeenWonPreviously(u32 luEventId)
 {
-    const s32 liEventCount = static_cast<s32>(mProfile.GetEventCount());
-    if (liEventCount <= 0)
+    // DWARF BrnProgressionManager.cpp:4345 lpEvent: the id lookup is Profile::FindEvent (DWARF
+    // BrnProfile.cpp:380 / :403), expanded here with the unity (ARTIST 0x82366B30..0x82366B80).
+    const ProfileEvent* lpEvent = mProfile.FindEvent(luEventId);
+    // ARTIST lays the miss out first (0x82366B7C bne -> the flag read at 0x82366B88).
+    if (lpEvent == 0)
     {
-        return false;                                  // X360 `ble cr6, loc_82366B80 / li r3,0`
+        return false;
     }
-
-    for (s32 liIndex = 0; liIndex < liEventCount; ++liIndex)
-    {
-        const ProfileEvent* lpcEvent = mProfile.GetEvent(static_cast<u32>(liIndex));
-        if (lpcEvent->GetID() == luEventId)
-        {
-            return lpcEvent->IsFlagSet(ProfileEvent::E_FLAG_RANK_WIN);
-        }
-    }
-
-    return false;                                      // fell off the end -- `li r3,0 / blr`
+    return lpEvent->IsFlagSet(ProfileEvent::E_FLAG_RANK_WIN);
 }
 
 // ------------------------------------------------------------------------------------

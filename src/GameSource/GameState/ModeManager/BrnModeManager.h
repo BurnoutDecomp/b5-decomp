@@ -384,8 +384,20 @@ public:
                                    GameStateModuleIO::GameActionQueue* lpActionQueue);                      // DWARF :724 / X360 0x823440B8
     void HandleOnlineTeamCheckForModeFinished();                                                            // DWARF :727 / X360 0x82328910
     void HandleOnlineBurningHomeRunCheckForModeFinished();                                                  // DWARF :730 / X360 0x82328A70
-    void FinishCurrentModeNextUpdate();                                                                     // DWARF :245
-    void FinishCurrentModeNextUpdateWithFinishPosition(s32 liFinishPosition);                               // DWARF :250
+    // DWARF BrnModeManager.h:245 / :250: header-inline (the .cpp dump holds no body, ARTIST keeps no out-of-line copy and
+    // expands both at their callers). The plain form clears the override position then raises the flag
+    // (PlayerFinishedMode 0x823281D0 / 0x823281D4); the position form raises the flag first
+    // (ModeManagerDebugComponent::FinshMode 0x8231EC24 / 0x8231EC28).
+    void FinishCurrentModeNextUpdate()
+    {
+        miDebugFinishPosition         = -1;
+        mbFinishCurrentModeNextUpdate = true;
+    }
+    void FinishCurrentModeNextUpdateWithFinishPosition(s32 liFinishPosition)
+    {
+        mbFinishCurrentModeNextUpdate = true;
+        miDebugFinishPosition         = liFinishPosition;
+    }
     const BrnTraffic::LightTriggerStartData* GetStartDataForTrafficLight(BrnTraffic::LightTriggerId lTriggerId) const;        // DWARF :566 / X360 0x82327310
 
     // ===============================================================================================

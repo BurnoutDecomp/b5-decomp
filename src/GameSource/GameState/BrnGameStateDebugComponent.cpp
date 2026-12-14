@@ -265,11 +265,13 @@ namespace
     // X360 0x82357910 stores the selected type first, then latches the training state to pending.
     void GameStateDebugComponent::PlayTrainingMessageCallback(void* lpData)
     {
-        GameStateDebugComponent* lpThis = static_cast<GameStateDebugComponent*>(lpData);
-        TrainingManager* lpTrainingManager = lpThis->mpGameStateModule->GetTrainingManager();
-        lpTrainingManager->meCurrentTrainingType =
-            static_cast<BrnProgression::ETrainingType>(lpThis->meTrainingMessage);
-        lpTrainingManager->meTrainingState = E_TRAINING_STATE_PENDING_MESSAGE;
+        // DWARF BrnGameStateDebugComponent.cpp:707 lpDebugComponent. DWARF's GameStateModule declares no
+        // GetTrainingManager: ARTIST re-reads mpGameStateModule for each store into the embedded mTrainingManager
+        // (0x82357930 lwz r11, 0xc(r3) again; stwx +0xB634, +0xB630).
+        GameStateDebugComponent* lpDebugComponent = static_cast<GameStateDebugComponent*>(lpData);
+        lpDebugComponent->mpGameStateModule->mTrainingManager.meCurrentTrainingType =
+            static_cast<BrnProgression::ETrainingType>(lpDebugComponent->meTrainingMessage);
+        lpDebugComponent->mpGameStateModule->mTrainingManager.meTrainingState = E_TRAINING_STATE_PENDING_MESSAGE;
     }
     // X360 0x82357860 compares a full CgsID (PPC ld/cmpld) against the first 66 table words;
     // the 67th word is not a candidate. A miss selects the final display label at row 66.

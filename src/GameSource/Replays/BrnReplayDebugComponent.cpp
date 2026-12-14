@@ -23,6 +23,8 @@
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "BrnCommonTypes.h"   // Vector2 (rw::math::vpu) for DrawLine endpoints
+#include "rw/math/vpu/vector2_operation.h"   // vpu::operator+ (RenderGraph: DrawLine endpoints)
+#include "rw/math/fpu/scalar_operation.h"    // rw::math::fpu::Clamp (RenderGraph)
 
 #include <cstdio>
 #include <cstring>
@@ -32,18 +34,10 @@ namespace BrnReplays
     using CgsDev::RGBA;
     using CgsDev::Debug2DImmediateRender;
 
-    // Build the vpu screen-space point DrawLine takes from an (x,y) pair.
-    static inline Vector2 MakePoint(f32 lfX, f32 lfY)
-    {
-        return Vector2(lfX, lfY);
-    }
-
     // --- recovered overlay palette + layout metrics (de-optimised lazy globals) ---
     // Packed 0xAABBGGRR-style u32 colours read off the X360 lazy-init stores.
     static const RGBA KU_COL_MAIN_BG(0, 64, 41, 0);   // main-window background (flt_82FFA7E0 path: 0x78FFFFFF semi-transp white frame is separate)
     static const RGBA KU_COL_WINDOW_FRAME(255, 255, 255, 120); // RenderHUD frame fill (dword_82FFA7E0)
-    static const RGBA KU_COL_GRAPH_FILL(0, 150, 0, 100); // RenderGraph box fill   (dword_82FFA7C8)
-    static const RGBA KU_COL_GRAPH_LINE(150, 0, 0, 100); // RenderGraph plot line  (dword_82FFA7C4)
     static const RGBA KU_COL_LABEL(110, 50, 50, 255); // status/serialiser label (dword_82FFA778/784/7D4)
     static const RGBA KU_COL_VALUE(50, 50, 50, 255); // status/serialiser value (dword_82FFA774/780/7D0)
 
@@ -419,60 +413,54 @@ namespace BrnReplays
     // RenderGraph @0x8264F728 -- draw the graph's bounding box then plot its ring
     // samples as a line strip, mapping each sample into the box by (value-min)/(max-min).
     //
-    // Re-derived from the X360 asm. Two operands the Hex-Rays draft got wrong:
-    //   * the X-axis denominator is the ring CAPACITY-1 (lwz 0x10C(graph); addi -1 ==
-    //     255), NOT count-1 (0x8264F874/F884).
+    // On DWARF's locals (_compile/BrnReplayUnity.cpp:1467, BrnReplayDebugComponent.cpp:663..693):
+    // lBackColour / lLineColour are function-local statics (guard word 0x82FFA7CC bits 1 / 2, values
+    // 0x64009600 at 0x82FFA7C8 and 0x64000096 at 0x82FFA7C4); lVal0Pos / lVal1Pos are vpu Vector2s
+    // zeroed with SetZero (vspltisw 0, 0x8264F814) whose X and Y are set per segment, and DrawLine
+    // adds the box origin to each (vaddfp128, 0x8264F9B0 / 0x8264F9B8).
+    //   * the X-axis denominator is the ring CAPACITY-1 (lwz 0x10C(graph); addi -1,
+    //     0x8264F874 / 0x8264F884), re-read for every segment;
     //   * each sample is fetched through CgsContainers::RingBuffer<float>::operator[]
-    //     (graph+0x108, idx) which adds the ring head offset and wraps (0x8264F850/
-    //     F864) -- a wrapped ring must read oldest->newest, so a linear mafSamples[i]
-    //     is wrong.
-    // The point math also matches the asm exactly: the per-axis span is (max - 2) with
-    // the box origin (min.x/min.y) added back at the end (the asm adds the min vector
-    // via vaddfp128), and the normalised value t is clamped to [0,1] (two fsel guards).
+    //     (graph+0x108, idx; 0x8264F850 / 0x8264F864), the newer sample (liIndex + 1) first;
+    //   * the normalised value is (value - mfMin) / (mfMax - mfMin) with no zero test (0x8264F8D0)
+    //     and clamped through rw::math::fpu::Clamp (the two fsel pairs, 0x8264F918 / 0x8264F96C).
     // ----------------------------------------------------------------------------
-    f32 DebugComponent::RenderGraph(Debug2DImmediateRender* lpRender, DebugGraph* lpGraph,
-                                    const Vector2f& lrv2Min, const Vector2f& lrv2Max)
+    f32 DebugComponent::RenderGraph(Debug2DImmediateRender* lpRenderer, DebugGraph* lpGraph,
+                                    const Vector2f& lOrigin, const Vector2f& lSize)
     {
-        if (lpRender)
-            // ARTIST 8264F804 passes the second received vector directly as size.
-            lpRender->DrawBox(MakePoint(lrv2Min.X(), lrv2Min.Y()),
-                              MakePoint(lrv2Max.X(), lrv2Max.Y()), KU_COL_GRAPH_FILL);
+        static RGBA lBackColour(0, 150, 0, 100);
+        static RGBA lLineColour(150, 0, 0, 100);
 
-        const s32 liCount = lpGraph->mBuffer.GetLength();    // graph+0x118
-        if (lpRender && liCount > 0)
+        if (lpRenderer)
         {
-            const f32 lfMin   = lpGraph->mfMin;              // graph+0x100
-            const f32 lfRange = lpGraph->mfMax - lpGraph->mfMin; // (graph+0x104) - (graph+0x100)
-            // X-axis denominator == ring capacity - 1 (graph+0x10C - 1), NOT count-1.
-            const f32 lfDenom = static_cast<f32>(lpGraph->mBuffer.GetMaxLength() - 1);
+            lpRenderer->DrawBox(Vector2(lOrigin.X(), lOrigin.Y()), Vector2(lSize.X(), lSize.Y()), lBackColour);
 
-            const f32 lfSpanX = lrv2Max.X() - 2.0f;          // (max.x - 2.0), origin added below
-            const f32 lfSpanY = lrv2Max.Y() - 2.0f;          // (max.y - 2.0)
-
-            // Plot adjacent sample pairs (i, i+1) as line segments, newest at the right.
-            // Each endpoint uses its OWN sample (i -> point at fraction i; i+1 -> i+1).
-            for (s32 liI = liCount - 2; liI >= 0; --liI)
+            if (lpGraph->mBuffer.GetLength() != 0)
             {
-                // Ring read (head-offset + wrap), not a linear sample index.
-                const f32 lfVI   = lpGraph->mBuffer[liI];
-                const f32 lfVI1  = lpGraph->mBuffer[liI + 1];
+                f32 lfVal0;
+                f32 lfVal1;
+                Vector2 lVal0Pos;
+                Vector2 lVal1Pos;
+                lVal0Pos.SetZero();
+                lVal1Pos.SetZero();
 
-                const f32 lfXI  = lrv2Min.X() + (static_cast<f32>(liI)     / lfDenom) * lfSpanX + 1.0f;
-                const f32 lfXI1 = lrv2Min.X() + (static_cast<f32>(liI + 1) / lfDenom) * lfSpanX + 1.0f;
-
-                // Normalise into [0,1] (lower + upper clamp == the two fsel), invert Y.
-                f32 lfTI  = lfRange != 0.0f ? (lfVI  - lfMin) / lfRange : 0.0f;
-                f32 lfTI1 = lfRange != 0.0f ? (lfVI1 - lfMin) / lfRange : 0.0f;
-                if (lfTI  < 0.0f) lfTI  = 0.0f;  if (lfTI  > 1.0f) lfTI  = 1.0f;
-                if (lfTI1 < 0.0f) lfTI1 = 0.0f;  if (lfTI1 > 1.0f) lfTI1 = 1.0f;
-
-                const f32 lfYI  = lrv2Min.Y() + (1.0f - lfTI)  * lfSpanY + 1.0f;
-                const f32 lfYI1 = lrv2Min.Y() + (1.0f - lfTI1) * lfSpanY + 1.0f;
-
-                lpRender->DrawLine(MakePoint(lfXI1, lfYI1), MakePoint(lfXI, lfYI), KU_COL_GRAPH_LINE);
+                // 2.0f = 0x82001D9C, 1.0f = 0x82001C98, 0.0f = 0x82001CC0
+                for (s32 liIndex = lpGraph->mBuffer.GetLength() - 2; liIndex >= 0; --liIndex)
+                {
+                    lfVal0 = lpGraph->mBuffer[liIndex + 1];
+                    lfVal1 = lpGraph->mBuffer[liIndex];
+                    f32 lfVal0Scaled = rw::math::fpu::Clamp((lfVal0 - lpGraph->mfMin) / (lpGraph->mfMax - lpGraph->mfMin), 0.0f, 1.0f);
+                    f32 lfVal1Scaled = rw::math::fpu::Clamp((lfVal1 - lpGraph->mfMin) / (lpGraph->mfMax - lpGraph->mfMin), 0.0f, 1.0f);
+                    lVal0Pos.SetX(static_cast<f32>(liIndex + 1) / static_cast<f32>(lpGraph->mBuffer.GetMaxLength() - 1) * (lSize.X() - 2.0f) + 1.0f);
+                    lVal1Pos.SetX(static_cast<f32>(liIndex) / static_cast<f32>(lpGraph->mBuffer.GetMaxLength() - 1) * (lSize.X() - 2.0f) + 1.0f);
+                    lVal0Pos.SetY((1.0f - lfVal0Scaled) * (lSize.Y() - 2.0f) + 1.0f);
+                    lVal1Pos.SetY((1.0f - lfVal1Scaled) * (lSize.Y() - 2.0f) + 1.0f);
+                    lpRenderer->DrawLine(Vector2(lOrigin.X(), lOrigin.Y()) + lVal0Pos,
+                                         Vector2(lOrigin.X(), lOrigin.Y()) + lVal1Pos, lLineColour);
+                }
             }
         }
-        return lrv2Max.Y();
+        return lSize.Y();
     }
 
     // ----------------------------------------------------------------------------
@@ -788,8 +776,11 @@ namespace BrnReplays
             mpReadGraph->mfMin = 0.0f;
             mpReadGraph->mfMax = 100.0f;   // 0x820049E0
 
-            // PROVISIONAL NAMES lfSecondaryValue / lfTertiaryValue: DWARF lists lfValue only (PS3 reads one value);
-            // ARTIST's second and third result slots (0x54 / 0x58(r1)) are pushed to the other two graphs.
+            // PROVISIONAL NAMES lfSecondaryValue / lfTertiaryValue: DWARF lists lfValue only (PS3 reads one value).
+            // DWARF's callee is DiskWriteStream::GetBufferUsage() returning one float32_t (BrnReplayDiskWriteStream.h:111),
+            // so it shows no record or array of results to take the form from. ARTIST's X360 callee 0x82650BC0 takes
+            // three result addresses (r4 / r5 / r6 = 0x50 / 0x54 / 0x58(r1), storage the call itself requires) and the
+            // second and third are pushed to the other two graphs (Push calls 0x82652ECC / 0x82652EDC / 0x82652EEC): the names stay provisional.
             f32 lfValue;
             f32 lfSecondaryValue;
             f32 lfTertiaryValue;

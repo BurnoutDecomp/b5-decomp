@@ -52,13 +52,15 @@ public:
     // multiple separate instantiation TUs (EntityManager::Prepare instantiates both
     // <SceneManagerEntity,10000> and <VolumeInstance,5048>); an out-of-line body in one .cpp
     // would not be visible to the other TU.
+    // The refill loop is DWARF's one local, `int32_t liI` (CgsObjectPool.h:176, _compile/BrnDirectorUnity.cpp:6399),
+    // indexing the queue; ARTIST's inlined copy in ICEMoviePlaylist::Construct (0x8223BE20, exact with this form)
+    // sets its counter before the queue address, which the pointer-walking form did not.
     void Clear()
     {
         mObjectsAllocated.UnSetAll();
-        TIndex* lpSlot = maiObjectFreeQueue;
-        for (s32 liSlot = N - 1; liSlot > -1; --liSlot)
+        for (s32 liI = 0; liI < N; ++liI)
         {
-            *lpSlot++ = static_cast<TIndex>(liSlot);
+            maiObjectFreeQueue[liI] = static_cast<TIndex>(N - 1 - liI);
         }
         miNumObjectsFree = N;
     }
