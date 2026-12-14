@@ -136,6 +136,14 @@ namespace fpu
 
     // scalar.h:289-297 -- Sqrt<float> is the XDK __fsqrts intrinsic (one fsqrts; e.g. inlined by
     // Magnitude in BrnAI::AStar::EuclideanDistance 0x8276E0F8).
+
+    // rwmath 1.02.00 fpu/scalar.h:331-333: `Pow<float>` is powf, `Pow<double>` is pow. DWARF names
+    // rw::math::fpu::Pow in BrnDirector::Camera::Utils::ExponentialLerp (_compile/BrnDirectorUnity.cpp:6319, one call per
+    // arm); ARTIST 0x821F8D08 / 0x821F8D1C call the CRT pow (0x82C09970) with the float base widened in f1 and
+    // the float exponent widened in f2, then `frsp` the result: the XDK's powf.
+    template <class T> inline T Pow(T base, T exponant);
+    template <> inline float Pow<float>(float base, float exponant) { return powf(base, exponant); }
+    template <> inline double Pow<double>(double base, double exponant) { return pow(base, exponant); }
     template <class T> inline T Sqrt(T lValue);
     template <> inline float Sqrt<float>(float lfValue) { return __fsqrts(lfValue); }
 

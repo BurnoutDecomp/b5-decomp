@@ -964,32 +964,26 @@ f32 SineLerp(f32 lfFrom, f32 lfTo, f32 lfParameter)
 // ----------------------------------------------------------------------------
 f32 ExponentialLerp(f32 lfFrom, f32 lfTo, f32 lfParameter)
 {
-    const f64 KD_EXPONENTIAL_BASE = static_cast<f64>(0.8f);  // dbl_820049D8
-    const f32 KF_EXPONENT_SCALE   = 100.0f;                  // flt_820049E0
-    const f32 KF_EXPONENT_BIAS    = 50.0f;                   // flt_82001B04
-    const f32 KF_HALF             = 0.5f;                    // flt_82001DA0
-    const f32 KF_ONE              = 1.0f;                    // flt_82001C98
-
     CGS_ASSERT_AT(lfParameter >= 0.0f && lfParameter <= 1.0f,                 // .cpp:840
                "lfParameter >= 0.0f && lfParameter <= 1.0f", CGS_ARTIST_FILE, 840);
 
-    f32 lfEased;
-    if (lfParameter > KF_HALF)
+    // DWARF CameraUtils.cpp:842 / :844 (the dossier's allowed locals) and the calls _compile/BrnDirectorUnity.cpp:6319
+    // lists: rw::math::fpu::Pow once per arm, then three VecFloat(float) splats into rw::math::vpu::Lerp and
+    // VecFloat::operator float. The lower arm comes first (ARTIST 0x821F8D00 `bgt` to the upper arm).
+    // ARTIST constants: lfBase 0.8f widened to the double at 0x820049D8, 0.5f at 0x82001DA0, 100.0f at 0x820049E0,
+    // 50.0f at 0x82001B04, 1.0f at 0x82001C98.
+    const f32 lfBase = 0.8f;                                           // 0x820049D8
+    f32 lfLerpAmount;
+    if (lfParameter <= 0.5f)                                           // 0x82001DA0
     {
-        const f32 lfExponent = lfParameter * KF_EXPONENT_SCALE - KF_EXPONENT_BIAS;
-        const f32 lfPower    = static_cast<f32>(std::pow(KD_EXPONENTIAL_BASE,
-                                                        static_cast<f64>(lfExponent)));
-        lfEased = KF_ONE - lfPower * KF_HALF;
+        lfLerpAmount = rw::math::fpu::Pow(lfBase, 50.0f - lfParameter * 100.0f) * 0.5f;     // 0x82001B04, 0x820049E0, 0x82001DA0
     }
     else
     {
-        const f32 lfExponent = KF_EXPONENT_BIAS - lfParameter * KF_EXPONENT_SCALE;
-        const f32 lfPower    = static_cast<f32>(std::pow(KD_EXPONENTIAL_BASE,
-                                                        static_cast<f64>(lfExponent)));
-        lfEased = lfPower * KF_HALF;
+        lfLerpAmount = 1.0f - rw::math::fpu::Pow(lfBase, lfParameter * 100.0f - 50.0f) * 0.5f; // 0x82001C98, 0x820049E0, 0x82001B04, 0x82001DA0
     }
 
-    return lfFrom + lfEased * (lfTo - lfFrom);
+    return rw::math::vpu::Lerp(lfFrom, lfTo, lfLerpAmount);
 }
 
 // ----------------------------------------------------------------------------

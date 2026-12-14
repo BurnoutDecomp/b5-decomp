@@ -32,6 +32,20 @@ namespace vpu
         return VecFloat(lfA - lfB);
     }
 
+    // rwmath 1.02.00 vec_float_operation_platform_inline.h:688 `Subtract(VecFloat, const float&)`: the float operand is
+    // splatted into a vector and subtracted with vsubfp. The Xenon splat is the one operator-(VecFloat, const float&)
+    // uses (the PS3 union fill `u.scalarFloat[0..3] = b`): `{ b }` stored with three zero words, lvx128, vspltw 0.
+    // ARTIST BehaviourGyroCam::SetWorldSpaceNormalizedVectorFromCar 0x822067D0 (IsSimilar(MagnitudeSquared, 1.0f)):
+    // stfs 0x82206840, stw 0 x3 0x8220684C..0x82206858, lvx128 0x8220687C, vspltw 0x82206884, vsubfp 0x82206888.
+    inline VecFloat Subtract(VecFloat::InParam a, const float& b)
+    {
+        VectorIntrinsic bVec;
+        { VectorIntrinsic u = { b }; bVec = __vspltw(u, 0); };
+        VectorIntrinsic ret;
+        ret = __vsubfp(a.mV, bVec);
+        return VecFloat(ret);
+    }
+
     inline VecFloat Mult(VecFloat::InParam a, VecFloat::InParam b)
     {
         return VecFloat(__vmulfp(a.mV, b.mV));

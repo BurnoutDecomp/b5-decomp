@@ -406,16 +406,15 @@ BehaviourGyroCam::GetCollisionPolicy()
 //   stb  1,  0x632(r3)             ; mbIsWorldSpaceVectorSet = 1
 //
 // The console computes MagnitudeSquared as a VMX dot product (vmsum3fp128) and the IsSimilar
-// tolerance compare with a vcmpgtfp/vperm pair; the reconstruction folds that to the scalar
-// rw::math::vpu::MagnitudeSquared and an absolute-difference tolerance compare (the rw "IsSimilar"
-// spelling is not yet homed, so the equivalent |x - 1| <= eps form is inlined into the assert).
+// tolerance compare with a vcmpgtfp/vperm pair: rw::math::vpu::MagnitudeSquared(Vector3) and
+// rw::math::vpu::IsSimilar(VecFloat, const float&) (the assert text names rw::math::IsSimilar).
 // ----------------------------------------------------------------------------
 inline void
 BehaviourGyroCam::SetWorldSpaceNormalizedVectorFromCar(rw::math::vpu::Vector3 lVectorFromCar)
 {
     CGS_ASSERT_AT(!mbIsWorldSpaceVectorSet,
                "Doesn't make sense to set WorldSpaceNormalizedVectorFromCar twice", CGS_ARTIST_FILE_BRNBEHAVIOURGYROCAM_H, 286);
-    CGS_ASSERT_AT(rw::math::fpu::IsSimilar(rw::math::vpu::MagnitudeSquared(lVectorFromCar), 1.0f),
+    CGS_ASSERT_AT(rw::math::vpu::IsSimilar(rw::math::vpu::MagnitudeSquared(lVectorFromCar), 1.0f),
                "rw::math::IsSimilar(MagnitudeSquared(lVectorFromCar), 1.0f)", CGS_ARTIST_FILE_BRNBEHAVIOURGYROCAM_H, 287);
 
     mWorldSpaceNormalizedVectorFromCar        = lVectorFromCar;   // stvx128 v127, r30, 0x530

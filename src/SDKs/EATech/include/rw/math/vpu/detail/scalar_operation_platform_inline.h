@@ -95,6 +95,17 @@ namespace vpu
     {
         return IsZero(a - b, tolerance);
     }
+
+    // rwmath 1.02.00 vpu/scalar.h:108 / ps3/ppu/scalar_operation_platform_inline.h:137 `IsSimilar(VecFloat, const float&,
+    // VecFloat)`: IsZero(Subtract(a, b), epsilon). ARTIST BehaviourGyroCam::SetWorldSpaceNormalizedVectorFromCar
+    // 0x822067D0 asserts IsSimilar(MagnitudeSquared(v), 1.0f) (BrnBehaviourGyroCam.h:287): the 1.0f is splatted by
+    // Subtract(VecFloat, const float&) (stfs, three zero words, lvx128 / vspltw, 0x82206840..0x82206884), the
+    // SMALL_FLOAT default (0x82001740) by lvewx / vspltw, then vsubfp, vandc, vcmpgtfp, vperm, stvx128, lwz, cmpwi
+    // (0x82206888..0x822068A8) with the magnitude kept in its register.
+    inline bool IsSimilar(VecFloat::InParam a, const float& b, VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::SMALL_FLOAT))
+    {
+        return IsZero(Subtract(a, b), tolerance);
+    }
 }
 }
 }
