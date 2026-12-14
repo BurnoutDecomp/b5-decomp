@@ -103,7 +103,6 @@ namespace BrnGui
         static const s32 KI_MAX_PULSES      = 4;
 
     public:
-        MainMapRenderer();                                      // @0x827DF3E8
 
         // ---- virtual overrides the GUI CustomRendererManager drives ----
         virtual void   Construct();                             // @0x82446238

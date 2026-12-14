@@ -399,16 +399,16 @@ public:
     // it is defined inline here, same precedent as the pairs above.
     s8   GetCurrentProgressionRank() const     { return mi8CurrentProgressionRank; }
 
-    // ADDITIVE GROW (CrashNavSettings wave, 2026-08-29): the credits-unlock flag at +118036
-    // (mbHasUnlockedCredits, already declared below). Two X360 sites, both inlining the raw
-    // far-member byte through the GuiCache's profile pointer, so there is no standalone
-    // symbol -- same precedent as GetCurrentProgressionRank above:
-    //   CrashNavSettings::HandleControllerInput @0x824D916C -- `stbx r30(1), profile, 0x1CD14`
-    //     when the up/down/left/left/up/down/right/right cheat completes;
+    // The credits-unlock flag at +118036 (mbHasUnlockedCredits, declared below). DWARF names the pair
+    // GetCreditsUnlocked / SetCreditsUnlocked (BrnProfile.h:1180 / :1183, bodies in a header: the
+    // _compile dump defines both with the unit's header-inline members). Two X360 sites inline the raw
+    // far-member byte through the GuiCache's profile pointer, so there is no standalone symbol:
+    //   GuiCache::UnlockCredits (BrnGuiCache.h:1610), reached from CrashNavSettings::HandleControllerInput
+    //     @0x824D916C -- `stbx r30(1), profile, 0x1CD14` when the credits cheat sequence completes;
     //   CrashNavSettings::ShowMenu @0x824BCE28 -- `lbzx r11, profile, 0x1CD14`, which decides
     //     whether the Credits row is selectable.
-    bool HasUnlockedCredits() const            { return mbHasUnlockedCredits; }
-    void SetHasUnlockedCredits(bool lbValue)   { mbHasUnlockedCredits = lbValue; }
+    bool GetCreditsUnlocked() const            { return mbHasUnlockedCredits; }
+    void SetCreditsUnlocked(bool lbUnlocked)   { mbHasUnlockedCredits = lbUnlocked; }
 
     // ADDITIVE GROW: the persisted "car the player is in / where they left it" pair at +80/+88
     // (mSpawnCarId / mSpawnWheelId). The X360 emits no accessor symbols -- ProgressionManager::

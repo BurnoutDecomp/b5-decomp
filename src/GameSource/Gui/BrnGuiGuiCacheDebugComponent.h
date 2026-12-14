@@ -25,7 +25,6 @@ namespace BrnGui
     {
     public:
         // ARTIST827E5D68/6C: derived vtable and actual queue-unconstructed byte only.
-        GuiCacheDebugComponent();
 
         static const s32 KI_NUM_DISPLAY_MODES = 5;
 

@@ -124,7 +124,6 @@ namespace BrnGui
         static const u8  KU_BURNING_ROUTE_ICON_ALPHA         = 100;
 
     public:
-        SatNavRenderer();
 
         // ---- virtual overrides driven by the GUI CustomRendererManager ----
         // ⭐ H3b: Prepare/RecvEvent/GetID previously re-declared with LOCAL signatures

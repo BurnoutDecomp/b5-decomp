@@ -72,7 +72,6 @@ namespace CgsGui
             E_RELEASE_DONE = 4,
         };
 
-        GuiModule();
         virtual void Construct(ViewModule* lpViewModule, bool lbHighDef);
         virtual bool Prepare(GuiModuleConfig& lrConfig);
         bool Release() ;

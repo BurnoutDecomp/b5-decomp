@@ -34,9 +34,7 @@ void TableCell::Construct(const char* lpacName, CgsGui::StateInterface* lpStateI
 // (off_82071868) at this+0 and returns; it leaves the members for Construct/Clear to
 // fill. Because TableCell is polymorphic (virtual Select/Update), the compiler emits the
 // vptr store implicitly, so the C++ body is empty. DWARF attests TableCell() at h:42.
-TableCell::TableCell()
-{
-}
+// TableCell::TableCell is implicit: DWARF BrnTableCell.h:42 lists no declaration line.
 
 // @ 0x82482DD8 -- return the wrapped text field's text. Valid only on a TextField
 // cell: assert a live component (+0x08) then the TEXTFIELD kind (+0x04 == 1), then read

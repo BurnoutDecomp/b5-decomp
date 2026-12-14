@@ -141,7 +141,6 @@ namespace BrnGui
         static const s32 KI_MAX_SELECTABLE_CARS = 128;
 
         // @ 0x82508670 -- the compiler-emitted ctor (vtable installs only).
-        CarSelectVehicle();
 
         // @ 0x824BEBF0 (DWARF cpp:113) -- base Construct, then zero the two file-scope
         // carousel counters, the voice-over flag, the title-ticker latch and both bit arrays.

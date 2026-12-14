@@ -32,7 +32,6 @@ namespace BrnGui
     {
         // @ 0x824F2130 -- installs this class's vtable (off_8207184C) at this+0 (implicit,
         // because the class is polymorphic via the Select() override). Stores nothing else.
-        ColourSelectionItem();
 
         // Overrides Selectable::Select (the sole observable virtual this item adds). Body owned
         // by its own recon pass; declare-only here so the class is polymorphic (vtable install).

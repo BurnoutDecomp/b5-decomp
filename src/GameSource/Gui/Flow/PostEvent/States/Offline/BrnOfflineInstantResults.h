@@ -190,7 +190,6 @@ namespace BrnGui
 
         static const s32 KI_HELPITEMS = 3;                 // DWARF h:259
 
-        InstantResultsState();                             // @0x825006D8
 
         virtual void OnEnter();                            // @0x824C3398 (cpp:265)
         virtual void OnLeave();                            // @0x824C3930 (cpp:399)

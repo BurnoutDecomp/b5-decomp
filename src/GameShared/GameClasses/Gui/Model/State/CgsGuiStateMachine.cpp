@@ -17,15 +17,9 @@
 
 namespace CgsGui
 {
-    // The base ScriptedFsm() ctor (delegated to implicitly) runs ScriptedFsm::Construct (mpCurrentState=0,
-    // mLuaState.Construct, sequence=0); the StateMachine adds an empty table + no interface yet. SetStates/
-    // SetStateInterface populate them. (No standalone X360 export -- the ctor is inlined at the embedding
-    // sites, e.g. inside BrnBaseFlow.)
-    StateMachine::StateMachine()
-    {
-        miNumStates      = 0;
-        mpStateInterface = 0;
-    }
+    // CgsGui::StateMachine::StateMachine is implicit: DWARF CgsGuiStateMachine.h:45 lists no declaration line, and
+    // ARTIST keeps no out-of-line copy. (The base ScriptedFsm() ctor runs ScriptedFsm::Construct; the table and the
+    // interface pointer are set by SetStates / SetStateInterface.)
 
     // SetStateInterface (0x824ECAC0) and GetState (0x827DDDB0) are header-inline (CgsGuiStateMachine.h).
 

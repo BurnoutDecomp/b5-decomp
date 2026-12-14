@@ -76,7 +76,6 @@ namespace BrnGui
         };
 
         // @ 0x824FFF58 -- construct the intro state and its embedded component widgets.
-        Intro();
 
         virtual void Construct(CgsID lId, CgsFsm::ScriptedFsm* lpFsm);   // @0x824B8FE8
         virtual void OnEnter();                                          // @0x824D1488

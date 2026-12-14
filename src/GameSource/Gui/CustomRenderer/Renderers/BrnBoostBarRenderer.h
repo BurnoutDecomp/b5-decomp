@@ -117,7 +117,6 @@ namespace BrnGui
         // X360 ctor @0x827DF4F0: the interpolators construct (sentinel time keys), the thirteen
         // texture Resource slots seed the shared empty-resource sentinel / zero, the six billboard
         // renderers clear their bookkeeping tails, and miBoostBarPM = -1.
-        BoostBarRenderer();
 
         // ---- the CustomRenderComponentInterface virtuals -------------------------------
         virtual void  Construct();                                                  // 0x8245A9A0

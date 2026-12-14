@@ -135,13 +135,11 @@ namespace BrnGui
 GuiDebugComponent* GuiDebugComponent::mspSingletonThis = 0;
 
 // ARTIST827E5D38/40. No module, singleton, display, PFX, base-active or link field reset.
-GuiDebugComponent::GuiDebugComponent()
+// GuiDebugComponent::GuiDebugComponent is implicit: DWARF BrnGuiDebugComponent.h:78 lists no declaration line.
     // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
-{
     // Empty: mInputQueue's own constructor (BaseVariableEventQueue(), DecFIGS CgsVariableEventQueue.h:51) stores
     // the one sentinel byte ARTIST shows (0x827E5D40); the DWARF dump names no MarkUnconstructed, and an explicit
     // call here stored it a second time.
-}
 
 // ARTIST82505488. The original base Construct call is folded to
 // the empty8284CB38 body, so it has no source operation here. In particular,

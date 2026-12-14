@@ -238,9 +238,7 @@ namespace BrnGui
     //  callers (BrnScreenFlow::Prepare @0x82523E50 and OnlineGameRoomPlayerInfo's own ctor
     //  @0x82514F08) depend on changes shape.
     // ================================================================================
-    CrashNavMap::CrashNavMap()
-    {
-    }
+    // CrashNavMap::CrashNavMap is implicit: DWARF BrnCrashNavMap.h:102 lists no declaration line.
 
     // ================================================================================
     //  CrashNavMap::OnLeave  @ 0x824CB440  (vtable slot 1, DWARF cpp:418)

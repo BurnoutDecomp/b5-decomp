@@ -220,10 +220,7 @@ namespace BrnGui
     // ================================================================================
     // No member initialisers: ARTIST's constructor (0x824FFF58) sets the vtables and nothing else (the members
     // are set by Construct / OnEnter).
-    Intro::Intro()
-        : CgsGui::State()
-    {
-    }
+    // Intro::Intro is implicit: DWARF BrnIntro.h:47 lists no declaration line.
 
     // ================================================================================
     // @ 0x824B8FE8

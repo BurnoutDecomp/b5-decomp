@@ -34,9 +34,7 @@ namespace BrnGui
     // 0xC bytes each). All of that is the C++ compiler-generated construction of the
     // by-value maRows[16] member array plus the implicit vptr stores, so the hand-written
     // body is empty; the members are primed by Construct/Clear. (DWARF attests an empty body.)
-    Table::Table()
-    {
-    }
+    // Table::Table is implicit: DWARF BrnTable.h:53 lists no declaration line.
 
     // @0x82483708 -- fetch row liIndex as a TableRow*. The X360 bounds-checks the index
     // with a single UNSIGNED compare (`a2 >= 0x10`, i.e. liIndex outside [0, 16)), firing

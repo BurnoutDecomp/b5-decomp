@@ -91,9 +91,7 @@ namespace BrnGui
     // ---- constructor ---------------------------------------------------------------
     // Vtable establishment only (see the header): the embedded menu / prompt / animation
     // components construct themselves, and no member is seeded here.
-    CrashNavProfile::CrashNavProfile()
-    {
-    }
+    // CrashNavProfile::CrashNavProfile is implicit: DWARF BrnCrashNavProfile.h:47 lists no declaration line.
 
     // ---- Construct -----------------------------------------------------------------
     // The flow's Prepare calls this wider form directly for the CN_PROFILE slot: run the

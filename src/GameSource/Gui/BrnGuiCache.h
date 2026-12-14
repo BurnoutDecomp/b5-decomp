@@ -32,6 +32,7 @@
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"   // CgsNumeric::Random (by value: mRandom)
 #include "GameSource/Gui/Events/BrnGuiEventNetworkGameParams.h"
 #include "GameSource/Gui/Events/BrnGuiEventOnlinePostEvent.h" // BrnGui::GuiEventOnlinePostEvent (by value: mOnlinePostEventData)
+#include "GameSource/GameState/Progression/BrnProfile.h" // BrnProgression::Profile (COMPLETE: header-inline UnlockCredits below)
 
 // [friends wave] forward declaration for the +0xB868 branch-mirror friendship
 namespace BrnGui { class FriendsListComponent; }
@@ -987,6 +988,13 @@ namespace BrnGui
         // Declaration-only, same far-member convention.
         BrnProgression::Profile* GetProfile() { return mpProfile; }               // X360 far member @0x405C
 
+        // DWARF h:1004, header-inline: InstantResultsState::OnLeave tests it (ARTIST 0x824C3AE4 `lwz r10,0x4B3C(cache)`).
+        s32 GetNumConsecutiveLosses() const { return miConsecutiveLosses; }
+
+        // DWARF h:1610, header-inline (no .cpp entry in the dumps, no ARTIST copy): sets the profile's credits flag
+        // (Profile::SetCreditsUnlocked, DWARF BrnProfile.h:1183). Defined below, where BrnProgression::Profile is complete.
+        void UnlockCredits();
+
         // ADDITIVE GROW (CrashNavSettings wave, 2026-08-29). The latched autosave-icon
         // flag -- see the member's own note at +0x12F09 for the producer
         // (ProfileManager::ShowAutosaveIcon @0x82511038) and this reader. Every X360 read
@@ -1639,8 +1647,9 @@ namespace BrnGui
         // RecEvent case 322 (GuiEventStopMode) stores the record's +0x04 word here (`lwz r11, 4(rec) ;
         // stw r11, 0x4B3C(this)` @0x82510150), and that word is the bridge's copy of
         // StopModeAction+0x0C == ModeManager::miNumUnsucessfulGameModeAttempts (BrnModeManager_Start
-        // .cpp, SendModeStopMessages). Named after that producer; no reader on this build yet.
-        s32  miNumUnsuccessfulGameModeAttempts;           // +0x4B3C (19260) RecEvent 322 <- GuiEventStopMode+0x04
+        // .cpp, SendModeStopMessages). DWARF h:1655 names the member miConsecutiveLosses (its accessor
+        // GetNumConsecutiveLosses is h:1004); it sits right before meLastDisconnectedError (h:1657) as here.
+        s32  miConsecutiveLosses;                         // +0x4B3C (19260) RecEvent 322 <- GuiEventStopMode+0x04
         // ADDITIVE CARVE (BrnCarSelectMain wave G): the last server-interface error word the
         // disconnect popup shows. DWARF h:1657 `CgsNetwork::EServerInterfaceError
         // meLastDisconnectedError` (order fit: right after miConsecutiveLosses in the DWARF
@@ -2340,6 +2349,13 @@ namespace BrnGui
 
         static void _AssertLayout();
     };
+
+    // DWARF BrnGuiCache.h:1610 (header-inline, no ARTIST copy): the credits flag lives on the profile, set through
+    // its DWARF setter (BrnProfile.h:1183). CrashNavSettings::HandleControllerInput inlines it (ARTIST 0x824D915C).
+    inline void GuiCache::UnlockCredits()
+    {
+        mpProfile->SetCreditsUnlocked(true);
+    }
 
     // Header-inline accessors: ARTIST's asserts name BrnGuiCache.h at these lines, callers in other
     // TUs inline them, and the out-of-line copies are COMDATs in their users' code ranges.

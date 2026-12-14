@@ -47,7 +47,6 @@ namespace BrnGui
     {
     public:
         // ARTIST827E5D5C/64: derived vtable and actual queue-unconstructed byte only.
-        SatNavDebugComponent();
 
         // Bind the GUI module, clear the toggles, seed alpha 90 and the rect from the live
         // sat-nav viewport rect.

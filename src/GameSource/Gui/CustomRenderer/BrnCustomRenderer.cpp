@@ -118,9 +118,7 @@ namespace
 // remaining components' vtables. On the host the sole embedded component is a real member
 // with a real ctor; the array itself is seeded by Construct() (as on console -- the ctor
 // does not write +0x101C).
-CustomRendererManager::CustomRendererManager()
-{
-}
+// CustomRendererManager::CustomRendererManager is implicit: DWARF BrnCustomRenderer.h:64 lists no declaration line.
 
 // ================= Construct @ 0x82444040 =================
 // Chain the base construct, wire the ten component pointers to their subobjects, clear the

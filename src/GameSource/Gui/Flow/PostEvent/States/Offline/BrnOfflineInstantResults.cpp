@@ -272,11 +272,9 @@ namespace BrnGui
     // maCarsToUnlockFromSpecialEvent's count word, +152 its maLiveryTypes count (the DWARF
     // DerivedCarArray). The whole X360 body is inlined member default-construction (one
     // vtable store per embedded component, in address order), which the compiler emits.
-    InstantResultsState::InstantResultsState()
-    {
+    // InstantResultsState::InstantResultsState is implicit: DWARF BrnOfflineInstantResults.h:51 lists no declaration line.
         // +0x22E8 / +0x2310: DerivedCarArray's two Array ctors (implicit).
         // (nothing else: ARTIST 0x825006D8 is member construction only)
-    }
 
     // @0x824B3820 -- return the next active sub-state whose enable flag is raised, scanning
     // forward from meActiveSubState+1; if none is enabled before E_ACTIVE_SUBSTATE_EVENT_COUNT
@@ -693,18 +691,50 @@ namespace BrnGui
         mUnlockedRivalCarComponent.ReleaseResources();
         mUnlockedFreeCarComponent.ReleaseResources();
 
-        if (mpGuiCache != 0 && mLargeIconResource.muId != 0)
+        // ARTIST tests mpGuiCache once (0x824C3A28 `lwz r3,0x21FC(r31) ; beq` to the UnRegisterForEvents call):
+        // the large-icon unload, the licence-win ticker and the suggested-mode scan sit in one block.
+        if (mpGuiCache != 0)
         {
-            mpGuiCache->EnsureResourceIsUnloaded(mLargeIconResource);
-            mLargeIconResource.muId = 0;
-        }
+            if (mLargeIconResource.muId != 0)
+            {
+                mpGuiCache->EnsureResourceIsUnloaded(mLargeIconResource);
+                mLargeIconResource.muId = 0;
+            }
 
-        if (mpGuiCache != 0 && IsWinSequence() && !mResults.mbCountsTowardsProgression)
-        {
-            GuiEventTickerCustomMessage lMessage = {};
-            lMessage.Construct(false, false, true, false);
-            lMessage.AddString("NO_LICENCE_WIN_ACQUIRED", 2);
-            mpStateInterface->OutputGuiEvent(lMessage);
+            if (IsWinSequence() && !mResults.mbCountsTowardsProgression)
+            {
+                GuiEventTickerCustomMessage lTickerMessage;
+                lTickerMessage.Construct(false, false, true, false);
+                lTickerMessage.AddString("NO_LICENCE_WIN_ACQUIRED", 2);
+                mpStateInterface->OutputGuiEvent(lTickerMessage);
+            }
+
+            // DWARF cpp:449 / :455. After two consecutive losses at rank 0 or 1 the original works out the next
+            // offline mode to suggest (skipping the modes 2, 4, 6 and 9) and asserts it is a valid offline mode
+            // (ARTIST 0x824C3AE4..0x824C3BB0: GetNumConsecutiveLosses >= 2 on the cache, miPlayerOldRank <= 1,
+            // GetGameMode < 10, the successor mod 10, then the two asserts at cpp:468 / :469). The result is
+            // not used afterwards on the console either.
+            if (mpGuiCache->GetNumConsecutiveLosses() >= 2 && mResults.miPlayerOldRank <= 1)
+            {
+                BrnGameState::GameStateModuleIO::EGameModeType leCurrentGameMode = mpGuiCache->GetGameMode();
+                if (leCurrentGameMode < BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT)
+                {
+                    int32_t liSuggestedGameMode =
+                        (leCurrentGameMode + 1) % BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT;
+                    while (liSuggestedGameMode == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME
+                        || liSuggestedGameMode == BrnGameState::GameStateModuleIO::E_MODE_PURSUIT
+                        || liSuggestedGameMode == BrnGameState::GameStateModuleIO::E_MODE_ELIMINATOR
+                        || liSuggestedGameMode == BrnGameState::GameStateModuleIO::E_MODE_TRAFFIC_ATTACK)
+                    {
+                        liSuggestedGameMode =
+                            (liSuggestedGameMode + 1) % BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT;
+                    }
+                    CGS_ASSERT_AT(liSuggestedGameMode >= 0, "liSuggestedGameMode >= 0", CGS_ARTIST_FILE, 468);
+                    CGS_ASSERT_AT(liSuggestedGameMode < BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT,
+                                  "liSuggestedGameMode < BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT",
+                                  CGS_ARTIST_FILE, 469);
+                }
+            }
         }
 
         mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);

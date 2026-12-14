@@ -190,9 +190,7 @@ namespace BrnGui
     // the committed MenuToggleGroupVarSize<N> and TextSelection ctors carry.
     // (The mRoadPanel carve that used to be the one documented divergence here is gone:
     //  BrnRoadPanel.h now carries its DWARF member run.)
-    CrashNavPanel::CrashNavPanel()
-    {
-    }
+    // CrashNavPanel::CrashNavPanel is implicit: DWARF BrnCrashNavPanel.h:66 lists no declaration line.
 
     // @ 0x82425C60 -- CgsGui::GuiComponent virtual, vtable slot 0.
     void CrashNavPanel::Construct(const char* lpacName, CgsGui::StateInterface* lpStateInterface,

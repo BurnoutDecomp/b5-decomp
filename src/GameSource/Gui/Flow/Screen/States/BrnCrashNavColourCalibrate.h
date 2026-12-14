@@ -77,7 +77,6 @@ namespace BrnGui
         };
 
         // @ 0x82500120 - construct the colour-calibrate state and its embedded widgets.
-        CrashNavColourCalibrate();
 
         virtual void OnEnter();
         virtual void OnLeave();

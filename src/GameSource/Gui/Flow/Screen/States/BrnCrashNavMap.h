@@ -189,7 +189,6 @@ namespace BrnGui
             E_SCREEN_TYPE_COUNT             = 3,
         };
 
-        CrashNavMap();   // compiler-visible default ctor (the pool NewPoolState path)
 
         // ---- lifecycle virtuals (DWARF; bodies are the BrnCrashNavMap.cpp TU) -------
         virtual void Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm);   // @0x824B6660

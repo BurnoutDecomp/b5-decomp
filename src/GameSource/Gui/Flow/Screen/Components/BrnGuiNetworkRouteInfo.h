@@ -62,7 +62,6 @@ namespace BrnGui
         // screens store and compare it directly, so it stays reachable to them.
         static const s32 KI_NUM_COMPONENTS_TO_LOAD;
 
-        GuiNetworkRouteInfo();
 
         // The map type rides as its underlying integer (the composing screens pass the
         // literal); it is handed to the embedded map component as its GuiEventRenderMainMap

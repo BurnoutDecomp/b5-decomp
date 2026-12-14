@@ -11,9 +11,7 @@ namespace CgsGui
 {
     // ARTIST827E4F10 constructs the real base and the two embedded owners. C++
     // performs their construction and vptr installation without console offsets.
-    ModelModule::ModelModule()
-    {
-    }
+    // ModelModule::ModelModule is implicit: DWARF CgsModelModule.h:54 lists no declaration line.
 #define CGS_ARTIST_FILE_CPP "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/CgsModelModule.cpp"
     // ARTIST82847760; the bool remains in r4 across the Interpreter call.
     void ModelModule::Construct(bool lbHighDef)

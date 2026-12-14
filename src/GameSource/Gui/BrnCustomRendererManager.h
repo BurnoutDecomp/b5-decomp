@@ -101,7 +101,6 @@ public:
 
     // ctor @0x827E20A8 -- installs the component vtables / constructs the by-value
     // subobjects and seeds the array. Modelled as the C++ ctor it was.
-    CustomRendererManager();
 
     // ---- the reconstructed overrides (BrnCustomRenderer.cpp) ----
     virtual void Construct();                                                   // 0x82444040

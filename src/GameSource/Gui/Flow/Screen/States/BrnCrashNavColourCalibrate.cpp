@@ -241,12 +241,7 @@ namespace BrnGui
     // the two embedded widgets by name reproduces every one of those stores; the scalars
     // are deliberately NOT seeded here, exactly as on the console -- OnEnter writes all
     // six of them before anything reads one.
-    CrashNavColourCalibrate::CrashNavColourCalibrate()
-        : CgsGui::State()         // state vtable + base bookkeeping (X360 +0x000)
-        , mBrightnessToggle()     // X360 +0x038 (and the widgets nested inside it)
-        , mHelpItemAccept()       // X360 +0xEE4 (and its two button icons)
-    {
-    }
+    // CrashNavColourCalibrate::CrashNavColourCalibrate is implicit: DWARF BrnCrashNavColourCalibrate.h:46 lists no declaration line.
 
     // ---- OnEnter @ 0x824B82D0 ------------------------------------------------------
     void CrashNavColourCalibrate::OnEnter()

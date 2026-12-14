@@ -172,7 +172,6 @@ namespace BrnGui
         // reconstruction is an empty body: C++ emits the base/member construction
         // implicitly -- the same reading MenuToggleGroupVarSize's and TextSelection's
         // committed ctors already carry. Body in BrnCrashNavPanel.cpp.
-        CrashNavPanel();
 
         // @ 0x82425C60 (DWARF cpp:85), the CgsGui::GuiComponent virtual at vtable slot 0.
         // CrashNavMap::OnEnter reaches it through the vtable rather than by name:

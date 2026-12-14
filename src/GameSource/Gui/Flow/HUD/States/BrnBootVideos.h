@@ -32,7 +32,6 @@ namespace BrnGui
 
         // No initialisers: ARTIST's pool construction in BrnHudFlow::Prepare (0x8251A620) stores only the
         // vtable into the 72-byte block; OnEnter sets the stage and times.
-        BootVideos() {}
 
         void Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm) ;
         void OnEnter() ;

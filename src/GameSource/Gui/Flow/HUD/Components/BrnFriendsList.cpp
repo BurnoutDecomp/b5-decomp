@@ -1021,31 +1021,47 @@ void FriendsListComponent::Invalidate()
 // the earlier consumer-only member name miCurrentlyActiveSlots.
 void FriendsListComponent::UpdateAllShortcutsEntryData()
 {
+    // Locals are DWARF's (BrnFriendsList.cpp:2741 .. :2761); the option is read through the array at each use.
     BuildShortcutOptions();
     miCurrentlyActiveSlots = 0;
-    s32 first = miCurrentlyHighlightedOption - miCurrentlyHighlightedSlot;
+    s32 liStartFriend = miCurrentlyHighlightedOption - miCurrentlyHighlightedSlot;
+    s32 liDifferenceToChange;
+    FriendsListEntry::EFriendListEntryState leEntryStatus;
     if (miTotalOptions >= KI_VISIBLE_ROWS)
     {
-        const s32 excess = first - static_cast<s32>(miTotalOptions) + KI_VISIBLE_ROWS;
-        if (excess > 0)
+        liDifferenceToChange = liStartFriend - static_cast<s32>(miTotalOptions) + KI_VISIBLE_ROWS;
+        if (liDifferenceToChange > 0)
         {
-            first -= excess;
-            miCurrentlyHighlightedOption -= static_cast<s8>(excess);
+            liStartFriend -= liDifferenceToChange;
+            miCurrentlyHighlightedOption -= static_cast<s8>(liDifferenceToChange);
         }
     }
-    for (s32 i = 0; i < KI_VISIBLE_ROWS; ++i)
+    for (s32 liScreenEntryIndex = 0; liScreenEntryIndex < KI_VISIBLE_ROWS; ++liScreenEntryIndex)
     {
-        if (i >= static_cast<s32>(miTotalOptions))
-            maEntries[i].Invalidate();
-        else
+        if (liScreenEntryIndex < static_cast<s32>(miTotalOptions))
         {
             ++miCurrentlyActiveSlots;
-            const s32 option = maeAvailableShortcutOptions[first + i];
-            CGS_ASSERT_AT(option != E_SHORTCUT_OPTIONS_COUNT, "Trying to display an invalid option", CGS_ARTIST_FILE, 2768);
-            const bool disabled = !CgsSystem::HardwareInit::IsHardDiskAvailable()
-                               && option >= 2 && option <= 6;
-            SetEntryData(i, KAPC_SHORTCUT_TEXT[option],
-                         disabled ? FriendsListEntry::E_FRIENDLISTENTRYSTATE_DISABLED : FriendsListEntry::E_FRIENDLISTENTRYSTATE_SHORTCUT_BASIC, true);
+            CGS_ASSERT_AT(maeAvailableShortcutOptions[liStartFriend + liScreenEntryIndex] != E_SHORTCUT_OPTIONS_COUNT,
+                          "Trying to display an invalid option", CGS_ARTIST_FILE, 2768);
+            if (!CgsSystem::HardwareInit::IsHardDiskAvailable()
+                && (maeAvailableShortcutOptions[liStartFriend + liScreenEntryIndex] == 2
+                    || maeAvailableShortcutOptions[liStartFriend + liScreenEntryIndex] == 3
+                    || maeAvailableShortcutOptions[liStartFriend + liScreenEntryIndex] == 4
+                    || maeAvailableShortcutOptions[liStartFriend + liScreenEntryIndex] == 5
+                    || maeAvailableShortcutOptions[liStartFriend + liScreenEntryIndex] == 6))
+            {
+                leEntryStatus = FriendsListEntry::E_FRIENDLISTENTRYSTATE_DISABLED;
+            }
+            else
+            {
+                leEntryStatus = FriendsListEntry::E_FRIENDLISTENTRYSTATE_SHORTCUT_BASIC;
+            }
+            SetEntryData(liScreenEntryIndex, KAPC_SHORTCUT_TEXT[maeAvailableShortcutOptions[liStartFriend + liScreenEntryIndex]],
+                         leEntryStatus, true);
+        }
+        else
+        {
+            maEntries[liScreenEntryIndex].Invalidate();
         }
     }
     while (miCurrentlyHighlightedSlot >= miCurrentlyActiveSlots)

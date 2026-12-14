@@ -69,7 +69,6 @@ namespace BrnGui
         // (Construct threads the manager; OnEnter seeds the ladder and the cache). The C++
         // equivalent is therefore the empty body: vtable setup and sub-object construction
         // are the language's job.
-        CrashNavProfile();
 
         // Keep the base (id, fsm) overload visible: the wider overload below would
         // otherwise hide it.

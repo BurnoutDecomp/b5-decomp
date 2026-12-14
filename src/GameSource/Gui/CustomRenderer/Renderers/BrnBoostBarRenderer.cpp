@@ -162,14 +162,7 @@ static const Vector3* const KAPV3_OUTER_BY_TYPE[3] =
 // sentinel object and zero-fills the rest -- the PC rw::Resource's zero state is the same
 // "nothing carved" condition). The one explicit store the members do not cover is the perfmon
 // handle sentinel.
-BoostBarRenderer::BoostBarRenderer()
-    : mChunkGainInterpolator(Interpolator<f32>::NoDataInitTag()),
-      mBoostAmountInterpolator(Interpolator<f32>::NoDataInitTag()),
-      mBoostGainInterpolator(Interpolator<f32>::NoDataInitTag()),
-      mChainedBoostInterpolator(Interpolator<f32>::NoDataInitTag()),
-      mVisibilityInterpolator(Interpolator<f32>::NoDataInitTag())
-{
-}
+// BoostBarRenderer::BoostBarRenderer is implicit: DWARF BrnBoostBarRenderer.h:175 lists no declaration line.
 
 // Faithful port of X360 Construct @0x8245A9A0 (with the PS3 0x401220 export as the member-name
 // map). Base Construct, whole-state reset, the per-type colour arrays seeded from the constants,

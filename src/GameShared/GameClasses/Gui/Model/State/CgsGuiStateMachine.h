@@ -29,7 +29,6 @@ namespace CgsGui
 
     struct StateMachine : public CgsFsm::ScriptedFsm
     {
-        StateMachine();
 
         // The members below are header-inline in DWARF (CgsGuiStateMachine.h:104 / :118 / :133 / :146 / :161 / :175, no
         // .cpp entry), so ARTIST emits them wherever they are used; its asserts name this header.

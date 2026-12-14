@@ -59,9 +59,7 @@ namespace CgsGui
     // ARTIST 0x827E2728 runs only the members' own constructors (the two base-module blocks at +0x10 / +0x118,
     // LanguageManager, the output queue's constructed flag at +0xDDC0, AptRenderHandler); every plain member is
     // seeded by Construct (0x828605A0), so no initialiser list names them.
-    ViewModule::ViewModule()
-    {
-    }
+    // ViewModule::ViewModule is implicit: DWARF CgsGuiViewModule.h:67 lists no declaration line.
 
     // Construct @0x828605A0 -- store order follows the guest body.
     void ViewModule::Construct(const char* lpcName, int liArg2, f32 lfAspectRatio,

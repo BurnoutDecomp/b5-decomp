@@ -179,10 +179,7 @@ namespace
 // On the host the vtable and the four particle-system sub-object constructions are emitted
 // by the compiler, so the body only has to reproduce the POD zero-seeds.
 // ---------------------------------------------------------------------------
-MainMapRenderer::MainMapRenderer()
-{
-
-}
+// MainMapRenderer::MainMapRenderer is implicit: DWARF BrnMainMapRenderer.h:52 lists no declaration line.
 
 // ---------------------------------------------------------------------------
 // @0x82446238 -- Construct. Chains the base, parks the stage machine (release starts DONE

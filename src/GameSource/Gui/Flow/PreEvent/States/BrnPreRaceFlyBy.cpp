@@ -230,10 +230,7 @@ namespace BrnGui
 // mpIconManager, mIconManagerOwnerId, mv2WorldCenterPoint, mbHiddenDueToPause and
 // miPreviousIconCount are all left indeterminate here and seeded by OnEnter
 // (BrnPreRaceFlyBy_wJ_02.cpp). Adding initialisers would be inventing console behaviour.
-    PreRaceFlyByState::PreRaceFlyByState()
-        : CgsGui::State()
-    {
-    }
+    // PreRaceFlyByState::PreRaceFlyByState is implicit: DWARF BrnPreRaceFlyBy.h:57 lists no declaration line.
 
 //
 // IsMapApplicableToGameMode @0x824B3120 (DWARF BrnPreRaceFlyBy.h:331)

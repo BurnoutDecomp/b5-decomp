@@ -120,7 +120,6 @@ namespace BrnGui
         static const s8 KI_MAX_ROWS_PER_TABLE = 16;
 
         // @0x82500F40 -- default-construct the 16 rows; members primed by Construct/Clear.
-        Table();
 
         // @0x82483708 -- &maRows[liIndex] via the base group; asserts 0 <= liIndex < 16.
         // (Declared only in this wave; body not yet homed.)

@@ -161,9 +161,7 @@ const s32 CompletedGame::miNumEventsObserved = 6;
 // vtable pointers is written implicitly by the base ctor chain and the members' own default
 // constructors (mirrors the committed InstantResultsState sibling), so the reconstructed
 // body carries no explicit statements.
-CompletedGame::CompletedGame()
-{
-}
+// CompletedGame::CompletedGame is implicit: DWARF BrnCompletedGame.h:50 lists no declaration line.
 
 // ---- Construct --------------------------------------------------------------------
 // cpp:80 -- Assert the fsm pointer, run the base Construct, then seed every

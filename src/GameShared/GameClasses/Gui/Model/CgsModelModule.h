@@ -37,7 +37,6 @@ namespace CgsGui
             E_RELEASE_DONE = 4,
         };
 
-        ModelModule();
         virtual void Construct(bool lbHighDef);
         virtual bool Prepare(s32 liAptPersistentBundleBank, s32 liAptStreamedBundleBank,
             s32 liFontBundleBank, s32 liFSMBundleBank, s32 liLanguageBundleBank,

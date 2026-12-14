@@ -56,16 +56,14 @@ namespace
 extern bool gBrnScriptedLoadPaused;
 
 // --- MainGameFlowState (abstract base) --------------------------------------------------
-MainGameFlowState::MainGameFlowState() {}
+// MainGameFlowState::MainGameFlowState is implicit: DWARF BrnGameMainFlowStates.h:40 lists no declaration line.
 void MainGameFlowState::OnEnter() {}
 void MainGameFlowState::OnLeave() {}
 void MainGameFlowState::Update() {}
 void MainGameFlowState::Render() {}
 
 // --- LoadingScriptedState ---------------------------------------------------------------
-LoadingScriptedState::LoadingScriptedState()
-{
-}
+// LoadingScriptedState::LoadingScriptedState is implicit: DWARF BrnGameMainFlowStates.h:65 lists no declaration line.
 void LoadingScriptedState::OnEnter() {}
 void LoadingScriptedState::OnLeave() {}
 void LoadingScriptedState::Render()
@@ -879,9 +877,7 @@ bool LoadingScriptedState::LoadSoundModule(BrnResource::GameDataIO::InputBuffer*
 }
 
 // --- MainGameFlowStateInitialLoadingScreen (the boot loading screen) --------------------
-MainGameFlowStateInitialLoadingScreen::MainGameFlowStateInitialLoadingScreen()
-{
-}
+// MainGameFlowStateInitialLoadingScreen::MainGameFlowStateInitialLoadingScreen is implicit: DWARF BrnGameMainFlowStates.h:211 lists no declaration line.
 
 // ARTIST 0x823AA950 parks the scripted load and resets the initial loading state.
 void MainGameFlowStateInitialLoadingScreen::OnEnter()
@@ -1100,7 +1096,7 @@ void MainGameFlowStateInitialLoadingScreen::FinishLoading()
 }
 
 // --- MainGameFlowStateStartScreen (the legal/title screen phase) -------------------------
-MainGameFlowStateStartScreen::MainGameFlowStateStartScreen() {}
+// MainGameFlowStateStartScreen::MainGameFlowStateStartScreen is implicit: DWARF BrnGameMainFlowStates.h:311 lists no declaration line.
 
 // @ 0x823AAB18 -- park the scripted load (the title holds it at START until the player's
 // pre-accept) and request the BF_LEGAL GUI FSM stage (BrnLegalFsm; the X360 writes the
@@ -1150,7 +1146,7 @@ void MainGameFlowStateStartScreen::Render() { LoadingScriptedState::Render(); }
 // The logos themselves are owned by the GUI module's HUD flow (BF_VIDEOS / BrnGui::
 // BootVideos plays the EA/Criterion logos); this state requests the FSM stage and waits
 // for the flow's phase-complete command.
-MainGameFlowStateMarketingScreens::MainGameFlowStateMarketingScreens() {}
+// MainGameFlowStateMarketingScreens::MainGameFlowStateMarketingScreens is implicit: DWARF BrnGameMainFlowStates.h:258 lists no declaration line.
 
 // @ 0x823AAA08 -- park the scripted load (the logos play with the world load held at
 // START) and request the BF_VIDEOS GUI FSM stage (BrnVideoFsm; pending-stage byte = 1).
@@ -1197,7 +1193,7 @@ void MainGameFlowStateMarketingScreens::Render() { LoadingScriptedState::Render(
 // ResumeLoadingWorld clears it (see the note at the top of this file).
 bool gBrnScriptedLoadPaused = false;
 
-MainGameFlowStateCheckDiskSpace::MainGameFlowStateCheckDiskSpace() {}
+// MainGameFlowStateCheckDiskSpace::MainGameFlowStateCheckDiskSpace is implicit: DWARF BrnGameMainFlowStates.h:287 lists no declaration line.
 
 // @ 0x823AAA98 - the same pre-title park triplet the other states run, then stamp the
 // pending-GUI-FSM-stage slot to 4. (No disk/storage query is issued here -- the X360 body
@@ -1227,7 +1223,7 @@ void MainGameFlowStateCheckDiskSpace::OnLeave() {}
 void MainGameFlowStateCheckDiskSpace::Render() { LoadingScriptedState::Render(); }
 
 // --- MainGameFlowStateMemoryCard (the profile / save-device phase) -----------------------
-MainGameFlowStateMemoryCard::MainGameFlowStateMemoryCard() {}
+// MainGameFlowStateMemoryCard::MainGameFlowStateMemoryCard is implicit: DWARF BrnGameMainFlowStates.h:381 lists no declaration line.
 
 // ARTIST 0x823AAC48: unpark loading, set the save/load and video flags, then request BF_PROFILE.
 // An invite that needs no login overrides the pending GUI stage with 5.
@@ -1283,7 +1279,7 @@ void MainGameFlowStateMemoryCard::Update()
 void MainGameFlowStateMemoryCard::Render() { LoadingScriptedState::Render(); }
 
 // --- MainGameFlowStateCompleteLoading (the post-title / compound-load phase) -------------
-MainGameFlowStateCompleteLoading::MainGameFlowStateCompleteLoading() {}
+// MainGameFlowStateCompleteLoading::MainGameFlowStateCompleteLoading is implicit: DWARF BrnGameMainFlowStates.h:351 lists no declaration line.
 
 // ARTIST 0x823AABD0: unpark loading, request BF_COMPLOAD, mark the video phase,
 // then reset the collision preparation latch.
@@ -1339,7 +1335,7 @@ void MainGameFlowStateCompleteLoading::Render()
     LoadingScriptedState::Render();
 }
 
-MainGameFlowStateInGame::MainGameFlowStateInGame() {}
+// MainGameFlowStateInGame::MainGameFlowStateInGame is implicit: DWARF BrnGameMainFlowStates.h:407 lists no declaration line.
 // OnEnter/OnLeave/Update/Render are homed in BrnGameMainFlowInGameState.cpp (the DWARF
 // home for the in-game state's per-frame surface); only the ctor stays with this group.
 

@@ -31,7 +31,6 @@ namespace CgsGui
     class Interpolator
     {
     public:
-        Interpolator() {}
 
         // CgsAptInterpolator.cpp:39; public in the original declaration.
         // Inlined into the channel template at ARTIST 828590E4..82859100.

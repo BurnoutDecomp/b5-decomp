@@ -19,9 +19,7 @@ namespace BrnGui
     // nothing else (the colour pointers / mbIsGradient are left for SetColour / SetGradient to
     // fill in). Because ColourSelectionItem is polymorphic (it overrides Selectable::Select), the
     // compiler emits the vtable store implicitly, so the C++ body is empty.
-    ColourSelectionItem::ColourSelectionItem()
-    {
-    }
+    // ColourSelectionItem::ColourSelectionItem is implicit: DWARF BrnColourSelectionItem.h:43 lists no declaration line.
 
     // @ 0x824E5500
     // Hands back both gradient endpoint colours through the two out-pointers. Asserts each

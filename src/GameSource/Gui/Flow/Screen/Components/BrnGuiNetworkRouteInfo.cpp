@@ -208,9 +208,7 @@ namespace BrnGui
     // ------------------------------------------------------------ ctor
     // Member construction only (the nine animators and text-field pairs, the map component
     // with its map manager, the county outline).
-    GuiNetworkRouteInfo::GuiNetworkRouteInfo()
-    {
-    }
+    // GuiNetworkRouteInfo::GuiNetworkRouteInfo is implicit: DWARF BrnGuiNetworkRouteInfo.h:56 lists no declaration line.
 
     // ------------------------------------------------------------ Construct
     void GuiNetworkRouteInfo::Construct(const char* lpacName, GuiEventRenderMainMap::EMapType leMapType,

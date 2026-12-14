@@ -70,7 +70,6 @@ namespace BrnGui
         // @ 0x82514E58 -- constructs the component set + the embedded map manager.
         // Body: BrnPreRaceFlyBy_wJ_01.cpp (vtable stores only on console, so default
         // member construction is the whole of it).
-        PreRaceFlyByState();
 
         // The three flow virtuals (override the CgsFsm::ScriptedState surface through
         // CgsGui::State). X360: OnEnter @0x824C6498, OnLeave @0x824C68F0, Update @0x824DC540.

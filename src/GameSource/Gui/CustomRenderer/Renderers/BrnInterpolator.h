@@ -44,18 +44,14 @@ public:
     // The -FLT_MAX sentinel an unset time key holds.
     static const f32 KF_UnsetSentinel; // = -3.4028235e38f
 
-    // h:47 -- both time keys unset (the BoostBarRenderer ctor stores the sentinel pair).
+    // h:47 -- both time keys unset; the value pair is left as it is. ARTIST's BoostBarRenderer constructor
+    // (0x827DF4F0, which inlines this DWARF-listed default constructor for each of its five interpolators)
+    // stores only the -FLT_MAX sentinel into the two time keys of each one.
     Interpolator()
-        : mStartValue(T())
-        , mEndValue(T())
-        , mfStartTime(KF_UnsetSentinel)
+        : mfStartTime(KF_UnsetSentinel)
         , mfEndTime(KF_UnsetSentinel)
     {
     }
-
-    struct NoDataInitTag {};
-    explicit Interpolator(NoDataInitTag)
-        : mfStartTime(KF_UnsetSentinel), mfEndTime(KF_UnsetSentinel) {}
 
     // h:54 -- forget the segment (both time keys back to the sentinel).
     void Invalidate()

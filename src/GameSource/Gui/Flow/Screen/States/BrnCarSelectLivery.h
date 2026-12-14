@@ -107,7 +107,6 @@ namespace BrnGui
         };
 
         // @ 0x82508868 -- the compiler-emitted ctor (vtable installs only).
-        CarSelectLivery();
 
         // @ 0x824BEB40 (DWARF cpp:105) -- assert the FSM pointer, then base Construct.
         virtual void Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm);

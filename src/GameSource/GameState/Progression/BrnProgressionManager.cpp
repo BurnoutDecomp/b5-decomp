@@ -4274,7 +4274,7 @@ void ProgressionManager::UnlockToProgressionRankTail(s8 li8Rank)
     mProfile.SetCurrentProgressionRank(mi8ProgressionRank);
     if (static_cast<s32>(mi8ProgressionRank) >= KI_RANK_THAT_UNLOCKS_CREDITS)
     {
-        mProfile.SetHasUnlockedCredits(true);
+        mProfile.SetCreditsUnlocked(true);
     }
 
     // @0x8239E188..0x8239E1BC

@@ -44,7 +44,6 @@ namespace BrnGui
         static const s32 KI_NUM_TOGGLEABLE_RACE_HUD_ITEMS = 22;
 
         // ARTIST827E5D38/40: real derived vtable and queue-unconstructed flag only.
-        GuiDebugComponent();
 
         // ARTIST82505488; real two-phase provider, unselected by the
         // current module which still lacks this contained debug owner.

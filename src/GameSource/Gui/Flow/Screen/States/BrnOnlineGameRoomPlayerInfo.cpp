@@ -4666,9 +4666,7 @@ namespace BrnGui
     }
 
     // ------------------------------------------------------------ ctor
-    OnlineGameRoomPlayerInfo::OnlineGameRoomPlayerInfo()
-    {
-    }
+    // OnlineGameRoomPlayerInfo::OnlineGameRoomPlayerInfo is implicit: DWARF BrnOnlineGameRoomPlayerInfo.h:54 lists no declaration line.
 
     // ------------------------------------------------------------ GetResourcesToLoad
     void OnlineGameRoomPlayerInfo::GetResourcesToLoad(const CgsGui::sResourceTuple** lppResourceTuples,

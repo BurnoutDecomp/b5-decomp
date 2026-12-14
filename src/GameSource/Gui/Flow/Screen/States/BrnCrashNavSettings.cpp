@@ -284,7 +284,7 @@ namespace BrnGui
     void CrashNavSettings::ShowMenu()
     {
         // `lwz r11, 0x1100 ; lwz r11, 0x405C(r11) ; lbzx r11, r11, 0x1CD14 ; stb 0x12A4`
-        mbCreditsUnlockedOnEnter = mpGuiCache->GetProfile()->HasUnlockedCredits();
+        mbCreditsUnlockedOnEnter = mpGuiCache->GetProfile()->GetCreditsUnlocked();
 
         mMenuComponent.SetupMenu(KI_NUM_MENU_ITEMS, true);   // X360 `li r4, 7 ; li r5, 1`
 
@@ -402,10 +402,9 @@ namespace BrnGui
             }
             if (KAI_CREDITS_UNLOCK_SEQUENCE[miCreditsButtonSequenceStage] == KI_CREDITS_SEQUENCE_END)
             {
-                // DWARF's call list names GuiCache::UnlockCredits (BrnGuiCache.h:1610, header-inline); its body is this one
-                // store (ARTIST 0x824D915C..0x824D916C: mpProfile at +0x405C, the byte at +0x1CD14). The member is not declared
-                // on our GuiCache yet: BrnGuiCache.h keeps BrnProgression::Profile incomplete.
-                mpGuiCache->GetProfile()->SetHasUnlockedCredits(true);
+                // DWARF's call list names GuiCache::UnlockCredits (BrnGuiCache.h:1610, header-inline); ARTIST inlines its
+                // one store (0x824D915C..0x824D916C: mpProfile at +0x405C, the byte at +0x1CD14).
+                mpGuiCache->UnlockCredits();
             }
         }
 

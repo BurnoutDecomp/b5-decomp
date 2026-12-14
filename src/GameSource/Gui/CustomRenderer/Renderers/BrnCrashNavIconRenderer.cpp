@@ -171,12 +171,10 @@ const f32 CrashNavIconRenderer::KF_MINI_ICON_TEXTURE_OFFSET = 0.75f;
 // sub-object constructions and the vtable itself, so the body only has to reproduce the
 // two zero-seeds the console's generated ctor performs on POD members.
 // ---------------------------------------------------------------------------
-CrashNavIconRenderer::CrashNavIconRenderer()
-{
+// CrashNavIconRenderer::CrashNavIconRenderer is implicit: DWARF BrnCrashNavIconRenderer.h:97 lists no declaration line.
     // `stw r5(-1), 0x144(r3)` -- the Array<u32,5> count word starts on the KI_UNCONSTRUCTED sentinel; the
     // member's own constructor (Array<T,N>::Array(), DWARF CgsArray.h:52) stores it, so no explicit call is
     // written (it stored the word a second time). Construct() below flips it to 0 before the Appends.
-}
 
 // ---------------------------------------------------------------------------
 // @0x82463520 -- Construct. Chains the base, seeds the whole record, builds the five

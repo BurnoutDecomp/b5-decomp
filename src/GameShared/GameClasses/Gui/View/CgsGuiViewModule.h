@@ -87,9 +87,7 @@ namespace CgsGui
             E_RELEASESTAGE_DONE = 5,
         };
 
-        ViewModule();
         // ARTIST vtable 0x820D0B68 starts the ViewModule-specific slots with Construct.
-        ~ViewModule() {}
 
         // ----------------------------------------------------------------------------
         // Module lifecycle / IO virtuals (vtable order from the DecFIGS DWARF for

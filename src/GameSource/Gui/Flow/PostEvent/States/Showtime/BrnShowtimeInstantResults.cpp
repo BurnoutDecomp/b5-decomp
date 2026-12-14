@@ -577,11 +577,12 @@ namespace BrnGui
             break;
 
         default:
-            // The console streams the offending value into the message buffer. The literal is
-            // the console's own, copy-and-paste artefact and all ("car unlock" on the showtime
+            // The console streams the offending value into the message buffer (DWARF lStrStream, cpp:717; ARTIST
+            // 0x824D6190..0x824D61F0 builds the StrStream and streams `lwz r4,0xA80(r31)`, meSubStateState). The
+            // literal is the console's own, copy-and-paste artefact and all ("car unlock" on the showtime
             // screen) -- transcribed, not corrected.
-            CGS_FAIL_AT(
-                       "Should not be updating car unlock when substate is in state ", CGS_ARTIST_FILE, 717);  // cpp:717
+            CGS_FAIL_STREAM_AT(
+                       "Should not be updating car unlock when substate is in state " << meSubStateState << "\n", CGS_ARTIST_FILE, 717);  // cpp:717
             break;
         }
     }

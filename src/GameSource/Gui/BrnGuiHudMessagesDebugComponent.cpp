@@ -21,10 +21,8 @@ namespace BrnGui
 {
     // Original C++ initialization emits only the derived vtable.
     // No active/next/controller/director/id/group field is initialized here.
-    GuiHudMessagesDebugComponent::GuiHudMessagesDebugComponent()
+    // GuiHudMessagesDebugComponent::GuiHudMessagesDebugComponent is implicit: DWARF BrnGuiHudMessagesDebugComponent.h:47 lists no declaration line.
         // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
-    {
-    }
 
     // ARTIST825187E8..82518804 inlines this actual owner; DecFIGS534114
     // supplies its named declaration/body. The folded base call is empty.

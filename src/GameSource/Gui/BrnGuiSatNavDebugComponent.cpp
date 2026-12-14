@@ -22,11 +22,9 @@
 namespace BrnGui
 {
     // Original C++ initialization writes no module/toggle/status/base data.
-    SatNavDebugComponent::SatNavDebugComponent()
+    // SatNavDebugComponent::SatNavDebugComponent is implicit: DWARF BrnGuiSatNavDebugComponent.h:45 lists no declaration line.
         // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
-    {
         // Empty: mInputQueue's own constructor stores the sentinel byte (ARTIST 0x827E5D64, once).
-    }
 
     // Actual enclosing module Destruct82507720..A4 inlines this derived body.
     void SatNavDebugComponent::Destruct()

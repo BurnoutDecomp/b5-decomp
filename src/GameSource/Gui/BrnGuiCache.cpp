@@ -1228,7 +1228,7 @@ namespace BrnGui
         struct GuiEventStopModePayload
         {
             s32 meGameModeType;                     // +0x00
-            s32 miNumUnsuccessfulGameModeAttempts;  // +0x04
+            s32 miNumConsecutiveLosses;             // +0x04 (DWARF BrnGuiEventTypeDefs.h:662)
             u8  mbTimedOut;                         // +0x08
             u8  mbNoRoundsRemaining;                // +0x09
             u8  mbModeStartedFromRegion;            // +0x0A
@@ -1721,7 +1721,7 @@ namespace BrnGui
                 reinterpret_cast<const GuiEventStopModePayload*>(lpEvent);
 
             mbOnlineEventCompleted            = false;                                        // stb 0, +0x4B5A
-            miNumUnsuccessfulGameModeAttempts = lpStop->miNumUnsuccessfulGameModeAttempts;    // stw, +0x4B3C
+            miConsecutiveLosses               = lpStop->miNumConsecutiveLosses;               // stw, +0x4B3C
             mbEventPreparedForModeStart       = false;                                        // stb 0, +0xA014
 
             // `lbz 0xA(rec) || lbz 8(rec)` -- a region start or a timed-out stop drops the eight

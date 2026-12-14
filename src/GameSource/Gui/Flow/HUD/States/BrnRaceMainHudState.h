@@ -85,7 +85,6 @@ namespace BrnGui
 
         // DWARF BrnRaceMainHudState.h:95 declares RaceMainHudState() with no initialisers: ARTIST
         // 0x82508110 stores only the member and base vtables (OnEnter zeroes the flags and sets the phase).
-        RaceMainHudState() {}
 
         virtual void OnEnter();   // @ 0x82478EF8
         virtual void OnLeave();   // @ 0x82479770

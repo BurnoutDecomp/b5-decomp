@@ -169,7 +169,6 @@ namespace BrnGui
         // named here so the render half can bound its loops without a bare 2.
         static const s32 KI_NUM_STARTFINISH_ICONS             = 2;
 
-        CrashNavIconRenderer();   // @0x827E0B28 (compiler-generated: vtable + sub-objects)
 
         // ---- virtual overrides driven by the GUI CustomRendererManager ----------
         // The signatures MUST stay identical to CgsGui::CustomRenderComponentInterface's;

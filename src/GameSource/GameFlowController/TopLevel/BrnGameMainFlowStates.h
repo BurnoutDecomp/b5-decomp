@@ -62,7 +62,6 @@ namespace BrnGameMainFlowController
 // --- base -------------------------------------------------------------------------------
 struct MainGameFlowState
 {
-    MainGameFlowState();
 
     virtual void OnEnter();   // vtable +0
     virtual void OnLeave();   // vtable +4
@@ -85,7 +84,6 @@ struct LoadingScriptedState : public MainGameFlowState
         E_LOADINGSTATE_NUM = 7,
     };
 
-    LoadingScriptedState();
 
     virtual void OnEnter();
     virtual void OnLeave();
@@ -213,7 +211,6 @@ struct MainGameFlowStateInitialLoadingScreen : public LoadingScriptedState
         E_LOADINGSTAGE_DONE = 9,
     };
 
-    MainGameFlowStateInitialLoadingScreen();
 
     virtual void OnEnter();
     virtual void OnLeave();
@@ -238,7 +235,6 @@ struct MainGameFlowStateStartScreen : public LoadingScriptedState
         E_STARTSCREEN_NUM = 5,
     };
 
-    MainGameFlowStateStartScreen();
 
     virtual void OnEnter();
     virtual void OnLeave();
@@ -251,7 +247,6 @@ private:
 
 struct MainGameFlowStateMarketingScreens : public LoadingScriptedState
 {
-    MainGameFlowStateMarketingScreens();
 
     virtual void OnEnter();
     virtual void OnLeave();
@@ -261,7 +256,6 @@ struct MainGameFlowStateMarketingScreens : public LoadingScriptedState
 
 struct MainGameFlowStateCheckDiskSpace : public LoadingScriptedState
 {
-    MainGameFlowStateCheckDiskSpace();
 
     virtual void OnEnter();
     virtual void OnLeave();
@@ -271,7 +265,6 @@ struct MainGameFlowStateCheckDiskSpace : public LoadingScriptedState
 
 struct MainGameFlowStateMemoryCard : public LoadingScriptedState
 {
-    MainGameFlowStateMemoryCard();
 
     virtual void OnEnter();
     virtual void OnLeave();
@@ -281,7 +274,6 @@ struct MainGameFlowStateMemoryCard : public LoadingScriptedState
 
 struct MainGameFlowStateCompleteLoading : public LoadingScriptedState
 {
-    MainGameFlowStateCompleteLoading();
 
     virtual void OnEnter();
     virtual void OnLeave();
@@ -294,7 +286,6 @@ private:
 
 struct MainGameFlowStateInGame : public MainGameFlowState
 {
-    MainGameFlowStateInGame();
 
     virtual void OnEnter();
     virtual void OnLeave();

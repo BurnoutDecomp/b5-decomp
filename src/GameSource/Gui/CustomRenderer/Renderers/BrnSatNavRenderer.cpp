@@ -156,10 +156,8 @@ f32 SatNavRenderer::KAF_ICON_HALFHEIGHT_WORLDSIZE[2] = { 55.555557f, 55.555557f 
 // C++) and zero-initialises the pointer / resource-descriptor member range (+0x98..+0x120
 // plus the 2-entry maIconResources/state slots at +0x128, stride 0x14), then `blr` -- it does
 // NOT call Construct(); the manager runs the virtual Construct() as a separate pass afterwards.
-SatNavRenderer::SatNavRenderer()
-{
+// SatNavRenderer::SatNavRenderer is implicit: DWARF BrnSatNavRenderer.h:50 lists no declaration line.
     // ARTIST827DD468: the eight Resource members perform the zero stores.
-}
 
 // 0x8245F6C8
 void SatNavRenderer::Construct()

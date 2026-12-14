@@ -51,7 +51,6 @@ namespace BrnGui
         // @0x824F2140 -- install the class vtable at this+0 (off_82071868); the members are
         // primed by Construct / Clear. The polymorphic Select/Update overrides make the
         // compiler emit the vptr store implicitly, so the body is empty (DWARF h:42).
-        TableCell();
 
         // @0x824F87C0-region (BrnTableCell.cpp:46) -- build the cell: name it, wire its
         // state interface, take ownership of the child component and record its kind. The

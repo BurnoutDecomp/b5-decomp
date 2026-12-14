@@ -22,7 +22,6 @@ namespace BrnGui
 
     struct CompletedGame : public CgsGui::State
     {
-        CompletedGame();
 
         // ---- header h:82 ------------------------------------------------------------
         enum ECompletedGameState

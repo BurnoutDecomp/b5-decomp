@@ -153,9 +153,7 @@ namespace BrnGui
     // Every one of those is emitted implicitly in C++ -- by this object's construction, by the
     // CarSelectMain base and by the embedded members' default ctors -- so the body is empty.
     // It stores no field values (Construct / OnEnter do that).
-    CarSelectLivery::CarSelectLivery()
-    {
-    }
+    // CarSelectLivery::CarSelectLivery is implicit: DWARF BrnCarSelectLivery.h:52 lists no declaration line.
 
     // ---- Construct @ 0x824BEB40 ----------------------------------------------------
     void CarSelectLivery::Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm)

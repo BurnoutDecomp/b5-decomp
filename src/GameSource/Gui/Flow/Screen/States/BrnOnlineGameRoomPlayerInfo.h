@@ -132,7 +132,6 @@ namespace BrnGui
 
         static const s32 KI_MAX_PLAYERS = 8;   // icon rows / lobby slots (asserted in ShowPlayerList)
 
-        OnlineGameRoomPlayerInfo();   // DWARF-attested; X360 body is compiler-synthesised
                                       // (the screen-flow pool ctor). Not one of this TU's
                                       // 50 ledger functions -- no definition here.
 

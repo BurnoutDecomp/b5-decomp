@@ -12,9 +12,7 @@ namespace CgsGui
     // ARTIST827E54B0 constructs the real base/Model owner and the stored queue's own
     // constructor clears its constructed flag (the one `stbx` at 0x827E5514): an explicit
     // MarkUnconstructed() repeated that store. Lifecycle state belongs to Construct.
-    GuiModule::GuiModule()
-    {
-    }
+    // GuiModule::GuiModule is implicit: DWARF CgsGuiModule.h:86 lists no declaration line.
 #define CGS_ARTIST_FILE_CGSMODULEUTILS "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleUtils.h"
     // ARTIST82856FA8. The non-null assertion does not gate continuation.
     void GuiModule::Construct(ViewModule* lpViewModule, bool lbHighDef)
