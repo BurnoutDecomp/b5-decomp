@@ -2842,6 +2842,48 @@ u32 cParticleEmitter::SimulateParticlesInBucketGeneral(T lHelper,
     return lNewActiveParticleCount;
 }
 
+
+// ParticleEmitter.cpp:2105 / :2119 / :2133 (DWARF): the three public bucket simulators. Locals lMonitor (:2108 / :2122 / :2136)
+// and lHelper (:2111 / :2125 / :2139). ARTIST expands each into its two callers (EmitterRender 0x82913A10 / 0x82913AE8 / 0x82913BAC,
+// EmitterCubeRender 0x82913DE8 / 0x82913E24 / 0x82913E54): StartMonitor, the kernel call, StopMonitor.
+u32 cParticleEmitter::SimulateMatrixParticlesInBucket(RenderedParticle* laSimulatedParticles,
+                                                      cMatrix* laMatrices,
+                                                      cParticleBucket* lpBucket,
+                                                      const cTime& aTime,
+                                                      const cTime& lCurrentLocatorTime,
+                                                      const cMatrix& lBindingsLocatorMat)
+{
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miSimulateMatrixParticles);
+    MatrixSimulationHelper lHelper(laMatrices);
+    return SimulateParticlesInBucketGeneral(lHelper, laSimulatedParticles, lpBucket, aTime,
+                                            lCurrentLocatorTime, lBindingsLocatorMat);
+}
+
+u32 cParticleEmitter::SimulateVectorParticlesInBucket(RenderedParticle* laSimulatedParticles,
+                                                      cVector* laVectors,
+                                                      cParticleBucket* lpBucket,
+                                                      const cTime& aTime,
+                                                      const cTime& lCurrentLocatorTime,
+                                                      const cMatrix& lBindingsLocatorMat)
+{
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miSimulateVectorParticles);
+    VectorSimulationHelper lHelper(laVectors);
+    return SimulateParticlesInBucketGeneral(lHelper, laSimulatedParticles, lpBucket, aTime,
+                                            lCurrentLocatorTime, lBindingsLocatorMat);
+}
+
+u32 cParticleEmitter::SimulateLocalParticlesInBucket(RenderedParticle* laSimulatedParticles,
+                                                     cMatrix* laMatrices,
+                                                     cParticleBucket* lpBucket,
+                                                     const cTime& aTime,
+                                                     const cTime& lCurrentLocatorTime,
+                                                     const cMatrix& lBindingsLocatorMat)
+{
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miSimulateLocalParticles);
+    LocalSimulationHelper lHelper(laMatrices);
+    return SimulateParticlesInBucketGeneral(lHelper, laSimulatedParticles, lpBucket, aTime,
+                                            lCurrentLocatorTime, lBindingsLocatorMat);
+}
 // Emit the three native helper variants here (ARTIST 0x829120C0 / 0x829123E0 / 0x82912610).
 template u32 cParticleEmitter::SimulateParticlesInBucketGeneral<MatrixSimulationHelper>(
     MatrixSimulationHelper, RenderedParticle*, cParticleBucket*, const cTime&, const cTime&,

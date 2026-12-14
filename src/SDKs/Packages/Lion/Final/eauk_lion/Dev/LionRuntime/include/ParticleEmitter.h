@@ -216,6 +216,30 @@ public:
     // (+0x468..+0x474) off the same pointer.
     const cParticleBehaviour* GetCurrentBehaviour() const { return mpCurrentBehaviour; }
 
+    // DecFIGS ParticleEmitter.h:248 / :251 / :254 -- the three public bucket simulators the render drivers call.
+    // Each is a PerfMonCpuHelper (DWARF ParticleEmitter.cpp:2108 / :2122 / :2136) around its
+    // SimulateParticlesInBucketGeneral<> kernel (below); ARTIST keeps no out-of-line copy of any of them: EmitterRender
+    // (0x829139E0..0x82913BB8) and EmitterCubeRender (0x82913DC0..0x82913E60) expand all three with the monitor's
+    // StartMonitor / StopMonitor around the kernel call.
+    u32 SimulateMatrixParticlesInBucket(RenderedParticle* laSimulatedParticles,
+                                        cMatrix* laMatrices,
+                                        cParticleBucket* lpBucket,
+                                        const cTime& aTime,
+                                        const cTime& lCurrentLocatorTime,
+                                        const cMatrix& lBindingsLocatorMat);
+    u32 SimulateVectorParticlesInBucket(RenderedParticle* laSimulatedParticles,
+                                        cVector* laVectors,
+                                        cParticleBucket* lpBucket,
+                                        const cTime& aTime,
+                                        const cTime& lCurrentLocatorTime,
+                                        const cMatrix& lBindingsLocatorMat);
+    u32 SimulateLocalParticlesInBucket(RenderedParticle* laSimulatedParticles,
+                                       cMatrix* laMatrices,
+                                       cParticleBucket* lpBucket,
+                                       const cTime& aTime,
+                                       const cTime& lCurrentLocatorTime,
+                                       const cMatrix& lBindingsLocatorMat);
+
     // Bind arBindings onto this emitter: store the binding pointer and back-link the
     // binding's emitter (cLionBindings::SetEmitter). ARTIST inlines both stores in
     // cLionParticleEffectManager::BindingsAttach at 0x82914580.

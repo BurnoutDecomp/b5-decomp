@@ -23,6 +23,9 @@
 #include "GameSource/Effects/Particles/LionParticleRender.h"    // BrnParticle::LionParticleRender
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionFog.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/ParticleBehaviour.h"
+#include "SDKs/Packages/Lion/Final/eauk_common/Maths/InlineMathsUtils.h"   // qfmodf / fmin2 (EmitterCubeRender)
+#include "GameSource/Effects/Particles/LionPerfMon.h"                      // gLionPerfMon (EmitterCubeRender's monitors)
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"  // CgsDev::PerfMonCpuHelper
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRenderer.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/shadowingdevice.h"   // shadow::Device
 #include "GameShared/GameClasses/Core/CgsAssert.h"                      // CGS_ASSERT
@@ -34,6 +37,78 @@
 extern D3DDevice* gpD3DDevice;
 #define CGS_ARTIST_PARTICLERENDER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sdks\\packages\\lion\\final\\eauk_lion\\dev\\lionruntime\\Source/ParticleRender/ParticleRender.cpp"
 static const D3DPRIMITIVETYPE KU_PARTICLE_PRIMITIVE_TYPE = D3DPT_QUADLIST;
+
+// ----------------------------------------------------------------------------
+// iParticleRender's members (DWARF ParticleRender.cpp:63 Render(cMatrix), :83 Render(cVector), :93 TextureRegister, and the
+// rest of ParticleRender.h:46 .. :131): forwarding stubs onto the one concrete renderer, as the PS3 build shows
+// (._ZN15iParticleRender15GetVertexStrideERK17cParticleMaterial 0xCB077C is a tail `b` to
+// BrnParticle::LionParticleRender::GetVertexStride, the Render pair 0xCB0A0C / 0xCB0B0C and TextureRegister 0xCB05AC likewise).
+// ARTIST has no out-of-line copy: the unity compile expands each into its callers as a direct `bl` of the concrete function
+// (EmitterCubeRender 0x82913D6C GetVertexStride, 0x829142F0 Render; EmitterRender 0x829139A4 / 0x82913A78; Dispatch).
+// ----------------------------------------------------------------------------
+void iParticleRender::Render(EffectsVertexBufferIterator& lVertexIterator, RenderedParticle* const apParticles,
+                             const cMatrix* const pMatrices, const U32 aParticleCount, const U32 aFirstIndex,
+                             const cParticleEmitter* const apEmitter, const cLionFog* const lpFog,
+                             const cTime& lCurrentLocatorTime)
+{
+    static_cast<BrnParticle::LionParticleRender*>(this)->Render(lVertexIterator, apParticles, pMatrices, aParticleCount,
+                                                                aFirstIndex, apEmitter, lpFog, lCurrentLocatorTime);
+}
+
+void iParticleRender::Render(EffectsVertexBufferIterator& lVertexIterator, RenderedParticle* const apParticles,
+                             const cVector* const pVectors, const U32 aParticleCount, const U32 aFirstIndex,
+                             const cParticleEmitter* const apEmitter, const cLionFog* const lpFog,
+                             const cTime& lCurrentLocatorTime)
+{
+    static_cast<BrnParticle::LionParticleRender*>(this)->Render(lVertexIterator, apParticles, pVectors, aParticleCount,
+                                                                aFirstIndex, apEmitter, lpFog, lCurrentLocatorTime);
+}
+
+void iParticleRender::TextureRegister(cParticleMaterial* apMaterial, char* apTextureName)
+{
+    static_cast<BrnParticle::LionParticleRender*>(this)->TextureRegister(apMaterial, apTextureName);
+}
+
+void iParticleRender::TextureUnRegister(cParticleMaterial* apMaterial)
+{
+    static_cast<BrnParticle::LionParticleRender*>(this)->TextureUnRegister(apMaterial);
+}
+
+void iParticleRender::RenderGroupBeginLite(const cParticleMaterial& arMaterial)
+{
+    static_cast<BrnParticle::LionParticleRender*>(this)->RenderGroupBeginLite(arMaterial);
+}
+
+void iParticleRender::RenderGroupEndLite()
+{
+    static_cast<BrnParticle::LionParticleRender*>(this)->RenderGroupEndLite();
+}
+
+void iParticleRender::BeginRendering(float32_t afA, bool8_t abB, float32_t afC, float32_t afD, float32_t afE,
+                                     float32_t afF, float32_t afG, renderengine::TextureState* apTextureState)
+{
+    static_cast<BrnParticle::LionParticleRender*>(this)->BeginRendering(afA, abB, afC, afD, afE, afF, afG, apTextureState);
+}
+
+void iParticleRender::EndRendering()
+{
+    static_cast<BrnParticle::LionParticleRender*>(this)->EndRendering();
+}
+
+void iParticleRender::RenderGroupBegin(const cParticleMaterial& arMaterial)
+{
+    static_cast<BrnParticle::LionParticleRender*>(this)->RenderGroupBegin(arMaterial);
+}
+
+void iParticleRender::RenderGroupEnd()
+{
+    static_cast<BrnParticle::LionParticleRender*>(this)->RenderGroupEnd();
+}
+
+U32 iParticleRender::GetVertexStride(const cParticleMaterial& arMaterial)
+{
+    return static_cast<BrnParticle::LionParticleRender*>(this)->GetVertexStride(arMaterial);
+}
 
 // ----------------------------------------------------------------------------
 // cParticleRender::Dispatch
@@ -230,6 +305,12 @@ static const f32 KF_EMITTER_CULL_BEHIND   = -8.0f;
 // bytes of cMatrix and 0xE00 bytes of RenderedParticle.
 static const u32 KU_SIMULATION_RUN = 32;
 
+// The fade EmitterCubeRender applies to a particle's alpha by its squared distance from the camera. ARTIST reads it from
+// .data (0x82F357F4 = 0.85f, `lfs f0, 0x57f4(r14)` at 0x829140C4), the file-scope const form D18 describes, not as an
+// inline literal.
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82F357F4
+static const f32 KF_CUBE_EDGE_FADE = 0.85f;
+
 // ------------------------------------------------------------------------------------------------
 // cParticleRender::Render   (the original locals are lMat / lpEmitter)
 //
@@ -390,33 +471,31 @@ void cParticleRender::Render(EffectsVertexBufferLocked& arVertexBuffer,
 // original header declares alongside the cMatrix one), not the cMatrix one. It is the same draw
 // with an adapter in front of it; see LionParticleRender.cpp.
 // ------------------------------------------------------------------------------------------------
-void cParticleRender::EmitterRender(const EffectsVertexBufferLocked& arVertexBuffer,
-                                    const LionBatchArray& arBatchArray,
+void cParticleRender::EmitterRender(EffectsVertexBufferLocked& lVertexBuffer,
+                                    LionBatchArray& lBatchArray,
                                     cParticleEmitter* apEmitter,
-                                    const cTime& arTime)
+                                    const cTime& aTime)
 {
-    const cParticleMaterial& lMaterial = *apEmitter->GetDescriptor()->Material();
-    BrnParticle::LionParticleRender* const lpRenderer =
-        static_cast<BrnParticle::LionParticleRender*>(mpRenderer);
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miEmitterRender);   // :463, ARTIST 0x8291395C `lwz r19, 0x20(r25)`
+    const cParticleMaterial& lMaterial = *apEmitter->GetDescriptor()->Material();   // :466
 
-    lpRenderer->RenderGroupBeginLite(lMaterial);
+    mpRenderer->RenderGroupBeginLite(lMaterial);
 
     // The console passes aTime for BOTH time parameters of the kernels (r7 and r8 are both r30).
-    const cTime& lCurrentLocatorTime = arTime;
+    const cTime& lCurrentLocatorTime = aTime;
     const cMatrix& lBindingsLocatorMat =
-        apEmitter->GetBindings().GetpLocator()->GetMat(arTime);
+        apEmitter->GetBindings().GetpLocator()->GetMat(aTime);
 
     const cLionFog* const lpFog = cLionFog::GetMe();
 
     cParticleBucket* lpBucket = apEmitter->GetBucket();
     if (lpBucket != 0)
     {
-        const u32 luVertexStride = lpRenderer->GetVertexStride(lMaterial);
+        const u32 luVertexStride = mpRenderer->GetVertexStride(lMaterial);
 
         EffectsVertexBufferIterator lVertexIterator;
         LionBatch lBatch;
-        const_cast<EffectsVertexBufferLocked&>(arVertexBuffer)
-            .BeginBatch(lVertexIterator, lBatch, luVertexStride);
+        lVertexBuffer.BeginBatch(lVertexIterator, lBatch, luVertexStride);
 
         if (lpBucket->HasMatrices())
         {
@@ -426,10 +505,10 @@ void cParticleRender::EmitterRender(const EffectsVertexBufferLocked& arVertexBuf
 
             do
             {
-                lTotalNumParticlesSimulated += apEmitter->SimulateParticlesInBucketGeneral(
-                    MatrixSimulationHelper(&lParticleMatrices[lTotalNumParticlesSimulated]),
+                lTotalNumParticlesSimulated += apEmitter->SimulateMatrixParticlesInBucket(
                     &lParticle[lTotalNumParticlesSimulated],
-                    lpBucket, arTime, lCurrentLocatorTime, lBindingsLocatorMat);
+                    &lParticleMatrices[lTotalNumParticlesSimulated],
+                    lpBucket, aTime, lCurrentLocatorTime, lBindingsLocatorMat);
 
                 if ((lTotalNumParticlesSimulated + cParticleBucket::KU_MAX_PARTICLES
                         >= KU_SIMULATION_RUN
@@ -438,9 +517,9 @@ void cParticleRender::EmitterRender(const EffectsVertexBufferLocked& arVertexBuf
                 {
                     if (apEmitter->GetBindings().GetWorldIndex() == 0)
                     {
-                        lpRenderer->Render(lVertexIterator, lParticle, lParticleMatrices,
+                        mpRenderer->Render(lVertexIterator, lParticle, lParticleMatrices,
                                            lTotalNumParticlesSimulated, 0, apEmitter, lpFog,
-                                           arTime);
+                                           aTime);
                     }
                     mParticlesRenderedCount += lTotalNumParticlesSimulated;
                     lTotalNumParticlesSimulated = 0;
@@ -458,10 +537,10 @@ void cParticleRender::EmitterRender(const EffectsVertexBufferLocked& arVertexBuf
 
             do
             {
-                lTotalNumParticlesSimulated += apEmitter->SimulateParticlesInBucketGeneral(
-                    VectorSimulationHelper(&lParticleVectors[lTotalNumParticlesSimulated]),
+                lTotalNumParticlesSimulated += apEmitter->SimulateVectorParticlesInBucket(
                     &lParticle[lTotalNumParticlesSimulated],
-                    lpBucket, arTime, lCurrentLocatorTime, lBindingsLocatorMat);
+                    &lParticleVectors[lTotalNumParticlesSimulated],
+                    lpBucket, aTime, lCurrentLocatorTime, lBindingsLocatorMat);
 
                 if ((lTotalNumParticlesSimulated + cParticleBucket::KU_MAX_PARTICLES
                         >= KU_SIMULATION_RUN
@@ -470,9 +549,9 @@ void cParticleRender::EmitterRender(const EffectsVertexBufferLocked& arVertexBuf
                 {
                     if (apEmitter->GetBindings().GetWorldIndex() == 0)
                     {
-                        lpRenderer->Render(lVertexIterator, lParticle, lParticleVectors,
+                        mpRenderer->Render(lVertexIterator, lParticle, lParticleVectors,
                                            lTotalNumParticlesSimulated, 0, apEmitter, lpFog,
-                                           arTime);
+                                           aTime);
                     }
                     mParticlesRenderedCount += lTotalNumParticlesSimulated;
                     lTotalNumParticlesSimulated = 0;
@@ -490,10 +569,10 @@ void cParticleRender::EmitterRender(const EffectsVertexBufferLocked& arVertexBuf
 
             do
             {
-                lTotalNumParticlesSimulated += apEmitter->SimulateParticlesInBucketGeneral(
-                    LocalSimulationHelper(&lParticleMatrices[lTotalNumParticlesSimulated]),
+                lTotalNumParticlesSimulated += apEmitter->SimulateLocalParticlesInBucket(
                     &lParticle[lTotalNumParticlesSimulated],
-                    lpBucket, arTime, lCurrentLocatorTime, lBindingsLocatorMat);
+                    &lParticleMatrices[lTotalNumParticlesSimulated],
+                    lpBucket, aTime, lCurrentLocatorTime, lBindingsLocatorMat);
 
                 if ((lTotalNumParticlesSimulated + cParticleBucket::KU_MAX_PARTICLES
                         >= KU_SIMULATION_RUN
@@ -502,9 +581,9 @@ void cParticleRender::EmitterRender(const EffectsVertexBufferLocked& arVertexBuf
                 {
                     if (apEmitter->GetBindings().GetWorldIndex() == 0)
                     {
-                        lpRenderer->Render(lVertexIterator, lParticle, lParticleMatrices,
+                        mpRenderer->Render(lVertexIterator, lParticle, lParticleMatrices,
                                            lTotalNumParticlesSimulated, 0, apEmitter, lpFog,
-                                           arTime);
+                                           aTime);
                     }
                     mParticlesRenderedCount += lTotalNumParticlesSimulated;
                     lTotalNumParticlesSimulated = 0;
@@ -515,109 +594,159 @@ void cParticleRender::EmitterRender(const EffectsVertexBufferLocked& arVertexBuf
             while (lpBucket != 0);
         }
 
-        const_cast<EffectsVertexBufferLocked&>(arVertexBuffer)
-            .EndBatch(lVertexIterator, lBatch, luVertexStride);
+        lVertexBuffer.EndBatch(lVertexIterator, lBatch, luVertexStride);
 
         if (lBatch.GetVertexCount() != 0)
         {
             lBatch.mpMaterial = &lMaterial;
-            const_cast<LionBatchArray&>(arBatchArray).Append(lBatch);
+            lBatchArray.Append(lBatch);
         }
     }
 
-    lpRenderer->RenderGroupEndLite();
+    mpRenderer->RenderGroupEndLite();
 }
 
-// ARTIST 0x82913C80: wrap each simulated particle into the camera-relative cell,
-// then fade its colour alpha and render each bucket independently.
-void cParticleRender::EmitterCubeRender(const EffectsVertexBufferLocked& arVertexBuffer,
-                                        const LionBatchArray& arBatchArray,
+// ARTIST 0x82913C80 (DWARF ParticleRender.cpp:656): the cell emitter. Keeps its particles inside a cube centred a radius
+// ahead of the camera: each simulated particle is wrapped into [lX0, lX1] x [lY0, lY1] x [lZ0, lZ1] (a modulo by the cube's
+// diameter, `qfmodf`), then its alpha fades with the squared distance from the camera, then the bucket is drawn.
+// Locals and statement order are DWARF's (:660 .. :709) and the PS3 line table's (:681 mat, :683 radius, :684 diameter,
+// :685 / :686 distance divisor, :691 .. :698 the six bounds, :706 material, :707 stride, :710 BeginBatch, :712 bucket walk,
+// :717 simulate, :731 wrap, :796 fade).
+void cParticleRender::EmitterCubeRender(EffectsVertexBufferLocked& lVertexBuffer,
+                                        LionBatchArray& lBatchArray,
                                         cParticleEmitter* apEmitter,
-                                        const cTime& arTime)
+                                        const cTime& aTime)
 {
-    const cMatrix& lrLocator = apEmitter->GetBindings().GetpLocator()->GetMat(arTime);
-    const f32 lfExtent = apEmitter->GetCurrentBehaviour()->mCellSize;
-    const f32 lfSpan = lfExtent * 2.0f;
-    const f32 lfInvSpanSquared = 1.0f / (lfSpan * lfSpan);
-    // Separate fmuls then fadds at 0x82913D10..0x82913D48; do not fuse.
-    volatile f32 lfOffsetX = mCamDir.x * lfExtent;
-    volatile f32 lfOffsetY = mCamDir.y * lfExtent;
-    volatile f32 lfOffsetZ = mCamDir.z * lfExtent;
-    const f32 lfCentre[3] = { lfOffsetX + mCamPos.x, mCamPos.y + lfOffsetY,
-                              mCamPos.z + lfOffsetZ };
-    const cParticleMaterial& lrMaterial = *apEmitter->GetDescriptor()->Material();
-    BrnParticle::LionParticleRender* const lpRenderer =
-        static_cast<BrnParticle::LionParticleRender*>(mpRenderer);
-    const u32 luStride = lpRenderer->GetVertexStride(lrMaterial);
-    EffectsVertexBufferIterator lIterator;
-    LionBatch lBatch;
-    const_cast<EffectsVertexBufferLocked&>(arVertexBuffer).BeginBatch(lIterator, lBatch, luStride);
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miEmitterCubeRender);   // :660, ARTIST 0x82913CA4..0x82913CC0
+    cParticleBucket* lpBucket;                                              // :663
+    RenderedParticle lParticle[KU_SIMULATION_RUN];                          // :664
+    cMatrix lParticleMatrices[KU_SIMULATION_RUN];                           // :665
+    cVector lParticleVectors[KU_SIMULATION_RUN];                            // :666
+    u32 lQuadCount;                                                         // :668
+    f32 lX0, lX1;                                                           // :670
+    f32 lY0, lY1;                                                           // :671
+    f32 lZ0, lZ1;                                                           // :672
+    f32 lDistDiv;                                                           // :673
+    f32 lDiam;                                                              // :674
+    f32 lRadius;                                                            // :675
+    cVector lMid;                                                           // :676
 
-    RenderedParticle laParticles[KU_SIMULATION_RUN];
-    cMatrix laMatrices[KU_SIMULATION_RUN];
-    cVector laVectors[KU_SIMULATION_RUN];
-    for (cParticleBucket* lpBucket = apEmitter->GetBucket(); lpBucket != 0;
-         lpBucket = lpBucket->GetEmitterNext())
+    const cTime& lCurrentLocatorTime = aTime;                               // :678
+    const cMatrix& lBindingsLocatorMat =
+        apEmitter->GetBindings().GetpLocator()->GetMat(lCurrentLocatorTime);   // :681
+
+    lRadius = apEmitter->GetCurrentBehaviour()->mCellSize;                  // :683, ARTIST 0x82913D04 `lfs f0, 0x280(r10)`
+    lDiam = lRadius * 2.0f;                                                 // :684, 0x82913D2C (2.0f = .rdata 0x82001D9C)
+    lDistDiv = 1.0f / (lDiam * lDiam);                                      // :685 / :686, 0x82913D4C / 0x82913D64
+    lMid = mCamPos;                                                         // 0x82913D00 / 0x82913D08, the quad copy
+    lMid += mCamDir * lRadius;                                              // 0x82913D10 .. 0x82913D48
+    lX0 = lMid.GetX() - lRadius;                                            // :691
+    lX1 = lMid.GetX() + lRadius;                                            // :692
+    lY0 = lMid.GetY() - lRadius;                                            // :694
+    lY1 = lMid.GetY() + lRadius;                                            // :695
+    lZ0 = lMid.GetZ() - lRadius;                                            // :697
+    lZ1 = lMid.GetZ() + lRadius;                                            // :698
+    lpBucket = apEmitter->GetBucket();
+
+    const cParticleMaterial& lMaterial = *apEmitter->GetDescriptor()->Material();   // :706
+    const u32 luVertexStride =
+        mpRenderer->GetVertexStride(lMaterial);   // :707
+    EffectsVertexBufferIterator lVertexIterator;                            // :708
+    LionBatch lBatch;                                                       // :709
+    lVertexBuffer.BeginBatch(lVertexIterator, lBatch, luVertexStride);               // :710
+
+    for (; lpBucket != 0; lpBucket = lpBucket->GetEmitterNext())   // :712
     {
-        u32 luCount;
         if (lpBucket->HasMatrices())
-            luCount = apEmitter->SimulateParticlesInBucketGeneral(MatrixSimulationHelper(laMatrices),
-                laParticles, lpBucket, arTime, arTime, lrLocator);
+            lQuadCount = apEmitter->SimulateMatrixParticlesInBucket(lParticle, lParticleMatrices, lpBucket, aTime,
+                                                                    lCurrentLocatorTime, lBindingsLocatorMat);   // :717
         else if (lpBucket->HasVectors())
-            luCount = apEmitter->SimulateParticlesInBucketGeneral(VectorSimulationHelper(laVectors),
-                laParticles, lpBucket, arTime, arTime, lrLocator);
+            lQuadCount = apEmitter->SimulateVectorParticlesInBucket(lParticle, lParticleVectors, lpBucket, aTime,
+                                                                    lCurrentLocatorTime, lBindingsLocatorMat);
         else
-            luCount = apEmitter->SimulateParticlesInBucketGeneral(LocalSimulationHelper(laMatrices),
-                laParticles, lpBucket, arTime, arTime, lrLocator);
+            lQuadCount = apEmitter->SimulateLocalParticlesInBucket(lParticle, lParticleMatrices, lpBucket, aTime,
+                                                                   lCurrentLocatorTime, lBindingsLocatorMat);
 
-        for (u32 i = 0; i < luCount; ++i)
         {
-            f32* const laPosition[3] = { &laParticles[i].mPos.mV.x, &laParticles[i].mPos.mV.y,
-                                        &laParticles[i].mPos.mV.z };
-            for (u32 axis = 0; axis < 3; ++axis)
+            u32 luQuad;                                                     // :731
+            for (luQuad = 0; luQuad < lQuadCount; ++luQuad)
             {
-                const f32 lfLow = lfCentre[axis] - lfExtent;
-                const f32 lfHigh = lfCentre[axis] + lfExtent;
-                f32& rfPosition = *laPosition[axis];
-                if (!(rfPosition >= lfLow))
                 {
-                    f32 lfDelta = lfLow - rfPosition;
-                    if (lfSpan != 0.0f)
-                        lfDelta = lfDelta - static_cast<f32>(static_cast<s32>(lfDelta / lfSpan)) * lfSpan;
-                    rfPosition = lfHigh - lfDelta;
+                    f32 lTX = lParticle[luQuad].mPos.GetX();                // :733
+                    if (lTX < lX0)
+                    {
+                        lTX = lX0 - lTX;
+                        lTX = qfmodf(lTX, lDiam);
+                        lParticle[luQuad].mPos.SetX(lX1 - lTX);
+                    }
+                    else if (lTX > lX1)
+                    {
+                        lTX = lTX - lX1;
+                        lTX = qfmodf(lTX, lDiam);
+                        lParticle[luQuad].mPos.SetX(lTX + lX0);
+                    }
                 }
-                else if (!(rfPosition <= lfHigh))
                 {
-                    f32 lfDelta = rfPosition - lfHigh;
-                    if (lfSpan != 0.0f)
-                        lfDelta = lfDelta - static_cast<f32>(static_cast<s32>(lfDelta / lfSpan)) * lfSpan;
-                    rfPosition = lfLow + lfDelta;
+                    f32 lTY = lParticle[luQuad].mPos.GetY();                // :753
+                    if (lTY < lY0)
+                    {
+                        lTY = lY0 - lTY;
+                        lTY = qfmodf(lTY, lDiam);
+                        lParticle[luQuad].mPos.SetY(lY1 - lTY);
+                    }
+                    else if (lTY > lY1)
+                    {
+                        lTY = lTY - lY1;
+                        lTY = qfmodf(lTY, lDiam);
+                        lParticle[luQuad].mPos.SetY(lTY + lY0);
+                    }
+                }
+                {
+                    f32 lTZ = lParticle[luQuad].mPos.GetZ();                // :773
+                    if (lTZ < lZ0)
+                    {
+                        lTZ = lZ0 - lTZ;
+                        lTZ = qfmodf(lTZ, lDiam);
+                        lParticle[luQuad].mPos.SetZ(lZ1 - lTZ);
+                    }
+                    else if (lTZ > lZ1)
+                    {
+                        lTZ = lTZ - lZ1;
+                        lTZ = qfmodf(lTZ, lDiam);
+                        lParticle[luQuad].mPos.SetZ(lTZ + lZ0);
+                    }
                 }
             }
         }
-        for (u32 i = 0; i < luCount; ++i)
         {
-            const __vector4 lvDelta = __vsubfp(__lvx(&laParticles[i].mPos, 0), __lvx(&mCamPos, 0));
-            const f32 lfDistance = __vmsum3fp(lvDelta, lvDelta).v[0] * lfInvSpanSquared;
-            const f32 lfWeight = static_cast<f32>(__fsel(1.0f - lfDistance, lfDistance, 1.0f));
-            // 0.85f is ARTIST's .data constant 0x82F357F4 (read through its base register in EmitterCubeRender
-            // 0x829140C4); DWARF lists the local `lAlpha` for this function.
-            const f32 lAlpha = laParticles[i].mvColour.mV.w;
-            laParticles[i].mvColour.mV.w = lAlpha - (lfWeight * lAlpha) * 0.85f;   // 0x82F357F4
+            u32 n;                                                          // :796
+            for (n = 0; n < lQuadCount; ++n)
+            {
+                f32 lDist = MagnitudeSquared(lParticle[n].mPos.GetVector3() -
+                                             rw::math::vpu::Vector3(__lvx(&mCamPos, 0)));   // :798
+                lDist = fmin2(1.0f, lDist * lDistDiv);
+                f32 lAlpha = lParticle[n].mvColour.GetPlus();               // :802
+                lParticle[n].mvColour.SetPlus(lAlpha - lDist * lAlpha * KF_CUBE_EDGE_FADE);   // :803
+            }
         }
-        if (luCount != 0)
+        if (lQuadCount != 0)
         {
-            if (lpBucket->HasMatrices() || !lpBucket->HasVectors())
-                lpRenderer->Render(lIterator, laParticles, laMatrices, luCount, 0, apEmitter, cLionFog::GetMe(), arTime);
+            if (lpBucket->HasMatrices())
+                mpRenderer->Render(
+                    lVertexIterator, lParticle, lParticleMatrices, lQuadCount, 0, apEmitter, cLionFog::GetMe(), aTime);
+            else if (lpBucket->HasVectors())
+                mpRenderer->Render(
+                    lVertexIterator, lParticle, lParticleVectors, lQuadCount, 0, apEmitter, cLionFog::GetMe(), aTime);
             else
-                lpRenderer->Render(lIterator, laParticles, laVectors, luCount, 0, apEmitter, cLionFog::GetMe(), arTime);
+                mpRenderer->Render(
+                    lVertexIterator, lParticle, lParticleMatrices, lQuadCount, 0, apEmitter, cLionFog::GetMe(), aTime);
         }
-        mParticlesRenderedCount += luCount;
+        mParticlesRenderedCount += lQuadCount;
     }
-    const_cast<EffectsVertexBufferLocked&>(arVertexBuffer).EndBatch(lIterator, lBatch, luStride);
+    lVertexBuffer.EndBatch(lVertexIterator, lBatch, luVertexStride);
     if (lBatch.GetVertexCount() != 0)
     {
-        lBatch.mpMaterial = &lrMaterial;
-        const_cast<LionBatchArray&>(arBatchArray).Append(lBatch);
+        lBatch.mpMaterial = &lMaterial;
+        lBatchArray.Append(lBatch);
     }
 }

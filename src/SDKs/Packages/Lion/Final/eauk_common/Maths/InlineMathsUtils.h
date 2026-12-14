@@ -31,4 +31,23 @@ inline int imax(const int val1, const int val2)
     return val1 > val2 ? val1 : val2;
 }
 
+
+// qfmodf (DecFIGS eauk_common/Maths/PS3/InlineMathsUtils.h:175 `extern float qfmodf(const float aX, const float aY)`, locals
+// lRes :176 and lInt :177; header-inline, ARTIST holds no copy): the remainder of aX / aY truncated toward zero, aX itself
+// when aY is zero. ARTIST expands it in cParticleRender::EmitterCubeRender: `fcmpu` against 0.0f (0x82913E84), `fdivs`,
+// `fctiwz` + the int-to-float conversion (stfiwx / lwz / extsw / std / lfd / fcfid / frsp, 0x82913E8C..0x82913EB0), then
+// the `fnmsubs` of the product (0x82913EB4).
+inline float qfmodf(const float aX, const float aY)
+{
+    float lRes;
+    int lInt;
+
+    lRes = aX;
+    if (aY != 0.0f)
+    {
+        lInt = static_cast<int>(aX / aY);
+        lRes = aX - static_cast<float>(lInt) * aY;
+    }
+    return lRes;
+}
 #endif

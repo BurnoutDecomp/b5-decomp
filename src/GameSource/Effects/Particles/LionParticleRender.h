@@ -53,10 +53,10 @@ namespace BrnParticle
     {
     public:
         LionParticleRender();
-        virtual ~LionParticleRender() {}
 
-        // --- iParticleRender overrides (X360-attested bodies in this TU) ----------------
-        virtual void Render(EffectsVertexBufferIterator& arIterator,
+        // --- iParticleRender's members, defined here (X360-attested bodies in this TU). Not virtual: ARTIST's
+        //     LionParticleRender has no vtable (constructor 0x82280948 stores only +0x160 / +0x164). ---------
+        void Render(EffectsVertexBufferIterator& arIterator,
                             RenderedParticle* apParticle,
                             const cMatrix* apMatrix,
                             U32 auCount,
@@ -65,22 +65,22 @@ namespace BrnParticle
                             const cLionFog* apFog,
                             const cTime& arTime);
 
-        virtual void TextureRegister(cParticleMaterial* apMaterial, char* apcTextureName);
-        virtual void TextureUnRegister(cParticleMaterial* apMaterial);
+        void TextureRegister(cParticleMaterial* apMaterial, char* apcTextureName);
+        void TextureUnRegister(cParticleMaterial* apMaterial);
 
-        virtual void RenderGroupBeginLite(const cParticleMaterial& arMaterial);
-        virtual void RenderGroupEndLite();
+        void RenderGroupBeginLite(const cParticleMaterial& arMaterial);
+        void RenderGroupEndLite();
 
-        virtual void BeginRendering(float32_t afNear, bool8_t abFogEnable,
+        void BeginRendering(float32_t afNear, bool8_t abFogEnable,
                                     float32_t afFogNear, float32_t afFogFar,
                                     float32_t afD, float32_t afE, float32_t afF,
                                     renderengine::TextureState* apTextureState);
-        virtual void EndRendering();
+        void EndRendering();
 
-        virtual void RenderGroupBegin(const cParticleMaterial& arMaterial);
-        virtual void RenderGroupEnd();
+        void RenderGroupBegin(const cParticleMaterial& arMaterial);
+        void RenderGroupEnd();
 
-        virtual U32 GetVertexStride(const cParticleMaterial& arMaterial);
+        U32 GetVertexStride(const cParticleMaterial& arMaterial);
 
         // --- Non-virtual surface attested in the X360 asm dossier for this TU -----------
         cMatrix GetCameraMatrix();
@@ -174,11 +174,13 @@ namespace BrnParticle
         // Layout (offsets are X360-attested where a body in this TU dereferences them;
         // unreferenced texture-path bookkeeping is named but its slot is inferred).
         // ------------------------------------------------------------------------------
-        char**   mppTexturePaths;     // +0x04  (registered texture-path strings; unused here)
-        CgsMemory::HeapMalloc* mpHeapMalloc;                                  // +0x08
-        CgsResource::SafeResourceHandle<BrnParticle::TextureNameMap> mTextureNameMap; // +0x0C (8B)
-        U32      mTexturePathCount;   // +0x14  (count of mppTexturePaths; unused here)
-        u8       mPad18[0x20 - 0x18]; // align mCameraTransform to +0x20 (16-aligned matrix)
+        // DWARF LionParticleRender.h:212 .. :215 order; no vptr, so the attested +0x08 (mpHeapMalloc) and +0x0C (mTextureNameMap)
+        // follow mppTexturePaths and mTexturePathCount from +0x00.
+        char**   mppTexturePaths;     // +0x00  (registered texture-path strings; unused here)  :212
+        U32      mTexturePathCount;   // +0x04  (count of mppTexturePaths; unused here)         :213
+        CgsMemory::HeapMalloc* mpHeapMalloc;                                  // +0x08  :214
+        CgsResource::SafeResourceHandle<BrnParticle::TextureNameMap> mTextureNameMap; // +0x0C (8B)  :215
+        u8       mPad14[0x20 - 0x14]; // align mCameraTransform to +0x20 (16-aligned matrix)
 
         cMatrix                          mCameraTransform;   // +0x20
         rw::math::vpu::Matrix44Affine    mBackMat;           // +0x60

@@ -85,37 +85,51 @@ struct EffectsVertexBufferLocked;
 struct EffectsVertexBufferIterator;  // struct, not class: both definitions say struct, and the mismatch mangles PEAV vs PEAU
 
 // ----------------------------------------------------------------------------
-// iParticleRender -- pure-virtual renderer interface (ParticleRender.h:46).
+// iParticleRender -- the renderer interface (DWARF ParticleRender.h:46), non-virtual.
 // ----------------------------------------------------------------------------
+// A NON-VIRTUAL interface. ARTIST's BrnParticle::LionParticleRender has no vtable: its constructor 0x82280948 stores only
+// +0x160 / +0x164 (mpRenderer / mpCurrentRenderer) and ParticleModule::Prepare's stores into the object land at +0x08 / +0x160
+// with the DWARF member order from +0x00 (mppTexturePaths, mTexturePathCount, mpHeapMalloc, mTextureNameMap). Every call the
+// Lion runtime makes through an iParticleRender is a direct `bl` of the concrete function (0x82279DF8 GetVertexStride,
+// 0x82289050 Render, 0x822894C8 RenderGroupBeginLite, ...). The PS3 build shows the mechanism: each iParticleRender member is a
+// forwarding stub (DecFIGS ._ZN15iParticleRender15GetVertexStride... 0xCB077C is `b BrnParticle::LionParticleRender::GetVertexStride`),
+// DWARF ParticleRender.cpp:63 .. :93 are those stubs' bodies, and the X360 unity compile inlines them into the callers.
+// The stubs are defined in ParticleRender.cpp, which knows the one concrete renderer.
 class iParticleRender
 {
 public:
-    virtual ~iParticleRender() {}
+    void Render(EffectsVertexBufferIterator& lVertexIterator,
+                RenderedParticle* const apParticles,
+                const cMatrix* const pMatrices,
+                const U32 aParticleCount,
+                const U32 aFirstIndex,
+                const cParticleEmitter* const apEmitter,
+                const cLionFog* const lpFog,
+                const cTime& lCurrentLocatorTime);
+    void Render(EffectsVertexBufferIterator& lVertexIterator,
+                RenderedParticle* const apParticles,
+                const cVector* const pVectors,
+                const U32 aParticleCount,
+                const U32 aFirstIndex,
+                const cParticleEmitter* const apEmitter,
+                const cLionFog* const lpFog,
+                const cTime& lCurrentLocatorTime);
 
-    virtual void Render(EffectsVertexBufferIterator& arIterator,
-                        RenderedParticle* apParticle,
-                        const cMatrix* apMatrix,
-                        U32 auCount,
-                        U32 auFlags,
-                        const cParticleEmitter* apEmitter,
-                        const cLionFog* apFog,
-                        const cTime& arTime) = 0;
+    void TextureRegister(cParticleMaterial* apMaterial, char* apTextureName);
+    void TextureUnRegister(cParticleMaterial* apMaterial);
 
-    virtual void TextureRegister(cParticleMaterial* apMaterial, char* apcName) = 0;
-    virtual void TextureUnRegister(cParticleMaterial* apMaterial) = 0;
+    void RenderGroupBeginLite(const cParticleMaterial& arMaterial);
+    void RenderGroupEndLite();
 
-    virtual void RenderGroupBeginLite(const cParticleMaterial& arMaterial) = 0;
-    virtual void RenderGroupEndLite() = 0;
+    void BeginRendering(float32_t afA, bool8_t abB, float32_t afC, float32_t afD,
+                        float32_t afE, float32_t afF, float32_t afG,
+                        renderengine::TextureState* apTextureState);
+    void EndRendering();
 
-    virtual void BeginRendering(float32_t afA, bool8_t abB, float32_t afC, float32_t afD,
-                                float32_t afE, float32_t afF, float32_t afG,
-                                renderengine::TextureState* apTextureState) = 0;
-    virtual void EndRendering() = 0;
+    void RenderGroupBegin(const cParticleMaterial& arMaterial);
+    void RenderGroupEnd();
 
-    virtual void RenderGroupBegin(const cParticleMaterial& arMaterial) = 0;
-    virtual void RenderGroupEnd() = 0;
-
-    virtual U32 GetVertexStride(const cParticleMaterial& arMaterial) = 0;
+    U32 GetVertexStride(const cParticleMaterial& arMaterial);
 };
 
 // ----------------------------------------------------------------------------
@@ -205,12 +219,14 @@ public:
     // are reconstructed in their own pass (EmitterCubeRender is VMX128; EmitterRender needs the
     // cParticleBucket layout, whose committed placeholder math-type home conflicts with this
     // header's cMatrix -- see ParticleRender.cpp).
-    void EmitterRender(const EffectsVertexBufferLocked& arVertexBuffer,
-                       const LionBatchArray& arBatchArray,
+    // The two buffer parameters are non-const references (DWARF ParticleRender.h:239 / :247): both bodies open and close
+    // a batch on them.
+    void EmitterRender(EffectsVertexBufferLocked& arVertexBuffer,
+                       LionBatchArray& arBatchArray,
                        cParticleEmitter* apEmitter,
                        const cTime& arTime);
-    void EmitterCubeRender(const EffectsVertexBufferLocked& arVertexBuffer,
-                           const LionBatchArray& arBatchArray,
+    void EmitterCubeRender(EffectsVertexBufferLocked& arVertexBuffer,
+                           LionBatchArray& arBatchArray,
                            cParticleEmitter* apEmitter,
                            const cTime& arTime);
 

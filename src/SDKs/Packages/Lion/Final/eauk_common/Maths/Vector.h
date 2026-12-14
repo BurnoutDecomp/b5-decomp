@@ -109,6 +109,25 @@ struct CGS_ALIGN(16) cVector
         return *this;
     }
 
+
+    // Vector.h:101 `cVector operator*(FP32) const` (vector_ps3.inl:756, parameter aScaler, the one local DWARF lists is lScaler) and
+    // :92 `cVector & operator+=(cVector)` (vector_ps3.inl:403, parameter aVec): the three-lane scale and add (w is the constructor's
+    // 0.0f / untouched). ARTIST expands both in cParticleRender::EmitterCubeRender 0x82913CE8..0x82913D48: three `fmuls` by the
+    // radius, then `fadds` onto the destination's x / y / z, with no w traffic.
+    cVector operator*(const f32 aScaler) const
+    {
+        cVector lScaler;
+        lScaler.Set(x * aScaler, y * aScaler, z * aScaler, 0.0f);
+        return lScaler;
+    }
+
+    cVector& operator+=(cVector aVec)
+    {
+        SetX(x + aVec.GetX());
+        SetY(y + aVec.GetY());
+        SetZ(z + aVec.GetZ());
+        return *this;
+    }
     // Vector.h:120 -- the THREE-lane add: `fadds` on x/y/z only (0x8290B268..0x8290B294).
     void Add(cVector arA, cVector arB)
     {
