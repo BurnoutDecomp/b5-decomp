@@ -64,10 +64,6 @@ namespace CgsNetwork
 
     using namespace DirtySock;
 
-    ServerInterfaceTelemetry::~ServerInterfaceTelemetry()
-    {
-    }
-
     void ServerInterfaceTelemetry::Construct()
     {
         meStatus                      = 2;

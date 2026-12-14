@@ -5,6 +5,7 @@
 #include <string.h>
 
 extern "C" {
+u32 SocketNtohl(u32 addr);
 u32 SocketInTextGetAddr(const char*);
 const char* SocketInAddrGetText(u32);
 char* SockaddrInGetAddrText(const sockaddr*, char*, s32);
@@ -99,26 +100,24 @@ const sockaddr* SocketMapAddress(sockaddr* output, const sockaddr* input)
 
 static s32 SocketLookupDnsDone(HostentT* host)
 {
+    // HostentT::sema / thread are DWARF's int32_t words (tested signed, ARTIST 0x82B2CBF8 cmpwi): the XNDNS record and its event.
     XNDNS* dns = reinterpret_cast<XNDNS*>(host->sema);
-    HANDLE event = reinterpret_cast<HANDLE>(host->thread);
-    if (event && WaitForSingleObject(event, 0) == WAIT_OBJECT_0)
+    if (host->thread && WaitForSingleObject(reinterpret_cast<HANDLE>(host->thread), 0) == WAIT_OBJECT_0)
     {
-        if (dns->iStatus)
-        {
-            if (dns->iStatus != WSAEINPROGRESS)
-            {
-                NetPrintfCode("socketlookupdone: failure, err=%d\n", dns->iStatus);
-                host->done = -1;
-            }
-        }
-        else
+        if (dns->iStatus == 0)
         {
             host->done = 1;
-            if (dns->cina)
+            if (dns->cina > 0)
             {
-                host->addr = dns->aina[0].s_addr;
+                // ARTIST 0x82B2CC30..0x82B2CC54 reads the first address as four bytes, most significant first.
+                host->addr = (static_cast<u32>(dns->aina[0].S_un.S_un_b.s_b1) << 24) | (static_cast<u32>(dns->aina[0].S_un.S_un_b.s_b2) << 16) | (static_cast<u32>(dns->aina[0].S_un.S_un_b.s_b3) << 8) | dns->aina[0].S_un.S_un_b.s_b4;
                 NetPrintfCode("socketlookupdone: success, addr=%s\n", SocketInAddrGetText(host->addr));
             }
+        }
+        else if (dns->iStatus != WSAEINPROGRESS)
+        {
+            NetPrintfCode("socketlookupdone: failure, err=%d\n", dns->iStatus);
+            host->done = -1;
         }
     }
     return host->done;
@@ -140,21 +139,25 @@ static s32 SocketLookupLspDone(HostentT* host)
     {
         u32 resolved = host->addr;
         host->addr = state->nextAddress++;
-        u32 index = 0;
-        while (index < 32 && state->addressMap[index].address) ++index;
-        if (index < 32)
+        u32 index;
+        SocketAddrMapX360* pMap;
+        for (index = 0, pMap = state->addressMap; index < 32; ++index, ++pMap)
         {
-            for (u32 i = 0; i < 32; ++i)
+            if (pMap->address == 0)
             {
-                SocketNameMapX360& name = state->nameMap[i];
-                if (strcmp(host->name, name.remapName) == 0)
+                for (u32 i = 0; i < 32; ++i)
                 {
-                    if (index == 32) break;
-                    name.remapAddress = host->addr;
-                    SocketAddrMapX360& map = state->addressMap[index++];
-                    map.address = host->addr; map.mask = ~0u; map.remap = resolved;
-                    map.port = name.port; map.remapPort = name.remapPort;
+                    SocketNameMapX360& name = state->nameMap[i];
+                    if (strcmp(host->name, name.remapName) == 0)
+                    {
+                        if (index == 32) break;
+                        name.remapAddress = host->addr;
+                        pMap->address = host->addr; pMap->mask = ~0u; pMap->remap = resolved;
+                        pMap->port = name.port; pMap->remapPort = name.remapPort;
+                        ++index; ++pMap;
+                    }
                 }
+                break;
             }
         }
         if (index == 32) NetPrintfCode("dirtynetwin: warning -- could not add lsp query result to address map\n");
@@ -234,177 +237,234 @@ s32 _XlatError(s32 iErr)
 {
     return SocketTranslateErrorCode(iErr, WSAGetLastError());
 }
-static void SocketFdAdd(fd_set* set, SOCKET nativeSocket)
+// ARTIST 0x82B2C648 (DirtySDK's SocketControl, dirtynetwin.c). The options are tested one by one in ARTIST's order (0x82B2C670..0x82B2CBA0),
+// an if-chain over the sorted codes (a switch compiles to a binary search). The 'poll' sets are the XDK's FD_ZERO / FD_SET macros
+// (winsockx.h expands FD_SET inline; ARTIST 0x82B2C74C..0x82B2C81C is that expansion). DecFIGS dirtynetps3.c:1973 lists pState,
+// iResult and the blocks val2 (:2035) / iPort (:2051, :2065); the winsock arms' timeval, fd_set and sockaddr locals have no DWARF entry.
+extern "C" s32 SocketControl(SocketT* pSocket, s32 iOption, s32 iData, void* pData2, void* pData3)
 {
-    for (u32 i = 0; i < set->fd_count; ++i) if (set->fd_array[i] == nativeSocket) return;
-    if (set->fd_count < 64) set->fd_array[set->fd_count++] = nativeSocket;
-}
+    SocketStateX360* pState = _Socket_pState;
 
-extern "C" s32 SocketControl(SocketT* socket, s32 option, s32 data, void* data2, void* data3)
-{
-    SocketStateX360* state = _Socket_pState;
-    switch (option)
+    if (iOption == 0x6c616472) // ladr
     {
-    case 0x6c616472: state->reservedF54 = data; return 0; // ladr
-    case 0x6d616472: // madr
-    {
-        sockaddr mapped;
-        const sockaddr* result = SocketMapAddress(&mapped, static_cast<const sockaddr*>(data2));
-        memcpy(data3, result, 16); return 0;
+        pState->reservedF54 = iData;
+        return 0;
     }
-    case 0x6e646c79: // ndly
-        if (!socket || socket->type != 1) return -1;
-        // winsock's setsockopt takes its option value as `const char*` (xtl.h); the value is SocketControl's `data` argument by address (ARTIST 0x82B2C648).
-        return _XlatError(setsockopt(socket->socket, 6, 1, reinterpret_cast<const char*>(&data), 4));
-    case 0x706f6c6c: // poll
+    if (iOption == 0x6d616472) // madr
     {
-        timeval timeout; timeout.tv_sec = data / 1000; timeout.tv_usec = data % 1000;
-        fd_set reads, errors; reads.fd_count = errors.fd_count = 0;
-        s32 count = 0;
-        if (data2)
+        sockaddr MappedAddr;
+        memcpy(pData3, SocketMapAddress(&MappedAddr, static_cast<const sockaddr*>(pData2)), 16);
+        return 0;
+    }
+    if (iOption == 0x6e646c79) // ndly
+    {
+        if (pSocket && pSocket->type == 1)
         {
-            SocketT** list = static_cast<SocketT**>(data2);
-            while (*list && count < 64)
+            // winsock's setsockopt takes its option value as `const char*` (xtl.h); the value is SocketControl's `iData` argument by address (ARTIST 0x82B2C6E8).
+            return _XlatError(setsockopt(pSocket->socket, 6, 1, reinterpret_cast<const char*>(&iData), 4));
+        }
+        return -1;
+    }
+    if (iOption == 0x706f6c6c) // poll
+    {
+        timeval Timeout;
+        fd_set ReadSet, ErrorSet;
+        s32 iCount;
+
+        Timeout.tv_sec = iData / 1000;
+        Timeout.tv_usec = iData % 1000;
+        FD_ZERO(&ReadSet);
+        FD_ZERO(&ErrorSet);
+        if (pData2)
+        {
+            SocketT** ppSocket = static_cast<SocketT**>(pData2);
+            for (iCount = 0; *ppSocket && iCount < 64; ++ppSocket, ++iCount)
             {
-                SocketFdAdd(&reads, (*list)->socket); SocketFdAdd(&errors, (*list)->socket);
-                ++list; ++count;
+                FD_SET((*ppSocket)->socket, &ReadSet);
+                FD_SET((*ppSocket)->socket, &ErrorSet);
             }
         }
         else
         {
+            SocketT* pSock;
             NetCritEnter(0);
-            for (SocketT* item = state->sockets; item && count < 64; item = item->next, ++count)
+            for (pSock = pState->sockets, iCount = 0; pSock && iCount < 64; pSock = pSock->next, ++iCount)
             {
-                SocketFdAdd(&reads, item->socket); SocketFdAdd(&errors, item->socket);
+                FD_SET(pSock->socket, &ReadSet);
+                FD_SET(pSock->socket, &ErrorSet);
             }
             NetCritLeave(0);
         }
-        return select(count, &reads, 0, &errors, &timeout);
+        return select(iCount, &ReadSet, 0, &ErrorSet, &Timeout);
     }
-    case 0x70757368: // push
-        if (!socket) return -1;
-        NetCritEnter(&socket->recvCrit);
-        if (static_cast<u32>(data) <= 1264)
+    if (iOption == 0x70757368) // push
+    {
+        if (!pSocket) return -1;
+        NetCritEnter(&pSocket->recvCrit);
+        if (static_cast<u32>(iData) > 1264)
         {
-            if (socket->recvSize > 0) NetPrintfCode("dirtynetwin: warning, overwriting packet data with SocketControl('recv')\n");
-            socket->recvSize = data;
-            memcpy(socket->recvData, data2, data);
-            memcpy(&socket->recvFrom, data3, 16);
-            u32 tick = NetTick();
-            u8* stamp = reinterpret_cast<u8*>(&socket->recvFrom) + 8;
-            stamp[0] = tick >> 24; stamp[1] = tick >> 16; stamp[2] = tick >> 8; stamp[3] = tick;
-            NetCritLeave(&socket->recvCrit);
-            if (socket->callback && (socket->callbackFlags & 2)) socket->callback(socket, 0, socket->callbackRef);
-            return 0;
+            NetPrintfCode("dirtynetwin: request to push %d bytes of data discarded (max=%d)\n", iData, 1264);
+            NetCritLeave(&pSocket->recvCrit);
+            return -1;
         }
-        NetPrintfCode("dirtynetwin: request to push %d bytes of data discarded (max=%d)\n", data, 1264);
-        NetCritLeave(&socket->recvCrit); return -1;
-    case 0x72616472: // radr
-        // winsock's setsockopt takes its option value as `const char*` (xtl.h); the value is SocketControl's `data` argument by address (ARTIST 0x82B2C648).
-        return _XlatError(setsockopt(socket->socket, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&data), 4));
-    case 0x73646362: state->sendCallback = reinterpret_cast<SocketSendCallbackT*>(data2); state->sendRef = data3; return 0; // sdcb
-    case 0x76616464: // vadd
-        for (u32 i = 0; i < 32; ++i) if (!state->virtualPorts[i]) { state->virtualPorts[i] = static_cast<u16>(data); return 0; }
-        return -1;
-    case 0x7664656c: // vdel
-        for (u32 i = 0; i < 32; ++i) if (state->virtualPorts[i] == static_cast<u16>(data)) { state->virtualPorts[i] = 0; return 0; }
-        return -1;
-    case 0x78646e73: state->dnsRemap = data; return 0; // xdns
-    case 0x786d6170: // xmap
-    {
-        u32 bytes = static_cast<u32>(data) * 16;
-        if (bytes > 512) { NetPrintfCode("dirtynetwin: clamping addr map to %d entries\n", 32); bytes = 512; }
-        memcpy(state->addressMap, data2, bytes); return 0;
+        if (pSocket->recvSize > 0) NetPrintfCode("dirtynetwin: warning, overwriting packet data with SocketControl('recv')\n");
+        pSocket->recvSize = iData;
+        memcpy(pSocket->recvData, pData2, iData);
+        memcpy(&pSocket->recvFrom, pData3, 16);
+        // The receive time lands in the last four bytes of the source address (ARTIST 0x82B2C9E8..0x82B2CA14): low byte first, then
+        // the value shifted down a byte at a time, the same store sequence as SocketWriteAddr.
+        u32 tick = NetTick();
+        pSocket->recvFrom.sa_data[9] = static_cast<char>(tick); tick >>= 8;
+        pSocket->recvFrom.sa_data[8] = static_cast<char>(tick); tick >>= 8;
+        pSocket->recvFrom.sa_data[7] = static_cast<char>(tick); tick >>= 8;
+        pSocket->recvFrom.sa_data[6] = static_cast<char>(tick);
+        NetCritLeave(&pSocket->recvCrit);
+        if (pSocket->callback && (pSocket->callbackFlags & 2)) pSocket->callback(pSocket, 0, pSocket->callbackRef);
+        return 0;
     }
-    case 0x786e616d: // xnam
+    if (iOption == 0x72616472) // radr
     {
-        u32 bytes = static_cast<u32>(data) * 104;
-        if (bytes > 3328) { NetPrintfCode("dirtynetwin: clamping name map to %d entries\n", 32); bytes = 3328; }
-        memcpy(state->nameMap, data2, bytes); return 0;
+        // winsock's setsockopt takes its option value as `const char*` (xtl.h); the value is SocketControl's `iData` argument by address (ARTIST 0x82B2C6E8).
+        return _XlatError(setsockopt(pSocket->socket, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&iData), 4));
     }
+    if (iOption == 0x73646362) // sdcb
+    {
+        // DWARF dirtynet.h SocketSendCallbackT; the option's void* argument is stored as the callback (ARTIST 0x82B2CA80 stw r29,0xf94(r30)).
+        pState->sendCallback = reinterpret_cast<SocketSendCallbackT*>(pData2);
+        pState->sendRef = pData3;
+        return 0;
+    }
+    if (iOption == 0x76616464) // vadd
+    {
+        // ARTIST 0x82B2CA9C..0x82B2CAC8 scans for the free slot with no bound in the loop and tests the index afterwards.
+        s32 iPort;
+        for (iPort = 0; pState->virtualPorts[iPort] != 0; ++iPort) {}
+        if (iPort >= 32) return -1;
+        pState->virtualPorts[iPort] = static_cast<u16>(iData);
+        return 0;
+    }
+    if (iOption == 0x7664656c) // vdel
+    {
+        s32 iPort;
+        for (iPort = 0; iPort < 32; ++iPort) if (pState->virtualPorts[iPort] == static_cast<u16>(iData)) break;
+        if (iPort >= 32) return -1;
+        pState->virtualPorts[iPort] = 0;
+        return 0;
+    }
+    if (iOption == 0x78646e73) // xdns
+    {
+        pState->dnsRemap = iData;
+        return 0;
+    }
+    if (iOption == 0x786d6170) // xmap
+    {
+        iData *= sizeof(pState->addressMap[0]);
+        if (iData > sizeof(pState->addressMap)) { NetPrintfCode("dirtynetwin: clamping addr map to %d entries\n", 32); iData = sizeof(pState->addressMap); }
+        memcpy(pState->addressMap, pData2, iData);
+        return 0;
+    }
+    if (iOption == 0x786e616d) // xnam
+    {
+        iData *= sizeof(pState->nameMap[0]);
+        if (iData > sizeof(pState->nameMap)) { NetPrintfCode("dirtynetwin: clamping name map to %d entries\n", 32); iData = sizeof(pState->nameMap); }
+        memcpy(pState->nameMap, pData2, iData);
+        return 0;
     }
     return -1;
 }
 
-extern "C" s32 SocketInfo(SocketT* socket, s32 info, s32 data, void* output, s32 length)
+// ARTIST 0x82B2C2A0 (DirtySDK's SocketInfo, dirtynetwin.c; DecFIGS dirtynetps3.c:1647 is the PS3 platform's own function).
+// The X360 arms differ from the PS3 file's, so DWARF's block locals map only where the role is the same (BindAddr / iFound of the
+// bind lookup, SockAddr of the closed-connection probe); the winsock arms' fd_set / timeval / XNADDR locals have no DWARF entry.
+// The peer and local-address queries pass the iLen parameter's own address as the name length (ARTIST 0x82B2C3B4 / 0x82B2C448 /
+// 0x82B2C5A8 use the parameter's home slot at 0x334(r1)), so the function declares no separate length local.
+extern "C" s32 SocketInfo(SocketT* pSocket, s32 iInfo, s32 iData, void* pBuf, s32 iLen)
 {
-    SocketStateX360* state = _Socket_pState;
-    if (output) memset(output, 0, length);
-    if (!socket)
+    SocketStateX360* pState = _Socket_pState;
+
+    if (pBuf) memset(pBuf, 0, iLen);
+
+    if (!pSocket)
     {
-        if (info == 0x62696e64) // bind
+        if (iInfo == 0x62696e64) // bind
         {
-            s32 result = -1;
+            sockaddr BindAddr;
+            s32 iFound = -1;
             NetCritEnter(0);
-            for (SocketT* item = state->sockets; item; item = item->next)
+            for (pSocket = pState->sockets; pSocket; pSocket = pSocket->next)
             {
-                sockaddr bound;
-                SocketInfo(item, info, 0, &bound, sizeof(bound));
-                if (SocketReadPort(&bound) == data) { result = 0; *static_cast<SocketT**>(output) = item; }
+                SocketInfo(pSocket, iInfo, 0, &BindAddr, sizeof(BindAddr));
+                if (SocketReadPort(&BindAddr) == iData) { iFound = 0; *static_cast<SocketT**>(pBuf) = pSocket; }
             }
             NetCritLeave(0);
-            return result;
+            return iFound;
         }
-        if (info == 0x6d617870) return 1264; // maxp
-        if (info == 0x786d6170 && output && length > 0)
+        if (iInfo == 0x6d617870) return 1264; // maxp
+        if (iInfo == 0x786d6170 && pBuf && iLen > 0) // xmap
         {
-            if (length > 512) length = 512;
-            memcpy(output, state->addressMap, length); return 0;
+            if (iLen > sizeof(pState->addressMap)) iLen = sizeof(pState->addressMap);
+            memcpy(pBuf, pState->addressMap, iLen); return 0;
         }
-        if (info == 0x786e616d && output && length > 0)
+        if (iInfo == 0x786e616d && pBuf && iLen > 0) // xnam
         {
-            if (length > 3328) length = 3328;
-            memcpy(output, state->nameMap, length); return 0;
+            if (iLen > sizeof(pState->nameMap)) iLen = sizeof(pState->nameMap);
+            memcpy(pBuf, pState->nameMap, iLen); return 0;
         }
         return -1;
     }
-    if (info == 0x62696e64)
+    if (iInfo == 0x62696e64) // bind
     {
-        sockaddr* bound = static_cast<sockaddr*>(output);
-        if (socket->virtualSocket == 1)
+        sockaddr* pAddr = static_cast<sockaddr*>(pBuf);
+        if (pSocket->virtualSocket == 1)
         {
-            bound->sa_data[0] = 0; bound->sa_data[1] = 0;
-            bound->sa_family = AF_INET;
-            for (s32 i = 2; i < 14; ++i) bound->sa_data[i] = 0;
-            bound->sa_data[0] = static_cast<char>(socket->virtualPort >> 8);
-            bound->sa_data[1] = static_cast<char>(socket->virtualPort);
+            // ARTIST 0x82B2C41C..0x82B2C430 stores the payload as one halfword and three words (sth 2(r31), sth 0(r31), stw 4 / 8 / 0xc(r31)),
+            // the typed stores of dirtynet.c:402 (SockaddrInParse), as SocketConnect's clear (0x82B2BEB4).
+            pAddr->sa_family = AF_INET;
+            *reinterpret_cast<u16*>(pAddr->sa_data) = 0; // typed store: ARTIST 0x82B2C41C
+            *reinterpret_cast<u32*>(pAddr->sa_data + 2) = 0; // typed store: ARTIST 0x82B2C428
+            *reinterpret_cast<u32*>(pAddr->sa_data + 6) = 0; // typed store: ARTIST 0x82B2C42C
+            *reinterpret_cast<u32*>(pAddr->sa_data + 10) = 0; // typed store: ARTIST 0x82B2C430
+            pAddr->sa_data[0] = static_cast<char>(pSocket->virtualPort >> 8);
+            pAddr->sa_data[1] = static_cast<char>(pSocket->virtualPort);
         }
-        else getsockname(socket->socket, bound, &length);
-        if (socket->type == SOCK_STREAM && SocketReadPort(bound))
+        else getsockname(pSocket->socket, pAddr, &iLen);
+        if (pSocket->type == SOCK_STREAM && ((static_cast<u8>(pAddr->sa_data[0]) << 8) | static_cast<u8>(pAddr->sa_data[1])))
         {
-            XNADDR local;
-            XNetGetTitleXnAddr(&local);
-            SocketWriteAddr(bound, local.ina.s_addr);
+            XNADDR XnAddr;
+            XNetGetTitleXnAddr(&XnAddr);
+            SocketWriteAddr(pAddr, SocketNtohl(XnAddr.ina.s_addr));
         }
         return 0;
     }
-    if (socket->socket == INVALID_SOCKET) return -7;
-    if (info == 0x636f6e6e || info == 0x70656572)
+    if (pSocket->socket == INVALID_SOCKET) return -7;
+    if (iInfo == 0x636f6e6e || iInfo == 0x70656572) // conn, peer
     {
-        getpeername(socket->socket, static_cast<sockaddr*>(output), &length);
+        getpeername(pSocket->socket, static_cast<sockaddr*>(pBuf), &iLen);
         return 0;
     }
-    if (info == 0x70726f74) return socket->protocol;
-    if (info != 0x73746174) return -1;
-    if (!socket->opened)
+    if (iInfo == 0x70726f74) return pSocket->protocol; // prot
+    if (iInfo != 0x73746174) return -1; // stat
+    if (!pSocket->opened)
     {
-        fd_set writable, errors;
-        writable.fd_count = errors.fd_count = 1;
-        writable.fd_array[0] = errors.fd_array[0] = socket->socket;
-        timeval timeout; timeout.tv_sec = timeout.tv_usec = 0;
-        if (select(1, 0, &writable, &errors, &timeout))
+        fd_set Writable, Errors;
+        timeval Timeout;
+        Errors.fd_count = Writable.fd_count = 1;
+        Errors.fd_array[0] = Writable.fd_array[0] = pSocket->socket;
+        Timeout.tv_sec = Timeout.tv_usec = 0;
+        if (select(1, 0, &Writable, &Errors, &Timeout))
         {
-            if (errors.fd_count) { NetPrintfCode("dirtynetwin: connection failed\n"); socket->opened = -1; }
-            else if (writable.fd_count) { NetPrintfCode("dirtynetwin: connection open\n"); socket->opened = 1; }
+            if (Errors.fd_count) { NetPrintfCode("dirtynetwin: connection failed\n"); pSocket->opened = -1; }
+            else if (Writable.fd_count) { NetPrintfCode("dirtynetwin: connection open\n"); pSocket->opened = 1; }
         }
     }
-    if (socket->opened > 0)
+    if (pSocket->opened > 0)
     {
-        sockaddr peer; s32 peerLength = 16;
-        if (_XlatError(getpeername(socket->socket, &peer, &peerLength)) == -2)
+        sockaddr SockAddr;
+        iLen = sizeof(SockAddr);
+        if (_XlatError(getpeername(pSocket->socket, &SockAddr, &iLen)) == -2)
         {
-            NetPrintfCode("dirtynetwin: connection closed\n"); socket->opened = -1;
+            NetPrintfCode("dirtynetwin: connection closed\n"); pSocket->opened = -1;
         }
     }
-    return socket->opened;
+    return pSocket->opened;
 }

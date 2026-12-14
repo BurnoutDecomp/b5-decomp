@@ -371,11 +371,11 @@ public:
     // They are NOT their own X360 functions; homing them here keeps MemcardState
     // free of raw offset access into this container.
 
-    // front() with the X360's empty guard: 0 when begin == end, else *mpBegin.
-    int GetFront() const { return mpBegin == mpEnd ? 0 : *mpBegin; }
-
-    // back() with the X360's empty guard: 0 when begin == end, else *(mpEnd - 1).
-    int GetBack() const { return mpBegin == mpEnd ? 0 : mpEnd[-1]; }
+    // eastl::vector's empty() / front() / back(): the callers test empty() first and read the element in the other arm, so ARTIST
+    // loads mpBegin again for the element (MemcardState::GetMainTask 0x82C452BC / 0x82C452EC).
+    bool empty() const { return mpBegin == mpEnd; }
+    int& front() { return *mpBegin; }
+    int& back() { return *(mpEnd - 1); }
 
     // pop_back(): drop the last element (the X360 decrements mpEnd unconditionally).
     void pop_back() { --mpEnd; }

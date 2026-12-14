@@ -99,8 +99,6 @@ namespace BrnNetwork
             E_RELEASESTAGE_DONE            = 3,
         };
 
-        BrnNetworkModule();
-
         // ---- lifecycle -------------------------------------------------------------------------
         // Slot 16. Sets mbIsUpdating, runs the base Construct(), constructs the manager (handing it
         // this module and the juice flag), resets the stages, constructs every queue/interface,

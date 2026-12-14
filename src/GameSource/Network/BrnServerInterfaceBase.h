@@ -92,8 +92,6 @@ public:
         E_RELEASESTAGE_DONE
     };
 
-    BrnServerInterfaceBase();
-
     // Header-inline (DWARF BrnServerInterfaceBase.h:77, defined in the header's dump): ARTIST's scalar deleting
     // destructor 0x827E1710 restores every component's vtable pointer in place.
     // UNRESOLVED BUILD-STRUCTURE DIFFERENCE (net r55, measured at 43.1: 80 B ours vs 124 B ARTIST): ours keeps
@@ -154,10 +152,6 @@ private:
     int32_t miNetworkServerInterfaceBasePM10;    // "Int - Usersets Update"
     int32_t miNetworkServerInterfaceBasePM11;    // "Int - Debug Update"
 };
-
-inline BrnServerInterfaceBase::BrnServerInterfaceBase()
-{
-}
 
 inline BrnServerInterfaceDownloadableConfig * BrnServerInterfaceBase::GetDownloadableConfigComponent()
 {

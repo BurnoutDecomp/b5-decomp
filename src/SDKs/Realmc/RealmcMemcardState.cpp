@@ -162,29 +162,33 @@ uint32_t MemcardState::GetHiddenMessages()
 
 // @ 0x82C44FA8 -- install a new message filter, deleting the previous one.
 //   Not lock-guarded in the X360 (it runs at construction time). The deleting
-//   destructor (vtable slot +0 with the delete flag) is reproduced by `delete`;
-//   the previous pointer is returned exactly as the X360 leaves it in r3.
-MessageFilter* MemcardState::SetMessageFilter(MessageFilter* pNewFilter)
+//   destructor (vtable slot +0 with the delete flag) is reproduced by `delete`.
+//   ARTIST keeps no copy of the old pointer across the call and sets no result
+//   (0x82C44FC4..0x82C44FE4: the pointer is loaded into r3 for the call, the new
+//   one stored afterwards), so the function returns nothing.
+void MemcardState::SetMessageFilter(MessageFilter* pNewFilter)
 {
-    MessageFilter* pOld = mpMessageFilter;
-    if (pOld)
-        delete pOld;
+    if (mpMessageFilter)
+        delete mpMessageFilter;
     mpMessageFilter = pNewFilter;
-    return pOld;
 }
 
 // @ 0x82C45288 -- the `main' (bottom-of-stack) running task.
 int MemcardState::GetMainTask()
 {
     EA::Thread::AutoMutex lAutoMutex(*mpMutex);
-    return maTaskStack.GetFront();
+    if (maTaskStack.empty())
+        return 0;
+    return maTaskStack.front();
 }
 
 // @ 0x82C45218 -- the `current' (top-of-stack) running task.
 int MemcardState::GetCurrentTask()
 {
     EA::Thread::AutoMutex lAutoMutex(*mpMutex);
-    return maTaskStack.GetBack();
+    if (maTaskStack.empty())
+        return 0;
+    return maTaskStack.back();
 }
 
 // @ 0x82C47420 -- push iTaskType as the now-running task.

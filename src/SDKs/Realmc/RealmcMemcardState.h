@@ -93,9 +93,8 @@ public:
 
     // @ 0x82C44FA8 -- install pNewFilter as the message filter (+0x50), deleting
     //   the previously installed one (its vtable slot +0 deleting destructor).
-    //   Returns the previous filter pointer (the X360 returns the deleting-dtor
-    //   result, i.e. the old block).
-    MessageFilter* SetMessageFilter(MessageFilter* pNewFilter);
+    //   Returns nothing (ARTIST sets no result and keeps no copy of the old pointer).
+    void SetMessageFilter(MessageFilter* pNewFilter);
 
     // The installed message filter (+0x50), read unlocked by name where the
     // console's IRunnableTask::SendMessage / operator() load the field directly.

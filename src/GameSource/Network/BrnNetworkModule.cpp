@@ -36,25 +36,8 @@ namespace BrnNetwork
         template <class T, class C> char CheckNativeMemberType(T C::*);
     }
 
-    // The console constructor has no stores of its own past the base and the embedded manager:
-    // every store it makes is an inlined member constructor.
-    //   - the four module-owned VariableEventQueues and the two queues nested in the vehicle
-    //     driver-input / vehicle output interfaces: BaseVariableEventQueue() clears
-    //     mbIsConstructed (one byte store at each queue's first byte);
-    //   - mActiveRaceCarInterface's maCarsInTheRace array: Array() takes the unconstructed
-    //     sentinel (-1 at interface +0x200);
-    //   - mTimerStatusOutputInterface: the two embedded CgsSystem::Time members zero themselves.
-    // The body is empty, as DWARF has it (no variable hints and no call list for the constructor:
-    // _compile/BrnNetworkUnity.cpp names none, and "MarkUnconstructed" occurs nowhere in the dumps):
-    // the members' own constructors make the stores (DWARF declares BaseVariableEventQueue() and Array()),
-    // and explicit MarkUnconstructed() calls stored each flag a second time (264 B against ARTIST's
-    // 240 B, 44.4 -> 87.6). Everything else (mbIsUpdating, the stages, the cache, the perf-monitor
-    // ids) is left for Construct(bool), exactly as on the console.
-    // Remaining difference (87.6, 244 vs 240 B): ARTIST schedules the offset set-up of the last
-    // queue stores and the two Time stores a few instructions earlier (0x827E5E74 .. 0x827E5EDC).
-    BrnNetworkModule::BrnNetworkModule()
-    {
-    }
+    // The constructor is implicit (DWARF BrnNetworkModule.h:68): the base, the embedded manager and
+    // the members' own constructors make every store, and ARTIST 0x827E5E10 is the compiler's copy.
 
     // The memory-map bank Prepare carves the manager's heap from ("Network Memory", bank 27).
     static const s32 KI_NETWORK_HEAP_BANK = 27;

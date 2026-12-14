@@ -131,9 +131,9 @@ MessagePtr MessageQueue::GetMessage()
     mMutex.Lock();
     if (!mMessageList.empty())
     {
-        MessageListNode* const lpFront = mMessageList.front();
-        lMessage = lpFront->maValue;
-        mMessageList.DoErase(lpFront);
+        // ARTIST 0x82C46C60..0x82C46C80 reads the list head again after the assignment's call (lwz r4,0(r31)).
+        lMessage = mMessageList.front()->maValue;
+        mMessageList.DoErase(mMessageList.front());
     }
     mMutex.Unlock();
 

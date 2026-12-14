@@ -47,12 +47,13 @@ static void SocketRecvComplete(SocketT* socket)
 {
     if (socket->type != 1)
     {
-        const u32 tick = NetTick();
-        u8* bytes = reinterpret_cast<u8*>(&socket->recvFrom) + 8;
-        bytes[0] = static_cast<u8>(tick >> 24);
-        bytes[1] = static_cast<u8>(tick >> 16);
-        bytes[2] = static_cast<u8>(tick >> 8);
-        bytes[3] = static_cast<u8>(tick);
+        // The receive time lands in the last four bytes of the source address, low byte first and the value shifted down a byte at a
+        // time (ARTIST 0x82B2B6D0..0x82B2B6F0, the same store sequence as SocketControl's 'push' at 0x82B2C9E8).
+        u32 tick = NetTick();
+        socket->recvFrom.sa_data[9] = static_cast<char>(tick); tick >>= 8;
+        socket->recvFrom.sa_data[8] = static_cast<char>(tick); tick >>= 8;
+        socket->recvFrom.sa_data[7] = static_cast<char>(tick); tick >>= 8;
+        socket->recvFrom.sa_data[6] = static_cast<char>(tick);
     }
     if (socket->callbackTick != -1 && socket->callback && (socket->callbackFlags & 2))
     {
@@ -67,7 +68,8 @@ static s32 SocketRecvStart(SocketT* socket)
 {
     if (socket->recvSize || socket->recvPending == 1 || socket->virtualSocket == 1) return 0;
     WSABUF buffer;
-    buffer.len = 1264; buffer.buf = reinterpret_cast<char*>(socket->recvData);
+    // WSABUF::buf is a `char*` (winsockx.h) over the receive area at socket+0xb4 (ARTIST 0x82B2B790 addi r9,r31,0xb4, stored at 0x82B2B7B0).
+    buffer.buf = reinterpret_cast<char*>(socket->recvData); buffer.len = 1264;
     socket->recvFlags = 0;
     s32 error;
     if (socket->type == SOCK_DGRAM)
@@ -93,7 +95,9 @@ static s32 SocketRecvStart(SocketT* socket)
 }
 
 // ARTIST82B2B860: the event lock serializes wait snapshots with close.
-static DWORD WINAPI SocketRecvThread(void*)
+// ARTIST 0x82B2BA68 returns without setting r3 (the epilogue follows the recvActive store): the routine returns nothing, so the thread
+// start below casts it to the start-routine type.
+static void SocketRecvThread(void*)
 {
     SocketStateX360* state = _Socket_pState;
     NetPrintfCode("dirtynetwin: receive thread started (thid=%d)\n", GetCurrentThreadId());
@@ -102,7 +106,7 @@ static DWORD WINAPI SocketRecvThread(void*)
     while (state->recvRun)
     {
         NetCritEnter(0);
-        DWORD count = 1;
+        s32 count = 1;
         events[0] = state->recvEvent;
         for (SocketT* socket = state->sockets; socket && count < 64; socket = socket->next)
         {
@@ -113,8 +117,9 @@ static DWORD WINAPI SocketRecvThread(void*)
                 events[count++] = socket->overlapped.hEvent;
                 if (socket->recvPending == 1)
                 {
+                    // The transfer count is the socket's recvSize word (ARTIST 0x82B2B934..0x82B2B944): a DWORD* view of the s32 field.
                     if (WSAGetOverlappedResult(socket->socket, &socket->overlapped,
-                        reinterpret_cast<DWORD*>(&socket->recvSize), FALSE, &socket->recvFlags))
+                        reinterpret_cast<DWORD*>(&socket->recvSize), FALSE, &socket->recvFlags) == TRUE)
                     {
                         socket->recvPending = 0;
                         SocketRecvComplete(socket);
@@ -136,21 +141,20 @@ static DWORD WINAPI SocketRecvThread(void*)
         }
         NetCritEnter(&state->recvEventCrit);
         NetCritLeave(0);
-        DWORD selected = WSAWaitForMultipleEvents(count, events, FALSE, WSA_INFINITE, FALSE);
+        s32 selected = WSAWaitForMultipleEvents(count, events, FALSE, WSA_INFINITE, FALSE);
         NetCritLeave(&state->recvEventCrit);
-        if (selected < count)
+        if (selected >= 0 && selected < count)
         {
             NetCritEnter(0);
-            bool present = false;
+            u32 present = 0;
             for (SocketT* socket = state->sockets; socket; socket = socket->next)
-                if (socket->overlapped.hEvent == events[selected]) { present = true; break; }
-            if (selected == 0 || present) WSAResetEvent(events[selected]);
+                if (socket->overlapped.hEvent == events[selected]) { present = 1; break; }
+            if (selected == 0 || present == 1) WSAResetEvent(events[selected]);
             NetCritLeave(0);
         }
     }
     NetPrintfCode("dirtynetwin: receive thread exit\n");
     state->recvActive = 0;
-    return 0;
 }
 
 // ARTIST 82B2B4C8. The native close selector is the second argument;
@@ -274,7 +278,8 @@ extern "C" s32 SocketCreate(s32 priority)
     NetCritInit(&state->recvEventCrit, "recv-event-crit");
     state->recvRun = reinterpret_cast<HANDLE>(1);
     DWORD threadId;
-    if ((state->recvRun = CreateThread(0, 0, SocketRecvThread, 0, 0, &threadId)) != 0)
+    // CreateThread takes the XDK's start-routine type; ARTIST 0x82B2BB90 passes the routine's address as is (see SocketRecvThread).
+    if ((state->recvRun = CreateThread(0, 0, reinterpret_cast<LPTHREAD_START_ROUTINE>(SocketRecvThread), 0, 0, &threadId)) != 0)
     {
         SetThreadPriority(state->recvRun, priority);
         CloseHandle(state->recvRun);

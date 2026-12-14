@@ -54,8 +54,6 @@ namespace CgsNetwork
         // telemetryapi.h:47 -- member alias used by the DWARF member declarations.
         typedef DirtySock::TelemetryApiRefT TelemetryApiRefT;
 
-        virtual ~ServerInterfaceTelemetry();
-
         // Turn the telemetry feed on or off on both buffers.
         void EnableTemetry(bool lbEnable);
 
