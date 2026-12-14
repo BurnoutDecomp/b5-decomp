@@ -832,14 +832,12 @@ namespace BrnGui
 
     // @ 0x8243AC60
     void CrashNavPanel::RefreshSecondLevelFilter(EventPanel::EEventType leEventMode,
-                                                 s32 leRoadRuleScoreType, bool lbForce)
+                                                 s32 leRRScoreType, bool lbForceRefresh)
     {
-        // The body runs only out of an event (or while an online start is in progress).
-        const s32 leGameModeType = mpGuiCache->GetGameMode();
-        const bool lbRun = mpGuiCache->IsOnlineStartInProgress()
-                        || (leGameModeType == KI_GAME_MODE_TYPE_NONE)
-                        || (leGameModeType == KI_GAME_MODE_TYPE_FREEBURN);
-        if (!lbRun)
+        // DWARF BrnCrashNavPanel.cpp:966 lists liCurrentlySelectedItem only. The body runs only out of an
+        // event (IsInFreeburn: no game mode, or the online free-burn lobby) or while an online start is in
+        // progress; ARTIST tests the online-start byte first (0x8243AC7C, +0x4B4C).
+        if (!(mpGuiCache->IsOnlineStartInProgress() || mpGuiCache->IsInFreeburn()))
         {
             return;
         }
@@ -847,18 +845,17 @@ namespace BrnGui
         // The second-level row is highlightable again whatever happens next.
         mFilterToggles.GetSelectable(KI_TOGGLE_SECOND_LEVEL)->SetHighlightable(true);
 
-        const s32 liSelectedFilter =
+        s32 liCurrentlySelectedItem =
             mFilterToggles.GetSelectable(KI_TOGGLE_TOP_LEVEL)->mItemText.miHighlightedIndex;
-        const PanelType leSelectedPanel = static_cast<PanelType>(liSelectedFilter);
 
-        if (leSelectedPanel == mePanelType && !lbForce)
+        if (liCurrentlySelectedItem == mePanelType && !lbForceRefresh)
         {
             return;
         }
 
-        ChangeVisiblePanelState(leSelectedPanel, RivalMapPanel::E_RIVAL_TYPE_COUNT);
+        ChangeVisiblePanelState(static_cast<PanelType>(liCurrentlySelectedItem), RivalMapPanel::E_RIVAL_TYPE_COUNT);
 
-        switch (leSelectedPanel)
+        switch (liCurrentlySelectedItem)
         {
         case E_PANEL_EVENT:
             mFilterToggles.SetupToggle(KI_TOGGLE_SECOND_LEVEL, 6, true, KAPC_OPTION_HEADINGS[1],
@@ -876,7 +873,7 @@ namespace BrnGui
         case E_PANEL_ROADSIGN:
             mFilterToggles.SetupToggle(KI_TOGGLE_SECOND_LEVEL, 2, true, KAPC_OPTION_HEADINGS[1],
                                        RoadPanel::KAPC_RR_FILTER_OPTIONS, 0);
-            mFilterToggles.HighlightItem(KI_TOGGLE_SECOND_LEVEL, leRoadRuleScoreType);
+            mFilterToggles.HighlightItem(KI_TOGGLE_SECOND_LEVEL, leRRScoreType);
             break;
 
         case E_PANEL_RIVALS:
@@ -886,11 +883,11 @@ namespace BrnGui
         default:
             // Console: "No filters set up for panel view of type" << type << "\n" (cpp:1030).
             // NOTE the console still runs the common tail on this arm.
-            CGS_FAIL_STREAM_AT("No filters set up for panel view of type" << leSelectedPanel << "\n", CGS_ARTIST_FILE, 1030);
+            CGS_FAIL_STREAM_AT("No filters set up for panel view of type" << liCurrentlySelectedItem << "\n", CGS_ARTIST_FILE, 1030);
             break;
         }
 
-        mePanelType = leSelectedPanel;
+        mePanelType = static_cast<PanelType>(liCurrentlySelectedItem);
         UpdateDataPanel();
     }
 

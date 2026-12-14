@@ -6,20 +6,14 @@
 // BrnGui::LeaderboardColumnComponent - one column of the leaderboard table: it drives
 // the column's apt view states (title, highlight/you rows, optional half-width flag,
 // then up to eight per-cell texts in order). DWARF home
-// BrnLeaderboardColumnComponent.h:43. This TU bodies Construct/Init/SetCell;
-// FinaliseColumn (DWARF cpp:130) is its own ledger function (declaration-only here).
+// BrnLeaderboardColumnComponent.h:43. This TU bodies Construct/Init/SetCell/FinaliseColumn.
+// FinaliseColumn (DWARF cpp:130) has no ARTIST copy: it is expanded at its callers.
 namespace BrnGui
 {
     struct LeaderboardTableComponent;   // owns the columns by value and drives their cell cursor
 
     struct LeaderboardColumnComponent : public CgsGui::GuiComponent
     {
-        // The owning table lays its columns out directly: DrawScoreboard reads each used
-        // column's miCellCount (the "apt_CellsUsed" count) and zeroes it when blanking an
-        // unused column. The X360 accesses the field inline from the table body, so the
-        // table is a friend rather than going through an accessor.
-        friend struct LeaderboardTableComponent;
-
         // DWARF BrnLeaderboardColumnComponent.h:72.
         static const s8 KI_MAX_CELLS = 8;
 
@@ -28,13 +22,13 @@ namespace BrnGui
                                const char* lpacParentName);
 
         // @0x82419500 (this TU, DWARF cpp:75) -- push the column header view states.
-        void Init(const char* lpcTitle, s8 liHighlightRow, s8 liYouRow, s32 liHalfWidth);
+        void Init(const char* lpcTitle, s8 liHighlight, s8 liYourIndex, s32 liHalfWidth);
 
         // @0x824195E8 (this TU, DWARF cpp:111) -- push the next cell's text (bounded by
         // KI_MAX_CELLS) and advance the cursor.
         void SetCell(const char* lpcCellText);
 
-        // DWARF cpp:130 -- declaration-only (its own ledger function).
+        // DWARF cpp:130 -- push the "apt_CellsUsed" count; ARTIST expands it at every caller.
         void FinaliseColumn();
 
     private:

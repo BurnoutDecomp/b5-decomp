@@ -15,15 +15,6 @@
 #include "GameShared/GameClasses/Core/CgsID.h"          // CgsIDUnCompress
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"  // [td-msg] PC witness
 #include <cstdlib>                                      // std::getenv ([td-msg] switch)
-
-namespace
-{
-    const char* ResolveStuntString(CgsLanguage::LanguageManager* lpManager, const char* lpcKey)
-    {
-        const u8* lpString = lpManager->FindString(lpcKey);
-        return lpString ? reinterpret_cast<const char*>(lpString) : lpcKey;
-    }
-}
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"      // CgsCore::StrCpy (the parked-name copy)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"              // GuiDirtyTrick* payloads + GuiHudMessage
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"         // CgsModule::Event, GuiEventQueueBase, GuiStackEventQueue
@@ -83,7 +74,9 @@ void HudMessageAnalyzer::HandleLiveRevengeUpdate(const GuiLiveRevengeUpdateEvent
     // carries the inlined "mpChallengeManager" assert, BrnGuiCache.h:2390).
     const FreeburnChallengeManager* lpChallengeManager =
         mpGuiCache->GetFreeburnChallengeManager();
-    if (lpChallengeManager->IsRunning() || lpChallengeManager->IsShowingResults())
+    // IsStarted() (DWARF BrnGuiFreeburnChallengeManager.h:143) is expanded as one bool and tested against 1
+    // (ARTIST 0x8251E35C..0x8251E384: li / mr / clrlwi / cmplwi 1 / beq), as AddGamerTagToMessage tests lbSuccess.
+    if (lpChallengeManager->IsStarted() == true)
         return;
 
     const EActiveRaceCarIndex leLocalPlayer =
@@ -96,15 +89,16 @@ void HudMessageAnalyzer::HandleLiveRevengeUpdate(const GuiLiveRevengeUpdateEvent
     if (lpEvent->meAggressorActiveRaceCarIndex == leLocalPlayer)
     {
         // The local player dealt the takedown.
+        // Case groups in ARTIST's layout order (3, 0, 1, 2 here; 4, 0, 1, 2 below: 0x8251E3D4 .. 0x8251E4B4).
         switch (lpEvent->meNewStatus)
         {
-        case 0: lMessage.Construct("LRTkdnNoRel"); break;
-        case 1: lMessage.Construct("LRTkdnReig");  break;
-        case 2: lMessage.Construct("LRTkdnScrSt"); break;
         case 3:
             lMessage.Construct("LRTkdnAhead");
             lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_INT, 0, lpEvent->miDifference);
             break;
+        case 0: lMessage.Construct("LRTkdnNoRel"); break;
+        case 1: lMessage.Construct("LRTkdnReig");  break;
+        case 2: lMessage.Construct("LRTkdnScrSt"); break;
         default:
             return;
         }
@@ -115,13 +109,13 @@ void HudMessageAnalyzer::HandleLiveRevengeUpdate(const GuiLiveRevengeUpdateEvent
         // The local player was taken down.
         switch (lpEvent->meNewStatus)
         {
-        case 0: lMessage.Construct("LRTkndnNoRel"); break;
-        case 1: lMessage.Construct("LRTkndnReig");  break;
-        case 2: lMessage.Construct("LRTkndnScrSt"); break;
         case 4:
             lMessage.Construct("LRTkndnBehnd");
             lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_INT, 0, lpEvent->miDifference);
             break;
+        case 0: lMessage.Construct("LRTkndnNoRel"); break;
+        case 1: lMessage.Construct("LRTkndnReig");  break;
+        case 2: lMessage.Construct("LRTkndnScrSt"); break;
         default:
             return;
         }
@@ -612,8 +606,8 @@ void HudMessageAnalyzer::HandleTakedown(const GuiTakedownEvent* lpTakedown)
         else
         {
             // A crash bar is up: park the takedown until it drops.
-            mbTakedownMessagePending = true;
             mPendingTakedownEvent = *lpTakedown;
+            mbTakedownMessagePending = true;
         }
     }
     else if (lpTakedown->meVictimIndex == leLocalPlayer)
@@ -3154,8 +3148,6 @@ void HudMessageAnalyzer::HandleWreckedEvent(const GuiEventPlayerWrecked* lpEvent
 // categories (and swaps AIR for REVERSE_AIR).
 void HudMessageAnalyzer::HandleStuntPerformed(const GuiHUDMessageStuntPerformed* lpEvent)
 {
-    CgsLanguage::LanguageManager* lpLanguageManager = mpAccessPointers->mpLanguageManager;
-
     char lacBuffer[128];
     lacBuffer[0] = 0;
     std::memset(&lacBuffer[1], 0, 127);
@@ -3167,20 +3159,20 @@ void HudMessageAnalyzer::HandleStuntPerformed(const GuiHUDMessageStuntPerformed*
     {
         lMessage.Construct("GenericBad");
 
-        const char* lpcTitle = ResolveStuntString(lpLanguageManager, "STUNT_RUN_MULTIPLIER_STUNT_FAILED");
+        const char* lpTitleText = GetMyString("STUNT_RUN_MULTIPLIER_STUNT_FAILED");
 
-        const char* lpcReason = lacBuffer;   // empty fragment unless a reason bit is set
+        const char* lpSubtitleText = lacBuffer;   // empty fragment unless a reason bit is set
         if ((lpEvent->mStuntInfo.muStuntTypes & 0x40000) != 0)
         {
-            lpcReason = ResolveStuntString(lpLanguageManager, "STUNT_RUN_MULTIPLIER_REPETITION");
+            lpSubtitleText = GetMyString("STUNT_RUN_MULTIPLIER_REPETITION");
         }
         else if ((lpEvent->mStuntInfo.muStuntTypes & 0x80000) != 0)
         {
-            lpcReason = ResolveStuntString(lpLanguageManager, "STUNT_RUN_MULTIPLIER_CRASHED");
+            lpSubtitleText = GetMyString("STUNT_RUN_MULTIPLIER_CRASHED");
         }
 
-        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0, lpcTitle);
-        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, lpcReason);
+        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0, lpTitleText);
+        lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, lpSubtitleText);
         TriggerMessage(&lMessage);
         return;
     }
@@ -3190,126 +3182,129 @@ void HudMessageAnalyzer::HandleStuntPerformed(const GuiHUDMessageStuntPerformed*
     {
         lMessage.Construct("StuntMulti");
 
-        const bool lbReverse = (lpEvent->mStuntInfo.muStuntTypes & 0x4000) != 0;
-
-        char lacFormatBuffer[64];
+        char lacDetail[64];
 
         // air (awesome bit 0x4) -- a single fragment, reversed variant swaps the key
         if ((lpEvent->mStuntInfo.muAwesomeStuntTypes & 0x4) != 0)
         {
-            std::strncat(lacBuffer,
-                            ResolveStuntString(lpLanguageManager, lbReverse ? "STUNT_RUN_MULTIPLIER_REVERSE_AIR"
-                                                     : "STUNT_RUN_MULTIPLIER_AIR"), 0x80);
+            if ((lpEvent->mStuntInfo.muStuntTypes & 0x4000) != 0)
+            {
+                std::strncat(lacBuffer, GetMyString("STUNT_RUN_MULTIPLIER_REVERSE_AIR"), 0x80);
+            }
+            else
+            {
+                std::strncat(lacBuffer, GetMyString("STUNT_RUN_MULTIPLIER_AIR"), 0x80);
+            }
         }
 
         // spin (awesome bit 0x1) -- optional REVERSE prefix + singular/plural count
         if ((lpEvent->mStuntInfo.muAwesomeStuntTypes & 0x1) != 0)
         {
-            if (lbReverse)
+            if ((lpEvent->mStuntInfo.muStuntTypes & 0x4000) != 0)
             {
-                std::strncat(lacBuffer, ResolveStuntString(lpLanguageManager, "STUNT_RUN_MULTIPLIER_REVERSE"), 0x80);
+                std::strncat(lacBuffer, GetMyString("STUNT_RUN_MULTIPLIER_REVERSE"), 0x80);
             }
 
-            if (lpEvent->mStuntInfo.muFlatSpins <= 1)
+            if (lpEvent->mStuntInfo.muFlatSpins > 1)
             {
-                std::strncat(lacBuffer, ResolveStuntString(lpLanguageManager, "STUNT_RUN_MULTIPLIER_SPIN_SINGLE"), 0x80);
-            }
-            else
-            {
-                lpLanguageManager->FormatTextFromInt(
-                    lacFormatBuffer, 63, "STUNT_RUN_MULTIPLIER_SPIN_MULTIPLE",
+                mpAccessPointers->mpLanguageManager->FormatTextFromInt(
+                    lacDetail, 63, "STUNT_RUN_MULTIPLIER_SPIN_MULTIPLE",
                     CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
                     lpEvent->mStuntInfo.muFlatSpins,
                     CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-                CgsCore::StrCat(lacBuffer, 0x80, lacFormatBuffer);
+                CgsCore::StrCat(lacBuffer, sizeof(lacBuffer) - 1, lacDetail);
+            }
+            else
+            {
+                std::strncat(lacBuffer, GetMyString("STUNT_RUN_MULTIPLIER_SPIN_SINGLE"), 0x80);
             }
         }
 
         // barrel roll (awesome bit 0x2)
         if ((lpEvent->mStuntInfo.muAwesomeStuntTypes & 0x2) != 0)
         {
-            if (lbReverse)
+            if ((lpEvent->mStuntInfo.muStuntTypes & 0x4000) != 0)
             {
-                std::strncat(lacBuffer, ResolveStuntString(lpLanguageManager, "STUNT_RUN_MULTIPLIER_REVERSE"), 0x80);
+                std::strncat(lacBuffer, GetMyString("STUNT_RUN_MULTIPLIER_REVERSE"), 0x80);
             }
 
-            if (lpEvent->mStuntInfo.muBarrelRolls <= 1)
+            if (lpEvent->mStuntInfo.muBarrelRolls > 1)
             {
-                std::strncat(lacBuffer, ResolveStuntString(lpLanguageManager, "STUNT_RUN_MULTIPLIER_BARREL_ROLL_SINGLE"), 0x80);
-            }
-            else
-            {
-                lpLanguageManager->FormatTextFromInt(
-                    lacFormatBuffer, 63, "STUNT_RUN_MULTIPLIER_BARREL_ROLL_MULTIPLE",
+                mpAccessPointers->mpLanguageManager->FormatTextFromInt(
+                    lacDetail, 63, "STUNT_RUN_MULTIPLIER_BARREL_ROLL_MULTIPLE",
                     CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
                     lpEvent->mStuntInfo.muBarrelRolls,
                     CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-                CgsCore::StrCat(lacBuffer, 0x80, lacFormatBuffer);
+                CgsCore::StrCat(lacBuffer, sizeof(lacBuffer) - 1, lacDetail);
+            }
+            else
+            {
+                std::strncat(lacBuffer, GetMyString("STUNT_RUN_MULTIPLIER_BARREL_ROLL_SINGLE"), 0x80);
             }
         }
 
         // leap car (awesome bit 0x10000)
         if ((lpEvent->mStuntInfo.muAwesomeStuntTypes & 0x10000) != 0)
         {
-            if (lbReverse)
+            if ((lpEvent->mStuntInfo.muStuntTypes & 0x4000) != 0)
             {
-                std::strncat(lacBuffer, ResolveStuntString(lpLanguageManager, "STUNT_RUN_MULTIPLIER_REVERSE"), 0x80);
+                std::strncat(lacBuffer, GetMyString("STUNT_RUN_MULTIPLIER_REVERSE"), 0x80);
             }
 
-            if (lpEvent->mStuntInfo.mu16X360Tail16 <= 1)
+            if (lpEvent->mStuntInfo.mu16X360Tail16 > 1)
             {
-                std::strncat(lacBuffer, ResolveStuntString(lpLanguageManager, "STUNT_RUN_MULTIPLIER_LEAP_CAR_SINGLE"), 0x80);
-            }
-            else
-            {
-                lpLanguageManager->FormatTextFromInt(
-                    lacFormatBuffer, 63, "STUNT_RUN_MULTIPLIER_LEAP_CAR_MULTIPLE",
+                mpAccessPointers->mpLanguageManager->FormatTextFromInt(
+                    lacDetail, 63, "STUNT_RUN_MULTIPLIER_LEAP_CAR_MULTIPLE",
                     CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
                     lpEvent->mStuntInfo.mu16X360Tail16,
                     CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-                CgsCore::StrCat(lacBuffer, 0x80, lacFormatBuffer);
+                CgsCore::StrCat(lacBuffer, sizeof(lacBuffer) - 1, lacDetail);
+            }
+            else
+            {
+                std::strncat(lacBuffer, GetMyString("STUNT_RUN_MULTIPLIER_LEAP_CAR_SINGLE"), 0x80);
             }
         }
 
         // super jump (awesome bit 0x10)
         if ((lpEvent->mStuntInfo.muAwesomeStuntTypes & 0x10) != 0)
         {
-            std::strncat(lacBuffer, ResolveStuntString(lpLanguageManager, "STUNT_RUN_MULTIPLIER_SUPER_JUMP"), 0x80);
+            std::strncat(lacBuffer, GetMyString("STUNT_RUN_MULTIPLIER_SUPER_JUMP"), 0x80);
         }
 
         // smash (awesome bit 0x20)
         if ((lpEvent->mStuntInfo.muAwesomeStuntTypes & 0x20) != 0)
         {
-            std::strncat(lacBuffer, ResolveStuntString(lpLanguageManager, "STUNT_RUN_MULTIPLIER_SMASH"), 0x80);
+            std::strncat(lacBuffer, GetMyString("STUNT_RUN_MULTIPLIER_SMASH"), 0x80);
         }
 
         // billboard (awesome bit 0x40)
         if ((lpEvent->mStuntInfo.muAwesomeStuntTypes & 0x40) != 0)
         {
-            std::strncat(lacBuffer, ResolveStuntString(lpLanguageManager, "STUNT_RUN_MULTIPLIER_BILLBOARD"), 0x80);
+            std::strncat(lacBuffer, GetMyString("STUNT_RUN_MULTIPLIER_BILLBOARD"), 0x80);
         }
 
         // burnout (awesome bit 0x80)
         if ((lpEvent->mStuntInfo.muAwesomeStuntTypes & 0x80) != 0)
         {
-            std::strncat(lacBuffer, ResolveStuntString(lpLanguageManager, "STUNT_RUN_MULTIPLIER_BURNOUT"), 0x80);
+            std::strncat(lacBuffer, GetMyString("STUNT_RUN_MULTIPLIER_BURNOUT"), 0x80);
         }
 
         // takedown (awesome bit 0x8000)
         if ((lpEvent->mStuntInfo.muAwesomeStuntTypes & 0x8000) != 0)
         {
-            std::strncat(lacBuffer, ResolveStuntString(lpLanguageManager, "STUNT_RUN_MULTIPLIER_TAKEDOWN"), 0x80);
+            std::strncat(lacBuffer, GetMyString("STUNT_RUN_MULTIPLIER_TAKEDOWN"), 0x80);
         }
 
         // chain (the tail count) -- always plural-formatted
         if (lpEvent->mStuntInfo.mu16X360Tail14 != 0)
         {
-            lpLanguageManager->FormatTextFromInt(
-                lacFormatBuffer, 63, "STUNT_RUN_MULTIPLIER_CHAIN",
+            mpAccessPointers->mpLanguageManager->FormatTextFromInt(
+                lacDetail, 63, "STUNT_RUN_MULTIPLIER_CHAIN",
                 CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
                 lpEvent->mStuntInfo.mu16X360Tail14,
                 CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-            CgsCore::StrCat(lacBuffer, 0x80, lacFormatBuffer);
+            CgsCore::StrCat(lacBuffer, sizeof(lacBuffer) - 1, lacDetail);
         }
 
         CGS_ASSERT_AT(std::strlen(lacBuffer) > 3, "strlen(lacBuffer) > 3", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2139);
@@ -4772,7 +4767,19 @@ void HudMessageAnalyzer::HandleRaceCheckpointReached(const GuiRaceCheckpointReac
     TriggerMessage(&lMessage);
 }
 
-
+// DWARF BrnGuiHudMessageAnalyzer.cpp:5561 (lpUtf8String :5563): the localised text for a string id, or
+// the id itself when the language manager has none. ARTIST keeps no copy; HandleStuntPerformed expands it
+// at every use (0x8251B658 .. 0x8251B668: mpAccessPointers -> mpLanguageManager -> FindString, null test).
+const char* HudMessageAnalyzer::GetMyString(const char* lacStringId)
+{
+    const u8* lpUtf8String = mpAccessPointers->mpLanguageManager->FindString(lacStringId);
+    // DWARF :5563 types lpUtf8String as UnicodeBuffer::CgsUtf8*, the UTF-8 text the caller reads as chars (ARTIST
+    // 0x8251B66C..0x8251B674 passes the FindString result on as the text pointer). FindString still returns u8*
+    // in this tree (CgsLanguageManager.h:122), so the cast stands in for DWARF's pointer type.
+    if (lpUtf8String != 0)
+        return reinterpret_cast<const char*>(lpUtf8String);
+    return lacStringId;
+}
 
 } // namespace BrnGui
 

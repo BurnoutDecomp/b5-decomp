@@ -1823,12 +1823,18 @@ namespace BrnGui
     // info panel.
     void OnlineGameOptions::ShowLoadOptions()
     {
-        OptionsDataProfile* lpOptionsData = mpGuiCache->GetMenuOptionsData();
+        // DWARF BrnOnlineGameOptions.cpp:2151..:2157 lists lacItem / lacFormatBuffer / liIndex / liNumOptions /
+        // liMaxOptions / liCurrentItem / lGameOptions only: no cached profile pointer (ARTIST reads the
+        // profile through mpGuiCache at each use, 0x8248C890 / 0x8248CA00).
+        char lacItem[KU_SLOT_TEXT_BUFFER_SIZE];
+        char lacFormatBuffer[KU_SLOT_TEXT_BUFFER_SIZE];
+        s32 liIndex;
+        s32 liNumOptions;
+        s32 liCurrentItem;
 
-        s32 liNumRoutes;
         if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED)
         {
-            liNumRoutes = lpOptionsData->GetNumCreatedOnlineGameOptions();
+            liNumOptions = mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions();
         }
         else
         {
@@ -1836,49 +1842,46 @@ namespace BrnGui
             CGS_ASSERT_AT(meOptionsToLoad == E_OPTIONS_TO_LOAD_RECENT,
                        "meOptionsToLoad == E_OPTIONS_TO_LOAD_RECENT", CGS_ARTIST_FILE, 2151);
 
-            liNumRoutes = lpOptionsData->GetNumReceivedOnlineGameOptions();
+            liNumOptions = mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions();
         }
 
-        char lacSlotId[KU_SLOT_TEXT_BUFFER_SIZE];
-        char lacNumber[KU_SLOT_TEXT_BUFFER_SIZE];
-
-        for (s32 liSlot = 0; liSlot < KI_MAX_LOAD_OPTIONS; ++liSlot)
+        for (liIndex = 0; liIndex < KI_MAX_LOAD_OPTIONS; ++liIndex)
         {
-            const s32 liRouteIndex = miStartItem + liSlot;
+            liCurrentItem = miStartItem + liIndex;
 
             // "$ONLINE_GAME_OPTION_SLOT_<slot>" -- keyed by the VISIBLE row, not the route.
-            CgsCore::SPrintf(lacSlotId, KU_SLOT_TEXT_BUFFER_SIZE, KPC_SLOT_STRING_ID, liSlot);
+            CgsCore::SPrintf(lacItem, KU_SLOT_TEXT_BUFFER_SIZE, KPC_SLOT_STRING_ID, liIndex);
 
-            // The label is registered under lacSlotId + 1: dropping the leading '$' makes
+            // The label is registered under lacItem + 1: dropping the leading '$' makes
             // the added string's id match the '$'-prefixed lookup MenuComponent::SetText
             // performs below.
-            if (liRouteIndex < liNumRoutes)
+            if (liCurrentItem < liNumOptions)
             {
-                CgsCore::SPrintf(lacNumber, KU_SLOT_TEXT_BUFFER_SIZE, "%d",
-                                 liRouteIndex + 1);
+                CgsCore::SPrintf(lacFormatBuffer, KU_SLOT_TEXT_BUFFER_SIZE, "%d",
+                                 liCurrentItem + 1);
 
                 mpStateInterface->GetLanguageManager()->FormatAndAddText(
-                    lacSlotId + 1, KPC_SLOT_STRING_FORMAT_ID,
+                    lacItem + 1, KPC_SLOT_STRING_FORMAT_ID,
                     CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 1,
-                    lacNumber, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                    lacFormatBuffer, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             }
             else
             {
                 mpStateInterface->GetLanguageManager()->FormatAndAddText(
-                    lacSlotId + 1, " ",
+                    lacItem + 1, " ",
                     CgsLanguage::LanguageManager::E_FORMAT_TEXT);
             }
 
-            mMenuOptions.SetText(liSlot, lacSlotId);
+            mMenuOptions.SetText(liIndex, lacItem);
 
             // Component vtable slot 8 / slot 9 (dumped -- see the banner).
-            if (liRouteIndex < liNumRoutes)
+            if (liCurrentItem < liNumOptions)
             {
-                mMenuOptions.Enable(liSlot);
+                mMenuOptions.Enable(liIndex);
             }
             else
             {
-                mMenuOptions.Disable(liSlot);
+                mMenuOptions.Disable(liIndex);
             }
         }
 
@@ -1888,18 +1891,19 @@ namespace BrnGui
         // Preview the first route of the selected family. The X360 inlined both profile
         // accessors (their "lpGuiCache" asserts are what survives at
         // BrnGuiOptionsDataProfile.h:611 and :632); restored as the real calls.
-        GuiEventNetworkGameParams lParams;
+        GuiEventNetworkGameParams lGameOptions;
         if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED)
         {
-            lpOptionsData->GetCreatedOnlineGameOptions(0, mpGuiCache, &lParams);
+            mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(0, mpGuiCache, &lGameOptions);
         }
         else
         {
-            lpOptionsData->GetReceivedOnlineGameOptions(0, mpGuiCache, &lParams);
+            mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(0, mpGuiCache, &lGameOptions);
         }
 
-        mRouteInfoDisplay.SetInfo(miCurrentRound, &lParams);
+        mRouteInfoDisplay.SetInfo(miCurrentRound, &lGameOptions);
     }
+
 }
 
 // FOLDED FROM BrnOnlineGameOptions_wI_09.cpp

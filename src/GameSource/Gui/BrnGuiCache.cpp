@@ -4260,44 +4260,35 @@ namespace BrnGui
         mEventsWithUniqueFinishPoints.SetBitField(2, 0);
         mEventsWithUniqueFinishPoints.SetBitField(3, 0);
 
-        for (s32 liIndex = 0; liIndex < GetNumPresetEvents(); ++liIndex)
+        // DWARF BrnGuiCache.cpp:3989..:3992 lists liIndex1 / liIndex2 / lLandmarkIndex only. The inner scan has
+        // no zero-landmark skip of its own (ARTIST 0x824FED58 reads GetNumLandmarks() - 1 straight), so an
+        // earlier event with an empty landmark set is read at index -1; the read stays inside the cache.
+        // A finish point already claimed by an earlier event ends the scan early: ARTIST tests the scan
+        // index again after the loop (0x824FED90 `cmpw ; blt`) instead of keeping a flag.
+        s32 liIndex1;
+        s32 liIndex2;
+        BrnGameState::LandmarkIndex lLandmarkIndex;
+        for (liIndex1 = 0; liIndex1 < GetNumPresetEvents(); ++liIndex1)
         {
-            const s32 liNumLandmarks = GetPresetEvent(liIndex)->GetNumLandmarks();
-            if (liNumLandmarks == 0)
+            if (GetPresetEvent(liIndex1)->GetNumLandmarks() != 0)
             {
-                continue;
-            }
+                lLandmarkIndex = GetPresetEvent(liIndex1)->GetLandmark(
+                    GetPresetEvent(liIndex1)->GetNumLandmarks() - 1);
 
-            const s32 liFinishLandmark = static_cast<s32>(
-                GetPresetEvent(liIndex)->GetLandmark(liNumLandmarks - 1));
-
-            bool lbFinishAlreadyClaimed = false;
-            for (s32 liEarlier = 0; liEarlier < liIndex; ++liEarlier)
-            {
-                // NOTE, deliberately preserved: the inner scan has NO zero-landmark skip
-                // of its own, so an earlier event with an empty landmark set is read at
-                // index -1. That is the shipped behaviour; the read stays inside the
-                // cache object either way (the preceding record, or the word in front of
-                // the storage), and the comparison simply cannot match a real finish
-                // point. Do not "fix" it -- it changes which bits the mask carries.
-                const s32 liEarlierNumLandmarks =
-                    GetPresetEvent(liEarlier)->GetNumLandmarks();
-                const s32 liEarlierFinishLandmark = static_cast<s32>(
-                    GetPresetEvent(liEarlier)->GetLandmark(liEarlierNumLandmarks - 1));
-
-                if (liFinishLandmark == liEarlierFinishLandmark)
+                for (liIndex2 = 0; liIndex2 < liIndex1; ++liIndex2)
                 {
-                    lbFinishAlreadyClaimed = true;
-                    break;
+                    if (lLandmarkIndex == GetPresetEvent(liIndex2)->GetLandmark(
+                            GetPresetEvent(liIndex2)->GetNumLandmarks() - 1))
+                    {
+                        break;
+                    }
+                }
+
+                if (liIndex2 >= liIndex1)
+                {
+                    mEventsWithUniqueFinishPoints.SetBit(static_cast<u32>(liIndex1));   // CgsBitArray.h:222
                 }
             }
-
-            if (lbFinishAlreadyClaimed)
-            {
-                continue;
-            }
-
-            mEventsWithUniqueFinishPoints.SetBit(static_cast<u32>(liIndex));   // CgsBitArray.h:222
         }
     }
 }

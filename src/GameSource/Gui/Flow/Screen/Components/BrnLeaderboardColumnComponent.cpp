@@ -36,20 +36,20 @@ namespace BrnGui
     }
 
     // @ 0x82419500
-    void LeaderboardColumnComponent::Init(const char* lpcTitle, s8 liHighlightRow,
-                                          s8 liYouRow, s32 liHalfWidth)
+    void LeaderboardColumnComponent::Init(const char* lpcTitle, s8 liHighlight,
+                                          s8 liYourIndex, s32 liHalfWidth)
     {
         AddOutputAptViewState("apt_Title", lpcTitle, false);
 
         char lacHighlight[4];
-        CgsCore::SPrintf(lacHighlight, 4, "%d", static_cast<s32>(liHighlightRow));
+        CgsCore::SPrintf(lacHighlight, 4, "%d", static_cast<s32>(liHighlight));
         lacHighlight[3] = 0;
         AddOutputAptViewState("apt_Highlight", lacHighlight, false);
 
-        char lacYou[4];
-        CgsCore::SPrintf(lacYou, 4, "%d", static_cast<s32>(liYouRow));
-        lacYou[3] = 0;
-        AddOutputAptViewState("apt_You", lacYou, false);
+        char lacYourIndex[4];
+        CgsCore::SPrintf(lacYourIndex, 4, "%d", static_cast<s32>(liYourIndex));
+        lacYourIndex[3] = 0;
+        AddOutputAptViewState("apt_You", lacYourIndex, false);
 
         if (liHalfWidth > 0)
         {
@@ -60,6 +60,17 @@ namespace BrnGui
         }
 
         miCellCount = 0;
+    }
+
+    // DWARF BrnLeaderboardColumnComponent.cpp:130 (lacCellCount :132). ARTIST keeps no out-of-line copy
+    // (`work match show` finds no function of the name): DrawScoreboard's two loops expand it as
+    // "apt_CellsUsed" <- the column's cell count (0x82436400 .. 0x8243642C, 0x82436548 ..).
+    void LeaderboardColumnComponent::FinaliseColumn()
+    {
+        char lacCellCount[4];
+        CgsCore::SPrintf(lacCellCount, 4, "%d", static_cast<s32>(miCellCount));
+        lacCellCount[3] = 0;
+        AddOutputAptViewState("apt_CellsUsed", lacCellCount, false);
     }
 
     // @ 0x824195E8

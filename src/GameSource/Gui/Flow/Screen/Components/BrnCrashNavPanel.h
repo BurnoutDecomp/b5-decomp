@@ -348,7 +348,7 @@ namespace BrnGui
         // into the sub-panel. Skipped entirely while an online start is in progress and the
         // game-mode type is neither -1 nor 15.
         void RefreshSecondLevelFilter(EventPanel::EEventType leEventMode,
-                                      s32 leRoadRuleScoreType, bool lbForce);
+                                      s32 leRRScoreType, bool lbForceRefresh);
 
         // @ 0x8242D410 (DWARF cpp:1052). Push the second toggle row's highlighted option into
         // the sub-panel that owns it (event game mode / road rule); drive-thru and rival
