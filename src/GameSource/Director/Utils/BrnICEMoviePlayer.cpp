@@ -174,8 +174,9 @@ void ICEMoviePlaylist::InsertMovieBefore(s32 liDesiredZeroBasedIndex, const IceM
     mDebugMenuRemoveData[liIndex].miIndex        = liMoviePoolIndex;
     CGS_ASSERT_AT(liIndex == liMoviePoolIndex, "liIndex == liMoviePoolIndex", CGS_ARTIST_FILE, 247);
 
-    // GetCount() carries the "Array used before Construct/Clear was called" assert.
-    miDebugMenuNewMovieIndex = mMoviePoolIndicies.GetCount() + 1;
+    // GetMovieCount (DWARF BrnICEMoviePlayer.h:182) carries the checked GetLength's "Array used before Construct/Clear was called"
+    // assert (CgsArray.h:336, ARTIST 0x8221D680).
+    miDebugMenuNewMovieIndex = GetMovieCount() + 1;
 }
 
 // ----------------------------------------------------------------------------

@@ -71,5 +71,17 @@ namespace BrnReplays
         {
             mpFrameOffsets = rw::RwPtrSubtractBasePtr<StreamOffset>(mpFrameOffsets, this);
         }
+
+        // DWARF BrnReplayStreamHeader.h:76, header-inline (the unity dump holds no body and ARTIST has no out-of-line copy):
+        // ARTIST inlines it into DebugComponent::RenderWriteStreamBlocks / RenderReadStreamBlocks (0x8264F2B4..0x8264F2E0:
+        // the index wraps by the ring size 0x708 = 1800 when it sits before the first frunk, then is tested against first + count).
+        bool IsFrunkInStream(s32 liFrunkIndex)
+        {
+            if (liFrunkIndex < miFirstFrunk)
+            {
+                liFrunkIndex += 1800;   // 0x708 (KI_MAX_FRUNKS, BrnReplayShared.h)
+            }
+            return liFrunkIndex < miFirstFrunk + miNumFrunks;
+        }
     };
 }

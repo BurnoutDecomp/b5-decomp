@@ -343,65 +343,78 @@ namespace BrnReplays
     // RenderSerialisers @0x8264ECA0 -- a column-headed table of every registered
     // serialiser (id / name / static size / buffer size / buffer used).
     // ----------------------------------------------------------------------------
-    f32 DebugComponent::RenderSerialisers(Debug2DImmediateRender* lpRender, const Vector2f& lrv2Pos,
-                                          Vector2f* lpv2Min, Vector2f* lpv2Max)
+    f32 DebugComponent::RenderSerialisers(Debug2DImmediateRender* lpRenderer, const Vector2f& lOrigin,
+                                          Vector2f* lpOutMinExtent, Vector2f* lpOutMaxExtent)
     {
-        // Column x-offsets from flt_82F2A658/65C/660/664/668; row advance flt_82F2A64C.
-        const f32 KF_COL0 = lrv2Pos.X() + KF_WINDOW_PAD;       // flt_82F2A658
-        const f32 KF_COL_STEP = 60.0f;                         // flt_82F2A65C..668 spacing
-        const f32 KF_HDR_SCALE = KF_TEXT_SCALE_SMALL;          // flt_82F2A650
-        const f32 KF_ROW_SCALE = KF_TEXT_SCALE_SMALL;          // flt_82F2A648
-        const f32 KF_ROW_STEP  = KF_TEXT_SCALE_SMALL;          // flt_82F2A64C
+        // DWARF BrnReplayDebugComponent.cpp:319..362 (_compile/BrnReplayUnity.cpp:660): lMin, lMax, lacBuffer, the metrics
+        // lfTopY / lfYInterval / lafXOffsets[6] / lfHeaderSize / lfTextSize and the two colours are function-local statics
+        // (.data 0x82F2A654 = 5.0, 0x82F2A64C = 14.0, 0x82F2A658.. = 5, 150, 75, 75, 75, 75, 0x82F2A650 = 13.0,
+        // 0x82F2A648 = 12.0; the colours 0x82FFA784 = 0xFF32326E and 0x82FFA780 = 0xFF323232 behind the guard word
+        // 0x82FFA788, 0x8264ECC8..0x8264ED1C).
+        Vector2f lMin;
+        Vector2f lMax;
+        char lacBuffer[256];
+        static f32 lfTopY = 5.0f;                                                       // 0x82F2A654
+        static f32 lfYInterval = 14.0f;                                                 // 0x82F2A64C
+        static f32 lafXOffsets[6] = { 5.0f, 150.0f, 75.0f, 75.0f, 75.0f, 75.0f };      // 0x82F2A658 .. 0x82F2A66C
+        static f32 lfHeaderSize = 13.0f;                                                // 0x82F2A650
+        static f32 lfTextSize = 12.0f;                                                  // 0x82F2A648
+        static RGBA lHeaderColour(110, 50, 50, 255);
+        static RGBA lTextColour(50, 50, 50, 255);
+        f32 lfXPos;
+        f32 lfYPos;
+        s32 liOffsetIndex = 0;
 
-        f32 lfY = lrv2Pos.Y() + KF_WINDOW_PAD; // flt_82F2A654
+        // 5.0f = 0x8200426C
+        lfXPos = lOrigin.X() + lafXOffsets[liOffsetIndex++];
+        lfYPos = lOrigin.Y() + lfTopY;
+        lMin.Set(lfXPos - 5.0f, lfYPos - 5.0f);
 
-        if (lpRender)
+        DrawText(lpRenderer, "ID", lfXPos, lfYPos, lfHeaderSize, lHeaderColour);
+        lfXPos += lafXOffsets[liOffsetIndex++];
+        DrawText(lpRenderer, "Name", lfXPos, lfYPos, lfHeaderSize, lHeaderColour);
+        lfXPos += lafXOffsets[liOffsetIndex++];
+        DrawText(lpRenderer, "Static Size", lfXPos, lfYPos, lfHeaderSize, lHeaderColour);
+        lfXPos += lafXOffsets[liOffsetIndex++];
+        DrawText(lpRenderer, "Buffer Size", lfXPos, lfYPos, lfHeaderSize, lHeaderColour);
+        lfXPos += lafXOffsets[liOffsetIndex++];
+        DrawText(lpRenderer, "Buffer Used", lfXPos, lfYPos, lfHeaderSize, lHeaderColour);
+        lfXPos += lafXOffsets[liOffsetIndex++];
+        lfYPos += lfYInterval;
+
+        for (s32 liIndex = 0; liIndex < miCurrSerialisers; ++liIndex)
         {
-            lpRender->DrawText("ID",          KF_COL0,                 lfY, KF_HDR_SCALE, KU_COL_LABEL);
-            lpRender->DrawText("Name",        KF_COL0 + KF_COL_STEP,   lfY, KF_HDR_SCALE, KU_COL_LABEL);
-            lpRender->DrawText("Static Size", KF_COL0 + KF_COL_STEP*2, lfY, KF_HDR_SCALE, KU_COL_LABEL);
-            lpRender->DrawText("Buffer Size", KF_COL0 + KF_COL_STEP*3, lfY, KF_HDR_SCALE, KU_COL_LABEL);
-            lpRender->DrawText("Buffer Used", KF_COL0 + KF_COL_STEP*4, lfY, KF_HDR_SCALE, KU_COL_LABEL);
+            const DebugSerialiserInfo& lInfo = mpSerialisers[liIndex];
+
+            liOffsetIndex = 0;
+            lfXPos = lOrigin.X() + lafXOffsets[liOffsetIndex++];
+            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%d", lInfo.meId);
+            DrawText(lpRenderer, lacBuffer, lfXPos, lfYPos, lfTextSize, lTextColour);
+            lfXPos += lafXOffsets[liOffsetIndex++];
+            DrawText(lpRenderer, lInfo.macName, lfXPos, lfYPos, lfTextSize, lTextColour);
+            lfXPos += lafXOffsets[liOffsetIndex++];
+            DrawDataSize(lpRenderer, lInfo.miStaticBufferSize, lfXPos, lfYPos, lfTextSize, lTextColour);
+            lfXPos += lafXOffsets[liOffsetIndex++];
+            DrawDataSize(lpRenderer, lInfo.miBufferSize, lfXPos, lfYPos, lfTextSize, lTextColour);
+            lfXPos += lafXOffsets[liOffsetIndex++];
+            DrawDataSize(lpRenderer, lInfo.miBufferUsed, lfXPos, lfYPos, lfTextSize, lTextColour);
+            lfXPos += lafXOffsets[liOffsetIndex++];
+            lfYPos += lfYInterval;
         }
 
-        f32 lfRowY = lfY + KF_ROW_STEP;
-        for (s32 liRow = 0; liRow < miCurrSerialisers; ++liRow)
+        lMax.Set(lfXPos + 5.0f, lfYPos + 5.0f);   // 5.0f = 0x8200426C
+        if (lpOutMinExtent)
         {
-            const DebugSerialiserInfo& lrInfo = mpSerialisers[liRow];
-
-            char lacIdText[256];
-            CgsCore::SPrintf(lacIdText, sizeof(lacIdText), "%d", lrInfo.meId);
-
-            if (lpRender)
-            {
-                // ID column "%d" <- record+0x14 (meId);  Name <- record+0x1C (macName).
-                lpRender->DrawText(lacIdText,     KF_COL0,               lfRowY, KF_ROW_SCALE, KU_COL_VALUE);
-                lpRender->DrawText(lrInfo.macName, KF_COL0 + KF_COL_STEP, lfRowY, KF_ROW_SCALE, KU_COL_VALUE);
-            }
-            // Data columns re-derived from RenderSerialisers @0x8264ECA0 (lwz off(r30)):
-            //   "Static Size" <- record+0x08 (miStaticBufferSize, src+0x24)
-            //   "Buffer Size" <- record+0x04 (miBufferSize,       src+0x0C)
-            //   "Buffer Used" <- record+0x0C (miBufferUsed,        src+0x10)
-            DrawDataSize(lpRender, lrInfo.miStaticBufferSize, KF_COL0 + KF_COL_STEP*2, lfRowY, KF_ROW_SCALE, KU_COL_VALUE);
-            DrawDataSize(lpRender, lrInfo.miBufferSize,        KF_COL0 + KF_COL_STEP*3, lfRowY, KF_ROW_SCALE, KU_COL_VALUE);
-            DrawDataSize(lpRender, lrInfo.miBufferUsed,        KF_COL0 + KF_COL_STEP*4, lfRowY, KF_ROW_SCALE, KU_COL_VALUE);
-
-            lfRowY += KF_ROW_STEP;
+            *lpOutMinExtent = Vector2f(rw::math::fpu::Min(lMin.X(), lpOutMinExtent->X()),
+                                       rw::math::fpu::Min(lMin.Y(), lpOutMinExtent->Y()));
         }
-
-        const f32 lfBottom = lfRowY + KF_WINDOW_PAD;
-        if (lpv2Min)
-            *lpv2Min = Vector2f(KF_COL0 - KF_WINDOW_PAD < lpv2Min->X() ? KF_COL0 - KF_WINDOW_PAD : lpv2Min->X(),
-                               lrv2Pos.Y() < lpv2Min->Y() ? lrv2Pos.Y() : lpv2Min->Y());
-        if (lpv2Max)
+        if (lpOutMaxExtent)
         {
-            const f32 lfRight = KF_COL0 + KF_COL_STEP*5;
-            *lpv2Max = Vector2f(lfRight > lpv2Max->X() ? lfRight : lpv2Max->X(),
-                               lfBottom > lpv2Max->Y() ? lfBottom : lpv2Max->Y());
+            *lpOutMaxExtent = Vector2f(rw::math::fpu::Max(lMax.X(), lpOutMaxExtent->X()),
+                                       rw::math::fpu::Max(lMax.Y(), lpOutMaxExtent->Y()));
         }
-        return lfRowY - lrv2Pos.Y();
+        return lfYPos - lOrigin.Y();
     }
-
     // ----------------------------------------------------------------------------
     // RenderGraph @0x8264F728 -- draw the graph's bounding box then plot its ring
     // samples as a line strip, mapping each sample into the box by (value-min)/(max-min).
@@ -475,135 +488,185 @@ namespace BrnReplays
     }
 
     // ----------------------------------------------------------------------------
-    // RenderWriteStreamBlocks @0x8264EFF8 -- the per-frunk block grid for the write
-    // stream. Lays out exactly KI_STREAM_CELLS (1800) cells in a grid whose column
-    // count is read UNCONDITIONALLY from a fixed data global (dword_82F2A684); the row
-    // count is ceil(1800 / columns). The asm does NOT branch on GetWriteStream() being
-    // non-null -- it always lays out 1800 cells (per-cell loop: cursor += 24 until
-    // >=43200). Colour reads the typed StreamHeader ring and StreamOffset flags,
-    // with current/first cursor precedence before VOID and KEYFRAME bits.
+    // RenderWriteStreamBlocks @0x8264EFF8 -- the per-frunk block grid for the write stream: every one of the
+    // 1800 ring slots is a box, coloured by its state in the stream header.
     // ----------------------------------------------------------------------------
-    f32 DebugComponent::RenderWriteStreamBlocks(Debug2DImmediateRender* lpRender, const Vector2f& lrv2Pos,
-                                                Vector2f* lpv2Min, Vector2f* lpv2Max)
+    f32 DebugComponent::RenderWriteStreamBlocks(Debug2DImmediateRender* lpRenderer, const Vector2f& lOrigin,
+                              Vector2f* lpOutMinExtent, Vector2f* lpOutMaxExtent)
     {
-        // Column count read unconditionally from the data global (no null-gate).
-        const s32 liColumns = KI_STREAM_COLUMNS;                  // dword_82F2A684
-        const s32 liRows    = (KI_STREAM_CELLS + liColumns - 1) / liColumns; // ceil(1800/cols)
+        // DWARF BrnReplayDebugComponent.cpp:405..456 (_compile/BrnReplayUnity.cpp): the six metrics and the six colours are
+        // function-local statics (.data 0x82F2A670..0x82F2A684 for the metrics, the colours' guard word behind them), as in RenderStatus.
+        static f32 _lfBlockWidth = 4.0f;    // 0x82F2A678
+        static f32 _lfBlockHeight = 4.0f;   // 0x82F2A670
+        static f32 _lfBlockBorder = 1.0f;   // 0x82F2A680
+        static s32 _liBlocksPerRow = 100;   // 0x82F2A684
+        static f32 _lfXOffset = 5.0f;       // 0x82F2A674
+        static f32 _lfYOffset = 5.0f;       // 0x82F2A67C
+        static RGBA lUnusedColour(150, 150, 150, 100);
+        static RGBA lKeyFrameColour(150, 150, 0, 100);
+        static RGBA lStdFrameColour(150, 0, 150, 100);
+        static RGBA lCurrFrameColour(0, 200, 0, 100);
+        static RGBA lFirstFrameColour(0, 0, 200, 100);
+        static RGBA lVoidFrameColour(150, 0, 0, 100);
 
-        const f32 lfOriginX = lrv2Pos.X() + KF_STREAM_ORIGIN_X;  // posX + flt_82F2A674
-        const f32 lfOriginY = lrv2Pos.Y() + KF_STREAM_ORIGIN_Y;  // posY + flt_82F2A67C
-        const f32 lfStep    = KF_STREAM_CELL_STEP;               // flt_82F2A680*2 + flt_82F2A678
-        const f32 lfCellW   = KF_STREAM_CELL_GAP;                // flt_82F2A678 box width
-        const f32 lfCellH   = KF_STREAM_CELL_EXTRA_H;            // flt_82F2A670 box height
-
-        if (lpRender)
+        s32 liNumWholeRows = KI_MAX_FRUNKS / _liBlocksPerRow;
+        s32 liFinalRowWidth = KI_MAX_FRUNKS % _liBlocksPerRow;
+        s32 liNumRows = liNumWholeRows;
+        if (liFinalRowWidth != 0)
         {
-            const StreamHeader* lpHeader = mpReplayModule->GetWriteStream()->mpStreamHeader;
-            // Exactly 1800 cells; only live ring slots read cursor/flags, as in ARTIST.
-            for (s32 liCell = 0; liCell < KI_STREAM_CELLS; ++liCell)
-            {
-                const s32 liCol = liCell % liColumns;
-                const s32 liRow = liCell / liColumns;
-                const f32 lfX = static_cast<f32>(liCol) * lfStep + lfOriginX;
-                const f32 lfY = static_cast<f32>(liRow) * lfStep + lfOriginY;
-                RGBA lColour = KU_COL_BLOCK_EMPTY;
-                if (lpHeader != 0 && lpHeader->mpFrameOffsets != 0)
-                {
-                    s32 liRingCell = liCell;
-                    if (liRingCell < lpHeader->miFirstFrunk)
-                        liRingCell += KI_STREAM_CELLS;
-                    if (liRingCell < lpHeader->miFirstFrunk + lpHeader->miNumFrunks)
-                    {
-                        if (liCell == mpReplayModule->GetWriteIndex())
-                            lColour = KU_COL_BLOCK_CURRENT;
-                        else if (liCell == lpHeader->miFirstFrunk)
-                            lColour = KU_COL_BLOCK_FIRST;
-                        else if (lpHeader->mpFrameOffsets[liCell].mxFlags & KU_FLAG_VOID)
-                            lColour = KU_COL_BLOCK_VOID;
-                        else if (lpHeader->mpFrameOffsets[liCell].mxFlags & KU_FLAG_KEYFRAME)
-                            lColour = KU_COL_BLOCK_KEYFRAME;
-                        else
-                            lColour = KU_COL_BLOCK_NORMAL;
-                    }
-                }
-                lpRender->DrawBox(lfX, lfY, lfX + lfCellW, lfY + lfCellH, lColour);
-            }
+            liNumRows += 1;
+        }
+        // 2.0f = 0x82001D9C. ARTIST forms ONE total (border * 2 + width, 0x8264F510) and strides both axes with it.
+        f32 lfTotalBlockWidth = _lfBlockBorder * 2.0f + _lfBlockWidth;
+        f32 lfTotalBlockHeight = lfTotalBlockWidth;
+        Vector2f lMin(lOrigin.X() + _lfXOffset, lOrigin.Y() + _lfYOffset);
+        f32 lfWidth = _liBlocksPerRow * lfTotalBlockWidth;
+        f32 lfHeight = liNumRows * lfTotalBlockHeight;
+        Vector2f lMax(lMin.X() + lfWidth, lMin.Y() + lfHeight);
+        if (lpOutMinExtent)
+        {
+            *lpOutMinExtent = Vector2f(rw::math::fpu::Min(lMin.X(), lpOutMinExtent->X()),
+                                       rw::math::fpu::Min(lMin.Y(), lpOutMinExtent->Y()));
+        }
+        if (lpOutMaxExtent)
+        {
+            *lpOutMaxExtent = Vector2f(rw::math::fpu::Max(lMax.X(), lpOutMaxExtent->X()),
+                                       rw::math::fpu::Max(lMax.Y(), lpOutMaxExtent->Y()));
         }
 
-        // Window extents: min clamps to the origin, max clamps to the far grid corner.
-        const f32 lfMaxX = static_cast<f32>(liColumns) * lfStep + lfOriginX;
-        const f32 lfMaxY = static_cast<f32>(liRows)    * lfStep + lfOriginY;
-        if (lpv2Min)
-            *lpv2Min = Vector2f(lfOriginX < lpv2Min->X() ? lfOriginX : lpv2Min->X(),
-                                lfOriginY < lpv2Min->Y() ? lfOriginY : lpv2Min->Y());
-        if (lpv2Max)
-            *lpv2Max = Vector2f(lfMaxX > lpv2Max->X() ? lfMaxX : lpv2Max->X(),
-                                lfMaxY > lpv2Max->Y() ? lfMaxY : lpv2Max->Y());
-
-        return lfMaxY - lfOriginY;  // == rows * step (0x8264F374 fsubs f29,f30)
-    }
-
-    // ----------------------------------------------------------------------------
-    // RenderReadStreamBlocks @0x8264F390 -- the read-stream counterpart of the above.
-    // ----------------------------------------------------------------------------
-    f32 DebugComponent::RenderReadStreamBlocks(Debug2DImmediateRender* lpRender, const Vector2f& lrv2Pos,
-                                               Vector2f* lpv2Min, Vector2f* lpv2Max)
-    {
-        // Column count read unconditionally from the data global (no null-gate).
-        const s32 liColumns = KI_STREAM_COLUMNS;                  // dword_82F2A69C
-        const s32 liRows    = (KI_STREAM_CELLS + liColumns - 1) / liColumns; // ceil(1800/cols)
-
-        const f32 lfOriginX = lrv2Pos.X() + KF_STREAM_ORIGIN_X;  // posX + flt_82F2A68C
-        const f32 lfOriginY = lrv2Pos.Y() + KF_STREAM_ORIGIN_Y;  // posY + flt_82F2A694
-        const f32 lfStep    = KF_STREAM_CELL_STEP;               // flt_82F2A698*2 + flt_82F2A690
-        const f32 lfCellW   = KF_STREAM_CELL_GAP;                // flt_82F2A690 box width
-        const f32 lfCellH   = KF_STREAM_CELL_EXTRA_H;            // flt_82F2A688 box height
-
-        if (lpRender)
+        if (lpRenderer)
         {
-            const StreamHeader* lpHeader = mpReplayModule->GetReadStream()->mpStreamHeader;
-            for (s32 liCell = 0; liCell < KI_STREAM_CELLS; ++liCell)
+            StreamHeader* lpHeader = mpReplayModule->GetWriteStream()->mpStreamHeader;
+            for (s32 liBlockIndex = 0; liBlockIndex < KI_MAX_FRUNKS; ++liBlockIndex)
             {
-                const s32 liCol = liCell % liColumns;
-                const s32 liRow = liCell / liColumns;
-                const f32 lfX = static_cast<f32>(liCol) * lfStep + lfOriginX;
-                const f32 lfY = static_cast<f32>(liRow) * lfStep + lfOriginY;
-                RGBA lColour = KU_COL_BLOCK_EMPTY;
-                if (lpHeader != 0 && lpHeader->mpFrameOffsets != 0)
+                s32 liBlockXIndex = liBlockIndex % _liBlocksPerRow;
+                s32 liBlockYIndex = liBlockIndex / _liBlocksPerRow;
+                f32 lfBlockXCoord = liBlockXIndex * lfTotalBlockWidth + lOrigin.X() + _lfXOffset;
+                f32 lfBlockYCoord = liBlockYIndex * lfTotalBlockHeight + lOrigin.Y() + _lfYOffset;
+                RGBA lBlockColour;
+                if (lpHeader != 0 && lpHeader->mpFrameOffsets != 0 && lpHeader->IsFrunkInStream(liBlockIndex))
                 {
-                    s32 liRingCell = liCell;
-                    if (liRingCell < lpHeader->miFirstFrunk)
-                        liRingCell += KI_STREAM_CELLS;
-                    if (liRingCell < lpHeader->miFirstFrunk + lpHeader->miNumFrunks)
+                    if (liBlockIndex == mpReplayModule->GetWriteIndex())
                     {
-                        if (liCell == mpReplayModule->GetReadBlockStart())
-                            lColour = KU_COL_BLOCK_CURRENT;
-                        else if (liCell == lpHeader->miFirstFrunk)
-                            lColour = KU_COL_BLOCK_FIRST;
-                        else if (lpHeader->mpFrameOffsets[liCell].mxFlags & KU_FLAG_VOID)
-                            lColour = KU_COL_BLOCK_VOID;
-                        else if (lpHeader->mpFrameOffsets[liCell].mxFlags & KU_FLAG_KEYFRAME)
-                            lColour = KU_COL_BLOCK_KEYFRAME;
-                        else
-                            lColour = KU_COL_BLOCK_NORMAL;
+                        lBlockColour = lCurrFrameColour;
+                    }
+                    else if (liBlockIndex == lpHeader->miFirstFrunk)
+                    {
+                        lBlockColour = lFirstFrameColour;
+                    }
+                    else if (lpHeader->mpFrameOffsets[liBlockIndex].mxFlags & KU_FLAG_VOID)
+                    {
+                        lBlockColour = lVoidFrameColour;
+                    }
+                    else if (lpHeader->mpFrameOffsets[liBlockIndex].mxFlags & KU_FLAG_KEYFRAME)
+                    {
+                        lBlockColour = lKeyFrameColour;
+                    }
+                    else
+                    {
+                        lBlockColour = lStdFrameColour;
                     }
                 }
-                lpRender->DrawBox(lfX, lfY, lfX + lfCellW, lfY + lfCellH, lColour);
+                else
+                {
+                    lBlockColour = lUnusedColour;
+                }
+                lpRenderer->DrawBox(lfBlockXCoord, lfBlockYCoord, lfBlockXCoord + _lfBlockWidth, lfBlockYCoord + _lfBlockHeight,
+                                    lBlockColour);
             }
         }
-
-        const f32 lfMaxX = static_cast<f32>(liColumns) * lfStep + lfOriginX;
-        const f32 lfMaxY = static_cast<f32>(liRows)    * lfStep + lfOriginY;
-        if (lpv2Min)
-            *lpv2Min = Vector2f(lfOriginX < lpv2Min->X() ? lfOriginX : lpv2Min->X(),
-                                lfOriginY < lpv2Min->Y() ? lfOriginY : lpv2Min->Y());
-        if (lpv2Max)
-            *lpv2Max = Vector2f(lfMaxX > lpv2Max->X() ? lfMaxX : lpv2Max->X(),
-                                lfMaxY > lpv2Max->Y() ? lfMaxY : lpv2Max->Y());
-
-        return lfMaxY - lfOriginY;  // == rows * step
+        return lMax.Y() - lMin.Y();
     }
+    // ----------------------------------------------------------------------------
+    // RenderReadStreamBlocks @0x8264F390 -- the per-frunk block grid for the read stream: every one of the
+    // 1800 ring slots is a box, coloured by its state in the stream header.
+    // ----------------------------------------------------------------------------
+    f32 DebugComponent::RenderReadStreamBlocks(Debug2DImmediateRender* lpRenderer, const Vector2f& lOrigin,
+                              Vector2f* lpOutMinExtent, Vector2f* lpOutMaxExtent)
+    {
+        // DWARF BrnReplayDebugComponent.cpp:493..544 (_compile/BrnReplayUnity.cpp): the six metrics and the six colours are
+        // function-local statics (.data 0x82F2A688..0x82F2A69C for the metrics, the colours' guard word behind them), as in RenderStatus.
+        static f32 _lfBlockWidth = 4.0f;    // 0x82F2A690
+        static f32 _lfBlockHeight = 4.0f;   // 0x82F2A688
+        static f32 _lfBlockBorder = 1.0f;   // 0x82F2A698
+        static s32 _liBlocksPerRow = 100;   // 0x82F2A69C
+        static f32 _lfXOffset = 5.0f;       // 0x82F2A68C
+        static f32 _lfYOffset = 5.0f;       // 0x82F2A694
+        static RGBA lUnusedColour(150, 150, 150, 100);
+        static RGBA lKeyFrameColour(150, 150, 0, 100);
+        static RGBA lStdFrameColour(150, 0, 150, 100);
+        static RGBA lCurrFrameColour(0, 200, 0, 100);
+        static RGBA lFirstFrameColour(0, 0, 200, 100);
+        static RGBA lVoidFrameColour(150, 0, 0, 100);
 
+        s32 liNumWholeRows = KI_MAX_FRUNKS / _liBlocksPerRow;
+        s32 liFinalRowWidth = KI_MAX_FRUNKS % _liBlocksPerRow;
+        s32 liNumRows = liNumWholeRows;
+        if (liFinalRowWidth != 0)
+        {
+            liNumRows += 1;
+        }
+        // 2.0f = 0x82001D9C. ARTIST forms ONE total (border * 2 + width, 0x8264F510) and strides both axes with it.
+        f32 lfTotalBlockWidth = _lfBlockBorder * 2.0f + _lfBlockWidth;
+        f32 lfTotalBlockHeight = lfTotalBlockWidth;
+        Vector2f lMin(lOrigin.X() + _lfXOffset, lOrigin.Y() + _lfYOffset);
+        f32 lfWidth = _liBlocksPerRow * lfTotalBlockWidth;
+        f32 lfHeight = liNumRows * lfTotalBlockHeight;
+        Vector2f lMax(lMin.X() + lfWidth, lMin.Y() + lfHeight);
+        if (lpOutMinExtent)
+        {
+            *lpOutMinExtent = Vector2f(rw::math::fpu::Min(lMin.X(), lpOutMinExtent->X()),
+                                       rw::math::fpu::Min(lMin.Y(), lpOutMinExtent->Y()));
+        }
+        if (lpOutMaxExtent)
+        {
+            *lpOutMaxExtent = Vector2f(rw::math::fpu::Max(lMax.X(), lpOutMaxExtent->X()),
+                                       rw::math::fpu::Max(lMax.Y(), lpOutMaxExtent->Y()));
+        }
+
+        if (lpRenderer)
+        {
+            StreamHeader* lpHeader = mpReplayModule->GetReadStream()->mpStreamHeader;
+            for (s32 liBlockIndex = 0; liBlockIndex < KI_MAX_FRUNKS; ++liBlockIndex)
+            {
+                s32 liBlockXIndex = liBlockIndex % _liBlocksPerRow;
+                s32 liBlockYIndex = liBlockIndex / _liBlocksPerRow;
+                f32 lfBlockXCoord = liBlockXIndex * lfTotalBlockWidth + lOrigin.X() + _lfXOffset;
+                f32 lfBlockYCoord = liBlockYIndex * lfTotalBlockHeight + lOrigin.Y() + _lfYOffset;
+                RGBA lBlockColour;
+                if (lpHeader != 0 && lpHeader->mpFrameOffsets != 0 && lpHeader->IsFrunkInStream(liBlockIndex))
+                {
+                    if (liBlockIndex == mpReplayModule->GetReadBlockStart())
+                    {
+                        lBlockColour = lCurrFrameColour;
+                    }
+                    else if (liBlockIndex == lpHeader->miFirstFrunk)
+                    {
+                        lBlockColour = lFirstFrameColour;
+                    }
+                    else if (lpHeader->mpFrameOffsets[liBlockIndex].mxFlags & KU_FLAG_VOID)
+                    {
+                        lBlockColour = lVoidFrameColour;
+                    }
+                    else if (lpHeader->mpFrameOffsets[liBlockIndex].mxFlags & KU_FLAG_KEYFRAME)
+                    {
+                        lBlockColour = lKeyFrameColour;
+                    }
+                    else
+                    {
+                        lBlockColour = lStdFrameColour;
+                    }
+                }
+                else
+                {
+                    lBlockColour = lUnusedColour;
+                }
+                lpRenderer->DrawBox(lfBlockXCoord, lfBlockYCoord, lfBlockXCoord + _lfBlockWidth, lfBlockYCoord + _lfBlockHeight,
+                                    lBlockColour);
+            }
+        }
+        return lMax.Y() - lMin.Y();
+    }
     // ----------------------------------------------------------------------------
     // DrawText @0x8264BD08-region helper -- thin forward to the renderer.
     // ----------------------------------------------------------------------------
