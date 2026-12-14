@@ -182,7 +182,7 @@ void AptActionInterpreter::shutdown()
 // is dropped, Release the value, and clear the slot; then restore the script
 // function's per-call execution state (PopStaticData on the saved-state record).
 // ---------------------------------------------------------------------------
-void AptActionInterpreter::CleanupAfterExecution(void* pSavedBase)
+void AptActionInterpreter::CleanupAfterExecution(void* pSavedBase, AptActionSetup* /*pActionSetup*/)
 {
     if (mpAbortValue)
     {

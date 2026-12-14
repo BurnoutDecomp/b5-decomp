@@ -1605,6 +1605,7 @@ int AptAnimationTarget::RunActions()
                     {
                         // Push a fresh register-block window for this run (the console
                         // inlines PushStaticData: save the base, advance, zero the count).
+                        AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
                         AptValue** lpSavedHeap = AptScriptFunctionBase::PushStaticData();   // v7 = off_8324E3D0
 
                         // Resolve the run's timeline scope (the char inst at the nearest
@@ -1680,7 +1681,7 @@ int AptAnimationTarget::RunActions()
                         // Pop the window back to the saved base (X360: the interpreter's
                         // 2-arg CleanupAfterExecution(this, savedBase) -- the earlier
                         // dummy-SavedExecutionState split is retired; reconciled).
-                        gAptActionInterpreter.CleanupAfterExecution(lpSavedHeap);
+                        gAptActionInterpreter.CleanupAfterExecution(lpSavedHeap, &oActionSetup);
 
                         TickNewInsts();
                     }
@@ -1703,6 +1704,7 @@ int AptAnimationTarget::RunActions()
 
             // Push a fresh register-block window, then call the closure (the console
             // inlines PushStaticData here).
+            AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
             AptValue** lpSavedHeap = AptScriptFunctionBase::PushStaticData();         // v14
 
             gAptActionInterpreter.callFunction(
@@ -1713,7 +1715,7 @@ int AptAnimationTarget::RunActions()
                 0);
 
             // Pop the window back to the saved base (the 2-arg console form).
-            gAptActionInterpreter.CleanupAfterExecution(lpSavedHeap);
+            gAptActionInterpreter.CleanupAfterExecution(lpSavedHeap, &oActionSetup);
 
             // Pop the pushed context off the CIH/target stack, then the operand stack.
             // x64 FIX (2026-07-05, same class as the CallMethod cleanup pops): the
@@ -1854,6 +1856,7 @@ int AptAnimationTarget::TickIntervalTimers(int nDeltaMs)
             lpBound->AddRef();   // (**v17)(v17) vtbl[0] AddRef
 
             // Push a fresh register-block window for the call (inlined PushStaticData).
+            AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
             AptValue** lpSavedHeap = AptScriptFunctionBase::PushStaticData();   // v22
 
             // Push the saved params (top-down) onto the interpreter operand stack,
@@ -1878,7 +1881,7 @@ int AptAnimationTarget::TickIntervalTimers(int nDeltaMs)
                 0);
 
             // Pop the window back to the saved base (the 2-arg console form).
-            gAptActionInterpreter.CleanupAfterExecution(lpSavedHeap);
+            gAptActionInterpreter.CleanupAfterExecution(lpSavedHeap, &oActionSetup);
 
             // Pop every operand the call left on the stack.
             gAptActionInterpreter.stackSafePop(gAptActionInterpreter.mOperandStack.mnTop);  // Burnout_X360_Artist_01e3_0

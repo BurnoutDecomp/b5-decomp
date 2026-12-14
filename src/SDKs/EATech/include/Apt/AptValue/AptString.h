@@ -60,6 +60,9 @@ public:
     // EAStringC::operator+= / operator= on &str).
     EAStringC& cat(const EAStringC& strText) { return str += strText; }
     void cpy(const AptNativeString* pString) { str = *pString; }
+    // The by-text overload (ARTIST 0x82AE64F0 holds the out-of-line copy; split expands it at 0x82AFC674:
+    // InitFromBuffer into a temporary, operator= into str, then the temporary's count drop).
+    void cpy(const char* szValue) { str = EAStringC(szValue); }
 
     // ---- ActionScript String native methods (sMethod_*) -- bodies in AptString.cpp.
     // Static natives (AptExtFunctionPtr): the VM calls f(thisString[, argCount]);

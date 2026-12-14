@@ -109,6 +109,15 @@ void AptActionInterpreter::_FunctionAptActionGetTimer(AptActionInterpreter* pInt
     pInterp->stackPush(pVal);
 }
 
+namespace
+{
+    // The inline operand of StoreRegister (reference _AptActions.h: AptAction_StoreRegister, one register number).
+    struct AptAction_StoreRegister
+    {
+        int32_t nRegister;
+    };
+}
+
 // ---------------------------------------------------------------------------
 // StoreRegister @0x82ADE468 (0x87) -- store the stack top into register N (an
 // inline 4-byte-aligned register index; the value stays on the stack).
@@ -116,10 +125,16 @@ void AptActionInterpreter::_FunctionAptActionGetTimer(AptActionInterpreter* pInt
 void AptActionInterpreter::_FunctionAptActionStoreRegister(AptActionInterpreter* pInterp,
                                                            LocalContextT* pContext)
 {
-    const int32_t* pRegIndex = reinterpret_cast<const int32_t*>(
-        (reinterpret_cast<uintptr_t>(pContext->mpProgramCounter) + 3u) & ~static_cast<uintptr_t>(3u));   // ARTIST: align to 4
-    pContext->mpProgramCounter = reinterpret_cast<const unsigned char*>(pRegIndex + 1);
-    AptScriptFunctionBase::SetRegisterValue(*pRegIndex, pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1]);
+    // The reference body (AptActionInterpreter.cpp:8435): align the PC up to 4 (_TONEXTALIGNED), overlay the operand
+    // struct (_AptActions.h: one int register number), advance past it, then store the top of stack.
+    // The casts are the reference's _TONEXTALIGNED (AptActionInterpreter.cpp:8437) and the operand overlay (:8439):
+    // ARTIST 0x82ADE46C..0x82ADE474 rounds the PC up to 4 (addi 3, rlwinm clear-low-2) and steps past the operand.
+    pContext->mpProgramCounter = reinterpret_cast<const unsigned char*>(
+        (reinterpret_cast<uintptr_t>(pContext->mpProgramCounter) + 3u) & ~static_cast<uintptr_t>(3u));
+    const AptAction_StoreRegister* pData = reinterpret_cast<const AptAction_StoreRegister*>(pContext->mpProgramCounter);
+    pContext->mpProgramCounter += sizeof(AptAction_StoreRegister);
+
+    AptScriptFunctionBase::SetRegisterValue(pData->nRegister, pInterp->stackAt(0));
 }
 
 // ---------------------------------------------------------------------------
@@ -177,39 +192,6 @@ extern AptValue* gpUndefinedValue;
 // parse pName into (*ppOutContext, *pOutLeaf) under (pScope, pTarget). Homed in
 // AptActionInterpreterInterpHelpers.cpp; shared with the StackOps call opcodes.
 
-
-// ---------------------------------------------------------------------------
-// The drag-state record: StartDragMovie writes the active drag target + its
-// constrain rect + grab offset into the director's mpDragMC..mGrabOffset member
-// run (console gpAptTarget (off_8324E574) -> mpAnimationTarget -> +0x3C..0x54).
-// Modelled as a small named struct view over those real members so the float-field
-// stores stay faithful without raw offset arithmetic.
-// ---------------------------------------------------------------------------
-// The drag block lives ON the director (X360 StartDragMovie @0x82B03B00..:
-// target @+0x3C, constrain L/T/R/B @+0x40..+0x4C, grab X/Y @+0x50/+0x54 --
-// all off gpAptTarget->mpAnimationTarget). Declared as the natural x64 view
-// over the director's mpDragMC..mGrabOffset member run (pointer + 6 floats,
-// no console padding -- the old padded form baked the 32-bit offsets and
-// broke over the widened director).
-struct AptDragState
-{
-    AptValue* mpDragTarget;   // dir mpDragMC        [c:0x3C]
-    float     mConstrainL;    // dir mConstrain[0]   [c:0x40] (default -9999)
-    float     mConstrainT;    // dir mConstrain[1]   [c:0x44]
-    float     mConstrainR;    // dir mConstrain[2]   [c:0x48]
-    float     mConstrainB;    // dir mConstrain[3]   [c:0x4C]
-    float     mGrabOffsetX;   // dir mGrabOffset[0]  [c:0x50] (default 0)
-    float     mGrabOffsetY;   // dir mGrabOffset[1]  [c:0x54]
-};
-
-// AptApt_GetDragState inlined at its call site(s).
-
-// The engine's current cursor coords (console dword_8324E534 / dword_8324E538 --
-// the dwords AptAnimationTarget::GetXMousePos/GetYMousePos read; written by the
-// host input layer each frame). Storage defined in AptGlobals.cpp; the console
-// loads them as 64-bit then converts int->float.
-extern int32_t gAptMouseX;   // dword_8324E534
-extern int32_t gAptMouseY;   // dword_8324E538
 
 // ---------------------------------------------------------------------------
 // GotoFrame @0x82B0C480 -- jump the bound clip to the inline-encoded frame number.
@@ -394,79 +376,61 @@ void AptActionInterpreter::_FunctionAptActionRemoveSprite(AptActionInterpreter* 
 void AptActionInterpreter::_FunctionAptActionStartDragMovie(AptActionInterpreter* pInterp,
                                                             LocalContextT* pContext)
 {
-    AptValue* pTarget = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 1];   // console Variable (top)
+    // The reference's order and accessors (AptActionInterpreter.cpp:5116): the director is reached through the
+    // target for every drag-state store (ARTIST 0x82B03B04..0x82B03B64 reloads gpAptTarget and its +0x18 each time).
+    AptValue* pTarget = pInterp->stackAt(0);
 
-    // A string-typed name (raw type 1 / boxed 33) is resolved through the path context.
     if (pTarget->isString())
     {
-        EAStringC leafName;                                          // console v23 scratch
-        AptValue* pResolvedContext = 0;                        // console HIDWORD(v24)
-
-        // Boxed strings (type != 1) expose their AptString behind AptStringObject::mpValue.
-        const EAStringC* pName = (pTarget->getVtblIndex() == AptVFT_StringValue)
-            ? reinterpret_cast<AptString*>(pTarget)->GetInternalString()
-            : static_cast<AptString*>(static_cast<AptStringObject*>(pTarget)->GetBoxedString())
-                  ->GetInternalString();   // tag-33 box (console *(Variable+32) then +8)
-
+        AptValue* pResolvedContext = 0;
+        EAStringC sVar;
         AptActionInterpreter::getContext(pContext->mpCIH, pContext->mpPendingReleaseValue,
-                                       pName, &pResolvedContext, leafName);   // sub_82B02F80 (homed, InterpHelpers.cpp)
-        pTarget = pInterp->getVariable(pResolvedContext, pContext->mpPendingReleaseValue,
-                                       &leafName, 1, 1, 0);
+                                         pTarget->c_string()->GetInternalString(), &pResolvedContext, sVar);   // sub_82B02F80 (homed, InterpHelpers.cpp)
+        pTarget = pInterp->getVariable(pResolvedContext, pContext->mpPendingReleaseValue, &sVar, 1, 1, 0);
     }
 
-    int nPopCount = 3;                                  // console v8 = 3 (becomes 7 with bounds)
-    pTarget->AddRef();                                  // console (**Variable)(Variable)
+    int nParams = 3;
+    pTarget->AddRef();
+    gpAptTarget->GetAnimationTarget()->SetDragMC(pTarget);                // pDragMC takes the new target
+    gpAptTarget->GetAnimationTarget()->GetDragPos()->tx = 0.f;            // reset the drag matrix
+    gpAptTarget->GetAnimationTarget()->GetDragPos()->ty = 0.f;
+    // The four "unbounded" sentinels are the literal -9999.0f at 0x82010CA4 (loaded by 0x82B03B1C).
+    gpAptTarget->GetAnimationTarget()->GetDragPos()->a = -9999.f;
+    gpAptTarget->GetAnimationTarget()->GetDragPos()->b = -9999.f;
+    gpAptTarget->GetAnimationTarget()->GetDragPos()->c = -9999.f;
+    gpAptTarget->GetAnimationTarget()->GetDragPos()->d = -9999.f;   // 0x82010CA4
 
-    AptDragState* const pDrag = reinterpret_cast<AptDragState*>(&gpAptTarget->mpAnimationTarget->mpDragMC);  // host drag-state view off the director
-    pDrag->mpDragTarget = pTarget;
-    pDrag->mGrabOffsetX = 0.0f;
-    pDrag->mGrabOffsetY = 0.0f;
-    pDrag->mConstrainL  = -9999.0f;
-    pDrag->mConstrainT  = -9999.0f;
-    pDrag->mConstrainR  = -9999.0f;
-    pDrag->mConstrainB  = -9999.0f;
-
-    // "lockcenter" (top-2): when it is NOT an integer, drag relative to the grab point
-    // -- the cursor->clip offset is (mouse - clip-translate).
-    if (!pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 2]->isInteger())
+    // "lockcenter" (top-2) not an integer: the grab offset is the cursor minus the clip translate.
+    if (!pInterp->stackAt(1)->isInteger())
     {
-        // The drag target's clip translate (console @0x82B03A20: value+0x20 char
-        // inst -> +4 render item -> +8 position matrix, null -> &flt_8324E2B0
-        // identity) == the homed AptCIH::GetPositionMatrixConst chain (the identity
-        // fallback lives inside AptRenderItem::GetPositionMatrixConst).
-        const AptMatrix* pMatrix = static_cast<AptCIH*>(pTarget)->GetPositionMatrixConst();
-
-        pDrag->mGrabOffsetX = static_cast<float>(gAptMouseX) - pMatrix->tx;   // console dword_8324E534 - matrix[+0x10]
-        pDrag->mGrabOffsetY = static_cast<float>(gAptMouseY) - pMatrix->ty;   // console dword_8324E538 - matrix[+0x14]
+        gpAptTarget->GetAnimationTarget()->GetDragPos()->tx = gpAptTarget->GetAnimationTarget()->GetXMousePos() - static_cast<AptCIH*>(pTarget)->GetPositionMatrixConst()->tx;
+        gpAptTarget->GetAnimationTarget()->GetDragPos()->ty = gpAptTarget->GetAnimationTarget()->GetYMousePos() - static_cast<AptCIH*>(pTarget)->GetPositionMatrixConst()->ty;
     }
 
-    // "constrain" (top-3): an integer enables the constrain rect, read from the four
-    // bound operands (top-4 = left .. top-7 = bottom, per the console's slot order).
-    if (pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 3]->isInteger())
+    // "constrain" (top-3) an integer: the bound rect comes from the four operands above it.
+    if (pInterp->stackAt(2)->isInteger())
     {
-        nPopCount = 7;
-        pDrag->mConstrainB = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 4]->toFloat();
-        pDrag->mConstrainR = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 5]->toFloat();
-        pDrag->mConstrainT = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 6]->toFloat();
-        pDrag->mConstrainL = pInterp->mOperandStack.mppItems[pInterp->mOperandStack.mnTop - 7]->toFloat();
+        nParams += 4;
+        gpAptTarget->GetAnimationTarget()->GetDragPos()->d = pInterp->stackAt(3)->toFloat();
+        gpAptTarget->GetAnimationTarget()->GetDragPos()->c = pInterp->stackAt(4)->toFloat();
+        gpAptTarget->GetAnimationTarget()->GetDragPos()->b = pInterp->stackAt(5)->toFloat();
+        gpAptTarget->GetAnimationTarget()->GetDragPos()->a = pInterp->stackAt(6)->toFloat();
     }
-
-    pInterp->stackSafePop(nPopCount);   // console Burnout_X360_Artist_01e3_0(this, v8)
+    pInterp->stackPop(nParams);
 }
 
 // ---------------------------------------------------------------------------
 // StopDragMovie (0x28; PS3 @0x7E9FA8) -- end the current drag: Release the held
-// drag target (the console's target->[+0x18]->[+0x3C] slot, the same slot
-// StartDragMovie's AptDragState::mpDragTarget encapsulates) and reset it to the
-// `undefined` singleton.
+// drag target and reset the slot to the `undefined` singleton.
 // ---------------------------------------------------------------------------
 void AptActionInterpreter::_FunctionAptActionStopDragMovie(AptActionInterpreter* /*pInterp*/,
                                                            LocalContextT* /*pContext*/)
 {
-    AptDragState* const pDrag = reinterpret_cast<AptDragState*>(&gpAptTarget->mpAnimationTarget->mpDragMC);  // host drag-state view off the director
-    if (pDrag->mpDragTarget)
-        pDrag->mpDragTarget->Release();
-    pDrag->mpDragTarget = gpUndefinedValue;
+    AptValue* pDrag = gpAptTarget->GetAnimationTarget()->GetDragMC();
+    if (pDrag)
+        pDrag->Release();   // APT_DECSAFE (reference AptActionInterpreter.cpp:5190)
+
+    gpAptTarget->GetAnimationTarget()->SetDragMC(gpUndefinedValue);
 }
 
 // ---------------------------------------------------------------------------

@@ -105,6 +105,10 @@ struct AptCharacterTextInst : public AptCharacterInst
     void       SetVarValue(const EAStringC& strVar);     // @0x82AE66F8
     void       SetBounds(const AptRect& rBounds);        // @0x82AE1FD0
 
+    // Header-inline in the reference (AptCharacterInst.inl:1753: GetRenderItemDynamicTextWritable()->
+    // SetCreatedDynamic); ARTIST expands it into createTextField (0x82B0BB64: GetRenderItemWritable, then the
+    // created-dynamic bit, mFlags bit 27).
+    void SetCreatedDynamic(bool bDynamic) { GetTextItemWritable()->SetCreatedDynamic(bDynamic); }
     void SetStateFlags(uint32_t uFlags);        // @0x82AE20B0
     void ClearStateFlags(uint32_t uFlags);      // @0x82AE2078
 

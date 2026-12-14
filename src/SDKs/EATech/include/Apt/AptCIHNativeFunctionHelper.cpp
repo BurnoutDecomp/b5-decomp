@@ -35,8 +35,10 @@
 #include "SDKs/EATech/include/Apt/AptStd/AptMatrix.h"             // the localToGlobal world-matrix scratch
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"           // EAStringC (the AS-arg string scratch)
 #include "SDKs/EATech/include/Apt/AptActionInterpreter.h"         // the AS VM (clone / loadVariables this-ptr)
-#include "SDKs/EATech/include/Apt/AptObject.h"                    // AptObject::Create (the getBounds result object)
+#include "SDKs/EATech/include/Apt/AptObject.h"                    // AptObject (the getBounds result object)
+#include "SDKs/EATech/include/Apt/AptString/StringPool.h"          // StringPool::GetString (getBounds member names)
 #include "SDKs/EATech/include/Apt/AptTextFormat.h"                // TextFormat record (setTextFormat) + AptTextFormat
+#include "SDKs/EATech/include/Apt/AptCharacterTextInst.h"         // SetCreatedDynamic / SetStateFlags / GetBoundsWritable (createTextField)
 #include "SDKs/EATech/include/Apt/AptRenderItemDynamicText.h"     // mpTextFormat / mStateFlags / SetAlignment / SetTextFormat
 #include "SDKs/EATech/include/Apt/AptDisplayListState.h"          // findInst / ChangeDepth / swapDepths (swapDepths)
 #include "SDKs/EATech/include/Apt/AptStd/AptMatrix.h"             // mpPositionMatrix tx/ty (getBounds)
@@ -664,6 +666,10 @@ extern DOGMA_PoolManager* gpAptPseudoDataPool;   // off_8324D808
 // Returns a fresh AS Object { xMax, xMin, yMax, yMin } (the four edge floats), each
 // offset by the coordinate-space node's local translation (its render item's
 // position matrix tx/ty). Undefined when the (single) target argument is undefined.
+// Recorded difference (73.6 in BB_runtime.Apt.cpp, 77.6 standalone): ARTIST's record-form
+// compares (`rlwinm.` 0x82AF5E78, `or.` 0x82AF5E8C) are the size-build form (D10; no pragma
+// added), and the unity inlines AptObject::operator new where ARTIST keeps it out of line
+// (0x82AF5E88, folded body 0x82AE6038; D12).
 // ===========================================================================
 AptValue* AptCIHNativeFunctionHelper::sMethod_getBounds(AptValue* pContext, int nArgCount)
 {
@@ -680,16 +686,14 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_getBounds(AptValue* pContext, int 
         pSpaceValue = pArg;
     }
 
-    // Fresh AS Object (operator new(32) + AptValueWithHash(AptVFT_Object, 8) + the
-    // AptObject vtable; mClassFlags = 0) -- the X360 inlines exactly AptObject::Create.
-    AptObject* const pResult = AptObject::Create();
+    // The result object is built before anything else is read (ARTIST 0x82AF5E84..0x82AF5ECC:
+    // AptObject::operator new, the out-of-line AptValueWithHash constructor, then the
+    // inlined AptObject constructor's vtable and class-flag stores).
+    AptObject* const pObject = new AptObject(AptVFT_Object, 8);
 
     // The coordinate-space node's local origin (its render item's position matrix
-    // translation; null -> identity, matching localToGlobal's flt_8324E2B0 fallback).
+    // translation; null -> identity, the flt_8324E2B0 fallback of localToGlobal).
     AptCIH* const pSpaceNode = static_cast<AptCIH*>(pSpaceValue);
-    // The X360 reads the render item's mpPositionMatrix field directly and falls
-    // back to the identity matrix (flt_8324E2B0) when it is null -- the same raw
-    // read + flt_8324E2B0 fallback as localToGlobal above.
     const AptMatrix* pPos = pSpaceNode->GetCharacterInst()->GetRenderItem()->mpPositionMatrix;
     if (!pPos)
         pPos = &gAptIdentityMatrix;
@@ -698,17 +702,22 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_getBounds(AptValue* pContext, int 
     // coordinate-space node's local frame.
     AptRect rect;
     static_cast<const AptCIH*>(pContext)->GetBoundingRect(&rect);
-    rect.fRight -= pPos->tx;   // right  - tx
-    rect.fLeft -= pPos->tx;   // left   - tx
-    rect.fTop -= pPos->ty;   // top    - ty
-    rect.fBottom -= pPos->ty;   // bottom - ty
+    rect.fRight -= pPos->tx;
+    rect.fLeft -= pPos->tx;
+    rect.fTop -= pPos->ty;
+    rect.fBottom -= pPos->ty;
 
-    // The four AS edge members (X360 unk_8324E6CC/6D0/6D8/6DC), in the asm's order.
-    pResult->Set(EAStringC("xMax"), AptFloat::Create(rect.fRight));   // right
-    pResult->Set(EAStringC("xMin"), AptFloat::Create(rect.fLeft));   // left
-    pResult->Set(EAStringC("yMax"), AptFloat::Create(rect.fBottom));   // bottom
-    pResult->Set(EAStringC("yMin"), AptFloat::Create(rect.fTop));   // top
-    return pResult;
+    // The four AS edge members, read from the interned name table (ARTIST 0x82AF5F4C..0x82AF5F98:
+    // StringPool::saConstant at 0x8324E580, entries 83, 84, 86 and 87).
+    AptFloat* const pXMax = AptFloat::Create(rect.fRight);
+    pObject->Set(*StringPool::GetString(StringPool::KU_NAME_XMAX), pXMax);
+    AptFloat* const pXMin = AptFloat::Create(rect.fLeft);
+    pObject->Set(*StringPool::GetString(StringPool::KU_NAME_XMIN), pXMin);
+    AptFloat* const pYMax = AptFloat::Create(rect.fBottom);
+    pObject->Set(*StringPool::GetString(StringPool::KU_NAME_YMAX), pYMax);
+    AptFloat* const pYMin = AptFloat::Create(rect.fTop);
+    pObject->Set(*StringPool::GetString(StringPool::KU_NAME_YMIN), pYMin);
+    return pObject;
 }
 
 // ===========================================================================
@@ -1030,11 +1039,11 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_createTextField(AptValue* pContext
     AptValue* const pWidth  = gAptActionInterpreter.stackAt(4);
     AptValue* const pHeight = gAptActionInterpreter.stackAt(5);
 
-    const int    nDepth  = pDepth->toInteger();
-    const double fX      = pX->toFloat();
-    const double fY      = pY->toFloat();
-    const double fWidth  = pWidth->toFloat();
-    const double fHeight = pHeight->toFloat();
+    const int   nDepth  = pDepth->toInteger();
+    const float fX      = pX->toFloat();
+    const float fY      = pY->toFloat();
+    const float fWidth  = pWidth->toFloat();
+    const float fHeight = pHeight->toFloat();
 
     EAStringC lName;
     pName->toString(&lName);
@@ -1044,27 +1053,25 @@ AptValue* AptCIHNativeFunctionHelper::sMethod_createTextField(AptValue* pContext
         AptCharacterHelper::CreateTextCharacterInst();
 
     AptCIH* const pNode = static_cast<AptCIH*>(pContext);
-        AptCIH* const pInserted = pNode->InsertChild(
+    AptCIH* const pInserted = pNode->InsertChild(
         0, AptCharacterHelper::spDefaultTextCharacter,
         nDepth + 0x4000, &lName, 0);
 
-    AptCharacterInst* const pInst = pInserted->GetCharacterInst();
-    if (pInst->GetTypeTag() == 2)   // dynamic-text instance
+    if (pInserted->IsDynamicTextInst())
     {
-        // The X360 re-fetches the writable render item per access; it is idempotent
-        // within a tick, so fetch once and reuse (faithful de-optimisation).
-        AptRenderItem* const pRI = pInst->GetRenderItemWritable();
-        pRI->mFlags |= 0x08000000u;                 // bit 27: created-dynamic text field
-        pRI->SetIsVisible(true);
+        // ARTIST 0x82B0BB60..0x82B0BC10 re-fetches the writable render item through
+        // AptCharacterInst::GetRenderItemWritable (0x82ADF458) for every accessor, so each
+        // statement goes through the character instance's own member.
+        AptCharacterTextInst* const pTextInst = static_cast<AptCharacterTextInst*>(pInserted->GetCharacterInst());
+        pTextInst->SetCreatedDynamic(true);
+        pTextInst->SetIsVisible(true);
+        pTextInst->SetStateFlags(6u);   // editable + needs-layout state bits (0x82B0BBB0: ori r10,r10,6)
 
-        AptRenderItemDynamicText* const pTextRI = static_cast<AptRenderItemDynamicText*>(pRI);
-        pTextRI->mStateFlags |= 6u;                 // editable + needs-layout state bits
-
-        // Position at (x, y) with the authored +2px inset, then size the bounds rect.
-        pInserted->SetProceduralProperty(0, fX + 2.0f, false);   // _x (X360 asm: r4=0, f1=x+2.0f, r6=bASChanged=0 via `li r6,0`)
-        pInserted->SetProceduralProperty(1, fY + 2.0f, false);   // _y (X360 asm: r4=1, f1=y+2.0f, r6=bASChanged=0)
-        pTextRI->mBounds.fRight  = static_cast<float>(pTextRI->mBounds.fLeft + fWidth);
-        pTextRI->mBounds.fBottom = static_cast<float>(pTextRI->mBounds.fTop + fHeight);
+        // Position at (x, y) with the authored +2px inset (0x82001D9C = 2.0f), then size the bounds rect.
+        pInserted->SetProceduralProperty(0, fX + 2.0f, false);   // _x (0x82B0BBB8: r4=0, r6=bASChanged=0)
+        pInserted->SetProceduralProperty(1, fY + 2.0f, false);   // _y (0x82B0BBCC: r4=1, r6=0)
+        pTextInst->GetBoundsWritable()->fRight  = pTextInst->GetBoundsWritable()->fLeft + fWidth;
+        pTextInst->GetBoundsWritable()->fBottom = pTextInst->GetBoundsWritable()->fTop + fHeight;
     }
 
     return gpUndefinedValue;

@@ -287,7 +287,19 @@ void AptDisplayListState::swapDepths(AptCIH* pA, AptCIH* pB)
         if (pAPrev)
             pAPrev->mpDisplayListNext = pB;
     }
-    else if (pAPrev != pB)
+    else if (pAPrev == pB)
+    {
+        // pB immediately before pA (the reference's second arm, AptDisplayList.cpp:660).
+        pB->mpDisplayListNext = pANext;
+        if (pANext)
+            pANext->mpDisplayListPrevious = pB;
+        pA->mpDisplayListNext     = pB;
+        pB->mpDisplayListPrevious = pA;
+        pA->mpDisplayListPrevious = pBPrev;
+        if (pBPrev)
+            pBPrev->mpDisplayListNext = pA;
+    }
+    else
     {
         // Non-adjacent: detach each and re-attach to the other's neighbours.
         pA->mpDisplayListNext = pBNext;
@@ -302,18 +314,6 @@ void AptDisplayListState::swapDepths(AptCIH* pA, AptCIH* pB)
         pB->mpDisplayListPrevious = pAPrev;
         if (pAPrev)
             pAPrev->mpDisplayListNext = pB;
-    }
-    else
-    {
-        // pB immediately before pA.
-        pB->mpDisplayListNext = pANext;
-        if (pANext)
-            pANext->mpDisplayListPrevious = pB;
-        pA->mpDisplayListNext     = pB;
-        pB->mpDisplayListPrevious = pA;
-        pA->mpDisplayListPrevious = pBPrev;
-        if (pBPrev)
-            pBPrev->mpDisplayListNext = pA;
     }
 
     // Exchange the two render-item depths (read both, then write).

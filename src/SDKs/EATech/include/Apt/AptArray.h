@@ -84,9 +84,9 @@ struct AptArray : public AptObject
     // defaultSortOnCompareFunc @0x82AE7058 -- compare the gAptSortOnField member of
     // each element. scriptFunctionSortFunc @0x82AED2A8 -- invoke the AS compare
     // function through the interpreter.
-    static int defaultSortCompareFunc(AptValue* const* ppA, AptValue* const* ppB);
-    static int defaultSortOnCompareFunc(AptValue* const* ppA, AptValue* const* ppB);
-    static int scriptFunctionSortFunc(AptValue* const* ppA, AptValue* const* ppB);
+    static int defaultSortCompareFunc(const void* a, const void* b);   // the qsort comparator signature (reference AptArray.cpp:862)
+    static int defaultSortOnCompareFunc(const void* a, const void* b);
+    static int scriptFunctionSortFunc(const void* a, const void* b);
 
     // ---- AS object-model overrides ---------------------------------------
     // objectMemberLookup @0x82AFDA50 -- resolve an array member: a recognised native

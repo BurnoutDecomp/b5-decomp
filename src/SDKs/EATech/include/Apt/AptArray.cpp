@@ -97,40 +97,50 @@ AptArray::~AptArray()
 
 // _reserve @0x7F01D0 -- ensure capacity for nCount, growing to a power of two
 // (minimum 8) and copying the existing elements.
-void AptArray::_reserve(int32_t nCount)
+void AptArray::_reserve(int32_t nSize)
 {
-    if (mnCapacity >= nCount)
+    int nCapSize = 0;
+
+    if (mnCapacity >= nSize)
         return;
 
-    int newCap = 1;
-    int v = nCount - 1;
-    if (v)
+    nSize--;
+    while (nSize)
     {
-        int bits = 0;
-        do { v >>= 1; ++bits; } while (v);
-        newCap = 1 << bits;
+        nCapSize++;
+        nSize >>= 1;
     }
-    if (newCap < 8)
-        newCap = 8;
+    nCapSize = 1 << (nCapSize);
+    nCapSize = nCapSize < 8 ? 8 : nCapSize;   // APTARRAY_START_SIZE
 
-    AptValue** newArray =
-        static_cast<AptValue**>(gpNonGCPoolManager->Allocate(sizeof(AptValue*) * newCap));
+    AptValue** _aArray =
+        static_cast<AptValue**>(gpNonGCPoolManager->Allocate(sizeof(AptValue*) * nCapSize));
+
     if (mpArray)
     {
-        memcpy(newArray, mpArray, sizeof(AptValue*) * mnCapacity);
+        memcpy(_aArray, mpArray, sizeof(AptValue*) * mnCapacity);
         gpNonGCPoolManager->Deallocate(mpArray, sizeof(AptValue*) * mnCapacity);
     }
-    for (int i = mnCapacity; i < newCap; ++i)
-        newArray[i] = gpUndefinedValue;   // X360 fills grown slots with the undefined singleton (off_8324D814), not null
 
-    mpArray    = newArray;
-    mnCapacity = newCap;
+    // X360 fills the grown slots that the memcpy did not initialise with the undefined singleton
+    // (off_8324D814), not null (the reference's $bug 965 fix).
+    for (int32_t i = mnCapacity; i < nCapSize; i++)
+    {
+        _aArray[i] = gpUndefinedValue;
+    }
+
+    mpArray    = _aArray;
+    mnCapacity = nCapSize;
 }
 
 // ---- element access -------------------------------------------------------
 AptValue* AptArray::GetAt(int32_t nIndex) const
 {
-    return (nIndex < mnLength) ? mpArray[nIndex] : gpUndefinedValue;
+    // The reference's order (AptArray.cpp:234): the out-of-range test returns the undefined singleton first.
+    if (nIndex >= mnLength)
+        return gpUndefinedValue;
+
+    return mpArray[nIndex];
 }
 
 AptValue* AptArray::get(int32_t nIndex) const
@@ -159,8 +169,7 @@ void AptArray::set(int32_t nIndex, AptValue* pValue)
     if (nIndex < 0)
         return;
     _reserve(nIndex + 1);
-    if (nIndex + 1 > mnLength)
-        mnLength = nIndex + 1;
+    mnLength = (nIndex + 1) > mnLength ? (nIndex + 1) : mnLength;
     SetAt(nIndex, pValue);
 }
 
@@ -240,13 +249,17 @@ extern AptActionInterpreter gAptActionInterpreter;   // AptGlobals.cpp (&dword_8
 // array and return the new length (boxed as an AptInteger).
 AptValue* AptArray::sMethod_push(AptArray* pThis, int nArgCount)
 {
-    if (!pThis->isArray())
-        return gpUndefinedValue;
+    // The reference nests the work under the array test and returns undefined last
+    // (ARTIST 0x82AED150: one branch to the shared undefined return at 0x82AED1A4).
+    if (pThis->isArray())
+    {
+        for (int i = 0; i < nArgCount; ++i)
+            pThis->set(pThis->mnLength, gAptActionInterpreter.stackAt(i));
 
-    for (int i = 0; i < nArgCount; ++i)
-        pThis->set(pThis->length(), gAptActionInterpreter.stackAt(i));
+        return AptInteger::Create(pThis->mnLength);
+    }
 
-    return AptInteger::Create(pThis->length());
+    return gpUndefinedValue;
 }
 
 // @0x82AD6C50 -- Array.prototype.pop: remove and return the last element. The
@@ -276,19 +289,20 @@ AptValue* AptArray::sMethod_pop(AptArray* pThis)
 // so no AddRef/Release.
 AptValue* AptArray::sMethod_reverse(AptArray* pThis)
 {
-    if (!pThis->isArray())
-        return gpUndefinedValue;
-
-    const int nHalf = pThis->length() / 2;
-    for (int i = 0; i < nHalf; ++i)
+    if (pThis->isArray())
     {
-        const int j = pThis->length() - 1 - i;
-        AptValue* pTmp        = pThis->mpArray[i];
-        pThis->mpArray[i]     = pThis->mpArray[j];
-        pThis->mpArray[j]     = pTmp;
+        AptValue* pTemp;
+
+        for (int i = 0; i < pThis->mnLength / 2; i++)
+        {
+            pTemp = pThis->mpArray[i];
+            pThis->mpArray[i] = pThis->mpArray[pThis->mnLength - i - 1];
+            pThis->mpArray[pThis->mnLength - i - 1] = pTemp;
+        }
+        return pThis;
     }
 
-    return pThis;
+    return gpUndefinedValue;
 }
 
 // sMethod_unshift @0x82AED1B8 -- AS Array.unshift(...): prepend the call's
@@ -296,27 +310,28 @@ AptValue* AptArray::sMethod_reverse(AptArray* pThis)
 // return the new length. The front slot gets the top-of-stack argument.
 AptValue* AptArray::sMethod_unshift(AptArray* pThis, int nArgCount)
 {
-    if (!pThis->isArray())
-        return gpUndefinedValue;
-
-    pThis->_reserve(nArgCount + pThis->mnLength);
-    if (nArgCount != 0)
+    if (pThis->isArray())
     {
-        // Slide the existing elements up to make room at the front.
-        memmove(pThis->mpArray + nArgCount, pThis->mpArray,
-                sizeof(AptValue*) * pThis->mnLength);
-        pThis->mnLength += nArgCount;
-
-        for (int i = 0; i < nArgCount; ++i)
+        AptArray* pArray = pThis;   // the reference's `pThis->c_array()` local (AptArray.cpp:842)
+        pArray->_reserve(pArray->mnLength + nArgCount);
+        if (nArgCount)
         {
-            // The memmove duplicated this pointer into a higher slot; clear the
-            // front slot so set()'s SetAt does not Release the live element.
-            pThis->mpArray[i] = 0;
-            pThis->set(i, gAptActionInterpreter.stackAt(i));
+            // Slide the existing elements up to make room at the front.
+            memmove(&pArray->mpArray[nArgCount], &pArray->mpArray[0], sizeof(AptValue*) * pArray->mnLength);
+            pArray->mnLength += nArgCount;
+            for (int i = 0; i < nArgCount; i++)
+            {
+                // The memmove duplicated this pointer into a higher slot; clear the
+                // front slot so set()'s SetAt does not Release the live element.
+                pArray->mpArray[i] = 0;
+                pArray->set(i, gAptActionInterpreter.stackAt(i));
+            }
         }
+
+        return AptInteger::Create(pArray->mnLength);
     }
 
-    return AptInteger::Create(pThis->mnLength);
+    return gpUndefinedValue;
 }
 
 // @0x82AF21E0 -- Array.prototype.slice: return a new array with the elements in the
@@ -361,89 +376,114 @@ AptValue* AptArray::sMethod_slice(AptArray* pThis, int nArgCount)
 // new array of the removed elements.
 AptValue* AptArray::sMethod_splice(AptArray* pThis, int nArgCount)
 {
-    // Requires an array and a defined start argument.
-    if (!pThis->isArray()
-        || nArgCount <= 0
-        || !gAptActionInterpreter.stackAt(0)->getIsDefined())
-        return gpUndefinedValue;
-
-    // start (clamped into [0, length]).
-    int nStart = gAptActionInterpreter.stackAt(0)->toInteger();
-    if (nStart < 0)
+    if (pThis->isArray())
     {
-        nStart = pThis->length() + nStart;
-        if (nStart < 0)
-            nStart = 0;
-    }
-    if (nStart >= pThis->length())
-        nStart = pThis->length();
-
-    // deleteCount (default = to-the-end; clamped to what is available).
-    int nDeleteCount = pThis->length() - nStart;
-    if (nArgCount > 1)
-    {
-        if (!gAptActionInterpreter.stackAt(1)->getIsDefined())
-            return gpUndefinedValue;
-        nDeleteCount = gAptActionInterpreter.stackAt(1)->toInteger();
-        if (nDeleteCount > pThis->length() - nStart)
-            nDeleteCount = pThis->length() - nStart;
-    }
-    if (nDeleteCount < 0)
-        return gpUndefinedValue;
-
-    AptArray* pRemoved = new AptArray();
-
-    if (nDeleteCount > 0)
-    {
-        // Collect the removed elements. Each is AddRef'd to keep it alive through the
-        // memmove below, which drops it from the source without a Release.
-        for (int k = 0; k < nDeleteCount; ++k)
+        if (nArgCount > 0)
         {
-            AptValue* pElement = pThis->GetAt(nStart + k);
-            pRemoved->set(pRemoved->length(), pElement);
-            if (pElement)
-                pElement->AddRef();
+            AptValue* pStackValue = gAptActionInterpreter.stackAt(0);
+            if (!pStackValue->getIsDefined())
+            {
+                return gpUndefinedValue;
+            }
+
+            // start (clamped into [0, length]).
+            int nStart = pStackValue->toInteger();
+            if (nStart < 0)
+            {
+                nStart = pThis->mnLength + nStart;
+                if (nStart < 0)
+                {
+                    nStart = 0;
+                }
+            }
+
+            if (nStart >= pThis->mnLength)
+            {
+                nStart = pThis->mnLength;
+            }
+
+            // deleteCount (default = to-the-end; clamped to what is available).
+            int nNumToDelete = pThis->mnLength - nStart;
+
+            if (nArgCount > 1)
+            {
+                AptValue* pDeleteValue = gAptActionInterpreter.stackAt(1);
+                if (!pDeleteValue->getIsDefined())
+                {
+                    return gpUndefinedValue;
+                }
+                else
+                {
+                    nNumToDelete = pDeleteValue->toInteger();
+                    if (nNumToDelete > (pThis->mnLength - nStart))
+                    {
+                        nNumToDelete = pThis->mnLength - nStart;
+                    }
+                }
+            }
+
+            // a negative deleteCount returns undefined
+            if (nNumToDelete >= 0)
+            {
+                int i = 0;
+                AptArray* pNewArray = new AptArray();
+
+                if (nNumToDelete > 0)
+                {
+                    // The removed elements go to the returned array; the source's own reference is
+                    // dropped afterwards (the reference's APT_DECSAFE, ARTIST 0x82AF2090..0x82AF20A8: a
+                    // virtual call on vtable slot 1), because the memmove below overwrites the
+                    // slot without a release.
+                    for (i = 0; i < nNumToDelete; i++)
+                    {
+                        AptValue* pValue = pThis->GetAt(nStart + i);
+                        pNewArray->set(pNewArray->mnLength, pValue);
+
+                        if (pValue)
+                            pValue->Release();
+                    }
+
+                    // close the gap left by the deleted items
+                    memmove(&pThis->mpArray[nStart], &pThis->mpArray[nStart + nNumToDelete],
+                            sizeof(AptValue*) * (pThis->mnLength - (nStart + nNumToDelete)));
+                    for (i = 0; i < nNumToDelete; i++)
+                    {
+                        pThis->mpArray[(pThis->mnLength - nNumToDelete) + i] = 0;
+                    }
+                    pThis->mnLength -= nNumToDelete;
+                }
+
+                if (nArgCount > 2)
+                {
+                    // the arguments beyond start / deleteCount are inserted at nStart
+                    int nNumToAdd = nArgCount - 2;
+
+                    pThis->_reserve(pThis->mnLength + nNumToAdd);
+
+                    if (pThis->mnLength - nStart > 0)
+                    {
+                        // everything from nStart on shifts right to make room
+                        memmove(&pThis->mpArray[nStart + nNumToAdd], &pThis->mpArray[nStart],
+                                sizeof(AptValue*) * (pThis->mnLength - nStart));
+                    }
+
+                    pThis->mnLength += nNumToAdd;
+
+                    for (i = 0; i < nNumToAdd; i++)
+                    {
+                        // Clear the aliased slot first so set()'s SetAt does not Release a value
+                        // that was just memmoved (and is still owned at its new home).
+                        pThis->mpArray[nStart + i] = 0;
+                        pThis->set(nStart + i, gAptActionInterpreter.stackAt(i + 2));
+                    }
+                }
+
+                return pNewArray;
+            }
         }
-
-        // Close the hole: shift the surviving tail left over the deleted range.
-        memmove(pThis->mpArray + nStart,
-                pThis->mpArray + nStart + nDeleteCount,
-                sizeof(AptValue*) * (pThis->length() - nDeleteCount - nStart));
-
-        // The now-duplicated tail slots are cleared (they alias values still owned
-        // after the move, so no Release here).
-        for (int k = 0; k < nDeleteCount; ++k)
-            pThis->mpArray[pThis->length() - nDeleteCount + k] = 0;
-
-        pThis->mnLength -= nDeleteCount;
     }
 
-    // Insertion: any arguments beyond start/deleteCount are spliced in at `start`.
-    if (nArgCount > 2)
-    {
-        const int nInsertCount = nArgCount - 2;
-        pThis->_reserve(pThis->length() + nInsertCount);
-
-        // Open a gap by shifting the suffix right.
-        const int nTail = pThis->length() - nStart;
-        if (nTail > 0)
-            memmove(pThis->mpArray + nStart + nInsertCount,
-                    pThis->mpArray + nStart,
-                    sizeof(AptValue*) * nTail);
-
-        pThis->mnLength += nInsertCount;
-
-        for (int k = 0; k < nInsertCount; ++k)
-        {
-            // Clear the aliased slot first so set()'s SetAt does not Release a value
-            // that was just memmoved (and is still owned at its new home).
-            pThis->mpArray[nStart + k] = 0;
-            pThis->set(nStart + k,
-                       gAptActionInterpreter.stackAt(k + 2));
-        }
-    }
-
-    return pRemoved;
+    return gpUndefinedValue;
 }
 
 // @0x82AF1DB8 -- Array.prototype.concat: copy this array's elements into a fresh
@@ -451,42 +491,52 @@ AptValue* AptArray::sMethod_splice(AptArray* pThis, int nArgCount)
 // non-array arguments whole).
 AptValue* AptArray::sMethod_concat(AptArray* pThis, int nArgCount)
 {
-    if (!pThis->isArray())
-        return gpUndefinedValue;
-
-    AptArray* pResult = new AptArray();   // X360: operator new(44) + inlined default ctor
-
-    // 1) the receiver's own elements.
-    for (int i = 0; i < pThis->length(); ++i)
-        pResult->set(pResult->length(), pThis->GetAt(i));
-
-    // 2) the arguments, top of the native arg stack first.
-    for (int nArg = 0; nArg < nArgCount; ++nArg)
+    if (pThis->isArray())
     {
-        AptValue* pArg = gAptActionInterpreter.stackAt(nArg);
-        if (pArg->isArray())
+        AptArray* pNewArray = new AptArray();   // X360: operator new(44) + inlined default ctor
+        int i;
+
+        // copy the receiver's own elements
+        for (i = 0; i < pThis->mnLength; i++)
         {
-            AptArray* pArgArray = static_cast<AptArray*>(pArg);
-            for (int j = 0; j < pArgArray->length(); ++j)
-                pResult->set(pResult->length(), pArgArray->GetAt(j));
+            pNewArray->set(pNewArray->mnLength, pThis->GetAt(i));
         }
-        else
+        // flatten the arguments, top of the native arg stack first
+        for (i = 0; i < nArgCount; i++)
         {
-            pResult->set(pResult->length(), pArg);
+            AptValue* pValue = gAptActionInterpreter.stackAt(i);
+
+            if (pValue->isArray())
+            {
+                AptArray* pArray2 = static_cast<AptArray*>(pValue);
+                for (int j = 0; j < pArray2->mnLength; j++)
+                {
+                    pNewArray->set(pNewArray->mnLength, pArray2->GetAt(j));
+                }
+            }
+            else
+            {
+                pNewArray->set(pNewArray->mnLength, pValue);
+            }
         }
+
+        return pNewArray;
     }
 
-    return pResult;
+    return gpUndefinedValue;
 }
 
 // defaultSortCompareFunc @0x82AE6FC8 -- the default (no compare function) qsort
 // comparator: coerce both elements to strings and compare them lexically.
-int AptArray::defaultSortCompareFunc(AptValue* const* ppA, AptValue* const* ppB)
+int AptArray::defaultSortCompareFunc(const void* a, const void* b)
 {
+    AptValue* pA = *static_cast<AptValue* const*>(a);
+    AptValue* pB = *static_cast<AptValue* const*>(b);
+
     EAStringC scratchA;
     EAStringC scratchB;
-    const EAStringC* pStrA = AptValue::Get_ToString(*ppA, &scratchA);
-    const EAStringC* pStrB = AptValue::Get_ToString(*ppB, &scratchB);
+    const EAStringC* pStrA = AptValue::Get_ToString(pA, &scratchA);
+    const EAStringC* pStrB = AptValue::Get_ToString(pB, &scratchB);
 
     return strcmp(pStrA->GetBuffer(), pStrB->GetBuffer());
 }
@@ -502,7 +552,7 @@ void AptArray::toString(EAStringC* pOut, const char* pSeparator) const
     *pOut = EAStringC("");   // X360 seeds pOut from the empty-string literal
     for (int i = 0; i < mnLength; ++i)
     {
-        AptValue* pElem = mpArray[i];
+        AptValue* pElem = GetAt(i);   // the reference reads each slot through GetAt (AptArray.cpp:507)
         if (pElem)
         {
             EAStringC strScratch;
@@ -519,28 +569,28 @@ void AptArray::toString(EAStringC* pOut, const char* pSeparator) const
 // ---------------------------------------------------------------------------
 AptValue* AptArray::sMethod_join(AptArray* pThis, int nArgCount)
 {
-    if (!pThis->isArray())
-        return gpUndefinedValue;
-
-    EAStringC strResult;       // accumulates the joined text
-    EAStringC strSeparator;    // holds the rendered separator argument (if any)
-
-    const char* szSeparator;
-    if (nArgCount > 0)
+    // The reference nests the work under the array test (AptArray.cpp:748).
+    if (pThis->isArray())
     {
-        gAptActionInterpreter.stackAt(0)->toString(&strSeparator);
-        szSeparator = strSeparator.GetBuffer();
-    }
-    else
-    {
-        szSeparator = ",";
+        EAStringC strResult;       // accumulates the joined text (the reference's sBuf)
+        EAStringC strSeparator;    // holds the rendered separator argument (sSeparator)
+
+        if (nArgCount > 0)
+        {
+            gAptActionInterpreter.stackAt(0)->toString(&strSeparator);
+            pThis->toString(&strResult, strSeparator.GetBuffer());
+        }
+        else
+        {
+            pThis->toString(&strResult, ",");
+        }
+
+        AptString* pString = AptString::Create("");
+        *pString->GetInternalString() = strResult;
+        return pString;
     }
 
-    pThis->toString(&strResult, szSeparator);
-
-    AptString* pString = AptString::Create("");
-    *pString->GetInternalString() = strResult;
-    return pString;
+    return gpUndefinedValue;
 }
 
 // ===========================================================================
@@ -629,10 +679,10 @@ AptValue* AptArray::sMethod_shift(AptArray* pThis)
 // The two resolved field values are then compared with the lexical
 // defaultSortCompareFunc. Anything else compares equal (0).
 // ---------------------------------------------------------------------------
-int AptArray::defaultSortOnCompareFunc(AptValue* const* ppA, AptValue* const* ppB)
+int AptArray::defaultSortOnCompareFunc(const void* a, const void* b)
 {
-    AptValue* pA = *ppA;
-    AptValue* pB = *ppB;
+    AptValue* pA = *static_cast<AptValue* const*>(a);
+    AptValue* pB = *static_cast<AptValue* const*>(b);
 
     AptValue* pFieldA;
     AptValue* pFieldB;
@@ -675,13 +725,13 @@ int AptArray::defaultSortOnCompareFunc(AptValue* const* ppA, AptValue* const* pp
 // operand stack, invoke the script function (callFunction) bound to its context,
 // then read the integer result back off the stack.
 // ---------------------------------------------------------------------------
-int AptArray::scriptFunctionSortFunc(AptValue* const* ppA, AptValue* const* ppB)
+int AptArray::scriptFunctionSortFunc(const void* a, const void* b)
 {
     if (!gpSortScriptFunction)
         return 0;
 
-    AptValue* pA = *ppA;   // r30
-    AptValue* pB = *ppB;   // r3
+    AptValue* pA = *static_cast<AptValue* const*>(a);   // r30
+    AptValue* pB = *static_cast<AptValue* const*>(b);   // r3
 
     // @0x82AED2A8: push a fresh register-block window (the console inlines
     // PushStaticData: v5 = off_8324E3D0; base += 4*count; count = 0), push pB then
@@ -690,6 +740,7 @@ int AptArray::scriptFunctionSortFunc(AptValue* const* ppA, AptValue* const* ppB)
     // bound context (callFunction(ctx, func, 2, 0, 0)), read the integer result
     // off the stack top, pop it, then pop the register-block window (the console's
     // CleanupAfterExecution over the saved base).
+    AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
     AptValue** const lppSavedRegs = AptScriptFunctionBase::PushStaticData();
 
     gAptActionInterpreter.mOperandStack.mppItems[gAptActionInterpreter.mOperandStack.mnTop++] = pB;
@@ -702,7 +753,7 @@ int AptArray::scriptFunctionSortFunc(AptValue* const* ppA, AptValue* const* ppB)
     const int nResult =
         gAptActionInterpreter.mOperandStack.mppItems[gAptActionInterpreter.mOperandStack.mnTop - 1]->toInteger();
     gAptActionInterpreter.stackPop();
-    gAptActionInterpreter.CleanupAfterExecution(lppSavedRegs);
+    gAptActionInterpreter.CleanupAfterExecution(lppSavedRegs, &oActionSetup);
     return nResult;
 }
 
@@ -714,29 +765,26 @@ int AptArray::scriptFunctionSortFunc(AptValue* const* ppA, AptValue* const* ppB)
 // ---------------------------------------------------------------------------
 AptValue* AptArray::sMethod_sort(AptArray* pThis, int nArgCount)
 {
-    if (!pThis->isArray())
-        return gpUndefinedValue;
-
-    int (*pfnCompare)(const void*, const void*);
-
-    if (nArgCount == 0)
+    // The reference qsorts inside each arm (AptArray.cpp:911), under the array test.
+    if (pThis->isArray())
     {
-        pfnCompare = reinterpret_cast<int (*)(const void*, const void*)>(&AptArray::defaultSortCompareFunc);
+        if (nArgCount == 0)
+        {
+            qsort(pThis->mpArray, pThis->mnLength, sizeof(AptValue*), defaultSortCompareFunc);
+        }
+        else
+        {
+            // Latch the script compare function (top of the native-arg stack).
+            gpSortScriptFunction = gAptActionInterpreter.stackAt(0);
+            // X360 @0x82AED448: dword_8324E3FC = *(func + 0x20) -- the function value's
+            // bound CIH (AptScriptFunctionBase::mpCIH, console +0x20), read by name
+            // through GetCIH(); scriptFunctionSortFunc passes it to callFunction as the
+            // call scope.
+            gpSortScriptContext =
+                static_cast<AptScriptFunctionBase*>(gpSortScriptFunction)->GetCIH();
+            qsort(pThis->mpArray, pThis->mnLength, sizeof(AptValue*), scriptFunctionSortFunc);
+        }
     }
-    else
-    {
-        pfnCompare = reinterpret_cast<int (*)(const void*, const void*)>(&AptArray::scriptFunctionSortFunc);
-        // Latch the script compare function (top of the native-arg stack).
-        gpSortScriptFunction = gAptActionInterpreter.stackAt(0);
-        // X360 @0x82AED448: dword_8324E3FC = *(func + 0x20) -- the function value's
-        // bound CIH (AptScriptFunctionBase::mpCIH, console +0x20), read by name
-        // through GetCIH(); scriptFunctionSortFunc passes it to callFunction as the
-        // call scope.
-        gpSortScriptContext =
-            static_cast<AptScriptFunctionBase*>(gpSortScriptFunction)->GetCIH();
-    }
-
-    qsort(pThis->mpArray, pThis->mnLength, sizeof(AptValue*), pfnCompare);
 
     return gpUndefinedValue;
 }
@@ -754,8 +802,7 @@ AptValue* AptArray::sMethod_sortOn(AptArray* pThis, int nArgCount)
         // shared sortOn field-name string.
         gAptActionInterpreter.stackAt(0)->toString(&gAptSortOnField);
 
-        qsort(pThis->mpArray, pThis->mnLength, sizeof(AptValue*),
-              reinterpret_cast<int (*)(const void*, const void*)>(&AptArray::defaultSortOnCompareFunc));
+        qsort(pThis->mpArray, pThis->mnLength, sizeof(AptValue*), defaultSortOnCompareFunc);
 
         // Release the field-name string and reset it to the empty-string sentinel.
         gAptSortOnField = EAStringC();

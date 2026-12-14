@@ -1544,6 +1544,7 @@ int AptQueueClipEventsRunMatched(AptCIH* pNode, int nEventMask, unsigned int nFr
                 if (pBlock != 0)
                 {
                     // PrepareForExecution == PushStaticData (the register window).
+                    AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
                     AptValue** lpSavedHeap = AptScriptFunctionBase::PushStaticData();
 
                     // Push the node onto the interpreter's CIH/target stack, pin both.
@@ -1559,7 +1560,7 @@ int AptQueueClipEventsRunMatched(AptCIH* pNode, int nEventMask, unsigned int nFr
                     // Pop the CIH stack (Release the pinned node) -- the {count,cap,array}
                     gAptActionInterpreter.thisStack.pop();
 
-                    gAptActionInterpreter.CleanupAfterExecution(lpSavedHeap);
+                    gAptActionInterpreter.CleanupAfterExecution(lpSavedHeap, &oActionSetup);
                 }
                 return 1;
             }

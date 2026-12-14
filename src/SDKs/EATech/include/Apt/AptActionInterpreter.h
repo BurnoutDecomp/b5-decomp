@@ -40,6 +40,13 @@ class EAStringC;          // SDKs/EATech/include/Apt/AptString/EAString.h (path/
 // DWARF places them (Apt.h:871 / :989).
 #include "SDKs/EATech/include/Apt/Apt.h"
 
+// The reference's AptActionSetup (_AptActions.h:463): the debug-only description of a run (function name, context,
+// type) that PrepareForExecution / CleanupAfterExecution take; in a release build it has no members. ARTIST's callers
+// still pass the address of a stack object for it (0x82AEB420, 0x82AED3A8: `addi r5, r1, 0x50`).
+struct AptActionSetup
+{
+};
+
 class AptActionInterpreter
 {
 public:
@@ -205,8 +212,9 @@ public:
     // pop the register-block window back to pSavedBase (PopStaticData). The X360
     // form is (this, a2): a2 is the register-window base the caller saved before the
     // run (PushStaticData's return), so the arg is the void* base -- NOT a
-    // SavedExecutionState (that mis-typing was an earlier reconstruction guess).
-    void CleanupAfterExecution(void* pSavedBase);
+    // SavedExecutionState (that mis-typing was an earlier reconstruction guess). The reference's
+    // second parameter (_AptActions.h:722) is the run's AptActionSetup, unused by the body.
+    void CleanupAfterExecution(void* pSavedBase, AptActionSetup* pActionSetup);
 
     // callFunction @0x82AE3C08 -- invoke an AS callable value pFunction with nArgs
     // operands already on the stack (the function body run / native callback / new

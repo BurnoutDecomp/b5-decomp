@@ -29,9 +29,10 @@
 //     +0x34 mpOnRollOverObject   ) None/undefined sentinel (off_8324D814) by the ctor;
 //     +0x38 mpInputEventObject38 ) the input layer's Set* accessors store the currently
 //     +0x3C mpDragMC             ) acting movie clip / object here.
-//     +0x40 mConstrain[4]        the drag constrain rect L/T/R/B (StartDragMovie
-//                                  @0x82B03B40.. seeds -9999 into all four)
-//     +0x50 mGrabOffset[2]        the drag cursor->clip grab offset X/Y (seeded 0)
+//     +0x40 mDragPos             AptMatrix (a b c d tx ty): a/b/c/d are the drag constrain
+//                                  rect (StartDragMovie @0x82B03B1C.. seeds -9999 into
+//                                  all four), tx/ty the cursor->clip grab offset (seeded 0)
+//                                  (reference AptAnimationTarget::GetDragPos)
 //
 // Member access is BY NAME; the X360 byte offsets are documentation only (on the
 // x64 PC gate the inline AptDisplayList + the Set slot pointers widen, so later
@@ -46,6 +47,7 @@
 #include "SDKs/EATech/include/Apt/AptDisplayList.h"     // mDisplayList (inline, +0x20)
 #include "SDKs/EATech/include/Apt/AptIntervalTimer.h"   // mpIntervalTimers element type
 #include "SDKs/EATech/include/Apt/Apt.h"                // AptTargetInitParams (the director's sizing block)
+#include "SDKs/EATech/include/Apt/AptStd/AptMatrix.h"   // mDragPos (GetDragPos)
 
 class AptValue;
 struct AptCIH;
@@ -103,9 +105,8 @@ struct AptAnimationTarget
     void*                 mpTopMostSprite;      // +0x38  (ctor sentinel) XB1-NAMED: GetTopMostSprite
                                                 //        (?GetTopMostSprite@AptAnimationTarget reads x64 +0x68,
                                                 //        the widened twin of this slot; was "role TBD")
-    void*                 mpDragMC;             // +0x3C  (Get/SetDragMC; ctor sentinel)
-    f32                   mConstrain[4];        // x64 +0x78  drag constrain L/T/R/B (was mDragPos+maTail,
-    f32                   mGrabOffset[2];       // x64 +0x88  drag grab offset X/Y     roles resolved 2026-07-02)
+    AptValue*             mpDragMC;             // +0x3C  (Get/SetDragMC; ctor sentinel)
+    AptMatrix             mDragPos;             // +0x40  (GetDragPos: constrain a/b/c/d, grab offset tx/ty)
 
     // Layout pinned against the x64 XB1 export (never called; member body gives
     // complete-class offsetof context). All 16 members land on the x64 accessor
@@ -132,9 +133,9 @@ struct AptAnimationTarget
     AptDisplayList* GetDisplayList()              { return &mDisplayList; }            // @0x82AD5F18
     AptAnimationListenerSet* GetListenerSet() { return &mListenerSet; } // @0x82AD5F08
     AptAnimationInputSet*    GetInputSet()    { return &mInputSet; }    // @0x82AD5F10
-    void*           GetDragPos()                  { return &mConstrain[0]; }           // @0x82AD5F38 (the +0x40 slot)
-    void*           GetDragMC()                   { return mpDragMC; }                 // @0x82AD5F30
-    void            SetDragMC(void* pClip)        { mpDragMC = pClip; }                // @0x82AD5F28
+    AptMatrix*      GetDragPos()                  { return &mDragPos; }                // @0x82AD5F38 (the +0x40 slot)
+    AptValue*       GetDragMC()                   { return mpDragMC; }                 // @0x82AD5F30
+    void            SetDragMC(AptValue* pClip)    { mpDragMC = pClip; }                // @0x82AD5F28
     void            SetOnPressObject(void* p)     { mpOnPressObject = p; }             // @0x82AD5F40
     void            SetOnRollOverObject(void* p)  { mpOnRollOverObject = p; }          // @0x82AD5F48
     void            SetQueuedInputsSize(int nSize){ mnQueuedInputsCount = (u32)nSize; }// @0x82AD4FC0

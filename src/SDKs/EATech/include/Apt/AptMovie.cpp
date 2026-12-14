@@ -161,21 +161,20 @@ static AptCIH* AptDispatchPlaceCommand(AptDisplayList* pDisplayList, const void*
 // the command's action stream with pCIH's root-animation character-inst as the run
 // scope (GetRootAnimation()[8] on the console), then pop the window back
 // (CleanupAfterExecution). The console re-reads the frame record each iteration
-// (the stream may mutate the timeline); reproduced. Returns `this` (the console's
-// incidental r3; the CallFrame caller ignores it).
+// (the stream may mutate the timeline); reproduced. Returns nothing, as in the reference.
 // ---------------------------------------------------------------------------
-const AptMovie* AptMovie::runFrameActions(AptCIH* pCIH, int nFrame) const
+void AptMovie::runFrameActions(AptCIH* pCIH, int nFrame) const
 {
     for (int32_t i = 0; i < mpFrames[nFrame].mnCommandCount; ++i)
     {
         AptTimelineAction* command = static_cast<AptTimelineAction*>(mpFrames[nFrame].mpCommands[i]);
         if (command->mnTag != 1) continue;
+        AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
         void* saved = AptScriptFunctionBase::PushStaticData();
-        AptCharacterInst* inst = pCIH ? pCIH->GetRootAnimation()->GetCharacterInst() : 0;
+        AptCharacterInst* inst = pCIH ? pCIH->GetRootAnimation()->GetAnimationInst() : 0;
         gAptActionInterpreter.runStream(command->mActions.aActionStream, pCIH, -1, inst);
-        gAptActionInterpreter.CleanupAfterExecution(saved);
+        gAptActionInterpreter.CleanupAfterExecution(saved, &oActionSetup);
     }
-    return this;
 }
 
 // ARTIST 0x82AE0228: enqueue addresses of each tag-1 stream slot.
@@ -185,7 +184,7 @@ void AptMovie::queueFrameActions(AptCIH* pCIH, int nFrame) const
     {
         AptTimelineAction* command = static_cast<AptTimelineAction*>(mpFrames[nFrame].mpCommands[i]);
         if (command->mnTag == 1)
-            gpAptTarget->mpAnimationTarget->mpActionQueue->AddActionBack(&command->mActions, pCIH, gnAptActionFrameId);
+            gpAptTarget->GetAnimationTarget()->AddActionBack(&command->mActions, pCIH, gnAptActionFrameId);   // the reference's director call (AptMovie.cpp:599)
     }
 }
 
@@ -197,11 +196,12 @@ void AptMovie::doFrameControls(AptDisplayList* pDisplayList, AptCIH* pParent, in
         AptTimelineInitAction* command = static_cast<AptTimelineInitAction*>(mpFrames[nFrame].mpCommands[i]);
         if (command->mnTag == 8 && command->mnIndicator >= 0)
         {
+            AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
             void* saved = AptScriptFunctionBase::PushStaticData();
-            AptCharacterInst* inst = pParent ? pParent->GetRootAnimation()->GetCharacterInst() : 0;
+            AptCharacterInst* inst = pParent ? pParent->GetRootAnimation()->GetAnimationInst() : 0;
             gAptActionInterpreter.runStream(command->mpStream, pParent, -1, inst);
             command->mnIndicator = -command->mnIndicator;
-            gAptActionInterpreter.CleanupAfterExecution(saved);
+            gAptActionInterpreter.CleanupAfterExecution(saved, &oActionSetup);
         }
     }
     for (int32_t i = 0; i < mpFrames[nFrame].mnCommandCount; ++i)

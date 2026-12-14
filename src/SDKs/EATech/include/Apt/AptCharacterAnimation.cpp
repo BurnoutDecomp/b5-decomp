@@ -350,9 +350,10 @@ void AptCharacterAnimation::ExportClassDefinitionAssets(void* pCIH)
             {
                 AptTimelineInitAction* command = static_cast<AptTimelineInitAction*>(first->mpCommands[k]);
                 if (command->mnTag != 8 || command->mnIndicator != entry.mnIndicator) continue;
+                AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
                 void* saved = AptScriptFunctionBase::PushStaticData();
                 gAptActionInterpreter.runStream(command->mpStream, static_cast<AptCIH*>(pCIH), -1, ResolveAnimationScope(pCIH));
-                gAptActionInterpreter.CleanupAfterExecution(saved);
+                gAptActionInterpreter.CleanupAfterExecution(saved, &oActionSetup);
                 break;
             }
             entry.mnIndicator = -entry.mnIndicator;
@@ -368,11 +369,12 @@ void AptCharacterAnimation::ExecuteInitAction(void* pCIH, int32_t nId)
         AptTimelineInitAction* command = static_cast<AptTimelineInitAction*>(first->mpCommands[i]);
         if (command->mnTag != 8 || command->mnIndicator != nId) continue;
         ExportClassDefinitionAssets(pCIH);
+        AptActionSetup oActionSetup;   // the reference's APT_DEFINE_ACTION_SETUP (empty in this build)
         void* saved = AptScriptFunctionBase::PushStaticData();
         first = static_cast<AptMovieFrame*>(mpFrames);
         AptTimelineInitAction* current = static_cast<AptTimelineInitAction*>(first->mpCommands[i]);
         gAptActionInterpreter.runStream(current->mpStream, static_cast<AptCIH*>(pCIH), -1, ResolveAnimationScope(pCIH));
-        gAptActionInterpreter.CleanupAfterExecution(saved);
+        gAptActionInterpreter.CleanupAfterExecution(saved, &oActionSetup);
         command->mnIndicator = -command->mnIndicator;
         return;
     }

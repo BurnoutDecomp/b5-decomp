@@ -368,70 +368,79 @@ AptValue* AptString::sMethod_substr(AptString* pThis, int nArgCount)
 // StringObject to its primitive String), then its embedded EAStringC.
 AptValue* AptString::sMethod_split(AptString* pThis, int nArgCount)
 {
+    // The reference's text (AptString.cpp:346): ARTIST's split reads each character with UTF8_ReadCharacter and
+    // builds the one-character strings with UTF8_Initialize (0x82AFC644, 0x82AFC660), and finds separators with
+    // the ASCII Find (0x82AFC6E0).
     AptArray* pArray = new AptArray();
-
     if (nArgCount == 0)
     {
-        // split() with no separator: the whole value as the single element.
         pArray->set(0, pThis);
-        return pArray;
     }
-
-    if (nArgCount < 1)
-        return pArray;
-
-    int nLimit = 999999;
-    EAStringC strSeparator;
-    gAptActionInterpreter.stackAt(0)->toString(&strSeparator);
-    if (nArgCount >= 2)
-        nLimit = gAptActionInterpreter.stackAt(1)->toInteger();
-
-    const EAStringC& strSource = *pThis->c_string()->GetInternalString();
-    const int nSeparatorLength = static_cast<int>(strSeparator.GetLength());
-
-    if (nSeparatorLength != 0)
+    else if (nArgCount >= 1)
     {
-        // Non-empty separator: find each occurrence, emit the slice between.
-        if (nLimit > 0)
+        EAStringC sSeps;
+        AptValue* pStr = gAptActionInterpreter.stackAt(0);
+        int32_t nLimit = 999999;
+        pStr->toString(&sSeps);
+
+        if (nArgCount >= 2)
         {
-            int nSearchPos = 0;
-            int nOutIndex  = 0;
-            for (;;)
+            nLimit = gAptActionInterpreter.stackAt(1)->toInteger();
+        }
+
+        EAStringC localString(*pThis->c_string()->GetInternalString());
+
+        // The size in ASCII mode: the separator is searched byte-wise, so a UTF8 count would be wrong.
+        int32_t nSepSize = sSeps.Size();
+
+        if (nSepSize == 0)   // no separators: one character per array element
+        {
+            int32_t iChar, i;
+            const char* pBuffer = localString.c_str();
+            for (i = 0; i < nLimit; ++i)
             {
-                const int nFound = strSource.Find(strSeparator.GetBuffer(), nSearchPos);
-                if (nFound == -1)
+                pBuffer = EAStringC::UTF8_ReadCharacter(pBuffer, &iChar);
+                if (iChar == 0)
                 {
-                    // Last piece: the remainder of the source.
-                    AptString* pPiece = AptString::Create("");
-                    if (nSearchPos != -1)
-                        *pPiece->GetInternalString() = strSource.Mid(nSearchPos);
-                    pArray->set(nOutIndex, pPiece);
                     break;
                 }
-
-                AptString* pPiece = AptString::Create("");
-                *pPiece->GetInternalString() = strSource.Mid(nSearchPos, nFound - nSearchPos);
-                pArray->set(nOutIndex++, pPiece);
-
-                nSearchPos = nFound + nSeparatorLength;
-                if (nOutIndex >= nLimit)
-                    break;
+                EAStringC subString;
+                subString.UTF8_Initialize(iChar);
+                AptString* pTemp = AptString::Create();
+                pTemp->cpy(subString.c_str());
+                pArray->set(i, pTemp);
             }
         }
-    }
-    else
-    {
-        // Empty separator: one element per UTF8 character (capped at limit).
-        if (nLimit > 0)
+        else
         {
-            const int nCharCount = strSource.UTF8_Size();
-            int nOutIndex = 0;
-            while (nOutIndex < nLimit && nOutIndex < nCharCount)
+            int32_t index;
+            int32_t lastIndex = 0;
+            int32_t i = 0;
+            const char* pLocalBuffer = localString.c_str();
+            for (; i < nLimit; )
             {
-                AptString* pPiece = AptString::Create("");
-                *pPiece->GetInternalString() = strSource.UTF8_Mid(nOutIndex, 1);
-                pArray->set(nOutIndex, pPiece);
-                ++nOutIndex;
+                index = localString.Find(sSeps.c_str(), lastIndex);
+                if (index == -1)
+                {
+                    AptString* pTemp = AptString::Create();
+                    EAStringC subString;
+                    if (lastIndex != index)
+                    {
+                        // append the remainder only when it is not empty (the size is explicit: the text has no
+                        // terminator at the cut)
+                        subString.Append(localString.c_str() + lastIndex, index - lastIndex);
+                    }
+                    pTemp->cpy(&subString);
+                    pArray->set(i, pTemp);
+                    break;
+                }
+                AptString* pTemp = AptString::Create();
+                EAStringC subString;
+                subString.Append(pLocalBuffer + lastIndex, index - lastIndex);
+                pTemp->cpy(&subString);
+                pArray->set(i, pTemp);
+                ++i;
+                lastIndex = index + nSepSize;
             }
         }
     }

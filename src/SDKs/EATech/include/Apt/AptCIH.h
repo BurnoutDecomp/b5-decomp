@@ -468,16 +468,15 @@ inline void AptCIH::DecZombieCount()
 
 inline AptCIH* AptCIH::GetRootAnimation()
 {
-    if (getVtblIndex() == AptVFT_CIHNone)
+    // The reference's text (AptCIH.cpp:7151).
+    AptCIH* pSprtTmp = this;
+
+    if (IsNone())
         return _AptGetAnimationAtLevel(0);
 
-    AptCIH* pNode = this;
-    // ARTIST 0x82AE3ED0 / 0x82AE3EE8 (inlined in callFunction) compare the tag with the signed cmpwi.
-    int uTag = pNode->mpCharacterInst->GetTypeTag();
-    while (uTag != 9 && uTag != 15)
+    while (!pSprtTmp->IsAnimationInst() && !pSprtTmp->IsLevelInst())
     {
-        pNode = pNode->mpDisplayListParent;
-        uTag  = pNode->mpCharacterInst->GetTypeTag();
+        pSprtTmp = pSprtTmp->GetDisplayListParent();
     }
-    return pNode;
+    return pSprtTmp;
 }

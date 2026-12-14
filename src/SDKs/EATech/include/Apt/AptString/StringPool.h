@@ -58,7 +58,11 @@ public:
         KU_NAME_TEXTFORMAT = 79,
         KU_NAME_THIS = 80,
         KU_NAME_UNDEFINED = 82,
+        KU_NAME_XMAX = 83,   // ARTIST 0x82AF5F4C (saConstant + 0x14c)
+        KU_NAME_XMIN = 84,   // 0x82AF5F68 (+0x150)
         KU_NAME_XML = 85,
+        KU_NAME_YMAX = 86,   // 0x82AF5F80 (+0x158)
+        KU_NAME_YMIN = 87,   // 0x82AF5F98 (+0x15c)
     };
     static EAStringC saConstant[KU_CONSTANT_COUNT];
 

@@ -91,7 +91,7 @@ struct AptMovie
     // VM singleton (push a register-block window, runStream each action stream with
     // pCIH's root-animation character-inst as the run scope, pop the window). The
     // CallFrame opcode's synchronous sibling of queueFrameActions. Body in AptMovie.cpp.
-    const AptMovie* runFrameActions(AptCIH* pCIH, int nFrame) const;
+    void runFrameActions(AptCIH* pCIH, int nFrame) const;   // void in the reference (AptMovie.cpp:574); ARTIST returns nothing
 
     // @0x82AF80B0 -- relocate the just-loaded timeline against the load base (and
     // build the label hash + parse each action stream). Returns the last sub-result.
