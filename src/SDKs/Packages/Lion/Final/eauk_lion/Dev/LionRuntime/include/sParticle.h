@@ -76,7 +76,7 @@
 // vocabulary in for a distinction this code never makes.
 struct sParticleNucleus
 {
-    cVector mPos;             // +0x00  sParticle.h:35
+    rw::math::vpu::Vector3Plus mPos;      // +0x00  sParticle.h:35
     rw::math::vpu::Vector3Plus mVel;      // +0x10  sParticle.h:36
     rw::math::vpu::Vector3Plus mAcc;      // +0x20  sParticle.h:37
     // sParticle.h:36 / :37, :39..:41 and :47..:49 are DWARF's `Vector3Plus` (the owning type); the other members
@@ -90,7 +90,7 @@ struct sParticleNucleus
     rw::math::vpu::Vector3Plus mSize;     // +0x90  sParticle.h:47
     rw::math::vpu::Vector3Plus mSizeVel;  // +0xA0  sParticle.h:48
     rw::math::vpu::Vector3Plus mSizeAcc;  // +0xB0  sParticle.h:49
-    cVector mLocatorVel;      // +0xC0  sParticle.h:51
+    rw::math::vpu::Vector3Plus mLocatorVel;   // +0xC0  sParticle.h:51
     rw::math::vpu::Vector4 mvLifeTimeAndFrameTimeAndFPSAndBirthTime;   // +0xD0  sParticle.h:65 (DWARF: Vector4)
 
     // sParticle.h:23 -- the DWARF declares Init(); no X360 body is attested for it (the

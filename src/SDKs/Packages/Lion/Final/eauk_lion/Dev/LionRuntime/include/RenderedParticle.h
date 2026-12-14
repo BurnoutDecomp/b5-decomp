@@ -68,8 +68,8 @@
 struct RenderedParticle
 {
     cVector mPos;                     // +0x00  RenderedParticle.h:50
-    cVector mPos1;                    // +0x10  RenderedParticle.h:51
-    cVector mLocatorVel;              // +0x20  RenderedParticle.h:52
+    rw::math::vpu::Vector3Plus mPos1;         // +0x10  RenderedParticle.h:51 (DWARF Vector3Plus)
+    rw::math::vpu::Vector3Plus mLocatorVel;   // +0x20  RenderedParticle.h:52 (DWARF Vector3Plus)
     // DWARF RenderedParticle.h:53 / :54 `Vector3Plus` (the owning type; the plus lane is the frame).
     rw::math::vpu::Vector3Plus mvRotPlusFrame;       // +0x30  RenderedParticle.h:53
     rw::math::vpu::Vector3Plus mvSizePlusNextFrame;  // +0x40  RenderedParticle.h:54

@@ -96,21 +96,18 @@ struct CGS_ALIGN(16) cVector
         SetW(afW);
     }
 
-
-    // Vector.h:113 declares `cVector& operator=(cVector)`, and this tree has NO declaration and NO definition of it
-    // (net r61 removed both; checked net r62: the declaration is gone, so an implicit copy of a struct holding a
-    // cVector is the plain member copy and leaves no unresolved external in the XEX link). DWARF declares it, yet
-    // ARTIST copies the sParticleNucleus with memcpy, which a user-declared operator= turns into a call: this is the
-    // recorded D-class difference, measured below.
-    // A user-declared assignment, by value or by const reference, turns every aggregate that holds a cVector
-    // into one whose copy calls an out-of-line operator= where ARTIST's copy is a memcpy: cParticleEmitter::
-    // SubEmitterInit 0x829112F0 (244 B, recorded exact) copies its sParticleNucleus with `li r5,0xe0 ; bl memcpy`
-    // (0x82911350..0x82911358) and falls to 97.5 with either spelling (`bl sParticleNucleus::operator=`; the
-    // by-value form was the r60 state, measured against the r59 record only after it). Without the definition:
-    // SubEmitterInit exact again; SimulateParticlesInBucketGeneral Matrix / Vector / Local 86.5 / 42.2 / 59.0, the
-    // scores the by-value definition gave (the const reference gave the Vector kernel 61.0, 0x829123E0, at the cost
-    // above). ARTIST's lvx128 / stvx128 vector copy (0x82912594) is then the copy of a 16-byte aligned record.
-    // Keep the baseline; restore the DWARF declaration only with a form that leaves SubEmitterInit exact.
+    // Vector.h:113 -- the assignment. DWARF declares it `cVector & operator=(cVector)`; ARTIST's copies of a lone cVector are
+    // the whole-quad `lvx128 / stvx128` pair (cParticleEmitter::Emit 0x82914D9C..0x82914DA4, lMat.wa -> lPos, and the
+    // matrix rows 0x82914E28..0x82914E84), which this XDK emits for a const-reference parameter only: a by-value
+    // parameter copies the argument through two GPR stores first and the optimiser then folds the call back into the
+    // `ld / std` pair of an implicit copy (toy msgs/net-r68-toy.py cases e / f). The memberwise copy of an aggregate
+    // holding cVectors becomes the same quad copies, so sParticleNucleus (DWARF sParticle.h:22: Vector3Plus and Vector4
+    // members only) keeps ARTIST's `memcpy` copy at SubEmitterInit 0x82911350.
+    cVector& operator=(const cVector& arA)
+    {
+        __stvx(__lvx(&arA, 0), this, 0);
+        return *this;
+    }
 
     // Vector.h:120 -- the THREE-lane add: `fadds` on x/y/z only (0x8290B268..0x8290B294).
     void Add(cVector arA, cVector arB)

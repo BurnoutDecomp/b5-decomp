@@ -174,13 +174,6 @@ namespace
         __stvx(arV.GetVector(), &lResult, 0);
         return lResult;
     }
-
-    // One `lvx128 v2,<variance>` / `lvx128 v1,<base>` / `bl sub_8290A648` / `stvx128` triple.
-    inline cVector DrawChannel(cParticleRandomSeed& arSeed,
-                               const cVector& arBase, const cVector& arVariance)
-    {
-        return LaneCast(arSeed.Build(LaneCast(arBase), LaneCast(arVariance)));
-    }
 }
 
 // ================================================================================================
@@ -257,7 +250,7 @@ void cParticleEmitter::InitialiseParticle(sParticleNucleus& arParticleNucleus,
     // ---- the twelve vector channels, in the console's own order ----------------------------
     // The behaviour offsets in the trailing comments are the ones ParticleBehaviour.h's
     // static_asserts already pin; they are the `lvx128` displacements, read off the asm.
-    arParticleNucleus.mPos          = DrawChannel(arSeed, lrBhv.mPosBase,             lrBhv.mPosVariance);             // 0x100 / 0x110
+    arParticleNucleus.mPos          = arSeed.Build(LaneCast(lrBhv.mPosBase),             LaneCast(lrBhv.mPosVariance));             // 0x100 / 0x110
     arParticleNucleus.mVel          = arSeed.Build(LaneCast(lrBhv.mVelBase),             LaneCast(lrBhv.mVelVariance));             // 0x190 / 0x1A0
     arParticleNucleus.mAcc          = arSeed.Build(LaneCast(lrBhv.mAccBase),             LaneCast(lrBhv.mAccVariance));             // 0x000 / 0x010
     // mRot .. mRotAcc and mSize .. mSizeAcc are DWARF's Vector3Plus, which is what Build returns.
@@ -318,9 +311,8 @@ void cParticleEmitter::InitialiseParticle(sParticleNucleus& arParticleNucleus,
     // velocity vector scaled by ONE splatted behaviour scalar at +0x498 == 1176 ==
     // mEmitterVelWeight (the offset ParticleBehaviour.h's static_assert already pins). The
     // vrlimi that follows preserves the slot's existing "plus" lane, so only xyz are written.
-    arParticleNucleus.mLocatorVel.x = arVelocity.x * lrBhv.mEmitterVelWeight;
-    arParticleNucleus.mLocatorVel.y = arVelocity.y * lrBhv.mEmitterVelWeight;
-    arParticleNucleus.mLocatorVel.z = arVelocity.z * lrBhv.mEmitterVelWeight;
+    arParticleNucleus.mLocatorVel.SetVector3(rw::math::vpu::Vector3(__lvx(&arVelocity, 0)) *
+                                             rw::math::vpu::VecFloat(lrBhv.mEmitterVelWeight));
 
     // ---- the spawn transform ---------------------------------------------------------------
     // DO_IGNORE_ROT (descriptor flag 0x100, `rlwinm r11, r16, 0,23,23` @0x82911B18): the
@@ -1895,193 +1887,158 @@ void TransformVector(cVector& arOut, const LionEulerMatrix& arMat, const cVector
 }  // namespace
 
 cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
-        RenderedParticle& arRenderedParticle,
-        cParticleRandomSeed& arSeed,
-        sParticleNucleus& arSimulatedParticle,
-        const cParticleDescriptor& arDes,
-        const cParticleBehaviour& arBhv,
-        const ParticleBuildData& arParticleBuildData)
+        RenderedParticle& lRenderedParticle,
+        cParticleRandomSeed& aSeed,
+        sParticleNucleus& lSimulatedParticle,
+        const cParticleDescriptor& apDes,
+        const cParticleBehaviour& lpBhv,
+        const ParticleBuildData& lParticleBuildData)
 {
-    const s32 liMonitor = gLionPerfMon.miParticleEmitterParticleBuild;
-    CgsDev::PerfMonCpu::StartMonitor(liMonitor);
+    // DWARF ParticleEmitter.cpp:1417 `PerfMonCpuHelper lMonitor` (ARTIST 0x8291015C StartMonitor; every exit below runs the
+    // helper's StopMonitor, 0x829101A4 / 0x829101E0 / the tail).
+    CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miParticleEmitterParticleBuild);
 
     // ---- 1. the life gate (asm 0x82910160..0x829101F8) ------------------------------------
-    const f32 lvfLifeTime    = arSimulatedParticle.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.GetX();
-    const f32 lvfDeltaTime   = arParticleBuildData.mvDeltaTimeAndCurrentTime.GetX();
-    const f32 lvfCurrentTime = arParticleBuildData.mvDeltaTimeAndCurrentTime.GetY();
+    // DWARF :1420..:1425: VecFloat lvfLifeTime / lvfDeltaTime / lvfCurrentTime / lvfParticleAge. The lanes are splatted
+    // from the two build-data / nucleus registers (`vspltw128`, 0x8291016C..0x82910184) and compared as vectors.
+    const rw::math::vpu::VecFloat lvfLifeTime    = lSimulatedParticle.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.GetX();
+    const rw::math::vpu::VecFloat lvfDeltaTime   = lParticleBuildData.mvDeltaTimeAndCurrentTime.GetX();
+    const rw::math::vpu::VecFloat lvfCurrentTime = lParticleBuildData.mvDeltaTimeAndCurrentTime.GetY();
 
-    f32 lvfParticleAge = lvfCurrentTime - arSimulatedParticle.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.GetW();
+    rw::math::vpu::VecFloat lvfParticleAge = lvfCurrentTime - lSimulatedParticle.mvLifeTimeAndFrameTimeAndFPSAndBirthTime.GetW();
 
     if (lvfParticleAge > lvfLifeTime)
     {
-        CgsDev::PerfMonCpu::StopMonitor(liMonitor);
         return eParticleBuildResultDead;
     }
-    if (0.0f > lvfParticleAge)
+    if (lvfParticleAge < rw::math::vpu::GetVecFloat_Zero())
     {
-        CgsDev::PerfMonCpu::StopMonitor(liMonitor);
         return eParticleBuildResultNotBornYet;
     }
 
     // ---- 2/3. the per-particle time scale, and DO_REVERSE (asm 0x829101FC..0x82910244) -----
-    const f32 lvfGlobalTimeScale = arSeed.Build(arBhv.mTimeScale, arBhv.mTimeScaleVariance);
-    lvfParticleAge = lvfParticleAge * lvfGlobalTimeScale;
-    const f32 lvfScaledDeltaTime = lvfDeltaTime * lvfGlobalTimeScale;
+    // DWARF :1439 `VecFloat lvfGlobalTimeScale` is built from the seed's float result by VecFloat's constructor (the
+    // `stfs f1, 0x60(r1)` + `lvlx` + `vspltw` at 0x82910210..0x82910224); :1443 lvfScaledDeltaTime.
+    rw::math::vpu::VecFloat lvfGlobalTimeScale(aSeed.Build(lpBhv.mTimeScale, lpBhv.mTimeScaleVariance));
+    lvfParticleAge *= lvfGlobalTimeScale;
+    rw::math::vpu::VecFloat lvfScaledDeltaTime = lvfDeltaTime * lvfGlobalTimeScale;
 
-    if ((arBhv.mFlags & cParticleBehaviour::E_DO_REVERSE) != 0)
+    if ((lpBhv.mFlags & cParticleBehaviour::E_DO_REVERSE) != 0)
     {
         lvfParticleAge = lvfLifeTime - lvfParticleAge;
     }
 
     // ---- 4. publish the age / life fraction and the locator velocity -----------------------
-    // asm 0x82910248..0x8291029C. The reciprocal is a `vrefp128` plus two Newton-Raphson
-    // refinements, de-optimised back to the division it computes; the four lanes are laid out
-    // by `vperm` through unk_82CDA350 == (A.x, B.y, A.x, A.x), so the age lands in three of them
-    // and the fraction in one. The DWARF types the member Vector2 -- only x and y are read --
-    // but the store is a whole register and is reproduced as one.
-    const f32 lfLifeFraction = lvfParticleAge / lvfLifeTime;
-    // Vector2's two-VecFloat constructor is that vperm (the {X0, Y1, X0, X0} control): lanes z / w hold the age.
-    arRenderedParticle.mvTimeScaleAndLifeScale = rw::math::vpu::Vector2(rw::math::vpu::VecFloat(lvfParticleAge),
-                                                                       rw::math::vpu::VecFloat(lfLifeFraction));
-
-    // asm 0x829102A0..0x829102AC -- copied whole, then the w lane overwritten.
-    arRenderedParticle.mLocatorVel   = arSimulatedParticle.mLocatorVel;
-    arRenderedParticle.mLocatorVel.w = lvfScaledDeltaTime;
+    // asm 0x82910248..0x829102AC: Vector2::Set(age, age / life) is the `vperm` through unk_82CDA350 (the quotient is
+    // vrefp128 + two Newton-Raphson steps); the locator velocity is copied whole, then its plus lane takes the scaled
+    // delta time (`vrlimi128`, SetPlus(VecFloat)).
+    lRenderedParticle.mvTimeScaleAndLifeScale.Set(lvfParticleAge, lvfParticleAge / lvfLifeTime);
+    lRenderedParticle.mLocatorVel = lSimulatedParticle.mLocatorVel;
+    lRenderedParticle.mLocatorVel.SetPlus(lvfScaledDeltaTime);
 
     // ---- 5. DO_RADIAL (asm 0x829102B0..0x82910388) -----------------------------------------
     // The acceleration the integrate below uses. Normally the nucleus's own; under DO_RADIAL it
     // is redirected onto the random axis with everything else.
-    cVector lvAcc;
-    if ((arBhv.mFlags & cParticleBehaviour::E_DO_RADIAL) != 0)
+    // DWARF :1458 `Vector3Plus lvAcc`: the acceleration the integrate below uses (the plus lane carries the particle age
+    // into the evaluator call, `vrlimi128` 0x829103A0). v126 holds it for the whole function.
+    rw::math::vpu::Vector3Plus lvAcc;
+    if ((lpBhv.mFlags & cParticleBehaviour::E_DO_RADIAL) != 0)
     {
-        const s32 liRadialMonitor = gLionPerfMon.miParticleBehaviourRADIAL;
-        CgsDev::PerfMonCpu::StartMonitor(liRadialMonitor);
+        // DWARF :1463 `PerfMonCpuHelper lMonitor` (the nested one, StartMonitor 0x829102C8 / StopMonitor 0x82910388).
+        CgsDev::PerfMonCpuHelper lMonitor(gLionPerfMon.miParticleBehaviourRADIAL);
 
         // splat4(-1) and splat4(2): a per-lane uniform in [-1, 1). Both are .bss splats the
         // CRT fills (see the banner) -- they are numbers, not flagged zeros.
         // The draw is Build(Vector3&, Vector3, Vector3) (DWARF ParticleRandomSeed.h:107); only its xyz lanes are read.
         const rw::math::vpu::Vector3 lRadBase(-1.0f, -1.0f, -1.0f);   // unk_82FAB7B0
         rw::math::vpu::Vector3 lRadRand;
-        arSeed.Build(lRadRand, lRadBase, rw::math::vpu::Vector3(2.0f, 2.0f, 2.0f));   // the variance splat is unk_82FAC140
+        aSeed.Build(lRadRand, lRadBase, rw::math::vpu::Vector3(2.0f, 2.0f, 2.0f));   // the variance splat is unk_82FAC140
 
-        // asm 0x8291031C..0x8291035C -- the axis is the per-lane PRODUCT of the draw and the
-        // particle's velocity, then normalised (vmsum3fp128 + vrsqrtefp + two NR steps).
-        cVector lRad = { lRadRand.GetX() * static_cast<f32>(arSimulatedParticle.mVel.GetX()),
-                         lRadRand.GetY() * static_cast<f32>(arSimulatedParticle.mVel.GetY()),
-                         lRadRand.GetZ() * static_cast<f32>(arSimulatedParticle.mVel.GetZ()),
-                         0.0f };   // the w lane is never read: every store below re-inserts the destination's own w
-        const f32 lfLen2   = lRad.x * lRad.x + lRad.y * lRad.y + lRad.z * lRad.z;
-        const f32 lfInvLen = 1.0f / std::sqrt(lfLen2);
-        lRad.x *= lfInvLen;
-        lRad.y *= lfInvLen;
-        lRad.z *= lfInvLen;
+        // asm 0x8291031C..0x8291035C -- the axis is the per-lane PRODUCT of the draw and the particle's velocity, then
+        // normalised (vmsum3fp128 + vrsqrtefp + two NR steps = Normalize).
+        const rw::math::vpu::Vector3 lRad = rw::math::vpu::Normalize(lRadRand * lSimulatedParticle.mVel.GetVector3());
 
-        // asm 0x82910360..0x82910384. mRingRadius is a vector, so the offset is per-lane; the
-        // velocity and the acceleration are then scaled by the same axis, again per-lane.
-        // Every store re-inserts the destination's own w lane (vrlimi128 ..., 1, 0).
-        const cVector lvPos = arSimulatedParticle.mPos;
-        const cVector lvVel = LaneCast(arSimulatedParticle.mVel);
-        arSimulatedParticle.mPos.x = lRad.x * arBhv.mRingRadius.x + lvPos.x;
-        arSimulatedParticle.mPos.y = lRad.y * arBhv.mRingRadius.y + lvPos.y;
-        arSimulatedParticle.mPos.z = lRad.z * arBhv.mRingRadius.z + lvPos.z;
+        // asm 0x82910360..0x82910384. mRingRadius is a vector, so the offset is per-lane; the velocity and the
+        // acceleration are then scaled by the same axis, again per-lane. Every store re-inserts the destination's own
+        // plus lane (`vrlimi128 ..., 1, 0` = SetVector3).
+        lSimulatedParticle.mPos.SetVector3(lSimulatedParticle.mPos.GetVector3() +
+                                           lRad * rw::math::vpu::Vector3(__lvx(&lpBhv.mRingRadius, 0)));
+        lSimulatedParticle.mVel.SetVector3(lSimulatedParticle.mVel.GetVector3() * lRad);
 
-        arSimulatedParticle.mVel.SetX(lvVel.x * lRad.x);
-        arSimulatedParticle.mVel.SetY(lvVel.y * lRad.y);
-        arSimulatedParticle.mVel.SetZ(lvVel.z * lRad.z);
-
-        lvAcc.x = static_cast<f32>(arSimulatedParticle.mAcc.GetX()) * lRad.x;
-        lvAcc.y = static_cast<f32>(arSimulatedParticle.mAcc.GetY()) * lRad.y;
-        lvAcc.z = static_cast<f32>(arSimulatedParticle.mAcc.GetZ()) * lRad.z;
-        lvAcc.w = lvfParticleAge;
-
-        CgsDev::PerfMonCpu::StopMonitor(liRadialMonitor);
+        lvAcc.SetVector3(lSimulatedParticle.mAcc.GetVector3() * lRad);
+        lvAcc.SetPlus(lvfParticleAge);
     }
     else
     {
         // asm 0x82910390..0x829103A0.
-        lvAcc   = LaneCast(arSimulatedParticle.mAcc);
-        lvAcc.w = lvfParticleAge;
+        lvAcc = lSimulatedParticle.mAcc;
+        lvAcc.SetPlus(lvfParticleAge);
     }
 
     // ---- 6/7. the position evaluator, or the integrate (asm 0x829103A4..0x82910418) --------
-    iLionPosEvaluator* lpPositionEvaluator = mpBindings->GetpLocator()->GetpPosEvaluator();
-    if (lpPositionEvaluator != 0)
+    // DWARF :1497 `iLionPosEvaluator * p_position_evaluator`.
+    iLionPosEvaluator* p_position_evaluator = mpBindings->GetpLocator()->GetpPosEvaluator();
+    if (p_position_evaluator != 0)
     {
         // asm 0x829103C0..0x829103E0. The three vectors ride in v1/v2/v3 (by value -- a
         // reference would have consumed a GPR and none is set), the two scalars in f1/f2, and
         // the console DISCARDS the result and skips the integrate entirely. Reproduced as it
         // is: an attached evaluator owns the particle's motion.
-        lpPositionEvaluator->Evaluate(lvfParticleAge,
-                                      arRenderedParticle.mvTimeScaleAndLifeScale.GetY(),
-                                      arSimulatedParticle.mPos,
-                                      LaneCast(arSimulatedParticle.mVel),
-                                      lvAcc);
+        p_position_evaluator->Evaluate(lvfParticleAge,
+                                       lRenderedParticle.mvTimeScaleAndLifeScale.GetY(),
+                                       lSimulatedParticle.mPos,
+                                       lSimulatedParticle.mVel,
+                                       lvAcc);
     }
     else
     {
         // asm 0x829103E8..0x82910418. The velocity step is scaled by the behaviour's overall
         // SCALE (build data slot 2 lane x == cParticleBehaviour::mScale, the authoring token
         // table's SCALE at +0x2BC), so a scaled-up effect moves proportionally faster.
-        const f32 lfStep = lvfScaledDeltaTime * static_cast<f32>(
-            arParticleBuildData.mvScaleAndProportionalScaleYXAndZX.GetX());
-        const cVector lvPos = arSimulatedParticle.mPos;
-        const cVector lvVel = LaneCast(arSimulatedParticle.mVel);
-
-        arSimulatedParticle.mPos.x = lvVel.x * lfStep + lvPos.x;
-        arSimulatedParticle.mPos.y = lvVel.y * lfStep + lvPos.y;
-        arSimulatedParticle.mPos.z = lvVel.z * lfStep + lvPos.z;
-
-        arSimulatedParticle.mVel.SetX(lvAcc.x * lvfScaledDeltaTime + lvVel.x);
-        arSimulatedParticle.mVel.SetY(lvAcc.y * lvfScaledDeltaTime + lvVel.y);
-        arSimulatedParticle.mVel.SetZ(lvAcc.z * lvfScaledDeltaTime + lvVel.z);
+        lSimulatedParticle.mPos.SetVector3(lSimulatedParticle.mPos.GetVector3() +
+                                           lSimulatedParticle.mVel.GetVector3() *
+                                           (lvfScaledDeltaTime * lParticleBuildData.mvScaleAndProportionalScaleYXAndZX.GetX()));
+        lSimulatedParticle.mVel.SetVector3(lSimulatedParticle.mVel.GetVector3() +
+                                           lvAcc.GetVector3() * lvfScaledDeltaTime);
     }
 
     // ---- 8. the ribbon's second point (asm 0x8291041C..0x829104C8) -------------------------
     // mShape 3 and 6 are the two ribbon/tilt shapes; RenderTilts @0x82282FC8 is the draw half
     // that consumes mPos -> mPos1 as a segment, which is what this pair is for.
-    const u32 luShape = arDes.mShape;
-    if (luShape == 3 || luShape == 6)
+    // asm 0x8291041C..0x829104C8: a moving particle's ribbon end is the position advanced along the velocity by the build
+    // data's orient step (slot 3 lane x, 0.05 s); a stationary one points straight up (unk_82181510 == (0, 1, 0, 0) is
+    // GetVector3_YAxis). DWARF's calls are IsZero(vel, VecFloat(EPSILON)), operator* / operator+ and SetVector3 (the
+    // `vrlimi128` that keeps mPos1's plus lane).
+    if (apDes.mShape == 3 || apDes.mShape == 6)
     {
-        const cVector lrVel = LaneCast(arSimulatedParticle.mVel);
-        const f32 lfVelLen2 = lrVel.x * lrVel.x + lrVel.y * lrVel.y + lrVel.z * lrVel.z;
-
-        cVector lvTip;
-        if (lfVelLen2 > KF_DRAG_EPSILON)
+        if (!rw::math::vpu::IsZero(lSimulatedParticle.mVel.GetVector3(), rw::math::vpu::VecFloat(rw::math::fpu::EPSILON)))
         {
-            // The step is the build data's ORIENT STEP (slot 3 lane x, 0.05s).
-            const f32 lfOrientStep = arParticleBuildData.mvOrientStepAndDragFrameRateConstants.mV.x;
-            lvTip.x = lrVel.x * lfOrientStep + arSimulatedParticle.mPos.x;
-            lvTip.y = lrVel.y * lfOrientStep + arSimulatedParticle.mPos.y;
-            lvTip.z = lrVel.z * lfOrientStep + arSimulatedParticle.mPos.z;
+            lRenderedParticle.mPos1.SetVector3(lSimulatedParticle.mPos.GetVector3() +
+                                               lSimulatedParticle.mVel.GetVector3() *
+                                               lParticleBuildData.mvOrientStepAndDragFrameRateConstants.GetX());
         }
         else
         {
-            // unk_82181510 == (0, 1, 0, 0): a stationary particle's ribbon points straight up.
-            lvTip.x = arSimulatedParticle.mPos.x + 0.0f;
-            lvTip.y = arSimulatedParticle.mPos.y + 1.0f;
-            lvTip.z = arSimulatedParticle.mPos.z + 0.0f;
+            lRenderedParticle.mPos1.SetVector3(lSimulatedParticle.mPos.GetVector3() + rw::math::vpu::GetVector3_YAxis());
         }
-        arRenderedParticle.mPos1.x = lvTip.x;
-        arRenderedParticle.mPos1.y = lvTip.y;
-        arRenderedParticle.mPos1.z = lvTip.z;   // .w kept
     }
 
     // ---- 9. DO_OFFSETROT (asm 0x829104CC..0x82910FA4) --------------------------------------
     // lOffsetPos (DWARF :1549) is the working position from here to the publish at the tail: it
     // starts as the nucleus position and is replaced by the rotated one, then possibly scaled
     // lane by lane by the three wave forms.
-    cVector lOffsetPos = arSimulatedParticle.mPos;
+    cVector lOffsetPos = LaneCast(lSimulatedParticle.mPos);
 
-    if ((arBhv.mFlags & cParticleBehaviour::E_DO_OFFSETROT) != 0)
+    if ((lpBhv.mFlags & cParticleBehaviour::E_DO_OFFSETROT) != 0)
     {
         const s32 liOffsetRotMonitor = gLionPerfMon.miParticleBehaviourOFFSETROT;
         CgsDev::PerfMonCpu::StartMonitor(liOffsetRotMonitor);
 
         // asm 0x82910504..0x82910518 -- integrate the offset rotation, exactly as
         // RotationBehaviour::Process integrates the particle's own.
-        cVector lRot    = LaneCast(arSimulatedParticle.mOffsetRot);
-        cVector lRotVel = LaneCast(arSimulatedParticle.mOffsetRotVel);
-        const cVector lRotAcc = LaneCast(arSimulatedParticle.mOffsetRotAcc);
+        cVector lRot    = LaneCast(lSimulatedParticle.mOffsetRot);
+        cVector lRotVel = LaneCast(lSimulatedParticle.mOffsetRotVel);
+        const cVector lRotAcc = LaneCast(lSimulatedParticle.mOffsetRotAcc);
 
         lRot.x = lRotVel.x * lvfScaledDeltaTime + lRot.x;
         lRot.y = lRotVel.y * lvfScaledDeltaTime + lRot.y;
@@ -2095,14 +2052,14 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
 
         // asm 0x8291051C..0x82910AAC -- the first matrix, applied to the nucleus position.
         const LionEulerMatrix lMat = Matrix44FromEulerXYZ(lRot.x, lRot.y, lRot.z);
-        TransformVector(lOffsetPos, lMat, arSimulatedParticle.mPos);
+        TransformVector(lOffsetPos, lMat, LaneCast(lSimulatedParticle.mPos));
 
-        if (luShape == 3 || luShape == 6)
+        if (apDes.mShape == 3 || apDes.mShape == 6)
         {
             // asm 0x82910ABC..0x82910F84 -- a SECOND Euler triple, one orient step ahead, applied
             // to the ribbon tip this function already wrote into mPos1. The step is the build
             // data's orient step again.
-            const f32 lfOrientStep = arParticleBuildData.mvOrientStepAndDragFrameRateConstants.mV.x;
+            const f32 lfOrientStep = lParticleBuildData.mvOrientStepAndDragFrameRateConstants.mV.x;
             const cVector lTipRot = { lRotVel.x * lfOrientStep + lRot.x,
                                       lRotVel.y * lfOrientStep + lRot.y,
                                       lRotVel.z * lfOrientStep + lRot.z,
@@ -2111,20 +2068,20 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
             const LionEulerMatrix lTipMat =
                 Matrix44FromEulerXYZ(lTipRot.x, lTipRot.y, lTipRot.z);
             cVector lvTip;
-            TransformVector(lvTip, lTipMat, arRenderedParticle.mPos1);
-            arRenderedParticle.mPos1.x = lvTip.x;
-            arRenderedParticle.mPos1.y = lvTip.y;
-            arRenderedParticle.mPos1.z = lvTip.z;   // .w kept
+            TransformVector(lvTip, lTipMat, LaneCast(lRenderedParticle.mPos1));
+            lRenderedParticle.mPos1.SetX(lvTip.x);
+            lRenderedParticle.mPos1.SetY(lvTip.y);
+            lRenderedParticle.mPos1.SetZ(lvTip.z);   // .w kept
         }
 
         // asm 0x82910F88..0x82910FA0 -- both integrated triples written back, w lanes preserved.
-        arSimulatedParticle.mOffsetRot.SetX(lRot.x);
-        arSimulatedParticle.mOffsetRot.SetY(lRot.y);
-        arSimulatedParticle.mOffsetRot.SetZ(lRot.z);
+        lSimulatedParticle.mOffsetRot.SetX(lRot.x);
+        lSimulatedParticle.mOffsetRot.SetY(lRot.y);
+        lSimulatedParticle.mOffsetRot.SetZ(lRot.z);
 
-        arSimulatedParticle.mOffsetRotVel.SetX(lRotVel.x);
-        arSimulatedParticle.mOffsetRotVel.SetY(lRotVel.y);
-        arSimulatedParticle.mOffsetRotVel.SetZ(lRotVel.z);
+        lSimulatedParticle.mOffsetRotVel.SetX(lRotVel.x);
+        lSimulatedParticle.mOffsetRotVel.SetY(lRotVel.y);
+        lSimulatedParticle.mOffsetRotVel.SetZ(lRotVel.z);
 
         CgsDev::PerfMonCpu::StopMonitor(liOffsetRotMonitor);
     }
@@ -2135,40 +2092,40 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
     // lOffsetPos's lane, so a wave form on an axis DISCARDS whatever DO_OFFSETROT put there.
     // That is the binary's behaviour and smoothing it into `lOffsetPos.x *= wave` would be a
     // different function.
-    if ((arBhv.mFlags & cParticleBehaviour::E_DO_WAVEX) != 0 && arBhv.mpWaveFormX != 0)
+    if ((lpBhv.mFlags & cParticleBehaviour::E_DO_WAVEX) != 0 && lpBhv.mpWaveFormX != 0)
     {
-        const f32 lWave = arBhv.mpWaveFormX->Evaluate(lvfParticleAge);
-        lOffsetPos.x = arSimulatedParticle.mPos.x * lWave;
-        arRenderedParticle.mPos1.x = arRenderedParticle.mPos1.x * lWave;
+        const f32 lWave = lpBhv.mpWaveFormX->Evaluate(lvfParticleAge);
+        lOffsetPos.x = static_cast<f32>(lSimulatedParticle.mPos.GetX()) * lWave;
+        lRenderedParticle.mPos1.SetX(static_cast<f32>(lRenderedParticle.mPos1.GetX()) * lWave);
     }
-    if ((arBhv.mFlags & cParticleBehaviour::E_DO_WAVEY) != 0 && arBhv.mpWaveFormY != 0)
+    if ((lpBhv.mFlags & cParticleBehaviour::E_DO_WAVEY) != 0 && lpBhv.mpWaveFormY != 0)
     {
-        const f32 lWave = arBhv.mpWaveFormY->Evaluate(lvfParticleAge);
-        lOffsetPos.y = arSimulatedParticle.mPos.y * lWave;
-        arRenderedParticle.mPos1.y = arRenderedParticle.mPos1.y * lWave;
+        const f32 lWave = lpBhv.mpWaveFormY->Evaluate(lvfParticleAge);
+        lOffsetPos.y = static_cast<f32>(lSimulatedParticle.mPos.GetY()) * lWave;
+        lRenderedParticle.mPos1.SetY(static_cast<f32>(lRenderedParticle.mPos1.GetY()) * lWave);
     }
-    if ((arBhv.mFlags & cParticleBehaviour::E_DO_WAVEZ) != 0 && arBhv.mpWaveFormZ != 0)
+    if ((lpBhv.mFlags & cParticleBehaviour::E_DO_WAVEZ) != 0 && lpBhv.mpWaveFormZ != 0)
     {
-        const f32 lWave = arBhv.mpWaveFormZ->Evaluate(lvfParticleAge);
-        lOffsetPos.z = arSimulatedParticle.mPos.z * lWave;
-        arRenderedParticle.mPos1.z = arRenderedParticle.mPos1.z * lWave;
+        const f32 lWave = lpBhv.mpWaveFormZ->Evaluate(lvfParticleAge);
+        lOffsetPos.z = static_cast<f32>(lSimulatedParticle.mPos.GetZ()) * lWave;
+        lRenderedParticle.mPos1.SetZ(static_cast<f32>(lRenderedParticle.mPos1.GetZ()) * lWave);
     }
 
     // ---- 11. shapes 4 and 7 (asm 0x82911158..0x82911184) -----------------------------------
-    if (luShape == 4 || luShape == 7)
+    if (apDes.mShape == 4 || apDes.mShape == 7)
     {
-        arRenderedParticle.mPos1.x = arSimulatedParticle.mPos.x + arBhv.mAxisBase.x;
-        arRenderedParticle.mPos1.y = arSimulatedParticle.mPos.y + arBhv.mAxisBase.y;
-        arRenderedParticle.mPos1.z = arSimulatedParticle.mPos.z + arBhv.mAxisBase.z;   // .w kept
+        lRenderedParticle.mPos1.SetX(static_cast<f32>(lSimulatedParticle.mPos.GetX()) + lpBhv.mAxisBase.x);
+        lRenderedParticle.mPos1.SetY(static_cast<f32>(lSimulatedParticle.mPos.GetY()) + lpBhv.mAxisBase.y);
+        lRenderedParticle.mPos1.SetZ(static_cast<f32>(lSimulatedParticle.mPos.GetZ()) + lpBhv.mAxisBase.z);   // .w kept
     }
 
     // ---- 12. rotation / size / drag (asm 0x82911188..0x829111D4) ---------------------------
-    RotationBehaviour::Process(arBhv, arSimulatedParticle, arRenderedParticle, lvfScaledDeltaTime);
-    SizeBehaviour::Process(arBhv, arParticleBuildData, arSimulatedParticle, arRenderedParticle,
+    RotationBehaviour::Process(lpBhv, lSimulatedParticle, lRenderedParticle, lvfScaledDeltaTime);
+    SizeBehaviour::Process(lpBhv, lParticleBuildData, lSimulatedParticle, lRenderedParticle,
                            lvfScaledDeltaTime);
-    if ((arBhv.mFlags & cParticleBehaviour::E_DO_DRAG) != 0)
+    if ((lpBhv.mFlags & cParticleBehaviour::E_DO_DRAG) != 0)
     {
-        DragBehaviour::Process(arParticleBuildData, arBhv, arSimulatedParticle,
+        DragBehaviour::Process(lParticleBuildData, lpBhv, lSimulatedParticle,
                                lvfScaledDeltaTime);
     }
 
@@ -2176,53 +2133,51 @@ cParticleEmitter::EParticleBuildResult cParticleEmitter::ParticleBuild(
     // The working vector only reaches the render record if something actually wrote into it;
     // otherwise the raw nucleus position is published. The four bits are re-tested here, in the
     // console's own order, rather than tracked with a flag.
-    const u32 luFlags = arBhv.mFlags;
-    if ((luFlags & cParticleBehaviour::E_DO_OFFSETROT) != 0 ||
-        (luFlags & cParticleBehaviour::E_DO_WAVEX) != 0 ||
-        (luFlags & cParticleBehaviour::E_DO_WAVEY) != 0 ||
-        (luFlags & cParticleBehaviour::E_DO_WAVEZ) != 0)
+    if ((lpBhv.mFlags & cParticleBehaviour::E_DO_OFFSETROT) != 0 ||
+        (lpBhv.mFlags & cParticleBehaviour::E_DO_WAVEX) != 0 ||
+        (lpBhv.mFlags & cParticleBehaviour::E_DO_WAVEY) != 0 ||
+        (lpBhv.mFlags & cParticleBehaviour::E_DO_WAVEZ) != 0)
     {
-        arRenderedParticle.mPos.x = lOffsetPos.x;
-        arRenderedParticle.mPos.y = lOffsetPos.y;
-        arRenderedParticle.mPos.z = lOffsetPos.z;   // .w from the record, then overwritten below
+        lRenderedParticle.mPos.x = lOffsetPos.x;
+        lRenderedParticle.mPos.y = lOffsetPos.y;
+        lRenderedParticle.mPos.z = lOffsetPos.z;   // .w from the record, then overwritten below
     }
     else
     {
-        arRenderedParticle.mPos.x = arSimulatedParticle.mPos.x;
-        arRenderedParticle.mPos.y = arSimulatedParticle.mPos.y;
-        arRenderedParticle.mPos.z = arSimulatedParticle.mPos.z;
+        lRenderedParticle.mPos.x = static_cast<f32>(lSimulatedParticle.mPos.GetX());
+        lRenderedParticle.mPos.y = static_cast<f32>(lSimulatedParticle.mPos.GetY());
+        lRenderedParticle.mPos.z = static_cast<f32>(lSimulatedParticle.mPos.GetZ());
     }
 
     // GetVecFloat_One / the vspltisw128-0 register: the two segment endpoints' w lanes are the
     // constants 1 and 0, written unconditionally at the end of every build.
-    arRenderedParticle.mPos.w  = 1.0f;
-    arRenderedParticle.mPos1.w = 0.0f;
+    lRenderedParticle.mPos.w  = 1.0f;
+    lRenderedParticle.mPos1.SetPlus(0.0f);
 
     // ---- 14. colour (asm 0x82911258..0x8291127C) -------------------------------------------
-    BaseColourWithVarianceBehaviour::Process(arParticleBuildData, arBhv, arRenderedParticle,
-                                             arSeed);
-    if (arBhv.mColourSteps != 0)
+    BaseColourWithVarianceBehaviour::Process(lParticleBuildData, lpBhv, lRenderedParticle,
+                                             aSeed);
+    if (lpBhv.mColourSteps != 0)
     {
-        ColourStepsBehaviour::Process(arBhv, arRenderedParticle);
+        ColourStepsBehaviour::Process(lpBhv, lRenderedParticle);
     }
-    AlphaFadeBehaviour::Process(arParticleBuildData, arRenderedParticle);
+    AlphaFadeBehaviour::Process(lParticleBuildData, lRenderedParticle);
 
     // ---- 15. the frame animation (asm 0x82911280..0x829112CC) ------------------------------
-    cParticleMaterial* lpMaterial = arDes.Material();
-    if ((lpMaterial->mFlags & cParticleMaterial::eFLAG_MULTIFRAME) != 0)
+    cParticleMaterial* p_material = apDes.Material();
+    if ((p_material->mFlags & cParticleMaterial::eFLAG_MULTIFRAME) != 0)
     {
-        MultiFrameBehaviour::Process(arParticleBuildData, lpMaterial, arRenderedParticle,
-                                     arSimulatedParticle, rw::math::vpu::VecFloat(lvfScaledDeltaTime), arSeed);
+        MultiFrameBehaviour::Process(lParticleBuildData, p_material, lRenderedParticle,
+                                     lSimulatedParticle, rw::math::vpu::VecFloat(lvfScaledDeltaTime), aSeed);
     }
     else
     {
         // No atlas: both frame lanes are zero, which makes BuildUVs pick cell 0 twice and the
         // shader's cross-fade a no-op.
-        arRenderedParticle.mvRotPlusFrame.SetPlus(0.0f);
-        arRenderedParticle.mvSizePlusNextFrame.SetPlus(0.0f);
+        lRenderedParticle.mvRotPlusFrame.SetPlus(0.0f);
+        lRenderedParticle.mvSizePlusNextFrame.SetPlus(0.0f);
     }
 
-    CgsDev::PerfMonCpu::StopMonitor(liMonitor);
     return eParticleBuildResultAlive;
 }
 
@@ -2454,10 +2409,10 @@ void cParticleEmitter::ParentMatrixCurrentBuild(cMatrix& arOutMatrix,
     cVector lvForward;
     if (lrParentDes.mShape == 3 || lrParentDes.mShape == 6)
     {
-        lvForward.x = lParticle.mPos1.x - lParticle.mPos.x;
-        lvForward.y = lParticle.mPos1.y - lParticle.mPos.y;
-        lvForward.z = lParticle.mPos1.z - lParticle.mPos.z;
-        lvForward.w = lParticle.mPos1.w - lParticle.mPos.w;
+        lvForward.x = static_cast<f32>(lParticle.mPos1.GetX()) - lParticle.mPos.x;
+        lvForward.y = static_cast<f32>(lParticle.mPos1.GetY()) - lParticle.mPos.y;
+        lvForward.z = static_cast<f32>(lParticle.mPos1.GetZ()) - lParticle.mPos.z;
+        lvForward.w = static_cast<f32>(lParticle.mPos1.GetPlus()) - lParticle.mPos.w;
     }
     else
     {
@@ -2832,35 +2787,29 @@ static void UpdateLocatorVelocity(const cParticleBehaviour& lpBhv,
 {
     if ((lpBhv.mFlags & cParticleBehaviour::E_DO_EMITTER_WEIGHTING) == 0)
         return;
-    if ((emitter_descriptor.Flags() & cParticleDescriptor::E_FLAG_NEEDS_BUCKET) == 0)
+    if (!emitter_descriptor.IsFlagSet(cParticleDescriptor::eDO_DYNAMICPLACE))
         return;
 
-    // DWARF names the particle's life reading lvfDeltaTime (:56, a VecFloat: the splat of
-    // LifeScale() in v10, `vspltw v10, v13, 1` @0x8290D408) and the weight lScale (:66).
-    const f32 lvfDeltaTime = lParticle.LifeScale();
+    // DWARF :55 `Vector3 lvPosition` and :56 `VecFloat lvfDeltaTime` (the splat of LifeScale(), `vspltw v10, v13, 1`
+    // @0x8290D408); the velocity is read whole (`lvx128 v11` @0x8290D40C) and its w lane splatted (`vspltw v13, v11, 3`).
+    rw::math::vpu::Vector3 lvPosition(__lvx(&position, 0));
+    const rw::math::vpu::VecFloat lvfDeltaTime = lParticle.mvTimeScaleAndLifeScale.GetY();
 
-    f32 lScale;
     if (lpBhv.mEmitterStartWeight > lvfDeltaTime)           // vcmpgtfp. @0x8290D420
     {
-        lScale = 1.0f;
+        lvPosition = lvPosition + lParticle.mLocatorVel.GetVector3() * lParticle.mLocatorVel.GetPlus();
     }
     else if (lpBhv.mEmitterEndWeight > lvfDeltaTime)        // vcmpgtfp. @0x8290D474
     {
-        // asm 0x8290D490..0x8290D51C: t = (life - start) * (1 / (end - start)), the weight 1 - t
-        // (`fsubs f0, f0, f13` @0x8290D504 against the 1.0 at 0x82001C98).
-        lScale = 1.0f - (lvfDeltaTime - lpBhv.mEmitterStartWeight)
-                            * (1.0f / (lpBhv.mEmitterEndWeight - lpBhv.mEmitterStartWeight));
-    }
-    else
-    {
-        lScale = 0.0f;                                      // no contribution; the store below is a no-op
+        // asm 0x8290D490..0x8290D528: t = (life - start) * (1 / (end - start)) as vector lanes, the weight lScale = 1 - t
+        // (`fsubs f0, f0, f13` @0x8290D504 against the 1.0 at 0x82001C98), splatted again by `lvlx` + `vspltw`.
+        f32 lScale = 1.0f - (lvfDeltaTime - lpBhv.mEmitterStartWeight)
+                                * (1.0f / (lpBhv.mEmitterEndWeight - lpBhv.mEmitterStartWeight));
+        lvPosition = lvPosition + lParticle.mLocatorVel.GetVector3() *
+                                  (lParticle.mLocatorVel.GetPlus() * rw::math::vpu::VecFloat(lScale));
     }
 
-    lScale = lParticle.mLocatorVel.w * lScale;
-    position.x = lParticle.mLocatorVel.x * lScale + position.x;
-    position.y = lParticle.mLocatorVel.y * lScale + position.y;
-    position.z = lParticle.mLocatorVel.z * lScale + position.z;
-    position.w = lParticle.mLocatorVel.w * lScale + position.w;
+    __stvx(lvPosition.GetVector(), &position, 0);
 }
 
 // -------------------------------------------------------------------------------------------------

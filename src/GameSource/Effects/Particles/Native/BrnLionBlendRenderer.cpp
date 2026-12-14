@@ -876,8 +876,8 @@ void LionBlendRenderer::RenderTilts(EffectsVertexBufferIterator& arIterator,
             rw::math::vpu::Vector3 lv3Pos, lv3Pos1;
             lv3Pos.mV.x  = lrPart.mPos.x;  lv3Pos.mV.y  = lrPart.mPos.y;
             lv3Pos.mV.z  = lrPart.mPos.z;  lv3Pos.mV.w  = 0.0f;
-            lv3Pos1.mV.x = lrPart.mPos1.x; lv3Pos1.mV.y = lrPart.mPos1.y;
-            lv3Pos1.mV.z = lrPart.mPos1.z; lv3Pos1.mV.w = 0.0f;
+            lv3Pos1.mV.x = static_cast<f32>(lrPart.mPos1.GetX()); lv3Pos1.mV.y = static_cast<f32>(lrPart.mPos1.GetY());
+            lv3Pos1.mV.z = static_cast<f32>(lrPart.mPos1.GetZ()); lv3Pos1.mV.w = 0.0f;
 
             const rw::math::vpu::Vector3 lvPos0 =
                 rw::math::vpu::TransformPoint(lConvertedXform, lv3Pos);
@@ -998,8 +998,8 @@ void LionBlendRenderer::RenderTilts(EffectsVertexBufferIterator& arIterator,
             rw::math::vpu::Vector3 lv3Pos, lv3Pos1;
             lv3Pos.mV.x  = lrPart.mPos.x;  lv3Pos.mV.y  = lrPart.mPos.y;
             lv3Pos.mV.z  = lrPart.mPos.z;  lv3Pos.mV.w  = 0.0f;
-            lv3Pos1.mV.x = lrPart.mPos1.x; lv3Pos1.mV.y = lrPart.mPos1.y;
-            lv3Pos1.mV.z = lrPart.mPos1.z; lv3Pos1.mV.w = 0.0f;
+            lv3Pos1.mV.x = static_cast<f32>(lrPart.mPos1.GetX()); lv3Pos1.mV.y = static_cast<f32>(lrPart.mPos1.GetY());
+            lv3Pos1.mV.z = static_cast<f32>(lrPart.mPos1.GetZ()); lv3Pos1.mV.w = 0.0f;
 
             const rw::math::vpu::Vector3 lvPos0 =
                 rw::math::vpu::TransformPoint(lConvertedXform, lv3Pos);

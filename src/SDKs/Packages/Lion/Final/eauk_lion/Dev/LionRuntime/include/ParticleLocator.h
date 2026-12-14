@@ -41,6 +41,7 @@
 #include "types.hpp"
 #include "SDKs/Packages/Lion/Final/eauk_common/Maths/Vector.h"   // cVector -- the real eauk_common home (fork retired 2026-09-03)
 #include "SDKs/Packages/Lion/Final/eauk_common/Maths/Matrix.h"   // cMatrix -- ditto (fork retired 2026-09-03)
+#include "SDKs/EATech/include/rw/math/vpu/vector3plus.h"          // rw::math::vpu::Vector3Plus -- the evaluator takes the three vectors in vector registers (v1/v2/v3, ARTIST 0x829103C4..0x829103D4)
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/ext-include/GameStructs/cTime.h"   // GetMat's key time
 #include "GameSource/Math/CgsQuat.h"   // cQuat -- mCacheQuat's type (see the seam note below)
 
@@ -73,9 +74,9 @@ struct iLionPosEvaluator
 {
     virtual void Evaluate(f32 afParticleAge,
                           f32 afLifeFraction,
-                          cVector avPos,
-                          cVector avVel,
-                          cVector avAcc) = 0;
+                          rw::math::vpu::Vector3Plus avPos,
+                          rw::math::vpu::Vector3Plus avVel,
+                          rw::math::vpu::Vector3Plus avAcc) = 0;
 };
 
 // cVector now comes from its real home, eauk_common/Maths/Vector.h (included above);
