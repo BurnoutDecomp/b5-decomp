@@ -249,9 +249,15 @@ namespace vpu
     // DecFIGS constants_operation_inline.h:161 (the PS3 line table places its vspltisw 1 / vcfsx at :163): the one
     // register as GetVecFloat_One builds it. ARTIST CgsGeometric::TestLineStartEndAxisAlignedBox 0x828124C4 / 0x828124D8.
     inline Vector3 GetVector3_One() { return Vector3(__vcfsx(__vspltisw(1), 0)); }
-    inline Vector3 GetVector3_XAxis() { { const VectorIntrinsic lResult = { 1.0f, 0.0f, 0.0f, 0.0f }; return Vector3(lResult); } }
-    inline Vector3 GetVector3_YAxis() { { const VectorIntrinsic lResult = { 0.0f, 1.0f, 0.0f, 0.0f }; return Vector3(lResult); } }
-    inline Vector3 GetVector3_ZAxis() { { const VectorIntrinsic lResult = { 0.0f, 0.0f, 1.0f, 0.0f }; return Vector3(lResult); } }
+    // The reference's constants_operation_inline.h:111 / :116 / :121 return the three rodata basis registers
+    // (`return Vector3(detail::gIVector)`, gJVector, gKVector). ARTIST loads them from the image (gIVector 0x82181500,
+    // gJVector 0x82181510, gKVector 0x82181520, 16 B each) at every use, e.g. `addi r28,r11,0x1510` at 0x8260FC48
+    // (HandleContactWithLeanProp) and 0x82181520 at 0x82610A94 (HandleContactWithTiltProp); the literal-building form
+    // this replaces made the XDK build the constant inline. The registers are defined in
+    // vendor/renderware/src/rw/math/vpu/VectorIntrinsic.cpp.
+    inline Vector3 GetVector3_XAxis() { return Vector3(detail::gIVector); }
+    inline Vector3 GetVector3_YAxis() { return Vector3(detail::gJVector); }
+    inline Vector3 GetVector3_ZAxis() { return Vector3(detail::gKVector); }
 }
 }
 }
