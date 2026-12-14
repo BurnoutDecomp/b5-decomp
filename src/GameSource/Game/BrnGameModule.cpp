@@ -2257,6 +2257,12 @@ namespace BrnGame
     // ARTIST 823DC458: the original RendererIO -> WorldDispatch handoff. Locals are DWARF
     // BrnGameModule.cpp:2315..2365 (lpDispatchThreadInputBuffer, lUpdateSet, lpGDMInput, the five IOHelpers
     // and the two camera flags); the PS3 line table (BrnGameModule.cpp:2313..2487) gives the statement order.
+    // STUCK 92.5 (owner ruling 2026-12-14: DWARF's locals only, no invented local). The X360-only live-update read of
+    // mpGameDataModuleOutputBuffer below (no PS3 twin: the PS3 line table has no such statement and DWARF lists no
+    // output-buffer local) is loaded by ARTIST into callee-saved r20 at 0x823DC518, next to lpGDMInput's load
+    // (0x823DC508) and before the first IOHelper constructor call, then used at 0x823DC744. Written directly, the member
+    // is read at its use (0x328: addis/addi/lwz, 1460 B vs ARTIST's 1464 B) and every later saved register is
+    // numbered one lower. No DWARF-supported lever found; a local initialised at that point is not in DWARF.
     void BrnGameModule::DoDispatch()
     {
         DispatchThreadInputBuffer* const lpDispatchThreadInputBuffer = mDispatchThreadInputBufferManager.GetWriteBuffer();
@@ -2270,10 +2276,6 @@ namespace BrnGame
             return;
         BrnUpdateSet lUpdateSet = ConstructUpdateSetFromFsm();
         BrnResource::GameDataIO::InputBuffer* lpGDMInput = mpGameDataModuleInputBuffer;
-        // Not in DWARF's PS3 locals (the live-update read below is not in the PS3 body), but ARTIST loads this
-        // member into a callee-saved register before the first IOHelper constructor call (0x823DC518) and
-        // uses it at 0x823DC744: a local initialised here, as GamePrepare's lpGDMOutput (DWARF :1584).
-        const BrnResource::GameDataIO::OutputBuffer* lpGDMOutput = mpGameDataModuleOutputBuffer;
         CgsModule::IOHelper<BrnWorldIO::DispatchInputBuffer> lpWorldDispatchInputBuffer(mpUpdateInputBufferStack, "WorldDispatch");
         CgsModule::IOHelper<BrnWorldIO::DispatchOutputBuffer> lpWorldDispatchOutputBuffer(mpUpdateOutputBufferStack, "WorldDispatch");
         CgsModule::IOHelper<RendererIO::InputBuffer> lpRendererInputBuffer(mpUpdateInputBufferStack, "Render");
@@ -2313,10 +2315,10 @@ namespace BrnGame
         CgsModule::LockBuffersForIO(lpEffectsDispatchInputBuffer, mpDirectorOutputBuffer);
         lpEffectsDispatchInputBuffer->SetCameraInput(mpDirectorOutputBuffer->GetCameraOutput());
         CgsModule::UnlockBuffersForIO(lpEffectsDispatchInputBuffer, mpDirectorOutputBuffer);
-        lpGDMOutput->LockForRead();
-        if (*lpGDMOutput->GetLiveUpdateStatus())
+        mpGameDataModuleOutputBuffer->LockForRead();
+        if (*mpGameDataModuleOutputBuffer->GetLiveUpdateStatus())
             lUpdateSet &= static_cast<BrnUpdateSet>(~0x80u);
-        lpGDMOutput->UnlockForRead();
+        mpGameDataModuleOutputBuffer->UnlockForRead();
         mWorldModule.GenerateFrustumQueries(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
             lpWorldDispatchInputBuffer, lpWorldDispatchOutputBuffer, &lUpdateSet);
         if (!mbSteppingFrames)
