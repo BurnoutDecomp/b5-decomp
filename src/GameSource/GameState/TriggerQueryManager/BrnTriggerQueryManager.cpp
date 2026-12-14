@@ -846,7 +846,7 @@ void TriggerQueryManager::PostWorldUpdate(
     s32 liType = lpTriggerResultQueue->GetFirstEvent(&lpEvent, &liSize);
     while (lpEvent)
     {
-        CGS_ASSERT(liType == 1, "Unexpected trigger result");
+        CGS_ASSERT_AT(liType == 1, "Unexpected trigger result", CGS_ARTIST_FILE, 637);
         if (liType == 1)
         {
             const OutLineTestResultEvent* lpResult = static_cast<const OutLineTestResultEvent*>(lpEvent);

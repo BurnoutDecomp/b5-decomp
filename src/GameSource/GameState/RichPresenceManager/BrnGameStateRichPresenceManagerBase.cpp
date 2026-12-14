@@ -135,10 +135,10 @@ bool RichPresenceManagerBase::Prepare()
     meOldDistrict         = static_cast<BrnWorld::EDistrict>(0);
     mePendingDistrict     = static_cast<BrnWorld::EDistrict>(0);
 
-    CGS_ASSERT(mpGameStateModule, "Did you forget to construct the Rich Presence Manager.");
-    CGS_ASSERT(mpNetworkRoundManager, "Did you forget to construct the Rich Presence Manager.");
-    CGS_ASSERT(mpModeManager, "Did you forget to construct the Rich Presence Manager.");
-    CGS_ASSERT(mpScoringSystem, "Did you forget to construct the Rich Presence Manager.");
+    CGS_ASSERT_AT(mpGameStateModule, "Did you forget to construct the Rich Presence Manager.", CGS_ARTIST_FILE, 138);
+    CGS_ASSERT_AT(mpNetworkRoundManager, "Did you forget to construct the Rich Presence Manager.", CGS_ARTIST_FILE, 139);
+    CGS_ASSERT_AT(mpModeManager, "Did you forget to construct the Rich Presence Manager.", CGS_ARTIST_FILE, 140);
+    CGS_ASSERT_AT(mpScoringSystem, "Did you forget to construct the Rich Presence Manager.", CGS_ARTIST_FILE, 141);
 
     return true;
 }

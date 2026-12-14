@@ -75,7 +75,7 @@ void CameraReference::Setup(const BrnDirector::ICEWrapper* lpIceWrapper)
 void CameraReference::Setup(BehaviourHelperIndex lBehaviourHelperIndex,
                             const BehaviourManager* lpBehaviourController)
 {
-    CGS_ASSERT(meType == E_TYPE_INVALID, "meType == E_TYPE_INVALID");   // :60
+    CGS_ASSERT_AT(meType == E_TYPE_INVALID, "meType == E_TYPE_INVALID", CGS_ARTIST_FILE, 60);   // :60
 
     meType                = E_TYPE_BEHAVIOUR;
     mBehaviourHelperIndex = lBehaviourHelperIndex;

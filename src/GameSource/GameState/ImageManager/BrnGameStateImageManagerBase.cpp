@@ -725,10 +725,10 @@ void GameStateImageManagerBase::ProcessScrollImagesEvent(const ImageGalleryReque
     CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 823);
     CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 824);
     CGS_ASSERT_AT(lpImageGalleryReqEvent != 0, "lpImageGalleryReqEvent", CGS_ARTIST_FILE, 825);
-    CGS_ASSERT(lpImageGalleryReqEvent->meImageGalleryRequest == GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SCROLL_LEFT
+    CGS_ASSERT_AT(lpImageGalleryReqEvent->meImageGalleryRequest == GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SCROLL_LEFT
                || lpImageGalleryReqEvent->meImageGalleryRequest == GameStateModuleIO::E_IMAGE_GALLERY_REQUEST_SCROLL_RIGHT,
                "( GsmIO::E_IMAGE_GALLERY_REQUEST_SCROLL_LEFT == lpImageGalleryReqEvent->meImageGalleryRequest ) || "
-               "( GsmIO::E_IMAGE_GALLERY_REQUEST_SCROLL_RIGHT == lpImageGalleryReqEvent->meImageGalleryRequest )");
+               "( GsmIO::E_IMAGE_GALLERY_REQUEST_SCROLL_RIGHT == lpImageGalleryReqEvent->meImageGalleryRequest )", CGS_ARTIST_FILE, 827);
     CGS_ASSERT(mpProgression != 0, "mpProgression");
 
     GameStateModuleIO::GameActionQueue* lpQueue = lpOutput->GetGameActionQueue();
@@ -995,7 +995,7 @@ void GameStateImageManagerBase::UpdateNewImageRequests(GameStateModuleIO::Output
 
         if (lrImageLoadRequest.miImageIndex >= 0)
         {
-            CGS_ASSERT(mpProgression != 0, "mpProgression");
+            CGS_ASSERT_AT(mpProgression != 0, "mpProgression", CGS_ARTIST_FILE, 330);
             CGS_ASSERT_AT(lrImageLoadRequest.meImageGalleryImageType < GameStateModuleIO::E_IMAGE_GALLERY_TYPE_COUNT,
                        "lImageLoadRequest.meImageGalleryImageType < GsmIO::E_IMAGE_GALLERY_TYPE_COUNT", CGS_ARTIST_FILE, 331);
 

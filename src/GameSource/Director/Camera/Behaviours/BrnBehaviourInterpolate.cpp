@@ -9,6 +9,7 @@
 // (Construct/Prepare/Update/Release and the interpolation math) lands with its own TU.
 // ============================================================================
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourInterpolate.cpp"
+#define CGS_ARTIST_FILE_BRNBEHAVIOURINTERPOLATE_H "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourInterpolate.h"
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourInterpolate.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Director/Camera/BrnBehaviourManager.h"   // BehaviourManager (the two GetCamera resolves)
@@ -135,7 +136,7 @@ BehaviourInterpolate::Setup(f32 lfDuration,
                             BehaviourHelperIndex lToHelper,
                             const BehaviourManager* lpBehaviourController)
 {
-    CGS_ASSERT(!mbSetup, "Can't setup twice");
+    CGS_ASSERT_AT(!mbSetup, "Can't setup twice", CGS_ARTIST_FILE_BRNBEHAVIOURINTERPOLATE_H, 240);
 
     mfDuration = lfDuration;
     mbSetup    = true;
@@ -395,3 +396,4 @@ BehaviourInterpolate::GetName() const
 } // namespace BrnDirector
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNBEHAVIOURINTERPOLATE_H
