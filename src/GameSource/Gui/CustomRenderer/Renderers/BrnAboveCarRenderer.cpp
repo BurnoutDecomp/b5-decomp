@@ -168,29 +168,29 @@ void AboveCarRenderer::UpdateCachedInfoForRival(EActiveRaceCarIndex leIndex)
     }
 }
 
-// ARTIST82455068 inlines general affine inverse, then a camera-facing basis.
-// The billboard's Y axis points down, matching the text renderer's glyph coordinates.
-f32 AboveCarRenderer::SetTransformMatrixForCar(CgsGui::ImRendererSet* lpRendererSet,
-                                               Vector3 lvPosition)
+// ARTIST 0x82455068 (DWARF BrnAboveCarRenderer.cpp:1201..:1232; _compile/BrnGuiCustomRendererUnity.cpp:7856): the billboard
+// transform of one car, on DWARF's locals. ARTIST inlines the general affine Inverse, Magnitude (with its zero guard),
+// Normalize and Cross, then calls the paired Im3dRenderBuffer::SetTransform out of line (0x8244FC48).
+f32 AboveCarRenderer::SetTransformMatrixForCar(CgsGui::ImRendererSet* lpImRenderers,
+                                               const Vector3 lv3CarPos)
 {
-    const rw::math::vpu::Matrix44Affine lm44CameraMatrix = rw::math::vpu::Inverse(lpRendererSet->mCamera.mView);
-    const Vector3 lvDirection(lvPosition.mV.x - lm44CameraMatrix.wAxis.mV.x,
-        lvPosition.mV.y - lm44CameraMatrix.wAxis.mV.y, lvPosition.mV.z - lm44CameraMatrix.wAxis.mV.z);
-    const f32 lfDistance = std::sqrt(rw::math::vpu::Dot(lvDirection, lvDirection));
-    const Vector3 lvForward(lvDirection.mV.x / lfDistance, lvDirection.mV.y / lfDistance,
-                            lvDirection.mV.z / lfDistance);
-    const Vector3 lvCross = rw::math::vpu::Cross(lvForward, lm44CameraMatrix.yAxis);
-    const f32 lfCrossLength = std::sqrt(rw::math::vpu::Dot(lvCross, lvCross));
-    const Vector3 lvRight(lvCross.mV.x / lfCrossLength, lvCross.mV.y / lfCrossLength,
-                          lvCross.mV.z / lfCrossLength);
-    const Vector3 lvUp = rw::math::vpu::Cross(lvRight, lvForward);
-    const Matrix44 lModel(Vector4(lvRight.mV.x, lvRight.mV.y, lvRight.mV.z, 0.0f),
-        Vector4(-lvUp.mV.x, -lvUp.mV.y, -lvUp.mV.z, 0.0f),
-        Vector4(lvForward.mV.x, lvForward.mV.y, lvForward.mV.z, 0.0f),
-        Vector4(lvPosition.mV.x, lvPosition.mV.y, lvPosition.mV.z, 1.0f));
-    lpRendererSet->mpIm3dRenderBufferRacePosition->SetTransform(
-        lModel, lpRendererSet->mCamera.mViewProjection);
-    return lfDistance;
+    CgsGraphics::Im3dRenderBuffer* lpIm3dRenderBuffer = lpImRenderers->mpIm3dRenderBufferRacePosition;   // :1205
+    CgsGraphics::Camera* lpCamera = &lpImRenderers->mCamera;                                              // :1206
+    Matrix44 lm44ViewProjectionMatrix = lpCamera->GetViewProjectionMatrix();                        // :1208
+    Matrix44Affine lm44CameraMatrix = rw::math::vpu::Inverse(lpCamera->GetViewMatrix());            // :1210
+    Vector3 lv3CameraPos = lm44CameraMatrix.wAxis;                                                  // :1211
+    Vector3 lv3CameraUp = lm44CameraMatrix.yAxis;                                                   // :1212
+    Vector3 lv3CameraDir = lm44CameraMatrix.zAxis;                                                  // :1213
+    Vector3 lv3ObjectPos = lv3CarPos;                                                               // :1215
+    Vector3 lv3ObjectToCamera = lv3CameraPos - lv3ObjectPos;                                        // :1216
+    f32 lfObjectDist = rw::math::vpu::Magnitude(lv3ObjectToCamera);                                 // :1217
+    Vector3 lv3ObjectDir = rw::math::vpu::Normalize(-lv3ObjectToCamera);                            // :1218
+    Vector3 lv3ObjectRight = rw::math::vpu::Normalize(rw::math::vpu::Cross(lv3ObjectDir, lv3CameraUp));   // :1220
+    Vector3 lv3ObjectUp = rw::math::vpu::Cross(lv3ObjectRight, lv3ObjectDir);                       // :1221
+    Matrix44 lm44WorldMatrix(Vector4(lv3ObjectRight, 0.0f), Vector4(-lv3ObjectUp, 0.0f),
+                                   Vector4(lv3ObjectDir, 0.0f), Vector4(lv3ObjectPos, 1.0f));              // :1224
+    lpIm3dRenderBuffer->SetTransform(lm44WorldMatrix, lm44ViewProjectionMatrix);
+    return lfObjectDist;
 }
 
 // ARTIST82454388. Member order comes from DecFIGS plus the ARTIST replay extension.
@@ -549,105 +549,172 @@ void AboveCarRenderer::RenderReplayAboveCar(CgsGui::ImRendererSet* lpRendererSet
     }
 }
 
-// ARTIST82462A38: one 3D batch, online names or replay names, then traffic and banking.
-void AboveCarRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
+// ARTIST 0x82462A38 (DWARF BrnAboveCarRenderer.cpp:503..:720; _compile/BrnGuiCustomRendererUnity.cpp:16457): one 3D batch,
+// online names or replay names, then traffic and banking. Locals and call order follow DWARF; ARTIST's pseudocode gives the
+// statement structure (the replay arm calls RenderReplayAboveCar out of line, the online loop is `for (leActiveRaceCarIndex ...)`
+// with the out-of-line prefix operator++ of BurnoutConstants.h:39).
+void AboveCarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
 {
     CGS_ASSERT_AT(mpLanguageManager, "mpLanguageManager", CGS_ARTIST_FILE, 501);
-    if (!mpGuiCache || mTextObject.mpFont.IsNull() || mpScoreFont.IsNull())
-        return;
-    if (miAboveCarRendererPM >= 0) CgsDev::PerfMonCpu::StartMonitor(miAboveCarRendererPM);
-    CgsGraphics::Im3dRenderBuffer* lpBuffer = lpRendererSet->mpIm3dRenderBufferRacePosition;
-    lpBuffer->BeginRendering();
-    lpBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
-    lpBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOn);
-    if (!mpBlendState)
+    if (mpGuiCache != NULL && !(mTextObject.mpFont == CgsResource::NULLResourceHandle) &&
+        !(mpScoreFont == CgsResource::NULLResourceHandle))
     {
-        renderengine::BlendStateParameters lParams;
-        for (u32 i = 0; i != 4; ++i) lParams.maBlendFactor[i] = 0x07060706u;
-        lParams.muState15 = 4;
-        lParams.muState4 = 7;
-        lParams.muState5 = lParams.muState6 = lParams.muState7 = 15;
-        lParams.muState8 = 135;
-        lParams.muState9 = 0xFFFFFFFFu;
-        lParams.mbHasCustomBlendFactors = 1;
-        lParams.mbState16 = 1;
-        const rw::ResourceDescriptor lDescriptor = renderengine::BlendState::GetResourceDescriptor(lParams);
-        mBlendStateResource = mpHeapAllocator->DoAllocate(lDescriptor, 0);
-        mpBlendState = renderengine::BlendState::Initialize(mBlendStateResource, lParams);
-    }
-    lpBuffer->SetState(mpBlendState);
-    const BrnReplays::BaseSerialiser::EMode leReplayMode = mpGuiModuleSerialiser->GetMode();
-    if (leReplayMode == BrnReplays::BaseSerialiser::E_MODE_PLAYING_PREPARING ||
-        leReplayMode == BrnReplays::BaseSerialiser::E_MODE_PLAYING ||
-        leReplayMode == BrnReplays::BaseSerialiser::E_MODE_PLAYING_STALLED)
-        RenderReplayAboveCar(lpRendererSet);
-    else
-    {
-        if (mpGuiCache->IsOnline())
+        if (miAboveCarRendererPM >= 0) CgsDev::PerfMonCpu::StartMonitor(miAboveCarRendererPM);
+        CgsGraphics::Im3dRenderBuffer* lpIm3dRenderBuffer = lpImRenderers->mpIm3dRenderBufferRacePosition;   // :503
+        CgsGraphics::Camera* lpCamera = &lpImRenderers->mCamera;                                          // :504
+        lpIm3dRenderBuffer->BeginRendering();
+        lpIm3dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+        lpIm3dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOn);
+        if (!mpBlendState)
         {
-            for (s32 liIndex = 0; liIndex < 8; ++liIndex)
+            renderengine::BlendState::Parameters lBlendStateParams;                                           // :514
+            lBlendStateParams.SetAlphaTestReference(0);
+            lBlendStateParams.SetSource(renderengine::RenderTargetState::TARGETID_COLOR0, D3DBLEND_SRCALPHA);
+            lBlendStateParams.SetDestination(renderengine::RenderTargetState::TARGETID_COLOR0, D3DBLEND_INVSRCALPHA);
+            lBlendStateParams.SetOperation(renderengine::RenderTargetState::TARGETID_COLOR0, D3DBLENDOP_ADD);
+            lBlendStateParams.SetBlendEnable(true);
+            lBlendStateParams.SetAlphaTestEnable(true);
+            lBlendStateParams.SetAlphaTestFunction(D3DCMP_GREATER);
+            lBlendStateParams.muState4 = 7;
+            mBlendStateResource = mpHeapAllocator->Allocate(renderengine::BlendState::GetResourceDescriptor(lBlendStateParams), 0);
+            mpBlendState = renderengine::BlendState::Initialize(mBlendStateResource, lBlendStateParams);
+        }
+        lpIm3dRenderBuffer->SetState(mpBlendState);
+        if (mpGuiModuleSerialiser->IsPlaying())
+        {
+            RenderReplayAboveCar(lpImRenderers);
+        }
+        else
+        {
+            if (mpGuiCache->IsOnline() == true)
             {
-                const EActiveRaceCarIndex leCar = static_cast<EActiveRaceCarIndex>(liIndex);
-                PlayerGamerTagAboveCarInfo& lrInfo = maCachedPlayerGameTagInfos[liIndex];
-                if (!mpGuiCache->IsActiveRaceCarIndexUsed(leCar))
+                for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                     leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leActiveRaceCarIndex)             // :535
                 {
-                    lrInfo.mbUsed = false;
-                    continue;
-                }
-                if (liIndex == mpGuiCache->GetPlayerActiveRaceCarIndex() ||
-                    mpGuiCache->IsRaceCarCrashing(leCar) || mpGuiCache->IsActiveRaceCarConnecting(leCar) ||
-                    mpGuiCache->IsActiveRaceCarDisconnected(leCar) || mpGuiCache->GetOnlinePlayerInCarSelect(leCar) ||
-                    mpGuiCache->GetOnlinePlayerColourFromARCI(leCar) == 10)
-                    continue;
-                const Vector4& lrPosition = mpGuiCache->GetRaceCarPosition(leCar);
-                Vector3 lvPosition(lrPosition.mV); lvPosition.mV.y += 1.0f;
-                const f32 lfDistance = SetTransformMatrixForCar(lpRendererSet, lvPosition);
-                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayer = mpGuiCache->GetOnlinePlayerInfo(leCar);
-                if (!lpPlayer) lrInfo.mbUsed = false;
-                else if (!lrInfo.mbUsed || lrInfo.muRivalPosition != mpGuiCache->GetEventPositionOfRaceCar(leCar) ||
-                         _stricmp(lpPlayer->mPlayerName.GetPlayerName(), lrInfo.macRivalName))
-                    UpdateCachedInfoForRival(leCar);
-                if (!lrInfo.mbUsed) continue;
-                BrnReplays::GuiModuleAboveCarObjectLayout& lrRecord = maAboveCarObjectLayouts[liIndex];
-                lrRecord.mWorldPosition = Vector3(lrPosition.mV);
-                const f32 lfFraction = ClampAboveCarUnit(lfDistance * 0.004f);
-                if (lfFraction >= 1.0f) continue;
-                if (lfFraction > 0.75f)
-                {
-                    const u32 luAlpha = static_cast<u8>((1.0f - lfFraction) * 1020.0f);
-                    lrInfo.mColour.SetAlpha(static_cast<u8>(luAlpha));
-                }
-                lrRecord.mColour = lrInfo.mColour;
-                const f32 lfFontHeight = AboveCarFontHeight(lpRendererSet->mCamera.m_fovVertical, lfFraction);   // DWARF :645
-                f32 lfBottom = -0.4f;
-                const s32 liMode = mpGuiCache->GetGameMode();
-                if ((liMode == 0 || liMode == 10) && lrInfo.muRivalPosition &&
-                    lrInfo.muRivalPosition <= mpGuiCache->GetOpponentsInEvent() + 1)
-                {
-                    lrRecord.muRacePosition = lrInfo.muRivalPosition;
-                    lrRecord.mbVisible = true;
-                    CGS_ASSERT_AT(lrInfo.mpPositionText, "maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpPositionText", CGS_ARTIST_FILE, 675);
-                    SetAboveCarText(mTextObject, lrInfo.mpPositionText, lfFontHeight, lfBottom,
-                                    lrInfo.mColour, lrInfo.mfPositionStringWidth);
-                    mpTextRenderer->RenderString(lpBuffer, mTextObject);
-                    lfBottom -= lfFontHeight;
-                }
-                if (mpTextRenderer && mpGuiCache->IsOnline())
-                {
-                    lrRecord.mbVisible = true;
-                    CGS_ASSERT_AT(lrInfo.mpRivalName, "maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpRivalName", CGS_ARTIST_FILE, 709);
-                    SetAboveCarText(mTextObject, lrInfo.mpRivalName, lfFontHeight, lfBottom,
-                                    lrInfo.mColour, lrInfo.mfNameStringWidth);
-                    mpTextRenderer->RenderString(lpBuffer, mTextObject);
+                    if (!mpGuiCache->IsActiveRaceCarIndexUsed(leActiveRaceCarIndex))
+                    {
+                        maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mbUsed = false;
+                    }
+                    else
+                    {
+                        if (leActiveRaceCarIndex != mpGuiCache->GetPlayerActiveRaceCarIndex() &&
+                            mpGuiCache->IsRaceCarCrashing(leActiveRaceCarIndex) != true &&
+                            mpGuiCache->IsActiveRaceCarConnecting(leActiveRaceCarIndex) != true &&
+                            mpGuiCache->IsActiveRaceCarDisconnected(leActiveRaceCarIndex) != true &&
+                            !mpGuiCache->GetOnlinePlayerInCarSelect(leActiveRaceCarIndex) &&
+                            mpGuiCache->GetOnlinePlayerColourFromARCI(leActiveRaceCarIndex) != 10)
+                        {
+                            Vector3 lv3RivalPos = Vector3(mpGuiCache->GetRaceCarPosition(leActiveRaceCarIndex).mV) +
+                                                  Vector3(0.0f, 1.0f, 0.0f);                                  // :572
+                            f32 lfObjectDist = SetTransformMatrixForCar(lpImRenderers, lv3RivalPos);          // :573
+                            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo =
+                                mpGuiCache->GetOnlinePlayerInfo(leActiveRaceCarIndex);                         // :575
+                            if (lpPlayerInfo != NULL)
+                            {
+                                if (!maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mbUsed ||
+                                    maCachedPlayerGameTagInfos[leActiveRaceCarIndex].muRivalPosition !=
+                                        mpGuiCache->GetEventPositionOfRaceCar(leActiveRaceCarIndex) ||
+                                    _stricmp(lpPlayerInfo->mPlayerName.GetPlayerName(),
+                                             maCachedPlayerGameTagInfos[leActiveRaceCarIndex].macRivalName) != 0)
+                                {
+                                    UpdateCachedInfoForRival(leActiveRaceCarIndex);
+                                }
+                            }
+                            else
+                            {
+                                maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mbUsed = false;
+                            }
+                            if (maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mbUsed)
+                            {
+                                maAboveCarObjectLayouts[leActiveRaceCarIndex].mWorldPosition = lv3RivalPos;
+                                // DWARF :601 / :602. ARTIST never loads 250.0 (the pooled copy is 0x820019C8, unused here): the
+                                // function-local static KF_ONE_DIV_LOD_DIST is guard-initialised (bit 0 of 0x82FB37A4, value slot
+                                // 0x82FB37A8, ARTIST 0x82462E6C..0x82462E98) with the folded 1 / 250.0 = the pooled 0.004 at 0x82057CD0. A
+                                // static const float whose initialiser reads another const float is not a constant expression, so it
+                                // is initialised on first use, exactly as the guard shows.
+                                const f32 KF_LOD_DIST = 250.0f;
+                                static const f32 KF_ONE_DIV_LOD_DIST = 1.0f / KF_LOD_DIST;
+                                f32 lfLodProp = rw::math::vpu::Clamp(lfObjectDist * KF_ONE_DIV_LOD_DIST, 0.0f, 1.0f);   // :603
+                                f32 lfFov = lpCamera->GetFovVertical();                          // :607
+                                f32 lfFovFactor = rw::math::fpu::Sin(lfFov * 0.5f) / rw::math::fpu::Cos(lfFov * 0.5f);   // :608
+                                if (lfLodProp < 1.0f)
+                                {
+                                    // 0.75 = 0x82004018 (ARTIST 0x82462F54).
+                                    if (lfLodProp > 0.75f)
+                                    {
+                                        maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mColour.SetAlpha(
+                                            // 1020.0 = 0x82057FE0 (ARTIST 0x82462F68).
+                                            static_cast<u8>((1.0f - lfLodProp) * 1020.0f));
+                                    }
+                                    maAboveCarObjectLayouts[leActiveRaceCarIndex].mColour =
+                                        maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mColour;
+                                    // DWARF :643 / :644 (function-local statics). KF_MIN_FONT_SIZE is constant-initialised: ARTIST reads
+                                    // 0.5 from its own .rdata word 0x82057FE4 (lvlx at 0x82462FB0). KF_MAX_FONT_SIZE is guard-initialised
+                                    // (bit 1 of 0x82FB37A4, value slot 0x82FB37AC, ARTIST 0x82462F88..0x82462FA4) with the pooled 10.0
+                                    // at 0x82004A20, so its initialiser is not a constant expression: PROVISIONAL spelling, `* 20.0f`
+                                    // of the other static (20.0 has no load in ARTIST, the product 10.0 is the stored value); the
+                                    // original expression is not recoverable (the PS3 build folds it: its body shows no guard, both
+                                    // statics are plain data there). Measured against the plain literal `= 10.0f`: 65.3 and 2,152 B
+                                    // against 78.8 and ARTIST
+                                    static const f32 KF_MIN_FONT_SIZE = 0.5f;
+                                    static const f32 KF_MAX_FONT_SIZE = KF_MIN_FONT_SIZE * 20.0f;
+                                    f32 lfFontHeight = rw::math::vpu::Lerp(
+                                        rw::math::vpu::VecFloat(KF_MIN_FONT_SIZE), rw::math::vpu::VecFloat(KF_MAX_FONT_SIZE),
+                                        rw::math::vpu::VecFloat(rw::math::vpu::Clamp(lfFovFactor * lfLodProp, 0.0f, 1.0f)));   // :645
+                                    // -0.4 = 0x82012EF8 (ARTIST 0x82462CD4); the rect is Vector4 (0, y, 0, y) with y = -0.4 and
+                                    // the top shifted by the font height.
+                                    Vector4 lv4RenderingRect(0.0f, -0.4f - lfFontHeight, 0.0f, -0.4f);        // :646
+                                    if (mpGuiCache->GetGameMode() == 0 || mpGuiCache->GetGameMode() == 10)
+                                    {
+                                        // ARTIST 0x8246302C tests the position with `cmplwi 0 ; ble` (`> 0`, not `!= 0`) and 0x82463040
+                                        // compares it with `cmpw` against GetOpponentsInEvent() + 1 (an int): a signed compare, so the
+                                        // u32 field (DWARF :66) is read as int here.
+                                        if (maCachedPlayerGameTagInfos[leActiveRaceCarIndex].muRivalPosition > 0 &&
+                                            static_cast<s32>(maCachedPlayerGameTagInfos[leActiveRaceCarIndex].muRivalPosition) <=
+                                                (mpGuiCache->GetOpponentsInEvent() + 1))
+                                        {
+                                            maAboveCarObjectLayouts[leActiveRaceCarIndex].muRacePosition =
+                                                maCachedPlayerGameTagInfos[leActiveRaceCarIndex].muRivalPosition;
+                                            maAboveCarObjectLayouts[leActiveRaceCarIndex].mbVisible = true;
+                                            CGS_ASSERT_AT(maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpPositionText, "maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpPositionText", CGS_ARTIST_FILE, 675);
+                                            mTextObject.SetText(maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpPositionText);
+                                            mTextObject.mfFontHeight = lfFontHeight;
+                                            mTextObject.mTextColour = maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mColour;
+                                            mTextObject.mv2TopLeft.Set(lv4RenderingRect[0], lv4RenderingRect[1]);
+                                            mTextObject.mv2BottomRight.Set(lv4RenderingRect[2], lv4RenderingRect[3]);
+                                            mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
+                                            mTextObject.SetStringWidth(maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mfPositionStringWidth);
+                                            mpTextRenderer->RenderString(lpIm3dRenderBuffer, mTextObject);
+                                            lv4RenderingRect[1] -= lfFontHeight;
+                                            lv4RenderingRect[3] -= lfFontHeight;
+                                        }
+                                    }
+                                    if (mpTextRenderer && mpGuiCache->IsOnline() == true)
+                                    {
+                                        maAboveCarObjectLayouts[leActiveRaceCarIndex].mbVisible = true;
+                                        CGS_ASSERT_AT(maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpRivalName, "maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpRivalName", CGS_ARTIST_FILE, 709);
+                                        mTextObject.SetText(maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mpRivalName);
+                                        mTextObject.mfFontHeight = lfFontHeight;
+                                        mTextObject.mTextColour = maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mColour;
+                                        mTextObject.mv2TopLeft.Set(lv4RenderingRect[0], lv4RenderingRect[1]);
+                                        mTextObject.mv2BottomRight.Set(lv4RenderingRect[2], lv4RenderingRect[3]);
+                                        mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
+                                        mTextObject.SetStringWidth(maCachedPlayerGameTagInfos[leActiveRaceCarIndex].mfNameStringWidth);
+                                        mpTextRenderer->RenderString(lpIm3dRenderBuffer, mTextObject);
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
+            RenderTrafficCarScores(lpImRenderers);
+            RenderBankingScores(lpImRenderers);
         }
-        RenderTrafficCarScores(lpRendererSet);
-        RenderBankingScores(lpRendererSet);
+        lpIm3dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+        lpIm3dRenderBuffer->EndRendering();
+        if (miAboveCarRendererPM >= 0) CgsDev::PerfMonCpu::StopMonitor(miAboveCarRendererPM);
     }
-    lpBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
-    lpBuffer->EndRendering();
-    if (miAboveCarRendererPM >= 0) CgsDev::PerfMonCpu::StopMonitor(miAboveCarRendererPM);
 }
 // ARTIST 0x8245BF28 (DWARF BrnAboveCarRenderer.cpp:997..:1176; _compile/BrnGuiCustomRendererUnity.cpp): the score banking
 // labels that fly to their HUD target. Locals and statement order follow DWARF; ARTIST's pseudocode and the PS3 line sequence

@@ -184,7 +184,9 @@ inline Vector3::Vector3(VecFloatRef<XSRC_INDEX> x,
                         VecFloatRef<YSRC_INDEX> y,
                         VecFloatRef<ZSRC_INDEX> z)
 {
-    // mV(_asmCreateVectorAxis<XSRC,YSRC,ZSRC>(x.mV, y.mV, z.mV)): the form of Set(...) above. A lane-by-lane copy gave
+    // mV(_asmCreateVectorAxis<XSRC,YSRC,ZSRC>(x.mV, y.mV, z.mV)): the form of Set(...) above and of LegacySrc rwmath 1.02.00
+    // vector3_type_inline.h:196..:199 (the constructor's mem-initialiser is _asmCreateVectorAxis<XSRC_INDEX, YSRC_INDEX,
+    // ZSRC_INDEX>(x.mV, y.mV, z.mV)). A lane-by-lane copy gave
     // scalar stfs / lvx; ARTIST GetSizeOnScreen 0x82221918 builds the eight AABB corners with vperm through the
     // 00010203 14151617 control (0x82CDA350).
     mV = _asmCreateVectorAxis<XSRC_INDEX, YSRC_INDEX, ZSRC_INDEX>(x.mV, y.mV, z.mV);

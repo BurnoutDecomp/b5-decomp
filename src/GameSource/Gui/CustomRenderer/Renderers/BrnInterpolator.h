@@ -4,6 +4,8 @@
 #include "types.hpp"
 #include <float.h>
 #include "GameShared/GameClasses/Core/CgsAssert.h" // CGS_ASSERT
+#include "rw/math/fpu/scalar_operation.h"                   // rw::math::fpu::Clamp (GetCurrentValue)
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"         // rw::math::vpu::VecFloat / Lerp (GetCurrentValue)
 #define CGS_ARTIST_FILE_BRNBOOSTBARRENDERER_H "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnBoostBarRenderer.h"
 
 // BrnGui::Interpolator<T> / BrnGui::DeltaInterpolator - the small GUI easing helpers the custom
@@ -93,15 +95,17 @@ public:
         mfEndTime = lfEndTime;
     }
 
-    // h:100 / X360 @0x82448898 -- assert the segment is keyed, then the clamped lerp.
+    // h:100 / X360 @0x82448898 -- assert the segment is keyed, then the clamped lerp. DWARF lists one local, lfProp
+    // (BrnBoostBarRenderer.h:104). ARTIST clamps lfProp with the fsel pair of rw::math::fpu::Clamp (0x82448944..0x82448958) and blends with the VMX
+    // Lerp(start, end, lfProp) (vsubfp 0x8244893C, vmaddfp 0x82448968), then reads lane 0 back (stvx 0x8244896C, lfs 0x82448970).
+    // Measured 69.0 -> 86.9 against the scalar spelling; the remaining difference is the vector register numbering (c52 family).
     T GetCurrentValue(f32 lfTime) const
     {
         CGS_ASSERT_AT(IsValid(), "IsValid()", CGS_ARTIST_FILE_BRNBOOSTBARRENDERER_H, 102);
 
-        f32 lfFraction = (lfTime - mfStartTime) / (mfEndTime - mfStartTime);
-        if (lfFraction < 0.0f) lfFraction = 0.0f;
-        if (lfFraction > 1.0f) lfFraction = 1.0f;
-        return mStartValue + (mEndValue - mStartValue) * lfFraction;
+        f32 lfProp = (lfTime - mfStartTime) / (mfEndTime - mfStartTime);   // DWARF BrnBoostBarRenderer.h:104
+        lfProp = rw::math::fpu::Clamp<float>(lfProp, 0.0f, 1.0f);
+        return rw::math::vpu::Lerp(rw::math::vpu::VecFloat(mStartValue), rw::math::vpu::VecFloat(mEndValue), rw::math::vpu::VecFloat(lfProp));
     }
 
     // DWARF member order (the @0x82448898 asm offsets).
