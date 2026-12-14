@@ -58,7 +58,9 @@ struct AptCharacterInfo_t : public AptPlaceObjectInfo_t
     // Type tag lives at offset 0 (== AptPlaceObjectInfo_t::muTag) on both ABIs --
     // it is written before the body alignment pad. The value 3 selects the
     // placeable display-object path.
-    u32 GetTypeTag() const { return muTag; }
+    // The reference types it as the AptControlType enum (signed): ARTIST compares it with cmpwi (mergeState 0x82B0B4F8, 0x82B0B6B4,
+    // 0x82B0B730, 0x82B0B768).
+    s32 GetTypeTag() const { return static_cast<s32>(muTag); }
 
     enum { KU_TypePlaceableDisplayObject = 3 };
 };

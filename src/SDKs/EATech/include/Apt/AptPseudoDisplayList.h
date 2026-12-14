@@ -83,6 +83,11 @@ public:
     // for the signed placement depth.
     void FindInst(s32 liDepth, AptPseudoCIH_t** ppPred, AptPseudoCIH_t** ppExisting);
 
+    // The reference's GetFirstItem / GetParentSprite: the head node's successor and the owning node. mergeState reads
+    // them as lwz 0(r26) / lwz 0xc(head) (0x82B0B460..0x82B0B468) and 4(r26) (0x82B0B660).
+    AptPseudoCIH_t* GetFirstItem() const { return mpHead->mpNext; }
+    AptCIH*         GetParentSprite() const { return mpOwner; }
+
     AptPseudoCIH_t* mpHead;    // +0x00 zeroed sentinel/head node
     AptCIH*         mpOwner;   // +0x04 owning node (ctor arg)
 };

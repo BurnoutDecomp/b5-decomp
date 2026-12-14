@@ -17,6 +17,9 @@
 #include "SDKs/EATech/include/Apt/AptRenderTreeManager.h"
 #include "SDKs/EATech/include/Apt/AptString/EAString.h"
 #include "SDKs/EATech/include/Apt/AptValue/AptValue.h"     // AddRef/Release
+#include "SDKs/EATech/include/Apt/AptTarget.h"             // gpAptTarget (remove)
+#include "SDKs/EATech/include/Apt/AptAnimationTarget.h"    // GetDisplayList (remove)
+#include "SDKs/EATech/include/Apt/AptDisplayList.h"        // AsState (remove)
 
 int AptDisplayListState::getLength() const
 {
@@ -72,17 +75,36 @@ AptCIH* AptDisplayListState::insert(AptCIH* pAfter, AptCIH* pItem)
     return pItem;
 }
 
-// insert pItem at depth nDepth @0x7FA650
+// insert pItem at depth nDepth @0x7FA650: the reference's insert(int, AptCIH*) (AptDisplayList.cpp:839), ARTIST 0x82AEE788
+// (findInst with a null name, insert after the located previous node, then the render item's depth store).
 AptCIH* AptDisplayListState::insert(int nDepth, AptCIH* pItem)
 {
-    AptCIH* pPrev = 0;
-    AptCIH* pMatch = 0;
-    findInst(nDepth, 0, &pPrev, &pMatch);
-    AptCIH* pInserted = insert(pPrev, pItem);
-    // Stamp the depth onto the node's (writable) render item.
-    if (AptCharacterInst* pCI = pInserted->GetCharacterInst())
-        pCI->SetDepth(nDepth);
-    return pInserted;
+    AptCIH* pPrev;
+    AptCIH* pOldItem;
+
+    findInst(nDepth, 0, &pPrev, &pOldItem);
+
+    AptCIH* pNewItem = insert(pPrev, pItem);
+    pNewItem->SetDepth(nDepth);
+    return pNewItem;
+}
+
+// The reference's insert(int, AptCharacter*, AptCIH*) (AptDisplayList.cpp:824), ARTIST 0x82B008B0: the node is created first
+// (AptCIH::operator new then the constructor, 0x82B008D0..0x82B008E4, skipped when the allocation fails), then findInst, the
+// depth store and the insert after the located previous node.
+AptCIH* AptDisplayListState::insert(int nDepth, AptCharacter* pCharacter, AptCIH* pParent)
+{
+    AptCIH* pPrev;
+    AptCIH* pItem;
+    AptCIH* pNewItem = NULL;
+
+    pNewItem = new AptCIH(pCharacter, pParent);
+
+    findInst(nDepth, NULL, &pPrev, &pItem);
+
+    pNewItem->SetDepth(nDepth);
+
+    return insert(pPrev, pNewItem);
 }
 
 // removeItem -- unlink pItem @0x7FA8C4
@@ -118,11 +140,15 @@ AptCIH* AptDisplayListState::removeItem(AptCIH* pItem)
     return pItem;
 }
 
-// remove @0x7FA9CC -- FLAG: the console re-finds the node's owning display-list
-// state (via its parent) before removing; simplified to removing from `this`.
+// remove @0x7FA9CC: the reference's static remove(AptCIH*) (AptDisplayList.cpp:996), ARTIST 0x82AEB160. The owning state is the
+// parent sprite's child list (0x82AEB170..0x82AEB1A0, a parent that is not a sprite base gives none), or the root list of
+// the current target when the node has no parent (0x82AEB1AC..0x82AEB1B8: gpAptTarget (8324E574) +0x18 +0x20).
 AptCIH* AptDisplayListState::remove(AptCIH* pItem)
 {
-    return removeItem(pItem);
+    AptCIH* pParent = pItem->GetDisplayListParent();
+    AptDisplayListState* pState = pParent ? pParent->GetDisplayListState() : gpAptTarget->GetAnimationTarget()->GetDisplayList()->AsState();
+
+    return pState->removeItem(pItem);
 }
 
 // ARTIST 0x82AD99F0 checks the AptValue defined bit for the name search,

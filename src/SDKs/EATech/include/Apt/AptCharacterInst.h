@@ -101,6 +101,9 @@ struct AptCharacterInst
     static struct AptCIH* ItemInserted(struct AptCIH* pNode);
 
     AptRenderItem*       GetRenderItem() const;          // @0x7DF008
+    // The reference's AptCharacterInst::GetNativeHash: the instance's property hash, read with no null test (ARTIST
+    // 0x82B06380 / 0x82B063C8: lwz r3,0xc(charInst) in instantiateCharacter).
+    AptNativeHash*       GetNativeHash() const { return mpProperties; }
     AptRenderItem*       GetRenderItemWritable();        // @0x7EC910 (via the manager)
 
     // ---- static render-tree-manager notifications (operate on a scene NODE) -

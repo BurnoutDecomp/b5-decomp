@@ -52,6 +52,7 @@ struct AptCharacter;
 struct AptUint32CXForm;
 struct AptClipEventHandlerList;   // placeObject's clip-event handler words (AptCharacterSpriteInstBase.h)
 struct AptPseudoCIH_t;            // the pseudo display list's placement node (AptPseudoCIH.h)
+class  AptPseudoDisplayList;      // mergeState's source list (AptPseudoDisplayList.h)
 // The merge properties ARE the native runtime pseudo snapshot. Use its owning
 // declaration so clip-pointer widening cannot make two overlapping shapes drift.
 #include "SDKs/EATech/include/Apt/AptPseudoData.h"
@@ -144,10 +145,10 @@ struct AptDisplayList
     // (re)bind it to pCharacter (force-remove / reuse-placed / placeholder-reuse / create),
     // register its instance name, enrol sprite/anim/button nodes in the new-inst table, or
     // seed a dynamic-text inst's render item. *ppOutNode = the node, *pbOutCreatedNew = the
-    // not-a-reused-placed flag; returns the node's writable render item.
-    AptRenderItem* instantiateCharacter(int nDepth, AptCharacter* pCharacter, const EAStringC* pName,
-                                        AptCIH* pParentNode, int bForceRemove, int nClipDepth,
-                                        AptCIH** ppOutNode, int* pbOutCreatedNew);
+    // not-a-reused-placed flag. Returns void: ARTIST leaves r3 untouched (0x82B06658).
+    void instantiateCharacter(int nDepth, AptCharacter* pCharacter, const EAStringC* pName,
+                              AptCIH* pParentNode, int bForceRemove, int nClipDepth,
+                              AptCIH** ppOutNode, int* pbOutCreatedNew);
 
     // placeObject @0x82B097D8 -- place a character at a depth: instantiate when no node is
     // supplied, mark the parent's generalised-process dirty state, copy the supplied colour
@@ -179,11 +180,11 @@ struct AptDisplayList
                                const float* pMatrix, AptClipEventHandlerList* pActions,
                                float fRatio);
 
-    // mergeState @0x82B0B438 -- reconcile this list against a source frame's placement chain
-    // (ppMergeInfo[0] = source AptPseudoDisplayList, ppMergeInfo[1] = parent node), walking
-    // both depth-ordered lists in lockstep (match -> merge/replace, lower source -> add,
-    // lower existing -> remove unless bKeepRemoved). Returns the last (re)placed node.
-    AptCIH* mergeState(void** ppMergeInfo, AptNativeHash* pParentHash, char bKeepRemoved);
+    // mergeState @0x82B0B438 -- reconcile this list against a source frame's pseudo display list,
+    // walking both depth-ordered lists in lockstep (match -> merge/replace, lower source -> add,
+    // lower existing -> remove unless bJumpAhead). The reference's AptDisplayList::mergeState
+    // (AptDisplayList.cpp:2803); void as in ARTIST.
+    void mergeState(AptPseudoDisplayList* pNewState, AptNativeHash* pOrigObject, bool bJumpAhead);
 };
 
 // ===========================================================================

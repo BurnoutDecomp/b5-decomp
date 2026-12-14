@@ -202,6 +202,12 @@ struct AptCIH : public AptValueGC
         const int nType = mpCharacterInst->GetTypeTag();
         return nType == 5 || nType == 9;
     }
+    // Reference AptCIH::GetDisplayListState: the sprite base's child list, none for any other node. AptDisplayListState::remove
+    // reads it from the parent: ARTIST 0x82AEB170..0x82AEB1A8 (type 5 or 9 test, then charInst+0x1c, else 0).
+    AptDisplayListState* GetDisplayListState() const
+    {
+        return IsSpriteInstBase() ? GetSpriteInstBase()->mDisplayList.AsState() : 0;
+    }
     bool IsMorphInst() const;          // @0x82AD5A90  type 8
     bool IsAnimationInst() const;      // @0x82AD5AB0  type 9
     bool IsLevelInst() const;          // @0x82AD5AD0  type 15

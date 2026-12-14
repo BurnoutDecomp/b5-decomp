@@ -407,8 +407,7 @@ void AptCIH::jumpToFrame(int nFrame)
             }
 
             pInst->mnGotoFrame = nFrame;
-            pInst->mDisplayList.mergeState(reinterpret_cast<void**>(pScratch),
-                                           static_cast<AptNativeHash*>(pProperties), bForward);
+            pInst->mDisplayList.mergeState(pScratch, static_cast<AptNativeHash*>(pProperties), bForward);
 
             if (pScratch)
             {
