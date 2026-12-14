@@ -28,6 +28,7 @@
 #include "BrnCommonTypes.h"   // Vector3, Matrix33, VecFloat
 #include "rw/physics/rigidbody.h"   // rw::physics::InputSpace
 #include "GameSource/Physics/PhysicsUtilities/ExternallySimulatedBody.h"
+#include "rw/math/vpu/vector3_operation.h"           // Cross, operator+ / operator- (GetLocalVelocity)
 
 // ReadPropertiesFromChangeInertiaEvent's event arg (class key `struct`, matching
 // CgsPhysicsSimulationIO_Events.h; pointer-only use here -- the body's TU includes the home).
@@ -81,13 +82,10 @@ namespace BrnPhysics
             Vector3 lImpactVel, Vector3 lCollisionNormal, VecFloat lvfRestitution,
             Vector3* lpImpulseOut, VecFloat* lpfInvInertiaAOut, VecFloat* lpfInvInertiaBOut) const;
 
-        // ADDITIVE GROW (Deformation car-car-impulse group): DECLARE-ONLY sibling. The velocity of a
-        // body point given relative to the centre of mass, in the requested input frame
-        // (= mLinearVelocity + mAngularVelocity x r). DeformableObject::ApplyCarCarImpulse calls it
-        // BY NAME to get each car's contact-point velocity; its body is a separate TU, so only the
-        // declaration is needed for the per-TU gate. Signature from the DecFIGS DWARF
-        // (ExternalPhysicsBody::GetLocalVelocity(Vector3, rw::physics::InputSpace) const -> Vector3).
-        Vector3 GetLocalVelocity(Vector3 lPoint, rw::physics::InputSpace leSpace) const;
+        // DWARF ExternalPhysicsBody.h:156 declaration, :333 definition (a header body, no .cpp entry): the velocity of a
+        // body point, in the requested input frame (= mLinearVelocity + mAngularVelocity x r). ARTIST has no function of
+        // the name and expands it at its callers; the body is defined after the class.
+        Vector3 GetLocalVelocity(Vector3 lPosition, rw::physics::InputSpace lePositionSpace) const;
 
         // Damp the angular velocity. DampenAngularVelocity applies one isotropic scale.
         // DampPitchYawRoll projects the angular velocity onto the body's x/y/z axes in order
@@ -279,4 +277,23 @@ namespace BrnPhysics
         Vector3  mTotalLinearImpulse;    // :248  (+0x100)
         Vector3  mTotalAngularImpulse;   // :249  (+0x110)
     };
+
+    // DWARF ExternalPhysicsBody.h:333, locals `lResult` (function scope and one nested block, both at :333); no .cpp entry in
+    // the dumps. The PS3 line table places the body-space arm at :343 (a Mult3x3 of the point by the transform's three rows,
+    // vector3_operation_inline.h:532 / :722), the angular-velocity cross at :347 (vector3_operation_inline.h:154) and the
+    // linear-velocity sum at vector3_operation_inline.h:693; the world-space arm has no ExternalPhysicsBody.h line of its own
+    // (a subtract). ARTIST inlines it at 0x825F8340..0x825F83E4 (UpdateSuspensionSprings) and at every other caller.
+    inline Vector3 ExternalPhysicsBody::GetLocalVelocity(Vector3 lPosition, rw::physics::InputSpace lePositionSpace) const
+    {
+        Vector3 lResult;
+        if (rw::physics::WORLD_SPACE == lePositionSpace)
+        {
+            lResult = lPosition - mTransform.wAxis;
+        }
+        else
+        {
+            lResult = mTransform.yAxis * lPosition.GetY() + mTransform.xAxis * lPosition.GetX() + mTransform.zAxis * lPosition.GetZ();
+        }
+        return rw::math::vpu::Cross(mAngularVelocity, lResult) + mLinearVelocity;
+    }
 }

@@ -370,7 +370,7 @@ namespace Vehicle
         const rw::RGBA lConeColour(0xB4, 0xB4, 0xFF, 0x96); // 0x96FFB4B4, renderer's packed low-red order
         const VecFloat lfConeLength = rw::math::vpu::Sqrt(rw::math::vpu::Magnitude(lAirRamImpulse)) * mfAirRamLengthScale;
         RenderCone(lAirRamPos, lAirRamDir, lfConeLength, lConeColour.m_rgba,
-                   VecFloat(8.0f * 0.01745329238474369f), lpDisplay); // 0x82004C88 * 0x8208F5F4 (DegToRad)
+                   rw::math::vpu::DegToRad(VecFloat(8.0f)), lpDisplay); // 0x82004C88 * 0x8208F5F4 (DEGREES_TO_RADIANS)
     }
 
     // ========================================================================================

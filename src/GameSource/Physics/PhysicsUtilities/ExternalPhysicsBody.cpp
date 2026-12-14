@@ -474,12 +474,6 @@ namespace BrnPhysics
         if (!IsValid3(mAngularVelocity.mV)) CheckStateFail(context, "Bad angular velocity");
     }
 
-    Vector3 ExternalPhysicsBody::GetLocalVelocity(Vector3 point, rw::physics::InputSpace space) const
-    {
-        const __vector4 arm = space == rw::physics::WORLD_SPACE ? __vsubfp(point.mV, mTransform.wAxis.mV) : RotateToWorld(mTransform, point.mV);
-        return Vector3(__vaddfp(mLinearVelocity.mV, CrossNative(mAngularVelocity.mV, arm)));
-    }
-
     Vector3 ExternalPhysicsBody::GetLinearMomentum(VecFloat deltaTime) const
     {
         const __vector4 force = __vmulfp(mTotalLinearForce.mV, deltaTime.mV);

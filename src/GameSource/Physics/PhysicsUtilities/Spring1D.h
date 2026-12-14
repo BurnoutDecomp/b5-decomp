@@ -134,13 +134,13 @@ namespace BrnPhysics
         // order: the three before-asserts, SetDampingForce / SetSpringForce / SetAcceleration / SetVelocity / SetPosition /
         // SetExternalForce(GetVecFloat_Zero()), then the nine after-asserts (velocity, mass, position, damping, stiffness, damping
         // force, spring force, external force, acceleration). ARTIST re-reads each register after every setter (0x825F8F98..).
-        // __forceinline (D19 amendment, the Wheel::GetPosition / TimeManager::ResetNetworkTime precedent): (a) DWARF homes it in this
-        // header (no .cpp entry; asserts on header lines 360-385); (c) ARTIST keeps no out-of-line copy and expands it at its one
-        // caller, UpdateSuspensionSprings 0x825F7AF0 (the PS3 build calls it out of line, 0x7ACC2C, so the expansion is the X360
-        // compiler's own); (d) plain `inline` keeps the call (`bl SuspensionSpring::Integrate`, measured in BrnPhysicsUnity2): twelve
-        // streamed asserts put the body far over the XDK's inline budget (DECISIONS.md D9 / D12). Replace it, not merely remove
-        // it, once a faithful form passes both checks.
-        __forceinline void Integrate(const VecFloat lfTimeStep)
+        // Plain `inline` (DWARF's header home). D12 record (physnd r55, measured in BrnPhysicsUnity2): the XDK keeps a
+        // `bl SuspensionSpring::Integrate` in UpdateSuspensionSprings 0x825F7AF0 (4,172 B, 34.0, against ARTIST's 8,924 B; the
+        // same function measured 49.7 with the body forced at 8,896 B) where ARTIST
+        // expands the body at its one caller; the PS3 build also calls it out of line (0x7ACC2C). No ARTIST function exists to
+        // compare it with, so no exact function depends on the expansion. A `__forceinline` here was ruled out (conductor,
+        // 2026-12-13): no recorded function needs it and the ResetNetworkTime bar (PS3 line table expands it in the callers) is not met.
+        inline void Integrate(const VecFloat lfTimeStep)
         {
             CGS_ASSERT_STREAM_AT(rw::math::vpu::IsValid(GetVelocity()),
                 "Invalid velocity before integrate: " << GetVelocity() << ", please tell Graham D. position = " << GetPosition()
