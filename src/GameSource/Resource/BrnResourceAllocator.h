@@ -137,8 +137,9 @@ inline HeapResourceAllocator* GetSystemAllocator();
 HeapResourceAllocator* GetRuntimeAllocator();
 // Genuine public wrapper; distinct from the retained native allocation helper.
 inline LinearResourceAllocator* GetGraphicsAllocator();
-// Native GlobalResource wrapper at ARTIST82F2C848, independent of GlobalDebug.
-LinearResourceAllocator* GetGlobalResourceAllocator();
+// DWARF BrnResourceAllocator.h:393, header-inline (the universe names no such function: ARTIST expands the
+// accessor at every caller, GameDataModule::Construct 0x82671D98 loads the GlobalResource wrapper 0x82F2C848 directly).
+inline LinearResourceAllocator* GetResourceAllocator();
 // DecFIGS h405; ARTIST loading-screen allocation uses 82F2C870.
 LinearResourceAllocator* GetEmbeddedTextureAllocator();
 void ClearResource(rw::Resource& lrResource, const rw::ResourceDescriptor& lrDescriptor);
@@ -188,7 +189,7 @@ private:
     static rw::ResourceDescriptor mGlobalResourceMemoryDescriptor;
     static rw::LinearResourceAllocator* mpInternalResourceAllocator;
     friend LinearResourceAllocator* GetGraphicsAllocator();
-    friend LinearResourceAllocator* GetGlobalResourceAllocator();
+    friend LinearResourceAllocator* GetResourceAllocator();
     static LinearResourceAllocator mGlobalResourceAllocator;
     friend HeapResourceAllocator* GetRuntimeAllocator();
     friend LinearResourceAllocator* GetEmbeddedTextureAllocator();
@@ -206,6 +207,12 @@ private:
 inline LinearResourceAllocator* GetGraphicsAllocator()
 {
     return &Allocators::mGlobalGraphicsAllocator;
+}
+
+// DWARF BrnResourceAllocator.h:393 (extern LinearResourceAllocator* GetResourceAllocator()).
+inline LinearResourceAllocator* GetResourceAllocator()
+{
+    return &Allocators::mGlobalResourceAllocator;
 }
 
 // LegacySrc BrnResourceAllocator.h:278 defines this inline. ARTIST Prepare

@@ -381,6 +381,21 @@ namespace CgsSceneManager
         DrawContactAxes(lpRender, lTriangleContactPoint);
     }
 
+    // The scene-query statistics OnActivate binds: DWARF CgsSceneManagerModule.cpp:64..:75 (`extern int32_t`, namespace
+    // scope), defined in CgsSceneManagerModule.cpp (.bss 0x83084860..0x8308488C).
+    extern s32 siProcessFineQueriesLineFineCount;
+    extern s32 siProcessFineQueriesLineNearCount;
+    extern s32 siProcessFineQueriesLineFastDSCount;
+    extern s32 siProcessFineQueriesSphereFastCount;
+    extern s32 siProcessFineQueriesVolFineCount;
+    extern s32 siProcessFineQueriesVolNearCount;
+    extern s32 siProcessGeneratedTriCollisionLineTestsCount;
+    extern s32 siProcessGeneratedTriCollisionLineTestNearestsCount;
+    extern s32 siProcessTotalTriCollisionLineTestsCount;
+    extern s32 siProcessTotalTriCollisionLineTestNearestsCount;
+    extern s32 siProcessMaxSingleTriCollisionLineTestsCount;
+    extern s32 siProcessMaxSingleTriCollisionLineTestNearestsCount;
+
     // @ X360 0x828AB568. Captions, registration order, ranges, increments and read-only state
     // are taken from the original ARTIST calls. The dirty flag and statistics remain their
     // original owner storage in SceneManagerModule/TriangleCacheManager.
@@ -419,7 +434,32 @@ namespace CgsSceneManager
         bool* lpbForceCachesDirty =
             &const_cast<SceneManagerModule*>(mpSceneManagerModule)->mTriangleCacheManager.mbDEBUGForceAllDirty;
         RegisterVariable(lpbForceCachesDirty, "Force caches to be dirty");
-        SceneManagerModule::RegisterDebugPageCounters(*this);
+
+        RegisterVariable(&siProcessFineQueriesLineFineCount, "Num fine LTs");
+        RegisterVariable(&siProcessFineQueriesLineNearCount, "Num fine LTNs");
+        RegisterVariable(&siProcessFineQueriesLineFastDSCount, "Num fine LTFDSs");
+        RegisterVariable(&siProcessFineQueriesSphereFastCount, "Num fine STFs");
+        RegisterVariable(&siProcessFineQueriesVolFineCount, "Num fine VTs");
+        RegisterVariable(&siProcessFineQueriesVolNearCount, "Num fine VTNs");
+        RegisterVariable(&siProcessGeneratedTriCollisionLineTestsCount, "Num generated Triangle LTs");
+        RegisterVariable(&siProcessGeneratedTriCollisionLineTestNearestsCount, "Num generated Triangle LTNs");
+        RegisterVariable(&siProcessTotalTriCollisionLineTestsCount, "Total triangle LTs");
+        RegisterVariable(&siProcessTotalTriCollisionLineTestNearestsCount, "Total triangle LTNs");
+        RegisterVariable(&siProcessMaxSingleTriCollisionLineTestsCount, "Max triangle LTs");
+        RegisterVariable(&siProcessMaxSingleTriCollisionLineTestNearestsCount, "Max triangle LTNs");
+
+        SetReadOnly(&siProcessFineQueriesLineFineCount, true);
+        SetReadOnly(&siProcessFineQueriesLineNearCount, true);
+        SetReadOnly(&siProcessFineQueriesLineFastDSCount, true);
+        SetReadOnly(&siProcessFineQueriesSphereFastCount, true);
+        SetReadOnly(&siProcessFineQueriesVolFineCount, true);
+        SetReadOnly(&siProcessFineQueriesVolNearCount, true);
+        SetReadOnly(&siProcessGeneratedTriCollisionLineTestsCount, true);
+        SetReadOnly(&siProcessGeneratedTriCollisionLineTestNearestsCount, true);
+        SetReadOnly(&siProcessTotalTriCollisionLineTestsCount, true);
+        SetReadOnly(&siProcessTotalTriCollisionLineTestNearestsCount, true);
+        SetReadOnly(&siProcessMaxSingleTriCollisionLineTestsCount, true);
+        SetReadOnly(&siProcessMaxSingleTriCollisionLineTestNearestsCount, true);
     }
 
     // Every slot of the volume-instance pool; empty slots are skipped. Each instance's volume is

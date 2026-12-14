@@ -11,11 +11,6 @@
 
 namespace CgsResource
 {
-    MaterialStateResourceType::MaterialStateResourceType()
-        : Type()
-    {
-    }
-
     uint32_t MaterialStateResourceType::GetTypeID() const
     {
         return E_RESOURCETYPE_MATERIAL_STATE;  // 0xF = 15 (X360 0x828A8108: "return 15")

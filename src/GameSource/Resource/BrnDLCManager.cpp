@@ -27,45 +27,6 @@ static const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Resource/B
 
 namespace BrnResource
 {
-    namespace
-    {
-        // The four disc-folder branches in Prepare inline the original checked
-        // CgsCore string operations (CgsStringUtils.h:65 and :75). The project's
-        // current out-of-line StrCpy/StrCat are bounded alternatives, so spell out
-        // the original assert-and-copy behavior at this call site.
-        __forceinline void PrepareDiscPackage(DLCManager::DLCPackage& lrPackage,
-                                              const char* lpcPrefix,
-                                              const char* lpcDirectory)
-        {
-            const u32 luPrefixLength = static_cast<u32>(std::strlen(lpcPrefix));
-            if (luPrefixLength >= sizeof(lrPackage.mPath))
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                            CgsDev::Assert::giMessageBufferSize);
-                lMessage << "String " << lpcPrefix << " is too long. Buffer size = "
-                         << static_cast<u32>(sizeof(lrPackage.mPath))
-                         << ", string length = " << luPrefixLength << "\n";
-                CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_CGSSTRINGUTILS_FILE, 65));
-                CgsDev::Assert::EndAssert();
-            }
-            std::strcpy(lrPackage.mPath, lpcPrefix);
-
-            if (std::strlen(lpcDirectory) + std::strlen(lrPackage.mPath) >= sizeof(lrPackage.mPath) - 1)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("(strlen(lpcSource)+strlen(lpcDest))<luBytes - 1",
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_CGSSTRINGUTILS_FILE, 75));
-                CgsDev::Assert::EndAssert();
-            }
-            std::strcat(lrPackage.mPath, lpcDirectory);
-            lrPackage.miPriority = 100;
-            lrPackage.miVersion = 0;
-            lrPackage.muOpaqueTail = 0;
-        }
-    }
-
     // ARTIST 0x826659E8: initialize the one shared table before the receiver queue
     // and manager state. No package discovery or monitor startup occurs here.
     void DLCManager::Construct()
@@ -81,7 +42,10 @@ namespace BrnResource
         muMonitorPackageCount = 0;
     }
 
-    // ARTIST 0x8266AF50. The allocator argument is not read by this X360 body.
+    // ARTIST 0x8266AF50. The allocator argument is not read by this X360 body. DWARF's Prepare (BrnDLCManager.cpp:64) is
+    // the PS3 stub with lpAllocatorList only, so every other local here is X360-only and named from ARTIST's own body
+    // (its types from the compares: cmplwi 1 at 0x8266BBE4 and cmplwi 5 at 0x8266BC98 make the enable value and the pack
+    // index unsigned).
     // Each completed operation falls through immediately; a pending operation,
     // failed package, or an empty list returns false at the original stage.
     bool DLCManager::Prepare(GameDataIO::AllocatorList* lpAllocatorList)
@@ -106,41 +70,54 @@ namespace BrnResource
             mbDLCMonitorThreadStarted = false;
             for (s32 liIndex = 0; liIndex < muMonitorPackageCount; ++liIndex)
             {
-                DLCPackage& lrPackage = maPackages[muPackageCount];
-                CgsCore::SPrintf(lrPackage.mPath, sizeof(lrPackage.mPath),
+                CgsCore::SPrintf(maPackages[muPackageCount].mPath, sizeof(maPackages[muPackageCount].mPath),
                                  "p_hdd:/dlc%d/DATA", liIndex);
-                lrPackage.miPriority = 1;
-                lrPackage.miVersion = 0;
-                lrPackage.muOpaqueTail = 0;
-                ++muPackageCount;
+                maPackages[muPackageCount].miPriority = 1;
+                maPackages[muPackageCount].miVersion = 0;
+                maPackages[muPackageCount++].muOpaqueTail = 0;
             }
 
+            // Prefix and name of each optional disc folder: ARTIST expands CgsCore::StrCpy (:65) and StrCat (:75)
+            // at every branch (the :75 text 0x82001E18 and the :65 path 0x82001DA4, four copies) and reloads the package
+            // count for each store, so the fields are written through maPackages[muPackageCount] one by one.
             char lacPrefix[256];
-            std::strcpy(lacPrefix, "p_hdd:/d/");
+            CgsCore::StrCpy(lacPrefix, sizeof(lacPrefix), "p_hdd:/d/");
             char lacPath[256];
             CgsCore::SPrintf(lacPath, sizeof(lacPath), "D:\\%s", "DLC0");
             if (GetFileAttributesA(lacPath) != static_cast<DWORD>(-1))
             {
-                PrepareDiscPackage(maPackages[muPackageCount], lacPrefix, "DLC0");
-                ++muPackageCount;
+                CgsCore::StrCpy(maPackages[muPackageCount].mPath, sizeof(maPackages[muPackageCount].mPath), lacPrefix);
+                CgsCore::StrCat(maPackages[muPackageCount].mPath, sizeof(maPackages[muPackageCount].mPath), "DLC0");
+                maPackages[muPackageCount].miPriority = 100;
+                maPackages[muPackageCount].miVersion = 0;
+                maPackages[muPackageCount++].muOpaqueTail = 0;
             }
             CgsCore::SPrintf(lacPath, sizeof(lacPath), "D:\\%s", "DLC1");
             if (GetFileAttributesA(lacPath) != static_cast<DWORD>(-1))
             {
-                PrepareDiscPackage(maPackages[muPackageCount], lacPrefix, "DLC1");
-                ++muPackageCount;
+                CgsCore::StrCpy(maPackages[muPackageCount].mPath, sizeof(maPackages[muPackageCount].mPath), lacPrefix);
+                CgsCore::StrCat(maPackages[muPackageCount].mPath, sizeof(maPackages[muPackageCount].mPath), "DLC1");
+                maPackages[muPackageCount].miPriority = 100;
+                maPackages[muPackageCount].miVersion = 0;
+                maPackages[muPackageCount++].muOpaqueTail = 0;
             }
             CgsCore::SPrintf(lacPath, sizeof(lacPath), "D:\\%s", "DLC2");
             if (GetFileAttributesA(lacPath) != static_cast<DWORD>(-1))
             {
-                PrepareDiscPackage(maPackages[muPackageCount], lacPrefix, "DLC2");
-                ++muPackageCount;
+                CgsCore::StrCpy(maPackages[muPackageCount].mPath, sizeof(maPackages[muPackageCount].mPath), lacPrefix);
+                CgsCore::StrCat(maPackages[muPackageCount].mPath, sizeof(maPackages[muPackageCount].mPath), "DLC2");
+                maPackages[muPackageCount].miPriority = 100;
+                maPackages[muPackageCount].miVersion = 0;
+                maPackages[muPackageCount++].muOpaqueTail = 0;
             }
             CgsCore::SPrintf(lacPath, sizeof(lacPath), "D:\\%s", "DLC3");
             if (GetFileAttributesA(lacPath) != static_cast<DWORD>(-1))
             {
-                PrepareDiscPackage(maPackages[muPackageCount], lacPrefix, "DLC3");
-                ++muPackageCount;
+                CgsCore::StrCpy(maPackages[muPackageCount].mPath, sizeof(maPackages[muPackageCount].mPath), lacPrefix);
+                CgsCore::StrCat(maPackages[muPackageCount].mPath, sizeof(maPackages[muPackageCount].mPath), "DLC3");
+                maPackages[muPackageCount].miPriority = 100;
+                maPackages[muPackageCount].miVersion = 0;
+                maPackages[muPackageCount++].muOpaqueTail = 0;
             }
 
             miCurrentPackage = 0;
@@ -200,28 +177,30 @@ namespace BrnResource
         case E_PREPARE_PARSE_VERSION:
         {
             s32 liVersion = 0;
-            s32 liEnabled = 0;
+            // No DWARF (X360-only manager): ARTIST tests the second sscanf value and the pack index with unsigned
+            // compares (cmplwi 1 at 0x8266BBE4, cmplwi 5 at 0x8266BC98), so both are unsigned here.
+            u32 luEnabled = 0;
             mePrepareStage = E_PREPARE_PARSE_VERSION;
-            std::sscanf(macVersionText, "%d\n%d", &liVersion, &liEnabled);
+            std::sscanf(macVersionText, "%d\n%d", &liVersion, &luEnabled);
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "\nDLC PATCH: version file contents\n";
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "  version : " << static_cast<u32>(liVersion) << "\n";
             if (CgsDev::Message::gxMessageFilterFlags & 1)
-                *CgsDev::Log::gpDebugPrint << "  enabled : " << static_cast<u32>(liEnabled) << "\n";
+                *CgsDev::Log::gpDebugPrint << "  enabled : " << luEnabled << "\n";
 
-            if (liEnabled != 1)
+            if (luEnabled != 1)
             {
                 DLCVersionCheckFailed();
                 return false;
             }
             u32 luValidationMask = 0;
-            for (s32 liPack = 0; liPack < E_DLC_DATA_PACK_COUNT; ++liPack)
+            for (u32 luPack = 0; luPack < E_DLC_DATA_PACK_COUNT; ++luPack)
             {
-                const u32 luPackMask = g_DLCFeatureAvailability.GetPackMask(liPack);
+                const u32 luPackMask = g_DLCFeatureAvailability.GetPackMask(luPack);
                 if ((luPackMask & static_cast<u32>(liVersion)) == luPackMask)
                 {
-                    g_DLCFeatureAvailability.SetPackAvailabilityState(liPack, true);
+                    g_DLCFeatureAvailability.SetPackAvailabilityState(luPack, true);
                     luValidationMask |= luPackMask;
                     if (CgsDev::Message::gxMessageFilterFlags & 1)
                         *CgsDev::Log::gpDebugPrint << "  found pack : " << luPackMask << "\n";

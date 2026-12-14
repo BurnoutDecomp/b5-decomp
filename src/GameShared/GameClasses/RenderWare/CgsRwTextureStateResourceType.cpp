@@ -15,11 +15,6 @@
 
 namespace CgsResource
 {
-    RwTextureStateResourceType::RwTextureStateResourceType()
-        : Type()
-    {
-    }
-
     uint32_t RwTextureStateResourceType::GetTypeID() const
     {
         return E_RESOURCETYPE_TEXTURE_STATE;  // 0xE = 14 (X360 0x828A8118: "return 14")

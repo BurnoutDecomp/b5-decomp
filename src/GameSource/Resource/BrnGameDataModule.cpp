@@ -836,8 +836,7 @@ namespace BrnResource
         mTextureStateParams.muMagFilter = 1;
         mTextureStateParams.muMinFilter = 1;
         mTextureStateParams.muAddressV = 2;
-        const rw::ResourceDescriptor lDescriptor = renderengine::TextureState::GetResourceDescriptor(mTextureStateParams);
-        mTextureStateResource = static_cast<rw::IResourceAllocator*>(GetGlobalResourceAllocator())->DoAllocate(lDescriptor, 0);
+        mTextureStateResource = GetResourceAllocator()->Allocate(renderengine::TextureState::GetResourceDescriptor(mTextureStateParams), 0);
         mbIsNewModule = true;
         miCollisionWorldRefCount = 0;
         mbCollisionWorldInvalidated = false;
@@ -903,7 +902,7 @@ namespace BrnResource
         CgsResource::ResourceModule::InitOptions lInitOptions;
         memset(&lInitOptions, 0, sizeof(lInitOptions));
         const CgsMemory::MemoryBank::Params* lpParams = lpMap->GetRootBank()->GetParams();
-        RegisterResourceTypes(GetGlobalResourceAllocator());
+        RegisterResourceTypes(GetResourceAllocator());
 
         lInitOptions.mLoaderInitOptions.miBundleHeaderBufferSize = 0x80000;
         lInitOptions.mLoaderInitOptions.miMaxBundles = 512;
@@ -931,7 +930,7 @@ namespace BrnResource
         lResourceDescriptor.GetBaseResourceDescriptor(0).SetSize(lpParams->mauBankSize[0]);
         lResourceDescriptor.GetBaseResourceDescriptor(2).SetAlignment(0x10000);
         lResourceDescriptor.GetBaseResourceDescriptor(2).SetSize(lpParams->mauBankSize[2]);
-        const rw::Resource lMemResource = GetGlobalResourceAllocator()->Allocate(lResourceDescriptor, 0);
+        const rw::Resource lMemResource = GetResourceAllocator()->Allocate(lResourceDescriptor, 0);
         lInitOptions.mMemoryInitOptions.maResourceSets[0].mpDataStart = lMemResource.m_baseResources[0];
         lInitOptions.mMemoryInitOptions.maResourceSets[0].muDataSize = lpParams->mauBankSize[0];
         lInitOptions.mMemoryInitOptions.maResourceSets[0].muNumBlocks = static_cast<u16>(lpParams->mauBankBlocks[0]);
@@ -943,19 +942,19 @@ namespace BrnResource
         lInitOptions.mPoolInitOptions.mDefragBufferDescriptor.GetBaseResourceDescriptor(0).SetSize(0x100000);
         lInitOptions.mPoolInitOptions.mDefragBufferDescriptor.GetBaseResourceDescriptor(2).SetAlignment(128);
         lInitOptions.mPoolInitOptions.mDefragBufferDescriptor.GetBaseResourceDescriptor(2).SetSize(0x200000);
-        lResource = GetGlobalResourceAllocator()->Allocate(lInitOptions.mPoolInitOptions.mDefragBufferDescriptor, 0);
+        lResource = GetResourceAllocator()->Allocate(lInitOptions.mPoolInitOptions.mDefragBufferDescriptor, 0);
         lInitOptions.mPoolInitOptions.mDefragBufferResource = lResource;
 
         CgsCore::StrCpy(lInitOptions.macFileSearchPath, sizeof(lInitOptions.macFileSearchPath),
                         CgsSystem::HardwareInit::GetFOPENDirectory());
-        mResourceModule.Construct(&lInitOptions, GetGlobalResourceAllocator(), GetDebugAllocator());
+        mResourceModule.Construct(&lInitOptions, GetResourceAllocator(), GetDebugAllocator());
 
         // X360-only audio buffer (no PS3 counterpart, so no DWARF local): ARTIST 0x8266D948..0x8266D9A0 builds
         // a (size, alignment) ResourceDescriptor, calls DoAllocate and keeps lane 0 in r28, which is
         // IResourceAllocator::AllocateMemoryResource's inlined body (rwcore_structs.h). DWARF is the PS3 build
         // and has no audio buffer, so no DWARF local names it; ARTIST holds lane 0 in r28 across the assert
         // (0x8266D9A0) and passes it to LinearMalloc::Create (0x8266DA10), so one local carries it (D20: no DWARF entry).
-        void* lpAudioBuffer = GetGlobalResourceAllocator()->AllocateMemoryResource(0xC0000, 16, 0);
+        void* lpAudioBuffer = GetResourceAllocator()->AllocateMemoryResource(0xC0000, 16, 0);
         CGS_ASSERT_STREAM_AT(lpAudioBuffer != 0, "Failed to allocate audio buffer\n", CGS_ARTIST_FILE, 2210);
         mAudioStreamAllocator.Create(lpAudioBuffer, 0xC0000);
     }

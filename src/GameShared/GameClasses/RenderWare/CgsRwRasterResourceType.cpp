@@ -7,11 +7,6 @@
 
 namespace CgsResource
 {
-    RwRasterResourceType::RwRasterResourceType()
-        : Type()
-    {
-    }
-
     uint32_t RwRasterResourceType::GetTypeID() const
     {
         // "Texture" / RwRaster = 0 (wiki, cross-validated against the X360 GetTypeID siblings;

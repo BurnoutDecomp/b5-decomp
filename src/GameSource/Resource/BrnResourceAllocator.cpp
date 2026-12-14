@@ -273,11 +273,6 @@ namespace BrnResource
     LinearResourceAllocator Allocators::mEmbeddedTextureAllocator;
     LinearResourceAllocator Allocators::mGlobalResourceAllocator;
 
-    LinearResourceAllocator* GetGlobalResourceAllocator()
-    {
-        return &Allocators::mGlobalResourceAllocator;
-    }
-
     // ARTIST82666E48/50/68: Runtime backing allocator, name and print level.
     void HeapResourceAllocator::Construct(rw::core::GeneralResourceAllocator* lpAllocator,
                                           const char* lpcName, s32 liPrintLevel)

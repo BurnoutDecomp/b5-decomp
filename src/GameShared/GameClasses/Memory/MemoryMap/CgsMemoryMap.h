@@ -135,15 +135,17 @@ namespace CgsMemory
         s32 GetPoolIndex(const char* lpcName) const;
         const MemoryMapPool* GetPoolById(s32 liId) const;
         s32 GetNumPools() const { return static_cast<s32>(muNumPools); }
-        const MemoryMapRawResource* GetRawResource(s32 liIndex) const;
+        // The five typed accessors below are header-inline: DWARF declares them at CgsMemoryMap.h:96..:120 and no .cpp dump
+        // defines them; ARTIST expands GetRawResource / GetLinearAllocator / ... in BrnResource::DebugComponent::Update.
+        const MemoryMapRawResource* GetRawResource(s32 liIndex) const { return mpRawResources + liIndex; }
         s32 GetNumRawResources() const { return static_cast<s32>(muNumRawResources); }
-        const MemoryMapLinearAllocator* GetLinearAllocator(s32 liIndex) const;
+        const MemoryMapLinearAllocator* GetLinearAllocator(s32 liIndex) const { return mpLinearAllocators + liIndex; }
         s32 GetNumLinearAllocators() const { return static_cast<s32>(muNumLinearAllocators); }
-        const MemoryMapHeapAllocator* GetHeapAllocator(s32 liIndex) const;
+        const MemoryMapHeapAllocator* GetHeapAllocator(s32 liIndex) const { return mpHeapAllocators + liIndex; }
         s32 GetNumHeapAllocators() const { return static_cast<s32>(muNumHeapAllocators); }
-        const MemoryMapRWLinearAllocator* GetRWLinearAllocator(s32 liIndex) const;
+        const MemoryMapRWLinearAllocator* GetRWLinearAllocator(s32 liIndex) const { return mpRWLinearAllocators + liIndex; }
         s32 GetNumRWLinearAllocators() const { return static_cast<s32>(muNumRWLinearAllocators); }
-        const MemoryMapRWGeneralAllocator* GetRWGeneralAllocator(s32 liIndex) const;
+        const MemoryMapRWGeneralAllocator* GetRWGeneralAllocator(s32 liIndex) const { return mpRWGeneralAllocators + liIndex; }
         s32 GetNumRWGeneralAllocators() const { return static_cast<s32>(muNumRWGeneralAllocators); }
 
     private:

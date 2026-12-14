@@ -49,7 +49,10 @@ namespace CgsResource
     class Type
     {
     public:
-        Type();
+        // No user-declared constructor: DWARF lists CgsResource::Type::Type() and Type(const Type&) as implicit
+        // members (no declaration line; CgsResourceType.h:108 is the struct). The implicit constructor stores
+        // only the vtable pointer, which ARTIST expands inline at every handler constructor (RegisterResourceTypes
+        // 0x82667EA8, PoolModule::PoolModule 0x827E07B8); the cached members are set by InitCachedValues.
 
         // Non-virtual, like the X360's: caches CanDefrag()/GetTypeID() into the
         // members the hot paths read (Pool::AllocateMemoryForResource reads the

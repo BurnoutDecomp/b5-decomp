@@ -13,11 +13,6 @@
 
 namespace CgsResource
 {
-    FontResourceType::FontResourceType()
-        : Type()
-    {
-    }
-
     void* FontResourceType::Serialise(const void* lpResource, const rw::Resource& lSerialisedResource,
                                       const ResourceDescriptor& lSerialisedResourceDescriptor) const
     {

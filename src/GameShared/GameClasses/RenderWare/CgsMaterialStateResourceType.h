@@ -20,7 +20,8 @@ namespace CgsResource
     class MaterialStateResourceType : public Type
     {
     public:
-        MaterialStateResourceType();
+        // No user-declared constructor: DWARF lists MaterialStateResourceType::MaterialStateResourceType() as an implicit member (its dump entry carries the
+        // struct's own line, CgsMaterialStateResourceType.h:2); ARTIST expands the vtable store inline in RegisterResourceTypes 0x82667EA8.
 
         virtual uint32_t           GetTypeID() const;
         virtual ResourceDescriptor GetSerialisedResourceDescriptor(const void* lpResource) const;

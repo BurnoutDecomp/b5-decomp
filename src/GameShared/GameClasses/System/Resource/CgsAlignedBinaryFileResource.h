@@ -17,7 +17,8 @@ namespace CgsResource
     class AlignedBinaryFileResourceType : public BinaryFileResourceType
     {
     public:
-        AlignedBinaryFileResourceType();
+        // No user-declared constructor: DWARF lists AlignedBinaryFileResourceType::AlignedBinaryFileResourceType() as
+        // an implicit member (the struct's own line, CgsAlignedBinaryFileResource.h:73); ARTIST expands it inline.
     };
 }
 

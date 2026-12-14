@@ -15,12 +15,6 @@
 
 namespace CgsResource
 {
-    // ARTIST inlines this constructor into PoolModule::PoolModule 0x827E07B8 (eight handler objects at +0..) and
-    // stores only the vtable pointer: the cached members are set by InitCachedValues, never by the constructor.
-    Type::Type()
-    {
-    }
-
     uint32_t Type::GetTypeID() const
     {
         return 0xFFFFFFFFu;   // every concrete handler overrides this with its registry id

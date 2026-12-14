@@ -482,10 +482,8 @@ namespace CgsSceneManager
         // The debug component draws straight out of the entity and volume managers.
         friend class SceneManagerDebugComponent;
 
-        // These helpers expose the existing scene-query statistics to the component page and
-        // reset the same storage that the query producers update. The counter storage remains
-        // owned by this translation unit; no mirrored values are introduced.
-        static void RegisterDebugPageCounters(SceneManagerDebugComponent& lrComponent);
+        // Resets the scene-query statistics (the cells the query producers update) once per component update.
+        // The counter storage is owned by this translation unit; OnActivate binds the same cells.
         static void ResetDebugPageCounters();
 
         // ---- members (DWARF order; offsets pinned to the X360 asm in comments) ----

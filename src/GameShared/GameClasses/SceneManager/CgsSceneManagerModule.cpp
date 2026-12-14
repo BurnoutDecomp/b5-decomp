@@ -2438,37 +2438,6 @@ namespace CgsSceneManager
     //   0x828CE87C  UnlockBuffersForIO(lpSceneOutput, lpSceneInput)                  (sub_823B7060)
     //   0x828CE888  DestroyIOBuffer<SpatialPartitionIO::OutputBuffer>(lpOutputBufferStack, ...)
     // =========================================================================================
-    // Keep the page attached to the producer-owned cells above. Registration order and captions
-    // follow SceneManagerDebugComponent::OnActivate @ 0x828AB568; these are live pointers, not copies.
-    void SceneManagerModule::RegisterDebugPageCounters(SceneManagerDebugComponent& lrComponent)
-    {
-        lrComponent.RegisterVariable(&siProcessFineQueriesLineFineCount,          "Num fine LTs");
-        lrComponent.RegisterVariable(&siProcessFineQueriesLineNearCount,       "Num fine LTNs");
-        lrComponent.RegisterVariable(&siProcessFineQueriesLineFastDSCount,        "Num fine LTFDSs");
-        lrComponent.RegisterVariable(&siProcessFineQueriesSphereFastCount,        "Num fine STFs");
-        lrComponent.RegisterVariable(&siProcessFineQueriesVolFineCount,        "Num fine VTs");
-        lrComponent.RegisterVariable(&siProcessFineQueriesVolNearCount,     "Num fine VTNs");
-        lrComponent.RegisterVariable(&siProcessGeneratedTriCollisionLineTestsCount,     "Num generated Triangle LTs");
-        lrComponent.RegisterVariable(&siProcessGeneratedTriCollisionLineTestNearestsCount,  "Num generated Triangle LTNs");
-        lrComponent.RegisterVariable(&siProcessTotalTriCollisionLineTestsCount,       "Total triangle LTs");
-        lrComponent.RegisterVariable(&siProcessTotalTriCollisionLineTestNearestsCount,    "Total triangle LTNs");
-        lrComponent.RegisterVariable(&siProcessMaxSingleTriCollisionLineTestsCount,        "Max triangle LTs");
-        lrComponent.RegisterVariable(&siProcessMaxSingleTriCollisionLineTestNearestsCount,    "Max triangle LTNs");
-
-        lrComponent.SetReadOnly(&siProcessFineQueriesLineFineCount, true);
-        lrComponent.SetReadOnly(&siProcessFineQueriesLineNearCount, true);
-        lrComponent.SetReadOnly(&siProcessFineQueriesLineFastDSCount, true);
-        lrComponent.SetReadOnly(&siProcessFineQueriesSphereFastCount, true);
-        lrComponent.SetReadOnly(&siProcessFineQueriesVolFineCount, true);
-        lrComponent.SetReadOnly(&siProcessFineQueriesVolNearCount, true);
-        lrComponent.SetReadOnly(&siProcessGeneratedTriCollisionLineTestsCount, true);
-        lrComponent.SetReadOnly(&siProcessGeneratedTriCollisionLineTestNearestsCount, true);
-        lrComponent.SetReadOnly(&siProcessTotalTriCollisionLineTestsCount, true);
-        lrComponent.SetReadOnly(&siProcessTotalTriCollisionLineTestNearestsCount, true);
-        lrComponent.SetReadOnly(&siProcessMaxSingleTriCollisionLineTestsCount, true);
-        lrComponent.SetReadOnly(&siProcessMaxSingleTriCollisionLineTestNearestsCount, true);
-    }
-
     // X360 0x828AB500 stores zero to dword_83084860..dword_8308488C on each component update.
     void SceneManagerModule::ResetDebugPageCounters()
     {

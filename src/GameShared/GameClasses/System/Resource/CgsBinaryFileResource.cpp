@@ -19,16 +19,6 @@ namespace CgsResource
     // and FixUp/FixDown are no-ops; concrete handlers (e.g. LuaCodeResourceType) add only GetTypeID.
     // Defining the full override set here lets BinaryFileResourceType's vtable link once a concrete
     // subclass is instantiated/registered.
-    BinaryFileResourceType::BinaryFileResourceType()
-        : Type()
-    {
-    }
-
-    AlignedBinaryFileResourceType::AlignedBinaryFileResourceType()
-        : BinaryFileResourceType()
-    {
-    }
-
     // Base id sentinel -- every concrete handler overrides this with its registry id.
     uint32_t BinaryFileResourceType::GetTypeID() const
     {

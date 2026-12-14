@@ -106,14 +106,6 @@ const MemoryMapPool* MemoryMap::GetPool(s32 liIndex) const
 }
 
 
-// The X360 GameDataModule callers read these same count/pointer members directly in their table
-// loops. These typed accessors expose those exact fields and native row arithmetic to the PC caller.
-
-const MemoryMapRawResource* MemoryMap::GetRawResource(s32 liIndex) const { return mpRawResources + liIndex; }
-const MemoryMapLinearAllocator* MemoryMap::GetLinearAllocator(s32 liIndex) const { return mpLinearAllocators + liIndex; }
-const MemoryMapHeapAllocator* MemoryMap::GetHeapAllocator(s32 liIndex) const { return mpHeapAllocators + liIndex; }
-const MemoryMapRWLinearAllocator* MemoryMap::GetRWLinearAllocator(s32 liIndex) const { return mpRWLinearAllocators + liIndex; }
-const MemoryMapRWGeneralAllocator* MemoryMap::GetRWGeneralAllocator(s32 liIndex) const { return mpRWGeneralAllocators + liIndex; }
 
 }
 

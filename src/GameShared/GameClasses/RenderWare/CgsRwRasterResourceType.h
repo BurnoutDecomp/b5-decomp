@@ -22,7 +22,8 @@ namespace CgsResource
     class RwRasterResourceType : public Type
     {
     public:
-        RwRasterResourceType();
+        // No user-declared constructor: DWARF lists RwRasterResourceType::RwRasterResourceType() as an implicit member (its dump entry carries the
+        // struct's own line, CgsRwRasterResourceType.h:47); ARTIST expands the vtable store inline in RegisterResourceTypes 0x82667EA8.
 
         virtual uint32_t               GetTypeID() const;
         virtual ResourceDescriptor     GetSerialisedResourceDescriptor(const void* lpResource) const;

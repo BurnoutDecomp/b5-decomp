@@ -44,7 +44,8 @@ namespace CgsResource
     class BinaryFileResourceType : public Type
     {
     public:
-        BinaryFileResourceType();
+        // No user-declared constructor: DWARF lists BinaryFileResourceType::BinaryFileResourceType() as an implicit member (its dump entry carries the
+        // struct's own line, CgsBinaryFileResource.h:186); ARTIST expands the vtable store inline in RegisterResourceTypes 0x82667EA8.
 
         uint32_t           GetTypeID() const ;
         ResourceDescriptor GetSerialisedResourceDescriptor(const void* lpResource) const ;

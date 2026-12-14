@@ -35,10 +35,19 @@ namespace BrnResource
             s32 miMaxUsed;
             f32 mfColInterp;
 
-            void UpdateMax();
+            // DWARF BrnResourceDebugComponent.h:85: header-inline. ARTIST expands it in Update's fade loop (the stored
+            // maximum follows a new peak and restarts the colour transition).
+            void UpdateMax()
+            {
+                if (miCurrUsed > miMaxUsed)
+                {
+                    mfColInterp = 1.0f;
+                    miMaxUsed = miCurrUsed;
+                }
+            }
         };
 
-        struct AllocatorStatsRow
+        struct AllocatorInfo
         {
             CgsMemory::MemoryMap::EAllocatorType meAllocatorType;
             char macName[128];
@@ -87,11 +96,11 @@ namespace BrnResource
         bool                     mbShowHud;
         // X360 +0x18 is an allocator-owned buffer containing 67 rows (164 bytes
         // each); only 24 allocator records are visited by Update.
-        AllocatorStatsRow*       mpAllocatorStats;
-        s32                      miSlotsUsed;
-        s32                      miSlotsFree;
+        AllocatorInfo*           mpAllocatorInfo;
+        s32                      miGameDataSlotsUsed;
+        s32                      miGameDataSlotsFree;
     };
 
-    CGS_STATIC_ASSERT((sizeof(DebugComponent::AllocatorStatsRow) == 164),
+    CGS_STATIC_ASSERT((sizeof(DebugComponent::AllocatorInfo) == 164),
                   "ARTIST AllocatorInfo rows use a 0xA4 byte stride");
 }
