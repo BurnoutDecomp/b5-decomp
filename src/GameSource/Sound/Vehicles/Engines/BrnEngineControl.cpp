@@ -5,6 +5,7 @@
 #include "GameSource/Sound/Vehicles/Engines/BrnClutchControl.h"
 #include "GameSource/Sound/Vehicles/Brn3dCarPosition.h"
 #include "GameSource/Sound/Vehicles/Wheels/BrnWheelControl.h"
+#include "rw/math/fpu/constants.h"                                    // rw::math::fpu::TWO_PI (UpdateEngineLFO)
 #include "rw/math/fpu/scalar_operation.h"                                // rw::math::fpu::Min (UpdateThrottle)
 
 #include <algorithm>
@@ -459,25 +460,48 @@ void EngineControl::UpdateRedLiningRPM(f32 afTimeStep)
     }
 }
 
-void EngineControl::UpdateEngineLFO(f32 afTimeStep)
+void EngineControl::UpdateEngineLFO(f32 lfTimeStep)
 {
-    if (!mpShiftControl || !mpShiftControl->IsActive())
-    {
-        mfVOL_LFO = mfRPM_LFO = mfAngleRPM_LFO = mfAngleVOL_LFO = 0.0f;
-        return;
-    }
+    // DWARF locals lfVolLFO_AMP / lfVolLFO_Freq / lfRPM_LFO_AMP / lfRPM_LFO_Freq (BrnEngineControl.cpp:483..487) and
+    // the call list GetRPM_LFO_Frequncy / Clamp / GetVolLFO_Frequency / GetVolLFO_Amplitude / GetRPM_LFO_Amplitude /
+    // VecFloat / Sin / operator*: ARTIST 0x82684728 dereferences mpShiftControl with no null test, clamps each
+    // frequency to 0.001 (0x82013F90) .. 100000 (0x820080E8), advances each angle by dt / (freq * 0.001) * 2 pi
+    // (0x820AA0F0), wraps it once, and evaluates the vector Sin (XMVectorSin 0x821F05E0, 0x82684818 / 0x82684888)
+    // of the angle times the amplitude (the amplitude enters as a float operand: VecFloat * float, 0x82684800 zero-lane
+    // stores). The wrap is a select of the angle or the angle less 2 pi stored unconditionally (ARTIST 0x826847F4 /
+    // 0x82684864: the store follows the join; the if-without-else spelling stores inside the branch and measures 77.7).
+    // TWO_PI is rw::math::fpu::TWO_PI, the unity's copy of constants.h at 0x820AA0F0. The PS3 line table (:502 / :503 /
+    // :505 / :506) clears the four fields as four separate statements.
+    f32 lfVolLFO_AMP;
+    f32 lfVolLFO_Freq;
+    f32 lfRPM_LFO_AMP;
+    f32 lfRPM_LFO_Freq;
 
-    const f32 lfRpmFrequency = (std::max)(0.001f,
-        (std::min)(100000.0f, mpShiftControl->GetRPM_LFO_Frequncy()));
-    const f32 lfVolFrequency = (std::max)(0.001f,
-        (std::min)(100000.0f, mpShiftControl->GetVolLFO_Frequency()));
-    const f32 KF_TWO_PI = 6.2831855f;
-    mfAngleRPM_LFO += afTimeStep / (lfRpmFrequency * 0.001f) * KF_TWO_PI;
-    mfAngleVOL_LFO += afTimeStep / (lfVolFrequency * 0.001f) * KF_TWO_PI;
-    if (mfAngleRPM_LFO > KF_TWO_PI) mfAngleRPM_LFO -= KF_TWO_PI;
-    if (mfAngleVOL_LFO > KF_TWO_PI) mfAngleVOL_LFO -= KF_TWO_PI;
-    mfRPM_LFO = std::sin(mfAngleRPM_LFO) * mpShiftControl->GetRPM_LFO_Amplitude();
-    mfVOL_LFO = std::sin(mfAngleVOL_LFO) * mpShiftControl->GetVolLFO_Amplitude();
+    if (mpShiftControl->IsActive())
+    {
+        // Clamp bounds: 0.001f at 0x82013F90 (ARTIST 0x826847A0), 100000.0f at 0x820080E8 (0x826847B4).
+        lfRPM_LFO_Freq = rw::math::vpu::Clamp(mpShiftControl->GetRPM_LFO_Frequncy(), 0.001f, 100000.0f);
+        lfVolLFO_Freq = rw::math::vpu::Clamp(mpShiftControl->GetVolLFO_Frequency(), 0.001f, 100000.0f);
+        lfVolLFO_AMP = mpShiftControl->GetVolLFO_Amplitude();
+        lfRPM_LFO_AMP = mpShiftControl->GetRPM_LFO_Amplitude();
+
+        // The period scale is the same 0.001f at 0x82013F90 (fmuls 0x826847D0), TWO_PI at 0x820AA0F0.
+        mfAngleRPM_LFO += lfTimeStep / (lfRPM_LFO_Freq * 0.001f) * rw::math::fpu::TWO_PI;
+        mfAngleRPM_LFO = mfAngleRPM_LFO > rw::math::fpu::TWO_PI ? mfAngleRPM_LFO - rw::math::fpu::TWO_PI : mfAngleRPM_LFO;
+        mfRPM_LFO = rw::math::vpu::Sin(rw::math::vpu::VecFloat(mfAngleRPM_LFO)) * lfRPM_LFO_AMP;
+
+        // 0.001f at 0x82013F90 (fmuls 0x8268481C).
+        mfAngleVOL_LFO += lfTimeStep / (lfVolLFO_Freq * 0.001f) * rw::math::fpu::TWO_PI;
+        mfAngleVOL_LFO = mfAngleVOL_LFO > rw::math::fpu::TWO_PI ? mfAngleVOL_LFO - rw::math::fpu::TWO_PI : mfAngleVOL_LFO;
+        mfVOL_LFO = rw::math::vpu::Sin(rw::math::vpu::VecFloat(mfAngleVOL_LFO)) * lfVolLFO_AMP;
+    }
+    else
+    {
+        mfVOL_LFO = 0.0f;
+        mfRPM_LFO = 0.0f;
+        mfAngleRPM_LFO = 0.0f;
+        mfAngleVOL_LFO = 0.0f;
+    }
 }
 
 } // namespace Engines

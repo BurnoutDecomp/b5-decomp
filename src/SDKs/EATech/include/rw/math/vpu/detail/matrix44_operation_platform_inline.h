@@ -71,6 +71,32 @@ __forceinline Matrix44 Mult(Matrix44::InParam m, Matrix44::InParam b)
         Mult(m.wAxis, b));
 }
 
+// DWARF matrix44_operation_inline.h:278 `Vector3 TransformPoint(Vector3, Matrix44)`: the point's lanes splat and
+// multiply-add the rows onto the translation row (the PS3 line table :287 / :288 / :289 splats and :290 / :291 the
+// accumulation; ARTIST CgsSound::Utils::GetValueFromSpline's expansion in ShiftControl::UpdateRPM 0x826CC66C..0x826CC674:
+// vmaddfp row0 * x + row3, then row1 * y, then row2 * z). Its DWARF home is the shared matrix44_operation_inline.h; it
+// sits here beside Mult because the vendor matrix44_operation.h was claimed by another lane (see claims.txt).
+__forceinline Vector3 TransformPoint(Vector3::InParam pt, Matrix44::InParam m)
+{
+    // DWARF locals v (:280), mat_x / mat_y / mat_z / mat_w (:281..:284), ret and xSplat / ySplat / zSplat (:286).
+    const VectorIntrinsic v = pt.mV;
+    const VectorIntrinsic mat_x = m.xAxis.mV;
+    const VectorIntrinsic mat_y = m.yAxis.mV;
+    const VectorIntrinsic mat_z = m.zAxis.mV;
+    const VectorIntrinsic mat_w = m.wAxis.mV;
+    VectorIntrinsic ret;
+    VectorIntrinsic xSplat;
+    VectorIntrinsic ySplat;
+    VectorIntrinsic zSplat;
+    xSplat = __vspltw(v, 0);
+    ySplat = __vspltw(v, 1);
+    zSplat = __vspltw(v, 2);
+    ret = __vmaddfp(mat_x, xSplat, mat_w);
+    ret = __vmaddfp(mat_y, ySplat, ret);
+    ret = __vmaddfp(mat_z, zSplat, ret);
+    return Vector3(ret);
+}
+
 // DWARF matrix44_operation_inline.h:23 / :98 `Vector4 operator*(Vector4, Matrix44)` (the variants at :152 / :167 are the
 // same declaration for the other platform headers) is Mult(v, m); BrnSunCorona::ComputeSunPositionOnScreen's call
 // list names `operator*` for it (world lane request, round 18).

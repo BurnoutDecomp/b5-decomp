@@ -40,6 +40,11 @@ namespace Utils
 // in its own namespace's home, 2026-09-16 (the HUD game-mode audio lane needs it twice).
 s32 IntClamp(s32 liValue, s32 liLow, s32 liHigh);
 
+// DWARF CgsSoundUtils.cpp:783 `extern float32_t GetValueFromSpline(float32_t, const Matrix44&)`: the Y lane of the
+// point (t^3, t^2, t) transformed by the curve matrix. Defined in CgsSoundUtils.cpp; ARTIST keeps no out-of-line copy
+// (the unity inlines it into ShiftControl::UpdateRPM).
+f32 GetValueFromSpline(f32 lfTVal, const Matrix44& lCurve);
+
 template <typename T>
 struct DataPoint
 {
@@ -353,11 +358,9 @@ struct InterpolateLine
     f32  GetValueFloat() const { return mfCurrentValue; }
     s32  GetValueInt() const { return static_cast<s32>(mfCurrentValue); }
     void Update(f32 lfDeltaTime);
-    void Update(f32 lfDeltaTime, f32 lfFinish)
-    {
-        mfFinish = lfFinish;
-        Update(lfDeltaTime);
-    }
+    // DWARF homes the two-argument Update at CgsSoundUtils.cpp:489 (parameter lfNewFinish); like Initialize and
+    // Reset it has no ARTIST copy of its own, so ShiftControl::UpdateThrottle 0x826CC4F0.. inlines it from the unity.
+    void Update(f32 lfDeltaTime, f32 lfNewFinish);
     bool IsFinished() const { return mbComplete; }
     f32  GetElapsedTime() const { return mfElapsedTime; }
     f32  GetTotalDuration() const { return mfLength; }

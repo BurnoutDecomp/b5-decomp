@@ -13,6 +13,9 @@
 #include <algorithm>
 #include <cstdio>
 
+// ARTIST compiled this file through the GameSource unity file; its asserts carry this path (0x820B3BF0).
+#define BRN_SHIFTCONTROL_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Engines/BrnShiftControl.cpp"
+
 extern s32 KI_DEBUG_PRINT_ENGINE_INFO; // X360 dword_82FFB854
 
 namespace BrnSound
@@ -22,17 +25,6 @@ namespace Vehicles
 extern s32 KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX; // X360 dword_82F2CBD8
 namespace Engines
 {
-
-namespace
-{
-
-f32 EvaluateCurveY(const Matrix44& lrCurve, f32 lfX)
-{
-    const f32 lfX2 = lfX * lfX;
-    return lrCurve.xAxis.mV.y * (lfX2 * lfX) +
-           lrCurve.yAxis.mV.y * lfX2 + lrCurve.zAxis.mV.y * lfX + lrCurve.wAxis.mV.y;
-}
-}
 
 // ARTIST 0x82F2F598: {0x10020, "ShiftControl", BrnEffectControl, CreateObject}, registered by
 // its startup thunk through ClassTypeInfo<EffectControl>::AddToClassTypeInfoArray.
@@ -202,48 +194,86 @@ void ShiftControl::BeginDownShift(IShiftingActivator* lpShiftingActivator)
         CgsSound::Utils::Curve::E_LINEAR);
 }
 
-void ShiftControl::UpdateThrottle(f32 afTimeStep)
+void ShiftControl::UpdateThrottle(f32 lfDeltaTime)
 {
-    if (!IsActive())
-        return;
-    if (meShiftState == E_SHFT_UP_ENGAGING ||
-        meShiftState == E_SHFT_DOWN_ENGAGING_REATTACH)
+    // ARTIST 0x826CC4B0..0x826CC4D0 is a jump table over the shift stage (states 1..7; stage 0 leaves) and the PS3 line
+    // table (:817 switch, :825 / :834 the two arms) sorts the stages: UP_DISENGAGE, DOWN_DISENGAGE, DOWN_ENGAGING_RISE
+    // and DOWN_ENGAGING_FALL ramp on (table 0x826CC4F0); UP_ENGAGING, UP_LFO and DOWN_ENGAGING_REATTACH ramp towards the
+    // physics throttle (0x826CC4FC). One break per case label keeps the table (core r22).
+    switch (meShiftState)
     {
-        mInterpShiftThrottle.Update(afTimeStep,
-            mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent());
-    }
-    else
-    {
-        mInterpShiftThrottle.Update(afTimeStep);
+    case E_SHFT_UP_DISENGAGE:
+        mInterpShiftThrottle.Update(lfDeltaTime);
+        break;
+    case E_SHFT_UP_ENGAGING:
+        mInterpShiftThrottle.Update(lfDeltaTime, mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent());
+        break;
+    case E_SHFT_UP_LFO:
+        mInterpShiftThrottle.Update(lfDeltaTime, mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent());
+        break;
+    case E_SHFT_DOWN_DISENGAGE:
+        mInterpShiftThrottle.Update(lfDeltaTime);
+        break;
+    case E_SHFT_DOWN_ENGAGING_RISE:
+        mInterpShiftThrottle.Update(lfDeltaTime);
+        break;
+    case E_SHFT_DOWN_ENGAGING_FALL:
+        mInterpShiftThrottle.Update(lfDeltaTime);
+        break;
+    case E_SHFT_DOWN_ENGAGING_REATTACH:
+        mInterpShiftThrottle.Update(lfDeltaTime, mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent());
+        break;
+    default:
+        break;
     }
 }
 
-void ShiftControl::UpdateRPM(f32 afTimeStep)
+void ShiftControl::UpdateRPM(f32 lfDeltaTime)
 {
-    if (!IsActive())
-        return;
-
-    if (meShiftState == E_SHFT_UP_ENGAGING && !mInterpShiftRPM.IsFinished())
+    // ARTIST 0x826CC564..0x826CC588 is a jump table over the shift stage (1..7; stage 0 leaves), as UpdateThrottle's.
+    // UP_DISENGAGE and the three DOWN stages ramp on (0x826CC5A8); UP_LFO and DOWN_ENGAGING_REATTACH ramp towards the
+    // activator's target rpm (0x826CC6D8, PS3 :893); UP_ENGAGING asserts the ramp has a length (:871, 0x826CC5CC), and
+    // while the ramp runs (:874) ramps towards the target plus the engage rpm scaled by the disengage curve at the
+    // elapsed fraction (DWARF locals lfTVal :877, lfEngageFactor :878, lNewFinish :879; the curve is CgsSound::Utils::
+    // GetValueFromSpline, DWARF CgsSoundUtils.cpp:783), clamped to 1000 (0x82009E10) .. 10000 (0x82005D9C).
+    // The engage rpm is read after the virtual GetTargetRPM call (ARTIST 0x826CC680 bctrl, then 0x826CC688 lfs 0x84(r30)).
+    // One break per case label keeps the table (core r22).
+    switch (meShiftState)
     {
-        const f32 lfProgress = mInterpShiftRPM.GetTotalDuration() > 0.0f
-            ? mInterpShiftRPM.GetElapsedTime() / mInterpShiftRPM.GetTotalDuration() : 1.0f;
-        const f32 lfCurve = EvaluateCurveY(mShiftingPatternData.UpDisengageFallCurve(),
-            (std::max)(0.0f, (std::min)(1.0f, lfProgress)));
-        mInterpShiftRPM.Update(afTimeStep, rw::math::fpu::Clamp(
-            mpShiftingActivator->GetTargetRPM() +
-            mShiftingPatternData.UpEngageRpm() * lfCurve, 1000.0f, 10000.0f));
-    }
-    else if (meShiftState == E_SHFT_UP_LFO ||
-             meShiftState == E_SHFT_DOWN_ENGAGING_REATTACH)
-    {
-        mInterpShiftRPM.Update(afTimeStep, mpShiftingActivator->GetTargetRPM());
-    }
-    else
-    {
-        mInterpShiftRPM.Update(afTimeStep);
+    case E_SHFT_UP_DISENGAGE:
+        mInterpShiftRPM.Update(lfDeltaTime);
+        break;
+    case E_SHFT_UP_ENGAGING:
+        CGS_ASSERT_AT(mInterpShiftRPM.GetTotalDuration() != 0.0f, "mInterpShiftRPM.GetTotalDuration() != 0.0f",
+                      BRN_SHIFTCONTROL_CPP_FILE, 871);
+        if (!mInterpShiftRPM.IsFinished())
+        {
+            f32 lfTVal = mInterpShiftRPM.GetElapsedTime() / mInterpShiftRPM.GetTotalDuration();
+            f32 lfEngageFactor = CgsSound::Utils::GetValueFromSpline(lfTVal, mShiftingPatternData.UpDisengageFallCurve());
+            f32 lNewFinish = mpShiftingActivator->GetTargetRPM() + lfEngageFactor * mShiftingPatternData.UpEngageRpm();
+            // Clamp bounds: 1000.0f at 0x82009E10 and 10000.0f at 0x82005D9C (ARTIST 0x826CC6A0 / 0x826CC6B0).
+            mInterpShiftRPM.Update(lfDeltaTime, rw::math::vpu::Clamp(lNewFinish, 1000.0f, 10000.0f));
+        }
+        break;
+    case E_SHFT_UP_LFO:
+        mInterpShiftRPM.Update(lfDeltaTime, mpShiftingActivator->GetTargetRPM());
+        break;
+    case E_SHFT_DOWN_DISENGAGE:
+        mInterpShiftRPM.Update(lfDeltaTime);
+        break;
+    case E_SHFT_DOWN_ENGAGING_RISE:
+        mInterpShiftRPM.Update(lfDeltaTime);
+        break;
+    case E_SHFT_DOWN_ENGAGING_FALL:
+        mInterpShiftRPM.Update(lfDeltaTime);
+        break;
+    case E_SHFT_DOWN_ENGAGING_REATTACH:
+        mInterpShiftRPM.Update(lfDeltaTime, mpShiftingActivator->GetTargetRPM());
+        break;
+    default:
+        break;
     }
 }
-
 void ShiftControl::PostShiftFX_Init()
 {
     const s32 liGear = mpPhysicsControl->GetPhysicsData().mGear.GetCurrent();

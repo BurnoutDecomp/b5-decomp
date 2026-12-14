@@ -28,53 +28,50 @@ namespace Gen
             Instance::ChangeWithDefault(lrRefSpec);
         }
 
-        Matrix44 UpDisengageFallCurve() const { return Matrix(0x00u); }
-        f32 UpEngageTime() const { return Float(0x80u); }
-        f32 UpEngageRpm() const { return Float(0x84u); }
-        f32 UpEngageAttackTime() const { return Float(0x88u); }
-        f32 UpEngageAttackGain() const { return Float(0x8Cu); }
-        f32 UpDisengageFallTime() const { return Float(0x90u); }
-        f32 UpDisengageFallRpm() const { return Float(0x94u); }
-        f32 RpmLfoFrequency() const { return Float(0x98u); }
-        f32 RpmLfoDecayTime() const { return Float(0x9Cu); }
+        // DWARF shiftpattern.h:280.. `const _LayoutStruct::Float& Name() const` / `const Matrix44& Name() const`: each reads the
+        // layout data at a fixed offset with no null test and no copy (ARTIST ShiftControl::UpdateRPM 0x826CC5F8..0x826CC688
+        // loads the curve rows straight from the data pointer `lwz r30,0x4c(r31)` and UpEngageRpm as `lfs f12,0x84(r30)`).
+        const Matrix44& UpDisengageFallCurve() const { return MatrixAt(0x00u); }
+        const f32& UpEngageTime() const { return FloatAt(0x80u); }
+        const f32& UpEngageRpm() const { return FloatAt(0x84u); }
+        const f32& UpEngageAttackTime() const { return FloatAt(0x88u); }
+        const f32& UpEngageAttackGain() const { return FloatAt(0x8Cu); }
+        const f32& UpDisengageFallTime() const { return FloatAt(0x90u); }
+        const f32& UpDisengageFallRpm() const { return FloatAt(0x94u); }
+        const f32& RpmLfoFrequency() const { return FloatAt(0x98u); }
+        const f32& RpmLfoDecayTime() const { return FloatAt(0x9Cu); }
         f32 RpmLfoAmplitude(s32 liGear) const
         {
             const s32 liClamped = liGear < 1 ? 1 : (liGear > 6 ? 6 : liGear);
-            return Float(0xA0u + static_cast<u32>(6 - liClamped) * 4u);
+            return FloatAt(0xA0u + static_cast<u32>(6 - liClamped) * 4u);
         }
-        f32 VolLfoFrequency() const { return Float(0xB8u); }
-        f32 VolLfoDecayTime() const { return Float(0xBCu); }
+        const f32& VolLfoFrequency() const { return FloatAt(0xB8u); }
+        const f32& VolLfoDecayTime() const { return FloatAt(0xBCu); }
         f32 VolLfoAmplitude(s32 liGear) const
         {
             const s32 liClamped = liGear < 1 ? 1 : (liGear > 6 ? 6 : liGear);
-            return Float(0xC0u + static_cast<u32>(6 - liClamped) * 4u);
+            return FloatAt(0xC0u + static_cast<u32>(6 - liClamped) * 4u);
         }
-        f32 DownEngageRiseTime() const { return Float(0xD8u); }
-        f32 DownEngageRiseRpm() const { return Float(0xDCu); }
-        f32 DownEngageFallTime() const { return Float(0xE0u); }
-        f32 DownEngageFallRpm() const { return Float(0xE4u); }
-        f32 DownDisengageFallTime() const { return Float(0xE8u); }
-        f32 DownDisengageFallRpm() const { return Float(0xECu); }
+        const f32& DownEngageRiseTime() const { return FloatAt(0xD8u); }
+        const f32& DownEngageRiseRpm() const { return FloatAt(0xDCu); }
+        const f32& DownEngageFallTime() const { return FloatAt(0xE0u); }
+        const f32& DownEngageFallRpm() const { return FloatAt(0xE4u); }
+        const f32& DownDisengageFallTime() const { return FloatAt(0xE8u); }
+        const f32& DownDisengageFallRpm() const { return FloatAt(0xECu); }
 
     private:
-        f32 Float(u32 luOffset) const
+        const f32& FloatAt(u32 luOffset) const
         {
-            if (!mpAttributeData)
-                return 0.0f;
-            f32 lfValue = 0.0f;
-            std::memcpy(&lfValue, static_cast<const u8*>(mpAttributeData) + luOffset,
-                        sizeof(lfValue));
-            return lfValue;
+            // The layout area is untyped attribute data; ARTIST reads each field at a fixed offset from the instance's
+            // layout pointer (lwz r30,0x4c(r31) then lfs f12,0x84(r30), 0x826CC610 / 0x826CC688).
+            // Cast evidence: the untyped layout data read at a fixed offset, as above.
+            return *reinterpret_cast<const f32*>(static_cast<const u8*>(GetLayoutPointer()) + luOffset);
         }
 
-        Matrix44 Matrix(u32 luOffset) const
+        const Matrix44& MatrixAt(u32 luOffset) const
         {
-            Matrix44 lValue;
-            lValue.SetZero();
-            if (mpAttributeData)
-                std::memcpy(&lValue, static_cast<const u8*>(mpAttributeData) + luOffset,
-                            sizeof(lValue));
-            return lValue;
+            // Cast evidence: as FloatAt; the curve is the matrix at layout offset 0 (ARTIST 0x826CC628..0x826CC638 lvx128 rows).
+            return *reinterpret_cast<const Matrix44*>(static_cast<const u8*>(GetLayoutPointer()) + luOffset);
         }
     };
 

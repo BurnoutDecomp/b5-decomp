@@ -2,6 +2,8 @@
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"  // CGS_ASSERT (PathLine stage machines)
 #include "rw/math/fpu/scalar_operation.h"            // rw::math::fpu::Clamp (PathLine<2>::Update's fsel pair)
+#include "rw/math/vpu/matrix44_operation.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/matrix44_operation_platform_inline.h"   // TransformPoint(Vector3, Matrix44) (GetValueFromSpline)
 
 #include <algorithm>   // std::sort (SelectionHistory::FindRandomOldest)
 #include <cmath>
@@ -186,6 +188,18 @@ void InterpolateLine::Initialize(f32 lfStart, f32 lfFinish, f32 lfLength,
     mbComplete = false;
     mfCurrentValue = lfStart;
     mfElapsedTime = 0.0f;
+}
+
+// InterpolateLine::Update(f32, f32) (DWARF CgsSoundUtils.cpp:489). The PS3 line table gives :492 the finish store,
+// :493 the one-argument Update, :494 the completed test and :495 the copy of the new finish into the current value
+// (PS3 0x82394C); ARTIST's inlined copy in ShiftControl::UpdateThrottle does the same (0x826CC50C stfs 0xc(r31),
+// 0x826CC510 bl 0x826A1E90, 0x826CC514 lbz 0x18(r31), 0x826CC520 stfs 0x14(r31)).
+void InterpolateLine::Update(f32 lfDeltaTime, f32 lfNewFinish)
+{
+    mfFinish = lfNewFinish;
+    Update(lfDeltaTime);
+    if (mbComplete)
+        mfCurrentValue = lfNewFinish;
 }
 
 // InterpolateLine::Reset (DWARF CgsSoundUtils.cpp:501); inlined in BrnSoundUnity like Initialize.
@@ -646,6 +660,18 @@ template class SelectionHistory<512u, u16, u16, 65536ull>;
 // X360-attested member-template instantiation: FindRandomOldest<unsigned short, 32>.
 template u16
 SelectionHistory<512u, u16, u16, 65536ull>::FindRandomOldest<u16, 32u>(const u16*, u16);
+
+// CgsSound::Utils::GetValueFromSpline (DWARF CgsSoundUtils.cpp:783, locals lParamVec :785 and lPos :789; call list
+// Vector3::Vector3, Matrix44::Matrix44, TransformPoint, VecFloatRef<VectorAxisY>::operator float). The PS3 line table
+// (0x82803C): :787 builds (t * t * t, t * t, t) through the Vector3 constructor, then TransformPoint of the curve matrix,
+// :792 returns the Y lane. ARTIST has no out-of-line copy: ShiftControl::UpdateRPM / UpdateGearShiftState inline it
+// from the unity (0x826CC63C..0x826CC678: t * t at 0x54(r1), t * t * t at 0x50(r1), the row accumulation, Y read).
+f32 GetValueFromSpline(f32 lfTVal, const Matrix44& lCurve)
+{
+    Vector3 lParamVec(lfTVal * lfTVal * lfTVal, lfTVal * lfTVal, lfTVal);
+    Vector3 lPos = rw::math::vpu::TransformPoint(lParamVec, lCurve);
+    return lPos.Y();
+}
 
 }
 }
