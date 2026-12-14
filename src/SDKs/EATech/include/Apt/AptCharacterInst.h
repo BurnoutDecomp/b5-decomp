@@ -133,6 +133,10 @@ struct AptCharacterInst
     // state via the render item + the clip depth) and steal its property hash.
     void MoveRenderDataFrom(AptCharacterInst* pSource);
 
+    // CopyRenderDataFrom -- the reference's AptCharacterInst::CopyRenderDataFrom (AptCharacterInst.h:62, .cpp:349): the render
+    // item takes pModel's visual state. ARTIST keeps no copy of its own (ReplaceZombieChild 0x82AFE098 expands it).
+    void CopyRenderDataFrom(const AptCharacterInst* pModel);
+
     // SetHasMask @0x82AE1D50 / SetIsMask @0x82AECDC0 -- delegate to the writable
     // render item's mask flags (a3 is the mask item / mask matrix respectively).
     void SetHasMask(bool bHasMask, AptRenderItem* pMask)

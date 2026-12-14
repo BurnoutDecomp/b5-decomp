@@ -317,6 +317,14 @@ void AptCharacterInst::ItemMoved(AptCIH* pNode)
 }
 
 // ---------------------------------------------------------------------------
+// CopyRenderDataFrom (reference AptCharacterInst.cpp:349): ARTIST has no out-of-line copy; its callers expand
+// `GetRenderItemWritable(this)->CopyRenderDataFrom(pModel->mpRenderItem)` (ReplaceZombieChild 0x82AFE0FC..0x82AFE118).
+void AptCharacterInst::CopyRenderDataFrom(const AptCharacterInst* pModel)
+{
+    GetRenderItemWritable()->CopyRenderDataFrom(pModel->GetRenderItem());
+}
+
+// ---------------------------------------------------------------------------
 // MoveRenderDataFrom @0x82AF4630
 //   GetRenderItemWritable(a1)->CopyRenderDataFrom(a2->mpRenderItem);  // vtbl[20]/0x14
 //   v5 = a2->mpRenderItem->mDepth;                  // render item [c:0x14]

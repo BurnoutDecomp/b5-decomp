@@ -172,53 +172,48 @@ void AptCIH::ForceCleanNativeHash()
 // -- console dword_8324E580; the earlier zeroed gAptEventNameTable alias is retired
 // from this reader, see the note inside FindAndSetEvents.)
 
-namespace
+// The reference's file-scope `ClipEventType _aClipEvents[]` (AptCIH.cpp:124, non-static: .data), here the six entries
+// ARTIST holds at 0x82F72DB4..0x82F72DE4 (flag, name index into StringPool::saConstant).
+struct ClipEventType
 {
-    struct AptEventDescriptor { uint32_t nEventMask; uint32_t nNameIndex; };
+    uint32_t nFlag;
+    uint32_t eName;
+};
 
-    // dword_82F72DB4 .. dword_82F72DE4 (EXTRACTED, decrypted XEX rodata).
-    const AptEventDescriptor KaAptEventDescriptors[] = {
-        { 0x00000002u, 56u },
-        { 0x00000080u, 58u },
-        { 0x00000040u, 57u },
-        { 0x00000001u, 59u },
-        { 0x00000004u, 69u },
-        { 0x00000100u, 53u },
-    };
-
-    const uint32_t KU_AptEventHandlerNames    = 0x000201C7u;  // descriptors that name a handler
-    const uint32_t KU_AptEventNeedsUpdateTick = 0x000200C0u;  // events that force a per-frame tick
-}
+ClipEventType _aClipEvents[] = {
+    { 0x00000002u, 56u },
+    { 0x00000080u, 58u },
+    { 0x00000040u, 57u },
+    { 0x00000001u, 59u },
+    { 0x00000004u, 69u },
+    { 0x00000100u, 53u },
+};
+#define APTACTION_CLIP_EVENT_ARRAY_SIZE 6
 
 int AptCIH::FindAndSetEvents()
 {
-    int nNeedsTick = 0;
-    // The event mask lives on the CHAR INST's property hash (the same v2[3] ==
-    // mpProperties home AssociateInstToClass writes the prototype into; the CIH
-    // value hash is null for placed clips -- was an AV here). x64 FIX 2026-07-05.
-    AptCharacterInst* const pOwnInst = GetCharacterInst();
-    AptNativeHash* const pHash = pOwnInst ? pOwnInst->mpProperties : 0;
-    if (pHash == 0)
-        return 0;
+    // First check if the event was defined in the instance of the sprite (reference AptCIH.cpp:6049): the hash comes
+    // through the virtual GetNativeHashVirtual (ARTIST 0x82B02754..0x82B02760, vtable slot 2), with no null test.
+    int iFound = 0;
+    AptNativeHash* pNativeHash = GetNativeHashVirtual();
 
-    for (unsigned int i = 0; i < sizeof(KaAptEventDescriptors) / sizeof(KaAptEventDescriptors[0]); ++i)
+    for (int i = 0; i < APTACTION_CLIP_EVENT_ARRAY_SIZE; i++)
     {
-        const AptEventDescriptor& desc = KaAptEventDescriptors[i];
-        if ((desc.nEventMask & pHash->mnEventHandlerMask) == 0 &&
-            (desc.nEventMask & KU_AptEventHandlerNames) != 0)
+        // 0x201C7 is AptEventActionFlag_AllEvents, 0x200C0 the key / mouse events (ARTIST 0x82B02790 / 0x82B027D0).
+        if (!pNativeHash->HasEventHandler(_aClipEvents[i].nFlag) && (_aClipEvents[i].nFlag & 0x000201C7u))
         {
-            // The name table is the INTERNED AS-name pool (console dword_8324E580
-            // == StringPool::saConstant, fully populated; the separate zeroed
-            // gAptEventNameTable alias is retired from this reader).
-            if (findChild(&StringPool::saConstant[desc.nNameIndex], 0) != 0)
+            AptValue* pRet = findChild(&StringPool::saConstant[_aClipEvents[i].eName], 0);
+            if (pRet)
             {
-                pHash->mnEventHandlerMask |= desc.nEventMask;
-                if ((desc.nEventMask & KU_AptEventNeedsUpdateTick) != 0)
-                    nNeedsTick = 1;
+                pNativeHash->SetEventHandler(_aClipEvents[i].nFlag);
+                if (_aClipEvents[i].nFlag & 0x000200C0u)
+                {
+                    iFound = 1;
+                }
             }
         }
     }
-    return nNeedsTick;
+    return iFound;
 }
 
 // ---------------------------------------------------------------------------
@@ -353,37 +348,29 @@ void AptCIH::Remove(bool bClearGCRoots)
 // the zombie is unlinked + queued on the list's delayed-release list (so a node
 // swapped mid-tick is released safely after the walk); and the replacement is
 // inserted immediately after the zombie's former previous sibling, taking its depth
-// slot. The sole caller (AptLinker::ConvertToZombie) discards the return value.
+// slot. The sole caller (AptLinker::ConvertToZombie) discards the result; ARTIST's copy returns nothing (0x82AFE098..0x82AFE140
+// ends in the call to insert, whose result is dropped), as the reference declares it (AptCIH.cpp:2707 `void`).
 // ---------------------------------------------------------------------------
-AptCIH* AptCIH::ReplaceZombieChild(AptCIH* pNewChild, AptCIH* pZombie)
+void AptCIH::ReplaceZombieChild(AptCIH* pNew, AptCIH* pOld)
 {
-    AptDisplayListState* pChildList = 0;
-    AptCharacterInst* pCharInst = mpCharacterInst;
-    const int nType = pCharInst->GetTypeTag();
-    if (nType == 5 || nType == 9)   // movie-clip / animation == IsSpriteInstBase
+    AptDisplayListState* pState = GetDisplayListState();
+    if (pState == 0)
     {
-        AptCharacterSpriteInstBase* pSpriteInst =
-            static_cast<AptCharacterSpriteInstBase*>(pCharInst);
-        pChildList = pSpriteInst->mDisplayList.AsState();
+        return;
     }
 
-    if (!pChildList)
-        return this;
-
     // Remember where the zombie sat (its previous sibling) before unlinking it.
-    AptCIH* pInsertAfter = pZombie->GetDisplayListPrevious();
+    AptCIH* pPrevious = pOld->GetDisplayListPrevious();
 
     // The replacement inherits the zombie's instance name + render visual state.
-    pNewChild->SetInstanceName(pZombie->GetInstanceName());
+    pNew->SetInstanceName(pOld->GetInstanceName());
 
-    AptRenderItem* pZombieItem = pZombie->mpCharacterInst->GetRenderItem();
-    AptRenderItem* pNewItem = pNewChild->mpCharacterInst->GetRenderItemWritable();
-    pNewItem->CopyRenderDataFrom(pZombieItem);
+    pNew->GetCharacterInst()->CopyRenderDataFrom(pOld->GetCharacterInst());
 
     // Unlink the zombie from the live list (queued for delayed release), then link
     // the replacement into the zombie's former position.
-    pChildList->AddToDelayReleaseList(pZombie, false);
-    return pChildList->insert(pInsertAfter, pNewChild);
+    pState->AddToDelayReleaseList(pOld, false);
+    pState->insert(pPrevious, pNew);
 }
 
 // ===========================================================================
@@ -502,96 +489,96 @@ void AptCIH::Release()
 
 // ---------------------------------------------------------------------------
 // SetMask @0x82AF6650 -- wire (or tear down) the mask MASTER/SLAVE relationship.
-// `this` is the MASTER (the node setMask is invoked on); pMaskSlave is the SLAVE
+// `this` is the MASTER (the node setMask is invoked on); pMask is the SLAVE
 // (the node made into a mask). "#!MASKSLAVE!#" lives on the slave's hash -> the
 // master; "#!MASKMASTER!#" lives on the master's hash -> the slave. The matrix
 // handed to the slave is its world transform concatenated up the master's parent
-// chain. Per-node native-hash null-guards (the X360 passes a null hash to
-// Unset/Set when mpProperties is absent) become GetNativeHash() guards.
+// chain. The reference's AptCIH::SetMask (AptCIH.cpp:7313) in ARTIST's older form: each hash key is built where it is used
+// (ARTIST 0x82AF6748 / 0x82AF6798 / 0x82AF6848 / 0x82AF6890 / 0x82AF68..., InitFromBuffer then DecreaseInternalRefCount at the end of
+// its scope), the render-tree notification is AptCharacterInst::SetMaskedItem (GetTargetSim()->GetRenderManager() and the tick read at
+// the call, 0x82AF6730..0x82AF6744), and the native hash is read through GetNativeHash() with no null guard on its users.
 // ---------------------------------------------------------------------------
-void AptCIH::SetMask(AptCIH* pMaskSlave)
+void AptCIH::SetMask(AptCIH* pMask)
 {
     // Only a defined character-instance-handle (or the CIHNone placeholder) is a
-    // legal mask slave; anything else -> no-op.
-    const bool bSlaveIsCIH =
-        (pMaskSlave->getVtblIndex() == AptVFT_CharacterInstHandle && pMaskSlave->getIsDefined()) ||
-        pMaskSlave->getVtblIndex() == AptVFT_CIHNone;
-    if (!bSlaveIsCIH)
+    // legal mask slave; anything else -> no-op (ARTIST 0x82AF6664..0x82AF6694).
+    if (!pMask->isCIH())
         return;
 
-    AptRenderTreeManager* pManager = AptCurrentRenderTreeManager();
-    const int nTick = gnCurrUpdateTick;
-    const EAStringC strMaskSlave("#!MASKSLAVE!#");
-    const EAStringC strMaskMaster("#!MASKMASTER!#");
-
     // (1) If THIS master already carries a mask, tear that prior wiring down.
-    AptRenderItem* pMasterRenderItem = mpCharacterInst->mpRenderItem;
-    if (pMasterRenderItem->GetHasMask() && pMasterRenderItem->GetMask())
+    if (HasMask())
     {
-        if (AptCIH* pCurrentSlave = GetMask())
+        if (HasMask())
         {
-            pCurrentSlave->mpCharacterInst->GetRenderItemWritable()->SetIsMask(false, 0);
-            pCurrentSlave->SetGeneralizedProcessDirtyState(false);
-            if (pManager)
-                pManager->Update_ItemSetMaskState(pMaskSlave, nTick, false);
-            if (AptNativeHash* pSlaveHash = pCurrentSlave->GetNativeHash())
-                pSlaveHash->Unset(strMaskSlave);
+            AptCIH* pMyMask = GetMask();
+            if (pMyMask != NULL)
+            {
+                pMyMask->mpCharacterInst->GetRenderItemWritable()->SetIsMask(false, NULL);
+                pMyMask->SetGeneralizedProcessDirtyState(false);
+                AptCharacterInst::SetMaskedItem(pMask, false);
+                const EAStringC hashKey("#!MASKSLAVE!#");
+                AptNativeHash* pHash = pMyMask->GetNativeHash();
+                pHash->Unset(hashKey);
+            }
         }
+
         if (ContainsNativeHashVirtual())
         {
-            if (AptNativeHash* pMasterHash = GetNativeHash())
-                pMasterHash->Unset(strMaskMaster);
+            const EAStringC hashKey("#!MASKMASTER!#");
+            AptNativeHash* pHash = GetNativeHash();
+            pHash->Unset(hashKey);
         }
     }
 
-    // (2) If the requested slave is ALREADY a mask (for another master), unhook it.
-    AptCharacterInst* pSlaveCharInst = pMaskSlave->mpCharacterInst;
-    if (pSlaveCharInst->mpRenderItem->GetIsMask())
+    if (pMask->isCIH())
     {
-        pSlaveCharInst->GetRenderItemWritable()->SetIsMask(false, 0);
-        pMaskSlave->SetGeneralizedProcessDirtyState(false);
-        if (pManager)
-            pManager->Update_ItemSetMaskState(pMaskSlave, nTick, false);
+        // (2) If the requested slave is ALREADY a mask (for another master), unhook it.
+        if (pMask->IsMask())
+        {
+            pMask->mpCharacterInst->GetRenderItemWritable()->SetIsMask(false, NULL);
+            pMask->SetGeneralizedProcessDirtyState(false);
+            AptCharacterInst::SetMaskedItem(pMask, false);
+            const EAStringC hashKey("#!MASKSLAVE!#");
+            AptNativeHash* pHash = pMask->GetNativeHash();
+            AptValue* pMaskedItem = pHash->Lookup(hashKey);
 
-        AptNativeHash* pSlaveHash = pMaskSlave->GetNativeHash();
-        AptCIH* pOldMaster = pSlaveHash
-            ? static_cast<AptCIH*>(pSlaveHash->Lookup(strMaskSlave))
-            : 0;
+            static_cast<AptCIH*>(pMaskedItem)->mpCharacterInst->GetRenderItemWritable()->SetHasMask(false, NULL);
 
-        pOldMaster->mpCharacterInst->GetRenderItemWritable()->SetHasMask(false, 0);
-        if (AptNativeHash* pOldMasterHash = pOldMaster->GetNativeHash())
-            pOldMasterHash->Unset(strMaskMaster);
-        if (pSlaveHash)
-            pSlaveHash->Unset(strMaskSlave);
+            const EAStringC hashKey2("#!MASKMASTER!#");
+            AptNativeHash* pHash2 = static_cast<AptCIH*>(pMaskedItem)->GetNativeHash();
+            pHash2->Unset(hashKey2);
+            pHash->Unset(hashKey);
+        }
+
+        // (3) Build the slave's world mask matrix from the master's parent chain.
+        AptMatrix maskMatrix = gAptIdentityMatrix;
+        for (AptCIH* pAncestor = mpDisplayListParent; pAncestor;
+             pAncestor = pAncestor->mpDisplayListParent)
+        {
+            AptRenderingContext::multMatrix(&maskMatrix, pAncestor->GetPositionMatrixConst(), &maskMatrix);
+        }
+
+        // (4) Install the slave as a mask + cross-link master<->slave.
+        pMask->mpCharacterInst->GetRenderItemWritable()->SetIsMask(true, &maskMatrix);
+        pMask->SetGeneralizedProcessDirtyState(true);
+        AptCharacterInst::SetMaskedItem(pMask, true);
+
+        const EAStringC hashKey("#!MASKSLAVE!#");
+        AptNativeHash* pHash = pMask->GetNativeHash();
+        pHash->Set(hashKey, this);
+
+        if (ContainsNativeHashVirtual())
+        {
+            const EAStringC hashKey2("#!MASKMASTER!#");
+            pHash = GetNativeHash();
+            pHash->Set(hashKey2, pMask);
+        }
+        SetHasMask(true, pMask->mpCharacterInst->GetRenderItemWritable());
     }
-
-    // (3) Build the slave's world mask matrix from the master's parent chain.
-    AptMatrix maskMatrix = gAptIdentityMatrix;
-    for (AptCIH* pAncestor = mpDisplayListParent; pAncestor;
-         pAncestor = pAncestor->mpDisplayListParent)
+    else
     {
-        const AptMatrix* pPos = pAncestor->mpCharacterInst->mpRenderItem->mpPositionMatrix;
-        if (!pPos)
-            pPos = &gAptIdentityMatrix;
-        AptRenderingContext::multMatrix(&maskMatrix, pPos, &maskMatrix);
+        SetHasMask(false, NULL);
     }
-
-    // (4) Install the slave as a mask + cross-link master<->slave.
-    pSlaveCharInst->GetRenderItemWritable()->SetIsMask(true, &maskMatrix);
-    pMaskSlave->SetGeneralizedProcessDirtyState(true);
-    if (pManager)
-        pManager->Update_ItemSetMaskState(pMaskSlave, nTick, true);
-
-    if (AptNativeHash* pSlaveHash = pMaskSlave->GetNativeHash())
-        pSlaveHash->Set(strMaskSlave, this);
-    if (ContainsNativeHashVirtual())
-    {
-        if (AptNativeHash* pMasterHash = GetNativeHash())
-            pMasterHash->Set(strMaskMaster, pMaskSlave);
-    }
-
-    AptRenderItem* pSlaveRenderItem = pSlaveCharInst->GetRenderItemWritable();
-    mpCharacterInst->GetRenderItemWritable()->SetHasMask(true, pSlaveRenderItem);
 }
 
 // ===========================================================================

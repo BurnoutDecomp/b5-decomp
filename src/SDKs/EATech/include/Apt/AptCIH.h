@@ -242,8 +242,8 @@ struct AptCIH : public AptValueGC
     // child display list for a fresh replacement (sprite-base containers only): the
     // replacement inherits the zombie's instance name + render-item visual state, the
     // zombie is queued for delayed release, and the replacement takes its slot.
-    // Returns the inserted node (or `this` when this container has no child list).
-    AptCIH* ReplaceZombieChild(AptCIH* pNewChild, AptCIH* pZombie);
+    // No result (ARTIST 0x82AFE098; the reference declares it void, AptCIH.cpp:2707).
+    void ReplaceZombieChild(AptCIH* pNew, AptCIH* pOld);
 
     // InsertChild @0x82B09CA0 -- place pCharacter into this node's child display list
     // (mpCharacterInst->mDisplayList) at nDepth under pName; seeds the placement clip-

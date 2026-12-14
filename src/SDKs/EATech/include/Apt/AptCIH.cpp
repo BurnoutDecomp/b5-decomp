@@ -104,28 +104,37 @@ AptCIH::AptCIH(AptCharacter* pCharacter, AptCIH* pParent)
 
     mpCharacterInst = AptCharacterInst::CreateCharacterInst(pCharacter);
 
-    // Finish exactly as the console ctor (@0x82B00638, tail 0x82B006F0..0x82B00778):
-    // dirty the node keyed on the character type.
-    //   SetDirtyState(bDirty, bDirty)  -- bDirty when the character is a sprite(5) /
-    //     button(4) / morph(8) / animation(9) / custom-control(16), or is null. Both
+    // Finish exactly as the console ctor (@0x82B00638, tail 0x82B006F0..0x82B00778; the character's type is read at
+    // each test, as the reference reads pCharacter->eType, AptCIH.cpp:2212): dirty the node keyed on the character type.
+    //   SetDirtyState(true, true)  -- when the character is a sprite(5) /
+    //     button(4) / morph(8) / animation(9) / custom-control(16), or is null, else (false, false). Both
     //     the dirty and propagate args carry the SAME value (asm sets r4==r5). This
     //     sets the tick-dirty bit and pushes it up the display-list parent chain, so
     //     a freshly-placed sprite/animation child is BORN dirty and ticks on its own
     //     placement frame (SetDirtyState's internal shape/text/None gate still applies).
-    //   SetGeneralizedProcessDirtyState(bGenDirty) -- bGenDirty when the character is a
+    //   SetGeneralizedProcessDirtyState(true / false) -- true when the character is a
     //     text(2) / button(4) / sprite(5); sets the self bit and propagates the subtree bit up.
     // This is the real mechanism that composes nested content -- NOT a later render-tree
     // propagation pass. (Replaces the deferred hard-set stand-in, which both hard-set
     // the self bit unconditionally and omitted the tick-dirty bit fresh children need.)
-    const int32_t nCharType = pCharacter ? pCharacter->mnType : -1;
-    const bool bDirty = (pCharacter == 0) ||
-        nCharType == 5 || nCharType == 4 || nCharType == 8 ||
-        nCharType == 9 || nCharType == 16;
-    SetDirtyState(bDirty, bDirty);
+    if (pCharacter == 0 || pCharacter->mnType == 5 || pCharacter->mnType == 4 || pCharacter->mnType == 8 ||
+        pCharacter->mnType == 9 || pCharacter->mnType == 16)
+    {
+        SetDirtyState(true, true);      // These objects should be dirty since they contain display lists
+    }
+    else
+    {
+        SetDirtyState(false, false);    // These are leaf nodes and do not need to be ticked
+    }
 
-    const bool bGenDirty = (pCharacter != 0) &&
-        (nCharType == 2 || nCharType == 4 || nCharType == 5);
-    SetGeneralizedProcessDirtyState(bGenDirty);
+    if (pCharacter != 0 && (pCharacter->mnType == 2 || pCharacter->mnType == 4 || pCharacter->mnType == 5))
+    {
+        SetGeneralizedProcessDirtyState(true);
+    }
+    else
+    {
+        SetGeneralizedProcessDirtyState(false);
+    }
 }
 
 // dtor @0x804E68 -- free the lazily-allocated asset string; mInstanceName is
