@@ -172,7 +172,7 @@ u32 NetConnX360Locale(const GET_USER_INFO_RESPONSE* pInfo)
 
 extern "C" s32 NetConnStatus(s32 iKind, s32 iData, void* pBuffer, s32 iBufSize)
 {
-    NetConnX360State* pState = gNetConnX360;
+    NetConnX360State* pState = _NetConn_pRef;
     if (iKind == 0x6f70656e) return pState != 0;
     if (pState == 0)
     {

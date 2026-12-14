@@ -187,7 +187,7 @@ void NetConnX360Idle(void* pContext, u32 uTick)
 
 extern "C" s32 NetConnQuery(const char* pName, const void* pXuid)
 {
-    NetConnX360State* pState = gNetConnX360;
+    NetConnX360State* pState = _NetConn_pRef;
     NetConnX360Idle(pState, NetTick());
     if (pName != 0)
     {
@@ -203,7 +203,7 @@ extern "C" s32 NetConnQuery(const char* pName, const void* pXuid)
 
 extern "C" s32 NetConnConnect(const NetConfigRecT* /*pConfig*/, const char* pOption)
 {
-    NetConnX360State* pState = gNetConnX360;
+    NetConnX360State* pState = _NetConn_pRef;
     pState->iConnectionStatus = 0;
     pState->bQosRequested = 1;
     pState->iUpstream = pState->iRtt - 1;
@@ -225,7 +225,7 @@ extern "C" s32 NetConnConnect(const NetConfigRecT* /*pConfig*/, const char* pOpt
 
 extern "C" s32 NetConnDisconnect(void)
 {
-    NetConnX360State* pState = gNetConnX360;
+    NetConnX360State* pState = _NetConn_pRef;
     if (pState->pQos != 0)
     {
         XNetQosRelease(pState->pQos);
@@ -251,8 +251,8 @@ extern "C" s32 NetConnDisconnect(void)
 
 extern "C" s32 NetConnControl(s32 iControl, s32 iValue, s32 /*iValue2*/, void* pValue, void* pValue2)
 {
-    NetConnX360State* pState = gNetConnX360;
-    if (gNetConnX360 == NULL)
+    NetConnX360State* pState = _NetConn_pRef;
+    if (_NetConn_pRef == NULL)
     {
         NetPrintfCode("netconnxenon: warning - calling NetConnControl() while module is not initialized\n");
         return -1;

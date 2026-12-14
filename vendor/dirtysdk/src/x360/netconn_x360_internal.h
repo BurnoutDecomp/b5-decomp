@@ -103,7 +103,9 @@ typedef char NetConnX360LockOffset[(offsetof(NetConnX360State,CloseLock)==0x1340
 typedef char NetConnX360DeferredOffset[(offsetof(NetConnX360State,hDeferredClose)==0x13424)?1:-1];
 typedef char NetConnX360StateSize[(sizeof(NetConnX360State)==0x13430)?1:-1];
 
-extern NetConnX360State* gNetConnX360;
+// DWARF netconnps3.c:244 `NetConnRefT * _NetConn_pRef;` (no extern: internal linkage). The X360 platform file is
+// one translation unit in ARTIST (netconn_x360_unity.cpp), so the pointer is a file-static there.
+static NetConnX360State* _NetConn_pRef;
 
 // Internal fragments of the original singleton. The public owner must initialize
 // listener, lock, worker and deferred-handle sentinel and call the refresh from idle.

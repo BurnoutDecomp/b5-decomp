@@ -14,14 +14,12 @@ extern "C" u32 NetTick(void);
 extern "C" const char* DirtyErrGetName(u32 uError);
 extern "C" void NetConnIdleShutdown(void);
 
-NetConnX360State* gNetConnX360 = 0;
-
 extern "C" s32 NetConnStartup(const char* pParams)
 {
     s32 iSyslink = 0;
     s32 iInsecure = 0;
     u8 uMaxKey = 4;
-    NetConnX360State* pOldState = gNetConnX360;
+    NetConnX360State* pOldState = _NetConn_pRef;
     s32 iMemGroup = DirtyMemGroupQuery();
     if (pParams == 0)
     {
@@ -103,34 +101,34 @@ extern "C" s32 NetConnStartup(const char* pParams)
     pState->iFriendRefreshPeriod = 1000;
     pState->uFriendRefreshTick = NetTick();
     u32 uOwner = GetCurrentThreadId();
-    gNetConnX360 = pState;
+    _NetConn_pRef = pState;
     pState->uOwnerThreadId = uOwner;
     return 0;
 }
 
 extern "C" s32 NetConnShutdown(u32 uShutdownFlags)
 {
-    if (gNetConnX360 == 0)
+    if (_NetConn_pRef == 0)
     {
         return -1;
     }
     NetPrintfCode("Alex: Telling thread to shutdown\n");
-    RtlEnterCriticalSection(&gNetConnX360->CloseLock);
-    gNetConnX360->iCloseThreadStop = 1;
-    RtlLeaveCriticalSection(&gNetConnX360->CloseLock);
+    RtlEnterCriticalSection(&_NetConn_pRef->CloseLock);
+    _NetConn_pRef->iCloseThreadStop = 1;
+    RtlLeaveCriticalSection(&_NetConn_pRef->CloseLock);
     s32 iStop;
     do
     {
         Sleep(5);
-        RtlEnterCriticalSection(&gNetConnX360->CloseLock);
-        iStop = gNetConnX360->iCloseThreadStop;
-        RtlLeaveCriticalSection(&gNetConnX360->CloseLock);
+        RtlEnterCriticalSection(&_NetConn_pRef->CloseLock);
+        iStop = _NetConn_pRef->iCloseThreadStop;
+        RtlLeaveCriticalSection(&_NetConn_pRef->CloseLock);
     }
     while (iStop != 0);
-    gNetConnX360->hCloseThread = INVALID_HANDLE_VALUE;
-    gNetConnX360->uCloseThreadId = 0;
-    CloseHandle(gNetConnX360->hNotify);
-    NetConnIdleDel(NetConnX360Idle, gNetConnX360);
+    _NetConn_pRef->hCloseThread = INVALID_HANDLE_VALUE;
+    _NetConn_pRef->uCloseThreadId = 0;
+    CloseHandle(_NetConn_pRef->hNotify);
+    NetConnIdleDel(NetConnX360Idle, _NetConn_pRef);
     NetConnIdleShutdown();
     if ((uShutdownFlags & 2) == 0)
     {
@@ -139,8 +137,8 @@ extern "C" s32 NetConnShutdown(u32 uShutdownFlags)
         XNetCleanup();
         SocketDestroy(0);
     }
-    DirtyMemFree(gNetConnX360, 0x6e636f6e, gNetConnX360->iMemGroup);
-    gNetConnX360 = 0;
+    DirtyMemFree(_NetConn_pRef, 0x6e636f6e, _NetConn_pRef->iMemGroup);
+    _NetConn_pRef = 0;
     return 0;
 }
 
