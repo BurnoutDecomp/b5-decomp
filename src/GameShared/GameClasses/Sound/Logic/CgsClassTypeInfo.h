@@ -40,7 +40,9 @@ struct ClassTypeInfo
     {
     }
 
-    T* CreateObject(u32 au32Param) { return createObject ? createObject(au32Param) : 0; }
+    // DWARF CgsEffectBase.h:313 family: T* CreateObject(unsigned). ARTIST StateManager::CreateEffectObject 0x826A5550 calls the hook
+    // (+0xC) with no null test; the caller has already established the descriptor.
+    T* CreateObject(u32 au32Param) { return createObject(au32Param); }
 
     s32               ObjectID;     // :316
     const char*       typeName;     // :317

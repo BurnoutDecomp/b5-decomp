@@ -48,7 +48,7 @@ namespace Logic
 // the build) every slot is null and CreateStateMan's scan finds no match -> returns
 // null, exactly the safe no-op the boot orchestration relies on.
 // ---------------------------------------------------------------------------
-static ClassTypeInfo<StateManager>* gapClassTypeInfoArray[StateManager::KU_SIZEOF_CLASS_ARRAY] = { 0 };
+ClassTypeInfo<StateManager>* StateManager::ClassTypeInfoArray[StateManager::KU_SIZEOF_CLASS_ARRAY] = { 0 };
 
 // ARTIST 0x82F2FAA0; the CRT thunk registers this same descriptor.
 ClassTypeInfo<StateManager> StateManager::sTypeInfo(-1, "StateManager", 0, 0);
@@ -304,151 +304,183 @@ State* StateManager::GetStateObj(void* apvAttachment) const
 
 State* StateManager::CreateState(s32 liStateType)
 {
-    ClassTypeInfo<State>* lpMatch = 0;
-    for (u32 luSlot = 0; luSlot < State::KU_SIZEOF_CLASS_ARRAY; ++luSlot)
+    // DWARF locals FoundStateInfo (CgsStateManager.cpp:324), liIndex (:327), CurStateInfo (:331), BaseStateInfo (:353),
+    // lStrStream (:374), NewStateObj (:378) and CurStateObj (:391). ARTIST 0x826A5920 walks the registry to its first empty
+    // slot, keeps the best match, and when none is found streams the failure (0x826A59FC) and returns 0 straight after the
+    // loop; otherwise it creates the state with no null test of the new object and links it at the tail of the manager's list.
+    ClassTypeInfo<State>* FoundStateInfo = 0;
+    for (s32 liIndex = 0; liIndex < State::KU_SIZEOF_CLASS_ARRAY; ++liIndex)
     {
-        ClassTypeInfo<State>* lpDescriptor = State::GetRegisteredTypeInfo(luSlot);
-        if (!lpDescriptor)
+        ClassTypeInfo<State>* CurStateInfo = State::ClassTypeInfoArray[liIndex];
+        if (CurStateInfo == 0)
             break;
         // PPC @ 0x826A595C loads the descriptor's leading halfword and keeps
         // its low byte.  ObjectID is a native u32, so that is bits 16..23 of
         // the numeric value (for example StreamingState == 0x00060000 -> 6).
-        const s32 liDescriptorState = (lpDescriptor->ObjectID >> 16) & 0xFF;
-        if (!IsStateAlias(liDescriptorState))
-            continue;
-        // PPC @ 0x826A5984..0x826A5994: `lhz r10,0(desc) ; lwz r11,0x14(this) ;
-        // clrlwi r10,r10,24 ; cmpw r10,r11` -- the EXACT-state test compares the same
-        // state byte (bits 16..23) against meMapState, NOT the whole ObjectID. With
-        // the whole-ObjectID compare an ALIASED descriptor scanned earlier (e.g.
-        // PlayerVehicleState 0x10000, an alias for the AI manager) kept the match
-        // over the exact AIVehicleState 0x20000.
-        if (!lpMatch || liDescriptorState == meMapState)
-            lpMatch = lpDescriptor;
-        if ((lpDescriptor->ObjectID & 0xFFFF) == liStateType)
+        if (IsStateAlias((CurStateInfo->ObjectID >> 16) & 0xFF))
         {
-            if (!lpMatch || (lpMatch->ObjectID & 0xFFFF) != liStateType)
-                lpMatch = lpDescriptor;
-            else
+            // PPC @ 0x826A5984..0x826A5994: `lhz r10,0(desc) ; lwz r11,0x14(this) ;
+            // clrlwi r10,r10,24 ; cmpw r10,r11` -- the EXACT-state test compares the same
+            // state byte (bits 16..23) against meMapState, NOT the whole ObjectID.
+            if (FoundStateInfo == 0 || ((CurStateInfo->ObjectID >> 16) & 0xFF) == meMapState)
+                FoundStateInfo = CurStateInfo;
+            if ((CurStateInfo->ObjectID & 0xFFFF) == liStateType)
             {
-                for (ClassTypeInfo<State>* lpBase = lpDescriptor->baseTypeInfo;
-                     lpBase; lpBase = lpBase->baseTypeInfo)
+                if ((FoundStateInfo->ObjectID & 0xFFFF) != liStateType)
                 {
-                    if (lpBase == lpMatch)
+                    FoundStateInfo = CurStateInfo;
+                }
+                else
+                {
+                    ClassTypeInfo<State>* BaseStateInfo = CurStateInfo->baseTypeInfo;
+                    while (BaseStateInfo != 0)
                     {
-                        lpMatch = lpDescriptor;
-                        break;
+                        if (BaseStateInfo == FoundStateInfo)
+                        {
+                            FoundStateInfo = CurStateInfo;
+                            break;
+                        }
+                        BaseStateInfo = BaseStateInfo->baseTypeInfo;
                     }
                 }
             }
         }
     }
-    CGS_ASSERT_AT(lpMatch != 0, "Failed to find State Object", CGS_ARTIST_CGSSTATEMANAGER_FILE, 374);
-    if (!lpMatch)
+    if (FoundStateInfo == 0)
+    {
+        CGS_FAIL_STREAM_AT("Failed to find State Object. State:" << GetStateType(), CGS_ARTIST_CGSSTATEMANAGER_FILE, 374);
         return 0;
-    State* lpState = lpMatch->CreateObject(0);
-    if (!lpState)
-        return 0;
-    lpState->mpStateManager = this;
-    lpState->miInstNum = miNumStates;
-    lpState->meMapState = meMapState;
-    lpState->miStateInstType = liStateType;
-    lpState->mpLogicModule = GetLogicModule();
+    }
+    State* NewStateObj = FoundStateInfo->CreateObject(0);
+    NewStateObj->mpStateManager = this;
+    NewStateObj->miInstNum = miNumStates;
+    NewStateObj->meMapState = meMapState;
+    NewStateObj->miStateInstType = liStateType;
+    NewStateObj->mpLogicModule = GetLogicModule();
     if (!mpHeadState)
-        mpHeadState = lpState;
+    {
+        mpHeadState = NewStateObj;
+    }
     else
     {
-        State* lpTail = mpHeadState;
-        while (lpTail->mpNextState)
-            lpTail = lpTail->mpNextState;
-        lpState->mpPrevState = lpTail;
-        lpTail->mpNextState = lpState;
+        State* CurStateObj = mpHeadState;
+        while (CurStateObj->mpNextState)
+            CurStateObj = CurStateObj->mpNextState;
+        NewStateObj->mpPrevState = CurStateObj;
+        CurStateObj->mpNextState = NewStateObj;
     }
     ++miNumStates;
-    return lpState;
+    return NewStateObj;
 }
 
 // @ 0x826A5460 (604 B): the registry search is this function's own body; ARTIST calls it out of line
 // from State::NewSFXObj / NewSFXCtrl (0x826C4640) rather than inlining a shared helper.
-EffectBase* StateManager::CreateEffectObject(s32 liInstanceId, s32 liEffectId)
+EffectBase* StateManager::CreateEffectObject(s32 liInstance, s32 liId)
 {
-    ClassTypeInfo<EffectObject>* lpMatch = 0;
-    for (u32 luSlot = 0; luSlot < EffectObject::KU_SIZEOF_CLASS_ARRAY; ++luSlot)
+    // DWARF locals FoundTypeInfo (CgsStateManager.cpp:158), liIndex (:160), CurTypeInfo (:165), BaseClassInfo (:195),
+    // theObject (:217) and lStrStream (:224). ARTIST 0x826A5460 walks the registry to its first empty slot, keeps the best
+    // match (the state's own entry wins over an alias, a derived class over its base) and creates it with no null test of the
+    // new object; the failure block is laid out last (0x826A5584) and returns 0.
+    ClassTypeInfo<EffectObject>* FoundTypeInfo = 0;
+    for (s32 liIndex = 0; liIndex < EffectObject::KU_SIZEOF_CLASS_ARRAY; ++liIndex)
     {
-        ClassTypeInfo<EffectObject>* lpDescriptor = EffectObject::GetRegisteredTypeInfo(luSlot);
-        if (!lpDescriptor)
+        ClassTypeInfo<EffectObject>* CurTypeInfo = EffectObject::ClassTypeInfoArray[liIndex];
+        if (CurTypeInfo == 0)
             break;
-        if (((lpDescriptor->ObjectID >> 4) & 0x7F) != liEffectId)
-            continue;
-        const s32 liDescriptorState = (lpDescriptor->ObjectID >> 16) & 0xFF;
-        if (IsStateAlias(liDescriptorState) && !lpMatch)
-            lpMatch = lpDescriptor;
-        if (liDescriptorState == GetStateType())
+        if (((CurTypeInfo->ObjectID >> 4) & 0x7F) == liId)
         {
-            if (!lpMatch || ((lpMatch->ObjectID >> 16) & 0xFF) != liDescriptorState)
-                lpMatch = lpDescriptor;
-            else
+            if (IsStateAlias((CurTypeInfo->ObjectID >> 16) & 0xFF) && FoundTypeInfo == 0)
+                FoundTypeInfo = CurTypeInfo;
+            if (((CurTypeInfo->ObjectID >> 16) & 0xFF) == GetStateType())
             {
-                for (ClassTypeInfo<EffectObject>* lpBase = lpDescriptor->baseTypeInfo;
-                     lpBase; lpBase = lpBase->baseTypeInfo)
+                if (FoundTypeInfo == 0)
+                    FoundTypeInfo = CurTypeInfo;
+                if (((FoundTypeInfo->ObjectID >> 16) & 0xFF) == GetStateType())
                 {
-                    if (lpBase == lpMatch)
+                    ClassTypeInfo<EffectObject>* BaseClassInfo = CurTypeInfo->baseTypeInfo;
+                    while (BaseClassInfo != 0)
                     {
-                        lpMatch = lpDescriptor;
-                        break;
+                        if (BaseClassInfo == FoundTypeInfo)
+                        {
+                            FoundTypeInfo = CurTypeInfo;
+                            break;
+                        }
+                        BaseClassInfo = BaseClassInfo->baseTypeInfo;
                     }
+                }
+                else
+                {
+                    FoundTypeInfo = CurTypeInfo;
                 }
             }
         }
     }
-    CGS_ASSERT_AT(lpMatch != 0, "Failed to find Effect Object", CGS_ARTIST_CGSSTATEMANAGER_FILE, 224);
-    if (!lpMatch)
-        return 0;
-    EffectObject* lpEffect = lpMatch->CreateObject(0);
-    if (lpEffect)
-        lpEffect->SetId(16 * ((((32 * GetStateType()) | liInstanceId) << 7) | liEffectId));
-    return lpEffect;
+    if (FoundTypeInfo != 0)
+    {
+        EffectBase* theObject = FoundTypeInfo->CreateObject(0);
+        theObject->SetId(((((GetStateType() << 5) | liInstance) << 7) | liId) << 4);
+        return theObject;
+    }
+    else
+    {
+        CGS_FAIL_STREAM_AT("Failed to find Effect Object. State:" << GetStateType() << " Index:" << liId, CGS_ARTIST_CGSSTATEMANAGER_FILE, 224);
+    }
+    return 0;
 }
 
 // @ 0x826A56C0 (604 B): the registry search is this function's own body; ARTIST calls it out of line
 // from State::NewSFXObj / NewSFXCtrl (0x826C4640) rather than inlining a shared helper.
-EffectBase* StateManager::CreateEffectControl(s32 liInstanceId, s32 liEffectId)
+EffectBase* StateManager::CreateEffectControl(s32 liInstance, s32 liId)
 {
-    ClassTypeInfo<EffectControl>* lpMatch = 0;
-    for (u32 luSlot = 0; luSlot < EffectControl::KU_SIZEOF_CLASS_ARRAY; ++luSlot)
+    // DWARF locals FoundTypeInfo (CgsStateManager.cpp:158), liIndex (:160), CurTypeInfo (:165), BaseClassInfo (:195),
+    // theObject (:217) and lStrStream (:306). ARTIST 0x826A56C0 walks the registry to its first empty slot, keeps the best
+    // match (the state's own entry wins over an alias, a derived class over its base) and creates it with no null test of the
+    // new object; the failure block is laid out last (0x826A57E4) and returns 0.
+    ClassTypeInfo<EffectControl>* FoundTypeInfo = 0;
+    for (s32 liIndex = 0; liIndex < EffectControl::KU_SIZEOF_CLASS_ARRAY; ++liIndex)
     {
-        ClassTypeInfo<EffectControl>* lpDescriptor = EffectControl::GetRegisteredTypeInfo(luSlot);
-        if (!lpDescriptor)
+        ClassTypeInfo<EffectControl>* CurTypeInfo = EffectControl::ClassTypeInfoArray[liIndex];
+        if (CurTypeInfo == 0)
             break;
-        if (((lpDescriptor->ObjectID >> 4) & 0x7F) != liEffectId)
-            continue;
-        const s32 liDescriptorState = (lpDescriptor->ObjectID >> 16) & 0xFF;
-        if (IsStateAlias(liDescriptorState) && !lpMatch)
-            lpMatch = lpDescriptor;
-        if (liDescriptorState == GetStateType())
+        if (((CurTypeInfo->ObjectID >> 4) & 0x7F) == liId)
         {
-            if (!lpMatch || ((lpMatch->ObjectID >> 16) & 0xFF) != liDescriptorState)
-                lpMatch = lpDescriptor;
-            else
+            if (IsStateAlias((CurTypeInfo->ObjectID >> 16) & 0xFF) && FoundTypeInfo == 0)
+                FoundTypeInfo = CurTypeInfo;
+            if (((CurTypeInfo->ObjectID >> 16) & 0xFF) == GetStateType())
             {
-                for (ClassTypeInfo<EffectControl>* lpBase = lpDescriptor->baseTypeInfo;
-                     lpBase; lpBase = lpBase->baseTypeInfo)
+                if (FoundTypeInfo == 0)
+                    FoundTypeInfo = CurTypeInfo;
+                if (((FoundTypeInfo->ObjectID >> 16) & 0xFF) == GetStateType())
                 {
-                    if (lpBase == lpMatch)
+                    ClassTypeInfo<EffectControl>* BaseClassInfo = CurTypeInfo->baseTypeInfo;
+                    while (BaseClassInfo != 0)
                     {
-                        lpMatch = lpDescriptor;
-                        break;
+                        if (BaseClassInfo == FoundTypeInfo)
+                        {
+                            FoundTypeInfo = CurTypeInfo;
+                            break;
+                        }
+                        BaseClassInfo = BaseClassInfo->baseTypeInfo;
                     }
+                }
+                else
+                {
+                    FoundTypeInfo = CurTypeInfo;
                 }
             }
         }
     }
-    CGS_ASSERT_AT(lpMatch != 0, "Failed to find Effect Object", CGS_ARTIST_CGSSTATEMANAGER_FILE, 306);
-    if (!lpMatch)
-        return 0;
-    EffectControl* lpEffect = lpMatch->CreateObject(0);
-    if (lpEffect)
-        lpEffect->SetId(16 * ((((32 * GetStateType()) | liInstanceId) << 7) | liEffectId));
-    return lpEffect;
+    if (FoundTypeInfo != 0)
+    {
+        EffectBase* theObject = FoundTypeInfo->CreateObject(0);
+        theObject->SetId(((((GetStateType() << 5) | liInstance) << 7) | liId) << 4);
+        return theObject;
+    }
+    else
+    {
+        CGS_FAIL_STREAM_AT("Failed to find Effect Control. State:" << GetStateType() << " Index:" << liId, CGS_ARTIST_CGSSTATEMANAGER_FILE, 306);
+    }
+    return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -484,7 +516,7 @@ EffectBase* StateManager::CreateEffectControl(s32 liInstanceId, s32 liEffectId)
 //   }
 //   return result;
 //
-// The registry (gapClassTypeInfoArray) is the single shared file-scope array above
+// The registry (ClassTypeInfoArray) is the single shared file-scope array above
 // (X360 dword_82FFBC58). The descriptor's first member is ObjectID, so the X360's
 // `*v4` (== v10, stored to +0x14) is descriptor->ObjectID, matched against the index.
 // meMapState (+0x14) and mpLogicModule (+0x2C) are reached BY NAME on the new manager
@@ -503,47 +535,36 @@ EffectBase* StateManager::CreateEffectControl(s32 liInstanceId, s32 liEffectId)
 // leaf's CreateObject FLAG). The factory dispatch itself is faithful; the allocation
 // flavour the descriptor's hook uses is the leaf's concern.
 // ---------------------------------------------------------------------------
-StateManager* StateManager::CreateStateMan(u32 liStateManId, Module* apModule)
+StateManager* StateManager::CreateStateMan(s32 leState, Module* lpModule)
 {
-    ClassTypeInfo<StateManager>* lpMatch = 0;
-
-    // Scan the shared registry for the descriptor whose ObjectID == liStateManId.
-    // The X360 stops at the first null slot (the registry is densely packed from the
-    // front by AddToClassTypeInfoArray) and never reads past KU_SIZEOF_CLASS_ARRAY.
-    for (u32 luSlot = 0; luSlot < KU_SIZEOF_CLASS_ARRAY; ++luSlot)
+    // DWARF locals FoundStateInfo (CgsStateManager.cpp:419), liIndex (:421), CurStateInfo (:426), lStrStream (:436) and
+    // NewStateManObj (:444). ARTIST 0x826A5B60 walks the registry to its first empty slot, remembers the descriptor whose id is
+    // leState (a second one streams "There are two StateManagers registered to the same ID." and is ignored), creates the
+    // manager through it with no null test, stamps the module (+0x2C) and the descriptor id (SetStateType) and returns it.
+    ClassTypeInfo<StateManager>* FoundStateInfo = 0;
+    for (s32 liIndex = 0; liIndex < KU_SIZEOF_CLASS_ARRAY && ClassTypeInfoArray[liIndex] != 0; ++liIndex)
     {
-        ClassTypeInfo<StateManager>* lpDescriptor = gapClassTypeInfoArray[luSlot];
-        if (lpDescriptor == 0)
+        ClassTypeInfo<StateManager>* CurStateInfo = ClassTypeInfoArray[liIndex];
+        if (CurStateInfo->ObjectID == leState)
         {
-            break;
-        }
-        if (static_cast<u32>(lpDescriptor->ObjectID) == liStateManId)
-        {
-            // A second match for the same id is the "two StateManagers registered to
-            // the same ID" programmer error the X360 asserts (CgsStateManager.cpp:436).
-            CGS_ASSERT_STREAM_AT(lpMatch == 0,
-                "There are two StateManagers registered to the same ID.", CGS_ARTIST_CGSSTATEMANAGER_FILE, 436);
-            if (lpMatch == 0)
+            if (FoundStateInfo == 0)
             {
-                lpMatch = lpDescriptor;
+                FoundStateInfo = CurStateInfo;
+            }
+            else
+            {
+                CGS_FAIL_STREAM_AT("There are two StateManagers registered to the same ID.", CGS_ARTIST_CGSSTATEMANAGER_FILE, 436);
             }
         }
     }
-
-    if (lpMatch == 0)
+    StateManager* NewStateManObj = 0;
+    if (FoundStateInfo != 0)
     {
-        return 0;   // no descriptor for this id -> null (the caller guards `if (result)`)
+        NewStateManObj = FoundStateInfo->CreateObject(0);
+        NewStateManObj->mpLogicModule = lpModule;
+        NewStateManObj->SetStateType(FoundStateInfo->ObjectID);
     }
-
-    // Construct the leaf via its registered factory hook, then stamp the two fields the
-    // X360 sets on the fresh manager.
-    StateManager* lpManager = lpMatch->createObject(0);
-    if (lpManager != 0)
-    {
-        lpManager->mpLogicModule = apModule;          // +0x2C (X360 *(result+44) = a2)
-        lpManager->meMapState    = lpMatch->ObjectID; // +0x14 (X360 *(result+20) = descriptor->ObjectID)
-    }
-    return lpManager;
+    return NewStateManObj;
 }
 
 // ---------------------------------------------------------------------------
@@ -566,9 +587,9 @@ ClassTypeInfo<StateManager>* StateManager::AddToClassTypeInfoArray(ClassTypeInfo
     u32 lu32Index = 0;
     for (lu32Index = 0; lu32Index < KU_SIZEOF_CLASS_ARRAY; ++lu32Index)
     {
-        if (gapClassTypeInfoArray[lu32Index] == 0)
+        if (ClassTypeInfoArray[lu32Index] == 0)
         {
-            gapClassTypeInfoArray[lu32Index] = apTypeInfo;
+            ClassTypeInfoArray[lu32Index] = apTypeInfo;
             return apTypeInfo;
         }
     }

@@ -264,7 +264,9 @@ struct EffectControl : public EffectBase
 
     static const u16 KU_SIZEOF_CLASS_ARRAY = 64; // CgsEffectBase.h:765 (DWARF)
 
-    static ClassTypeInfo<EffectControl>* GetRegisteredTypeInfo(u32 auIndex);
+    // DWARF CgsEffectBase.cpp:47 xtern ClassTypeInfo<EffectControl> *[64] ClassTypeInfoArray (static member): the registry
+    // StateManager::CreateEffectControl walks to its first empty slot (ARTIST 0x82FFBB10..).
+    static ClassTypeInfo<EffectControl>* ClassTypeInfoArray[KU_SIZEOF_CLASS_ARRAY];
 };
 
 // CgsEffectBase.h:772 (DWARF): EffectObject : public EffectBase.
@@ -282,7 +284,9 @@ struct EffectObject : public EffectBase
 
     static const u16 KU_SIZEOF_CLASS_ARRAY = 64; // CgsEffectBase.h:774 (DWARF)
 
-    static ClassTypeInfo<EffectObject>* GetRegisteredTypeInfo(u32 auIndex);
+    // DWARF CgsEffectBase.cpp:45 xtern ClassTypeInfo<EffectObject> *[64] ClassTypeInfoArray (static member): the registry
+    // StateManager::CreateEffectObject walks to its first empty slot (ARTIST 0x82FFBA10..).
+    static ClassTypeInfo<EffectObject>* ClassTypeInfoArray[KU_SIZEOF_CLASS_ARRAY];
 };
 
 } // namespace Logic

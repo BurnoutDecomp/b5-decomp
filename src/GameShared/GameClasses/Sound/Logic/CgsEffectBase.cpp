@@ -33,8 +33,8 @@ namespace CgsSound
 namespace Logic
 {
 
-static ClassTypeInfo<EffectControl>* gapEffectControlTypeInfo[EffectControl::KU_SIZEOF_CLASS_ARRAY] = { 0 };
-static ClassTypeInfo<EffectObject>*  gapEffectObjectTypeInfo[EffectObject::KU_SIZEOF_CLASS_ARRAY] = { 0 };
+ClassTypeInfo<EffectControl>* EffectControl::ClassTypeInfoArray[EffectControl::KU_SIZEOF_CLASS_ARRAY] = { 0 };
+ClassTypeInfo<EffectObject>* EffectObject::ClassTypeInfoArray[EffectObject::KU_SIZEOF_CLASS_ARRAY] = { 0 };
 
 
 // ---------------------------------------------------------------------------
@@ -108,14 +108,14 @@ void ClassTypeInfo<EffectControl>::AddToClassTypeInfoArray()
     u16 lCnt;
     for (lCnt = 0; lCnt < EffectControl::KU_SIZEOF_CLASS_ARRAY; ++lCnt)
     {
-        if (!gapEffectControlTypeInfo[lCnt])
+        if (!EffectControl::ClassTypeInfoArray[lCnt])
         {
-            gapEffectControlTypeInfo[lCnt] = this;
+            EffectControl::ClassTypeInfoArray[lCnt] = this;
             return;
         }
     }
 
-    CGS_ASSERT_STREAM_AT(lCnt < sizeof(gapEffectControlTypeInfo),
+    CGS_ASSERT_STREAM_AT(lCnt < sizeof(EffectControl::ClassTypeInfoArray),
         "Too Many Class registations. Increase KU_SIZEOF_CLASS_ARRAY",
         "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsEffectBase.h", 363);
 }
@@ -133,11 +133,6 @@ const char* EffectControl::GetTypeName() const
     return sTypeInfo.typeName; // ARTIST 0x8268CEB8
 }
 
-ClassTypeInfo<EffectControl>* EffectControl::GetRegisteredTypeInfo(u32 auIndex)
-{
-    return auIndex < KU_SIZEOF_CLASS_ARRAY ? gapEffectControlTypeInfo[auIndex] : 0;
-}
-
 // ---------------------------------------------------------------------------
 // EffectObject::GetTypeName()  @ 0x8268CE98  -> "EffectObject"
 // ---------------------------------------------------------------------------
@@ -152,14 +147,14 @@ void ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray()
     u16 lCnt;
     for (lCnt = 0; lCnt < EffectObject::KU_SIZEOF_CLASS_ARRAY; ++lCnt)
     {
-        if (!gapEffectObjectTypeInfo[lCnt])
+        if (!EffectObject::ClassTypeInfoArray[lCnt])
         {
-            gapEffectObjectTypeInfo[lCnt] = this;
+            EffectObject::ClassTypeInfoArray[lCnt] = this;
             return;
         }
     }
 
-    CGS_ASSERT_STREAM_AT(lCnt < sizeof(gapEffectObjectTypeInfo),
+    CGS_ASSERT_STREAM_AT(lCnt < sizeof(EffectObject::ClassTypeInfoArray),
         "Too Many Class registations. Increase KU_SIZEOF_CLASS_ARRAY",
         "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsEffectBase.h", 363);
 }
@@ -175,11 +170,6 @@ ClassTypeInfo<EffectObject>* EffectObject::GetStaticTypeInfo()
 const char* EffectObject::GetTypeName() const
 {
     return sTypeInfo.typeName; // ARTIST 0x8268CE98
-}
-
-ClassTypeInfo<EffectObject>* EffectObject::GetRegisteredTypeInfo(u32 auIndex)
-{
-    return auIndex < KU_SIZEOF_CLASS_ARRAY ? gapEffectObjectTypeInfo[auIndex] : 0;
 }
 
 } // namespace Logic

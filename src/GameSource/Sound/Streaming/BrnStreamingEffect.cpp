@@ -305,15 +305,15 @@ bool StreamingEffect::Detach()
     }
 }
 
-void StreamingEffect::Notify(const CgsSound::Io::MessageHeader* apkMessage)
+void StreamingEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
 {
-    CGS_ASSERT_AT(apkMessage != 0, "lpMessageHeader", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 240);
-    if (!apkMessage)
-        return;
-    CGS_ASSERT_AT(apkMessage->GetEventId() == 16,
+    // No null guard after the first assert: ARTIST 0x82683AF8 reads the header straight away (DWARF
+    // BrnStreamingEffect.cpp:240..:243: the two asserts, then lpMessage).
+    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 240);
+    CGS_ASSERT_AT(lpMessageHeader->GetEventId() == 16,
                "lpMessageHeader->GetEventId() == E_SOUNDMESSAGE_QUEUE_ELEMENT", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 241);
     const CgsSound::Io::Message<CgsSound::Io::QueueElement>* lpMessage =
-        static_cast<const CgsSound::Io::Message<CgsSound::Io::QueueElement>*>(apkMessage);
+        static_cast<const CgsSound::Io::Message<CgsSound::Io::QueueElement>*>(lpMessageHeader);
     if (lpMessage->mData == mVoiceId)
         mbBufferReleased = true;
 }

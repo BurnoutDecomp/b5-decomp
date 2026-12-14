@@ -1,6 +1,8 @@
 #include "GameSource/Sound/Module/LogicModule/Brn3DEffectControl.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameShared/GameClasses/Sound/IO/CgsMessage.h"
+#include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
+#include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
 
 // =============================================================================
 // BrnSound::Logic::Brn3DEffectControl — out-of-line bodies.
@@ -68,10 +70,27 @@ bool Brn3DEffectControl::Prepare(CgsSound::Logic::State* apState)
     return true;
 }
 
-void Brn3DEffectControl::UpdateParams(f32 afDeltaTime)
+void Brn3DEffectControl::UpdateParams(f32 lf32TimeStep)
 {
-    CgsSound::Logic::Cgs3dEffectControl::UpdateParams(afDeltaTime);
-    mDrawSphere.mfDurationVisible -= afDeltaTime;
+    CgsSound::Logic::Cgs3dEffectControl::UpdateParams(lf32TimeStep);
+    // DWARF locals lDebugInterface (BrnEffectControl.cpp:115), lDebugRender (:116) and lDrawPos (:119), calls
+    // operator+<VectorAxisY>, Vector3::SetY and DebugManager::ThreadSafeRelease (the DebugInterface release at
+    // 0x826FB798). ARTIST 0x826FB6DC..0x826FB79C: while the sphere is still visible (0xC8 >= 0.0, 0x82001CC0) a sphere
+    // of mfRadius is drawn at the emitter position raised by mfHeightOffset in the colour word 0xFF00FFA0 (as
+    // AIVehicleStateManager's closest-car sphere, ARTIST 0x826CA898), and its debug string, when set, is written at the
+    // same point at scale 16.0 (0x82004000) in white (-1).
+    if (mDrawSphere.mfDurationVisible >= 0.0f)
+    {
+        CgsDev::DebugInterface lDebugInterface;
+        CgsDev::DebugRender& lDebugRender = lDebugInterface.GetRender();
+        rw::math::vpu::Vector3 lDrawPos = mEmitterPosition.GetCurrent();
+        lDrawPos.SetY(lDrawPos.GetY() + mDrawSphere.mfHeightOffset);
+        lDebugRender.DrawSphere(lDrawPos, mDrawSphere.mfRadius, rw::RGBA(0xA0, 0xFF, 0x00, 0xFF));
+        if (mDrawSphere.mpDebugString != 0)
+            // The text scale, 16.0 at 0x82004000.
+            lDebugRender.DrawText(lDrawPos, mDrawSphere.mpDebugString, 16.0f, rw::RGBA(0xFF, 0xFF, 0xFF, 0xFF));
+    }
+    mDrawSphere.mfDurationVisible -= lf32TimeStep;
 }
 
 void Brn3DEffectControl::Notify(const CgsSound::Io::MessageHeader* apMessageHeader)

@@ -7,7 +7,6 @@
 #include "rw/math/vpu/matrix44affine_operation.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #define CGS_ARTIST_CGSHANDLE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsHandle.h"
-#define CGS_ARTIST_FILE_BRNPHYSICSCONTROL_H "..\\..\\..\\GameSource\\Sound/Vehicles/Engines/BrnPhysicsControl.h"
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_3DCARPOSITION_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Brn3dCarPosition.cpp"
 
@@ -127,20 +126,16 @@ bool Car3DControl::Attach()
     return true;
 }
 
-void Car3DControl::UpdateParams(f32 afDeltaTime)
+void Car3DControl::UpdateParams(f32 lf32TimeStep)
 {
-    if (!mpPhysicsControl)
-        return;
-
-    const BrnSound::Vehicles::VehicleData* lpVehiclePhysicsData =
-        mpPhysicsControl->GetRawPhysicsData();
-    CGS_ASSERT_AT(lpVehiclePhysicsData != 0, "mpVehiclePhysicsData", CGS_ARTIST_FILE_BRNPHYSICSCONTROL_H, 475);
-    if (!lpVehiclePhysicsData)
-        return;
-
-    mCarPosition = rw::math::vpu::TransformPoint(
-        lpVehiclePhysicsData->mTransform, GetPositionOffset());
-    BrnSound::Logic::Brn3DEffectControl::UpdateParams(afDeltaTime);
+    // No null tests: ARTIST 0x826FDAA0 reads the physics control and its raw data straight away, with the
+    // header-inline GetRawPhysicsData's own assert (BrnPhysicsControl.h:475) each time it is read (0x826FDAC0
+    // before the transform, 0x826FDB48 after the car position is stored).
+    mCarPosition = rw::math::vpu::TransformPoint(GetPositionOffset(), mpPhysicsControl->GetRawPhysicsData()->mTransform);
+    // DWARF's call list reads GetRawPhysicsData a second time after the transform (the Matrix44Affine copy,
+    // _compile Brn3dCarPosition.cpp:118 `lDp` block); nothing of the result survives in ARTIST, only the assert at 0x826FDB48.
+    mpPhysicsControl->GetRawPhysicsData();
+    BrnSound::Logic::Brn3DEffectControl::UpdateParams(lf32TimeStep);
 }
 
 // ARTIST 0x826858A0: the three-float Vector3 fill (DWARF inlines Vector3::Vector3 here).
@@ -323,4 +318,3 @@ const char* RightSide3dControl::GetTypeName() const
 } // namespace Vehicles
 } // namespace BrnSound
 
-#undef CGS_ARTIST_FILE_BRNPHYSICSCONTROL_H

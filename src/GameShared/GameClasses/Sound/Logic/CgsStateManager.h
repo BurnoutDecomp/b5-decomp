@@ -128,6 +128,9 @@ public:
     // CgsStateManager.h:135 (DWARF). Static class-array capacity (matches the X360
     // scan bound 0x10 in AddToClassTypeInfoArray @ 0x8268DFE8).
     static const u16 KU_SIZEOF_CLASS_ARRAY = 16;
+    // DWARF CgsStateManager.h:99 `extern ClassTypeInfo<StateManager> *[16] ClassTypeInfoArray` (ARTIST 0x82FFBC58): the registry
+    // AddToClassTypeInfoArray fills and CreateStateMan scans.
+    static ClassTypeInfo<StateManager>* ClassTypeInfoArray[KU_SIZEOF_CLASS_ARRAY];
 
     // Number of RegisteredContent slots in the content registry pool. Proven by the
     // ctor (0x826FAA18) seeding a 4-deep free queue (3,2,1,0) + count 4, and by the
@@ -169,6 +172,8 @@ public:
     // The map-state / state-type accessor Environment::AddStateManager reads at +0x14
     // (CgsEnvironment.cpp). Same member IsStateAlias compares against. Modelled by name.
     s32 GetStateType() const { return meMapState; }
+    // DWARF CgsStateManager.h:199 `void SetStateType(int32_t)`: CreateStateMan stamps the descriptor id (ARTIST 0x826A5C6C).
+    void SetStateType(s32 leState) { meMapState = leState; }
 
     // FLAG (additive accessor exposure, 2026-08-25 wave 4): named access for the
     // attested +0x2C read -- EffectBase::Prepare @0x8268CEC8 walks state->mpStateManager
@@ -229,7 +234,7 @@ public:
     // +0x2C (the module back-pointer = apModule) and +0x14 (meMapState = ObjectID).
     // Returns the new StateManager* (or null when no descriptor matches the id).
     // Declared here for home completeness; the body lives in CgsStateManager.cpp.
-    static StateManager* CreateStateMan(u32 liStateManId, Module* apModule);   // DWARF h:238 takes (int32_t, Module *)
+    static StateManager* CreateStateMan(s32 leState, Module* lpModule);   // DWARF h:238 takes (int32_t, Module *)
 
     EffectBase* CreateEffectObject(s32 liInstanceId, s32 liEffectId);
     EffectBase* CreateEffectControl(s32 liInstanceId, s32 liEffectId);

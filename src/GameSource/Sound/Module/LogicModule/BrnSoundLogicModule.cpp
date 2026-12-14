@@ -1592,10 +1592,13 @@ void SoundLogicModule::PreUpdate(Io::LogicPreUpdateOutputBuffer* apLogicPreUpdat
 // is Attrib::DefaultDataArea(0x18).
 const Attrib::RefSpec& SoundLogicModule::GetSampleTags(EeSampleTags leSampleTags) const
 {
+    // DWARF local lGlobalData (BrnSoundLogicModule.cpp:2152): ARTIST forms its address (this + 0x13508, 0x82683918 /
+    // 0x82683920) before the assert and reads the attribute layout pointer through it afterwards (0x82683948).
+    const Attrib::Gen::burnoutglobaldata& lGlobalData = GetGlobalData();
     CGS_ASSERT_AT(leSampleTags < AttribSys::Enums::eSampleTags::SampleTagCount,
                   "leSampleTags < AttribSys::Enums::eSampleTags::SampleTagCount",
                   CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2263);
-    return GetGlobalData().SampleTags(leSampleTags);
+    return lGlobalData.SampleTags(leSampleTags);
 }
 
 } // namespace Module

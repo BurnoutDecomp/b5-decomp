@@ -30,7 +30,7 @@ namespace CgsSound
 namespace Logic
 {
 
-static ClassTypeInfo<State>* gapStateTypeInfo[State::KU_SIZEOF_CLASS_ARRAY] = { 0 };
+ClassTypeInfo<State>* State::ClassTypeInfoArray[State::KU_SIZEOF_CLASS_ARRAY] = { 0 };
 
 // ARTIST 0x8268DF08 registers the descriptor passed as this. The original
 // scans 16 slots with a u16 index and diagnoses against the array's byte size.
@@ -42,22 +42,17 @@ void ClassTypeInfo<State>::AddToClassTypeInfoArray()
     u16 lCnt;
     for (lCnt = 0; lCnt < State::KU_SIZEOF_CLASS_ARRAY; ++lCnt)
     {
-        if (!gapStateTypeInfo[lCnt])
+        if (!State::ClassTypeInfoArray[lCnt])
         {
-            gapStateTypeInfo[lCnt] = this;
+            State::ClassTypeInfoArray[lCnt] = this;
             return;
         }
     }
 
-    CGS_ASSERT_STREAM_AT(lCnt < sizeof(gapStateTypeInfo),
+    CGS_ASSERT_STREAM_AT(lCnt < sizeof(State::ClassTypeInfoArray),
         "Too Many Class registations. Increase KU_SIZEOF_CLASS_ARRAY",
         "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsEffectBase.h",
         363 /* ARTIST 0x8268DFB8 */);
-}
-
-ClassTypeInfo<State>* State::GetRegisteredTypeInfo(u32 auIndex)
-{
-    return auIndex < KU_SIZEOF_CLASS_ARRAY ? gapStateTypeInfo[auIndex] : 0;
 }
 
 // ARTIST 0x82F2FA90.
@@ -166,25 +161,31 @@ void State::NewSFXObj(s32 liEffectId)
     lpTail->mpNextEffectBase = lpEffect;
 }
 
-EffectBase* State::NewSFXCtrl(s32 liEffectId)
+EffectBase* State::NewSFXCtrl(s32 esfxctl)
 {
-    if (liEffectId == -1)
+    if (esfxctl == -1)
         return 0;
-    EffectBase* lpEffect = mpStateManager->CreateEffectControl(miInstNum, liEffectId);
-    CGS_ASSERT_AT(lpEffect != 0, "SND_ERROR: Could not find EffectControl", CGS_ARTIST_FILE_CGSSTATE_CPP, 438);
-    if (!lpEffect)
+    // DWARF locals NewSFXCTL (CgsState.cpp:426), lStrStream (:438, the streamed assert's text) and LastSFX (:446). ARTIST
+    // 0x826C46E4..0x826C4780 streams the id, the state's map state (+8) and the registration hint into the assert and
+    // leaves for the shared `return 0` (0x826C4784) without touching the list.
+    EffectBase* NewSFXCTL = mpStateManager->CreateEffectControl(miInstNum, esfxctl);
+    CGS_ASSERT_STREAM_AT(NewSFXCTL != 0,
+                         "SND_ERROR: Could not find EffectControl ID:" << esfxctl << "for STATE: " << meMapState
+                             << ". Have you registered it?\n",
+                         CGS_ARTIST_FILE_CGSSTATE_CPP, 438);
+    if (!NewSFXCTL)
         return 0;
-    ++miNumLoadedEffectControls;
     if (!mpHeadEffectControl)
-        mpHeadEffectControl = lpEffect;
+        mpHeadEffectControl = NewSFXCTL;
     else
     {
-        EffectBase* lpTail = mpHeadEffectControl;
-        while (lpTail->mpNextEffectBase)
-            lpTail = lpTail->mpNextEffectBase;
-        lpTail->mpNextEffectBase = lpEffect;
+        EffectBase* LastSFX = mpHeadEffectControl;
+        while (LastSFX->mpNextEffectBase)
+            LastSFX = LastSFX->mpNextEffectBase;
+        LastSFX->mpNextEffectBase = NewSFXCTL;
     }
-    return lpEffect;
+    ++miNumLoadedEffectControls;
+    return NewSFXCTL;
 }
 
 void State::SortSFXCtl()

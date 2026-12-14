@@ -149,7 +149,9 @@ struct State : public CgsSound::MemBase
     // reads mpState->mfDeltaTime, +0x50).
     f32 GetDeltaTime() { return mfDeltaTime; }
 
-    static ClassTypeInfo<State>* GetRegisteredTypeInfo(u32 auIndex);
+    // DWARF CgsState.cpp `extern ClassTypeInfo<State> *[16] ClassTypeInfoArray` (static member, CgsState.h:86): the registry
+    // StateManager::CreateState walks (ARTIST 0x82FFBC18..).
+    static ClassTypeInfo<State>* ClassTypeInfoArray[KU_SIZEOF_CLASS_ARRAY];
 
     s32 GetInstanceID() const { return miInstNum; }
     s32 GetStateType() const { return miStateInstType; }
