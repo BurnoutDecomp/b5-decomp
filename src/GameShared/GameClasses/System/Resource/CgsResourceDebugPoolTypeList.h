@@ -23,7 +23,10 @@ namespace CgsResource
     {
     public:
         static const s32 KI_NUMTYPES = 512;
-        DebugPoolTypeList();
+        // DWARF CgsDebugPoolTypeList.h:60 lists the constructor and destructor with no declaration line (implicit).
+        // ARTIST 0x827DF8E8: the constructor has no statements of its own. Every store it makes (the {0, 1} first
+        // pairs of the 512 type sizes, the pool descriptor and the seven category sizes) is the members' own
+        // construction (`vector constructor iterator` of the three BaseResourceDescriptors, then the first pair).
         void Reset(const Pool* lpPool, const PoolModule* lpPoolModule, EPoolTypeListMode leMode);
         void Render(CgsDev::Debug2DImmediateRender* lpRender) ;
         void Update(f32 lfTimeStep, CgsDev::DebugUI::InputEvent leEvent) ;

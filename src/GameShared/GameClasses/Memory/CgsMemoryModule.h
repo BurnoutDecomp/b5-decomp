@@ -82,8 +82,8 @@ namespace CgsMemory
                  + MemoryBank::KI_NAME_SIZE              * lpInitOptions->muMaxBanks;
         }
 
-        // ARTIST827E1FD0..2000: runtime latch is set by virtual Construct, not this constructor.
-        MemoryModule() {}
+        // DWARF CgsMemoryModule.h:51 lists the constructor and destructor with no declaration line (implicit).
+        // ARTIST827E1FD0..2000: the runtime latch is set by virtual Construct, not by the constructor.
 
         virtual void Construct(InitOptions* lpInitOptions, rw::IResourceAllocator* lpAllocator);
         virtual bool Prepare();

@@ -56,7 +56,8 @@ class DefaultLinearAllocator : public rw::IResourceAllocator
 public:
     void Construct(u32 luPreAllocatedSize);
     void CheckRenderwareBudget();
-    ~DefaultLinearAllocator() ;
+    // DWARF BrnResourceAllocator.h:71 lists the destructor with no declaration line of its own (implicit). ARTIST's
+    // `scalar deleting destructor' 0x82666948 rewrites the vptr and conditionally operator-deletes.
 
 protected:
     rw::Resource DoAllocate(const rw::ResourceDescriptor& lrDescriptor, const char* lpcName) ;

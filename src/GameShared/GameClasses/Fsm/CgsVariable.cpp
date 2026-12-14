@@ -10,7 +10,7 @@
 namespace CgsFsm
 {
 
-Variable::Variable() : mId(0) {}
+
 void Variable::ToLua(LuaState* /*lpLuaState*/, const char* /*lpcFunctionName*/) const {}
 void Variable::FromLua(LuaState* /*lpLuaState*/, const char* /*lpcFunctionName*/) {}
 

@@ -130,10 +130,7 @@ namespace CgsSceneManager
         Vector3( 0.25f, 0.0f,  0.25f),   // 0x82003F40
     };
 
-    // ARTIST 0x828C9718 installs the vtable and constructs the four Job members.
-    LooseOctree::LooseOctree()
-    {
-    }
+
 
     // 0x828BADD8 -- placement-new that carves a LooseOctree out of a RenderWare resource
     // allocator. Descriptor entry 0 = {m_size = luSize, m_alignment = 16}, entries 1..4 =

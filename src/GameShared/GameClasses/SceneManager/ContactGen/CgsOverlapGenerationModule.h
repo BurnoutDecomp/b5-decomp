@@ -62,7 +62,8 @@ namespace CgsSceneManager
     class OverlapGenerationModule : public CgsModule::ModuleSingleBuffered
     {
     public:
-        OverlapGenerationModule(); // ARTIST 0x827DF2B0
+        // DWARF CgsOverlapGenerationModule.h:47 lists the constructor and the destructor with no declaration line
+        // (implicit); ARTIST 0x827DF2B0 is the compiler's constructor.
 
         // Number of distinct culling-group "types" the per-type entity counters track.
         static const s32 KI_NUM_ENTITY_TYPES = 16;

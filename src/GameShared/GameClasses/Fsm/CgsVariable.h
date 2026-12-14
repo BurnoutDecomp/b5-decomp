@@ -16,7 +16,8 @@ namespace CgsFsm
 
     struct Variable
     {
-        Variable();
+        // DWARF CgsVariable.h:49 lists the constructor with no declaration line of its own (implicit); the concrete
+        // kinds' Construct sets mId.
 
         // vtable[0]/[1]: marshal this variable's value into / out of the Lua state via the
         // named Lua function. The base is a no-op; the concrete kinds override.

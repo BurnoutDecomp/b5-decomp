@@ -20,7 +20,7 @@ namespace CgsSceneManager
     class SceneManagerDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        SceneManagerDebugComponent() {}
+        // DWARF CgsSceneManagerDebugComponent.h:55 lists the constructor with no declaration line (implicit).
 
         // @ X360 0x828B6658. Called by SceneManagerModule::Construct before Register.
         void Construct(const SceneManagerModule* lpSceneManagerModule);

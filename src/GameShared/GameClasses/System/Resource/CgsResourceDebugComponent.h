@@ -40,7 +40,10 @@ class DebugComponent : public CgsDev::DebugComponent
 public:
     static const s32 KI_MAX_VISIBLE_POOLS = 4;
 
-    DebugComponent();
+    // DWARF CgsResourceDebugComponent.h:73 lists the constructor and destructor with no declaration line (implicit).
+    // ARTIST 0x827E08D0 stores the component's vtable (+0), the embedded sub-components' vtables (+0x1C, +0x3F8,
+    // +0x4D94, +0x4DE8), seeds the three {size 0, alignment 1} descriptor pairs (0x468..0x47C) and constructs the
+    // embedded DebugPoolTypeList (+0x480): all of it is the members' own construction.
 
     // Two-phase init: latch the owning module and the bring-up params, seed the type-list / sort /
     // render option tables and clear the dump and share-test flags.

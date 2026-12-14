@@ -97,7 +97,14 @@ namespace BrnResource
         // `*(a1+439324) = 96` + element array @a1+439328 + free-index array @a1+443936).
         static const s32 KI_NUM_GAMEDATA_EVENT_SLOTS = 96;
 
-        // [DIAG] ctor moved to the .cpp with logging to prove whether it runs + sets mbIsNewModule.
+        // DWARF BrnGameDataModule.h:135 lists the constructor and the destructor with no declaration line (implicit),
+        // so the original had no user-declared constructor. KEPT as the verified baseline (FAKEMATCH, core r68): ARTIST's
+        // out-of-line copy 0x827E3230 (940 B) is emitted by the implicit constructor wherever it is used; nothing in
+        // BrnResourceUnity constructs the module, so only this declaration makes the unit emit it. Removing it
+        // (measured, bmcheck over BrnResourceUnity.cpp and BrnGameDataModule.cpp) loses four exact functions that no other
+        // object holds exact: GameDataModule::GameDataModule 0x827E3230, CgsAttribSys::AttribSysModule::AttribSysModule
+        // 0x827DE9D0, BrnResource::DebugComponent::GetName 0x827DD200 and AttribSysGarbageCollector's scalar deleting
+        // destructor 0x827DD340. Drop it when a unit that constructs GameDataModule (BrnGameModule's) holds them exact.
         GameDataModule();
 
         void Construct();   // 0x82671B90 (slot 0; the X360 takes NO arguments -- the old

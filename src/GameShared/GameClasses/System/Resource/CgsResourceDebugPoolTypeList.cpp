@@ -17,13 +17,7 @@ namespace CgsResource
         "Raw", "Detailed", "Summary",
     };
 
-    // ARTIST 0x827DF8E8: the constructor has no statements of its own. Every store it makes (the {0, 1} first
-    // pairs of the 512 type sizes, the pool descriptor and the seven category sizes) is the members' own
-    // construction (`vector constructor iterator` of the three BaseResourceDescriptors, then the first pair); the
-    // explicit loops that followed them in the PC reconstruction have no counterpart in ARTIST.
-    DebugPoolTypeList::DebugPoolTypeList()
-    {
-    }
+
 
     // ARTIST828DABC8: title is the pool's name; seven category entries,
     // including the COUNT slot, are cleared byte-for-byte after construction.

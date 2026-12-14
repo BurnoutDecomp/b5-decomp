@@ -94,8 +94,8 @@ namespace CgsResource
             InitOptions();   // :148 zero-init (X360 ctor + memset 0)
         };
 
-        // ARTIST827E1F68 constructs embedded owners; virtual Construct sets runtime state.
-        ResourceModule();
+        // ARTIST827E1F68 constructs embedded owners; virtual Construct sets runtime state. DWARF CgsResourceModule.h:87
+        // lists the constructor and destructor with no declaration line: both are implicit.
 
         virtual void Construct(InitOptions* lpInitOptions, rw::IResourceAllocator* lpAllocator,
                        rw::IResourceAllocator* lpDebugAllocator);  // ARTIST829055B0

@@ -26,7 +26,7 @@ const char* ScriptedFsm::KPC_GET_STATE_NAME_FUNCTION_NAME = "GetStateName";
 const char* ScriptedFsm::KPC_GET_NEXT_STATES_FUNCTION_NAME = "GetNextStates";
 const char* ScriptedFsm::KPC_GET_CURRENT_STATE_INDEX_FUNCTION_NAME = "GetCurrentStateIndex";
 
-ScriptedFsm::ScriptedFsm() { Construct(); }
+
 
 void ScriptedFsm::Construct()
 {

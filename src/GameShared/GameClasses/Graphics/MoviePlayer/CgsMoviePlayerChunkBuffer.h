@@ -77,7 +77,8 @@ namespace CgsGraphics
     // that forwards onto a RenderWare resource allocator and counts outstanding blocks.
     struct MoviePlayerCoreAllocator : public EA::Allocator::ICoreAllocator
     {
-        MoviePlayerCoreAllocator() {}
+        // DWARF CgsMoviePlayer.h:113 lists the constructor and the destructor with no declaration line of their
+        // own (the definition entries carry the class's line): both are implicit.
 
         void Construct(rw::IResourceAllocator* lpAllocator)
         {

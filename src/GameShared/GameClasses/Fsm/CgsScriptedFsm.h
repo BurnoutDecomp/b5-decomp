@@ -26,7 +26,8 @@ namespace CgsFsm
 {
     struct ScriptedFsm : public Fsm
     {
-        ScriptedFsm();
+        // DWARF CgsScriptedFsm.h:63 lists the constructor with no declaration line of its own (implicit); the owner
+        // calls Construct() explicitly (BrnBaseFlow::Construct 0x824F1C04).
 
         // @ 0x82836790 -- marshal the event's variables into Lua, then transition
         // (mLuaState.NextState(event.id) -> GetCurrentState -> SetState).

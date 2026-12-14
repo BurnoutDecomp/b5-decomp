@@ -524,11 +524,7 @@ namespace BrnResource
         CGS_FAIL_STREAM_AT("Should never be allocating or freeing disposable memory!!!\n", CGS_ARTIST_FILE, 999);
     }
 
-    // Out-of-line defaulted destructor: anchors the DefaultLinearAllocator vtable in this TU so
-    // the compiler emits its polymorphic-delete thunk (the X360 `scalar deleting destructor'
-    // @0x82666948). The underlying object teardown is trivial (only the rw::IResourceAllocator
-    // base) -- the X360 thunk just rewrites the vptr and conditionally operator-deletes.
-    DefaultLinearAllocator::~DefaultLinearAllocator() {}
+
 
     rw::IResourceAllocator* Allocators::GetGlobalGraphicsAllocator()
     {

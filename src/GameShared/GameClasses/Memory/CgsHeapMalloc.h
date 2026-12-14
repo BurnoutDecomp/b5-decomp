@@ -92,11 +92,10 @@ namespace CgsMemory
         // CgsHeapMalloc.cpp:234 - tear the embedded HeapMalloc down.
         void Destruct();
 
-        // @ 0x827EF3F0 -- out-of-line virtual dtor; overrides ICoreAllocator's slot-0 virtual
-        // dtor and anchors the vtable (off_8200F5B4). The compiler-synthesised vector deleting
-        // destructor runs the implicit ~HeapMalloc -> ~GeneralAllocator (the asm's a1+0xC call)
-        // member chain, restores the vtable, then conditionally operator-delete's `this`.
-        virtual ~HeapMallocCoreAllocator();
+        // DWARF CgsHeapMalloc.h:137 lists both the constructor and the destructor with no declaration line of
+        // their own (the entry carries the class's line): they are implicit. ARTIST's out-of-line virtual
+        // destructor 0x827EF3F0 is the compiler's: it runs ~HeapMalloc -> ~GeneralAllocator (the call at
+        // a1+0xC), restores the vtable and conditionally operator-delete's `this`.
 
         // EA::Allocator::ICoreAllocator overrides (CgsHeapMalloc.cpp:247/263/280).
         // Alloc tags are debug-only and ignored by the underlying engine.

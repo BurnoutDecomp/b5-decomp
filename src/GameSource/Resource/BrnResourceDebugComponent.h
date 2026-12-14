@@ -26,7 +26,7 @@ namespace BrnResource
         : public CgsDev::DebugComponent
     {
     public:
-        DebugComponent() {}
+        // DWARF BrnResourceDebugComponent.h:48 lists the constructor with no declaration line (implicit).
 
         struct MemTypeInfo
         {

@@ -30,8 +30,7 @@ namespace CgsResource
     s32 ResourceModule::_miUpdateOutputPerfMon = -1;
     s32 ResourceModule::_miUpdateTrace = -1;
 
-    // ARTIST827E1F68: compiler construction only, with no pending-pool or latch stores.
-    ResourceModule::ResourceModule() {}
+
 
     // ResourceModule::InitOptions ctor - zero-init. The X360 ConstructResourceModule constructs this
     // then memset(0)s the whole 1216B block before filling fields, so a zero-init is the faithful net

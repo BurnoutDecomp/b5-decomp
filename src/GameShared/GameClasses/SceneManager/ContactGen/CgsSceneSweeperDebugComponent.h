@@ -15,7 +15,7 @@ namespace CgsSceneManager
     class SceneSweeperDebugComponent : public CgsDev::DebugComponent
     {
     public:
-        SceneSweeperDebugComponent() {}
+        // DWARF CgsSceneSweeperDebugComponent.h:52 lists the constructor with no declaration line (implicit).
 
         void Construct(SceneSweeper* lpSceneSweeper)
         {

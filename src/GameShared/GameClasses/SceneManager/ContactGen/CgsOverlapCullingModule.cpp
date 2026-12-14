@@ -158,29 +158,7 @@ namespace
     }
 }  // namespace
 
-// ---------------------------------------------------------------------------
-// Default construction. The X360 RWMutex/vtable wiring lives in the embedded base;
-// the module's own counters/pointers are set by Construct, so the ctor is the trivial
-// member-wise default (the bulk scratch buffer is intentionally left uninitialised --
-// Construct partitions it).
-// ---------------------------------------------------------------------------
-OverlapCullingModule::OverlapCullingModule()
-    : mePrepareStage(PREPARESTAGE_START)
-    , meReleaseStage(RELEASESTAGE_DONE)
-    , mpVolumeManager(0)
-    , mpEntityManager(0)
-    , mpContactGenerator(0)
-    , mpVolVolQuery(0)
-    , muNumPrimPrimPairs(0)
-    , muNumPrimAggPairs(0)
-    , muNumOtherPairs(0)
-    , muNumInstanceQueries(0)
-    , muNumPPQs(0)
-    , muNumIntersections(0)
-    , muNumPrimPrimContacts(0)
-    , muNumPrimAggContacts(0)
-{
-}
+
 
 // ---------------------------------------------------------------------------
 // Construct @ 0x828C18E8   (EXECUTED in boot trace)

@@ -123,8 +123,8 @@ namespace CgsResource
 
         // X360 ctor @0x827E07B8 stores only vtable/RWMutexes + the 128-slot BaseResourceDescriptor
         // vector init; it does NOT set mbIsNewModule (Construct @0x828FC0B8 does) nor touch the pending
-        // FIFO indices (CreatePool path establishes them; in-class-zeroed below). Trivial ctor.
-        PoolModule() {}
+        // FIFO indices (CreatePool path establishes them; in-class-zeroed below). DWARF CgsPoolModule.h:57 lists the
+        // constructor and destructor with no declaration line: both are implicit.
 
         // ---- lifecycle ---------------------------------------------------------------
         virtual void Construct(const InitOptions* lpInitOptions, rw::IResourceAllocator* lpAllocator,

@@ -84,7 +84,10 @@ namespace CgsSceneManager
         // 0x13B8 == 5048; the assert strings name KI_MAX_NUM_VOLUME_INSTANCES).
         static const u32 KU_MAX_NUM_VOLUME_INSTANCES = 5048;
 
-        OverlapCullingModule();
+        // DWARF CgsOverlapCullingModule.h:49 lists the constructor and the destructor with no declaration line (implicit).
+        // ARTIST has no out-of-line copy: SceneManagerModule::SceneManagerModule 0x827E1E30 inlines the vtable store (0x827E1E94)
+        // and the two RWMutex constructors (0x827E1E98, 0x827E1EA8) and stores nothing else for this member; the members are
+        // set by Construct.
 
         // --- virtual module interface (overrides ModuleSingleBuffered / Module) ---
         void Construct() ;                                       // @ 0x828C18E8

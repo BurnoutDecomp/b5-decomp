@@ -16,7 +16,7 @@ namespace CgsMemory
     class DebugComponentMemory
     {
     public:
-        DebugComponentMemory() {}
+        // DWARF CgsDebugComponentMemory.h:65 lists the constructor with no declaration line (implicit).
     };
 }
 

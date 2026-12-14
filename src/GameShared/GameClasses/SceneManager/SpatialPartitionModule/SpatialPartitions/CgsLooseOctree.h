@@ -187,7 +187,8 @@ namespace CgsSceneManager
     // ------------------------------------------------------------------
     struct LooseOctree : public SpatialPartition
     {
-        LooseOctree();
+        // DWARF CgsLooseOctree.h:156 lists the constructor with no declaration line (implicit). ARTIST 0x828C9718
+        // installs the vtable and constructs the four Job members.
 
         // DWARF CgsLooseOctree.h:163-165 -- one entry of the free-node-group pool: the index of the first of the
         // four consecutive nodes it hands out (Construct @0x828C9DD8..0x828C9DFC seeds entry g with 1 + 4*g, `sth`).
