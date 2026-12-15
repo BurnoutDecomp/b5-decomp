@@ -55,7 +55,7 @@ struct VehicleAxles
 
     // DWARF BrnTrafficVehicle.h:148 -- X360 @0x82756738. Seats both axles straight off a
     // finished vehicle transform, with no lane intersection.
-    void SetFromVehicleTransform(Matrix44Affine lTransform,
+    void SetFromVehicleTransform(Matrix44Affine::InParam lTransform,
                                  const VehicleTypeRuntime* lpVehicleTypeRuntime,
                                  const VehicleTypeUpdateData* lpVehicleTypeUpdate);
 
@@ -376,9 +376,9 @@ public:
     // the console folds inline as `lbz r11,5(rN) ; extrwi r11,r11,1,29` (0x8273228C).
     bool IsCollidable() const { return (mxFlags & E_FLAG_COLLIDABLE) != 0; }
 
-    Vector3 CalcTowBarPos(Matrix44Affine lTransform,
+    Vector3 CalcTowBarPos(Matrix44Affine::InParam lTransform,
                           const VehicleTypeRuntime* lpVehicleTypeRuntime) const;
-    Vector3 CalcFrontAxlePos(Matrix44Affine lTransform,
+    Vector3 CalcFrontAxlePos(Matrix44Affine::InParam lTransform,
                             Vector3 lArticulationPoint,
                             const VehicleTypeRuntime* lpVehicleTypeRuntime) const;
     void UpdateMatrix(const VehicleAxles* lpAxles,

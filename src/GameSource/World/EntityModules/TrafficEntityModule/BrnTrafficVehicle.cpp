@@ -188,7 +188,7 @@ void Vehicle::SetSpeed(VecFloat lfSpeed)
     mSpeed_DistAcrossLane_SwerveAmount_W.SetX(lfSpeed);
 }
 
-Vector3 Vehicle::CalcTowBarPos(Matrix44Affine lTransform, const VehicleTypeRuntime* lpTypeRuntime) const
+Vector3 Vehicle::CalcTowBarPos(Matrix44Affine::InParam lTransform, const VehicleTypeRuntime* lpTypeRuntime) const
 {
     // Header-inline in the original (DWARF BrnTrafficVehicle.h:1373..:1378; ARTIST keeps this one copy):
     // asserts li r5,0x55d/0x55e/0x55f at 0x8270F9F0/0x8270FA14/0x8270FBD4 name the header.
@@ -231,7 +231,7 @@ void VehicleAxles::UpdateRearAxleForRoadCollision(const Param* lpParam, Hull** l
 // Lane facts: front/back = At*axleOffset + Pos, stored xyz-only (vrlimi keeps the old lane 3);
 // both plus lanes then take VehicleTypeUpdateData::mfWheelRadius; both ups take Up() the same
 // xyz-only way. The offsets are splats of lanes 3 and 2 of the type runtime's pivot vector.
-void VehicleAxles::SetFromVehicleTransform(Matrix44Affine lTransform,
+void VehicleAxles::SetFromVehicleTransform(Matrix44Affine::InParam lTransform,
                                            const VehicleTypeRuntime* lpVehicleTypeRuntime,
                                            const VehicleTypeUpdateData* lpVehicleTypeUpdate)
 {
@@ -356,7 +356,7 @@ void Vehicle::InitialiseAsStandard(
     miManoeuvre      = E_MANOEUVRE_NONE;
     mfSwerveTime     = 0.0f;
     muOtherHalfIndex = luTrailerIndex;
-    mLinearVelocity  = lOutMatrix.At() * mSpeed_DistAcrossLane_SwerveAmount_W.mV.x;
+    mLinearVelocity  = lOutMatrix.At() * mSpeed_DistAcrossLane_SwerveAmount_W.GetX();
 
     if (luTrailerIndex != KU_INVALID_VEHICLE)
     {
@@ -421,7 +421,7 @@ void Vehicle::InitialiseAsStatic(
     muOtherHalfIndex = static_cast<u16>(KU_INVALID_VEHICLE);
     muCrashTrafficType = static_cast<u8>(BrnPhysics::Vehicle::eCrashTrafficType_Invalid);
 
-    mLinearVelocity = lTransform.At() * mSpeed_DistAcrossLane_SwerveAmount_W.mV.x;
+    mLinearVelocity = lTransform.At() * mSpeed_DistAcrossLane_SwerveAmount_W.GetX();
     mSympCrashTarget = 0xFFFFFFFF;
 }
 
@@ -450,8 +450,6 @@ void Vehicle::InitialiseAsTrailer(
     CGS_ASSERT_AT(lpCabVehicle != 0, "lpCabVehicle", CGS_ARTIST_FILE, 544);
     CGS_ASSERT_AT(lpCabVehicleTypeUpdate != 0, "lpCabVehicleTypeUpdate", CGS_ARTIST_FILE, 545);
     CGS_ASSERT_AT(lpCabVehicleTypeRuntime != 0, "lpCabVehicleTypeRuntime", CGS_ARTIST_FILE, 546);
-    // The baked string spells the bound KU_MAX_TRAFFIC; KU_MAX_TOTAL_TRAFFIC is its home name.
-    CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luVehicle < KU_MAX_TRAFFIC");
     CGS_ASSERT_AT(!lVehicleSoaData.mAliveVehicles.IsBitSet(luVehicle),
                "!lVehicleSoaData.mAliveVehicles.IsBitSet( luVehicle )", CGS_ARTIST_FILE, 547);
     CGS_ASSERT_AT(luCabIndex < KU_MAX_STANDARD_TRAFFIC,
@@ -506,7 +504,7 @@ void Vehicle::InitialiseAsTrailer(
     miManoeuvre = E_MANOEUVRE_NONE;
     muOtherHalfIndex = luCabIndex;
     mfSwerveTime = 0.0f;
-    mLinearVelocity = lOutMatrix.At() * mSpeed_DistAcrossLane_SwerveAmount_W.mV.x;
+    mLinearVelocity = lOutMatrix.At() * mSpeed_DistAcrossLane_SwerveAmount_W.GetX();
 
     lVehicleSoaData.mArticulatedVehicles.SetBit(luVehicle);
     muCrashTrafficType = static_cast<u8>(BrnPhysics::Vehicle::eCrashTrafficType_Invalid);
@@ -558,7 +556,7 @@ void Vehicle::UpdateMatrix(const VehicleAxles* lpAxles,
 
     const Vector3 lAxleUpSum = lpAxles->mFrontAxle.GetUp() + lpAxles->mBackAxle.GetUp();
     const Vector3 lUp = rw::math::vpu::Normalize(
-        lOldUp * KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR.mV.x + lAxleUpSum);
+        lOldUp * KF_VEHICLE_UPDATE_MATRIX_OLD_UP_FACTOR + lAxleUpSum);
 
     // X360 streams "Invalid UP calculating traffic matrix: <up> (front axle UP = <v>,
     // rear axle UP = <v> )".
@@ -574,12 +572,12 @@ void Vehicle::UpdateMatrix(const VehicleAxles* lpAxles,
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lOutMatrix), "Invalid traffic vehicle transform", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1470);
 
     // The asm calls the checked GetSpeed() accessor here (bl @0x82757E1C).
-    mLinearVelocity = lAt * GetSpeed().mV.x;
+    mLinearVelocity = lAt * GetSpeed();
 }
 
 // Front-axle position bridge (X360 @0x82753428): one vmaddfp pushing the articulation point
 // forward along At() by (forward axle offset - trailer pivot), after a per-row NaN check.
-Vector3 Vehicle::CalcFrontAxlePos(Matrix44Affine lTransform,
+Vector3 Vehicle::CalcFrontAxlePos(Matrix44Affine::InParam lTransform,
                                   Vector3 lArticulationPoint,
                                   const VehicleTypeRuntime* lpVehicleTypeRuntime) const
 {

@@ -591,19 +591,19 @@ namespace CgsInput
         // the spring on the clamped Y rumble and set both coefficients from the X rumble.
         if (meType == Device::E_WHEEL_DEVICE_TYPE && mFFOverlappedSpring.InternalLow != ERROR_IO_PENDING)
         {
-            s32 liMagnitude;
             if (mbHasRumble)
             {
                 mFFEffect.ConditionForce[0].CenterOffset = 0;                         // 0x178
-                liMagnitude = static_cast<s32>(KF_FF_MAGNITUDE_SCALE);                // 0x82F34740
+                mFFEffect.ConditionForce[0].NegativeCoefficient =
+                    mFFEffect.ConditionForce[0].PositiveCoefficient = static_cast<s32>(KF_FF_MAGNITUDE_SCALE);   // 0x82F34740
             }
             else
             {
                 mFFEffect.ConditionForce[0].CenterOffset = static_cast<s32>(
                     rw::math::fpu::Clamp(mWheelFFSpring.mfOffset * -200.0f, -100.0f, 100.0f));      // -200.0f 0x820FA3F8, -100.0f 0x82057DD8, 100.0f 0x820049E0
-                liMagnitude = static_cast<s32>(mWheelFFSpring.mfStrength * KF_FF_MAGNITUDE_SCALE);    // 0x82F34740
+                mFFEffect.ConditionForce[0].NegativeCoefficient =
+                    mFFEffect.ConditionForce[0].PositiveCoefficient = static_cast<s32>(mWheelFFSpring.mfStrength * KF_FF_MAGNITUDE_SCALE);   // 0x82F34740
             }
-            mFFEffect.ConditionForce[0].PositiveCoefficient = mFFEffect.ConditionForce[0].NegativeCoefficient = liMagnitude;   // 0x180, 0x17C
             XInputFFUpdateEffect(mePort, &mFFEffect,
                                  XINPUT_FFFLAG_EFFECT | XINPUT_FFFLAG_ENVELOPE | XINPUT_FFFLAG_PARAMETERS | XINPUT_FFAXIS_X,   // 0x704 (0x828E81D8)
                                  &mFFOverlappedSpring);

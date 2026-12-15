@@ -2050,20 +2050,6 @@ namespace BrnGui
             }
             break;
 
-        // ---- open the saved / recent options page --------------------------------------
-        case E_GAMEINPUTACTIONS_GUI_OPTION0:
-            {
-                // Only worth opening when the profile actually holds a saved or a received
-                // set of options.
-                OptionsDataProfile* lpProfile = mpGuiCache->GetMenuOptionsData();
-                if (lpProfile->GetNumCreatedOnlineGameOptions() > 0 ||
-                    lpProfile->GetNumReceivedOnlineGameOptions() > 0)
-                {
-                    ShowLoadScreen();
-                }
-            }
-            break;
-
         // ---- previous value on the highlighted row ------------------------------------
         case E_GAMEINPUTACTIONS_GUI_LEFT:
             if (mCreateGameToggles.HighlightPreviousItem())
@@ -2154,19 +2140,19 @@ namespace BrnGui
                 if (lbHandled)
                 {
                     // Scrolling up: the up arrow plays its "there is more above" animation.
-                    if (GetNumberOptions() <= 1)
-                    {
-                        mUpArrowAnimator.AddOutputAptViewState(
-                            "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_STATE_INVISIBLE], false);
-                        mDownArrowAnimator.AddOutputAptViewState(
-                            "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_STATE_INVISIBLE], false);
-                    }
-                    else
+                    if (GetNumberOptions() > 1)
                     {
                         mUpArrowAnimator.AddOutputAptViewState(
                             "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_STATE_ANIMATE], false);
                         mDownArrowAnimator.AddOutputAptViewState(
                             "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_STATE_VISIBLE], false);
+                    }
+                    else
+                    {
+                        mUpArrowAnimator.AddOutputAptViewState(
+                            "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_STATE_INVISIBLE], false);
+                        mDownArrowAnimator.AddOutputAptViewState(
+                            "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_STATE_INVISIBLE], false);
                     }
 
                     TriggerSound(leButtonId);
@@ -2225,22 +2211,35 @@ namespace BrnGui
                 if (lbHandled)
                 {
                     // Scrolling down: the DOWN arrow is the one that animates.
-                    if (GetNumberOptions() <= 1)
-                    {
-                        mUpArrowAnimator.AddOutputAptViewState(
-                            "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_STATE_INVISIBLE], false);
-                        mDownArrowAnimator.AddOutputAptViewState(
-                            "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_STATE_INVISIBLE], false);
-                    }
-                    else
+                    if (GetNumberOptions() > 1)
                     {
                         mUpArrowAnimator.AddOutputAptViewState(
                             "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_STATE_VISIBLE], false);
                         mDownArrowAnimator.AddOutputAptViewState(
                             "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_STATE_ANIMATE], false);
                     }
+                    else
+                    {
+                        mUpArrowAnimator.AddOutputAptViewState(
+                            "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_STATE_INVISIBLE], false);
+                        mDownArrowAnimator.AddOutputAptViewState(
+                            "apt_Transition", KPC_ARROW_ANIMATION_STATES[KI_ARROW_STATE_INVISIBLE], false);
+                    }
 
                     TriggerSound(leButtonId);
+                }
+            }
+            break;
+
+        // ---- open the saved / recent options page --------------------------------------
+        case E_GAMEINPUTACTIONS_GUI_OPTION0:
+            {
+                // Only worth opening when the profile actually holds a saved or a received
+                // set of options.
+                if (mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() > 0 ||
+                    mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions() > 0)
+                {
+                    ShowLoadScreen();
                 }
             }
             break;

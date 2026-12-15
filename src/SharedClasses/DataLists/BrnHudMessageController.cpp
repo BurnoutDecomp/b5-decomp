@@ -118,7 +118,7 @@ bool HudMessageController::GetMessage(const BrnGui::GuiHudMessage* lpInMessage,
         // Unknown id: log it by name and fall back to the table's "TestDefault" entry.
         char lacMessageName[24];
         CgsIDUnCompress(lpInMessage->mMessageIdHash, lacMessageName);
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint << "Hud Message not found with hash \""
                                        << lacMessageName << "\"\n";
@@ -177,8 +177,7 @@ bool HudMessageController::GetMessage(const BrnGui::GuiHudMessage* lpInMessage,
 
             if (lpOutMessage->maacStringParam[liString][liParam].meParamType !=
                     lpData->maaeParams[liString][liParam] &&
-                (CgsDev::Message::gxMessageFilterFlags & 1) != 0 &&
-                CgsDev::Log::gpDebugPrint != 0)
+                (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
                 *CgsDev::Log::gpDebugPrint
                     << "Incorrect parameter passed to a hud message (" << lacMessageId

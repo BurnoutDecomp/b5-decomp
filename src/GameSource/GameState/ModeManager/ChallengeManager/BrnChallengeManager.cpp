@@ -2296,27 +2296,27 @@ void ChallengeManager::WriteDataToOutputForTarget(GameStateModuleIO::FreeburnCha
             for (leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0; leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
             {
                 CGS_ASSERT_AT(mpGameStateModule, "mpGameStateModule", CGS_ARTIST_FILE, 1821);   // :1821
-                f32 lfContribution;
                 if (mpGameStateModule->GetPlayerActiveRaceCarIndex() == leActiveRaceCarIndex)
                 {
                     const s32 liSkill =
                         KAI_CHALLENGE_ACTION_TYPE_TO_FREEBURN_SKILL[lpAction->GetActionType()];
                     if (liSkill != KI_FREEBURN_SKILL_COUNT_X360 && !mabBankedSkillThisFrame[liSkill])
                     {
-                        lfContribution = mafActiveSkillValue[liSkill] +
-                                         maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex];
+                        lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
+                            mafActiveSkillValue[liSkill] +
+                            maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex];
                     }
                     else
                     {
-                        lfContribution = maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex];
+                        lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
+                            maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex];
                     }
                 }
                 else
                 {
-                    lfContribution = maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex];
+                    lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
+                        maafCumulativeContributions[leActiveRaceCarIndex][liActionIndex];
                 }
-                lpUpdateAction->maafIndividualTargetContributions[lpUpdateAction->miNumTargetsUsed][leActiveRaceCarIndex] =
-                    lfContribution;
             }
         }
 
