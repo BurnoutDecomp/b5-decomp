@@ -1843,10 +1843,7 @@ namespace BrnAI
         mfBehaviourTimer                = 0.0f;                                  // 0x82792650 stfs f31,0x14E0
         lpThisRoute->meStatus           = Route::E_STATUS_UNINITIALISED;         // 0x82792654 stw 0,0x1408
         lpThisRoute->miNodeCount        = 0;                                     // 0x82792658 stw 0,0x1400
-        {
-            const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-            mPosition = lAggregateValue;
-        }     // 0x8279265C stvx128 v0,0(r29)
+        mPosition.SetZero();                                                     // 0x82792634 and 0x8279265C
         lpThisRoute->miDefaultStartNode = 0;                                     // 0x82792660 stw 0,0x1404
         meBehaviour                     = E_AI_BEHAVIOUR_CRUISING;               // 0x82792664 stw 3,0x14B4
         mePreviousBehaviour             = E_AI_BEHAVIOUR_CRUISING;               // 0x82792668 stw 3,0x14B8

@@ -20,7 +20,7 @@ SetAutosaveTask::SetAutosaveTask(RealmcCore::MessageQueue* pMessageQueue,
     : XenonRunnableTask(pMessageQueue, pMemcardState, pState)
     , mpGameInfo(pGameInfo)
     , miEnabled(iEnabled)
-    , mParams(rParams.mCount, rParams.mppReqs)
+    , mParams(rParams) // ARTIST 0x82B56C4C calls the copy constructor at 0x82B51ED8.
 {
 }
 

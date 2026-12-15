@@ -212,25 +212,20 @@ AptValue* AptScriptFunctionBase::GetRegisterValue(int32_t nRegister)
     return spRegBlockCurrentFrameBase[nRegister];
 }
 
-// PopStaticData (PS3 @0x7E0AB8) -- pop the current register-block frame back to
-// pSavedBase. DECOMPILED from the PS3 asm: r3 (the console method's `this`) IS the
-// saved base (the arg is unused); each slot's value is Released (vtable slot 1) and
-// reset to gpUndefinedValue; then the base moves to pSavedBase and the count spans
-// [pSavedBase, oldBase). pSavedBase is the saved arg-heap pointer the interpreter
-// captured before the run (spRegBlockCurrentFrameBase tracks gAptParseArgHeapPtr).
-// The console counts 4-byte slots ((old-new)>>2); typed AptValue** subtraction gives
-// the element count directly (x64-correct: 8-byte slots).
+// PopStaticData @0x82AD6598 -- clear and release this call's registers, then restore
+// the saved frame. The restored count spans the saved base up to the current base.
 void AptScriptFunctionBase::PopStaticData(void* pSavedBase)
 {
-    AptValue** const pOldBase = spRegBlockCurrentFrameBase;
+    AptValue** const pSaveBase = static_cast<AptValue**>(pSavedBase);
     for (int32_t i = 0; i < snRegBlockCurrentFrameCount; ++i)
     {
-        AptValue* const pValue = pOldBase[i];
-        pOldBase[i] = gpUndefinedValue;
+        // Release can change the register window. ARTIST reloads its base at 0x82AD65C8.
+        AptValue* const pValue = spRegBlockCurrentFrameBase[i];
+        spRegBlockCurrentFrameBase[i] = gpUndefinedValue;
         pValue->Release();
     }
-    spRegBlockCurrentFrameBase  = static_cast<AptValue**>(pSavedBase);
-    snRegBlockCurrentFrameCount = static_cast<int32_t>(pOldBase - static_cast<AptValue**>(pSavedBase));
+    snRegBlockCurrentFrameCount = spRegBlockCurrentFrameBase - pSaveBase;
+    spRegBlockCurrentFrameBase = pSaveBase;
 }
 
 // PushStaticData (PS3 @0x7E0A90) -- start a new empty register-block frame: return the
@@ -287,14 +282,13 @@ bool AptScriptFunctionBase::SetWhereExistsInScopeChain(const EAStringC& key, Apt
 // ExistsInLocalScope @0x82AE1938 -- is key a local of the innermost frame?
 bool AptScriptFunctionBase::ExistsInLocalScope(const EAStringC& key)
 {
-    AptFrameStack* pFrame = spFrameStack;
-    if (pFrame == 0)
+    if (spFrameStack == NULL)
     {
-        pFrame = mpCreatorScope;
-        if (pFrame == 0)
-            return false;
+        if (mpCreatorScope != NULL)
+            return mpCreatorScope->Lookup(key) != NULL;
+        return false;
     }
-    return pFrame->Lookup(key) != 0;
+    return spFrameStack->Lookup(key) != NULL;
 }
 
 // GetInScopeChain -- walk the innermost frame outward for pName (the frame stack, else the captured scope).
@@ -362,13 +356,13 @@ void AptScriptFunctionBase::ShutdownStaticData()
 // RegisterReferences @0x82AE27B0 -- GC-mark the embedded hash + the scope pointers.
 void AptScriptFunctionBase::RegisterReferences()
 {
-    GetNativeHashVirtual()->RegisterReferences(this);
+    mHash.RegisterReferences(this);
     if (mpCreatorScope)
         AptValue::sReferenceRegistrationCb(this, reinterpret_cast<AptValue*&>(mpCreatorScope), "ParentScope", 0);
     if (mpCIH)
-        AptValue::sReferenceRegistrationCb(this, mpCIH, "CIH", 0);
+        AptValue::sReferenceRegistrationCb(this, mpCIH, "CIH", 1);
     if (mpParentAnim)
-        AptValue::sReferenceRegistrationCb(this, mpParentAnim, "ParentAnim", 0);
+        AptValue::sReferenceRegistrationCb(this, mpParentAnim, "ParentAnim", 1);
 }
 
 // DestroyGCPointers @0x82AF1508 -- release the scope pointers (dropping the owning

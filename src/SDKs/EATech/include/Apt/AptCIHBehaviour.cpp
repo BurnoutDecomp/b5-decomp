@@ -874,27 +874,35 @@ uint32_t AptCIH::ProcessMaskMatricies(AptCIH* pCIH, void* /*pVoid*/)
         // runtime scratch (immediate parent first, root last).
         AptMatrix maskMatrix = gAptIdentityMatrix;
 
+        AptCIH* pAncestor = pCIH->GetDisplayListParent();
         int nAncestorCount = 0;
-        AptCIH** ppStage = gAptMaskAncestorScratch;
-        for (AptCIH* pAncestor = pCIH->mpDisplayListParent; pAncestor; pAncestor = pAncestor->mpDisplayListParent)
+        AptCIH** const ppAncestors = gAptMaskAncestorScratch;
+        if (pAncestor != NULL)
         {
-            *ppStage = pAncestor;
-            ++ppStage;
-            ++nAncestorCount;
-        }
+            AptCIH** ppStage = ppAncestors;
+            do
+            {
+                *ppStage = pAncestor;
+                ++nAncestorCount;
+                pAncestor = pAncestor->GetDisplayListParent();
+                ++ppStage;
+            } while (pAncestor != NULL);
 
-        // Apply them root-first (back-to-front over the staged array), clearing each slot
-        // as it is consumed. multMatrix(maskMatrix, ancestorPos, maskMatrix) == post-concat.
-        AptCIH** ppCursor = gAptMaskAncestorScratch + nAncestorCount;
-        while (nAncestorCount != 0)
-        {
-            --ppCursor;
-            --nAncestorCount;
-            AptCIH* pAncestor = *ppCursor;
-            *ppCursor = 0;
+            // ARTIST reuses the saved array base at 0x82AEDB94, then clears each slot as it is consumed.
+            if (nAncestorCount != 0)
+            {
+                AptCIH** ppCursor = ppAncestors + nAncestorCount;
+                do
+                {
+                    --ppCursor;
+                    --nAncestorCount;
+                    AptCIH* pNode = *ppCursor;
+                    *ppCursor = NULL;
 
-            const AptMatrix* pPos = pAncestor->GetPositionMatrixConst();
-            AptRenderingContext::multMatrix(&maskMatrix, pPos, &maskMatrix);
+                    const AptMatrix* pPos = pNode->GetPositionMatrixConst();
+                    AptRenderingContext::multMatrix(&maskMatrix, pPos, &maskMatrix);
+                } while (nAncestorCount != 0);
+            }
         }
 
         // Install the rebuilt world mask matrix + re-mark the generalized-process dirty state.

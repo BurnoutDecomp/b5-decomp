@@ -206,14 +206,14 @@ void RouteRequestManager::GenerateStandardRouteRequest(
     AICar* lpAICar, const AISectionsData* lpAISectionData,
     RouteMapModuleIO::InputBuffer* lpRouteInputBuffer, EUTurns leAllowUTurns)
 {
-    u16 luDestinationSectionIndex = lpAICar->GetDestinationSectionIndex();
-    if (luDestinationSectionIndex == BrnWorld::KI_INVALID_SECTION_INDEX)
+    if (lpAICar->GetDestinationSectionIndex() == BrnWorld::KI_INVALID_SECTION_INDEX)
         return;
 
     // The request's default constructor (the Array count's -1 store, ARTIST 0x827914C4) runs
     // between the two early returns and survives the later Construct().
     RouteMapModuleIO::RaceRouteRequest lRouteRequest;
 
+    const u16 luDestinationSectionIndex = lpAICar->GetDestinationSectionIndex();
     u16 luBestSectionIndex = lpAICar->GetBestSectionIndex();
     if (luBestSectionIndex == luDestinationSectionIndex)
         return;
@@ -221,9 +221,7 @@ void RouteRequestManager::GenerateStandardRouteRequest(
     CGS_ASSERT_AT(luDestinationSectionIndex < lpAISectionData->GetAISectionCount(),
                "luDestinationSectionIndex < lpAISectionData->GetAISectionCount()", CGS_ARTIST_UNITY_BRNROUTEREQUESTMANAGER_CPP_FILE, 290);
 
-    const u16 luRaceCarIndex = static_cast<u16>(lpAICar->GetRaceCarIndex());
-
-    lRouteRequest.Construct(RouteMapModuleIO::E_OWNER_AI, luRaceCarIndex,
+    lRouteRequest.Construct(RouteMapModuleIO::E_OWNER_AI, static_cast<u16>(lpAICar->GetRaceCarIndex()),
                             lpAICar->GetPosition(),
                             lpAISectionData->GetMiddle(luDestinationSectionIndex),
                             luBestSectionIndex, luDestinationSectionIndex);
@@ -250,21 +248,25 @@ void RouteRequestManager::GenerateStandardRouteRequest(
         // 0x82791600..0x82791678: slot = this + 36*checkpoint; for (i < slot.GetLength()) -- the
         // length is re-read (and its "Array used before Construct/Clear" assert re-run, CgsArray.h
         // :336) every pass -- AddBlockSectionId(slot.GetItem(i)) (int_8_::GetItem, the checked get).
-        const CgsContainers::Array<u32, 8u>& lrBlockSectionIds = mauBlockSectionIds[lpAICar->GetCurrentCheckpoint()];
-        for (u32 luIndex = 0; luIndex < lrBlockSectionIds.GetLength(); ++luIndex)
+        CgsContainers::Array<u32, 8u>* lpaCheckpointBlockSectionIds =
+            &mauBlockSectionIds[lpAICar->GetCurrentCheckpoint()];
+        for (u32 luBlockSectionIndex = 0;
+             luBlockSectionIndex < lpaCheckpointBlockSectionIds->GetLength(); ++luBlockSectionIndex)
         {
-            lRouteRequest.AddBlockSectionId(lrBlockSectionIds.GetItem(luIndex));
+            lRouteRequest.AddBlockSectionId(lpaCheckpointBlockSectionIds->GetItem(luBlockSectionIndex));
         }
     }
 
     // No U-turns: also block the section behind the car (by its AISection id).
     if (leAllowUTurns == E_NO_U_TURNS)
     {
-        const u16 luSectionBehind = ComputeSectionBehind(lpAICar, lpAISectionData);
-        lRouteRequest.AddBlockSectionId(lpAISectionData->GetAISection(luSectionBehind)->mId);
+        const s32 liSectionIndex = ComputeSectionBehind(lpAICar, lpAISectionData);
+        lRouteRequest.AddBlockSectionId(lpAISectionData->GetAISection(liSectionIndex)->mId);
     }
 
-    lpRouteInputBuffer->GetRaceRouteRequestQueue()->AddEventSafe(lRouteRequest);
+    RouteMapModuleIO::RaceRouteRequestQueue* lpRaceRouteRequestQueue =
+        lpRouteInputBuffer->GetRaceRouteRequestQueue();
+    lpRaceRouteRequestQueue->AddEventSafe(lRouteRequest);
 }
 
 // X360 @0x82788F58. A route biased onto a different line than the player's. Only issued when the
@@ -276,12 +278,12 @@ void RouteRequestManager::GenerateAlternativeRouteRequest(
 {
     (void)lpPlayerCar;   // taken by the X360 but the alt-line is keyed off the car index
 
-    u16 luDestinationSectionIndex = lpAICar->GetDestinationSectionIndex();
-    if (luDestinationSectionIndex == BrnWorld::KI_INVALID_SECTION_INDEX)
+    if (lpAICar->GetDestinationSectionIndex() == BrnWorld::KI_INVALID_SECTION_INDEX)
         return;
 
     RouteMapModuleIO::RaceRouteRequest lRouteRequest;
 
+    const u16 luDestinationSectionIndex = lpAICar->GetDestinationSectionIndex();
     u16 luBestSectionIndex = lpAICar->GetBestSectionIndex();
     if (luBestSectionIndex == luDestinationSectionIndex)
         return;
@@ -296,9 +298,8 @@ void RouteRequestManager::GenerateAlternativeRouteRequest(
     lRouteRequest.SetUseAIShortcuts(lpAICar->UseAIShortcuts());
 
     // Alternate line: even car index -> Manhattan (3), odd -> Diagonal (4).
-    const AStarDistanceFunction leDistanceFunction =
-        static_cast<AStarDistanceFunction>(((lpAICar->GetRaceCarIndex() % 2) != 0) + E_ASTAR_DISTANCE_MANHATTAN);
-    lRouteRequest.SetDistanceFunction(leDistanceFunction);
+    lRouteRequest.SetDistanceFunction(
+        static_cast<AStarDistanceFunction>(((lpAICar->GetRaceCarIndex() % 2) != 0) + E_ASTAR_DISTANCE_MANHATTAN));
 
     lpRouteInputBuffer->GetRaceRouteRequestQueue()->AddEventSafe(lRouteRequest);
 }

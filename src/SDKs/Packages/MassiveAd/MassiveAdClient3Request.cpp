@@ -439,12 +439,13 @@ int CRequestObject::RemoveFromRequestBuffer(int nOffset, int nLength)
 // ---------------------------------------------------------------------------
 unsigned char* CRequestObject::TakeDataOwnership()
 {
-    if (!mbOwnsData)
-        return 0;
-
-    unsigned char* lpBuffer = mpDataBuffer;  // lwz 0x1C
-    mbOwnsData = 0;                          // stw 0, 0x44
-    return lpBuffer;
+    // ARTIST 0x82BCF304 branches over the ownership-transfer path.
+    if (mbOwnsData)
+    {
+        mbOwnsData = 0;
+        return mpDataBuffer;
+    }
+    return 0;
 }
 
 // ---------------------------------------------------------------------------

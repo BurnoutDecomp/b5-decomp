@@ -53,18 +53,19 @@ namespace
 // component constructor at 0x82791C80..0x82791CF4.
 void ResetOnTrackDebugComponent::Construct(ResetOnTrackManager* lpResetOnTrackManager)
 {
-    mpResetOnTrackManager = lpResetOnTrackManager;
-    mResetRingBuffer.Construct();
-    mHngTestRingBuffer.Construct();
-    miLastHngTestCount = 0;
-    miFrameCount = 0;
+    // ARTIST 0x82791CA0..0x82791CBC clears the flags before setting the owner and rings.
     mbShowPlayerInfoOnly = false;
     mbShowResetInfo = false;
     mbShowCurrentInfo = false;
     mbShowHngTestInfo = false;
     mbContinousResetOnTrack = false;
-    mbUseHardcodedResetPosition = false;
     mbIncrementResetSpeed = false;
+    mbUseHardcodedResetPosition = false;
+    mpResetOnTrackManager = lpResetOnTrackManager;
+    mResetRingBuffer.Construct();
+    mHngTestRingBuffer.Construct();
+    miLastHngTestCount = 0;
+    miFrameCount = 0;
     miContinuousResetFrameSkip = 60;
 }
 

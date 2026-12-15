@@ -198,68 +198,57 @@ void AptScriptFunction2::SetupBeforeExecution(SavedExecutionState* pSaved,
                                               AptValue* pPreloadThis,
                                               AptValue* pPreloadSuper)
 {
-    pSaved->mpSavedFrameStack = AptScriptFunctionBase::spFrameStack;
-    AptScriptFunctionBase::spFrameStack = 0;
+    AptScriptFunctionBase::SetupBeforeExecution(pSaved, pArgScope, pPreloadThis, pPreloadSuper);
 
-    // Push a fresh register window for this call (the inlined console sequence is
-    // exactly PushStaticData: save the base, advance past the live window, zero count).
-    pSaved->mpSavedRegisters = AptScriptFunctionBase::PushStaticData();
+    // Save the previous base before advancing the register window (ARTIST 0x82B02594).
+    pSaved->mpSavedRegisters = spRegBlockCurrentFrameBase;
+    spRegBlockCurrentFrameBase += snRegBlockCurrentFrameCount;
+    snRegBlockCurrentFrameCount = 0;
 
-    const uint16_t uFlags = mpByteCode->muPreloadFlags;
+    AptValue* pValue = NULL;
     int32_t nReg = 1;
 
-    if (uFlags & KU_PRELOAD_THIS)
+    if (mpByteCode->muPreloadFlags & KU_PRELOAD_THIS)
     {
-        if (!pPreloadThis)
-            pPreloadThis = mpCIH->findChild(&StringPool::saConstant[StringPool::KU_NAME_THIS], 0);
-        if (!pPreloadThis)
-            pPreloadThis = gpUndefinedValue;   // miss -> the undefined singleton (as _parent)
-        AptScriptFunctionBase::SetRegisterValue(1, pPreloadThis);
-        nReg = 2;
+        if (pPreloadThis)
+            pValue = pPreloadThis;
+        else
+            pValue = mpCIH->findChild(&StringPool::saConstant[StringPool::KU_NAME_THIS], NULL);
+        SetRegisterValue(nReg++, pValue);
     }
 
     if (mpByteCode->muPreloadFlags & KU_PRELOAD_ARGUMENTS)
-        AptScriptFunctionBase::SetRegisterValue(nReg++, gpUndefinedValue);
+        SetRegisterValue(nReg++, gpUndefinedValue);
 
     if (mpByteCode->muPreloadFlags & KU_PRELOAD_SUPER)
     {
-        AptValue* pSuper = pPreloadSuper;
-        if (!pSuper)
-            pSuper = pArgScope->findChild(&StringPool::saConstant[StringPool::KU_NAME_SUPER], 0);
-        // X360: ((pSuper->mnValueData >> 27) & 1) -- the defined bit on the
-        // resolved value; if it (or the value) is missing, resolve "super"
-        // against the function's own scope instead.
-        // CORRECTED 2026-08-29 (X360 bit-position survivor): mbIsDefined is X360 bit 27
-        // but x64 bit 4 (getIsDefined @0x1400C1520 `shr 4`); the raw `>>27` read
-        // meValueType bit 2 here, so an UNDEFINED `super` was accepted (and a defined
-        // one of the wrong tag rejected) when preloading register `super`.
-        if (!pSuper || !pSuper->getIsDefined())
-            pSuper = mpCIH->findChild(&StringPool::saConstant[StringPool::KU_NAME_SUPER], 0);
-        if (!pSuper)
-            pSuper = gpUndefinedValue;     // miss -> the undefined singleton
-        AptScriptFunctionBase::SetRegisterValue(nReg++, pSuper);
+        if (pPreloadSuper)
+            pValue = pPreloadSuper;
+        else
+            pValue = pArgScope->findChild(&StringPool::saConstant[StringPool::KU_NAME_SUPER], NULL);
+        if (pValue == NULL || !pValue->getIsDefined())
+            pValue = mpCIH->findChild(&StringPool::saConstant[StringPool::KU_NAME_SUPER], NULL);
+        SetRegisterValue(nReg++, pValue);
     }
 
     if (mpByteCode->muPreloadFlags & KU_PRELOAD_ROOT)
     {
         EAStringC keyRoot("_root");
-        AptValue* pRoot = mpCIH->findChild(&keyRoot, 0);
-        if (!pRoot)
-            pRoot = gpUndefinedValue;          // miss -> the undefined singleton
-        AptScriptFunctionBase::SetRegisterValue(nReg++, pRoot);
+        pValue = mpCIH->findChild(&keyRoot, NULL);
+        SetRegisterValue(nReg++, pValue);
     }
 
     if (mpByteCode->muPreloadFlags & KU_PRELOAD_PARENT)
     {
         EAStringC keyParent("_parent");
-        AptValue* pParent = mpCIH->findChild(&keyParent, 0);
-        if (!pParent)
-            pParent = gpUndefinedValue;
-        AptScriptFunctionBase::SetRegisterValue(nReg++, pParent);
+        pValue = mpCIH->findChild(&keyParent, NULL);
+        if (pValue == NULL)
+            pValue = gpUndefinedValue;
+        SetRegisterValue(nReg++, pValue);
     }
 
     if (mpByteCode->muPreloadFlags & KU_PRELOAD_GLOBAL)
-        AptScriptFunctionBase::SetRegisterValue(nReg, gpAptGlobalFallback);
+        SetRegisterValue(nReg++, gpAptGlobalFallback);
 }
 
 // ---------------------------------------------------------------------------

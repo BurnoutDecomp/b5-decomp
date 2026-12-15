@@ -315,11 +315,7 @@ MemcardInterface* MemcardInterface::CreateInstance(const CreateParams* pParams,
 
     // Select the ThreadParameters the memory-card worker thread runs under.
     EA::Thread::ThreadParameters* pThreadParams;
-    if (pParams->mpThreadParams)
-    {
-        pThreadParams = pParams->mpThreadParams;
-    }
-    else
+    if (!pParams->mpThreadParams)
     {
         // Module-static default, constructed once and configured once with the
         // memory-card worker's stack size / affinity / name.
@@ -327,15 +323,20 @@ MemcardInterface* MemcardInterface::CreateInstance(const CreateParams* pParams,
         static bool s_bDefaultConfigured = false;
         if (!s_bDefaultConfigured)
         {
-            s_defaultParams.mpStack     = 0;              // +0x00
-            s_defaultParams.mnStackSize = 0x10000;             // +0x04  64KB
-            s_defaultParams.mnPriority  = 0;                   // +0x08
-            s_defaultParams.mnProcessor = -1;                  // +0x0C
-            s_defaultParams.mbSuspended = false;               // +0x10
-            s_defaultParams.mpName      = "realmemcard_xenon"; // +0x14
+            // ARTIST 0x82B52C70..0x82B52C98 initializes the default parameters.
+            s_defaultParams.mbSuspended = false;
+            s_defaultParams.mnPriority  = 0;
+            s_defaultParams.mnProcessor = -1;
+            s_defaultParams.mnStackSize = 0x10000;
+            s_defaultParams.mpName      = "realmemcard_xenon";
+            s_defaultParams.mpStack     = 0;
             s_bDefaultConfigured = true;
         }
         pThreadParams = &s_defaultParams;
+    }
+    else
+    {
+        pThreadParams = pParams->mpThreadParams;
     }
 
     // Bring up the three persistent Realmc backend objects.
