@@ -4,7 +4,6 @@
 // ===========================================================================
 
 #include "SDKs/EATech/include/Apt/AptValue/AptBoolean.h"
-#include <new>   // placement new
 
 AptBoolean* AptBoolean::spBooleanFalse = 0;
 AptBoolean* AptBoolean::spBooleanTrue  = 0;
@@ -17,40 +16,27 @@ AptBoolean* AptBoolean::Create(const bool bValue)
     return bValue == true ? spBooleanTrue : spBooleanFalse;
 }
 
-// Create the two shared singletons -- called by AptValueInitialize (AptInit.cpp
-// @0x82B02800) after AptAllocatorInitialize wires gpNonGCPoolManager; the
-// null-pool guard keeps a pre-boot call inert (the singletons come up with the
-// runtime).
+// ARTIST 0x82AE71F0: allocate the pair if either singleton is missing.
 void AptBoolean::Initialize()
 {
-    if (gpNonGCPoolManager == 0)
-        return;
-    if (spBooleanFalse == 0)
+    if (spBooleanFalse == 0 || spBooleanTrue == 0)
     {
-        void* lpMem = gpNonGCPoolManager->Allocate(sizeof(AptBoolean));
-        if (lpMem != 0)
-            spBooleanFalse = ::new (lpMem) AptBoolean(false);
-    }
-    if (spBooleanTrue == 0)
-    {
-        void* lpMem = gpNonGCPoolManager->Allocate(sizeof(AptBoolean));
-        if (lpMem != 0)
-            spBooleanTrue = ::new (lpMem) AptBoolean(true);
+        spBooleanFalse = new AptBoolean(false);
+        spBooleanTrue = new AptBoolean(true);
     }
 }
 
 void AptBoolean::Shutdown()
 {
-    if (spBooleanTrue != 0)
-    {
-        spBooleanTrue->~AptBoolean();
-        gpNonGCPoolManager->Deallocate(spBooleanTrue, sizeof(AptBoolean));
-        spBooleanTrue = 0;
-    }
+    // ARTIST 0x82AD6E6C and 0x82AD6E94 dispatch ForceDelete through slot 0x2C.
     if (spBooleanFalse != 0)
     {
-        spBooleanFalse->~AptBoolean();
-        gpNonGCPoolManager->Deallocate(spBooleanFalse, sizeof(AptBoolean));
+        spBooleanFalse->ForceDelete();
         spBooleanFalse = 0;
+    }
+    if (spBooleanTrue != 0)
+    {
+        spBooleanTrue->ForceDelete();
+        spBooleanTrue = 0;
     }
 }

@@ -246,33 +246,31 @@ AptValue::AptValue(AptVirtualFunctionTable_Indices eType)
 
     // X360: the five "no delayed deletion" types skip the deferred-vector path and
     // go straight to ClearReleaseAtEnd.
-    const bool lbSkipDefer =
-        (eType == AptVFT_Prototype)        ||   // 0x14
-        (eType == AptVFT_ScriptFunction1)  ||   // 0x22
-        (eType == AptVFT_ScriptFunction2)  ||   // 0x23
-        (eType == AptVFT_NativeFunction)   ||   // 0x09
-        (eType == AptVFT_Extension);            // 0x1D
-
-    if (lbSkipDefer)
+    if (eType == AptVFT_Prototype       ||   // 0x14
+        eType == AptVFT_ScriptFunction1 ||   // 0x22
+        eType == AptVFT_ScriptFunction2 ||   // 0x23
+        eType == AptVFT_NativeFunction  ||   // 0x09
+        eType == AptVFT_Extension)           // 0x1D
     {
         ClearReleaseAtEnd();   // X360 loc_82AE30C8
     }
-    else if (gAptSimThreadId == EA::Thread::GetThreadId())
+    else
     {
-        // On the GC thread: queue into the deferred-release vector if it has room
-        // (X360 family-(B) layout: top(+4)=mnCapacity < capacity(+0)=mnTop); a full
-        // (or unwired) vector rolls the queue intent back (X360 0x82AE30A8 bge ->
-        // loc_82AE30C8 ClearReleaseAtEnd).
-        SetReleaseAtEnd();
-        AptValueVector* lpVec = gpValuesToRelease;   // off_8324E51C (see the parked unification FLAG above)
-        if (lpVec != 0 && lpVec->mnCapacity < lpVec->mnTop)
+        // ARTIST 0x82AE307C captures the simulation-thread ID before GetThreadId.
+        const EA::Thread::ThreadId lSimThreadId = gAptSimThreadId;
+        if (lSimThreadId == EA::Thread::GetThreadId())
         {
-            lpVec->mppItems[lpVec->mnCapacity] = this;
-            ++lpVec->mnCapacity;
-        }
-        else
-        {
-            ClearReleaseAtEnd();
+            SetReleaseAtEnd();
+            AptValueVector* lpVec = gpValuesToRelease;
+            if (lpVec->mnCapacity < lpVec->mnTop)
+            {
+                lpVec->mppItems[lpVec->mnCapacity] = this;
+                ++lpVec->mnCapacity;
+            }
+            else
+            {
+                ClearReleaseAtEnd();
+            }
         }
     }
     // OFF the GC thread (non-skip types): NO store -- X360 0x82AE3088
@@ -280,7 +278,7 @@ AptValue::AptValue(AptVirtualFunctionTable_Indices eType)
 
     // X360 `a1[1] &= ~0x80` -- clear the max-refcount-hit flag set by setRefCount's
     // clamp path (rlwinm r11,r11,0,25,23 keeps every bit except bit 24 == 0x80).
-    mValueBitfield.mnMaxRefCountHit = 0u;
+    SetMaxRefCountHit(false);
 }
 
 // ---------------------------------------------------------------------------
@@ -330,12 +328,12 @@ void AptValue::AddRef()
 //   * a max-hit value (mnMaxRefCountHit, bit 24) is permanent: re-pin its count to
 //     MAX_REFCOUNT and stop (never deleted);
 //   * if the value does NOT allow delayed deletion (mbAllowsDelayedDeletion, bit
-//     26 == 0) -> tear down now (vtbl +0x2C, DeleteThis);
+//     26 == 0) -> tear down now (vtbl +0x2C, ForceDelete);
 //   * an already-deferred value (mbIsInDeferredVector, be-bit 2 / >>29) is inert -> stop;
-//   * else, when running ON the GC thread (captured id == current) -> tear down now
-//     (vtbl +0x2C); when running OFF the GC thread -> queue into the deferred-
-//     release vector if it has room (SetReleaseAtEnd + push), and only if it is
-//     full roll the queue back (ClearReleaseAtEnd) and tear down now (vtbl +0x2C).
+//   * on the render thread (captured id == current), tear down now through slot
+//     +0x2C. On another thread, queue the value in the deferred-
+//     release vector if it has room (SetReleaseAtEnd + push). A full vector takes
+//     ForceDelete before marking, or ClearReleaseAtEnd if the second check fails.
 // X360 vtbl: slot +0x2C is ForceDelete. Its body at 0x82AD4DF8
 // is the composite `vtbl[PreDestroy](this); vtbl[DestroyGCPointers](this);
 // vtbl[deleting-dtor](this, 1)`. Every refcount death therefore runs the full GC
@@ -344,11 +342,10 @@ void AptValue::AddRef()
 // ---------------------------------------------------------------------------
 void AptValue::Release()
 {
-    // X360: mnReferenceCount-- then test whether the OLD count was 1 (i.e. the new
-    // count is 0). The field stores (count-1) masked to 12 bits.
-    const uint32_t lnOldCount = getRefCount();
-    mValueBitfield.mnReferenceCount = (lnOldCount - 1u) & MAX_REFCOUNT;
-    if (lnOldCount != 1u)
+    // ARTIST 0x82AE31F0 records the decremented count before storing the bitfield.
+    const uint32_t lnCount = getRefCount() - 1u;
+    mValueBitfield.mnReferenceCount = lnCount;
+    if (lnCount != 0u)
         return;
 
     // ARTIST 0x82AE3210–24 tests the boolean result of IsGarbageCollected.
@@ -362,44 +359,35 @@ void AptValue::Release()
         return;
     }
 
-    // Non-delayed-deletion values tear down immediately (vtbl +0x2C == ForceDelete).
-    if (!getAllowsDelayedDeletion())   // X360 ((v3 >> 26) & 1) == 0 -> goto teardown
+    if (getAllowsDelayedDeletion())
     {
-        ForceDelete();                 // X360 `(*(*this+0x2C))(this)` -- the composite
-        return;
-    }
+        if (IsReleaseAtEnd())
+            return;
 
-    // An already-deferred value is inert here -- the X360 extrwi tests be-bit 2 ==
-    // (v3 >> 29) & 1 == mbIsInDeferredVector (the IsReleaseAtEnd flag), NOT mbDestroyedGC.
-    if (mValueBitfield.mbIsInDeferredVector)
-        return;
-
-    // ON the GC thread: tear down now. OFF the GC thread: try the deferred vector.
-    if (gAptRenderThreadId == EA::Thread::GetThreadId())
-    {
-        ForceDelete();                 // X360 beq cr6, loc_82AE32C0 -> slot +0x2C
-        return;
+        // ARTIST 0x82AE3258 captures the render-thread ID before GetThreadId.
+        const EA::Thread::ThreadId lRenderThreadId = gAptRenderThreadId;
+        if (lRenderThreadId != EA::Thread::GetThreadId())
+        {
+            AptValueVector* lpVec = gpValuesToRelease;
+            // In the deferred vector, +4 mnCapacity is the live top and +0 mnTop
+            // is the limit. ARTIST reloads the vector after setting the flag.
+            if (lpVec->mnCapacity < lpVec->mnTop)
+            {
+                SetReleaseAtEnd();
+                lpVec = gpValuesToRelease;
+                if (lpVec->mnCapacity >= lpVec->mnTop)
+                {
+                    ClearReleaseAtEnd();
+                    return;
+                }
+                lpVec->mppItems[lpVec->mnCapacity] = this;
+                ++lpVec->mnCapacity;
+                return;
+            }
+        }
     }
-
-    AptValueVector* lpVec = gpValuesToRelease;   // off_8324E51C (see the parked unification FLAG above)
-    // X360: if top(+4) < capacity(+0) there is room. (Family-(B) layout: capacity is
-    // the +0 member mnTop, the live top is the +4 member mnCapacity.)
-    if (lpVec == 0 || lpVec->mnCapacity >= lpVec->mnTop)
-    {
-        ForceDelete();                 // no room -> teardown now (slot +0x2C)
-        return;
-    }
-
-    SetReleaseAtEnd();
-    // X360 reloads off_8324E51C after SetReleaseAtEnd and re-checks for room.
-    AptValueVector* lpVec2 = gpValuesToRelease;
-    if (lpVec2->mnCapacity >= lpVec2->mnTop)
-    {
-        ClearReleaseAtEnd();           // full now -> roll back the queue intent
-        return;
-    }
-    lpVec2->mppItems[lpVec2->mnCapacity] = this;   // mppItems[top] = this
-    ++lpVec2->mnCapacity;                            // ++top
+    // The paths at 0x82AE3248, 0x82AE3264 and 0x82AE3280 join here.
+    ForceDelete();
 }
 
 // ---------------------------------------------------------------------------
