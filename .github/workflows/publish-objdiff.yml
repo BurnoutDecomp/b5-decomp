@@ -1,0 +1,69 @@
+# Install in BurnoutDecomp/b5-decomp under .github/workflows/ on x360.
+name: Publish verified Breaker Island ARTIST report
+on:
+  push:
+    branches: [x360]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    if: github.repository == 'BurnoutDecomp/b5-decomp' && github.ref == 'refs/heads/x360'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: BurnoutDecomp/BP-Decomp_Workflow
+          ref: main
+          path: workflow
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Wait for the recorder to verify this push
+        working-directory: workflow
+        timeout-minutes: 20
+        run: |
+          while true; do
+            for revision in $(git log --first-parent --format=%H -S"$GITHUB_SHA" origin/main -- progress/bytematch/state.json); do
+              if [[ "$(git show "$revision:progress/bytematch/state.json" | jq -r .verified_commit)" == "$GITHUB_SHA" ]]; then
+                echo "LEDGER_REVISION=$revision" >> "$GITHUB_ENV"
+                exit 0
+              fi
+            done
+            sleep 30
+            git fetch --quiet origin main
+          done
+      - name: Require verification at the triggering native commit
+        run: |
+          python workflow/tools/bytematch/objdiff_report.py --native . --branch origin/x360 --expect "$GITHUB_SHA" --revision "$LEDGER_REVISION" --out export
+          python -m pip install grpcio-tools
+          python workflow/tools/bytematch/validate_objdiff.py export/report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BREAKER_ISLAND_ARTIST_report
+          path: export/report.json
+          if-no-files-found: error
+  decmp:
+    needs: export
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: BREAKER_ISLAND_ARTIST_report
+      - uses: decmp/upload-action@v1
+        with:
+          report: report.json
+          version: BREAKER_ISLAND_ARTIST
+          name: Burnout Paradise
+          platform: xbox360
