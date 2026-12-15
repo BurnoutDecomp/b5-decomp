@@ -1191,12 +1191,21 @@ void ProfileManager::ReportTaskCompleted()
             if (ValidateProfiles() == true)
             {
                 // Deserialise the stored image into the live progression profile, with the optional PROFILEUPG
-                // table (ARTIST 0x82513F30..0x82513F78: the feature test inlined, the table an argument).
-                ProgressionProfile_Deserialise(mpProgressionProfile,
-                                               mStoredData.mProgressionProfile.maData,
-                                               BrnResource::g_DLCFeatureAvailability.IsFeatureAvailable(KI_DLC_FEATURE_PROFILE_UPGRADE)
-                                                   ? mProfileUpgradeResourcePtr.GetMemoryResource() : 0,
-                                               &mStoredData.mProgressionProfileDLC1);
+                // table (ARTIST 0x82513F30..0x82513F78: the feature test branched over two tail-merged calls).
+                if (BrnResource::g_DLCFeatureAvailability.IsFeatureAvailable(KI_DLC_FEATURE_PROFILE_UPGRADE))
+                {
+                    ProgressionProfile_Deserialise(mpProgressionProfile,
+                                                   mStoredData.mProgressionProfile.maData,
+                                                   mProfileUpgradeResourcePtr.GetMemoryResource(),
+                                                   &mStoredData.mProgressionProfileDLC1);
+                }
+                else
+                {
+                    ProgressionProfile_Deserialise(mpProgressionProfile,
+                                                   mStoredData.mProgressionProfile.maData,
+                                                   0,
+                                                   &mStoredData.mProgressionProfileDLC1);
+                }
 
                 // DWARF cpp:922 lProgressionProfileLoadedEvent, cpp:924 lLiveRevengeProfileLoadedEvent.
                 GuiEventProgressionProfileLoaded lProgressionProfileLoadedEvent;

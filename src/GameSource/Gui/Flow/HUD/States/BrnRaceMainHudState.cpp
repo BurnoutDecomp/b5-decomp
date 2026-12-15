@@ -1306,7 +1306,10 @@ namespace BrnGui
             // The sat-nav animator is parked visible/invisible UNCONDITIONALLY -- the flag only
             // picks which label, it does not gate the call (@0x82480248..0x8248027C).
             // AnimationComponent::Run is header-inline (BrnAnimationComponent.h:64, DWARF's call list).
-            mSatNavAnimationComponent.Run(mbSatNav ? "visible" : "invisible");
+            if (mbSatNav)
+                mSatNavAnimationComponent.Run("visible");
+            else
+                mSatNavAnimationComponent.Run("invisible");
 
             if (mbPlayerPositionTable)
                 mPlayerPositionTable.SetupGameMode();                        // @0x82480290

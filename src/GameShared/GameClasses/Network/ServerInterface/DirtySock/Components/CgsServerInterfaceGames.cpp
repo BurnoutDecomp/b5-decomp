@@ -1312,9 +1312,16 @@ namespace CgsNetwork
         s32 liMessageBufferSize;
 
         // ARTIST 0x828872BC..0x82887358: the call is logged first (DWARF declares the reason as EKickReason, the
-        // ban flag as bool; the name's null test is the usual <NULLSTRING> guard).
+        // ban flag as bool; the name's null test uses an explicit branch).
         ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "DirtySock: KickPlayer ";
-        ServerInterfaceDirtySock::mNetStreamLogChannelOutput << (lpacUserName ? lpacUserName : "<NULLSTRING>");
+        if (lpacUserName)
+        {
+            ServerInterfaceDirtySock::mNetStreamLogChannelOutput << lpacUserName;
+        }
+        else
+        {
+            ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "<NULLSTRING>";
+        }
         ServerInterfaceDirtySock::mNetStreamLogChannelOutput << " reason ";
         ServerInterfaceDirtySock::mNetStreamLogChannelOutput << static_cast<s32>(leKickReason) << "\n";
 
@@ -1325,7 +1332,14 @@ namespace CgsNetwork
             lpcMessageBuffer[0] = 0;
             TagFieldSetString(lpcMessageBuffer, liMessageBufferSize, "KICK", lpacUserName);
             TagFieldSetNumber(lpcMessageBuffer, liMessageBufferSize, "KICK_REASON", static_cast<s32>(leKickReason));
-            TagFieldSetString(lpcMessageBuffer, liMessageBufferSize, "KICK_SET", lbKickUserset ? "1" : "0");
+            if (lbKickUserset)
+            {
+                TagFieldSetString(lpcMessageBuffer, liMessageBufferSize, "KICK_SET", "1");
+            }
+            else
+            {
+                TagFieldSetString(lpcMessageBuffer, liMessageBufferSize, "KICK_SET", "0");
+            }
             StartAction(E_ACTION_KICK_PLAYER, &DefaultCallback);
         }
     }

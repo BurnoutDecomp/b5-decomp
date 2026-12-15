@@ -412,18 +412,18 @@ void OfflineRivalShutdown::SetupComponents()
     lAudio.mStreamName = lpVehicleListEntry->mRivalUnlockName;
     mpStateInterface->OutputGuiEvent(lAudio);
 
-    if (mpGuiCache->GetProgressionProfile()->HasPlayerSeenTrainingType(
+    if (!mpGuiCache->GetProgressionProfile()->HasPlayerSeenTrainingType(
             BrnProgression::E_TRAINING_TYPE_RIVAL_SHUTDOWN))
-    {
-        GuiEventPostEventFreeCarSequenceStart lSequence;
-        lSequence.mVoiceOver = lpVehicleListEntry->GetWonCarVoiceOverKey().GetHashKey();
-        mpStateInterface->OutputGuiEvent(lSequence);
-    }
-    else
     {
         GuiEventRequestTraining lTraining;
         lTraining.meTrainingType = BrnProgression::E_TRAINING_TYPE_RIVAL_SHUTDOWN;
         mpStateInterface->OutputGuiEvent(lTraining);
+    }
+    else
+    {
+        GuiEventPostEventFreeCarSequenceStart lSequence;
+        lSequence.mVoiceOver = lpVehicleListEntry->GetWonCarVoiceOverKey().GetHashKey();
+        mpStateInterface->OutputGuiEvent(lSequence);
     }
 }
 

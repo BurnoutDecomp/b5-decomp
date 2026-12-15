@@ -220,32 +220,35 @@ namespace BrnGameState
             mbPlayerIsCrashing = false;                                     // stb 0 -> +0x39C @0x82386B38
         }
 
-        if (lpActiveRaceCarInterface->TimePlayerInAir() > 0.1f)             // flt_82004014, bgt @0x82386B60
+        if (lpActiveRaceCarInterface->TimePlayerInAir() <= 0.1f)            // flt_82004014, bgt @0x82386B60
+        {
+            if (mbPlayerIsInAir)                                            // lbz +0x39E @0x82386B64
+            {
+                // DWARF :193..:196 -- both are FUNCTION STATICS in writable .data (the PS3 names them
+                // `Update(...)::krRumbleTimeFactor` / `::kLandedJoltEffect`), and the console writes
+                // the sustain lane IN PLACE, not into a copy:
+                //     krRumbleTimeFactor  .data 0x82CDBE40 = 0x3E99999A (0.3)
+                //     kLandedJoltEffect   .data 0x82CDBE44 = {0, 0.2, <runtime>, 0.3, 0.6, 0.3 |
+                //                                             0, 0, 0.1, 0.1, 1.0, 0.7}
+                // The sustain lane's image value is 0.0; it is overwritten before every use.
+                // ⚠️ THE AIR TIME IS READ ON THE LANDING FRAME (the same TimePlayerInAir() that just
+                // failed the > 0.1 test), exactly as the console does -- NOT a cached peak.
+                static f32 krRumbleTimeFactor = 0.3f;
+                static CgsInput::InputIO::JoltEffect kLandedJoltEffect =
+                {
+                    { 0.0f, 0.2f, 0.0f, 0.3f, 0.6f, 0.3f },   // mLowFreqJoltData   (0x82CDBE44..0x82CDBE58)
+                    { 0.0f, 0.0f, 0.1f, 0.1f, 1.0f, 0.7f },   // mHighFreqJoltData  (0x82CDBE5C..0x82CDBE70)
+                };
+
+                const f32 lrRumbleTime = krRumbleTimeFactor * lpActiveRaceCarInterface->TimePlayerInAir(); // fmuls @0x82386BA8
+                kLandedJoltEffect.mLowFreqJoltData.mfSustainTime = lrRumbleTime;                          // stfs 0x82CDBE4C @0x82386BAC
+                PlayJolt(KN_LANDING_RUMBLE_PRIORITY, kLandedJoltEffect);                                   // 0x82386BB0
+                mbPlayerIsInAir = false;                                                                   // stb 0 -> +0x39E @0x82386BB4
+            }
+        }
+        else
         {
             mbPlayerIsInAir = true;                                         // stb 1 -> +0x39E @0x82386BC4
-        }
-        else if (mbPlayerIsInAir)                                          // lbz +0x39E @0x82386B64
-        {
-            // DWARF :193..:196 -- both are FUNCTION STATICS in writable .data (the PS3 names them
-            // `Update(...)::krRumbleTimeFactor` / `::kLandedJoltEffect`), and the console writes
-            // the sustain lane IN PLACE, not into a copy:
-            //     krRumbleTimeFactor  .data 0x82CDBE40 = 0x3E99999A (0.3)
-            //     kLandedJoltEffect   .data 0x82CDBE44 = {0, 0.2, <runtime>, 0.3, 0.6, 0.3 |
-            //                                             0, 0, 0.1, 0.1, 1.0, 0.7}
-            // The sustain lane's image value is 0.0; it is overwritten before every use.
-            // ⚠️ THE AIR TIME IS READ ON THE LANDING FRAME (the same TimePlayerInAir() that just
-            // failed the > 0.1 test), exactly as the console does -- NOT a cached peak.
-            static f32 krRumbleTimeFactor = 0.3f;
-            static CgsInput::InputIO::JoltEffect kLandedJoltEffect =
-            {
-                { 0.0f, 0.2f, 0.0f, 0.3f, 0.6f, 0.3f },   // mLowFreqJoltData   (0x82CDBE44..0x82CDBE58)
-                { 0.0f, 0.0f, 0.1f, 0.1f, 1.0f, 0.7f },   // mHighFreqJoltData  (0x82CDBE5C..0x82CDBE70)
-            };
-
-            const f32 lrRumbleTime = krRumbleTimeFactor * lpActiveRaceCarInterface->TimePlayerInAir(); // fmuls @0x82386BA8
-            kLandedJoltEffect.mLowFreqJoltData.mfSustainTime = lrRumbleTime;                          // stfs 0x82CDBE4C @0x82386BAC
-            PlayJolt(KN_LANDING_RUMBLE_PRIORITY, kLandedJoltEffect);                                   // 0x82386BB0
-            mbPlayerIsInAir = false;                                                                   // stb 0 -> +0x39E @0x82386BB4
         }
 
         mbPlayerHasJustCheckedTraffic = false;                              // stb 0 -> +0x39D (both exits)

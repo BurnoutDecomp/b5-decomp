@@ -448,16 +448,36 @@ namespace BrnGui
 
         if (lpCreateMatchEvent->meGameMode == GSM::E_MODE_ONLINE_BURNING_HOME_RUN || lpCreateMatchEvent->meGameMode == GSM::E_MODE_ONLINE_ROAD_RAGE)
         {
-            SetOptionText(E_OPTION_COMPONENT_INFINITE_BOOST, lpiMappingTable,
-                          lpCreateMatchEvent->mbInfiniteBoost ? KPAC_RED_TEAM_INFINITE_BOOST_STRING_IDS[0]
-                                                              : KPAC_RED_TEAM_INFINITE_BOOST_STRING_IDS[1]);
+            if (lpCreateMatchEvent->mbInfiniteBoost)
+            {
+                SetOptionText(E_OPTION_COMPONENT_INFINITE_BOOST, lpiMappingTable,
+                              KPAC_RED_TEAM_INFINITE_BOOST_STRING_IDS[0]);
+            }
+            else
+            {
+                SetOptionText(E_OPTION_COMPONENT_INFINITE_BOOST, lpiMappingTable,
+                              KPAC_RED_TEAM_INFINITE_BOOST_STRING_IDS[1]);
+            }
         }
 
-        SetOptionText(E_OPTION_COMPONENT_TRAFFIC, lpiMappingTable,
-                      lpCreateMatchEvent->mbTrafficOn ? KPAC_TRAFFIC_STRING_IDS[0] : KPAC_TRAFFIC_STRING_IDS[1]);
+        if (lpCreateMatchEvent->mbTrafficOn)
+        {
+            SetOptionText(E_OPTION_COMPONENT_TRAFFIC, lpiMappingTable, KPAC_TRAFFIC_STRING_IDS[0]);
+        }
+        else
+        {
+            SetOptionText(E_OPTION_COMPONENT_TRAFFIC, lpiMappingTable, KPAC_TRAFFIC_STRING_IDS[1]);
+        }
 
         // The console reads mbTrafficCheckingOn here but selects the "off" string either way.
-        SetOptionText(E_OPTION_COMPONENT_TRAFFIC_CHECKING, lpiMappingTable, KPAC_TRAFFIC_CHECKING_STRING_IDS[1]);
+        if (lpCreateMatchEvent->mbTrafficCheckingOn)
+        {
+            SetOptionText(E_OPTION_COMPONENT_TRAFFIC_CHECKING, lpiMappingTable, KPAC_TRAFFIC_CHECKING_STRING_IDS[1]);
+        }
+        else
+        {
+            SetOptionText(E_OPTION_COMPONENT_TRAFFIC_CHECKING, lpiMappingTable, KPAC_TRAFFIC_CHECKING_STRING_IDS[1]);
+        }
 
         if (lpCreateMatchEvent->meGameMode == GSM::E_MODE_ONLINE_BURNING_HOME_RUN)
         {

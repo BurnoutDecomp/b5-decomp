@@ -389,9 +389,11 @@ namespace BrnGui
             if (!mbFreeburnChallengeRunning)
             {
                 mbFreeburnChallengeRunning = true;
-                mTitleBarMCR.GotoAndPlayLabel(
-                    (mpChallengeManager->AreMultipleTargetsAvailable() &&
-                     (static_cast<s32>(mpChallengeManager->mePageState) != KI_CHALLENGE_PAGE_STATE_3)) ? "skills" : "basic");
+                if (mpChallengeManager->AreMultipleTargetsAvailable() &&
+                    static_cast<s32>(mpChallengeManager->mePageState) != KI_CHALLENGE_PAGE_STATE_3)
+                    mTitleBarMCR.GotoAndPlayLabel("skills");
+                else
+                    mTitleBarMCR.GotoAndPlayLabel("basic");
                 SetTitleText("$FREEBURN_CHALLENGE");
                 mPageIconMCR.GotoAndPlayLabel("invisible");
                 miFreeburnChallengeCurrentData = -1;
@@ -437,10 +439,15 @@ namespace BrnGui
                  leNewSkillzState != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_13)
         {
             char lacBuffer[16];
-            CgsCore::SnPrintf(lacBuffer, sizeof(lacBuffer), "Skill_%d",
-                              (leNewSkillzState <= BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_POWER_PARKING)
-                                  ? static_cast<s32>(leNewSkillzState)
-                                  : static_cast<s32>(BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_POWER_PARKING));
+            if (leNewSkillzState <= BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_POWER_PARKING)
+            {
+                CgsCore::SnPrintf(lacBuffer, sizeof(lacBuffer), "Skill_%d", static_cast<s32>(leNewSkillzState));
+            }
+            else
+            {
+                CgsCore::SnPrintf(lacBuffer, sizeof(lacBuffer), "Skill_%d",
+                                  static_cast<s32>(BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_POWER_PARKING));
+            }
             mTitleBarMCR.GotoAndPlayLabel("skills");
             mPageIconMCR.GotoAndPlayLabel(lacBuffer);
             SetTitleText("$BURNOUT_SKILLS_TITLE");

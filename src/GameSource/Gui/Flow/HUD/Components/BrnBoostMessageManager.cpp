@@ -1360,19 +1360,16 @@ void BoostMessageManager::UpdateAir()
                     lpAirSlot->SetMessageText(lacText, -1);                      // @0x824379E0
                     mfPrevAirTime = mfAirTime;                                   // @0x824379F4, before the Refresh call
                     lpAirSlot->Refresh(lfAirMessageTimeToLive, false);
-                    mfAirTime = 0.0f;
                 }
                 else                                                             // @0x82437A0C
                 {
                     lpAirSlot->Refresh(lfExtraAirMessageTimeToLive, false);
-                    mfAirTime = 0.0f;
                 }
             }
             else                                                                 // @0x82437A28
             {
                 lpAirSlot->Refresh(lfExtraAirMessageTimeToLive, true);
                 mfPrevAirTime = mfAirTime;
-                mfAirTime = 0.0f;
             }
         }
         else                                                                     // @0x82437A4C
@@ -1388,15 +1385,13 @@ void BoostMessageManager::UpdateAir()
             GuiEventRequestTraining lRequestTraining;
             lRequestTraining.meTrainingType = BrnProgression::E_TRAINING_TYPE_TRY_A_FLAT_SPIN;   // 58 = 0x3A @0x82437A84
             mpStateInterface->OutputGuiEvent(lRequestTraining);
-
-            mfAirTime = 0.0f;                                                    // @0x82437AAC
         }
     }
     else                                                                         // @0x82437ABC
     {
         mfPrevAirTime = 0.0f;
-        mfAirTime = 0.0f;
     }
+    mfAirTime = 0.0f;
 }
 
 // ===================================================================================
