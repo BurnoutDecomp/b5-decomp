@@ -5,6 +5,7 @@ on:
     paths: [.github/workflows/decmp-history.yml]
 permissions:
   contents: read
+concurrency: restore-decmp-artist
 jobs:
   restore:
     if: github.repository == 'BurnoutDecomp/b5-decomp'
@@ -21,36 +22,63 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: BurnoutDecomp/BP-Decomp_Workflow
-          ref: fdd27a587494e8bff6e55c472fbcda8f3df92954
+          ref: 20a80ae230f0706e516c3f1281d2654eb366f97a
           fetch-depth: 0
           persist-credentials: false
           path: workflow
-      - name: Export one verified historical measurement
+      - name: Replay verified x360 measurements
         run: |
-          python workflow/tools/bytematch/objdiff_report.py --native . --revision ee55fc92d96896a0d463df93ac75e1e044d6cc7f --expect c277fab03ef133cdf7efe821b1beedc5a26edeb4 --out export
-      - name: Import the historical commit with its native timestamp
+          python -u workflow/tools/bytematch/history.py --native . --with-categories --out export/history.json
+      - name: Restore historical measures without replacing the current unit list
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('node:fs')
-            const report = JSON.parse(fs.readFileSync('export/report.json'))
-            const [point] = JSON.parse(fs.readFileSync('export/history.json'))
+            const {setTimeout: delay} = require('node:timers/promises')
+            const points = JSON.parse(fs.readFileSync('export/history.json'))
             const version = 'BREAKER_ISLAND_ARTIST'
+            const latest = '48682abf568e5347ff67e21e5e757ec91950d49f'
+            const trial = 'c277fab03ef133cdf7efe821b1beedc5a26edeb4'
+            if (points.length !== 400 || points.at(-1).commit_sha !== latest ||
+                new Set(points.map(p => p.commit_sha)).size !== points.length) {
+              throw new Error('Ledger differs from the verified 400-commit snapshot')
+            }
             function normalize(measures) {
               return Object.fromEntries(Object.entries(measures).map(([k, v]) => [k, Number(v)]))
             }
-            const payload = {
-              version,
-              project: {},
-              commit: {sha: point.commit_sha, timestamp: point.timestamp, message: point.commit_message},
-              measures: normalize(report.measures),
-              categories: report.categories.map(c => ({...c, measures: normalize(c.measures)}))
+            let token
+            let renewAt = 0
+            let count = 0
+            for (const point of points) {
+              if ([latest, trial].includes(point.commit_sha)) continue
+              const payload = {
+                version,
+                project: {},
+                commit: {sha: point.commit_sha, timestamp: point.timestamp, message: point.commit_message},
+                measures: normalize(point.measures),
+                categories: point.categories.map(c => ({...c, measures: normalize(c.measures)}))
+              }
+              for (let attempt = 1; attempt <= 4; attempt++) {
+                if (Date.now() >= renewAt) {
+                  token = await core.getIDToken('https://decmp.dev')
+                  renewAt = Date.now() + 120000
+                }
+                const response = await fetch('https://api.decmp.dev/api/report', {
+                  method: 'POST',
+                  headers: {authorization: 'Bearer ' + token, 'content-type': 'application/json'},
+                  body: JSON.stringify(payload)
+                })
+                const body = await response.text()
+                if (response.ok) break
+                if (attempt === 4 || (response.status !== 429 && response.status < 500)) {
+                  throw new Error(point.commit_sha + ': decmp HTTP ' + response.status + ' ' + body)
+                }
+                const wait = Number(response.headers.get('retry-after')) || 30 * attempt
+                core.warning('decmp HTTP ' + response.status + ', retry in ' + wait + ' seconds')
+                await delay(wait * 1000)
+              }
+              count++
+              core.info(count + ' accepted: ' + point.commit_sha)
+              await delay(1000)
             }
-            const token = await core.getIDToken('https://decmp.dev')
-            const response = await fetch('https://api.decmp.dev/api/report', {
-              method: 'POST',
-              headers: {authorization: 'Bearer ' + token, 'content-type': 'application/json'},
-              body: JSON.stringify(payload)
-            })
-            if (!response.ok) throw new Error('decmp HTTP ' + response.status + ' ' + await response.text())
-            core.info('Submitted verified report for ' + point.commit_sha)
+            core.info('Restored ' + count + ' verified historical reports')
