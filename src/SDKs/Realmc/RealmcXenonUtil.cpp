@@ -677,21 +677,25 @@ int XenonUtil::SaveDataRegular(HANDLE lHandle, const LoadEntryInfo* lpEntry)
 int XenonUtil::LoadFiles(State* lpState, s16 lsMode, int liCount, const LoadEntryInfo* lpEntries)
 {
     int liResult = 0;
-    const LoadEntryInfo* lpEntry = lpEntries;
     int i = 0;
-    while (i < liCount)
+    // ARTIST skips the cursor setup at 0x82B54288 when liCount is nonpositive.
+    if (liCount > 0)
     {
-        HANDLE lHandle = INVALID_HANDLE_VALUE;
-        liResult = OpenFile(lpState, reinterpret_cast<const u8*>(lpEntry), lsMode, &lHandle);
-        if (liResult != 0)
-            break;
-        liResult = ReadFileLayer2(lHandle, lpEntry);
-        int liClose = CloseFile(lpState, &lHandle);
-        if (liResult != 0)
-            break;
-        liResult = liClose;
-        ++i;
-        ++lpEntry;
+        const LoadEntryInfo* lpEntry = lpEntries;
+        do
+        {
+            HANDLE lHandle = INVALID_HANDLE_VALUE;
+            liResult = OpenFile(lpState, reinterpret_cast<const u8*>(lpEntry), lsMode, &lHandle);
+            if (liResult != 0)
+                break;
+            liResult = ReadFileLayer2(lHandle, lpEntry);
+            int liClose = CloseFile(lpState, &lHandle);
+            if (liResult != 0)
+                break;
+            liResult = liClose;
+            ++i;
+            ++lpEntry;
+        } while (i < liCount);
     }
     return liResult;
 }

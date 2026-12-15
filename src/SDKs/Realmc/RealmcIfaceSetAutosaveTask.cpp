@@ -68,9 +68,10 @@ void SetAutosaveTask::Execute()
     if (miEnabled != liCurrentAutosave)
         liResult = 1;
 
-    // ARTIST loads mpState (this+0x10) before the GetAutosaveState call (0x82B56DA0) and stores through it after (0x82B56DB4).
-    XenonUtil::State* lpState = mpState;
-    lpState->mbFieldD8 = mpMemcardState->GetAutosaveState();
+    // ARTIST loads the memcard and Xenon state pointers in this order at 0x82B56D9C–0x82B56DA0.
+    RealmcCore::MemcardState* const lpMemcardState = mpMemcardState;
+    XenonUtil::State* const lpState = mpState;
+    lpState->mbFieldD8 = lpMemcardState->GetAutosaveState();
 
     void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(MessageSetAutosaveDone));
     MessageSetAutosaveDone* const lpMessage = lpMemory
