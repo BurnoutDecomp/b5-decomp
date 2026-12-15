@@ -124,8 +124,8 @@ void OnlineBurningHomeRunMode::Start(const StartGameModeParams* lpStartGameModeP
 
     miNumCrashesWhenPlayerBecameRunner = 0;
     miNumCrashesAsRunner               = 0;
-    mfTimeSinceRunnerSwitch            = 0.0f;
     miMaxCrashesBeforeChange           = lpStartNetworkGameEvent->GetNumRunnerCrashes();
+    mfTimeSinceRunnerSwitch            = 0.0f;
 }
 
 // X360: BrnGameState::OnlineBurningHomeRunMode::PickRandomRunnerAndSetTeams (0x82316158), DWARF

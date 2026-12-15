@@ -1103,11 +1103,10 @@ namespace BrnGame
             lpGameStateOutputBuffer, lpGuiOutputBuffer, lpReplaysPreSimOutputBuffer);
         lpEffectsOutputBuffer->UnlockForRead();
 
-        // ARTIST 823DD054 uses the two scaled timer rates.
-        const CgsSystem::Timer& lrGameTimer = mGameTimer;
-        const CgsSystem::Timer& lrSimTimer = mSimTimer;
-        mSoundModule.Update(lrGameTimer.GetTimeStep(),
-                           lrSimTimer.GetTimeStep(),
+        // ARTIST 823DD054 passes mGameTimer.GetTimeStep(), mSimTimer.GetTimeStep() directly
+        // (MSVC PPC evaluates right-to-left: mSimTimer into f2 before mGameTimer into f1).
+        mSoundModule.Update(mGameTimer.GetTimeStep(),
+                           mSimTimer.GetTimeStep(),
                            lpInputBufferStack, lpOutputBufferStack,
                            lpSoundInputBuffer, lpSoundOutputBuffer, leUpdateSet);
 

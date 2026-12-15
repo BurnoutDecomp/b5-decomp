@@ -2857,10 +2857,12 @@ void GameStateModule::GetListOfPlayerSelectableVehicles(CgsContainers::Array<Cgs
         }
         else
         {
+            bool lbIsSponsorUnlock = false;
             const BrnProgression::CarData* lpCarData = mProgressionManager.GetProfile()->FindCar(lpVehicleData->GetId());
             if (lpCarData != 0)
             {
-                if (lpCarData->GetUnlockType() != BrnProgression::CarData::E_UNLOCK_TYPE_SPONSOR)
+                lbIsSponsorUnlock = (lpCarData->GetUnlockType() == BrnProgression::CarData::E_UNLOCK_TYPE_SPONSOR);
+                if (!lbIsSponsorUnlock)
                 {
                     lrCars.Append(lpVehicleData->GetId());
                 }
@@ -2876,7 +2878,7 @@ void GameStateModule::GetListOfPlayerSelectableVehicles(CgsContainers::Array<Cgs
         if (!lbFoundVehicleAtClassLimit && lbIsOnlineCarSelect
             && (mProgressionManager.IsCarUnlocked(lpVehicleData->GetId()) || mOnlineCarSelectManager.GetHostChoiceAndNotHost()))
         {
-            lbFoundVehicleAtClassLimit = (liVehicleClassLimit == liVehicleClass);
+            lbFoundVehicleAtClassLimit = (liVehicleClass == liVehicleClassLimit);
         }
     }
 

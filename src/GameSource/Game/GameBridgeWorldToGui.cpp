@@ -903,7 +903,7 @@ void BrnGameModule::BridgeWorldTrafficAndPropDataToGui(
             }
 
             case 592:   // 0x250 -- X360-only; the one active race car index word
-                lpGuiInput->GetGuiEvents()->AddEvent(lpEvent, 592, 4);   // `li r5, 0x250 ; li r6, 4`
+                lpGuiInput->GetGuiEvents()->AddGuiEvent(lpEvent, 592, 4);   // `li r6, 4 ; li r5, 0x250`
                 break;
 
             default:

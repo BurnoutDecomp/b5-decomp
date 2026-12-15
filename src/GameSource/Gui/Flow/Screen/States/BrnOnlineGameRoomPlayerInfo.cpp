@@ -5249,16 +5249,36 @@ namespace BrnGui
         mChallengeToggle.SetHighlighted(true);
         mChallengeToggle.SetSelectable(true);
 
-        mChallengeToggle.HighlightId((mpGuiCache->GetOnlinePlayerCount() == 1) ? 2ULL : static_cast<u64>(mpGuiCache->GetOnlinePlayerCount()));
+        if (mpGuiCache->GetOnlinePlayerCount() == 1)
+        {
+            mChallengeToggle.HighlightId(2ULL);
+        }
+        else
+        {
+            mChallengeToggle.HighlightId(static_cast<u64>(mpGuiCache->GetOnlinePlayerCount()));
+        }
 
         mChallengeListComponent.Setup(mpGuiCache,
                                       static_cast<s32>(mChallengeToggle.GetHighlightedId()),
                                       ShouldShowButton());
 
-        mChallengeListUpArrowAnimation.Run(mChallengeListComponent.IsAtTopOfList()
-                                               ? KAPC_ANIMATION_STATES[1] : KAPC_ANIMATION_STATES[0]);
-        mChallengeListDownArrowAnimation.Run(mChallengeListComponent.IsAtBottomOfList()
-                                                 ? KAPC_ANIMATION_STATES[1] : KAPC_ANIMATION_STATES[0]);
+        if (mChallengeListComponent.IsAtTopOfList())
+        {
+            mChallengeListUpArrowAnimation.Run(KAPC_ANIMATION_STATES[1]);
+        }
+        else
+        {
+            mChallengeListUpArrowAnimation.Run(KAPC_ANIMATION_STATES[0]);
+        }
+
+        if (mChallengeListComponent.IsAtBottomOfList())
+        {
+            mChallengeListDownArrowAnimation.Run(KAPC_ANIMATION_STATES[1]);
+        }
+        else
+        {
+            mChallengeListDownArrowAnimation.Run(KAPC_ANIMATION_STATES[0]);
+        }
 
         if (mChallengeListComponent.GetHighlightedChallengeID() > 0 && ShouldShowButton())
         {

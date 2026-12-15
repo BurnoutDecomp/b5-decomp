@@ -446,9 +446,9 @@ namespace BrnGui
         mbStartedUpgradeTransOut  = false;
 
         meCarUnlockPresentationStage         = E_CAR_UNLOCK_PRESENTATION_WAITING;
+        miCurrentCarUnlockIndex              = 0;
         mCarUnlockId                         = 0;
         mfCarUnlockPresentationTimeRemaining = 7.4000001f;
-        miCurrentCarUnlockIndex              = 0;
 
         meNewRivalsPresentationStage     = E_NEW_RIVALS_PRESENTATION_WAITING;
         mPendingRivalId                  = 0;

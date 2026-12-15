@@ -218,7 +218,10 @@ void EngineControl::UpdateParams(f32 lf32TimeStep)
     UpdateEnginePitch(lf32TimeStep);
     UpdateDistortion(lf32TimeStep);
 
-    SetMixerInputValue(1, mfAudioThrottle.GetCurrent() > 0.2f ? 0x7FFF : 0);
+    if (mfAudioThrottle.GetCurrent() > 0.2f) // 0x82004744
+        SetMixerInputValue(1, 0x7FFF);
+    else
+        SetMixerInputValue(1, 0);
 
     // DWARF locals lbGearSatisfied :390 / lbBrakeSatisfied :391 (both start true, ARTIST 0x826B2D48 / 0x826B2D50),
     // the reads through the header-inline GetRawPhysicsData (its mpVehiclePhysicsData assert, BrnPhysicsControl.h:475,

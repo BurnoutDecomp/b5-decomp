@@ -4456,8 +4456,14 @@ namespace BrnNetwork
         {
             mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_HOST_PLAYERS_IN_GAME, lEvent.miNumRaceCars);
             mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_HOST_NUMBER_OF_ROUNDS, lEvent.miNumRounds);
-            mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_HOST_IS_RANKED,
-                                                    lEvent.mbIsRanked ? "true" : "false");
+            if (lEvent.mbIsRanked)
+            {
+                mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_HOST_IS_RANKED, "true");
+            }
+            else
+            {
+                mpNetworkManager->CaptureTelemetryEvent(E_TELEMETRY_NETWORK_HOST_IS_RANKED, "false");
+            }
         }
     }
 

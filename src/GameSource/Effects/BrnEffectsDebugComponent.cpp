@@ -528,7 +528,7 @@ namespace BrnEffects
             {
                 const u32 lLionEffectHandle = lpEffectsModule->maJunkyardEffectHandles[lnCount];
                 BrnParticle::LionEffect* const lpLionEffect = lpEffectsModule->mParticleModule.GetLionEffect(lLionEffectHandle);
-                const bool lbActiveEffect = (lpEffectsDebugComponent->mnJunkyardVfxId == lnCount);
+                const bool lbActiveEffect = (lnCount == lpEffectsDebugComponent->mnJunkyardVfxId);
                 CGS_ASSERT_AT(lpLionEffect != NULL, "lpLionEffect", CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 502);
                 lpLionEffect->SetEnabled(lbActiveEffect);
             }
