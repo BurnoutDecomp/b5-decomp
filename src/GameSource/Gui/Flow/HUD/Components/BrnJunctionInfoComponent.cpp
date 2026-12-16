@@ -1,4 +1,5 @@
 #include "GameSource/Gui/Flow/HUD/Components/BrnJunctionInfoComponent.h"
+#include <string.h>
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"   // GuiEventTickerClearMessages / GuiEventTickerCustomMessage
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnJunctionInfoComponent.cpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                 // CGS_ASSERT + CgsDev::Assert::{Begin,Fire,End}Assert
@@ -93,13 +94,14 @@ namespace BrnGui
 
         BrnFlaptComponent::Construct(lpStateInterface);   // inlined on the X360
 
-        mJunctionInfo = GuiEventJunctionInfo();
+        memset(&mJunctionInfo, 0, sizeof(mJunctionInfo)); // ARTIST 0x82423E44..0x82423E50 clears the payload in place.
 
         mGameModeIconAnimator.Construct(0, lpStateInterface, 0);
         mMedalAnimator.Construct(0, lpStateInterface, 0);
         mEventNameTextfield.SetInvalid();
         mEventNameTextfield2Line.SetInvalid();
         mStartHintAnimator.Construct(0, lpStateInterface, 0);
+        mEventNameTextfield.SetInvalid(); // ARTIST 0x82423EC4..0x82423ECC; also listed in DecFIGS.
         mStartHintButton1.Construct(0, lpStateInterface, 0);
         mStartHintButton2.Construct(0, lpStateInterface, 0);
 

@@ -419,13 +419,12 @@ namespace BrnProgression
     // X360 0x8237EB58. Pass the original "already seen" sequence kind for every rival.
     void ProgressionDebugComponent::DefeatAllRivals()
     {
-        const ProgressionData* lpProgressionData =
-            GetLoadedProgressionData(mpProgressionManager->mpProgressionData);
-        const s32 liRivalCount = static_cast<s32>(lpProgressionData->GetRivalCount());
-        for (s32 liRival = 0; liRival < liRivalCount; ++liRival)
+        // ARTIST 0x8237EB9C..0x8237EBB0 re-reads the progression data and rival count.
+        for (s32 liRivalIndex = 0;
+             liRivalIndex < mpProgressionManager->mpProgressionData->GetRivalCount();
+             ++liRivalIndex)
         {
-            mpProgressionManager->DefeatRivalAndUnlockCar(
-                liRival, E_UNLOCK_SEQUENCE_TYPE_NONE);
+            mpProgressionManager->DefeatRivalAndUnlockCar(liRivalIndex, E_UNLOCK_SEQUENCE_TYPE_NONE);
         }
     }
 
@@ -484,31 +483,31 @@ namespace BrnProgression
     // added only when the Profile does not already contain them.
     void ProgressionDebugComponent::UnlockAllCars()
     {
-        const BrnResource::VehicleList* lpVehicleList = mpProgressionManager->mpVehicleList;
-        for (s32 liVehicle = 0; liVehicle < lpVehicleList->GetVehicleCount(); ++liVehicle)
+        // ARTIST 0x8237E8E8..0x8237E8F4 reloads the vehicle list for the loop bound.
+        for (s32 liCurrentVehicle = 0;
+             liCurrentVehicle < mpProgressionManager->mpVehicleList->GetVehicleCount();
+             ++liCurrentVehicle)
         {
-            const BrnResource::VehicleListEntry* lpVehicleEntry =
-                lpVehicleList->GetVehicleData(liVehicle);
-            CGS_ASSERT_AT(lpVehicleEntry != 0, "lpVehicleListEntry != NULL", CGS_ARTIST_FILE, 375);
+            const BrnResource::VehicleListEntry* lpVehicleListEntry =
+                mpProgressionManager->mpVehicleList->GetVehicleData(liCurrentVehicle);
+            CGS_ASSERT_AT(lpVehicleListEntry != NULL, "lpVehicleListEntry != NULL", CGS_ARTIST_FILE, 375);
 
-            const u8 lu8LiveryType = lpVehicleEntry->GetLiveryType();
-            if (lu8LiveryType != BrnResource::VehicleListEntry::E_LIVERY_TYPE_COLOUR_ALT &&
-                lu8LiveryType != BrnResource::VehicleListEntry::E_LIVERY_TYPE_SILVER)
+            if (lpVehicleListEntry->GetLiveryType() != BrnResource::VehicleListEntry::E_LIVERY_TYPE_COLOUR_ALT &&
+                lpVehicleListEntry->GetLiveryType() != BrnResource::VehicleListEntry::E_LIVERY_TYPE_SILVER)
             {
                 continue;
             }
 
             CarData* lpCarData = mpProgressionManager->AddCar(
-                lpVehicleEntry->GetId(), CarData::E_UNLOCK_TYPE_GOLD_SILVER);
-            CGS_ASSERT_AT(lpCarData != 0, "lpCarData != NULL", CGS_ARTIST_FILE, 381);
+                lpVehicleListEntry->GetId(), CarData::E_UNLOCK_TYPE_GOLD_SILVER);
+            CGS_ASSERT_AT(lpCarData != NULL, "lpCarData != NULL", CGS_ARTIST_FILE, 381);
             lpCarData->SetUnlockSequenceAlreadyShown();
 
-            const CgsID lParentCarId = lpVehicleEntry->GetParentId();
-            if (mpProgressionManager->mProfile.FindCar(lParentCarId) == 0)
+            if (mpProgressionManager->mProfile.FindCar(lpVehicleListEntry->GetParentId()) == NULL)
             {
                 CarData* lpParentCarData = mpProgressionManager->AddCar(
-                    lParentCarId, CarData::E_UNLOCK_TYPE_GOLD_SILVER);
-                CGS_ASSERT_AT(lpParentCarData != 0, "lpParentCarData != NULL", CGS_ARTIST_FILE, 387);
+                    lpVehicleListEntry->GetParentId(), CarData::E_UNLOCK_TYPE_GOLD_SILVER);
+                CGS_ASSERT_AT(lpParentCarData != NULL, "lpParentCarData != NULL", CGS_ARTIST_FILE, 387);
                 lpParentCarData->SetUnlockSequenceAlreadyShown();
             }
         }

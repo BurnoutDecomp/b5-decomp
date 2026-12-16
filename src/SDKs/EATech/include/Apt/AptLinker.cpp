@@ -189,12 +189,17 @@ void GlobalNotificationFunction(AptFilePtr file)
 // ---------------------------------------------------------------------
 void AptLinker::CancelLoad(AptValue* pValue)
 {
-    AptSingleListNode* pNode = mpThingyListHead;                       // i = *result
-    while (pNode != 0 && pNode->mpThingy->mpValue != pValue)     // *(*i+8) != a2
-        pNode = pNode->mpNext;                                         // i = i[1]
+    AptSingleListNode* pNode = mpThingyListHead;
+    for (; pNode != 0; pNode = pNode->mpNext)
+    {
+        if (pNode->mpThingy->mpValue == pValue)
+            break;
+    }
 
-    if (pNode != 0)
-        ListErase(&mpThingyListHead, &pNode);   // sub_82AF83A0(result, &v3) -- unlink + release
+    // ARTIST materializes the search result at 0x82AFAE48 for ListErase.
+    AptSingleListNode* pFound = pNode;
+    if (pFound != 0)
+        ListErase(&mpThingyListHead, &pFound);
 }
 
 // ---------------------------------------------------------------------

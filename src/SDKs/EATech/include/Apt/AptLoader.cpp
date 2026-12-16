@@ -347,10 +347,10 @@ void AptLoader::Update()
     bool bAnyAdvanced;
     do
     {
-        RawFileList::Iterator node = mFiles.Begin();
         bAnyAdvanced = false;
 
-        while (node != mFiles.End())
+        // ARTIST advances the outer iterator at 0x82B02304 when the inner loop exits.
+        for (RawFileList::Iterator node = mFiles.Begin(); node != mFiles.End(); ++node)
         {
             while (node != mFiles.End())
             {
@@ -360,38 +360,33 @@ void AptLoader::Update()
                 AptFile* pFile = file.pData;
 
                 const int32_t nState = pFile->mnState;   // [c:+0x08]
-                if (nState == 1)
+                if (nState == AptFile::Queued)
                 {
-                    // Requested: kick off the async stream. state -> 2 (loading),
-                    // field12 records the previous state (1).
-                    pFile->mnField12   = 1;              // [c:+0x0C] previous state
-                    pFile->mnState     = 2;             // [c:+0x08] loading
+                    pFile->setState(AptFile::WaitingForData);  // ARTIST 0x82B02140..0x82B02144
                     // dword_8324E838 -- the async-load-start hook.
                     gAptFuncs.pfnLoadAnimation(pFile->mFileName.c_str(), file);
                     node = mFiles.Begin();                       // restart from the (possibly mutated) head
                 }
-                else if (nState == 2)
+                else if (nState == AptFile::WaitingForData)
                 {
                     // Loading: nothing to do this frame -- just drop our reference.
                     break;
                 }
-                else if (nState == 3)
+                else if (nState == AptFile::WaitingForImports)
                 {
                     // Data has arrived. Block until every import is available.
                     if (!AllImportsAvailable(file))
                         break;
 
-                    // All imports ready: link the movie + notify. state -> 4,
-                    // field12 records the previous state.
+                    // Transition to resolved before linking and notifying.
+                    pFile->setState(AptFile::Resolved);  // ARTIST 0x82B021DC..0x82B021E4
+                    bAnyAdvanced     = true;
                     void* pData      = pFile->mpData;        // [c:+0x14]
                     void* pDataBlock = pFile->mpDataBlock;   // [c:+0x18]
-                    bAnyAdvanced     = true;
-                    pFile->mnField12 = pFile->mnState;       // [c:+0x0C]
-                    pFile->mnState   = 4;                    // [c:+0x08] linked
                     AptGetMovieCharacterAnimation(static_cast<AptCharacter*>(pData))->Link(pData, pDataBlock);
                     notify(file);
                 }
-                else if (nState == 4 || nState == 5 || nState == 6)
+                else if (nState == AptFile::Resolved || nState == AptFile::Zombie || nState == AptFile::Unloaded)
                 {
                     // Already linked / live: drop our reference.
                     break;
@@ -400,13 +395,10 @@ void AptLoader::Update()
                 {
                     // Any other (failed) state: unlink the file's node, then drop
                     // our reference.
-                    Invalidate(*node);
+                    Invalidate(pFile);   // ARTIST passes the held file at 0x82B022A8
                     break;
                 }
             }
-
-            if (node != mFiles.End())
-                ++node;
         }
     }
     while (bAnyAdvanced);

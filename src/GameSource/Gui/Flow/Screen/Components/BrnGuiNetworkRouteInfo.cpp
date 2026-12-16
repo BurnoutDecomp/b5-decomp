@@ -647,8 +647,14 @@ namespace BrnGui
                 }
             }
 
-            maOptionsAnimator[liOptionIndex].Run(
-                (liMappingIndex == E_OPTION_COMPONENT_COUNT) ? KPAC_OPTION_STATE_ID[1] : KPAC_OPTION_STATE_ID[0]);
+            if (liMappingIndex == E_OPTION_COMPONENT_COUNT)
+            {
+                maOptionsAnimator[liOptionIndex].Run(KPAC_OPTION_STATE_ID[1]);
+            }
+            else
+            {
+                maOptionsAnimator[liOptionIndex].Run(KPAC_OPTION_STATE_ID[0]);
+            }
         }
     }
 }

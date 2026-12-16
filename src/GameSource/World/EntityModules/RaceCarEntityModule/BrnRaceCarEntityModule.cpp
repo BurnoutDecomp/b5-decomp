@@ -4713,20 +4713,14 @@ void RaceCarEntityModule::UpdateOutputBoostInfo(
 // ============================================================================
 void RaceCarEntityModule::UpdateRaceCars_PreScene( RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutput )
 {
-    for( s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot )
+    for( EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leActiveRaceCarIndex++ )
     {
-        RaceCarEntityModuleIO::OutputBuffer_PreScene::RaceCarAIInterface* lpRaceCarAIInterface =
-            lpOutput->GetRaceCarAIInterface();
-        RaceCarEntityModuleIO::OutputBuffer_PreScene::VehicleInputInterface* lpVehicleInterface =
-            lpOutput->GetVehicleInputInterface();
-        RaceCarEntityModuleIO::OutputBuffer_PreScene::SceneInputInterface* lpSceneInterface =
-            lpOutput->GetSceneInputInterface();
-
-        GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liSlot ) )->Update_PreScene(
-            lpSceneInterface, lpVehicleInterface, lpRaceCarAIInterface );
-
-        CGS_ASSERT_AT( liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                    "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 39);   // BurnoutConstants.h:39
+        GetActiveRaceCar( leActiveRaceCarIndex )->Update_PreScene(
+            lpOutput->GetSceneInputInterface(),
+            lpOutput->GetVehicleInputInterface(),
+            lpOutput->GetRaceCarAIInterface() );
     }
 
     if( mfIntroTimer > 0.0f )                                           // fcmpu ; ble -> skip (NaN skips)
@@ -5665,11 +5659,6 @@ void RaceCarEntityModule::SendRaceCarSceneUpdates(
         RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput )
 {
     CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5086);    // X360 :5086
-
-    if( lpOutput == 0 )
-    {
-        return;
-    }
 
     for( EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
          leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;

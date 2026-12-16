@@ -1692,9 +1692,10 @@ void EventInfoComponent::UpdateFreeBurnLobbyEvent(GuiCache* lpCache, const GuiEv
         miNumRounds    = 0;
         meNextGameMode = BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY;
         meSecurity     = 3;
-        maTextField[1].SetText(lpParams->mbRanked ? "$ONLINE_GAME_OPTION_TYPE_RANKED"
-                                                  : "$ONLINE_GAME_OPTION_TYPE_UNRANKED",
-                               false);
+        if (lpParams->mbRanked)
+            maTextField[1].SetText("$ONLINE_GAME_OPTION_TYPE_RANKED", false);
+        else
+            maTextField[1].SetText("$ONLINE_GAME_OPTION_TYPE_UNRANKED", false);
     }
 
     if (lpParams->meSecurity != meSecurity)

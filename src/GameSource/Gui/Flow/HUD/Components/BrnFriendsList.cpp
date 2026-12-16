@@ -137,7 +137,8 @@ void FriendsListComponent::Construct(const char* lacName, CgsGui::StateInterface
     for (liCurrentEntry = 0; liCurrentEntry < E_SHORTCUT_OPTIONS_COUNT; ++liCurrentEntry)
         maeAvailableShortcutOptions[liCurrentEntry] = E_SHORTCUT_OPTIONS_COUNT;
 
-    maeAvailableShortcutBranchOptions[0] = maeAvailableShortcutBranchOptions[1] = maeAvailableShortcutBranchOptions[2] = E_SHORTCUT_BRANCHOPTION_COUNT;
+    for (liCurrentEntry = 0; liCurrentEntry < KI_NUM_BRANCHES; ++liCurrentEntry)
+        maeAvailableShortcutBranchOptions[liCurrentEntry] = E_SHORTCUT_BRANCHOPTION_COUNT;
     mListTitleTextfield.SetInvalid();
     mBranchRef.SetInvalid();
     mUpArrowRef.SetInvalid();
@@ -1945,9 +1946,7 @@ void FriendsListComponent::UpdateAllFriendsEntryData()
 // ARTIST 0x82423708.
 void FriendsListComponent::SortFullList()
 {
-    // DWARF locals (cpp:3062..3065, 3076, 3135); remaining difference (97.1): the second loop's index
-    // and the hoisted GuiCache+0x9E58 offset take r29/r28 where ARTIST has r28/r29.
-    // the privilege test is the inlined
+    // DWARF locals at cpp:3062..3065, 3076, 3135. The privilege test is the inlined
     // HasMultiplayerPrivileges (ARTIST 0x82423890..0x824238B8, assert cpp:2089).
     int32_t liCurrentIndex;
     int32_t liBuddyIndex;
@@ -1976,13 +1975,13 @@ void FriendsListComponent::SortFullList()
 
     qsort(maFullBuddyList, miTotalOptions, sizeof(SFriendRecord), &BuddySortFunction);
 
-    for (liCurrentIndex = 0, lpBuddy = maFullBuddyList; liCurrentIndex < miTotalOptions; ++liCurrentIndex, ++lpBuddy)
+    for (liCurrentIndex = 0; liCurrentIndex < miTotalOptions; ++liCurrentIndex)
     {
-        if (!lpBuddy->mbIsOnline)
+        if (!maFullBuddyList[liCurrentIndex].mbIsOnline)
         {
             maeFullBuddyEntryState[liCurrentIndex] = FriendsListEntry::E_FRIENDLISTENTRYSTATE_FRIENDOFFLINE;
         }
-        else if (lpBuddy->mbIsInSameLobby == true)                                  // cmplwi 1 @0x82423880
+        else if (maFullBuddyList[liCurrentIndex].mbIsInSameLobby == true)            // cmplwi 1 @0x82423880
         {
             maeFullBuddyEntryState[liCurrentIndex] = FriendsListEntry::E_FRIENDLISTENTRYSTATE_FRIENDINLOBBY;
         }
@@ -1995,13 +1994,13 @@ void FriendsListComponent::SortFullList()
         {
             maeFullBuddyEntryState[liCurrentIndex] = FriendsListEntry::E_FRIENDLISTENTRYSTATE_NOMULTIPLAYERPRIVILEGE;
         }
-        else if (lpBuddy->miInviteStatus == 2)                                      // E_INVITED_LOCAL_PLAYER_TO_GAME
+        else if (maFullBuddyList[liCurrentIndex].miInviteStatus == 2)                // E_INVITED_LOCAL_PLAYER_TO_GAME
         {
             maeFullBuddyEntryState[liCurrentIndex] = FriendsListEntry::E_FRIENDLISTENTRYSTATE_FRIENDRECEIVED;
         }
-        else if (lpBuddy->miInviteStatus == 1)                                      // E_INVITED_TO_LOCAL_PLAYERS_GAME
+        else if (maFullBuddyList[liCurrentIndex].miInviteStatus == 1)                // E_INVITED_TO_LOCAL_PLAYERS_GAME
         {
-            if (lpBuddy->mbIsJoinable == true)
+            if (maFullBuddyList[liCurrentIndex].mbIsJoinable == true)
                 maeFullBuddyEntryState[liCurrentIndex] = FriendsListEntry::E_FRIENDLISTENTRYSTATE_FRIENDSENTJOINABLE;
             else
                 maeFullBuddyEntryState[liCurrentIndex] = FriendsListEntry::E_FRIENDLISTENTRYSTATE_FRIENDSENTNOTJOINABLE;
@@ -2015,14 +2014,14 @@ void FriendsListComponent::SortFullList()
                 (BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(leGameMode) &&
                  !mpGuiCache->GetOnlineGameModeOptions()->mbRanked))
             {
-                if (lpBuddy->mbIsJoinable == true)
+                if (maFullBuddyList[liCurrentIndex].mbIsJoinable == true)
                     maeFullBuddyEntryState[liCurrentIndex] = FriendsListEntry::E_FRIENDLISTENTRYSTATE_FRIENDJOINABLE;
                 else
                     maeFullBuddyEntryState[liCurrentIndex] = FriendsListEntry::E_FRIENDLISTENTRYSTATE_FRIENDNOTJOINABLE;
             }
             else
             {
-                if (lpBuddy->mbIsJoinable == true)
+                if (maFullBuddyList[liCurrentIndex].mbIsJoinable == true)
                     maeFullBuddyEntryState[liCurrentIndex] = FriendsListEntry::E_FRIENDLISTENTRYSTATE_FRIENDNOTINVITABLEJOINABLE;
                 else
                     maeFullBuddyEntryState[liCurrentIndex] = FriendsListEntry::E_FRIENDLISTENTRYSTATE_FRIENDNOTINVITABLENOTJOINABLE;

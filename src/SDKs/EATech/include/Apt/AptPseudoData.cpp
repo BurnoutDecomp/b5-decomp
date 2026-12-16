@@ -11,10 +11,10 @@ AptPseudoData_t::AptPseudoData_t(const AptPlaceObjectInfo_t* lpSource,
     // The frame / clip-depth word (two 16-bit bitfields, see the header) is stored first (0x82AD9914), the
     // record's flags are re-read from the command at each test (0x82AD9918, 0x82AD992C, 0x82AD9944, ...).
     mnFrameCreated  = li16CharacterId;
-    mpData          = lpData;
     muxFlags        = lpBody->muxFlags;
+    mpData          = lpData;
     // ARTIST LWZ command+0x38, then STH snapshot+0x1A.
-    mnClipDepth     = lpBody->miClipDepth;
+    mnClipDepth     = lpSource->GetBody()->miClipDepth;
 
     // The snapshot borrows the resident record's words as untyped pointers (ARTIST 0x82AD9930..0x82AD9954
     // stores the record addresses, +0x0C and +0x24); the record is const here only through the command.

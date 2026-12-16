@@ -2128,56 +2128,38 @@ void ProgressionManager::SendTrophyUnlockUpdate(GsmIO::GameActionQueue* lpGameAc
 // ⚠️ THE INDEX IS A BYTE (`clrlwi r31, r11, 24`; DWARF `uint8_t lCurrentCar`), widened for the
 // compare. Kept as the u8 it is; the capacity is 8, so nothing hangs on the wrap.
 // ===================================================================================
-void ProgressionManager::UnlockDerivedCarCollection(const DerivedCarArray& lrDerivedCarArray)
+void ProgressionManager::UnlockDerivedCarCollection(const DerivedCarArray& laDerivedCarArray)
 {
-    // The leading `lwz r11, 0x40(r27) / cmpwi -1` sentinel assert, owned by GetLength().
-    const u32 luInitialLength = lrDerivedCarArray.GetLength();
-
-    u32 luUnlocked     = 0;
-    u32 luAlreadyOwned = 0;
-
-    if (luInitialLength > 1)                                       // `cmplwi r11, 1 / ble`
+    if (laDerivedCarArray.GetLength() > 1)
     {
-        for (u8 lu8Index = 1;
-             static_cast<u32>(lu8Index) < lrDerivedCarArray.GetLength();
-             ++lu8Index)
+        for (u8 lCurrentCar = 1; lCurrentCar < laDerivedCarArray.GetLength(); ++lCurrentCar)
         {
-            const CgsID lDerivedCarId = lrDerivedCarArray.GetItem(lu8Index);
-
-            if (mProfile.FindCar(lDerivedCarId) != 0)
+            if (mProfile.FindCar(laDerivedCarArray[lCurrentCar]) == NULL)
             {
-                ++luAlreadyOwned;
-                continue;
-            }
+                bool lbAdd = true;
+                const BrnResource::VehicleListEntry::ELiveryType leLiveryType =
+                    laDerivedCarArray.GetLiveryType(lCurrentCar);
+                if (leLiveryType == BrnResource::VehicleListEntry::E_LIVERY_TYPE_COLOUR_ALT)
+                {
+                    lbAdd = mProfile.GetGoldCarsUnlocked();
+                }
+                else if (leLiveryType == BrnResource::VehicleListEntry::E_LIVERY_TYPE_SILVER)
+                {
+                    lbAdd = mProfile.GetSilverCarsUnlocked();
+                }
 
-            const BrnResource::VehicleListEntry::ELiveryType leLiveryType =
-                lrDerivedCarArray.GetLiveryType(lu8Index);
-
-            bool lbUnlock = true;                                  // `li r30, 1`
-            if (leLiveryType == BrnResource::VehicleListEntry::E_LIVERY_TYPE_COLOUR_ALT)
-            {
-                lbUnlock = mProfile.GetGoldCarsUnlocked();         // Profile+42517
-            }
-            else if (leLiveryType == BrnResource::VehicleListEntry::E_LIVERY_TYPE_SILVER)
-            {
-                lbUnlock = mProfile.GetSilverCarsUnlocked();       // Profile+42516
-            }
-
-            if (!lbUnlock)
-            {
-                continue;
-            }
-
-            AddCar(lDerivedCarId, CarData::E_UNLOCK_TYPE_GIFT);    // li r5, 1
-            ++luUnlocked;
-
-            if (leLiveryType == BrnResource::VehicleListEntry::E_LIVERY_TYPE_COLOUR)   // cmpwi r31, 1
-            {
-                mProfile.SetCarUnlockAlreadyShown(lDerivedCarId);
+                if (lbAdd)
+                {
+                    // ARTIST 0x8237AEE4 and 0x8237AF0C each reload the ID through GetItem.
+                    AddCar(laDerivedCarArray[lCurrentCar], CarData::E_UNLOCK_TYPE_GIFT);
+                    if (leLiveryType == BrnResource::VehicleListEntry::E_LIVERY_TYPE_COLOUR)
+                    {
+                        mProfile.SetCarUnlockAlreadyShown(laDerivedCarArray[lCurrentCar]);
+                    }
+                }
             }
         }
     }
-
 }
 
 // ===================================================================================
@@ -5421,38 +5403,24 @@ static const f32 KF_TROPHY_CAR_UNLOCK_DEFORMATION = 0.85f;
 // `mr r28, r5` -- this, the 64-bit CgsID, the unlock type. Hex-Rays' `(__int64 a1, int a2)`
 // is r3:r4 fused into one value; there is no doubleword first parameter.
 // ===================================================================================
-bool ProgressionManager::UnlockCarFromTrophy(CgsID lCarId, s32 liTrophyType)
+bool ProgressionManager::UnlockCarFromTrophy(CgsID lCarToUnlock, s32 liTrophyType)
 {
-    // `lwz r9, 0x26C(r8)` + the `addi r10, r8, 0x280` / `ld r7, 0(r10)` / `cmpld` / stride
-    // 0x18 walk is Profile::FindCar open-coded. Already owning the car ends the call.
-    if (mProfile.FindCar(lCarId) != 0)
+    // ARTIST 0x8237B118..0x8237B150 only enters the unlock block on a profile miss.
+    if (mProfile.FindCar(lCarToUnlock) == NULL)
     {
-        return false;
+        CarData* lpCarData = AddCar(lCarToUnlock, CarData::E_UNLOCK_TYPE_TROPHY);
+        CGS_ASSERT_AT(lpCarData != NULL, "lpCarData != NULL", KAC_UNLOCKS_FILE, 2322);
+
+        // ARTIST 0x8237B194..0x8237B1AC builds the action before storing the deformation.
+        BrnGameState::GameStateModuleIO::TrophyUnlockAction lTrophyUnlockAction;
+        lTrophyUnlockAction.meUnlockType = static_cast<TrophyUnlockData::UnlockType>(liTrophyType);
+        lTrophyUnlockAction.mCarToUnlock = lCarToUnlock;
+        lpCarData->SetUnlockDeformationAmount(KF_TROPHY_CAR_UNLOCK_DEFORMATION);
+        mQueueOfTrophyCarUnLocks.Append(lTrophyUnlockAction);
+        return true;
     }
 
-    // `li r5, 2` == CarData::E_UNLOCK_TYPE_TROPHY.
-    CarData* lpCarData = AddCar(lCarId, CarData::E_UNLOCK_TYPE_TROPHY);
-    if (lpCarData == 0)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("lpCarData != NULL", CGS_ASSERT_LOCATION(KAC_UNLOCKS_FILE, 2322));
-        CgsDev::Assert::EndAssert();
-    }
-
-    // `stfs f0, 0xC(r31)` with f0 == flt_82029BB8.
-    lpCarData->SetUnlockDeformationAmount(KF_TROPHY_CAR_UNLOCK_DEFORMATION);
-
-    // The 16-byte record the console builds at var_40 and hands to Append:
-    //   std r30, 0x90+var_40(r1)   -> rec+0x00, the CgsID
-    //   stw r28, 0x90+var_38(r1)   -> rec+0x08, the unlock type
-    // (That store pair is half the proof that TrophyUnlockAction's members are CgsID-first;
-    //  the other half is SendTrophyUnlockUpdate's two named asserts. See BrnGameActions.h.)
-    BrnGameState::GameStateModuleIO::TrophyUnlockAction lUnlock;
-    lUnlock.mCarToUnlock = lCarId;
-    lUnlock.meUnlockType = static_cast<TrophyUnlockData::UnlockType>(liTrophyType);
-    mQueueOfTrophyCarUnLocks.Append(lUnlock);
-
-    return true;
+    return false;
 }
 
 // ===================================================================================

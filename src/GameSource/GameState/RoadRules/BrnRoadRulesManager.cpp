@@ -130,8 +130,8 @@ void RoadRulesManager::OnEnterRoad(GameStateModuleIO::GameActionQueue* queue, Br
     queue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&action),
                     GameStateModuleIO::E_ACTION_ROAD_RULES_ENTER_ROAD, sizeof(action));   // console size 0xA8
     CGS_ASSERT_AT(mpModeManager != 0, "mpModeManager", CGS_ARTIST_FILE, 983);
-    if (GameMode* mode = mpModeManager->GetCurrentGameMode())
-        mode->OnEnterRoad(road);
+    if (mpModeManager->IsInGameMode())
+        mpModeManager->GetCurrentGameMode()->OnEnterRoad(road);
 }
 
 // ARTIST 0x82348320.

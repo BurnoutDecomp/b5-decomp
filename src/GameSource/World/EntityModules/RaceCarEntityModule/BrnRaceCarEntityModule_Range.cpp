@@ -412,27 +412,18 @@ bool RaceCarEntityModule::IsRaceCarWrappable(RaceCar* lpRaceCar)
 // SAME accessor (sub_822B67D0) UpdateCurrentWorldRegion is handed one call earlier, which is
 // the transport RoadRageMode::HandleGameEvents drains.
 //
-// The console re-reads miHidingEvents from the member every iteration (`lwz r11, 0(r29)` at
-// the loop foot) and only then zeroes it; AddEvent cannot change it, so a hoisted bound is
-// the same program.
+// The console re-reads miHidingEvents at 0x822F5878 after each post and clears it at
+// 0x822F588C. PostPhysicsUpdate supplies the queue directly.
 // ============================================================================================
 void RaceCarEntityModule::UpdateHidingEvents(
         RaceCarEntityModuleIO::GameEventQueue* lpGameEventQueue)
 {
-    CGS_ASSERT(lpGameEventQueue != 0, "lpGameEventQueue");
-    if (lpGameEventQueue == 0)
-    {
-        // [GUARD] the console has no null test; on this build the output buffer's accessor
-        // chain is still being assembled. The count is still cleared, exactly as below, so a
-        // null queue drops the frame's records rather than replaying them for ever.
-        miHidingEvents = 0;
-        return;
-    }
-
-    for (s32 liEvent = 0; liEvent < miHidingEvents; ++liEvent)
+    for (s32 liIndex = 0; liIndex < miHidingEvents; ++liIndex)
     {
         lpGameEventQueue->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&mHidingEvents[liEvent]),
+            // ARTIST 0x822F5864..0x822F5874 passes the eight-byte record itself
+            // as event 40's payload through the queue's untyped Event pointer.
+            reinterpret_cast<const CgsModule::Event*>(&mHidingEvents[liIndex]),
             KI_EVENT_RACE_CAR_NEEDS_HIDING,
             static_cast<s32>(sizeof(RaceCarNeedsHidingEventRecord)));   // li r5, 0x28 ; li r6, 8
     }
