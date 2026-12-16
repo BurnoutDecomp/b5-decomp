@@ -137,11 +137,9 @@ namespace BrnGui
 
             default:
                 // INVALID / INVISIBLE: a transition-complete here is a logic error.
-                // The X360 streamed "...in state <meComponentState>\n" into the assert
-                // buffer via StrStream; per the house style it folds into a plain
-                // CGS_ASSERT failure message.
-                CGS_FAIL_AT(
-                           "Should not be received a trans complete in state ", CGS_ARTIST_FILE_BRNSHOWTIMEMESSAGECOMPONENT_CPP, 171);
+                // ARTIST 0x8241658C-0x824165A8 streams the state and newline.
+                CGS_FAIL_STREAM_AT("Should not be received a trans complete in state " << meComponentState << "\n",
+                                   CGS_ARTIST_FILE_BRNSHOWTIMEMESSAGECOMPONENT_CPP, 171);
                 break;
         }
     }

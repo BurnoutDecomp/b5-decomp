@@ -85,19 +85,19 @@ namespace BrnGui
     // @0x82416E00 -- set the visibility state and mark the panel dirty for the next Update.
     void GuiNetworkPlayerStats::SetState(EState leState)
     {
-        if (leState == E_STATE_VISIBLE)
+        switch (leState)
         {
+        default:
+            CGS_FAIL_AT("Invalid state", CGS_ARTIST_FILE, 174);
+            break;
+        case E_STATE_INVISIBLE:
+            mbIsDirty = true;
+            meState   = E_STATE_INVISIBLE;
+            break;
+        case E_STATE_VISIBLE:
             meState   = E_STATE_VISIBLE;
             mbIsDirty = true;
-        }
-        else if (leState == E_STATE_INVISIBLE)
-        {
-            meState   = E_STATE_INVISIBLE;
-            mbIsDirty = true;
-        }
-        else
-        {
-            CGS_FAIL_AT("Invalid state", CGS_ARTIST_FILE, 174);
+            break;
         }
     }
 

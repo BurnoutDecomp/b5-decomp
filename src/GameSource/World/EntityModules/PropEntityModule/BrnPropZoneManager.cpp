@@ -276,13 +276,16 @@ namespace BrnWorld
     {
         mu16NumberOfLoadedProps = 0;
 
-        for (u32 luZoneId = 0; luZoneId < KU_MAX_ZONES; ++luZoneId)
+        for (u16 lZoneId = 0; lZoneId < KU_MAX_ZONES; ++lZoneId)
         {
-            mauStartIndexOfZone[luZoneId]    = KU_UNLOADED_ZONE;
-            mauStartIndexOfParts[luZoneId]   = KU_UNLOADED_ZONE;
-            mauNumberOfPropsInZone[luZoneId] = 0;
-            mauNumberOfPartsInZone[luZoneId] = 0;
+            mauStartIndexOfZone[lZoneId]    = KU_UNLOADED_ZONE;
+            mauNumberOfPropsInZone[lZoneId] = 0;
+            mauStartIndexOfParts[lZoneId]   = KU_UNLOADED_ZONE;
+            mauNumberOfPartsInZone[lZoneId] = 0;
         }
+
+        mUsedRotationParams.Construct();
+        mUsedRotationParams.UnSetAll();
 
         // Construct the embedded cell manager, handing it back-pointers into our prop/part
         // pools (the X360 inlines PropCellManager::Construct here -- it stores
@@ -306,7 +309,6 @@ namespace BrnWorld
 
         maUsedProps.UnSetAll();
         maUsedParts.UnSetAll();
-        mUsedRotationParams.UnSetAll();
         // maDontRespawnProps / maRespawnDifferentProps are cleared per-zone span by Construct
         // (X360 memset(this+797424,0,680) and memset(this+798104,0,680) -- the two 5400-bit
         // arrays). UnSetAll clears the whole array, matching the zeroed span.

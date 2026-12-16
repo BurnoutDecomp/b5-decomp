@@ -200,9 +200,6 @@ static const u32 KU_SUBMIX_VOICE_SENDS[2] =                        // @0x8300600
 //   826D2E3C  stb  r29, 0x39(r31)   -> primary +0x3D  mbHoldVolumes = false
 //   826D2E38  li   r3, 1            -> return true
 //
-// [FLAG] The mbHoldVolumes store is SCHEDULED after the helper call. It is unobservable
-// -- the helper reads only +0x3C (at 0x826BC6D4 and 0x826BC8A8) and never +0x3D -- so the
-// source ORDER is not pinned by the asm; written here in the natural reading.
 // -----------------------------------------------------------------------------
 bool SubmixesEffect::Attach()
 {
@@ -221,13 +218,15 @@ bool SubmixesEffect::Attach()
 
     // 826D2DE0..826D2E28 -- GetEnvironment() performs the CgsHandle "mpObject" assert
     // itself, so this one call reproduces both the load and the assert the X360 inlines.
-    mbIsSurround = (GetLogicModule()->GetPlaybackModule().GetEnvironment().GetAudioMode() ==
-                    CgsSound::Playback::Environment::E_AUDIO_MODE_SURROUND);
-
-    mbHoldVolumes = false;                       // 826D2E3C (see the [FLAG] above)
+    if (GetLogicModule()->GetPlaybackModule().GetEnvironment().GetAudioMode() ==
+        CgsSound::Playback::Environment::E_AUDIO_MODE_SURROUND)
+        mbIsSurround = true;
+    else
+        mbIsSurround = false;
 
     // 826D2E30/34 -- `addi r3, r31, -4` recovers the primary object for the private helper.
     UpdateStaticPluginParameters(lrMasterVoice);
+    mbHoldVolumes = false;                       // 826D2E3C
 
     return true;                                 // 826D2E38  li r3, 1
 }

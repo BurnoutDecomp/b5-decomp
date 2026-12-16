@@ -166,19 +166,16 @@ void RaceCarEntityModule::AddTrainingRequest(BrnProgression::ETrainingType leTra
 // Table READ FROM THE IMAGE (2026-08-24 id1 reader; the 12-byte BE pattern is unique in the
 // whole mapped image and sits at exactly 0x82CDB4A4 under the range-12 calibration anchored on
 // the recovered 77-entry training string table at 0x82CDBF40).
-void RaceCarEntityModule::HandleCarTypeTrainingMessage(u32 luCarType)
+void RaceCarEntityModule::HandleCarTypeTrainingMessage(BrnResource::ECarType leCarType)
 {
     static const s32 KAI_CARTYPE_TRAINING_TIP[3] = { 6, 7, 5 };   // dword_82CDB4A4
 
-    CGS_ASSERT_AT(luCarType <= 2u,
+    CGS_ASSERT_AT(leCarType >= BrnResource::E_CARTYPE_DANGER &&
+                  leCarType < BrnResource::E_CARTYPE_COUNT,
                "leCarType >= BrnResource::E_CARTYPE_DANGER && leCarType < BrnResource::E_CARTYPE_COUNT", CGS_ARTIST_FILE, 8430); // :8430
-    if (luCarType > 2u)
-    {
-        return;   // the console falls through into the table read; bail instead of faulting
-    }
 
     AddTrainingRequest(
-        static_cast<BrnProgression::ETrainingType>(KAI_CARTYPE_TRAINING_TIP[luCarType]));
+        static_cast<BrnProgression::ETrainingType>(KAI_CARTYPE_TRAINING_TIP[leCarType]));
 }
 
 // X360 0x822F6BE8 -- SendGameEvents. Publish the streaming-complete edge
@@ -3235,11 +3232,10 @@ void RaceCarEntityModule::HandleGameActions(
             }
 
             const u8* lpcEntryBytes = reinterpret_cast<const u8*>(lpEntry);
-            const u32 luCarType = lpcEntryBytes[0xE8];   // == VehicleListEntry::GetCarType()
-            HandleCarStatsUpdate(static_cast<BrnResource::ECarType>(luCarType),
+            HandleCarStatsUpdate(static_cast<BrnResource::ECarType>(lpEntry->GetCarType()),
                                  static_cast<s32>(lpcEntryBytes[0x98]),
                                  static_cast<s32>(lpcEntryBytes[0x9A]));
-            HandleCarTypeTrainingMessage(luCarType);
+            HandleCarTypeTrainingMessage(static_cast<BrnResource::ECarType>(lpEntry->GetCarType()));
             break;
         }
 
@@ -3974,11 +3970,6 @@ void RaceCarEntityModule::SendStreamerEvents(
         RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput )
 {
     CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 5156);   // X360 :5156
-
-    if( lpOutput == 0 )
-    {
-        return;
-    }
 
     mRaceCarStreamer.AppendGameDataRequests( lpOutput->GetResourceRequestInterface() );
 }
@@ -6755,14 +6746,18 @@ void RaceCarEntityModule::SendAddedForCollisionStateToPhysics( BrnPhysics::Vehic
 //
 s32 RaceCarEntityModule::GetDamagedCarCount() const
 {
-    s32 liCount = 0;
-    for (s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar)
+    s32 liDamagedCarCount = 0;
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         ++leActiveRaceCarIndex)
     {
-        const ActiveRaceCar& lrCar = maActiveRaceCars[liCar];
-        if (lrCar.IsActive() && lrCar.GetRenderParams()->IsDamaged())
-            ++liCount;
+        const ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(leActiveRaceCarIndex);
+        if (lpActiveRaceCar->IsActive() && lpActiveRaceCar->GetRenderParams()->IsDamaged())
+        {
+            ++liDamagedCarCount;
+        }
     }
-    return liCount;
+    return liDamagedCarCount;
 }
 
 // ARTIST 822F6CF8: keep the takedown lifecycle synchronized with scoring.
@@ -7622,18 +7617,19 @@ namespace
 // =================================================================================================
 s32 RaceCarEntityModule::GetPersistentDamageCarCount() const
 {
-    s32 liCount = 0;
-    for( s32 liIndex = 0; liIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT; ++liIndex )
+    s32 liPersistentDamageCarCount = 0;
+    for (EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
+         leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT;
+         ++leGlobalRaceCarIndex)
     {
-        const RaceCar& lrRaceCar = maRaceCars[liIndex];
-        CGS_ASSERT_AT( lrRaceCar.GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" , CGS_ARTIST_FILE_BRNRACECAR_H, 482);
-
-        if( lrRaceCar.GetType() != E_RACE_CAR_TYPE_INACTIVE && lrRaceCar.GetPersistentDamage() > 0.0f )
+        const RaceCar* lpRaceCar = GetGlobalRaceCar(leGlobalRaceCarIndex);
+        // IsActive supplies the BrnRaceCar.h:482 assertion at ARTIST 0x822A4A98.
+        if (lpRaceCar->IsActive() && lpRaceCar->GetPersistentDamage() > 0.0f)
         {
-            ++liCount;
+            ++liPersistentDamageCarCount;
         }
     }
-    return liCount;
+    return liPersistentDamageCarCount;
 }
 
 // =================================================================================================
@@ -7848,20 +7844,19 @@ void RaceCarEntityModule::ProcessLeapedAndStompedCars(
 {
     (void)lpOutput;   // passed in r5 by the console caller, never read
 
-    if( mCrashPlayManager.IsInShowtime()
-        && GetActiveRaceCar( mePlayerActiveRaceCarIndex )->GetPhysicsState()->mfTimeInAir > 0.0f )
+    if( !mCrashPlayManager.IsInShowtime()
+        || !GetPlayerActiveRaceCar()->IsInAir() )
     {
-        const BrnTraffic::BrnTrafficIO::VehicleStompingData* lpPotentialStompees =
-            lpInput->GetTrafficToRaceCarInterface_PreScene()->GetPotentialStompees( &miStoredStompeeCount );
+        return;
+    }
 
-        for( s32 liStompee = 0; liStompee < miStoredStompeeCount; ++liStompee )
-        {
-            mStoredStompees[liStompee].mPosition = lpPotentialStompees[liStompee].mStompeePosition;
-            mStoredStompees[liStompee].mEntityId = lpPotentialStompees[liStompee].mStompeeEntityId;
-        }
+    const BrnTraffic::BrnTrafficIO::VehicleStompingData* lpPotentialStompees =
+        lpInput->GetTrafficToRaceCarInterface_PreScene()->GetPotentialStompees( &miStoredStompeeCount );
 
-        // [DIAG] BRN_STOMP_DIAG -- NOT IN THE X360 BINARY. First-N capped proof the leg was
-        // DISPATCHED with a non-empty traffic list (Showtime + airborne + candidates).
+    for( s32 liIndex = 0; liIndex < miStoredStompeeCount; ++liIndex )
+    {
+        mStoredStompees[liIndex].mPosition = lpPotentialStompees[liIndex].mStompeePosition;
+        mStoredStompees[liIndex].mEntityId = lpPotentialStompees[liIndex].mStompeeEntityId;
     }
 }
 
@@ -8260,16 +8255,16 @@ void RaceCarEntityModule::UpdateRaceCarCollisionTagging(
 //       ActiveRaceCar::UpdateResetTransform( GetActiveRaceCar(i) );
 //
 // The console's loop carries the usual `leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT`
-// post-increment assert (BurnoutConstants.h:39); it is the enum operator++'s, not this function's,
-// and a plain `< COUNT` loop cannot trip it. Written as the plain loop.
+// post-increment assert (BurnoutConstants.h:39), provided by the enum operator++.
 //
 // ⭐ NO IsActive() TEST HERE -- UpdateResetTransform does its own, first thing. Faithful.
 // =================================================================================================
 void RaceCarEntityModule::UpdateActiveRaceCarTransforms()
 {
-    for( s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar )
+    for (EActiveRaceCarIndex liActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; liActiveRaceCarIndex++)
     {
-        GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liCar ) )->UpdateResetTransform();
+        GetActiveRaceCar(liActiveRaceCarIndex)->UpdateResetTransform();
     }
 
 

@@ -28,6 +28,12 @@ namespace Playback
 // DWARF CgsSplicerContent.cpp:36 (string 0x820BA1A0).
 const Name SplicerContent::SK_CONTENT_TYPE("~SplicerContent::SK_CONTENT_TYPE~");
 
+// ARTIST startup thunks 0x82C65998, 0x82C659C8 and 0x82C659F8 hash the
+// parameter names shared by DoPlay and DoUpdatePlaying.
+static const Name skSplicerPitch("~SplicerPlayerVoice::Pitch~");     // 0x830082D0
+static const Name skSplicerAzimuth("~SplicerPlayerVoice::Azimuth~"); // 0x83008090
+static const Name skSplicerSpread("~SplicerPlayerVoice::Spread~");   // 0x82FFBD80
+
 SplicerContent::SplicerContent(Factory& arFactory, const ContentSpec& akrSpec,
                                u32 au32Ident)
     : Content(arFactory, akrSpec, au32Ident)
@@ -197,13 +203,9 @@ bool SplicerContentSlot::DoPlay(const Slot& /*arSlot*/, PlayerVoice& arVoice,
 
     if (lrVoice.mpSplice)
     {
-        const f32 lfSpread = lrVoice.GetParameter(
-            Name("~SplicerPlayerVoice::Spread~"));
-        const f32 lfAzimuth = lrVoice.GetParameter(
-            Name("~SplicerPlayerVoice::Azimuth~"));
-        const f32 lfPitch = lrVoice.GetParameter(
-            Name("~SplicerPlayerVoice::Pitch~"));
-        lrVoice.mpSplice->Play(1.0f, lfPitch, lfAzimuth, lfSpread);
+        lrVoice.mpSplice->Play(1.0f, lrVoice.GetParameter(skSplicerPitch),
+                              lrVoice.GetParameter(skSplicerAzimuth),
+                              lrVoice.GetParameter(skSplicerSpread));
     }
     return lrVoice.mpSplice != 0;
 }
@@ -214,19 +216,22 @@ bool SplicerContentSlot::DoUpdatePlaying(System* apSystem, const Slot& /*arSlot*
                                          PlayerVoice& arVoice,
                                          Content& /*arContent*/, f32 af32Dt)
 {
-    SplicerPlayerVoice& lrVoice = static_cast<SplicerPlayerVoice&>(arVoice);
-    if (!lrVoice.mpSplice)
-        return false;
-
-    const f32 lfSpread = lrVoice.GetParameter(
-        Name("~SplicerPlayerVoice::Spread~"));
-    const f32 lfAzimuth = lrVoice.GetParameter(
-        Name("~SplicerPlayerVoice::Azimuth~"));
-    const f32 lfPitch = lrVoice.GetParameter(
-        Name("~SplicerPlayerVoice::Pitch~"));
-    lrVoice.mpSplice->Update(apSystem, 1.0f, lfPitch, lfAzimuth,
-                             af32Dt, lfSpread);
-    return lrVoice.mpSplice->IsPlaying();
+    SplicerPlayerVoice& lSplicerVoice = static_cast<SplicerPlayerVoice&>(arVoice);
+    bool lbResult = true;
+    if (lSplicerVoice.mpSplice)
+    {
+        lSplicerVoice.mpSplice->Update(apSystem, 1.0f,
+            lSplicerVoice.GetParameter(skSplicerPitch),
+            lSplicerVoice.GetParameter(skSplicerAzimuth), af32Dt,
+            lSplicerVoice.GetParameter(skSplicerSpread));
+        if (!lSplicerVoice.mpSplice->IsPlaying())
+            lbResult = false;
+    }
+    else
+    {
+        lbResult = false;
+    }
+    return lbResult;
 }
 
 // ---------------------------------------------------------------------------

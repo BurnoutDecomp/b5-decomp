@@ -743,22 +743,11 @@ public:
     // DWARF BrnActiveRaceCar.h:63.
     static const s32 KI_MAX_BRAKE_COUNTER = 10;
 
-    // The "no start-line boost change pending" sentinel SetOnStartLine writes into
-    // mfTimeToStartLineBoostChange. flt_820037C8 == 0xBF800000, read out of the decrypted
-    // ARTIST image (file_off = 0x3000 + vaddr - 0x82000000, big-endian).
-    static const f32 KF_NO_START_LINE_BOOST_CHANGE;
-
-    // X360 inlined -- RaceCarEntityModule::SetAllCarsOnStartLine @0x822A4850 pokes the three
-    // members directly (asm 0x822A4910..0x822A4918):
-    //     stfs f31, 0x734(r31)   mfTimeToStartLineBoostChange = -1.0f (flt_820037C8)
-    //     stw  r23, 0x77C(r31)   meRaceStartState             = the argument
-    //     stb  r22, 0x780(r31)   mbIsDoingStartLineBoost      = false
-    // There is no standalone X360 symbol for this trio; it is grouped here (same precedent
-    // as SetInGameMode above) so the module reaches the private members BY NAME rather than
-    // by offset.
-    void SetOnStartLine(ERaceStartState leRaceStartState)
+    // DecFIGS BrnActiveRaceCar.h:612. ARTIST inlines the setter at 0x822A48D8.
+    void SetRaceStartState(ERaceStartState leRaceStartState)
     {
-        mfTimeToStartLineBoostChange = KF_NO_START_LINE_BOOST_CHANGE;
+        CGS_ASSERT_AT(IsAttached(), "IsAttached()", BRN_ACTIVERACECAR_H_ASSERT_FILE, 1508);
+        mfTimeToStartLineBoostChange = -1.0f; // ARTIST 0x820037C8
         meRaceStartState             = leRaceStartState;
         mbIsDoingStartLineBoost      = false;
     }
@@ -1047,6 +1036,8 @@ public:
     // (ProcessResetOnTrackResultQueue's own `lvx128 v127, r31, r26` with r26 == 0x7A0 reads
     //  mPlaceOnTrackPosition, which ALREADY has a named reader at :194.)
     bool IsTouchingPlayer() const                    { return mbIsTouchingPlayer; }            // +0x773
+    // DecFIGS BrnActiveRaceCar.h:787. ARTIST inlines the time test at 0x822BD5FC and 0x822BFE60.
+    bool IsInAir() const                             { return mPhysicsState.mfTimeInAir > 0.0f; }
     bool IsTouchingAnotherRaceCar() const            { return mbIsTouchingAnotherRaceCar; }    // +0x772
     // DWARF BrnActiveRaceCar.h:826, the third of the same accessor family. Read by
     // CrashPlayManager::UpdateTrafficStomp @0x822F90F0 (`lbz r11, 0x774(r29)`) to pick the

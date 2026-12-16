@@ -1018,9 +1018,9 @@ bool StuntManager::LoadDistrictMap(GameStateModuleIO::OutputBuffer* lpOutput)
         case E_DISTRICT_MAP_LOAD_RESPONSE:
         {
             if (mReceiverQueue.GetCount() <= 0)
-                return false;   // still waiting for the bundle-load response
+                break;
             meDistrictMapLoadStage = E_DISTRICT_MAP_ACQUIRE_REQUEST;
-            return false;
+            break;
         }
 
         case E_DISTRICT_MAP_ACQUIRE_REQUEST:
@@ -1050,7 +1050,7 @@ bool StuntManager::LoadDistrictMap(GameStateModuleIO::OutputBuffer* lpOutput)
         case E_DISTRICT_MAP_ACQUIRE_RESPONSE:
         {
             if (mReceiverQueue.GetCount() <= 0)
-                return false;   // still waiting for the acquire response
+                break;
 
             // ⭐ [gateui] REAL (2026-08-20). The console inlines GetFirstEvent -- its
             // `v7 = (a1[237] <= 0) ? 0 : a1[238] + a1[235] + 8` is exactly the receiver queue's
@@ -1064,12 +1064,12 @@ bool StuntManager::LoadDistrictMap(GameStateModuleIO::OutputBuffer* lpOutput)
             // +0x18/+0x1C -- the host handle is 16 bytes where the console's is 8, and every literal
             // past it shifts. Same idiom as StreetManager::LoadDistrictMap and
             // TriggerQueryManager::Prepare's acquire leg.
+            // ARTIST advances the stage at 0x823995B4 before getting the first event.
+            meDistrictMapLoadStage = E_DISTRICT_MAP_DONE;
             const CgsModule::Event* lpEvent = 0;
             s32                     liSize  = 0;
             mReceiverQueue.GetFirstEvent(&lpEvent, &liSize);
 
-            // ARTIST 0x82399458: advance before reading the response; no null guard.
-            meDistrictMapLoadStage = E_DISTRICT_MAP_DONE;
             const CgsResource::Events::AcquireResourceResponse* lpResponse =
                 reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
             mDistrictMapResourceHandle = lpResponse->GetHandle();
@@ -1085,6 +1085,7 @@ bool StuntManager::LoadDistrictMap(GameStateModuleIO::OutputBuffer* lpOutput)
             CgsDev::Assert::EndAssert();
             return false;
     }
+    return false;
 }
 
 // ----------------------------------------------------------------------------

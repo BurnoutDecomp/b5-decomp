@@ -96,15 +96,16 @@ void VoiceWrapper::Update()
     {
         case E_UPDATE_STAGE_CREATE:
             meUpdateStage = E_UPDATE_STAGE_CREATE_WAIT;
-            break;
+            return;
 
         case E_UPDATE_STAGE_CREATE_WAIT:
+            meUpdateStage = E_UPDATE_STAGE_CREATE_WAIT;
             if (mCreateParams.mpOnPostInit)
                 mCreateParams.mpOnPostInit->Call(*this);
-            meUpdateStage = E_UPDATE_STAGE_CONNECT;
             // ARTIST continues through the connect leg in this tick.
         case E_UPDATE_STAGE_CONNECT:
         {
+            meUpdateStage = E_UPDATE_STAGE_CONNECT;
             mVoice.Connect(mCreateParams.mSendName,
                            mCreateParams.mSubMixVoiceID);
             if (mCreateParams.mReverbSendName &&
@@ -115,17 +116,17 @@ void VoiceWrapper::Update()
             }
 
             mVoice.Attach(static_cast<s32>(mCreateParams.mSlotName), mContent);
-            meUpdateStage = E_UPDATE_STAGE_WAIT;
             // ARTIST checks the content state immediately after attachment.
         }
         case E_UPDATE_STAGE_WAIT:
+            meUpdateStage = E_UPDATE_STAGE_WAIT;
             if (mContent->GetContentState() !=
                 Playback::E_CONTENT_STATE_LOADED)
-                break;
-            meUpdateStage = E_UPDATE_STAGE_START;
+                return;
             // ARTIST @ 0x826DC5E0 starts ready content in this update.
 
         case E_UPDATE_STAGE_START:
+            meUpdateStage = E_UPDATE_STAGE_START;
             if (mbPlay)
             {
                 u32 luSendName = mCreateParams.mSendName;
@@ -134,22 +135,23 @@ void VoiceWrapper::Update()
                 mVoice.Play(static_cast<s32>(mu32OptionalPlayParam));
                 meUpdateStage = E_UPDATE_STAGE_PLAYING;
             }
-            break;
+            return;
 
         case E_UPDATE_STAGE_PLAYING:
+            meUpdateStage = E_UPDATE_STAGE_PLAYING;
             if (!mVoice.IsPlaying())
             {
                 Release();
                 meUpdateStage = E_UPDATE_STAGE_FINISHED;
             }
-            break;
+            return;
 
         case E_UPDATE_STAGE_FINISHED:
             meUpdateStage = E_UPDATE_STAGE_FINISHED;
-            break;
+            return;
 
         default:
-            CGS_FAIL_AT("Unhandled case: meUpdateStage", CGS_ARTIST_FILE_CGSVOICE_CPP, 444);
+            CGS_FAIL_STREAM_AT("Unhandled case: meUpdateStage == " << static_cast<s32>(meUpdateStage), CGS_ARTIST_FILE_CGSVOICE_CPP, 444);
             break;
     }
 }

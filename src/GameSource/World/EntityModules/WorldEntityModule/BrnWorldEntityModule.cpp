@@ -457,7 +457,7 @@ WorldEntityModule::ProcessValidationRequests( const WorldEntityIO::RequestInterf
         {
             ( *CgsDev::Log::gpDebugPrint ) << "Collision world validate requested\n";
         }
-        CGS_ASSERT_AT( meCollisionWorldState == E_COLWORLDSTATE_INVALID,
+        CGS_ASSERT_STREAM_AT( meCollisionWorldState == E_COLWORLDSTATE_INVALID,
                         "Can only validate when invalid\n" , CGS_ARTIST_FILE, 960);
 
         meValidationStage = E_COLWORLDVALIDATIONSTAGE_START;
@@ -470,7 +470,7 @@ WorldEntityModule::ProcessValidationRequests( const WorldEntityIO::RequestInterf
         {
             ( *CgsDev::Log::gpDebugPrint ) << "Collision world invalidate requested\n";
         }
-        CGS_ASSERT_AT( meCollisionWorldState == E_COLWORLDSTATE_VALID,
+        CGS_ASSERT_STREAM_AT( meCollisionWorldState == E_COLWORLDSTATE_VALID,
                         "Can only invalidate when valid\n" , CGS_ARTIST_FILE, 968);
 
         meInvalidationStage = E_COLWORLDINVALIDATIONSTAGE_START;
@@ -771,30 +771,26 @@ s32
 WorldEntityModule::QueryWorldGraphicsLoad( const StreamerTargetEntry* lpPotentialList,
                                            s32 liPotentialListLength )
 {
-    s32 liBestEntry = -1;
-    f32 lfBestWeight = -1.0f;
+    f32 lfBestScore = -1.0f;
+    s32 liBestIndex = -1;
 
-    for ( s32 liEntry = 0; liEntry < liPotentialListLength; liEntry++ )
+    for ( s32 liLoadIndex = 0; liLoadIndex < liPotentialListLength; ++liLoadIndex )
     {
-        const u32 luZoneNumber = static_cast<u32>( lpPotentialList[ liEntry ].GetUserId() );
-
-        for ( s32 liZone = 0; liZone < mPlayerZoneResponse.GetZoneCount(); liZone++ )
+        for ( s32 liPVSResultIndex = 0; liPVSResultIndex < mPlayerZoneResponse.GetZoneCount(); ++liPVSResultIndex )
         {
-            if ( static_cast<u32>( mPlayerZoneResponse.GetZoneId( liZone ) ) != luZoneNumber )
+            if ( mPlayerZoneResponse.GetZoneId( liPVSResultIndex ) == lpPotentialList[ liLoadIndex ].GetUserId() )
             {
-                continue;
+                if ( mPlayerZoneResponse.GetZoneBias( liPVSResultIndex ) > lfBestScore )
+                {
+                    liBestIndex = liLoadIndex;
+                    lfBestScore = mPlayerZoneResponse.GetZoneBias( liPVSResultIndex );
+                }
+                break;
             }
-
-            if ( mPlayerZoneResponse.GetZoneBias( liZone ) > lfBestWeight )
-            {
-                liBestEntry = liEntry;
-                lfBestWeight = mPlayerZoneResponse.GetZoneBias( liZone );
-            }
-            break;
         }
     }
 
-    return liBestEntry;
+    return liBestIndex;
 }
 
 // =============================================================================

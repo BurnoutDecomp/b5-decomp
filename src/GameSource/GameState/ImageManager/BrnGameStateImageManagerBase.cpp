@@ -242,23 +242,22 @@ void GameStateImageManagerBase::HandleImageFilesSavedEvent(const ImageFilesSaved
 // ---------------------------------------------------------------------------
 // UpdateTakedownEvents -- X360 0x82363E80. Cache the region of the latest takedown we star in.
 // ---------------------------------------------------------------------------
-void GameStateImageManagerBase::UpdateTakedownEvents(::EActiveRaceCarIndex lePlayerRaceCarIndex,
-                                                     const CgsModule::EventQueue<TakedownEvent, 8>* lpTakedownEventQueue)
+void GameStateImageManagerBase::UpdateTakedownEvents(::EActiveRaceCarIndex lePlayerActiveRaceCarIndex,
+                                                     const CgsModule::EventQueue<TakedownEvent, 8>* lpQueue)
 {
-    const s32 liNumEvents = static_cast<s32>(lpTakedownEventQueue->GetLength());
-    for (s32 liEventIndex = 0; liEventIndex < liNumEvents; ++liEventIndex)
+    for (s32 liIndex = 0; liIndex < lpQueue->GetLength(); ++liIndex)
     {
-        const TakedownEvent& lrTakedownEvent = lpTakedownEventQueue->GetEvent(liEventIndex);
-        const ::EActiveRaceCarIndex leAggressor =
-            static_cast<::EActiveRaceCarIndex>(lrTakedownEvent.meAggressorIndex);
+        const TakedownEvent lTakedownEvent = lpQueue->GetEvent(liIndex);
+        const ::EActiveRaceCarIndex leTakedownAggressorRaceCarIndex =
+            static_cast<::EActiveRaceCarIndex>(lTakedownEvent.meAggressorIndex);
 
-        CGS_ASSERT_AT(leAggressor != ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
+        CGS_ASSERT_AT(leTakedownAggressorRaceCarIndex != ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
                    "leTakedownAggressorRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 258);
-        CGS_ASSERT_AT(leAggressor >= ::E_ACTIVE_RACE_CAR_INDEX_0 && leAggressor < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
+        CGS_ASSERT_AT(leTakedownAggressorRaceCarIndex >= ::E_ACTIVE_RACE_CAR_INDEX_0 && leTakedownAggressorRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
                    "leTakedownAggressorRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 && leTakedownAggressorRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 260);
 
         // We are the aggressor of this takedown -> remember where it happened.
-        if (lePlayerRaceCarIndex == leAggressor)
+        if (lePlayerActiveRaceCarIndex == leTakedownAggressorRaceCarIndex)
         {
             meWorldRegionAtLastTakedown = meCurrentWorldRegion;
         }

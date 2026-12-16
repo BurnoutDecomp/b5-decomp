@@ -20,6 +20,7 @@
 #include <cstring>                                                        // std::strncpy
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                       // CgsModule::Event, GuiEventQueueLarge
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // StateInterface, GuiEventNetworkSuspension
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // the state in-queue
 #include "GameShared/GameClasses/System/CgsHardwareInit.h"               // CgsSystem::HardwareInit::IsHardDiskAvailable
@@ -28,6 +29,7 @@
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiOverlayRequest, GuiEventActivateCrashNav
 #include "GameSource/Gui/BrnGuiOptionsDataProfile.h"                      // OptionsDataProfile::IsThereUnreadNews
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameSource/Input/GameInputActions.h"
 
 namespace BrnGui
 {
@@ -204,109 +206,86 @@ void OnlinePlay::HandleControllerInput(const CgsModule::Event* lpEvent)
 }
 
 // ------------------------------------------------ HandleControllerInputMainMenu @ 0x824A7488
-void OnlinePlay::HandleControllerInputMainMenu(const GuiEventControllerInputPressed* lpEvent)
+void OnlinePlay::HandleControllerInputMainMenu(const GuiEventControllerInputPressed* lpControllerEvent)
 {
-    CGS_ASSERT_STREAM_AT(lpEvent != NULL,
-    "Invalid event sent to OnlinePlay::HandleControllerInputMainMenu", CGS_ARTIST_FILE, 519);
+    CGS_ASSERT_STREAM_AT(lpControllerEvent != NULL,
+        "Invalid event sent to OnlinePlay::HandleControllerInputMainMenu", CGS_ARTIST_FILE, 519);
 
-    // The controller action id rides in the event's second word (raw payload view).
-    const s32 liAction =
-        *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(lpEvent) + 4);
-
-    switch (liAction)
+    // ARTIST jump-table targets 0x824A7584..0x824A7748.
+    switch (reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpControllerEvent)->miButtonId)
     {
-        case ')':   // 0x29 -- component nav virtual, vtable slot +0x38.
-            // MEASURED (headless-IDA vtable dump, 2026-08-04): the MenuComponent vptr is
-            // off_82074068; slot +0x38 = 0x824E4DE8 = MenuComponent::HighlightPrevious
-            // (li r4,0 + b SelectableGroup::HighlightPrevious).
+        case E_GAMEINPUTACTIONS_GUI_LSHOULDER:
+            SendStateEvent("TOGGLE_LEFT");
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
+            SendStateEvent("TOGGLE_RIGHT");
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_UP:
             mMainMenuComponent.HighlightPrevious();
             break;
 
-        case '*':   // 0x2A -- component nav virtual, vtable slot +0x34.
-            // MEASURED: slot +0x34 = 0x824E4DE0 = HighlightNext (the folded
-            // li r4,0 + b SelectableGroup::HighlightNext forwarder).
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
             mMainMenuComponent.HighlightNext();
             break;
 
-        case '-':   // 0x2D
-        case '2':   // 0x32 -- back out: suspend network, activate CrashNav, GO_BACK, post the leave cmd.
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
         {
-            CgsGui::GuiEventNetworkSuspension lSuspend;
-            lSuspend.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-            mpStateInterface->OutputGuiEvent(lSuspend);
-
-            GuiEventActivateCrashNav lActivateCrashNav;
-            lActivateCrashNav.muActivate = 1u;
-            lActivateCrashNav.muParam = 0;
-            // ARTIST's {8,191,12} + payload record on channel 40.
-            mpStateInterface->OutputGuiEvent(lActivateCrashNav);
-
-            SendStateEvent("GO_BACK");
-
-            CgsGui::GuiStackEventQueue::GuiEventQueueLarge* lpOutQueue =
-                mpStateInterface->GetOutputEventQueue();
-            // GuiEvent<533> { 1, 533, 12, payload=0 } -- channel 40, 16 bytes.
-            u32 lauRecord[4] = { 1u, 533u, 12u, 0u };
-            lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lauRecord), 40, 16);
-            break;
-        }
-
-        case '1':   // 0x31 -- confirm/select the highlighted option.
-        {
-            const EMainMenuOptions leOption =
-                static_cast<EMainMenuOptions>(mMainMenuComponent.miHighlightedIndex);
-
-            if (!CheckPrivileges(leOption))
+            const EMainMenuOptions leMainMenuOption =
+                static_cast<EMainMenuOptions>(mMainMenuComponent.GetHighlightedIndex());
+            if (CheckPrivileges(leMainMenuOption))
             {
-                // OutputGuiEvent<GuiOverlayRequest> @0x824A76D0: wire {288, 184, 16, request},
-                // channel 40, 304 bytes.
-                GuiOverlayRequest lRequest;
-                lRequest.Construct("CNOnlPrivErr");
-                mpStateInterface->OutputGuiEvent(lRequest);
-                break;
-            }
-
-            CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 561);
-
-            // The offline options select immediately; the online-start options (freeburn / unranked /
-            // ranked) show the "start online?" confirmation first, unless a start is already in
-            // progress or there is no active game mode.
-            if (leOption == E_MAIN_MENU_OPTIONS_FREEBURN ||
-                leOption == E_MAIN_MENU_OPTIONS_UNRANKED ||
-                leOption == E_MAIN_MENU_OPTIONS_RANKED)
-            {
-                const bool lbConfirm =
-                    (!mpGuiCache->IsOnlineStartInProgress() && mpGuiCache->GetGameMode() != -1);
-                if (lbConfirm)
+                CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 561);
+                if ((leMainMenuOption == E_MAIN_MENU_OPTIONS_FREEBURN ||
+                     leMainMenuOption == E_MAIN_MENU_OPTIONS_UNRANKED ||
+                     leMainMenuOption == E_MAIN_MENU_OPTIONS_RANKED) &&
+                    mpGuiCache->IsOfflineGameMode())
                 {
-                    // OutputGuiEvent<GuiOverlayRequest> @0x824A7698: wire {288, 184, 16, request},
-                    // channel 40, 304 bytes.
-                    GuiOverlayRequest lRequest;
-                    lRequest.Construct("CNOnlStrtQn");
-                    mpStateInterface->OutputGuiEvent(lRequest);
+                    GuiOverlayRequest lExitOfflineOverlayRequest;
+                    lExitOfflineOverlayRequest.Construct("CNOnlStrtQn");
+                    mpStateInterface->OutputGuiEvent(lExitOfflineOverlayRequest);
                 }
                 else
                 {
-                    SelectOnlineMenuOption(leOption);
+                    SelectOnlineMenuOption(leMainMenuOption);
                 }
             }
             else
             {
-                SelectOnlineMenuOption(leOption);
+                GuiOverlayRequest lPrivilegeOverlayRequest;
+                lPrivilegeOverlayRequest.Construct("CNOnlPrivErr");
+                mpStateInterface->OutputGuiEvent(lPrivilegeOverlayRequest);
             }
             break;
         }
 
-        case '4':   // 0x34 -- open the friends menu.
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
+        case E_GAMEINPUTACTIONS_GUI_START:
+        {
+            {
+                CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+                lSuspensionEvent.meSuspensionType =
+                    CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                mpStateInterface->OutputGuiEvent(lSuspensionEvent);
+            }
+
+            {
+                GuiEventActivateCrashNav lActivateCrashNav;
+                lActivateCrashNav.muActivate = 1u;
+                lActivateCrashNav.muParam = 0;
+                mpStateInterface->OutputGuiEvent(lActivateCrashNav);
+            }
+
+            SendStateEvent("GO_BACK");
+
+            // X360 screen-closed command. ARTIST 0x824A7714..0x824A773C writes only the envelope.
+            mpStateInterface->OutputGuiEvent(CgsGui::GuiEvent<533>());
+            break;
+        }
+
+        case E_GAMEINPUTACTIONS_GUI_OPTION1:
             ShowFriendsMenu();
-            break;
-
-        case '6':   // 0x36
-            SendStateEvent("TOGGLE_LEFT");
-            break;
-
-        case '7':   // 0x37
-            SendStateEvent("TOGGLE_RIGHT");
             break;
 
         default:

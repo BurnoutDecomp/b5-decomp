@@ -378,78 +378,75 @@ void PlayerPositionSingleComponent::RenderValue()
 
 namespace BrnGui
 {
-    namespace
+    // The bar clip's frame labels, indexed by PlayerTypes.
+    const char* PlayerPositionSingleComponent::mpacPlayerTypeAnims[E_PLAYERTYPES_COUNT] =
     {
-        // The bar clip's frame labels, indexed by PlayerTypes.
-        const char* const KAPC_PLAYER_TYPE_LABELS[E_PLAYERTYPES_COUNT] =
-        {
-            "Basic", "FBCOff", "FBCNotActive", "FBCInProg", "FBCDone", "FBCTotal", "newPlayer", "invisible",
-        };
-        // The headset icon labels, indexed by HeadsetStatus.
-        const char* const KAPC_HEADSET_LABELS[E_HEADSETSTATUS_COUNT] =
-        {
-            "invisible", "off", "on", "active",
-        };
-        // The live-revenge icon labels, indexed by RevengeStatus.
-        const char* const KAPC_REVENGE_LABELS[E_REVENGESTATUS_COUNT] =
-        {
-            "markedMan", "up", "down", "invisible",
-        };
-        // The colour animator frames, indexed by the player colour (EGuiPlayerColours).
-        const char* const KAPC_PLAYER_COLOUR_LABELS[12] =
-        {
-            "Invisible", "Yellow", "Red", "Blue", "Pink", "Green",
-            "Orange", "Purple", "Cyan", "White", "Gray", "Black",
-        };
-    }
-
-    void PlayerPositionSingleComponent::Update(PlayerPositionSingleData* lpData)
+        "Basic", "FBCOff", "FBCNotActive", "FBCInProg", "FBCDone", "FBCTotal", "newPlayer", "invisible",
+    };
+    // The headset icon labels, indexed by HeadsetStatus.
+    const char* PlayerPositionSingleComponent::mpacHeadsetStatusAnims[E_HEADSETSTATUS_COUNT] =
     {
-        CGS_ASSERT_AT(lpData != 0, "lpPlayerData", CGS_ARTIST_FILE, 276);
-        CGS_ASSERT_AT(lpData->mePlayerType >= 0, "Player Type is invalid : ", CGS_ARTIST_FILE, 278);
-        CGS_ASSERT_AT(lpData->mePlayerType < E_PLAYERTYPES_COUNT, "Player Type is invalid : ", CGS_ARTIST_FILE, 279);
-        CGS_ASSERT_AT(lpData->meHeadsetStatus >= 0, "Headset Status is invalid : ", CGS_ARTIST_FILE, 281);
-        CGS_ASSERT_AT(lpData->meHeadsetStatus < E_HEADSETSTATUS_COUNT, "Headset Status is invalid : ", CGS_ARTIST_FILE, 282);
-        CGS_ASSERT_AT(lpData->meRevengeStatus >= 0, "Revenge Status is invalid : ", CGS_ARTIST_FILE, 284);
-        CGS_ASSERT_AT(lpData->meRevengeStatus < E_REVENGESTATUS_COUNT, "Revenge Status is invalid : ", CGS_ARTIST_FILE, 285);
+        "invisible", "off", "on", "active",
+    };
+    // The live-revenge icon labels, indexed by RevengeStatus.
+    const char* PlayerPositionSingleComponent::mpacRevengeStatusAnims[E_REVENGESTATUS_COUNT] =
+    {
+        "markedMan", "up", "down", "invisible",
+    };
+    // The colour animator frames, indexed by the player colour (EGuiPlayerColours).
+    const char* PlayerPositionSingleComponent::KAPC_COLOUR_FRAME_NAMES[12] =
+    {
+        "Invisible", "Yellow", "Red", "Blue", "Pink", "Green",
+        "Orange", "Purple", "Cyan", "White", "Gray", "Black",
+    };
 
-        if (lpData->meActiveRaceCarIndex != meActiveRaceCarIndex || lpData->mePlayerType != mePlayerType)
+    void PlayerPositionSingleComponent::Update(PlayerPositionSingleData* lpPlayerData)
+    {
+        CGS_ASSERT_AT(lpPlayerData != 0, "lpPlayerData", CGS_ARTIST_FILE, 276);
+        CGS_ASSERT_STREAM_AT(lpPlayerData->mePlayerType >= 0, "Player Type is invalid : " << lpPlayerData->mePlayerType << "\n", CGS_ARTIST_FILE, 278);
+        CGS_ASSERT_STREAM_AT(lpPlayerData->mePlayerType < E_PLAYERTYPES_COUNT, "Player Type is invalid : " << lpPlayerData->mePlayerType << "\n", CGS_ARTIST_FILE, 279);
+        CGS_ASSERT_STREAM_AT(lpPlayerData->meHeadsetStatus >= 0, "Headset Status is invalid : " << lpPlayerData->meHeadsetStatus << "\n", CGS_ARTIST_FILE, 281);
+        CGS_ASSERT_STREAM_AT(lpPlayerData->meHeadsetStatus < E_HEADSETSTATUS_COUNT, "Headset Status is invalid : " << lpPlayerData->meHeadsetStatus << "\n", CGS_ARTIST_FILE, 282);
+        CGS_ASSERT_STREAM_AT(lpPlayerData->meRevengeStatus >= 0, "Revenge Status is invalid : " << lpPlayerData->meRevengeStatus << "\n", CGS_ARTIST_FILE, 284);
+        CGS_ASSERT_STREAM_AT(lpPlayerData->meRevengeStatus < E_REVENGESTATUS_COUNT, "Revenge Status is invalid : " << lpPlayerData->meRevengeStatus << "\n", CGS_ARTIST_FILE, 285);
+
+        if (lpPlayerData->meActiveRaceCarIndex != meActiveRaceCarIndex || lpPlayerData->mePlayerType != mePlayerType)
         {
-            mePlayerType         = lpData->mePlayerType;
-            meActiveRaceCarIndex = lpData->meActiveRaceCarIndex;
-            mAptRef.GotoAndPlayLabel(KAPC_PLAYER_TYPE_LABELS[mePlayerType]);
+            mePlayerType         = lpPlayerData->mePlayerType;
+            meActiveRaceCarIndex = lpPlayerData->meActiveRaceCarIndex;
+            mAptRef.GotoAndPlayLabel(mpacPlayerTypeAnims[mePlayerType]);
             if (mePlayerType == E_PLAYERTYPES_FREEBURN_CHALLENGE_COMPLETE)
             {
-                GuiAudioTriggerEvent lAudio;
-                lAudio.Construct(6, "", "CodeTickboxChallengeAchieved", "");
-                mpStateInterface->OutputGuiEvent<GuiAudioTriggerEvent>(lAudio);
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(6, "", "CodeTickboxChallengeAchieved", "");
+                mpStateInterface->OutputGuiEvent<GuiAudioTriggerEvent>(lAudioTrigger);
             }
-            mName.SetLocalisedText(lpData->mPlayerName.macName, lpData->meNameType);
-            mbValueChanged = true;
+            mName.SetLocalisedText(lpPlayerData->mPlayerName.macName, lpPlayerData->meNameType);
+            SetValueChanged();
         }
 
-        if (lpData->mePlayerColour != mePlayerColour)
+        if (lpPlayerData->mePlayerColour != mePlayerColour)
         {
-            mePlayerColour = lpData->mePlayerColour;
-            mPlayerTextColourAnimator.Run(KAPC_PLAYER_COLOUR_LABELS[lpData->mePlayerColour]);
+            mePlayerColour = lpPlayerData->mePlayerColour;
+            mPlayerTextColourAnimator.Run(KAPC_COLOUR_FRAME_NAMES[lpPlayerData->mePlayerColour]);
         }
 
-        if (lpData->meHeadsetStatus != meHeadsetStatus)
+        if (lpPlayerData->meHeadsetStatus != meHeadsetStatus)
         {
-            meHeadsetStatus = lpData->meHeadsetStatus;
-            mAudio.GotoAndPlayLabel(KAPC_HEADSET_LABELS[meHeadsetStatus]);
+            meHeadsetStatus = lpPlayerData->meHeadsetStatus;
+            mAudio.GotoAndPlayLabel(mpacHeadsetStatusAnims[meHeadsetStatus]);
         }
 
-        if (lpData->meRevengeStatus != meRevengeStatus)
+        if (lpPlayerData->meRevengeStatus != meRevengeStatus)
         {
-            meRevengeStatus = lpData->meRevengeStatus;
-            mRevenge.GotoAndPlayLabel(KAPC_REVENGE_LABELS[meRevengeStatus]);
+            meRevengeStatus = lpPlayerData->meRevengeStatus;
+            mRevenge.GotoAndPlayLabel(mpacRevengeStatusAnims[meRevengeStatus]);
         }
 
-        if (mfValue != lpData->mfTableValue)
+        if (mfValue != lpPlayerData->mfTableValue)
         {
-            mfValue        = lpData->mfTableValue;
-            mbValueChanged = true;
+            mfValue        = lpPlayerData->mfTableValue;
+            SetValueChanged();
         }
     }
 }

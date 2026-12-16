@@ -169,6 +169,13 @@ namespace BrnGui
         bool IsChallengeWow(s32 leDataType, f32 lfValue) const;
         bool IsTodaysBestWow(s32 leSkillType, f32 lfValue) const;
 
+        // DWARF h:208-210, h:215. ARTIST tables at 0x82F24C78, 0x82F24C98,
+        // 0x82F24CA8 and 0x82F24CC8, read by Update at 0x82437F5C-0x82438044.
+        static const char* mpacPlayerTypeAnims[E_PLAYERTYPES_COUNT];
+        static const char* mpacHeadsetStatusAnims[E_HEADSETSTATUS_COUNT];
+        static const char* mpacRevengeStatusAnims[E_REVENGESTATUS_COUNT];
+        static const char* KAPC_COLOUR_FRAME_NAMES[12];
+
         // DWARF h:252/h:253 -- the per-type "wow" limits (XEX .rodata
         // @0x82F25680 / @0x82F2564C).
         static const f32 KAF_CHALLENGE_WOW_LIMITS[24];

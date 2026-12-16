@@ -63,21 +63,20 @@ void ImageGallerySelectable::Update()
 
 // @ 0x82419998 -- two inlined strcmps against the children's names; a just-loaded
 // child re-pushes its stored text (the ImageGalleryCarouselItem idiom).
-bool ImageGallerySelectable::HandleLoadNotifications(const char* lpacComponentName)
+bool ImageGallerySelectable::HandleLoadNotifications(const char* lpcComponentName)
 {
-    if (std::strcmp(mCategoryText.GetName(), lpacComponentName) == 0)
+    bool lbReturnValue = false;
+    if (std::strcmp(mCategoryText.GetName(), lpcComponentName) == 0)
     {
         mCategoryText.RefreshText();
-        return true;
+        lbReturnValue = true;
     }
-
-    if (std::strcmp(mCollectedText.GetName(), lpacComponentName) == 0)
+    else if (std::strcmp(mCollectedText.GetName(), lpcComponentName) == 0)
     {
         mCollectedText.RefreshText();
-        return true;
+        lbReturnValue = true;
     }
-
-    return false;
+    return lbReturnValue;
 }
 
 }

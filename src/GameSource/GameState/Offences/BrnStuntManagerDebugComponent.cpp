@@ -37,12 +37,12 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     void StuntManagerDebugComponent::Construct(StuntManager* lpStuntManager)
     {
-
+        CgsDev::DebugComponent::Construct();
         mpStuntManager = lpStuntManager;
 
-        for (s32 liIndex = 0; liIndex < 3; ++liIndex)
+        for (s32 liStuntTypeIndex = 0; liStuntTypeIndex < 3; ++liStuntTypeIndex)
         {
-            maLastPositions[liIndex].SetZero();   // the console's zeroed stack quad, stvx128'd
+            maLastPositions[liStuntTypeIndex] = Vector3(0.0f, 0.0f, 0.0f);
         }
     }
 }

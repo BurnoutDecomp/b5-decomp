@@ -75,11 +75,6 @@ namespace renderengine { extern u32 guPresentCount; }
 namespace BrnWorld
 {
 
-// The out-of-class home for the header's SetOnStartLine sentinel. flt_820037C8 in the
-// ARTIST image is 0xBF800000 == -1.0f (dumped, not inferred); RaceCarEntityModule::
-// SetAllCarsOnStartLine @0x822A4850 loads it once into f31 and stores it per car.
-const f32 ActiveRaceCar::KF_NO_START_LINE_BOOST_CHANGE = -1.0f;
-
 // ============================================================================
 // Lifecycle (pose wave 2026-07-31): Construct / Prepare / Attach / CalcBodyTransform.
 //
@@ -2158,28 +2153,12 @@ bool ActiveRaceCar::IsDriveableAfterCrash() const
 // -------------------------------------------------------------------------------------------------
 bool ActiveRaceCar::IsDeformationFixedAfterCrash() const
 {
-    CGS_ASSERT_AT( IsAttached(), "IsAttached()" , CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1089);   // BrnActiveRaceCar.h:1089
-
-    CGS_ASSERT_AT( mpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" , BRN_RACECAR_H_ASSERT_FILE, 577);
-    if( mpRaceCar->GetType() != E_RACE_CAR_TYPE_PLAYER )
+    if (GetGlobalRaceCar()->IsPlayerDriven() && !IsWrecked() && mPhysicsState.mbIsFrontRayOccluded)
     {
-        return true;
+        if (mbIsInGameMode)
+            return false;
     }
-
-    if( IsWrecked() )
-    {
-        return true;
-    }
-
-    if( !mPhysicsState.mbIsFrontRayOccluded )
-    {
-        return true;
-    }
-    if( !mbIsInGameMode )
-    {
-        return true;
-    }
-    return false;
+    return true;
 }
 
 // -------------------------------------------------------------------------------------------------

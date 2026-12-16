@@ -137,14 +137,15 @@ namespace BrnGui
         if (strcmp(GetName(), lpAptTrigger->mpacComponentName) == 0)
         {
             lbHandled = true;
-            if (meCurrentState == E_INTERNAL_STATE_HIDING)
+            if (meCurrentState != E_INTERNAL_STATE_HIDING)
             {
-                meCurrentState = E_INTERNAL_STATE_HIDDEN;
+                // ARTIST 0x8241BAE4-0x8241BB14 streams the current state.
+                CGS_FAIL_STREAM_AT("This component should not generate a trans complete in this state ("
+                                   << meCurrentState << ")", CGS_ARTIST_FILE, 325);
             }
             else
             {
-                CGS_FAIL_AT(
-                           "This component should not generate a trans complete in this state (", CGS_ARTIST_FILE, 325);
+                meCurrentState = E_INTERNAL_STATE_HIDDEN;
             }
         }
         return lbHandled;

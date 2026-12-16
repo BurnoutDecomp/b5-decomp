@@ -173,10 +173,9 @@ void Registry::Resolve(const Registry& arRegistry)
         if (lppEntity[luI] == 0)
             continue;
 
-        Entity& lrEntity = *const_cast<Entity*>(lppEntity[luI]);
-        const IEntityFixer* lpFixer = IEntityFixer::GetFixer(lrEntity.mTypeName);
-        if (lpFixer != 0)
-            lpFixer->Resolve(lrEntity, arRegistry);
+        // ARTIST 0x82689CA4..0x82689CC0 reloads the slot after looking up its fixer.
+        const IEntityFixer* lpFixer = IEntityFixer::GetFixer(lppEntity[luI]->mTypeName);
+        lpFixer->Resolve(*const_cast<Entity*>(lppEntity[luI]), arRegistry);
     }
 }
 

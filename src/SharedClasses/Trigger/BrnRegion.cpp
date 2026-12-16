@@ -91,6 +91,12 @@
 namespace BrnTrigger
 {
 
+// DecFIGS BrnRegion.cpp:48 defines the no-arg overload. ARTIST DriveThruManager::Construct
+// passes its BoxRegion at +0x8F0 to the shared empty body (0x8236E348, 0x8236E380 → 0x8284CB38).
+void BoxRegion::Construct()
+{
+}
+
 // ====================================================================================
 // BoxRegion::ComputeTransform  @ X360 0x821F2FD0
 // The region's world transform: the intrinsic X-then-Y-then-Z rotation of the world

@@ -98,12 +98,12 @@ namespace BrnGui
             case KI_EVENT_APT_ONLOAD:
                 break;
 
-            case KI_EVENT_NETWORK_DISCONNECTED:
-                SendStateEvent("GO_BACK");
-                break;
-
             case KI_EVENT_GUI_CACHE:
                 HandleGuiCacheEvent(lpEvent);
+                break;
+
+            case KI_EVENT_NETWORK_DISCONNECTED:
+                SendStateEvent("GO_BACK");
                 break;
 
             default:

@@ -94,27 +94,35 @@ namespace Vehicle
     // ===========================================================================================
     //  Wheel::Clear   @0x825D6E88
     // ===========================================================================================
-    // Zero the running-state registers (integration / slip / force / suspension+inertia, plus the
-    // position / streamed-position / body-velocity / long+lat direction vectors) and clear the
-    // tire-attribs pointer + the count / has-traction / state flags. NOTE the asm deliberately does
-    // NOT touch mSpeedAndMassOnWheelVariables (+0x70) nor mbBrokenAdhesiveLimit (+0xD5).
+    // DecFIGS Wheel.cpp:562 names the setters. ARTIST 0x825D6E88..0x825D6F60
+    // clears the three running-state vectors lane by lane and only the suspension
+    // height pair in mSuspensionAndInertiaVariables.
     void Wheel::Clear()
     {
-        mIntegrationVariables.SetZero();             // +0x30 (rlimi-zeroed all lanes)
-        mSlipVariables.SetZero();                    // +0x40
-        mForceVariables.SetZero();                   // +0x50
-        mSuspensionAndInertiaVariables.SetZero();    // +0x60
-
-        mPosition.SetZero();                         // +0x80 (stvx128 v0=0)
-        mStreamedPositionPlusTwistAmount.SetZero();  // +0x90
-        mBodyPointVelocity.SetZero();                // +0xA0
-        mWheelLongDirection.SetZero();               // +0xB0 (r10=176)
-        mWheelLatDirection.SetZero();                // +0xC0 (r9=192)
-
-        mpTireAttribs  = 0;                    // *(result+208)=0
-        mi8NumContacts = 0;                          // *(result+212)=0
-        mbHasTraction  = false;                      // *(result+214)=0
-        mu8State       = 0;                          // *(result+215)=0
+        mpTireAttribs = 0;
+        mPosition.SetZero();
+        mStreamedPositionPlusTwistAmount.SetZero();
+        mBodyPointVelocity.SetZero();
+        // ARTIST 0x825D6EB8..0x825D6EC8 clears only the two suspension heights.
+        mSuspensionAndInertiaVariables.GetX() = rw::math::vpu::GetVecFloat_Zero();
+        mSuspensionAndInertiaVariables.GetY() = rw::math::vpu::GetVecFloat_Zero();
+        mi8NumContacts = 0;
+        mbHasTraction = false;
+        mu8State = 0;
+        mIntegrationVariables.GetW() = rw::math::vpu::GetVecFloat_Zero();
+        mSlipVariables.GetW() = rw::math::vpu::GetVecFloat_Zero();
+        mIntegrationVariables.GetX() = rw::math::vpu::GetVecFloat_Zero();
+        mIntegrationVariables.GetY() = rw::math::vpu::GetVecFloat_Zero();
+        mIntegrationVariables.GetZ() = rw::math::vpu::GetVecFloat_Zero();
+        mSlipVariables.GetX() = rw::math::vpu::GetVecFloat_Zero();
+        mSlipVariables.GetY() = rw::math::vpu::GetVecFloat_Zero();
+        mSlipVariables.GetZ() = rw::math::vpu::GetVecFloat_Zero();
+        mWheelLongDirection.SetZero();
+        mWheelLatDirection.SetZero();
+        mForceVariables.GetX() = rw::math::vpu::GetVecFloat_Zero();
+        mForceVariables.GetY() = rw::math::vpu::GetVecFloat_Zero();
+        mForceVariables.GetZ() = rw::math::vpu::GetVecFloat_Zero();
+        mForceVariables.GetW() = rw::math::vpu::GetVecFloat_Zero();
     }
 
     // ===========================================================================================

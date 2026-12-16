@@ -2019,9 +2019,7 @@ namespace BrnGui
             StoreCreateGameOptions();
 
             // Publish the edited options back into the cache's mirror and move on.
-            memcpy(mpGuiCache->GetOnlineGameModeOptions(),
-                   &mGameOptions,
-                   sizeof(mGameOptions));   // size 0x1E0 == the whole cache mirror
+            *mpGuiCache->GetOnlineGameModeOptions() = mGameOptions;
 
             TriggerSound(leButtonId);
             SendStateEvent("ADVANCE");
@@ -2708,28 +2706,39 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptions::RequestPresetEvents()
     {
-        s32 liPresetRaceType;
         switch (mGameOptions.meGameMode)
         {
-            case GSM::E_MODE_ONLINE_ROAD_RAGE:
-                liPresetRaceType = GSM::E_MODE_ONLINE_RACE;
-                break;
             case GSM::E_MODE_ONLINE_BURNING_HOME_RUN:
-                liPresetRaceType = GSM::E_MODE_ONLINE_BURNING_HOME_RUN;
+            {
+                GuiEventRequestSpecificPreSetRaces lRequestPreSetRaces;
+                lRequestPreSetRaces.meRequiredGameMode = GSM::E_MODE_ONLINE_BURNING_HOME_RUN;
+                mpStateInterface->OutputGuiEvent(lRequestPreSetRaces);
                 break;
+            }
+            case GSM::E_MODE_ONLINE_ROAD_RAGE:
+            {
+                GuiEventRequestSpecificPreSetRaces lRequestPreSetRaces;
+                lRequestPreSetRaces.meRequiredGameMode = GSM::E_MODE_ONLINE_RACE;
+                mpStateInterface->OutputGuiEvent(lRequestPreSetRaces);
+                break;
+            }
             case GSM::E_MODE_ONLINE_FUGITIVE:
             case GSM::E_MODE_ONLINE_FREE_BURN:
             case GSM::E_MODE_ONLINE_MODE_END:
-                liPresetRaceType = GSM::E_MODE_STUNT_ATTACK;
+            {
+                GuiEventRequestSpecificPreSetRaces lRequestPreSetRaces;
+                lRequestPreSetRaces.meRequiredGameMode = GSM::E_MODE_STUNT_ATTACK;
+                mpStateInterface->OutputGuiEvent(lRequestPreSetRaces);
                 break;
+            }
             default:
-                liPresetRaceType = GSM::E_MODE_ONLINE_RACE;
+            {
+                GuiEventRequestSpecificPreSetRaces lRequestPreSetRaces;
+                lRequestPreSetRaces.meRequiredGameMode = GSM::E_MODE_ONLINE_RACE;
+                mpStateInterface->OutputGuiEvent(lRequestPreSetRaces);
                 break;
+            }
         }
-
-        GuiEventRequestSpecificPreSetRaces lRequest;
-        lRequest.meRequiredGameMode = static_cast<GSM::EGameModeType>(liPresetRaceType);
-        mpStateInterface->OutputGuiEvent(lRequest);
     }
 
     // ================================================================================

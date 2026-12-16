@@ -918,6 +918,13 @@ namespace BrnGui
     // ================================================================================
     void OnlineCustomMatch::ShowFoundGames()
     {
+        const s32 KI_MAX_BUFFER_SIZE = 7; // ARTIST 0x8248E7E8
+        const s32 KI_MAX_NUM_PARAMETERS = 2; // DecFIGS BrnOnlineCustomMatch.cpp:1118
+        const char* lpcFormatString = KAC_NUM_GAMES_FOUND_STRING_ID;
+        const char* lpcParameterText[KI_MAX_NUM_PARAMETERS];
+        CgsLanguage::LanguageManager::ParameterFormatType laeParameterType[KI_MAX_NUM_PARAMETERS];
+        char lacBuffer[KI_MAX_NUM_PARAMETERS][KI_MAX_BUFFER_SIZE];
+
         // Hide the message text, its buttons and the search-parameter rows; show the
         // button prompts. lbImmediate is 0 on all five calls (`li r6, 0`).
         mMessageAnimation.AddOutputAptViewState(
@@ -933,49 +940,56 @@ namespace BrnGui
         // the list is a "Refresh", the first entry is a "Visible". meSubState is sampled
         // here (0x8248E7B0) and only set to SELECTING_GAME further down (0x8248E844) --
         // keep that order.
-        const char* lpacFoundGamesState =
-            (meSubState == E_SUBSTATE_SELECTING_GAME)
-                ? KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_REFRESH]
-                : KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_VISIBLE];
-        mFoundGamesAnimation.AddOutputAptViewState(
-            "apt_Transition", lpacFoundGamesState, false);
+        if (meSubState == E_SUBSTATE_SELECTING_GAME)
+        {
+            mFoundGamesAnimation.AddOutputAptViewState(
+                "apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_REFRESH], false);
+        }
+        else
+        {
+            mFoundGamesAnimation.AddOutputAptViewState(
+                "apt_Transition", KAPC_ANIMATION_STATES[KI_ANIMATION_STATE_VISIBLE], false);
+        }
 
         // "<n> GAMES FOUND", with a separate singular string id (note the shipped
         // "SEACH" typo in it). The count goes through the language manager as an INTEGER
         // parameter rather than being pasted in, so the caption localises.
-        // The capacity the call passes is 7 (`li r4, 7` at 0x8248E7E8), which is what the
-        // buffer is sized to here. (The console's stack gap for this local runs 0x60..0xA0
-        // of the 0xA0 frame and Hex-Rays typed it char[64]; only the 7 is a measurement of
-        // the CALL, so the declared size follows the capacity, as in FillInTable where the
-        // two twin buffers provably sit 7 bytes apart.)
-        char lacNumGames[KU_NUMBER_BUFFER_SIZE];
-        CgsCore::SPrintf(lacNumGames, KU_NUMBER_BUFFER_SIZE, "%d",
+        CgsCore::SPrintf(lacBuffer[0], KI_MAX_BUFFER_SIZE, "%d",
                          mSearchResults.miNumGames);
 
-        const char* lpacCaptionID = KAC_NUM_GAMES_FOUND_STRING_ID;
         if (mSearchResults.miNumGames == 1)
         {
-            lpacCaptionID = KAC_NUM_GAMES_FOUND_SINGULAR_STRING_ID;
+            lpcFormatString = KAC_NUM_GAMES_FOUND_SINGULAR_STRING_ID;
         }
 
         // sub_824E7A20 == TextField::SetLocalisedText, the ARRAY overload: r5 = 9
         // (E_FORMAT_ID_LOOKUP), r6 = 1 parameter, r7 = the parameter-text array,
         // r8 = the parameter-format array.
-        const char* lapacParams[1];
-        CgsLanguage::LanguageManager::ParameterFormatType laeParamFormats[1];
-        lapacParams[0]     = lacNumGames;
-        laeParamFormats[0] = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
-        mNumGamesFoundText.SetLocalisedText(lpacCaptionID,
+        lpcParameterText[0] = lacBuffer[0];
+        laeParameterType[0] = CgsLanguage::LanguageManager::E_FORMAT_INTEGER;
+        mNumGamesFoundText.SetLocalisedText(lpcFormatString,
                                             CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
-                                            1, lapacParams, laeParamFormats);
+                                            1, lpcParameterText, laeParameterType);
 
-        const s32 liNumGames = mSearchResults.miNumGames;
         meSubState = E_SUBSTATE_SELECTING_GAME;
 
         // ---- fit the 5-row scroll window onto the new result count --------------------
-        if (liNumGames > 0)
+        if (mSearchResults.miNumGames > 0)
         {
-            if (liNumGames >= KI_NUM_TABLE_ROWS)
+            if (mSearchResults.miNumGames < KI_NUM_TABLE_ROWS)
+            {
+                miFirstRow = 0;
+                miLastRow  = static_cast<s8>(mSearchResults.miNumGames);
+                if (mTable.miHighlightedIndex >= mSearchResults.miNumGames)
+                {
+                    do
+                    {
+                        mTable.HighlightPrevious();
+                    }
+                    while (mTable.miHighlightedIndex >= mSearchResults.miNumGames);
+                }
+            }
+            else
             {
                 // More results than fit. If the window was not full yet, open it to its
                 // full height and repaint straight away -- this arm deliberately SKIPS the
@@ -989,30 +1003,9 @@ namespace BrnGui
 
                 // The window was full: pull it back if it now hangs off the end of the
                 // (possibly shorter) result list.
-                if (liNumGames - miFirstRow < KI_NUM_TABLE_ROWS)
+                if (mSearchResults.miNumGames - miFirstRow < KI_NUM_TABLE_ROWS)
                 {
-                    miFirstRow = static_cast<s8>(liNumGames - KI_NUM_TABLE_ROWS);
-                }
-            }
-            else
-            {
-                // Everything fits: park the window at the top and shrink it to the result
-                // count. miHighlightedIndex is sampled BEFORE the two stores (0x8248E858).
-                const s32 liHighlighted = mTable.miHighlightedIndex;
-
-                miFirstRow = 0;
-                miLastRow  = static_cast<s8>(liNumGames);
-
-                // Walk the highlight back up if it now sits past the last live row. The
-                // X360 guards the loop with the sampled index and then re-reads the byte
-                // (and the count) on each turn (0x8248E898..0x8248E8A8).
-                if (liHighlighted >= liNumGames)
-                {
-                    do
-                    {
-                        mTable.HighlightPrevious();
-                    }
-                    while (mTable.miHighlightedIndex >= mSearchResults.miNumGames);
+                    miFirstRow = static_cast<s8>(mSearchResults.miNumGames - KI_NUM_TABLE_ROWS);
                 }
             }
         }

@@ -18,25 +18,22 @@
 namespace BrnGui
 {
 
-namespace
+// DWARF cpp:23 -- the per-component-state frame names (X360 off_82F24F60;
+// both strings read from the XEX).
+const char* RoadRuleShotComponent::KAPC_COMPONENT_STATE_FRAME_NAMES[RoadRuleShotComponent::E_COMPONENT_STATE_COUNT] =
 {
-    // DWARF cpp:23 -- the per-component-state frame names (X360 off_82F24F60;
-    // both strings read from the XEX).
-    const char* KAPC_COMPONENT_STATE_FRAME_NAMES[RoadRuleShotComponent::E_COMPONENT_STATE_COUNT] =
-    {
-        "Ruler",   // E_COMPONENT_STATE_NEW_RULER
-        "Loser",   // E_COMPONENT_STATE_OLD_LOSER
-    };
+    "Ruler",   // E_COMPONENT_STATE_NEW_RULER
+    "Loser",   // E_COMPONENT_STATE_OLD_LOSER
+};
 
-    // DWARF cpp:29-:37 -- the template string id + the clip/textfield names.
-    const char KAC_TEMPLATE_ON_ROAD_STRING_ID[21]        = "HUDMESSAGE_ON_PLAYER";
-    const char KAC_GAMERTAG_TEXTFIELD_MOVIECLIP_NAME[12] = "gamertag_mc";
-    const char KAC_ROAD_NAME_TEXTFIELD_MOVIECLIP_NAME[12] = "roadName_mc";
-    const char KAC_RULE_STATE_TEXTFIELD_MOVIECLIP_NAME[12] = "RuleText_mc";
-    const char KAC_GAMERTAG_TEXTFIELD_NAME[13]           = "gamertag_txt";
-    const char KAC_ROAD_NAME_TEXTFIELD_NAME[13]          = "roadName_txt";
-    const char KAC_RULE_STATE_TEXTFIELD_NAME[13]         = "RuleText_txt";
-}
+// DWARF cpp:29-:37 -- the template string id + the clip/textfield names.
+const char RoadRuleShotComponent::KAC_TEMPLATE_ON_ROAD_STRING_ID[21]        = "HUDMESSAGE_ON_PLAYER";
+const char RoadRuleShotComponent::KAC_GAMERTAG_TEXTFIELD_MOVIECLIP_NAME[12] = "gamertag_mc";
+const char RoadRuleShotComponent::KAC_ROAD_NAME_TEXTFIELD_MOVIECLIP_NAME[12] = "roadName_mc";
+const char RoadRuleShotComponent::KAC_RULE_STATE_TEXTFIELD_MOVIECLIP_NAME[12] = "RuleText_mc";
+const char RoadRuleShotComponent::KAC_GAMERTAG_TEXTFIELD_NAME[13]           = "gamertag_txt";
+const char RoadRuleShotComponent::KAC_ROAD_NAME_TEXTFIELD_NAME[13]          = "roadName_txt";
+const char RoadRuleShotComponent::KAC_RULE_STATE_TEXTFIELD_NAME[13]        = "RuleText_txt";
 
 // @ 0x82424600 -- cpp:58. The X360 re-inlines the base icon Construct (the
 // BrnGuiFlaptComponent.h:113 interface tripwire + the clip clear + the
@@ -77,14 +74,13 @@ void RoadRuleShotComponent::SetupComponent(EPlayerState lePlayerState,
                                            const char* lpcGamertag,
                                            CgsID lRoadId, bool lbTimeRule)
 {
-    // The X360 streams the offending value into the assert text; folded static
-    // (the family precedent).
-    CGS_ASSERT_AT(lePlayerState < E_PLAYER_STATE_COUNT,
-               "Invalid EPlayerState : <lePlayerState>", CGS_ARTIST_FILE, 150);   // :150 (non-gating, streamed)
+    // ARTIST 0x82415264 and 0x8241528C stream the message and the state value.
+    CGS_ASSERT_STREAM_AT(lePlayerState < E_PLAYER_STATE_COUNT,
+                         "Invalid EPlayerState : " << lePlayerState, CGS_ARTIST_FILE, 150);
 
-    char lacRoadIdText[24];
-    CgsCore::SPrintf(lacRoadIdText, 12, "%llu", lRoadId);
-    lacRoadIdText[12] = 0;
+    char lacRoadId[13];
+    CgsCore::SPrintf(lacRoadId, 12, "%llu", lRoadId);
+    lacRoadId[12] = 0;
 
     const char* lpcRuleStateStringId;
     if (lbLocalPlayerNewRuler)
@@ -133,11 +129,16 @@ void RoadRuleShotComponent::SetupComponent(EPlayerState lePlayerState,
 
     // ---- the three lines (the varargs SetLocalisedText, one (value, format)
     // pair each; the rule-state line is the plain id form) ----
-    mGamertagTextfield.SetLocalisedText(
-        lbLocalPlayerNewRuler ? "STRIKE_A_POSE" : "HUDMESSAGE_YELLOW_STRING",
-        9, 1, lpcGamertag, 0);
+    if (lbLocalPlayerNewRuler)
+    {
+        mGamertagTextfield.SetLocalisedText("STRIKE_A_POSE", 9, 1, lpcGamertag, 0);
+    }
+    else
+    {
+        mGamertagTextfield.SetLocalisedText("HUDMESSAGE_YELLOW_STRING", 9, 1, lpcGamertag, 0);
+    }
     mRoadNameTextfield.SetLocalisedText(KAC_TEMPLATE_ON_ROAD_STRING_ID,
-                                        9, 1, lacRoadIdText, 9);
+                                        9, 1, lacRoadId, 9);
     mRuleStateTextfield.SetLocalisedText(lpcRuleStateStringId, 9);
 }
 

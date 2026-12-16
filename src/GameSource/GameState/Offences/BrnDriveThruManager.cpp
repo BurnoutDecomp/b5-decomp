@@ -300,8 +300,7 @@ void DriveThruManager::Construct(CarSelectManager* lpCarSelectManager,
     mbDriveThroughsCloseWhenUsed    = false;          // +2380
     mbIsClosed                      = false;          // +2336
 
-    // X360 BaseCollisionGenerator::Destruct(this+2288) zero-inits the BoxRegion cache.
-    std::memset(&mBoxRegionCache, 0, sizeof(mBoxRegionCache));
+    mBoxRegionCache.Construct();
 
     maDriveThroughClosed.UnSetAll();                  // *(this+2208)
 
@@ -309,10 +308,9 @@ void DriveThruManager::Construct(CarSelectManager* lpCarSelectManager,
     miTotalDriveThrusOfThisType    = 0;               // +2248
     mbCurrentDriveThruJustFound    = false;           // +2252
     mbNeedToSendCantPaintMessage   = false;           // +2381
-    mbNeedToSendMustFixMessage     = false;           // +2382
-
     meDriveThruCache          = BrnTrigger::GenericRegion::E_TYPE_COUNT;                 // *(this+2324) = 32
     meDiscoveredDriveThruType = static_cast<BrnTrigger::GenericRegion::Type>(32);        // *(this+2240) = 32
+    mbNeedToSendMustFixMessage     = false;           // +2382
 }
 
 // ============================================================================

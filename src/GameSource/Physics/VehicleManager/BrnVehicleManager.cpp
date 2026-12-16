@@ -3204,26 +3204,23 @@ namespace Vehicle
     //     object's member call, which the compiler seats identically).
     // ------------------------------------------------------------------------------------
     void VehicleManager::ReadUpdatedBodyProperties(
-        const CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::InChangeRigidBodyInertia, 200>* lpInertiaQueue)
+        const CgsModule::EventQueue<CgsPhysics::PhysicsSimulationIO::InChangeRigidBodyInertia, 200>* lpUpdatedBodyProperties)
     {
-        for (s32 liIndex = 0; liIndex < lpInertiaQueue->GetLength(); ++liIndex)
+        for (s32 i = 0; i < lpUpdatedBodyProperties->GetLength(); ++i)
         {
             const CgsPhysics::PhysicsSimulationIO::InChangeRigidBodyInertia lEvent =
-                lpInertiaQueue->GetEvent(liIndex);
-
-            const u32 luIdHigh = static_cast<u32>(lEvent.mID >> 32);
-            if ((luIdHigh >> 24) != static_cast<u32>(BrnWorld::E_ENTITYTYPE_RACECAR))
+                lpUpdatedBodyProperties->GetEvent(i);
+            const CgsSceneManager::VolumeInstanceId lID(static_cast<u64>(lEvent.mID));
+            if (lID.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR)
             {
-                continue;
-            }
+                const s16 li8VehicleIndex = static_cast<s16>(lID.GetEntityIDEntityIndex());
+                CGS_ASSERT_STREAM_AT(li8VehicleIndex < KI_MAX_ACTIVE_RACE_CARS,
+                    "Received invalid entity index for race car body", CGS_ARTIST_FILE, 4321);
 
-            const u32 luIndex = (luIdHigh >> 10) & 0x3FFFu;   // extrwi 14,8
-            CGS_ASSERT_STREAM_AT(luIndex < static_cast<u32>(KI_MAX_ACTIVE_RACE_CARS),
-                "Received invalid entity index for race car body", CGS_ARTIST_FILE, 4321);   // :4321
-
-            if (lEvent.mID == maRaceCarHandlingBodyIDs[luIndex])
-            {
-                maRaceCarVehicles[luIndex].ReadPropertiesFromChangeInertiaEvent(&lEvent);
+                if (lID == maRaceCarHandlingBodyIDs[li8VehicleIndex])
+                {
+                    maRaceCarVehicles[li8VehicleIndex].ReadPropertiesFromChangeInertiaEvent(&lEvent);
+                }
             }
         }
     }

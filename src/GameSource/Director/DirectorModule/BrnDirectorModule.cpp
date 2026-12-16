@@ -36,29 +36,6 @@ namespace BrnDirector
 {
 
 // ----------------------------------------------------------------------------
-// Shared helper: stage the per-frame scene-query post office.
-//
-// All three per-frame entry points build a BrnDirector::SceneQueryInterface on their own
-// stack, point slot 0 at the SceneManager producer published in the scene-query OUTPUT
-// buffer, fill (or deliberately NULL) the six post-office slots, and Clear() it before
-// handing it to the director. The three differ ONLY in which slots they populate --
-// reproduced exactly, per entry point, at each call site below.
-//
-// The cast: DirectorIO::SceneQueryOutputBuffer::GetSceneQueryInterface() returns the
-// address of its published member typed as the deliberately-opaque
-// BrnDirector::DirectorIO::SceneQueryInterface forward-decl (see
-// BrnDirectorModuleIOSceneQuery.h); BrnDirector::SceneQueryInterface's slot 0 is typed at
-// the real producer, CgsSceneManager::SceneManagerIO::SceneQueryInterface. Same address,
-// two names for it -- the reinterpret is the seam that header documents.
-// ----------------------------------------------------------------------------
-static inline CgsSceneManager::SceneManagerIO::SceneQueryInterface* lpProducerOf(
-        DirectorIO::SceneQueryOutputBuffer* lpSceneQueryOutputBuffer)
-{
-    return reinterpret_cast<CgsSceneManager::SceneManagerIO::SceneQueryInterface*>(
-               lpSceneQueryOutputBuffer->GetSceneQueryInterface());
-}
-
-// ----------------------------------------------------------------------------
 // Construct  @ 0x8225C590  (EXECUTED in goal trace)
 //
 // Chains to the ModuleSingleBuffered base Construct, builds the debug component and the
@@ -460,7 +437,7 @@ void DirectorModule::PreSceneQueryUpdate(CgsModule::IOBufferStack* lpInputStack,
     // ---- 3. the per-frame scene-query post office ----------------------------------
     // This pass populates ALL SIX post offices: it is the one that may MINT query ids.
     SceneQueryInterface lSceneQuery;
-    lSceneQuery.Construct(lpProducerOf(lpSceneQueryOutputBuffer),
+    lSceneQuery.Construct(lpSceneQueryOutputBuffer->GetSceneQueryInterface(),
                           &mLineTestFinePostOffice,               // +0x9A4
                           &mLineTestNearestPostOffice,            // +0x9D0
                           &mLineTestFastDoubleSidedPostOffice,    // +0xA74
@@ -555,7 +532,7 @@ void DirectorModule::Update(CgsModule::IOBufferStack* lpInputStack, CgsModule::I
     // subsequent Clear() is a no-op. Reproduced verbatim: this pass consumes answers, it
     // does not issue queries.
     SceneQueryInterface lSceneQuery;
-    lSceneQuery.Construct(lpProducerOf(lpSceneQueryOutputBuffer), 0, 0, 0, 0, 0, 0);
+    lSceneQuery.Construct(lpSceneQueryOutputBuffer->GetSceneQueryInterface(), 0, 0, 0, 0, 0, 0);
     lSceneQuery.Clear();
 
     DirectorInputOutput lIO;
@@ -602,23 +579,11 @@ void DirectorModule::Update(CgsModule::IOBufferStack* lpInputStack, CgsModule::I
     // and then, UNCONDITIONALLY:
     //     ReplayIO::RequestInterface::RegisterSerialiser(                 // @0x821F34A0
     //         lpOutputBuffer->GetReplayRequestI(), &mDirectorSerialiser );
-    // and finally a dev tripwire:
-    //     CGS_ASSERT( !lpSceneQueryOutputBuffer->GetSceneQueryInterface()->HasData(),
-    //                 "!lpSceneQueryOutput->GetSceneQueryInterface()->HasData()" );  // :387
-    //
-    // GATED for three separate reasons, none of them fixable inside this wave:
-    //   * DirectorSerialiser::GetStaticLayout / ::Write are the UN-HOMED derived serialiser's;
-    //   * every source offset above (this+204736 / +208508.. / +211408 / +211472) lands inside
-    //     the un-modelled +0x36380..+0x38920 tail (CameraDebugInfo / GameState / VehicleTracker),
-    //     so there is no named member to read them through;
-    //   * CgsSceneManager::SceneManagerIO::SceneQueryInterface::HasData @0x82204E48 has no
-    //     declaration on the committed SceneManager header (its own header says the body lives
-    //     in CgsSceneManagerModuleIO.cpp), and that header is outside this wave's ownership.
-    // CONSEQUENCE: no replay recording, and the director's serialiser is not registered with
-    // the replay subsystem. Neither affects the live camera. The dropped assert is a dev
-    // tripwire only.
-    // DELETE-WHEN: DirectorSerialiser is homed, the +0x36380 tail members are recovered, and
-    // SceneQueryInterface::HasData is declared on the SceneManager header.
+    // The replay snapshot and serialiser registration are still pending.
+
+    // ARTIST 0x82275534..0x82275564 checks for leftover queries before releasing the locks.
+    CGS_ASSERT_AT(!lpSceneQueryOutputBuffer->GetSceneQueryInterface()->HasData(),
+                  "!lpSceneQueryOutput->GetSceneQueryInterface()->HasData()", CGS_ARTIST_FILE, 387);
 
     lpInputBuffer->UnlockForRead();
     lpSceneQueryInputBuffer->UnlockForRead();

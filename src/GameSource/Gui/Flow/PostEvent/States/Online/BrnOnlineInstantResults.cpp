@@ -251,82 +251,73 @@ namespace BrnGui
 
     void OnlineInstantResultsState::RenderDebug(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
+        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpInGamePlayerStatusData;
         char lacText[1024];
-        char lacStatus[1064];
+        char lacStatus[1024];
+        s32 liIndex;
+        GuiEventOnlinePostEvent::Record* lpPlayer;
+        f32 lfY;
 
-        CgsCore::SPrintf(lacText, 1024, "HELLO!");
+        CgsCore::SPrintf(lacText, sizeof(lacText), "HELLO!");
+        // ARTIST float constants 0x82004A18, 0x820049E0 and 0x820054CC.
         lpDisplay->DrawText(lacText, 80.0f, 100.0f, 20.0f,
-                      rw::RGBA(255, 255, 255, 255));
+                            rw::RGBA(255, 255, 255, 255));
 
-        const s32 liNumPlayers = mOnlinePostEvent.miNumPlayersInEvent;
-        if (liNumPlayers > 0)
+        lfY = 124.0f; // ARTIST 0x8206062C
+        if (mOnlinePostEvent.miNumPlayersInEvent > 0)
         {
-            f32 lfRowY = 124.0f;
-            for (s32 liRecord = 0; liRecord < liNumPlayers; ++liRecord)
+            for (liIndex = 0; liIndex < mOnlinePostEvent.miNumPlayersInEvent; ++liIndex)
             {
-                const GuiEventOnlinePostEvent::Record& lrRecord =
-                    mOnlinePostEvent.maRecords[liRecord];
-                if (lrRecord.meActiveRaceCarIndex != -1)
+                lpPlayer = &mOnlinePostEvent.maRecords[liIndex];
+                if (lpPlayer->meActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
                 {
-                    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo = 0;
-                    for (s32 liPlayer = 0; liPlayer < KI_MAX_ONLINE_PLAYERS; ++liPlayer)
+                    lpInGamePlayerStatusData = mpGuiCache->GetOnlinePlayerInfo(
+                        static_cast<EActiveRaceCarIndex>(lpPlayer->meActiveRaceCarIndex));
+                    if (lpInGamePlayerStatusData != NULL)
                     {
-                        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpCandidate =
-                            mpGuiCache->GetOnlinePlayerInfoByIndex(liPlayer);
-                        if (static_cast<s32>(lpCandidate->meActiveRaceCarIndex) == lrRecord.meActiveRaceCarIndex)
+                        // ARTIST 0x824843E4..0x824844AC writes each status into lacStatus.
+                        if (lpPlayer->mbHasDisconnected)
                         {
-                            lpPlayerInfo = lpCandidate;
-                            break;
+                            CgsCore::StrCpy(lacStatus, sizeof(lacStatus), "DISCONNECTED");
                         }
-                    }
-
-                    if (lpPlayerInfo == 0)
-                    {
-                        CgsCore::SPrintf(lacText, 1024,
-                                         "NO PLAYER INFO FOR ACTIVE RACE CAR %d",
-                                         lrRecord.meActiveRaceCarIndex);
-                    }
-                    else
-                    {
-                        const char* lpcStatus;
-                        if (lrRecord.mbHasDisconnected)
+                        else if (lpPlayer->mbHasTimedOut)
                         {
-                            lpcStatus = "DISCONNECTED";
+                            CgsCore::StrCpy(lacStatus, sizeof(lacStatus), "TIMED OUT");
                         }
-                        else if (lrRecord.mbHasTimedOut)
+                        else if (lpPlayer->mFinishingTime.GetFloatVal() > 0.0f)
                         {
-                            lpcStatus = "TIMED OUT";
+                            CgsCore::SPrintf(lacStatus, sizeof(lacStatus), "%.2f",
+                                             lpPlayer->mFinishingTime.GetFloatVal());
                         }
                         else
                         {
-                            const f32 lfTime = lrRecord.mFinishingTime.GetFloatVal();
-                            if (lfTime <= 0.0f)
-                            {
-                                lpcStatus = "PLAYING";
-                            }
-                            else
-                            {
-                                CgsCore::SPrintf(lacStatus, 1024, "%.2f", lfTime);
-                                lpcStatus = lacStatus;
-                            }
+                            CgsCore::StrCpy(lacStatus, sizeof(lacStatus), "PLAYING");
                         }
 
-                        CgsCore::SPrintf(lacText, 1024, "Name=%s %s TABLEPOS=%d",
-                                         lpPlayerInfo->mPlayerName.GetPlayerName(),
-                                         lpcStatus, static_cast<s32>(lrRecord.miResultsTablePosition));
+                        CgsCore::SPrintf(lacText, sizeof(lacText), "Name=%s %s TABLEPOS=%d",
+                                         lpInGamePlayerStatusData->mPlayerName.GetPlayerName(),
+                                         lacStatus, lpPlayer->miResultsTablePosition);
                     }
-                    lpDisplay->DrawText(lacText, 80.0f, lfRowY, 20.0f,
-                                  rw::RGBA(255, 255, 255, 255));
+                    else
+                    {
+                        CgsCore::SPrintf(lacText, sizeof(lacText),
+                                         "NO PLAYER INFO FOR ACTIVE RACE CAR %d",
+                                         lpPlayer->meActiveRaceCarIndex);
+                    }
+                    // ARTIST 0x82004A18 and 0x820054CC.
+                    lpDisplay->DrawText(lacText, 80.0f, lfY, 20.0f,
+                                        rw::RGBA(255, 255, 255, 255));
                 }
-                lfRowY += 24.0f;
+                lfY += 24.0f; // ARTIST 0x82025D50
             }
 
-            CgsCore::SPrintf(lacText, 1024, "%d PLAYERS IN GAME", liNumPlayers);
-            lpDisplay->DrawText(lacText, 80.0f, lfRowY, 20.0f,
-                          rw::RGBA(255, 255, 255, 255));
-            CgsCore::SPrintf(lacText, 1024, "STATE=%d", static_cast<s32>(meCurrentState));
-            lpDisplay->DrawText(lacText, 80.0f, lfRowY + 24.0f, 20.0f,
-                          rw::RGBA(255, 255, 255, 255));
+            CgsCore::SPrintf(lacText, sizeof(lacText), "%d PLAYERS IN GAME",
+                             mOnlinePostEvent.miNumPlayersInEvent);
+            lpDisplay->DrawText(lacText, 80.0f, lfY, 20.0f, rw::RGBA(255, 255, 255, 255)); // ARTIST 0x82004A18 and 0x820054CC
+            CgsCore::SPrintf(lacText, sizeof(lacText), "STATE=%d", static_cast<s32>(meCurrentState));
+            // ARTIST 0x82004A18, 0x82025D50 and 0x820054CC.
+            lpDisplay->DrawText(lacText, 80.0f, lfY + 24.0f, 20.0f,
+                                rw::RGBA(255, 255, 255, 255));
         }
     }
 
@@ -519,12 +510,13 @@ namespace BrnGui
     }
 
     // ARTIST82483C28. An absent table position asserts and returns the original fallback 0.
-    s32 OnlineInstantResultsState::GetOnlinePlayerIndexFromTablePosition(s32 liTablePosition)
+    s32 OnlineInstantResultsState::GetOnlinePlayerIndexFromTablePosition(s32 liResultsTablePosition)
     {
-        for (s32 liPlayer = 0; liPlayer < mOnlinePostEvent.miNumPlayersInEvent; ++liPlayer)
-            if (static_cast<s32>(mOnlinePostEvent.maRecords[liPlayer].miResultsTablePosition) == liTablePosition)
-                return liPlayer;
-        CGS_FAIL_AT("Could not find results for table position", CGS_ARTIST_FILE, 893);
+        for (s32 liIndex = 0; liIndex < mOnlinePostEvent.miNumPlayersInEvent; ++liIndex)
+            if (liResultsTablePosition == mOnlinePostEvent.maRecords[liIndex].miResultsTablePosition)
+                return liIndex;
+        // ARTIST 0x82483C78..0x82483D60 prints the missing table position.
+        CGS_FAIL_STREAM_AT("Could not find results for table position " << liResultsTablePosition << "\n", CGS_ARTIST_FILE, 893);
         return 0;
     }
 
@@ -552,17 +544,27 @@ namespace BrnGui
     // ARTIST82483E10. The last two stunt-run labels intentionally have identical text.
     void OnlineInstantResultsState::UpdateCurrentScreenDisplay()
     {
-        const bool lbStuntRun = IsStuntRunResultsMode(meCurrentGameMode);
         if (meCurrentState == E_ONLINE_INSTANT_RESULTS_LOADING_COMPONENTS)
         {
-            mAnimationComponent.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[lbStuntRun ? 3 : 0], false);
+            if (IsStuntRunResultsMode(meCurrentGameMode))
+                mAnimationComponent.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[3], false);
+            else
+                mAnimationComponent.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[0], false);
             mButtonAnimationComponent.AddOutputAptViewState("apt_Transition", KAPC_BUTTON_ANIMATION_STATES[3], false);
+        }
+        else if (mpGuiCache->miOnlineRoundIndex == mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1)
+        {
+            if (IsStuntRunResultsMode(meCurrentGameMode))
+                mAnimationComponent.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[5], false);
+            else
+                mAnimationComponent.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[2], false);
         }
         else
         {
-            const bool lbFinal = mpGuiCache->miOnlineRoundIndex == mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1;
-            const s32 liState = lbStuntRun ? (lbFinal ? 5 : 4) : (lbFinal ? 2 : 1);
-            mAnimationComponent.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[liState], false);
+            if (IsStuntRunResultsMode(meCurrentGameMode))
+                mAnimationComponent.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[4], false);
+            else
+                mAnimationComponent.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[1], false);
         }
     }
 

@@ -192,7 +192,6 @@ void RaceCar::AssignActiveRaceCar(ActiveRaceCar* lpActiveRaceCar)
 
     CGS_ASSERT_AT(miActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
                "miActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 223);
-    CGS_ASSERT(mpActiveRaceCar->IsAttached(), "IsAttached()");
     CGS_ASSERT_AT(mpActiveRaceCar->GetGlobalRaceCar() == this, "mpActiveRaceCar->GetGlobalRaceCar() == this", CGS_ARTIST_FILE, 226);
 }
 
@@ -205,7 +204,6 @@ void RaceCar::RemoveActiveRaceCar()
 {
     CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", CGS_ARTIST_FILE, 239);
     CGS_ASSERT_AT(mpActiveRaceCar != 0, "mpActiveRaceCar != NULL", CGS_ARTIST_FILE, 240);
-    CGS_ASSERT(mpActiveRaceCar->IsAttached(), "IsAttached()");
     CGS_ASSERT_AT(mpActiveRaceCar->GetGlobalRaceCar() == this, "mpActiveRaceCar->GetGlobalRaceCar() == this", CGS_ARTIST_FILE, 243);
 
     ClearActiveRaceCar();
@@ -461,22 +459,7 @@ bool RaceCar::IncreasePersistentDamage()
 // ----------------------------------------------------------------------------
 bool RaceCar::ToBeRenderedDamaged() const
 {
-    if (mfPersistentDamage > 0.0f)
-    {
-        return true;
-    }
-
-    if (IsPlayerDriven())
-    {
-        return true;
-    }
-
-    if (IsNetworkDriven())
-    {
-        return true;
-    }
-
-    return false;
+    return mfPersistentDamage > 0.0f || IsPlayerDriven() || IsNetworkDriven();
 }
 
 // ============================================================================

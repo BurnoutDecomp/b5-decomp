@@ -535,22 +535,19 @@ void TriggerEntityModule::ProcessLineTestFineResult(
         CgsDev::Assert::EndAssert();
     }
 
-    const s32 liNumIntersections = lpLineTestFineResult->GetNumIntersections();
-    if (liNumIntersections == 0)
+    if (lpLineTestFineResult->GetNumIntersections() == 0)
         return;
 
-    const CgsSceneManager::SceneQueryId lQueryId = lpLineTestFineResult->GetQueryId();
+    const CgsSceneManager::SceneQueryId lTriggerQueryID = lpLineTestFineResult->GetQueryId();
+    s32 liNumEntities = 0;
+    const CgsSceneManager::LineTestIntersection* lpIntersections =
+        lpLineTestFineResult->GetIntersections();
+    s32 liIndex = 0;
 
     // Validate every intersection is a trigger entity in range (X360 asserts, lines 650/651).
-    // Producer (EntityId::Set) and consumer (GetEntityIndex) both use the committed 8/12/12
-    // EntityId convention, so the slot round-trips self-consistently regardless of the X360
-    // build's 14/10 bit positions.
-    for (s32 liIndex = 0; liIndex < liNumIntersections; ++liIndex)
+    for (; liIndex < lpLineTestFineResult->GetNumIntersections(); ++liIndex)
     {
-        const CgsSceneManager::EntityId lEntityId =
-            lpLineTestFineResult->GetIntersection(liIndex).mEntityId;
-
-        if (!(lEntityId.GetOwner() == KU_ENTITYTYPE_TRIGGER))
+        if (lpIntersections[liIndex].mEntityId.GetOwner() != KU_ENTITYTYPE_TRIGGER)
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert(
@@ -558,7 +555,7 @@ void TriggerEntityModule::ProcessLineTestFineResult(
                 CGS_ASSERT_LOCATION(KAC_FILE, 650));
             CgsDev::Assert::EndAssert();
         }
-        if (!(lEntityId.GetEntityIndex() < KU_MAX_TRIGGERS))
+        if (lpIntersections[liIndex].mEntityId.GetEntityIndex() >= KU_MAX_TRIGGERS)
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert(
@@ -566,26 +563,21 @@ void TriggerEntityModule::ProcessLineTestFineResult(
                 CGS_ASSERT_LOCATION(KAC_FILE, 651));
             CgsDev::Assert::EndAssert();
         }
+        ++liNumEntities;
     }
 
-    // Allocate the output event: 2 header words (queryId, count) + count trigger handles.
-    typedef CgsModule::VariableEventQueue<1024, 16> TriggerOutputQueue;
-    TriggerOutputQueue* lpOutputQueue = lpOutput->GetOutputInterface();
+    // ARTIST 0x822DA0FC gets the output queue before the inlined AddLineTestResult.
+    // Its two header words (queryId, count) precede the trigger handles.
+    TriggerEntityModuleIO::TriggerEntityModuleOutputInterface* lpOutputInterface = lpOutput->GetOutputInterface();
+    u32* lpTriggerIDs = static_cast<u32*>(lpOutputInterface->AllocateEvent(
+        1, static_cast<s32>(sizeof(u32)) * (liNumEntities + 2)));
 
-    // event type 1, payload = 4 * (count + 2) bytes.
-    u32* lpPayload = static_cast<u32*>(
-        lpOutputQueue->AllocateEvent(1, static_cast<s32>(sizeof(u32)) * (liNumIntersections + 2)));
-
-    lpPayload[0] = lQueryId.mId;                          // result[0] = query id
-    lpPayload[1] = static_cast<u32>(liNumIntersections);  // result[1] = count
-    u32* lpHandle = lpPayload + 2;
-
-    for (s32 liIndex = 0; liIndex < liNumIntersections; ++liIndex)
+    lpTriggerIDs[0] = static_cast<u32>(lTriggerQueryID);
+    lpTriggerIDs[1] = static_cast<u32>(liNumEntities);
+    lpTriggerIDs += 2;
+    for (liIndex = 0; liIndex < lpLineTestFineResult->GetNumIntersections(); ++liIndex)
     {
-        const CgsSceneManager::EntityId lEntityId =
-            lpLineTestFineResult->GetIntersection(liIndex).mEntityId;
-        const u32 luTriggerIndex = lEntityId.GetEntityIndex();
-        *lpHandle++ = mTriggers[luTriggerIndex].GetHandle();   // mTriggers[idx] field @+8
+        lpTriggerIDs[liIndex] = mTriggers[lpIntersections[liIndex].mEntityId.GetEntityIndex()].GetHandle();
     }
 }
 }

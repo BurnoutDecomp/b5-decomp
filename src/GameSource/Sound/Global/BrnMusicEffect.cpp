@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"
+#include "GameSource/GameState/BrnGameActions.h"
 #include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::IsZero (DWARF JumpHpf::Prepare / Release)
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // ARTIST assert locations
@@ -248,9 +249,7 @@ void MusicEffect::EaTraxData::SetCurrentSong(s32 aiSong)
 MusicEffect::MusicEffect()
     : BrnEffectObject(), mJumpHpf(),
       mSecondaryStream(), mEATraxStream(), mMusicStreamMenu(),
-      mJunkyardStream(), mEaTraxData(),
-      meEventEndResult(0),
-      mbEventWon(false), mbEventEndPending(false),
+      mJunkyardStream(), mEaTraxData(), mFinishData(),
       mCarUnlockName(static_cast<uintptr_t>(KU_NULL_NAME)), mMenuStreamName(static_cast<uintptr_t>(KU_NULL_NAME)),
       meMusicType(E_MUSIC_TYPE_NONE), mePrevMusicType(E_MUSIC_TYPE_NONE),
       mpStreamingStateManager(0), mpMixerControl(0),
@@ -423,10 +422,15 @@ const char* MusicEffect::GetTypeName() const {
 // asserted ERROR_SUCCESS (the assert text names the local `lTitleHasPlaybackControl`, line 566).
 bool MusicEffect::IsCustomSoundtrackActive()
 {
+    // ARTIST 0x82687418 and 0x82687454..0x82687468 keep the boolean
+    // title-control flag alongside the XMP call's BOOL result.
+    bool lbTitleHasPlaybackControl = true;
     BOOL lTitleHasPlaybackControl = TRUE;
     CGS_ASSERT_AT(XMPTitleHasPlaybackControl(&lTitleHasPlaybackControl) == ERROR_SUCCESS,
         "XMPTitleHasPlaybackControl( &lTitleHasPlaybackControl ) == ERROR_SUCCESS", BRN_MUSICEFFECT_CPP_FILE, 566);
-    return !static_cast<bool>(lTitleHasPlaybackControl);
+    if (lTitleHasPlaybackControl == FALSE)
+        lbTitleHasPlaybackControl = false;
+    return !lbTitleHasPlaybackControl;
 }
 
 // X360 0x82685D38: `return (a2 == 0) - 1;`
@@ -710,51 +714,100 @@ void MusicEffect::UpdatePreviewTrack(bool abCustomSoundtrack)
     mEaTraxData.miPreviousPreviewSong = liOld;
 }
 
-// X360 0x8269CFC0.
-u32 MusicEffect::GetEventStartContentSpec(const void* apGameModeInterface)
+// ARTIST 0x8269CFC0 constructs the Name through the hidden result pointer.
+const CgsSound::Playback::Name MusicEffect::GetEventStartContentSpec(
+    const BrnGameState::GameStateModuleIO::GameModeOutputInterface* lpGameModeInterface)
 {
-    CGS_ASSERT_AT(apGameModeInterface != 0, "lpGameModeInterface", BRN_MUSICEFFECT_CPP_FILE, 1455);
-    s32 liGameMode = -1;
-    if (apGameModeInterface)
-        std::memcpy(&liGameMode, static_cast<const u8*>(apGameModeInterface) + 8,
-                    sizeof(liGameMode));
-    const char* lpcName = "RaceStart0";
-    switch (liGameMode)
+    using namespace BrnGameState::GameStateModuleIO;
+    using CgsSound::Playback::Name;
+
+    CGS_ASSERT_AT(lpGameModeInterface, "lpGameModeInterface", BRN_MUSICEFFECT_CPP_FILE, 1455);
+    switch (lpGameModeInterface->GetCurrentState()->GetGameModeType())
     {
-    case 0:
-    case 4:  lpcName = "RaceStartRolling"; break;
-    case 3:  lpcName = "RoadRageStart";    break;
-    case 5:  lpcName = "car_chal_start";   break;
-    case 7:  lpcName = "StuntStart";       break;
-    case 8:  lpcName = "marked_man";       break;
-    case 10:
+    case E_MODE_MARKED_MAN:      return Name("marked_man");
+    case E_MODE_BURNING_ROUTE:   return Name("car_chal_start");
+    case E_MODE_OFFLINE_RACE:
+    case E_MODE_PURSUIT:         return Name("RaceStartRolling");
+    case E_MODE_ROAD_RAGE:       return Name("RoadRageStart");
+    case E_MODE_STUNT_ATTACK:    return Name("StuntStart");
+    case E_MODE_ONLINE_RACE:
         CGS_FAIL_AT("online race is a special case", BRN_MUSICEFFECT_CPP_FILE, 1492);
-        lpcName = "RaceStartOnline";
-        break;
-    default: break;
+        return Name("RaceStartOnline");
+    case E_MODE_FACE_OFF:
+    case E_MODE_OFFLINE_SHOWTIME:
+    case E_MODE_ELIMINATOR:
+    case E_MODE_TRAFFIC_ATTACK:
+    case E_MODE_ONLINE_ROAD_RAGE:
+    case E_MODE_ONLINE_FUGITIVE:
+    case E_MODE_ONLINE_BURNING_HOME_RUN:
+    case E_MODE_ONLINE_FREE_BURN:
+    case E_MODE_ONLINE_FREE_BURN_LOBBY:
+    case E_MODE_ONLINE_SHOWTIME:
+    case E_MODE_COUNT:
+        return Name("RaceStart0");
     }
-    return static_cast<u32>(CgsSound::Playback::Name::MakeHash(lpcName));
+    return Name("RaceStart0");
 }
 
-// X360 0x8269D0F0. mbEventWon picks the win/lose family; the mode picks the variant.
-u32 MusicEffect::GetEventEndContentSpec(const void* apGameModeInterface) const
+// ARTIST 0x8269D0F0 uses FinishData to pick the win or loss family.
+const CgsSound::Playback::Name MusicEffect::GetEventEndContentSpec(
+    const BrnGameState::GameStateModuleIO::GameModeOutputInterface* lpGameModeInterface,
+    const FinishData& lrFinishData)
 {
-    CGS_ASSERT_AT(apGameModeInterface != 0, "lpGameModeInterface", BRN_MUSICEFFECT_CPP_FILE, 1533);
-    s32 liGameMode = -1;
-    if (apGameModeInterface)
-        std::memcpy(&liGameMode, static_cast<const u8*>(apGameModeInterface) + 8,
-                    sizeof(liGameMode));
-    const char* lpcName;
-    if (mbEventWon)
+    using namespace BrnGameState::GameStateModuleIO;
+    using CgsSound::Playback::Name;
+
+    CGS_ASSERT_AT(lpGameModeInterface, "lpGameModeInterface", BRN_MUSICEFFECT_CPP_FILE, 1533);
+    if (lrFinishData.GetWonEvent())
     {
-        lpcName = (liGameMode == 3) ? "RR_win"
-                : (liGameMode == 5) ? "car_chal_win" : "Race_Win";
+        switch (lpGameModeInterface->GetCurrentState()->GetGameModeType())
+        {
+        case E_MODE_OFFLINE_RACE:
+        case E_MODE_FACE_OFF:
+        case E_MODE_OFFLINE_SHOWTIME:
+        case E_MODE_PURSUIT:
+        case E_MODE_ELIMINATOR:
+        case E_MODE_STUNT_ATTACK:
+        case E_MODE_MARKED_MAN:
+        case E_MODE_TRAFFIC_ATTACK:
+        case E_MODE_ONLINE_RACE:
+        case E_MODE_ONLINE_ROAD_RAGE:
+        case E_MODE_ONLINE_FUGITIVE:
+        case E_MODE_ONLINE_BURNING_HOME_RUN:
+        case E_MODE_ONLINE_FREE_BURN:
+        case E_MODE_ONLINE_FREE_BURN_LOBBY:
+        case E_MODE_ONLINE_SHOWTIME:
+        case E_MODE_COUNT:
+            return Name("Race_Win");
+        case E_MODE_BURNING_ROUTE:   return Name("car_chal_win");
+        case E_MODE_ROAD_RAGE:       return Name("RR_win");
+        }
+        return Name("Race_Win");
     }
-    else
+
+    switch (lpGameModeInterface->GetCurrentState()->GetGameModeType())
     {
-        lpcName = (liGameMode == 3) ? "RR_lose" : "Race_Lose";
+    case E_MODE_ROAD_RAGE:       return Name("RR_lose");
+    case E_MODE_OFFLINE_RACE:
+    case E_MODE_FACE_OFF:
+    case E_MODE_OFFLINE_SHOWTIME:
+    case E_MODE_PURSUIT:
+    case E_MODE_BURNING_ROUTE:
+    case E_MODE_ELIMINATOR:
+    case E_MODE_STUNT_ATTACK:
+    case E_MODE_MARKED_MAN:
+    case E_MODE_TRAFFIC_ATTACK:
+    case E_MODE_ONLINE_RACE:
+    case E_MODE_ONLINE_ROAD_RAGE:
+    case E_MODE_ONLINE_FUGITIVE:
+    case E_MODE_ONLINE_BURNING_HOME_RUN:
+    case E_MODE_ONLINE_FREE_BURN:
+    case E_MODE_ONLINE_FREE_BURN_LOBBY:
+    case E_MODE_ONLINE_SHOWTIME:
+    case E_MODE_COUNT:
+        return Name("Race_Lose");
     }
-    return static_cast<u32>(CgsSound::Playback::Name::MakeHash(lpcName));
+    return Name("Race_Lose");
 }
 
 // X360 0x826FE5C8. The music state machine: compute the type, let the playlist settle,
@@ -770,11 +823,11 @@ void MusicEffect::UpdateParams(f32 afDeltaTime)
     CGS_ASSERT_AT(lpModule != 0, "lpLogicModule", BRN_MUSICEFFECT_CPP_FILE, 600);
     Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
     CGS_ASSERT(lpInput != 0, "mpBrnLogicInputBuffer");
-    const void* lpGameMode = lpInput->GetGameModeInterface();
-    CGS_ASSERT_AT(lpGameMode != 0, "lpGameModeInterface", BRN_MUSICEFFECT_CPP_FILE, 603);
+    const Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface = lpInput->GetGameModeInterface();
+    CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_MUSICEFFECT_CPP_FILE, 603);
 
     mePrevMusicType = meMusicType;
-    meMusicType = GetMusicType(lpGameMode);
+    meMusicType = GetMusicType(lpGameModeInterface);
 
     static bool sbFirstUpdateParams = true;
 
@@ -912,24 +965,21 @@ void MusicEffect::UpdateParams(f32 afDeltaTime)
         {
             mSecondaryStream.StopAndUnqueue(0.0f);
             mEATraxStream.PauseWithFade(0.1f);
-            const u32 luSpec = GetEventStartContentSpec(lpGameMode);
-            mSecondaryStream.Queue(CgsSound::Playback::Name(static_cast<uintptr_t>(luSpec)), mpLogicModule, 2);
+            mSecondaryStream.Queue(GetEventStartContentSpec(lpGameModeInterface), mpLogicModule, 2);
         }
         break;
 
     case E_MUSIC_TYPE_EVENT_END:
-        if (mbEventEndPending)
+        if (mFinishData.IsValid())
         {
             mSecondaryStream.StopAndUnqueue(0.0f);
             mEATraxStream.PauseWithFade(0.1f);
-            u32 luSpec;
-            if (meEventEndResult > 0 && meEventEndResult <= 4)
-                luSpec = static_cast<u32>(CgsSound::Playback::Name::MakeHash(
-                    KA_EVENT_END_RANK_NAMES[meEventEndResult]));
+            if (mFinishData.GetRank() > 0 && mFinishData.GetRank() <= 4)
+                mSecondaryStream.Queue(CgsSound::Playback::Name(KA_EVENT_END_RANK_NAMES[mFinishData.GetRank()]),
+                                        mpLogicModule, 3);
             else
-                luSpec = GetEventEndContentSpec(lpGameMode);
-            mSecondaryStream.Queue(CgsSound::Playback::Name(static_cast<uintptr_t>(luSpec)), mpLogicModule, 3);
-            mbEventEndPending = false;
+                mSecondaryStream.Queue(GetEventEndContentSpec(lpGameModeInterface, mFinishData), mpLogicModule, 3);
+            mFinishData.Invalidate();
         }
         break;
 
@@ -1234,23 +1284,17 @@ void MusicEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
 
     case 23:  // E_SOUND_MESSAGE_EVENT_RESULTS (game action 37's ShowModeResultsAction).
     {
-        // X360 0x826BBD2C, reading the 232-byte ShowModeResultsAction payload:
-        //   won = payload[0xE0] && (!payload[0xE1] || mode == 3 || mode == 7)
-        //   if (payload[0xDC]) meEventEndResult = payload[0x5C]; else 0
-        s32 liMode = 0;
-        std::memcpy(&liMode, lpuPayload, sizeof(liMode));
-        bool lbWon = false;
-        if (lpuPayload[0xE0])
-        {
-            if (!lpuPayload[0xE1] || liMode == 3 || liMode == 7)
-                lbWon = true;
-        }
-        if (lpuPayload[0xDC])
-            std::memcpy(&meEventEndResult, lpuPayload + 0x5C, sizeof(meEventEndResult));
-        else
-            meEventEndResult = 0;
-        mbEventWon = lbWon;
-        mbEventEndPending = true;
+        using namespace BrnGameState::GameStateModuleIO;
+        const CgsSound::Io::Message<ShowModeResultsAction>* lpMessage =
+            static_cast<const CgsSound::Io::Message<ShowModeResultsAction>*>(apMessage);
+        const bool lbWonEvent = lpMessage->mData.mu8FieldE0 &&
+            (!lpMessage->mData.mu8FieldE1 ||
+             lpMessage->mData.meGameModeType == E_MODE_ROAD_RAGE ||
+             lpMessage->mData.meGameModeType == E_MODE_STUNT_ATTACK);
+        // ARTIST 0x826BBD74 reads message +0x5C, or payload +0x4C after
+        // the 16-byte MessageHeader. The result gate is at message +0xEC.
+        mFinishData.Update(lpMessage->mData.mu8FieldDC ? lpMessage->mData.miField4C : 0,
+                           lbWonEvent);
         break;
     }
 

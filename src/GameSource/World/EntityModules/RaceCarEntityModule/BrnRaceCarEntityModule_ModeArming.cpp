@@ -463,36 +463,24 @@ void RaceCarEntityModule::HandlePrepareForModeAction(
 // TWICE -- unsigned `cmplwi r11,0x80` (catches the -1 sentinel, whose byte is 0xFF) then
 // sign-extended `cmpwi r11,8` -- which together are exactly "index in [0, 8)".
 // ----------------------------------------------------------------------------
-void RaceCarEntityModule::SetAllActiveCarsInGameMode(bool lbCarSelectAllowedInGameMode)
+void RaceCarEntityModule::SetAllActiveCarsInGameMode(bool lbCarSelectAllowed)
 {
     for (s32 liActiveRaceCars = 0;
          liActiveRaceCars < E_ACTIVE_RACE_CAR_INDEX_COUNT;
          ++liActiveRaceCars)
     {
-        ActiveRaceCar& lrActiveRaceCar = maActiveRaceCars[liActiveRaceCars];
-
         // asm 0x822BE0F4..0x822BE104: the whole body is skipped for a detached slot.
-        if (!lrActiveRaceCar.IsAttached())
+        if (maActiveRaceCars[liActiveRaceCars].IsAttached())
         {
-            continue;
+            maActiveRaceCars[liActiveRaceCars].GetGlobalRaceCar()->SetInCurrentGameMode(true, lbCarSelectAllowed);
+
+            CGS_ASSERT_AT(maActiveRaceCars[liActiveRaceCars].GetGlobalRaceCar()->GetActiveRaceCarIndex() >= E_ACTIVE_RACE_CAR_INDEX_0 &&
+                          maActiveRaceCars[liActiveRaceCars].GetGlobalRaceCar()->GetActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                          "( maActiveRaceCars[liActiveRaceCars].GetGlobalRaceCar()->"
+                          "GetActiveRaceCarIndex() >= E_ACTIVE_RACE_CAR_INDEX_0) && "
+                          "(maActiveRaceCars[liActiveRaceCars].GetGlobalRaceCar()->"
+                          "GetActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 8906);
         }
-
-        // asm 0x822BE108..0x822BE134 -- GetGlobalRaceCar()'s own IsAttached() tripwire
-        // (BrnActiveRaceCar.h:1089), re-emitted by the inliner at each of its three reads.
-        CGS_ASSERT(lrActiveRaceCar.IsAttached(), "IsAttached()");
-
-        RaceCar* lpGlobalRaceCar = lrActiveRaceCar.GetGlobalRaceCar();
-
-        lpGlobalRaceCar->SetInCurrentGameMode(true, lbCarSelectAllowedInGameMode);
-
-        CGS_ASSERT(lrActiveRaceCar.IsAttached(), "IsAttached()");
-
-        CGS_ASSERT_AT(lpGlobalRaceCar->GetActiveRaceCarIndex() >= E_ACTIVE_RACE_CAR_INDEX_0 &&
-                       lpGlobalRaceCar->GetActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "( maActiveRaceCars[liActiveRaceCars].GetGlobalRaceCar()->"
-                   "GetActiveRaceCarIndex() >= E_ACTIVE_RACE_CAR_INDEX_0) && "
-                   "(maActiveRaceCars[liActiveRaceCars].GetGlobalRaceCar()->"
-                   "GetActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 8906);
     }
 }
 
@@ -513,38 +501,21 @@ void RaceCarEntityModule::SetAllActiveCarsInGameMode(bool lbCarSelectAllowedInGa
 //     stw  r23, 0x77C(r31)   meRaceStartState             = leRaceStartState
 //     stb  r22, 0x780(r31)   mbIsDoingStartLineBoost      = false  (r22 is the literal 0)
 //
-// ⚠️ THE LOOP BOUND IS DELIBERATELY OFF-BY-ONE-LOOKING. The console increments FIRST, then
-// asserts `liIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT` (BurnoutConstants.h:39 -- the
-// range-guarded EActiveRaceCarIndex post-increment's own tripwire, which permits reaching
-// the one-past-the-end value) and only then tests `< 8` to continue. The body therefore
-// runs for indices 0..7 and the assert never fires. Written as a plain 0..8 loop here; the
-// assert is the enum increment's, not this function's, so it is not re-emitted.
+// The enum increment permits reaching E_ACTIVE_RACE_CAR_INDEX_COUNT before the loop test.
 // ----------------------------------------------------------------------------
-void RaceCarEntityModule::SetAllCarsOnStartLine(ActiveRaceCar::ERaceStartState leRaceStartState,
-                                                bool lbIncludePlayer)
+void RaceCarEntityModule::SetAllCarsOnStartLine(ActiveRaceCar::ERaceStartState leStartlineState,
+                                               bool lbSetPlayer)
 {
-    for (s32 liActiveRaceCarIndex = 0;
-         liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-         ++liActiveRaceCarIndex)
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         ++leActiveRaceCarIndex)
     {
-        const EActiveRaceCarIndex leActiveRaceCarIndex =
-            static_cast<EActiveRaceCarIndex>(liActiveRaceCarIndex);
-
-        if (!GetActiveRaceCar(leActiveRaceCarIndex)->IsAttached())
+        if (GetActiveRaceCar(leActiveRaceCarIndex)->IsAttached()
+            && (leActiveRaceCarIndex != mePlayerActiveRaceCarIndex || lbSetPlayer))
         {
-            continue;
+            // The setter supplies the BrnActiveRaceCar.h:1508 assertion at ARTIST 0x822A48F8.
+            GetActiveRaceCar(leActiveRaceCarIndex)->SetRaceStartState(leStartlineState);
         }
-
-        if (leActiveRaceCarIndex == mePlayerActiveRaceCarIndex && !lbIncludePlayer)
-        {
-            continue;
-        }
-
-        ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(leActiveRaceCarIndex);
-
-        CGS_ASSERT_AT(lpActiveRaceCar->IsAttached(), "IsAttached()", CGS_ARTIST_FILE_BRNACTIVERACECAR_H, 1508);
-
-        lpActiveRaceCar->SetOnStartLine(leRaceStartState);
     }
 }
 

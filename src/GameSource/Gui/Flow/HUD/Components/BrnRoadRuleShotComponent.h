@@ -74,8 +74,18 @@ namespace BrnGui
         void Hide();
 
     private:
-        // DWARF member layout (h:123-:148; X360 offsets in comments; access BY
-        // NAME). KAPC_COMPONENT_STATE_FRAME_NAMES (h:122) lives in the .cpp.
+        // DecFIGS BrnRoadRuleShotComponent.cpp:23,29,31-37. The frame label
+        // table and the text field names are read at ARTIST 0x8241532C and
+        // 0x82415368-0x824154FC.
+        static const char* KAPC_COMPONENT_STATE_FRAME_NAMES[E_COMPONENT_STATE_COUNT];
+        static const char KAC_TEMPLATE_ON_ROAD_STRING_ID[21];
+        static const char KAC_GAMERTAG_TEXTFIELD_MOVIECLIP_NAME[12];
+        static const char KAC_ROAD_NAME_TEXTFIELD_MOVIECLIP_NAME[12];
+        static const char KAC_RULE_STATE_TEXTFIELD_MOVIECLIP_NAME[12];
+        static const char KAC_GAMERTAG_TEXTFIELD_NAME[13];
+        static const char KAC_ROAD_NAME_TEXTFIELD_NAME[13];
+        static const char KAC_RULE_STATE_TEXTFIELD_NAME[13];
+
         const char*            mpcComponentState;    // h:123 +0x14 (the live frame name; NULL until SetupComponent)
         EComponentState        meComponentState;     // h:124 +0x18
         BrnFlapt::MovieClipRef mAnimationMovieClip;  // h:144 +0x1C ("anim_mc")

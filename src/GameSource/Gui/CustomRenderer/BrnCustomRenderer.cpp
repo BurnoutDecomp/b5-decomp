@@ -48,6 +48,8 @@
 //   +0x34 RenderComponent
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/BrnCustomRenderer.cpp"
 #include "GameSource/Gui/BrnCustomRendererManager.h"
+#include "GameSource/Gui/BrnGuiPerfmons.h"
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h" // mask corner vertices (SetMaskRect)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // [DIAG] the satnav-diag prints
 
@@ -584,25 +586,23 @@ void CustomRendererManager::Update()
 void CustomRendererManager::Render(CgsGui::ImRendererSet* lpRendererSet,
                                    CgsGui::eCustomRenderLayer leLayer)
 {
-    for (s32 liIndex = 0; liIndex < E_CUSTOM_RENDER_TYPES_COUNT; ++liIndex)
+    // ARTIST GuiPerfmons::Initialise stores this monitor ID at 0x82F2768C.
+    CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miCustomRender);
+    for (s32 i = 0; i < E_CUSTOM_RENDER_TYPES_COUNT; ++i)
     {
-        CgsGui::CustomRenderComponentInterface* lpComponent = mapCustomRenderComponents[liIndex];
-        if (lpComponent != 0 &&
-            lpComponent->GetRenderEnabled() &&      // guest `*(*v6 + 4)`
-            lpComponent->GetRenderLayer() == leLayer)  // guest `(*(**v6 + 32))(*v6) == a3`
+        if (mapCustomRenderComponents[i]->GetRenderEnabled() &&
+            mapCustomRenderComponents[i]->GetRenderLayer() == leLayer)
         {
-            lpComponent->Render(lpRendererSet);     // the NON-virtual base Render
+            mapCustomRenderComponents[i]->Render(lpRendererSet);
         }
     }
 
-    // guest `*(a1 + 128174) = *(*(a1 + 4132) + 4)` -- mirror slot 2's enable flag.
-    CgsGui::CustomRenderComponentInterface* lpMainMap = mapCustomRenderComponents[E_MAINMAP];
-    mDebugComponent.SetMainMapDisplayActive(
-        (lpMainMap != 0) && lpMainMap->GetRenderEnabled());
+    mDebugComponent.SetMainMapDisplayActive(mapCustomRenderComponents[E_MAINMAP]->GetRenderEnabled());
 
     if (++miHACK_NumberOfRendersWithoutUpdate > 10)
         mEventQueue.Clear();
 
+    CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miCustomRender);
 }
 
 // ================= GetComponentID @ 0x82445378 =================

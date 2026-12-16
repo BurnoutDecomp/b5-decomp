@@ -233,65 +233,54 @@ namespace BrnGui
     }
 
     // @ 0x8242D1B8 -------------------------------------------------------------------
-    void RoadPanel::SetCurrentRule(s32 leRule)
+    void RoadPanel::SetCurrentRule(s32 leNewRule)
     {
-        CGS_ASSERT_AT(leRule >= KI_SCORE_TYPE_TIME && leRule < KI_SCORE_TYPE_COUNT,
-                   "BrnStreetData::E_SCORE_TYPE_START <= leNewRule && "
-                   "BrnStreetData::E_SCORE_TYPE_COUNT > leNewRule", CGS_ARTIST_FILE, 228);   // cpp:228
+        CGS_ASSERT_AT(leNewRule >= KI_SCORE_TYPE_TIME && leNewRule < KI_SCORE_TYPE_COUNT,
+                      "BrnStreetData::E_SCORE_TYPE_START <= leNewRule && "
+                      "BrnStreetData::E_SCORE_TYPE_COUNT > leNewRule", CGS_ARTIST_FILE, 228);
 
-        if (leRule == meCurrentRule)
-        {
+        if (leNewRule == meCurrentRule)
             return;
-        }
 
-        // The cross-fade is only animated when the panel is on screen; the state latch and the
-        // repaint happen either way.
         if (mbActive)
         {
-            const char* lpacState = 0;
-
-            if (meCurrentRule == KI_SCORE_TYPE_TIME)
+            // ARTIST 0x8242D218 dispatches the current rule. Its four error
+            // paths stream the current or incoming rule at 0x8242D22C-0x8242D390.
+            switch (meCurrentRule)
             {
-                CGS_ASSERT_AT(leRule == KI_SCORE_TYPE_CRASH,
-                           "Trying to select unknown type of road rule (", CGS_ARTIST_FILE, 275);   // cpp:241
-                lpacState = "TimeToCrash";
-            }
-            else if (meCurrentRule == KI_SCORE_TYPE_CRASH)
-            {
-                CGS_ASSERT_AT(leRule == KI_SCORE_TYPE_TIME,
-                           "Trying to select unknown type of road rule (", CGS_ARTIST_FILE, 266);   // cpp:250
-                lpacState = "CrashToTime";
-            }
-            else if (meCurrentRule == KI_SCORE_TYPE_COUNT)
-            {
-                // First selection after Construct: there is nothing to cross-fade FROM, so the
-                // panel snaps straight to the destination rule's artwork.
-                if (leRule == KI_SCORE_TYPE_TIME)
+            case KI_SCORE_TYPE_TIME:
+                CGS_ASSERT_STREAM_AT(leNewRule == KI_SCORE_TYPE_CRASH,
+                                     "Trying to select unknown type of road rule (" << leNewRule << ") \n",
+                                     CGS_ARTIST_FILE, 241);
+                SetState("TimeToCrash");
+                break;
+            case KI_SCORE_TYPE_CRASH:
+                CGS_ASSERT_STREAM_AT(leNewRule == KI_SCORE_TYPE_TIME,
+                                     "Trying to select unknown type of road rule (" << leNewRule << ") \n",
+                                     CGS_ARTIST_FILE, 250);
+                SetState("CrashToTime");
+                break;
+            case KI_SCORE_TYPE_COUNT:
+                if (leNewRule == KI_SCORE_TYPE_TIME)
                 {
-                    lpacState = "Time";
+                    SetState("Time");
                 }
                 else
                 {
-                    CGS_ASSERT_AT(leRule == KI_SCORE_TYPE_CRASH,
-                               "Trying to select unknown type of road rule (", CGS_ARTIST_FILE, 250);   // cpp:266
-                    lpacState = "Crash";
+                    CGS_ASSERT_STREAM_AT(leNewRule == KI_SCORE_TYPE_CRASH,
+                                         "Trying to select unknown type of road rule (" << leNewRule << ") \n",
+                                         CGS_ARTIST_FILE, 266);
+                    SetState("Crash");
                 }
-            }
-            else
-            {
-                // meCurrentRule > COUNT -- the console asserts and then falls straight through
-                // to the latch + repaint WITHOUT pushing any state.
-                CGS_FAIL_AT(
-                           "Unknown type of road rule currently selected: Type ", CGS_ARTIST_FILE, 241);   // cpp:275
-            }
-
-            if (lpacState != 0)
-            {
-                SetState(lpacState);
+                break;
+            default:
+                CGS_FAIL_STREAM_AT("Unknown type of road rule currently selected: Type " << meCurrentRule << "\n",
+                                   CGS_ARTIST_FILE, 275);
+                break;
             }
         }
 
-        meCurrentRule = leRule;   // stw 0xD9C
+        meCurrentRule = leNewRule;
         UpdateVisibleScores();
     }
 

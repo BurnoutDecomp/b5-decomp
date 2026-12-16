@@ -250,11 +250,6 @@ void ScoringSystem::ResetRoadRageCrashesForPlayer()
     mbPlayerTotalled             = false;
 }
 
-s32 ScoringSystem::GetRoadRagePlayerCrashes()
-{
-    return miCurrentPlayerCrashedNumber;
-}
-
 s32 ScoringSystem::GetPlayerCrashesRemaining()
 {
     return miMaximumPlayerCrashedNumber - miCurrentPlayerCrashedNumber;

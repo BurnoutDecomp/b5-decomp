@@ -394,7 +394,7 @@ namespace BrnGameState
         void OnRoadRagePlayerCrashed(GameStateModuleIO::OutputBuffer* lpOutput,
                                      GameStateModuleIO::ERoadRageCrashType leCrashType); // :391 / 0x823444B0
         void ResetRoadRageCrashesForPlayer();                                       // :394
-        s32  GetRoadRagePlayerCrashes();                                            // :397
+        s32  GetRoadRagePlayerCrashes() { return miCurrentPlayerCrashedNumber; }    // DWARF :397, ARTIST 0x8235ABD8
         s32  GetPlayerCrashesRemaining();                                           // :400
 
         void StopModeTimer(const CgsSystem::Time& lTime, EActiveRaceCarIndex leRaceCarIndex, bool lbForce); // :407 / 0x8231F590

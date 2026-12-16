@@ -108,14 +108,20 @@ const char* const KAPC_MATERIAL_NAMES[25] = {
 
 // ARTIST 0x82688798; r3=this, r4=the full u64 mask, r5=pipeline.
 const char* CollisionStateManager::Debug_GetMaterialName(
-    u64 lxMaterial, InputCollision::EPipeline lePipeline) const
+    u64 luMaterialId, InputCollision::EPipeline lePipeline) const
 {
-    const u32 luIndex = DebugFlagIndex(lxMaterial);
-    // ARTIST 0x82688798 branches `beq` to the prop-pipeline arm (0x826887D0), laid after the regular lookup;
-    // if/return, conditional expression and switch all keep the prop arm inline (61.9 / 61.9 / 57.1).
-    if (lePipeline == InputCollision::E_PROP)
-        return mPropsCrashBinList.mMaterialNames(luIndex);
-    return luIndex < 25 ? KAPC_MATERIAL_NAMES[luIndex] : "[Bad]";
+    const u32 luMaterialLog2 = DebugFlagIndex(luMaterialId);
+    const char* lpName;
+    if (lePipeline != InputCollision::E_PROP)
+    {
+        if (luMaterialLog2 < 25)
+            lpName = KAPC_MATERIAL_NAMES[luMaterialLog2];
+        else
+            lpName = "[Bad]";
+    }
+    else
+        lpName = mPropsCrashBinList.mMaterialNames(luMaterialLog2);
+    return lpName;
 }
 
 // ARTIST 0x826887F0. Preserve its 32-bit slw/sign-extension inside the u64

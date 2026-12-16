@@ -45,14 +45,21 @@ namespace CgsResource
         return ResourceDescriptor(luSize, 1);
     }
 
-    void SatNavTileDirectoryResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
+    void SatNavTileDirectoryResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        *reinterpret_cast<u32*>(reinterpret_cast<uintptr_t>(lpResource) + 20) -= CgsResource::GetLoadBase(lrResource);
+        BrnGui::SatNavTileDirectory* lpSatNavResource = static_cast<BrnGui::SatNavTileDirectory*>(lpResource);
+        void* lpBaseData = lBaseResource.GetMemoryResource();
+        // ARTIST 0x8245F4A8–0x8245F4B4 unbases the directory's 32-bit item pointer.
+        lpSatNavResource->mpaItems = reinterpret_cast<BrnGui::SatNavTileDirectory::sTileItem*>(
+            reinterpret_cast<uintptr_t>(lpSatNavResource->mpaItems) - reinterpret_cast<uintptr_t>(lpBaseData));
     }
 
-    void SatNavTileDirectoryResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    void SatNavTileDirectoryResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        *reinterpret_cast<u32*>(reinterpret_cast<uintptr_t>(lpResource) + 20) += CgsResource::GetLoadBase(lrResource);
+        BrnGui::SatNavTileDirectory* lpSatNavResource = static_cast<BrnGui::SatNavTileDirectory*>(lpResource);
+        // ARTIST 0x8245F4C0–0x8245F4CC rebases the directory's 32-bit item pointer.
+        lpSatNavResource->mpaItems = reinterpret_cast<BrnGui::SatNavTileDirectory::sTileItem*>(
+            reinterpret_cast<uintptr_t>(lpSatNavResource->mpaItems) + CgsResource::GetLoadBase(lBaseResource));
     }
 
     uint32_t SatNavTileResourceType::GetTypeID() const
@@ -72,22 +79,28 @@ namespace CgsResource
         return ResourceDescriptor(luSize, 16);
     }
 
-    void SatNavTileResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
+    void SatNavTileResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        uintptr_t lBase = reinterpret_cast<uintptr_t>(lpResource);
-        const u32 luDelta = CgsResource::GetLoadBase(lrResource);
-        u32 luCount = *reinterpret_cast<u32*>(lBase + 104);
-        for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
-            *reinterpret_cast<u32*>(lBase + 108 + 4 * luIndex) -= luDelta;
+        BrnGui::SatNavTile* lpTileResource = static_cast<BrnGui::SatNavTile*>(lpResource);
+        const u32 luBaseValue = CgsResource::GetLoadBase(lBaseResource);
+        for (u32 luIndex = 0; luIndex < lpTileResource->muTextureCount; ++luIndex)
+        {
+            // ARTIST 0x8244F568–0x8244F584 unbases each 32-bit texture pointer.
+            lpTileResource->mpapTextures[luIndex] = reinterpret_cast<CgsGraphics::Texture2D*>(
+                reinterpret_cast<uintptr_t>(lpTileResource->mpapTextures[luIndex]) - luBaseValue);
+        }
     }
 
-    void SatNavTileResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    void SatNavTileResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        uintptr_t lBase = reinterpret_cast<uintptr_t>(lpResource);
-        const u32 luDelta = CgsResource::GetLoadBase(lrResource);
-        u32 luCount = *reinterpret_cast<u32*>(lBase + 104);
-        for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
-            *reinterpret_cast<u32*>(lBase + 108 + 4 * luIndex) += luDelta;
+        BrnGui::SatNavTile* lpTileResource = static_cast<BrnGui::SatNavTile*>(lpResource);
+        const u32 luBaseValue = CgsResource::GetLoadBase(lBaseResource);
+        for (u32 luIndex = 0; luIndex < lpTileResource->muTextureCount; ++luIndex)
+        {
+            // ARTIST 0x8244F5A8–0x8244F5C4 rebases each 32-bit texture pointer.
+            lpTileResource->mpapTextures[luIndex] = reinterpret_cast<CgsGraphics::Texture2D*>(
+                luBaseValue + reinterpret_cast<uintptr_t>(lpTileResource->mpapTextures[luIndex]));
+        }
     }
 
     uint32_t SatNavTileResourceType::GetImportCount(const void* lpResource) const
@@ -95,21 +108,20 @@ namespace CgsResource
         return *reinterpret_cast<const u32*>(reinterpret_cast<uintptr_t>(lpResource) + 104);
     }
 
-    void SatNavTileResourceType::GetImportPointer(const void* lpResource, uint32_t luIndex,
-                                                  uint32_t* lpuOffset, const void** lppValue) const
+    void SatNavTileResourceType::GetImportPointer(const void* lpResource, uint32_t luImportIndex,
+                                                  uint32_t* lpuOutOffset, const void** lppOutResource) const
     {
-        uintptr_t lBase = reinterpret_cast<uintptr_t>(lpResource);
-        u32 luCount = *reinterpret_cast<const u32*>(lBase + 104);
-        if (luIndex >= luCount)
+        const BrnGui::SatNavTile* lpTile = static_cast<const BrnGui::SatNavTile*>(lpResource);
+        if (luImportIndex < lpTile->muTextureCount)
         {
-            *lppValue = 0;
-            *lpuOffset = 0;
+            *lppOutResource = lpTile->mpapTextures[luImportIndex];
+            *lpuOutOffset = offsetof(BrnGui::SatNavTile, mpapTextures)
+                            + luImportIndex * sizeof(lpTile->mpapTextures[0]);
         }
         else
         {
-            u32 luOffset = 4 * (luIndex + 27);
-            *lppValue = reinterpret_cast<const void*>(*reinterpret_cast<const u32*>(lBase + luOffset));
-            *lpuOffset = luOffset;
+            *lppOutResource = 0;
+            *lpuOutOffset = 0;
         }
     }
 }

@@ -77,17 +77,16 @@ namespace BrnGui
     // +0x90 / stride 0x2F0 that every one of them walks is the re-homed layout, so the
     // console's `752 * index + this + 144` is exactly `maPlayerRows[index]`).
     //
-    // All five open with the same range assert. The X360 streams "Invalid player index : "
-    // followed by the index into the assert buffer; CGS_ASSERT carries the plain condition,
-    // matching IsShowing() above. The per-body cpp line numbers are the console's.
+    // ARTIST range asserts at 0x8241B1EC, 0x8241B2C8, 0x82427970,
+    // 0x82434BA0 and 0x8241B0F0 stream the index and a newline.
     // ---------------------------------------------------------------------------------
 
     // @ 0x8241B1C8 -- show the row (the console's whole body after the assert is the row's
     // own Show(), which sets mbVisible and pushes the visible/final apt view-state).
     void CarSelectOnlinePlayerList::Show(s32 liPlayerIndex)
     {
-        CGS_ASSERT_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
-                   "Invalid player index", CGS_ARTIST_FILE, 146);                                   // cpp:146
+        CGS_ASSERT_STREAM_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
+                             "Invalid player index : " << liPlayerIndex << "\n", CGS_ARTIST_FILE, 146);
 
         maPlayerRows[liPlayerIndex].Show();
     }
@@ -97,8 +96,8 @@ namespace BrnGui
     // and pushes the "invisible" apt view-state on the ROW component, non-immediate.
     void CarSelectOnlinePlayerList::Hide(s32 liPlayerIndex)
     {
-        CGS_ASSERT_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
-                   "Invalid player index", CGS_ARTIST_FILE, 164);                                   // cpp:164
+        CGS_ASSERT_STREAM_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
+                             "Invalid player index : " << liPlayerIndex << "\n", CGS_ARTIST_FILE, 164);
 
         CarSelectOnlinePlayerListItem& lrRow = maPlayerRows[liPlayerIndex];
         lrRow.mbVisible = false;
@@ -111,8 +110,8 @@ namespace BrnGui
     // row + 0x8C == mGamertagTextfield directly.
     void CarSelectOnlinePlayerList::SetPlayerName(s32 liPlayerIndex, const char* lpacPlayerName)
     {
-        CGS_ASSERT_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
-                   "Invalid player index", CGS_ARTIST_FILE, 79);                                   // cpp:79
+        CGS_ASSERT_STREAM_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
+                             "Invalid player index : " << liPlayerIndex << "\n", CGS_ARTIST_FILE, 79);
 
         CarSelectOnlinePlayerListItem& lrRow = maPlayerRows[liPlayerIndex];
         if (lrRow.mbVisible)
@@ -133,8 +132,8 @@ namespace BrnGui
     // stays a literal here too, as it does there.
     void CarSelectOnlinePlayerList::SetPlayerCar(s32 liPlayerIndex, CgsID lCarId)
     {
-        CGS_ASSERT_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
-                   "Invalid player index", CGS_ARTIST_FILE, 98);                                   // cpp:98
+        CGS_ASSERT_STREAM_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
+                             "Invalid player index : " << liPlayerIndex << "\n", CGS_ARTIST_FILE, 98);
 
         // The console does GetVehicleIndex() then GetVehicleData(index) and routes BOTH the
         // "id not present" arm and the "no entry" arm into the same assert; the committed
@@ -156,8 +155,8 @@ namespace BrnGui
     // re-Shown so it swaps to the "final" apt state.
     void CarSelectOnlinePlayerList::SetFinalSelection(s32 liPlayerIndex, bool lbFinalSelection)
     {
-        CGS_ASSERT_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
-                   "Invalid player index", CGS_ARTIST_FILE, 128);                                   // cpp:128
+        CGS_ASSERT_STREAM_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
+                             "Invalid player index : " << liPlayerIndex << "\n", CGS_ARTIST_FILE, 128);
 
         CarSelectOnlinePlayerListItem& lrRow = maPlayerRows[liPlayerIndex];
         if (lrRow.mbFinalSelection != lbFinalSelection)
@@ -171,21 +170,22 @@ namespace BrnGui
         }
     }
 
-    // @ 0x82427A38 -- walk the eight rows in order and hand the notification to the first
-    // one whose own component name appears inside the reported clip name (a SUBSTRING test,
-    // `strstr(lpacComponentName, row.GetName())`, not an equality compare). The X360 keeps
-    // the "claimed" flag in a register and still runs the loop counter to 8, breaking out of
-    // the body at the top -- reproduced as an early return.
-    bool CarSelectOnlinePlayerList::HandleLoadNotification(const char* lpacComponentName)
+    // ARTIST 0x82427A54-0x82427A90 and DWARF cpp:182-183: pass the load
+    // notification to the first row whose component name is present.
+    bool CarSelectOnlinePlayerList::HandleLoadNotification(const char* lpcComponentName)
     {
-        for (s32 liRow = 0; liRow < KI_MAX_PLAYERS; ++liRow)
+        bool lbHandled = false;
+        for (s32 liIndex = 0; liIndex < KI_MAX_PLAYERS; ++liIndex)
         {
-            if (std::strstr(lpacComponentName, maPlayerRows[liRow].GetName()) != 0)
+            if (lbHandled)
+                break;
+
+            if (std::strstr(lpcComponentName, maPlayerRows[liIndex].GetName()) != 0)
             {
-                maPlayerRows[liRow].OnLoad(lpacComponentName);
-                return true;
+                maPlayerRows[liIndex].OnLoad(lpcComponentName);
+                lbHandled = true;
             }
         }
-        return false;
+        return lbHandled;
     }
 }

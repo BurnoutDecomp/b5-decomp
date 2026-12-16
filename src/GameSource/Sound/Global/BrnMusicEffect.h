@@ -8,6 +8,8 @@
 #include "GameSource/Sound/Module/LogicModule/BrnEffectObject.h"
 #include "GameSource/Sound/Streaming/BrnIStreamUser.h"
 
+namespace BrnGameState { namespace GameStateModuleIO { struct GameModeOutputInterface; } }
+
 namespace BrnSound
 {
 namespace Module { struct SoundLogicModule; }
@@ -323,10 +325,31 @@ private:
     // which resolves through the stream mappings + languagestreamconfiguration to the
     // stream for meLanguage (the localised INTRO[_XX].SNS).
     CgsSound::Playback::Name GetStreamFromVideoName(CgsSound::Playback::Name lVideoName);
-    // X360 0x8269CFC0 / 0x8269D0F0. Map the running game mode (and, for the end
-    // stinger, whether the player won) onto the sting's ContentSpec.
-    static u32 GetEventStartContentSpec(const void* apGameModeInterface);
-    u32 GetEventEndContentSpec(const void* apGameModeInterface) const;
+    // DecFIGS BrnMusicEffect.h:371..424. ARTIST 0x8269D130 reads mbWonEvent at +4.
+    struct FinishData
+    {
+        void Update(s32 liRank, bool lbWonEvent)
+        {
+            miRank = liRank;
+            mbWonEvent = lbWonEvent;
+            mbValid = true;
+        }
+        bool IsValid() const { return mbValid; }
+        void Invalidate() { mbValid = false; }
+        s32 GetRank() const { return miRank; }
+        bool GetWonEvent() const { return mbWonEvent; }
+
+    private:
+        s32 miRank;
+        bool mbWonEvent;
+        bool mbValid;
+    };
+
+    static const CgsSound::Playback::Name GetEventStartContentSpec(
+        const BrnGameState::GameStateModuleIO::GameModeOutputInterface* lpGameModeInterface);
+    static const CgsSound::Playback::Name GetEventEndContentSpec(
+        const BrnGameState::GameStateModuleIO::GameModeOutputInterface* lpGameModeInterface,
+        const FinishData& lrFinishData);
 
     // Whole-object +0x38 (DWARF BrnMusicEffect.h:618). Notify(14) opens/closes it,
     // UpdateParams ticks it, ProcessUpdate hands its frequency to mEATraxStream.
@@ -339,10 +362,7 @@ private:
     EaTraxData mEaTraxData;
 
     // ---- X360 MusicEffect tail (+0x210 .. +0x246) ------------------------------
-    s32  meEventEndResult;       // +0x214  message 23 payload +0x5C (rank 1..4 -> a
-                                 //         "00Race_End_RANK_0n" sting, else the mode sting)
-    bool mbEventWon;             // +0x218  message 23: mode-dependent "won" flag
-    bool mbEventEndPending;      // +0x219  message 23 arms the end sting for UpdateParams
+    FinishData mFinishData;      // +0x214, populated by the event-results message
     CgsSound::Playback::Name mCarUnlockName;   // +0x21C  message 28's ContentSpec (DWARF BrnMusicEffect.h:349)
     CgsSound::Playback::Name mMenuStreamName;  // +0x220  message 13's ContentSpec (DWARF BrnMusicEffect.h:352)
     s32  meMusicType;            // +0x224

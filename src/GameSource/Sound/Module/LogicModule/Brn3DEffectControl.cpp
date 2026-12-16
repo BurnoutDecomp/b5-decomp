@@ -63,10 +63,11 @@ bool Brn3DEffectControl::Prepare(CgsSound::Logic::State* apState)
     if (!CgsSound::Logic::EffectBase::Prepare(apState))
         return false;
 
-    BrnSound::Module::SoundLogicModule* lpModule =
+    // ARTIST 0x826968B0..0x826968BC expands DrawSphere::Construct into the member.
+    mDrawSphere.Construct();
+    BrnSound::Module::SoundLogicModule* lSoundLogic =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    mDrawSphere = DrawSphere();
-    mEngineDataAtrib.ChangeWithDefault(lpModule->GetGlobalData().GlobalEngineData());
+    mEngineDataAtrib.ChangeWithDefault(lSoundLogic->GetGlobalData().GlobalEngineData());
     return true;
 }
 

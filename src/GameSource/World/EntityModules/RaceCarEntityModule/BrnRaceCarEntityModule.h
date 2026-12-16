@@ -758,6 +758,7 @@ public:
 
     // X360 0x822A3568 -- &maRaceCars[leGlobalRaceCarIndex], in-range checked.
     inline RaceCar* GetGlobalRaceCar(EGlobalRaceCarIndex leGlobalRaceCarIndex);
+    inline const RaceCar* GetGlobalRaceCar(EGlobalRaceCarIndex leGlobalRaceCarIndex) const;
 
     // ------------------------------------------------------------------------
     // Active-race-car <-> player-scoring-slot mapping (online scoring). The module
@@ -974,7 +975,7 @@ public:
     // AGGRESSION->TRAINING_DRIVES_AGGRESSION_CAR, STUNTS->TRAINING_DRIVES_STUNT_CAR
     // (table READ FROM THE IMAGE 2026-08-24; anchored against the recovered training
     // string table at 0x82CDBF40 -- see the wave log). Caller: HandleGameActions case 77.
-    void HandleCarTypeTrainingMessage(u32 luCarType);
+    void HandleCarTypeTrainingMessage(BrnResource::ECarType leCarType);
 
     // X360 0x822CE508 -- if the player car is tailgating any other race car, accumulate
     // lfDeltaTime into mfCurrentTailgateDuration; otherwise reset it to 0. Returns the
@@ -1287,6 +1288,18 @@ RaceCarEntityModule::GetGlobalRaceCar(EGlobalRaceCarIndex leGlobalRaceCarIndex)
                          (leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT),
                          "Index: " << static_cast<s32>(leGlobalRaceCarIndex),
                          CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1114);
+
+    return &maRaceCars[leGlobalRaceCarIndex];
+}
+
+// DecFIGS BrnRaceCarEntityModule.h:1119. ARTIST 0x822A3628 uses the same range check at :1122.
+inline const RaceCar*
+RaceCarEntityModule::GetGlobalRaceCar(EGlobalRaceCarIndex leGlobalRaceCarIndex) const
+{
+    CGS_ASSERT_STREAM_AT((leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0) &&
+                         (leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT),
+                         "Index: " << static_cast<s32>(leGlobalRaceCarIndex),
+                         CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1122);
 
     return &maRaceCars[leGlobalRaceCarIndex];
 }

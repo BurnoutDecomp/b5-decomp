@@ -27,6 +27,7 @@ namespace BrnWorld
     {
     public:
         void Construct(TriggerEntityModule* lpTriggerEntityModule);   // @ 0x822A8F68
+        void Destruct();
 
         void RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay) ; // @ 0x822DA1F0
         void RenderHUD(CgsDev::Debug2DImmediateRender* lpRenderer) ;  // @ 0x822C4368

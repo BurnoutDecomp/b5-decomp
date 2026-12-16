@@ -55,6 +55,14 @@ namespace BrnWorld
         miPlaneTriggerCount  = 0;
     }
 
+    // Inlined at ARTIST 0x822C4310 in TriggerEntityModule::Destruct.
+    void TriggerEntityModuleDebugComponent::Destruct()
+    {
+        CGS_ASSERT_AT(mpTriggerEntityModule != NULL, "mpTriggerEntityModule != NULL", CGS_ARTIST_FILE, 81);
+        mpTriggerEntityModule = NULL;
+        CgsDev::DebugComponent::Destruct();
+    }
+
     // @ 0x822A8FF8.
     const char* TriggerEntityModuleDebugComponent::GetName() const
     {

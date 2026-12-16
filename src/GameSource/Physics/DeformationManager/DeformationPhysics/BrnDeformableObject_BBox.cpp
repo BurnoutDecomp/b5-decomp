@@ -204,40 +204,42 @@ namespace Deformation
 	// crash severity is decided somewhere else entirely -- VehicleManager::DecideOutcomeOfRaceCarTrafficContact
 	// @0x825C70A0, an impulse/mass/speed test (CRASH / CHECK / SLAM), never an extent test.
 	// =============================================================================================
-	void DeformableObject::UpdateDeformedBBox()
+    void DeformableObject::UpdateDeformedBBox()
     {
-        __vector4 vMax = XMVectorZero();
-        __vector4 vMin = XMVectorZero();
-        const u32 luNumSensors = SpecNumSensors(mpDeformationSpec);
-        for (u32 i = 0; i < luNumSensors; ++i)
+        const u8 lu8NumSensors = static_cast<u8>(mpDeformationSpec->GetNumDeformationSensors());
+        Vector3 lvMaxPositions = rw::math::vpu::GetVector3_Zero();
+        Vector3 lvMinPositions = rw::math::vpu::GetVector3_Zero();
+        for (u8 lu8Index = 0; lu8Index < lu8NumSensors; ++lu8Index)
         {
-            const __vector4 vSphere = maDeformationSensors[i].mpLocalSpaceSphere->mData.mV;
-            const __vector4 vRadius = __vspltw(vSphere, 3);
-            vMax = __vmaxfp(vMax, __vaddfp(vSphere, vRadius));
-            vMin = __vminfp(vMin, __vsubfp(vSphere, vRadius));
+            Vector3 lvSensorMinValue;
+            Vector3 lvSensorMaxValue;
+            const DeformationSensor* lpSensor = &maDeformationSensors[lu8Index];
+            const VecFloat lfSensorRadius = lpSensor->GetLocalSpaceSphere()->GetRadius();
+            lvSensorMaxValue = lpSensor->GetLocalSpaceSphere()->GetPosition() + lfSensorRadius;
+            lvSensorMinValue = lpSensor->GetLocalSpaceSphere()->GetPosition() - lfSensorRadius;
+            lvMaxPositions = rw::math::vpu::Max(lvMaxPositions, lvSensorMaxValue);
+            lvMinPositions = rw::math::vpu::Min(lvMinPositions, lvSensorMinValue);
         }
-        CgsGeometric::AxisAlignedBox lBounds;
-        lBounds.mMin.mV = vMin;
-        lBounds.mMax.mV = vMax;
-        mVehicleBody.GetVehiclePhysics()->SetDeformableBBox(lBounds);
-        if (GetHandlingBodyIdHighByte() == static_cast<u8>(BrnWorld::E_ENTITYTYPE_RACECAR))
+        CgsGeometric::AxisAlignedBox lTemp;
+        lTemp.mMin = lvMinPositions;
+        lTemp.mMax = lvMaxPositions;
+        mVehicleBody.GetVehiclePhysics()->SetDeformableBBox(lTemp);
+
+        if (GetHandlingBodyIdHighByte() == BrnWorld::E_ENTITYTYPE_RACECAR)
         {
-            const __vector4 vDMin = __vsubfp(mDriveTimeBBoxLimitMin.mV, vMin);
-            const __vector4 vDMax = __vsubfp(mDriveTimeBBoxLimitMax.mV, vMax);
-            const __vector4 vOnes = __vspltisw(-1);
-            const __vector4 vNegTolerance = __vxor(KVF_DEFORMED_BBOX_TOLERANCE.mV, __vslw(vOnes, vOnes));
-            unsigned int cr = 0;
-            __vcmpgtfpR(vNegTolerance, __vspltw(vDMin, 0), &cr);
-            bool lbBeyond = XMComparisonAllTrue(cr);
-            if (!lbBeyond) { __vcmpgtfpR(vNegTolerance, __vspltw(vDMin, 1), &cr); lbBeyond = XMComparisonAllTrue(cr); }
-            if (!lbBeyond) { __vcmpgtfpR(vNegTolerance, __vspltw(vDMin, 2), &cr); lbBeyond = XMComparisonAllTrue(cr); }
-            if (!lbBeyond) { __vcmpgtfpR(__vspltw(vDMax, 0), KVF_DEFORMED_BBOX_TOLERANCE.mV, &cr); lbBeyond = XMComparisonAllTrue(cr); }
-            if (!lbBeyond) { __vcmpgtfpR(__vspltw(vDMax, 1), KVF_DEFORMED_BBOX_TOLERANCE.mV, &cr); lbBeyond = XMComparisonAllTrue(cr); }
-            if (!lbBeyond) { __vcmpgtfpR(__vspltw(vDMax, 2), KVF_DEFORMED_BBOX_TOLERANCE.mV, &cr); lbBeyond = XMComparisonAllTrue(cr); }
-            AsRaceCarPhysics()->SetDeformedBeyondDriveTimeLimitsInCrash(lbBeyond);
+            Vehicle::RaceCarPhysics* lpPhysics = AsRaceCarPhysics();
+            const Vector3 lDeformedMinToDriveTimeMin = mDriveTimeBBoxLimitMin - lvMinPositions;
+            const Vector3 lDeformedMaxToDriveTimeMax = mDriveTimeBBoxLimitMax - lvMaxPositions;
+            const bool lbDeformedPastLimit =
+                lDeformedMinToDriveTimeMin.X() < -VecFloat(KVF_DEFORMED_BBOX_TOLERANCE.mV) ||
+                lDeformedMinToDriveTimeMin.Y() < -VecFloat(KVF_DEFORMED_BBOX_TOLERANCE.mV) ||
+                lDeformedMinToDriveTimeMin.Z() < -VecFloat(KVF_DEFORMED_BBOX_TOLERANCE.mV) ||
+                lDeformedMaxToDriveTimeMax.X() >  VecFloat(KVF_DEFORMED_BBOX_TOLERANCE.mV) ||
+                lDeformedMaxToDriveTimeMax.Y() >  VecFloat(KVF_DEFORMED_BBOX_TOLERANCE.mV) ||
+                lDeformedMaxToDriveTimeMax.Z() >  VecFloat(KVF_DEFORMED_BBOX_TOLERANCE.mV);
+            lpPhysics->SetDeformedBeyondDriveTimeLimitsInCrash(lbDeformedPastLimit);
         }
     }
-
 
 	// =============================================================================================
 	// CalculateDriveTimeLimits @ 0x82609DC8

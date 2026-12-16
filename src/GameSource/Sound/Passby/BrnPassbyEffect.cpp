@@ -419,17 +419,27 @@ bool PassbyEffect::Attach()
 //   r = smuSampleIndex % count (divwu / mullw / subf) + first16 ; ++smuSampleIndex ; return r
 // The record argument is unused.
 // ---------------------------------------------------------------------------
-u32 PassbyEffect::ChooseSampleId(const PassbyStateManager::Passby& /*arPassby*/, bool abPlayerIsBoosting)
+u32 PassbyEffect::ChooseSampleId(const PassbyStateManager::Passby& /*lPassby*/, bool lbPlayerBoosting)
 {
-    const u32 luFirst = static_cast<u32>(abPlayerIsBoosting ? mAttribs.mFirstBoostPassBy() : mAttribs.mFirstPassBy());
-    const u32 luLast = static_cast<u32>(abPlayerIsBoosting ? mAttribs.mLastBoostPassBy() : mAttribs.mLastPassBy());
-    const u32 luCount = luLast - luFirst + 1u;
-    const u32 luFirst16 = static_cast<u16>(luFirst);
-    if (luCount == 0)
-        return luFirst16;
-    const u32 luSample = smuSampleIndex % luCount + luFirst16;
-    ++smuSampleIndex;
-    return luSample;
+    u16 luStart;
+    u32 luRange;
+    if (lbPlayerBoosting)
+    {
+        luStart = static_cast<u16>(mAttribs.mFirstBoostPassBy());
+        luRange = mAttribs.mLastBoostPassBy() - mAttribs.mFirstBoostPassBy() + 1u;
+    }
+    else
+    {
+        luStart = static_cast<u16>(mAttribs.mFirstPassBy());
+        luRange = mAttribs.mLastPassBy() - mAttribs.mFirstPassBy() + 1u;
+    }
+
+    u32 luSampleId;
+    if (luRange)
+        luSampleId = smuSampleIndex++ % luRange + luStart;
+    else
+        luSampleId = luStart;
+    return luSampleId;
 }
 
 // ---------------------------------------------------------------------------

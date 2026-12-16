@@ -36,19 +36,16 @@ namespace BrnGameState
     void PaybackDebugComponent::OnActivate()
     {
         // "Active Dirty Trick": read-only mirror of the manager's currently-active dirty trick,
-        // shown via the dirty-trick name list. (X360: RegisterVariable / SetReadOnly / SetOptions
-        // on &mpPaybackManager->meActiveDirtyTrickType == *(this+12)+596.)
-        s32* lpiActiveDirtyTrick = reinterpret_cast<s32*>(&mpPaybackManager->meActiveDirtyTrickType);
-        RegisterVariable(lpiActiveDirtyTrick, "Active Dirty Trick");
-        SetReadOnly(lpiActiveDirtyTrick, true);
-        SetOptions(lpiActiveDirtyTrick, KA_DIRTY_TRICK_OPTIONS);
+        // ARTIST 0x82357BBC, 0x82357BCC and 0x82357BE8 pass the active enum storage to the debug API.
+        RegisterVariable(reinterpret_cast<s32*>(&mpPaybackManager->meActiveDirtyTrickType), "Active Dirty Trick");
+        SetReadOnly(reinterpret_cast<s32*>(&mpPaybackManager->meActiveDirtyTrickType), true);
+        SetOptions(reinterpret_cast<s32*>(&mpPaybackManager->meActiveDirtyTrickType), KA_DIRTY_TRICK_OPTIONS);
 
         // "Awarded Dirty Trick": read-only mirror of the awarded dirty trick, clamped to the valid
-        // EPaybackType range [0,3] (== E_PAYBACK_TYPE_COUNT-1). (X360: ...+600, SetRange(...,0,3).)
-        s32* lpiAwardedDirtyTrick = reinterpret_cast<s32*>(&mpPaybackManager->meAwardedDirtyTrick);
-        RegisterVariable(lpiAwardedDirtyTrick, "Awarded Dirty Trick");
-        SetRange(lpiAwardedDirtyTrick, 0, 3);
-        SetReadOnly(lpiAwardedDirtyTrick, true);
-        SetOptions(lpiAwardedDirtyTrick, KA_DIRTY_TRICK_OPTIONS);
+        // EPaybackType range [0,3]. ARTIST 0x82357BFC..0x82357C40 passes the awarded enum storage.
+        RegisterVariable(reinterpret_cast<s32*>(&mpPaybackManager->meAwardedDirtyTrick), "Awarded Dirty Trick");
+        SetRange(reinterpret_cast<s32*>(&mpPaybackManager->meAwardedDirtyTrick), 0, 3);
+        SetReadOnly(reinterpret_cast<s32*>(&mpPaybackManager->meAwardedDirtyTrick), true);
+        SetOptions(reinterpret_cast<s32*>(&mpPaybackManager->meAwardedDirtyTrick), KA_DIRTY_TRICK_OPTIONS); // ARTIST 0x82357C40
     }
 }

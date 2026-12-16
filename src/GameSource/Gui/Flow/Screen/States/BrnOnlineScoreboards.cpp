@@ -1425,7 +1425,10 @@ namespace BrnGui
             *CgsDev::Log::gpDebugPrint << "Name : " << lpScoreboard->GetTitle() << "\n";
         if (CgsDev::Message::gxMessageFilterFlags & 1)
             *CgsDev::Log::gpDebugPrint << "Titles :";
-        for (s32 liColumn = 0; liColumn < lpScoreboard->GetNumberOfColumns(); ++liColumn)
+        // DecFIGS :1231, :1232 and ARTIST 0x8248D974 / 0x8248DB8C use signed byte indices.
+        s8 liColumn;
+        s8 liRow;
+        for (liColumn = 0; liColumn < lpScoreboard->GetNumberOfColumns(); ++liColumn)
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "\t\t" << lpScoreboard->GetColumn(liColumn)->GetTitle();
@@ -1433,12 +1436,12 @@ namespace BrnGui
         if (CgsDev::Message::gxMessageFilterFlags & 1)
             *CgsDev::Log::gpDebugPrint << "\n";
 
-        for (s32 liRow = 0; liRow < lpScoreboard->GetNumberOfRows(); ++liRow)
+        for (liRow = 0; liRow < lpScoreboard->GetNumberOfRows(); ++liRow)
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "Row[" << liRow << "] :";
             const BrnNetwork::ScoreboardRow* lpRow = lpScoreboard->GetRow(liRow);
-            for (s32 liColumn = 0; liColumn < lpScoreboard->GetNumberOfColumns(); ++liColumn)
+            for (liColumn = 0; liColumn < lpScoreboard->GetNumberOfColumns(); ++liColumn)
             {
                 if (CgsDev::Message::gxMessageFilterFlags & 1)
                     *CgsDev::Log::gpDebugPrint << "\t\t" << lpRow->GetData(liColumn);

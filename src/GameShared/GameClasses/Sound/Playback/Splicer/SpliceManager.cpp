@@ -51,16 +51,10 @@ void* SpliceManager::Allocate( u32 luSize, const char* lpcTag )
 
 void SpliceManager::Free( void* lpMemory )
 {
-    if ( !lpMemory )
-        return;
-
-    rw::Resource lResource;
-    lResource.m_baseResources[0] = lpMemory;
-    lResource.m_baseResources[1] = 0;
-    lResource.m_baseResources[2] = 0;
-    lResource.m_baseResources[3] = 0;
-    const_cast<CgsSound::Playback::Environment*>( mpEnvironment )
-        ->GetAllocator()->DoFree( lResource );
+    // ARTIST 0x826A37A4..0x826A37A8 guards the block in operator delete.
+    // DWARF declares the environment as a const reference. Its Free member
+    // constructs all five lanes of the resource in ARTIST 0x826A37B8..0x826A37F0.
+    const_cast<CgsSound::Playback::Environment*>( mpEnvironment )->Free( lpMemory );
 }
 
 // ============================================================================

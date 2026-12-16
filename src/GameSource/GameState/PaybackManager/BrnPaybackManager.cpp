@@ -1032,14 +1032,8 @@ namespace BrnGameState
         lpOutput->GetGameStateToNetworkInterface()->GetDirtyTrickQueue()->Append(mDirtyTrickOutputQueue);
         mDirtyTrickOutputQueue.Clear();
 
-        // [FX-FLOW 2026-09-24, NEW-PAYBACK-WIRING part 4 -- verified, deliberately not emitted] X360
-        // tail 0x8239ADF0..0x8239AE04: `lwz r11, 0x26C(this)` (the embedded component's vtable),
-        // `lwz r11, 0(r11)`, `bctrl` with r3 = &mDebugComponent -- slot 0, DebugComponent::Update.
-        // PaybackDebugComponent's vtable @0x820CDDCC reads (image) {0x8284CB38, 0x8284CB38,
-        // 0x8284CB38, 0x82357B88 GetName, 0x827E2F38, 0x827E2F38, 0x82357B98 OnActivate}: slot 0 is
-        // 0x8284CB38, the ICF-folded bare `blr` (the same target Destruct's DebugComponent::Destruct
-        // call lands on). The call does nothing on the console, and CgsDev::DebugComponent::Update
-        // is the same empty body here, so leaving it out is behaviour-identical.
+        // ARTIST 0x8239ADF0..0x8239AE04 dispatches the embedded debug component's slot 0.
+        mDebugComponent.Update();
     }
 }
 

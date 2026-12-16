@@ -1454,24 +1454,20 @@ void GameStateModule::RequestUnpause(EPauseFlags leUnpauseModule, GameStateModul
 // @0x826FE5C8 reads as `lbStreamsPaused` in front of the EA Trax song selection -- with it set,
 // no song can be picked while the loading / video window is open.
 // --------------------------------------------------------------------------------------------
-void GameStateModule::WaitForStreaming(GameStateModuleIO::GameActionQueue* lpQueue)
+void GameStateModule::WaitForStreaming(GameStateModuleIO::GameActionQueue* lpOutputActionQueue)
 {
-    CGS_ASSERT_AT(lpQueue != 0, "lpOutputActionQueue != NULL", CGS_ARTIST_FILE, 6283);   // BrnGameStateModule.cpp:6283
-    if (lpQueue == 0)
-        return;
+    CGS_ASSERT_AT(lpOutputActionQueue != NULL, "lpOutputActionQueue != NULL", CGS_ARTIST_FILE, 6283);
     miStreamingWaitCountdown = 2;
-    const GameMode* lpcMode = mModeManager.GetCurrentGameMode();
-    const bool lbModeIsOnline = (lpcMode != 0) && lpcMode->IsOnline();   // mode +172
-    if (mbWaitForStreaming || lbModeIsOnline)
+    if (mbWaitForStreaming || mModeManager.IsOnlineGameMode())
     {
-        if (lpcMode == 0 || lbModeIsOnline)
-            RequestPause(E_PAUSE_STREAMING, lpQueue, false, false);
+        if (!mModeManager.IsInGameMode() || mModeManager.IsOnlineGameMode())
+            RequestPause(E_PAUSE_STREAMING, lpOutputActionQueue, false, false);
         mbWaitingForStreaming = true;
         SetModuleStreamingComplete(false);
     }
     else
     {
-        FinishStreaming(lpQueue);
+        FinishStreaming(lpOutputActionQueue);
     }
 }
 
@@ -4779,27 +4775,35 @@ namespace BrnGameState
 // ARTIST 0x82397568: update progression, reset the model at the current location,
 // then apply the selected car's saved palette and colour.
 void GameStateModule::HandleChangePlayerCarEvent(
-    const GameStateModuleIO::ChangePlayerCarEvent* lpEvent,
-    GameStateModuleIO::GameActionQueue* lpActions)
+    const GameStateModuleIO::ChangePlayerCarEvent* lpChangePlayerCarEvent,
+    GameStateModuleIO::GameActionQueue* lpOutputActionQueue)
 {
-    OnPlayerCarChange(lpEvent->mCarModelId, lpEvent->mWheelModelId, lpActions, true);
-    GameStateModuleIO::ResetPlayerCarAction lReset = GameStateModuleIO::ResetPlayerCarAction();
-    lReset.mCarModelId = lpEvent->mCarModelId;
-    lReset.mWheelModelId = lpEvent->mWheelModelId;
-    lReset.mePlayerScoringIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT;
-    lReset.mbResetPlayerCamera = lpEvent->mbResetPlayerCamera;
-    lReset.mbKeepResetSection = lpEvent->mbKeepResetSection;
-    lReset.mfDeformationAmount = mProgressionManager.GetProfile()->GetPlayerBaseDeformAmount(lpEvent->mCarModelId);
-    lReset.miBaseDeformationType = lReset.mfDeformationAmount > 0.0f ? 1 : -1;
-    lpActions->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lReset),
-                       GameStateModuleIO::E_ACTION_RESET_PLAYER_CAR, sizeof(lReset));
-    GameStateModuleIO::CarSelectChangeColourAction lColour;
-    u32 liColour, liPalette;
-    mProgressionManager.GetCarColourAndPalette(lpEvent->mCarModelId, liColour, liPalette);
-    lColour.muPaletteIndex = liPalette;
-    lColour.muColourIndex = liColour;
-    lpActions->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lColour),
-                       GameStateModuleIO::E_ACTION_CAR_SELECT_CHANGE_COLOUR, sizeof(lColour));
+    OnPlayerCarChange(lpChangePlayerCarEvent->mCarModelId, lpChangePlayerCarEvent->mWheelModelId,
+                      lpOutputActionQueue, true);
+
+    GameStateModuleIO::ResetPlayerCarAction lResetPlayerCarAction;
+    lResetPlayerCarAction.Construct();
+    lResetPlayerCarAction.SetCarData(lpChangePlayerCarEvent->mCarModelId, lpChangePlayerCarEvent->mWheelModelId);
+    lResetPlayerCarAction.SetShouldResetPlayerCamera(lpChangePlayerCarEvent->mbResetPlayerCamera);
+    const f32 lfBaseDeformationAmount =
+        mProgressionManager.GetProfile()->GetPlayerBaseDeformAmount(lpChangePlayerCarEvent->mCarModelId);
+    lResetPlayerCarAction.SetDeformAmount(lfBaseDeformationAmount);
+    if (lfBaseDeformationAmount > 0.0f)
+    {
+        lResetPlayerCarAction.SetDeformationResetType(1);
+    }
+    else
+    {
+        lResetPlayerCarAction.SetDeformationResetType(-1);
+    }
+    lResetPlayerCarAction.SetKeepResetSection(lpChangePlayerCarEvent->mbKeepResetSection);
+    lpOutputActionQueue->AddGameAction(lResetPlayerCarAction);
+
+    GameStateModuleIO::CarSelectChangeColourAction lChangeCarColourAction;
+    mProgressionManager.GetCarColourAndPalette(lpChangePlayerCarEvent->mCarModelId,
+                                               lChangeCarColourAction.muColourIndex,
+                                               lChangeCarColourAction.muPaletteIndex);
+    lpOutputActionQueue->AddGameAction(lChangeCarColourAction);
 }
 
 // ============================================================================

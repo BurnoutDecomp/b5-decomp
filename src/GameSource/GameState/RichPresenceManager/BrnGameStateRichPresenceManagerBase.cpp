@@ -157,26 +157,12 @@ bool RichPresenceManagerBase::SetGameTypeParameters()
             return SetPositionParameter();
 
         case E_PRESENCE_STATE_ONLINE_BURNING_HOME_RUN:
-        {
-            if (SetRankedParameter())
-            {
-                return true;
-            }
-            return SetRoundParameter();
-        }
+            return SetRankedParameter() || SetRoundParameter();
 
         case E_PRESENCE_STATE_ONLINE_RACE:
         {
-            bool lbChanged = false;
-            if (SetRankedParameter() || SetPositionParameter())
-            {
-                lbChanged = true;
-            }
-            if (lbChanged)
-            {
-                return true;
-            }
-            return SetRoundParameter();
+            const bool lbChanged = SetRankedParameter() || SetPositionParameter();
+            return lbChanged || SetRoundParameter();
         }
 
         default:

@@ -204,25 +204,22 @@ namespace BrnWorld
     // cell ranges are zone-local, so each registry entry is biased by liStartIndex (the
     // zone's base slot in the shared prop pool). PropCellRecord::Constuct is inlined by
     // the X360; restored to a call here (the DWARF names it, typo and all).
-    void PropCellManager::AddCells(const PropZoneData* lpZoneData, s32 liStartIndex)
+    void PropCellManager::AddCells(const PropZoneData* lpZone, s32 liStartIndexOfZone)
     {
-        const s32 liNumCells = lpZoneData->GetNumCells();
-
-        for (s32 liCell = 0; liCell < liNumCells; ++liCell)
+        for (s32 liCellIndex = 0; liCellIndex < lpZone->GetNumCells(); ++liCellIndex)
         {
-            const PropCellData* lpCellData = lpZoneData->GetCellData(liCell);
+            const PropCellData* lpCellData = lpZone->GetCellData(liCellIndex);
 
             CGS_ASSERT_AT(!IsCellLoaded(lpCellData->GetId()),
                        "!IsCellLoaded( lpCellData->GetId() )", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 80);
             CGS_ASSERT_AT(miNumLoadedCells < KI_MAX_CELLS,
-                       "miNumLoadedCells < BrnPhysics::Props::KU_MAX_PROP_CELLS", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 83);
+                       "miNumLoadedCells < BrnPhysics::Props::KU_MAX_LOADED_PROP_CELLS", CGS_ARTIST_UNITY_BRNPROPCELLMANAGER_CPP_FILE, 83);
 
             // The zone id written into the record comes from the ZONE, not the cell
             // (asm `lhz r9,0x18(lpZoneData)` -> `sth r9,8(newRecord)`).
-            maCells[miNumLoadedCells].Constuct(static_cast<s16>(lpZoneData->GetZoneId()),
-                                               static_cast<s16>(liStartIndex),
-                                               lpCellData);
-            ++miNumLoadedCells;
+            maCells[miNumLoadedCells++].Constuct(static_cast<s16>(lpZone->GetZoneId()),
+                                                 static_cast<s16>(liStartIndexOfZone),
+                                                 lpCellData);
         }
     }
 

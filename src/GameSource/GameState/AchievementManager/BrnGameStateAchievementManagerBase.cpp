@@ -131,25 +131,27 @@ void AchievementManagerBase::Construct(BrnProgression::ProgressionManager* lpPro
 // ----------------------------------------------------------------------------
 void AchievementManagerBase::OnSetRoadRule(BrnStreetData::ScoreType leScoreType, CgsID lRoadId)
 {
-    if (leScoreType == BrnStreetData::E_SCORE_TYPE_TIME)
+    switch (leScoreType)
     {
+    case BrnStreetData::E_SCORE_TYPE_TIME:
         if (!IsAchievementEarnt(E_X360_ACHIEVEMENT_ROAD_RULE_TIME_WATT_ST)
             && lRoadId == KU_ROAD_ID_TIME_WATT_ST)
         {
             AchievementEarnt(E_X360_ACHIEVEMENT_ROAD_RULE_TIME_WATT_ST);
         }
-    }
-    else if (leScoreType == BrnStreetData::E_SCORE_TYPE_CRASH)
-    {
+        break;
+
+    case BrnStreetData::E_SCORE_TYPE_CRASH:
         if (!IsAchievementEarnt(E_X360_ACHIEVEMENT_ROAD_RULE_CRASH_CRAWFORD)
             && lRoadId == KU_ROAD_ID_CRASH_CRAWFORD)
         {
             AchievementEarnt(E_X360_ACHIEVEMENT_ROAD_RULE_CRASH_CRAWFORD);
         }
-    }
-    else
-    {
+        break;
+
+    default:
         CGS_FAIL_AT("dodgy road rule type!", CGS_ARTIST_FILE, 252);
+        break;
     }
 }
 
@@ -165,22 +167,21 @@ void AchievementManagerBase::OnSetRoadRule(BrnStreetData::ScoreType leScoreType,
 // ----------------------------------------------------------------------------
 void AchievementManagerBase::OnTakedown()
 {
+    const BrnProgression::Profile* lpProfile;
     CGS_ASSERT_AT(mpProgressionManager, "mpProgressionManager", CGS_ARTIST_FILE, 186);
-    // The X360 takes the address of the embedded Profile (mpProgressionManager + 0x170)
-    // and asserts it non-null ("lpProfile"). With a non-null mpProgressionManager that
-    // interior address is always non-null; the assert is preserved for parity below.
-    CGS_ASSERT_AT(mpProgressionManager != 0, "lpProfile", CGS_ARTIST_FILE, 188);
+    lpProfile = mpProgressionManager->GetProfile();
+    CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 188);
 
     if (!IsAchievementEarnt(E_X360_ACHIEVEMENT_GET_500_TAKEDOWNS)
-        && mpProgressionManager->GetProfileTotalTakedowns() >= KI_GET_500_TAKEDOWNS)
+        && lpProfile->GetTotalTakedownCount() >= KI_GET_500_TAKEDOWNS)
     {
         AchievementEarnt(E_X360_ACHIEVEMENT_GET_500_TAKEDOWNS);
     }
 
     if (!IsAchievementEarnt(E_X360_ACHIEVEMENT_PERFECT_ROAD_RAGE)
         && mpGameStateModule->GetCurrentGameModeType() == GameStateModuleIO::E_MODE_ROAD_RAGE
-        && mpScoringSystem->GetPlayerModeTakedowns() >= KI_PERFECT_RAGE_TAKEDOWNS
-        && mpScoringSystem->GetPlayerModeCrashes() == 0)
+        && mpScoringSystem->GetRoadRageScoring()->GetNumTakedownsAchieved() >= KI_PERFECT_RAGE_TAKEDOWNS
+        && mpScoringSystem->GetRoadRagePlayerCrashes() == 0)
     {
         AchievementEarnt(E_X360_ACHIEVEMENT_PERFECT_ROAD_RAGE);
     }
@@ -323,30 +324,29 @@ void AchievementManagerBase::OnCollectStunt(StuntElementType leStuntType)
 // ----------------------------------------------------------------------------
 void AchievementManagerBase::OnCollectAllStunts(StuntElementType leStuntType)
 {
-    if (leStuntType == E_STUNT_ELEMENT_TYPE_JUMP)
+    switch (leStuntType)
     {
+    case E_STUNT_ELEMENT_TYPE_JUMP:
         if (!IsAchievementEarnt(E_X360_ACHIEVEMENT_COLLECT_ALL_JUMPS))
         {
             AchievementEarnt(E_X360_ACHIEVEMENT_COLLECT_ALL_JUMPS);
         }
-    }
-    else if (leStuntType == E_STUNT_ELEMENT_TYPE_SMASH)
-    {
+        break;
+    case E_STUNT_ELEMENT_TYPE_SMASH:
         if (!IsAchievementEarnt(E_X360_ACHIEVEMENT_COLLECT_ALL_SMASHES))
         {
             AchievementEarnt(E_X360_ACHIEVEMENT_COLLECT_ALL_SMASHES);
         }
-    }
-    else if (leStuntType >= E_STUNT_ELEMENT_TYPE_COUNT)
-    {
-        CGS_FAIL_AT("dodgy stunt type!", CGS_ARTIST_FILE, 585);
-    }
-    else // E_STUNT_ELEMENT_TYPE_BILLBOARD
-    {
+        break;
+    case E_STUNT_ELEMENT_TYPE_BILLBOARD:
         if (!IsAchievementEarnt(E_X360_ACHIEVEMENT_COLLECT_ALL_BILLBOARDS))
         {
             AchievementEarnt(E_X360_ACHIEVEMENT_COLLECT_ALL_BILLBOARDS);
         }
+        break;
+    default:
+        CGS_FAIL_AT("dodgy stunt type!", CGS_ARTIST_FILE, 585);
+        break;
     }
 }
 
