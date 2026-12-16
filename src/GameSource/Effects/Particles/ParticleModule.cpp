@@ -319,21 +319,14 @@ namespace BrnParticle
     {
         mbPlayingEffectsSuspended = true;
 
-        for (u32 luSlot = 0; luSlot < KU_MAX_PLAYING_EFFECTS; ++luSlot)
+        for (u32 luCount = 0; luCount < KU_MAX_PLAYING_EFFECTS; ++luCount)
         {
-            if (mapDispatchThreadLionEffects[luSlot] != 0)
+            if (mapDispatchThreadLionEffects[luCount] != 0)
             {
-                // cLionFX::EffectDestroy(mapDispatchThreadLionEffects[luSlot]) -- NOT
-                // RECONSTRUCTED: the Lion runtime core has no committed body. The pointer
-                // is still cleared, which is what every reader of this array tests, so the
-                // suspended module cannot hand a stale instance to the dispatch thread.
-                mapDispatchThreadLionEffects[luSlot] = 0;
+                cLionFX::EffectDestroy(mapDispatchThreadLionEffects[luCount]);
+                mapDispatchThreadLionEffects[luCount] = 0;
             }
-            // maPlayingEffects[luSlot] + 0x08 -- the cached description lane. Cleared the
-            // same way LionEffect::Construct clears it (the two pad words at +0x04/+0x08
-            // are the hashed name / description slots; only +0x08 is cleared here).
-            LionEffect& lrEffect = maPlayingEffects[luSlot];
-            lrEffect.mpLionEffectDefinition = 0;
+            maPlayingEffects[luCount].mpLionEffectDefinition = 0;
         }
     }
 

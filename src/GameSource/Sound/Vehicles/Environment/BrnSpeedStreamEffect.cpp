@@ -1,4 +1,6 @@
 #include "GameSource/Sound/Vehicles/Environment/BrnSpeedStreamEffect.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"
 #include "GameSource/Sound/Vehicles/Environment/BrnSpeedStreamControl.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnPhysicsControl.h"
 #include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::Clamp (UpdateDuckers)
@@ -342,18 +344,15 @@ SpeedStreamEffect::GetCreateParams() const
     return mParams;
 }
 
-void SpeedStreamEffect::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& arVoice,
-                                           f32 afGain, f32 /*afElapsedTime*/)
+void SpeedStreamEffect::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& lVoice,
+                                           f32 lfStreamGain, f32 /*lfElapsedTime*/)
 {
-    // ARTIST @ 0x826BA370: MusicVoiceSpec parameter 1 is PauseControl; send 0
-    // receives the streamed gain multiplied by DMX_VOL output 0.
-    const u32 luPauseControl = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("PauseControl"));
-    arVoice.SetParameter(1, 0.0f, &luPauseControl);
-    const u32 luSend = mParams.mSendName;
-    arVoice.SetGain(0,
-                    afGain * GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL),
-                    &luSend);
+    const f32 lfMixerVolume = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
+
+    // ARTIST 0x826BA3F4 and 0x826BA42C load the generated MusicVoiceSpec names.
+    lVoice.SetParameter(BrnSound::ParameterIndexes::MusicVoiceSpec::PauseControl, 0.0f,
+        BrnSound::ParameterIndexes::MusicVoiceSpec::gaMusicVoiceSpecParameterNames[BrnSound::ParameterIndexes::MusicVoiceSpec::PauseControl]);
+    lVoice.SetGain(0, lfMixerVolume * lfStreamGain, BrnSound::SendIndexes::MusicVoiceSpec::gaMusicVoiceSpecSendNames[0]);
 }
 
 // ---------------------------------------------------------------------------

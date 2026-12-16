@@ -2779,9 +2779,17 @@ namespace BrnGame
 
     void BrnGameModule::ResourceUpdateThread(Mutex* /*lpMutex*/)
     {
-        mbStalled = mGameDataModule.Update(mpResourceInputBufferStack, mpResourceOutputBufferStack,
-            mpGameDataModuleInputBuffer, mpGameDataModuleOutputBuffer) ==
-            BrnResource::GameDataModule::E_RESULT_REQUIRE_STALL;
+        // ARTIST 0x823BCA1C..0x823BCA38 branches on the update result and stores one flag.
+        if (mGameDataModule.Update(mpResourceInputBufferStack, mpResourceOutputBufferStack,
+                mpGameDataModuleInputBuffer, mpGameDataModuleOutputBuffer) ==
+            BrnResource::GameDataModule::E_RESULT_REQUIRE_STALL)
+        {
+            mbStalled = true;
+        }
+        else
+        {
+            mbStalled = false;
+        }
         CheckDiskError(mpGameDataModuleOutputBuffer);
     }
 

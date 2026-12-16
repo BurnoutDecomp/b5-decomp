@@ -149,6 +149,14 @@ namespace BrnGui
         mbCarChangeInProgress = true;
     }
 
+    // DecFIGS BrnCarSelectMain.cpp:847. ARTIST inlines the by-value car ID and
+    // the checked world-data lookup at 0x824C9A00–0x824C9A48.
+    void CarSelectMain::SetManufacturerLogo(CgsID lSelectedCarId)
+    {
+        mManufacturerLogo.Set(mpGuiCache->GetWorldDataController()->GetVehicleList(),
+                              lSelectedCarId);
+    }
+
     // ---- SetupCarNameComponent @ 0x824C0EB0 ---------------------------------------
     void CarSelectMain::SetupCarNameComponent(CgsID lSelectedCarId)
     {

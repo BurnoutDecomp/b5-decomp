@@ -176,10 +176,13 @@ namespace BrnEffects
     }
 
     // ====================================================================================
-    // Destruct - trivial (no asm body of its own beyond the base; DWARF declares it).
+    // EffectsModule::Destruct inlines this at 0x8227FDB4..0x8227FDEC.
     // ====================================================================================
     void EffectsDebugComponent::Destruct()
     {
+        CGS_ASSERT_AT(mpEffectsModule != NULL, "mpEffectsModule != NULL",
+                      CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 139);
+        mpEffectsModule = NULL;
         DebugComponent::Destruct();
     }
 

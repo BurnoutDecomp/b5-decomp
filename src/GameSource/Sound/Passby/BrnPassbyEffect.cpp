@@ -291,9 +291,9 @@ bool PassbyEffect::Prepare(CgsSound::Logic::State* apState)
         mePrepareState = E_PREPARE_STATE_CONSTRUCT_VOICE;
         CgsSound::Logic::EffectBase::Prepare(apState);
         mVoice.Construct(
-            GetLogicModule(), GetLogicModule()->GetUniqueId(),
+            GetLogicModule(),
             static_cast<u32>(CgsSound::Playback::SplicerFactory::SK_NAME.GetValue()),
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash("SplicerVoiceSpec")));
+            static_cast<u32>(CgsSound::Playback::Name("SplicerVoiceSpec").GetValue()));
         // fall through
     case E_PREPARE_STATE_CONNECT_VOICE:
     {
@@ -303,11 +303,10 @@ bool PassbyEffect::Prepare(CgsSound::Logic::State* apState)
 
         PassbyState* lpPassbyState = static_cast<PassbyState*>(GetStateBase());
         CGS_ASSERT_AT(lpPassbyState != 0, "lpPassbyState", BRN_PASSBYEFFECT_CPP_FILE, 190);
-        PassbyStateManager* lpStateManager =
-            static_cast<PassbyStateManager*>(lpPassbyState->GetStateManager());
+        PassbyStateManager* lpStateManager = lpPassbyState->GetPassbyStateManager();
         CGS_ASSERT_AT(lpStateManager != 0, "lpStateManager", BRN_PASSBYEFFECT_CPP_FILE, 193);
 
-        mVoice.Attach(static_cast<s32>(CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Slot~")),
+        mVoice.Attach(static_cast<s32>(CgsSound::Playback::Name("~SplicerPlayerVoice::Slot~").GetValue()),
                       lpStateManager->GetSplicerBank());
         BrnSound::Logic::GlobalStateManager* lpGlobalStateManager =
             static_cast<BrnSound::Logic::GlobalStateManager*>(

@@ -159,10 +159,9 @@ void Registry::FixUp()
 
         lppEntity[luI] = reinterpret_cast<const Entity*>(
             luBase + reinterpret_cast<uintptr_t>(lppEntity[luI]));
-        Entity& lrEntity = *const_cast<Entity*>(lppEntity[luI]);
-        const IEntityFixer* lpFixer = IEntityFixer::GetFixer(lrEntity.mTypeName);
-        if (lpFixer != 0)
-            lpFixer->FixUp(lrEntity);
+        // ARTIST 0x826A2374..0x826A2388 dispatches directly through the fixer.
+        const IEntityFixer* lpFixer = IEntityFixer::GetFixer(lppEntity[luI]->mTypeName);
+        lpFixer->FixUp(*const_cast<Entity*>(lppEntity[luI]));
     }
 }
 

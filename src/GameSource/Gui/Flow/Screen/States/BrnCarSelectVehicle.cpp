@@ -568,12 +568,7 @@ namespace BrnGui
         SetCarSelectorComponent();
         CarSelectMain::SetupCarNameComponent(mCurrentSetupInfo.mCarId);
 
-        // The manufacturer badge. The console's re-fetch, RESTORED 2026-08-02: the X360 reads
-        // mpGuiCache->GetWorldDataController()->GetVehicleList() (its inlined
-        // mpWorldDataController assert is BrnGuiCache.h:2324), which is the same pointer
-        // CarSelectMain::UpdateGuiCache latches into mpVehicleList.
-        mManufacturerLogo.Set(GetGuiCache()->GetWorldDataController()->GetVehicleList(),
-                              mCurrentSetupInfo.mCarId);
+        SetManufacturerLogo(mCurrentSetupInfo.mCarId);
 
         SetupCarsUnlockedTextComponent();
 
@@ -1326,10 +1321,7 @@ namespace BrnGui
         SetupStatsComponent(lpSetupInfo);
         SetCarouselComponent(lpSetupInfo->mCarId);
 
-        // The console's own re-fetch, RESTORED 2026-08-02 (the substitution that read the
-        // latched mpVehicleList is retired with the WorldDataController).
-        mManufacturerLogo.Set(mpGuiCache->GetWorldDataController()->GetVehicleList(),
-                              lpSetupInfo->mCarId);
+        SetManufacturerLogo(lpSetupInfo->mCarId);
 
         SetTicker(lpSetupInfo->mCarId);
     }
@@ -1417,7 +1409,8 @@ namespace BrnGui
             // BrnGuiEventTypeDefs.h:3735; ARTIST reads the count at +0x400 straight off the event pointer, 0x824BEE08).
             const GuiCarSelectionEvent* lpSelectionInfo = reinterpret_cast<const GuiCarSelectionEvent*>(lpEvent);
 
-            CGS_ASSERT_STREAM_AT(lpSelectionInfo->maCars.GetLength() < KI_MAX_SELECTABLE_CARS,
+            // ARTIST 0x824BEE40 compares the count as a signed word.
+            CGS_ASSERT_STREAM_AT(static_cast<s32>(lpSelectionInfo->maCars.GetLength()) < KI_MAX_SELECTABLE_CARS,
                                  "Too many cars for the selection", CGS_ARTIST_FILE, 959);
 
             gsiNumCarouselCars = 0;

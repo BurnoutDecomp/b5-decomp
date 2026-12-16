@@ -26,8 +26,13 @@ void BrnMassiveDebugComponent::Construct(const char* const* lpapcMassiveNames, s
                                          s32* lpaiSubscriberStates, BrnMassiveSubscriber** lpapSubscribers)
 {
     mbDisplay = false;
-    CGS_ASSERT(lpapcMassiveNames, "lpMassiveNames");
-    CGS_ASSERT(lpaiSubscriberStates, "lpSubscriberStates");
+    // ARTIST 0x823ABA98 supplies the recorded diagnostics file.
+    static const char KAC_MASSIVE_ASSERT_FILE[] =
+        "..\\..\\..\\GameSource\\Massive/BrnMassiveDebugComponent.cpp";
+    CGS_ASSERT_AT(lpapcMassiveNames, "lpMassiveNames",
+                  KAC_MASSIVE_ASSERT_FILE, 100 /* ARTIST 0x823ABAA8 */);
+    CGS_ASSERT_AT(lpaiSubscriberStates, "lpSubscriberStates",
+                  KAC_MASSIVE_ASSERT_FILE, 101 /* ARTIST 0x823ABACC */);
 
     mapSubscribers     = lpapSubscribers;
     mpMassiveNames     = lpapcMassiveNames;
@@ -40,6 +45,8 @@ void BrnMassiveDebugComponent::Construct(const char* const* lpapcMassiveNames, s
     mfLineSpacing      = 1.5f;
     miDebugSubscriber  = -1;
 
+    // ARTIST 0x823ABB20 calls the base implementation folded at 0x8284CB38.
+    CgsDev::DebugComponent::Construct();
 }
 
 const char* BrnMassiveDebugComponent::GetName() const
@@ -74,9 +81,14 @@ const char* BrnMassiveDebugComponent::GetState(s32 liState) const
 void BrnMassiveDebugComponent::DrawText(CgsDev::Debug2DImmediateRender* lpRender, const char* lpcLabel,
                                         const char* lpcValue, f32 lfX, f32* lpfY)
 {
-    lpRender->DrawText(lpcLabel, lfX, *lpfY, mfTextScale, rw::RGBA(255, 255, 255, 255));
-    const f32 lfLabelWidth = lpRender->CalcTextWidth(lpcLabel, mfTextScale);
-    lpRender->DrawText(lpcValue, lfLabelWidth + lfX, *lpfY, mfTextScale, rw::RGBA(255, 255, 255, 255));
+    // ARTIST 0x823ABC54..0x823ABC98 keeps the same white color for both draws.
+    const rw::RGBA lColour(255, 255, 255, 255);
+    lpRender->DrawText(lpcLabel, lfX, *lpfY, mfTextScale, lColour);
+    // ARTIST 0x823ABC74..0x823ABC88 samples the draw operands before calculating the width.
+    const f32 lfScale = mfTextScale;
+    const f32 lfY = *lpfY;
+    lpRender->DrawText(lpcValue, lpRender->CalcTextWidth(lpcLabel, lfScale) + lfX,
+                       lfY, lfScale, lColour);
     *lpfY = mfLineSpacing * mfTextScale + *lpfY;
 }
 

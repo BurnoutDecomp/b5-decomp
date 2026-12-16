@@ -1,5 +1,7 @@
 #include "GameSource/Sound/Vehicles/Environment/BrnAmbienceEffect.h"
 #include "GameSource/Sound/Vehicles/Environment/BrnAmbienceControl.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameSource/Sound/Streaming/BrnStreamingStateManager.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -207,19 +209,20 @@ const CgsSound::Logic::VoiceWrapper::CreateParams& AmbienceEffect::GetCreatePara
 // dynamic-mixer volume, ramped linearly from silence over the first
 // KF_AMBIENCE_FADE_TIME seconds of the stream.
 // ---------------------------------------------------------------------------
-void AmbienceEffect::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& arVoice,
-                                       f32 afGain, f32 afElapsedTime)
+void AmbienceEffect::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& lVoice,
+                                       f32 lfStreamGain, f32 lfElapsedTime)
 {
-    const f32 lfMixerGain = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
-    const f32 lfFadedGain = !(afElapsedTime < KF_AMBIENCE_FADE_TIME)
-        ? lfMixerGain
-        : (afElapsedTime / KF_AMBIENCE_FADE_TIME) * lfMixerGain;
+    const f32 lfMixerVolume = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
+    f32 lfActualVolume;
+    if (lfElapsedTime < KF_AMBIENCE_FADE_TIME)
+        lfActualVolume = (lfElapsedTime / KF_AMBIENCE_FADE_TIME) * lfMixerVolume;
+    else
+        lfActualVolume = lfMixerVolume;
 
-    const u32 luPauseControl = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("PauseControl"));
-    arVoice.SetParameter(1, 0.0f, &luPauseControl);
-    const u32 luSend = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
-    arVoice.SetGain(0, lfFadedGain * afGain, &luSend);
+    // ARTIST 0x826B9A28..0x826B9A64 uses the generated names at 0x83008430 and 0x83006064.
+    lVoice.SetParameter(BrnSound::ParameterIndexes::MusicVoiceSpec::PauseControl, 0.0f,
+        BrnSound::ParameterIndexes::MusicVoiceSpec::gaMusicVoiceSpecParameterNames[BrnSound::ParameterIndexes::MusicVoiceSpec::PauseControl]);
+    lVoice.SetGain(0, lfActualVolume * lfStreamGain, BrnSound::SendIndexes::MusicVoiceSpec::gaMusicVoiceSpecSendNames[0]);
 }
 
 } // namespace Environment

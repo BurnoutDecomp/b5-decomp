@@ -238,11 +238,12 @@ Environment::~Environment()
         if (mphContent[lu32I - 1])
         {
             mphContent[lu32I - 1]->StallUnload();
+            mphContent[lu32I - 1].~Handle();
         }
-        mphContent[lu32I - 1].~Handle();
     }
 
-    lhMasterVoice = Handle<Voice>();
+    if (lhMasterVoice)
+        lhMasterVoice = Handle<Voice>(0);
 
     for (lu32I = 0; lu32I < mu32FactoryCount; ++lu32I)
     {

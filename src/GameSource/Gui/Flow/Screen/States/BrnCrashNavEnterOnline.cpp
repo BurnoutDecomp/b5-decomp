@@ -1486,16 +1486,9 @@ namespace BrnGui
         if (mbIgnoreDisconnectedPopup)
         {
             // The disconnect was asked for: leave without raising a popup.
-            // All three arms drop the cached record with the same three stores (stb +0x3754, stw +0x3750,
-            // stb +0x37EB) and each leaves through its own epilogue (ARTIST 0x824D8938 / 0x824D8984 /
-            // 0x824D89A8), so the stores are written in each arm.
             if (mbJunkyardEntered)
             {
                 HandleEnteringJunkyard();
-                mCachedHandleDisconnectEvent.macReason[0] = 0;
-                mCachedHandleDisconnectEvent.meLastError  = 0;
-                mbCachedDisconnectEventToHandle           = false;
-                return;
             }
             else if (mpGuiCache->GetEnteredOnlineViaEasyDrive())
             {
@@ -1511,57 +1504,54 @@ namespace BrnGui
 
                 mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
                 SendStateEvent("GO_BACK_EASY");
-                mCachedHandleDisconnectEvent.macReason[0] = 0;
-                mCachedHandleDisconnectEvent.meLastError  = 0;
-                mbCachedDisconnectEventToHandle           = false;
-                return;
             }
             else
             {
                 SendStateEvent("GO_BACK");
-                mCachedHandleDisconnectEvent.macReason[0] = 0;
-                mCachedHandleDisconnectEvent.meLastError  = 0;
-                mbCachedDisconnectEventToHandle           = false;
-                return;
             }
-        }
-
-        if (lpDisconnectedEvent->macReason[0] != 0)
-        {
-            // The server sent wording of its own: show it as the overlay's message.
-            lDisconnectedOverlayReq.Construct(KAC_DISCONNECTED_WITH_REASON_STRING_ID);
-            lDisconnectedOverlayReq.AddMessageParam(KU_DISCONNECT_REASON_MESSAGE_PARAM, lpDisconnectedEvent->macReason);
-        }
-        else if (lpDisconnectedEvent->meLastError != 0)
-        {
-            // A coded failure goes to the dedicated login-error page instead of an
-            // overlay -- and the X360 returns straight out of here (0x824D8A04), so the
-            // cached record is deliberately NOT cleared on this arm.
-            ShowLoginError(lpDisconnectedEvent->meLastError);
-            return;
         }
         else
         {
-            lDisconnectedOverlayReq.Construct(KAC_DISCONNECTED_STRING_ID);
+            if (lpDisconnectedEvent->macReason[0] != 0)
+            {
+                // The server sent wording of its own: show it as the overlay's message.
+                lDisconnectedOverlayReq.Construct(KAC_DISCONNECTED_WITH_REASON_STRING_ID);
+                lDisconnectedOverlayReq.AddMessageParam(KU_DISCONNECT_REASON_MESSAGE_PARAM, lpDisconnectedEvent->macReason);
+            }
+            else if (lpDisconnectedEvent->meLastError != 0)
+            {
+                // A coded failure goes to the dedicated login-error page instead of an
+                // overlay -- and the X360 returns straight out of here (0x824D8A04), so the
+                // cached record is deliberately NOT cleared on this arm.
+                ShowLoginError(lpDisconnectedEvent->meLastError);
+                return;
+            }
+            else
+            {
+                lDisconnectedOverlayReq.Construct(KAC_DISCONNECTED_STRING_ID);
+            }
+
+            mpStateInterface->OutputGuiEvent(lDisconnectedOverlayReq);
+
+            // Everything the sign-in flow had on screen goes away behind the overlay, in the
+            // X360's own call order (0x824D8A40 onwards). off_82F26E68 is
+            // KAPC_ANIMATION_STATES[1] == "Invisible".
+            mShareInfoTogglesAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[1], false);
+            mButtonPromptAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[1], false);
+            mSignInBackgroundAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[1], false);
+            mTOSDisplayAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[1], false);
+            mTOSText.SetText("");
+            mMessageAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[1], false);
+            mMessageButtonsAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[1], false);
+
+            meSubState = E_SUBSTATE_DISCONNECTED;
         }
 
-        mpStateInterface->OutputGuiEvent(lDisconnectedOverlayReq);
-
-        // Everything the sign-in flow had on screen goes away behind the overlay, in the
-        // X360's own call order (0x824D8A40 onwards). off_82F26E68 is
-        // KAPC_ANIMATION_STATES[1] == "Invisible".
-        mShareInfoTogglesAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[1], false);
-        mButtonPromptAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[1], false);
-        mSignInBackgroundAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[1], false);
-        mTOSDisplayAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[1], false);
-        mTOSText.SetText("");
-        mMessageAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[1], false);
-        mMessageButtonsAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[1], false);
-
+        // DecFIGS 0x4F91E4 joins both branches at the cache clear. ARTIST
+        // emits the same stores at 0x824D8938, 0x824D8984, 0x824D89A8 and 0x824D8AC4.
         mCachedHandleDisconnectEvent.macReason[0] = 0;
-        mCachedHandleDisconnectEvent.meLastError  = 0;
-        mbCachedDisconnectEventToHandle           = false;
-        meSubState                                = E_SUBSTATE_DISCONNECTED;
+        mCachedHandleDisconnectEvent.meLastError = 0;
+        mbCachedDisconnectEventToHandle = false;
     }
 
     // MERGE NOTE: this anonymous-namespace block is the SUBSET of

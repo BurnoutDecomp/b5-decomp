@@ -398,16 +398,16 @@ void CrashNavDriverDetails::Update()
 // data-owning components, and fire the two profile queries.
 bool CrashNavDriverDetails::UpdateInitSetup()
 {
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
+    s32 liEventId;
+    bool lbReturnValue = false;
+
     CGS_ASSERT_AT(mpGuiCache == 0, "NULL == mpGuiCache", CGS_ARTIST_FILE, 394);   // cpp:394
 
-    bool lbGotCache = false;
-
-
-    const CgsModule::Event* lpEvent;
-    s32 liSize;
-    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+    for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
          lpEvent != 0;
-         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
     {
         if (liEventId != KI_EVENT_GUI_CACHE)
             continue;
@@ -416,24 +416,24 @@ bool CrashNavDriverDetails::UpdateInitSetup()
         CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0,
                    "NULL != lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 404);      // cpp:404
 
-        lbGotCache = true;
         mpGuiCache = lpCacheEvent->mpCachePointer;
 
-        GuiEventStatsRequest lStatsRequest;
-        mpStateInterface->OutputGuiEvent(lStatsRequest);
+        GuiEventStatsRequest lDataRequest;
+        mpStateInterface->OutputGuiEvent(lDataRequest);
 
-        GuiEventRankProgressRequest lRankRequest;
-        mpStateInterface->OutputGuiEvent(lRankRequest);
+        GuiEventRankProgressRequest lRankRequestEvent;
+        mpStateInterface->OutputGuiEvent(lRankRequestEvent);
 
         // The two component-side latches (each carries its own assert on the console --
         // BrnLicenseComponent.h:366 and BrnPhotoBoothComponent.h:262).
         mLicenseComponent.SetCachePointer(mpGuiCache);
         mPhotoBoothComponent.SetCachePointer(mpGuiCache);
+        lbReturnValue = true;
         break;
     }
 
     CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 428);   // cpp:428
-    return lbGotCache;
+    return lbReturnValue;
 }
 
 // ----------------------------------------------------- UpdateSetupLicense @0x824C1C58
@@ -736,7 +736,6 @@ bool CrashNavDriverDetails::UpdatePermanent()
             const GuiEventProfilePointer* lpProfileEvent =
                 reinterpret_cast<const GuiEventProfilePointer*>(lpEvent);
             mLicenseComponent.SetProfilePointer(lpProfileEvent->mpProfile);
-            CGS_ASSERT(lpProfileEvent->mpProfile != 0, "NULL != lpProfile");   // PhotoBooth h:280
             mPhotoBoothComponent.SetProfilePointer(lpProfileEvent->mpProfile);
             break;
         }

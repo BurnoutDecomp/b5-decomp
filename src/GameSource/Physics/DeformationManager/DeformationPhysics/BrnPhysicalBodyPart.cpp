@@ -1237,10 +1237,13 @@ namespace Deformation
     // =========================================================================================
     void PhysicalBodyPart::UpdateBoundingBox()
     {
-        Vector3 lMin, lMax;
-        CalculateBoundingBoxExtents(lMin, lMax);
-        const __vector4 lHalf = __vmulfp(__vsubfp(lMax.mV, lMin.mV), XMVectorReplicate(0.5f));
-        mBoundingBoxHalfDimensions.mV = __vmaxfp(lHalf, KV_MIN_BBOX_HALF_SIZE.mV);
+        Vector3 lBoundingBoxMin;
+        Vector3 lBoundingBoxMax;
+        CalculateBoundingBoxExtents(lBoundingBoxMin, lBoundingBoxMax);
+        mBoundingBoxHalfDimensions =
+            (lBoundingBoxMax - lBoundingBoxMin) * rw::math::vpu::GetVecFloat_Half();
+        mBoundingBoxHalfDimensions =
+            rw::math::vpu::Max(mBoundingBoxHalfDimensions, Vector3(KV_MIN_BBOX_HALF_SIZE.mV));
     }
 
     // =========================================================================================

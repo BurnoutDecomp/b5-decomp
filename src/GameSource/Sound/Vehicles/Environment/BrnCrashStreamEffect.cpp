@@ -120,7 +120,7 @@ bool CrashStreamEffect::Prepare(CgsSound::Logic::State* lpState)
     case E_PREPARE_STATE_CONSTRUCT_VOICE:
         mePrepareState = E_PREPARE_STATE_CONSTRUCT_VOICE;
         CgsSound::Logic::EffectBase::Prepare(lpState);
-        mSubmix.Construct(GetLogicModule(), mpLogicModule->GetUniqueId(),
+        mSubmix.Construct(GetLogicModule(),
                           static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue()),
                           static_cast<u32>(CgsSound::Playback::Name("SubmixVoiceSpec").GetValue()));
         // fall through

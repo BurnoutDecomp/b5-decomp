@@ -880,16 +880,17 @@ namespace Vehicle
     // windows bind to the same four maWheels slots the original uses at +0x130/+0x210/+0x2F0/+0x3D0.
     void DebugComponent::InitWindows()
     {
-        RegisterVariable(&mbRenderFrontWheelsGripCurves, "Front wheel grip curves");
-        RegisterVariable(&mbRenderRearWheelsGripCurves, "Rear wheel grip curves");
+        const char* lpacFrontWheels = "Front wheel grip curves";
+        const char* lpacRearWheels = "Rear wheel grip curves";
+        RegisterVariable(&mbRenderFrontWheelsGripCurves, lpacFrontWheels);
+        RegisterVariable(&mbRenderRearWheelsGripCurves, lpacRearWheels);
 
-        SimpleVehiclePhysics& lrSimplePhysics = *mpRaceCarPhysics;
-        mFrontWheelsGripCurveWindow.Prepare(lrSimplePhysics.GetWheel(eFrontLeftWheel),
-                                            lrSimplePhysics.GetWheel(eFrontRightWheel),
-                                            "Front wheel grip curves");
-        mRearWheelsGripCurveWindow.Prepare(lrSimplePhysics.GetWheel(eRearLeftWheel),
-                                           lrSimplePhysics.GetWheel(eRearRightWheel),
-                                           "Rear wheel grip curves");
+        mFrontWheelsGripCurveWindow.Prepare(mpRaceCarPhysics->SimpleVehiclePhysics::GetWheel(eFrontLeftWheel),
+                                            mpRaceCarPhysics->SimpleVehiclePhysics::GetWheel(eFrontRightWheel),
+                                            lpacFrontWheels);
+        mRearWheelsGripCurveWindow.Prepare(mpRaceCarPhysics->SimpleVehiclePhysics::GetWheel(eRearLeftWheel),
+                                           mpRaceCarPhysics->SimpleVehiclePhysics::GetWheel(eRearRightWheel),
+                                           lpacRearWheels);
     }
 
     // BrnPhysics::Vehicle::DebugComponent::SetLastWallTriangle

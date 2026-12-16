@@ -173,7 +173,13 @@ namespace BrnGui
         bool IsHiding()  const { return mbHiding; }
 
         // @0x824B31E8 (DWARF h:364) -- latch the GUI cache the component streams through.
-        void SetCachePointer(GuiCache* lpGuiCache);
+        void SetCachePointer(GuiCache* lpGuiCache)
+        {
+            CGS_ASSERT_AT(lpGuiCache != 0, "NULL != lpGuiCache",
+                "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.h",
+                366 /* ARTIST 0x824CF160 */);
+            mpGuiCache = lpGuiCache;
+        }
 
         // @0x824B3248 (DWARF h:382) -- latch the player profile and, when it changes, refresh
         // the licence-issued date field from the profile's date, formatted for the language.

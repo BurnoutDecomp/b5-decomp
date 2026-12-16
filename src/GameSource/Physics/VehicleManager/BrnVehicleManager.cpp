@@ -4653,14 +4653,13 @@ namespace Vehicle
 
     void VehicleManager::UpdateCrashes(f32 lfSimTimerTimeStep)
     {
-        for (s32 liIndex = mUsedRaceCarCrashesList.GetFirstNonZeroBit();          // 0x825EA66C..0x825EA6C4
-             liIndex >= 0;
-             liIndex = mUsedRaceCarCrashesList.GetNextNonZeroBit(liIndex))         // 0x825EA788..0x825EA958
+        for (s32 liIndex = mUsedRaceCarCrashesList.GetFirstNonZeroBit();
+             liIndex > CgsContainers::BitArray<32>::KI_INVALID_BITINDEX;
+             liIndex = mUsedRaceCarCrashesList.GetNextNonZeroBit(liIndex))
         {
-            RaceCarCrashData& lrCrash = maRaceCarCrashes[liIndex];                 // 0x825EA724 (stride 12, +43808)
-
-            lrCrash.mfTimeSinceImpact += lfSimTimerTimeStep;                       // 0x825EA740 fadds ; stfs
-            if (lrCrash.mfTimeSinceImpact > KF_RACE_CAR_CRASH_DATA_LIFETIME)       // 0x825EA748 fcmpu ; ble
+            maRaceCarCrashes[liIndex].mfTimeSinceImpact =
+                lfSimTimerTimeStep + maRaceCarCrashes[liIndex].mfTimeSinceImpact;
+            if (maRaceCarCrashes[liIndex].mfTimeSinceImpact > KF_RACE_CAR_CRASH_DATA_LIFETIME)
             {
                 mUsedRaceCarCrashesList.UnSetBit(static_cast<u32>(liIndex));       // 0x825EA770..0x825EA784 andc ; stdx
             }

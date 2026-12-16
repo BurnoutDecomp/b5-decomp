@@ -25,7 +25,7 @@ struct StaticSoundMapZone
     const rw::math::fpu::Vector4Template<float>& GetPackedMinAndMax() const { return mPackedMinAndMax; }
     u16 GetZone() const { return mu16Zone; }
     void SetPackedMinAndMax(const rw::math::fpu::Vector4Template<float>& lrBounds);
-    bool IsPrepared() const { return mHandle.mpResourceMemory != 0; }
+    bool IsPrepared() const;
     bool HasPackedMinAndMax() const { return mbPackedMinAndMax; }
 
 private:

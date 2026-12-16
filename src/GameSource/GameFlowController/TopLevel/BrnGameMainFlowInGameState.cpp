@@ -6,9 +6,8 @@
 // ARTIST823AACF8: use the controller embedded in the live main-game object.
 void MainGameFlowStateInGame::OnEnter()
 {
-    BrnGame::BrnGameModule* const lpGameModule = gpBurnoutGame;
-    lpGameModule->GetMainFlowStateMachine().SetInGameState(true);
-    lpGameModule->RequestGuiFsmStage(5);
+    gpBurnoutGame->GetMainFlowStateMachine().SetInGameState(true);
+    gpBurnoutGame->RequestGuiFsmStage(5);
 }
 
 // ARTIST823AAD28.

@@ -123,8 +123,8 @@ public:
     // body is the five-float clear ApplySlomoAndShake emits at 0x8224FA30..0x8224FA44.
     void Construct()
     {
-        mImpactEffect.SetImpactFactor(0.0f);
         mImpactEffect.GetCameraShake().Construct();
+        mImpactEffect.SetImpactFactor(0.0f);
     }
 
     // Register and advance the impact shake for one frame. @0x82243720.

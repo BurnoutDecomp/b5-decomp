@@ -10,8 +10,7 @@
 // Reconstructed store-for-store from BURNOUT_X360_ARTIST.XEX:
 //   BridgeReplayToGui   0x823E7210
 //
-// The GUI event sink is the shared BrnGame::PushGuiEvent, which queues the whole record at
-// offset 0 with sizeof(T) as its size -- what the console publisher does. The replay OUTPUT
+// The GUI module queues the whole record at offset 0 with sizeof(T) as its size. The replay OUTPUT
 // buffer (BrnReplays::ReplayIO::OutputBuffer_PreSim) + its StatusInterface and GUI event
 // queue are the committed types. See GameBridgeReplayToX.h for details.
 //
@@ -21,8 +20,6 @@
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeReplayToX.cpp"
 #include "GameSource/Game/BrnGameModule.hpp"
 #include "GameSource/Game/GameBridgeReplayToX.h"
-
-#include "GameSource/Game/GameBridgeGameStateToX.h"    // BrnGame::PushGuiEvent (the shared GUI event push)
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"     // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -58,15 +55,13 @@ namespace BrnGame
         // (BrnReplays::ReplayIO::StatusInterface::operator=), then queue the whole record.
         BrnGui::GuiReplayStatusEvent lEvent;
         lEvent.mInterface = *lpStatusInterface;
-        PushGuiEvent(lEvent, lpGuiInput);
+        mGuiModule.AddGuiEvent(lEvent, lpGuiInput);
 
         // ---- (2) replay GUI event queue -> GUI input event queue -------------------
         // The replay output buffer's small (4096) GUI event queue is bulk-appended into
         // the GUI input buffer's large (32768) inbound queue
         // (VariableEventQueue<32768,16>::Append<4096,16>).
-        const BrnReplays::ReplayIO::OutputBuffer_PreSim::GuiEventQueue* lpReplayGuiQueue =
-            lpReplayOutput->GetGuiEventQueue();
-        lpGuiInput->GetGuiEvents()->Append(*lpReplayGuiQueue);
+        lpGuiInput->GetGuiEvents()->AppendGuiQueue(*lpReplayOutput->GetGuiEventQueue());
     }
 }
 

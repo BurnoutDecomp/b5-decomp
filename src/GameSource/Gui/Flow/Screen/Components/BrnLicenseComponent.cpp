@@ -926,18 +926,6 @@ namespace BrnGui
     }
 
     // ================================================================================
-    // @0x824B31E8 (BrnLicenseComponent.h:366 owns the assert line)
-    // ================================================================================
-    void LicenseComponent::SetCachePointer(GuiCache* lpGuiCache)
-    {
-        CGS_ASSERT_AT(lpGuiCache != 0,
-            "NULL != lpGuiCache",
-                "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.h", 366 /* ARTIST 0x824B3214 */);   // h:366
-
-        mpGuiCache = lpGuiCache;
-    }
-
-    // ================================================================================
     // @0x824B3248 (BrnLicenseComponent.h:384 owns the assert line) -- only rebuild the date
     // field when the profile actually changes.
     // ================================================================================

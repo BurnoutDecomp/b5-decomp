@@ -713,7 +713,11 @@ namespace BrnGui
         {
             "$PAINT_GLOSS", "$PAINT_METALLIC", "$PAINT_PEARLESCENT",
         };
-        u64 lPaintFinishIds[KI_NUM_PAINT_FINISHES] = { 0, 1, 2 };
+        // DecFIGS 0x4E049C initializes these slots from last to first.
+        u64 lPaintFinishIds[KI_NUM_PAINT_FINISHES];
+        lPaintFinishIds[2] = 2;
+        lPaintFinishIds[1] = 1;
+        lPaintFinishIds[0] = 0;
 
         if (!mbDisableCarModifyInteraction)
         {
@@ -737,9 +741,7 @@ namespace BrnGui
             }
         }
 
-        // GetWorldDataController is header-inline and carries the BrnGuiCache.h:2324 assert itself (ARTIST 0x824C86D0).
-        mManufacturerLogo.Set(GetGuiCache()->GetWorldDataController()->GetVehicleList(),
-                              mCurrentSetupInfo.mCarId);
+        SetManufacturerLogo(mCurrentSetupInfo.mCarId);
 
         GuiPlayerCarColourRequest lPlayerEvent;
         lPlayerEvent.mCarId = mCurrentSetupInfo.mCarId;

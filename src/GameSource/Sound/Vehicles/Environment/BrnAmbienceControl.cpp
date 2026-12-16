@@ -10,6 +10,8 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsEnvironment.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsMicrophone.h"
+#include "GameShared/GameClasses/System/Resource/CgsBinaryFileResource.h"
+#include "GameShared/GameClasses/System/Resource/CgsSmallResource.h"
 #include "SharedClasses/Trigger/BrnGenericRegion.h"
 
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
@@ -181,14 +183,13 @@ bool AmbienceControl::Attach()
         return false;
 
     mMap2dResource = GetAsset(KPC_AMBIENCE_MAP_FILE, KPC_AMBIENCE_MAP_ASSET);
-    CGS_ASSERT_AT(mMap2dResource.mpResourceMemory != 0, "mMap2dResource.GetResource() != 0", BRN_AMBIENCEEFFECT_CPP_FILE, 271);
-    const u8* lpMemoryResource = *reinterpret_cast<u8* const*>(mMap2dResource.mpResourceMemory);
-    CGS_ASSERT_AT(lpMemoryResource != 0,
+    CGS_ASSERT_AT(mMap2dResource.GetResource() != 0, "mMap2dResource.GetResource() != 0", BRN_AMBIENCEEFFECT_CPP_FILE, 271);
+    CGS_ASSERT_AT(mMap2dResource.GetResource()->GetMemoryResource() != 0,
                "mMap2dResource.GetResource()->GetMemoryResource() != 0", BRN_AMBIENCEEFFECT_CPP_FILE, 272);
 
-    const void* lpMapBlob =
-        lpMemoryResource + *reinterpret_cast<const u32*>(lpMemoryResource + 4);  // serialised ambiences.dat header
-    mMap2d.Construct(lpMapBlob, KV_AMBIENCE_MAP_WORLD_ORIGIN, KV_AMBIENCE_MAP_WORLD_SIZE);
+    const CgsResource::BinaryFileResource* lpBinaryFile = static_cast<const CgsResource::BinaryFileResource*>(
+        mMap2dResource.GetResource()->GetMemoryResource());
+    mMap2d.Construct(lpBinaryFile->GetData(), KV_AMBIENCE_MAP_WORLD_ORIGIN, KV_AMBIENCE_MAP_WORLD_SIZE);
 
     mRegion.Flush(KU8_INVALID_REGION);
     mfTimeSinceUpdate = KF_AMBIENCE_UPDATE_TIME;

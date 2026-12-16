@@ -501,32 +501,34 @@ void AIPhysicsControl::PlayPassBy( f32 afRelativeVelocityMagnitude, bool abNearM
 // ---------------------------------------------------------------------------
 void AIPhysicsControl::Notify( const CgsSound::Io::MessageHeader* apkMessage )
 {
-    const s32 liEventId = apkMessage->GetEventId();
-    if ( liEventId == BrnSound::E_SOUNDMESSAGE_RACE_CAR_IS_ACTIVE )
+    switch ( apkMessage->GetEventId() )
+    {
+    case BrnSound::E_SOUNDMESSAGE_RACE_CAR_IS_ACTIVE:
     {
         const CgsSound::Io::Message<BrnSound::RaceCarIsNowActive>* lpMessage =
             static_cast<const CgsSound::Io::Message<BrnSound::RaceCarIsNowActive>*>( apkMessage );
-        Attrib::Gen::burnoutcarasset lCarAsset( lpMessage->mData.mAttribKey, 0 );
-        Attrib::RefSpec* lpHandlingSpec = lCarAsset.GetPhysicsVehicleHandlingRefSpec();
+        Attrib::Gen::burnoutcarasset lBurnoutcarasset( lpMessage->mData.mAttribKey, 0 );
+        // ARTIST 0x8269A668..0x8269A680 passes the collection from the generated
+        // reference accessor to the handling constructor, whose API takes Collection*.
         Attrib::Gen::physicsvehiclehandling lHandling(
-            lpHandlingSpec ? const_cast<Attrib::Collection*>( lpHandlingSpec->GetCollection() ) : 0, 0 );
+            const_cast<Attrib::Collection*>( lBurnoutcarasset.PhysicsVehicleHandlingAsset().GetCollection() ), 0 );
         Attrib::Gen::physicsvehicleengineattribs lEngineAttribs(
             const_cast<Attrib::Collection*>( lHandling.PhysicsVehicleEngineAttribs().GetCollection() ), 0 );
 
-        BrnPhysics::Vehicle::VehicleAttribs::EngineAttribs lAttribs;
-        lAttribs.Construct();
-        lAttribs.InitializeFromAttribs( lEngineAttribs );
-        mPhysicsEngine.Prepare( &lAttribs );
+        BrnPhysics::Vehicle::VehicleAttribs::EngineAttribs lEngineAttributes;
+        lEngineAttributes.Construct();
+        lEngineAttributes.InitializeFromAttribs( lEngineAttribs );
+        mPhysicsEngine.Prepare( &lEngineAttributes );
         mPhysicsEngine.Reset( Splat( 0.0f ) );
-
-        // [DIAG] NOT IN THE X360 BINARY -- BRN_AI_SOUND_DIAG
-
+        break;
     }
-    else if ( liEventId == BrnSound::E_SOUNDMESSAGE_ENABLE_OCCLUSION )
+    case BrnSound::E_SOUNDMESSAGE_ENABLE_OCCLUSION:
     {
-        const CgsSound::Io::Message<EnableOcclusionData>* lpMessage =
-            static_cast<const CgsSound::Io::Message<EnableOcclusionData>*>( apkMessage );
-        mbEnableOcclusion = lpMessage->mData.mbEnable;
+        const CgsSound::Io::Message<bool>* lpMessage =
+            static_cast<const CgsSound::Io::Message<bool>*>( apkMessage );
+        mbEnableOcclusion = lpMessage->mData;
+        break;
+    }
     }
 }
 

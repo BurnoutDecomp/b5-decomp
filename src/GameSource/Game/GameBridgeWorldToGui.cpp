@@ -929,34 +929,30 @@ void BrnGameModule::BridgeWorldTrafficAndPropDataToGui(
 // (and its Clear), exactly as the tree's other readers of this queue do.
 // ============================================================================
 void BrnGameModule::BridgeWorldImpactInformationToGui(
-        CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInputBuffer,
-        const BrnWorldIO::UpdateOutputBuffer* lpWorldOutputBuffer)
+        CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput,
+        const BrnWorldIO::UpdateOutputBuffer* lpWorldOutput)
 {
     const BrnWorldIO::UpdateOutputBuffer::GameEventQueue* lpGameEventQueue =
-        lpWorldOutputBuffer->GetGameEventQueue();
+        lpWorldOutput->GetGameEventQueue();
 
     const CgsModule::Event* lpEvent;
-    s32                     liSize  = 0;
-    s32                     liType  = lpGameEventQueue->GetFirstEvent(&lpEvent, &liSize);
+    s32 liEventSize;
+    s32 liEventId = lpGameEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
     while (lpEvent != 0)
     {
-        if (liType == 31)   // BrnGameState::GameStateModuleIO::E_EVENT_VEHICLE_IMPACT
+        if (liEventId == BrnGameState::GameStateModuleIO::E_EVENT_VEHICLE_IMPACT)
         {
-            const s32* lpiWords = reinterpret_cast<const s32*>(lpEvent);
-            BrnGui::GuiImpactEvent lImpact;
-            lImpact.meImpactType                 = static_cast<BrnPhysics::Vehicle::EImpactType>(lpiWords[0]);
-            lImpact.meAggressorActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(lpiWords[1]);
-            lImpact.meVictimActiveRaceCarIndex    = static_cast<EActiveRaceCarIndex>(lpiWords[2]);
-            // (direct queue push -- AddGuiEvent<GuiImpactEvent> folds to AddEvent(&event, 365, 12);
-            // the 206 post above documents the convention)
-            CGS_ASSERT(lpGuiInputBuffer != 0, "Input hasn't been locked for write");   // CgsGuiModule.h:286
-            lpGuiInputBuffer->GetGuiEvents()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lImpact),
-                lImpact.GetEventType(),
-                static_cast<s32>(sizeof(lImpact)));
+            // ARTIST 0x823E6AC8..0x823E6AE8 copies the typed impact payload.
+            const BrnGameState::GameStateModuleIO::VehicleImpactEvent* lpImpactEvent =
+                static_cast<const BrnGameState::GameStateModuleIO::VehicleImpactEvent*>(lpEvent);
+            BrnGui::GuiImpactEvent lGuiEvent;
+            lGuiEvent.meAggressorActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(lpImpactEvent->meAggressorActiveRaceCarIndex);
+            lGuiEvent.meVictimActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(lpImpactEvent->meVictimActiveRaceCarIndex);
+            lGuiEvent.meImpactType = static_cast<BrnPhysics::Vehicle::EImpactType>(lpImpactEvent->meImpactType);
+            mGuiModule.AddGuiEvent(lGuiEvent, lpGuiInput);
         }
-        liType = lpGameEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+        liEventId = lpGameEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
 }
 

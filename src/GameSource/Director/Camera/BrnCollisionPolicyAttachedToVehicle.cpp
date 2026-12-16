@@ -424,19 +424,19 @@ void CollisionPolicyAttachedToVehicle::ResolveCollisions(const CollisionPolicySh
 //   0x8220E51C  new > mfMaxRadius: camera += lVehicleToCamera * ((mfMaxRadius - new) / new)   fsubs, fdivs, then
 //               vmaddfp over the four lanes (0x8220E53C) -- the eye goes back to mfMaxRadius along the same ray
 // ----------------------------------------------------------------------------
-void CollisionPolicyAttachedToVehicle::UpdateRadius(Camera& lrCamera, f32 lfOldRadius, f32 lfNewRadius,
-                                                    Vector3 lVehicleToCamera)
+void CollisionPolicyAttachedToVehicle::UpdateRadius(Camera& lCamera, f32 lfOriginalDistance, f32 lfAdjustedDistance,
+                                                    Vector3 lCarToAdjustedCamera)
 {
-    if (lfOldRadius > lfNewRadius + KF_RADIUS_TOLERANCE && mfMaxRadius > lfNewRadius)
-        mfMaxRadius = lfNewRadius;
+    const f32 lfAllPurposeEpsilon = KF_RADIUS_TOLERANCE;
+    const f32 kfRelaxRate = KF_RADIUS_EASE;
+    if (lfOriginalDistance > lfAdjustedDistance + lfAllPurposeEpsilon && mfMaxRadius > lfAdjustedDistance)
+        mfMaxRadius = lfAdjustedDistance;
     else
-        mfMaxRadius = Utils::ConsoleVpu::MultiplyAdd(lfOldRadius - mfMaxRadius, KF_RADIUS_EASE, mfMaxRadius);
+        mfMaxRadius += (lfOriginalDistance - mfMaxRadius) * kfRelaxRate;
 
-    if (lfNewRadius > mfMaxRadius)
-    {
-        const f32 lfScale = (mfMaxRadius - lfNewRadius) / lfNewRadius;
-        lrCamera.mTransform.wAxis = Utils::ConsoleVpu::MultiplyAdd(lVehicleToCamera, lfScale, lrCamera.mTransform.wAxis);
-    }
+    if (lfAdjustedDistance > mfMaxRadius)
+        lCamera.mTransform.GetW() += lCarToAdjustedCamera
+            * rw::math::vpu::VecFloat((mfMaxRadius - lfAdjustedDistance) / lfAdjustedDistance);
 }
 
 // ----------------------------------------------------------------------------

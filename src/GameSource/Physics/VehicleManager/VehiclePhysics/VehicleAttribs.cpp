@@ -817,8 +817,8 @@ void VehicleAttribs::SetupAttribs(Attrib::Gen::physicsvehiclehandling lPhysicsHa
 //
 // CORRECTED with the layout de-fork. The whole function is five stores, and the asm names its
 // destinations by absolute offset:
-//     [this+0x110].x = 0.0f              (flt_82001CC0)
 //     [this+0x1B0].x = flt_8205820C
+//     [this+0x110].x = 0.0f              (flt_82001CC0)
 //     PrepareFrontTireForDonutAI(this+0x2D0)
 //     PrepareRearTireForDonutAI (this+0x310)
 //     [this+0x70].x  = flt_8205820C      (the SAME register, one lfs, two stores)
@@ -834,13 +834,13 @@ void VehicleAttribs::SetupAttribs(Attrib::Gen::physicsvehiclehandling lPhysicsHa
 // Source form: DWARF VehicleAttribs.cpp:862..870 lists VecFloat::VecFloat before each setter and
 // the setters' Vector4::SetX (vector4_type_inline.h:95); ARTIST builds each argument as a stack
 // temporary from an .rdata literal (lfs flt_82001CC0 / flt_8205820C, stfs, lvlx 0x825F62B8..),
-// i.e. literal arguments, not a named constant bound by reference. STUCK on the unity: ARTIST keeps
+// i.e. literal arguments. ARTIST keeps
 // `this` in r7 and 700.0 in f10 across the two Prepare*TireForDonutAI calls, which only a same-TU
 // callee (Wheel.cpp, BrnPhysicsUnity2 member 16) allows.
 void VehicleAttribs::SetupAttribsForDonutAI()
 {
-    mDriftAttribs.SetMinSpeedForDrift(0.0f);     // [this+0x110].x, flt_82001CC0
-    mEngineAttribs.SetMaxTorque(700.0f);         // [this+0x1B0].x, flt_8205820C
+    mEngineAttribs.SetMaxTorque(700.0f);         // 0x825F62EC, [this+0x1B0].x, flt_8205820C
+    mDriftAttribs.SetMinSpeedForDrift(0.0f);      // 0x825F62F8, [this+0x110].x, flt_82001CC0
     mFrontTireAttribs.PrepareFrontTireForDonutAI();        // this+0x2D0
     mRearTireAttribs.PrepareRearTireForDonutAI();          // this+0x310
     mBaseAttribs.SetMass(700.0f);                // [this+0x70].x

@@ -124,17 +124,6 @@ namespace BrnGui
         };
     }
 
-    // @ 0x824B3490 -- latch the GUI cache pointer the component drives its resource
-    // load/unload through (asserts non-NULL). stw r31,0x404(this) => mpGuiCache.
-    void PhotoBoothComponent::SetCachePointer(GuiCache* lpGuiCache)
-    {
-        CGS_ASSERT_AT(lpGuiCache != 0,
-            "NULL != lpGuiCache",
-                "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnPhotoBoothComponent.h", 262 /* ARTIST 0x824B34BC */);
-
-        mpGuiCache = lpGuiCache;
-    }
-
     // @ 0x824B34F0 -- ask the GUI cache to load the component's single photo resource,
     // latch the result in mbResourceLoaded, and return it.
     bool PhotoBoothComponent::EnsureResourcesAreLoaded()

@@ -120,10 +120,12 @@ void BehaviourAftertouchCam::Parameters::Construct()
 
     mShakeParams.Construct();                 // console +0x08 .. +0x14
 
-    mLagParams.mfXResponse = 1.0f;            // console +0x1C
-    mLagParams.mfYResponse = 1.0f;            // console +0x20
-    mLagParams.mfZResponse = 1.0f;            // console +0x24
-    mLagParams.mfSmoothing = 0.5f;            // console +0x28
+    mLagParams.Construct();                  // 0x821FA24C..0x821FA260
+
+    // ARTIST 0x821FA264..0x821FA26C seeds the three time tunables together.
+    mfTimeToRivalImpactUncertaintyPadding = 1.0f;
+    mfTimingSimilarityThreshold = 0.5f;
+    mfTimeBetweenDecisions = 1.0f;
 
     mfMinDistance                 = 4.0f;
     mfMinHeight                   = 1.75f;
@@ -134,11 +136,8 @@ void BehaviourAftertouchCam::Parameters::Construct()
 
     // The rival-selection words come before the blend factors: ARTIST loads 91.67 (0x82004F60) and
     // 10.0 (0x82004A20) between FOV's 90.0 and the 0.01 blend factor (0x821FA2B8..0x821FA2CC).
-    mfTimeToRivalImpactUncertaintyPadding     = 1.0f;
     mfMaximumDistanceForConsiderationOfRivals = 91.666664f;
-    mfTimingSimilarityThreshold               = 0.5f;
     mfDistanceSimilarityThreshold             = 10.0f;
-    mfTimeBetweenDecisions                    = 1.0f;
 
     mfBlendFactorBlendFactor      = 0.01f;
     mfMinimumBlendFactor          = 0.001f;

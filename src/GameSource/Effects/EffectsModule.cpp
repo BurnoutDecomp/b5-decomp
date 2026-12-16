@@ -861,23 +861,38 @@ void EffectsModule::PushSparkParams()
 //   BODIED 2026-09-24 (FX-CRASHVFX): it used to announce itself because UpdateParams had
 //   no body; the attrib class it builds is Attrib::Gen::nativeparticleparams (new header).
 // =============================================================================
+// DecFIGS EffectsModule.cpp:581 and ARTIST's stack table at 0x82290538..0x82290610.
+struct KeyToEnum
+{
+    BrnParticle::Native::ENativeParticleType mID;
+    const char* mKey;
+};
+
 void EffectsModule::LoadNativeParticleParams()
 {
-    struct NativeParticleParamEntry { u32 muArrayIndex; const char* lpcCollectionKey; };
-    static const NativeParticleParamEntry KAA_NATIVE_PARTICLE_PARAMS[12] =
+    using namespace BrnParticle::Native;
+    const KeyToEnum laNativeSimple[12] =
     {
-        {  1, "504146" }, {  2, "504147" }, {  3, "554556" }, {  4, "554558" },
-        {  5, "554557" }, {  6, "554559" }, {  7, "561481" }, {  8, "561868" },
-        {  9, "561870" }, { 10, "561869" }, { 11, "561872" }, { 12, "561871" },
+        { eParticleArray_ImpactSmoke,      "504146" },
+        { eParticleArray_CrashImpactDust,  "504147" },
+        { eParticleArray_SkidSmokeNormal,  "554556" },
+        { eParticleArray_SkidSmokeGravel,  "554558" },
+        { eParticleArray_SkidSmokeDirt,    "554557" },
+        { eParticleArray_SkidSmokeSand,    "554559" },
+        { eParticleArray_SkidSmokeGrass,   "561481" },
+        { eParticleArray_SkidSmokeNormal2, "561868" },
+        { eParticleArray_SkidSmokeGravel2, "561870" },
+        { eParticleArray_SkidSmokeDirt2,   "561869" },
+        { eParticleArray_SkidSmokeSand2,   "561872" },
+        { eParticleArray_SkidSmokeGrass2,  "561871" },
     };
 
-    for (u32 luEntry = 0; luEntry < 12u; ++luEntry)
+    for (s32 lnCount = 0; lnCount < 12; ++lnCount)
     {
-        const NativeParticleParamEntry& lrEntry = KAA_NATIVE_PARTICLE_PARAMS[luEntry];
-        const Attrib::Gen::nativeparticleparams lParams(Attrib::StringToKey(lrEntry.lpcCollectionKey), 0);
-        mParticleModule.maSimpleParticles[lrEntry.muArrayIndex].UpdateParams(lParams);
+        const Attribute::Key lAssetKey = Attrib::StringToKey(laNativeSimple[lnCount].mKey);
+        const Attrib::Gen::nativeparticleparams lParams(lAssetKey, 0);
+        mParticleModule.maSimpleParticles[laNativeSimple[lnCount].mID].UpdateParams(lParams);
     }
-
 }
 
 // =============================================================================
@@ -1761,7 +1776,8 @@ void EffectsModule::HandleConvoySlipStream(f32 lfBlend, const rw::math::vpu::Mat
     CGS_ASSERT_AT(lpEffect != 0, "Lion Effect is NULL when it shouldn't be (SlipStream Effect)", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2845);
 
     lpEffect->mTransform = lrTransform;
-    const f32 lfClampedBlend = rw::math::fpu::Min(lfBlend, 1.0f);   // fsel(blend - 1, 1, blend) 0x822927AC..0x822927C8
+    // ARTIST clamps as a scalar, then broadcasts it into a VecFloat at 0x822927C8..0x822927E8.
+    const rw::math::vpu::VecFloat lfClampedBlend(rw::math::fpu::Min(lfBlend, 1.0f));
     lpEffect->muFlags |= BrnParticle::LionEffect::EPPE_FLAG_CHANGED;
     lpEffect->mfStateBlendFactor = lfClampedBlend;
 }
@@ -2150,14 +2166,12 @@ void EffectsModule::ProcessCarContactQueues(const EffectsModuleParams& lrParams,
                                             const BrnDirector::Camera::Camera* lpCamera)
 {
 
-    const BrnReplays::BaseSerialiser::EMode leReplayMode = mEffectsSerialiser.GetMode();
+    // ARTIST evaluates the mode once at 0x8229B820..0x8229B844 and preserves the
+    // result across the queue lookups (0x8229B860 and 0x8229B8C4).
     const bool lbForceRaceCarPass =
-        (leReplayMode == BrnReplays::BaseSerialiser::E_MODE_PLAYING_PREPARING
-      || leReplayMode == BrnReplays::BaseSerialiser::E_MODE_PLAYING
-      || leReplayMode == BrnReplays::BaseSerialiser::E_MODE_PLAYING_STALLED);
+        mEffectsSerialiser.IsPlaying();
 
-    const bool lbHasSpyData = (lpContactSpy != 0 && lpContactSpy->IsValid());
-    if (!lbHasSpyData && !lbForceRaceCarPass)
+    if (!lpContactSpy->IsValid() && !lbForceRaceCarPass)
         return;
 
     const BrnPhysics::ContactSpy::ContactSpyData::RaceCarContactQueue*         lpRaceCar  = 0;
@@ -3776,12 +3790,17 @@ bool EffectsModule::JunkyardVfxReadLine(const char* label, char* output, s32 cap
             ++*cursor;
         if (**cursor == '\0')
             return false;
-        if (_strnicmp(label, *cursor, labelLength) == 0)
+        if (_strnicmp(*cursor, label, labelLength) == 0)
             break;
         if ((*cursor)[0] != '/' || (*cursor)[1] != '/')
             return false;
-        while (**cursor != '\n' && **cursor != '\r' && **cursor != '\0')
+        // ARTIST skips a // comment through the first newline, or returns at EOF.
+        while (**cursor != '\n' && **cursor != '\r')
+        {
             ++*cursor;
+            if (**cursor == '\0')
+                return false;
+        }
     }
     *cursor += labelLength;
     while (**cursor == ' ')
@@ -3796,13 +3815,12 @@ bool EffectsModule::JunkyardVfxReadLine(const char* label, char* output, s32 cap
         return false;
     }
     do { ++*cursor; } while (**cursor == ' ');
-    char* out = output;
-    u32 length = 0;
-    do
+    char* lpcCopyChar = output;
+    while (**cursor != ' ')
     {
         if (**cursor == '\0' || **cursor == '\n' || **cursor == '\r')
             break;
-        if (length >= static_cast<u32>(capacity - 1))
+        if (static_cast<u32>(lpcCopyChar - output) >= static_cast<u32>(capacity - 1))
         {
             output[capacity - 1] = '\0';
             CgsDev::Assert::BeginAssert();
@@ -3812,10 +3830,11 @@ bool EffectsModule::JunkyardVfxReadLine(const char* label, char* output, s32 cap
             CgsDev::Assert::EndAssert();
             return false;
         }
-        ++length;
-        *out++ = *(*cursor)++;
-    } while (**cursor != ' ');
-    if (out == output)
+        *lpcCopyChar = **cursor;
+        ++lpcCopyChar;
+        ++*cursor;
+    }
+    if (lpcCopyChar == output)
     {
         CgsDev::Assert::BeginAssert();
         CgsDev::StrStream stream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
@@ -3824,29 +3843,34 @@ bool EffectsModule::JunkyardVfxReadLine(const char* label, char* output, s32 cap
         CgsDev::Assert::EndAssert();
         return false;
     }
-    *out = '\0';
+    *lpcCopyChar = '\0';
     return true;
 }
 
-f32 EffectsModule::JunkyardVfxStringToFloat(const char* text)
+f32 EffectsModule::JunkyardVfxStringToFloat(const char* lpacString)
 {
-    f32 sign = 1.0f;
-    if (*text == '-') { ++text; sign = -1.0f; }
-    f32 result = 0.0f;
-    while (*text >= '0' && *text <= '9')
-        result = result * 10.0f + static_cast<f32>(*text++ - '0');
-    if (*text == '.')
+    const char* lpcChar = lpacString;
+    f32 lfSign = 1.0f;
+    if (*lpcChar == '-')
     {
-        ++text;
-        f32 factor = 0.1f;
-        while (*text >= '0' && *text <= '9')
+        ++lpcChar;
+        lfSign = -1.0f;
+    }
+    f32 lfValue = 0.0f;
+    while (*lpcChar >= '0' && *lpcChar <= '9')
+        lfValue = lfValue * 10.0f + static_cast<f32>(*lpcChar++ - '0'); // 0x82004A20
+    if (*lpcChar == '.')
+    {
+        ++lpcChar;
+        f32 lfDecimal = 0.1f; // 0x82004014
+        while (*lpcChar >= '0' && *lpcChar <= '9')
         {
-            result = static_cast<f32>(*text++ - '0') * factor + result;
-            factor *= 0.1f;
+            lfValue = static_cast<f32>(*lpcChar++ - '0') * lfDecimal + lfValue;
+            lfDecimal *= 0.1f; // 0x82004014
         }
     }
-    CGS_ASSERT_AT(*text == '\0', "*lpcChar == '\\0'", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2567);
-    return result * sign;
+    CGS_ASSERT_AT(*lpcChar == '\0', "*lpcChar == '\\0'", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2567);
+    return lfValue * lfSign;
 }
 
 void EffectsModule::JunkyardVfxStart(Vector3 cameraPosition)

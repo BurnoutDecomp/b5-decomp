@@ -132,23 +132,16 @@ namespace BrnGui
         // ---- the FSM script event this screen sends ---------------------------------
         // The literal HandleSelect's E_CREATE_EVENT_NONE arm loads.
 
-        // Original UTF16 literals at ARTIST8206AB64,8206AB78,8206AB90.
-        const CgsGui::CgsUtf16 KAC16_DEFAULT_EVENT_NAME[] =
-        {
-            0x0041, 0x006e, 0x0020, 0x0045, 0x0076, 0x0065, 0x006e, 0x0074, 0x0000
-        };
-        const CgsGui::CgsUtf16 KAC16_DIALOG_TITLE[] =
-        {
-            0x0045, 0x0076, 0x0065, 0x006e, 0x0074, 0x0020, 0x004e, 0x0061, 0x006d, 0x0065,
-            0x0000
-        };
-        const CgsGui::CgsUtf16 KAC16_DIALOG_DESCRIPTION[] =
-        {
-            0x0043, 0x0072, 0x0065, 0x0061, 0x0074, 0x0065, 0x0020, 0x0061, 0x0020, 0x006e,
-            0x0061, 0x006d, 0x0065, 0x0020, 0x0074, 0x006f, 0x0020, 0x0072, 0x0065, 0x0063,
-            0x006f, 0x0067, 0x006e, 0x0069, 0x007a, 0x0065, 0x0020, 0x0074, 0x0068, 0x0069,
-            0x0073, 0x0020, 0x0065, 0x0076, 0x0065, 0x006e, 0x0074, 0x0000
-        };
+        // ARTIST 0x824D90AC–0x824D90C4 and 0x824DDDB8–0x824DDDC8 address
+        // three UTF-16 literals at 0x8206AB64, 0x8206AB78 and 0x8206AB90.
+        // BrnGuiKeyboard::Show forwards them to GuiKeyboard::Show, which casts
+        // them back to LPCWSTR for XShowKeyboardUI.
+        const CgsGui::CgsUtf16* const KPC16_DEFAULT_EVENT_NAME =
+            reinterpret_cast<const CgsGui::CgsUtf16*>(L"An Event"); // ARTIST 0x8206AB64
+        const CgsGui::CgsUtf16* const KPC16_DIALOG_TITLE =
+            reinterpret_cast<const CgsGui::CgsUtf16*>(L"Event Name"); // ARTIST 0x8206AB78
+        const CgsGui::CgsUtf16* const KPC16_DIALOG_DESCRIPTION =
+            reinterpret_cast<const CgsGui::CgsUtf16*>(L"Create a name to recognize this event"); // ARTIST 0x8206AB90
 
         // The overlay whose OK answer retires a custom event. Update compares the 189
         // record's id against this with a FULL 64-bit compare over the payload's leading
@@ -543,8 +536,8 @@ namespace BrnGui
             CGS_ASSERT_AT(mpGuiKeyboard != 0, "mpGuiKeyboard", CGS_ARTIST_FILE, 493);               // cpp:493
             meCreateEventStage = E_CREATE_EVENT_KEYBOARD;
 
-            mpGuiKeyboard->Show(KAC16_DEFAULT_EVENT_NAME, KAC16_DIALOG_TITLE,
-                                KAC16_DIALOG_DESCRIPTION, mKeyboardListener);
+            mpGuiKeyboard->Show(KPC16_DEFAULT_EVENT_NAME, KPC16_DIALOG_TITLE,
+                                KPC16_DIALOG_DESCRIPTION, mKeyboardListener);
             break;
 
         default:
@@ -664,8 +657,8 @@ namespace BrnGui
             }
             else
             {
-                mpGuiKeyboard->Show(KAC16_DEFAULT_EVENT_NAME, KAC16_DIALOG_TITLE,
-                                    KAC16_DIALOG_DESCRIPTION, mKeyboardListener);
+                mpGuiKeyboard->Show(KPC16_DEFAULT_EVENT_NAME, KPC16_DIALOG_TITLE,
+                                    KPC16_DIALOG_DESCRIPTION, mKeyboardListener);
             }
         }
 

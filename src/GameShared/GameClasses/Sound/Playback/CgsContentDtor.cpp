@@ -7,9 +7,8 @@
 //     if (a2 & 1) operator delete(this);  // (vector-)deleting tail (host delete)
 //
 // The compiler synthesises the deleting thunk from the out-of-line class dtor, so
-// only the source-level ~Content() body is hand-written here. That body is the two
-// load-count / ref-count asserts (moved out of the header so this TU emits the
-// single Content::~Content symbol the deleting dtor and subclass dtors call).
+// only the source-level ~Content() body is hand-written here. It asserts the
+// content state before Object::~Object() asserts the reference count.
 // ============================================================================
 
 #include "GameShared/GameClasses/Sound/Playback/CgsContent.h"
@@ -30,8 +29,6 @@ namespace Playback
         // loads the allocator directly and passes "Content" (0x820B2C3C) with alignment 4.
         return arFactory.GetEnvironment().Allocate(static_cast<u32>(luClientSize), 4, "Content");
     }
-#define CGS_ARTIST_CGSOBJECT_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsObject.h"
-
     void Content::operator delete(void* lpMemory, Factory& arFactory,
                                   const ContentSpec& /*akrContentSpec*/)
     {
@@ -41,12 +38,11 @@ namespace Playback
 
     Content::~Content()
     {
-        // CgsContent.h:360. The checked byte is the low seven bits of
-        // mu8ContentState (+0x1E), not the adjacent load-count halfword.
-        CGS_ASSERT_AT((mu8ContentState & 0x7Fu) == E_CONTENT_STATE_UNLOADED,
+        // ARTIST 0x82680B2C..0x82680B38 compares the whole state byte.
+        CGS_ASSERT_AT(mu8ContentState == E_CONTENT_STATE_UNLOADED,
                    "Destroying content while it's still loaded. This is a Bad thing.", CGS_ARTIST_CGSCONTENT_H_FILE, 360);
-
-        CGS_ASSERT_AT(mu32RefCount == 0, "0 == mu32RefCount", CGS_ARTIST_CGSOBJECT_H_FILE, 104);
+        // ARTIST 0x82680B5C..0x82680B90 installs Object's vtable and asserts refcount
+        // at CgsObject.h:104 once, in the compiler-emitted Object::~Object() call.
     }
 
     void Content::OnAttach(Voice& arVoice, Slot& arSlot)

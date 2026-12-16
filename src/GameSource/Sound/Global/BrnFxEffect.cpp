@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"    // Name::MakeHash
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"
 #include "GameSource/Sound/Collision/BrnCollisionStateManager.h" // Notify case 8: the collision splice bank
+#include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
 #define CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE "..\\..\\..\\GameSource\\Sound/Module/LogicModule/BrnSoundLogicModule.h"
@@ -528,34 +529,24 @@ void FxEffect::UpdateParams(f32 /*af32DeltaTime*/)
     if (!lVehicleInterface.IsPlayerCarActive())
         return;
 
-    // 826BC3F4..826BC430 + 826BC440 / 826BC4D4. MSVC specialised DataPoint<bool>::Update
-    // across the branch: `previous = current` is emitted once and `current` is then stored
-    // as 1 or 0 in the two arms. The false arm falls out because HasChangedTo(true) cannot
-    // hold when current is false.
-    mbHasCrashedIntoWater =
-        lVehicleInterface.HasCrashedIntoWater(lVehicleInterface.GetPlayerActiveRaceCarIndex());
+    // ARTIST 0x826BC424..0x826BC440 and 0x826BC4D4 rotate the history on both arms.
+    const EActiveRaceCarIndex luiActiveIndex = lVehicleInterface.GetPlayerActiveRaceCarIndex();
+    if (lVehicleInterface.HasCrashedIntoWater(luiActiveIndex))
+    {
+        mbHasCrashedIntoWater = true;
+        if (mbHasCrashedIntoWater.HasChangedTo(true) && miFrameCountBeforeRetrigger == 0)
+        {
+            miFrameCountBeforeRetrigger = KI_RETRIGGER_FRAMES;
 
-    // 826BC444..826BC468 -- (previous != current) && (current == true)
-    if (!mbHasCrashedIntoWater.HasChangedTo(true))
-        return;
-
-    // 826BC46C / 826BC474
-    if (miFrameCountBeforeRetrigger != 0)
-        return;
-
-    // 826BC49C
-    miFrameCountBeforeRetrigger = KI_RETRIGGER_FRAMES;
-
-    // 826BC4A0/84/A8/B0/B4/B8/C0 -- the stack message. mData == 8 is
-    // FxMessage::E_CRASH_IN_WATER; the three 0xFFFF destination words are
-    // MessageHeader::Construct's KU16_NO_DESTINATION.
-    CgsSound::Io::Message<s32> lMessage;
-    lMessage.Construct(4);   // E_SOUNDMESSAGE_FXMESSAGE -- this TU spells ids as
-                            // literals with the name in a comment (cf. Notify's assert)
-    lMessage.mData = 8;
-
-    // 826BC494 / 826BC4C4 / 826BC4C8 -- a real indirect call through the sub-object vptr.
-    Notify(&lMessage);
+            // ARTIST 0x826BC484..0x826BC4C8 builds the message and dispatches virtual Notify.
+            CgsSound::Io::Message<s32> lMessage;
+            lMessage.Construct(BrnSound::E_SOUNDMESSAGE_FXMESSAGE);
+            lMessage.mData = FxMessage::E_CRASH_IN_WATER;
+            Notify(&lMessage);
+        }
+    }
+    else
+        mbHasCrashedIntoWater = false;
 }
 
 } // namespace Logic

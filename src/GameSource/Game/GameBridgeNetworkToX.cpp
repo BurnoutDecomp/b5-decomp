@@ -142,26 +142,26 @@ namespace BrnGame
     // before the loop) and post one BrnGui::GuiLiveRevengeUpdateEvent per update.
     // =========================================================================
     void BrnGameModule::TranslateNetworkInterfaceToGuiEvents(
-        CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput, const NetworkToGuiInterface* lpNetworkToGuiInterface)
+        CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput, const NetworkToGuiInterface* lpInterface)
     {
         // The queue accessor is inlined on the console: the length is its miLength, and each
         // element is fetched through BaseEventQueue::GetEvent(index) (with its three asserts).
-        const NetworkToGuiInterface::LiveRevengeUpdateQueue* lpUpdateQueue =
-            lpNetworkToGuiInterface->GetLiveRevengeUpdateQueue();
-        const s32 liCount = lpUpdateQueue->GetLength();
+        const NetworkToGuiInterface::LiveRevengeUpdateQueue* lpLiveRevengeUpdateQueue =
+            lpInterface->GetLiveRevengeUpdateQueue();
+        const s32 liLiveRevengeUpdateQueueLength = lpLiveRevengeUpdateQueue->GetLength();
 
-        for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
+        for (s32 liIndex = 0; liIndex < liLiveRevengeUpdateQueueLength; ++liIndex)
         {
-            const BrnNetwork::NetworkToGuiLiveRevengeUpdate& lUpdate = lpUpdateQueue->GetEvent(liIndex);
+            const BrnNetwork::NetworkToGuiLiveRevengeUpdate lLiveRevengeUpdate =
+                lpLiveRevengeUpdateQueue->GetEvent(liIndex);
 
             // The GUI record orders the four fields differently from the network update.
-            BrnGui::GuiLiveRevengeUpdateEvent lEvent;
-            lEvent.miDifference                  = lUpdate.miDifference;
-            lEvent.meNewStatus                   = lUpdate.meNewStatus;
-            lEvent.meAggressorActiveRaceCarIndex = lUpdate.meAggressorActiveRaceCarIndex;
-            lEvent.meVictimActiveRaceCarIndex    = lUpdate.meVictimActiveRaceCarIndex;
-
-            PushGuiEvent(lEvent, lpGuiInput);
+            BrnGui::GuiLiveRevengeUpdateEvent lGuiLiveRevengeUpdateEvent;
+            lGuiLiveRevengeUpdateEvent.meNewStatus = lLiveRevengeUpdate.meNewStatus;
+            lGuiLiveRevengeUpdateEvent.miDifference = lLiveRevengeUpdate.miDifference;
+            lGuiLiveRevengeUpdateEvent.meAggressorActiveRaceCarIndex = lLiveRevengeUpdate.meAggressorActiveRaceCarIndex;
+            lGuiLiveRevengeUpdateEvent.meVictimActiveRaceCarIndex = lLiveRevengeUpdate.meVictimActiveRaceCarIndex;
+            mGuiModule.AddGuiEvent(lGuiLiveRevengeUpdateEvent, lpGuiInput);
         }
     }
 

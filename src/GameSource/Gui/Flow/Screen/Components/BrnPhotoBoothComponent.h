@@ -112,7 +112,12 @@ namespace BrnGui
 
         // @0x824B3490 (this TU, DWARF h:260) -- latch the GUI cache pointer the
         // component drives its resource load/unload through (asserts non-NULL).
-        void SetCachePointer(GuiCache* lpGuiCache);
+        void SetCachePointer(GuiCache* lpGuiCache)
+        {
+            CGS_ASSERT_AT(lpGuiCache != 0, "NULL != lpGuiCache",
+                CGS_ARTIST_BRNPHOTOBOOTHCOMPONENT_H_FILE, 262 /* ARTIST 0x824CF18C */);
+            mpGuiCache = lpGuiCache;
+        }
 
         // DWARF h:278 -- a header inline on the X360: Intro::HandleIncomingEvents (0x824C1F68) carries the
         // assert (BrnPhotoBoothComponent.h:280, "NULL != lpProfile") and the store `stw r31,0xca4(r30)` itself.

@@ -222,12 +222,13 @@ namespace Deformation
 
         for ( u8 lu8Index = 0; lu8Index < lu8NumSensors; ++lu8Index )         // DWARF :582
         {
-            const SensorSpec& lSensor = maDeformationSensorSpecs[lu8Index];
-            const VecFloat lfSensorRadius = lSensor.GetRadius();              // DWARF :586 (SensorSpec.h:102, by value)
-            const Vector3 lvSensorMaxValue = lSensor.GetInitialOffset() + lfSensorRadius;   // DWARF :585
-            const Vector3 lvSensorMinValue = lSensor.GetInitialOffset() - lfSensorRadius;   // DWARF :584
-            lvMaxPositions = rw::math::vpu::Max( lvMaxPositions, lvSensorMaxValue );
-            lvMinPositions = rw::math::vpu::Min( lvMinPositions, lvSensorMinValue );
+            Vector3 lvSensorMinValue;
+            Vector3 lvSensorMaxValue;
+            const VecFloat lfSensorRadius = maDeformationSensorSpecs[lu8Index].GetRadius();
+            lvSensorMaxValue = maDeformationSensorSpecs[lu8Index].GetInitialOffset() + lfSensorRadius;
+            lvSensorMinValue = maDeformationSensorSpecs[lu8Index].GetInitialOffset() - lfSensorRadius;
+            lvMaxPositions = rw::math::vpu::Max(lvMaxPositions, lvSensorMaxValue);
+            lvMinPositions = rw::math::vpu::Min(lvMinPositions, lvSensorMinValue);
         }
 
         // stvx128 v11 -> box+0 (min) ; stvx128 v12 -> box+16 (max)

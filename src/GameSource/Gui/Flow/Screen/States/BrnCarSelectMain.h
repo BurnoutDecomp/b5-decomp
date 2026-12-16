@@ -144,6 +144,7 @@ namespace BrnGui
         // @ 0x824C8CB8 -- accept the selection: junkyard flows post GuiEventActivateCarSelect
         // {4,1}, then ticker-clear {true,false}, then the "ACCEPT" state event.
         virtual void ExitCarSelection();
+        void SetManufacturerLogo(CgsID lSelectedCarId);
         // @ 0x824C0EB0 -- push the localised car + manufacturer names for lSelectedCarId.
         void SetupCarNameComponent(CgsID lSelectedCarId);
 

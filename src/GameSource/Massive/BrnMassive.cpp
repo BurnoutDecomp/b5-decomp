@@ -193,16 +193,19 @@ void BrnMassive::Update()
 // ---------------------------------------------------------------------------
 BrnMassiveSubscriber* BrnMassive::CreateSubscriber(s32 liIE, void* lpTextureData, u32 luExpectedSize)
 {
-    CGS_ASSERT(liIE < KI_NUM_IMPRESSION_EVENTS, "IE for Subscriber not recognised");
-    CGS_ASSERT(mnNumActiveSubscribers < KI_MAX_SUBSCRIBERS,
-               "Non Enough Slots for Subscribers for Massive, please increase this number");
+    // Recorded file operand at ARTIST 0x823C154C.
+    static const char KAC_MASSIVE_ASSERT_FILE[] =
+        "..\\..\\..\\GameSource\\Massive/BrnMassive.cpp";
+    CGS_ASSERT_AT(liIE < KI_NUM_IMPRESSION_EVENTS, "IE for Subscriber not recognised",
+                  KAC_MASSIVE_ASSERT_FILE, 248 /* ARTIST 0x823C155C */);
+    CGS_ASSERT_AT(mnNumActiveSubscribers < KI_MAX_SUBSCRIBERS,
+                  "Non Enough Slots for Subscribers for Massive, please increase this number",
+                  KAC_MASSIVE_ASSERT_FILE, 249 /* ARTIST 0x823C1584 */);
 
-    BrnMassiveSubscriber* lpSlot = GetPoolSlot(mnNumActiveSubscribers);
-    BrnMassiveSubscriber* lpSubscriber = 0;
-    if (lpSlot != 0)
-    {
-        lpSubscriber = new (lpSlot) BrnMassiveSubscriber(gapcMassiveZoneNames[liIE]);
-    }
+    // XDK placement construction checks the pool address before loading the zone name
+    // and calling the constructor, as in ARTIST 0x823C15A4..0x823C15C8.
+    BrnMassiveSubscriber* lpSubscriber =
+        new (GetPoolSlot(mnNumActiveSubscribers)) BrnMassiveSubscriber(gapcMassiveZoneNames[liIE]);
     mapSubscribers[mnNumActiveSubscribers] = lpSubscriber;
 
     BrnMassiveSubscriber* lpNew = mapSubscribers[mnNumActiveSubscribers];

@@ -77,7 +77,7 @@ namespace BrnDirector
     // name through its live vtable (slot 6, `lwz r11,0x18(vtbl); bctrl`) and draw it.
     void DebugPrinter::PrintName(const Moment& lrMoment, CgsDev::RGBA luColour)
     {
-        ActualPrint(lrMoment.GetName(), luColour);
+        Print(lrMoment.GetName(), luColour);
     }
 
     // ⭐ BODIED 2026-09-24 (FX-DIRECTOR2). PS3 @0x22158 (DWARF BrnDirectorModuleDebugPrinter.h); the X360
@@ -149,7 +149,7 @@ namespace BrnDirector
     // name through its live vtable (slot 6, `lwz r11,0x18(vtbl); bctrl`) and append it.
     void DebugLog::AppendName(const Moment& lrMoment, CgsDev::RGBA lRGBA)
     {
-        ActualAppend(lrMoment.GetName(), lRGBA);
+        Append(lrMoment.GetName(), lRGBA);
     }
 
     // ARTIST 0x8221B9F0. Erase expired entries without advancing past the

@@ -62,29 +62,29 @@ namespace Playback
         Environment& arEnvironment, AemsPlayerVoice* apPlayerVoice)
         : mEnvironment(arEnvironment),
           mpPlayerVoice(apPlayerVoice),
-          mpNext(0),
-          mpRwacSystem(0),
-          mpVoice(0),
-          mpSndPlayer(0),
-          mpResample(0),
-          mpSendWet(0),
-          mpGain(0),
-          mfPreviousPitch(1.0f),
-          mfPreviousDry(1.0f),
-          mfPreviousWet(0.0f),
           mPitch(1.0f),
           mVol(1.0f),
           mDryLevel(1.0f),
           mWetLevel(0.0f),
           mRequestHandle(-1.0f),
-          mSampleLength(0.0),
-          mPauseState(PAUSESTATE_UNPAUSED),
-          mNumChannels(0),
-          mNumPannerVoices(0)
+          mSampleLength(0.0)
     {
-        std::memset(mpPannerVoice, 0, sizeof(mpPannerVoice));
-        std::memset(mpPan2D, 0, sizeof(mpPan2D));
-        std::memset(mafPreviousAzimuths, 0, sizeof(mafPreviousAzimuths));
+        // ARTIST 0x8268A0DC..0x8268A124 initializes the voice links and plug-ins.
+        // The factory assigns mpRwacSystem and the azimuth history when it configures the player.
+        mpNext = 0;
+        mpVoice = 0;
+        mpSndPlayer = 0;
+        mpResample = 0;
+        mpSendWet = 0;
+        mpGain = 0;
+        mPauseState = PAUSESTATE_UNPAUSED;
+        mNumChannels = 0;
+        mNumPannerVoices = 0;
+        for (int i = 0; i < sizeof(mpPannerVoice) / sizeof(mpPannerVoice[0]); ++i)
+            mpPannerVoice[i] = 0;
+        for (int i = 0; i < sizeof(mpPan2D) / sizeof(mpPan2D[0]); ++i)
+            mpPan2D[i] = 0;
+
         CGS_ASSERT_AT(mpPlayerVoice, "mpPlayerVoice", CGS_ARTIST_FILE, 97);
         mpPlayerVoice->AddSamplePlayer(this);
     }

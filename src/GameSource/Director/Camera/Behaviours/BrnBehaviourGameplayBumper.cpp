@@ -67,10 +67,7 @@ void BehaviourGameplayBumper::Parameters::Set(const Attrib::Gen::camerabumperbeh
     // stores below are its four fields, and their final values (0/0/3/1) are the SAME impact
     // shake BehaviourGameplayExternal::Parameters carries at its own +0x1C, where that
     // block's serialiser labels the quadruple "Impact Shake Params".
-    mImpactShakeParams.mfWobbleCenteringFactor  = 0.11f;  // stfs flt_820047C0, 0x44  (seed)
-    mImpactShakeParams.mfXYWobbleMagnitudeDegs  = 1.15f;  // stfs flt_820047BC, 0x40  (seed)
-    mImpactShakeParams.mfXYShakeMagnitudeDegs   = 0.06f;  // stfs flt_820047B8, 0x38  (seed)
-    mImpactShakeParams.mfZShakeMagnitudeDegs    = 0.0f;   // stfs flt_82001CC0, 0x3C
+    mImpactShakeParams.Construct();                       // ARTIST 0x821F94F0..0x821F9524
     SetDebugName("Bumper Cam");                           // stw  "Bumper Cam", 0x04
     mImpactShakeParams.mfXYShakeMagnitudeDegs   = 0.0f;   // stfs flt_82001CC0, 0x38  (override)
     mbIsValid = true;                                     // stb  r9(=1), 0x34

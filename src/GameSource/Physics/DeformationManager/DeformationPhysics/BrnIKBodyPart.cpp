@@ -60,14 +60,6 @@ namespace Deformation
     VecFloat KVF_MAX_IMPULSE_FOR_DETACHMENT(5000.0f);  // unk_82FB9730 @82C5B748 <- flt_82019638
     VecFloat KVF_MAX_IMPULSE_FOR_DETACHMENT_TOUGH(1200.0f);  // unk_82FB9630 @82C5B770 <- flt_82020A6C
 
-    namespace
-    {
-        // The "never detaches" sentinel DetachablePart compares each tag point's detach-threshold
-        // against (asm: lfc f0,9995.0; fcmpu >= ). A tag point whose squared detach threshold is at or
-        // above this is treated as unbreakable.
-        const f32 KF_TAG_POINT_NEVER_DETACHES = 9995.0f;
-    }
-
     // ---------------------------------------------------------------------------------------------
     // Construct @ 0x825B3EE8
     //   Range-assert the spec's pool windows, then point the part at its slices of the owning
@@ -315,21 +307,19 @@ namespace Deformation
     // ---------------------------------------------------------------------------------------------
     bool IKBodyPart::DetachablePart()
     {
-        s32 liIndex = 0;
-        if ( mpSpec->GetNumberOfTagPoints() <= 0 )
+        s32 liPointIndex = 0;
+        if (GetNumberOfTagPoints() > 0)
         {
-            return false;   // LABEL_5 (result = 0)
-        }
-
-        while ( maTagPoints[liIndex].GetDetachThresholdSquared() >= KF_TAG_POINT_NEVER_DETACHES )
-        {
-            ++liIndex;
-            if ( liIndex >= mpSpec->GetNumberOfTagPoints() )
+            do
             {
-                return false;   // LABEL_5 (result = 0)
+                // The checked accessor supplies ARTIST's assertion at 0x825C1444.
+                if (GetTagPoint(liPointIndex)->GetDetachThresholdSquared() < 9995.0f) // 0x82093680
+                    return true;
+                ++liPointIndex;
             }
+            while (liPointIndex < GetNumberOfTagPoints());
         }
-        return true;
+        return false;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -398,19 +388,17 @@ namespace Deformation
     //   Index of the tag point with the smallest X (left-most). Seed at +100.0; -1 if no tag points.
     //     asm: v3=100.0; for i in [0,GetNumberOfTagPoints()): x = *(maTagPoints[i]) (mPos.x);
     //          if ( x < v3 ) { best=i; v3=x; }
-    //   (The shown pseudocode has no per-iteration assert -- GetTagPoint()'s bounds check is provably
-    //    in range here and was elided; read directly via maTagPoints[i].GetPosition().GetX() to match.)
-    // ---------------------------------------------------------------------------------------------
+    // ARTIST inlines the checked GetTagPoint accessor at 0x825E2460 and 0x825E2508.
     s32 IKBodyPart::FindLeftMostTagPoint()
     {
         s32 liLeftMostIndex = -1;            // v1 = -1
         s32 liTagPointIndex = 0;             // v2 = 0
-        f32 lfLeftMostPos = 100.0f;          // v3 = 100.0
-        if ( mpSpec->GetNumberOfTagPoints() > 0 )
+        f32 lfLeftMostPos = 100.0f; // ARTIST 0x820049E0
+        if ( GetNumberOfTagPoints() > 0 )
         {
             do
             {
-                const f32 lfXDist = maTagPoints[liTagPointIndex].GetPosition().GetX();
+                const f32 lfXDist = GetTagPoint(liTagPointIndex)->GetPosition().GetX();
                 if ( lfXDist < lfLeftMostPos )
                 {
                     liLeftMostIndex = liTagPointIndex;
@@ -418,7 +406,7 @@ namespace Deformation
                 }
                 ++liTagPointIndex;
             }
-            while ( liTagPointIndex < mpSpec->GetNumberOfTagPoints() );
+            while ( liTagPointIndex < GetNumberOfTagPoints() );
         }
         return liLeftMostIndex;
     }
@@ -432,12 +420,12 @@ namespace Deformation
     {
         s32 liRightMostIndex = -1;           // v1 = -1
         s32 liTagPointIndex = 0;             // v2 = 0
-        f32 lfRightMostPos = -100.0f;        // v3 = -100.0
-        if ( mpSpec->GetNumberOfTagPoints() > 0 )
+        f32 lfRightMostPos = -100.0f; // ARTIST 0x82057DD8
+        if ( GetNumberOfTagPoints() > 0 )
         {
             do
             {
-                const f32 lfXDist = maTagPoints[liTagPointIndex].GetPosition().GetX();
+                const f32 lfXDist = GetTagPoint(liTagPointIndex)->GetPosition().GetX();
                 if ( lfXDist > lfRightMostPos )
                 {
                     liRightMostIndex = liTagPointIndex;
@@ -445,7 +433,7 @@ namespace Deformation
                 }
                 ++liTagPointIndex;
             }
-            while ( liTagPointIndex < mpSpec->GetNumberOfTagPoints() );
+            while ( liTagPointIndex < GetNumberOfTagPoints() );
         }
         return liRightMostIndex;
     }

@@ -2,6 +2,7 @@
 #include "SharedClasses/Sound/World/BrnSoundWorldScene.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/System/Resource/CgsSmallResource.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // gpDebugPrint, gxMessageFilterFlags ("[Static map]" spew)
@@ -48,6 +49,12 @@ bool StaticSoundMapZone::Prepare(const CgsResource::ResourceHandle& lrHandle)
     mPackedMinAndMax.Set(0.0f, 0.0f, 0.0f, 0.0f);
     mbPackedMinAndMax = false;
     return true;
+}
+
+// DecFIGS BrnSoundWorldScene.cpp:107. ARTIST tests the resource handle at 0x8269C058.
+bool StaticSoundMapZone::IsPrepared() const
+{
+    return mHandle.GetResource() != 0;
 }
 
 void StaticSoundMapZone::SetPackedMinAndMax(const rw::math::fpu::Vector4Template<float>& lrBounds)
@@ -250,15 +257,13 @@ void SoundWorldScene::ResourcesAreReady()
 
 const BrnSound::World::StaticSoundMap* SoundWorldScene::GetZoneMap(s32 liIndex) const
 {
-    CGS_ASSERT_AT(liIndex >= 0 && liIndex < miNumZonesInUse &&
+    CGS_ASSERT_AT(liIndex < miNumZonesInUse &&
                maSoundMapZones[liIndex].IsPrepared(),
                "( liIndex < miNumZonesInUse ) && ( maSoundMapZones[ liIndex ].IsPrepared() )",
                CGS_ARTIST_FILE, 426);
     // ARTIST @0x8269C028: assert (l.426), then `return **(handle)` -- no null fallback.
-    const CgsResource::ResourceHandle& lrHandle =
-        maSoundMapZones[liIndex].GetResourceHandle();
-    return *reinterpret_cast<const BrnSound::World::StaticSoundMap* const*>(
-        lrHandle.mpResourceMemory);
+    const CgsResource::SmallResource* lpResource = maSoundMapZones[liIndex].GetResourceHandle().GetResource();
+    return static_cast<const BrnSound::World::StaticSoundMap*>(lpResource->GetMemoryResource());
 }
 
 s32 SoundWorldScene::Query(Vector3 lPosition, f32 lfRadius,

@@ -1741,10 +1741,10 @@ namespace Vehicle
     // -------------------------------------------------------------------------------------
     void VehiclePhysics::UpdateInWaterBehaviour(VecFloat /*lvfDeltaTime*/)
     {
-        // Breaker loads the low halfword of the packed collision tag (the same half used by
-        // GetSurfaceLinearDrag), then extracts bits 4..9.
-        const s32 liSurfaceId = static_cast<s32>((GetAboveGroundTagLo() >> 4) & 0x3Fu);
-        if (!KAB_SURFACE_IS_WATER[liSurfaceId])
+        // DecFIGS VehiclePhysics.cpp:2380-2381 copies the tag before decoding its surface ID.
+        const BrnWorld::CollisionTag lCollisionTag = mAboveGroundTestResult.mCollisionTag;
+        const u8 lu8SurfaceId = lCollisionTag.GetSurfaceId();
+        if (!KAB_SURFACE_IS_WATER[lu8SurfaceId])
             return;
 
         // flt_82F2A4E4 @0x82F2A4E4 .data = 0x40000000 = 2.0 (already in the image; no initialiser).
@@ -5247,72 +5247,37 @@ namespace Vehicle
         AddWorldSpaceAngularImpulse(lvAngularJ);
     }
 
-// [clean] AddSlam  @ FLAGS: none -- flt_82F2A294 (the air-time taper denominator) is image-read = 150.0 and landed (KF_SLAM_TAPER_DENOM below); the rate-limit 0.5, base 4.0, fsel clamps and all member stores are exact. (Banner refreshed 2026-08-24, showtime wave: it still said "flagged-0 placeholder" after the value landed.)
-    // @0x825D4870  BrnPhysics::Vehicle::VehiclePhysics::AddSlam
-    //   Rate-limit: only (re)arm when mSlamEffect.mfSlamLife <= 0 OR (mSlamEffect.mfTotalSlamTime - mSlamEffect.mfSlamLife) >= 0.5
-    //   (>= 0.5 s since the current slam started).
-    //   base scale = 4.0 ; if ( lbTaper ): taper = clamp(airTime/flt_82F2A294, 0, 1) via two
-    //     fsel clamps (the ratio ITSELF is clamped and multiplied, "1 - ratio" is only the fsel
-    //     comparison operand for the upper-bound branch, never part of the multiplicand); base *= taper.
-    //     (airTime read from this+0x6C0 region per the asm lvx128.)
-    //   mSlamEffect.mi8SlamNumber = min(mSlamEffect.mi8SlamNumber + 1, 2) ;
-    //   mSlamEffect.mfTotalSlamTime = mSlamEffect.mfSlamLife = lfDuration ; mi8LastAttackersRaceCarIndex = li8RaceCarId ;
-    //   mSlamEffect.mfRecoveryTime = lfRecoveryTime ;
-    //   mfSteering = mfOriginalSteering = base * lfSteer ; mbJustBeenSlammed(+0x135D) = true.
-    //
-    // fsel(a,b,c) = (a >= 0) ? b : c. 0x825D48E8-4900: f0=ratio ; f11=-f0 ; fsel f0,f11,0.0,f0 (low
-    // clamp of the RATIO: ratio<=0 -> 0.0, else ratio) ; f11 = 1.0-f0 ; fsel f0,f11,f0,1.0 (high clamp:
-    // f0<=1.0 -> f0 unchanged, else 1.0) ; f12 = f0 * 4.0. The multiplicand is the clamped RATIO itself
-    // (grows with air time), never (1-ratio).
-    // ⭐ THE "FLAG: flt_82F2A294 is un-homed rodata -> flagged-0" SENTENCE THAT STOOD HERE IS
-    // RETIRED (2026-09-06 constant audit) -- it had already outlived the fix once (see the [clean]
-    // banner above, refreshed 2026-08-24) and survived into a second reading. The value is 150.0,
-    // it is in the body, and the zero-denominator guard it justified is gone with it.
-    s8 VehiclePhysics::AddSlam(bool lbTaper, f32 lfDuration, f32 lfSteer, f32 lfRecoveryTime, s8 li8RaceCarId)
+    // ARTIST 0x825D48E0 reads this initialized writable scalar at 0x82F2A294.
+    static f32 gfSlamSpeedReferenceMPH = 150.0f;
+
+    // ARTIST 0x825D4870 retains an active slam until the retrigger delay expires.
+    s8 VehiclePhysics::AddSlam(bool lbIsOnline, f32 lfDuration, f32 lfSteeringDirection,
+                               f32 lfRecoveryTime, s8 li8AttackerIndex)
     {
-    static const f32 KF_SLAM_RATE_LIMIT = 0.5f;            // inline 0.5 -- min gap between slams
-    static const f32 KF_SLAM_BASE_SCALE = 4.0f;           // inline 4.0 -- base steering kick
-    // flt_82F2A294 @0x82F2A294 .data = 0x43160000 = 150.0 (already in the image). ROLE CORROBORATED:
-    // AddSlam @0x825D48E0 does `fdivs f0, airTime, K` and then clamps to [0,1] -- a denominator, which
-    // is exactly what the name claims.
-    static const f32 KF_SLAM_TAPER_DENOM = 150.0f;        // flt_82F2A294
-    static const s8  KI8_SLAM_NUMBER_MAX = 2;             // saturate
+        // Both compares are ordered, so an unordered value takes the retrigger path.
+        if (mSlamEffect.IsActive() && (mSlamEffect.mfTotalSlamTime - mSlamEffect.mfSlamLife) < 0.5f) // 0x82001DA0
+            return 0;
 
-    // 0x825D4884 `fcmpu life, 0.0` ; 0x825D4888 `bgt` (NOT taken on unordered) -> only an ORDERED
-    // live slam reaches 0x825D48AC `fcmpu total - life, 0.5` ; 0x825D48B0 `blt 0x825D4944` (return 0,
-    // NOT taken on unordered). So the slam is kept only for `life > 0 && total - life < 0.5`, both
-    // ordered; a NaN life or a NaN elapsed time re-arms. (The `!(<=) && !(>=)` spelling refused both.)
-    if (mSlamEffect.mfSlamLife > 0.0f && (mSlamEffect.mfTotalSlamTime - mSlamEffect.mfSlamLife) < KF_SLAM_RATE_LIMIT)
-        return 0;   // Breaker 0x825D4944 returns zero on both paths.
+        f32 KF_MAG = 4.0f; // 0x8208FA0C
+        if (lbIsOnline)
+        {
+            // ARTIST 0x825D48C8-0x825D4900 converts the MPH VecFloat to a scalar,
+            // divides by the speed reference, and clamps the ratio before scaling the kick.
+            const f32 lfSpeedFactor = static_cast<f32>(mfSpeedMPH) / gfSlamSpeedReferenceMPH;
+            KF_MAG *= rw::math::fpu::Clamp(lfSpeedFactor, 0.0f, 1.0f); // 0x82001CC0 / 0x82001C98
+        }
 
-    f32 lfScale = KF_SLAM_BASE_SCALE;
-    if (lbTaper)
-    {
-        // taper = clamp01(airTime / K), the RATIO itself (grows with air time).
-        // The `if (K != 0)` that used to wrap this was an INVENTED ARM -- defensive code we added
-        // to survive the flagged-zero denominator, which the console has no counterpart for.
-        // The denominator is 150.0; the guard is removed with the flag that justified it.
-        const f32 lfAirTime = mfSpeedMPH.mV.x;   // this+0x6C0 lane the asm splats (air-time/speed source)
-        // fdivs @0x825D48E8, then `fneg ; fsel f0, -r, 0.0, r` (0x825D48F0) and `fsubs 1.0 - r ;
-        // fsel f0, 1-r, r, 1.0` (0x825D48FC): rwmath's Clamp, whose fsel takes the ELSE operand on a
-        // NaN -- a NaN ratio comes back as 1.0 (the full 4.0 kick), not NaN.
-        const f32 lfTaper = rw::math::fpu::Clamp(lfAirTime / KF_SLAM_TAPER_DENOM, 0.0f, 1.0f);
-        lfScale = lfTaper * KF_SLAM_BASE_SCALE;
-    }
-
-    s32 liSlamNumber = mSlamEffect.mi8SlamNumber + 1;
-    if (liSlamNumber >= KI8_SLAM_NUMBER_MAX)
-        liSlamNumber = KI8_SLAM_NUMBER_MAX;
-    mSlamEffect.mi8SlamNumber = static_cast<s8>(liSlamNumber);
-
-    mSlamEffect.mfTotalSlamTime       = lfDuration;          // +0x1120
-    mSlamEffect.mfSlamLife            = lfDuration;          // +0x111C
-    mi8LastAttackersRaceCarIndex  = li8RaceCarId;        // +0x13E0
-    mSlamEffect.mfRecoveryTime        = lfRecoveryTime;      // +0x1124
-    mSlamEffect.mfSteering        = lfScale * lfSteer;   // +0x1114
-    mSlamEffect.mfOriginalSteering = lfScale * lfSteer;  // +0x1118
-    mbJustBeenSlammed          = true;                // +0x135D
-    return 0;
+        // The signed comparison at 0x825D4910 caps the count at 2.
+        mSlamEffect.mi8SlamNumber = static_cast<s8>(
+            rw::math::vpu::Min<s32>(mSlamEffect.mi8SlamNumber + 1, 2));
+        mSlamEffect.mfTotalSlamTime = lfDuration;
+        mSlamEffect.mfSlamLife = lfDuration;
+        mi8LastAttackersRaceCarIndex = li8AttackerIndex;
+        mSlamEffect.mfRecoveryTime = lfRecoveryTime;
+        mSlamEffect.mfSteering = KF_MAG * lfSteeringDirection;
+        mSlamEffect.mfOriginalSteering = KF_MAG * lfSteeringDirection;
+        mbJustBeenSlammed = true;
+        return 0;
     }
 
 // [clean] AddShunt  @0x825FC630

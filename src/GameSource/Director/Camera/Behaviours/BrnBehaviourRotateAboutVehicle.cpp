@@ -34,8 +34,9 @@ void BehaviourRotateAboutVehicle::Parameters::Construct()
 {
     // `stw 0x12, 0(r8)` / `stw 0, 4(r8)` -- the Behaviour::Parameters head. 18 is
     // eBehaviourRotateAboutVehicle, the tag SetParameters' tripwire compares.
-    mType        = 18u;
-    SetDebugName(0);
+    mfShakeBlending0to1 = 0.0f;  // 0x821FB328
+    Behaviour::Parameters::Construct();
+    mType = 18u;
 
     // ---- CameraShake::Parameters::Construct(this + 0x6C), inlined by the console --
     // The compiler emitted the sub-block's four defaults and this function's three
@@ -44,8 +45,8 @@ void BehaviourRotateAboutVehicle::Parameters::Construct()
     // 1.15 then 1.0, +0x78 0.11 then 0.25.
     mShakeParams.Construct();
     mShakeParams.mfXYShakeMagnitudeDegs  = 0.0f;   // stfs 0.0  @0x6C  (default 0.06)
-    mShakeParams.mfXYWobbleMagnitudeDegs = 1.0f;   // stfs 1.0  @0x74  (default 1.15)
     mShakeParams.mfWobbleCenteringFactor = 0.25f;  // stfs 0.25 @0x78  (default 0.11)
+    mShakeParams.mfXYWobbleMagnitudeDegs = 1.0f;   // stfs 1.0  @0x74  (default 1.15)
     //   mfZShakeMagnitudeDegs is left at the sub-block's own 0.0 (`stfs 0.0 @0x70`).
 
     // ---- Looker::Parameters::Construct(this + 8), a real `bl` @0x821FB374 ---------
@@ -68,8 +69,6 @@ void BehaviourRotateAboutVehicle::Parameters::Construct()
     mLookerParams.meZoomType =
         Utils::Looker::Parameters::E_ZOOM_SCREEN_REGION;     // +0x68 -> +0x60 (stw 2)
 
-    // `stfs 0.0, 0x7C(r8)`
-    mfShakeBlending0to1 = 0.0f;
 }
 
 

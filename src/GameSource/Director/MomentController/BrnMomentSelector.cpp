@@ -71,9 +71,9 @@ void MomentSelector::Construct()
     miFramesActive         = 0;
     mfRecencyFactor        = 0.0f;
     muValidMoments         = 0;
-    muMaxActiveMomentLimit = 0;
     meSelectionMode        = E_MODE_LRU_BEST;
     mbPrepared             = false;
+    muMaxActiveMomentLimit = 0;
     mbHasMaxLimit          = false;
 }
 

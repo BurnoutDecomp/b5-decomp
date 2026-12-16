@@ -343,32 +343,30 @@ const Behaviour::Parameters* BehaviourSpirallingDeathcam::GetParameters() const
 // ----------------------------------------------------------------------------
 // BrnDirector::Camera::BehaviourSpirallingDeathcam::Parameters::Construct @0x821FB498
 //
-// Seed the authored block to its defaults. Store order in the asm is scheduler-shuffled; the
-// displacements are what pin each value, and they are written here in ascending offset.
+// Seed the authored block to its defaults in the order attested at 0x821FB498.
 // The Looker sub-block is seeded by its own Construct (asm: the one `bl` in this function,
 // on this+0x08); the shake quad is the project-wide 0.06 / 0.0 / 1.15 / 0.11 seed.
 // ----------------------------------------------------------------------------
 void BehaviourSpirallingDeathcam::Parameters::Construct()
 {
     Behaviour::Parameters::Construct();             // stw 0,    4(this)
-    mType = eBehaviourSpirallingDeathcam;           // stw 0x13, 0(this)
-
     mLookerParams.Construct();                      // bl Looker::Parameters::Construct(this+8)
     mShakeParams.Construct();                       // stfs 0.06 / 0.0 / 1.15 / 0.11 @+0x6C..+0x78
+    mType = eBehaviourSpirallingDeathcam;           // stw 0x13, 0(this)
 
-    mfRotationSpeedDegs             = 60.0f;   // stfs flt_82004C6C, 0x7C(this)
     mfHeightIncreaseSpeed           =  0.5f;   // stfs flt_82001DA0, 0x80(this)
     mfRadiusIncreaseSpeed           =  0.0f;   // stfs flt_82001CC0, 0x84(this)
     mfInitialHeight                 =  0.5f;   // stfs flt_82001DA0, 0x88(this)
+    mfRotationSpeedDegs             = 60.0f;   // stfs flt_82004C6C, 0x7C(this)
     mfInitialRadius                 =  1.5f;   // stfs flt_82004D04, 0x8C(this)
     mfTimeBeforeFullLookOffsetSpeed =  4.0f;   // stfs flt_82004EF4, 0x90(this)
     mfLookOffsetSpeed               =  1.0f;   // stfs flt_82001C98, 0x94(this)
-    mfHeightIncreaseDuration        = 15.0f;   // stfs flt_820047C4, 0x98(this)
+    mfShakeTime                     =  7.0f;   // stfs flt_820054D0, 0xAC(this)
+    mfBlurTime                      =  7.0f;   // stfs flt_820054D0, 0xA8(this)
     mfRotationSpeedDecreaseRate     =  5.0f;   // stfs flt_8200426C, 0x9C(this)
     mfMinRotationSpeed              = 20.0f;   // stfs flt_820054CC, 0xA0(this)
+    mfHeightIncreaseDuration        = 15.0f;   // stfs flt_820047C4, 0x98(this)
     mfMinAttachAmount               =  0.8f;   // stfs flt_820054C8, 0xA4(this)
-    mfBlurTime                      =  7.0f;   // stfs flt_820054D0, 0xA8(this)
-    mfShakeTime                     =  7.0f;   // stfs flt_820054D0, 0xAC(this)
 }
 
 } // namespace Camera

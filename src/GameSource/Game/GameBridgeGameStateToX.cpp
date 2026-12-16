@@ -241,49 +241,40 @@ namespace BrnGame
         const CgsModule::BaseEventQueue<BrnGameState::TakedownEvent>* lpTakedownQueue,
         s32 liPlayerActiveRaceCarIndex)
     {
-        const s32 liCount = lpTakedownQueue->GetLength();
+        const s32 liNoTakedowns = lpTakedownQueue->GetLength();
 
-        for (s32 i = 0; i < liCount; ++i)
+        for (s32 liIndex = 0; liIndex < liNoTakedowns; ++liIndex)
         {
-            const BrnGameState::TakedownEvent& lrRecord = lpTakedownQueue->GetEvent(i);
+            // ARTIST 0x823E1C90..0x823E1CA0 copies the 40-byte request before testing it.
+            const BrnGameState::TakedownEvent lTakedown = lpTakedownQueue->GetEvent(liIndex);
 
-            // HARD when the record's victim IS the player, or the soft-display bit is clear.
-            bool lbHard;
-            if (static_cast<s32>(lrRecord.meVictimIndex) == liPlayerActiveRaceCarIndex)
+            if (lTakedown.meVictimIndex != liPlayerActiveRaceCarIndex &&
+                mGameStateModule.GetModeManager()->GetCurrentGameModeParams()->GetFlag(
+                    BrnGameState::GameModeParams::KU_FLAG_ENFORCE_SOFT_TAKEDOWNS))
             {
-                lbHard = true;
+                BrnGui::GuiSoftTakedownEvent lGuiSoftTakedownEvent;
+                lGuiSoftTakedownEvent.meAggressorIndex = lTakedown.meAggressorIndex;
+                lGuiSoftTakedownEvent.mAggressorCarID = lTakedown.mAggressorCarID;
+                lGuiSoftTakedownEvent.mVictimCarID = lTakedown.mVictimCarID;
+                lGuiSoftTakedownEvent.meTakedownType = lTakedown.meType;
+                lGuiSoftTakedownEvent.mbMarkedManTakeDown = lTakedown.mbMarkedManTakeDown;
+                lGuiSoftTakedownEvent.mbSettledScore = lTakedown.mbSettledScore;
+                lGuiSoftTakedownEvent.meVictimIndex = lTakedown.meVictimIndex;
+                mGuiModule.AddGuiEvent(lGuiSoftTakedownEvent, lpGuiInput);
             }
             else
             {
-                lbHard = !mGameStateModule.GetModeManager()->GetCurrentGameModeParams()->GetFlag(
-                    BrnGameState::GameModeParams::KU_FLAG_ENFORCE_SOFT_TAKEDOWNS);
-            }
-
-            if (lbHard)
-            {
-                BrnGui::GuiTakedownEvent lEvent;
-                lEvent.mAggressorCarID         = lrRecord.mAggressorCarID;         // +0x00 <- rec +0x08
-                lEvent.mVictimCarID            = lrRecord.mVictimCarID;            // +0x08 <- rec +0x10
-                lEvent.meAggressorIndex        = lrRecord.meAggressorIndex;        // +0x10 <- rec +0x00
-                lEvent.meVictimIndex           = lrRecord.meVictimIndex;           // +0x14 <- rec +0x04
-                lEvent.meTakedownType          = lrRecord.meType;                  // +0x18 <- rec +0x18
-                lEvent.miTakedownChainCount    = lrRecord.miTakedownChainCount;    // +0x1C <- rec +0x20
-                lEvent.miMultipleTakedownCount = lrRecord.miMultipleTakedownCount; // +0x20 <- rec +0x1C
-                lEvent.mbMarkedManTakeDown     = lrRecord.mbMarkedManTakeDown;     // +0x24 <- rec +0x24
-                lEvent.mbSettledScore          = lrRecord.mbSettledScore;          // +0x25 <- rec +0x26
-                PushGuiEvent(lEvent, lpGuiInput);
-            }
-            else
-            {
-                BrnGui::GuiSoftTakedownEvent lEvent;
-                lEvent.mAggressorCarID     = lrRecord.mAggressorCarID;         // +0x00 <- rec +0x08
-                lEvent.mVictimCarID        = lrRecord.mVictimCarID;            // +0x08 <- rec +0x10
-                lEvent.meAggressorIndex    = lrRecord.meAggressorIndex;        // +0x10 <- rec +0x00
-                lEvent.meVictimIndex       = lrRecord.meVictimIndex;           // +0x14 <- rec +0x04
-                lEvent.meTakedownType      = lrRecord.meType;                  // +0x18 <- rec +0x18
-                lEvent.mbMarkedManTakeDown = lrRecord.mbMarkedManTakeDown;     // +0x1C <- rec +0x24
-                lEvent.mbSettledScore      = lrRecord.mbSettledScore;          // +0x1D <- rec +0x26
-                PushGuiEvent(lEvent, lpGuiInput);
+                BrnGui::GuiTakedownEvent lGuiTakedownEvent;
+                lGuiTakedownEvent.meVictimIndex = lTakedown.meVictimIndex;
+                lGuiTakedownEvent.meAggressorIndex = lTakedown.meAggressorIndex;
+                lGuiTakedownEvent.mAggressorCarID = lTakedown.mAggressorCarID;
+                lGuiTakedownEvent.mVictimCarID = lTakedown.mVictimCarID;
+                lGuiTakedownEvent.meTakedownType = lTakedown.meType;
+                lGuiTakedownEvent.mbMarkedManTakeDown = lTakedown.mbMarkedManTakeDown;
+                lGuiTakedownEvent.mbSettledScore = lTakedown.mbSettledScore;
+                lGuiTakedownEvent.miTakedownChainCount = lTakedown.miTakedownChainCount;
+                lGuiTakedownEvent.miMultipleTakedownCount = lTakedown.miMultipleTakedownCount;
+                mGuiModule.AddGuiEvent(lGuiTakedownEvent, lpGuiInput);
             }
         }
     }
@@ -320,35 +311,33 @@ namespace BrnGame
     // ARTIST 0x823B9CD8 reads the GameStateToControllerInterface under the output read lock.
     // =========================================================================
     void BrnGameModule::BridgeGameStateToController(
-        CgsInput::InputIO::PostWorldInputBuffer* lpPostWorldInput,
+        CgsInput::InputIO::PostWorldInputBuffer* lpControllerInput,
         const BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutput)
     {
-        const CgsInput::InputIO::PostWorldInputBuffer::BindRequestQueue* lpBindQueue =
+        const CgsInput::InputIO::PostWorldInputBuffer::BindRequestQueue* lpGameStateInputBindRequestQueue =
             lpGameStateOutput->GetGameStateToControllerInterface()->GetBindRequestQueue();
-        const CgsInput::InputIO::PostWorldInputBuffer::UnBindRequestQueue* lpUnbindQueue =
+        const CgsInput::InputIO::PostWorldInputBuffer::UnBindRequestQueue* lpGameStateInputUnbindRequestQueue =
             lpGameStateOutput->GetGameStateToControllerInterface()->GetUnBindRequestQueue();
 
-        CGS_ASSERT_AT(lpBindQueue   != 0, "lpGameStateInputBindRequestQueue", CGS_ARTIST_FILE, 5055);
-        CGS_ASSERT_AT(lpUnbindQueue != 0, "lpGameStateInputUnbindRequestQueue", CGS_ARTIST_FILE, 5056);
+        CGS_ASSERT_AT(lpGameStateInputBindRequestQueue != 0, "lpGameStateInputBindRequestQueue", CGS_ARTIST_FILE, 5055);
+        CGS_ASSERT_AT(lpGameStateInputUnbindRequestQueue != 0, "lpGameStateInputUnbindRequestQueue", CGS_ARTIST_FILE, 5056);
 
-        // Bind requests: element i carries {word0, word1} (asm ld 8 bytes then split r4/r5).
-        const s32 liNumBind = lpBindQueue->GetLength();
-        for (s32 i = 0; i < liNumBind; ++i)
+        // ARTIST 0x823C0B8C and 0x823C0BF0 copy each request before posting.
+        s32 liIndex;
+        for (liIndex = 0; liIndex < lpGameStateInputBindRequestQueue->GetLength(); ++liIndex)
         {
-            const CgsInput::InputIO::BaseInputEvent& lrEvent = lpBindQueue->GetEvent(i);
-            lpPostWorldInput->PostBindRequest(lrEvent.miPlayer, lrEvent.miPort);
+            CgsInput::InputIO::BaseInputEvent lBindRequest = lpGameStateInputBindRequestQueue->GetEvent(liIndex);
+            lpControllerInput->PostBindRequest(lBindRequest.miPlayer, lBindRequest.miPort);
         }
-        if (liNumBind > 0)
+        if (lpGameStateInputBindRequestQueue->GetLength() > 0)
             miInputModuleState = E_INPUTBINDSTATE_BIND_REQUESTED;
 
-        // Unbind requests: element j carries a single request word (asm *v12 -> PostUnbindRequest).
-        const s32 liNumUnbind = lpUnbindQueue->GetLength();
-        for (s32 j = 0; j < liNumUnbind; ++j)
+        for (liIndex = 0; liIndex < lpGameStateInputUnbindRequestQueue->GetLength(); ++liIndex)
         {
-            const CgsInput::InputIO::BaseInputEvent& lrEvent = lpUnbindQueue->GetEvent(j);
-            lpPostWorldInput->PostUnbindRequest(lrEvent.miPlayer);
+            CgsInput::InputIO::BaseInputEvent lUnbindRequest = lpGameStateInputUnbindRequestQueue->GetEvent(liIndex);
+            lpControllerInput->PostUnbindRequest(lUnbindRequest.miPlayer);
         }
-        if (liNumUnbind > 0)
+        if (lpGameStateInputUnbindRequestQueue->GetLength() > 0)
             miInputModuleState = E_INPUTBINDSTATE_UNBIND_REQUESTED;
     }
 
@@ -5140,8 +5129,8 @@ namespace
 namespace BrnGame
 {
     // ------------------------------------------------------------------------
-    // Two file-scope string-ID lookup tables (X360 rodata off_82CDBF40 /
-    // dword_82FAE290). Both are const char*[] with a 4-byte element stride
+    // Two file-scope string-ID lookup tables (ARTIST off_82CDBF40 in .data and
+    // dword_82FAE290 in .bss). Both are const char*[] with a 4-byte element stride
     // (asm: slwi rX, rX, 2 ; lwzx).
     //   KAC_SPECIFIC_TRAINING_TEXT : const char*[77]   (@0x82CDBF40)
     //   KAC_GENERAL_TRAINING_TEXT  : const char*[128]  (@0x82FAE290)
@@ -5176,7 +5165,8 @@ namespace BrnGame
     // 33, 39, 48, 56, 57, 59..69). ConvertTrainingTypeToStringId returns them verbatim and
     // its caller (TranslateGameActionsToGuiEvents case 148) tests the result for NULL before
     // building the ticker event, so a null is a live, load-bearing value -- not a hole.
-    static const char* const KAC_SPECIFIC_TRAINING_TEXT[77] =
+    // ARTIST 0x82CDBF40 is the initialized pointer array in .data.
+    static const char* KAC_SPECIFIC_TRAINING_TEXT[77] =
     {
         /*  0 */ "TRAINING_LEAVES_JUNKYARD",
         /*  1 */ "TRAINING_MAP_APPEARS",
@@ -5266,7 +5256,8 @@ namespace BrnGame
     // but the search was not exhaustive. Reproduced as the zero-initialised array the image
     // holds -- ConvertTrainingTypeToStringId only indexes it for types >= 128, and the caller
     // NULL-checks, so an unwritten entry is a no-ticker, exactly as on the console.
-    static const char* const KAC_GENERAL_TRAINING_TEXT[128] = { 0 };
+    // ARTIST 0x82FAE290 is the independent, zero-initialized array in .bss.
+    static const char* KAC_GENERAL_TRAINING_TEXT[128];
 
     // ------------------------------------------------------------------------
     // ConvertTrainingTypeToStringId @0x823AA3B8
@@ -5278,29 +5269,29 @@ namespace BrnGame
     // ------------------------------------------------------------------------
     const char* ConvertTrainingTypeToStringId(BrnProgression::ETrainingType leTrainingType)
     {
-        const int liType = static_cast<int>(leTrainingType);
-
-        CGS_ASSERT_AT(liType >= 0 && liType < BrnProgression::E_TRAINING_TYPE_COUNT,
+        CGS_ASSERT_AT(leTrainingType >= 0 && leTrainingType < BrnProgression::E_TRAINING_TYPE_COUNT,
                    "leTrainingType >= 0 && leTrainingType < BrnProgression::E_TRAINING_TYPE_COUNT", CGS_ARTIST_FILE, 160);
 
-        if (liType < 128)
+        if (leTrainingType >= 128)
         {
-            CGS_ASSERT_AT(liType < 77, "leTrainingType < ciNumSpecificTrainingStringIDs", CGS_ARTIST_FILE, 180);
-
-            if (liType > 76)
-            {
-                return "ERROR - UNKNOWN TRAINING TYPE";
-            }
-            return KAC_SPECIFIC_TRAINING_TEXT[liType];
+            const s32 ciNumGeneralTrainingStringIDs = sizeof(KAC_GENERAL_TRAINING_TEXT) / sizeof(KAC_GENERAL_TRAINING_TEXT[0]);
+            const s32 liIndex = leTrainingType - 128;
+            // ARTIST 0x823AA418 retains the timed-tip bounds diagnostic.
+            CGS_ASSERT_AT(liIndex < ciNumGeneralTrainingStringIDs, "liIndex < ciNumGeneralTrainingStringIDs", CGS_ARTIST_FILE, 169);
+            if (liIndex < ciNumGeneralTrainingStringIDs)
+                return KAC_GENERAL_TRAINING_TEXT[liIndex];
+        }
+        else
+        {
+            const s32 ciNumSpecificTrainingStringIDs = sizeof(KAC_SPECIFIC_TRAINING_TEXT) / sizeof(KAC_SPECIFIC_TRAINING_TEXT[0]);
+            // ARTIST 0x823AA470 retains the specific-tip bounds diagnostic.
+            CGS_ASSERT_AT(leTrainingType < ciNumSpecificTrainingStringIDs, "leTrainingType < ciNumSpecificTrainingStringIDs", CGS_ARTIST_FILE, 180);
+            // ARTIST 0x823AA48C uses an unsigned bound check before indexing.
+            if (static_cast<u32>(leTrainingType) <= static_cast<u32>(ciNumSpecificTrainingStringIDs - 1))
+                return KAC_SPECIFIC_TRAINING_TEXT[leTrainingType];
         }
 
-        const int liIndex = liType - 128;
-        if (liIndex >= 128)
-        {
-            CGS_ASSERT_AT(liIndex < 128, "liIndex < ciNumGeneralTrainingStringIDs", CGS_ARTIST_FILE, 169);
-            return "ERROR - UNKNOWN TRAINING TYPE";
-        }
-        return KAC_GENERAL_TRAINING_TEXT[liIndex];
+        return "ERROR - UNKNOWN TRAINING TYPE";
     }
 } // namespace BrnGame
 

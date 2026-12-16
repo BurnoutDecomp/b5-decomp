@@ -365,21 +365,21 @@ bool LoadingScriptedState::LoadGameState2(
         BrnResource::GameDataIO::InputBuffer* lpGameDataInput,
         const BrnResource::GameDataIO::OutputBuffer* /*lpGameDataOutput*/)
 {
-    BrnGame::BrnGameModule* const lpGameModule = gpBurnoutGame;
-    CgsModule::IOBufferStack* const lpOutputStack = lpGameModule->GetUpdateOutputBufferStack();
-    BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutput = 0;
-    lpOutputStack->CreateIOBuffer(&lpGameStateOutput, "GameState");
-    if (lpGameModule->GetGameStateModule().Prepare2(lpGameStateOutput))
+    // ARTIST 0x823EF504 fills the stack pointer through CreateIOBuffer. The game
+    // and its buffer stack are fetched again after calls (0x823EF50C, 0x823EF554).
+    BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutput;
+    gpBurnoutGame->GetUpdateOutputBufferStack()->CreateIOBuffer(&lpGameStateOutput, "GameState");
+    if (!gpBurnoutGame->GetGameStateModule().Prepare2(lpGameStateOutput))
     {
-        lpOutputStack->DestroyIOBuffer(&lpGameStateOutput);
-        return true;
+        lpGameStateOutput->LockForRead();
+        const BrnGameState::GameStateModuleIO::OutputBuffer* const lpRead = lpGameStateOutput;
+        lpGameDataInput->AppendRequestInterface<3072>(lpRead->GetResourceRequestInterface());
+        lpGameStateOutput->UnlockForRead();
+        gpBurnoutGame->GetUpdateOutputBufferStack()->DestroyIOBuffer(&lpGameStateOutput);
+        return false;
     }
-    lpGameStateOutput->LockForRead();
-    const BrnGameState::GameStateModuleIO::OutputBuffer* const lpRead = lpGameStateOutput;
-    lpGameDataInput->AppendRequestInterface<3072>(lpRead->GetResourceRequestInterface());
-    lpGameStateOutput->UnlockForRead();
-    lpOutputStack->DestroyIOBuffer(&lpGameStateOutput);
-    return false;
+    gpBurnoutGame->GetUpdateOutputBufferStack()->DestroyIOBuffer(&lpGameStateOutput);
+    return true;
 }
 
 // @ 0x823E74C0 -- LoadDirectorModule, the E_LOADINGSTAGE_DIRECTORMODULE leg of
@@ -884,8 +884,9 @@ void MainGameFlowStateInitialLoadingScreen::OnEnter()
 {
     // The pre-title park triplet (@0x823AA96C / assert :0xC3 / @0x823AA9B4).
     gBrnScriptedLoadPaused = false;
-    CGS_ASSERT(gBrnScriptedLoadStage == E_LOADINGSTATESTAGE_START,
-               "meLoadingStateStage == E_LOADINGSTATESTAGE_START");
+    CGS_ASSERT_AT(gBrnScriptedLoadStage == E_LOADINGSTATESTAGE_START,
+                  "meLoadingStateStage == E_LOADINGSTATESTAGE_START",
+                  KAC_ARTIST_ASSERT_FILE, 195 /* ARTIST 0x823AA988 */);
     gBrnScriptedLoadPaused = true;
 
     gpBurnoutGame->RequestGuiFsmStage(0);
@@ -1106,17 +1107,16 @@ void MainGameFlowStateStartScreen::OnEnter()
     // The pre-title park triplet (@0x823AAB30 / assert / @0x823AAB7C). This is the raise
     // that StartScreen::Update's pre-accept latch later clears via ResumeLoadingWorld.
     gBrnScriptedLoadPaused = false;
-    CGS_ASSERT(gBrnScriptedLoadStage == E_LOADINGSTATESTAGE_START,
-               "meLoadingStateStage == E_LOADINGSTATESTAGE_START");
+    CGS_ASSERT_AT(gBrnScriptedLoadStage == E_LOADINGSTATESTAGE_START,
+                  "meLoadingStateStage == E_LOADINGSTATESTAGE_START",
+                  KAC_ARTIST_ASSERT_FILE, 195 /* ARTIST 0x823AAB4C */);
     gBrnScriptedLoadPaused = true;
 
     gpBurnoutGame->RequestGuiFsmStage(2);
 
     // @0x823AAB94 -- mbVideoState = 1 (the title is still a video-state phase; OnLeave
     // writes none on the console).
-        gpBurnoutGame->GetMainFlowStateMachine().SetVideoState(true);
-    if (CgsDev::Message::gxMessageFilterFlags & 1)
-        *CgsDev::Log::gpDebugPrint << "StartScreen: OnEnter -> GUI FSM stage 2 (BrnLegalFsm)\n";
+    gpBurnoutGame->GetMainFlowStateMachine().SetVideoState(true);
 }
 void MainGameFlowStateStartScreen::OnLeave() {}
 
@@ -1154,16 +1154,15 @@ void MainGameFlowStateMarketingScreens::OnEnter()
 {
     // The pre-title park triplet (@0x823AAA20 / assert / @0x823AAA6C).
     gBrnScriptedLoadPaused = false;
-    CGS_ASSERT(gBrnScriptedLoadStage == E_LOADINGSTATESTAGE_START,
-               "meLoadingStateStage == E_LOADINGSTATESTAGE_START");
+    CGS_ASSERT_AT(gBrnScriptedLoadStage == E_LOADINGSTATESTAGE_START,
+                  "meLoadingStateStage == E_LOADINGSTATESTAGE_START",
+                  KAC_ARTIST_ASSERT_FILE, 195 /* ARTIST 0x823AAA3C */);
     gBrnScriptedLoadPaused = true;
 
     gpBurnoutGame->RequestGuiFsmStage(1);
 
     // @0x823AAA80 -- mbVideoState = 1: the logos run with the world on the boot-video arm.
-        gpBurnoutGame->GetMainFlowStateMachine().SetVideoState(true);
-    if (CgsDev::Message::gxMessageFilterFlags & 1)
-        *CgsDev::Log::gpDebugPrint << "MarketingScreens: OnEnter -> GUI FSM stage 1 (BrnVideoFsm)\n";
+    gpBurnoutGame->GetMainFlowStateMachine().SetVideoState(true);
 }
 
 void MainGameFlowStateMarketingScreens::OnLeave() {
@@ -1233,13 +1232,13 @@ void MainGameFlowStateMemoryCard::OnEnter()
     // to be running, so this state never re-parks it.
     gBrnScriptedLoadPaused = false;
 
-    BrnGame::BrnGameModule* const lpGameModule = gpBurnoutGame;
-    lpGameModule->GetMainFlowStateMachine().SetSaveLoadState(true);
-    lpGameModule->GetMainFlowStateMachine().SetVideoState(true);
-    lpGameModule->RequestGuiFsmStage(4);
-    const BrnGui::GuiModule& lrGui = lpGameModule->GetGuiModule();
-    if (lrGui.IsPerformingInvite() && !lrGui.IsLoginNeededForInvite())
-        lpGameModule->RequestGuiFsmStage(5);
+    // ARTIST 0x823AAC80..0x823AAC98 reloads the global for the successive writes.
+    gpBurnoutGame->GetMainFlowStateMachine().SetSaveLoadState(true);
+    gpBurnoutGame->GetMainFlowStateMachine().SetVideoState(true);
+    gpBurnoutGame->RequestGuiFsmStage(4);
+    if (gpBurnoutGame->GetGuiModule().IsPerformingInvite() &&
+        !gpBurnoutGame->GetGuiModule().IsLoginNeededForInvite())
+        gpBurnoutGame->RequestGuiFsmStage(5);
 }
 // @ 0x823AACC8 -- clear the save-load + video bytes on the way out.
 void MainGameFlowStateMemoryCard::OnLeave()
