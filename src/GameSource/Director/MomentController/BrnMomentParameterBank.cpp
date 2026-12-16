@@ -152,34 +152,48 @@ void MomentParameterBank::Construct()
 // the console's own normal case, not a failure).
 Moment::Parameters* MomentParameterBank::GetParameters(EMomentParamID leMomentParamID)
 {
+    // The ARTIST switch joins at 0x821F7500 with the selected pointer in r31.
+    Moment::Parameters* lpParameters = NULL;
     switch (leMomentParamID)
     {
         case E_PARAM_NONE:
-            return 0;
+            lpParameters = NULL;
+            break;
         case E_PARAM_HARD_STOP_DEFAULT:
-            return &mParamsHardStopDefault;
+            lpParameters = &mParamsHardStopDefault;
+            break;
         case E_PARAM_BYSTANDER_CLOSE_TAKEDOWN_ONLY:
-            return &mParamsBystanderCloseTakedownOnly;
+            lpParameters = &mParamsBystanderCloseTakedownOnly;
+            break;
         case E_PARAM_BYSTANDER_FAR_CRASH_ONLY:
-            return &mParamsBystanderFarCrashOnly;
+            lpParameters = &mParamsBystanderFarCrashOnly;
+            break;
         case E_PARAM_TUMBLING_TRUCKING_SIDE_CRASH_ONLY:
-            return &mParamsTumblingTruckingSideCrashOnly;
+            lpParameters = &mParamsTumblingTruckingSideCrashOnly;
+            break;
         case E_PARAM_TUMBLING_TRUCKING_SIDE_TAKEDOWN_ONLY:
-            return &mParamsTumblingTruckingSideTakedownOnly;
+            lpParameters = &mParamsTumblingTruckingSideTakedownOnly;
+            break;
         case E_PARAM_TUMBLING_TRUCKING_FRONT_CRASH_ONLY:
-            return &mParamsTumblingTruckingFrontCrashOnly;
+            lpParameters = &mParamsTumblingTruckingFrontCrashOnly;
+            break;
         case E_PARAM_TUMBLING_FOLLOW_CRASH_ONLY:
-            return &mParamsTumblingFollowCrashOnly;
+            lpParameters = &mParamsTumblingFollowCrashOnly;
+            break;
         case E_PARAM_TUMBLING_LEAD_CRASH_ONLY:
-            return &mParamsTumblingLeadCrashOnly;
+            lpParameters = &mParamsTumblingLeadCrashOnly;
+            break;
         case E_PARAM_TUMBLING_LEAD_TAKEDOWN_ONLY:
-            return &mParamsTumblingLeadTakedownOnly;
+            lpParameters = &mParamsTumblingLeadTakedownOnly;
+            break;
         case E_PARAM_TUMBLING_SIDE_CRASH_ONLY:
-            return &mParamsTumblingSideCrashOnly;
+            lpParameters = &mParamsTumblingSideCrashOnly;
+            break;
         default:
             CGS_FAIL_AT("unhandled parameter type", "..\\..\\..\\GameSource\\Director/MomentController/BrnMomentParameterBank.cpp", 195);
-            return 0;
+            break;
     }
+    return lpParameters;
 }
 
 } // namespace BrnDirector

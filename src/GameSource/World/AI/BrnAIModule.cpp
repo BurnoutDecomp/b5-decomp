@@ -1570,7 +1570,7 @@ void AIModule::OnModeEnd(bool lbRestoreDrivingInput)
         lpCar->meRouteFindingStyle       = E_ROUTE_FINDING_FREE_ROAM;                          // car+0x14C0
         lpCar->meSpeedSelectionMethod    = E_AI_SPEED_SELECTION_METHOD_FREE_ROAM;              // car+0x14BC
         ++lpCar->miRouteTimeStamp;                                                             // car+0x1528
-        SetBehaviourInline(lpCar, E_AI_BEHAVIOUR_CRUISING);                                     // car+0x14E0/B4/B8
+        lpCar->SetBehaviour(E_AI_BEHAVIOUR_CRUISING);                                     // car+0x14E0/B4/B8
         lpCar->mbIsInGameMode            = false;                                               // car+0x154B
         lpCar->mbUseAIShortcuts          = 0;                                                   // car+0x153E
         lpCar->mbWantsAlternativeRoute   = 0;                                                   // car+0x153F
@@ -1590,8 +1590,7 @@ void AIModule::OnModeEnd(bool lbRestoreDrivingInput)
     // (Crash parity G04-D3, 2026-09-22.)
     mRouteRequestManager.ClearBlockSections();
 
-    mMasterRoute.miNodeCount = 0;                                                              // 0x8277BC10 (+0x1400)
-    mMasterRoute.meStatus    = Route::E_STATUS_UNINITIALISED;                                  // 0x8277BC0C (+0x1408)
+    mMasterRoute.Destruct();
 
     mBuzzBy.SetInGameMode(false);                                                              // 0x8277BC1C (stb 0, 0x4EBE0)
     mbIsInGameMode = false;                                                                    // 0x8277BC24 (stb 0, 0x4EB7E)

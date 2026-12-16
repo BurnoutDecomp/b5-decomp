@@ -83,14 +83,16 @@ void FlaptFileResourceType::GetImportPointer(const void* lpResource, uint32_t lu
 
 // ---- FixDown @ 0x82471610 / FixUp @ 0x82471618 ---------------------------
 // Thin wrappers: delegate the (un)relocation to the FlaptFile movie image itself.
-void FlaptFileResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
+void FlaptFileResourceType::FixDown(void* lpResource, const rw::Resource& /*lBaseResource*/) const
 {
-    static_cast<FlaptFile*>(lpResource)->FixDown(lrResource);
+    FlaptFile* lpData = static_cast<FlaptFile*>(lpResource);
+    lpData->FixDown(lpResource);
 }
 
-void FlaptFileResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+void FlaptFileResourceType::FixUp(void* lpResource, const rw::Resource& /*lBaseResource*/) const
 {
-    static_cast<FlaptFile*>(lpResource)->FixUp(lrResource);
+    FlaptFile* lpData = static_cast<FlaptFile*>(lpResource);
+    lpData->FixUp(lpResource);
 }
 
 }

@@ -691,11 +691,14 @@ void MovieClipInstance::Update(f32 lfTimeStep)
 
 MovieClipRef* MovieClipRef::SetVisible(bool lbVisible)
 {
-    CGS_ASSERT(mpMovieClipInst != 0, "mpMovieClipInst");
-    const u8 luFlags = mpMovieClipInst->mxFlags;
-    mpMovieClipInst->mxFlags = lbVisible
-        ? static_cast<u8>(luFlags | 0x02u)
-        : static_cast<u8>(luFlags & 0xFDu);
+    // ARTIST 0x8246CA80..0x8246CAAC changes bit 1 directly on the live instance.
+    MovieClipInstance* lpMovieClipInst = mpMovieClipInst;
+    if (lbVisible)
+    {
+        lpMovieClipInst->mxFlags |= 0x02u;
+        return this;
+    }
+    lpMovieClipInst->mxFlags &= 0xFDu;
     return this;
 }
 

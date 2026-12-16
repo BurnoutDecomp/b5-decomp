@@ -141,8 +141,8 @@ namespace BrnFlapt
     {
         u32 GetKeyframeForFrame(u32 luFrame) const;
         s32 FindLabelledFrameIndex(u32 luLabelHash, const char* lpcDEBUGName) const;
-        void FixUp(uintptr_t luBase);
-        void FixDown(uintptr_t luBase);
+        void FixUp(const void* lpBaseData);
+        void FixDown(const void* lpBaseData);
 
         u8  mxFlags;
         u8  muNumChildren;
@@ -176,8 +176,8 @@ namespace BrnFlapt
         typedef renderengine::Texture                       GuiTexture;
         typedef CgsGraphics::Basic2dColouredTexturedVertex GuiVertex;
 
-        void FixUp(const rw::Resource& lrResource);
-        void FixDown(const rw::Resource& lrResource);
+        void FixUp(const void* lpBaseData);
+        void FixDown(const void* lpBaseData);
         static void SetSpecialTexture(GuiTexture* lpFLAptCustomTexture,
                                       const char* lpcSpecialTextureName);
 

@@ -369,12 +369,6 @@ namespace BrnAI
     // ---------------------------------------------------------------------------------------------
     void ResetOnTrackManager::PushResetOnTrackRequest(const AIModuleIO::ResetOnTrackRequest* lpRequest)
     {
-        CGS_ASSERT(lpRequest != 0, "lpRequest != NULL");
-        if (lpRequest == 0)
-        {
-            return;
-        }
-
         u32 luIndex = 0;
         for (; luIndex < mResetOnTrackRequestQueue.GetLength(); ++luIndex)
         {

@@ -106,10 +106,10 @@ namespace ViewIO
 
     // X360 0x8284EF98 (baked CgsGuiViewModuleIO.h:172): read-lock (bit 4) handle to the
     // view-state queue -- the ViewModule::Update-side reader.
-    const InputBuffer::ViewStateQueue& InputBuffer::GetEvents() const
+    const InputBuffer::ViewStateQueue* InputBuffer::GetViewStateQueue() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
-        return mViewStateQueue;
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 172);
+        return &mViewStateQueue;
     }
 
     // X360 0x82856EC8: write-lock (bit 3); assigns the source renderer set into mRendererSet.

@@ -73,20 +73,13 @@ void OnlineRoadRageModeScoring::ClearData()
 //   dst maiNumEliminations[8]   (+0x00) <- maiEliminationCount[8]   (this+0x88)
 //   dst maeBlueTeamFinishTypes  (+0x80) <- maeBlueTeamFinishTypes   (this+0xA8)
 //   dst mbRedTeamWon            (+0xA0) <- mbRedTeamWon             (this+0x84)
-void OnlineRoadRageModeScoring::WriteDataToOutput(GameStateModuleIO::OnlineScoringOutputInterface* lpOutput)
+void OnlineRoadRageModeScoring::WriteDataToOutput(GameStateModuleIO::OnlineScoringOutputInterface* lpOnlineScoringOutput)
 {
-    BaseOnlineModeScoring::WriteDataToOutput(lpOutput);
+    BaseOnlineModeScoring::WriteDataToOutput(lpOnlineScoringOutput);
 
-    lpOutput->mbRedTeamWon = mbRedTeamWon;
-
-    for (s32 li = 0; li < KI_MAX_ACTIVE_RACE_CARS; ++li)
-    {
-        lpOutput->maiNumEliminations[li]      = maiEliminationCount[li];
-    }
-    for (s32 li = 0; li < KI_MAX_ACTIVE_RACE_CARS; ++li)
-    {
-        lpOutput->maeBlueTeamFinishTypes[li]  = maeBlueTeamFinishTypes[li];
-    }
+    lpOnlineScoringOutput->mbRedTeamWon = mbRedTeamWon;
+    std::memcpy(lpOnlineScoringOutput->maiNumEliminations, maiEliminationCount, sizeof(maiEliminationCount));
+    std::memcpy(lpOnlineScoringOutput->maeBlueTeamFinishTypes, maeBlueTeamFinishTypes, sizeof(maeBlueTeamFinishTypes));
 }
 
 // X360 @ 0x823151A8. Seed both sort arrays with the empty/invalid sentinel rows so that, after the

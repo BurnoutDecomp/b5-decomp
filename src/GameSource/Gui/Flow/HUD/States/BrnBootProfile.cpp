@@ -54,16 +54,6 @@ namespace BrnGui
             s32 miButtonId;
         };
 
-        // The cache watcher is the ARTIST component-initialisation handshake:
-        // register the five expected SaveLoad clips by name, then wait until their
-        // Apt ONLOAD triggers have marked them initialised.
-        void CacheAppendExpectedAptComponent(GuiCache* lpCache, GuiFlow leFlow,
-                                             const char* lpacComponentName)
-        {
-            if (lpCache != 0)
-                lpCache->AppendExpectedAptComponent(leFlow, lpacComponentName);
-        }
-
         bool CacheAreAllAptComponentsInitialised(GuiCache* lpCache)
         {
             return lpCache != 0 &&
@@ -107,15 +97,14 @@ namespace BrnGui
     }
 
     // @ 0x82473C38 (cpp:121) -- register the five sub-component names on the cache's
-    // apt-component watcher (GuiCache::AppendExpectedAptComponent @0x824F87C0 per name;
-    // PC boundary no-op, see above).
+    // apt-component watcher (ARTIST 0x82473C58-0x82473C98 calls the cache directly).
     void ProfileMessageComponent::AppendExpectedAptComponent(GuiFlow leFlow, GuiCache* lpGuiCache)
     {
-        CacheAppendExpectedAptComponent(lpGuiCache, leFlow, mMessageText.GetName());
-        CacheAppendExpectedAptComponent(lpGuiCache, leFlow, mLeftOptionText.GetName());
-        CacheAppendExpectedAptComponent(lpGuiCache, leFlow, mRightOptionText.GetName());
-        CacheAppendExpectedAptComponent(lpGuiCache, leFlow, mLeftOptionButton.GetName());
-        CacheAppendExpectedAptComponent(lpGuiCache, leFlow, mRightOptionButton.GetName());
+        lpGuiCache->AppendExpectedAptComponent(leFlow, mMessageText.GetName());
+        lpGuiCache->AppendExpectedAptComponent(leFlow, mLeftOptionText.GetName());
+        lpGuiCache->AppendExpectedAptComponent(leFlow, mRightOptionText.GetName());
+        lpGuiCache->AppendExpectedAptComponent(leFlow, mLeftOptionButton.GetName());
+        lpGuiCache->AppendExpectedAptComponent(leFlow, mRightOptionButton.GetName());
     }
 
     // @ 0x82473C30 (cpp:108).
@@ -132,38 +121,12 @@ namespace BrnGui
     {
         if (muSaveDataSizeKb != 0 && muGameDataSizeKb != 0)
         {
-            // X360: the parameterised TextField::SetLocalisedText @0x824E7F78 --
-            // macMessageId under E_FORMAT_ID_LOOKUP with the two KB counts as
-            // E_FORMAT_INTEGER positional parameters (%1/%2), via the two-slot
-            // LanguageManager formatter @0x828659E8. That vararg overload is not
-            // committed yet; compose the identical result from the committed formatter
-            // surface (the E_FORMAT_INTEGER parameter branch atoi's its text, so the
-            // decimal marshalling below reproduces the console's integer formatting),
-            // then adopt + push exactly as the overload's tail does (SetDatabaseText +
-            // OutputAptData).
-            CgsLanguage::LanguageManager* lpLanguageManager =
-                mpStateInterface->GetLanguageManager();
-
-            char lacSaveKb[16];
-            char lacGameKb[16];
-            CgsCore::SPrintf(lacSaveKb, sizeof(lacSaveKb), "%u", muSaveDataSizeKb);
-            CgsCore::SPrintf(lacGameKb, sizeof(lacGameKb), "%u", muGameDataSizeKb);
-
-            const char* lapcParams[2] = { lacSaveKb, lacGameKb };
-            const CgsLanguage::LanguageManager::ParameterFormatType laeParamTypes[2] =
-            {
-                CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
-                CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
-            };
-
-            char lacMessage[1120];   // the formatter writes through a 1024 cap
-            lpLanguageManager->Obsolete_FormatTextByArray(
-                lacMessage, 1024, macMessageId,
-                CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 2, lapcParams,
-                laeParamTypes);
-
-            mMessageText.SetDatabaseText(lacMessage);
-            mMessageText.OutputAptData();
+            // ARTIST 0x82473CD4-0x82473CE8 passes the two KB counts as integer
+            // parameters of the localisation key.
+            mMessageText.SetLocalisedText(macMessageId,
+                                          CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
+                                          muSaveDataSizeKb, CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
+                                          muGameDataSizeKb, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
         }
         else
         {
@@ -218,23 +181,23 @@ namespace BrnGui
         muSaveDataSizeKb = 0;
         muGameDataSizeKb = 0;
 
-        CgsCore::StrCpy(macMessageId, KU_MAX_MESSAGE_ID_LEN, lpcMessage);
+        CgsCore::StrnCpy(macMessageId, lpcMessage, KU_MAX_MESSAGE_ID_LEN);
 
         switch (luNumberOfOptions)
         {
         case 0:
-            CgsCore::StrCpy(macLeftOptionId, KU_MAX_MESSAGE_ID_LEN, macBlankString);
-            CgsCore::StrCpy(macRightOptionId, KU_MAX_MESSAGE_ID_LEN, macBlankString);
+            CgsCore::StrnCpy(macLeftOptionId, macBlankString, KU_MAX_MESSAGE_ID_LEN);
+            CgsCore::StrnCpy(macRightOptionId, macBlankString, KU_MAX_MESSAGE_ID_LEN);
             break;
 
         case 1:
-            CgsCore::StrCpy(macLeftOptionId, KU_MAX_MESSAGE_ID_LEN, lpacOptions[0]);
-            CgsCore::StrCpy(macRightOptionId, KU_MAX_MESSAGE_ID_LEN, macBlankString);
+            CgsCore::StrnCpy(macLeftOptionId, lpacOptions[0], KU_MAX_MESSAGE_ID_LEN);
+            CgsCore::StrnCpy(macRightOptionId, macBlankString, KU_MAX_MESSAGE_ID_LEN);
             break;
 
         case 2:
-            CgsCore::StrCpy(macLeftOptionId, KU_MAX_MESSAGE_ID_LEN, lpacOptions[0]);
-            CgsCore::StrCpy(macRightOptionId, KU_MAX_MESSAGE_ID_LEN, lpacOptions[1]);
+            CgsCore::StrnCpy(macLeftOptionId, lpacOptions[0], KU_MAX_MESSAGE_ID_LEN);
+            CgsCore::StrnCpy(macRightOptionId, lpacOptions[1], KU_MAX_MESSAGE_ID_LEN);
             break;
 
         default:
@@ -259,9 +222,9 @@ namespace BrnGui
         mbHasMessage     = true;
         miNumOptions     = 0;
 
-        CgsCore::StrCpy(macMessageId, KU_MAX_MESSAGE_ID_LEN, lpcMessage);
-        CgsCore::StrCpy(macLeftOptionId, KU_MAX_MESSAGE_ID_LEN, macBlankString);
-        CgsCore::StrCpy(macRightOptionId, KU_MAX_MESSAGE_ID_LEN, macBlankString);
+        CgsCore::StrnCpy(macMessageId, lpcMessage, KU_MAX_MESSAGE_ID_LEN);
+        CgsCore::StrnCpy(macLeftOptionId, macBlankString, KU_MAX_MESSAGE_ID_LEN);
+        CgsCore::StrnCpy(macRightOptionId, macBlankString, KU_MAX_MESSAGE_ID_LEN);
 
         ResendMessageToApt();
     }

@@ -794,18 +794,19 @@ WorldEntityModule::QueryWorldGraphicsLoad( const StreamerTargetEntry* lpPotentia
 }
 
 // =============================================================================
-// QueryWorldGraphicsUnload  (cpp:1631)
+// QueryWorldGraphicsUnload (DWARF cpp:1631)
 //
-// Not separately emitted by the X360 (folded into the streamer's QueryUnload
-// slot); the unload policy is "first candidate".
+// WorldGraphicsStreamer::QueryUnload tail-branches at 0x827B0CA4 to the shared
+// body at 0x827E2F38, which returns candidate index zero for every input.
 // =============================================================================
 s32
 WorldEntityModule::QueryWorldGraphicsUnload( const StreamerTargetEntry* lpPotentialList,
                                              s32 liPotentialListLength )
 {
     (void)lpPotentialList;
+    (void)liPotentialListLength;
 
-    return ( liPotentialListLength > 0 ) ? 0 : -1;
+    return 0;
 }
 
 // =============================================================================

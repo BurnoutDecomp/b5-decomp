@@ -4,6 +4,8 @@
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                      // CgsGui::GuiEvent, GuiEventWrapper
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // the state in-queue
 #include "GameShared/GameClasses/Core/CgsAssert.h"                        // CGS_ASSERT
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"
+#include "GameSource/Gui/BrnGuiEventTypeDefs.h"
 #define CGS_ARTIST_BRNPAUSEDHUDSTATE_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnPausedHudState.cpp"
 // Reconstructed store-for-store from BURNOUT_X360_ARTIST.XEX.
 //
@@ -67,102 +69,62 @@ void PausedHudState::OnLeave()
 //  ⚠️ That default string really does say IntroHudState -- it is the console's own copy-paste
 //  and it is kept VERBATIM. Correcting it would silently break string-identity with the image.
 //
-//  ⭐⭐ THE 40-BYTE RECORD IS A GuiEventWrapper, NOT A GuiEvent<456>, AND THAT RESOLVES BOTH OF
-//  ITS "UNINITIALISED" WORDS. Read store-for-store from 0x8247CE10-0x8247CE64, the record base is
-//  r1+0xA0 and the words land as {24, 456, 16, ?, 2, 1, -1, ?, 0, 0}. Modelled as a GuiEvent<456>
-//  with "header2 = 16" that looks like two dropped fields. Modelled as this tree's already-committed
-//  CgsGui::GuiEventWrapper<T,40> -- {miOutEventSize, miOutEventType, miOutEventOffset, T} -- it is
-//  exact and self-consistent:
-//      miOutEventSize   = 24   (r17 = 0x18)  == sizeof(T)
-//      miOutEventType   = 456  (r18 = 0x1C8) == T::GetEventType()
-//      miOutEventOffset = 16   (r16 = 0x10)  == offsetof(mOutEvent)
-//  and an offset of 16 rather than the usual 12 is produced by an 8-BYTE-ALIGNED payload -- which
-//  T is, because it ends with the 64-bit zero the console writes as a single `std r28, var_D0`.
-//  So the word at record +0x0C is the ALIGNMENT PAD the u64 forces, not a field the console forgot
-//  to fill, and the word at +0x1C is T's own interior padding. Nothing is dropped and nothing is
-//  invented. AddEvent(queue, rec, channel 40, size 40) closes: 16 + 24 == 40.
-//  (The consumer of event 456 is not identified; posting it is what the console does.)
-// =================================================================================================
+//  The unpause cue is GuiAudioEvent (DWARF cpp:96). The ARTIST 0x8247CE10-0x8247CE64
+//  record has event ID 456 and a 24-byte payload at offset 16 in GuiEventWrapper.
 
-namespace
-{
-    typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
-
-    // The 24-byte, 8-byte-aligned payload boxed by the UNPAUSE arm. Three words are attested
-    // (2, 1, -1) and the trailing 64-bit zero is attested as one `std`; muPad is the alignment
-    // padding described above. The console leaves that pad word unwritten; it is zeroed here
-    // because writing a deterministic record beats copying an uninitialised stack word (and
-    // reading one would be UB on the host). Deviation stated, not hidden.
-    struct GuiPausedHudUnpausePayload
-    {
-        s32 mi0;        // +0x00  == 2   (r8)
-        s32 mi1;        // +0x04  == 1   (r14)
-        s32 mi2;        // +0x08  == -1  (r15)
-        u32 muPad;      // +0x0C  alignment pad forced by the u64 below (X360 leaves it unwritten)
-        u64 mu64Zero;   // +0x10  == 0   (`std r28`) -- and what makes alignof(T) == 8
-
-        GuiPausedHudUnpausePayload() : mi0(2), mi1(1), mi2(-1), muPad(0), mu64Zero(0) {}
-        s32 GetEventType() const { return 456; }
-    };
-}
-
-// @ 0x8247CC58
 void PausedHudState::Update()
 {
-
-    if (mpInGuiEventQueue == 0)
-        return;
-
     const CgsModule::Event* lpEvent;
-    s32 liSize;
-    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+    s32 liEventSize;
+    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
          lpEvent != 0;
-         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
     {
-        const s32* lpiPayload = reinterpret_cast<const s32*>(lpEvent);
-
-        if (liEventId == 14)
+        switch (liEventId)
         {
-            // 0x8247CCF8 `cmpwi r3, 0xE ; beq` straight to the loop tail. Tolerated, no action.
-            continue;
-        }
+        case 14:
+            break;
 
-        if (liEventId == 148)
+        case 148:
         {
-            // 0x8247CDF8 `lbz r11, 0(r19)` -- ONE BYTE, not a word.
-            if (*reinterpret_cast<const u8*>(lpEvent) == 0)
-                continue;
-
-            SendStateEvent("UNPAUSE");
-
-            GuiPausedHudUnpausePayload lPayload;
-            mpStateInterface->OutputGuiEvent(lPayload);
-            continue;
-        }
-
-        if (liEventId == 377)
-        {
-            // 0x8247CD2C `lwz r11, 0(r19)` + a 4-case jump table.
-            switch (lpiPayload[0])
+            // ARTIST 0x8247CDF8 reads the bool at payload offset zero.
+            const GuiEventShowHideHud* lpHudEvent = reinterpret_cast<const GuiEventShowHideHud*>(lpEvent);
+            if (lpHudEvent->mbShow)
             {
-            case 0:
-            case 2:
+                SendStateEvent("UNPAUSE");
+                GuiAudioEvent lAudioTrigger;
+                lAudioTrigger.Construct(2, 1, -1);
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+            }
+            break;
+        }
+
+        case 377:
+        {
+            // ARTIST 0x8247CD2C reads CrashBarState at payload offset zero.
+            const GuiPlayerCrashingStateChangeEvent* lpPlayerCrashingStateChangeEvent =
+                reinterpret_cast<const GuiPlayerCrashingStateChangeEvent*>(lpEvent);
+            switch (lpPlayerCrashingStateChangeEvent->meCurrentState)
+            {
+            case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_CRASHED:
+            case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_TAKEDOWN:
                 SendStateEvent("START_CRASH");
                 break;
-            case 1:
-            case 3:
+            case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_CRASHED:
+            case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_TAKEDOWN:
                 SendStateEvent("END_CRASH");
                 break;
             default:
-                // :128 -- the console streams the offending value after the text.
-                CGS_FAIL_STREAM_AT("Invalid state in event : " << lpiPayload[0] << "\n", CGS_ARTIST_BRNPAUSEDHUDSTATE_FILE, 128);
+                CGS_FAIL_STREAM_AT("Invalid state in event : " << lpPlayerCrashingStateChangeEvent->meCurrentState << "\n", CGS_ARTIST_BRNPAUSEDHUDSTATE_FILE, 128);
                 break;
             }
-            continue;
+            break;
         }
 
-        // :137 -- kept VERBATIM, IntroHudState and all (the console's own copy-paste).
-        CGS_FAIL_AT("Unexpected event in IntroHudState::Update", CGS_ARTIST_BRNPAUSEDHUDSTATE_FILE, 137);
+        default:
+            CGS_FAIL_AT("Unexpected event in IntroHudState::Update", CGS_ARTIST_BRNPAUSEDHUDSTATE_FILE, 137);
+            break;
+        }
     }
 
     mpInGuiEventQueue->Clear();

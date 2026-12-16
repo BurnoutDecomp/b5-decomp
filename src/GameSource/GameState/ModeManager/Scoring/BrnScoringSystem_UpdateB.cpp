@@ -274,8 +274,8 @@ namespace BrnGameState
     {
         CGS_ASSERT_AT(lpOutput != NULL, "lpActiveRaceCarInterface != NULL", CGS_ARTIST_FILE, 1932);
 
+        // GetPlayerActiveRaceCarIndex supplies the line 980 assertion at ARTIST 0x8232B710.
         const ::EActiveRaceCarIndex lePlayerIndex = lpOutput->GetPlayerActiveRaceCarIndex();
-        CGS_ASSERT_AT(lePlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID, "Player car index hasn't been set", CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE, 980);
         CGS_ASSERT_AT(lpOutput->IsRaceCarActive(lePlayerIndex),
                    "lpActiveRaceCarInterface->IsRaceCarActive( lePlayerActiveRaceCarIndex )", CGS_ARTIST_FILE, 1936);
 
@@ -283,13 +283,13 @@ namespace BrnGameState
         const f32 lfDistanceThisFrame = GetRaceCarDistanceToFinish(lePlayerIndex);
         mfPlayerDistanceToFinishLastFrame = lfDistanceThisFrame;
 
-        if (lfDistanceThisFrame >= lfDistanceLastFrame)
+        if (lfDistanceThisFrame < lfDistanceLastFrame)
         {
-            mfPlayerTimeHeadingTheWrongWay += lfDeltaTime;
+            mfPlayerTimeHeadingTheWrongWay = 0.0f;
         }
         else
         {
-            mfPlayerTimeHeadingTheWrongWay = 0.0f;
+            mfPlayerTimeHeadingTheWrongWay = mfPlayerTimeHeadingTheWrongWay + lfDeltaTime;
         }
     }
 
@@ -318,48 +318,38 @@ namespace BrnGameState
     {
         CGS_ASSERT_AT(lpOutput != NULL, "lpActiveRaceCarInterface != NULL", CGS_ARTIST_FILE, 1968);
 
+        if (!lpOutput->IsPlayerCarActive())
+        {
+            mfPlayerTimeStationary = 0.0f;
+            mfPlayerTimeWithoutInput = 0.0f;
+            return;
+        }
+
+        // GetPlayerActiveRaceCarIndex supplies the line 980 assertion at ARTIST 0x823200C0.
         const ::EActiveRaceCarIndex lePlayerIndex = lpOutput->GetPlayerActiveRaceCarIndex();
-        CGS_ASSERT_AT(lePlayerIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE, 967);
 
-        bool lbPlayerCarActive = false;
-        if (lePlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+        mfPlayerTimeStationary += lfDeltaTime;
+        mfPlayerTimeWithoutInput += lfDeltaTime;
+
+        const BrnPhysics::Vehicle::RaceCarState* lpState = lpOutput->GetRaceCarState(lePlayerIndex);
+
+        if (lpState->mbCrashing
+            || lpState->mfTimeInAir > 0.0f
+            || lpState->mfTimeBoosting > 0.0f
+            || lpState->mfBrake > 0.1f
+            || lpState->mfGas > 0.1f)
         {
-            lbPlayerCarActive = lpOutput->IsPlayerCarActive();
+            mfPlayerTimeStationary = 0.0f;
+            mfPlayerTimeWithoutInput = 0.0f;
         }
 
-        if (lbPlayerCarActive)
+        if (lpState->mfSpeedMPH > 2.0f)
         {
-            CGS_ASSERT_AT(lePlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID, "Player car index hasn't been set", CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE, 980);
-
-            mfPlayerTimeStationary  += lfDeltaTime;
-            mfPlayerTimeWithoutInput += lfDeltaTime;
-
-            const BrnPhysics::Vehicle::RaceCarState* lpState = lpOutput->GetRaceCarState(lePlayerIndex);
-
-            if (lpState->mbCrashing
-                || lpState->mfTimeInAir > 0.0f
-                || lpState->mfTimeBoosting > 0.0f
-                || lpState->mfBrake > 0.1f
-                || lpState->mfGas > 0.1f)
-            {
-                mfPlayerTimeStationary  = 0.0f;
-                mfPlayerTimeWithoutInput = 0.0f;
-            }
-
-            if (lpState->mfSpeedMPH > 2.0f)
-            {
-                mfPlayerTimeStationary = 0.0f;
-            }
-
-            if (std::fabs(lpState->mfSteering) > 0.1f)
-            {
-                mfPlayerTimeWithoutInput = 0.0f;
-            }
+            mfPlayerTimeStationary = 0.0f;
         }
-        else
+
+        if (std::fabs(lpState->mfSteering) > 0.1f)
         {
-            mfPlayerTimeStationary  = 0.0f;
             mfPlayerTimeWithoutInput = 0.0f;
         }
     }

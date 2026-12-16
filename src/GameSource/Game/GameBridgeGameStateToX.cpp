@@ -1,6 +1,7 @@
 // GameState-to-X bridges. ARTIST 0x823EE880 is recovered below with its direct
 // output builders in EventStatusGuiEvents/EventStartsGuiEvents. The network
 // wrapper remains deferred; the action translator has its separately owned TU.
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeGameStateToX.cpp"
 #include "GameSource/Game/BrnGameModule.hpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -2609,25 +2610,20 @@ namespace
     // ("Invalid Stunt Enum : " << v << "\n") at GameBridgeGameStateToX.cpp:404.
     // It is a non-static member whose body never touches `this` -- reproduced as declared.
     // =========================================================================
-    BrnGui::StuntType BrnGameModule::MapStuntEnumsFromGameplayToGui(u32 luGameplayStuntType) const
+    BrnGui::StuntType BrnGameModule::MapStuntEnumsFromGameplayToGui(u32 leGamestateStunt) const
     {
-        if (luGameplayStuntType < 1u)
+        switch (leGamestateStunt)
         {
-            return BrnGui::E_STUNTTYPE_JUMP;    // 0
+        default:
+            CGS_FAIL_STREAM_AT("Invalid Stunt Enum : " << leGamestateStunt << "\n", CGS_ARTIST_FILE, 404);
+            return BrnGui::E_STUNTTYPE_COUNT;
+        case 2:
+            return BrnGui::E_STUNTTYPE_STUNT;
+        case 1:
+            return BrnGui::E_STUNTTYPE_SMASH;
+        case 0:
+            return BrnGui::E_STUNTTYPE_JUMP;
         }
-        if (luGameplayStuntType == 1u)
-        {
-            return BrnGui::E_STUNTTYPE_SMASH;   // 1
-        }
-        if (luGameplayStuntType < 3u)
-        {
-            return BrnGui::E_STUNTTYPE_STUNT;   // 2
-        }
-
-        // The console streams the offending value into the message before firing.
-        CGS_FAIL("Invalid Stunt Enum");
-        return BrnGui::E_STUNTTYPE_COUNT;       // 3 -- out of range on purpose (the analyzer
-                                                //      bound-asserts it downstream)
     }
 
     // =========================================================================

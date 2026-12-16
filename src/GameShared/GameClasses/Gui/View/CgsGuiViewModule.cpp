@@ -250,7 +250,7 @@ namespace CgsGui
         lpOutput->LockForWrite();
 
         CgsDev::PerfMonCpu::StartMonitor(miViewProcessIncomingEventsPM);
-        ProcessIncomingViewEvents(&lpInput->GetEvents(), lpOutput);
+        ProcessIncomingViewEvents(lpInput->GetViewStateQueue(), lpOutput);
         CgsDev::PerfMonCpu::StopMonitor(miViewProcessIncomingEventsPM);
 
         lpInput->UnlockForRead();

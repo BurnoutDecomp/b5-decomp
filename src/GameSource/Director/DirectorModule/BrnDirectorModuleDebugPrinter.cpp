@@ -136,11 +136,10 @@ namespace BrnDirector
             CGS_ASSERT_AT(liNewIndex != -1, "liNewIndex != -1", "..\\..\\..\\GameSource\\Director/DirectorModule/BrnDirectorModuleDebugPrinter.cpp", 221);
         }
 
-        LogString& lrString = mStringPool[liNewIndex];
-        CgsCore::SnPrintf(lrString.macString, sizeof(lrString.macString), "%s", lpcString);
-        lrString.macString[sizeof(lrString.macString) - 1] = '\0';
-        lrString.mfTimeLeft = mfStringDuration;
-        lrString.mRGBA      = lRGBA;
+        CgsCore::SnPrintf(mStringPool[liNewIndex].macString, sizeof(mStringPool[liNewIndex].macString), "%s", lpcString);
+        mStringPool[liNewIndex].macString[sizeof(mStringPool[liNewIndex].macString) - 1] = '\0';
+        mStringPool[liNewIndex].mfTimeLeft = mfStringDuration;
+        mStringPool[liNewIndex].mRGBA      = lRGBA;
 
         mStringIndices.Append(liNewIndex);
     }
@@ -180,9 +179,8 @@ namespace BrnDirector
     {
         for (u32 luLoop = 0; luLoop < mStringIndices.GetLength(); ++luLoop)
         {
-            const s32       liIndex   = mStringIndices[luLoop];
-            const LogString& lrString = mStringPool[liIndex];
-            lrDebugPrinter.ActualPrint(lrString.macString, lrString.mRGBA);
+            const s32 liIndex = mStringIndices[luLoop];
+            lrDebugPrinter.Print(mStringPool[liIndex].macString, mStringPool[liIndex].mRGBA);
         }
     }
 }

@@ -3351,20 +3351,20 @@ namespace BrnGame
     // active flow-state machine + game flags.
     BrnUpdateSet BrnGameModule::ConstructUpdateSetFromFsm()
     {
-        u32 luUpdateSet = 0x80;
+        BrnUpdateSet lUpdateSet = 0x80;
         if (mMainFlowStateMachine.IsInGameState())
-            luUpdateSet = 0x88;
+            lUpdateSet = 0x88;
         if (mMainFlowStateMachine.IsSaveLoadState())
-            luUpdateSet = (luUpdateSet & 0xFF3F) | 0x40;
+            lUpdateSet = (lUpdateSet & 0xFF3F) | 0x40;
         if (mMainFlowStateMachine.IsVideoState())
-            luUpdateSet |= 0x20;
+            lUpdateSet |= 0x20;
         if (mbSimPaused || mMainFlowStateMachine.IsSaveLoadState())
-            luUpdateSet |= 0x1;
+            lUpdateSet |= 0x1;
         if (mbStalled)
-            luUpdateSet |= 0x400;
+            lUpdateSet |= 0x400;
         if (mbDiskError)
-            luUpdateSet |= 0x200;
-        return (BrnUpdateSet)luUpdateSet;
+            lUpdateSet |= 0x200;
+        return lUpdateSet;
     }
 
     // ARTIST 0x823CBBB0. Search a GUI-model output event queue for the requested type.

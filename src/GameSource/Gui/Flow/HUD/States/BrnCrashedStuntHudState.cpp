@@ -162,14 +162,12 @@ void CrashedStuntHudState::SetExpectedAptComponentList()
 {
     CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 762);
     mpCache->ClearExpectedAptComponentList(E_GUIFLOW_HUD);
-    const char* lapcNames[] = { mStuntScoreAnimator.GetName(), mStuntMultiplierAnimator.GetName(),
-        mScoreTallyAnimator.GetName(), mStuntRunScoreText.GetName(), mStuntRunMultiplierText.GetName() };
-    for (u32 luIndex = 0; luIndex < sizeof(lapcNames) / sizeof(lapcNames[0]); ++luIndex)
-    {
-        const char* lpcName = lapcNames[luIndex];
-        const u32 luHash = CgsContainers::CgsHash::CalculateHash(const_cast<char*>(lpcName), static_cast<s32>(std::strlen(lpcName)));
-        mpCache->AppendExpectedAptComponentList(E_GUIFLOW_HUD, &luHash, 1);
-    }
+    // ARTIST 0x82475968-0x824759A8 appends the clips in their construction order.
+    mpCache->AppendExpectedAptComponent(E_GUIFLOW_HUD, mStuntScoreAnimator.GetName());
+    mpCache->AppendExpectedAptComponent(E_GUIFLOW_HUD, mStuntMultiplierAnimator.GetName());
+    mpCache->AppendExpectedAptComponent(E_GUIFLOW_HUD, mScoreTallyAnimator.GetName());
+    mpCache->AppendExpectedAptComponent(E_GUIFLOW_HUD, mStuntRunScoreText.GetName());
+    mpCache->AppendExpectedAptComponent(E_GUIFLOW_HUD, mStuntRunMultiplierText.GetName());
 }
 
 // ARTIST 0x8247D9E0. DWARF locals: lStrStream :292 (the streamed assert), KI_TEMP_STRING_LENGTH :294 / lacTempString :295 and

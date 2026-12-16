@@ -203,26 +203,16 @@ void ResetOnTrackDebugComponent::PushResetInfo(
 // current height for both stored Vector3s, pushes the HNG history entry, then increments
 // the count attached to the next accepted reset.
 void ResetOnTrackDebugComponent::PushHngTestInfo(
-    Vector2 lStartPosition, Vector2 lEndPosition, bool lbHit)
+    const Vector2 lStartPosition, const Vector2 lEndPosition, bool lbHit)
 {
-    const Vector3 lReferencePosition =
-        mpResetOnTrackManager->GetAICar(E_GLOBAL_RACE_CAR_INDEX_0)->GetPosition();
+    HngTestEntry lHngTestEntry;
+    const f32 lPositionY =
+        mpResetOnTrackManager->GetAICar(E_GLOBAL_RACE_CAR_INDEX_0)->GetPosition().GetY();
 
-    HngTestEntry lEntry;
-    {
-        const Vector3 lAggregateValue(lStartPosition.mV.x,
-                                      lReferencePosition.GetY().GetFloat(),
-                                      lStartPosition.mV.y);
-        lEntry.mStartPosition = lAggregateValue;
-    }
-    {
-        const Vector3 lAggregateValue(lEndPosition.mV.x,
-                                      lReferencePosition.GetY().GetFloat(),
-                                      lEndPosition.mV.y);
-        lEntry.mEndPosition = lAggregateValue;
-    }
-    lEntry.mbHit = lbHit;
-    mHngTestRingBuffer.Push(&lEntry);
+    lHngTestEntry.mStartPosition = Vector3(lStartPosition.GetX(), lPositionY, lStartPosition.GetY());
+    lHngTestEntry.mEndPosition = Vector3(lEndPosition.GetX(), lPositionY, lEndPosition.GetY());
+    lHngTestEntry.mbHit = lbHit;
+    mHngTestRingBuffer.Push(&lHngTestEntry);
     ++miLastHngTestCount;
 }
 

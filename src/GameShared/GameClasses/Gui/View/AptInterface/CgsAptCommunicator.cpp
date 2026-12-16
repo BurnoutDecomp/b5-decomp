@@ -329,7 +329,11 @@ namespace CgsGui
         {
             *CgsDev::Log::gpDebugPrint << "Calling Get Circle Button as Select\n";
         }
-        return AptBoolean::Create(mbCircleButtonAsSelect);
+        if (mbCircleButtonAsSelect == true)
+        {
+            return AptBoolean::Create(true);
+        }
+        return AptBoolean::Create(false);
     }
 
     // ========================================================================

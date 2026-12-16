@@ -77,7 +77,11 @@ bool StuntModeScoring::RegisterStunt()
     {
         // Cannot start a new stunt while the mode-end delay timer is counting down, or while the
         // player car is in a crash. (0x60 > 0.0  ||  0x30 != 0)  -> return false.
-        if (mfTimeDelayBeforeModeEnd > 0.0f || mbPlayerCarCrashing)
+        if (mfTimeDelayBeforeModeEnd > 0.0f)
+        {
+            return false;
+        }
+        if (mbPlayerCarCrashing)
         {
             return false;
         }
@@ -266,33 +270,32 @@ void StuntModeScoring::DealWithPowerPark(const GameStateModuleIO::PowerParkResul
 // (Round-1 draft had the two timers INVERTED; corrected here per the asm -- see the offset map
 // above: the *(p-4)/mfTimeActive store is the one the delta accumulates in the ACTIVE branch.)
 // ----------------------------------------------------------------------------
-void StuntModeScoring::UpdateStuntRepetition(f32 lfDelta)
+void StuntModeScoring::UpdateStuntRepetition(f32 lfSimTimeStep)
 {
     // RECOVERED: flt_82CDB7A0 (VA 0x82CDB7A0) == 10.0f -- the repetition-decay timeout the "since
     // last" timer must cross before a stunt type's repetition penalty resets. It is the only
     // tuning float UpdateStuntRepetition's asm (0x82312F38) references.
 
-    for (s32 liStuntTypeIndex = 0; liStuntTypeIndex < 18; ++liStuntTypeIndex)
+    s32 liStuntTypeIndex = 0;
+    do
     {
-        StuntTypeInfo& lInfo = mStuntTypeInfo[liStuntTypeIndex];
-
-        if (lInfo.mbActive)
+        if (mStuntTypeInfo[liStuntTypeIndex].mbActive)
         {
             // Active: bank the elapsed step into the "active" run, clear "time since last".
-            lInfo.mfTimeActive = lInfo.mfTimeActive + lfDelta;
-            lInfo.mfTimeSinceLast = 0.0f;
+            mStuntTypeInfo[liStuntTypeIndex].mfTimeSinceLast = 0.0f;
+            mStuntTypeInfo[liStuntTypeIndex].mfTimeActive += lfSimTimeStep;
         }
         else
         {
             // Inactive: grow "time since last"; once it crosses the timeout, the repetition window
             // has lapsed -- reset the "active" run.
-            lInfo.mfTimeSinceLast = lInfo.mfTimeSinceLast + lfDelta;
-            if (lInfo.mfTimeSinceLast >= KF_STUNT_TYPE_REPETITION_TIMEOUT)
+            mStuntTypeInfo[liStuntTypeIndex].mfTimeSinceLast += lfSimTimeStep;
+            if (mStuntTypeInfo[liStuntTypeIndex].mfTimeSinceLast >= KF_STUNT_TYPE_REPETITION_TIMEOUT)
             {
-                lInfo.mfTimeActive = 0.0f;
+                mStuntTypeInfo[liStuntTypeIndex].mfTimeActive = 0.0f;
             }
         }
-    }
+    } while (++liStuntTypeIndex < 18);
 }
 
 // ----------------------------------------------------------------------------

@@ -293,14 +293,14 @@ void BaseOnlineModeScoring::CompareTimeAsRunner(CgsSystem::Time lTime1, CgsSyste
 // walk is unconditionally the full 8 slots. Parameter kept for the DWARF signature.
 // ----------------------------------------------------------------------------------------------
 void BaseOnlineModeScoring::UpdatePlayerTeams(const ScoringSystem* lpScoringSystem,
-                                              s32 /*liNumberOfCars*/)
+                                              s32 /*liNumActiveRaceCars*/)
 {
     CGS_ASSERT_AT(lpScoringSystem != NULL, "lpScoringSystem", CGS_ARTIST_FILE, 212);
 
-    for (s32 liSlot = 0; liSlot < KI_MAX_ACTIVE_RACE_CARS; ++liSlot)
+    for (EActiveRaceCarIndex leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leRaceCarIndex++)
     {
-        maePlayerTeams[liSlot] =
-            lpScoringSystem->GetPlayerTeam(static_cast<EActiveRaceCarIndex>(liSlot));
+        maePlayerTeams[leRaceCarIndex] = lpScoringSystem->GetPlayerTeam(leRaceCarIndex);
     }
 }
 }

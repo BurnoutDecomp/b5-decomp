@@ -58,6 +58,12 @@ struct Route
 
     void Construct(const Route* lpRoute); // ARTIST 82767B28; DecFIGS :124
     bool Prepare(s32 liDefaultStartNode); // ARTIST 82767B98
+    // DecFIGS BrnRoute.h:120. ARTIST OnModeEnd 0x8277BBE4–0x8277BBE8.
+    void Destruct()
+    {
+        meStatus = E_STATUS_UNINITIALISED;
+        miNodeCount = 0;
+    }
     bool AddNode(const RouteNode& lrNode); // ARTIST 827642A0; DecFIGS :128
 
     s32 GetNodeCount() const { return miNodeCount; }

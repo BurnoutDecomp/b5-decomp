@@ -146,33 +146,27 @@ namespace BrnGame
     // GetPadInfoForPlayer0  (X360 0x823C0EA0)
     // =========================================================================
     const CgsInput::InputIO::PadOutputInformation* BrnGameModule::GetPadInfoForPlayer0(
-        const CgsInput::InputIO::OutputBuffer* lpInputOutputBuffer, s32* lpOutPort)
+        const CgsInput::InputIO::OutputBuffer* lpInputModuleOutput, s32* lpPlayerPort)
     {
-        // The input module must be ready (state == 4) AND the player-0 pad must report a usable
-        // connection (muConnectionWord == 0). Otherwise return no controller.
-        if (miInputModuleState != 4)
+        // ARTIST 0x823C0EC8 checks the input state before probing the player-zero pad.
+        if (miInputModuleState == 4)
         {
-            *lpOutPort = 4;
-            CGS_ASSERT(static_cast<u32>(miPlayer0ControllerPort) <= CgsInput::KU_NUMBER_OF_PADS,
-                       "miPlayer0ControllerPort <= CgsInput::KU_NUMBER_OF_PADS");
-            return 0;
+            const CgsInput::InputIO::PadOutputInformation* lpPadInfo =
+                lpInputModuleOutput->GetPadInfo(miPlayer0ControllerPort);
+            // The input record's player ID is signed (ARTIST 0x823C0EE8).
+            if (static_cast<s32>(lpPadInfo->muConnectionWord) == 0)
+            {
+                *lpPlayerPort = miPlayer0ControllerPort;
+                CGS_ASSERT_AT(static_cast<u32>(miPlayer0ControllerPort) <= CgsInput::KU_NUMBER_OF_PADS,
+                    "miPlayer0ControllerPort <= CgsInput::KU_NUMBER_OF_PADS", CGS_ARTIST_FILE, 119);
+                return lpPadInfo;
+            }
         }
 
-        const CgsInput::InputIO::PadOutputInformation* lpPadInfo =
-            lpInputOutputBuffer->GetPadInfo(miPlayer0ControllerPort);
-
-        if (lpPadInfo->muConnectionWord != 0)
-        {
-            *lpOutPort = 4;
-            CGS_ASSERT(static_cast<u32>(miPlayer0ControllerPort) <= CgsInput::KU_NUMBER_OF_PADS,
-                       "miPlayer0ControllerPort <= CgsInput::KU_NUMBER_OF_PADS");
-            return 0;
-        }
-
-        *lpOutPort = miPlayer0ControllerPort;
-        CGS_ASSERT(static_cast<u32>(miPlayer0ControllerPort) <= CgsInput::KU_NUMBER_OF_PADS,
-                   "miPlayer0ControllerPort <= CgsInput::KU_NUMBER_OF_PADS");
-        return lpPadInfo;
+        *lpPlayerPort = CgsInput::KU_NUMBER_OF_PADS;
+        CGS_ASSERT_AT(static_cast<u32>(miPlayer0ControllerPort) <= CgsInput::KU_NUMBER_OF_PADS,
+            "miPlayer0ControllerPort <= CgsInput::KU_NUMBER_OF_PADS", CGS_ARTIST_FILE, 127);
+        return 0;
     }
 
     // =========================================================================

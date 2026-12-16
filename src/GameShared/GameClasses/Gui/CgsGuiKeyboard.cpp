@@ -5,14 +5,6 @@
 //   CgsGui::GuiKeyboard::Show   @ 0x8284CFD8
 //   CgsGui::GuiKeyboard::Update @ 0x8284D0C0
 
-// Win32/XDK winerror.h literals consumed by Update's pending check.
-#ifndef ERROR_IO_INCOMPLETE
-#define ERROR_IO_INCOMPLETE 996u
-#endif
-#ifndef ERROR_IO_PENDING
-#define ERROR_IO_PENDING    997u
-#endif
-
 // XShowKeyboardUI flags baked into the X360 call (lis 0x3000 | ori 0x64).
 static const u32 KU_KEYBOARD_FLAGS = 0x30000064u;
 
@@ -56,11 +48,8 @@ namespace CgsGui
             return;
         }
 
-        // Poll without waiting. While the op is still pending, leave it running.
-        const u32 luResult = XGetOverlappedResult(reinterpret_cast<PXOVERLAPPED>(&mOverlapped), 0, 0);
-        const bool lbStillPending =
-            (luResult == ERROR_IO_PENDING) || (luResult == ERROR_IO_INCOMPLETE);
-        if (lbStillPending)
+        // ARTIST 0x8284D0DC-0x8284D110 polls for either pending result.
+        if (mOverlapped.IsOperationInProgress())
         {
             return;
         }
@@ -73,6 +62,13 @@ namespace CgsGui
 
         // Evidence for the cast: CgsXOverlapped is the XDK wrapper whose one member is the native XOVERLAPPED at
         // offset 0 (the static assert above); ARTIST 0x8284D124 passes this+0x400 straight to XGetOverlappedResult.
-        lpListener->KeyboardClosed(XGetOverlappedResult(reinterpret_cast<PXOVERLAPPED>(&mOverlapped), 0, 0) == 0 ? maResultBuffer : 0);
+        if (XGetOverlappedResult(reinterpret_cast<PXOVERLAPPED>(&mOverlapped), 0, 0) == 0)
+        {
+            lpListener->KeyboardClosed(maResultBuffer);
+        }
+        else
+        {
+            lpListener->KeyboardClosed(0);
+        }
     }
 }

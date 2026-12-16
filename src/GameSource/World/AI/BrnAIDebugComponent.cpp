@@ -192,7 +192,8 @@ void AIDebugComponent::DrawCarIndices(CgsDev::Debug3DImmediateRender* lpDisplay)
         const AIDriver* lpDriver = &mpAIModule->maAIDrivers[liDriverIndex];            // :1670
         if (lpDriver->mbIsActive)
         {
-            Vector3 lCarPos = lpDriver->GetCar()->GetPosition();                       // :1671
+            Vector3 lCarPos;                                                         // :1671
+            lCarPos = lpDriver->GetCar()->GetPosition();
             char lacBuff[10];                                                          // :1672
             CgsCore::SPrintf(lacBuff, sizeof(lacBuff), "%d", liDriverIndex);
             if (lpDriver->GetCar()->meBehaviour == E_AI_BEHAVIOUR_FIGHTING)

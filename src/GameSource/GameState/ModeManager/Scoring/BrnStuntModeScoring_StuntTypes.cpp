@@ -450,17 +450,14 @@ namespace BrnGameState
     bool StuntModeScoring::UpdateBoostStunts(f32 lfSimTimeStep,
                                              const ActiveRaceCarOutputInterface* lpActiveRaceCarInterface)
     {
-        const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* lpBoost =
-            lpActiveRaceCarInterface->GetBoostOutputInfoN(
-                lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex());
-
-        if (lpBoost->mbWasChainJustCompleted && RegisterStunt())
+        if (lpActiveRaceCarInterface->GetBoostOutputInfo().mbWasChainJustCompleted && RegisterStunt())
         {
-            UpdateScore(static_cast<f32>(lpBoost->muNumChained) * KF_STUNT_ATTACK_SCORE_PER_BURNOUT_CHAINED,
+            UpdateScore(static_cast<f32>(lpActiveRaceCarInterface->GetBoostOutputInfo().muNumChained)
+                            * KF_STUNT_ATTACK_SCORE_PER_BURNOUT_CHAINED,
                         E_STUNT_TYPE_BURNOUT, true);
             return true;
         }
-        else if (lpBoost->mbIsBoosting        // X360 0x8232CCC0 `lbz r11, 0(r3)` -- byte +0
+        else if (lpActiveRaceCarInterface->GetBoostOutputInfo().mbIsBoosting
                  && lpActiveRaceCarInterface->GetPlayerRaceCarState()->mfTimeBoosting
                         > KF_STUNT_ATTACK_MIN_BOOST_TIME
                  && RegisterStunt())
@@ -515,12 +512,8 @@ namespace BrnGameState
     {
         bool lbResult;
 
-        const bool lbInReverse =
-            lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex() != -1
-            && lpActiveRaceCarInterface->IsPlayerInReverseGear();
-
         // The player's RaceCarState is fetched inside each gate, as the console does.
-        if (lbInReverse
+        if (lpActiveRaceCarInterface->IsPlayerInReverseGear()
             && lpActiveRaceCarInterface->GetPlayerRaceCarState()->mfSpeedMPH < KF_MIN_SPEED_FOR_REVERSING_STUNT
             && RegisterStunt())
         {
@@ -533,13 +526,13 @@ namespace BrnGameState
                        < KF_HANDBRAKE_TURN_MIN_ANGLE)
                  && RegisterStunt())
         {
-            if ((muStuntTypesInProgress & (1u << E_STUNT_TYPE_HANDBRAKE_TURN)) != 0u)
+            if ((muStuntTypesInProgress & (1u << E_STUNT_TYPE_HANDBRAKE_TURN)) == 0u)
             {
-                UpdateScore(0.0f, E_STUNT_TYPE_HANDBRAKE_TURN, true);
+                UpdateScore(KF_STUNT_ATTACK_SCORE_PER_HANDBRAKE_TURN, E_STUNT_TYPE_HANDBRAKE_TURN, true);
             }
             else
             {
-                UpdateScore(KF_STUNT_ATTACK_SCORE_PER_HANDBRAKE_TURN, E_STUNT_TYPE_HANDBRAKE_TURN, true);
+                UpdateScore(0.0f, E_STUNT_TYPE_HANDBRAKE_TURN, true);
             }
             lbResult = true;
         }

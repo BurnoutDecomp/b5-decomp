@@ -1824,7 +1824,9 @@ namespace BrnNetwork
             GetBuddyManager()->UpdateJoinableStatus();
 
             // FLAG: the security-mode and session-flag names are unrecovered.
-            static_cast<CgsNetwork::ServerInterfaceGamesX360*>(GetServerInterface()->GetGameComponent())
+            // ARTIST 0x82598D5C reloads the game component before setting the flags.
+            lpGamesComponent = GetServerInterface()->GetGameComponent();
+            static_cast<CgsNetwork::ServerInterfaceGamesX360*>(lpGamesComponent)
                 ->SetSessionFlags(lGameParams.Security() == 2 ? 0x600 : 0x400);
             break;
         }
@@ -1870,15 +1872,18 @@ namespace BrnNetwork
                 lSearchResults.maiFoundGameIndex[liSearchGamesIndex] = liGamesIndex;
                 lSearchResults.maiGameFlags[liSearchGamesIndex]      = 0;
 
-                // The console tests the player count at the found-game index, not the search slot.
-                if (lSearchResults.maiNumPlayers[liGamesIndex] != 0 && lGameParams.NetworkVersion() == 2)
-                {
-                    ++liSearchGamesIndex;
-                }
-                else
+                // ARTIST 0x82598F4C..0x82598F8C discards empty and wrong-version games separately.
+                if (lSearchResults.maiNumPlayers[liGamesIndex] == 0)
                 {
                     --lSearchResults.miNumGames;
+                    continue;
                 }
+                if (lGameParams.NetworkVersion() != 2)
+                {
+                    --lSearchResults.miNumGames;
+                    continue;
+                }
+                ++liSearchGamesIndex;
             }
 
             GetNetworkModule()->AddOutputGuiEvent(lSearchResults);

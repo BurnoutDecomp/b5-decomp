@@ -625,30 +625,31 @@ namespace BrnAI
     // 1.0; player cars pick a rate by meBehaviour). Then StepTo() the angle and store it.
     // NOTE the AI rate is 1.0, so for a rival StepTo SNAPS: mfSteeringAngle == lfTargetAngle.
     // ====================================================================================
-    void AIDriver::UpdateSteeringAngle(f32 lfTargetAngle)
+    void AIDriver::UpdateSteeringAngle(f32 lfSteeringAngle)
     {
-        const f32 lfSpeed = mpCar->GetSpeed();
-        if (lfSpeed < 0.0f)
-            lfTargetAngle = -lfTargetAngle;     // reverse: flip the target
+        if (GetCar()->GetSpeed() < 0.0f)
+            lfSteeringAngle = -lfSteeringAngle;
 
-        f32 lfRate;
-        if (!mpCar->IsPlayerCar())              // lbz 0x1549(car)
+        if (GetCar()->IsPlayerCar())
         {
-            lfRate = KF_AI_STEERING_STEP;           // flt_82001C98 == 1.0
+            if (GetCar()->meBehaviour == E_AI_BEHAVIOUR_ROLLING_START ||
+                GetCar()->meBehaviour == E_AI_BEHAVIOUR_POST_RACE_WIN ||
+                GetCar()->meBehaviour == E_AI_BEHAVIOUR_POST_RACE_LOSE)
+            {
+                mfSteeringAngle = StepTo(mfSteeringAngle, lfSteeringAngle, KF_PLAYER_ROLLING_START_STEERING_STEP);
+            }
+            else
+            {
+                if (GetCar()->meBehaviour == E_AI_BEHAVIOUR_DRIVE_THRU)
+                    mfSteeringAngle = StepTo(mfSteeringAngle, lfSteeringAngle, KF_PLAYER_DRIVE_THRU_STEERING_STEP);
+                else
+                    mfSteeringAngle = StepTo(mfSteeringAngle, lfSteeringAngle, KF_PLAYER_STEERING_STEP);
+            }
         }
         else
         {
-            const s32 liBeh = static_cast<s32>(mpCar->meBehaviour);   // lwz 0x14B4(car)
-            if (liBeh == 1 || liBeh == 9 || liBeh == 10)
-                lfRate = KF_PLAYER_ROLLING_START_STEERING_STEP;   // flt_820C4228 == 0.02
-            else if (liBeh == 2)
-                lfRate = KF_PLAYER_DRIVE_THRU_STEERING_STEP;      // flt_820C422C == 0.03
-            else
-                lfRate = KF_PLAYER_STEERING_STEP;                 // flt_820C424C == 0.1
+            mfSteeringAngle = StepTo(mfSteeringAngle, lfSteeringAngle, KF_AI_STEERING_STEP);
         }
-
-        mfSteeringAngle = StepTo(mfSteeringAngle, lfTargetAngle, lfRate);
-
     }
 
     // ====================================================================================

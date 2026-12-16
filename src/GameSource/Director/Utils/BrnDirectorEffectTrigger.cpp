@@ -297,20 +297,17 @@ void StopCurrentEffect(Camera& lrCamera, const EffectInterface& lrSource)
 void EnsureEffectIsStopped(Camera& lrCamera, const EffectInterface& lrSource,
                            const char* lpcHook)
 {
-    CameraEffects& lrEffects = lrCamera.GetEffects();
-
-    if (lrEffects.mbHasStartHookNameString
-        && strcmp(lrEffects.mStartHookNameString.mHookNameString, lpcHook) == 0)
+    if (lrCamera.GetEffects().mbHasStartHookNameString
+        && strcmp(static_cast<const Camera&>(lrCamera).GetEffects().GetStartHookNameString().mHookNameString, lpcHook) == 0)
     {
-        lrEffects.mbHasStartHookNameString = false;
+        lrCamera.GetEffects().ClearStartHookNameString();
     }
 
     if (lrSource.HasCurrentEffectName()
         && strcmp(lrSource.GetCurrentEffectName(), lpcHook) == 0
-        && !lrEffects.mbHasStartHookNameString)
+        && !lrCamera.GetEffects().mbHasStartHookNameString)
     {
-        lrEffects.mStopHookNameString.Set(lpcHook);
-        lrEffects.mbHasStopHookNameString = true;
+        lrCamera.GetEffects().SetStopHookNameString(lpcHook);
     }
 }
 

@@ -272,36 +272,18 @@ void AptDisplayList::removeClonedObject(AptCIH* pSource)
 // ---------------------------------------------------------------------------
 void AptDisplayList::GetBoundingRect(AptRenderingContext* pContext, const AptMatrix* pTransform, AptRect* pAccumulator) const
 {
-    for (AptCIH* pNode = mpHead ? mpHead->mpFirst : 0; pNode; pNode = pNode->GetDisplayListNext())
+    // ARTIST 0x82AD9B44..0x82AD9B58 takes the first item from the live state.
+    // The supplied Apt source also uses a while loop over that first item.
+    AptCIH* pNode = mpHead->GetFirstItem();
+    while (pNode)
     {
-        // SETTLED 2026-08-29 -- which field does the console test here?
-        //   Claim A (an earlier banner): "the asm reads bit 27, NOT mbIsDefined (bit 4)"
-        //     -- i.e. bit 27 is a meValueType bit and getIsDefined() selects a different
-        //     node set.
-        //   Claim B (the verified fix wave): the console tests mbIsDefined; on x64 that
-        //     field is bit 4, so a raw `>>27` reads meValueType bit 2 (set for CIH(12)
-        //     and CIHNone(37) alike, regardless of defined-ness).
-        //   DECIDING EVIDENCE -- Claim B. GetBoundingRect @0x82AD9B38+0x28 is
-        //     `lwz r11,4(r31); extrwi. r11,r11,1,4`. extrwi's start index is MSB-numbered.
-        //     Big-endian MSVC packs AptValue::mValueBitfield MSB-first in declaration
-        //     order: MSB 0 mbIsAllocated, 1 mbHasRegisterReferenceMark,
-        //     2 mbIsInDeferredVector, 3 mbDestroyedGC, 4 mbIsDefined. So MSB bit 4 --
-        //     LSB bit 27 -- IS mbIsDefined, and there is no meValueType bit there at all
-        //     (meValueType is the LAST field, MSB 25..31). Independently pinned by
-        //     setRefCount @0x82AD7E90's `insrwi r10,r4,12,6`: the 12-bit refcount starts
-        //     at MSB 6, i.e. exactly after the six leading flag bits -- the same packing.
-        //     Claim A conflated the X360 MSB index with the x64 LSB index of one field.
-        //   Therefore: the named field is mbIsDefined, and on x64 it must be read through
-        //   getIsDefined() (@0x1400C1520 `shr 4`). A raw `>>27` on the x64 word is wrong
-        //   for EVERY field -- nothing the console tests at X360 bit 27 lives at x64 bit 27.
-        if (!pNode->getIsDefined())
-            continue;
-        AptCharacterInst* pCharInst = pNode->GetCharacterInst();
-        if (pCharInst != 0 && pCharInst->GetTypeTag() != 15 &&
-            static_cast<uint16_t>(pCharInst->GetRenderItem()->GetClipDepth()) >= 0x8000u)
+        // 0x82AD9B5C..0x82AD9B8C tests mbIsDefined, the level tag, then clip depth.
+        if (pNode->getIsDefined() && !pNode->GetCharacterInst()->IsLevelInst() &&
+            static_cast<uint16_t>(pNode->GetCharacterInst()->GetRenderItem()->GetClipDepth()) >= 0x8000u)
         {
             pNode->GetBoundingRect(pContext, pTransform, pAccumulator);
         }
+        pNode = pNode->GetDisplayListNext();
     }
 }
 
