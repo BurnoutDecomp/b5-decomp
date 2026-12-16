@@ -95,13 +95,6 @@ void TrafficJobStub::WaitOn()
     mbRunningJob = false;
 }
 
-// DWARF BrnTrafficJob.h:71.
-PhysicalRequestInfoList* TrafficJobStub::GetNewPhysicalRequests()
-{
-    CGS_ASSERT(!mbRunningJob, "!mbRunningJob");
-    return &mNewPhysicalRequests;
-}
-
 // BrnTrafficJob.cpp:67 / X360 0x82752CB0
 void TrafficJobStub::Execute(JobParams* lpParams)
 {

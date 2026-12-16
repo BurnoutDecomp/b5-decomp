@@ -434,26 +434,25 @@ namespace BrnReplays
             return;
 
         WaitForSerialiseJobs();
-        // DWARF's `bool lbKeyFrame` (:1096) is not const (see ClearSerialisers).
-        bool lbIsKeyFrame =
-            miCurrentFrame % static_cast<s64>(miKeyFrameInterval) == 0;
         FrunkSerialiserEntry laEntries[KI_NUM_SERIALISERS];
         void* lapBuffers[KI_NUM_SERIALISERS];
-        s32 liNumSerialisers = 0;
-        for (s32 liSlot = 0; liSlot < KI_NUM_SERIALISERS; ++liSlot)
+        s32 liNumEntries = 0;
+        s32 liIndex;
+        bool lbKeyFrame = miCurrentFrame % static_cast<s64>(miKeyFrameInterval) == 0;
+        for (liIndex = 0; liIndex < KI_NUM_SERIALISERS; ++liIndex)
         {
-            if (mapSerialisers[liSlot] != 0 && mapSerialisers[liSlot]->miBufferUsed > 0)
+            if (mapSerialisers[liIndex] != 0 && mapSerialisers[liIndex]->miBufferUsed > 0)
             {
-                laEntries[liNumSerialisers].miId = mapSerialisers[liSlot]->meId;
-                laEntries[liNumSerialisers].miSize = mapSerialisers[liSlot]->miBufferUsed;
-                lapBuffers[liNumSerialisers] = mapSerialisers[liSlot]->mpBuffer;
-                ++liNumSerialisers;
+                laEntries[liNumEntries].miId = mapSerialisers[liIndex]->meId;
+                laEntries[liNumEntries].miSize = mapSerialisers[liIndex]->miBufferUsed;
+                lapBuffers[liNumEntries] = mapSerialisers[liIndex]->mpBuffer;
+                ++liNumEntries;
             }
         }
-        if (liNumSerialisers > 0)
+        if (liNumEntries > 0)
         {
             mWriteStream.AddFrunk(miCurrentFrame, mfCurrentTime, laEntries,
-                                  lapBuffers, liNumSerialisers, lbIsKeyFrame);
+                                  lapBuffers, liNumEntries, lbKeyFrame);
             ++miCurrentFrame;
             mfCurrentTime += 0.016666668f; // original f32 word 3C888889 at 8209DB3C
         }

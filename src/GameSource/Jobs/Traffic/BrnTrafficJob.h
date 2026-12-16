@@ -16,6 +16,7 @@
 //  Job/list widen -- shape-faithful, matching the committed Job header policy.)
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "SDKs/EATech/eajobs/job.h"                    // EA::Jobs::Job (embedded by value, mEntryPoint public)
 #include "SDKs/EATech/eajobs/job_types.h"              // EA::Jobs::Param
 #include "GameSource/Jobs/Traffic/TrafficCommon.h"     // BrnTraffic::JobParams / UpdateVehiclesJobParams
@@ -70,7 +71,12 @@ public:
     // submit it to the scheduler.
     void Execute(JobParams* lpParams);                     // h:63
     void WaitOn();                                          // h:67
-    PhysicalRequestInfoList* GetNewPhysicalRequests();     // h:71
+    // DWARF h:71. ARTIST inlines the assert at 0x8274C598, 0x8274C5F0 and 0x8274C658.
+    PhysicalRequestInfoList* GetNewPhysicalRequests()
+    {
+        CGS_ASSERT_AT(!mbRunningJob, "!mbRunningJob", "..\\..\\..\\GameSource\\Jobs/Traffic/BrnTrafficJob.h", 97);
+        return &mNewPhysicalRequests;
+    }
 
 private:
     bool                    mbRunningJob;          // +0x000  h:76

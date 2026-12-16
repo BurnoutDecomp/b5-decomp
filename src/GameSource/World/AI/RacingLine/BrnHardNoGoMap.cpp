@@ -472,7 +472,7 @@ f32 HardNoGoMap::GetEstimatedRoadWidth(f32 lfHeightInterp)
 
     FindMaximalEdges(lLeftEdge, lRightEdge, lfHeightInterp);
 
-    return Distance2D(lRightEdge, lLeftEdge);   // vsubfp v13, v12(right), v13(left)
+    return vpu::Magnitude(lRightEdge - lLeftEdge);   // ARTIST 0x82783C7C..0x82783CC8.
 }
 
 // @0x82777D60

@@ -220,13 +220,13 @@ namespace SceneManagerIO
 
         if (lbHasIntersection)
         {
-            CGS_ASSERT_STREAM_AT(lpIntersection != 0, "Expected intersection result",
+            CGS_ASSERT_STREAM_AT(lpIntersection != 0, "Expected intersection result\n",
                                  CGS_ARTIST_CGSSCENEMANAGERMODULEIO_H_FILE, 887);
 
             // The PS3 line table (CgsSceneManagerModuleIO.h:888 / :889 / :890 / :891 / :892): position, normal, line parameter, tags.
             lEvent.mPosition       = lpIntersection->mPosition;                              // rec+0x00 <- src+0x40
             lEvent.mNormal         = lpIntersection->mTriangleNormal;                        // rec+0x10 <- src+0x30
-            lEvent.mfLineParam     = lpIntersection->mParam;                                 // rec+0x30 <- src+0x50
+            lEvent.mfLineParam     = lpIntersection->mParam.GetFloat();                                 // rec+0x30 <- src+0x50
             lEvent.mu16MaterialTag = static_cast<u16>(lpIntersection->muSurfaceTag >> 16);   // high 16 -> rec+0x34
             lEvent.mu16GroupTag    = static_cast<u16>(lpIntersection->muSurfaceTag);         // low 16  -> rec+0x36
         }
@@ -269,32 +269,29 @@ namespace SceneManagerIO
     // they are the tag's value bits [16..31] and [0..15].
     template <s32 SizeBytes>
     LineTestIntersection* OutSceneQueryResultsQueue<SizeBytes>::AddTriangleCollisionLineTestResult(
-        SceneQueryId                                   lQueryId,
-        EntityId                                       lEntityId,
-        VolumeInstanceId                               lVolumeInstanceId,
-        const CgsCollision::LineTestResult*            lpaResults,
-        s32                                            liNumResults)
+        SceneQueryId                         lQueryId,
+        EntityId                             lEntityId,
+        VolumeInstanceId                     lVolumeInstanceId,
+        const CgsCollision::LineTestResult*  lpResults,
+        s32                                  liNumResults)
     {
-        OutEventLineTestFineResult* lpEvent = static_cast<OutEventLineTestFineResult*>(
-            this->AllocateEvent(1, (liNumResults << 6) + static_cast<s32>(sizeof(OutEventLineTestFineResult))));
-        lpEvent->mQueryId           = lQueryId;
-        lpEvent->miNumIntersections = liNumResults;
+        OutEventLineTestFineResult* lpEventData = static_cast<OutEventLineTestFineResult*>(
+            this->AllocateEvent(1, sizeof(OutEventLineTestFineResult) + liNumResults * sizeof(LineTestIntersection)));
+        lpEventData->mQueryId = lQueryId;
+        lpEventData->miNumIntersections = liNumResults;
 
-        LineTestIntersection* lpaIntersections = lpEvent->GetIntersections();
-        for (s32 liResult = 0; liResult < liNumResults; ++liResult)
+        LineTestIntersection* lpIntersections = lpEventData->GetIntersections();
+        for (s32 liIntersectionIndex = 0; liIntersectionIndex < liNumResults; ++liIntersectionIndex)
         {
-            const CgsCollision::LineTestResult& lrSource = lpaResults[liResult];
-            LineTestIntersection&               lrRecord = lpaIntersections[liResult];
-
-            lrRecord.mEntityId         = lEntityId;
-            lrRecord.mVolumeInstanceId = lVolumeInstanceId;
-            lrRecord.mPosition         = lrSource.mPosition;
-            lrRecord.mNormal           = lrSource.mTriangleNormal;
-            lrRecord.mfLineParam       = lrSource.mParam;
-            lrRecord.mu16MaterialTag   = static_cast<u16>(lrSource.muSurfaceTag >> 16);
-            lrRecord.mu16GroupTag      = static_cast<u16>(lrSource.muSurfaceTag);
+            lpIntersections[liIntersectionIndex].mEntityId = lEntityId;
+            lpIntersections[liIntersectionIndex].mVolumeInstanceId = lVolumeInstanceId;
+            lpIntersections[liIntersectionIndex].mPosition = lpResults[liIntersectionIndex].mPosition;
+            lpIntersections[liIntersectionIndex].mNormal = lpResults[liIntersectionIndex].mTriangleNormal;
+            lpIntersections[liIntersectionIndex].mfLineParam = lpResults[liIntersectionIndex].mParam.GetFloat();
+            lpIntersections[liIntersectionIndex].mu16MaterialTag = static_cast<u16>(lpResults[liIntersectionIndex].muSurfaceTag >> 16);
+            lpIntersections[liIntersectionIndex].mu16GroupTag = static_cast<u16>(lpResults[liIntersectionIndex].muSurfaceTag);
         }
-        return lpaIntersections;
+        return lpIntersections;
     }
 }
 }

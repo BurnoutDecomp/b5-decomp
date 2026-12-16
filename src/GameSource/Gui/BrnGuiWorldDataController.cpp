@@ -471,15 +471,8 @@ WorldDataController::GetEventInfoFromEventId(u32 luEventId) const
     CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
         "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 464);
 
-    const u32 luJunctionCount = mpProgressionData->GetEventJunctionCount();
-    for (u32 luIndex = 0; luIndex < luJunctionCount; ++luIndex)
-    {
-        const BrnProgression::EventJunction* const lpJunction = mpProgressionData->GetEventJunction(luIndex);
-        if (lpJunction->GetID() == luEventId)
-            return lpJunction->GetOfflineEvent();
-    }
-
-    return NULL;
+    // ARTIST 0x825016E4 resolves the resource once, then inlines FindOfflineEvent.
+    return mpProgressionData->FindOfflineEvent(luEventId);
 }
 
 // X360 0x82501740. Returns the ONLINE race-event record whose owning junction's id equals
@@ -490,15 +483,7 @@ WorldDataController::GetOnlineEventInfoFromEventId(u32 luEventId) const
     CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
         "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 485);
 
-    const u32 luJunctionCount = mpProgressionData->GetEventJunctionCount();
-    for (u32 luIndex = 0; luIndex < luJunctionCount; ++luIndex)
-    {
-        const BrnProgression::EventJunction* const lpJunction = mpProgressionData->GetEventJunction(luIndex);
-        if (lpJunction->GetID() == luEventId)
-            return lpJunction->GetOnlineEvent();
-    }
-
-    return NULL;
+    return mpProgressionData->FindOnlineEvent(luEventId);
 }
 
 // X360 0x82501AC0. Finds the generic region whose id equals lTriggerID and copies its box region

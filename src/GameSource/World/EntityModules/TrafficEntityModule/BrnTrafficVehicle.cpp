@@ -1448,16 +1448,6 @@ void Vehicle::SetHasEntity(bool lbHasEntity, u32 luVehicle, VehicleSoaData& lSoa
     }
 }
 
-// Vehicle::GetCabIndex @0x8270E4C8, DWARF BrnTrafficVehicle.h:339. Assert then one
-// `lhz 2(this)`. muOtherHalfIndex is the TRAILER's view of the pair; the cab's twin
-// accessor GetTrailerIndex (DWARF :338) reads the same member and is not landed here.
-u16 Vehicle::GetCabIndex() const
-{
-    CGS_ASSERT_AT(IsOfTrailerSpecies(),
-        "IsOfTrailerSpecies()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 778 /* ARTIST 0x8270E4F4 */);   // BrnTrafficVehicle.h:778
-    return muOtherHalfIndex;
-}
-
 // Vehicle::DetachArticulation @0x8270F6C8 (151 insns). Breaks a cab/trailer pair. The 151
 // instructions are almost entirely the two inlined CgsFastBitArray range asserts (h:396 for
 // the IsBitSet and h:452 for the UnSetBit, each streaming "Index N is out of range (max bits:

@@ -535,6 +535,14 @@ namespace BrnGui
     void GuiCache::Update(CgsGui::ModelIO::InputBuffer* lpInputBuffer)
     {
         mStateLoadingHelper.Update(lpInputBuffer);
+
+        // ARTIST 0x8250DDB8–0x8250DDE4 clears all eight replay-rendered flags
+        // using the checked EActiveRaceCarIndex increment.
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+             leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
+        {
+            maReplayARCRendered[leActiveRaceCarIndex] = false;
+        }
     }
 
     // @0x824FE3D0 -- direct resource-module loads that bypassed the cache are only
@@ -4467,45 +4475,42 @@ namespace BrnGui
         for (s32 liEntry = 0; liEntry < 16; ++liEntry)
         {
             ReplayPlayerActive& lEntry = maReplayPlayersActive[liEntry];
-            lEntry.mName.Clear();   // stb  name[0]
-            lEntry.mValue = 0;             // std  value slot
-            lEntry.muActiveCount = 0;      // stw  count
+            // ARTIST 0x824EEE54–0x824EEE5C clears count, value and name in that order.
+            lEntry.muActiveCount = 0;
+            lEntry.mValue = 0;
+            lEntry.mName.Clear();
         }
 
-        for (s32 liArci = 0; liArci < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liArci)
+        // ARTIST 0x824EEE88–0x824EEEB4 uses the checked enum increment.
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+             leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
         {
-            maReplayARCRendered[liArci] = false;
+            maReplayARCRendered[leActiveRaceCarIndex] = false;
         }
     }
 
     // @ 0x824EEEC0 -- record one hit for lpcPlayerName in the replay-player-active table.
     // Only while the list is still unsorted (mbReplayHasBeenSorted != 1) and the name is
     // non-empty: scan the 16 entries; on a name match bump that entry's count; on the first
-    // empty slot (count == 0) construct the name, seed the +0x10 value slot with liValue
+    // empty slot (count == 0) construct the name, seed the +0x10 value slot with luValue
     // (std) and set the count to 1. Runs off the end of the 16 slots with no change.
-    void GuiCache::IncrementReplayPlayerActive(const char* lpcPlayerName, s32 liValue)
+    void GuiCache::IncrementReplayPlayerActive(const char* lpcPlayerName, u64 luValue)
     {
         if (mbReplayHasBeenSorted != true && *lpcPlayerName != '\0')
         {
-            u32 luEntry = 0;
-            while (true)
+            for (u32 luEntry = 0; luEntry < 16; ++luEntry)
             {
-                ReplayPlayerActive& lEntry = maReplayPlayersActive[luEntry];
-                if (LobbyNameCmp(lEntry.mName.GetPlayerName(), lpcPlayerName) == 0)
+                if (LobbyNameCmp(maReplayPlayersActive[luEntry].mName.GetPlayerName(), lpcPlayerName) == 0)
                 {
-                    ++lEntry.muActiveCount;
-                    break;
+                    ++maReplayPlayersActive[luEntry].muActiveCount;
+                    return;
                 }
-                if (lEntry.muActiveCount == 0)
+                if (maReplayPlayersActive[luEntry].muActiveCount == 0)
                 {
-                    lEntry.mName.Construct(lpcPlayerName);
-                    lEntry.mValue = liValue;
-                    ++lEntry.muActiveCount;
-                    break;
-                }
-                if (++luEntry >= 16)
-                {
-                    break;
+                    maReplayPlayersActive[luEntry].mName.Construct(lpcPlayerName);
+                    maReplayPlayersActive[luEntry].mValue = luValue;
+                    ++maReplayPlayersActive[luEntry].muActiveCount;
+                    return;
                 }
             }
         }

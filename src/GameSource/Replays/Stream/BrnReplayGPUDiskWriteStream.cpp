@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "GameShared/GameClasses/Development/Log/CgsLogChannelOutput.h"
 #include "GameShared/GameClasses/System/FileSystem/CgsDeviceManager.h" // DeviceManager, GetDeviceManager
 
 // The class layout, control flow, status constants and ring arithmetic are recovered from the
@@ -26,18 +27,18 @@ namespace BrnReplays
         RtlInitializeCriticalSection(&mLock.mCriticalSection);
     }
 
-    // ---- file-scope debug toggles / state (three byte toggles and one state word). ----
-    // The three byte toggles gate the normal write/transfer pipeline; the boot trace shows the
-    // stream operating, so they default ENABLED. NOTE: their init values are NOT grounded --
-    // they are read-only debug switches with no recovered initializer, and defaulting to true
-    // reproduces the observed behaviour. The state word IS grounded: Construct stores 3.
+    // ---- file-scope debug toggles. ----
+    // The three byte toggles gate the write/transfer pipeline. ARTIST initializes
+    // 0x82F2A598..0x82F2A59A to 1, 1, 1 in the image.
     // External linkage, not `static`: ARTIST re-materialises each byte's address (Dispatch 0x8265C8DC / 0x8265CAA8:
     // `lis r11,-0x7d0d ; lbz r11,-0x5a67(r11)` per use) where the XDK reaches TU-owned statics through one anchor
     // register. PROVISIONAL NAMES: no DWARF/PS3/SDK name found; ARTIST bytes 0x82F2A598 / 599 / 59A.
     bool gbEnablePrimaryTransfer   = true;
     bool gbEnableSecondaryTransfer = true;
     bool gbEnableWriteRequests     = true;
-    static s32  giStreamSystemState       = 0;    // Construct sets 3
+    // ARTIST initializer 0x82C5F4B8 constructs the object at 0x82F2A62C with
+    // the LogChannelOutput vtable 0x82014B8C and the default channel at +8.
+    static CgsDev::Log::LogChannelOutput gGpuDiskWriteLog;
 
     // =====================================================================================
     // Construct -- seed the rings and clear the handle/state.
@@ -58,7 +59,7 @@ namespace BrnReplays
             maTertiaryBlocks[li].mpStream = this;
 
         mRelocator.Construct();
-        giStreamSystemState = 3;
+        gGpuDiskWriteLog.SetChannel(CgsDev::Log::LogChannelOutput::CHANNEL0);
     }
 
     // =====================================================================================

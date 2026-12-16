@@ -7,6 +7,8 @@
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateMachine.h"// CgsGui::StateMachine
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiState.h"       // CgsGui::State
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"            // gpDebugPrint / gxMessageFilterFlags (PrintStateSizes)
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
+#include "GameSource/Gui/BrnGuiPerfmons.h"
 
 // The 14 HUD-flow states (the pool BrnHudFlow::Prepare builds).
 #include "GameSource/Gui/Flow/HUD/States/BrnBootPreload.h"
@@ -47,9 +49,10 @@ void BrnHudFlow::Construct(GuiCache* lpGuiCache)
 // @ 0x82508620 -- BrnBaseFlow::Update wrapped in the HUD-flow CPU perf monitor.
 void BrnHudFlow::Update()
 {
-    // FLAG: the X360 brackets this with CgsDev::PerfMonCpu::Start/StopMonitor(dword_82F2763C) --
-    // a profiling-only span. The behaviour is BrnBaseFlow::Update; the perf-monitor wrap is omitted.
+    // ARTIST GuiPerfmons::Initialise stores the HUD flow monitor at 0x82F2763C.
+    CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miHudUpdate);
     BrnBaseFlow::Update();
+    CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miHudUpdate);
 }
 
 // Dev dump: a rule, the flow name, a rule, one PrintSingleSize line per pool state in build order,

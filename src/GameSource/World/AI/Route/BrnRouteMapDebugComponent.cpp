@@ -73,17 +73,6 @@ namespace
     // K_TYPE_PORTAL_COLOUR retired (no DWARF name): its 2 use(s) spell rw::RGBA(255, 0, 255, 255), the immediate the u32 constant gave
     // K_TYPE_BIT3_COLOUR retired (no DWARF name): its 1 use(s) spell rw::RGBA(255, 128, 0, 255), the immediate the u32 constant gave
 
-    // Speed-band table (GetSectionSpeedColour @0x827681C8), indexed by muSpeed.
-    const RGBA K_SPEED_COLOUR[5] =
-    {
-        rw::RGBA(255, 0, 0, 255),  // 0 -> -16776961
-        rw::RGBA(255, 128, 0, 255),  // 1 -> -16744193
-        rw::RGBA(255, 255, 0, 255),  // 2 -> -16711681
-        rw::RGBA(192, 255, 0, 255),  // 3 -> -16711744
-        rw::RGBA(0, 255, 0, 255),  // 4 -> -16711936
-    };
-    // K_SPEED_DEFAULT_COLOUR retired (no DWARF name): its 1 use(s) spell rw::RGBA(255, 255, 255, 255), the immediate the u32 constant gave
-
     // X360 flt_82F303FC is the squared-distance threshold loaded by DrawPortalIds @0x82767F40
     // and DrawPortals @0x82775280. The image word is 0x47742400 == 62500.0f (a 250-unit radius).
     const f32  KF_PORTAL_CULL_DIST_SQ = 62500.0f;
@@ -206,27 +195,35 @@ RGBA RouteMapDebugComponent::GetSectionSpeedColour(const AISection* lpSection) c
 {
     CGS_ASSERT_AT(lpSection->muSpeed < E_SECTION_SPEED_COUNT, "muSpeed < E_SECTION_SPEED_COUNT", CGS_ARTIST_AISECTIONSDATA_H_FILE, 907);
 
-    const u8 lu8Speed = lpSection->muSpeed;
-    if (lu8Speed < E_SECTION_SPEED_COUNT)
-        return K_SPEED_COLOUR[lu8Speed];
-
-    return rw::RGBA(255, 255, 255, 255);
+    // ARTIST jump table at 0x82768234 and RGBA immediates at 0x82768248..0x82768284.
+    switch (lpSection->muSpeed)
+    {
+    case 0: return rw::RGBA(255, 0, 0, 255);
+    case 1: return rw::RGBA(255, 128, 0, 255);
+    case 2: return rw::RGBA(255, 255, 0, 255);
+    case 3: return rw::RGBA(192, 255, 0, 255);
+    case 4: return rw::RGBA(0, 255, 0, 255);
+    default: return rw::RGBA(255, 255, 255, 255);
+    }
 }
 
 // ====================================================================================================
 // GetSectionColour  @0x82775780
 // ----------------------------------------------------------------------------------------------------
-// Dispatch on the active colour mode (miMapColourMode == liColourMode): 1 -> by type, 2 -> by speed,
+// Dispatch on the active colour mode (0x82775790 loads miMapColourMode): 1 -> by type, 2 -> by speed,
 // anything else -> the normal colour.
 // ====================================================================================================
-RGBA RouteMapDebugComponent::GetSectionColour(s32 liColourMode, const AISection* lpSection) const
+RGBA RouteMapDebugComponent::GetSectionColour(s32 /*liColourMode*/, const AISection* lpSection) const
 {
-    if (liColourMode == 1)
+    switch (miMapColourMode)
+    {
+    case 1:
         return GetSectionTypeColour(lpSection);
-    if (liColourMode == 2)
+    case 2:
         return GetSectionSpeedColour(lpSection);
-
-    return K_NORMAL_COLOUR;
+    default:
+        return K_NORMAL_COLOUR;
+    }
 }
 
 // ====================================================================================================

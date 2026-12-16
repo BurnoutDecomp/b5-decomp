@@ -316,38 +316,20 @@ namespace CgsSceneManager
 
     // @ X360 0x828AB9D0. Offset the triangle's three vertices 0.04 units along its normalized
     // face normal, then draw the expanded triangle as a white outline and a coloured solid.
-    void SceneManagerDebugComponent::DrawCachedTriangle(CgsDev::Debug3DImmediateRender* lpRender,
-                                                          Vector3 lVertex0, Vector3 lVertex1,
-                                                          Vector3 lVertex2, rw::RGBA lColour)
+    void SceneManagerDebugComponent::DrawCachedTriangle(CgsDev::Debug3DImmediateRender* lpDisplay,
+                                                          const Vector3 lPoint1, const Vector3 lPoint2,
+                                                          const Vector3 lPoint3, rw::RGBA lColour)
     {
-        const __vector4 lv0 = lVertex0.mV;
-        const __vector4 lv1 = lVertex1.mV;
-        const __vector4 lv2 = lVertex2.mV;
-        const __vector4 lvEdge0 = __vsubfp(lv0, lv1);
-        const __vector4 lvEdge1 = __vsubfp(lv0, lv2);
-        const __vector4 lvEdge0YZX = { lvEdge0.y, lvEdge0.z, lvEdge0.x, lvEdge0.w };
-        const __vector4 lvEdge1ZXY = { lvEdge1.z, lvEdge1.x, lvEdge1.y, lvEdge1.w };
-        const __vector4 lvEdge0ZXY = { lvEdge0.z, lvEdge0.x, lvEdge0.y, lvEdge0.w };
-        const __vector4 lvEdge1YZX = { lvEdge1.y, lvEdge1.z, lvEdge1.x, lvEdge1.w };
-        const __vector4 lvProduct = __vmulfp(lvEdge0YZX, lvEdge1ZXY);
-        const __vector4 lvCross = __vnmsubfp(lvEdge0ZXY, lvEdge1YZX, lvProduct);
-        const __vector4 lvLengthSquared = __vmsum3fp(lvCross, lvCross);
-        const __vector4 lvEstimate = __vrsqrtefp(lvLengthSquared);
-        const __vector4 lvHalf = { 0.5f, 0.5f, 0.5f, 0.5f };
-        const __vector4 lvOne = { 1.0f, 1.0f, 1.0f, 1.0f };
-        const __vector4 lvSquared = __vmulfp(lvEstimate, lvEstimate);
-        const __vector4 lvHalfEstimate = __vmulfp(lvEstimate, lvHalf);
-        const __vector4 lvResidual = __vnmsubfp(lvLengthSquared, lvSquared, lvOne);
-        const __vector4 lvInverse = __vmaddfp(lvHalfEstimate, lvResidual, lvEstimate);
-        const __vector4 lvNormal = __vmulfp(lvCross, lvInverse);
-        const __vector4 lvOffset = { 0.04f, 0.04f, 0.04f, 0.04f };
-        lVertex0.mV = __vmaddfp(lvNormal, lvOffset, lv0);
-        lVertex1.mV = __vmaddfp(lvNormal, lvOffset, lv1);
-        lVertex2.mV = __vmaddfp(lvNormal, lvOffset, lv2);
+        Vector3 lNormal = rw::math::vpu::NormalizeFast(rw::math::vpu::Cross(lPoint1 - lPoint2, lPoint1 - lPoint3));
+        // ARTIST 0x828ABA1C loads 0.04f for all three vertex offsets.
+        Vector3 laDisplTriPoints[3];
+        laDisplTriPoints[0] = lPoint1 + rw::math::vpu::Mult(lNormal, 0.04f); // 0x82009B88
+        laDisplTriPoints[1] = lPoint2 + rw::math::vpu::Mult(lNormal, 0.04f); // 0x82009B88
+        laDisplTriPoints[2] = lPoint3 + rw::math::vpu::Mult(lNormal, 0.04f); // 0x82009B88
 
-        lpRender->DrawHollowTriangle(lVertex0, lVertex1, lVertex2,
+        lpDisplay->DrawHollowTriangle(laDisplTriPoints[0], laDisplTriPoints[1], laDisplTriPoints[2],
             rw::RGBA(0xFFu, 0xFFu, 0xFFu, 0xFFu));
-        lpRender->DrawSolidTriangle(lVertex0, lVertex1, lVertex2, lColour);
+        lpDisplay->DrawSolidTriangle(laDisplTriPoints[0], laDisplTriPoints[1], laDisplTriPoints[2], lColour);
     }
 
     // @ X360 0x828ABF48. Translate the three triangle corners by lTranslation. A miss draws a

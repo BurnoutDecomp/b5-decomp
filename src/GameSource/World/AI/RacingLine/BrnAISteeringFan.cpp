@@ -2307,11 +2307,13 @@ void SteeringFan::IncludePreferCurrentDirection()
 // ========================================================================================
 const NearbyVehicle* SteeringFan::FindPlayerInTraffic(const NearbyVehicles* lpNearbyTraffic)
 {
-    const s32 liCount = lpNearbyTraffic->GetCount();       // bl NearbyVehicles::GetCount
-    for (s32 liEntry = 0; liEntry < liCount; ++liEntry)
+    const NearbyVehicle* lpPlayer = lpNearbyTraffic->mVehicle;
+    // ARTIST 0x82769534..0x8276954C advances a vehicle pointer and decrements the count.
+    for (s32 liTrafficIndex = lpNearbyTraffic->GetCount(); liTrafficIndex != 0; ++lpPlayer)
     {
-        if (lpNearbyTraffic->mVehicle[liEntry].mType == E_NEARBY_PLAYER)
-            return &lpNearbyTraffic->mVehicle[liEntry];
+        --liTrafficIndex;
+        if (lpPlayer->mType == E_NEARBY_PLAYER)
+            return lpPlayer;
     }
     return 0;
 }
@@ -2323,11 +2325,13 @@ const NearbyVehicle* SteeringFan::FindPlayerInTraffic(const NearbyVehicles* lpNe
 const NearbyVehicle* SteeringFan::FindVictimInTraffic(const NearbyVehicles* lpNearbyTraffic,
                                                       EGlobalRaceCarIndex leAggressionVictim)
 {
-    const s32 liCount = lpNearbyTraffic->GetCount();
-    for (s32 liEntry = 0; liEntry < liCount; ++liEntry)
+    const NearbyVehicle* lpPlayer = lpNearbyTraffic->mVehicle;
+    // ARTIST 0x827695AC..0x827695C4 uses the same pointer and remaining count.
+    for (s32 liTrafficIndex = lpNearbyTraffic->GetCount(); liTrafficIndex != 0; ++lpPlayer)
     {
-        if (lpNearbyTraffic->mVehicle[liEntry].meGlobalRaceCarIndex == leAggressionVictim)
-            return &lpNearbyTraffic->mVehicle[liEntry];
+        --liTrafficIndex;
+        if (lpPlayer->meGlobalRaceCarIndex == leAggressionVictim)
+            return lpPlayer;
     }
     return 0;
 }

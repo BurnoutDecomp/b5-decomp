@@ -1662,28 +1662,17 @@ void AIModule::SetupRaceBalancingManager(const BrnGameState::GameModeParams* lpG
 // debug overlay.
 // =================================================================================================
 void AIModule::OnPlayerTakedown(
-        const BrnGameState::GameStateModuleIO::OnPlayerTakedownAction* lpAction)
+        const BrnGameState::GameStateModuleIO::OnPlayerTakedownAction* lpOnPlayerTakedownAction)
 {
-    AICar* const lpCar = GetAICar(lpAction->meVictimGlobalRaceCarIndex);
+    AICar* const lpAICar = GetAICar(lpOnPlayerTakedownAction->meVictimGlobalRaceCarIndex);
 
     // The victim has to be one of the mode's numbered rivals and not the player's own car; the
     // console tests the raw +0x153A byte against the 0xFF "no slot" sentinel before sign-extending
     // it for the array index.
-    const s8 liOpponentIndex = lpCar->GetOpponentIndex();                      // car+0x153A
-    if (liOpponentIndex == -1 || lpCar->IsPlayerCar())                         // car+0x1549
+    if (lpAICar->IsOpponent())
     {
-        return;
+        mRaceBalancingManager.OnOpponentTakenDown(lpAICar);
     }
-
-    // Outside a balanced race the routes hold no par times, so the tally is not kept.
-    if (!mRaceBalancingManager.IsInRace())                                     // +0x4878
-    {
-        return;
-    }
-
-    RaceBalancingRoute* const lpRaceBalancingRoute =
-        mRaceBalancingManager.GetRaceBalancingRoute(liOpponentIndex);
-    lpRaceBalancingRoute->SetTakenDownCount(lpRaceBalancingRoute->GetTakenDownCount() + 1);
 }
 
 // =================================================================================================

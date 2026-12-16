@@ -68,20 +68,6 @@ namespace
         "SHOWTIME_BAR",
     };
 
-    // ARTIST824FD478 string constants, read as UTF-16BE code units.
-    const CgsGui::CgsUtf16 gacShowKeyboardDefaultText[] = {
-        0x0044, 0x0065, 0x0066, 0x0061, 0x0075, 0x006C, 0x0074,
-        0x0020, 0x0054, 0x0065, 0x0078, 0x0074, 0x0000
-    };
-    const CgsGui::CgsUtf16 gacShowKeyboardTitleText[] = {
-        0x0054, 0x0069, 0x0074, 0x006C, 0x0065, 0x0020, 0x0054,
-        0x0065, 0x0078, 0x0074, 0x0000
-    };
-    const CgsGui::CgsUtf16 gacShowKeyboardDescriptionText[] = {
-        0x0044, 0x0065, 0x0073, 0x0063, 0x0072, 0x0069, 0x0070,
-        0x0074, 0x0069, 0x006F, 0x006E, 0x0020, 0x0054, 0x0065,
-        0x0078, 0x0074, 0x0000
-    };
     // ARTIST 0x82F2759C..0x82F275BB: four mutable {event id, threshold} rows.
     struct WorstCaseHudScheduleEntry
     {
@@ -896,17 +882,19 @@ void GuiDebugComponent::LoadProfileCallback(void* lpUserData)
     static_cast<GuiDebugComponent*>(lpUserData)->LoadProfile();
 }
 
+// DecFIGS BrnGuiUnity.cpp attributes this forwarding call to GuiModule::ShowKeyboard.
+inline void GuiDebugComponent::ShowKeyboard()
+{
+    mpGuiModule->ShowKeyboard();
+}
+
 // ARTIST824FD478. The native callback asserts on null userdata, then continues.
 void GuiDebugComponent::ShowKeyboardCallback(void* lpUserData)
 {
     CGS_ASSERT_STREAM_AT(lpUserData,
         "ShowKeyboardCallback: Invalid data in the callback", CGS_ARTIST_FILE, 1166);
 
-    static_cast<GuiDebugComponent*>(lpUserData)->mpGuiModule->mKeyboardHost.mpGuiKeyboard->Show(
-        gacShowKeyboardDefaultText,
-        gacShowKeyboardTitleText,
-        gacShowKeyboardDescriptionText,
-        static_cast<GuiDebugComponent*>(lpUserData)->mpGuiModule->mKeyboardHost);
+    static_cast<GuiDebugComponent*>(lpUserData)->ShowKeyboard();
 }
 
 // Post event 495 for the hook picked in the debug menu: every maximum weight 1.0 and the hook's

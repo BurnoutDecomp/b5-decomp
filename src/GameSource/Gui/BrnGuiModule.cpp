@@ -1028,10 +1028,12 @@ void GuiModule::Destruct()
             mProfileHost.GetProfileManager().CopyImageToBuffer(lpImageFileInfo);
         }
 
-        if (mProfileHost.GetProfileManager().AutosaveIsEnabled())
+        // ARTIST 0x8251A5AC–0x8251A5C0 gates the write on the system user's
+        // sign-in state before testing whether autosave is enabled.
+        if (mSystemUserProfile.miState == CgsGui::SystemUserProfile::E_USERSIGNINSTATE_SIGNEDIN &&
+            mProfileHost.GetProfileManager().AutosaveIsEnabled())
         {
-            mProfileHost.GetProfileManager().Autosave(&mProfileHost,
-                                     lpImageFileInfo != 0 ? 1 : 0, lpImageFileInfo);
+            mProfileHost.Autosave(lpImageFileInfo);
             mbProfileAutosavePending  = false;
             mfLastProfileAutosaveTime = mGuiCache.GetTime();
         }
@@ -1579,7 +1581,7 @@ void GuiModule::Destruct()
                 if (mGuiCache.IsReplayARCRendered(static_cast<EActiveRaceCarIndex>(liCar)))
                     mGuiCache.IncrementReplayPlayerActive(reinterpret_cast<const char*>(
                         lpLayout->mbFrameParity ? lpLayout->maCarFlagsBuffer1[liCar] : lpLayout->maCarFlagsBuffer0[liCar]),
-                        static_cast<s32>(lpLayout->mauCarRecordsC[liCar]));
+                        lpLayout->mauCarRecordsC[liCar]); // ARTIST 0x82529A48 loads all 64 bits
                 CGS_ASSERT(liCar + 1 <= 8, "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");
             }
         }

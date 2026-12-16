@@ -160,7 +160,7 @@ namespace BrnGui
     struct ReplayPlayerActive
     {
         CgsNetwork::PlayerName mName;         // +0x00 (16B; char macName[16])
-        s64                    mValue;        // +0x10 (std; seeded from the s32 liValue)
+        u64                    mValue;        // +0x10 (ARTIST 0x824EEF88 stores the full replay record)
         u32                    muActiveCount; // +0x18 (stw; qsort key)
         u8                     mPad_1C[4];    // +0x1C..+0x1F (pad to the attested stride 32)
     };
@@ -999,6 +999,7 @@ namespace BrnGui
         // (ProfileManager::ShowAutosaveIcon @0x82511038) and this reader. Every X360 read
         // site inlines the raw far-member byte load and tests it against zero.
         bool IsAutosaveIconVisible() const { return mbAutosaveIconVisible; }
+        void SetIsAutosaving(bool lbAutosaving) { mbAutosaveIconVisible = lbAutosaving; } // ARTIST 0x82511078
 
         // ADDITIVE GROW (BrnPhotoBoothComponent / BrnLicenseComponent / BrnIntro TUs).
         // The latched BrnGui::GuiEventCamStatus word (X360 far member @0x13B58) -- see the
@@ -1276,7 +1277,7 @@ namespace BrnGui
         const ReplayPlayerActive*
             GetSortedReplayPlayerActive(u32 luIndex) const;                        // X360 @0x824EEFA0 (maReplayPlayersActive @0x143A0, gated on mbReplayHasBeenSorted @0x143F8)
         void ClearReplayPlayerActive();                                            // X360 @0x824EEE28 (clears maReplayPlayersActive/maReplayARCRendered, mbReplayHasBeenSorted=0)
-        void IncrementReplayPlayerActive(const char* lpcPlayerName, s32 liValue);  // X360 @0x824EEEC0 (maReplayPlayersActive lookup/append)
+        void IncrementReplayPlayerActive(const char* lpcPlayerName, u64 luValue);  // X360 @0x824EEEC0 (maReplayPlayersActive lookup/append)
         void SortReplayPlayersActive();                                            // X360 @0x824F8C58 (qsort maReplayPlayersActive; sets mbReplayHasBeenSorted)
         // ARTIST AboveCarRenderer::RenderReplayAboveCar reads the byte at141DC.
         // Name recovered from its role; this extension is absent from DecFIGS.

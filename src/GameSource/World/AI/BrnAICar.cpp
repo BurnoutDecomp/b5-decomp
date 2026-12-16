@@ -1194,16 +1194,15 @@ namespace BrnAI
     // ==================================================================================
     void AICar::UpdateShortcut(AISectionsData* lpAISectionsData)
     {
-        const u16 luSection = GetBestSectionIndex();
-        if (luSection == KI_INVALID_SECTION_INDEX)
+        if (GetBestSectionIndex() == KI_INVALID_SECTION_INDEX)
         {
             mbIsInShortcut = false;
             return;
         }
 
-        const AISection* lpSection = lpAISectionsData->GetAISection(luSection);
-        const u8 lu8Flags = lpSection->mx8Flags;
-        mbIsInShortcut = ((lu8Flags & 0x01) != 0) || ((lu8Flags & 0x40) != 0);
+        // ARTIST selects the index again at 0x82765DB4 before passing it to GetAISection.
+        const AISection* lpCurrentSection = lpAISectionsData->GetAISection(GetBestSectionIndex());
+        mbIsInShortcut = lpCurrentSection->IsShortcut() || lpCurrentSection->IsAIShortcut();
     }
 
     // ==================================================================================
@@ -1257,7 +1256,7 @@ namespace BrnAI
         const RouteNode*  lpNode    = GetRoute()->GetNode(miNextRouteNodeIndex);            // lwz 0x1524
         const AISection*  lpSection = lpAISectionsData->GetAISection(lpNode->muSectionIndex);   // lhz node+0xC
         const Portal*     lpPortal  = lpSection->GetPortal(lpNode->muPortalIndex); // lbz node+0xE
-        return lpPortal->GetPositionY();                                                    // Portal[1]
+        return lpPortal->GetPosition().GetY();                                             // ARTIST 0x8276F010..0x8276F044
     }
 
     // ==================================================================================
@@ -1273,11 +1272,11 @@ namespace BrnAI
     // ==================================================================================
     bool AICar::MoveToSectionOnRoute(u16 luSectionIndex, const Route* lpRoute)
     {
-        if (!mbIsInMasterRoute && mbIsPlayer && lpRoute->GetNodeCount() > 0)                // 0x8276ED58..0x8276ED7C
+        if (!mbIsInMasterRoute && mbIsPlayer)                                               // 0x8276ED58..0x8276ED7C
         {
             for (s32 liNode = 0; liNode < lpRoute->GetNodeCount(); ++liNode)
             {
-                if (lpRoute->GetNode(liNode)->GetSectionIndex() == luSectionIndex)          // 0x8276ED90
+                if (luSectionIndex == lpRoute->GetNode(liNode)->GetSectionIndex())          // 0x8276ED90
                 {
                     Route* lpThisRoute = GetRoute();
                     lpThisRoute->Construct(lpRoute);                                       // 0x8276EE24 bl Route::Construct
@@ -1291,20 +1290,14 @@ namespace BrnAI
 
         // 0x8276EDAC  the local window around the current next node
         const s32 liNext  = miNextRouteNodeIndex;
-        s32 liFirst = liNext - 4;
-        if (liFirst < 0)
-            liFirst = 0;
-        s32 liLast = GetRoute()->GetNodeCount() - 1;
-        if (liLast >= liNext + 0x20)
-            liLast = liNext + 0x20;
-        if (liFirst > liLast)
-            return false;
+        const s32 liFirstNode = rw::math::fpu::Max(0, liNext - 4);
+        const s32 liLastNode = rw::math::fpu::Min(GetRoute()->GetNodeCount() - 1, liNext + 0x20);
 
-        for (s32 liNode = liFirst; liNode <= liLast; ++liNode)
+        for (s32 liNodeIndex = liFirstNode; liNodeIndex <= liLastNode; ++liNodeIndex)
         {
-            if (GetRoute()->GetNode(liNode)->GetSectionIndex() == luSectionIndex)           // 0x8276EDF8
+            if (GetRoute()->GetNode(liNodeIndex)->GetSectionIndex() == luSectionIndex)      // 0x8276EDF8
             {
-                SetNextRouteNodeIndex(liNode);                                              // 0x8276EE58
+                SetNextRouteNodeIndex(liNodeIndex);                                         // 0x8276EE58
                 return true;
             }
         }

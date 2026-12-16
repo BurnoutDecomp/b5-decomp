@@ -49,9 +49,10 @@ namespace CgsSceneManager
         // instruction packet; the other named consumers are reconstructed in this component.
         void DrawCachedObjectTriangles(CgsDev::Debug3DImmediateRender* lpRender);
         void DrawCachedObjectSpheres(CgsDev::Debug3DImmediateRender* lpRender);
-        void DrawCachedTriangle(CgsDev::Debug3DImmediateRender* lpRender,
-                                Vector3 lVertex0, Vector3 lVertex1, Vector3 lVertex2,
-                                rw::RGBA lColour);
+        // ARTIST calls at 0x828C2820 and 0x828C2898 pass display and colour in r3/r4.
+        static void DrawCachedTriangle(CgsDev::Debug3DImmediateRender* lpDisplay,
+                                       Vector3 lPoint1, Vector3 lPoint2, Vector3 lPoint3,
+                                       rw::RGBA lColour);
         void DrawTriangle(CgsDev::Debug3DImmediateRender* lpRender,
                           Vector3 lTranslation, Vector3 lVertex0, Vector3 lVertex1, Vector3 lVertex2,
                           rw::math::vpu::MaskScalar lHitMask,

@@ -200,7 +200,11 @@ public:
     // BrnTrafficVehicle.h:778) then `lhz r3,2(this)`.
     // The return is 16 bits (`lhz`, not `lbz`): callers compare it against
     // KU_INVALID_VEHICLE == 0xFFFF, which a u8 could never hold.
-    u16 GetCabIndex() const;
+    u16 GetCabIndex() const
+    {
+        CGS_ASSERT_AT(IsOfTrailerSpecies(), "IsOfTrailerSpecies()", CGS_ARTIST_BRNTRAFFICVEHICLE_FILE, 778);
+        return muOtherHalfIndex;
+    }
 
     // DWARF BrnTrafficVehicle.h:338, X360 @0x8270E468 -- GetCabIndex's twin, over the SAME
     // halfword, with the mirrored assert: `lbz r11,4(this) ; clrlwi r11,r11,28 ; cmplwi 0` then
@@ -246,6 +250,8 @@ public:
     // 0x8273E864 in UpdateRecoveringFromSlam, the accumulate in GenerateDriverInputs). Defined out of line in the
     // Vehicle .cpp they stayed `bl` calls in the TrafficEntityModule unity.
     f32 GetPhysicalTime() const { return mfPhysicalTime; }
+    // DWARF ResetPhysicalTime(float). ARTIST 0x827249E4 stores directly to Vehicle +0x44.
+    void ResetPhysicalTime(f32 lfNewTime) { mfPhysicalTime = lfNewTime; }
     f32 GetManoeuvreTime() const { return mfManoeuvreTime; }
     void AddPhysicalTime(f32 lfDelta) { mfPhysicalTime += lfDelta; }
     void AddManoeuvreTime(f32 lfDelta) { mfManoeuvreTime += lfDelta; }

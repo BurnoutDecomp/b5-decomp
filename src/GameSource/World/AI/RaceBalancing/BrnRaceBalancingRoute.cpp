@@ -54,34 +54,23 @@ namespace
 f32 RaceBalancingRoute::ComputeRaceCompletionRatio(f32 lfDistanceToNextCheckpoint,
                                                    s32 liCheckpointCount) const
 {
-    if (mfDistance == 0.0f)
+    if (mfDistance != 0.0f)
     {
-        return 0.0f;
+        // ARTIST 0x8277ADDC..0x8277ADF8 converts the checkpoint index once
+        // and adds 1.0 to that float for the end of the segment.
+        const f32 lfCheckpointRatio = rw::math::fpu::Clamp(
+            (mfDistance - lfDistanceToNextCheckpoint) / mfDistance, 0.0f, 1.0f);
+        const f32 lfCheckpointStartRatio =
+            static_cast<f32>(miCurrentCheckpointIndex) / static_cast<f32>(liCheckpointCount);
+        const f32 lfCheckpointEndRatio =
+            (static_cast<f32>(miCurrentCheckpointIndex) + 1.0f) / static_cast<f32>(liCheckpointCount);
+
+        return rw::math::fpu::Clamp(
+            rw::math::fpu::Lerp(lfCheckpointStartRatio, lfCheckpointEndRatio, lfCheckpointRatio),
+            0.0f, 1.0f);
     }
 
-    // Fraction of the current segment already travelled, clamped to [0,1] -- the inlined
-    // fpu::Clamp<float> ladder `fneg t,r ; fsel t,t,0.0,r` 0x8277ADCC/0x8277ADD0 then
-    // `fsubs u,1.0,t ; fsel c,u,t,1.0` 0x8277ADFC/0x8277AE04. fsel takes its THIRD operand on an
-    // unordered test, so a NaN ratio comes back as 1.0 (crash parity FX-AINAN2; the old
-    // `if (< 0) .. if (> 1) ..` kept the NaN, and ComputeSpeedRatio then indexed with it).
-    f32 lfCheckpointRatio = (mfDistance - lfDistanceToNextCheckpoint) / mfDistance;
-    lfCheckpointRatio = (-lfCheckpointRatio >= 0.0f) ? 0.0f : lfCheckpointRatio;
-    lfCheckpointRatio = ((1.0f - lfCheckpointRatio) >= 0.0f) ? lfCheckpointRatio : 1.0f;
-
-    // This checkpoint's start/end fractions of the whole route.
-    const f32 lfCheckpointStartRatio =
-        static_cast<f32>(miCurrentCheckpointIndex) / static_cast<f32>(liCheckpointCount);
-    const f32 lfCheckpointEndRatio =
-        static_cast<f32>(miCurrentCheckpointIndex + 1) / static_cast<f32>(liCheckpointCount);
-
-    // Interpolate then clamp to [0,1] -- the same ladder, `fneg ; fsel` 0x8277AE0C/0x8277AE10 and
-    // `fsubs ; fsel` 0x8277AE14/0x8277AE18: a NaN (e.g. a checkpoint count of 0) is 1.0.
-    // The lerp is 0x8277AE08 `fmadds f13, f13, f12, f11` = (end - start) * ratio + start, ONE rounding
-    // (ROUNDING_RULE 3; the fsubs at 0x8277AE00 is rule 4).
-    f32 lfResult = (lfCheckpointEndRatio - lfCheckpointStartRatio) * lfCheckpointRatio
-                   + lfCheckpointStartRatio;
-    lfResult = (-lfResult >= 0.0f) ? 0.0f : lfResult;
-    return ((1.0f - lfResult) >= 0.0f) ? lfResult : 1.0f;
+    return 0.0f;
 }
 
 // @0x827658F0
@@ -108,6 +97,13 @@ f32 RaceBalancingRoute::GetTime(GraphType leGraphType, s32 liTimeIndex) const
            + static_cast<f32>(miTakenDownCount) * mfTakenDownTimePenalty;
 }
 
+// DecFIGS BrnRaceBalancingRoute.h declares OnTakenDown. The body is inlined at
+// ARTIST 0x8278A788..0x8278A790, incrementing the route tally at +0xA04.
+void RaceBalancingRoute::OnTakenDown()
+{
+    ++miTakenDownCount;
+}
+
 // @0x827697A0
 // The section's speed for a given speed-class, interpolated within its
 // min..max speed band by lfSpeedRatio: lerp(min, max, ratio). The speed class is
@@ -117,15 +113,15 @@ f32 RaceBalancingRoute::GetAISectionSpeed(const AISection* lpAISection,
                                           const AISectionsData* lpAISectionsData,
                                           f32 lfSpeedRatio)
 {
-    const u32 luSpeed = lpAISection->muSpeed;
-    CGS_ASSERT_AT(luSpeed < E_SECTION_SPEED_COUNT, "muSpeed < E_SECTION_SPEED_COUNT", CGS_ARTIST_AISECTIONSDATA_H_FILE, 907);
+    CGS_ASSERT_AT(lpAISection->muSpeed < E_SECTION_SPEED_COUNT, "muSpeed < E_SECTION_SPEED_COUNT", CGS_ARTIST_AISECTIONSDATA_H_FILE, 907);
 
     // ROUNDING_RULE rule 3 (L6 AIDRIVE, owner list 2026-09-27): `fsubs f13, max, min ; fmadds f1, f13,
     // f31 (ratio), f0 (min)` @0x8276980C/0x82769810 -- the rubber band's par-speed lerp is ONE rounding
     // of (max - min) * ratio + min. The PC spelling rounded the product first.
-    return (lpAISectionsData->mafSectionMaxSpeeds[luSpeed]
-            - lpAISectionsData->mafSectionMinSpeeds[luSpeed]) * lfSpeedRatio
-           + lpAISectionsData->mafSectionMinSpeeds[luSpeed];
+    // ARTIST reloads muSpeed after the diagnostic at 0x827697F0, then loads minimum before maximum.
+    const f32 lfMinSpeed = lpAISectionsData->mafSectionMinSpeeds[lpAISection->muSpeed];
+    const f32 lfMaxSpeed = lpAISectionsData->mafSectionMaxSpeeds[lpAISection->muSpeed];
+    return (lfMaxSpeed - lfMinSpeed) * lfSpeedRatio + lfMinSpeed;
 }
 
 // @0x82789368

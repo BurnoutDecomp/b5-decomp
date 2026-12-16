@@ -888,10 +888,11 @@ namespace BrnTrafficIO
         return &mVehicleInputInterface;
     }
 
-    // (:311): write-lock; return &mVehicleInputInterface (this + 16).
+    // X360 0x82711460: write-lock, followed by &mVehicleInputInterface at this + 16.
     OutputBuffer_PrePhysics::VehicleInputInterface* OutputBuffer_PrePhysics::GetVehicleInputInterface()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
+                            CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULEIO, 315);
         return &mVehicleInputInterface;
     }
 

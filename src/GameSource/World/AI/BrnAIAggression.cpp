@@ -902,9 +902,12 @@ f32 AIAggression::GetSpeedMatchSpeed(f32 lfTimeStep)
 // is the (human) player, or it is sitting on the start line.
 bool AIAggression::NotSuitableForAggression()
 {
-    return mpCar->meCarState != 0
-        || mpCar->mbIsPlayer
-        || mpCar->IsOnStartLine();
+    if (mpCar->GetState() != E_AI_CAR_STATE_IN_RANGE)
+        return true;
+    if (mpCar->IsPlayerCar())
+        return true;
+
+    return mpCar->IsOnStartLine() != 0;  // ARTIST normalizes the return at 0x82766928..0x82766934.
 }
 
 // BrnAI::AIAggression::GetSpeedMatchStartDistanceAhead / Behind (DWARF BrnAIAggression.cpp:1536 /

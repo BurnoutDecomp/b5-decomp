@@ -20,15 +20,11 @@
 // ===================================================================================
 
 #include "types.hpp"
-#include "GameShared/GameClasses/Gui/CgsGuiKeyboard.h"   // CgsGui::GuiKeyboardListener (base), CgsUtf16
+#include "GameSource/Gui/BrnGuiKeyboard.h"
 
 namespace BrnGui
 {
     struct GuiDebugComponent;
-
-    // The on-screen GUI keyboard this host owns a pointer to. Only the pointer slot is
-    // referenced by this TU; the keyboard type itself is not modelled here.
-    class BrnGuiKeyboard;
 
     class KeyboardHost : public CgsGui::GuiKeyboardListener
     {
@@ -40,6 +36,18 @@ namespace BrnGui
         // @ 0x824ED078 -- clear the (must be non-NULL) keyboard pointer. Returns 1.
         bool Release();
         void Destruct();
+
+        // DecFIGS BrnGuiUnity.cpp names the helper. ARTIST 0x824FD514–0x824FD52C
+        // uses the same host as the listener and as the owner of the keyboard.
+        void ShowKeyboard()
+        {
+            // GuiKeyboard::Show forwards the strings back to LPCWSTR for XShowKeyboardUI.
+            mpGuiKeyboard->Show(
+                reinterpret_cast<const CgsGui::CgsUtf16*>(L"Default Text"), // ARTIST 0x82072AB8
+                reinterpret_cast<const CgsGui::CgsUtf16*>(L"Title Text"), // ARTIST 0x82072AD4
+                reinterpret_cast<const CgsGui::CgsUtf16*>(L"Description Text"), // ARTIST 0x82072AEC
+                *this);
+        }
 
     private:
         friend struct GuiDebugComponent;

@@ -1024,16 +1024,15 @@ void AIModule::ProcessOutOfRangeVehicles(AIModuleIO::OutputBuffer* lpOutputBuffe
         lpOutputBuffer->GetAIRaceCarInterface();
     CGS_ASSERT_AT(lpAIRaceCarInterface != 0, "lpAIRaceCarInterface != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2200);   // X360 :2200
 
-    for (EGlobalRaceCarIndex leCar = E_GLOBAL_RACE_CAR_INDEX_0;
-         leCar < E_GLOBAL_RACE_CAR_INDEX_COUNT;
-         leCar++)
+    for (EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
+         leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT;
+         leGlobalRaceCarIndex++)
     {
-        const AICar* lpCar = GetAICar(leCar);
+        AICar* lpCar = GetAICar(leGlobalRaceCarIndex);
         if (lpCar->GetState() == E_AI_CAR_STATE_OUT_OF_RANGE)
         {
-            const Vector3 lDirection = lpCar->GetDirection();
-            const Vector3 lPosition  = lpCar->GetPosition();
-            lpAIRaceCarInterface->UpdateInactiveRaceCarData(leCar, lPosition, lDirection);
+            lpAIRaceCarInterface->UpdateInactiveRaceCarData(
+                leGlobalRaceCarIndex, lpCar->GetPosition(), lpCar->GetDirection());
         }
     }
 }

@@ -32,28 +32,16 @@ namespace QuantisedQuatPos
     //
     // Debug dump of a quat+pos working buffer to the engine log, gated by the message
     // filter. lpQuatPos is the 8-float buffer (quat[0..3], pos[4..6]). The image streams
-    // the position and quaternion through the StrStreamBase vector operator<< overloads
-    // (VMX lvx128 of a padded 4-lane copy); reconstructed here as the equivalent per-
-    // component stream chain (mirrors BrnBehaviourRenderMetrics). liUnused is dead.
+    // the position and quaternion through the StrStreamBase vector overloads at
+    // 0x826530C0 and 0x826530EC.
     void PrintQuatPos(void* /*lpContext*/, const float* lpQuatPos, int /*liUnused*/)
     {
-        const float lfPosX = lpQuatPos[4];
-        const float lfPosY = lpQuatPos[5];
-        const float lfPosZ = lpQuatPos[6];
+        const rw::math::vpu::Vector3 lPosition(lpQuatPos[4], lpQuatPos[5], lpQuatPos[6]);
+        const rw::math::vpu::Vector4 lQuaternion(lpQuatPos[0], lpQuatPos[1], lpQuatPos[2], lpQuatPos[3]);
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
-            CgsDev::StrStreamBase& lrPrint = *CgsDev::Log::gpDebugPrint;
-            lrPrint << "Pos: ";
-            lrPrint << lfPosX;
-            lrPrint << lfPosY;
-            lrPrint << lfPosZ;
-            lrPrint << " Quaternion: ";
-            lrPrint << lpQuatPos[0];
-            lrPrint << lpQuatPos[1];
-            lrPrint << lpQuatPos[2];
-            lrPrint << lpQuatPos[3];
-            lrPrint << "\n";
+            *CgsDev::Log::gpDebugPrint << "Pos: " << lPosition << " Quaternion: " << lQuaternion << "\n";
         }
     }
 

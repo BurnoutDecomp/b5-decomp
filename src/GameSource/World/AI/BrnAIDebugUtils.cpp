@@ -252,21 +252,19 @@ namespace BrnAIDebugUtils
     // Draw all debug geometry for one AI section: first the section's HNG (hard-no-go)
     // lines, then every portal's boundary-line quads. The bool is forwarded verbatim to
     // both helpers.
-    void DrawAllSectionData(CgsDev::Debug3DImmediateRender* lpRender,
+    void DrawAllSectionData(CgsDev::Debug3DImmediateRender* lpDisplay,
                             const AISection* lpSection,
-                            bool lbDebugFlag)
+                            bool lbPlayerSection)
     {
-        const u32 luNumPortals = lpSection->mu8NumPortals;            // lbz 0x14(section)
+        const u8 lu8NumPortals = lpSection->mu8NumPortals;            // lbz 0x14(section)
 
-        DrawSectionHNGGeometry(lpRender, lpSection, lbDebugFlag);
+        DrawSectionHNGGeometry(lpDisplay, lpSection, lbPlayerSection);
 
-        if (luNumPortals != 0)
+        for (u8 lu8PortalIndex = 0; lu8PortalIndex < lu8NumPortals; ++lu8PortalIndex)
         {
-            for (u32 lu = 0; lu < luNumPortals; ++lu)
-            {
-                // &mpaPortals[lu] (20-byte stride); no bounds-assert in this path.
-                DrawPortalGeometry(lpRender, &lpSection->mpaPortals[lu], lbDebugFlag);
-            }
+            // ARTIST 0x8277F908 uses the 20-byte stride and 0x8277F918 truncates the index.
+            const Portal* lpPortal = &lpSection->mpaPortals[lu8PortalIndex];
+            DrawPortalGeometry(lpDisplay, lpPortal, lbPlayerSection);
         }
     }
 }

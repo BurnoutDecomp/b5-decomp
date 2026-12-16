@@ -956,22 +956,19 @@ namespace BrnAI
         // 0x82770700 `fcmpu timer, 0.0 ; ble` -> the CheckForBoosting arm. ble is bc 4,gt: taken
         // on <= AND on unordered, so only an ordered `timer > 0` counts down (FX-AINAN2; `<=`
         // sent a NaN timer to the count-down arm).
-        if (!(lfBoostTimer > 0.0f))
+        if (lfBoostTimer > 0.0f)
         {
-            if (CheckForBoosting())
-            {
-                mfBoostTimeRemaining = KF_MINIMUM_BOOST_TIME;  // flt_820C4154 == 3.0 s
-                mbBoosting = 1;
-            }
-            else
-            {
-                mbBoosting = 0;
-            }
+            mfBoostTimeRemaining = lfBoostTimer - lfTimeStep;
+            mbBoosting = 1;
+        }
+        else if (CheckForBoosting())
+        {
+            mfBoostTimeRemaining = KF_MINIMUM_BOOST_TIME;  // flt_820C4154 == 3.0 s
+            mbBoosting = 1;
         }
         else
         {
-            mbBoosting = 1;
-            mfBoostTimeRemaining = lfBoostTimer - lfTimeStep;
+            mbBoosting = 0;
         }
 
         const f32 lfSpeed   = mpCar->GetSpeed();
@@ -1183,14 +1180,10 @@ namespace BrnAI
     // ====================================================================================
     bool AIDriver::IsOnStartLine()
     {
-        AICar* lpCar = mpCar;                       // 0x1CE0
-        if (!lpCar)
-            return false;
+        if (mpCar)
+            return GetCar()->IsOnStartLine();   // Assert and direct bool load at 0x8276581C..0x82765848.
 
-        CGS_ASSERT_AT(lpCar->meCarState != E_AI_CAR_STATE_INACTIVE,  // car+0x14C8 != 2
-                   "GetState() != E_AI_CAR_STATE_INACTIVE", CGS_ARTIST_FILE_BRNAICAR_H, 1272);
-
-        return lpCar->mbIsOnStartLine != 0;             // car+0x1547
+        return false;
     }
 }
 

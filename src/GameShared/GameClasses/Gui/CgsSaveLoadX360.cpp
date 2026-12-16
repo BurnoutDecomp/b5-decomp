@@ -157,15 +157,6 @@ namespace CgsGui
 
     // X360 ProfileManager::UIClosed @0x827E0F70, inlined there over system+0x128: if a
     // continuation is parked, clear the pair first, then call it.
-    void SaveLoadSystem::RunPendingUIClosed()
-    {
-        if (mpfnPendingUIClosed == 0)
-            return;
-        void (SaveLoadSystem::*lpfnUIClosedFunc)() = mpfnPendingUIClosed;
-        mpfnPendingUIClosed = 0;
-        (this->*lpfnUIClosedFunc)();
-    }
-
     // X360 0x8285F200. Bootup "not signed in" prompt choice. Option 1 pops the sign-in UI
     // once the message box closes; any other option reports failure to the live handler.
     void SaveLoadSystem::BootupHandleNotSignedInOption(u32 luOption)

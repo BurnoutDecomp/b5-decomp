@@ -132,9 +132,19 @@ void GuiOverlaysDirector::HandleWaitFinishRequest(const GuiOverlayWaitFinishRequ
     {
         if (mbIsWaitRequestValid)
         {
-            // The console streams both printable ids into the message; folded static.
-            CGS_ASSERT_AT(lpEvent->mOverlayId == mWaitEndRequestId,
-                       "Received a finish wait request when one is already stored", CGS_ARTIST_FILE, 392);
+            if (lpEvent->mOverlayId != mWaitEndRequestId)
+            {
+                // ARTIST 0x824F3A3C–0x824F3A4C converts the incoming ID into
+                // the stack buffer at +0x60 and the stored ID into +0x50.
+                char lacOldOverlay[KI_CGSID_STRING_LEN];
+                char lacNewOverlay[KI_CGSID_STRING_LEN];
+                CgsIDConvertToString(lpEvent->mOverlayId, lacNewOverlay);
+                CgsIDConvertToString(mWaitEndRequestId, lacOldOverlay);
+                CGS_FAIL_STREAM_AT(
+                    "Received a finish wait request (" << lacNewOverlay
+                        << ") when one is already stored (" << lacOldOverlay << ")",
+                    CGS_ARTIST_FILE, 392); // ARTIST 0x824F3A50
+            }
         }
         else
         {

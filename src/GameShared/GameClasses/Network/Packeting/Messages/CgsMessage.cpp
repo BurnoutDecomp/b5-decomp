@@ -341,9 +341,10 @@ namespace CgsNetwork
 
         case E_UNPACK_FROM_BITSTREAM:
         {
-            const u64 liLow  = static_cast<u32>(mBitstream.GetQuantisedInt(KI_MIN_INT32, KI_MAX_INT32));
-            const u64 liHigh = static_cast<u32>(mBitstream.GetQuantisedInt(KI_MIN_INT32, KI_MAX_INT32));
-            *lpu64Field = (liHigh << 32) | liLow;
+            const u64 liLow = mBitstream.GetQuantisedInt(KI_MIN_INT32, KI_MAX_INT32);
+            const u64 liHigh = mBitstream.GetQuantisedInt(KI_MIN_INT32, KI_MAX_INT32);
+            // ARTIST 0x82881CF8 trims the low word after reading both halves.
+            *lpu64Field = (liLow & 0xFFFFFFFFull) | (liHigh << 32);
             CgsIDConvertToString(*lpu64Field, lacIDString);
             break;
         }

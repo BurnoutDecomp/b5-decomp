@@ -135,21 +135,23 @@ namespace BrnGui
         }
     }
 
-    // @ 0x82514DB8 -- forward PreWorldUpdate to the current state.
+    // @ 0x82514DB8 -- forward PreWorldUpdate and publish the current state's flags.
     void BrnBaseFlow::PreWorldUpdate()
     {
-        CgsGui::State* lpCurrentState = mStateMachine.GetCurrentState();
-        if (lpCurrentState != 0)
+        if (mStateMachine.GetCurrentState() != 0)
         {
-            lpCurrentState->PreWorldUpdate();
-            // FLAG: the X360 then raises GUI notification events 66 (save-load state) / 69 (video
-            // state) onto the EventObserver's output queue when the current state's
-            // mbIsSaveLoadState / mbIsVideoState flags are set. That output-queue plumbing
-            // (CgsModule::VariableEventQueue::AddEvent) is not reconstructed yet, so the raise is
-            // deferred. The boot video states drive PlayVideo directly through the StateInterface,
-            // so this does not gate the boot path. Restore once the output-queue API lands:
-            //   if (lpCurrentState->IsSaveLoadState()) <raise event 66>;
-            //   if (lpCurrentState->IsVideoState())    <raise event 69>;
+            mStateMachine.GetCurrentState()->PreWorldUpdate();
+
+            if (mStateMachine.GetCurrentState()->IsSaveLoadState())
+            {
+                CgsGui::GuiEvent<66> lEventSaveLoadState; // ARTIST 0x82514E08
+                GetOutputQueue()->AddGuiEvent(lEventSaveLoadState);
+            }
+            if (mStateMachine.GetCurrentState()->IsVideoState())
+            {
+                CgsGui::GuiEvent<69> lEventVideoState; // ARTIST 0x82514E2C
+                GetOutputQueue()->AddGuiEvent(lEventVideoState);
+            }
         }
     }
 

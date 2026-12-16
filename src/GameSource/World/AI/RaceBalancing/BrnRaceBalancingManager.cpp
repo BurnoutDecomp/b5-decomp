@@ -116,6 +116,14 @@ void RaceBalancingManager::OnRaceEnd()
     miCheckpointCount = 0;                // +0x4874
 }
 
+// DecFIGS BrnRaceBalancingManager.cpp:252. ARTIST inlines the in-race gate,
+// route lookup and tally increment in AIModule::OnPlayerTakedown at 0x8278A768..0x8278A790.
+void RaceBalancingManager::OnOpponentTakenDown(const AICar* lpAICar)
+{
+    if (mbInRace)
+        maRaceBalancingRoutes[lpAICar->GetOpponentIndex()].OnTakenDown();
+}
+
 // ===========================================================================================
 // Update -- DWARF BrnRaceBalancingManager.cpp:149. The X360 has no standalone symbol: its one
 // caller, AIModule::Update, inlines the whole body at 0x8279B678..0x8279B6C0 off

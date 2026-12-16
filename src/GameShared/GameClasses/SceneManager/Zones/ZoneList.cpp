@@ -26,7 +26,7 @@ namespace CgsSceneManager
     void ZoneList::FixUp(void* lpBaseAddress)
     {
         // DWARF ZoneList.cpp:61 / :62.
-        u32 luZoneIndex;
+        u32 luZoneIndex = 0;
         u32 luPointIndex;
 
         // Add the base to each stored pointer (serialise-in: file-relative -> absolute).
@@ -36,12 +36,9 @@ namespace CgsSceneManager
         mpiZonePointCounts = rw::RwPtrAddBasePtr(mpiZonePointCounts, lpBaseAddress);
 
         // Fix up every embedded zone (mpZones is now absolute).
-        if (muTotalZones != 0)
+        for (; luZoneIndex < muTotalZones; ++luZoneIndex)
         {
-            for (luZoneIndex = 0; luZoneIndex < muTotalZones; ++luZoneIndex)
-            {
-                mpZones[luZoneIndex].FixUp(lpBaseAddress);
-            }
+            mpZones[luZoneIndex].FixUp(lpBaseAddress);
         }
     }
 

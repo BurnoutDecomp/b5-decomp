@@ -124,24 +124,20 @@ void RaceBalancingDebugComponent::OnActivate()
 // ====================================================================================================
 // FindAICar  @0x827676F8
 // ----------------------------------------------------------------------------------------------------
-// Walk the AI car slots looking for the active rival whose opponent-index matches liRivalIndex.
+// Walk the AI car slots looking for the rival selected by miCurrentRival (0x82767750).
 // Skips the player car and any car whose opponent index is -1 (none assigned). Returns null when no
 // slot matches. The X360 sweeps indices 0..34.
 // ====================================================================================================
-const AICar* RaceBalancingDebugComponent::FindAICar(s32 liRivalIndex) const
+const AICar* RaceBalancingDebugComponent::FindAICar(s32 /*liOpponentIndex*/) const
 {
-    for (s32 liSlot = 0; liSlot < KI_MAX_AI_CARS; ++liSlot)
+    for (s32 liAICarIndex = 0; liAICarIndex < KI_MAX_AI_CARS; ++liAICarIndex)
     {
-        const AICar* lpCar = mpAIModule->GetAICar(static_cast<EGlobalRaceCarIndex>(liSlot));
-
-        const s8 liOpponentIndex = lpCar->GetOpponentIndex();
+        const AICar* lpCurrentAICar = mpAIModule->GetAICar(static_cast<EGlobalRaceCarIndex>(liAICarIndex));
 
         // A slot is a candidate only if it has an opponent index AND is not the player car.
-        const bool lbCandidate = (liOpponentIndex != -1) && !lpCar->IsPlayerCar();
-
-        if (lbCandidate && liOpponentIndex == liRivalIndex)
+        if (lpCurrentAICar->IsOpponent() && lpCurrentAICar->GetOpponentIndex() == miCurrentRival)
         {
-            return lpCar;
+            return lpCurrentAICar;
         }
     }
 
@@ -160,19 +156,17 @@ void RaceBalancingDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lp
         return;
     }
 
-    const AICar* lpCar = FindAICar(miCurrentRival);
-    if (lpCar == 0)
+    const AICar* lpAICar = FindAICar(miCurrentRival);
+    if (lpAICar == 0)
     {
         return;
     }
 
-    // Lift the marker 2 units up the Y axis above the car position (offset (0,2,0)).
-    Vector3 lv3Centre = lpCar->GetPosition();
-    lv3Centre.SetY(lv3Centre.GetY().GetFloat() + 2.0f); // flt_820C41F4 == 2.0 (added to the y lane)
-
     // ARTIST passes 0xFF0000FF. rw::RGBA packs (alpha<<24)|(blue<<16)|(green<<8)|red, so this is
     // the same packed value for red (255,0,0,255).
-    lpDisplay->DrawSphere(lv3Centre, 1.0f /* flt_82001C98 */, rw::RGBA(255, 0, 0, 255));
+    // The marker is raised by a vector add at 0x827747D4 (2.0f at 0x820C41F4).
+    lpDisplay->DrawSphere(lpAICar->GetPosition() + Vector3(0.0f, 2.0f, 0.0f),
+                         1.0f /* flt_82001C98 */, rw::RGBA(255, 0, 0, 255));
 }
 
 // ====================================================================================================

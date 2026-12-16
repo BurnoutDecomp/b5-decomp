@@ -49,33 +49,35 @@ namespace BrnAI
     // Otherwise (with rPx = lP1.mV.x - lQ1.mV.x, rPy = lP1.mV.y - lQ1.mV.y, inv = 1/denom):
     //   *lpfParamA = (rPy*dQx - rPx*dQy) * inv
     //   *lpfParamB = (rPy*dPx - rPx*dPy) * inv
-    bool Calc2DIntersectionEquationData(Vector2 lP1,
-                                        Vector2 lP2,
-                                        Vector2 lQ1,
-                                        Vector2 lQ2,
-                                        f32*    lpfParamA,
-                                        f32*    lpfParamB)
+    bool Calc2DIntersectionEquationData(Vector2 lLineOneStartPos,
+                                        Vector2 lLineOneEndPos,
+                                        Vector2 lLineTwoStartPos,
+                                        Vector2 lLineTwoEndPos,
+                                        f32*    lpfR,
+                                        f32*    lpfS)
     {
-        const f32 lfDQy = lQ2.mV.y - lQ1.mV.y;
-        const f32 lfDPx = lP2.mV.x - lP1.mV.x;
-        const f32 lfDQx = lQ2.mV.x - lQ1.mV.x;
-        const f32 lfDPy = lP2.mV.y - lP1.mV.y;
+        const f32 lfAX = lLineOneStartPos.GetX();
+        const f32 lfAY = lLineOneStartPos.GetY();
+        const f32 lfBX = lLineOneEndPos.GetX();
+        const f32 lfBY = lLineOneEndPos.GetY();
+        const f32 lfCX = lLineTwoStartPos.GetX();
+        const f32 lfCY = lLineTwoStartPos.GetY();
+        const f32 lfDX = lLineTwoEndPos.GetX();
+        const f32 lfDY = lLineTwoEndPos.GetY();
 
-        const f32 lfDenom = (lfDPx * lfDQy) - (lfDPy * lfDQx);
+        // ARTIST uses scalar coordinate differences and a fused subtract at 0x82771860.
+        f32 lfDenominator = (lfBX - lfAX) * (lfDY - lfCY) - (lfBY - lfAY) * (lfDX - lfCX);
 
-        if (lfDenom == 0.0f)
+        if (lfDenominator == 0.0f)
         {
-            *lpfParamA = 0.0f;
-            *lpfParamB = 0.0f;
+            *lpfR = 0.0f;
+            *lpfS = 0.0f;
             return false;
         }
 
-        const f32 lfRPx = lP1.mV.x - lQ1.mV.x;
-        const f32 lfRPy = lP1.mV.y - lQ1.mV.y;
-        const f32 lfInv = 1.0f / lfDenom;
-
-        *lpfParamA = ((lfRPy * lfDQx) - (lfRPx * lfDQy)) * lfInv;
-        *lpfParamB = ((lfRPy * lfDPx) - (lfRPx * lfDPy)) * lfInv;
+        lfDenominator = 1.0f / lfDenominator;
+        *lpfR = ((lfAY - lfCY) * (lfDX - lfCX) - (lfAX - lfCX) * (lfDY - lfCY)) * lfDenominator;
+        *lpfS = ((lfAY - lfCY) * (lfBX - lfAX) - (lfAX - lfCX) * (lfBY - lfAY)) * lfDenominator;
         return true;
     }
 

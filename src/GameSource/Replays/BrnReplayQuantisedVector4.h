@@ -22,8 +22,7 @@
 //
 // The ctor takes the min/max vectors by value (passed in VMX regs v1/v2 on
 // X360) plus four char bit-counts, and asserts lMin[i] < lMax[i] for each lane i. The
-// X360 body expresses each per-lane compare as a vperm-extract + vcmpgtfp (lMax[i] >
-// lMin[i]); the scalar reconstruction reads the named Vector4 lane directly.
+// X360 body expresses each indexed SDK lane comparison as a vperm-extract + vcmpgtfp.
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector4 (== rw::math::vpu::Vector4)
@@ -53,9 +52,9 @@ namespace BrnReplays
         void* UnPack(void* lpDest, const void* lpSource,
                      const QuantisedVector4Compression* lpCompression);
 
-        // @0x82653340: log "Vec: <x> <y> <z> <w>\n" to gpDebugPrint (filtered). The vector is
-        // passed in VMX v1; the Hex-Rays integer args are dead register leftovers.
-        void PrintVector4(Vector4 lrValue);
+        // @0x82653340: log the vector from VMX v1. Pack and UnPack pass their
+        // packed buffer in r3; the logger leaves it unused.
+        void PrintVector4(const void* lpPackedBuffer, Vector4 lrValue);
     }
 
     struct CGS_ALIGN(16) QuantisedVector4Compression

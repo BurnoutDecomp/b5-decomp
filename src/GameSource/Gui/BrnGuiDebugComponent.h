@@ -107,6 +107,7 @@ namespace BrnGui
         void AutosaveProfile();
         void SaveProfile();
         void LoadProfile();
+        void ShowKeyboard();
 
         // Post the selected post-FX hook (by name, every maximum weight 1.0) to the GUI.
         void TriggerPFX();

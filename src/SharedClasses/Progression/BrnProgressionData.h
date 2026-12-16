@@ -217,6 +217,21 @@ struct ProgressionData
         return 0;
     }
 
+    // DecFIGS BrnProgressionData.h:108. ARTIST 0x82501790–0x825017DC
+    // uses the same junction scan and returns the online slot at +0x08.
+    const RaceEventData* FindOnlineEvent(u32 luEventID) const
+    {
+        for (u32 luIndex = 0; luIndex < muEventJunctionCount; ++luIndex)
+        {
+            const EventJunction* lpEventJunction = &GetEventJunctions()[luIndex];
+            if (lpEventJunction->GetID() == luEventID)
+            {
+                return lpEventJunction->GetOnlineEvent();
+            }
+        }
+        return 0;
+    }
+
 private:
     // ========================================================================================
     // SERIALISED 32-BIT ARRAY-BASE SLOTS (corrected 2026-08-11).

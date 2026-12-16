@@ -26,33 +26,14 @@ namespace
 // -----------------------------------------------------------------------------
 bool CgsSceneManager::SceneManagerIO::SceneQueryInterface::HasData()
 {
-    bool lbHasData = (mpFineLineTestQueue != 0) && (mpFineLineTestQueue->GetLength() != 0);
-
-    if (!lbHasData)
-    {
-        lbHasData = (mpFineLineTestNearestQueue != 0) && (mpFineLineTestNearestQueue->GetLength() != 0);
-    }
-    if (!lbHasData)
-    {
-        lbHasData = (mpFineVolumeTestDeepestQueue != 0) && (mpFineVolumeTestDeepestQueue->GetLength() != 0);
-    }
-    if (!lbHasData)
-    {
-        lbHasData = (mpFineVolumeTestQueue != 0) && (mpFineVolumeTestQueue->GetLength() != 0);
-    }
-    if (!lbHasData)
-    {
-        lbHasData = (mpTriangleCollisionLineTestQueue != 0) && (mpTriangleCollisionLineTestQueue->GetLength() != 0);
-    }
-    if (!lbHasData)
-    {
-        lbHasData = (mpTriangleCollisionLineTestNearestQueue != 0) && (mpTriangleCollisionLineTestNearestQueue->GetLength() != 0);
-    }
-    if (!lbHasData)
-    {
-        lbHasData = (mpTriangleCollisionSphereTestQueue != 0) && (mpTriangleCollisionSphereTestQueue->GetLength() != 0);
-    }
-
+    bool lbHasData = false;
+    lbHasData = lbHasData || (mpFineLineTestQueue && mpFineLineTestQueue->GetLength());
+    lbHasData = lbHasData || (mpFineLineTestNearestQueue && mpFineLineTestNearestQueue->GetLength());
+    lbHasData = lbHasData || (mpFineVolumeTestDeepestQueue && mpFineVolumeTestDeepestQueue->GetLength());
+    lbHasData = lbHasData || (mpFineVolumeTestQueue && mpFineVolumeTestQueue->GetLength());
+    lbHasData = lbHasData || (mpTriangleCollisionLineTestQueue && mpTriangleCollisionLineTestQueue->GetLength());
+    lbHasData = lbHasData || (mpTriangleCollisionLineTestNearestQueue && mpTriangleCollisionLineTestNearestQueue->GetLength());
+    lbHasData = lbHasData || (mpTriangleCollisionSphereTestQueue && mpTriangleCollisionSphereTestQueue->GetLength());
     return lbHasData;
 }
 

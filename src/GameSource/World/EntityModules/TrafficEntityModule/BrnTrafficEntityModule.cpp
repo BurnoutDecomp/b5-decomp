@@ -187,8 +187,9 @@ namespace BrnTraffic
     // message; with KU_MAX_TRAILER_TRAFFIC == 1 that is `liIndex == 0`.
     Vehicle* TrafficEntityModule::GetTrailerVehicle(s32 liIndex)
     {
-        CGS_ASSERT_AT(liIndex >= 0 && static_cast<u32>(liIndex) < KU_MAX_TRAILER_TRAFFIC,
-                   "Out of range trailer vehicle", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2451);
+        CGS_ASSERT_STREAM_AT(static_cast<u32>(liIndex) < KU_MAX_TRAILER_TRAFFIC,
+                            "Out of range trailer vehicle: " << static_cast<u32>(liIndex),
+                            BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2451);
         return &maVehicles[KU_TRAILER_TRAFFIC_OFFSET + static_cast<u32>(liIndex)];
     }
 
@@ -265,13 +266,10 @@ namespace BrnTraffic
     //     CalculateAndSetSteeringUsingAvoidance @0x8273D258 reading 0x72869 as its middle.
     bool TrafficEntityModule::ShouldBeHollywoodAction()
     {
-        bool lbShowtimeActionActive = true;
-        if (mfCrashSliderFinalValue <= 0.0099999998f || !mbAllowDivergentBehaviour)
-            lbShowtimeActionActive = false;
-
-        if (mbDEBUGTestSympCrash)
-            return true;
-        return lbShowtimeActionActive;
+        bool lbResult = !(mfCrashSliderFinalValue <= 0.01f) && mbAllowDivergentBehaviour; // 0x820BA5D4
+        if (!mbDEBUGTestSympCrash && !lbResult)
+            return false;
+        return true;
     }
 
     // @ 0x82707FD0 -- forced flag @ +0x72875 (mbDEBUGOverrideJunctionFUP, :866); else if
@@ -588,9 +586,8 @@ namespace
 // The parameter is in the DWARF signature and the assert is a real side effect, so both stay
 // and no use is invented.
 //
-// The two "lpEvent" asserts collapse: the console calls GetEvent(int) out of line and
-// null-checks the returned pointer, but in-tree GetEvent returns `const T&`
-// (CgsBaseEventQueue.h:146), so the check has no expressible subject.
+// The two "lpEvent" asserts check the addresses returned by the out-of-line GetEvent(int)
+// calls at 0x82720B60 and 0x82720C08.
 //
 // The restore ring is reached by name, not by the console's +0x8C == 12 + 32*4 ==
 // sizeof(EventQueue<TrafficLightKnockDownEvent,32>). The host queue's mpEvents is 8 bytes, so
@@ -606,71 +603,31 @@ void TrafficEntityModule::HandlePropModuleRequests(
         const BrnTrafficIO::InputBuffer_PrePhysics* lpInput,
         BrnTrafficIO::OutputBuffer_PrePhysics*      lpOutput )
 {
-    typedef BrnWorld::PropEntityIO::PropToTrafficInterface        PropToTrafficInterface;
-    typedef BrnWorld::PropEntityIO::TrafficLightKnockDownEvent    TrafficLightKnockDownEvent;
-    typedef BrnWorld::PropEntityIO::TrafficLightRestoreEvent      TrafficLightRestoreEvent;
-    typedef CgsModule::EventQueue<TrafficLightKnockDownEvent, 32> TrafficLightKnockDownQueue;
-    typedef CgsModule::EventQueue<TrafficLightRestoreEvent, 80>   TrafficLightRestoreQueue;
+    using BrnWorld::PropEntityIO::TrafficLightKnockDownEvent;
+    using BrnWorld::PropEntityIO::TrafficLightRestoreEvent;
 
-    CGS_ASSERT_AT( lpInput  != 0, "lpInput != NULL" , CGS_ARTIST_FILE, 6485);    // baked source line 0x1955 == 6485
-    CGS_ASSERT_AT( lpOutput != 0, "lpOutput != NULL" , CGS_ARTIST_FILE, 6486);   // baked source line 0x1956 == 6486
+    CGS_ASSERT_AT(lpInput != NULL, "lpInput != NULL", CGS_ARTIST_FILE, 6485);
+    CGS_ASSERT_AT(lpOutput != NULL, "lpOutput != NULL", CGS_ARTIST_FILE, 6486);
 
-    // mTrafficLightManager (console +0x53790, DWARF :661) and mpData (+0x71840, :752).
-    TrafficLightManager& lrTrafficLightManager = mTrafficLightManager;
-    CgsResource::ResourcePtr<TrafficData>& lrData = mpData;
-
-    // Ring 0: the traffic lights knocked down this frame. 0x82720AFC calls the const
-    // (read-lock) GetPropToTrafficInterface @0x827113B8. The console asserts that pointer under
-    // the QUEUE's name because the knock-down ring is the interface's first member (+0), so the
-    // two addresses coincide; the console's assert string is kept.
+    const CgsModule::EventQueue<TrafficLightKnockDownEvent, 32>* lpTrafficLightKnockDownQueue =
+        lpInput->GetPropToTrafficInterface()->GetTrafficLightKnockDownQueue();
+    CGS_ASSERT_AT(lpTrafficLightKnockDownQueue != NULL, "lpTrafficLightKnockDownQueue", CGS_ARTIST_FILE, 6491);
+    for (s32 liEvent = 0; liEvent < lpTrafficLightKnockDownQueue->GetLength(); ++liEvent)
     {
-        const PropToTrafficInterface* const lpInterface = lpInput->GetPropToTrafficInterface();
-        CGS_ASSERT_AT( lpInterface != 0, "lpTrafficLightKnockDownQueue" , CGS_ARTIST_FILE, 6491);   // line 0x195B == 6491
-
-        const TrafficLightKnockDownQueue* const lpTrafficLightKnockDownQueue =
-            lpInterface->GetTrafficLightKnockDownQueue();
-
-        for ( s32 liEvent = 0; liEvent < lpTrafficLightKnockDownQueue->GetLength(); ++liEvent )
-        {
-            // 0x82720B60 == BaseEventQueue<TrafficLightKnockDownEvent>::GetEvent(int) const,
-            // stride 4. The console's "lpEvent" assert (line 6497) collapses; see the banner.
-            const TrafficLightKnockDownEvent& lrEvent =
-                lpTrafficLightKnockDownQueue->GetEvent( liEvent );
-
-            // 0x82720B90 is ResourcePtr<TrafficData>::operator->() then `addi r4,r11,0x3C` for
-            // TrafficData::mTrafficLights. That +0x3C is the console's 4-byte-pointer offset;
-            // the host's is +0x68 (BrnTrafficDataResourceType.h static_assert), so the member
-            // is reached by name.
-            lrTrafficLightManager.TrafficLightGotSmashed( &lrData->mTrafficLights,
-                                                          lrEvent.muPayload );
-        }
+        const TrafficLightKnockDownEvent* lpEvent = &lpTrafficLightKnockDownQueue->GetEvent(liEvent);
+        CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_FILE, 6497);
+        mTrafficLightManager.TrafficLightGotSmashed(&mpData->mTrafficLights, lpEvent->muPayload);
     }
 
-    // Ring 1: the traffic lights being restored. 0x82720BBC calls the same const getter again
-    // (not cached), then null-checks the +0x8C-adjusted address, not the interface pointer,
-    // under the string "lpTrafficLightRestoreQueue". This asserts the interface pointer
-    // instead, because 0x8C is a console-only literal (the host EventQueue widens mpEvents
-    // 4 -> 8). Both conditions are vacuously equivalent: `lpInterface + 0x8C` is null only if
-    // lpInterface is.
+    const CgsModule::EventQueue<TrafficLightRestoreEvent, 80>* lpTrafficLightRestoreQueue =
+        lpInput->GetPropToTrafficInterface()->GetTrafficLightRestoreQueue();
+    CGS_ASSERT_AT(lpTrafficLightRestoreQueue != NULL, "lpTrafficLightRestoreQueue", CGS_ARTIST_FILE, 6505);
+    for (s32 liEvent = 0; liEvent < lpTrafficLightRestoreQueue->GetLength(); ++liEvent)
     {
-        const PropToTrafficInterface* const lpInterface = lpInput->GetPropToTrafficInterface();
-        CGS_ASSERT_AT( lpInterface != 0, "lpTrafficLightRestoreQueue" , CGS_ARTIST_FILE, 6505);     // line 0x1969 == 6505
-
-        const TrafficLightRestoreQueue* const lpTrafficLightRestoreQueue =
-            lpInterface->GetTrafficLightRestoreQueue();
-
-        for ( s32 liEvent = 0; liEvent < lpTrafficLightRestoreQueue->GetLength(); ++liEvent )
-        {
-            // 0x82720C08 == BaseEventQueue<TrafficLightRestoreEvent>::GetEvent(int) const,
-            // stride 4. The console's "lpEvent" assert (line 6510) collapses; see the banner.
-            const TrafficLightRestoreEvent& lrEvent =
-                lpTrafficLightRestoreQueue->GetEvent( liEvent );
-
-            lrTrafficLightManager.TrafficLightGotRestored( &lrData->mTrafficLights,
-                                                            lrEvent.muPayload );
-        }
+        const TrafficLightRestoreEvent* lpEvent = &lpTrafficLightRestoreQueue->GetEvent(liEvent);
+        CGS_ASSERT_AT(lpEvent != NULL, "lpEvent", CGS_ARTIST_FILE, 6510);
+        mTrafficLightManager.TrafficLightGotRestored(&mpData->mTrafficLights, lpEvent->muPayload);
     }
-
 
 }
 
@@ -3360,24 +3317,14 @@ void TrafficEntityModule::RecalculateActiveHulls(
 // rest of PostPhysicsUpdate, then run the original SoA consistency validator.
 void TrafficEntityModule::UpdateDEBUG()
 {
-    u32 luFiredKillZone = 0;
-    while (true)
+    for (u32 luFiredKillZone = 0;
+         luFiredKillZone < mDEBUGRecentlyFiredKillZones.GetLength(); ++luFiredKillZone)
     {
-        const s32 liNumFiredKillZones = mDEBUGRecentlyFiredKillZones.GetLength();
-        CGS_ASSERT(liNumFiredKillZones != -1,
-                   "Array used before Construct/Clear was called");
-        if (luFiredKillZone >= static_cast<u32>(liNumFiredKillZones))
-            break;
-
-        FiredKillZoneInfo& lrFired = mDEBUGRecentlyFiredKillZones.GetItem(luFiredKillZone);
-        --lrFired.miFramesLeftToRemember;
-        if (lrFired.miFramesLeftToRemember <= 0)
+        --mDEBUGRecentlyFiredKillZones[luFiredKillZone].miFramesLeftToRemember;
+        if (mDEBUGRecentlyFiredKillZones[luFiredKillZone].miFramesLeftToRemember <= 0)
         {
             mDEBUGRecentlyFiredKillZones.Erase(luFiredKillZone);
-        }
-        else
-        {
-            ++luFiredKillZone;
+            --luFiredKillZone;
         }
     }
 
@@ -5806,31 +5753,26 @@ namespace BrnTraffic
 // serialised data. The console streams the species and index into the message buffer, which
 // CGS_ASSERT does not do; only the condition matters.
 // ----------------------------------------------------------------------------
-bool TrafficEntityModule::IsVehiclesParamAZombie(u32 luVehicle)
+bool TrafficEntityModule::IsVehiclesParamAZombie(u32 luVehicle) const
 {
-    const Vehicle::Species leSpecies = GetVehicleSpecies(luVehicle);
-
-    u32 luParamVehicle = luVehicle;
-
-    if (leSpecies == Vehicle::E_SPECIES_STATIC)
+    switch (GetVehicleSpecies(luVehicle))
     {
+    case Vehicle::E_SPECIES_STANDARD:
+        return GetParam(luVehicle)->IsZombie();
+    case Vehicle::E_SPECIES_STATIC:
         return GetStaticTrafficParamFro(luVehicle)->IsZombie();
-    }
-
-    if (leSpecies == Vehicle::E_SPECIES_TRAILER)
+    case Vehicle::E_SPECIES_TRAILER:
     {
         const u32 luCab = GetVehicle(luVehicle)->GetCabIndex();
-        CGS_ASSERT_AT(luCab != KU_INVALID_VEHICLE, "luCab != KU_INVALID_VEHICLE", CGS_ARTIST_FILE, 4780);   // .cpp 4780
-        luParamVehicle = luCab;
+        CGS_ASSERT_AT(luCab != KU_INVALID_VEHICLE, "luCab != KU_INVALID_VEHICLE", CGS_ARTIST_FILE, 4780);
+        return GetParam(luCab)->IsZombie();
     }
-    else if (leSpecies != Vehicle::E_SPECIES_STANDARD)
-    {
-        CGS_FAIL("Encountered traffic vehicle with unknown species");   // .cpp 4786
+    default:
+        CGS_FAIL_STREAM_AT("Encountered traffic vehicle with unknown species: "
+                           << GetVehicleSpecies(luVehicle) << ", vehicle " << luVehicle,
+                           CGS_ARTIST_FILE, 4786);
         return false;
     }
-
-    // Both the STANDARD arm and the TRAILER arm's cab land here, reading the lane-param pool.
-    return GetParam(luParamVehicle)->IsZombie();
 }
 
 // ----------------------------------------------------------------------------
@@ -6318,24 +6260,25 @@ namespace
 // ----------------------------------------------------------------------------
 u32 TrafficEntityModule::CountParamsOnSection(u32 luHull, u32 luSection) const
 {
-    u32 luCount = 0;
+    u32 luParamCount = 0;
 
     // 0x82723D2C/0x82723D34: GetHullRuntime(luHull)->GetFirstParamInSection(luSection).
-    u32 luParam = GetHullRuntime(luHull)->GetFirstParamInSection(luSection);
+    u32 luParamIndex = GetHullRuntime(luHull)->GetFirstParamInSection(luSection);
 
-    while (luParam != KU_INVALID_PARAM)
+    while (luParamIndex != KU_INVALID_PARAM)
     {
-        CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "Out of range param in list: ", KAC_ARTIST_ASSERT_SOURCE, 9435);   // .cpp 9435
-        CGS_ASSERT_AT(luCount < KU_MAX_PARAMS, "Param Loop!", KAC_ARTIST_ASSERT_SOURCE, 9436);                    // .cpp 9436
+        CGS_ASSERT_STREAM_AT(luParamIndex < KU_MAX_PARAMS, "Out of range param in list: " << luParamIndex, KAC_ARTIST_ASSERT_SOURCE, 9435);
+        CGS_ASSERT_STREAM_AT(luParamCount < KU_MAX_PARAMS, "Param Loop!", KAC_ARTIST_ASSERT_SOURCE, 9436);
 
-        ++luCount;
+        ++luParamCount;
 
         // 0x82723E7C: `(luParam + 0x6CD0) * 8` indexed off `this` is maParamListNodes
         // (stride 8) and its leading u16 is muNextParam.
-        luParam = maParamListNodes[luParam].muNextParam;
+        const ParamListNode* lpNode = &maParamListNodes[luParamIndex];
+        luParamIndex = lpNode->muNextParam;
     }
 
-    return luCount;
+    return luParamCount;
 }
 
 // ----------------------------------------------------------------------------
@@ -6703,7 +6646,7 @@ void TrafficEntityModule::AddGenerator(u32 luHull, u32 luSection, f32* lpfTimeTi
     ++muNumGenerators;
 
     const f32 lfNewPhase = *lpfTimeTillNextGeneration + KF_GENERATOR_PHASE_SHIFT;
-    *lpfTimeTillNextGeneration = lfNewPhase - std::floor(lfNewPhase);
+    *lpfTimeTillNextGeneration = lfNewPhase - rw::math::fpu::Floor(lfNewPhase);
 }
 
 // ----------------------------------------------------------------------------
@@ -6871,17 +6814,20 @@ void TrafficEntityModule::UpdateTrailers(const BrnTrafficIO::InputBuffer_PostPhy
     (void)lpInput;
     (void)lpOutput;
     UpdateTrailers_UpdatePurgatory();
-    Vehicle* const trailer = GetTrailerVehicle(0);
-    if (!trailer->IsAlive() || trailer->IsPhysical())
-        return;
-    if (trailer->GetCabIndex() != KU_INVALID_VEHICLE)
+    for (u32 luTrailer = 0; luTrailer < KU_MAX_TRAILER_TRAFFIC; ++luTrailer)
     {
-        const Vehicle* const cab = GetVehicle(trailer->GetCabIndex());
-        trailer->CopyEffectsFromCab(cab);
-        if (cab->IsPhysical())
-            return;
+        Vehicle* lpTrailer = GetTrailerVehicle(luTrailer);
+        if (!lpTrailer->IsAlive() || lpTrailer->IsPhysical())
+            continue;
+        if (lpTrailer->GetCabIndex() != KU_INVALID_VEHICLE)
+        {
+            const Vehicle* lpCab = GetVehicle(lpTrailer->GetCabIndex());
+            lpTrailer->CopyEffectsFromCab(lpCab);
+            if (lpCab->IsPhysical())
+                continue;
+        }
+        UpdateTrailers_MoveToCab(luTrailer);
     }
-    UpdateTrailers_MoveToCab(0);
 }
 
 // ----------------------------------------------------------------------------
@@ -7924,23 +7870,51 @@ void TrafficEntityModule::UpdateParams_UpdateNeighbours(Param* lpParam,
 }
 
 // ----------------------------------------------------------------------------
-// TrafficEntityModule::UpdateParams_TryToReinsertParam  @0x827247F0  (.cpp 10552)  GATED
+// TrafficEntityModule::UpdateParams_TryToReinsertParam @0x827247F0 (ARTIST .cpp 10552).
 //
 // Online divergence repair: re-seats a param onto the nearest lane under the vehicle's actual
 // transform. Reached only through mParamsToReinsert, which nothing in the offline driving path
 // fills, and asserts AllowDivergentBehaviour() on entry.
 //
-// BLOCKERS (all three): TrafficData::FindNearestLaneForPoint has no declaration in
-// SharedClasses/Traffic/BrnTrafficDataResourceType.h; Param::ReinsertInLanes has no declaration
-// in BrnTrafficParam.h; muNumTrafficInsertionsThisFrame's <= 1 budget test at +232478 is the
-// only other read. DELETE-WHEN those two land.
+// Every lane search consumes one of the two per-frame attempts (0x82724848, 0x82724904).
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::UpdateParams_TryToReinsertParam(u32 luParam)
 {
     CGS_ASSERT_AT(mbAllowDivergentBehaviour, "AllowDivergentBehaviour()", KAC_ARTIST_ASSERT_SOURCE, 10552);
-    (void)luParam;
+    if (muNumTrafficInsertionsThisFrame > 1)
+        return;
 
+    u32 luHull;
+    const Hull* lpHull;
+    u32 luSection;
+    const Section* lpSection;
+    f32 lfParamAlong;
+    u32 luSegmentAlong;
+    bool lbFound;
+    Param* lpParam = GetParam(luParam);
+    const Vector3 lVehiclePos = GetVehicleTransform(luParam).Pos();
+    const Vector3 lVehicleDir = GetVehicleTransform(luParam).At();
+    // ARTIST VecFloat inputs: max distance at 0x820BA7E4 and minimum cos at 0x820BA588.
+    lbFound = mpData->FindNearestLaneForPoint(lVehiclePos, VecFloat(20.0f), // 0x820BA7E4
+                                             lVehicleDir, VecFloat(0.8f), // 0x820BA588
+                                             &luHull, &luSection, &lfParamAlong, &luSegmentAlong);
+    ++muNumTrafficInsertionsThisFrame;
+    if (!lbFound || !mActiveHulls.Contains(static_cast<u16>(luHull)))
+        return;
 
+    lpHull = GetHull(luHull);
+    lpSection = lpHull->GetSection(luSection);
+    lpParam->ReinsertInLanes(luHull, luSection, lfParamAlong, lpHull);
+
+    Vector3 lParamPos;
+    Vector3 lParamDir;
+    Vector3 lParamRight;
+    lpSection->CalcTransformAtParameter(lpHull->mpaRungs, VecFloat(lfParamAlong), lpParam->muCurrentSegment,
+                                       lParamPos, lParamDir, lParamRight);
+    ParamTransform* lpTransform = GetParamTransform(luParam);
+    lpTransform->Initialise(lParamPos, lParamDir, lParamRight, VecFloat(lpParam->mfSpeed));
+    Vehicle* lpVehicle = GetVehicle(luParam);
+    lpVehicle->ResetPhysicalTime(5.0f); // 0x8200426C
 }
 
 // ----------------------------------------------------------------------------
@@ -11558,7 +11532,7 @@ namespace
 //   r9 = lpOutput                      r10 = lpCreatedBodies
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::SendPhysicalRequests(BrnTrafficIO::OutputBuffer_PrePhysics* lpOutput,
-                                              TotalTrafficBitArray* lpMadePhysical)
+                                              TotalTrafficBitArray* lpCreatedBodies)
 {
     CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 2369);   // 0x8274C530, BrnTrafficEntityModule.cpp:2369
 
@@ -11569,18 +11543,18 @@ void TrafficEntityModule::SendPhysicalRequests(BrnTrafficIO::OutputBuffer_PrePhy
     {
         // GetLength() re-evaluated per iteration, exactly as the console re-loads the count
         // word (0x8274C5B4 / 0x8274C5D8) and re-fires the CgsArray.h:336 assert.
-        for (u32 luRequest = 0;
-             luRequest < maJobs[luJob].GetNewPhysicalRequests()->GetLength(); ++luRequest)
+        for (u32 luCommand = 0;
+             luCommand < maJobs[luJob].GetNewPhysicalRequests()->GetLength(); ++luCommand)
         {
-            const PhysicalRequestInfo& lrInfo = (*maJobs[luJob].GetNewPhysicalRequests())[luRequest];
+            PhysicalRequestInfo lInfo = maJobs[luJob].GetNewPhysicalRequests()->GetItem(luCommand);
 
-            SafeRequestMakeVehiclePhysical(lrInfo.muVehicle,
-                                           static_cast<PhysicalReason>(lrInfo.miReason),
-                                           lrInfo.mTargetEntityId,
+            SafeRequestMakeVehiclePhysical(lInfo.muVehicle,
+                                           static_cast<PhysicalReason>(lInfo.miReason),
+                                           lInfo.mTargetEntityId,
                                            BrnPhysics::Vehicle::E_TRAFFIC_TYPE_PHYSICAL,
                                            BrnPhysics::Vehicle::eCrashTrafficType_Spontaneous,
                                            lpOutput,
-                                           lpMadePhysical);
+                                           lpCreatedBodies);
         }
 
         maJobs[luJob].GetNewPhysicalRequests()->Clear();   // ARTIST8274C670

@@ -13,13 +13,11 @@
 //   ctor @ 0x8264C7E8: stores the four per-lane bit counts at +0..+3, asserts
 //   lMin[i] < lMax[i] for each lane i (the X360 body computes each compare with a
 //   vperm-extract of lane i from both vectors followed by vcmpgtfp comparing
-//   lMax[i] > lMin[i]; the scalar reconstruction reads the named Vector4 lane), then
+//   lMax[i] > lMin[i] through the indexed SDK lane accessors), then
 //   stores mMin at +16 and mMax at +32 (16-byte vector stores).
 //
 // The per-lane asserts cite GameSource/Replays/BrnReplayQuantisedVector4.h lines
-// 132-135 in the X360 build; the CGS_ASSERT substitution carries __FILE__/__LINE__
-// of this reconstruction instead (semantically equivalent -- the boot-trace milestone
-// runs this ctor with valid ranges, so the asserts never fire).
+// 132-135 in the X360 build.
 
 namespace BrnReplays
 {
@@ -44,10 +42,10 @@ namespace BrnReplays
         maBitCounts[3] = luBitsW;
 
         // Per-lane range sanity: lMin[i] < lMax[i] (X360: vcmpgtfp lMax[i] > lMin[i]).
-        CGS_ASSERT_AT(static_cast<float>(lrMin.GetX()) < static_cast<float>(lrMax.GetX()), "lMin[0] < lMax[0]", CGS_ARTIST_FILE, 132);
-        CGS_ASSERT_AT(static_cast<float>(lrMin.GetY()) < static_cast<float>(lrMax.GetY()), "lMin[1] < lMax[1]", CGS_ARTIST_FILE, 133);
-        CGS_ASSERT_AT(static_cast<float>(lrMin.GetZ()) < static_cast<float>(lrMax.GetZ()), "lMin[2] < lMax[2]", CGS_ARTIST_FILE, 134);
-        CGS_ASSERT_AT(static_cast<float>(lrMin.GetW()) < static_cast<float>(lrMax.GetW()), "lMin[3] < lMax[3]", CGS_ARTIST_FILE, 135);
+        CGS_ASSERT_AT(lrMin[0] < lrMax[0], "lMin[0] < lMax[0]", CGS_ARTIST_FILE, 132);
+        CGS_ASSERT_AT(lrMin[1] < lrMax[1], "lMin[1] < lMax[1]", CGS_ARTIST_FILE, 133);
+        CGS_ASSERT_AT(lrMin[2] < lrMax[2], "lMin[2] < lMax[2]", CGS_ARTIST_FILE, 134);
+        CGS_ASSERT_AT(lrMin[3] < lrMax[3], "lMin[3] < lMax[3]", CGS_ARTIST_FILE, 135);
 
         // +16 / +32: stvx128 v127(lMin)/v126(lMax)
         mMin = lrMin;
@@ -59,16 +57,14 @@ namespace BrnReplays
     // PrintVector4 @0x82653340). Reconstructed from BURNOUT_X360_ARTIST.XEX.
     // ---------------------------------------------------------------------------------------------
 
-    // @0x82653340 -- log "Vec: <x> <y> <z> <w>\n" to gpDebugPrint (filtered). The vector arrives in
-    // VMX v1 (vmr128 v127,v1); the Hex-Rays integer args are dead register leftovers.
-    void QuantisedVector4::PrintVector4(Vector4 lrValue)
+    // At 0x82653340 the vector arrives in v1. UnPack passes the source buffer in r3
+    // at 0x8265AE4C, and Pack leaves its destination there at 0x8265ABA8.
+    void QuantisedVector4::PrintVector4(const void* /*lpPackedBuffer*/, Vector4 lrValue)
     {
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
-            CgsDev::StrStreamBase& lrStream = *CgsDev::Log::gpDebugPrint;
-            lrStream << "Vec: "
-                     << static_cast<float>(lrValue.GetX()) << static_cast<float>(lrValue.GetY()) << static_cast<float>(lrValue.GetZ()) << static_cast<float>(lrValue.GetW())
-                     << "\n";
+            // ARTIST 0x82653394..0x8265339C passes the whole VMX vector to operator<<.
+            *CgsDev::Log::gpDebugPrint << "Vec: " << lrValue << "\n";
         }
     }
 
@@ -89,7 +85,7 @@ namespace BrnReplays
             static_cast<float>(lrValue.GetW()) >= static_cast<float>(lrC.mMin.GetW()) && static_cast<float>(lrValue.GetW()) <= static_cast<float>(lrC.mMax.GetW());
         if (!lbInRange)
         {
-            QuantisedVector4::PrintVector4(lrValue);
+            QuantisedVector4::PrintVector4(lpDest, lrValue);
             CGS_ASSERT_AT(lbInRange, "Unable to quantise vec4", CGS_ARTIST_FILE, 220);
         }
 
@@ -166,7 +162,7 @@ namespace BrnReplays
             static_cast<float>(lValue.GetW()) >= static_cast<float>(lrC.mMin.GetW()) && static_cast<float>(lValue.GetW()) <= static_cast<float>(lrC.mMax.GetW());
         if (!lbInRange)
         {
-            QuantisedVector4::PrintVector4(lValue);
+            QuantisedVector4::PrintVector4(lpSource, lValue);
             CGS_ASSERT_AT(lbInRange, "Unable to quantise vec4", CGS_ARTIST_FILE, 220);
         }
 

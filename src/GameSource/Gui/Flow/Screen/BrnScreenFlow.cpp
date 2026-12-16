@@ -7,6 +7,8 @@
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateMachine.h" // CgsGui::StateMachine
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiState.h"        // CgsGui::State
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"             // gpDebugPrint / gxMessageFilterFlags (PrintStateSizes)
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
+#include "GameSource/Gui/BrnGuiPerfmons.h"
 
 // The committed screen states (REAL classes; constructed exactly as the X360 Prepare does).
 #include "GameSource/Gui/Flow/Screen/States/BrnIntro.h"
@@ -96,15 +98,13 @@ void BrnScreenFlow::Construct(GuiCache* lpGuiCache)
     BrnBaseFlow::Construct(lpGuiCache);
 }
 
-// BrnScreenFlow.cpp:293 (DWARF) -- BrnBaseFlow::Update wrapped in the screen-flow CPU perf
-// monitor (BrnGuiPerfmons' "Gui - ScreenFlow Update"); no TU-local X360 copy (ICF with
-// BrnHudFlow @0x82508620).
+// ARTIST 0x82508F50 wraps BrnBaseFlow::Update in the screen-flow CPU monitor.
 void BrnScreenFlow::Update()
 {
-    // FLAG: the X360 brackets this with CgsDev::PerfMonCpu::Start/StopMonitor (the
-    // ScreenFlow-update monitor id) -- a profiling-only span, omitted exactly as the
-    // reviewed sibling BrnHudFlow::Update omits its HUD-flow monitor.
+    // ARTIST GuiPerfmons::Initialise stores the screen flow monitor at 0x82F27654.
+    CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miScreenUpdate);
     BrnBaseFlow::Update();
+    CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miScreenUpdate);
 }
 
 // BrnScreenFlow.h:226 (DWARF: declared with an inline header body; the X360 emitted no

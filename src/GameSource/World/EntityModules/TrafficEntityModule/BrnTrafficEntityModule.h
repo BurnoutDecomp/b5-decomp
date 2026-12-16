@@ -592,7 +592,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         Vehicle* GetTrailerVehicle(s32 liIndex);                     // @ 0x82707AA0
         VehicleAxles* GetVehicleAxles(u32 luIndex);                  // @ 0x82707C28
         StaticTrafficParam* GetStaticTrafficParam(u32 luIndex);      // @ 0x82707858
-        StaticTrafficParam* GetStaticTrafficParamFro(u32 luIndex);   // @ 0x82707950
+        const StaticTrafficParam* GetStaticTrafficParamFro(u32 luIndex) const; // @0x82707950, DecFIGS h:1212
         StaticTrafficParam* GetStaticTrafficParamFromFullV(u32 luIndex); // @ 0x827078D0
         u32   GetVehicleIndexFromStaticIndex(u32 luStaticVehicle);   // @ 0x82707D18
         Param* GetParam(u32 luParam);
@@ -728,12 +728,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // active hulls is removed. TrafficData::KillZoneId is u64 (BrnTrafficDataResourceType.h); this header
         // only forward-declares TrafficData, so the parameter is spelled u64 (as FiredKillZoneInfo's is).
         void  FireKillZone(u64 lKillZoneId);                         // @ 0x827343B8
-        // Body in BrnTrafficEntityModule_wT1_05.cpp, beside its caller CreateNewVehicleEntities.
-        // FLAG: DWARF :1323 spells it `bool IsVehiclesParamAZombie(uint32_t) const`. The
-        // trailing const is dropped because the three accessors it calls (GetParam / GetVehicle
-        // / GetStaticTrafficParamFro) are non-const here; add it once those gain const
-        // overloads. The body only reads, so it is const-correct in substance.
-        bool  IsVehiclesParamAZombie(u32 luVehicle);                 // @ 0x82715D70 (DWARF :1323)
+        bool IsVehiclesParamAZombie(u32 luVehicle) const; // @0x82715D70 and DWARF h:1323
         // @0x82719868 / @0x8273F2E8. SIGNATURES CORRECTED 2026-08-28 from the asm; BODIES in
         // _wT5_01.cpp. The FLAG that stood here carried TWO wrong declarations:
         // `void JunctionFUP_StopOffscreenTraffic(void*, bool)` and, worse,
@@ -1974,7 +1969,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         return &maStaticTrafficParams[luIndex - KU_STATIC_TRAFFIC_OFFSET];
     }
 
-    inline StaticTrafficParam* TrafficEntityModule::GetStaticTrafficParamFro(u32 luIndex)
+    inline const StaticTrafficParam* TrafficEntityModule::GetStaticTrafficParamFro(u32 luIndex) const
     {
         CGS_ASSERT_AT(luIndex >= KU_STATIC_TRAFFIC_OFFSET && luIndex < KU_STATIC_TRAFFIC_OFFSET + KU_MAX_STATIC_TRAFFIC,
                    "( luIndex >= KU_STATIC_TRAFFIC_OFFSET ) && ( luIndex < KU_STATIC_TRAFFIC_OFFSET + KU_MAX_STATIC_TRAFFIC )", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2418);

@@ -121,18 +121,7 @@ namespace
                           liNumberOfImageFiles, laImageFileInfo);
     }
 
-    // UIClosed's forward into the save/load system: the X360 (@0x827E0F70) consumes the
-    // pending member-callback pair at system+0x128 that WaitForUIClosed parked.
-    void SaveLoadSystem_NotifyUIClosed(CgsGui::SaveLoadSystem& lrSystem)
-    {
-        lrSystem.RunPendingUIClosed();
-    }
-
     // ---- BrnGui::GuiCache boundary (unnamed far bytes the X360 pokes) --------------
-
-    void GuiCache_SetAutosaveIconVisible(GuiCache* /*lpGuiCache*/, bool /*lbVisible*/)
-    {
-    }
 
     // The live DLC1 options block (X360 GuiCache+76776, right after the live
     // OptionsDataProfile at +47224) is now a named GuiCache member with an accessor, so
@@ -161,22 +150,6 @@ namespace
     // ProfileManager::Bootup calls ReadProfileData (-> Serialise) BEFORE handing the image
     // to the storage boot-up, so with no save on the storage device ValidateProfiles still
     // sees version 28 and a count-0 event manifest.
-    void ProgressionProfile_Serialise(BrnProgression::Profile* lpProfile,
-                                      u8* lpSaveImage, const void* lpUpgradeData,
-                                      BrnGuiSaveLoad::ProfileDLC1* lpSaveImageDLC1)
-    {
-        // The stored segment and the save-image class must describe the same 118064 bytes
-        // (ProfileManager::KI_PROGRESSION_PROFILE_SIZE_BYTES is private to the manager).
-        CGS_STATIC_ASSERT((BrnGuiSaveLoad::Profile::KI_IMAGE_SIZE_BYTES == 118064),
-                      "BrnGuiSaveLoad::Profile must span the progression stored segment");
-        CGS_STATIC_ASSERT((BrnGuiSaveLoad::ProfileDLC1::KI_IMAGE_SIZE_BYTES == 9800),
-                      "the DLC1 save image Serialise clears is 9800 bytes");
-
-        lpProfile->Serialise(reinterpret_cast<BrnGuiSaveLoad::Profile*>(lpSaveImage),
-                             static_cast<const BrnProgression::ProfileUpgradeTable*>(lpUpgradeData),
-                             lpSaveImageDLC1);
-    }
-
     // BrnProgression::Profile::Deserialise @0x8237D308 -- the inverse, wired at the callsite
     // the console uses: ProfileManager::ReportTaskCompleted's E_SAVELOADRESULT_PROFILE_LOADED
     // arm, i.e. only after a real storage LOAD has validated. The boot path
@@ -573,11 +546,12 @@ void ProfileManager::HideMessage()
 // ---------------------------------------------------------------------------
 void ProfileManager::ShowAutosaveIcon(bool lbVisible)
 {
-    const u8 lu8Visible = lbVisible ? 1 : 0;
-    mEventQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lu8Visible),
-                         KI_EVENT_AUTOSAVE_ICON, 1);
+    const bool lAutosaveShowIconEvent = lbVisible;
+    mEventQueue.AddEvent(
+        reinterpret_cast<const CgsModule::Event*>(&lAutosaveShowIconEvent), // ARTIST 0x8251105C–0x82511068, one-byte event
+        KI_EVENT_AUTOSAVE_ICON, sizeof(lAutosaveShowIconEvent));
 
-    GuiCache_SetAutosaveIconVisible(mpGuiCache, lbVisible);
+    mpGuiCache->SetIsAutosaving(lbVisible);
 }
 
 // ---------------------------------------------------------------------------
@@ -680,7 +654,7 @@ void ProfileManager::SigninStateChanged(CgsGui::SystemUserProfile::EUserSigninSt
 // ---------------------------------------------------------------------------
 void ProfileManager::UIClosed()
 {
-    SaveLoadSystem_NotifyUIClosed(mSaveLoadSystem);
+    mSaveLoadSystem.UIClosed();
 }
 
 // ===========================================================================
@@ -1360,16 +1334,23 @@ void ProfileManager::ShowAutosaveDisabledMessage()
 // ---------------------------------------------------------------------------
 void ProfileManager::ReadProfileData()
 {
-    // The optional PROFILEUPG upgrade table (feature-gated; disabled on PC -- the
-    // X360 instances mProfileUpgradeResourcePtr when the gate passes).
-    const void* lpUpgradeData = 0;
+    CGS_STATIC_ASSERT((BrnGuiSaveLoad::Profile::KI_IMAGE_SIZE_BYTES == KI_PROGRESSION_PROFILE_SIZE_BYTES),
+                      "BrnGuiSaveLoad::Profile must span the progression stored segment");
+    CGS_STATIC_ASSERT((BrnGuiSaveLoad::ProfileDLC1::KI_IMAGE_SIZE_BYTES == 9800),
+                      "the DLC1 save image Serialise clears is 9800 bytes");
+    // ARTIST 0x824FF2D0–0x824FF308 passes the optional upgrade table and the DLC1 image.
     if (BrnResource::g_DLCFeatureAvailability.IsFeatureAvailable(KI_DLC_FEATURE_PROFILE_UPGRADE))
     {
-        lpUpgradeData = mProfileUpgradeResourcePtr.GetMemoryResource();
+        mpProgressionProfile->Serialise(
+            reinterpret_cast<BrnGuiSaveLoad::Profile*>(mStoredData.mProgressionProfile.maData), // ARTIST 0x824FF2FC
+            mProfileUpgradeResourcePtr.GetMemoryResource(), &mStoredData.mProgressionProfileDLC1);
     }
-
-    ProgressionProfile_Serialise(mpProgressionProfile, mStoredData.mProgressionProfile.maData,
-                                 lpUpgradeData, &mStoredData.mProgressionProfileDLC1);
+    else
+    {
+        mpProgressionProfile->Serialise(
+            reinterpret_cast<BrnGuiSaveLoad::Profile*>(mStoredData.mProgressionProfile.maData), // ARTIST 0x824FF2FC
+            0, &mStoredData.mProgressionProfileDLC1);
+    }
 
     CGS_ASSERT_AT(mpLiveRevengeProfile != 0, "mpLiveRevengeProfile", CGS_ARTIST_FILE, 860);
     std::memcpy(mStoredData.mLiveRevengeProfile.maData, mpLiveRevengeProfile,
@@ -1382,13 +1363,10 @@ void ProfileManager::ReadProfileData()
 
     // The live DLC1 options block sits right after the live options in the cache
     // (X360 cache+76776); reached through the boundary leaf until it is named there.
-    CGS_ASSERT_AT(lpOptionsDataProfile != 0, "lpOptionsDataProfile", CGS_ARTIST_FILE, 873);
     const OptionsDataProfileDLC1* lpOptionsDataProfileDLC1 =
         GuiCache_GetOptionsDataProfileDLC1(mpGuiCache);
-    if (lpOptionsDataProfileDLC1 != 0)
-    {
-        mStoredData.mOptionsDataProfileDLC1 = *lpOptionsDataProfileDLC1;
-    }
+    CGS_ASSERT_AT(lpOptionsDataProfile != 0, "lpOptionsDataProfile", CGS_ARTIST_FILE, 873);
+    mStoredData.mOptionsDataProfileDLC1 = *lpOptionsDataProfileDLC1; // ARTIST 0x824FF3CC–0x824FF3F0
 }
 
 // ---------------------------------------------------------------------------
@@ -1559,11 +1537,8 @@ s32 ProfileManager::LoadProfileUpgradeData(CgsGui::CgsGuiModuleIO::OutputBuffer*
                 const CgsResource::Events::AcquireResourceResponse* lpAcquire =
                     reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
                 CGS_ASSERT_AT(lpAcquire != 0, "lpAcquire", CGS_ARTIST_FILE, 335);
-                // The response's {mpResourceMemory, mpSourceEntry} pair at +0x18 is a ResourceHandle
-                // (DWARF CgsResourceIOEvents.h:824 mHandle; the tree's response still spells it inline).
-                CgsResource::ResourceHandle lHandle;
-                lHandle = lpAcquire->GetHandle();
-                mProfileUpgradeResourcePtr = lHandle;
+                // ARTIST 0x825137FC passes the response's +0x18 handle by reference.
+                mProfileUpgradeResourcePtr = lpAcquire->GetHandle();
             }
             lpResponseQueue->Clear();
 

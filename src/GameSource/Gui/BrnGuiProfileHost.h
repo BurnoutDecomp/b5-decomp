@@ -25,6 +25,15 @@ namespace BrnGui
         // Original byte-result Release and void task commands.
         bool Release();
         void Bootup();
+        // DecFIGS BrnGuiModule.h:929. ARTIST 0x8251A5C4–0x8251A5EC uses
+        // the embedded manager and passes the host as its result handler.
+        void Autosave(const CgsGui::ImageFileInfo* lpImageFileInfo)
+        {
+            if (lpImageFileInfo != 0)
+                mProfileManager.Autosave(this, 1, lpImageFileInfo);
+            else
+                mProfileManager.Autosave(this, 0, 0);
+        }
         void Save();
         void Load();
 

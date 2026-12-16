@@ -77,7 +77,16 @@ public:
     // DWARF CgsSaveLoadPS3.h:469 (header-inline; no ARTIST copy): ProfileManager::Autosave
     // 0x82513974 reads the +0x180 flag inline for its "mSaveLoadSystem.AutosaveIsEnabled()" assert.
     bool AutosaveIsEnabled() const { return mbField180; }
-    void RunPendingUIClosed();
+    // DecFIGS CgsSaveLoadPS3.h:455. ARTIST inlines the pending callback at 0x827E0F7C.
+    void UIClosed()
+    {
+        if (mpfnPendingUIClosed != 0)
+        {
+            void (SaveLoadSystem::*lpfnUIClosedFunc)() = mpfnPendingUIClosed;
+            mpfnPendingUIClosed = 0;
+            (this->*lpfnUIClosedFunc)();
+        }
+    }
     void CopyImageToBuffer(const void*);
     void Load(SaveLoadTaskResultHandler*, const void*);
     void Bootup(SaveLoadTaskResultHandler*, const void*, bool);

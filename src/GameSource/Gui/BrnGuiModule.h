@@ -95,6 +95,7 @@ namespace BrnGui
             CgsGui::CgsGuiModuleIO::InputBuffer* lpInput,
             RendererIO::OutputBuffer* lpRenderOutput);
         void EndOfFrame();
+        void ShowKeyboard() { mKeyboardHost.ShowKeyboard(); } // DecFIGS BrnGuiModule.h:679
         void UpdateAndRenderMovieManager(CgsGui::ViewIO::InputBuffer* lpViewInput);
         static void FlaptSoundTriggerCallback(void* lpUserData,
             const char* lpcComponentName, const char* lpcSwfName,
