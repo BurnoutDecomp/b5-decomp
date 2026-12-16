@@ -48,9 +48,6 @@ namespace BrnGui
     {
         // Rect-corner slider step + normalised range, and the alpha range (asm: step flt_82013F90,
         // min flt_82001CC0=0, max flt_82001C98=1, alpha SetRange 0..100).
-        const f32 KF_SATNAV_POS_STEP   = 0.001f;
-        const f32 KF_SATNAV_POS_MIN    = 0.0f;
-        const f32 KF_SATNAV_POS_MAX    = 1.0f;
         const u32 KU_SATNAV_ALPHA_MAX  = 100u;
 
         // RenderHUD: the normalised rect scaled into the 1280x720 virtual HUD space, 2px frame border.
@@ -161,15 +158,17 @@ namespace BrnGui
         SetChangeCallback( &mfSatNavBottomRightY, &SatNavPositionCallback, this );
         SetChangeCallback( &miSatNavAlpha,        &SatNavPositionCallback, this );
 
-        SetStep( &mfSatNavTopLeftX,     KF_SATNAV_POS_STEP );
-        SetStep( &mfSatNavTopLeftY,     KF_SATNAV_POS_STEP );
-        SetStep( &mfSatNavBottomRightX, KF_SATNAV_POS_STEP );
-        SetStep( &mfSatNavBottomRightY, KF_SATNAV_POS_STEP );
+        // ARTIST 0x82513494 loads the shared 0.001f step. The range endpoints come
+        // from the literal pool at 0x82001CC0 (0.0f) and 0x82001C98 (1.0f).
+        SetStep( &mfSatNavTopLeftX,     0.001f ); // ARTIST 0x82013F90
+        SetStep( &mfSatNavTopLeftY,     0.001f ); // ARTIST 0x82013F90
+        SetStep( &mfSatNavBottomRightX, 0.001f ); // ARTIST 0x82013F90
+        SetStep( &mfSatNavBottomRightY, 0.001f ); // ARTIST 0x82013F90
 
-        SetRange( &mfSatNavTopLeftX,     KF_SATNAV_POS_MIN, KF_SATNAV_POS_MAX );
-        SetRange( &mfSatNavTopLeftY,     KF_SATNAV_POS_MIN, KF_SATNAV_POS_MAX );
-        SetRange( &mfSatNavBottomRightX, KF_SATNAV_POS_MIN, KF_SATNAV_POS_MAX );
-        SetRange( &mfSatNavBottomRightY, KF_SATNAV_POS_MIN, KF_SATNAV_POS_MAX );
+        SetRange( &mfSatNavTopLeftX,     0.0f, 1.0f );
+        SetRange( &mfSatNavTopLeftY,     0.0f, 1.0f );
+        SetRange( &mfSatNavBottomRightX, 0.0f, 1.0f );
+        SetRange( &mfSatNavBottomRightY, 0.0f, 1.0f );
         SetRange( &miSatNavAlpha,        0u, KU_SATNAV_ALPHA_MAX );
 
         RegisterVariable( &KF_MAX_VIEW_DIST, "SatNav: Max View Distance" );
@@ -186,27 +185,25 @@ namespace BrnGui
     // When the "Show Sat Nav Rect outline" toggle is on, draw the SatNav rect as a 2-pixel frame. The
     // live normalised sat-nav viewport rect (written by the position path) is read, the X lanes
     // scaled by the virtual-screen width (1280) and the Y lanes by the height (720),
-    // and tail-calls DrawFrame(x0,y0,x1,y1,colour,border). (The X360 does the four scalings as a VMX
-    // splat/multiply cascade; reproduced here as the equivalent per-corner scalar arithmetic.)
+    // and passes the four scaled coordinates to DrawFrame. Each VMX lane product is converted to float.
     //
     // ARTIST824F7FD8 loads r8 with 0xFFFF0000; the scalar DrawFrame entry
     // at8281C960 saves that colour at8281C990 and forwards it to each DrawBox.
     // The five float arguments occupy f1..f5; r8 is the packed-colour argument.
     // =============================================================================================
-    void SatNavDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpRender)
+    void SatNavDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
-        if ( !mbDrawSatNavOutline )
+        if (mbDrawSatNavOutline)
         {
-            return;
+            // DecFIGS cpp:203 has a value copy; ARTIST 0x824F7FC0–0x824F8044
+            // scales each vector lane before converting the product to float.
+            const Vector4 lv4SatNavRect = MapTransform::GetSatNavViewRect();
+            lpDisplay->DrawFrame(static_cast<f32>(lv4SatNavRect.X() * KF_SATNAV_HUD_WIDTH),
+                                 static_cast<f32>(lv4SatNavRect.Y() * KF_SATNAV_HUD_HEIGHT),
+                                 static_cast<f32>(lv4SatNavRect.Z() * KF_SATNAV_HUD_WIDTH),
+                                 static_cast<f32>(lv4SatNavRect.W() * KF_SATNAV_HUD_HEIGHT),
+                                 rw::RGBA(0, 0, 255, 255), KF_SATNAV_OUTLINE_BORDER);
         }
-
-        const Vector4& lrv4Rect = MapTransform::GetSatNavViewRect();
-        const f32 lfX0 = static_cast<f32>(lrv4Rect.GetX()) * KF_SATNAV_HUD_WIDTH;   // TopLeftX     * 1280
-        const f32 lfY0 = static_cast<f32>(lrv4Rect.GetY()) * KF_SATNAV_HUD_HEIGHT;  // TopLeftY     *  720
-        const f32 lfX1 = static_cast<f32>(lrv4Rect.GetZ()) * KF_SATNAV_HUD_WIDTH;   // BottomRightX * 1280
-        const f32 lfY1 = static_cast<f32>(lrv4Rect.GetW()) * KF_SATNAV_HUD_HEIGHT;  // BottomRightY *  720
-
-        lpRender->DrawFrame( lfX0, lfY0, lfX1, lfY1, rw::RGBA(0, 0, 255, 255), KF_SATNAV_OUTLINE_BORDER );
     }
 
     // =============================================================================================
@@ -266,25 +263,19 @@ namespace BrnGui
     // =============================================================================================
     void SatNavDebugComponent::TriggerSatNavPositionUpdate()
     {
-        // Republish the sat-nav viewport rectangle (a single aligned Vector4 store on the X360).
-        Vector4 lv4Rect;
-        lv4Rect.SetX(mfSatNavTopLeftX);
-        lv4Rect.SetY(mfSatNavTopLeftY);
-        lv4Rect.SetZ(mfSatNavBottomRightX);
-        lv4Rect.SetW(mfSatNavBottomRightY);
-        MapTransform::SetSatNavRect(lv4Rect);
+        // DecFIGS BrnGuiUnity.cpp:2869 calls Vector4::Vector4 here. Its later
+        // SetX/Y/Z calls belong to the matrix work inside the renderer transform.
+        // ARTIST 0x8250DA74-0x8250DA9C commits the constructed four-float vector.
+        MapTransform::SetSatNavRect(Vector4(mfSatNavTopLeftX, mfSatNavTopLeftY,
+                                            mfSatNavBottomRightX, mfSatNavBottomRightY));
 
-        CGS_ASSERT_AT(miSatNavAlpha <= 100, "miSatNavAlpha <= 100", CGS_ARTIST_FILE, 264);   // BrnGuiSatNavDebugComponent.cpp:264
+        CGS_ASSERT_AT(miSatNavAlpha <= 100, "miSatNavAlpha <= 100", CGS_ARTIST_FILE, 264);
 
-        // Follow the named owner chain; declaration friendship preserves these private owners
-        // and fields without using guest-layout arithmetic on the host object.
-        SatNavRenderer& lrRenderer = mpGuiModule->mCustomRendererManager.mSatNavRenderer;
-        lrRenderer.UpdateRendererTransform();
+        mpGuiModule->mCustomRendererManager.mSatNavRenderer.UpdateRendererTransform();
 
-        // ARTIST flt_820552E0 is 2.55: fmuls then fctidz truncates toward zero.
-        const f32 lfScaledAlpha = static_cast<f32>(miSatNavAlpha & 0xFFu) * 2.55f;
-        const u8 luAlpha = static_cast<u8>(static_cast<s64>(lfScaledAlpha));
-        // The X360 insrwi places this low byte in the packed word's top byte.
-        lrRenderer.mMapQuadColour = rw::RGBA(255, 255, 255, luAlpha);
+        // ARTIST 0x8250DAE8 and 0x8250DB0C-0x8250DB24 convert the low percentage
+        // byte, multiply by 2.55f (0x820552E0), and truncate into the colour.
+        mpGuiModule->mCustomRendererManager.mSatNavRenderer.mMapQuadColour =
+            rw::RGBA(255, 255, 255, static_cast<u8>(static_cast<u8>(miSatNavAlpha) * 2.55f));
     }
 }

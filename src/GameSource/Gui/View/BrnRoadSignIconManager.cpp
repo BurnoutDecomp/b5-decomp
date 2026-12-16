@@ -135,23 +135,13 @@ namespace
         s32 liIcon = 0;
         for (; liIcon < E_ROADICON_COUNT; ++liIcon)
         {
-            const char* lpcName = KAPC_ROADICON_FRAME_NAMES[liIcon];
-            const char* lpcFind = lpIconName;
-            s32 liDelta = 0;
-            for (;;)
-            {
-                liDelta = static_cast<s32>(*lpcFind) - static_cast<s32>(*lpcName);
-                if (*lpcFind == 0 || liDelta != 0)
-                    break;
-                ++lpcFind;
-                ++lpcName;
-            }
-            if (liDelta == 0)
+            if (std::strcmp(lpIconName, KAPC_ROADICON_FRAME_NAMES[liIcon]) == 0)
                 break;
         }
 
-        CGS_ASSERT_AT(liIcon < E_ROADICON_COUNT,
-                   "Unable to find a valid icon name ( looking for ", CGS_ARTIST_FILE, 346);   // assert line 346
+        // ARTIST 0x824F544C-0x824F5500 validates the signed index and streams the queried name.
+        CGS_ASSERT_STREAM_AT(liIcon >= 0 && liIcon < E_ROADICON_COUNT,
+                             "Unable to find a valid icon name ( looking for " << lpIconName << ")", CGS_ARTIST_FILE, 346);
 
         return static_cast<ERoadIcon>(liIcon);
     }
@@ -170,15 +160,16 @@ namespace
     }
 
     // The colour is stored even when it trips the range assert.
-    void RoadSignIcon::SetColour(ESignColour leColour)
+    void RoadSignIcon::SetColour(ESignColour leBackgroundColour)
     {
-        CGS_ASSERT_AT(static_cast<u32>(leColour) < static_cast<u32>(E_SIGN_COLOUR_COUNT),
-                   "Invalid colour (", CGS_ARTIST_FILE, 313);   // assert line 313
+        // ARTIST 0x824F52CC checks the signed bounds and 0x824F5344 streams the colour.
+        CGS_ASSERT_STREAM_AT(leBackgroundColour >= E_SIGN_COLOUR_GREEN && leBackgroundColour < E_SIGN_COLOUR_COUNT,
+                             "Invalid colour (" << leBackgroundColour << ") \n", CGS_ARTIST_FILE, 313);
 
-        meSignColour = leColour;
+        meSignColour = leBackgroundColour;
         if (mbCommunicateWithApt == true)
         {
-            AddOutputAptViewState(mpacRoadColour, KAPC_SIGN_COLOURS[leColour], false);
+            AddOutputAptViewState(mpacRoadColour, KAPC_SIGN_COLOURS[leBackgroundColour], false);
         }
     }
 
@@ -503,15 +494,7 @@ namespace
 
         for (u32 luIcon = 0; luIcon < KU_NUM_SIGN_ICONS; ++luIcon)
         {
-            const Vector2& lv4Lane = mIcons[luIcon].mv2WorldPos;
-
-            Vector3 lv3World;
-            lv3World.mV.x = lv4Lane.mV.x;
-            lv3World.mV.y = 0.0f;
-            lv3World.mV.z = lv4Lane.mV.y;
-            lv3World.mV.w = 0.0f;
-
-            lpav2Positions[luIcon] = MapTransform::WorldToDevice(lv3World, false);
+            lpav2Positions[luIcon] = MapTransform::WorldToDevice(MapTransform::Unflatten(mIcons[luIcon].mv2WorldPos), false);
         }
 
         *lpiNumIcons = static_cast<s32>(KU_NUM_SIGN_ICONS);

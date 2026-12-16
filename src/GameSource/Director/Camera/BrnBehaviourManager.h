@@ -264,6 +264,11 @@ namespace Camera
         // the console reaches the same storage by inlined displacement off the DIRECTOR.
         BehaviourParameterBank&       GetBehaviourParameterBank()       { return mBehaviourParameterBank; }
 
+        // The director records these three values in ARTIST 0x822754B4..0x82275518.
+        const Utils::TempCameraBoostResponder& GetTempCameraBoostResponder() const { return mTempCameraBoostResponder; }
+        const Utils::SpeedResponder& GetSpeedResponder() const { return mSpeedResponder; }
+        f32 GetLastHandbrakeTime() const { return mfLastHandbrakeTime; }
+
         void LockBehaviourForInterpolation(BehaviourHelperIndex lFrom, BehaviourHelperIndex lTo);
         void UnlockBehaviourForInterpolation(BehaviourHelperIndex lFrom, BehaviourHelperIndex lTo);
         void SetBehaviourUpdatesDuringPause(BehaviourHelperIndex lHelper, bool lbUpdatesDuringPause);

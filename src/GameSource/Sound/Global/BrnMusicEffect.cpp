@@ -143,7 +143,7 @@ namespace
 // ---------------------------------------------------------------------------------
 
 MusicEffect::EaTraxData::EaTraxData()
-    : miPreviewSong(-1), miPreviousPreviewSong(-1), miSongIndex(-1),
+    : mPreviewTrack(-1), miSongIndex(-1),
       mpLogicModule(0), mePlayOrder(PlayOrderMessage::E_TRAX_PLAY_ORDER_MODE_SEQUENTIAL),
       mbPendingChange(false), mbPlayFromEATraxSlider(false)
 {
@@ -162,8 +162,7 @@ bool MusicEffect::EaTraxData::Prepare(Module::SoundLogicModule* apLogicModule)
         "..\\..\\..\\GameSource\\Sound/Global/BrnMusicEffect.h", 720 /* ARTIST 0x82697564 */);
     mAvailableInEventSongs.UnSetAll();
     mAvailableInFreeBurnSongs.UnSetAll();
-    miPreviewSong = -1;
-    miPreviousPreviewSong = -1;
+    mPreviewTrack.Flush(-1);
     miSongIndex = -1;
     mpLogicModule = apLogicModule;
     mePlayOrder = PlayOrderMessage::E_TRAX_PLAY_ORDER_MODE_SEQUENTIAL;
@@ -615,103 +614,39 @@ void MusicEffect::UpdateSongs()
     mEaTraxData.mbPendingChange = false;
 }
 
-// ---- UpdatePreviewTrack @0x826F6FD0 ---------------------------------------------
-// ⭐ THE EA TRAX MENU'S AUDITION, AND IT WAS A SILENT DROP. The whole chain into this
-// function already existed and was bodied -- CrashNavTrax posts GUI event 460,
-// SoundLogicModule::ProcessGuiEvents case 460 turns it into sound message 9, and Notify's
-// case 9 stores miPreviewSong / miPreviousPreviewSong / mEaTraxData.mbPlayFromEATraxSlider. This is the body
-// that turns that stored state into a queued stream, and it had no definition anywhere in
-// the tree, so the state was captured every time and then dropped. Pressing RB on the EA
-// Trax tab did nothing.
-//
-// The function is a no-op on every frame except the one where the previewed track CHANGES
-// (miPreviousPreviewSong != miPreviewSong), which is why UpdateParams can call it
-// unconditionally.
-void MusicEffect::UpdatePreviewTrack(bool abCustomSoundtrack)
+// ARTIST 0x826F6FD0 handles a changed preview index on the menu stream. The
+// preview slider selects output 1, while the other menu path selects output 10.
+void MusicEffect::UpdatePreviewTrack(bool lbCustomSoundtrackActive)
 {
-    // ⚠️ THE AUDITION PLAYS ON THE *MENU* STREAM, NOT THE EA TRAX STREAM, and that is
-    // asm-pinned rather than inferred. Every stream this body touches is r31+0x110, and
-    // MusicEffect::UpdateParams -- which calls this with `mr r3, r30` @0x826FE7EC, i.e. the
-    // SAME base -- writes the three mbStreamPaused bytes (+0x59) at r30+0xA9 / 0x109 /
-    // 0x1C9, which the committed note at the head of this file already attributes to
-    // mSecondaryStream / mEATraxStream / mJunkyardStream. Those put the four stream bases at
-    // r30+0x50 / 0xB0 / 0x110 / 0x170, so r31+0x110 is the THIRD one: mMusicStreamMenu.
-    // It has to be: previewing on mEATraxStream would fight the in-game playlist for the
-    // same slot, and the preview is a front-end audition.
-    //
-    // A custom soundtrack owns the menu stream unless it is allowed over it: kill any
-    // audition and leave. (X360 `if (!a2 || *(r31 + 0x24A)) goto <main>`; r31 is the -4 base
-    // this file's other bodies use, so that byte is this+0x246 == mbMenuStreamOverCustom.)
-    if (abCustomSoundtrack && !mbMenuStreamOverCustom)
+    if (lbCustomSoundtrackActive && !mbMenuStreamOverCustom && mMusicStreamMenu.IsPlaying())
     {
-        if (mMusicStreamMenu.IsPlaying())
-        {
-            mMusicStreamMenu.StopAndUnqueue(0.0f);
-            return;
-        }
-    }
-
-    if (mEaTraxData.miPreviousPreviewSong == mEaTraxData.miPreviewSong)
-    {
+        mMusicStreamMenu.StopAndUnqueue(0.0f);
         return;
     }
 
-    // The previewed track changed: fade the previous one out over a second.
+    if (!mEaTraxData.GetPreviewTrack().HasChanged())
+        return;
+
     mMusicStreamMenu.StopAndUnqueue(1.0f);
-
-    const s32 liPreviewSong = mEaTraxData.miPreviewSong;
-
-    // -1 is the menu's "stop previewing" value (CrashNavTrax::PreviewTrack posts it on
-    // ACCEPT and on the cancel flow), and a custom soundtrack never auditions.
-    if (liPreviewSong != -1 && !abCustomSoundtrack)
+    const s32 liPreviewTrack = mEaTraxData.GetPreviewTrack().GetCurrent();
+    if (liPreviewTrack != -1 && !lbCustomSoundtrackActive)
     {
-        Module::SoundLogicModule* lpModule =
-            static_cast<Module::SoundLogicModule*>(mpLogicModule);
-        CGS_ASSERT_AT(lpModule, "lpLogicModule", BRN_MUSICEFFECT_CPP_FILE, 1755);
+        Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();
+        CGS_ASSERT_AT(lpLogicModule, "lpLogicModule", BRN_MUSICEFFECT_CPP_FILE, 1755);
+        const Attrib::RefSpec& lEaTraxRefSpec = lpLogicModule->GetGlobalData().SongList();
+        Attrib::Gen::songlist lSongListAttribs(lEaTraxRefSpec, 0);
+        Attrib::Gen::song lSongAttribs(lSongListAttribs.Songs(static_cast<u32>(liPreviewTrack)), 0);
 
-        Attrib::Gen::songlist lSongList(lpModule->GetGlobalData().SongList(), 0);
-        Attrib::Gen::song lSong(lSongList.Songs(static_cast<u32>(liPreviewSong)), 0);
+        mMusicStreamMenu.Queue(CgsSound::Playback::Name(lSongAttribs.Stream()), GetLogicModule(),
+                              mEaTraxData.mbPlayFromEATraxSlider ? 1 : 10);
 
-        // ARTIST 0x826F7140..0x826F714C hashes the song's stream name unconditionally.
-        const u32 luContentSpec = static_cast<u32>(CgsSound::Playback::Name::MakeHash(lSong.Stream()));
-
-
-        // ⚠️ THE OUTPUT SLOT IS THE PREVIEW FLAG, INVERTED. X360 0x826F7150..0x826F7170
-        // reads mEaTraxData.mbPlayFromEATraxSlider, turns it into 0 or -1, clears bit 3 (`rlwinm r11,r11,0,
-        // 29,27`) and adds 10 -- i.e. slot 1 when the preview is active and slot 10 when it
-        // is not. Slot 1 is the menu-music output the preview is meant to be heard on.
-        mMusicStreamMenu.Queue(CgsSound::Playback::Name(static_cast<uintptr_t>(luContentSpec)), mpLogicModule,
-                            static_cast<u8>(mEaTraxData.mbPlayFromEATraxSlider ? 1 : 10));
-
-        // [DIAG] NOT IN THE X360 BINARY -- opt-in witness (BRN_MUSIC_DIAG=1) that the EA
-        // Trax menu's audition reached the stream, which is the whole point of this body.
-
-        // Tell the GUI what is auditioning: 24 bytes on the module's GuiOut queue as event
-        // 502 -- the "now playing" chyron BrnGuiAlwaysAvailableComponentsManager's case 502
-        // drives. The payload is the playlist's remaining-songs mask followed by the track
-        // index and a set flag (X360 copies this+0x1EC/0x1F4 then stores the index at +0x10
-        // and 1 at +0x14).
-        // The record type moved to its DWARF-named home (Gui/Events/BrnGuiEventAudioTrax.h)
-        // when case 502 was wired up, so producer and consumer share ONE definition. The
-        // +0x14 byte was locally called `mbPlaying` here; the DWARF calls it mbPreview, and
-        // the consumer settles it -- a set byte means "audition, do not persist to profile".
-        // This body only posts from the preview path, so 1 is correct either way.
-        BrnGui::GuiEATraxNewTrackEvent lRecord;
-        lRecord.mRemainingSongs = mEaTraxData.mRemainingSongs;
-        lRecord.miSongIndex     = liPreviewSong;
-        lRecord.mbPreview       = 1;
-
-        CgsModule::VariableEventQueue<256, 16>* lpGuiOut =
-            (&lpModule->GetPreUpdateOutput().mGuiOutEventQueue);
-        lpGuiOut->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRecord), 502, 24);
+        BrnGui::GuiEATraxNewTrackEvent lNewTrackEvent;
+        lNewTrackEvent.mRemainingSongs = mEaTraxData.mRemainingSongs;
+        lNewTrackEvent.miSongIndex = liPreviewTrack;
+        lNewTrackEvent.mbPreview = 1;
+        lpLogicModule->GetPreUpdateOutput().mGuiOutEventQueue.AddGuiEvent(lNewTrackEvent);
     }
-
-    // Latch, so the change is handled exactly once. The console spells it as a swap
-    // (`lwz r11,0x200 ; stw r30,0x200 ; stw r11,0x204`) whose net effect is
-    // miPreviousPreviewSong = miPreviewSong, because r30 IS miPreviewSong.
-    const s32 liOld = mEaTraxData.miPreviewSong;
-    mEaTraxData.miPreviewSong         = liPreviewSong;
-    mEaTraxData.miPreviousPreviewSong = liOld;
+    mEaTraxData.mPreviewTrack.Update(liPreviewTrack);
 }
 
 // ARTIST 0x8269CFC0 constructs the Name through the hidden result pointer.
@@ -1062,8 +997,7 @@ void MusicEffect::UpdateParams(f32 afDeltaTime)
             mMusicStreamMenu.Queue(mMenuStreamName, mpLogicModule, 12);
             // X360 @0x826FF68C..690: `stw r16(=0), 0x1FC(r18); stw r16, 0x200(r18)` -- the two
             // preview cursors are ZEROED here (Notify's clear arm is the one that writes -1).
-            mEaTraxData.miPreviewSong = 0;
-            mEaTraxData.miPreviousPreviewSong = 0;
+            mEaTraxData.mPreviewTrack.Flush(0);
         }
         // X360 @0x826FF694..6D0:
         //     if (menu.prevVoiceStage != menu.voiceStage && menu.voiceStage == 6)
@@ -1194,9 +1128,8 @@ void MusicEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
 
     case 9:   // E_SOUNDMESSAGE_EATRAX_PREVIEW (GUI 460).
         // X360 0x826BBCFC.
-        mEaTraxData.miPreviousPreviewSong = mEaTraxData.miPreviewSong;
-        std::memcpy(&mEaTraxData.miPreviewSong, lpuPayload,
-                    sizeof(mEaTraxData.miPreviewSong));
+        mEaTraxData.mPreviewTrack.mPreviousValue = mEaTraxData.mPreviewTrack.GetCurrent();
+        std::memcpy(&mEaTraxData.mPreviewTrack.mCurrentValue, lpuPayload, sizeof(s32));
         mEaTraxData.mbPlayFromEATraxSlider = (lpuPayload[4] != 0);
         break;
 
@@ -1225,8 +1158,7 @@ void MusicEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
             {
                 mMenuStreamName = CgsSound::Playback::Name(static_cast<uintptr_t>(KU_NULL_NAME));
                 mMusicStreamMenu.StopAndUnqueue(0.1f);
-                mEaTraxData.miPreviewSong = -1;
-                mEaTraxData.miPreviousPreviewSong = -1;
+                mEaTraxData.mPreviewTrack.Flush(-1);
                 mePendingMusicType = E_MUSIC_TYPE_NONE;
                 mbMenuStreamIsVideo = false;
             }

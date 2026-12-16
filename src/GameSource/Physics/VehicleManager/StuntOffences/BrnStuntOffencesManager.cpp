@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                             // CgsDev::Assert::{Begin,Fire,End}Assert
 #include "rw/math/vpu/vector3_operation.h"                                     // rw::math::vpu::{Dot, Add, Subtract, Mult, Normalize, Magnitude, MagnitudeSquared, Max, Abs}
 #include "rw/math/vpu/matrix44affine_operation.h"                             // rw::math::vpu::InverseOfMatrixWithOrthonormal3x3, operator*
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"
 #include <cfloat>
 #include <cmath>      // std::atan2, std::fabs, std::sqrt, std::cos, std::floor
 #include <cstddef>    // offsetof
@@ -64,6 +65,8 @@ namespace
     }
 
     const f32 KF_RAD_TO_DEG = 57.29578f;   // flt_8208F5F8
+    // ARTIST initializer 0x82C5EB08 writes the cosine of 0x8209D74C to 0x82FB9E78.
+    const f32 KF_TAILGATING_CONE_COS = vpu::Cos(VecFloat(0.346f)).GetFloat();
 }
 
 namespace BrnPhysics
@@ -239,23 +242,17 @@ namespace BrnPhysics
         if (!lpRaceCarPhysics) FireAssert("lpRaceCarPhysics != NULL", 414);
         if (!lpGameEventQueue) FireAssert("lpGameEventQueue != NULL", 415);
 
-        if ((muCurrentRaceCarState & E_CURRENT_CAR_STATE_IN_THE_AIR_NOW) != 0)
+        if (GetCurrentRaceCarState(E_CURRENT_CAR_STATE_IN_THE_AIR_NOW))
         {
-            // transform the WORLD angular velocity (+0x60) into car space (inverse of the orthonormal
-            // 3x3 of the car transform) and accumulate: mvCurrentInAirRotations += R^-1 * w * dt.
-            Matrix44Affine lInverseCarTransform =
-                vpu::InverseOfMatrixWithOrthonormal3x3(lpRaceCarPhysics->GetTransform());
-            Vector3 lAngularVelocityInCarSpace =
-                vpu::TransformVector(lInverseCarTransform, lpRaceCarPhysics->GetAngularVelocity());
-            mvCurrentInAirRotations = vpu::Add(mvCurrentInAirRotations,
-                                               vpu::Mult(lAngularVelocityInCarSpace, lfTimeStep));
+            const Matrix44Affine lInverseCarTransform =
+                vpu::InverseOfMatrixWithOrthonormal3x3(lpRaceCarPhysics->ExternallySimulatedBody::GetTransform());
+            const Vector3 lAngularVelocityInCarSpace =
+                vpu::TransformVector(lpRaceCarPhysics->GetAngularVelocity(), lInverseCarTransform);
+            mvCurrentInAirRotations += lAngularVelocityInCarSpace * lfTimeStep;
         }
         else
         {
-            {
-                const Vector3 lAggregateValue(0.0f, 0.0f, 0.0f);
-                mvCurrentInAirRotations = lAggregateValue;
-            }
+            mvCurrentInAirRotations.SetZero();
         }
     }
 
@@ -629,16 +626,15 @@ namespace BrnPhysics
     // ============================================================================================
     // @0x825BB290  IsWithinTailgatingCone -- gap<=40 along + alignment within the cone.
     // ============================================================================================
-    bool StuntOffencesManager::IsWithinTailgatingCone(const Vector3& lvForward,
-                                                      const Vector3& lvFrom, const Vector3& lvTo)
+    bool StuntOffencesManager::IsWithinTailgatingCone(const Vector3 lvForward,
+                                                      const Vector3 lvFrom, const Vector3 lvTo)
     {
-        Vector3 lvDelta = vpu::Subtract(lvTo, lvFrom);
-        // gap along the candidate's forward axis (v1 . delta) must be within 40.0.
-        if (vpu::Dot(lvForward, lvDelta) > 40.0f)
+        const Vector3 lvDelta = lvTo - lvFrom;
+        if (vpu::Dot(lvForward, lvDelta).GetFloat() > 40.0f) // 0x8208FBD0
             return false;
-        // alignment of the normalized delta with forward must exceed the cone cos.
-        const f32 lfAlign = vpu::Dot(vpu::Normalize(lvDelta), lvForward);
-        return lfAlign >= 0.0f /*FLAG: flt_82FB9E78 (cone cos threshold) not in exports*/;
+        if (vpu::Dot(vpu::Normalize(lvDelta), lvForward).GetFloat() < KF_TAILGATING_CONE_COS)
+            return false;
+        return true;
     }
 
     // ============================================================================================

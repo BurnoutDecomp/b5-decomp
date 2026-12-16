@@ -487,36 +487,24 @@ Vector3 ParamTransform::GetRight() const
     return mRight;
 }
 
-// 0x82712770 -- up = Normalize( Cross( GetRight(), GetDirection() ) ). The X360 first asserts
+// 0x82712770 -- up = Normalize( Cross( GetDirection(), GetRight() ) ). The X360 first asserts
 // the direction and right axes are not (near-)equal (a degenerate cross would follow), then
-// builds the up axis. The source-level guard is !IsSimilar(dir, right); there is no linkable
-// rw::math::vpu::IsSimilar(Vector3,Vector3) in the vendor home, so it is expressed as the
-// equivalent !IsZero(dir - right) (asm: vsubfp Direction-Right, vandc fabs, vcmpgtfp |diff| >
-// eps). The exact rodata epsilon (unk_820BA240) is un-valued; IsZero's default tolerance stands
-// in for this debug-only guard.
+// builds the up axis. The IsSimilar tolerance at 0x820BA240 is SMALL_FLOAT (0x37800000).
 Vector3 ParamTransform::CalcUp() const
 {
-    const Vector3 lDirection = GetDirection();
-    const Vector3 lRight     = GetRight();
-
-    CGS_ASSERT_AT(!rw::math::vpu::IsZero(lDirection - lRight),
+    CGS_ASSERT_AT(!rw::math::vpu::IsSimilar(GetDirection(), GetRight(), VecFloat(rw::math::fpu::SMALL_FLOAT)),
                "!IsSimilar( GetDirection(), GetRight() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 592);
 
-    return rw::math::vpu::Normalize(rw::math::vpu::Cross(GetRight(), GetDirection()));
+    return rw::math::vpu::Normalize(rw::math::vpu::Cross(GetDirection(), GetRight()));
 }
 
 // 0x827128E0 -- the lerped speed scalar (the w/plus lane of mLerpedPosAndSpeed), returned
 // broadcast across all four lanes as a VecFloat (asm: vspltw lane 3 -> full-register store).
-// The IsValid guard validates ONLY that plus lane (asm vspltw v0,v0,3 then vcmpeqfp self-
-// compare); modelled as the scalar `lf == lf` NaN self-test (same convention as
-// Param::SetParamAlong in this file), since there is no rw::math::vpu::IsValid(float).
+// The speed is read again after the IsValid assertion (ARTIST 0x82712940).
 VecFloat ParamTransform::GetSpeed() const
 {
-    const f32 lfSpeed = mLerpedPosAndSpeed.GetPlus();
-
-    CGS_ASSERT_AT(lfSpeed == lfSpeed, "RwMath::IsValid( mLerpedPosAndSpeed.GetPlus() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 604);
-
-    { const VecFloat lResult(lfSpeed); return lResult; }
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(mLerpedPosAndSpeed.GetPlus()), "RwMath::IsValid( mLerpedPosAndSpeed.GetPlus() )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 604);
+    return mLerpedPosAndSpeed.GetPlus();
 }
 
 // 0x82712BA8 -- seed the transform from the spawn basis + speed. Stores (targets/order exact

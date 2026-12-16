@@ -203,22 +203,18 @@ void EnvironmentManager::DiscardCurrSeason()
 // the four GPR (value) + four FPR (weight) register split in the asm.
 void EnvironmentManager::PerformBlend(BlendFrame& lrBlendFrame)
 {
-    const Keyframe& lrK0 = *lrBlendFrame.mapKeyframes[0];
-    const Keyframe& lrK1 = *lrBlendFrame.mapKeyframes[1];
-    const Keyframe& lrK2 = *lrBlendFrame.mapKeyframes[2];
-    const Keyframe& lrK3 = *lrBlendFrame.mapKeyframes[3];
-
-    const float lfW0 = lrBlendFrame.mafWeights[0];
-    const float lfW1 = lrBlendFrame.mafWeights[1];
-    const float lfW2 = lrBlendFrame.mafWeights[2];
-    const float lfW3 = lrBlendFrame.mafWeights[3];
-
-    mScattering.SetToBlend(lrK0.mScattering, lfW0, lrK1.mScattering, lfW1,
-                           lrK2.mScattering, lfW2, lrK3.mScattering, lfW3);
-    mLighting.SetToBlend(lrK0.mLighting, lfW0, lrK1.mLighting, lfW1,
-                         lrK2.mLighting, lfW2, lrK3.mLighting, lfW3);
-    mClouds.SetToBlend(lrK0.mClouds, lfW0, lrK1.mClouds, lfW1,
-                       lrK2.mClouds, lfW2, lrK3.mClouds, lfW3);
+    mScattering.SetToBlend(lrBlendFrame.mapKeyframes[0]->mScattering, lrBlendFrame.mafWeights[0],
+                           lrBlendFrame.mapKeyframes[1]->mScattering, lrBlendFrame.mafWeights[1],
+                           lrBlendFrame.mapKeyframes[2]->mScattering, lrBlendFrame.mafWeights[2],
+                           lrBlendFrame.mapKeyframes[3]->mScattering, lrBlendFrame.mafWeights[3]);
+    mLighting.SetToBlend(lrBlendFrame.mapKeyframes[0]->mLighting, lrBlendFrame.mafWeights[0],
+                         lrBlendFrame.mapKeyframes[1]->mLighting, lrBlendFrame.mafWeights[1],
+                         lrBlendFrame.mapKeyframes[2]->mLighting, lrBlendFrame.mafWeights[2],
+                         lrBlendFrame.mapKeyframes[3]->mLighting, lrBlendFrame.mafWeights[3]);
+    mClouds.SetToBlend(lrBlendFrame.mapKeyframes[0]->mClouds, lrBlendFrame.mafWeights[0],
+                       lrBlendFrame.mapKeyframes[1]->mClouds, lrBlendFrame.mafWeights[1],
+                       lrBlendFrame.mapKeyframes[2]->mClouds, lrBlendFrame.mafWeights[2],
+                       lrBlendFrame.mapKeyframes[3]->mClouds, lrBlendFrame.mafWeights[3]);
 }
 
 // @ 0x827C5018. Tool blend setup. Once every 30 frames (miToolUpdateFrameCounter gate)
@@ -228,7 +224,7 @@ void EnvironmentManager::PerformBlend(BlendFrame& lrBlendFrame)
 bool EnvironmentManager::SetupUpdateFromToolBlend(BlendFrame& lrBlendFrame)
 {
     const bool lbReloaded = (miToolUpdateFrameCounter == 0);
-    miToolUpdateFrameCounter = (miToolUpdateFrameCounter + 1) % 30;
+    miToolUpdateFrameCounter = (miToolUpdateFrameCounter + 1u) % 30u;
 
     if (lbReloaded)
     {
@@ -237,10 +233,9 @@ bool EnvironmentManager::SetupUpdateFromToolBlend(BlendFrame& lrBlendFrame)
 
         // Scratch out-params the parser fills; only the keyframe is kept (the colour-cube
         // name/weight arrays and the debug name are discarded on the tool path).
-        char  lacColourCubes[4][256];
+        char  lacColourCubes[4][256] = { "", "", "", "" };
         float lafColourCubeWeights[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
         char  lacName[256];
-        memset(lacColourCubes, 0, sizeof(lacColourCubes));
 
         ParseEnvironmentFile(mfTimeOfDay,
                              lacColourCubes,
@@ -860,25 +855,11 @@ Vector3 EnvironmentManager::CalcKeyLightDirection() const
     {
         return mOverrideKeyLightDirection;
     }
-
-    // fsel-pair clamp: min against the upper bound first, then max against the lower bound.
-    f32 lfClampedTimeOfDay = mfTimeOfDay;
-    if (lfClampedTimeOfDay > mfSunElevTodUBound)
-    {
-        lfClampedTimeOfDay = mfSunElevTodUBound;
-    }
-    if (lfClampedTimeOfDay < mfSunElevTodLBound)
-    {
-        lfClampedTimeOfDay = mfSunElevTodLBound;
-    }
-
-    const f32 lfKeyLightElevation =
-        (lfClampedTimeOfDay - 23400.0f /* 0x820CAA7C */) * 0.000072722054f /* 0x820CAA78 */;
-
-    return ComputeKeyLightDirection(lfKeyLightElevation,
-                                    mfSunRigRotation,
-                                    mfSunTiltAtHorizon,
-                                    mfSunTiltAtMidday);
+    // ARTIST 0x827B0688 clamps against the upper bound first, then the lower bound.
+    return ComputeKeyLightDirection(
+        (rw::math::fpu::Max(rw::math::fpu::Min(mfSunElevTodUBound, mfTimeOfDay), mfSunElevTodLBound)
+            - 23400.0f /* 0x820CAA7C */) * 0.000072722054f /* 0x820CAA78 */,
+        mfSunRigRotation, mfSunTiltAtHorizon, mfSunTiltAtMidday);
 }
 
 // @ 0x827B0F98. Enter the junkyard's fixed lighting: pin the time of day to 18:00, force the

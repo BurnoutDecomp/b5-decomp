@@ -334,13 +334,13 @@ void StreamingStateManager::PostStreamRequest(const StreamStopRequest& lStopRequ
 {
     CGS_ASSERT_AT(muStopRequestCount < E_MAX_STREAM_REQUESTS,
                "muStopRequestCount < E_MAX_STREAM_REQUESTS", KAC_ARTIST_ASSERT_FILE, 282);
-    StreamStopRequest lStamped = lStopRequest;
-    lStamped.mfTimeStamp = mfCurrentTime;
-    lStamped.mu32UniqueId = muUniqueId++;
-    PostStreamRequestInternal(lStamped);
-
-    // [DIAG] NOT IN THE X360 BINARY (BRN_STREAM_DIAG=1).
-
+    // ARTIST 0x82683620..0x8268368C copies the request to its slot before
+    // stamping the current time and request identifier there.
+    maStopRequests[muStopRequestCount] = lStopRequest;
+    maStopRequests[muStopRequestCount].mfTimeStamp = mfCurrentTime;
+    maStopRequests[muStopRequestCount].mu32UniqueId = muUniqueId;
+    ++muUniqueId;
+    ++muStopRequestCount;
 }
 
 void StreamingStateManager::PostStreamRequestInternal(const StreamStopRequest& arRequest)

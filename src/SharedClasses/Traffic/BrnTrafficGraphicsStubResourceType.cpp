@@ -1,5 +1,6 @@
 #include "SharedClasses/Traffic/BrnTrafficGraphicsStubResourceType.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "rw/rwcore_structs.h"
 
 #include <cstddef>
@@ -63,19 +64,22 @@ namespace BrnTraffic
 
         switch (luImportIndex)
         {
+            case 1:
+                *lppOutResource = lpStub->mpWheelGraphics;
+                *lpuOutOffset   = static_cast<uint32_t>(offsetof(GraphicsStub, mpWheelGraphics));     // == 4
+                return;
+
             case 0:
                 *lppOutResource = lpStub->mpVehicleGraphics;
                 *lpuOutOffset   = static_cast<uint32_t>(offsetof(GraphicsStub, mpVehicleGraphics));   // == 0
                 break;
 
-            case 1:
-                *lppOutResource = lpStub->mpWheelGraphics;
-                *lpuOutOffset   = static_cast<uint32_t>(offsetof(GraphicsStub, mpWheelGraphics));     // == 4
-                break;
-
             default:
                 // Baked at BrnTrafficGraphicsStubResourceType.cpp:175.
-                CGS_FAIL("Tried to access out-of-range import on TrafficGraphicsStub resource");
+                CGS_FAIL_STREAM_AT("Tried to access out-of-range import " << luImportIndex
+                                   << " on TrafficGraphicsStub resource",
+                                   "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/BrnTrafficGraphicsStubResourceType.cpp",
+                                   175);
                 break;
         }
     }

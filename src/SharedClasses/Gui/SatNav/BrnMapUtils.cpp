@@ -352,24 +352,6 @@ Vector2 MapTransform::WorldToDevice( Vector3 lv3World, bool lbClamp )
 // (Flatten itself is header-inline now, BrnMapUtils.h; the old out-of-line body wrote x, z, 0, 0 where the console's
 // vperm duplicates x into the two padding lanes.)
 
-// The inverse of the pick above: the map's y goes back into the world Z lane and the world
-// height is zero. Pinned by its consumers -- CrashNavMap::UpdateMapCentre
-// (BrnCrashNavMap_wJ_07.cpp:204) feeds Unflatten's result straight into WorldToDevice, whose
-// own body reads .x and .z, so anything but (x, 0, y) would lose the map's second axis.
-Vector3 MapTransform::Unflatten( Vector2 lv2In )
-{
-    // The SDK's three-float constructor: its aggregate fill stores the w lane as an integer 0 (ARTIST RenderRoadSign 0x82464774 / 0x824647BC
-    // inlines this body: stfs 0.0 for y, stw 0 for w).
-    return Vector3(lv2In.GetX(), 0.0f, lv2In.GetY());
-}
-
-// (X360 inlines the 16-byte store to @0x82FB36A0 -- GuiModule::Construct's HD/SD pick
-// and the debug component's sliders.) Install the live sat-nav viewport rect.
-void MapTransform::SetSatNavRect( Vector4 lv4Rect )
-{
-    smv4SatNavViewRect = lv4Rect;
-}
-
 // @ 0x824BAB78 — map a device-space (screen) point back into world space: the exact
 // inverse of WorldToDevice's zoomed chain. The X360 body loads the two ZOOMED matrices --
 // smm33ZoomedViewportScreenTransform @0x82FB3140 first, smm33ZoomedWorldTransform
@@ -387,12 +369,9 @@ Vector3 MapTransform::DeviceToWorld( Vector2 lv2Device )
     const Vector2 lv2Unit  = Transform( lv2Device, Invert33( smm33ZoomedViewportScreenTransform ) );
     const Vector2 lv2World = Transform( lv2Unit,   Invert33( smm33ZoomedWorldTransform ) );
 
-    Vector3 lv3Out;
-    lv3Out.mV.x = lv2World.mV.x;
-    lv3Out.mV.y = 0.0f;
-    lv3Out.mV.z = lv2World.mV.y;
-    lv3Out.mV.w = 0.0f;
-    return lv3Out;
+    // ARTIST 0x824BAD40-0x824BAD60 returns the same planar expansion as Unflatten:
+    // world X/Z come from the two input lanes, with Y and W cleared.
+    return Unflatten(lv2World);
 }
 
 // @ 0x8244F318 — BrnGui::MapTransform::CalculateZoomFactor.

@@ -37,6 +37,7 @@
 // ===================================================================================
 
 #include "GameSource/Gui/Flow/Screen/States/BrnCrashNavMapMain.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavMapMain.cpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                       // CgsGui::GuiEvent / GuiEventWrapper
@@ -48,6 +49,7 @@
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiEventActivateCrashNav / GuiAudioTriggerEvent
 #include "GameSource/Gui/SatNav/BrnMainMap.h"                             // MainMapComponent::SetZoom / SnapToLocation
 #include "GameSource/Gui/SatNav/BrnMapIconManager.h"                      // BrnGui::MapIconManager
+#include "SharedClasses/Gui/SatNav/BrnMapUtils.h"
 
 #include <cstring>   // std::memcpy (the id-457 audio re-post)
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
@@ -109,8 +111,6 @@ namespace BrnGui
         // BrnGuiCache.h routes the word through GetGameMode() and documents it as a
         // BrnGameState::GameStateModuleIO::EGameModeType whose enum header this GUI TU
         // deliberately does not pull in (the same convention GetCurrentGameModeType uses).
-        const s32 KI_GAMEMODE_EXCLUDE_A = 2;
-        const s32 KI_GAMEMODE_EXCLUDE_B = 16;
         const s32 KI_GAMEMODE_ROUTE_A   = 0;
         const s32 KI_GAMEMODE_ROUTE_B   = 5;
         const s32 KI_GAMEMODE_ROUTE_C   = 8;
@@ -153,29 +153,6 @@ namespace BrnGui
         // 100 == the console's memcpy size and the record's leading size word.
         // (The C++ struct is naturally 4-aligned, so no padding creeps in.)
 
-        // ---- the exit sequence -------------------------------------------------------
-        // The console emits these four steps INLINE at BOTH sites -- the 516 arm of
-        // Update (@0x824DDE70..0x824DDEE0) and cases 45 / 50 of
-        // HandleCrashNavInputPressed (@0x824CCB8C..0x824CCBF0) -- and the two expansions
-        // are byte-identical: resume the network, ACTIVATE crash-nav (this is the
-        // UNPAUSE: GameBridgeGUIToX_GameState turns id 191 payload 1 into game event 93
-        // -> RequestPause(4) -> mbSimPaused = 0), the { 1, 533, 12 } acknowledgement,
-        // then the FSM hand-off back to INGAME. Factored to one function purely so the
-        // two call sites cannot drift; nothing about the emitted records changes.
-        void PostExitToInGame(CgsGui::StateInterface* lpStateInterface)
-        {
-            CgsGui::GuiEventNetworkSuspension lResume;              // { 4, 45, 12, 0 } ch40 16
-            lResume.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-            lpStateInterface->OutputGuiEvent(lResume);
-
-            GuiEventActivateCrashNav lActivate;                      // { 8, 191, 12, 1, 0 } ch40 20
-            lActivate.muActivate = 1u;
-            lActivate.muParam = 0;
-            lpStateInterface->OutputGuiEvent(lActivate);
-
-            CgsGui::GuiEvent<533> lDone;                                   // { 1, 533, 12 } ch40 16
-            lpStateInterface->OutputGuiEvent(lDone);
-        }
     }
 
     // ---------------------------------------------------------------------------------
@@ -293,9 +270,8 @@ namespace BrnGui
 
         const CgsModule::Event* lpEvent;
         s32 liEventSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             if (liEventId == KI_EVENT_MAP_PROMPTS_A || liEventId == KI_EVENT_MAP_PROMPTS_B)
             {
@@ -310,12 +286,24 @@ namespace BrnGui
                     static_cast<const UiVisiblePayload*>(lpEvent);
 
                 // `cmpwi r11, 1` -- an explicit compare against 1, not a zero test.
-                if (lpUiVisibleEvent->muVisible == 1)
+                if (static_cast<s32>(lpUiVisibleEvent->muVisible) == 1)
                 {
-                    PostExitToInGame(mpStateInterface);
+                    CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+                    lSuspensionEvent.meSuspensionType =
+                        CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                    mpStateInterface->OutputGuiEvent(lSuspensionEvent);
+
+                    GuiEventActivateCrashNav lActivateCrashNav;
+                    lActivateCrashNav.muActivate = 1u;
+                    lActivateCrashNav.muParam = 0;
+                    mpStateInterface->OutputGuiEvent(lActivateCrashNav);
+
+                    // ARTIST 0x824DDF00..0x824DDF20 posts the X360 screen-closed command.
+                    mpStateInterface->OutputGuiEvent(CgsGui::GuiEvent<533>());
                     SendStateEvent("GO_BACK");   // CN_MAP_MAIN(5) -> INGAME(4)
                 }
             }
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         // ---- the one-shot player snap (0x824DDEF0..0x824DDF74) -----------------------
@@ -331,17 +319,13 @@ namespace BrnGui
                 // (= 00010203 18191A1B 00010203 00010203) flattens the world (X,Y,Z,W)
                 // to the 2-D map point (X,Z,X,X). Whole-quadword, so all four lanes are
                 // committed -- same expansion as OnlineGameRoomPlayerInfo_wH_00.cpp:476.
-                Vector2 lv2MapLocation;
-                lv2MapLocation.mV.x = lpPlayerInfo->mv3PlayerCarPosition.mV.x;
-                lv2MapLocation.mV.y = lpPlayerInfo->mv3PlayerCarPosition.mV.z;
-                lv2MapLocation.mV.z = lpPlayerInfo->mv3PlayerCarPosition.mV.x;
-                lv2MapLocation.mV.w = lpPlayerInfo->mv3PlayerCarPosition.mV.x;
-                mMainMapComponent.SnapToLocation(lv2MapLocation);
+                Vector2 lv2PlayersPosInWorldSpace = MapTransform::Flatten(lpPlayerInfo->mv3PlayerCarPosition);
+                mMainMapComponent.SnapToLocation(lv2PlayersPosInWorldSpace);
 
                 if (CrashNavMap::PlaceCursorOnPlayer())
                 {
                     // `stwx 1, iconmgr, 0xAA04` -- MapIconManager::meIconSizeMode.
-                    mpIconManager->meIconSizeMode = MapIconManager::E_ICONSIZE_LARGE;
+                    mpIconManager->SetIconSize(MapIconManager::E_ICONSIZE_LARGE);
                     mbFirstUpdate = false;
                 }
             }
@@ -354,15 +338,10 @@ namespace BrnGui
         // one expression because that is literally what the asm does (`stb` x3).
         if (mpGuiCache != 0)
         {
-            const bool lbInEventColouring = mpGuiCache->GetInEventColouringGate();
-            mbIsInEvent = lbInEventColouring;
-
-            const s32 leGameMode = mpGuiCache->GetGameMode();
-            const bool lbExcludedMode =
-                (leGameMode == KI_GAMEMODE_EXCLUDE_A || leGameMode == KI_GAMEMODE_EXCLUDE_B);
-            mbIsInEvent = (!lbExcludedMode) && lbInEventColouring;
-
-            mbIsInEvent = (!mpGuiCache->IsOnlineStartInProgress()) && mbIsInEvent;
+            mbIsInEvent = mpGuiCache->GetInEventColouringGate();
+            mbIsInEvent &= !BrnGameState::GameStateModuleIO::IsShowtimeGameMode(
+                static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(mpGuiCache->GetGameMode()));
+            mbIsInEvent &= !mpGuiCache->IsOnlineStartInProgress();
         }
 
         // ---- the in-event route re-latch (0x824DDFD8..0x824DE024) --------------------
@@ -371,22 +350,20 @@ namespace BrnGui
         // if the block above ran, which required a non-null cache.
         if (mbIsInEvent)
         {
-            const s32 leGameMode = mpGuiCache->GetGameMode();
-            if (leGameMode == KI_GAMEMODE_ROUTE_A ||
-                leGameMode == KI_GAMEMODE_ROUTE_B ||
-                leGameMode == KI_GAMEMODE_ROUTE_C)
+            if (mpGuiCache->GetGameMode() == KI_GAMEMODE_ROUTE_A ||
+                mpGuiCache->GetGameMode() == KI_GAMEMODE_ROUTE_B ||
+                mpGuiCache->GetGameMode() == KI_GAMEMODE_ROUTE_C)
             {
                 // `stbx 1, iconmgr, 0xAA21` / `stwx 0, iconmgr, 0xAA14` /
                 // `stwx <junction>, iconmgr, 0xAA10`.
-                mpIconManager->mbShowingCrashNavRoute = true;
-                mpIconManager->miSelectedCheckpoint   = 0;
+                mpIconManager->SetShowingCrashNavRouteInMenu(true);
+                mpIconManager->SetSelectedCheckpointInMenu(0);
 
                 // `bl sub_824F8AF0` == GuiCache::GetProfileEventDisplayInfo (the +0x18
                 // event-instance matcher); the console then lifts the record's +0x14 word,
                 // which BrnGuiCache.h names muJunctionId off exactly this call pair.
-                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
-                    mpGuiCache->GetEventStartInfoFromEventID(mpGuiCache->GetEventID());
-                mpIconManager->muSelectedJunctionID = lpEventStart->GetJunctionID();
+                mpIconManager->SetSelectedJunctionID(
+                    mpGuiCache->GetEventStartInfoFromEventID(mpGuiCache->GetEventID())->GetJunctionID());
 
                 mpGuiCache->HACK_FindABetterPlaceForMe_SetActiveLandmarksByEventID(
                     mpGuiCache->GetEventID(), KF_ACTIVE_LANDMARKS_T, false);
@@ -406,12 +383,43 @@ namespace BrnGui
     // =================================================================================
     void CrashNavMapMain::HandleCrashNavInputPressed(const CgsModule::Event* lpEvent)
     {
-        // `lwz r11, 4(r4)` -- the header-stripped payload's action sub-id.
-        const s32 liAction =
-            *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(lpEvent) + 4);
+        const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =
+            static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
-        switch (liAction)
+        // ARTIST table 0x824CCB20 maps actions to the cases below.
+        switch (lpControllerEvent->miButtonId)
         {
+        case E_GAMEINPUTACTIONS_GUI_LSHOULDER: // 54 -- tab left across the CrashNav screens
+            SendStateEvent("TOGGLE_LEFT");
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_RSHOULDER: // 55 -- tab right
+            SendStateEvent("TOGGLE_RIGHT");
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_START:     // 45
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:    // 50 -- both exit the map and resume the world
+        {
+            {
+                CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+                lSuspensionEvent.meSuspensionType =
+                    CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                mpStateInterface->OutputGuiEvent(lSuspensionEvent);
+            }
+
+            {
+                GuiEventActivateCrashNav lActivateCrashNav;
+                lActivateCrashNav.muActivate = 1u;
+                lActivateCrashNav.muParam = 0;
+                mpStateInterface->OutputGuiEvent(lActivateCrashNav);
+            }
+
+            // ARTIST 0x824CCBB8..0x824CCBE0 posts the X360 screen-closed command.
+            mpStateInterface->OutputGuiEvent(CgsGui::GuiEvent<533>());
+            SendStateEvent("GO_BACK");
+            break;
+        }
+
         case E_GAMEINPUTACTIONS_GUI_LEFT:      // 43 -- legend previous
             // `lwz r11, 0x38(r31) ; cmpwi 2` -- +56 is meMapState, 2 is E_MAPSTATE_LEGEND.
             if (meMapState == E_MAPSTATE_LEGEND)
@@ -427,16 +435,53 @@ namespace BrnGui
             }
             break;
 
-        case E_GAMEINPUTACTIONS_GUI_START:     // 45
-        case E_GAMEINPUTACTIONS_GUI_CANCEL:    // 50 -- both exit the map and resume the world
-            PostExitToInGame(mpStateInterface);
-            SendStateEvent("GO_BACK");
+        case E_GAMEINPUTACTIONS_GUI_RTRIGGER:  // 57 -- inspect the hovered event icon
+            {
+                // `lwz r11, 0x6094(r31)` (+24724 muHoveredEventID) -> the stack payload
+                // AND `stw r11, 0x609C(r31)` (+24732 muInspectingEventID).
+
+                // Wire id 558, 4-byte payload, posted on BOTH the view-state (41) and the
+                // internal-state (42) channels from the same stack word.
+                GuiEventSetInspectedEventIcon lInspectedIconEvent;
+                lInspectedIconEvent.muInspectedEventID = muHoveredEventID;
+                muInspectingEventID = lInspectedIconEvent.muInspectedEventID;
+                mpStateInterface->OutputViewState<GuiEventSetInspectedEventIcon>(lInspectedIconEvent);
+                mpStateInterface->OutputInternalState<GuiEventSetInspectedEventIcon>(lInspectedIconEvent);
+
+                meCursorMode = E_CURSORMODE_INSPECTING_ICONS;   // `li r11, 2 ; stw 0x5F50`
+            }
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_LTRIGGER:  // 56 -- hold to zoom the map out
+            if (mpGuiCache != 0)
+            {
+                // `lbz r11, 0x4B49(cache)` -- the cache high-definition byte. SET picks
+                // the 9000 pull-back, CLEAR the 12000 one.
+                if (mpGuiCache->IsHighDefinition())
+                    mMainMapComponent.SetZoom(MainMapComponent::E_ZOOMFACTOR_CUSTOM, KF_ZOOMEDOUT_LEVEL, false);
+                else
+                    mMainMapComponent.SetZoom(MainMapComponent::E_ZOOMFACTOR_CUSTOM, KF_SD_ZOOMEDOUT_LEVEL, false);
+
+                // `lvx128 v0, &KV2_ZOOMEDOUT_WORLDCENTREPOINT ; stvx128 v0, r31, 0x6B0` -- 0x6B0 == 1712 ==
+                // mMainMapComponent(+96) + mv2DesiredCentre(+1616), i.e. the inlined
+                // MainMapComponent::SetDesiredWorldCentre; the global (.bss 0x82FB4C20) holds
+                // {-460, -915} from its CRT initialiser 0x82C54CE0.
+                mMainMapComponent.SetDesiredWorldCentre(KV2_ZOOMEDOUT_WORLDCENTREPOINT);
+
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MAP_ZOOM_IN, "",
+                                 KPC_SOUND_MAP_ZOOM, "");
+                mpStateInterface->OutputGuiEvent<GuiAudioTriggerEvent>(lAudioTrigger);
+
+                // `li r11, 3 ; stw r11, 0x5F50(r31)` -- +24400 meCursorMode.
+                meCursorMode = E_CURSORMODE_ZOOMEDOUT;
+            }
             break;
 
         case E_GAMEINPUTACTIONS_GUI_SELECT:    // 49 -- flip the road panel between the score modes
             // `clrlwi r11, r3, 24 ; cmplwi 1` -- an explicit compare against 1 on the
             // returned byte, not a truthiness test.
-            if (mCrashNavPanel.ToggleRoadPanelScores())
+            if (mCrashNavPanel.ToggleRoadPanelScores() == true)
             {
                 CrashNavMap::UpdateButtonPrompts();
             }
@@ -460,66 +505,10 @@ namespace BrnGui
                 // X360 instantiation @0x82493D38 emits { 16, 120, 12, name[16] } ch40, 28
                 // bytes. The committed PC type bakes those three header words into its
                 // GuiEvent<120> base, so filling its mPlayerName reproduces the record.
-                GuiEventScoreboardRequestGamercardEvent lRequest;
-                lRequest.mPlayerName.Construct(mCrashNavPanel.GetRoadRuleFriendSelectedName());
-                // lRequest already contains {16,120,12}+name[16]; post it on the original channel 40.
-                mpStateInterface->OutputGuiEvent(lRequest);
-            }
-            break;
-
-        case E_GAMEINPUTACTIONS_GUI_LSHOULDER: // 54 -- tab left across the CrashNav screens
-            SendStateEvent("TOGGLE_LEFT");
-            break;
-
-        case E_GAMEINPUTACTIONS_GUI_RSHOULDER: // 55 -- tab right
-            SendStateEvent("TOGGLE_RIGHT");
-            break;
-
-        case E_GAMEINPUTACTIONS_GUI_LTRIGGER:  // 56 -- hold to zoom the map out
-            if (mpGuiCache != 0)
-            {
-                // `lbz r11, 0x4B49(cache)` -- the cache high-definition byte. SET picks
-                // the 9000 pull-back, CLEAR the 12000 one.
-                const f32 lfCustomZoom = mpGuiCache->IsHighDefinition()
-                                             ? KF_ZOOMEDOUT_LEVEL
-                                             : KF_SD_ZOOMEDOUT_LEVEL;
-
-                // `li r4, 3 ; li r6, 0` -- custom factor, do NOT apply immediately (the
-                // map animates to it).
-                mMainMapComponent.SetZoom(MainMapComponent::E_ZOOMFACTOR_CUSTOM,
-                                          lfCustomZoom, false);
-
-                // `lvx128 v0, &KV2_ZOOMEDOUT_WORLDCENTREPOINT ; stvx128 v0, r31, 0x6B0` -- 0x6B0 == 1712 ==
-                // mMainMapComponent(+96) + mv2DesiredCentre(+1616), i.e. the inlined
-                // MainMapComponent::SetDesiredWorldCentre; the global (.bss 0x82FB4C20) holds
-                // {-460, -915} from its CRT initialiser 0x82C54CE0.
-                mMainMapComponent.SetDesiredWorldCentre(KV2_ZOOMEDOUT_WORLDCENTREPOINT);
-
-                GuiAudioTriggerEvent lAudio;
-                lAudio.Construct(KI_AUDIO_ACTION_MAP_ZOOM_IN, "",
-                                 KPC_SOUND_MAP_ZOOM, "");
-                mpStateInterface->OutputGuiEvent<GuiAudioTriggerEvent>(lAudio);
-
-                // `li r11, 3 ; stw r11, 0x5F50(r31)` -- +24400 meCursorMode.
-                meCursorMode = E_CURSORMODE_ZOOMEDOUT;
-            }
-            break;
-
-        case E_GAMEINPUTACTIONS_GUI_RTRIGGER:  // 57 -- inspect the hovered event icon
-            {
-                // `lwz r11, 0x6094(r31)` (+24724 muHoveredEventID) -> the stack payload
-                // AND `stw r11, 0x609C(r31)` (+24732 muInspectingEventID).
-                const u32 luEventId = muHoveredEventID;
-                muInspectingEventID = luEventId;
-
-                // Wire id 558, 4-byte payload, posted on BOTH the view-state (41) and the
-                // internal-state (42) channels from the same stack word.
-                GuiEventSetInspectedEventIcon lInspectedIconEvent;
-                lInspectedIconEvent.muInspectedEventID = luEventId;
-                mpStateInterface->OutputViewState<GuiEventSetInspectedEventIcon>(lInspectedIconEvent);
-                mpStateInterface->OutputInternalState<GuiEventSetInspectedEventIcon>(lInspectedIconEvent);
-
-                meCursorMode = E_CURSORMODE_INSPECTING_ICONS;   // `li r11, 2 ; stw 0x5F50`
+                GuiEventScoreboardRequestGamercardEvent lRequestGamerCard;
+                lRequestGamerCard.mPlayerName.Construct(mCrashNavPanel.GetRoadRuleFriendSelectedName());
+                // lRequestGamerCard already contains {16,120,12}+name[16]; post it on the original channel 40.
+                mpStateInterface->OutputGuiEvent(lRequestGamerCard);
             }
             break;
 

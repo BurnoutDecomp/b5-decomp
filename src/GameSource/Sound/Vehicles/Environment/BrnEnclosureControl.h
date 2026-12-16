@@ -61,8 +61,9 @@ struct EntityTriggerInfo
 
     bool IsTypeActive(BrnTrigger::GenericRegion::Type aeType) const
     {
-        return ((muActiveTriggers >>
-                 (static_cast<s32>(aeType) - BrnTrigger::KI_FIRST_SOUND_ENCLOSURE)) & 1u) != 0;
+        // ARTIST 0x826BA7C4..0x826BA818 tests the region's bit in the trigger mask.
+        return (muActiveTriggers &
+                (1u << (static_cast<s32>(aeType) - BrnTrigger::KI_FIRST_SOUND_ENCLOSURE))) != 0;
     }
 
     u32 muActiveTriggers;

@@ -13,7 +13,7 @@ struct SpeedResponder
         lfRatio = static_cast<f32>(__fsel(-lfRatio, 0.0f, lfRatio));
         mfSpeedRatio = static_cast<f32>(__fsel(1.0f - lfRatio, lfRatio, 1.0f));
     }
-    f32 GetSpeedRatio() { return mfSpeedRatio; }
+    f32 GetSpeedRatio() const { return mfSpeedRatio; }
 private:
     f32 mfSpeedRatio;
 };

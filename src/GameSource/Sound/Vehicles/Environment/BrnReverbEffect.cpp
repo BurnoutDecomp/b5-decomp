@@ -165,30 +165,22 @@ AttribSys::Enums::eReverbTypes::eReverbTypes ReverbEffect::GetActiveReverb() con
     using namespace AttribSys::Enums::eReverbTypes;
     using BrnTrigger::GenericRegion;
 
-    const AttribSys::Enums::eImpactTime::eImpactTime leImpactTime =
-        static_cast<const BrnSound::Module::SoundLogicModule*>(mpLogicModule)
-            ->GetFrameInformation().meImpactTime.GetCurrent();
-    if (leImpactTime == AttribSys::Enums::eImpactTime::VSlow)
+    const BrnSound::Logic::FrameInformation& lFrame = GetBrnLogicModule()->GetFrameInformation();
+    if (lFrame.meImpactTime.GetCurrent() == AttribSys::Enums::eImpactTime::VSlow)
         return ReverbTypeSuperSloMo;
-    if (leImpactTime != AttribSys::Enums::eImpactTime::False)
+    if (lFrame.IsImpactTime())
         return ReverbTypeImpactTime;
 
-    const EntityTriggerInfo& lrTriggers =
+    const EntityTriggerInfo& lTriggers =
         mpEnclosureControl->GetTriggerInfo(E_TRIGGER_POSITION_AT_ENTITY);
-    eReverbTypes leReverb = ReverbTypeNone;
-    if (lrTriggers.IsTypeActive(GenericRegion::E_TYPE_TUNNEL))
-        leReverb = ReverbTypeTunnel;
-    if (lrTriggers.IsTypeActive(GenericRegion::E_TYPE_OVERPASS))
-        leReverb = ReverbTypeOverpass;
-    if (lrTriggers.IsTypeActive(GenericRegion::E_TYPE_BRIDGE))
-        leReverb = ReverbTypeBridge;
-    if (lrTriggers.IsTypeActive(GenericRegion::E_TYPE_WAREHOUSE))
-        leReverb = ReverbTypeWarehouse;
-    if (lrTriggers.IsTypeActive(GenericRegion::E_TYPE_LARGE_OVERHEAD_OBJECT))
-        leReverb = ReverbTypeLargeOverheadObject;
-    if (lrTriggers.IsTypeActive(GenericRegion::E_TYPE_NARROW_ALLEY))
-        leReverb = ReverbTypeNarrowAlley;
-    return leReverb;
+    eReverbTypes leResult = ReverbTypeNone;
+    for (s32 liTypeIndex = GenericRegion::E_TYPE_TUNNEL;
+         liTypeIndex <= GenericRegion::E_TYPE_NARROW_ALLEY; ++liTypeIndex)
+    {
+        if (lTriggers.IsTypeActive(static_cast<GenericRegion::Type>(liTypeIndex)))
+            leResult = static_cast<eReverbTypes>(ReverbTypeTunnel + liTypeIndex - GenericRegion::E_TYPE_TUNNEL);
+    }
+    return leResult;
 }
 
 // Initial values at 82F2CE20/82F2CE1C and 82FFB8C9; original debug variables.

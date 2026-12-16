@@ -105,46 +105,46 @@ BrnSound::Logic::ResourceRegistrar& SoundWorldScene::GetResourceRegistrar()
 // posts a unit's load once (WorldEntityModule::OnWorldGraphicsLoadComplete @0x822D7828). Measured
 // with that spew over the junction-480886 pursuit (FX-EMITTER 2026-09-24): 159 load / 134 unload
 // events per scene, no unit ever loaded twice, peak 25 of 32 zones.
-// [PC] The room test after the assert is an overflow guard only: past a failed assert the console
-// appends beyond the 32-entry table (over miNumZonesInUse), which here would corrupt the scene.
 void SoundWorldScene::HandleWorldZoneLoad(u16 lu16Zone)
 {
-    if (SpewStaticMapInfo())
-        *CgsDev::Log::gpDebugPrint << "[Static map] 1: Load unit\t" << static_cast<s32>(lu16Zone) << "\n";
+    if (KB_SPEW_STATIC_MAP_INFO)
+    {
+        if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
+            *CgsDev::Log::gpDebugPrint << "[Static map] 1: Load unit\t" << static_cast<s32>(lu16Zone) << "\n";
+    }
 
     CGS_ASSERT_AT(miNumZonesInUse < KI_MAX_WORLD_ZONES_LOADED,
                "miNumZonesInUse < KI_MAX_WORLD_ZONES_LOADED", CGS_ARTIST_FILE, 346);
-    if (miNumZonesInUse < KI_MAX_WORLD_ZONES_LOADED)
-        maSoundMapZones[miNumZonesInUse++].Construct(lu16Zone);
+    maSoundMapZones[miNumZonesInUse].Construct(lu16Zone);
+    ++miNumZonesInUse;
 }
 
 // ARTIST @0x826BAB10 (spew "[Static map] 4: Unload unit" under KB_SPEW_STATIC_MAP_INFO first).
+static const s32 KI_INVALID_ZONE_INDEX = -1; // ARTIST 0x826BAB7C, assert at line 384.
+
 void SoundWorldScene::HandleWorldZoneUnload(u16 lu16Zone)
 {
-    if (SpewStaticMapInfo())
-        *CgsDev::Log::gpDebugPrint << "[Static map] 4: Unload unit\t" << static_cast<s32>(lu16Zone) << "\n";
-
-    s32 liFound = -1;
-    for (s32 liZone = 0; liZone < miNumZonesInUse; ++liZone)
+    if (KB_SPEW_STATIC_MAP_INFO)
     {
-        if (maSoundMapZones[liZone].GetZone() == lu16Zone)
-        {
-            liFound = liZone;
-            break;
-        }
+        if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
+            *CgsDev::Log::gpDebugPrint << "[Static map] 4: Unload unit\t" << static_cast<s32>(lu16Zone) << "\n";
     }
-    CGS_ASSERT(liFound >= 0, "SoundWorldScene : unload for an unknown zone");
-    if (liFound < 0)
-        return;
-    StaticSoundMapZone& lrZone = maSoundMapZones[liFound];
-    if (lrZone.IsPrepared() ||
-        (mbAcquireInProgress && mu16AcquiringZone == lu16Zone))
+
+    s32 liFoundIndex = KI_INVALID_ZONE_INDEX;
+    for (s32 liIndex = 0; liFoundIndex == KI_INVALID_ZONE_INDEX && liIndex < miNumZonesInUse; ++liIndex)
+    {
+        if (maSoundMapZones[liIndex].GetZone() == lu16Zone)
+            liFoundIndex = liIndex;
+    }
+    CGS_ASSERT_AT(liFoundIndex != KI_INVALID_ZONE_INDEX, "liFoundIndex != KI_INVALID_ZONE_INDEX", CGS_ARTIST_FILE, 384);
+    if (maSoundMapZones[liFoundIndex].IsPrepared() ||
+        mu16AcquiringZone == maSoundMapZones[liFoundIndex].GetZone())
     {
         char lacResourceName[32];
-        CgsCore::SPrintf(lacResourceName, sizeof(lacResourceName), "TRK_UNIT%u%s",
-                      static_cast<unsigned>(lrZone.GetZone()), mpcResourceExt);
+        CgsCore::SPrintf(lacResourceName, sizeof(lacResourceName), "TRK_UNIT%d%s",
+                        static_cast<s32>(maSoundMapZones[liFoundIndex].GetZone()), mpcResourceExt);
         GetResourceRegistrar().RemoveRefsToResource(this, lacResourceName);
-        if (mbAcquireInProgress && mu16AcquiringZone == lu16Zone)
+        if (mu16AcquiringZone == maSoundMapZones[liFoundIndex].GetZone())
         {
             // ARTIST 0x826BAC54–0x826BAC5C cancels the outstanding acquisition.
             mbAcquireInProgress = false;
@@ -152,8 +152,8 @@ void SoundWorldScene::HandleWorldZoneUnload(u16 lu16Zone)
         }
     }
     --miNumZonesInUse;
-    for (s32 liZone = liFound; liZone < miNumZonesInUse; ++liZone)
-        maSoundMapZones[liZone] = maSoundMapZones[liZone + 1];
+    for (s32 liIndex = liFoundIndex; liIndex < miNumZonesInUse; ++liIndex)
+        maSoundMapZones[liIndex] = maSoundMapZones[liIndex + 1];
     maSoundMapZones[miNumZonesInUse].Construct(0);
 }
 
@@ -228,27 +228,30 @@ void SoundWorldScene::Update()
 // ARTIST @0x826BA9C8 (spew "[Static map] 3: Resource for unit" under KB_SPEW_STATIC_MAP_INFO first).
 void SoundWorldScene::ResourcesAreReady()
 {
-    if (SpewStaticMapInfo())
-        *CgsDev::Log::gpDebugPrint << "[Static map] 3: Resource for unit\t"
-                                   << static_cast<s32>(mu16AcquiringZone) << "\n";
+    if (KB_SPEW_STATIC_MAP_INFO)
+    {
+        if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
+            *CgsDev::Log::gpDebugPrint << "[Static map] 3: Resource for unit\t"
+                                      << static_cast<s32>(mu16AcquiringZone) << "\n";
+    }
 
     bool lbFound = false;
-    char lacResourceName[32];
-    CgsCore::SPrintf(lacResourceName, sizeof(lacResourceName), "TRK_UNIT%u%s",
-                  static_cast<unsigned>(mu16AcquiringZone), mpcResourceExt);
-    CgsResource::ResourceHandle* lpHandle =
-        GetResourceRegistrar().GetResource(0, lacResourceName);
-    for (s32 liZone = 0; liZone < miNumZonesInUse; ++liZone)
+    s32 liIndex = 0;
+    do
     {
-        if (maSoundMapZones[liZone].GetZone() == mu16AcquiringZone)
-        {
-            CGS_ASSERT(lpHandle != 0, "lpHandle");
-            if (lpHandle)
-                maSoundMapZones[liZone].Prepare(*lpHandle);
-            lbFound = true;
+        if (liIndex >= miNumZonesInUse)
             break;
+        if (mu16AcquiringZone == maSoundMapZones[liIndex].GetZone())
+        {
+            char lacResourceName[32];
+            CgsCore::SPrintf(lacResourceName, sizeof(lacResourceName), "TRK_UNIT%d%s",
+                            static_cast<s32>(mu16AcquiringZone), mpcResourceExt);
+            const CgsResource::ResourceHandle lResourceHandle = GetAsset(0, lacResourceName);
+            maSoundMapZones[liIndex].Prepare(lResourceHandle);
+            lbFound = true;
         }
-    }
+        ++liIndex;
+    } while (!lbFound);
     CGS_ASSERT_AT(lbFound, "Mis-matched track streamer messages.", CGS_ARTIST_FILE, 321);
     // ARTIST 0x826BAAF4–0x826BAAFC clears the completed acquisition.
     mbAcquireInProgress = false;

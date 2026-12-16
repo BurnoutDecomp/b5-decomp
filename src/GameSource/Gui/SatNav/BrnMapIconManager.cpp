@@ -1029,38 +1029,29 @@ s32 MapIconManager::GetSatNavIconStateForRival(const GuiEventUpdateSatNav::SatNa
 MapIconBrnBase::IconState MapIconManager::GetCrashNavIconStateForRival(
     GuiEventUpdateSatNav::SatNavIconInfo* lpIcon)
 {
-    const s8 liType = lpIcon->GetIconTypeByte();
-    CGS_ASSERT(liType == SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL ||
-               liType == SatNavIconInfo::E_SATNAVICON_RIVAL,
-               "Unexpected sat nav icon type: ");   // ARTIST cpp2414
-    if (liType != SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL)
-        return MapIconBrnBase::E_ICONSTATE_RIVAL;
-
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2419);   // cpp2419
-    const EActiveRaceCarIndex leCar =
-        static_cast<EActiveRaceCarIndex>(lpIcon->GetActiveRaceCarIndex());
-    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayer = 0;
-    for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
+    // ARTIST 0x824F4698-0x824F474C calls the checked icon accessor for each use.
+    CGS_ASSERT_STREAM_AT(lpIcon->GetIconType() == SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL ||
+                         lpIcon->GetIconType() == SatNavIconInfo::E_SATNAVICON_RIVAL,
+                         "Unexpected sat nav icon type: " << lpIcon->GetIconType() << "\n", CGS_ARTIST_FILE, 2414);
+    if (lpIcon->GetIconType() == SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL)
     {
-        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* const lpCandidate = mpGuiCache->GetOnlinePlayerInfoByIndex(liPlayer);
-        if (lpCandidate->meActiveRaceCarIndex == leCar)
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2419);   // cpp2419
+        const EActiveRaceCarIndex leCar =
+            static_cast<EActiveRaceCarIndex>(lpIcon->GetActiveRaceCarIndex());
+        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerData = mpGuiCache->GetOnlinePlayerInfo(leCar);
+        if (lpPlayerData == 0 || !lpPlayerData->mbIsInLocalGameWorld)
+            return MapIconBrnBase::E_ICONSTATE_INVISIBLE;
+        if (mpGuiCache->GetCurrentOnlinePlayerTeam(leCar) == 2)
+            return MapIconBrnBase::E_ICONSTATE_RIVAL_BLUE;
+        if (mpGuiCache->GetCurrentOnlinePlayerTeam(leCar) == 1)
+            return MapIconBrnBase::E_ICONSTATE_RIVAL_RED;
+        if (!lpPlayerData->mbMarkedMan)
         {
-            lpPlayer = lpCandidate;
-            break;
+            const s32 liMode = mpGuiCache->GetGameMode();
+            if (liMode == 10 || liMode == 15)
+                return static_cast<MapIconBrnBase::IconState>(
+                    KAE_LOBBY_COLOUR_TO_RIVAL_ICON[mpGuiCache->GetOnlinePlayerColourFromARCI(leCar)]);
         }
-    }
-    if (lpPlayer == 0 || !lpPlayer->mbIsInLocalGameWorld)
-        return MapIconBrnBase::E_ICONSTATE_INVISIBLE;
-    if (mpGuiCache->GetCurrentOnlinePlayerTeam(leCar) == 2)
-        return MapIconBrnBase::E_ICONSTATE_RIVAL_BLUE;
-    if (mpGuiCache->GetCurrentOnlinePlayerTeam(leCar) == 1)
-        return MapIconBrnBase::E_ICONSTATE_RIVAL_RED;
-    if (!lpPlayer->mbMarkedMan)
-    {
-        const s32 liMode = mpGuiCache->GetGameMode();
-        if (liMode == 10 || liMode == 15)
-            return static_cast<MapIconBrnBase::IconState>(
-                KAE_LOBBY_COLOUR_TO_RIVAL_ICON[mpGuiCache->GetOnlinePlayerColourFromARCI(leCar)]);
     }
     return MapIconBrnBase::E_ICONSTATE_RIVAL;
 }

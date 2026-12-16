@@ -9,14 +9,9 @@
 // ============================================================================
 // GameSource/Replays/Serialisers/BrnReplayDirectorSerialiser.h
 //
-// BrnReplays::DirectorSerialiser -- the replay serialiser channel for the
-// director: its 384-byte static buffer IS a BrnDirector::Camera::Camera (the
-// replay camera image; Write constructs it in place once, then each frame the
-// whole camera is appended to the record stream while RECORDING and restored
-// from the playback stream while PLAYING). Reconstructed from
-// BURNOUT_X360_ARTIST.XEX; the asserts name the original files
-// (BrnReplayDirectorSerialiser.h:107/:108 -- GetStaticLayout is header-inline
-// -- and BrnReplayDirectorSerialiser.cpp:38/:69).
+// The replay channel carries a 0x180-byte DirectorSerialiserFrame. The camera
+// occupies its first 0x160 bytes. ARTIST 0x822754C0..0x82275518 writes the car
+// key and responders after the camera, and Read and Write transfer the full frame.
 //
 // Bodied by this TU (3 ledger functions, class:BrnReplays::DirectorSerialiser):
 //   GetStaticLayout @0x821F5C58 (inline here; the X360 exports one copy)
@@ -25,31 +20,27 @@
 // set and not declared.
 // ============================================================================
 
-namespace BrnDirector { class DirectorModule; namespace Camera { struct Camera; } }
+namespace BrnDirector { class DirectorModule; struct DirectorSerialiserFrame; }
 
 namespace BrnReplays
 {
     class DirectorSerialiser : public BaseSerialiser
     {
     public:
-        // The X360 static-layout byte size (0x180 == the X360 sizeof of the
-        // Camera::Camera image the buffer holds). FLAG: the literal is the
-        // SERIALISED size (the asm's li r5,0x180 + the :107 bound); the 64-bit
-        // host sizeof(Camera::Camera) may drift from it -- the replay stream
-        // format is pinned by this constant, not by the host sizeof.
+        // ARTIST 0x82650340 and 0x82650438 transfer the entire static frame.
         static const s32 KI_STATIC_LAYOUT_SIZE = 384;
 
         // @0x821F5C58 (this TU; header-inline in the original, h:107/:108). The
-        // serialiser's static buffer viewed as the replay camera, behind the two
+        // serialiser's static buffer viewed as the replay frame, behind the two
         // inline tripwires (the :107 text is streamed through a stack StrStream
         // into the assert message buffer on the X360; folded static here).
-        BrnDirector::Camera::Camera* GetStaticLayout()
+        BrnDirector::DirectorSerialiserFrame* GetStaticLayout()
         {
             CGS_ASSERT_STREAM_AT(GetStaticBufferSize() >= KI_STATIC_LAYOUT_SIZE,
                        "Static buffer size is too small\n",
                        "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayDirectorSerialiser.h", 107);   // :107 (non-gating; streamed, 0x821F5CDC)
             CGS_ASSERT_AT(GetStaticBuffer() != 0, "GetStaticBuffer()", "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayDirectorSerialiser.h", 108);         // :108 (non-gating)
-            return static_cast<BrnDirector::Camera::Camera*>(GetStaticBuffer());
+            return static_cast<BrnDirector::DirectorSerialiserFrame*>(GetStaticBuffer());
         }
 
         // @0x82650340 (this TU, cpp:38) -- the per-frame stream step: while

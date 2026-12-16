@@ -1286,48 +1286,39 @@ namespace Deformation
     // 0x825DF6F8..0x825DF810 with ppcdis.py -- absent-from-JSON is not absent-from-image. The PS3
     // twin @0x6C90C0 names everything: (leDeformationType, VecFloat lvfInitialDamage,
     // Vector3Plus& lv3pCompressionScale_Scratch, Vector3& lvPosLimits, Vector3& lvNegLimits) --
-    // the frozen header's lvfTime/lrScales/lrLimitA/lrLimitB param names are KEPT; the roles are
-    // the PS3 names in order.
-    //
-    //   * ratio select by reset type (both consoles: 0 -> EVENT, 1 -> CAR_SELECT, else DEFAULT;
-    //     the three KV3P_* dynamic-init vectors recovered above);
-    //   * lrScales = ratio * initialDamage on ALL FOUR lanes (the two vperm<0,1,2,7> passes are
-    //     just the xyz/w lane assembly of that one product);
-    //   * assert the vehicle physics is attached (BrnDeformableObject.cpp:402, fire-and-continue);
-    //   * limits from the live attribs' drive-time deform band, A = mpAttribs->mBaseAttribs
-    //     .mDrivetimeDeformLimits (vehicle+0x720 -> attribs+0x40; the AttribSys names say exactly
-    //     what the lanes are: x = DriveTimeDeformLimitX, y = NegY, z = PosZ, w = NegZ):
-    //       lvPosLimits = ( A.x, 0,   A.z, A.x)     (vperm<0,5,0,0> + <0,1,6,3> over splats)
-    //       lvNegLimits = (-A.x, -A.y, -A.w, -A.x)  (the vxor sign-mask pass, same perms)
-    //     i.e. symmetric lateral band, no upward crush, PosZ forward / NegZ backward. The trailing
-    //     w lanes are exactly what the console perms leave there.
-    // =================================================================================================
-    void DeformableObject::GetInitialCompressionScalesAndLimits(DeformationResetType leResetType,
-                                                                VecFloat lvfTime, Vector3Plus& lrScales,
-                                                                Vector3& lrLimitA, Vector3& lrLimitB)
+    // ARTIST 0x825DF710 compares the reset type as unsigned with 1:
+    // zero uses the event ratio, one uses car select, other values use the default ratio.
+    // The limit lanes at attribs +0x40 are X, negative Y, positive Z and negative Z.
+    void DeformableObject::GetInitialCompressionScalesAndLimits(DeformationResetType leDeformationType,
+                                                                const VecFloat lvfInitialDamage,
+                                                                Vector3Plus& lv3pCompressionScale_Scratch,
+                                                                Vector3& lvPosLimits, Vector3& lvNegLimits)
     {
-        const Vector3Plus& lrRatio =
-            (static_cast<s32>(leResetType) == 0) ? KV3P_EVENT_COMPRESSION_SCRATCH_RATIO :
-            (static_cast<s32>(leResetType) == 1) ? KV3P_CAR_SELECT_COMPRESSION_SCRATCH_RATIO :
-                                                   KV3P_DEFAULT_COMPRESSION_SCRATCH_RATIO;
-        __vector4 vScales = __vmulfp(lrRatio.mV, lvfTime.mV);
-        const __vector4 vScratch = __vmulfp(__vspltw(lrRatio.mV, 3), lvfTime.mV);
-        lrScales.mV = __vrlimi(vScales, vScratch, 1, 0);
+        Vector3Plus lRatio;
+        switch (static_cast<u32>(leDeformationType))
+        {
+            case 0: // E_DEFORMATION_RESET_TYPE_EVENT in DecFIGS.
+                lRatio = KV3P_EVENT_COMPRESSION_SCRATCH_RATIO;
+                break;
+            case 1:
+                lRatio = KV3P_CAR_SELECT_COMPRESSION_SCRATCH_RATIO;
+                break;
+            default:
+                lRatio = KV3P_DEFAULT_COMPRESSION_SCRATCH_RATIO;
+                break;
+        }
+        lv3pCompressionScale_Scratch.SetVector3(lRatio.GetVector3() * lvfInitialDamage);
+        lv3pCompressionScale_Scratch.SetPlus(lRatio.GetPlus() * lvfInitialDamage);
 
-        BrnPhysics::Vehicle::VehiclePhysics* lpVehicle = mVehicleBody.GetVehiclePhysics();
-        CGS_ASSERT_AT(lpVehicle != 0, "mVehicleBody.GetVehiclePhysics() != NULL", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 402);
-        const __vector4 vAttribs = lpVehicle->GetAttribs()->mBaseAttribs.mDrivetimeDeformLimits.mV;
-        const __vector4 vZero = __vspltisw(0);
-        const __vector4 vOnes = __vspltisw(-1);
-        const __vector4 vSign = __vslw(vOnes, vOnes);
-        CGS_ALIGN(16) static const u32 kauPermute[4] = { 0x00010203u, 0x14151617u, 0x00010203u, 0x00010203u };
-        const __vector4 vPermute = __lvx(kauPermute, 0);
-        const __vector4 vX = __vspltw(vAttribs, 0);
-        const __vector4 vY = __vspltw(vAttribs, 1);
-        const __vector4 vZ = __vspltw(vAttribs, 2);
-        const __vector4 vW = __vspltw(vAttribs, 3);
-        lrLimitA.mV = __vrlimi(__vperm(vX, vZero, vPermute), vZ, 2, 0);
-        lrLimitB.mV = __vrlimi(__vperm(__vxor(vX, vSign), __vxor(vY, vSign), vPermute), __vxor(vW, vSign), 2, 0);
+        CGS_ASSERT_AT(mVehicleBody.GetVehiclePhysics() != NULL, "mVehicleBody.GetVehiclePhysics() != NULL", CGS_ARTIST_BRNDEFORMABLEOBJECT_LIFECYCLE_FILE, 402);
+        const Vehicle::VehicleAttribs::VehicleBaseAttribs* lpBaseAttribs =
+            &mVehicleBody.GetVehiclePhysics()->GetAttribs()->mBaseAttribs;
+        const VecFloat lvfDriveTimeDeformLimitX = lpBaseAttribs->mDrivetimeDeformLimits.GetX();
+        const VecFloat lvfDriveTimeDeformLimitNegY = lpBaseAttribs->mDrivetimeDeformLimits.GetY();
+        const VecFloat lvfDriveTimeDeformLimitPosZ = lpBaseAttribs->mDrivetimeDeformLimits.GetZ();
+        const VecFloat lvfDriveTimeDeformLimitNegZ = lpBaseAttribs->mDrivetimeDeformLimits.GetW();
+        lvPosLimits.Set(lvfDriveTimeDeformLimitX, rw::math::vpu::GetVecFloat_Zero(), lvfDriveTimeDeformLimitPosZ);
+        lvNegLimits.Set(-lvfDriveTimeDeformLimitX, -lvfDriveTimeDeformLimitNegY, -lvfDriveTimeDeformLimitNegZ);
     }
 
     // =================================================================================================

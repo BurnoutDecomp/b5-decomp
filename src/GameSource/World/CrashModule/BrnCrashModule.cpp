@@ -181,17 +181,15 @@ namespace BrnWorld
     // active-race-car slot; KU_INVALID_CRASH (-1) when none matches. The GetItem accessor asserts
     // the array was constructed; the per-element read asserts the embedded entity index is a valid
     // active-race-car slot (< E_ACTIVE_RACE_CAR_INDEX_COUNT == 8).
-    u32 CrashModule::FindCrashForRaceCar(EActiveRaceCarIndex leActiveRaceCarIndex) const
+    u32 CrashModule::FindCrashForRaceCar(EActiveRaceCarIndex leRaceCar) const
     {
-        const u32 luCount = mRaceCarCrashes.GetLength();
-        for (u32 luCrash = 0; luCrash < luCount; ++luCrash)
+        for (u32 luRaceCarCrash = 0; luRaceCarCrash < mRaceCarCrashes.GetLength(); ++luRaceCarCrash)
         {
             // The X360 inlines RaceCarCrash::GetOwner here: read the crashing-race-car volume
             // instance entity index and assert it is a valid active-race-car slot (< 8).
-            const RaceCarCrash& lrCrash = mRaceCarCrashes.GetItem(luCrash);
-            if (lrCrash.GetOwner() == static_cast<s32>(leActiveRaceCarIndex))
+            if (mRaceCarCrashes.GetItem(luRaceCarCrash).GetOwner() == static_cast<s32>(leRaceCar))
             {
-                return luCrash;
+                return luRaceCarCrash;
             }
         }
 
@@ -970,7 +968,7 @@ void CrashModule::ResetCrashedNetworkRaceCars( const CrashIO::InputBuffer_PreSce
             continue;
         }
 
-        CGS_ASSERT_AT( lpNetworkDriver->miVehicleID < 8, "Index is out of range (max bits: 8)" , CGS_ARTIST_CGSFASTBITARRAY_H_FILE, 396);
+        // IsBitSet supplies the streamed CgsFastBitArray.h:396 diagnostic at ARTIST 0x827CE88C.
         if( !mCrashingRaceCars.IsBitSet( static_cast<u32>( lpNetworkDriver->miVehicleID ) ) )
         {
             continue;

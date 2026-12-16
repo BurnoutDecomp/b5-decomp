@@ -85,14 +85,8 @@ public:
 
     // ---- staged Prepare / per-frame Update spine (RECONSTRUCTED, director wave) -----
     //
-    // The five entry points below are now BODIED (DirectorModule/BrnDirectorModule.cpp).
-    // The earlier "BrnDirector::WorldMap has no homed type at all" note is SUPERSEDED:
-    // WorldMap has a real home (Utils/BrnDirectorWorldMap.h/.cpp) and its LoadData
-    // @0x8225F5A0 landed with this wave, as did BrnDirector::InertiaController::Update
-    // @0x8221ECD0. What is still gated inside them is the REPLAY leg only
-    // (BrnReplays::DirectorSerialiser and ReplayDirector::Update / ::PreSceneQueryUpdate
-    // remain un-homed). Every gate is QUIET (never a trap on a per-frame path) and carries
-    // its X360 address plus a DELETE-when note in the .cpp.
+    // The director and replay serialiser share a typed 384-byte replay frame.
+    // The live camera and playback camera feed the same graphics output.
     //
     // ARGUMENT SHAPE. The IO buffers arrive as separate parameters, exactly as the X360
     // module framework passes them; each entry point then bundles four of them (plus the
@@ -116,7 +110,7 @@ public:
                             BrnUpdateSet lUpdateSet);
 
     // X360 0x82275300. The per-frame Update spine: drain the scene-query results, run
-    // MainDirector::Update (live leg) or ReplayDirector::Update (replay leg -- GATED), copy
+    // MainDirector::Update (live leg) or ReplayDirector::Update (replay leg), copy
     // the produced graphics camera into the module's own, then the replay-serialiser
     // bookkeeping + serialiser registration. BODIED.
     void Update(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack,

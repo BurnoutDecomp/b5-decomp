@@ -115,22 +115,6 @@ namespace BrnGui
 
 
 
-        void OutputRaceResultAudio(CgsGui::StateInterface* lpInterface)
-        {
-            GuiAudioTriggerEvent lEvent;
-            lEvent.Construct(0, "", "RaceResult", "");
-            // The existing PC event owns a header; ARTIST emits its 100-byte body as457.
-            struct AudioWire
-            {
-                s32 miSize, miType, miOffset;
-                GuiAudioTriggerWirePayload457 mPayload;
-            } lWire = { 100, 457, 12, {} };
-            CGS_STATIC_ASSERT((sizeof(AudioWire) == 112), "ARTIST457 wrapper");
-            std::memcpy(&lWire.mPayload, lEvent.macComponent, sizeof(lWire.mPayload));
-            lpInterface->GetOutputEventQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lWire), 40, sizeof(lWire));
-        }
-
         // The GUI output channel the state's out-queue events go on.
 
         // The ticker string kinds AddString tags each line with.
@@ -441,71 +425,83 @@ namespace BrnGui
     // ARTIST824A25A0: resource completion then the actual expected-component set.
     void OnlineInstantResultsState::CheckForCompletedLoads()
     {
-        if (meCurrentState == E_ONLINE_INSTANT_RESULTS_LOADING_SCREEN)
+        // ARTIST 0x824A25B4..0x824A25C4 dispatches the three load states.
+        switch (meCurrentState)
         {
+        case E_ONLINE_INSTANT_RESULTS_LOADING_STANDINGS:
+            if (mpGuiCache && mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
+            {
+                mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
+                ReorderResultsTable();
+                if (meCurrentGameMode == 12 && mpGuiCache->miOnlineRoundIndex < mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1)
+                    SetResultColumnHeading();
+                else
+                    mResultColumnHeading.SetText("");
+                mRevengeColumnHeading.SetText("");
+                SetRoundText();
+            }
+            break;
+
+        case E_ONLINE_INSTANT_RESULTS_LOADING_COMPONENTS:
+            if (mpGuiCache && mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
+            {
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(0, "", "RaceResult", "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
+                if (IsStuntRunResultsMode(meCurrentGameMode))
+                {
+                    mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mTitleTextfield.GetName());
+                    mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mWinnerGamertag.GetName());
+                    mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mCurrentRound.GetName());
+                    mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mResultColumnHeading.GetName());
+                    mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mRevengeColumnHeading.GetName());
+                    mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mPointsColumnHeading.GetName());
+                    mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mYourTeamScoreHeading.GetName());
+                    mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mRivalTeamScoreHeading.GetName());
+                    mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mYourTeamScore.GetName());
+                    mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mRivalTeamScore.GetName());
+                }
+                UpdateCurrentScreenDisplay();
+                mTable.SetupTable(&mTableData, true, true);
+                for (s32 liCell = 0; liCell < 8; ++liCell)
+                {
+                    mTable.GetSelectable(liCell)->SetActive(false);
+                    mTable.GetSelectable(liCell)->SetHighlighted(false);
+                    mTable.SetIconState(liCell, 1, 2);
+                }
+                mTable.Update();
+                mTitleTextfield.SetText("$ONLINE_RESULTS_RESULTS_TITLE");
+                mPointsColumnHeading.SetText("$POINTS_RESULTS");
+                if (meCurrentGameMode != 13)
+                    mRevengeColumnHeading.SetLocalisedText("REVENGE_RESULTS", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+                else
+                    mRevengeColumnHeading.SetText("");
+                SetResultColumnHeading();
+                PopulateNameAndTimeTableCells(mpGuiCache->GetOnlinePostEventData());
+                SetRoundText();
+                if (IsStuntRunResultsMode(meCurrentGameMode))
+                    UpdateStuntRunColoursAndScores();
+                if (mbReceivedFinishedModeResults)
+                {
+                    meCurrentState = E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE;
+                    FillOutTicker();
+                }
+                else
+                    meCurrentState = E_ONLINE_INSTANT_RESULTS_UPDATING;
+            }
+            break;
+
+        case E_ONLINE_INSTANT_RESULTS_LOADING_SCREEN:
             if (mpGuiCache->EnsureResourcesAreLoaded(maResourceTuplesToLoad, 1))
             {
                 mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[226], 3);
                 meCurrentState = E_ONLINE_INSTANT_RESULTS_LOADING_COMPONENTS;
             }
-        }
-        else if (meCurrentState == E_ONLINE_INSTANT_RESULTS_LOADING_COMPONENTS && mpGuiCache &&
-                 mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
-        {
-            OutputRaceResultAudio(mpStateInterface);
-            mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
-            if (IsStuntRunResultsMode(meCurrentGameMode))
-            {
-                mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mTitleTextfield.GetName());
-                mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mWinnerGamertag.GetName());
-                mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mCurrentRound.GetName());
-                mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mResultColumnHeading.GetName());
-                mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mRevengeColumnHeading.GetName());
-                mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mPointsColumnHeading.GetName());
-                mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mYourTeamScoreHeading.GetName());
-                mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mRivalTeamScoreHeading.GetName());
-                mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mYourTeamScore.GetName());
-                mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mRivalTeamScore.GetName());
-            }
-            UpdateCurrentScreenDisplay();
-            mTable.SetupTable(&mTableData, true, true);
-            for (s32 liRow = 0; liRow < 8; ++liRow)
-            {
-                mTable.GetSelectable(liRow)->SetActive(false);
-                mTable.GetSelectable(liRow)->SetHighlighted(false);
-                mTable.SetIconState(liRow, 1, 2);
-            }
-            mTable.Update();
-            mTitleTextfield.SetText("$ONLINE_RESULTS_RESULTS_TITLE");
-            mPointsColumnHeading.SetText("$POINTS_RESULTS");
-            if (meCurrentGameMode == 13)
-                mRevengeColumnHeading.SetText("");
-            else
-                mRevengeColumnHeading.SetLocalisedText("REVENGE_RESULTS", CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
-            SetResultColumnHeading();
-            PopulateNameAndTimeTableCells(mpGuiCache->GetOnlinePostEventData());
-            SetRoundText();
-            if (IsStuntRunResultsMode(meCurrentGameMode))
-                UpdateStuntRunColoursAndScores();
-            if (mbReceivedFinishedModeResults)
-            {
-                meCurrentState = E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE;
-                FillOutTicker();
-            }
-            else
-                meCurrentState = E_ONLINE_INSTANT_RESULTS_UPDATING;
-        }
-        else if (meCurrentState == E_ONLINE_INSTANT_RESULTS_LOADING_STANDINGS && mpGuiCache &&
-                 mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
-        {
-            mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
-            ReorderResultsTable();
-            if (meCurrentGameMode == 12 && mpGuiCache->miOnlineRoundIndex < mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1)
-                SetResultColumnHeading();
-            else
-                mResultColumnHeading.SetText("");
-            mRevengeColumnHeading.SetText("");
-            SetRoundText();
+            break;
+
+        default:
+            break;
         }
     }
 

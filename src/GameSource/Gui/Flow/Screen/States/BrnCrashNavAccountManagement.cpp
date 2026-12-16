@@ -292,6 +292,7 @@ namespace BrnGui
         bool lbReturnValue = false;   // DWARF cpp:347
         if (mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_SCREEN))
         {
+            lbReturnValue = true;
             mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
             // Each row is the same YES/NO pair with ids { 0, 1 } (DWARF cpp:358; ARTIST 0x824BFCF8 / 0x824BFCFC
             // store them on the stack ahead of the second assert), and "yes" highlights item 0.
@@ -302,22 +303,30 @@ namespace BrnGui
                                          KAPC_OPTIONS[E_TOGGLEROW_SHARE_INFO_1],
                                          KAPC_YES_NO_BUTTON_STRING_ID,
                                          lToggleOptionIds);
-            mOptionToggles.HighlightItem(E_TOGGLEROW_SHARE_INFO_1, mbAgreeToShareInfoEA ? 0 : 1);
+            if (mbAgreeToShareInfoEA)
+                mOptionToggles.HighlightItem(E_TOGGLEROW_SHARE_INFO_1, 0);
+            else
+                mOptionToggles.HighlightItem(E_TOGGLEROW_SHARE_INFO_1, 1);
 
             mOptionToggles.SetupToggle(E_TOGGLEROW_SHARE_INFO_2, 2, true,
                                          KAPC_OPTIONS[E_TOGGLEROW_SHARE_INFO_2],
                                          KAPC_YES_NO_BUTTON_STRING_ID,
                                          lToggleOptionIds);
-            mOptionToggles.HighlightItem(E_TOGGLEROW_SHARE_INFO_2, mbAgreeToShareInfoPartners ? 0 : 1);
+            if (mbAgreeToShareInfoPartners)
+                mOptionToggles.HighlightItem(E_TOGGLEROW_SHARE_INFO_2, 0);
+            else
+                mOptionToggles.HighlightItem(E_TOGGLEROW_SHARE_INFO_2, 1);
 
             mOptionToggles.SetupToggle(E_TOGGLEROW_TELEMETRY, 2, true,
                                          KAPC_OPTIONS[E_TOGGLEROW_TELEMETRY],
                                          KAPC_YES_NO_BUTTON_STRING_ID,
                                          lToggleOptionIds);
-            mOptionToggles.HighlightItem(E_TOGGLEROW_TELEMETRY, mbTelemetryEnable ? 0 : 1);
+            if (mbTelemetryEnable)
+                mOptionToggles.HighlightItem(E_TOGGLEROW_TELEMETRY, 0);
+            else
+                mOptionToggles.HighlightItem(E_TOGGLEROW_TELEMETRY, 1);
 
             RefreshTOSText();
-            lbReturnValue = true;
         }
         return lbReturnValue;
     }
@@ -348,10 +357,10 @@ namespace BrnGui
                     GuiOverlayRequest lDisconnnectOverlayRequest;           // DWARF cpp:486
                     GuiOverlayWaitFinishRequest lUpdatingOverlayFinished;   // DWARF cpp:487
 
-                    lUpdatingOverlayFinished.Construct(KAC_OVERLAY_ACCT);
+                    lUpdatingOverlayFinished.Construct("CNOnlAcctMan");
                     mpStateInterface->OutputGuiEvent(lUpdatingOverlayFinished);
 
-                    lDisconnnectOverlayRequest.Construct(KAC_OVERLAY_DISC);
+                    lDisconnnectOverlayRequest.Construct("CNLobbyDisc");
                     mpStateInterface->OutputGuiEvent(lDisconnnectOverlayRequest);
                     SendStateEvent("GO_BACK");
                 }
@@ -534,24 +543,26 @@ namespace BrnGui
     // ---- HandleNewsAndTOSEvent @0x824BCFB0 -----------------------------------------
     // The news/TOS download reporting in. Only statuses 3 and 5 move the text; anything
     // else leaves it on whatever it was showing.
-    void CrashNavAccountManagement::HandleNewsAndTOSEvent(const CgsModule::Event* lpEvent)
+    void CrashNavAccountManagement::HandleNewsAndTOSEvent(const CgsModule::Event* lpNewsAndTOSEvent)
     {
-        CGS_ASSERT_AT(lpEvent != 0,
-                   "Invalid event in CrashNavAccountManagement::HandleNewsAndTOSEvent", CGS_ARTIST_FILE, 722);   // cpp:722
+        // ARTIST 0x824BCFCC streams this original diagnostic.
+        CGS_ASSERT_STREAM_AT(lpNewsAndTOSEvent != 0,
+            "Invalid event in OnlineNews::HandleNewsAndTOSEvent", CGS_ARTIST_FILE, 722);
 
-        const GuiEventNetworkNewsAndTOS* lpNews = reinterpret_cast<const GuiEventNetworkNewsAndTOS*>(lpEvent);
-
-        if (lpNews->meEventType == GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_RETRIEVED_TOS)   // `cmpwi 3`
+        // ARTIST 0x824BD044 reads the typed news payload at the queue's record address.
+        switch (reinterpret_cast<const GuiEventNetworkNewsAndTOS*>(lpNewsAndTOSEvent)->meEventType)
         {
-            meTOSTextState = E_TOSTEXT_LOADED;
-        }
-        else if (lpNews->meEventType == GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_FAILED_TOS)   // `cmpwi 5`
-        {
+        case GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_FAILED_TOS:
             meTOSTextState = E_TOSTEXT_FAILED;
+            break;
+        case GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_RETRIEVED_TOS:
+            meTOSTextState = E_TOSTEXT_LOADED;
+            break;
+        default:
+            break;
         }
 
         RefreshTOSText();
-
     }
 
     // ---- HandleAccountUpdateComplete @0x824CE3D0 -----------------------------------

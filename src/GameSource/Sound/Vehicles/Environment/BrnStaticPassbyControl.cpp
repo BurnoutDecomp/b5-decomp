@@ -224,20 +224,20 @@ void StaticPassbyControl::ProcessPassbys(Vector3 lvPosition, f32 afSpeed,
 }
 
 // ARTIST826B9BF0: the packed position retains its W metadata in both copies.
-void StaticPassbyControl::TriggerPassby(const BrnSound::World::StaticSoundEntity& arEntity)
+void StaticPassbyControl::TriggerPassby(const BrnSound::World::StaticSoundEntity& lEntity)
 {
-    const s32 liType = arEntity.GetType();
-    CGS_ASSERT_AT(liType < 19, "lePassbyType < ePassbyTypes::MaxPassbyTypes", BRN_STATICPASSBYCONTROL_CPP_FILE, 247);
-    const Vector3 lPosition = arEntity.GetPos();
-    if (mafHistoryTimeouts[liType].Record(lPosition))
+    using AttribSys::Enums::ePassbyTypes::ePassbyTypes;
+    const ePassbyTypes lePassbyType = static_cast<ePassbyTypes>(lEntity.GetType());
+    CGS_ASSERT_AT(lePassbyType < AttribSys::Enums::ePassbyTypes::MaxPassbyTypes, "lePassbyType < ePassbyTypes::MaxPassbyTypes", BRN_STATICPASSBYCONTROL_CPP_FILE, 247);
+    if (mafHistoryTimeouts[lePassbyType].Record(lEntity.GetPos()))
     {
-        BrnSound::Module::SoundLogicModule* lpModule = static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-        BrnSound::Logic::Passby::PassbyStateManager* lpManager = static_cast<BrnSound::Logic::Passby::PassbyStateManager*>(
-            lpModule->GetEnvironment().GetStateManager(4));
-        const BrnSound::Logic::Passby::PassbyStateManager::Passby lPassby(
-            lPosition, 0.0f, static_cast<AttribSys::Enums::ePassbyTypes::ePassbyTypes>(liType), false, 1.0f);
-        lpManager->PostPassby(lPassby);
-        static s32 siDiag = 0;
+        using BrnSound::Logic::Passby::PassbyStateManager;
+        PassbyStateManager* lpPassbyStateMgr = static_cast<PassbyStateManager*>(
+            GetBrnLogicModule()->GetEnvironment().GetStateManager(4));
+        // ARTIST 0x826B9C5C..0x826B9CA8 rereads the entity's position and type.
+        const PassbyStateManager::Passby lPassBy(
+            lEntity.GetPos(), 0.0f, static_cast<ePassbyTypes>(lEntity.GetType()), false, 1.0f);
+        lpPassbyStateMgr->PostPassby(lPassBy);
     }
 }
 

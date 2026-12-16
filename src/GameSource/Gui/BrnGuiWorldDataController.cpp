@@ -542,22 +542,21 @@ const BrnTrigger::Landmark* WorldDataController::GetLandmarkInfoAtPositionInList
 {
     CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
         "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 506);
-    CGS_ASSERT(liIndex >= 0 && liIndex < mpTriggerData->GetLandmarkCount(),
-        "Landmark list index is outside the valid range");
+    // ARTIST 0x8250184C streams the index and the live landmark count.
+    CGS_ASSERT_STREAM_AT(liIndex >= 0 && mpTriggerData->GetLandmarkCount() > liIndex,
+        "Index " << liIndex << " is outside of valid range ( 0 to " << mpTriggerData->GetLandmarkCount() << " )\n",
+        CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 508);
     return mpTriggerData->GetLandmark(liIndex);
 }
 
-// The ONLINE twin of the accessor above. Same shape store for store: the state gate, the
-// bounds report against the ONLINE landmark count, then the trigger data's own online-landmark
-// element accessor. The recovered code streams the offending index and the live count into the
-// bounds message ("Index N is outside of valid range ( 0 to M )"); the assert face in this tree
-// takes a plain string, as everywhere else in this file.
+// The online list has its own live count (ARTIST 0x82501A20-0x82501A78).
 const BrnTrigger::Landmark* WorldDataController::GetOnlineLandmarkInfoAtPositionInList(s32 liIndex) const
 {
     CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
         "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 528);
-    CGS_ASSERT_AT(liIndex >= 0 && liIndex < mpTriggerData->GetOnlineLandmarkCount(),
-        "Index is outside of valid range", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 530);
+    CGS_ASSERT_STREAM_AT(liIndex >= 0 && mpTriggerData->GetOnlineLandmarkCount() > liIndex,
+        "Index " << liIndex << " is outside of valid range ( 0 to " << mpTriggerData->GetOnlineLandmarkCount() << " )\n",
+        CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 530);
     return mpTriggerData->GetOnlineLandmark(liIndex);
 }
 }

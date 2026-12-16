@@ -252,11 +252,10 @@ void WorldDebugComponent::FireGun()
     if (!mbVehicleGunIsPrimed)
         return;
 
-    RaceCarEntityModule& lrRaceCars = mpWorldModule->mRaceCarEntityModule;
-    lrRaceCars.DEBUG_mbSpawnDebugRaceCarThisFrame = true;
-    lrRaceCars.DEBUG_mDebugRaceCarPosition = mVehiclePosition;
-    lrRaceCars.DEBUG_mDebugRaceCarDirection = mVehicleDirection;
-    lrRaceCars.DEBUG_mfDebugRaceCarVelocity = mfVehicleVelocity * KF_MPH_TO_MPS;
+    mpWorldModule->mRaceCarEntityModule.DEBUG_mbSpawnDebugRaceCarThisFrame = true;
+    mpWorldModule->mRaceCarEntityModule.DEBUG_mDebugRaceCarPosition = mVehiclePosition;
+    mpWorldModule->mRaceCarEntityModule.DEBUG_mDebugRaceCarDirection = mVehicleDirection;
+    mpWorldModule->mRaceCarEntityModule.DEBUG_mfDebugRaceCarVelocity = mfVehicleVelocity * KF_MPH_TO_MPS;
 }
 
 void WorldDebugComponent::ClearStoredFile(void*)
@@ -266,9 +265,8 @@ void WorldDebugComponent::ClearStoredFile(void*)
 
 void WorldDebugComponent::UnPrimeGunCallback(void* lpThis)
 {
-    CGS_ASSERT_AT(lpThis != 0, "Invalid data in the callback", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 477);
-    if (lpThis != 0)
-        static_cast<WorldDebugComponent*>(lpThis)->UnPrimeGun();
+    CGS_ASSERT_STREAM_AT(lpThis != 0, "Invalid data in the callback", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 477);
+    static_cast<WorldDebugComponent*>(lpThis)->UnPrimeGun();
 }
 
 void WorldDebugComponent::PrimeGunCallback(void* lpThis)
@@ -280,29 +278,20 @@ void WorldDebugComponent::PrimeGunCallback(void* lpThis)
 
 void WorldDebugComponent::FireGunCallback(void* lpThis)
 {
-    CGS_ASSERT_AT(lpThis != 0, "Invalid data in the callback", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 509);
-    if (lpThis != 0)
-        static_cast<WorldDebugComponent*>(lpThis)->FireGun();
+    CGS_ASSERT_STREAM_AT(lpThis != 0, "Invalid data in the callback", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 509);
+    static_cast<WorldDebugComponent*>(lpThis)->FireGun();
 }
 
 void WorldDebugComponent::TriggerCollWorldValidate(void* lpThis)
 {
-    CGS_ASSERT_AT(lpThis != 0, "Invalid data in the callback", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 525);
-    if (lpThis != 0)
-    {
-        WorldDebugComponent* lpComponent = static_cast<WorldDebugComponent*>(lpThis);
-        lpComponent->mpWorldModule->mWorldEntityModule.mbDebugTriggerValidate = true;
-    }
+    CGS_ASSERT_STREAM_AT(lpThis != 0, "Invalid data in the callback", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 525);
+    static_cast<WorldDebugComponent*>(lpThis)->mpWorldModule->mWorldEntityModule.mbDebugTriggerValidate = true;
 }
 
 void WorldDebugComponent::TriggerCollWorldInvalidate(void* lpThis)
 {
-    CGS_ASSERT_AT(lpThis != 0, "Invalid data in the callback", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 541);
-    if (lpThis != 0)
-    {
-        WorldDebugComponent* lpComponent = static_cast<WorldDebugComponent*>(lpThis);
-        lpComponent->mpWorldModule->mWorldEntityModule.mbDebugTriggerInvalidate = true;
-    }
+    CGS_ASSERT_STREAM_AT(lpThis != 0, "Invalid data in the callback", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 541);
+    static_cast<WorldDebugComponent*>(lpThis)->mpWorldModule->mWorldEntityModule.mbDebugTriggerInvalidate = true;
 }
 
 // @0x827B1FC0.

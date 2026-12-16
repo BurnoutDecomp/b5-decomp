@@ -112,16 +112,37 @@ void InternalBaseStreamer::ClearCurrentList()
 
 // ---------------------------------------------------------------------------
 // FindInTargetList / FindInCurrentList  @ 0x827BDEA8 / 0x827BE0B8
-// Linear scans; the two-argument forms also match the user id (the X360 compares
-// both 8-byte fields with cmpld). -1 when absent.
+// Linear scans. The ID-only overloads diagnose entries that share the requested
+// nonzero resource ID but carry different user data. The two-argument overloads
+// compare both fields directly. All four return -1 when absent.
 // ---------------------------------------------------------------------------
 s32 InternalBaseStreamer::FindInTargetList( CgsID lId ) const
 {
-    for ( s32 liEntry = 0; liEntry < miStreamListLength; liEntry++ )
+    for ( s32 liIndex = 0; liIndex < miStreamListLength; ++liIndex )
     {
-        if ( mpTargetEntryList[liEntry].mResourceId == lId )
+        if ( mpTargetEntryList[liIndex].mResourceId == lId )
         {
-            return liEntry;
+            if ( lId != 0 )
+            {
+                s32 liTestIndex = 0;
+                do
+                {
+                    if ( liTestIndex != liIndex && mpTargetEntryList[liTestIndex].mResourceId != 0 &&
+                         mpTargetEntryList[liTestIndex].mResourceId == lId &&
+                         mpTargetEntryList[liTestIndex].muUserId != mpTargetEntryList[liIndex].muUserId )
+                    {
+                        CGS_FAIL_STREAM_AT( "Found a partially duplicate asset (" << lId
+                            << ") from a streamer in a dangerous way!\n  index=" << liIndex
+                            << ", userdata=" << mpTargetEntryList[liIndex].muUserId
+                            << "\n  dupe =" << liTestIndex
+                            << ", userdata=" << mpTargetEntryList[liTestIndex].muUserId,
+                            CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 308 );
+                    }
+                    ++liTestIndex;
+                }
+                while ( liTestIndex < miStreamListLength );
+            }
+            return liIndex;
         }
     }
     return -1;
@@ -142,11 +163,31 @@ s32 InternalBaseStreamer::FindInTargetList( CgsID lId, u64 luUserId ) const
 
 s32 InternalBaseStreamer::FindInCurrentList( CgsID lId ) const
 {
-    for ( s32 liEntry = 0; liEntry < miStreamListLength; liEntry++ )
+    for ( s32 liIndex = 0; liIndex < miStreamListLength; ++liIndex )
     {
-        if ( mpCurrentEntryList[liEntry].mResourceId == lId )
+        if ( mpCurrentEntryList[liIndex].mResourceId == lId )
         {
-            return liEntry;
+            if ( lId != 0 )
+            {
+                s32 liTestIndex = 0;
+                do
+                {
+                    if ( liTestIndex != liIndex && mpCurrentEntryList[liTestIndex].mResourceId != 0 &&
+                         mpCurrentEntryList[liTestIndex].mResourceId == lId &&
+                         mpCurrentEntryList[liTestIndex].muUserId != mpCurrentEntryList[liIndex].muUserId )
+                    {
+                        CGS_FAIL_STREAM_AT( "Found a partially duplicate asset (" << lId
+                            << ") from a streamer in a dangerous way!\n  index=" << liIndex
+                            << ", userdata=" << mpCurrentEntryList[liIndex].muUserId
+                            << "\n  dupe =" << liTestIndex
+                            << ", userdata=" << mpCurrentEntryList[liTestIndex].muUserId,
+                            CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 378 );
+                    }
+                    ++liTestIndex;
+                }
+                while ( liTestIndex < miStreamListLength );
+            }
+            return liIndex;
         }
     }
     return -1;
@@ -247,22 +288,16 @@ s32 InternalBaseStreamer::CalculatePotentialUnloadList()
 {
     miPotentialListLength = 0;
 
-    for ( s32 liEntry = 0; liEntry < miStreamListLength; liEntry++ )
+    for ( s32 liIndex = 0; liIndex < miStreamListLength; liIndex++ )
     {
-        const StreamerCurrentEntry& lrCurrent = mpCurrentEntryList[liEntry];
-        if ( lrCurrent.mResourceId == 0 )
+        if ( mpCurrentEntryList[liIndex].mResourceId != 0
+             && mpCurrentEntryList[liIndex].meStatus != StreamerCurrentEntry::E_STATUS_UNLOADING
+             && FindInTargetList( mpCurrentEntryList[liIndex].mResourceId,
+                                  mpCurrentEntryList[liIndex].muUserId ) == -1 )
         {
-            continue;
-        }
-        if ( lrCurrent.meStatus == StreamerCurrentEntry::E_STATUS_UNLOADING )
-        {
-            continue;
-        }
-        if ( FindInTargetList( lrCurrent.mResourceId, lrCurrent.muUserId ) < 0 )
-        {
-            mpPotentialList[miPotentialListLength].mbSafe      = lrCurrent.mbSafe;
-            mpPotentialList[miPotentialListLength].muUserId    = lrCurrent.muUserId;
-            mpPotentialList[miPotentialListLength].mResourceId = lrCurrent.mResourceId;
+            mpPotentialList[miPotentialListLength].mbSafe = mpCurrentEntryList[liIndex].mbSafe;
+            mpPotentialList[miPotentialListLength].muUserId = mpCurrentEntryList[liIndex].muUserId;
+            mpPotentialList[miPotentialListLength].mResourceId = mpCurrentEntryList[liIndex].mResourceId;
             miPotentialListLength++;
         }
     }
@@ -275,36 +310,23 @@ s32 InternalBaseStreamer::CalculatePotentialUnloadList()
 // ---------------------------------------------------------------------------
 s32 InternalBaseStreamer::AttemptLoad()
 {
-    if ( CalculatePotentialLoadList() <= 0 )
+    if ( CalculatePotentialLoadList() > 0 )
     {
-        return -1;
-    }
-
-    s32 liFree = -1;
-    for ( s32 liEntry = 0; liEntry < miStreamListLength; liEntry++ )
-    {
-        if ( mpCurrentEntryList[liEntry].mResourceId == 0 )
+        const s32 liFreeSlot = FindInCurrentList( 0 );
+        if ( liFreeSlot >= 0 )
         {
-            liFree = liEntry;
-            break;
+            const s32 liIndexToLoad = QueryLoad( mpPotentialList, miPotentialListLength );
+            if ( liIndexToLoad >= 0 )
+            {
+                mpCurrentEntryList[liFreeSlot].mbSafe = mpPotentialList[liIndexToLoad].mbSafe;
+                mpCurrentEntryList[liFreeSlot].mResourceId = mpPotentialList[liIndexToLoad].mResourceId;
+                mpCurrentEntryList[liFreeSlot].meStatus = StreamerCurrentEntry::E_STATUS_LOADING;
+                mpCurrentEntryList[liFreeSlot].muUserId = mpPotentialList[liIndexToLoad].muUserId;
+                return liFreeSlot;
+            }
         }
     }
-    if ( liFree < 0 )
-    {
-        return -1;
-    }
-
-    const s32 liPick = QueryLoad( mpPotentialList, miPotentialListLength );
-    if ( liPick < 0 )
-    {
-        return -1;
-    }
-
-    mpCurrentEntryList[liFree].mbSafe      = mpPotentialList[liPick].mbSafe;
-    mpCurrentEntryList[liFree].mResourceId = mpPotentialList[liPick].mResourceId;
-    mpCurrentEntryList[liFree].meStatus    = StreamerCurrentEntry::E_STATUS_LOADING;
-    mpCurrentEntryList[liFree].muUserId    = mpPotentialList[liPick].muUserId;
-    return liFree;
+    return -1;
 }
 
 // ---------------------------------------------------------------------------
@@ -344,14 +366,14 @@ s32 InternalBaseStreamer::AttemptUnload()
 // ---------------------------------------------------------------------------
 InternalBaseStreamer::EStreamMode InternalBaseStreamer::UpdateIdle()
 {
-    CGS_ASSERT_AT( mPendingEntryQueue.GetLength() == 0, "mPendingEntryQueue.GetLength() == 0" , CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 493);
+    CGS_ASSERT_STREAM_AT( mPendingEntryQueue.GetLength() == 0, "Streamer is idle with pending entries\n", CGS_ARTIST_UNITY_BRNBASESTREAMER_CPP_FILE, 493 );
 
-    s32 liUnload = AttemptUnload();
-    while ( liUnload >= 0 )
+    s32 liIndexToUnload = AttemptUnload();
+    while ( liIndexToUnload >= 0 )
     {
-        OnUnloadBegin( liUnload );
-        mPendingEntryQueue.Push( &liUnload );
-        liUnload = AttemptUnload();
+        OnUnloadBegin( liIndexToUnload );
+        mPendingEntryQueue.Push( &liIndexToUnload );
+        liIndexToUnload = AttemptUnload();
     }
 
     if ( mPendingEntryQueue.GetLength() > 0 )
@@ -361,22 +383,20 @@ InternalBaseStreamer::EStreamMode InternalBaseStreamer::UpdateIdle()
     }
 
     miCurrentEntryIndex = AttemptLoad();
-    if ( miCurrentEntryIndex < 0 )
+    if ( miCurrentEntryIndex >= 0 )
     {
-        return E_STREAMMODE_IDLE;
-    }
+        OnLoadBegin( miCurrentEntryIndex );
+        meLoadStreamStage = E_LOADSTREAM_REQUEST;
 
-    OnLoadBegin( miCurrentEntryIndex );
-    meLoadStreamStage = E_LOADSTREAM_REQUEST;
-
-    // The console immediately queues a SECOND load so the request stage can post two
-    // requests back to back (double-buffered streaming).
-    s32 liSecond = AttemptLoad();
-    if ( liSecond >= 0 )
-    {
-        mPendingEntryQueue.Push( &liSecond );
+        // Queue a second entry so the load stage can post both requests.
+        s32 liNewPendingIndex = AttemptLoad();
+        if ( liNewPendingIndex >= 0 )
+        {
+            mPendingEntryQueue.Push( &liNewPendingIndex );
+        }
+        return E_STREAMMODE_LOADING;
     }
-    return E_STREAMMODE_LOADING;
+    return E_STREAMMODE_IDLE;
 }
 
 // ---------------------------------------------------------------------------
@@ -495,35 +515,30 @@ bool InternalBaseStreamer::UpdateUnloading()
     {
     case E_UNLOADSTREAM_REQUEST:
         {
-            bool lbAnyHeldBack = false;
+            bool lbRequestsRemaining = false;
 
-            for ( s32 liSlot = 0; liSlot < mPendingEntryQueue.GetLength(); liSlot++ )
+            for ( s32 liIndex = 0; liIndex < mPendingEntryQueue.GetLength(); liIndex++ )
             {
-                const s32 liListIndex = mPendingEntryQueue[static_cast<u32>( liSlot )];
-                if ( liListIndex < 0 )
+                if ( mPendingEntryQueue[liIndex] >= 0 )
                 {
-                    continue;
+                    if ( OnAttemptUnload( mPendingEntryQueue[liIndex] ) )
+                    {
+                        const s32 liPoolToUse = miPoolId + ( mbSlotPoolSystem ? mPendingEntryQueue[liIndex] : 0 );
+                        BrnResource::GameDataIO::UnloadGameDataEvent lEvent;
+                        lEvent.Construct( &mGDReceiverQueue, mPendingEntryQueue[liIndex], liPoolToUse,
+                                          mpCurrentEntryList[mPendingEntryQueue[liIndex]].mResourceId,
+                                          meAssetSet, false );
+                        mGDRequestInterface.mRequestQueue.AddEvent( lEvent, 39 );
+                        mPendingEntryQueue[liIndex] = -1;
+                    }
+                    else
+                    {
+                        lbRequestsRemaining = true;
+                    }
                 }
-
-                if ( !OnAttemptUnload( liListIndex ) )
-                {
-                    lbAnyHeldBack = true;
-                    continue;
-                }
-
-                BrnResource::GameDataIO::UnloadGameDataEvent lEvent;
-                lEvent.miEventId       = liListIndex;
-                lEvent.mpReceiverQueue = &mGDReceiverQueue;
-                lEvent.miPoolId        = miPoolId + ( mbSlotPoolSystem ? liListIndex : 0 );
-                lEvent.mId             = mpCurrentEntryList[liListIndex].mResourceId;
-                lEvent.meType          = meAssetSet;
-                lEvent.mbFailFlag      = false;
-                mGDRequestInterface.mRequestQueue.AddEvent( lEvent, 39 );
-
-                mPendingEntryQueue[static_cast<u32>( liSlot )] = -1;
             }
 
-            if ( !lbAnyHeldBack )
+            if ( !lbRequestsRemaining )
             {
                 meUnloadStreamStage = E_UNLOADSTREAM_WAIT;
             }
@@ -639,35 +654,39 @@ bool InternalBaseStreamer::IsStreamComplete() const
 // ---------------------------------------------------------------------------
 InternalBaseStreamer::EAssetStatus InternalBaseStreamer::DebugGetAssetStatus( CgsID lId ) const
 {
-    const s32 liTarget  = FindInTargetList( lId );
-    const s32 liCurrent = FindInCurrentList( lId );
+    const s32 liIndexInTarget = FindInTargetList( lId );
+    const s32 liIndexInCurrent = FindInCurrentList( lId );
 
-    if ( liTarget >= 0 )
+    if ( liIndexInTarget < 0 && liIndexInCurrent < 0 )
     {
-        if ( liCurrent < 0 )
+        return E_AS_NOT_IN_LIST;
+    }
+    if ( liIndexInTarget >= 0 && liIndexInCurrent < 0 )
+    {
+        return E_AS_PENDING_LOAD;
+    }
+
+    if ( liIndexInTarget < 0 )
+    {
+        switch ( mpCurrentEntryList[liIndexInCurrent].meStatus )
         {
-            return E_AS_PENDING_LOAD;
-        }
-        switch ( mpCurrentEntryList[liCurrent].meStatus )
-        {
-        case StreamerCurrentEntry::E_STATUS_LOADING:   return E_AS_LOADING;
+        case StreamerCurrentEntry::E_STATUS_LOADING:   return E_AS_PENDING_ABORT_LOAD;
         case StreamerCurrentEntry::E_STATUS_UNLOADING: return E_AS_UNLOADING;
-        case StreamerCurrentEntry::E_STATUS_READY:     return E_AS_READY;
+        case StreamerCurrentEntry::E_STATUS_READY:     return E_AS_PENDING_UNLOAD;
         default:                                       return E_AS_UNKNOWN;
         }
     }
 
-    if ( liCurrent < 0 )
+    if ( mpCurrentEntryList[liIndexInCurrent].meStatus != StreamerCurrentEntry::E_STATUS_LOADING )
     {
-        return E_AS_NOT_IN_LIST;
+        if ( mpCurrentEntryList[liIndexInCurrent].meStatus == StreamerCurrentEntry::E_STATUS_UNLOADING )
+        {
+            return E_AS_UNLOADING;
+        }
+        return mpCurrentEntryList[liIndexInCurrent].meStatus == StreamerCurrentEntry::E_STATUS_READY
+            ? E_AS_READY : E_AS_UNKNOWN;
     }
-    switch ( mpCurrentEntryList[liCurrent].meStatus )
-    {
-    case StreamerCurrentEntry::E_STATUS_LOADING:   return E_AS_PENDING_ABORT_LOAD;
-    case StreamerCurrentEntry::E_STATUS_UNLOADING: return E_AS_UNLOADING;
-    case StreamerCurrentEntry::E_STATUS_READY:     return E_AS_PENDING_UNLOAD;
-    default:                                       return E_AS_UNKNOWN;
-    }
+    return E_AS_LOADING;
 }
 
 // IsAssetLoaded (0x822A1300: miStreamListLength @ +0x10, mpCurrentEntryList @ +0xC, entry stride 0x18, a match when

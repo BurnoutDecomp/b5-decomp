@@ -14,24 +14,29 @@
 
 namespace BrnGraphics
 {
-    static const rw::math::vpu::Vector3 KAV_ENV_MAP_LOOK_DIRECTIONS[E_FACE_NUM] =
-    {
-        rw::math::vpu::Vector3( 1.0f,  0.0f,  0.0f ),
-        rw::math::vpu::Vector3(-1.0f,  0.0f,  0.0f ),
-        rw::math::vpu::Vector3( 0.0f,  1.0f,  0.0f ),
-        rw::math::vpu::Vector3( 0.0f, -1.0f,  0.0f ),
-        rw::math::vpu::Vector3( 0.0f,  0.0f,  1.0f ),
-        rw::math::vpu::Vector3( 0.0f,  0.0f, -1.0f )
-    };
+    using rw::math::vpu::Matrix44Affine;
+    using rw::math::vpu::Vector3;
 
-    static const rw::math::vpu::Vector3 KAV_ENV_MAP_UP_DIRECTIONS[E_FACE_NUM] =
+    // ARTIST 0x82C6ACD0..0x82C6AE38 initializes the axis vectors. Negation
+    // preserves their signed-zero lanes, as in the original VMX sign xor.
+    static const Vector3 kNegativeX(-1.0f, 0.0f, 0.0f); // 0x8300EA50
+    static const Vector3 kPositiveY(0.0f, 1.0f, 0.0f);  // 0x8300F3F0
+    static const Vector3 kNegativeZ(0.0f, 0.0f, -1.0f); // 0x8300F430
+    static const Vector3 kPositiveX = -kNegativeX;      // 0x8300E200
+    static const Vector3 kNegativeY = -kPositiveY;      // 0x8300F400
+    static const Vector3 kPositiveZ = -kNegativeZ;      // 0x8300F4B0
+    static const Vector3 kZero(0.0f, 0.0f, 0.0f);       // 0x8300EA40
+
+    // DecFIGS :45 names the face matrices. ARTIST 0x82C6AE40 initializes
+    // all six matrices at 0x8300F660 with a 64-byte stride.
+    static Matrix44Affine kaEnvMapViewMatrices[E_FACE_NUM] =
     {
-        rw::math::vpu::Vector3(0.0f, 1.0f,  0.0f),
-        rw::math::vpu::Vector3(0.0f, 1.0f,  0.0f),
-        rw::math::vpu::Vector3(0.0f, 0.0f, -1.0f),
-        rw::math::vpu::Vector3(0.0f, 0.0f,  1.0f),
-        rw::math::vpu::Vector3(0.0f, 1.0f,  0.0f),
-        rw::math::vpu::Vector3(0.0f, 1.0f,  0.0f)
+        Matrix44Affine(kPositiveZ, kPositiveY, kNegativeX, kZero),
+        Matrix44Affine(kNegativeZ, kPositiveY, kPositiveX, kZero),
+        Matrix44Affine(kPositiveX, kNegativeZ, kNegativeY, kZero),
+        Matrix44Affine(kPositiveX, kPositiveZ, kPositiveY, kZero),
+        Matrix44Affine(kNegativeX, kPositiveY, kNegativeZ, kZero),
+        Matrix44Affine(kPositiveX, kPositiveY, kPositiveZ, kZero)
     };
 
     // ------------------------------------------------------------------------
@@ -211,14 +216,11 @@ namespace BrnGraphics
 
         for (u32 luEnvMapFace = 0; luEnvMapFace < E_FACE_NUM; ++luEnvMapFace)
         {
-            const rw::math::vpu::Vector3 lTargetPosition =
-                rw::math::vpu::Add(lCameraPosition, KAV_ENV_MAP_LOOK_DIRECTIONS[luEnvMapFace]);
-
             maEnvMapCameras[luEnvMapFace].LookAt(
                 lCameraPosition,
-                KAV_ENV_MAP_UP_DIRECTIONS[luEnvMapFace],
-                lTargetPosition);
-
+                kaEnvMapViewMatrices[luEnvMapFace].GetY(),
+                lCameraPosition + kaEnvMapViewMatrices[luEnvMapFace].GetZ());
+            maEnvMapCameras[luEnvMapFace].SetPerspectiveProjectionMatrixRightHanded();
         }
     }
 }

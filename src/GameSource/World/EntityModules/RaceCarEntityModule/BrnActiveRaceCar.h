@@ -945,6 +945,8 @@ public:
     // (`addi r5, r29, 0x7E0`) rather than going through GetRenderParams().
     RenderParams* GetRenderParams()             { return &mRenderParams; }
     const RenderParams* GetRenderParams() const { return &mRenderParams; }
+    // DWARF BrnActiveRaceCar.h:906, ARTIST 0x82304C90 writes the damaged flag.
+    void RenderDamaged() { mRenderParams.SetDamaged(true); }
 
     // DWARF BrnActiveRaceCar.h:871 / :874 -- the car's authored default colour pair that
     // OnResourcesLoaded reads off its burnoutcargraphicsasset (+0x1C80 / +0x1C84). Inlined at

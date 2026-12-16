@@ -213,30 +213,25 @@ namespace BrnGui
     // "setup done" command -- it only latches the cache and reports true.
     bool CrashNavTrax::UpdateInitSetup()
     {
-
-
-
-        bool lbSetupDone = false;
-
+        bool lbInitialSetupComplete = false;
         const CgsModule::Event* lpEvent;
-        s32 liSize;
-        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
         while (lpEvent != 0)
         {
             if (liEventId == KI_EVENT_GUI_CACHE)
             {
-                GuiCache* lpCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-                // cpp:219 -- the console's copy-pasted message, kept verbatim.
-                CGS_ASSERT_AT(lpCache, "Invalid cache in RaceMainHudState::OnEnter", CGS_ARTIST_FILE, 219);
+                const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);
+                CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer, "Invalid cache in RaceMainHudState::OnEnter", CGS_ARTIST_FILE, 219);
 
-                lbSetupDone = true;
-                mpGuiCache  = lpCache;
+                lbInitialSetupComplete = true;
+                mpGuiCache = lpCacheEvent->mpCachePointer;
             }
 
-            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
-        return lbSetupDone;
+        return lbInitialSetupComplete;
     }
 
     // ---- UpdateLoading @0x824CF6C0 --------------------------------------------------

@@ -26,6 +26,8 @@
 // RenderDebug @0x824BAF00 is reconstructed below; it remains diagnostic-only.
 // ===================================================================================
 #include "GameSource/Gui/Flow/PostEvent/States/Offline/BrnOfflineInstantResults.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"
+#include "GameSource/Input/GameInputActions.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/PostEvent/States/Offline/BrnOfflineInstantResults.cpp"
 #define CGS_ARTIST_FILE_BRNPHOTOBOOTHCOMPONENT_H "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnPhotoBoothComponent.h"
 #define CGS_ARTIST_INSTANTRESULTS_H "..\\..\\..\\GameSource\\Gui/Flow/PostEvent/States/Offline/BrnOfflineInstantResults.h"
@@ -1166,36 +1168,34 @@ namespace BrnGui
     void InstantResultsState::HandleControllerInput(const void* lpEvent)
     {
         CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 1217);
-        struct GuiEventControllerAction : public CgsModule::Event
+        // ARTIST 0x824B3E3C..0x824B3E4C dispatches the two photo controls.
+        switch (static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent)->miButtonId)
         {
-            s32 miPad0;
-            s32 miAction;
-        };
-        const s32 liAction = reinterpret_cast<const GuiEventControllerAction*>(lpEvent)->miAction;
-        if (liAction == 49 && meCurrentState == E_RESULTS_STATE_PHOTO_INTERRUPT)
-        {
-            if (mPhotoBoothComponent.Select())
-            {
-                meCurrentState = E_RESULTS_STATE_ACTIVE;
-                if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
-                    *CgsDev::Log::gpDebugPrint << "INSTANT RESULTS DEBUG: HandleControllerInput"
-                        << " (meCurrentState = " << meCurrentState << ")\n";
-                if (mResults.mbHasRankedUp)
-                    mUpgradeStateAnimator.AddOutputAptViewState("apt_Transition", "takePhotoOut", false);
-                else if (IsWinSequence())
-                    mLargeEventIcon.SetState("idle");
-            }
-        }
-        else if (liAction == 50 && meCurrentState == E_RESULTS_STATE_PHOTO_INTERRUPT)
-        {
-            if (mPhotoBoothComponent.Cancel())
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
+            if (meCurrentState == E_RESULTS_STATE_PHOTO_INTERRUPT && mPhotoBoothComponent.Cancel())
             {
                 meCurrentState = E_RESULTS_STATE_ACTIVE;
                 mLicense.SetVisible(true);
                 if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
-                    *CgsDev::Log::gpDebugPrint << "INSTANT RESULTS DEBUG: HandleControllerInput"
+                    *CgsDev::Log::gpDebugPrint << "INSTANT RESULTS DEBUG: " << "HandleControllerInput"
                         << " (meCurrentState = " << meCurrentState << ")\n";
             }
+            break;
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
+            if (meCurrentState == E_RESULTS_STATE_PHOTO_INTERRUPT && mPhotoBoothComponent.Select())
+            {
+                meCurrentState = E_RESULTS_STATE_ACTIVE;
+                if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                    *CgsDev::Log::gpDebugPrint << "INSTANT RESULTS DEBUG: " << "HandleControllerInput"
+                        << " (meCurrentState = " << meCurrentState << ")\n";
+                if (mResults.mbHasRankedUp == true)
+                    mUpgradeStateAnimator.AddOutputAptViewState("apt_Transition", "takePhotoOut", false);
+                else if (IsWinSequence() == true)
+                    mLargeEventIcon.SetState("idle");
+            }
+            break;
+        default:
+            break;
         }
     }
 

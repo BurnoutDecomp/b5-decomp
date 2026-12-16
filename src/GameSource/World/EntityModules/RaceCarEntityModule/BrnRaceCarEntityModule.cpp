@@ -6862,25 +6862,22 @@ void RaceCarEntityModule::UpdateBoost(
 
     const RaceCarEntityModuleIO::TakedownEventQueue* lpTakedownQueue =
             lpInput->GetTakedownEventQueue();
-    for( s32 liEvent = 0; liEvent < lpTakedownQueue->GetLength(); ++liEvent )
+    for( s32 liTakedownIndex = 0; liTakedownIndex < lpTakedownQueue->GetLength(); ++liTakedownIndex )
     {
-        const BrnGameState::TakedownEvent& lrEvent = lpTakedownQueue->GetEvent( liEvent );
-        if( static_cast<s32>( lrEvent.meAggressorIndex )
+        // ARTIST 0x82304BA8..0x82304BC8 copies the five doublewords before the callback.
+        const BrnGameState::TakedownEvent lEvent = lpTakedownQueue->GetEvent( liTakedownIndex );
+        if( static_cast<s32>( lEvent.meAggressorIndex )
                 == static_cast<s32>( mePlayerActiveRaceCarIndex ) )
         {
-            mBoostManager.GetBoostStrategy()->OnTakedown();
-            // FLAG owner-requested original-game bug fix: ARTIST 82304BF4..82304BFC
-            // skips this store once GetDamagedCarCount() reaches five (including
-            // the player/network cars). Physics and skin readback continue, but
-            // the victim keeps the intact shader for its entire crash. Remove
-            // that visual-only cap; each of the eight active cars owns its skin.
-            ActiveRaceCar* lpVictim = GetActiveRaceCar(lrEvent.meVictimIndex);
-            CGS_ASSERT_AT(lpVictim != 0, "lpVictim", CGS_ARTIST_FILE, 4486);
-            RaceCar* lpVictimCar = lpVictim->GetGlobalRaceCar();
-            CGS_ASSERT(lpVictimCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                       "muType < E_RACE_CAR_TYPE_COUNT");
-            if( lpVictimCar->IsAIDriven() )
-                lpVictim->GetRenderParams()->SetDamaged(true);
+            mBoostManager.OnTakedown();
+            // ARTIST 0x82304BF4..0x82304BFC counts all damaged cars after awarding boost.
+            if( GetDamagedCarCount() < 5 )
+            {
+                ActiveRaceCar* lpVictim = GetActiveRaceCar(lEvent.meVictimIndex);
+                CGS_ASSERT_AT(lpVictim != 0, "lpVictim", CGS_ARTIST_FILE, 4486);
+                if( lpVictim->GetGlobalRaceCar()->IsAIDriven() )
+                    lpVictim->RenderDamaged();
+            }
         }
     }
 

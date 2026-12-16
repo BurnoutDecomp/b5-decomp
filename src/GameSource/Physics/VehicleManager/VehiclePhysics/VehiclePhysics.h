@@ -223,8 +223,15 @@ namespace Vehicle
             // DWARF VehiclePhysics.h:127, header-inline: ARTIST has no function of this name; IsBeingSlamedOrShunted
             // 0x825E6D50 reads mfSlamLife (+0x111C) against 0.0f and keeps the result as a bool.
             bool IsActive() const { return mfSlamLife > 0.0f; }
-            // Owned by the VehiclePhysics/ShuntEffect ledger TUs -- declare only.
-            void Clear();
+            // DecFIGS VehiclePhysics.h:131, inlined at ARTIST 0x8262DDD8 and 0x825D4ABC.
+            void Clear()
+            {
+                mfSteering = 0.0f;
+                mfOriginalSteering = 0.0f;
+                mi8SlamNumber = -1;
+                mfTotalSlamTime = 0.0f;
+                mfSlamLife = 0.0f;
+            }
             void StopCurrentSlam();
         };
 
@@ -235,16 +242,20 @@ namespace Vehicle
             Vector3Plus mDirectionPlusDesiredSpeed;
             Vector4     mv4_Life_SpeedIncreaseToQuit;
 
-            // ShuntEffect is its own ledger TU (IsActive @0x8236AFC0) -- declare only ALL.
-            // SDK VecFloat returns are de-SIMD'd to f32 to match the project convention.
-            bool IsActive() const;
-            void Clear();
+            bool IsActive() const; // ARTIST 0x8236AFC0.
+            // DecFIGS VehiclePhysics.h:156 and ARTIST 0x8262DDEC..0x8262DE00.
+            void Clear()
+            {
+                mDirectionPlusDesiredSpeed.SetZero();
+                SetSpeedIncreaseToQuit(rw::math::vpu::GetVecFloat_Zero());
+                SetLife(rw::math::vpu::GetVecFloat_NegativeOne());
+            }
             f32  GetDesiredSpeed() const;
             bool ForceSlip() const;
             f32  GetLife() const;
             f32  GetSpeedIncreaseToQuit() const;
-            void SetLife(f32);
-            void SetSpeedIncreaseToQuit(f32);
+            void SetLife(const VecFloat lvfLife) { mv4_Life_SpeedIncreaseToQuit.SetX(lvfLife); }
+            void SetSpeedIncreaseToQuit(const VecFloat lvfSpeed) { mv4_Life_SpeedIncreaseToQuit.SetY(lvfSpeed); }
         };
 
         // ----- ADDITIVE GROW (C08 airborne/water/freeze/spin group): the two queued-impulse effect

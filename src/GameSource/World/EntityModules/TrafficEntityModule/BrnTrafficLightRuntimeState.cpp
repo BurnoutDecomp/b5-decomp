@@ -1,4 +1,5 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficLightManager.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "SharedClasses/Traffic/BrnTrafficHull.h"   // Hull::muFirstTrafficLight / muLastTrafficLight (UpdateHull, below)
 #define CGS_ARTIST_FILE_BRNTRAFFICLIGHTMANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficLightManager.cpp"
 
@@ -28,10 +29,6 @@
 // 24..28 (the high 5 bits of the low byte, 0xF8) -- i.e. it preserves the top 5 bits
 // of mxStateBits and forces the low 3 bits (0x07) to the value 1. Hence (flags & 0xF8) | 1.
 //
-// The "Unknown light state" branch streamed `state` into the assert buffer via StrStream
-// in the X360 build; CGS_ASSERT collapses that to a static message per project policy.
-// Baked d:\p4 path + lines 66/94 are dropped per policy (reproduced via CGS_ASSERT).
-
 namespace BrnTraffic
 {
 
@@ -39,8 +36,13 @@ void TrafficLightRuntimeState::Update(f32 lfTimeDelta)
 {
     CGS_ASSERT_AT(lfTimeDelta > 0.0f, "lfTimeDelta > 0.0f", CGS_ARTIST_FILE_BRNTRAFFICLIGHTMANAGER_CPP, 66);
 
-    if (muState == E_STATE_COUNTDOWN)
+    switch (muState)
     {
+    case E_STATE_IDLE:
+    case E_STATE_HOLD:
+        break;
+
+    case E_STATE_COUNTDOWN:
         mfTimeLeftInState = mfTimeLeftInState - lfTimeDelta;
         if (!(mfTimeLeftInState > 0.0f))
         {
@@ -48,10 +50,11 @@ void TrafficLightRuntimeState::Update(f32 lfTimeDelta)
             muState = E_STATE_IDLE;
             mxStateBits = static_cast<u8>((mxStateBits & 0xF8) | 1);
         }
-    }
-    else if (muState >= E_STATE_COUNT)
-    {
-        CGS_FAIL("Unknown light state ");
+        break;
+
+    default:
+        CGS_FAIL_STREAM_AT("Unknown light state " << muState, CGS_ARTIST_FILE_BRNTRAFFICLIGHTMANAGER_CPP, 94);
+        break;
     }
 }
 

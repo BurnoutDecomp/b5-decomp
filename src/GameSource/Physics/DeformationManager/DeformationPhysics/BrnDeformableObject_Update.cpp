@@ -295,88 +295,33 @@ namespace Deformation
     // =============================================================================================
     void DeformableObject::UpdateSkinningOffsets()
     {
-        // --- (1) clamp box from the vehicle's deformed AABB (0x825DFAB4..0x825DFB0C) ---------------
-        //   0x825DFAB4  lwz r10, 0x194C(r31)      ; mVehicleBody's attached VehiclePhysics
-        //   0x825DFAB8  lvx128 v0, unk_82FB9550   ; the inflation row {0.1, 0, 0, 0}
-        //   0x825DFAC4  addi r9, r10, 0x6D0       ; mDeformableAABB.mMin   (+0x10 == .mMax)
-        //   0x825DFAF4  vsubfp v13, v13, v0       ; box.min = aabb.min - row
-        //   0x825DFB00  vaddfp v0, v12, v0        ; box.max = aabb.max + row
-        // The console reads the vehicle unconditionally (Prepare binds it before any reset).
-        const BrnPhysics::Vehicle::VehiclePhysics* lpClampVehicle = mVehicleBody.GetVehiclePhysics();
-        const Vector3& lBodyExtentMin = lpClampVehicle->GetDeformableAABB().mMin;
-        const Vector3& lBodyExtentMax = lpClampVehicle->GetDeformableAABB().mMax;
-        CgsGeometric::AxisAlignedBox lClampBox;
-        lClampBox.mMin.mV = __vsubfp(lBodyExtentMin.mV, KVF_SKINNING_CLAMP_MARGIN.mV);
-        lClampBox.mMax.mV = __vaddfp(lBodyExtentMax.mV, KVF_SKINNING_CLAMP_MARGIN.mV);
+        s32 liOffsetIndex = 0;
+        CgsGeometric::AxisAlignedBox lDeformedBox = mVehicleBody.GetVehiclePhysics()->GetDeformableAABB();
+        lDeformedBox.SetMin(lDeformedBox.GetMin() - KVF_SKINNING_CLAMP_MARGIN);
+        lDeformedBox.SetMax(lDeformedBox.GetMax() + KVF_SKINNING_CLAMP_MARGIN);
 
-        // --- (2) gather the skinned tag-point offsets into the Verlet scratch (0x825DFB10..0x825DFB88)
-        // `lwz r9, 0x4B10(r31)` is miNumTagPoints (this+0x4B10 -- the tag pool's count word, stored by
-        // ResetDeformation @0x82639FD8 straight after the tag count is read; the tag base is 0x3B10 and
-        // the driven pool starts at 0x4B20). Walk EVERY live tag point; store (mPos -
-        // spec.mInitialPosition) with w = mfScratchAmount (`lfs f0, 0x1C(tag)`) into
-        // maVerletOffsets_Scratch[row] when the skinned-point flag (`lbz r6, 0x41(spec)` ==
-        // TagPointSpec::mbSkinnedPoint) is set; the row (r29 / r11 += 0x10) advances ONLY then.
-        // The part walk in (3) then consumes the rows that follow.
-        // (Was `li < miNumDrivenPoints` -- the wrong count word; retired 2026-09-02.)
-        //
-        // ⭐ WHICH TAG'S FLAG (crash parity G17-D3, 2026-09-23): the flag is read at the RUNNING ROW,
-        // not the loop index. Two cursors walk the tag array:
-        //   0x825DFB1C  addi r9, r31, 0x3B20    ; &maTagPoints[0].mpSpec -- the FLAG cursor
-        //   0x825DFB24  lwz r6, 0(r9) ; 0x825DFB28 lbz r6, 0x41(r6) ; beq skip
-        //   0x825DFB44  addi r9, r9, 0x20       ; ...advanced ONLY inside the skinned arm
-        //   0x825DFB18  addi r10, r31, 0x3B10   ; &maTagPoints[0] -- the DATA cursor (mPos @0x825DFB38,
-        //               mpSpec +0x20 initial @0x825DFB34/48, mfScratchAmount +0x1C @0x825DFB5C)
-        //   0x825DFB80  addi r10, r10, 0x20     ; ...advanced EVERY iteration
-        // The PS3 twin 0x6D7178 is the same (flag at 32*v11+15120+this+0x10 with v11 the running row;
-        // data at 32*v14 with v14 the loop index), so it is in the original source. So the console
-        // gathers the LEADING RUN of skinned tags: once the running row reaches an unskinned tag, that
-        // tag's flag is tested for every remaining index. The tree tested maTagPoints[li] (every
-        // skinned tag) behind a `lpSpec != nullptr` guard the console lacks. Inert on shipped data --
-        // a survey of all 430 retail VEH_*_AT.BIN finds no unskinned tag ahead of a skinned one
-        // (e.g. PUSMC01's four unskinned tags are 97..100, the LAST four) -- but a spec that had one
-        // would gather a different row set and start the part walk at a different row.
-        s32 liScratchBase = 0;
-        if ( miNumTagPoints > 0 )
+        for (s32 liTagIndex = 0; liTagIndex < miNumTagPoints; ++liTagIndex)
         {
-            for ( s32 li = 0; li < miNumTagPoints; ++li )
+            // ARTIST advances the flag cursor only when a scratch row is written.
+            if (maTagPoints[liOffsetIndex].GetSpec()->IsSkinned())
             {
-                if ( maTagPoints[liScratchBase].GetSpec()->IsSkinned() )   // *(*r9 + 0x41): the RUNNING row's tag
-                {
-                    TagPoint& lrTagPoint = maTagPoints[li];                // r10: the loop index's tag supplies the data
-                    const Vector3 lOffset = lrTagPoint.GetOffsetFromInitialPosition();  // mPos - initialPos
-                    Vector3Plus& lrScratch = maVerletOffsets_Scratch[liScratchBase];
-                    const Vector3 vScratch(lrTagPoint.GetScratchAmount(), 0.0f, 0.0f);
-                    lrScratch.mV = __vrlimi(lOffset.mV, __vspltw(vScratch.mV, 0), 1, 0);      // w lane = _R10[7] (mfScratchAmount)
-                    ++liScratchBase;                                  // _R11 += 16B only when flag set
-                }
+                maVerletOffsets_Scratch[liOffsetIndex].SetVector3(maTagPoints[liTagIndex].GetOffsetFromInitialPosition());
+                maVerletOffsets_Scratch[liOffsetIndex].SetPlus(maTagPoints[liTagIndex].GetScratchAmount());
+                ++liOffsetIndex;
             }
         }
 
-        // --- (3) drive each IK part's skin --------------------------------------------------------
-        // The running scratch base (v4) is NOT reset between (2) and (3): the asm carries the SAME v4
-        // it left (2) with into the part walk, so the parts skin from the scratch slice that follows the
-        // gathered driven-point offsets.
-        if ( miNumIKBodyParts > 0 )
+        for (s32 liPartIndex = 0; liPartIndex < miNumIKBodyParts; ++liPartIndex)
         {
-            s32 liRunning = liScratchBase;   // continue v4 from (2) -- shared running base
-            for ( s32 li = 0; li < miNumIKBodyParts; ++li )
+            if (maPartStates[liPartIndex] != E_PART_STATE_DETATCHED)
             {
-                IKBodyPart& lrPart = maIKParts[li];
-                if ( maPartStates[li] != E_PART_STATE_DETATCHED )
-                {
-                    const s32 liType = static_cast<s32>(lrPart.GetPartType());
-                    if ( liType == KI_BODY_PART_BOX_CLAMPED_A || liType == KI_BODY_PART_BOX_CLAMPED_B )
-                    {
-                        lrPart.UpdateSkinningOffsetsWithinBox(&maVerletOffsets_Scratch[liRunning], &lClampBox);
-                    }
-                    else
-                    {
-                        lrPart.UpdateSkinningOffsets(&maVerletOffsets_Scratch[liRunning]);
-                    }
-                }
-                // v4 += part's GetNumberOfDrivenPoints (spec +464) -- whether or not the part skinned.
-                liRunning += lrPart.GetNumberOfDrivenPoints();
+                if (maIKParts[liPartIndex].GetPartType() != KI_BODY_PART_BOX_CLAMPED_A &&
+                    maIKParts[liPartIndex].GetPartType() != KI_BODY_PART_BOX_CLAMPED_B)
+                    maIKParts[liPartIndex].UpdateSkinningOffsets(&maVerletOffsets_Scratch[liOffsetIndex]);
+                else
+                    maIKParts[liPartIndex].UpdateSkinningOffsetsWithinBox(&maVerletOffsets_Scratch[liOffsetIndex], &lDeformedBox);
             }
+            liOffsetIndex += maIKParts[liPartIndex].GetNumberOfDrivenPoints();
         }
     }
 

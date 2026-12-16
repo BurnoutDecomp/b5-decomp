@@ -149,9 +149,7 @@ namespace CgsSceneManager
 
         inline rw::math::vpu::Vector2 GetPoint(s16 liIndex) const
         {
-            // FLAGGED: rich StrStream assert path -> committed CGS_ASSERT.
-            CGS_ASSERT(mpPoints && (liIndex >= 0) && (liIndex < miNumPoints),
-                       "Points not initialized or invalid point index\n");
+            CGS_ASSERT_STREAM_AT(mpPoints && liIndex >= 0 && liIndex < miNumPoints, "Points not initialized or invalid point index\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\zones\\Zone.h", 374);
             return mpPoints[liIndex];
         }
 

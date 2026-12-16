@@ -270,13 +270,9 @@ namespace BrnGui
     {
         mbIsActive = true;
 
-        const Vector4& lrv4WorldRect = MapTransform::GetWorldRect();
-
-        const __vector4 lvRect = lrv4WorldRect.mV;
-        const __vector4 lvHalf = __vcfsx(__vspltisw(1), 1);
-        const __vector4 lvCentreX = __vmulfp(__vaddfp(__vspltw(lvRect, 0), __vspltw(lvRect, 2)), lvHalf);
-        const __vector4 lvCentreY = __vmulfp(__vaddfp(__vspltw(lvRect, 1), __vspltw(lvRect, 3)), lvHalf);
-        mv2DesiredCentre.mV = __vrlimi(lvCentreX, lvCentreY, 4, 0);
+        // ARTIST 0x8244F4C8-0x8244F544 averages the opposite bounds.
+        mv2DesiredCentre.Set((MapTransform::GetWorldRect().X() + MapTransform::GetWorldRect().Z()) * 0.5f,
+                            (MapTransform::GetWorldRect().Y() + MapTransform::GetWorldRect().W()) * 0.5f);
 
         return true;
     }

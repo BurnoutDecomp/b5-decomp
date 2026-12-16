@@ -2898,8 +2898,8 @@ void TrafficEntityModule::DEBUGDumpHullPredictions()
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint << "info: arc=" << static_cast<s32>(lrInfo.meActiveRaceCarIndex)
-                                       << ", fr=" << static_cast<u32>(lrInfo.muUpdateFrame)
-                                       << ", hull=" << static_cast<u32>(lrInfo.muNewActiveHull) << "\n";
+                                       << ", fr=" << lrInfo.muUpdateFrame
+                                       << ", hull=" << lrInfo.muNewActiveHull << "\n";
         }
     }
 
@@ -6018,26 +6018,13 @@ void TrafficEntityModule::UpdateDecisionFrame(
     // arm below.
     ++muUpdateCount;
 
-    {
-        // GATE: the PerfMonCpu Start/StopMonitor brackets (+0x72A40 spawn half, +0x72A44
-        // update half). The handles are never issued because Construct's twenty AddMonitor
-        // registrations are gated. DELETE WHEN those registrations land.
-
-    }
+    CgsDev::PerfMonCpu::StartMonitor(miPerfMon_UpdateDecision_Part0);
 
     ActiveHullSet lNewActiveHulls;
     ActiveHullSet lOldActiveHulls;
-    lNewActiveHulls.Construct();
-    lOldActiveHulls.Construct();
 
     RecalculateActiveHulls(lpInput, lpOutput, &lNewActiveHulls, &lOldActiveHulls);
-
-    if (lOldActiveHulls.GetLength() != 0)
-    {
-        // The retire half of the spawn ladder (DWARF :1539, @0x82734C78): it takes the OLD
-        // hull set, not the new one.
-        KillOutOfAreaTraffic(&lOldActiveHulls);
-    }
+    KillOutOfAreaTraffic(&lOldActiveHulls);
 
     // Called unconditionally, so the player-position getter's own asserts run every decision frame;
     // the start-line / RUNNING / decision-frame tests are inside the callee (_wW_01.cpp).
@@ -6062,6 +6049,7 @@ void TrafficEntityModule::UpdateDecisionFrame(
     // UpdateJunctions. (The gate that stood here called it the junction "give-way/priority logic"; it is the
     // light cycle -- phase timers, stop lines, lights.)
     UpdateJunctions();
+    CgsDev::PerfMonCpu::StopMonitor(miPerfMon_UpdateDecision_Part0);
 
     // The whole lane-param simulation for DRIVING traffic (DWARF :1626, @0x82744A80). It
     // forwards lpInput to UpdateParams_BuildListOfCrashingThings, which asserts on it.
@@ -6080,11 +6068,8 @@ void TrafficEntityModule::UpdateDecisionFrame(
     // StaticVehicles_CreateNewVehicles(lpInput), which turns an alive static PARAM into an
     // alive static VEHICLE via Vehicle::InitialiseAsStatic.
     StaticVehicles_UpdateVehicles(lpInput);
+    CgsDev::PerfMonCpu::StartMonitor(miPerfMon_UpdateDecision_Part1);
     UpdateTrailers(lpInput, lpOutput);
-
-    {
-
-    }
 
     // 0x8274E648..0x8274E674, in the console's order: clear the time-slice cursor, then raise
     // the jam-nuker request that UpdateNonDecisionFrame consumes on a later frame.
@@ -6104,6 +6089,7 @@ void TrafficEntityModule::UpdateDecisionFrame(
         }
     }
 
+    CgsDev::PerfMonCpu::StopMonitor(miPerfMon_UpdateDecision_Part1);
 }
 
 // ----------------------------------------------------------------------------
@@ -6142,6 +6128,9 @@ void TrafficEntityModule::UpdateNonDecisionFrame(
 
     }
 
+    // ARTIST 0x8274C250 reads this before the profiler and 0x8274C27C forwards it to the update.
+    const BrnTrafficIO::InputBuffer_PostPhysics::ActiveRaceCarOutputInterface* lpActiveRaceCarOutputInterface =
+        lpInput->GetActiveRaceCarOutputInterface();
     CgsDev::PerfMonCpu::StartMonitor(miPerfMon_UpdateParamNonDecision);
 
     // 0x8274C2A4: [cursor, cursor + KU_MAX_PARAMS_UPDATE_ON_NON_DECISION_FRAME); the callee
@@ -6151,7 +6140,7 @@ void TrafficEntityModule::UpdateNonDecisionFrame(
         UpdateParams_DoTimeSlicedLogic(
             muLastParamCalculated,
             muLastParamCalculated + KU_MAX_PARAMS_UPDATE_ON_NON_DECISION_FRAME,
-            lpInput->GetActiveRaceCarOutputInterface());
+            lpActiveRaceCarOutputInterface);
     }
 
     CgsDev::PerfMonCpu::StopMonitor(miPerfMon_UpdateParamNonDecision);
@@ -8959,26 +8948,21 @@ void TrafficEntityModule::EatParamsNextPlan(u32 luParam)
 // The first argument is the HULL index (it goes straight into GetHullRuntime); the header
 // spells it luParam, which is a stale name.
 // ----------------------------------------------------------------------------
-u32 TrafficEntityModule::FindNextParam(u32 luHull, u32 luSectionIndex, f32 lfParamAlong) const
+u32 TrafficEntityModule::FindNextParam(u32 luHull, u32 luSection, f32 lfParamAlong) const
 {
-    const HullRuntime* lpHullRuntime = GetHullRuntime(luHull);
-
-    const u32 luFirstParam = lpHullRuntime->GetFirstParamInSection(luSectionIndex);
-    if (luFirstParam == KU_INVALID_PARAM)
+    const u32 luStartingParam = GetHullRuntime(luHull)->GetFirstParamInSection(luSection);
+    if (luStartingParam != KU_INVALID_PARAM)
     {
-        return luFirstParam;
+        CGS_ASSERT_STREAM_AT(luStartingParam < KU_MAX_PARAMS, "Out of range param in list: " << luStartingParam, KAC_ARTIST_ASSERT_SOURCE, 9247);
+
+        const u32 luNextParamId = FindNextParamRelative(luStartingParam, lfParamAlong);
+        if (luNextParamId != KU_INVALID_PARAM)
+        {
+            CGS_ASSERT_STREAM_AT(luNextParamId < KU_MAX_PARAMS, "Out of range param in list: " << luNextParamId, KAC_ARTIST_ASSERT_SOURCE, 9253);
+            return luNextParamId;
+        }
     }
-
-    CGS_ASSERT_AT(luFirstParam < KU_MAX_PARAMS, "Out of range param in list", KAC_ARTIST_ASSERT_SOURCE, 9247);
-
-    const u32 luNextParam = FindNextParamRelative(luFirstParam, lfParamAlong);
-    if (luNextParam == KU_INVALID_PARAM)
-    {
-        return luFirstParam;
-    }
-
-    CGS_ASSERT_AT(luNextParam < KU_MAX_PARAMS, "Out of range param in list", KAC_ARTIST_ASSERT_SOURCE, 9253);
-    return luNextParam;
+    return luStartingParam;
 }
 
 // ----------------------------------------------------------------------------
@@ -9639,13 +9623,45 @@ void TrafficEntityModule::UpdateParam_CheckIfNeedToSlow(
     UpdateParams_PrecalcBehaviourParams(luParam, lpSection, lpHull, lConeA, lConeB, lConeC);
 }
 
-// @0x82717A70 (.cpp 11335). BLOCKER: unk_8300CAC0, a three-lane distance-squared threshold
-// vector seeded by an unnamed dyn-init thunk.
+// DWARF BrnTrafficEntityModule.cpp:414. ARTIST CRT initialiser 0x82C66FA0 reads
+// 36.0 at 0x82093AB4, 4.0 at 0x820BA8DC and zero at 0x82001CC0 into 0x8300CAC0.
+static const Vector4 kfParamInsideFront_DistSqParam_DistSqVehicle_OnlineDistSqParam_W(36.0f, 4.0f, 4.0f, 0.0f);
+
+// ARTIST 0x82717A70. The offline check uses the vehicle transforms once the lane positions
+// are close. Synchronized traffic uses the tighter threshold on the lane positions alone.
 void TrafficEntityModule::UpdateParam_CheckIfInsideParamInFront(u32 luParam)
 {
-    (void)luParam;
+    CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", KAC_ARTIST_ASSERT_SOURCE, 11335);
+    Param* lpParam = GetParam(luParam);
+    CGS_ASSERT_AT(lpParam != NULL, "lpParam", KAC_ARTIST_ASSERT_SOURCE, 11341);
+    const Vector3 lParamPos = GetDeterministicParamPos(luParam);
+    const ParamNeedToSlowData* lpNeedToSlowData = &maParamNeedToSlowData[luParam];
+    if (lpNeedToSlowData->muParamInFront == KU_INVALID_PARAM)
+    {
+        return;
+    }
 
-
+    const Vector3 lParamInFrontPos = GetDeterministicParamPos(lpNeedToSlowData->muParamInFront);
+    const Vector3 lDiff = lParamInFrontPos - lParamPos;
+    const VecFloat lfDistSq = rw::math::vpu::MagnitudeSquared(lDiff);
+    if (lfDistSq < kfParamInsideFront_DistSqParam_DistSqVehicle_OnlineDistSqParam_W.GetX())
+    {
+        if (mbAllowDivergentBehaviour)
+        {
+            const Matrix44Affine lVehicleXForm = GetVehicleTransform(luParam);
+            const Matrix44Affine lVehicleInFrontXForm = GetVehicleTransform(lpNeedToSlowData->muParamInFront);
+            const Vector3 lVehicleDiff = lVehicleInFrontXForm.Pos() - lVehicleXForm.Pos();
+            const VecFloat lfVehicleDistSq = rw::math::vpu::MagnitudeSquared(lVehicleDiff);
+            if (lfVehicleDistSq < kfParamInsideFront_DistSqParam_DistSqVehicle_OnlineDistSqParam_W.GetY())
+            {
+                lpParam->SetShouldBeRemoved();
+            }
+        }
+        else if (lfDistSq < kfParamInsideFront_DistSqParam_DistSqVehicle_OnlineDistSqParam_W.GetZ())
+        {
+            lpParam->SetShouldBeRemoved();
+        }
+    }
 }
 
 // ----------------------------------------------------------------------------

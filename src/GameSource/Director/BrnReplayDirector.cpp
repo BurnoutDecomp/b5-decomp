@@ -126,8 +126,8 @@ void ReplayDirector::FillInSharedInfo(Camera::BehaviourSharedInfo& lrSharedInfo,
     lrSharedInfo.mCarModifier              = Vector2(-lpController->mCarModifier.GetX(), lpController->mCarModifier.GetY());
     lrSharedInfo.mRotationController       = mRotationController;
     lrSharedInfo.mSphericalRotationController = mSphericalRotationController;
-    lrSharedInfo.mfTempFOVBoostAmount      = Camera::Utils::SineLerp(0.0f, 1.0f, lpDirectorSerialiserFrame->mfTempBoostParametricTime);
-    lrSharedInfo.mfSpeedRatio              = lpDirectorSerialiserFrame->mfSpeedRatio;
+    lrSharedInfo.mfTempFOVBoostAmount      = lpDirectorSerialiserFrame->mTempCameraBoostResponder.GetFOVBoostAmount();
+    lrSharedInfo.mfSpeedRatio              = lpDirectorSerialiserFrame->mSpeedResponder.GetSpeedRatio();
     lrSharedInfo.muRenderMetricsActivationID = 0;
     lrSharedInfo.mfLastHandbrakeTime       = lpDirectorSerialiserFrame->mfLastHandbrakeTime;
 

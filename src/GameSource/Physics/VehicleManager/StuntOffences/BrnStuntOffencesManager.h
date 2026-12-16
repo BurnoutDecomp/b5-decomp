@@ -119,8 +119,7 @@ namespace BrnPhysics
                                Vehicle::RaceCarPhysics* lpaRaceCarPhysics,
                                Vehicle::VehicleDriver* lpaRaceCarDrivers,
                                const CgsContainers::BitArray<8>* lpRaceCarsToCheck);                // @0x82613960
-        static bool IsWithinTailgatingCone(const Vector3& lvForward, const Vector3& lvFrom,
-                                           const Vector3& lvTo);                                    // @0x825BB290
+        static bool IsWithinTailgatingCone(Vector3 lvForward, Vector3 lvFrom, Vector3 lvTo); // @0x825BB290
 
         // [stuntair] witness -- NOT IN THE X360 BINARY, opt-in on BRN_ROLL_PROBE=1, read-only.
         // Prints the CONSOLE'S OWN barrel-roll/air-spin quantities (the accumulator this class

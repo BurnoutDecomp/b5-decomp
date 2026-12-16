@@ -196,8 +196,10 @@ void CrashStreamEffect::UpdateParams(f32 lf32TimeStep)
     if (!mbIsCrashing.GetCurrent() && !mbShowTime.GetCurrent())
         return;
 
-    mParams.mVoiceSpecName = static_cast<u32>(
-        mbShowTime.GetCurrent() ? K_MusicVoiceSpecName.GetValue() : K_CrashStreamVoiceSpecName.GetValue());
+    if (mbShowTime.GetCurrent())
+        mParams.mVoiceSpecName = static_cast<u32>(K_MusicVoiceSpecName.GetValue());
+    else
+        mParams.mVoiceSpecName = static_cast<u32>(K_CrashStreamVoiceSpecName.GetValue());
     mParams.miSendIndex = 0;
     mParams.mpLogicModule = mpLogicModule;
     mParams.mFactoryName = static_cast<u32>(

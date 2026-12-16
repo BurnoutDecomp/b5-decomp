@@ -2,6 +2,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT + ARTIST locations
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"   // CgsSound::Playback::Name::MakeHash
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
+#include "GameSource/AttribSys/Generated/classes/passbybin.h"
 #include "GameSource/Sound/BrnDebugComponent.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // [DIAG] sink
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"   // the "Passbys" CPU monitor
@@ -461,18 +462,20 @@ void PassbyStateManager::UpdateParams( f32 lfTimeStep )
 // ---------------------------------------------------------------------------
 void PassbyStateManager::ResourcesAreReady()
 {
-
     mSplicerBank.Construct(
         GetLogicModule(),
         static_cast<u32>(CgsSound::Playback::SplicerFactory::SK_NAME.GetValue()),
-        static_cast<u32>(CgsSound::Playback::Name::MakeHash("PassbyAsset")));
+        static_cast<u32>(CgsSound::Playback::Name("PassbyAsset").GetValue()));
 
-    // FLAG (omitted, assert-only): the X360 tail walks the 18 burnoutglobaldata
-    // mPassbyBins RefSpecs (layout +0x288 header / +0x290 elements, 0x18 stride)
-    // through an Attrib::Gen::passbybin instance and fires two range asserts per row
-    // (BrnPassbyStateManager.cpp:147/148, mFirstBoostPassBy <= mLastBoostPassBy and
-    // mFirstPassBy <= mLastPassBy). It has NO side effect -- it validates data and
-    // returns -- so it is not reproduced here.
+    Attrib::Gen::passbybin lPassbyBin;
+    for (u32 luPassbyBin = 0; luPassbyBin < AttribSys::Enums::ePassbyTypes::PassbyBoostOffset; ++luPassbyBin)
+    {
+        lPassbyBin.ChangeWithDefault(GetBrnLogicModule()->GetGlobalData().mPassbyBins(luPassbyBin));
+        CGS_ASSERT_AT(lPassbyBin.mFirstBoostPassBy() <= lPassbyBin.mLastBoostPassBy(),
+            "lPassbyBin.mFirstBoostPassBy() <= lPassbyBin.mLastBoostPassBy()", KAC_PASSBY_STATE_MANAGER_FILE, 147);
+        CGS_ASSERT_AT(lPassbyBin.mFirstPassBy() <= lPassbyBin.mLastPassBy(),
+            "lPassbyBin.mFirstPassBy() <= lPassbyBin.mLastPassBy()", KAC_PASSBY_STATE_MANAGER_FILE, 148);
+    }
 }
 
 // (GetResourceRegistrar: the console has no PassbyStateManager override -- the inherited

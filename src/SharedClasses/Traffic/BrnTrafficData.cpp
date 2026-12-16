@@ -395,7 +395,6 @@ namespace BrnTraffic
     //               << id << ". Your traffic & trigger data are probably out of date.", then return NULL
     //   0x827571A4  lwz r10, 0x24(r3) ; slwi mid, 2 ; add ; return &mpaKillZones[mid] (stride 4 ==
     //               sizeof(KillZone))
-    // The streamed id is dropped from the assert text, per this file's convention (see the banner).
     const KillZone* TrafficData::FindKillZone(KillZoneId lKillZoneId) const
     {
         s32 liLow  = 0;
@@ -418,8 +417,9 @@ namespace BrnTraffic
             }
         }
 
-        CGS_FAIL("Failed to find traffic kill zone with id . Your traffic & trigger data are probably "
-                          "out of date.");                                    // BrnTrafficData.cpp:303
+        CGS_FAIL_STREAM_AT("Failed to find traffic kill zone with id " << lKillZoneId
+                           << ". Your traffic & trigger data are probably out of date.",
+                           CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 303);
         return 0;
     }
 }

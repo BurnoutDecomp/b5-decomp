@@ -826,41 +826,19 @@ namespace Deformation
     // that lane -- it is the part's local COM, and GetEventRenderTransform subtracts it. Overwriting
     // it here with the passed COM would double-count.
     // =========================================================================================
-    void PhysicalBodyPart::SetJoinedToVehicle(Vector3 lLocalJointPosition, Vector3 lLocalComPosition,
-                                              VecFloat lvfMaxJointAngle, s32 liActiveJointsTagPointIndex)
+    void PhysicalBodyPart::SetJoinedToVehicle(const Vector3 lLocalJointPosition, const Vector3 lInitialPartPosition,
+                                              const VecFloat lvfMaxAngle, s32 liJointsTagPointIndex)
     {
-        // v2 is an ABI argument the console's body never reads (see the banner). Named, not dropped.
-        (void)lLocalComPosition;
-
-        // mpIKPart->GetActiveJointIndex() != KU8_NO_ACTIVE_JOINT (the *(v7+14)==255 test).
-        CGS_ASSERT_AT(mpIKPart->GetActiveJointIndex() != IKBodyPart::KU8_NO_ACTIVE_JOINT,
-                   "mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT", CGS_ARTIST_BRNIKBODYPART_H_FILE, 566);
-        // mpIKPart->GetActiveJointSpec() != NULL (asserted; the spec is NOT otherwise dereferenced here).
+        (void)lInitialPartPosition; // Retained native v2 argument, unused by ARTIST.
         CGS_ASSERT_AT(mpIKPart->GetActiveJointSpec() != 0, "mpIKPart->GetActiveJointSpec() != NULL", CGS_ARTIST_BRNPHYSICALBODYPART_FILE, 119);
 
-        // +400 mLocalInitialJointPositionPlusLimitStress: xyz = localJointPos; w (limit stress) is the
-        // OLD lane PRESERVED -- the asm never writes it (no limit-stress arg exists).
-        mLocalInitialJointPositionPlusLimitStress.SetVector3(lLocalJointPosition);
-
-        // +384 mLocalInitialComPositionPlusMaxJointAngle: xyz is the OLD lane PRESERVED (the local COM
-        // CalcBoundingBox wrote); w (max joint angle) = -(v3.w), i.e. the max-angle splat negated
-        // (the vxor sign mask).
-        const __vector4 lSign = __vslw(__vspltisw(-1), __vspltisw(-1));
-        const __vector4 lNegativeAngle = __vxor(lvfMaxJointAngle.mV, lSign);
-        mLocalInitialComPositionPlusMaxJointAngle.mV =
-            __vrlimi(mLocalInitialComPositionPlusMaxJointAngle.mV, lNegativeAngle, 1, 0);
-
-        // +368 mLocalGraphicsPositionPlusJointVelocity: xyz OLD preserved; w (joint velocity) = 0.
-        mLocalGraphicsPositionPlusJointVelocity.SetPlus(0.0f);
-
-        // +352 mLocalJointPositionPlusRotation: the double-store nets {v1.xyz, 0} -- xyz = localJointPos,
-        // w (rotation) = 0.
         mLocalJointPositionPlusRotation.SetVector3(lLocalJointPosition);
-        mLocalJointPositionPlusRotation.SetPlus(0.0f);
-
-        // *(this+488) = arg ; *(this+484) = 1.
-        mi8ActiveJointsTagPointIndex = static_cast<s8>(liActiveJointsTagPointIndex);
-        mbJoinedToVehicle            = true;
+        mLocalInitialJointPositionPlusLimitStress.SetVector3(lLocalJointPosition);
+        mLocalInitialComPositionPlusMaxJointAngle.SetPlus(-lvfMaxAngle);
+        mLocalGraphicsPositionPlusJointVelocity.SetPlus(rw::math::vpu::GetVecFloat_Zero());
+        mLocalJointPositionPlusRotation.SetPlus(rw::math::vpu::GetVecFloat_Zero());
+        mi8ActiveJointsTagPointIndex = static_cast<s8>(liJointsTagPointIndex);
+        mbJoinedToVehicle = true;
     }
 
     // =========================================================================================
@@ -1203,30 +1181,23 @@ namespace Deformation
     // which passes GetRigidBodyTransform()), then offset by the spec mesh offset
     // *(mpDeformableObject->...+6368) (v8 = lvx[r8+1664] - lvx[r8+1632]).
     // =========================================================================================
-    void PhysicalBodyPart::CalcBoundingBox(Matrix44Affine lTransform)
+    void PhysicalBodyPart::CalcBoundingBox(Matrix44Affine lVehicleTransform)
     {
-        (void)lTransform;
-        Vector3 lMin, lMax;
-        CalculateBoundingBoxExtents(lMin, lMax);
-        const __vector4 half = XMVectorReplicate(0.5f);
-        const __vector4 lRawHalf = __vmulfp(__vsubfp(lMax.mV, lMin.mV), half);
-        mBoundingBoxHalfDimensions.mV = __vmaxfp(lRawHalf, KV_MIN_BBOX_HALF_SIZE.mV);
-        __vector4 centre = __vmulfp(__vaddfp(lMin.mV, lMax.mV), half);
+        (void)lVehicleTransform; // The ARTIST body leaves the ABI argument unused.
+        Vector3 lBoundingBoxMin;
+        Vector3 lBoundingBoxMax;
+        CalculateBoundingBoxExtents(lBoundingBoxMin, lBoundingBoxMax);
 
-        __vector4 v = __vmaddfp(mBBoxOrientation.xAxis.mV, __vspltw(centre, 0),
-                                mBBoxOrientation.wAxis.mV);
-        v = __vmaddfp(mBBoxOrientation.yAxis.mV, __vspltw(centre, 1), v);
-        v = __vmaddfp(mBBoxOrientation.zAxis.mV, __vspltw(centre, 2), v);
-        const Matrix44Affine& lGraphics = mpIKPart->GetSpec()->GetPartGraphicsTransform();
-        centre = __vmaddfp(lGraphics.xAxis.mV, __vspltw(v, 0), lGraphics.wAxis.mV);
-        centre = __vmaddfp(lGraphics.yAxis.mV, __vspltw(v, 1), centre);
-        centre = __vmaddfp(lGraphics.zAxis.mV, __vspltw(v, 2), centre);
+        mBoundingBoxHalfDimensions = (lBoundingBoxMax - lBoundingBoxMin) * rw::math::vpu::GetVecFloat_Half();
+        mBoundingBoxHalfDimensions = rw::math::vpu::Max(mBoundingBoxHalfDimensions, Vector3(KV_MIN_BBOX_HALF_SIZE.mV));
+        Vector3 lBoundingBoxPos = (lBoundingBoxMin + lBoundingBoxMax) * rw::math::vpu::GetVecFloat_Half();
 
-        const StreamedDeformationSpec* lpSpec = mpDeformableObject->GetDeformationSpec();
-        const __vector4 lOffset = __vsubfp(lpSpec->mRigidBodyOffset.mV, lpSpec->mCurrentCOMOffset.mV);
-        centre = __vsubfp(centre, lOffset);
-        mLocalInitialComPositionPlusMaxJointAngle.mV =
-            __vrlimi(centre, mLocalInitialComPositionPlusMaxJointAngle.mV, 1, 0);
+        lBoundingBoxPos = rw::math::vpu::TransformPoint(lBoundingBoxPos, mBBoxOrientation);
+        const Matrix44Affine lPartGraphicsTransform = mpIKPart->GetSpec()->GetPartGraphicsTransform();
+        lBoundingBoxPos = rw::math::vpu::TransformPoint(lBoundingBoxPos, lPartGraphicsTransform) -
+            (mpDeformableObject->GetDeformationSpec()->mRigidBodyOffset -
+             mpDeformableObject->GetDeformationSpec()->mCurrentCOMOffset);
+        mLocalInitialComPositionPlusMaxJointAngle.SetVector3(lBoundingBoxPos);
     }
 
     // =========================================================================================
@@ -1304,30 +1275,8 @@ namespace Deformation
     // =========================================================================================
     void PhysicalBodyPart::GetBoundingBox(CgsGeometric::Box* lpBoxOut) const
     {
-        const Matrix44Affine lBody = mRwBody.GetTransform();
-        Matrix44Affine lBoxTransform;
-        const __vector4 lx = lBody.xAxis.mV;
-        const __vector4 ly = lBody.yAxis.mV;
-        const __vector4 lz = lBody.zAxis.mV;
-        const __vector4 a = mBBoxOrientation.xAxis.mV;
-        const __vector4 b = mBBoxOrientation.yAxis.mV;
-        const __vector4 c = mBBoxOrientation.zAxis.mV;
-        const __vector4 d = mBBoxOrientation.wAxis.mV;
-
-        __vector4 r = __vmulfp(lx, __vspltw(a, 0));
-        r = __vmaddfp(ly, __vspltw(a, 1), r);
-        lBoxTransform.xAxis.mV = __vmaddfp(lz, __vspltw(a, 2), r);
-        r = __vmulfp(lx, __vspltw(b, 0));
-        r = __vmaddfp(ly, __vspltw(b, 1), r);
-        lBoxTransform.yAxis.mV = __vmaddfp(lz, __vspltw(b, 2), r);
-        r = __vmulfp(lx, __vspltw(c, 0));
-        r = __vmaddfp(ly, __vspltw(c, 1), r);
-        lBoxTransform.zAxis.mV = __vmaddfp(lz, __vspltw(c, 2), r);
-        r = __vmaddfp(lx, __vspltw(d, 0), lBody.wAxis.mV);
-        r = __vmaddfp(ly, __vspltw(d, 1), r);
-        lBoxTransform.wAxis.mV = __vmaddfp(lz, __vspltw(d, 2), r);
-
-        lpBoxOut->Set(lBoxTransform, mBoundingBoxHalfDimensions, VecFloat(__vspltisw(0)));
+        lpBoxOut->Set(mBBoxOrientation * mRwBody.GetTransform(), mBoundingBoxHalfDimensions,
+                      rw::math::vpu::GetVecFloat_Zero());
     }
 
     f32 PhysicalBodyPart::GetSphereRadius() const

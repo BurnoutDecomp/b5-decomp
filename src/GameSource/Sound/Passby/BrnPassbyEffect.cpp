@@ -11,6 +11,7 @@
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "SDKs/EATech/include/Nicotine/DMixIO.hpp"                  // Nicotine::DMixIO (ProcessUpdate)
+#include "rw/math/vpu/vector3_operation.h"
 
 #include <cmath>
 #include <cstdio>
@@ -488,18 +489,16 @@ bool PassbyEffect::UpdatePosition()
 // ---------------------------------------------------------------------------
 f32 PassbyEffect::GetRelativeVelocityMag() const
 {
-    const CgsSound::Logic::MicrophoneSystem::Microphone* lpListener =
-        GetLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
-            CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER, CgsSound::Logic::MicrophoneSystem::E_PLAYER_1);
-    const Vector3& lrListenerVelocity = lpListener->GetVelocity();
-    const Vector3 lControlPosition = mpPassby3DControl->GetEmitterPosition().GetCurrent();
-    const f32 lfInverseTimeStep = 1.0f / mfDeltaTime;
-
-    const f32 lfX = (mPosition.mV.x - lControlPosition.mV.x) * lfInverseTimeStep - lrListenerVelocity.mV.x;
-    const f32 lfY = (mPosition.mV.y - lControlPosition.mV.y) * lfInverseTimeStep - lrListenerVelocity.mV.y;
-    const f32 lfZ = (mPosition.mV.z - lControlPosition.mV.z) * lfInverseTimeStep - lrListenerVelocity.mV.z;
-    const f32 lfSquared = lfX * lfX + lfY * lfY + lfZ * lfZ;
-    return lfSquared == 0.0f ? 0.0f : std::sqrt(lfSquared);
+    using CgsSound::Logic::MicrophoneSystem;
+    const rw::math::vpu::VecFloat lfvTimeStep(mfDeltaTime);
+    const Vector3 lPassbyVelocity =
+        (mPosition - mpPassby3DControl->GetEmitterPosition().GetCurrent()) / lfvTimeStep;
+    const MicrophoneSystem::Microphone& lMicrophone =
+        *GetLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+            MicrophoneSystem::E_MIC_PLAYER, MicrophoneSystem::E_PLAYER_1);
+    const Vector3 lRelativeVelocity = lPassbyVelocity - lMicrophone.GetVelocity();
+    const f32 lfResult = rw::math::vpu::Magnitude(lRelativeVelocity);
+    return lfResult;
 }
 
 // ---------------------------------------------------------------------------

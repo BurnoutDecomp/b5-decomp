@@ -69,7 +69,8 @@ struct MapTransform
     static void     SetZoomedViewportRect(Vector4 lv4Rect);               // @0x82450608
     static Vector2  WorldToDevice(Vector3 lv3World, bool lbClamp);        // @0x82428878
     static Vector3  DeviceToWorld(Vector2 lv2Device);                     // @0x824BAB78
-    static void     SetSatNavRect(Vector4 lv4Rect);                       // (X360 inlines the 16-byte store to 0x82FB36A0; GuiModule::Construct / SatNavDebugComponent)
+    // DecFIGS BrnMapUtils.h:176. ARTIST 0x8250DA9C inlines the aligned store.
+    static void SetSatNavRect(Vector4 lv4Rect) { smv4SatNavViewRect = lv4Rect; }
 
     // ---- accessors over the named statics (X360 inlines every one) ----
     static const Vector4&  GetWorldRect()            { return smv4WorldRect; }
@@ -86,10 +87,6 @@ struct MapTransform
 
     // ---- declared-only (DWARF :81-314), out of scope for this slice ----
     static Vector2  WorldToNormalised(Vector3 lv3World);
-    // BODIED 2026-08-29 (main-menu wave G2). Both are header-inline on the console (DWARF
-    // BrnMapUtils.h:135 / :140, no out-of-line address in scratch/func_index.tsv); they land
-    // in the .cpp beside the rest of MapTransform's surface. The map plane is world XZ --
-    // see the .cpp banners for the two independent attestations.
     // Header-inline (DWARF BrnMapUtils.h:135): the map plane is world XZ, and the one callee DWARF lists for it is
     // rw::math::vpu::_asmCreateVectorAxis<VectorAxisX, VectorAxisZ> (BrnGuiUnity CU dump :1497), the vperm against
     // 0x82CDA450 = (x, z, x, x) ARTIST emits at the caller (OnlineGameRoomPlayerInfo::Update 0x824B13E8..0x824B13EC).
@@ -97,7 +94,12 @@ struct MapTransform
     {
         return Vector2(rw::math::vpu::_asmCreateVectorAxis<rw::math::vpu::VectorAxisX, rw::math::vpu::VectorAxisZ>(lv3In.mV, lv3In.mV));
     }
-    static Vector3  Unflatten(Vector2 lv2In);
+    // DecFIGS BrnMapUtils.h:140 places Unflatten in the header. ARTIST
+    // 0x82502BCC-0x82502BF8 inlines the by-value input and the three-float constructor.
+    static Vector3 Unflatten(Vector2 lv2In)
+    {
+        return Vector3(lv2In.GetX(), 0.0f, lv2In.GetY());
+    }
     static bool     IsWithinViewport(Vector3 lv3World, f32 lfMargin, f32 lfScale);
     // @0x8244F318 -- BODIED 2026-08-29 (main-menu wave D1), retiring the inert 1.0f gate that
     // stood in BrnMainMapLinkGates.cpp. lfBase is the aspect ratio; see the .cpp banner.

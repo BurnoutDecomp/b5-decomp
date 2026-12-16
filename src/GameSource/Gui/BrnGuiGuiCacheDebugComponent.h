@@ -54,6 +54,8 @@ namespace BrnGui
         static void ShowGuiCacheStatusCallback(void* lpData);
         static void ShowAptComponentGuiCacheStatusCallback(void* lpData);
         GuiModule*                 mpGuiModule;
+        static const char* KAPC_DISPLAY_MODES[KI_NUM_DISPLAY_MODES];
+
         s32                        miDisplayMode;
         bool                       mbShowGuiCacheStatus;
         bool                       mbShowAptComponentGuiCacheStatus;

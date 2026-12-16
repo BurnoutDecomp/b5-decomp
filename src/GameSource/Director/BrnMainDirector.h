@@ -268,6 +268,8 @@ namespace BrnDirector
         // ArbitratorStateContainer::E_STATE_CAR_SELECT. Exposed const so the PC bring-up can
         // OBSERVE the state machine without any caller being able to forge a transition.
         const GameState& GetGameState() const { return maGameState; }
+        // ARTIST 0x82275484..0x82275498 reads the frame camera at module +0x33A10.
+        const Camera::Camera& GetLastCamera() const { return mLastCamera; }
         Camera::BehaviourManager& GetBehaviourManager()       { return mBehaviourManager; }
         CameraFinaliser&          GetCameraFinaliser()        { return mCameraFinaliser; }
 

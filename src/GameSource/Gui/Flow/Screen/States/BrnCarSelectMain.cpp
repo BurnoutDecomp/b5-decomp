@@ -158,48 +158,34 @@ namespace BrnGui
     }
 
     // ---- SetupCarNameComponent @ 0x824C0EB0 ---------------------------------------
-    void CarSelectMain::SetupCarNameComponent(CgsID lSelectedCarId)
+    void CarSelectMain::SetupCarNameComponent(CgsID lCarId)
     {
         typedef CgsLanguage::LanguageManager LM;
 
-        // cpp:880 -- the console's assert, RESTORED 2026-08-02: GuiCache::mpWorldDataController
-        // is populated now, so mpVehicleList is the real list (see UpdateGuiCache above).
-        CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 880);   // cpp:880
-
-        const BrnResource::VehicleList* lpVehicleList = mpVehicleList;
-        const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(lSelectedCarId);
-
-        const BrnResource::VehicleListEntry* lpVehicleData =
-            (liVehicleIndex < 0) ? 0 : lpVehicleList->GetVehicleData(liVehicleIndex);
-        // cpp:883 -- ⚠️ ENTRY guard (shape (b) in BrnCarSelectVehicle.h): the console asserts
-        // and then dereferences. The id reaching here is published by a stand-in
-        // (BrnGameModule::PublishCarSelectionToGui) and CarSelectMain::Construct seeds it to
-        // (CgsID)-1, so an unresolved car id is still reachable on this build.
-        if (lpVehicleData == 0)
-            return;
-
-        char lacId[16];
-        char lacCarText[32];
-        char lacManText[80];
+        CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 880);
+        const BrnResource::VehicleListEntry* lpVehicleData = mpVehicleList->GetVehicleData(lCarId);
+        CGS_ASSERT_AT(lpVehicleData != 0, "lpVehicleData", CGS_ARTIST_FILE, 883);
+        char lacCarNameId[13];
+        char lacCarNameStringId[32];
+        char lacCarManufacturerStringId[32];
 
         // Car name: a livery variant (finish type 2) or a parentless car uses its own id,
         // otherwise the parent car's id.
-        const CgsID lParentId = lpVehicleData->GetParentId();
-        const CgsID lCarNameId =
-            (lpVehicleData->GetLiveryType() == 2 || lParentId == 0) ? lSelectedCarId : lParentId;
+        CgsIDConvertToString(
+            lpVehicleData->GetLiveryType() == 2 || lpVehicleData->GetParentId() == 0
+                ? lCarId : lpVehicleData->GetParentId(), lacCarNameId);
+        CgsCore::SPrintf(lacCarNameStringId, 31, "CAR_CAPS_%s", lacCarNameId);
+        lacCarNameStringId[31] = 0;
+        mCarName.SetLocalisedText(lacCarNameStringId, LM::E_FORMAT_ID_LOOKUP);
 
-        CgsIDConvertToString(lCarNameId, lacId);
-        CgsCore::SPrintf(lacCarText, 31, "CAR_CAPS_%s", lacId);
-        lacCarText[31] = 0;
-        mCarName.SetLocalisedText(lacCarText, LM::E_FORMAT_ID_LOOKUP);
-
-        // Manufacturer name: always keyed off the parent car's id when the car has one.
-        const CgsID lManufacturerId = (lParentId != 0) ? lParentId : lSelectedCarId;
-
-        CgsIDConvertToString(lManufacturerId, lacId);
-        CgsCore::SPrintf(lacManText, 31, "CAR_MAN_CAPS_%s", lacId);
-        lacManText[31] = 0;
-        mManufacturerName.SetLocalisedText(lacManText, LM::E_FORMAT_ID_LOOKUP);
+        // ARTIST 0x824C0F94 reads the parent id again for the manufacturer name.
+        if (lpVehicleData->GetParentId() != 0)
+            CgsIDConvertToString(lpVehicleData->GetParentId(), lacCarNameId);
+        else
+            CgsIDConvertToString(lCarId, lacCarNameId);
+        CgsCore::SPrintf(lacCarManufacturerStringId, 31, "CAR_MAN_CAPS_%s", lacCarNameId);
+        lacCarManufacturerStringId[31] = 0;
+        mManufacturerName.SetLocalisedText(lacCarManufacturerStringId, LM::E_FORMAT_ID_LOOKUP);
     }
 
     // ---- TriggerSetupCar @ 0x824C8E08 ---------------------------------------------

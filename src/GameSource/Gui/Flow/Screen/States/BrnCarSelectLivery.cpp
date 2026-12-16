@@ -40,6 +40,7 @@
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "SharedClasses/DataLists/VehicleList.h"                          // BrnResource::VehicleList
 #include "SharedClasses/DataLists/VehicleListEntry.h"                     // BrnResource::VehicleListEntry
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"
 
 #include <cstring>   // std::strstr
 
@@ -437,24 +438,6 @@ namespace BrnGui
 
 namespace BrnGui
 {
-    namespace
-    {
-        // ---- in-queue payload view (event 244, GuiEventNetworkLobbyPlayerList) -------
-        // The queue delivers the RAW record -- this event carries no CgsGui::GuiEvent
-        // header (AddGuiEvent<GuiEventNetworkLobbyPlayerList> @0x823CF4C8 hands
-        // VariableEventQueue::AddEvent the record with id 244 and length 456 passed
-        // out-of-band). The 456 bytes are the eight lobby rows then the live count.
-        // Row fields come from the record's real home,
-        // BrnNetworkModuleOnlineLobbyPlayerStatusInterface.h -- no forked layout here.
-        // Same view as the wave-H consumer, BrnOnlineGameRoomPlayerInfo_wH_15.cpp:60-70.
-        struct GuiEventNetworkLobbyPlayerListPayload
-        {
-            BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData
-                maPlayers[CarSelectOnlinePlayerList::KI_MAX_PLAYERS];   // +0x000
-            s32 miNumPlayers;                                           // X360 +0x1C0 (448)
-        };
-    }
-
     // -------------------------------------------- HandleLobbyPlayerList @ 0x824B5190
     // The network module republished the lobby roster while this screen is up. Bring the
     // eight-row player table in line with it: show and name any row that is not up yet,
@@ -464,7 +447,7 @@ namespace BrnGui
     // `0x7CC == 2`): a GuiCache must be bound, this must be the online-event-start car
     // select, and the screen must be in its interactive state. The offline Junkyard flow
     // observes event 244 too and falls straight out here.
-    void CarSelectLivery::HandleLobbyPlayerList(const GuiEventNetworkLobbyPlayerList* lpEvent)
+    void CarSelectLivery::HandleLobbyPlayerList(const GuiEventNetworkLobbyPlayerList* lpPlayerListChangedEvent)
     {
         if (mpGuiCache == 0
             || meCarSelectType != BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_ONLINE_EVENT_START
@@ -473,52 +456,36 @@ namespace BrnGui
             return;
         }
 
-        const GuiEventNetworkLobbyPlayerListPayload* lpPlayerList =
-            reinterpret_cast<const GuiEventNetworkLobbyPlayerListPayload*>(lpEvent);
-
-        // liPlayer is carried OUT of this loop into the hide sweep below (X360 r31), which
-        // is why it is declared here and the second loop has no initialiser. The count is a
-        // signed compare (`cmpw` / `blt`), and the main loop is bounded by the count alone
-        // -- exactly as the console does it (the producer clamps the roster to eight).
-        s32 liPlayer = 0;
-        for (; liPlayer < lpPlayerList->miNumPlayers; ++liPlayer)
+        const BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData* lpPlayerStatusData;
+        s32 liPlayerIter;
+        for (liPlayerIter = 0; liPlayerIter < lpPlayerListChangedEvent->miNumberOfPlayers; ++liPlayerIter)
         {
-            const BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData& lrPlayer =
-                lpPlayerList->maPlayers[liPlayer];
-
-            // A row that is not up yet is shown and named once; the name is only ever
-            // fetched on that transition.
-            if (!mOnlinePlayerList.IsShowing(liPlayer))
+            lpPlayerStatusData = &lpPlayerListChangedEvent->maPlayerLobbyInfo[liPlayerIter];
+            if (!mOnlinePlayerList.IsShowing(liPlayerIter))
             {
-                mOnlinePlayerList.Show(liPlayer);
+                mOnlinePlayerList.Show(liPlayerIter);
 
-                // The console fetches the record twice around the assert -- that is the
-                // assert macro expanding, not two separate reads -- and dereferences it
-                // unguarded either way. Fetch once, assert, use.
-                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo =
-                    mpGuiCache->GetOnlinePlayerInfo(lrPlayer.mPlayerID);
-
-                CGS_ASSERT_AT(lpPlayerInfo != 0,
-                           "Trying to show the name of a player who isn't in our game", CGS_ARTIST_FILE, 1177);  // cpp:1177
-
-                // X360 `addi r5, r3, 0x100` -- the record's name field at console +256.
-                mOnlinePlayerList.SetPlayerName(liPlayer, lpPlayerInfo->mPlayerName.macName);
+                // ARTIST 0x824B5224 and 0x824B5250 look up the record for each use.
+                CGS_ASSERT_AT(mpGuiCache->GetOnlinePlayerInfo(lpPlayerStatusData->mPlayerID) != 0,
+                    "Trying to show the name of a player who isn't in our game", CGS_ARTIST_FILE, 1177);
+                mOnlinePlayerList.SetPlayerName(liPlayerIter,
+                    mpGuiCache->GetOnlinePlayerInfo(lpPlayerStatusData->mPlayerID)->mPlayerName.macName);
             }
 
             // Driven every refresh, shown or not: the tick and the car can change under a
             // row that is already up.
-            mOnlinePlayerList.SetFinalSelection(liPlayer, lrPlayer.mbFinalSelection);  // lbz row+50
-            mOnlinePlayerList.SetPlayerCar(liPlayer, lrPlayer.mSelectedCarID);         // ld  row+0
+            mOnlinePlayerList.SetFinalSelection(liPlayerIter, lpPlayerStatusData->mbFinalSelection);
+            mOnlinePlayerList.SetPlayerCar(liPlayerIter, lpPlayerStatusData->mSelectedCarID);
         }
 
         // Take down the tail, starting from the first row the roster did not fill. The rows
         // are contiguous, so the sweep stops at the first one that is already hidden rather
         // than running to the end of the bank. Entered even when the roster is empty (the
         // console's `ble` jumps straight in with the index still zero).
-        for (; liPlayer < CarSelectOnlinePlayerList::KI_MAX_PLAYERS
-               && mOnlinePlayerList.IsShowing(liPlayer); ++liPlayer)
+        for (; liPlayerIter < CarSelectOnlinePlayerList::KI_MAX_PLAYERS
+               && mOnlinePlayerList.IsShowing(liPlayerIter); ++liPlayerIter)
         {
-            mOnlinePlayerList.Hide(liPlayer);
+            mOnlinePlayerList.Hide(liPlayerIter);
         }
     }
 }
@@ -768,22 +735,17 @@ namespace BrnGui
             mFadeScreenAnimComponent.AddOutputAptViewState("apt_Transition", "fade", false);
 
             // Clear the ticker, then post the "car needs repair" line.
-            {
-                GuiEventTickerClearMessages lTickerClear;
-                lTickerClear.mbForceFadeOut = true;
-                lTickerClear.mbDeleteChallengeMessages = false;
-                mpStateInterface->OutputGuiEvent(lTickerClear);
-            }
-            {
-                char lacKey[32];
-                CgsCore::SPrintf(lacKey, 31, "%s", "CAR_REPAIR_REQUIRED");
-                lacKey[31] = 0;
+            GuiEventTickerClearMessages lClearMessage;
+            lClearMessage.mbForceFadeOut = true;
+            lClearMessage.mbDeleteChallengeMessages = false;
+            mpStateInterface->OutputGuiEvent(lClearMessage);
 
-                GuiEventTickerCustomMessage lTicker;
-                lTicker.Construct(true, false, true, false);
-                lTicker.AddString(lacKey, 2);
-                mpStateInterface->OutputGuiEvent(lTicker);
-            }
+            GuiEventTickerCustomMessage lTickerMessage;
+            char lacWreckedCarModStringId[32];
+            CgsCore::SPrintf(lacWreckedCarModStringId, 31, "CAR_REPAIR_REQUIRED");
+            lTickerMessage.Construct(true, false, true, false);
+            lTickerMessage.AddString(lacWreckedCarModStringId, 2);
+            mpStateInterface->OutputGuiEvent(lTickerMessage);
         }
 
         if (!mbDisableCarModifyInteraction)
@@ -792,25 +754,12 @@ namespace BrnGui
             mColourMenuToggle.Update();   // toggle slot 5
         }
 
-        // The two help items: CONTINUE is offered whenever nothing is loading, BACK only when
-        // there is more than one car to go back to.
-        if (IsLoading())
-        {
-            mHelpItemContinue.SetItem("", ButtonIconComponent::E_PADBUTTON_INVISIBLE,
-                                      ButtonIconComponent::E_PADBUTTON_INVISIBLE);
-            mHelpItemBack.SetItem("", ButtonIconComponent::E_PADBUTTON_INVISIBLE,
-                                  ButtonIconComponent::E_PADBUTTON_INVISIBLE);
-        }
-        else
+        // ARTIST 0x824C7E58 lays out the active prompts before the loading prompts.
+        if (!IsLoading())
         {
             mHelpItemContinue.SetItem("$GENERAL_OPTION_CONTINUE",
                                       ButtonIconComponent::E_PADBUTTON_SELECT,
                                       ButtonIconComponent::E_PADBUTTON_INVISIBLE);
-            // ⭐ THE CAROUSEL COUNT IS SHARED WITH THE SIBLING SCREEN. The X360 reads
-            // dword_82FB4958 here, and that is the SAME global BrnGui::CarSelectVehicle's
-            // HandleCarInfoResponseEvent writes (it is a linker-visible counter, not a
-            // file-scope static -- two different TUs read the one address). "Back" is only
-            // offered when there is more than one car to go back to.
             if (CarSelectVehicle::gsiNumCarouselCars > 1)
             {
                 mHelpItemBack.SetItem("$GENERAL_OPTION_BACK",
@@ -823,40 +772,40 @@ namespace BrnGui
                                       ButtonIconComponent::E_PADBUTTON_INVISIBLE);
             }
         }
-
-        // ⚠️ EMPTY-GROUP CONTRACT (see the banner). The console asserts on GetHighlighted()
-        // and then dereferences it; on an empty selector that assert does NOT fire.
-        const SelectableGroup& lrCarSelector = mCarSelector;
-        CGS_ASSERT_AT(mCarSelector.miHighlightedIndex > -1 && lrCarSelector.GetHighlighted() != 0,
-                   "GetHighlighted()", CGS_ARTIST_FILE_BRNSELECTABLEGROUP_H, 218);   // BrnSelectableGroup.h:218
-        const BrnResource::VehicleListEntry* lpVehicleData = 0;
-        if (mCarSelector.miHighlightedIndex > -1)
+        else
         {
-            const Selectable* lpHighlighted = lrCarSelector.GetHighlighted();
-            const s32 liIndex = mpVehicleList->GetVehicleIndex(lpHighlighted->GetId());
-            lpVehicleData = (liIndex < 0) ? 0 : mpVehicleList->GetVehicleData(liIndex);
+            mHelpItemContinue.SetItem("", ButtonIconComponent::E_PADBUTTON_INVISIBLE,
+                                      ButtonIconComponent::E_PADBUTTON_INVISIBLE);
+            mHelpItemBack.SetItem("", ButtonIconComponent::E_PADBUTTON_INVISIBLE,
+                                  ButtonIconComponent::E_PADBUTTON_INVISIBLE);
         }
 
-        // "Restore default paint" is offered only when the car CAN be painted, the modify
-        // surface is live, and the current finish/colour pair differs from the car's default.
-        const bool lbRestoreAvailable =
-            !IsLoading()
-            && CanCarBePainted(lpVehicleData->GetGamePlayData())
-            && !mbDisableCarModifyInteraction
-            && lpVehicleData != 0
-            && !(mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH)
-                     ->mItemText.miHighlightedIndex == lpVehicleData->GetColourPaletteIndex()
-                 && mColourMenuToggle.GetHighlightedColourIndex()
-                        == lpVehicleData->GetColourIndex());
+        const BrnResource::VehicleListEntry* lpVehicleData =
+            mpVehicleList->GetVehicleData(mCarSelector.GetHighlightedId());
+        const BrnResource::VehicleListEntryGamePlayData* lpVehicleListEntryGamePlayData =
+            lpVehicleData->GetGamePlayData();
 
-        if (!lbRestoreAvailable)
+        if (!IsLoading() && CanCarBePainted(lpVehicleListEntryGamePlayData) &&
+            !mbDisableCarModifyInteraction &&
+            (mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH)
+                 ->mItemText.GetHighlightedIndex() != lpVehicleData->GetColourPaletteIndex() ||
+             mColourMenuToggle.GetHighlightedColourIndex() != lpVehicleData->GetColourIndex()))
+        {
+            mHelpItemRestoreDefaultPaint.SetItem("$GENERAL_OPTION_RESTORE",
+                                                 ButtonIconComponent::E_PADBUTTON_OPTION1,
+                                                 ButtonIconComponent::E_PADBUTTON_INVISIBLE);
+            if (mHelpBarButtonCount != 3)
+            {
+                mHelpBarAnimComponent.AddOutputAptViewState("apt_Transition", "three", false);
+                mHelpBarButtonCount = 3;
+            }
+        }
+        else
         {
             mHelpItemRestoreDefaultPaint.SetItem("",
                                                  ButtonIconComponent::E_PADBUTTON_INVISIBLE,
                                                  ButtonIconComponent::E_PADBUTTON_INVISIBLE);
 
-            // The help BAR animation follows the number of prompts on screen: zero while
-            // loading, two once the screen is live.
             if (IsLoading())
             {
                 if (mHelpBarButtonCount != 0)
@@ -871,82 +820,52 @@ namespace BrnGui
                 mHelpBarButtonCount = 2;
             }
         }
-        else
-        {
-            mHelpItemRestoreDefaultPaint.SetItem("$GENERAL_OPTION_RESTORE",
-                                                 ButtonIconComponent::E_PADBUTTON_OPTION1,
-                                                 ButtonIconComponent::E_PADBUTTON_INVISIBLE);
-            if (mHelpBarButtonCount != 3)
-            {
-                mHelpBarAnimComponent.AddOutputAptViewState("apt_Transition", "three", false);
-                mHelpBarButtonCount = 3;
-            }
-        }
     }
 
     // ---- UpdateMenuComponents @ 0x824C0AA0 -----------------------------------------
     // Re-enable (or disable) the whole paint surface for whichever livery car is highlighted.
     void CarSelectLivery::UpdateMenuComponents()
     {
-        const SelectableGroup& lrCarSelector = mCarSelector;
-        CGS_ASSERT_AT(mCarSelector.miHighlightedIndex > -1 && lrCarSelector.GetHighlighted() != 0,
-                   "GetHighlighted()", CGS_ARTIST_FILE_BRNSELECTABLEGROUP_H, 218);   // BrnSelectableGroup.h:218
-        if (mCarSelector.miHighlightedIndex <= -1)
-        {
-            return;
-        }
-
-        const Selectable* lpHighlighted = lrCarSelector.GetHighlighted();
-        const s32 liIndex = mpVehicleList->GetVehicleIndex(lpHighlighted->GetId());
         const BrnResource::VehicleListEntry* lpVehicleData =
-            (liIndex < 0) ? 0 : mpVehicleList->GetVehicleData(liIndex);
-
-        const bool lbPaintable = CanCarBePainted(lpVehicleData->GetGamePlayData());
-
-        mColourMenuToggle.SetActive(lbPaintable);                                   // toggle slot 0
-        mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH)->SetActive(lbPaintable);  // row slot 0
+            mpVehicleList->GetVehicleData(mCarSelector.GetHighlightedId());
+        const BrnResource::VehicleListEntryGamePlayData* lpVehicleListEntryGamePlayData =
+            lpVehicleData->GetGamePlayData();
+        mColourMenuToggle.SetActive(CanCarBePainted(lpVehicleListEntryGamePlayData));
+        mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH)->SetActive(
+            CanCarBePainted(lpVehicleListEntryGamePlayData));
     }
 
     // ---- SetupPaintColourToggle @ 0x824C0B88 ---------------------------------------
     // (Re)build the five-picker colour toggle from the palette the CURRENT paint finish
-    // selects, then re-seat it on liColourIndex.
-    void CarSelectLivery::SetupPaintColourToggle(s32 liColourIndex, bool lbHighlighted)
+    // selects, then re-seat it on liPaintIndex.
+    void CarSelectLivery::SetupPaintColourToggle(s32 liPaintIndex, bool lbHighlighted)
     {
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 613);   // cpp:613
 
-        const s32 liPaintFinish =
-            mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH)->mItemText.miHighlightedIndex;
-
-        CGS_ASSERT(mpGuiCache->GetWorldDataController() != 0,
-                   "mpWorldDataController");   // BrnGuiCache.h:2324
-
-        BrnGui::WorldDataController* lpWorldData = mpGuiCache->GetWorldDataController();
-
-        const BrnWorld::PlayerCarColourPalette* lpPalette =
-            lpWorldData->GetColourPaletteFromType(
-                static_cast<BrnWorld::EPalettesTypes>(liPaintFinish));
-
-        s32 liNumColours = KI_MAX_PALETTE_COLOURS;
-        if (lpPalette->miNumColours <= KI_MAX_PALETTE_COLOURS)
-        {
-            liNumColours = lpPalette->miNumColours;
-        }
+        const s32 liPaintFinishType = mOptionToggles.GetSelectable(E_OPTIONTOGGLE_PAINT_FINISH)
+            ->mItemText.GetHighlightedIndex();
+        const BrnWorld::EPalettesTypes lePaletteType =
+            static_cast<BrnWorld::EPalettesTypes>(liPaintFinishType);
+        const BrnWorld::PlayerCarColourPalette* lpColourPalette =
+            mpGuiCache->GetWorldDataController()->GetColourPaletteFromType(lePaletteType);
 
         // The three parallel arrays the toggle wants: the top colour, the bottom colour and
         // the option id, one per palette entry.
-        const rw::math::vpu::Vector4* lapTopColours[KI_MAX_PALETTE_COLOURS];
-        const rw::math::vpu::Vector4* lapBottomColours[KI_MAX_PALETTE_COLOURS];
-        u64                           lau64Ids[KI_MAX_PALETTE_COLOURS];
-
-        for (s32 liColour = 0; liColour < liNumColours; ++liColour)
+        const rw::math::vpu::Vector4* lpcPaintColourValues[KI_MAX_PALETTE_COLOURS];
+        const rw::math::vpu::Vector4* lpcPearlColourValues[KI_MAX_PALETTE_COLOURS];
+        u64 lPaintColourIds[KI_MAX_PALETTE_COLOURS];
+        s32 liColourIndex;
+        const s32 liMaxColourCount =
+            rw::math::vpu::Min(KI_MAX_PALETTE_COLOURS, lpColourPalette->miNumColours);
+        for (liColourIndex = 0; liColourIndex < liMaxColourCount; ++liColourIndex)
         {
             // The X360 walks both pointer columns by 16 bytes (one Vector4) per entry:
             // `*&v22[i] = *palette + 16*i` / `*&v23[i] = palette[1] + 16*i`. Both columns are
             // 32-bit SERIALISED slots that PlayerCarColoursResourceType::FixUp has rebased;
             // GetPaintColours()/GetPearlColours() are that widening, nothing more.
-            lau64Ids[liColour]         = static_cast<u64>(liColour);
-            lapTopColours[liColour]    = &lpPalette->GetPaintColours()[liColour];
-            lapBottomColours[liColour] = &lpPalette->GetPearlColours()[liColour];
+            lPaintColourIds[liColourIndex] = static_cast<u64>(liColourIndex);
+            lpcPaintColourValues[liColourIndex] = &lpColourPalette->GetPaintColours()[liColourIndex];
+            lpcPearlColourValues[liColourIndex] = &lpColourPalette->GetPearlColours()[liColourIndex];
         }
 
         mColourMenuToggle.Clear();                        // toggle slot 6
@@ -955,27 +874,19 @@ namespace BrnGui
         mColourMenuToggle.SetHighlighted(lbHighlighted);  // toggle slot 3
         mColourMenuToggle.SetSelectable(true);            // toggle slot 2
 
-        mColourMenuToggle.SetupMenuToggleGradient(liNumColours, true, "$CAR_MOD_PAINT_COLOUR",
-                                                  lapTopColours, lapBottomColours, lau64Ids);
-        mColourMenuToggle.HighlightIndex(liColourIndex);
+        const char* lpPaintColorTitle = "$CAR_MOD_PAINT_COLOUR";
+        mColourMenuToggle.SetupMenuToggleGradient(liMaxColourCount, true, lpPaintColorTitle,
+                                    lpcPaintColourValues, lpcPearlColourValues, lPaintColourIds);
+        mColourMenuToggle.HighlightIndex(liPaintIndex);
         mColourMenuToggle.SetDirty();                     // *(toggle + 0xC) |= 0x10
         mColourMenuToggle.Update();                       // toggle slot 5
 
-        CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 654);   // cpp:654
-        const SelectableGroup& lrCarSelector = mCarSelector;
-        CGS_ASSERT_AT(mCarSelector.miHighlightedIndex > -1 && lrCarSelector.GetHighlighted() != 0,
-                   "GetHighlighted()", CGS_ARTIST_FILE_BRNSELECTABLEGROUP_H, 218);                    // BrnSelectableGroup.h:218
-        if (mCarSelector.miHighlightedIndex <= -1)
-        {
-            return;
-        }
-
-        const Selectable* lpHighlighted = lrCarSelector.GetHighlighted();
-        const s32 liIndex = mpVehicleList->GetVehicleIndex(lpHighlighted->GetId());
+        CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 654);
         const BrnResource::VehicleListEntry* lpVehicleData =
-            (liIndex < 0) ? 0 : mpVehicleList->GetVehicleData(liIndex);
-
-        mColourMenuToggle.SetActive(CanCarBePainted(lpVehicleData->GetGamePlayData()));   // toggle slot 0
+            mpVehicleList->GetVehicleData(mCarSelector.GetHighlightedId());
+        const BrnResource::VehicleListEntryGamePlayData* lpVehicleListEntryGamePlayData =
+            lpVehicleData->GetGamePlayData();
+        mColourMenuToggle.SetActive(CanCarBePainted(lpVehicleListEntryGamePlayData));
     }
 
     // ================================================================================

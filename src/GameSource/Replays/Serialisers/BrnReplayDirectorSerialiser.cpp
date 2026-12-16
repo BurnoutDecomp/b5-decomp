@@ -1,7 +1,7 @@
 #include "GameSource/Replays/Serialisers/BrnReplayDirectorSerialiser.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayDirectorSerialiser.cpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
-#include "GameSource/Director/Camera/Camera.h"   // BrnDirector::Camera::Camera (the static-layout image)
+#include "GameSource/Replays/Serialisers/BrnReplayDirectorSerialiserFrame.h"
 
 // BrnReplays::DirectorSerialiser -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
@@ -23,7 +23,7 @@ void DirectorSerialiser::Read()
 {
     BaseSerialiser::Lock();
 
-    BrnDirector::Camera::Camera* lpStatic = GetStaticLayout();
+    BrnDirector::DirectorSerialiserFrame* lpStatic = GetStaticLayout();
     CGS_ASSERT_AT(lpStatic != 0,
         "lpStatic", CGS_ARTIST_FILE, 38 /* ARTIST 0x82650378 */);   // :38 (non-gating)
 
@@ -53,13 +53,13 @@ void DirectorSerialiser::Write()
 {
     BaseSerialiser::Lock();
 
-    BrnDirector::Camera::Camera* lpStatic = GetStaticLayout();
+    BrnDirector::DirectorSerialiserFrame* lpStatic = GetStaticLayout();
     CGS_ASSERT_AT(lpStatic != 0,
         "lpStatic", CGS_ARTIST_FILE, 69 /* ARTIST 0x82650470 */);   // :69 (non-gating)
 
     if (!mbStaticCameraConstructed)
     {
-        lpStatic->Construct();
+        lpStatic->mCamera.Construct();
         mbStaticCameraConstructed = true;
     }
 

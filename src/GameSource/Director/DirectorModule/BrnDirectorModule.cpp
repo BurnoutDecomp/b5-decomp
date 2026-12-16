@@ -1,21 +1,9 @@
 // ============================================================================
 // GameSource/Director/DirectorModule/BrnDirectorModule.cpp
 //
-// BrnDirector::DirectorModule -- the top-level director engine module. Of the 7
-// functions this build's ARTIST export recovers for this TU, 3 are reconstructed here:
-//   - Construct  @ 0x8225C590  [EXECUTED in goal trace]
-//   - Destruct   @ 0x82250D98  [recovered; not executed in goal trace]
-//   - Release    @ 0x82239198  [recovered; not executed in goal trace]
-//
-// Prepare (0x822712D8), Update (0x82275300), PreSceneQueryUpdate (0x8225C768) and the
-// nested BrnDirector::CameraFinaliser::Update (0x82250440) remain declaration-only --
-// every one of them reaches at least one un-landed callee (MainDirector::Prepare/
-// Update/PreSceneQueryUpdate are themselves declaration-only in BrnMainDirector.h;
-// BrnDirector::WorldMap has no homed type at all; BrnReplays::DirectorSerialiser /
-// BrnDirector::ReplayDirector / BrnDirector::InertiaController /
-// BrnDirector::KeyAnimShakeController are all [todo]) -- per AGENTS.md the
-// reconstruction rules forbid bodying a function whose callee graph isn't resolved.
-// See BrnDirectorModule.h for their per-function BLOCKED notes.
+// The director uses the live and playback cameras in separate passes. The pre-query
+// pass restores the frame and issues queries. Update publishes the selected camera
+// and records the live camera state when the serialiser requests it.
 //
 // LAYOUT: DirectorModule is modelled with NAMED members at asm-proven offsets (real
 // committed sub-object types where they exist) + explicit padding for untouched spans
@@ -370,11 +358,9 @@ void DirectorModule::ProcessSceneQueryResults(
 // Body:
 //   1. latch the incoming "is replaying" flag into mbIsReplaying, taking the
 //      false->true EDGE to clear mbReplayRestoring and raise mReplayDirector.mbStartedThisFrame;
-//   2. (GATED) the director-serialiser mode bookkeeping -- see the gate note below;
-//   3. build the per-frame scene-query post office with ALL SIX post offices live (this is
-//      the pass that may issue queries) and Clear() it;
-//   4. bundle the DirectorInputOutput and run the live director
-//      (MainDirector::PreSceneQueryUpdate) or, while replaying, the replay director (GATED).
+//   2. signal the serialiser during restoration or preparation
+//   3. clear the six query queues before the selected director issues work
+//   4. read the replay frame before dispatching to the replay director
 //
 // The final argument is the full BrnUpdateSet in r9. ARTIST 0x8225C7B0 extracts
 // bit 0x100 to obtain the replay flag; narrowing the argument to bool loses that bit.
@@ -406,33 +392,16 @@ void DirectorModule::PreSceneQueryUpdate(CgsModule::IOBufferStack* lpInputStack,
     }
     mbIsReplaying = lbIsReplaying;          // this+232192
 
-    // ---- 2. ⚠️ QUIET GATE: the director-serialiser mode bookkeeping ------------------
-    // The X360 then reads the director serialiser's mode word and stamps two of its flags:
-    //     if ( mDirectorSerialiser.GetMode() == E_MODE_RESTORING /*7*/ )
-    //     {
-    //         mbReplayRestoring                  = true;   // this+232193
-    //         mDirectorSerialiser.mbDataRestored = true;   // this+231817 == serialiser +0x59
-    //     }
-    //     else if ( mode == E_MODE_RECORDING_PREPARING /*1*/ || mode == E_MODE_PLAYING_PREPARING /*4*/ )
-    //     {
-    //         mDirectorSerialiser.mbDataReady    = true;   // this+231816 == serialiser +0x58
-    //     }
-    // (The two byte offsets land EXACTLY on BrnReplays::BaseSerialiser's committed
-    //  mbDataReady @+0x58 / mbDataRestored @+0x59 -- that coincidence is the attestation
-    //  that mDirectorSerialiser is at this+0x38930 and that these are its fields.)
-    //
-    // GATED because both fields are `protected` on BrnReplays::BaseSerialiser and there is no
-    // public setter; adding one means editing GameSource/Replays/BrnReplayBaseSerialiser.h,
-    // which is outside this wave's ownership. The exact additive change is written into the
-    // wave log for the conductor. Reaching around the class to poke +0x58/+0x59 by offset is
-    // precisely the raw-offset-into-another-class's-storage pattern this TU was rewritten to
-    // remove, so it is not done here.
-    //
-    // CONSEQUENCE WHILE GATED: only the replay-record/restore handshake is affected, and the
-    // whole replay leg is gated anyway (step 4). The live camera path is untouched.
-    //
-    // DELETE-WHEN: delete this gate once BrnReplays::BaseSerialiser exposes
-    // SetDataReady(bool) / SetDataRestored(bool) (or DirectorSerialiser is homed).
+    // ARTIST 0x8225C80C..0x8225C854. The restoring latch persists until the next replay.
+    if (mDirectorSerialiser.IsRestoring())
+    {
+        mbReplayRestoring = true;
+        mDirectorSerialiser.SetDataRestored(true);
+    }
+    else if (mDirectorSerialiser.IsPreparing())
+    {
+        mDirectorSerialiser.SetDataReady(true);
+    }
 
     // ---- 3. the per-frame scene-query post office ----------------------------------
     // This pass populates ALL SIX post offices: it is the one that may MINT query ids.
@@ -454,28 +423,16 @@ void DirectorModule::PreSceneQueryUpdate(CgsModule::IOBufferStack* lpInputStack,
     lIO.mpWorldMap            = &mWorldMap;                  // this+2216
     lIO.mpSceneQueryInterface = &lSceneQuery;
 
-    if (mbIsReplaying)
+    if (!mbIsReplaying)
     {
-        // ⚠️ QUIET GATE -- the REPLAY leg. The X360 runs, when the serialiser mode is
-        // E_MODE_PLAYING_PREPARING (4), E_MODE_PLAYING (5) or E_MODE_PLAYING_STALLED (6):
-        //     mDirectorSerialiser.mbDataReady = true;
-        //     BrnReplays::DirectorSerialiser::Read(&mDirectorSerialiser);            // @0x82650340
-        //     ReplayDirector::PreSceneQueryUpdate(                                   // @0x8225BD28
-        //         this + 221008 /* +0x35F50 */,
-        //         BrnReplays::DirectorSerialiser::GetStaticLayout(&mDirectorSerialiser), // @0x821F5C58
-        //         &lIO );
-        // GATED because BrnReplays::DirectorSerialiser is un-homed (only the base
-        // BaseSerialiser is committed -- GetStaticLayout/Read/Write are the derived type's)
-        // and BrnDirector::ReplayDirector::PreSceneQueryUpdate is itself declaration-only
-        // (BrnReplayDirector.h documents why: an unmodelled layout plus a VMX pipeline).
-        // CONSEQUENCE: replay playback drives no camera. Free drive / all live gameplay is
-        // unaffected -- mbIsReplaying is false for every one of those frames.
-        // DELETE-WHEN: BrnReplays::DirectorSerialiser gets a home AND
-        // ReplayDirector::PreSceneQueryUpdate is bodied.
+        mMainDirector.PreSceneQueryUpdate(&lIO);
     }
-    else
+    else if (mDirectorSerialiser.IsPlaying())
     {
-        mMainDirector.PreSceneQueryUpdate(&lIO);   // this+2816
+        // ARTIST 0x8225C908..0x8225C930 resolves the layout after reading it.
+        mDirectorSerialiser.SetDataReady(true);
+        mDirectorSerialiser.Read();
+        mReplayDirector.PreSceneQueryUpdate(mDirectorSerialiser.GetStaticLayout(), &lIO);
     }
 
     lpSceneQueryOutputBuffer->UnlockForWrite();
@@ -498,12 +455,9 @@ void DirectorModule::PreSceneQueryUpdate(CgsModule::IOBufferStack* lpInputStack,
 //   2. build the per-frame post office with slot 0 (the producer) ONLY -- this pass does
 //      NOT mint queries, so the six post-office slots are deliberately NULLED (the X360
 //      memsets them) and Clear() therefore does nothing;
-//   3. run MainDirector::Update (live) or ReplayDirector::Update (replay -- GATED). BOTH
-//      legs publish their camera into the output buffer themselves (SetCameraOutput +
-//      SetCgsCamera are called from exactly those two functions and nowhere else);
-//   4. copy whichever director ran into the module's own published graphics camera
-//      (mCgsCamera = <that director's CgsGraphics::Camera>);
-//   5. the replay RECORD leg + serialiser registration (GATED).
+//   3. publish the live or playback director's graphics camera
+//   4. save the camera, vehicle key, two responders and handbrake time when recording
+//   5. register the serialiser and check that this pass left no queries
 // ----------------------------------------------------------------------------
 void DirectorModule::Update(CgsModule::IOBufferStack* lpInputStack, CgsModule::IOBufferStack* lpOutputStack,
                            const DirectorIO::InputBuffer* lpInputBuffer,
@@ -542,44 +496,35 @@ void DirectorModule::Update(CgsModule::IOBufferStack* lpInputStack, CgsModule::I
     lIO.mpWorldMap            = &mWorldMap;
     lIO.mpSceneQueryInterface = &lSceneQuery;
 
-    // ---- 3./4. run the driving director, then latch its graphics camera -------------
     if (!mbIsReplaying)
     {
         mMainDirector.Update(&lIO);
-
-        // asm: CgsGraphics::Camera::operator=(this + 231824, this + 218320). this+218320 ==
-        // mMainDirector's own +0x349D0 graphics camera -- the one MainDirector::Update just
-        // filled from the finalised director camera via Camera::CopyToCgsCamera.
         mCgsCamera = mMainDirector.GetCgsCamera();
     }
-    else
+    else if (mDirectorSerialiser.IsPlaying())
     {
-        // ⚠️ QUIET GATE -- the REPLAY leg. The X360 runs, for serialiser modes 4/5/6:
-        //     ReplayDirector::Update( this + 221008,                                  // @0x8225C298
-        //                             DirectorSerialiser::GetStaticLayout(&mDirectorSerialiser),
-        //                             &lIO );
-        //     mCgsCamera = *(CgsGraphics::Camera*)(this + 221712);   // ReplayDirector +0x240
-        // Same blockers as the PreSceneQueryUpdate replay gate (un-homed DirectorSerialiser;
-        // ReplayDirector::Update declaration-only). Note the module's graphics camera is left
-        // UNCHANGED here rather than being fed a fabricated one -- so a replay frame simply
-        // re-presents the previous camera instead of a wrong one.
-        // DELETE-WHEN: as the PreSceneQueryUpdate replay gate.
+        mReplayDirector.Update(mDirectorSerialiser.GetStaticLayout(), &lIO);
+        mCgsCamera = mReplayDirector.mGraphicsCamera;
     }
 
-    // ---- 5. ⚠️ QUIET GATE: the replay RECORD leg + serialiser registration ----------
-    // For serialiser modes E_MODE_RECORDING_PREPARING (1) / E_MODE_RECORDING (2) /
-    // E_MODE_RECORDING_STALLED (3) the X360 snapshots the frame into the serialiser's static
-    // layout and writes the record:
-    //     Camera::Camera::Construct( DirectorSerialiser::GetStaticLayout(&mDirectorSerialiser) );
-    //     Camera::Camera::operator=( GetStaticLayout(...), this + 211472 );
-    //     *(u64*)(GetStaticLayout(...) + 352) = *(u64*)(this + 204736);
-    //     *(u32*)(GetStaticLayout(...) + 360) = *(u32*)(this + 208508);   // + 364/368 from
-    //     *(u32*)(GetStaticLayout(...) + 372) = *(f32*)(this + 211408);   //   208512/208516
-    //     DirectorSerialiser::Write( &mDirectorSerialiser );              // @0x82650438
-    // and then, UNCONDITIONALLY:
-    //     ReplayIO::RequestInterface::RegisterSerialiser(                 // @0x821F34A0
-    //         lpOutputBuffer->GetReplayRequestI(), &mDirectorSerialiser );
-    // The replay snapshot and serialiser registration are still pending.
+    if (mDirectorSerialiser.IsRecording())
+    {
+        // ARTIST 0x8227547C..0x8227551C checks the static layout separately for
+        // each field. Source offsets are relative to the enclosing director module.
+        mDirectorSerialiser.GetStaticLayout()->mCamera.Construct();
+        mDirectorSerialiser.GetStaticLayout()->mCamera = mMainDirector.GetLastCamera();
+        mDirectorSerialiser.GetStaticLayout()->mCarBaseAssetAttribsKey =
+            mMainDirector.GetBehaviourManager().GetBehaviourParameterBank().GetGameplayCameraCarAttribsKey();
+        mDirectorSerialiser.GetStaticLayout()->mTempCameraBoostResponder =
+            mMainDirector.GetBehaviourManager().GetTempCameraBoostResponder();
+        mDirectorSerialiser.GetStaticLayout()->mSpeedResponder =
+            mMainDirector.GetBehaviourManager().GetSpeedResponder();
+        mDirectorSerialiser.GetStaticLayout()->mfLastHandbrakeTime =
+            mMainDirector.GetBehaviourManager().GetLastHandbrakeTime();
+        mDirectorSerialiser.Write();
+    }
+
+    lpOutputBuffer->GetReplayRequestI()->RegisterSerialiser(&mDirectorSerialiser);
 
     // ARTIST 0x82275534..0x82275564 checks for leftover queries before releasing the locks.
     CGS_ASSERT_AT(!lpSceneQueryOutputBuffer->GetSceneQueryInterface()->HasData(),

@@ -16,6 +16,7 @@
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsState.h"
 #include "GameSource/GameState/BrnGameEvents.h"   // GameStateModuleIO::VehicleImpactEvent (game event 31)
+#include "GameSource/GameState/BrnGameActions.h"  // GameStateModuleIO::RoadRagePlayerDamageAction
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h" // GenericRwacFactory::SK_NAME (ARTIST reads the static, 0x83008650)
 #define CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Module/LogicModule/BrnSoundLogicModule.cpp"
 // BrnSound::Module::SoundLogicModule -- accessor bodies recovered from
@@ -102,7 +103,6 @@ namespace
     struct GuiAudioEventIntrosPayload  { u8 maData[24]; };  // sound message 31 (GUI 464)
     struct GuiAudioSettingsPayload     { u8 maData[8];  };  // sound message 12 (GUI 463): {music, sfx}
     struct ShowModeResultsPayload      { u8 maData[232]; }; // sound message 23 (action 37)
-    struct RoadRageDamagePayload       { u8 maData[8];  };  // sound message 20 (action 205)
 
     // Read a 4-byte field out of an event record at the console's own byte offset.
     s32 EventS32At(const CgsModule::Event* apEvent, u32 auOffset)
@@ -779,17 +779,18 @@ void SoundLogicModule::ProcessGuiEvents(
 // waits for this message before it releases its State, so each id is addressed to
 // effect object 0 in all three StreamingState instances (manager 6).
 void SoundLogicModule::ProcessStreamFreedQueue(
-    const CgsSound::Playback::Module::Io::OutputBuffer::FreedBuffersArray& arFreedIds)
+    const CgsSound::Playback::Module::Io::OutputBuffer::FreedBuffersArray& lFreedBuffersArray)
 {
-    for (u32 luFreed = 0; luFreed < arFreedIds.GetLength(); ++luFreed)
+    CgsSound::Io::Message<CgsSound::Io::QueueElement> lMessage;
+    lMessage.Construct(E_SOUNDMESSAGE_QUEUE_ELEMENT);
+    for (u32 lu32Index = 0; lu32Index < lFreedBuffersArray.GetLength(); ++lu32Index)
     {
-        for (u16 luInstance = 0; luInstance < 3; ++luInstance)
+        for (u32 lu32Instance = 0; lu32Instance < 3; ++lu32Instance)
         {
-            CgsSound::Io::Message<CgsSound::Io::QueueElement> lMessage;
-            lMessage.Construct(16, 6, luInstance, 0,
-                               CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
-            lMessage.mData = arFreedIds.GetItem(luFreed);
-            QueueSoundMessage(mMessageQueue, lMessage);
+            lMessage.mData = lFreedBuffersArray.GetItem(lu32Index);
+            lMessage.SetDestination(6, static_cast<u16>(lu32Instance), 0,
+                                    CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
+            PostMessage(lMessage);
         }
     }
 }
@@ -1075,8 +1076,10 @@ void SoundLogicModule::ProcessGameActionQueue(
 
         case 205:  // RoadRagePlayerDamageAction -> the player-damage control.
         {
-            RoadRageDamagePayload lDamage;
-            std::memcpy(lDamage.maData, lpEvent, sizeof(lDamage.maData));
+            // ARTIST 0x826ECFD0..0x826ED004 copies the eight-byte action into
+            // Message<RoadRagePlayerDamageAction> (DecFIGS CgsVariableEventQueue.h:6076).
+            const BrnGameState::GameStateModuleIO::RoadRagePlayerDamageAction& lDamage =
+                *static_cast<const BrnGameState::GameStateModuleIO::RoadRagePlayerDamageAction*>(lpEvent);
             PostSoundMessage(mMessageQueue, 20, 1, 0, 3, MH::E_EFFECT_TYPE_CONTROL,
                              lDamage);
             break;

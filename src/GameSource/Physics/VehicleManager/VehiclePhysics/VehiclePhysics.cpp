@@ -1607,9 +1607,7 @@ namespace Vehicle
         for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
         {
             maWheels[liWheel].Clear();                                       // +0x130 stride 0xE0
-            maSprings[liWheel].Prepare(MakeVehicleVecFloat( 0.0f, 0.0f, 0.0f, 0.0f ),   // +0xE10 stride 0x30
-                                       MakeVehicleVecFloat( 0.0f, 0.0f, 0.0f, 0.0f ),
-                                       MakeVehicleVecFloat( 0.0f, 0.0f, 0.0f, 0.0f ));
+            maSprings[liWheel].Prepare(VecFloat(0.0f), VecFloat(0.0f), VecFloat(0.0f)); // +0xE10 stride 0x30
         }
 
         mvSpringMassScalers.SetZero();          // +0xED0 (whole register, stvx128 v127)
@@ -1641,16 +1639,12 @@ namespace Vehicle
         // address is the HIGH 16 bits of the u32, so the assembled tag is 0xFFFF8000. (Same
         // halfword->u32 rule the committed SetAboveGroundTestResult uses.) The PS3 build writes the
         // identical pair, `*(this+1428) = -1` then `*(this+1430) = 0x8000`.
-        mAboveGroundTestResult.mIntersectionPosition.SetZero();   // +0x570
-        mAboveGroundTestResult.mIntersectionNormal.SetZero();     // +0x580
-        mAboveGroundTestResult.mfVerticalDistance = 0.0f;         // +0x590
-        mAboveGroundTestResult.mCollisionTag.Construct(0x8000, 0xFFFF);  // +0x594 hi | +0x596 lo
-        mAboveGroundTestResult.mbValid = false;                   // +0x598
+        mAboveGroundTestResult.Reset();
 
         // Two LANE-Z-ONLY inserts (read-modify-write: lvx128 / vrlimi128 mask 2 / stvx128). Every
         // other lane of both registers survives -- these are NOT whole-register clears.
-        mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.mV.z = 0.0f;   // +0x1040
-        mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.mV.z = 0.0f;  // +0x1070
+        mvSideForceMag_TimeBoosting_TimeSinceLastBoostKick_CurrentBoostKickTime.SetZ(rw::math::vpu::GetVecFloat_Zero());   // +0x1040
+        mvTimeSinceHardLanding_SteeringOverride_CarCarResponse_SecondsSinceLastWallContact.SetZ(rw::math::vpu::GetVecFloat_Zero());  // +0x1070
 
         mvSpeedOnLastCrashMPH_TimeCrashing_CounterSteerSideMag_Spare.SetZero();   // +0xEF0 (whole)
 
@@ -1662,7 +1656,7 @@ namespace Vehicle
         // in line.
         SimpleVehiclePhysics::Reset();
 
-        Reset(MakeVehicleVector3( 0.0f, 0.0f, 0.0f, 0.0f ));
+        Reset(Vector3(0.0f, 0.0f, 0.0f));
     }
 
     // ==============================================================================================
@@ -1671,33 +1665,18 @@ namespace Vehicle
     void VehiclePhysics::Destruct()
     {
         SimpleVehiclePhysics::Destruct();
+        for (s32 i = 0; i < eNumDrivenWheels; ++i)
+            maWheels[i].Clear();
 
-        // The derived teardown deliberately clears the wheel bank again after the base teardown.
-        // Breaker emits this second four-wheel loop at 0x8262DD78..0x8262DD90.
-        for (s32 liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
-            maWheels[liWheel].Clear();
-
-        const VecFloat lvfZero(0.0f);
-        mEngine.Reset(lvfZero);
+        mEngine.Reset(VecFloat(0.0f)); // ARTIST 0x82001CC0 / 0x8262DDA4.
         mpAttribs = NULL;
-
-        // These are the same intentionally partial effect clears emitted by Breaker.  In
-        // particular, mForce/mfDecay/mfRecoveryTime and the untouched shunt lanes survive here.
-        mSlamEffect.mfSteering         = 0.0f;
-        mSlamEffect.mfOriginalSteering = 0.0f;
-        mSlamEffect.mi8SlamNumber      = -1;
-        mSlamEffect.mfTotalSlamTime    = 0.0f;
-        mSlamEffect.mfSlamLife         = 0.0f;
-
-        mShuntEffect.mDirectionPlusDesiredSpeed.SetZero();
-        mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.y = 0.0f;
-        mShuntEffect.mv4_Life_SpeedIncreaseToQuit.mV.x = -1.0f;
-
+        mSlamEffect.Clear();
+        mShuntEffect.Clear();
         mUsedAirRams.UnSetAll();
         mUsedSpins.UnSetAll();
 
         SimpleVehiclePhysics::Reset();
-        Reset(MakeVehicleVector3( 0.0f, 0.0f, 0.0f, 0.0f ));
+        Reset(Vector3(0.0f, 0.0f, 0.0f));
     }
 
     void VehiclePhysics::Release()

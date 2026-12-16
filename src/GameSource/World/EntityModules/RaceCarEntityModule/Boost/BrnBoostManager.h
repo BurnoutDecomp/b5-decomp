@@ -99,6 +99,8 @@ public:
     {
         mpBoostStrategy->OnPlayerAttacksRival(leImpactType);
     }
+    // DWARF BrnBoostManager.h:115, inlined at ARTIST 0x82304BDC.
+    void OnTakedown() { GetBoostStrategy()->OnTakedown(); }
     void OnSlammed()  { mpBoostStrategy->OnSlammed(); }
     void OnPropHit()  { mpBoostStrategy->OnPropHit(); }
 

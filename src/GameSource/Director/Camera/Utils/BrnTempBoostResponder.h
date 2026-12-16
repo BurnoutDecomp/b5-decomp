@@ -15,7 +15,7 @@ struct TempCameraBoostResponder
         else
             mfParametricTime = rw::math::fpu::Max(mfParametricTime - lfTimeStep, 0.0f);
     }
-    f32 GetFOVBoostAmount() { return SineLerp(0.0f, 1.0f, mfParametricTime); }
+    f32 GetFOVBoostAmount() const { return SineLerp(0.0f, 1.0f, mfParametricTime); }
 private:
     bool mbBoosting;
     f32 mfParametricTime;

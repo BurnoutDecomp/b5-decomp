@@ -140,9 +140,11 @@ void SatNavComponent::Destruct()
 {
     if (mpIconManager != 0)
     {
-        // The X360 also streams "MAPICONMANAGER: SatNav is calling ReleaseResources.\n"
-        // through the map-icon debug channel when its verbose bit is set; the debug
-        // stream is not reconstructed (debug-only, gated off by default).
+        // ARTIST 0x824475EC-0x8244760C emits this teardown trace when bit zero is set.
+        if (CgsDev::Message::gxMessageFilterFlags & 1)
+        {
+            *CgsDev::Log::gpDebugPrint << "MAPICONMANAGER: SatNav is calling ReleaseResources.\n";
+        }
         mpIconManager->ReleaseResources(mpStateInterface, mIconManagerId);
     }
 }

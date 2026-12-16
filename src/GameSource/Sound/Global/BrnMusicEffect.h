@@ -270,8 +270,9 @@ public:
         // +0x20: songs not yet played this cycle. Set to all-ones by message 7 and
         // restored wholesale by message 8 (GUI 459, the saved "last played" state).
         EATraxArrayType mRemainingSongs;            // +0x20
-        s32 miPreviewSong;           // +0x30  message 9 (GUI 460)
-        s32 miPreviousPreviewSong;   // +0x34  message 9 pushes the old value here
+        // DWARF BrnMusicEffect.h:552, :561. Message 9 rotates the two preview indices.
+        CgsSound::Utils::DataPoint<s32> mPreviewTrack; // +0x30
+        const CgsSound::Utils::DataPoint<s32>& GetPreviewTrack() const { return mPreviewTrack; }
         s32 miSongIndex;           // +0x38  SetCurrentSong's record
         Module::SoundLogicModule* mpLogicModule;  // +0x3C
         PlayOrderMessage::ETraxPlayOrderMode mePlayOrder;  // +0x40  message 11 (GUI 462)

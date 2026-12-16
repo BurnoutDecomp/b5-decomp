@@ -33,6 +33,7 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // CgsModule::Event / VariableEventQueue
 #include "GameShared/GameClasses/Development/CgsStrStream.h"              // CgsDev::StrStreamBase (debug print)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                // gpDebugPrint / gxMessageFilterFlags
+#include "GameShared/GameClasses/Development/MessageSystem/CgsMessage.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                   // CgsCore::SPrintf
 #include "GameShared/GameClasses/Gui/CgsGuiShared.h"                      // CgsGui::GuiAccessPointers
 #include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptCommunicator.h"  // GuiEventAptTriggerPayload
@@ -534,15 +535,6 @@ namespace BrnGui
 
         // The pooled empty string @0x820046A7 the X360 passes for "no caption".
 
-        // The three car-type captions SetupStatsComponent builds its "%s" from (a local
-        // const array in the source; the X360 stack-builds it at 0x824C148C..0x824C1494).
-        const char* const KAPC_CAR_TYPE_STRINGIDS[3] =
-        {
-            "$CARTYPE_DANGER",      // E_CARTYPE_DANGER
-            "$CARTYPE_AGRESSION",   // E_CARTYPE_AGGRESSION (the console's spelling)
-            "$CARTYPE_STUNTS",      // E_CARTYPE_STUNTS
-        };
-
     }
 
     // ================================================================================
@@ -708,43 +700,36 @@ namespace BrnGui
     // Push the three gauges and the car-type caption for lpSetupInfo's car. Every lookup
     // goes through the CACHE's vehicle list (the X360 re-fetches it once and re-resolves
     // the entry four separate times -- reproduced as one lookup by name).
-    void CarSelectVehicle::SetupStatsComponent(const CarSetupInfo* lpSetupInfo)
+    void CarSelectVehicle::SetupStatsComponent(const CarSetupInfo* lpInfo)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 1125);   // cpp:1125
-
-        // The console's own re-fetch, RESTORED 2026-08-02: the X360 reads
-        // mpGuiCache->GetWorldDataController()->GetVehicleList() here (its inlined
-        // "mpWorldDataController" assert is BrnGuiCache.h:2324). Now that the controller is
-        // populated the substitution that read the latched mpVehicleList is retired.
+        GuiCache* lpGuiCache = GetGuiCache();
+        CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache", CGS_ARTIST_FILE, 1125);
         const BrnResource::VehicleList* lpVehicleList =
-            mpGuiCache->GetWorldDataController()->GetVehicleList();
-        CGS_ASSERT_AT(lpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 1128);   // cpp:1128 (streamed form)
-
-        const s32 liVehicleIndex = lpVehicleList->GetVehicleIndex(lpSetupInfo->mCarId);
-        const BrnResource::VehicleListEntry* lpVehicleData =
-            (liVehicleIndex < 0) ? 0 : lpVehicleList->GetVehicleData(liVehicleIndex);
-
-        // ⚠️ ENTRY guard (shape (b) in BrnCarSelectVehicle.h). The console dereferences
-        // lpVehicleData unconditionally from here on (it has no assert at all on this
-        // pointer), which it can afford because the car it is handed is always a live
-        // VehicleList id.
-        if (lpVehicleData == 0)
+            lpGuiCache->GetWorldDataController()->GetVehicleList();
+        if (lpVehicleList == 0)
+        {
+            CGS_FAIL_STREAM_AT("Invalid VehicleList ptr", CGS_ARTIST_FILE, 1128);
             return;
+        }
 
-        const u8 luStrengthStat = lpVehicleData->GetStrengthStat();   // entry +0x9B
-        const u8 luCarType      = lpVehicleData->GetCarType();        // entry +0xE8
+        // ARTIST 0x824C1300..0x824C1448 performs each stat lookup at its use.
+        BrnResource::CarStatsCollection lCarStatsCollection;
+        lpVehicleList->GetVehicleData(lpInfo->mCarId)->GetGamePlayData()->GetCarStats(&lCarStatsCollection);
+        const BrnResource::ECarType leCarType =
+            static_cast<BrnResource::ECarType>(lpVehicleList->GetVehicleData(lpInfo->mCarId)->GetCarType());
+        CGS_ASSERT_STREAM_AT(leCarType < BrnResource::E_CARTYPE_COUNT, "Invalid car type", CGS_ARTIST_FILE, 1136);
 
-        CGS_ASSERT_STREAM_AT(luCarType < 3, "Invalid car type", CGS_ARTIST_FILE, 1136);   // cpp:1136 (streamed form)
+        mSpeedStatsBar.SetCar(lpVehicleList->GetVehicleData(lpInfo->mCarId)->GetTopSpeedNormalGUIStat(),
+                              mauBoostColours[leCarType]);
+        mBoostStatsBar.SetCar(lpVehicleList->GetVehicleData(lpInfo->mCarId)->GetTopSpeedBoostGUIStat(),
+                              mauBoostColours[leCarType]);
+        mStrengthStatsBar.SetCar(lCarStatsCollection.miStrengthLevel, mauBoostColours[leCarType]);
 
-        const u32 luBarColour = mauBoostColours[luCarType];
-
-        mSpeedStatsBar.SetCar(lpVehicleData->GetTopSpeedNormalGUIStat(), luBarColour);   // entry +0xEC
-        mBoostStatsBar.SetCar(lpVehicleData->GetTopSpeedBoostGUIStat(), luBarColour);   // entry +0xED
-        mStrengthStatsBar.SetCar(luStrengthStat, luBarColour);
-
-        char lacCarType[128];
+        // ARTIST 0x824C148C..0x824C1494 builds the three localisation keys in a local array.
+        const char* lpCARTYPE_LABELS[3] = { "$CARTYPE_DANGER", "$CARTYPE_AGRESSION", "$CARTYPE_STUNTS" };
+        char lacCarType[32];
         lacCarType[31] = 0;
-        CgsCore::SPrintf(lacCarType, 31, "%s", KAPC_CAR_TYPE_STRINGIDS[luCarType]);
+        CgsCore::SPrintf(lacCarType, 31, "%s", lpCARTYPE_LABELS[leCarType]);
         mCarType.SetText(lacCarType);
     }
 
@@ -1455,7 +1440,7 @@ namespace BrnGui
     // vehicle chouce mode : ", the console's typo -- settles it: the slot is the vehicle-choice
     // mode. The accessor is called by its committed name here so this TU does not fork the cache
     // header; the rename belongs to whoever next owns BrnGuiCache.h.
-    void CarSelectVehicle::HandleLobbyPlayerList(const GuiEventNetworkLobbyPlayerList* lpEvent)
+    void CarSelectVehicle::HandleLobbyPlayerList(const GuiEventNetworkLobbyPlayerList* lpPlayerListChangedEvent)
     {
         if (mpGuiCache == 0
             || meCarSelectType != BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_ONLINE_EVENT_START)
@@ -1463,42 +1448,51 @@ namespace BrnGui
             return;
         }
 
-        const GuiEventNetworkLobbyPlayerList* lpPlayerList =
-            reinterpret_cast<const GuiEventNetworkLobbyPlayerList*>(lpEvent);
-
-        if (mpGuiCache->GetOnlineHostGameState() == KI_VEHICLE_CHOICE_HOST_PICKS)
+        // ARTIST 0x824C9E94 separates the default mode, host mode and invalid modes.
+        switch (static_cast<u32>(mpGuiCache->GetOnlineGameModeOptions()->meVehicleChoice))
         {
+        case 0:
+            break;
+        case KI_VEHICLE_CHOICE_HOST_PICKS:
             // The host row is latched ONCE: the console skips this whole arm while
             // mpHostStatusData is already set (`lwz 0x4124 ; bne -> the row refresh`).
             if (mpHostStatusData == 0)
             {
-                for (s32 liPlayer = 0; liPlayer < lpPlayerList->miNumberOfPlayers; ++liPlayer)
+                s32 liHostIndex;
+                for (liHostIndex = 0; liHostIndex < lpPlayerListChangedEvent->miNumberOfPlayers; ++liHostIndex)
                 {
                     // X360 `lbz r8, 0(r10)` walking row+0x31 with a 56-byte stride.
-                    if (lpPlayerList->maPlayerLobbyInfo[liPlayer].mbIsHost)
+                    if (lpPlayerListChangedEvent->maPlayerLobbyInfo[liHostIndex].mbIsHost)
                     {
                         // ⚠️ The console stores a pointer INTO THE EVENT RECORD
                         // (`mulli r11, r11, 0x38 ; add r11, r11, <event> ; stw r11, 0x4124`),
                         // not a copy of the row -- so mpHostStatusData is only good for as
                         // long as the queued record is. Reproduced, not "fixed": the member's
                         // only reader is the byte test two statements down, in this same call.
-                        mpHostStatusData = &lpPlayerList->maPlayerLobbyInfo[liPlayer];
+                        mpHostStatusData = &lpPlayerListChangedEvent->maPlayerLobbyInfo[liHostIndex];
                         break;
                     }
                 }
 
-                CGS_ASSERT(mpHostStatusData != 0, "mpHostStatusData");   // cpp:1417
-
+                CGS_ASSERT_AT(mpHostStatusData != 0, "mpHostStatusData", CGS_ARTIST_FILE, 1417);
+                if (!mpHostStatusData->mbLocalPlayer)
+                {
+                    // ARTIST 0x824CA09C..0x824CA0E8 sends the remote host's peers to the waiting screen.
+                    GuiEventActivateCarSelect lActivateCarSelect;
+                    lActivateCarSelect.meCarSelectType =
+                        BrnGameState::GameStateModuleIO::E_CAR_SELECT_TYPE_ONLINE_EVENT_START;
+                    lActivateCarSelect.meState = BrnGameState::GameStateModuleIO::E_CAR_SELECT_STATE_WAIT_FOR_HOST;
+                    mpStateInterface->OutputGuiEvent(lActivateCarSelect);
+                    if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+                        *CgsDev::Log::gpDebugPrint << "RG :: CSV : SendStateEvent( \"ACCEPT\" )\n";
+                    SendStateEvent("ACCEPT");
+                    return;
+                }
             }
-        }
-        else
-        {
-            // cpp:1444, the console's streamed assert (its own spelling of "choice"). It fires
-            // only for a mode ABOVE 1 -- mode 0 branches past it -- and it is non-gating, so
-            // the row refresh below runs either way.
-            CGS_ASSERT(static_cast<u32>(mpGuiCache->GetOnlineHostGameState())
-                           <= static_cast<u32>(KI_VEHICLE_CHOICE_HOST_PICKS),
-                       "Not a valid vehicle chouce mode : ");
+            break;
+        default:
+            CGS_FAIL_STREAM_AT("Not a valid vehicle chouce mode : " << mpGuiCache->GetOnlineGameModeOptions()->meVehicleChoice << "\n", CGS_ARTIST_FILE, 1444);
+            break;
         }
 
         // ---- the row refresh (X360 loc_824C9F0C) ------------------------------------
@@ -1510,46 +1504,41 @@ namespace BrnGui
         // liPlayer is carried OUT of the fill loop into the hide sweep (X360 r31), which is
         // why it is declared here and the sweep has no initialiser. The count is a signed
         // compare and bounds the fill loop on its own, exactly as the console does it.
-        s32 liPlayer = 0;
-        for (; liPlayer < lpPlayerList->miNumberOfPlayers; ++liPlayer)
+        const BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData* lpPlayerStatusData;
+        s32 liPlayerIter;
+        for (liPlayerIter = 0; liPlayerIter < lpPlayerListChangedEvent->miNumberOfPlayers; ++liPlayerIter)
         {
-            const BrnNetwork::BrnNetworkModuleIO::LobbyPlayerStatusData& lrPlayer =
-                lpPlayerList->maPlayerLobbyInfo[liPlayer];
+            lpPlayerStatusData = &lpPlayerListChangedEvent->maPlayerLobbyInfo[liPlayerIter];
 
             // A row that is not up yet is shown and named once; the name is only ever
             // fetched on that transition.
-            if (!mOnlinePlayerList.IsShowing(liPlayer))
+            if (!mOnlinePlayerList.IsShowing(liPlayerIter))
             {
-                mOnlinePlayerList.Show(liPlayer);
+                mOnlinePlayerList.Show(liPlayerIter);
 
-                // The console fetches the record twice around the assert -- that is the assert
-                // macro expanding, not two reads -- and derefs it unguarded either way.
-                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo =
-                    mpGuiCache->GetOnlinePlayerInfo(lrPlayer.mPlayerID);
-
-                CGS_ASSERT_AT(lpPlayerInfo != 0,
-                           "Trying to show the name of a player who isn't in our game", CGS_ARTIST_FILE, 1464);  // cpp:1464
-
-                // X360 `addi r5, r3, 0x100` -- the record's name field at console +256.
-                mOnlinePlayerList.SetPlayerName(liPlayer, lpPlayerInfo->mPlayerName.macName);
+                // ARTIST 0x824C9F64 and 0x824C9F90 look up the record for each use.
+                CGS_ASSERT_AT(mpGuiCache->GetOnlinePlayerInfo(lpPlayerStatusData->mPlayerID) != 0,
+                    "Trying to show the name of a player who isn't in our game", CGS_ARTIST_FILE, 1464);
+                mOnlinePlayerList.SetPlayerName(liPlayerIter,
+                    mpGuiCache->GetOnlinePlayerInfo(lpPlayerStatusData->mPlayerID)->mPlayerName.macName);
             }
 
             // Driven every refresh, shown or not: the tick and the car can change under a row
             // that is already up. ⚠️ Hex-Rays renders the car fetch as two 32-bit reads
             // (`*(v13-4)`, `*(v13-3)`) and drops the index; the asm is one `ld r5, -0x10(r30)`
             // == row+0x00, the 64-bit CgsID, with the index still in r4.
-            mOnlinePlayerList.SetFinalSelection(liPlayer, lrPlayer.mbFinalSelection);  // lbz row+0x32
-            mOnlinePlayerList.SetPlayerCar(liPlayer, lrPlayer.mSelectedCarID);         // ld  row+0x00
+            mOnlinePlayerList.SetFinalSelection(liPlayerIter, lpPlayerStatusData->mbFinalSelection);
+            mOnlinePlayerList.SetPlayerCar(liPlayerIter, lpPlayerStatusData->mSelectedCarID);
         }
 
         // Take down the tail, starting from the first row the roster did not fill. The rows are
         // contiguous, so the sweep stops at the first one already hidden rather than running to
         // the end of the bank. Entered even when the roster is empty (the console's `ble` jumps
         // straight in with the index still zero).
-        for (; liPlayer < CarSelectOnlinePlayerList::KI_MAX_PLAYERS
-               && mOnlinePlayerList.IsShowing(liPlayer); ++liPlayer)
+        for (; liPlayerIter < CarSelectOnlinePlayerList::KI_MAX_PLAYERS
+               && mOnlinePlayerList.IsShowing(liPlayerIter); ++liPlayerIter)
         {
-            mOnlinePlayerList.Hide(liPlayer);
+            mOnlinePlayerList.Hide(liPlayerIter);
         }
     }
 }

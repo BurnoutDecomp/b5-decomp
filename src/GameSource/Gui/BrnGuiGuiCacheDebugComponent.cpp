@@ -51,6 +51,13 @@ namespace BrnGui
         return "Gui";
     }
 
+    // DecFIGS BrnGuiGuiCacheDebugComponent.h: a class-level table. ARTIST
+    // 0x824F80C0 reads the table at 0x82F27534 in the loop below.
+    const char* GuiCacheDebugComponent::KAPC_DISPLAY_MODES[KI_NUM_DISPLAY_MODES] =
+    {
+        "All", "Loading+Unloading", "Loaded+Unloaded", "Loaded+Loading", "Unloaded+Unloading",
+    };
+
     // ARTIST 0x824F8060. Preserve the menu registration order and the five original choices.
     void GuiCacheDebugComponent::OnActivate()
     {
@@ -58,17 +65,12 @@ namespace BrnGui
                          "Show Gui Cache Status");
         RegisterVariable(&miDisplayMode, "Display Mode");
 
-        maStringList[0].miValue = 0;
-        maStringList[0].mpcName = "All";
-        maStringList[1].miValue = 1;
-        maStringList[1].mpcName = "Loading+Unloading";
-        maStringList[2].miValue = 2;
-        maStringList[2].mpcName = "Loaded+Unloaded";
-        maStringList[3].miValue = 3;
-        maStringList[3].mpcName = "Loaded+Loading";
-        maStringList[4].miValue = 4;
-        maStringList[4].mpcName = "Unloaded+Unloading";
-        SetRange(&miDisplayMode, 0, 4);
+        for (s32 liIndex = 0; liIndex < KI_NUM_DISPLAY_MODES; ++liIndex)
+        {
+            maStringList[liIndex].miValue = liIndex;
+            maStringList[liIndex].mpcName = KAPC_DISPLAY_MODES[liIndex];
+        }
+        SetRange(&miDisplayMode, 0, KI_NUM_DISPLAY_MODES - 1);
         SetOptions(&miDisplayMode, maStringList);
 
         RegisterFunction(&GuiCacheDebugComponent::ShowAptComponentGuiCacheStatusCallback, this,

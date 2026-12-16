@@ -147,13 +147,6 @@ namespace BrnGui
         // record's id against this with a FULL 64-bit compare over the payload's leading
         // doubleword.
 
-        // Event 142 ("keyboard response") payload view: the queue hands the state the
-        // HEADER-STRIPPED payload, and the console reads the keyboard pointer straight off
-        // its first word. Same idiom as BrnCrashNavEnterOnline_wI_07.cpp's
-        // GuiOverlayCompletePayload.
-        typedef GuiEventKeyboardResponse GuiEventKeyboardResponsePayload;
-
-
         // Event 6 ("controller input pressed") payload view. Only the fenced PC bring-up
         // arm below reads it; the console's own Update never looks at event 6, and this
         // screen does not override the HandleCrashNavInputPressed vtable slot either.
@@ -568,11 +561,9 @@ namespace BrnGui
         // ---- a different event was picked: adopt it, redraw its route ----------------
         if (mbUpdateNewEventInfo)
         {
-            // The index is read BEFORE the three stores, exactly as the console loads it.
-            const s8 li8NextEventIndex = mi8NextEventIndex;
             mbIsInEvent          = true;
             meCreateEventStage   = E_CREATE_EVENT_NONE;
-            mi8CurrentEventIndex = li8NextEventIndex;
+            mi8CurrentEventIndex = mi8NextEventIndex;
 
             UpdateEventData();                     // original inlined SetTracker + virtual +0x34
 
@@ -584,8 +575,7 @@ namespace BrnGui
         // The tracker's own "a set is being tracked" flag is this screen's select signal.
         // Faithful to the console, which does not null-check either pointer here (the
         // base's Update has just run and latched the cache from the id-64 event).
-        const bool lbTrackingActive = mpGuiCache->GetGuiTracker()->IsTrackingActive();
-        if (lbTrackingActive)
+        if (mpGuiCache->GetGuiTracker()->IsTrackingActive())
         {
             HandleSelect();
         }
@@ -593,23 +583,15 @@ namespace BrnGui
         // ---- the in-queue walk ------------------------------------------------------
 
 
-        const CgsModule::Event* lpEvent;                               // cpp:140
-        s32 liEventSize;                                               // cpp:141
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);  // cpp:142
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
-            if (liEventId == KI_EVENT_KEYBOARD_RESPONSE)
+            // ARTIST 0x824DDC44..0x824DDC50 dispatches keyboard response and overlay completion.
+            switch (liEventId)
             {
-                const GuiEventKeyboardResponsePayload* lpKeyboardResponse =        // cpp:169
-                    static_cast<const GuiEventKeyboardResponsePayload*>(lpEvent);
-
-                CGS_ASSERT_AT(lpKeyboardResponse->lpKeyboard != 0,
-                           "lpKeyboardResponse->lpKeyboard", CGS_ARTIST_FILE, 170);                      // cpp:170
-
-                mpGuiKeyboard = lpKeyboardResponse->lpKeyboard;
-            }
-            else if (liEventId == KI_EVENT_OVERLAY_COMPLETE)
+            case KI_EVENT_OVERLAY_COMPLETE:
             {
                 const GuiOverlayCompletePayload* lpCompleteEvent =                 // cpp:152
                     static_cast<const GuiOverlayCompletePayload*>(lpEvent);
@@ -631,8 +613,21 @@ namespace BrnGui
                     mbUpdateNewEventInfo = true;
                     mi8NextEventIndex    = 0;
                 }
+                break;
             }
-
+            case KI_EVENT_KEYBOARD_RESPONSE:
+            {
+                const GuiEventKeyboardResponse* lpKeyboardResponse =
+                    static_cast<const GuiEventKeyboardResponse*>(lpEvent);
+                CGS_ASSERT_AT(lpKeyboardResponse->lpKeyboard != 0,
+                           "lpKeyboardResponse->lpKeyboard", CGS_ARTIST_FILE, 170);
+                mpGuiKeyboard = lpKeyboardResponse->lpKeyboard;
+                break;
+            }
+            default:
+                break;
+            }
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         // ---- the name dialog came back ----------------------------------------------

@@ -39,15 +39,21 @@ namespace BrnGui
     }
 
     // ARTIST 824F9808: zero all five lanes, then allocate main and graphics.
-    rw::Resource MovieAllocator::DoAllocate(const rw::ResourceDescriptor& lrDescriptor, const char*)
+    rw::Resource MovieAllocator::DoAllocate(const rw::ResourceDescriptor& lResourceDescriptor, const char*)
     {
         rw::Resource lResource;
-        if (lrDescriptor.m_baseResourceDescriptors[0].m_size != 0)
-            lResource.m_baseResources[0] = mMainAllocator.Malloc(
-                static_cast<s32>(lrDescriptor.m_baseResourceDescriptors[0].m_size), miMainAlignment);
-        if (lrDescriptor.m_baseResourceDescriptors[2].m_size != 0)
-            lResource.m_baseResources[2] = mGraphicsAllocator.Malloc(
-                lrDescriptor.m_baseResourceDescriptors[2].m_size);
+        // DecFIGS BrnGuiMovieManager.cpp:1084 and :1087 give the two size locals.
+        // ARTIST 0x824F9820-0x824F9834 fetches both sizes before allocation.
+        const u32 luMainMemory = lResourceDescriptor.GetBaseResourceDescriptor(0).GetSize();
+        const u32 luGraphicsMemory = rw::BaseResourceDescriptor(lResourceDescriptor.GetBaseResourceDescriptor(2)).GetSize();
+        if (luMainMemory != 0)
+        {
+            lResource.GetMemoryResource() = mMainAllocator.Malloc(static_cast<s32>(luMainMemory), miMainAlignment);
+        }
+        if (luGraphicsMemory != 0)
+        {
+            lResource.GetPhysicalMemoryResource() = mGraphicsAllocator.Malloc(luGraphicsMemory);
+        }
         return lResource;
     }
 

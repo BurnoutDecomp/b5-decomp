@@ -2,7 +2,7 @@
 #define GAMESOURCE_DIRECTOR_BRN_REPLAY_DIRECTOR_H
 
 #include <cstddef>
-#include "GameSource/Director/Camera/Camera.h"
+#include "GameSource/Replays/Serialisers/BrnReplayDirectorSerialiserFrame.h"
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourGameplayExternal.h"
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourGameplayBumper.h"
 #include "GameSource/Director/Camera/Utils/BrnCamera2DRotationController.h"
@@ -17,26 +17,6 @@
 
 namespace BrnDirector
 {
-// The recorded replay frame the three frame methods read (BrnReplays::DirectorSerialiser's 384-byte static layout:
-// KI_STATIC_LAYOUT_SIZE). PROVISIONAL NAME: no DWARF/PS3/SDK name found for the type (ARTIST's asserts call the
-// parameter `lpDirectorSerialiserFrame`). Searched again: the DWARF dump declares no DirectorSerialiser and no
-// ReplayDirector (only its sibling channels' layouts: BrnReplays::DirectorBridgeStaticLayout, GameModuleStaticLayout
-// and RaceCarStaticLayout), and the PS3 DecFIGS export names and the recovered PS3 symbol tables hold none of the
-// three identifiers. The members are the ones ARTIST reads, at its offsets: the camera image the
-// serialiser writes (+0x000), the car asset's attribute key (+0x160, named by the assert text at 0x8200AED0), and the
-// three scalars FillInSharedInfo copies into the shared info (the temp-boost responder's parametric time through
-// SineLerp, the speed ratio and the last handbrake time).
-struct DirectorSerialiserFrame
-{
-    Camera::Camera mCamera;                   // +0x000 (0x160)
-    u64            mCarBaseAssetAttribsKey;   // +0x160
-    u8             maUnread168[4];            // +0x168 (not read by the director)
-    f32            mfTempBoostParametricTime; // +0x16C (0x82250D00: SineLerp(0, 1, t) -> mfTempFOVBoostAmount)
-    f32            mfSpeedRatio;              // +0x170
-    f32            mfLastHandbrakeTime;       // +0x174
-    u8             maUnread178[8];            // +0x178 (not read by the director)
-};
-
 // ARTIST 827E2020 and 82250558/8225BD28/8225C298 establish these actual
 // contained objects. Member names describe the native roles; an original
 // ReplayDirector DWARF declaration is absent in the PS3 reference build.
@@ -79,9 +59,6 @@ public:
 };
 
 #if defined(D_PLATFORM_X360)
-CGS_STATIC_ASSERT((sizeof(DirectorSerialiserFrame) == 0x180), "native DirectorSerialiserFrame extent");
-CGS_STATIC_ASSERT((offsetof(DirectorSerialiserFrame, mCarBaseAssetAttribsKey) == 0x160), "native frame key");
-CGS_STATIC_ASSERT((offsetof(DirectorSerialiserFrame, mfLastHandbrakeTime) == 0x174), "native frame handbrake time");
 CGS_STATIC_ASSERT((sizeof(ReplayDirector) == 0x29E0), "native ReplayDirector extent");
 CGS_STATIC_ASSERT((offsetof(ReplayDirector, mExternalCamera) == 0x0), "native ReplayDirector mExternalCamera");
 CGS_STATIC_ASSERT((offsetof(ReplayDirector, mBumperCamera) == 0x160), "native ReplayDirector mBumperCamera");

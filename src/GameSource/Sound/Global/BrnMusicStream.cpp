@@ -59,53 +59,47 @@ void MusicStream::Stop(f32 afFadeOut)
     meState = E_STOP_REQUESTED;
 }
 
-void MusicStream::Update(Streaming::StreamingStateManager* apStreamingManager, f32 afDeltaTime)
+void MusicStream::Update(Streaming::StreamingStateManager* lpStreamingStateManager, f32 lf32TimeStep)
 {
-    if (meState == E_STOPPED && mbSongQueued)
+    switch (meState)
     {
-        // ARTIST @ 0x826871F8 cancels this user's older requests before replacement.
-        apStreamingManager->PostStreamRequest(
-            Streaming::StreamStopRequest(this, 0.0f));
-        apStreamingManager->PostStreamRequest(
-            Streaming::StreamRequest(this, muPriority, 0.1f));
-        mbInternalPause = false;
-        SetSongQueued(false);
-        mu8OutputSlot = mu8QueuedOutputSlot;
-        meState = E_PLAYING;
-    }
-    else if (meState == E_STOP_REQUESTED)
-    {
+    case E_STOPPED:
+        if (mbSongQueued)
+        {
+            // ARTIST 0x82687250..0x82687294 assembles both requests before posting.
+            const Streaming::StreamStopRequest lStopRequest(this, 0.0f);
+            const Streaming::StreamRequest lRequest(this, muPriority, 0.1f); // 0x820ABB14
+            lpStreamingStateManager->PostStreamRequest(lStopRequest);
+            lpStreamingStateManager->PostStreamRequest(lRequest);
+            mbInternalPause = false;
+            SetSongQueued(false);
+            mu8OutputSlot = mu8QueuedOutputSlot;
+            meState = E_PLAYING;
+        }
+        break;
+    case E_PLAYING:
+        break;
+    case E_STOP_REQUESTED:
         mfFadeTime = 0.0f;
         meState = E_FADING_OUT;
-    }
-    else if (meState == E_FADING_OUT)
-    {
-        mfFadeTime += afDeltaTime;
+        break;
+    case E_FADING_OUT:
+        mfFadeTime += lf32TimeStep;
         if (mfFadeTime >= mfFadeDuration)
         {
-            apStreamingManager->PostStreamRequest(
-                Streaming::StreamStopRequest(this, 0.0f));
+            const Streaming::StreamStopRequest lStopRequest(this, 0.0f);
+            lpStreamingStateManager->PostStreamRequest(lStopRequest);
             meState = E_STOPPED;
         }
-    }
-    // ⭐ MISSING ARM, RESTORED 2026-09-15. X360 MusicStream::Update @0x826871F8 case 4:
-    //     v8 = mfFadeTime + dt; v9 = mfFadeDuration; mfFadeTime = v8;
-    //     if (v8 >= v9) { *(this + 88) = 1;   // mbInternalPause
-    //                     *(this + 60) = 1; } // meState = E_PLAYING
-    // E_PAUSING is how the effect DUCKS a stream it wants to keep alive (every
-    // MusicEffect::UpdateParams arm that starts a sting first pauses mEATraxStream with
-    // a 0.1 s fade). Without this arm a paused stream sat in E_PAUSING forever: never
-    // internally paused, never resumed, and -- because IsPlaying() counts
-    // E_PAUSING -- never re-queued either. The stream is left in E_PLAYING with
-    // mbInternalPause set, which UpdateVoiceParams turns into the voice's PauseControl.
-    else if (meState == E_PAUSING)
-    {
-        mfFadeTime += afDeltaTime;
+        break;
+    case E_PAUSING:
+        mfFadeTime += lf32TimeStep;
         if (mfFadeTime >= mfFadeDuration)
         {
             mbInternalPause = true;
             meState = E_PLAYING;
         }
+        break;
     }
 }
 

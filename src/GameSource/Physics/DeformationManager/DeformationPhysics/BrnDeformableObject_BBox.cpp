@@ -12,6 +12,8 @@
 #include "GameSource/World/BrnEntityTypes.h"                                              // BrnWorld::E_ENTITYTYPE_RACECAR (the UpdateDeformedBBox owner gate)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehicleAttribs.h"              // VehicleAttribs::mBaseAttribs.mDrivetimeDeformLimits ([deform-bbox] attr lanes, DIAG)
 
+#include "rw/math/vpu/matrix44affine_operation.h"
+
 #include <xtl.h>
 #include <xboxmath.h>
 #include <cstdlib>                                                                        // getenv (the [sweptsel] opt-in probe)
@@ -155,19 +157,15 @@ namespace Deformation
 	// stood here was retired 2026-09-03. The deformed AABB corner pair is read BY NAME through
 	// SimpleVehiclePhysics::GetDeformableAABB() supplies the actual stored bounds.
 	// =============================================================================================
-	void DeformableObject::GetAlignedDeformedBoundingBox(CgsGeometric::Box* lpBoxOut)
+    void DeformableObject::GetAlignedDeformedBoundingBox(CgsGeometric::Box* lpBoxOut)
     {
-        const BrnPhysics::Vehicle::VehiclePhysics* lpPhysics = mVehicleBody.GetVehiclePhysics();
-        Matrix44Affine lTransform = lpPhysics->GetTransform();
-        const CgsGeometric::AxisAlignedBox& lBounds = lpPhysics->GetDeformableAABB();
-        const __vector4 vHalf = XMVectorReplicate(0.5f);
-        const __vector4 vCentre = __vmulfp(__vaddfp(lBounds.mMin.mV, lBounds.mMax.mV), vHalf);
-        const Vector3 lDimensions(__vsubfp(__vmulfp(__vsubfp(lBounds.mMax.mV, lBounds.mMin.mV), vHalf), KVF_CAR_BBOX_SHRINK.mV));
-        __vector4 vWorld = __vmulfp(lTransform.xAxis.mV, __vspltw(vCentre, 0));
-        vWorld = __vmaddfp(lTransform.yAxis.mV, __vspltw(vCentre, 1), vWorld);
-        vWorld = __vmaddfp(lTransform.zAxis.mV, __vspltw(vCentre, 2), vWorld);
-        lTransform.wAxis.mV = __vaddfp(lTransform.wAxis.mV, vWorld);
-        lpBoxOut->Set(lTransform, lDimensions, VecFloat(XMVectorZero()));
+        const CgsGeometric::AxisAlignedBox lCarAABB = mVehicleBody.GetVehiclePhysics()->GetDeformableAABB();
+        Matrix44Affine lCarBoxTransform = mVehicleBody.GetVehiclePhysics()->GetTransform();
+        const Vector3 lOffset = (lCarAABB.mMin + lCarAABB.mMax) * rw::math::vpu::GetVecFloat_Half();
+        lCarBoxTransform.wAxis += rw::math::vpu::TransformVector(lOffset, lCarBoxTransform);
+        lpBoxOut->Set(lCarBoxTransform,
+                      (lCarAABB.mMax - lCarAABB.mMin) * rw::math::vpu::GetVecFloat_Half() - KVF_CAR_BBOX_SHRINK,
+                      VecFloat(0.0f));
     }
 
 

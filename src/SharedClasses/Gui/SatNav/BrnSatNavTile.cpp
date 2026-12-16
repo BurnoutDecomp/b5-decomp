@@ -8,6 +8,8 @@
 //   BrnGui::SatNavTile::sTexture::QSortCallback              @0x82447F78
 //   BrnGui::SatNavTileDirectory::sTileItem::IsWithinWorldRect@0x824480E0
 
+#include <cmath>
+
 namespace BrnGui
 {
     // @0x82447F50 -- default rect is (left=0, top=0, right=1, bottom=1). Member init order
@@ -36,13 +38,11 @@ namespace BrnGui
     // grown BrnRaceMainHudState.h by-value members demand. See the mount request.
     float SatNavTile::sRect::GetArea() const
     {
-        const float lfWidth  = mfRight  - mfLeft;
-        const float lfHeight = mfBottom - mfTop;
-        return ((lfWidth < 0.0f) ? -lfWidth : lfWidth) *
-               ((lfHeight < 0.0f) ? -lfHeight : lfHeight);
+        // ARTIST 0x82448008-0x82448050 uses fabs for each bounding-box dimension.
+        return ::fabsf(mfBottom - mfTop) * ::fabsf(mfRight - mfLeft);
     }
 
-    // @0x82447F78 -- qsort comparator: largest world bounding-box area first (descending).
+    // @0x82447F78 -- qsort comparator: returns -1 only when A has smaller world area than B.
     int32_t SatNavTile::sTexture::QSortCallback(const void* lpA, const void* lpB)
     {
         CGS_ASSERT_AT((lpA != NULL) && (lpB != NULL), "(lpA != NULL) && (lpB != NULL)",
@@ -57,13 +57,7 @@ namespace BrnGui
         const float lfAreaA = lpTextureA->mBBWorld.GetArea();
         const float lfAreaB = lpTextureB->mBBWorld.GetArea();
 
-        int32_t liResult = -1;
-        if (lfAreaA >= lfAreaB)
-        {
-            liResult = 0;
-        }
-
-        return liResult;
+        return lfAreaA < lfAreaB ? -1 : 0;
     }
 
     // @0x82448068 -- true if any of this tile's world bounding boxes overlaps lRect.
