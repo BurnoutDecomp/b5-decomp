@@ -495,7 +495,7 @@ MapIconManager::OwnerId MapIconManager::SetOwnerParameters(
     CgsGui::StateInterface* lpStateInterface,
     const char* lpcComponentName,
     s32 liMaxNumberIcons,
-    OwnerId leOwnerId,
+    OwnerId lCurrentOwnerId,
     bool lbUseRoadSigns,
     bool lbShowingDriveThrus,
     bool lbAllowDriveThruSelection,
@@ -505,10 +505,16 @@ MapIconManager::OwnerId MapIconManager::SetOwnerParameters(
     CGS_ASSERT_AT(lpStateInterface != 0, "lpStateInterface", CGS_ARTIST_FILE, 263);   // :263 (non-gating)
     CGS_ASSERT_AT(lpcComponentName != 0, "lpcComponentName", CGS_ARTIST_FILE, 264);   // :264 (non-gating)
 
-    // Owner handshake: a repeat claim by the CURRENT owner is a no-op (the X360's
-    // "SetOwnerParameters called with OwnerID X when current OwnerID is Y" debug trace
-    // rides the un-reconstructed verbose stream).
-    if (!(leOwnerId == mOwnerId && mOwnerId != E_OWNERID_INVALID))
+    // ARTIST 0x82520D78..0x82520E00: the verbose trace (message filter bit 0, CgsDev::Log::gpDebugPrint 0x82F31904)
+    // runs on every call, before the owner handshake.
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+    {
+        *CgsDev::Log::gpDebugPrint << "MAPICONMANAGER: SetOwnerParameters called with OwnerID " << lCurrentOwnerId
+                                   << " when current OwnerID is " << mOwnerId << ".\n";   // 0x82079544 / 0x82079528 / 0x8202D8D0
+    }
+
+    // Owner handshake: a repeat claim by the CURRENT owner is a no-op.
+    if (!(lCurrentOwnerId == mOwnerId && mOwnerId != E_OWNERID_INVALID))
     {
         mpStateInterface = lpStateInterface;
 
@@ -526,35 +532,33 @@ MapIconManager::OwnerId MapIconManager::SetOwnerParameters(
             // pool with stride 0x60. It bounds-checks NEITHER against its pool size -- the
             // "Max icons is larger than possible max icons" assert (:302, both pools are
             // 50/16-shaped) fires AFTER the loop. Transcribed as the console has it; the
-            // sat-nav half keeps its own `liIcon < 16` arm because that IS a console test.
-            char lacIconName[257];
-            for (s32 liIcon = 0; liIcon < liMaxNumberIcons; ++liIcon)
+            // sat-nav half keeps its own `liIndex < 16` arm because that IS a console test.
+            char lacText[256];
+            for (s32 liIndex = 0; liIndex < liMaxNumberIcons; ++liIndex)
             {
                 // ---- the crash-nav element half (X360 @0x82520E70..0x82520EAC) ----
-                CgsCore::SPrintf(lacIconName, 256, "%s%d", lpcComponentName, liIcon);
+                CgsCore::SPrintf(lacText, 256, "%s%d", lpcComponentName, liIndex);
 
-                CrashNavMapIcon& lrCrashComponent = mCrashNavIcons[liIcon];
                 // `(**(icon-0x90))(icon-0x90, name, iface, parentName)` -- the ELEMENT's
                 // own vtable slot 0, i.e. CrashNavMapIcon::Construct @0x824481A8.
                 // THIS is what installs mpStateInterface on every pooled element; without
                 // it CrashNavMapIcon::Update's first AddOutputAptViewState asserts
                 // mpStateInterface null (CgsGuiComponent.cpp) and then dereferences it.
-                lrCrashComponent.Construct(lacIconName, lpStateInterface, lpcIconParentName);
+                mCrashNavIcons[liIndex].Construct(lacText, lpStateInterface, lpcIconParentName);
                 // `((*icon)[4])(icon, 0)` -- icon vtable slot 4 == SetState. Construct has
                 // just stored meState = 0, so this compares equal and does nothing; the two
                 // dirty bytes are therefore raised explicitly right after, exactly as the
                 // console's `stb 1, 0x15C/0x15D` pair does.
-                lrCrashComponent.SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);
-                lrCrashComponent.mbIsDirty        = true;   // icon+0x15C
-                lrCrashComponent.mbDirtyIconState = true;   // icon+0x15D
+                mCrashNavIcons[liIndex].SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);
+                mCrashNavIcons[liIndex].mbIsDirty        = true;   // icon+0x15C
+                mCrashNavIcons[liIndex].mbDirtyIconState = true;   // icon+0x15D
 
-                if (liIcon < KI_MAX_SATNAV_MAP_ICONS)
+                if (liIndex < KI_MAX_SATNAV_MAP_ICONS)
                 {
-                    CgsCore::SPrintf(lacIconName, 256, "%s%d", lpcComponentName, liIcon);
+                    CgsCore::SPrintf(lacText, 256, "%s%d", lpcComponentName, liIndex);
 
-                    SatNavMapIcon& lrComponent = mSatNavMapIcons[liIcon];
-                    lrComponent.Construct(lacIconName, lpStateInterface,
-                                          lpcIconParentName);
+                    mSatNavMapIcons[liIndex].Construct(lacText, lpStateInterface,
+                                                       lpcIconParentName);
 
                     CgsGui::GuiAccessPointers* lpAccessPointers =
                         lpStateInterface->GetAccessPointers();
@@ -566,8 +570,8 @@ MapIconManager::OwnerId MapIconManager::SetOwnerParameters(
                                "NULL != mpFlaptManager");     // CgsGuiShared.h:194 (non-gating)
 
                     BrnFlapt::FileRef lFile = lpFlaptManager->GetFile(BrnFlapt::E_FLAPTFILE_HUD);
-                    lrComponent.Prepare(lacIconName, lFile);
-                    lrComponent.SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);
+                    mSatNavMapIcons[liIndex].Prepare(lacText, lFile);
+                    mSatNavMapIcons[liIndex].SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);
                 }
             }
         }
@@ -580,7 +584,7 @@ MapIconManager::OwnerId MapIconManager::SetOwnerParameters(
         mbShowingDriveThrus       = lbShowingDriveThrus;              // +0xA9F4
         mbAllowDriveThruSelection = lbShowingDriveThrus && lbAllowDriveThruSelection; // +0x7080
         mbAllowRivalSelection     = false;                            // +0x7081
-        mbAllowPlayerSelection    = (leOwnerId != E_CRASHNAV_MAP_ONLINE_SELECT_ROUTE); // +0xA1B1
+        mbAllowPlayerSelection    = (lCurrentOwnerId != E_CRASHNAV_MAP_ONLINE_SELECT_ROUTE); // +0xA1B1
 
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 313);   // :313 (non-gating)
         mRoadSignIconManager.Prepare(lpStateInterface, mpGuiCache);
@@ -607,7 +611,13 @@ MapIconManager::OwnerId MapIconManager::SetOwnerParameters(
         mSelectedLightTriggerID.SetInvalid(); // +0xAA0C
         muSelectedJunctionID   = 0;       // +0xAA10
 
-        mOwnerId = leOwnerId;             // +0xAA00
+        // ARTIST 0x82521210..0x825212AC: the second verbose trace, before the owner is latched (0x825212B0).
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+        {
+            *CgsDev::Log::gpDebugPrint << "MAPICONMANAGER: Setting current OwnerID to " << lCurrentOwnerId << ".\n";   // 0x820794B8 / 0x8202D8D0
+        }
+
+        mOwnerId = lCurrentOwnerId;             // +0xAA00
     }
 
     return mOwnerId;
@@ -828,43 +838,33 @@ int MapIconManager::IconDisplaySort(const void* lpA, const void* lpB)
     return 1;
 }
 
-// @ 0x82502940 -- the small-mode icon alpha by x/z-plane distance from the camera lane
-// (the @0x82CDA450 vperm picks {x, z} from BOTH operands; the two function-local statics
-// 50.0/100.0 collapse to their constants; 0.00046511628897860646 @0x82074AC4 == 1/2150).
-f32 MapIconManager::CalculateAlpha(Vector3 lv3IconPosition, Vector2 lv2CameraPosition)
+// @ 0x82502940 -- the small-mode icon alpha by x/z-plane distance from the camera lane, on DWARF's locals
+// (BrnMapIconManager.cpp:2132..2156). 850.0 (0x82074ACC) and 2150.0 (0x82074AC8) bound the fade; 50.0 (0x820138DC)
+// and 100.0 (0x82074AD0) are its ends. The Lerp ends KF_MIN_ALPHA_LERP / KF_MAX_ALPHA_LERP are function-local statics
+// initialised from the two end constants (ARTIST 0x82502958..0x82502998 seeds them behind the two guard bits of
+// 0x82FB591C; 0x82502A34 / 0x82502A3C read them back through lvewx). 0.00046511628897860646 @0x82074AC4 == 1/2150.
+f32 MapIconManager::CalculateAlpha(Vector3 lv3IconPosition, Vector2 lv2PlayerPosition)
 {
-    // ARTIST82502940..998 lazily seeds the two function-local alpha values.
-    static f32 sfFarAlpha;
-    static f32 sfNearAlpha;
-    static u32 suAlphaInitialised;
-    if ((suAlphaInitialised & 1) == 0)
-    {
-        sfFarAlpha = 50.0f;
-        suAlphaInitialised |= 1;
-    }
-    if ((suAlphaInitialised & 2) == 0)
-    {
-        sfNearAlpha = 100.0f;
-        suAlphaInitialised |= 2;
-    }
+    const f32 KF_CLOSE_DISTANCE = 850.0f;    // 0x82074ACC (ARTIST 0x82502A10)
+    const f32 KF_FAR_DISTANCE = 2150.0f;     // 0x82074AC8 (ARTIST 0x82502A28)
+    const f32 KF_MIN_ALPHA = 50.0f;          // 0x820138DC (ARTIST 0x8250294C)
+    const f32 KF_MAX_ALPHA = 100.0f;         // 0x82074AD0 (ARTIST 0x82502984)
+    // DWARF cpp:2136 / :2137. Function-local statics seeded from the two constants above: the guard bits 0x82FB591C
+    // (bit 0 -> 0x82FB5918 = 50.0, bit 1 -> 0x82FB5914 = 100.0, ARTIST 0x82502950..0x82502994) and the lvewx reads of
+    // both slots (0x82502A34 / 0x82502A3C) attest the storage (a plain const would be folded away).
+    static const f32 KF_MIN_ALPHA_LERP = KF_MIN_ALPHA;
+    static const f32 KF_MAX_ALPHA_LERP = KF_MAX_ALPHA;
 
-    Vector2 lv2Delta;
-    lv2Delta.mV = __vsubfp(lv2CameraPosition.mV,
-        __vpermwi(lv3IconPosition.mV, VPERMWI_CONST(0, 2, 0, 0)));
-    const f32 lfDistance = rw::math::vpu::Magnitude(lv2Delta).GetFloat();
-    if (lfDistance < 850.0f)
-        return 100.0f;
-    if (lfDistance > 2150.0f)
-        return 50.0f;
+    const Vector2 lv2Distance = lv2PlayerPosition - MapTransform::Flatten(lv3IconPosition);
+    const f32 lfDistance = rw::math::vpu::Magnitude(lv2Distance);
+    if (lfDistance < KF_CLOSE_DISTANCE)
+        return KF_MAX_ALPHA;
+    if (lfDistance > KF_FAR_DISTANCE)
+        return KF_MIN_ALPHA;
 
-    const f32 lfDistanceFromNear = lfDistance - 850.0f;
-    const f32 lfScale = lfDistanceFromNear * 0.00046511628897860646f;
-    const Vector4 lv4FarAlpha(sfFarAlpha, 0.0f, 0.0f, 0.0f);
-    const Vector4 lv4NearAlpha(sfNearAlpha, 0.0f, 0.0f, 0.0f);
-    const Vector4 lv4Scale(lfScale, 0.0f, 0.0f, 0.0f);
-    const __vector4 lvNearAlpha = __vspltw(lv4NearAlpha.mV, 0);
-    const __vector4 lvAlphaDelta = __vsubfp(__vspltw(lv4FarAlpha.mV, 0), lvNearAlpha);
-    return __vmaddfp(lvAlphaDelta, __vspltw(lv4Scale.mV, 0), lvNearAlpha).x;
+    const f32 lfAlphaProp = (lfDistance - KF_CLOSE_DISTANCE) / KF_FAR_DISTANCE;
+    const f32 lfAlphaValue = rw::math::vpu::Lerp(KF_MAX_ALPHA_LERP, KF_MIN_ALPHA_LERP, lfAlphaProp);
+    return lfAlphaValue;
 }
 
 // @ 0x824FA320 -- the icon state for a rival / network-rival record.
@@ -1221,12 +1221,21 @@ bool MapIconManager::ShouldDisplayLandmark(const SatNavIconInfo* lpIcon)
     bool lbShouldDisplay = IsActiveLandmark(lpIcon);
     if (lbShouldDisplay == true)
     {
+        // DWARF lv4WorldRect (cpp:3119) is a by-value copy of the zoomed world rect, taken before the two calls
+        // (ARTIST 0x8250AD84..0x8250AD94: lvx128 v127, kept across IsTrackedIcon / IsPendingRaceLandmark), laid out
+        // (minX, maxZ, maxX, minZ) over (x, y, z, w): the four early-out tests are DWARF's operator< <X>,
+        // operator> <X>, operator> <Z>, operator< <Z> on the position's lanes against the runtime-indexed rect lanes
+        // 0 / 2 / 1 / 3 (lvsl / vperm128 at 0x8250ADCC, 0x8250ADF8, 0x8250AE24, 0x8250AE4C, vcmpgtfp.), a failing
+        // test leaving the result false (0x8250AE6C: r29 = the zero in r11).
+        const Vector4 lv4WorldRect = MapTransform::GetZoomedWorldRect();
         if (!IsTrackedIcon(lpIcon) && !IsPendingRaceLandmark(lpIcon))
         {
-            const Vector4& lrBounds = MapTransform::GetZoomedWorldRect();
             const Vector4& lrPos = lpIcon->GetPositionLane();
-            lbShouldDisplay = lrPos.mV.x >= lrBounds.mV.x && lrPos.mV.x <= lrBounds.mV.z &&
-                lrPos.mV.z <= lrBounds.mV.y && lrPos.mV.z >= lrBounds.mV.w;
+            if (lrPos.GetX() < lv4WorldRect[0] || lrPos.GetX() > lv4WorldRect[2] ||
+                lrPos.GetZ() > lv4WorldRect[1] || lrPos.GetZ() < lv4WorldRect[3])
+            {
+                lbShouldDisplay = false;
+            }
         }
     }
     CgsDev::PerfMonCpu::StopMonitor(GuiPerfmons::miMapIconMgrUpdate2);

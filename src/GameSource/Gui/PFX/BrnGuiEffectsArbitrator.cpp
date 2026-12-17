@@ -215,9 +215,10 @@ namespace BrnGui
 
         // The debug menu's "Hook" option list: {index, name} per hook, built with the debug interface held (ARTIST
         // 0x82512BD4..0x82512C1C enters the debug manager before the loop and SetRange runs inside it). The list
-        // is capped at its 100 slots (the console loop has no bound; never index past the array's end).
+        // is bounded only by the bundle's hook count (ARTIST 0x82512C44..0x82512C7C: cmpw r30, miHookCount; no
+        // 100-slot cap, the same array size as DWARF's maPfxHookList[100]).
         CgsDev::DebugInterface lDebugInterface;
-        for (liIndex = 0; liIndex < mpHookInfo->miHookCount && liIndex < 100; ++liIndex)
+        for (liIndex = 0; liIndex < mpHookInfo->miHookCount; ++liIndex)
         {
             maPfxHookList[liIndex].miValue = liIndex;
             maPfxHookList[liIndex].mpcName = mpHookInfo->mpaHooks[liIndex]->macName;

@@ -18,16 +18,12 @@ namespace BrnGui
 // X/Y coordinates are the .rdata floats the pseudocode already resolves to these literals).
 namespace
 {
-    const f32 KF_TEXT_SCALE = 16.0f;          // flt_82004000
-
     // K_WHITE retired (no DWARF name): its 10 use(s) spell rw::RGBA(255, 255, 255, 255), the immediate the u32 constant gave
 
     // Boost-colour debug-screen column/row anchors.
 
     // Active-renderer list layout (the name column at x=50, the texture-count value at x=200).
 
-    // The active-renderer slots, in ECustomRenderTypes order (RenderHUD's switch over 0..9 + default).
-    const s32 KI_CUSTOM_RENDER_TYPE_COUNT = 10;
 }
 
 // ================================================================================================
@@ -161,56 +157,59 @@ void GuiCustRendererDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender*)
 void GuiCustRendererDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
 {
     // The asm calls SetBoostColourToCustom unconditionally up front (push the live sliders to the
-    // renderer) before either gated block.
+    // renderer) before either gated block. The text scale is 16.0 (0x82004000), the colour opaque white
+    // (r8 = -1, 0x8250513C), DWARF's lTextColour of each block (cpp:120 / :133).
     SetBoostColourToCustom();
 
     if (mbBoostBarDebugScreenEnabled)
     {
-        lpDisplay->DrawText("Red Channel",               50.0f,      40.0f,    KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-        lpDisplay->DrawText("Green Channel",             250.0f,    40.0f,    KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-        lpDisplay->DrawText("Inner Flame",               450.0f,    40.0f,    KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-        lpDisplay->DrawText("(Red * Inner Colour)",      450.0f,    60.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-        lpDisplay->DrawText("Outer Flame",               660.0f,    40.0f,    KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-        lpDisplay->DrawText("(Green * Outer Colour)",    660.0f,    60.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-        lpDisplay->DrawText("Outer Flame + Inner Flame", 850.0f, 40.0f,    KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+        CgsDev::RGBA lTextColour = static_cast<CgsDev::RGBA>(rw::RGBA(255, 255, 255, 255));
+        lpDisplay->DrawText("Red Channel",               50.0f,  40.0f, 16.0f, lTextColour);   // 0x820138DC 0x82004D0C 0x82004000
+        lpDisplay->DrawText("Green Channel",             250.0f, 40.0f, 16.0f, lTextColour);   // 0x82004A24 0x82004D0C 0x82004000
+        lpDisplay->DrawText("Inner Flame",               450.0f, 40.0f, 16.0f, lTextColour);   // 0x8203869C 0x82004D0C 0x82004000
+        lpDisplay->DrawText("(Red * Inner Colour)",      450.0f, 60.0f, 16.0f, lTextColour);   // 0x8203869C 0x82004C6C 0x82004000
+        lpDisplay->DrawText("Outer Flame",               660.0f, 40.0f, 16.0f, lTextColour);   // 0x82074D48 0x82004D0C 0x82004000
+        lpDisplay->DrawText("(Green * Outer Colour)",    660.0f, 60.0f, 16.0f, lTextColour);   // 0x82074D48 0x82004C6C 0x82004000
+        lpDisplay->DrawText("Outer Flame + Inner Flame", 850.0f, 40.0f, 16.0f, lTextColour);   // 0x82074ACC 0x82004D0C 0x82004000
     }
 
     if (mbShowCustomRenderStatus)
     {
+        CgsDev::RGBA lTextColour = static_cast<CgsDev::RGBA>(rw::RGBA(255, 255, 255, 255));
         lpDisplay->DrawText("Currently active renderers (number of textures):",
-                      50.0f, 20.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+                            50.0f, 20.0f, 16.0f, lTextColour);   // 0x820138DC 0x820054CC 0x82004000
 
-        s32 liVisibleRow = 0;
-        for (s32 liComponent = 0; liComponent < KI_CUSTOM_RENDER_TYPE_COUNT; ++liComponent)
+        // DWARF cpp:137..:139: the type counter, the visible-row counter (ARTIST r30, bumped only for an active
+        // renderer, 0x82505468) and the typed copy of the counter handed to the manager's vtable+0x24 / +0x30.
+        s32 liType;
+        s32 liLine = 0;
+        ECustomRenderTypes leType;
+        for (liType = 0; liType < E_CUSTOM_RENDER_TYPES_COUNT; ++liType)
         {
-            if (!mpCustRenderManager->GetComponentRenderable(liComponent))
+            leType = static_cast<ECustomRenderTypes>(liType);
+            if (mpCustRenderManager->GetComponentRenderable(leType))
             {
-                continue;
+                // Each case draws its own name (ARTIST 0x8250534C..0x82505408 convert liLine in every arm and
+                // share the DrawText call at 0x82505410).
+                switch (leType)
+                {
+                    case E_NETWORK_PLAYER_IMAGE: lpDisplay->DrawText("Player Image",    50.0f, static_cast<f32>(liLine) * 40.0f, 16.0f, lTextColour); break;   // 0x820138DC 0x82004D0C 0x82004000
+                    case E_SATNAV:               lpDisplay->DrawText("Sat Nav",         50.0f, static_cast<f32>(liLine) * 40.0f, 16.0f, lTextColour); break;   // 0x820138DC 0x82004D0C 0x82004000
+                    case E_MAINMAP:              lpDisplay->DrawText("Main Map",        50.0f, static_cast<f32>(liLine) * 40.0f, 16.0f, lTextColour); break;   // 0x820138DC 0x82004D0C 0x82004000
+                    case E_CRASHNAVICONS:        lpDisplay->DrawText("Crash Nav Icons", 50.0f, static_cast<f32>(liLine) * 40.0f, 16.0f, lTextColour); break;   // 0x820138DC 0x82004D0C 0x82004000
+                    case E_BOOSTBAR:             lpDisplay->DrawText("Boost Bar",       50.0f, static_cast<f32>(liLine) * 40.0f, 16.0f, lTextColour); break;   // 0x820138DC 0x82004D0C 0x82004000
+                    case E_ABOVECAR:             lpDisplay->DrawText("Above Car",       50.0f, static_cast<f32>(liLine) * 40.0f, 16.0f, lTextColour); break;   // 0x820138DC 0x82004D0C 0x82004000
+                    case E_PROGRESSBAR:          lpDisplay->DrawText("Progress Bar",    50.0f, static_cast<f32>(liLine) * 40.0f, 16.0f, lTextColour); break;   // 0x820138DC 0x82004D0C 0x82004000
+                    case E_BLACKBAR:             lpDisplay->DrawText("Black Bar",       50.0f, static_cast<f32>(liLine) * 40.0f, 16.0f, lTextColour); break;   // 0x820138DC 0x82004D0C 0x82004000
+                    case E_INGAME_MESSAGE:       lpDisplay->DrawText("Ticker",          50.0f, static_cast<f32>(liLine) * 40.0f, 16.0f, lTextColour); break;   // 0x820138DC 0x82004D0C 0x82004000
+                    default:                     lpDisplay->DrawText("Unknown custom render type", 50.0f, static_cast<f32>(liLine) * 40.0f, 16.0f, lTextColour); break;   // 0x820138DC 0x82004D0C 0x82004000
+                }
+
+                const s32 liTextureCount = mpCustRenderManager->GetNumTexturesForComponent(leType);
+                lpDisplay->DrawValue(liTextureCount, 200.0f, static_cast<f32>(liLine) * 40.0f, 16.0f, lTextColour);   // 0x8201A1F0 0x82004D0C 0x82004000
+
+                ++liLine;
             }
-
-            const char* lpcName = 0;
-            switch (liComponent)
-            {
-                case 0:  lpcName = "Player Image";    break;
-                case 1:  lpcName = "Sat Nav";         break;
-                case 2:  lpcName = "Main Map";        break;
-                case 3:  lpcName = "Crash Nav Icons"; break;
-                case 4:  lpcName = "Boost Bar";       break;
-                case 5:  lpcName = "Above Car";       break;
-                case 6:  lpcName = "Progress Bar";    break;
-                case 7:  lpcName = "Black Bar";       break;
-                case 8:  lpcName = "Ticker";          break;
-                default: lpcName = "Unknown custom render type"; break;
-            }
-
-            const f32 lfRowY = static_cast<f32>(liVisibleRow) * 40.0f;
-            lpDisplay->DrawText(lpcName, 50.0f, lfRowY, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-
-            const s32 liTextureCount = mpCustRenderManager->GetNumTexturesForComponent(liComponent);
-            lpDisplay->DrawValue(static_cast<u32>(liTextureCount),
-                                 200.0f, lfRowY, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-
-            ++liVisibleRow;
         }
     }
 }

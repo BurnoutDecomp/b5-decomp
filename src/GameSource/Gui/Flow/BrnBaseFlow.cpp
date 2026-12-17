@@ -169,53 +169,57 @@ namespace BrnGui
     // makes each screen transition unload the previous screen's type-4 APTs and ensure the
     // new one's. That arming is a separate finding (F-P8b-17) and is NOT invented here --
     // this function stays dormant until its writer lands, exactly as on the console.
-    void BrnBaseFlow::UpdateStreaming(s32 liStateIndex, EStreamingMode meStreamingMode)
+    void BrnBaseFlow::UpdateStreaming(s32 liStateIndex, EStreamingMode leStreamingMode)
     {
-        // 1. @0x824FFD60 -- mode 0 returns before ANY work.
-        if (meStreamingMode == E_STREAMING_OFF)
-            return;
-        if (mpGuiCache == 0)
-            return;
-
-        // 2. @0x824FFD78 -- drop every per-state APT (type 4) the previous state held.
-        mpGuiCache->UnloadAllResources(CgsGui::E_GUI_RESOURCETYPE_APT);
-
-        // 3. @0x824FFD98 -- the indexed state must BE the current state.
-        const CgsGui::State* lpState = mStateMachine.GetStateByIndex(liStateIndex);
-        CGS_ASSERT_AT(lpState == mStateMachine.GetCurrentState(),
-                   "GetStateMachine().GetCurrentState()==lpState", CGS_ARTIST_FILE, 334);   // BrnBaseFlow.cpp:334
-        if (lpState == 0)
-            return;
-
-        // 4. @0x824FFDF8 -- vtable+0x20 GetResourcesToLoad, then ensure that set.
-        const CgsGui::sResourceTuple* lpResources = 0;
-        u32 luCount = 0;
-        const_cast<CgsGui::State*>(lpState)->GetResourcesToLoad(&lpResources, &luCount);
-        mpGuiCache->EnsureResourcesAreLoaded(lpResources, luCount);
-
-        // 5. @0x824FFE14 -- E_STREAMING_PRELOAD additionally prefetches each next state.
-        if (meStreamingMode == E_STREAMING_PRELOAD)
+        // DWARF BrnGuiUnity.cpp:6613 locals: lpState / lpResourceTuples / luNumberOfResources (cpp:333/336/337, left
+        // uninitialised: ARTIST 0x824FFDD0..0x824FFDE8 stores nothing before the vtable+0x20 call) and, for the
+        // preload pass, liNextStates[256] / liNumNextStates / liIndex / liNextStateIndex / lpNextState (cpp:358..366)
+        // with a second lpResourceTuples / luNumberOfResources (cpp:381/382). The frame (0x4D0) pins the 256 ints.
+        // 1. @0x824FFD60 -- mode 0 returns before ANY work. ARTIST tests nothing else: neither the cache pointer
+        //    (0x824FFD70..0x824FFD74) nor the state pointer (0x824FFDCC) is null-checked.
+        if (leStreamingMode != E_STREAMING_OFF)
         {
-            s32 laiNextStateIndices[280]; // X360 stack buffer: 0x460 bytes (1120).
-            s32 liNextStateCount = 0;
-            mStateMachine.GetNextStates(liStateIndex, laiNextStateIndices, &liNextStateCount);
+            // 2. @0x824FFD78 -- drop every per-state APT (type 4) the previous state held.
+            mpGuiCache->UnloadAllResources(CgsGui::E_GUI_RESOURCETYPE_APT);
 
-            for (s32 liNextState = 0; liNextState < liNextStateCount; ++liNextState)
+            // 3. @0x824FFD98 -- the indexed state must BE the current state.
+            const CgsGui::State* lpState = GetStateMachine().GetStateByIndex(liStateIndex);
+            CGS_ASSERT_AT(GetStateMachine().GetCurrentState() == lpState,
+                       "GetStateMachine().GetCurrentState()==lpState", CGS_ARTIST_FILE, 334);   // BrnBaseFlow.cpp:334
+
+            // 4. @0x824FFDD0..0x824FFDF8 -- vtable+0x20 GetResourcesToLoad, then ensure that set.
+            const CgsGui::sResourceTuple* lpResourceTuples;
+            u32 luNumberOfResources;
+            const_cast<CgsGui::State*>(lpState)->GetResourcesToLoad(&lpResourceTuples, &luNumberOfResources);
+            mpGuiCache->EnsureResourcesAreLoaded(lpResourceTuples, luNumberOfResources);
+
+            // 5. @0x824FFE00 -- E_STREAMING_PRELOAD additionally prefetches each next state.
+            if (leStreamingMode == E_STREAMING_PRELOAD)
             {
-                const s32 liNextStateIndex = laiNextStateIndices[liNextState];
-                const CgsGui::State* lpNextState = mStateMachine.GetStateByIndex(liNextStateIndex);
-                if (lpNextState != 0)
+                s32 liNextStates[256];
+                s32 liNumNextStates;
+                mStateMachine.GetNextStates(liStateIndex, liNextStates, &liNumNextStates);
+
+                for (s32 liIndex = 0; liIndex < liNumNextStates; ++liIndex)
                 {
-                    const CgsGui::sResourceTuple* lpNextResources = 0;
-                    u32 luNextResourceCount = 0;
-                    lpNextState->GetResourcesToLoad(&lpNextResources, &luNextResourceCount);
-                    mpGuiCache->EnsureResourcesAreLoaded(lpNextResources, luNextResourceCount);
-                }
-                else if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                {
-                    *CgsDev::Log::gpDebugPrint
-                        << "        (Warning: next state index=" << liNextStateIndex
-                        << " is present in FSM but state object does not exist)\n";
+                    const s32 liNextStateIndex = liNextStates[liIndex];
+                    const CgsGui::State* lpNextState = mStateMachine.GetStateByIndex(liNextStateIndex);
+                    if (lpNextState == 0)
+                    {
+                        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                        {
+                            *CgsDev::Log::gpDebugPrint
+                                << "        (Warning: next state index=" << liNextStateIndex
+                                << " is present in FSM but state object does not exist)\n";
+                        }
+                    }
+                    else
+                    {
+                        const CgsGui::sResourceTuple* lpResourceTuples;
+                        u32 luNumberOfResources;
+                        lpNextState->GetResourcesToLoad(&lpResourceTuples, &luNumberOfResources);
+                        mpGuiCache->EnsureResourcesAreLoaded(lpResourceTuples, luNumberOfResources);
+                    }
                 }
             }
         }
