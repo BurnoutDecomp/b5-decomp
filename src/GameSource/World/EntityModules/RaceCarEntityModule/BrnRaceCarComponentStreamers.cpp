@@ -513,8 +513,7 @@ void RaceCarAudioStreamer::OnAssetUnloading( s32 liActiveRaceCar )
 // (RaceCarStreamer::AddVehicleData @0x822EBE18) reads the slot's own desired id at
 // the call site -- `v47 = *(24*(i+207)+this+19920); RemoveEntry(HIDWORD(v47), v47)`
 // -- so the two asserts below are validation of an invariant the caller maintains.
-// The 1-argument overload underneath is the encapsulated form the PC call site uses;
-// it re-derives exactly the id the console passed, so behaviour is identical.
+// That call site is the header-inline 1-argument RemoveEntry(u64) (DWARF cpp:794).
 //
 // Body: assert the index (BrnRaceCarComponentStreamers.cpp:812), assert the slot HAS
 // a desired id (:816) and that it matches the one being removed (:817), log under the
@@ -522,40 +521,29 @@ void RaceCarAudioStreamer::OnAssetUnloading( s32 liActiveRaceCar )
 // NOTE it does NOT touch mLoadedBundleId / meState -- the slot's own state machine
 // (Update) notices mDesiredId == 0 and drives the DETACH/unload sequence itself.
 // ---------------------------------------------------------------------------
-bool RaceCarAudioStreamer::RemoveEntry( CgsID lAssetId, u64 luUserId )
+bool RaceCarAudioStreamer::RemoveEntry( CgsID lAssetID, u64 luUserId )
 {
     CGS_ASSERT_AT( luUserId < static_cast<u64>( KI_MAX_ACTIVE_RACE_CARS ),
                 "luUserId >= 0 && luUserId < static_cast<uint64_t>(KI_MAX_ACTIVE_RACE_CARS)" , KAC_ARTIST_ASSERT_FILE, 812);
 
-    RaceCarStreamingSound& lEntry = maEntries[luUserId];
+    RaceCarStreamingSound* lpEntry = &maEntries[luUserId];  // DWARF cpp:814
 
-    CGS_ASSERT_STREAM_AT( lEntry.mDesiredId != 0,
+    CGS_ASSERT_STREAM_AT( lpEntry->mDesiredId != 0,
                 "Removing a streaming asset that hasn't been set, racecar=" << luUserId, KAC_ARTIST_ASSERT_FILE, 816);
-    CGS_ASSERT_STREAM_AT( lEntry.mDesiredId == lAssetId,
+    CGS_ASSERT_STREAM_AT( lpEntry->mDesiredId == lAssetID,
                 "Removing a different asset from a racecar from the one that was added, racecar=" << luUserId,
                 KAC_ARTIST_ASSERT_FILE, 817);
 
     if( KI_PRINT_CAR_LOADING_STATES != 0 )
     {
         BrnSound::Debug::DebugComponent::mLogCombined << "RaceCarAudioStreamer::RemoveEntry: " << luUserId
-                                   << " Asset:" << lAssetId << "\n";
+                                   << " Asset:" << lAssetID << "\n";
     }
 
-    lEntry.mbDesiredIsPlayer = false;
-    lEntry.mDesiredId        = 0;
+    lpEntry->mbDesiredIsPlayer = false;
+    lpEntry->mDesiredId        = 0;
 
     return true;
-}
-
-// The encapsulated 1-argument form the PC RaceCarStreamer call site uses (see the
-// signature note above): it reads the slot's own desired id, which is precisely what
-// the console open-codes at the call site.
-void RaceCarAudioStreamer::RemoveEntry( s32 liActiveRaceCar )
-{
-    CGS_ASSERT( liActiveRaceCar >= 0, "liActiveRaceCar >= 0" );
-    CGS_ASSERT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS, "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS" );
-
-    RemoveEntry( maEntries[liActiveRaceCar].mDesiredId, static_cast<u64>( liActiveRaceCar ) );
 }
 
 // The X360 inlines the audio leaf's Destruct into RaceCarStreamer::Destruct

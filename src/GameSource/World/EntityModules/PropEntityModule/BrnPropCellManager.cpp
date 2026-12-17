@@ -112,17 +112,6 @@ namespace BrnWorld
             return reinterpret_cast<BrnPhysics::Props::PropInputInterface*>(
                 lpOutput->GetPropInputInterface());
         }
-
-        // The scene manager keys its entity queues on CgsSceneManager::EntityId, while
-        // BrnWorld::PropEntityID's `operator EntityId()` (X360 @0x822B78E8 -- a real
-        // out-of-line call in every one of these bodies, and the home of the owner-byte
-        // tripwire) yields the project's plain 32-bit EntityId word. Going through the
-        // operator keeps that tripwire in the path; the word is then re-typed for the
-        // scene call, which is exactly what the single `lwz r4,0(result)` in the asm does.
-        CgsSceneManager::EntityId ToSceneEntityId(PropEntityID lPropEntityID)
-        {
-            return CgsSceneManager::EntityId(static_cast<CgsSceneManager::EntityId>(lPropEntityID));
-        }
     }
 
     // Pin the pointer-free head of the record (console offsets == host offsets there).
@@ -570,7 +559,7 @@ namespace BrnWorld
         ++mu16NumberOfPropEntitiesInScene;
 
         const PropEntityID lPropEntityID = lVolumeInstanceID.GetPropEntityID();
-        lpScene->AddEntity(ToSceneEntityId(lPropEntityID),
+        lpScene->AddEntity(lPropEntityID,
                            KU_PROP_SCENE_ENTITY_TYPE_FLAG,
                            lTransform.Pos(),
                            lpType->GetBoundingRadius());
@@ -602,7 +591,7 @@ namespace BrnWorld
         --mu16NumberOfPropEntitiesInScene;
 
         const PropEntityID lPropEntityID = lVolumeInstanceID.GetPropEntityID();
-        lpScene->RemoveEntity(ToSceneEntityId(lPropEntityID), 0);
+        lpScene->RemoveEntity(lPropEntityID, 0);
     }
 
     // ========================================================================
@@ -634,7 +623,7 @@ namespace BrnWorld
             --mu16NumberOfPropEntitiesInScene;
 
             const PropEntityID lPartEntityID = lVolumeInstanceID.GetPropEntityID();
-            lpScene->RemoveEntity(ToSceneEntityId(lPartEntityID), 0);
+            lpScene->RemoveEntity(lPartEntityID, 0);
         }
     }
 
@@ -735,7 +724,7 @@ namespace BrnWorld
 
             ++mu16NumberOfPropEntitiesInScene;
 
-            lpScene->AddEntity(ToSceneEntityId(lPartEntityID),
+            lpScene->AddEntity(lPartEntityID,
                                KU_PROP_SCENE_ENTITY_TYPE_FLAG,
                                lPartPosition,
                                lrPartType.GetBoundingRadius());

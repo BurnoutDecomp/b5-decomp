@@ -84,15 +84,12 @@ namespace BrnWorld
 
         void AssertIsProp() const;              // inlined tripwire (owner byte == 3)
 
-        // ADDITIVE GROW (FLAG): conversion to CgsSceneManager::EntityId.
-        // 0x822B78E8 — BrnWorld::PropEntityID::operator class CgsSceneManager::EntityId().
-        // The X360 body reads the owner byte (`lbz r11,0(r30)`), fires the owner tripwire
-        // ("mEntityId.GetOwner() == E_ENTITYTYPE_PROP", BrnPropEntityID.h:278) when it is
-        // not 3, then copies the whole packed word into the returned EntityId
-        // (`lwz r11,0(r30); stw r11,0(r31)` -> result.muValue = mEntityId.muValue). Called by
-        // BrnWorld::PropCellManager::AddPropToScene and BrnWorld::PropZoneManager::UpdateInstance.
-        // CgsSceneManager::EntityId is the same packed handle the project aliases as EntityId
-        // (CgsSceneManager::EntityId, one uint32_t mId), so the operator yields it.
+        // DWARF h:88: conversion to CgsSceneManager::EntityId, header-inline (body after the
+        // class). It fires the owner tripwire ("mEntityId.GetOwner() == E_ENTITYTYPE_PROP",
+        // BrnPropEntityID.h:278) when the owner byte is not 3, then yields the whole packed
+        // word. 0x822B78E8 is the out-of-line copy the inliner kept for
+        // PropCellManager::AddPropToScene and PropZoneManager::UpdateInstance
+        // (`lbz r11,0(r30); cmplwi r11,3`, then `lwz r11,0(r30); stw r11,0(r31)`).
         operator CgsSceneManager::EntityId() const;              // 0x822B78E8
 
         // ADDITIVE GROW (Array<PropEntityID,N> group): the explicit class instantiations
@@ -157,6 +154,16 @@ namespace BrnWorld
     {
         AssertIsProp();
         return static_cast<u32>(mEntityId);
+    }
+
+    // DWARF h:88. Header-inline like its siblings: the owner tripwire (h:278), then the packed word
+    // as the EntityId. ARTIST inlines it in PropCellManager::RemovePropFromScene 0x822E09F0 (the
+    // `li r5,0x116` tripwire, then `lwz r4,0(r31)`); the out-of-line copy 0x822B78E8 is the one
+    // AddPropToScene 0x822E0128 and PropZoneManager::UpdateInstance 0x822F0920 call.
+    inline PropEntityID::operator CgsSceneManager::EntityId() const
+    {
+        AssertIsProp();
+        return mEntityId;
     }
 
     // ---------------------------------------------------------------------------

@@ -165,12 +165,16 @@ public:
     // recovered from the asm (2 args, returns bool). The caller
     // (RaceCarStreamer::AddVehicleData @0x822EBE18) reads the slot's own desired id and
     // passes it, which the two asserts inside validate.
-    bool RemoveEntry( CgsID lAssetId, u64 luUserId );
+    bool RemoveEntry( CgsID lAssetID, u64 luUserId );
 
-    // The encapsulated 1-arg form the PC RaceCarStreamer call site uses: it re-derives
-    // exactly the id the console open-codes at its call site, then forwards to the form
-    // above. Behaviourally identical.
-    void RemoveEntry( s32 liActiveRaceCar );
+    // DWARF BrnRaceCarComponentStreamers.cpp:794 `bool RemoveEntry(uint64_t luUserId)`: the
+    // 1-argument form is header-inline (no out-of-line symbol: ARTIST inlines it at
+    // RaceCarStreamer::AddVehicleData 0x822EC144..0x822EC164 -- extsw of the s32 index, ldx of
+    // maEntries[idx].mDesiredId, then bl 0x822C0B60 = the 2-argument form above).
+    bool RemoveEntry( u64 luUserId )
+    {
+        return RemoveEntry( maEntries[luUserId].mDesiredId, luUserId );
+    }
 
 protected:
     virtual void OnAssetLoaded( s32 liActiveRaceCar, const BrnResource::GameDataIO::GameDataAssetEvent* lpEvent );

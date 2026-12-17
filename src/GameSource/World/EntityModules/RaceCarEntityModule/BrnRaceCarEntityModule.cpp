@@ -3605,11 +3605,10 @@ void RaceCarEntityModule::HandleGameActions(
                 CgsID lWheelId = lpRaceCar->GetWheelModelId();
                 mRaceCarStreamer.HACKGetValidModelIds(lModelId, lWheelId);
 
-                // The console open-codes the slot's desired id (`ldx` of maEntries[player].mDesiredId,
-                // audio streamer +0x1368 + 24 * player) into RemoveEntry(id, player); the 1-arg PC
-                // form re-derives exactly that id (BrnRaceCarComponentStreamers.cpp).
+                // 0x8230C570..0x8230C59C: extsw of the player index, then the inlined 1-arg
+                // RemoveEntry(u64) (`ldx` of maEntries[player].mDesiredId) -> bl 0x822C0B60.
                 mRaceCarStreamer.GetAudioCarStreamer()->RemoveEntry(
-                    static_cast<s32>(mePlayerActiveRaceCarIndex));
+                    static_cast<u64>(static_cast<s64>(mePlayerActiveRaceCarIndex)));
                 mRaceCarStreamer.GetAudioCarStreamer()->AddEntry(
                     lModelId, static_cast<u64>(static_cast<s64>(mePlayerActiveRaceCarIndex)), true);
 
