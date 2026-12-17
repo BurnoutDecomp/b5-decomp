@@ -1,6 +1,7 @@
 #include "GameSource/World/AI/SharedIO/BrnAIModuleIO_OutputBuffer.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"   // the header-baked lock asserts
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\World/AI/BrnAIModuleIO.h"
 // Out-of-line bodies of the lock-checked accessors of BrnAI::AIModuleIO::OutputBuffer that
 // the X360 ARTIST build emitted out-of-line, plus the buffer's own Construct.
@@ -24,19 +25,26 @@ namespace AIModuleIO
     // queue member's own Construct in member order (see the attested expansion quoted in
     // CgsIOBufferStack.h: `*p = 1` IS IOBuffer::Construct, followed by the members').
     //
+    s32 miAIOutputBufferClearPM = -1;   // DWARF BrnAIModuleIO.h:311 (static of the buffer); .data 0x82F3016C
+
     void OutputBuffer::Construct()
     {
         CgsModule::IOBuffer::Construct();
 
+        if (miAIOutputBufferClearPM == -1)   // ARTIST 0x8278ACD4..0x8278AD00
+        {
+            miAIOutputBufferClearPM = CgsDev::PerfMonCpu::AddMonitor("AI Output buffer construct A", CgsDev::E_PMP_7, false, 1.0f, true);
+        }
+        CgsDev::PerfMonCpu::StartMonitor(miAIOutputBufferClearPM);   // ARTIST 0x8278AD04
+
         mAIResourceRequestInterface.Construct();
         mRouteResponseQueue.Construct();
         mVehicleDriverInterface.Construct();
-        mAIRaceCarInterface.mSetRaceCars.Prepare();
-        mAIRaceCarInterface.mCanPassThroughTraffic.Prepare();
+        mAIRaceCarInterface.Construct();   // header-inline (BrnRaceCarAIInterfaces.h :234): ARTIST 0x8278AD48/4C std 0 at +0x460/+0x468
         mAICarOutputInterface.Construct();
-        mAIModuleResultInterface.GetResetOnTrackResultQueue()->Construct();
-        mAIModuleResultInterface.GetPlaceOnTrackRequestQueue()->Construct();
+        mAIModuleResultInterface.Construct();   // header-inline: ARTIST 0x8278AD8C/94 off one base (+0x17F50, then +0x1810)
         mGameEventQueue.Construct();
+        CgsDev::PerfMonCpu::StopMonitor(miAIOutputBufferClearPM);    // ARTIST 0x8278ADA8
     }
 
     // X360 0x8276DA70 (W) -- write-lock handle at this+0x4 (the AI resource request

@@ -329,6 +329,11 @@ namespace BrnAI
         // Never called: documents the offset contract. Every touched member is public, so the
         // static_asserts live at namespace scope below.
         static void _AssertLayout();
+
+        // DWARF BrnAIDriver.h:629/:630 (private statics): the PerfMon ids Construct registers
+        // (ARTIST 0x82792C30..0x82792C8C) and Update brackets with Start/StopMonitor.
+        static s32 miUpdateBehaviourPM;          // .data 0x82F30178
+        static s32 miCalculateCarControlsPM;     // .data 0x82F3017C
     };
 
 }

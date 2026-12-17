@@ -11,6 +11,7 @@
 #include <cmath>    // std::cos (XMVectorCos), std::fabs
 #include <cstdlib>  // [DIAG] getenv (BRN_AI_FAN_DIAG)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // [DIAG] BRN_AI_FAN_DIAG witness
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"   // StartMonitor/StopMonitor (UpdateWeightings)
 
 // BrnAI::SteeringFan -- the four small members the AIDriver chain needs every frame / at Prepare.
 // The 26 weighting/target members (UpdateWeightings, GetDrivingTarget, the Include* contributors,
@@ -69,6 +70,8 @@ namespace BrnAI
     // Read by FindNeabyAIInTraffic 0x82787DF0 as the "dead ahead" cosine.
     const f32 KF_SLAM_AHEADNESS = rw::math::fpu::Cos(rw::math::fpu::DegToRad(60.0f));
 
+    s32 SteeringFan::miSteeringFanPM[7] = { -1, -1, -1, -1, -1, -1, -1 };   // DWARF BrnAISteeringFan.h:338; .data 0x82F302D8..0x82F302F0
+
     // ====================================================================================
     // Prepare @0x82778E40
     //
@@ -105,9 +108,19 @@ namespace BrnAI
             ++miStateCounter;
         meBiasMode = static_cast<EBiasMode>(0);
 
-        // X360 @0x82778EC8..: `if (dword_82F302D8 == -1) { AddMonitor("Steering Fan 0" .. "6") }`
-        // -- the six CgsDev::PerfMonCpu monitors (miSteeringFanPM[7], DWARF :338). Presentation-only
-        // profiling registration; intentionally not reproduced on the host build (no PerfMon page).
+        // X360 0x82778EF4..0x82778FD0: `if (dword_82F302D8 == -1) { AddMonitor(...) x6 }` -- the
+        // CgsDev::PerfMonCpu monitors of miSteeringFanPM[7] (DWARF :338): slots 0..3, 5 and 6 (slot 4,
+        // 0x82F302E8, is never registered here), page 7, budget flt_820C41F4 == 2.0f, names at
+        // 0x820C6758 / 6748 / 6738 / 6728 / 6708 / 66F8.
+        if (miSteeringFanPM[0] == -1)
+        {
+            miSteeringFanPM[0] = CgsDev::PerfMonCpu::AddMonitor("Steering Fan 0", CgsDev::E_PMP_7, false, 2.0f, true);
+            miSteeringFanPM[1] = CgsDev::PerfMonCpu::AddMonitor("Steering Fan 1", CgsDev::E_PMP_7, false, 2.0f, true);
+            miSteeringFanPM[2] = CgsDev::PerfMonCpu::AddMonitor("Steering Fan 2", CgsDev::E_PMP_7, false, 2.0f, true);
+            miSteeringFanPM[3] = CgsDev::PerfMonCpu::AddMonitor("Steering Fan 3", CgsDev::E_PMP_7, false, 2.0f, true);
+            miSteeringFanPM[5] = CgsDev::PerfMonCpu::AddMonitor("SF, Include Constant Bearing", CgsDev::E_PMP_7, false, 2.0f, true);
+            miSteeringFanPM[6] = CgsDev::PerfMonCpu::AddMonitor("Steering Fan 6", CgsDev::E_PMP_7, false, 2.0f, true);
+        }
 
         mbPointAheadKnown = false;                    // +2056
 
@@ -2345,53 +2358,62 @@ const NearbyVehicle* SteeringFan::FindVictimInTraffic(const NearbyVehicles* lpNe
 // flt_82001CC0 == 0.0 before each `bl`), not a host optimisation -- reproducing them is what keeps
 // the parked contributors below unreachable in the modes whose column is zero.
 //
-// The six CgsDev::PerfMonCpu::StartMonitor/StopMonitor pairs around the blocks (ids dword_82F302D8
-// .. 0x82F302F0, the miSteeringFanPM[7] the DWARF declares) are the same presentation-only
-// profiling SteeringFan::Prepare already declines to register on this host; not reproduced.
+// The six CgsDev::PerfMonCpu::StartMonitor/StopMonitor pairs around the blocks use the ids
+// dword_82F302D8 .. 0x82F302F0 (miSteeringFanPM[0..3], [5], [6]) that Prepare registers.
 // ========================================================================================
 void SteeringFan::UpdateWeightings(AICar* lpCar, RacingLine* lpRacingLine,
                                    RacingLineGenerator* lpRacingLineGenerator,
                                    const NearbyVehicles* lpNearbyVehicles,
                                    EGlobalRaceCarIndex leVictim)
 {
-    const f32* lpfBias = kfBias[meBiasMode];
-
+    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[0]);            // @0x82794634
     CalculateFanAngle(lpCar);                                        // @0x82794640
     GenerateFanVectors(lpCar);                                       // @0x8279464C
+    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[0]);             // @0x82794654
     CachePointAhead(lpRacingLineGenerator, lpRacingLine);            // @0x82794664
 
-    if (lpfBias[eFan_SteerToCentre] != 0.0f)
+    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[1]);            // @0x8279466C
+    if (kfBias[meBiasMode][eFan_SteerToCentre] != 0.0f)
         IncludeCentreLineTracking(lpRacingLineGenerator, lpRacingLine);          // @0x827946A0
+    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[1]);             // @0x827946A8
 
-    if (lpfBias[eFan_DriveParallel] != 0.0f)
+    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[2]);            // @0x827946B0
+    if (kfBias[meBiasMode][eFan_DriveParallel] != 0.0f)
         IncludeRouteParallelTracking(lpRacingLineGenerator, lpRacingLine);       // @0x827946D8
+    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[2]);             // @0x827946E0
 
-    if (lpfBias[eFan_AvoidHNG] != 0.0f || lpfBias[eFan_ExitHNG] != 0.0f)
+    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[3]);            // @0x827946E8
+    if (kfBias[meBiasMode][eFan_AvoidHNG] != 0.0f || kfBias[meBiasMode][eFan_ExitHNG] != 0.0f)
         IncludeHardNoGo(lpRacingLineGenerator, lpRacingLine);                    // @0x82794720
+    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[3]);             // @0x82794728
 
-    if (lpfBias[eFan_AvoidTraffic] != 0.0f || lpfBias[eFan_AvoidOncomingTraffic] != 0.0f)
+    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[5]);            // @0x82794730
+    if (kfBias[meBiasMode][eFan_AvoidTraffic] != 0.0f || kfBias[meBiasMode][eFan_AvoidOncomingTraffic] != 0.0f)
         IncludeConstantBearing(lpRacingLine, lpCar, lpNearbyVehicles);           // @0x8279476C
+    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[5]);             // @0x82794774
 
-    if (lpfBias[eFan_AvoidEdges] != 0.0f)
+    if (kfBias[meBiasMode][eFan_AvoidEdges] != 0.0f)
         IncludeRouteEdgeIntersection(lpRacingLineGenerator, lpRacingLine);       // @0x8279479C
 
-    if (lpfBias[eFan_PreferCurrentDirection] != 0.0f)
+    CgsDev::PerfMonCpu::StartMonitor(miSteeringFanPM[6]);            // @0x827947A4
+    if (kfBias[meBiasMode][eFan_PreferCurrentDirection] != 0.0f)
         IncludePreferCurrentDirection();                                         // @0x827947C4
 
-    if (lpfBias[eFan_DriftFinalDirection] != 0.0f)
+    if (kfBias[meBiasMode][eFan_DriftFinalDirection] != 0.0f)
         IncludeDriftDirectionTracking(lpRacingLineGenerator, lpRacingLine);      // @0x827947EC
 
-    if (lpfBias[eFan_DriftFinalLocation] != 0.0f)
+    if (kfBias[meBiasMode][eFan_DriftFinalLocation] != 0.0f)
         IncludeDriftLocationTracking(lpRacingLineGenerator, lpRacingLine);       // @0x82794814
 
-    if (lpfBias[eFan_SmashIntoPlayer] != 0.0f)
+    if (kfBias[meBiasMode][eFan_SmashIntoPlayer] != 0.0f)
         IncludeSmashIntoPlayer(lpCar, lpNearbyVehicles, leVictim);               // @0x82794840
 
-    if (lpfBias[eFan_SmashIntoRivals] != 0.0f)
+    if (kfBias[meBiasMode][eFan_SmashIntoRivals] != 0.0f)
         IncludeSmashIntoNearbyAI(lpCar, lpNearbyVehicles);                       // @0x82794868
 
-    if (lpfBias[eFan_DriveCloseToPlayer] != 0.0f)
+    if (kfBias[meBiasMode][eFan_DriveCloseToPlayer] != 0.0f)
         IncludeDriveCloseToPlayer(lpRacingLine, lpCar, lpNearbyVehicles);        // @0x82794894
+    CgsDev::PerfMonCpu::StopMonitor(miSteeringFanPM[6]);             // @0x8279489C
 }
 
 // ========================================================================================

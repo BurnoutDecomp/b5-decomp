@@ -188,6 +188,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 #include "SharedClasses/AI/AISectionsResourceType.h"                    // BrnAI::AISectionsData
 #include "GameSource/Math/BrnMathUtils.h"                               // [PC HARNESS] BrnMath::Flatten (the pursuit geometry)
 
@@ -279,9 +280,10 @@ AIDriver* AIModule::GetAIDriver(EActiveRaceCarIndex leActiveRaceCarIndex)
 // =================================================================================================
 AISectionsData* AIModule::GetAISectionsData() const
 {
-    const AISectionsData* lpAISectionsData = GetLoadedAISectionsData();
+    CgsResource::ResourcePtr<AISectionsData> lAISectionsDataPtr(mMapDataHandle);   // ARTIST 0x8277BC54 CreateFromHandle(this + 0x483C8)
+    AISectionsData* lpAISectionsData = lAISectionsDataPtr.GetMemoryResource();     // ARTIST 0x8277BC5C
     CGS_ASSERT_AT(lpAISectionsData != 0, "lpAISectionsData != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2485);   // BrnAIModule.cpp:2485
-    return const_cast<AISectionsData*>(lpAISectionsData);
+    return lpAISectionsData;
 }
 
 // The inlined-away DWARF accessor (RouteMapDebugComponent::RenderHUD reads this + 0x46B60).
@@ -316,26 +318,26 @@ void AIModule::UpdateCars(f32 lfTimeStep,
     (void)lpRouteInputBuffer;   // console r5 -- unused by the body
     (void)lpOutputBuffer;       // console r6 -- unused by the body
 
+    CgsDev::PerfMonCpu::StartMonitor(miUpdateCarsPM);   // ARTIST 0x8279A538
     AICar* lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
 
     if (lpPlayerCar->IsActive())
     {
-        const s32 liCarCount = mbIsInGameMode ? KI_MAX_ACTIVE_RACE_CARS : KI_MAX_OUT_OF_RANGE_RACE_CARS;
+        EGlobalRaceCarIndex leLastGlobalRaceCarIndex = static_cast<EGlobalRaceCarIndex>(KI_MAX_OUT_OF_RANGE_RACE_CARS);   // ARTIST 0x8279A580 li r22, 0x23
+        if (mbIsInGameMode)
+            leLastGlobalRaceCarIndex = static_cast<EGlobalRaceCarIndex>(KI_MAX_ACTIVE_RACE_CARS);                      // 0x8279A594 li r22, 8
 
-
-        for (EGlobalRaceCarIndex leCar = E_GLOBAL_RACE_CAR_INDEX_0;
-             static_cast<s32>(leCar) < liCarCount;
-             leCar++)
+        for (EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
+             leGlobalRaceCarIndex < leLastGlobalRaceCarIndex;
+             leGlobalRaceCarIndex++)
         {
-            AICar* lpAICar = GetAICar(leCar);
+            AICar* lpAICar = GetAICar(leGlobalRaceCarIndex);
             if (lpAICar->IsActive())
             {
-                AISectionsData* lpAISectionsData = GetAISectionsData();
-
                 lpAICar->Update(&mRaceBalancingManager,
                                 lfTimeStep,
                                 lpPlayerCar,
-                                lpAISectionsData,
+                                GetAISectionsData(),
                                 &mMasterRoute,
                                 mbIsInOnlineGameMode);
 
@@ -345,6 +347,7 @@ void AIModule::UpdateCars(f32 lfTimeStep,
     }
 
     UpdateOneProximityIndex();
+    CgsDev::PerfMonCpu::StopMonitor(miUpdateCarsPM);    // ARTIST 0x8279A66C
 }
 
 // =================================================================================================
@@ -449,6 +452,7 @@ void AIModule::DoRoundRobins()
 // =================================================================================================
 s32 AIModule::RoundRobinDrivers(s32 liMaxWork, ERoundRobinType leType)
 {
+    CgsDev::PerfMonCpu::StartMonitor(miUpdateDriversRoundRobinPM);   // ARTIST 0x82798424
     if (mbIsInOnlineGameMode)
     {
         AIDriver* lpDriver = GetAIDriver(mePlayerActiveRaceCarIndex);
@@ -457,6 +461,7 @@ s32 AIModule::RoundRobinDrivers(s32 liMaxWork, ERoundRobinType leType)
         {
             liWork = lpDriver->DoRoundRobinWork(leType);
         }
+        CgsDev::PerfMonCpu::StopMonitor(miUpdateDriversRoundRobinPM);
         return liWork;
     }
 
@@ -484,6 +489,7 @@ s32 AIModule::RoundRobinDrivers(s32 liMaxWork, ERoundRobinType leType)
         while (lrCursor != leStart && liMaxWork > 0);
     }
 
+    CgsDev::PerfMonCpu::StopMonitor(miUpdateDriversRoundRobinPM);   // ARTIST 0x82798530
     return liWorkDone;
 }
 
@@ -595,19 +601,17 @@ void AIModule::UpdateDrivers(const AIModuleIO::InputBuffer* lpInputBuffer,
                              Vector3 lPlayerCarPosition,
                              f32 lfTimeStep)
 {
+    CgsDev::PerfMonCpu::StartMonitor(miUpdateDriversPM);   // ARTIST 0x8279B194
+    AICar* lpPlayerCar = 0;                                // ARTIST 0x8279B198 li r17,0 ; 0x8279B1A0 mr r24,r17
     CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 1383);   // X360 :1383
 
 
     const AIModuleIO::RaceCarAIInterface* lpCarInterface = lpInputBuffer->GetRaceCarAIInterface();
     CGS_ASSERT_AT(lpCarInterface != 0, "lpCarInterface != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 1388);   // X360 :1388
 
-    AICar* lpPlayerCar = 0;
+    if (GetAIDriver(mePlayerActiveRaceCarIndex)->mbIsActive)   // ARTIST 0x8279B210 lbz 0x1D69(r3), no null test
     {
-        const AIDriver* lpPlayerDriver = GetAIDriver(mePlayerActiveRaceCarIndex);
-        if (lpPlayerDriver != 0 && lpPlayerDriver->mbIsActive)
-        {
-            lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
-        }
+        lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
     }
 
 
@@ -628,15 +632,6 @@ void AIModule::UpdateDrivers(const AIModuleIO::InputBuffer* lpInputBuffer,
         leLast  = E_ACTIVE_RACE_CAR_INDEX_COUNT;
     }
 
-    // The reset flag lives at +0x37 of the 60-byte PlayerVehicleControls block
-    // (BrnPlayerVehicleControls.h:54 mbReset; 13 floats then mbHorn/mbChangeView/mbStart/mbReset).
-    // The host accessor is untyped (const void*); this is the console's typed read.
-    const BrnWorld::PlayerVehicleControls* lpPlayerControls =
-        static_cast<const BrnWorld::PlayerVehicleControls*>(lpInputBuffer->GetPlayerVehicleControls());
-
-    s32 liActiveDrivers = 0;
-    unsigned luProfileRivals = 0, luProfileCrashing = 0, luProfileAirborne = 0;
-
     for (EActiveRaceCarIndex leSlot = leFirst; leSlot < leLast; leSlot++)
     {
         AIDriver* lpDriver = GetAIDriver(leSlot);
@@ -654,39 +649,45 @@ void AIModule::UpdateDrivers(const AIModuleIO::InputBuffer* lpInputBuffer,
         }
 
 
-        const bool lbLineUpdateToken = (leSlot == static_cast<EActiveRaceCarIndex>(miLineUpdateTokenCounter));
-
+        CgsDev::PerfMonCpu::StartMonitor(miUpdateDriverPM);   // ARTIST 0x8279B308
         lpDriver->Update(lfTimeStep,
-                         lbLineUpdateToken,
+                         leSlot == static_cast<EActiveRaceCarIndex>(miLineUpdateTokenCounter),
                          lPlayerCarPosition,
                          lpPlayerCar,
                          mbDoInRangeCatchup,
                          &mRandom);
-
-        if (lpDriver->mbIsActive)
-        {
-            ++liActiveDrivers;
-        }
+        CgsDev::PerfMonCpu::StopMonitor(miUpdateDriverPM);    // ARTIST 0x8279B33C
 
         // ---- the place-on-track hand-off: the AI car asked to be re-seated (reset fan-out) ----
+        // ARTIST 0x8279B340..0x8279B358 zero-initialises the speed (f31 = 0.0f) and the two vectors
+        // (v127/v126 = vspltisw 0) before the request test.
+        f32     lfResetSpeed = 0.0f;
+        Vector3 lResetPosition;
+        Vector3 lResetDirection;
+        lResetPosition.SetZero();
+        lResetDirection.SetZero();
         AICar* lpCar = lpDriver->GetCar();
-        if (lpCar != 0 && lpCar->mbPlaceOnTrackRequested)
+        if (lpCar != 0)
         {
-            const f32     lfSpeed     = lpCar->mfPlaceOnTrackSpeed;
-            const Vector3 lPosition   = lpCar->mPlaceOnTrackPosition;
-            const Vector3 lDirection  = lpCar->mPlaceOnTrackDirection;
-            lpCar->mbPlaceOnTrackRequested = false;
+            if (lpCar->mbPlaceOnTrackRequested)
+            {
+                lfResetSpeed     = lpCar->mfPlaceOnTrackSpeed;
+                lResetPosition   = lpCar->mPlaceOnTrackPosition;
+                lResetDirection  = lpCar->mPlaceOnTrackDirection;
+                lpCar->mbPlaceOnTrackRequested = false;
 
-            AIModuleIO::AIModuleResultInterface* lpResults =
-                lpOutputBuffer->GetAIModuleResultInterface();
-            const AIDriver* lpDriverAgain = GetAIDriver(leSlot);
-            AIModuleIO::PlaceOnTrackRequest lRequest;
-            lRequest.Construct(static_cast<EGlobalRaceCarIndex>(lpDriverAgain->GetCar()->GetRaceCarIndex()),
-                               lfSpeed, lPosition, lDirection);
-            lpResults->GetPlaceOnTrackRequestQueue()->AddEvent(lRequest);
+                AIModuleIO::AIModuleResultInterface* lpAIModuleResultInterface =
+                    lpOutputBuffer->GetAIModuleResultInterface();
+                const AIDriver* lpDriverAgain = GetAIDriver(leSlot);
+                AIModuleIO::PlaceOnTrackRequest lRequest;
+                lRequest.Construct(static_cast<EGlobalRaceCarIndex>(lpDriverAgain->GetCar()->GetRaceCarIndex()),
+                                   lfResetSpeed, lResetPosition, lResetDirection);
+                lpAIModuleResultInterface->GetPlaceOnTrackRequestQueue()->AddEvent(lRequest);
+            }
         }
 
-        if (lpPlayerControls != 0 && lpPlayerControls->mbReset)
+        // ARTIST 0x8279B3DC..0x8279B3E8: the controls are fetched per slot, no null test (mbReset +0x37).
+        if (lpInputBuffer->GetPlayerVehicleControls()->mbReset)
         {
             GetAIDriver(leSlot)->ResetAttribSysValues();
         }
@@ -698,6 +699,7 @@ void AIModule::UpdateDrivers(const AIModuleIO::InputBuffer* lpInputBuffer,
         miLineUpdateTokenCounter = 0;
     }
 
+    CgsDev::PerfMonCpu::StopMonitor(miUpdateDriversPM);    // ARTIST 0x8279B448
 }
 
 // =================================================================================================

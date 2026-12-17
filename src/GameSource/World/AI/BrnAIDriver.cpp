@@ -14,6 +14,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"         // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
 #include <vectorintrinsics.h>
 #include <cmath>   // std::sqrt (de-SIMD'd 2D normalise), std::isfinite (RwMath::IsValid)
 
@@ -268,6 +269,9 @@ namespace BrnAI
         return ClampFsel(lfValue, 0.0f, 1.0f);
     }
 
+    s32 AIDriver::miUpdateBehaviourPM = -1;        // DWARF BrnAIDriver.h:629; .data 0x82F30178
+    s32 AIDriver::miCalculateCarControlsPM = -1;   // DWARF BrnAIDriver.h:630; .data 0x82F3017C
+
     // ====================================================================================
     // Construct @0x82792B70
     //
@@ -280,28 +284,17 @@ namespace BrnAI
     // ====================================================================================
     void AIDriver::Construct()
     {
+        // Statement order of the PS3 line table (BrnAIDriver.cpp :194..:223; DecFIGS 0x9BAEC4).
+        mpCar             = 0;    // 0x1CE0  :194
+        mbIsRacingLineInitialised = 0;      // 0x1D68  :195
+        mbIsActive            = 0;          // 0x1D69  :196
+        mbCurrentRouteComplete = 0;         // 0x1D6A  :197
+        miCurrentRacingLineNodeIndex = 0;   // 0x1D60  :201
         mfStuckTime           = 0.0f;       // 0x1D04
-        mfDistanceToPlayer    = 0.0f;       // 0x1D08
-        mfDesiredSpeed        = 0.0f;       // 0x1D10
-        mfCarSpeed            = 0.0f;       // 0x1D00
-        mfAngleToBrakingTarget = 0.0f;      // 0x1CFC
-        mfInvulnerableTime    = -1.0f;      // 0x1D0C
-        mfStartLineWheelSpinTime = -1.0f;   // 0x1D20 (stfs flt_820037C8)
-        mpCar             = 0;    // 0x1CE0
-        mbIsRacingLineInitialised = 0;      // 0x1D68
-        mbIsActive            = 0;          // 0x1D69
-        mbCurrentRouteComplete = 0;         // 0x1D6A
-        mfPlayerSlowSpeedTime = 0.0f;       // 0x1D58
-        mfAccelerator         = 0.0f;       // 0x1D28
-        miCurrentRacingLineNodeIndex = 0;   // 0x1D60
-        mfBrake               = 0.0f;       // 0x1D2C
-        mbUseForcedSpeed      = 0;          // 0x1D66
-        mfForcedSpeed         = 0.0f;       // 0x1D18
-        mbBoosting            = 0;          // 0x1D6B
-        mfHandBrake           = 0.0f;       // 0x1D30
-        mbWantToExitDrift     = 0;          // 0x1D64
-        mfSteeringAngle       = 0.0f;       // 0x1D24
-        mbWantToEnterDrift    = 0;          // 0x1D65
+        mfDistanceToPlayer    = 0.0f;       // 0x1D08  :203
+        mfInvulnerableTime    = -1.0f;      // 0x1D0C  :204
+        mfDesiredSpeed        = 0.0f;       // 0x1D10  :205
+        mfStartLineWheelSpinTime = -1.0f;   // 0x1D20 (stfs flt_820037C8)  :206
 
         // X360 zeroes SIX 2D vectors via stvx (r10=0x1C70, r9=0x1C80, r8=0x1C90, r7=0x1CA0,
         // r6=0x1CB0, r5=0x1CD0). mFinalFacing @0x1CC0 is deliberately NOT cleared here.
@@ -312,7 +305,19 @@ namespace BrnAI
         mBrakingRoadDir.SetZero();          // 0x1CB0
         m2DCarPos.SetZero();                // 0x1CD0
 
+        mfCarSpeed            = 0.0f;       // 0x1D00  :217
+        mfAngleToBrakingTarget = 0.0f;      // 0x1CFC  :219
+        mfPlayerSlowSpeedTime = 0.0f;       // 0x1D58  :220
+        ClearAIControls();                  // 0x1D28/2C/18/30/66/6B/64/65 (header :458)
+        mfSteeringAngle       = 0.0f;       // 0x1D24  :223 (ARTIST 0x82792C0C inline)
+
         GetAggression()->Construct(this);   // mAggression.Construct(this) (the host-side member)
+
+        if (miUpdateBehaviourPM == -1)
+        {
+            miUpdateBehaviourPM = CgsDev::PerfMonCpu::AddMonitor("Driver, Update behaviour", CgsDev::E_PMP_7, false, 3.0f /* 0x820C4154 */, true);
+            miCalculateCarControlsPM = CgsDev::PerfMonCpu::AddMonitor("Driver, Calculate car controls", CgsDev::E_PMP_7, false, 3.0f /* 0x820C4154 */, true);
+        }
     }
 
     // ====================================================================================
@@ -444,11 +449,11 @@ namespace BrnAI
                 // shape SteeringFan::CachePointAhead @0x8279145C uses, where both are
                 // mCentreTarget). r5 = this+0x1B00 == RacingLine::mCentreHere, r6 = this+0x1B10 ==
                 // RacingLine::mCentreAhead; r3 = this+0x1B30 (generator), r4 = this+0xF20 (line).
-                const Vector2 lCarPos2D = To2D(mpCar->GetPosition());
+                const Vector2 lCar2D = BrnMath::Flatten(mpCar->GetPosition());   // ARTIST 0x8279AF2C bl Flatten
                 GetRacingLine().mbCentreLineHereKnown =
                     mRacingLineGenerator.GetCentreCentreLineHere(&GetRacingLine(),
-                                                                 lCarPos2D,
-                                                                 lCarPos2D,
+                                                                 lCar2D,
+                                                                 lCar2D,
                                                                  GetRacingLine().mCentreHere,
                                                                  GetRacingLine().mCentreAhead);
             }
@@ -457,10 +462,11 @@ namespace BrnAI
                 GetRacingLine().mbCentreLineHereKnown = false;   // stb 0, 0x1AF1
             }
 
-            AICar* lpCar = mpCar;
-            if (lpCar->IsCrashing())                       // *(car+0x1542)
+            if (mpCar->IsCrashing())                       // *(car+0x1542)
             {
+                CgsDev::PerfMonCpu::StartMonitor(miUpdateBehaviourPM);   // ARTIST 0x8279AF6C
                 UpdateBehaviour(lfTimeStep, lpPlayerCar);
+                CgsDev::PerfMonCpu::StopMonitor(miUpdateBehaviourPM);    // ARTIST 0x8279AF84
                 mfInvulnerableTime = 2.0f;  // 0x1D0C (flt_820C41F4)
             }
             else
@@ -468,11 +474,12 @@ namespace BrnAI
                 if (mfInvulnerableTime > 0.0f)
                     mfInvulnerableTime = mfInvulnerableTime - lfTimeStep;
 
-                m2DCarPos  = To2D(lpCar->GetPosition());   // 0x1CD0 (world x, world z)
+                m2DCarPos.SetX(mpCar->GetPosition().X());
+                m2DCarPos.SetY(mpCar->GetPosition().Z());   // 0x1CD0 (world x, world z): ARTIST 0x8279AFC4..D0 lvx + vrlimi pair, no Flatten call
                 mfCarSpeed = mpCar->GetSpeed();            // 0x1D00
 
                 // lbz 0x1541(car) == mbIsInAir -- an airborne car keeps its controls cleared.
-                if (lpCar->mbIsInAir)
+                if (mpCar->mbIsInAir)
                 {
                     mfAccelerator = 0.0f;  mbUseForcedSpeed = 0;
                     mfBrake       = 0.0f;  mbBoosting       = 0;
@@ -484,7 +491,9 @@ namespace BrnAI
                 {
                     CalcDistanceFromPlayer(lPlayerCarPosition);
                     InitialiseRacingLine();
+                    CgsDev::PerfMonCpu::StartMonitor(miUpdateBehaviourPM);   // ARTIST 0x8279B038
                     UpdateBehaviour(lfTimeStep, lpPlayerCar);
+                    CgsDev::PerfMonCpu::StopMonitor(miUpdateBehaviourPM);    // ARTIST 0x8279B050
 
                     if (mbIsRacingLineInitialised)
                     {
@@ -494,7 +503,9 @@ namespace BrnAI
                             UpdateBrakingAnticipationData();
                     }
 
+                    CgsDev::PerfMonCpu::StartMonitor(miCalculateCarControlsPM);   // ARTIST 0x8279B094
                     CalculateCarControls(lfTimeStep, lPlayerCarPosition, lbDoInRangeCatchup, lpRandom);
+                    CgsDev::PerfMonCpu::StopMonitor(miCalculateCarControlsPM);    // ARTIST 0x8279B0B4
 
                     CGS_ASSERT_AT(rw::math::vpu::IsValid(rw::math::vpu::VecFloat(mfSteeringAngle)), "RwMath::IsValid( mfSteeringAngle )", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 823);
                 }

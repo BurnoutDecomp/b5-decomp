@@ -176,6 +176,11 @@ namespace BrnAI
         bool        mbPointAheadKnown;                              // +0x808  DWARF :333 (Prepare: this+2056)
         bool        mbCentreHereKnown;                              // +0x809  DWARF :334
         // (padding to the 16-byte SIMD alignment brings the size to 0x810.)
+
+    private:
+        // DWARF :338 (private static): the PerfMon ids Prepare registers and UpdateWeightings
+        // brackets; .data 0x82F302D8..0x82F302F0.
+        static s32  miSteeringFanPM[7];
     };
 
     // The X360 layout anchors (pointer-free type, so the host offsets are the console offsets).
