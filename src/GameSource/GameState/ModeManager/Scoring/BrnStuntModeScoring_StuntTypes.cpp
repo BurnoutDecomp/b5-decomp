@@ -142,7 +142,7 @@ namespace BrnGameState
         // Landing-pass "still rotating" gate (X360 flt_82020B30 splat fed to vcmpgtfp on the
         // X lane of GetCurrentInAirRotations). NOT a KF tuning constant -- it is FLT_EPSILON
         // (1.1920929e-07), the same near-zero dead-band the sibling RwMathFPU::IsZero checks use.
-        const f32 KF_STILL_ROTATING_RATE_THRESHOLD       = 1.1920929e-07f;  // flt_82020B30
+        // KF_STILL_ROTATING_RATE_THRESHOLD: the literal 1.1920929e-07f at its uses (no DWARF name)
     }
 
     typedef BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface
@@ -289,9 +289,9 @@ namespace BrnGameState
         // (3eb66679) any pitch made the landing pass unreachable, so a barrel roll could never be
         // rated or scored and the roll stayed "in progress" for the rest of the run.
         const Vector3 lAbsRotation = rw::math::vpu::Abs(lCurrentRotation);
-        if (!(rw::math::vpu::GetX(lAbsRotation) > KF_STILL_ROTATING_RATE_THRESHOLD
-              || rw::math::vpu::GetY(lAbsRotation) > KF_STILL_ROTATING_RATE_THRESHOLD
-              || rw::math::vpu::GetZ(lAbsRotation) > KF_STILL_ROTATING_RATE_THRESHOLD))
+        if (!(rw::math::vpu::GetX(lAbsRotation) > 1.1920929e-07f   // 0x82020B30 (FLT_EPSILON)
+              || rw::math::vpu::GetY(lAbsRotation) > 1.1920929e-07f   // 0x82020B30
+              || rw::math::vpu::GetZ(lAbsRotation) > 1.1920929e-07f))   // 0x82020B30
         {
             // Nothing accumulated: nothing to commit. Return the air-stunt result as-is.
         }

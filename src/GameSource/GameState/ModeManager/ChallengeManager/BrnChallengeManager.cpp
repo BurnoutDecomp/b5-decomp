@@ -4654,7 +4654,7 @@ namespace BrnGameState
 // X360 `cmpwi r29, 7` / `cmpwi r21, 7` / `li r5, 7` -- the leaping-data pool capacity, which is
 // also the number of bits the local keep-mask BitArray carries (the inlined range asserts print
 // "Number of bits: 7"). Named rather than repeated as a literal; the value is attested.
-static const s32 KI_LEAPT_CAR_POOL_CAPACITY = 7;
+// KI_LEAPT_CAR_POOL_CAPACITY: the literal 7 at its uses (no DWARF name)
 
 // ----------------------------------------------------------------------------
 // IsPointInTriggerRegion  (X360 0x82333368)
@@ -4968,10 +4968,10 @@ void ChallengeManager::UpdateLeaptCars(
         // Which persistent slots survive this frame. The X360 keeps this in one stack 64-bit word
         // (zeroed by the single `std r15, sp+0x90`); the "Index: N, Number of bits: 7" StrStream
         // blobs around the sets are the container's own inlined range asserts.
-        CgsContainers::BitArray<KI_LEAPT_CAR_POOL_CAPACITY> lCarsStillPotentiallyLeapt;
+        CgsContainers::BitArray<7> lCarsStillPotentiallyLeapt;
         lCarsStillPotentiallyLeapt.UnSetAll();
 
-        for (s32 liCandidate = 0; liCandidate < KI_LEAPT_CAR_POOL_CAPACITY; ++liCandidate)
+        for (s32 liCandidate = 0; liCandidate < 7; ++liCandidate)
         {
             if (!lLeapCandidates.IsObjectAllocated(liCandidate))
             {
@@ -4981,7 +4981,7 @@ void ChallengeManager::UpdateLeaptCars(
             const CarLeapingData& lrCandidate = lLeapCandidates[liCandidate];
 
             s32 liStored = 0;
-            for (; liStored < KI_LEAPT_CAR_POOL_CAPACITY; ++liStored)
+            for (; liStored < 7; ++liStored)
             {
                 if (mPotentiallyLeaptCars.IsObjectAllocated(liStored) &&
                     mPotentiallyLeaptCars[liStored].mActiveRaceCarIndex == lrCandidate.mActiveRaceCarIndex)
@@ -4990,7 +4990,7 @@ void ChallengeManager::UpdateLeaptCars(
                 }
             }
 
-            if (liStored < KI_LEAPT_CAR_POOL_CAPACITY)
+            if (liStored < 7)
             {
                 // Already tracked: compare the entry vector against the current one on the XZ plane.
                 const StoredLeapingData& lrStored = mPotentiallyLeaptCars[liStored];
@@ -5029,7 +5029,7 @@ void ChallengeManager::UpdateLeaptCars(
         }
 
         // Sweep: anything not re-confirmed this frame is out of range (or has been leapt) -- free it.
-        for (s32 liStored = 0; liStored < KI_LEAPT_CAR_POOL_CAPACITY; ++liStored)
+        for (s32 liStored = 0; liStored < 7; ++liStored)
         {
             if (mPotentiallyLeaptCars.IsObjectAllocated(liStored) &&
                 !lCarsStillPotentiallyLeapt.IsBitSet(static_cast<u32>(liStored)))
@@ -5139,8 +5139,8 @@ void ChallengeManager::PostWorldUpdate(
         // Owner byte 1 == the race-car entity type; every other owner is skipped outright
         // (the X360 branches straight to the loop increment). Named per the committed
         // BrnCrashModeScoring.cpp:528 precedent so the un-homed enum stays greppable.
-        const u32 K_OWNER_RACE_CAR = 1;   // BrnWorld::E_ENTITYTYPE_RACE_CAR (FLAG: enum un-homed)
-        if (lCrasherEntityID.GetOwner() == K_OWNER_RACE_CAR)
+        // K_OWNER_RACE_CAR: the literal 1 at its uses (no DWARF name)
+        if (lCrasherEntityID.GetOwner() == 1)
         {
             const ::EActiveRaceCarIndex leCrasherActiveRaceCarIndex =
                 static_cast< ::EActiveRaceCarIndex>(lCrasherEntityID.GetEntityIndex());

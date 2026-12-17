@@ -74,11 +74,6 @@ namespace BrnGameState
         const CgsDev::RGBA KU_CELL_DEFAULT_COLOUR(255, 255, 255, 255);
         const CgsDev::RGBA KU_CELL_ACTIVE_COLOUR(255, 0, 80, 255);
 
-        inline Vector2 MakeVector2(f32 lfX, f32 lfY)
-        {
-            return Vector2(lfX, lfY);
-        }
-
         inline u32 StringLength(const char* lpcString)
         {
             u32 luLen = 0;
@@ -240,8 +235,8 @@ namespace BrnGameState
         CgsDev::DebugRender& lRender = lDebugInterface.Get2dRender();
 
         // Backing box: from the table origin, 600 wide x (columns * row pitch) tall.
-        const Vector2 lv2BoxMin = MakeVector2(KF_TABLE_ORIGIN_X, KF_TABLE_ORIGIN_Y);
-        const Vector2 lv2BoxSize = MakeVector2(KF_TABLE_WIDTH,
+        const Vector2 lv2BoxMin = Vector2(KF_TABLE_ORIGIN_X, KF_TABLE_ORIGIN_Y);
+        const Vector2 lv2BoxSize = Vector2(KF_TABLE_WIDTH,
                                                static_cast<f32>(liNumColumns) * KF_ROW_PITCH);
         lRender.Draw2DBox(lv2BoxMin, lv2BoxSize, KU_BOX_COLOUR);
 
@@ -261,7 +256,7 @@ namespace BrnGameState
                                        lpPlayerStatusInterface, liMaxMultiplier, lbSimTimerAt50Hz,
                                        lacCell, &luCellColour);
 
-                const Vector2 lv2CellPos = MakeVector2(lfPenX, lfPenY);
+                const Vector2 lv2CellPos = Vector2(lfPenX, lfPenY);
                 lRender.Draw2DText(lacCell, lv2CellPos, KF_TEXT_SCALE, luCellColour);
 
                 const f32 lfCellWidth = static_cast<f32>(StringLength(lacCell)) * KF_CELL_CHAR_WIDTH;

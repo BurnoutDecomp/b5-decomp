@@ -27,7 +27,7 @@ namespace
 // The start-location array is indexed by active-race-car slot; the X360 build asserts
 // the index against BrnWorld::KI_MAX_ACTIVE_RACE_CARS (== 8). Modelled as a local
 // constant rather than pulling in the BrnWorld header for a single bound.
-const u32 KU_MAX_ACTIVE_RACE_CARS = 8u;
+// KU_MAX_ACTIVE_RACE_CARS: the literal 8 at its uses (no DWARF name)
 
 // Assert source path baked into the X360 build for the start-location bounds checks.
 #define KPC_PARAMS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\ModeManager/GameModes/BrnGameModeParams.h"
@@ -88,7 +88,7 @@ Vector3 GameModeParams::GetStartPosition(s32 liOpponentIndex) const
 {
     // The assert text names the signed test (BrnWorld::KI_MAX_ACTIVE_RACE_CARS is an int32_t 8):
     // ARTIST cmpwi 0 ; blt ; cmpwi 8.
-    CGS_ASSERT_AT(liOpponentIndex >= 0 && liOpponentIndex < static_cast<s32>(KU_MAX_ACTIVE_RACE_CARS),
+    CGS_ASSERT_AT(liOpponentIndex >= 0 && liOpponentIndex < static_cast<s32>(8),
                "liOpponentIndex >= 0 && liOpponentIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 1177);
     return maStartLocations.Ge(static_cast<u32>(liOpponentIndex)).mPosition;
 }
@@ -100,7 +100,7 @@ Vector3 GameModeParams::GetStartDirection(s32 liOpponentIndex) const
 {
     // The assert text names the signed test (BrnWorld::KI_MAX_ACTIVE_RACE_CARS is an int32_t 8):
     // ARTIST cmpwi 0 ; blt ; cmpwi 8.
-    CGS_ASSERT_AT(liOpponentIndex >= 0 && liOpponentIndex < static_cast<s32>(KU_MAX_ACTIVE_RACE_CARS),
+    CGS_ASSERT_AT(liOpponentIndex >= 0 && liOpponentIndex < static_cast<s32>(8),
                "liOpponentIndex >= 0 && liOpponentIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 1185);
     return maStartLocations.Ge(static_cast<u32>(liOpponentIndex)).mDirection;
 }

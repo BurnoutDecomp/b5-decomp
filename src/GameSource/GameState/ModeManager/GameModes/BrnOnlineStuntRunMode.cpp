@@ -34,17 +34,17 @@ namespace
     // flt_82020F98 == 5.0: the hard cap ShouldFinish clamps the remaining time down to once the only
     // still-playing team is the winning team (so the run wraps up promptly). Low-region .rodata,
     // recoverable from the asm-resolved literal.
-    const f32 KF_END_RUSH_CLAMP_SECONDS = 5.0f;
+    // KF_END_RUSH_CLAMP_SECONDS: the literal 5.0f at its uses (no DWARF name)
 
     // flt_82021210 == 0.40000001f: the stunt-run traffic-density scale Start writes (the exact
     // single-precision store the X360 emits). Low-region .rodata, asm-resolved.
-    const f32 KF_STUNT_RUN_TRAFFIC_DENSITY = 0.40000001f;
+    // KF_STUNT_RUN_TRAFFIC_DENSITY: the literal 0.40000001f at its uses (no DWARF name)
 
     // The online start flag the X360 build ORs into GameModeParams::muFlags (asm: `li r12,1;
     // extldi r12,r12,64,36` -> bit 36). Bit 36 is one past the committed KU_FLAG_* table (which
     // stops at bit 35, KU_FLAG_ALLOW_REVENGE_TAKEDOWNS). FLAGGED as a documented file-local mask
     // rather than growing the committed flag table on a guessed name (ODR). INTEGRATOR: name it.
-    const u64 KU_FLAG_ONLINE_STUNT_RUN_START = 0x1000000000ull; // bit 36 (UNNAMED in committed table)
+    // KU_FLAG_ONLINE_STUNT_RUN_START: the literal 0x1000000000ull at its uses (no DWARF name)
 
 
     // NOTE: the team-id space ShouldFinish scans (the X360 loop runs teams 0..8, assert
@@ -155,9 +155,9 @@ bool OnlineStuntRunMode::ShouldFinish(ScoringSystem* lpScoringSystem)
         }
 
         // No non-winning team still has a live player -> hurry the run to a close.
-        if (mfTimeRemaining > KF_END_RUSH_CLAMP_SECONDS)   // flt_82020F98 == 5.0
+        if (mfTimeRemaining > 5.0f)   // 0x82020F98 == 5.0
         {
-            mfTimeRemaining = KF_END_RUSH_CLAMP_SECONDS;
+            mfTimeRemaining = 5.0f;   // 0x82020F98
         }
     }
 
@@ -220,7 +220,7 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // muFlags |= KU_FLAG_CLEAR_NEARBY_TRAFFIC (0x800).
     lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);
 
-    lpGameModeParams->SetTrafficDensityScale(KF_STUNT_RUN_TRAFFIC_DENSITY);  // *(a3+48) = 0.40000001
+    lpGameModeParams->SetTrafficDensityScale(0.40000001f);  // *(a3+48) = 0.40000001 (0x82021210)
     // `stw r30(0),0x840` / `stw r30(0),0x844` @0x82339EE4 / 0x82339EE8: the default player / AI route-finding style,
     // stored explicitly although Construct already zeroes both (the member is still the ERouteFindingStyle_Stub
     // placeholder, so the enumerator has no name here).
@@ -243,7 +243,7 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
     if ((HasLoadingScreen() && lpStartGameModeParams->GetGameModeType() == GameStateModuleIO::E_MODE_ONLINE_FUGITIVE)
         || lpStartGameModeParams->GetGameModeType() == GameStateModuleIO::E_MODE_ONLINE_MODE_END)
     {
-        lpGameModeParams->SetFlag(KU_FLAG_ONLINE_STUNT_RUN_START);
+        lpGameModeParams->SetFlag(0x1000000000ull);
     }
 
     // Pick the best-aligned start light for the round's light-trigger junction (the X360 reads the

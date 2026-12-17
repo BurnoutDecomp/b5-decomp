@@ -146,15 +146,15 @@ namespace
     // literals). Both legs use event id 1 (`li r?, 1`); pool 5 == the GameData pool.
     #define KPC_STREET_DATA_FILE_NAME "STREETDATA.DAT"
     #define KPC_STREET_DATA_RESOURCE_NAME "StreetData"
-    const s32         KI_STREET_DATA_EVENT_ID       = 1;
-    const s32         KI_STREET_DATA_POOL_ID        = 5;
+    // KI_STREET_DATA_EVENT_ID: the literal 1 at its uses (no DWARF name)
+    // KI_STREET_DATA_POOL_ID: the literal 5 at its uses (no DWARF name)
 
     // LoadDistrictMap's own literals (asm 0x8234FBF8-FC28: the "Districts" rodata string,
     // `li r10, 1` == the event id, `li r10, 5` == the GameData pool). Same pool/event id as
     // the street-data leg above; named separately because they are that function's operands.
     #define KPC_DISTRICT_MAP_RESOURCE_NAME "Districts"
-    const s32         KI_DISTRICT_MAP_EVENT_ID       = 1;
-    const s32         KI_DISTRICT_MAP_POOL_ID        = 5;
+    // KI_DISTRICT_MAP_EVENT_ID: the literal 1 at its uses (no DWARF name)
+    // KI_DISTRICT_MAP_POOL_ID: the literal 5 at its uses (no DWARF name)
 
     // The X360 baked assert path/line for the meLoadStage default case.
     #define KPC_STREET_MANAGER_FILE "..\\..\\..\\GameSource\\Gamestate/StreetData/BrnGameStateStreetManager.cpp"
@@ -212,7 +212,7 @@ bool StreetManager::LoadStreetData( GameStateModuleIO::OutputBuffer* lpOutput,
         case E_LOAD_NOT_STARTED:
         {
             lpOutput->GetResourceRequestInterface()->LoadBundle(
-                lpReceiverQueue, KI_STREET_DATA_EVENT_ID, KI_STREET_DATA_POOL_ID,
+                lpReceiverQueue, 1, 5,
                 KPC_STREET_DATA_FILE_NAME, /*lbUseHDCache*/ false );
 
             lpReceiverQueue->Clear();
@@ -231,7 +231,7 @@ bool StreetManager::LoadStreetData( GameStateModuleIO::OutputBuffer* lpOutput,
 
         case E_ACQUIRE_NOT_STARTED:
             lpOutput->GetResourceRequestInterface()->AcquireResource(
-                lpReceiverQueue, KI_STREET_DATA_EVENT_ID, KI_STREET_DATA_POOL_ID,
+                lpReceiverQueue, 1, 5,
                 KPC_STREET_DATA_RESOURCE_NAME );
             meLoadStage = E_ACQUIRE_REQUESTED;
             // fall through -- the console does NOT return here (`goto LABEL_8`); the queue
@@ -441,7 +441,7 @@ bool StreetManager::LoadDistrictMap( GameStateModuleIO::OutputBuffer* lpOutput,
             // (RequestInterface<3072>::AcquireResource -- same type 4, same four fields, and
             // it is the identical call LoadStreetData's acquire leg already makes).
             lpOutput->GetResourceRequestInterface()->AcquireResource(
-                lpReceiverQueue, KI_DISTRICT_MAP_EVENT_ID, KI_DISTRICT_MAP_POOL_ID,
+                lpReceiverQueue, 1, 5,
                 KPC_DISTRICT_MAP_RESOURCE_NAME );
 
             meDistrictMapLoadStage = E_DISTRICT_MAP_ACQUIRE_RESPONSE;
@@ -2304,7 +2304,7 @@ namespace
     // The interstate sentinel road id both sides store for a -2 road index. The
     // X360 materialises it inline (lis 0x6845 / ori 0x61A1 / lis 0x6800 /
     // insrdi 32,0 at 0x82348A14 and 0x82348BB4).
-    const ::CgsID KU_INTERSTATE_ROAD_ID = 0x684561A168000000ULL;
+    // KU_INTERSTATE_ROAD_ID: the literal 0x684561A168000000ULL at its uses (no DWARF name)
 
     // The road-index value the walk stores for "the player is leaving the
     // interstate" (miOriginalInterStateRoadIndex holds the real road; see
@@ -2372,7 +2372,7 @@ namespace BrnGameState
         else if ( liLeftRoadIndex == KI_INTERSTATE_EXIT_ROAD_INDEX )
         {
             lMessage.mu8LeftRoadIsInterstate = 1;
-            lMessage.mLeftRoadId             = KU_INTERSTATE_ROAD_ID;
+            lMessage.mLeftRoadId             = 0x684561A168000000ULL;
         }
         else
         {
@@ -2444,7 +2444,7 @@ namespace BrnGameState
         else if ( liRightRoadIndex == KI_INTERSTATE_EXIT_ROAD_INDEX )
         {
             lMessage.mu8RightRoadIsInterstate = 1;
-            lMessage.mRightRoadId             = KU_INTERSTATE_ROAD_ID;
+            lMessage.mRightRoadId             = 0x684561A168000000ULL;
         }
         else
         {

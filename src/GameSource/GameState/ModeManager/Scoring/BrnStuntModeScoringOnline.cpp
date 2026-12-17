@@ -28,8 +28,8 @@ namespace
     // KF_ZERO: the pooled literal 0.0f at its uses (ARTIST __real 0x82001CC0)
 
     // Stunt-type ids the online scorer awards directly (indices into the base's per-type machinery).
-    const EStuntType KE_STUNT_TYPE_TAKEDOWN = static_cast<EStuntType>(15);  // DealWithTakedown
-    const EStuntType KE_STUNT_TYPE_CAR_LEAP = static_cast<EStuntType>(16);  // UpdateCarLeapStunts
+    // KE_STUNT_TYPE_TAKEDOWN: the literal static_cast<EStuntType>(15) at its uses (no DWARF name)
+    // KE_STUNT_TYPE_CAR_LEAP: the literal static_cast<EStuntType>(16) at its uses (no DWARF name)
 
     // The leap-proximity thresholds the X360 vector math compares against (flt_82021138 = 0.25,
     // flt_820049E0 = 100.0). Kept as named constants for the reconstructed scalar math.
@@ -192,8 +192,8 @@ void StuntModeScoringOnline::DealWithTakedown()
     {
         if (RegisterStunt())
         {
-            UpdateScore(KF_STUNT_AWARD, KE_STUNT_TYPE_TAKEDOWN, false);
-            UpdateStuntRating(KE_STUNT_TYPE_TAKEDOWN, 0.0f, 0.0f, 0.0f);
+            UpdateScore(KF_STUNT_AWARD, static_cast<EStuntType>(15), false);
+            UpdateStuntRating(static_cast<EStuntType>(15), 0.0f, 0.0f, 0.0f);
         }
     }
 }
@@ -439,8 +439,8 @@ s32 StuntModeScoringOnline::UpdateCarLeapStunts(const ActiveRaceCarOutputInterfa
                         {
                             if (RegisterStunt())
                             {
-                                UpdateScore(KF_STUNT_AWARD, KE_STUNT_TYPE_CAR_LEAP, false);
-                                UpdateStuntRating(KE_STUNT_TYPE_CAR_LEAP, 0.0f, 0.0f, 0.0f);
+                                UpdateScore(KF_STUNT_AWARD, static_cast<EStuntType>(16), false);
+                                UpdateStuntRating(static_cast<EStuntType>(16), 0.0f, 0.0f, 0.0f);
                                 ++mRecentStunt.mu16X360Tail16;
                             }
                         }

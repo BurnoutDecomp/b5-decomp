@@ -39,15 +39,7 @@ namespace
     //   0x00100000 DISABLE_UPCOMING_ROAD_SIGNS     0x00400000 DISABLE_ALL_TDS
     //   0x00800000 DISABLE_CRASH_EXTENSIONS        0x08000000 DONUT_START
     // (their sum is 1+2+0x800+0x10000+0x100000+0x400000+0x800000+0x8000000 == 0x08D10803.)
-    const u64 KU_STUNT_MODE_FLAGS =
-        GameModeParams::KU_FLAG_SET_CARS_TO_START_GRID              |
-        GameModeParams::KU_FLAG_REMOVE_RIVALS_FROM_WORLD            |
-        GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC                |
-        GameModeParams::KU_FLAG_SET_ALL_CARS_TO_STARTING_AI_CONTROL |
-        GameModeParams::KU_FLAG_DISABLE_UPCOMING_ROAD_SIGNS         |
-        GameModeParams::KU_FLAG_DISABLE_ALL_TDS                     |
-        GameModeParams::KU_FLAG_DISABLE_CRASH_EXTENSIONS            |
-        GameModeParams::KU_FLAG_DONUT_START;
+    // KU_STUNT_MODE_FLAGS: the flag expression written out at its use (no DWARF name)
 
     // 0x8233229C `lfs f0, flt_82004A28` -> params+0x6C when the event has no authored rank time.
     // image.bin @0x4A28 == 42 F0 00 00 == 120.0f.
@@ -218,7 +210,15 @@ void StuntAttackMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpProgressionRankData->GetOvertakingDifficulty(lpGameModeParams->mfOvertakingDifficulty);
 
     // 0x82332034..0x82332048 -- read-modify-write of the 64-bit flag word.
-    lpGameModeParams->SetFlag(KU_STUNT_MODE_FLAGS);
+    lpGameModeParams->SetFlag(
+                      GameModeParams::KU_FLAG_SET_CARS_TO_START_GRID
+                    | GameModeParams::KU_FLAG_REMOVE_RIVALS_FROM_WORLD
+                    | GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC
+                    | GameModeParams::KU_FLAG_SET_ALL_CARS_TO_STARTING_AI_CONTROL
+                    | GameModeParams::KU_FLAG_DISABLE_UPCOMING_ROAD_SIGNS
+                    | GameModeParams::KU_FLAG_DISABLE_ALL_TDS
+                    | GameModeParams::KU_FLAG_DISABLE_CRASH_EXTENSIONS
+                    | GameModeParams::KU_FLAG_DONUT_START);
 
     // 0x8233204C..0x82332050.
     lpGameModeParams->SetStartMechanism(lpStartGameModeParams->GetStartMechanism());

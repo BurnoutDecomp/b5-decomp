@@ -15,17 +15,14 @@ const s32 KI_NUM_RIVALS_IN_FACE_OFF = 1;
 namespace
 {
     // 0x82330484 / 0x82330498 `oris 1 / ori 0x2002` on the 64-bit word at params+0x860.
-    const u64 KU_FACE_OFF_MODE_FLAGS =
-        GameModeParams::KU_FLAG_REMOVE_RIVALS_FROM_WORLD |
-        GameModeParams::KU_FLAG_HAS_ROUTE                |
-        GameModeParams::KU_FLAG_SET_ALL_CARS_TO_STARTING_AI_CONTROL;
+    // KU_FACE_OFF_MODE_FLAGS: the flag expression written out at its use (no DWARF name)
 
     // 0x823304AC..0x823304BC: `li r11,1` stored to +0x848 / +0x840 / +0x844 / +0x84C. The console values only;
     // the members are still the Stub placeholder types, so the enumerators have no names here.
-    const s32 KI_FACE_OFF_PLAYER_ROUTE_FINDING_STYLE = 1;
-    const s32 KI_FACE_OFF_AI_ROUTE_FINDING_STYLE     = 1;
-    const s32 KI_FACE_OFF_AI_SPEED_SELECTION_METHOD  = 1;
-    const s32 KI_FACE_OFF_AI_AGGRESSIVE_CAR_COUNT    = 1;
+    // KI_FACE_OFF_PLAYER_ROUTE_FINDING_STYLE: the literal 1 at its uses (no DWARF name)
+    // KI_FACE_OFF_AI_ROUTE_FINDING_STYLE: the literal 1 at its uses (no DWARF name)
+    // KI_FACE_OFF_AI_SPEED_SELECTION_METHOD: the literal 1 at its uses (no DWARF name)
+    // KI_FACE_OFF_AI_AGGRESSIVE_CAR_COUNT: the literal 1 at its uses (no DWARF name)
 
     // SelectRandomDestinations' distance bands are literals at the two call sites (f1 min, f2 max):
     //   first  call: 0x8233051C f1 = flt_820266C4 (1500.0), 0x823304F0 f2 = flt_82020FA4 (1000.0)
@@ -35,7 +32,7 @@ namespace
 
     // The two stack arrays handed to SelectRandomDestinations: 0x400 bytes each (0xA0 and 0x4A0 off r1) of
     // 16-bit elements (DWARF BrnFaceOffMode.cpp:115 / :116, `[512]`).
-    const u32 KU_MAX_LANDMARKS_IN_RANGE = 512u;
+    // KU_MAX_LANDMARKS_IN_RANGE: the literal 512 at its uses (no DWARF name)
 }
 
 const f32 FaceOffMode::KF_OUTRO_TIME_SECONDS = 0.0f;
@@ -87,8 +84,8 @@ void FaceOffMode::Start(const StartGameModeParams* lpStartGameModeParams,
     (void)lpScoringSystem;
 
     const BrnTrigger::TriggerData* lpTriggerData;
-    LandmarkIndex laLandmarkIndices[KU_MAX_LANDMARKS_IN_RANGE];
-    u16           luLandmarkAISections[KU_MAX_LANDMARKS_IN_RANGE];
+    LandmarkIndex laLandmarkIndices[512];
+    u16           luLandmarkAISections[512];
     Vector3       lPlayerPos;
     Vector3       lStartDir;
     u32           luChosenLandmarkLocalIndex;
@@ -100,14 +97,17 @@ void FaceOffMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // event junction id :89, rivals :90, traffic density :93, start mechanism :105, pursued car :108.
     lpGameModeParams->muJunctionID        = lpStartGameModeParams->GetJunctionID();
     lpGameModeParams->miNumNetworkPlayers = 0;
-    lpGameModeParams->SetFlag(KU_FACE_OFF_MODE_FLAGS);
+    lpGameModeParams->SetFlag(
+                      GameModeParams::KU_FLAG_REMOVE_RIVALS_FROM_WORLD
+                    | GameModeParams::KU_FLAG_HAS_ROUTE
+                    | GameModeParams::KU_FLAG_SET_ALL_CARS_TO_STARTING_AI_CONTROL);
     lpGameModeParams->muEventJunctionID   = lpStartGameModeParams->GetEventJunctionId();
     lpGameModeParams->SetNumRivals(KI_NUM_RIVALS_IN_FACE_OFF);
     lpGameModeParams->SetTrafficDensityScale(0.75f);
-    lpGameModeParams->SetAISpeedSelectionMethod(static_cast<EAISpeedSelMethod_Stub>(KI_FACE_OFF_AI_SPEED_SELECTION_METHOD));
-    lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_FACE_OFF_PLAYER_ROUTE_FINDING_STYLE));
-    lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_FACE_OFF_AI_ROUTE_FINDING_STYLE));
-    lpGameModeParams->SetAIAggresiveCarCount(KI_FACE_OFF_AI_AGGRESSIVE_CAR_COUNT);
+    lpGameModeParams->SetAISpeedSelectionMethod(static_cast<EAISpeedSelMethod_Stub>(1));
+    lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
+    lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
+    lpGameModeParams->SetAIAggresiveCarCount(1);
     lpGameModeParams->SetStartMechanism(lpStartGameModeParams->GetStartMechanism());
     lpGameModeParams->mePursuedCarGlobalIndex = lpStartGameModeParams->GetPursuedCarGlobalIndex();
 

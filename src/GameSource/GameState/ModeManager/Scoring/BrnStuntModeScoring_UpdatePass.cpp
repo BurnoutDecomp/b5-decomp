@@ -88,7 +88,7 @@ namespace BrnGameState
     {
         // UpdateBufferedScore flat-spin / barrel-roll banking constants.
         // (the floor-rounding bias 0.5, flt_82001DA0, is a plain literal at its two uses: DWARF lists no such constant)
-        const f32 KF_FLAT_SPIN_DEGREES_PER_SPIN            = 0.0055555557f; // flt_8202616C == 1/180 : spins = degrees/180
+        // KF_FLAT_SPIN_DEGREES_PER_SPIN: the literal 0.0055555557f at its uses (no DWARF name)
         // flt_82004920 is 0x3B360B61 == 1/360, NOT 1/2. A prior draft asserted "== 1/2" and set
         // 0.5f, which would have counted six barrel rolls where the console counts one. The
         // divisor pair is asymmetric on purpose: the spin lane counts one flat spin per HALF
@@ -96,7 +96,7 @@ namespace BrnGameState
         // (1/360). Both loads are lane-pinned in the asm -- 0x8232C2EC feeds flt_8202616C to the
         // Y/spin lane (vspltw v0,v0,1) and 0x8232C41C feeds flt_82004920 to the Z/roll lane
         // (vspltw v0,v0,2) -- so the two are not interchangeable.
-        const f32 KF_BARREL_ROLL_DEGREES_PER_ROLL          = 0.0027777778f; // flt_82004920 == 1/360 : rolls = degrees/360
+        // KF_BARREL_ROLL_DEGREES_PER_ROLL: the literal 0.0027777778f at its uses (no DWARF name)
 
     }
 
@@ -355,7 +355,7 @@ namespace BrnGameState
                             {
                                 // muFlatSpins = floor(spinDegrees * (1/180) + bias) (vmaddfp+vrfim).
                                 const f32 lfSpins =
-                                    lfSpinDegrees * KF_FLAT_SPIN_DEGREES_PER_SPIN + 0.5f;
+                                    lfSpinDegrees * 0.0055555557f + 0.5f;   // 0x8202616C == 1/180
                                 mRecentStunt.muFlatSpins =
                                     static_cast<u16>(static_cast<s32>(lfSpins));
                                 CGS_ASSERT_AT(mRecentStunt.muFlatSpins >= 1, "mRecentStunt.muFlatSpins >= 1", CGS_ARTIST_FILE, 408);
@@ -373,7 +373,7 @@ namespace BrnGameState
                             if ((mRecentStunt.muAwesomeStuntTypes & 0x02u) != 0)
                             {
                                 const f32 lfRolls =
-                                    lfRollDegrees * KF_BARREL_ROLL_DEGREES_PER_ROLL + 0.5f;
+                                    lfRollDegrees * 0.0027777778f + 0.5f;   // 0x82004920 == 1/360
                                 mRecentStunt.muBarrelRolls =
                                     static_cast<u16>(static_cast<s32>(lfRolls));
                                 CGS_ASSERT_AT(mRecentStunt.muBarrelRolls >= 1, "mRecentStunt.muBarrelRolls >= 1", CGS_ARTIST_FILE, 420);

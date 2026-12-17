@@ -19,7 +19,7 @@ const f32 KF_HACK_MIN_LANDMARK_HEIGHT = -150.0f;
 // Above this squared distance the forced-debug landmark is accepted immediately; 100^2
 // world units. X360: the flt_82005D9C compared against the squared delta in the debug
 // "always race to one landmark" branch.
-static const f32 KF_DEBUG_FORCE_MIN_DISTANCE_SQUARED = 10000.0f;
+// KF_DEBUG_FORCE_MIN_DISTANCE_SQUARED: the literal 10000.0f at its uses (no DWARF name)
 
 // X360 0x8232FE58, BrnOfflineGameMode.cpp:50. Forwards to the GameMode base (which stores
 // the ModeManager* and zero-inits the shared mode flags), then marks this mode OFFLINE and
@@ -90,7 +90,7 @@ u32 OfflineGameMode::SelectRandomDestinations(const BrnTrigger::TriggerData* lpT
         if (mbDebugAlwaysRaceToSingleLocation
             && lpLandmark->GetDesignIndex() == miDebugDesignIndexOfLandmarkToAlwaysRaceTo)
         {
-            if (Dot(lv3Delta, lv3Delta) > KF_DEBUG_FORCE_MIN_DISTANCE_SQUARED)
+            if (Dot(lv3Delta, lv3Delta) > 10000.0f)   // 0x82005D9C
             {
                 *lpaLandmarkIndicesOut = LandmarkIndex(lpLandmark->GetRegionIndex());
                 *lpaAISectionIndicesOut = mpModeManager->GetProgressionManager()

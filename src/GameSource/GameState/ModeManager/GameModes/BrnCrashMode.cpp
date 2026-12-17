@@ -8,7 +8,7 @@ namespace
 {
 // flt_82008718 (x360rd: 0x3951B717 == 0.0002f), the only load in 0x827E2600. No DWARF name: the
 // DWARF declares the override at BrnCrashMode.h:100 with no named constant beside it.
-const f32 KF_SHOWTIME_INTRO_DURATION_SECONDS = 0.0002f;
+// KF_SHOWTIME_INTRO_DURATION_SECONDS: the literal 0.0002f at its uses (no DWARF name)
 }
 
 // X360: BrnGameState::CrashMode::GetName (0x827E24C8, slot 6). `addi r3,r11,0x5D8` -> 0x820D05D8,
@@ -23,7 +23,7 @@ const char* CrashMode::GetName() const
 // to double).
 f32 CrashMode::GetIntroDurationSeconds() const
 {
-    return KF_SHOWTIME_INTRO_DURATION_SECONDS;
+    return 0.0002f;
 }
 
 // X360: BrnGameState::CrashMode::SendEvent (0x82330A58). Maps an inbound EGameModeEvent to a
@@ -108,8 +108,8 @@ void CrashMode::Start(const StartGameModeParams* /*lpStartGameModeParams*/,
     // float bits are not in the available X360 exports). RESOLVED from the PS3 DecFIGS build
     // (CrashMode::Start 0x1D6B70), where the same store reads the literal 2.5
     // (`*(lpGameModeParams + 48) = 2.5`). Same source -> the X360 value is 2.5.
-    static const f32 KF_CRASH_TRAFFIC_DENSITY_SCALE = 2.5f; // PS3 DecFIGS 0x1D6B70 (mfTrafficDensityScale)
-    lpGameModeParams->SetTrafficDensityScale(KF_CRASH_TRAFFIC_DENSITY_SCALE);
+    // KF_CRASH_TRAFFIC_DENSITY_SCALE: the literal 2.5f at its uses (no DWARF name)
+    lpGameModeParams->SetTrafficDensityScale(2.5f);   // 0x82005548 (ARTIST CrashMode::Start 0x82322210)
 
     // mfTrafficSpeedScale = 1.3: ARTIST 0x8232225C `stfs f13, 0x38` (flt_8201ECC8 == 0x3FA66666) and
     // PS3 DecFIGS 0x1D6B70 `*(+56) = 1.3`; +0x38 is the member GameModeParams::Construct seeds third

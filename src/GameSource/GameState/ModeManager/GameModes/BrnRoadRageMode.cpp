@@ -38,7 +38,7 @@ namespace
     const s32 KI_MAX_ROAD_RAGE_RIVAL_COUNT = 7;
     // The 3.0f multiplier. NAME NOT ATTESTED (the DWARF has no constant for it -- it is either an
     // inline literal or (MAX - MIN + 1) folded by the compiler); the VALUE is image-cited above.
-    const f32 KF_RIVAL_COUNT_RANK_SPAN = 3.0f;
+    // KF_RIVAL_COUNT_RANK_SPAN: the literal 3.0f at its uses (no DWARF name)
 
     // DWARF :29/:30 (values in the DWARF, both 7). RIVALS_AT_START is the Start-time value of
     // miNumberOfAllowedRoadRageRivals (`stw r28(7), 0xC0(r30)` @0x823309DC); RIVALS_AT_START_LINE
@@ -56,18 +56,7 @@ namespace
     //   0x04000000 ROLLING_START                 0x40000000 AI_PERSISTENT_DAMAGE
     //   0x80000000 AI_RESET_ON_TRACK_BEHIND
     // (their sum is exactly 0xC4314823.)
-    const u64 KU_ROAD_RAGE_MODE_FLAGS =
-        GameModeParams::KU_FLAG_SET_CARS_TO_START_GRID              |
-        GameModeParams::KU_FLAG_REMOVE_RIVALS_FROM_WORLD            |
-        GameModeParams::KU_FLAG_WRAP_AI_CARS_WHEN_OUT_OF_RANGE      |
-        GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC                |
-        GameModeParams::KU_FLAG_AI_DRIVE_BY_START                   |
-        GameModeParams::KU_FLAG_SET_ALL_CARS_TO_STARTING_AI_CONTROL |
-        GameModeParams::KU_FLAG_DISABLE_UPCOMING_ROAD_SIGNS         |
-        GameModeParams::KU_FLAG_DISABLE_AFTERTOUCH_TDS              |
-        GameModeParams::KU_FLAG_ROLLING_START                       |
-        GameModeParams::KU_FLAG_AI_PERSISTENT_DAMAGE                |
-        GameModeParams::KU_FLAG_AI_RESET_ON_TRACK_BEHIND;
+    // KU_ROAD_RAGE_MODE_FLAGS: the flag expression written out at its use (no DWARF name)
 
     // 0x823309AC..0x823309BC: `li r11,2 / li r8,5` -> +0x840 = 5, +0x844 = 2, +0x848 = 2, +0x84C = 2,
     // i.e. meDefaultPlayerRouteFindingStyle / meDefaultAIRouteFindingStyle /
@@ -75,10 +64,10 @@ namespace
     // GameModeParams::Construct's zeroing, BrnGameModeParams.h banner). The BrnAI enums have no
     // committed home, so the raw ordinals are carried as the *_Stub storage types, exactly as the
     // committed PursuitMode::Start note describes.
-    const s32 KI_ROAD_RAGE_PLAYER_ROUTE_FINDING_STYLE = 5;
-    const s32 KI_ROAD_RAGE_AI_ROUTE_FINDING_STYLE     = 2;
-    const s32 KI_ROAD_RAGE_AI_SPEED_SELECTION_METHOD  = 2;
-    const s32 KI_ROAD_RAGE_AI_AGGRESSIVE_CAR_COUNT    = 2;
+    // KI_ROAD_RAGE_PLAYER_ROUTE_FINDING_STYLE: the literal 5 at its uses (no DWARF name)
+    // KI_ROAD_RAGE_AI_ROUTE_FINDING_STYLE: the literal 2 at its uses (no DWARF name)
+    // KI_ROAD_RAGE_AI_SPEED_SELECTION_METHOD: the literal 2 at its uses (no DWARF name)
+    // KI_ROAD_RAGE_AI_AGGRESSIVE_CAR_COUNT: the literal 2 at its uses (no DWARF name)
 
     // ---- UpdateMaxActiveCars @0x82315E58 / UpdateHiddenRivals @0x82315DC0 ----------------------
     // In DWARF declaration order (cpp:31..41), the order ARTIST's .rdata holds them from the anchor
@@ -114,7 +103,7 @@ namespace
     // RaceCarNeedsHidingEvent { int32_t miActiveRaceCarIndex; f32 mfHiddenTime; }
     // (dwarfdump BrnGameEvents.h:371), which the debug string "<AI> Race car N has been hidden
     // for T seconds" corroborates.
-    const s32 KI_EVENT_RACE_CAR_NEEDS_HIDING = 40;
+    // KI_EVENT_RACE_CAR_NEEDS_HIDING: the literal GameStateModuleIO::E_EVENT_RACE_CAR_NEEDS_HIDING at its uses (no DWARF name)
 
     struct RaceCarNeedsHidingEventRecord
     {
@@ -238,14 +227,25 @@ void RoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // 0x823308BC..0x823308D4 -- the trigger-light id (an out-of-line call returning by pointer)
     // and the 64-bit read-modify-write of the flag word, interleaved by the scheduler.
     lpGameModeParams->SetTrafficLightTriggerId(lpStartGameModeParams->GetTrafficLightTriggerId());
-    lpGameModeParams->SetFlag(KU_ROAD_RAGE_MODE_FLAGS);
+    lpGameModeParams->SetFlag(
+                      GameModeParams::KU_FLAG_SET_CARS_TO_START_GRID
+                    | GameModeParams::KU_FLAG_REMOVE_RIVALS_FROM_WORLD
+                    | GameModeParams::KU_FLAG_WRAP_AI_CARS_WHEN_OUT_OF_RANGE
+                    | GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC
+                    | GameModeParams::KU_FLAG_AI_DRIVE_BY_START
+                    | GameModeParams::KU_FLAG_SET_ALL_CARS_TO_STARTING_AI_CONTROL
+                    | GameModeParams::KU_FLAG_DISABLE_UPCOMING_ROAD_SIGNS
+                    | GameModeParams::KU_FLAG_DISABLE_AFTERTOUCH_TDS
+                    | GameModeParams::KU_FLAG_ROLLING_START
+                    | GameModeParams::KU_FLAG_AI_PERSISTENT_DAMAGE
+                    | GameModeParams::KU_FLAG_AI_RESET_ON_TRACK_BEHIND);
 
     // 0x823308D8..0x823308F8 -- the second inlined GetProgressionRankAsRatio (:960), read below.
 
     // 0x823308FC..0x82330950 -- the rival count: rank-scaled, clamped to the mode ceiling, then to
     // the rank record's own rivals number. Written as the three console stores (the middle one is
     // conditional) so each clamp is visible; `fctiwz` is the truncating cast.
-    miNumberOfRivals = static_cast<s32>(lpStartGameModeParams->GetProgressionRankAsRatio() * KF_RIVAL_COUNT_RANK_SPAN +
+    miNumberOfRivals = static_cast<s32>(lpStartGameModeParams->GetProgressionRankAsRatio() * 3.0f +
                                         static_cast<f32>(KI_MIN_ROAD_RAGE_RIVAL_COUNT));
     if (miNumberOfRivals > KI_MAX_ROAD_RAGE_RIVAL_COUNT)
     {
@@ -278,10 +278,10 @@ void RoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // 0x823309AC..0x823309BC -- the private AI-style quartet, in the order DWARF's call list names the
     // setters (SetAISpeedSelectionMethod, SetDefaultPlayerRouteFindingStyle, SetAIAggresiveCarCount,
     // SetDefaultAIRouteFindingStyle).
-    lpGameModeParams->SetAISpeedSelectionMethod(static_cast<EAISpeedSelMethod_Stub>(KI_ROAD_RAGE_AI_SPEED_SELECTION_METHOD));
-    lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_ROAD_RAGE_PLAYER_ROUTE_FINDING_STYLE));
-    lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_ROAD_RAGE_AI_ROUTE_FINDING_STYLE));
-    lpGameModeParams->SetAIAggresiveCarCount(KI_ROAD_RAGE_AI_AGGRESSIVE_CAR_COUNT);
+    lpGameModeParams->SetAISpeedSelectionMethod(static_cast<EAISpeedSelMethod_Stub>(2));
+    lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(5));
+    lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(2));
+    lpGameModeParams->SetAIAggresiveCarCount(2);
 
     // 0x823309C8..0x823309D0. The console passes r4 = lpStartGameModeParams; the committed base
     // keeps the no-arg shape (see the SHAPE NOTE on GameMode::CalculateMaxPlayerWrecks), so the
@@ -360,11 +360,11 @@ bool RoadRageMode::ShouldFinish(ScoringSystem* lpScoringSystem)
 {
     // 0x82315D6C `lfs f0, flt_820211D4` (4.0f) and 0x82315D80 `lfs f0, flt_82020F90` (3.0f) -- the
     // same two idle thresholds GameMode::ShouldExit and StuntAttackMode::ShouldFinish declare locally.
-    const f32 KF_MAX_NO_INPUT_TIME_FOR_MODE_FINISH   = 4.0f;
-    const f32 KF_MAX_STATIONARY_TIME_FOR_MODE_FINISH = 3.0f;
+    // KF_MAX_NO_INPUT_TIME_FOR_MODE_FINISH: the literal 4.0f at its uses (no DWARF name)
+    // KF_MAX_STATIONARY_TIME_FOR_MODE_FINISH: the literal 3.0f at its uses (no DWARF name)
 
-    if (lpScoringSystem->GetPlayerNoInputTime()    < KF_MAX_NO_INPUT_TIME_FOR_MODE_FINISH ||
-        lpScoringSystem->GetPlayerStationaryTime() < KF_MAX_STATIONARY_TIME_FOR_MODE_FINISH)
+    if (lpScoringSystem->GetPlayerNoInputTime()    < 4.0f ||   // 0x820211D4
+        lpScoringSystem->GetPlayerStationaryTime() < 3.0f)   // 0x82020F90
     {
         return false;
     }
@@ -408,7 +408,7 @@ void RoadRageMode::SendEvent(EGameModeEvent leEvent)
 // ============================================================================================
 void RoadRageMode::HandleGameEvents(const CgsModule::Event* lpEvent, s32 liEventType)
 {
-    if (liEventType != KI_EVENT_RACE_CAR_NEEDS_HIDING)
+    if (liEventType != GameStateModuleIO::E_EVENT_RACE_CAR_NEEDS_HIDING)
     {
         return;
     }

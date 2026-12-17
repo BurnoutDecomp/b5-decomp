@@ -57,7 +57,7 @@ const s32 KI_UNLIMITED_NUMBER_OF_RUNNER_CRASHES = 6;
 namespace
 {
     // flt_82001DA0 == 0.5f.
-    const f32 KF_ONLINE_BURNING_HOME_RUN_TRAFFIC_DENSITY = 0.5f;
+    // KF_ONLINE_BURNING_HOME_RUN_TRAFFIC_DENSITY: the literal 0.5f at its uses (no DWARF name)
 }
 
 // X360: BrnGameState::OnlineBurningHomeRunMode::Start (0x82339968), DWARF BrnOnlineBurningHomeRunMode.cpp:50.
@@ -86,7 +86,7 @@ void OnlineBurningHomeRunMode::Start(const StartGameModeParams* lpStartGameModeP
     lpGameModeParams->SetTrafficLightTriggerId(lpStartNetworkRoundEvent->mLightTriggerID);
     lpGameModeParams->SetStartMechanism(E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS);
     lpGameModeParams->mbIsOnline = true;
-    lpGameModeParams->SetTrafficDensityScale(KF_ONLINE_BURNING_HOME_RUN_TRAFFIC_DENSITY);
+    lpGameModeParams->SetTrafficDensityScale(0.5f);
     lpGameModeParams->SetProgressionRankAsRatio(0.0f);
     lpGameModeParams->meOnlineBoostStrategy = static_cast<EBoostType_Stub>(lpStartNetworkGameEvent->GetBoostType());
     lpGameModeParams->SetOnlineTimeLimit(lpStartNetworkGameEvent->GetTimeLimit());
@@ -230,20 +230,20 @@ void OnlineBurningHomeRunMode::SwitchBurningHomeRunRunner(::EActiveRaceCarIndex 
         mpModeManager->GetHUDMessageLogic()->OnlineTeamChange(leOldRunnerRaceCarIndex);
         mpModeManager->GetHUDMessageLogic()->OnlineTeamChange(leNewRunnerRaceCarIndex);
 
-        const s32 lxAllBoostFlags = GameStateModuleIO::SetBoostAction::KX_SET_INFINITE_BOOST_FLAG |
-                                    GameStateModuleIO::SetBoostAction::KX_SET_BOOST_AMOUNT |
-                                    GameStateModuleIO::SetBoostAction::KX_SET_BOOST_SEGMENTS;
-
         GameStateModuleIO::SetBoostAction lSetBoostAction;
         lSetBoostAction.meRaceCarIndex  = leOldRunnerRaceCarIndex;
-        lSetBoostAction.mxFlags         = lxAllBoostFlags;
+        lSetBoostAction.mxFlags         = GameStateModuleIO::SetBoostAction::KX_SET_INFINITE_BOOST_FLAG |
+                                          GameStateModuleIO::SetBoostAction::KX_SET_BOOST_AMOUNT |
+                                          GameStateModuleIO::SetBoostAction::KX_SET_BOOST_SEGMENTS;
         lSetBoostAction.mbInfiniteBoost = true;
         lSetBoostAction.mfBoostAmount   = 100.0f;   // flt_820049E0 (ARTIST 0x82344AD8)
         lSetBoostAction.miBoostSegments = 5;   // ARTIST 0x82344ADC li r11,5
         lpOutputBuffer->GetGameActionQueue()->AddGameAction(lSetBoostAction);   // DWARF call list: AddGameAction<SetBoostAction>
 
         lSetBoostAction.meRaceCarIndex  = leNewRunnerRaceCarIndex;
-        lSetBoostAction.mxFlags         = lxAllBoostFlags;
+        lSetBoostAction.mxFlags         = GameStateModuleIO::SetBoostAction::KX_SET_INFINITE_BOOST_FLAG |
+                                          GameStateModuleIO::SetBoostAction::KX_SET_BOOST_AMOUNT |
+                                          GameStateModuleIO::SetBoostAction::KX_SET_BOOST_SEGMENTS;
         lSetBoostAction.mbInfiniteBoost = false;
         lSetBoostAction.mfBoostAmount   = 0.0f;   // flt_82001CC0 (ARTIST 0x82344B1C)
         lSetBoostAction.miBoostSegments = 1;   // ARTIST 0x82344B18 stw r30(=1),0x6c

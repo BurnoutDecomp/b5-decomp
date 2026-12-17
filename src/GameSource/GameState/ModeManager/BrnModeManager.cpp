@@ -1787,12 +1787,12 @@ static const f32 KF_METRES_TO_YARDS = 1.0936132669448853f;
 // KF_SECONDS_TO_MILLISECONDS: the literal 1000.0f at its uses (no DWARF name in this file)
 // The "player aborted / did not really finish" sentinel ShowModeResults writes into the results
 // record's time field. Image-dumped: flt_820282B4 == 0x4CBEBC20 == 100000000.0f (1.0e8 s).
-static const f32 KF_ABORTED_FINISH_TIME = 100000000.0f;
+// KF_ABORTED_FINISH_TIME: the literal 100000000.0f at its uses (no DWARF name)
 // flt_82001CC0 == 0x00000000 == 0.0f (the shared zero constant the whole image uses).
 // KF_ZERO: the literal 0.0f at its uses (no DWARF name in this file)
 // flt_82001C98 == 0x3F800000 == 1.0f -- the timestep multiplier FinishCurrentMode restores for
 // OFFLINE_SHOWTIME (i.e. the end of crash-mode impact time).
-static const f32 KF_NORMAL_TIMESTEP_MULTIPLIER = 1.0f;
+// KF_NORMAL_TIMESTEP_MULTIPLIER: the literal 1.0f at its uses (no DWARF name)
 
 // ---------------------------------------------------------------------------
 // BrnGui::EFinishType values, recovered from this TU's own asserts + arms.
@@ -1816,8 +1816,8 @@ static const f32 KF_NORMAL_TIMESTEP_MULTIPLIER = 1.0f;
 // The finish positions the non-race modes answer through GetPlayersFinishPosition. The console
 // open-codes them as `(passed ? 1 : 4)` via a cntlzw/subfe/rlwinm sequence; the two literals are
 // the only values that sequence can produce (`addi r3, r11, 4` over a 0 / -3 mask).
-static const s32 KI_FINISH_POSITION_PASSED = 1;
-static const s32 KI_FINISH_POSITION_FAILED = 4;
+// KI_FINISH_POSITION_PASSED: the literal 1 at its uses (no DWARF name)
+// KI_FINISH_POSITION_FAILED: the literal 4 at its uses (no DWARF name)
 
 // ---------------------------------------------------------------------------
 // [x] TU-LOCAL ACTION IDS RETIRED 2026-08-26 (stuntrace waveB CLOSURE round).
@@ -1925,8 +1925,8 @@ s32 ModeManager::GetPlayersFinishPosition()
         // (BrnStuntModeScoring.h:177: `lwz 0x1110` miCurrentScore >= `lwz 0x1114` miTargetScore, the
         // OFFLINE stunt scorer at ScoringSystem+0x350; ARTIST 0x823282F8..0x82328320).
         case GameStateModuleIO::E_MODE_STUNT_ATTACK:
-            return mScoringSystem.HasTargetScoreBeenExceeded() ? KI_FINISH_POSITION_PASSED
-                                                               : KI_FINISH_POSITION_FAILED;
+            return mScoringSystem.HasTargetScoreBeenExceeded() ? 1
+                                                               : 4;
 
         // jumptable case 4 == mode 3. Console: `lwz 0x58F0` (ScoringSystem+0x4B40, the player's
         // road-rage takedowns) vs `lwz 0x58FC` (ScoringSystem+0x4B4C, the target), both inlined.
@@ -1939,13 +1939,13 @@ s32 ModeManager::GetPlayersFinishPosition()
         // `miNumTakedownsAchieved >= miTargetNumTakedowns`, which ScoringSystem::
         // HasBeatenRoadRageTarget forwards to (BrnScoringSystem_Lookup.cpp:604).
         case GameStateModuleIO::E_MODE_ROAD_RAGE:
-            return mScoringSystem.HasBeatenRoadRageTarget() ? KI_FINISH_POSITION_PASSED
-                                                            : KI_FINISH_POSITION_FAILED;
+            return mScoringSystem.HasBeatenRoadRageTarget() ? 1
+                                                            : 4;
 
         // jumptable cases 3,17 == mode 2,16: showtime always "finishes first".
         case GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME:
         case GameStateModuleIO::E_MODE_ONLINE_SHOWTIME:
-            return KI_FINISH_POSITION_PASSED;
+            return 1;
 
         // jumptable cases 0,1,11-16,18 == mode -1,0,10,11,12,13,14,15,17: the live scoring position.
         case GameStateModuleIO::E_MODE_NONE:
@@ -2098,7 +2098,7 @@ void ModeManager::FinishCurrentMode(GameStateModuleIO::OutputBuffer* lpOutput,
                     reinterpret_cast<CgsSystem::TimerRequestInterface*>(
                         lpOutput->GetTimerRequestInterface());
                 lpTimerRequestInterface->GetSimTimerRequests()->SetTimestepMultiplier(
-                    KF_NORMAL_TIMESTEP_MULTIPLIER);                     // flt_82001C98 == 1.0f
+                    1.0f);                     // flt_82001C98 == 1.0f
             }
             break;
         }
@@ -2478,7 +2478,7 @@ void ModeManager::ShowModeResults(
     // ---- the finish-time field (record+0x0C) ----------------------------------------------------
     if (mbHasTimedOut)
     {
-        lAction.mfField0C = KF_ABORTED_FINISH_TIME;   // flt_820282B4 == 1.0e8
+        lAction.mfField0C = 100000000.0f;   // 0x820282B4 == 1.0e8
     }
     else if (meCurrentGameModeType == GameStateModuleIO::E_MODE_ROAD_RAGE)
     {
@@ -2781,7 +2781,7 @@ namespace BrnGameState
 // IMAGE-CITED: scratch/postfx_step9_final/envfix/work/image.bin, offset 0x20EE8 (VA 0x82020EE8,
 // big-endian) reads 42 0C 00 00 == 35.0f exactly. (Its neighbour at 0x82020EEC is 40 40 00 00 ==
 // 3.0f and belongs to a different constant -- do not widen this to a pair.)
-static const f32 KF_PUSH_FORWARDS_DISTANCE_METRES = 35.0f;
+static const f32 KF_PUSHED_FORWARD_GRID_DIST = 35.0f;
 
 // (StartModeIntro posts K_INVALID_LANDMARK, BrnGameStateTypes.h:78, in its action-44 payload.)
 
@@ -2793,7 +2793,7 @@ static const f32 KF_PUSH_FORWARDS_DISTANCE_METRES = 35.0f;
 // bug in this body: the X360 build's ETrainingType has at least one more not-timed enumerator than
 // the PS3 DWARF does, so slot 77 there is a real tip (the online-stunt-run one). The literal is
 // what the ROM posts, so the literal is what is written; the enum re-pin is filed in the report.
-static const s32 KI_TRAINING_TYPE_ONLINE_STUNT_X360 = 77;
+// KI_TRAINING_TYPE_ONLINE_STUNT_X360: the literal 77 at its uses (no DWARF name)
 
 // ----------------------------------------------------------------------------
 // LightTriggerId::IsValid() -- X360-INLINED, de-inlined here as a file-local predicate.
@@ -2907,7 +2907,7 @@ void ModeManager::SetStartingGrid(GameModeParams* lpGameModeParams, s32 liCarCou
             {
                 // `vspltw v0,v0,0` then `vmulfp128 v126, v127, v0`: the scalar 35.0f is splatted
                 // and multiplied component-wise, i.e. a plain scale of the unit direction.
-                lOffset = lDirection * KF_PUSH_FORWARDS_DISTANCE_METRES;
+                lOffset = lDirection * KF_PUSHED_FORWARD_GRID_DIST;
             }
 
             const Vector3 lPosition =
@@ -3077,7 +3077,7 @@ void ModeManager::StartModeIntro(GameStateModuleIO::GameActionQueue* lpGameActio
         // already pinned at both ends -- only the producer-side record is missing.
         GameStateModuleIO::RequestGameTrainingAction lTrainingAction;
         lTrainingAction.meTrainingType =
-            static_cast<BrnProgression::ETrainingType>(KI_TRAINING_TYPE_ONLINE_STUNT_X360);
+            static_cast<BrnProgression::ETrainingType>(77);
         lpGameActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTrainingAction),
                                     GameStateModuleIO::E_ACTION_REQUEST_GAME_TRAINING,
                                     sizeof(lTrainingAction));   // X360 li r5,0x95 (149); li r6,4
@@ -3270,7 +3270,7 @@ namespace BrnGameState
 
 // The CgsID "none" sentinel ClearLandmarkAndFinishLineData stores into maLandmarkCgsIDs: the asm is
 // `li r7, -1` followed by `std r7, 0(r9)`, i.e. a sign-extended 64-bit all-ones, NOT zero.
-static const CgsID KU_INVALID_CGS_ID = 0xFFFFFFFFFFFFFFFFull;
+// KU_INVALID_CGS_ID: the literal 0xFFFFFFFFFFFFFFFFull at its uses (no DWARF name)
 
 // ----------------------------------------------------------------------------
 // The two PerfMon handles Construct registers.
@@ -3568,7 +3568,7 @@ void ModeManager::ClearLandmarkAndFinishLineData()
     for (s32 liLandmark = 0; liLandmark < GameStateModuleIO::KI_MAX_LANDMARKS_IN_MODE; ++liLandmark)
     {
         maLandmarkIndices[liLandmark]           = K_INVALID_LANDMARK;   // re-read per pass (0x823285DC)
-        maLandmarkCgsIDs[liLandmark]            = KU_INVALID_CGS_ID;
+        maLandmarkCgsIDs[liLandmark]            = 0xFFFFFFFFFFFFFFFFull;
         mauLandmarkSectionIndices[liLandmark]   = 0;
     }
 }
@@ -3677,12 +3677,12 @@ namespace
     // its `< 9` team assert): the console's GameStateModuleIO::E_PLAYER_TEAM_COUNT is 9, while the
     // tree's enum still says 3. The literal is used here so the bucket table keeps the console's
     // ten slots; filed for the enum's owner rather than fixed behind its back.
-    const s32 KI_PLAYER_TEAM_BUCKET_COUNT = 9;
+    // KI_PLAYER_TEAM_BUCKET_COUNT: the literal 9 at its uses (no DWARF name)
 
     // Index of that tail bucket. NAME IS INFERRED -- there is no separate console symbol for it;
     // what IS attested is the test that fills it (CarScoreData::GetDisconnected, the +0x69 flag the
     // network-results update owns), so the bucket is named for its own predicate.
-    const s32 KI_DISCONNECTED_BUCKET = KI_PLAYER_TEAM_BUCKET_COUNT;
+    // KI_DISCONNECTED_BUCKET: the literal 9 at its uses (no DWARF name)
 }
 
 // ============================================================================
@@ -3858,8 +3858,8 @@ void ModeManager::SetOnlineRaceCars(GameModeParams* lpGameModeParams,
 void ModeManager::SetupOnlineStartingGrid(GameModeParams* lpGameModeParams, s32 liCarCount,
                                           CgsNumeric::Random* lpRandom, bool lbUseCurrentStandings) const
 {
-    CgsContainers::Array<GridPositionAndScoreData, 8> laaiTeamMembers[KI_PLAYER_TEAM_BUCKET_COUNT + 1];
-    for (s32 liBucket = 0; liBucket <= KI_DISCONNECTED_BUCKET; ++liBucket)
+    CgsContainers::Array<GridPositionAndScoreData, 8> laaiTeamMembers[9 + 1];
+    for (s32 liBucket = 0; liBucket <= 9; ++liBucket)
     {
         laaiTeamMembers[liBucket].Construct();
     }
@@ -3888,7 +3888,7 @@ void ModeManager::SetupOnlineStartingGrid(GameModeParams* lpGameModeParams, s32 
 
         if (lPosAndScore.lpCarData != 0 && lPosAndScore.lpCarData->GetScoreData()->GetDisconnected())
         {
-            laaiTeamMembers[KI_DISCONNECTED_BUCKET].Append(lPosAndScore);
+            laaiTeamMembers[9].Append(lPosAndScore);
         }
         else
         {
@@ -3901,7 +3901,7 @@ void ModeManager::SetupOnlineStartingGrid(GameModeParams* lpGameModeParams, s32 
     // The fork is around the loop, not inside it, which is how the console emits it.
     if (lbUseCurrentStandings)
     {
-        for (s32 liTeam = 0; liTeam < KI_PLAYER_TEAM_BUCKET_COUNT; ++liTeam)
+        for (s32 liTeam = 0; liTeam < 9; ++liTeam)
         {
             // A bucket of 0 or 1 is skipped outright -- BubbleSort's own entry would assert on an
             // empty one.
@@ -3913,7 +3913,7 @@ void ModeManager::SetupOnlineStartingGrid(GameModeParams* lpGameModeParams, s32 
     }
     else
     {
-        for (s32 liTeam = 0; liTeam < KI_PLAYER_TEAM_BUCKET_COUNT; ++liTeam)
+        for (s32 liTeam = 0; liTeam < 9; ++liTeam)
         {
             CgsAlgorithms::Shuffle<GridPositionAndScoreData>(laaiTeamMembers[liTeam], *lpRandom);
         }
@@ -3923,7 +3923,7 @@ void ModeManager::SetupOnlineStartingGrid(GameModeParams* lpGameModeParams, s32 
     CgsContainers::Array<s32, 8> laiRaceCarOrder;
     laiRaceCarOrder.Construct();
 
-    for (s32 liTeam = KI_PLAYER_TEAM_BUCKET_COUNT - 1; liTeam >= 0; --liTeam)
+    for (s32 liTeam = 9 - 1; liTeam >= 0; --liTeam)
     {
         for (s32 liMember = 0;
              liMember < static_cast<s32>(laaiTeamMembers[liTeam].GetLength());
@@ -3935,11 +3935,11 @@ void ModeManager::SetupOnlineStartingGrid(GameModeParams* lpGameModeParams, s32 
     }
 
     for (s32 liMember = 0;
-         liMember < static_cast<s32>(laaiTeamMembers[KI_DISCONNECTED_BUCKET].GetLength());
+         liMember < static_cast<s32>(laaiTeamMembers[9].GetLength());
          ++liMember)
     {
         laiRaceCarOrder.Append(
-            laaiTeamMembers[KI_DISCONNECTED_BUCKET][static_cast<u32>(liMember)].liGridPosition);
+            laaiTeamMembers[9][static_cast<u32>(liMember)].liGridPosition);
     }
     // ---- 4. publish one start location per car ---------------------------------------------
     for (s32 liCarIndex = 0;
@@ -6183,8 +6183,8 @@ namespace BrnGameState
 //   0x820049E0  42C80000  100.0f  online-stunt result payload field (online arm, deferred)
 //   0x82020EF0  43700000  240.0f  the lobby "you have been here 4 minutes" tip threshold
 //   0x82020F08  43960000  300.0f  the online "you have been online 5 minutes" tip threshold
-static const f32 KF_PFM_SECOND_PHASE_DELAY_SECONDS = 0.2f;
-static const f32 KF_PLAYER_TOTALLED_GRACE_SECONDS  = 0.1f;
+// KF_PFM_SECOND_PHASE_DELAY_SECONDS: the literal 0.2f at its uses (no DWARF name)
+static const f32 KF_TOTALLED_TIME_MODE_END  = 0.1f;
 static const f32 KF_TIME_UP_OUTRO_SECONDS          = 3.0f;
 static const f32 KF_ONLINE_RACE_TIME_LIMIT_SECONDS = 7200.0f;
 static const f32 KF_ONLINE_ROAD_RAGE_SECONDS_PER_KM = 120.0f;
@@ -6209,7 +6209,7 @@ static const f32 KF_ONLINE_ROAD_RAGE_SECONDS_PER_KM = 120.0f;
 // The "there is no next mode" sentinel UpdateCurrentMode hands ExitCurrentMode (`li r6, 0x12`).
 // It is one PAST the last dispatchable slot, i.e. exactly ModeManager::KI_GAME_MODE_SLOTS (18) --
 // which is why hazards H3 insists the slot count is 18 and not the enum's 17.
-static const s32 KI_NO_NEXT_GAME_MODE = ModeManager::KI_GAME_MODE_SLOTS;
+// KI_NO_NEXT_GAME_MODE: the literal KI_GAME_MODE_SLOTS at its uses (no DWARF name)
 
 // ============================================================================================
 // [!!] TEMPORARY ACCESS BRIDGE -- DELETE WHEN header_requests #1..#6 LAND ON BrnGameMode.h.
@@ -6373,7 +6373,7 @@ void ModeManager::UpdateCurrentMode(GameStateModuleIO::OutputBuffer*            
     if (mbIsWaitingForSecondPFM)
     {
         mfPFMSecondPhaseTimer += lfTimeStepSeconds;
-        if (mfPFMSecondPhaseTimer > KF_PFM_SECOND_PHASE_DELAY_SECONDS)
+        if (mfPFMSecondPhaseTimer > 0.2f)   // 0x820213B8 == 0.2f
         {
             // [X][X] WIRE-FORMAT DIVERGENCE, deliberate and narrow. The console posts
             // `AddEvent(queue, this+35856, 23, 0x8E0)` -- 2272 bytes, the console
@@ -6636,7 +6636,7 @@ void ModeManager::UpdateCurrentMode(GameStateModuleIO::OutputBuffer*            
         if (mScoringSystem.IsPlayerTotalled())
         {
             mfPlayerTotalledTime += lfTimeStepSeconds;
-            if (mfPlayerTotalledTime > KF_PLAYER_TOTALLED_GRACE_SECONDS)
+            if (mfPlayerTotalledTime > KF_TOTALLED_TIME_MODE_END)
             {
                 // console stores {0, 1, 0}: the car was DESTROYED, not timed out.
                 const GameStateModuleIO::PlayerFinishedModeEvent lEvent =
@@ -6790,7 +6790,7 @@ void ModeManager::UpdateCurrentMode(GameStateModuleIO::OutputBuffer*            
     {
         ExitCurrentMode(lpOutputBuffer,
                         mbHasAborted,   // console lbzx this, 0x94FB
-                        static_cast<GameStateModuleIO::EGameModeType>(KI_NO_NEXT_GAME_MODE));
+                        static_cast<GameStateModuleIO::EGameModeType>(KI_GAME_MODE_SLOTS));
     }
 
     // ---- (18) the two idle-time training tips --------------------------------------------------------

@@ -117,8 +117,8 @@ void OnlineShowtimeMode::Start(const StartGameModeParams* /*lpStartGameModeParam
     // Crash/showtime traffic density loaded from .rdata flt_82005548 (see CrashMode::Start note).
     // RESOLVED from the PS3 DecFIGS build (OnlineShowtimeMode::Start 0x1D6CA4), where the same store
     // reads the literal 2.5 (`*(v4 + 48) = 2.5`). Same source -> the X360 value is 2.5.
-    static const f32 KF_CRASH_TRAFFIC_DENSITY_SCALE = 2.5f; // PS3 DecFIGS 0x1D6CA4 (mfTrafficDensityScale)
-    lpGameModeParams->SetTrafficDensityScale(KF_CRASH_TRAFFIC_DENSITY_SCALE);
+    // KF_CRASH_TRAFFIC_DENSITY_SCALE: the literal 2.5f at its uses (no DWARF name)
+    lpGameModeParams->SetTrafficDensityScale(2.5f);   // 0x82005548 (ARTIST OnlineShowtimeMode::Start 0x82322278)
 
     lpGameModeParams->mfTrafficSpeedScale = 1.3f;   // ARTIST 0x823222E0 `stfs f13, 0x38` (as CrashMode::Start)
     lpGameModeParams->mbIsOnline = true;       // X360 *(a3+148)=1 (mbIsOnline is a public member; no SetIsOnline exists)

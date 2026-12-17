@@ -10,11 +10,11 @@ namespace BrnGameState
 namespace
 {
     // flt_82001DA0 == 0.5f.
-    const f32 KF_ONLINE_ROAD_RAGE_TRAFFIC_DENSITY = 0.5f;
+    // KF_ONLINE_ROAD_RAGE_TRAFFIC_DENSITY: the literal 0.5f at its uses (no DWARF name)
 
     // `stw r28(1),0x840` / `stw r28(1),0x844` @0x823394EC. The console value only; the member is
     // still the ERouteFindingStyle_Stub placeholder, so the enumerator has no name here.
-    const s32 KI_ONLINE_ROAD_RAGE_ROUTE_FINDING_STYLE = 1;
+    // KI_ONLINE_ROAD_RAGE_ROUTE_FINDING_STYLE: the literal 1 at its uses (no DWARF name)
 }
 
 // X360: BrnGameState::OnlineRoadRageMode::GetName. Trivial virtual override of GameMode::GetName;
@@ -55,16 +55,16 @@ void OnlineRoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
 
     lpGameModeParams->Construct(GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE);
 
-    lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_ONLINE_ROAD_RAGE_ROUTE_FINDING_STYLE));
+    lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
     lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_USES_NAVIGATION);
     lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_HAS_ROUTE | GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);   // `oris 0x2000 / ori 0x2800`
-    lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_ONLINE_ROAD_RAGE_ROUTE_FINDING_STYLE));
+    lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
     // PS3 DecFIGS BrnOnlineRoadRageMode.cpp:68..:73 (OnlineRoadRageMode::Start 0x1EBC30): light trigger, start
     // mechanism, mbIsOnline, traffic density, progression ratio, boost strategy.
     lpGameModeParams->SetTrafficLightTriggerId(lpStartNetworkRoundEvent->mLightTriggerID);
     lpGameModeParams->SetStartMechanism(E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS);
     lpGameModeParams->mbIsOnline = true;
-    lpGameModeParams->SetTrafficDensityScale(KF_ONLINE_ROAD_RAGE_TRAFFIC_DENSITY);
+    lpGameModeParams->SetTrafficDensityScale(0.5f);
     lpGameModeParams->SetProgressionRankAsRatio(0.0f);
     lpGameModeParams->meOnlineBoostStrategy = static_cast<EBoostType_Stub>(lpStartNetworkGameEvent->GetBoostType());
 

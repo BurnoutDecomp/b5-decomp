@@ -40,7 +40,7 @@ namespace
 
     // `li r27,1` / `stw r27,0x840` and `stw r27,0x844` @0x82338F18. The console value only; the
     // member is still the ERouteFindingStyle_Stub placeholder, so the enumerator has no name here.
-    const s32 KI_ONLINE_RACE_ROUTE_FINDING_STYLE = 1;
+    // KI_ONLINE_RACE_ROUTE_FINDING_STYLE: the literal 1 at its uses (no DWARF name)
 
 }
 
@@ -223,10 +223,10 @@ void OnlineRaceMode::Start(const StartGameModeParams* lpStartGameModeParams,
 
     lpGameModeParams->Construct(GameStateModuleIO::E_MODE_ONLINE_RACE);
 
-    lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_ONLINE_RACE_ROUTE_FINDING_STYLE));
+    lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
     lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_USES_NAVIGATION);
     lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_HAS_ROUTE | GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);   // `oris 0x2000 / ori 0x2800`
-    lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_ONLINE_RACE_ROUTE_FINDING_STYLE));
+    lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(1));
     lpGameModeParams->mbIsOnline = true;
     lpGameModeParams->SetTrafficDensityScale(KF_ONLINE_RACE_TRAFFIC_DENSITY);
     lpGameModeParams->mbInfiniteBoost = false;
