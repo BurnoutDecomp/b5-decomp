@@ -1,6 +1,6 @@
 #include "GameSource/World/AI/BrnAIBoundaryLine.h"
 
-#include <cmath>   // sqrtf
+#include "rw/math/vpu/vector2_operation.h"   // Vector2 operator-, Magnitude
 
 // BrnAI::BoundaryLine member bodies.
 //
@@ -28,27 +28,43 @@
 // vrlimi128 cascade re-packs start=(x,y) and end=(x,y), vsubfp forms the (end-start) delta,
 // the two squared lanes are summed (vspltw lane0 + lane1, vaddfp), and the same vrsqrtefp +
 // 2-step Newton-Raphson + vcmpeqfp/vsel zero-guard magnitude pipeline yields the result
-// (lfs f1 returns it). The lane usage is a plain endpoint-pair magnitude that lowers
-// cleanly: sqrtf((dx*dx)+(dy*dy)), the established subsystem convention (BrnAStar.h:167).
-// sqrtf(0)==0 satisfies the asm's exact-zero vsel guard. No rodata constant is consumed.
+// (lfs f1 returns it): the SDK two-lane Magnitude, as DWARF lists it (AISectionsData.cpp:108-112:
+// locals lVert1 / lVert2, SetZero, SetX<VectorAxisX/Z>, SetY<VectorAxisY/W>, operator-, Magnitude).
+// DWARF types the line as one `Vector4 mVerts` (AISectionsData.h:211); BrnAIBoundaryLine.h still
+// spells four floats, so both bodies view the line through a Vector4 cast until the header is
+// retyped. No rodata constant is consumed.
 
 namespace BrnAI
 {
     Vector2 BoundaryLine::GetInterp(f32 lfT) const
     {
-        // ARTIST 82676C78 performs all four lanes and stores one VMX register.
-        const Vector4 lvStart(mfStartX, mfStartY, 0.0f, 0.0f);
-        const Vector4 lvEnd(mfEndX, mfEndY, 0.0f, 0.0f);
-        const __vector4 lvT = __vspltw(__lvlx(&lfT, 0), 0);
-        Vector2 lvResult;
-        lvResult.mV = __vmaddfp(__vsubfp(lvEnd.mV, lvStart.mV), lvT, lvStart.mV);
-        return lvResult;
+        // ARTIST 0x82676C7C loads the whole line as one vector; 0x82676C88-0x82676CA4 insert the start
+        // lanes (X, Y) and the end lanes (Z, W) into two zeroed registers, then vsubfp / vmaddfp
+        // form start + (end - start) * t.
+        Vector2 lVert1;
+        lVert1.SetZero();
+        lVert1.SetX(reinterpret_cast<const Vector4*>(this)->X());   // DWARF mVerts, ARTIST 0x82676C7C lvx128
+        lVert1.SetY(reinterpret_cast<const Vector4*>(this)->Y());   // DWARF mVerts, ARTIST 0x82676C7C lvx128
+        Vector2 lVert2;
+        lVert2.SetZero();
+        lVert2.SetX(reinterpret_cast<const Vector4*>(this)->Z());   // DWARF mVerts, ARTIST 0x82676C7C lvx128
+        lVert2.SetY(reinterpret_cast<const Vector4*>(this)->W());   // DWARF mVerts, ARTIST 0x82676C7C lvx128
+        return lVert1 + (lVert2 - lVert1) * VecFloat(lfT);
     }
 
     f32 BoundaryLine::GetLength() const
     {
-        const f32 lfDX = mfEndX - mfStartX;
-        const f32 lfDY = mfEndY - mfStartY;
-        return sqrtf((lfDX * lfDX) + (lfDY * lfDY));
+        // ARTIST 0x82676BEC loads the line as one vector; 0x82676BF8-0x82676C1C zero two registers and
+        // insert the start lanes (X, Y) and the end lanes (Z, W) into them, then the SDK's two-lane
+        // Magnitude (0x82676C20-0x82676C70, vmulfp / vrsqrtefp ladder).
+        Vector2 lVert1;
+        lVert1.SetZero();
+        lVert1.SetX(reinterpret_cast<const Vector4*>(this)->X());   // DWARF mVerts, ARTIST 0x82676BEC lvx128
+        lVert1.SetY(reinterpret_cast<const Vector4*>(this)->Y());   // DWARF mVerts, ARTIST 0x82676BEC lvx128
+        Vector2 lVert2;
+        lVert2.SetZero();
+        lVert2.SetX(reinterpret_cast<const Vector4*>(this)->Z());   // DWARF mVerts, ARTIST 0x82676BEC lvx128
+        lVert2.SetY(reinterpret_cast<const Vector4*>(this)->W());   // DWARF mVerts, ARTIST 0x82676BEC lvx128
+        return rw::math::vpu::Magnitude(lVert2 - lVert1);
     }
 }

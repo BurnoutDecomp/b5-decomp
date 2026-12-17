@@ -1,5 +1,6 @@
 #include "types.hpp"
 #include "SharedClasses/Graphics/BrnEffectsData.h"
+#include "rw/math/vpu/vector2_operation.h"   // Vector2 operator* / operator+ (the SetToBlend vector members)
 // The asset-keyed VignetteData::Construct @0x826780D0 builds one of these. Kept out of
 // BrnEffectsData.h so the AttribSys runtime does not follow the data structs into every
 // consumer TU.
@@ -84,33 +85,11 @@ const Vector2 BlurData::kv2DefBlendCentre      (0.0f, 0.0f);         // unk_82FF
 const Vector2 BlurData::kv2DefBlurCentre       (0.0f, 0.0f);         // unk_82FFB180 (init @0x82C60C98)
 const Vector4 TintData2d::kv4DefaultColour     (0.0f, 0.0f, 0.0f, 0.0f);         // unk_82FFB230 (init @0x82C60CD0)
 
-// helper: lane-wise 2-way blend of a 16-byte vector member (Vector2 or Vector4)
-template <typename V>
-static inline void Blend2(V& lrOut, const V& lA, f32 lfWa, const V& lB, f32 lfWb)
-{
-    const __vector4 wa = __vspltw(__lvlx(&lfWa, 0), 0);
-    const __vector4 wb = __vspltw(__lvlx(&lfWb, 0), 0);
-    lrOut.mV = __vmaddfp(lA.mV, wa, __vmulfp(lB.mV, wb));
-}
-
-// helper: lane-wise 4-way blend of a 16-byte vector member
-template <typename V>
-static inline void Blend4(V& lrOut,
-                          const V& lA, f32 lfWa, const V& lB, f32 lfWb,
-                          const V& lC, f32 lfWc, const V& lD, f32 lfWd)
-{
-    const __vector4 wa = __vspltw(__lvlx(&lfWa, 0), 0);
-    const __vector4 wb = __vspltw(__lvlx(&lfWb, 0), 0);
-    const __vector4 wc = __vspltw(__lvlx(&lfWc, 0), 0);
-    const __vector4 wd = __vspltw(__lvlx(&lfWd, 0), 0);
-    __vector4 result = __vmulfp(lB.mV, wb);
-    result = __vmaddfp(lA.mV, wa, result);
-    result = __vmaddfp(lC.mV, wc, result);
-    lrOut.mV = __vmaddfp(lD.mV, wd, result);
-}
-
 // ---- BloomData -----------------------------------------------------------
-// The 2-way form is header-inline (BrnEffectsData.h).
+// The 2-way form is header-inline (BrnEffectsData.h). Every vector member below is blended with the
+// same Vector2/Vector4 operator expression that header's 2-way form spells (BrnEffectsData.h:90): the
+// operator* broadcasts the weight through the SDK VecFloat (ARTIST 0x823F34CC-0x823F3558 builds the
+// {w,0,0,0} stack words and vspltw's them), so no intrinsic helper is needed.
 
 // 4-way @0x823F34B0: scalars mfLuminance/mfThreshold folded individually (lfs 0(r4)/0(r6)/
 // 0(r8)/0(r10) then three fmadds); mv4Scale via the 4-source vmaddfp chain + stvx128 r3,16.
@@ -123,8 +102,7 @@ void BloomData::SetToBlend(const BloomData& lA, f32 lfWa,
                 + lC.mfLuminance * lfWc + lD.mfLuminance * lfWd;
     mfThreshold = lA.mfThreshold * lfWa + lB.mfThreshold * lfWb
                 + lC.mfThreshold * lfWc + lD.mfThreshold * lfWd;
-    Blend4(mv4Scale, lA.mv4Scale, lfWa, lB.mv4Scale, lfWb,
-                     lC.mv4Scale, lfWc, lD.mv4Scale, lfWd);
+    mv4Scale = lA.mv4Scale * lfWa + lB.mv4Scale * lfWb + lC.mv4Scale * lfWc + lD.mv4Scale * lfWd;
 }
 
 // ---- VignetteData --------------------------------------------------------
@@ -264,10 +242,10 @@ void VignetteData::SetToBlend(const VignetteData& lA, f32 lfWa,
 {
     mfAngle     = lA.mfAngle * lfWa + lB.mfAngle * lfWb;
     mfSharpness = lA.mfSharpness * lfWa + lB.mfSharpness * lfWb;
-    Blend2(mv2Amount,      lA.mv2Amount,      lfWa, lB.mv2Amount,      lfWb);
-    Blend2(mv2Centre,      lA.mv2Centre,      lfWa, lB.mv2Centre,      lfWb);
-    Blend2(mv4InnerColour, lA.mv4InnerColour, lfWa, lB.mv4InnerColour, lfWb);
-    Blend2(mv4OuterColour, lA.mv4OuterColour, lfWa, lB.mv4OuterColour, lfWb);
+    mv2Amount = lA.mv2Amount * lfWa + lB.mv2Amount * lfWb;
+    mv2Centre = lA.mv2Centre * lfWa + lB.mv2Centre * lfWb;
+    mv4InnerColour = lA.mv4InnerColour * lfWa + lB.mv4InnerColour * lfWb;
+    mv4OuterColour = lA.mv4OuterColour * lfWa + lB.mv4OuterColour * lfWb;
 }
 
 // 4-way sub_823F3758: identical member set, four sources (r4/r6/r8/r10, f1..f4).
@@ -280,14 +258,14 @@ void VignetteData::SetToBlend(const VignetteData& lA, f32 lfWa,
                 + lC.mfAngle * lfWc + lD.mfAngle * lfWd;
     mfSharpness = lA.mfSharpness * lfWa + lB.mfSharpness * lfWb
                 + lC.mfSharpness * lfWc + lD.mfSharpness * lfWd;
-    Blend4(mv2Amount,      lA.mv2Amount,      lfWa, lB.mv2Amount,      lfWb,
-                           lC.mv2Amount,      lfWc, lD.mv2Amount,      lfWd);
-    Blend4(mv2Centre,      lA.mv2Centre,      lfWa, lB.mv2Centre,      lfWb,
-                           lC.mv2Centre,      lfWc, lD.mv2Centre,      lfWd);
-    Blend4(mv4InnerColour, lA.mv4InnerColour, lfWa, lB.mv4InnerColour, lfWb,
-                           lC.mv4InnerColour, lfWc, lD.mv4InnerColour, lfWd);
-    Blend4(mv4OuterColour, lA.mv4OuterColour, lfWa, lB.mv4OuterColour, lfWb,
-                           lC.mv4OuterColour, lfWc, lD.mv4OuterColour, lfWd);
+    mv2Amount = lA.mv2Amount * lfWa + lB.mv2Amount * lfWb
+        + lC.mv2Amount * lfWc + lD.mv2Amount * lfWd;
+    mv2Centre = lA.mv2Centre * lfWa + lB.mv2Centre * lfWb
+        + lC.mv2Centre * lfWc + lD.mv2Centre * lfWd;
+    mv4InnerColour = lA.mv4InnerColour * lfWa + lB.mv4InnerColour * lfWb
+        + lC.mv4InnerColour * lfWc + lD.mv4InnerColour * lfWd;
+    mv4OuterColour = lA.mv4OuterColour * lfWa + lB.mv4OuterColour * lfWb
+        + lC.mv4OuterColour * lfWc + lD.mv4OuterColour * lfWd;
 }
 
 // ---- DepthOfFieldData ----------------------------------------------------
@@ -309,10 +287,10 @@ void BlurData::SetToBlend(const BlurData& lA, f32 lfWa,
     mfSharpness = lA.mfSharpness * lfWa + lB.mfSharpness * lfWb;
     mfNoise     = lA.mfNoise * lfWa + lB.mfNoise * lfWb;
     mfAngle     = lA.mfAngle * lfWa + lB.mfAngle * lfWb;
-    Blend2(mv2BlendAmount, lA.mv2BlendAmount, lfWa, lB.mv2BlendAmount, lfWb);
-    Blend2(mv2BlurAmount,  lA.mv2BlurAmount,  lfWa, lB.mv2BlurAmount,  lfWb);
-    Blend2(mv2BlendCentre, lA.mv2BlendCentre, lfWa, lB.mv2BlendCentre, lfWb);
-    Blend2(mv2BlurCentre,  lA.mv2BlurCentre,  lfWa, lB.mv2BlurCentre,  lfWb);
+    mv2BlendAmount = lA.mv2BlendAmount * lfWa + lB.mv2BlendAmount * lfWb;
+    mv2BlurAmount = lA.mv2BlurAmount * lfWa + lB.mv2BlurAmount * lfWb;
+    mv2BlendCentre = lA.mv2BlendCentre * lfWa + lB.mv2BlendCentre * lfWb;
+    mv2BlurCentre = lA.mv2BlurCentre * lfWa + lB.mv2BlurCentre * lfWb;
 }
 
 // 4-way sub_823F3C30: same member set, four sources (r4/r6/r8/r10, f1..f4) -- the five
@@ -333,14 +311,14 @@ void BlurData::SetToBlend(const BlurData& lA, f32 lfWa,
                 + lC.mfNoise * lfWc + lD.mfNoise * lfWd;
     mfAngle     = lA.mfAngle * lfWa + lB.mfAngle * lfWb
                 + lC.mfAngle * lfWc + lD.mfAngle * lfWd;
-    Blend4(mv2BlendAmount, lA.mv2BlendAmount, lfWa, lB.mv2BlendAmount, lfWb,
-                           lC.mv2BlendAmount, lfWc, lD.mv2BlendAmount, lfWd);
-    Blend4(mv2BlurAmount,  lA.mv2BlurAmount,  lfWa, lB.mv2BlurAmount,  lfWb,
-                           lC.mv2BlurAmount,  lfWc, lD.mv2BlurAmount,  lfWd);
-    Blend4(mv2BlendCentre, lA.mv2BlendCentre, lfWa, lB.mv2BlendCentre, lfWb,
-                           lC.mv2BlendCentre, lfWc, lD.mv2BlendCentre, lfWd);
-    Blend4(mv2BlurCentre,  lA.mv2BlurCentre,  lfWa, lB.mv2BlurCentre,  lfWb,
-                           lC.mv2BlurCentre,  lfWc, lD.mv2BlurCentre,  lfWd);
+    mv2BlendAmount = lA.mv2BlendAmount * lfWa + lB.mv2BlendAmount * lfWb
+        + lC.mv2BlendAmount * lfWc + lD.mv2BlendAmount * lfWd;
+    mv2BlurAmount = lA.mv2BlurAmount * lfWa + lB.mv2BlurAmount * lfWb
+        + lC.mv2BlurAmount * lfWc + lD.mv2BlurAmount * lfWd;
+    mv2BlendCentre = lA.mv2BlendCentre * lfWa + lB.mv2BlendCentre * lfWb
+        + lC.mv2BlendCentre * lfWc + lD.mv2BlendCentre * lfWd;
+    mv2BlurCentre = lA.mv2BlurCentre * lfWa + lB.mv2BlurCentre * lfWb
+        + lC.mv2BlurCentre * lfWc + lD.mv2BlurCentre * lfWd;
 }
 
 // ---- TintData2d ----------------------------------------------------------
@@ -351,8 +329,8 @@ void TintData2d::SetToBlend(const TintData2d& lA, f32 lfWa,
                             const TintData2d& lC, f32 lfWc,
                             const TintData2d& lD, f32 lfWd)
 {
-    Blend4(mv4Colour, lA.mv4Colour, lfWa, lB.mv4Colour, lfWb,
-                      lC.mv4Colour, lfWc, lD.mv4Colour, lfWd);
+    mv4Colour = lA.mv4Colour * lfWa + lB.mv4Colour * lfWb
+        + lC.mv4Colour * lfWc + lD.mv4Colour * lfWd;
 }
 
 } // namespace BrnEffects

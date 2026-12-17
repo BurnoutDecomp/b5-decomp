@@ -26,11 +26,15 @@ namespace CgsResource
     // the same typed item-array extent in the descriptor and at 0x8267F1B0-0x8267F1C8.
     u32 MassiveLookupTableResourceType::CalculateSizeOfResource(const void* lpResource) const
     {
+        // DecFIGS MassiveLookupTableResourceType.cpp:142-148 names these four locals; ARTIST 0x8267F1B0-0x8267F1C8
+        // loads the count and the item base, then forms (count * 64 + items) - resource.
         const BrnMassive::MassiveLookupTable* lpMassiveLookupTable =
             static_cast<const BrnMassive::MassiveLookupTable*>(lpResource);
-        return static_cast<u32>(reinterpret_cast<uintptr_t>(
-            lpMassiveLookupTable->GetItems() + lpMassiveLookupTable->GetNumItems()) -
-            reinterpret_cast<uintptr_t>(lpResource));
+        const BrnMassive::MassiveLookupTableItem* liTableItems = lpMassiveLookupTable->GetItems();
+        u32 luNumItems = lpMassiveLookupTable->GetNumItems();
+        u32 luSize = static_cast<u32>(reinterpret_cast<uintptr_t>(liTableItems + luNumItems) -   // byte extent, ARTIST 0x8267F1B0-0x8267F1C8
+            reinterpret_cast<uintptr_t>(lpResource));   // minus the resource base, same range
+        return luSize;
     }
 
     // The fixed-up table spans from its header to the end of its item

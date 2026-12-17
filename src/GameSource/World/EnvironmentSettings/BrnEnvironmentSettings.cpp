@@ -44,7 +44,12 @@ namespace EnvironmentSettings
 //
 // Note the X360 keeps the running search index in *lruIndex0 (the r5 out slot)
 // while walking, then re-reads it for the branch decisions; this reproduces
-// that exact aliasing rather than introducing a separate local.
+// that exact aliasing. DecFIGS declares no locals for this function (the PS3
+// copy is the header inline BrnEnvironmentTimeLine.h:138-174 with the clamp-high,
+// then index == 0, then interpolation order). The weights are single precision
+// (ARTIST 0x827B04D8-0x827B04F0: fsubs, fsubs, fdivs, then 1.0f - w), and the
+// time argument is DWARF's float32_t: the header still declares double, so the
+// cast below costs the one frsp ARTIST does not have.
 // ---------------------------------------------------------------------------
 unsigned int* FindKeyframeInds( unsigned int* lruIndex1,
                                 float*        lpfWeight0,
@@ -54,47 +59,33 @@ unsigned int* FindKeyframeInds( unsigned int* lruIndex1,
                                 unsigned int  luCount,
                                 double        lfTime )
 {
-    *lruIndex0 = 0;
-
-    if ( luCount )
+    for ( *lruIndex0 = 0; *lruIndex0 < luCount; ++*lruIndex0 )
     {
-        unsigned int luIndex;
-        do
-        {
-            if ( lfTime < lafTimes[*lruIndex0] )
-                break;
-            luIndex = *lruIndex0 + 1;
-            *lruIndex0 = luIndex;
-        }
-        while ( luIndex < luCount );
+        if ( lfTime < lafTimes[*lruIndex0] )
+            break;
     }
 
-    const unsigned int luSearch = *lruIndex0;
-
-    if ( luSearch == luCount )
+    if ( *lruIndex0 == luCount )
     {
         *lruIndex0  = luCount - 1;
         *lpfWeight1 = 1.0f;
         *lruIndex1  = *lruIndex0;
         *lpfWeight0 = 0.0f;
     }
-    else if ( luSearch )
-    {
-        *lruIndex1 = luSearch - 1;
-
-        const double lfWeight =
-            ( lafTimes[*lruIndex0] - lfTime ) /
-            ( lafTimes[*lruIndex0] - lafTimes[*lruIndex1] );
-
-        *lpfWeight0 = static_cast<float>( lfWeight );
-        *lpfWeight1 = static_cast<float>( 1.0 - lfWeight );
-    }
-    else
+    else if ( *lruIndex0 == 0 )
     {
         *lruIndex1  = 0;
         *lpfWeight0 = 1.0f;
         *lruIndex0  = *lruIndex1;
         *lpfWeight1 = 0.0f;
+    }
+    else
+    {
+        *lruIndex1 = *lruIndex0 - 1;
+
+        *lpfWeight0 = ( lafTimes[*lruIndex0] - static_cast<float>( lfTime ) ) /
+                      ( lafTimes[*lruIndex0] - lafTimes[*lruIndex1] );
+        *lpfWeight1 = 1.0f - *lpfWeight0;
     }
 
     return lruIndex1;
