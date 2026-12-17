@@ -285,18 +285,17 @@ void OfflineTrophyCarUnlock::Update()
 void OfflineTrophyCarUnlock::HandleIncomingEvents()
 {
 
+    // DWARF function-level locals (lpEvent, liEventSize, liEventId): a plain while loop, not a for header.
     const CgsModule::Event* lpEvent;
-    s32 liSize;
-
-    for (s32 liEventType = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-         lpEvent != 0;
-         liEventType = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+    s32 liEventSize;
+    s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+    while (lpEvent != 0)
     {
-        switch (liEventType)
+        switch (liEventId)
         {
         case KI_EVENT_CONTROLLER_INPUT_PRESSED:
             // Through the vtable, with the event id as the second argument.
-            HandleControllerInput(lpEvent, liEventType);
+            HandleControllerInput(lpEvent, liEventId);
             break;
 
         case KI_EVENT_LOAD_NOTIFICATION:
@@ -333,10 +332,12 @@ void OfflineTrophyCarUnlock::HandleIncomingEvents()
             break;
 
         default:
-            CGS_FAIL_STREAM_AT("Unhandled event " << liEventType << " in OfflineTrophyCarUnlock::Update()\n",
+            CGS_FAIL_STREAM_AT("Unhandled event " << liEventId << " in OfflineTrophyCarUnlock::Update()\n",
                 CGS_ARTIST_FILE, 383);
             break;
         }
+
+        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
 }
 

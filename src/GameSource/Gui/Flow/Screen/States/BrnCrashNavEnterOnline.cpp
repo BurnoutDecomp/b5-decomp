@@ -167,11 +167,6 @@ namespace BrnGui
         const s32  KI_ANIMATION_STATE_VISIBLE_NO_BACK   = 3;
 
         // ---- in-queue payload views (the queue hands out the header-stripped payload) ----
-        struct FrameTickPayload : public CgsModule::Event
-        {
-            f32 mfDeltaTime;   // +0x00
-        };
-
         struct JunkyardEnteredPayload : public CgsModule::Event
         {
             s32 miState;       // +0x00
@@ -213,61 +208,17 @@ namespace BrnGui
     {
 
 
+        // DWARF cpp:272..:274: three plain function-level locals. The arms are in the console's layout
+        // order (ARTIST 0x824E07FC connected, 0x844 pressed, 0x854 disconnected, 0x864 axis, 0x874 tick,
+        // 0x908 login question, 0x934 junkyard, 0x948 cache, 0x958 id 134, default 0x998, 0x824E0AE4
+        // collision world, 0x824E0B00 overlay complete): DWARF locals :299 / :343 / :388 / :405 agree.
         const CgsModule::Event* lpEvent;
-        s32 liSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
-            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
-                HandleControllerInput(lpEvent);
-                break;
-
-            case KI_EVENT_CONTROLLER_AXIS:
-                HandleControllerAxis(reinterpret_cast<const CgsGui::GuiEventControllerAxis*>(lpEvent));
-                break;
-
-            case KI_EVENT_APT_ONLOAD:
-                break;
-
-            case KI_EVENT_FRAME_TICK:
-            {
-                const f32 lfDeltaTime = reinterpret_cast<const FrameTickPayload*>(lpEvent)->mfDeltaTime;
-
-                // A negative time means the connecting message is already up: stop counting.
-                if (!(mfTimeInState < 0.0f))
-                {
-                    mfTimeInState += lfDeltaTime;
-                }
-
-                // The TOS body scrolls one line for every KF_TIME_TO_SCROLL_ONE_LINE the
-                // stick has been held (HandleControllerAxis latches the stick value).
-                if (mfLastAxisValue == 0.0f)
-                {
-                    mfScrollAmount = 0.0f;
-                }
-                else
-                {
-                    mfScrollAmount = lfDeltaTime * mfLastAxisValue + mfScrollAmount;
-                    if (mfScrollAmount > -KF_TIME_TO_SCROLL_ONE_LINE)
-                    {
-                        if (!(mfScrollAmount < KF_TIME_TO_SCROLL_ONE_LINE))
-                        {
-                            mTOSText.ScrollUp();
-                            mfScrollAmount = mfScrollAmount - KF_TIME_TO_SCROLL_ONE_LINE;
-                        }
-                    }
-                    else
-                    {
-                        mTOSText.ScrollDown();
-                        mfScrollAmount = mfScrollAmount + KF_TIME_TO_SCROLL_ONE_LINE;
-                    }
-                }
-                break;
-            }
-
             case KI_EVENT_NETWORK_CONNECTED:
                 // Only once the screen is past its two loading sub-states.
                 if (meSubState > E_SUBSTATE_LOADING_COMPONENTS)
@@ -287,16 +238,56 @@ namespace BrnGui
                 }
                 break;
 
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
+                HandleControllerInput(lpEvent);
+                break;
+
             case KI_EVENT_NETWORK_DISCONNECTED:
                 HandleDisconnectedEvent(lpEvent);
                 break;
 
-            case KI_EVENT_SHOW_LOGIN_QUESTION:
-                HandleShowLoginQuestion(lpEvent);
+            case KI_EVENT_CONTROLLER_AXIS:
+                HandleControllerAxis(reinterpret_cast<const CgsGui::GuiEventControllerAxis*>(lpEvent));
                 break;
 
-            case KI_EVENT_GUI_CACHE:
-                HandleGuiCacheEvent(lpEvent);
+            case KI_EVENT_APT_ONLOAD:
+                break;
+
+            case KI_EVENT_FRAME_TICK:
+            {
+                const CgsGui::GuiEventTimeInfo* lpTimeInfo = reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent);   // DWARF cpp:343
+
+                // A negative time means the connecting message is already up: stop counting.
+                if (!(mfTimeInState < 0.0f))
+                {
+                    mfTimeInState = lpTimeInfo->GetTimeStep() + mfTimeInState;
+                }
+
+                // The TOS body scrolls one line for every KF_TIME_TO_SCROLL_ONE_LINE the
+                // stick has been held (HandleControllerAxis latches the stick value).
+                if (mfLastAxisValue == 0.0f)
+                {
+                    mfScrollAmount = 0.0f;
+                }
+                else
+                {
+                    mfScrollAmount = lpTimeInfo->GetTimeStep() * mfLastAxisValue + mfScrollAmount;
+                    if (!(mfScrollAmount > -KF_TIME_TO_SCROLL_ONE_LINE))
+                    {
+                        mTOSText.ScrollDown();
+                        mfScrollAmount = mfScrollAmount + KF_TIME_TO_SCROLL_ONE_LINE;
+                    }
+                    else if (!(mfScrollAmount < KF_TIME_TO_SCROLL_ONE_LINE))
+                    {
+                        mTOSText.ScrollUp();
+                        mfScrollAmount = mfScrollAmount - KF_TIME_TO_SCROLL_ONE_LINE;
+                    }
+                }
+                break;
+            }
+
+            case KI_EVENT_SHOW_LOGIN_QUESTION:
+                HandleShowLoginQuestion(lpEvent);
                 break;
 
             case KI_EVENT_JUNKYARD_ENTERED:
@@ -306,6 +297,10 @@ namespace BrnGui
                 }
                 break;
 
+            case KI_EVENT_GUI_CACHE:
+                HandleGuiCacheEvent(lpEvent);
+                break;
+
             case KI_EVENT_REQUEST_134:
             {
                 GuiEventStreamingComplete lEvent;   // DWARF local cpp:388
@@ -313,20 +308,22 @@ namespace BrnGui
                 break;
             }
 
-            case KI_EVENT_OVERLAY_COMPLETE:
-                HandleOverlayCompleteEvent(lpEvent);
+            default:
+                // The console streams the event id and the source location after the text
+                // (DWARF local lStrStream, cpp:403).
+                CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 403 << "\n", CGS_ARTIST_FILE, 403);
                 break;
 
             case KI_EVENT_COLLISION_WORLD:
                 HandleCollisionWorldEvent(lpEvent);   // the class's own virtual (empty on this screen)
                 break;
 
-            default:
-                // The console streams the event id and the source location after the text
-                // (DWARF local lStrStream, cpp:403).
-                CGS_FAIL_STREAM_AT("Unexpected event received : " << liEventId << " in " << CGS_ARTIST_FILE << " at line " << 403 << "\n", CGS_ARTIST_FILE, 403);
+            case KI_EVENT_OVERLAY_COMPLETE:
+                HandleOverlayCompleteEvent(lpEvent);
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         mpInGuiEventQueue->Clear();

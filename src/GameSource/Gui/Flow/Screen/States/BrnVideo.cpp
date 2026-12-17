@@ -101,9 +101,8 @@ void Video::Update()
             return;
     }
 
-    for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-         lpEvent != 0;
-         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+    liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+    while (lpEvent != 0)
     {
         switch (liEventId)
         {
@@ -138,6 +137,8 @@ void Video::Update()
                                << " at line " << 154 << "\n", CGS_ARTIST_FILE, 154);
             break;
         }
+
+        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
 
     mpInGuiEventQueue->Clear();

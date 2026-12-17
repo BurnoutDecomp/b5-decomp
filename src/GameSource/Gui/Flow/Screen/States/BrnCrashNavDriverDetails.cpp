@@ -441,65 +441,68 @@ bool CrashNavDriverDetails::UpdateInitSetup()
 // LicenseComponent, then pick the DMV photo-booth style.
 bool CrashNavDriverDetails::UpdateSetupLicense()
 {
+    // DWARF cpp:446..:449: four plain function-level locals; lbReturnValue is seeded before the
+    // cpp:451 assert (ARTIST li r29,0 at 0x824C1C68). The drain is a plain while loop.
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
+    s32 liEventId;
+    bool lbReturnValue = false;
+
     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 451);   // cpp:451
 
-    bool lbSetUp = false;
-
-
-    const CgsModule::Event* lpEvent;
-    s32 liSize;
-    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-         lpEvent != 0;
-         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+    liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+    while (lpEvent != 0)
     {
-        if (liEventId != KI_EVENT_RANK_PROGRESS)
-            continue;
-
-        const GuiEventRankProgressResponse* lpRankEvent =
-            reinterpret_cast<const GuiEventRankProgressResponse*>(lpEvent);
-
-        // The console reads the response's rank word INLINE here (lwz +0x20) rather than
-        // through GetPlayerRank, because the sentinel is exactly what it is testing for.
-        s32 liRank;
-        s32 liPointsToNextRank;
-        if (lpRankEvent->HasPlayerFinishedLastRank())
+        if (liEventId == KI_EVENT_RANK_PROGRESS)
         {
-            // No online rank in the response: fall back to the progression table's last
-            // rank index (`*(progressionData + 0x14) - 1`).
-            liRank = static_cast<s32>(
-                mpGuiCache->GetWorldDataController()->GetProgressionData()
-                    ->GetProgressionRankCount()) - 1;
-            liPointsToNextRank = 0;
+            const GuiEventRankProgressResponse* lpRankResponse =
+                reinterpret_cast<const GuiEventRankProgressResponse*>(lpEvent);
+
+            // The console reads the response's rank word INLINE here (lwz +0x20) rather than
+            // through GetPlayerRank, because the sentinel is exactly what it is testing for.
+            s32 liCurrentRank;
+            s32 liPointsToNextRank;
+            if (lpRankResponse->HasPlayerFinishedLastRank())
+            {
+                // No online rank in the response: fall back to the progression table's last
+                // rank index (`*(progressionData + 0x14) - 1`).
+                liCurrentRank = static_cast<s32>(
+                    mpGuiCache->GetWorldDataController()->GetProgressionData()
+                        ->GetProgressionRankCount()) - 1;
+                liPointsToNextRank = 0;
+            }
+            else
+            {
+                liCurrentRank             = lpRankResponse->GetPlayerRank();
+                liPointsToNextRank = static_cast<s32>(mpGuiCache->GetLicencePointsToNextRank());
+            }
+
+            const BrnProgression::Profile* lpProgressionProfile = mpGuiCache->GetProgressionProfile();
+            CGS_ASSERT_AT(lpProgressionProfile != 0, "lpProgressionProfile", CGS_ARTIST_FILE, 477);   // cpp:477
+
+            // lbElite is the SENTINEL ITSELF (the X360 computes it as cntlzw(rank+1)>>5, i.e.
+            // "the response carried -1"); lbFinishedGame is the profile's completion byte.
+            mLicenseComponent.SetPlayerInfo(mpGuiCache->GetPlayerName(),
+                                            lpRankResponse->HasPlayerFinishedLastRank(),
+                                            lpProgressionProfile->AreGoldCarsUnlocked(),
+                                            liCurrentRank, liPointsToNextRank,
+                                            /*lbShowUpgradePending*/ false,
+                                            /*lbShowPoints*/ true);
+
+            // `stw 0x5B, +0x5174` -- the photo booth's resource id, i.e. the inlined
+            // SetVisualStyle(E_PHOTOBOOTH_STYLE_BASIC) (ARTIST 0x824C1D9C `li r11, 0x5B`: that case stores
+            // E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_BASIC == 91; DMV_FULL_PAGE would store 92).
+            mPhotoBoothComponent.SetVisualStyle(PhotoBoothComponent::E_PHOTOBOOTH_STYLE_BASIC);
+
+            lbReturnValue = true;
+            break;
         }
-        else
-        {
-            liRank             = lpRankEvent->GetPlayerRank();
-            liPointsToNextRank = static_cast<s32>(mpGuiCache->GetLicencePointsToNextRank());
-        }
 
-        const BrnProgression::Profile* lpProgressionProfile = mpGuiCache->GetProgressionProfile();
-        CGS_ASSERT_AT(lpProgressionProfile != 0, "lpProgressionProfile", CGS_ARTIST_FILE, 477);   // cpp:477
-
-        // lbElite is the SENTINEL ITSELF (the X360 computes it as cntlzw(rank+1)>>5, i.e.
-        // "the response carried -1"); lbFinishedGame is the profile's completion byte.
-        mLicenseComponent.SetPlayerInfo(mpGuiCache->GetPlayerName(),
-                                        lpRankEvent->HasPlayerFinishedLastRank(),
-                                        lpProgressionProfile->AreGoldCarsUnlocked(),
-                                        liRank, liPointsToNextRank,
-                                        /*lbShowUpgradePending*/ false,
-                                        /*lbShowPoints*/ true);
-
-        // `stw 0x5B, +0x5174` -- the photo booth's resource id, i.e. the inlined
-        // SetVisualStyle(E_PHOTOBOOTH_STYLE_BASIC) (ARTIST 0x824C1D9C `li r11, 0x5B`: that case stores
-        // E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_BASIC == 91; DMV_FULL_PAGE would store 92).
-        mPhotoBoothComponent.SetVisualStyle(PhotoBoothComponent::E_PHOTOBOOTH_STYLE_BASIC);
-
-        lbSetUp = true;
-        break;
+        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
 
     CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 499);   // cpp:499
-    return lbSetUp;
+    return lbReturnValue;
 }
 
 // ---------------------------------------------------- UpdateLoadResources @0x824CF1E0

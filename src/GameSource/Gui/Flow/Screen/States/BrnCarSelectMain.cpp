@@ -570,6 +570,12 @@ namespace BrnGui
         };
     }
 
+    // ---- HandleOverlayComplete (DWARF h:280, cpp:653) -----------------------------
+    // Empty in the PS3 build (0x4C2DB4); no X360 export (inlined into ProcesssIncomingEvents).
+    void CarSelectMain::HandleOverlayComplete(const GuiOverlayCompleteEvent* lpOverlayCompleteEvent)
+    {
+    }
+
     // ---- HandleLaunchedEvent @ 0x824C8EF0 -----------------------------------------
     // In-queue event 58. On a non-zero launch result, raise the "CNOnlLchFail" overlay
     // carrying the result's ONLINE_LAUNCHED_FAILED_* string id as message param 2.
@@ -684,13 +690,9 @@ namespace BrnGui
 // call and the slot map only records WHICH member each X360 displacement resolved to.
 // ===================================================================================
 
-// NOTE on the event records: the canonical payload homes for events 93/406 are
-// GameSource/Gui/BrnGuiDemangledEventTypes.h, but that header and
-// GameSource/Gui/BrnGuiEventTypeDefs.h are MUTUALLY EXCLUSIVE by construction (both define
-// GuiEventRunFsm / GuiAudioTriggerEvent / GuiOverlayWaitFinishRequest -- see the banner in
-// the demangled header), and BrnGuiCache.h pulls BrnGuiEventTypeDefs.h in. So the two
-// payload fields this TU reads are modelled here as local in-queue VIEWS, exactly as the
-// sibling screen state does (BrnInGame.cpp "in-queue payload views").
+// NOTE on the event records: events 93/406 are read through their DWARF types, GuiEventPrepareForModeStart
+// (BrnGuiEventTypeDefs.h, meGameModeType at +0x0C) and GuiPlayerInfoResponse (BrnGuiDemangledEventTypes.h,
+// the car id at +0x20; DWARF models it as mPlayerInfo.GetCarId()). Both headers are included above.
 
 namespace BrnGui
 {
@@ -728,27 +730,6 @@ namespace BrnGui
         // CgsDev::Message log-category bit the three SendStateEvent traces are gated on.
         const u64 KU_MESSAGE_FILTER_DEFAULT = 1;
 
-        // ---- in-queue payload views (see the include-set note above) -----------------
-        // GuiPlayerInfoResponse (id 406, 64 bytes = the 12-byte CgsGui::GuiEvent<406>
-        // header + a 52-byte payload). The only field this state reads is the responding
-        // player's car id at +0x20 (X360 `ld r11, 0x20(r30)`); the rest stays opaque. The
-        // 12-byte header + 20 opaque bytes put mCarId at +0x20 on x64 too (align 8, no
-        // inserted padding).
-        struct GuiPlayerInfoResponseView : public CgsGui::GuiEvent<406>
-        {
-            u8    maPayload0[20];   // +0x0C..+0x1F (opaque)
-            CgsID mCarId;           // +0x20
-            u8    maPayload1[24];   // +0x28..+0x3F (opaque)
-        };
-
-        // GuiEventPrepareForModeStart (id 93, 152 bytes = the 12-byte
-        // CgsGui::GuiEvent<93> header + a 140-byte payload). The mode type is the first
-        // payload word (X360 `lwz r11, 0xC(r30)`).
-        struct GuiPrepareForModeStartView : public CgsGui::GuiEvent<93>
-        {
-            s32 meGameModeType;     // +0x0C (GsmIO::EGameModeType)
-            u8  maPayload[136];     // +0x10..+0x97 (opaque)
-        };
     }
 
     // ---- GetResourcesToLoadForCarSelect @ 0x824B56C0 -------------------------------
@@ -841,16 +822,19 @@ namespace BrnGui
     void CarSelectMain::ProcesssIncomingEvents()
     {
 
+        // DWARF cpp:304..:306: three plain function-level locals.
         const CgsModule::Event* lpEvent;
-        s32 liSize;
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        while (lpEvent != 0)
         {
             if (meCurrentState == E_CARSELECT_INVALID)
                 break;
 
+            // Arms in the console's layout order (ARTIST: the dense 5..93 table group 0x824D7604..0x824D7758,
+            // then 412/406/273/271/413 at 0x7A08..0x7A7C, then 414/564/565-566 at 0x7D24..0x7D58); DWARF lines
+            // :350 lpPlayerInfo, :375 lpCarChangeInfo, :413 lpStartEvent, :441 lpAbortEvent, :460 lpPrepareModeStart agree.
             switch (liEventId)
             {
             case KI_EVENT_CONTROLLER_FIRST:
@@ -863,16 +847,8 @@ namespace BrnGui
                     HandleControllerInput(lpEvent, liEventId);
                 break;
 
-            case KI_EVENT_NETWORK_DISCONNECTED:
-                CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");   // cpp:431
-
-                // Latch the error word the disconnect popup will show (0 when the event
-                // carried no payload) -- GuiCache::SetDoDisconnectPopup, inlined here.
-                mpGuiCache->SetDoDisconnectPopup(lpEvent);
-
-                if ((CgsDev::Message::gxMessageFilterFlags & KU_MESSAGE_FILTER_DEFAULT) != 0)
-                    *CgsDev::Log::gpDebugPrint << "RG :: CSM : SendStateEvent( \"DISCONNECT\" ) 1\n";
-                SendStateEvent("DISCONNECT");
+            case KI_EVENT_GUI_CACHE:
+                UpdateGuiCache(lpEvent, liEventId);
                 break;
 
             case KI_EVENT_ONLINE_LAUNCHING:
@@ -883,90 +859,34 @@ namespace BrnGui
                 HandleLaunchedEvent(lpEvent);
                 break;
 
-            case KI_EVENT_GUI_CACHE:
-                UpdateGuiCache(lpEvent, liEventId);
-                break;
-
-            case KI_EVENT_CAR_SELECT_START:
-                // GuiCarSelectStartEvent: the leading word selects the flow to enter.
-                // External event blob -- its layout is fixed by the producer, so the
-                // leading word is read positionally (X360 lwz r11, 0(r30)).
-                if (*reinterpret_cast<const s32*>(lpEvent) == KI_CAR_SELECT_START_ONLINE)
-                {
-                    if ((CgsDev::Message::gxMessageFilterFlags & KU_MESSAGE_FILTER_DEFAULT) != 0)
-                        *CgsDev::Log::gpDebugPrint << "RG :: CSM : SendStateEvent( \"TO_ON_CARSEL\" )\n";
-                    SendStateEvent("TO_ON_CARSEL");
-                }
-                break;
-
-            case KI_EVENT_CAR_SELECT_EXIT:
-                ExitCarSelection();
-                break;
-
-            case KI_EVENT_CAR_SELECT_ABORT:
-                // GuiCarSelectAbortEvent: a single leading byte (X360 lbz r11, 0(r30));
-                // zero means "accept the current selection".
-                if (*reinterpret_cast<const u8*>(lpEvent) == 0)
-                {
-                    if ((CgsDev::Message::gxMessageFilterFlags & KU_MESSAGE_FILTER_DEFAULT) != 0)
-                        *CgsDev::Log::gpDebugPrint << "RG :: CSM : SendStateEvent( \"ACCEPT\" ) 1\n";
-                    SendStateEvent("ACCEPT");
-                }
-                break;
-
-            case KI_EVENT_PREPARE_FOR_MODE_START:
-            {
-                // GuiEventPrepareForModeStart: the mode type is the first payload word
-                // after the 12-byte GuiEvent<93> header (X360 lwz r11, 0xC(r30)).
-                const GuiPrepareForModeStartView* lpModeEvent =
-                    reinterpret_cast<const GuiPrepareForModeStartView*>(lpEvent);
-                const s32 liGameModeType = lpModeEvent->meGameModeType;
-
-                // NOTE: no mpGuiCache null-check on this path in the X360 build.
-                if ((liGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
-                     liGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME) &&
-                    !mpGuiCache->IsStartingGameDueToPlayerJoin())
-                {
-                    SendStateEvent("ENTER_GAME");
-                }
-                break;
-            }
-
-            case KI_EVENT_OVERLAY_COMPLETE:
-                // Registered but handled as a no-op. I re-dumped maiEventToObserve
-                // @0x82065E80 big-endian: 21 words (the count at 0x82065ED4 is 21), and 189
-                // IS index 15 of that set -- the sibling wG_01 table already lists it as
-                // "overlay complete (189)". The X360 pivots on it at 0x824D7470
-                // (cmpwi r5,0xBD / beq default), which is MSVC's three-way form for a real,
-                // empty case. (414 is the value that is NOT registered.)
-                break;
-
-            case KI_EVENT_TO_CAR_SELECT:
-                SendStateEvent("TO_CSELECT");
-                break;
-
-            case KI_EVENT_NETWORK_LEFT_GAME:
-                HandleLeftGameEvent(lpEvent);
+            case KI_EVENT_CAR_SELECTION:
+                HandleCarInfoResponseEvent(lpEvent, liEventId);
                 break;
 
             case KI_EVENT_PLAYER_INFO_RESPONSE:
             {
                 // GuiPlayerInfoResponse: adopt the car the responding player is on. The
                 // committed id is copied straight into the desired slot (so no
-                // TriggerSetupCar fires for it) and remembered as the drop-in car.
-                const GuiPlayerInfoResponseView* lpResponse =
-                    reinterpret_cast<const GuiPlayerInfoResponseView*>(lpEvent);
+                // TriggerSetupCar fires for it) and remembered as the drop-in car. mCarId at +0x20 is
+                // DWARF's mPlayerInfo.GetCarId() (X360 ld r11, 0x20(r30) at 0x824D7A24).
+                const GuiPlayerInfoResponse* lpPlayerInfo =   // DWARF cpp:350
+                    reinterpret_cast<const GuiPlayerInfoResponse*>(lpEvent);
 
-                mCurrentSetupInfo.mCarId = lpResponse->mCarId;
+                // Store order is ARTIST's (0x824D7A3C 0x290, 0x7A44 0x2B0, 0x7A48/0x7A4C the two-qword copy at 0x2A0).
+                mCurrentSetupInfo.mCarId = lpPlayerInfo->mCarId;
+                miMostRecentDropInId     = lpPlayerInfo->mCarId;
                 mDesiredSetupInfo        = mCurrentSetupInfo;   // id + selectable (X360 two-qword copy)
-                miMostRecentDropInId     = lpResponse->mCarId;
 
                 HandlePlayerInfoResponse(lpEvent, liEventId);
                 break;
             }
 
-            case KI_EVENT_CAR_SELECTION:
-                HandleCarInfoResponseEvent(lpEvent, liEventId);
+            case KI_EVENT_NETWORK_LEFT_GAME:
+                HandleLeftGameEvent(lpEvent);
+                break;
+
+            case KI_EVENT_TO_CAR_SELECT:
+                SendStateEvent("TO_CSELECT");
                 break;
 
             case KI_EVENT_CAR_UNLOCKED_LIVERY:
@@ -989,9 +909,74 @@ namespace BrnGui
                 miMostRecentDropInId  = *reinterpret_cast<const CgsID*>(lpEvent);
                 break;
 
+            case KI_EVENT_CAR_SELECT_START:
+                // GuiCarSelectStartEvent: the leading word selects the flow to enter.
+                // External event blob -- its layout is fixed by the producer, so the
+                // leading word is read positionally (X360 lwz r11, 0(r30)).
+                if (*reinterpret_cast<const s32*>(lpEvent) == KI_CAR_SELECT_START_ONLINE)
+                {
+                    if ((CgsDev::Message::gxMessageFilterFlags & KU_MESSAGE_FILTER_DEFAULT) != 0)
+                        *CgsDev::Log::gpDebugPrint << "RG :: CSM : SendStateEvent( \"TO_ON_CARSEL\" )\n";
+                    SendStateEvent("TO_ON_CARSEL");
+                }
+                break;
+
+            case KI_EVENT_NETWORK_DISCONNECTED:
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 431);   // cpp:431 (ARTIST li r5,0x1af at 0x824D76AC)
+
+                // Latch the error word the disconnect popup will show (0 when the event
+                // carried no payload) -- GuiCache::SetDoDisconnectPopup, inlined here.
+                mpGuiCache->SetDoDisconnectPopup(lpEvent);
+
+                if ((CgsDev::Message::gxMessageFilterFlags & KU_MESSAGE_FILTER_DEFAULT) != 0)
+                    *CgsDev::Log::gpDebugPrint << "RG :: CSM : SendStateEvent( \"DISCONNECT\" ) 1\n";
+                SendStateEvent("DISCONNECT");
+                break;
+
+            case KI_EVENT_CAR_SELECT_EXIT:
+                ExitCarSelection();
+                break;
+
+            case KI_EVENT_CAR_SELECT_ABORT:
+                // GuiCarSelectAbortEvent: a single leading byte (X360 lbz r11, 0(r30));
+                // zero means "accept the current selection".
+                if (*reinterpret_cast<const u8*>(lpEvent) == 0)
+                {
+                    if ((CgsDev::Message::gxMessageFilterFlags & KU_MESSAGE_FILTER_DEFAULT) != 0)
+                        *CgsDev::Log::gpDebugPrint << "RG :: CSM : SendStateEvent( \"ACCEPT\" ) 1\n";
+                    SendStateEvent("ACCEPT");
+                }
+                break;
+
+            case KI_EVENT_PREPARE_FOR_MODE_START:
+            {
+                // GuiEventPrepareForModeStart (BrnGuiEventTypeDefs.h): the queue hands out the raw record,
+                // meGameModeType at +0x0C (X360 lwz r11, 0xC(r30) at 0x824D7758).
+                const GuiEventPrepareForModeStart* lpPrepareModeStart =   // DWARF cpp:460
+                    reinterpret_cast<const GuiEventPrepareForModeStart*>(lpEvent);
+
+                // NOTE: no mpGuiCache null-check on this path in the X360 build. ARTIST 0x824D7758..0x824D777C
+                // materialises the mode test as a bool (cmpwi 0xf / 0x10 -> li 1 -> clrlwi): the header inline
+                // GameStateModuleIO::IsOnlineFreeBurnLobby (BrnGameStateSharedIO.h).
+                if (BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(lpPrepareModeStart->meGameModeType) &&
+                    !mpGuiCache->IsStartingGameDueToPlayerJoin())
+                {
+                    SendStateEvent("ENTER_GAME");
+                }
+                break;
+            }
+
+            case KI_EVENT_OVERLAY_COMPLETE:
+                // 189 is index 15 of maiEventToObserve (@0x82065E80, 21 words). The X360 pivots on it at
+                // 0x824D7470 (cmpwi r5,0xBD): the DWARF member call below inlines to nothing.
+                HandleOverlayComplete(reinterpret_cast<const GuiOverlayCompleteEvent*>(lpEvent));
+                break;
+
             default:
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         mpInGuiEventQueue->Clear();

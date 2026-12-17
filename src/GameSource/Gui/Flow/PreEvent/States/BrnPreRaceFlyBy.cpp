@@ -856,30 +856,22 @@ namespace BrnGui
     void PreRaceFlyByState::HandleIncomingEvents()
     {
 
+        // DWARF cpp:798..:800: three plain function-level locals.
         const CgsModule::Event* lpEvent;
-        s32 liSize;
+        s32 liEventSize;
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
-        for (s32 liEventType = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventType = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        while (lpEvent != 0)
         {
             // A handler that ran a state event has already left the flow; stop dispatching
             // and let the Clear below drop whatever is still queued.
             if (meCurrentState == E_PRERACE_INVALID)
                 break;
 
-            switch (liEventType)
+            // Arms in the console's layout order (ARTIST 0x824D6808 messages, 0x684C trigger, 0x6858 abort,
+            // 0x6870 end, 0x68F4 apt trigger, default 0x6904, shared RecvEvent tail 0x691C).
+            switch (liEventId)
             {
-                case KI_EVENT_CONTROLLER_INPUT_PRESSED:
-                case KI_EVENT_GUI_CACHE:
-                case KI_EVENT_SHOW_HIDE_SAT_NAV:
-                    // Observed only so the map component below sees them.
-                    break;
-
-                case KI_EVENT_APT_TRIGGER:
-                    HandleAptEvents(reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent));
-                    break;
-
                 case KI_EVENT_PRERACE_MESSAGES:
                 {
                     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 819);   // cpp:819
@@ -899,7 +891,7 @@ namespace BrnGui
                     // HandlePreRaceTriggerEvent (DWARF cpp:984) is INLINED here: the X360
                     // emits only its null-payload assert at this arm and then falls to the
                     // shared RecvEvent tail, so the assert is the whole surviving effect.
-                    CGS_ASSERT(lpEvent != 0, "lpPreRaceTrigger");   // cpp:984
+                    CGS_ASSERT_AT(lpEvent != 0, "lpPreRaceTrigger", CGS_ARTIST_FILE, 984);   // cpp:984 (ARTIST li r5,0x3d8 at 0x824D6864)
                     break;
 
                 case KI_EVENT_FLYBY_ABORT:
@@ -926,12 +918,22 @@ namespace BrnGui
                         // Fade the sat-nav out over half a second, on both the view and
                         // the internal-state channels (the X360 posts the same record to
                         // 41 and then 42).
-                        GuiEventShowHideSatNav lSatNavEvent;
-                        lSatNavEvent.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN,
+                        GuiEventShowHideSatNav lShowHideSatNav;
+                        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN,
                                                /*lbShow*/ false, /*lfFadeTime*/ 0.5f);
-                        mpStateInterface->OutputViewState<GuiEventShowHideSatNav>(lSatNavEvent);
-                        mpStateInterface->OutputInternalState<GuiEventShowHideSatNav>(lSatNavEvent);
+                        mpStateInterface->OutputViewState<GuiEventShowHideSatNav>(lShowHideSatNav);
+                        mpStateInterface->OutputInternalState<GuiEventShowHideSatNav>(lShowHideSatNav);
                     }
+                    break;
+
+                case KI_EVENT_APT_TRIGGER:
+                    HandleAptEvents(reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent));
+                    break;
+
+                case KI_EVENT_CONTROLLER_INPUT_PRESSED:
+                case KI_EVENT_GUI_CACHE:
+                case KI_EVENT_SHOW_HIDE_SAT_NAV:
+                    // Observed only so the map component below sees them.
                     break;
 
                 default:
@@ -941,7 +943,9 @@ namespace BrnGui
                     break;
             }
 
-            mMainMapComponent.RecvEvent(lpEvent, liEventType);
+            mMainMapComponent.RecvEvent(lpEvent, liEventId);
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         mpInGuiEventQueue->Clear();

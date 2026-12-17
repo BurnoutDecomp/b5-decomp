@@ -137,13 +137,6 @@ namespace BrnGui
         };
 
 
-        void PostOverlayRequest(CgsGui::StateInterface* lpInterface, const char* lpcOverlayId)
-        {
-            GuiOverlayRequest lWire;
-            lWire.Construct(lpcOverlayId);
-            lpInterface->OutputGuiEvent(lWire);
-        }
-
         // The OutputGuiEvent<BrnGui::GuiEventNetworkSplashEvent> wire record
         // (@0x82493880): { 4, 269, 12, state }, channel 40, 16 bytes.
         struct GuiNetworkSplashWire16 : public CgsGui::GuiEvent<269>
@@ -705,43 +698,46 @@ namespace BrnGui
     void InGame::Update()
     {
 
+        // DWARF cpp:223..:225: three plain function-level locals shared by both drains.
         const CgsModule::Event* lpEvent;
-        s32 liSize;
+        s32 liEventSize;
+        s32 liEventId;
 
         // ---- pass 1: latch the GuiCache pointer (only while unset) and surface a
         //      pending lobby-disconnect overlay off the freshly-arrived cache ----------
+        liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);   // ARTIST 0x824E0EF0: before the cache test
         if (mpGuiCache == 0)
         {
-            for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-                 lpEvent != 0;
-                 liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+            while (lpEvent != 0)
             {
-                if (liEventId != KI_EVENT_GUI_CACHE)
-                    continue;
-
-                const GuiEventCache* lpCacheEvent =
-                    reinterpret_cast<const GuiEventCache*>(lpEvent);
-                // The X360 streams "Invalid gui cached" into the assert buffer (cpp:239).
-                CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid gui cached", CGS_ARTIST_FILE, 239);
-                mpGuiCache = lpCacheEvent->mpCachePointer;
-
-                const s32 liDisconnectError = mpGuiCache->GetDoDisconnectPopupError();   // lwz +0x4B40
-                if (liDisconnectError != 0)
+                if (liEventId == KI_EVENT_GUI_CACHE)
                 {
-                    PostOverlayRequest(mpStateInterface,
-                                       liDisconnectError == KI_SERVER_ERROR_LOBBY_DISCONNECT_D
-                                           ? "CNLobbyDiscD" : "CNLobbyDisc");
-                    mpGuiCache->SetDoDisconnectPopup(0);                                 // stw 0, +0x4B40
+                    const GuiEventCache* lpCacheEvent =
+                        reinterpret_cast<const GuiEventCache*>(lpEvent);
+                    // The X360 streams "Invalid gui cached" into the assert buffer (cpp:239).
+                    CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid gui cached", CGS_ARTIST_FILE, 239);
+                    mpGuiCache = lpCacheEvent->mpCachePointer;
+
+                    const s32 liDisconnectError = mpGuiCache->GetDoDisconnectPopupError();   // lwz +0x4B40
+                    if (liDisconnectError != 0)
+                    {
+                        GuiOverlayRequest lDisconnnectOverlayRequest;   // DWARF cpp:245
+                        lDisconnnectOverlayRequest.Construct(liDisconnectError == KI_SERVER_ERROR_LOBBY_DISCONNECT_D
+                                                                 ? "CNLobbyDiscD" : "CNLobbyDisc");
+                        mpStateInterface->OutputGuiEvent(lDisconnnectOverlayRequest);
+                        mpGuiCache->SetDoDisconnectPopup(0);                                 // stw 0, +0x4B40
+                    }
                 }
+
+                liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
             }
         }
 
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 275);   // cpp:275
 
         // ---- pass 2: the full dispatch ---------------------------------------------
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
@@ -770,19 +766,8 @@ namespace BrnGui
                 }
                 break;
 
-            case 44:   // network in-game failed (the DWARF HandleInGameFailedEvent body,
-                       // inlined here by the X360 build)
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 378);   // cpp:568
-                if (mpGuiCache->IsOnline())
-                    PostOverlayRequest(mpStateInterface, "OnLostConn");
-                break;
-
-            case 50:   // invite join go-ahead
-                if (mpGuiCache->IsPerformInviteReceived())
-                {
-                    mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
-                    SendStateEvent("ENTER_GAME");
-                }
+            case 136:
+                SendStateEvent("START_LOAD");
                 break;
 
             case 75:
@@ -803,6 +788,13 @@ namespace BrnGui
                                                                    : "TO_CSELECT");
                 break;
 
+            case 134:  // loading-screen handshake -> command 135
+            {
+                GuiEventStreamingComplete lEvent;   // DWARF cpp: GuiEvent<133> lEvent (PS3 id)
+                mpStateInterface->OutputGuiEvent(lEvent);
+            }
+                break;
+
             case 93:   // game-mode update (the mode word rides @+12)
             {
                 const s32 liGameModeType =
@@ -816,35 +808,47 @@ namespace BrnGui
                 break;
             }
 
-            case 132:  // invite complete (payload word 0 == lift the network suspension)
-                CGS_ASSERT_AT(lpEvent != 0, "lpInviteCompleteEvent", CGS_ARTIST_FILE, 587);   // cpp:587
-                if (*reinterpret_cast<const u32*>(lpEvent) == 0)
-                {
-                    CgsGui::GuiEventNetworkSuspension lSuspension;
-                    lSuspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-                    mpStateInterface->OutputGuiEvent(lSuspension);
-                }
+            case KI_EVENT_OVERLAY_COMPLETE:
+                HandleOverlayComplete(reinterpret_cast<const GuiOverlayCompleteEvent*>(lpEvent));
                 break;
 
             case 133:  // invite failed (payload word 1 == the target game is smaller)
                 CGS_ASSERT_AT(lpEvent != 0, "lpInviteFailedEvent", CGS_ARTIST_FILE, 534);     // cpp:534
                 if (*reinterpret_cast<const u32*>(lpEvent) == 1)
-                    PostOverlayRequest(mpStateInterface, "GMInvSmGame");
+                {
+                    GuiOverlayRequest lInviteFailedOverlayRequest;   // DWARF cpp:530
+                    lInviteFailedOverlayRequest.Construct("GMInvSmGame");
+                    mpStateInterface->OutputGuiEvent(lInviteFailedOverlayRequest);
+                }
                 break;
 
-            case 134:  // loading-screen handshake -> command 135
-            {
-                GuiEventStreamingComplete lEvent;   // DWARF cpp: GuiEvent<133> lEvent (PS3 id)
-                mpStateInterface->OutputGuiEvent(lEvent);
-            }
+            case 50:   // invite join go-ahead
+                if (mpGuiCache->IsPerformInviteReceived())
+                {
+                    mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
+                    SendStateEvent("ENTER_GAME");
+                }
                 break;
 
-            case 136:
-                SendStateEvent("START_LOAD");
+            case 44:   // network in-game failed (the DWARF HandleInGameFailedEvent body,
+                       // inlined here by the X360 build)
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 378);   // cpp:568
+                if (mpGuiCache->IsOnline())
+                {
+                    GuiOverlayRequest lLostConnectionOverlayReq;   // DWARF cpp:573
+                    lLostConnectionOverlayReq.Construct("OnLostConn");
+                    mpStateInterface->OutputGuiEvent(lLostConnectionOverlayReq);
+                }
                 break;
 
-            case KI_EVENT_OVERLAY_COMPLETE:
-                HandleOverlayComplete(reinterpret_cast<const GuiOverlayCompleteEvent*>(lpEvent));
+            case 132:  // invite complete (payload word 0 == lift the network suspension)
+                CGS_ASSERT_AT(lpEvent != 0, "lpInviteCompleteEvent", CGS_ARTIST_FILE, 587);   // cpp:587
+                if (*reinterpret_cast<const u32*>(lpEvent) == 0)
+                {
+                    CgsGui::GuiEventNetworkSuspension lSuspensionEvent;   // DWARF cpp:592
+                    lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+                    mpStateInterface->OutputGuiEvent(lSuspensionEvent);
+                }
                 break;
 
             case 228:  // open-main-map request (state event first on the X360, then the
@@ -855,6 +859,25 @@ namespace BrnGui
 
             case 229:
                 SendStateEvent("TO_CSELECT");
+                break;
+
+            case 291:  // offline event finished
+            {
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 461);                        // cpp:461
+                CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 444);   // cpp:462
+                mpGuiCache->GetGuiTracker()->ClearTracker();
+                const s32 liGameModeType = mpGuiCache->GetGameMode();
+                const bool lbShowtime =
+                    liGameModeType == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME ||
+                    liGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME;
+                SendStateEvent(lbShowtime ? "TO_ST_POST" : "TO_OFF_POST");
+
+                break;
+            }
+
+            case 288:  // back to the title flow
+                ShutDownHudComponents();
+                SendStateEvent("TO_INTRO");
                 break;
 
             case KI_EVENT_NETWORK_SPLASH:
@@ -873,30 +896,30 @@ namespace BrnGui
                 HandleInstantFreeburnSearchFail();
                 break;
 
-            case 288:  // back to the title flow
-                ShutDownHudComponents();
-                SendStateEvent("TO_INTRO");
-                break;
-
-            case 291:  // offline event finished
-            {
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 461);                        // cpp:461
-                CGS_ASSERT_AT(mpGuiCache->GetGuiTracker() != 0, "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 444);   // cpp:462
-                mpGuiCache->GetGuiTracker()->ClearTracker();
-                const s32 liGameModeType = mpGuiCache->GetGameMode();
-                const bool lbShowtime =
-                    liGameModeType == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME ||
-                    liGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME;
-                SendStateEvent(lbShowtime ? "TO_ST_POST" : "TO_OFF_POST");
-
-                break;
-            }
-
             case 309:  // arm the completion-sequence countdown (payload bytes {1, 0})
                 if (reinterpret_cast<const u8*>(lpEvent)[0] == 1 &&
                     reinterpret_cast<const u8*>(lpEvent)[1] == 0)
                 {
                     mfTimeUntilCompletionSeq = KF_TIME_UNTIL_COMPLETION_SEQUENCE;
+                }
+                break;
+
+            case 516:  // UI-visible update: the guide is up while the UI is NOT visible
+                CGS_ASSERT_AT(lpEvent != 0, "lpUiVisibleEvent != NULL", CGS_ARTIST_FILE, 315);   // cpp:315
+                mbIsGuideVisible = (*reinterpret_cast<const u32*>(lpEvent) == 0);
+                break;
+
+            case 511:
+                SendStateEvent("TO_VIDEO");
+                break;
+
+            case 322:  // entering-online state (payload byte @+9 == proceed)
+                // The X360 streams the message through StrStream (cpp:418); plain form kept.
+                CGS_ASSERT_STREAM_AT(mpGuiCache != 0, "INVALID MPGUICACHE IN INGAME::UPDATE", CGS_ARTIST_FILE, 418);
+                if (mpGuiCache->IsOnline() &&
+                    reinterpret_cast<const u8*>(lpEvent)[9] != 0)
+                {
+                    SendStateEvent("TO_GAME_ROOM");
                 }
                 break;
 
@@ -913,20 +936,6 @@ namespace BrnGui
                 break;
             }
 
-            case 322:  // entering-online state (payload byte @+9 == proceed)
-                // The X360 streams the message through StrStream (cpp:418); plain form kept.
-                CGS_ASSERT_STREAM_AT(mpGuiCache != 0, "INVALID MPGUICACHE IN INGAME::UPDATE", CGS_ARTIST_FILE, 418);
-                if (mpGuiCache->IsOnline() &&
-                    reinterpret_cast<const u8*>(lpEvent)[9] != 0)
-                {
-                    SendStateEvent("TO_GAME_ROOM");
-                }
-                break;
-
-            case 350:  // the profile object arrives by pointer
-                mpProfile = reinterpret_cast<const GuiEventProgressionProfileData*>(lpEvent)->mpProfile;
-                break;
-
             case 373:  // rival event finished
                 ShutDownHudComponents();
                 mpGuiCache->GetGuiTracker()->ClearTracker();
@@ -937,19 +946,16 @@ namespace BrnGui
                 mfTimeUntilTrophyCarUnlockSeq = KF_TIME_UNTIL_TROPHY_CAR_UNLOCK_SEQUENCE;
                 break;
 
-            case 511:
-                SendStateEvent("TO_VIDEO");
-                break;
-
-            case 516:  // UI-visible update: the guide is up while the UI is NOT visible
-                CGS_ASSERT_AT(lpEvent != 0, "lpUiVisibleEvent != NULL", CGS_ARTIST_FILE, 315);   // cpp:315
-                mbIsGuideVisible = (*reinterpret_cast<const u32*>(lpEvent) == 0);
+            case 350:  // the profile object arrives by pointer
+                mpProfile = reinterpret_cast<const GuiEventProgressionProfileData*>(lpEvent)->mpProfile;
                 break;
 
             default:
                 CGS_FAIL_AT("Unexpected event in InGame::Update", CGS_ARTIST_FILE, 624);   // cpp:624
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         // ---- the sequence countdowns (trophy unlock outranks completion; both only

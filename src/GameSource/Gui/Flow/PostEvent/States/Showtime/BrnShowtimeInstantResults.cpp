@@ -823,9 +823,11 @@ namespace BrnGui
 
                     // Seed the crash-extension clock from the session's live crash count, so
                     // the first TickSubstateAndEndIfDone only extends on a NEW crash.
-                    // The store order is ARTIST's (0x824D5CFC.. stw 0xb50 then 0xb4c; the PS3 body the same).
-                    miCrashExtensionsRemaining = KI_NUM_CRASH_EXTENSIONS_ALLOWED;
+                    // The cache read comes first in source: both builds load it before the +0xB50 store (ARTIST
+                    // lwzx 0x824D5CFC ahead of stw 0x824D5D00; PS3 0x502154 the same), which an int store to
+                    // miCrashExtensionsRemaining ahead of it would forbid.
                     miLastCrashedCars          = mpGuiCache->GetShowTimeCarsCrashed();
+                    miCrashExtensionsRemaining = KI_NUM_CRASH_EXTENSIONS_ALLOWED;
                 }
                 break;
             }
@@ -835,12 +837,9 @@ namespace BrnGui
                     reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent));
                 break;
 
-            case 6:   // CgsGui::GuiEventControllerInputPressed: observed, no handler. ARTIST's jump table
-                      // (0x824D5B70 `addi r11,r3,-6 ; cmplwi 0x3a`) spans ids 6..64, so the source holds a label for 6.
-                // STUCK: ARTIST emits a jump table over 6..64 only when label 6 has a body that later folds to the
-                // loop step (toy compiles, msgs/gui-r58-toy9/10.py: an empty `break` merges with the default and
-                // the dense group becomes a compare chain, 1,168 B against ARTIST's 1,420 B). The body is not
-                // recoverable from DWARF's call list or the PS3 build, so none is invented here.
+            case 6:   // CgsGui::GuiEventControllerInputPressed. ARTIST's jump table (0x824D5B70 `addi r11,r3,-6 ;
+                      // cmplwi 0x3a`) spans ids 6..64: label 6 calls the DWARF member, which inlines to nothing.
+                HandleControllerInput(static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent));
                 break;
 
             case KI_EVENT_STOP_MODE:
@@ -972,6 +971,14 @@ namespace BrnGui
 
         if (std::strcmp(mFinishedText.GetName(), lpEvent->mpacComponentName) == 0)
             mFinishedText.RefreshText();
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // HandleControllerInput  (DWARF h:288, cpp:507)
+    // Empty in the PS3 build (0x4C29D0); no X360 export (inlined into HandleIncomingEvents).
+    // ---------------------------------------------------------------------------------------
+    void ShowtimeInstantResultsState::HandleControllerInput(const CgsGui::GuiEventControllerInputPressed* lpEvent)
+    {
     }
 
     // =======================================================================================

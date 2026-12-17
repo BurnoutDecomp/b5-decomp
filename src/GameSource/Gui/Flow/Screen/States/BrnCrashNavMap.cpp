@@ -2954,15 +2954,23 @@ namespace BrnGui
 
 
 
+        // DWARF cpp:279..:281: three plain function-level locals (lpEvent, liEventSize, liEventId).
         const CgsModule::Event* lpEvent;
         s32 liEventSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
-            // [DIAG] NOT IN THE X360 BINARY -- [cnav-diag] the input events the map screen drains.
+            // Arms in the console's layout order (ARTIST axis 0x824DD884, pressed 0x8A0, released 0x8BC, cache 0x8D8,
+            // update-satnav 0x990, batch response 0x9C0, road rule 0xA14, challenged 0xA24).
             switch (liEventId)
             {
+            case KI_EVENT_CONTROLLER_AXIS:
+                // The cursor cannot move before the cache has arrived (MoveCursor
+                // dereferences it), so the X360 gates the call on mpGuiCache.
+                if (mpGuiCache != 0)
+                    MoveCursor(lpEvent);
+                break;
+
             case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 // vtable +0x24 -- the derived screens' input maps.
                 HandleCrashNavInputPressed(lpEvent);
@@ -2971,13 +2979,6 @@ namespace BrnGui
             case KI_EVENT_CONTROLLER_INPUT_RELEASED:
                 // vtable +0x28.
                 HandleCrashNavInputReleased(lpEvent);
-                break;
-
-            case KI_EVENT_CONTROLLER_AXIS:
-                // The cursor cannot move before the cache has arrived (MoveCursor
-                // dereferences it), so the X360 gates the call on mpGuiCache.
-                if (mpGuiCache != 0)
-                    MoveCursor(lpEvent);
                 break;
 
             case KI_EVENT_GUI_CACHE:
@@ -3021,6 +3022,17 @@ namespace BrnGui
                 }
                 break;
 
+            case KI_EVENT_ROAD_RULE_BATCH_DATA_RESPONSE:
+                CGS_ASSERT_AT(lpEvent != 0, "lpRoadRules", CGS_ARTIST_FILE, 362);            // cpp:362 (non-fatal)
+                CGS_ASSERT_AT(mpIconManager != 0, "mpIconManager", CGS_ARTIST_FILE, 363);    // cpp:363 (non-fatal)
+                mpIconManager->SetRoadRuleBatchData(
+                    reinterpret_cast<const GuiEventRoadRuleBatchDataResponse*>(lpEvent));
+                break;
+
+            case KI_EVENT_ROAD_RULE_DATA:
+                UpdateRoadRule(lpEvent);
+                break;
+
             case KI_EVENT_CHALLENGED_EVENT_DATA_RESPONSE:
                 {
                     CGS_ASSERT_AT(lpEvent != 0, "lpEventData", CGS_ARTIST_FILE, 375);   // cpp:375 (non-fatal)
@@ -3045,17 +3057,6 @@ namespace BrnGui
                 }
                 break;
 
-            case KI_EVENT_ROAD_RULE_DATA:
-                UpdateRoadRule(lpEvent);
-                break;
-
-            case KI_EVENT_ROAD_RULE_BATCH_DATA_RESPONSE:
-                CGS_ASSERT_AT(lpEvent != 0, "lpRoadRules", CGS_ARTIST_FILE, 362);            // cpp:362 (non-fatal)
-                CGS_ASSERT_AT(mpIconManager != 0, "mpIconManager", CGS_ARTIST_FILE, 363);    // cpp:363 (non-fatal)
-                mpIconManager->SetRoadRuleBatchData(
-                    reinterpret_cast<const GuiEventRoadRuleBatchDataResponse*>(lpEvent));
-                break;
-
             default:
                 break;
             }
@@ -3065,6 +3066,8 @@ namespace BrnGui
             mMainMapComponent.RecvEvent(lpEvent, liEventId);
             if (mCrashNavPanel.RecEvent(lpEvent, liEventId, liEventSize))
                 SetFilterFromPanel();
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         // `lbz r11, 0x44(r31)` / `cmplwi cr6, r11, 1` -- an explicit compare against 1,

@@ -144,13 +144,9 @@ namespace BrnGui
         // header. Same finding, same shape, as the offline sibling.
         void HandleAptTriggers(const CgsGui::GuiEventAptTriggerPayload* lpEvent);
 
-        // ---- ⛔ NOT RECONSTRUCTED YET. Declared so the HandleIncomingEvents dispatch above
-        //      can be written faithfully. HandleControllerInput has NO X360 export of its own
-        //      in this class (the DWARF declares it at cpp:507 but the ARTIST build inlined or
-        //      dropped it and no arm of HandleIncomingEvents reaches it), so there is nothing
-        //      to transcribe and nothing calls it. Left undeclared rather than stubbed --
-        //      declaring a method whose definition does not exist is what the ledger's
-        //      "reviewed" default has cost five separate waves.
+        // DWARF h:288 (cpp:507). Empty in the PS3 build (0x4C29D0); no X360 export: HandleIncomingEvents'
+        // case 6 calls it and it inlines to nothing (ARTIST keeps label 6 in the 6..64 jump table).
+        void HandleControllerInput(const CgsGui::GuiEventControllerInputPressed* lpEvent);
 
         static CgsGui::sResourceTuple       maResourcesToLoad[];  // @0x82F26BB8 (.rdata)
         static u32                          muNumResourcesToLoad; // @0x82F26BD0 (.rdata) == 3

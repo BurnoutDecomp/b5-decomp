@@ -48,6 +48,7 @@ namespace BrnResource { struct VehicleList; class WheelList; }
 namespace BrnGui
 {
     class GuiCache;
+    struct GuiOverlayCompleteEvent;   // GameSource/Gui/BrnGuiEventTypeDefs.h (HandleOverlayComplete's DWARF parameter)
 
     // BrnCarSelectMain.h:47 (DWARF). The selected-car descriptor the state tracks: a car id
     // plus whether that car is currently selectable. Copied wholesale (mCurrent<=mDesired) when
@@ -160,6 +161,9 @@ namespace BrnGui
         // @ 0x824C8EF0 -- event 58 (launched): on failure, "CNOnlLchFail" overlay carrying
         // KPC_LAUNCH_FAILED_STRINGIDS[result] as message param 2.
         void HandleLaunchedEvent(const CgsModule::Event* lpLaunchedEvent);
+        // DWARF h:280 (cpp:653). Empty in the PS3 build (0x4C2DB4); no X360 export: ProcesssIncomingEvents'
+        // case 189 calls it and it inlines to nothing (ARTIST keeps the cmpwi r5,0xBD split at 0x824D7470).
+        void HandleOverlayComplete(const GuiOverlayCompleteEvent* lpOverlayCompleteEvent);
         // DWARF h:292/h:296 -- the two 0-arg resource getters GetResourcesToLoadForCarSelect
         // forwards to (X360 slots +0x24/+0x60). No base bodies in the X360 image (derived
         // states own the real lists).

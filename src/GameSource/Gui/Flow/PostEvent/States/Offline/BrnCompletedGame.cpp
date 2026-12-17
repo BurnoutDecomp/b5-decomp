@@ -875,12 +875,11 @@ void CompletedGame::UpdateOneHundredPercentPartTwoPresentation()
 void CompletedGame::HandleIncomingEvents()
 {
 
+    // DWARF function-level locals (lpEvent, liEventSize, liEventId): a plain while loop, not a for header.
     const CgsModule::Event* lpEvent;
     s32 liEventSize;
-
-    for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-         lpEvent != 0;
-         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+    s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+    while (lpEvent != 0)
     {
         switch (liEventId)
         {
@@ -964,6 +963,8 @@ void CompletedGame::HandleIncomingEvents()
                 CGS_ARTIST_FILE, 1104);
             break;
         }
+
+        liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
 }
 

@@ -1594,12 +1594,11 @@ namespace BrnGui
     void InstantResultsState::HandleIncomingEvents()
     {
 
+        // DWARF function-level locals (lpEvent, liEventSize, liEventId): a plain while loop, not a for header.
         const CgsModule::Event* lpEvent;
         s32 liEventSize;
-
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             // The X360 re-reads meCurrentState at the top of every iteration and stops
             // dispatching once the state has been invalidated (OnLeave ran).
@@ -1750,6 +1749,8 @@ namespace BrnGui
             default:
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
 
