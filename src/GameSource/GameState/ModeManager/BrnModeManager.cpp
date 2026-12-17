@@ -4996,11 +4996,6 @@ void ModeManager::StartGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
     const CgsSystem::EFrameRateManagerType leFrameRateType = mpCurrentGameMode->GetFrameRateType();
     lpOutputBuffer->GetFrameRateTypeRequestInterface()->RequestFrameRateTypeChange(leFrameRateType);
 
-    // this+0x6A90 == mScoringSystem + 0x5CE0. PINNED, not guessed: BrnScoringSystem_Lookup.cpp:532
-    // already annotates the identical store as `SetCheckPointDistancesToFinishReady(false)
-    // // ASM stb r30,0x5CE0`.
-    mScoringSystem.SetCheckPointDistancesToFinishReady(false);
-
     // The three stores below follow the PS3 line table's statement order (BrnModeManager.cpp:951
     // mRaceId, :952 the transmitted flag, :954 the time limit, then :957 SetupGameMode).
     // mRaceId: console +32816 (0x8030), source StartGameModeParams+712 (8-byte CgsID):
@@ -5016,6 +5011,13 @@ void ModeManager::StartGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
     // `lfs f0, var_844(sp)` == the local GameModeParams + 0x6C. The mode's Start() has just
     // filled it in; the burning-route medal times sit at the three words below it (+96/+100/+104).
     mfModeTimeLimit = lGameModeParams.mfModeTimeLimit;            // `stfsx f0, r31, 0x8024`
+
+    // this+0x6A90 == mScoringSystem + 0x5CE0. PINNED, not guessed: BrnScoringSystem_Lookup.cpp:532
+    // already annotates the identical store as `SetCheckPointDistancesToFinishReady(false)
+    // // ASM stb r30,0x5CE0`. The PS3 line table puts it after :954 and before :957 (SetupGameMode):
+    // the header-inline ScoringSystem store (BrnScoringSystem.h:1458, 0x230280 `stb r23, 0x3608(r30)`)
+    // follows the :951 / :952 / :954 stores; ARTIST then loads mRaceId / the time limit before this store.
+    mScoringSystem.SetCheckPointDistancesToFinishReady(false);
 
     SetupGameMode(lpOutputBuffer, &lGameModeParams, lpStartGameModeParams);
 

@@ -188,7 +188,7 @@ namespace BrnGameState
         {
             if (mStuntTypeInfo[liIndex].mbActive)
             {
-                luCurrentStuntTypes |= (1u << liIndex);
+                luCurrentStuntTypes |= (1 << liIndex);
             }
         }
         return luCurrentStuntTypes;

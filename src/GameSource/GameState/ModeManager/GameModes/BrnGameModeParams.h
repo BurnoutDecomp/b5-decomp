@@ -575,4 +575,95 @@ private:
     f32                                         mfProgressionRankAsRatio;     // :325  [206] +824
     const BrnResource::VehicleListEntry*        mpPlayerCarVehicleListEntry;  // :327  [207] +828  (NOT reset by Construct)
 };
+
+// -----------------------------------------------------------------------------
+// GameModeParams::Construct (X360 0x8231C370): reset every field to its "no event" default.
+// DWARF homes the definition here, after both classes (BrnGameModeParams.h:1018..1073, local
+// `int32_t liIndex`); PS3 inlines it into every mode Start. ARTIST keeps one out-of-line copy and
+// every caller holds lpGameModeParams in a non-volatile register across the call (0x8232222C
+// CrashMode::Start, 0x823222A4 OnlineShowtimeMode::Start, 0x82322364 OnlineFreeBurnLobbyMode::Start:
+// `mr r31, r5 ... ld r10, 0x860(r31)`), i.e. the callers were compiled against an inline body.
+//
+// The X360 body is a single flat initialiser (the compiler interleaved the writes and hoisted the
+// array-count loop). The loop bound 8 is BrnWorld::KI_MAX_ACTIVE_RACE_CARS (0x8231C418..0x8231C444
+// runs 8 iterations); the BrnWorld header is not pulled in for a single bound.
+// -----------------------------------------------------------------------------
+inline void GameModeParams::Construct(GameStateModuleIO::EGameModeType leGameModeType)
+{
+    // The statements follow the order ARTIST 0x8231C370 emits the stores in (the float and integer
+    // store streams are each in this order there). DWARF homes the member in the header
+    // (BrnGameModeParams.h:1018, local `int32_t liIndex`); its call list is SetInvalid, then the three
+    // arrays' Construct in the order CheckpointData, StartLocation, OpponentData. STILL 60.7: the XDK
+    // places the 1.0f / 0.0f constant loads and a few stores differently (ARTIST loads 1.0f first).
+    meGameModeType = leGameModeType;                            // 0x148
+
+    meStartMechanism                  = E_GAMEMODESTARTMECHANISM_DEFAULT;   // 0x3C
+    // 0x8231C3A4: modes without start lights must carry the invalid sentinel.
+    // PrepareForModeAction copies this word and MainDirector tests it before lookup.
+    mTrafficLightTriggerId.SetInvalid();                        // 0x40 (-1)
+
+    // ARTIST's medal/time run is +0x60/+0x64/+0x68/+0x6C. UpdateCurrentMode
+    // 0x823512AC..0x823512B8 passes the three medal fields to SetMedalModeTimer;
+    // StuntAttackMode::Start 0x82332288 writes the time limit at +0x6C.
+    mfNeedForBronze                   = 0.0f;                   // 0x60
+    mfNeedForSilver                   = 0.0f;                   // 0x64
+    muFlags                           = 0;                      // 0x860 (u64, `std`)
+    mfNeedForGold                     = 0.0f;                   // 0x68
+    mbIsOnline                        = false;                  // 0x94
+    mfModeTimeLimit                   = 0.0f;                   // 0x6C
+    mbInfiniteBoost                   = false;                  // 0x13C
+    mfProgressionRankAsRatio          = 0.0f;                   // 0x04
+    mSpecialEventCarId                = 0;                      // 0x28 (`std`)
+    mfTrafficDensityScale             = 1.0f;                   // 0x30
+    miNumRivals                       = 0;                      // 0x00
+    mfLargeVehicleProbability         = 1.0f;                   // 0x34
+    miNumNetworkPlayers               = 0;                      // 0x01
+    mfTrafficSpeedScale               = 1.0f;                   // 0x38
+    // 0x8231C3E8..0x8231C3F0: all three words are -1, not zero.
+    miRoadRageThreshold               = -1;                     // 0x4C
+    miPursuitRivalTotalDamage         = -1;                     // 0x50
+    mePursuedCarGlobalIndex           = static_cast<EGlobalRaceCarIndex_Stub>(-1);  // 0x54
+
+    // The console's trailing zero cluster writes the AI-config words too (stunt lane 2026-09-06:
+    // they were missing from this clear and carried whatever the caller's stack held, which fed
+    // AIModule::OnModeStart a junction id as the route-finding style). The console never writes
+    // 0x850 (mfOnlineModeTimeLimit stays unset here -- deliberate; do not add a store for it).
+    meAISpeedSelectionMethod          = E_AISPEEDSEL_STUB;          // 0x848 == 0
+    meDefaultPlayerRouteFindingStyle  = E_ROUTEFINDINGSTYLE_STUB;   // 0x840 == 0 (FREE_ROAM)
+    meDefaultAIRouteFindingStyle      = E_ROUTEFINDINGSTYLE_STUB;   // 0x844 == 0 (FREE_ROAM)
+    miAIAggressiveCarCount            = 0;                          // 0x84C
+
+    // The three embedded fixed-size arrays flip off the KI_UNCONSTRUCTED(-1) sentinel: the X360
+    // stores 0 to each count word (maCheckpointDataArray @ +0x520, maStartLocations @ +0x250,
+    // maOpponentData @ +0x838, the last one the run-6 crash: the params block is a stack local,
+    // BrnModeManager_Start.cpp:226, so an unconstructed count let SetupOpponentData append past
+    // the 7-slot array).
+    maCheckpointDataArray.Construct();                          // count @ +0x520
+    meAStarDistanceFunction           = E_ASTARDIST_STUB;       // 0x854 == 0
+    maStartLocations.Construct();                               // count @ +0x250
+    maOpponentData.Construct();                                 // count @ +0x838
+
+    // ARTIST does not write the junction IDs here. The DecFIGS-only online
+    // freeburn deformation member also has no attested ARTIST initializer store.
+    muNumberOfCheckpointsInEvent = 0;                           // 0x144
+
+    // Per-slot reset, hoisted by the X360 into one 8-iteration loop (@ 0x8231C418..0x8231C444):
+    //   std  0  -> maModelIds[i]               (8-byte CgsID)
+    //   sth  0  -> mau16CarColourIndex[i] / mau16CarPaintFinishIndex[i]
+    //   -1.0f   -> mafOnlineDeformationAmount[i] (the +0xD8 run)
+    //   stw  0  -> maePlayerTeam[i]
+    //   stw -1  -> maNetworkPlayerID[i]
+    for (s32 liIndex = 0; liIndex < 8; ++liIndex)
+    {
+        maNetworkPlayerID[liIndex]           = -1;
+        mau16CarColourIndex[liIndex]         = 0;
+        mau16CarPaintFinishIndex[liIndex]    = 0;
+        mafOnlineDeformationAmount[liIndex]  = -1.0f;
+        maePlayerTeam[liIndex]               = E_PLAYERTEAM_STUB;     // 0
+        maModelIds[liIndex]                  = 0;
+    }
+
+    // The player wreck count lands last (0x8231C448, after the loop).
+    miPlayerWreckCount                = 0;                      // 0x858
+}
 }
