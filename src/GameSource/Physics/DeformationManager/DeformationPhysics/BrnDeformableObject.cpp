@@ -183,11 +183,6 @@ namespace Deformation
         }
 
         // -------- apply the equal-and-opposite impulse to both cars --------
-        // Opt-in integration witness; records the shaped impulse before decomposition.
-        if (lbThisInShowtime && (static_cast<u32>(lOtherCar.GetGlobalEntityId()) >> 24) == KU_TRAFFIC_ENTITY_OWNER)
-        {
-            static u32 luWatchCount = 0;
-        }
         // Build the impulse parameter block.
         //
         // THE DROPPED STORES. `ImpulseParams` is a 0xC0 == 192-byte
@@ -302,8 +297,6 @@ namespace Deformation
         lOtherCar.ApplySensorImpulse(lvfTimeStep, lReverseContact, lParams, vpu::Negate(lRelativeMotion),
                                      vpu::Negate(lImpulseUnit), lvfShapedMagnitude, lContact.mpOtherSensor,
                                      /*lbAddToSpy*/ false, /*lbUseNormalScaledFriction*/ true);
-
-        static u32 luPairCount = 0;
 
         return true;
     }

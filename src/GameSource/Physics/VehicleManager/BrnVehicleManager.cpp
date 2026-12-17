@@ -2119,11 +2119,6 @@ namespace Vehicle
             lDummyRaceCarId.SetEntityId( lDummyRaceCarEntityId );
             lUpdateEvent.mID = lDummyRaceCarId;
 
-            // [DIAG] NOT IN THE X360 BINARY -- see PropDiagEnabled.
-            {
-                static bool sbLoggedFirst = false;
-            }
-
             lpUpdatedBodyQueue->AddEvent( lUpdateEvent );                      // 0x8261981C
         }
 
@@ -2175,11 +2170,6 @@ namespace Vehicle
             lDummyRaceCarEntityId.SetOwner( static_cast<u8>( BrnWorld::E_ENTITYTYPE_PROP_COLLISION_TRAFFIC ) );
             lDummyCarId.SetEntityId( lDummyRaceCarEntityId );
             lUpdateEvent.mID = lDummyCarId;
-
-            // [DIAG] NOT IN THE X360 BINARY -- see PropDiagEnabled.
-            {
-                static bool sbLoggedFirst = false;
-            }
 
             lpUpdatedBodyQueue->AddEvent( lUpdateEvent );                      // 0x825EF410
         }
@@ -3061,9 +3051,6 @@ namespace Vehicle
 
             if (lbHitWater)
             {
-                // [DIAG] BRN_TRAFFIC_DIAG -- NOT IN THE X360 BINARY. Capped removal witness.
-                static s32 siDiagLinesLeft = 16;
-
                 lpManagerOutputInterface->AddTrafficRemovedEvent(
                     maTrafficEntityIDs[liTraffic],
                     static_cast<ETrafficType>(GetTrafficVehicle(liTraffic)->mePhysicalTrafficState));
@@ -3643,7 +3630,6 @@ namespace Vehicle
 #include "GameSource/Physics/ContactSpies/BrnContactSpyEvents.h"                // RaceCarContact (mEntityIdA/B, mNormal)
 #include "GameSource/World/BrnEntityTypes.h"                                    // BrnWorld::E_ENTITYTYPE_RACECAR / _TRAFFIC_VEHICLE
 #include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"                       // gpDebugPrint ([td-spies] witness)
 #include "rw/math/vpu/vector3_operation.h"                                      // vpu::Dot, unary operator-
 
 namespace BrnPhysics
@@ -3693,17 +3679,6 @@ namespace Vehicle
         //   anything on this file, the spy factory, or the deformation contact fix-ups -- all four
         //   were re-verified store-for-store against the console this wave and are faithful.
         // -------------------------------------------------------------------------------------
-        static u32 suSpyCalls               = 0u;
-        static u32 suSpyNonEmptySeen        = 0u;
-        static u32 suSpyContactsTotal       = 0u;
-        // One bucket per BrnWorld::EEntityTypeID value 0..12 plus a "13 or above" catch-all: the
-        // sim-side race car arrives as PROP_COLLISION_RACECAR (11) while the arm below tests only
-        // RACECAR (1), so 11 must be readable on its own and never folded in with the wheel and
-        // deformable-part owners (8..10).
-        static u32 sauSpyOwnerBHistogram[14] =
-            { 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u };   // [13] == "13 or above"
-        ++suSpyCalls;
-
         muTakedownEventsThisFrame = 0;                                          // 0x82646CD0
 
         const ContactSpy::ContactSpyData::RaceCarContactQueue* lpRaceCarContactSpyQueue =
@@ -3722,8 +3697,6 @@ namespace Vehicle
 
             const u8 luOwnerB = static_cast<u8>(static_cast<u32>(lSpy.mEntityIdB) >> 24);   // 0x82646D3C lbz 4(spy)
 
-            ++suSpyContactsTotal;
-            ++sauSpyOwnerBHistogram[(luOwnerB < 13u) ? luOwnerB : 13u];
 
             if (luOwnerB == BrnWorld::E_ENTITYTYPE_RACECAR)                     // 0x82646D44
             {
@@ -3749,28 +3722,6 @@ namespace Vehicle
                            > KF_FATAL_CRASH_NORMAL_DOT_THRESHOLD)               // 0x82646E24 vcmpgtfp
                 {
                     lpCarA->SetFatallyCrashing();                               // 0x82646E38 stb 1,0x711
-                }
-            }
-        }
-
-        if (CgsDev::Log::gpDebugPrint != 0
-            && ((liNumContacts > 0 && suSpyNonEmptySeen < 8u) || (suSpyCalls % 600u) == 0u))
-        {
-            if (liNumContacts > 0)
-            {
-                ++suSpyNonEmptySeen;
-            }
-
-            *CgsDev::Log::gpDebugPrint << "[td-spies] calls=" << suSpyCalls
-                                       << " queueLen=" << liNumContacts
-                                       << " contactsTotal=" << suSpyContactsTotal
-                                       << " ownerB[0..12,13+]=";
-            for (s32 liBucket = 0; liBucket < 14; ++liBucket)
-            {
-                *CgsDev::Log::gpDebugPrint << sauSpyOwnerBHistogram[liBucket];
-                if (liBucket < 13)
-                {
-                    *CgsDev::Log::gpDebugPrint << ",";
                 }
             }
         }
@@ -4416,15 +4367,6 @@ void VehicleManager::HandleTrafficCarTrafficCarPotentialContact(
         (BrnTraffic::GetVehicleSpecies(EntityIndexOfWord(luTrafficAGlobalWord)) == BrnTraffic::Vehicle::E_SPECIES_TRAILER);   // r23
     const bool lbBIsTrailer =
         (BrnTraffic::GetVehicleSpecies(EntityIndexOfWord(luTrafficBGlobalWord)) == BrnTraffic::Vehicle::E_SPECIES_TRAILER);   // r18
-
-    // ---- [T13] DIAG. NOT IN THE X360 BINARY. Opt-in (BRN_TRAFFIC_DIAG). DELETE-WHEN-STABLE. ----
-    // What reaches this arm and what it does with it: the two slots, both states, the closing
-    // speed against its 60 mph gate, the trailer bits. Only pairs PredictCarCarIntersection
-    // accepts arrive here (real since 2026-09-23). First 40 arrivals, then every 200th.
-    {
-        static u32 s_uArrivals = 0u;
-        ++s_uArrivals;
-    }
 
     // ---- the A half (0x8263EF40..0x8263F008): A is the victim, B the crasher --------------------
     if (lbHardHit || lbAIsTrailer)

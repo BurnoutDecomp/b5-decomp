@@ -597,14 +597,6 @@ void VehicleManager::HandleRaceCarTrafficCarPotentialContact(
                "( ( ( lxImpactResponseFlags & E_RCTIR_TRAFFIC_MASK ) - 1 ) "
                "& ( lxImpactResponseFlags & E_RCTIR_TRAFFIC_MASK ) ) == 0", CGS_ARTIST_BRNVEHICLEMANAGER_RACECARTRAFFICCONTACT_FILE, 7836);
 
-    // ---- [T4-hit] the DECODED outcome, once per outcome kind --------------------------------
-    // DIAG. NOT IN THE X360 BINARY. Opt-in (BRN_TRAFFIC_DIAG). Names WHICH arm ran and latches per
-    // kind so the first crash does not mask the first slam. FIVE kinds, not three: DecideOutcome
-    // can return CRASH_RACECAR ALONE (:341-345, the traffic car is already crashing), and it can
-    // return 0 (:375-386 clear SLAM|CHECK for trailer/cab/uncheckable and CRASH_RACECAR for
-    // network cars). The NEARMISS kind never reaches here; it is reported from
-    // TestForNearMissFreakOut. DELETE-WHEN-STABLE.
-
     // 0x82640244: the PLAYER-only "you checked a traffic car" 2-byte game event (type 73). Its
     // payload is the traffic car's GLOBAL entity index, not the physical slot.
     if ((luImpactResponseFlags & KU_RCTIR_CHECK_TRAFFIC) != 0

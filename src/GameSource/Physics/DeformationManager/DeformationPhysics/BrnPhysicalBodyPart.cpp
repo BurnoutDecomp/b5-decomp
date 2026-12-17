@@ -23,19 +23,12 @@
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationEvents.h"                    // DetachedPartNotificationEvent
 #include "GameSource/Physics/ContactSpies/BrnContactSpyData.h"                                  // ContactSpy::ContactSpyData::AddContact (AddContactSpy's sink)
 #include "GameSource/Physics/ContactSpies/BrnContactSpyEvents.h"                                // ContactSpy::HingedPartContact (the record AddContactSpy builds)
-#include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDetachedPartManager.h"   // guDiagDeformationStep ([joint-int] step stamp, DIAG only)
 #define CGS_ARTIST_BRNPHYSICALBODYPART_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPart.cpp"
 #include <cstring>   // memset (matching the X360 memset of the BBox scratch tail)
 #include <xboxmath.h>
 #include <cmath>     // std::sqrt / std::fabs (the vrsqrtefp magnitude refinements + the skin self-check)
 #include "types.hpp"   // uintptr_t (the console's 16-byte alignment assert on the skin record)
-#include <cstdlib>   // getenv/atoi -- [DIAG] BRN_DEFORM_TRACE only, host-side
 #define CGS_ARTIST_BRNIKBODYPART_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnIKBodyPart.h"
-// [DIAG] the host-side present counter, for EXACT frame correlation -- the same extern the
-// other correlated instruments use (BrnPhysicalBodyPartPool.cpp:17, BrnActiveRaceCar.cpp:59).
-// BRN_FRAME_DUMP names its BMPs bb_<guPresentCount>.bmp, so the [joint-int] rows below name
-// the frame they describe instead of estimating it.
-namespace renderengine { extern u32 guPresentCount; }
 
 // ============================================================================
 // GameSource/Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPart.cpp
@@ -414,66 +407,6 @@ namespace Deformation
             }
             return lpIKPart->GetDrivenPoint(liIndex - liNumTagPoints)->GetOffsetFromInitialPosition();
         }
-
-        // [DIAG] NOT IN THE X360 BINARY. The same BRN_DEFORM_TRACE latch BrnDeformableObject_Detach.cpp
-        // uses, duplicated here (file-local, no ODR surface) so the sim-entry witness is on the SAME
-        // switch as the [detach-gate]/[detach-make]/[detach-part] lines it has to be read alongside.
-        // DELETE-WHEN the detach question is closed and banked.
-
-        // [DIAG] AddContactSpy's four gate-stage counters. File-local, incremented unconditionally
-        // (so the counts are the truth even on a run where the probe is off) and read only under
-        // DetachProbeOn(). NOT IN THE X360 BINARY.
-        u32 gxSpyCalls = 0, gxSpyGate1 = 0, gxSpyGate2 = 0, gxSpyAppended = 0;
-
-        // [DIAG] NOT IN THE X360 BINARY. TestJointForBreaking's GATE CENSUS. Read-only, file-local,
-        // incremented unconditionally so the counts are true even on an unarmed run; printed only
-        // under DetachProbeOn().
-        //
-        // ⭐ WHY A CENSUS AND NOT A MAX. "jointBreaks 0" cannot distinguish six different states:
-        // the joint is authored never-to-break (gate 2), the part is the non-breaking type class
-        // (gate 3b), the hinge has not rotated far enough (gate 3a), the sensor gate refuses (3c),
-        // the force arm's axis gate is idle (4a), or both break arms simply fall short. A single
-        // maximum would report the last of those and be read as all six. So: one counter per exit,
-        // plus DECADE HISTOGRAMS of how far short each break arm falls (ratio = scaledValue /
-        // maxStress; bucket 5 == ratio >= 1, i.e. would have broken).
-        // DELETE-WHEN the "no body panel ever leaves the car" question is banked.
-        u32 gxJbCalls = 0, gxJbNeverBreak = 0, gxJbRotGate = 0, gxJbType3 = 0, gxJbSensorGate = 0;
-        u32 gxJbAxisIdle = 0, gxJbArmA = 0, gxJbBreak = 0;
-        u32 gxJbRotHist[7]  = { 0, 0, 0, 0, 0, 0, 0 };   // rotationProportion / 0.3 by decade
-        u32 gxJbForceHist[7] = { 0, 0, 0, 0, 0, 0, 0 };  // (|force| * 0.4)   / maxStress by decade
-        u32 gxJbPenHist[7]   = { 0, 0, 0, 0, 0, 0, 0 };  // (penetration*1.5) / maxStress by decade
-
-        // ratio -> bucket: 0:NEGATIVE 1:<1e-4 2:<1e-3 3:<1e-2 4:<0.1 5:<1 6:>=1 (would break)
-        //
-        // ⛔⛔ BUCKET 0 IS SEPARATE FOR A MEASURED REASON. The first version of this folded every
-        // ratio <= 0 into the "<1e-4" bucket, so a NEGATIVE rotation proportion and a ZERO one
-        // printed the same row -- on precisely the question the census exists to answer.
-        // GetJointRotationProportion's denominator is the NEGATED max joint angle: SetJoinedToVehicle
-        // @0x825BA4A8 builds a 0x80000000 sign mask (`vspltisw v13,-1 ; vslw v13,v13,v13`
-        // @0x825BA548/0x825BA560) and XORs it into the max-angle splat before storing the w lane of
-        // mLocalInitialComPositionPlusMaxJointAngle. So the proportion is
-        // -rotation/maxAngle and its SIGN is the whole discriminator. [[diagnostics-that-lie]]
-        //
-        // [DIAG] FX-WITNESS 2026-09-24: JbDecade also RECORDS every ratio it is handed, in call order,
-        // into a 4-slot ring. TestJointForBreaking hands it pen/maxStress (after g2), then
-        // rotationProportion/0.3 (at g3a), then force/maxStress (only when arm A runs), so the
-        // [jb-exit] witness in the forwarder reads the exact ratios the body computed without a new
-        // statement inside that body. A store to a file-local diag array; no game code reads it.
-        u32 guJbRatioCount = 0;
-        f32 gafJbRatios[JointBreakCensusDiag::KU_NUM_RATIO_SLOTS] = { 0.0f, 0.0f, 0.0f, 0.0f };
-
-        inline u32 JbDecade(f32 lfRatio)
-        {
-            gafJbRatios[guJbRatioCount % JointBreakCensusDiag::KU_NUM_RATIO_SLOTS] = lfRatio;   // [DIAG]
-            ++guJbRatioCount;                                                                  // [DIAG]
-            if ( lfRatio < 0.0f )    { return 0u; }
-            if ( lfRatio >= 1.0f )   { return 6u; }
-            if ( lfRatio >= 0.1f )   { return 5u; }
-            if ( lfRatio >= 0.01f )  { return 4u; }
-            if ( lfRatio >= 0.001f ) { return 3u; }
-            if ( lfRatio >= 0.0001f ){ return 2u; }
-            return 1u;
-        }
     }
     // ==========================================================================================
     // PhysicalBodyPart::Construct @0x825B4178 MOVED OUT on 2026-08-03 (task #116) to
@@ -490,25 +423,6 @@ namespace Deformation
     // everywhere and is now bodied in its own home, ExternalPhysicsBody.cpp (already mounted).
     // TO RE-MERGE: close the other 15, mount this TU, move the body back.
     // ==========================================================================================
-
-    // [DIAG] NOT IN THE X360 BINARY (FX-WITNESS, 2026-09-24). The read side of the gate census for
-    // the [jb-exit] witness -- see JointBreakCensusDiag in the header. Copies counters; writes nothing.
-    void ReadJointBreakCensusDiag(JointBreakCensusDiag& lrOut)
-    {
-        lrOut.muCalls      = gxJbCalls;
-        lrOut.muNeverBreak = gxJbNeverBreak;
-        lrOut.muRotGate    = gxJbRotGate;
-        lrOut.muType3      = gxJbType3;
-        lrOut.muSensorGate = gxJbSensorGate;
-        lrOut.muAxisIdle   = gxJbAxisIdle;
-        lrOut.muArmA       = gxJbArmA;
-        lrOut.muBreak      = gxJbBreak;
-        lrOut.muNumRatios  = guJbRatioCount;
-        for ( u32 lu = 0u; lu < JointBreakCensusDiag::KU_NUM_RATIO_SLOTS; ++lu )
-        {
-            lrOut.mafRatios[lu] = gafJbRatios[lu];
-        }
-    }
 
     // =========================================================================================
     // Prepare @ 0x82626700
@@ -1669,16 +1583,6 @@ namespace Deformation
         vLocalAnchor = __vmaddfp(vInverseZ, __vspltw(vAnchorVelocity, 2), vLocalAnchor);
         const Vector3 lLocalAnchor(vLocalAnchor);
         mRwBody.SetLinearVelocity(lLocalAnchor);      // stvx128 this+0x40
-
-        // [DIAG] NOT IN THE X360 BINARY. The witness for the integrator itself: the hinge angle and
-        // its velocity, the band they live in, the drive term that moves them, and the axis/direction
-        // pair the model is built on. A hinged panel that "does not move" and one that moves in the
-        // wrong plane are indistinguishable from a pose dump, and these are the numbers that tell them
-        // apart. Rate-limited; DELETE-WHEN the swing is banked.
-        // ⭐ FX-WITNESS 2026-09-24: the line ends with ` step S` (guDiagDeformationStep, the stamp the
-        // [jb-exit] line carries for the break test that reads THIS state), and under
-        // BRN_JB_EXIT_DIAG=1 the cap rises from 40000 to 250000 so a whole organic run is covered (at
-        // 40000 the live_final runs lost everything after their first 2100-3900 presents).
     }
 
     // =========================================================================================
@@ -1752,48 +1656,29 @@ namespace Deformation
     bool PhysicalBodyPart::TestJointForBreaking(CgsPhysics::PhysicsSimulationIO::InputBuffer* lpSimInput,
                                                 BrnPhysics::PhysicsModuleIO::OutputBuffer* lpOutput)
     {
-        // (1) tripwire.
-        CGS_ASSERT_AT(mpIKPart->GetActiveJointIndex() != IKBodyPart::KU8_NO_ACTIVE_JOINT,
-                   "mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT", CGS_ARTIST_BRNIKBODYPART_H_FILE, 566);
-
+        // (1) tripwire: IKBodyPart::GetActiveJointSpec() below carries ARTIST's one assert (BrnIKBodyPart.h:566).
         const DeformationJointSpec* lpActiveJoint = mpIKPart->GetActiveJointSpec();
-
-        ++gxJbCalls;   // [DIAG] census -- see the counter block at the top of this file.
 
         // (2) early "never breaks": detach threshold (asm reads spec+52 == mfJointDetachThreshold)
         // <= -0.9 -> return false. The asm dereferences spec+52 UNCONDITIONALLY (no null guard), so the
         // 'lpActiveJoint &&' guard is removed to match.
         if ( lpActiveJoint->GetMaxStress() <= KF_JOINT_DETACH_DISABLED_THRESHOLD )
         {
-            ++gxJbNeverBreak;   // [DIAG]
             return false;   // LABEL_20: _restvmx_121(0)
-        }
-
-        // [DIAG] The penetration arm's input, read BEFORE the gates so the census can say how close
-        // arm (4b) came even on the frames the early-outs never let it run. A member read; no side
-        // effect, no control-flow change.
-        {
-            const f32 lfCensusMaxStress = lpActiveJoint->GetMaxStress();
-            const f32 lfCensusPen = mLocalInitialJointPositionPlusLimitStress.GetPlus()
-                                  * kfJointPenetrationMultiplier.GetFloat();
-            ++gxJbPenHist[JbDecade(lfCensusMaxStress > 0.0f ? (lfCensusPen / lfCensusMaxStress) : 0.0f)];
         }
 
         // (3) early "no break" gates.
         //   a. rotation proportion < gate (STRICT). The asm is vcmpgtfp128(gate, proportion) -> the
         //      early-out fires when gate > proportion, i.e. proportion < gate.
         const VecFloat lJointRotationProportion = GetJointRotationProportion();
-        ++gxJbRotHist[JbDecade(lJointRotationProportion.mV.x / KF_ROTATION_PROPORTION_GATE)];   // [DIAG]
         if ( lJointRotationProportion.mV.x < KF_ROTATION_PROPORTION_GATE )   // vcmpgtfp gate,proportion
         {
-            ++gxJbRotGate;   // [DIAG]
             return false;
         }
         //   b. part-type word == 3 (the *(*(mpIKPart->GetSpec())+476) == 3 test). GetPartType() reads
         //      the same word.
         if ( mpIKPart->GetPartType() == 3 )
         {
-            ++gxJbType3;   // [DIAG]
             return false;
         }
         //   c. sensor-force detachment gate.
@@ -1820,7 +1705,6 @@ namespace Deformation
         if ( !mpIKPart->CheckSensorForcesForJointDetachment(
                  mRigidBodyId.GetOwner() == BurnoutBodyPartID::KU_OWNER_TRAFFIC_BODY_PART) )
         {
-            ++gxJbSensorGate;   // [DIAG]
             return false;
         }
 
@@ -1910,8 +1794,6 @@ namespace Deformation
         {
             return false;   // LABEL_20: _restvmx_121(0)
         }
-
-        ++gxJbBreak;   // [DIAG]
 
         //8260C4A0..8260C4B4 passes v124/v121, not the part's cached velocities.
         AddToSim(lpSimInput, lVehicleTransform, lDetachVelocity, lVehicleAngularVelocity);
@@ -2020,8 +1902,6 @@ namespace Deformation
         // 0x825E7D04 calls the write accessor 0x825BCEB0, then AddEvent at 0x825E4340.
         lpSimInput->GetUpdateExternalBodyQueue()->AddEvent(lEvent);
 
-        static u32 luTraceCount = 0;
-
         // *(this+487) = 0 -- the part is no longer dirty for RW.
         mbNeedsWritingIntoRenderware = false;
     }
@@ -2108,17 +1988,11 @@ namespace Deformation
     // =============================================================================================
     void PhysicalBodyPart::AddContactSpy(BrnPhysics::ContactSpy::ContactSpyData* lpContactSpyData)
     {
-
-        // [DIAG] NOT IN THE X360 BINARY -- see the [spy] banner at the append below. Counters only;
-        // no early-out and no store depends on them.
-        ++gxSpyCalls;
-
         // ---- GATE 1: did this part take a collision this frame? (asm 0x8260B90C..0x8260B920) ----
         if ( !(mAverageCollisionPointPlusNumCollisions.GetPlus() > 0.0f) )
         {
             return;
         }
-        ++gxSpyGate1;
 
         // ---- GATE 2: is the collision magnitude non-negligible? (asm 0x8260B934..0x8260B980) ----
         const f32 lfCollisionMagnitude = mWorldPenetrationPlusCollisionMagnitude.GetPlus();
@@ -2130,7 +2004,6 @@ namespace Deformation
         __vcmpgtfpR(vAbsMagnitude, XMVectorReplicate(KF_CONTACT_SPY_MIN_COLLISION_MAGNITUDE), &luMagnitudeCR);
         if (!XMComparisonAllTrue(luMagnitudeCR))
             return;
-        ++gxSpyGate2;
 
         BrnPhysics::ContactSpy::HingedPartContact lEvent;
 
@@ -2237,22 +2110,6 @@ namespace Deformation
         // offset would land inside a neighbouring queue -- the same x64-widening ghost that cost
         // this subsystem the GlassState +15920 queue write and the PhysicalWheel +0x9C frozen bit.
         lpContactSpyData->AddContact(lEvent);
-
-        // ---------------------------------------------------------------------------------------
-        // [DIAG] NOT IN THE X360 BINARY. BRN_DEFORM_TRACE=1 only. Read-only.
-        //
-        // VOLUME IS BOUNDED BY CONSTRUCTION, which matters here more than usual: this runs once per
-        // still-joined part per frame, so an unbounded row would be ~50 x 60 x 240 = 720k lines and
-        // would starve the harness the way the rivals assert storm does. So: the first
-        // KU_SPY_DETAIL_ROWS appends print in full, and after that only a rolling summary every
-        // KU_SPY_SUMMARY_EVERY appends.
-        //
-        // THE THREE GATE COUNTERS ARE THE POINT. "appended 0" alone cannot distinguish (a) the
-        // function is never called, (b) no joined part ever takes a collision, (c) collisions
-        // happen but every magnitude is under 1e-4. calls/gate1/gate2/appended separates all four
-        // states, and the row prints even when every counter is zero, so an unarmed probe is
-        // distinguishable from an armed one that saw nothing. DELETE-WHEN banked.
-        ++gxSpyAppended;
     }
 
     // =============================================================================================
@@ -2418,9 +2275,6 @@ namespace Deformation
         // `bl BaseEventQueue<InAddRigidBody>::AddEvent @0x825A3000`.
         lpSimInput->GetAddRigidBodyQueue()->AddEvent(lAddBodyEvent);
 
-        // [DIAG] NOT IN THE X360 BINARY. The win-condition witness for this wave, at the site and
-        // after the event is built, printing the values that decide whether the part can move at
-        // all: a non-ACTIVE state or a zero/NaN inverse mass means it is in the sim and inert.
     }
 
     void PhysicalBodyPart::PostVehicleUpdate()
@@ -2432,7 +2286,6 @@ namespace Deformation
         mWorldPenetrationPlusCollisionMagnitude.SetZero();
         mAverageCollisionPointPlusNumCollisions.SetZero();
         mRwBody.SetTransform(lTransform);
-        static u32 luTraceCount = 0;
     }
 
     void RemoveTriangleCacheSlot(CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* /*lpSceneInput*/, u16 /*lu16TriangleCacheSlot*/)

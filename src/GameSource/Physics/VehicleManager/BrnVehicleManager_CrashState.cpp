@@ -710,16 +710,6 @@ namespace Vehicle
                 // tests/run_fxtraffic3_race_surface.py pins the chain (I1..I5) and the data (D1/D2).
                 const bool lbIsWater = KAB_SURFACE_IS_WATER[liSurfaceId];   // lbzx byte_82FB7DF4
 
-                // [DIAG] NOT IN THE X360 BINARY. BRN_FATAL_SURFACE_DIAG: one line whenever a wheel's
-                // surface id changes (capped), so a live run shows this read was dispatched and which
-                // ids real roads produce. DELETE-WHEN-STABLE.
-                {
-                    static s32 siFatalSurfaceLines = 0;
-                    static s32 saiLastSurfaceId[KI_MAX_ACTIVE_RACE_CARS][eNumDrivenWheels] = {
-                        { -1, -1, -1, -1 }, { -1, -1, -1, -1 }, { -1, -1, -1, -1 }, { -1, -1, -1, -1 },
-                        { -1, -1, -1, -1 }, { -1, -1, -1, -1 }, { -1, -1, -1, -1 }, { -1, -1, -1, -1 } };
-                }
-
                 if (lRoadContact.mbIsOnGround                                                      // 0x826363C8 lbz +0x28
                     && (lu16Tag & BrnWorld::KU_COLLISION_FLAG_FATAL) != 0                          // 0x826363D4 rlwinm 18,31,31 == bit 14 SET
                     && (lu16Tag & BrnWorld::KU_COLLISION_FLAG_DRIVEABLE) == 0                      // 0x826363E0 rlwinm 19,31,31 == bit 13 CLEAR
