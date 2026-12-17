@@ -33,19 +33,24 @@ namespace BrnDirector
 
         const CgsDev::DebugUI::Metrics lMetrics = lDebugInterface.GetUI().GetMetrics();
 
-        // Fixed cursor metrics + palette (constants verbatim from the asm).
-        // ARTIST loads the four floats in the order 0.25 (0x82003F40), 0.1 (0x82004014), 16.0 (0x82004000), 17.6
-        // (0x82004174): the position first, then the sizes.
-        mDebugPrinterInfo.mfX             = lMetrics.mfScreenWidth  * 0.25f;  // 0x82003F40
-        mDebugPrinterInfo.mJustification   = CgsDev::DebugRender::E_JUSTIFY_LEFT;
-        mDebugPrinterInfo.muColour         = rw::RGBA(255, 255, 255, 255);  // white
-        mbEnabled = true;
-        mDebugPrinterInfo.muActiveColour   = rw::RGBA(0, 255, 0, 255);  // green
-        mDebugPrinterInfo.mfY             = lMetrics.mfScreenHeight * 0.1f;   // 0x82004014
-        mDebugPrinterInfo.muInactiveColour = rw::RGBA(255, 0, 0, 255);  // red
-        mDebugPrinterInfo.mfSize          = 16.0f;   // 0x82004000
-        mDebugPrinterInfo.mfLineSize      = 17.6f;   // 0x82004174
+        // DWARF BrnDirectorModuleDebugPrinter.cpp:46-:50: lfTextSize, lfLineSize, lColour, lActiveColour,
+        // lInactiveColour. Constants verbatim from the asm: ARTIST loads the four floats in the order
+        // 0.25 (0x82003F40), 0.1 (0x82004014), 16.0 (0x82004000), 17.6 (0x82004174).
+        f32 lfTextSize = 16.0f;   // 0x82004000
+        f32 lfLineSize = 17.6f;   // 0x82004174
+        CgsDev::RGBA lColour = rw::RGBA(255, 255, 255, 255);          // white
+        CgsDev::RGBA lActiveColour = rw::RGBA(0, 255, 0, 255);        // green
+        CgsDev::RGBA lInactiveColour = rw::RGBA(255, 0, 0, 255);      // red
 
+        mDebugPrinterInfo.mfX             = lMetrics.mfScreenWidth  * 0.25f;  // 0x82003F40
+        mDebugPrinterInfo.mfY             = lMetrics.mfScreenHeight * 0.1f;   // 0x82004014
+        mDebugPrinterInfo.mfSize          = lfTextSize;
+        mDebugPrinterInfo.mfLineSize      = lfLineSize;
+        mDebugPrinterInfo.mJustification  = CgsDev::DebugRender::E_JUSTIFY_LEFT;
+        mDebugPrinterInfo.muColour        = lColour;
+        mDebugPrinterInfo.muActiveColour  = lActiveColour;
+        mDebugPrinterInfo.muInactiveColour = lInactiveColour;
+        mbEnabled = true;
     }
 
     // X360 0x821F71D8. If enabled, draw one justified line at the current cursor through the buffered

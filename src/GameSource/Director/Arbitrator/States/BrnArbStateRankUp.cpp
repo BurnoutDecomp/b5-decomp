@@ -22,12 +22,9 @@
 // take has finished (and the rank-up is no longer driving), it either requests the
 // "Checkpoint" camera effect or hands control back to the roaming state.
 //
-// All member access is BY NAME. The three rank-up control fields it reacts to live in the
-// GameState snapshot's trailing sub-object region, whose recovered field layout does not line
-// up with the byte/word offsets the shipped code uses (documented on BrnDirectorGameState.h);
-// they are reached through the named GameState accessors IsRankUpIntroRunning() /
-// IsNewRankUpRivalThisFrame() / GetRankUpRivalRaceCarIndex() (the owning type encapsulates the
-// documented-offset reads), so this consumer never reinterprets the blob itself.
+// All member access is BY NAME. The three rank-up control fields it reacts to are the DWARF
+// members GameState::mRankUpInfo.mbDoingRankUp / mbNewRivalFocusThisFrame / meRivalIndex
+// (BrnDirectorGameState.h:215/:217/:218), read directly as the console does.
 // ----------------------------------------------------------------------------
 
 namespace BrnDirector
@@ -122,7 +119,7 @@ namespace BrnDirector
             // through the named accessor that owns the trailing-region offset): ARTIST 0x82270FC8..0x82270FD8 takes
             // the behaviour's primary ref (+0xDF0) and calls VehicleRef::SetToRaceCar (DWARF Calls).
             mIceCam.Get()->GetPrimaryVehicleRef()->SetToRaceCar(
-                lrSharedInfo.mpGameState->GetRankUpRivalRaceCarIndex());
+                lrSharedInfo.mpGameState->mRankUpInfo.meRivalIndex);
 
             mIceCam.Get()->SetUseCollisionPolicy(true);          // +0xE28 = 1
             mIceCam.Get()->SetCollisionPolicyCanFail(false);     // collision policy +0x08 (= behaviour +0x28) = 0
@@ -160,14 +157,14 @@ namespace BrnDirector
             GetNonConstCamera().GetState().SetFlag(Camera::CameraState::E_FLAG_VALID, true);
 
             // While the game is cycling rivals this frame, advance to the next rival's take.
-            if (lrSharedInfo.mpGameState->IsNewRankUpRivalThisFrame())   // byte +0x1D6
+            if (lrSharedInfo.mpGameState->mRankUpInfo.mbNewRivalFocusThisFrame)   // byte +0x1D6
             {
                 ++miRival;   // +0x194
 
                 // Re-anchor the take to this rival's car (GameState rival race-car index): ARTIST 0x82236438..0x82236448
                 // takes the behaviour's primary ref (+0xDF0) and calls VehicleRef::SetToRaceCar (DWARF Calls).
                 mIceCam.Get()->GetPrimaryVehicleRef()->SetToRaceCar(
-                    lrSharedInfo.mpGameState->GetRankUpRivalRaceCarIndex());   // word +0x1D8
+                    lrSharedInfo.mpGameState->mRankUpInfo.meRivalIndex);   // word +0x1D8
 
                 // Swap the take to this rival's shot (index = rival % shot count; trap-checked divide, 0x82236470).
                 mIceCam.Get()->ChangeMovie(
@@ -182,13 +179,13 @@ namespace BrnDirector
             // Once the rank-up is no longer actively driving (the "rank-up intro running" gate
             // is clear), check whether the take has finished and either request the end-of-take
             // "Checkpoint" effect or hand control back to roaming.
-            if (!lrSharedInfo.mpGameState->IsRankUpIntroRunning())   // byte +0x1D4
+            if (!lrSharedInfo.mpGameState->mRankUpInfo.mbDoingRankUp)   // byte +0x1D4
             {
                 if (mIceCam.Get()->HasFinishedOrFailed())
                 {
                     // Is the "Checkpoint" effect already the live camera effect?
                     if (lrSharedInfo.mpEffectInterface->HasCurrentEffectName() &&   // byte +0xD37
-                        std::strcmp(lrSharedInfo.mpEffectInterface->GetCurrentEffectName(), KPC_CHECKPOINT_HOOK) == 0)
+                        std::strcmp(lrSharedInfo.mpEffectInterface->GetCurrentEffectName(), "Checkpoint") == 0)
                     {
                         // "Checkpoint" is live: hand the frame back to the roaming state.
                         if (lrSharedInfo.mpStateContainer->mArbStateRoaming.Prepare(lrSharedInfo))
@@ -204,7 +201,7 @@ namespace BrnDirector
                     else
                     {
                         // Not playing "Checkpoint" yet: request the end-of-take hook on our camera.
-                        GetNonConstCamera().GetEffects().SetStartHookNameString(KPC_CHECKPOINT_HOOK, KF_CHECKPOINT_BLEND);
+                        GetNonConstCamera().GetEffects().SetStartHookNameString("Checkpoint", KF_CHECKPOINT_BLEND);
                     }
                 }
             }
