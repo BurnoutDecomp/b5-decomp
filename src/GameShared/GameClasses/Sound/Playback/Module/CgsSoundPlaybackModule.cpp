@@ -180,7 +180,7 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
         // Assign the created handle (operator= takes a reference and drops the old
         // one); the temporary's destructor then drops its own (ARTIST 0x826E91E8..F8).
         mhEnvironment = Environment::Create(lSpec);
-        CGS_ASSERT_AT(mhEnvironment.GetObject() != 0, "mhEnvironment", CGS_ARTIST_PLAYBACK_MODULE_CPP, 177);
+        CGS_ASSERT_AT(mhEnvironment, "mhEnvironment", CGS_ARTIST_PLAYBACK_MODULE_CPP, 177);
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
         {
@@ -210,8 +210,8 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
             lRwacSpec.mRegistrySpec.mu32EntityCount = 128;
             lRwacSpec.mRegistrySpec.muDataSize = 32384;
             lRwacSpec.mRegistrySpec.muStringTableSize = 0;
-            mhRwacFactory = GenericRwacFactory::Create(*mhEnvironment, lRwacSpec);
-            CGS_ASSERT_AT(!!mhRwacFactory, "mhRwacFactory", CGS_ARTIST_PLAYBACK_MODULE_CPP, 196);
+            mhRwacFactory = GenericRwacFactory::Create(GetEnvironment(), lRwacSpec);
+            CGS_ASSERT_AT(mhRwacFactory, "mhRwacFactory", CGS_ARTIST_PLAYBACK_MODULE_CPP, 196);
         }
         // [2/3] AEMS -- REAL (AemsFactory::Create @0x826DAC28, cascade slice 2):
         // spec {the RWAC handle, 128, 32384, 0} passed by reference; the temp
@@ -225,8 +225,8 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
             lAemsSpec.mu32EntityCount     = 128;
             lAemsSpec.mu32DataSize        = 32384;
             lAemsSpec.mu32StringTableSize = 0;
-            mhAemsFactory = AemsFactory::Create(*mhEnvironment, lAemsSpec);
-            CGS_ASSERT_AT(!!mhAemsFactory, "mhAemsFactory", CGS_ARTIST_PLAYBACK_MODULE_CPP, 207);
+            mhAemsFactory = AemsFactory::Create(GetEnvironment(), lAemsSpec);
+            CGS_ASSERT_AT(mhAemsFactory, "mhAemsFactory", CGS_ARTIST_PLAYBACK_MODULE_CPP, 207);
         }
         // [3/3] SPLICER -- REAL (SplicerFactory::Create @0x826DB130, cascade
         // slice 3): spec {the RWAC handle, 128, 32384, 0}; the temp assigned
@@ -241,8 +241,8 @@ bool Module::Prepare(rw::IResourceAllocator* apAllocator,
             lSplicerSpec.mRegistrySpec.mu32EntityCount       = 128;
             lSplicerSpec.mRegistrySpec.muDataSize            = 32384;
             lSplicerSpec.mRegistrySpec.muStringTableSize     = 0;
-            mhSplicerFactory = SplicerFactory::Create(*mhEnvironment, lSplicerSpec);
-            CGS_ASSERT_AT(!!mhSplicerFactory, "mhSplicerFactory", CGS_ARTIST_PLAYBACK_MODULE_CPP, 219);
+            mhSplicerFactory = SplicerFactory::Create(GetEnvironment(), lSplicerSpec);
+            CGS_ASSERT_AT(mhSplicerFactory, "mhSplicerFactory", CGS_ARTIST_PLAYBACK_MODULE_CPP, 219);
 
             // DWARF: SndPlayer1_CgsStreamMod::SetStreamProvider inlined here (BrnSoundUnity);
             // the store to spStreamProvider (X360 off_82FFBA0C) of `&this->+0x228`.
@@ -915,17 +915,6 @@ bool Module::DoServiceContentLoadRequest(u32 lu32Ident, EContentLoadMethod leMet
     return false;
 }
 
-// DWARF CgsSoundPlaybackModule.h:414 (StreamBuffer::AquireBuffer; ARTIST has no out-of-line copy, DoOpenStream inlines
-// it: 0x826FA1BC..0x826FA1CC): hand a free record out to a voice.
-void Module::StreamBuffer::AquireBuffer(Ident lVoiceId)
-{
-    mfGraceWaitTime  = 0.0f;
-    mReadStream.Construct(0);   // DWARF's AquireBuffer call list: ReadStream::Construct
-    mBufferStatus    = E_USING_BUFFER;
-    mVoiceId         = lVoiceId;
-    mbQueuedForClose = false;
-}
-
 // ---------------------------------------------------------------------------
 // Module::DoOpenStream  @ 0x826FA020  (the IStreamProvider override; bodied
 // phase B4 -- see the header note for the full contract)
@@ -975,6 +964,17 @@ CgsFileSystem::ReadStream* Module::DoOpenStream(IStreamProvider::StreamSpec& lrS
 
     // lHandle releases the voice, then lAutoMutex unlocks (ARTIST 0x826FA250..0x826FA2A8).
     return &maStreamBuffers[liBufferToUse].GetReadStream();
+}
+
+// DWARF CgsSoundPlaybackModule.h:414 (StreamBuffer::AquireBuffer; ARTIST has no out-of-line copy, DoOpenStream inlines
+// it: 0x826FA1BC..0x826FA1CC): hand a free record out to a voice.
+void Module::StreamBuffer::AquireBuffer(Ident lVoiceId)
+{
+    mfGraceWaitTime  = 0.0f;
+    mReadStream.Construct(0);   // DWARF's AquireBuffer call list: ReadStream::Construct
+    mBufferStatus    = E_USING_BUFFER;
+    mVoiceId         = lVoiceId;
+    mbQueuedForClose = false;
 }
 
 // ---------------------------------------------------------------------------

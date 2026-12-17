@@ -373,16 +373,15 @@ void WheelControl::UpdateDriftingRPM()
 {
     // DWARF cpp:193..; locals lfOriginalPhysicsRPM (cpp:196) and lfPhysicRPM (cpp:197). The
     // shift timer runs on the owning state's delta time (ARTIST 0x826B7414: mpState+0x50).
-    const Engines::PhysicsControl::PhysicsData& lrPhysics = mpPhysicsControl->GetPhysicsData();
     mfDriftingShiftOccured -= mpState->GetDeltaTime();
-    const f32 lfOriginalPhysicsRPM = lrPhysics.mNormalizedRpm.GetCurrent();
+    f32 lfOriginalPhysicsRPM = mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent();
     f32 lfPhysicRPM = lfOriginalPhysicsRPM;
     mfDriftingRPMFactor = 1.0f -
-        (1.0f - KF_DRIFT_DRIFT_RPM_SCALE_FACTOR) * lrPhysics.mDrifting.GetCurrent();
+        (1.0f - KF_DRIFT_DRIFT_RPM_SCALE_FACTOR) * mpPhysicsControl->GetPhysicsData().mDrifting.GetCurrent();
     if (mbPerformedDriftShift)
         mfDriftingRPMFactor *= KF_DRIFT_RPM_POST_SHIFT_FACTOR;
 
-    if (lrPhysics.mGear.GetCurrent() >= 4)
+    if (mpPhysicsControl->GetPhysicsData().mGear.GetCurrent() >= 4)
     {
         lfPhysicRPM = mfDriftingRPMFactor * lfOriginalPhysicsRPM;
         if (mfDriftingRPMFactor < KF_DRIFT_RPM_SHIFT_FACTOR)
@@ -422,19 +421,22 @@ void WheelControl::UpdatePeelRPM(f32)
     // ARTIST/DecFIGS compile this method to a bare return.
 }
 
-void WheelControl::UpdateWheelsInAirRPM(f32 afTimeStep)
+void WheelControl::UpdateWheelsInAirRPM(f32 lf32TimeStep)
 {
-    const BrnSound::Vehicles::VehicleData* lpRaw = mpPhysicsControl->GetRawPhysicsData();
-    const Engines::PhysicsControl::PhysicsData& lrPhysics = mpPhysicsControl->GetPhysicsData();
     switch (meInAirRevState)
     {
     case E_IN_AIR_REV_STATE_NONE:
+        // PS3 :273 has two GetRawPhysicsData inlines (0x849BFC / 0x849C20); ARTIST calls it out of line twice
+        // (0x826D01D0 / 0x826D01E4). The 5.0f is 0x820ABCD8.
         if (!mIsOnGround.GetCurrent() &&
-            (lrPhysics.mSpeedMPH.GetCurrent() > 5.0f || lpRaw->mbCrashing))
+            ((mpPhysicsControl->GetPhysicsData().mSpeedMPH.GetCurrent() > 5.0f && !mpPhysicsControl->GetRawPhysicsData()->mbCrashing) ||
+             mpPhysicsControl->GetRawPhysicsData()->mbCrashing))
         {
             meInAirRevState = E_IN_AIR_REV_STATE_ASCENDING;
-            const f32 lfThrottleHighTime = (std::max)(
-                KF_IN_AIR_ASCENDING_TIME - KF_IN_AIR_THROTTLE_TRANSITION, 0.0f);
+            // PS3 :281/:282: the subtraction, then a plain `< 0` clamp (no scalar.h inline at 0x849C3C..0x849C5C).
+            f32 lfThrottleHighTime = KF_IN_AIR_ASCENDING_TIME - KF_IN_AIR_THROTTLE_TRANSITION;
+            if (lfThrottleHighTime < 0.0f)
+                lfThrottleHighTime = 0.0f;
             mInAirRevThrottlePath.ClearStages();
             mInAirRevThrottlePath.AddStage(mpEngineControl->GetAudioThrottle().GetCurrent(),
                 1.0f, KF_IN_AIR_THROTTLE_TRANSITION, CgsSound::Utils::Curve::E_LINEAR);
@@ -442,9 +444,10 @@ void WheelControl::UpdateWheelsInAirRPM(f32 afTimeStep)
                 CgsSound::Utils::Curve::E_LINEAR);
             mInAirRevThrottlePath.AddStage(1.0f, 0.0f, KF_IN_AIR_THROTTLE_TRANSITION,
                 CgsSound::Utils::Curve::E_LINEAR);
-            const f32 lfRpm = mpEngineControl->GetAudioRPM().GetCurrent();
-            mInAirRevRpmInterpolate.Initialize(lfRpm,
-                Clamp(lfRpm + KF_IN_AIR_RPM_BOOST, 1000.0f, 10000.0f),
+            // The clamp bounds are 1000.0 (0x82009E10) and 10000.0 (0x82005D9C).
+            f32 lfInAirMaxRpm = Clamp(mpEngineControl->GetAudioRPM().GetCurrent() + KF_IN_AIR_RPM_BOOST, 1000.0f, 10000.0f);
+            mInAirRevRpmInterpolate.Initialize(mpEngineControl->GetAudioRPM().GetCurrent(),
+                lfInAirMaxRpm,
                 KF_IN_AIR_ASCENDING_TIME, CgsSound::Utils::Curve::E_EQ_PWR_SQ);
             mInAirRevVolumeInterpolate.Initialize(
                 mpEngineControl->GetAudioEngVolume().GetCurrent(), KF_IN_AIR_MAX_VOLUME,
@@ -453,12 +456,13 @@ void WheelControl::UpdateWheelsInAirRPM(f32 afTimeStep)
         break;
 
     case E_IN_AIR_REV_STATE_ASCENDING:
-        mInAirRevThrottlePath.Update(afTimeStep);
-        mInAirRevRpmInterpolate.Update(afTimeStep);
-        mInAirRevVolumeInterpolate.Update(afTimeStep);
+        mInAirRevThrottlePath.Update(lf32TimeStep);
+        mInAirRevRpmInterpolate.Update(lf32TimeStep);
+        mInAirRevVolumeInterpolate.Update(lf32TimeStep);
         if (mInAirRevRpmInterpolate.IsFinished())
         {
             meInAirRevState = E_IN_AIR_REV_STATE_DESCENDING;
+            // 1000.0 is 0x82009E10.
             mInAirRevRpmInterpolate.Initialize(mpEngineControl->GetAudioRPM().GetCurrent(),
                 1000.0f, KF_IN_AIR_DESCENDING_TIME, CgsSound::Utils::Curve::E_EQ_PWR_SQ);
             mInAirRevVolumeInterpolate.Initialize(
@@ -469,19 +473,20 @@ void WheelControl::UpdateWheelsInAirRPM(f32 afTimeStep)
         if (mIsOnGround.GetCurrent())
         {
             meInAirRevState = E_IN_AIR_REV_STATE_MERGING;
-            const f32 lfMergeTimeMs = mInAirRevRpmInterpolate.GetElapsedTime() * 1000.0f;
+            // 1000.0 is 0x82009E10 (the ms conversion, 0x826D03F0).
+            f32 lfElapsedTimeMilliSecs = mInAirRevRpmInterpolate.GetElapsedTime() * 1000.0f;
             mInAirRevRpmInterpolate.Initialize(mInAirRevRpmInterpolate.GetValueFloat(),
-                mpEngineControl->GetTargetRPM(), lfMergeTimeMs,
+                mpEngineControl->GetTargetRPM(), lfElapsedTimeMilliSecs,
                 CgsSound::Utils::Curve::E_EQ_PWR_SQ);
             mInAirRevVolumeInterpolate.Initialize(mInAirRevVolumeInterpolate.GetValueFloat(),
-                1.0f, lfMergeTimeMs, CgsSound::Utils::Curve::E_POWER);
+                1.0f, lfElapsedTimeMilliSecs, CgsSound::Utils::Curve::E_POWER);
         }
         break;
 
     case E_IN_AIR_REV_STATE_DESCENDING:
-        mInAirRevThrottlePath.Update(afTimeStep);
-        mInAirRevRpmInterpolate.Update(afTimeStep);
-        mInAirRevVolumeInterpolate.Update(afTimeStep);
+        mInAirRevThrottlePath.Update(lf32TimeStep);
+        mInAirRevRpmInterpolate.Update(lf32TimeStep);
+        mInAirRevVolumeInterpolate.Update(lf32TimeStep);
         if (mIsOnGround.GetCurrent())
         {
             meInAirRevState = E_IN_AIR_REV_STATE_MERGING;
@@ -494,9 +499,9 @@ void WheelControl::UpdateWheelsInAirRPM(f32 afTimeStep)
         break;
 
     case E_IN_AIR_REV_STATE_MERGING:
-        mInAirRevThrottlePath.Update(afTimeStep, lrPhysics.mThrottle.GetCurrent());
-        mInAirRevRpmInterpolate.Update(afTimeStep, mpEngineControl->GetTargetRPM());
-        mInAirRevVolumeInterpolate.Update(afTimeStep);
+        mInAirRevThrottlePath.Update(lf32TimeStep, mpPhysicsControl->GetPhysicsData().mThrottle.GetCurrent());
+        mInAirRevRpmInterpolate.Update(lf32TimeStep, mpEngineControl->GetTargetRPM());
+        mInAirRevVolumeInterpolate.Update(lf32TimeStep);
         if (mInAirRevRpmInterpolate.IsFinished())
             meInAirRevState = E_IN_AIR_REV_STATE_NONE;
         break;

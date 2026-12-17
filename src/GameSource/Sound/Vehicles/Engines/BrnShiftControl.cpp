@@ -485,40 +485,35 @@ void ShiftControl::UpdateParams(f32 lf32TimeStep)
     if ((KI_DEBUG_PRINT_ENGINE_INFO != 0 && GetStateId() == 1) ||
         (GetStateId() == 2 && GetInstanceId() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX))
     {
-        const char* lpcDebugOutput;
+        const char* lpcDebugOutput = 0;
         switch (meShiftStageChanged)
         {
         case E_SHFT_UP_DISENGAGE:
             lpcDebugOutput = "E_SHFT_UP_DISENGAGE\t\t\t\t";
-            BrnSound::Debug::DebugComponent::mLogCombined << "<------------------ " << lpcDebugOutput << "-------------------->\n";
             break;
         case E_SHFT_UP_ENGAGING:
             lpcDebugOutput = "E_SHFT_UP_ENGAGING\t\t\t\t";
-            BrnSound::Debug::DebugComponent::mLogCombined << "<------------------ " << lpcDebugOutput << "-------------------->\n";
             break;
         case E_SHFT_UP_LFO:
             lpcDebugOutput = "E_SHFT_UP_LFO\t\t\t\t\t";
-            BrnSound::Debug::DebugComponent::mLogCombined << "<------------------ " << lpcDebugOutput << "-------------------->\n";
             break;
         case E_SHFT_DOWN_DISENGAGE:
             lpcDebugOutput = "E_SHFT_DOWN_DISENGAGE\t\t\t";
-            BrnSound::Debug::DebugComponent::mLogCombined << "<------------------ " << lpcDebugOutput << "-------------------->\n";
             break;
         case E_SHFT_DOWN_ENGAGING_RISE:
             lpcDebugOutput = "E_SHFT_DOWN_ENGAGING_RISE\t\t";
-            BrnSound::Debug::DebugComponent::mLogCombined << "<------------------ " << lpcDebugOutput << "-------------------->\n";
             break;
         case E_SHFT_DOWN_ENGAGING_FALL:
             lpcDebugOutput = "E_SHFT_DOWN_ENGAGING_FALL\t\t";
-            BrnSound::Debug::DebugComponent::mLogCombined << "<------------------ " << lpcDebugOutput << "-------------------->\n";
             break;
         case E_SHFT_DOWN_ENGAGING_REATTACH:
             lpcDebugOutput = "E_SHFT_DOWN_ENGAGING_REATTACH\t";
-            BrnSound::Debug::DebugComponent::mLogCombined << "<------------------ " << lpcDebugOutput << "-------------------->\n";
             break;
         default:
             break;
         }
+        if (lpcDebugOutput != 0)
+            BrnSound::Debug::DebugComponent::mLogCombined << "<------------------ " << lpcDebugOutput << "-------------------->\n";
     }
 
     // PS3 :304 clears the stage, :306 / :307 / :308 the three need flags, one statement each (ARTIST stores 0x58 then 0x40,
@@ -530,11 +525,9 @@ void ShiftControl::UpdateParams(f32 lf32TimeStep)
 
     if (!IsActive())
     {
-        const s32 liCurrentGear = mpPhysicsControl->GetPhysicsData().mGear.GetCurrent();
-        const s32 liPreviousGear = mpPhysicsControl->GetPhysicsData().mGear.GetPrevious();
-        if (liCurrentGear > liPreviousGear)
+        if (mpPhysicsControl->GetPhysicsData().mGear.GetCurrent() > mpPhysicsControl->GetPhysicsData().mGear.GetPrevious())
             BeginUpShift(mpEngineControl);
-        else if (liCurrentGear < liPreviousGear)
+        else if (mpPhysicsControl->GetPhysicsData().mGear.GetCurrent() < mpPhysicsControl->GetPhysicsData().mGear.GetPrevious())
             BeginDownShift(mpEngineControl);
     }
 
