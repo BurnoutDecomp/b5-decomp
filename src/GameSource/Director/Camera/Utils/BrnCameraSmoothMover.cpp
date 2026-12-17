@@ -2,6 +2,7 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/Camera/Utils/BrnCameraSmoothMover.cpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"     // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT
 #include "rw/math/fpu/scalar_operation.h"              // rw::math::fpu::{Abs, Clamp, IsValid}
 
 // BrnDirector::Camera::Utils::SmoothMover -- reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -95,44 +96,47 @@ void SmoothMover::UpdateNoLimitsNoCentering(f32, f32, const Parameters&)
 void SmoothMover::UpdateWithLimitsNoCentering(f32 lfTimestep, f32 lfForceAppliedMinusOneToOne,
                                               const Parameters& lParameters)
 {
-    // cpp:152 -- the X360 streams the offending timestep into the message; folded static.
-    CGS_ASSERT(lfTimestep > 0.0f && lfTimestep < 1.0f,
-               "lfTimestep > 0.0f && lfTimestep < 1.0f");
+    // cpp:152 -- ARTIST 0x8220D888..0x8220D8C8 streams only the timestep (StrStreamBase::operator<<(float) at 0x821F0F40)
+    // into the message buffer, then fires with the file 0x82004B30 and line 0x98.
+    CGS_ASSERT_STREAM_AT(lfTimestep > 0.0f && lfTimestep < 1.0f, lfTimestep, CGS_ARTIST_FILE, 152);
 
+    // ARTIST 0x8220D8D0..0x8220D998: every arm computes its whole speed (the band arms with the braking lag, the
+    // plain arm and the dead zone with the normal lag) and the arms join at 0x8220D998.
     f32 lfNewSpeed;
-    if (fpu::Abs(lfForceAppliedMinusOneToOne) <= lParameters.mfDeadZoneHalfSize)
+    if (fpu::Abs(lfForceAppliedMinusOneToOne) > lParameters.mfDeadZoneHalfSize)
     {
-        // No meaningful input: brake the speed toward zero at the normal lag.
-        lfNewSpeed = mfCurrentSpeed + lParameters.mfNormalLag * -mfCurrentSpeed;
-    }
-    else
-    {
-        f32 lfAdjustedSpeed = lParameters.mfMaxSpeed;
-        f32 lfLag           = lParameters.mfNormalLag;
-
         if (mfCurrentValue > lParameters.mfMaxValue - lParameters.mfDampeningRange &&
             lfForceAppliedMinusOneToOne > 0.0f)
         {
             // Pushing up into the max-limit dampening band: scale the drive speed down
             // linearly with the remaining distance and brake-lag toward it.
-            lfAdjustedSpeed = (1.0f - fpu::Abs(lParameters.mfMaxValue - mfCurrentValue)
-                                          / lParameters.mfDampeningRange)
-                                  * -lParameters.mfMaxSpeed
-                              + lParameters.mfMaxSpeed;
-            lfLag = lParameters.mfBrakingLag;
+            const f32 lfAdjustedSpeed = (1.0f - fpu::Abs(lParameters.mfMaxValue - mfCurrentValue)
+                                                    / lParameters.mfDampeningRange)
+                                            * -lParameters.mfMaxSpeed
+                                        + lParameters.mfMaxSpeed;
+            lfNewSpeed = (lfAdjustedSpeed * lfForceAppliedMinusOneToOne - mfCurrentSpeed) * lParameters.mfBrakingLag
+                         + mfCurrentSpeed;
         }
         else if (mfCurrentValue < lParameters.mfMinValue + lParameters.mfDampeningRange &&
                  lfForceAppliedMinusOneToOne < 0.0f)
         {
-            lfAdjustedSpeed = (1.0f - fpu::Abs(lParameters.mfMinValue - mfCurrentValue)
-                                          / lParameters.mfDampeningRange)
-                                  * -lParameters.mfMaxSpeed
-                              + lParameters.mfMaxSpeed;
-            lfLag = lParameters.mfBrakingLag;
+            const f32 lfAdjustedSpeed = (1.0f - fpu::Abs(lParameters.mfMinValue - mfCurrentValue)
+                                                    / lParameters.mfDampeningRange)
+                                            * -lParameters.mfMaxSpeed
+                                        + lParameters.mfMaxSpeed;
+            lfNewSpeed = (lfAdjustedSpeed * lfForceAppliedMinusOneToOne - mfCurrentSpeed) * lParameters.mfBrakingLag
+                         + mfCurrentSpeed;
         }
-
-        lfNewSpeed = (lfAdjustedSpeed * lfForceAppliedMinusOneToOne - mfCurrentSpeed) * lfLag
-                     + mfCurrentSpeed;
+        else
+        {
+            lfNewSpeed = (lParameters.mfMaxSpeed * lfForceAppliedMinusOneToOne - mfCurrentSpeed) * lParameters.mfNormalLag
+                         + mfCurrentSpeed;
+        }
+    }
+    else
+    {
+        // No meaningful input: brake the speed toward zero at the normal lag (ARTIST 0x8220D988, out of line).
+        lfNewSpeed = mfCurrentSpeed + lParameters.mfNormalLag * -mfCurrentSpeed;
     }
 
     mfCurrentSpeed  = lfNewSpeed;
@@ -141,8 +145,13 @@ void SmoothMover::UpdateWithLimitsNoCentering(f32 lfTimestep, f32 lfForceApplied
                                  lParameters.mfMinValue, lParameters.mfMaxValue);
 
     CGS_ASSERT_AT(mfCurrentSpeed < KF_SANITY_LIMIT,  "mfCurrentSpeed < 10000.0f", CGS_ARTIST_FILE, 187);
-    // cpp:188 -- the X360 streams value/speed/params/force into the message; folded static.
-    CGS_ASSERT_AT(mfCurrentValue < KF_SANITY_LIMIT,  "mfCurrentValue < 10000.0f", CGS_ARTIST_FILE, 136);
+    // cpp:188 -- ARTIST 0x8220DA00..0x8220DADC streams value, speed, the parameters' address in hex-once mode
+    // (stw 2, 4(stream) at 0x8220DA94 then operator<<(u32) 0x821F0EC8) and the force.
+    CGS_ASSERT_STREAM_AT(mfCurrentValue < KF_SANITY_LIMIT,
+                         "mfCurrentValue: " << mfCurrentValue << " mfCurrentSpeed: " << mfCurrentSpeed
+                         << " lParameters: " << CgsDev::E_PRINTMODE_HEXONCE << reinterpret_cast<u32>(&lParameters)
+                         << " lfForceAppliedMinusOneToOne: " << lfForceAppliedMinusOneToOne,
+                         CGS_ARTIST_FILE, 188);
     CGS_ASSERT_AT(mfCurrentSpeed > -KF_SANITY_LIMIT, "mfCurrentSpeed > -10000.0f", CGS_ARTIST_FILE, 189);
     CGS_ASSERT_AT(mfCurrentValue > -KF_SANITY_LIMIT, "mfCurrentValue > -10000.0f", CGS_ARTIST_FILE, 190);
     CGS_ASSERT_AT(fpu::IsValid(mfCurrentSpeed), "RwMathFPU::IsValid(mfCurrentSpeed)", CGS_ARTIST_FILE, 192);
@@ -157,12 +166,7 @@ void SmoothMover::UpdateWithLimitsWithCentering(f32 lfTimestep, f32 lfForceAppli
     mfCenteringRate += (lParameters.mfCenteringRate - mfCenteringRate)
                        * lParameters.mfCenteringRateBlend;
 
-    if (fpu::Abs(lfForceAppliedMinusOneToOne) <= lParameters.mfDeadZoneHalfSize)
-    {
-        // No meaningful input: recentre the value directly (the speed is left alone).
-        mfCurrentValue += mfCenteringRate * -mfCurrentValue;
-    }
-    else
+    if (fpu::Abs(lfForceAppliedMinusOneToOne) > lParameters.mfDeadZoneHalfSize)
     {
         f32 lfAdjustedSpeed = lParameters.mfMaxSpeed;
 
@@ -185,6 +189,11 @@ void SmoothMover::UpdateWithLimitsWithCentering(f32 lfTimestep, f32 lfForceAppli
         mfCurrentSpeed = lfAdjustedSpeed * lfForceAppliedMinusOneToOne;
         mfCurrentValue = fpu::Clamp(mfCurrentValue + mfCurrentSpeed * lfTimestep,
                                     lParameters.mfMinValue, lParameters.mfMaxValue);
+    }
+    else
+    {
+        // No meaningful input: recentre the value directly (the speed is left alone; ARTIST 0x8220D6C4, out of line).
+        mfCurrentValue += mfCenteringRate * -mfCurrentValue;
     }
 
     CGS_ASSERT_AT(mfCurrentSpeed < KF_SANITY_LIMIT,  "mfCurrentSpeed < 10000.0f", CGS_ARTIST_FILE, 135);

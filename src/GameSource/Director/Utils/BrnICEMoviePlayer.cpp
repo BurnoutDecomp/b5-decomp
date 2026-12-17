@@ -139,11 +139,11 @@ void ICEMoviePlaylist::Construct()
     mDebugMenuRemoveData.Clear();
 
     mpDebugComponent = 0;
-    mpDebugName      = 0;
 
     // The dev menu's insert position is 1-based (DebugMenuNewMovie inserts before
     // miDebugMenuNewMovieIndex - 1), so an empty playlist starts it at 1.
     miDebugMenuNewMovieIndex = 1;
+    mpDebugName      = 0;
 }
 
 // ----------------------------------------------------------------------------

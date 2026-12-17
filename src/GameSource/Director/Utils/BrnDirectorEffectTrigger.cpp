@@ -2,6 +2,7 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/Utils/BrnDirectorEffectTrigger.h"
 #include <cstring>                                   // strcmp (the open-coded console compares)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT
 #include "GameSource/Director/Camera/Camera.h"       // Camera::Camera / GetEffects (EnsureEffectIsPlaying)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // [diag] CgsDev::Log::gpDebugPrint
 #include <cstdlib>                                   // [diag] getenv
@@ -33,8 +34,11 @@ void EffectInterface::Update(s32 liNumHooks, const char* const* lapHookNames,
     {
         for (s32 liLoop = 0; liLoop < liNumHooks; ++liLoop)
         {
-            CGS_ASSERT(lapHookNames[liLoop] != NULL,
-                       "Registering a NULL effect hook name at index:");
+            // ARTIST 0x8221E168..0x8221E218: the streamed assert, message 0x820082E4 << the index << 0x82008314, file 0x82008340
+            // (the .cpp path), line 0x39 = 57.
+            CGS_ASSERT_STREAM_AT(lapHookNames[liLoop] != NULL,
+                                 "Registering a NULL effect hook name at index:" << liLoop << " maybe there's some limit set elsewhere?",
+                                 "..\\..\\..\\GameSource\\Director/Utils/BrnDirectorEffectTrigger.cpp", 57);
 
             HookNameStringWrapper lHookNameStringWrapper;
             lHookNameStringWrapper.Set(lapHookNames[liLoop]);
@@ -218,20 +222,20 @@ namespace Camera
 void EnsureEffectIsPlaying(Camera& lrCamera, const EffectInterface& lrSource,
                            const char* lpcHook, f32 lfBlend)
 {
-    CameraEffects& lrEffects = lrCamera.GetEffects();
-
     // The three unconditional clears at the head (the previous frame's request is dropped
-    // before anything else is decided).
-    lrEffects.mbHasStartHookNameString = false;   // +0xB7
-    lrEffects.mbHasStopHookNameString  = false;   // +0xB8
-    lrEffects.muRequestedPostFxId      = 0;       // +0x7C
+    // before anything else is decided). DWARF lists GetEffects with ClearStartHookNameString,
+    // ClearStopHookNameString and SetRequestedPostFX and no effects local: the camera reaches
+    // mEffects once per call (ARTIST 0x821F2744..0x821F274C store through the camera at +0x11F/+0x120/+0xE4).
+    lrCamera.GetEffects().ClearStartHookNameString();   // +0xB7
+    lrCamera.GetEffects().ClearStopHookNameString();    // +0xB8
+    lrCamera.GetEffects().SetRequestedPostFX(0);        // +0x7C
 
     if (!lrSource.HasCurrentEffectName()                                        // +0xD37
         || strcmp(lrSource.GetCurrentEffectName(), lpcHook) != 0                // inlined off +0xCF4
         || (strcmp(lrSource.GetCurrentEffectName(), lpcHook) == 0               // through the accessor
             && lrSource.GetCurrentEffectBlendAmount() != lfBlend))
     {
-        lrEffects.SetStartHookNameString(lpcHook, lfBlend);
+        lrCamera.GetEffects().SetStartHookNameString(lpcHook, lfBlend);
     }
 }
 

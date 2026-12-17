@@ -219,7 +219,7 @@ namespace BrnDirector
         switch (muLiveCamRequest)
         {
         case E_LIVECAMREQUEST_NONE:
-            break;
+            return;   // ARTIST 0x82239CA0: its own blt arm, not merged with the default exit
         case E_LIVECAMREQUEST_SEND_CAMERA:
         {
             const rw::math::vpu::Matrix44Affine& lrTransform = lrCamera.GetTransform();
@@ -236,11 +236,13 @@ namespace BrnDirector
             EA::GameTalk::GameTalkMessage lMessage("Camera");
 
             // The X360 rolls its own NUL scan for the content length.
+            // ARTIST 0x82239D7C..0x82239D94 scans post-increment (lbz / addi 1 / cmplwi / bne) and takes the end
+            // pointer back by one for the length.
             const char* lpcEnd = lacCameraPos;
-            while (*lpcEnd)
-                ++lpcEnd;
+            while (*lpcEnd++)
+                ;
             lMessage.AddKeyContent("CameraPos", 0, lacCameraPos,
-                                   static_cast<s32>(lpcEnd - lacCameraPos));
+                                   static_cast<s32>(lpcEnd - lacCameraPos - 1));
 
             // GetInstance() is evaluated for its side effect; SendMessage is the
             // static endpoint form (the ICEFile FileClose idiom, GameTalk.h).

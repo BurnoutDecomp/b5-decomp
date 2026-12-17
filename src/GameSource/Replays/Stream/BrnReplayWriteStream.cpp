@@ -161,46 +161,56 @@ namespace BrnReplays
     // partial bytes nor advances the cursor; the enclosing AddFrunk records the stall.
     s32 WriteStream::Write(void* lpData, s32 liSize)
     {
-        if (KI_INTERMEDIATEBUFFERSIZE - miBufferPosition < liSize)
-            return 0;
-        std::memcpy(mpcIntermediateBuffer + miBufferPosition, lpData, liSize);
-        miBufferPosition += liSize;
-        return liSize;
+        if (KI_INTERMEDIATEBUFFERSIZE - miBufferPosition >= liSize)
+        {
+            std::memcpy(mpcIntermediateBuffer + miBufferPosition, lpData, liSize);
+            miBufferPosition += liSize;
+            return liSize;
+        }
+        return 0;
     }
 
     // ARTIST 8265EB70..F0F0. The GPU sink consumes 64 KiB-rounded byte spans; the
     // index stores the unrounded payload size. Padding bytes are not zero-filled.
-    void WriteStream::AddFrunk(s64 liFrameNumber, f32 lfFrameTime,
-                               FrunkSerialiserEntry* lpEntries, void** lppBuffers,
-                               s32 liNumSerialisers, bool lbIsKeyFrame)
+    void WriteStream::AddFrunk(s64 liFrameIndex, f32 lfFrameTime,
+                               FrunkSerialiserEntry* lpEntries, void** lppBlocks,
+                               s32 liNumBlocks, bool lbIsKeyFrame)
     {
-        CGS_ASSERT(!mbEnded, "Stream has ended - need to start it again!\n");
-        CGS_ASSERT(!mbPaused, "Stream is paused - must continue it first\n");
-        CGS_ASSERT(lppBuffers != 0, "No blocks passed in\n");
-        CGS_ASSERT(lpEntries != 0, "No block sizes in\n");
+        // ARTIST 0x8265EBCC / 0x8265EC30 / 0x8265EC90 / 0x8265ECF0: streamed asserts, lines 137..140.
+        CGS_ASSERT_STREAM_AT(!mbEnded, "Stream has ended - need to start it again!\n", CGS_ARTIST_FILE, 137);
+        CGS_ASSERT_STREAM_AT(!mbPaused, "Stream is paused - must continue it first\n", CGS_ARTIST_FILE, 138);
+        CGS_ASSERT_STREAM_AT(lppBlocks != 0, "No blocks passed in\n", CGS_ARTIST_FILE, 139);
+        CGS_ASSERT_STREAM_AT(lpEntries != 0, "No block sizes in\n", CGS_ARTIST_FILE, 140);
 
-        StreamOffset* lpOffset;
+        s32 liWritten;     // DWARF cpp:117
+        s32 liRequired;    // DWARF cpp:118
+        u16 luFlags = 0;   // DWARF cpp:119 (0x8265ED4C: zero from the register that holds 0)
+        StreamOffset* lpNewEntry;
         if (miNumFrunksAllocated < KI_MAX_FRUNKS)
         {
-            lpOffset = static_cast<StreamOffset*>(mHeaderMalloc.Malloc(sizeof(StreamOffset)));
-            CGS_ASSERT(lpOffset != 0, "Failed to allocate memory for new offset entry\n");
+            lpNewEntry = static_cast<StreamOffset*>(mHeaderMalloc.Malloc(sizeof(StreamOffset)));
+            CGS_ASSERT_STREAM_AT(lpNewEntry != 0, "Failed to allocate memory for new offset entry\n", CGS_ARTIST_FILE, 151);   // 0x8265ED70
             if (mpStreamHeader->mpFrameOffsets == 0)
-                mpStreamHeader->mpFrameOffsets = lpOffset;
+                mpStreamHeader->mpFrameOffsets = lpNewEntry;
             ++miNumFrunksAllocated;
         }
         else
         {
-            CGS_ASSERT(mpStreamHeader->miNumFrunks <= KI_MAX_FRUNKS,
-                       "Should never go past max frames\n");
-            lpOffset = &mpStreamHeader->mpFrameOffsets[miCurrentWriteIndex];
+            CGS_ASSERT_STREAM_AT(mpStreamHeader->miNumFrunks <= KI_MAX_FRUNKS,
+                                 "Should never go past max frames\n", CGS_ARTIST_FILE, 164);   // 0x8265EDF0
+            lpNewEntry = &mpStreamHeader->mpFrameOffsets[miCurrentWriteIndex];
         }
 
-        const u16 luFlags = lbIsKeyFrame ? KU_FLAG_KEYFRAME : 0;
-        lpOffset->mfFrameTime = lfFrameTime;
-        lpOffset->miFrameNumber = liFrameNumber;
-        lpOffset->mxFlags = luFlags;
-        lpOffset->miFileOffset = miFilePosition;
+        if (lbIsKeyFrame)
+            luFlags = KU_FLAG_KEYFRAME;
+        lpNewEntry->mfFrameTime = lfFrameTime;
+        lpNewEntry->miFrameNumber = liFrameIndex;
+        lpNewEntry->mxFlags = luFlags;
+        lpNewEntry->miFileOffset = miFilePosition;
 
+        // ARTIST 0x8265EE80..0x8265EE9C copies the rodata literal "frk" (0x8209F068) byte by byte through its NUL.
+        // Reviewer bmFull17/AL: the const-pointer + strcpy form (96.9) needed a local AddFrunk's DWARF does not declare;
+        // this pre-existing loop is kept until a form with only the DWARF locals reaches the same code.
         static const char KacFrunkMagic[4] = {'f','r','k','\0'};
         for (s32 liByte = 0; ; ++liByte)
         {
@@ -208,35 +218,34 @@ namespace BrnReplays
             if (KacFrunkMagic[liByte] == '\0')
                 break;
         }
-        mCurrentFrunk.miFrameNumber = liFrameNumber;
+        mCurrentFrunk.miFrameNumber = liFrameIndex;
         mCurrentFrunk.mfFrameTime = lfFrameTime;
-        mCurrentFrunk.miNumSerialisers = liNumSerialisers;
+        mCurrentFrunk.miNumSerialisers = liNumBlocks;
         mCurrentFrunk.mxFlags = luFlags;
 
-        const s32 liEntriesSize = liNumSerialisers * static_cast<s32>(sizeof(FrunkSerialiserEntry));
-        s32 liExpectedSize = static_cast<s32>(sizeof(FrunkHeader)) + liEntriesSize;
-        s32 liWritten = Write(&mCurrentFrunk, static_cast<s32>(sizeof(FrunkHeader)));
+        liWritten = Write(&mCurrentFrunk, static_cast<s32>(sizeof(FrunkHeader)));
+        const s32 liEntriesSize = liNumBlocks * static_cast<s32>(sizeof(FrunkSerialiserEntry));
+        liRequired = static_cast<s32>(sizeof(FrunkHeader)) + liEntriesSize;
         liWritten += Write(lpEntries, liEntriesSize);
-        for (s32 liEntry = 0; liEntry < liNumSerialisers; ++liEntry)
+        for (s32 liIndex = 0; liIndex < liNumBlocks; ++liIndex)
         {
-            liExpectedSize += lpEntries[liEntry].miSize;
-            liWritten += Write(lppBuffers[liEntry], lpEntries[liEntry].miSize);
+            liRequired += lpEntries[liIndex].miSize;
+            liWritten += Write(lppBlocks[liIndex], lpEntries[liIndex].miSize);
         }
 
-        bool lbSuccess = liWritten == liExpectedSize;
-        const s32 liRoundedSize = (liWritten + 0xFFFF) & ~0xFFFF;
+        bool lbSuccess = liRequired == liWritten;
         if (lbSuccess)
-            lbSuccess = mpStream->AddBlock(lpOffset->miFileOffset,
-                reinterpret_cast<const u8*>(mpcIntermediateBuffer), liRoundedSize);
+            lbSuccess = mpStream->AddBlock(lpNewEntry->miFileOffset,
+                reinterpret_cast<const u8*>(mpcIntermediateBuffer), (liWritten + 0xFFFF) & ~0xFFFF);
         if (lbSuccess)
         {
-            lpOffset->miFrunkSize = liWritten;
-            miFilePosition += liRoundedSize;
+            lpNewEntry->miFrunkSize = liWritten;
+            miFilePosition += (liWritten + 0xFFFF) & ~0xFFFF;
         }
         else
         {
-            lpOffset->miFrunkSize = 0;
-            lpOffset->mxFlags |= KU_FLAG_VOID;
+            lpNewEntry->miFrunkSize = 0;
+            lpNewEntry->mxFlags |= KU_FLAG_VOID;
             ++miStallCount;
         }
 
@@ -248,8 +257,8 @@ namespace BrnReplays
         ++miCurrentWriteIndex;
         if (miCurrentWriteIndex >= KI_MAX_FRUNKS)
         {
-            CGS_ASSERT(miCurrentWriteIndex == KI_MAX_FRUNKS,
-                       "Should never go past max frames for write index\n");
+            CGS_ASSERT_STREAM_AT(miCurrentWriteIndex == KI_MAX_FRUNKS,
+                                 "Should never go past max frames for write index\n", CGS_ARTIST_FILE, 253);   // 0x8265F084
             miCurrentWriteIndex = 0;
             miFilePosition = 0;
         }
