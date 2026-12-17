@@ -79,7 +79,9 @@ bool SplicerContent::DoOnPostLoad()
     s32 liBank = -1;
     for (s32 li = 0; li < 8; ++li)
     {
-        if (lpManager->GetSpliceContainer(static_cast<SPLICE_TYPE>(li)).mpSampleData == 0)
+        // ARTIST 0x826D5B50 `lwz r10, 0x624(...)`: a free bank is one whose splice head is null (the only pointer the
+        // unload clear drops; mpSampleData stays stale after SpliceContainer::Clear).
+        if (lpManager->GetSpliceContainer(static_cast<SPLICE_TYPE>(li)).mpHeadSplice == 0)
         {
             liBank = li;
             break;
@@ -106,13 +108,13 @@ bool SplicerContent::DoOnPostLoad()
 bool SplicerContent::DoOnPreUnload()
 {
     mStatistics.~SpliceBankStatistics();
-    ::new (&mStatistics) SpliceBankStatistics();
     CGS_ASSERT_AT(mpSplicerData != 0, "mpSplicerData", CGS_ARTIST_CGSSPLICERCONTENT_H_FILE, 229);
 
     SplicerFactory& lrFactory = static_cast<SplicerFactory&>(GetFactory());
-    SpliceManager* lpManager = lrFactory.GetManager();
-    CGS_ASSERT_AT(lpManager != 0, "mpManager", CGS_ARTIST_CGSSPLICERFACTORY_H_FILE, 96);
-    lpManager->ClearSplice(meType);
+    // ARTIST 0x826D59E4..0x826D5A1C: the factory is held, the manager (+0x18) is tested once and re-read at the call (the
+    // header-inline GetSpliceManager, whose assert is at CgsSplicerFactory.h:96).
+    CGS_ASSERT_AT(lrFactory.GetManager() != 0, "mpManager", CGS_ARTIST_CGSSPLICERFACTORY_H_FILE, 96);
+    lrFactory.GetManager()->ClearSplice(meType);
     mpSplicerData = 0;
     return true;
 }

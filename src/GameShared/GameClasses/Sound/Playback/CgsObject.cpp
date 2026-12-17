@@ -1,5 +1,6 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsObject.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 // CgsSound::Playback::Object out-of-line members.
 //
@@ -41,8 +42,11 @@ namespace Playback
 
 void* Content::GetData(EContentState aeExpectedState)
 {
-    CGS_ASSERT_AT(static_cast<u8>(aeExpectedState) == (mu8ContentState & 0x7Fu),
-               "aeExpectedState == GetState()", CGS_ARTIST_FILE_CGSCONTENT_H, 530);
+    // DWARF CgsContent.h:530 local lStrStream. ARTIST 0x82692AD0..0x82692B98: the raw state byte (lbz 0x1e, no mask) compared
+    // signed (cmpw) with the argument; the message streams "Content : ", the content spec's inline path (spec + 0x10, 0x820AE3F4
+    // and the null-substituting operator<<) and a newline (0x82001CC4).
+    CGS_ASSERT_STREAM_AT(aeExpectedState == mu8ContentState,
+                         "Content : " << mContentSpec.GetPath() << "\n", CGS_ARTIST_FILE_CGSCONTENT_H, 530);
     return DoGetData();
 }
 

@@ -393,26 +393,24 @@ void PathLine<2>::Update(f32 lfDeltaTime)
         return;
     }
 
-    const s32 lnStage = mnCurrentStage;
-    CGS_ASSERT_AT(maLength[lnStage] != 0.0f, "maLength[mnCurrentStage]", CGS_ARTIST_SOUND_UTILS_ASSERT_FILE, 404);
+    CGS_ASSERT_AT(maLength[mnCurrentStage] != 0.0f, "maLength[mnCurrentStage]", CGS_ARTIST_SOUND_UTILS_ASSERT_FILE, 404);
 
     mfElapsedTime += lfDeltaTime;
 
-    if (mfElapsedTime > maLength[lnStage])
+    if (mfElapsedTime > maLength[mnCurrentStage])
     {
         // Current stage finished: snap to its finish level.
-        mfCurrentValue = maFinish[lnStage];
+        mfCurrentValue = maFinish[mnCurrentStage];
 
-        if (lnStage < mnNumStages - 1)
+        if (mnCurrentStage < mnNumStages - 1)
         {
-            const s32 lnNext = lnStage + 1;
-            mfElapsedTime -= maLength[lnStage];
-            mnCurrentStage = lnNext;
+            mfElapsedTime -= maLength[mnCurrentStage];
+            ++mnCurrentStage;
 
             // A linked stage starts from the previous stage's finish level.
-            if (maIsLinked[lnNext])
+            if (maIsLinked[mnCurrentStage])
             {
-                maStart[lnNext] = maFinish[lnNext - 1];
+                maStart[mnCurrentStage] = maFinish[mnCurrentStage - 1];
             }
         }
         else
@@ -423,17 +421,17 @@ void PathLine<2>::Update(f32 lfDeltaTime)
     else
     {
         // Interpolate within the current stage.
-        const f32 lfRange = maFinish[lnStage] - maStart[lnStage];
+        const f32 lfRange = maFinish[mnCurrentStage] - maStart[mnCurrentStage];
 
         // 0x8268F3D4..0x8268F410: `fdivs`, then `fneg ; fsel` (Max(0, x): a NaN stays) and
         // `fsubs ; fsel` (Min(1, x): a NaN becomes 1.0) -- rw::math::fpu::Clamp's own forms. A NaN
         // position (a NaN step or length, or 0 / 0 on a zero-length stage after the maLength
         // tripwire) reads the curve at 1.0, i.e. the stage's finish level.
-        const f32 lfFraction = rw::math::fpu::Clamp(mfElapsedTime / maLength[lnStage], 0.0f, 1.0f);
+        const f32 lfFraction = rw::math::fpu::Clamp(mfElapsedTime / maLength[mnCurrentStage], 0.0f, 1.0f);
 
         // `fmadds f0, f1(GetOutput), f31(range), f0(maStart[mnCurrentStage])` @0x8268F428: ONE rounding
         // (FX-AIBUZZ, crash parity 2026-09-25; the PC multiplied, rounded, then added).
-        mfCurrentValue = Curve::GetOutput(lfFraction, maCurveTypes[lnStage]) * lfRange +
+        mfCurrentValue = Curve::GetOutput(lfFraction, maCurveTypes[mnCurrentStage]) * lfRange +
                          maStart[mnCurrentStage];
     }
 }

@@ -228,14 +228,11 @@ void SpliceManager::SpliceContainer::Init( SPLICE_Data* apHeadData,
     mNumSplices = aiNumSplices;
 }
 
+// ARTIST inlines the clear into SplicerContent::DoOnPreUnload (0x826D5A38..0x826D5A3C): only the splice count and the
+// head pointer drop; the blob is owned by the content's resource (LoadSpliceData patches it in place), so nothing is freed.
 void SpliceManager::SpliceContainer::Clear()
 {
-    if ( mpHeadSplice )
-        gpSpliceManager->Free( mpHeadSplice );
-    mpSampleData = 0;
-    mpTableOfContents = 0;
     mNumSplices = 0;
-    mNumSamples = 0;
     mpHeadSplice = 0;
 }
 
@@ -264,50 +261,34 @@ bool SpliceManager::LoadSplice( void* apData, SPLICE_TYPE aeType )
                            static_cast<s32>( lpHeader[2] ) );
 }
 
+// ARTIST 0x826A3130: the bank is patched IN PLACE inside the loaded blob (no allocation, no bounds test, always
+// returns true): the container takes the blob as its splice array (0x826A316C / 0x826A3170), each record's
+// pSampleRefList and the sample refs' bank byte are written over the blob, and the footer after aiDataSize
+// gives the sample count, the table of contents (footer + 4) and the sample data (footer + 4 + 4 * count).
 bool SpliceManager::LoadSpliceData( const char* apData, SPLICE_TYPE aeType,
                                     s32 aiDataSize, s32 aiNumSplices )
 {
-    if ( aeType < 0 || aeType >= 8 || aiNumSplices < 0 )
-        return false;
-
     SpliceContainer& lrContainer = m_Splices[aeType];
-    lrContainer.Clear();
+    // The blob is raw resource bytes the console views as records in place: the 24-byte splice records
+    // first (0x826A3158 / 0x826A3168 `r4 = apData + 24 * n`), then the sample refs, then the footer (0x826A3160).
+    SPLICE_SampleRef* lpSampleRef = reinterpret_cast<SPLICE_SampleRef*>(   // ARTIST 0x826A3168
+        const_cast<char*>( apData ) + sizeof(SPLICE_Data) * aiNumSplices );
+    const s32* lpFooter = reinterpret_cast<const s32*>( apData + aiDataSize );   // ARTIST 0x826A3160, read at 0x826A31FC
 
-    SPLICE_Data* lpRuntime = 0;
-    if ( aiNumSplices > 0 )
-    {
-        lpRuntime = static_cast<SPLICE_Data*>(
-            Allocate( sizeof(SPLICE_Data) * aiNumSplices, "SplicerData" ) );
-        if ( !lpRuntime )
-            return false;
-        std::memset( lpRuntime, 0, sizeof(SPLICE_Data) * aiNumSplices );
-    }
-    lrContainer.Init( lpRuntime, aiNumSplices );
-
-    const char* lpRefBytes = apData + 24 * aiNumSplices;
-    SPLICE_SampleRef* lpRefs =
-        reinterpret_cast<SPLICE_SampleRef*>( const_cast<char*>( lpRefBytes ) );
-    u32 luRef = 0;
+    lrContainer.mNumSplices = aiNumSplices;
+    lrContainer.mpHeadSplice = reinterpret_cast<SPLICE_Data*>( const_cast<char*>( apData ) );   // ARTIST 0x826A3170
     for ( s32 liSplice = 0; liSplice < aiNumSplices; ++liSplice )
     {
-        const char* lpDisk = apData + 24 * liSplice;
-        SPLICE_Data& lrSplice = lpRuntime[liSplice];
-        std::memcpy( &lrSplice, lpDisk, 24 );
-        lrSplice.eSpliceType = aeType;
-        lrSplice.pSampleRefList = lpRefs + luRef;
-        for ( u32 luLocal = 0; luLocal < lrSplice.Num_SampleRefs; ++luLocal )
-            lpRefs[luRef + luLocal].mcSpliceType = static_cast<s8>( aeType );
-        luRef += lrSplice.Num_SampleRefs;
+        lrContainer.mpHeadSplice[liSplice].pSampleRefList = lpSampleRef;
+        lpSampleRef += lrContainer.mpHeadSplice[liSplice].Num_SampleRefs;
+        lrContainer.mpHeadSplice[liSplice].eSpliceType = aeType;
+        for ( s32 liRef = 0; liRef < lrContainer.mpHeadSplice[liSplice].Num_SampleRefs; ++liRef )
+            lrContainer.mpHeadSplice[liSplice].pSampleRefList[liRef].mcSpliceType = aeType;
     }
 
-    const char* lpSampleTable = apData + aiDataSize;
-    u32 luNumSamples = 0;
-    std::memcpy( &luNumSamples, lpSampleTable, sizeof(luNumSamples) );
-    lrContainer.mNumSamples = static_cast<s32>( luNumSamples );
-    lrContainer.mpTableOfContents = reinterpret_cast<s32*>(
-        const_cast<char*>( lpSampleTable + 4 ) );
-    lrContainer.mpSampleData = const_cast<char*>(
-        lpSampleTable + 4 + 4 * luNumSamples );
+    lrContainer.mNumSamples = lpFooter[0];
+    m_Splices[aeType].mpTableOfContents = const_cast<s32*>( lpFooter + 1 );   // ARTIST 0x826A3228 (re-indexed from this)
+    lrContainer.mpSampleData = reinterpret_cast<char*>( const_cast<s32*>( lpFooter + 1 + lpFooter[0] ) );   // ARTIST 0x826A322C
     return true;
 }
 

@@ -154,9 +154,9 @@ void SpeedStreamControl::UpdateParams(f32 afTimeStep)
     }
 
     bool lbSpeedStreamOn = false;
-    // ARTIST826BA310..314: fnmsubs(width,0.75,threshold), rounded once.
-    const f32 lfOnset = -(KF_SPEED_STREAM_CROSSFADE_WIDTH * 0.75f - KF_SPEED_STREAM_THRESHOLD_MPH);
-    if (!(lPhysicsData.mSpeedMPH.GetCurrent() > lfOnset) || lPhysicsData.IsCrashing.GetCurrent())
+    // ARTIST 0x826BA30C..0x826BA314: threshold - width * 0.75 as fnmsubs (width loaded from 0(r10), threshold from -4(r10)); the read order is threshold, then width.
+    if (!(lPhysicsData.mSpeedMPH.GetCurrent() > KF_SPEED_STREAM_THRESHOLD_MPH - KF_SPEED_STREAM_CROSSFADE_WIDTH * 0.75f) ||
+        lPhysicsData.IsCrashing.GetCurrent())
         mfSpeedHighTime = 0.0f;
     else
     {
