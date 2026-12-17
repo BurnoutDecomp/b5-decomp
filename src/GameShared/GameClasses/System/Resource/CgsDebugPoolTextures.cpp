@@ -431,12 +431,9 @@ namespace CgsResource
         Vector2(lv2CellStride.mV.x - 3.0f, lv2CellStride.mV.y - 3.0f);
         // ARTIST828E6230..828E6264 keeps both products before subtracting the inset.
         const f32 lfHalfStrideScale = 0.5f;
-        volatile f32 lfHalfStrideX = lv2CellStride.mV.x * lfHalfStrideScale;
-        volatile f32 lfHalfStrideY = lv2CellStride.mV.y * lfHalfStrideScale;
-        volatile f32 lfHalfCellX = lv2CellSize.mV.x * 0.5f;
-        volatile f32 lfHalfCellY = lv2CellSize.mV.y * 0.5f;
         const Vector2 lv2CellInset =
-        Vector2(lfHalfStrideX - lfHalfCellX, lfHalfStrideY - lfHalfCellY);
+        Vector2(lv2CellStride.mV.x * lfHalfStrideScale - lv2CellSize.mV.x * 0.5f,
+                lv2CellStride.mV.y * lfHalfStrideScale - lv2CellSize.mV.y * 0.5f);
 
         // Background frame for the whole grid (the X360's first RenderTexture call before the loop):
         // position = Position+{4,4}, size = Size-{8,8}, flags (true,false).

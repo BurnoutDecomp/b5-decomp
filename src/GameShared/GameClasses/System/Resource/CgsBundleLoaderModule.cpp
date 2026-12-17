@@ -343,13 +343,12 @@ void BundleLoaderModule::ProcessBundleEntryList(void* lpOutputBuffer) // 828FAF5
         mAllocationRequest.mbLiveUpdateReplace = true;
         mAllocationRequest.mListId = GetBundleResourceListId("__LIVE_UPDATE_LIST__");   // string 0x820FB95C
     }
-    mCurrentLoad.miRefCount = 1;
-    mCurrentLoad.mbIsLiveUpdate = mAllocationRequest.mbLiveUpdateReplace;
     mCurrentLoad.miPoolId = mLoadRequest.miPoolId;
     mCurrentLoad.mResourceId = mAllocationRequest.mListId;
+    mCurrentLoad.miRefCount = 1;
+    mCurrentLoad.mbIsLiveUpdate = mAllocationRequest.mbLiveUpdateReplace;
     BundleLoaderIO::OutputBuffer* lpOutput = static_cast<BundleLoaderIO::OutputBuffer*>(lpOutputBuffer);
-    lpOutput->GetPoolSendQueue()->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&mAllocationRequest), 16, sizeof(mAllocationRequest));
+    lpOutput->GetPoolSendQueue()->AddEvent(mAllocationRequest);   // PoolQueueTemplate<4096>::AddEvent(const AllocateResourceListRequest&), tag 16
     mbStreamJobStarted = false;
     mbOnLastStreamJob = false;
     miNextFixUpRequestIndex = 0;
@@ -1223,8 +1222,7 @@ bool BundleLoaderModule::StreamDoneFunc(BundleLoaderIO::OutputBuffer* lpOutput) 
                            mAllocationRequest.mbLiveUpdateReplace);
         CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_BUNDLE_LOADER_FILE, 1544);
         BundleLoaderIO::OutputBuffer::PoolSendQueue* lpQueue = lpOutput->GetPool();
-        lpQueue->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lRequest), 18, sizeof(lRequest));
+        lpQueue->AddEvent(lRequest);   // PoolQueueTemplate<4096>::AddEvent(const FixUpAndResolveResourceListRequest&), tag 18
         return true;
     }
     meStreamStage = STREAMSTAGE_LOADDONE;
@@ -1279,10 +1277,9 @@ bool BundleLoaderModule::CheckForUnloads(BundleLoaderIO::OutputBuffer* lpOutputB
                     Events::UnloadResourceListRequest lRequest;
                     lRequest.Construct(0, liIndex, lUnloadRequest.GetPoolId());
                     lRequest.mListId = lid;
-                    // ARTIST 0x828FB5C4..0x828FB5D4: GetPool, then the three-argument AddEvent(event, 0x14, 0x18) called directly
-                    // (the typed AddEvent<T> template would be emitted as its own function); the event is the Event-derived request.
-                    lpOutputBuffer->GetPool()->AddEvent(
-                        reinterpret_cast<const CgsModule::Event*>(&lRequest), 20, sizeof(lRequest));
+                    // ARTIST 0x828FB5C4..0x828FB5D4: GetPool, then the inline PoolQueueTemplate<4096>::AddEvent(const
+                    // UnloadResourceListRequest&) (DWARF CgsPoolModuleIO.h:94) calls AddEvent(event, 0x14, 0x18).
+                    lpOutputBuffer->GetPool()->AddEvent(lRequest);
                     --miNumLoadedBundles;
                     mpLoadedBundles[liIndex].miPoolId = -1;
                 }
@@ -1497,8 +1494,7 @@ void BundleLoaderModule::SendPartialFixupRequest(BundleLoaderIO::OutputBuffer* l
                        mAllocationRequest.mbLiveUpdateReplace);
     CGS_ASSERT_AT(lpOutputBuffer, "lpOutputBuffer", CGS_ARTIST_BUNDLE_LOADER_FILE, 1969);
     BundleLoaderIO::OutputBuffer::PoolSendQueue* lpQueue = lpOutputBuffer->GetPool();
-    lpQueue->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&lRequest), 18, sizeof(lRequest));
+    lpQueue->AddEvent(lRequest);   // PoolQueueTemplate<4096>::AddEvent(const FixUpAndResolveResourceListRequest&), tag 18
     miNextFixUpRequestIndex += liCount;
 }
 

@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceRequestQueue.h"   // ResourceIO::ResourceRequestQueue
+#include "GameShared/GameClasses/System/Resource/CgsPoolModuleIO.h"   // PoolIO::PoolQueueTemplate
 
 // ARTIST getters 828E1D48..828E2528 and DecFIGS CgsBundleLoaderModuleIO.h.
 // Native event records and their queue storage use sizeof(T), not the 32-bit
@@ -49,7 +50,7 @@ private:
 
 struct OutputBuffer : public CgsModule::IOBuffer
 {
-    typedef CgsModule::VariableEventQueue<4096, 16> PoolSendQueue;
+    typedef PoolIO::PoolQueueTemplate<4096> PoolSendQueue;   // DWARF CgsBundleLoaderModuleIO.h:55
     typedef CgsModule::EventQueue<Events::LoadBundleResponse, 256> LoadBundleResponseQueue;
     typedef CgsModule::EventQueue<Events::UnloadBundleResponse, 256> UnloadBundleResponseQueue;
     typedef ResourceIO::ResourceRequestQueue<256> StreamRequestQueue;   // DWARF CgsBundleLoaderModuleIO.h:133
