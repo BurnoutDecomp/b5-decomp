@@ -406,9 +406,7 @@ void AchievementManagerX360::WriteAchievements(GameStateModuleIO::OutputBuffer* 
     {
         GameStateModuleIO::AchievementsEarnedAction lAchievementsEarned;
         lAchievementsEarned.miAchivementCount = static_cast<s32>(mAchievementsEarnt.CountSetBits());
-        lpOutputBuffer->GetGameActionQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lAchievementsEarned),
-            GameStateModuleIO::E_ACTION_ACHIEVEMENTS_EARNED, static_cast<s32>(sizeof(lAchievementsEarned)));
+        lpOutputBuffer->GetGameActionQueue()->AddGameAction(lAchievementsEarned);
 
         XUserWriteAchievements(static_cast<u32>(liNumAchievements), maAchievementsToWrite,
                                ToXOverlapped(&mOverLapped));

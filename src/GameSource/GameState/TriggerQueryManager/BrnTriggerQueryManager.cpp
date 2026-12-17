@@ -99,8 +99,10 @@ static const s32 KI_PLAYER_TRIGGER_ACTION_EVENT_SIZE = 24;
 // yet -- so it is modelled here exactly as the five stores the asm makes, the same treatment
 // StuntManager::UpdateJumps gives its own OnJumpStart record. Pointer-free, so the X360 offsets
 // hold on the x64 gate. Move to BrnGameActions.h when its consumer lands and names it.
-struct PlayerTriggerAction
+struct PlayerTriggerAction : public CgsModule::Event
 {
+    static const s32 mseType = KI_GAME_ACTION_PLAYER_TRIGGER;   // BaseGameActionQueue::AddGameAction's tag (GameAction<>::mseType)
+
     CgsID mId;             // +0x00  std   (lwz  region+0x24, extsw)
     s32   miRegionType;    // +0x08  stw   (lbz  region+0x2A -- TriggerRegion::meType)
     s32   miGenericType;   // +0x0C  stw   (lbz  region+0x36 -- GenericRegion::meType; type 2 only)
@@ -493,7 +495,7 @@ void TriggerQueryManager::PreWorldUpdate(
         // writes +0x15..+0x17 (no zeroing stores in 0x8239F7A0..0x8239F800).
         PlayerTriggerAction lTriggerAction;
         lTriggerAction.miRegionType = static_cast<s32>(lpTriggerRegion->GetType());              // lbz +0x2A
-        if (lpTriggerRegion->GetType() == BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
+        if (lTriggerAction.miRegionType == BrnTrigger::TriggerRegion::E_TYPE_GENERIC_REGION)
         {
             lTriggerAction.miGenericType = static_cast<s32>(
                 static_cast<const BrnTrigger::GenericRegion*>(lpTriggerRegion)->GetType());   // lbz +0x36
@@ -503,9 +505,7 @@ void TriggerQueryManager::PreWorldUpdate(
         // `subf r11, r11, r27(-1) ; cntlzw ; extrwi 1,26` == (FindFirstInstanceOf(..) == -1).
         lTriggerAction.mbFirstFrame  = (maLastFrameTriggers.FindFirstInstanceOf(lTriggerAction.miRegionIndex) == maLastFrameTriggers.KU_INVALID);
 
-        lpOutput->GetGameActionQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTriggerAction),
-                                                 KI_GAME_ACTION_PLAYER_TRIGGER,
-                                                 KI_PLAYER_TRIGGER_ACTION_EVENT_SIZE);
+        lpOutput->GetGameActionQueue()->AddGameAction(lTriggerAction);
 
         ProcessPlayerTriggers(lTriggerAction.mbFirstFrame, lpActiveRaceCarInterface, lpTriggerRegion,
                               lpOutput, lpStuntManager, lpDriveThruManager, lpVehicleList);
@@ -517,7 +517,7 @@ void TriggerQueryManager::PreWorldUpdate(
     // The queued sound actions are posted (action 218, 32 bytes) and cleared, inlined (ARTIST 0x8239F840..0x8239F8A4).
     for (u32 luActionIndex = 0; luActionIndex < maSoundActions.GetLength(); ++luActionIndex)
     {
-        lpOutput->GetGameActionQueue()->AddEvent(maSoundActions[luActionIndex], 218);
+        lpOutput->GetGameActionQueue()->AddGameAction(maSoundActions[luActionIndex]);
     }
     maSoundActions.Clear();
     maLastFrameTriggers.Clear();                          // stw 0, 0x618(r29)

@@ -285,7 +285,7 @@ void OnlineCarSelectManager::StartWaitForOnline(GameStateModuleIO::GameActionQue
 
     // DWARF: AddGameAction<CarSelectOnlineEndAction>; the empty record goes out uninitialised.
     GameStateModuleIO::CarSelectOnlineEndAction lAction;
-    lpActionQueue->AddEvent(&lAction, GameStateModuleIO::E_ACTION_CAR_SELECT_ONLINE_END, sizeof(lAction));
+    lpActionQueue->AddGameAction(lAction);
 }
 
 // X360 ARTIST 0x8239C480; DecFIGS prototype: void Update(GameActionQueue*,
@@ -542,9 +542,7 @@ void OnlineCarSelectManager::StartCarSelectState(GameStateModuleIO::GameActionQu
     GameStateModuleIO::CarSelectModificationScreen lModificationScreen;
     lModificationScreen.meCarSelectType = GameStateModuleIO::E_CAR_SELECT_TYPE_ONLINE_EVENT_START;
     lModificationScreen.mbEntering      = false;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lModificationScreen),
-                            GameStateModuleIO::E_ACTION_CAR_SELECT_MODIFICATION_SCREEN,
-                            static_cast<s32>(sizeof(lModificationScreen)));
+    lpActionQueue->AddGameAction(lModificationScreen);
 
     SendOnlineChangeCarAction(lpActionQueue, false);
 }
@@ -566,15 +564,11 @@ void OnlineCarSelectManager::SpawnInStartCar(GameStateModuleIO::GameActionQueue*
     lResetPlayerCarAction.SetCarSelectType(GameStateModuleIO::ResetPlayerCarAction::E_CAR_SELECT_DONT_DROP);
     lResetPlayerCarAction.SetCarSelectDontStreamAudio(true);
     lResetPlayerCarAction.SetKeepResetSection(true);
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResetPlayerCarAction),
-                            GameStateModuleIO::E_ACTION_RESET_PLAYER_CAR,
-                            static_cast<s32>(sizeof(lResetPlayerCarAction)));
+    lpActionQueue->AddGameAction(lResetPlayerCarAction);
 
     GameStateModuleIO::CarSelectionChangedOnlineAction lSelectionChangedAction;
     lSelectionChangedAction.mCarId = mStartCarId;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSelectionChangedAction),
-                            GameStateModuleIO::E_ACTION_CAR_SELECTION_CHANGED_ONLINE,
-                            static_cast<s32>(sizeof(lSelectionChangedAction)));
+    lpActionQueue->AddGameAction(lSelectionChangedAction);
 
     UpdateCarColour(mStartCarId, lpActionQueue);
 }
@@ -596,9 +590,7 @@ void OnlineCarSelectManager::SendOnlineChangeCarAction(GameStateModuleIO::GameAc
     lSelectCarAction.mu16ColourIndex       = static_cast<u16>(lu32ColourIndex);
     lSelectCarAction.mu16PaintFinishIndex  = static_cast<u16>(lu32PaletteIndex);
     lSelectCarAction.mbFinalSelection      = lbFinalSelection;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSelectCarAction),
-                            GameStateModuleIO::E_ACTION_CAR_SELECT_ONLINE_SELECT_CAR,
-                            static_cast<s32>(sizeof(lSelectCarAction)));
+    lpActionQueue->AddGameAction(lSelectCarAction);
 }
 
 // DWARF cpp:727 (h:186): the car's colour and palette, read straight into the action's fields
@@ -609,6 +601,7 @@ void OnlineCarSelectManager::UpdateCarColour(CgsID lCarId, GameStateModuleIO::Ga
     GameStateModuleIO::CarSelectChangeColourAction lChangeCarColourAction;
     mpProgressionManager->GetCarColourAndPalette(lCarId, lChangeCarColourAction.muColourIndex,
                                                  lChangeCarColourAction.muPaletteIndex);
+    // The typed AddGameAction spelling here loses SpawnInStartCar (0x82393690), which inlines this one.
     lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lChangeCarColourAction),
                             GameStateModuleIO::E_ACTION_CAR_SELECT_CHANGE_COLOUR,
                             static_cast<s32>(sizeof(lChangeCarColourAction)));
@@ -673,9 +666,7 @@ void OnlineCarSelectManager::TeleportCurrentVehicle(GameStateModuleIO::GameActio
     lResetPlayerCarAction.SetInCarSelect(true);
     lResetPlayerCarAction.SetCarSelectDontStreamAudio(true);
     lResetPlayerCarAction.SetKeepResetSection(true);
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResetPlayerCarAction),
-                            GameStateModuleIO::E_ACTION_RESET_PLAYER_CAR,
-                            static_cast<s32>(sizeof(lResetPlayerCarAction)));
+    lpActionQueue->AddGameAction(lResetPlayerCarAction);
 
     UpdateCarColour(mDesiredCarId, lpActionQueue);
 }

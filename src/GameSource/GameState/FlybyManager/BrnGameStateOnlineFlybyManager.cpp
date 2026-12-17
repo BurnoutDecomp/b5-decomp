@@ -846,18 +846,17 @@ void OnlineFlybyManager::AddNewRivalryMessage(FlybyManager::RivalRating* lpRatin
     }
 
     const s32 liRandomMessage = mRandom.RandomInt(0, CountAvailableNewRivalryMessages(leCompareIndex, leMessageStyle) - 1);
-    const CombinedStringID& lrMessage = KA_NEW_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage];
 
     char lacParameter[16];
     const char* lpcMessage;
     if (liBestStat == 1)
     {
-        lpcMessage = lrMessage.mpcSingularStringID;
+        lpcMessage = KA_NEW_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage].mpcSingularStringID;
         CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", 1);
     }
     else
     {
-        lpcMessage = lrMessage.mpcPluralStringID;
+        lpcMessage = KA_NEW_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage].mpcPluralStringID;
         CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", liBestStat);
     }
     GetFlybyData()->AddMessage(lpcMessage, lacParameter);
@@ -902,18 +901,17 @@ void OnlineFlybyManager::AddOngoingRivalryMessage(FlybyManager::RivalRating* lpR
     }
 
     const s32 liRandomMessage = mRandom.RandomInt(0, CountAvailableOngoingRivalryMessages(leCompareIndex, leMessageStyle) - 1);
-    const CombinedStringID& lrMessage = KA_ONGOING_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage];
 
     char lacParameter[16];
     const char* lpcMessage;
     if (liBestStat == 1)
     {
-        lpcMessage = lrMessage.mpcSingularStringID;
+        lpcMessage = KA_ONGOING_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage].mpcSingularStringID;
         CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", 1);
     }
     else
     {
-        lpcMessage = lrMessage.mpcPluralStringID;
+        lpcMessage = KA_ONGOING_RIVALRY_MESSAGES[leCompareIndex][leMessageStyle][liRandomMessage].mpcPluralStringID;
         CgsCore::SPrintf(lacParameter, sizeof(lacParameter), "%i", liBestStat);
     }
     GetFlybyData()->AddMessage(lpcMessage, lacParameter);

@@ -1894,9 +1894,7 @@ void GameStateModule::OnProfileLoaded(GameStateModuleIO::OutputBuffer* lpOutput,
 
     // Action 194, one byte (`li r6, 1`; the payload is an untouched stack byte -- the record is empty).
     const GameStateModuleIO::LoadProfileAction lLoadProfile = GameStateModuleIO::LoadProfileAction();
-    lpOutputActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lLoadProfile),
-                                  GameStateModuleIO::E_ACTION_LOAD_PROFILE,
-                                  static_cast<s32>(sizeof(lLoadProfile)));
+    lpOutputActionQueue->AddGameAction(lLoadProfile);
 
     mbWaitingToPutPlayerInJunkyard = true;   // `stbx r10(1), r31, 0x38B72`
 
@@ -1925,9 +1923,7 @@ void GameStateModule::OnProfileLoaded(GameStateModuleIO::OutputBuffer* lpOutput,
         CgsDev::Assert::FireAssert("lpOutputActionQueue", CGS_ASSERT_LOCATION(KAC_GSM_FILE, 6640));
         CgsDev::Assert::EndAssert();
     }
-    lpOutputActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lNonUploadedModeScores),
-                                  GameStateModuleIO::E_ACTION_NON_UPLOADED_MODE_SCORES,
-                                  static_cast<s32>(sizeof(lNonUploadedModeScores)));
+    lpOutputActionQueue->AddGameAction(lNonUploadedModeScores);
 
     RequestUnpause(E_PAUSE_PLAYER, lpOutputActionQueue);
 
@@ -2611,38 +2607,38 @@ namespace BrnGameState
 void GameStateModule::SendAllRivalryData(GameStateModuleIO::GameActionQueue* lpActionQueue)
 {
     CGS_ASSERT_AT(mProgressionManager.GetProgressionData(), "mProgressionManager.GetProgressionData()", CGS_ARTIST_FILE, 4822);
-    BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
-    CGS_ASSERT_AT(lpProfile, "mProgressionManager.GetProfile()", CGS_ARTIST_FILE, 4823);
+    CGS_ASSERT_AT(mProgressionManager.GetProfile(), "mProgressionManager.GetProfile()", CGS_ARTIST_FILE, 4823);
     CGS_ASSERT_AT(BrnProgression::Profile::KI_MAX_RIVAL_COUNT > mProgressionManager.GetProgressionData()->GetRivalCount(),
                "BrnProgression::Profile::KI_MAX_RIVAL_COUNT > mProgressionManager.GetProgressionData()->GetRivalCount()", CGS_ARTIST_FILE, 4824);
 
     GameStateModuleIO::RivalryOverviewAction lRivalryOverview;
     lRivalryOverview.miRivalsReturned = mProgressionManager.GetProgressionData()->GetRivalCount();
 
-    for (s32 liIndex = 0; liIndex < lRivalryOverview.miRivalsReturned; ++liIndex)
+    for (s32 liCurrentRival = 0; liCurrentRival < lRivalryOverview.miRivalsReturned; ++liCurrentRival)
     {
-        const BrnProgression::Rival* lpRival = mProgressionManager.GetProgressionData()->GetRival(liIndex);
+        const BrnProgression::Rival* lpCurrentRival = mProgressionManager.GetProgressionData()->GetRival(liCurrentRival);
         // ARTIST 0x823818A0..0x82381950: StrStream over gpcMessageBuffer, "Rival " (0x820302A0), the inlined
         // operator<<(s32) of liIndex, "does not exist! \n" (0x820302A8), FireAssert line 0x12E3 (4835).
-        CGS_ASSERT_STREAM_AT(lpRival, "Rival " << liIndex << "does not exist! \n", CGS_ARTIST_FILE, 4835);
+        CGS_ASSERT_STREAM_AT(lpCurrentRival, "Rival " << liCurrentRival << "does not exist! \n", CGS_ARTIST_FILE, 4835);
 
-        lRivalryOverview.mRivalIDs[liIndex]    = lpRival->GetId();
-        lRivalryOverview.mRivalCarIDs[liIndex] = lpRival->GetCarId();
+        lRivalryOverview.mRivalIDs[liCurrentRival]    = lpCurrentRival->GetId();
+        lRivalryOverview.mRivalCarIDs[liCurrentRival] = lpCurrentRival->GetCarId();
 
         // A rival the profile already holds has been met; any other is not yet in play.
-        if (lpProfile->FindRival(lpRival->GetId()) != 0)
+        const BrnProgression::RivalData* lpCurrentRivalData = mProgressionManager.GetProfile()->FindRival(lpCurrentRival->GetId());
+        GameStateModuleIO::RivalryOverviewAction::ERivalryStage leStage;
+        if (lpCurrentRivalData == 0)
         {
-            lRivalryOverview.mRivalryStatus[liIndex] = GameStateModuleIO::RivalryOverviewAction::E_RIVALRY_STAGE_DRIVER;
+            leStage = GameStateModuleIO::RivalryOverviewAction::E_RIVALRY_STAGE_INVALID;
         }
         else
         {
-            lRivalryOverview.mRivalryStatus[liIndex] = GameStateModuleIO::RivalryOverviewAction::E_RIVALRY_STAGE_INVALID;
+            leStage = GameStateModuleIO::RivalryOverviewAction::E_RIVALRY_STAGE_DRIVER;
         }
+        lRivalryOverview.mRivalryStatus[liCurrentRival] = leStage;
     }
 
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRivalryOverview),
-                            GameStateModuleIO::E_ACTION_ALL_RIVALRY_DATA_RESPONSE,
-                            static_cast<s32>(sizeof(lRivalryOverview)));
+    lpActionQueue->AddGameAction(lRivalryOverview);
 }
 
 }
@@ -2684,9 +2680,7 @@ void GameStateModule::OnEnterOnline(GameStateModuleIO::OutputBuffer*    lpOutput
     mTrainingManager.ForceUnpause(lpActionQueue);
 
     GameStateModuleIO::ResetCrashingAction lResetCrashingAction;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResetCrashingAction),
-                            GameStateModuleIO::E_ACTION_RESET_CRASHING,
-                            static_cast<s32>(sizeof(lResetCrashingAction)));
+    lpActionQueue->AddGameAction(lResetCrashingAction);
 
     mRoadRulesManager.SetRoadRulesMode(lpOutput, true);
 }
@@ -3508,11 +3502,7 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
                 // @0x8239079C..0x823907AC: `li r11,0 / stb / AddEvent(queue, &byte, 0x37, 1)`.
                 // NOTE the payload byte is ZERO here -- OnEventFinishUpdateProfile's copy of
                 // the same action posts 1. Reproduced as written.
-                const u8 lu8AutoSavePayload = 0;
-                lpOutput->GetGameActionQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lu8AutoSavePayload),
-                    GameStateModuleIO::E_ACTION_REQUEST_AUTOSAVE,
-                    static_cast<s32>(sizeof(lu8AutoSavePayload)));
+                lpOutput->GetGameActionQueue()->AddGameAction(GameStateModuleIO::RequestAutoSaveAction());
 
                 // Every event of this mode type found? Then every event at all? Each post its
                 // own reward action (203 / 202); the queue is re-fetched for each call.
@@ -4236,24 +4226,24 @@ void GameStateModule::CheckForAllEventsOfATypeFound(const BrnProgression::Profil
 void GameStateModule::CheckForAllEventsBeingFound(BrnProgression::Profile* lpProfile,
                                                   GameStateModuleIO::GameActionQueue* lpQueue)
 {
-    u32 luIndex = 0;
+    u32 luEventIndex = 0;
     if (lpProfile->GetEventCount() != 0)
     {
         // The console's do/while: the first record is read before any continue test, and the
         // walk stops at the first record whose DISCOVERED bit is clear.
         do
         {
-            if (!lpProfile->GetEvent(luIndex)->IsFlagSet(
+            if (!lpProfile->GetEvent(luEventIndex)->IsFlagSet(
                     BrnProgression::ProfileEvent::E_FLAG_DISCOVERED))
             {
                 break;
             }
-            ++luIndex;
+            ++luEventIndex;
         }
-        while (luIndex < lpProfile->GetEventCount());
+        while (luEventIndex < lpProfile->GetEventCount());
     }
 
-    if (luIndex >= lpProfile->GetEventCount())
+    if (luEventIndex >= lpProfile->GetEventCount())
     {
         mAchievementManager.OnFindAllEvents();
 
@@ -5151,10 +5141,7 @@ namespace
             meShowtimeBehaviour =
                 static_cast<EShowtimeBehaviour>((meShowtimeBehaviour + 1) % E_SHOWTIME_MODE_COUNT);
             lToggleAction.meShowtimeBehaviour = meShowtimeBehaviour;
-            lpOutput->GetGameActionQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lToggleAction),
-                GameStateModuleIO::E_ACTION_TOGGLE_SHOWTIME_BEHAVIOUR,
-                static_cast<s32>(sizeof(lToggleAction)));
+            lpOutput->GetGameActionQueue()->AddGameAction(lToggleAction);
             mbToggleShowtimeBehaviour = false;
 
         }
@@ -5186,10 +5173,7 @@ namespace
                 lHitAction.meVehicleClass         = lResponse.meType;                   // stw var_70
                 lHitAction.miTotalVehiclesCrashed = lpCrashScorer->GetNumCarsCrashed(); // stw var_68
                 lHitAction.miTotalScoreMultiplier = lpCrashScorer->GetScoreMultiplier();// stw var_58
-                lpOutput->GetGameActionQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lHitAction),
-                    GameStateModuleIO::E_ACTION_VEHICLE_HIT,
-                    static_cast<s32>(sizeof(lHitAction)));
+                lpOutput->GetGameActionQueue()->AddGameAction(lHitAction);
 
                 muShowtimeRequestedTrafficIndex = K_INVALID_VEHICLE_INDEX;
                 break;
@@ -5212,10 +5196,7 @@ namespace
             {
                 GameStateModuleIO::TrafficTypeRequestAction lRequest;
                 lRequest.muTrafficVehicleIndex = mShowtimePendingTrafficIndexStack.Peek();
-                lpOutput->GetGameActionQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lRequest),
-                    GameStateModuleIO::E_ACTION_TRAFFIC_TYPE_REQUEST,
-                    static_cast<s32>(sizeof(lRequest)));
+                lpOutput->GetGameActionQueue()->AddGameAction(lRequest);
                 muShowtimeRequestedTrafficIndex = lRequest.muTrafficVehicleIndex;
                 mShowtimePendingTrafficIndexStack.Pop();
                 miShowtimePendingFrameDelay = KI_SHOWTIME_TRAFFIC_RESPONSE_FRAMES;

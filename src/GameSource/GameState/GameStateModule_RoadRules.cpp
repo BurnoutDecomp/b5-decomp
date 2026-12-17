@@ -158,10 +158,7 @@ void GameStateModule::UpdateRoadRulesManager(GameStateModuleIO::OutputBuffer*   
             lShowtimeUpdate.mNetworkPlayerID     = mLocalPlayerNetworkID;
             lShowtimeUpdate.miShowtimeScore      = liShowtimeScore;
             // Console size 12 (pointer-free record, host size equal).
-            lpOutputBuffer->GetGameActionQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lShowtimeUpdate),
-                GameStateModuleIO::E_ACTION_SHOWTIME_UPDATE,
-                static_cast<s32>(sizeof(lShowtimeUpdate)));
+            lpOutputBuffer->GetGameActionQueue()->AddGameAction(lShowtimeUpdate);
         }
     }
 

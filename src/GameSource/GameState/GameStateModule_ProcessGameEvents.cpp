@@ -308,9 +308,7 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
         lResetPlayerCarAction.mbCarSelectDontStreamAudio = false;
         lResetPlayerCarAction.mbResetPlayerCamera        = false;
         lResetPlayerCarAction.mbKeepResetSection         = false;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResetPlayerCarAction),
-                                GameStateModuleIO::E_ACTION_RESET_PLAYER_CAR,
-                                static_cast<s32>(sizeof(lResetPlayerCarAction)));
+        lpActionQueue->AddGameAction(lResetPlayerCarAction);
         break;
     }
 
@@ -343,9 +341,7 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
         lResetPlayerCarAction.mbCarSelectDontStreamAudio = false;
         lResetPlayerCarAction.mbResetPlayerCamera        = false;
         lResetPlayerCarAction.mbKeepResetSection         = false;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResetPlayerCarAction),
-                                GameStateModuleIO::E_ACTION_RESET_PLAYER_CAR,
-                                static_cast<s32>(sizeof(lResetPlayerCarAction)));
+        lpActionQueue->AddGameAction(lResetPlayerCarAction);
         break;
     }
 
@@ -394,9 +390,7 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
             lpCarData->SetColourIndex(static_cast<s32>(lpChangePlayerCarColourEvent->muColourIndex));
             lpCarData->SetPaletteIndex(static_cast<s32>(lpChangePlayerCarColourEvent->muPaletteIndex));
         }
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lChangeColourAction),
-                                GameStateModuleIO::E_ACTION_CAR_SELECT_CHANGE_COLOUR,
-                                static_cast<s32>(sizeof(lChangeColourAction)));
+        lpActionQueue->AddGameAction(lChangeColourAction);
         break;
     }
 
@@ -413,9 +407,7 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
         GameStateModuleIO::PlayerCarColourResponseAction lColourResponseAction;
         lColourResponseAction.muPaletteIndex = static_cast<u32>(liPaletteIndex);
         lColourResponseAction.muColourIndex  = static_cast<u32>(liColourIndex);
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lColourResponseAction),
-                                GameStateModuleIO::E_ACTION_PLAYER_CAR_COLOUR_RESPONSE,
-                                static_cast<s32>(sizeof(lColourResponseAction)));
+        lpActionQueue->AddGameAction(lColourResponseAction);
         break;
     }
 
@@ -465,9 +457,7 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
                                        << "(" << lacCarName << ")\n";
         }
 
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSetupNetworkCarAction),
-                                GameStateModuleIO::E_ACTION_SETUP_NETWORK_CAR,
-                                static_cast<s32>(sizeof(lSetupNetworkCarAction)));
+        lpActionQueue->AddGameAction(lSetupNetworkCarAction);
         break;
     }
 
@@ -500,9 +490,7 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
             lPlayerInfoResponseAction.mbIsCarDamaged =
                 (lpProfile->GetPlayerBaseDeformAmount(mCurrentCarId) != 0.0f);
         }
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lPlayerInfoResponseAction),
-                                GameStateModuleIO::E_ACTION_PLAYER_INFO_RESPONSE,
-                                static_cast<s32>(sizeof(lPlayerInfoResponseAction)));
+        lpActionQueue->AddGameAction(lPlayerInfoResponseAction);
         break;
     }
 
@@ -535,9 +523,7 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
                 lUnlockedLiveryResponseAction.maCars.Append(lCarId);
             }
         }
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lUnlockedLiveryResponseAction),
-                                GameStateModuleIO::E_ACTION_UNLOCKED_LIVERY_RESPONSE,
-                                static_cast<s32>(sizeof(lUnlockedLiveryResponseAction)));
+        lpActionQueue->AddGameAction(lUnlockedLiveryResponseAction);
         break;
     }
 
@@ -599,9 +585,7 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
                 }
             }
         }
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lCarSelectionResponseAction),
-                                GameStateModuleIO::E_ACTION_CAR_SELECTION_RESPONSE,
-                                static_cast<s32>(sizeof(lCarSelectionResponseAction)));
+        lpActionQueue->AddGameAction(lCarSelectionResponseAction);
 
         RequestStreamingForVehicleSelection(
             lpActionQueue,
@@ -1271,9 +1255,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
             GameStateModuleIO::OverheadSignHitAction lSignAction = GameStateModuleIO::OverheadSignHitAction();
             lSignAction.miPointsAwarded = KI_SCORE_BONUS_PER_OVERHEAD_SIGN;
             lSignAction.mu8SignFlags    = lpSignEvent->muRaceCarId;
-            lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSignAction),
-                                    GameStateModuleIO::E_ACTION_OVERHEAD_SIGN_HIT,
-                                    static_cast<s32>(sizeof(lSignAction)));
+            lpActionQueue->AddGameAction(lSignAction);
         }
         break;
 
@@ -1311,9 +1293,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
         lStuntAction.mfCompletedDriftDistance      = lpCompletedStuntEvent->mfCompletedDriftDistance;
         lStuntAction.miCompletedBarrelRolls        = lpCompletedStuntEvent->miCompletedBarrelRolls;
         lStuntAction.mbSuccessfulLanding           = lpCompletedStuntEvent->mbSuccessfulLanding;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lStuntAction),
-                                GameStateModuleIO::E_ACTION_COMPLETED_STUNT,
-                                static_cast<s32>(sizeof(lStuntAction)));
+        lpActionQueue->AddGameAction(lStuntAction);
 
         mModeManager.ProcessEvent(GameStateModuleIO::E_EVENT_COMPLETED_STUNT, lpEvent, mfSimTimeStep);
         mDeveloperChallengeManager.OnStuntOffenceComplete(reinterpret_cast<const u8*>(lpEvent));
@@ -1406,9 +1386,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
             lStuntAction.miCarInFrontIndex   = -1;
         }
 
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lStuntAction),
-                                GameStateModuleIO::E_ACTION_INPROGRESS_STUNT,
-                                static_cast<s32>(sizeof(lStuntAction)));
+        lpActionQueue->AddGameAction(lStuntAction);
         mModeManager.ProcessEvent(GameStateModuleIO::E_EVENT_INPROGRESS_STUNT, lpEvent, mfSimTimeStep);
         break;
     }
@@ -1441,9 +1419,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
 
         GameStateModuleIO::TrafficCheckingAction lCheckingAction;
         lCheckingAction.muVehicleIndex = lpVcEvent->muVehicleIndex;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lCheckingAction),
-                                GameStateModuleIO::E_ACTION_ON_TRAFFIC_CHECKING,
-                                static_cast<s32>(sizeof(lCheckingAction)));
+        lpActionQueue->AddGameAction(lCheckingAction);
         mRumbleManager.OnTrafficCheck();
         break;
     }
@@ -1458,9 +1434,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
         GameStateModuleIO::CrashComboAction lComboAction;
         lComboAction.meEntryType = lpComboItemEvent->meEntryType;
         lComboAction.mfValue     = lpComboItemEvent->mfValue;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lComboAction),
-                                GameStateModuleIO::E_ACTION_CRASH_COMBO,
-                                static_cast<s32>(sizeof(lComboAction)));
+        lpActionQueue->AddGameAction(lComboAction);
         lpCrashScorer->DealWithComboItem(lpComboItemEvent);
         break;
     }
@@ -1472,9 +1446,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
         GameStateModuleIO::NearMissAction lNearMissAction;
         lNearMissAction.miCount        = lpNearMissEvent->miCount;
         lNearMissAction.meNearMissType = lpNearMissEvent->meNearMissType;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lNearMissAction),
-                                GameStateModuleIO::E_ACTION_NEAR_MISS,
-                                static_cast<s32>(sizeof(lNearMissAction)));
+        lpActionQueue->AddGameAction(lNearMissAction);
         break;
     }
 
@@ -1492,9 +1464,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
             reinterpret_cast<const GameStateModuleIO::DriftingEvent*>(lpEvent);
         GameStateModuleIO::DriftingAction lDriftingAction;
         lDriftingAction.mfDistance = lpDriftingEvent->mfDistance;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lDriftingAction),
-                                GameStateModuleIO::E_ACTION_DRIFTING,
-                                static_cast<s32>(sizeof(lDriftingAction)));
+        lpActionQueue->AddGameAction(lDriftingAction);
         mModeManager.ProcessEvent(GameStateModuleIO::E_EVENT_DRIFTING, lpEvent, mfSimTimeStep);
         break;
     }
@@ -1505,9 +1475,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
             reinterpret_cast<const GameStateModuleIO::SpinningEvent*>(lpEvent);
         GameStateModuleIO::SpinningAction lSpinningAction;
         lSpinningAction.mfSpinAngle = lpSpinningEvent->mfSpinAngle;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSpinningAction),
-                                GameStateModuleIO::E_ACTION_SPINNING,
-                                static_cast<s32>(sizeof(lSpinningAction)));
+        lpActionQueue->AddGameAction(lSpinningAction);
         break;
     }
 
@@ -1520,9 +1488,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
         GameStateModuleIO::InAirAction lInAirAction;
         lInAirAction.mfCumulativeAirTime  = lpInAirEvent->mfCumulativeAirTime;
         lInAirAction.mfCurrentJumpAirTime = lpInAirEvent->mfCurrentJumpAirTime;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lInAirAction),
-                                GameStateModuleIO::E_ACTION_IN_AIR,
-                                static_cast<s32>(sizeof(lInAirAction)));
+        lpActionQueue->AddGameAction(lInAirAction);
 
         BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
         CGS_ASSERT(lpProfile != 0, "lpProfile != NULL");
@@ -1538,9 +1504,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
             reinterpret_cast<const GameStateModuleIO::OncomingEvent*>(lpEvent);
         GameStateModuleIO::OncomingAction lOncomingAction;
         lOncomingAction.mfDistance = lpOncomingEvent->mfDistance;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lOncomingAction),
-                                GameStateModuleIO::E_ACTION_ONCOMING,
-                                static_cast<s32>(sizeof(lOncomingAction)));
+        lpActionQueue->AddGameAction(lOncomingAction);
 
         BrnProgression::Profile* lpProfile = mProgressionManager.GetProfile();
         CGS_ASSERT(lpProfile != 0, "lpProfile != NULL");
@@ -1561,18 +1525,14 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
         GameStateModuleIO::TailgatingAction lTailgatingAction;
         lTailgatingAction.mfDistance          = lpTailgatingEvent->mfDistance;
         lTailgatingAction.meTailgatedCarIndex = static_cast< ::EActiveRaceCarIndex>(lpTailgatingEvent->meTailgatedCarIndex);
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTailgatingAction),
-                                GameStateModuleIO::E_ACTION_TAILGATING,
-                                static_cast<s32>(sizeof(lTailgatingAction)));
+        lpActionQueue->AddGameAction(lTailgatingAction);
         break;
     }
 
     case GameStateModuleIO::E_EVENT_PLAYER_RESET_ON_TRACK:
     {
         const GameStateModuleIO::PlayerResetOnTrackAction lResetAction = GameStateModuleIO::PlayerResetOnTrackAction();
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResetAction),
-                                GameStateModuleIO::E_ACTION_PLAYER_RESET_ON_TRACK,
-                                static_cast<s32>(sizeof(lResetAction)));
+        lpActionQueue->AddGameAction(lResetAction);
         mStuntManager.ClearActiveJump();
         break;
     }
@@ -1587,9 +1547,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
         lCrashBreakerAction.mfNormMagnitude  = lpCrashBreakerEvent->mfNormMagnitude;
         lCrashBreakerAction.mfTimeUntilStart = lpCrashBreakerEvent->mfTimeUntilStart;
         lCrashBreakerAction.mfDurationTime   = lpCrashBreakerEvent->mfDurationTime;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lCrashBreakerAction),
-                                GameStateModuleIO::E_ACTION_TRIGGER_CRASH_BREAKER,
-                                static_cast<s32>(sizeof(lCrashBreakerAction)));
+        lpActionQueue->AddGameAction(lCrashBreakerAction);
         mModeManager.GetScoringSystem()->GetCrashScorer()->DealWithCrashbreakerRequest(lpCrashBreakerEvent);
         break;
     }
@@ -1600,9 +1558,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
             reinterpret_cast<const GameStateModuleIO::CancelCrashBreakerEvent*>(lpEvent);
         GameStateModuleIO::CancelCrashBreakerAction lCancelAction;
         lCancelAction.meRaceCarIndex = lpCancelEvent->meRaceCarIndex;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lCancelAction),
-                                GameStateModuleIO::E_ACTION_CANCEL_CRASH_BREAKER,
-                                static_cast<s32>(sizeof(lCancelAction)));
+        lpActionQueue->AddGameAction(lCancelAction);
         break;
     }
 
@@ -1617,9 +1573,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
             reinterpret_cast<const GameStateModuleIO::VehicleLeaptEvent*>(lpEvent));
 
         const GameStateModuleIO::VehicleLeaptAction lLeaptAction = GameStateModuleIO::VehicleLeaptAction();
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lLeaptAction),
-                                GameStateModuleIO::E_ACTION_VEHICLE_LEAPT,
-                                static_cast<s32>(sizeof(lLeaptAction)));
+        lpActionQueue->AddGameAction(lLeaptAction);
         break;
     }
 
@@ -1629,9 +1583,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
             reinterpret_cast<const GameStateModuleIO::EnterNewRoadEvent*>(lpEvent);
         GameStateModuleIO::EnterNewRoadAction lNewRoadAction;
         lNewRoadAction.mbIsJunction = lpNewRoadEvent->mbIsJunction;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lNewRoadAction),
-                                GameStateModuleIO::E_ACTION_ENTER_NEW_ROAD,
-                                static_cast<s32>(sizeof(lNewRoadAction)));
+        lpActionQueue->AddGameAction(lNewRoadAction);
         break;
     }
 
@@ -1652,9 +1604,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
         GameStateModuleIO::PowerParkResultAction lPowerParkAction;
         lPowerParkAction.meOutcome       = static_cast<BrnWorld::EPowerParkOutcome>(lpPowerParkEvent->meOutcome);
         lPowerParkAction.miOverallRating = lpPowerParkEvent->miOverallRating;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lPowerParkAction),
-                                GameStateModuleIO::E_ACTION_POWER_PARK_RESULT,
-                                static_cast<s32>(sizeof(lPowerParkAction)));
+        lpActionQueue->AddGameAction(lPowerParkAction);
         break;
     }
 
@@ -1666,9 +1616,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
         lAftertouchAction.meRaceCarIndex       = lpAftertouchEvent->meRaceCarIndex;
         lAftertouchAction.mfForwardAftertouch  = lpAftertouchEvent->mfForwardAftertouch;
         lAftertouchAction.mfSidewaysAftertouch = lpAftertouchEvent->mfSidewaysAftertouch;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAftertouchAction),
-                                GameStateModuleIO::E_ACTION_AFTERTOUCH,
-                                static_cast<s32>(sizeof(lAftertouchAction)));
+        lpActionQueue->AddGameAction(lAftertouchAction);
         break;
     }
 
@@ -1678,9 +1626,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
             reinterpret_cast<const GameStateModuleIO::RaceCarDrivingInCrashEvent*>(lpEvent);
         GameStateModuleIO::ResetRaceCarCrashingAction lResetCrashingAction;
         lResetCrashingAction.meActiveRaceCarIndex = lpDrivingInCrashEvent->meActiveRaceCarIndex;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResetCrashingAction),
-                                GameStateModuleIO::E_ACTION_RESET_RACE_CAR_CRASHING,
-                                static_cast<s32>(sizeof(lResetCrashingAction)));
+        lpActionQueue->AddGameAction(lResetCrashingAction);
         break;
     }
 
@@ -1693,9 +1639,7 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
         // This one goes to the output buffer's own action queue.
         GameStateModuleIO::TrafficCheckingChainAction lChainAction;
         lChainAction.miChainSize = lpTrafficCheckingEvent->miChainSize;
-        lpOutput->GetGameActionQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lChainAction),
-                                                 GameStateModuleIO::E_ACTION_ON_TRAFFIC_CHECKING_CHAIN,
-                                                 static_cast<s32>(sizeof(lChainAction)));
+        lpOutput->GetGameActionQueue()->AddGameAction(lChainAction);
         break;
     }
 
@@ -1706,18 +1650,14 @@ void GameStateModule::ProcessGameEvents_Group3(s32                              
     case GameStateModuleIO::E_EVENT_PLAYER_CAN_SKIP_CRASH:
     {
         const GameStateModuleIO::HUDMessagePlayerCanSkipCrashAction lSkipCrashAction = GameStateModuleIO::HUDMessagePlayerCanSkipCrashAction();
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSkipCrashAction),
-                                GameStateModuleIO::E_ACTION_HUD_MESSAGE_PLAYER_CAN_SKIP_CRASH,
-                                static_cast<s32>(sizeof(lSkipCrashAction)));
+        lpActionQueue->AddGameAction(lSkipCrashAction);
         break;
     }
 
     case GameStateModuleIO::E_EVENT_PLAYER_CRASH_ENDING:
     {
         const GameStateModuleIO::PlayerCrashEndingSoonAction lCrashEndingAction = GameStateModuleIO::PlayerCrashEndingSoonAction();
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lCrashEndingAction),
-                                GameStateModuleIO::E_ACTION_PLAYER_CRASH_ENDING_SOON,
-                                static_cast<s32>(sizeof(lCrashEndingAction)));
+        lpActionQueue->AddGameAction(lCrashEndingAction);
         break;
     }
 
@@ -1888,9 +1828,7 @@ void GameStateModule::ProcessGameEvents_Group4(s32                              
             lRankInfo.miPlayerRank = GameStateModuleIO::RankInfoResponseAction::KI_PLAYER_HAS_FINISHED_LAST_RANK;
         }
 
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRankInfo),
-                                GameStateModuleIO::E_ACTION_RANK_INFO_RESPONSE,
-                                static_cast<s32>(sizeof(lRankInfo)));
+        lpActionQueue->AddGameAction(lRankInfo);
         break;
     }
 
@@ -1928,9 +1866,7 @@ void GameStateModule::ProcessGameEvents_Group4(s32                              
         // The event's region goes out verbatim as action 112.
         GameStateModuleIO::WorldRegionChangeAction lWorldRegionChangeAction;
         lWorldRegionChangeAction.mNewWorldRegion = lpWorldRegionChangeEvent->mNewWorldRegion;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lWorldRegionChangeAction),
-                                GameStateModuleIO::E_ACTION_WORLD_REGION_CHANGE,
-                                static_cast<s32>(sizeof(lWorldRegionChangeAction)));
+        lpActionQueue->AddGameAction(lWorldRegionChangeAction);
 
         // The rich-presence manager publishes the new district on its next update.
         GetRichPresenceManager()->OnDistrictChange(lpWorldRegionChangeEvent->mNewWorldRegion.GetDistrict());
@@ -1940,9 +1876,7 @@ void GameStateModule::ProcessGameEvents_Group4(s32                              
     case GameStateModuleIO::E_EVENT_PLAYER_ROUTE_UPDATED:
     {
         const GameStateModuleIO::UpdateGuiRouteAction lUpdateGuiRouteAction;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lUpdateGuiRouteAction),
-                                GameStateModuleIO::E_ACTION_UPDATE_GUI_ROUTE,
-                                static_cast<s32>(sizeof(lUpdateGuiRouteAction)));
+        lpActionQueue->AddGameAction(lUpdateGuiRouteAction);
         break;
     }
 
@@ -1967,9 +1901,7 @@ void GameStateModule::ProcessGameEvents_Group4(s32                              
 
         GameStateModuleIO::RegionFromPositionResponseAction lRegionResponse;
         lRegionResponse.mWorldRegion.Construct(static_cast<BrnWorld::EDistrict>(luDistrict));
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRegionResponse),
-                                GameStateModuleIO::E_ACTION_REGION_FROM_POSITION_RESPONSE,
-                                static_cast<s32>(sizeof(lRegionResponse)));
+        lpActionQueue->AddGameAction(lRegionResponse);
         break;
     }
 
@@ -1996,14 +1928,10 @@ void GameStateModule::ProcessGameEvents_Group4(s32                              
         GameStateModuleIO::SetPlayerCarDriverAction lSetPlayerCarDriverAction = GameStateModuleIO::SetPlayerCarDriverAction();
         lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_AI_MODULE;
         lSetPlayerCarDriverAction.mbIsDriveThru = false;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSetPlayerCarDriverAction),
-                                GameStateModuleIO::E_ACTION_SET_PLAYER_CAR_DRIVER,
-                                static_cast<s32>(sizeof(lSetPlayerCarDriverAction)));
+        lpActionQueue->AddGameAction(lSetPlayerCarDriverAction);
 
         const GameStateModuleIO::AwardSequenceStartAction lAwardSequenceStartAction;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAwardSequenceStartAction),
-                                GameStateModuleIO::E_ACTION_AWARD_SEQUENCE_START,
-                                static_cast<s32>(sizeof(lAwardSequenceStartAction)));
+        lpActionQueue->AddGameAction(lAwardSequenceStartAction);
         break;
     }
 
@@ -2013,14 +1941,10 @@ void GameStateModule::ProcessGameEvents_Group4(s32                              
         GameStateModuleIO::SetPlayerCarDriverAction lSetPlayerCarDriverAction = GameStateModuleIO::SetPlayerCarDriverAction();
         lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
         lSetPlayerCarDriverAction.mbIsDriveThru = false;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSetPlayerCarDriverAction),
-                                GameStateModuleIO::E_ACTION_SET_PLAYER_CAR_DRIVER,
-                                static_cast<s32>(sizeof(lSetPlayerCarDriverAction)));
+        lpActionQueue->AddGameAction(lSetPlayerCarDriverAction);
 
         const GameStateModuleIO::AwardSequenceEndAction lAwardSequenceEndAction;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAwardSequenceEndAction),
-                                GameStateModuleIO::E_ACTION_AWARD_SEQUENCE_END,
-                                static_cast<s32>(sizeof(lAwardSequenceEndAction)));
+        lpActionQueue->AddGameAction(lAwardSequenceEndAction);
         break;
     }
 
@@ -2097,9 +2021,7 @@ void GameStateModule::ProcessGameEvents_Group4(s32                              
             lRivalryAction.miProgressStatus = static_cast<s8>(lfProgressStatus);
         }
 
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRivalryAction),
-                                GameStateModuleIO::E_ACTION_ONE_RIVALRY_DATA_RESPONSE,
-                                static_cast<s32>(sizeof(lRivalryAction)));
+        lpActionQueue->AddGameAction(lRivalryAction);
         break;
     }
 
@@ -2116,9 +2038,7 @@ void GameStateModule::ProcessGameEvents_Group4(s32                              
             lCollectableAction.mID              = lpCollectableEvent->mID;
             lCollectableAction.mNetworkPlayerID = lpCollectableEvent->mNetworkPlayerID;
             lCollectableAction.meType           = lpCollectableEvent->meType;
-            lpOutput->GetGameActionQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lCollectableAction),
-                                                     GameStateModuleIO::E_ACTION_NETWORK_COLLECTABLE,
-                                                     static_cast<s32>(sizeof(lCollectableAction)));
+            lpOutput->GetGameActionQueue()->AddGameAction(lCollectableAction);
         }
         break;
     }
@@ -2192,9 +2112,7 @@ void GameStateModule::ProcessGameEvents_Group4(s32                              
     {
         GameStateModuleIO::RoadRulesBatchQueryAction lRoadRulesQuery;
         mStreetManager.FillInRoadRulesQuery(&lRoadRulesQuery);
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRoadRulesQuery),
-                                GameStateModuleIO::E_ACTION_ROAD_RULES_BATCH_QUERY,
-                                static_cast<s32>(sizeof(lRoadRulesQuery)));
+        lpActionQueue->AddGameAction(lRoadRulesQuery);
         break;
     }
 
@@ -2461,17 +2379,13 @@ void GameStateModule::ProcessGameEvents_Group5(s32                              
         {
             GameStateModuleIO::RequestAutoSaveAction lRequestAutosaveAction;
             lRequestAutosaveAction.mbForceAutosave = false;
-            lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequestAutosaveAction),
-                                    GameStateModuleIO::E_ACTION_REQUEST_AUTOSAVE,
-                                    static_cast<s32>(sizeof(lRequestAutosaveAction)));
+            lpActionQueue->AddGameAction(lRequestAutosaveAction);
             GetGameStateInviteManager()->StartPrepareForInvite();
         }
         else
         {
             const GameStateModuleIO::PromptDoInviteAction lPromptDoInviteAction = GameStateModuleIO::PromptDoInviteAction();
-            lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lPromptDoInviteAction),
-                                    GameStateModuleIO::E_ACTION_PROMPT_DO_INVITE,
-                                    static_cast<s32>(sizeof(lPromptDoInviteAction)));
+            lpActionQueue->AddGameAction(lPromptDoInviteAction);
         }
         break;
     }
@@ -2487,18 +2401,14 @@ void GameStateModule::ProcessGameEvents_Group5(s32                              
     case GameStateModuleIO::E_EVENT_UPDATE_PREPARE_FOR_INVITE:
     {
         const GameStateModuleIO::UpdatePrepareForInviteAction lUpdatePrepareForInviteAction = GameStateModuleIO::UpdatePrepareForInviteAction();
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lUpdatePrepareForInviteAction),
-                                GameStateModuleIO::E_ACTION_UPDATE_PREPARE_FOR_INVITE,
-                                static_cast<s32>(sizeof(lUpdatePrepareForInviteAction)));
+        lpActionQueue->AddGameAction(lUpdatePrepareForInviteAction);
 
         // The game state is ready once no mode runs and the player is out of the junkyard.
         if (!mModeManager.IsInGameMode() && !mCarSelectManager.IsInJunkyard())
         {
             GameStateModuleIO::PreparedForInviteAction lPreparedForInviteAction;
             lPreparedForInviteAction.meModulePreparedForInvite = 0;   // E_MODULE_PREPARED_FOR_INVITE_GAME_STATE
-            lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lPreparedForInviteAction),
-                                    GameStateModuleIO::E_ACTION_PREPARED_FOR_INVITE,
-                                    static_cast<s32>(sizeof(lPreparedForInviteAction)));
+            lpActionQueue->AddGameAction(lPreparedForInviteAction);
         }
         break;
     }
@@ -2511,9 +2421,7 @@ void GameStateModule::ProcessGameEvents_Group5(s32                              
 
         GameStateModuleIO::PreparedForInviteAction lPreparedForInviteAction;
         lPreparedForInviteAction.meModulePreparedForInvite = lpPreparedForInviteEvent->meModulePreparedForInvite;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lPreparedForInviteAction),
-                                GameStateModuleIO::E_ACTION_PREPARED_FOR_INVITE,
-                                static_cast<s32>(sizeof(lPreparedForInviteAction)));
+        lpActionQueue->AddGameAction(lPreparedForInviteAction);
         break;
     }
 
@@ -2525,9 +2433,7 @@ void GameStateModule::ProcessGameEvents_Group5(s32                              
 
         GameStateModuleIO::PerformInviteAction lPerformInviteAction;
         lPerformInviteAction.mInviteParams = lpPerformInviteEvent->mInviteParams;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lPerformInviteAction),
-                                GameStateModuleIO::E_ACTION_PERFORM_INVITE,
-                                static_cast<s32>(sizeof(lPerformInviteAction)));
+        lpActionQueue->AddGameAction(lPerformInviteAction);
         mModeManager.GetScoringSystem()->ClearDisconnectedPlayers();
         break;
     }
@@ -2540,9 +2446,7 @@ void GameStateModule::ProcessGameEvents_Group5(s32                              
 
         GameStateModuleIO::InviteCompleteAction lInviteCompleteAction;
         lInviteCompleteAction.mbSuccess = lpInviteCompleteEvent->mbSuccess;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lInviteCompleteAction),
-                                GameStateModuleIO::E_ACTION_INVITE_COMPLETE,
-                                static_cast<s32>(sizeof(lInviteCompleteAction)));
+        lpActionQueue->AddGameAction(lInviteCompleteAction);
         break;
     }
 
@@ -2642,9 +2546,7 @@ void GameStateModule::ProcessGameEvents_Group5(s32                              
         lBouncyBouncy.miTotalVehiclesCrashed = lpCrashScorer->GetNumCarsCrashed();
         lBouncyBouncy.miEventWord2           = static_cast<s32>(static_cast<u32>(lpBounceEvent->midImpactEntityId));
         lBouncyBouncy.mContactPoint          = lpBounceEvent->mContactPoint;
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lBouncyBouncy),
-                                GameStateModuleIO::E_ACTION_JUST_BOUNCED,
-                                static_cast<s32>(sizeof(lBouncyBouncy)));
+        lpActionQueue->AddGameAction(lBouncyBouncy);
 
         // The three arguments are read back from the posted record.
         CgsSceneManager::EntityId lImpactEntityId;
@@ -2656,9 +2558,7 @@ void GameStateModule::ProcessGameEvents_Group5(s32                              
     case GameStateModuleIO::E_EVENT_JUST_APPLIED_EXTRA_SPIN:
     {
         const GameStateModuleIO::JustAppliedExtraSpinAction lSpinAction = GameStateModuleIO::JustAppliedExtraSpinAction();
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSpinAction),
-                                GameStateModuleIO::E_ACTION_JUST_APPLIED_EXTRA_SPIN,
-                                static_cast<s32>(sizeof(lSpinAction)));
+        lpActionQueue->AddGameAction(lSpinAction);
         break;
     }
 
@@ -2689,9 +2589,7 @@ void GameStateModule::ProcessGameEvents_Group5(s32                              
         lShowtimeUpdateAction.mNetworkPlayerID      = lpShowtimeUpdateEvent->mPlayerID;
         lShowtimeUpdateAction.meActiveRaceCarIndex  = GetActiveRaceCarIndex(lpShowtimeUpdateEvent->mPlayerID);
         lShowtimeUpdateAction.miShowtimeScore       = lpShowtimeUpdateEvent->miShowtimeScore;
-        lpOutput->GetGameActionQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lShowtimeUpdateAction),
-                                                 GameStateModuleIO::E_ACTION_SHOWTIME_UPDATE,
-                                                 static_cast<s32>(sizeof(lShowtimeUpdateAction)));
+        lpOutput->GetGameActionQueue()->AddGameAction(lShowtimeUpdateAction);
         break;
     }
 
@@ -2713,9 +2611,7 @@ void GameStateModule::ProcessGameEvents_Group5(s32                              
         lShowtimeModeSwitchAction.meActiveRaceCarIndex  = GetActiveRaceCarIndex(lpShowtimeModeSwitchEvent->mPlayerID);
         lShowtimeModeSwitchAction.miFinalShowtimeScore  = lpShowtimeModeSwitchEvent->miFinalScore;
         lShowtimeModeSwitchAction.mbEnteringShowtime    = lpShowtimeModeSwitchEvent->mbEnteringShowtime;
-        lpOutput->GetGameActionQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lShowtimeModeSwitchAction),
-                                                 GameStateModuleIO::E_ACTION_SHOWTIME_MODE_SWITCH,
-                                                 static_cast<s32>(sizeof(lShowtimeModeSwitchAction)));
+        lpOutput->GetGameActionQueue()->AddGameAction(lShowtimeModeSwitchAction);
 
         // The GUI twin carries the same four fields, copied from the action.
         BrnGui::GuiShowtimeModeSwitch lShowtimeModeSwitch;

@@ -345,9 +345,7 @@ void CarSelectManager::StartTransitionInState(GameStateModuleIO::GameActionQueue
     GameStateModuleIO::CarSelectTransitionInAction lTransitionAction;
     lTransitionAction.mbStart         = true;
     lTransitionAction.mbUnlockingCars = muUnlockCount > 0;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTransitionAction),
-                            GameStateModuleIO::E_ACTION_CAR_SELECT_TRANSITION_IN,
-                            static_cast<s32>(sizeof(lTransitionAction)));
+    lpActionQueue->AddGameAction(lTransitionAction);
 
     SpawnInStartCar(lpActionQueue);
 }
@@ -371,9 +369,7 @@ void CarSelectManager::EndTransitionInState(GameStateModuleIO::GameActionQueue* 
     GameStateModuleIO::CarSelectTransitionInAction lTransitionAction;
     lTransitionAction.mbStart         = false;
     lTransitionAction.mbUnlockingCars = muUnlockCount > 0;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTransitionAction),
-                            GameStateModuleIO::E_ACTION_CAR_SELECT_TRANSITION_IN,
-                            static_cast<s32>(sizeof(lTransitionAction)));
+    lpActionQueue->AddGameAction(lTransitionAction);
 
     if (muUnlockCount)
         StartUnlockState(lpActionQueue);
@@ -548,16 +544,12 @@ void CarSelectManager::StartCarSelectState(GameStateModuleIO::GameActionQueue* l
     // DWARF cpp:354 / cpp:359.
     GameStateModuleIO::CarSelectReadyAction lReadyAction;
     lReadyAction.miCarSelectFlow = GameStateModuleIO::E_CAR_SELECT_TYPE_JUNKYARD;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lReadyAction),
-                            GameStateModuleIO::E_ACTION_CAR_SELECT_READY,
-                            static_cast<s32>(sizeof(lReadyAction)));
+    lpActionQueue->AddGameAction(lReadyAction);
 
     GameStateModuleIO::CarSelectModificationScreen lModScreenAction;
     lModScreenAction.meCarSelectType = GameStateModuleIO::E_CAR_SELECT_TYPE_JUNKYARD;
     lModScreenAction.mbEntering      = false;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lModScreenAction),
-                            GameStateModuleIO::E_ACTION_CAR_SELECT_MODIFICATION_SCREEN,
-                            static_cast<s32>(sizeof(lModScreenAction)));
+    lpActionQueue->AddGameAction(lModScreenAction);
 
     // X360: if (mDesiredCarId hi-word == 0) mDesiredCarId = mStartCarId.
     if (mDesiredCarId == 0)
@@ -933,9 +925,7 @@ void CarSelectManager::UpdateExitState(GameStateModuleIO::GameActionQueue* lpAct
     GameStateModuleIO::CarSelectModificationScreen lModScreenAction;
     lModScreenAction.meCarSelectType = GameStateModuleIO::E_CAR_SELECT_TYPE_JUNKYARD;
     lModScreenAction.mbEntering      = false;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lModScreenAction),
-                            GameStateModuleIO::E_ACTION_CAR_SELECT_MODIFICATION_SCREEN,
-                            static_cast<s32>(sizeof(lModScreenAction)));
+    lpActionQueue->AddGameAction(lModScreenAction);
 
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         *CgsDev::Log::gpDebugPrint << "=== CarSelectManager: Exit state is finished.\n";
@@ -945,9 +935,7 @@ void CarSelectManager::UpdateExitState(GameStateModuleIO::GameActionQueue* lpAct
     // DWARF cpp:983.
     GameStateModuleIO::AllowBoostEarningAction lAllowBoostEarningAction;
     lAllowBoostEarningAction.mbAllowBoostEarning = true;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAllowBoostEarningAction),
-                            GameStateModuleIO::E_ACTION_ALLOW_BOOST_EARNING,
-                            static_cast<s32>(sizeof(lAllowBoostEarningAction)));
+    lpActionQueue->AddGameAction(lAllowBoostEarningAction);
 
     // DWARF cpp:987: the junkyard's exit spawn location (maSpawnLocations[4], +0x38).
     const BrnTrigger::SpawnLocation* lpSpawnLocation = maSpawnLocations[4];
@@ -957,16 +945,12 @@ void CarSelectManager::UpdateExitState(GameStateModuleIO::GameActionQueue* lpAct
     GameStateModuleIO::CarSelectExitAction lCarSelectExitAction;
     lCarSelectExitAction.mExitSpawnLocation = lpSpawnLocation->mPosition;
     lCarSelectExitAction.mbOnlineCarSelect  = false;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lCarSelectExitAction),
-                            GameStateModuleIO::E_ACTION_CAR_SELECT_FINISHED,
-                            static_cast<s32>(sizeof(lCarSelectExitAction)));
+    lpActionQueue->AddGameAction(lCarSelectExitAction);
 
     // DWARF cpp:997 JunkYardDriveThruAction (this tree's DriveThruJunkYardAction, id 99).
     GameStateModuleIO::DriveThruJunkYardAction lJunkYardAction;
     lJunkYardAction.mbIsInJunkYard = false;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lJunkYardAction),
-                            GameStateModuleIO::E_ACTION_DRIVE_THRU_JUNK_YARD,
-                            static_cast<s32>(sizeof(lJunkYardAction)));
+    lpActionQueue->AddGameAction(lJunkYardAction);
 
     // DWARF cpp:1002 (ARTIST passes &mDesiredCarId itself, 0x82398DA4).
     const BrnProgression::CarData* lpCarData = GetProfileCarData(mDesiredCarId);
@@ -981,24 +965,18 @@ void CarSelectManager::UpdateExitState(GameStateModuleIO::GameActionQueue* lpAct
     lResetPlayerCarAction.SetInCarSelect(false);
     lResetPlayerCarAction.SetCarSelectDontStreamAudio(false);
     lResetPlayerCarAction.SetDeformationResetType(1);
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResetPlayerCarAction),
-                            GameStateModuleIO::E_ACTION_RESET_PLAYER_CAR,
-                            static_cast<s32>(sizeof(lResetPlayerCarAction)));
+    lpActionQueue->AddGameAction(lResetPlayerCarAction);
 
     // DWARF cpp:1019: control goes back to the player.
     GameStateModuleIO::SetPlayerCarDriverAction lSetPlayerCarDriverAction;
     lSetPlayerCarDriverAction.mbIsDriveThru = false;
     lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_ENTITY_MODULE;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSetPlayerCarDriverAction),
-                            GameStateModuleIO::E_ACTION_SET_PLAYER_CAR_DRIVER,
-                            static_cast<s32>(sizeof(lSetPlayerCarDriverAction)));
+    lpActionQueue->AddGameAction(lSetPlayerCarDriverAction);
 
     // DWARF cpp:1026.
     GameStateModuleIO::RequestGameTrainingAction lTrainingAction;
     lTrainingAction.meTrainingType = BrnProgression::E_TRAINING_TYPE_LEAVES_JUNKYARD;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTrainingAction),
-                            GameStateModuleIO::E_ACTION_REQUEST_GAME_TRAINING,
-                            static_cast<s32>(sizeof(lTrainingAction)));
+    lpActionQueue->AddGameAction(lTrainingAction);
 
     mpProgressionManager->SetDriveThrusDirtyFlag();
 
@@ -1014,9 +992,7 @@ void CarSelectManager::UpdateExitState(GameStateModuleIO::GameActionQueue* lpAct
 
     // DWARF cpp:1047 (RequestAutoSaveAction's constructor clears mbForceAutosave).
     GameStateModuleIO::RequestAutoSaveAction lAutosaveAction;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAutosaveAction),
-                            GameStateModuleIO::E_ACTION_REQUEST_AUTOSAVE,
-                            static_cast<s32>(sizeof(lAutosaveAction)));
+    lpActionQueue->AddGameAction(lAutosaveAction);
 
     mDesiredCarId = 0;   // X360 *v10 = 0
 }
@@ -1053,28 +1029,20 @@ void CarSelectManager::EnterJunkyard(GameStateModuleIO::GameActionQueue* lpActio
     // DWARF cpp:212 JunkYardDriveThruAction (this tree's DriveThruJunkYardAction, id 99).
     GameStateModuleIO::DriveThruJunkYardAction lJunkYardAction;
     lJunkYardAction.mbIsInJunkYard = true;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lJunkYardAction),
-                            GameStateModuleIO::E_ACTION_DRIVE_THRU_JUNK_YARD,
-                            static_cast<s32>(sizeof(lJunkYardAction)));
+    lpActionQueue->AddGameAction(lJunkYardAction);
 
     // DWARF cpp:217.
     GameStateModuleIO::SetPlayerCarDriverAction lSetPlayerCarDriverAction;
     lSetPlayerCarDriverAction.mbIsDriveThru = false;
     lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_NONE;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSetPlayerCarDriverAction),
-                            GameStateModuleIO::E_ACTION_SET_PLAYER_CAR_DRIVER,
-                            static_cast<s32>(sizeof(lSetPlayerCarDriverAction)));
+    lpActionQueue->AddGameAction(lSetPlayerCarDriverAction);
 
     // DWARF cpp:223 / cpp:228 (StopBoostingAction has no members: its one byte is posted as is).
     GameStateModuleIO::AllowBoostEarningAction lAllowBoostEarningAction;
     lAllowBoostEarningAction.mbAllowBoostEarning = false;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAllowBoostEarningAction),
-                            GameStateModuleIO::E_ACTION_ALLOW_BOOST_EARNING,
-                            static_cast<s32>(sizeof(lAllowBoostEarningAction)));
+    lpActionQueue->AddGameAction(lAllowBoostEarningAction);
     GameStateModuleIO::StopBoostingAction lStopBoostingAction;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lStopBoostingAction),
-                            GameStateModuleIO::E_ACTION_STOP_BOOSTING,
-                            static_cast<s32>(sizeof(lStopBoostingAction)));
+    lpActionQueue->AddGameAction(lStopBoostingAction);
 
     // The active player car becomes the start car and its own chosen livery (ARTIST passes the id
     // twice, r4/r5, 0x823986AC..B0; DWARF Profile::SetChosenLiveryIdForBaseCar(CgsID, CgsID)).
@@ -1116,9 +1084,7 @@ void CarSelectManager::EnterJunkyardAtStartOfGame(GameStateModuleIO::GameActionQ
     lResetPlayerCarAction.SetInCarSelect(true);
     lResetPlayerCarAction.SetCarSelectType(GameStateModuleIO::ResetPlayerCarAction::E_CAR_SELECT_DONT_DROP);
     lResetPlayerCarAction.SetCarSelectDontStreamAudio(false);
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResetPlayerCarAction),
-                            GameStateModuleIO::E_ACTION_RESET_PLAYER_CAR,
-                            static_cast<s32>(sizeof(lResetPlayerCarAction)));
+    lpActionQueue->AddGameAction(lResetPlayerCarAction);
 
     // The caller's selection record (ARTIST 0x82393178..0x823931E0 stores through it unguarded).
     lpCarSelectChangedAction->mJunkyardId           = mJunkyardId;
@@ -1141,6 +1107,8 @@ void CarSelectManager::UpdateCarColour(CgsID lCarId, GameStateModuleIO::GameActi
     GameStateModuleIO::CarSelectChangeColourAction lChangeCarColourAction;
     mpProgressionManager->GetCarColourAndPalette(lCarId, lChangeCarColourAction.muColourIndex,
                                                  lChangeCarColourAction.muPaletteIndex);
+    // The typed AddGameAction spelling here loses two standalone exact functions that inline this one
+    // (UpdateUnlockState 0x82398920, TeleportCurrentVehicle 0x82392EF0), so the post stays AddEvent.
     lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lChangeCarColourAction),
                             GameStateModuleIO::E_ACTION_CAR_SELECT_CHANGE_COLOUR,
                             static_cast<s32>(sizeof(lChangeCarColourAction)));
@@ -1159,9 +1127,7 @@ void CarSelectManager::ReallyEnterJunkyardAtStartOfGame(GameStateModuleIO::GameA
     GameStateModuleIO::SetPlayerCarDriverAction lSetPlayerCarDriverAction;
     lSetPlayerCarDriverAction.mbIsDriveThru = false;
     lSetPlayerCarDriverAction.meCarControl  = BrnWorld::E_CAR_CONTROL_NONE;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSetPlayerCarDriverAction),
-                            GameStateModuleIO::E_ACTION_SET_PLAYER_CAR_DRIVER,
-                            static_cast<s32>(sizeof(lSetPlayerCarDriverAction)));
+    lpActionQueue->AddGameAction(lSetPlayerCarDriverAction);
 
     UpdateCarColour(mStartCarId, lpActionQueue);
 
@@ -1179,16 +1145,12 @@ void CarSelectManager::ReallyEnterJunkyardAtStartOfGame(GameStateModuleIO::GameA
     {
         lGameAction.mbNewProfile = false;
     }
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lGameAction),
-                            GameStateModuleIO::E_ACTION_DRIVE_THRU_JUNK_YARD_ON_GAME_START,
-                            static_cast<s32>(sizeof(lGameAction)));
+    lpActionQueue->AddGameAction(lGameAction);
 
     // DWARF cpp:1661 JunkYardDriveThruAction (this tree's DriveThruJunkYardAction, id 99).
     GameStateModuleIO::DriveThruJunkYardAction lJunkYardAction;
     lJunkYardAction.mbIsInJunkYard = true;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lJunkYardAction),
-                            GameStateModuleIO::E_ACTION_DRIVE_THRU_JUNK_YARD,
-                            static_cast<s32>(sizeof(lJunkYardAction)));
+    lpActionQueue->AddGameAction(lJunkYardAction);
 
     StartTransitionInState(lpActionQueue);
 }
@@ -1210,9 +1172,7 @@ void CarSelectManager::ExitJunkyard(GameStateModuleIO::GameActionQueue* lpAction
     // DWARF cpp:508.
     GameStateModuleIO::CarSelectWaitingForAudioAction lWaitingForAudioAction;
     lWaitingForAudioAction.mbWaiting = true;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lWaitingForAudioAction),
-                            GameStateModuleIO::E_ACTION_CAR_SELECT_WAITING_FOR_AUDIO,
-                            static_cast<s32>(sizeof(lWaitingForAudioAction)));
+    lpActionQueue->AddGameAction(lWaitingForAudioAction);
 
     mbWaitingForStreaming = true;   // X360 *(this+88) = 1
     mbCarUnlockEnabled    = true;   // X360 *(this+117) = 1 == byte 0x75 == mbCarUnlockEnabled (re-enable car unlock on exit)
@@ -1610,9 +1570,7 @@ void CarSelectManager::RequestStreamingForUnlock(GameStateModuleIO::GameActionQu
                 }
             }
         }
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequestStreaming),
-                                GameStateModuleIO::E_ACTION_CAR_SELECTION_REQUEST_STREAMING,
-                                static_cast<s32>(sizeof(lRequestStreaming)));
+        lpActionQueue->AddGameAction(lRequestStreaming);
         mbWaitingForStreaming = true;
     }
 }
@@ -1639,9 +1597,7 @@ void CarSelectManager::StreamingFinished(CgsID lActiveCarZeroId, GameStateModule
             // DWARF cpp:178.
             GameStateModuleIO::CarSelectWaitingForAudioAction lWaitingForAudioAction;
             lWaitingForAudioAction.mbWaiting = false;
-            lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lWaitingForAudioAction),
-                                    GameStateModuleIO::E_ACTION_CAR_SELECT_WAITING_FOR_AUDIO,
-                                    static_cast<s32>(sizeof(lWaitingForAudioAction)));
+            lpActionQueue->AddGameAction(lWaitingForAudioAction);
         }
     }
 }
@@ -1678,9 +1634,7 @@ void CarSelectManager::SpawnInStartCar(GameStateModuleIO::GameActionQueue* lpAct
     lResetPlayerCarAction.SetCarSelectType(GameStateModuleIO::ResetPlayerCarAction::E_CAR_SELECT_DONT_DROP);
     lResetPlayerCarAction.SetCarSelectDontStreamAudio(false);
     lResetPlayerCarAction.SetDeformationResetType(1);
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResetPlayerCarAction),
-                            GameStateModuleIO::E_ACTION_RESET_PLAYER_CAR,
-                            static_cast<s32>(sizeof(lResetPlayerCarAction)));
+    lpActionQueue->AddGameAction(lResetPlayerCarAction);
 
     // DWARF cpp:1301.
     GameStateModuleIO::CarSelectionChangedAction lCarSelectionChangedAction;
@@ -1689,17 +1643,13 @@ void CarSelectManager::SpawnInStartCar(GameStateModuleIO::GameActionQueue* lpAct
     lCarSelectionChangedAction.mDirection           = lpSpawnLocation->GetDirection();
     lCarSelectionChangedAction.mbIsLeft             = lpSpawnLocation->GetType() == BrnTrigger::SpawnLocation::E_TYPE_CAR_SELECT_LEFT;
     lCarSelectionChangedAction.mbPlayCraneDropAudio = false;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lCarSelectionChangedAction),
-                            GameStateModuleIO::E_ACTION_CAR_SELECTION_CHANGED,
-                            static_cast<s32>(sizeof(lCarSelectionChangedAction)));
+    lpActionQueue->AddGameAction(lCarSelectionChangedAction);
 
     // DWARF cpp:1312.
     GameStateModuleIO::CarSelectionChangedDropInAction lCarSelectDropInAction;
     lCarSelectDropInAction.mCarId   = mStartCarId;
     lCarSelectDropInAction.mbIsLeft = lpSpawnLocation->GetType() == BrnTrigger::SpawnLocation::E_TYPE_CAR_SELECT_LEFT;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lCarSelectDropInAction),
-                            GameStateModuleIO::E_ACTION_CAR_SELECTION_CHANGED_DROPIN,
-                            static_cast<s32>(sizeof(lCarSelectDropInAction)));
+    lpActionQueue->AddGameAction(lCarSelectDropInAction);
 }
 
 // ============================================================================
@@ -1738,17 +1688,13 @@ void CarSelectManager::TeleportCurrentVehicle(GameStateModuleIO::GameActionQueue
     lResetPlayerCarAction.SetDeformationResetType(1);
     lResetPlayerCarAction.SetInCarSelect(true);
     lResetPlayerCarAction.SetCarSelectDontStreamAudio(true);
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lResetPlayerCarAction),
-                            GameStateModuleIO::E_ACTION_RESET_PLAYER_CAR,
-                            static_cast<s32>(sizeof(lResetPlayerCarAction)));
+    lpActionQueue->AddGameAction(lResetPlayerCarAction);
 
     // DWARF cpp:1504.
     GameStateModuleIO::CarSelectionChangedDropInAction lCarSelectDropInAction;
     lCarSelectDropInAction.mbIsLeft = lpSpawnLocation->GetType() == BrnTrigger::SpawnLocation::E_TYPE_CAR_SELECT_LEFT;
     lCarSelectDropInAction.mCarId   = mDesiredCarId;
-    lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lCarSelectDropInAction),
-                            GameStateModuleIO::E_ACTION_CAR_SELECTION_CHANGED_DROPIN,
-                            static_cast<s32>(sizeof(lCarSelectDropInAction)));
+    lpActionQueue->AddGameAction(lCarSelectDropInAction);
 
     UpdateCarColour(mDesiredCarId, lpActionQueue);
 }
