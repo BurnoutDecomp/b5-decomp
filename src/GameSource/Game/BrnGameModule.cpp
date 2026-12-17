@@ -1315,10 +1315,7 @@ namespace BrnGame
             // 1-byte event through the queue's AddEvent(event, id, size) (li r6,1 at 0x823E93BC).
             BrnGameState::GameStateModuleIO::TrainingPauseStateChangedEvent lEvent;
             lEvent.mbActivated = lpDirectorOutputBuffer->GetDirectorOutputInterface()->GetPauseRequestState();
-            lpPostWorldInput->GetGameEventQueue()->AddEvent(
-                &lEvent,
-                BrnGameState::GameStateModuleIO::E_EVENT_TRAINING_PAUSE_STATE_CHANGED,
-                static_cast<s32>(sizeof(lEvent)));
+            lpPostWorldInput->GetGameEventQueue()->AddGameEvent(lEvent);
         }
 
         // ARTIST 823E93D0 appends the Replay queue between events 43 and 10.
@@ -1337,10 +1334,7 @@ namespace BrnGame
                 mbControllerDisconnected = lbControllerDisconnected;
                 BrnGameState::GameStateModuleIO::ControllerDisconnectedEvent lEvent;
                 lEvent.mbDisconnected = lbControllerDisconnected;
-                lpPostWorldInput->GetGameEventQueue()->AddEvent(
-                    &lEvent,
-                    BrnGameState::GameStateModuleIO::E_EVENT_CONTROLLER_DISCONNECTED,
-                    static_cast<s32>(sizeof(lEvent)));
+                lpPostWorldInput->GetGameEventQueue()->AddGameEvent(lEvent);
             }
         }
 
@@ -3489,8 +3483,9 @@ namespace BrnGame
         CgsDev::PerfMonCpu::StartProfiling();
         mThreadLayout.Update();
         CgsDev::PerfMonCpu::StopProfiling();
-        if (mHardware.mbEngineModulesLoaded)
-            mHardware.mMassive.Prepare();
+        BrnHW::System360HW* lpHardware = &mHardware;
+        if (lpHardware->mbEngineModulesLoaded)
+            lpHardware->mMassive.Prepare();
     }
 
     bool BrnGameModule::UpdateThread()

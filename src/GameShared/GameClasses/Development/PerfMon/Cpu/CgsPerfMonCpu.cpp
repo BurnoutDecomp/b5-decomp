@@ -226,18 +226,16 @@ namespace CgsDev
     // ARTIST82824FF8. Trace values are zero in this build, independently of tag state.
     void PerfMonCpu::GetMonitorData(s32 liMonitorID, PerfMonCpuMonitorData* lpResult)
     {
-        if (!lpResult)
-            MonitorAssert("lpResult", CGS_ASSERT_LOCATION(gpcSource, 315));
-        if (!(liMonitorID >= 0 && liMonitorID < miMonitorCount))
-            MonitorAssert("liMonitorID >= 0 && liMonitorID < miMonitorCount", CGS_ASSERT_LOCATION(gpcSource, 316));
-        const PerfMonCpuInstance& lrInstance = mpMonitorsArray[liMonitorID];
-        lpResult->mpcName = lrInstance.macName;
-        lpResult->mfCurrentValue = lrInstance.mfCurrentValue;
-        lpResult->mfAverageValue = lrInstance.mfAverageValue;
-        lpResult->mfMinMaxValue = lrInstance.mfMinMaxValue;
-        lpResult->miMaxCalls = lrInstance.miMaxCalls;
-        lpResult->mfCpuBudget = lrInstance.mfCpuBudget;
-        lpResult->miNumCalls = lrInstance.miNumCalls;
+        CGS_ASSERT_AT(lpResult != 0, "lpResult", gpcSource, 315);
+        CGS_ASSERT_AT(liMonitorID >= 0 && liMonitorID < miMonitorCount,
+                      "liMonitorID >= 0 && liMonitorID < miMonitorCount", gpcSource, 316);
+        lpResult->mpcName = mpMonitorsArray[liMonitorID].macName;
+        lpResult->mfCurrentValue = mpMonitorsArray[liMonitorID].mfCurrentValue;
+        lpResult->mfAverageValue = mpMonitorsArray[liMonitorID].mfAverageValue;
+        lpResult->mfMinMaxValue = mpMonitorsArray[liMonitorID].mfMinMaxValue;
+        lpResult->miMaxCalls = mpMonitorsArray[liMonitorID].miMaxCalls;
+        lpResult->mfCpuBudget = mpMonitorsArray[liMonitorID].mfCpuBudget;
+        lpResult->miNumCalls = mpMonitorsArray[liMonitorID].miNumCalls;
         lpResult->mbTraced = false;
         lpResult->mfCurrentTraceValue = 0.0f;
         lpResult->mfAverageTraceValue = 0.0f;

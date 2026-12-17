@@ -58,12 +58,15 @@
 #include "GameShared/GameClasses/Language/CgsLanguageManager.h"             // original prompt lookup
 #include "GameSource/Gui/BrnGuiCache.h"                                    // BrnGui::GuiCache
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                            // GuiEventActivateCrashNav / GuiOverlayRequest / GuiFlow
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                      // GuiEventNetworkNewsAndTOS
 #include "GameSource/Gui/BrnGuiShared.h"                                   // gGuiResourceIdentifier (the apt movie name)
 #include "GameSource/GameState/Progression/BrnProfile.h"                   // BrnProgression::Profile
 
 #include <cstddef>  // offsetof
 #include <cstddef> // offsetof
 #include <cstdio>   // std::snprintf (the one-shot parked-leaf logs)
+#include <cstring>  // std::strlen / std::strcmp (ARTIST inlines both)
+#include "GameShared/GameClasses/System/CgsHardwareSku.h"   // CgsSystem::HardwareSku::GetSku
 
 #include <xtl.h>   // XUserGetSigninState and XUSER_SIGNIN_STATE
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
@@ -85,13 +88,6 @@ namespace BrnGui
         const s32 KI_EVENT_SCREEN_CLOSED_533  = 533;   // 0x215 -- the same "screen done" marker
                                                        //   CrashNavMapMain / CrashNavDriverDetails post
                                                        //   on their resume path
-        const s32 KI_EVENT_NETWORK_NEWS_TOS   = 266;   // 0x10A -- BrnGui::GuiEventNetworkNewsAndTOS
-                                                       //   (BrnGuiDemangledEventTypes.h:650, "id 266
-                                                       //   size 4"). That header hard-collides with the
-                                                       //   BrnGuiEventTypeDefs.h this TU needs, so the
-                                                       //   record is posted directly -- the standing
-                                                       //   family accommodation.
-        const u32 KU_NEWS_TOS_PAYLOAD_SETTINGS = 6;    // `li r11, 6` at both post sites
         const s32 KI_EVENT_OVERLAY_REQUEST    = 184;   // 0xB8 -- GuiOverlayRequest::GetEventType()
         const s32 KI_EVENT_SPONSOR_CAR_UNLOCK = 78;    // 0x4E -- { 8, 78, 16, <CgsID car> }, 24 bytes
 
@@ -144,22 +140,6 @@ namespace BrnGui
 
         // The event-142 payload view: the keyboard pointer is the payload's first word
         // (`lwz r11, 0(r27)`), and the X360 asserts it non-NULL at cpp:237.
-
-        // { 4, 266, 12, <selector> } -- 16 bytes on channel 40. Update posts it through the
-        // inlined OutputGuiEvent<GuiEventNetworkNewsAndTOS>; OnLeave stack-builds the same
-        // record by hand. Both carry payload 6.
-        struct GuiNetworkNewsAndTosWire266 : public CgsGui::GuiEvent<KI_EVENT_NETWORK_NEWS_TOS>
-        {
-            u32 muSelector;   // payload +0x00
-            explicit GuiNetworkNewsAndTosWire266(u32 luSelector)
-                : muSelector(luSelector)
-            {
-            }
-            GuiNetworkNewsAndTosWire266() {}
-        };
-        CGS_STATIC_ASSERT((KI_EVENT_NETWORK_NEWS_TOS == 266), "ARTIST event id is 266");
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiNetworkNewsAndTosWire266>) == 16),
-                      "event 266 record is the three wrapper words plus the 4-byte payload");
 
         CGS_STATIC_ASSERT((sizeof(GuiOverlayRequest) == 288), "ARTIST overlay request payload size");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304),
@@ -244,8 +224,9 @@ namespace BrnGui
         // Leaving from anything but the settled main state re-arms the news/TOS request.
         if (meState != E_STATE_MAIN)
         {
-            GuiNetworkNewsAndTosWire266 lNews(KU_NEWS_TOS_PAYLOAD_SETTINGS);
-            mpStateInterface->OutputGuiEvent(lNews);
+            GuiEventNetworkNewsAndTOS lNewsAndTOSEvent;
+            lNewsAndTOSEvent.meEventType = GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_RELEASE;
+            mpStateInterface->OutputGuiEvent(lNewsAndTOSEvent);
         }
     }
 
@@ -314,24 +295,59 @@ namespace BrnGui
         meState                            = E_STATE_PRODUCT_CODE_INPUT;   // `stw r10(4), 0x38`
     }
 
-    // ---- SteelWheelsSponsorCode @0x824B76B8 ---------------------------- [PARKED] ---
-    // banner (a). The X360 body is fully recovered and is a two-branch validator over the
-    // 19-character mask "L##L #L#L LL#L ##L#" (L == A-Z, # == 0-9): SKU 1/2 compare the
-    // code against the literal "Z891 4K88 IN25 79AA", SKU 0 runs the mask, SKU >= 3 always
-    // fail. Only the leading length compare against the mask is SKU-independent, and on its
-    // own it decides nothing -- every path that can return TRUE reads the SKU first.
-    // Returning false is the console's own SKU >= 3 answer and is the only outcome this
-    // build can reach anyway: the caller below is itself parked.
+    // ---- SteelWheelsSponsorCode @0x824B76B8 ----------------------------------------
+    // Validate a typed sponsor product code against the SKU's rule. The code must be as long as
+    // the 19-character mask "L##L #L#L LL#L ##L#" (ARTIST 0x82067AD0; L == A-Z, # == 0-9, the
+    // spaces literal). SKU 1 and 2 (the two European SKUs) accept exactly "Z891 4K88 IN25 79AA"
+    // (0x82067ABC); SKU 0 accepts anything that fits the mask; every other SKU rejects.
     bool CrashNavSettings::SteelWheelsSponsorCode(const char* lpacProductCode)
     {
         CGS_ASSERT_STREAM_AT(lpacProductCode != 0, "NULL match product code string", CGS_ARTIST_FILE, 612);   // cpp:612
 
-        static bool sbLogged = false;
-        if (!sbLogged)
+        bool lbMatch = false;
+        char* lFormat = "L##L #L#L LL#L ##L#";   // ARTIST 0x82067AD0
+        if (std::strlen(lpacProductCode) != std::strlen(lFormat))
         {
-            sbLogged = true;
+            return false;
         }
-        return false;
+
+        switch (CgsSystem::HardwareSku::GetSku())
+        {
+        case CgsLanguage::E_SKU_EURO_1:
+        case CgsLanguage::E_SKU_EURO_2:
+            if (std::strcmp(lpacProductCode, "Z891 4K88 IN25 79AA") == 0)   // ARTIST 0x82067ABC
+            {
+                lbMatch = true;
+            }
+            break;
+
+        case CgsLanguage::E_SKU_US:
+            lbMatch = true;
+            for (u32 luIndex = 0; luIndex < std::strlen(lpacProductCode) && lbMatch; ++luIndex)
+            {
+                const char lChar = lpacProductCode[luIndex];
+                switch (lFormat[luIndex])
+                {
+                case '#':
+                    if (lChar < '0' || lChar > '9')
+                        lbMatch = false;
+                    break;
+                case 'L':
+                    if (lChar < 'A' || lChar > 'Z')
+                        lbMatch = false;
+                    break;
+                default:
+                    if (lChar != ' ')
+                        lbMatch = false;
+                    break;
+                }
+            }
+            break;
+
+        default:
+            break;
+        }
+        return lbMatch;
     }
 
     // ---- OnInputSponsorProductCode @0x824CD030 ------------------------- [PARKED] ---
@@ -535,9 +551,8 @@ namespace BrnGui
 
         const CgsModule::Event* lpEvent;
         s32 liSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
@@ -561,9 +576,10 @@ namespace BrnGui
 
                 mpGuiKeyboard = lpResponse->lpKeyboard;   // `stw r11, 0x1284` -- a real store
 
-                CgsUnicode::ConvertUtf8ToUtf16(
-                    mpStateInterface->GetLanguageManager()->FindString("SPONSOR_CAR_INPUT_CODE"),
-                    macDialogHeading);
+                // DWARF lpcDialogHeading (cpp:238): looked up first, then converted into the dialog buffer.
+                const CgsUnicode::CgsUtf8* lpcDialogHeading =
+                    mpStateInterface->GetLanguageManager()->FindString("SPONSOR_CAR_INPUT_CODE");
+                CgsUnicode::ConvertUtf8ToUtf16(lpcDialogHeading, macDialogHeading);
                 macDefaultHeading[0] = 0;
                 macTitleHeading[0] = 0;
                 mpGuiKeyboard->Show(macDefaultHeading, macTitleHeading,
@@ -576,10 +592,19 @@ namespace BrnGui
                 break;
 
             default:
-                // The console's dev-only "Unexpected event received : <id> in <file> at
-                // line 262" stream, behind CgsDev::Message::gxMessageFilterFlags & 1.
+                // ARTIST 0x824DE1A8..0x824DE248: dev-only "Unexpected event received : <id> in <file> at
+                // line 262" stream (li r4,0x106), behind CgsDev::Message::gxMessageFilterFlags & 1.
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint
+                        << "Unexpected event received : " << liEventId
+                        << " in " << CGS_ARTIST_FILE
+                        << " at line " << 262 << "\n";
+                }
                 break;
             }
+
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
         }
         mpInGuiEventQueue->Clear();
 
@@ -607,8 +632,9 @@ namespace BrnGui
                 ShowMenu();
                 meState = E_STATE_MAIN;
 
-                GuiNetworkNewsAndTosWire266 lNews(KU_NEWS_TOS_PAYLOAD_SETTINGS);
-                mpStateInterface->OutputGuiEvent(lNews);
+                GuiEventNetworkNewsAndTOS lNewsAndTOSEvent;
+                lNewsAndTOSEvent.meEventType = GuiEventNetworkNewsAndTOS::E_EVENT_TYPE_RELEASE;
+                mpStateInterface->OutputGuiEvent(lNewsAndTOSEvent);
             }
         }
 

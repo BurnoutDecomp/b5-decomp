@@ -883,7 +883,8 @@ namespace BrnGame
         static const s32 KI_VEHICLE_LIST_EVENT_ID = 0;
         static const s32 KI_WHEEL_LIST_EVENT_ID   = 1;
 
-        lpGDMInput->GetRequestInterface()->mRequestQueue.Append(*lpModelOutput->GetGuiResourceRequestQueue());
+        BrnResource::GameDataIO::RequestInterface<BrnResource::GameDataIO::InputBuffer::knRequestInterfaceQueueSize>* lpRequestInterface = lpGDMInput->GetRequestInterface();
+        lpRequestInterface->mRequestQueue.Append(*lpModelOutput->GetGuiResourceRequestQueue());
 
         const CgsGui::CgsGuiModuleIO::OutputBuffer::GuiEventQueue* lpGuiEventQueue = lpGuiOutput->GetOutEventQueue();
         BrnResource::GameDataIO::RequestInterface<256> lRequestInterface;

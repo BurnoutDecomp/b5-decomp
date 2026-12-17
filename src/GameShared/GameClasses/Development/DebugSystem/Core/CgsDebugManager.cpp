@@ -77,8 +77,9 @@ namespace CgsDev
         f32 lfOutR = Clamp(Lerp(lfLowR, lfHighR, lfLerp), 0.0f, 255.0f);
         f32 lfOutG = Clamp(Lerp(lfLowG, lfHighG, lfLerp), 0.0f, 255.0f);
         f32 lfOutB = Clamp(Lerp(lfLowB, lfHighB, lfLerp), 0.0f, 255.0f);
-        // ARTIST converts each channel with fctiwz and sets opaque alpha at 0x8281793C.
-        RGBA lReturn(static_cast<u8>(lfOutR), static_cast<u8>(lfOutG), static_cast<u8>(lfOutB), 255);
+        // ARTIST converts each channel with fctiwz + stfiwx and masks the s32 to a byte (clrlwi 0x18) at
+        // 0x82817904-0x82817950, then packs opaque alpha.
+        RGBA lReturn(static_cast<u8>(static_cast<s32>(lfOutR)), static_cast<u8>(static_cast<s32>(lfOutG)), static_cast<u8>(static_cast<s32>(lfOutB)), 255);
         return lReturn;
     }
 

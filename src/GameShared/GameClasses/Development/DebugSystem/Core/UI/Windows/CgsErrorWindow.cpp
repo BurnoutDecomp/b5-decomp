@@ -66,9 +66,9 @@ namespace CgsDev
             f32 lfR = lColourBorder.GetRed() * lfPulse;
             f32 lfG = lColourBorder.GetGreen() * lfPulse;
             f32 lfB = lColourBorder.GetBlue() * lfPulse;
-            lColourBorder.SetRed(static_cast<u8>(lfR));
-            lColourBorder.SetGreen(static_cast<u8>(lfG));
-            lColourBorder.SetBlue(static_cast<u8>(lfB));
+            lColourBorder.SetRed(static_cast<s8>(lfR));
+            lColourBorder.SetGreen(static_cast<s8>(lfG));
+            lColourBorder.SetBlue(static_cast<s8>(lfB));
 
             lp2dRender->DrawBox(GetX(), GetY(), GetX() + GetWidth(), GetY() + GetHeight(),
                                 lPalette.mColourErrorWindow);

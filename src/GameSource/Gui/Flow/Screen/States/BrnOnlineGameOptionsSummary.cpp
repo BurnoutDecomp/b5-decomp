@@ -748,14 +748,14 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event sent to OnlineGameOptionsSummary::HandleControllerInputSaveOptions", CGS_ARTIST_FILE, 484);
 
-        OptionsDataProfile* lpProfile = mpGuiCache->GetMenuOptionsData();
+        // DWARF lists no profile pointer: ARTIST reloads the cache and its profile at every use (0x824A8D4C, 0x824A8E24).
         const s32 liHighlightedSlot = mMenuOptions.GetHighlightedIndex() + miStartSaveItem;
 
         const CgsGui::GuiEventControllerInputPressed* lpInput = static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
         switch (lpInput->miButtonId)
         {
         case E_GAMEINPUTACTIONS_GUI_SELECT:
-            if (liHighlightedSlot < lpProfile->GetNumCreatedOnlineGameOptions())
+            if (liHighlightedSlot < mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions())
             {
                 GuiOverlayRequest lOverwriteQuestion;
                 lOverwriteQuestion.Construct("CNOnlOvGOQn");
@@ -763,7 +763,7 @@ namespace BrnGui
             }
             else
             {
-                lpProfile->SetCreatedOnlineGameOptions(
+                mpGuiCache->GetMenuOptionsData()->SetCreatedOnlineGameOptions(
                     liHighlightedSlot, mpGuiCache,
                     mpGuiCache->GetOnlineGameModeOptions());
                 GuiAutosaveRequestEvent lAutosaveRequest;   // OutputGuiEvent<GuiAutosaveRequestEvent> 0x824937E0
@@ -790,7 +790,7 @@ namespace BrnGui
         case E_GAMEINPUTACTIONS_GUI_UP:
         {
             bool lbChanged = false;
-            const s32 liNumSaved = lpProfile->GetNumCreatedOnlineGameOptions();
+            const s32 liNumSaved = mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions();
             const s32 liNumRows  = (liNumSaved < KI_MAX_SAVED_ROUTES) ? liNumSaved + 1 : liNumSaved;
 
             if (mMenuOptions.HighlightPrevious())
@@ -801,7 +801,7 @@ namespace BrnGui
 
                 mRouteInfoDisplay.SetState(GuiNetworkRouteInfo::E_STATE_VISIBLE);
                 GuiEventNetworkGameParams lSavedParams;
-                lpProfile->GetCreatedOnlineGameOptions(liSlot, mpGuiCache, &lSavedParams);
+                mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liSlot, mpGuiCache, &lSavedParams);
                 mRouteInfoDisplay.SetInfo(miCurrentRound, &lSavedParams);
 
                 {
@@ -853,7 +853,7 @@ namespace BrnGui
         case E_GAMEINPUTACTIONS_GUI_DOWN:
         {
             bool lbChanged = false;
-            const s32 liNumSaved = lpProfile->GetNumCreatedOnlineGameOptions();
+            const s32 liNumSaved = mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions();
             const s32 liNumRows  = (liNumSaved < KI_MAX_SAVED_ROUTES) ? liNumSaved + 1 : liNumSaved;
 
             if (mMenuOptions.HighlightNext())
@@ -862,7 +862,7 @@ namespace BrnGui
                 miCurrentRound = 0;
                 lbChanged = true;
 
-                if (!(liSlot < lpProfile->GetNumCreatedOnlineGameOptions()))
+                if (!(liSlot < mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions()))
                 {
                     mRouteInfoDisplay.SetState(GuiNetworkRouteInfo::E_STATE_INVISIBLE);
                 }
@@ -870,7 +870,7 @@ namespace BrnGui
                 {
                     mRouteInfoDisplay.SetState(GuiNetworkRouteInfo::E_STATE_VISIBLE);
                     GuiEventNetworkGameParams lSavedParams;
-                    lpProfile->GetCreatedOnlineGameOptions(liSlot, mpGuiCache, &lSavedParams);
+                    mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liSlot, mpGuiCache, &lSavedParams);
                     mRouteInfoDisplay.SetInfo(miCurrentRound, &lSavedParams);
                 }
 
@@ -882,7 +882,7 @@ namespace BrnGui
             }
             else
             {
-                const s32 liNumSavedNow = lpProfile->GetNumCreatedOnlineGameOptions();
+                const s32 liNumSavedNow = mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions();
                 if ((liNumSavedNow < KI_MAX_SAVED_ROUTES
                      && miStartSaveItem + KI_MAX_CREATE_GAME_OPTIONS < liNumSavedNow + 1)
                     || miStartSaveItem + KI_MAX_CREATE_GAME_OPTIONS < liNumSavedNow)

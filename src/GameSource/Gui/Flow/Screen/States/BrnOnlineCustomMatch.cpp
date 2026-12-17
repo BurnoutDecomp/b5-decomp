@@ -133,10 +133,10 @@ namespace BrnGui
         {
             // Fixed search: freeburn lobbies, any opponent, carrying the cache's ranked
             // flag through and marking the request as the unranked/freeburn flavour.
-            mLastSearchParams.meGameMode       = KI_SEARCH_GAME_MODE_FREEBURN_LOBBY;
-            mLastSearchParams.meSearchOpponentTypes = 0;
             mLastSearchParams.mbRanked         = mpGuiCache->mbOnlineMatchRanked;
             mLastSearchParams.mbFreeburn       = true;
+            mLastSearchParams.meGameMode       = KI_SEARCH_GAME_MODE_FREEBURN_LOBBY;
+            mLastSearchParams.meSearchOpponentTypes = 0;
 
             mpStateInterface->OutputGuiEvent(mLastSearchParams);   // X360 record size 24
 

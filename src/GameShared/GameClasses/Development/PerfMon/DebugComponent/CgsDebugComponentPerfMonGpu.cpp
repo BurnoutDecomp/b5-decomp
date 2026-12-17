@@ -22,32 +22,32 @@ namespace CgsDev
     {
         // ARTIST RenderGraph constants, read from the original image with x360rd.py and checked
         // against the loads/stores in 0x8282CEA0 and 0x8281F250. The two scales differ by one ULP.
-        const f32 KF_GRAPHSEGMENTSCALE      = 2.8800001f;       // flt_820DC614, word 0x403851EC
-        const f32 KF_GRAPHREFERENCEBARSCALE = 2.8799999f;       // flt_820DD6F4, word 0x403851EB
-        const f32 KF_GRAPHBARHEIGHT         = 4.0f;             // flt_82004EF4
+        // KF_GRAPHSEGMENTSCALE retired (no DWARF name): its uses spell 2.8800001f, 0x820DC614, word 0x403851EC
+        // KF_GRAPHREFERENCEBARSCALE retired (no DWARF name): its uses spell 2.8799999f, 0x820DD6F4, word 0x403851EB
+        // KF_GRAPHBARHEIGHT retired (no DWARF name): its uses spell 4.0f, 0x82004EF4
 
-        const f32 KF_GRAPHORIGINX  = 32.0f;                     // flt_82013FA8
-        const f32 KF_GRAPHORIGINY  = 416.0f;                    // flt_820DDC58
-        const f32 KF_GRAPHSCALEMIN = 0.0f;                      // flt_82001CC0
-        const f32 KF_GRAPHSCALEMAX = 200.0f;                    // flt_8201A1F0
+        // KF_GRAPHORIGINX retired (no DWARF name): its uses spell 32.0f, 0x82013FA8
+        // KF_GRAPHORIGINY retired (no DWARF name): its uses spell 416.0f, 0x820DDC58
+        // KF_GRAPHSCALEMIN retired (no DWARF name): its uses spell 0.0f, 0x82001CC0
+        // KF_GRAPHSCALEMAX retired (no DWARF name): its uses spell 200.0f, 0x8201A1F0
 
-        const f32 KF_GRAPHFRAMERIGHT  = 608.0f;                 // flt_820DD6FC
-        const f32 KF_GRAPHFRAMEBOTTOM = 420.0f;                 // flt_8206B4A0
-        const f32 KF_GRAPHFRAMEBORDER = 2.0f;                   // flt_82001D9C
+        // KF_GRAPHFRAMERIGHT retired (no DWARF name): its uses spell 608.0f, 0x820DD6FC
+        // KF_GRAPHFRAMEBOTTOM retired (no DWARF name): its uses spell 420.0f, 0x8206B4A0
+        // KF_GRAPHFRAMEBORDER retired (no DWARF name): its uses spell 2.0f, 0x82001D9C
 
-        const f32 KF_GRAPHCOLUMNPITCH = 144.0f;                 // flt_82020A78
-        const f32 KF_GRAPHGRIDHALF    = 5.0f;                    // flt_8200426C
-        const f32 KF_GRAPHGRIDEND     = 7.0f;                    // flt_820054D0, relative to origin Y
-        const f32 KF_GRAPHLABELDROP   = 8.0f;                    // flt_820DC2E0
-        const f32 KF_GRAPHLABEL50INSET = 8.0f;                   // same flt_820DC2E0 load
-        const f32 KF_GRAPHLABELINSET  = 16.0f;                   // flt_82004000
-        const f32 KF_GRAPHLABELSIZE   = 15.0f;                   // flt_820047C4
-        const f32 KF_GRAPHLABEL100X   = 288.0f;                  // flt_820DDC4C
-        const f32 KF_GRAPHLABEL150X   = 432.0f;                  // flt_820DDC40
-        const f32 KF_GRAPHLABEL200X   = 576.0f;                  // flt_820DDC34
+        // KF_GRAPHCOLUMNPITCH retired (no DWARF name): its uses spell 144.0f, 0x82020A78
+        // KF_GRAPHGRIDHALF retired (no DWARF name): its uses spell 5.0f, 0x8200426C
+        // KF_GRAPHGRIDEND retired (no DWARF name): its uses spell 7.0f, 0x820054D0, relative to origin Y
+        // KF_GRAPHLABELDROP retired (no DWARF name): its uses spell 8.0f, 0x820DC2E0
+        // KF_GRAPHLABEL50INSET retired (no DWARF name): its uses spell 8.0f, same 0x820DC2E0 load
+        // KF_GRAPHLABELINSET retired (no DWARF name): its uses spell 16.0f, 0x82004000
+        // KF_GRAPHLABELSIZE retired (no DWARF name): its uses spell 15.0f, 0x820047C4
+        // KF_GRAPHLABEL100X retired (no DWARF name): its uses spell 288.0f, 0x820DDC4C
+        // KF_GRAPHLABEL150X retired (no DWARF name): its uses spell 432.0f, 0x820DDC40
+        // KF_GRAPHLABEL200X retired (no DWARF name): its uses spell 576.0f, 0x820DDC34
 
-        const f32 KF_TABLETITLEHEIGHT = 1.5f;                    // flt_82004D04
-        const f32 KF_TABLEVALUEOFFSET = 270.0f;                  // flt_82058984
+        // KF_TABLETITLEHEIGHT retired (no DWARF name): its uses spell 1.5f, 0x82004D04
+        // KF_TABLEVALUEOFFSET retired (no DWARF name): its uses spell 270.0f, 0x82058984
 
         // KC_GRAPHGRID retired (no DWARF name): its 1 uses spell rw::RGBA(255, 255, 255, 255), the immediate the u32 constant gave
         // KC_GRAPHFRAME retired (no DWARF name): its 1 uses spell rw::RGBA(0, 0, 0, 128), the immediate the u32 constant gave
@@ -110,7 +110,7 @@ namespace CgsDev
 
         // DecFIGS cpp:172-182 and ARTIST 0x8282CE2C-0x8282CE68 read the metrics separately.
         lpRender->DrawText("GPU Render Cost", lCallbackParam.mfDrawX,
-            lCallbackParam.mfDrawY - lfFontSize * KF_TABLETITLEHEIGHT, lfFontSize, rw::RGBA(255, 255, 255, 255));
+            lCallbackParam.mfDrawY - lfFontSize * 1.5f, lfFontSize, rw::RGBA(255, 255, 255, 255));
 
         PerfMonGpu::ReportMonitors(&RenderTableCallback, &lCallbackParam, true);
     }
@@ -127,47 +127,47 @@ namespace CgsDev
         RenderCallbackParameter lCallbackParam;
         lCallbackParam.mpThis     = this;
         lCallbackParam.mpRender   = lp2dRender;
-        lCallbackParam.mfDrawX    = KF_GRAPHORIGINX;
-        lCallbackParam.mfDrawY    = KF_GRAPHORIGINY;
-        lCallbackParam.mfTotalGpu = KF_GRAPHSCALEMIN;
+        lCallbackParam.mfDrawX    = 32.0f;
+        lCallbackParam.mfDrawY    = 416.0f;
+        lCallbackParam.mfTotalGpu = 0.0f;
 
         // sub_8281C960 is DrawFrame(x0,y0,x1,y1,colour,border); r8 carries packed color 0x80000000.
         lp2dRender->DrawFrame( lCallbackParam.mfDrawX, lCallbackParam.mfDrawY,
-                               KF_GRAPHFRAMERIGHT, KF_GRAPHFRAMEBOTTOM,
-                               rw::RGBA(0, 0, 0, 128), KF_GRAPHFRAMEBORDER );
+                               608.0f, 420.0f,
+                               rw::RGBA(0, 0, 0, 128), 2.0f );
 
         // ARTIST 0x8282CF38-0x8282CFB8 inlines the corner-based DrawBox.
         // DecFIGS :234-241 gives the spacing, index and scoped X coordinate.
-        f32 lfWidth = KF_GRAPHCOLUMNPITCH;
+        f32 lfWidth = 144.0f;
         for ( u32 liIndex = 0; liIndex < 5u; ++liIndex )
         {
             f32 lfPosX = lCallbackParam.mfDrawX + liIndex * lfWidth;
-            lp2dRender->DrawBox( lfPosX - KF_GRAPHGRIDHALF, lCallbackParam.mfDrawY + KF_GRAPHBARHEIGHT,
-                                 lfPosX + KF_GRAPHGRIDHALF, lCallbackParam.mfDrawY + KF_GRAPHGRIDEND,
+            lp2dRender->DrawBox( lfPosX - 5.0f, lCallbackParam.mfDrawY + 4.0f,
+                                 lfPosX + 5.0f, lCallbackParam.mfDrawY + 7.0f,
                                  rw::RGBA(255, 255, 255, 255) );
         }
 
         // Five DrawText calls at 0x8282D010, 0x8282D058, 0x8282D0B0, 0x8282D100 and 0x8282D150.
         lp2dRender->DrawText( "0%", lCallbackParam.mfDrawX,
-                              lCallbackParam.mfDrawY + KF_GRAPHLABELDROP, KF_GRAPHLABELSIZE,
+                              lCallbackParam.mfDrawY + 8.0f, 15.0f,
                               rw::RGBA(255, 102, 102, 255) );
-        lp2dRender->DrawText( "50%", lCallbackParam.mfDrawX + lfWidth - KF_GRAPHLABEL50INSET,
-                              lCallbackParam.mfDrawY + KF_GRAPHLABELDROP, KF_GRAPHLABELSIZE,
+        lp2dRender->DrawText( "50%", lCallbackParam.mfDrawX + lfWidth - 8.0f,
+                              lCallbackParam.mfDrawY + 8.0f, 15.0f,
                               rw::RGBA(255, 102, 102, 255) );
-        lp2dRender->DrawText( "100%", lCallbackParam.mfDrawX + KF_GRAPHLABEL100X - KF_GRAPHLABELINSET,
-                              lCallbackParam.mfDrawY + KF_GRAPHLABELDROP, KF_GRAPHLABELSIZE,
+        lp2dRender->DrawText( "100%", lCallbackParam.mfDrawX + 288.0f - 16.0f,
+                              lCallbackParam.mfDrawY + 8.0f, 15.0f,
                               rw::RGBA(255, 102, 102, 255) );
-        lp2dRender->DrawText( "150%", lCallbackParam.mfDrawX + KF_GRAPHLABEL150X - KF_GRAPHLABELINSET,
-                              lCallbackParam.mfDrawY + KF_GRAPHLABELDROP, KF_GRAPHLABELSIZE,
+        lp2dRender->DrawText( "150%", lCallbackParam.mfDrawX + 432.0f - 16.0f,
+                              lCallbackParam.mfDrawY + 8.0f, 15.0f,
                               rw::RGBA(255, 102, 102, 255) );
-        lp2dRender->DrawText( "200%", lCallbackParam.mfDrawX + KF_GRAPHLABEL200X - KF_GRAPHLABELINSET,
-                              lCallbackParam.mfDrawY + KF_GRAPHLABELDROP, KF_GRAPHLABELSIZE,
+        lp2dRender->DrawText( "200%", lCallbackParam.mfDrawX + 576.0f - 16.0f,
+                              lCallbackParam.mfDrawY + 8.0f, 15.0f,
                               rw::RGBA(255, 102, 102, 255) );
 
         // The translucent reference bar showing the current vertical scale (mfMaxGpu).
         lp2dRender->DrawBox( lCallbackParam.mfDrawX, lCallbackParam.mfDrawY,
-                             lCallbackParam.mfDrawX + mfMaxGpu * KF_GRAPHREFERENCEBARSCALE,
-                             lCallbackParam.mfDrawY + KF_GRAPHBARHEIGHT, rw::RGBA(37, 37, 37, 128) );
+                             lCallbackParam.mfDrawX + mfMaxGpu * 2.8799999f,
+                             lCallbackParam.mfDrawY + 4.0f, rw::RGBA(37, 37, 37, 128) );
 
         // Draw every monitor's segment (report-total suppressed: last arg false).
         PerfMonGpu::ReportMonitors( &DebugComponentPerfMonGpu::RenderGraphCallback, &lCallbackParam, false );
@@ -177,8 +177,8 @@ namespace CgsDev
         if ( mfMaxGpu < lCallbackParam.mfTotalGpu )
         {
             mfMaxGpu = lCallbackParam.mfTotalGpu;
-            if ( lCallbackParam.mfTotalGpu > KF_GRAPHSCALEMAX )
-                mfMaxGpu = KF_GRAPHSCALEMAX;
+            if ( lCallbackParam.mfTotalGpu > 200.0f )
+                mfMaxGpu = 200.0f;
         }
     }
 
@@ -204,7 +204,7 @@ namespace CgsDev
         char lacBuffer[32];
         CgsCore::SPrintf( lacBuffer, 32, "%.03f", lParameters.mfCurrentValue );
 
-        lpData->mpRender->DrawText( lacBuffer, Vector2(lpData->mfDrawX + KF_TABLEVALUEOFFSET, lpData->mfDrawY),
+        lpData->mpRender->DrawText( lacBuffer, Vector2(lpData->mfDrawX + 270.0f, lpData->mfDrawY),
                                     lfFontSize, lRealColour, false );
 
         // Advance to the next row.
@@ -226,14 +226,14 @@ namespace CgsDev
 
         // Percentage-of-frame -> pixels along the bar (flt_820DC614, word 0x403851EC); ARTIST keeps the
         // product in f31 (0x8281F28C) for the box edge and the cursor advance, so it is a separate value.
-        f32 lfScaledValue = lParameters.mfCurrentValue * KF_GRAPHSEGMENTSCALE;   // DWARF :359
+        f32 lfScaledValue = lParameters.mfCurrentValue * 2.8800001f;   // DWARF :359
 
         // The segment box is the four-float DrawBox (CgsDebug2DImmediateRender.h:115), which the XDK inlines
         // as DrawBox(Vector2(x0, y0), Vector2(x1 - x0, y1 - y0)): ARTIST 0x8281F2C4/CC form the size from
         // the origin-relative subtractions.
         lpData->mpRender->DrawBox( lpData->mfDrawX, lpData->mfDrawY,
                                    lpData->mfDrawX + lfScaledValue,
-                                   lpData->mfDrawY + KF_GRAPHBARHEIGHT, lRealColour );
+                                   lpData->mfDrawY + 4.0f, lRealColour );
 
         lpData->mfDrawX    += lfScaledValue;
         lpData->mfTotalGpu += lParameters.mfCurrentValue;

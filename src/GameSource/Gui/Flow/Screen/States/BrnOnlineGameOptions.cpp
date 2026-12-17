@@ -1422,55 +1422,61 @@ namespace BrnGui
 
         while (*lpeGameModeOptions != CreateMatchOptions::E_OPTION_TERMINATOR)
         {
-            const CreateMatchOptions::EOption leOption = *lpeGameModeOptions;
-
+            // DWARF lists no option local (only leHighlightedOption, cpp:1720): ARTIST re-reads the table entry for the
+            // lookup (0x82492CC4), the highlighted-option call and the switch (0x82492CCC).
             // The console sign-extends the id word into the 64-bit id argument (`extsw`).
-            if (mCreateGameToggles.GetIndexFromId(static_cast<u64>(leOption)) != -1)
+            if (mCreateGameToggles.GetIndexFromId(*lpeGameModeOptions) != -1)
             {
-                const CreateMatchOptions::EOption leHighlighted = GetHighlightedOption(leOption);
+                const CreateMatchOptions::EOption leHighlightedOption = GetHighlightedOption(*lpeGameModeOptions);
 
-                switch (leOption)
+                switch (*lpeGameModeOptions)
                 {
-                    case CreateMatchOptions::E_OPTION_VEHICLE_CHOICE:            // 8
-                        mGameOptions.meVehicleChoice = GetOptionIndex(leHighlighted);
-                        break;
-
-                    case CreateMatchOptions::E_OPTION_VEHICLE_CLASS:             // 11
-                        mGameOptions.miVehicleClass = GetOptionIndex(leHighlighted);
-                        break;
-
-                    // One shared arm for both rounds lists -- see the banner: the even
-                    // list stores its sequence index + 1, not the round count.
+                    // Both rounds lists store their sequence index + 1, not the round count -- see the banner.
+                    // Two identical arms: the miNumRounds slot's address constant (0xA290) takes the first
+                    // callee-saved register (r29, 0x82492C68) only when two arms use it, and the table entries
+                    // 22/23 meet in the one tail (0x82492DBC).
                     case CreateMatchOptions::E_OPTION_ROUNDS:                    // 22
+                        mGameOptions.miNumRounds = GetOptionIndex(leHighlightedOption) + 1;
+                        break;
+
                     case CreateMatchOptions::E_OPTION_ROUNDS_EVEN:               // 23
-                        mGameOptions.miNumRounds = GetOptionIndex(leHighlighted) + 1;
+                        mGameOptions.miNumRounds = GetOptionIndex(leHighlightedOption) + 1;
                         break;
 
                     case CreateMatchOptions::E_OPTION_INFINITE_BOOST:            // 34
                         mGameOptions.mbInfiniteBoost =
-                            (leHighlighted == CreateMatchOptions::E_OPTION_INFINITE_BOOST_ON);
+                            (leHighlightedOption == CreateMatchOptions::E_OPTION_INFINITE_BOOST_ON);
+                        break;
+
+                    // Arm order follows ARTIST's layout (0x82492DBC rounds, 0x82492DD0 boost, 0x82492DE4 vehicle ...).
+                    case CreateMatchOptions::E_OPTION_VEHICLE_CHOICE:            // 8
+                        mGameOptions.meVehicleChoice = GetOptionIndex(leHighlightedOption);
+                        break;
+
+                    case CreateMatchOptions::E_OPTION_VEHICLE_CLASS:             // 11
+                        mGameOptions.miVehicleClass = GetOptionIndex(leHighlightedOption);
                         break;
 
                     case CreateMatchOptions::E_OPTION_TRAFFIC:                   // 37
                         mGameOptions.mbTrafficOn =
-                            (leHighlighted == CreateMatchOptions::E_OPTION_TRAFFIC_ON);
+                            (leHighlightedOption == CreateMatchOptions::E_OPTION_TRAFFIC_ON);
                         break;
 
                     case CreateMatchOptions::E_OPTION_TRAFFIC_CHECKING:          // 40
                         mGameOptions.mbTrafficCheckingOn =
-                            (leHighlighted == CreateMatchOptions::E_OPTION_TRAFFIC_CHECKING_ON);
+                            (leHighlightedOption == CreateMatchOptions::E_OPTION_TRAFFIC_CHECKING_ON);
                         break;
 
                     case CreateMatchOptions::E_OPTION_BOOST_TYPE:                // 43
-                        mGameOptions.meBoostType = GetOptionIndex(leHighlighted);
+                        mGameOptions.meBoostType = GetOptionIndex(leHighlightedOption);
                         break;
 
                     case CreateMatchOptions::E_OPTION_RUNNER_CRASH_LIMIT:        // 49
-                        mGameOptions.miNumRunnerCrashes = GetOptionIndex(leHighlighted) + 1;
+                        mGameOptions.miNumRunnerCrashes = GetOptionIndex(leHighlightedOption) + 1;
                         break;
 
                     case CreateMatchOptions::E_OPTION_TIME_LIMIT:                // 56
-                        mGameOptions.miTimeLimit = GetOptionIndex(leHighlighted);
+                        mGameOptions.miTimeLimit = GetOptionIndex(leHighlightedOption);
                         break;
 
                     default:
@@ -2755,7 +2761,8 @@ namespace BrnGui
         const s32 leAction = static_cast<const OptionsButtonPayload*>(lpEvent)->miButtonId;
         s32 liOption = mMenuOptions.GetHighlightedIndex() + miStartItem;
 
-        OptionsDataProfile* lpProfile = mpGuiCache->GetMenuOptionsData();
+        // DWARF lists no profile pointer (lpProfile is not among its locals): ARTIST reaches the profile through
+        // mpGuiCache at every use.
         GuiEventNetworkGameParams lParams;
 
         switch (leAction)
@@ -2767,13 +2774,13 @@ namespace BrnGui
                 s32 liNumOptions;
                 if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED)
                 {
-                    liNumOptions = lpProfile->GetNumCreatedOnlineGameOptions();
+                    liNumOptions = mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions();
                 }
                 else
                 {
                     CGS_ASSERT_AT(meOptionsToLoad == E_OPTIONS_TO_LOAD_RECENT,
                                "meOptionsToLoad == E_OPTIONS_TO_LOAD_RECENT", CGS_ARTIST_FILE, 903);
-                    liNumOptions = lpProfile->GetNumReceivedOnlineGameOptions();
+                    liNumOptions = mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions();
                 }
 
                 if (leAction == E_GAMEINPUTACTIONS_GUI_UP)
@@ -2839,9 +2846,9 @@ namespace BrnGui
 
                 TriggerSound(leAction);
                 if (meOptionsToLoad != E_OPTIONS_TO_LOAD_SAVED)
-                    lpProfile->GetReceivedOnlineGameOptions(liOption, mpGuiCache, &lParams);
+                    mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(liOption, mpGuiCache, &lParams);
                 else
-                    lpProfile->GetCreatedOnlineGameOptions(liOption, mpGuiCache, &lParams);
+                    mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liOption, mpGuiCache, &lParams);
                 mRouteInfoDisplay.SetInfo(miCurrentRound, &lParams);
 
                 // The arrow on the side the list moved animates; both hide for a single slot.
@@ -2868,9 +2875,9 @@ namespace BrnGui
                 if (miCurrentRound > 0)
                 {
                     if (meOptionsToLoad != E_OPTIONS_TO_LOAD_SAVED)
-                        lpProfile->GetReceivedOnlineGameOptions(liOption, mpGuiCache, &lParams);
+                        mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(liOption, mpGuiCache, &lParams);
                     else
-                        lpProfile->GetCreatedOnlineGameOptions(liOption, mpGuiCache, &lParams);
+                        mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liOption, mpGuiCache, &lParams);
                     miCurrentRound -= (lParams.meGameMode == GSM::E_MODE_ONLINE_ROAD_RAGE) ? 2 : 1;
                     mRouteInfoDisplay.SetInfo(miCurrentRound, &lParams);
                 }
@@ -2880,9 +2887,9 @@ namespace BrnGui
             {
                 // Next round of the highlighted slot (road rage steps in pairs).
                 if (meOptionsToLoad != E_OPTIONS_TO_LOAD_SAVED)
-                    lpProfile->GetReceivedOnlineGameOptions(liOption, mpGuiCache, &lParams);
+                    mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(liOption, mpGuiCache, &lParams);
                 else
-                    lpProfile->GetCreatedOnlineGameOptions(liOption, mpGuiCache, &lParams);
+                    mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liOption, mpGuiCache, &lParams);
                 const s32 liStep = (lParams.meGameMode == GSM::E_MODE_ONLINE_ROAD_RAGE) ? 2 : 1;
                 if (miCurrentRound < lParams.miNumRounds - liStep)
                 {
@@ -2895,9 +2902,9 @@ namespace BrnGui
             case E_GAMEINPUTACTIONS_GUI_SELECT:
                 // Load the highlighted slot into the screen's parameters.
                 if (meOptionsToLoad != E_OPTIONS_TO_LOAD_SAVED)
-                    lpProfile->GetReceivedOnlineGameOptions(liOption, mpGuiCache, &mGameOptions);
+                    mpGuiCache->GetMenuOptionsData()->GetReceivedOnlineGameOptions(liOption, mpGuiCache, &mGameOptions);
                 else
-                    lpProfile->GetCreatedOnlineGameOptions(liOption, mpGuiCache, &mGameOptions);
+                    mpGuiCache->GetMenuOptionsData()->GetCreatedOnlineGameOptions(liOption, mpGuiCache, &mGameOptions);
                 ShowGameOptionsScreen();
                 TriggerSound(leAction);
                 break;
@@ -2911,7 +2918,7 @@ namespace BrnGui
             case E_GAMEINPUTACTIONS_GUI_RSHOULDER:
                 // Swap to the other list when it has entries.
                 if (meOptionsToLoad == E_OPTIONS_TO_LOAD_SAVED &&
-                    lpProfile->GetNumReceivedOnlineGameOptions() > 0)
+                    mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions() > 0)
                 {
                     miStartItem     = 0;
                     meOptionsToLoad = E_OPTIONS_TO_LOAD_RECENT;
@@ -2919,7 +2926,7 @@ namespace BrnGui
                     mMenuOptions.HighlightIndex(0);
                     mDownArrowAnimator.AddOutputAptViewState(
                         "apt_Transition",
-                        KPC_ARROW_ANIMATION_STATES[(lpProfile->GetNumReceivedOnlineGameOptions() <= 1)
+                        KPC_ARROW_ANIMATION_STATES[(mpGuiCache->GetMenuOptionsData()->GetNumReceivedOnlineGameOptions() <= 1)
                                                        ? KI_ARROW_INVISIBLE : KI_ARROW_VISIBLE],
                         false);
                     mUpArrowAnimator.AddOutputAptViewState(
@@ -2927,7 +2934,7 @@ namespace BrnGui
                     mLoadHeaderText.SetText(KAC_RECENT_OPTIONS_STRING_ID);
                 }
                 else if (meOptionsToLoad == E_OPTIONS_TO_LOAD_RECENT &&
-                         lpProfile->GetNumCreatedOnlineGameOptions() > 0)
+                         mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() > 0)
                 {
                     meOptionsToLoad = E_OPTIONS_TO_LOAD_SAVED;
                     miStartItem     = 0;
@@ -2935,7 +2942,7 @@ namespace BrnGui
                     mMenuOptions.HighlightIndex(0);
                     mDownArrowAnimator.AddOutputAptViewState(
                         "apt_Transition",
-                        KPC_ARROW_ANIMATION_STATES[(lpProfile->GetNumCreatedOnlineGameOptions() <= 1)
+                        KPC_ARROW_ANIMATION_STATES[(mpGuiCache->GetMenuOptionsData()->GetNumCreatedOnlineGameOptions() <= 1)
                                                        ? KI_ARROW_INVISIBLE : KI_ARROW_VISIBLE],
                         false);
                     mUpArrowAnimator.AddOutputAptViewState(

@@ -41,6 +41,7 @@
 #include "GameSource/Gui/SatNav/BrnGuiTracker.h"                         // GuiTracker::GetRouteDistance
 #include "GameSource/Input/GameInputActions.h"                           // GUI input ids
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "GameShared/GameClasses/Graphics/CgsCamera.h"                 // KF_ASPECTRATIO_WIDESCREEN (0x82F2693C)
 
 namespace BrnGui
 {
@@ -1232,6 +1233,9 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
 
     Vector3 OnlineSelectRoute::GetZoomBoundingBoxCoord(s32 liIndex) const
     {
+        // DWARF lists lLandmarkInfo twice (cpp:1936 / :1965); ARTIST gives both reads one stack slot (r1+0x60,
+        // 0x8248D5A0 / 0x8248D670) and one shared tail (0x8248D680), so a single function-scope object stands in.
+        GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
         if (meSubState == E_SUBSTATE_SELECTING_POINT)
         {
             if (mSelectRoutes.GetCurrentlySelectedCheckpointIndex() == 0)
@@ -1244,7 +1248,6 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             }
             else
             {
-                GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;   // DWARF cpp:1936
                 mpGuiCache->GetLandmarkInfoAtPositionInList(liIndex, &lLandmarkInfo);
                 return Vector3(lLandmarkInfo.GetPositionLane().GetVector());
             }
@@ -1268,10 +1271,10 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         }
         else
         {
-            const BrnGameState::LandmarkIndex lLandmarkIndex =   // DWARF cpp:1964
-                mSelectRoutes.GetCheckpointLandmark(mSelectRoutes.GetCurrentRound(), liIndex);
-            GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;   // DWARF cpp:1965
-            mpGuiCache->GetLandmarkInfoFromIndex(lLandmarkIndex, &lLandmarkInfo);
+            // DWARF cpp:1964 lLandmarkIndex: ARTIST reads the returned LandmarkIndex through r3 (lhz 0(r11),
+            // 0x8248D678), no named copy.
+            mpGuiCache->GetLandmarkInfoFromIndex(
+                mSelectRoutes.GetCheckpointLandmark(mSelectRoutes.GetCurrentRound(), liIndex), &lLandmarkInfo);
             return Vector3(lLandmarkInfo.GetPositionLane().GetVector());
         }
     }
@@ -1300,7 +1303,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
 
         return MapTransform::CalculateZoomFactor(lBBPos1, lBBPos2,
                                                  K_MAP_LONG_DISPLAY_RECT,
-                                                 1.7777778f);
+                                                 KF_ASPECTRATIO_WIDESCREEN);
     }
 
     void OnlineSelectRoute::PlaceCursorOnLandmark()

@@ -386,7 +386,7 @@ namespace CgsDev
                 break;
             case E_INPUTEVENT_TOGGLECONSOLE:
                 mCommandWindow.ToggleShow();
-                mbVisible = mbVisible || mCommandWindow.IsVisible();
+                mbVisible |= mCommandWindow.IsVisible();
                 break;
             case E_INPUTEVENT_MAINMENU:
                 if (!HasModalWindow())
@@ -395,45 +395,57 @@ namespace CgsDev
                     mMenuManager.ShowMainMenu();
                 }
                 break;
-            case E_INPUTEVENT_NEXTWINDOW:
-                if (mpActiveWindow && !HasModalWindow())
-                {
-                    Window* lpNext = GetNextActiveWindow(mpActiveWindow);
-                    if (lpNext)
-                        SetActiveWindow(lpNext);
-                }
-                break;
-            case E_INPUTEVENT_PREVWINDOW:
-                if (mpActiveWindow && !HasModalWindow())
-                {
-                    Window* lpPrevious = GetPreviousActiveWindow(mpActiveWindow);
-                    if (lpPrevious)
-                        SetActiveWindow(lpPrevious);
-                }
-                break;
             case E_INPUTEVENT_TOGGLEUI:
                 if (!HasModalWindow())
                 {
                     mbVisible = !mbVisible;
-                    if (mbVisible && mWindowList.IsEmpty())
+                    if (mbVisible && mWindowList.GetCount() == 0)
                         mMenuManager.ShowMainMenu();
                 }
                 break;
+            case E_INPUTEVENT_NEXTWINDOW:
+                // ARTIST 0x828340B4-0x82834100: the modal test comes first and the next window is passed
+                // to SetActiveWindow without a null test.
+                if (!HasModalWindow() && mpActiveWindow)
+                    SetActiveWindow(GetNextActiveWindow(mpActiveWindow));
+                break;
+            case E_INPUTEVENT_PREVWINDOW:
+                if (!HasModalWindow() && mpActiveWindow)
+                    SetActiveWindow(GetPreviousActiveWindow(mpActiveWindow));
+                break;
             case E_INPUTEVENT_DOCKTOP:
+                // ARTIST 0x82834154-0x828341F0: one arm per edge (li r5, 0/1/2/3), no null test on the
+                // next window.
+                if (mpActiveWindow)
+                {
+                    DockWindow(mpActiveWindow, E_DOCKEDGE_TOP);
+                    SetActiveWindow(GetNextActiveWindow(mpActiveWindow));
+                }
+                break;
             case E_INPUTEVENT_DOCKBOTTOM:
+                if (mpActiveWindow)
+                {
+                    DockWindow(mpActiveWindow, E_DOCKEDGE_BOTTOM);
+                    SetActiveWindow(GetNextActiveWindow(mpActiveWindow));
+                }
+                break;
             case E_INPUTEVENT_DOCKLEFT:
+                if (mpActiveWindow)
+                {
+                    DockWindow(mpActiveWindow, E_DOCKEDGE_LEFT);
+                    SetActiveWindow(GetNextActiveWindow(mpActiveWindow));
+                }
+                break;
             case E_INPUTEVENT_DOCKRIGHT:
                 if (mpActiveWindow)
                 {
-                    DockWindow(mpActiveWindow, static_cast<DockEdge>(leEvent - E_INPUTEVENT_DOCKTOP));
-                    Window* lpNext = GetNextActiveWindow(mpActiveWindow);
-                    if (lpNext)
-                        SetActiveWindow(lpNext);
+                    DockWindow(mpActiveWindow, E_DOCKEDGE_RIGHT);
+                    SetActiveWindow(GetNextActiveWindow(mpActiveWindow));
                 }
                 break;
             case E_INPUTEVENT_BACK:
                 if (mbVisible)
-                    leWindowInputEvent = mController.IsKeyboardPresent() ? E_INPUTEVENT_CLOSE : leEvent;
+                    leWindowInputEvent = mController.IsShiftPressed() ? E_INPUTEVENT_CLOSE : leEvent;   // ARTIST 0x82834230 reads +0x36 (mbShiftPressed)
                 break;
             default:
                 if (mbVisible)
@@ -455,7 +467,7 @@ namespace CgsDev
                 mpActiveWindow->Update(lfTimeStep, leWindowInputEvent);
             }
 
-            if (mbVisible && mWindowList.IsEmpty())
+            if (mbVisible && mWindowList.GetCount() == 0)
                 mbVisible = false;
 
             mScriptInterface.Update(mController.GetSpecialKeyPress());

@@ -435,8 +435,6 @@ namespace BrnGui
     // ---------------------------------------------------------------------------------------
     void ShowtimeInstantResultsState::SetupTotalling()
     {
-        const s32 liMultiplierBonus = mResults.miScoreMultiplier - 1;
-
         miBankingDollarTotal = mResults.miBaseScore;
 
         // fmuls / fctiwz: the truncation to int happens BEFORE the x100, not after.
@@ -444,23 +442,13 @@ namespace BrnGui
             100 * static_cast<s32>(mResults.mfDistanceTravelled * KF_METRES_TO_YARDS);
 
         miScoreMultiplierDollars =
-            (mResults.miBaseScore + miDistanceDollars) * liMultiplierBonus;
+            (mResults.miBaseScore + miDistanceDollars) * (mResults.miScoreMultiplier - 1);
 
         miBankingDistanceDollars = miDistanceDollars;
         miBankingScoreMultiplier = miScoreMultiplierDollars;
 
-        if (mResults.miBaseScore <= 0)
-        {
-            miCurrentMultiplier = 1;
-        }
-        else
-        {
-            // The console's rounded divide: (multiplier + divisor/2) / divisor + 1, with the
-            // divisor's halving done by `srawi 1` + `addze` (round toward zero).
-            const s32 liDivisor = miDistanceDollars + mResults.miBaseScore;
-            miCurrentMultiplier =
-                (miBankingScoreMultiplier + liDivisor / 2) / liDivisor + 1;
-        }
+        // ARTIST 0x824BB5A0..0x824BB5D8 is CalculateMultiplier @0x824B4D60 inlined.
+        miCurrentMultiplier = CalculateMultiplier();
 
         meTotallingStage = E_TOTALLING_SUBSTATE_SHOWING_DISTANCE_METRES;
     }

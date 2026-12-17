@@ -216,14 +216,15 @@ namespace CgsDev
         if (miCurrentPage == -1)
             return;
 
+        f32 lfTotal = 0.0f;
+        f32 lfX = 32.0f;
         lpDebug2DRender->DrawFrame(32.0f, 408.0f, 608.0f, 412.0f,
                                    rw::RGBA(0, 0, 0, 255), 2.0f);
-        const Vector2 lv2TrackPosition(32.0f, 408.0f);
-        const Vector2 lv2TrackSize(mfMaxCpu * 2.8799999f, 4.0f);
-        lpDebug2DRender->DrawBox(lv2TrackPosition, lv2TrackSize, rw::RGBA(37, 37, 37, 255));
+        // ARTIST 0x828268B4-0x828268E8 and 0x828269E4-0x82826A00 inline the corner-based DrawBox:
+        // size.x = (x0 + width) - x0 (fmadds / fadds then fsubs), size.y = the folded 4.0f (0x82004EF4).
+        lpDebug2DRender->DrawBox(32.0f, 408.0f, 32.0f + mfMaxCpu * 2.8799999f, 412.0f,
+                                 rw::RGBA(37, 37, 37, 255));
 
-        f32 lfX = 32.0f;
-        f32 lfTotal = 0.0f;
         const s32 liCount = PerfMonCpu::GetMonitorCount();
         for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
         {
@@ -237,15 +238,17 @@ namespace CgsDev
                 continue;
 
             const f32 lfWidth = lData.mfCurrentValue * 2.8800001f;
-            const Vector2 lv2BarPosition(lfX, 408.0f);
-            const Vector2 lv2BarSize(lfWidth, 4.0f);
-            lpDebug2DRender->DrawBox(lv2BarPosition, lv2BarSize, rw::RGBA(204, 89, 204, 255));
+            lpDebug2DRender->DrawBox(lfX, 408.0f, lfX + lfWidth, 412.0f, rw::RGBA(204, 89, 204, 255));   // 408.0f 0x820DD6F8, 412.0f 0x820DD700
             lfX += lfWidth;
             lfTotal += lData.mfCurrentValue;
         }
 
         if (lfTotal > mfMaxCpu)
-            mfMaxCpu = (lfTotal > 200.0f) ? 200.0f : lfTotal;
+        {
+            mfMaxCpu = lfTotal;
+            if (lfTotal > 200.0f)   // 200.0f 0x8201A1F0
+                mfMaxCpu = 200.0f;   // 0x8201A1F0
+        }
     }
 
     void DebugComponentPerfMonCpu::SetPageName(s32 liPage, const char* lpcPageName)

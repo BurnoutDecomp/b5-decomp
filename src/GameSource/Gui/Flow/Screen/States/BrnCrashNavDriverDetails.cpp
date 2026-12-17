@@ -460,11 +460,9 @@ bool CrashNavDriverDetails::UpdateSetupLicense()
 
         // The console reads the response's rank word INLINE here (lwz +0x20) rather than
         // through GetPlayerRank, because the sentinel is exactly what it is testing for.
-        const bool lbFinishedLastRank = lpRankEvent->HasPlayerFinishedLastRank();
-
         s32 liRank;
         s32 liPointsToNextRank;
-        if (lbFinishedLastRank)
+        if (lpRankEvent->HasPlayerFinishedLastRank())
         {
             // No online rank in the response: fall back to the progression table's last
             // rank index (`*(progressionData + 0x14) - 1`).
@@ -485,16 +483,16 @@ bool CrashNavDriverDetails::UpdateSetupLicense()
         // lbElite is the SENTINEL ITSELF (the X360 computes it as cntlzw(rank+1)>>5, i.e.
         // "the response carried -1"); lbFinishedGame is the profile's completion byte.
         mLicenseComponent.SetPlayerInfo(mpGuiCache->GetPlayerName(),
-                                        lbFinishedLastRank,
+                                        lpRankEvent->HasPlayerFinishedLastRank(),
                                         lpProgressionProfile->AreGoldCarsUnlocked(),
                                         liRank, liPointsToNextRank,
                                         /*lbShowUpgradePending*/ false,
                                         /*lbShowPoints*/ true);
 
         // `stw 0x5B, +0x5174` -- the photo booth's resource id, i.e. the inlined
-        // SetVisualStyle(E_PHOTOBOOTH_STYLE_DMV_FULL_PAGE) (that case stores exactly
-        // E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_DMV == 91).
-        mPhotoBoothComponent.SetVisualStyle(PhotoBoothComponent::E_PHOTOBOOTH_STYLE_DMV_FULL_PAGE);
+        // SetVisualStyle(E_PHOTOBOOTH_STYLE_BASIC) (ARTIST 0x824C1D9C `li r11, 0x5B`: that case stores
+        // E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_BASIC == 91; DMV_FULL_PAGE would store 92).
+        mPhotoBoothComponent.SetVisualStyle(PhotoBoothComponent::E_PHOTOBOOTH_STYLE_BASIC);
 
         lbSetUp = true;
         break;

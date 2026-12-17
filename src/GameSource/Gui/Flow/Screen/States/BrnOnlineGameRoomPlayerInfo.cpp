@@ -3563,16 +3563,23 @@ namespace BrnGui
         const u32 luSplashState =
             reinterpret_cast<const GuiEventNetworkSplashEvent*>(lpNetworkSplashEvent)->meSplashState;
 
-        if (luSplashState == GuiEventNetworkSplashEvent::E_SPLASH_STATE_SHOW)
+        switch (luSplashState)
+        {
+        case GuiEventNetworkSplashEvent::E_SPLASH_STATE_SHOW:
         {
             // The free-burn-lobby test is the compiler-inlined
             // GameStateModuleIO::IsOnlineFreeBurnLobby predicate (the asm compares the
             // mode word against 15 and 16 in line, no call), restored to the call it was
             // written as -- same de-inlining the wave-H load ladder makes.
-            if ((mpGuiCache != 0 &&
-                 BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(
-                     static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(
-                         mpGuiCache->meGameModeType))) ||
+            // lbIsFreeburnLobby is the DWARF bool (cpp:2767): ARTIST zeroes it (0x824A55FC), assigns it
+            // under the cache null test and normalises it twice (0x824A562C / 0x824A5630). The state
+            // dispatch is a switch (0x824A54FC cmplwi 1; blt SHOW / bne end).
+            bool lbIsFreeburnLobby = false;
+            if (mpGuiCache != 0)
+            {
+                lbIsFreeburnLobby = BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(mpGuiCache->GetGameMode());
+            }
+            if (lbIsFreeburnLobby ||
                 mpGuiCache == 0 ||
                 mpGuiCache->meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_NONE)
             {
@@ -3598,19 +3605,11 @@ namespace BrnGui
                 // (the header declaration has since been corrected to take none).
                 ShowSplashScreen();
             }
+            break;
         }
-        else if (luSplashState == GuiEventNetworkSplashEvent::E_SPLASH_STATE_STOP)
+        case GuiEventNetworkSplashEvent::E_SPLASH_STATE_STOP:
         {
-            if (mbShowSplashScreen)
-            {
-                mbShowSplashScreen = false;
-
-                GuiEventNetworkSplashEvent lFinished;
-                lFinished.meSplashState = GuiEventNetworkSplashEvent::E_SPLASH_STATE_FINISHED;
-
-                mpStateInterface->OutputGuiEvent(lFinished);   // X360 record size 16
-            }
-            else
+            if (!mbShowSplashScreen)
             {
                 CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2812);   // cpp:2812
 
@@ -3629,6 +3628,17 @@ namespace BrnGui
 
                 mpStateInterface->OutputGuiEvent(lWaitFinish);   // X360 record size 24
             }
+            else
+            {
+                mbShowSplashScreen = false;
+
+                GuiEventNetworkSplashEvent lFinished;
+                lFinished.meSplashState = GuiEventNetworkSplashEvent::E_SPLASH_STATE_FINISHED;
+
+                mpStateInterface->OutputGuiEvent(lFinished);   // X360 record size 16
+            }
+            break;
+        }
         }
     }
 

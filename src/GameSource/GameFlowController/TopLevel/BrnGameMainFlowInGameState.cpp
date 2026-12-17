@@ -26,12 +26,11 @@ void MainGameFlowStateInGame::Render()
 void MainGameFlowStateInGame::Update()
 {
     gpBurnoutGame->DoUpdate();
-    BrnGame::BrnGameModule* const lpGameModule = gpBurnoutGame;
-    if (!lpGameModule->IsGameOverRequested())
+    if (!gpBurnoutGame->IsGameOverRequested())
         return;
-    lpGameModule->ClearGameOver();
+    gpBurnoutGame->ClearGameOver();
     BrnGameMainFlowController::GameMainFlowController& lrController =
-        lpGameModule->GetMainFlowStateMachine();
+        gpBurnoutGame->GetMainFlowStateMachine();
     const BrnGameMainFlowController::EMainGameFlowState leState = lrController.GetCurrentState();
     if (leState < 0 || leState >= BrnGameMainFlowController::E_MGS_COUNT)
     {
@@ -43,12 +42,17 @@ void MainGameFlowStateInGame::Update()
     switch (lrController.GetCurrentState())
     {
     case BrnGameMainFlowController::E_MGS_INITIAL_LOADING_SCREEN:
+        break;
     case BrnGameMainFlowController::E_MGS_CHECK_DISK_SPACE:
+        break;
     case BrnGameMainFlowController::E_MGS_MARKETING_SCREENS:
+        break;
     case BrnGameMainFlowController::E_MGS_START_SCREEN:
+        break;
     case BrnGameMainFlowController::E_MGS_MEMORY_CARD:
+        break;
     case BrnGameMainFlowController::E_MGS_COMPLETE_LOADING:
-        return;
+        break;
     case BrnGameMainFlowController::E_MGS_IN_GAME:
         lrController.GetState(BrnGameMainFlowController::E_MGS_IN_GAME)->OnLeave();
         lrController.SetCurrentStateRaw(BrnGameMainFlowController::E_MGS_START_SCREEN);

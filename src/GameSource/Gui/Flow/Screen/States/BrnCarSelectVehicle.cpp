@@ -417,50 +417,38 @@ namespace BrnGui
     // controller-axis flag the earlier spec named.
     bool CarSelectVehicle::IsLoading() const
     {
-        if (mbCarChangeInProgress)
-            return true;
-        if (mfCarouselXOffset != 0.0f)
-            return true;
-        if (mbVoiceOverPlaying)
-            return true;
+        if (!mbCarChangeInProgress && mfCarouselXOffset == 0.0f && !mbVoiceOverPlaying)
+        {
+            // (The LIST guard that stood here is RETIRED 2026-08-02 with the WorldDataController.
+            // ⚠️ HISTORY, keep for the ledger: it was added as a guard on the LOOKED-UP ENTRY and
+            // read as if it covered this call -- it did not. `mpVehicleList->GetVehicleData(...)`
+            // dereferences the LIST, and `VehicleList::GetVehicleData(CgsID)` opens with
+            // `mov edi,[rcx+0x3700]` (GetVehicleCount), so a null list access-violated INSIDE the
+            // callee before any result existed to test. Confirmed from WER fault offset 0x596C4 ==
+            // GetVehicleData(CgsID)+0x14, reproduced twice; the caller is IsLoading+0x50, which
+            // UpdateComponents runs EVERY FRAME. It hid behind the `mbVoiceOverPlaying` early
+            // return above -- the screen only died once the 9-second Junkyard car-info VO
+            // (INT_SHOWCAR.SNS) drained.)
+            const BrnResource::VehicleListEntry* lpVehicleListEntry =
+                mpVehicleList->GetVehicleData(miMostRecentDropInId);
+            CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 1505);   // cpp:1505
 
-        // (The LIST guard that stood here is RETIRED 2026-08-02 with the WorldDataController.
-        // ⚠️ HISTORY, keep for the ledger: it was added as a guard on the LOOKED-UP ENTRY and
-        // read as if it covered this call -- it did not. `mpVehicleList->GetVehicleData(...)`
-        // dereferences the LIST, and `VehicleList::GetVehicleData(CgsID)` opens with
-        // `mov edi,[rcx+0x3700]` (GetVehicleCount), so a null list access-violated INSIDE the
-        // callee before any result existed to test. Confirmed from WER fault offset 0x596C4 ==
-        // GetVehicleData(CgsID)+0x14, reproduced twice; the caller is IsLoading+0x50, which
-        // UpdateComponents runs EVERY FRAME. It hid behind the `mbVoiceOverPlaying` early
-        // return above -- the screen only died once the 9-second Junkyard car-info VO
-        // (INT_SHOWCAR.SNS) drained.)
-        const BrnResource::VehicleListEntry* lpVehicleListEntry =
-            mpVehicleList->GetVehicleData(miMostRecentDropInId);
-        CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 1505);   // cpp:1505
+            // The console dereferences the entry unconditionally (ARTIST 0x824C1534 `lbz r11, 0xe9(r30)`
+            // follows the assert at 0x824C1514..0x824C1530 with no null test).
+            // DWARF lParentCarId (cpp:1477): the id compared with the committed selection is the drop-in
+            // car itself unless the car is a livery colour, in which case it is that car's parent.
+            CgsID lParentCarId = miMostRecentDropInId;
+            if (lpVehicleListEntry->IsLiveryColour())
+                lParentCarId = lpVehicleListEntry->GetParentId();
 
-        // ⚠️ ENTRY guard (shape (b) in BrnCarSelectVehicle.h), not in the X360 body. The
-        // console dereferences the entry unconditionally on the line below; it can do that
-        // because the game-state module always publishes a live drop-in car id (event 406 /
-        // 565) before this screen goes interactive. On this build that id comes from
-        // BrnGameModule::PublishCarSelectionToGui, a flagged stand-in, and miMostRecentDropInId
-        // is still 0 until it lands -- which on the console path would be an immediate null
-        // dereference EVERY FRAME (UpdateComponents calls IsLoading through vtable slot
-        // +0x2C). Reporting "still loading" is the meaning of an unresolved drop-in id, so the
-        // guard is behaviour-preserving for every case the console can actually reach. Remove
-        // it when the real event-406/565 producer lands.
-        if (lpVehicleListEntry == 0)
-            return true;
-
-        const u8 luLiveryType = lpVehicleListEntry->GetLiveryType();
-        const CgsID lComparisonId =
-            (luLiveryType == 1 || luLiveryType == 3 || luLiveryType == 4)
-                ? lpVehicleListEntry->GetParentId()
-                : miMostRecentDropInId;
-
-        if (miMostRecentDropInId == mCurrentSetupInfo.mCarId)
+            if (miMostRecentDropInId != mCurrentSetupInfo.mCarId)
+            {
+                if (lParentCarId != mCurrentSetupInfo.mCarId)
+                    return true;
+            }
             return false;
-
-        return lComparisonId != mCurrentSetupInfo.mCarId;
+        }
+        return true;
     }
 
     // ---- HandleAptTrigger @ 0x824B5918 ---------------------------------------------

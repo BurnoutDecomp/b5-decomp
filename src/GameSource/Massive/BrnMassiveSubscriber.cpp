@@ -30,16 +30,7 @@ BrnMassiveSubscriber::BrnMassiveSubscriber(const char* lpcZoneName)
 {
     if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
-        CgsDev::StrStreamBase& lOut = *CgsDev::Log::gpDebugPrint;
-        lOut << "Creating Massive Subscriber IE: ";
-        if (lpcZoneName == 0)
-        {
-            lOut << "<NULLSTRING>";
-        }
-        else
-        {
-            lOut << lpcZoneName;
-        }
+        *CgsDev::Log::gpDebugPrint << "Creating Massive Subscriber IE: " << lpcZoneName;
     }
 }
 

@@ -334,11 +334,11 @@ namespace BrnGui
             {
                 mOnlinePlayerList.Show(liPlayer);
 
-                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo =
-                    mpGuiCache->GetOnlinePlayerInfo(lrPlayer.mPlayerID);
-                CGS_ASSERT_AT(lpPlayerInfo != 0,
+                // ARTIST looks the player up twice (0x824969A8 for the assert, 0x824969D4 for the name): no local.
+                CGS_ASSERT_AT(mpGuiCache->GetOnlinePlayerInfo(lrPlayer.mPlayerID) != 0,
                            "Trying to show the name of a player who isn't in our game", CGS_ARTIST_FILE, 375);
-                mOnlinePlayerList.SetPlayerName(liPlayer, lpPlayerInfo->mPlayerName.macName);
+                mOnlinePlayerList.SetPlayerName(liPlayer,
+                    mpGuiCache->GetOnlinePlayerInfo(lrPlayer.mPlayerID)->mPlayerName.macName);
             }
 
             if (lrPlayer.mbLocalPlayer)
@@ -362,9 +362,9 @@ namespace BrnGui
 
                     if (lrPlayer.mbFinalSelection)
                     {
-                        CGS_ASSERT_STREAM_AT(mLastHostCarID != 0, "Trying to select a car will null id", CGS_ARTIST_FILE, 406);
                         GuiChangeCarEvent lChangeEvent;   // DWARF cpp:404
-                        lChangeEvent.mCarId = mLastHostCarID;
+                        lChangeEvent.mCarId = mLastHostCarID;   // stored before the assert stream (0x82496A9C)
+                        CGS_ASSERT_STREAM_AT(mLastHostCarID != 0, "Trying to select a car will null id", CGS_ARTIST_FILE, 406);
                         mpStateInterface->OutputGuiEvent(lChangeEvent);
                     }
                 }
