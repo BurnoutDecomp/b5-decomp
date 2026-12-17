@@ -11758,16 +11758,18 @@ void TrafficEntityModule::SafeRequestMakeVehiclePhysical(
         return;
     }
 
-    // ARTIST 0x8274B18C..B2B0: a pair needs two slots; a single needs one.
-    if (lpVehicle->GetOtherHalfIndex() != KU_INVALID_VEHICLE)
+    // ARTIST 0x8274B18C..B2B0: a pair needs two slots; a single needs one. The single-vehicle arm
+    // (GetFirstZeroBit, 0x8274B198..0x8274B204) is laid out first and `bne 0x8274B208` (0x8274B194)
+    // skips to the pair arm (CountSetBits).
+    if (lpVehicle->GetOtherHalfIndex() == KU_INVALID_VEHICLE)
     {
-        if (maTrafficPhysicsInfoListBits.CountSetBits() + 2 > KU_MAX_PHYSICAL_TRAFFIC_VEHICLES)
+        const s32 liFreeSlot = maTrafficPhysicsInfoListBits.GetFirstZeroBit();
+        if (liFreeSlot < 0 || liFreeSlot >= static_cast<s32>(KU_MAX_PHYSICAL_TRAFFIC_VEHICLES))
             return;
     }
     else
     {
-        const s32 liFreeSlot = maTrafficPhysicsInfoListBits.GetFirstZeroBit();
-        if (liFreeSlot < 0 || liFreeSlot >= static_cast<s32>(KU_MAX_PHYSICAL_TRAFFIC_VEHICLES))
+        if (maTrafficPhysicsInfoListBits.CountSetBits() + 2 > KU_MAX_PHYSICAL_TRAFFIC_VEHICLES)
             return;
     }
 
@@ -15353,9 +15355,21 @@ void TrafficEntityModule::ProcessContactPoint(const BrnPhysics::ContactSpy::Traf
         return;
     }
 
-    const Vector3 lPointOnVehicle = (static_cast<u32>(lEntityId) == static_cast<u32>(lpContact->mEntityIdA))
-                                  ? lpContact->mPointOnA
-                                  : lpContact->mPointOnB;
+    // DWARF :6497 lPointOnA is the one contact point ARTIST reads: 0x82720CCC..0x82720CDC pick offset 0x40
+    // (mPointOnA, own id == mEntityIdA) or 0x50 (mPointOnB) and load it once (lvx128 v127,r31,r10). The
+    // other two DWARF locals, lPointOnB (:6498) and lNormal (:6499), are declared but have no instruction in
+    // ARTIST (nothing reads them), so they stay unassigned here.
+    Vector3 lPointOnA;
+    Vector3 lPointOnB;
+    Vector3 lNormal;
+    if (static_cast<u32>(lEntityId) == static_cast<u32>(lpContact->mEntityIdA))
+    {
+        lPointOnA = lpContact->mPointOnA;
+    }
+    else
+    {
+        lPointOnA = lpContact->mPointOnB;
+    }
 
     const u32 luVehicle = EntityIndexOf(lEntityId);
     const Vehicle* const lpVehicle = GetVehicle(luVehicle);
@@ -15379,7 +15393,7 @@ void TrafficEntityModule::ProcessContactPoint(const BrnPhysics::ContactSpy::Traf
     const Vector3 lVehicleDir      = lVehicleTransform.At();
     const Vector3 lVehicleRight    = lVehicleTransform.Right();
 
-    const Vector3 lPointInLocalSpace = lPointOnVehicle - lVehiclePosition;
+    const Vector3 lPointInLocalSpace = lPointOnA - lVehiclePosition;
     const VecFloat lfDirDot   = rw::math::vpu::Dot(lPointInLocalSpace, lVehicleDir);
     const VecFloat lfRightDot = rw::math::vpu::Dot(lPointInLocalSpace, lVehicleRight);
 
