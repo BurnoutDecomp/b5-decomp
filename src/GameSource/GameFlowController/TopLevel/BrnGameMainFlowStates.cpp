@@ -81,37 +81,35 @@ void LoadingScriptedState::RenderGUI(
     CgsGui::ViewIO::InputBuffer* lpGuiViewInput,
     bool lbSkipGui)
 {
-    BrnGame::BrnGameModule* const lpGameModule = gpBurnoutGame;
-    CgsModule::IOBufferStack* const lpInputStack = lpGameModule->GetUpdateInputBufferStack();
-    CgsModule::IOBufferStack* const lpOutputStack = lpGameModule->GetUpdateOutputBufferStack();
-    RendererIO::InputBuffer* lpRendererInput = 0;
-    RendererIO::OutputBuffer* lpRendererOutput = 0;
-    lpInputStack->CreateIOBuffer(&lpRendererInput, 0);
-    lpOutputStack->CreateIOBuffer(&lpRendererOutput, 0);
+    // DWARF locals lpRendererInputBuffer / lpRendererOutputBuffer (BrnLoadingScriptedState.cpp:958/959) and lCamera (:1026).
+    // ARTIST 0x823CE0A4..0x823CE1F4 zeroes both pointers before CreateIOBuffer and reloads gpBurnoutGame (lwz 0x2D0) at every
+    // use: no module or stack locals.
+    RendererIO::InputBuffer* lpRendererInputBuffer = 0;
+    RendererIO::OutputBuffer* lpRendererOutputBuffer = 0;
+    gpBurnoutGame->GetUpdateInputBufferStack()->CreateIOBuffer(&lpRendererInputBuffer, 0);
+    gpBurnoutGame->GetUpdateOutputBufferStack()->CreateIOBuffer(&lpRendererOutputBuffer, 0);
 
-    BrnGame::DispatchThreadInputBuffer* const lpDispatchInput =
-        lpGameModule->GetDispatchThreadInputBufferManager().GetWriteBuffer();
-    lpDispatchInput->LockForWrite();
-    lpDispatchInput->SetIsDiskError(lpGameModule->GetIsDiskError());
-    lpDispatchInput->UnlockForWrite();
-    lpGameModule->GetRenderModule().Update(lpInputStack, lpOutputStack,
-                                          lpRendererInput, lpRendererOutput);
+    gpBurnoutGame->GetDispatchThreadInputBufferManager().GetWriteBuffer()->LockForWrite();
+    gpBurnoutGame->GetDispatchThreadInputBufferManager().GetWriteBuffer()->SetIsDiskError(gpBurnoutGame->GetIsDiskError());
+    gpBurnoutGame->GetDispatchThreadInputBufferManager().GetWriteBuffer()->UnlockForWrite();
+    gpBurnoutGame->GetRenderModule().Update(gpBurnoutGame->GetUpdateInputBufferStack(), gpBurnoutGame->GetUpdateOutputBufferStack(),
+                                            lpRendererInputBuffer, lpRendererOutputBuffer);
     if (!lbSkipGui)
     {
-        CgsModule::LockBuffersForIO(lpGuiInput, lpRendererOutput);
-        lpGameModule->BridgeRendererToGui(lpGuiInput, lpRendererOutput);
-        CgsModule::UnlockBuffersForIO(lpGuiInput, lpRendererOutput);
+        CgsModule::LockBuffersForIO(lpGuiInput, lpRendererOutputBuffer);
+        gpBurnoutGame->BridgeRendererToGui(lpGuiInput, lpRendererOutputBuffer);
+        CgsModule::UnlockBuffersForIO(lpGuiInput, lpRendererOutputBuffer);
         lpGuiInput->LockForWrite();
-        CgsGraphics::Camera lGuiCamera = CgsGui::GetGuiCamera();
-        lpGuiInput->SetCamera(lGuiCamera);
+        CgsGraphics::Camera lCamera = CgsGui::GetGuiCamera();
+        lpGuiInput->SetCamera(lCamera);
         lpGuiInput->UnlockForWrite();
-        lpRendererOutput->LockForRead();
-        lpGameModule->GetGuiModule().Render(lpGuiViewInput, lpGuiInput, lpRendererOutput);
-        lpRendererOutput->UnlockForRead();
+        lpRendererOutputBuffer->LockForRead();
+        gpBurnoutGame->GetGuiModule().Render(lpGuiViewInput, lpGuiInput, lpRendererOutputBuffer);
+        lpRendererOutputBuffer->UnlockForRead();
     }
 
-    lpInputStack->DestroyIOBuffer(&lpRendererInput);
-    lpOutputStack->DestroyIOBuffer(&lpRendererOutput);
+    gpBurnoutGame->GetUpdateInputBufferStack()->DestroyIOBuffer(&lpRendererInputBuffer);
+    gpBurnoutGame->GetUpdateOutputBufferStack()->DestroyIOBuffer(&lpRendererOutputBuffer);
 }
 // @ 0x823C6AB0 -- the base FinishLoading is a tail-call into the flow controller's
 // SendEvent(STATEEND); it is vtable-only (no static callers on either side). The PC body
@@ -207,45 +205,43 @@ bool LoadingScriptedState::LoadEffectsModule(
 // reports "still preparing" -- forward the world's staged resource requests into the
 // GameData input buffer (that append is what carries the vault / district-map / PVS /
 // surface-list requests into the GameData pump each frame).
-bool LoadingScriptedState::LoadWorldModule(BrnResource::GameDataIO::InputBuffer* lpGameDataInputBuffer,
-                                           const BrnResource::GameDataIO::OutputBuffer* lpGameDataOutputBuffer)
+bool LoadingScriptedState::LoadWorldModule(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+                                           const BrnResource::GameDataIO::OutputBuffer* lpGDMOutput)
 {
-    BrnGame::BrnGameModule* lpGameModule = gpBurnoutGame;
-    CgsModule::IOBufferStack* lpUpdateInputStack  = lpGameModule->GetUpdateInputBufferStack();
-    CgsModule::IOBufferStack* lpUpdateOutputStack = lpGameModule->GetUpdateOutputBufferStack();
-
-    BrnWorldIO::UpdateOutputBuffer* lpWorldOutput = 0;
-    lpUpdateOutputStack->CreateIOBuffer(&lpWorldOutput, "World");
+    // DWARF locals lpWorldOutputBuffer / lbResult (BrnLoadingScriptedState.cpp:617/618) and its raw CreateIOBuffer /
+    // DestroyIOBuffer calls. ARTIST 0x823E7324..0x823E73D0 keeps no update-stack locals (the stacks are reloaded from
+    // gpBurnoutGame for each call), has no null test on either GameData buffer (GetAllocatorList is called straight on
+    // the output buffer, LockForRead follows the Prepare test directly) and no zero-initialisation of the buffer pointer.
+    BrnWorldIO::UpdateOutputBuffer* lpWorldOutputBuffer;
+    gpBurnoutGame->GetUpdateOutputBufferStack()->CreateIOBuffer(&lpWorldOutputBuffer, "World");
     // (CreateIOBuffer<T> runs UpdateOutputBuffer::Construct @0x827CA0F8 itself, as the X360
     //  instantiation @0x823AD100 does.)
 
-    // X360 passes the output buffer's allocator list (the module's mutable registry);
-    // the PC read accessor is const-qualified, hence the cast back to the X360 shape.
-    const BrnResource::GameDataIO::AllocatorList* lpAllocatorList =
-        lpGameDataOutputBuffer ? lpGameDataOutputBuffer->GetAllocatorList() : 0;
+    // ARTIST 0x823E733C..0x823E7358 passes GetAllocatorList()'s result unchanged as Prepare's fifth argument. The
+    // declarations disagree on constness (BrnGameDataModuleIO.h:183 returns `const AllocatorList*`, BrnWorldModule.h:216
+    // takes `AllocatorList*`), so the const_cast only reconciles those two declarations. DWARF BrnWorldModule.h:346
+    // declares `virtual bool Prepare(IOBufferStack*, IOBufferStack*, UpdateOutputBuffer*, const AllocatorList*)`: header lead.
+    const bool lbResult = gpBurnoutGame->GetWorldModule().Prepare(
+        gpBurnoutGame->GetUpdateInputBufferStack(), gpBurnoutGame->GetUpdateOutputBufferStack(), lpWorldOutputBuffer,
+        const_cast<BrnResource::GameDataIO::AllocatorList*>(lpGDMOutput->GetAllocatorList()));
 
-    const bool lbPrepared = lpGameModule->GetWorldModule().Prepare(
-        lpUpdateInputStack, lpUpdateOutputStack, lpWorldOutput,
-        const_cast<BrnResource::GameDataIO::AllocatorList*>(lpAllocatorList));
-
-    if (!lbPrepared && lpGameDataInputBuffer != 0)
+    if (!lbResult)
     {
-        lpWorldOutput->LockForRead();
+        lpWorldOutputBuffer->LockForRead();
         // The X360 reads through the CONST accessor (0x823B5780) under the read lock.
-        const BrnWorldIO::UpdateOutputBuffer* lpWorldOutputRead = lpWorldOutput;
-        lpGameDataInputBuffer->AppendRequestInterface<4096>(
-            lpWorldOutputRead->GetResourceRequestResourceInterface());
+        lpGDMInput->AppendRequestInterface<4096>(
+            static_cast<const BrnWorldIO::UpdateOutputBuffer*>(lpWorldOutputBuffer)->GetResourceRequestResourceInterface());
         // X360 (headless-IDA @0x823E72F0): also bulk-append the world output's AttribSys
         // vault request queue (<2048>) into the GameData input's attrib queue
         // (VariableEventQueue<32768,16>::Append<2048,16>) -- this is what carries the
         // world's RegisterVault into the GameData pump's AttribSysModule update.
-        lpGameDataInputBuffer->GetAttribSysRequestInterface()->mRequestQueue.Append(
-            lpWorldOutputRead->GetAttribSysVaultRequestInterface()->mRequestQueue);
-        lpWorldOutput->UnlockForRead();
+        lpGDMInput->GetAttribSysRequestInterface()->mRequestQueue.Append(
+            static_cast<const BrnWorldIO::UpdateOutputBuffer*>(lpWorldOutputBuffer)->GetAttribSysVaultRequestInterface()->mRequestQueue);
+        lpWorldOutputBuffer->UnlockForRead();
     }
 
-    lpUpdateOutputStack->DestroyIOBuffer(&lpWorldOutput);
-    return lbPrepared;
+    gpBurnoutGame->GetUpdateOutputBufferStack()->DestroyIOBuffer(&lpWorldOutputBuffer);
+    return lbResult;
 }
 
 // @ 0x823E73E0 -- one frame of the WORLD COLLISION load (scripted-load stage 7). Same shape
@@ -282,22 +278,33 @@ bool LoadingScriptedState::LoadWorldModule(BrnResource::GameDataIO::InputBuffer*
 // OUTPUT buffer (unlike LoadWorldModule, which pulls the allocator list out of it), so
 // Hex-Rays dropped the unread parameter. The call site @0x823F22D8 passes three registers.
 // The parameter is kept, and kept unused, so the signature matches the shipped one.
-bool LoadingScriptedState::LoadWorldCollision(BrnResource::GameDataIO::InputBuffer* lpGameDataInputBuffer,
-                                              const BrnResource::GameDataIO::OutputBuffer* lpGameDataOutputBuffer)
+bool LoadingScriptedState::LoadWorldCollision(BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+                                              const BrnResource::GameDataIO::OutputBuffer* lpGDMOutput)
 {
-    (void)lpGameDataOutputBuffer;   // read by neither the console body nor this one
+    (void)lpGDMOutput;   // read by neither the console body nor this one
 
-    BrnGame::BrnGameModule* lpGameModule = gpBurnoutGame;
-    CgsModule::IOBufferStack* lpUpdateInputStack  = lpGameModule->GetUpdateInputBufferStack();
-    CgsModule::IOBufferStack* lpUpdateOutputStack = lpGameModule->GetUpdateOutputBufferStack();
+    // DWARF locals lpWorldOutputBuffer / lbResult (BrnLoadingScriptedState.cpp:654/655). ARTIST 0x823E73F8..0x823E74AC keeps
+    // no update-stack locals (the stacks are reloaded from gpBurnoutGame at each call), does not zero the buffer pointer
+    // and has no null test on the GameData input buffer before LockForRead.
+    BrnWorldIO::UpdateOutputBuffer* lpWorldOutputBuffer;
+    bool lbResult;
+    gpBurnoutGame->GetUpdateOutputBufferStack()->CreateIOBuffer(&lpWorldOutputBuffer, "World");
 
-    BrnWorldIO::UpdateOutputBuffer* lpWorldOutput = 0;
-    lpUpdateOutputStack->CreateIOBuffer(&lpWorldOutput, "World");
+    lbResult = gpBurnoutGame->GetWorldModule().PrepareWorldCollision(
+        gpBurnoutGame->GetUpdateInputBufferStack(), gpBurnoutGame->GetUpdateOutputBufferStack(), lpWorldOutputBuffer);
 
-    const bool lbPrepared = lpGameModule->GetWorldModule().PrepareWorldCollision(
-        lpUpdateInputStack, lpUpdateOutputStack, lpWorldOutput);
-
-    if (lbPrepared)
+    if (!lbResult)
+    {
+        lpWorldOutputBuffer->LockForRead();
+        // The X360 reads through the CONST accessor (0x823B5780) under the read lock -- the
+        // same pair LoadWorldModule uses.
+        lpGDMInput->AppendRequestInterface<4096>(
+            static_cast<const BrnWorldIO::UpdateOutputBuffer*>(lpWorldOutputBuffer)->GetResourceRequestResourceInterface());
+        lpGDMInput->GetAttribSysRequestInterface()->mRequestQueue.Append(
+            static_cast<const BrnWorldIO::UpdateOutputBuffer*>(lpWorldOutputBuffer)->GetAttribSysVaultRequestInterface()->mRequestQueue);
+        lpWorldOutputBuffer->UnlockForRead();
+    }
+    else
     {
         // The console's own position: the collision prepare has finished, so the world's
         // surfacelist collection exists and the effects module can point its instance at it
@@ -316,23 +323,11 @@ bool LoadingScriptedState::LoadWorldCollision(BrnResource::GameDataIO::InputBuff
         // Fixed in GameSource/AttribSys/Generated/classes/visualfxsurface.h + the four call
         // sites (2026-09-03). The [skid-bind] line in PostWorldPreparePrepare prints both
         // sides of the resolve on the first pass.
-        lpGameModule->GetEffectsModule().PostWorldPreparePrepare();
-    }
-    else if (lpGameDataInputBuffer != 0)
-    {
-        lpWorldOutput->LockForRead();
-        // The X360 reads through the CONST accessor (0x823B5780) under the read lock -- the
-        // same pair LoadWorldModule uses.
-        const BrnWorldIO::UpdateOutputBuffer* lpWorldOutputRead = lpWorldOutput;
-        lpGameDataInputBuffer->AppendRequestInterface<4096>(
-            lpWorldOutputRead->GetResourceRequestResourceInterface());
-        lpGameDataInputBuffer->GetAttribSysRequestInterface()->mRequestQueue.Append(
-            lpWorldOutputRead->GetAttribSysVaultRequestInterface()->mRequestQueue);
-        lpWorldOutput->UnlockForRead();
+        gpBurnoutGame->GetEffectsModule().PostWorldPreparePrepare();
     }
 
-    lpUpdateOutputStack->DestroyIOBuffer(&lpWorldOutput);
-    return lbPrepared;
+    gpBurnoutGame->GetUpdateOutputBufferStack()->DestroyIOBuffer(&lpWorldOutputBuffer);
+    return lbResult;
 }
 
 // ⭐ X360 0x823EF4D8 -- LoadingScriptedState::LoadGameState2, scripted stage 3.
@@ -402,14 +397,14 @@ bool LoadingScriptedState::LoadGameState2(
 // That member is re-homed to its real AttribSysRequestInterface<512> type, so the append is
 // written out below; DirectorResourceManager::Prepare's RegisterVault is what rides it.
 bool LoadingScriptedState::LoadDirectorModule(
-    BrnResource::GameDataIO::InputBuffer* lpGameDataInputBuffer,
-    const BrnResource::GameDataIO::OutputBuffer* lpGameDataOutputBuffer)
+    BrnResource::GameDataIO::InputBuffer* lpGDMInput,
+    const BrnResource::GameDataIO::OutputBuffer* lpGDMOutput)
 {
-    BrnGame::BrnGameModule* lpGameModule = gpBurnoutGame;
-    CgsModule::IOBufferStack* lpUpdateOutputStack = lpGameModule->GetUpdateOutputBufferStack();
-
-    BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutput = 0;
-    lpUpdateOutputStack->CreateIOBuffer(&lpDirectorOutput, "Director");
+    // DWARF locals lbResult / lpDirectorOutputBuffer (BrnLoadingScriptedState.cpp:696/697). ARTIST 0x823E74F0..0x823E7544
+    // reloads gpBurnoutGame before every use (no module or stack locals) and has no null test on either GameData buffer.
+    bool lbResult;
+    BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutputBuffer;
+    gpBurnoutGame->GetUpdateOutputBufferStack()->CreateIOBuffer(&lpDirectorOutputBuffer, "Director");
     // (CreateIOBuffer<T> runs DirectorIO::OutputBuffer::Construct itself -- X360 instantiation
     //  @0x823ACBF8. That Construct also brings up the embedded RequestInterface<512> queue,
     //  which WorldMap::LoadData stages onto.)
@@ -418,35 +413,28 @@ bool LoadingScriptedState::LoadDirectorModule(
     // the caller) and passes it as DirectorModule::Prepare's second argument (not an s32
     // replay token), which MainDirector::Prepare forwards straight to ICEWrapper::Prepare
     // (BrnDirectorICEWrapperPrepare.cpp).
-    const BrnResource::GameDataIO::AllocatorList* lpAllocatorList =
-        lpGameDataOutputBuffer ? lpGameDataOutputBuffer->GetAllocatorList() : 0;
+    lbResult = gpBurnoutGame->GetDirectorModule().Prepare(lpDirectorOutputBuffer, lpGDMOutput->GetAllocatorList());
 
-    const bool lbPrepared =
-        lpGameModule->GetDirectorModule().Prepare(lpDirectorOutput, lpAllocatorList);
-
-    if (!lbPrepared && lpGameDataInputBuffer != 0)
+    if (!lbResult)
     {
         // Still preparing: forward the module's staged resource requests into the GameData
         // input. The X360 brackets this with the source READ lock only -- the destination
         // write lock is held by the caller (InitialLoadingScreen::Update opens the frame with
         // LockForWrite on the GameData input) for the whole stage switch.
-        lpDirectorOutput->LockForRead();
+        lpDirectorOutputBuffer->LockForRead();
         // X360's FIRST append: the director output's @0x510 AttribSys vault queue into the
         // GameData input's own AttribSys queue (+0x8014) -- the destination
         // LoadWorldModule/DriveWorldUpdateFrame's AttribSys append already uses. Landed
         // 2026-08-01 with the +0x510 re-home; DirectorResourceManager::Prepare's RegisterVault
         // rides exactly this hop, and without it that request could never reach the module.
-        {
-            const BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutputRead = lpDirectorOutput;
-            lpGameDataInputBuffer->GetAttribSysRequestInterface()->mRequestQueue.Append(
-                lpDirectorOutputRead->GetVaultRequestInterface()->mRequestQueue);
-        }
-        lpGameDataInputBuffer->AppendRequestInterface<512>(lpDirectorOutput->Get());
-        lpDirectorOutput->UnlockForRead();
+        lpGDMInput->GetAttribSysRequestInterface()->mRequestQueue.Append(
+            static_cast<const BrnDirector::DirectorIO::OutputBuffer*>(lpDirectorOutputBuffer)->GetVaultRequestInterface()->mRequestQueue);
+        lpGDMInput->AppendRequestInterface<512>(lpDirectorOutputBuffer->Get());
+        lpDirectorOutputBuffer->UnlockForRead();
     }
 
-    lpUpdateOutputStack->DestroyIOBuffer(&lpDirectorOutput);
-    return lbPrepared;
+    gpBurnoutGame->GetUpdateOutputBufferStack()->DestroyIOBuffer(&lpDirectorOutputBuffer);
+    return lbResult;
 }
 
 // ARTIST823F22D8: the partial loading update owns sixteen temporary IO buffers.
@@ -950,57 +938,57 @@ bool LoadingScriptedState::LoadGUIModule(
 // ARTIST823EF688: the four GUI IO objects belong to this loading update.
 void MainGameFlowStateInitialLoadingScreen::Update()
 {
-    BrnGame::BrnGameModule* const lpGameModule = gpBurnoutGame;
-    BrnResource::GameDataIO::InputBuffer* const lpGameDataInput =
-        lpGameModule->GetGameDataModuleInputBuffer();
-    BrnResource::GameDataIO::OutputBuffer* const lpGameDataOutput =
-        lpGameModule->GetGameDataModuleOutputBuffer();
-    CgsModule::IOBufferStack* const lpInputStack = lpGameModule->GetUpdateInputBufferStack();
-    CgsModule::IOBufferStack* const lpOutputStack = lpGameModule->GetUpdateOutputBufferStack();
+    // DWARF locals (BrnGameMainFlowInitialLoadingScreenState.cpp): lpGDMInput / lpGDMOutput, the four GUI buffers under their
+    // DWARF names, lpRendererInputBuffer / lpRendererOutputBuffer, lTimeInfo, lUpdateSet. No module, stack or timer locals:
+    // ARTIST reloads gpBurnoutGame at each use.
+    BrnResource::GameDataIO::InputBuffer* const lpGDMInput =
+        gpBurnoutGame->GetGameDataModuleInputBuffer();
+    BrnResource::GameDataIO::OutputBuffer* const lpGDMOutput =
+        gpBurnoutGame->GetGameDataModuleOutputBuffer();
     CgsGui::CgsGuiModuleIO::InputBuffer* lpGuiInput = 0;
     CgsGui::CgsGuiModuleIO::OutputBuffer* lpGuiOutput = 0;
-    CgsGui::ViewIO::InputBuffer* lpViewInput = 0;
-    CgsGui::ModelIO::OutputBuffer* lpModelOutput = 0;
-    lpInputStack->CreateIOBuffer(&lpGuiInput, "GUI");
-    lpOutputStack->CreateIOBuffer(&lpGuiOutput, "GUI");
-    lpInputStack->CreateIOBuffer(&lpViewInput, "GUIView");
-    lpOutputStack->CreateIOBuffer(&lpModelOutput, "GUIModel");
-    lpGameDataInput->LockForWrite();
-    lpGameDataOutput->LockForRead();
+    CgsGui::ViewIO::InputBuffer* lpGuiViewInput = 0;
+    CgsGui::ModelIO::OutputBuffer* lpGuiModelOutput = 0;
+    gpBurnoutGame->GetUpdateInputBufferStack()->CreateIOBuffer(&lpGuiInput, "GUI");
+    gpBurnoutGame->GetUpdateOutputBufferStack()->CreateIOBuffer(&lpGuiOutput, "GUI");
+    gpBurnoutGame->GetUpdateInputBufferStack()->CreateIOBuffer(&lpGuiViewInput, "GUIView");
+    gpBurnoutGame->GetUpdateOutputBufferStack()->CreateIOBuffer(&lpGuiModelOutput, "GUIModel");
+    lpGDMInput->LockForWrite();
+    lpGDMOutput->LockForRead();
     if (meLoadingScreenStage > E_LOADINGSTAGE_CONTROLLERMODULE)
-        lpGameModule->GetDebugManager().Update(1.0f / 60.0f);
+        gpBurnoutGame->GetDebugManager().Update(1.0f / 60.0f);
     switch (meLoadingScreenStage)
     {
     case E_LOADINGSTAGE_START:
     case E_LOADINGSTAGE_CONTROLLERMODULE:
         meLoadingScreenStage = E_LOADINGSTAGE_CONTROLLERMODULE;
-        if (!LoadControllerModule(lpGameDataInput, lpGameDataOutput, &mpInputModuleAllocator))
+        if (!LoadControllerModule(lpGDMInput, lpGDMOutput, &mpInputModuleAllocator))
             break;
     case E_LOADINGSTAGE_GUIMODULE:
         meLoadingScreenStage = E_LOADINGSTAGE_GUIMODULE;
-        if (!LoadGUIModule(lpGameDataInput, lpGuiInput, lpGuiOutput,
-                lpModelOutput, lpViewInput, lpGameDataOutput))
+        if (!LoadGUIModule(lpGDMInput, lpGuiInput, lpGuiOutput,
+                lpGuiModelOutput, lpGuiViewInput, lpGDMOutput))
             break;
     case E_LOADINGSTAGE_DIRECTORMODULE:
         meLoadingScreenStage = E_LOADINGSTAGE_DIRECTORMODULE;
-        if (!LoadDirectorModule(lpGameDataInput, lpGameDataOutput))
+        if (!LoadDirectorModule(lpGDMInput, lpGDMOutput))
             break;
     case E_LOADINGSTAGE_SOUND_MODULE:
         meLoadingScreenStage = E_LOADINGSTAGE_SOUND_MODULE;
-        if (!LoadSoundModule(lpGameDataInput, lpGameDataOutput))
+        if (!LoadSoundModule(lpGDMInput, lpGDMOutput))
             break;
     case E_LOADINGSTAGE_NETWORK:
         meLoadingScreenStage = E_LOADINGSTAGE_NETWORK;
-        if (!LoadNetworkModule(lpGameDataInput, lpGameDataOutput))
+        if (!LoadNetworkModule(lpGDMInput, lpGDMOutput))
             break;
     case E_LOADINGSTAGE_JUICE:
         meLoadingScreenStage = E_LOADINGSTAGE_JUICE;
     case E_LOADINGSTAGE_MASSIVE:
         meLoadingScreenStage = E_LOADINGSTAGE_MASSIVE;
-        lpGameModule->GetSoftRebootData()->mbEngineModulesLoaded = true;
+        gpBurnoutGame->GetSoftRebootData()->mbEngineModulesLoaded = true;
     case E_LOADINGSTAGE_REPLAYS:
         meLoadingScreenStage = E_LOADINGSTAGE_REPLAYS;
-        if (!lpGameModule->GetReplayModule().Prepare(lpGameDataOutput->GetAllocatorList()))
+        if (!gpBurnoutGame->GetReplayModule().Prepare(lpGDMOutput->GetAllocatorList()))
             break;
     case E_LOADINGSTAGE_DONE:
         meLoadingScreenStage = E_LOADINGSTAGE_DONE;
@@ -1015,44 +1003,44 @@ void MainGameFlowStateInitialLoadingScreen::Update()
     }
     if (meLoadingScreenStage <= E_LOADINGSTAGE_GUIMODULE)
     {
-        CgsModule::IOHelper<RendererIO::InputBuffer> lRendererInput(lpInputStack, "Render");
-        CgsModule::IOHelper<RendererIO::OutputBuffer> lRendererOutput(lpOutputStack, "Render");
-        lpGameModule->GetRenderModule().Update(lpInputStack, lpOutputStack,
-            lRendererInput, lRendererOutput);
+        CgsModule::IOHelper<RendererIO::InputBuffer> lpRendererInputBuffer(gpBurnoutGame->GetUpdateInputBufferStack(), "Render");
+        CgsModule::IOHelper<RendererIO::OutputBuffer> lpRendererOutputBuffer(gpBurnoutGame->GetUpdateOutputBufferStack(), "Render");
+        gpBurnoutGame->GetRenderModule().Update(gpBurnoutGame->GetUpdateInputBufferStack(), gpBurnoutGame->GetUpdateOutputBufferStack(),
+            lpRendererInputBuffer, lpRendererOutputBuffer);
         GetDispatchWriteBuffer()->ShowLoadingScreen();
     }
     else
     {
-        lpGameModule->GetGameTimer().Update();
-        const CgsSystem::Timer& lrGameTimer = lpGameModule->GetGameTimer();
+        gpBurnoutGame->GetGameTimer().Update();
         CgsGui::GuiEventTimeInfo lTimeInfo;
-        lTimeInfo.Set(lrGameTimer.GetTimeStep(),
-            lrGameTimer.GetTime());
+        lTimeInfo.Set(gpBurnoutGame->GetGameTimer().GetTimeStep(),
+            gpBurnoutGame->GetGameTimer().GetTime());
         lpGuiInput->LockForWrite();
         BrnGame::PushGuiEvent(lTimeInfo, lpGuiInput);
         lpGuiInput->UnlockForWrite();
         lpGuiInput->LockForWrite();
-        lpGameModule->BridgeGameToGui(lpGuiInput);
+        gpBurnoutGame->BridgeGameToGui(lpGuiInput);
         lpGuiInput->UnlockForWrite();
-        lpGameModule->GetGuiModule().Update(static_cast<BrnUpdateSet>(0x40),
-            lpInputStack, lpOutputStack, lpGuiInput, lpGuiOutput,
-            lpModelOutput, lpViewInput, lpGameDataInput, lpGameDataOutput, false);
-        lpModelOutput->LockForRead();
+        const BrnUpdateSet lUpdateSet = static_cast<BrnUpdateSet>(0x40);
+        gpBurnoutGame->GetGuiModule().Update(lUpdateSet,
+            gpBurnoutGame->GetUpdateInputBufferStack(), gpBurnoutGame->GetUpdateOutputBufferStack(), lpGuiInput, lpGuiOutput,
+            lpGuiModelOutput, lpGuiViewInput, lpGDMInput, lpGDMOutput, false);
+        lpGuiModelOutput->LockForRead();
         lpGuiOutput->LockForRead();
-        lpGameModule->BridgeGuiToResource(lpGameDataInput, lpModelOutput, lpGuiOutput);
-        lpGameModule->BridgeGuiToGame(lpGuiOutput);
-        if (!mbGuiPreloadDone && lpGameModule->IsGuiPhaseComplete())
+        gpBurnoutGame->BridgeGuiToResource(lpGDMInput, lpGuiModelOutput, lpGuiOutput);
+        gpBurnoutGame->BridgeGuiToGame(lpGuiOutput);
+        if (!mbGuiPreloadDone && gpBurnoutGame->IsGuiPhaseComplete())
             mbGuiPreloadDone = true;
         lpGuiOutput->UnlockForRead();
-        lpModelOutput->UnlockForRead();
-        RenderGUI(lpGuiInput, lpGuiOutput, lpModelOutput, lpViewInput, false);
+        lpGuiModelOutput->UnlockForRead();
+        RenderGUI(lpGuiInput, lpGuiOutput, lpGuiModelOutput, lpGuiViewInput, false);
     }
-    lpGameDataInput->UnlockForWrite();
-    lpGameDataOutput->UnlockForRead();
-    lpOutputStack->DestroyIOBuffer(&lpModelOutput);
-    lpInputStack->DestroyIOBuffer(&lpViewInput);
-    lpOutputStack->DestroyIOBuffer(&lpGuiOutput);
-    lpInputStack->DestroyIOBuffer(&lpGuiInput);
+    lpGDMInput->UnlockForWrite();
+    lpGDMOutput->UnlockForRead();
+    gpBurnoutGame->GetUpdateOutputBufferStack()->DestroyIOBuffer(&lpGuiModelOutput);
+    gpBurnoutGame->GetUpdateInputBufferStack()->DestroyIOBuffer(&lpGuiViewInput);
+    gpBurnoutGame->GetUpdateOutputBufferStack()->DestroyIOBuffer(&lpGuiOutput);
+    gpBurnoutGame->GetUpdateInputBufferStack()->DestroyIOBuffer(&lpGuiInput);
 }
 
 // @ 0x823C6AC8 - the load is complete: advance the flow. Store for store:
@@ -1110,16 +1098,15 @@ void MainGameFlowStateStartScreen::OnLeave() {}
 void MainGameFlowStateStartScreen::Update()
 {
     LoadingScriptedState::Update();
-    BrnGame::BrnGameModule* const lpGameModule = gpBurnoutGame;
-    if (lpGameModule->GetGuiModule().IsPerformingInvite())
-        lpGameModule->GetMainFlowStateMachine().SendEvent(BrnGameMainFlowController::E_MGE_STATEEND);
-    else if (lpGameModule->IsGuiPreAcceptRequested())
+    if (gpBurnoutGame->GetGuiModule().IsPerformingInvite())
+        gpBurnoutGame->GetMainFlowStateMachine().SendEvent(BrnGameMainFlowController::E_MGE_STATEEND);
+    else if (gpBurnoutGame->IsGuiPreAcceptRequested())
     {
         ResumeLoadingWorld();
         gpBurnoutGame->ClearGuiPreAccept();
     }
-    else if (lpGameModule->IsGuiPhaseComplete())
-        lpGameModule->GetMainFlowStateMachine().SendEvent(BrnGameMainFlowController::E_MGE_STATEEND);
+    else if (gpBurnoutGame->IsGuiPhaseComplete())
+        gpBurnoutGame->GetMainFlowStateMachine().SendEvent(BrnGameMainFlowController::E_MGE_STATEEND);
 }
 
 void MainGameFlowStateStartScreen::Render() { LoadingScriptedState::Render(); }
@@ -1246,14 +1233,15 @@ void MainGameFlowStateMemoryCard::Update()
     // @0x823F2FB0 -- the world-loaded gate, tested FIRST.
     if (gBrnScriptedLoadStage != 8)
         return;
-    BrnGame::BrnGameModule* const lpGameModule = gpBurnoutGame;
-    const BrnGui::GuiModule& lrGui = lpGameModule->GetGuiModule();
-    const bool lbSkipProfile = lrGui.IsPerformingInvite() && !lrGui.IsLoginNeededForInvite();
-    if (lpGameModule->IsGuiPhaseComplete() || lbSkipProfile)
+    bool lbExitDueToInvite = false;
+    if (gpBurnoutGame->GetGuiModule().IsPerformingInvite()
+        && !gpBurnoutGame->GetGuiModule().IsLoginNeededForInvite())
+        lbExitDueToInvite = true;
+    if (gpBurnoutGame->IsGuiPhaseComplete() || lbExitDueToInvite)
     {
         // ARTIST 0x823F3020: request the streaming wait before advancing the main flow.
-        lpGameModule->RequestStreamingWait();
-        lpGameModule->GetMainFlowStateMachine().SendEvent(
+        gpBurnoutGame->RequestStreamingWait();
+        gpBurnoutGame->GetMainFlowStateMachine().SendEvent(
             BrnGameMainFlowController::E_MGE_STATEEND);
     }
 }
@@ -1288,22 +1276,23 @@ void MainGameFlowStateCompleteLoading::OnLeave()
 void MainGameFlowStateCompleteLoading::Update()
 {
     LoadingScriptedState::Update();
-    BrnGame::BrnGameModule* lpGameModule = gpBurnoutGame;
-    if (lpGameModule->IsGuiPhaseComplete() && gBrnScriptedLoadStage == 8)
+    // No locals (DWARF lists none): gpBurnoutGame is reloaded at each use (ARTIST 0x823F2E30 / 0x823F2E7C / 0x823F2EA0). The
+    // GUI-phase byte is compared against 1 (`cmplwi cr6, r10, 1` @0x823F2E38, not a plain non-zero test), and the arms follow
+    // the console's order: the not-yet-prepared arm falls through, the STATEEND send is the branch target (@0x823F2E58).
+    if (gpBurnoutGame->IsGuiPhaseComplete() == true && gBrnScriptedLoadStage == 8)
     {
-        if (mbIsCollisionWorldPrepared)
-            lpGameModule->GetMainFlowStateMachine().SendEvent(BrnGameMainFlowController::E_MGE_STATEEND);
-        else
+        if (!mbIsCollisionWorldPrepared)
         {
             gBrnScriptedLoadStage = 7;
             mbIsCollisionWorldPrepared = true;
         }
-        lpGameModule = gpBurnoutGame;
+        else
+            gpBurnoutGame->GetMainFlowStateMachine().SendEvent(BrnGameMainFlowController::E_MGE_STATEEND);
     }
-    if (lpGameModule->IsGameOverRequested())
+    if (gpBurnoutGame->IsGameOverRequested())
     {
-        lpGameModule->ClearGameOver();
-        lpGameModule->GetMainFlowStateMachine().SendEvent(BrnGameMainFlowController::E_MGE_GAMEOVER);
+        gpBurnoutGame->ClearGameOver();
+        gpBurnoutGame->GetMainFlowStateMachine().SendEvent(BrnGameMainFlowController::E_MGE_GAMEOVER);
     }
 }
 // ⭐ 2026-08-16 (boot audit F-P6-11). CompleteLoading::Render IS DoDispatch on the console --
@@ -1442,7 +1431,7 @@ bool LoadingScriptedState::LoadNetworkModule(BrnResource::GameDataIO::InputBuffe
         leFrameRate = CgsSystem::E_FRAMERATE_60HZ;
     }
 
-    BrnNetwork::BrnNetworkModuleIO::OutputBuffer* lpNetworkOutputBuffer = 0;
+    BrnNetwork::BrnNetworkModuleIO::OutputBuffer* lpNetworkOutputBuffer;
     gpBurnoutGame->GetUpdateOutputBufferStack()->CreateIOBuffer<BrnNetwork::BrnNetworkModuleIO::OutputBuffer>(&lpNetworkOutputBuffer, "Network");
 
     const bool lbSuccess = gpBurnoutGame->GetNetworkModule().Prepare(

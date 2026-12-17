@@ -1781,12 +1781,11 @@ namespace BrnGame
                 : lpWorldOutputBuffer->GetActiveRaceCarOutputInterface();
         lpEffectsInputBuffer->SetActiveRaceCarInterface(lpActiveRaceCars);
 
-        for (s32 liCar = 0;
-             liCar < static_cast<s32>(BrnEffects::EffectsIO::InputBuffer::KU_NUM_BOOST_INFOS);
-             ++liCar)
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+             leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+             ++leActiveRaceCarIndex)
         {
-            const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>(liCar);
-            lpEffectsInputBuffer->SetBoostInfoN(liCar, lpActiveRaceCars->GetBoostOutputInfoN(leIndex));
+            lpEffectsInputBuffer->SetBoostInfoN(leActiveRaceCarIndex, lpActiveRaceCars->GetBoostOutputInfoN(leActiveRaceCarIndex));
         }
 
         // `addi r4, r11, 0x2620` -- the vehicle output interface's own physical-traffic queue.
@@ -2104,38 +2103,38 @@ namespace BrnGame
     // step. The five static GUI/Director buffers belong to GameMain instead.
     void BrnGameModule::DoUpdate()
     {
-        u32 luAvailableMemory = BrnResource::GetAvailableMemory();
+        u32 luMemory = BrnResource::GetAvailableMemory();
         CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_Director);
         CgsSystem::GetSystemTimerBaseTime();
         const BrnUpdateSet lInitialUpdateSet = ConstructUpdateSetFromFsm();
-        CgsModule::IOHelper<CgsInput::InputIO::OutputBuffer> lInputOutput(mpUpdateInputBufferStack, "Input");
-        CgsModule::IOHelper<BrnNetwork::BrnNetworkModuleIO::OutputBuffer> lNetworkOutput(mpUpdateOutputBufferStack, "Network");
-        CgsModule::IOHelper<BrnGameState::GameStateModuleIO::OutputBuffer> lGameStateOutput(mpUpdateOutputBufferStack, "GameState");
-        CgsModule::IOHelper<BrnWorldIO::UpdateOutputBuffer> lWorldOutput(mpUpdateOutputBufferStack, "World");
-        CgsModule::IOHelper<BrnDirector::DirectorIO::InputBuffer> lDirectorInput(mpUpdateInputBufferStack, "Director");
-        CgsModule::IOHelper<BrnSound::Module::Io::RootOutputBuffer> lSoundOutput(mpUpdateOutputBufferStack, "Sound");
-        CgsModule::IOHelper<BrnReplays::ReplayIO::OutputBuffer_PreSim> lReplayPreOutput(mpUpdateOutputBufferStack, "ReplaysPreSim");
-        CgsModule::IOHelper<BrnReplays::ReplayIO::OutputBuffer_PostSim> lReplayPostOutput(mpUpdateOutputBufferStack, "ReplaysPostSim");
-        CgsModule::IOHelper<BrnEffects::EffectsIO::OutputBuffer> lEffectsOutput(mpUpdateOutputBufferStack, "Effects");
-        CgsModule::IOHelper<BrnSound::Module::Io::RootPreUpdateOutputBuffer> lSoundPreOutput(mpUpdateOutputBufferStack, "SoundPreUpdate");
-        CgsInput::InputIO::OutputBuffer* const lpInputOutput = lInputOutput;
-        BrnNetwork::BrnNetworkModuleIO::OutputBuffer* const lpNetworkOutput = lNetworkOutput;
-        BrnGameState::GameStateModuleIO::OutputBuffer* const lpGameStateOutput = lGameStateOutput;
-        BrnWorldIO::UpdateOutputBuffer* const lpWorldOutput = lWorldOutput;
-        BrnDirector::DirectorIO::InputBuffer* const lpDirectorInput = lDirectorInput;
-        BrnSound::Module::Io::RootOutputBuffer* const lpSoundOutput = lSoundOutput;
-        BrnReplays::ReplayIO::OutputBuffer_PreSim* const lpReplayPreOutput = lReplayPreOutput;
-        BrnReplays::ReplayIO::OutputBuffer_PostSim* const lpReplayPostOutput = lReplayPostOutput;
-        BrnEffects::EffectsIO::OutputBuffer* const lpEffectsOutput = lEffectsOutput;
-        BrnSound::Module::Io::RootPreUpdateOutputBuffer* const lpSoundPreOutput = lSoundPreOutput;
-        BrnResource::GameDataIO::InputBuffer* const lpResourceInput = mpGameDataModuleInputBuffer;
-        const BrnResource::GameDataIO::OutputBuffer* const lpResourceOutput = mpGameDataModuleOutputBuffer;
+        CgsModule::IOHelper<CgsInput::InputIO::OutputBuffer> lpInputModuleOutputBuffer(mpUpdateInputBufferStack, "Input");
+        CgsModule::IOHelper<BrnNetwork::BrnNetworkModuleIO::OutputBuffer> lpNetworkOutputBuffer(mpUpdateOutputBufferStack, "Network");
+        CgsModule::IOHelper<BrnGameState::GameStateModuleIO::OutputBuffer> lpGameStateOutputBuffer(mpUpdateOutputBufferStack, "GameState");
+        CgsModule::IOHelper<BrnWorldIO::UpdateOutputBuffer> lpWorldOutputBuffer(mpUpdateOutputBufferStack, "World");
+        CgsModule::IOHelper<BrnDirector::DirectorIO::InputBuffer> lpDirectorInputBuffer(mpUpdateInputBufferStack, "Director");
+        CgsModule::IOHelper<BrnSound::Module::Io::RootOutputBuffer> lpSoundOutputBuffer(mpUpdateOutputBufferStack, "Sound");
+        CgsModule::IOHelper<BrnReplays::ReplayIO::OutputBuffer_PreSim> lpReplayPreSimOutputBuffer(mpUpdateOutputBufferStack, "ReplaysPreSim");
+        CgsModule::IOHelper<BrnReplays::ReplayIO::OutputBuffer_PostSim> lpReplayPostSimOutputBuffer(mpUpdateOutputBufferStack, "ReplaysPostSim");
+        CgsModule::IOHelper<BrnEffects::EffectsIO::OutputBuffer> lpEffectsOutputBuffer(mpUpdateOutputBufferStack, "Effects");
+        CgsModule::IOHelper<BrnSound::Module::Io::RootPreUpdateOutputBuffer> lpSoundPreUpdateOutputBuffer(mpUpdateOutputBufferStack, "SoundPreUpdate");
+        CgsInput::InputIO::OutputBuffer* const lpInputOutput = lpInputModuleOutputBuffer;
+        BrnNetwork::BrnNetworkModuleIO::OutputBuffer* const lpNetworkOutput = lpNetworkOutputBuffer;
+        BrnGameState::GameStateModuleIO::OutputBuffer* const lpGameStateOutput = lpGameStateOutputBuffer;
+        BrnWorldIO::UpdateOutputBuffer* const lpWorldOutput = lpWorldOutputBuffer;
+        BrnDirector::DirectorIO::InputBuffer* const lpDirectorInput = lpDirectorInputBuffer;
+        BrnSound::Module::Io::RootOutputBuffer* const lpSoundOutput = lpSoundOutputBuffer;
+        BrnReplays::ReplayIO::OutputBuffer_PreSim* const lpReplayPreOutput = lpReplayPreSimOutputBuffer;
+        BrnReplays::ReplayIO::OutputBuffer_PostSim* const lpReplayPostOutput = lpReplayPostSimOutputBuffer;
+        BrnEffects::EffectsIO::OutputBuffer* const lpEffectsOutput = lpEffectsOutputBuffer;
+        BrnSound::Module::Io::RootPreUpdateOutputBuffer* const lpSoundPreOutput = lpSoundPreUpdateOutputBuffer;
+        BrnResource::GameDataIO::InputBuffer* const lpGDMInput = mpGameDataModuleInputBuffer;
+        const BrnResource::GameDataIO::OutputBuffer* const lpGDMOutput = mpGameDataModuleOutputBuffer;
         BridgeTimers(lpDirectorInput);
         CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_Director);
         CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_DebugManager);
-        lpResourceOutput->LockForRead();
-        const bool lbSuspendEffects = *lpResourceOutput->GetLiveUpdateStatus();
-        lpResourceOutput->UnlockForRead();
+        lpGDMOutput->LockForRead();
+        const bool lbLiveUpdateInProgress = *lpGDMOutput->GetLiveUpdateStatus();
+        lpGDMOutput->UnlockForRead();
         CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_DebugManager);
         if (!mpReusableLoadingScreenAllocator)
         {
@@ -2145,74 +2144,74 @@ namespace BrnGame
             CgsDev::Assert::EndAssert();
         }
         mpReusableLoadingScreenAllocator->FreeAll();
-        CheckUpdateMemory(luAvailableMemory, 2013);
-        const u32 luStartPressedPort = DoUpdate_InputPreWorld(mpUpdateInputBufferStack,
+        CheckUpdateMemory(luMemory, 2013);
+        const u32 liStartPressedPort = DoUpdate_InputPreWorld(mpUpdateInputBufferStack,
             mpUpdateOutputBufferStack, lpInputOutput);
-        CheckUpdateMemory(luAvailableMemory, 2021);
+        CheckUpdateMemory(luMemory, 2021);
         DoUpdate_NetworkPreSim(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
             lpInputOutput, lpNetworkOutput, lInitialUpdateSet);
-        CheckUpdateMemory(luAvailableMemory, 2033);
+        CheckUpdateMemory(luMemory, 2033);
         DoUpdate_GameStatePreWorld(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
             lpInputOutput, lpNetworkOutput, lpGameStateOutput, lInitialUpdateSet);
-        CheckUpdateMemory(luAvailableMemory, 2048);
+        CheckUpdateMemory(luMemory, 2048);
         DoUpdate_ReplaysPreSim(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
             lpGameStateOutput, lpReplayPreOutput, lInitialUpdateSet);
-        CheckUpdateMemory(luAvailableMemory, 2059);
+        CheckUpdateMemory(luMemory, 2059);
         DoUpdate_GuiPreWorld(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
-            mpGuiOutputBuffer, mpGuiModelOutputBuffer, lpResourceInput);
-        CheckUpdateMemory(luAvailableMemory, 2070);
+            mpGuiOutputBuffer, mpGuiModelOutputBuffer, lpGDMInput);
+        CheckUpdateMemory(luMemory, 2070);
         DoPreUpdate_Sound(mpUpdateOutputBufferStack, lpSoundPreOutput, mpGuiInputBuffer);
-        CheckUpdateMemory(luAvailableMemory, 2079);
+        CheckUpdateMemory(luMemory, 2079);
         CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_GameState_Bridge);
         const BrnUpdateSet lUpdateSet = ConstructUpdateSet(lpGameStateOutput,
             lpNetworkOutput, lpInputOutput, mpGuiModelOutputBuffer, lpReplayPreOutput);
         CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_GameState_Bridge);
-        CheckUpdateMemory(luAvailableMemory, 2094);
+        CheckUpdateMemory(luMemory, 2094);
         DoUpdate_World(mpUpdateInputBufferStack, mpUpdateOutputBufferStack, lpInputOutput,
             lpNetworkOutput, lpGameStateOutput, mpGuiOutputBuffer, lpReplayPreOutput,
             lpSoundPreOutput, lpWorldOutput, lUpdateSet);
-        CheckUpdateMemory(luAvailableMemory, 2112);
+        CheckUpdateMemory(luMemory, 2112);
         DoUpdate_InputPostWorld(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
-            lpGameStateOutput, lpWorldOutput, luStartPressedPort);
-        CheckUpdateMemory(luAvailableMemory, 2123);
+            lpGameStateOutput, lpWorldOutput, liStartPressedPort);
+        CheckUpdateMemory(luMemory, 2123);
         DoUpdate_Director(mpUpdateInputBufferStack, mpUpdateOutputBufferStack, lpDirectorInput,
             lpInputOutput, lpGameStateOutput, lpWorldOutput, lpReplayPreOutput,
             mpDirectorOutputBuffer, lUpdateSet);
-        CheckUpdateMemory(luAvailableMemory, 2138);
+        CheckUpdateMemory(luMemory, 2138);
         if (!mbSteppingFrames)
             DoUpdate_GUI(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
                 mpGuiInputBuffer, mpGuiViewInputBuffer, lpInputOutput, lpNetworkOutput,
                 lpGameStateOutput, lpWorldOutput, lpReplayPreOutput, mpGuiOutputBuffer,
                 mpGuiModelOutputBuffer, mpDirectorOutputBuffer, lpSoundOutput,
-                lpResourceInput, lpResourceOutput, lUpdateSet, luStartPressedPort);
-        CheckUpdateMemory(luAvailableMemory, 2166);
+                lpGDMInput, lpGDMOutput, lUpdateSet, liStartPressedPort);
+        CheckUpdateMemory(luMemory, 2166);
         DoUpdate_DirectorPostGUI(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
             lpDirectorInput, mpGuiOutputBuffer, mpDirectorOutputBuffer);
-        CheckUpdateMemory(luAvailableMemory, 2177);
+        CheckUpdateMemory(luMemory, 2177);
         DoUpdate_Effects(mpUpdateInputBufferStack, mpUpdateOutputBufferStack, lpInputOutput,
             lpGameStateOutput, lpWorldOutput, mpDirectorOutputBuffer, lpReplayPreOutput,
-            lpSoundPreOutput, lpEffectsOutput, lbSuspendEffects, lUpdateSet);
-        CheckUpdateMemory(luAvailableMemory, 2194);
+            lpSoundPreOutput, lpEffectsOutput, lbLiveUpdateInProgress, lUpdateSet);
+        CheckUpdateMemory(luMemory, 2194);
         DoUpdate_Sound(mpUpdateInputBufferStack, mpUpdateOutputBufferStack, lpGameStateOutput,
             lpWorldOutput, mpDirectorOutputBuffer, lpReplayPreOutput, lpSoundOutput,
             mpGuiOutputBuffer, lpEffectsOutput, lUpdateSet);
-        CheckUpdateMemory(luAvailableMemory, 2210);
+        CheckUpdateMemory(luMemory, 2210);
         DoUpdate_ReplaysPostSim(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
             lpWorldOutput, lpEffectsOutput, lpSoundOutput, mpDirectorOutputBuffer,
             mpGuiOutputBuffer, lpReplayPostOutput, lUpdateSet);
-        CheckUpdateMemory(luAvailableMemory, 2225);
+        CheckUpdateMemory(luMemory, 2225);
         DoUpdate_GameStatePostWorld(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
             lpInputOutput, lpWorldOutput, mpGuiOutputBuffer, lpReplayPostOutput,
             mpDirectorOutputBuffer, lUpdateSet);
-        CheckUpdateMemory(luAvailableMemory, 2239);
+        CheckUpdateMemory(luMemory, 2239);
         DoUpdate_NetworkPostSim(mpUpdateInputBufferStack, mpUpdateOutputBufferStack,
             lpGameStateOutput, lpWorldOutput, mpGuiOutputBuffer, lUpdateSet);
-        CheckUpdateMemory(luAvailableMemory, 2253);
+        CheckUpdateMemory(luMemory, 2253);
         CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_GameState_Bridge);
         UpdateTimers(lpGameStateOutput, mpDirectorOutputBuffer);
-        CheckUpdateMemory(luAvailableMemory, 2260);
+        CheckUpdateMemory(luMemory, 2260);
         UpdateFrameRateType(lpGameStateOutput);
-        CheckUpdateMemory(luAvailableMemory, 2266);
+        CheckUpdateMemory(luMemory, 2266);
         const BrnGameState::GameStateModuleIO::OutputBuffer* const lpGameStateRead = lpGameStateOutput;
         const BrnWorldIO::UpdateOutputBuffer* const lpWorldRead = lpWorldOutput;
         const BrnDirector::DirectorIO::OutputBuffer* const lpDirectorRead = mpDirectorOutputBuffer;
@@ -2220,29 +2219,29 @@ namespace BrnGame
         const BrnSound::Module::Io::RootOutputBuffer* const lpSoundRead = lpSoundOutput;
         const CgsGui::CgsGuiModuleIO::OutputBuffer* const lpGuiRead = mpGuiOutputBuffer;
         const BrnReplays::ReplayIO::OutputBuffer_PreSim* const lpReplayRead = lpReplayPreOutput;
-        CgsModule::LockBuffersForIO(lpResourceInput, lpGameStateRead, lpWorldRead,
+        CgsModule::LockBuffersForIO(lpGDMInput, lpGameStateRead, lpWorldRead,
             lpDirectorRead, lpModelRead, lpSoundRead, lpGuiRead, lpReplayRead);
-        BridgeGuiToResource(lpResourceInput, lpModelRead, lpGuiRead);
-        BridgeWorldToResource(lpResourceInput, lpWorldRead);
-        lpResourceInput->GetAttribSysRequestInterface()->mRequestQueue.Append(
+        BridgeGuiToResource(lpGDMInput, lpModelRead, lpGuiRead);
+        BridgeWorldToResource(lpGDMInput, lpWorldRead);
+        lpGDMInput->GetAttribSysRequestInterface()->mRequestQueue.Append(
             lpDirectorRead->GetVaultRequestInterface()->mRequestQueue);
-        lpResourceInput->AppendRequestInterface<512>(lpDirectorRead->GetResourceRequestInterface());
-        lpResourceInput->AppendRequestInterface<3072>(lpGameStateRead->GetResourceRequestInterface());
-        lpResourceInput->GetAttribSysRequestInterface()->mRequestQueue.Append(
+        lpGDMInput->AppendRequestInterface<512>(lpDirectorRead->GetResourceRequestInterface());
+        lpGDMInput->AppendRequestInterface<3072>(lpGameStateRead->GetResourceRequestInterface());
+        lpGDMInput->GetAttribSysRequestInterface()->mRequestQueue.Append(
             lpSoundRead->GetAttribSysRequestInterface()->mRequestQueue);
-        lpResourceInput->GetRequestInterface()->mRequestQueue.Append(
+        lpGDMInput->GetRequestInterface()->mRequestQueue.Append(
             lpSoundRead->GetResourceRequestInterface()->mRequestQueue);
-        lpResourceInput->AppendRequestInterface<1024>(lpReplayRead->GetGameDataRequestInterface());
-        CgsModule::UnlockBuffersForIO(lpResourceInput, lpGameStateRead, lpWorldRead,
+        lpGDMInput->AppendRequestInterface<1024>(lpReplayRead->GetGameDataRequestInterface());
+        CgsModule::UnlockBuffersForIO(lpGDMInput, lpGameStateRead, lpWorldRead,
             lpDirectorRead, lpModelRead, lpSoundRead, lpGuiRead, lpReplayRead);
-        CheckUpdateMemory(luAvailableMemory, 2281);
+        CheckUpdateMemory(luMemory, 2281);
         lpInputOutput->LockForRead();
         BridgeInputToGame(lpInputOutput);
         lpInputOutput->UnlockForRead();
         CgsSystem::GetSystemTimerBaseTime();
         CgsSystem::GetSystemTimerFrequency();
         CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_GameState_Bridge);
-        CheckUpdateMemory(luAvailableMemory, 2308);
+        CheckUpdateMemory(luMemory, 2308);
     }
 
     // ARTIST 823DC458: the original RendererIO -> WorldDispatch handoff. Locals are DWARF

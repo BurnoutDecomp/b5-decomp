@@ -28,15 +28,26 @@ namespace BrnGameMainFlowController
         mbInGameState   = false;
     }
 
-    // Transition: leave the current state, enter the new one. The X360 SendEvent/SetState pair
-    // drives transitions via the per-state event tables; this is the core enter/leave plumbing.
+    // Transition: leave the current state, enter the new one. Shape from DecFIGS SetState @0x2FD260
+    // (line 177 range assert, `leState != meCurrentState` test, INVALID guards, operator[] per DWARF).
+    // ARTIST has no out-of-line copy: it is inlined into SendEvent, where every guard folds.
     void GameMainFlowController::SetState(EMainGameFlowState leState)
     {
-        if (meCurrentState != E_MGS_INVALID)
-            maStates.GetItem((u32)meCurrentState)->OnLeave();
-        meCurrentState = leState;
-        if (leState != E_MGS_INVALID)
-            maStates.GetItem((u32)leState)->OnEnter();
+        if (leState < 0 || leState >= E_MGS_COUNT)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert("leState >= 0 && leState < E_MGS_COUNT",
+                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 177));
+            CgsDev::Assert::EndAssert();
+        }
+        if (leState != meCurrentState)
+        {
+            if (meCurrentState != E_MGS_INVALID)
+                maStates[(u32)meCurrentState]->OnLeave();
+            meCurrentState = leState;
+            if (leState != E_MGS_INVALID)
+                maStates[(u32)leState]->OnEnter();
+        }
     }
 
     void GameMainFlowController::Update()
@@ -52,8 +63,9 @@ namespace BrnGameMainFlowController
     }
 
     // @ 0x823C6530 - the event-driven transition: switch on the active state, advance on the event.
-    // Faithful to the X360 switch (it inlines OnLeave(current)+OnEnter(next); SetState does exactly
-    // that, so each arm calls SetState). The boot path rides STATEEND: LOADING -> MARKETING -> START
+    // Each arm calls SetState (DecFIGS SendEvent @0x2FD794 calls it); ARTIST 0x823C65BC..0x823C689C is that
+    // call inlined with the guards folded: GetItem(literal)->OnLeave() via vtable +4, `stw 0x50(this)`,
+    // GetItem(literal)->OnEnter() via vtable +0. The boot path rides STATEEND: LOADING -> MARKETING -> START
     // -> MEMORY_CARD -> COMPLETE_LOADING -> IN_GAME. (CHECK_DISK_SPACE also -> MARKETING but isn't on
     // the LOADING path.) IN_GAME additionally takes GAMEOVER(0) -> START_SCREEN.
     void GameMainFlowController::SendEvent(EMainGameFlowEvent leEvent)

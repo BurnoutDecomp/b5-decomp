@@ -30,7 +30,6 @@
 void MainGameFlowStateCheckDiskSpace::Update()
 {
     LoadingScriptedState::Update();
-    BrnGame::BrnGameModule* const lpGameModule = gpBurnoutGame;
-    if (lpGameModule->IsGuiPhaseComplete())
-        lpGameModule->GetMainFlowStateMachine().SendEvent(BrnGameMainFlowController::E_MGE_STATEEND);
+    if (gpBurnoutGame->IsGuiPhaseComplete())
+        gpBurnoutGame->GetMainFlowStateMachine().SendEvent(BrnGameMainFlowController::E_MGE_STATEEND);
 }
