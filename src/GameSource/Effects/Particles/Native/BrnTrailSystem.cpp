@@ -155,6 +155,22 @@ namespace Native
 
 
     // =========================================================================================
+    // TrailEmitter::Prepare  (DWARF BrnTrailSystem.cpp:498; no out-of-line copy in ARTIST: inlined into
+    // TrailSystem::Prepare @0x8228BE78, stores 0x8228BED0..0x8228BEE8; mrTimeLastSegmentAdded is the rodata
+    // -1.0f at 0x820037C8). Returns true: the PS3 out-of-line copy (DecFIGS 0xDF0C8) ends `li r3, 1`.
+    // =========================================================================================
+    bool TrailEmitter::Prepare()
+    {
+        mrTimeLastSegmentAdded = -1.0f;
+        mx8Flags               = 0;
+        mu8TrailTypeID         = 0;
+        mn8NumSegments         = 0;
+        mpOwner                = 0;
+        return true;
+    }
+
+
+    // =========================================================================================
     // TrailEmitter::AddTrailSegment  @0x8227A9E0
     //   r3 = this, f1 = lfCurrentTime, v1 = lContactPoint, v2 = lContactNormal, f2 = lfSkidStrength
     // =========================================================================================
@@ -260,13 +276,7 @@ namespace Native
         for (lnIndex = 0; lnIndex < KN_TRAIL_EMITTER_POOL_SIZE; ++lnIndex)
         {
             mFreeEmitters.Push(&maEmitterPool[lnIndex]);
-            // Store order chosen so the loop's base register is the emitter's +0x11 byte as ARTIST's
-            // (0x8228BEA8 addi r31,r31,-0x7fef); the stores' relative order is not observable.
-            maEmitterPool[lnIndex].mx8Flags               = 0;
-            maEmitterPool[lnIndex].mu8TrailTypeID         = 0;
-            maEmitterPool[lnIndex].mn8NumSegments         = 0;
-            maEmitterPool[lnIndex].mpOwner                = 0;
-            maEmitterPool[lnIndex].mrTimeLastSegmentAdded = -1.0f; // ARTIST 0x820037C8
+            maEmitterPool[lnIndex].Prepare();   // DWARF BrnTrailSystem.h:230, inlined (ARTIST 0x8228BED0..0x8228BEE8)
             maEmitterPool[lnIndex].mpCurrentSegments      = &maSegments[lnIndex];
             maEmitterPool[lnIndex].mpOldSegments          = &maSegments[KN_TRAIL_EMITTER_POOL_SIZE + lnIndex];
         }

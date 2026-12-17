@@ -134,6 +134,17 @@ namespace BrnEffects
         }
         // DWARF h:123. lnNum4Triangles counts Triangle4 BATCHES (four triangles each).
         void AddTriangles(const CgsGeometric::Triangle4* lpInTriangles, u32 lnNum4Triangles);
+        // DWARF h:118 (PS3 definition BrnCrashTriangleCache.cpp:87). The X360 inlines it into
+        // EffectsModule::HandlePlayerTriangleCache (0x82296F30..0x82296F3C): the three counters are
+        // stored 0 in the order +0x1E04, +0x1E00, +0x1E08 (mnNextPackedTriangleToFill,
+        // mnNumberOfPackedTriangles, mnNextComponentToFill), then AddTriangles is called.
+        void ResetAndPrimeCache(const CgsGeometric::Triangle4* lpInTriangles, u32 lnNum4Triangles)
+        {
+            mnNextPackedTriangleToFill = 0;
+            mnNumberOfPackedTriangles  = 0;
+            mnNextComponentToFill      = 0;
+            AddTriangles(lpInTriangles, lnNum4Triangles);
+        }
         // DWARF h:127 -- inline on the console: the debris integrator sub_82C08410 reads the count
         // word straight (`lwz r11, 0x1E00(r18) ; cmplwi r11, 0` @0x82C0886C) before it collides.
         bool IsEmpty() const { return mnNumberOfPackedTriangles == 0; }

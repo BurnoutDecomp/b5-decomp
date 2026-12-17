@@ -159,40 +159,46 @@ void ParticleModule::Destruct()
 
 // ParticleModule::Release  @0x822899D8 (DWARF ParticleModule.h:428, ParticleModule.cpp:6xx).
 //
-//   stage START(0) or MANAGER(1) -> stage = MANAGER, cLionFX::DeInit(), the base Release; false until it finishes
-//                                   (0x822899F8..0x82289A58: both stages branch to ONE `stw` at 0x82289A34).
-//                                   REMAINING DIFFERENCE (82.5, 152 B against 168): ARTIST tests `cmplwi 1 / blt / beq`
-//                                   then `cmplwi 3 / blt` (three separate case labels whose first two blocks were merged
-//                                   afterwards), where the stacked labels `case START: case MANAGER:` give `cmplwi 2 /
-//                                   blt / beq`; and the XDK merges the two `return false` paths that ARTIST keeps apart
-//                                   (0x82289A2C and 0x82289A50). A START arm with its own `meReleaseStage = MANAGER`
-//                                   store before falling through gives the compare chain (86.7) but stores a second time,
-//                                   which ARTIST does not, so the faithful stacked form stands (cross-model review R3,
-//                                   2026-12-07). DWARF lists three `int lnCount` locals at ParticleModule.cpp:621 / :628 /
-//                                   :635 (empty counting loops of the PS3 build, no code in ARTIST) between these steps.
+//   Shaped like the LegacySrc sibling modules' Release (BrnPropEntityModule.cpp:214: an EMPTY `case START`, falling
+//   into `case MANAGER`, whose failed base Release `break`s to a final `return false`). That form gives ARTIST's
+//   compare chain (0x822899F8..0x82289A08: `cmplwi 1 / blt / beq`, then `cmplwi 3 / blt`) and its two separate
+//   `li r3, 0` paths (0x82289A2C after the assert, 0x82289A50 after a failed base Release); stacked labels did not.
+//   stage START(0) / MANAGER(1) -> stage = MANAGER (one `stw` at 0x82289A34), cLionFX::DeInit(), the base Release;
+//                                   false until it finishes.
 //   stage DONE(2)                -> (the tail, also reached when the base Release finished) the prepare stage goes
 //                                   back to START and meReleaseStage to MANAGER (`li r30, 1` stored at 0x22C,
 //                                   0 at 0x228), return true.
 //   anything else                -> "Invalid Stage\n" on the file's line 0x28E = 654, return false.
+//   DWARF lists three `int lnCount` locals at ParticleModule.cpp:621 / :628 / :635 (empty counting loops of the PS3
+//   build, no code in ARTIST) between these steps.
 bool ParticleModule::Release()
 {
     switch (meReleaseStage)
     {
     case E_RELEASESTAGE_START:
+    {
+    }
     case E_RELEASESTAGE_MANAGER:
+    {
         meReleaseStage = E_RELEASESTAGE_MANAGER;
         cLionFX::DeInit();
         if (!CgsModule::ModuleSingleBuffered::Release())
-            return false;
-        // fall through
+        {
+            break;
+        }
+    }
     case E_RELEASESTAGE_DONE:
+    {
         mePrepareStage = E_PREPARESTAGE_START;
         meReleaseStage = E_RELEASESTAGE_MANAGER;
         return true;
-    default:
-        CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 654);
-        return false;
     }
+    default:
+    {
+        CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 654);
+    }
+    }
+    return false;
 }
 
 void ParticleModule::Construct()
@@ -301,26 +307,33 @@ void ParticleModule::Construct()
 bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAllocatorList,
                              ParticleIO::PrepareOutputBuffer* /*lpOutput*/)
 {
-    if (mePrepareStage == E_PREPARESTAGE_LOADING)
+    // The LegacySrc modules' Prepare shape (an empty `case START` into `case MANAGER`; a failed step `break`s to a
+    // final `return false`; DONE owns the tail), which gives ARTIST's compare chain 0x8229BEBC..0x8229BECC.
+    switch (mePrepareStage)
     {
-        CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 538);   // ParticleModule.cpp:538
-        return false;
+    case E_PREPARESTAGE_START:
+    {
     }
-
-    if (mePrepareStage != E_PREPARESTAGE_DONE)
+    case E_PREPARESTAGE_MANAGER:
     {
         mePrepareStage = E_PREPARESTAGE_MANAGER;   // `li r11,1; stw r11,0x228(r31)`
 
         if (!CgsModule::ModuleSingleBuffered::Prepare())
-            return false;
+        {
+            break;
+        }
 
         // --- the two allocators ---------------------------------------------------------
         mpHeapMalloc = lpAllocatorList->GetHeapAllocator(KI_PARTICLE_HEAP_BANK);
         CGS_ASSERT_AT(mpHeapMalloc != 0, "mpHeapMalloc != NULL", CGS_ARTIST_FILE, 422);   // ParticleModule.cpp:422
-        // ParticleModule.cpp:425 asserts
-        // `mpHeapMalloc->GetAllocator()->ValidateHeap(kHeapValidationLevelFull)`. The heap
-        // validator is a debug-build service with no PC body; the assert is dropped rather
-        // than faked (a `true` here would be an invented arm).
+        CGS_ASSERT_AT(mpHeapMalloc->GetAllocator()->ValidateHeap(
+                       EA::Allocator::GeneralAllocator::kHeapValidationLevelFull),
+                   "mpHeapMalloc->GetAllocator()->ValidateHeap(rw::core::GeneralAllocator::kHeapValidationLevelFull)",
+                      CGS_ARTIST_FILE, 425 /* ARTIST 0x8229BF68..0x8229BFA0 */);
+        // DWARF ParticleModule.cpp:427 `IInternalAllocator alloc`: the Prepare-scope static (guard dword_82FAD2.. checked
+        // at 0x8229BFAC..0x8229BFBC, constructed and atexit-registered at 0x8229BFC0..0x8229BFF0, BEFORE the VFX
+        // allocator lookup below).
+        static IInternalAllocator alloc(mpHeapMalloc);
 
         rw::LinearResourceAllocator* lpVfxAllocator =
             lpAllocatorList->GetRWLinearResourceAllocator(KI_VFX_RESOURCE_BANK);
@@ -396,12 +409,9 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
         //
         // The four literals are the console's: 256 emitters, 4096 particles, 4096 dynamic
         // particles, and a null `apPhysics` (unread on this build -- see cLionFX::Init).
-        {
-            static IInternalAllocator lsInternalAllocator(mpHeapMalloc);   // guard dword_82FAD288
-            cLionFX::Init(&lsInternalAllocator, &mLionRenderer, 0,
-                          KU_LION_EMITTER_COUNT, KU_LION_PARTICLE_COUNT,
-                          KU_LION_DYNAMIC_PARTICLE_COUNT);
-        }
+        cLionFX::Init(&alloc, &mLionRenderer, 0,
+                      KU_LION_EMITTER_COUNT, KU_LION_PARTICLE_COUNT,
+                      KU_LION_DYNAMIC_PARTICLE_COUNT);
 
         // --- the FX bucket pool -----------------------------------------------------------
         mBucketManager.Construct(mpHeapMalloc, KU_FX_BUCKET_POOL_BYTES);
@@ -493,11 +503,19 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
         mu16SpawnBufferCount = 0;
         mpSparkSpawnBuffer = mpHeapMalloc->Malloc(KU_SPARK_SPAWN_BUFFER_BYTES,
                                                   KU_SPARK_SPAWN_BUFFER_ALIGN);
-        // ParticleModule.cpp:523 re-asserts ValidateHeap -- dropped for the same reason as :425.
+        // The PS3 build re-asserts ValidateHeap here (ParticleModule.cpp:523); ARTIST has only the :425 call.
     }
-
-    mePrepareStage = E_PREPARESTAGE_LOADING;   // the console's tail: `li r11,2`
-    return true;
+    case E_PREPARESTAGE_DONE:
+    {
+        mePrepareStage = E_PREPARESTAGE_LOADING;   // the console's tail: `li r11,2`
+        return true;
+    }
+    default:
+    {
+        CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 538);   // ParticleModule.cpp:538
+    }
+    }
+    return false;
 }
 
 // =========================================================================================
@@ -514,27 +532,32 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
 // =========================================================================================
 bool ParticleModule::PostPreparePrepare(ParticleIO::PrepareOutputBuffer* lpOutput)
 {
-    // ARTIST's layout is a switch's: the two stage compares first, the invalid-stage arm right after them,
-    // then the LOADING arm and the shared tail (0x8229E5E8 `cmpwi 2`, 0x8229E5F0 `cmpwi 3`).
+    // The LegacySrc modules' Prepare shape (a failed step `break`s to a final `return false`; the last case
+    // returns true): the two stage compares first, the invalid-stage arm right after them, then the LOADING arm and
+    // the shared tail (0x8229E5E8 `cmpwi 2`, 0x8229E5F0 `cmpwi 3`), with a `li r3, 0` return at 0x8229E618 after
+    // the assert and another at 0x8229E64C after a LoadFXBundle that has not finished.
     switch (mePrepareStage)
     {
     case E_PREPARESTAGE_LOADING:
+    {
         mePrepareStage = E_PREPARESTAGE_LOADING;
         if (!LoadFXBundle(lpOutput))
-            return false;
-        break;
-
-    case E_PREPARESTAGE_DONE:
-        break;
-
-    default:
-        CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 579);   // ParticleModule.cpp:579
-        return false;
+        {
+            break;
+        }
     }
-
-    mePrepareStage = E_PREPARESTAGE_DONE;
-    meReleaseStage = E_RELEASESTAGE_START;
-    return true;
+    case E_PREPARESTAGE_DONE:
+    {
+        mePrepareStage = E_PREPARESTAGE_DONE;
+        meReleaseStage = E_RELEASESTAGE_START;
+        return true;
+    }
+    default:
+    {
+        CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 579);   // ParticleModule.cpp:579
+    }
+    }
+    return false;
 }
 
 // =========================================================================================

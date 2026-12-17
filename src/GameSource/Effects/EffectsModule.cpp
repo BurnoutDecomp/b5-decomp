@@ -1605,33 +1605,26 @@ void EffectsModule::HandleJumpAndLandingEffects(CarState& lrCarState, RaceCarPar
 // =============================================================================
 // HandlePlayerTriangleCache  @0x82296EA0  (DWARF :2083)
 // =============================================================================
-void EffectsModule::HandlePlayerTriangleCache(const EffectsIO::InputBuffer* lpInputBuffer,
+void EffectsModule::HandlePlayerTriangleCache(const EffectsIO::InputBuffer* lpInput,
                                               const RaceCarState* lpRaceCarState,
-                                              ActiveRaceCarData& lrActiveRaceCar)
+                                              ActiveRaceCarData& lActiveRaceCar)
 {
-    const bool lbIsCrashing  = lrActiveRaceCar.IsCrashing();
-    const bool lbWasCrashing = lrActiveRaceCar.WasCrashing();
-    const CgsSceneManager::SceneManagerIO::TriangleCacheInterface* lpTriangleCache =
-        lpInputBuffer->GetTriangleCacheInterface();
-
-    if (lbIsCrashing && !lbWasCrashing)
+    // DWARF EffectsModule.cpp:2083: no locals beyond the parameters. ARTIST re-calls
+    // GetTriangleCacheInterface for every use and re-reads miRaceCarID (+1088, lwz 0x440) per call
+    // (0x82296EF0..0x82296F18, 0x82296F50..0x82296F7C).
+    if (lActiveRaceCar.JustStartedCrashing())
     {
-        const s32 liSlot = lpRaceCarState->miRaceCarID;              // +1088
-        const s32 liNumBatches = lpTriangleCache->GetNumCachedTriangleBatches(liSlot);
-        const CgsGeometric::Triangle4* lpCache = lpTriangleCache->GetCache(liSlot);
-        mCrashTriangleCache.ResetCounters();
-        mCrashTriangleCache.AddTriangles(reinterpret_cast<const Triangle4*>(lpCache),
-                                         static_cast<u32>(liNumBatches));
+        mCrashTriangleCache.ResetAndPrimeCache(
+            lpInput->GetTriangleCacheInterface()->GetCache(lpRaceCarState->miRaceCarID),
+            lpInput->GetTriangleCacheInterface()->GetNumCachedTriangleBatches(lpRaceCarState->miRaceCarID));
     }
-    else if (lbIsCrashing)
+    else if (lActiveRaceCar.IsCrashing())
     {
-        const s32 liSlot = lpRaceCarState->miRaceCarID;
-        const s32 liNumBatches = lpTriangleCache->GetNumCachedTriangleBatches(liSlot);
-        const CgsGeometric::Triangle4* lpCache = lpTriangleCache->GetCache(liSlot);
-        mCrashTriangleCache.AddTriangles(reinterpret_cast<const Triangle4*>(lpCache),
-                                         static_cast<u32>(liNumBatches));
+        mCrashTriangleCache.AddTriangles(
+            lpInput->GetTriangleCacheInterface()->GetCache(lpRaceCarState->miRaceCarID),
+            lpInput->GetTriangleCacheInterface()->GetNumCachedTriangleBatches(lpRaceCarState->miRaceCarID));
     }
-    else if (lbWasCrashing)
+    else if (lActiveRaceCar.JustFinishedCrashing())
     {
         mCrashTriangleCache.ResetCounters();
         // The "crash triangle cache cleared" post to the dispatch thread. MEASURED at

@@ -140,6 +140,9 @@ namespace Native
         bool AddTrailSegment(f32 lfCurrentTime, Vector3 lContactPoint, Vector3 lContactNormal,
                              f32 lfSkidStrength);
 
+        // :230; defined in BrnTrailSystem.cpp (:498), inlined into TrailSystem::Prepare @0x8228BE78.
+        bool Prepare();
+
         // :244 -- inlined into TrailSystem::EndOfFrame @0x8228C058 (the 96-iteration
         // swap of +8 / +12): flip the current and old segment collections.
         void PostRender()
